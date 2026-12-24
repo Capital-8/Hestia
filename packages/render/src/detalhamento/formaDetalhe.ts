@@ -7,7 +7,7 @@ import { arcoDeAngulo, caixaDoTexto, type CaixaTexto } from './formaBarra.ts';
 import { formaDaPosicao, type FormaTrechos } from './formaTrechos.ts';
 import { arredondar } from './geometriaBarra.ts';
 import { Pincel } from './pincel.ts';
-import { anelEsquematico, desenharBarraDoCanto, estriboEsquematico, GANCHO_MIN_MM } from './formaEstribo.ts';
+import { anelEsquematico, desenharBarraDoCanto, estriboEsquematico, GANCHO_MIN_MM, ladosNaFormaEstribo } from './formaEstribo.ts';
 import { textoEscalaImpresso } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 
@@ -202,7 +202,7 @@ export type { FormaTrechos };
 
 /** Estribo retangular fechado por dois ganchos: ponta, quatro lados e ponta, com os ganchos a 135° ou 180°. */
 export function ehEstriboComGanchos(f: FormaTrechos): boolean {
-  return f.trechos.length === 6 && f.dobras.length === 5 && f.dobras[0]!.anguloGraus >= 125 && f.dobras[4]!.anguloGraus >= 125 && f.dobras.slice(1, 4).every((d) => Math.abs(d.anguloGraus - 90) < 3);
+  return f.trechos.length === 6 && f.dobras.length === 5 && f.dobras[0]!.anguloGraus > 0 && f.dobras[4]!.anguloGraus > 0 && f.dobras.slice(1, 4).every((d) => Math.abs(d.anguloGraus - 90) < 3);
 }
 
 /**
@@ -212,13 +212,9 @@ export function ehEstriboComGanchos(f: FormaTrechos): boolean {
  */
 function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrechos, lang: Lang, perfil: PerfilCor, variosPassos: boolean, escalaForcada?: number): DesenhoDetalhe {
   const nome = `N${posicao.numero}`;
-  const lados = f.trechos.slice(1, 5);
-  // lados opostos alternam: o par maior fica na horizontal
-  const par = lados[0]!.mm + lados[2]!.mm >= lados[1]!.mm + lados[3]!.mm;
-  const horiz = (par ? [lados[0]!, lados[2]!] : [lados[1]!, lados[3]!]);
-  const vert = (par ? [lados[1]!, lados[3]!] : [lados[0]!, lados[2]!]);
-  const larg = (horiz[0]!.mm + horiz[1]!.mm) / 2000;
-  const alt = (vert[0]!.mm + vert[1]!.mm) / 2000;
+  const ladosForma = ladosNaFormaEstribo(f);
+  const larg = ladosForma?.larguraM ?? (f.trechos[1]!.mm + f.trechos[3]!.mm) / 2000;
+  const alt = ladosForma?.alturaM ?? (f.trechos[2]!.mm + f.trechos[4]!.mm) / 2000;
   const forcar = typeof escalaForcada === 'number' && Number.isFinite(escalaForcada) && escalaForcada > 0;
   const escala = forcar ? escalaForcada! : ESCALAS.find((s) => (larg * 1000) / s <= LARGURA_MAX_MM * 0.75 && (alt * 1000) / s <= ALTURA_MAX_MM) ?? ESCALAS[ESCALAS.length - 1]!;
   const p = new Pincel(escala, perfil);
@@ -227,17 +223,21 @@ function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, 
   // tamanho mínimo no papel da forma (o que é curto demais no estribo real fica maior só aqui; as cotas são as reais)
   const W = Math.max(larg / 2, p.m(9));
   const H = Math.max(alt / 2, p.m(9));
-  const e = estriboEsquematico(W, H, raioM, gancho?.comprimentoRetoM ?? 0.05, p.m(GANCHO_MIN_MM.raio), p.m(GANCHO_MIN_MM.ponta), 3, f.dobras[0]!.anguloGraus);
+  const e = estriboEsquematico(W, H, raioM, gancho?.comprimentoRetoM ?? 0.05, p.m(GANCHO_MIN_MM.raio), p.m(GANCHO_MIN_MM.ponta), ladosForma?.canto ?? 3, f.dobras[0]!.anguloGraus);
   desenharBarraDoCanto(p, e.canto.c, e.canto.r);
   p.linha(papelDaPosicao(posicao, barra, false), e.pts);
   const fonte = E.texto.corpoMm;
   const folga = p.m(1.8);
   const cota = (cm: number): string => textoTrecho(cm, lang);
   const centrado = (x: number, y: number, t: string): void => p.texto({ x: x - p.m(larguraTextoMm(t, fonte)) / 2, y }, t, { fontMm: fonte });
-  centrado(0, H + folga, cota(horiz[0]!.cm));
-  centrado(0, -H - folga - p.m(fonte * 0.75), cota(horiz[1]!.cm));
-  p.textoVertical(W + folga + p.m(fonte * 0.5), 0, cota(vert[0]!.cm));
-  p.textoVertical(-W - folga - p.m(fonte * 0.5), 0, cota(vert[1]!.cm));
+  const topo = ladosForma?.topo ?? f.trechos[1]!.cm;
+  const base = ladosForma?.base ?? f.trechos[3]!.cm;
+  const esquerdo = ladosForma?.esquerdo ?? f.trechos[2]!.cm;
+  const direito = ladosForma?.direito ?? f.trechos[4]!.cm;
+  centrado(0, H + folga, cota(topo));
+  centrado(0, -H - folga - p.m(fonte * 0.75), cota(base));
+  p.textoVertical(W + folga + p.m(fonte * 0.5), 0, cota(direito));
+  p.textoVertical(-W - folga - p.m(fonte * 0.5), 0, cota(esquerdo));
   // pontas: a cota junto de cada perna do U (dentro do estribo), com o ângulo do gancho ao lado do canto
   const [e1, e2] = [e.pts[0]!, e.pts[e.pts.length - 1]!];
   const pontasCotadas: { x: number; y: number; t: string }[] = [];

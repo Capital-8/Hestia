@@ -1,7 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { estriboCircular2D, estriboRetangular2D, FASE_GAIOLA_CIRCULAR } from '@hestia/model';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCotaMm, textoTrecho } from './estilo.ts';
-import type { CotasEstribo } from './formaTrechos.ts';
+import type { CotasEstribo, FormaTrechos } from './formaTrechos.ts';
 import type { Lang } from '../i18n.ts';
 import type { Pincel } from './pincel.ts';
 import { textoEscalaImpresso } from './textos.ts';
@@ -22,6 +22,60 @@ export interface DadosEstribo {
   /** Raio de dobra e ponta reta reais do gancho (m); com eles a forma sai com o U legível. */
   raioM?: number;
   retoM?: number;
+}
+
+/** Cotas dos quatro lados do estribo retangular na posição em que a forma desdobrada os mostra. */
+export interface LadosNaFormaEstribo {
+  topo: number;
+  base: number;
+  esquerdo: number;
+  direito: number;
+  /** Canto do gancho na forma: 0 = superior direito, 1 = inferior direito, 2 = inferior esquerdo, 3 = superior esquerdo. */
+  canto: 0 | 1 | 2 | 3;
+  larguraM: number;
+  alturaM: number;
+}
+
+/**
+ * Lê a orientação já calculada nos vértices da forma (mesma da célula, do desenho grande e da elevação/sseção):
+ * associa cada cota ao lado em que ela aparece e descobre o canto do gancho, sem escolher lado por tipo de peça.
+ */
+export function ladosNaFormaEstribo(f: FormaTrechos): LadosNaFormaEstribo | null {
+  if (f.trechos.length !== 6 || f.dobras.length !== 5 || f.vertices.length < 7) return null;
+  const v = f.vertices;
+  const corners = [v[1]!, v[2]!, v[3]!, v[4]!];
+  const xs = corners.map((q) => q.x);
+  const ys = corners.map((q) => q.y);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  let topo: number | null = null;
+  let base: number | null = null;
+  let esquerdo: number | null = null;
+  let direito: number | null = null;
+  for (let k = 1; k <= 4; k++) {
+    const a = v[k]!;
+    const b = v[k + 1]!;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const cm = f.trechos[k]!.cm;
+    if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
+      if (my >= cy) topo = cm;
+      else base = cm;
+    } else if (mx >= cx) direito = cm;
+    else esquerdo = cm;
+  }
+  if (topo === null || base === null || esquerdo === null || direito === null) return null;
+  // No fecho retangular as pontas dos ganchos chegam ao mesmo canto (v1 e v5); o canto do gancho é esse canto.
+  const hx = (v[1]!.x + v[5]!.x) / 2;
+  const hy = (v[1]!.y + v[5]!.y) / 2;
+  const direita = hx >= cx;
+  const cima = hy >= cy;
+  const canto: 0 | 1 | 2 | 3 = direita ? (cima ? 0 : 1) : cima ? 3 : 2;
+  return { topo, base, esquerdo, direito, canto, larguraM: Math.max(maxX - minX, 1e-6), alturaM: Math.max(maxY - minY, 1e-6) };
 }
 
 /** Tamanhos mínimos no papel (mm) do raio e da ponta do gancho: abaixo disso o U vira dois tracinhos que se tocam. */

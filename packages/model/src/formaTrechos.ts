@@ -273,6 +273,90 @@ export function formaTrechosDaBarra(barra: { pontos: readonly (readonly [number,
   return r;
 }
 
+/** Quadro local do elemento que orienta a forma (não persistido; definido como propriedade não enumerável na barra). */
+export interface QuadroDaFormaBarra { tipo: 'viga' | 'coluna' | 'sapata' | 'laje' | 'piso' | 'escada' | 'estaca'; u: [number, number, number]; v: [number, number, number] }
+
+const normalizar3 = (v: V3): V3 | null => { const l = len(v); return l > 1e-12 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
+const projPlano = (v: V3, n: V3): V3 => { const d = dot(v, n); return [v[0] - n[0] * d, v[1] - n[1] * d, v[2] - n[2] * d]; };
+const horizontalPositiva = (h: V3): V3 => { const sx = Math.abs(h[0]) > 1e-4 ? (h[0] < 0 ? -1 : 1) : h[1] < 0 ? -1 : 1; return [h[0] * sx, h[1] * sx, h[2] * sx]; };
+
+/**
+ * Orientação da forma desdobrada, usada pela célula, pelo desenho grande e pela elevação: projeta o caminho 3D no
+ * plano da barra com a vertical do projeto para cima e a mesma lateral da vista (elevação/corte) em que a barra aparece.
+ * Sem quadro do elemento, escolhe o lado canônico dos eixos do projeto. Barras cujo trecho principal é vertical ficam
+ * deitadas com o topo do projeto para a direita (sem espelhar).
+ */
+export function orientacaoDaBarra(
+  barra: { pontos: readonly (readonly [number, number, number])[]; __quadroForma?: QuadroDaFormaBarra },
+  retos: readonly { dirIni: V3; dirFim: V3 }[],
+  normalCalculado: V3,
+): { r: V3; u: V3 } {
+  const Z: V3 = [0, 0, 1];
+  const n = len(normalCalculado) > 1e-9 ? normalizar3(normalCalculado) : null;
+  const q = barra.__quadroForma;
+  let iMax = 0;
+  for (let k = 1; k < retos.length; k++) if (len(retos[k]!.dirIni) >= len(retos[iMax]!.dirIni)) iMax = k;
+  const principal = normalizar3(retos[iMax]?.dirIni ?? [0, 0, 0]) ?? normalizar3(retos[iMax]?.dirFim ?? [0, 0, 0]) ?? [1, 0, 0];
+  // Estribo fechado (retângulo com ganchos) não deita: o lado maior vertical do projeto fica vertical, como na seção.
+  const pts0 = barra.pontos;
+  let fechada = false;
+  if (pts0.length >= 4 && retos.length >= 5) {
+    const a = pts0[0]!, b = pts0[pts0.length - 1]!;
+    const diag = Math.hypot(...[0, 1, 2].map((k) => Math.max(...pts0.map((p) => p[k]!)) - Math.min(...pts0.map((p) => p[k]!))));
+    fechada = diag > 1e-9 && Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < diag * 0.25;
+  }
+  let r: V3 | null = null;
+  let u: V3 | null = null;
+  const U = q ? normalizar3([q.u[0], q.u[1], 0]) : null, V = q ? normalizar3([q.v[0], q.v[1], 0]) : null;
+  if (q && n && U && V) {
+    const nz = Math.abs(n[2]), dU = Math.abs(dot(n, U)), dV = Math.abs(dot(n, V));
+    if (nz < 0.5) {
+      const escolha = q.tipo === 'viga' ? (dU >= dV ? ([-V[0], -V[1], 0] as V3) : U)
+        : q.tipo === 'coluna' || q.tipo === 'sapata' ? (dU >= dV ? V : U)
+          : q.tipo === 'laje' || q.tipo === 'piso' || q.tipo === 'escada' ? (dV >= dU ? U : V) : null;
+      if (escolha) { r = escolha; u = Z; }
+    } else if (nz > 0.7 && q.tipo !== 'escada') { r = U; u = V; }
+  }
+  if (!r || !u) {
+    if (n && Math.abs(n[2]) < 0.5) {
+      const uu = normalizar3(projPlano(Z, n)) ?? Z;
+      const h = normalizar3(cross(n, uu)) ?? normalizar3(cross(uu, n));
+      if (h) { r = horizontalPositiva(h); u = uu; }
+    } else if (n && Math.abs(n[2]) > 0.7) {
+      r = [1, 0, 0]; u = [0, 1, 0];
+    } else if (n) {
+      const uu = normalizar3(projPlano(Z, n)) ?? [0, 1, 0];
+      const h = normalizar3(projPlano([1, 0, 0], n)) ?? normalizar3(projPlano([0, 1, 0], n)) ?? normalizar3(cross(n, uu));
+      if (h) { r = horizontalPositiva(h); u = uu; }
+    }
+  }
+  if (!r || !u) { r = [1, 0, 0]; u = [0, 0, 1]; }
+  // Trecho principal vertical (pilar, arranque, estaca): deita com o topo do projeto para a direita, sem espelhar.
+  if (!fechada && Math.abs(u[2]) > 0.8 && Math.abs(principal[2]) > 0.8) {
+    const r2 = r; r = u; u = [-r2[0], -r2[1], -r2[2]];
+  }
+  return { r, u };
+}
+
+/** Vértices (m) da barra desdobrada, na orientação calculada do caminho 3D. */
+function verticesDaForma(
+  barra: { pontos: readonly (readonly [number, number, number])[]; __quadroForma?: QuadroDaFormaBarra },
+  retos: readonly { dirIni: V3; dirFim: V3 }[],
+  trechosMm: readonly number[],
+  normal: V3,
+): Vec2[] {
+  const { r, u } = orientacaoDaBarra(barra, retos, normal);
+  const vertices: Vec2[] = [{ x: 0, y: 0 }];
+  for (let k = 0; k < trechosMm.length; k++) {
+    const d = retos[k]?.dirIni ?? retos[k]?.dirFim ?? [1, 0, 0];
+    const px = dot(d, r), py = dot(d, u);
+    const l = Math.hypot(px, py);
+    const p = vertices[vertices.length - 1]!;
+    vertices.push({ x: p.x + ((l > 1e-9 ? px / l : 1) * trechosMm[k]!) / 1000, y: p.y + ((l > 1e-9 ? py / l : 0) * trechosMm[k]!) / 1000 });
+  }
+  return vertices;
+}
+
 function calcular(barra: { pontos: readonly (readonly [number, number, number])[]; bitolaMm: number }): FormaTrechos | null {
   const pts: V3[] = [];
   for (const q of barra.pontos) {
@@ -350,14 +434,11 @@ function calcular(barra: { pontos: readonly (readonly [number, number, number])[
     return melhor;
   })();
   const dobras: DobraForma[] = [];
-  const giros: number[] = [];
   for (let k = 0; k + 1 < retos.length; k++) {
     const a = retos[k]!.dirFim;
     const b = retos[k + 1]!.dirIni;
     const c = Math.max(-1, Math.min(1, dot(a, b) / (len(a) * len(b))));
     const defl = graus(Math.acos(c));
-    const sinal = len(normal) > 1e-9 && dot(cross(a, b), normal) < 0 ? -1 : 1;
-    giros.push(sinal * defl);
     const desvio = defl < 30;
     dobras.push({ deflexaoGraus: defl, anguloGraus: defl > 165 ? 180 : defl, desvio });
   }
@@ -390,26 +471,9 @@ function calcular(barra: { pontos: readonly (readonly [number, number, number])[
   }
   const cms = fecho ?? fechaConta(trechosMm.map((v) => v / 10), totalCm);
   if (fecho) totalCm = fecho.reduce((a, v) => a + v, 0);
-  // Desdobra no plano: o trecho mais longo horizontal, pernas para baixo.
-  let theta = 0;
-  let vertices: Vec2[] = [{ x: 0, y: 0 }];
-  for (let k = 0; k < trechosMm.length; k++) {
-    const p = vertices[vertices.length - 1]!;
-    vertices.push({ x: p.x + (Math.cos(theta) * trechosMm[k]!) / 1000, y: p.y + (Math.sin(theta) * trechosMm[k]!) / 1000 });
-    if (k < giros.length) theta += (giros[k]! * Math.PI) / 180;
-  }
-  let iMax = 0;
-  trechosMm.forEach((v, k) => {
-    if (v > trechosMm[iMax]!) iMax = k;
-  });
-  const a = vertices[iMax]!;
-  const b = vertices[iMax + 1]!;
-  const rot = -Math.atan2(b.y - a.y, b.x - a.x);
-  const c = Math.cos(rot);
-  const s = Math.sin(rot);
-  vertices = vertices.map((q) => ({ x: (q.x - a.x) * c - (q.y - a.y) * s, y: (q.x - a.x) * s + (q.y - a.y) * c }));
-  // Pernas para baixo: o lado com mais vértices abaixo do trecho principal.
-  if (vertices.reduce((acc, q) => acc + q.y, 0) > 0) vertices = vertices.map((q) => ({ x: q.x, y: -q.y }));
+  // Desdobra no plano com a orientação do projeto (mesma vista da elevação/corte): o trecho mais longo não é
+  // forçado para a horizontal, e as pernas ficam do lado real (para cima/baixo conforme o caminho 3D).
+  const vertices = verticesDaForma(barra, retos, trechosMm, normal);
   return { trechos: trechosMm.map((mm, k) => ({ mm, cm: cms[k]! })), dobras, totalMm, totalCm, vertices };
 }
 
