@@ -104,11 +104,17 @@ export function cruzaCaixa([a, b]: Segmento, c: CaixaTextoMm): boolean {
 /** Todos os traços já desenhados, como segmentos. */
 export const tracosDesenhados = (p: Pincel): Segmento[] => p.lista().strokes.flatMap((s) => segmentosDe(s.pts, !!s.closed));
 
+/** Caixas já tomadas por textos; os inclinados contam pelos pedaços ao longo deles, não pela caixa inteira. */
+export function caixasOcupadas(p: Pincel): CaixaTextoMm[] {
+  const ja = INCLINADOS.get(p);
+  return [...p.caixasDeTexto().filter((c) => !ja?.envolventes.has(c)), ...(ja?.pedacos ?? [])];
+}
+
 /**
  * Texto ao longo do trecho `a`–`b`, do lado `lado` (+1 acima), no primeiro lugar livre ao longo dele: sem cair sobre
- * outro texto nem sobre as `linhas` dadas.
+ * outro texto nem sobre as `linhas` dadas (se não houver, ao menos fora das `fortes`: barras e distribuição).
  */
-export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number, linhas: readonly Segmento[] = []): void {
+export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number, linhas: readonly Segmento[] = [], fortes: readonly Segmento[] = []): void {
   let graus = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   if (graus > 90 + 1e-6) graus -= 180;
   if (graus < -90 + 1e-6) graus += 180;
@@ -117,9 +123,10 @@ export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 
   const largura = p.m(larguraTextoMm(texto, fontMm));
   const ja = INCLINADOS.get(p) ?? { envolventes: new Set<CaixaTextoMm>(), pedacos: [] };
   INCLINADOS.set(p, ja);
-  const ocupado = [...p.caixasDeTexto().filter((c) => !ja.envolventes.has(c)), ...ja.pedacos];
+  const ocupado = caixasOcupadas(p);
   const semTexto = (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !ocupado.some((o) => caixasSeCruzam(q, o, p.m(0.3))));
-  const semLinha = (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !linhas.some((s) => cruzaCaixa(s, q)));
+  const livreDe = (segs: readonly Segmento[]) => (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !segs.some((s) => cruzaCaixa(s, q)));
+  const semLinha = livreDe(linhas);
   const afastar = fontMm / 2 + 1;
   const em = (t: number, s: number, mais: number): Vec2 => ({
     x: a.x + (b.x - a.x) * t + normal.x * s * p.m(afastar + mais),
@@ -131,7 +138,7 @@ export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 
   const sobra = (largura / 2 + p.m(1.5)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
   const alem = linhas.length ? [0, 1.2, 3].flatMap((mais) => [-sobra, 1 + sobra].flatMap((t) => [lado, -lado].map((s) => em(t, s, mais)))) : [];
   const candidatos = [...dentro, ...alem];
-  const escolhido = candidatos.find((c) => semTexto(c) && semLinha(c)) ?? candidatos.find(semTexto) ?? em(0.5, lado, 0);
+  const escolhido = candidatos.find((c) => semTexto(c) && semLinha(c)) ?? (fortes.length ? candidatos.find((c) => semTexto(c) && livreDe(fortes)(c)) : undefined) ?? candidatos.find(semTexto) ?? em(0.5, lado, 0);
   p.textoGirado(escolhido, graus, texto, { fontMm });
   const caixas = p.caixasDeTexto();
   ja.envolventes.add(caixas[caixas.length - 1]!);
@@ -154,7 +161,8 @@ export function desenharDesdobradas(p: Pincel, itens: readonly BarraDesdobrada[]
     const tamanhos = segs.map(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y));
     const maior = tamanhos.indexOf(Math.max(...tamanhos));
     const [u, v] = segs[maior]!;
-    textoNoTrecho(p, u, v, chamadaDaPosicao(item.posicao, lang, item.posicao.quantidade), -1, E.texto.corpoMm);
+    const barras = p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa' || s.role === 'barra-desdobrada').flatMap((s) => segmentosDe(s.pts));
+    textoNoTrecho(p, u, v, chamadaDaPosicao(item.posicao, lang, item.posicao.quantidade), -1, E.texto.corpoMm, barras);
     segs.forEach(([a, b], i) => {
       // Pernas na vertical: o valor vai para fora da barra.
       const vertical = Math.abs(b.x - a.x) < 1e-6;

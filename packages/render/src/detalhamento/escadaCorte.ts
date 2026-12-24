@@ -5,7 +5,6 @@ import {
   desenharDesdobradas,
   desenharTransversalDesdobrada,
   segmentosDe,
-  cruzaCaixa,
   type BarraDesdobrada,
   type Segmento,
 } from './escadaDesdobrada.ts';
@@ -25,8 +24,9 @@ import {
 } from '@hestia/model';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { ESTILO_DESENHO_DETALHAMENTO } from './estilo.ts';
+import { colocarChamadas, type Alvo } from './escadaChamadas.ts';
 import { concretoDoCorte, encontroNoCorte, type ConcretoDoCorte } from './escadaConcreto.ts';
-import { caixaDoTexto, caixasSeCruzam, Pincel } from './pincel.ts';
+import { Pincel } from './pincel.ts';
 import { cotas, desenharConcreto, niveis, nomesDasVigas } from './escadaCorteCotas.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, OpcoesDetalhe } from './tipos.ts';
@@ -92,8 +92,6 @@ function encostar(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][]):
   return { x: melhor.pe.x + n.x * distancia, y: melhor.pe.y + n.y * distancia };
 }
 
-const lado2 = (a: Vec2, b: Vec2, q: Vec2): number => Math.sign((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x));
-const seCruzam = ([a, b]: Segmento, [c, d]: Segmento): boolean => lado2(a, b, c) !== lado2(a, b, d) && lado2(c, d, a) !== lado2(c, d, b);
 
 export function desenharCorteEscada(
   project: Project,
@@ -193,11 +191,6 @@ export function desenharCorteEscada(
     if (lista) lista.push(item);
     else porChave.set(k, [item]);
   }
-  interface Alvo {
-    texto: string;
-    ponto: Vec2;
-    inclinado: boolean;
-  }
   const alvos: Alvo[] = [];
   const usados: number[] = [];
   // Os pontos só entram depois de todas as linhas, para saber em qual barra cada um encosta.
@@ -291,25 +284,7 @@ export function desenharCorteEscada(
   cotas(p, l, c, [ini, fim], z0, fundo, lang);
   niveis(p, l, [ini, fim], z0, lang);
   nomesDasVigas(p, l, c);
-  // Chamadas abaixo da laje: o líder sai perpendicular ao lance (ou para baixo, no trecho horizontal).
-  const sen = l.tan * l.cos;
-  const cotadas = p.lista().strokes.filter((s) => s.role === 'cota').flatMap((s) => segmentosDe(s.pts, !!s.closed));
-  for (const a of alvos.sort((u, v) => u.ponto.x - v.ponto.x)) {
-    const dir = a.inclinado ? { x: sen, y: -l.cos } : { x: 0.35, y: -0.94 };
-    const cands: Vec2[] = [13, 19, 26, 33, 41, 50, 58, 66, 74, 82, 90, 98].flatMap((d) =>
-      [0, 14, -14, 28, -28, -45, -60].map((dx) => ({ x: a.ponto.x + dir.x * p.m(d) + p.m(dx), y: a.ponto.y + dir.y * p.m(d) })),
-    );
-    // Folga entre as chamadas e fora das vigas em seção e dos nomes delas.
-    const folga = p.m(1.5);
-    const livres = cands.filter((q) => {
-      const cx = caixaDoTexto(p, q, a.texto);
-      const lider: Segmento = [a.ponto, { x: cx.x0 - p.m(2), y: (cx.y0 + cx.y1) / 2 }];
-      if (cotadas.some((s) => cruzaCaixa(s, cx) || seCruzam(s, lider))) return false;
-      return !p.colideTexto(cx, folga) && !c.vigas.some((v) => caixasSeCruzam(cx, { x0: v.s0, y0: v.z0, x1: v.s1, y1: v.z1 }, folga));
-    });
-    const caixa = p.textoEmLugar(a.texto, livres.length ? livres : cands, {});
-    p.linha('lider', [a.ponto, { x: caixa.x0 - p.m(2), y: (caixa.y0 + caixa.y1) / 2 }, { x: caixa.x0 - p.m(0.8), y: (caixa.y0 + caixa.y1) / 2 }]);
-  }
+  colocarChamadas(p, alvos, l, c);
 
   const nome = `${marca} ${tx(lang, 'corte')} ${letra}-${letra}`;
   // Título embaixo do desenho, como na prancha de obra.

@@ -74,7 +74,7 @@ function patamarRet(id: string, x0: number, y0: number, x1: number, y1: number):
 
 function projeto(
   components: Array<StairRun | StairLanding>,
-  extras: { tipo?: Record<string, unknown>; stair?: Record<string, unknown>; beams?: Array<{ id: string; x: number; y0: number; y1: number; width: number; levelId?: string }> } = {},
+  extras: { tipo?: Record<string, unknown>; stair?: Record<string, unknown>; beams?: Array<{ id: string; x: number; y0: number; y1: number; width: number; depth?: number; levelId?: string }> } = {},
 ): { p: Project; id: string } {
   const p = createEmptyProject('Escada armadura');
   p.levels = LV.map((l) => ({ ...l }));
@@ -86,7 +86,8 @@ function projeto(
   } as never;
   p.beamTypes = {
     ...p.beamTypes!,
-    bt_esc: { ...p.beamTypes!['bt_conc_15x40']!, id: 'bt_esc', width: 0.5, depth: 0.4 },
+    bt_esc: { ...p.beamTypes!['bt_conc_15x40']!, id: 'bt_esc', width: 0.5, depth: 0.6 },
+    bt_rasa: { ...p.beamTypes!['bt_conc_15x40']!, id: 'bt_rasa', width: 0.5, depth: 0.4 },
     bt_esc20: { ...p.beamTypes!['bt_conc_15x40']!, id: 'bt_esc20', width: 0.2, depth: 0.4 },
   };
   const id = 'st';
@@ -101,7 +102,7 @@ function projeto(
   });
   const els: Record<string, Element> = { [id]: { ...st, order: 1 } as Element };
   for (const [i, b] of (extras.beams ?? []).entries()) {
-    const tipo = b.width >= 0.4 ? 'bt_esc' : 'bt_esc20';
+    const tipo = b.depth ? 'bt_rasa' : b.width >= 0.4 ? 'bt_esc' : 'bt_esc20';
     els[b.id] = {
       ...makeBeam({
         id: b.id,
@@ -144,12 +145,12 @@ describe('escada estrutural: barras, patamares, volume e apoio', () => {
           if (lat > maxLat) maxLat = lat;
         }
       }
-      // Cobrimento lateral de 25 mm + raio de 4 mm = 29 mm em ambas as bordas (largura 1,20 m).
+      // Cobrimento de 25 mm + raio de 4 mm = 29 mm; a barra da ponta ainda recua os 8 mm do gancho que a cruza.
       expect(minLat, `ang ${ang}`).toBeGreaterThanOrEqual(0.029 - 1e-6);
       expect(maxLat, `ang ${ang}`).toBeLessThanOrEqual(1.2 - 0.029 + 1e-6);
       // As barras extremas não coincidem com a borda (antes ficavam em 0 e 1,20).
-      expect(minLat).toBeCloseTo(0.029, 3);
-      expect(maxLat).toBeCloseTo(1.2 - 0.029, 3);
+      expect(minLat).toBeCloseTo(0.037, 3);
+      expect(maxLat).toBeCloseTo(1.2 - 0.037, 3);
     }
   });
 
@@ -161,6 +162,9 @@ describe('escada estrutural: barras, patamares, volume e apoio', () => {
     const bs = barrasDa(comApoio.p);
     const maxX = Math.max(...bs.flatMap((b) => b.pontos.filter((q) => q[2] > 2.5).map((q) => q[0])));
     expect(maxX).toBeCloseTo(4 + 0.221, 3);
+    // Viga rasa, que passa acima do fundo do lance: depois da ponta não há concreto sob ela, a barra sobe antes.
+    const rasa = barrasDa(projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10)], { beams: [{ id: 'v1', x: 4, y0: -0.4, y1: 1.6, width: 0.5, depth: 0.4 }] }).p);
+    expect(Math.max(...rasa.flatMap((b) => b.pontos.map((q) => q[0])))).toBeCloseTo(4 - 0.029, 2);
 
     // Valor do usuário (0,90 m): a ancoragem é medida a partir da dobra na face de cima do patamar, não da ponta do lance.
     const comUsuario = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10), patamarRet('p1', 4, 0, 6, 1.2)], {

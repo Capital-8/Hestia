@@ -23,7 +23,7 @@ import {
   type VizinhosEscada,
 } from '@hestia/model';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { cotaDeNivel, cruzaCaixa, textoCotaDecimal, textoNoTrecho, tracosDesenhados } from './escadaDesdobrada.ts';
+import { cotaDeNivel, cruzaCaixa, segmentosDe, textoCotaDecimal, textoNoTrecho, tracosDesenhados, type Segmento } from './escadaDesdobrada.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
 import { Pincel } from './pincel.ts';
@@ -66,14 +66,16 @@ export function desenharPlantaEscada(
     }
   }
   // Primeiro todos os traços; os textos ao longo deles entram depois, para não caírem sobre nenhum.
-  const rotulos = [...barras(p, project, stair, lances, plano, lang), ...setas(p, lances, plano, lang)];
+  const distribuicoes: Segmento[] = [];
+  const rotulos = [...barras(p, project, stair, lances, plano, lang, distribuicoes), ...setas(p, lances, plano, lang)];
   const nivel = niveis(p, project, stair, lances, patamares, plano, lang);
+  marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
   const linhas = tracosDesenhados(p);
-  for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, linhas);
+  const fortes = [...p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => segmentosDe(s.pts, false)), ...distribuicoes];
+  for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, linhas, fortes);
   // Os níveis por último: sobre nenhum traço, texto, viga ou barra.
   const apoiosNoPlano = viz.apoios.map((a) => a.poly.map(plano));
   for (const n of nivel) nivelEmLugarLivre(p, n.candidatos, n.texto, apoiosNoPlano);
-  marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
 
   const cb = p.caixa();
   p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, `${tx(lang, 'armacaoEscada')} ${marca}`, textoEscala, { center: true, elemento: true });
@@ -138,7 +140,7 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
 }
 
 /** Uma barra de cada posição em cada lance, afastadas entre si, com a chamada ao longo dela. */
-function barras(p: Pincel, project: Project, stair: Stair, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>): Rotulo[] {
+function barras(p: Pincel, project: Project, stair: Stair, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>, distribuicoes: Segmento[]): Rotulo[] {
   const rotulos: Rotulo[] = [];
   const todas = barrasDoElemento(project, stair.id);
   const posicoes = posicoesComBarrasDoElemento(project, stair.id);
@@ -169,7 +171,7 @@ function barras(p: Pincel, project: Project, stair: Stair, lances: readonly Lanc
       if (caminho.length < 2) continue;
       const { desenho, a, b: fim } = atravessada ? rebatida(b, plano, l.eixo) : { desenho: caminho, a: caminho[0]!, b: caminho[caminho.length - 1]! };
       p.linha(b.face === 'superior' ? 'barra-negativa' : 'barra', desenho);
-      if (posicao.variaveis) distribuicao(p, daqui.map((x) => x.pontos.map((q) => plano({ x: q[0], y: q[1] }))), a, fim);
+      if (posicao.variaveis) distribuicoes.push(...distribuicao(p, daqui.map((x) => x.pontos.map((q) => plano({ x: q[0], y: q[1] }))), a, fim));
       rotulos.push({ a, b: fim, texto: chamadaDaPosicao(posicao, lang, daqui.length), lado: 1, fontMm: E.texto.notaMm });
     }
   }
@@ -177,7 +179,7 @@ function barras(p: Pincel, project: Project, stair: Stair, lances: readonly Lanc
 }
 
 /** Linha de distribuição da primeira à última barra da posição, atravessando a representativa. */
-function distribuicao(p: Pincel, barras: readonly Vec2[][], a: Vec2, b: Vec2): void {
+function distribuicao(p: Pincel, barras: readonly Vec2[][], a: Vec2, b: Vec2): Segmento[] {
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
   const n = { x: -u.y, y: u.x };
@@ -190,10 +192,11 @@ function distribuicao(p: Pincel, barras: readonly Vec2[][], a: Vec2, b: Vec2): v
   const meio = { x: a.x + u.x * len * 0.35, y: a.y + u.y * len * 0.35 };
   const em = (d: number): Vec2 => ({ x: meio.x + n.x * d, y: meio.y + n.y * d });
   const [de, ate] = [em(Math.min(...afastamentos)), em(Math.max(...afastamentos))];
-  if (Math.hypot(ate.x - de.x, ate.y - de.y) < 0.02) return;
+  if (Math.hypot(ate.x - de.x, ate.y - de.y) < 0.02) return [];
   p.seg('cota', de, ate);
   p.tique(de);
   p.tique(ate);
+  return [[de, ate]];
 }
 
 /** Transversal na planta com as pernas deitadas no sentido do lance, no comprimento delas, para a dobra aparecer. */
@@ -298,7 +301,11 @@ function lugarLivre(p: Pincel, poly: readonly Vec2[], r: number): Vec2 {
         return Math.hypot(c.x - a.x - dx * t, c.y - a.y - dy * t);
       }),
     );
-  const candidatos = [meio, ...poly.map((v) => ({ x: (meio.x + v.x) / 2, y: (meio.y + v.y) / 2 }))];
+  // Do meio para os cantos, em passos, só dentro do patamar.
+  const candidatos = [meio, ...[0.5, 0.3, 0.7, 0.85].flatMap((t) => poly.flatMap((v, i) => {
+    const w = poly[(i + 1) % poly.length]!;
+    return [v, { x: (v.x + w.x) / 2, y: (v.y + w.y) / 2 }].map((q) => ({ x: meio.x + (q.x - meio.x) * t, y: meio.y + (q.y - meio.y) * t }));
+  }))];
   return candidatos.find((c) => folga(c) > r + p.m(4)) ?? candidatos.sort((a, b) => folga(b) - folga(a))[0]!;
 }
 
