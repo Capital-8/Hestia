@@ -244,7 +244,7 @@ export class Editor {
     });
     this.store.subscribe(() => {
       this.pruneSelection();
-      this.scheduleAutosave(); this.fluxo.atualizar(this.project, this.store.version);
+      this.scheduleAutosave(); this.fluxo.atualizar(this.project, this.store.version, this.store.lastTouchedIds);
       this.aquecerCorteSeInclinada();
       this.agendarPrecalculoDeVistas();
       useUi.setState((s) => ({ previewTick: s.previewTick + 1 }));

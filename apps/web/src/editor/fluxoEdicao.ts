@@ -125,7 +125,7 @@ export class FluxoEdicao {
   }
 
   /** Chamado a cada mudança do projeto. Responde com o provisório antes de iniciar o recálculo exato. */
-  atualizar(p: Project, versao: number): void {
+  atualizar(p: Project, versao: number, touchedIds?: readonly string[] | null): void {
     const antes = this.projeto;
     this.projeto = p;
     const anterior = this.versaoAtual;
@@ -134,7 +134,7 @@ export class FluxoEdicao {
       this.resolucao.atualizar(p, versao);
       return;
     }
-    const alteracao = calcularAlteracao(antes, p, versao, anterior);
+    const alteracao = calcularAlteracao(antes, p, versao, anterior, touchedIds);
     this.responderNaHora(antes, p, alteracao);
     this.resolucao.atualizar(p, versao, alteracao.niveis);
   }

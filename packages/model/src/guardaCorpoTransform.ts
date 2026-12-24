@@ -2,7 +2,8 @@ import { applyTransform, type Transform } from '@hestia/geom';
 import type { Command } from './commands.ts';
 import type { GuardaCorpo, HospedeiroGC, LadoGC } from './guardaCorpoTypes.ts';
 import { newId } from './ids.ts';
-import { isGuardaCorpo, isRamp, isStair, type Element, type Id, type Project } from './types.ts';
+import { obterIndiceElementos } from './indiceElementosComando.ts';
+import { isGuardaCorpo, isRamp, isStair, type Id, type Project } from './types.ts';
 
 // Mover, girar, espelhar e copiar o guarda-corpo (decisão 0055 §4.4 e §25). Mesmo padrão das paredes: o comando
 // genérico `transform` leva o elemento.
@@ -41,14 +42,16 @@ export const PREFIXO_ID_GUARDA_CORPO = 'gc';
 
 /** Ids novos para os guarda-corpos que a cópia leva: manuais selecionados e hospedados nas escadas ou rampas copiadas. */
 export function guardaCorposDaCopia(p: Project, ids: readonly Id[]): Id[] {
-  const sel = new Set(ids);
-  const out: Id[] = [];
-  for (const e of Object.values(p.elements)) {
-    if (!isGuardaCorpo(e)) continue;
-    const host = hospedeiroDoGuardaCorpo(e);
-    if (host === null ? sel.has(e.id) : sel.has(host)) out.push(e.id);
+  const idx = obterIndiceElementos(p);
+  if (idx.guardaCorpos.length === 0) return [];
+  const out = new Set<Id>();
+  for (const id of ids) {
+    const e = p.elements[id];
+    if (isGuardaCorpo(e) && hospedeiroDoGuardaCorpo(e) === null) out.add(id);
+    const filhas = idx.guardaCorposPorHospedeiro.get(id);
+    if (filhas) for (const fid of filhas) out.add(fid);
   }
-  return out;
+  return [...out];
 }
 
 /** Acrescenta ao mapa de ids da cópia os guarda-corpos que seguem as escadas, rampas e manuais copiados. */
@@ -62,10 +65,19 @@ export function mapaDeIdsDeGuardaCorpos(p: Project, ids: readonly Id[], map: Rec
  * elementos (ids de `idMap`), com o hospedeiro remapeado para a escada ou rampa nova.
  */
 export function transformarGuardaCorpos(p: Project, c: Extract<Command, { type: 'transform' }>): void {
+  const idx = obterIndiceElementos(p);
+  if (idx.guardaCorpos.length === 0) return;
+  const alvos = new Set<Id>();
+  for (const id of c.ids) {
+    alvos.add(id);
+    const filhas = idx.guardaCorposPorHospedeiro.get(id);
+    if (filhas) for (const fid of filhas) alvos.add(fid);
+  }
   const ids = new Set(c.ids);
   const espelho = c.transform.kind === 'mirror';
   const idMap = c.copy?.idMap;
-  for (const e of Object.values(p.elements) as Element[]) {
+  for (const id of alvos) {
+    const e = p.elements[id];
     if (!isGuardaCorpo(e)) continue;
     const host = hospedeiroDoGuardaCorpo(e);
     const hostEmIds = host !== null && ids.has(host) && (isStair(p.elements[host]) || isRamp(p.elements[host]));
