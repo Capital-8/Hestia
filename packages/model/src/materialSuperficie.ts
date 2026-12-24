@@ -153,6 +153,21 @@ function regraDe(m: Material): RegraSuperficie {
   return regraPorId(m.id);
 }
 
+/** Hachuras que representam solo (terra, areia, brita e pedra): as únicas que podem preencher a massa cortada. */
+const HACHURAS_DE_SOLO: ReadonlySet<HatchKind> = new Set(['earth', 'sand', 'gravel', 'stone']);
+
+/**
+ * Critério único de "material de solo" no modelo, sem ler nome nem id: vale a hachura de corte (terra, areia, brita ou
+ * pedra) ou a categoria explícita do material que mapeia para uma dessas famílias (terra, areia, brita ou pedra).
+ * Materiais só de superfície (grama, água, revestimentos...) não preenchem a massa cortada do terreno.
+ */
+export function materialDeSolo(m: Pick<Material, 'hatch' | 'category'> | undefined): boolean {
+  if (!m) return false;
+  if (HACHURAS_DE_SOLO.has(m.hatch)) return true;
+  const familia = regraPorCategoria(m.category)?.familia;
+  return familia === 'terra' || familia === 'areia' || familia === 'brita' || familia === 'pedra';
+}
+
 /**
  * Tamanho padrão coerente com a textura quando ela declara `escalaMetros`: a repetição da imagem é um número inteiro
  * de peças (grade/tijolo/régua) ou o próprio módulo da trama (pedra/grama/brita...). Sem textura, fica o nominal.

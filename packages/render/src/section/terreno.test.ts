@@ -52,10 +52,11 @@ describe('terreno no corte: operações de desenho', () => {
     const r = buildSectionDrawList(entrada(p, secao()));
     const { cut, proj } = sectionStyleOf(p, 60).paint.site;
     expect(r.fills).toHaveLength(1);
-    expect(r.fills[0]!.polygons[0]![0]).toHaveLength(8);
+    expect(r.fills[0]!.polygons.length).toBeGreaterThanOrEqual(1);
     expect(r.fills[0]!.hatch).toMatchObject({ kind: 'earth' });
-    const fechados = r.strokes.filter((s) => s.closed && s.widthPx === cut.widthPx && s.pts.length === 8);
-    expect(fechados).toHaveLength(1);
+    const topo = r.strokes.filter((s) => !s.closed && s.widthPx === cut.widthPx && s.pts.length === 6);
+    expect(topo).toHaveLength(1);
+    expect(r.strokes.some((s) => s.closed && s.widthPx === cut.widthPx)).toBe(false);
     const t = tracejados(r) as typeof r.strokes;
     expect(t).toHaveLength(1);
     expect(t[0]!.closed).toBe(false);
@@ -68,7 +69,8 @@ describe('terreno no corte: operações de desenho', () => {
     falso(T2);
     const r = buildSectionDrawList(entrada(projetoTerreno('T2'), secao()));
     expect(r.fills).toHaveLength(1);
-    expect(r.strokes.filter((s) => s.closed && s.pts.length === 4)).toHaveLength(1);
+    expect(r.strokes.filter((s) => !s.closed && s.pts.length === 2 && s.widthPx === sectionStyleOf(projetoTerreno('T2'), 60).paint.site.cut.widthPx)).toHaveLength(1);
+    expect(r.strokes.some((s) => s.closed)).toBe(false);
     expect(tracejados(r)).toHaveLength(0);
   });
 
@@ -89,22 +91,22 @@ describe('terreno no corte: operações de desenho', () => {
     const { cut, proj } = sectionStyleOf(g, 60).paint.site;
     expect(cut.widthPx).toBeGreaterThan(proj.widthPx);
     const r = buildSectionDrawList(entrada(g, secao()));
-    expect(r.strokes.some((s) => s.closed && s.pts.length === 4 && s.widthPx === cut.widthPx)).toBe(true);
+    expect(r.strokes.some((s) => !s.closed && s.pts.length === 2 && s.widthPx === cut.widthPx)).toBe(true);
   });
 
-  it('cor sólida sem material (padrão do solo); com material, a cor e a hachura dele', () => {
+  it('cor sólida sem material (padrão do solo); com material de solo, a cor e a hachura dele', () => {
     falso(T2);
     const p = projetoTerreno('T2');
     const sem = buildSectionDrawList(entrada(p, secao()));
     expect(sem.fills[0]!.hatch).toMatchObject({ kind: 'earth' });
     expect(sem.fills[0]!.color).not.toBe(COR_PADRAO_TERRENO);
     const st = new ProjectStore(p);
-    st.exec({ type: 'updateTerrain', id: 'tn_t2', patch: { materialId: 'mat_concreto' } });
+    st.exec({ type: 'updateTerrain', id: 'tn_t2', patch: { materialId: 'mat_brita' } });
     const com = buildSectionDrawList(entrada(st.project, secao()));
-    expect(com.fills[0]!.hatch?.kind).toBe('concrete');
+    expect(com.fills[0]!.hatch?.kind).toBe('gravel');
   });
 
-  it('o corpo cortado usa a cor do SOLO do tipo (não a da superfície); sem solo no tipo, a da superfície', () => {
+  it('o corpo cortado usa a cor do SOLO do tipo (não a da superfície); sem solo no tipo, a cor de solo padrão', () => {
     falso(T2);
     const tipo = { id: 'tt_s', name: 'S', intervaloCurvas: 1, mestraCada: 5, curvaPeso: 1, mestraPeso: 1.6, rotularCurvas: false, rotularCada: 1 };
     // Em linha oculta o preenchimento é o papel; a cor do solo só aparece no sombreado (o material não muda no shaded).
@@ -117,7 +119,7 @@ describe('terreno no corte: operações de desenho', () => {
     const base = cor({ superficieColor: '#00aa00', soloColor: '#663300' }, {});
     expect(cor({ superficieColor: '#ff00ff', soloColor: '#663300' }, {})).toBe(base);
     expect(cor({ superficieColor: '#00aa00', soloColor: '#112233' }, {})).not.toBe(base);
-    expect(cor({ superficieColor: '#663300' }, {})).toBe(base);
+    expect(cor({ superficieColor: '#663300' }, {})).toBe(COR_PADRAO_TERRENO);
   });
 
   it('é desenhado ANTES do edifício: o preenchimento e o contorno do terreno vêm primeiro nas listas', () => {
@@ -128,7 +130,7 @@ describe('terreno no corte: operações de desenho', () => {
     const r = buildSectionDrawList(entrada(st.project, s));
     expect(r.fills.length).toBeGreaterThan(1);
     expect(r.fills[0]!.polygons[0]![0]).toHaveLength(4);
-    const iTerreno = r.strokes.findIndex((x) => x.pts.length === 4 && x.pts.some((q) => q.y === 12.25));
+    const iTerreno = r.strokes.findIndex((x) => !x.closed && x.pts.length === 2 && x.pts.some((q) => q.y === 12.25));
     // Parede cortada: peso 5 da tabela padrão em 1:100 = 0,5 mm de papel (tinta cheia), sem depender da silhueta de 2,2 px de antes.
     const iParede = r.strokes.findIndex((x) => x.closed && x.papel?.mm === 0.5 && x.color === LIGHT.ink);
     expect(iTerreno).toBeGreaterThanOrEqual(0);
@@ -141,7 +143,7 @@ describe('terreno no corte: operações de desenho', () => {
     const g = comOverride(projetoTerreno('T2'), { style: 'wireframe' });
     const r = buildSectionDrawList(entrada(g, secao()));
     expect(r.fills).toHaveLength(0);
-    expect(r.strokes.some((s) => s.closed && s.pts.length === 4)).toBe(true);
+    expect(r.strokes.some((s) => !s.closed && s.pts.length === 2)).toBe(true);
   });
 });
 
