@@ -1019,7 +1019,7 @@ export class ModelScene {
         ),
       );
     }
-    this.orbit.apply();
+    this.orbit.reaplicar();
     const bg = new THREE.Color(view.background ?? (opt.dark ? BACKGROUND.dark : BACKGROUND.light));
     this.ground.visible = view.style !== 'wireframe';
     this.ground.receiveShadow = this.frame.shadows;
