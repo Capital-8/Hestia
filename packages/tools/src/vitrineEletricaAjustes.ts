@@ -123,6 +123,12 @@ export function conferirVitrine(p: Project): string[] {
       if (a.levelId === b.levelId && Math.hypot(a.x - b.x, a.y - b.y) < MIN_ENTRE_SIMBOLOS_M) out.push(`símbolos sobrepostos: ${a.familyId} ${a.id} e ${b.familyId} ${b.id}`);
     }
   }
+  // Um comando só pode ter luminárias de um circuito.
+  const circuitoDe = new Map(Object.values(p.circuitosEletricos ?? {}).flatMap((c) => c.pontos.map((x): [Id, Id] => [x.componenteId, c.id])));
+  for (const k of Object.values(p.comandosEletricos ?? {})) {
+    const dele = [...new Set(k.luminariaIds.map((l) => circuitoDe.get(l) ?? ''))];
+    if (dele.length > 1) out.push(`comando ${k.id}: luminárias em ${dele.map(nome).join(' e ')}`);
+  }
   for (const s of fiacao.semCaminho) out.push(`${nome(s.circuitoId)}: ${s.componenteId} sem caminho`);
   return out;
 }

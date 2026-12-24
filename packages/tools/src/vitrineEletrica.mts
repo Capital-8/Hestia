@@ -154,7 +154,8 @@ for (const levelId of niveis) {
     exec({ type: 'addComponent', component: { id, kind: 'component', familyId: 'fam_luz_plafon', typeId: null, levelId, x: r.point.x, y: r.point.y, z: 2.7, rotation: 0, mirrored: false, mark: '' } });
     grupos.set(r.name, [P().elements[id] as Component]);
   }
-  const iluminacao: [Id, number][] = [];
+  // Um grupo por ambiente: o mesmo interruptor não comanda luminárias de dois circuitos.
+  const iluminacao: [Id, number][][] = [];
   for (const [nome, luzes] of [...grupos].sort((a, b) => a[0].localeCompare(b[0]))) {
     // Luminárias de teto antes das de parede: a arandela entra pela caixa do teto do próprio ambiente.
     luzes.sort((a, b) => Number(/arandela/.test(a.familyId)) - Number(/arandela/.test(b.familyId)));
@@ -163,8 +164,8 @@ for (const levelId of niveis) {
         const caixa = E.planejarCaixaDeTeto(P(), P().elements[l.id] as Component);
         if (caixa) for (const c of caixa.comandos) exec(c);
       } catch (e) { avisos.push(`caixa de teto ${l.familyId}: ${(e as Error).message}`); }
-      iluminacao.push([l.id, 100]);
     }
+    iluminacao.push(luzes.map((l): [Id, number] => [l.id, 100]));
     const sala = salas.find((r) => r.name === nome);
     const centro = sala?.point ?? { x: luzes.reduce((s, l) => s + l.x, 0) / luzes.length, y: luzes.reduce((s, l) => s + l.y, 0) / luzes.length };
     const chave = naParede(levelId, centro, 0.5, 'fam_interruptor_simples');
@@ -197,7 +198,14 @@ for (const levelId of niveis) {
     }
     if (/Estar|Suíte \d|máster$|íntima$/.test(sala.name)) naParede(levelId, sala.point, 0.2, 'fam_ponto_tv', {}, [[0, -1], [0, 1]]);
   }
-  for (let i = 0; i < iluminacao.length; i += MAX_LUMINARIAS_DO_CIRCUITO) novoCircuito(levelId, 'iluminacao', iluminacao.slice(i, i + MAX_LUMINARIAS_DO_CIRCUITO));
+  // Cada ambiente inteiro no primeiro circuito com lugar.
+  const deLuz: [Id, number][][] = [];
+  for (const doAmbiente of iluminacao) {
+    const com = deLuz.find((c) => c.length + doAmbiente.length <= MAX_LUMINARIAS_DO_CIRCUITO);
+    if (com) com.push(...doAmbiente);
+    else deLuz.push([...doAmbiente]);
+  }
+  for (const pontos of deLuz) novoCircuito(levelId, 'iluminacao', pontos);
   for (let i = 0; i < gerais.length; i += 9) novoCircuito(levelId, 'tomadas_uso_geral', gerais.slice(i, i + 9));
   for (let i = 0; i < molhadas.length; i += 5) novoCircuito(levelId, 'tomadas_uso_geral', molhadas.slice(i, i + 5));
   for (const p of especificas) novoCircuito(levelId, 'tomadas_uso_especifico', [p], 220);
