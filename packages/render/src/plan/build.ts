@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
-import { classePisoAntiderrapanteDe, conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, isRamp, isRoom, isStair, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project, type Ramp, type Room, type Stair, type TamanhoPeca } from '@hestia/model';
+import { classePisoAntiderrapanteDe, conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, isRamp, isRoom, isStair, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project, type Ramp, type Room, type Stair, type TamanhoPeca } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps } from './areaPlan.ts';
 import { aberturasDaParede, ambientesDoNivel, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -347,8 +347,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
 
   // Contexto do nível e da vista (o mesmo que a sobreposição usa): estilo, vista, geometria e ocultos.
   const { style, rp, view, up, geo, hidden, roofOff, roofHidden, stairs, ramps } = planContext(input);
-  // Disciplina da planta pedida (modelo): a planta elétrica imprime circuito, comando e DN por padrão e mantém o nome dos ambientes.
-  const disciplinaDaPlanta = input.planId === undefined ? undefined : planViewFor(p, input.levelId, input.planId)?.discipline;
+  // Disciplina da planta pedida (modelo, pelo mesmo caminho de `planOf`): a planta elétrica imprime circuito, comando
+  // e DN por padrão e mantém o nome dos ambientes; nas demais disciplinas o piso fica na camada estrutural.
+  const disciplinaDaPlanta = areaPlan ? undefined : planOf(p, input.levelId, input.planId).discipline;
   // As anotações e as marcas de corte leem o nível: o projeto sem as ocultas é o que elas desenham (Hide in View).
   const pNotas = semAnotacoesOcultas(p, input.levelId, hidden);
   const { detail, paint } = style;
@@ -472,7 +473,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Terreno do nível (ficha V2): regiões, curvas, borda, rótulos e cotas, na categoria `site`; vai atrás de tudo o que é do edifício.
   if (!areaPlan) addOps(terrenoOpsDaPlanta(input, paint.site, scale), paint.site, !rp);
   // Lajes e pisos pela cota da face superior (decisão 0023 §3): o mais alto desenha por último; pisos antes das paredes.
-  if (profile.floors) for (const sf of floorAndSlabOps(p, input.levelId, theme, input.dark, detail, v, hidden, paint, scale)) addOps(sf.ops, sf.paint, !rp);
+  if (profile.floors) for (const sf of floorAndSlabOps(p, input.levelId, theme, input.dark, detail, v, hidden, paint, scale, disciplinaDaPlanta)) addOps(sf.ops, sf.paint, !rp);
   // Piscinas do nível (decisão do dono, 13/12): borda, água e linha d'água, sobre os pisos/lajes e sob as paredes.
   if (profile.floors && !areaPlan) addOps(poolOps(p, input.levelId, hidden, theme, input.dark, paint.pool, scale), paint.pool, !rp);
   // Brises / painéis de ripas do nível: corte das ripas no plano de corte, no estilo da categoria própria.
@@ -562,7 +563,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Elementos estruturais do nível (sapatas, vigas, pilares): sapatas antes das paredes, pilares em corte. Cada um no
   // estilo da SUA categoria gráfica (adendo 2 do ADR 0060: sapata, viga e pilar não compartilham mais o estilo).
   if (!rp) {
-    const formas = !areaPlan && planViewFor(p, input.levelId, input.planId)?.discipline === 'estrutura';
+    const formas = disciplinaDaPlanta === 'estrutura';
     const est = structuralPlanParts(p, input.levelId, theme, input.dark, detail, hidden, paint.column, scale, formas);
     // Estilo da categoria de cada parte, mas mantendo a ordem de desenho de sempre: todos os preenchimentos, depois
     // todos os traços e por fim os rótulos (sapata, viga, pilar).

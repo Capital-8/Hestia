@@ -1,4 +1,4 @@
-import { decodificarChaveMaterialDaCamada, hatchMinPitch, materialEfetivo, type DetailLevel, type HatchKind, type Id, type Material, type Project, type TamanhoPeca } from '@hestia/model';
+import { decodificarChaveMaterialDaCamada, hatchMinPitch, materialEfetivo, type DetailLevel, type Discipline, type HatchKind, type Id, type Material, type Project, type TamanhoPeca } from '@hestia/model';
 import { mix } from './color.ts';
 import { HATCH_SPACING, HATCH_MIN_PITCH_PX, hachuraDePrancha } from './hatch.ts';
 import type { PlanPaint } from './style.ts';
@@ -75,6 +75,21 @@ export function corPadraoCorte(m: Material | undefined, ctx: CtxPlanoMaterial): 
 /** Superfície visível (piso, forro, cobertura, laje vista em planta). Usa `graficos.superficie`; `hachuraTipo` é ignorada. */
 export function corPadraoSuperficie(m: Material | undefined, ctx: CtxPlanoMaterial): CorPadraoPlano {
   return decidir(m, ctx, 'superficie');
+}
+
+/**
+ * Camada que dá a superfície vista de um piso ou laje na planta: o acabamento (topo não membrana) só na Arquitetura;
+ * nas demais disciplinas (estrutura, instalações, preventivo) o piso é fundo e vale a camada estrutural (sem o padrão
+ * do acabamento, para não competir com os símbolos da vista). Sem tipo/camada estrutural, cai no topo como antes.
+ */
+export function camadaDaSuperficie<T extends { layerIndex: number; membrane: boolean }>(
+  camadas: readonly T[],
+  tipoCamadas: readonly { function?: string }[] | undefined,
+  disciplina?: Discipline,
+): T | undefined {
+  const topo = camadas.find((l) => !l.membrane);
+  if (disciplina === undefined || disciplina === 'arquitetura') return topo;
+  return camadas.find((l) => tipoCamadas?.[l.layerIndex]?.function === 'structure') ?? topo;
 }
 
 /** Padrão da camada de topo não membrana de um piso ou laje (com a rotação da textura dessa camada). */

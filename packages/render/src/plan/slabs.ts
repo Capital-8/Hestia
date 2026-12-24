@@ -1,9 +1,9 @@
 import { multiArea, type Vec2 } from '@hestia/geom';
 import { fillRegionOf, type ElementJunction, type ResolvedSlab, type ResolvedSlabLayer } from '@hestia/engine';
-import { cosSenDirecao, formatQuantity, grausDirecaoLaje, isSlab, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
+import { cosSenDirecao, formatQuantity, grausDirecaoLaje, isSlab, unitsOf, type DetailLevel, type Discipline, type Id, type Project } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
-import { corDaHachuraPrancha, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada, zoomMinDaHachura } from './materialPlan.ts';
+import { camadaDaSuperficie, corDaHachuraPrancha, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada, zoomMinDaHachura } from './materialPlan.ts';
 import { juncaoDoNivel, lajesDoNivel } from './resolucao.ts';
 import { concatOps, fmtArea, labelPoint, membraneLineOps, outlineSelectionOps, SURFACE_TEXT_MM, type FloorOps } from './floors.ts';
 import { holeMarkOps } from './holeMarks.ts';
@@ -87,17 +87,18 @@ export function slabFills(
   hidden?: ReadonlySet<Id>,
   paint: PlanPaint = defaultPaint('slab', v.zoom),
   scale = 100,
+  disciplina?: Discipline,
 ): FloorOps {
   const jl = juncaoDoNivel(p, levelId);
   return concatOps(
     lajesDoNivel(p, levelId)
       .filter((s) => !hidden?.has(s.slabId))
-      .map((s) => slabOpsOf(p, s, theme, dark, detail, v, paint, jl.elements.get(s.slabId), scale)),
+      .map((s) => slabOpsOf(p, s, theme, dark, detail, v, paint, jl.elements.get(s.slabId), scale, disciplina)),
   );
 }
 
 /** Operações de uma laje (preenchimento, contorno, seta de caimento e etiquetas). `slabFills` as junta; a planta as ordena pela cota. */
-export function slabOpsOf(p: Project, s: ResolvedSlab, theme: PlanTheme, dark: boolean, detail: DetailLevel, v: Viewport, paint: PlanPaint, el?: ElementJunction, scale = 100): FloorOps {
+export function slabOpsOf(p: Project, s: ResolvedSlab, theme: PlanTheme, dark: boolean, detail: DetailLevel, v: Viewport, paint: PlanPaint, el?: ElementJunction, scale = 100, disciplina?: Discipline): FloorOps {
   const out = empty();
   // Região depois da junção (P7b): a laje sem corte fica com o contorno dela; cortada, com a região que sobra.
   // Preenchimento: a camada de cima (o término dela vale mesmo sem junção; ver `floorOpsOf`) ou, com corte, a região
@@ -107,8 +108,8 @@ export function slabOpsOf(p: Project, s: ResolvedSlab, theme: PlanTheme, dark: b
   if (region.length === 0) return out;
   const fillBase = dark ? theme.bg : '#ffffff';
   const fine = detail === 'fine';
-  // Acabamento visto de cima: a camada de topo não membrana; a estrutural só fica na cor quando não há acabamento.
-  const layer = top;
+  // Acabamento visto de cima só na Arquitetura; nas demais disciplinas a superfície é a camada estrutural.
+  const layer = camadaDaSuperficie(s.layers, p.slabTypes[s.typeId]?.layers, disciplina);
   const m = layer ? p.materials[layer.materialId] : undefined;
   const rot = layer ? rotacaoDaTexturaCamada(p.slabTypes[s.typeId]?.layers[layer.layerIndex]?.textura) : undefined;
   const cp = corPadraoSuperficie(m, { dark, detail, paint, ...(rot !== undefined ? { rotacaoCamada: rot } : {}) });
