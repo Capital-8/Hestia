@@ -81,6 +81,19 @@ export interface RotuloApoio {
   ponta: boolean;
 }
 
+/** Distância (mm no papel) entre o nome e a face do apoio na primeira tentativa. */
+const DISTANCIA_MAXIMA_DO_APOIO_MM = 6;
+
+/** Trecho em que o nome fica mais perto do próprio apoio que de outro apoio ou da ponta livre da viga. */
+function faixaDoRotulo(apoios: readonly RotuloApoio[], a: RotuloApoio, L: number, lw: number): { min: number; max: number } {
+  const marcos = [...apoios.filter((o) => o !== a).map((o) => o.s), 0, L].filter((s) => Math.abs(s - a.s) > 0.02);
+  const antes = Math.max(...marcos.filter((s) => s < a.s), -Infinity);
+  const depois = Math.min(...marcos.filter((s) => s > a.s), Infinity);
+  const min = antes === -Infinity ? a.s - a.w / 2 - lw * 2 : (antes + a.s) / 2;
+  const max = depois === Infinity ? a.s + a.w / 2 + lw : (a.s + depois) / 2 - lw;
+  return { min, max };
+}
+
 export function posicionarRotulos(p: Pincel, c: ContextoViga, apoios: readonly RotuloApoio[]): void {
   const naipes = caixasDosTracos(p);
   const folga = p.m(1.2);
@@ -113,13 +126,22 @@ export function posicionarRotulos(p: Pincel, c: ContextoViga, apoios: readonly R
     const lw = p.m(larguraTextoMm(a.nome, E.texto.corpoMm));
     const prefX = a.ponta && a.s !== 0 ? a.s - a.w / 2 - p.m(1.2) - lw : a.s + a.w / 2 + p.m(1.2);
     const ys = [-p.m(4.6), c.q.altura + p.m(7.2), -p.m(9.6), -p.m(16.5), -p.m(30)];
-    const minX = Math.max(-lw - p.m(3), -p.m(60));
-    const maxX = c.q.L + p.m(3);
-    for (const y of ys) {
-      const x = xLivreParaRotulo(p, naipes, a.nome, y, prefX, minX, maxX, folga);
-      if (x === null) continue;
-      p.texto({ x, y }, a.nome);
-      break;
+    const faixa = faixaDoRotulo(apoios, a, c.q.L, lw);
+    const perto = p.m(DISTANCIA_MAXIMA_DO_APOIO_MM);
+    // Primeiro encostado no próprio apoio e dentro do desenho, em qualquer altura; depois mais longe, sem passar para
+    // o vizinho; só no fim por fora da viga, que alarga a vista na folha.
+    const dentro = { min: Math.min(0, ...apoios.map((o) => o.s - o.w / 2)), max: Math.max(c.q.L, ...apoios.map((o) => o.s + o.w / 2)) - lw };
+    const corta = (f: { min: number; max: number }, g: { min: number; max: number }) => ({ min: Math.max(f.min, g.min), max: Math.min(f.max, g.max) });
+    const junto = { min: a.s - a.w / 2 - perto - lw, max: a.s + a.w / 2 + perto };
+    const faixas = [corta(corta(faixa, junto), dentro), corta(faixa, dentro), faixa];
+    posicao: for (const { min, max } of faixas) {
+      if (min > max) continue;
+      for (const y of ys) {
+        const x = xLivreParaRotulo(p, naipes, a.nome, y, prefX, min, max, folga);
+        if (x === null) continue;
+        p.texto({ x, y }, a.nome);
+        break posicao;
+      }
     }
   }
 }

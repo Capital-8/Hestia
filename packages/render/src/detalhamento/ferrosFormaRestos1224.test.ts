@@ -168,8 +168,15 @@ describe('ferros-forma: canto do gancho e textos da célula', () => {
         expect(cantoDoCaminhoEstribo(tracos[0]!.pts), `${marca} ${s.id} seção`).toBe(esperado);
         expect(cantoDoCaminhoEstribo(tracos[1]!.pts), `${marca} ${s.id} pequeno`).toBe(esperado);
       }
-      const grande = det.desenhos.find((d) => d.id === `forma-N${pc.posicao.numero}`)!;
-      expect(cantoDoCaminhoEstribo(grande.lista.strokes.find((x) => x.role === 'estribo-corte')!.pts), `${marca} grande`).toBe(esperado);
+      if (el.kind === 'column') {
+        // O estribo que a seção já desdobra por completo não repete num detalhe solto: o desenho junto da seção é
+        // conferido nos dois traços da própria seção (loop e desdobrado), acima, com o mesmo canto da projeção 3D.
+        expect(det.desenhos.some((d) => d.id === `forma-N${pc.posicao.numero}`), `${marca} estribo repetido`).toBe(false);
+      } else {
+        const grande = det.desenhos.find((d) => d.id === `forma-N${pc.posicao.numero}`)!;
+        expect(grande, `${marca} grande`).toBeDefined();
+        expect(cantoDoCaminhoEstribo(grande.lista.strokes.find((x) => x.role === 'estribo-corte')!.pts), `${marca} grande`).toBe(esperado);
+      }
       const f = formaDaPosicao(pc.barra!, pc.posicao.comprimentoUnitarioCm)!;
       const L = celulaDe(f);
       expect(cantoDoCaminhoEstribo(tracoDaForma(L).pts), `${marca} célula`).toBe(esperado);

@@ -2856,7 +2856,7 @@ describe('armadura: ganchos por ponta, malhas com ganchos, estribo perimetral de
   });
 
   it.skipIf(!existsSync(join(homedir(), 'Documentos', 'Projetos', 'Projeto sem título (16)', 'projeto.hestia.json')))(
-    'projeto real (read-only): 6 pilares retangulares com 29 barras, 6 vigas e 1 sapata sem avisos indevidos',
+    'projeto real (read-only): 6 pilares retangulares com 29 barras (mais arranque quando nasce em viga), 6 vigas e 1 sapata sem avisos indevidos',
     () => {
       const caminho = join(homedir(), 'Documentos', 'Projetos', 'Projeto sem título (16)', 'projeto.hestia.json');
       const projeto = migrateProject(JSON.parse(readFileSync(caminho, 'utf8')));
@@ -2876,7 +2876,8 @@ describe('armadura: ganchos por ponta, malhas com ganchos, estribo perimetral de
         expect(tipo).toBeDefined();
         const r = gerarArmaduraEstrutural(projeto, e, tipo);
         expect(r.avisos).toEqual([]);
-        expect(r.barras).toHaveLength(29);
+        // O pilar que nasce em viga ganha a espera (arranque) além das 29 barras próprias; o resto não muda.
+        expect(r.barras.filter((b) => b.papel !== 'arranque')).toHaveLength(29);
         for (const b of r.barras) conferirBarra(b);
       }
       const vigas = elementos.filter((e) => {

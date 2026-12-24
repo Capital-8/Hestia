@@ -34,6 +34,7 @@ const TEXTOS = {
   ponta: { pt: 'PONTA', en: 'TIP', es: 'PUNTA', de: 'SPITZE', fr: 'POINTE', it: 'PUNTA', pl: 'KONIEC' },
   estaca: { pt: 'ESTACA', en: 'PILE', es: 'PILOTE', de: 'PFAHL', fr: 'PIEU', it: 'PALO', pl: 'PAL' },
   semArranque: { pt: 'Sem armadura de espera', en: 'No starter bars', es: 'Sin armadura de espera', de: 'Keine Anschlussbewehrung', fr: 'Aucune armature d’attente', it: 'Nessuna armatura di ripresa', pl: 'Brak zbrojenia łączącego' },
+  arranqueQtd: { pt: 'Arranque: {n} barras', en: 'Starter bars: {n}', es: 'Arranque: {n} barras', de: 'Anschlusseisen: {n} Stäbe', fr: 'Attentes : {n} barres', it: 'Riprese: {n} barre', pl: 'Wypusty: {n} prętów' },
   cobrimento: { pt: 'COBRIMENTO', en: 'COVER', es: 'RECUBRIMIENTO', de: 'ÜBERDECKUNG', fr: 'ENROBAGE', it: 'COPRIFERRO', pl: 'OTULINA' },
   armacaoPositiva: { pt: 'ARMAÇÃO POSITIVA', en: 'POSITIVE REINFORCEMENT', es: 'ARMADURA POSITIVA', de: 'FELDBEWEHRUNG', fr: 'ARMATURE POSITIVE', it: 'ARMATURA POSITIVA', pl: 'ZBROJENIE DOLNE' },
   armacaoNegativa: { pt: 'ARMAÇÃO NEGATIVA', en: 'NEGATIVE REINFORCEMENT', es: 'ARMADURA NEGATIVA', de: 'STÜTZBEWEHRUNG', fr: 'ARMATURE NÉGATIVE', it: 'ARMATURA NEGATIVA', pl: 'ZBROJENIE GÓRNE' },
