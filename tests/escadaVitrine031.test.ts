@@ -80,7 +80,7 @@ describe('ESC-01 da casa-vitrine estrutural: pisos inteiros e apoios reais', () 
     expect(viga.marca).toBe('V48');
     expect(viga.typeId).toBe('bt_conc_15x40');
     expect(viga.comments).toContain('primeiro degrau');
-    const tipo = p.beamTypes[viga.typeId]!;
+    const tipo = p.beamTypes![viga.typeId]!;
     expect(tipo.width).toBeCloseTo(0.15, 6);
     expect(tipo.depth).toBeCloseTo(0.4, 6);
     expect(tipo.armadura?.length).toBeGreaterThanOrEqual(2);
@@ -100,7 +100,7 @@ describe('ESC-01 da casa-vitrine estrutural: pisos inteiros e apoios reais', () 
     expect(chegada.levelId).toBe('lv_1');
     expect(chegada.a).toEqual({ x: 10.7, y: 12.2 });
     expect(chegada.b).toEqual({ x: 18.5, y: 12.2 });
-    const polyChegada = beamPolygon(chegada, p.beamTypes[chegada.typeId]!);
+    const polyChegada = beamPolygon(chegada, p.beamTypes![chegada.typeId]!);
     expect(Math.min(...polyChegada.map((q) => q.y))).toBeCloseTo(12.1, 3);
     expect(Math.max(...polyChegada.map((q) => q.y))).toBeCloseTo(12.3, 3);
     // As marcas existentes são as mesmas; só a viga nova entra no fim.
@@ -117,7 +117,7 @@ describe('ESC-01 da casa-vitrine estrutural: pisos inteiros e apoios reais', () 
     const run = st.components[0] as StairRun;
     const ys = run.risers.map((r) => r.a.y);
     const vigas = Object.values(p.elements).filter(isBeam) as Beam[];
-    const polis = vigas.map((b) => ({ id: b.id, poly: beamPolygon(b, p.beamTypes[b.typeId]!) }));
+    const polis = vigas.map((b) => ({ id: b.id, poly: beamPolygon(b, p.beamTypes![b.typeId]!) }));
     for (let i = 0; i + 1 < ys.length; i++) {
       const y0 = ys[i]!;
       const y1 = ys[i + 1]!;
@@ -152,8 +152,8 @@ describe('ESC-01 da casa-vitrine estrutural: pisos inteiros e apoios reais', () 
     const longas = barras.filter((b) => b.pontos.length === 5);
     // Largura útil entre as barras de canto de cerca de 1,08 m: teto(1,08 / 0,15) + 1 = 9 (com 8 ficariam a 15,4 cm).
     expect(longas).toHaveLength(9);
-    const polyIni = beamPolygon(p.elements['V-B10'] as Beam, p.beamTypes['bt_conc_15x40']!);
-    const polyFim = beamPolygon(p.elements['V-S07'] as Beam, p.beamTypes['bt_conc_20x45']!);
+    const polyIni = beamPolygon(p.elements['V-B10'] as Beam, p.beamTypes!['bt_conc_15x40']!);
+    const polyFim = beamPolygon(p.elements['V-S07'] as Beam, p.beamTypes!['bt_conc_20x45']!);
     for (const b of longas) {
       const a = b.pontos[0]!;
       const z = b.pontos[b.pontos.length - 1]!;
