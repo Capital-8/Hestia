@@ -241,8 +241,10 @@ export function desenharCorteEscada(
   }
 
   const nome = `${marca} ${tx(lang, 'corte')} ${letra}-${letra}`;
+  // Título embaixo do desenho, como na prancha de obra.
   const cb = p.caixa();
-  p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala));
+  const titulo = `${tx(lang, 'corteTitulo')} ${letra}-${letra} (${tx(lang, 'lanceSigla')}${l.ci + 1})`;
+  p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, titulo, textoEscalaImpresso(lang, escala), { center: true, elemento: true });
   return {
     id: `corte-${letra}`,
     tipo: 'corte',

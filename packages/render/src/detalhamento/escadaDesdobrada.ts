@@ -84,7 +84,7 @@ function pedacosDoTexto(p: Pincel, c: Vec2, r: number, largura: number, fontMm: 
 }
 
 /** Texto ao longo do trecho `a`–`b`, do lado `lado` (+1 acima), no primeiro lugar livre ao longo dele. */
-function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number): void {
+export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number): void {
   let graus = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   if (graus > 90 + 1e-6) graus -= 180;
   if (graus < -90 + 1e-6) graus += 180;

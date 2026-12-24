@@ -196,3 +196,30 @@ describe('corte da escada igual ao modelo, em projetos criados pelas ferramentas
     expect(terceiro.map((d) => d.lista.fills)).not.toEqual(depois.map((d) => d.lista.fills));
   });
 });
+
+describe('planta de armação da escada, projetos criados pelas ferramentas', () => {
+  it.each(CASOS)('%s: apoios do modelo, lances nomeados, uma barra por posição e cortes fora do desenho', (nome, criar) => {
+    const o = criar();
+    const { projeto } = salvarEReabrir(o.store.project);
+    const planta = detalharEscada(projeto, o.stairId, { lang: 'pt' }).desenhos.find((d) => d.id === 'planta')!;
+    const rotulos = planta.lista.labels.map((x) => x.text);
+    expect(planta.escala).toBe(25);
+    expect(rotulos).toContain('Armação positiva da escada E1');
+    expect(rotulos).toContain('LE1');
+    expect(rotulos).toContain('SOBE');
+    for (const v of ['V1 15x40', 'V2 15x40']) expect(rotulos.includes(v)).toBe(nome.endsWith('viga'));
+    if (nome.includes('patamar')) {
+      expect(rotulos).toContain('LE2');
+      expect(rotulos).toContain('h=15');
+    }
+    // Uma barra de cada posição (por lance), não a malha inteira.
+    const desenhadas = planta.lista.strokes.filter((s) => s.role === 'barra').length;
+    expect(desenhadas).toBeGreaterThanOrEqual(2);
+    expect(desenhadas).toBeLessThanOrEqual(8);
+    // As letras dos cortes ficam fora do concreto da escada.
+    const xs = planta.lista.strokes.filter((s) => s.role === 'contorno-concreto').flatMap((s) => s.pts.map((q) => q.x));
+    for (const a of planta.lista.labels.filter((x) => x.text === 'A' || x.text === 'B')) {
+      expect(a.at.x < Math.min(...xs) || a.at.x > Math.max(...xs) - 0.05, `${a.text} dentro do desenho`).toBe(true);
+    }
+  });
+});

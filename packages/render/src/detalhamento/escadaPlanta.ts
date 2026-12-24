@@ -1,0 +1,240 @@
+/**
+ * Planta de armação da escada, limpa como a de obra: vigas e pilares que encostam nela, degraus em linha fina, seta de
+ * subida com o nome do lance, uma barra de cada posição com a chamada ao longo dela, níveis e as marcas dos cortes fora
+ * do desenho.
+ */
+import type { Vec2 } from '@hestia/geom';
+import {
+  barrasDoElemento,
+  chavePosicaoBarra,
+  columnElevationSpan,
+  columnPolygon,
+  columnTypeMap,
+  contornoDoPatamar,
+  intervalosNoAnel,
+  isColumn,
+  posicoesComBarrasDoElemento,
+  stairBaseZ,
+  stairTopZ,
+  type ArmaduraBarra,
+  type LanceEscada,
+  type Project,
+  type Stair,
+  type VizinhosEscada,
+} from '@hestia/model';
+import { chamadaDaPosicao } from './chamadas.ts';
+import { cotaDeNivel, textoCotaDecimal, textoNoTrecho } from './escadaDesdobrada.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
+import { marcasDeExibicao } from './marcas.ts';
+import { Pincel } from './pincel.ts';
+import { marcaCorteGen } from './simbolos.ts';
+import { textoEscalaImpresso, tx } from './textos.ts';
+import type { DesenhoDetalhe, OpcoesDetalhe } from './tipos.ts';
+
+const E = ESTILO_DESENHO_DETALHAMENTO;
+const CONCRETO_APOIO = '#d9d9d9';
+
+export function desenharPlantaEscada(
+  project: Project,
+  stair: Stair,
+  marca: string,
+  opcoes: OpcoesDetalhe,
+  lances: readonly LanceEscada[],
+  viz: VizinhosEscada,
+): DesenhoDetalhe {
+  const lang = opcoes.lang ?? project.lang ?? 'pt';
+  // A planta sai na mesma escala dos cortes.
+  const escala = opcoes.escalaPlanta ?? 25;
+  const p = new Pincel(escala, opcoes.perfil ?? 'mono');
+  const textoEscala = textoEscalaImpresso(lang, escala);
+  const nome = `${marca} ${tx(lang, 'planta')}`;
+  const patamares = stair.components.flatMap((c, ci) => {
+    const poly = c.kind === 'landing' ? contornoDoPatamar(c) : [];
+    return poly.length >= 3 ? [{ ci, poly }] : [];
+  });
+  const escada = [...lances.map((l) => [l.ponto(0, 0), l.ponto(l.L, 0), l.ponto(l.L, 1), l.ponto(0, 1)]), ...patamares.map((q) => q.poly)];
+  if (escada.length === 0) return { id: 'planta', tipo: 'planta', titulo: nome, escala, textoEscala, lista: p.lista(), caixa: p.caixa() };
+  const origem = { x: Math.min(...escada.flat().map((q) => q.x)), y: Math.min(...escada.flat().map((q) => q.y)) };
+  const plano = (q: Vec2): Vec2 => ({ x: q.x - origem.x, y: q.y - origem.y });
+
+  apoios(p, project, stair, viz, escada, plano);
+  for (const poly of escada) p.linha('contorno-concreto', poly.map(plano), { closed: true });
+  for (const l of lances) {
+    for (let k = 0; k < l.n; k++) {
+      const s = l.s0 + k * l.passo;
+      if (s >= -1e-6 && s <= l.L + 1e-6) p.seg('cota', plano(l.ponto(s, 0)), plano(l.ponto(s, 1)));
+    }
+  }
+  barras(p, project, stair, lances, plano, lang);
+  setas(p, lances, plano, lang);
+  niveis(p, project, stair, lances, patamares, plano, lang);
+  marcasDeCorte(p, lances, plano);
+
+  const cb = p.caixa();
+  p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, `${tx(lang, 'armacaoEscada')} ${marca}`, textoEscala, { center: true, elemento: true });
+  return { id: 'planta', tipo: 'planta', titulo: nome, escala, textoEscala, lista: p.lista(), caixa: p.caixa() };
+}
+
+type NoPlano = (q: Vec2) => Vec2;
+
+/** Vigas e paredes de concreto em cinza, pilares hachurados, só os que encostam na escada, com nome e seção. */
+function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, escada: readonly Vec2[][], plano: NoPlano): void {
+  const marcas = marcasDeExibicao(project);
+  const todos = escada.flat();
+  const caixa = (pts: readonly Vec2[]) => ({ x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) });
+  const c = caixa(todos);
+  const encosta = (pts: readonly Vec2[]): boolean => {
+    const d = caixa(pts);
+    return d.x1 >= c.x0 - 0.15 && d.x0 <= c.x1 + 0.15 && d.y1 >= c.y0 - 0.15 && d.y0 <= c.y1 + 0.15;
+  };
+  const centro = plano({ x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 });
+  for (const a of viz.apoios) {
+    if (!encosta(a.poly)) continue;
+    const poly = a.poly.map(plano);
+    p.preencher(poly, CONCRETO_APOIO);
+    p.linha('contorno-concreto', poly, { closed: true });
+    const meio = { x: poly.reduce((s, q) => s + q.x, 0) / poly.length, y: poly.reduce((s, q) => s + q.y, 0) / poly.length };
+    let n = { x: -a.dir.y, y: a.dir.x };
+    if ((meio.x - centro.x) * n.x + (meio.y - centro.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+    const larg = Math.max(...poly.map((q) => Math.abs((q.x - meio.x) * n.x + (q.y - meio.y) * n.y)));
+    const at = { x: meio.x + n.x * (larg + p.m(3)), y: meio.y + n.y * (larg + p.m(3)) };
+    let graus = (Math.atan2(a.dir.y, a.dir.x) * 180) / Math.PI;
+    if (graus > 90) graus -= 180;
+    if (graus <= -90) graus += 180;
+    p.textoGirado(at, graus, `${marcas.get(a.id) ?? a.nome} ${a.secao}`, { fontMm: E.texto.notaMm });
+  }
+  const tipos = columnTypeMap(project);
+  const z0 = stairBaseZ(project, stair);
+  const z1 = stairTopZ(project, stair);
+  for (const e of Object.values(project.elements)) {
+    if (!isColumn(e)) continue;
+    const t = tipos[e.typeId];
+    const faixa = columnElevationSpan(project, e);
+    const mundo = columnPolygon(e, t);
+    if (!t || faixa.z1 < z0 - 0.5 || faixa.z0 > z1 + 0.5 || !encosta(mundo)) continue;
+    const poly = mundo.map(plano);
+    p.linha('contorno-concreto', poly, { closed: true });
+    const dir = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
+    const b = caixa(poly);
+    for (let d = b.x0 - b.y1; d < b.x1 - b.y0; d += p.m(1.5)) {
+      const o = { x: d, y: 0 };
+      for (const [u, v] of intervalosNoAnel(poly, o, dir)) p.seg('cota', { x: o.x + dir.x * u, y: o.y + dir.y * u }, { x: o.x + dir.x * v, y: o.y + dir.y * v });
+    }
+    p.texto({ x: (b.x0 + b.x1) / 2, y: b.y1 + p.m(1) }, `${marcas.get(e.id) ?? e.id} ${Math.round(t.width * 100)}x${Math.round(t.depth * 100)}`, { center: true, fontMm: E.texto.notaMm });
+  }
+}
+
+/** Uma barra de cada posição em cada lance, afastadas entre si, com a chamada ao longo dela. */
+function barras(p: Pincel, project: Project, stair: Stair, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>): void {
+  const todas = barrasDoElemento(project, stair.id);
+  const posicoes = posicoesComBarrasDoElemento(project, stair.id);
+  // Contagem única: lances em linha não podem pôr duas barras compridas na mesma posição da largura.
+  let longas = 0;
+  for (const l of lances) {
+    let atravessadas = 0;
+    for (const { posicao } of posicoes) {
+      const daqui = todas.filter((b) => b.lanceIndice === l.indice && chavePosicaoBarra(b) === posicao.chave);
+      if (daqui.length === 0) continue;
+      const local = (b: ArmaduraBarra) => b.pontos.map((q) => ({ s: (q[0] - l.origem.x) * l.eixo.x + (q[1] - l.origem.y) * l.eixo.y, n: -(q[0] - l.origem.x) * l.eixo.y + (q[1] - l.origem.y) * l.eixo.x }));
+      const pts = local(daqui[0]!);
+      const atravessada = Math.max(...pts.map((q) => q.n)) - Math.min(...pts.map((q) => q.n)) > Math.max(...pts.map((q) => q.s)) - Math.min(...pts.map((q) => q.s));
+      const meio = (b: ArmaduraBarra): number => {
+        const q = local(b);
+        return atravessada ? (q[0]!.s + q[q.length - 1]!.s) / 2 : (q[0]!.n + q[q.length - 1]!.n) / 2;
+      };
+      const ordem = [...daqui].sort((a, b) => meio(a) - meio(b));
+      // Longitudinais espalhadas pela largura; transversais perto do início do lance.
+      const fracao = atravessada ? 0.3 + 0.25 * atravessadas++ : 0.16 + 0.24 * (longas++ % 2);
+      const b = ordem[Math.min(ordem.length - 1, Math.floor(ordem.length * (fracao % 1)))]!;
+      const caminho: Vec2[] = [];
+      for (const q of b.pontos) {
+        const w = plano({ x: q[0], y: q[1] });
+        const ult = caminho[caminho.length - 1];
+        if (!ult || Math.hypot(w.x - ult.x, w.y - ult.y) > 1e-6) caminho.push(w);
+      }
+      if (caminho.length < 2) continue;
+      p.linha(b.face === 'superior' ? 'barra-negativa' : 'barra', caminho);
+      textoNoTrecho(p, caminho[0]!, caminho[caminho.length - 1]!, chamadaDaPosicao(posicao, lang, daqui.length), 1, E.texto.notaMm);
+    }
+  }
+}
+
+/** Seta de subida no meio de cada lance, com o nome do lance acima e o sentido abaixo. */
+function setas(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>): void {
+  for (const l of lances) {
+    const a = plano(l.ponto(l.L * 0.45, 0.72));
+    const b = plano(l.ponto(l.L * 0.92, 0.72));
+    p.seg('cota', a, b);
+    p.seta(b, l.eixo);
+    textoNoTrecho(p, a, b, `${tx(lang, 'lanceSigla')}${l.ci + 1}`, 1, E.texto.corpoMm);
+    textoNoTrecho(p, a, b, tx(lang, 'sobe'), -1, E.texto.notaMm);
+  }
+}
+
+/** Patamar com o círculo dividido (nome e espessura) e o nível dele; os níveis de saída e de chegada. */
+function niveis(
+  p: Pincel,
+  project: Project,
+  stair: Stair,
+  lances: readonly LanceEscada[],
+  patamares: readonly { ci: number; poly: Vec2[] }[],
+  plano: NoPlano,
+  lang: NonNullable<OpcoesDetalhe['lang']>,
+): void {
+  const espessura = project.stairTypes[stair.typeId]?.landingThickness || lances[0]?.esp || 0.15;
+  for (const q of patamares) {
+    const h = `h=${textoCotaDecimal(espessura, lang)}`;
+    const r = p.m(Math.max(larguraTextoMm(h, E.texto.notaMm) / 2 + 1.2, 4.5));
+    const c = lugarLivre(p, q.poly.map(plano), r);
+    p.linha('cota', p.pontosArco(c, r, 0, 360, 40));
+    p.seg('cota', { x: c.x - r, y: c.y }, { x: c.x + r, y: c.y });
+    p.texto({ x: c.x, y: c.y + p.m(1) }, `${tx(lang, 'lanceSigla')}${q.ci + 1}`, { center: true, fontMm: E.texto.notaMm });
+    p.texto({ x: c.x, y: c.y - p.m(E.texto.notaMm * 0.8 + 0.6) }, h, { center: true, fontMm: E.texto.notaMm });
+    const antes = lances.filter((l) => l.ci < q.ci).pop();
+    if (antes) cotaDeNivel(p, c.x, c.y + r + p.m(2), textoCotaDecimal(antes.zb, lang));
+  }
+  const primeiro = lances[0];
+  const ultimo = lances[lances.length - 1];
+  for (const [l, s, z] of [[primeiro, -0.12, primeiro?.za], [ultimo, (ultimo?.L ?? 0) + 0.12, ultimo?.zb]] as const) {
+    if (!l || z === undefined) continue;
+    const q = plano(l.ponto(s, 0.3));
+    cotaDeNivel(p, q.x, q.y, textoCotaDecimal(z, lang));
+  }
+}
+
+/** Ponto do patamar mais longe das barras já desenhadas, para o círculo não cair sobre elas. */
+function lugarLivre(p: Pincel, poly: readonly Vec2[], r: number): Vec2 {
+  const meio = { x: poly.reduce((s, v) => s + v.x, 0) / poly.length, y: poly.reduce((s, v) => s + v.y, 0) / poly.length };
+  const barras = p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => s.pts.slice(1).map((b, i) => [s.pts[i]!, b] as const));
+  const folga = (c: Vec2): number =>
+    Math.min(
+      Infinity,
+      ...barras.map(([a, b]) => {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(c.x - a.x - dx * t, c.y - a.y - dy * t);
+      }),
+    );
+  const candidatos = [meio, ...poly.map((v) => ({ x: (meio.x + v.x) / 2, y: (meio.y + v.y) / 2 }))];
+  return candidatos.find((c) => folga(c) > r + p.m(4)) ?? candidatos.sort((a, b) => folga(b) - folga(a))[0]!;
+}
+
+/** Letras dos cortes fora do desenho, nas duas pontas de cada lance, cada corte numa linha própria da largura. */
+function marcasDeCorte(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano): void {
+  const cb = p.caixa();
+  const cantos = [{ x: cb.minX, y: cb.minY }, { x: cb.maxX, y: cb.minY }, { x: cb.maxX, y: cb.maxY }, { x: cb.minX, y: cb.maxY }];
+  for (const l of lances) {
+    const letra = String.fromCharCode(65 + (l.indice % 26));
+    // Lances alinhados usam alturas diferentes da largura, para as letras não caírem no mesmo lugar.
+    const f = 0.25 + 0.5 * (l.indice % 2);
+    const meio = plano(l.ponto(l.L / 2, f));
+    const projecoes = cantos.map((q) => (q.x - meio.x) * l.eixo.x + (q.y - meio.y) * l.eixo.y);
+    const seta = { x: -l.eixo.y, y: l.eixo.x };
+    for (const [d, sinal] of [[Math.min(...projecoes), -1], [Math.max(...projecoes), 1]] as const) {
+      const fora = { x: l.eixo.x * sinal, y: l.eixo.y * sinal };
+      const base = { x: meio.x + l.eixo.x * d + fora.x * p.m(1), y: meio.y + l.eixo.y * d + fora.y * p.m(1) };
+      marcaCorteGen(p, base, fora, seta, letra);
+    }
+  }
+}
