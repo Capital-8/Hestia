@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { wallModeOf, wallModePatch, type WallMode } from './wallModes.ts';
 import { LINE_STYLE_FINA, areaPlanOf, DEFAULT_FOOTING_TYPES, isOpeningDimRef, isWallDimRef, type LocationLine } from '@hestia/model';
 import { gravarFormaUltima } from '../editor/formaUltima.ts';
-import { DEFAULT_RAMP_OPTIONS, effectiveWallBaseLevel, roofAutoOffset, stairTypeForShape, type ToolId } from '@hestia/tools';
+import { DEFAULT_RAMP_OPTIONS, effectiveWallBaseLevel, roofAutoOffset, stairTypeForShape, temVigasNoNivel, type ToolId } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { clearDimOverride, setDimOverride, useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
@@ -123,6 +123,16 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           {tool === 'slab' && <>
             <Row label={t('pra_fld_top_offset')} htmlFor="place-slab-offset"><NumField id="place-slab-offset" value={o.slabOffset} quantity="length" onCommit={(v) => set({ slabOffset: v })} /></Row>
             <Row label={t('pra_fld_pick_walls')}><Check id="place-slab-pick-walls" checked={o.outlinePickWalls === true} onChange={(v) => set({ outlinePickWalls: v })} /></Row>
+            {(() => {
+              const hasBeams = temVigasNoNivel(p, levelId);
+              const dividir = hasBeams && o.slabSplitByBeams !== false;
+              return (
+                <>
+                  <Row label={t('pro_slab_split_beams')}><Check id="place-slab-split-beams" checked={dividir} disabled={!hasBeams} onChange={(v) => set({ slabSplitByBeams: v, ...(v ? {} : { slabClickSpan: false }) })} /></Row>
+                  <Row label={t('pro_slab_click_span')}><Check id="place-slab-click-span" checked={dividir && o.slabClickSpan === true} disabled={!dividir} onChange={(v) => set({ slabClickSpan: v })} /></Row>
+                </>
+              );
+            })()}
           </>}
           <Row label={t('pra_fld_slope_percent')} htmlFor="place-slab-slope"><NumField id="place-slab-slope" value={o.slabSlopePercent / 100} quantity="slope" onCommit={(v) => set({ slabSlopePercent: v * 100 })} /></Row>
         </Group>

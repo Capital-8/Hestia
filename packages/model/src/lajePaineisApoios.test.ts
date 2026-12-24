@@ -197,7 +197,8 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
       const copia = s.project.elements[copiaId] as Slab;
       expect(copia.apoiosBorda).toEqual(copiaMapeada(origem[origemId], mapa));
       expect(copia.apoiosBorda!.some((a) => a.tipo === 'livre')).toBe(false);
-      expect(copia.grupoLancamento).toBe(`gl_${copiaId}`);
+      // Painéis do mesmo grupo na origem recebem o mesmo grupo novo na cópia (o do primeiro painel).
+      expect(copia.grupoLancamento).toBe('gl_laje_copia');
       expect(copia.grupoLancamento).not.toBe((s.project.elements[origemId] as Slab).grupoLancamento);
     }
     // O original não muda.

@@ -68,7 +68,7 @@ import { splitWall } from './splitWall.ts';
 import {
   ajustarApoiosAposTransformar,
   applyLajePaineisCommand,
-  grupoLancamentoDeCopia,
+  criadorDeGruposDeCopia,
   limparApoiosDasVigas,
   remapearApoiosDeCopia,
   revalidarApoiosDasVigas,
@@ -528,6 +528,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   const lajesTransformadas = idMap ? undefined : new Set(cmd.ids.filter((id) => isSlab(p.elements[id])));
   const vigasTransformadas = idMap ? undefined : new Set(cmd.ids.filter((id) => isBeam(p.elements[id])));
   const vigasCopiadas = idMap ? new Set(cmd.ids.filter((id) => idMap[id] !== undefined && isBeam(p.elements[id]))) : undefined;
+  const grupoDeCopia = idMap ? criadorDeGruposDeCopia(p) : undefined;
   if (!idMap) ajustarLinhasDeGrupos(p, cmd.ids, cmd.transform);
   transformEach(p, cmd, isRoof, transformRoof);
   transformEach(p, cmd, isTerrain, transformTerrain);
@@ -551,7 +552,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
               vigasCopiadas?.has(vigaId) ? idMap[vigaId] : undefined,
             );
           }
-          if (s.grupoLancamento !== undefined) copia.grupoLancamento = grupoLancamentoDeCopia(s.grupoLancamento, nid);
+          if (s.grupoLancamento !== undefined && grupoDeCopia) copia.grupoLancamento = grupoDeCopia(s.grupoLancamento, nid);
           return copia;
         }
       : undefined,

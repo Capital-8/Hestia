@@ -160,6 +160,34 @@ export function grupoLancamentoDeCopia(origem: string | undefined, novoId: Id): 
   return base === origem ? `${base}_2` : base;
 }
 
+/**
+ * Tradutor dos grupos de lançamento de UMA cópia (um `transform` com `copy` ou um nível colado): painéis que tinham o
+ * mesmo grupo na origem recebem o mesmo grupo novo, diferente do original e de qualquer outra cópia; grupos diferentes
+ * continuam separados. O primeiro painel copiado de cada grupo dá o nome ao grupo novo.
+ */
+export function criadorDeGruposDeCopia(p: Project): (origem: string | undefined, novoId: Id) => string | undefined {
+  const usados = new Set<string>();
+  for (const e of Object.values(p.elements)) {
+    if (isSlab(e) && e.grupoLancamento !== undefined) usados.add(e.grupoLancamento);
+  }
+  const porOrigem = new Map<string, string>();
+  return (origem, novoId) => {
+    if (origem === undefined) return undefined;
+    const existente = porOrigem.get(origem);
+    if (existente !== undefined) return existente;
+    const base = `gl_${novoId}`;
+    let novo = base;
+    let n = 2;
+    while (novo === origem || usados.has(novo)) {
+      novo = `${base}_${n}`;
+      n += 1;
+    }
+    usados.add(novo);
+    porOrigem.set(origem, novo);
+    return novo;
+  };
+}
+
 /** Apoios de uma cópia: a viga copiada vira o alvo; a que não foi copiada deixa a borda livre. */
 export function remapearApoiosDeCopia(
   apoios: readonly ApoioBordaLaje[] | undefined,

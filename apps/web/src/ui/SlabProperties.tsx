@@ -1,7 +1,7 @@
 import { useMemo, type ReactElement } from 'react';
 import { quantifySlabs, slabRiseAt } from '@hestia/engine';
-import { functionLabels, grausDirecaoLaje, normalizarGrausDirecao, slabArea, slabTypeThickness, type Id, type Project, type Slab } from '@hestia/model';
-import { ringPerimeter } from '@hestia/tools';
+import { functionLabels, grausDirecaoLaje, isBeam, normalizarGrausDirecao, slabArea, slabTypeThickness, type ApoioBordaLaje, type Id, type Project, type Slab } from '@hestia/model';
+import { ringPerimeter, temVigasNoNivel } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { toolLabel, useT } from '../editor/i18n.ts';
@@ -111,6 +111,30 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const planArea = slabs.reduce((s, x) => s + planOf(x), 0);
   const trueArea = slabs.reduce((s, x) => s + realArea(x, planOf(x)), 0);
   const perimeter = slabs.reduce((s, x) => s + ringPerimeter(x.boundary), 0);
+  const dividirPelasVigas = (): void => {
+    const alvos = slabs.filter((s) => temVigasNoNivel(p, s.levelId));
+    if (alvos.length === 0) return;
+    editor.store.transaction(t('prd_undo_split_slab_beams'), () => {
+      for (const s of alvos) editor.store.exec({ type: 'splitSlabByBeams', id: s.id });
+    });
+  };
+  const nomeDaViga = (vigaId: Id | undefined): string => {
+    const b = vigaId ? p.elements[vigaId] : undefined;
+    if (b && isBeam(b)) {
+      const marca = typeof (b as { marca?: string }).marca === 'string' ? (b as { marca?: string }).marca!.trim() : '';
+      if (marca) return marca;
+      const mark = typeof b.mark === 'string' ? b.mark.trim() : '';
+      if (mark) return mark;
+    }
+    return vigaId ?? '';
+  };
+  const apoioTexto = (a: ApoioBordaLaje): string => {
+    if (a.tipo === 'livre') return t('prd_slab_support_free');
+    const nome = nomeDaViga(a.vigaId);
+    return a.tipo === 'face' ? t('prd_slab_support_face', { name: nome }) : t('prd_slab_support_axis', { name: nome });
+  };
+  const apoiosDe = (s: Slab): ApoioBordaLaje[] =>
+    s.apoiosBorda ?? s.boundary.map((_, borda) => ({ borda, tipo: 'livre' as const }));
 
   return (
     <>
@@ -130,6 +154,31 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         <Row label={t('prd_fld_top_offset')} htmlFor="p-soff">
           <NumField id="p-soff" value={offset.value} mixed={offset.mixed} onCommit={(v) => patch(ids, { heightOffset: v })} quantity="length" />
         </Row>
+      </Group>
+      <Group title={t('prd_pgrp_slab_beams')}>
+        <div className="row">
+          <Botao id="p-split-slab-beams" variante="small" onClick={dividirPelasVigas}>{t('prd_btn_split_slab_beams')}</Botao>
+        </div>
+      </Group>
+      <Group title={t('prd_pgrp_slab_supports')}>
+        {slabs.map((s) => {
+          const apoios = apoiosDe(s);
+          const nome = slabs.length > 1 ? `${s.marca?.trim() || s.mark?.trim() || s.id} · ` : '';
+          return (
+            <div key={s.id}>
+              {slabs.length > 1 ? <Row label={nome}><span /></Row> : null}
+              {apoios.map((a) => (
+                <Row key={a.borda} label={`${nome}${t('prd_fld_slab_edge', { n: a.borda + 1 })}`}>
+                  <span className="val">{apoioTexto(a)}</span>
+                </Row>
+              ))}
+              <Row label={`${nome}${t('prd_fld_slab_cantilever')}`}>
+                <span className="val">{t(s.balanco ? 'prc_val_yes' : 'prc_val_no')}</span>
+              </Row>
+            </div>
+          );
+        })}
+        {slabs.every((s) => !s.apoiosBorda) ? <div className="hint">{t('prd_msg_slab_no_supports')}</div> : null}
       </Group>
       <Group title={t('prd_pgrp_slope')}>
         <Row label={t('prd_fld_slope_percent')} htmlFor="p-slope">

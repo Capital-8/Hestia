@@ -5,6 +5,8 @@ import {
   OUTLINE_LOCKED_MSG,
   PerimeterTool,
   MODOS_DAS_FERRAMENTAS,
+  divisaoPelasVigasAtiva,
+  temVigasNoNivel,
   type ToolId,
   SKETCH_DEFAULTS,
   commitPerimeter,
@@ -67,7 +69,14 @@ function iniciais(target: SketchTarget, o: ToolOptions): { typeId?: Id; opts: Pe
     case 'floor':
       return { typeId: o.floorTypeId, opts: { ...padrao, extendToCore: o.floorCore ?? false, heightOffset: o.floorOffset } };
     case 'slab':
-      return { typeId: o.slabTypeId, opts: { ...padrao, extendToCore: false, heightOffset: o.slabOffset } };
+      return {
+        typeId: o.slabTypeId,
+        opts: {
+          ...padrao, extendToCore: false, heightOffset: o.slabOffset,
+          ...(o.slabSplitByBeams !== undefined ? { dividirPelasVigas: o.slabSplitByBeams } : {}),
+          ...(o.slabClickSpan !== undefined ? { clicarNoVao: o.slabClickSpan } : {}),
+        },
+      };
     case 'ceiling':
       return { typeId: o.ceilingTypeId, opts: { ...padrao, extendToCore: false, heightOffset: o.ceilingOffset ?? DEFAULT_CEILING_HEIGHT } };
     case 'filledRegion':
@@ -179,14 +188,19 @@ export class PerimeterMode {
   finish(): void {
     const s = this.sessao;
     if (!s) return;
-    const r = commitPerimeter(this.porta.projeto(), s.tool.draft(), opcoesDe(s, this.porta.env()), useI18n.getState().lang);
+    const env = this.porta.env();
+    const splitByBeams = s.target === 'slab' && !s.editing
+      && divisaoPelasVigasAtiva(this.porta.projeto(), s.levelId, s.opts.dividirPelasVigas ?? env.options().slabSplitByBeams);
+    const r = commitPerimeter(this.porta.projeto(), s.tool.draft(), {
+      ...opcoesDe(s, env),
+      ...(splitByBeams ? { splitByBeams: true } : {}),
+    }, useI18n.getState().lang);
     if (!r.ok) {
       this.dizer(r.message);
       return;
     }
     const existing = s.editing && s.target !== 'filledRegion' ? this.porta.projeto().elements[s.editing] : undefined;
     const alreadyChosen = isRoof(existing) && existing.closeStepGaps !== undefined;
-    const env = this.porta.env();
     env.transaction(s.editing ? 'edc_perim_undo_edit' : 'edc_perim_undo_create', () => {
       for (const c of r.commands) env.exec(c);
     });
@@ -317,6 +331,15 @@ export class PerimeterMode {
         const cur = useUi.getState().options;
         useUi.setState({ options: { ...cur, regionTypeId: s.opts.regionTypeId, regionPosition: s.opts.regionPosition } });
       }
+      // Laje: as opções novas (dividir pelas vigas, clicar no vão e cota) acompanham também o ToolOptions da ferramenta.
+      if (s.target === 'slab') {
+        const cur = useUi.getState().options;
+        const extra: Partial<typeof cur> = {};
+        if (patch.dividirPelasVigas !== undefined) extra.slabSplitByBeams = patch.dividirPelasVigas;
+        if (patch.clicarNoVao !== undefined) extra.slabClickSpan = patch.clicarNoVao;
+        if (patch.heightOffset !== undefined) extra.slabOffset = patch.heightOffset;
+        if (Object.keys(extra).length > 0) useUi.setState({ options: { ...cur, ...extra } });
+      }
       if (s.target === 'roof' && (patch.overhang !== undefined || patch.slopePct !== undefined)) {
         s.tool.loadDraft(setDefaults(s.tool.draft(), { overhang: s.opts.overhang, slopePct: s.opts.slopePct }));
       }
@@ -385,6 +408,7 @@ export class PerimeterMode {
     const s = this.sessao;
     if (!s) return { ...VISAO_FECHADA, status };
     const d: SketchDraft = s.tool.draft();
+    const infoLaje = s.target === 'slab' ? s.tool.informacoesPaineis() : null;
     return {
       active: true,
       modify: s.tool.modifyKind(),
@@ -400,6 +424,13 @@ export class PerimeterMode {
       selectionBox: s.tool.selectionBox(),
       selectedEdge: arestaDe(d),
       status,
+      ...(s.target === 'slab'
+        ? {
+            slabPanels: infoLaje?.paineis ?? [],
+            slabWarnings: infoLaje?.avisos ?? [],
+            slabHasBeams: temVigasNoNivel(this.porta.projeto(), s.levelId),
+          }
+        : {}),
     };
   }
 

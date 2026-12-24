@@ -81,14 +81,15 @@ describe('laje dividida: apoios nos caminhos de cópia', () => {
       borda_cima: 'bm_t4',
       meio: 'bm_t5',
     };
-    for (const [origem, copiaId, grupo] of [
-      [originais[0]!, 'l_t1', 'gl_l_t1'],
-      [originais[1]!, 'l_t2', 'gl_l_t2'],
+    for (const [origem, copiaId] of [
+      [originais[0]!, 'l_t1'],
+      [originais[1]!, 'l_t2'],
     ] as const) {
       const copia = s.project.elements[copiaId] as Slab;
       expect(copia.apoiosBorda).toEqual(mapaCopia(origem, vigas));
       expect(copia.apoiosBorda!.some((a) => a.tipo === 'livre')).toBe(false);
-      expect(copia.grupoLancamento).toBe(grupo);
+      // Os dois painéis vinham do mesmo grupo na origem: na cópia continuam juntos num grupo novo (o do primeiro painel).
+      expect(copia.grupoLancamento).toBe('gl_l_t1');
       expect(copia.grupoLancamento).not.toBe(origem.grupoLancamento);
       expect(s.project.elements[origem.id]).toEqual(origem);
     }
@@ -127,14 +128,14 @@ describe('laje dividida: apoios nos caminhos de cópia', () => {
       borda_cima: 'bm_t4',
       meio: 'bm_t5',
     };
-    for (const [origem, copiaId, grupo] of [
-      [originais2[0]!, 'l_t1', 'gl_l_t1'],
-      [originais2[1]!, 'l_t2', 'gl_l_t2'],
+    for (const [origem, copiaId] of [
+      [originais2[0]!, 'l_t1'],
+      [originais2[1]!, 'l_t2'],
     ] as const) {
       const copia = s.project.elements[copiaId] as Slab;
       expect(copia.levelId).toBe('lv_1');
       expect(copia.apoiosBorda).toEqual(mapaCopia(origem, vigas));
-      expect(copia.grupoLancamento).toBe(grupo);
+      expect(copia.grupoLancamento).toBe('gl_l_t1');
       expect(copia.grupoLancamento).not.toBe(origem.grupoLancamento);
       expect((s.project.elements[vigas.meio!] as Beam).levelId).toBe('lv_1');
     }
@@ -183,7 +184,8 @@ describe('laje dividida: apoios nos caminhos de cópia', () => {
         };
         expect(copia.apoiosBorda).toEqual(mapaCopia(origemPainel, vigas));
         expect(copia.apoiosBorda!.some((a) => a.tipo === 'livre')).toBe(false);
-        expect(copia.grupoLancamento).toBe(`gl_${copiaId}`);
+        // Os dois painéis da mesma cópia continuam no mesmo grupo novo (o do primeiro painel copiado).
+        expect(copia.grupoLancamento).toBe(`gl_${mapa['laje']}`);
         expect(copia.grupoLancamento).not.toBe(origemPainel.grupoLancamento);
       }
     }
@@ -191,6 +193,95 @@ describe('laje dividida: apoios nos caminhos de cópia', () => {
     expect(copias[0]!.meio).not.toBe(copias[1]!.meio);
     const pares = paineis(s).filter((p) => p.id !== 'laje' && p.id !== 'laje_2');
     expect(pares).toHaveLength(4);
-    expect(new Set(pares.map((p) => p.grupoLancamento)).size).toBe(4);
+    // Cada rodada forma UM grupo novo (os dois painéis juntos), diferente entre as rodadas.
+    expect(new Set(pares.map((p) => p.grupoLancamento)).size).toBe(2);
+  });
+
+  it('2 painéis de um grupo e 1 de outro: grupo por conjunto em transform com cópia, colar, colar em níveis e série', () => {
+    const base = new ProjectStore(createEmptyProject('Grupos na cópia'));
+    base.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_1', name: 'Pavimento 1', elevation: 3 }) });
+    const grupoA = 'gl_origem_a';
+    const grupoB = 'gl_origem_b';
+    for (const [i, grupo] of [[0, grupoA], [1, grupoA], [2, grupoB]] as const) {
+      base.exec({
+        type: 'addSlab',
+        slab: makeSlab({ id: `p${i}`, typeId: 'ls_mac12', levelId: 'lv_0', boundary: rect(i * 3, 0, i * 3 + 2, 2), grupoLancamento: grupo }),
+      });
+    }
+    const ids = ['p0', 'p1', 'p2'];
+    const novoGrupoDe = (origem: string, copiaId: string, todos: Slab[]) => {
+      const c = todos.find((x) => x.id === copiaId)!;
+      expect(c.grupoLancamento).toBeTruthy();
+      expect(c.grupoLancamento).not.toBe(origem);
+      expect(todos.filter((x) => x.id !== copiaId).some((x) => x.grupoLancamento === c.grupoLancamento && x.grupoLancamento?.startsWith('gl_origem'))).toBe(false);
+      return c.grupoLancamento!;
+    };
+    const conferirConjunto = (antes: Slab[], depois: Slab[], idsCopiados: string[]) => {
+      const g0 = novoGrupoDe(grupoA, idsCopiados[0]!, depois);
+      const g1 = novoGrupoDe(grupoA, idsCopiados[1]!, depois);
+      const g2 = novoGrupoDe(grupoB, idsCopiados[2]!, depois);
+      expect(g0).toBe(g1);
+      expect(g2).not.toBe(g0);
+      for (const id of ids) expect(depois.find((x) => x.id === id)).toEqual(antes.find((x) => x.id === id));
+      return new Set([g0, g2]);
+    };
+
+    // 1) transform com cópia
+    const t = new ProjectStore(structuredClone(base.project));
+    const antesT = paineis(t);
+    t.exec({
+      type: 'transform',
+      ids,
+      transform: { kind: 'translate', d: { x: 0, y: 10 } },
+      copy: { idMap: { p0: 'tc0', p1: 'tc1', p2: 'tc2' } },
+    });
+    const gruposT = conferirConjunto(antesT, paineis(t), ['tc0', 'tc1', 'tc2']);
+    // Copiar de novo em série gera grupos diferentes dos da primeira cópia.
+    t.exec({
+      type: 'transform',
+      ids,
+      transform: { kind: 'translate', d: { x: 0, y: 20 } },
+      copy: { idMap: { p0: 'td0', p1: 'td1', p2: 'td2' } },
+    });
+    const gruposT2 = conferirConjunto(antesT, paineis(t), ['td0', 'td1', 'td2']);
+    for (const g of gruposT2) expect(gruposT.has(g)).toBe(false);
+
+    // 2) copiar e colar (dois colares seguidos)
+    const clip = clipboardFrom(base.project, ids)!;
+    const mints = contadorMint();
+    const c1 = pasteAlignedCommand(base.project, clip, 'lv_0', mints)!;
+    base.exec(c1.command);
+    const copiasColadas = paineis(base).filter((p) => !ids.includes(p.id));
+    expect(copiasColadas).toHaveLength(3);
+    const gruposC1 = conferirConjunto(paineis(base).filter((p) => ids.includes(p.id)), paineis(base), [c1.slabIds[0]!, c1.slabIds[1]!, c1.slabIds[2]!]);
+    const c2 = pasteAlignedCommand(base.project, clip, 'lv_0', mints)!;
+    base.exec(c2.command);
+    const gruposC2 = conferirConjunto(paineis(base).filter((p) => ids.includes(p.id)), paineis(base), [c2.slabIds[0]!, c2.slabIds[1]!, c2.slabIds[2]!]);
+    for (const g of gruposC2) expect(gruposC1.has(g)).toBe(false);
+
+    // 3) colar em outro nível (copiar pavimento)
+    const n = new ProjectStore(structuredClone(base.project));
+    const r = pasteAlignedToLevelsCommand(n.project, clipboardFrom(base.project, ids)!, ['lv_1'], { mint: contadorMint() })!;
+    n.exec(r.command);
+    const noNivel1 = paineis(n).filter((p) => p.levelId === 'lv_1');
+    expect(noNivel1).toHaveLength(3);
+    conferirConjunto(paineis(n).filter((p) => p.levelId === 'lv_0' && ids.includes(p.id)), paineis(n), noNivel1.map((p) => p.id));
+
+    // 4) repetir em série (copyWalls) duas vezes
+    const serie = new ProjectStore(structuredClone(base.project));
+    const env = makeEnv(serie).env;
+    const gruposRodadas: string[] = [];
+    for (let rodada = 0; rodada < 2; rodada++) {
+      const novos = copyWalls(env, ids, { kind: 'translate', d: { x: 0, y: 30 * (rodada + 1) } });
+      const g = conferirConjunto(
+        paineis(serie).filter((p) => ids.includes(p.id)),
+        paineis(serie),
+        novos,
+      );
+      for (const x of g) {
+        expect(gruposRodadas).not.toContain(x);
+        gruposRodadas.push(x);
+      }
+    }
   });
 });

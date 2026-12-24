@@ -231,7 +231,7 @@ export function OptionsBar(): ReactElement {
   const areaPlan = useUi((s) => s.view === 'plan' && s.planKind === 'area' && !!s.areaPlanId);
   const set = (patch: Partial<typeof o>): void => useUi.setState({ options: { ...o, ...patch } });
   if (view === '3d' && facePaint.active) return <FacePaintOptionsBar />;
-  if (perim.active) return <PerimeterOptionsBar target={perim.target} modify={perim.modify} options={perim.options} onChange={perimeterActions.setOptions} />;
+  if (perim.active) return <PerimeterOptionsBar target={perim.target} modify={perim.modify} options={perim.options} slabHasBeams={perim.slabHasBeams} warnings={perim.slabWarnings} onChange={perimeterActions.setOptions} />;
   // A paleta Propriedades é a fonte de configuração antes da colocação; a barra superior fica como indicação da ferramenta.
   if (['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'stairrun', 'roof', 'roofextrusion'].includes(tool)) {
     return (
