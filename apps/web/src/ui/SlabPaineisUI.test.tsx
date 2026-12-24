@@ -79,11 +79,15 @@ const html = (): string => renderToStaticMarkup(createElement(Properties));
 describe('painel de propriedades da laje dividida', () => {
   beforeEach(() => { useI18n.setState({ lang: 'pt' }); });
 
-  it('4 e 5: botão "Dividir pelas vigas", apoio de cada borda e indicação de balanço', () => {
+  it('4 e 5: botão "Dividir pelas vigas" no grupo Armadura da laje, apoio de cada borda (grupo recolhido) e indicação de balanço', () => {
     cenarioSlab(true, true);
     const s = html();
     expect(s).toContain('Dividir pelas vigas');
     expect(s).toContain('id="p-split-slab-beams"');
+    expect(s).toContain('<summary>Armadura da laje</summary>');
+    expect(s).not.toContain('<summary>Vigas</summary>');
+    expect(s).toMatch(/<summary>Apoios das bordas<\/summary>/);
+    expect(s).toMatch(/<details class="pgroup">(?:(?!<\/details>).)*<summary>Apoios das bordas<\/summary>/s);
     expect(s).toContain('Apoios das bordas');
     expect(s).toContain('Borda 1');
     expect(s).toContain('Face da viga V1');
@@ -95,12 +99,13 @@ describe('painel de propriedades da laje dividida', () => {
     expect(s).toMatch(/Em balanço<\/label>[\s\S]*?Sim/);
   });
 
-  it('5: laje sem vigas de apoio mostra todas as bordas livres e não em balanço', () => {
+  it('5: laje ainda não dividida não mostra grupo vazio de apoios; o botão de dividir continua no grupo da armadura', () => {
     cenarioSlab(false, false);
     const s = html();
-    expect(s).toContain('Laje sem vigas de apoio');
-    expect(s).toContain('Borda 4');
-    expect(s).toMatch(/Em balanço<\/label>[\s\S]*?Não/);
+    expect(s).not.toContain('Apoios das bordas');
+    expect(s).not.toContain('Laje sem vigas de apoio');
+    expect(s).not.toContain('Borda 4');
+    expect(s).toContain('Dividir pelas vigas');
   });
 
   it('3 e 2: contorno editado à mão aparece como fora do acompanhamento e painel unido avisa que manteve os dados do maior', () => {

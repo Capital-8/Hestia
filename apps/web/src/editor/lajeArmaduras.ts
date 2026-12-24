@@ -26,7 +26,7 @@ export function armaduraBalancoDoPainel(slab: Slab): ArmaduraBalancoLaje {
 }
 
 /** Cria a base com todas as bordas apoiadas (para a primeira edição não apagar as demais). */
-function listaBaseDa(project: Project, slab: Slab): ArmaduraApoioLaje[] {
+export function listaBaseDa(project: Project, slab: Slab): ArmaduraApoioLaje[] {
   if (slab.armadurasApoio !== undefined) return slab.armadurasApoio.map((a) => ({ ...a }));
   void project;
   return (slab.apoiosBorda ?? [])

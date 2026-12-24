@@ -27,11 +27,15 @@ const VALOR_MISTO = '__misto__';
 interface PropsEscolhas {
   familia: Familia;
   components: readonly Component[];
+  /** Parâmetros já mostrados no grupo de parâmetros de instância: a escolha não repete o mesmo campo. */
+  excluirParametros?: readonly string[];
 }
 
-export function ComponentPropEscolhas({ familia, components }: PropsEscolhas): ReactElement | null {
+export function ComponentPropEscolhas({ familia, components, excluirParametros = [] }: PropsEscolhas): ReactElement | null {
   const p = useProject();
+  const excluir = new Set(excluirParametros);
   const linhas = escolhasDoComponente(familia)
+    .filter((escolha) => !excluir.has(escolha.parametro))
     .map((escolha) => ({ escolha, opcoes: opcoesDaEscolha(familia, escolha) }))
     .filter((linha) => linha.opcoes.length > 0);
   if (linhas.length === 0) return null;

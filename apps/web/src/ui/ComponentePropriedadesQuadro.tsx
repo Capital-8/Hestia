@@ -21,7 +21,8 @@ import {
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
-import { Alternar, Aviso, Botao, CampoNumero, CampoTexto, Deslizante, Dica, LinhaCampo, Lista, Secao, Vazio } from './kit/index.ts';
+import { Alternar, Aviso, Botao, CampoNumero, CampoTexto, Deslizante, Dica, Lista, Vazio } from './kit/index.ts';
+import { Group, Row } from './fields.tsx';
 import { aplicarValorDeParametro, alternarPortaDoQuadro } from './componentPropAcoes.ts';
 import { verLigacoesDoQuadro } from './quadroVerLigacoes.ts';
 import { QuadroMontagemSecao } from './QuadroMontagemSecao.tsx';
@@ -143,7 +144,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
       mostrarInterior={!!porta?.mostrarInterior || (porta?.anguloPorta ?? 0) > 0}
       onAlternarInterior={() => gravarParametro('mostrarInterior', !(porta?.mostrarInterior ?? false))}
     />
-    <Secao titulo={t('qx_grp_porta')} recolhivel aberta estadoId="quadro.porta">
+    <Group title={t('qx_grp_porta')} stateKey="quadro.porta">
       {!unica || !porta ? (
         <Dica>{t('qx_uma_instancia')}</Dica>
       ) : (
@@ -156,43 +157,37 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
               {t('qx_ver_ligacoes')}
             </Botao>
           </div>
-          <LinhaCampo rotulo={t('qx_angulo_porta')} unidade="°">
-            {(id) => (
-              <Deslizante
-                id={id}
-                className="qp-range"
-                min={0}
-                max={ANGULO_PORTA_QUADRO_MAX}
-                step={1}
-                value={porta.anguloPorta}
-                ariaLabel={t('qx_angulo_porta')}
-                onChange={(v) => gravarParametro('anguloPorta', v, SESSAO_PORTA)}
-              />
-            )}
-          </LinhaCampo>
-          <LinhaCampo rotulo={t('qx_lado_dobradica')}>
-            {(id) => (
-              <Lista
-                id={id}
-                value={porta.ladoDobradica}
-                opcoes={[
-                  { valor: 'esquerda', rotulo: t('qx_lado_esquerda') },
-                  { valor: 'direita', rotulo: t('qx_lado_direita') },
-                ]}
-                onChange={(v) => gravarParametro('ladoDobradica', v === 'direita' ? 'direita' : 'esquerda')}
-              />
-            )}
-          </LinhaCampo>
-          <LinhaCampo rotulo={t('qx_porta_transparente')}>
-            {(id) => (
-              <Alternar id={id} checked={porta.portaTransparente} ariaLabel={t('qx_porta_transparente')} onChange={(v) => gravarParametro('portaTransparente', v)} />
-            )}
-          </LinhaCampo>
+          <Row label={t('qx_angulo_porta')} htmlFor="p-quadro-angulo-porta">
+            <Deslizante
+              id="p-quadro-angulo-porta"
+              className="qp-range"
+              min={0}
+              max={ANGULO_PORTA_QUADRO_MAX}
+              step={1}
+              value={porta.anguloPorta}
+              ariaLabel={t('qx_angulo_porta')}
+              onChange={(v) => gravarParametro('anguloPorta', v, SESSAO_PORTA)}
+            />
+          </Row>
+          <Row label={t('qx_lado_dobradica')} htmlFor="p-quadro-lado-dobradica">
+            <Lista
+              id="p-quadro-lado-dobradica"
+              value={porta.ladoDobradica}
+              opcoes={[
+                { valor: 'esquerda', rotulo: t('qx_lado_esquerda') },
+                { valor: 'direita', rotulo: t('qx_lado_direita') },
+              ]}
+              onChange={(v) => gravarParametro('ladoDobradica', v === 'direita' ? 'direita' : 'esquerda')}
+            />
+          </Row>
+          <Row label={t('qx_porta_transparente')} htmlFor="p-quadro-porta-transparente">
+            <Alternar id="p-quadro-porta-transparente" checked={porta.portaTransparente} ariaLabel={t('qx_porta_transparente')} onChange={(v) => gravarParametro('portaTransparente', v)} />
+          </Row>
           {colisao?.colide && <Aviso nivel="aviso">{t('qx_colisao_porta')}</Aviso>}
         </>
       )}
-    </Secao>
-    <Secao titulo={t('qx_grp_montagem')} recolhivel aberta estadoId="quadro.montagem-interna">
+    </Group>
+    <Group title={t('qx_grp_montagem')} stateKey="quadro.montagem-interna" open={false}>
       {!unica ? (
         <Dica>{t('qx_uma_instancia')}</Dica>
       ) : (
@@ -220,37 +215,33 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
             </ul>
           )}
           <div className="qp-form">
-            <LinhaCampo rotulo={t('qx_tipo')}>
-              {(id) => (
-                <Lista
-                  id={id}
-                  value={tipo}
-                  opcoes={TIPOS.map((tipoOpcao) => ({ valor: tipoOpcao, rotulo: rotuloTipo(tipoOpcao) }))}
-                  onChange={(v) => {
-                    const escolhido = TIPOS.find((x) => x === v) ?? '1P';
-                    setTipo(escolhido);
-                    setPolos(polosPadraoDoTipo(escolhido));
-                    setCorrente(correntePadraoDoTipo(escolhido));
-                  }}
-                />
-              )}
-            </LinhaCampo>
-            <LinhaCampo rotulo={t('qx_polos')}>
-              {(id) => <CampoNumero id={id} value={polos} decimals={0} min={1} max={4} onCommit={setPolos} />}
-            </LinhaCampo>
-            <LinhaCampo rotulo={t('qx_corrente')}>
-              {(id) => (
-                <Lista
-                  id={id}
-                  value={String(corrente)}
-                  opcoes={correntes.map((a) => ({ valor: String(a), rotulo: `${a} A` }))}
-                  onChange={(v) => setCorrente(Number(v))}
-                />
-              )}
-            </LinhaCampo>
-            <LinhaCampo rotulo={t('qx_circuito')}>
-              {(id) => <CampoTexto id={id} value={circuito} onCommit={setCircuito} placeholder={t('qx_circuito_nenhum')} />}
-            </LinhaCampo>
+            <Row label={t('qx_tipo')} htmlFor="p-quadro-modulo-tipo">
+              <Lista
+                id="p-quadro-modulo-tipo"
+                value={tipo}
+                opcoes={TIPOS.map((tipoOpcao) => ({ valor: tipoOpcao, rotulo: rotuloTipo(tipoOpcao) }))}
+                onChange={(v) => {
+                  const escolhido = TIPOS.find((x) => x === v) ?? '1P';
+                  setTipo(escolhido);
+                  setPolos(polosPadraoDoTipo(escolhido));
+                  setCorrente(correntePadraoDoTipo(escolhido));
+                }}
+              />
+            </Row>
+            <Row label={t('qx_polos')} htmlFor="p-quadro-modulo-polos">
+              <CampoNumero id="p-quadro-modulo-polos" value={polos} decimals={0} min={1} max={4} onCommit={setPolos} />
+            </Row>
+            <Row label={t('qx_corrente')} htmlFor="p-quadro-modulo-corrente">
+              <Lista
+                id="p-quadro-modulo-corrente"
+                value={String(corrente)}
+                opcoes={correntes.map((a) => ({ valor: String(a), rotulo: `${a} A` }))}
+                onChange={(v) => setCorrente(Number(v))}
+              />
+            </Row>
+            <Row label={t('qx_circuito')} htmlFor="p-quadro-modulo-circuito">
+              <CampoTexto id="p-quadro-modulo-circuito" value={circuito} onCommit={setCircuito} placeholder={t('qx_circuito_nenhum')} />
+            </Row>
             <div className="qp-form-acoes">
               <Botao variante="primary" onClick={adicionar}>{t('qx_adicionar')}</Botao>
             </div>
@@ -259,7 +250,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
           {erro && <Aviso nivel="erro">{erro}</Aviso>}
         </>
       )}
-    </Secao>
+    </Group>
     </>
   );
 }
