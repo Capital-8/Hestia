@@ -34,7 +34,7 @@ export interface StrokeRun {
  * Funde traços CONSECUTIVOS de mesmo estilo num único elemento: a ordem de pintura não muda (só se juntam vizinhos) e o
  * tracejado recomeça a cada subcaminho, como antes. Acumula em array para evitar concatenação quadrática em vistas grandes.
  */
-export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: number): StrokeRun[] {
+export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: number, maxSubpaths = Infinity): StrokeRun[] {
   const out: StrokeRun[] = [];
   let parts: string[] = [];
   let cur: Omit<StrokeRun, 'd'> | null = null;
@@ -48,7 +48,7 @@ export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: num
     const dash = s.dashMm ? `${n(s.dashMm[0])} ${n(s.dashMm[1])}` : undefined;
     const k = `${s.color}|${s.widthMm}|${dash ?? ''}`;
     const d = `M${s.pts.map((q) => at(q, h)).join(' L')}${s.closed ? 'Z' : ''}`;
-    if (cur && k === key) {
+    if (cur && k === key && parts.length < maxSubpaths) {
       parts.push(d);
     } else {
       flush();
@@ -85,7 +85,7 @@ function fillBoxOf(f: SheetGroup['fills'][number]): FillBox {
 }
 
 function caixasDisjuntas(a: FillBox, b: FillBox): boolean {
-  return a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0;
+  return a.x1 < b.x0 || b.x1 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0;
 }
 
 /**
@@ -158,6 +158,137 @@ interface LayerStrings {
   fallbackD: (string | undefined)[];
 }
 const stringsOf = new WeakMap<object, LayerStrings>();
+
+export function temLayerStrings(g: Conteudo, h: number): boolean {
+  const hit = stringsOf.get(g);
+  return hit !== undefined && hit.h === h;
+}
+
+export interface ConstrutorLayerStrings {
+  /** Avança a montagem de `LayerStrings` respeitando `orcamentoMs`. Devolve `true` enquanto restar trabalho. */
+  avancar(orcamentoMs?: number): boolean;
+  readonly concluido: boolean;
+  readonly resultado: LayerStrings | null;
+}
+
+/**
+ * Monta exatamente o mesmo `LayerStrings` de `layerStrings(g, h)` em fatias, sem bloquear um quadro inteiro em vistas
+ * grandes. Ao concluir, armazena o resultado em `stringsOf` para acerto O(1) no render do `<svg>`.
+ */
+export function criarConstrutorLayerStrings(
+  g: Conteudo,
+  h: number,
+  relogio: () => number = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
+): ConstrutorLayerStrings {
+  const hit = stringsOf.get(g);
+  if (hit && hit.h === h) {
+    return {
+      avancar: () => false,
+      get concluido() { return true; },
+      get resultado() { return hit; },
+    };
+  }
+
+  const hachuras = g.hachuras ?? [];
+  let nHatchPaths = 0;
+  for (const x of hachuras) nHatchPaths = Math.max(nHatchPaths, x.pathStart + x.pathCount);
+  const hatchEnd = Math.min(nHatchPaths, g.paths.length);
+  const aposHachura = (k: number): boolean => (g.fills[k]?.role ?? '').startsWith('armadura:');
+
+  const fills: string[] = new Array(g.fills.length);
+  const fillBoxes: FillBox[] = new Array(g.fills.length);
+  let fillRunsBase: FillRun[] = [];
+  const hatchRuns: StrokeRun[] = [];
+  const runs: StrokeRun[] = [];
+  const fallbackD: (string | undefined)[] = new Array(hachuras.length);
+
+  // Estado para strokeRuns incremental (hatchRuns e runs).
+  let sParts: string[] = [];
+  let sCur: Omit<StrokeRun, 'd'> | null = null;
+  let sKey = '';
+  const flushStroke = (destino: StrokeRun[]): void => {
+    if (!sCur) return;
+    destino.push({ d: sParts.join(' '), ...sCur });
+    sParts = [];
+    sCur = null;
+    sKey = '';
+  };
+  const pushStroke = (destino: StrokeRun[], s: SheetGroup['paths'][number]): void => {
+    const dash = s.dashMm ? `${n(s.dashMm[0])} ${n(s.dashMm[1])}` : undefined;
+    const k = `${s.color}|${s.widthMm}|${dash ?? ''}`;
+    const d = `M${s.pts.map((q) => at(q, h)).join(' L')}${s.closed ? 'Z' : ''}`;
+    if (sCur && k === sKey) {
+      sParts.push(d);
+    } else {
+      flushStroke(destino);
+      sCur = { color: s.color, widthMm: s.widthMm, dash };
+      sKey = k;
+      sParts.push(d);
+    }
+  };
+
+  // Etapas: 0=fills+boxes, 1=fillRunsBase, 2=hatchRuns, 3=runs, 4=fallbackD, 5=fim
+  let etapa = 0;
+  let idx = 0;
+  let done = false;
+  let res: LayerStrings | null = null;
+
+  return {
+    get concluido(): boolean {
+      return done;
+    },
+    get resultado(): LayerStrings | null {
+      return res;
+    },
+    avancar(orcamentoMs = 8): boolean {
+      if (done) return false;
+      const t0 = relogio();
+      let passos = 0;
+      const deveCeder = (): boolean => {
+        passos++;
+        if (passos < 128 && orcamentoMs > 0) return false;
+        passos = 0;
+        return relogio() - t0 >= orcamentoMs;
+      };
+
+      while (etapa < 5) {
+        if (etapa === 0) {
+          if (idx >= g.fills.length) { etapa = 1; idx = 0; continue; }
+          const f = g.fills[idx]!;
+          fills[idx] = f.polygons.map((poly) => ringsD(poly, h)).join(' ');
+          fillBoxes[idx] = fillBoxOf(f);
+          idx++;
+          if (deveCeder()) return true;
+        } else if (etapa === 1) {
+          fillRunsBase = fillRuns(g.fills, fills, fillBoxes, 'f', (k) => !aposHachura(k), (k) => g.fills[k]!.color);
+          etapa = 2;
+          idx = 0;
+          if (g.fills.length > 0 && deveCeder()) return true;
+        } else if (etapa === 2) {
+          if (idx >= hatchEnd) { flushStroke(hatchRuns); etapa = 3; idx = hatchEnd; continue; }
+          pushStroke(hatchRuns, g.paths[idx++]!);
+          if (deveCeder()) return true;
+        } else if (etapa === 3) {
+          if (idx >= g.paths.length) { flushStroke(runs); etapa = 4; idx = 0; continue; }
+          pushStroke(runs, g.paths[idx++]!);
+          if (deveCeder()) return true;
+        } else if (etapa === 4) {
+          if (idx >= hachuras.length) { etapa = 5; break; }
+          const x = hachuras[idx]!;
+          fallbackD[idx] = x.afterFill < 0 ? x.polygons.map((poly) => ringsD(poly, h)).join(' ') : undefined;
+          idx++;
+          if (deveCeder()) return true;
+        }
+      }
+
+      const v: LayerStrings = { h, fills, fillBoxes, fillRunsBase, hatchRuns, runs, fallbackD };
+      stringsOf.set(g, v);
+      res = v;
+      done = true;
+      return false;
+    },
+  };
+}
 
 export function layerStrings(g: Conteudo, h: number): LayerStrings {
   const hit = stringsOf.get(g);

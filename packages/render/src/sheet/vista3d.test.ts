@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { computeSection, resolveLevel } from '@hestia/engine';
-import { createEmptyProject, emptyTitleBlock, makeView3DPoint, makeWall, sectionLineOf, view3dOf, type Project, type Sheet, type SheetViewport, type SheetView3DCamera } from '@hestia/model';
+import { createEmptyProject, emptyTitleBlock, makeSlab, makeView3DPoint, makeWall, sectionLineOf, view3dOf, type Project, type Sheet, type SheetViewport, type SheetView3DCamera } from '@hestia/model';
 import { ModelScene } from '../model3d/scene3d.ts';
 import { buildSheetDrawList, buildSheetLayers } from './build.ts';
 import { sheetCacheStats, temSectionCached, temViewportPartsCached } from './partsCache.ts';
@@ -271,5 +271,75 @@ describe('vista 3D vetorial na prancha', () => {
       const ly = finalLayers.layers[i]!;
       expect(ly.parts.fills.length + ly.parts.paths.length, `vista ${ly.id} não pode ficar em branco`).toBeGreaterThan(0);
     }
+  });
+
+  it('vista 3D na folha preserva todos os segmentos do contorno do terreno e das arestas do edifício (falha se faltar segmento)', () => {
+    sheetCacheStats.clear();
+    const base = casa();
+    const terreno = makeSlab({
+      id: 'sl_terreno',
+      typeId: base.slabTypes ? Object.keys(base.slabTypes)[0]! : 'st_concreto10',
+      levelId: 'lv_0',
+      boundary: [
+        { x: -8, y: -8 },
+        { x: 12, y: -8 },
+        { x: 12, y: 12 },
+        { x: -8, y: 12 },
+      ],
+    });
+    const vp3d = vp({ id: 'vp_3d', at: { x: 10, y: 10 }, size: { w: 200, h: 140 }, scale: 100 });
+    const sh = sheet([vp3d]);
+    const p: Project = {
+      ...base,
+      elements: { ...base.elements, [terreno.id]: { ...terreno, order: base.nextOrder } },
+      nextOrder: base.nextOrder + 1,
+      sheets: [sh],
+    };
+
+    const ref = vista3dParts(p, vp3d);
+    expect(ref.paths.length).toBeGreaterThan(10);
+    for (const seg of ref.paths) {
+      expect(seg.pts).toHaveLength(2);
+      expect(Number.isFinite(seg.pts[0]!.x) && Number.isFinite(seg.pts[0]!.y)).toBe(true);
+      expect(Number.isFinite(seg.pts[1]!.x) && Number.isFinite(seg.pts[1]!.y)).toBe(true);
+      expect(Math.hypot(seg.pts[1]!.x - seg.pts[0]!.x, seg.pts[1]!.y - seg.pts[0]!.y)).toBeGreaterThan(0);
+      expect(seg.widthMm).toBeGreaterThan(0);
+      expect(seg.color).toMatch(/^#/);
+    }
+
+    // Confere que o envelope externo projetado possui segmentos tocando os 4 extremos (esquerda, direita, topo, base).
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const seg of ref.paths) {
+      for (const q of seg.pts) {
+        if (q.x < minX) minX = q.x;
+        if (q.x > maxX) maxX = q.x;
+        if (q.y < minY) minY = q.y;
+        if (q.y > maxY) maxY = q.y;
+      }
+    }
+    const tol = 0.05;
+    const tocaEsq = ref.paths.some((s) => s.pts.some((q) => Math.abs(q.x - minX) < tol));
+    const tocaDir = ref.paths.some((s) => s.pts.some((q) => Math.abs(q.x - maxX) < tol));
+    const tocaBase = ref.paths.some((s) => s.pts.some((q) => Math.abs(q.y - minY) < tol));
+    const tocaTopo = ref.paths.some((s) => s.pts.some((q) => Math.abs(q.y - maxY) < tol));
+    expect(tocaEsq && tocaDir && tocaBase && tocaTopo).toBe(true);
+
+    // Exportação (buildSheetDrawList) e tela (buildSheetLayers) entregam exatamente a mesma quantidade e os mesmos extremos.
+    const draw = buildSheetDrawList(p, sh.id, 'pt')!;
+    const layers = buildSheetLayers(p, sh.id, 'pt')!;
+    expect(draw.groups[0]!.paths.length).toBe(ref.paths.length);
+    expect(layers.layers[0]!.parts.paths.length).toBe(ref.paths.length);
+    const extremosDe = (paths: typeof ref.paths) => {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const s of paths) for (const q of s.pts) {
+        if (q.x < x0) x0 = q.x;
+        if (q.x > x1) x1 = q.x;
+        if (q.y < y0) y0 = q.y;
+        if (q.y > y1) y1 = q.y;
+      }
+      return { x0, x1, y0, y1 };
+    };
+    expect(extremosDe(draw.groups[0]!.paths)).toEqual({ x0: minX, x1: maxX, y0: minY, y1: maxY });
+    expect(extremosDe(layers.layers[0]!.parts.paths)).toEqual({ x0: minX, x1: maxX, y0: minY, y1: maxY });
   });
 });

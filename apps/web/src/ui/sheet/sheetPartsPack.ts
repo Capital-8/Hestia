@@ -17,7 +17,7 @@ export interface PackedViewportParts {
   /** Por path: [ptsLen, flags (bit0=closed, bit1=dash), corIdx, roleIdx+1]. */
   pathMeta: Uint32Array;
   /** Por path: [widthMm, dash0, dash1]. */
-  pathNums: Float32Array;
+  pathNums: Float64Array;
   texts: SheetText[];
   images?: SheetImage[];
   /** Metadados das hachuras + multiLen (seus polígonos ficam no fim de `polyLens`/`ringLens`/`polyCoords`). */
@@ -103,7 +103,7 @@ export function packViewportParts(parts: ViewportParts): { payload: PackedViewpo
   for (const s of parts.paths) totalPathPts += s.pts.length;
   const pathCoords = new Float64Array(totalPathPts * 2);
   const pathMeta = new Uint32Array(parts.paths.length * 4);
-  const pathNums = new Float32Array(parts.paths.length * 3);
+  const pathNums = new Float64Array(parts.paths.length * 3);
   let sc = 0;
   for (let i = 0; i < parts.paths.length; i++) {
     const s = parts.paths[i]!;

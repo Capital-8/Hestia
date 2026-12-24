@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { strokeRuns } from './SheetCanvas.tsx';
-import { fillRuns } from './SheetGroupContent.tsx';
-import { criarPintorCamada2d, type ContextoCamada2d } from './sheetCanvas2d.ts';
+import { criarConstrutorLayerStrings, fillRuns, layerStrings, temLayerStrings } from './SheetGroupContent.tsx';
 import { packViewportParts, unpackViewportParts } from './sheetPartsPack.ts';
 
 const path = (pts: [number, number][], color: string, widthMm: number, closed = false, dashMm?: [number, number]) => ({
@@ -82,79 +81,62 @@ describe('fillRuns: funde preenchimentos consecutivos de mesma cor e caixas disj
   });
 });
 
-describe('criarPintorCamada2d: pintura progressiva em fatias com a mesma ordem do SVG', () => {
-  const mkCtx = () => {
-    const ops: string[] = [];
-    const ctx: ContextoCamada2d = {
-      save: () => ops.push('save'),
-      restore: () => ops.push('restore'),
-      setTransform: () => ops.push('transform'),
-      clearRect: () => ops.push('clear'),
-      beginPath: () => ops.push('begin'),
-      moveTo: () => {},
-      lineTo: () => {},
-      closePath: () => {},
-      fill: (rule) => ops.push(`fill:${rule ?? 'nonzero'}:${String(ctx.fillStyle)}`),
-      stroke: () => ops.push(`stroke:${String(ctx.strokeStyle)}`),
-      setLineDash: (segs) => ops.push(`dash:${segs.join(',')}`),
-      translate: () => {},
-      rotate: () => {},
-      fillText: (txt) => ops.push(`text:${txt}`),
-      fillStyle: '#000',
-      strokeStyle: '#000',
-      lineWidth: 1,
-      lineJoin: 'butt',
-      lineCap: 'butt',
-      globalAlpha: 1,
-      font: '',
-      textAlign: 'left',
-      textBaseline: 'alphabetic',
-    };
-    return { ctx, ops };
-  };
+describe('criarConstrutorLayerStrings: preparo incremental idêntico a layerStrings', () => {
+  it('fatia com orçamento 0 ms, grava no cache e devolve exatamente o mesmo resultado de layerStrings', () => {
+    const fills = Array.from({ length: 160 }, (_, i) => ({
+      color: i % 2 === 0 ? '#eeeeee' : '#dddddd',
+      polygons: [[[{ x: i * 2, y: 0 }, { x: i * 2 + 1, y: 0 }, { x: i * 2 + 1, y: 1 }]]],
+    }));
+    const paths = Array.from({ length: 300 }, (_, i) =>
+      path([[i, 0], [i + 1, 1]], '#16181c', i % 3 === 0 ? 0.18 : 0.25, false, i % 5 === 0 ? [2, 1] : undefined),
+    );
+    const g = { fills, paths, texts: [{ at: { x: 1, y: 1 }, text: 'P1', sizeMm: 2.5, rotation: 0, center: true, color: '#000000' }] };
+    const H = 594;
+    expect(temLayerStrings(g, H)).toBe(false);
+    const construtor = criarConstrutorLayerStrings(g, H);
+    let passos = 0;
+    while (construtor.avancar(0)) passos++;
+    expect(passos).toBeGreaterThan(1);
+    expect(construtor.concluido).toBe(true);
+    expect(temLayerStrings(g, H)).toBe(true);
 
-  it('pinta preenchimentos, traços tracejados e textos em ordem e cede quando o orçamento zera', () => {
-    const { ctx, ops } = mkCtx();
-    const g = {
-      fills: [
-        { color: '#eeeeee', polygons: [[[{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }]]] },
-        { color: '#111111', role: 'armadura:barra', polygons: [[[{ x: 1, y: 1 }, { x: 3, y: 1 }, { x: 3, y: 3 }]]] },
-      ],
-      paths: [
-        { pts: [{ x: 0, y: 0 }, { x: 5, y: 0 }], closed: false, widthMm: 0.2, color: '#222222', dashMm: [2, 1] as [number, number] },
-        { pts: [{ x: 0, y: 1 }, { x: 5, y: 1 }], closed: false, widthMm: 0.2, color: '#222222', dashMm: [2, 1] as [number, number] },
-        { pts: [{ x: 0, y: 2 }, { x: 5, y: 2 }], closed: false, widthMm: 0.3, color: '#ff0000' },
-      ],
-      texts: [{ at: { x: 1, y: 1 }, text: 'P1', sizeMm: 2.5, rotation: 0, center: true, color: '#000000' }],
-    };
-    const pintor = criarPintorCamada2d(ctx, g, {
-      larguraPx: 200,
-      alturaPx: 100,
-      vbX: 0,
-      vbY: 0,
-      vbW: 20,
-      vbH: 10,
-      H: 100,
-      zoomPxPorMm: 10,
+    // Compara contra uma cópia nova calculada de uma só vez por layerStrings.
+    const copia = { fills: [...fills], paths: [...paths], texts: [...g.texts] };
+    expect(layerStrings(g, H)).toEqual(layerStrings(copia, H));
+  });
+
+  it('vista 3D densa no SVG da folha emite 100% dos segmentos sem perder nenhum', () => {
+    const H = 594;
+    const terreno = [
+      path([[10, 10], [190, 10]], '#16181c', 0.18),
+      path([[190, 10], [190, 130]], '#16181c', 0.18),
+      path([[190, 130], [10, 130]], '#16181c', 0.18),
+      path([[10, 130], [10, 10]], '#16181c', 0.18),
+    ];
+    const arestas = Array.from({ length: 2500 }, (_, i) => {
+      const x = 50 + (i % 50) * 1.5;
+      const y = 30 + Math.floor(i / 50) * 1.2;
+      return path([[x, y], [x + 1, y + 0.5]], '#16181c', 0.18);
     });
-    let chamadas = 0;
-    while (pintor.avancar(0)) chamadas++;
-    expect(chamadas).toBeGreaterThan(1);
-    expect(pintor.concluido).toBe(true);
-    expect(ops).toContain('fill:evenodd:#eeeeee');
-    expect(ops).toContain('fill:evenodd:#111111');
-    expect(ops).toContain('dash:2,1');
-    expect(ops).toContain('stroke:#222222');
-    expect(ops).toContain('stroke:#ff0000');
-    expect(ops).toContain('text:P1');
-    expect(ops.indexOf('fill:evenodd:#eeeeee')).toBeLessThan(ops.indexOf('fill:evenodd:#111111'));
-    expect(ops.indexOf('fill:evenodd:#111111')).toBeLessThan(ops.indexOf('stroke:#222222'));
-    expect(ops.indexOf('stroke:#ff0000')).toBeLessThan(ops.indexOf('text:P1'));
+    const g = { fills: [], paths: [...terreno, ...arestas], texts: [] };
+    const construtor = criarConstrutorLayerStrings(g, H);
+    while (construtor.avancar(8)) {
+      // avança em fatias até concluir
+    }
+    const st = layerStrings(g, H);
+    const totalSegmentos = st.runs.reduce((acc, r) => acc + (r.d.match(/M/g)?.length ?? 0), 0);
+    expect(totalSegmentos).toBe(2504);
+    expect(st.runs.every((r) => r.widthMm === 0.18 && r.color === '#16181c')).toBe(true);
+    const tudoD = st.runs.map((r) => r.d).join(' ');
+    expect(tudoD).toContain('M10 584 L190 584');
+    expect(tudoD).toContain('M190 584 L190 464');
+    expect(tudoD).toContain('M190 464 L10 464');
+    expect(tudoD).toContain('M10 464 L10 584');
   });
 });
 
 describe('packViewportParts / unpackViewportParts: ida e volta binária fiel', () => {
-  it('preserva fills com furos, role, paths tracejados/fechados, textos, imagens e hachuras', () => {
+  it('preserva fills com furos, role, paths tracejados/fechados, textos, imagens e hachuras (precisão Float64)', () => {
     const orig = {
       fills: [
         {
@@ -167,7 +149,7 @@ describe('packViewportParts / unpackViewportParts: ida e volta binária fiel', (
         },
       ],
       paths: [
-        { pts: [{ x: 1, y: 2 }, { x: 3, y: 4 }], closed: true, widthMm: 0.25, color: '#112233', dashMm: [2, 1] as [number, number], role: 'hatch' },
+        { pts: [{ x: 1, y: 2 }, { x: 3, y: 4 }], closed: true, widthMm: 0.18, color: '#112233', dashMm: [2.1, 0.7] as [number, number], role: 'hatch' },
         { pts: [{ x: 5, y: 6 }, { x: 7, y: 8 }], closed: false, widthMm: 0.5, color: '#112233' },
       ],
       texts: [{ at: { x: 2, y: 3 }, text: 'CORTE AA', sizeMm: 3, rotation: 90, center: true, color: '#000000' }],
@@ -186,6 +168,7 @@ describe('packViewportParts / unpackViewportParts: ida e volta binária fiel', (
       }],
     };
     const { payload, transfer } = packViewportParts(orig);
+    expect(payload.pathNums).toBeInstanceOf(Float64Array);
     expect(transfer.length).toBeGreaterThan(0);
     expect(unpackViewportParts(payload)).toEqual(orig);
   });
