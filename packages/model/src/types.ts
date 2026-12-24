@@ -733,6 +733,50 @@ export interface DirecaoArmaduraLaje {
   perpendicular?: boolean;
 }
 
+/** Tipo de apoio de uma borda de laje dividida pelas vigas: no eixo da viga, na face de fora ou livre/em balanço. */
+export type TipoApoioBordaLaje = 'eixo' | 'face' | 'livre';
+
+/** Apoio de uma aresta do contorno externo de uma laje (alinhado ao índice `borda` de `Slab.boundary`). */
+export interface ApoioBordaLaje {
+  borda: number;
+  tipo: TipoApoioBordaLaje;
+  /** Viga de apoio quando `tipo` é `eixo` ou `face`; ausente em borda livre. */
+  vigaId?: Id;
+}
+
+/**
+ * Armadura superior sobre uma borda de laje apoiada em viga (opcional, aditivo). No apoio interno (`eixo`) o conjunto é
+ * único para os dois painéis: os comprimentos são medidos a partir do eixo, `esquerdaM` para dentro deste painel e
+ * `direitaM` para o painel vizinho. Na viga externa (`face`) `esquerdaM` entra no painel e a ponta dobra dentro da viga.
+ */
+export interface ArmaduraApoioLaje {
+  /** Borda do contorno (índice em `boundary`) deste painel. */
+  borda?: number;
+  /** Viga de apoio; no apoio interno identifica o conjunto compartilhado pelos dois painéis. */
+  vigaId?: Id;
+  bitolaMm: number;
+  espacamentoCm: number;
+  esquerdaM: number;
+  direitaM: number;
+  /** Comprimento da perna que desce dentro da viga (m); ausente = perna curta de 10 cm limitada pela viga. */
+  pernaM?: number;
+  camada?: number;
+}
+
+/** Armadura do painel em balanço (opcional, aditivo): principal superior com dobra na ponta livre + distribuição. */
+export interface ArmaduraBalancoLaje {
+  bitolaMm: number;
+  espacamentoCm: number;
+  /** Extensão dentro do painel vizinho, além do eixo da viga de apoio (m). */
+  dentroPainelM: number;
+  /** Dobra para baixo na ponta livre (m), limitada pela espessura e pelo cobrimento. */
+  dobraPontaM: number;
+  distBitolaMm: number;
+  distEspacamentoCm: number;
+  /** Comprimento da perna que desce dentro da viga no apoio rebaixado/terminado (m); ausente = 10 cm limitada pela viga. */
+  pernaM?: number;
+}
+
 /**
  * Laje (Revit: Floor estrutural / ArchiCAD: Slab). Mesma lógica do piso (contorno + furos, topo na cota do nível mais
  * `heightOffset`, camadas descendo), com inclinação opcional da face superior e tipos próprios.
@@ -769,6 +813,16 @@ export interface Slab {
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */
   facePaints?: FacePaintEntry[];
+  /** Grupo de lançamento dos painéis criados pela divisão pelas vigas (opcional, aditivo). */
+  grupoLancamento?: string;
+  /** Apoio de cada borda do contorno externo, pelo índice da aresta em `boundary` (opcional, aditivo). */
+  apoiosBorda?: ApoioBordaLaje[];
+  /** Verdadeiro num painel em balanço criado pela divisão pelas vigas (opcional, aditivo). */
+  balanco?: boolean;
+  /** Armadura superior lançada sobre as bordas apoiadas em viga (opcional, aditivo). Ausente = ponto de partida editável. */
+  armadurasApoio?: ArmaduraApoioLaje[];
+  /** Armadura do painel em balanço (opcional, aditivo). Ausente = ponto de partida editável nos painéis em balanço. */
+  armaduraBalanco?: ArmaduraBalancoLaje;
 }
 
 /** Tipo de forro: camadas do topo para baixo (estrutura, placa, acabamento visível). Mesmo papel do tipo de piso. */

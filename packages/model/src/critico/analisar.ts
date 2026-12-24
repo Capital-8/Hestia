@@ -14,7 +14,10 @@ const capacidade = (nAmbientes: number): number => 3 + 0.6 * nAmbientes;
 
 export function notaDe(problemas: readonly ProblemaCritico[], nAmbientes: number): number {
   const soma = problemas.reduce((s, p) => s + PESO_SEVERIDADE[p.nivel], 0);
-  const nota = 10 * (1 - Math.min(1, soma / capacidade(nAmbientes)));
+  let nota = 10 * (1 - Math.min(1, soma / capacidade(nAmbientes)));
+  // Defeito que reprova não se dilui em projeto grande; cada um a mais tira um pouco.
+  const tetos = problemas.flatMap((p) => (p.tetoNota === undefined ? [] : [p.tetoNota]));
+  if (tetos.length > 0) nota = Math.min(nota, Math.max(4, Math.min(...tetos) - 0.3 * (tetos.length - 1)));
   return Math.round(nota * 10) / 10;
 }
 

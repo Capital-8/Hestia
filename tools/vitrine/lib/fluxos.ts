@@ -295,8 +295,17 @@ export function analisarFluxos(p: Project): AnaliseFluxos {
   const garagem = idPor('Garagem', 'garagem');
   const circ = idPor('Circulação íntima', 'circulacao');
   const sala = idPor('Sala íntima', 'sala-intima');
-  const entrada = ARE.find((x) => x.marca === 'PE-01') ?? ARE.find((x) => (x.a === 'EXT-T' || x.b === 'EXT-T') && !!hall && (x.a === hall || x.b === hall)) ?? ARE.find((x) => (x.a === 'EXT-T' || x.b === 'EXT-T') && x.via !== 'escada' && x.via !== 'passagem aberta');
-  const entradaOk = !!entrada && [entrada.a, entrada.b].includes('EXT-T') && (hall ? [entrada.a, entrada.b].includes(hall) : true);
+  // A varanda do térreo é aberta: a porta dela para a sala é porta de entrada. Cozinha e serviço têm porta de fundos.
+  const varandas = new Set(ambs.filter((a) => a.nivel === 'lv_0' && tipoDe(a.nome) === 'varanda').map((a) => a.id));
+  const naRua = (id: string): boolean => id === 'EXT-T' || varandas.has(id);
+  const social = (id: string): boolean => ['sala', 'estar', 'hall'].some((p) => (ambs.find((a) => a.id === id)?.nome ?? '').toLowerCase().startsWith(p));
+  const porta = (x: ArestaFluxo): boolean => x.via !== 'escada' && x.via !== 'passagem aberta';
+  const entrada =
+    ARE.find((x) => x.marca === 'PE-01') ??
+    ARE.find((x) => (x.a === 'EXT-T' || x.b === 'EXT-T') && !!hall && (x.a === hall || x.b === hall)) ??
+    ARE.find((x) => porta(x) && ((naRua(x.a) && social(x.b)) || (naRua(x.b) && social(x.a)))) ??
+    ARE.find((x) => (x.a === 'EXT-T' || x.b === 'EXT-T') && porta(x));
+  const entradaOk = !!entrada && (naRua(entrada.a) || naRua(entrada.b)) && (hall ? [entrada.a, entrada.b].includes(hall) : true);
   chk(
     'social: entrada → hall',
     entradaOk,
@@ -306,9 +315,9 @@ export function analisarFluxos(p: Project): AnaliseFluxos {
         ? 'porta pivotante PE-01 liga o exterior (marquise) ao hall'
         : entrada.marca === 'PE-01'
           ? 'porta pivotante PE-01 liga o exterior (marquise) ao hall'
-          : `${entrada.marca} liga o exterior a ${nomeNo(entrada.a === 'EXT-T' ? entrada.b : entrada.a)}${hall ? '' : ' (sem hall; entrada direta na área social)'}`,
+          : `${entrada.marca} liga o exterior a ${nomeNo(naRua(entrada.a) ? entrada.b : entrada.a)}${hall ? '' : ' (sem hall; entrada direta na área social)'}`,
   );
-  const origemSocial = hall ?? (entrada ? (entrada.a === 'EXT-T' ? entrada.b : entrada.a) : (estar ?? 'EXT-T'));
+  const origemSocial = hall ?? (entrada ? (naRua(entrada.a) ? entrada.b : entrada.a) : (estar ?? 'EXT-T'));
   const proibSocial = [cozinha, lav, garagem].filter((x): x is string => !!x);
   for (const alvo of [estar, jantar, lavabo]) {
     if (!alvo) continue;
@@ -388,7 +397,8 @@ export function analisarFluxos(p: Project): AnaliseFluxos {
   for (const a of ambs) {
     const t = tipoDe(a.nome);
     const s = suiteDoRoom(a.id);
-    const vz = viz(a.id).map((id) => (id.startsWith('EXT') || id === 'VAZIO' ? { t: 'ext', s: '', nome: nomeNo(id) } : { t: tipoDe(nomeNo(id)), s: suiteDoRoom(id), nome: nomeNo(id) }));
+    // Varanda modelada como ambiente é área externa, como os nós EXT.
+    const vz = viz(a.id).map((id) => (id.startsWith('EXT') || id === 'VAZIO' || tipoDe(nomeNo(id)) === 'varanda' ? { t: 'ext', s: '', nome: nomeNo(id) } : { t: tipoDe(nomeNo(id)), s: suiteDoRoom(id), nome: nomeNo(id) }));
     if (t === 'closet' || t === 'closet-master')
       for (const v of vz) if (!(v.s === s && (v.t.startsWith('quarto') || v.t.startsWith('banho')))) erradas.push(`${a.nome} ↔ ${v.nome}`);
     const banhoDeSuite = t === 'banho-master' || (t === 'banho' && (/suíte|master|máster/i.test(a.nome) || s !== '?'));
@@ -608,7 +618,8 @@ export function analisarFluxos(p: Project): AnaliseFluxos {
         const off = wallThicknessOf(p.wallTypes[w.typeId]!) / 2 + 0.25;
         const pn = { x: centroP.x + n.x * off, y: centroP.y + n.y * off };
         const pp = { x: centroP.x - n.x * off, y: centroP.y - n.y * off };
-        const dir = ambEm(w.levelId, pn) && !ambEm(w.levelId, pp) ? n : { x: -n.x, y: -n.y };
+        const dentro = (q: V): boolean => { const a = ambEm(w.levelId, q); return !!a && !varandas.has(a.id); };
+        const dir = dentro(pn) && !dentro(pp) ? n : { x: -n.x, y: -n.y };
         const hw = t.width / 2 + 0.3;
         const ini = { x: cx + dir.x * 0.5, y: cy + dir.y * 0.5 };
         const fim = { x: cx + dir.x * 30, y: cy + dir.y * 30 };

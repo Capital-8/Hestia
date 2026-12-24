@@ -38,6 +38,7 @@ import { slabArea } from './slab.ts';
 import { wallHeight, wallLength } from './queries.ts';
 import { wallThicknessOf } from './wallType.ts';
 import { armaduraEfetiva, comprimentoPolilinha3D, gerarArmaduraEstrutural, pesoAcoKgPorMetro, type ArmaduraBarra, type ArmaduraTipo } from './armadura.ts';
+import { dependenciasArmaduraApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
 import { atribuicoesDeMarcasEstruturais, isElementoEstrutural, type ElementoEstrutural, type MarcaEstruturalAtribuicao } from './camposEstruturais.ts';
 
 type EstruturalOuEscada = ElementoEstrutural | Stair;
@@ -787,6 +788,7 @@ function elemComArmadura(element: EstruturalOuEscada, project: Project, tipo: Ar
   if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && (tipo as { estrutural?: boolean }).estrutural !== true) return false;
   const regras = armaduraEfetiva(element, tipo);
   if (Array.isArray(regras) && regras.length > 0) return true;
+  if (element.kind === 'slab' && lajeTemArmaduraApoio(element)) return true;
   if (element.kind !== 'footing') return false;
   const ft = tipo as FootingType;
   if (ft.shape !== 'blocoEstaca') return false;
@@ -799,7 +801,7 @@ function depsDoElemento(project: Project, element: EstruturalOuEscada, tipo: Arm
   const cotasDosNiveis = project.levels.map((l) => `${l.id}:${l.elevation}`).join('|');
   const deps: unknown[] = [element, tipo, cotasDosNiveis, project.columnTypes, project.beamTypes, project.footingTypes, project.pileTypes, project.stairTypes];
   if (element.kind === 'footing' && element.columnId) deps.push(project.elements[element.columnId]);
-  if (element.kind === 'slab') deps.push(grausDirecaoLaje(project, element));
+  if (element.kind === 'slab') deps.push(grausDirecaoLaje(project, element), ...dependenciasArmaduraApoioLaje(project, element));
   if (element.kind === 'stair') deps.push(element.components, (element as Stair).freePath ?? null);
   if (element.kind === 'beam' && tipo) deps.push(dependenciaDasEmendas(project, element, armaduraEfetiva(element, tipo)));
   return deps;

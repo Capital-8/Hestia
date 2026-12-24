@@ -187,12 +187,25 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], apoios: r
       const candidatas = [meio, 0.5, 0.3, 0.7, 0.18, 0.82, 0.06, 0.94].map((f) => ks[Math.round(f * (ks.length - 1))]! + eixoCruz);
       const afastada = (k: number): boolean => !postas.some((o) => o.giro === giro && o.dir === t.dir && Math.abs(o.k - k) < p.m(7) && o.a0 < a1 && o.a1 > a0);
       const k = emendada ? Math.min(k1, Math.max(k0, emendada.k + p.m(2.4))) : (candidatas.find(afastada) ?? candidatas[0]!);
-      const cotas = cotasComPernas(formaDaPosicao(t.barras[0]!.barra, t.grupo.posicao.comprimentoUnitarioCm));
+      const barraRep = t.barras[0]!;
+      const cotas = cotasComPernas(formaDaPosicao(barraRep.barra, t.grupo.posicao.comprimentoUnitarioCm));
       const papel = corDaMalha(t.grupo);
       p.linha(papel, [P(t.dir, a0, k), P(t.dir, a1, k)]);
-      // Dobra nas pontas, rebatida no plano (só a marca da perna; o valor está no texto).
-      if (cotas?.inicio !== undefined) p.linha(papel, [P(t.dir, a0, k), P(t.dir, a0, k - p.m(2))]);
-      if (cotas?.fim !== undefined) p.linha(papel, [P(t.dir, a1, k), P(t.dir, a1, k - p.m(2))]);
+      // Dobra nas pontas, rebatida no plano (só a marca da perna; o valor está no texto). A ponta é a do caminho
+      // 3D da barra: `inicio` fica no primeiro ponto e `fim` no último, independentemente do sentido dos eixos.
+      const eixo = extensao(barraRep, t.dir);
+      const coordIni = barraRep.pts[0]?.[t.dir] ?? eixo.min;
+      const coordFim = barraRep.pts[barraRep.pts.length - 1]?.[t.dir] ?? eixo.max;
+      const inicioEmA0 = Math.abs(coordIni - eixo.min) <= Math.abs(coordIni - eixo.max);
+      const fimEmA0 = Math.abs(coordFim - eixo.min) < Math.abs(coordFim - eixo.max);
+      if (cotas?.inicio !== undefined) {
+        const ao = inicioEmA0 ? a0 : a1;
+        p.linha(papel, [P(t.dir, ao, k), P(t.dir, ao, k - p.m(2))]);
+      }
+      if (cotas?.fim !== undefined) {
+        const ao = fimEmA0 ? a0 : a1;
+        p.linha(papel, [P(t.dir, ao, k), P(t.dir, ao, k - p.m(2))]);
+      }
       const propria = linha(giro, t.dir, a0, a1, k);
       linhas.push(propria);
       // Transpasse com a barra em que emenda: os limites do trecho sobreposto e o comprimento.

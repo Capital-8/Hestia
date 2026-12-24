@@ -50,7 +50,29 @@ export function transformSlab(s: Slab, t: Transform, copy = false): Slab {
     return (Math.atan2(e.y - o.y, e.x - o.x) * 180) / Math.PI;
   };
   const direcao = s.direcaoArmadura ? { direcaoArmadura: transformarDirecao(s.direcaoArmadura, giro, t.kind === 'mirror', s.boundary.length) } : {};
-  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope, ...direcao }, copy);
+  const apoios = s.apoiosBorda
+    ? {
+        apoiosBorda: (() => {
+          const n = s.boundary.length;
+          return t.kind === 'mirror'
+            ? s.apoiosBorda.map((a) => ({ ...a, borda: (((n - 2 - a.borda) % n) + n) % n })).sort((a, b) => a.borda - b.borda)
+            : s.apoiosBorda.map((a) => ({ ...a }));
+        })(),
+      }
+    : {};
+  const armadurasApoio = s.armadurasApoio
+    ? {
+        armadurasApoio: (() => {
+          const n = s.boundary.length;
+          return s.armadurasApoio.map((a) => {
+            const borda = t.kind === 'mirror' && a.borda !== undefined ? (((n - 2 - a.borda) % n) + n) % n : a.borda;
+            return { ...a, ...(borda !== undefined ? { borda } : {}) };
+          });
+        })(),
+      }
+    : {};
+  const armaduraBalanco = s.armaduraBalanco ? { armaduraBalanco: { ...s.armaduraBalanco } } : {};
+  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope, ...direcao, ...apoios, ...armadurasApoio, ...armaduraBalanco }, copy);
   return copy ? semOrigemMassa(movida) : movida;
 }
 

@@ -8,10 +8,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createActionRegistry, type ActionContext, type ProjectSnapshot } from '@hestia/action-api';
 import { applyCommand, createEmptyProject, serializeProject, type Command, type Project } from '@hestia/model';
+import { docsActions } from '../../apps/web/src/actions/docs/index.ts';
 import { modelActions } from '../../apps/web/src/actions/model/index.ts';
-import { CASOS, type Caso } from '../../apps/web/src/actions/model/casasProvaLista.ts';
+import type { Caso } from '../../apps/web/src/actions/model/casasProvaLista.ts';
+import { PROGRAMAS_DE_ESTUDO } from '../arquiteto/programas-estudo.ts';
 
-const registry = createActionRegistry(modelActions);
+const registry = createActionRegistry([...modelActions, ...docsActions]);
 const BASE = process.env.PROVA_CASAS_DIR ?? '/home/dennylson/hestia-tools/arquiteto-031/prova-casas';
 
 async function gerar(caso: Caso): Promise<Project> {
@@ -24,12 +26,26 @@ async function gerar(caso: Caso): Promise<Project> {
     read: () => structuredClone(ensaio) as unknown as ProjectSnapshot,
     newId: (prefix) => `${prefix}_${++seq}`,
   });
-  const saida = await registry.run(caso.acao, caso.params, ctx());
-  for (const c of (saida.commands ?? []) as readonly Command[]) applyCommand(ensaio, c);
+  const rodar = async (acao: string, params: Record<string, unknown>): Promise<void> => {
+    const saida = await registry.run(acao, params as never, ctx());
+    for (const c of (saida.commands ?? []) as readonly Command[]) applyCommand(ensaio, c);
+  };
+  // As imagens sempre levam a cobertura, para mostrar o volume (o teste cobre os casos sem telhado).
+  await rodar(caso.acao, { ...(caso.params as Record<string, unknown>), telhado: true, mobiliar: true });
+  for (const e of Object.values(ensaio.elements)) {
+    if (e.kind === 'room') applyCommand(ensaio, { type: 'updateRoom', id: e.id, patch: { labelFields: ['name', 'area'] } });
+  }
+  for (const nivel of ensaio.levels) {
+    if (Object.values(ensaio.elements).some((e) => e.kind === 'wall' && e.levelId === nivel.id)) {
+      // Duas linhas por lado: eixos das paredes e total.
+      await rodar('cotas.automaticas', { levelId: nivel.id, lados: 'todos', aberturas: false, internas: false, geometria: false, contornos: false, espessura: 'eixo' });
+    }
+  }
   return ensaio;
 }
 
-for (const caso of CASOS) {
+const filtro = process.argv.slice(2).filter((a) => a !== '--');
+for (const caso of PROGRAMAS_DE_ESTUDO.filter((c) => filtro.length === 0 || filtro.includes(c.id))) {
   const projeto = await gerar(caso);
   const pasta = path.join(BASE, caso.id);
   mkdirSync(pasta, { recursive: true });

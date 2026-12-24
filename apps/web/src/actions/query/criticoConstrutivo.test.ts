@@ -69,6 +69,16 @@ describe('verificador construtivo dentro do app', () => {
       profundidade: 9,
       telhado: true,
     });
+    // A casa gerada abre as portas externas para fora: inverte uma para provocar o achado.
+    const paredesExternas = new Set(
+      Object.values(m.projeto.elements)
+        .filter((e): e is Wall => e.kind === 'wall' && e.typeId === m.projeto.defaults.wallTypeId)
+        .map((w) => w.id),
+    );
+    for (const porta of Object.values(m.projeto.elements)) {
+      if (porta.kind !== 'door' || !paredesExternas.has(porta.hostId)) continue;
+      applyCommand(m.projeto, { type: 'updateElements', ids: [porta.id], patch: { flipFacing: !porta.flipFacing } });
+    }
     const rel = (await m.rodar('projeto.criticar')) as {
       grave: number;
       achados: Array<{ regraId: string; familia: string; nivel: string; mensagem: string; sugestao: string }>;
@@ -82,6 +92,15 @@ describe('verificador construtivo dentro do app', () => {
       expect(a.sugestao.length).toBeGreaterThan(10);
       expect(`${a.mensagem} ${a.sugestao}`).not.toMatch(/\b(norma|lei|artigo)\b/i);
     }
+  });
+
+  it('projeto sem construção reprova no verificador e tem nota zero', async () => {
+    const m = new Montagem('vazio');
+    const falhas = analisarConstrutivo(m.projeto, criarCacheConstrutivo()).achados ?? [];
+    expect(falhas.some((a) => a.regraId === 'constr.sem_construcao' && a.nivel === 'grave')).toBe(true);
+    const rel = (await m.rodar('projeto.criticar')) as { notaGeral: number; grave: number };
+    expect(rel.notaGeral).toBe(0);
+    expect(rel.grave).toBe(1);
   });
 
   it('projeto grande gerado por ação roda com teto folgado e reutiliza o cache por assinatura', async () => {

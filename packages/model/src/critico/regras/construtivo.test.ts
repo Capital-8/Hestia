@@ -22,6 +22,7 @@ const GRAVES: readonly RegraConstrutivaId[] = [
   'constr.guarda_corpo',
   'constr.abertura_colisao',
   'constr.porta_externa',
+  'constr.sem_construcao',
 ];
 
 describe('regras construtivas do crítico', () => {
@@ -36,7 +37,7 @@ describe('regras construtivas do crítico', () => {
     }
   });
 
-  it('as seis situações estruturais são graves; o resto é aviso (observação)', () => {
+  it('situações estruturais e projeto vazio são graves; o resto é aviso (observação)', () => {
     for (const id of GRAVES) expect(NIVEL_CONSTRUTIVO[id]).toBe('grave');
     for (const id of REGRAS_CONSTRUTIVAS_IDS) if (!GRAVES.includes(id)) expect(NIVEL_CONSTRUTIVO[id]).toBe('observacao');
   });

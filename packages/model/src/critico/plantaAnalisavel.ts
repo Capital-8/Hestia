@@ -1,8 +1,9 @@
 import { boxOf, pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import { levelAbove, levelElevation, wallType } from '../queries.ts';
+import { isLot } from '../lot.ts';
 import { localizacaoDe } from '../localizacao.ts';
 import { roomCeilingHeight, roomsOnLevel } from '../room.ts';
-import { isBeam, isComponent, isOpening, isRamp, isSlab, isStair, isWall, type Component, type Id, type Opening, type Project } from '../types.ts';
+import { isBeam, isColumn, isComponent, isOpening, isRamp, isSlab, isStair, isWall, type Component, type Id, type Opening, type Project } from '../types.ts';
 import { categoryById } from '../areaPlan.ts';
 import { slabPolygon } from '../slab.ts';
 import { wallThicknessOf } from '../wallType.ts';
@@ -232,8 +233,8 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
         const dc = divisaComum(A.poligono[0]!, B.poligono[0]!, 0.45);
         if (!dc) continue;
         adjacencias.push({ a: A.id, b: B.id, compartilhado: dc.compartilhado, separacao: dc.separacao });
-        if (dc.separacao < 0.02) {
-          conexoes.push({ a: A.id, b: B.id, via: 'aberta', largura: dc.compartilhado, pavimentoId: nivel.id });
+        if (dc.separacao < 0.02 || dc.encostado >= 0.45) {
+          conexoes.push({ a: A.id, b: B.id, via: 'aberta', largura: dc.separacao < 0.02 ? dc.compartilhado : dc.encostado, pavimentoId: nivel.id });
         }
       }
     }
@@ -270,6 +271,12 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
       conexoes,
       adjacencias,
       escadas: [],
+      pilares: Object.values(p.elements).filter(isColumn).filter((c) => c.levelId === nivel.id).map((c) => ({ id: c.id, at: c.at })),
+      vazios: regioes.flatMap((g) => {
+        if (ambientes.some((a) => pointInPolygon(pontoInterno(a.poligono), g))) return [];
+        const area = medirPoligono(g).area;
+        return area >= 0.5 ? [{ area, ponto: pontoInterno(g) }] : [];
+      }),
       moveis,
       paredes: paredes.map((w) => ({ id: w.id, a: w.a, b: w.b, sag: w.sag, espessura: wallThicknessOf(wallType(p, w)) })),
       lajes,
@@ -431,5 +438,8 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
     }
   }
 
-  return { pavimentos, ligacoes, norteDefinido: p.localizacao !== undefined, entradaPrincipal, avisos };
+  const lotes = Object.values(p.elements)
+    .filter(isLot)
+    .map((l) => ({ id: l.id, contorno: l.contorno, lados: l.lados }));
+  return { pavimentos, ligacoes, norteDefinido: p.localizacao !== undefined, entradaPrincipal, avisos, ...(lotes.length ? { lotes } : {}) };
 }

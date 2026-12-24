@@ -4,6 +4,7 @@ import {
   DEFAULT_CEILING_HEIGHT,
   ceilingsOnLevel,
   followsRoom,
+  isBeam,
   isCeiling,
   isFloor,
   isSlab,
@@ -137,6 +138,12 @@ function createArea(p: Project, target: AreaTarget, outer: Vec2[], holes: Vec2[]
   const typeId = pickTypeId(p.slabTypes, opts.typeId);
   if (!typeId) return refuseBase(translate(lang, 'tl_msg_no_slab_type'));
   const slab = makeSlab({ ...common, typeId, heightOffset: altura, ...origin });
+  // Laje com vigas no nível e opção ligada: um único comando divide o contorno em painéis (mesma conta da parte 1).
+  if (opts.splitByBeams && Object.values(p.elements).some((e) => isBeam(e) && e.levelId === levelId)) {
+    const problem = newError(p, withElement(p, { ...slab, order: p.nextOrder }), id, validateProject);
+    if (problem) return refuseBase(translate(lang, 'tl_msg_cannot_create', { problem }));
+    return { ok: true, id, commands: [{ type: 'splitSlabByBeams', slab, dividir: true }], message };
+  }
   return checked(p, id, { type: 'addSlab', slab }, { ...slab, order: p.nextOrder }, validateProject, message, lang);
 }
 

@@ -16,14 +16,15 @@ import {
   type Lang,
   type NivelLigacao,
   type PedidoFluxo,
+  type Project,
   type TipoViolacaoFluxo,
   type UsoAmbiente,
 } from '@hestia/model';
+import { CAMPOS_ACABAMENTO } from './casaPrograma.ts';
+import { CAMPOS_PROGRAMA, escolherSolucao, lerProgramaDaCasa, type Params } from './projeto/programa.ts';
 import {
   PONTO_SCHEMA,
-  booleano,
   lerProjeto,
-  numeroOpcional,
   objeto,
   texto,
   textoOpcional,
@@ -79,25 +80,54 @@ interface AmbienteInterno {
   readonly pavimentoId: string;
 }
 
-const ORIGEM_SOBRADO = ['quartosSuperior', 'quartosTerreo', 'banheirosSuperior', 'terreoLevelId', 'superiorLevelId', 'escadaFormato', 'lavabo'] as const;
+const ORIGEM_SOBRADO = ['quartosSuperior', 'quartosTerreo', 'banheirosSuperior', 'terreoLevelId', 'superiorLevelId', 'escadaFormato'] as const;
 
 const CAMPOS_COMUNS: Readonly<Record<string, ParamSchema>> = {
+  ...CAMPOS_PROGRAMA,
+  ...CAMPOS_ACABAMENTO,
+  tipo: { type: 'string', enum: ['casa', 'sobrado'], description: { pt: 'Térrea (padrão) ou sobrado.', en: 'Single story or two stories.' } },
   levelId: { type: 'string', minLength: 1 }, terreoLevelId: { type: 'string', minLength: 1 },
   superiorLevelId: { type: 'string', minLength: 1 }, origem: PONTO_SCHEMA,
-  quartos: { type: 'number', minimum: 0, maximum: 4 }, suites: { type: 'number', minimum: 0, maximum: 4 },
-  banheiros: { type: 'number', minimum: 0, maximum: 4 }, cozinhaIntegrada: { type: 'boolean' },
-  lavanderia: { type: 'boolean' }, lavabo: { type: 'boolean' },
-  quartosTerreo: { type: 'number', minimum: 0, maximum: 2 }, quartosSuperior: { type: 'number', minimum: 1, maximum: 4 },
-  banheirosSuperior: { type: 'number', minimum: 1, maximum: 4 }, largura: { type: 'number', minimum: 3, maximum: 200 },
-  profundidade: { type: 'number', minimum: 5, maximum: 200 }, altura: { type: 'number', minimum: 1.5, maximum: 20 },
-  paredeExternaTipoId: { type: 'string', minLength: 1 }, paredeInternaTipoId: { type: 'string', minLength: 1 },
-  lajeTipoId: { type: 'string', minLength: 1 }, pisoTipoId: { type: 'string', minLength: 1 },
-  comForro: { type: 'boolean' }, forroTipoId: { type: 'string', minLength: 1 },
-  telhado: { type: 'boolean' }, telhadoForma: { type: 'string', enum: ['gable', 'hip', 'shed'] },
-  telhadoTipoId: { type: 'string', minLength: 1 }, escadaFormato: { type: 'string', enum: ['auto', 'reta', 'L', 'U'] },
+  escadaFormato: { type: 'string', enum: ['auto', 'reta', 'L', 'U'] },
   escadaTipoId: { type: 'string', minLength: 1 }, guardaCorpoTipoId: { type: 'string', minLength: 1 },
 };
 
+const GRAFO_EXPLICITO: Readonly<Record<string, ParamSchema>> = {
+  ambientes: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', minLength: 1 },
+        chave: { type: 'string', minLength: 1 },
+        nome: { type: 'string', minLength: 1 },
+        uso: { type: 'string', minLength: 1 },
+        suite: { type: 'boolean' },
+        suiteDe: { type: 'string', minLength: 1 },
+        pavimentoId: { type: 'string' },
+        comum: { type: 'boolean' },
+      },
+      required: ['uso'],
+      additionalProperties: false,
+    },
+  },
+  ligacoes: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        a: { type: 'string', minLength: 1 },
+        b: { type: 'string', minLength: 1 },
+        via: { type: 'string' },
+        pavimentoId: { type: 'string' },
+      },
+      required: ['a', 'b'],
+      additionalProperties: false,
+    },
+  },
+};
+
+/** Os campos vão em "programa"; aceitos também soltos, para um engano de formato não custar uma rodada. */
 const PARAMS: ParamSchema = {
   type: 'object',
   properties: {
@@ -107,53 +137,14 @@ const PARAMS: ParamSchema = {
         pt: 'Programa de necessidades (mesmos campos de casa.criar/sobrado.criar). Opcionalmente "ambientes" e "ligacoes" para conferir um grafo explícito contra a matriz de fluxo.',
         en: 'Room program (same fields as casa.criar/sobrado.criar). Optionally "ambientes" and "ligacoes" to check an explicit graph against the flow matrix.',
       },
-      properties: {
-        ...CAMPOS_COMUNS,
-        ambientes: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              id: { type: 'string', minLength: 1 },
-              chave: { type: 'string', minLength: 1 },
-              nome: { type: 'string', minLength: 1 },
-              uso: { type: 'string', minLength: 1 },
-              suite: { type: 'boolean' },
-              suiteDe: { type: 'string', minLength: 1 },
-              pavimentoId: { type: 'string' },
-              comum: { type: 'boolean' },
-            },
-            required: ['uso'],
-            additionalProperties: false,
-          },
-        },
-        ligacoes: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              a: { type: 'string', minLength: 1 },
-              b: { type: 'string', minLength: 1 },
-              via: { type: 'string' },
-              pavimentoId: { type: 'string' },
-            },
-            required: ['a', 'b'],
-            additionalProperties: false,
-          },
-        },
-      },
+      properties: { ...CAMPOS_COMUNS, ...GRAFO_EXPLICITO },
       additionalProperties: false,
     },
+    ...CAMPOS_COMUNS,
+    ...GRAFO_EXPLICITO,
   },
-  required: ['programa'],
   additionalProperties: false,
 };
-
-function inteiroNoIntervalo(valor: number, campo: string, min: number, max: number): void {
-  if (!Number.isInteger(valor) || valor < min || valor > max) {
-    throw new ActionError('invalid_params', `"${campo}" deve ser um inteiro entre ${min} e ${max}`);
-  }
-}
 
 function ambiente(
   id: string,
@@ -173,83 +164,37 @@ function ambiente(
   };
 }
 
-function ambientesCasa(programa: JsonObject): AmbienteInterno[] {
-  const quartos = numeroOpcional(programa.quartos, 'quartos') ?? 2;
-  const suites = numeroOpcional(programa.suites, 'suites') ?? 0;
-  const banheiros = numeroOpcional(programa.banheiros, 'banheiros') ?? (quartos === 0 ? 1 : Math.max(1, suites));
-  const cozinhaIntegrada = booleano(programa.cozinhaIntegrada, 'cozinhaIntegrada', false);
-  const lavanderia = booleano(programa.lavanderia, 'lavanderia', false);
-
-  inteiroNoIntervalo(quartos, 'quartos', 0, 4);
-  if (quartos === 0) {
-    if (suites !== 0) throw new ActionError('invalid_params', 'com "quartos: 0", "suites" deve ser 0');
-    inteiroNoIntervalo(banheiros, 'banheiros', 0, 2);
-  } else {
-    if (!Number.isInteger(suites) || suites < 0 || suites > quartos) {
-      throw new ActionError('invalid_params', '"suites" deve ser um inteiro entre 0 e "quartos"');
-    }
-    const minimo = Math.max(1, suites);
-    if (!Number.isInteger(banheiros) || banheiros < minimo || banheiros > 4) {
-      throw new ActionError('invalid_params', `"banheiros" deve ser um inteiro entre ${minimo} e 4`);
-    }
-  }
-
-  const out: AmbienteInterno[] = [];
-  out.push(ambiente('sala', cozinhaIntegrada ? 'Sala e Cozinha' : 'Sala', cozinhaIntegrada ? 'cozinha' : 'sala', 'terreo'));
-  if (!cozinhaIntegrada) out.push(ambiente('cozinha', 'Cozinha', 'cozinha', 'terreo'));
-  out.push(ambiente('circulacao', 'Circulação', 'circulacao', 'terreo'));
-  if (banheiros > 0) out.push(ambiente('lavabo', 'Lavabo', 'lavabo', 'terreo'));
-  if (lavanderia) out.push(ambiente('servico', 'Área de Serviço', 'servico', 'terreo'));
-  for (let i = 1; i <= quartos; i++) {
-    const ehSuite = i <= suites;
-    out.push(ambiente(`quarto_${i}`, ehSuite ? `Suíte ${i}` : `Quarto ${i}`, 'quarto', 'terreo', { suite: ehSuite }));
-  }
-  for (let i = 1; i <= Math.min(suites, banheiros); i++) {
-    out.push(ambiente(`banho_suite_${i}`, `Banheiro Suíte ${i}`, 'banho', 'terreo', { suite: true, suiteDe: `quarto_${i}` }));
-  }
-  for (let i = suites + 1; i <= banheiros; i++) {
-    out.push(ambiente(`banho_${i}`, `Banheiro ${i}`, 'banho', 'terreo'));
-  }
-  return out;
-}
-
-function ambientesSobrado(programa: JsonObject): AmbienteInterno[] {
-  const quartosTerreo = numeroOpcional(programa.quartosTerreo, 'quartosTerreo') ?? 0;
-  const quartosSuperior = numeroOpcional(programa.quartosSuperior, 'quartosSuperior') ?? 3;
-  const suites = numeroOpcional(programa.suites, 'suites') ?? Math.min(1, quartosSuperior);
-  const banheirosSuperior = numeroOpcional(programa.banheirosSuperior, 'banheirosSuperior') ?? Math.max(1, suites);
-  const cozinhaIntegrada = booleano(programa.cozinhaIntegrada, 'cozinhaIntegrada', false);
-  const lavabo = booleano(programa.lavabo, 'lavabo', true);
-  const lavanderia = booleano(programa.lavanderia, 'lavanderia', false);
-
-  inteiroNoIntervalo(quartosTerreo, 'quartosTerreo', 0, 2);
-  inteiroNoIntervalo(quartosSuperior, 'quartosSuperior', 1, 4);
-  if (!Number.isInteger(suites) || suites < 0 || suites > quartosSuperior) {
-    throw new ActionError('invalid_params', '"suites" deve ser um inteiro entre 0 e "quartosSuperior"');
-  }
-  const banMin = Math.max(1, suites);
-  if (!Number.isInteger(banheirosSuperior) || banheirosSuperior < banMin || banheirosSuperior > 4) {
-    throw new ActionError('invalid_params', `"banheirosSuperior" deve ser um inteiro entre ${banMin} e 4`);
-  }
-
+/** Ambientes do fluxograma, lidos pela MESMA função do gerador (mesmos campos, apelidos e padrões). */
+function ambientesDoPrograma(programa: JsonObject, tipo: TipoFluxograma): AmbienteInterno[] {
+  const q = lerProgramaDaCasa(programa as Params, tipo === 'sobrado' ? 2 : 1).programa;
+  const sobrado = tipo === 'sobrado';
+  const intimo = sobrado ? 'superior' : 'terreo';
+  const idQuarto = sobrado ? 'sup_q' : 'quarto_';
+  const idBanho = sobrado ? 'sup_banho_' : 'banho_';
   const out: AmbienteInterno[] = [];
   out.push(ambiente('sala', 'Sala', 'sala', 'terreo'));
-  if (!cozinhaIntegrada) out.push(ambiente('cozinha', 'Cozinha', 'cozinha', 'terreo'));
-  if (lavabo) out.push(ambiente('lavabo', 'Lavabo', 'lavabo', 'terreo'));
-  if (lavanderia) out.push(ambiente('servico', 'Área de Serviço', 'servico', 'terreo'));
-  for (let i = 1; i <= quartosTerreo; i++) out.push(ambiente(`ter_q${i}`, i === 1 ? 'Quarto Térreo' : `Quarto Térreo ${i}`, 'quarto', 'terreo'));
-  out.push(ambiente('circulacao_ter', 'Circulação Térreo', 'circulacao', 'terreo'));
-  out.push(ambiente('circulacao_sup', 'Circulação', 'circulacao', 'superior'));
-  for (let i = 1; i <= quartosSuperior; i++) {
-    const ehSuite = i <= suites;
-    out.push(ambiente(`sup_q${i}`, ehSuite ? `Suíte ${i}` : `Quarto ${i}`, 'quarto', 'superior', { suite: ehSuite }));
+  out.push(ambiente('cozinha', 'Cozinha', 'cozinha', 'terreo'));
+  if (sobrado) {
+    out.push(ambiente('circulacao_ter', 'Circulação Térreo', 'circulacao', 'terreo'));
+    out.push(ambiente('circulacao_sup', 'Circulação', 'circulacao', 'superior'));
+  } else if (q.quartos > 0) {
+    out.push(ambiente('circulacao', 'Circulação', 'circulacao', 'terreo'));
   }
-  for (let i = 1; i <= Math.min(suites, banheirosSuperior); i++) {
-    out.push(ambiente(`sup_banho_${i}`, `Banheiro Suíte ${i}`, 'banho', 'superior', { suite: true, suiteDe: `sup_q${i}` }));
+  if (q.lavabo) out.push(ambiente('lavabo', 'Lavabo', 'lavabo', 'terreo'));
+  if (q.lavanderia) out.push(ambiente('servico', 'Área de Serviço', 'servico', 'terreo'));
+  if (q.escritorio) out.push(ambiente('escritorio', 'Escritório', 'escritorio', 'terreo'));
+  for (let i = 1; i <= q.quartosTerreo; i++) out.push(ambiente(`ter_q${i}`, i === 1 ? 'Quarto Térreo' : `Quarto Térreo ${i}`, 'quarto', 'terreo'));
+  for (let i = 1; i <= q.quartos; i++) {
+    const ehSuite = i <= q.suites;
+    out.push(ambiente(`${idQuarto}${i}`, ehSuite ? `Suíte ${i}` : `Quarto ${i}`, 'quarto', intimo, { suite: ehSuite }));
   }
-  for (let i = suites + 1; i <= banheirosSuperior; i++) {
-    out.push(ambiente(`sup_banho_${i}`, `Banheiro ${i}`, 'banho', 'superior'));
+  for (let i = 1; i <= Math.min(q.suites, q.banheiros); i++) {
+    out.push(ambiente(sobrado ? `${idBanho}${i}` : `banho_suite_${i}`, `Banheiro Suíte ${i}`, 'banho', intimo, { suite: true, suiteDe: `${idQuarto}${i}` }));
   }
+  for (let i = q.suites + 1; i <= q.banheiros; i++) out.push(ambiente(`${idBanho}${i}`, `Banheiro ${i}`, 'banho', intimo));
+  if (q.closet && q.suites > 0) out.push(ambiente('closet', 'Closet', 'closet', intimo, { suiteDe: `${idQuarto}1` }));
+  if (q.garagem > 0) out.push(ambiente('garagem', q.garagem > 1 ? 'Garagem (2 vagas)' : 'Garagem', 'garagem', 'terreo'));
+  if (q.varanda) out.push(ambiente('varanda', 'Varanda', 'varanda', 'terreo'));
   return out;
 }
 
@@ -272,10 +217,13 @@ function ambientesExplicitos(lista: readonly JsonValue[]): AmbienteInterno[] {
   });
 }
 
+const ehProgramaDeSobrado = (programa: JsonObject): boolean =>
+  programa.tipo === 'sobrado' || ORIGEM_SOBRADO.some((campo) => programa[campo] !== undefined);
+
 function lerPrograma(programa: JsonObject): { readonly tipo: TipoFluxograma; readonly ambientes: AmbienteInterno[] } {
   if (Array.isArray(programa.ambientes)) return { tipo: 'casa', ambientes: ambientesExplicitos(programa.ambientes) };
-  const sobrado = ORIGEM_SOBRADO.some((campo) => programa[campo] !== undefined);
-  return sobrado ? { tipo: 'sobrado', ambientes: ambientesSobrado(programa) } : { tipo: 'casa', ambientes: ambientesCasa(programa) };
+  const tipo: TipoFluxograma = ehProgramaDeSobrado(programa) ? 'sobrado' : 'casa';
+  return { tipo, ambientes: ambientesDoPrograma(programa, tipo) };
 }
 
 function setorDoUso(uso: UsoAmbiente): SetorFluxo {
@@ -418,6 +366,28 @@ export function proporFluxo(programa: JsonObject, lang: Lang = 'pt'): PropostaFl
   };
 }
 
+/** Roda o gerador sem gravar: diz se o programa cabe no lote, com que tamanho e com que concessões. */
+function preverPlanta(projeto: Project, programa: JsonObject, tipo: TipoFluxograma): JsonValue {
+  try {
+    const escolha = escolherSolucao(projeto, programa as Params, {
+      levelId: textoOpcional(programa.levelId, 'levelId') ?? projeto.levels[0]?.id ?? 'lv_0',
+      pavimentos: tipo === 'sobrado' ? 2 : 1,
+      comprimentoEscada: 3.19,
+    });
+    const { largura, profundidade, areaConstruida, nota } = escolha.solucao;
+    return {
+      cabe: true,
+      largura: Math.round(largura * 100) / 100,
+      profundidade: Math.round(profundidade * 100) / 100,
+      areaConstruida: Math.round(areaConstruida * 10) / 10,
+      nota: nota.nota,
+      premissas: escolha.premissas,
+    };
+  } catch (erro) {
+    return { cabe: false, motivo: erro instanceof Error ? erro.message : String(erro) };
+  }
+}
+
 function ehRegistro(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
@@ -448,10 +418,15 @@ export const fluxoActions: readonly ActionDef[] = [
     headless: true,
     mutates: false,
     run(ctx, params): ActionResult {
-      const programa = objeto(params.programa, 'programa');
-      const lang = lerProjeto(ctx).lang as Lang | undefined;
-      const proposta = proporFluxo(programa, lang ?? 'pt');
-      return { result: proposta as unknown as JsonValue };
+      const { programa: dentro, ...soltos } = params;
+      const programa: JsonObject = { ...soltos, ...(dentro === undefined ? {} : objeto(dentro, 'programa')) };
+      if (Object.keys(programa).length === 0) {
+        throw new ActionError('invalid_params', 'informe o programa, ex.: {"programa":{"quartos":3,"suites":1}}');
+      }
+      const projeto = lerProjeto(ctx);
+      const proposta = proporFluxo(programa, (projeto.lang as Lang | undefined) ?? 'pt');
+      const previsao = programa.ambientes === undefined ? preverPlanta(projeto, programa, proposta.tipo) : null;
+      return { result: { ...proposta, ...(previsao ? { previsao } : {}) } as unknown as JsonValue };
     },
   },
 ];
