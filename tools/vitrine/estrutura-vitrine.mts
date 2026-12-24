@@ -50,7 +50,7 @@ import { colocarTabelaFerrosNaPrancha } from '../../apps/web/src/editor/tabelaFe
 import { levelBox, pilhaDoPilar } from '@hestia/render';
 import { newSheet } from '../../apps/web/src/editor/sheetActions.ts';
 import { insertViewsWithMode } from '../../apps/web/src/editor/sheetInsertPreview.ts';
-import { gerarFolhasArquitetura } from './folhas-arquitetura.mts';
+import { atualizarListaDesenhos, gerarFolhasArquitetura } from './folhas-arquitetura.mts';
 
 export const T = 'lv_0';
 export const S = 'lv_1';
@@ -308,6 +308,14 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
   const lajes = Object.values(store.project.elements).filter((e) => e.kind === 'slab' && store.project.slabTypes[(e as { typeId: string }).typeId]?.estrutural === true).map((e) => e.id).sort();
   if (lajes.length > 0) exec({ type: 'updateElements', ids: lajes, patch: { estrutural: true } as never }, 'lajes estruturais');
 
+  // passeio de acesso: a borda norte da laje alinha no eixo da baldrame sul (y = 6,2); os pisos internos, que na casa vitrine
+  // começam em y = 5,9, recuam junto para não contar o concreto duas vezes sobre a laje
+  for (const id of ['L-ACESSO', 'F-GARAGEM', 'F-SOCIAL']) {
+    const e = store.project.elements[id];
+    if (e?.kind !== 'slab' && e?.kind !== 'floor') continue;
+    exec({ type: 'updateElements', ids: [id], patch: { boundary: e.boundary.map((q) => (q.y === 5.9 ? { ...q, y: 6.2 } : q)) } as never }, `apoio do passeio de acesso: ${id}`);
+  }
+
   // marcas estruturais (P, V, S, B, E, LJ), na ordem de lançamento
   const marcas = atribuicoesDeMarcasTabelaFerros(store.project);
   if (marcas.length > 0) exec({ type: 'setMarcasEstruturais', assignments: marcas }, 'marcas');
@@ -411,6 +419,11 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
   exec({ type: 'addView3d', view: { id: 'v3d_portico', name: '3D — Pórtico (sem lajes)', discipline: 'estrutura', camera: { azimuth: -40, elevation: 28, distance: 48, target: { x: 10, y: 15, z: 1.5 }, ortho: false }, settings: { ...v3, discipline: 'estrutura', hidden: { categories: ['slab', 'site', 'lot'] } }, tones: { arquitetura: 'hidden', hidrossanitario: 'hidden', eletrico: 'hidden', hvac: 'hidden' } } } as Command, 'vista 3D pórtico');
   exec({ type: 'addView3d', view: { id: 'v3d_arq_estrutura', name: '3D — Arquitetura + estrutura', camera: { azimuth: -40, elevation: 28, distance: 48, target: { x: 10, y: 15, z: 1.5 }, ortho: false }, settings: { ...v3 }, tones: { estrutura: 'normal', arquitetura: 'halftone' } } } as Command, 'vista 3D arq+estrutura');
   exec({ type: 'setProjectName', name: 'Casa Vitrine — projeto estrutural' } as Command, 'nome');
+  // As peças estruturais longas entram no detalhamento em 1:50 (cortes gerais) e as lajes em 1:100 (cortes das
+  // lajes) para caberem nas folhas A1 sem perder o desenho de cada peça.
+  exec({ type: 'setEscalasDetalhamento', escalas: { corte: 50 } } as Command, 'escalas de detalhamento');
+  const lajesIds = Object.values(store.project.elements).filter((e) => e.kind === 'slab').map((e) => e.id);
+  exec({ type: 'setEscalasDetalhamentoElemento', ids: lajesIds, escalas: { desenhos: { 'corte-A': 100, 'corte-B': 100 } } }, 'escalas dos cortes das lajes');
 
   return { project: store.project, falhas, pilares, vigas, sapatas, blocos, estacas, lajes };
 }
@@ -541,6 +554,7 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     pranchas.push({ id, numero, nome: 'Resumo de aço e tabela de pesos', vistas: sheetOf(store.project, id)!.viewports.length });
   });
 
+  atualizarListaDesenhos(store);
   void projectSheets;
   return { project: store.project, pranchas, falhas };
 }
@@ -558,11 +572,11 @@ const ehPrincipal = !process.env.VITEST;
 if (ehPrincipal) {
   const saida = process.argv.slice(2).filter((a) => a !== '--')[0] ?? `${process.cwd()}/modelos/casa-vitrine-estrutural.hestia.json`;
   const r = gerarEstrutura(carregarVitrineBase());
+  if (r.falhas.length > 0) throw new Error(`etapa gerarEstrutura falhou:\n  ${r.falhas.join('\n  ')}`);
   const pr = gerarPranchas(r.project);
+  if (pr.falhas.length > 0) throw new Error(`etapa gerarPranchas falhou:\n  ${pr.falhas.join('\n  ')}`);
   gravarProjeto(pr.project, saida);
   console.log(`pranchas: ${pr.pranchas.map((x) => `${x.numero} ${x.nome} (${x.vistas})`).join(' | ')}`);
-  console.log(pr.falhas.length ? `FALHAS DE PRANCHA (${pr.falhas.length}):\n  ${pr.falhas.join('\n  ')}` : 'sem falhas de prancha');
   console.log(`gravado ${saida}`);
   console.log(`pilares ${r.pilares.length} | vigas ${r.vigas.length} | sapatas ${r.sapatas.length} | blocos ${r.blocos.length} | estacas ${r.estacas.length} | lajes ${r.lajes.length}`);
-  console.log(r.falhas.length ? `FALHAS (${r.falhas.length}):\n  ${r.falhas.join('\n  ')}` : 'sem falhas de comando');
 }

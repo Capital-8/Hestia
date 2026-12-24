@@ -26,6 +26,7 @@ import {
   detalharArmacaoDoNivel,
   gruposDePecasIguais,
   marcaDeTitulo,
+  nivelEfetivoDaLaje,
   pilhaDoPilar,
   scheduleTableSizeMm,
   tamanhoDaVista,
@@ -90,7 +91,7 @@ function folhasDoPedido(p: Project, ids: readonly Id[], colocados: ReadonlySet<I
     const rep = idsDoGrupo.find((x) => colocados.has(x)) ?? idsDoGrupo[0]!;
     const peca = p.elements[rep] as ElementoEstrutural | Stair;
     const categoria = categoriaDePrancha(peca);
-    const levelId = (peca as { levelId: Id }).levelId;
+    const levelId = isSlab(peca) ? nivelEfetivoDaLaje(p, peca) : (peca as { levelId: Id }).levelId;
     const chave = categoria === 'fundacao' ? categoria : `${categoria}|${levelId}`;
     let folha = folhas.get(chave);
     if (!folha) {
@@ -140,7 +141,7 @@ function vistasDaFolha(p: Project, f: Folha, lang: Lang): VistaDeComposicao[] {
   const itens = semRepetidos(p, f.representantes.flatMap((id) => vistasDaComposicao(p, id, lang)), f.representantes[0]!, lang);
   if (f.categoria !== 'laje' || itens.length === 0) return itens;
   const ancora = f.representantes[0]!;
-  const planta = (detalharArmacaoDoNivel(p, f.levelId, { lang, perfil: 'cor' })?.desenhos ?? []).flatMap((d) => {
+  const planta = (detalharArmacaoDoNivel(p, f.levelId, { lang, perfil: 'cor', nivelEfetivo: true })?.desenhos ?? []).flatMap((d) => {
     const size = tamanhoDaVista(p, { elementId: ancora, desenho: d.id }, lang);
     if (!size) return [];
     const item = vistaDoBloco(ancora, d.id, size.w, size.h, d.escala);

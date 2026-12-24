@@ -14,7 +14,7 @@ import { desenharGanchosDe } from './ganchos.ts';
 import { marcasIguaisDoElemento } from './iguais.ts';
 import { detalharLaje } from './laje.ts';
 import { detalharEscada } from './escada.ts';
-import { detalharArmacaoDoNivel } from './lajeNivel.ts';
+import { detalharArmacaoDoNivel, nivelEfetivoDaLaje } from './lajeNivel.ts';
 import { ajustesDePenas, aplicarPenas, coresDasPenas } from './penas.ts';
 import { detalharPilar } from './pilar.ts';
 import { quadroDoPilar } from './resumos.ts';
@@ -126,7 +126,7 @@ export function desenhosDaVista(project: Project, fonte: FonteDaPrancha, lang: L
   const det = ids[0] === DESENHO_GANCHOS_GERAIS
     ? ganchosGerais(project, lang)
     : nivel
-      ? (isSlab(e) ? detalharArmacaoDoNivel(project, e.levelId, opcoes) : null)
+      ? (isSlab(e) ? detalharArmacaoDoNivel(project, nivelEfetivoDaLaje(project, e), { ...opcoes, nivelEfetivo: true }) : null)
       // Quadro de pilares (resumo): um bloco por lance, preso ao próprio pilar.
       : ids[0]!.startsWith('quadro-')
         ? { elementoId: e.id, marca: '', desenhos: quadroDoPilar(project, e.id, opcoes), avisos: [] }

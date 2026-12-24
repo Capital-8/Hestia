@@ -3,7 +3,7 @@
  * estrutural: as vistas são medidas depois do modelo completo, com `anchorModel` preso à âncora, e a ocultação de
  * fundação/vigas nas folhas de arquitetura é aplicada por vista (sem mudar o padrão do programa).
  */
-import { newId, projectSheets, sectionLineOf, type Command, type GraphicsCategory, type Id, type Project, type Sheet, type SheetViewport, type SheetViewSource, type TitleBlock, type ViewHidden } from '@hestia/model';
+import { newId, projectSheets, sectionLineOf, type Command, type GraphicsCategory, type Id, type Project, type Sheet, type SheetViewport, type SheetViewSource, type TitleBlock } from '@hestia/model';
 import {
   extensaoDaObra,
   levelBox,
@@ -18,7 +18,6 @@ import type { ProjectStore } from '@hestia/model';
 export const NUMEROS_FOLHAS_A = ['A-00', 'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07', 'A-08'] as const;
 export const PV_IMPL = 'pv_implantacao';
 const STAMP_ID = 'stamp_casa_vitrine';
-const TPL_ID = 'shtpl_casa_vitrine_a1';
 const DATA = '15/12/2026';
 const MARGINS = { left: 25, right: 10, top: 10, bottom: 10 };
 const ESCALA = 50;
@@ -237,8 +236,8 @@ function vista3d(
   });
 }
 
-function texto(store: ProjectStore, sheetId: Id, at: Pt, size: { w: number; h: number }, text: string, sizeMm: number, align: 'left' | 'center' | 'right' = 'left'): void {
-  addViewport(store, sheetId, { view: { kind: 'freeText', text, sizeMm, align }, at, size, scale: 1, frame: false, label: { show: false } });
+function texto(store: ProjectStore, sheetId: Id, at: Pt, size: { w: number; h: number }, text: string, sizeMm: number, align: 'left' | 'center' | 'right' = 'left'): Id {
+  return addViewport(store, sheetId, { view: { kind: 'freeText', text, sizeMm, align }, at, size, scale: 1, frame: false, label: { show: false } });
 }
 
 function cortarNiveis(store: ProjectStore, viewId: Id, t0: number, t1: number): void {
@@ -258,6 +257,50 @@ function faixaDaObra(p: Project, id: Id): { t0: number; t1: number } {
 function encurtarNiveis(store: ProjectStore, id: Id, p: Project): void {
   const f = faixaDaObra(p, id);
   cortarNiveis(store, id, Math.max(0, f.t0 - 1), f.t1 + 1);
+}
+
+/**
+ * Regera a lista de desenhos da capa A-00 a partir das pranchas do próprio projeto (não é digitada): uma linha por
+ * prancha; acima da capacidade de uma coluna, continua na coluna ao lado.
+ */
+export function atualizarListaDesenhos(store: ProjectStore): void {
+  const capa = projectSheets(store.project).find((s) => s.number === 'A-00');
+  if (!capa) return;
+  const vp = capa.viewports.find((v) => v.view.kind === 'freeText' && v.view.text.startsWith('LISTA DE DESENHOS'));
+  if (!vp || vp.view.kind !== 'freeText') return;
+  const linhas = projectSheets(store.project).map((s) => `${s.number}   ${s.name}`);
+  const header = 'LISTA DE DESENHOS';
+  const sizeMm = 4;
+  const alturaMm = 210;
+  const maxLinhas = Math.max(1, Math.floor(alturaMm / sizeMm) - 3);
+  const blocos: string[][] = [];
+  let bloco: string[] = [header, ''];
+  for (const linha of linhas) {
+    if (bloco.length >= maxLinhas) {
+      blocos.push(bloco);
+      bloco = [];
+    }
+    bloco.push(linha);
+  }
+  blocos.push(bloco);
+  const larguraTotal = 220;
+  const larguraCol = blocos.length > 1 ? (larguraTotal - (blocos.length - 1) * 4) / blocos.length : larguraTotal;
+  store.exec({ type: 'updateViewport', sheetId: capa.id, id: vp.id, patch: { size: { w: larguraCol, h: alturaMm }, view: { ...vp.view, text: blocos[0]!.join('\n') } } }, 'lista de desenhos');
+  for (const extra of [...capa.viewports].filter((v) => v.view.kind === 'freeText' && v.title === 'lista de desenhos')) {
+    if (extra.id === vp.id) continue;
+    store.exec({ type: 'removeViewport', sheetId: capa.id, id: extra.id }, 'lista de desenhos');
+  }
+  for (let i = 1; i < blocos.length; i++) {
+    addViewport(store, capa.id, {
+      view: { kind: 'freeText', text: blocos[i]!.join('\n'), sizeMm, align: 'left' },
+      at: { x: 520 + i * (larguraCol + 4), y: 26 },
+      size: { w: larguraCol, h: alturaMm },
+      scale: 1,
+      title: 'lista de desenhos',
+      frame: false,
+      label: { show: false },
+    });
+  }
 }
 
 /** Pranchas A-00 a A-08 (as mesmas para os dois modelos). */
@@ -289,7 +332,8 @@ export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: 
   vista3d(store, capa, camA, { x: xBase, y: yCapa }, { w: wA, h: hCapa }, 'Perspectiva da rua (sudoeste)');
   vista3d(store, capa, camB, { x: xBase + wA, y: yCapa }, { w: wB, h: hCapa }, 'Perspectiva dos fundos (nordeste)');
   texto(store, capa, { x: 35, y: 26 }, { w: 470, h: 140 }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia', 8);
-  texto(store, capa, { x: 520, y: 26 }, { w: 220, h: 160 }, 'LISTA DE DESENHOS\n\nA-00   Capa e lista de desenhos\nA-01   Implantação, corte CC e quadro de áreas\nA-02   Planta baixa — térreo\nA-03   Planta baixa — pavimento superior\nA-04   Planta de cobertura\nA-05   Cortes AA e BB\nA-06   Fachadas sul e norte\nA-07   Fachadas leste e oeste\nA-08   Perspectivas', 4);
+  // O texto da lista é preenchido no fim, lido das pranchas que existirem no modelo.
+  texto(store, capa, { x: 520, y: 26 }, { w: 220, h: 210 }, 'LISTA DE DESENHOS', 4);
 
   // A-01 — implantação, corte CC e quadros
   const impl = prancha(store, 'A-01', 'Implantação, corte CC e quadro de áreas');
@@ -404,8 +448,10 @@ export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: 
   if (opts.estrutura) {
     for (const sheet of projectSheets(store.project).filter((s) => /^A-0[15]$/.test(s.number))) {
       for (const vp of sheet.viewports) {
-        if (vp.view.kind !== 'section') continue;
-        const sv = store.project.views.find((v) => v.id === vp.view.sectionId);
+        const view = vp.view;
+        if (view.kind !== 'section') continue;
+        const sectionId = view.sectionId;
+        const sv = store.project.views.find((v) => v.id === sectionId);
         if (!sv || sv.kind !== 'section') continue;
         const box = { x: vp.at.x, y: vp.at.y, w: vp.size.w, h: vp.size.h };
         const yBreak = box.y + 5;
@@ -430,6 +476,7 @@ export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: 
       }
     }
   }
+  atualizarListaDesenhos(store);
   void levelBox;
   void sectionLineOf;
 }
