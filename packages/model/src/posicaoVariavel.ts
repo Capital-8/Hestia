@@ -11,6 +11,7 @@ const FOLGA_CM = 3;
 
 interface Grupo {
   barras: ArmaduraBarra[];
+  invertido?: boolean;
   marca: string;
   cms: number[];
   angulos: number[];
@@ -26,7 +27,7 @@ interface Familia {
 function encaixar(f: Familia, g: Grupo): { g: Grupo; trecho: number } | null {
   const base = f.grupos[0]!;
   if (base.marca !== g.marca || base.cms.length !== g.cms.length) return null;
-  const invertido: Grupo = { ...g, cms: [...g.cms].reverse(), angulos: [...g.angulos].reverse() };
+  const invertido: Grupo = { ...g, invertido: true, cms: [...g.cms].reverse(), angulos: [...g.angulos].reverse() };
   for (const q of [g, invertido]) {
     if (q.angulos.some((a, i) => Math.abs(a - base.angulos[i]!) > 3)) continue;
     const diferentes = q.cms.flatMap((c, i) => (Math.abs(c - base.cms[i]!) > FOLGA_CM ? [i] : []));
@@ -53,7 +54,8 @@ export function marcarVariaveis(barras: readonly ArmaduraBarra[]): void {
     porChave.set(chave, {
       barras: [b],
       marca: `${b.bitolaMm}|${b.material ?? ''}|${b.papel}|${b.face ?? ''}`,
-      cms: t.trechos.map((x) => x.cm),
+      // Cada trecho arredondado sozinho: o mesmo comprimento real dá sempre o mesmo número.
+      cms: t.trechos.map((x) => Math.round(x.mm / 10)),
       angulos: t.dobras.map((d) => d.anguloGraus),
     });
   }
@@ -73,6 +75,13 @@ export function marcarVariaveis(barras: readonly ArmaduraBarra[]): void {
   }
   familias.filter((f) => f.grupos.length >= 3).forEach((f, k) => {
     const chave = `var|${f.grupos[0]!.marca}|${f.grupos[0]!.cms.length}|${k}`;
-    for (const g of f.grupos) for (const b of g.barras) b.variavel = { chave, trechoCm: g.cms[f.trecho]! };
+    const faixa = f.grupos[0]!.cms.map((_c, i): [number, number] => [Math.min(...f.grupos.map((g) => g.cms[i]!)), Math.max(...f.grupos.map((g) => g.cms[i]!))]);
+    for (const g of f.grupos) {
+      for (const b of g.barras) {
+        const t = formaTrechosDaBarra(b)!;
+        const invertido = !!g.invertido;
+        b.variavel = { chave, cms: t.trechos.map((x) => Math.round(x.mm / 10)), faixa: invertido ? [...faixa].reverse() : faixa };
+      }
+    }
   });
 }

@@ -117,7 +117,10 @@ export function pontaDaBarra(l: LanceEscada, e: Encontro, n: NaLinha, d: DadosBa
     const pts = [{ u: uB, z: lin.zOposta }, { u: Math.min(limiteA, uB + d.ancoragem), z: lin.zOposta }];
     cauda = comGancho(pts, -lin.dentro, d.gancho, e, n.longe, d.cov);
   } else {
-    const pts = [{ u: limiteA, z: lin.propria(limiteA) }];
+    // Só a viga além da ponta (sem laje) e acima do fundo do lance: a barra sobe antes de sair do concreto.
+    const porBaixo = e.tipo === 'viga' && !!apoioA && lin.dentro > 0 && lin.propria(0) < apoioA.z0 + d.cov - 1e-6;
+    const uA = porBaixo ? -d.cov : limiteA;
+    const pts = [{ u: uA, z: lin.propria(uA) }];
     cauda = comGancho(pts, lin.dentro, Math.max(d.gancho, d.ancoragem), e, apoioA, d.cov);
   }
   // Escada reta com patamar: a barra da laje do patamar é a própria barra do lance do outro lado.

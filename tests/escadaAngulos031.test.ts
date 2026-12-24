@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@hestia/geom';
 import { pointInRing } from '@hestia/geom';
-import { barrasDoElemento, contornoDoPatamar, lancesDaEscada, posicoesDoElemento, stairBaseZ, stairTopZ, vizinhosDaEscada, type Stair } from '@hestia/model';
+import { barrasDoElemento, contornoDoPatamar, formaTrechosDaBarra, lancesDaEscada, posicoesDoElemento, stairBaseZ, stairTopZ, vizinhosDaEscada, type Stair } from '@hestia/model';
 import { apoios, escadaPelaFerramenta, salvarEReabrir } from './escada/projetos.ts';
 
 const COBRIMENTO = 0.024;
@@ -45,6 +45,11 @@ describe.each([30, 45, 60, 90, 120])('lances a %i graus', (graus) => {
       expect(reta, 'barra curta demais').toBeGreaterThanOrEqual(0.4);
     }
     expect(fora.slice(0, 6)).toEqual([]);
+    for (const b of barras) {
+      if (!b.variavel) continue;
+      // O número de cada trecho é o comprimento real dele, sem redistribuir a diferença.
+      formaTrechosDaBarra(b)!.trechos.forEach((t, i) => expect(Math.abs(b.variavel!.cms[i]! - t.mm / 10)).toBeLessThanOrEqual(0.5));
+    }
     const posicoes = posicoesDoElemento(projeto, o.stairId);
     expect(posicoes.length).toBeLessThanOrEqual(10);
     // O total de cada posição variável é a soma das barras, não a média arredondada vezes a quantidade.
@@ -52,6 +57,8 @@ describe.each([30, 45, 60, 90, 120])('lances a %i graus', (graus) => {
       expect(x.variaveis).toHaveLength(x.quantidade);
       expect(x.comprimentoTotalM).toBeCloseTo(x.variaveis!.reduce((s, v) => s + v.comprimentoCm, 0) / 100, 6);
       expect(x.chamada).toContain('C=VAR');
+      // Cada barra: a soma dos trechos é o C dela; o trecho que não varia é o mesmo número em todas.
+      for (const v of x.variaveis!) expect(v.cms.reduce((t, c) => t + c, 0)).toBe(v.comprimentoCm);
     }
     for (const x of posicoes.filter((v) => v.quantidade === 1)) expect(x.chamada).not.toContain('c/');
   });

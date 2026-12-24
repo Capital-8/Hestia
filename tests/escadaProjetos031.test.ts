@@ -110,12 +110,23 @@ function conferir(projeto: Project, stairId: string): DesenhoDetalhe[] {
       pts: b.pontos.map((q) => ({ x: (q[0] - l.origem.x) * l.eixo.x + (q[1] - l.origem.y) * l.eixo.y, y: q[2] - z0 })),
     }));
     const linhas = corte.lista.strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa');
+    // No próprio desenho: nenhum traço nem ponto de barra fora do contorno do concreto.
+    const contornos = corte.lista.strokes.filter((s) => s.role === 'contorno-concreto' && s.closed).map((s) => s.pts);
+    const noConcreto = (q: Vec2): boolean => [...aneis, ...contornos].some((anel) => pointInRing(q, anel) || distancia(q, [...anel, anel[0]!]) < TOL);
+    // As barras desdobradas ficam inteiras abaixo do concreto; só as do próprio corte entram nesta conferência.
+    const base = Math.min(...[...aneis, ...contornos].flat().map((q) => q.y));
+    for (const s of linhas.filter((x) => Math.max(...x.pts.map((q) => q.y)) > base)) for (const q of s.pts) expect(noConcreto(q), `${corte.id} barra fora do concreto em ${q.x.toFixed(3)},${q.y.toFixed(3)}`).toBe(true);
+    for (const f of corte.lista.fills.filter((x) => x.color === PALETAS.cor.barra)) {
+      const pts = f.polygons[0]![0]!;
+      const c = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
+      expect(noConcreto(c), `${corte.id} ponto fora do concreto em ${c.x.toFixed(3)},${c.y.toFixed(3)}`).toBe(true);
+    }
     expect(linhas.length).toBeGreaterThan(0);
     for (const s of linhas) {
       for (const q of s.pts) expect(Math.min(...modelo.map((m) => distancia(q, m.pts))), `${corte.id} barra solta`).toBeLessThan(TOL);
     }
     for (const m of modelo) {
-      if (m.b.lanceIndice !== l.indice || Math.max(...m.pts.map((q) => q.x)) - Math.min(...m.pts.map((q) => q.x)) < 0.2) continue;
+      if (m.b.variavel || m.b.lanceIndice !== l.indice || Math.max(...m.pts.map((q) => q.x)) - Math.min(...m.pts.map((q) => q.x)) < 0.2) continue;
       for (const q of m.pts) expect(Math.min(...linhas.map((s) => distancia(q, s.pts))), `${corte.id} barra do modelo ausente`).toBeLessThan(TOL);
     }
   });

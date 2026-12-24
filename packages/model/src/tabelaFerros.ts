@@ -85,9 +85,9 @@ export interface FormaBarra {
 
 /** Uma barra de uma posição de comprimento variável. */
 export interface BarraVariavel {
+  /** Soma dos trechos desta barra. */
   comprimentoCm: number;
-  /** Cota do trecho que varia. */
-  trechoCm: number;
+  cms: number[];
 }
 
 /** Uma posição (N) da tabela de ferros, já agrupada por barras idênticas. */
@@ -852,17 +852,13 @@ function calcularElemento(project: Project, element: EstruturalOuEscada): Result
     const chave = chavePosicaoBarra(barra, forma);
     // soma das cotas impressas (ver `formaTrechos.ts`): a tabela e o peso fecham com o desenho
     const impresso = comprimentoImpressoM(barra, comprimentoDesenvolvidoM(barra));
-    // Posição variável: soma os centímetros escritos na tabelinha, para os totais fecharem com ela.
-    const comprimentoM = barra.variavel ? Math.round(impresso * 100) / 100 : impresso;
+    // Posição variável: o comprimento é a soma dos trechos da barra, para os totais fecharem com a tabelinha.
+    const comprimentoM = barra.variavel ? barra.variavel.cms.reduce((t, c) => t + c, 0) / 100 : impresso;
     const existente = porChave.get(chave);
     if (existente) {
       if (barra.variavel) {
         // Comprimento variável: o item guarda cada barra; o total soma os comprimentos reais.
-        existente.variaveis!.push({ comprimentoCm: Math.round(comprimentoM * 100), trechoCm: barra.variavel.trechoCm });
-        if (barra.variavel.trechoCm > (barrasPorChave.get(chave)!.variavel?.trechoCm ?? 0)) {
-          barrasPorChave.set(chave, barra);
-          existente.forma = forma;
-        }
+        existente.variaveis!.push({ comprimentoCm: Math.round(comprimentoM * 100), cms: barra.variavel.cms });
         existente.comprimentoM += (comprimentoM - existente.comprimentoM) / (existente.quantidade + 1);
       }
       existente.quantidade += 1;
@@ -877,7 +873,7 @@ function calcularElemento(project: Project, element: EstruturalOuEscada): Result
         forma,
         comprimentoM,
         quantidade: 1,
-        ...(barra.variavel ? { variaveis: [{ comprimentoCm: Math.round(comprimentoM * 100), trechoCm: barra.variavel.trechoCm }] } : {}),
+        ...(barra.variavel ? { variaveis: [{ comprimentoCm: Math.round(comprimentoM * 100), cms: barra.variavel.cms }] } : {}),
         ...(typeof (barra as { espacamentoCm?: number }).espacamentoCm === 'number'
           ? { espacamentoCm: (barra as { espacamentoCm: number }).espacamentoCm }
           : {}),

@@ -73,7 +73,7 @@ export function desenharPlantaEscada(
   // Os níveis por último: sobre nenhum traço, texto, viga ou barra.
   const apoiosNoPlano = viz.apoios.map((a) => a.poly.map(plano));
   for (const n of nivel) nivelEmLugarLivre(p, n.candidatos, n.texto, apoiosNoPlano);
-  marcasDeCorte(p, lances, plano);
+  marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
 
   const cb = p.caixa();
   p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, `${tx(lang, 'armacaoEscada')} ${marca}`, textoEscala, { center: true, elemento: true });
@@ -303,9 +303,9 @@ function lugarLivre(p: Pincel, poly: readonly Vec2[], r: number): Vec2 {
 }
 
 /** Letras dos cortes fora do desenho, nas duas pontas de cada lance, cada corte numa linha própria da largura. */
-function marcasDeCorte(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano): void {
-  const cb = p.caixa();
-  const cantos = [{ x: cb.minX, y: cb.minY }, { x: cb.maxX, y: cb.minY }, { x: cb.maxX, y: cb.maxY }, { x: cb.minX, y: cb.maxY }];
+function marcasDeCorte(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano, escada: readonly Vec2[], apoiosNoPlano: readonly Vec2[]): void {
+  // Junto da escada e dos apoios, na linha do próprio lance (a caixa do desenho afastaria a letra num lance em viés).
+  const cantos = [...escada, ...apoiosNoPlano.filter((q) => escada.some((e) => Math.hypot(q.x - e.x, q.y - e.y) < 1))];
   for (const l of lances) {
     const letra = String.fromCharCode(65 + (l.indice % 26));
     // Lances alinhados usam alturas diferentes da largura, para as letras não caírem no mesmo lugar.
@@ -315,7 +315,7 @@ function marcasDeCorte(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano
     const seta = { x: -l.eixo.y, y: l.eixo.x };
     for (const [d, sinal] of [[Math.min(...projecoes), -1], [Math.max(...projecoes), 1]] as const) {
       const fora = { x: l.eixo.x * sinal, y: l.eixo.y * sinal };
-      const base = { x: meio.x + l.eixo.x * d + fora.x * p.m(1), y: meio.y + l.eixo.y * d + fora.y * p.m(1) };
+      const base = { x: meio.x + l.eixo.x * d + fora.x * p.m(8), y: meio.y + l.eixo.y * d + fora.y * p.m(8) };
       marcaCorteGen(p, base, fora, seta, letra);
     }
   }
