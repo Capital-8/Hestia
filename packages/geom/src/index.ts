@@ -65,3 +65,13 @@ export {
   type ExportsCorposCorte,
   type ResultadoCortarProjetarWasm,
 } from './ponteCorposCorte.ts';
+export {
+  carregarSecaoOclusaoWasm,
+  descarregarSecaoOclusaoWasm,
+  registrarInstanciaSecaoOclusao,
+  secaoOclusaoWasmCarregado,
+  unirGruposSecaoWasm,
+  visiveisSecaoWasm,
+  type ExportsSecaoOclusao,
+  type ItemOclusaoWasm,
+} from './ponteSecaoOclusao.ts';
