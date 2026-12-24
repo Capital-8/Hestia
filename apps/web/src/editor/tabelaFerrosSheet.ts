@@ -10,7 +10,7 @@ import {
   type SheetViewSource,
   type SheetViewport,
 } from '@hestia/model';
-import { paginarTabelaLinhas, scheduleTableContent, scheduleTableSizeMm, TABELA_BLOCO_ESPACO_MM } from '@hestia/render';
+import { paginarTabelaLinhas, scheduleTableContent, scheduleTableSizeMm, TABELA_BLOCO_ESPACO_MM, viewportModelPoint } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { newSheet } from './sheetActions.ts';
 import {
@@ -168,7 +168,7 @@ export function colocarTabelaFerrosNaPrancha(
           }));
         }
       }
-      const viewport: SheetViewport = posicionada;
+      const viewport: SheetViewport = { ...posicionada, anchorModel: viewportModelPoint(store.project, posicionada) };
       store.exec({ type: 'addViewport', sheetId: pranchaId, viewport }, t(lang, 'cvs_undo_add_view'));
       if (!sheetIds.includes(pranchaId)) sheetIds.push(pranchaId);
       viewportIds.push(viewport.id);

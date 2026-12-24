@@ -4,6 +4,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { Lang } from '../../i18n.ts';
 import { levelBox } from '../../plan/molduraDoNivel.ts';
 import { toPaper, viewMappingOf } from '../convert.ts';
+import { viewportModelPoint } from '../anchor.ts';
 import { emptyParts, type SheetPoint, type ViewportParts } from '../types.ts';
 import { planPartsOf } from '../viewports.ts';
 import { CINZA, larguraTexto, PAPEL, TEXTO_PEQUENO, TINTA, TRACO, TRACO_FINO, VERDE, VERMELHO } from './desenho.ts';
@@ -231,9 +232,10 @@ export function planoEmergenciaPartsOf(p: Project, vp: SheetViewport, lang: Lang
   const out = emptyParts();
   const planta = planPartsOf(p, levelId, vpPlano, lang, planId, coleta.ocultar);
 
-  const caixa = levelBox(p, levelId);
-  const centro: Vec2 = caixa ? { x: (caixa.minX + caixa.maxX) / 2, y: (caixa.minY + caixa.maxY) / 2 } : { x: 0, y: 0 };
-  const paraPapel = toPaper(vpPlano, viewMappingOf(vpPlano, centro));
+  const paraPapel = toPaper(vpPlano, viewMappingOf(vpPlano, viewportModelPoint(p, vpPlano, () => {
+    const caixa = levelBox(p, levelId);
+    return caixa ? { x: (caixa.minX + caixa.maxX) / 2, y: (caixa.minY + caixa.maxY) / 2 } : { x: 0, y: 0 };
+  })));
   // nomes de ambiente da planta saem por baixo dos marcadores que caem em cima deles
   afastarTextosDosMarcadores(planta.texts, coleta.marcadores.map((m) => ({ at: paraPapel(m.pos), meia: meiaDoMarcador(m.tipo) })));
   anexar(out, planta);
