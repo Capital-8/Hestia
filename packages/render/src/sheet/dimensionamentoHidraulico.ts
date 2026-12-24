@@ -66,7 +66,7 @@ export function tabelaDimensionamentoHidraulicoPartsOf(p: Project, vp: SheetView
   resultado.linhas.slice(0, maxLinhas).forEach((l, i) => {
     const y = topoDasLinhas - rowH * (i + 0.7);
     const valores: Record<string, string> = {
-      trecho: l.tuboId,
+      trecho: String(l.numero),
       sistema: nomeDoDominio(l.dominio, lang),
       comp: fmtNum(l.comprimentoM, 2, dec),
       carga: fmtNum(l.acumulado, l.dominio === 'esgoto' ? 0 : 1, dec),

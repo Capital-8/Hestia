@@ -4,7 +4,7 @@ import { nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './arm
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
 import { stampParts } from './stamp.ts';
-import { legendaSoDePlacas, tituloLegendaMep } from './mepTables.ts';
+import { tituloLegendaMep } from './mepTables.ts';
 import { nomeDoDetalhePreventivo, tp } from './preventivo/textos.ts';
 
 /** Altura das linhas do carimbo e largura da caixa (mm de papel). */
@@ -91,7 +91,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
     return part ? `${nome} · ${nomeDaParteDetalheArmadura(lang, part)}` : nome;
   }
   if (view.kind === 'sheetList') return translate(lang, 'rn_sheet_drawing_list');
-  if (view.kind === 'mepLegend') return view.part !== undefined ? tituloLegendaMep(p, view, lang) : translate(lang, legendaSoDePlacas(p, view.levelId, view.planId) ? 'rn_sheet_legend_plates' : 'rn_sheet_legend_electrical');
+  if (view.kind === 'mepLegend') return tituloLegendaMep(p, view, lang);
   if (view.kind === 'loadSchedule') return translate(lang, 'rn_sheet_load_schedule');
   if (view.kind === 'mepTable') return translate(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : view.table === 'incendio' ? 'rn_sheet_fire_table' : 'rn_sheet_plate_table');
   if (view.kind === 'preventivoTable') return tituloQuadroEspecificacao(view.equipamento, lang);

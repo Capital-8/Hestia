@@ -218,12 +218,28 @@ function linhasQuantitativoEletrico(q: QuantitativosEletricos, p: Project, lang:
   return linhas.filter((l) => l.celulas[3]?.texto !== '0');
 }
 
-function linhasQuantitativoHidraulico(q: QuantitativosHidraulicos, p: Project): LinhaTabela[] {
+const GRUPO_HIDRO: Readonly<Record<string, ChaveTextoRender>> = {
+  tubo: 'rn_hidro_grupo_tubo', barra: 'rn_hidro_grupo_barra', total: 'rn_hidro_grupo_total',
+  curva90: 'rn_hidro_grupo_curva90', curva45: 'rn_hidro_grupo_curva45', te: 'rn_hidro_grupo_te',
+  juncao45: 'rn_hidro_grupo_juncao45', luva: 'rn_hidro_grupo_luva', reducao: 'rn_hidro_grupo_reducao', tampao: 'rn_hidro_grupo_tampao',
+};
+
+function rotuloGrupoHidro(grupo: string, lang: Lang): string {
+  const chave = GRUPO_HIDRO[grupo];
+  return chave === undefined ? grupo : t(lang, chave);
+}
+
+function linhasQuantitativoHidraulico(q: QuantitativosHidraulicos, p: Project, lang: Lang): LinhaTabela[] {
   const linhas: LinhaTabela[] = [];
-  const dn = (b: number | null): string => (b === null ? '-' : `DN ${Math.round(b)}`);
-  for (const l of q.tubos) linhas.push({ celulas: [{ texto: 'Tubo' }, { texto: `${l.nome}, ${dn(l.bitola)}` }, { texto: String(l.trechos), direita: true }, { texto: numero(p, l.comprimentoM, 2), direita: true }, { texto: '' }] });
-  for (const l of q.conexoes) linhas.push({ celulas: [{ texto: l.categoria }, { texto: `${l.nome}, ${dn(l.bitola)}${l.bitola2 !== null ? ` x ${dn(l.bitola2)}` : ''}` }, { texto: String(l.quantidade), direita: true }, { texto: '', }, { texto: '' }] });
-  if (q.totalBarras > 0) linhas.push({ forte: true, celulas: [{ texto: 'Total' }, { texto: 'Barras compradas e sobra' }, { texto: String(q.totalBarras), direita: true }, { texto: numero(p, q.totalTubosM, 2), direita: true }, { texto: numero(p, q.totalSobraM, 2), direita: true }] });
+  const dn = (b: number | null): string => (b === null ? '—' : `DN ${Math.round(b)}`);
+  const par = (l: { bitola: number | null; bitola2: number | null }): string => {
+    if (l.bitola === null && l.bitola2 === null) return '—';
+    if (l.bitola2 !== null) return l.bitola === null ? `DN — x ${Math.round(l.bitola2)}` : `DN ${Math.round(l.bitola)} x ${Math.round(l.bitola2)}`;
+    return dn(l.bitola);
+  };
+  for (const l of q.tubos) linhas.push({ celulas: [{ texto: rotuloGrupoHidro('tubo', lang) }, { texto: `${l.nome}, ${dn(l.bitola)}` }, { texto: String(l.trechos), direita: true }, { texto: numero(p, l.comprimentoM, 2), direita: true }, { texto: '' }] });
+  for (const l of q.conexoes) linhas.push({ celulas: [{ texto: rotuloGrupoHidro(l.categoria, lang) }, { texto: `${l.nome}, ${par(l)}` }, { texto: String(l.quantidade), direita: true }, { texto: '' }, { texto: '' }] });
+  if (q.totalBarras > 0) linhas.push({ forte: true, celulas: [{ texto: rotuloGrupoHidro('total', lang) }, { texto: 'Barras compradas e sobra' }, { texto: String(q.totalBarras), direita: true }, { texto: numero(p, q.totalTubosM, 2), direita: true }, { texto: numero(p, q.totalSobraM, 2), direita: true }] });
   return linhas;
 }
 
@@ -277,7 +293,7 @@ function conteudoMepTable(p: Project, view: Extract<SheetViewSource, { kind: 'me
     titulo: tituloDe(view, lang),
     colunas: [t(lang, 'rn_col_group'), t(lang, 'rn_col_item'), t(lang, 'rn_col_quantity'), t(lang, 'rn_col_length'), t(lang, 'rn_col_remainder')],
     larguras: [34, 84, 22, 28, 24],
-    linhas: linhasQuantitativoHidraulico(quantitativosHidraulicosDoProjeto(p), p),
+    linhas: linhasQuantitativoHidraulico(quantitativosHidraulicosDoProjeto(p), p, lang),
     larguraMm: 200,
   };
 }
@@ -327,7 +343,11 @@ function chaveTituloLegenda(p: Project, view: Extract<SheetViewSource, { kind: '
     if (temPlacas) return 'rn_sheet_legend_plates';
     return 'rn_sheet_legend_fire';
   }
-  return legendaSoDePlacas(p, view.levelId, view.planId) ? 'rn_sheet_legend_plates' : 'rn_sheet_legend_electrical';
+  if (legendaSoDePlacas(p, view.levelId, view.planId)) return 'rn_sheet_legend_plates';
+  const itens = legendaDaVista(p, view.levelId, view.planId);
+  const temEletrico = itens.some((i) => !i.familiaId.startsWith('sistema:') && !i.familiaId.startsWith('fam_inc_'));
+  const temHidro = itens.some((i) => i.familiaId.startsWith('sistema:'));
+  return !temEletrico && temHidro ? 'rn_sheet_legend_hydraulic' : 'rn_sheet_legend_electrical';
 }
 
 function conteudoLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang): ConteudoLegenda {

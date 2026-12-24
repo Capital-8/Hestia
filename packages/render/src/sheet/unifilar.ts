@@ -38,6 +38,60 @@ function texto(out: ViewportParts, x: number, y: number, text: string, size: num
   out.texts.push({ at: { x, y }, text, sizeMm: size, rotation: 0, center, color });
 }
 
+const LARGURA_CARACTERE = 0.56;
+
+/** Quebra em palavras dentro da largura; nunca corta nem usa reticências. */
+function quebrarTexto(txt: string, maxWidthMm: number, sizeMm: number): string[] {
+  const maxChars = Math.max(1, Math.floor(maxWidthMm / (LARGURA_CARACTERE * Math.max(0.1, sizeMm))));
+  const palavras = txt.split(/\s+/).filter((p) => p.length > 0);
+  if (palavras.length === 0) return [''];
+  const linhas: string[] = [];
+  let atual = '';
+  for (const palavra of palavras) {
+    const proximo = atual === '' ? palavra : `${atual} ${palavra}`;
+    if (proximo.length <= maxChars || atual === '') atual = proximo;
+    else {
+      linhas.push(atual);
+      atual = palavra;
+    }
+  }
+  if (atual !== '') linhas.push(atual);
+  return linhas;
+}
+
+/** Várias linhas centradas na altura da linha do circuito; reduz o corpo até caber, sem cortar o texto. */
+function textoEmLinhas(
+  out: ViewportParts,
+  x: number,
+  yCentro: number,
+  logicas: readonly string[],
+  tamanho: number,
+  corPrimeira: string,
+  corResto: string,
+  maxWidthMm: number,
+  maxHeightMm: number,
+): void {
+  let tam = Math.max(0.9, tamanho);
+  let linhas: string[] = [];
+  for (let k = 0; k < 12; k++) {
+    linhas = logicas.flatMap((l) => quebrarTexto(l, maxWidthMm, tam));
+    if (linhas.length * tam * 1.15 <= maxHeightMm + 1e-6 || tam <= 0.9) break;
+    tam *= 0.9;
+  }
+  const lh = tam * 1.15;
+  const yTopo = yCentro + ((linhas.length - 1) * lh) / 2;
+  linhas.forEach((linha, i) => {
+    texto(out, x, yTopo - i * lh, linha, tam, i === 0 ? corPrimeira : corResto);
+  });
+}
+
+/** Tamanho da vista unifilar em mm de papel na escala natural 1:50; a altura cresce com o número de circuitos. */
+export function tamanhoDoUnifilarMm(p: Project, view: Extract<SheetViewport['view'], { kind: 'unifilar' }>, escala: number): { w: number; h: number } {
+  const n = montarDiagramaUnifilar(p, view.quadroId ?? null).circuitos.length;
+  const k = 50 / escala;
+  return { w: 160 * k, h: Math.max(110, 52 + n * 8) * k };
+}
+
 function linha(out: ViewportParts, pts: Array<{ x: number; y: number }>, widthMm = 0.25, color = INK, closed = false): void {
   out.paths.push({ pts, closed, widthMm, color });
 }
@@ -135,26 +189,8 @@ export function unifilarPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'
     tamGeral,
   );
 
-  let yProtecao = yMainBottom;
-  if (diagrama.alimentacao.dr) {
-    const h = em * 2.0;
-    const w = em * 4.2;
-    const y = yProtecao - em * 0.85 - h;
-    disjuntor(out, busX - w / 2, y, w, h);
-    const sensibilidade = diagrama.alimentacao.drSensibilidadeMa;
-    const casasSens = sensibilidade !== null && Math.abs(sensibilidade - Math.round(sensibilidade)) > 1e-9 ? 2 : 0;
-    const rotulo = rotuloComGrandeza(
-      t(lang, 'rn_unif_dr'),
-      diagrama.alimentacao.drCorrenteA,
-      sensibilidade === null ? null : { valor: sensibilidade, unidade: 'mA', casas: casasSens },
-      dec,
-    );
-    const tamDr = em * 0.78;
-    texto(out, busX + w / 2 + em * 0.6, y + h * 0.32, trunc(rotulo, Math.max(4, Math.floor((x1 - (busX + w / 2 + em * 0.6)) / (0.56 * tamDr)))), tamDr, GREY);
-    yProtecao = y;
-  }
-
-  const busTop = yProtecao - em * 1.0;
+  // Cada DR é desenhado no ramo dos circuitos que ele protege (não em série no barramento).
+  const busTop = yMainBottom - em * 1.0;
   const rowTop = busTop - em * 1.25;
   const rowBottom = y0 + em * 4.4;
   const n = diagrama.circuitos.length;
@@ -186,35 +222,46 @@ export function unifilarPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'
       dec,
     );
     const tamDps = em * 0.62;
-    const espacoCentro = Math.max(1, Math.min(xDps - x0, busX - xDps));
-    const maxChars = Math.max(4, Math.floor((2 * espacoCentro) / (0.56 * tamDps)));
-    texto(out, xDps, yTerra - tamDps * 1.5, trunc(rotulo, maxChars), tamDps, GREY, true);
+    // O rótulo fica acima da caixa do DPS, longe do símbolo de terra.
+    texto(out, xDps, yBoxTop + hDps + tamDps * 1.15, rotulo, tamDps, GREY, true);
     texto(out, xDps + em * 1.15, yTerra + tamDps * 0.15, t(lang, 'rn_unif_ground'), em * 0.62, LIGHT);
   }
 
-  const compacto = passo < em * 3.2;
+  const drRotulados = new Set<string>();
   diagrama.circuitos.forEach((c, i) => {
     const y = primeiroY - passo * i;
     const bw = em * 3.1;
-    const bh = clamp(passo * 0.55, em * 1.2, em * 2.0);
+    const bh = Math.max(em * 0.5, Math.min(em * 2.0, passo * 0.55));
     const xb = busX + em * 3.2;
     linha(out, [{ x: busX, y }, { x: xb, y }], 0.25, INK);
+    let rotuloDr = '';
+    if (c.dr !== undefined) {
+      const drW = Math.min(em * 2.2, xb - busX - em * 0.4);
+      const drH = Math.min(bh, em * 1.8);
+      disjuntor(out, busX + em * 0.5, y - drH / 2, Math.max(em * 0.8, drW), drH);
+      const idDr = c.dr.id ?? `${c.dr.correnteA ?? ''}/${c.dr.sensibilidadeMa ?? ''}`;
+      if (!drRotulados.has(idDr)) {
+        drRotulados.add(idDr);
+        const sens = c.dr.sensibilidadeMa;
+        const casasSens = sens !== null && Math.abs(sens - Math.round(sens)) > 1e-9 ? 2 : 0;
+        rotuloDr = rotuloComGrandeza(
+          t(lang, 'rn_unif_dr'),
+          c.dr.correnteA,
+          sens === null ? null : { valor: sens, unidade: 'mA', casas: casasSens },
+          dec,
+        );
+      }
+    }
     disjuntor(out, xb, y - bh / 2, bw, bh);
     const xt = xb + bw + em * 1.0;
     const sw = em * 1.0;
     out.fills.push({ polygons: [[rectPts(xt, y - sw / 2, xt + sw, y + sw / 2)]], color: c.cor });
     const xTexto = xt + sw + em * 0.6;
-    const linhas = linhaDoCircuito(c, lang, dec, compacto);
-    const linha1 = linhas[0] ?? '';
-    const linha2 = linhas[1] ?? '';
-    const tam1 = em * 0.86;
-    // units-ok: seção do condutor em mm²; a largura em caracteres usa a mesma métrica do texto da prancha
-    const maxChars = Math.max(6, Math.floor((x1 - xTexto) / (0.56 * tam1)));
-    texto(out, xTexto, y + (compacto ? tam1 * 0.1 : tam1 * 0.55), trunc(linha1, maxChars), tam1);
-    if (!compacto) {
-      const tam2 = em * 0.74;
-      texto(out, xTexto, y - em * 0.72, trunc(linha2, Math.max(6, Math.floor((x1 - xTexto) / (0.56 * tam2)))), tam2, GREY);
-    }
+    const [linha1 = '', linha2 = ''] = linhaDoCircuito(c, lang, dec, false);
+    const logicas = [linha1, `${rotuloDr === '' ? '' : `${rotuloDr} · `}${linha2}`];
+    const maxWidth = Math.max(1, x1 - xTexto);
+    const tamBase = Math.min(em * 0.86, passo * 0.34);
+    textoEmLinhas(out, xTexto, y, logicas, tamBase, INK, GREY, maxWidth, Math.max(1.2, passo * 0.92));
   });
 
   const tamTotal = em * 0.82;

@@ -9,6 +9,7 @@ import {
   legendaDaVista,
   planGraphicsOf,
   newViewportId,
+  nomeDaDisciplinaNaPlanta,
   projectSheets,
   sectionGraphicsOf,
   sectionLineOf,
@@ -32,7 +33,7 @@ import {
   type SheetViewSource,
   esquemaDeMontagemDoQuadro,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, tamanhoDoUnifilarMm, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
@@ -52,8 +53,6 @@ const SECTION_PADDING_M = 0.3;
 const AREA_TABLE_SIZE = { w: 120, h: 120 } as const;
 /** Tamanho fixo da tabela do dimensionamento hidráulico (mm de papel), para caber numa A4 retrato com a margem padrão. */
 const TABELA_HIDRAULICA_SIZE = { w: 180, h: 130 } as const;
-/** Tamanho do diagrama unifilar na escala natural (1:50); a caixa cresce na mesma proporção ao diminuir o denominador. */
-const UNIFILAR_SIZE_AT_50 = { w: 160, h: 110 } as const;
 const UNIFILAR_NATURAL_SCALE = 50;
 const MODEL_3D_SIZE = { w: 180, h: 130 } as const;
 /** Prancha usada para o tamanho padrão de uma vista quando o nível não tem geometria (A3 deitada). */
@@ -120,10 +119,7 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
     const c = p.elements[view.quadroId];
     if (c?.kind === 'component') return tamanhoDoEsquemaDoQuadro(esquemaDeMontagemDoQuadro(p, c), scale);
   }
-  if (view.kind === 'unifilar') {
-    const k = UNIFILAR_NATURAL_SCALE / scale;
-    return { w: UNIFILAR_SIZE_AT_50.w * k, h: UNIFILAR_SIZE_AT_50.h * k };
-  }
+  if (view.kind === 'unifilar') return tamanhoDoUnifilarMm(p, view, scale);
   return view.kind === 'areaTable' ? { ...AREA_TABLE_SIZE } : { ...MODEL_3D_SIZE };
 }
 
@@ -187,6 +183,56 @@ export function freeSpotFor(sheet: Sheet, planned: readonly SheetViewport[], siz
   return fits ? at : null;
 }
 
+/** Altura de papel reservada abaixo da vista para o título e a escala; texto/imagem livre não têm título. */
+const TITULO_RESERVA_MM = 12;
+const GAP_ALTO_MM = 5;
+const PASSO_ALTO_MM = 5;
+const KINDS_SEM_TITULO = new Set<SheetViewSource['kind']>(['freeText', 'freeImage']);
+
+function vistaEhDeInstalacoesOuPreventivo(p: Project, view: SheetViewSource): boolean {
+  if (view.kind === 'plan') {
+    if (view.planId === undefined) return false;
+    const d = p.planViews?.find((x) => x.id === view.planId)?.discipline ?? '';
+    return d !== '' && d !== 'arquitetura' && d !== 'estrutura';
+  }
+  return view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable'
+    || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes' || view.kind === 'tabelaDimensionamentoHidraulico'
+    || view.kind === 'unifilar' || view.kind === 'esquemaQuadro' || view.kind === 'planoEmergencia' || view.kind === 'detalhePreventivo';
+}
+
+function folhaEhDeInstalacoesOuPreventivo(p: Project, sheet: Sheet): boolean {
+  if (sheet.discipline !== undefined && /hidr|sanit|plumb|eletr|electr|prevent|inc[êe]nd|fire|mep|instal|hvac|clima|g[áa]s/i.test(sheet.discipline)) return true;
+  return sheet.viewports.some((v) => vistaEhDeInstalacoesOuPreventivo(p, v.view));
+}
+
+/**
+ * Primeiro lugar livre contando de cima para baixo e da esquerda para a direita, com margem, reservando a altura do
+ * título abaixo de cada vista e sem cobrir o selo nem outra vista. Usado nas folhas automáticas de instalações e preventivo.
+ */
+export function freeSpotTopLeftFor(sheet: Sheet, planned: readonly SheetViewport[], size: Size, stamp?: Rect): { x: number; y: number } | null {
+  const inner = sheetInnerBox(sheet);
+  const stampRect: Rect = stamp ?? { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
+  const obstaculos = [...sheet.viewports, ...planned].map((v): Rect => {
+    const reserva = KINDS_SEM_TITULO.has(v.view.kind) ? 0 : TITULO_RESERVA_MM;
+    return { x: v.at.x, y: v.at.y - reserva, w: v.size.w, h: v.size.h + reserva };
+  });
+  if (size.w > inner.x1 - inner.x0 + 1e-6) return null;
+  const reservaNova = TITULO_RESERVA_MM;
+  if (size.h + reservaNova > inner.y1 - inner.y0 + 1e-6) return null;
+  const bate = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.w + GAP_ALTO_MM && b.x < a.x + a.w + GAP_ALTO_MM
+    && a.y < b.y + b.h + GAP_ALTO_MM && b.y < a.y + a.h + GAP_ALTO_MM;
+  for (let yTop = inner.y1 - size.h; yTop >= inner.y0 + reservaNova - 1e-6; yTop -= PASSO_ALTO_MM) {
+    for (let x = inner.x0; x + size.w <= inner.x1 + 1e-6; x += PASSO_ALTO_MM) {
+      const occ: Rect = { x, y: yTop - reservaNova, w: size.w, h: size.h + reservaNova };
+      if (bate(occ, stampRect)) continue;
+      if (obstaculos.some((o) => bate(occ, o))) continue;
+      return { x, y: yTop };
+    }
+  }
+  return null;
+}
+
 /** Número em mm para as mensagens de recusa: inteiro ou uma casa decimal, sem sufixo inútil. */
 const mmTexto = (v: number): string => String(Math.round(v * 10) / 10);
 
@@ -220,12 +266,17 @@ function planejarVista(
   innerSize: Size,
   stamp: Rect,
   reqsCount: number,
+  noAlto = false,
 ): boolean {
   if (!(size.w <= innerSize.w + 1e-6 && size.h <= innerSize.h + 1e-6)) return false;
   // Uma vista de desenho sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
   // Legenda e tabelas de papel empacotam do canto: assim duas tabelas grandes cabem na mesma folha.
-  const centra = reqsCount === 1 && sheet.viewports.length === 0 && !empacotaNoCanto(view);
-  let spot = centra ? centredSpotFor(sheet, size) : freeSpotFor(sheet, state.planned, size, stamp);
+  const centra = reqsCount === 1 && sheet.viewports.length === 0 && !empacotaNoCanto(view) && !noAlto;
+  let spot = centra
+    ? centredSpotFor(sheet, size)
+    : noAlto
+      ? freeSpotTopLeftFor(sheet, state.planned, size, stamp)
+      : freeSpotFor(sheet, state.planned, size, stamp);
   if (!spot && state.planned.length === 0 && sheet.viewports.length === 1 && !state.movida) {
     const only = sheet.viewports[0]!;
     if (only.locked !== true) {
@@ -250,6 +301,10 @@ function planejarVista(
   return true;
 }
 
+function planejaNoAlto(p: Project, sheet: Sheet, view: SheetViewSource): boolean {
+  return vistaEhDeInstalacoesOuPreventivo(p, view) || folhaEhDeInstalacoesOuPreventivo(p, sheet);
+}
+
 /**
  * Planeja a inserção em lote sem gravar: cada vista no primeiro lugar livre; legenda que não couber é refluída em
  * colunas (no tamanho de `contentSizeMm`) e, se ainda não couber, dividida em elétrica / incêndio+sinalização, lado a
@@ -260,14 +315,16 @@ export function planViewsInsertion(p: Project, sheet: Sheet, reqs: readonly Inse
   const innerSize = { w: inner.x1 - inner.x0, h: inner.y1 - inner.y0 };
   const state: InsertPlano = { planned: [] };
   const stamp = stampBoxOf(p, sheet);
+  const noAltoDaFolha = folhaEhDeInstalacoesOuPreventivo(p, sheet) || reqs.some((r) => vistaEhDeInstalacoesOuPreventivo(p, r.view));
   for (const [i, req] of reqs.entries()) {
     const sourceIssue = viewSourceIssue(p, req.view);
     if (sourceIssue) throw new Error(sourceIssue);
     const scale = req.scale ?? autoScaleForView(p, req.view, innerSize);
     if (!(Number.isFinite(scale) && scale > 0)) throw new Error(t(lang, 'cvs_scale_positive'));
     const size = tamanhoComMarcadores(p, req.view, scale, contentSizeMm(p, req.view, scale), innerSize);
+    const noAlto = noAltoDaFolha || planejaNoAlto(p, sheet, req.view);
     const tentativa: InsertPlano = { planned: [...state.planned], ...(state.movida ? { movida: state.movida } : {}) };
-    if (planejarVista(sheet, tentativa, req.view, scale, size, inner, innerSize, stamp, reqs.length)) {
+    if (planejarVista(sheet, tentativa, req.view, scale, size, inner, innerSize, stamp, reqs.length, noAlto)) {
       state.planned = tentativa.planned;
       state.movida = tentativa.movida;
       continue;
@@ -281,7 +338,7 @@ export function planViewsInsertion(p: Project, sheet: Sheet, reqs: readonly Inse
       let cabe = true;
       for (const parte of partes) {
         const tamanhoParte = contentSizeMm(p, parte, scale);
-        if (!planejarVista(sheet, dividida, parte, scale, tamanhoParte, inner, innerSize, stamp, reqs.length)) {
+        if (!planejarVista(sheet, dividida, parte, scale, tamanhoParte, inner, innerSize, stamp, reqs.length, noAlto)) {
           cabe = false;
           break;
         }
@@ -311,6 +368,21 @@ export function expandirRequisicoesArmadura(p: Project, view: SheetViewSource, s
   return partes.map((pt) => ({ view: { ...view, part: pt.part }, scale: scale ?? pt.scale }));
 }
 
+/** Disciplina da folha automática pela vista inserida (quando a prancha ainda não tem uma). */
+function disciplinaDaFolhaAutomatica(p: Project, reqs: readonly InsertRequest[], lang: Lang): string | undefined {
+  const instalacoes = reqs.map((r) => r.view).filter((v) => vistaEhDeInstalacoesOuPreventivo(p, v));
+  if (instalacoes.length === 0) return undefined;
+  const planta = instalacoes.find((v): v is Extract<SheetViewSource, { kind: 'plan' }> => v.kind === 'plan' && v.planId !== undefined);
+  if (planta?.planId !== undefined) {
+    const d = p.planViews?.find((x) => x.id === planta.planId)?.discipline;
+    if (d !== undefined) return nomeDaDisciplinaNaPlanta(p, d);
+  }
+  if (instalacoes.some((v) => v.kind === 'preventivoTable' || v.kind === 'preventivoNotes' || v.kind === 'planoEmergencia' || v.kind === 'detalhePreventivo')) return t(lang, 'prevp_discipline');
+  if (instalacoes.some((v) => v.kind === 'tabelaDimensionamentoHidraulico' || (v.kind === 'mepTable' && v.table === 'hidraulico'))) return nomeDaDisciplinaNaPlanta(p, 'hidrossanitario');
+  if (instalacoes.some((v) => v.kind === 'mepTable' && (v.table === 'incendio' || v.table === 'placas'))) return t(lang, 'prevp_discipline');
+  return nomeDaDisciplinaNaPlanta(p, 'eletrico');
+}
+
 export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertRequest[]): Id[] {
   const lang = useI18n.getState().lang;
   const sheet = sheetOf(store.project, sheetId);
@@ -319,6 +391,10 @@ export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertReq
   const { planned, movida } = planViewsInsertion(store.project, sheet, expandidos, lang);
 
   store.transaction(t(lang, 'cvs_undo_add_views'), () => {
+    if (sheet.discipline === undefined) {
+      const disciplina = disciplinaDaFolhaAutomatica(store.project, expandidos, lang);
+      if (disciplina !== undefined) store.exec({ type: 'updateSheet', id: sheetId, patch: { discipline: disciplina } }, t(lang, 'cvs_undo_add_views'));
+    }
     if (movida) {
       const only = sheet.viewports.find((v) => v.id === movida.id)!;
       const dx = movida.at.x - movida.from.x;
@@ -420,7 +496,7 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
   };
   const pushViewport = (sheet: Sheet, view: SheetViewSource, vpScale: number, size?: Size, at?: { x: number; y: number }): void => {
     const s = size ?? contentSizeMm(p, view, vpScale);
-    const pos = at ?? freeSpotFor(sheet, [], s, stampBoxOf(p, sheet));
+    const pos = at ?? freeSpotTopLeftFor(sheet, [], s, stampBoxOf(p, sheet));
     if (!pos) {
       const box = sheetInnerBox(sheet);
       throw new Error(t(lang, 'cvs_view_does_not_fit', {
@@ -458,7 +534,7 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
       w: Math.max(1, Math.min(want.w, boxPlanta.w)),
       h: Math.max(1, Math.min(want.h, boxPlanta.h)),
     };
-    const planAt = { x: inner.x0 + SPACING_MM, y: inner.y0 + SPACING_MM };
+    const planAt = { x: inner.x0, y: inner.y1 - planSize.h };
     pushViewport(sheet, planView, escalaPlano, planSize, planAt);
     pushViewport(sheet, { kind: 'areaTable', scope: 'levels', levelId: level.id }, 100);
     const issue = sheetIssue(sheet);
