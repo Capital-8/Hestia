@@ -67,6 +67,8 @@ export interface OpcoesTubo {
   projeto?: Project;
   /** Trecho secundário de um percurso já anotado: não repete o rótulo do tubo (um por percurso). */
   semEtiquetaTubo?: boolean;
+  /** Diâmetro que não se escreve no trecho (o predominante do eletroduto, dito na legenda). */
+  dnOmitido?: number;
 }
 
 type Forma =
@@ -194,7 +196,7 @@ function etiquetasDoTubo(c: Component, partes: Parte[], opc: OpcoesTubo): LabelO
     if (!reta && opc.prumadaRotulada) continue;
     const comp = reta ? Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) : 0;
     const texto = textoEtiquetaTubo({
-      dn: typeof dn === 'number' ? dn : undefined,
+      dn: typeof dn === 'number' && dn !== opc.dnOmitido ? dn : undefined,
       zInicio: f.za,
       zFim: f.za + f.dz,
       vertical: !reta,
@@ -249,7 +251,7 @@ function chaveDoTubo(c: Component, theme: PlanTheme, detalhe: DetalhePlanta, som
   return [
     theme.inkSoft, theme.bg, detalhe, sombreado ? 1 : 0, aramado ? 1 : 0,
     opc.zoom ?? '', opc.rotulo === true ? 1 : 0, opc.prumadaRotulada ? 1 : 0, opc.escala ?? '', opc.sistema ?? '',
-    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio, opc.semEtiquetaTubo === true ? 1 : 0,
+    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio, opc.semEtiquetaTubo === true ? 1 : 0, opc.dnOmitido ?? '',
     c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValoresDoTubo(c.values), idDosValoresDoTubo(c.ligacoes),
   ].join('|');
 }

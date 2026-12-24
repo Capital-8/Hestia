@@ -1,6 +1,6 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
-import { algumaEtiquetaLigada, ehEletrodutoEletrico, levelElevation, type Component, type Project } from '@hestia/model';
+import { algumaEtiquetaLigada, ehEletrodutoEletrico, dnPredominanteDoEletroduto, levelElevation, type Component, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { recortarFillsDoTubo, recortarTuboSobreConexoes } from './planComponentsRecorte.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
@@ -12,6 +12,7 @@ import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
 import { etiquetaConexaoFaltante, etiquetasDeAltura, mesclarEtiquetasMep, posicionarEtiquetasMep, caixaDaEtiqueta, PRIORIDADE_ETIQUETA, type EtiquetaMep, type LinhaDeChamada } from './planEtiquetasMep.ts';
 import { comoEtiquetasDeTubo } from './planEtiquetasTubo.ts';
 import { desenharProjecaoDoComponente, ehPrumadaDoComponente, posicionarRotulosDePrumada, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
+import { prumadaLevaRotulo } from './prumadaEletroduto.ts';
 import { ajustarEtiquetasAoAmbiente, caixaDasOpsDoComponente } from './planEtiquetasAmbiente.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
@@ -326,6 +327,9 @@ export function componentsPlanOps(
   // Sem etiquetas ligadas as peças só precisam de caixa quando há prumada a rotular.
   const medirPecas = ligadas || Object.values(p.elements).some((e) => e.kind === 'component' && e.levelId === levelId && ehPrumadaDoComponente(p, e));
   const semRotuloDoPercurso = trechosSemRotuloDoPercurso(p, levelId, hidden);
+  // Uma etiqueta por prumada de eletroduto; e o diâmetro predominante vai na legenda, não em cada trecho.
+  const prumadasEletricas = new Set<string>();
+  const dnPredominante = dnPredominanteDoEletroduto(p);
   // Etiquetas de tubo ligadas pelo usuário nas configurações do projeto são escolha dele: não ficam escondidas pelo
   // resumo por percurso.
   const etiquetasEscolhidas = p.settings?.etiquetasMep !== undefined && (p.settings.etiquetasMep.tuboDn || p.settings.etiquetasMep.tuboCota || p.settings.etiquetasMep.tuboDeclividade || p.settings.etiquetasMep.tuboSistema);
@@ -361,8 +365,9 @@ export function componentsPlanOps(
       const dominioEl = dominioDoComponente(p, e);
       const sistemaEl = sistemas?.get(e.id) ?? (dominioEl ? SIGLA_DO_DOMINIO[dominioEl] ?? dominioEl : undefined);
       const semEtiquetaTubo = semRotuloDoPercurso.has(e.id) && !etiquetasEscolhidas;
+      const eletroduto = familia?.categoria === 'eletroduto';
       const opc: OpcoesTubo = ligadas
-        ? { ...tubo, sink: etq, sistema: sistemaEl, prumadaRotulada: prumada, ...(semEtiquetaTubo ? { semEtiquetaTubo } : {}) }
+        ? { ...tubo, ...(eletroduto && !etiquetasEscolhidas && dnPredominante !== null ? { dnOmitido: dnPredominante } : {}), sink: etq, sistema: sistemaEl, prumadaRotulada: prumada, ...(semEtiquetaTubo ? { semEtiquetaTubo } : {}) }
         : semEtiquetaTubo ? { ...tubo, semEtiquetaTubo } : tubo;
       const inicioFills = fills.length;
       const inicioAereos = aereos.length;
@@ -385,7 +390,10 @@ export function componentsPlanOps(
         const caixa = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
         if (caixa) obstaculos.push(caixa);
       }
-      const rotulo = prumada ? rotuloDaPrumada(p, e, familia, escala, ligadas ? tubo.etiquetas : undefined, sistemas?.get(e.id)) : null;
+      const chaveVertical = `${e.x.toFixed(2)}|${e.y.toFixed(2)}`;
+      const rotula = prumada && prumadaLevaRotulo(p, e, familia, (v) => ehPrumadaDoComponente(p, v)) && !(eletroduto && prumadasEletricas.has(chaveVertical));
+      if (rotula && eletroduto) prumadasEletricas.add(chaveVertical);
+      const rotulo = rotula ? rotuloDaPrumada(p, e, familia, escala, ligadas ? tubo.etiquetas : undefined, sistemas?.get(e.id)) : null;
       if (rotulo) rotulosDePrumada.push({ label: rotulo, prioridade: 0 });
     } else if (familia?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);

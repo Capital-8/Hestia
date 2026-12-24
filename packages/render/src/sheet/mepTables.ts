@@ -19,6 +19,7 @@ import {
   conjuntoSimbolosAtivo,
   especificacaoDoEquipamento,
   legendaDaVista,
+  dnPredominanteDoEletroduto,
   itensLegendaPreventivo,
   nomeDoTipoPreventivo,
   notasGeraisPreventivo,
@@ -314,6 +315,7 @@ type ItemLegendaEletricaRender = ReturnType<typeof legendaDaVista>[number];
 type ItemLegendaIncendioRender = ReturnType<typeof itensLegendaIncendioDaVista>[number];
 type LinhaLegenda =
   | { tipo: 'eletrico'; item: ItemLegendaEletricaRender }
+  | { tipo: 'nota'; texto: string }
   | { tipo: 'titulo-incendio' }
   | { tipo: 'incendio'; item: ItemLegendaIncendioRender }
   | { tipo: 'titulo-placas' }
@@ -365,6 +367,8 @@ function conteudoLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mep
   const placas = mostrarIncendio ? incendioTodos.filter((i) => i.placa !== undefined) : [];
   const linhas: LinhaLegenda[] = [];
   for (const item of itens) linhas.push({ tipo: 'eletrico', item });
+  const dn = itens.some((i) => i.familiaId.startsWith('eletroduto_dn:')) ? dnPredominanteDoEletroduto(p) : null;
+  if (dn !== null) linhas.push({ tipo: 'nota', texto: t(lang, 'rn_legend_conduit_default', { dn }) });
   if (incendio.length > 0) {
     linhas.push({ tipo: 'titulo-incendio' });
     for (const item of incendio) linhas.push({ tipo: 'incendio', item });
@@ -418,7 +422,8 @@ function layoutLegenda(
 
 /** Altura natural da legenda em uma coluna (fórmula histórica), usada quando tudo cabe em uma só coluna. */
 function alturaNaturalLegenda(conteudo: ConteudoLegenda): number {
-  const linhas = conteudo.itens.length + conteudo.incendio.length + conteudo.placas.length + (conteudo.incendio.length + conteudo.placas.length > 0 ? 2 : 0);
+  const notas = conteudo.linhas.filter((l) => l.tipo === 'nota').length;
+  const linhas = notas + conteudo.itens.length + conteudo.incendio.length + conteudo.placas.length + (conteudo.incendio.length + conteudo.placas.length > 0 ? 2 : 0);
   return TITLE_H_MM + HEAD_H_MM + Math.max(1, linhas) * 6 + PAD_MM * 2 + 2;
 }
 
@@ -610,6 +615,11 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
       }
       if (linhaLegenda.tipo === 'titulo-placas') {
         out.texts.push(texto({ x: colX0, y: y - 2.2 }, t(lang, 'rn_sheet_legend_plates'), HEAD_MM, GREY));
+        y -= passo;
+        continue;
+      }
+      if (linhaLegenda.tipo === 'nota') {
+        out.texts.push(texto({ x: colX0, y: y - 2.2 }, linhaLegenda.texto, BODY_MM, INK));
         y -= passo;
         continue;
       }

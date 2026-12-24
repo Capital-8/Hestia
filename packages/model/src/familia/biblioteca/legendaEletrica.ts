@@ -135,6 +135,24 @@ function dnDaInstancia(p: Project, c: Component): number | null {
   return m ? Number(m[1]) : null;
 }
 
+const CACHE_DN_PREDOMINANTE = new WeakMap<object, { familias: unknown; dn: number | null }>();
+
+/** Diâmetro de eletroduto com mais metros no projeto (empate: o menor): o "sem indicação" da planta e da legenda elétrica. */
+export function dnPredominanteDoEletroduto(p: Project): number | null {
+  const guardado = CACHE_DN_PREDOMINANTE.get(p.elements);
+  if (guardado && guardado.familias === p.componentFamilies) return guardado.dn;
+  const metros = new Map<number, number>();
+  for (const e of Object.values(p.elements)) {
+    if (e.kind !== 'component' || classeDoComponenteEletroduto(e, p.componentFamilies?.[e.familyId]) === null) continue;
+    const dn = dnDaInstancia(p, e);
+    const L = e.values?.L;
+    if (dn !== null && typeof L === 'number' && L > 0) metros.set(dn, (metros.get(dn) ?? 0) + L / 1000);
+  }
+  const dn = [...metros].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null;
+  CACHE_DN_PREDOMINANTE.set(p.elements, { familias: p.componentFamilies, dn });
+  return dn;
+}
+
 function alturaInstalacaoMm(p: Project, c: Component): number | undefined {
   if (!/^fam_tomada_(2p_t|dupla|especifica)$/.test(c.familyId)) return undefined;
   const familia = p.componentFamilies?.[c.familyId];
