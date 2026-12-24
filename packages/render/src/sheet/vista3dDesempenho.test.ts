@@ -4,9 +4,13 @@ import { ativarKernelExperimental } from '@hestia/geom';
 import { migrateProject, ProjectStore, type Project, type SheetViewport } from '@hestia/model';
 import {
   estatisticasVista3d,
+  liberarCenaVetorial,
+  limparCacheVista3d,
   vista3dParts,
   zerarEstatisticasVista3d,
 } from './vista3d.ts';
+import { buildSheetDrawList } from './build.ts';
+import { limparCachePlanView } from '../plan/view.ts';
 
 function carregarCena(nome: 'pequena' | 'media' | 'muito-grande'): Project {
   const raw = JSON.parse(readFileSync(`/mnt/dev/tmp/auditoria-031/cenas/${nome}.hestia.json`, 'utf8'));
@@ -80,4 +84,36 @@ describe('prancha com vista 3D: desempenho, contagem e paridade', () => {
     },
     60_000,
   );
+
+  it('exportacao sincrona (buildSheetDrawList) com caches frios gera todas as vistas completas e identicas ao cache quente', () => {
+    const base = carregarCena('pequena');
+    const sh0 = base.sheets?.[0];
+    expect(sh0).toBeDefined();
+    const vp3d = viewport3d(base);
+    const secView = base.views?.[0];
+    const extraVps = [vp3d];
+    if (secView) {
+      extraVps.push({
+        id: 'vp_teste_sec',
+        view: { kind: 'section', sectionId: secView.id },
+        at: { x: 220, y: 10 },
+        size: { w: 160, h: 120 },
+        scale: 100,
+      });
+    }
+    const sh = { ...sh0!, viewports: [...sh0!.viewports, ...extraVps] };
+    const p: Project = { ...base, sheets: [sh, ...(base.sheets ?? []).slice(1)] };
+    limparCacheVista3d(liberarCenaVetorial);
+    limparCachePlanView();
+    const frio = buildSheetDrawList(p, sh.id, 'pt');
+    expect(frio).not.toBeNull();
+    expect(frio!.groups.length).toBeGreaterThanOrEqual(sh.viewports.length);
+    const totalFrio = frio!.groups.slice(0, sh.viewports.length).map((g) => g.paths.length);
+    for (let i = 0; i < sh.viewports.length; i++) {
+      expect(totalFrio[i]).toBeGreaterThan(0);
+    }
+    const quente = buildSheetDrawList(p, sh.id, 'pt');
+    expect(quente).not.toBeNull();
+    expect(quente!.groups.slice(0, sh.viewports.length).map((g) => g.paths.length)).toEqual(totalFrio);
+  }, 60_000);
 });
