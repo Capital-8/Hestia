@@ -99,7 +99,7 @@ export function RampTypeDialog({ typeId, elementoId }: { typeId: string; element
       sub={fill(t[usage === 1 ? 'dlt_ramp_sub_one' : 'dlt_ramp_sub_many'], { n: String(usage) })}
       onClose={close}
       size="wide"
-      family={FAMILY.stair}
+      family={FAMILY.ramp}
       types={Object.values(p.rampTypes)}
       currentId={draft.id}
       onDuplicate={duplicate}

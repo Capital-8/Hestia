@@ -588,6 +588,8 @@ select option, select optgroup { line-height: 1.4; }
    tabela de norma abaixo, ocupando a largura toda. Em tela estreita, uma coluna só. */
 .rtt-side { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .rtt-norm { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+/* O marcador "sem limite" (e o dos outros idiomas) cabe inteiro na coluna. */
+.rtt-norm .layers input[placeholder] { width: 9em; }
 .rtt-actions { display: flex; gap: 8px; }
 /* Listas e fileiras dos diálogos de tipo/cortina, sem estilo inline. */
 .pct-preset-row { display: flex; gap: 6px; }

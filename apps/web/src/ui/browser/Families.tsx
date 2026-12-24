@@ -61,7 +61,7 @@ export function FamiliesTree({ recolhido = false }: { recolhido?: boolean } = {}
         </Node>
       </Category>
       <Category id="ramp" name={t('cvn_br_cat_ramps')}>
-        <Node id="fam:ramp" label={FAMILY.stair} group>
+        <Node id="fam:ramp" label={FAMILY.ramp} group>
           {Object.values(p.rampTypes).map((tipo) => (
             <TypeRow key={tipo.id} kind="ramp" typeId={tipo.id} name={tipo.name} icon="ramp" active={o.ramp?.typeId === tipo.id} onUse={() => set({ ramp: { ...(o.ramp ?? DEFAULT_RAMP_OPTIONS), typeId: tipo.id } })} onEdit={() => dialog('rampType', tipo.id)} />
           ))}
