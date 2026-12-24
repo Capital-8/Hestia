@@ -65,6 +65,15 @@ import {
 } from './types.ts';
 import { wallTiltIssue, wallTiltOf } from './wallTilt.ts';
 import { splitWall } from './splitWall.ts';
+import {
+  ajustarApoiosAposTransformar,
+  applyLajePaineisCommand,
+  grupoLancamentoDeCopia,
+  limparApoiosDasVigas,
+  remapearApoiosDeCopia,
+  revalidarApoiosDasVigas,
+  sanitizarApoiosBordaLaje,
+} from './lajePaineisCommands.ts';
 import { setOpeningHost } from './openingHost.ts';
 import { isOpeningPlane } from './openingPlane.ts';
 import { changesWallEnds, clampOffset, rehostOpenings, wallEndsPatchOf, type WallEndsPatch } from './hostedOffset.ts';
@@ -283,6 +292,21 @@ export type Command =
   | { type: 'setJoin'; ends: Array<{ wallId: Id; end: 'a' | 'b' }>; config: JoinConfig }
   | { type: 'transform'; ids: Id[]; transform: Transform; copy?: { idMap: Record<Id, Id> } }
   | { type: 'splitWall'; id: Id; newId: Id; t: number; gap?: number; idMap?: Record<Id, Id> }
+  /** Divide uma laje (existente ou contorno livre) em painéis pelas vigas do nível, num só passo de desfazer. */
+  | {
+      type: 'splitSlabByBeams';
+      id?: Id;
+      slabId?: Id;
+      slab?: Omit<Slab, 'order'>;
+      boundary?: Vec2[];
+      holes?: Vec2[][];
+      typeId?: Id;
+      levelId?: Id;
+      heightOffset?: number;
+      ids?: Id[];
+      dividir?: boolean;
+      grupoLancamento?: string;
+    }
   | { type: 'deleteElements'; ids: Id[] }
   | { type: 'upsertWallType'; wallType: WallType }
   | { type: 'deleteWallType'; id: Id }
@@ -447,8 +471,10 @@ function removeIds(p: Project, ids: Id[]): void {
   for (const id of vegetacaoDependenteDe(p, doomed)) doomed.add(id);
   soltarVegetacaoDeHospedeiros(p, doomed);
   unlinkFootingsOfDeletedColumns(p, doomed);
-  soltarLajesDeVigas(p, doomed);
+  const vigasApagadas = [...doomed].filter((id) => isBeam(p.elements[id]));
+  if (vigasApagadas.length > 0) soltarLajesDeVigas(p, doomed);
   for (const id of doomed) delete p.elements[id];
+  if (vigasApagadas.length > 0) limparApoiosDasVigas(p, vigasApagadas);
   removerMembrosExcluidos(p, doomed);
   prunePluginElementData(p, doomed);
 }
@@ -469,14 +495,14 @@ function transformEach<E extends Element>(
   pred: (e: Element | undefined) => e is E,
   map: (e: E, t: Transform) => E,
   /** Ajuste só da cópia (ex.: ids novos dos componentes do croqui); a transformação sem cópia não passa por aqui. */
-  onCopy?: (e: E) => E,
+  onCopy?: (e: E, novoId: Id) => E,
 ): void {
   const idMap = c.copy?.idMap;
   for (const e of c.ids.map((id) => p.elements[id]).filter(pred)) {
     const next = map(e, c.transform);
     if (idMap) {
       const nid = idMap[e.id];
-      if (nid) p.elements[nid] = { ...(onCopy ? onCopy(next) : next), id: nid, order: p.nextOrder++ } as E;
+      if (nid) p.elements[nid] = { ...(onCopy ? onCopy(next, nid) : next), id: nid, order: p.nextOrder++ } as E;
     } else {
       p.elements[e.id] = next;
     }
@@ -499,6 +525,9 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
     }
   }
   const cmd: Extract<Command, { type: 'transform' }> = ids.length === c.ids.length ? c : { ...c, ids };
+  const lajesTransformadas = idMap ? undefined : new Set(cmd.ids.filter((id) => isSlab(p.elements[id])));
+  const vigasTransformadas = idMap ? undefined : new Set(cmd.ids.filter((id) => isBeam(p.elements[id])));
+  const vigasCopiadas = idMap ? new Set(cmd.ids.filter((id) => idMap[id] !== undefined && isBeam(p.elements[id]))) : undefined;
   if (!idMap) ajustarLinhasDeGrupos(p, cmd.ids, cmd.transform);
   transformEach(p, cmd, isRoof, transformRoof);
   transformEach(p, cmd, isTerrain, transformTerrain);
@@ -513,7 +542,19 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
     isSlab,
     // A cópia guarda antes o ângulo atual da viga de referência: é ele que vale se a viga não for copiada junto.
     (s, t) => transformSlab(idMap && s.direcaoArmadura ? { ...s, direcaoArmadura: direcaoComReserva(p, s)! } : s, t, !!idMap),
-    idMap ? (s) => (s.direcaoArmadura ? { ...s, direcaoArmadura: direcaoNaCopia(s.direcaoArmadura, idMap) } : s) : undefined,
+    idMap
+      ? (s, nid) => {
+          const copia: Slab = { ...s };
+          if (s.direcaoArmadura) copia.direcaoArmadura = direcaoNaCopia(s.direcaoArmadura, idMap);
+          if (s.apoiosBorda) {
+            copia.apoiosBorda = remapearApoiosDeCopia(s.apoiosBorda, (vigaId) =>
+              vigasCopiadas?.has(vigaId) ? idMap[vigaId] : undefined,
+            );
+          }
+          if (s.grupoLancamento !== undefined) copia.grupoLancamento = grupoLancamentoDeCopia(s.grupoLancamento, nid);
+          return copia;
+        }
+      : undefined,
   );
   transformEach(p, cmd, isCad, (cad, t) => transformCad(cad, t, !!idMap));
   // A cópia de um componente nasce solta: o conjunto do original não a conhece (`membros`), então o `groupId` não pode ir junto.
@@ -523,6 +564,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   transformEach(p, cmd, isCeiling, (f, t) => transformCeiling(f, t, !!idMap));
   transformEach(p, cmd, isColumn, transformColumn);
   transformEach(p, cmd, isBeam, transformBeam);
+  if (!idMap) ajustarApoiosAposTransformar(p, lajesTransformadas!, vigasTransformadas!);
   transformEach(
     p,
     cmd,
@@ -614,6 +656,7 @@ const COMANDOS_DE_GEOMETRIA = new Set<Command['type']>([
   // Telhado, piso e laje (e os tipos deles) mudam o topo de uma cortina anexada: a grade acompanha, as chaves se regravam.
   'addRoof',
   'addSlab',
+  'splitSlabByBeams',
   'addFloor',
   'deleteElements',
   'upsertRoofType',
@@ -734,7 +777,7 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
 }
 
 function applyCommandBase(p: Project, c: Command, lang: Lang): void {
-  if (applyFacePaintCommand(p, c) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyVegetacaoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
+  if (applyFacePaintCommand(p, c) || (c.type === 'splitSlabByBeams' && applyLajePaineisCommand(p, c, lang)) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyVegetacaoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
   switch (c.type) {
     case 'addWall': {
       if (c.wall.tilt !== undefined) {
@@ -937,6 +980,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       const movesEnds = changesWallEnds(c.patch as Partial<Wall>);
       const colMoves = 'at' in c.patch || 'rotation' in c.patch;
       const prevCols = new Map<Id, { at: Vec2; rotation: number }>();
+      const vigasAlteradas: Id[] = [];
       for (const id of c.ids) {
         const e = p.elements[id];
         if (!e) continue;
@@ -948,9 +992,38 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
           p.elements[id] = next;
           continue;
         }
-        const next = { ...e, ...c.patch } as Element;
-        p.elements[id] = isSlab(e) && isSlab(next) && 'boundary' in c.patch && !('direcaoArmadura' in c.patch) ? acompanharBorda(e, next) : next;
+        if (isBeam(e)) {
+          const pb = c.patch as Partial<Beam>;
+          const mudouViga =
+            ('a' in c.patch && (!pb.a || e.a.x !== pb.a.x || e.a.y !== pb.a.y)) ||
+            ('b' in c.patch && (!pb.b || e.b.x !== pb.b.x || e.b.y !== pb.b.y)) ||
+            ('sag' in c.patch && (pb.sag ?? 0) !== (e.sag ?? 0)) ||
+            ('levelId' in c.patch && pb.levelId !== e.levelId);
+          if (mudouViga) vigasAlteradas.push(id);
+        }
+        let next = { ...e, ...c.patch } as Element;
+        if (isSlab(e) && isSlab(next)) {
+          const ps = c.patch as Partial<Slab>;
+          const contornoMudou =
+            'boundary' in c.patch &&
+            (!ps.boundary || ps.boundary.length !== e.boundary.length || ps.boundary.some((q, i) => q.x !== e.boundary[i]!.x || q.y !== e.boundary[i]!.y));
+          const nivelMudou = 'levelId' in c.patch && ps.levelId !== e.levelId;
+          if (contornoMudou) {
+            if (!('apoiosBorda' in c.patch)) {
+              const { apoiosBorda: _apoios, ...semApoios } = next;
+              next = semApoios as Slab;
+            } else {
+              next = sanitizarApoiosBordaLaje(p, next);
+            }
+            if (!('direcaoArmadura' in c.patch)) next = acompanharBorda(e, next);
+            next = sanitizarApoiosBordaLaje(p, next);
+          } else if (nivelMudou || 'apoiosBorda' in c.patch) {
+            next = sanitizarApoiosBordaLaje(p, next);
+          }
+        }
+        p.elements[id] = next;
       }
+      if (vigasAlteradas.length > 0) limparApoiosDasVigas(p, vigasAlteradas);
       syncLinkedFootingsOnColumnPatch(p, c.ids, prevCols);
       for (const id of c.ids) {
         const e = p.elements[id];
@@ -1395,9 +1468,27 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setOpeningHost':
       setOpeningHost(p, c, lang);
       break;
-    case 'setElementLevel':
+    case 'setElementLevel': {
+      const lajesNivel: Id[] = [];
+      const vigasNivel: Id[] = [];
+      for (const id of new Set(c.ids)) {
+        const e = p.elements[id];
+        if (!e) continue;
+        if (!isSlab(e) && !isBeam(e)) continue;
+        if (e.levelId === c.levelId) continue;
+        if (isSlab(e)) lajesNivel.push(id);
+        else vigasNivel.push(id);
+      }
       applyElementLevel(p, c, lang);
+      for (const id of lajesNivel) {
+        const s = p.elements[id];
+        if (!isSlab(s)) continue;
+        const next = sanitizarApoiosBordaLaje(p, s);
+        if (next !== s) p.elements[id] = next;
+      }
+      if (vigasNivel.length > 0) revalidarApoiosDasVigas(p, vigasNivel);
       break;
+    }
     default: {
       const tipo = (c as { type?: unknown }).type;
       throw new Error(`comando desconhecido: "${String(tipo).slice(0, 64)}"`);

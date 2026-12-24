@@ -733,6 +733,17 @@ export interface DirecaoArmaduraLaje {
   perpendicular?: boolean;
 }
 
+/** Tipo de apoio de uma borda de laje dividida pelas vigas: no eixo da viga, na face de fora ou livre/em balanço. */
+export type TipoApoioBordaLaje = 'eixo' | 'face' | 'livre';
+
+/** Apoio de uma aresta do contorno externo de uma laje (alinhado ao índice `borda` de `Slab.boundary`). */
+export interface ApoioBordaLaje {
+  borda: number;
+  tipo: TipoApoioBordaLaje;
+  /** Viga de apoio quando `tipo` é `eixo` ou `face`; ausente em borda livre. */
+  vigaId?: Id;
+}
+
 /**
  * Laje (Revit: Floor estrutural / ArchiCAD: Slab). Mesma lógica do piso (contorno + furos, topo na cota do nível mais
  * `heightOffset`, camadas descendo), com inclinação opcional da face superior e tipos próprios.
@@ -769,6 +780,12 @@ export interface Slab {
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */
   facePaints?: FacePaintEntry[];
+  /** Grupo de lançamento dos painéis criados pela divisão pelas vigas (opcional, aditivo). */
+  grupoLancamento?: string;
+  /** Apoio de cada borda do contorno externo, pelo índice da aresta em `boundary` (opcional, aditivo). */
+  apoiosBorda?: ApoioBordaLaje[];
+  /** Verdadeiro num painel em balanço criado pela divisão pelas vigas (opcional, aditivo). */
+  balanco?: boolean;
 }
 
 /** Tipo de forro: camadas do topo para baixo (estrutura, placa, acabamento visível). Mesmo papel do tipo de piso. */

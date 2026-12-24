@@ -141,6 +141,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return c.copy ? 'Copiar' : c.transform.kind === 'translate' ? 'Mover' : c.transform.kind === 'rotate' ? 'Rotacionar' : 'Espelhar';
     case 'splitWall':
       return 'Dividir parede';
+    case 'splitSlabByBeams':
+      return 'Dividir laje pelas vigas';
     case 'deleteElements':
       return 'Excluir';
     case 'upsertWallType':

@@ -71,6 +71,8 @@ export { mansardProblems } from './validateRoofMansard.ts';
 export * from './profile.ts';
 export * from './floor.ts';
 export * from './slab.ts';
+export * from './lajePaineis.ts';
+export * from './lajePaineisCommands.ts';
 export * from './direcaoLaje.ts';
 export * from './ceiling.ts';
 export * from './roof.ts';

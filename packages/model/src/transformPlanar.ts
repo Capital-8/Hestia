@@ -50,7 +50,17 @@ export function transformSlab(s: Slab, t: Transform, copy = false): Slab {
     return (Math.atan2(e.y - o.y, e.x - o.x) * 180) / Math.PI;
   };
   const direcao = s.direcaoArmadura ? { direcaoArmadura: transformarDirecao(s.direcaoArmadura, giro, t.kind === 'mirror', s.boundary.length) } : {};
-  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope, ...direcao }, copy);
+  const apoios = s.apoiosBorda
+    ? {
+        apoiosBorda: (() => {
+          const n = s.boundary.length;
+          return t.kind === 'mirror'
+            ? s.apoiosBorda.map((a) => ({ ...a, borda: (((n - 2 - a.borda) % n) + n) % n })).sort((a, b) => a.borda - b.borda)
+            : s.apoiosBorda.map((a) => ({ ...a }));
+        })(),
+      }
+    : {};
+  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope, ...direcao, ...apoios }, copy);
   return copy ? semOrigemMassa(movida) : movida;
 }
 
