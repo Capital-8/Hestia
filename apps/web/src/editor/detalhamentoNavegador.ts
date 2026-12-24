@@ -69,8 +69,9 @@ export interface FiltroDetalhamento {
 const MARCAS_POR_EXTENSO = 3;
 
 export function rotuloDasMarcas(marcas: readonly string[]): string {
-  if (marcas.length <= MARCAS_POR_EXTENSO) return marcas.join('=');
-  return `${marcas[0]}=${marcas[1]}=…=${marcas[marcas.length - 1]}`;
+  const ord = [...new Set(marcas)].sort(compararMarcas);
+  if (ord.length <= MARCAS_POR_EXTENSO) return ord.join('=');
+  return `${ord[0]}=${ord[1]}=…=${ord[ord.length - 1]}`;
 }
 
 /** Elementos que já têm alguma vista de armadura numa prancha (por id ou por marca + tipo). */

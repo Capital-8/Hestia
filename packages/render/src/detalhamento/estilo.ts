@@ -75,7 +75,7 @@ export const ESTILO_DESENHO_DETALHAMENTO = {
   /** Eixo traço-ponto (mm de papel): traço, vão, ponto, vão. */
   tracoPontoMm: { traco: 6, vao: 1.4, ponto: 0.5 },
   /** Marca de cota (barra inclinada) e dimensões fixas dos símbolos, em mm de papel. */
-  simbolo: { tiqueCotaMm: 1.3, setaMm: 1.8, marcaCorteMm: 4.5, ancoragemMm: 1.2, pontoMinMm: 0.65, barraSecaoMinMm: 0.5, rupturaMm: 1.6, extensaoCotaMm: 1.2 },
+  simbolo: { tiqueCotaMm: 1.3, setaMm: 1.8, marcaCorteMm: 4.5, ancoragemMm: 1.2, pontoMinMm: 0.65, barraSecaoMinMm: 0.4, rupturaMm: 1.6, extensaoCotaMm: 1.2 },
   /** Casas decimais: cotas e comprimentos em cm inteiros, sem unidade; bitola com 1 casa e ponto decimal. */
   decimais: { cotaCm: 0, bitola: 1 },
   /** Fator médio de largura de um caractere em relação ao corpo (para estimar caixas de texto). */

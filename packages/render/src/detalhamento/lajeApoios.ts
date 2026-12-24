@@ -269,18 +269,23 @@ export function rotularApoios(
     const gap = p.m(1);
     const cx = (d.caixa.x0 + d.caixa.x1) / 2;
     const candidatos: Vec2[] = [];
-    for (const f of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+    for (const f of [0.5, 0.25, 0.75, 0.1, 0.9, 0.35, 0.65]) {
       const x = d.caixa.x0 + (d.caixa.x1 - d.caixa.x0) * f - w / 2;
       const y = d.caixa.y0 + (d.caixa.y1 - d.caixa.y0) * f - h / 2;
       candidatos.push({ x, y: d.caixa.y1 + gap }, { x, y: d.caixa.y0 - gap - h });
       candidatos.push({ x: d.caixa.x1 + gap, y }, { x: d.caixa.x0 - gap - w, y });
+      for (const k of [3, 6, 10]) {
+        candidatos.push({ x: d.caixa.x1 + gap * k, y }, { x: d.caixa.x0 - gap * k - w, y });
+        candidatos.push({ x, y: d.caixa.y1 + gap * k }, { x, y: d.caixa.y0 - gap * k - h });
+      }
     }
     candidatos.push({ x: cx - w / 2, y: d.caixa.y1 + gap }, { x: cx - w / 2, y: d.caixa.y0 - gap - h });
     let melhor: { at: Vec2; caixa: Retangulo; col: number } | null = null;
+    const folga = p.m(1.2);
     for (const at of candidatos) {
       const caixa = { x0: at.x, y0: at.y, x1: at.x + w, y1: at.y + h };
-      const colTextos = p.caixasDeTexto().filter((o) => cruza(caixa, o, p.m(0.5))).length;
-      const colAreas = ocupadas.filter((o) => cruza(caixa, o, p.m(0.5))).length;
+      const colTextos = p.caixasDeTexto().filter((o) => cruza(caixa, o, folga)).length;
+      const colAreas = ocupadas.filter((o) => cruza(caixa, o, folga)).length;
       const col = colTextos + colAreas;
       if (!melhor || col < melhor.col) melhor = { at, caixa, col };
       if (col === 0) break;

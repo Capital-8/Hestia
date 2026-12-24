@@ -5138,6 +5138,8 @@ function generateStair(project: Project, e: Stair, _type: StairType, regras: Arm
   const z1 = stairTopZ(project, e);
   const H = z1 - z0;
   const totalRisers = Math.max(1, e.components.reduce((n, c) => n + (c.kind === 'run' ? c.risers.length : 0), 0));
+  // Apoio/patamar implícito nas pontas do lance (a mesma dobra do detalhamento): a barra longitudinal entra nele.
+  const EXTENSAO_APOIO_M = 0.4;
   let riserAntes = 0;
   const push = (regra: ArmaduraDef, papel: ArmaduraDef['papel'], face: ArmaduraDef['face'], pts: P3[], espM?: number): boolean =>
     pushBar(sink, { ...regra, quantidade: undefined }, papel, face, pts, espM !== undefined ? { espacamentoM: espM } : {});
@@ -5159,6 +5161,11 @@ function generateStair(project: Project, e: Stair, _type: StairType, regras: Arm
       const nx = -uy;
       const ny = ux;
       const width = Math.max(0.1, Math.hypot(r0.a.x - start.x, r0.a.y - start.y));
+      // Centro da largura entre as duas bordas do lance.
+      const centroIni = { x: (start.x + r0.a.x) / 2, y: (start.y + r0.a.y) / 2 };
+      const r1 = run.boundaryRight[run.boundaryRight.length - 1];
+      const endRight = r1 ? (r1.b ?? r1.a) : null;
+      const centroFim = endRight ? { x: (end.x + endRight.x) / 2, y: (end.y + endRight.y) / 2 } : centroIni;
       const nR = Math.max(1, run.risers.length);
       const za = z0 + (riserAntes / totalRisers) * H;
       const zb = z0 + ((riserAntes + nR) / totalRisers) * H;
@@ -5170,8 +5177,8 @@ function generateStair(project: Project, e: Stair, _type: StairType, regras: Arm
             const n = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(L / espM) + 1);
             for (let i = 0; i < n; i++) {
               const t = n === 1 ? 0.5 : i / (n - 1);
-              const cx = start.x + dx * t;
-              const cy = start.y + dy * t;
+              const cx = centroIni.x + (centroFim.x - centroIni.x) * t;
+              const cy = centroIni.y + (centroFim.y - centroIni.y) * t;
               const z = za + (zb - za) * t;
               if (!push(regra, regra.papel, regra.face ?? 'inferior', [[cx - nx * width / 2, cy - ny * width / 2, z], [cx + nx * width / 2, cy + ny * width / 2, z]], regra.espacamentoCm !== undefined ? espM : undefined)) return;
             }
@@ -5181,15 +5188,24 @@ function generateStair(project: Project, e: Stair, _type: StairType, regras: Arm
               const off = n === 1 ? 0 : -width / 2 + (width * i) / (n - 1);
               const bx = nx * off;
               const by = ny * off;
-              if (!push(regra, regra.papel, regra.face ?? 'inferior', [[start.x + bx, start.y + by, za], [end.x + bx, end.y + by, zb]], regra.espacamentoCm !== undefined ? espM : undefined)) return;
+              const ini = { x: centroIni.x + bx, y: centroIni.y + by };
+              const fim = { x: centroFim.x + bx, y: centroFim.y + by };
+              // Prolonga reto no patamar/apoio dos dois lados (dobra do lance para o patamar).
+              const pts: P3[] = [
+                [ini.x - ux * EXTENSAO_APOIO_M, ini.y - uy * EXTENSAO_APOIO_M, za],
+                [ini.x, ini.y, za],
+                [fim.x, fim.y, zb],
+                [fim.x + ux * EXTENSAO_APOIO_M, fim.y + uy * EXTENSAO_APOIO_M, zb],
+              ];
+              if (!push(regra, regra.papel, regra.face ?? 'inferior', pts, regra.espacamentoCm !== undefined ? espM : undefined)) return;
             }
           }
         } else if (regra.papel === 'estribo' || regra.papel === 'estriboVertical') {
           const n = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(L / espM) + 1);
           for (let i = 0; i < n; i++) {
             const t = n === 1 ? 0.5 : i / (n - 1);
-            const cx = start.x + dx * t;
-            const cy = start.y + dy * t;
+            const cx = centroIni.x + (centroFim.x - centroIni.x) * t;
+            const cy = centroIni.y + (centroFim.y - centroIni.y) * t;
             const z = za + (zb - za) * t;
             if (!push(regra, regra.papel, regra.face, [[cx - nx * width / 2, cy - ny * width / 2, z], [cx + nx * width / 2, cy + ny * width / 2, z]], regra.espacamentoCm !== undefined ? espM : undefined)) return;
           }
@@ -5223,7 +5239,6 @@ function generateStair(project: Project, e: Stair, _type: StairType, regras: Arm
     }
   }
 }
-
 // ---------------------------------------------------------------------------------------------------------------------
 // API principal
 // ---------------------------------------------------------------------------------------------------------------------

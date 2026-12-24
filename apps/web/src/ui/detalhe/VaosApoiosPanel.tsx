@@ -1,11 +1,11 @@
 import type { ReactElement } from 'react';
 import { editor, useProject } from '../../editor/controller.ts';
 import { dadosVaosApoios, editarEstriboDoVao, editarNegativaDoApoio, editarPositivaDoVao, reconciliarNegativasDaViga } from '../../editor/vaosApoios.ts';
-import { useT } from '../../editor/i18n.ts';
+import { fmtNum, useT } from '../../editor/i18n.ts';
 import { Botao, CampoNumero, Lista } from '../kit/index.ts';
 
 const BITOLAS_MM = [6.3, 8, 10, 12.5, 16, 20, 25];
-const opcoesBitola = (atual: number): { valor: string; rotulo: string }[] => (BITOLAS_MM.includes(atual) ? BITOLAS_MM : [...BITOLAS_MM, atual]).map((b) => ({ valor: String(b), rotulo: String(b) }));
+const opcoesBitola = (atual: number, lang: Parameters<typeof fmtNum>[2]): { valor: string; rotulo: string }[] => (BITOLAS_MM.includes(atual) ? BITOLAS_MM : [...BITOLAS_MM, atual]).map((b) => ({ valor: String(b), rotulo: fmtNum(b, 1, lang) }));
 
 /**
  * Painel "Vãos e apoios" da viga: um apoio por linha (pilar ou viga de apoio) com a negativa lançada sobre ele (barras,
@@ -13,7 +13,7 @@ const opcoesBitola = (atual: number): { valor: string; rotulo: string }[] => (BI
  * edita o que o usuário decide; o app não dimensiona nada. Cada edição é um passo de desfazer.
  */
 export function VaosApoiosPanel({ beamId, onMudou }: { beamId: string; onMudou: () => void }): ReactElement | null {
-  const { t } = useT();
+  const { t, lang } = useT();
   const project = useProject();
   const d = dadosVaosApoios(project, beamId);
   if (!d) return null;
@@ -40,13 +40,13 @@ export function VaosApoiosPanel({ beamId, onMudou }: { beamId: string; onMudou: 
         {d.apoios.map(({ apoio, negativa, situacao }) => (
           <div key={apoio.id} className="vaos-linha" role="row" data-apoio={apoio.id} data-situacao={situacao ?? 'sem'}>
             <span className="vaos-nome">
-              {apoio.nome} · {t(apoio.tipo === 'pilar' ? 'det031_vaos_apoio_pilar' : 'det031_vaos_apoio_viga')} · {apoio.s.toFixed(2)} m
+              {apoio.nome} · {t(apoio.tipo === 'pilar' ? 'det031_vaos_apoio_pilar' : 'det031_vaos_apoio_viga')} · {fmtNum(apoio.s, 2, lang)} m
               {situacao === 'apoio-movido' ? <em> ({t('det031_vaos_movido')})</em> : null}
             </span>
             {negativa ? (
               <>
                 <CampoNumero value={negativa.quantidade} decimals={0} min={1} onCommit={(v) => neg(apoio, { quantidade: v })} />
-                <Lista value={String(negativa.bitolaMm)} opcoes={opcoesBitola(negativa.bitolaMm)} ariaLabel={t('det031_vaos_bitola')} onChange={(v) => neg(apoio, { bitolaMm: Number(v) })} />
+                <Lista value={String(negativa.bitolaMm)} opcoes={opcoesBitola(negativa.bitolaMm, lang)} ariaLabel={t('det031_vaos_bitola')} onChange={(v) => neg(apoio, { bitolaMm: Number(v) })} />
                 <CampoNumero value={negativa.camada ?? 0} decimals={0} min={0} onCommit={(v) => neg(apoio, { camada: Math.round(v) })} />
                 <CampoNumero value={negativa.esquerdaM} unit="cm" scale={100} decimals={0} min={0} onCommit={(v) => neg(apoio, { esquerdaM: v })} />
                 <CampoNumero value={negativa.direitaM} unit="cm" scale={100} decimals={0} min={0} onCommit={(v) => neg(apoio, { direitaM: v })} />
@@ -59,7 +59,7 @@ export function VaosApoiosPanel({ beamId, onMudou }: { beamId: string; onMudou: 
         ))}
         {d.orfas.map((n) => (
           <div key={`${n.apoioId ?? ''}@${n.s}`} className="vaos-linha vaos-orfa" role="row">
-            <span className="vaos-nome">{t('det031_vaos_orfa')} · {n.s.toFixed(2)} m</span>
+            <span className="vaos-nome">{t('det031_vaos_orfa')} · {fmtNum(n.s, 2, lang)} m</span>
           </div>
         ))}
         {d.orfas.length > 0 || d.apoios.some((a) => a.situacao === 'apoio-movido') ? (
@@ -70,14 +70,14 @@ export function VaosApoiosPanel({ beamId, onMudou }: { beamId: string; onMudou: 
       <div className="vaos-lista">
         {d.vaos.map(({ vao, estriboCm, positiva }) => (
           <div key={vao.indice} className="vaos-linha vaos-vao" role="row" data-vao={vao.nome}>
-            <span className="vaos-nome">{vao.nome} · {(vao.ate - vao.de).toFixed(2)} m</span>
+            <span className="vaos-nome">{vao.nome} · {fmtNum(vao.ate - vao.de, 2, lang)} m</span>
             <span className="vaos-rotulo">{t('det031_vaos_estribo')}</span>
             {estriboCm !== null ? (
               <CampoNumero value={estriboCm} decimals={0} min={1} onCommit={(v) => { editarEstriboDoVao(editor.store, beamId, vao, v, rotuloVao); onMudou(); }} />
             ) : <span />}
             <span className="vaos-rotulo">{t('det031_vaos_positiva')}</span>
             <CampoNumero value={positiva?.quantidade ?? 0} decimals={0} min={0} onCommit={(v) => { editarPositivaDoVao(editor.store, beamId, vao, v, positiva?.bitolaMm ?? 12.5, rotuloVao); onMudou(); }} />
-            <Lista value={String(positiva?.bitolaMm ?? 12.5)} opcoes={opcoesBitola(positiva?.bitolaMm ?? 12.5)} ariaLabel={t('det031_vaos_bitola')} onChange={(v) => { editarPositivaDoVao(editor.store, beamId, vao, positiva?.quantidade ?? 2, Number(v), rotuloVao); onMudou(); }} />
+            <Lista value={String(positiva?.bitolaMm ?? 12.5)} opcoes={opcoesBitola(positiva?.bitolaMm ?? 12.5, lang)} ariaLabel={t('det031_vaos_bitola')} onChange={(v) => { editarPositivaDoVao(editor.store, beamId, vao, positiva?.quantidade ?? 2, Number(v), rotuloVao); onMudou(); }} />
           </div>
         ))}
       </div>
