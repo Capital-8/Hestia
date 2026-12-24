@@ -1,8 +1,8 @@
-import type { MultiPolygon, Ring } from '@hestia/geom';
+import type { MultiPolygon } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
 import { algumaEtiquetaLigada, ehEletrodutoEletrico, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
 import { mix } from './color.ts'; import { recortarFillsDoTubo, recortarTuboSobreConexoes } from './planComponentsRecorte.ts';
-import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
+import { poligonosDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
@@ -129,11 +129,11 @@ function desenharFrentes(c: Component, pecas: readonly PecaResolvida[], color: s
 }
 
 /** Silhueta dos corpos (ficha B3): fill no estilo das peças + contorno; as peças da família, se houver, são desenhadas por cima. */
-function desenharSilhuetaDosCorpos(p: Project, res: ReturnType<typeof resolverComponente>, c: Component, aneis: Ring[], theme: PlanTheme, fills: FillOp[], strokes: StrokeOp[], sombreado: boolean): void {
-  if (aneis.length === 0) return;
+function desenharSilhuetaDosCorpos(p: Project, res: ReturnType<typeof resolverComponente>, c: Component, poligonos: MultiPolygon, theme: PlanTheme, fills: FillOp[], strokes: StrokeOp[], sombreado: boolean): void {
+  if (poligonos.length === 0) return;
   const cor = sombreado ? (corDosCorpos(p, res) ?? corDoPapel(c, 'lateral')) : undefined;
-  fills.push({ polygons: aneis.map((r) => [r]), color: cor ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: cor ? 1 : 0.85 });
-  for (const ring of aneis) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 1 });
+  fills.push({ polygons: poligonos, color: cor ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: cor ? 1 : 0.85 });
+  for (const poly of poligonos) for (const ring of poly) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 1 });
 }
 
 /**
@@ -192,7 +192,7 @@ function desenharCorpoDoComponente(
     }
     return;
   }
-  const silhuetas = aneisDosCorpos(c, res, detalhe);
+  const silhuetas = poligonosDosCorpos(c, res, detalhe, tubo.escala);
   desenharSilhuetaDosCorpos(p, res, c, silhuetas, theme, fills, strokes, sombreado);
   if (res.pecas.length === 0) return;
   const caixa = caixaDoComponente(p, c, res);
