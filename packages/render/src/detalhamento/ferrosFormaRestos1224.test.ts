@@ -121,7 +121,7 @@ const barraReta = (pontos: [number, number, number][], bitolaMm = 8): ArmaduraBa
 describe('ferros-forma: canto do gancho e textos da célula', () => {
   it('canto do estribo retangular: forma grande, célula e pequeno iguais ao caminho 3D projetado na vista da seção', () => {
     const contados = { pos: 0, canto: 0 };
-    for (const e of Object.values(vitrine.elements) as Record<string, unknown>[]) {
+    for (const e of Object.values(vitrine.elements) as unknown as Record<string, unknown>[]) {
       if (!e) continue;
       const vistaOk = ['column', 'beam', 'footing', 'pile'].includes(e.kind as string);
       if (!vistaOk) continue;
@@ -219,7 +219,7 @@ describe('ferros-forma: canto do gancho e textos da célula', () => {
   });
 
   it('estribo na célula: cota do gancho dentro do estribo e sem encostar na linha', () => {
-    for (const e of Object.values(vitrine.elements) as Record<string, unknown>[]) {
+    for (const e of Object.values(vitrine.elements) as unknown as Record<string, unknown>[]) {
       if (!e) continue;
       for (const pc of posicoesComBarrasDoElemento(vitrine, e.id as string)) {
         if (!pc.barra) continue;
