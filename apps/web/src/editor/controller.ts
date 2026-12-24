@@ -37,7 +37,7 @@ import {
   type SectionView,
   type TemplateId,
 } from '@hestia/model';
-import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, idsByFilter, isStairTool, reencaixarLampadasPorTrocaDeTipo, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type SelectionFilter, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
+import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, idsByFilter, isStairTool, reencaixarLampadasPorTrocaDeTipo, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type SelectionFilter, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickBeamAt, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { agendarNovaTentativaDoCorte, ESPERAS_CORTE_MS, guardaResultadoDoCorte, resultadoDeCorteVazio } from './corteTentativa.ts';
@@ -95,6 +95,7 @@ import { collabManager, useCollab } from '../collab/session.ts';
 import { definirPreviaFerramenta, marcarPonteiro } from './interacaoAtiva.ts';
 import './curtainLineGrip.ts'; // alças da linha de grade da cortina (registra no select)
 import { acharAlvoDirecaoArmadura, direcaoDoAlvoArmadura } from './direcaoArmaduraPick.ts';
+import { desativarNegativaApoio, selecionarVigaNegativaApoio, useNegativaApoio, vigaNegativaNoPonto } from './negativaApoio.ts';
 
 
 /**
@@ -753,6 +754,32 @@ export class Editor {
     useUi.setState({ dimRefPick: null, status: applied.status === 'cancelled' ? '' : { key: 'eds_msg_dim_ref_changed' } });
   }
 
+  /** Realce da armadura negativa: só vigas elegíveis, pela consulta espacial em cache (sem recalcular armadura). */
+  private hoverNegativaApoio(info: PointerInfo): void {
+    const ui = useUi.getState();
+    if (ui.view !== 'plan') return;
+    const id = vigaNegativaNoPonto(this.project, ui.levelId, info.raw, this.env.metersPerPixel());
+    if (useUi.getState().hover !== id) useUi.setState({ hover: id });
+  }
+
+  /** Clique na escolha da armadura negativa: planta e 3D entram pela mesma seleção de viga. */
+  private clicarNegativaApoio(info: PointerInfo): void {
+    const project = this.project;
+    const ui = useUi.getState();
+    const mpp = this.env.metersPerPixel();
+    let beamId: Id | null = null;
+    if (ui.view === '3d' && info.hit3d && isBeam(project.elements[info.hit3d])) {
+      beamId = info.hit3d;
+    } else {
+      beamId = vigaNegativaNoPonto(project, ui.levelId, info.raw, mpp) ?? pickBeamAt(project, ui.levelId, info.raw, mpp);
+    }
+    if (!beamId) {
+      useUi.setState({ status: { key: 'neg_msg_sem_alvo' } });
+      return;
+    }
+    selecionarVigaNegativaApoio(project, beamId, info.shift);
+  }
+
   /** Programa a escolha da borda ou viga da direção da armadura no próximo clique do desenho. */
   private escolherDirecaoArmadura(slabId: Id, info: PointerInfo): void {
     const ui = useUi.getState();
@@ -865,6 +892,7 @@ export class Editor {
   setTool(id: ToolId): void {
     // Trocar de ferramenta encerra qualquer arraste de rótulo em andamento (inclusive nos retornos antecipados abaixo).
     this.limparArrasteRotulo();
+    if (id !== 'select' && useNegativaApoio.getState().ativo) desativarNegativaApoio();
     const collab = useCollab.getState();
     if (collab.mode === 'guest' && collab.myRole === 'viewer' && id !== 'select' && id !== 'measure') {
       useUi.setState({ status: { key: 'collab_readonly_error' } });
@@ -918,6 +946,11 @@ export class Editor {
   pointer(kind: 'move' | 'down' | 'drag' | 'up' | 'click', info: PointerInfo, extra?: Partial<UiState>): void {
     marcarPonteiro();
     const ui = useUi.getState();
+    if (useNegativaApoio.getState().ativo) {
+      if (kind === 'click') { this.clicarNegativaApoio(info); this.bump(); }
+      else if (kind === 'move') { this.hoverNegativaApoio(info); }
+      return;
+    }
     // Escolha da borda ou viga da direção da armadura: o próximo clique no desenho é a referência; o gesto não seleciona.
     if (ui.direcaoPick) {
       if (kind === 'click') { this.escolherDirecaoArmadura(ui.direcaoPick, info); this.bump(); }
@@ -1070,6 +1103,12 @@ export class Editor {
       const cur = (useUi.getState().options.snap ?? DEFAULT_SNAP).alignment;
       setSnap({ alignment: !cur });
       useUi.setState({ status: !cur ? { key: 'eds_msg_alignment_on' } : { key: 'eds_msg_alignment_off' } });
+      return true;
+    }
+    if (k === 'Escape' && useNegativaApoio.getState().ativo) {
+      desativarNegativaApoio();
+      if (useUi.getState().hover) useUi.setState({ hover: null });
+      this.bump();
       return true;
     }
     // 3D e corte não trocam de ferramenta: só os atalhos de visibilidade atravessam o `key3d` (HH/HR/RH/EH...).

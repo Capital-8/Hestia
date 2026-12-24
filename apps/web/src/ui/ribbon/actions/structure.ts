@@ -16,6 +16,7 @@ import { activateView } from '../../../editor/viewTabActions.ts';
 import { numerarMarcasEstruturais } from '../../../editor/marcasEstruturais.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
 import { escolherTipoLajeEstrutural } from '../../../editor/lajeEstrutural.ts';
+import { ativarNegativaApoio, desativarNegativaApoio, useNegativaApoio } from '../../../editor/negativaApoio.ts';
 import { t } from '../model.ts';
 import { ctxNow, type ActionDef } from './ctx.ts';
 import { openDialog, rampsIn, stairsIn, typeDialogFor, wallsIn } from './helpers.ts';
@@ -99,6 +100,24 @@ export const structureActions = {
   },
   // Ferramentas interativas: o clique arma a colocação (pilar, viga, sapata). As ações `pilar.criar`,
   // `viga.criar` e `sapata.criar` são do agente e recebem a geometria pronta; não substituem o clique.
+  armaduraNegativa: {
+    label: t('Armadura negativa', 'Negative reinforcement'),
+    icon: 'rebar',
+    hint: t(
+      'Lança a armadura negativa sobre a viga entre lajes ou na borda engastada do balanço, gravando nos mesmos campos do painel.',
+      'Edits the negative reinforcement over the beam between slabs or on the fixed cantilever edge, using the same panel fields.',
+    ),
+    run: () => {
+      if (useNegativaApoio.getState().ativo) {
+        desativarNegativaApoio();
+        return;
+      }
+      editor.setTool('select');
+      ativarNegativaApoio();
+    },
+    pressed: () => useNegativaApoio.getState().ativo,
+    disabled: (c) => (c.view === 'sheet' || c.view === 'face' || c.view === 'detalhe' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
   lajeEstrutural: {
     label: t('Laje estrutural', 'Structural slab'),
     icon: 'slab',
@@ -330,7 +349,7 @@ export const structureActions = {
     },
   },
 } satisfies Record<
-  'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'lajeEstrutural' | 'column'
+  'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'lajeEstrutural' | 'armaduraNegativa' | 'column'
   | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'numerarMarcasEstruturais' | 'renumerarMarcasEstruturais' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras' | 'abrirDetalhamento',
   ActionDef
 >;

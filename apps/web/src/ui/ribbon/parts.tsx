@@ -5,6 +5,7 @@ import { useAtalhos } from '../../editor/shortcutConfig.ts';
 import { t, toolLabel, type Lang } from '../../editor/i18n.ts';
 import { useUi, type ViewKind } from '../../editor/state.ts';
 import { useArmadurasVisiveis } from '../../editor/armadurasVisiveis.ts';
+import { useNegativaApoio } from '../../editor/negativaApoio.ts';
 import { runPluginCommand } from '../../plugins/registry.ts';
 import { Icon } from '../Icon.tsx';
 import { ACTIONS, type ActionDef, type RibbonCtx } from './actions.ts';
@@ -45,6 +46,7 @@ function useFace(entry: RibbonItem, ctx: RibbonCtx, lang: Lang): Face {
   const view = useUi((s) => s.view);
   // Alternadores nativos (ex.: armaduras) também atualizam o botão da faixa sem depender de outro estado do `useUi`.
   useArmadurasVisiveis((s) => s.modo);
+  useNegativaApoio((s) => s.ativo);
   const face = faceBase(item, ctx, lang, view, active, sc);
   const noEsboco = estadoNoEsboco(item, ctx);
   if (!noEsboco) return face;
