@@ -5,6 +5,7 @@ import { newId } from './ids.ts';
 import { dividirLajePorVigas, type OpcoesPaineisLaje, type PainelLajeCalculado } from './lajePaineis.ts';
 import { PREFIXOS_MARCA_ESTRUTURAL } from './camposEstruturais.ts';
 import { makeSlab } from './slab.ts';
+import { marcarGrupoNoLoteAcompanhamento } from './lajePaineisAcompanhamento.ts';
 import { isBeam, isSlab, type ApoioBordaLaje, type Id, type Project, type Slab } from './types.ts';
 
 type ComandoDividirLaje = Extract<Command, { type: 'splitSlabByBeams' }>;
@@ -30,6 +31,7 @@ function montarLaje(
   marca: string,
   mark: string,
   marcaFixa?: boolean,
+  origemGrupo?: { boundary: readonly Vec2[]; holes: readonly (readonly Vec2[])[] },
 ): Slab {
   const limpo: Omit<Slab, 'order'> = { ...base };
   delete limpo.grupoLancamento;
@@ -37,6 +39,11 @@ function montarLaje(
   delete limpo.balanco;
   delete limpo.marca;
   delete limpo.marcaFixa;
+  delete limpo.grupoContorno;
+  delete limpo.grupoFuros;
+  delete limpo.contornoEditado;
+  delete limpo.avisoPainelUnido;
+  delete limpo.avisoAcompanhamento;
   return {
     ...limpo,
     id,
@@ -49,6 +56,12 @@ function montarLaje(
     grupoLancamento: grupo,
     apoiosBorda: panel.apoiosBorda.map((a) => ({ ...a })),
     ...(panel.balanco ? { balanco: true } : {}),
+    ...(origemGrupo
+      ? {
+          grupoContorno: copiarAnel(origemGrupo.boundary),
+          grupoFuros: origemGrupo.holes.map(copiarAnel),
+        }
+      : {}),
     order: ordem,
   };
 }
@@ -357,15 +370,21 @@ export function applyLajePaineisCommand(p: Project, c: ComandoDividirLaje, lang:
       usados.add(id);
       return id;
     });
+    const origemGrupo = {
+      boundary: fonte.grupoContorno ?? fonte.boundary,
+      holes: fonte.grupoFuros ?? fonte.holes,
+    };
     const base = { ...fonte };
     delete base.apoiosBorda;
     delete base.grupoLancamento;
     delete base.balanco;
     if (!ids.includes(fonte.id)) delete p.elements[fonte.id];
     const grupo = c.grupoLancamento ?? fonte.grupoLancamento ?? `gl_${fonte.id}`;
+    if (fonte.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(fonte.grupoLancamento);
+    marcarGrupoNoLoteAcompanhamento(grupo);
     const ordens = ids.map((id) => (id === fonte.id ? fonte.order : p.nextOrder++));
     marcarPaineis(p, panels, base, ids, fonte.id, (panel, id, i, marca, mark, marcaFixa) => {
-      p.elements[id] = montarLaje(base, panel, id, ordens[i]!, grupo, marca, mark, marcaFixa);
+      p.elements[id] = montarLaje(base, panel, id, ordens[i]!, grupo, marca, mark, marcaFixa, origemGrupo);
     });
     return true;
   }
@@ -390,6 +409,8 @@ export function applyLajePaineisCommand(p: Project, c: ComandoDividirLaje, lang:
   if (c.ids?.[0] !== baseId && p.elements[baseId]) throw new Error(t(lang, 'md_cmd_slab_id_exists'));
   const baseTemplate: Omit<Slab, 'order'> = { ...template, id: baseId };
   const grupo = c.grupoLancamento ?? `gl_${baseId}`;
+  if (template.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(template.grupoLancamento);
+  marcarGrupoNoLoteAcompanhamento(grupo);
   const res = dividirLajePorVigas(p, {
     boundary: baseTemplate.boundary,
     holes: baseTemplate.holes,
@@ -418,9 +439,10 @@ export function applyLajePaineisCommand(p: Project, c: ComandoDividirLaje, lang:
   delete limpo.grupoLancamento;
   delete limpo.apoiosBorda;
   delete limpo.balanco;
+  const origemGrupo = { boundary: baseTemplate.boundary, holes: baseTemplate.holes };
   const ordens = ids.map(() => p.nextOrder++);
   marcarPaineis(p, panels, limpo, ids, baseId, (panel, id, i, marca, mark, marcaFixa) => {
-    p.elements[id] = montarLaje(limpo, panel, id, ordens[i]!, grupo, marca, mark, marcaFixa);
+    p.elements[id] = montarLaje(limpo, panel, id, ordens[i]!, grupo, marca, mark, marcaFixa, origemGrupo);
   });
   return true;
 }
