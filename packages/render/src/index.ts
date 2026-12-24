@@ -216,7 +216,8 @@ export { stampFieldLabel, stampPreviewParts } from './sheet/stamp.ts';
 export { textUnits, fitCellText, layoutCell } from './sheet/stampGrid.ts';
 export { dataUrlImageSize, fitImageBox, wrapFreeText } from './sheet/freeItems.ts';
 // Ambientes (decisão 0018, 0037): nome e centro de cada ambiente, o mesmo texto da planta de piso e do DXF.
-export { roomFullText, roomLabelAt, roomNameText } from './plan/rooms.ts';
+export { roomFullText, roomLabelAt, roomNameText, rotulosDosAmbientesNoNivel, roomOps, type RotuloAmbienteNoNivel } from './plan/rooms.ts';
+export { caixaDasLinhasDoRotulo, caixaDasLinhasDoRotuloEmModelo, desvioVerticalGirado, girarPontoModelo, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, retanguloGirado, type LinhaCaixaRotulo, type RetanguloRotulo } from './plan/labelGeometry.ts';
 export { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps, labelGhostOps, referenceAt, referenceSegments, roomTagLines, tagBoxModel } from './plan/areaPlan.ts';
 export * from './plan/sketch.ts';
 // Anotações (textos e cotas): desenho, caixa do texto, moldura e destaque de seleção/hover.

@@ -95,10 +95,12 @@ function desenharRotulos(
     const estilo = `${label.italic ? 'italic ' : ''}${label.bold ? 'bold ' : ''}${fontPx}px ${label.fontFamily ?? 'sans-serif'}`;
     ctx.font = estilo;
     ctx.fillStyle = label.color ?? THEME.ink;
-    ctx.textAlign = label.center ? 'center' : 'left';
+    ctx.textAlign = label.center || label.align === 'center' ? 'center' : label.align === 'right' ? 'right' : 'left';
     ctx.save();
     ctx.translate(p.x + (label.dx ?? 0), p.y + (label.dy ?? 0));
-    if (label.rotation) ctx.rotate((label.rotation * Math.PI) / 180);
+    // Papel e tela giram no mesmo sentido visual: `rotation` é anti-horário no modelo (y para cima), e o canvas gira
+    // positivo no sentido horário (y para baixo), então o sinal é o oposto — igual ao CSS da tela e à prancha.
+    if (label.rotation) ctx.rotate((-label.rotation * Math.PI) / 180);
     ctx.fillText(label.text, 0, 0);
     ctx.restore();
   }

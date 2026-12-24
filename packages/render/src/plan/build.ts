@@ -119,7 +119,7 @@ export interface PlanInput {
   /** Massas (plano de massa, A.4 regra 10) têm camada própria na planta (`buildPlanMassa`, em massaCamada.ts); `'sem'` tira-as da geometria do nível. */
   massa?: 'sem';
   /** Rótulo em arraste (fantasma) da planta de área: segue o cursor em tempo real. */
-  tagGhost?: { roomId: Id; at: Vec2 };
+  tagGhost?: { roomId: Id; at: Vec2; rotation?: number };
   /** Ambiente cujo rótulo está sendo arrastado: a geometria não o desenha (o fantasma desenha). */
   hideLabelRoomId?: Id;
   /**

@@ -79,7 +79,7 @@ export interface PlanViewState {
   /** Planta de disciplina ativa (`PlanView` adicional do nível, decisão 0060); ausente = planta padrão. Ignorada com `areaPlan`. */
   planId?: Id;
   /** Rótulo em arraste (fantasma). */
-  tagGhost?: { roomId: Id; at: Vec2 };
+  tagGhost?: { roomId: Id; at: Vec2; rotation?: number };
   /** Idioma dos textos fixos da planta (repassado ao `PlanInput`). Padrão `'pt'`. */
   lang?: Lang;
   /** Cotas cujo texto some na planta enquanto a caixa de valor delas está aberta (repassado ao `PlanInput`). */
