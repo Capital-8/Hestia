@@ -1,3 +1,4 @@
+import { recortarPolilinhaX } from '@hestia/engine';
 import type { Id, SectionResult, SectionView } from '@hestia/model';
 import type { FillOp, PlanTheme, StrokeOp } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
@@ -18,16 +19,23 @@ export function recortarVistaDoCorte(dados: {
   strokes: StrokeOp[];
   theme: PlanTheme;
   pesoTraco: Pick<StrokeOp, 'widthPx' | 'papel'>;
+  escala: number;
 }): void {
-  const { elevacao, terrenoElevacao, section: s, view, viewport, fills, strokes, theme, pesoTraco } = dados;
+  const { elevacao, terrenoElevacao, section: s, view, viewport, fills, strokes, theme, pesoTraco, escala } = dados;
   if (elevacao && terrenoElevacao && terrenoElevacao.topos.length > 0) {
     recortarAbaixoDoPerfil(fills, strokes, terrenoElevacao.topos);
-    strokes.push(...terrenoElevacao.strokes);
+    const xMin = viewport.cx - viewport.width / (2 * viewport.zoom);
+    const xMax = viewport.cx + viewport.width / (2 * viewport.zoom);
+    for (const st of terrenoElevacao.strokes) {
+      for (const parte of recortarPolilinhaX(st.pts, st.closed === true, xMin, xMax)) {
+        strokes.push({ ...st, pts: parte.pts, closed: parte.closed });
+      }
+    }
     return;
   }
   if (view?.kind !== 'section' || !s.plano || viewport.height <= 0 || viewport.zoom <= 0) return;
   const zMinVista = viewport.cy - viewport.height / (2 * viewport.zoom);
-  const zLimite = zMinVista + 8000 / viewport.zoom;
+  const zLimite = zMinVista + (8 * (Number.isFinite(escala) && escala > 0 ? escala : 100)) / 1000;
   recortarAbaixoDoPerfil(fills, strokes, [[{ x: -1e6, y: zLimite }, { x: 1e6, y: zLimite }]]);
   const larguras = new Map<Id, { minX: number; maxX: number; minY: number; maxY: number }>();
   for (const r of s.cut) {

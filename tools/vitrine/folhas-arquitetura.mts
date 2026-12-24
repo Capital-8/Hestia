@@ -14,6 +14,7 @@ import {
   type ViewportParts,
 } from '@hestia/render';
 import type { ProjectStore } from '@hestia/model';
+import { prepararKernelEmNode } from '@hestia/engine';
 
 export const NUMEROS_FOLHAS_A = ['A-00', 'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07', 'A-08'] as const;
 export const PV_IMPL = 'pv_implantacao';
@@ -293,8 +294,8 @@ export function atualizarListaDesenhos(store: ProjectStore): void {
   blocos.push(bloco);
   const larguraTotal = 220;
   const larguraCol = blocos.length > 1 ? (larguraTotal - (blocos.length - 1) * 4) / blocos.length : larguraTotal;
-  const alturaBloco = (linhasNoBloco: number): number => Math.max(sizeMm * 3, 1 + sizeMm + Math.max(0, linhasNoBloco - 1) * sizeMm * 1.25 + 2);
-  const h0 = alturaBloco(blocos[0]!.length);
+  // A caixa da lista tem a altura fixa do quadro (o texto começa no topo): os dois modelos ficam com a mesma malha.
+  const h0 = alturaMm;
   const topo = vp.at.y + vp.size.h;
   store.exec({ type: 'updateViewport', sheetId: capa.id, id: vp.id, patch: { at: { x: vp.at.x, y: topo - h0 }, size: { w: larguraCol, h: h0 }, view: { ...vp.view, text: blocos[0]!.join('\n') } } }, 'lista de desenhos');
   for (const extra of [...capa.viewports].filter((v) => v.view.kind === 'freeText' && v.title === 'lista de desenhos')) {
@@ -302,11 +303,10 @@ export function atualizarListaDesenhos(store: ProjectStore): void {
     store.exec({ type: 'removeViewport', sheetId: capa.id, id: extra.id }, 'lista de desenhos');
   }
   for (let i = 1; i < blocos.length; i++) {
-    const hi = alturaBloco(blocos[i]!.length);
     addViewport(store, capa.id, {
       view: { kind: 'freeText', text: blocos[i]!.join('\n'), sizeMm, align: 'left' },
-      at: { x: 520 + i * (larguraCol + 4), y: topo - hi },
-      size: { w: larguraCol, h: hi },
+      at: { x: 520 + i * (larguraCol + 4), y: topo - alturaMm },
+      size: { w: larguraCol, h: alturaMm },
       scale: 1,
       title: 'lista de desenhos',
       frame: false,
@@ -317,6 +317,8 @@ export function atualizarListaDesenhos(store: ProjectStore): void {
 
 /** Pranchas A-00 a A-08 (as mesmas para os dois modelos). */
 export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: boolean } = {}): void {
+  // A medição das vistas 3D segue o mesmo caminho do desenho da prancha (kernel vetorial quando disponível).
+  prepararKernelEmNode();
   const p0 = store.project;
   for (const s of projectSheets(p0)) if ((NUMEROS_FOLHAS_A as readonly string[]).includes(s.number)) store.exec({ type: 'removeSheet', id: s.id });
   aplicarOcultacaoArquitetura(store);
@@ -341,11 +343,11 @@ export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: 
   const wB = aspB * hCapa;
   const xBase = capaX0 + (capaW - (wA + wB)) / 2;
   const yCapa = AREA.y1 - hCapa;
-  vista3d(store, capa, camA, { x: xBase, y: yCapa }, { w: wA, h: hCapa }, 'Perspectiva da rua (sudoeste)');
-  vista3d(store, capa, camB, { x: xBase + wA, y: yCapa }, { w: wB, h: hCapa }, 'Perspectiva dos fundos (nordeste)');
-  const topoTexto = yCapa - 10;
+  vista3d(store, capa, camA, { x: xBase, y: yCapa }, { w: wA, h: hCapa }, 'Perspectiva da rua (sudoeste)', false);
+  vista3d(store, capa, camB, { x: xBase + wA, y: yCapa }, { w: wB, h: hCapa }, 'Perspectiva dos fundos (nordeste)', false);
+  const topoTexto = yCapa + 10;
   const hTitulo = 1 + 8 + 3 * 8 * 1.25 + 2;
-  const hLista = 1 + 4 + 10 * 4 * 1.25 + 2;
+  const hLista = 210;
   texto(store, capa, { x: capaX0, y: topoTexto - hTitulo }, { w: 470, h: hTitulo }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia', 8);
   // O texto da lista é preenchido no fim, lido das pranchas que existirem no modelo.
   texto(store, capa, { x: capaX1 - 220, y: topoTexto - hLista }, { w: 220, h: hLista }, 'LISTA DE DESENHOS', 4);

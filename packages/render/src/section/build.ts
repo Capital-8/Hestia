@@ -192,15 +192,15 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     const { line: edge, tip } = sectionLevelHeadLayout(x0, x1, l.z, input.levelHeads?.[l.levelId]);
     levelStrokes.push({ pts: edge, closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9, dash: [10, 5] });
     // Símbolo de nível no corte/elevação: o mesmo alvo P&B da cota de elevação da planta (círculo com dois quadrantes
-    // opostos cheios), centrado na ponta da linha (ou da cabeça deslocada da vista). O texto fica do lado de fora, longe da linha.
-    const head = sectionLevelHeadShape(tip, style.scale);
+    // opostos cheios), centrado na ponta da linha (ou da cabeça deslocada da vista). Na elevação o alvo fica apoiado
+    // sobre a linha do nível: o semicírculo inferior não desce para baixo do solo. O texto fica do lado de fora.
+    const head = sectionLevelHeadShape(input.view?.kind === 'elevation' ? { x: tip.x, y: tip.y + (LEVEL_HEAD_RADIUS_MM * style.scale) / 1000 } : tip, style.scale);
     const ink = { color: theme.inkSoft, alpha: 0.9 };
     for (const quadrant of head.quadrants) levelFills.push({ polygons: [[quadrant]], ...ink, simbolo: true });
     // Traços abertos (o círculo fecha no primeiro ponto; a cruz é uma polilinha só): como antes, o símbolo não conta como contorno nem linha solta do modelo.
-    levelStrokes.push({ pts: [...head.circle, head.circle[0]!], closed: false, ...strokeWidth(projWidth('annotation')), ...ink });
-    levelStrokes.push({ pts: head.cross, closed: false, ...strokeWidth(projWidth('annotation')), ...ink });
+    levelStrokes.push({ pts: [...head.circle, head.circle[0]!], closed: false, ...strokeWidth(projWidth('annotation')), ...ink }, { pts: head.cross, closed: false, ...strokeWidth(projWidth('annotation')), ...ink });
     labels.push({
-      at: { x: tip.x, y: tip.y + (Number.isFinite(input.view?.levelLabelLiftMm?.[l.levelId]) ? ((input.view?.levelLabelLiftMm?.[l.levelId] ?? 0) * style.scale) / 1000 : 0) },
+      at: { x: tip.x, y: tip.y + (input.view?.kind === 'elevation' ? (LEVEL_HEAD_RADIUS_MM * style.scale) / 1000 : 0) + (Number.isFinite(input.view?.levelLabelLiftMm?.[l.levelId]) ? ((input.view?.levelLabelLiftMm?.[l.levelId] ?? 0) * style.scale) / 1000 : 0) },
       text: `${l.name} ${fmt(unitsOf(input.project), cotaExibida(input.project, l.z))}`,
       papel: { escala: style.scale, fontMm: SECTION_TEXT_MM, desvio: { mm: LEVEL_HEAD_RADIUS_MM + LEVEL_TEXT_GAP_MM, ux: 1, uy: 0 } },
       // Alinhado à esquerda: o texto começa depois do símbolo e cresce para fora da linha (na altura dela).
@@ -547,7 +547,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
 
   aplicarArmadurasNaSecao({ project: p, section: s, view: input.view, armaduras: input.armaduras ? { ...input.armaduras, ...(input.armaduras.haloColor === undefined ? { haloColor: paper } : {}) } : input.armaduras, hidden: input.hidden, paint, hasCategoryHidden, scale: style.scale, zoom: v.zoom, theme, fills, strokes, labels });
 
-  recortarVistaDoCorte({ elevacao, terrenoElevacao, section: s, view: input.view, viewport: v, fills, strokes, theme, pesoTraco: strokeWidth(cutWidth('wall')) });
+  recortarVistaDoCorte({ elevacao, terrenoElevacao, section: s, view: input.view, viewport: v, fills, strokes, theme, pesoTraco: strokeWidth(cutWidth('wall')), escala: style.scale });
   // Marcadores de nível (linha tracejada, símbolo e quadrantes) ficam sempre visíveis, acima do corte do terreno.
   fills.push(...levelFills);
   strokes.push(...levelStrokes);

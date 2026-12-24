@@ -12,7 +12,7 @@ import {
   type Sheet,
   type SheetViewport,
 } from '@hestia/model';
-import { buildSectionDrawList, buildSheetDrawList, computeSectionCached, furnitureParts, type SheetDrawList } from '@hestia/render';
+import { buildSectionDrawList, buildSheetDrawList, computeSectionCached, type SheetDrawList } from '@hestia/render';
 import { LIGHT } from '../../../../packages/render/src/plan/types.ts';
 import { arestasDoTerreno } from '../../../../packages/render/src/model3d/terreno3d.ts';
 
@@ -79,6 +79,9 @@ function fillsOf(g: { fills: unknown }): FillLike[] {
   return g.fills as unknown as FillLike[];
 }
 function textsOf(g: { texts: unknown }): TextLike[] {
+  return g.texts as unknown as TextLike[];
+}
+function textosOf(g: { texts: unknown }): TextLike[] {
   return g.texts as unknown as TextLike[];
 }
 
@@ -387,7 +390,7 @@ describe('folhas A-00 a A-08: restos da casa-vitrine', () => {
     const vp = sheet.viewports[0]!;
     const antigo: Sheet = { ...sheet, viewports: [vp], viewLabel: { ...sheet.viewLabel, ruleSlackMm: undefined } };
     const proj: Project = { ...p, sheets: [antigo] };
-    const f = furnitureParts(proj, antigo, 'pt');
+    const f = buildSheetDrawList(proj, antigo.id, 'pt')!.groups.at(-1)!;
     const paths = f.paths as unknown as PathLike[];
     const regra = paths.find((pa) => !pa.closed && pa.pts.length === 2 && pa.pts.every((q) => Math.abs(q.y - (vp.at.y - 4.5)) < 1e-6))!;
     expect(regra.pts[1]!.x - regra.pts[0]!.x).toBeCloseTo(Math.min(vp.size.w, Math.max(20, vp.size.w / 2)), 6);

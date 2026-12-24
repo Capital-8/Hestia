@@ -208,8 +208,9 @@ export function arestasDoTerreno(malha: MalhaTerreno): Float32Array | null {
   const empilhar = (a: number, b: number): void => {
     out.push(coords[3 * a]!, coords[3 * a + 1]!, coords[3 * a + 2]!, coords[3 * b]!, coords[3 * b + 1]!, coords[3 * b + 2]!);
   };
-  const quaseHorizontal = (f: { nz: number }): boolean => Math.abs(f.nz) > 0.94;
-  const inclinada = (f: { nz: number }): boolean => Math.abs(f.nz) < 0.72;
+  const LIMIAR_TALUDE_NZ = 0.99;
+  const quaseHorizontal = (f: { nz: number }): boolean => Math.abs(f.nz) >= LIMIAR_TALUDE_NZ;
+  const inclinada = (f: { nz: number }): boolean => Math.abs(f.nz) < LIMIAR_TALUDE_NZ;
   for (const e of edges.values()) {
     if (e.faces.length === 1) { empilhar(e.ids[0], e.ids[1]); continue; }
     if (e.faces.length !== 2) continue;

@@ -500,8 +500,21 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
   };
 
   // Folhas de arquitetura A-00 a A-08 regeradas pela mesma função do modelo só de arquitetura (substitui as antigas).
+  // As medidas arquitetônicas usam a borda dos pisos da arquitetura (y = 5,9); o recuo estrutural para o baldrame
+  // (y = 6,2) é reposto logo depois, para as plantas de formas e os detalhes da estrutura.
   tenta('folhas de arquitetura A-00 a A-08', () => {
+    const recuo = ['L-ACESSO', 'F-GARAGEM', 'F-SOCIAL'] as const;
+    const originais = recuo.map((id) => [id, structuredClone(store.project.elements[id])] as const);
+    for (const [id, e] of originais) {
+      if (e?.kind !== 'slab' && e?.kind !== 'floor') continue;
+      const boundary = e.boundary.map((q) => (q.y === 6.2 ? { ...q, y: 5.9 } : q));
+      store.exec({ type: 'updateElements', ids: [id], patch: { boundary } } as never);
+    }
     gerarFolhasArquitetura(store, { estrutura: true });
+    for (const [id, e] of originais) {
+      if (e?.kind !== 'slab' && e?.kind !== 'floor') continue;
+      store.exec({ type: 'updateElements', ids: [id], patch: { boundary: e.boundary } } as never);
+    }
   });
 
   // plantas de formas: fundação, superior e cobertura
