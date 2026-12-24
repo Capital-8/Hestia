@@ -39,20 +39,21 @@ export function arg(nome, padrao = '') {
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : padrao;
 }
 
-/** Soma o RSS (em MB) apenas da arvore de processos iniciada por rootPid. */
+/** Soma o RSS (em MB) apenas da arvore de processos Chrome/Chromium filha deste script (ou de rootPid). */
 export function rssArvoreMB(rootPid) {
-  if (!rootPid || !Number.isFinite(rootPid)) return 0;
   try {
-    const out = execFileSync('ps', ['-eo', 'pid=,ppid=,rss='], { encoding: 'utf8' });
+    const out = execFileSync('ps', ['-eo', 'pid=,ppid=,rss=,args='], { encoding: 'utf8' });
     const filhos = new Map();
     const rssPorPid = new Map();
+    const argsPorPid = new Map();
     for (const linha of out.split('\n')) {
-      const m = linha.trim().match(/^(\d+)\s+(\d+)\s+(\d+)$/);
+      const m = linha.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/);
       if (!m) continue;
       const pid = Number(m[1]);
       const ppid = Number(m[2]);
       const rss = Number(m[3]);
       rssPorPid.set(pid, rss);
+      argsPorPid.set(pid, m[4]);
       let arr = filhos.get(ppid);
       if (!arr) {
         arr = [];
@@ -60,18 +61,25 @@ export function rssArvoreMB(rootPid) {
       }
       arr.push(pid);
     }
-    const pilha = [rootPid];
+    const basePid = rootPid && Number.isFinite(rootPid) ? rootPid : process.pid;
+    const pilha = [basePid];
     const visitados = new Set();
     let totalKb = 0;
+    let achouBrowser = false;
     while (pilha.length) {
       const p = pilha.pop();
       if (visitados.has(p)) continue;
       visitados.add(p);
-      totalKb += rssPorPid.get(p) ?? 0;
+      const args = argsPorPid.get(p) ?? '';
+      const ehBrowser = p !== process.pid && /chrome|chromium/i.test(args);
+      if (ehBrowser || (rootPid && rootPid !== process.pid && p === rootPid)) {
+        totalKb += rssPorPid.get(p) ?? 0;
+        if (ehBrowser) achouBrowser = true;
+      }
       const prox = filhos.get(p);
       if (prox) for (const c of prox) pilha.push(c);
     }
-    return Math.round((totalKb / 1024) * 10) / 10;
+    return achouBrowser || rootPid ? Math.round((totalKb / 1024) * 10) / 10 : 0;
   } catch {
     return 0;
   }

@@ -339,7 +339,7 @@ async function main() {
     headless: true,
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
-  const browserPid = browser.process()?.pid ?? 0;
+  const browserPid = typeof browser.process === 'function' ? (browser.process()?.pid ?? 0) : process.pid;
   const resultados = [];
   try {
     if (SOAK_MIN > 0) {
