@@ -4,6 +4,8 @@ import type { Id, Project } from './types.ts';
 import type { CurvaDisjuntor, FaseModulo, ModuloQuadro, TipoModuloQuadro } from './quadroModulos.ts';
 import { capacidadesEfetivasDosTrilhos, dimensoesModuloQuadro, disporModulosQuadro } from './quadroModulos.ts';
 import { calcularEquilibrioFases, configuracaoDeMontagem, dimensoesMontagemDoQuadro, polosOcupados, polosPelaTensao } from './quadroMontagem.ts';
+import { correnteGeralDoQuadro } from './correnteQuadro.ts';
+import { compararNomeEmOrdemNumerica } from './ordemNatural.ts';
 import { CORRENTES_CAIXA_MOLDADA, capacidadeInterrupcaoPadraoKa } from './moduloDinPotenciaDados.ts';
 import { posicaoLivreParaPotencia } from './moduloDinPotenciaMontagem.ts';
 import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
@@ -68,19 +70,19 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
   const usarMoldada = opcoes.usarCaixaMoldadaAcima125A ?? cfg.usarCaixaMoldadaAcima125A;
   const circuitos = Object.values(p.circuitosEletricos ?? {})
     .filter((c) => c.quadroId === quadroId)
-    .sort((a, b) => a.nome.localeCompare(b.nome) || (a.id < b.id ? -1 : 1));
+    .sort((a, b) => compararNomeEmOrdemNumerica(a.nome, b.nome) || (a.id < b.id ? -1 : 1));
   const tabela = tabelasDoProjeto(p).disjuntoresA;
   const avisos: string[] = [];
   const modulos: ModuloQuadro[] = [];
   let seq = 0;
   const novoId = (): string => `m${++seq}`;
 
-  // Geral à esquerda: corrente total calculada = soma das correntes dos circuitos. Acima de 125 A usa disjuntor de
-  // caixa moldada (regra visível e desativável); geral trifásico com caixa moldada usa 4 polos (3 fases + neutro).
-  const cargaTotal = circuitos.reduce((s, c) => s + totalDoCircuito(c), 0);
+  // Geral à esquerda: corrente total calculada pela carga e pelo tipo de rede de cada circuito (uma, duas ou três fases;
+  // nas monofásicas de 127 V distribuídas em fases, vale a fase mais carregada). Acima de 125 A usa disjuntor de caixa
+  // moldada (regra visível e desativável); geral trifásico com caixa moldada usa 4 polos (3 fases + neutro).
   const tensaoGeral = circuitos.find((c) => c.tensao > 0)?.tensao ?? 127;
-  const ibGeral = tensaoGeral > 0 ? cargaTotal / tensaoGeral : 0;
-  const correnteTotalCalculada = circuitos.reduce((s, c) => s + (c.tensao > 0 ? totalDoCircuito(c) / c.tensao : 0), 0);
+  const ibGeral = correnteGeralDoQuadro(circuitos.map((c) => ({ tensao: c.tensao, potenciaVA: totalDoCircuito(c) })));
+  const correnteTotalCalculada = ibGeral;
   const trifasico = tensaoGeral >= 300 || (circuitos.length > 0 && circuitos.every((c) => c.tensao >= 300));
   const bifasico = circuitos.some((c) => polosPelaTensao(c.tensao) >= 2) || tensaoGeral >= 200;
   if (usarMoldada && correnteTotalCalculada > 125) {
@@ -225,7 +227,7 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
       const cir = p.circuitosEletricos?.[m.circuitoId!];
       return { modulo: m, va: cir ? Math.max(0, totalDoCircuito(cir)) : 0, nome: cir?.nome ?? m.rotulo ?? m.id };
     })
-    .sort((a, b) => b.va - a.va || a.nome.localeCompare(b.nome) || (a.modulo.id < b.modulo.id ? -1 : 1));
+    .sort((a, b) => b.va - a.va || compararNomeEmOrdemNumerica(a.nome, b.nome) || (a.modulo.id < b.modulo.id ? -1 : 1));
   for (const { modulo, va } of disjuntoresComCircuito) {
     const fase = (['R', 'S', 'T'] as const).reduce((menor, f) => (carga[f] < carga[menor] ? f : menor), 'R');
     modulo.fase = fase;

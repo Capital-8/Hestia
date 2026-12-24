@@ -6,7 +6,7 @@ import { buildTriBvh, raycastTriBvh, type TriBvh } from '../model3d/triBvh.ts';
 import { ModelScene, type EixoDeRede, type VetoresDaCena } from '../model3d/scene3d.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { silhuetas, cameraDoQuadro, paraPapel, recortaSegmento, parametrosDaCameraVista3d } from './vista3dCamera.ts';
-import { CATEGORIAS_DO_EDIFICIO, TINTA, acrescentarRedes, eixosDasRedes, ehDeRede, emPranchaHidrossanitaria, redesDaCenaVista3d, temInstalacoes } from './vista3dRedes.ts';
+import { CATEGORIAS_DO_EDIFICIO, TINTA, acrescentarRedes, eixosDasRedes, ehDeRede, emPranchaDeInstalacoes, redesDaCenaVista3d, temInstalacoes } from './vista3dRedes.ts';
 
 /**
  * Vista 3D vetorial na prancha (decisão 0040). Usa a MESMA montagem da aba 3D (`ModelScene`) e a MESMA câmera
@@ -199,7 +199,7 @@ export function liberarCenaVetorial(cena: CenaVetorial | null): void {
 /** Monta uma cena própria (sem provedor) e devolve só a geometria vetorial. */
 export function construirVetoresVista3d(p: Project, isometrico = false): VetoresDaCena | null {
   const vista = view3dOf(p);
-  // Isométrico das instalações: na prancha hidrossanitária, com tubos/aparelhos no projeto, a vista mostra a rede em primeiro plano; o edifício
+  // Isométrico das instalações: numa prancha de instalações, com tubos/aparelhos no projeto, a vista mostra a rede em primeiro plano; o edifício
   // (paredes, pisos, lajes, esquadrias) sai da frente para não esconder a tubulação atrás das paredes.
   let overrides = vista.overrides;
   if (isometrico && temInstalacoes(p)) {
@@ -378,7 +378,7 @@ export function vista3dPartsDeVetores(vetores: VetoresDaCena, p: Project, vp: Sh
 }
 
 export { parametrosDaCameraVista3d } from './vista3dCamera.ts';
-export { acrescentarRedes, emPranchaHidrossanitaria, redesDaCenaVista3d, type RedeNoPapel } from './vista3dRedes.ts';
+export { acrescentarRedes, emPranchaDeInstalacoes, redesDaCenaVista3d, type RedeNoPapel } from './vista3dRedes.ts';
 
 /**
  * Partes da vista 3D para a prancha: caminhos vetoriais em mm de papel, já recortados ao quadro. Sem modelo, devolve
@@ -386,7 +386,7 @@ export { acrescentarRedes, emPranchaHidrossanitaria, redesDaCenaVista3d, type Re
  */
 export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   if (vp.view.kind !== '3d') return emptyParts();
-  const cena = cenaDe(p, emPranchaHidrossanitaria(p, vp.id));
+  const cena = cenaDe(p, emPranchaDeInstalacoes(p, vp.id));
   if (!cena) return emptyParts();
   return acrescentarRedes(segmentosParaParts(segmentosDeCenaVista3d(cena, p, vp)), redesDaCenaVista3d(cena, p, vp), vp);
 }

@@ -51,10 +51,22 @@ export function textWidthMm(text: string, sizeMm: number): number {
   return (em / 1000) * sizeMm;
 }
 
+/** Setas e símbolos fora do WinAnsi viram forma ASCII legível (nunca uma interrogação no lugar da seta). */
+const SUBSTITUTOS_ASCII: Readonly<Record<string, string>> = {
+  '→': '->', '←': '<-', '↑': '^', '↓': 'v',
+  '↗': '^>', '↖': '^<', '↘': 'v>', '↙': 'v<',
+  '✓': 'ok', '✗': 'x',
+};
+
 /** Texto como string de PDF entre parênteses, com os caracteres escapados e em WinAnsi. */
 export function pdfString(text: string): string {
   let out = '(';
   for (const ch of text) {
+    const sub = SUBSTITUTOS_ASCII[ch];
+    if (sub !== undefined) {
+      for (const c of sub) out += c;
+      continue;
+    }
     const code = winAnsiCode(ch);
     if (ch === '(' || ch === ')' || ch === '\\') out += `\\${ch}`;
     else if (code >= 0x20 && code <= 0x7e) out += String.fromCharCode(code);

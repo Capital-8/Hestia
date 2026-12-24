@@ -3,6 +3,7 @@ import {
   dimensionarProjeto,
   linhasQuantitativoPreventivoCompleto,
   listarOpcoesQuadroDeCargas,
+  montarDiagramaUnifilar,
   montarQuadroDeCargas,
   quantitativosEletricosDoProjeto,
   quantitativosHidraulicosDoProjeto,
@@ -11,6 +12,7 @@ import {
 } from '@hestia/engine';
 import {
   CAMPOS_ESPECIFICACAO,
+  correnteGeralDoQuadro,
   FONTE_CHAMADA_MM,
   RAIO_CHAMADA_MM,
   FAMILIA_PISO_ANTIDERRAPANTE,
@@ -126,6 +128,14 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
       ],
     };
   });
+  const diagrama = montarDiagramaUnifilar(p, quadroId);
+  const geral = diagrama.alimentacao.disjuntorGeralA;
+  const correnteA = correnteGeralDoQuadro(quadro.linhas.map((l) => ({ tensao: l.tensao, potenciaVA: l.potenciaVA })));
+  const moduloQuadro = quadroId === null ? undefined : p.elements[quadroId];
+  const fases = moduloQuadro?.kind === 'component' ? (moduloQuadro.modulos ?? []).filter((m) => m.fase !== undefined) : [];
+  const contagemFase = { R: 0, S: 0, T: 0 } as Record<string, number>;
+  for (const m of fases) if (m.fase !== undefined) contagemFase[m.fase] = (contagemFase[m.fase] ?? 0) + 1;
+  const fasesTexto = fases.length > 0 ? `R ${contagemFase.R} · S ${contagemFase.S} · T ${contagemFase.T}` : (diagrama.alimentacao.tensoesV.join(' / ') || '—');
   linhas.push({
     forte: true,
     celulas: [
@@ -140,6 +150,14 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
       { texto: '' },
     ],
   });
+  const linhaResumo = (rotulo: string, valor: string): void => {
+    linhas.push({ celulas: [{ texto: rotulo }, { texto: valor }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }] });
+  };
+  linhaResumo('Geral', geral === null ? '—' : `${numero(p, geral, 0)} A`);
+  linhaResumo('Demanda', `${numero(p, quadro.totalVA, 0)} VA`);
+  linhaResumo('Fases', fasesTexto);
+  linhaResumo('Balanceamento', fases.length > 0 ? `R ${contagemFase.R} · S ${contagemFase.S} · T ${contagemFase.T}` : '—');
+  linhaResumo('Corrente', correnteA === null ? '—' : `${numero(p, correnteA, 1)} A`);
   return {
     titulo: `${tituloDe(view, lang)} — ${quadro.nome}`,
     colunas: [
@@ -153,7 +171,7 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
       t(lang, 'rn_col_breaker'),
       t(lang, 'rn_col_drop'),
     ],
-    larguras: [16, 58, 16, 14, 26, 26, 28, 26, 20],
+    larguras: [22, 54, 16, 12, 26, 24, 26, 26, 24],
     linhas,
     larguraMm: 230,
   };
@@ -186,6 +204,16 @@ function linhasQuantitativoEletrico(q: QuantitativosEletricos, p: Project, lang:
   for (const c of q.circuitos) {
     const pontos = c.pontos.tomadas + c.pontos.interruptores + c.pontos.luminarias + c.pontos.outros;
     add(c.nome, 'Potência', `${c.rotuloTipo}, ${pontos} ponto(s)`, pontos, c.totalVA, 'VA');
+  }
+  for (const c of q.cabos ?? []) {
+    // units-ok: seção do condutor em mm² e comprimento em metros (grandezas do projeto)
+    add('Projeto', 'Cabo', `${numero(p, c.secaoMm2, c.secaoMm2 % 1 === 0 ? 0 : 1)} mm² ${c.corNome}`, c.condutores, c.comprimentoComSobraM, 'm');
+  }
+  for (const qm of q.materiaisQuadros ?? []) {
+    for (const m of qm.itens) {
+      const diferencial = m.tipo === 'DR2P' || m.tipo === 'DR4P' || m.tipo === 'DPS';
+      add(qm.quadroNome, diferencial ? 'Diferencial' : 'Disjuntor', `${m.tipo} ${numero(p, m.corrente, 0)} A`, m.quantidade, null, null);
+    }
   }
   return linhas.filter((l) => l.celulas[3]?.texto !== '0');
 }
@@ -231,7 +259,7 @@ function conteudoMepTable(p: Project, view: Extract<SheetViewSource, { kind: 'me
         celulas: [
           { texto: l.numero === undefined ? '' : String(l.numero) },
           { texto: l.rotulo },
-          { texto: l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : nomeDoTipoPreventivo(p, l.familiaId, l.tipoId, lang) },
+          { texto: l.unidade === 'm' || l.tipoId === 'combinacao' || /^dn\d+$/i.test(l.tipoId) ? '' : nomeDoTipoPreventivo(p, l.familiaId, l.tipoId, lang) },
           {
             texto: l.unidade === 'm'
               ? `${numero(p, l.quantidade, 1)} m`
@@ -311,7 +339,10 @@ function conteudoLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mep
   const incendioTodos = itensLegendaIncendioDaVista(p, view.levelId, lang);
   const mostrarEletrica = view.part !== 'fire';
   const mostrarIncendio = view.part !== 'electrical';
-  const itens = mostrarEletrica ? todosEletricos : [];
+  const soEletrica = view.part === 'electrical'
+    ? todosEletricos.filter((i) => !i.familiaId.startsWith('sistema:') && !i.familiaId.startsWith('fam_inc_'))
+    : todosEletricos;
+  const itens = mostrarEletrica ? soEletrica : [];
   const incendio = mostrarIncendio ? incendioTodos.filter((i) => i.placa === undefined) : [];
   const placas = mostrarIncendio ? incendioTodos.filter((i) => i.placa !== undefined) : [];
   const linhas: LinhaLegenda[] = [];
@@ -497,7 +528,12 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
 }
 
 /** Rótulo da linha da legenda no idioma pedido, com o nome traduzido do desenho e a altura das variantes usadas. */
-function rotuloDaLegenda(p: Project, item: { familiaId: string; rotulo: string; chave?: string; variante?: string; alturaMm?: number; alturasMm?: number[] }, lang: Lang): string {
+function rotuloDaLegenda(p: Project, item: { familiaId: string; rotulo: string; chave?: string; variante?: string; alturaMm?: number; alturasMm?: number[]; dnMm?: number }, lang: Lang): string {
+  if (item.dnMm !== undefined) return t(lang, 'rn_sheet_conduit_dn', { dn: String(item.dnMm) });
+  if (item.chave === 'condutor_fase') return t(lang, 'rn_sheet_cond_phase');
+  if (item.chave === 'condutor_neutro') return t(lang, 'rn_sheet_cond_neutral');
+  if (item.chave === 'condutor_terra') return t(lang, 'rn_sheet_cond_ground');
+  if (item.chave === 'condutor_retorno') return t(lang, 'rn_sheet_cond_return');
   const nome = nomeSimboloEletrico(lang, item.chave ?? item.familiaId, item.rotulo);
   const alturas = item.alturasMm ?? (item.alturaMm === undefined ? [] : [item.alturaMm]);
   if (item.variante !== undefined && alturas.length > 0) {

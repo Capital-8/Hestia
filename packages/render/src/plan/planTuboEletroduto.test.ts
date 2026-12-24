@@ -144,8 +144,8 @@ describe('legenda elétrica dos eletrodutos', () => {
     peca(p, 'piso', ELETRICO, { ...H, y: 1, z: 0 }, { L: 2000 });
     peca(p, 'teto', ELETRICO, { ...H, y: 3, z: 2.8 }, { L: 2000 });
     const itens = legendaDaVista(p, 'lv_0');
-    expect(itens.map((i) => i.rotulo)).toEqual(['Eletroduto no teto ou parede', 'Eletroduto no piso']);
-    expect(itens.map((i) => i.linha)).toEqual(['continua', 'tracejada']);
+    expect(itens.map((i) => i.rotulo)).toEqual(['Eletroduto no teto ou parede', 'Eletroduto no piso', 'Eletroduto DN 20']);
+    expect(itens.map((i) => i.linha)).toEqual(['continua', 'tracejada', 'continua']);
   });
 
   it('tubo de água no piso não ganha as linhas do eletroduto', () => {
@@ -201,7 +201,7 @@ describe('fluidez do eletroduto no piso: 500 trechos', () => {
     // Legenda: um cálculo para 500 trechos; 60 quadros em cache.
     zerarEstatisticasLegendaEletrica();
     const itens = legendaDaVista(s.project, 'lv_0');
-    expect(itens.map((i) => i.rotulo)).toEqual(['Eletroduto no teto ou parede', 'Eletroduto no piso']);
+    expect(itens.map((i) => i.rotulo)).toEqual(['Eletroduto no teto ou parede', 'Eletroduto no piso', 'Eletroduto DN 20']);
     expect(estatisticasLegendaEletrica()).toEqual({ calculos: 1, acertos: 0 });
     const tLeg = performance.now();
     for (let i = 0; i < 60; i++) expect(legendaDaVista(s.project, 'lv_0')).toBe(itens);

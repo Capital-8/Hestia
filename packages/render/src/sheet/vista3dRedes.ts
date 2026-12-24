@@ -26,12 +26,16 @@ export function temInstalacoes(p: Project): boolean {
   });
 }
 
-/** A vista está numa prancha hidrossanitária (pela disciplina da prancha ou por uma planta dessa disciplina nela)? */
-export function emPranchaHidrossanitaria(p: Project, viewportId: Id): boolean {
+/** A vista 3D está numa prancha de instalações (pela disciplina da prancha ou por uma planta MEP nela)? */
+export function emPranchaDeInstalacoes(p: Project, viewportId: Id): boolean {
   const s = projectSheets(p).find((x) => x.viewports.some((v) => v.id === viewportId));
   if (!s) return false;
-  if (/hidr|sanit|plumb|fontan/i.test(s.discipline ?? '')) return true;
-  return s.viewports.some((v) => v.view.kind === 'plan' && planOf(p, v.view.levelId, v.view.planId).discipline === 'hidrossanitario');
+  if (/hidr|sanit|plumb|fontan|eletr|electr|prevent|inc[êe]nd|fire|mep|instal|hvac|clima|g[áa]s/i.test(s.discipline ?? '')) return true;
+  return s.viewports.some((v) => {
+    if (v.view.kind !== 'plan') return false;
+    const d = planOf(p, v.view.levelId, v.view.planId).discipline;
+    return d !== 'arquitetura' && d !== 'estrutura';
+  });
 }
 
 const CATEGORIAS_DE_REDE = new Set(['tubulacao', 'eletroduto', 'conexao_tubo']);

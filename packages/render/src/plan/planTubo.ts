@@ -65,6 +65,8 @@ export interface OpcoesTubo {
   penaRede?: Espessura & { color?: string };
   /** Projeto da vista (para a geometria compartilhada das conexões); ausente = só tubos pelo caminho de corpos. */
   projeto?: Project;
+  /** Trecho secundário de um percurso já anotado: não repete o rótulo do tubo (um por percurso). */
+  semEtiquetaTubo?: boolean;
 }
 
 type Forma =
@@ -247,7 +249,7 @@ function chaveDoTubo(c: Component, theme: PlanTheme, detalhe: DetalhePlanta, som
   return [
     theme.inkSoft, theme.bg, detalhe, sombreado ? 1 : 0, aramado ? 1 : 0,
     opc.zoom ?? '', opc.rotulo === true ? 1 : 0, opc.prumadaRotulada ? 1 : 0, opc.escala ?? '', opc.sistema ?? '',
-    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio,
+    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio, opc.semEtiquetaTubo === true ? 1 : 0,
     c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValoresDoTubo(c.values), idDosValoresDoTubo(c.ligacoes),
   ].join('|');
 }
@@ -468,11 +470,13 @@ export function tuboNaPlanta(
     }
   }
   const etiquetasLigadas = opc.etiquetas !== undefined && algumaEtiquetaLigada(opc.etiquetas) && opc.escala !== undefined;
-  if (etiquetasLigadas) {
-    labels.push(...etiquetasDoTubo(c, partes, opc));
-  } else if (opc.rotulo) {
-    const rot = rotuloDoTubo(c, partes);
-    if (rot) labels.push(rot);
+  if (opc.semEtiquetaTubo !== true) {
+    if (etiquetasLigadas) {
+      labels.push(...etiquetasDoTubo(c, partes, opc));
+    } else if (opc.rotulo) {
+      const rot = rotuloDoTubo(c, partes);
+      if (rot) labels.push(rot);
+    }
   }
   const resultado: ResultadoTuboPlanta = { fills, strokes, labels, limiares };
   const porChave = guardado && guardado.res === res ? guardado.porChave : new Map<string, ResultadoTuboPlanta>();

@@ -135,6 +135,8 @@ export interface OpcoesPlantaPrancha {
   semLoteEMarcas?: boolean;
   /** Mostra os nomes dos ambientes mesmo quando a disciplina os apaga/meio-tom. */
   exibirNomesAmbientes?: boolean;
+  /** Esconde só as linhas de corte. */
+  semMarcasSecao?: boolean;
 }
 
 export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>, opcoes?: OpcoesPlantaPrancha): ViewportParts {
@@ -200,6 +202,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     selection: [],
     hover: null,
     preview: [],
+    ...(opcoes?.semMarcasSecao ? { sectionMarks: false } : {}),
     inference: null,
     showGrid: false,
     lang,

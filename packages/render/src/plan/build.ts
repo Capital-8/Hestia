@@ -502,7 +502,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
           if (view?.hidden.has(id) === true || input.hidden?.has(id) || input.revealed?.has(id)) continue;
           rotularOcultos.add(id);
         }
-      } else if (disciplinaDaPlanta === 'eletrico') {
+      } else if (disciplinaDaPlanta === 'eletrico' || disciplinaDaPlanta === 'preventivo') {
         for (const id of input.halftone ?? []) {
           const e = p.elements[id];
           if (e?.kind !== 'room' || view?.hidden.has(id) === true || input.hidden?.has(id) || input.revealed?.has(id)) continue;

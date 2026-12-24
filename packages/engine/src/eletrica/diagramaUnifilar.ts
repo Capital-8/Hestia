@@ -1,4 +1,4 @@
-import { consultarCircuitos, isComponent, secaoSugeridaPorCorrenteA, type Id, type ModuloQuadro, type Project, type TipoCircuito } from '@hestia/model';
+import { CORRENTES_CAIXA_MOLDADA, consultarCircuitos, correnteGeralDoQuadro, isComponent, secaoSugeridaPorCorrenteA, tabelasDoProjeto, type Id, type ModuloQuadro, type Project, type TipoCircuito } from '@hestia/model';
 import { dimensionarProjeto, type SituacaoDimensionamento } from './dimensionamento.ts';
 import { montarQuadroDeCargas } from './quadroDeCargas.ts';
 
@@ -48,8 +48,12 @@ export interface CircuitoDoDiagramaUnifilar {
 export interface AlimentacaoDoDiagramaUnifilar {
   /** Tensões dos circuitos, sem repetição, na ordem do quadro (vazio quando o quadro não tem circuito). */
   tensoesV: number[];
-  /** Disjuntor geral declarado na instância do quadro; `null` quando não há valor. */
+  /** Disjuntor geral MOSTRADO: montado no quadro, depois declarado; só sem nenhum deles, o calculado como sugestão. */
   disjuntorGeralA: number | null;
+  /** Verdadeiro só quando o desenho usa o geral calculado como sugestão (não há módulo nem valor declarado). */
+  disjuntorGeralSugerido: boolean;
+  /** Avisos de coerência entre o montado e a carga; não alteram o desenho. */
+  avisos: string[];
   /** Há proteção diferencial na montagem do quadro ou declarada na instância (`dr` verdadeiro). */
   dr: boolean;
   /** Há protetor contra surto na montagem do quadro ou declarado na instância (`dps` verdadeiro). */
@@ -165,6 +169,24 @@ function geralDosModulos(modulos: readonly ModuloQuadro[]): number | null {
   return g && Number.isFinite(g.corrente) && g.corrente > 0 ? g.corrente : null;
 }
 
+/** Margem mínima (fração do calculado) para o geral montado ser considerado acima da carga no aviso. */
+const FOLGA_AVISO_GERAL = 0.2;
+
+/**
+ * Geral sugerido pela carga do próprio quadro (mesma conta da auto-montagem, por tipo de rede e fase mais carregada).
+ * Acima de 125 A passa à lista de caixa moldada; abaixo, à tabela de disjuntores do projeto. `null` sem carga ou tensão.
+ */
+function geralPelaCargaDoQuadro(p: Project, quadro: { linhas: { tensao: number; potenciaVA: number }[]; totalVA: number }): number | null {
+  const ib = correnteGeralDoQuadro(quadro.linhas.map((l) => ({ tensao: l.tensao, potenciaVA: l.potenciaVA })));
+  if (!(ib > 0)) return null;
+  if (ib > 125) {
+    const lista = [...CORRENTES_CAIXA_MOLDADA].sort((a, b) => a - b);
+    return lista.find((x) => x >= ib - 1e-9) ?? lista[lista.length - 1] ?? null;
+  }
+  const lista = [...tabelasDoProjeto(p).disjuntoresA].filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+  return lista.find((x) => x >= ib - 1e-9) ?? lista[lista.length - 1] ?? null;
+}
+
 /**
  * Diagrama unifilar de um quadro (`quadroId`) ou do quadro virtual "Sem quadro" (`null`). Só lê: não altera o projeto e
  * não lança. Circuito com quadro inexistente conta em "Sem quadro", como no quadro de cargas.
@@ -196,7 +218,17 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
     const tensao = numeroDeclarado(valores, CHAVES_TENSAO);
     if (tensao !== null) tensoesV.push(tensao);
   }
-  const geralA = geralDosModulos(modulos) ?? numeroDeclarado(valores, CHAVES_GERAL);
+  const geralDoModulo = geralDosModulos(modulos);
+  const geralDeclaradoA = numeroDeclarado(valores, CHAVES_GERAL);
+  const geralCalculado = geralPelaCargaDoQuadro(p, quadro);
+  // O desenho só mostra peça que existe: o geral da montagem manda; sem módulo, vale o declarado; só sem nenhum dos
+  // dois aparece o calculado, marcado como sugestão. O aviso compara o montado com a carga sem trocar o desenho.
+  const disjuntorGeralSugerido = geralDoModulo === null && geralDeclaradoA === null && geralCalculado !== null;
+  const geralA = geralDoModulo ?? geralDeclaradoA ?? (disjuntorGeralSugerido ? geralCalculado : null);
+  const avisos: string[] = [];
+  if (geralDoModulo !== null && geralCalculado !== null && geralCalculado > 0 && geralDoModulo > geralCalculado * (1 + FOLGA_AVISO_GERAL) + 1e-9) {
+    avisos.push(`O disjuntor geral montado de ${geralDoModulo} A está muito acima do calculado pela carga do quadro (${geralCalculado} A).`);
+  }
   const drModulo = modulos.find((m) => TIPOS_DR.has(m.tipo));
   const dpsModulo = modulos.find((m) => m.tipo === 'DPS');
   const dr = drModulo !== undefined || declarado(valores, CHAVES_DR);
@@ -211,7 +243,8 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
   const dpsCorrenteA = correnteDoModulo(dpsModulo) ?? numeroPositivoDeclarado(valores, CHAVES_DPS_CORRENTE);
   const dpsCapacidadeInterrupcaoKa = numeroDoModulo(dpsModulo, ['capacidadeInterrupcaoKa', 'capacidadeKa', 'capacidadeInterrupcao', 'grandezaKa'])
     ?? numeroPositivoDeclarado(valores, CHAVES_DPS_CAPACIDADE);
-  const temDadosAlimentacao = modulos.length > 0 || geralA !== null;
+  const temGeralReal = geralDoModulo !== null || geralDeclaradoA !== null;
+  const temDadosAlimentacao = modulos.length > 0 || temGeralReal;
   const correnteGeral = Math.max(
     16,
     geralA ?? 0,
@@ -226,6 +259,8 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
     alimentacao: {
       tensoesV,
       disjuntorGeralA: geralA,
+      disjuntorGeralSugerido,
+      avisos,
       dr,
       dps,
       secaoMm2,

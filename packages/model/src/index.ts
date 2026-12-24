@@ -258,6 +258,8 @@ export * from './moduloDinPotenciaDados.ts';
 export * from './moduloDinPotenciaMontagem.ts';
 export * from './moduloDinPotenciaCatalogo.ts';
 export * from './quadroMontagem.ts';
+export * from './correnteQuadro.ts';
+export * from './ordemNatural.ts';
 export * from './quadroMontagemVista.ts';
 export * from './quadroMontagemAuto.ts';
 export * from './quadroPorta.ts';

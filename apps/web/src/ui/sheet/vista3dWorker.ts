@@ -16,7 +16,7 @@ import {
   construirVetoresVista3d,
   redesDaCenaVista3d,
   type RedeNoPapel,
-  emPranchaHidrossanitaria,
+  emPranchaDeInstalacoes,
   liberarCenaVetorial,
   prepararCenaVetorial,
   segmentosDeCenaVista3d,
@@ -104,7 +104,7 @@ function instalarServidorVista3d(): void {
       const transfer: Transferable[] = [];
       for (const vp of pedido.viewports) {
         if (pedido.id < ultimoId) return;
-        const cena = cenaPara(ultimoProjeto, emPranchaHidrossanitaria(ultimoProjeto, vp.id));
+        const cena = cenaPara(ultimoProjeto, emPranchaDeInstalacoes(ultimoProjeto, vp.id));
         const segs = cena ? segmentosDeCenaVista3d(cena, ultimoProjeto, vp) : new Float32Array(0);
         const redes = cena ? redesDaCenaVista3d(cena, ultimoProjeto, vp) : [];
         itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), segs, redes });

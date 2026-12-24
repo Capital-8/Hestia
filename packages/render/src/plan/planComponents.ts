@@ -22,6 +22,7 @@ import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivo
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
 import { chamadaPreventivoEmPlanta, colecaoDeBaloes, posicionarBaloesDasChamadas, registrarBalaoDePlaca, registrarBalaoPreventivo } from './planChamadasPreventivo.ts';
 import { aplicarPenaDasRedes, ehDeInstalacao, sistemaPorElemento, temaDasRedes } from './planComponentsRedes.ts';
+import { trechosSemRotuloDoPercurso } from './planTubosPercursos.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
 const COTA_AEREO_M = 1.1;
@@ -389,6 +390,10 @@ export function componentsPlanOps(
   const rotulosDePrumada: EtiquetaMep[] = [], chamadas: LinhaDeChamada[] = [];
   // Sem etiquetas ligadas as peças só precisam de caixa quando há prumada a rotular.
   const medirPecas = ligadas || Object.values(p.elements).some((e) => e.kind === 'component' && e.levelId === levelId && ehPrumadaDoComponente(p, e));
+  const semRotuloDoPercurso = trechosSemRotuloDoPercurso(p, levelId, hidden);
+  // Etiquetas de tubo ligadas pelo usuário nas configurações do projeto são escolha dele: não ficam escondidas pelo
+  // resumo por percurso.
+  const etiquetasEscolhidas = p.settings?.etiquetasMep !== undefined && (p.settings.etiquetasMep.tuboDn || p.settings.etiquetasMep.tuboCota || p.settings.etiquetasMep.tuboDeclividade || p.settings.etiquetasMep.tuboSistema);
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     const familia = p.componentFamilies?.[e.familyId];
@@ -420,7 +425,10 @@ export function componentsPlanOps(
       }
       const dominioEl = dominioDoComponente(p, e);
       const sistemaEl = sistemas?.get(e.id) ?? (dominioEl ? SIGLA_DO_DOMINIO[dominioEl] ?? dominioEl : undefined);
-      const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemaEl, prumadaRotulada: prumada } : tubo;
+      const semEtiquetaTubo = semRotuloDoPercurso.has(e.id) && !etiquetasEscolhidas;
+      const opc: OpcoesTubo = ligadas
+        ? { ...tubo, sink: etq, sistema: sistemaEl, prumadaRotulada: prumada, ...(semEtiquetaTubo ? { semEtiquetaTubo } : {}) }
+        : semEtiquetaTubo ? { ...tubo, semEtiquetaTubo } : tubo;
       const inicioFills = fills.length;
       const inicioAereos = aereos.length;
       const inicioStrokes = strokes.length;

@@ -1,4 +1,5 @@
 import type { Component, Project } from '../../types.ts';
+import { planOf } from '../../planView.ts';
 import { varianteDeTipo } from '../../conjuntosSimbolos.ts';
 import { classeDoComponenteEletroduto, ehEletrodutoEletrico } from '../../eletrodutoPlanta.ts';
 import { SISTEMAS_PADRAO } from '../../sistemasPadrao.ts';
@@ -34,6 +35,8 @@ export interface ItemLegendaEletrica {
   linha?: 'continua' | 'tracejada';
   /** Cor do sistema hidrossanitário / de ar (linha da legenda na cor do sistema); ausente nas linhas elétricas. */
   cor?: string;
+  /** Diâmetro nominal (mm) da linha de eletroduto; ausente nas demais linhas. */
+  dnMm?: number;
 }
 
 /** Linha da legenda com a descrição montada a partir do rótulo. */
@@ -120,6 +123,18 @@ export function varianteDeTipoLegenda(familiaId: string, tipoId: string | null |
 }
 
 /** Altura de instalação efetiva (mm) do componente: instância → tipo → parâmetro padrão da família. */
+function dnDaInstancia(p: Project, c: Component): number | null {
+  const direto = c.values?.DN;
+  if (typeof direto === 'number' && Number.isFinite(direto) && direto > 0) return Math.round(direto);
+  const familia = p.componentFamilies?.[c.familyId];
+  const tipoId = c.typeId ?? familia?.tipoPadrao;
+  if (tipoId === undefined) return null;
+  const doTipo = familia?.tipos.find((t) => t.id === tipoId)?.valores?.DN;
+  if (typeof doTipo === 'number' && Number.isFinite(doTipo) && doTipo > 0) return Math.round(doTipo);
+  const m = /^dn(\d+)$/i.exec(tipoId);
+  return m ? Number(m[1]) : null;
+}
+
 function alturaInstalacaoMm(p: Project, c: Component): number | undefined {
   if (!/^fam_tomada_(2p_t|dupla|especifica)$/.test(c.familyId)) return undefined;
   const familia = p.componentFamilies?.[c.familyId];
@@ -243,15 +258,31 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
   const nomesDeFamilia = new Map<string, string>();
   let temEletrodutoTetoParede = false;
   let temEletrodutoPiso = false;
+  let temEletricoNaVista = false;
   const dominiosUsados = new Set<string>();
+  const diametersDeEletroduto = new Set<number>();
+  const temCircuitoEletrico = Object.keys(p.circuitosEletricos ?? {}).length > 0;
+  // Planta de outra disciplina (hidráulica, incêndio, arquitetura…) não desenha condutores elétricos, mesmo que o
+  // pavimento tenha componentes elétricos no modelo.
+  const disciplinaDaPlanta = levelId !== undefined && planId !== undefined ? planOf(p, levelId, planId).discipline : undefined;
+  const vistaPodeDesenharEletrico = disciplinaDaPlanta === undefined || disciplinaDaPlanta === 'eletrico';
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component') continue;
     if (levelId !== undefined && e.levelId !== levelId) continue;
     const familia = p.componentFamilies?.[e.familyId];
     if (familia?.nome) nomesDeFamilia.set(e.familyId, familia.nome);
+    if (
+      vistaPodeDesenharEletrico &&
+      familia?.disciplina === 'eletrico' &&
+      !/^fam_inc_/.test(familia.id)
+    ) temEletricoNaVista = true;
     const dominio = familia?.ligacoes?.find((l) => l.dominio)?.dominio;
     if (dominio) dominiosUsados.add(dominio);
-    const classeEletroduto = classeDoComponenteEletroduto(e, familia);
+    const classeEletroduto = vistaPodeDesenharEletrico ? classeDoComponenteEletroduto(e, familia) : null;
+    if (classeEletroduto !== null) {
+      const dn = dnDaInstancia(p, e);
+      if (dn !== null) diametersDeEletroduto.add(dn);
+    }
     if (classeEletroduto === 'piso') temEletrodutoPiso = true;
     else if (classeEletroduto === 'continuo') temEletrodutoTetoParede = true;
     else if (classeEletroduto === 'misto') {
@@ -285,6 +316,23 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
   const eletrodutos: ItemLegendaEletrica[] = [];
   if (temEletrodutoTetoParede) eletrodutos.push(ITEM_ELETRODUTO_TETO_PAREDE);
   if (temEletrodutoPiso) eletrodutos.push(ITEM_ELETRODUTO_PISO);
+  const diâmetros: ItemLegendaEletrica[] = [...diametersDeEletroduto].sort((a, b) => a - b).map((dn) => ({
+    familiaId: `eletroduto_dn:${dn}`,
+    rotulo: `Eletroduto DN ${dn}`,
+    simbolo: 'ELE',
+    descricao: `Eletroduto DN ${dn} de instalação elétrica embutida`,
+    chave: 'eletroduto_dn',
+    linha: 'continua',
+    dnMm: dn,
+  }));
+  const condutores: ItemLegendaEletrica[] = temCircuitoEletrico && temEletricoNaVista
+    ? [
+      { familiaId: 'condutor_fase', rotulo: 'Fase', simbolo: 'F', descricao: 'Condutor de fase', chave: 'condutor_fase', linha: 'continua', cor: '#c62828' },
+      { familiaId: 'condutor_neutro', rotulo: 'Neutro', simbolo: 'N', descricao: 'Condutor neutro', chave: 'condutor_neutro', linha: 'continua', cor: '#1565c0' },
+      { familiaId: 'condutor_terra', rotulo: 'Terra', simbolo: 'T', descricao: 'Condutor de proteção (terra)', chave: 'condutor_terra', linha: 'continua', cor: '#2e7d32' },
+      { familiaId: 'condutor_retorno', rotulo: 'Retorno', simbolo: 'R', descricao: 'Condutor de retorno', chave: 'condutor_retorno', linha: 'continua', cor: '#8a5a00' },
+    ]
+    : [];
   const extras: ItemLegendaEletrica[] = [];
   let n = 0;
   for (const familiaId of [...usos.keys()].sort()) {
@@ -318,7 +366,7 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
       cor: sistema.cor,
     });
   }
-  const itens = [...fixas, ...eletrodutos, ...hidrossanitarios, ...extras];
+  const itens = [...fixas, ...eletrodutos, ...diâmetros, ...condutores, ...hidrossanitarios, ...extras];
   porChave.set(chave, { familias: p.componentFamilies, itens });
   return itens;
 }

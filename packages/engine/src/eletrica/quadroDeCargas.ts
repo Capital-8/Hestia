@@ -1,4 +1,4 @@
-import { consultarCircuitos, isComponent, listarQuadros, ROTULO_TIPO_CIRCUITO, type CircuitoConsultado, type Id, type Project } from '@hestia/model';
+import { compararNomeEmOrdemNumerica, consultarCircuitos, isComponent, listarQuadros, ROTULO_TIPO_CIRCUITO, type CircuitoConsultado, type Id, type Project } from '@hestia/model';
 import { comprimentoDoCircuito } from './comprimentoCircuito.ts';
 import { classeDoPonto } from './classeEletrica.ts';
 
@@ -64,7 +64,7 @@ export interface OpcaoQuadroDeCargas {
 export const NOME_SEM_QUADRO = 'Sem quadro';
 const NOME_QUADRO_INEXISTENTE = 'Quadro inexistente';
 
-const ordem = (a: CircuitoConsultado, b: CircuitoConsultado): number => a.nome.localeCompare(b.nome) || (a.id < b.id ? -1 : 1);
+const ordem = (a: CircuitoConsultado, b: CircuitoConsultado): number => compararNomeEmOrdemNumerica(a.nome, b.nome) || (a.id < b.id ? -1 : 1);
 
 /** Quadro do circuito se ele existe no projeto; senão `null` (Sem quadro). */
 function quadroEfetivo(circuito: CircuitoConsultado, ids: ReadonlySet<Id>): Id | null {
