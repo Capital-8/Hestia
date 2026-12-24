@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- visibilidade, tons, apresentação, bloqueio de edição, Hide/Reveal e temporários no mesmo dono. */
 import { efeitosDoFiltro, filtroDaVista, membrosDoSistema } from '@hestia/engine';
-import { apresentacaoDaCategoria, categoriaDoElemento, categoriasPorDisciplina, DEFAULT_DISCIPLINE, disciplineOfElement, planHiddenOf, planOf, podeEditar, tomDaCategoria, type Apresentacao, type Discipline, type GraphicsCategory, type Id, type PlanView, type Project, type Tone, type ViewGraphics, type ViewHiddenTarget, type ViewHidden } from '@hestia/model';
+import { apresentacaoDaCategoria, categoriaDoElemento, categoriasPorDisciplina, DEFAULT_DISCIPLINE, disciplineOfElement, ehCategoriaDeArquitetura, familiaComSimboloDePlanta, familiaDaBiblioteca, isComponent, planHiddenOf, planOf, podeEditar, tomDaCategoria, type Apresentacao, type Discipline, type GraphicsCategory, type Id, type PlanView, type Project, type Tone, type ViewGraphics, type ViewHiddenTarget, type ViewHidden } from '@hestia/model';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
 import { planViewIdDe, visibilityKeyOfFields } from './viewIdentity.ts';
@@ -230,6 +230,8 @@ function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined): Tons
   if (guardado) return guardado;
   const hidden = new Set<Id>();
   const halftone = new Set<Id>();
+  const arquitetura = plano.discipline === 'arquitetura';
+  const loucaComSimbolo = new Map<string, boolean>();
   for (const e of Object.values(p.elements)) {
     const categoria = categoriaDoElemento(e, p);
     if (categoria === null) continue;
@@ -237,7 +239,18 @@ function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined): Tons
     if (disciplina === 'geral') continue;
     const tom = tomDaCategoria(p, plano, categoria, disciplina);
     if (tom === 'hidden') hidden.add(e.id);
-    else if (tom === 'halftone') halftone.add(e.id);
+    else if (tom === 'halftone') {
+      if (arquitetura && isComponent(e)) {
+        let dispensa = loucaComSimbolo.get(e.familyId);
+        if (dispensa === undefined) {
+          const familia = p.componentFamilies?.[e.familyId] ?? familiaDaBiblioteca(e.familyId);
+          dispensa = ehCategoriaDeArquitetura(familia?.categoria) && familiaComSimboloDePlanta(familia);
+          loucaComSimbolo.set(e.familyId, dispensa);
+        }
+        if (dispensa) continue;
+      }
+      halftone.add(e.id);
+    }
   }
   const resultado = { hidden, halftone, apresentacoes };
   cache.plantas.set(chave, resultado);

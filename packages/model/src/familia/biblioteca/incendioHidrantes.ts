@@ -204,7 +204,7 @@ export const FAMILIA_INC_SPRINKLER_PENDENTE: Familia = comMep(
     ligacoes: [ligacaoIncendio('entrada', 'Entrada de incêndio (topo)', 'entrada', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'])],
     simbolos: [
       simboloPlanta([
-        { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'L / 2' },
+        { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'min(L, P) / 2' },
         { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
         { tipo: 'linha', de: ['0', 'P'], ate: ['L', '0'] },
       ]),

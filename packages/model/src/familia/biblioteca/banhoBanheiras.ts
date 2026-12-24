@@ -121,7 +121,10 @@ export const FAMILIA_BANHEIRA_APOIO: Familia = {
     ligacaoPonto('esgoto', 'Saída de esgoto (ralo)', 'esgoto', 'Esgoto primário', 'saida', ['L / 2', 'P / 2', '0'], ['0', '0', '-1'], '40'),
   ],
   simbolos: [
-    simboloComMascara(ovalPlanta('L', 'P'), [{ tipo: 'polilinha', pontos: ovalPlanta('L - 2 * esp', 'P - 2 * esp').map(([x, y]) => [`${x} + esp`, `${y} + esp`] as [string, string]), fechada: true }]),
+    simboloComMascara(ovalPlanta('L', 'P'), [
+      { tipo: 'polilinha', pontos: ovalPlanta('L - 2 * esp', 'P - 2 * esp').map(([x, y]) => [`${x} + esp`, `${y} + esp`] as [string, string]), fechada: true },
+      { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '30' },
+    ]),
   ],
   ifc: { classe: CLASSE },
 };

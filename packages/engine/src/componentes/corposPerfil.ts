@@ -276,17 +276,20 @@ function retanguloPts(largura: number, altura: number): Pt[] {
 function retanguloArredondadoPts(largura: number, altura: number, r: number): Pt[] {
   const hw = largura / 2;
   const hh = altura / 2;
+  // O desenho dos cantos também limita o raio à metade do menor lado, para qualquer família: acima disso o arco viraria
+  // do lado de dentro e cruzaria a própria figura.
+  const raio = Math.min(Math.max(0, r), Math.min(largura, altura) / 2);
   const cantos: [number, number, number][] = [
-    [hw - r, -hh + r, -Math.PI / 2],
-    [hw - r, hh - r, 0],
-    [-hw + r, hh - r, Math.PI / 2],
-    [-hw + r, -hh + r, Math.PI],
+    [hw - raio, -hh + raio, -Math.PI / 2],
+    [hw - raio, hh - raio, 0],
+    [-hw + raio, hh - raio, Math.PI / 2],
+    [-hw + raio, -hh + raio, Math.PI],
   ];
   const pts: Pt[] = [];
   for (const [cx, cy, inicio] of cantos) {
     for (let k = 0; k <= SEGMENTOS_CANTO; k++) {
       const angulo = inicio + (Math.PI / 2) * (k / SEGMENTOS_CANTO);
-      pts.push([cx + r * Math.cos(angulo), cy + r * Math.sin(angulo)]);
+      pts.push([cx + raio * Math.cos(angulo), cy + raio * Math.sin(angulo)]);
     }
   }
   return pts;
