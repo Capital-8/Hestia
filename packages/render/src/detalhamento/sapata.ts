@@ -30,7 +30,7 @@ export function detalharSapata(project: Project, sapataId: string, opcoes: Opcoe
     const principais: DesenhoDetalhe[] = [desenharPlantaSapata(c), desenharCorteSapata(c)];
     const resto: DesenhoDetalhe[] = [];
     resto.push(...desenhosDeDobramento(project, sapataId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma));
-    resto.push(...desenhosDasTabelas(project, sapataId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, undefined, opcoes.escalaGanchos));
+    resto.push(...desenhosDasTabelas(project, sapataId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, c.base.tituloMarca, opcoes.escalaGanchos));
     const linhas = [principais.map(blocoDe), ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
     return { elementoId: sapataId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };

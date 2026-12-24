@@ -46,6 +46,8 @@ export interface DesenhoDetalhe {
   posicao?: { x: number; y: number };
   /** Alças de edição direta (extremidades das negativas na elevação da viga). */
   alcas?: AlcaDetalhe[];
+  /** Detalhe de dobramento de uma barra reta (sem dobra): não vai para a folha automática, que já tem a tabela. */
+  formaReta?: boolean;
 }
 
 /** Tamanho (mm de papel) da composição contínua de um elemento: a unidade posicionável que a prancha distribui. */

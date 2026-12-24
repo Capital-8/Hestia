@@ -265,9 +265,16 @@ export class Pincel {
     const fontMm = opts.fontMm ?? E.texto.corpoMm;
     const lw = this.m(larguraTextoMm(texto, fontMm));
     const at = { x: x + this.m(fontMm * 0.175), y: yMid };
-    this.cresce({ x: x - this.m(fontMm * 0.5), y: yMid - lw / 2 });
-    this.cresce({ x: x + this.m(fontMm * 0.5), y: yMid + lw / 2 });
-    this.caixas.push({ x0: x - this.m(fontMm * 0.5), y0: yMid - lw / 2, x1: x + this.m(fontMm * 0.5), y1: yMid + lw / 2 });
+    // A caixa acompanha a âncora real do rótulo girado (centro em `at`), não o eixo do chamador: senão o lado
+    // direito do texto fica de fora da caixa e é cortado na prancha.
+    const meiaCorda = this.m(fontMm * 0.5);
+    const x0 = at.x - meiaCorda;
+    const x1 = at.x + meiaCorda;
+    const y0 = yMid - lw / 2;
+    const y1 = yMid + lw / 2;
+    this.cresce({ x: x0, y: y0 });
+    this.cresce({ x: x1, y: y1 });
+    this.caixas.push({ x0, y0, x1, y1 });
     this.labels.push({
       at,
       text: texto,
@@ -282,17 +289,27 @@ export class Pincel {
   textoGirado(c: Vec2, graus: number, texto: string, opts: { fontMm?: number; cor?: string } = {}): void {
     const fontMm = opts.fontMm ?? E.texto.corpoMm;
     const r = (graus * Math.PI) / 180;
-    const w = this.m(larguraTextoMm(texto, fontMm)) / 2;
-    const h = this.m(fontMm) / 2;
+    const comprimento = this.m(larguraTextoMm(texto, fontMm));
+    const w = comprimento / 2;
+    const h = this.m(fontMm * 0.5);
     const dx = Math.abs(Math.cos(r)) * w + Math.abs(Math.sin(r)) * h;
     const dy = Math.abs(Math.sin(r)) * w + Math.abs(Math.cos(r)) * h;
-    this.cresce({ x: c.x - dx, y: c.y - dy });
-    this.cresce({ x: c.x + dx, y: c.y + dy });
     // Mesma ancoragem do texto vertical: a meio caminho entre o centro (tela) e a linha de base (folha).
     const d = this.m(fontMm * 0.175);
-    this.caixas.push({ x0: c.x - dx, y0: c.y - dy, x1: c.x + dx, y1: c.y + dy });
+    const at = { x: c.x + Math.sin(r) * d, y: c.y - Math.cos(r) * d };
+    // Caixa centrada na âncora real (rotacionada), cobrindo também a caixa de linha de base do texto horizontal.
+    const caixa = { x0: at.x - dx, y0: at.y - dy, x1: at.x + dx, y1: at.y + dy };
+    if (Math.abs(Math.sin(r)) < 1e-6) {
+      caixa.x0 = Math.min(caixa.x0, at.x - w);
+      caixa.x1 = Math.max(caixa.x1, at.x + w);
+      caixa.y0 = Math.min(caixa.y0, at.y);
+      caixa.y1 = Math.max(caixa.y1, at.y + this.m(fontMm * 0.8 * texto.split('\n').length));
+    }
+    this.cresce({ x: caixa.x0, y: caixa.y0 });
+    this.cresce({ x: caixa.x1, y: caixa.y1 });
+    this.caixas.push(caixa);
     this.labels.push({
-      at: { x: c.x + Math.sin(r) * d, y: c.y - Math.cos(r) * d },
+      at,
       text: texto,
       center: true,
       rotation: graus,

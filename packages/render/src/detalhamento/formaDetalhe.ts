@@ -145,7 +145,7 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
   const arcosFeitos: { x: number; y: number; g: number }[] = [];
   f.dobras.forEach((d, k) => {
     const v = pts[k + 1]!;
-    if (arcosFeitos.some((q) => q.g === d.anguloGraus && Math.hypot(q.x - v.x, q.y - v.y) < p.m(14))) return;
+    if (arcosFeitos.some((q) => Math.abs(q.g - d.anguloGraus) < 1e-6 && Math.hypot(q.x - v.x, q.y - v.y) < p.m(14))) return;
     arcosFeitos.push({ x: v.x, y: v.y, g: d.anguloGraus });
     const a = pts[k]!;
     const b = pts[k + 2]!;
@@ -166,7 +166,8 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
   const escTxt = textoEscalaImpresso(lang, escala);
   const cb2 = p.caixa();
   p.titulo({ x: xc, y: cb2.maxY + p.m(2) + p.m(E.texto.tituloMm + 5) }, nome, escTxt, { center: true });
-  return { id: `forma-${nome}`, tipo: 'forma', titulo: nome, escala, textoEscala: escTxt, lista: p.lista(), caixa: p.caixa() };
+  const reta = n === 1 && f.dobras.length === 0;
+  return { id: `forma-${nome}`, tipo: 'forma', titulo: nome, escala, textoEscala: escTxt, lista: p.lista(), caixa: p.caixa(), ...(reta ? { formaReta: true } : {}) };
 }
 
 /** As barras de cada posição (chave) do elemento. */

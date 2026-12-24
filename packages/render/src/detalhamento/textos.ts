@@ -29,6 +29,7 @@ const TEXTOS = {
   vista: { pt: 'VISTA', en: 'ELEVATION', es: 'VISTA', de: 'ANSICHT', fr: 'ÉLÉVATION', it: 'PROSPETTO', pl: 'WIDOK' },
   topo: { pt: 'TOPO', en: 'TOP', es: 'TOPE', de: 'OBERKANTE', fr: 'SOMMET', it: 'SOMMITÀ', pl: 'GÓRA' },
   base: { pt: 'BASE', en: 'BASE', es: 'BASE', de: 'BASIS', fr: 'BASE', it: 'BASE', pl: 'PODSTAWA' },
+  topoFundacao: { pt: 'TOPO DA FUNDAÇÃO', en: 'TOP OF FOUNDATION', es: 'TOPE DE LA FUNDACIÓN', de: 'OBERKANTE FUNDAMENT', fr: 'DESSUS DE FONDATION', it: 'SOMMITÀ FONDAZIONE', pl: 'WIERZCH FUNDAMENTU' },
   arrasamento: { pt: 'ARRASAMENTO', en: 'CUT-OFF LEVEL', es: 'ARRASE', de: 'KAPPUNGSHÖHE', fr: 'RECÉPAGE', it: 'SCAPITOZZATURA', pl: 'POZIOM ŚCINKI' },
   ponta: { pt: 'PONTA', en: 'TIP', es: 'PUNTA', de: 'SPITZE', fr: 'POINTE', it: 'PUNTA', pl: 'KONIEC' },
   estaca: { pt: 'ESTACA', en: 'PILE', es: 'PILOTE', de: 'PFAHL', fr: 'PIEU', it: 'PALO', pl: 'PAL' },

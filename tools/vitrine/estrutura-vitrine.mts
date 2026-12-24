@@ -22,7 +22,6 @@ import {
   atribuicoesDeMarcasTabelaFerros,
   projectSheets,
   sheetOf,
-  sheetDimsMm,
   sheetInnerBox,
   type Sheet,
   makeBeam,
@@ -325,6 +324,7 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
   };
   etiqueta('tagfam_est_peca', 'Estrutura — marca', '{mark}', 'rect', 3);
   etiqueta('tagfam_est_viga', 'Estrutura — viga', '{mark} {width}×{height}', 'none', 2.5);
+  etiqueta('tagfam_est_laje', 'Estrutura — laje', '{mark} h={height}\n{level}', 'rect', 2.4);
   const cortes = store.project.views.map((v) => v.id);
   for (const [id, levelId] of plantas) {
     const plan = (store.project.planViews ?? []).find((x) => x.id === id);
@@ -378,7 +378,7 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
         at = { x: e.boundary.reduce((a, q) => a + q.x, 0) / e.boundary.length, y: e.boundary.reduce((a, q) => a + q.y, 0) / e.boundary.length };
       }
       if (!at) continue;
-      const item: ElementTag = { id: `tag_${id}_${e.id}`, hostId, at, property: 'mark', familyId: e.kind === 'beam' ? 'tagfam_est_viga' : 'tagfam_est_peca', orientation: e.kind === 'beam' && Math.abs(e.b.x - e.a.x) < Math.abs(e.b.y - e.a.y) ? 'vertical' : 'horizontal', leader: false };
+      const item: ElementTag = { id: `tag_${id}_${e.id}`, hostId, at, property: 'mark', familyId: e.kind === 'beam' ? 'tagfam_est_viga' : e.kind === 'slab' ? 'tagfam_est_laje' : 'tagfam_est_peca', orientation: e.kind === 'beam' && Math.abs(e.b.x - e.a.x) < Math.abs(e.b.y - e.a.y) ? 'vertical' : 'horizontal', leader: false };
       exec({ type: 'addTag', levelId, planId: id, item } as Command, `marca ${e.id} em ${id}`);
     }
     // eixos: onde há pilar ou ponta de viga; uma cota por vão embaixo e à esquerda, e a total por fora
@@ -451,12 +451,14 @@ function quadroDaPlanta(p: Project, levelId: string, planId: string): { w: numbe
   }
   const xs = pontos.map((q) => q.x);
   const ys = pontos.map((q) => q.y);
-  const minX = Math.min(...xs) - 0.05;
-  const minY = Math.min(...ys) - 0.15;
+  // Folga de 20 mm de papel em volta da obra, das cotas e das etiquetas (1 m a 1:50): a planta não encosta na margem.
+  const folgaM = 1.0;
+  const minX = Math.min(...xs) - folgaM;
+  const minY = Math.min(...ys) - folgaM;
   const nivel = levelBox(p, levelId)!;
   return {
-    w: (Math.max(...xs) + 0.05 - minX) * 20,
-    h: (Math.max(...ys) + 0.15 - minY) * 20,
+    w: (Math.max(...xs) + folgaM - minX) * 20,
+    h: (Math.max(...ys) + folgaM - minY) * 20,
     centro: { x: ((nivel.minX + nivel.maxX) / 2 - minX) * 20, y: ((nivel.minY + nivel.maxY) / 2 - minY) * 20 },
   };
 }
@@ -500,10 +502,9 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
       const id = folha(numero, nome, size, 'portrait');
       insertViewsWithMode(store, id, [{ kind: 'plan', levelId, planId }], 'auto');
       const vp = sheetOf(store.project, id)!.viewports[0]!;
-      const dims = sheetDimsMm(sheetOf(store.project, id)!);
       const util = sheetInnerBox(sheetOf(store.project, id)!);
-      const at = { x: (util.x0 + util.x1 - quadro.w) / 2, y: (dims.h - quadro.h) / 2 + 12 };
-      store.exec({ type: 'updateViewport', sheetId: id, id: vp.id, patch: { at, size: { w: quadro.w, h: quadro.h }, scale: 50, anchor: { x: at.x + quadro.centro.x, y: at.y + quadro.centro.y } } } as Command);
+      const at = { x: util.x0 + (util.x1 - util.x0 - quadro.w) / 2, y: util.y0 + (util.y1 - util.y0 - quadro.h) / 2 };
+      store.exec({ type: 'updateViewport', sheetId: id, id: vp.id, patch: { at, size: { w: quadro.w, h: quadro.h }, scale: 50, anchor: { x: at.x + quadro.centro.x, y: at.y + quadro.centro.y }, frame: false } } as Command);
       pranchas.push({ id, numero, nome, vistas: sheetOf(store.project, id)!.viewports.length });
     });
   }
