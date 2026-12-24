@@ -72,6 +72,8 @@ import {
   isBeam,
   isColumn,
   isFloor,
+  isFooting,
+  isPile,
   isSlab,
   isWall,
   type Element,
@@ -2634,6 +2636,289 @@ function comTranspasseSuperior(
   return out;
 }
 
+interface LongPilar {
+  pt: Vec2;
+  bitolaMm: number;
+  material: string;
+  recobrimentoMm: number;
+  face?: ArmaduraFace;
+}
+
+interface ApoioArranqueViga {
+  beam: Beam;
+  tipo: BeamType;
+  span: { z0: number; z1: number; depth: number };
+}
+
+interface IndiceApoioArranque {
+  fundacoes: Set<string>;
+  vigas: Map<string, Beam[]>;
+  colunas: Map<string, { col: Column; x: number; y: number; z0: number; z1: number; rot: number }[]>;
+  estacas: Map<string, { x: number; y: number; topo: number }[]>;
+}
+
+const INDICE_APOIO_ARRANQUE = new WeakMap<object, IndiceApoioArranque>();
+
+const celulaApoio = (v: number, tamanho: number): number => Math.floor(v / tamanho);
+const chaveCelulaApoio = (x: number, y: number, tamanho: number): string => `${celulaApoio(x, tamanho)},${celulaApoio(y, tamanho)}`;
+
+const mesmaRotacaoApoio = (a: number, b: number): boolean => {
+  const d = (((a - b) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  return d <= 0.02 || Math.PI * 2 - d <= 0.02;
+};
+
+const dentroPoligonoApoio = (q: Vec2, poly: readonly Vec2[]): boolean => {
+  let dentro = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y || 1e-12) + a.x) dentro = !dentro;
+  }
+  return dentro;
+};
+
+function indiceApoioArranque(project: Project): IndiceApoioArranque {
+  const existente = INDICE_APOIO_ARRANQUE.get(project.elements);
+  if (existente) return existente;
+  const idx: IndiceApoioArranque = { fundacoes: new Set(), vigas: new Map(), colunas: new Map(), estacas: new Map() };
+  for (const e of Object.values(project.elements)) {
+    if (!e) continue;
+    if (isFooting(e)) {
+      if (e.columnId) idx.fundacoes.add(e.columnId);
+    } else if (isBeam(e)) {
+      const tipo = findBeamType(project, e.typeId);
+      const poly = beamPolygon(e, tipo);
+      const caixa = boxOf(poly);
+      for (let ix = celulaApoio(caixa.minX - 0.3, 1); ix <= celulaApoio(caixa.maxX + 0.3, 1); ix++) {
+        for (let iy = celulaApoio(caixa.minY - 0.3, 1); iy <= celulaApoio(caixa.maxY + 0.3, 1); iy++) {
+          const k = `${ix},${iy}`;
+          const l = idx.vigas.get(k);
+          if (l) l.push(e);
+          else idx.vigas.set(k, [e]);
+        }
+      }
+    } else if (isColumn(e)) {
+      const s = columnElevationSpan(project, e);
+      const k = chaveCelulaApoio(e.at.x, e.at.y, 0.1);
+      const item = { col: e, x: e.at.x, y: e.at.y, z0: s.z0, z1: s.z1, rot: e.rotation };
+      const l = idx.colunas.get(k);
+      if (l) l.push(item);
+      else idx.colunas.set(k, [item]);
+    } else if (isPile(e)) {
+      const topo = levelElevation(project, e.levelId) + (e.topOffset ?? 0);
+      const k = chaveCelulaApoio(e.at.x, e.at.y, 0.5);
+      const item = { x: e.at.x, y: e.at.y, topo };
+      const l = idx.estacas.get(k);
+      if (l) l.push(item);
+      else idx.estacas.set(k, [item]);
+    }
+  }
+  INDICE_APOIO_ARRANQUE.set(project.elements, idx);
+  return idx;
+}
+
+/** Viga que apoia o pé do pilar, pela mesma relação geométrica do detalhamento; `null` se o pilar já tem fundação/lance/estaca. */
+function apoioArranqueViga(project: Project, col: Column, baseZ: number): ApoioArranqueViga | null {
+  const idx = indiceApoioArranque(project);
+  if (idx.fundacoes.has(col.id)) return null;
+  const cx = celulaApoio(col.at.x, 0.1);
+  const cy = celulaApoio(col.at.y, 0.1);
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      for (const o of idx.colunas.get(`${cx + i},${cy + j}`) ?? []) {
+        if (o.col === col) continue;
+        if (Math.abs(o.x - col.at.x) > 0.05 || Math.abs(o.y - col.at.y) > 0.05) continue;
+        if (!mesmaRotacaoApoio(o.rot, col.rotation)) continue;
+        if (o.z1 > o.z0 && Math.abs(o.z1 - baseZ) <= 0.06) return null;
+      }
+    }
+  }
+  const ex = celulaApoio(col.at.x, 0.5);
+  const ey = celulaApoio(col.at.y, 0.5);
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      for (const p of idx.estacas.get(`${ex + i},${ey + j}`) ?? []) {
+        if (Math.hypot(p.x - col.at.x, p.y - col.at.y) > 0.08) continue;
+        if (Math.abs(p.topo - baseZ) <= 0.25) return null;
+      }
+    }
+  }
+  const vx = celulaApoio(col.at.x, 1);
+  const vy = celulaApoio(col.at.y, 1);
+  const vistas = new Set<Beam>();
+  let melhor: { beam: Beam; tipo: BeamType; span: { z0: number; z1: number; depth: number }; interior: boolean; score: number } | null = null;
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      for (const beam of idx.vigas.get(`${vx + i},${vy + j}`) ?? []) {
+        if (vistas.has(beam)) continue;
+        vistas.add(beam);
+        const tipo = findBeamType(project, beam.typeId);
+        const span = beamElevationSpan(project, beam, tipo);
+        if (Math.abs(span.z1 - baseZ) > 0.2) continue;
+        if (!dentroPoligonoApoio(col.at, beamPolygon(beam, tipo))) continue;
+        const a = beam.a;
+        const b = beam.b;
+        const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+        const t = ((col.at.x - a.x) * (b.x - a.x) + (col.at.y - a.y) * (b.y - a.y)) / L2;
+        const interior = t > 0.02 && t < 0.98;
+        const score = Math.abs(t - 0.5) + (interior ? 0 : 1);
+        if (!melhor || (interior && !melhor.interior) || (interior === melhor.interior && score < melhor.score)) {
+          melhor = { beam, tipo, span, interior, score };
+        }
+      }
+    }
+  }
+  return melhor ? { beam: melhor.beam, tipo: melhor.tipo, span: melhor.span } : null;
+}
+
+/** Maior trecho (até `limite`) andando de `inicio` em `dir` dentro do contorno com margem; aceita `inicio` na borda. */
+function alcanceApoio(inicio: Vec2, dir: Vec2, poly: readonly Vec2[], margem: number, limite: number): number {
+  const passo = 0.002;
+  let ultimo = 0;
+  let entrou = false;
+  for (let d = 0; d <= limite + 1e-9; d += passo) {
+    const q = { x: inicio.x + dir.x * d, y: inicio.y + dir.y * d };
+    if (pontoEmPoligonoComMargem(q, poly, margem)) {
+      entrou = true;
+      ultimo = d;
+    } else if (entrou) break;
+  }
+  return entrou ? ultimo : 0;
+}
+
+function gerarArranqueViga(
+  col: Column,
+  type: ColumnType,
+  span: { z0: number; z1: number; height: number },
+  apoio: ApoioArranqueViga,
+  longs: readonly LongPilar[],
+  sink: Sink,
+): void {
+  const { beam, tipo: bt, span: bSpan } = apoio;
+  const tipoRec = recobrimentoEfetivo(beam as ArmaduraElemento, bt as ArmaduraTipo);
+  const coverBeamM = (typeof tipoRec === 'number' && Number.isFinite(tipoRec) ? tipoRec : ARMADURA_PADROES.recobrimentoMm) / 1000;
+  const rawBeam = armaduraEfetiva(beam as ArmaduraElemento, bt as ArmaduraTipo);
+  const regrasBeam: ArmaduraDef[] = Array.isArray(rawBeam)
+    ? rawBeam.map((r) => ({ ...r, material: r.material ?? ARMADURA_PADROES.material, recobrimentoMm: r.recobrimentoMm ?? coverBeamM * 1000 }))
+    : [];
+  const enc = beamEstEnclosure(regrasBeam);
+  const indicesLong = regrasBeam.map((r, i) => (r.papel === 'longitudinal' ? i : -1)).filter((i) => i >= 0);
+  const planoLong = planejarCamadasLongitudinais(regrasBeam, indicesLong, (r) => beamFaces(r.face));
+  let profundidadeBaixo = 0;
+  let achouBaixo = false;
+  for (let i = 0; i < regrasBeam.length; i++) {
+    const r = regrasBeam[i]!;
+    if (r.papel !== 'longitudinal' || !beamFaces(r.face).includes('inferior')) continue;
+    const info = planoLong.get(`${i}|inferior`) ?? { delta: 0 };
+    const radB = r.bitolaMm / 2000;
+    const coverInside = Math.max(coverM(r), enc.estCover);
+    profundidadeBaixo = Math.max(profundidadeBaixo, coverInside + enc.estD + info.delta + 2 * radB);
+    achouBaixo = true;
+  }
+  if (!achouBaixo) profundidadeBaixo = Math.max(coverBeamM, enc.estCover) + enc.estD;
+
+  const poly = beamPolygon(beam, bt);
+  const L = beamLength(beam);
+  if (!(L > 0)) return;
+  const { o1, o2 } = beamJustifyOffsets(beam, bt);
+  let tCol = 0;
+  const arc = beamArc(beam);
+  if (arc) {
+    let melhorDist = Infinity;
+    for (let i = 0; i <= 64; i++) {
+      const t = i / 64;
+      const p = beamFrameAt(beam, t).p;
+      const d = Math.hypot(p.x - col.at.x, p.y - col.at.y);
+      if (d < melhorDist) {
+        melhorDist = d;
+        tCol = t;
+      }
+    }
+  } else {
+    const dx = beam.b.x - beam.a.x;
+    const dy = beam.b.y - beam.a.y;
+    const L2 = dx * dx + dy * dy || 1;
+    tCol = Math.min(1, Math.max(0, ((col.at.x - beam.a.x) * dx + (col.at.y - beam.a.y) * dy) / L2));
+  }
+  const frame = beamFrameAt(beam, tCol * L);
+  const cos = Math.cos(col.rotation);
+  const sin = Math.sin(col.rotation);
+  const Lx0Arr = Math.max(0, ...longs.map((l) => Math.abs(l.pt.x)));
+  const Ly0Arr = Math.max(0, ...longs.map((l) => Math.abs(l.pt.y)));
+  const stay = type.shape === 'round';
+  const zJunta = Math.max(bSpan.z1, span.z0);
+
+  for (const long of longs) {
+    const dBar = long.bitolaMm / 1000;
+    const radBar = dBar / 2;
+    const coverBar = long.recobrimentoMm / 1000;
+    const margem = Math.max(coverBar, coverBeamM) + radBar;
+    const wx = col.at.x + long.pt.x * cos - long.pt.y * sin;
+    const wy = col.at.y + long.pt.x * sin + long.pt.y * cos;
+    const s = (wx - frame.p.x) * frame.n.x + (wy - frame.p.y) * frame.n.y;
+    if (!(s >= o1 + margem - 1e-9 && s <= o2 - margem + 1e-9)) continue;
+    const along = tCol * L + (wx - frame.p.x) * frame.u.x + (wy - frame.p.y) * frame.u.y;
+    if (along < margem - 1e-6 || along > L - margem + 1e-6) continue;
+
+    const zFoot = bSpan.z0 + profundidadeBaixo + radBar;
+    const lap = comprimentoTranspasseM({ bitolaMm: long.bitolaMm });
+    const zEnd = zJunta + lap;
+    const Rb = raioDobraCentroM(long.bitolaMm, long.material);
+    const hookLen = comprimentoRetoGanchoM(long.bitolaMm, 90);
+    if (!(zEnd > zFoot + Rb + 1e-6)) continue;
+    const start = { x: wx, y: wy };
+    const rl = Math.hypot(long.pt.x, long.pt.y);
+    const rx = long.pt.x * cos - long.pt.y * sin;
+    const ry = long.pt.x * sin + long.pt.y * cos;
+    const dirs: Vec2[] = [];
+    if (rl > 1e-9) dirs.push({ x: rx / rl, y: ry / rl });
+    dirs.push({ x: frame.u.x, y: frame.u.y }, { x: -frame.u.x, y: -frame.u.y }, { x: frame.n.x, y: frame.n.y }, { x: -frame.n.x, y: -frame.n.y });
+    let dirOut: Vec2 | null = null;
+    let melhorMax = 0;
+    for (const dir of dirs) {
+      const maxOut = alcanceApoio(start, dir, poly, margem, Rb + hookLen + 0.05);
+      if (maxOut > melhorMax + 1e-9) {
+        melhorMax = maxOut;
+        dirOut = dir;
+      }
+    }
+    if (!dirOut || melhorMax < Rb + 1e-6) continue;
+    const Lh = Math.min(hookLen, Math.max(0, melhorMax - Rb));
+    if (!(Lh > 1e-6)) continue;
+    const P0: P3 = [start.x + dirOut.x * Rb, start.y + dirOut.y * Rb, zFoot];
+    const arco = arcoPlano(P0, [-dirOut.x, -dirOut.y, 0], [0, 0, 1], 90, Rb);
+    let pontos: P3[] = [];
+    pushPoint(pontos, [start.x + dirOut.x * (Rb + Lh), start.y + dirOut.y * (Rb + Lh), zFoot]);
+    for (const p of arco.pontos) pushPoint(pontos, p);
+    pushPoint(pontos, [start.x, start.y, zFoot + Rb]);
+    if (zEnd > zFoot + Rb + 1e-6) pushPoint(pontos, [start.x, start.y, zEnd]);
+    const desvio = desvioParaDentro(long.pt, { d: dBar, type, tipoAcima: type, Lx0: Lx0Arr, Ly0: Ly0Arr, stay });
+    if (desvio && pontos.length >= 2) {
+      const penultimo = pontos[pontos.length - 2]!;
+      if (penultimo[2] < zJunta - 1e-6 && zEnd > zJunta + 0.05) {
+        const wxo = desvio.x * cos - desvio.y * sin;
+        const wyo = desvio.x * sin + desvio.y * cos;
+        const dv = Math.hypot(desvio.x, desvio.y);
+        const rampa = Math.max(Math.min(6 * dv, (zEnd - zJunta) / 2), 3 * dv);
+        pontos = [
+          ...pontos.slice(0, -1),
+          [wx, wy, zJunta],
+          [wx + wxo, wy + wyo, zJunta + rampa],
+          [wx + wxo, wy + wyo, Math.max(zEnd, zJunta + rampa + 0.05)],
+        ];
+      }
+    }
+    const regraBar: ArmaduraDef = {
+      papel: 'arranque',
+      bitolaMm: long.bitolaMm,
+      material: long.material,
+      recobrimentoMm: long.recobrimentoMm,
+      ...(long.face !== undefined ? { face: long.face } : {}),
+    };
+    if (!pushBar(sink, regraBar, 'arranque', long.face, pontos, { ganchos: [{ anguloGraus: 90, comprimentoRetoM: Lh, raioDobraM: Rb }] })) return;
+  }
+}
+
 function generateColumn(project: Project, col: Column, type: ColumnType, regras: ArmaduraDef[], sink: Sink): void {
   const span = columnElevationSpan(project, col);
   if (!(span.height > 0)) {
@@ -2657,6 +2942,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
   );
   const maxRadLong = Math.max(0, ...indicesLongCol.map((i) => regras[i]!.bitolaMm / 1000 / 2));
   const acima = indicesLongCol.length > 0 ? pilarAcima(project, col) : null;
+  const longsPilar: LongPilar[] = [];
 
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
@@ -2833,7 +3119,8 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
       for (const pt of locais) {
         if (alturaGanchoInsuficiente) {
           sink.avisos.push(`Elemento ${col.id}: altura insuficiente para gancho do longitudinal; usando barra reta.`);
-          pushBar(sink, regra, regra.papel, face, [toWorld(pt, span.z0 + zMin), toWorld(pt, span.z0 + zMax)], { camada: camadaInfo.camada });
+          if (!pushBar(sink, regra, regra.papel, face, [toWorld(pt, span.z0 + zMin), toWorld(pt, span.z0 + zMax)], { camada: camadaInfo.camada })) return;
+          longsPilar.push({ pt, bitolaMm: regra.bitolaMm, material: materialOf(regra), recobrimentoMm: regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm, ...(face !== undefined ? { face } : {}) });
           continue;
         }
         const dirCentroX = Math.abs(pt.x) + Math.abs(pt.y) > 1e-9 ? -pt.x : 1;
@@ -2995,6 +3282,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         }
         if (lapM > 0 && acima) ptsLocal = comTranspasseSuperior(ptsLocal, pt, { span, lapM, d, type, tipoAcima: acima.tipo, Lx0, Ly0, stay });
         if (!pushBar(sink, regra, regra.papel, face, ptsLocal.map(toWorld3), { ganchos, camada: camadaInfo.camada })) return;
+        longsPilar.push({ pt, bitolaMm: regra.bitolaMm, material: materialOf(regra), recobrimentoMm: regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm, ...(face !== undefined ? { face } : {}) });
       }
     } else if (regra.papel === 'estribo') {
       const d = regra.bitolaMm / 1000;
@@ -3034,6 +3322,10 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
     } else {
       sink.avisos.push(`Elemento ${col.id}: papel "${regra.papel}" não suportado para pilar.`);
     }
+  }
+  if (longsPilar.length > 0) {
+    const apoio = apoioArranqueViga(project, col, span.z0);
+    if (apoio) gerarArranqueViga(col, type, span, apoio, longsPilar, sink);
   }
 }
 
@@ -5488,6 +5780,8 @@ function dependenciasArmadura(
     deps.push(span.z0, span.z1);
     const ac = pilarAcima(project, element);
     deps.push(ac ? ac.coluna : null, ac ? ac.tipo : null);
+    const apoio = apoioArranqueViga(project, element, span.z0);
+    deps.push(apoio ? apoio.beam : null, apoio ? apoio.tipo : null, apoio ? apoio.span.z0 : 0, apoio ? apoio.span.z1 : 0);
   } else if (element.kind === 'beam') {
     deps.push(levelElevation(project, element.levelId));
     deps.push(dependenciaDasEmendas(project, element, rawRules));
