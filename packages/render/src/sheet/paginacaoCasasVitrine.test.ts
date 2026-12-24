@@ -1,0 +1,33 @@
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { migrateProject, projectSheets, type Project } from '@hestia/model';
+import { buildSheetDrawList } from './build.ts';
+import { sheetCacheStats } from './partsCache.ts';
+
+const casos = [
+  { numero: 'A-02', modelo: 'casa-vitrine.hestia.json', hash: '8d0ca53e85f5b862ee0e56c505c87038a17cd44f73d2f90c5b36f201fe9e2161', paths: 2574, fills: 686, texts: 154, hatch: 1328 },
+  { numero: 'A-03', modelo: 'casa-vitrine.hestia.json', hash: 'fee165b8f2cd4592255d2f70b024f9f7d659803f649b4253ac7e4a02d39d8c40', paths: 4851, fills: 691, texts: 171, hatch: 3255 },
+  { numero: 'A-05', modelo: 'casa-vitrine.hestia.json', hash: '1ada2d7bb629d6380e8f3d548e4d26d5bb52a097ad4312ceb63b99eaf4fdb346', paths: 12600, fills: 300, texts: 81, hatch: 11927 },
+  { numero: 'E-101', modelo: 'casa-vitrine-estrutural.hestia.json', hash: 'ef11c952ae1b7b03de640c8295b694810651a60584e87de8424c073171e1cdf4', paths: 175, fills: 95, texts: 84, hatch: 0 },
+] as const;
+
+describe('partes visíveis da casa-vitrine iguais às de antes do ajuste de desempenho', () => {
+  it.each(casos)('$numero: desenho e contagens idênticos (hash literal)', ({ numero, modelo, hash, paths, fills, texts, hatch }) => {
+    const p = migrateProject(JSON.parse(readFileSync(new URL(`../../../../modelos/${modelo}`, import.meta.url), 'utf8'))) as Project;
+    const sheet = projectSheets(p).find((s) => s.number === numero);
+    expect(sheet).toBeDefined();
+    sheetCacheStats.clear();
+    const lista = buildSheetDrawList(p, sheet!.id, 'pt');
+    expect(lista).not.toBeNull();
+    let nPaths = 0, nFills = 0, nTexts = 0, nHatch = 0;
+    for (const g of lista!.groups) {
+      nPaths += g.paths.length;
+      nFills += g.fills.length;
+      nTexts += g.texts.length;
+      for (const s of g.paths) if (s.role === 'hatch') nHatch++;
+    }
+    expect({ paths: nPaths, fills: nFills, texts: nTexts, hatch: nHatch }).toEqual({ paths, fills, texts, hatch });
+    expect(createHash('sha256').update(JSON.stringify(lista)).digest('hex')).toBe(hash);
+  }, 120_000);
+});

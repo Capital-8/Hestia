@@ -2,7 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import { hatchMinPitch, meiaAlturaLetraMm } from '@hestia/model';
 import { mix } from '../plan/color.ts';
 import type { LabelOp, PlanDrawList, PlanTheme } from '../plan/types.ts';
-import { ALFA_QUE_ESCONDE, oclusorDe, oclusorDoTexto, recortarPaginacao } from './recorteHachura.ts';
+import { ALFA_QUE_ESCONDE, entradaDoIndice, indiceDeOclusores, oclusorDe, oclusorDoTexto, recortarPaginacao } from './recorteHachura.ts';
 import { coberturaMediaHachura, HATCH_PITCH_MM, hatchPartsOf } from './hatch.ts';
 import type { HachuraDeTela, SheetFill, SheetPath, SheetPoint, SheetText, ViewportParts } from './types.ts';
 import type { SheetViewport } from '@hestia/model';
@@ -192,6 +192,13 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
   const temPaginacao = list.fills.some((f) => f.hatch?.paginacao === true);
   const opacos = temPaginacao ? list.fills.map((f, i) => (f.alpha >= ALFA_QUE_ESCONDE ? naFolha[i]!.map(oclusorDe) : [])) : [];
   const porCima = temPaginacao ? [...texts.filter((t) => t.text !== '').map(oclusorDoTexto), ...badgeFills.flatMap((b) => b.polygons.map(oclusorDe))] : [];
+  // Grade espacial única dos oclusores: cada preenchimento leva a ordem de pintura e o texto/contorno fica por cima (-1).
+  const indicePaginacao = temPaginacao
+    ? indiceDeOclusores([
+      ...opacos.flatMap((lista, j) => lista.map((o) => entradaDoIndice(o, j))),
+      ...porCima.map((o) => entradaDoIndice(o, -1)),
+    ])
+    : undefined;
   for (const [i, f] of list.fills.entries()) {
     const polygons = naFolha[i]!;
     const corBase = f.contour ? contrasteDePapel(inkOf(f.color, f.alpha), theme.ink) : inkOf(f.color, f.alpha);
@@ -214,7 +221,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     }
     const fillStart = baseIndex + (f.alpha <= 0 ? 0 : 1);
     const pathStart = paths.length;
-    const linhas = f.hatch.paginacao === true ? recortarPaginacao(hatch.paths, [...opacos.slice(i + 1).flat(), ...porCima]) : hatch.paths;
+    const linhas = f.hatch.paginacao === true ? recortarPaginacao(hatch.paths, [], { indice: indicePaginacao, ordemMinima: i }) : hatch.paths;
     paths.push(...linhas.map((p) => ({ ...p, role: 'hatch' })));
     if (f.hatch.kind !== 'none' && f.hatch.kind !== 'solid' && (hatch.paths.length > 0 || hatch.fills.length > 0)) {
       hachuras.push({
