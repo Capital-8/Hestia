@@ -1,6 +1,7 @@
 /** Escreve, no idioma da tela, o que um pedido do assistente faz. */
 
 import { useT } from '../../editor/i18n.ts';
+import { useFormat } from '../useUnits.ts';
 import type { ChatAlvo, ChatMudanca } from '@hestia/action-api';
 
 type ChatFace = NonNullable<ChatMudanca['canto']>;
@@ -15,16 +16,17 @@ export interface PedidoDescrito {
 export function useLinhasDoPedido(): (pedido: PedidoDescrito) => readonly string[];
 export function useLinhasDoPedido(pedido: PedidoDescrito): readonly string[];
 export function useLinhasDoPedido(pedido?: PedidoDescrito) {
-  const { t, lang } = useT();
+  const { t } = useT();
+  const formatar = useFormat();
   const lugarDe = (lugar: ChatPedidoDetalhe['lugar']): string => {
     const { parede, ambiente, pavimento } = lugar ?? {};
     return [ambiente ?? '', parede ? t(`ia_pedido_parede_${parede}`) : '', pavimento ?? ''].filter(Boolean).join(', ');
   };
   const quantia = (campo: ChatMudanca['campo'], v: string | number): string => {
     if (typeof v === 'string') return v;
-    const escrever = (n: number, casas: number): string => new Intl.NumberFormat(lang, { minimumFractionDigits: campo === 'espessura' || casas < 2 ? 0 : 2, maximumFractionDigits: casas }).format(n);
-    if (campo === 'rotacao' || campo === 'inclinacao') return `${escrever(v, 1)}°`;
-    return campo === 'espessura' ? `${escrever(v * 100, 1)} cm` : `${escrever(v, 2)} m`;
+    // Rotação e inclinação chegam em graus; o formatador recebe radianos.
+    if (campo === 'rotacao' || campo === 'inclinacao') return formatar('angle', (v * Math.PI) / 180, { trim: true });
+    return campo === 'espessura' ? formatar('length', v, { unit: 'cm', decimals: 1, trim: true }) : formatar('length', v);
   };
   const mudanca = ({ campo, de, para, canto, leste, norte }: ChatMudanca): string => {
     if (campo === 'deslocamento') {
