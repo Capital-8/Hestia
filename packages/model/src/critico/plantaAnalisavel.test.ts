@@ -36,7 +36,6 @@ function duasPecas(extra: Command[] = [], norte?: number) {
     ...extra,
   ];
   for (const c of cmds) store.exec(c);
-  if (norte !== undefined) store.exec({ type: 'updateProjectSettings', patch: {} } as never);
   const p = norte === undefined ? store.project : { ...store.project, localizacao: { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: norte } };
   const geo: EntradaGeometria = { poligonos: { a: rect(0.1, 0.1, 3.95, 3.9), b: rect(4.05, 0.1, 7.9, 3.9) }, regioesFechadas: { lv_0: [rect(0.1, 0.1, 3.95, 3.9), rect(4.05, 0.1, 7.9, 3.9)] } };
   return plantaAnalisavel(p, geo);

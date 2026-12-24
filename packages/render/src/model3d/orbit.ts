@@ -179,6 +179,14 @@ export class OrbitCamera {
     this.aplicarCamera();
   }
 
+  /**
+   * Reaplica a câmera (ex.: recorte depois de mudar o raio da cena) sem contar como configuração: na cena sem tela
+   * (render e exportação) ela continua sem câmera de verdade e o LOD simples fica desligado.
+   */
+  reaplicar(): void {
+    this.aplicarCamera();
+  }
+
   private aplicarCamera(): void {
     const pos = this.eye();
     for (const c of [this.perspective, this.orthographic]) {

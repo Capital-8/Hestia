@@ -90,12 +90,23 @@ export function segmentosParaParts(segs: Float32Array): ViewportParts {
   return out;
 }
 
+/** Terreno "vasto": em planta, o desenho todo passa deste múltiplo da maior medida da edificação. */
+const TERRENO_VASTO = 3;
+
+/**
+ * Caixa que a câmera enquadra: o desenho inteiro (um lote comum cabe na moldura); só com terreno vasto, a edificação,
+ * para ela não ficar minúscula no quadro.
+ */
+function caixaDeEnquadramento({ box, boxEdificacao }: VetoresDaCena): THREE.Box3 {
+  if (!boxEdificacao || boxEdificacao.isEmpty()) return box.clone();
+  const lado = (b: THREE.Box3): number => Math.max(b.max.x - b.min.x, b.max.y - b.min.y);
+  return (lado(box) > TERRENO_VASTO * lado(boxEdificacao) ? boxEdificacao : box).clone();
+}
+
 /** Prepara a cena vetorial (Wasm quando carregado; senão TS). `forcarTs` ignora o Wasm (usado pelos testes de paridade). */
 function prepararCenaSemEixos(vetores: VetoresDaCena, forcarTs = false): CenaVetorial | null {
   if (vetores.box.isEmpty() || vetores.triangleIndices.length === 0 || vetores.edges.length === 0) return null;
-  const boxEnquadramento = vetores.boxEdificacao && !vetores.boxEdificacao.isEmpty()
-    ? vetores.boxEdificacao.clone()
-    : vetores.box.clone();
+  const boxEnquadramento = caixaDeEnquadramento(vetores);
 
   if (!forcarTs && vista3dWasmCarregado()) {
     const criado = criarCenaVista3dWasm(vetores.trianglePositions, vetores.triangleIndices, vetores.edges);
