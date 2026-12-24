@@ -18,9 +18,14 @@ export const PIXELS_DETALHE_LOD = 96;
 
 const CATEGORIAS_ELETRICAS = new Set(['dispositivo_eletrico', 'luminaria', 'eletroduto']);
 
-/** Família elétrica, de preventivo de incêndio ou de quadro (a lista de ids `fam_inc_`/`fam_quadro` cobre as antigas). */
-export function familiaElegivelLod(familia: Pick<Familia, 'categoria' | 'disciplina'> | undefined, familyId: string): boolean {
+/**
+ * Família elétrica, de preventivo de incêndio ou de quadro (a lista de ids `fam_inc_`/`fam_quadro` cobre as antigas).
+ * Luminárias com fonte de luz (`familia.luz`) ficam de fora: a versão simples tem um só material e perde o difusor
+ * emissivo (e a textura dele) do contrato de cena. A malha detalhada continua valendo para elas.
+ */
+export function familiaElegivelLod(familia: Pick<Familia, 'categoria' | 'disciplina' | 'luz'> | undefined, familyId: string): boolean {
   if (familyId.startsWith('fam_inc_') || familyId.startsWith('fam_quadro')) return true;
+  if (familia?.luz !== undefined || familyId.startsWith('fam_luz_') || familyId.startsWith('fam_luminaria_')) return false;
   if (!familia) return false;
   return familia.disciplina === 'eletrico' || CATEGORIAS_ELETRICAS.has(familia.categoria);
 }
