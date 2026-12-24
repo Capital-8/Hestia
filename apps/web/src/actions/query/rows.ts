@@ -4,7 +4,7 @@
  */
 
 import { ActionError, type JsonValue, type ParamSchema } from '@hestia/action-api';
-import { isOpening, isWall, type Element, type Id, type Project } from '@hestia/model';
+import { isOpening, isWall, wallThicknessOf, type Element, type Id, type Project, type WallType } from '@hestia/model';
 
 export interface Ponto {
   x: number;
@@ -289,9 +289,10 @@ export function tiposDoProjeto(
   const fonte = mapas[categoria] ?? {};
   const saida: Record<string, TipoResumido> = {};
   for (const [id, bruto] of Object.entries(fonte)) {
-    const tipo = bruto as { name?: string; code?: string; layers?: ReadonlyArray<{ thickness?: number }>; width?: number; height?: number };
+    const tipo = bruto as { name?: string; code?: string; width?: number; height?: number };
     if (typeof tipo?.name !== 'string') continue;
-    const espessura = categoria === 'walls' ? (tipo.layers ?? []).reduce((soma, c) => soma + (c.thickness ?? 0), 0) : 0;
+    // A parede cortina não tem camadas: a espessura é a profundidade dela.
+    const espessura = categoria === 'walls' ? wallThicknessOf(bruto as WallType) : 0;
     saida[id] = {
       id,
       name: tipo.name,
