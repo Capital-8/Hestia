@@ -25,7 +25,7 @@ export function faixaZConservadoraDoNivel(p: Project, levelId: Id): readonly [nu
   let lo = Infinity;
   let hi = -Infinity;
   for (const e of Object.values(p.elements)) {
-    if (e.levelId !== levelId) continue;
+    if (!('levelId' in e) || e.levelId !== levelId) continue;
     if (isWall(e)) {
       if (
         e.attachTopToRoof === true ||
