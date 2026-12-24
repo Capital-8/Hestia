@@ -3,7 +3,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { ArmaduraDef } from './armadura.ts';
 import { beamElevationSpan, findBeamType } from './beam.ts';
 import { levelElevation } from './queries.ts';
-import { slabRiseAt } from './slab.ts';
+import { slabRiseAt, slabsOnLevel } from './slab.ts';
 import { faixaEstrutural } from './wallType.ts';
 import {
   isBeam,
@@ -322,7 +322,9 @@ function depDaBorda(project: Project, slab: Slab, apoio: ApoioBordaLaje): unknow
 /** Dependências externas da armadura de apoio/balanço (para o cache por elemento). */
 export function dependenciasArmaduraApoioLaje(project: Project, slab: Slab): unknown[] {
   const deps: unknown[] = [slab.armadurasApoio, slab.armaduraBalanco, slab.balanco];
+  const bordasComItem = new Set<number>();
   for (const { apoio } of armadurasEfetivasApoioLaje(slab)) {
+    bordasComItem.add(apoio.borda);
     deps.push(...depDaBorda(project, slab, apoio));
     for (const v of vizinhosDoApoioLaje(project, slab, apoio)) {
       deps.push(
@@ -336,6 +338,10 @@ export function dependenciasArmaduraApoioLaje(project: Project, slab: Slab): unk
         v.slab.armadurasApoio,
       );
     }
+  }
+  for (const apoio of slab.apoiosBorda ?? []) {
+    if (apoio.tipo === 'livre' || bordasComItem.has(apoio.borda)) continue;
+    deps.push(...depDaBorda(project, slab, apoio));
   }
   return deps;
 }
@@ -415,6 +421,76 @@ function extensaoNoPainel(
   if (pontoNaLajeComMargem(slab, pt, margem)) return cand;
   if (viga && cand <= viga.largura / 2 - margem + 1e-9) return cand;
   return 0;
+}
+
+/** Ponto sobre o anel (contorno ou furo) do painel, com tolerância. */
+function pontoNaBordaDoAnel(slab: Slab, pt: Vec2, tol = 1e-6): boolean {
+  for (const ring of [slab.boundary, ...(slab.holes ?? [])]) {
+    for (let i = 0; i < ring.length; i++) {
+      if (distPontoSegmentoXY(pt, ring[i]!, ring[(i + 1) % ring.length]!) <= tol) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Extensão da barra no painel vizinho. Quando a estação cai na divisa entre dois painéis, o caminho fica sobre a
+ * aresta do vizinho; vale o painel que tem concreto de um dos lados da divisa.
+ */
+function extensaoVizinho(
+  project: Project,
+  slab: Slab,
+  origem: Vec2,
+  dir: Vec2,
+  desejado: number,
+  margem: number,
+  viga: DadosViga | null,
+): number {
+  const direto = extensaoNoPainel(slab, origem, dir, desejado, margem, viga);
+  if (!(desejado > 1e-6) || !pontoNaBordaDoAnel(slab, origem)) return direto;
+  const ahead = { x: origem.x + dir.x * 0.01, y: origem.y + dir.y * 0.01 };
+  if (!pontoNaBordaDoAnel(slab, ahead)) return direto;
+  // Divisão entre dois painéis: precisa de concreto dos dois lados da linha (não é a borda externa de um só painel).
+  const perp = { x: -dir.y, y: dir.x };
+  const delta = margem + 1e-3;
+  const base = { x: origem.x + dir.x * 1e-3, y: origem.y + dir.y * 1e-3 };
+  const qPos = { x: base.x + perp.x * delta, y: base.y + perp.y * delta };
+  const qNeg = { x: base.x - perp.x * delta, y: base.y - perp.y * delta };
+  const paineis = slabsOnLevel(project, slab.levelId);
+  const temConcreto = (q: Vec2): boolean =>
+    paineis.some((outro) => (outro.id === slab.id ? pontoNaLaje(slab, q) : pontoNaLaje(outro, q)));
+  if (!temConcreto(qPos) || !temConcreto(qNeg)) return direto;
+  const qAlvo = pontoNaLaje(slab, qPos) ? qPos : pontoNaLaje(slab, qNeg) ? qNeg : null;
+  if (!qAlvo) return direto;
+  const ext = extensaoNoPainel(slab, qAlvo, dir, desejado, margem, viga);
+  return ext > 1e-6 ? ext : direto;
+}
+
+/** A estação está dentro da largura de uma viga paralela à barra (a barra de laje não é gerada ali). */
+function estacaoEmVigaParalela(project: Project, slab: Slab, ponto: Vec2, dirBarra: Vec2): boolean {
+  const vistas = new Set<string>();
+  for (const apoio of slab.apoiosBorda ?? []) {
+    if (apoio.tipo === 'livre' || !apoio.vigaId || vistas.has(apoio.vigaId)) continue;
+    vistas.add(apoio.vigaId);
+    const viga = project.elements[apoio.vigaId];
+    if (!viga || !isBeam(viga) || viga.levelId !== slab.levelId) continue;
+    const tipo = findBeamType(project, viga.typeId);
+    if (!(tipo.width > 0)) continue;
+    const dx = viga.b.x - viga.a.x;
+    const dy = viga.b.y - viga.a.y;
+    const comp = Math.hypot(dx, dy);
+    if (!(comp > 1e-9)) continue;
+    const ux = dx / comp;
+    const uy = dy / comp;
+    if (Math.abs(ux * dirBarra.x + uy * dirBarra.y) < 0.999) continue;
+    const ex = ponto.x - viga.a.x;
+    const ey = ponto.y - viga.a.y;
+    if (Math.abs(ex * -uy + ey * ux) > tipo.width / 2 + 1e-6) continue;
+    const ao = ex * ux + ey * uy;
+    if (ao < -tipo.width / 2 - 1e-6 || ao > comp + tipo.width / 2 + 1e-6) continue;
+    return true;
+  }
+  return false;
 }
 
 function intersecaoRaioSegmento(o: Vec2, dir: Vec2, a: Vec2, b: Vec2): { t: number; u: number } | null {
@@ -619,19 +695,29 @@ export function gerarBarrasDeApoioLaje(
     const meu = chavePrioridade(slab, explicito);
     let avisouRebaixo = false;
 
+    const sondaViz = Math.max(Math.max(0, item.direitaM), 0.5);
+    const meiaLarguraViga = viga ? viga.largura / 2 : 0;
     for (const t of estacoes) {
       const p = { x: geo.a.x + geo.u.x * t, y: geo.a.y + geo.u.y * t };
       const dirOutro = { x: -geo.nInt.x, y: -geo.nInt.y };
-      let viz = vizinhos.find((v) => t >= v.de - 1e-6 && t <= v.ate + 1e-6) ?? null;
-      if (viz) {
+      let viz: VizinhoApoioLaje | null = null;
+      for (const cand of vizinhos) {
+        if (!(t >= cand.de - 1e-6 && t <= cand.ate + 1e-6)) continue;
         // Se o painel vizinho é o balanço, a armadura do balanço já cobre essa ligação.
-        if (viz.slab.balanco === true) continue;
-        const tipoViz = project.slabTypes[viz.slab.typeId] as SlabType | undefined;
-        const coverViz = coberturaDaLaje(viz.slab, tipoViz);
-        const margemViz = coverViz + rad;
-        const sonda = Math.max(Math.max(0, item.direitaM), 0.5);
-        if (extensaoNoPainel(viz.slab, p, dirOutro, sonda, margemViz, viga) <= 1e-6) viz = null;
+        if (cand.slab.balanco === true) {
+          viz = cand;
+          break;
+        }
+        const tipoCand = project.slabTypes[cand.slab.typeId] as SlabType | undefined;
+        const coverCand = coberturaDaLaje(cand.slab, tipoCand);
+        const margemCand = coverCand + rad;
+        const ext = extensaoVizinho(project, cand.slab, p, dirOutro, sondaViz, margemCand, viga);
+        if (ext > meiaLarguraViga + 1e-6) {
+          viz = cand;
+          break;
+        }
       }
+      if (viz?.slab.balanco === true) continue;
       if (viz) {
         const itemViz = armadurasEfetivasApoioLaje(viz.slab).find((x) => x.apoio.vigaId === apoio.vigaId);
         if (itemViz) {
@@ -645,6 +731,8 @@ export function gerarBarrasDeApoioLaje(
 
       if (apoio.tipo === 'face') {
         if (item.esquerdaM <= 1e-6) continue;
+        // Estação dentro da largura de uma viga paralela à barra não gera barra de laje.
+        if (estacaoEmVigaParalela(project, slab, p, geo.nInt)) continue;
         const bend = { x: p.x + geo.nInt.x * margem, y: p.y + geo.nInt.y * margem };
         const disponivel = limiteNoConcreto(slab, bend, geo.nInt, margem);
         const comprimento = Math.min(item.esquerdaM, disponivel);
@@ -705,7 +793,7 @@ export function gerarBarrasDeApoioLaje(
           }
         }
         if (item.direitaM > 1e-6) {
-          const comprimento = extensaoNoPainel(viz.slab, p, dirOutro, item.direitaM, margemViz, viga);
+          const comprimento = extensaoVizinho(project, viz.slab, p, dirOutro, item.direitaM, margemViz, viga);
           if (comprimento > 1e-6) {
             const fimViz = { x: p.x + dirOutro.x * comprimento, y: p.y + dirOutro.y * comprimento };
             const pontosViz: P3[] = [
@@ -742,7 +830,7 @@ export function gerarBarrasDeApoioLaje(
         const radViz = item.bitolaMm / 2000;
         const margemViz = coverViz + radViz;
         const comprimentoDono = Math.min(Math.max(0, item.esquerdaM), limiteNoConcreto(slab, p, geo.nInt, margem));
-        const comprimentoViz = extensaoNoPainel(viz.slab, p, dirOutro, item.direitaM, margemViz, viga);
+        const comprimentoViz = extensaoVizinho(project, viz.slab, p, dirOutro, item.direitaM, margemViz, viga);
         if (comprimentoDono <= 1e-6 && comprimentoViz <= 1e-6) continue;
         const z = ajustarZEntrePaineis(project, p, zDono, [
           { slab, cover, rad },
@@ -805,33 +893,43 @@ export function gerarBarrasDeApoioLaje(
       const radMain = b.bitolaMm / 2000;
       const marginMain = cover + radMain;
       const estacoes = estacoesPorEspacamento(marginMain, geo.comprimento - marginMain, b.espacamentoCm / 100);
-      const profundidades: Array<{ t: number; base: Vec2; profundidade: number }> = [];
+      const profundidades: Array<{ t: number; base: Vec2; profundidade: number; ponta: number }> = [];
       for (const t of estacoes) {
         const base = { x: geo.a.x + geo.u.x * t, y: geo.a.y + geo.u.y * t };
         const prof = sairDaLaje(slab, base, geo.nInt);
-        if (prof !== null && prof > 1e-6) profundidades.push({ t, base, profundidade: prof });
+        if (prof === null || !(prof > 1e-6)) continue;
+        const ponta = extensaoNoPainel(slab, base, geo.nInt, prof, marginMain, null);
+        if (ponta > 1e-6) profundidades.push({ t, base, profundidade: prof, ponta });
       }
       const maxDepth = profundidades.reduce((m, x) => Math.max(m, x.profundidade), 0);
       const vizinhos = vizinhosDoApoioLaje(project, slab, apoio);
       let avisouRebaixoBalanco = false;
       const regraMain = regraMalha(b.bitolaMm, b.espacamentoCm, coverMm, `laje:balanco:${apoio.vigaId ?? bordaBalanco}`);
       const viga = dadosDaViga(project, apoio.vigaId);
+      const meiaLarguraViga = viga ? viga.largura / 2 : 0;
+      const sondaBalanco = Math.max(Math.max(0, b.dentroPainelM), 0.5);
       const maxDobra = Math.max(0, espessura - 2 * marginMain);
       const dobra = Math.min(Math.max(0, b.dobraPontaM), maxDobra);
       const dirFora = { x: -geo.nInt.x, y: -geo.nInt.y };
-      for (const { t, base, profundidade } of profundidades) {
-        const tip = { x: base.x + geo.nInt.x * profundidade, y: base.y + geo.nInt.y * profundidade };
+      for (const { t, base, ponta } of profundidades) {
+        const tip = { x: base.x + geo.nInt.x * ponta, y: base.y + geo.nInt.y * ponta };
         const zTip = copiaSlabTopo(project, slab, tip) - cover - radMain;
         const topoBase = copiaSlabTopo(project, slab, base);
-        let viz = vizinhos.find((v) => t >= v.de - 1e-6 && t <= v.ate + 1e-6) ?? null;
+        let viz: VizinhoApoioLaje | null = null;
         let coverViz = cover;
         let margemViz = marginMain;
-        if (viz) {
-          const tipoViz = project.slabTypes[viz.slab.typeId] as SlabType | undefined;
-          coverViz = coberturaDaLaje(viz.slab, tipoViz);
-          margemViz = coverViz + radMain;
-          const sonda = Math.max(Math.max(0, b.dentroPainelM), 0.5);
-          if (extensaoNoPainel(viz.slab, base, dirFora, sonda, margemViz, viga) <= 1e-6) viz = null;
+        for (const cand of vizinhos) {
+          if (!(t >= cand.de - 1e-6 && t <= cand.ate + 1e-6)) continue;
+          const tipoCand = project.slabTypes[cand.slab.typeId] as SlabType | undefined;
+          const coverCand = coberturaDaLaje(cand.slab, tipoCand);
+          const margemCand = coverCand + radMain;
+          const ext = extensaoVizinho(project, cand.slab, base, dirFora, sondaBalanco, margemCand, viga);
+          if (ext > meiaLarguraViga + 1e-6) {
+            viz = cand;
+            coverViz = coverCand;
+            margemViz = margemCand;
+            break;
+          }
         }
         const rebaixoBalanco = viz
           ? Math.abs(topoDaLajeEm(project, viz.slab, base) - topoBase) > 0.005
@@ -866,7 +964,7 @@ export function gerarBarrasDeApoioLaje(
           const dentro = Math.max(0, b.dentroPainelM);
           let colocado = false;
           if (viz && dentro > 1e-6) {
-            const comprimento = extensaoNoPainel(viz.slab, base, dirFora, dentro, margemViz, viga);
+            const comprimento = extensaoVizinho(project, viz.slab, base, dirFora, dentro, margemViz, viga);
             if (comprimento > 1e-6) {
               const fim = { x: base.x + dirFora.x * comprimento, y: base.y + dirFora.y * comprimento };
               const zFimDono = copiaSlabTopo(project, slab, fim) - cover - radMain;

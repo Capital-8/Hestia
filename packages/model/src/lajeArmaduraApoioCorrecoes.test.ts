@@ -312,14 +312,58 @@ describe('lajeArmaduraApoio 031: correções de geometria e cache', () => {
           },
         }),
       });
+      const config = {
+        bitolaMm: 10,
+        espacamentoCm: 25,
+        dentroPainelM: 1,
+        dobraPontaM: 0.05,
+        distBitolaMm: 8,
+        distEspacamentoCm: 25,
+      };
       const slab = s.project.elements.bal as Slab;
       const r = gerarArmaduraEstrutural(s.project, slab);
+      conferirDentroDoConcreto(s.project, slab, r.barras);
       const principals = sup10(r.barras).filter((b) => Math.max(...b.pontos.map((q) => q[0])) - Math.min(...b.pontos.map((q) => q[0])) > 1);
       expect(principals.length).toBeGreaterThan(0);
       for (const b of principals) {
         expect(Math.min(...b.pontos.map((q) => q[0]))).toBeCloseTo(4.925, 6);
+        expect(Math.max(...b.pontos.map((q) => q[0]))).toBeCloseTo(6.475, 6);
+        expect(b.pontos[0]![0]).toBeCloseTo(6.475, 6);
+        expect(b.pontos[0]![2]).toBeCloseTo(b.pontos[1]![2] - 0.05, 6);
         expect(Math.min(...b.pontos.map((q) => q[2]))).toBeCloseTo(-0.125, 6);
       }
+      // O mesmo balanço com furo: a ponta e a dobra param no concreto menos o cobrimento, sem ficar fora do furo.
+      s.exec({
+        type: 'addSlab',
+        slab: makeSlab({
+          id: 'bal_furo',
+          typeId: 'ls_mac12',
+          levelId: 'lv_0',
+          boundary: rect(5, 0, 6.5, 4),
+          holes: [rect(6.2, 1, 6.35, 3)],
+          balanco: true,
+          apoiosBorda: [
+            { borda: 0, tipo: 'livre' },
+            { borda: 1, tipo: 'livre' },
+            { borda: 2, tipo: 'livre' },
+            { borda: 3, tipo: 'eixo', vigaId: 'v' },
+          ],
+          armaduraBalanco: config,
+        }),
+      });
+      const slabFuro = s.project.elements.bal_furo as Slab;
+      const rFuro = gerarArmaduraEstrutural(s.project, slabFuro);
+      conferirDentroDoConcreto(s.project, slabFuro, rFuro.barras);
+      const principaisFuro = sup10(rFuro.barras).filter((b) => Math.max(...b.pontos.map((q) => q[0])) - Math.min(...b.pontos.map((q) => q[0])) > 1);
+      expect(principaisFuro.length).toBeGreaterThan(0);
+      for (const b of principaisFuro) {
+        const xTip = Math.max(...b.pontos.map((q) => q[0]));
+        expect(xTip).toBeLessThanOrEqual(6.475 + 1e-6);
+        expect(xTip).toBeGreaterThanOrEqual(6.175 - 1e-6);
+        expect(b.pontos[0]![0]).toBeCloseTo(xTip, 6);
+        expect(b.pontos[0]![2]).toBeCloseTo(b.pontos[1]![2] - 0.05, 6);
+      }
+      expect(principaisFuro.some((b) => Math.abs(Math.max(...b.pontos.map((q) => q[0])) - 6.175) < 1e-6)).toBe(true);
     }
   });
 

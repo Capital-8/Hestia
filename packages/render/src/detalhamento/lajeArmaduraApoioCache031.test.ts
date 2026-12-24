@@ -56,7 +56,7 @@ function cenario(): { store: ProjectStore; esq: Slab; dir: Slab } {
 }
 
 const labels = (d: { lista: { labels: readonly { text: string }[] } }): string[] => d.lista.labels.map((l) => l.text);
-const sup10 = (bars: readonly { face?: string; bitolaMm: number }[]) => bars.filter((b) => b.face === 'superior' && b.bitolaMm === 10);
+const sup10 = <T extends { face?: string; bitolaMm: number }>(bars: readonly T[]): T[] => bars.filter((b) => b.face === 'superior' && b.bitolaMm === 10);
 
 function estados(p: Project, esqId: string) {
   const slab = p.elements[esqId] as Slab;

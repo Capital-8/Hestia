@@ -131,12 +131,13 @@ describe('laje dividida: armadura sobre viga e do balanço', () => {
     const principais = sup.filter((b) => Math.max(...b.pontos.map((q) => q[0])) - Math.min(...b.pontos.map((q) => q[0])) > 1);
     const distribuicao = sup.filter((b) => Math.max(...b.pontos.map((q) => q[0])) - Math.min(...b.pontos.map((q) => q[0])) < 0.01);
     expect(principais).toHaveLength(21);
-    for (const b of principais) expect(b.comprimentoM).toBeCloseTo(1.55, 9);
+    for (const b of principais) expect(b.comprimentoM).toBeCloseTo(1.525, 9);
     expect(distribuicao).toHaveLength(5);
     for (const b of distribuicao) expect(b.comprimentoM).toBeCloseTo(3.95, 9);
-    // Principal parte da ponta livre (x=6) e entra no painel vizinho (x=4,5), com dobra descendo na ponta.
+    // Principal parte da ponta livre (x=6 menos cobrimento 20 mm e meia barra 5 mm) e entra no painel vizinho (x=4,5),
+    // com dobra descendo na ponta.
     const rep = principais[0]!;
-    expect(Math.max(...rep.pontos.map((q) => q[0]))).toBeCloseTo(6, 6);
+    expect(Math.max(...rep.pontos.map((q) => q[0]))).toBeCloseTo(5.975, 6);
     expect(Math.min(...rep.pontos.map((q) => q[0]))).toBeCloseTo(4.5, 6);
     const dobra = rep.pontos.reduce((m, q) => Math.min(m, q[2]), Infinity);
     const topo = rep.pontos.reduce((m, q) => Math.max(m, q[2]), -Infinity);
