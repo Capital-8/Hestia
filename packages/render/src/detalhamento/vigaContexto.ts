@@ -135,6 +135,30 @@ function linhaDaPosicao(posicao: PosicaoBarra, bp: BarraProjetada, quantidade: n
   return { posicao, quantidade, face, sMin, sMax, h, perna0, perna1, retoM, cotas, barraProj: bp };
 }
 
+/** Vigas vizinhas alinhadas que recebem barras prolongadas além das pontas (lidas das barras geradas). */
+function vizinhosDaViga(project: Project, beam: Beam, extensao?: { min: number; max: number }): VizinhoViga[] {
+  const tipo = findBeamType(project, beam.typeId);
+  const q = quadroDaViga(project, beam, tipo);
+  let ext = extensao;
+  if (!ext) {
+    const ss = projetarBarras(q, barrasDoElemento(project, beam))
+      .filter((b) => b.barra.papel !== 'estribo' && b.barra.papel !== 'estriboVertical')
+      .flatMap((b) => b.pts.map((p) => p.s));
+    if (ss.length === 0) return [];
+    ext = { min: Math.min(...ss), max: Math.max(...ss) };
+  }
+  const out: VizinhoViga[] = [];
+  if (ext.min < -1e-6) {
+    const viz = vizinhoAlinhadoNaPonta(project, beam, q.L, 'inicio', ext);
+    if (viz) out.push(viz);
+  }
+  if (ext.max > q.L + 1e-6) {
+    const viz = vizinhoAlinhadoNaPonta(project, beam, q.L, 'fim', ext);
+    if (viz) out.push(viz);
+  }
+  return out;
+}
+
 /** Monta tudo o que os desenhos da viga leem do app; `null` quando o elemento não é uma viga. */
 export function montarContextoViga(project: Project, beamId: string, opcoes: OpcoesDetalhe = {}): ContextoViga | null {
   const beam = project.elements[beamId];
@@ -297,18 +321,25 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
   }
   selecionados.sort((a, b) => a.s - b.s);
   selecionados.slice(0, 4).forEach((c, i) => cortes.push({ id: String.fromCharCode(65 + i), s: c.s, ...(c.vao !== undefined ? { vao: c.vao } : {}) }));
-  const vizinhos: VizinhoViga[] = [];
+  let vizinhos: VizinhoViga[] = [];
   if (linhas.length > 0) {
     const sMinLinhas = Math.min(...linhas.map((l) => l.sMin));
     const sMaxLinhas = Math.max(...linhas.map((l) => l.sMax));
-    const extensao = { min: sMinLinhas, max: sMaxLinhas };
-    if (sMinLinhas < -1e-6) {
-      const viz = vizinhoAlinhadoNaPonta(project, beam, q.L, 'inicio', extensao);
-      if (viz) vizinhos.push(viz);
-    }
-    if (sMaxLinhas > q.L + 1e-6) {
-      const viz = vizinhoAlinhadoNaPonta(project, beam, q.L, 'fim', extensao);
-      if (viz) vizinhos.push(viz);
+    vizinhos = vizinhosDaViga(project, beam, { min: sMinLinhas, max: sMaxLinhas });
+    // Peças iguais: o nome do vizinho alinhado também lista todos os vizinhos do grupo, na mesma ordem das peças.
+    if (grupo && grupo.ids.length > 1 && vizinhos.length > 0) {
+      const outros = grupo.ids.filter((id) => id !== beam.id).map((id) => project.elements[id]).filter((e): e is Beam => !!e && isBeam(e));
+      if (outros.length > 0) {
+        const deOutro = new Map<Beam, VizinhoViga[]>(outros.map((o) => [o, vizinhosDaViga(project, o)]));
+        vizinhos = vizinhos.map((v) => {
+          const nomes: string[] = [v.nome];
+          for (const o of outros) {
+            const par = deOutro.get(o)?.find((x) => x.lado === v.lado);
+            if (par && par.nome && !nomes.includes(par.nome)) nomes.push(par.nome);
+          }
+          return nomes.length > 1 ? { ...v, nome: nomes.sort(compararMarcas).join(', ') } : v;
+        });
+      }
     }
   }
   return {

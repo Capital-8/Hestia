@@ -187,15 +187,16 @@ function reduzirFolha(
   molde: Sheet,
   vistas: readonly VistaDistribuivel[],
   fontes: ReadonlyMap<string, SheetViewSource>,
+  alinhar = false,
 ): FolhaPlanejada | null {
   for (const formato of FOLHAS_REDUZIDAS) {
     for (const largura of LARGURAS_DA_PECA_MM) {
-      const d = tentarDistribuir(project, { ...molde, ...formato }, vistas, largura);
+      const d = tentarDistribuir(project, { ...molde, ...formato }, vistas, largura, alinhar);
       if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(d.folhas[0]!, fontes) };
     }
     // Folha de uma peça só (com ou sem a planta do pavimento): os desenhos dela podem ocupar qualquer canto livre, sem o bloco em linhas.
     if (new Set(vistas.flatMap((v) => (v.elemento && !v.elemento.startsWith('nivel:') ? [v.elemento] : []))).size === 1) {
-      const d = tentarDistribuir(project, { ...molde, ...formato }, vistas.map(({ elemento: _peca, ...v }) => v), LARGURAS_DA_PECA_MM[0]);
+      const d = tentarDistribuir(project, { ...molde, ...formato }, vistas.map(({ elemento: _peca, ...v }) => v), LARGURAS_DA_PECA_MM[0], alinhar);
       if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(d.folhas[0]!, fontes) };
     }
   }
@@ -203,9 +204,9 @@ function reduzirFolha(
 }
 
 /** A distribuição das vistas na folha com uma largura de bloco; `null` quando alguma vista não cabe. */
-function tentarDistribuir(project: Project, sheet: Sheet, vistas: readonly VistaDistribuivel[], largura: number): ResultadoDistribuicao | null {
+function tentarDistribuir(project: Project, sheet: Sheet, vistas: readonly VistaDistribuivel[], largura: number, alinhar = false): ResultadoDistribuicao | null {
   try {
-    return distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, sheet, obstaculosDosViewports(sheet.viewports)), encaixe(largura));
+    return distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, sheet, obstaculosDosViewports(sheet.viewports)), { ...encaixe(largura), ...(alinhar ? { linhasAlinhadas: true } : {}) });
   } catch {
     return null;
   }
@@ -221,19 +222,20 @@ function folhasNovas(
   vistas: readonly VistaDistribuivel[],
   fontes: ReadonlyMap<string, SheetViewSource>,
   reduzir: boolean,
+  alinhar = false,
 ): FolhaPlanejada[] | null {
   const folhas: FolhaPlanejada[] = [];
   let faltam = vistas;
   while (faltam.length > 0) {
     let cheia: FolhaDistribuida | null = null;
     for (const largura of LARGURAS_DA_PECA_MM) {
-      const primeira = tentarDistribuir(project, molde, faltam, largura)?.folhas[0];
+      const primeira = tentarDistribuir(project, molde, faltam, largura, alinhar)?.folhas[0];
       if (primeira && (!cheia || primeira.vistas.length > cheia.vistas.length)) cheia = primeira;
       if (cheia?.vistas.length === faltam.length) break;
     }
     if (!cheia) return null;
     const ids = new Set(cheia.vistas.map((v) => v.id));
-    const reduzida = reduzir ? reduzirFolha(project, molde, faltam.filter((v) => ids.has(v.id)), fontes) : null;
+    const reduzida = reduzir ? reduzirFolha(project, molde, faltam.filter((v) => ids.has(v.id)), fontes, alinhar) : null;
     folhas.push(reduzida ?? { size: molde.size, orientation: molde.orientation, viewports: viewportsDe(cheia, fontes) });
     faltam = faltam.filter((v) => !ids.has(v.id));
   }
@@ -252,6 +254,8 @@ export interface DestinoDaPrancha {
    * peça fica desligado, para as próximas caberem na mesma folha.
    */
   reduzir?: boolean;
+  /** Grupos em linhas topo-alinhadas a partir da margem esquerda (pilares). */
+  alinharLinhas?: boolean;
 }
 
 export interface Colocacao {
@@ -287,6 +291,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
   const vistas = itens.map((i) => i.vista);
   const fontes = new Map(itens.map((i) => [i.vista.id, i.view]));
 
+  const alinhar = destino.alinharLinhas === true;
   const existente = destino.nova
     ? undefined
     : destino.sheetId
@@ -295,7 +300,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
   if (existente) {
     // Sem lugar livre na folha existente: segue para uma folha nova.
     for (const largura of LARGURAS_DA_PECA_MM) {
-      const d = tentarDistribuir(project, existente, vistas, largura);
+      const d = tentarDistribuir(project, existente, vistas, largura, alinhar);
       if (d?.folhas.length === 1) return { tipo: 'existente', sheetId: existente.id, viewports: viewportsDe(d.folhas[0]!, fontes) };
     }
   }
@@ -311,7 +316,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
       titleBlock: { ...base.titleBlock, project: project.name },
       viewports: [],
     };
-    const folhas = folhasNovas(project, molde, vistas, fontes, destino.reduzir === true);
+    const folhas = folhasNovas(project, molde, vistas, fontes, destino.reduzir === true, alinhar);
     if (folhas) return { tipo: 'novas', molde, folhas, ...(destino.today ? { today: destino.today } : {}) };
   }
   return null;

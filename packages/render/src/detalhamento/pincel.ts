@@ -324,7 +324,7 @@ export class Pincel {
     this.tique({ x, y: y0 });
     this.tique({ x, y: y1 });
     const f = opts.fontMm ?? E.texto.corpoMm;
-    const gap = this.m(0.9 + f * 0.5) * (opts.lado === 'esq' ? -1 : 1);
+    const gap = this.m(2.2 + f * 0.5) * (opts.lado === 'esq' ? -1 : 1);
     let ym = (y0 + y1) / 2;
     if (opts.limites) {
       // O texto pode ser mais comprido que o trecho: fica dentro dos limites do desenho (sem passar da base nem do topo).

@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -134,15 +134,9 @@ export function desenharPlantaBloco(c: ContextoSapata, camada: CamadaBloco = 'to
   const cb = p.caixa();
   const yVista = cb.maxY + p.m(E.texto.subtituloMm + 6);
   const tituloPlanta = tx(lang, 'planta').toUpperCase();
-  p.titulo({ x: minU, y: yVista }, tituloPlanta, textoEscalaImpresso(lang, c.escalaPlanta));
-  if (nomeCamada) {
-    // O nome da camada fica na mesma linha e no mesmo corpo do título ("PLANTA - ARRANQUE"), não como expoente.
-    const fonte = E.texto.subtituloMm;
-    const yBase = yVista - p.m(fonte * 0.8);
-    const xSeparador = minU + p.m(larguraTextoMm(tituloPlanta, fonte) + 1.2);
-    p.texto({ x: xSeparador, y: yBase }, '-', { fontMm: fonte, cor: p.paleta.titulo });
-    p.texto({ x: xSeparador + p.m(larguraTextoMm('-', fonte) + 1.2), y: yBase }, nomeCamada, { fontMm: fonte });
-  }
+  // O nome da camada entra no MESMO título ("PLANTA - ARRANQUE"): mesma cor, corpo e sublinhado cobrindo o texto todo.
+  const titulo = nomeCamada ? `${tituloPlanta} - ${nomeCamada}` : tituloPlanta;
+  p.titulo({ x: minU, y: yVista }, titulo, textoEscalaImpresso(lang, c.escalaPlanta));
   const rotuloEstacas = c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : '';
   p.titulo({ x: minU, y: yVista + p.m(E.texto.subtituloMm + E.texto.corpoMm + 7) }, `${c.base.tituloMarca}${rotuloEstacas}`, '', { elemento: true });
   return { id, tipo: 'elevacao', titulo: nome, escala: c.escalaPlanta, textoEscala: textoEscalaImpresso(lang, c.escalaPlanta), lista: p.lista(), caixa: p.caixa() };

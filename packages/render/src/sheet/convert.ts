@@ -6,6 +6,7 @@ import { coberturaMediaHachura, HATCH_PITCH_MM, hatchPartsOf } from './hatch.ts'
 import type { HachuraDeTela, SheetFill, SheetPath, SheetPoint, SheetText, ViewportParts } from './types.ts';
 import type { SheetViewport } from '@hestia/model';
 import { viewportAnchor } from '@hestia/model';
+import { larguraTextoMm as larguraTextoPapelMm } from './paperTable.ts';
 
 type VpBox = Pick<SheetViewport, 'at' | 'size' | 'scale'> & Partial<Pick<SheetViewport, 'offset' | 'anchor'>>;
 type ToPaperBox = Pick<SheetViewport, 'at' | 'size'> & Partial<Pick<SheetViewport, 'offset' | 'anchor'>>;
@@ -89,9 +90,6 @@ function contrasteDePapel(color: string, ink: string): string {
   return out;
 }
 
-/** Largura média de um caractere em relação à altura do texto (a mesma estimativa do anti-colisão de rótulos). */
-const CHAR_ASPECT = 0.62;
-
 /**
  * Geometria do contorno (badge) de uma etiqueta na folha, em mm de papel e centrada no ponto do texto. As formas seguem a
  * família de etiqueta (círculo, hexágono ou retângulo); com `fill`, o fundo opaco é o papel. Desenha o contorno também na
@@ -100,7 +98,7 @@ const CHAR_ASPECT = 0.62;
 function badgeOf(l: LabelOp, at: SheetPoint, sizeMm: number, color: string, rotation: number): { fill?: SheetFill; path: SheetPath } | null {
   if (!l.badge) return null;
   const lines = l.text.split('\n');
-  const textW = Math.max(1, ...lines.map((s) => s.length)) * sizeMm * CHAR_ASPECT;
+  const textW = Math.max(0.5, ...lines.map((s) => larguraTextoPapelMm(s, sizeMm)));
   const textH = lines.length * sizeMm * 1.15;
   const local: Vec2[] = [];
   if (l.badge.shape === 'circle') {
@@ -190,7 +188,8 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
   }));
   const badgeFills: SheetFill[] = [];
   const badgePaths: SheetPath[] = [];
-  const texts = list.labels.map((l): SheetText => {
+  const texts: SheetText[] = [];
+  for (const l of list.labels) {
     const base = to(l.at);
     const papel = l.papel;
     // Rótulo ainda em papel (cortes/elevações e pranchas): `desvio` é mm de papel, já com y para cima. Rótulo resolvido
@@ -209,16 +208,30 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     const badge = badgeOf(l, at, sizeMm, color, rotation);
     if (badge?.fill) badgeFills.push(badge.fill);
     if (badge) badgePaths.push(badge.path);
-    return {
-      at,
-      text: l.text,
-      sizeMm,
-      rotation,
-      center: l.center === true,
-      color,
-      ...(l.limitarAoQuadro ? { limitarAoQuadro: true } : {}),
-    };
-  });
+    const lines = l.text.split('\n');
+    const centrarBloco = badge !== null || l.whiteSpace === 'pre-wrap';
+    const lineH = sizeMm * 1.15;
+    const rad = (rotation * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    lines.forEach((line, i) => {
+      const dy = lines.length === 1 && !centrarBloco
+        ? 0
+        : centrarBloco
+          ? ((lines.length - 1) / 2 - i) * lineH - 0.4 * sizeMm
+          : -i * lineH;
+      const lineAt = dy === 0 ? at : { x: at.x - dy * sin, y: at.y + dy * cos };
+      texts.push({
+        at: lineAt,
+        text: line,
+        sizeMm,
+        rotation,
+        center: l.center === true,
+        color,
+        ...(l.limitarAoQuadro ? { limitarAoQuadro: true } : {}),
+      });
+    });
+  }
   return {
     fills: [...fills, ...badgeFills],
     paths: [...paths, ...strokePaths, ...badgePaths],

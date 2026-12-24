@@ -38,12 +38,23 @@ export interface DxfNotes {
  * pela orientação da etiqueta. Mesma aproximação de tamanho do desenho na prancha (`convert.ts`), para o contorno da
  * família de esquadria sair também no DXF (antes só o texto saía).
  */
+const larguraTextoCaixaMm = (texto: string, sizeMm: number): number => {
+  let em = 0;
+  for (const ch of texto) {
+    if (ch === ' ' || ch === '.' || ch === ',') em += 0.28;
+    else if (ch === 'Ø' || ch === 'ø') em += 0.78;
+    else if (ch >= 'A' && ch <= 'Z') em += 0.67;
+    else em += 0.56;
+  }
+  return em * sizeMm;
+};
+
 export function tagBadgePolyline(p: Project, tag: Pick<ElementTag, 'at' | 'orientation' | 'familyId' | 'property'>, value: string, mPerMm: number): { pts: DxfPoint[]; closed: boolean; layer: string } | null {
   const family = tagFamilyFor(p.settings, tag);
   if (family.shape === 'none' || value === '') return null;
   const size = family.textMm * mPerMm;
   const lines = value.split('\n');
-  const textW = Math.max(1, ...lines.map((s) => s.length)) * size * 0.62;
+  const textW = Math.max(size * 0.2, ...lines.map((s) => larguraTextoCaixaMm(s, size)));
   const textH = lines.length * size * 1.15;
   const local: DxfPoint[] = [];
   if (family.shape === 'circle') {
@@ -172,9 +183,23 @@ export function notesDxfOf(p: Project, levelId: Id, scale: number, planId?: Id):
     }
     if (value) {
       const family = tagFamilyFor(p.settings, tag);
-      out.texts.push({ at: tag.at, text: value, height: family.textMm * mPerMm, rotation: tag.orientation === 'vertical' ? 90 : 0, layer: DXF_LAYER_ETIQUETAS });
+      const rot = tag.orientation === 'vertical' ? 90 : 0;
+      const rad = (rot * Math.PI) / 180;
+      const size = family.textMm * mPerMm;
+      const lines = value.split('\n');
+      const lineH = size * 1.15;
       const badge = tagBadgePolyline(p, tag, value, mPerMm);
       if (badge) (out.polylines ??= []).push(badge);
+      lines.forEach((line, i) => {
+        const dy = lines.length > 1 ? ((lines.length - 1) / 2 - i) * lineH : 0;
+        out.texts.push({
+          at: { x: tag.at.x - dy * Math.sin(rad), y: tag.at.y + dy * Math.cos(rad) },
+          text: line,
+          height: size,
+          rotation: rot,
+          layer: DXF_LAYER_ETIQUETAS,
+        });
+      });
     }
   }
   return { ...out, ...regionsDxfOf(p, own ? own.detailRegions : level?.detailRegions ?? [], scale) };
