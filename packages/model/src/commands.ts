@@ -65,6 +65,7 @@ import {
 } from './types.ts';
 import { wallTiltIssue, wallTiltOf } from './wallTilt.ts';
 import { splitWall } from './splitWall.ts';
+import { applyLajePaineisCommand } from './lajePaineisCommands.ts';
 import { setOpeningHost } from './openingHost.ts';
 import { isOpeningPlane } from './openingPlane.ts';
 import { changesWallEnds, clampOffset, rehostOpenings, wallEndsPatchOf, type WallEndsPatch } from './hostedOffset.ts';
@@ -283,6 +284,21 @@ export type Command =
   | { type: 'setJoin'; ends: Array<{ wallId: Id; end: 'a' | 'b' }>; config: JoinConfig }
   | { type: 'transform'; ids: Id[]; transform: Transform; copy?: { idMap: Record<Id, Id> } }
   | { type: 'splitWall'; id: Id; newId: Id; t: number; gap?: number; idMap?: Record<Id, Id> }
+  /** Divide uma laje (existente ou contorno livre) em painéis pelas vigas do nível, num só passo de desfazer. */
+  | {
+      type: 'splitSlabByBeams';
+      id?: Id;
+      slabId?: Id;
+      slab?: Omit<Slab, 'order'>;
+      boundary?: Vec2[];
+      holes?: Vec2[][];
+      typeId?: Id;
+      levelId?: Id;
+      heightOffset?: number;
+      ids?: Id[];
+      dividir?: boolean;
+      grupoLancamento?: string;
+    }
   | { type: 'deleteElements'; ids: Id[] }
   | { type: 'upsertWallType'; wallType: WallType }
   | { type: 'deleteWallType'; id: Id }
@@ -614,6 +630,7 @@ const COMANDOS_DE_GEOMETRIA = new Set<Command['type']>([
   // Telhado, piso e laje (e os tipos deles) mudam o topo de uma cortina anexada: a grade acompanha, as chaves se regravam.
   'addRoof',
   'addSlab',
+  'splitSlabByBeams',
   'addFloor',
   'deleteElements',
   'upsertRoofType',
@@ -734,7 +751,7 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
 }
 
 function applyCommandBase(p: Project, c: Command, lang: Lang): void {
-  if (applyFacePaintCommand(p, c) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyVegetacaoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
+  if (applyFacePaintCommand(p, c) || (c.type === 'splitSlabByBeams' && applyLajePaineisCommand(p, c, lang)) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyVegetacaoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
   switch (c.type) {
     case 'addWall': {
       if (c.wall.tilt !== undefined) {
