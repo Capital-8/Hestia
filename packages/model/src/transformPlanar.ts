@@ -60,7 +60,19 @@ export function transformSlab(s: Slab, t: Transform, copy = false): Slab {
         })(),
       }
     : {};
-  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope, ...direcao, ...apoios }, copy);
+  const armadurasApoio = s.armadurasApoio
+    ? {
+        armadurasApoio: (() => {
+          const n = s.boundary.length;
+          return s.armadurasApoio.map((a) => {
+            const borda = t.kind === 'mirror' && a.borda !== undefined ? (((n - 2 - a.borda) % n) + n) % n : a.borda;
+            return { ...a, ...(borda !== undefined ? { borda } : {}) };
+          });
+        })(),
+      }
+    : {};
+  const armaduraBalanco = s.armaduraBalanco ? { armaduraBalanco: { ...s.armaduraBalanco } } : {};
+  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope, ...direcao, ...apoios, ...armadurasApoio, ...armaduraBalanco }, copy);
   return copy ? semOrigemMassa(movida) : movida;
 }
 

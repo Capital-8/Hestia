@@ -16,6 +16,7 @@ import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
 import { slabOptions } from './typeOptions.ts';
 import { registrarTipoLajeEstruturalEscolhido } from '../editor/lajeEstrutural.ts';
+import { armaduraBalancoDoPainel, armadurasApoioDoPainel, editarArmaduraApoioLaje, editarArmaduraBalancoLaje } from '../editor/lajeArmaduras.ts';
 
 
 
@@ -135,6 +136,10 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   };
   const apoiosDe = (s: Slab): ApoioBordaLaje[] =>
     s.apoiosBorda ?? s.boundary.map((_, borda) => ({ borda, tipo: 'livre' as const }));
+  const apoioArmaduras = single ? armadurasApoioDoPainel(single) : [];
+  const balancoArmadura = single?.balanco ? armaduraBalancoDoPainel(single) : null;
+  const rotuloUndoApoio = t('prd_undo_slab_support_rebar');
+  const rotuloUndoBalanco = t('prd_undo_slab_cantilever_rebar');
 
   return (
     <>
@@ -180,6 +185,65 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         })}
         {slabs.every((s) => !s.apoiosBorda) ? <div className="hint">{t('prd_msg_slab_no_supports')}</div> : null}
       </Group>
+      <Group title={t('prd_pgrp_slab_support_rebar')} stateKey="slab-support-rebar">
+        {single ? (
+          <>
+            <div className="hint">{t('prd_msg_slab_rebar_starting_point')}</div>
+            {apoioArmaduras.length === 0 ? <div className="hint">{t('prd_msg_slab_no_supports')}</div> : null}
+            {apoioArmaduras.map(({ apoio, item }) => {
+              const baseId = `p-slab-ap-${apoio.borda}`;
+              const face = apoio.tipo === 'face';
+              const apoioRef = { borda: apoio.borda, tipo: apoio.tipo, ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}) };
+              return (
+                <div key={`${apoio.borda}-${apoio.vigaId ?? ''}`}>
+                  <Row label={t('prd_fld_slab_edge', { n: apoio.borda + 1 })}>
+                    <span className="val">{apoioTexto(apoio)}</span>
+                  </Row>
+                  <Row label={t('prd_fld_slab_rebar_diameter')} htmlFor={`${baseId}-bitola`}>
+                    <NumField id={`${baseId}-bitola`} value={item.bitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraApoioLaje(editor.store, single.id, apoioRef, { bitolaMm: v }, rotuloUndoApoio)} />
+                  </Row>
+                  <Row label={t('prd_fld_slab_rebar_spacing')} htmlFor={`${baseId}-esp`}>
+                    <NumField id={`${baseId}-esp`} value={item.espacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraApoioLaje(editor.store, single.id, apoioRef, { espacamentoCm: v }, rotuloUndoApoio)} />
+                  </Row>
+                  <Row label={t('prd_fld_slab_rebar_len_panel')} htmlFor={`${baseId}-esq`}>
+                    <NumField id={`${baseId}-esq`} value={item.esquerdaM} quantity="length" min={0} onCommit={(v) => editarArmaduraApoioLaje(editor.store, single.id, apoioRef, { esquerdaM: v }, rotuloUndoApoio)} />
+                  </Row>
+                  {!face ? (
+                    <Row label={t('prd_fld_slab_rebar_len_other')} htmlFor={`${baseId}-dir`}>
+                      <NumField id={`${baseId}-dir`} value={item.direitaM} quantity="length" min={0} onCommit={(v) => editarArmaduraApoioLaje(editor.store, single.id, apoioRef, { direitaM: v }, rotuloUndoApoio)} />
+                    </Row>
+                  ) : null}
+                </div>
+              );
+            })}
+          </>
+        ) : (
+          <div className="hint">{t('prd_msg_slab_rebar_select_one')}</div>
+        )}
+      </Group>
+      {single?.balanco && balancoArmadura ? (
+        <Group title={t('prd_pgrp_slab_cantilever_rebar')} stateKey="slab-cantilever-rebar">
+          <div className="hint">{t('prd_msg_slab_rebar_starting_point')}</div>
+          <Row label={t('prd_fld_slab_rebar_diameter')} htmlFor="p-slab-bal-bitola">
+            <NumField id="p-slab-bal-bitola" value={balancoArmadura.bitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { bitolaMm: v }, rotuloUndoBalanco)} />
+          </Row>
+          <Row label={t('prd_fld_slab_rebar_spacing')} htmlFor="p-slab-bal-esp">
+            <NumField id="p-slab-bal-esp" value={balancoArmadura.espacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { espacamentoCm: v }, rotuloUndoBalanco)} />
+          </Row>
+          <Row label={t('prd_fld_slab_balanco_inside')} htmlFor="p-slab-bal-dentro">
+            <NumField id="p-slab-bal-dentro" value={balancoArmadura.dentroPainelM} quantity="length" min={0} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { dentroPainelM: v }, rotuloUndoBalanco)} />
+          </Row>
+          <Row label={t('prd_fld_slab_balanco_bend')} htmlFor="p-slab-bal-dobra">
+            <NumField id="p-slab-bal-dobra" value={balancoArmadura.dobraPontaM} quantity="length" min={0} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { dobraPontaM: v }, rotuloUndoBalanco)} />
+          </Row>
+          <Row label={t('prd_fld_slab_balanco_dist_diameter')} htmlFor="p-slab-bal-dist-bitola">
+            <NumField id="p-slab-bal-dist-bitola" value={balancoArmadura.distBitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { distBitolaMm: v }, rotuloUndoBalanco)} />
+          </Row>
+          <Row label={t('prd_fld_slab_balanco_dist_spacing')} htmlFor="p-slab-bal-dist-esp">
+            <NumField id="p-slab-bal-dist-esp" value={balancoArmadura.distEspacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { distEspacamentoCm: v }, rotuloUndoBalanco)} />
+          </Row>
+        </Group>
+      ) : null}
       <Group title={t('prd_pgrp_slope')}>
         <Row label={t('prd_fld_slope_percent')} htmlFor="p-slope">
           <NumField id="p-slope" value={(percent.value ?? 0) / 100} mixed={percent.mixed} disabled={!hasSlope} onCommit={(v) => setPercent(slabs, v * 100, t('prd_undo_change_slope'))} quantity="slope" />

@@ -408,6 +408,17 @@ function buildLevel(
     if (origem.grupoLancamento !== undefined) {
       slab = { ...slab, grupoLancamento: grupoDeCopia(origem.grupoLancamento, slab.id) ?? slab.grupoLancamento };
     }
+    if (origem.armadurasApoio) {
+      const remapeadas = origem.armadurasApoio
+        .map((a) => {
+          if (a.vigaId === undefined) return { ...a };
+          const novaViga = beamMap.get(a.vigaId);
+          return novaViga ? { ...a, vigaId: novaViga } : null;
+        })
+        .filter((a): a is NonNullable<typeof a> => a !== null);
+      slab = { ...slab, armadurasApoio: remapeadas };
+    }
+    if (origem.armaduraBalanco) slab = { ...slab, armaduraBalanco: { ...origem.armaduraBalanco } };
     comando.slab = slab;
   }
 

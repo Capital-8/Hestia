@@ -27,6 +27,7 @@ import {
   type Vec2,
 } from '@hestia/geom';
 import { negativasComoRegras } from './vigaApoios.ts';
+import { dependenciasArmaduraApoioLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
 import { faixaEstrutural } from './wallType.ts';
 import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
 import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo, type ZonasDeEmenda } from './emendaBarras.ts';
@@ -4187,6 +4188,11 @@ function generateSurface(
       sink.avisos.push(`Elemento ${el.id}: papel "${regra.papel}" não suportado para laje/piso.`);
     }
   }
+  if (el.kind === 'slab') {
+    for (const extra of gerarBarrasDeApoioLaje(project, el, sink.avisos)) {
+      if (!pushBar(sink, extra.regra, 'malha', extra.face, extra.pontos, extra.camada !== undefined ? { camada: extra.camada } : {})) return;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -5294,7 +5300,8 @@ function gerarArmaduraEstruturalDireto(
   const temArmaduraEstacas =
     footingBloque?.shape === 'blocoEstaca' &&
     (footingBloque.piles ?? []).some((pl) => (findPileType(project, pl.pileTypeId).armadura?.length ?? 0) > 0);
-  if ((rawRules === undefined || rawRules === null) && !temArmaduraEstacas) {
+  const temApoioLaje = element.kind === 'slab' && lajeTemArmaduraApoio(element);
+  if ((rawRules === undefined || rawRules === null) && !temArmaduraEstacas && !temApoioLaje) {
     return vazio([`Tipo do elemento ${id} não possui regras de armadura.`]);
   }
   const contexto = `Armadura do tipo do elemento ${id}`;
@@ -5306,7 +5313,7 @@ function gerarArmaduraEstruturalDireto(
   } catch (err) {
     return vazio([err instanceof Error ? err.message : String(err)]);
   }
-  if (regras.length === 0 && !temArmaduraEstacas) return vazio([`Tipo do elemento ${id} não possui regras de armadura.`]);
+  if (regras.length === 0 && !temArmaduraEstacas && !temApoioLaje) return vazio([`Tipo do elemento ${id} não possui regras de armadura.`]);
   if (footingBloque?.shape === 'blocoEstaca') {
     const issuesEstacas: string[] = [];
     for (let pi = 0; pi < (footingBloque.piles ?? []).length; pi++) {
@@ -5482,6 +5489,7 @@ function dependenciasArmadura(
     }
   } else if (element.kind === 'slab' || element.kind === 'floor') {
     deps.push(levelElevation(project, element.levelId), element.kind === 'slab' ? grausDirecaoLaje(project, element) : 0);
+    if (element.kind === 'slab') deps.push(...dependenciasArmaduraApoioLaje(project, element));
   } else if (element.kind === 'stair') {
     deps.push(stairBaseZ(project, element as Stair), stairTopZ(project, element as Stair), (element as Stair).components);
   } else if (element.kind === 'footing') {
@@ -5596,7 +5604,8 @@ export function resumoArmaduraProjeto(project: Project): ArmaduraResumo {
       e.kind === 'footing' &&
       (tipo as FootingType).shape === 'blocoEstaca' &&
       ((tipo as FootingType).piles ?? []).some((pl) => (findPileType(project, pl.pileTypeId).armadura?.length ?? 0) > 0);
-    if (!temRegras && !temEstacas) continue;
+    const temApoioLaje = e.kind === 'slab' && lajeTemArmaduraApoio(e);
+    if (!temRegras && !temApoioLaje && !temEstacas) continue;
     const gerado = gerarArmaduraEstrutural(project, e, tipo);
     if (gerado.barras.length > 0) todas.push(...gerado.barras);
   }

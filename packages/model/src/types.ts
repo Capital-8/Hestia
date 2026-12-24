@@ -745,6 +745,35 @@ export interface ApoioBordaLaje {
 }
 
 /**
+ * Armadura superior sobre uma borda de laje apoiada em viga (opcional, aditivo). No apoio interno (`eixo`) o conjunto é
+ * único para os dois painéis: os comprimentos são medidos a partir do eixo, `esquerdaM` para dentro deste painel e
+ * `direitaM` para o painel vizinho. Na viga externa (`face`) `esquerdaM` entra no painel e a ponta dobra dentro da viga.
+ */
+export interface ArmaduraApoioLaje {
+  /** Borda do contorno (índice em `boundary`) deste painel. */
+  borda?: number;
+  /** Viga de apoio; no apoio interno identifica o conjunto compartilhado pelos dois painéis. */
+  vigaId?: Id;
+  bitolaMm: number;
+  espacamentoCm: number;
+  esquerdaM: number;
+  direitaM: number;
+  camada?: number;
+}
+
+/** Armadura do painel em balanço (opcional, aditivo): principal superior com dobra na ponta livre + distribuição. */
+export interface ArmaduraBalancoLaje {
+  bitolaMm: number;
+  espacamentoCm: number;
+  /** Extensão dentro do painel vizinho, além do eixo da viga de apoio (m). */
+  dentroPainelM: number;
+  /** Dobra para baixo na ponta livre (m), limitada pela espessura e pelo cobrimento. */
+  dobraPontaM: number;
+  distBitolaMm: number;
+  distEspacamentoCm: number;
+}
+
+/**
  * Laje (Revit: Floor estrutural / ArchiCAD: Slab). Mesma lógica do piso (contorno + furos, topo na cota do nível mais
  * `heightOffset`, camadas descendo), com inclinação opcional da face superior e tipos próprios.
  */
@@ -786,6 +815,10 @@ export interface Slab {
   apoiosBorda?: ApoioBordaLaje[];
   /** Verdadeiro num painel em balanço criado pela divisão pelas vigas (opcional, aditivo). */
   balanco?: boolean;
+  /** Armadura superior lançada sobre as bordas apoiadas em viga (opcional, aditivo). Ausente = ponto de partida editável. */
+  armadurasApoio?: ArmaduraApoioLaje[];
+  /** Armadura do painel em balanço (opcional, aditivo). Ausente = ponto de partida editável nos painéis em balanço. */
+  armaduraBalanco?: ArmaduraBalancoLaje;
 }
 
 /** Tipo de forro: camadas do topo para baixo (estrutura, placa, acabamento visível). Mesmo papel do tipo de piso. */

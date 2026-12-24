@@ -1,6 +1,7 @@
 import {
   armaduraEfetiva,
   findPileType,
+  lajeTemArmaduraApoio,
   pileTypeMap,
   type ArmaduraDef,
   type ArmaduraElemento,
@@ -44,6 +45,7 @@ function tipoDoElemento(project: Project, element: Element): { estrutural?: bool
 function tipoTemArmadura(project: Project, element: Element, tipo: { estrutural?: boolean; armadura?: ArmaduraDef[] }): boolean {
   const regras = armaduraEfetiva(element as unknown as ArmaduraElemento, tipo as ArmaduraTipo);
   if (Array.isArray(regras) && regras.length > 0) return true;
+  if (element.kind === 'slab' && lajeTemArmaduraApoio(element)) return true;
   if (element.kind !== 'footing') return false;
   const ft = tipo as Partial<FootingType>;
   if (ft.shape !== 'blocoEstaca') return false;
