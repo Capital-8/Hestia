@@ -46,6 +46,11 @@ function showText(text: string, size: string): string {
 
 function textOps(t: PdfText): string {
   if (t.text === '') return '';
+  const lines = t.text.split('\n');
+  if (lines.length > 1) {
+    const lineH = t.sizeMm * 1.15;
+    return lines.filter((l) => l !== '').map((line, i) => textOps({ ...t, text: line, at: { x: t.at.x, y: t.at.y - i * lineH } })).join('\n');
+  }
   const theta = (t.rotation * Math.PI) / 180;
   const cos = Math.cos(theta);
   const sin = Math.sin(theta);

@@ -17,6 +17,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
+  beamPolygon,
+  columnPolygon,
+  findBeamType,
+  findColumnType,
   footingPolygon,
   type ElementTag,
   atribuicoesDeMarcasTabelaFerros,
@@ -34,6 +38,7 @@ import {
   ProjectStore,
   serializeProject,
   type ArmaduraDef,
+  type Beam,
   type BeamType,
   type Column,
   type ColumnType,
@@ -192,6 +197,105 @@ const VIGAS_COBERTURA: VigaDef[] = [
   vg('E03', 'bt_conc_20x50', CE, [10.7, 16.4], [10.7, 22.0], 'borda oeste da cobertura alta'),
   vg('E04', 'bt_conc_20x50', CE, [18.5, 16.4], [18.5, 22.0], 'borda leste da cobertura alta'),
 ];
+
+// ------------------------------------------------------------------ posição das marcas nas plantas de formas
+const pontoNoPoligono = (q: { x: number; y: number }, poly: readonly { x: number; y: number }[]): boolean => {
+  let dentro = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y || 1e-12) + a.x) dentro = !dentro;
+  }
+  return dentro;
+};
+const segmentoCruzaCaixa = (a: { x: number; y: number }, b: { x: number; y: number }, c: { x0: number; y0: number; x1: number; y1: number }): boolean => {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  for (const [p, q] of [[-dx, a.x - c.x0], [dx, c.x1 - a.x], [-dy, a.y - c.y0], [dy, c.y1 - a.y]] as const) {
+    if (Math.abs(p) < 1e-12) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+};
+const poligonoTocaCaixa = (poly: readonly { x: number; y: number }[], c: { x0: number; y0: number; x1: number; y1: number }): boolean => {
+  if (poly.some((q) => q.x >= c.x0 && q.x <= c.x1 && q.y >= c.y0 && q.y <= c.y1)) return true;
+  if (pontoNoPoligono({ x: c.x0, y: c.y0 }, poly) || pontoNoPoligono({ x: c.x1, y: c.y0 }, poly) || pontoNoPoligono({ x: c.x1, y: c.y1 }, poly) || pontoNoPoligono({ x: c.x0, y: c.y1 }, poly)) return true;
+  for (let i = 0; i < poly.length; i++) if (segmentoCruzaCaixa(poly[i]!, poly[(i + 1) % poly.length]!, c)) return true;
+  return false;
+};
+const distanciaPontoSegmento = (q: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2));
+  return Math.hypot(q.x - (a.x + dx * t), q.y - (a.y + dy * t));
+};
+/** Ponto da marca da laje dentro de um pano livre: longe das vigas/pilares, com a caixa do texto toda no pano. */
+function posicaoMarcaDaLaje(
+  p: Project,
+  laje: { boundary: { x: number; y: number }[]; holes?: { x: number; y: number }[][]; levelId: string },
+): { x: number; y: number } {
+  const xs = laje.boundary.map((q) => q.x);
+  const ys = laje.boundary.map((q) => q.y);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const cx = xs.reduce((a, v) => a + v, 0) / xs.length;
+  const cy = ys.reduce((a, v) => a + v, 0) / ys.length;
+  const aneis = [laje.boundary, ...(laje.holes ?? [])];
+  const dentro = (q: { x: number; y: number }): boolean => pontoNoPoligono(q, laje.boundary) && !(laje.holes ?? []).some((h) => pontoNoPoligono(q, h));
+  const vigas = Object.values(p.elements)
+    .filter((e): e is Beam => !!e && e.kind === 'beam' && e.levelId === laje.levelId)
+    .map((b) => {
+      const t = findBeamType(p, b.typeId);
+      return { a: b.a, b: b.b, w: t.width, poly: beamPolygon(b, t) };
+    });
+  const pilares = Object.values(p.elements)
+    .filter((e): e is Column => !!e && e.kind === 'column' && e.levelId === laje.levelId)
+    .map((c) => ({ at: c.at, poly: columnPolygon(c, findColumnType(p, c.typeId)) }));
+  const meiaW = 0.9;
+  const meiaH = 0.5;
+  let melhor: { x: number; y: number; folga: number; d: number } | null = null;
+  for (let y = minY + 0.25; y <= maxY - 0.25; y += 0.2) {
+    for (let x = minX + 0.25; x <= maxX - 0.25; x += 0.2) {
+      const q = { x, y };
+      if (!dentro(q)) continue;
+      const caixa = { x0: x - meiaW, y0: y - meiaH, x1: x + meiaW, y1: y + meiaH };
+      let ok = true;
+      for (const v of vigas) if (poligonoTocaCaixa(v.poly, caixa)) { ok = false; break; }
+      if (!ok) continue;
+      for (const c of pilares) if (poligonoTocaCaixa(c.poly, caixa)) { ok = false; break; }
+      if (!ok) continue;
+      for (const anel of aneis) {
+        for (let i = 0; i < anel.length; i++) if (segmentoCruzaCaixa(anel[i]!, anel[(i + 1) % anel.length]!, caixa)) { ok = false; break; }
+        if (!ok) break;
+      }
+      if (!ok) continue;
+      // cantos e bordas da caixa dentro do pano (contorno côncavo)
+      for (const c of [{ x: x - meiaW, y: y - meiaH }, { x: x + meiaW, y: y - meiaH }, { x: x + meiaW, y: y + meiaH }, { x: x - meiaW, y: y + meiaH }]) {
+        if (!dentro(c)) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const folga = Math.min(
+        2,
+        ...vigas.map((v) => distanciaPontoSegmento(q, v.a, v.b) - v.w / 2),
+        ...pilares.map((c) => Math.hypot(q.x - c.at.x, q.y - c.at.y) - 0.3),
+      );
+      const d = Math.hypot(x - cx, y - cy);
+      if (!melhor || folga > melhor.folga + 1e-6 || (Math.abs(folga - melhor.folga) <= 1e-6 && d < melhor.d)) melhor = { x, y, folga, d };
+    }
+  }
+  return melhor ? { x: melhor.x, y: melhor.y } : { x: cx, y: cy };
+}
 
 // ------------------------------------------------------------------ geração
 export interface ResultadoEstrutura {
@@ -359,17 +463,25 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
         at = { x: e.at.x + 0.3, y: e.at.y + 0.28 };
         hostId = pilhaDoPilar(store.project, e)[0]!.coluna.id;
       }
-      else if (e.kind === 'footing' && e.levelId === levelId) at = { x: e.at.x - 0.45, y: e.at.y - 0.4 };
+      else if (e.kind === 'footing' && e.levelId === levelId) {
+        const ft = store.project.footingTypes?.[e.typeId];
+        at = ft?.shape === 'blocoEstaca' ? { x: e.at.x, y: e.at.y } : { x: e.at.x - 0.45, y: e.at.y - 0.4 };
+      }
       else if (e.kind === 'beam' && e.levelId === levelId) {
         // a marca vai no meio do maior trecho livre entre os pilares que a viga cruza, para não cair sobre eles
         const comp = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
         const u = { x: (e.b.x - e.a.x) / comp, y: (e.b.y - e.a.y) / comp };
         const cortes = [0, comp];
         for (const c of Object.values(store.project.elements)) {
-          if (c.kind !== 'column') continue;
-          const t = (c.at.x - e.a.x) * u.x + (c.at.y - e.a.y) * u.y;
-          const fora = Math.abs((c.at.x - e.a.x) * u.y - (c.at.y - e.a.y) * u.x);
-          if (fora < 0.4 && t > 0.3 && t < comp - 0.3) cortes.push(t);
+          if (!c || c === e) continue;
+          const pontos = c.kind === 'column' && c.levelId === levelId ? [c.at]
+            : c.kind === 'beam' && c.levelId === levelId ? [c.a, c.b]
+            : [];
+          for (const q of pontos) {
+            const t = (q.x - e.a.x) * u.x + (q.y - e.a.y) * u.y;
+            const fora = Math.abs((q.x - e.a.x) * u.y - (q.y - e.a.y) * u.x);
+            if (fora < 0.4 && t > 0.3 && t < comp - 0.3) cortes.push(t);
+          }
         }
         cortes.sort((a, b) => a - b);
         let meio = comp / 2;
@@ -384,7 +496,7 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
         const horizontal = Math.abs(u.x) >= Math.abs(u.y);
         at = horizontal ? { x: m.x, y: m.y + 0.24 } : { x: m.x - 0.24, y: m.y };
       } else if (e.kind === 'slab' && e.levelId === levelId && e.boundary.length > 0 && store.project.slabTypes[e.typeId]?.estrutural === true && !lajeForaDaPlanta(store.project, e, levelId)) {
-        at = { x: e.boundary.reduce((a, q) => a + q.x, 0) / e.boundary.length, y: e.boundary.reduce((a, q) => a + q.y, 0) / e.boundary.length };
+        at = posicaoMarcaDaLaje(store.project, e);
       }
       if (!at) continue;
       const item: ElementTag = { id: `tag_${id}_${e.id}`, hostId, at, property: 'mark', familyId: e.kind === 'beam' ? 'tagfam_est_viga' : e.kind === 'slab' ? 'tagfam_est_laje' : 'tagfam_est_peca', orientation: e.kind === 'beam' && Math.abs(e.b.x - e.a.x) < Math.abs(e.b.y - e.a.y) ? 'vertical' : 'horizontal', leader: false };
