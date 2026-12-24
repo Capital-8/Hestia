@@ -68,6 +68,8 @@ function tentar(p: Pincel, alvos: readonly Alvo[], soDireita: boolean, fixo: Ocu
       return { em, caixa, linha: [a.ponto, quina, { x: volta ? caixa.x1 + p.m(0.8) : caixa.x0 - p.m(0.8), y }] };
     };
     const livre = ({ caixa, linha }: Lugar): boolean => {
+      // A própria linha também não passa por cima do texto dela.
+      if (segmentosDe(linha).some((t) => cruzaCaixa(t, caixa))) return false;
       if (segmentosDe(linha).some((t) => lideres.some((s) => seCruzam(s, t)) || textos.some((q) => cruzaCaixa(t, q)))) return false;
       if (fixo.linhas.some((s) => cruzaCaixa(s, caixa)) || lideres.some((s) => cruzaCaixa(s, caixa))) return false;
       return !textos.some((q) => caixasSeCruzam(caixa, q, folga)) && !c.vigas.some((v) => caixasSeCruzam(caixa, { x0: v.s0, y0: v.z0, x1: v.s1, y1: v.z1 }, folga));

@@ -254,21 +254,24 @@ describe('item 9: escada ESC-01', () => {
   it('barras longitudinais prolongam no apoio com comprimento e tabela corretos', () => {
     const pos = posicoesComBarrasDoElemento(vitrine, 'ESC-01');
     const long = pos.find((p) => p.barra && p.barra.pontos.length === 5)!;
-    expect(long.posicao.quantidade).toBe(8);
-    expect(long.posicao.comprimentoUnitarioCm).toBe(649);
+    // Largura útil entre as barras de canto de cerca de 1,08 m: teto(1,08 / 0,15) + 1 = 9 (com 8 ficariam a 15,4 cm).
+    expect(long.posicao.quantidade).toBe(9);
+    expect(long.posicao.comprimentoUnitarioCm).toBe(659);
     const pts = long.barra!.pontos;
-    // Saída na laje: gancho curto para cima, trecho deitado e a subida do lance.
-    expect(pts[0]![1]).toBeCloseTo(6.87, 3);
-    expect(pts[1]![1]).toBeCloseTo(6.87, 3);
-    expect(pts[0]![2]).toBeGreaterThan(pts[1]![2]!);
-    expect(pts[2]![1]).toBeCloseTo(7.401, 3);
-    expect(pts[2]![2]).toBeCloseTo(pts[1]![2]!, 6);
+    // Saída no baldrame: trecho deitado no fundo da viga, subida e o lance inclinado.
+    expect(pts[0]![1]).toBeCloseTo(7.129, 3);
+    expect(pts[1]![1]).toBeCloseTo(7.049, 3);
+    expect(pts[0]![2]).toBeCloseTo(-0.521, 3);
+    expect(pts[1]![2]).toBeCloseTo(-0.521, 3);
+    expect(pts[2]![1]).toBeCloseTo(7.049, 3);
+    expect(pts[2]![2]).toBeCloseTo(-0.2707, 3);
     // Chegada na viga: a barra entra inclinada e dobra para cima dentro dela.
     expect(pts[3]![1]).toBeCloseTo(12.271, 3);
     expect(pts[4]![1]).toBeCloseTo(12.271, 3);
-    expect(pts[4]![2]! - pts[3]![2]!).toBeCloseTo(0.25, 3);
+    expect(pts[3]![2]).toBeCloseTo(2.8304, 3);
+    expect(pts[4]![2]).toBeCloseTo(3.021, 3);
     const tab = textos(des(escada(), 'tabela-ferros'));
-    expect(tab).toContain('649');
+    expect(tab).toContain('659');
   });
   it('corte A-A: degraus em concreto, uma barra contínua, N1 em pontos e cotas de piso/espelho/laje', () => {
     const c = des(escada(), 'corte-A');
@@ -278,14 +281,15 @@ describe('item 9: escada ESC-01', () => {
     const barrasLong = c.lista.strokes.filter((s) => s.role === 'barra');
     expect(barrasLong).toHaveLength(1);
     const principal = barrasLong[0]!.pts;
-    expect(Math.min(...principal.map((q) => q.x))).toBeCloseTo(-0.4, 3);
-    expect(Math.max(...principal.map((q) => q.x))).toBeCloseTo(5.001, 3);
+    expect(Math.min(...principal.map((q) => q.x))).toBeCloseTo(-0.121, 3);
+    expect(Math.max(...principal.map((q) => q.x))).toBeCloseTo(5.101, 3);
     const fim = principal[principal.length - 1]!;
     const ant = principal[principal.length - 2]!;
     expect(fim.x).toBeCloseTo(ant.x, 6);
-    expect(fim.y - ant.y).toBeCloseTo(0.25, 3);
+    expect(fim.y - ant.y).toBeCloseTo(0.1906, 3);
     const pontos = c.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 14 && f.color === '#e0b800');
-    expect(pontos).toHaveLength(25);
+    // 5,73 m inclinados (4,93 m em planta) a c/20: teto(5,73 / 0,20) = 29.
+    expect(pontos).toHaveLength(29);
     const ts = textos(c);
     // Piso, espelho e espessura da laje; sem patamar, nenhuma cota de patamar.
     for (const v of ['29', '17,2', '20', '-5', '305']) expect(ts).toContain(v);

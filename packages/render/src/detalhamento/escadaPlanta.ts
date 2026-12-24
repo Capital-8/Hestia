@@ -27,7 +27,7 @@ import { chamadaDaPosicao } from './chamadas.ts';
 import { caixasOcupadas, cotaDeNivel, cruzaCaixa, foraDasCaixas, segmentosDe, textoCotaDecimal, textoNoTrecho, tracosDesenhados, type Segmento } from './escadaDesdobrada.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
-import { Pincel } from './pincel.ts';
+import { Pincel, caixaDoTexto } from './pincel.ts';
 import { linhaDeInterrupcao, nivelDaPonta, recortarApoio } from './escadaRecorte.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -73,7 +73,7 @@ export function desenharPlantaEscada(
   const distribuicoes: Segmento[] = [];
   const rotulos = [...barras(p, project, stair, lances, plano, lang, distribuicoes, negativa), ...setas(p, lances, plano, lang)];
   const nivel = niveis(p, project, stair, lances, patamares, plano, lang, distribuicoes, viz);
-  marcasDeCorte(p, lances, plano, escada.flat().map(plano), apoiosNoPlano.flat());
+  marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
   const linhas = [...tracosDesenhados(p), ...degraus];
   const fortes = [...p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => segmentosDe(s.pts, false)), ...distribuicoes, ...patamares.flatMap((q) => segmentosDe(q.poly.map(plano), true))];
   for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, linhas, fortes);
@@ -109,9 +109,26 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
   };
   const centro = plano({ x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 });
   const desenhados: Vec2[][] = [];
+  const nomes: { at: Vec2; dir: Vec2; graus: number; texto: string }[] = [];
+  const tipos = columnTypeMap(project);
+  const z0 = stairBaseZ(project, stair);
+  const z1 = stairTopZ(project, stair);
+  // Pilares junto da escada: os que tocam o lance e os das extremidades da linha de apoio; a viga vai até eles.
+  const perto = (pts: readonly Vec2[]): boolean => {
+    const d = caixa(pts);
+    const folga = 1.0;
+    return d.x1 >= c.x0 - folga && d.x0 <= c.x1 + folga && d.y1 >= c.y0 - folga && d.y0 <= c.y1 + folga;
+  };
+  const pilares = Object.values(project.elements).filter(isColumn).flatMap((e) => {
+    const t = tipos[e.typeId];
+    const faixa = columnElevationSpan(project, e);
+    const mundo = columnPolygon(e, t);
+    return !t || faixa.z1 < z0 - 0.5 || faixa.z0 > z1 + 0.5 || !perto(mundo) ? [] : [{ e, t, mundo }];
+  });
+  const limites = [...todos, ...pilares.flatMap((q) => q.mundo)];
   for (const a of viz.apoios) {
     if (!encosta(a.poly)) continue;
-    const trecho = recortarApoio(a.poly, a.dir, todos);
+    const trecho = recortarApoio(a.poly, a.dir, limites);
     const poly = trecho.poly.map(plano);
     desenhados.push(poly);
     p.preencher(poly, CONCRETO_APOIO);
@@ -125,28 +142,65 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
     let graus = (Math.atan2(a.dir.y, a.dir.x) * 180) / Math.PI;
     if (graus > 90) graus -= 180;
     if (graus <= -90) graus += 180;
-    p.textoGirado(at, graus, `${marcas.get(a.id) ?? a.nome} ${a.secao}`, { fontMm: E.texto.notaMm });
+    nomes.push({ at, dir: a.dir, graus, texto: `${marcas.get(a.id) ?? a.nome} ${a.secao}` });
   }
-  const tipos = columnTypeMap(project);
-  const z0 = stairBaseZ(project, stair);
-  const z1 = stairTopZ(project, stair);
-  for (const e of Object.values(project.elements)) {
-    if (!isColumn(e)) continue;
-    const t = tipos[e.typeId];
-    const faixa = columnElevationSpan(project, e);
-    const mundo = columnPolygon(e, t);
-    if (!t || faixa.z1 < z0 - 0.5 || faixa.z0 > z1 + 0.5 || !encosta(mundo)) continue;
+  const vistos = new Set<string>();
+  for (const { e, t, mundo } of pilares) {
     const poly = mundo.map(plano);
+    const b = caixa(poly);
+    const marca = marcas.get(e.id) ?? e.id;
+    const chave = `${marca}|${((b.x0 + b.x1) / 2).toFixed(2)}|${((b.y0 + b.y1) / 2).toFixed(2)}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
     p.linha('contorno-concreto', poly, { closed: true });
     const dir = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
-    const b = caixa(poly);
     for (let d = b.x0 - b.y1; d < b.x1 - b.y0; d += p.m(1.5)) {
       const o = { x: d, y: 0 };
       for (const [u, v] of intervalosNoAnel(poly, o, dir)) p.seg('cota', { x: o.x + dir.x * u, y: o.y + dir.y * u }, { x: o.x + dir.x * v, y: o.y + dir.y * v });
     }
-    p.texto({ x: (b.x0 + b.x1) / 2, y: b.y1 + p.m(1) }, `${marcas.get(e.id) ?? e.id} ${Math.round(t.width * 100)}x${Math.round(t.depth * 100)}`, { center: true, fontMm: E.texto.notaMm });
+    const texto = `${marca} ${Math.round(t.width * 100)}x${Math.round(t.depth * 100)}`;
+    const larg = p.m(larguraTextoMm(texto, E.texto.notaMm));
+    const meioX = (b.x0 + b.x1) / 2;
+    const meioY = (b.y0 + b.y1) / 2;
+    const esq = b.x0 - p.m(1.5) - larg / 2;
+    const dirE = b.x1 + p.m(1.5) + larg / 2;
+    const topo = b.y1 + p.m(1);
+    const base = b.y0 - p.m(1.5) - p.m(E.texto.notaMm * 0.8);
+    const candidatos = [
+      { x: esq, y: topo },
+      { x: dirE, y: topo },
+      { x: meioX, y: topo },
+      { x: esq, y: meioY - p.m(E.texto.notaMm * 0.35) },
+      { x: dirE, y: meioY - p.m(E.texto.notaMm * 0.35) },
+      { x: meioX, y: base },
+      { x: esq, y: base },
+      { x: dirE, y: base },
+    ];
+    const linhas = tracosDesenhados(p);
+    const livre = candidatos.find((q) => {
+      const cx = caixaDoTexto(p, q, texto, { center: true, fontMm: E.texto.notaMm });
+      return !p.colideTexto(cx, p.m(0.3)) && !linhas.some((s) => cruzaCaixa(s, cx));
+    });
+    if (livre) p.texto(livre, texto, { center: true, fontMm: E.texto.notaMm });
+    else p.textoEmLugar(texto, candidatos, { center: true, fontMm: E.texto.notaMm }, p.m(0.3));
   }
+  for (const n of nomes) nomeDoApoio(p, n.at, n.dir, n.graus, n.texto);
   return desenhados;
+}
+
+/** O nome no meio do trecho; onde já houver outro nome (vigas de níveis diferentes), desliza ao longo da viga. */
+function nomeDoApoio(p: Pincel, meio: Vec2, dir: Vec2, graus: number, texto: string): void {
+  const r = (graus * Math.PI) / 180;
+  const [w, h] = [p.m(larguraTextoMm(texto, E.texto.notaMm)) / 2, p.m(E.texto.notaMm) / 2];
+  const dx = Math.abs(Math.cos(r)) * w + Math.abs(Math.sin(r)) * h;
+  const dy = Math.abs(Math.sin(r)) * w + Math.abs(Math.cos(r)) * h;
+  const u = { x: dir.x / (Math.hypot(dir.x, dir.y) || 1), y: dir.y / (Math.hypot(dir.x, dir.y) || 1) };
+  const em = [0, 1, -1, 1.6, -1.6, 2.4, -2.4].map((k) => ({ x: meio.x + u.x * k * (w + p.m(2)), y: meio.y + u.y * k * (w + p.m(2)) }));
+  const linhas = tracosDesenhados(p);
+  const caixaEm = (q: Vec2) => ({ x0: q.x - dx, y0: q.y - dy, x1: q.x + dx, y1: q.y + dy });
+  const semTexto = (q: Vec2): boolean => !p.colideTexto(caixaEm(q), p.m(0.3));
+  const livre = em.find((q) => semTexto(q) && !linhas.some((s) => cruzaCaixa(s, caixaEm(q)))) ?? em.find(semTexto);
+  p.textoGirado(livre ?? meio, graus, texto, { fontMm: E.texto.notaMm });
 }
 
 /** Uma barra de cada posição em cada lance, afastadas entre si, com a chamada ao longo dela. */
@@ -333,7 +387,9 @@ function marcasDeCorte(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano
     // Lances alinhados usam alturas diferentes da largura, para as letras não caírem no mesmo lugar.
     const f = 0.25 + 0.5 * (l.indice % 2);
     const meio = plano(l.ponto(l.L / 2, f));
-    const projecoes = cantos.map((q) => (q.x - meio.x) * l.eixo.x + (q.y - meio.y) * l.eixo.y);
+    // Uma barra que sai da escada na linha da letra também conta: a letra fica além da ponta dela.
+    const naLinha = p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => s.pts).filter((q) => Math.abs((q.x - meio.x) * -l.eixo.y + (q.y - meio.y) * l.eixo.x) < p.m(5));
+    const projecoes = [...cantos, ...naLinha].map((q) => (q.x - meio.x) * l.eixo.x + (q.y - meio.y) * l.eixo.y);
     const seta = { x: -l.eixo.y, y: l.eixo.x };
     for (const [d, sinal] of [[Math.min(...projecoes), -1], [Math.max(...projecoes), 1]] as const) {
       const fora = { x: l.eixo.x * sinal, y: l.eixo.y * sinal };
