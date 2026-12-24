@@ -1,4 +1,4 @@
-import type { Id } from '@hestia/model';
+import type { Id, PainelLajeCalculado } from '@hestia/model';
 import type { SketchDraft, SketchResult, SketchTarget, Vec2 } from '@hestia/geom';
 import type { PerimeterModifyKind } from '@hestia/tools';
 import type { PerimeterOptions } from '../ui/perimeter/PerimeterOptionsBar.tsx';
@@ -33,6 +33,12 @@ export interface PerimeterView {
   selectedEdge: { id: string; index: number; total: number; length: number; definesSlope: boolean; slopePct: number; overhang: number } | null;
   /** Mensagem atual da barra de status (dica, aviso ou erro de conclusão). */
   status: TextLike;
+  /** Laje: painéis calculados da prévia (marca, contorno e se é balanço). */
+  slabPanels?: readonly PainelLajeCalculado[];
+  /** Laje: avisos claros das vigas ignoradas (outro nível, ponta livre, fora do contorno…). */
+  slabWarnings?: readonly string[];
+  /** Laje: há viga no nível ativo (padrão da opção "Dividir pelas vigas"). */
+  slabHasBeams?: boolean;
 }
 
 export interface PerimeterActions {

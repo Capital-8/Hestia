@@ -1,4 +1,4 @@
-import type { SketchDraft } from '@hestia/geom';
+import type { SketchDraft, Vec2 } from '@hestia/geom';
 import {
   DEFAULT_CEILING_HEIGHT,
   ceilingTypeThickness,
@@ -12,7 +12,7 @@ import { TracoContorno3d, type AlvoContorno3d } from './contorno3d.ts';
 import type { DictKey } from './i18n.ts';
 import { commitPerimeter, type CommitPerimeterOptions } from './perimeterCommit.ts';
 import { roofAutoOffset } from './roofGeom.ts';
-import type { PointerInfo, ToolEnv } from './types.ts';
+import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
 /*
  * Ferramentas de contorno na vista 3D (onda 2): piso, laje, forro e telhado desenham direto no 3D em vez de abrir o
@@ -48,6 +48,7 @@ export abstract class ContornoTool3d extends ToolBase {
       inclinacao: () => this.env.options().roofSlope ?? 30,
       beiral: () => this.env.options().roofOverhang ?? 0.5,
       gravar: (draft, nivelId) => this.gravar(draft, nivelId),
+      paineisPrevia: (ring, zAbs, fechado, nivelId) => this.paineisPrevia(ring, zAbs, fechado, nivelId),
     });
   }
 
@@ -107,6 +108,11 @@ export abstract class ContornoTool3d extends ToolBase {
     return this.traco.previsao();
   }
 
+  /** Hook opcional da prévia dos painéis (a Laje usa para mostrar os painéis divididos no contorno fechado). */
+  protected paineisPrevia(_ring: readonly Vec2[], _zAbs: number, _fechado: boolean, _nivelId: Id): SegmentoPrevia3D[] {
+    return [];
+  }
+
   /** Tipo ativo da barra (o primeiro do projeto quando a barra não escolheu). */
   private tipoId(): Id {
     const o = this.env.options();
@@ -145,7 +151,7 @@ export abstract class ContornoTool3d extends ToolBase {
     return t ? roofTypeThickness(t) : 0.05;
   }
 
-  private opcoesDeGravacao(nivelId: Id): CommitPerimeterOptions {
+  protected opcoesDeGravacao(nivelId: Id): CommitPerimeterOptions {
     const o = this.env.options();
     const base = { typeId: this.tipoId(), levelId: nivelId };
     if (this.alvo === 'floor') return { ...base, heightOffset: o.floorOffset, extendToCore: o.floorCore === true };

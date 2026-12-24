@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useRef, type ReactElement } from 'react';
-import type { Opening, Project } from '@hestia/model';
-import { openingHasHinge } from '@hestia/tools';
+import { isSlab, type Opening, type Project } from '@hestia/model';
+import { openingHasHinge, temVigasNoNivel } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
 import { t, useI18n, type Lang } from '../editor/i18n.ts';
 import { perimeterActions, usePerimeter } from '../editor/perimeter.ts';
@@ -162,6 +162,40 @@ export function Ribbon(): ReactElement {
       // Com uma porta/janela selecionada, a aba contextual ganha os controles de inversão e o alternador de etiquetas.
       const only = activeId === 'ctx' && ctx.selection.length === 1 ? ctx.p.elements[ctx.selection[0]!] : undefined;
       if (only && (only.kind === 'door' || only.kind === 'window')) items.push({ key: 'abertura', priority: 2, node: <OpeningActions opening={only} p={ctx.p} lang={lang} /> });
+      // Laje(s) selecionada(s): botão próprio para dividir o contorno pelas vigas do nível (um passo de desfazer).
+      const idsLajes = activeId === 'ctx' ? ctx.selection.filter((id) => isSlab(ctx.p.elements[id])) : [];
+      if (idsLajes.length > 0 && idsLajes.length === ctx.selection.length) {
+        items.push({
+          key: 'dividir-laje-vigas',
+          priority: 2,
+          node: (
+            <div className="rb-panel" role="group" aria-label={t(lang, 'prd_pgrp_slab_beams')}>
+              <div className="rb-cols">
+                <button
+                  type="button"
+                  id="ribbon-split-slab-beams"
+                  className="rb-btn rb-small"
+                  title={t(lang, 'prd_btn_split_slab_beams')}
+                  onClick={() => {
+                    const p0 = editor.project;
+                    const alvos = idsLajes.filter((id) => {
+                      const e = p0.elements[id];
+                      return !!e && isSlab(e) && temVigasNoNivel(p0, e.levelId);
+                    });
+                    if (alvos.length === 0) return;
+                    editor.store.transaction(t(lang, 'prd_undo_split_slab_beams'), () => {
+                      for (const id of alvos) editor.store.exec({ type: 'splitSlabByBeams', id });
+                    });
+                  }}
+                >
+                  <span className="rb-lbl">{t(lang, 'prd_btn_split_slab_beams')}</span>
+                </button>
+              </div>
+              <div className="rb-title">{t(lang, 'prd_pgrp_slab_beams')}</div>
+            </div>
+          ),
+        });
+      }
       // Parede: a galeria "Desenhar" é a do modo de perímetro, ligada à opção wallShape.
       if (activeId === 'ctx' && ctx.tool === 'wall' && ctxTab?.key === 'tool:wall') {
         items.push({ key: 'desenhar', priority: 2, node: <WallDrawPanel options={ctx.options} onPatch={(patch) => useUi.setState((s) => ({ options: { ...s.options, ...patch } }))} /> });

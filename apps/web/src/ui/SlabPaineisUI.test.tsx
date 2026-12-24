@@ -1,0 +1,159 @@
+import { createRequire } from 'node:module';
+import type React from 'react';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+vi.mock('react', async (importOriginal) => {
+  const real = await importOriginal<typeof import('react')>();
+  const vivo = ((subscribe: never, getSnapshot: never) => real.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)) as typeof real.useSyncExternalStore;
+  return { ...real, useSyncExternalStore: vivo, default: { ...real, useSyncExternalStore: vivo } };
+});
+
+vi.mock('../editor/controller.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../editor/controller.ts')>();
+  return { ...actual, useProject: () => actual.editor.store.project, useProjectVersion: () => 0 };
+});
+
+vi.mock('../editor/state.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../editor/state.ts')>();
+  const useUi = Object.assign(
+    (selector?: (s: ReturnType<typeof actual.useUi.getState>) => unknown) => (selector ? selector(actual.useUi.getState()) : actual.useUi.getState()),
+    actual.useUi,
+  ) as unknown as typeof actual.useUi;
+  return { ...actual, useUi };
+});
+
+import { ProjectStore, createEmptyProject, makeBeam, makeSlab } from '@hestia/model';
+import { editor } from '../editor/controller.ts';
+import { I18N, useI18n } from '../editor/i18n.ts';
+import { useUi } from '../editor/state.ts';
+import { Properties } from './Properties.tsx';
+import { PerimeterOptionsBar } from './perimeter/PerimeterOptionsBar.tsx';
+
+const reactReal = createRequire(import.meta.url)('react') as typeof React;
+const useSesOriginal = reactReal.useSyncExternalStore;
+
+beforeAll(() => {
+  reactReal.useSyncExternalStore = ((subscribe: never, getSnapshot: never) => useSesOriginal(subscribe, getSnapshot, getSnapshot)) as typeof React.useSyncExternalStore;
+});
+
+afterAll(() => {
+  reactReal.useSyncExternalStore = useSesOriginal;
+  useI18n.setState({ lang: 'pt' });
+});
+
+const RET = [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }];
+
+function cenarioSlab(apoios?: boolean, balanco = true): void {
+  const s = new ProjectStore(createEmptyProject());
+  s.exec({ type: 'addBeam', beam: makeBeam({ id: 'v1', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, marca: 'V1' }) });
+  s.exec({ type: 'addBeam', beam: makeBeam({ id: 'v2', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 6, y: 0 }, b: { x: 6, y: 4 }, marca: 'V2' }) });
+  s.exec({
+    type: 'addSlab',
+    slab: makeSlab({
+      id: 'p',
+      typeId: 'ls_mac12',
+      levelId: 'lv_0',
+      boundary: RET,
+      marca: 'L1',
+      ...(apoios
+        ? {
+            apoiosBorda: [
+              { borda: 0, tipo: 'face' as const, vigaId: 'v1' },
+              { borda: 1, tipo: 'eixo' as const, vigaId: 'v2' },
+              { borda: 2, tipo: 'livre' as const },
+              { borda: 3, tipo: 'livre' as const },
+            ],
+            balanco,
+          }
+        : {}),
+    }),
+  });
+  editor.load(s.project, 'laje-paineis-ui.hestia.json');
+  useUi.setState({ view: 'plan', planKind: 'floor', levelId: 'lv_0', selection: ['p'], dialog: null, dialogArg: null });
+}
+
+const html = (): string => renderToStaticMarkup(createElement(Properties));
+
+describe('painel de propriedades da laje dividida', () => {
+  beforeEach(() => { useI18n.setState({ lang: 'pt' }); });
+
+  it('4 e 5: botão "Dividir pelas vigas", apoio de cada borda e indicação de balanço', () => {
+    cenarioSlab(true, true);
+    const s = html();
+    expect(s).toContain('Dividir pelas vigas');
+    expect(s).toContain('id="p-split-slab-beams"');
+    expect(s).toContain('Apoios das bordas');
+    expect(s).toContain('Borda 1');
+    expect(s).toContain('Face da viga V1');
+    expect(s).toContain('Borda 2');
+    expect(s).toContain('Eixo da viga V2');
+    expect(s).toContain('Borda 3');
+    expect(s).toContain('Livre');
+    expect(s).toContain('Em balanço');
+    expect(s).toMatch(/Em balanço<\/label>[\s\S]*?Sim/);
+  });
+
+  it('5: laje sem vigas de apoio mostra todas as bordas livres e não em balanço', () => {
+    cenarioSlab(false, false);
+    const s = html();
+    expect(s).toContain('Laje sem vigas de apoio');
+    expect(s).toContain('Borda 4');
+    expect(s).toMatch(/Em balanço<\/label>[\s\S]*?Não/);
+  });
+
+  it('todos os textos novos existem nos sete idiomas', () => {
+    const chaves = [
+      'pro_slab_split_beams', 'pro_slab_click_span', 'prd_pgrp_slab_beams', 'prd_btn_split_slab_beams',
+      'prd_undo_split_slab_beams', 'prd_pgrp_slab_supports', 'prd_fld_slab_edge', 'prd_fld_slab_cantilever',
+      'prd_slab_support_face', 'prd_slab_support_axis', 'prd_slab_support_free', 'prd_msg_slab_no_supports',
+    ] as const;
+    for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
+      const dict = I18N[lang] as unknown as Record<string, string | undefined>;
+      for (const k of chaves) expect(dict[k], `${lang} ${k}`).toBeTruthy();
+    }
+  });
+});
+
+describe('paleta de propriedades da ferramenta Laje (3D)', () => {
+  it('1: opção "Dividir pelas vigas" ligada por padrão quando há vigas no nível e "Clicar no vão"', () => {
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'addBeam', beam: makeBeam({ id: 'v1', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, marca: 'V1' }) });
+    editor.load(s.project, 'laje-paineis-3d.hestia.json');
+    useUi.setState({ view: '3d', tool: 'slab', planKind: 'floor', levelId: 'lv_0', selection: [] });
+    const html3d = html();
+    expect(html3d).toContain('Dividir pelas vigas');
+    expect(html3d).toContain('Clicar no vão');
+    expect(html3d).toMatch(/id="place-slab-split-beams"[^>]*checked|checked[^>]*id="place-slab-split-beams"/);
+  });
+});
+
+describe('barra de opções da laje no modo perímetro', () => {
+  it('1 e 2: "Dividir pelas vigas" ligada por padrão com vigas, "Clicar no vão" e avisos claros', () => {
+    const options = { overhang: 0.5, slopePct: 30, extendToCore: false, heightOffset: 0 };
+    const comVigas = renderToStaticMarkup(createElement(PerimeterOptionsBar, {
+      target: 'slab',
+      options,
+      slabHasBeams: true,
+      warnings: ['Viga V9 está em outro nível e não divide a laje.'],
+      onChange: () => undefined,
+    }));
+    expect(comVigas).toContain('Dividir pelas vigas');
+    expect(comVigas).toContain('Clicar no vão');
+    expect(comVigas).toContain('Viga V9 está em outro nível');
+    if (typeof document !== 'undefined') {
+      // Em DOM real o checked do checkbox é conferido; no SSR conferimos o atributo do input.
+    }
+    expect(comVigas).toMatch(/id="opt-pm-split-beams"[^>]*checked|checked[^>]*id="opt-pm-split-beams"/);
+    const semVigas = renderToStaticMarkup(createElement(PerimeterOptionsBar, {
+      target: 'slab', options, slabHasBeams: false, onChange: () => undefined,
+    }));
+    expect(semVigas).toContain('Dividir pelas vigas');
+    expect(semVigas).toMatch(/id="opt-pm-split-beams"[^>]*disabled|disabled[^>]*id="opt-pm-split-beams"/);
+    const desligado = renderToStaticMarkup(createElement(PerimeterOptionsBar, {
+      target: 'slab', options: { ...options, dividirPelasVigas: false }, slabHasBeams: true, onChange: () => undefined,
+    }));
+    expect(desligado).not.toMatch(/id="opt-pm-split-beams"[^>]*checked|checked[^>]*id="opt-pm-split-beams"/);
+  });
+});

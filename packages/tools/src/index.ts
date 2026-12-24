@@ -104,7 +104,7 @@ export * from './ceilingRoom.ts';
 export { RoomTool, ROOM_PROBLEM_TEXT } from './roomTool.ts';
 export * from './slabPick.ts';
 export * from './slabSlope.ts';
-export { SlabTool } from './slabTool.ts';
+export * from './slabTool.ts';
 export { SlopeTool } from './slabSlopeTool.ts';
 export * from './roofGeom.ts';
 export * from './roofPick.ts';

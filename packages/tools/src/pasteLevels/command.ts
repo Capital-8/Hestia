@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 import {
-  applyCommand, copiarTerreno, grupoLancamentoDeCopia, idCatalogoNeutro, isWall, newId, pileTypeMap, remapearApoiosDeCopia, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
+  applyCommand, copiarTerreno, criadorDeGruposDeCopia, idCatalogoNeutro, isWall, newId, pileTypeMap, remapearApoiosDeCopia, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
   type Pile, type Id, type Mass, type Opening, type Project, type Room, type Roof, type Slab, type Wall,
 } from '@hestia/model';
 import { rampTypeId } from '../rampCommands.ts';
@@ -53,6 +53,7 @@ function buildLevel(
   const roomMap = new Map<Id, Id>();
   const roofMap = new Map<Id, Id>();
   const beamMap = new Map<Id, Id>();
+  const grupoDeCopia = criadorDeGruposDeCopia(p);
   const pendingSlabs: Array<{ comando: Extract<Command, { type: 'addSlab' }>; origem: Slab }> = [];
   const warn = (kind: PasteWarningKind, count = 1): void => addWarning(warnings, levelId, kind, count);
   const destOf = createDestResolver(p, levelId, srcLevelId, multiLevel, warn);
@@ -405,7 +406,7 @@ function buildLevel(
       slab = { ...slab, apoiosBorda: remapearApoiosDeCopia(origem.apoiosBorda, (vigaId) => beamMap.get(vigaId)) };
     }
     if (origem.grupoLancamento !== undefined) {
-      slab = { ...slab, grupoLancamento: grupoLancamentoDeCopia(origem.grupoLancamento, slab.id) };
+      slab = { ...slab, grupoLancamento: grupoDeCopia(origem.grupoLancamento, slab.id) ?? slab.grupoLancamento };
     }
     comando.slab = slab;
   }
