@@ -9,7 +9,7 @@ import type { DesenhoDetalhe } from './tipos.ts';
 import { espacamentoNominalCm } from './vigaDados.ts';
 import { estribosDoPilar, type ContextoPilar } from './pilarContexto.ts';
 import { extensao, type GrupoBarras } from './baseElemento.ts';
-import { fundacaoDoPilar } from './pilarArranque.ts';
+import { arranquesDoPilar, fundacaoDoPilar } from './pilarArranque.ts';
 import type { LancePilha } from './pilarPilha.ts';
 import { recortarPorCota, type JanelaPilar } from './pilarRecorte.ts';
 import { LinhasUnicas, tracejado } from './linhasUnicas.ts';
@@ -102,7 +102,17 @@ export function desenharElevacaoPilha(
       }
     }
   });
-  // O arranque da fundação não aparece nas vistas H/B (em corte fica confuso): só na elevação da armadura do lance.
+  // O arranque (da fundação ou da viga que apoia o pilar) aparece nas duas vistas, na posição real, na cor própria:
+  // o pé/dobra dentro do apoio e a espera subindo no concreto do pilar. A chamada já está na elevação da armadura ao
+  // lado, então aqui só o traço (sem repetir o texto). Cada linha distinta uma vez, como as demais barras da vista.
+  if (rec.comFundacao) {
+    for (const a of arranquesDoPilar(project, pilha[0]!.coluna, zBase)) {
+      for (const barra of a.barras) {
+        const linha: Vec2[] = barra.map((q) => ({ x: q[eixo], y: q.z }));
+        for (const parte of recortarPorCota(linha, zLo, zHi)) unicas.linha('barra-arranque', parte);
+      }
+    }
+  }
 
   // Níveis à esquerda (triângulo, nome e cota) e o pé-direito de cada lance com setas.
   const nivelX0 = xe - p.m(34);

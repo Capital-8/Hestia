@@ -537,7 +537,7 @@ function empacotarPorCantos(blocos: readonly Bloco[], regiao: Caixa, obstaculos:
 /** Passo de largura testado para o bloco compacto (mm). */
 const PASSO_BLOCO_MM = 10;
 /** Folga entre as vistas do mesmo bloco: menor que a da folha, para o grupo se ler junto. */
-const FOLGA_NO_BLOCO_MM = 4;
+const FOLGA_NO_BLOCO_MM = 3;
 
 /** Vistas de um elemento, na ordem de leitura, encaixadas pelos cantos numa largura; `null` quando passam da altura. */
 function blocoNaLargura(medidas: readonly Medida[], largura: number, altura: number, folga: number): Bloco | null {
@@ -798,6 +798,8 @@ function empacotarCompactos(unidades: readonly Unidade[], ocupados: readonly Ret
       for (const bloco of opcoes) {
         const postos = empacotarPorContorno(bloco, ctx.inner, ocupadosAgora, ctx.folga, melhor?.base ?? -Infinity);
         if (!postos) continue;
+        // Não deixa o bloco empurrado para o meio com vazio à esquerda: ou encosta na margem esquerda, ou tem
+        // uma vista encostada à sua esquerda (na mesma faixa vertical). Sem isso, a folha quebra e o bloco começa à esquerda.
         const minX = Math.min(...postos.map((c) => c.x));
         const y0 = Math.min(...postos.map((c) => c.y));
         const y1 = Math.max(...postos.map((c) => c.y + c.h));
@@ -822,7 +824,7 @@ function empacotarCompactos(unidades: readonly Unidade[], ocupados: readonly Ret
  * Coloca as vistas do bloco, sem mudar o arranjo entre elas, no lugar livre mais alto e mais à esquerda, desde que a
  * base fique acima de `baseMinima` (o melhor formato já achado).
  */
-function empacotarPorContorno(bloco: Bloco, regiao: Caixa, ocupados: readonly RetanguloMm[], folga: number, baseMinima: number): Colocado[] | null {
+function empacotarPorContorno(bloco: Bloco, regiao: Caixa, ocupados: readonly RetanguloMm[], folga: number, baseMinima: number, toleranciaMm?: number): Colocado[] | null {
   const xs = [...new Set([regiao.x0, ...ocupados.flatMap((o) => bloco.vistas.map((v) => o.x + o.w + folga - v.x))])]
     .filter((x) => x >= regiao.x0 - EPS && x + bloco.w <= regiao.x1 + EPS)
     .sort((a, b) => a - b);
@@ -848,7 +850,7 @@ function empacotarPorContorno(bloco: Bloco, regiao: Caixa, ocupados: readonly Re
   // Alinhamento à esquerda sem perder aproveitamento: entre os cantos livres, descarta os que ficam mais de
   // `TOLERANCIA_ESQUERDA` abaixo do melhor topo e fica com o menor x (no empate, o mais alto).
   const melhorY = Math.max(...candidatos.map((c) => c.y));
-  const tolerancia = Math.min(40, Math.max(12, bloco.h * 0.2));
+  const tolerancia = toleranciaMm ?? Math.min(40, Math.max(12, bloco.h * 0.2));
   const bons = candidatos.filter((c) => c.y >= melhorY - tolerancia - EPS);
   bons.sort((a, b) => a.x - b.x || b.y - a.y);
   const { x, y } = bons[0]!;
@@ -1053,6 +1055,60 @@ function empacotarUmaFolha(
   return validarLayout(colocados, medidas, ctx) ? { colocados } : null;
 }
 
+/**
+ * Depois que as folhas estão fechadas, corrige um bloco compacto que ficou empurrado ao meio com vazio à esquerda
+ * (apoiado à esquerda só por uma tira fina de outra vista): tenta colocá-lo na margem esquerda, mantendo o arranjo
+ * interno e a mesma folha, se houver lugar livre. Não mexe no que já está na margem nem nos blocos apoiados por
+ * uma vista inteira à esquerda (duas colunas de propósito).
+ */
+function alinharBlocosNaMargem(colocados: readonly Colocado[], medidasPorIndice: ReadonlyMap<number, Medida>, ctx: ContextoFolha): Colocado[] {
+  if (!ctx.blocosCompactos || ctx.linhasAlinhadas) return [...colocados];
+  const grupos = new Map<string, number[]>();
+  for (let i = 0; i < colocados.length; i++) {
+    const m = medidasPorIndice.get(colocados[i]!.idx);
+    if (!m || (m.vista.tipo === 'tabela' || m.vista.tipo === 'legenda') || !m.vista.elemento) continue;
+    const l = grupos.get(m.vista.elemento);
+    if (l) l.push(i);
+    else grupos.set(m.vista.elemento, [i]);
+  }
+  let out = colocados.map((c) => ({ ...c }));
+  for (const indices of grupos.values()) {
+    const bloco = indices.map((i) => out[i]!);
+    const minX = Math.min(...bloco.map((c) => c.x));
+    if (minX <= ctx.inner.x0 + 0.01) continue;
+    const minY = Math.min(...bloco.map((c) => c.y));
+    const maxX = Math.max(...bloco.map((c) => c.x + c.w));
+    const maxY = Math.max(...bloco.map((c) => c.y + c.h));
+    const altura = maxY - minY;
+    const apoio = Math.max(0, ...out
+      .filter((_, i) => !indices.includes(i))
+      .map((o) => ({ o, ox1: o.x + o.w }))
+      .filter(({ o, ox1 }) => ox1 <= minX + 0.01 && ox1 >= minX - 16 && o.y < maxY - 0.01 && o.y + o.h > minY + 0.01)
+      .map(({ o }) => Math.min(o.y + o.h, maxY) - Math.max(o.y, minY)));
+    if (apoio >= altura * 0.3) continue;
+    const pseudo: Bloco = {
+      w: maxX - minX,
+      h: altura,
+      vistas: bloco.map((c) => ({ medida: medidasPorIndice.get(c.idx)!, x: c.x - minX, y: c.y - minY })),
+    };
+    const outros: RetanguloMm[] = [
+      ...ctx.obstaculos,
+      ...(ctx.selo ? [ctx.selo] : []),
+      ...out.filter((_, i) => !indices.includes(i)).map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h })),
+    ];
+    const postos = empacotarPorContorno(pseudo, ctx.inner, outros, ctx.folga, -Infinity, 1e9);
+    if (!postos) continue;
+    const novoMinX = Math.min(...postos.map((c) => c.x));
+    if (novoMinX > ctx.inner.x0 + 0.01) continue;
+    const novoMinY = Math.min(...postos.map((c) => c.y));
+    const dx = novoMinX - minX;
+    const dy = novoMinY - minY;
+    for (const i of indices) out[i] = { ...out[i]!, x: out[i]!.x + dx, y: out[i]!.y + dy };
+    out = out.map((c) => ({ ...c }));
+  }
+  return out;
+}
+
 function validarLayout(colocados: readonly Colocado[], medidas: readonly Medida[], ctx: ContextoFolha): boolean {
   if (colocados.length !== medidas.length) return false;
   const { inner, selo } = ctx;
@@ -1157,7 +1213,7 @@ export function distribuirVistas(
   if (layoutUnico && escalaEscolhida !== null) {
     const medidas = medidasNaEscala(vistas, escalaEscolhida);
     const porIndice = new Map(medidas.map((m) => [m.idx, m]));
-    const f = folhaDeColocados(layoutUnico.colocados, porIndice, 0, ctx.areaLivre);
+    const f = folhaDeColocados(alinharBlocosNaMargem(layoutUnico.colocados, porIndice, ctx), porIndice, 0, ctx.areaLivre);
     const resultadoVistas = f.vistas.map((v) => ({ ...v }));
     return {
       folhas: [f],
@@ -1233,7 +1289,7 @@ export function distribuirVistas(
     if (!fechado) throw new Error('Falha ao fechar a última folha de vistas.');
     paginas.push({ colocados: fechado.colocados, medidas: atual });
   }
-  const folhas = paginas.map((p, i) => folhaDeColocados(p.colocados, porIndice, i, ctx.areaLivre));
+  const folhas = paginas.map((p, i) => folhaDeColocados(alinharBlocosNaMargem(p.colocados, porIndice, ctx), porIndice, i, ctx.areaLivre));
   const mediaOcup = folhas.length > 0 ? folhas.reduce((s, f) => s + f.ocupacao, 0) / folhas.length : 0;
   const vistasSaida = folhas.flatMap((f) => f.vistas.map((v) => ({ ...v }))).sort((a, b) => a.ordem - b.ordem || a.folha - b.folha);
   return {

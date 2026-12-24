@@ -65152,7 +65152,7 @@
    }
   },
   {
-   "id": "sht_500a34fb1",
+   "id": "sht_6cfc6cba1",
    "number": "E-101",
    "name": "Fundação e baldrames",
    "size": "A1",
@@ -65173,7 +65173,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_dfa1b18e2",
+     "id": "vpt_0c3c15c92",
      "view": {
       "kind": "plan",
       "levelId": "lv_0",
@@ -65211,7 +65211,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_34f59bed3",
+   "id": "sht_b99bb3123",
    "number": "E-102",
    "name": "Formas do pavimento superior",
    "size": "A1",
@@ -65232,7 +65232,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_f97f18aa4",
+     "id": "vpt_851ce94f4",
      "view": {
       "kind": "plan",
       "levelId": "lv_1",
@@ -65270,7 +65270,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_514ecea85",
+   "id": "sht_bee700165",
    "number": "E-103",
    "name": "Formas da cobertura",
    "size": "A1",
@@ -65291,7 +65291,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_be33f9356",
+     "id": "vpt_ad442b0e6",
      "view": {
       "kind": "plan",
       "levelId": "lv_2",
@@ -65329,7 +65329,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_291407598",
+   "id": "sht_3d4945d48",
    "number": "E-201",
    "name": "Fundação",
    "size": "A1",
@@ -65350,7 +65350,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_eff1c16d9",
+     "id": "vpt_6e4172f09",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -65395,7 +65395,7 @@
      }
     },
     {
-     "id": "vpt_5461b93aa",
+     "id": "vpt_03c067e0a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65417,7 +65417,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6a0c81fab",
+     "id": "vpt_f6e9541cb",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65439,15 +65439,15 @@
      "frame": false
     },
     {
-     "id": "vpt_d98cf4b7c",
+     "id": "vpt_164b9a8fc",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "planta-tirante"
      },
      "at": {
-      "x": 286.60720000000003,
-      "y": 362.33
+      "x": 284.60720000000003,
+      "y": 363.33
      },
      "size": {
       "w": 152.464,
@@ -65461,15 +65461,15 @@
      "frame": false
     },
     {
-     "id": "vpt_627dc349d",
+     "id": "vpt_a9725f08d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "planta-estribo"
      },
      "at": {
-      "x": 111.10320000000002,
-      "y": 362.33
+      "x": 110.10320000000002,
+      "y": 363.33
      },
      "size": {
       "w": 171.50400000000002,
@@ -65483,14 +65483,14 @@
      "frame": false
     },
     {
-     "id": "vpt_1f4b315de",
+     "id": "vpt_c837f0cfe",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 322.0648,
+      "x": 320.0648,
       "y": 480.35
      },
      "size": {
@@ -65505,7 +65505,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0c5ad12ef",
+     "id": "vpt_1aa37dd8f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65513,7 +65513,7 @@
      },
      "at": {
       "x": 25,
-      "y": 391.68000000000006
+      "y": 392.68000000000006
      },
      "size": {
       "w": 82.10320000000002,
@@ -65527,7 +65527,7 @@
      "frame": false
     },
     {
-     "id": "vpt_902b0119g",
+     "id": "vpt_6570dc59g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65535,7 +65535,7 @@
      },
      "at": {
       "x": 25,
-      "y": 307.99
+      "y": 309.99
      },
      "size": {
       "w": 80.04,
@@ -65549,14 +65549,14 @@
      "frame": false
     },
     {
-     "id": "vpt_6bc435f1h",
+     "id": "vpt_be34b567h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "estaca-1-vista"
      },
      "at": {
-      "x": 183.368,
+      "x": 182.368,
       "y": 450.99999999999994
      },
      "size": {
@@ -65571,15 +65571,15 @@
      "frame": false
     },
     {
-     "id": "vpt_636d8709i",
+     "id": "vpt_606227c7i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 204.848,
-      "y": 285.9245271467402
+      "x": 202.848,
+      "y": 287.9245271467402
      },
      "size": {
       "w": 67.73291245047358,
@@ -65593,15 +65593,15 @@
      "frame": false
     },
     {
-     "id": "vpt_911e196aj",
+     "id": "vpt_e032dda6j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 276.5809124504736,
-      "y": 289.86
+      "x": 273.5809124504736,
+      "y": 291.86
      },
      "size": {
       "w": 88.67199999999997,
@@ -65615,15 +65615,15 @@
      "frame": false
     },
     {
-     "id": "vpt_3720a02ak",
+     "id": "vpt_8ed68fd4k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "forma-N6"
      },
      "at": {
-      "x": 109.04,
-      "y": 281.4266666666667
+      "x": 108.04,
+      "y": 283.4266666666667
      },
      "size": {
       "w": 91.80799999999999,
@@ -65637,15 +65637,15 @@
      "frame": false
     },
     {
-     "id": "vpt_e82957f2l",
+     "id": "vpt_543a9b2cl",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "forma-N7"
      },
      "at": {
-      "x": 369.25291245047356,
-      "y": 289.85999999999996
+      "x": 25,
+      "y": 211.95666666666665
      },
      "size": {
       "w": 88.672,
@@ -65659,15 +65659,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f80a31f0m",
+     "id": "vpt_62642e22m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "forma-N8"
      },
      "at": {
-      "x": 268.4507708930021,
-      "y": 238.26562392657894
+      "x": 358.1227708930021,
+      "y": 245.20109677983874
      },
      "size": {
       "w": 81.39702143844548,
@@ -65681,15 +65681,15 @@
      "frame": false
     },
     {
-     "id": "vpt_6ae64e09n",
+     "id": "vpt_7664b62en",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "forma-N9"
      },
      "at": {
-      "x": 150.99362902520159,
-      "y": 232.97103656516128
+      "x": 241.66562902520158,
+      "y": 240.46889704523483
      },
      "size": {
       "w": 113.45714186780049,
@@ -65703,15 +65703,15 @@
      "frame": false
     },
     {
-     "id": "vpt_24b5071bo",
+     "id": "vpt_22c797a2o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
       "desenho": "forma-N10"
      },
      "at": {
-      "x": 25,
-      "y": 228.98803764146504
+      "x": 116.672,
+      "y": 231.98803764146504
      },
      "size": {
       "w": 121.99362902520159,
@@ -65725,7 +65725,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9ed2794ap",
+     "id": "vpt_4837ed8dp",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65747,7 +65747,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d1b53506q",
+     "id": "vpt_884ef762q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65769,15 +65769,15 @@
      "frame": false
     },
     {
-     "id": "vpt_d3345769r",
+     "id": "vpt_66f3cf3cr",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "E-C17",
       "desenho": "secao"
      },
      "at": {
-      "x": 465.9249124504736,
-      "y": 210.71999999999994
+      "x": 447.51979233144755,
+      "y": 211.71999999999994
      },
      "size": {
       "w": 80.04,
@@ -65791,14 +65791,14 @@
      "frame": false
     },
     {
-     "id": "vpt_008b6c74s",
+     "id": "vpt_fc755356s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "E-C17",
       "desenho": "vista"
      },
      "at": {
-      "x": 465.9249124504736,
+      "x": 447.51979233144755,
       "y": 294.40999999999997
      },
      "size": {
@@ -65813,15 +65813,15 @@
      "frame": false
     },
     {
-     "id": "vpt_6dd87a49t",
+     "id": "vpt_be1c4f25t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "E-C17",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 549.9649124504735,
-      "y": 218.0045271467402
+      "x": 530.5597923314475,
+      "y": 219.0045271467402
      },
      "size": {
       "w": 67.73291245047359,
@@ -65835,7 +65835,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f2301f15u",
+     "id": "vpt_51a7cb28u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "E-C17",
@@ -65857,7 +65857,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ebec7867v",
+     "id": "vpt_da3e399ev",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C03",
@@ -65865,7 +65865,7 @@
      },
      "at": {
       "x": 25,
-      "y": 130.31803764146503
+      "y": 113.28666666666663
      },
      "size": {
       "w": 103.792,
@@ -65879,15 +65879,15 @@
      "frame": false
     },
     {
-     "id": "vpt_51ed3c36w",
+     "id": "vpt_c73eb3b2w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C03",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 132.792,
-      "y": 159.33803764146504
+      "x": 131.792,
+      "y": 142.30666666666664
      },
      "size": {
       "w": 144.47920000000002,
@@ -65901,15 +65901,15 @@
      "frame": false
     },
     {
-     "id": "vpt_3547e4f7x",
+     "id": "vpt_4336f910x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C03",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 281.2712,
-      "y": 172.54940861626343
+      "x": 279.2712,
+      "y": 155.51803764146504
      },
      "size": {
       "w": 92.5936290252016,
@@ -65923,7 +65923,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a04c1f3by",
+     "id": "vpt_5aea1ad8y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C03",
@@ -65945,15 +65945,15 @@
      "frame": false
     },
     {
-     "id": "vpt_86881111z",
+     "id": "vpt_70af1339z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C04",
       "desenho": "planta"
      },
      "at": {
-      "x": 381.86482902520163,
-      "y": 92.04999999999993
+      "x": 379.86482902520163,
+      "y": 93.04999999999993
      },
      "size": {
       "w": 127.60000000000001,
@@ -65967,15 +65967,15 @@
      "frame": false
     },
     {
-     "id": "vpt_bfa6682a10",
+     "id": "vpt_1a3e485a10",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C04",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 513.4648290252017,
-      "y": 137.06999999999996
+      "x": 510.46482902520165,
+      "y": 138.06999999999996
      },
      "size": {
       "w": 168.28719999999998,
@@ -65989,15 +65989,15 @@
      "frame": false
     },
     {
-     "id": "vpt_61e183fc11",
+     "id": "vpt_ea52a97511",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C04",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 513.4648290252017,
-      "y": 84.63137097479836
+      "x": 510.46482902520165,
+      "y": 86.63137097479836
      },
      "size": {
       "w": 102.59362902520164,
@@ -66011,7 +66011,7 @@
      "frame": false
     },
     {
-     "id": "vpt_dd7e6fc012",
+     "id": "vpt_3021537d12",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C04",
@@ -66033,7 +66033,7 @@
      "frame": false
     },
     {
-     "id": "vpt_09c6dd0d13",
+     "id": "vpt_0c4b8dbe13",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C06",
@@ -66041,7 +66041,7 @@
      },
      "at": {
       "x": 25,
-      "y": 31.64803764146501
+      "y": 14.616666666666617
      },
      "size": {
       "w": 103.792,
@@ -66055,15 +66055,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0145467a14",
+     "id": "vpt_a70d8d0b14",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C06",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 132.792,
-      "y": 60.66803764146502
+      "x": 131.792,
+      "y": 43.63666666666663
      },
      "size": {
       "w": 144.47920000000002,
@@ -66077,15 +66077,15 @@
      "frame": false
     },
     {
-     "id": "vpt_bdf5584115",
+     "id": "vpt_7323210115",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C06",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 281.2712,
-      "y": 73.87940861626342
+      "x": 279.2712,
+      "y": 56.84803764146503
      },
      "size": {
       "w": 92.59362902520161,
@@ -66099,7 +66099,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5ce5663e16",
+     "id": "vpt_d83c3d8a16",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C06",
@@ -66133,7 +66133,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_08dc1c5fde",
+   "id": "sht_789d64bfde",
    "number": "E-202",
    "name": "Fundação",
    "size": "A1",
@@ -66154,7 +66154,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_9f35124317",
+     "id": "vpt_1fd4b2b817",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66176,7 +66176,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e118878818",
+     "id": "vpt_2d32f25f18",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66184,7 +66184,7 @@
      },
      "at": {
       "x": 25,
-      "y": 354.65999999999985
+      "y": 355.65999999999985
      },
      "size": {
       "w": 152.464,
@@ -66198,14 +66198,14 @@
      "frame": false
     },
     {
-     "id": "vpt_c629b63b19",
+     "id": "vpt_6a7eceda19",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "planta-estribo"
      },
      "at": {
-      "x": 323.9688,
+      "x": 321.9688,
       "y": 471.3299999999999
      },
      "size": {
@@ -66220,15 +66220,15 @@
      "frame": false
     },
     {
-     "id": "vpt_9ff0237c1a",
+     "id": "vpt_c3dd09a21a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 323.9688,
-      "y": 363.67999999999995
+      "x": 321.9688,
+      "y": 364.67999999999995
      },
      "size": {
       "w": 114.10320000000002,
@@ -66242,14 +66242,14 @@
      "frame": false
     },
     {
-     "id": "vpt_525585031b",
+     "id": "vpt_802b8d631b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 499.4728,
+      "x": 496.4728,
       "y": 480.35
      },
      "size": {
@@ -66264,15 +66264,15 @@
      "frame": false
     },
     {
-     "id": "vpt_50b55d0c1c",
+     "id": "vpt_ce0d1d181c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "estaca-1-secao"
      },
      "at": {
-      "x": 537.88,
-      "y": 396.65999999999997
+      "x": 533.88,
+      "y": 397.65999999999997
      },
      "size": {
       "w": 80.04,
@@ -66286,14 +66286,14 @@
      "frame": false
     },
     {
-     "id": "vpt_35b0c5de1d",
+     "id": "vpt_c38fdcf51d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "estaca-1-vista"
      },
      "at": {
-      "x": 183.368,
+      "x": 182.368,
       "y": 450.99999999999994
      },
      "size": {
@@ -66308,15 +66308,15 @@
      "frame": false
     },
     {
-     "id": "vpt_a0b01b2e1e",
+     "id": "vpt_0e81167e1e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 442.072,
-      "y": 309.9545271467402
+      "x": 439.072,
+      "y": 311.9545271467402
      },
      "size": {
       "w": 67.7329124504736,
@@ -66330,15 +66330,15 @@
      "frame": false
     },
     {
-     "id": "vpt_e2e234191f",
+     "id": "vpt_715303021f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 442.072,
-      "y": 386.35999999999996
+      "x": 439.072,
+      "y": 387.35999999999996
      },
      "size": {
       "w": 91.80800000000002,
@@ -66352,15 +66352,15 @@
      "frame": false
     },
     {
-     "id": "vpt_9fe523a61g",
+     "id": "vpt_2bf66d4c1g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "forma-N6"
      },
      "at": {
-      "x": 181.464,
-      "y": 370.09666666666664
+      "x": 180.464,
+      "y": 371.09666666666664
      },
      "size": {
       "w": 101.99999999999983,
@@ -66374,15 +66374,15 @@
      "frame": false
     },
     {
-     "id": "vpt_1f6c7bb01h",
+     "id": "vpt_9ca6b1e31h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "forma-N7"
      },
      "at": {
-      "x": 513.8049124504736,
-      "y": 313.88999999999993
+      "x": 509.8049124504736,
+      "y": 315.88999999999993
      },
      "size": {
       "w": 88.672,
@@ -66396,15 +66396,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f2817fa11i",
+     "id": "vpt_824e387f1i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "forma-N8"
      },
      "at": {
-      "x": 307.4576290252015,
-      "y": 317.6604646583172
+      "x": 305.4576290252015,
+      "y": 319.6604646583172
      },
      "size": {
       "w": 109.75107296856453,
@@ -66418,7 +66418,7 @@
      "frame": false
     },
     {
-     "id": "vpt_33fe3ac21j",
+     "id": "vpt_935c3c751j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66426,7 +66426,7 @@
      },
      "at": {
       "x": 25,
-      "y": 306.2043698984945
+      "y": 308.2043698984945
      },
      "size": {
       "w": 113.45714186780057,
@@ -66440,15 +66440,15 @@
      "frame": false
     },
     {
-     "id": "vpt_232c65b61k",
+     "id": "vpt_5170cab31k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
       "desenho": "forma-N10"
      },
      "at": {
-      "x": 181.464,
-      "y": 317.65803764146494
+      "x": 180.464,
+      "y": 319.65803764146494
      },
      "size": {
       "w": 121.99362902520154,
@@ -66462,7 +66462,7 @@
      "frame": false
     },
     {
-     "id": "vpt_98a8244b1l",
+     "id": "vpt_5c676f421l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66484,7 +66484,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0fc2c7df1m",
+     "id": "vpt_ae7195931m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66506,7 +66506,7 @@
      "frame": false
     },
     {
-     "id": "vpt_741a691d1n",
+     "id": "vpt_cbdb79d01n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66514,7 +66514,7 @@
      },
      "at": {
       "x": 25,
-      "y": 213.53436989849456
+      "y": 215.53436989849456
      },
      "size": {
       "w": 154.368,
@@ -66528,7 +66528,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5bb0abda1o",
+     "id": "vpt_411ff3cf1o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66536,7 +66536,7 @@
      },
      "at": {
       "x": 25,
-      "y": 124.8643698984946
+      "y": 127.8643698984946
      },
      "size": {
       "w": 152.464,
@@ -66550,15 +66550,15 @@
      "frame": false
     },
     {
-     "id": "vpt_2c068aa01p",
+     "id": "vpt_ebb5d92e1p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "planta-estribo"
      },
      "at": {
-      "x": 322.0648,
-      "y": 105.88436989849458
+      "x": 320.0648,
+      "y": 108.88436989849458
      },
      "size": {
       "w": 171.50400000000002,
@@ -66572,15 +66572,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f244f4081q",
+     "id": "vpt_a1e23dc51q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 322.0648,
-      "y": 194.55436989849454
+      "x": 320.0648,
+      "y": 196.55436989849454
      },
      "size": {
       "w": 124.63120000000004,
@@ -66594,15 +66594,15 @@
      "frame": false
     },
     {
-     "id": "vpt_6edf0cc81r",
+     "id": "vpt_d9b63af61r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 450.696,
-      "y": 194.55436989849454
+      "x": 447.696,
+      "y": 196.55436989849454
      },
      "size": {
       "w": 82.10320000000002,
@@ -66616,15 +66616,15 @@
      "frame": false
     },
     {
-     "id": "vpt_479956561s",
+     "id": "vpt_7fdb38011s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "estaca-1-secao"
      },
      "at": {
-      "x": 536.7992,
-      "y": 218.51436989849446
+      "x": 532.7992,
+      "y": 220.51436989849446
      },
      "size": {
       "w": 80.04,
@@ -66638,15 +66638,15 @@
      "frame": false
     },
     {
-     "id": "vpt_09a0ebb71t",
+     "id": "vpt_d4097a191t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "estaca-1-vista"
      },
      "at": {
-      "x": 183.368,
-      "y": 165.20436989849446
+      "x": 182.368,
+      "y": 167.20436989849446
      },
      "size": {
       "w": 134.6968,
@@ -66660,15 +66660,15 @@
      "frame": false
     },
     {
-     "id": "vpt_5359904f1u",
+     "id": "vpt_6807ac681u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 181.464,
-      "y": 88.79889704523481
+      "x": 180.464,
+      "y": 91.79889704523481
      },
      "size": {
       "w": 67.73291245047352,
@@ -66682,7 +66682,7 @@
      "frame": false
     },
     {
-     "id": "vpt_237cfa2b1v",
+     "id": "vpt_9eee54001v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66690,7 +66690,7 @@
      },
      "at": {
       "x": 25,
-      "y": 52.39436989849446
+      "y": 56.39436989849446
      },
      "size": {
       "w": 88.67200000000003,
@@ -66704,15 +66704,15 @@
      "frame": false
     },
     {
-     "id": "vpt_00e7b01f1w",
+     "id": "vpt_7aaca5ed1w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "forma-N6"
      },
      "at": {
-      "x": 536.7992,
-      "y": 137.61103656516116
+      "x": 532.7992,
+      "y": 140.61103656516116
      },
      "size": {
       "w": 91.80799999999999,
@@ -66726,15 +66726,15 @@
      "frame": false
     },
     {
-     "id": "vpt_b7cb66861x",
+     "id": "vpt_5917b4551x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "forma-N7"
      },
      "at": {
-      "x": 497.5688,
-      "y": 65.14103656516113
+      "x": 494.5688,
+      "y": 69.14103656516113
      },
      "size": {
       "w": 88.672,
@@ -66748,15 +66748,15 @@
      "frame": false
     },
     {
-     "id": "vpt_bb282c6f1y",
+     "id": "vpt_df79d8101y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "forma-N8"
      },
      "at": {
-      "x": 117.67200000000003,
-      "y": 41.139993825073475
+      "x": 586.2408,
+      "y": 93.95213334499982
      },
      "size": {
       "w": 81.39702143844622,
@@ -66770,15 +66770,15 @@
      "frame": false
     },
     {
-     "id": "vpt_1583d1a71z",
+     "id": "vpt_7b83dc1a1z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "forma-N9"
      },
      "at": {
-      "x": 379.19054147567505,
-      "y": 57.42873979698919
+      "x": 376.19054147567505,
+      "y": 61.42873979698919
      },
      "size": {
       "w": 113.4571418678006,
@@ -66792,15 +66792,15 @@
      "frame": false
     },
     {
-     "id": "vpt_efc6355920",
+     "id": "vpt_3fb5e0dc20",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
       "desenho": "forma-N10"
      },
      "at": {
-      "x": 253.19691245047352,
-      "y": 53.44574087329289
+      "x": 251.19691245047352,
+      "y": 57.44574087329289
      },
      "size": {
       "w": 121.99362902520153,
@@ -66814,7 +66814,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8e40f12021",
+     "id": "vpt_06aa36ee21",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66836,7 +66836,7 @@
      "frame": false
     },
     {
-     "id": "vpt_eba3d93c22",
+     "id": "vpt_bdf8231222",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66870,7 +66870,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_7f1d347a24",
+   "id": "sht_d13ca32e24",
    "number": "E-203",
    "name": "Pilares – Térreo",
    "size": "A1",
@@ -66891,7 +66891,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_1c181e3e25",
+     "id": "vpt_9d0fba1525",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -66936,7 +66936,7 @@
      }
     },
     {
-     "id": "vpt_c1c13fbd26",
+     "id": "vpt_c99caf3c26",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
@@ -66958,7 +66958,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9d0b6d5a27",
+     "id": "vpt_b60f933f27",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
@@ -66980,14 +66980,14 @@
      "frame": false
     },
     {
-     "id": "vpt_eba0630c28",
+     "id": "vpt_690bc9b928",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 197.322,
+      "x": 196.322,
       "y": 410.9671428571428
      },
      "size": {
@@ -67002,14 +67002,14 @@
      "frame": false
     },
     {
-     "id": "vpt_8476b41129",
+     "id": "vpt_42fd9daa29",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 315.6604,
+      "x": 313.6604,
       "y": 410.9671428571428
      },
      "size": {
@@ -67024,14 +67024,14 @@
      "frame": false
     },
     {
-     "id": "vpt_77bffc302a",
+     "id": "vpt_487398ae2a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 433.99879999999996,
+      "x": 430.99879999999996,
       "y": 547.6800000000001
      },
      "size": {
@@ -67046,14 +67046,14 @@
      "frame": false
     },
     {
-     "id": "vpt_c51da5f32b",
+     "id": "vpt_522092de2b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 437.99879999999996,
+      "x": 435.99879999999996,
       "y": 477.18000000000006
      },
      "size": {
@@ -67068,7 +67068,7 @@
      "frame": false
     },
     {
-     "id": "vpt_19b001422c",
+     "id": "vpt_f90280272c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
@@ -67090,14 +67090,14 @@
      "frame": false
     },
     {
-     "id": "vpt_113f4ab02d",
+     "id": "vpt_1e1083562d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 192.208,
+      "x": 191.208,
       "y": 238.5057142857142
      },
      "size": {
@@ -67112,14 +67112,14 @@
      "frame": false
     },
     {
-     "id": "vpt_e58804562e",
+     "id": "vpt_0a6916002e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 328.5784,
+      "x": 326.5784,
       "y": 238.5057142857142
      },
      "size": {
@@ -67134,14 +67134,14 @@
      "frame": false
     },
     {
-     "id": "vpt_5296f11b2f",
+     "id": "vpt_5b8b347c2f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 464.9488,
+      "x": 461.9488,
       "y": 366.6471428571428
      },
      "size": {
@@ -67156,14 +67156,14 @@
      "frame": false
     },
     {
-     "id": "vpt_788f4b942g",
+     "id": "vpt_39e0ed9b2g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 468.9488,
+      "x": 466.9488,
       "y": 296.1471428571428
      },
      "size": {
@@ -67178,7 +67178,7 @@
      "frame": false
     },
     {
-     "id": "vpt_be6747f22h",
+     "id": "vpt_c04bdb3f2h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
@@ -67200,14 +67200,14 @@
      "frame": false
     },
     {
-     "id": "vpt_62f64c392i",
+     "id": "vpt_375b38632i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 197.322,
+      "x": 196.322,
       "y": 63.18714285714276
      },
      "size": {
@@ -67222,14 +67222,14 @@
      "frame": false
     },
     {
-     "id": "vpt_aad6aadb2j",
+     "id": "vpt_50ea9b962j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 315.6604,
+      "x": 313.6604,
       "y": 63.18714285714276
      },
      "size": {
@@ -67244,14 +67244,14 @@
      "frame": false
     },
     {
-     "id": "vpt_c5d3d2382k",
+     "id": "vpt_2316514b2k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 433.99879999999996,
+      "x": 430.99879999999996,
       "y": 194.1857142857142
      },
      "size": {
@@ -67266,14 +67266,14 @@
      "frame": false
     },
     {
-     "id": "vpt_e45cfa3e2l",
+     "id": "vpt_c6eb78df2l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 437.99879999999996,
+      "x": 435.99879999999996,
       "y": 123.6857142857142
      },
      "size": {
@@ -67300,7 +67300,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_ca8152c5dg",
+   "id": "sht_5b7af907dg",
    "number": "E-204",
    "name": "Pilares – Térreo",
    "size": "A1",
@@ -67321,7 +67321,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_e6b092392m",
+     "id": "vpt_1ca95a1d2m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C12",
@@ -67343,14 +67343,14 @@
      "frame": false
     },
     {
-     "id": "vpt_99d3f1c72n",
+     "id": "vpt_9b9ed6922n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C12",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 197.322,
+      "x": 196.322,
       "y": 322.0957142857143
      },
      "size": {
@@ -67365,14 +67365,14 @@
      "frame": false
     },
     {
-     "id": "vpt_9e723ce32o",
+     "id": "vpt_7448103c2o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C12",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 310.5084,
+      "x": 308.5084,
       "y": 322.0957142857143
      },
      "size": {
@@ -67387,14 +67387,14 @@
      "frame": false
     },
     {
-     "id": "vpt_20096a432p",
+     "id": "vpt_267893fa2p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C12",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 414.9268,
+      "x": 412.9268,
       "y": 252.37142857142862
      },
      "size": {
@@ -67409,14 +67409,14 @@
      "frame": false
     },
     {
-     "id": "vpt_826e60bd2q",
+     "id": "vpt_7771c8322q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
       "desenho": "lances"
      },
      "at": {
-      "x": 427.6948,
+      "x": 425.6948,
       "y": 316.5714285714286
      },
      "size": {
@@ -67431,14 +67431,14 @@
      "frame": false
     },
     {
-     "id": "vpt_236431d82r",
+     "id": "vpt_6f559b422r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 600.0168,
+      "x": 597.0168,
       "y": 316.38142857142856
      },
      "size": {
@@ -67453,14 +67453,14 @@
      "frame": false
     },
     {
-     "id": "vpt_dd70a1802s",
+     "id": "vpt_51bf60f02s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 708.3296285714285,
+      "x": 704.3296285714285,
       "y": 316.38142857142856
      },
      "size": {
@@ -67475,14 +67475,14 @@
      "frame": false
     },
     {
-     "id": "vpt_4bba384c2t",
+     "id": "vpt_f69e06772t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 591.6708000000001,
+      "x": 589.6708000000001,
       "y": 252.18142857142857
      },
      "size": {
@@ -67497,7 +67497,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e1fc762d2u",
+     "id": "vpt_6e1148af2u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C17",
@@ -67519,14 +67519,14 @@
      "frame": false
     },
     {
-     "id": "vpt_ed0569002v",
+     "id": "vpt_4798252e2v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C17",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 184.554,
+      "x": 183.554,
       "y": 43.620000000000005
      },
      "size": {
@@ -67541,14 +67541,14 @@
      "frame": false
     },
     {
-     "id": "vpt_2f6e9cd72w",
+     "id": "vpt_0b50d63e2w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C17",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 297.7404,
+      "x": 295.7404,
       "y": 43.620000000000005
      },
      "size": {
@@ -67563,14 +67563,14 @@
      "frame": false
     },
     {
-     "id": "vpt_723fc5352x",
+     "id": "vpt_7db1c7b82x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C17",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 414.9268,
+      "x": 412.9268,
       "y": 193.67142857142863
      },
      "size": {
@@ -67597,7 +67597,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_3c677664dh",
+   "id": "sht_038ddca9dh",
    "number": "E-205",
    "name": "Pilares – Térreo",
    "size": "A2",
@@ -67618,7 +67618,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_b8c83f6a2y",
+     "id": "vpt_4c0f7f372y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C19",
@@ -67640,14 +67640,14 @@
      "frame": false
     },
     {
-     "id": "vpt_0ea4cf582z",
+     "id": "vpt_ba778dab2z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C19",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 197.322,
+      "x": 196.322,
       "y": 142.38142857142856
      },
      "size": {
@@ -67662,14 +67662,14 @@
      "frame": false
     },
     {
-     "id": "vpt_cf8a532530",
+     "id": "vpt_98e37b9130",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C19",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 305.63482857142856,
+      "x": 303.63482857142856,
       "y": 142.38142857142856
      },
      "size": {
@@ -67684,7 +67684,7 @@
      "frame": false
     },
     {
-     "id": "vpt_fc2b9e3431",
+     "id": "vpt_b3c991e631",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C19",
@@ -67718,7 +67718,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_85d938d333",
+   "id": "sht_3db1d1af33",
    "number": "E-206",
    "name": "Pilares – Pavimento superior",
    "size": "A1",
@@ -67739,7 +67739,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_559c57f134",
+     "id": "vpt_d537509c34",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -67780,7 +67780,7 @@
      }
     },
     {
-     "id": "vpt_2c1c13b435",
+     "id": "vpt_cdb021cf35",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
@@ -67802,7 +67802,7 @@
      "frame": false
     },
     {
-     "id": "vpt_bf9538a336",
+     "id": "vpt_86b6af0736",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
@@ -67824,14 +67824,14 @@
      "frame": false
     },
     {
-     "id": "vpt_c1447e7f37",
+     "id": "vpt_d4cc6a1b37",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 197.322,
+      "x": 196.322,
       "y": 440.01
      },
      "size": {
@@ -67846,14 +67846,14 @@
      "frame": false
     },
     {
-     "id": "vpt_4dae016038",
+     "id": "vpt_83df7a0938",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 341.4204,
+      "x": 339.4204,
       "y": 440.01
      },
      "size": {
@@ -67868,7 +67868,7 @@
      "frame": false
     },
     {
-     "id": "vpt_45d52c0039",
+     "id": "vpt_20b4328e39",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
@@ -67890,7 +67890,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b1b5fbf63a",
+     "id": "vpt_a185aaa03a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03-S",
@@ -67912,14 +67912,14 @@
      "frame": false
     },
     {
-     "id": "vpt_b3d0b8683b",
+     "id": "vpt_e020e28a3b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03-S",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 192.208,
+      "x": 191.208,
       "y": 210.29571428571433
      },
      "size": {
@@ -67934,14 +67934,14 @@
      "frame": false
     },
     {
-     "id": "vpt_1af2e78f3c",
+     "id": "vpt_85159cd93c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03-S",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 328.5784,
+      "x": 326.5784,
       "y": 210.29571428571433
      },
      "size": {
@@ -67956,7 +67956,7 @@
      "frame": false
     },
     {
-     "id": "vpt_bc39cb183d",
+     "id": "vpt_7f50cff83d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03-S",
@@ -67978,14 +67978,14 @@
      "frame": false
     },
     {
-     "id": "vpt_1faab0373e",
+     "id": "vpt_50423ba73e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "lances"
      },
      "at": {
-      "x": 468.9488,
+      "x": 466.9488,
       "y": 220.00000000000009
      },
      "size": {
@@ -68000,15 +68000,15 @@
      "frame": false
     },
     {
-     "id": "vpt_d23c0cfa3f",
+     "id": "vpt_7d79eabe3f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 468.9488,
-      "y": 85.52428571428584
+      "x": 466.9488,
+      "y": 86.52428571428584
      },
      "size": {
       "w": 109.18640000000002,
@@ -68022,15 +68022,15 @@
      "frame": false
     },
     {
-     "id": "vpt_c008537c3g",
+     "id": "vpt_441b53693g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 582.1352,
-      "y": 85.52428571428584
+      "x": 579.1352,
+      "y": 86.52428571428584
      },
      "size": {
       "w": 109.18639999999999,
@@ -68044,15 +68044,15 @@
      "frame": false
     },
     {
-     "id": "vpt_377263bc3h",
+     "id": "vpt_7dd7346a3h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 468.9488,
-      "y": 33.085656689084146
+      "x": 466.9488,
+      "y": 35.085656689084146
      },
      "size": {
       "w": 97.84362902520164,
@@ -68066,14 +68066,14 @@
      "frame": false
     },
     {
-     "id": "vpt_19feabdf3i",
+     "id": "vpt_e886cb6e3i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 640.1568,
+      "x": 638.1568,
       "y": 300.11
      },
      "size": {
@@ -68100,7 +68100,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_b6796c513k",
+   "id": "sht_b00a40f43k",
    "number": "E-207",
    "name": "Vigas – Térreo",
    "size": "A1",
@@ -68121,7 +68121,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_0f8a559c3l",
+     "id": "vpt_ed98efd13l",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -68156,7 +68156,7 @@
      }
     },
     {
-     "id": "vpt_b65383973m",
+     "id": "vpt_6bd150063m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68178,7 +68178,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5363f0f33n",
+     "id": "vpt_8bf72ac43n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68200,7 +68200,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9ac754c23o",
+     "id": "vpt_caaa18493o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68222,14 +68222,14 @@
      "frame": false
     },
     {
-     "id": "vpt_1aed3b513p",
+     "id": "vpt_bd20e3df3p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 381.416,
+      "x": 380.416,
       "y": 477.73
      },
      "size": {
@@ -68244,7 +68244,7 @@
      "frame": false
     },
     {
-     "id": "vpt_eea0b40b3q",
+     "id": "vpt_cd2c27c03q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68252,7 +68252,7 @@
      },
      "at": {
       "x": 25,
-      "y": 346.45000000000005
+      "y": 347.45000000000005
      },
      "size": {
       "w": 55.984,
@@ -68266,15 +68266,15 @@
      "frame": false
     },
     {
-     "id": "vpt_4d33b9ff3r",
+     "id": "vpt_c8bd9eac3r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
       "desenho": "corte-C"
      },
      "at": {
-      "x": 84.98400000000001,
-      "y": 346.45000000000005
+      "x": 83.98400000000001,
+      "y": 347.45000000000005
      },
      "size": {
       "w": 55.984,
@@ -68288,15 +68288,15 @@
      "frame": false
     },
     {
-     "id": "vpt_c86117653s",
+     "id": "vpt_db4fd7b53s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 144.96800000000002,
-      "y": 413.27778500187696
+      "x": 142.96800000000002,
+      "y": 414.27778500187696
      },
      "size": {
       "w": 105.69021499812307,
@@ -68310,15 +68310,15 @@
      "frame": false
     },
     {
-     "id": "vpt_9cc896933t",
+     "id": "vpt_c15adc273t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 254.65821499812307,
-      "y": 416.2316387119355
+      "x": 251.65821499812307,
+      "y": 417.2316387119355
      },
      "size": {
       "w": 98.40499999999997,
@@ -68332,15 +68332,15 @@
      "frame": false
     },
     {
-     "id": "vpt_61eda6fb3u",
+     "id": "vpt_4616dbd53u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 144.96800000000002,
-      "y": 369.83757000375385
+      "x": 142.96800000000002,
+      "y": 371.83757000375385
      },
      "size": {
       "w": 105.69021499812311,
@@ -68354,15 +68354,15 @@
      "frame": false
     },
     {
-     "id": "vpt_bbb1c05b3v",
+     "id": "vpt_3fb0eb8c3v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 254.65821499812307,
-      "y": 375.54409570353494
+      "x": 251.65821499812307,
+      "y": 377.54409570353494
      },
      "size": {
       "w": 98.40500000000003,
@@ -68376,15 +68376,15 @@
      "frame": false
     },
     {
-     "id": "vpt_eb176c503w",
+     "id": "vpt_d8371a463w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 357.06321499812304,
-      "y": 381.75
+      "x": 353.06321499812304,
+      "y": 382.75
      },
      "size": {
       "w": 82.40000000000003,
@@ -68398,7 +68398,7 @@
      "frame": false
     },
     {
-     "id": "vpt_53fdad123x",
+     "id": "vpt_80e183073x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68420,7 +68420,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1804d6963y",
+     "id": "vpt_9d6cf37b3y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68428,7 +68428,7 @@
      },
      "at": {
       "x": 25,
-      "y": 211.17000000000007
+      "y": 212.17000000000007
      },
      "size": {
       "w": 352.416,
@@ -68442,15 +68442,15 @@
      "frame": false
     },
     {
-     "id": "vpt_6dcc9bd23z",
+     "id": "vpt_234164ea3z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 381.416,
-      "y": 232.18000000000006
+      "x": 380.416,
+      "y": 233.18000000000006
      },
      "size": {
       "w": 55.98399999999998,
@@ -68464,15 +68464,15 @@
      "frame": false
     },
     {
-     "id": "vpt_93b3ee2640",
+     "id": "vpt_923f8ddd40",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 441.4,
-      "y": 232.18000000000006
+      "x": 439.4,
+      "y": 233.18000000000006
      },
      "size": {
       "w": 55.984,
@@ -68486,15 +68486,15 @@
      "frame": false
     },
     {
-     "id": "vpt_51ed3a0641",
+     "id": "vpt_6e0b3b7141",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
       "desenho": "corte-C"
      },
      "at": {
-      "x": 501.38399999999996,
-      "y": 232.18000000000006
+      "x": 498.38399999999996,
+      "y": 233.18000000000006
      },
      "size": {
       "w": 55.984,
@@ -68508,15 +68508,15 @@
      "frame": false
     },
     {
-     "id": "vpt_171af39f42",
+     "id": "vpt_7e625d7d42",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 381.416,
-      "y": 188.737785001877
+      "x": 380.416,
+      "y": 190.737785001877
      },
      "size": {
       "w": 105.69021499812307,
@@ -68530,15 +68530,15 @@
      "frame": false
     },
     {
-     "id": "vpt_936a0b1243",
+     "id": "vpt_a982eea743",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 127.40500000000003,
-      "y": 170.68163871193553
+      "x": 126.40500000000003,
+      "y": 172.68163871193553
      },
      "size": {
       "w": 98.40499999999997,
@@ -68552,15 +68552,15 @@
      "frame": false
     },
     {
-     "id": "vpt_a2e52c7744",
+     "id": "vpt_fc090cf144",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 491.10621499812305,
-      "y": 188.73978500187695
+      "x": 489.10621499812305,
+      "y": 190.73978500187695
      },
      "size": {
       "w": 105.69021499812311,
@@ -68574,7 +68574,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f1fb0c6d45",
+     "id": "vpt_10f58a1445",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68582,7 +68582,7 @@
      },
      "at": {
       "x": 25,
-      "y": 170.48245699159952
+      "y": 172.48245699159952
      },
      "size": {
       "w": 98.40500000000003,
@@ -68596,15 +68596,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0db71bee46",
+     "id": "vpt_5c05605c46",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 561.3679999999999,
-      "y": 267.48
+      "x": 557.3679999999999,
+      "y": 268.48
      },
      "size": {
       "w": 82.40000000000003,
@@ -68618,7 +68618,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6a8ef7e047",
+     "id": "vpt_bb11200647",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68640,19 +68640,19 @@
      "frame": false
     },
     {
-     "id": "vpt_4c71b11f48",
+     "id": "vpt_56a9c84748",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B07",
+      "elementId": "V-B03",
       "desenho": "elevacao"
      },
      "at": {
       "x": 25,
-      "y": 55.83245699159954
+      "y": 37.20245699159955
      },
      "size": {
-      "w": 133.29999999999995,
-      "h": 106.64999999999998
+      "w": 352.416,
+      "h": 127.27999999999997
      },
      "scale": 50,
      "anchorModel": {
@@ -68662,18 +68662,18 @@
      "frame": false
     },
     {
-     "id": "vpt_2166b95f49",
+     "id": "vpt_b3a5130e49",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B07",
+      "elementId": "V-B03",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 162.29999999999995,
-      "y": 56.21245699159954
+      "x": 380.416,
+      "y": 58.21245699159954
      },
      "size": {
-      "w": 55.03200000000001,
+      "w": 55.98399999999998,
       "h": 106.26999999999998
      },
      "scale": 25,
@@ -68684,19 +68684,19 @@
      "frame": false
     },
     {
-     "id": "vpt_a8952c194a",
+     "id": "vpt_a7f417cd4a",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B07",
-      "desenho": "forma-N1"
+      "elementId": "V-B03",
+      "desenho": "corte-B"
      },
      "at": {
-      "x": 221.33199999999997,
-      "y": 122.75224199347645
+      "x": 439.4,
+      "y": 58.21245699159954
      },
      "size": {
-      "w": 110.09521499812308,
-      "h": 39.730214998123074
+      "w": 55.984,
+      "h": 106.26999999999998
      },
      "scale": 25,
      "anchorModel": {
@@ -68706,19 +68706,85 @@
      "frame": false
     },
     {
-     "id": "vpt_06b661394b",
+     "id": "vpt_a366107d4b",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B07",
+      "elementId": "V-B03",
+      "desenho": "corte-C"
+     },
+     "at": {
+      "x": 498.38399999999996,
+      "y": 58.21245699159954
+     },
+     "size": {
+      "w": 55.984,
+      "h": 106.26999999999998
+     },
+     "scale": 25,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_bdb2fc3a4c",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B03",
+      "desenho": "forma-N1"
+     },
+     "at": {
+      "x": 557.3679999999999,
+      "y": 51.07024199347643
+     },
+     "size": {
+      "w": 105.69021499812307,
+      "h": 39.44221499812306
+     },
+     "scale": 25,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_b65aece84d",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B03",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 221.33199999999997,
-      "y": 78.85402699535337
+      "x": 590.5112149981231,
+      "y": 11.58188070541189
      },
      "size": {
-      "w": 110.09521499812311,
-      "h": 39.89821499812308
+      "w": 98.40499999999997,
+      "h": 36.48836128806454
+     },
+     "scale": 25,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_4964e4e34e",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B03",
+      "desenho": "forma-N3"
+     },
+     "at": {
+      "x": 380.416,
+      "y": 15.772241993476428
+     },
+     "size": {
+      "w": 105.69021499812311,
+      "h": 39.44021499812311
      },
      "scale": 30,
      "anchorModel": {
@@ -68728,19 +68794,41 @@
      "frame": false
     },
     {
-     "id": "vpt_5414cdd44c",
+     "id": "vpt_17d4ff3f4f",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B07",
-      "desenho": "forma-N3"
+      "elementId": "V-B03",
+      "desenho": "forma-N4"
      },
      "at": {
-      "x": 335.4272149981231,
-      "y": 91.51245699159952
+      "x": 489.1062149981231,
+      "y": 11.382698985075876
      },
      "size": {
-      "w": 82.4,
-      "h": 70.97
+      "w": 98.40500000000003,
+      "h": 36.68754300840055
+     },
+     "scale": 30,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_3518f8f74g",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B03",
+      "desenho": "forma-N5"
+     },
+     "at": {
+      "x": 557.3679999999999,
+      "y": 93.51245699159949
+     },
+     "size": {
+      "w": 82.40000000000003,
+      "h": 70.97000000000003
      },
      "scale": 10,
      "anchorModel": {
@@ -68750,19 +68838,19 @@
      "frame": false
     },
     {
-     "id": "vpt_c65ab0724d",
+     "id": "vpt_3604a2724h",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B07",
+      "elementId": "V-B03",
       "desenho": "tabela-ferros"
      },
      "at": {
       "x": 479.256,
-      "y": 395.79999999999995
+      "y": 372.79999999999995
      },
      "size": {
       "w": 168.744,
-      "h": 78.6
+      "h": 101.6
      },
      "scale": 1,
      "anchorModel": {
@@ -68784,7 +68872,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_0a6f32e7dk",
+   "id": "sht_787bbab6dk",
    "number": "E-208",
    "name": "Vigas – Térreo",
    "size": "A1",
@@ -68805,10 +68893,10 @@
    },
    "viewports": [
     {
-     "id": "vpt_9e42f55f4e",
+     "id": "vpt_6e92ecf24i",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "elevacao"
      },
      "at": {
@@ -68816,7 +68904,7 @@
       "y": 456.72
      },
      "size": {
-      "w": 352.416,
+      "w": 328.416,
       "h": 127.27999999999997
      },
      "scale": 50,
@@ -68827,14 +68915,14 @@
      "frame": false
     },
     {
-     "id": "vpt_c19cfee54f",
+     "id": "vpt_d49d747d4j",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 381.416,
+      "x": 356.416,
       "y": 477.73
      },
      "size": {
@@ -68849,14 +68937,14 @@
      "frame": false
     },
     {
-     "id": "vpt_4ecbe5744g",
+     "id": "vpt_b25f1da34k",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 441.4,
+      "x": 415.4,
       "y": 477.73
      },
      "size": {
@@ -68871,14 +68959,14 @@
      "frame": false
     },
     {
-     "id": "vpt_02af86384h",
+     "id": "vpt_929f9b724l",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "corte-C"
      },
      "at": {
-      "x": 501.38399999999996,
+      "x": 474.38399999999996,
       "y": 477.73
      },
      "size": {
@@ -68893,15 +68981,15 @@
      "frame": false
     },
     {
-     "id": "vpt_fc57f5a04i",
+     "id": "vpt_72ea3d954m",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 381.416,
-      "y": 434.28778500187695
+      "x": 533.3679999999999,
+      "y": 470.5877850018769
      },
      "size": {
       "w": 105.69021499812307,
@@ -68915,15 +69003,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ae029a184j",
+     "id": "vpt_3fb683ec4n",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 127.40500000000003,
-      "y": 416.2316387119355
+      "x": 25,
+      "y": 417.2316387119355
      },
      "size": {
       "w": 98.40499999999997,
@@ -68937,15 +69025,15 @@
      "frame": false
     },
     {
-     "id": "vpt_5dac01534k",
+     "id": "vpt_f054a8ff4o",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 491.10621499812305,
-      "y": 434.2897850018769
+      "x": 356.416,
+      "y": 435.2897850018769
      },
      "size": {
       "w": 105.69021499812311,
@@ -68959,15 +69047,15 @@
      "frame": false
     },
     {
-     "id": "vpt_bc1873174l",
+     "id": "vpt_60d5e33d4p",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 25,
-      "y": 416.0324569915995
+      "x": 465.1062149981231,
+      "y": 430.90024199347636
      },
      "size": {
       "w": 98.40500000000003,
@@ -68981,14 +69069,14 @@
      "frame": false
     },
     {
-     "id": "vpt_5ee2544e4m",
+     "id": "vpt_88fd2d974q",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 561.3679999999999,
+      "x": 533.3679999999999,
       "y": 513.03
      },
      "size": {
@@ -69003,10 +69091,10 @@
      "frame": false
     },
     {
-     "id": "vpt_b3411db94n",
+     "id": "vpt_3a3ab36e4r",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B03",
+      "elementId": "V-B04",
       "desenho": "tabela-ferros"
      },
      "at": {
@@ -69025,15 +69113,15 @@
      "frame": false
     },
     {
-     "id": "vpt_115b96224o",
+     "id": "vpt_70cdcb764s",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "elevacao"
      },
      "at": {
       "x": 25,
-      "y": 280.7524569915995
+      "y": 281.9516387119355
      },
      "size": {
       "w": 328.416,
@@ -69047,15 +69135,15 @@
      "frame": false
     },
     {
-     "id": "vpt_56aa9a0a4p",
+     "id": "vpt_62b0d75c4t",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 357.416,
-      "y": 301.7624569915995
+      "x": 356.416,
+      "y": 302.9616387119355
      },
      "size": {
       "w": 55.98399999999998,
@@ -69069,15 +69157,15 @@
      "frame": false
     },
     {
-     "id": "vpt_05ca17604q",
+     "id": "vpt_a6242c6f4u",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 417.4,
-      "y": 301.7624569915995
+      "x": 415.4,
+      "y": 302.9616387119355
      },
      "size": {
       "w": 55.984,
@@ -69091,15 +69179,15 @@
      "frame": false
     },
     {
-     "id": "vpt_d286fedd4r",
+     "id": "vpt_f83c92c54v",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "corte-C"
      },
      "at": {
-      "x": 477.38399999999996,
-      "y": 301.7624569915995
+      "x": 474.38399999999996,
+      "y": 302.9616387119355
      },
      "size": {
       "w": 55.984,
@@ -69113,15 +69201,15 @@
      "frame": false
     },
     {
-     "id": "vpt_8b7450d74s",
+     "id": "vpt_cdf601d44w",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 537.3679999999999,
-      "y": 293.6202419934764
+      "x": 533.3679999999999,
+      "y": 295.8194237138124
      },
      "size": {
       "w": 105.69021499812307,
@@ -69135,15 +69223,15 @@
      "frame": false
     },
     {
-     "id": "vpt_c4ae375c4t",
+     "id": "vpt_dd8482c54x",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "forma-N2"
      },
      "at": {
       "x": 25,
-      "y": 240.26409570353496
+      "y": 242.46327742387098
      },
      "size": {
       "w": 98.40499999999997,
@@ -69157,15 +69245,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ab961fce4u",
+     "id": "vpt_f1e51e4e4y",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 357.416,
-      "y": 258.3222419934764
+      "x": 356.416,
+      "y": 260.5214237138124
      },
      "size": {
       "w": 105.69021499812311,
@@ -69179,15 +69267,15 @@
      "frame": false
     },
     {
-     "id": "vpt_7bc5ad014v",
+     "id": "vpt_f6c114014z",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 467.1062149981231,
-      "y": 252.93269898507583
+      "x": 465.1062149981231,
+      "y": 256.13188070541185
      },
      "size": {
       "w": 98.40500000000003,
@@ -69201,15 +69289,15 @@
      "frame": false
     },
     {
-     "id": "vpt_b3b254ff4w",
+     "id": "vpt_3527302050",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 537.3679999999999,
-      "y": 337.06245699159945
+      "x": 533.3679999999999,
+      "y": 338.26163871193546
      },
      "size": {
       "w": 82.40000000000003,
@@ -69223,10 +69311,10 @@
      "frame": false
     },
     {
-     "id": "vpt_11f49acd4x",
+     "id": "vpt_24baf07551",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B04",
+      "elementId": "V-B05",
       "desenho": "tabela-ferros"
      },
      "at": {
@@ -69245,15 +69333,15 @@
      "frame": false
     },
     {
-     "id": "vpt_5c5059db4y",
+     "id": "vpt_cad45a2e52",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "elevacao"
      },
      "at": {
       "x": 25,
-      "y": 104.98409570353499
+      "y": 107.183277423871
      },
      "size": {
       "w": 328.416,
@@ -69267,15 +69355,15 @@
      "frame": false
     },
     {
-     "id": "vpt_4577f4ad4z",
+     "id": "vpt_fc10ded453",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 357.416,
-      "y": 125.99409570353498
+      "x": 356.416,
+      "y": 128.193277423871
      },
      "size": {
       "w": 55.98399999999998,
@@ -69289,15 +69377,15 @@
      "frame": false
     },
     {
-     "id": "vpt_3ed2269750",
+     "id": "vpt_5709a5c954",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 417.4,
-      "y": 125.99409570353498
+      "x": 415.4,
+      "y": 128.193277423871
      },
      "size": {
       "w": 55.984,
@@ -69311,15 +69399,15 @@
      "frame": false
     },
     {
-     "id": "vpt_84d910c851",
+     "id": "vpt_537b61b455",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "corte-C"
      },
      "at": {
-      "x": 477.38399999999996,
-      "y": 125.99409570353498
+      "x": 474.38399999999996,
+      "y": 128.193277423871
      },
      "size": {
       "w": 55.984,
@@ -69333,15 +69421,15 @@
      "frame": false
     },
     {
-     "id": "vpt_201c8adb52",
+     "id": "vpt_bacb205e56",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 623.768,
-      "y": 192.8218807054119
+      "x": 618.768,
+      "y": 195.0210624257479
      },
      "size": {
       "w": 105.69021499812307,
@@ -69355,15 +69443,15 @@
      "frame": false
     },
     {
-     "id": "vpt_c730c06053",
+     "id": "vpt_2b21229557",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 639.7729999999999,
-      "y": 108.89330441922425
+      "x": 634.7729999999999,
+      "y": 113.09248613956026
      },
      "size": {
       "w": 98.40499999999997,
@@ -69377,15 +69465,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0de7b1f754",
+     "id": "vpt_48b9b0d158",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 623.768,
-      "y": 149.3816657072888
+      "x": 618.768,
+      "y": 152.5808474276248
      },
      "size": {
       "w": 105.69021499812311,
@@ -69399,15 +69487,15 @@
      "frame": false
     },
     {
-     "id": "vpt_6681344e55",
+     "id": "vpt_f7b4890859",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 537.3679999999999,
-      "y": 108.69412269888824
+      "x": 533.3679999999999,
+      "y": 112.89330441922425
      },
      "size": {
       "w": 98.40500000000003,
@@ -69421,15 +69509,15 @@
      "frame": false
     },
     {
-     "id": "vpt_537fbe7e56",
+     "id": "vpt_29b1a6645a",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 537.3679999999999,
-      "y": 161.29409570353494
+      "x": 533.3679999999999,
+      "y": 163.49327742387095
      },
      "size": {
       "w": 82.40000000000003,
@@ -69443,10 +69531,10 @@
      "frame": false
     },
     {
-     "id": "vpt_d3baa01d57",
+     "id": "vpt_0e424d0a5b",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B05",
+      "elementId": "V-B06",
       "desenho": "tabela-ferros"
      },
      "at": {
@@ -69477,11 +69565,11 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_4ac729cfdl",
+   "id": "sht_952f8feadl",
    "number": "E-209",
    "name": "Vigas – Térreo",
-   "size": "A1",
-   "orientation": "landscape",
+   "size": "A2",
+   "orientation": "portrait",
    "margin": 10,
    "margins": {
     "left": 25,
@@ -69498,19 +69586,19 @@
    },
    "viewports": [
     {
-     "id": "vpt_9fa9f73758",
+     "id": "vpt_7f59bfee5c",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B06",
+      "elementId": "V-B07",
       "desenho": "elevacao"
      },
      "at": {
       "x": 25,
-      "y": 456.72
+      "y": 477.35
      },
      "size": {
-      "w": 328.416,
-      "h": 127.27999999999997
+      "w": 133.29999999999995,
+      "h": 106.64999999999998
      },
      "scale": 50,
      "anchorModel": {
@@ -69520,235 +69608,15 @@
      "frame": false
     },
     {
-     "id": "vpt_98ede6ef59",
+     "id": "vpt_4a742e8a5d",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B06",
+      "elementId": "V-B07",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 357.416,
+      "x": 161.29999999999995,
       "y": 477.73
-     },
-     "size": {
-      "w": 55.98399999999998,
-      "h": 106.26999999999998
-     },
-     "scale": 25,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_880de8ed5a",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B06",
-      "desenho": "corte-B"
-     },
-     "at": {
-      "x": 417.4,
-      "y": 477.73
-     },
-     "size": {
-      "w": 55.984,
-      "h": 106.26999999999998
-     },
-     "scale": 25,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_ed58dba75b",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B06",
-      "desenho": "corte-C"
-     },
-     "at": {
-      "x": 477.38399999999996,
-      "y": 477.73
-     },
-     "size": {
-      "w": 55.984,
-      "h": 106.26999999999998
-     },
-     "scale": 25,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_71fa4b4f5c",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B06",
-      "desenho": "forma-N1"
-     },
-     "at": {
-      "x": 537.3679999999999,
-      "y": 469.5877850018769
-     },
-     "size": {
-      "w": 105.69021499812307,
-      "h": 39.44221499812306
-     },
-     "scale": 25,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_303ac9fc5d",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B06",
-      "desenho": "forma-N2"
-     },
-     "at": {
-      "x": 25,
-      "y": 416.2316387119355
-     },
-     "size": {
-      "w": 98.40499999999997,
-      "h": 36.48836128806454
-     },
-     "scale": 25,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_af2184115e",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B06",
-      "desenho": "forma-N3"
-     },
-     "at": {
-      "x": 357.416,
-      "y": 434.2897850018769
-     },
-     "size": {
-      "w": 105.69021499812311,
-      "h": 39.44021499812311
-     },
-     "scale": 30,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_e8e868425f",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B06",
-      "desenho": "forma-N4"
-     },
-     "at": {
-      "x": 467.1062149981231,
-      "y": 428.90024199347636
-     },
-     "size": {
-      "w": 98.40500000000003,
-      "h": 36.68754300840055
-     },
-     "scale": 30,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_99a6b3e65g",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B06",
-      "desenho": "forma-N5"
-     },
-     "at": {
-      "x": 537.3679999999999,
-      "y": 513.03
-     },
-     "size": {
-      "w": 82.40000000000003,
-      "h": 70.97000000000003
-     },
-     "scale": 10,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_40094bc95h",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B06",
-      "desenho": "tabela-ferros"
-     },
-     "at": {
-      "x": 662.256,
-      "y": 482.4
-     },
-     "size": {
-      "w": 168.744,
-      "h": 101.6
-     },
-     "scale": 1,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_a98fe4b15i",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B08",
-      "desenho": "elevacao"
-     },
-     "at": {
-      "x": 25,
-      "y": 298.0816387119355
-     },
-     "size": {
-      "w": 196.41600000000003,
-      "h": 110.14999999999998
-     },
-     "scale": 50,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_596409855j",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-B08",
-      "desenho": "corte-A"
-     },
-     "at": {
-      "x": 225.41600000000003,
-      "y": 301.9616387119355
      },
      "size": {
       "w": 55.03200000000001,
@@ -69762,15 +69630,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f7b66c865k",
+     "id": "vpt_4cf6c0065e",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B08",
+      "elementId": "V-B07",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 284.44800000000004,
-      "y": 368.5014237138124
+      "x": 25,
+      "y": 434.61978500187695
      },
      "size": {
       "w": 110.09521499812308,
@@ -69784,15 +69652,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f2c79d1b5l",
+     "id": "vpt_a1bd7f5a5f",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B08",
+      "elementId": "V-B07",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 284.44800000000004,
-      "y": 324.60320871568933
+      "x": 25,
+      "y": 391.72157000375387
      },
      "size": {
       "w": 110.09521499812311,
@@ -69806,15 +69674,15 @@
      "frame": false
     },
     {
-     "id": "vpt_c8e3f8d55m",
+     "id": "vpt_f7aa22095g",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B08",
+      "elementId": "V-B07",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 398.5432149981231,
-      "y": 337.26163871193546
+      "x": 138.09521499812308,
+      "y": 403.38
      },
      "size": {
       "w": 82.4,
@@ -69828,15 +69696,15 @@
      "frame": false
     },
     {
-     "id": "vpt_13461abd5n",
+     "id": "vpt_9f69e0945h",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B08",
+      "elementId": "V-B07",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
-      "y": 395.79999999999995
+      "x": 241.256,
+      "y": 505.4
      },
      "size": {
       "w": 168.744,
@@ -69850,19 +69718,19 @@
      "frame": false
     },
     {
-     "id": "vpt_abddc4285o",
+     "id": "vpt_8bab7b925i",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B09",
+      "elementId": "V-B08",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 488.94321499812315,
-      "y": 304.81999999999994
+      "x": 25,
+      "y": 214.04999999999995
      },
      "size": {
-      "w": 95.11999999999996,
-      "h": 106.64999999999998
+      "w": 196.41600000000003,
+      "h": 110.14999999999998
      },
      "scale": 50,
      "anchorModel": {
@@ -69872,18 +69740,18 @@
      "frame": false
     },
     {
-     "id": "vpt_da12aee85p",
+     "id": "vpt_299607075j",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B09",
+      "elementId": "V-B08",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 588.0632149981232,
-      "y": 305.19999999999993
+      "x": 224.41600000000003,
+      "y": 217.92999999999995
      },
      "size": {
-      "w": 55.032,
+      "w": 55.03200000000001,
       "h": 106.26999999999998
      },
      "scale": 25,
@@ -69894,15 +69762,15 @@
      "frame": false
     },
     {
-     "id": "vpt_7aeba6b35q",
+     "id": "vpt_8e6cb87e5k",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B09",
+      "elementId": "V-B08",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 488.94321499812315,
-      "y": 261.08978500187686
+      "x": 25,
+      "y": 171.31978500187688
      },
      "size": {
       "w": 110.09521499812308,
@@ -69916,15 +69784,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ecf2d5475r",
+     "id": "vpt_c000bd575l",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B09",
+      "elementId": "V-B08",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 488.94321499812315,
-      "y": 217.1915700037538
+      "x": 282.44800000000004,
+      "y": 210.33178500187685
      },
      "size": {
       "w": 110.09521499812311,
@@ -69938,15 +69806,15 @@
      "frame": false
     },
     {
-     "id": "vpt_796f5d595s",
+     "id": "vpt_ed2b6d1e5m",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-B09",
+      "elementId": "V-B08",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 603.0384299962462,
-      "y": 230.22999999999996
+      "x": 282.44800000000004,
+      "y": 253.22999999999993
      },
      "size": {
       "w": 82.4,
@@ -69960,15 +69828,147 @@
      "frame": false
     },
     {
-     "id": "vpt_d943b74a5t",
+     "id": "vpt_51526f015n",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B08",
+      "desenho": "tabela-ferros"
+     },
+     "at": {
+      "x": 241.256,
+      "y": 418.79999999999995
+     },
+     "size": {
+      "w": 168.744,
+      "h": 78.6
+     },
+     "scale": 1,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_84c62a055o",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B09",
+      "desenho": "elevacao"
+     },
+     "at": {
+      "x": 25,
+      "y": 56.6697850018769
+     },
+     "size": {
+      "w": 95.11999999999996,
+      "h": 106.64999999999998
+     },
+     "scale": 50,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_900ad05b5p",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B09",
+      "desenho": "corte-A"
+     },
+     "at": {
+      "x": 123.11999999999996,
+      "y": 57.0497850018769
+     },
+     "size": {
+      "w": 55.032,
+      "h": 106.26999999999998
+     },
+     "scale": 25,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_fb44d1e15q",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B09",
+      "desenho": "forma-N1"
+     },
+     "at": {
+      "x": 181.15199999999996,
+      "y": 123.5895700037538
+     },
+     "size": {
+      "w": 110.09521499812308,
+      "h": 39.730214998123074
+     },
+     "scale": 25,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_7bfb21685r",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B09",
+      "desenho": "forma-N2"
+     },
+     "at": {
+      "x": 181.15199999999996,
+      "y": 80.69135500563073
+     },
+     "size": {
+      "w": 110.09521499812311,
+      "h": 39.89821499812308
+     },
+     "scale": 30,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_72de7fd55s",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-B09",
+      "desenho": "forma-N3"
+     },
+     "at": {
+      "x": 294.247214998123,
+      "y": 92.34978500187688
+     },
+     "size": {
+      "w": 82.4,
+      "h": 70.97
+     },
+     "scale": 10,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_b8441fc05t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B09",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
-      "y": 309.19999999999993
+      "x": 241.256,
+      "y": 332.19999999999993
      },
      "size": {
       "w": 168.744,
@@ -69994,7 +69994,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_9fbf35d15v",
+   "id": "sht_c10cd93a5v",
    "number": "E-210",
    "name": "Vigas – Pavimento superior",
    "size": "A1",
@@ -70015,7 +70015,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_718298465w",
+     "id": "vpt_d5174f715w",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -70060,7 +70060,7 @@
      }
     },
     {
-     "id": "vpt_112591625x",
+     "id": "vpt_4f9e02dc5x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70082,7 +70082,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0f7df0f35y",
+     "id": "vpt_8de062345y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70104,7 +70104,7 @@
      "frame": false
     },
     {
-     "id": "vpt_843ddc915z",
+     "id": "vpt_40f045365z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70126,14 +70126,14 @@
      "frame": false
     },
     {
-     "id": "vpt_c8ee127460",
+     "id": "vpt_8b51ca7c60",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 225.29600000000002,
+      "x": 224.29600000000002,
       "y": 472.43
      },
      "size": {
@@ -70148,14 +70148,14 @@
      "frame": false
     },
     {
-     "id": "vpt_fabc64e861",
+     "id": "vpt_b84c3c5061",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 290.9163750465815,
+      "x": 288.9163750465815,
       "y": 472.43
      },
      "size": {
@@ -70170,7 +70170,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4db6b14a62",
+     "id": "vpt_d3d06f4d62",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70178,7 +70178,7 @@
      },
      "at": {
       "x": 25,
-      "y": 423.65178500187693
+      "y": 424.65178500187693
      },
      "size": {
       "w": 110.09521499812307,
@@ -70192,15 +70192,15 @@
      "frame": false
     },
     {
-     "id": "vpt_c3514a7663",
+     "id": "vpt_9a36f15863",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 139.09521499812308,
-      "y": 423.81978500187694
+      "x": 138.09521499812308,
+      "y": 424.81978500187694
      },
      "size": {
       "w": 110.09521499812308,
@@ -70214,15 +70214,15 @@
      "frame": false
     },
     {
-     "id": "vpt_421c84ad64",
+     "id": "vpt_050bc02064",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 253.19042999624617,
-      "y": 428.5317850018769
+      "x": 251.19042999624617,
+      "y": 429.5317850018769
      },
      "size": {
       "w": 110.09521499812308,
@@ -70236,14 +70236,14 @@
      "frame": false
     },
     {
-     "id": "vpt_8e12d64f65",
+     "id": "vpt_c5d4941765",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 356.53675009316294,
+      "x": 353.53675009316294,
       "y": 509.03000000000003
      },
      "size": {
@@ -70258,7 +70258,7 @@
      "frame": false
     },
     {
-     "id": "vpt_24621a1f66",
+     "id": "vpt_d642096b66",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70280,7 +70280,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7b6a91c967",
+     "id": "vpt_c459e3b367",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
@@ -70288,7 +70288,7 @@
      },
      "at": {
       "x": 25,
-      "y": 305.07178500187695
+      "y": 306.07178500187695
      },
      "size": {
       "w": 168.36599999999999,
@@ -70302,15 +70302,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f658a17968",
+     "id": "vpt_5f28e89e68",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 197.36599999999999,
-      "y": 302.38178500187695
+      "x": 196.36599999999999,
+      "y": 303.38178500187695
      },
      "size": {
       "w": 56.03200000000001,
@@ -70324,15 +70324,15 @@
      "frame": false
     },
     {
-     "id": "vpt_153231cd69",
+     "id": "vpt_276055d369",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 257.398,
-      "y": 375.92157000375386
+      "x": 255.398,
+      "y": 376.92157000375386
      },
      "size": {
       "w": 110.09521499812311,
@@ -70346,15 +70346,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0034c14f6a",
+     "id": "vpt_992e784d6a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 257.398,
-      "y": 295.9515700037539
+      "x": 368.4932149981231,
+      "y": 340.68178500187696
      },
      "size": {
       "w": 82.4,
@@ -70368,7 +70368,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6e41cb2e6b",
+     "id": "vpt_a2e9e2f86b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
@@ -70390,15 +70390,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0890d3b76c",
+     "id": "vpt_2e08a45c6c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 347.798,
-      "y": 257.3415700037539
+      "x": 25,
+      "y": 184.80178500187696
      },
      "size": {
       "w": 240.833,
@@ -70412,15 +70412,15 @@
      "frame": false
     },
     {
-     "id": "vpt_492bc6c76d",
+     "id": "vpt_625a67a56d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 592.631,
-      "y": 254.65157000375387
+      "x": 268.83299999999997,
+      "y": 182.11178500187697
      },
      "size": {
       "w": 56.03200000000001,
@@ -70434,15 +70434,15 @@
      "frame": false
     },
     {
-     "id": "vpt_8da90eaf6e",
+     "id": "vpt_e1649bc26e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 347.798,
-      "y": 213.6113550056308
+      "x": 327.865,
+      "y": 255.65157000375387
      },
      "size": {
       "w": 110.09521499812311,
@@ -70456,15 +70456,15 @@
      "frame": false
     },
     {
-     "id": "vpt_790c0c646f",
+     "id": "vpt_078c94f96f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 461.8932149981231,
-      "y": 177.3715700037539
+      "x": 440.9602149981231,
+      "y": 219.41178500187698
      },
      "size": {
       "w": 82.4,
@@ -70478,7 +70478,7 @@
      "frame": false
     },
     {
-     "id": "vpt_da42e32c6g",
+     "id": "vpt_0c4b59116g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
@@ -70500,15 +70500,15 @@
      "frame": false
     },
     {
-     "id": "vpt_e9ee453b6h",
+     "id": "vpt_b52a56776h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 25,
-      "y": 177.3715700037539
+      "x": 332.865,
+      "y": 100.831785001877
      },
      "size": {
       "w": 157.29999999999995,
@@ -70522,15 +70522,15 @@
      "frame": false
     },
     {
-     "id": "vpt_1fef1ebf6i",
+     "id": "vpt_fc968ea86i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 186.29999999999995,
-      "y": 174.6815700037539
+      "x": 493.16499999999996,
+      "y": 98.141785001877
      },
      "size": {
       "w": 56.03200000000001,
@@ -70544,15 +70544,15 @@
      "frame": false
     },
     {
-     "id": "vpt_180505be6j",
+     "id": "vpt_a852c0486j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 25,
-      "y": 133.64135500563083
+      "x": 552.197,
+      "y": 171.6815700037539
      },
      "size": {
       "w": 110.09521499812311,
@@ -70566,15 +70566,15 @@
      "frame": false
     },
     {
-     "id": "vpt_020ea4fe6k",
+     "id": "vpt_b2f92b266k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 246.33199999999997,
-      "y": 211.98157000375392
+      "x": 552.197,
+      "y": 92.71157000375393
      },
      "size": {
       "w": 82.4,
@@ -70588,7 +70588,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8237c5436l",
+     "id": "vpt_44c52bb76l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
@@ -70610,15 +70610,15 @@
      "frame": false
     },
     {
-     "id": "vpt_8a87b81c6m",
+     "id": "vpt_0020db566m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 143.09521499812308,
-      "y": 56.10157000375392
+      "x": 25,
+      "y": 63.53178500187698
      },
      "size": {
       "w": 143.09500000000003,
@@ -70632,15 +70632,15 @@
      "frame": false
     },
     {
-     "id": "vpt_88f589c56n",
+     "id": "vpt_f546f08b6n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 290.1902149981231,
-      "y": 53.41157000375392
+      "x": 171.09500000000003,
+      "y": 60.841785001876985
      },
      "size": {
       "w": 56.03200000000001,
@@ -70654,15 +70654,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0850600c6o",
+     "id": "vpt_f874d7836o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 350.22221499812315,
-      "y": 126.95135500563083
+      "x": 25,
+      "y": 20.80157000375391
      },
      "size": {
       "w": 110.09521499812311,
@@ -70676,15 +70676,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f52770ea6p",
+     "id": "vpt_2fafe5cf6p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 464.31742999624623,
-      "y": 90.71157000375393
+      "x": 230.12700000000004,
+      "y": 98.141785001877
      },
      "size": {
       "w": 82.4,
@@ -70698,7 +70698,7 @@
      "frame": false
     },
     {
-     "id": "vpt_cfcc3e446q",
+     "id": "vpt_d7677f0b6q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
@@ -70732,7 +70732,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_39860f19dn",
+   "id": "sht_3b40b889dn",
    "number": "E-211",
    "name": "Vigas – Pavimento superior",
    "size": "A1",
@@ -70753,7 +70753,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_9926d5dc6r",
+     "id": "vpt_8c8dc2056r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
@@ -70775,14 +70775,14 @@
      "frame": false
     },
     {
-     "id": "vpt_85c4b94b6s",
+     "id": "vpt_2b55274c6s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 225.36599999999999,
+      "x": 224.36599999999999,
       "y": 470.73
      },
      "size": {
@@ -70797,14 +70797,14 @@
      "frame": false
     },
     {
-     "id": "vpt_dcb2ddea6t",
+     "id": "vpt_dcf08fb46t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 285.398,
+      "x": 283.398,
       "y": 544.2697850018769
      },
      "size": {
@@ -70819,14 +70819,14 @@
      "frame": false
     },
     {
-     "id": "vpt_08f958be6u",
+     "id": "vpt_687548216u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 399.4932149981231,
+      "x": 396.4932149981231,
       "y": 508.03000000000003
      },
      "size": {
@@ -70841,7 +70841,7 @@
      "frame": false
     },
     {
-     "id": "vpt_40b6ac886v",
+     "id": "vpt_4479ac2c6v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
@@ -70863,14 +70863,14 @@
      "frame": false
     },
     {
-     "id": "vpt_ed00074d6w",
+     "id": "vpt_b0475e396w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 289.398,
+      "x": 288.398,
       "y": 389.45000000000005
      },
      "size": {
@@ -70885,14 +70885,14 @@
      "frame": false
     },
     {
-     "id": "vpt_7297c80a6x",
+     "id": "vpt_d8c08e2d6x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 461.764,
+      "x": 459.764,
       "y": 386.76000000000005
      },
      "size": {
@@ -70907,14 +70907,14 @@
      "frame": false
     },
     {
-     "id": "vpt_38fe28eb6y",
+     "id": "vpt_b8683aff6y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 521.796,
+      "x": 518.796,
       "y": 460.29978500187696
      },
      "size": {
@@ -70929,15 +70929,15 @@
      "frame": false
     },
     {
-     "id": "vpt_4c3f82956z",
+     "id": "vpt_471aa9d86z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 521.796,
-      "y": 380.329785001877
+      "x": 518.796,
+      "y": 381.329785001877
      },
      "size": {
       "w": 82.4,
@@ -70951,7 +70951,7 @@
      "frame": false
     },
     {
-     "id": "vpt_23eeebe170",
+     "id": "vpt_6330699170",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
@@ -70973,7 +70973,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2986950171",
+     "id": "vpt_3121a16171",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -70981,7 +70981,7 @@
      },
      "at": {
       "x": 25,
-      "y": 243.179785001877
+      "y": 244.179785001877
      },
      "size": {
       "w": 328.36600000000004,
@@ -70995,15 +70995,15 @@
      "frame": false
     },
     {
-     "id": "vpt_c228e65472",
+     "id": "vpt_1748d74272",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 357.36600000000004,
-      "y": 259.059785001877
+      "x": 356.36600000000004,
+      "y": 260.059785001877
      },
      "size": {
       "w": 56.98399999999998,
@@ -71017,15 +71017,15 @@
      "frame": false
     },
     {
-     "id": "vpt_5522a4f673",
+     "id": "vpt_fd6a3be273",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 418.35,
-      "y": 259.059785001877
+      "x": 416.35,
+      "y": 260.059785001877
      },
      "size": {
       "w": 56.98400000000001,
@@ -71039,15 +71039,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ba8a6f5674",
+     "id": "vpt_56ea86bc74",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
       "desenho": "corte-C"
      },
      "at": {
-      "x": 479.33400000000006,
-      "y": 259.059785001877
+      "x": 476.33400000000006,
+      "y": 260.059785001877
      },
      "size": {
       "w": 56.98400000000001,
@@ -71061,15 +71061,15 @@
      "frame": false
     },
     {
-     "id": "vpt_160001e775",
+     "id": "vpt_27562ac775",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 357.36600000000004,
-      "y": 215.6195700037539
+      "x": 356.36600000000004,
+      "y": 217.6195700037539
      },
      "size": {
       "w": 105.69021499812311,
@@ -71083,15 +71083,15 @@
      "frame": false
     },
     {
-     "id": "vpt_6c3c6f2a76",
+     "id": "vpt_2228368176",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 467.05621499812315,
-      "y": 215.61757000375394
+      "x": 465.05621499812315,
+      "y": 217.61757000375394
      },
      "size": {
       "w": 105.69021499812311,
@@ -71105,7 +71105,7 @@
      "frame": false
     },
     {
-     "id": "vpt_de74d6f777",
+     "id": "vpt_a14397db77",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71113,7 +71113,7 @@
      },
      "at": {
       "x": 25,
-      "y": 202.49224199347645
+      "y": 204.49224199347645
      },
      "size": {
       "w": 98.40500000000002,
@@ -71127,15 +71127,15 @@
      "frame": false
     },
     {
-     "id": "vpt_dc259f8e78",
+     "id": "vpt_3d83c60678",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 127.40500000000002,
-      "y": 202.49224199347645
+      "x": 126.40500000000002,
+      "y": 204.49224199347645
      },
      "size": {
       "w": 98.40500000000002,
@@ -71149,15 +71149,15 @@
      "frame": false
     },
     {
-     "id": "vpt_09a4935379",
+     "id": "vpt_682dca5179",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 540.3180000000001,
-      "y": 296.359785001877
+      "x": 536.3180000000001,
+      "y": 297.359785001877
      },
      "size": {
       "w": 82.4,
@@ -71171,7 +71171,7 @@
      "frame": false
     },
     {
-     "id": "vpt_df43bb6b7a",
+     "id": "vpt_8c7800297a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71193,7 +71193,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c5954a2f7b",
+     "id": "vpt_b692b58d7b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
@@ -71201,7 +71201,7 @@
      },
      "at": {
       "x": 25,
-      "y": 83.91224199347647
+      "y": 85.91224199347647
      },
      "size": {
       "w": 216.36599999999999,
@@ -71215,15 +71215,15 @@
      "frame": false
     },
     {
-     "id": "vpt_7e0063717c",
+     "id": "vpt_59853d1d7c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 245.36599999999999,
-      "y": 81.22224199347647
+      "x": 244.36599999999999,
+      "y": 83.22224199347647
      },
      "size": {
       "w": 56.03200000000004,
@@ -71237,15 +71237,15 @@
      "frame": false
     },
     {
-     "id": "vpt_09eebd367d",
+     "id": "vpt_a513ebee7d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 305.398,
-      "y": 154.76202699535338
+      "x": 303.398,
+      "y": 156.76202699535338
      },
      "size": {
       "w": 110.09521499812311,
@@ -71259,15 +71259,15 @@
      "frame": false
     },
     {
-     "id": "vpt_cf0009547e",
+     "id": "vpt_5c7570e27e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 419.4932149981231,
-      "y": 118.52224199347648
+      "x": 416.4932149981231,
+      "y": 120.52224199347648
      },
      "size": {
       "w": 82.4,
@@ -71281,7 +71281,7 @@
      "frame": false
     },
     {
-     "id": "vpt_815dd88b7f",
+     "id": "vpt_b15666647f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
@@ -71303,14 +71303,14 @@
      "frame": false
     },
     {
-     "id": "vpt_8e103c667g",
+     "id": "vpt_3001c5fb7g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 509.8932149981231,
+      "x": 506.8932149981231,
       "y": 69.55000000000001
      },
      "size": {
@@ -71325,14 +71325,14 @@
      "frame": false
     },
     {
-     "id": "vpt_bd1205697h",
+     "id": "vpt_1389f6867h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 638.2592149981231,
+      "x": 634.2592149981231,
       "y": 66.92999999999995
      },
      "size": {
@@ -71347,14 +71347,14 @@
      "frame": false
     },
     {
-     "id": "vpt_efcefc517i",
+     "id": "vpt_6cfcae347i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 709.7152149981232,
+      "x": 704.7152149981232,
       "y": 147.46978500187691
      },
      "size": {
@@ -71369,15 +71369,15 @@
      "frame": false
     },
     {
-     "id": "vpt_fa73b1697j",
+     "id": "vpt_f327ad8d7j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 709.7152149981232,
-      "y": 62.49978500187689
+      "x": 704.7152149981232,
+      "y": 63.49978500187689
      },
      "size": {
       "w": 82.4,
@@ -71391,7 +71391,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a691b2a47k",
+     "id": "vpt_acb49f1e7k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
@@ -71425,7 +71425,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_1959585edo",
+   "id": "sht_65a0449ado",
    "number": "E-212",
    "name": "Vigas – Pavimento superior",
    "size": "A1",
@@ -71446,14 +71446,14 @@
    },
    "viewports": [
     {
-     "id": "vpt_86dcee867l",
+     "id": "vpt_33ee5a587l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 381.4013750465814,
+      "x": 379.4013750465814,
       "y": 168.89978500187686
      },
      "size": {
@@ -71468,14 +71468,14 @@
      "frame": false
     },
     {
-     "id": "vpt_5069b8f47m",
+     "id": "vpt_44bec78b7m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 581.7673750465814,
+      "x": 578.7673750465814,
       "y": 166.20978500187687
      },
      "size": {
@@ -71490,15 +71490,15 @@
      "frame": false
     },
     {
-     "id": "vpt_b1a905837n",
+     "id": "vpt_8a9886da7n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 467.80137504658137,
-      "y": 122.47957000375379
+      "x": 379.4013750465814,
+      "y": 126.16957000375379
      },
      "size": {
       "w": 110.09521499812311,
@@ -71512,15 +71512,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f98a96e97o",
+     "id": "vpt_6a3327ad7o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 381.4013750465814,
-      "y": 88.9297850018769
+      "x": 492.4965900447045,
+      "y": 89.9297850018769
      },
      "size": {
       "w": 82.4,
@@ -71534,7 +71534,7 @@
      "frame": false
     },
     {
-     "id": "vpt_74a4b3fb7p",
+     "id": "vpt_f90c94807p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
@@ -71556,7 +71556,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b41031427q",
+     "id": "vpt_edde7a867q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
@@ -71564,7 +71564,7 @@
      },
      "at": {
       "x": 25,
-      "y": 89.3597850018769
+      "y": 90.3597850018769
      },
      "size": {
       "w": 208.416,
@@ -71578,15 +71578,15 @@
      "frame": false
     },
     {
-     "id": "vpt_214d1b677r",
+     "id": "vpt_a5e9ea517r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 237.416,
-      "y": 93.2397850018769
+      "x": 236.416,
+      "y": 94.2397850018769
      },
      "size": {
       "w": 55.03199999999998,
@@ -71600,7 +71600,7 @@
      "frame": false
     },
     {
-     "id": "vpt_916a79f57s",
+     "id": "vpt_5b0452d97s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
@@ -71608,7 +71608,7 @@
      },
      "at": {
       "x": 25,
-      "y": 45.62957000375383
+      "y": 47.62957000375383
      },
      "size": {
       "w": 110.09521499812308,
@@ -71622,15 +71622,15 @@
      "frame": false
     },
     {
-     "id": "vpt_1162b28a7t",
+     "id": "vpt_055642e47t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 139.09521499812308,
-      "y": 45.46157000375382
+      "x": 138.09521499812308,
+      "y": 47.46157000375382
      },
      "size": {
       "w": 110.09521499812311,
@@ -71644,15 +71644,15 @@
      "frame": false
     },
     {
-     "id": "vpt_20d9278c7u",
+     "id": "vpt_9509d10b7u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 253.1904299962462,
-      "y": 18.269785001876926
+      "x": 251.1904299962462,
+      "y": 20.269785001876926
      },
      "size": {
       "w": 82.4,
@@ -71666,7 +71666,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6786aa907v",
+     "id": "vpt_d06cf4a27v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
@@ -71688,7 +71688,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5caafd2c7w",
+     "id": "vpt_b5f65cd67w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
@@ -71710,14 +71710,14 @@
      "frame": false
     },
     {
-     "id": "vpt_27290c047x",
+     "id": "vpt_270fb6bb7x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 225.29600000000002,
+      "x": 224.29600000000002,
       "y": 214.06999999999996
      },
      "size": {
@@ -71732,14 +71732,14 @@
      "frame": false
     },
     {
-     "id": "vpt_e523a77c7y",
+     "id": "vpt_d63260957y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 291.00137504658136,
+      "x": 289.00137504658136,
       "y": 287.47978500187685
      },
      "size": {
@@ -71754,15 +71754,15 @@
      "frame": false
     },
     {
-     "id": "vpt_926561c67z",
+     "id": "vpt_14b580aa7z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 291.00137504658136,
-      "y": 207.50978500187688
+      "x": 289.00137504658136,
+      "y": 208.50978500187688
      },
      "size": {
       "w": 82.4,
@@ -71776,7 +71776,7 @@
      "frame": false
     },
     {
-     "id": "vpt_25093c9280",
+     "id": "vpt_7dd4a9c580",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
@@ -71798,15 +71798,15 @@
      "frame": false
     },
     {
-     "id": "vpt_3a890a8281",
+     "id": "vpt_bbed8e4481",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 25,
-      "y": 342.07000000000005
+      "x": 421.94321499812315,
+      "y": 456.72
      },
      "size": {
       "w": 119.86399999999998,
@@ -71820,15 +71820,15 @@
      "frame": false
     },
     {
-     "id": "vpt_60affe1682",
+     "id": "vpt_31401c1182",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 148.86399999999998,
-      "y": 335.21
+      "x": 544.8072149981231,
+      "y": 449.85999999999996
      },
      "size": {
       "w": 67.45600000000002,
@@ -71842,15 +71842,15 @@
      "frame": false
     },
     {
-     "id": "vpt_bc2519a283",
+     "id": "vpt_445b723883",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 220.32,
-      "y": 429.61978500187695
+      "x": 421.94321499812315,
+      "y": 407.1297850018769
      },
      "size": {
       "w": 139.54611821828436,
@@ -71864,15 +71864,15 @@
      "frame": false
     },
     {
-     "id": "vpt_eefda95d84",
+     "id": "vpt_a541bf8e84",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 220.32,
-      "y": 385.72157000375387
+      "x": 421.94321499812315,
+      "y": 364.2315700037538
      },
      "size": {
       "w": 110.09521499812311,
@@ -71886,15 +71886,15 @@
      "frame": false
     },
     {
-     "id": "vpt_522baf4f85",
+     "id": "vpt_db9f816b85",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 220.32,
-      "y": 341.9913550056308
+      "x": 421.94321499812315,
+      "y": 321.5013550056307
      },
      "size": {
       "w": 133.83093757425206,
@@ -71908,15 +71908,15 @@
      "frame": false
     },
     {
-     "id": "vpt_618c7f6186",
+     "id": "vpt_57568cba86",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 358.15093757425205,
-      "y": 352.98311833521024
+      "x": 558.7741525723752,
+      "y": 331.49311833521017
      },
      "size": {
       "w": 82.4,
@@ -71930,7 +71930,7 @@
      "frame": false
     },
     {
-     "id": "vpt_69474b6687",
+     "id": "vpt_d4b62d1a87",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
@@ -71952,15 +71952,15 @@
      "frame": false
     },
     {
-     "id": "vpt_5eb1c0f188",
+     "id": "vpt_cf3c93e188",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 448.5509375742521,
-      "y": 456.72
+      "x": 25,
+      "y": 342.07000000000005
      },
      "size": {
       "w": 95.09499999999998,
@@ -71974,15 +71974,15 @@
      "frame": false
     },
     {
-     "id": "vpt_27fdb93789",
+     "id": "vpt_99e2357389",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 547.6459375742521,
-      "y": 449.85999999999996
+      "x": 123.09499999999998,
+      "y": 335.21
      },
      "size": {
       "w": 67.456,
@@ -71996,15 +71996,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0dfd53478a",
+     "id": "vpt_160fda638a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 448.5509375742521,
-      "y": 404.0084646583172
+      "x": 193.551,
+      "y": 427.4984646583173
      },
      "size": {
       "w": 139.96766436688426,
@@ -72018,15 +72018,15 @@
      "frame": false
     },
     {
-     "id": "vpt_83a13be18b",
+     "id": "vpt_947a2c5e8b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 448.5509375742521,
-      "y": 360.11024966019414
+      "x": 193.551,
+      "y": 384.6002496601942
      },
      "size": {
       "w": 110.09521499812311,
@@ -72040,15 +72040,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ecb161858c",
+     "id": "vpt_cb010d018c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 448.5509375742521,
-      "y": 316.38003466207107
+      "x": 193.551,
+      "y": 341.87003466207113
      },
      "size": {
       "w": 118.00593757425207,
@@ -72062,15 +72062,15 @@
      "frame": false
     },
     {
-     "id": "vpt_97cd119d8d",
+     "id": "vpt_a290d1bb8d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 570.5568751485041,
-      "y": 327.3717979916505
+      "x": 314.55693757425206,
+      "y": 351.8617979916506
      },
      "size": {
       "w": 82.4,
@@ -72084,7 +72084,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7f4fe1108e",
+     "id": "vpt_0deea5ee8e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
@@ -72106,7 +72106,7 @@
      "frame": false
     },
     {
-     "id": "vpt_623326cd8f",
+     "id": "vpt_2d102d438f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
@@ -72128,14 +72128,14 @@
      "frame": false
     },
     {
-     "id": "vpt_ed3722ee8g",
+     "id": "vpt_678d3e5b8g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 161.41600000000003,
+      "x": 160.41600000000003,
       "y": 477.73
      },
      "size": {
@@ -72150,14 +72150,14 @@
      "frame": false
     },
     {
-     "id": "vpt_10dac1c28h",
+     "id": "vpt_56724e908h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 220.44800000000004,
+      "x": 218.44800000000004,
       "y": 544.2697850018769
      },
      "size": {
@@ -72172,15 +72172,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0ec158278i",
+     "id": "vpt_c27af6ea8i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 220.44800000000004,
-      "y": 500.37157000375385
+      "x": 218.44800000000004,
+      "y": 501.37157000375385
      },
      "size": {
       "w": 110.09521499812311,
@@ -72194,14 +72194,14 @@
      "frame": false
     },
     {
-     "id": "vpt_c365a0628j",
+     "id": "vpt_7cb15b1e8j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 334.5432149981231,
+      "x": 331.5432149981231,
       "y": 513.03
      },
      "size": {
@@ -72216,7 +72216,7 @@
      "frame": false
     },
     {
-     "id": "vpt_39c2b3688k",
+     "id": "vpt_56054a948k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
@@ -72250,7 +72250,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_06c05d83dp",
+   "id": "sht_30ed56b5dp",
    "number": "E-213",
    "name": "Vigas – Pavimento superior",
    "size": "A2",
@@ -72271,7 +72271,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_3f3e2fb28l",
+     "id": "vpt_15e1467d8l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
@@ -72293,14 +72293,14 @@
      "frame": false
     },
     {
-     "id": "vpt_f450e92d8m",
+     "id": "vpt_1cbcd8888m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 225.36599999999999,
+      "x": 224.36599999999999,
       "y": 296.73
      },
      "size": {
@@ -72315,14 +72315,14 @@
      "frame": false
     },
     {
-     "id": "vpt_90473b888n",
+     "id": "vpt_84304f748n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 285.398,
+      "x": 283.398,
       "y": 370.2697850018769
      },
      "size": {
@@ -72337,15 +72337,15 @@
      "frame": false
     },
     {
-     "id": "vpt_6d33efb38o",
+     "id": "vpt_042b136d8o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 285.398,
-      "y": 290.29978500187696
+      "x": 283.398,
+      "y": 291.29978500187696
      },
      "size": {
       "w": 82.4,
@@ -72359,7 +72359,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f588be3e8p",
+     "id": "vpt_c98dd3038p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
@@ -72381,7 +72381,7 @@
      "frame": false
     },
     {
-     "id": "vpt_62115e978q",
+     "id": "vpt_6b5d13a88q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72403,14 +72403,14 @@
      "frame": false
     },
     {
-     "id": "vpt_f5355bbb8r",
+     "id": "vpt_443c9f188r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 197.36599999999999,
+      "x": 196.36599999999999,
       "y": 88.06000000000003
      },
      "size": {
@@ -72425,14 +72425,14 @@
      "frame": false
     },
     {
-     "id": "vpt_40eef92e8s",
+     "id": "vpt_6491cf938s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 268.822,
+      "x": 266.822,
       "y": 88.06000000000003
      },
      "size": {
@@ -72447,14 +72447,14 @@
      "frame": false
     },
     {
-     "id": "vpt_688fa9f88t",
+     "id": "vpt_1b76db508t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 340.278,
+      "x": 337.278,
       "y": 196.30178500187694
      },
      "size": {
@@ -72469,15 +72469,15 @@
      "frame": false
     },
     {
-     "id": "vpt_fe27292b8u",
+     "id": "vpt_bee5c9088u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 340.278,
-      "y": 152.57157000375386
+      "x": 337.278,
+      "y": 153.57157000375386
      },
      "size": {
       "w": 110.09521499812308,
@@ -72491,15 +72491,15 @@
      "frame": false
     },
     {
-     "id": "vpt_2ff5e0cf8v",
+     "id": "vpt_4faa99998v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 340.278,
-      "y": 108.67335500563078
+      "x": 337.278,
+      "y": 110.67335500563078
      },
      "size": {
       "w": 110.09521499812308,
@@ -72513,14 +72513,14 @@
      "frame": false
     },
     {
-     "id": "vpt_d9fd89db8w",
+     "id": "vpt_507a7e1f8w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 454.3732149981231,
+      "x": 450.3732149981231,
       "y": 156.89666666666668
      },
      "size": {
@@ -72535,7 +72535,7 @@
      "frame": false
     },
     {
-     "id": "vpt_cdfac0bf8x",
+     "id": "vpt_367245a68x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72569,7 +72569,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_721564918z",
+   "id": "sht_f6c600218z",
    "number": "E-214",
    "name": "Vigas – Cobertura",
    "size": "A1",
@@ -72590,7 +72590,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_52e6c64b90",
+     "id": "vpt_09fa9d5e90",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -72631,7 +72631,7 @@
      }
     },
     {
-     "id": "vpt_31d760b991",
+     "id": "vpt_881cd22891",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -72653,7 +72653,7 @@
      "frame": false
     },
     {
-     "id": "vpt_73b17a3492",
+     "id": "vpt_1a42722e92",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -72675,14 +72675,14 @@
      "frame": false
     },
     {
-     "id": "vpt_a02a3ceb93",
+     "id": "vpt_411a282193",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 451.0340000000001,
+      "x": 447.0340000000001,
       "y": 264.95000000000005
      },
      "size": {
@@ -72697,15 +72697,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ed2fbc3094",
+     "id": "vpt_11a474fd94",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 451.0340000000001,
-      "y": 140.68
+      "x": 447.0340000000001,
+      "y": 141.68
      },
      "size": {
       "w": 67.45600000000002,
@@ -72719,15 +72719,15 @@
      "frame": false
     },
     {
-     "id": "vpt_8dd19eb495",
+     "id": "vpt_acf6b89e95",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 522.4900000000001,
-      "y": 221.21978500187697
+      "x": 517.4900000000001,
+      "y": 222.21978500187697
      },
      "size": {
       "w": 110.09521499812311,
@@ -72741,15 +72741,15 @@
      "frame": false
     },
     {
-     "id": "vpt_b848bdb696",
+     "id": "vpt_706c89d296",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 522.4900000000001,
-      "y": 136.24978500187694
+      "x": 517.4900000000001,
+      "y": 138.24978500187694
      },
      "size": {
       "w": 82.4,
@@ -72763,7 +72763,7 @@
      "frame": false
     },
     {
-     "id": "vpt_76fcf3d497",
+     "id": "vpt_49ab9d3497",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -72785,7 +72785,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1e670ad398",
+     "id": "vpt_10bfea0c98",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
@@ -72793,7 +72793,7 @@
      },
      "at": {
       "x": 25,
-      "y": 66.12002699535333
+      "y": 69.12002699535333
      },
      "size": {
       "w": 240.833,
@@ -72807,15 +72807,15 @@
      "frame": false
     },
     {
-     "id": "vpt_cbc4e3f599",
+     "id": "vpt_b9ff9bec99",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 269.83299999999997,
-      "y": 65.73002699535328
+      "x": 268.83299999999997,
+      "y": 68.73002699535328
      },
      "size": {
       "w": 67.45599999999999,
@@ -72829,7 +72829,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e567f8ea9a",
+     "id": "vpt_fbf013539a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
@@ -72837,7 +72837,7 @@
      },
      "at": {
       "x": 25,
-      "y": 22.389811997230254
+      "y": 26.389811997230254
      },
      "size": {
       "w": 110.09521499812311,
@@ -72851,15 +72851,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0a52c4489b",
+     "id": "vpt_6dbc08999b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 341.289,
-      "y": 105.0300269953533
+      "x": 339.289,
+      "y": 108.0300269953533
      },
      "size": {
       "w": 82.4,
@@ -72873,7 +72873,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6a9373879c",
+     "id": "vpt_2e5880209c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
@@ -72895,7 +72895,7 @@
      "frame": false
     },
     {
-     "id": "vpt_eee725839d",
+     "id": "vpt_ac488e5b9d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -72917,7 +72917,7 @@
      "frame": false
     },
     {
-     "id": "vpt_dd6c3c509e",
+     "id": "vpt_04156d8e9e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -72925,7 +72925,7 @@
      },
      "at": {
       "x": 25,
-      "y": 197.30000000000007
+      "y": 198.30000000000007
      },
      "size": {
       "w": 68.40800000000002,
@@ -72939,15 +72939,15 @@
      "frame": false
     },
     {
-     "id": "vpt_360f63b89f",
+     "id": "vpt_465ad3f09f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 97.40800000000002,
-      "y": 197.3
+      "x": 96.40800000000002,
+      "y": 198.3
      },
      "size": {
       "w": 68.408,
@@ -72961,15 +72961,15 @@
      "frame": false
     },
     {
-     "id": "vpt_7c890fcf9g",
+     "id": "vpt_2d79c8219g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
       "desenho": "corte-C"
      },
      "at": {
-      "x": 169.81600000000003,
-      "y": 197.3
+      "x": 167.81600000000003,
+      "y": 198.3
      },
      "size": {
       "w": 68.408,
@@ -72983,15 +72983,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ce0779c19h",
+     "id": "vpt_6b7202279h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 242.22400000000005,
-      "y": 278.127785001877
+      "x": 324.624,
+      "y": 279.127785001877
      },
      "size": {
       "w": 105.69021499812311,
@@ -73005,15 +73005,15 @@
      "frame": false
     },
     {
-     "id": "vpt_37b402bc9i",
+     "id": "vpt_d4272ee89i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 242.22400000000005,
-      "y": 234.68757000375388
+      "x": 324.624,
+      "y": 236.68757000375388
      },
      "size": {
       "w": 105.69021499812311,
@@ -73027,15 +73027,15 @@
      "frame": false
     },
     {
-     "id": "vpt_12b318cd9j",
+     "id": "vpt_01d1f2d39j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 242.22400000000005,
-      "y": 194.00002699535332
+      "x": 239.22400000000005,
+      "y": 197.00002699535332
      },
      "size": {
       "w": 98.40500000000002,
@@ -73049,15 +73049,15 @@
      "frame": false
     },
     {
-     "id": "vpt_6bcef27f9k",
+     "id": "vpt_a97e6e899k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 344.6290000000001,
-      "y": 194.00002699535332
+      "x": 340.6290000000001,
+      "y": 197.00002699535332
      },
      "size": {
       "w": 98.40500000000002,
@@ -73071,15 +73071,15 @@
      "frame": false
     },
     {
-     "id": "vpt_3b4fa1ef9l",
+     "id": "vpt_acfd0f369l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 351.91421499812316,
-      "y": 236.60000000000002
+      "x": 239.22400000000005,
+      "y": 237.60000000000002
      },
      "size": {
       "w": 82.4,
@@ -73093,7 +73093,7 @@
      "frame": false
     },
     {
-     "id": "vpt_587cc2a59m",
+     "id": "vpt_0d7cdcc19m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73115,7 +73115,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7d8d646c9n",
+     "id": "vpt_3064c4d89n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
@@ -73137,14 +73137,14 @@
      "frame": false
     },
     {
-     "id": "vpt_9c82a0039o",
+     "id": "vpt_4ccd4bba9o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 161.41600000000003,
+      "x": 160.41600000000003,
       "y": 477.7299999999999
      },
      "size": {
@@ -73159,14 +73159,14 @@
      "frame": false
     },
     {
-     "id": "vpt_2b4c54919p",
+     "id": "vpt_4563b8919p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 220.44800000000004,
+      "x": 218.44800000000004,
       "y": 544.2697850018769
      },
      "size": {
@@ -73181,15 +73181,15 @@
      "frame": false
     },
     {
-     "id": "vpt_77c267b39q",
+     "id": "vpt_aa1ff8089q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 220.44800000000004,
-      "y": 500.37157000375385
+      "x": 218.44800000000004,
+      "y": 501.37157000375385
      },
      "size": {
       "w": 110.09521499812311,
@@ -73203,14 +73203,14 @@
      "frame": false
     },
     {
-     "id": "vpt_8995c1139r",
+     "id": "vpt_fc35d0319r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 334.5432149981231,
+      "x": 331.5432149981231,
       "y": 513.03
      },
      "size": {
@@ -73225,7 +73225,7 @@
      "frame": false
     },
     {
-     "id": "vpt_06714a899s",
+     "id": "vpt_c6e5938e9s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
@@ -73259,7 +73259,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_ebfced45dr",
+   "id": "sht_9e865ac2dr",
    "number": "E-215",
    "name": "Vigas – Cobertura",
    "size": "A1",
@@ -73280,7 +73280,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_c60abf2c9t",
+     "id": "vpt_cc77296c9t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73302,14 +73302,14 @@
      "frame": false
     },
     {
-     "id": "vpt_ec18f6369u",
+     "id": "vpt_3ed9be4c9u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 357.36600000000004,
+      "x": 356.36600000000004,
       "y": 463.73
      },
      "size": {
@@ -73324,14 +73324,14 @@
      "frame": false
     },
     {
-     "id": "vpt_17cf5c7d9v",
+     "id": "vpt_4354b42d9v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 429.77400000000006,
+      "x": 427.77400000000006,
       "y": 463.72999999999996
      },
      "size": {
@@ -73346,14 +73346,14 @@
      "frame": false
     },
     {
-     "id": "vpt_ca4bc3719w",
+     "id": "vpt_eefc62ca9w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
       "desenho": "corte-C"
      },
      "at": {
-      "x": 502.1820000000001,
+      "x": 499.1820000000001,
       "y": 463.72999999999996
      },
      "size": {
@@ -73368,15 +73368,15 @@
      "frame": false
     },
     {
-     "id": "vpt_388efffb9x",
+     "id": "vpt_0d4a58299x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 25,
-      "y": 392.7797850018769
+      "x": 356.36600000000004,
+      "y": 421.2897850018769
      },
      "size": {
       "w": 105.69021499812311,
@@ -73390,15 +73390,15 @@
      "frame": false
     },
     {
-     "id": "vpt_254d45b19y",
+     "id": "vpt_c59fa1e59y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 443.7660000000001,
-      "y": 420.2877850018769
+      "x": 465.05621499812315,
+      "y": 421.2877850018769
      },
      "size": {
       "w": 105.69021499812311,
@@ -73412,15 +73412,15 @@
      "frame": false
     },
     {
-     "id": "vpt_1905d93b9z",
+     "id": "vpt_519b505a9z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 134.6902149981231,
-      "y": 395.5324569915995
+      "x": 25,
+      "y": 396.5324569915995
      },
      "size": {
       "w": 98.40500000000002,
@@ -73434,15 +73434,15 @@
      "frame": false
     },
     {
-     "id": "vpt_9745b354a0",
+     "id": "vpt_cec40b8ba0",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 237.09521499812314,
-      "y": 395.5324569915995
+      "x": 126.40500000000002,
+      "y": 396.5324569915995
      },
      "size": {
       "w": 98.40500000000002,
@@ -73456,15 +73456,15 @@
      "frame": false
     },
     {
-     "id": "vpt_1cf08aada1",
+     "id": "vpt_136239baa1",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 357.36600000000004,
-      "y": 378.76
+      "x": 570.59,
+      "y": 503.03
      },
      "size": {
       "w": 82.4,
@@ -73478,7 +73478,7 @@
      "frame": false
     },
     {
-     "id": "vpt_93ac53dfa2",
+     "id": "vpt_90ecb16aa2",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73500,7 +73500,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a7ff0d2da3",
+     "id": "vpt_56c20455a3",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73508,7 +73508,7 @@
      },
      "at": {
       "x": 25,
-      "y": 222.98000000000002
+      "y": 240.7524569915995
      },
      "size": {
       "w": 328.36600000000004,
@@ -73522,15 +73522,15 @@
      "frame": false
     },
     {
-     "id": "vpt_9164fe61a4",
+     "id": "vpt_f7db4078a4",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 357.36600000000004,
-      "y": 250.49
+      "x": 356.36600000000004,
+      "y": 268.2624569915995
      },
      "size": {
       "w": 68.40800000000002,
@@ -73544,15 +73544,15 @@
      "frame": false
     },
     {
-     "id": "vpt_2128a1dea5",
+     "id": "vpt_0a0bfcf9a5",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 429.77400000000006,
-      "y": 250.48999999999995
+      "x": 427.77400000000006,
+      "y": 268.26245699159944
      },
      "size": {
       "w": 68.408,
@@ -73566,15 +73566,15 @@
      "frame": false
     },
     {
-     "id": "vpt_2fd43d38a6",
+     "id": "vpt_17c0976ba6",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
       "desenho": "corte-C"
      },
      "at": {
-      "x": 502.1820000000001,
-      "y": 250.48999999999995
+      "x": 499.1820000000001,
+      "y": 268.26245699159944
      },
      "size": {
       "w": 68.408,
@@ -73588,15 +73588,15 @@
      "frame": false
     },
     {
-     "id": "vpt_0ecfe3eba7",
+     "id": "vpt_e2a83763a7",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 25,
-      "y": 179.5397850018769
+      "x": 356.36600000000004,
+      "y": 225.82224199347638
      },
      "size": {
       "w": 105.69021499812311,
@@ -73610,15 +73610,15 @@
      "frame": false
     },
     {
-     "id": "vpt_2fccb2dba8",
+     "id": "vpt_9b08124ca8",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 443.7660000000001,
-      "y": 207.0477850018769
+      "x": 465.05621499812315,
+      "y": 225.82024199347637
      },
      "size": {
       "w": 105.69021499812311,
@@ -73632,15 +73632,15 @@
      "frame": false
     },
     {
-     "id": "vpt_25f49495a9",
+     "id": "vpt_47a7a821a9",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 134.6902149981231,
-      "y": 182.29245699159947
+      "x": 25,
+      "y": 201.06491398319895
      },
      "size": {
       "w": 98.40500000000002,
@@ -73654,15 +73654,15 @@
      "frame": false
     },
     {
-     "id": "vpt_03e52862aa",
+     "id": "vpt_b9f8b9dfaa",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 237.09521499812314,
-      "y": 182.29245699159947
+      "x": 126.40500000000002,
+      "y": 201.06491398319895
      },
      "size": {
       "w": 98.40500000000002,
@@ -73676,15 +73676,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f14154beab",
+     "id": "vpt_3e2a10a8ab",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
       "desenho": "forma-N5"
      },
      "at": {
-      "x": 357.36600000000004,
-      "y": 165.51999999999998
+      "x": 570.59,
+      "y": 307.56245699159945
      },
      "size": {
       "w": 82.4,
@@ -73698,7 +73698,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c0700413ac",
+     "id": "vpt_a1995f3fac",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73720,15 +73720,15 @@
      "frame": false
     },
     {
-     "id": "vpt_d24aa230ad",
+     "id": "vpt_878d381dad",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 447.7660000000001,
-      "y": 73.91999999999996
+      "x": 25,
+      "y": 73.18491398319895
      },
      "size": {
       "w": 196.36599999999999,
@@ -73742,15 +73742,15 @@
      "frame": false
     },
     {
-     "id": "vpt_38103ea2ae",
+     "id": "vpt_fe93dde2ae",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 648.1320000000001,
-      "y": 73.52999999999992
+      "x": 224.366,
+      "y": 72.79491398319891
      },
      "size": {
       "w": 67.45600000000002,
@@ -73764,15 +73764,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ac5feff4af",
+     "id": "vpt_bab2f57baf",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 719.5880000000001,
-      "y": 154.06978500187688
+      "x": 294.822,
+      "y": 153.33469898507587
      },
      "size": {
       "w": 110.09521499812311,
@@ -73786,15 +73786,15 @@
      "frame": false
     },
     {
-     "id": "vpt_d54e4e80ag",
+     "id": "vpt_f55243fdag",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 719.5880000000001,
-      "y": 69.09978500187685
+      "x": 407.9172149981231,
+      "y": 112.09491398319892
      },
      "size": {
       "w": 82.4,
@@ -73808,7 +73808,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9f932817ah",
+     "id": "vpt_881403e9ah",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
@@ -73817,116 +73817,6 @@
      "at": {
       "x": 662.256,
       "y": 282.09999999999997
-     },
-     "size": {
-      "w": 168.744,
-      "h": 72.3
-     },
-     "scale": 1,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_67d36240ai",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-R07",
-      "desenho": "elevacao"
-     },
-     "at": {
-      "x": 25,
-      "y": 37.639999999999986
-     },
-     "size": {
-      "w": 196.36599999999999,
-      "h": 119.88
-     },
-     "scale": 50,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_87bd6f4eaj",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-R07",
-      "desenho": "corte-A"
-     },
-     "at": {
-      "x": 225.36599999999999,
-      "y": 37.24999999999994
-     },
-     "size": {
-      "w": 67.45600000000002,
-      "h": 120.27000000000004
-     },
-     "scale": 25,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_59883eb2ak",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-R07",
-      "desenho": "forma-N1"
-     },
-     "at": {
-      "x": 296.822,
-      "y": 117.78978500187691
-     },
-     "size": {
-      "w": 110.09521499812311,
-      "h": 39.730214998123074
-     },
-     "scale": 30,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_1f0e66d7al",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-R07",
-      "desenho": "forma-N2"
-     },
-     "at": {
-      "x": 296.822,
-      "y": 32.81978500187688
-     },
-     "size": {
-      "w": 82.4,
-      "h": 80.97000000000003
-     },
-     "scale": 10,
-     "anchorModel": {
-      "x": 0,
-      "y": 0
-     },
-     "frame": false
-    },
-    {
-     "id": "vpt_6b43f0f0am",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-R07",
-      "desenho": "tabela-ferros"
-     },
-     "at": {
-      "x": 662.256,
-      "y": 201.79999999999995
      },
      "size": {
       "w": 168.744,
@@ -73952,7 +73842,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_064d63f1ds",
+   "id": "sht_f4b603bads",
    "number": "E-216",
    "name": "Vigas – Cobertura",
    "size": "A1",
@@ -73973,7 +73863,117 @@
    },
    "viewports": [
     {
-     "id": "vpt_ae71f0eaan",
+     "id": "vpt_183df0c9ai",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-R07",
+      "desenho": "elevacao"
+     },
+     "at": {
+      "x": 423.9969375742521,
+      "y": 464.12
+     },
+     "size": {
+      "w": 196.36599999999999,
+      "h": 119.88
+     },
+     "scale": 50,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_2848991caj",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-R07",
+      "desenho": "corte-A"
+     },
+     "at": {
+      "x": 423.9969375742521,
+      "y": 340.84999999999997
+     },
+     "size": {
+      "w": 67.45600000000002,
+      "h": 120.27000000000004
+     },
+     "scale": 25,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_cbc7770fak",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-R07",
+      "desenho": "forma-N1"
+     },
+     "at": {
+      "x": 494.45293757425213,
+      "y": 421.38978500187693
+     },
+     "size": {
+      "w": 110.09521499812311,
+      "h": 39.730214998123074
+     },
+     "scale": 30,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_38229cdcal",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-R07",
+      "desenho": "forma-N2"
+     },
+     "at": {
+      "x": 494.45293757425213,
+      "y": 337.4197850018769
+     },
+     "size": {
+      "w": 82.4,
+      "h": 80.97000000000003
+     },
+     "scale": 10,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_7cf9b0d1am",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-R07",
+      "desenho": "tabela-ferros"
+     },
+     "at": {
+      "x": 662.256,
+      "y": 511.7
+     },
+     "size": {
+      "w": 168.744,
+      "h": 72.3
+     },
+     "scale": 1,
+     "anchorModel": {
+      "x": 0,
+      "y": 0
+     },
+     "frame": false
+    },
+    {
+     "id": "vpt_48a6cc04an",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
@@ -73995,14 +73995,14 @@
      "frame": false
     },
     {
-     "id": "vpt_33425fe2ao",
+     "id": "vpt_7993b7f2ao",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 143.135,
+      "x": 142.135,
       "y": 449.86000000000007
      },
      "size": {
@@ -74017,14 +74017,14 @@
      "frame": false
     },
     {
-     "id": "vpt_486a794bap",
+     "id": "vpt_a5159a23ap",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 214.591,
+      "x": 212.591,
       "y": 542.1484646583173
      },
      "size": {
@@ -74039,15 +74039,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f5ccd52daq",
+     "id": "vpt_10f50387aq",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 214.591,
-      "y": 498.2502496601942
+      "x": 212.591,
+      "y": 499.2502496601942
      },
      "size": {
       "w": 110.09521499812311,
@@ -74061,15 +74061,15 @@
      "frame": false
     },
     {
-     "id": "vpt_cb3fe58ear",
+     "id": "vpt_75992075ar",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 214.591,
-      "y": 454.5200346620711
+      "x": 212.591,
+      "y": 456.5200346620711
      },
      "size": {
       "w": 118.00593757425213,
@@ -74083,15 +74083,15 @@
      "frame": false
     },
     {
-     "id": "vpt_7d4d8b40as",
+     "id": "vpt_52fd633eas",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 336.59693757425214,
-      "y": 465.5117979916506
+      "x": 333.59693757425214,
+      "y": 466.5117979916506
      },
      "size": {
       "w": 82.4,
@@ -74105,7 +74105,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c0b479f2at",
+     "id": "vpt_46951c8dat",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
@@ -74113,7 +74113,7 @@
      },
      "at": {
       "x": 662.256,
-      "y": 488.70000000000005
+      "y": 408.4
      },
      "size": {
       "w": 168.74400000000003,
@@ -74127,15 +74127,15 @@
      "frame": false
     },
     {
-     "id": "vpt_45c17e29au",
+     "id": "vpt_a52c9117au",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 426.9969375742521,
-      "y": 473.4200000000001
+      "x": 398.31721499812306,
+      "y": 218.83978500187692
      },
      "size": {
       "w": 196.36599999999999,
@@ -74149,15 +74149,15 @@
      "frame": false
     },
     {
-     "id": "vpt_09a60628av",
+     "id": "vpt_b6f3d6e2av",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 426.9969375742521,
-      "y": 356.1500000000001
+      "x": 597.683214998123,
+      "y": 216.14978500187692
      },
      "size": {
       "w": 56.03200000000001,
@@ -74171,15 +74171,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ab5af6dbaw",
+     "id": "vpt_4a0345f5aw",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 487.02893757425215,
-      "y": 429.68978500187694
+      "x": 398.31721499812306,
+      "y": 176.10957000375382
      },
      "size": {
       "w": 110.09521499812311,
@@ -74193,15 +74193,15 @@
      "frame": false
     },
     {
-     "id": "vpt_2ec4d452ax",
+     "id": "vpt_8630303aax",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 487.02893757425215,
-      "y": 349.71978500187697
+      "x": 511.41242999624615,
+      "y": 139.86978500187695
      },
      "size": {
       "w": 82.4,
@@ -74215,7 +74215,7 @@
      "frame": false
     },
     {
-     "id": "vpt_96d9303aay",
+     "id": "vpt_e81543c3ay",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
@@ -74223,7 +74223,7 @@
      },
      "at": {
       "x": 662.256,
-      "y": 418.20000000000005
+      "y": 337.9
      },
      "size": {
       "w": 168.74400000000003,
@@ -74237,7 +74237,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2d8c479faz",
+     "id": "vpt_33b2157eaz",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
@@ -74245,7 +74245,7 @@
      },
      "at": {
       "x": 25,
-      "y": 331.7100000000001
+      "y": 57.95957000375384
      },
      "size": {
       "w": 208.416,
@@ -74259,15 +74259,15 @@
      "frame": false
     },
     {
-     "id": "vpt_6cd681adb0",
+     "id": "vpt_11815124b0",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 237.416,
-      "y": 335.59
+      "x": 236.416,
+      "y": 61.83957000375372
      },
      "size": {
       "w": 55.03199999999998,
@@ -74281,15 +74281,15 @@
      "frame": false
     },
     {
-     "id": "vpt_8482fa53b1",
+     "id": "vpt_92566aa4b1",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 25,
-      "y": 287.979785001877
+      "x": 294.448,
+      "y": 128.37935500563074
      },
      "size": {
       "w": 110.09521499812308,
@@ -74303,15 +74303,15 @@
      "frame": false
     },
     {
-     "id": "vpt_1919089eb2",
+     "id": "vpt_a99c3d8eb2",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 296.448,
-      "y": 326.9917850018769
+      "x": 294.448,
+      "y": 85.48114000750766
      },
      "size": {
       "w": 110.09521499812311,
@@ -74325,15 +74325,15 @@
      "frame": false
     },
     {
-     "id": "vpt_65de8c0cb3",
+     "id": "vpt_1bf072f0b3",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
       "desenho": "forma-N3"
      },
      "at": {
-      "x": 296.448,
-      "y": 370.89
+      "x": 407.54321499812306,
+      "y": 97.13957000375376
      },
      "size": {
       "w": 82.4,
@@ -74347,7 +74347,7 @@
      "frame": false
     },
     {
-     "id": "vpt_16cfbf66b4",
+     "id": "vpt_4e5ab5d0b4",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
@@ -74355,7 +74355,7 @@
      },
      "at": {
       "x": 662.256,
-      "y": 331.6
+      "y": 251.29999999999998
      },
      "size": {
       "w": 168.744,
@@ -74369,15 +74369,15 @@
      "frame": false
     },
     {
-     "id": "vpt_a249a7edb5",
+     "id": "vpt_ffe6ec96b5",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 143.09521499812308,
-      "y": 199.1117850018769
+      "x": 25,
+      "y": 321.9800000000001
      },
      "size": {
       "w": 157.29999999999995,
@@ -74391,15 +74391,15 @@
      "frame": false
     },
     {
-     "id": "vpt_64bc7b01b6",
+     "id": "vpt_c383a6a3b6",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 304.39521499812304,
-      "y": 198.72178500187687
+      "x": 185.29999999999995,
+      "y": 321.59000000000003
      },
      "size": {
       "w": 67.45600000000002,
@@ -74413,15 +74413,15 @@
      "frame": false
     },
     {
-     "id": "vpt_c48b391db7",
+     "id": "vpt_8130b8b3b7",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 375.85121499812306,
-      "y": 279.26157000375383
+      "x": 255.75599999999997,
+      "y": 402.129785001877
      },
      "size": {
       "w": 110.09521499812311,
@@ -74435,15 +74435,15 @@
      "frame": false
     },
     {
-     "id": "vpt_fce9ebdeb8",
+     "id": "vpt_d585d895b8",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 489.94642999624614,
-      "y": 238.02178500187688
+      "x": 255.75599999999997,
+      "y": 318.15978500187697
      },
      "size": {
       "w": 82.4,
@@ -74457,7 +74457,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5e6c51e6b9",
+     "id": "vpt_3f2ab88cb9",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
@@ -74465,7 +74465,7 @@
      },
      "at": {
       "x": 662.256,
-      "y": 251.3
+      "y": 171
      },
      "size": {
       "w": 168.744,
@@ -74479,7 +74479,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c00e6a84ba",
+     "id": "vpt_e5d60abeba",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
@@ -74487,7 +74487,7 @@
      },
      "at": {
       "x": 25,
-      "y": 73.07178500187689
+      "y": 192.509785001877
      },
      "size": {
       "w": 96.36599999999999,
@@ -74501,15 +74501,15 @@
      "frame": false
     },
     {
-     "id": "vpt_538d77ebbb",
+     "id": "vpt_0a6433f3bb",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 125.36599999999999,
-      "y": 70.45178500187683
+      "x": 124.36599999999999,
+      "y": 189.88978500187693
      },
      "size": {
       "w": 67.45600000000002,
@@ -74523,15 +74523,15 @@
      "frame": false
     },
     {
-     "id": "vpt_d6d5ccd9bc",
+     "id": "vpt_69a97346bc",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 196.822,
-      "y": 150.9915700037538
+      "x": 194.822,
+      "y": 270.4295700037539
      },
      "size": {
       "w": 110.09521499812311,
@@ -74545,15 +74545,15 @@
      "frame": false
     },
     {
-     "id": "vpt_2f00c173bd",
+     "id": "vpt_f171b074bd",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 310.9172149981231,
-      "y": 109.75178500187684
+      "x": 307.9172149981231,
+      "y": 229.18978500187694
      },
      "size": {
       "w": 82.4,
@@ -74567,7 +74567,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ab0f9ba1be",
+     "id": "vpt_6843c43abe",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
@@ -74575,7 +74575,7 @@
      },
      "at": {
       "x": 662.256,
-      "y": 171
+      "y": 90.7
      },
      "size": {
       "w": 168.744,
@@ -74601,7 +74601,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_02976fbbbg",
+   "id": "sht_d2b2afdfbg",
    "number": "E-217",
    "name": "Vigas – Cobertura do estar",
    "size": "A1",
@@ -74622,7 +74622,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_d8a80134bh",
+     "id": "vpt_0fb2786ebh",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -74652,7 +74652,7 @@
      }
     },
     {
-     "id": "vpt_b36187f7bi",
+     "id": "vpt_afe03c42bi",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74674,7 +74674,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a645a791bj",
+     "id": "vpt_0221cac9bj",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74696,7 +74696,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d22e1fd1bk",
+     "id": "vpt_755262c1bk",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74718,14 +74718,14 @@
      "frame": false
     },
     {
-     "id": "vpt_7b74c85fbl",
+     "id": "vpt_25b76778bl",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 197.36599999999999,
+      "x": 196.36599999999999,
       "y": 435.8600000000001
      },
      "size": {
@@ -74740,14 +74740,14 @@
      "frame": false
     },
     {
-     "id": "vpt_f38c1344bm",
+     "id": "vpt_849e20bbbm",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
       "desenho": "corte-B"
      },
      "at": {
-      "x": 268.822,
+      "x": 266.822,
       "y": 435.8600000000001
      },
      "size": {
@@ -74762,15 +74762,15 @@
      "frame": false
     },
     {
-     "id": "vpt_cd22ecadbn",
+     "id": "vpt_6760111dbn",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 340.278,
-      "y": 460.79845166854363
+      "x": 337.278,
+      "y": 461.79845166854363
      },
      "size": {
       "w": 110.0952149981231,
@@ -74784,15 +74784,15 @@
      "frame": false
     },
     {
-     "id": "vpt_5dfac1b2bo",
+     "id": "vpt_2bb4f27bbo",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 340.278,
-      "y": 417.06823667042056
+      "x": 337.278,
+      "y": 419.06823667042056
      },
      "size": {
       "w": 110.09521499812308,
@@ -74806,7 +74806,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7109f9b0bp",
+     "id": "vpt_01f1ab36bp",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74814,7 +74814,7 @@
      },
      "at": {
       "x": 25,
-      "y": 409.45178500187694
+      "y": 410.45178500187694
      },
      "size": {
       "w": 110.09521499812308,
@@ -74828,14 +74828,14 @@
      "frame": false
     },
     {
-     "id": "vpt_52ec86c7bq",
+     "id": "vpt_aed25bffbq",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
       "desenho": "forma-N4"
      },
      "at": {
-      "x": 340.278,
+      "x": 337.278,
       "y": 504.6966666666667
      },
      "size": {
@@ -74850,7 +74850,7 @@
      "frame": false
     },
     {
-     "id": "vpt_bf4f9fe0br",
+     "id": "vpt_7983cff9br",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74872,7 +74872,7 @@
      "frame": false
     },
     {
-     "id": "vpt_853a1b40bs",
+     "id": "vpt_0159716abs",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
@@ -74880,7 +74880,7 @@
      },
      "at": {
       "x": 25,
-      "y": 281.57178500187695
+      "y": 282.57178500187695
      },
      "size": {
       "w": 168.36599999999999,
@@ -74894,15 +74894,15 @@
      "frame": false
     },
     {
-     "id": "vpt_f7e2240bbt",
+     "id": "vpt_dde39e2ebt",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 197.36599999999999,
-      "y": 281.1817850018769
+      "x": 196.36599999999999,
+      "y": 282.1817850018769
      },
      "size": {
       "w": 67.45600000000002,
@@ -74916,15 +74916,15 @@
      "frame": false
     },
     {
-     "id": "vpt_9ad5bf08bu",
+     "id": "vpt_b6279462bu",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 268.822,
-      "y": 361.72157000375387
+      "x": 266.822,
+      "y": 362.72157000375387
      },
      "size": {
       "w": 110.09521499812311,
@@ -74938,15 +74938,15 @@
      "frame": false
     },
     {
-     "id": "vpt_9045580dbv",
+     "id": "vpt_36ab0caebv",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 382.9172149981231,
-      "y": 320.4817850018769
+      "x": 379.9172149981231,
+      "y": 321.4817850018769
      },
      "size": {
       "w": 82.4,
@@ -74960,7 +74960,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f2d50efcbw",
+     "id": "vpt_00b93d2dbw",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
@@ -74982,14 +74982,14 @@
      "frame": false
     },
     {
-     "id": "vpt_4f5f67bebx",
+     "id": "vpt_311f1c49bx",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
       "desenho": "elevacao"
      },
      "at": {
-      "x": 473.31721499812306,
+      "x": 470.31721499812306,
       "y": 386.05
      },
      "size": {
@@ -75004,15 +75004,15 @@
      "frame": false
     },
     {
-     "id": "vpt_26a3ffc5by",
+     "id": "vpt_cbbb747dby",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 473.31721499812306,
-      "y": 261.78
+      "x": 470.31721499812306,
+      "y": 262.78
      },
      "size": {
       "w": 67.45600000000002,
@@ -75026,15 +75026,15 @@
      "frame": false
     },
     {
-     "id": "vpt_114dee43bz",
+     "id": "vpt_d83e58d0bz",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
       "desenho": "forma-N1"
      },
      "at": {
-      "x": 473.31721499812306,
-      "y": 218.0497850018769
+      "x": 540.7732149981231,
+      "y": 343.31978500187694
      },
      "size": {
       "w": 110.09521499812311,
@@ -75048,15 +75048,15 @@
      "frame": false
     },
     {
-     "id": "vpt_7bcfce3ec0",
+     "id": "vpt_704727f6c0",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 544.7732149981231,
-      "y": 301.08
+      "x": 540.7732149981231,
+      "y": 259.3497850018769
      },
      "size": {
       "w": 82.4,
@@ -75070,7 +75070,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c756ba28c1",
+     "id": "vpt_93a033b2c1",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
@@ -75104,7 +75104,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_07e3b90bc3",
+   "id": "sht_0616272fc3",
    "number": "E-218",
    "name": "Lajes – Térreo",
    "size": "A1",
@@ -75125,7 +75125,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_ff9ea5fbc4",
+     "id": "vpt_4414d1bbc4",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -75152,7 +75152,7 @@
      }
     },
     {
-     "id": "vpt_c2e7cf70c5",
+     "id": "vpt_89884429c5",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75174,14 +75174,14 @@
      "frame": false
     },
     {
-     "id": "vpt_d93ce22bc6",
+     "id": "vpt_fa772c0dc6",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
       "desenho": "nivel-negativa"
      },
      "at": {
-      "x": 333.08799999999997,
+      "x": 332.08799999999997,
       "y": 422.30999999999995
      },
      "size": {
@@ -75196,7 +75196,7 @@
      "frame": false
     },
     {
-     "id": "vpt_cf8d617bc7",
+     "id": "vpt_dbfb3bb3c7",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75218,7 +75218,7 @@
      "frame": false
     },
     {
-     "id": "vpt_bde40973c8",
+     "id": "vpt_0cb1a205c8",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75240,7 +75240,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6899c88cc9",
+     "id": "vpt_d2d5dcfdc9",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75248,7 +75248,7 @@
      },
      "at": {
       "x": 25,
-      "y": 278.60999999999996
+      "y": 279.60999999999996
      },
      "size": {
       "w": 642.3080000000001,
@@ -75262,7 +75262,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b8e49f4fca",
+     "id": "vpt_e27f3086ca",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75296,7 +75296,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_e4f73756cc",
+   "id": "sht_83fd7bb2cc",
    "number": "E-219",
    "name": "Lajes – Pavimento superior",
    "size": "A1",
@@ -75317,7 +75317,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_93c183d0cd",
+     "id": "vpt_044b0257cd",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -75345,7 +75345,7 @@
      }
     },
     {
-     "id": "vpt_db654617ce",
+     "id": "vpt_087b26e5ce",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75367,7 +75367,7 @@
      "frame": false
     },
     {
-     "id": "vpt_38b5aa85cf",
+     "id": "vpt_d48ae324cf",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75401,7 +75401,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_87f09da0dw",
+   "id": "sht_a141f3bfdw",
    "number": "E-220",
    "name": "Lajes – Pavimento superior",
    "size": "A1",
@@ -75422,7 +75422,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_942368fecg",
+     "id": "vpt_e76e27c1cg",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75456,7 +75456,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_cd4b930adx",
+   "id": "sht_23d75bafdx",
    "number": "E-221",
    "name": "Lajes – Pavimento superior",
    "size": "A1",
@@ -75477,7 +75477,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_a411d26ech",
+     "id": "vpt_c82b08c4ch",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75499,7 +75499,7 @@
      "frame": false
     },
     {
-     "id": "vpt_11fb8852ci",
+     "id": "vpt_a5e6f628ci",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75507,7 +75507,7 @@
      },
      "at": {
       "x": 25,
-      "y": 256.78
+      "y": 257.78
      },
      "size": {
       "w": 663.6159999999998,
@@ -75521,7 +75521,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2aaf87fbcj",
+     "id": "vpt_93eec2cdcj",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75543,7 +75543,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c1b33962ck",
+     "id": "vpt_6bc06caeck",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SACADA",
@@ -75551,7 +75551,7 @@
      },
      "at": {
       "x": 25,
-      "y": 156.76999999999998
+      "y": 157.76999999999998
      },
      "size": {
       "w": 659.2660000000002,
@@ -75565,7 +75565,7 @@
      "frame": false
     },
     {
-     "id": "vpt_eafaf90fcl",
+     "id": "vpt_8d0af8aacl",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SACADA",
@@ -75573,7 +75573,7 @@
      },
      "at": {
       "x": 25,
-      "y": 75.75999999999999
+      "y": 77.75999999999999
      },
      "size": {
       "w": 429,
@@ -75587,7 +75587,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ada79027cm",
+     "id": "vpt_08907643cm",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SACADA",
@@ -75621,7 +75621,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_ef74e623co",
+   "id": "sht_3fd446b5co",
    "number": "E-222",
    "name": "Lajes – Cobertura",
    "size": "A1",
@@ -75642,7 +75642,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_902d36e1cp",
+     "id": "vpt_6c4014bacp",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -75671,7 +75671,7 @@
      }
     },
     {
-     "id": "vpt_620b871dcq",
+     "id": "vpt_8b58c8b3cq",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-CLAR1",
@@ -75693,7 +75693,7 @@
      "frame": false
     },
     {
-     "id": "vpt_28919019cr",
+     "id": "vpt_b616eda2cr",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-CLAR1",
@@ -75727,7 +75727,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_80ddfb6ddz",
+   "id": "sht_acadc863dz",
    "number": "E-223",
    "name": "Lajes – Cobertura",
    "size": "A1",
@@ -75748,7 +75748,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_7495291ecs",
+     "id": "vpt_cc5ad917cs",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-CLAR1",
@@ -75782,7 +75782,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_2dedfd9fe0",
+   "id": "sht_abcef952e0",
    "number": "E-224",
    "name": "Lajes – Cobertura",
    "size": "A1",
@@ -75803,7 +75803,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_574adb2cct",
+     "id": "vpt_d82c14b5ct",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB",
@@ -75825,7 +75825,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e03426a8cu",
+     "id": "vpt_e52dadd9cu",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB",
@@ -75833,7 +75833,7 @@
      },
      "at": {
       "x": 25,
-      "y": 273.17999999999995
+      "y": 274.17999999999995
      },
      "size": {
       "w": 655.4580000000001,
@@ -75847,7 +75847,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e744ecc7cv",
+     "id": "vpt_bcb65d34cv",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB",
@@ -75881,7 +75881,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_f99b0806cx",
+   "id": "sht_6a21a45fcx",
    "number": "E-225",
    "name": "Lajes – Cobertura do estar",
    "size": "A1",
@@ -75902,7 +75902,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_14e49342cy",
+     "id": "vpt_c73b95d2cy",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -75929,7 +75929,7 @@
      }
     },
     {
-     "id": "vpt_9d629165cz",
+     "id": "vpt_0bbb8a50cz",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -75951,14 +75951,14 @@
      "frame": false
     },
     {
-     "id": "vpt_a7f13d17d0",
+     "id": "vpt_a50290f5d0",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
       "desenho": "nivel-negativa"
      },
      "at": {
-      "x": 295.248,
+      "x": 294.248,
       "y": 107.11000000000001
      },
      "size": {
@@ -75973,7 +75973,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8fa7575bd1",
+     "id": "vpt_2cdd32b6d1",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76007,7 +76007,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_f0e986f6e2",
+   "id": "sht_aff5fda3e2",
    "number": "E-226",
    "name": "Lajes – Cobertura do estar",
    "size": "A1",
@@ -76028,7 +76028,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_6b769662d2",
+     "id": "vpt_6a7ba65bd2",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76050,7 +76050,7 @@
      "frame": false
     },
     {
-     "id": "vpt_88cfbb5cd3",
+     "id": "vpt_5c54e2c3d3",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76058,7 +76058,7 @@
      },
      "at": {
       "x": 25,
-      "y": 336.38
+      "y": 337.38
      },
      "size": {
       "w": 655.458,
@@ -76072,7 +76072,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d55e2da0d4",
+     "id": "vpt_e421dd6dd4",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76106,7 +76106,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_6b1da8d8d7",
+   "id": "sht_4046638dd7",
    "number": "E-227",
    "name": "Escadas – Térreo",
    "size": "A0",
@@ -76127,7 +76127,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_8cc5bf84d8",
+     "id": "vpt_4b0b91a2d8",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -76154,7 +76154,7 @@
      }
     },
     {
-     "id": "vpt_29b140d4d9",
+     "id": "vpt_168c192bd9",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "ESC-01",
@@ -76176,7 +76176,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3c17ef21da",
+     "id": "vpt_ac162a4bda",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "ESC-01",
@@ -76198,14 +76198,14 @@
      "frame": false
     },
     {
-     "id": "vpt_cd12644fdb",
+     "id": "vpt_466194d0db",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "ESC-01",
       "desenho": "corte-A"
      },
      "at": {
-      "x": 713,
+      "x": 712,
       "y": 600.049301568781
      },
      "size": {
@@ -76220,7 +76220,7 @@
      "frame": false
     },
     {
-     "id": "vpt_548a00b3dc",
+     "id": "vpt_82f6c00cdc",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "ESC-01",
@@ -76254,7 +76254,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_a609a253e4",
+   "id": "sht_59110aa3e4",
    "number": "E-301",
    "name": "Tabela de ferros do projeto",
    "size": "A1",
@@ -76275,7 +76275,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_e6e25bfee5",
+     "id": "vpt_299a7d49e5",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -76325,7 +76325,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_004e0f9fe6",
+   "id": "sht_741f3d2ee6",
    "number": "E-302",
    "name": "Tabela de ferros do projeto",
    "size": "A1",
@@ -76346,7 +76346,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_34850814e7",
+     "id": "vpt_28c225e2e7",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -76392,7 +76392,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_f3323fa3e8",
+   "id": "sht_f47f8be4e8",
    "number": "E-303",
    "name": "Resumo de aço e tabela de pesos",
    "size": "A3",
@@ -76413,7 +76413,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_cb5261afe9",
+     "id": "vpt_8eaa2c91e9",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco"
@@ -76436,7 +76436,7 @@
      }
     },
     {
-     "id": "vpt_a11f7243ea",
+     "id": "vpt_186353e0ea",
      "view": {
       "kind": "scheduleTable",
       "table": "tabelaPesos"
