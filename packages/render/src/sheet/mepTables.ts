@@ -1,5 +1,6 @@
 /* eslint-disable max-lines -- legenda e tabelas MEP no mesmo módulo; cresceu com as linhas de eletroduto da legenda. */
 import {
+  configDaFiacao,
   dimensionarProjeto,
   linhasQuantitativoPreventivoCompleto,
   listarOpcoesQuadroDeCargas,
@@ -29,12 +30,15 @@ import {
   tituloQuadroEspecificacao,
   unidadesPisoAntiderrapante,
   unitsOf,
+  type PapelCondutor,
   type Project,
   type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
 import { simboloAtivoParaLegenda } from '@hestia/engine';
 import { desenharSimboloNaCaixa } from './simboloNaLegenda.ts';
+import { tracosDoFio } from '../plan/planFiacaoGrupos.ts';
+import { desenharTabelaDeFiacao, tamanhoDaTabelaDeFiacao } from './tabelaFiacao.ts';
 import { larguraTexto } from './preventivo/desenho.ts';
 import { fmtNumLang as fmtNum, nomeSimboloEletrico, t, type Lang } from '../i18n.ts';
 import { emptyParts, type SheetPoint, type SheetText, type ViewportParts } from './types.ts';
@@ -340,6 +344,7 @@ export function legendaSoDePlacas(p: Project, levelId?: string, planId?: string)
 type ItemLegendaEletricaRender = ReturnType<typeof legendaDaVista>[number];
 type ItemLegendaIncendioRender = ReturnType<typeof itensLegendaIncendioDaVista>[number];
 type LinhaLegenda =
+  | { tipo: 'numero' }
   | { tipo: 'eletrico'; item: ItemLegendaEletricaRender }
   | { tipo: 'titulo-incendio' }
   | { tipo: 'incendio'; item: ItemLegendaIncendioRender }
@@ -393,6 +398,7 @@ function conteudoLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mep
   const placas = mostrarIncendio ? incendioTodos.filter((i) => i.placa !== undefined) : [];
   const linhas: LinhaLegenda[] = [];
   for (const item of itens) linhas.push({ tipo: 'eletrico', item });
+  if (itens.some((i) => i.chave === 'condutor_fase')) linhas.push({ tipo: 'numero' });
   if (incendio.length > 0) {
     linhas.push({ tipo: 'titulo-incendio' });
     for (const item of incendio) linhas.push({ tipo: 'incendio', item });
@@ -492,6 +498,7 @@ export function mepSheetSizeMm(p: Project, view: SheetViewSource, lang: Lang = '
     const altura = cols === 1 ? Math.min(LEGEND_MAX_COL_H_MM, natural) : LEGEND_MAX_COL_H_MM;
     return { w: largura, h: altura };
   }
+  if (view.kind === 'mepTable' && view.table === 'fiacao') return tamanhoDaTabelaDeFiacao(p, view, lang);
   const conteudo = conteudoTabela(p, view, lang);
   if (!conteudo) return null;
   return {
@@ -641,6 +648,15 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
         y -= passo;
         continue;
       }
+      if (linhaLegenda.tipo === 'numero') {
+        const cx = colX0 + 9;
+        const cy = y - 1.5;
+        out.paths.push({ pts: Array.from({ length: 20 }, (_, i) => ({ x: cx + 2.4 * Math.cos((2 * Math.PI * i) / 20), y: cy + 2.4 * Math.sin((2 * Math.PI * i) / 20) })), closed: true, widthMm: LINE_MM, color: INK });
+        out.texts.push(texto({ x: cx, y: cy - 0.8 }, '7', 2.2, INK, true));
+        out.texts.push(texto({ x: colX0 + 20, y: y - 2.3 }, t(lang, 'rn_sheet_wiring_number'), BODY_MM, INK));
+        y -= passo;
+        continue;
+      }
       if (linhaLegenda.tipo === 'eletrico') {
         const item = linhaLegenda.item;
         const boxW = 18;
@@ -653,20 +669,11 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
           const xc = (xL + xR) / 2;
           const condutor = item.chave === 'condutor_fase' || item.chave === 'condutor_neutro' || item.chave === 'condutor_terra' || item.chave === 'condutor_retorno';
           if (condutor) {
-            // Marca do condutor igual ao que a planta desenha: traço oblíquo e o sinal próprio de cada papel.
-            out.paths.push({ pts: [{ x: xL, y: yc }, { x: xR, y: yc }], closed: false, widthMm: 0.2, color: cor });
-            out.paths.push({ pts: [{ x: xc - 1.0, y: yc - 1.0 }, { x: xc + 1.0, y: yc + 1.0 }], closed: false, widthMm: 0.3, color: cor });
-            if (item.chave === 'condutor_neutro') {
-              out.paths.push({ pts: [{ x: xc + 1.0, y: yc + 1.0 }, { x: xc + 1.6, y: yc + 0.2 }], closed: false, widthMm: 0.3, color: cor });
-            } else if (item.chave === 'condutor_terra') {
-              out.paths.push({ pts: [{ x: xc, y: yc - 0.9 }, { x: xc, y: yc + 0.9 }], closed: false, widthMm: 0.3, color: cor });
-            } else if (item.chave === 'condutor_retorno') {
-              const pts = Array.from({ length: 10 }, (_, i) => {
-                const a = (i / 10) * Math.PI * 2;
-                return { x: xc + 0.8 + 0.45 * Math.cos(a), y: yc + 0.5 + 0.45 * Math.sin(a) };
-              });
-              out.paths.push({ pts, closed: true, widthMm: 0.3, color: cor });
-            }
+            // O mesmo traço da chamada de fiação na planta, sobre a linha horizontal.
+            out.paths.push({ pts: [{ x: xL, y: yc }, { x: xR, y: yc }], closed: false, widthMm: 0.13, color: INK });
+            const papel = item.chave!.slice('condutor_'.length) as PapelCondutor;
+            const corDoFio = papel === 'neutro' || papel === 'terra' ? configDaFiacao(p).cores[papel] : (p.dimensionamentoEletrico?.fiacao?.cores?.[papel] ?? INK);
+            for (const tr of tracosDoFio(papel, xc, corDoFio)) out.paths.push({ pts: tr.pts.map(([a, b]) => ({ x: a, y: yc + b })), closed: false, widthMm: 0.22, color: tr.cor });
           } else if (item.dnMm !== undefined) {
             // Eletroduto com diâmetro: linha contínua com as marcas de medida nas pontas (a planta indica o DN no trecho).
             out.paths.push({ pts: [{ x: xL + 2, y: yc }, { x: xR - 2, y: yc }], closed: false, widthMm: LINE_MM, color: cor });
@@ -738,6 +745,10 @@ export function mepSheetPartsOf(p: Project, vp: SheetViewport, view: SheetViewSo
   const out = emptyParts();
   if (view.kind === 'mepLegend') {
     desenharLegenda(out, p, vp, view, lang);
+    return out;
+  }
+  if (view.kind === 'mepTable' && view.table === 'fiacao') {
+    desenharTabelaDeFiacao(out, p, vp, view, lang);
     return out;
   }
   const conteudo = conteudoTabela(p, view, lang);

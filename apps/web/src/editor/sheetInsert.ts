@@ -40,6 +40,7 @@ import { dimensionamentoHidraulicoDoProjeto, quantitativosHidraulicosDoProjeto }
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
+import { caixaDaPlantaEletrica, ehPlantaEletrica, ESCALA_PLANTA_ELETRICA } from './plantaEletricaFolha.ts';
 
 /**
  * Inserção em lote de vistas nas pranchas (decisão 0022): escolhe a escala que cabe, calcula o tamanho do conteúdo e
@@ -661,6 +662,7 @@ function ajustarVistaParaFolha(p: Project, sheet: Sheet, view: SheetViewSource, 
 
 /** Centro (m) da caixa da planta automática: obra + pontos da disciplina do nível (sem lote/terreno). */
 function caixaDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  if (ehPlantaEletrica(p, view)) return caixaDaPlantaEletrica(p, view.levelId);
   const plano = p.planViews?.find((x) => x.id === view.planId);
   const disciplina = plano?.discipline;
   // A edificação (paredes, lajes, esquadrias...) mais os pontos da disciplina desta planta; lote, terreno e as
@@ -777,9 +779,11 @@ function preencherFolha(p: Project, sheet: Sheet, defs: readonly DefVista[], lan
       }));
     }
     const autoPlan = opcoes.automatico && def.view.kind === 'plan';
+    // Legenda e tabelas já desenham a própria moldura: a da vista sobraria.
+    const semMoldura = opcoes.automatico && (def.view.kind === 'mepLegend' || def.view.kind === 'mepTable');
     const vp: SheetViewport = {
       id: newViewportId(), view: def.view, at: spot, size, scale,
-      ...(autoPlan ? { showSectionMarks: false, frame: false } : {}),
+      ...(autoPlan ? { showSectionMarks: false, frame: false } : semMoldura ? { frame: false } : {}),
     };
     if (autoPlan && def.view.kind === 'plan') {
       const anchor = anchorDaPlantaAutomatica(p, def.view, spot, size, scale);
@@ -987,7 +991,7 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
     };
     const colocacao = tentar('linha') ?? tentar('coluna');
     if (!colocacao) return false;
-    const novos: SheetViewport[] = colocacao.map(({ item, at }) => ({ id: newViewportId(), view: item.view, at, size: item.size, scale: item.scale }));
+    const novos: SheetViewport[] = colocacao.map(({ item, at }) => ({ id: newViewportId(), view: item.view, at, size: item.size, scale: item.scale, frame: false }));
     const teste = { ...sheet, viewports: [...sheet.viewports, ...novos] };
     if (novos.some((v) => viewportIssue(teste, v) !== null || viewSourceIssue(p, v.view) !== null)) return false;
     sheet.viewports = [...sheet.viewports, ...novos];
@@ -1014,14 +1018,26 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
   const nomePrev = t(lang, 'prevp_discipline');
   if (temEletrico) {
     let legendaAnexada = false;
+    const fiacaoSemLugar: DefVista[] = [];
+    /** Põe a vista no primeiro lugar livre da folha da planta, do alto à esquerda. */
+    const anexarVista = (sheet: Sheet, def: DefVista): boolean => {
+      const size = mepSheetSizeMm({ ...p, sheets: [...criadas] }, def.view, lang)!;
+      const at = freeSpotTopLeftFor(sheet, sheet.viewports, size, stampBoxOf(p, sheet));
+      if (!at) return false;
+      sheet.viewports = [...sheet.viewports, { id: newViewportId(), view: def.view, at, size, scale: def.scale, frame: false }];
+      return true;
+    };
     for (const pv of pvElet) {
-      const sheet = nova(`${nomeElet} — ${nomeNivel(pv.levelId)}`, 'A1', [{ view: { kind: 'plan', levelId: pv.levelId, planId: pv.id }, scale: 100 }], nomeElet);
+      const sheet = nova(`${nomeElet} — ${nomeNivel(pv.levelId)}`, 'A1', [{ view: { kind: 'plan', levelId: pv.levelId, planId: pv.id }, scale: ESCALA_PLANTA_ELETRICA }], nomeElet);
+      // A legenda de fiação vai na folha da planta; sem lugar ao lado dela, ganha folha própria.
+      const fiacao: DefVista = { view: { kind: 'mepTable', table: 'fiacao', levelId: pv.levelId, planId: pv.id }, scale: 100 };
       if (sheet && !legendaAnexada && (pvElet.length > 0 || circuitos > 0)) {
         legendaAnexada = anexarAoPlano(sheet, [
           { view: { kind: 'mepLegend', part: 'electrical' }, scale: 100 },
           { view: { kind: 'mepTable', table: 'eletrico' }, scale: 100 },
         ]);
       }
+      if (sheet && mepSheetSizeMm({ ...p, sheets: [...criadas] }, fiacao.view, lang) && !anexarVista(sheet, fiacao)) fiacaoSemLugar.push(fiacao);
     }
     if (!legendaAnexada && (pvElet.length > 0 || circuitos > 0)) {
       nova(`${nomeElet} — ${tRender(lang, 'rn_sheet_legend_electrical')} / ${tRender(lang, 'rn_sheet_mep_table_electrical')}`, 'A2', [
@@ -1029,6 +1045,7 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
         { view: { kind: 'mepTable', table: 'eletrico' }, scale: 100 },
       ], nomeElet);
     }
+    for (const def of fiacaoSemLugar) nova(`${nomeElet} — ${tRender(lang, 'rn_sheet_wiring_table')} — ${nomeNivel((def.view as { levelId: Id }).levelId)}`, 'A2', [def], nomeElet);
     if (quadros.length > 0) {
       for (const quadroId of quadros) {
         const elementoQuadro = p.elements[quadroId];

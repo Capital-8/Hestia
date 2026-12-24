@@ -1,6 +1,6 @@
 import { union, type MultiPolygon } from '@hestia/geom';
 import { frameOfWall, openingBandRing, openingGeometry, pegadaDoComponente, type ResolvedLevel } from '@hestia/engine';
-import { brisePecasMundo, classeDoComponenteEletroduto, isBrise, isCad, isComponent, isGeneric, isOpening, isWall, type Id, type Project } from '@hestia/model';
+import { planViewFor, brisePecasMundo, classeDoComponenteEletroduto, isBrise, isCad, isComponent, isGeneric, isOpening, isWall, type Id, type Project } from '@hestia/model';
 import { planViewOf } from './view.ts';
 import { planIdOf } from './planContext.ts';
 import { escadasDoNivel, lajesDoNivel, pisosDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -16,12 +16,15 @@ import { contornoDaCortina } from './cortina.ts';
 import { contornoDoGenerico } from './genericoContorno.ts';
 import { TRACEJADO_ELETRODUTO_PISO } from './planTubo.ts';
 import type { PlanInput } from './build.ts';
-import type { PlanOps, StrokeOp } from './types.ts';
+import type { FillOp, PlanOps, StrokeOp } from './types.ts';
 
 /** Meio-tom (decisão 0060 §4.3): peso de projeção mínimo do contorno, em px. */
 const MEIO_TOM_PX = 1;
 /** Quanto o traço do meio-tom se aproxima do papel: a cor sai do cinza da planta (`theme.inkSoft`), nunca cheia. */
 const MEIO_TOM_PAPEL = 0.35;
+const FUNDO_ELETRICA_PAPEL = 0.4;
+const FUNDO_ELETRICA_TRACO = 0.15;
+const FUNDO_ELETRICA_MM = 0.11;
 
 /** Contorno da parede inteira na planta (sem a junção com as vizinhas), como o fantasma dos ocultos usa. */
 function wallOutline(p: Project, geo: ResolvedLevel, id: Id, cutZ: number | undefined): MultiPolygon {
@@ -49,8 +52,10 @@ export function buildPlanHalftone(input: PlanInput): PlanOps {
   // intervalo de vista também não: a vista já o resolve como `hidden`.
   const ids = [...input.halftone].filter((id) => p.elements[id] && !input.hidden?.has(id) && !input.revealed?.has(id) && !view?.hidden.has(id) && view?.cls.get(id) !== 'hidden');
   if (ids.length === 0) return vazio();
-  const cor = mix(theme.inkSoft, theme.bg, MEIO_TOM_PAPEL);
-  const style: Omit<StrokeOp, 'pts' | 'closed'> = { widthPx: MEIO_TOM_PX, color: cor, alpha: 1 };
+  // Na planta elétrica a arquitetura é só fundo: cinza claro e linha fina, também no papel.
+  const fundo = planViewFor(p, levelId, planIdOf(input))?.discipline === 'eletrico';
+  const cor = mix(theme.inkSoft, theme.bg, fundo ? FUNDO_ELETRICA_PAPEL : MEIO_TOM_PAPEL);
+  const style: Omit<StrokeOp, 'pts' | 'closed'> = { widthPx: MEIO_TOM_PX, color: cor, alpha: 1, ...(fundo ? { tenue: true, papel: { mm: FUNDO_ELETRICA_MM, escala: planStyleOf(p, levelId, input.viewport.zoom, input.areaPlan?.scale, planIdOf(input), input.apresentacoes).scale } } : {}) };
   const out = vazio();
   const traco = (pts: StrokeOp['pts'], closed: boolean, extra: Partial<StrokeOp> = {}): void => {
     out.strokes.push({ ...style, pts, closed, ...extra });
@@ -126,4 +131,20 @@ export function buildPlanHalftone(input: PlanInput): PlanOps {
     for (const s of massaOps(p, levelId, outras, theme, input.dark, paint.mass, view?.cutZ).strokes) out.strokes.push({ ...s, widthPx: MEIO_TOM_PX, color: cor, alpha: 1 });
   }
   return out;
+}
+
+/**
+ * Fundo da planta elétrica: tudo o que já foi montado (arquitetura e estrutura) vira cinza claro de linha fina, sem
+ * hachura, na tela e no papel. Símbolos, eletrodutos e textos elétricos entram depois, por cima.
+ */
+export function esmaecerFundo(fills: FillOp[], strokes: StrokeOp[], bg: string, escala: number): void {
+  for (let i = 0; i < strokes.length; i++) {
+    const s = strokes[i]!;
+    if (s.tenue) continue;
+    strokes[i] = { ...s, color: mix(s.color, bg, FUNDO_ELETRICA_TRACO), widthPx: Math.min(s.widthPx, 1), papel: { mm: FUNDO_ELETRICA_MM, escala }, tenue: true };
+  }
+  for (let i = 0; i < fills.length; i++) {
+    const { hatch: _hatch, ...f } = fills[i]!;
+    fills[i] = { ...f, color: mix(f.color, bg, FUNDO_ELETRICA_PAPEL) };
+  }
 }

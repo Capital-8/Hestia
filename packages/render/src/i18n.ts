@@ -33,6 +33,10 @@ const PT = {
 
   // ---- carimbo de prancha --------------------------------------------------------------------------------
   rn_sheet_no_scale: 'Sem escala',
+  rn_sheet_wiring_table: 'Legenda de fiação',
+  rn_sheet_wiring_default_section: 'Condutores não indicados: {s} mm²',
+  rn_sheet_wiring_default_conduit: 'Eletrodutos não indicados: DN {dn}',
+  rn_sheet_wiring_number: 'Fios do trecho: ver a Legenda de fiação',
   rn_sheet_conduit_dn: 'Eletroduto DN {dn}',
   rn_sheet_cond_phase: 'Fase',
   rn_sheet_cond_neutral: 'Neutro',
@@ -250,6 +254,10 @@ const EN: Record<DictKey, string> = {
   rn_stair_up: 'UP',
 
   rn_sheet_no_scale: 'Not to Scale',
+  rn_sheet_wiring_table: 'Wiring schedule',
+  rn_sheet_wiring_default_section: 'Conductors not noted: {s} mm²',
+  rn_sheet_wiring_default_conduit: 'Conduits not noted: DN {dn}',
+  rn_sheet_wiring_number: 'Run conductors: see the wiring schedule',
   rn_sheet_conduit_dn: 'Conduit DN {dn}',
   rn_sheet_cond_phase: 'Phase',
   rn_sheet_cond_neutral: 'Neutral',
@@ -477,6 +485,10 @@ const ES: Record<DictKey, string> = {
   rn_stair_up: 'SUBE',
 
   rn_sheet_no_scale: 'Sin escala',
+  rn_sheet_wiring_table: 'Leyenda de cableado',
+  rn_sheet_wiring_default_section: 'Conductores no indicados: {s} mm²',
+  rn_sheet_wiring_default_conduit: 'Tubos no indicados: DN {dn}',
+  rn_sheet_wiring_number: 'Cables del tramo: ver la leyenda de cableado',
   rn_sheet_conduit_dn: 'Conducto DN {dn}',
   rn_sheet_cond_phase: 'Fase',
   rn_sheet_cond_neutral: 'Neutro',
@@ -689,6 +701,10 @@ const DE: Record<DictKey, string> = {
   rn_stair_up: 'AUF',
 
   rn_sheet_no_scale: 'Ohne Maßstab',
+  rn_sheet_wiring_table: 'Verdrahtungsliste',
+  rn_sheet_wiring_default_section: 'Nicht bezeichnete Leiter: {s} mm²',
+  rn_sheet_wiring_default_conduit: 'Nicht bezeichnete Rohre: DN {dn}',
+  rn_sheet_wiring_number: 'Leiter der Strecke: siehe Verdrahtungsliste',
   rn_sheet_conduit_dn: 'Leerrohr DN {dn}',
   rn_sheet_cond_phase: 'Phase',
   rn_sheet_cond_neutral: 'Neutral',
@@ -901,6 +917,10 @@ const FR: Record<DictKey, string> = {
   rn_stair_up: 'MONTER',
 
   rn_sheet_no_scale: 'Sans échelle',
+  rn_sheet_wiring_table: 'Légende du câblage',
+  rn_sheet_wiring_default_section: 'Conducteurs non indiqués : {s} mm²',
+  rn_sheet_wiring_default_conduit: 'Conduits non indiqués : DN {dn}',
+  rn_sheet_wiring_number: 'Fils du tronçon : voir la légende du câblage',
   rn_sheet_conduit_dn: 'Conduit DN {dn}',
   rn_sheet_cond_phase: 'Phase',
   rn_sheet_cond_neutral: 'Neutre',
@@ -1113,6 +1133,10 @@ const IT: Record<DictKey, string> = {
   rn_stair_up: 'SALI',
 
   rn_sheet_no_scale: 'Senza scala',
+  rn_sheet_wiring_table: 'Legenda dei cavi',
+  rn_sheet_wiring_default_section: 'Conduttori non indicati: {s} mm²',
+  rn_sheet_wiring_default_conduit: 'Tubi non indicati: DN {dn}',
+  rn_sheet_wiring_number: 'Fili del tratto: vedere la legenda dei cavi',
   rn_sheet_conduit_dn: 'Tubo protettivo DN {dn}',
   rn_sheet_cond_phase: 'Fase',
   rn_sheet_cond_neutral: 'Neutro',
@@ -1325,6 +1349,10 @@ const PL: Record<DictKey, string> = {
   rn_stair_up: 'W GÓRĘ',
 
   rn_sheet_no_scale: 'Bez skali',
+  rn_sheet_wiring_table: 'Zestawienie przewodów',
+  rn_sheet_wiring_default_section: 'Przewody nieoznaczone: {s} mm²',
+  rn_sheet_wiring_default_conduit: 'Rury nieoznaczone: DN {dn}',
+  rn_sheet_wiring_number: 'Przewody odcinka: patrz zestawienie przewodów',
   rn_sheet_conduit_dn: 'Rura instalacyjna DN {dn}',
   rn_sheet_cond_phase: 'Faza',
   rn_sheet_cond_neutral: 'Neutralny',

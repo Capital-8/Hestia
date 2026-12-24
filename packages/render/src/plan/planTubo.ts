@@ -26,6 +26,7 @@ export const LARGURA_MIN_PX = 4;
 /** A partir desta largura (px) o eixo tracejado aparece entre as duas linhas. */
 const LARGURA_EIXO_PX = 16;
 const LADOS_CIRCULO = 24;
+const TRACO_ELETRODUTO_MM = 0.3;
 /** Traçado do eletroduto no piso na planta, na prancha e na impressão (exportado como DASHED no DXF da prancha). */
 export const TRACEJADO_ELETRODUTO_PISO: [number, number] = [4, 3];
 
@@ -64,6 +65,8 @@ export interface OpcoesTubo {
   projeto?: Project;
   /** Trecho secundário de um percurso já anotado: não repete o rótulo do tubo (um por percurso). */
   semEtiquetaTubo?: boolean;
+  /** Planta elétrica: textos dos pontos, diâmetro e fiação posicionados sem sobreposição. */
+  eletricaLegivel?: boolean;
 }
 
 type Forma =
@@ -100,6 +103,16 @@ function raioDoFuro(furos: number[][]): number {
   let m = 0;
   for (let i = 0; i + 1 < f.length; i += 2) m = Math.max(m, Math.hypot(f[i]!, f[i + 1]!));
   return m;
+}
+
+/** Linha no meio do lado comprido da caixa do contorno; vazio quando ele é quase quadrado (peça vista de topo). */
+function eixoDoContorno(contorno: readonly Vec2[]): Vec2[] {
+  const xs = contorno.map((q) => q.x);
+  const ys = contorno.map((q) => q.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [w, h] = [x1 - x0, y1 - y0];
+  if (Math.max(w, h) < 1.5 * Math.min(w, h)) return [];
+  return w > h ? [{ x: x0, y: (y0 + y1) / 2 }, { x: x1, y: (y0 + y1) / 2 }] : [{ x: (x0 + x1) / 2, y: y0 }, { x: (x0 + x1) / 2, y: y1 }];
 }
 
 function parteDoCorpo(c: CorpoResolvido, m: number[]): Parte | null {
@@ -246,7 +259,7 @@ function chaveDoTubo(c: Component, theme: PlanTheme, detalhe: DetalhePlanta, som
   return [
     theme.inkSoft, theme.bg, detalhe, sombreado ? 1 : 0, aramado ? 1 : 0,
     opc.zoom ?? '', opc.rotulo === true ? 1 : 0, opc.escala ?? '', opc.sistema ?? '',
-    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio, opc.semEtiquetaTubo === true ? 1 : 0,
+    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio, opc.semEtiquetaTubo === true ? 1 : 0, opc.eletricaLegivel === true ? 1 : 0,
     c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValoresDoTubo(c.values), idDosValoresDoTubo(c.ligacoes),
   ].join('|');
 }
@@ -307,10 +320,16 @@ function desenharConexaoNaPlanta(
   const zoom = opc.zoom;
   const registrarLimiar = (z: number): void => { limiares.push(z); opc.limiar?.(z); };
   if (zoom !== undefined) registrarLimiar(LARGURA_MIN_PX / maiorDe);
-  const simples = zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX;
+  // Planta elétrica: o eletroduto é uma linha só, como o fio do desenho.
+  const unifilar = opc.eletricaLegivel === true && eletrico;
+  const simples = unifilar || (zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX);
+  const peso = unifilar && opc.escala !== undefined ? { papel: { mm: TRACO_ELETRODUTO_MM, escala: opc.escala } } : {};
   if (simples) {
-    const pts = geo.eixo.length >= 2 ? geo.eixo : geo.contorno.slice(0, 2);
-    strokes.push({ pts, closed: false, widthPx: 1, color: cor, alpha: 1, ...dash });
+    // Curva em plano vertical não tem eixo: na planta elétrica segue o comprimento do contorno, para a linha não falhar.
+    const pts = geo.eixo.length >= 2 ? geo.eixo : unifilar ? eixoDoContorno(geo.contorno) : geo.contorno.slice(0, 2);
+    // Toco menor que meio milímetro no papel (curva vista de topo) só suja o desenho.
+    const curto = unifilar && opc.escala !== undefined && pts.length === 2 && Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y) < (0.5 * opc.escala) / 1000;
+    if (pts.length >= 2 && !curto) strokes.push({ pts, closed: false, widthPx: 1, color: cor, alpha: 1, ...dash, ...peso });
   } else {
     if (!aramado) {
       const corFill = sombreado ? corDoPapel(c, 'lateral') : undefined;
@@ -402,13 +421,17 @@ export function tuboNaPlanta(
   const maiorDe = Math.max(...partes.map((p) => 2 * p.raio));
   const zoom = opc.zoom;
   if (zoom !== undefined) registrarLimiar(LARGURA_MIN_PX / maiorDe);
-  const simples = zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX;
+  const unifilar = opc.eletricaLegivel === true && eletrico;
+  const simples = unifilar || (zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX);
+  const peso = unifilar && opc.escala !== undefined ? { papel: { mm: TRACO_ELETRODUTO_MM, escala: opc.escala } } : {};
 
   if (simples) {
     for (const p of partes) {
-      const extra = dashPiso(p);
-      if (p.forma.tipo === 'vertical') linha(circulo(p.forma.c, p.raio), true, extra);
-      else linha(eixoDe(p.forma), false, extra);
+      const extra = { ...dashPiso(p), ...peso };
+      // Na planta elétrica a subida ou descida não vira um ponto solto sobre a linha.
+      if (p.forma.tipo === 'vertical') {
+        if (!unifilar) linha(circulo(p.forma.c, p.raio), true, extra);
+      } else linha(eixoDe(p.forma), false, extra);
     }
   } else {
     const aneis = partes.map(pegada);

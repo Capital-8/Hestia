@@ -79,6 +79,8 @@ export interface ConfigFiacao {
   ocupacaoMaxPct?: number;
   /** Marcas de condutores na planta (traços no eletroduto); ausente ou `true` = mostra, `false` = oculta. */
   marcasNaPlanta?: boolean;
+  /** Linhas tracejadas interruptor → luminária na planta elétrica; ausente = desligadas (a letra do comando identifica). */
+  linhasDeComandoNaFolha?: boolean;
   cores?: Partial<Record<PapelCondutor, string>>;
 }
 

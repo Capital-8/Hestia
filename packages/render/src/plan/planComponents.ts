@@ -7,7 +7,8 @@ import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { etiquetasDeComando, linhasDeComandoNaPlanta } from './planComandos.ts';
-import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
+import { categoriasDoPonto } from './planFiacaoPontos.ts';
+import { layoutEletrico, type DeslocamentoDoAmbiente } from './planFiacao.ts';
 import { etiquetaConexaoFaltante, etiquetasDeAltura, mesclarEtiquetasMep, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { desenharProjecaoDoComponente, ehFamiliaPrumada, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
 import { ajustarEtiquetasAoAmbiente, caixaDasOpsDoComponente } from './planEtiquetasAmbiente.ts';
@@ -368,7 +369,7 @@ export function componentsPlanOps(
   aramado = false,
   tubo: OpcoesTubo = {},
   obstaculosExternos: readonly CaixaRotulo[] = [],
-): { fills: FillOp[]; strokes: StrokeOp[]; labels: LabelOp[] } {
+): { fills: FillOp[]; strokes: StrokeOp[]; labels: LabelOp[]; ambientes?: ReadonlyMap<string, DeslocamentoDoAmbiente> } {
   const fills: FillOp[] = [];
   const aereos: FillOp[] = [];
   const strokes: StrokeOp[] = [];
@@ -386,6 +387,10 @@ export function componentsPlanOps(
   // Base das chamadas numeradas e caixas dos símbolos: os balões são afastados dos símbolos depois de desenhar todos.
   const baloes = colecaoDeBaloes(p, levelId, hidden);
   const semRotuloDoPercurso = trechosSemRotuloDoPercurso(p, levelId, hidden);
+  // Planta elétrica legível: textos dos pontos e diâmetro saem na busca de espaço livre das chamadas, não nas etiquetas soltas.
+  const legivel = tubo.eletricaLegivel === true && !!p.circuitosEletricos && Object.keys(p.circuitosEletricos).length > 0;
+  const fiacao = tubo.escala === undefined && !legivel ? undefined : layoutEletrico(p, levelId, hidden, escala, theme, { pontos: legivel, ...(tubo.lang === undefined ? {} : { lang: tubo.lang }), ...(tubo.conjuntoSimbolos === undefined ? {} : { conjunto: tubo.conjuntoSimbolos }) });
+  if (fiacao) for (const t of fiacao.textos) obstaculos.push({ minX: (t.caixa.x0 * escala) / 1000, minY: (t.caixa.y0 * escala) / 1000, maxX: (t.caixa.x1 * escala) / 1000, maxY: (t.caixa.y1 * escala) / 1000 });
   // Etiquetas de tubo ligadas pelo usuário nas configurações do projeto são escolha dele: não ficam escondidas pelo
   // resumo por percurso.
   const etiquetasEscolhidas = p.settings?.etiquetasMep !== undefined && (p.settings.etiquetasMep.tuboDn || p.settings.etiquetasMep.tuboCota || p.settings.etiquetasMep.tuboDeclividade || p.settings.etiquetasMep.tuboSistema);
@@ -420,9 +425,11 @@ export function componentsPlanOps(
       }
       const dominioEl = dominioDoComponente(p, e);
       const sistemaEl = sistemas?.get(e.id) ?? (dominioEl ? SIGLA_DO_DOMINIO[dominioEl] ?? dominioEl : undefined);
+      const semDn = legivel && tubo.etiquetas && familia && ehEletrodutoEletrico(familia);
+      const base: OpcoesTubo = semDn ? { ...tubo, etiquetas: { ...tubo.etiquetas!, tuboDn: false } } : tubo;
       const opc: OpcoesTubo = ligadas
-        ? { ...tubo, sink: etq, sistema: sistemaEl, ...(semRotuloDoPercurso.has(e.id) && !etiquetasEscolhidas ? { semEtiquetaTubo: true } : {}) }
-        : semRotuloDoPercurso.has(e.id) && !etiquetasEscolhidas ? { ...tubo, semEtiquetaTubo: true } : tubo;
+        ? { ...base, sink: etq, sistema: sistemaEl, ...(semRotuloDoPercurso.has(e.id) && !etiquetasEscolhidas ? { semEtiquetaTubo: true } : {}) }
+        : semRotuloDoPercurso.has(e.id) && !etiquetasEscolhidas ? { ...base, semEtiquetaTubo: true } : base;
       const inicioFills = fills.length;
       const inicioAereos = aereos.length;
       const inicioStrokes = strokes.length;
@@ -448,15 +455,16 @@ export function componentsPlanOps(
         const rotulo = rotuloDaPrumada(e, familia, escala);
         if (rotulo) labels.push(rotulo);
       }
-    } else if (familia?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {
+      // Na planta elétrica o furo de laje de uma caixa ou tubo do teto de baixo só polui o desenho.
+    } else if (familia?.aberturaVertical !== undefined && !(legivel && familia.disciplina === 'eletrico') && componenteAtravessaCota(p, e, zNivel)) {
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
     }
   }
   posicionarBaloesDasChamadas(fills, strokes, labels, baloes.pendentes, baloes.caixas, escala, tubo.quadro);
   if (ligadas) {
-    etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!, lang));
+    if (!legivel) etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!, lang));
     if (tubo.etiquetas?.altura === true) etq.push(...etiquetasDeAltura(p, levelId, hidden, tubo.escala!, lang));
-    if (tubo.etiquetas?.letraComando === true) etq.push(...etiquetasDeComando(p, levelId, hidden, tubo.escala!));
+    if (tubo.etiquetas?.letraComando === true && !legivel) etq.push(...etiquetasDeComando(p, levelId, hidden, tubo.escala!));
     // Conexão faltante (ficha catálogo): o encontro de tubos que a série não resolve ganha o nome do que faltou, em vermelho.
     if (tubo.etiquetas?.conexaoFaltante === true) {
       for (const no of nosSemPeca(p)) {
@@ -477,9 +485,12 @@ export function componentsPlanOps(
   }
   // Comandos de iluminação (ficha M56): a linha interruptor → luminária é camada fixa da planta, na cor do circuito da
   // luminária. `hidden` já traz a disciplina, o Hide in View e o filtro de sistemas, então a linha segue a mesma visibilidade.
-  strokes.push(...linhasDeComandoNaPlanta(p, levelId, hidden, theme.inkSoft));
-  // Fiação (0.2.9): traços convencionais de condutores nos eletrodutos, em mm de papel pela escala da vista.
-  if (tubo.escala !== undefined) strokes.push(...marcasDeCondutoresNaPlanta(p, levelId, hidden, tubo.escala, theme));
-  const circuitos = destaquesDeCircuitos(p, levelId, hidden);
-  return { fills: [...aereos, ...fills, ...circuitos.fills], strokes: [...strokes, ...circuitos.strokes], labels };
+  // Na planta elétrica a letra já identifica o comando: as linhas tracejadas só entram se o projeto pedir.
+  const letraBasta = legivel && categoriasDoPonto(p).letra && p.dimensionamentoEletrico?.fiacao?.linhasDeComandoNaFolha !== true;
+  if (!letraBasta) strokes.push(...linhasDeComandoNaPlanta(p, levelId, hidden, theme.inkSoft));
+  // Fiação: chamadas fora do eletroduto, em mm de papel pela escala da vista.
+  if (fiacao) { strokes.push(...fiacao.strokes); labels.push(...fiacao.labels); }
+  // O véu na cor do circuito cobre o símbolo: a planta elétrica identifica o circuito pelo número.
+  const circuitos = legivel ? { fills: [], strokes: [] } : destaquesDeCircuitos(p, levelId, hidden);
+  return { fills: [...aereos, ...fills, ...circuitos.fills], strokes: [...strokes, ...circuitos.strokes], labels, ...(legivel && fiacao ? { ambientes: fiacao.ambientes } : {}) };
 }

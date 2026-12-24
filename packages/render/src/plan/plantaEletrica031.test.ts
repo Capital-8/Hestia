@@ -50,6 +50,9 @@ function cena(): Project {
   comp('l1', 'fam_luminaria_plafon_redondo', 5, 4);
   comp('i1', 'fam_interruptor_simples', 2, 4);
   comp('t1', 'fam_eletrica_tubo_corte', 3, 3, { values: { L: 2000, DN: 25 }, inclinacao: [Math.PI / 2, 0] });
+  // Dois trechos DN 20 fazem do 20 o diâmetro usual: só o diferente é escrito na planta.
+  comp('t2', 'fam_eletrica_tubo_corte', 1, 1, { values: { L: 2000, DN: 20 }, inclinacao: [Math.PI / 2, 0] });
+  comp('t3', 'fam_eletrica_tubo_corte', 5, 1, { values: { L: 2000, DN: 20 }, inclinacao: [Math.PI / 2, 0] });
   p.circuitosEletricos = {
     c1: { id: 'c1', nome: 'C1', tipo: 'iluminacao', quadroId: undefined, tensao: 127, cor: '#d9480f', pontos: [{ componenteId: 'l1', potenciaVA: 100 }] },
   };
@@ -89,11 +92,13 @@ describe('031: planta elétrica legível para obra', () => {
     const lista = desenho(p);
     const textos = lista.labels.map((l) => l.text);
     expect(textos).toContain('Sala');
-    expect(textos).toContain('C1');
+    // O número do circuito sai sem o "C", como na chamada de fiação.
+    expect(textos).toContain('1');
     expect(textos).toContain('a');
     expect(textos).toContain('DN 25');
+    expect(textos).not.toContain('DN 20');
     expect(p.settings.etiquetasMep).toEqual(ETIQUETAS_MEP_PADRAO);
-    const alvos = lista.labels.filter((l) => ['Sala', 'C1', 'a', 'DN 25'].includes(l.text));
+    const alvos = lista.labels.filter((l) => ['Sala', '1', 'a', 'DN 25'].includes(l.text));
     const caixas = alvos.map((l) => caixaDaEtiqueta(l)).filter((c): c is NonNullable<typeof c> => c !== null);
     expect(caixas.length).toBeGreaterThanOrEqual(4);
     for (let i = 0; i < caixas.length; i++) {

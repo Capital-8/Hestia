@@ -68,7 +68,7 @@ interface SegmentoParede { a: Vec2; b: Vec2; minX: number; minY: number; maxX: n
 const SEGMENTOS_CACHE = new WeakMap<Project, Map<string, SegmentoParede[]>>();
 
 /** Segmentos das paredes do nível (para o rótulo automático não cair sobre a linha da parede). */
-function segmentosDeParede(p: Project, levelId: Id): SegmentoParede[] {
+export function segmentosDeParede(p: Project, levelId: Id): SegmentoParede[] {
   const chave = String(levelId);
   let porNivel = SEGMENTOS_CACHE.get(p);
   if (!porNivel) {
@@ -125,7 +125,7 @@ function caixaDoRotulo(linhas: readonly LinhaRotuloMm[], rot: number): Retangulo
   return { x0, y0, x1, y1 };
 }
 
-function caixaDoRotuloEmModelo(at: Vec2, linhas: readonly LinhaRotuloMm[], rot: number, mPerMm: number): RetanguloModelo {
+export function caixaDoRotuloEmModelo(at: Vec2, linhas: readonly LinhaRotuloMm[], rot: number, mPerMm: number): RetanguloModelo {
   const c = caixaDoRotulo(linhas, rot);
   return { x0: at.x + c.x0 * mPerMm, y0: at.y + c.y0 * mPerMm, x1: at.x + c.x1 * mPerMm, y1: at.y + c.y1 * mPerMm };
 }
@@ -172,7 +172,7 @@ interface PosicaoRotulo { at: Vec2; rot: number }
  * longe das paredes, das escadas e dos outros rótulos. Se não cabe, procura em anéis ao redor (primeiro mantendo a
  * orientação, depois girando 90° em ambiente estreito e comprido). A posição manual do usuário não passa por aqui.
  */
-function posicionarRotuloAmbiente(
+export function posicionarRotuloAmbiente(
   ref: Vec2,
   linhas: readonly LinhaRotuloMm[],
   mPerMm: number,

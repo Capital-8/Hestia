@@ -47,6 +47,7 @@ import { resolverZoom } from './zoomOps.ts';
 import { anotacoesSemOcultos, planContext,semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
 import { cadPlanOps } from './cad.ts';
 import { componentsPlanOps } from './planComponents.ts';
+import { reposicionarAmbientes } from './planFiacao.ts';
 import { caixaDaEtiqueta } from './planEtiquetasMep.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
@@ -55,7 +56,7 @@ import { projectionStrokes } from './projections.ts';
 import { contornoDoGenerico } from './genericoContorno.ts';
 import { ehFamiliaPreventivoComChamada, ehFamiliaPlacaDePlanta } from '@hestia/model';
 
-import { buildPlanHalftone } from './halftone.ts';
+import { buildPlanHalftone, esmaecerFundo } from './halftone.ts';
 import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 import { buildPlanOverlay } from './planOverlay.ts';
 import type { Lang } from '../i18n.ts';
@@ -481,6 +482,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (!rp) addOps(vegetacaoOps(p, input.levelId, hidden, theme, input.dark, paint.vegetacao, scale), paint.vegetacao, !rp);
   // Ambientes sobre os pisos (preenchimento leve e etiqueta com nome, número e área) e sob as paredes (decisão 0018).
   const caixasRotulosAmbiente: CaixaRotulo[] = [];
+  const rotulosDeAmbiente = new Set<LabelOp>();
   if (profile.rooms) {
     if (areaPlan) {
       const roomPlan: AreaPlan = profile.referenceLines ? areaPlan : { ...areaPlan, graphics: { ...areaPlan.graphics, referenceLines: 'never' } };
@@ -500,7 +502,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       }
       const room = roomOps(p, input.levelId, theme, input.dark, detail, style.scale, hidden, paint.room, input.hideLabelRoomId, input.lang, rotularOcultos);
       addOps(room, paint.room, !rp);
-      for (const l of room.labels) { const c = caixaDaEtiqueta(l); if (c) caixasRotulosAmbiente.push(c); }
+      for (const l of room.labels) { const c = caixaDaEtiqueta(l); if (c) caixasRotulosAmbiente.push(c); rotulosDeAmbiente.add(l); }
     }
   }
   // Escadas do nível: depois dos pisos e lajes, antes das paredes (o degrau não cobre parede).
@@ -558,7 +560,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Guarda-corpos (decisao 0055): linhas do kernel Rust, no estilo da categoria de escadas.
   if (profile.stairs && input.guardaCorpo !== 'sem') addOps(guardaCorpoOps(p, input.levelId, ocultosDoGuardaCorpo(p, input.levelId, hidden, input.revealed, paint.railing.visible), theme, input.dark, paint.stair, view?.cutZ), paint.stair, !rp);
   // Lotes do nível (ficha P2): contorno, área edificável e texto dos lados, no estilo da categoria `lot`; só de planta (não entram em corte nem 3D).
-  if (!areaPlan) addOps(loteOpsDaPlanta(input, paint.lot, scale), paint.lot, !rp);
+  if (!areaPlan && disciplinaDaPlanta !== 'eletrico') addOps(loteOpsDaPlanta(input, paint.lot, scale), paint.lot, !rp);
   // Elementos estruturais do nível (sapatas, vigas, pilares): sapatas antes das paredes, pilares em corte. Cada um no
   // estilo da SUA categoria gráfica (adendo 2 do ADR 0060: sapata, viga e pilar não compartilham mais o estilo).
   if (!rp) {
@@ -713,6 +715,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   }
 
   // Grades de eixos: por cima do modelo e por baixo das anotações; valem em todos os níveis (ver `grids.ts`).
+  if (disciplinaDaPlanta === 'eletrico') esmaecerFundo(fills, strokes, theme.bg, scale);
   if (profile.grids) {
     const grades = gridOps(p, scale, input.viewport.zoom, theme, input.selection);
     strokes.push(...grades.strokes);
@@ -818,6 +821,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       etiquetas: etiquetasDaVista,
       ...(paint.component.pen ? { penaRede: { ...paint.component.pen['mep.rede'], ...(paint.component.penTraco?.['mep.rede']?.color ? { color: paint.component.penTraco['mep.rede'].color } : {}) } } : {}),
       escala: scale,
+      ...(disciplinaDaPlanta === 'eletrico' ? { eletricaLegivel: true } : {}),
       conjuntoSimbolos: conjuntoSimbolosAtivo(p, { planId: input.planId }),
       modoPlaca: planGraphicsOf(p, input.levelId, input.planId).modoPlaca ?? 'deitada',
       ...(input.planId === undefined ? {} : { planId: input.planId }),
@@ -829,6 +833,8 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     // Os tracejados (peças ocultas) levam a linha de tracejado; as demais, a linha "em vista" dos componentes.
     const linhaDeComponente = paint.component.pen?.['component.view'];
     const compStrokes = linhaDeComponente ? comp.strokes.map((s) => (!s.papel && s.widthPx <= 1.2 ? { ...s, ...(s.dash ? paint.component.pen!.hidden : linhaDeComponente) } : s)) : comp.strokes;
+    // Nome de ambiente que cairia sobre símbolo ou eletroduto da planta elétrica vai para o lado livre.
+    if (comp.ambientes) reposicionarAmbientes(labels, rotulosDeAmbiente, comp.ambientes);
     fills.push(...surfaces(comp.fills)); strokes.push(...compStrokes); labels.push(...comp.labels);
     // Cor por sistema da planta (ficha M60): véu e contorno dos componentes que o filtro de sistemas da vista pinta.
     const porSistema = destaquesDeFiltroSistemas(p, input.levelId, input.planId, hidden);
