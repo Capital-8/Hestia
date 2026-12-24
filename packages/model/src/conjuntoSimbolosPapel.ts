@@ -141,8 +141,9 @@ const DESENHOS: Array<[string, DesenhoSimbolo]> = [
   ], 'centro'),
   desenho('fam_luz_arandela', 'Arandela de parede', [
     ...encostoParede(),
-    contorno(pontosArco(0, 2.2, 1.2, 0, 360, 16)),
-    linha(0, 0.8, 0, 1.2),
+    contorno([[-1.5, 2.0], [1.5, 2.0], [0.9, 3.5], [-0.9, 3.5]]),
+    linha(0, 0.8, 0, 2.0),
+    linha(-1.5, 2.0, 1.5, 2.0),
   ], 'fundo-centro'),
   desenho('fam_luz_fita_led', 'Fita LED', [
     linha(-3, 0, 3, 0),

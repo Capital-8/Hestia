@@ -239,7 +239,7 @@ function linhasQuantitativoHidraulico(q: QuantitativosHidraulicos, p: Project, l
   };
   for (const l of q.tubos) linhas.push({ celulas: [{ texto: rotuloGrupoHidro('tubo', lang) }, { texto: `${l.nome}, ${dn(l.bitola)}` }, { texto: String(l.trechos), direita: true }, { texto: numero(p, l.comprimentoM, 2), direita: true }, { texto: '' }] });
   for (const l of q.conexoes) linhas.push({ celulas: [{ texto: rotuloGrupoHidro(l.categoria, lang) }, { texto: `${l.nome}, ${par(l)}` }, { texto: String(l.quantidade), direita: true }, { texto: '' }, { texto: '' }] });
-  if (q.totalBarras > 0) linhas.push({ forte: true, celulas: [{ texto: rotuloGrupoHidro('total', lang) }, { texto: 'Barras compradas e sobra' }, { texto: String(q.totalBarras), direita: true }, { texto: numero(p, q.totalTubosM, 2), direita: true }, { texto: numero(p, q.totalSobraM, 2), direita: true }] });
+  if (q.totalBarras > 0) linhas.push({ forte: true, celulas: [{ texto: rotuloGrupoHidro('total', lang) }, { texto: t(lang, 'rn_hidro_barras_sobra') }, { texto: String(q.totalBarras), direita: true }, { texto: numero(p, q.totalTubosM, 2), direita: true }, { texto: numero(p, q.totalSobraM, 2), direita: true }] });
   return linhas;
 }
 
@@ -514,32 +514,54 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
   const yTop = vp.at.y + vp.size.h - PAD_MM;
   const yBottom = vp.at.y + PAD_MM;
   out.texts.push(texto({ x: x0, y: yTop - 3.2 }, conteudo.titulo, TITLE_MM));
-  const total = conteudo.larguras.reduce((s, w) => s + w, 0);
-  const escala = (x1 - x0) / Math.max(1, total);
-  let cx = x0;
-  const xs: number[] = [];
-  for (const w of conteudo.larguras) {
-    xs.push(cx);
-    cx += w * escala;
-  }
   const headY = yTop - TITLE_H_MM - 2;
-  conteudo.colunas.forEach((col, i) => textoDaCelula(out, xs[i]!, xs[i + 1] ?? x1, headY, col, HEAD_MM, GREY, false));
-  linha(out, x0, x1, headY - 2, INK);
-  let y = headY - HEAD_H_MM;
-  for (const l of conteudo.linhas) {
-    if (y - ROW_H_MM < yBottom + NOTE_H_MM) {
-      out.texts.push(texto({ x: x0, y: yBottom + NOTE_H_MM - 2 }, '…', BODY_MM, GREY));
-      break;
+  const bodyTop = headY - HEAD_H_MM;
+  const bodyBottom = yBottom + NOTE_H_MM;
+  const disponivel = Math.max(0, bodyTop - bodyBottom);
+  const n = Math.max(1, conteudo.linhas.length);
+  const maxLinhasEm = (h: number): number => Math.max(1, Math.floor(disponivel / Math.max(0.1, h)));
+  const rowHMin = 3.6;
+  let rowH = ROW_H_MM;
+  let colunas = 1;
+  if (n > maxLinhasEm(ROW_H_MM)) {
+    const ajuste = disponivel / n;
+    if (ajuste >= rowHMin) {
+      rowH = ajuste;
+    } else {
+      const capacidade = maxLinhasEm(rowHMin);
+      colunas = Math.max(2, Math.ceil(n / capacidade));
+      rowH = Math.max(1.4, Math.min(ROW_H_MM, disponivel / capacidade));
     }
-    l.celulas.forEach((c, i) => {
-      const x = xs[i] ?? x0;
-      textoDaCelula(out, x, xs[i + 1] ?? x1, y - 1.6, c.texto, BODY_MM, INK, c.direita === true);
-    });
-    // Linha acima da linha de total: nunca cruza o texto da própria linha.
-    if (l.forte) linha(out, x0, x1, y + 1.3, INK);
-    y -= ROW_H_MM;
   }
-  out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop + 2 }, { x: x0, y: yTop + 2 }], closed: true, widthMm: BORDER_MM, color: INK });
+  const gapCol = 3;
+  const larguraCol = (x1 - x0 - gapCol * (colunas - 1)) / colunas;
+  const porColuna = Math.ceil(conteudo.linhas.length / colunas);
+  for (let ci = 0; ci < colunas; ci++) {
+    const bx0 = x0 + ci * (larguraCol + gapCol);
+    const bx1 = ci === colunas - 1 ? x1 : bx0 + larguraCol;
+    const linhas = conteudo.linhas.slice(ci * porColuna, (ci + 1) * porColuna);
+    const total = conteudo.larguras.reduce((s, w) => s + w, 0);
+    const escala = (bx1 - bx0) / Math.max(1, total);
+    let cx = bx0;
+    const xs: number[] = [];
+    for (const w of conteudo.larguras) {
+      xs.push(cx);
+      cx += w * escala;
+    }
+    conteudo.colunas.forEach((col, i) => textoDaCelula(out, xs[i]!, xs[i + 1] ?? bx1, headY, col, HEAD_MM, GREY, false));
+    linha(out, bx0, bx1, headY - 2, INK);
+    let y = headY - HEAD_H_MM;
+    for (const l of linhas) {
+      l.celulas.forEach((c, i) => {
+        const x = xs[i] ?? bx0;
+        textoDaCelula(out, x, xs[i + 1] ?? bx1, y - 1.6, c.texto, BODY_MM, INK, c.direita === true);
+      });
+      // Linha acima da linha de total: nunca cruza o texto da própria linha.
+      if (l.forte) linha(out, bx0, bx1, y + 1.3, INK);
+      y -= rowH;
+    }
+    out.paths.push({ pts: [{ x: bx0, y: yBottom }, { x: bx1, y: yBottom }, { x: bx1, y: yTop + 2 }, { x: bx0, y: yTop + 2 }], closed: true, widthMm: BORDER_MM, color: INK });
+  }
   out.texts.push(texto({ x: x0, y: yBottom + 2 }, t(lang, 'rn_sheet_mep_check'), NOTE_MM, GREY));
 }
 
@@ -594,13 +616,41 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
         const boxW = 18;
         out.paths.push({ pts: [{ x: colX0, y: y - 4.2 }, { x: colX0 + boxW, y: y - 4.2 }, { x: colX0 + boxW, y: y + 1.2 }, { x: colX0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
         if (item.linha !== undefined || item.cor !== undefined) {
-          out.paths.push({
-            pts: [{ x: colX0 + 2, y: y - 1.5 }, { x: colX0 + boxW - 2, y: y - 1.5 }],
-            closed: false,
-            widthMm: LINE_MM,
-            color: item.cor ?? INK,
-            ...(item.linha === 'tracejada' ? { dashMm: [2, 1] as [number, number] } : {}),
-          });
+          const yc = y - 1.5;
+          const xL = colX0 + 2;
+          const xR = colX0 + boxW - 2;
+          const cor = item.cor ?? INK;
+          const xc = (xL + xR) / 2;
+          const condutor = item.chave === 'condutor_fase' || item.chave === 'condutor_neutro' || item.chave === 'condutor_terra' || item.chave === 'condutor_retorno';
+          if (condutor) {
+            // Marca do condutor igual ao que a planta desenha: traço oblíquo e o sinal próprio de cada papel.
+            out.paths.push({ pts: [{ x: xL, y: yc }, { x: xR, y: yc }], closed: false, widthMm: 0.2, color: cor });
+            out.paths.push({ pts: [{ x: xc - 1.0, y: yc - 1.0 }, { x: xc + 1.0, y: yc + 1.0 }], closed: false, widthMm: 0.3, color: cor });
+            if (item.chave === 'condutor_neutro') {
+              out.paths.push({ pts: [{ x: xc + 1.0, y: yc + 1.0 }, { x: xc + 1.6, y: yc + 0.2 }], closed: false, widthMm: 0.3, color: cor });
+            } else if (item.chave === 'condutor_terra') {
+              out.paths.push({ pts: [{ x: xc, y: yc - 0.9 }, { x: xc, y: yc + 0.9 }], closed: false, widthMm: 0.3, color: cor });
+            } else if (item.chave === 'condutor_retorno') {
+              const pts = Array.from({ length: 10 }, (_, i) => {
+                const a = (i / 10) * Math.PI * 2;
+                return { x: xc + 0.8 + 0.45 * Math.cos(a), y: yc + 0.5 + 0.45 * Math.sin(a) };
+              });
+              out.paths.push({ pts, closed: true, widthMm: 0.3, color: cor });
+            }
+          } else if (item.dnMm !== undefined) {
+            // Eletroduto com diâmetro: linha contínua com as marcas de medida nas pontas (a planta indica o DN no trecho).
+            out.paths.push({ pts: [{ x: xL + 2, y: yc }, { x: xR - 2, y: yc }], closed: false, widthMm: LINE_MM, color: cor });
+            out.paths.push({ pts: [{ x: xL + 2, y: yc - 0.9 }, { x: xL + 2, y: yc + 0.9 }], closed: false, widthMm: LINE_MM, color: cor });
+            out.paths.push({ pts: [{ x: xR - 2, y: yc - 0.9 }, { x: xR - 2, y: yc + 0.9 }], closed: false, widthMm: LINE_MM, color: cor });
+          } else {
+            out.paths.push({
+              pts: [{ x: xL, y: yc }, { x: xR, y: yc }],
+              closed: false,
+              widthMm: LINE_MM,
+              color: cor,
+              ...(item.linha === 'tracejada' ? { dashMm: [2, 1] as [number, number] } : {}),
+            });
+          }
         } else {
           const simbolo = simboloAtivoParaLegenda(p, item.familiaId, conjunto, item.variante);
           if (simbolo) desenharSimboloNaCaixa(out, simbolo, { x: colX0, y: y - 4.2, w: boxW, h: 5.4 }, INK);

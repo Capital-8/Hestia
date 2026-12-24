@@ -8,7 +8,6 @@ import {
   itensLegendaPreventivo,
   legendaDaVista,
   planGraphicsOf,
-  newViewportId,
   nomeDaDisciplinaNaPlanta,
   projectSheets,
   sectionGraphicsOf,
@@ -16,6 +15,8 @@ import {
   sheetInnerBox,
   sheetIssue,
   sheetOf,
+  newSheetId,
+  newViewportId,
   sheetTemplateOf,
   stampBoxOf,
   viewSourceIssue,
@@ -121,6 +122,31 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
   }
   if (view.kind === 'unifilar') return tamanhoDoUnifilarMm(p, view, scale);
   return view.kind === 'areaTable' ? { ...AREA_TABLE_SIZE } : { ...MODEL_3D_SIZE };
+}
+
+/** Vistas cujo tamanho da caixa sai do conteúdo (legenda/tabela/unifilar): a tela avisa quando a caixa gravada ficou menor. */
+const VISTAS_CAIXA_DE_CONTEUDO = new Set<SheetViewSource['kind']>([
+  'mepLegend', 'loadSchedule', 'mepTable', 'preventivoTable', 'preventivoNotes', 'unifilar',
+  'tabelaDimensionamentoHidraulico', 'scheduleTable', 'sheetList',
+]);
+
+export interface AvisoCaixaVista {
+  viewportId: Id;
+  necessaria: Size;
+  atual: Size;
+}
+
+/** Vistas da prancha cujo conteúdo pede caixa maior que a caixa gravada (aviso da tela; não altera o projeto). */
+export function avisosDeCaixaDasVistas(p: Project, sheet: Pick<Sheet, 'viewports'>): AvisoCaixaVista[] {
+  const out: AvisoCaixaVista[] = [];
+  for (const vp of sheet.viewports) {
+    if (!VISTAS_CAIXA_DE_CONTEUDO.has(vp.view.kind)) continue;
+    const necessaria = contentSizeMm(p, vp.view, vp.scale);
+    if (necessaria.w > vp.size.w + 0.05 || necessaria.h > vp.size.h + 0.05) {
+      out.push({ viewportId: vp.id, necessaria, atual: { w: vp.size.w, h: vp.size.h } });
+    }
+  }
+  return out;
 }
 
 /** Lugar central da área de desenho para uma vista sozinha (mm de papel), encaixado na folha. */
@@ -596,6 +622,204 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
     t(lang, 'prevp_undo_create_set'),
   );
   return created.map((s) => s.id);
+}
+
+export interface RegerarFolhasOpcoes {
+  /** Só regenera pranchas com este prefixo de número (ex.: 'A-1' ou 'A-101'). */
+  prefixo?: string;
+  lang?: Lang;
+}
+
+interface DefVista {
+  view: SheetViewSource;
+  scale: number;
+}
+
+/** Ajusta a escala ao que cabe na folha e devolve o tamanho já com os marcadores de corte. */
+function ajustarVistaParaFolha(p: Project, sheet: Sheet, view: SheetViewSource, scale: number): { scale: number; size: Size } {
+  const inner = sheetInnerBox(sheet);
+  const innerSize = { w: inner.x1 - inner.x0, h: inner.y1 - inner.y0 };
+  const util = { w: innerSize.w, h: innerSize.h - 14 };
+  let s = scale;
+  let size = contentSizeMm(p, view, s);
+  if (size.w > util.w + 1e-6 || size.h > util.h + 1e-6) {
+    const auto = autoScaleForView(p, view, util);
+    if (auto > 0) {
+      const tentativa = contentSizeMm(p, view, auto);
+      if (tentativa.w <= util.w + 1e-6 && tentativa.h <= util.h + 1e-6) {
+        s = auto;
+        size = tentativa;
+      }
+    }
+  }
+  size = tamanhoComMarcadores(p, view, s, size, innerSize);
+  return { scale: s, size };
+}
+
+/** Preenche uma folha nova com as vistas dadas, do alto à esquerda, reservando título e sem cruzar vista/selo. */
+function preencherFolha(p: Project, sheet: Sheet, defs: readonly DefVista[], lang: Lang): Sheet {
+  const inner = sheetInnerBox(sheet);
+  const innerSize = { w: inner.x1 - inner.x0, h: inner.y1 - inner.y0 };
+  const stamp = stampBoxOf(p, sheet);
+  const planned: SheetViewport[] = [];
+  const tabelas = new Set<SheetViewSource['kind']>(['mepTable', 'loadSchedule', 'preventivoTable', 'preventivoNotes', 'scheduleTable', 'sheetList']);
+  for (const def of defs) {
+    const ajustada = ajustarVistaParaFolha(p, sheet, def.view, def.scale);
+    let { size } = ajustada;
+    const { scale } = ajustada;
+    if (tabelas.has(def.view.kind) && size.w <= innerSize.w + 1e-6 && size.h > innerSize.h - 14 && innerSize.h - 14 >= 40) {
+      // Tabela maior que a altura útil da folha: a vista fica com a altura possível e o desenho divide em colunas.
+      size = { w: size.w, h: innerSize.h - 14 };
+    }
+    let spot = freeSpotTopLeftFor(sheet, planned, size, stamp);
+    if (!spot && tabelas.has(def.view.kind)) {
+      let h = size.h;
+      for (let k = 0; k < 12 && !spot; k++) {
+        h *= 0.9;
+        if (h < 50) break;
+        const tentativa = { w: size.w, h };
+        spot = freeSpotTopLeftFor(sheet, planned, tentativa, stamp);
+        if (spot) size = tentativa;
+      }
+    }
+    if (!spot) {
+      throw new Error(t(lang, def.view.kind === 'mepLegend' ? 'cvs_legend_does_not_fit' : 'cvs_view_does_not_fit', {
+        n: planned.length + 1,
+        w: mmTexto(size.w),
+        h: mmTexto(size.h),
+        aw: mmTexto(innerSize.w),
+        ah: mmTexto(innerSize.h),
+      }));
+    }
+    planned.push({ id: newViewportId(), view: def.view, at: spot, size, scale });
+  }
+  sheet.viewports = planned;
+  const issue = sheetIssue(sheet) ?? planned.map((v) => viewportIssue(sheet, v) ?? viewSourceIssue(p, v.view)).find((x) => x !== null) ?? null;
+  if (issue) throw new Error(issue);
+  return sheet;
+}
+
+/** Folhas automáticas de instalações e preventivo derivadas do modelo, sem depender de pranchas gravadas. */
+function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sheet[] {
+  const pvs = p.planViews ?? [];
+  const pvElet = pvs.filter((v) => v.discipline === 'eletrico');
+  const pvHidro = pvs.filter((v) => v.discipline === 'hidrossanitario');
+  const pvPrev = pvs.filter((v) => v.discipline === 'preventivo');
+  const circuitos = Object.keys(p.circuitosEletricos ?? {}).length;
+  const quadros = Object.keys(p.quadrosEletricos ?? {});
+  const temEletrico = pvElet.length > 0 || circuitos > 0 || quadros.length > 0;
+  const temHidro = pvHidro.length > 0 || Object.values(p.elements).some((e) => isComponent(e) && p.componentFamilies?.[e.familyId]?.disciplina === 'hidrossanitario');
+  const temPreventivo = pvPrev.length > 0 || Object.values(p.elements).some((e) => isComponent(e) && (e.familyId.startsWith('fam_inc_') || disciplineOfElement(e, p) === 'preventivo'));
+  const criadas: Sheet[] = [];
+  const today = new Date();
+  const nova = (name: string, size: Sheet['size'], defs: readonly DefVista[], discipline?: string): void => {
+    const base = newSheet({ ...p, sheets: [...projectSheets(p), ...criadas] }, today);
+    const sheet: Sheet = { ...base, name, size, orientation: 'landscape', ...(discipline !== undefined ? { discipline } : {}) };
+    criadas.push(preencherFolha(p, sheet, defs, lang));
+  };
+  const nomeNivel = (levelId: Id): string => p.levels.find((l) => l.id === levelId)?.name ?? levelId;
+  const nomeElet = nomeDaDisciplinaNaPlanta(p, 'eletrico');
+  const nomeHidro = nomeDaDisciplinaNaPlanta(p, 'hidrossanitario');
+  const nomePrev = t(lang, 'prevp_discipline');
+  if (temEletrico) {
+    for (const pv of pvElet) {
+      nova(`${nomeElet} — ${nomeNivel(pv.levelId)}`, 'A1', [{ view: { kind: 'plan', levelId: pv.levelId, planId: pv.id }, scale: 100 }]);
+    }
+    if (pvElet.length > 0 || circuitos > 0) {
+      nova(`${nomeElet} — ${t(lang, 'cvs_ins_group_legend')} / ${t(lang, 'cvs_ins_group_table')}`, 'A2', [
+        { view: { kind: 'mepLegend', part: 'electrical' }, scale: 100 },
+        { view: { kind: 'mepTable', table: 'eletrico' }, scale: 100 },
+      ]);
+    }
+    if (quadros.length > 0) {
+      nova(`${nomeElet} — ${t(lang, 'cvs_ins_load_name')}`, 'A3', quadros.map((quadroId) => ({ view: { kind: 'loadSchedule' as const, quadroId }, scale: 100 })));
+      quadros.forEach((quadroId, i) => {
+        nova(`${nomeElet} — ${t(lang, 'cvs_ins_load_name')} ${i + 1}`, 'A3', [{ view: { kind: 'unifilar', quadroId }, scale: 50 }]);
+      });
+      nova(`${nomeElet} — ${t(lang, 'cvs_ins_group_schedule')}`, 'A1', quadros.map((quadroId) => ({ view: { kind: 'esquemaQuadro' as const, quadroId }, scale: 3 })));
+    }
+  }
+  if (temHidro) {
+    for (const pv of pvHidro) {
+      nova(`${nomeHidro} — ${nomeNivel(pv.levelId)}`, 'A2', [{ view: { kind: 'plan', levelId: pv.levelId, planId: pv.id }, scale: 100 }]);
+    }
+    if (pvHidro.length > 0 || Object.values(p.elements).some((e) => isComponent(e) && p.componentFamilies?.[e.familyId]?.disciplina === 'hidrossanitario')) {
+      nova(`${nomeHidro} — ${t(lang, 'cvs_ins_group_legend')} / ${t(lang, 'cvs_ins_group_table')}`, 'A1', [
+        { view: { kind: 'mepLegend', levelId: pvHidro[0]?.levelId }, scale: 100 },
+        { view: { kind: 'mepTable', table: 'hidraulico' }, scale: 100 },
+        { view: { kind: 'tabelaDimensionamentoHidraulico' }, scale: 100 },
+        { view: { kind: '3d' }, scale: 50 },
+      ]);
+    }
+  }
+  if (temPreventivo) {
+    for (const pv of pvPrev) {
+      nova(`${nomePrev} — ${nomeNivel(pv.levelId)}`, 'A1', [
+        { view: { kind: 'plan', levelId: pv.levelId, planId: pv.id }, scale: 50 },
+        { view: { kind: 'areaTable', scope: 'levels', levelId: pv.levelId }, scale: 100 },
+      ], nomePrev);
+    }
+    if (pvPrev.length > 0) {
+      nova(`${t(lang, 'cvs_ins_group_legend')}`, 'A1', [
+        { view: { kind: 'mepLegend', part: 'fire' }, scale: 100 },
+        { view: { kind: 'areaTable', scope: 'levels' }, scale: 100 },
+      ], nomePrev);
+      const vistos = new Set<string>();
+      for (const e of Object.values(p.elements)) {
+        if (!isComponent(e) || !e.familyId.startsWith('fam_inc_')) continue;
+        const familia = p.componentFamilies?.[e.familyId];
+        if (!familia?.detalhes?.length) continue;
+        for (const detalhe of familia.detalhes) {
+          const chave = `${e.familyId}:${detalhe.id}`;
+          if (vistos.has(chave)) continue;
+          vistos.add(chave);
+          const view: SheetViewSource = { kind: 'familyDetail', componentId: e.id, detailId: detalhe.id };
+          nova(`${nomePrev} — ${t(lang, 'cvs_ins_group_table')}`, 'A1', [{ view, scale: naturalScaleOf(p, view) }], nomePrev);
+        }
+      }
+      for (const d of DETALHES_PREVENTIVO) {
+        const view: SheetViewSource = { kind: 'detalhePreventivo', detalhe: d.id };
+        nova(`${nomePrev} — ${t(lang, 'cvs_ins_group_table')}`, 'A1', [{ view, scale: escalaDoDetalhePreventivo(d.id) }], nomePrev);
+      }
+      for (const pv of pvPrev) {
+        nova(`${nomePrev} — ${nomeNivel(pv.levelId)}`, 'A1', [{ view: { kind: 'planoEmergencia', levelId: pv.levelId, planId: pv.id }, scale: 100 }]);
+      }
+      const equipamentos = ['central', 'sirene', 'acionador', 'detector', 'cabo', 'luminaria'] as const;
+      nova(`${nomePrev} — ${t(lang, 'cvs_ins_group_table')}`, 'A1', [
+        ...equipamentos.map((equipamento) => ({ view: { kind: 'preventivoTable' as const, equipamento }, scale: 100 })),
+        { view: { kind: 'preventivoNotes' }, scale: 100 },
+        { view: { kind: 'mepTable', table: 'incendio' }, scale: 100 },
+        { view: { kind: 'mepTable', table: 'placas' }, scale: 100 },
+      ], nomePrev);
+    }
+  }
+  if (prefixo !== undefined) return criadas.filter((s) => s.number.startsWith(prefixo));
+  return criadas;
+}
+
+
+/**
+ * Refaz as pranchas de instalações/preventivo a partir do modelo, descartando posições e caixas gravadas: recalcula o
+ * tamanho do conteúdo (inclusive a altura nova do unifilar e das tabelas), reserva o título e reencaixa do alto à
+ * esquerda sem cruzar outra vista nem o selo. Sem pranchas de instalação no modelo, deriva as folhas do próprio modelo.
+ */
+export function regerarFolhasDeInstalacoes(p: Project, opts: RegerarFolhasOpcoes = {}): Project {
+  const lang = opts.lang ?? 'pt';
+  const antigas = projectSheets(p).filter((s) =>
+    folhaEhDeInstalacoesOuPreventivo(p, s) && (opts.prefixo === undefined || s.number.startsWith(opts.prefixo)));
+  if (antigas.length === 0) {
+    return { ...p, sheets: folhasAutomaticasDoModelo(p, lang, opts.prefixo) };
+  }
+  const novas: Sheet[] = [];
+  for (const old of antigas) {
+    const sheet: Sheet = { ...old, id: newSheetId(), viewports: [] };
+    const defs: DefVista[] = old.viewports.map((v) => ({ view: v.view, scale: v.scale }));
+    // Reaproveita o id/atalhos da vista antiga somente no preenchimento; posição, caixa e escala saem do conteúdo.
+    const preenchida = preencherFolha(p, sheet, defs, lang);
+    preenchida.viewports = preenchida.viewports.map((v, i) => ({ ...v, id: old.viewports[i]!.id }));
+    novas.push(preenchida);
+  }
+  return { ...p, sheets: novas };
 }
 
 /** Escala natural de uma vista (a que ela tem no projeto), usada ao arrastá-la do navegador para a prancha. */

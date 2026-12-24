@@ -32,6 +32,8 @@ export interface ProtecaoDiferencialDoCircuito {
   id?: string;
   correnteA: number | null;
   sensibilidadeMa: number | null;
+  /** DR geral, sem circuitos associados: desenhado uma única vez antes de todos os circuitos. */
+  geral?: boolean;
 }
 
 export interface CircuitoDoDiagramaUnifilar {
@@ -223,9 +225,10 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
           correnteA: correnteDoModulo(drMod),
           sensibilidadeMa: numeroDoModulo(drMod, ['sensibilidadeMa', 'sensibilidade', 'sensibilidade_mA'])
             ?? numeroPositivoDeclarado(valores, CHAVES_DR_SENSIBILIDADE) ?? 30,
+          ...(drMod === drSemCircuito ? { geral: true } : {}),
         }
       : drDeclarado
-        ? { id: 'declarado', correnteA: drDeclaradoCorrente, sensibilidadeMa: drDeclaradoSensibilidade }
+        ? { id: 'declarado', correnteA: drDeclaradoCorrente, sensibilidadeMa: drDeclaradoSensibilidade, geral: true }
         : undefined;
     return {
       id: l.circuitoId,
