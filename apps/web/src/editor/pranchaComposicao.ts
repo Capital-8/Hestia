@@ -11,7 +11,7 @@ import {
   projectSheets,
   sheetInnerBox,
   sheetOf,
-  stampBoxOf,
+  viewportAnchor,
   type ElementoEstrutural,
   type Id,
   type Project,
@@ -352,59 +352,58 @@ const colide = (a: { x: number; y: number; w: number; h: number }, b: { x: numbe
   a.x < b.x + b.w - eps && b.x < a.x + a.w - eps && a.y < b.y + b.h - eps && b.y < a.y + a.h - eps;
 
 /**
- * Ajusta as vistas de detalhamento já salvas cuja caixa automática ficou no tamanho antigo do desenho: mantém o centro,
- * encaixa a nova caixa ao desenho (com a folga de 2 mm por lado da composição), sem tocar nas vistas que o usuário
- * dimensionou/moveu de propósito (têm âncora) nem nas travadas. Se alguma caixa crescer e passar a colidir, a folha é
- * reorganizada mantendo essas vistas fixas como obstáculos. Função pura: devolve cópia do projeto.
+ * Ajusta as vistas de detalhamento já salvas cuja janela ficou pequena para o conteúdo atual (o desenho é cortado):
+ * cresce a caixa só o necessário em volta do ponto de ancoragem, mantendo a escala, sem tocar nas vistas que o usuário
+ * dimensionou/moveu de propósito (têm âncora) nem nas travadas e sem mover as demais. Só quando duas vistas ajustadas
+ * passam a colidir entre si a folha é reorganizada, mantendo as não ajustadas como obstáculos fixos. Função pura.
  */
 export function atualizarVistasDetalhadasSalvas(project: Project, lang: Lang): { project: Project; atualizadas: number; folhasReorganizadas: Id[] } {
   let atualizadas = 0;
   const folhasReorganizadas: Id[] = [];
   const sheets = (project.sheets ?? []).map((sheet) => {
-    let mudou = false;
     const box = sheetInnerBox(sheet);
-    const flexiveis = new Set<Id>();
+    const ajustadas = new Set<Id>();
     const viewports = sheet.viewports.map((vp) => {
       if (vp.view.kind !== 'armaduraDetail' || vp.view.desenho === undefined || vp.view.elementId === undefined) return vp;
       if (vp.anchor !== undefined || vp.locked === true) return vp;
       const base = tamanhoDaVista(project, { elementId: vp.view.elementId, desenho: vp.view.desenho }, lang);
       if (!base) return vp;
-      const w = Math.min(box.x1 - box.x0, base.w + 2 * MARGEM_VISTA_MM);
-      const h = Math.min(box.y1 - box.y0, base.h + 2 * MARGEM_VISTA_MM);
-      if (Math.abs(w - vp.size.w) < 1e-3 && Math.abs(h - vp.size.h) < 1e-3) {
-        flexiveis.add(vp.id);
-        return vp;
-      }
-      const cx = vp.at.x + vp.size.w / 2;
-      const cy = vp.at.y + vp.size.h / 2;
-      const at = {
-        x: Math.min(Math.max(cx - w / 2, box.x0), box.x1 - w),
-        y: Math.min(Math.max(cy - h / 2, box.y0), box.y1 - h),
-      };
-      flexiveis.add(vp.id);
-      mudou = true;
+      const ancora = viewportAnchor(vp);
+      const contida =
+        ancora.x - base.w / 2 >= vp.at.x - 1e-6 &&
+        ancora.x + base.w / 2 <= vp.at.x + vp.size.w + 1e-6 &&
+        ancora.y - base.h / 2 >= vp.at.y - 1e-6 &&
+        ancora.y + base.h / 2 <= vp.at.y + vp.size.h + 1e-6;
+      if (contida) return vp;
+      const w = Math.min(box.x1 - box.x0, Math.max(vp.size.w, base.w + 2 * MARGEM_VISTA_MM));
+      const h = Math.min(box.y1 - box.y0, Math.max(vp.size.h, base.h + 2 * MARGEM_VISTA_MM));
+      const desloc = vp.offset ?? { x: 0, y: 0 };
+      // Cresce em volta do ponto de ancoragem (centro do desenho), sem deslocar o conteúdo nem a escala.
+      const at = { x: ancora.x - desloc.x - w / 2, y: ancora.y - desloc.y - h / 2 };
+      ajustadas.add(vp.id);
       atualizadas += 1;
       return { ...vp, at, size: { w, h } };
     });
-    if (!mudou) return sheet;
-    // Colisão com outra vista, com o carimbo ou fora da área de desenho: reorganiza a folha.
-    const selo = stampBoxOf(project, sheet);
+    if (ajustadas.size === 0) return sheet;
     const rects = viewports.map((v) => ({ id: v.id, r: caixaDaVista(v) }));
-    const invadiu = rects.some(({ id, r }) =>
-      !flexiveis.has(id) && (r.x < box.x0 - 1e-6 || r.y < box.y0 - 1e-6 || r.x + r.w > box.x1 + 1e-6 || r.y + r.h > box.y1 + 1e-6 || colide(r, selo)),
-    );
-    let colidiu = invadiu;
-    for (let i = 0; i < rects.length && !colidiu; i++) {
-      for (let j = i + 1; j < rects.length; j++) {
-        if (colide(rects[i]!.r, rects[j]!.r)) {
-          colidiu = true;
-          break;
+    const colideEntreAjustadas = (): boolean => {
+      for (let i = 0; i < rects.length; i++) {
+        const a = rects[i]!;
+        if (!ajustadas.has(a.id)) continue;
+        for (let j = i + 1; j < rects.length; j++) {
+          const b = rects[j]!;
+          if (!ajustadas.has(b.id)) continue;
+          if (colide(a.r, b.r)) return true;
         }
       }
-    }
-    if (!colidiu) return { ...sheet, viewports };
-    const fixas = viewports.filter((v) => !flexiveis.has(v.id)).map(caixaDaVista);
-    const flex = viewports.filter((v) => flexiveis.has(v.id));
+      return false;
+    };
+    const ajustadaForaDaFolha = (): boolean =>
+      rects.some(({ id, r }) => ajustadas.has(id) && (r.x < box.x0 - 1e-6 || r.y < box.y0 - 1e-6 || r.x + r.w > box.x1 + 1e-6 || r.y + r.h > box.y1 + 1e-6));
+    if (!colideEntreAjustadas() || !ajustadaForaDaFolha()) return { ...sheet, viewports };
+    // Duas vistas ajustadas colidem e a caixa sai da folha: tenta reposicionar só as ajustadas, com as demais fixas como obstáculos.
+    const fixas = viewports.filter((v) => !ajustadas.has(v.id)).map(caixaDaVista);
+    const flex = viewports.filter((v) => ajustadas.has(v.id));
     const vistas: VistaDistribuivel[] = flex.map((v) => ({
       id: v.id,
       tipo: 'outra',
@@ -441,11 +440,17 @@ export function sincronizarVistasDetalhadas(store: ProjectStore, lang: Lang): { 
   for (const s of r.project.sheets ?? []) {
     const velha = antes.sheets?.find((x) => x.id === s.id);
     if (!velha) continue;
+    const inner = sheetInnerBox(s);
     for (const v of s.viewports) {
       const o = velha.viewports.find((x) => x.id === v.id);
       if (!o) continue;
       if (Math.abs(o.at.x - v.at.x) < 1e-6 && Math.abs(o.at.y - v.at.y) < 1e-6 && Math.abs(o.size.w - v.size.w) < 1e-6 && Math.abs(o.size.h - v.size.h) < 1e-6) continue;
-      commands.push({ type: 'updateViewport', sheetId: s.id, id: v.id, patch: { at: v.at, size: v.size } });
+      // O comando recusa vista fora da área útil: encosta a caixa na margem mantendo o tamanho (escala).
+      const at = {
+        x: Math.min(Math.max(v.at.x, inner.x0), inner.x1 - v.size.w),
+        y: Math.min(Math.max(v.at.y, inner.y0), inner.y1 - v.size.h),
+      };
+      commands.push({ type: 'updateViewport', sheetId: s.id, id: v.id, patch: { at, size: v.size } });
     }
   }
   if (commands.length > 0) store.exec({ type: 'batch', commands }, 'Ajustar vistas de detalhamento');
