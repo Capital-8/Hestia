@@ -231,7 +231,7 @@ const ref = (o: object | undefined): number => {
 
 /** Só o que muda o desenho elétrico: mover um móvel, por exemplo, não refaz as chamadas. */
 function assinatura(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined): string {
-  const partes: (number | string)[] = [ref(p.circuitosEletricos), ref(p.comandosEletricos), ref(p.dimensionamentoEletrico), ref(p.quadrosEletricos), ref(p.componentFamilies), JSON.stringify(p.settings?.etiquetasMep ?? null)];
+  const partes: (number | string)[] = [ref(p.circuitosEletricos), ref(p.comandosEletricos), ref(p.dimensionamentoEletrico), ref(p.quadrosEletricos), ref(p.componentFamilies), ref(p.conjuntosSimbolos), JSON.stringify(p.settings?.etiquetasMep ?? null)];
   for (const e of Object.values(p.elements)) {
     if (isRoom(e) && e.levelId === levelId) partes.push(ref(e));
     else if (isComponent(e) && ehEletrico(p, e)) partes.push(ref(e), hidden?.has(e.id) ? 'h' : '');
@@ -256,7 +256,7 @@ export function zerarEstatisticasLayoutEletrico(): void {
 /** Chamadas de fiação (e, com `pontos`, os textos dos pontos) do pavimento na escala da vista. */
 export function layoutEletrico(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined, escala: number, theme: Pick<PlanTheme, 'ink'>, opc: OpcoesDoLayout = {}): LayoutEletrico {
   if (!p.circuitosEletricos || !(escala > 0)) return vazio();
-  const chave = `${levelId}|${escala}|${theme.ink}|${opc.pontos === true}|${opc.lang ?? ''}|${ref(opc.conjunto)}`;
+  const chave = `${levelId}|${escala}|${theme.ink}|${opc.pontos === true}|${opc.lang ?? ''}|${opc.conjunto?.id ?? ''}|${hidden?.size ?? 0}`;
   const sig = assinatura(p, levelId, hidden);
   const guardado = CACHE.get(chave);
   if (guardado && guardado.assinatura === sig) {

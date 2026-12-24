@@ -104,7 +104,9 @@ describe('item 2: DN uma vez por percurso e legenda com o diâmetro padrão', ()
     const view = { kind: 'mepLegend' as const, part: 'electrical' as const, levelId: p.levels[0]!.id };
     const size = mepSheetSizeMm(p, view)!;
     const textos = mepSheetPartsOf(p, { id: 'vp', view, at: { x: 20, y: 20 }, size, scale: 100 }, view, 'pt').texts.map((t) => t.text);
-    expect(textos).toContain('Eletroduto DN 20');
+    // Na folha, uma linha só de eletroduto: a planta não distingue o DN pelo traço.
+    expect(textos).toContain('Eletroduto no piso');
+    expect(textos).not.toContain('Eletroduto DN 20');
     for (const nome of ['Fase', 'Neutro', 'Terra', 'Retorno']) expect(textos, nome).toContain(nome);
     for (const proibido of ['Água fria', 'Esgoto', 'Gás', 'Incêndio', 'Acionador manual', 'Detector de fumaça']) {
       expect(textos, proibido).not.toContain(proibido);

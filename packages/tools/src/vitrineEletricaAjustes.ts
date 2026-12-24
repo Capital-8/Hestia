@@ -58,7 +58,7 @@ export function religarSoltos(store: ProjectStore, levelId: Id, grupos: Readonly
         paredeId: c.hospedeiro.id, posicaoAoLongo: c.hospedeiro.aoLongo + deslocamento, nivelId: c.levelId, lado: c.hospedeiro.lado!, familiaId: c.familyId, agrupar: false,
       });
       if (!plano.ok || plano.dispositivoId === undefined) continue;
-      store.exec({ type: 'removePontoCircuito', circuitoId, componenteId });
+      store.exec({ type: 'removePontoCircuito', componenteId });
       store.exec({ type: 'deleteElements', ids: [componenteId] });
       for (const comando of comandosDoPlano(plano)) store.exec(comando);
       store.exec({ type: 'assignPontoCircuito', circuitoId, ponto: { componenteId: plano.dispositivoId, potenciaVA: ponto.potenciaVA } });
@@ -114,7 +114,7 @@ export function conferirVitrine(p: Project): string[] {
   for (const e of Object.values(p.elements)) {
     if (!isComponent(e) || !/^fam_eletr(ica|oduto)_(tubo|curva)/.test(e.familyId)) continue;
     const dn = e.values?.DN;
-    if (eixoDoTrecho(p, e) === null && resolverComponente(p, e).corpos.length === 0) out.push(`peça ${e.id}: DN ${String(dn)} fora da biblioteca`);
+    if (eixoDoTrecho(p, e) === null && !resolverComponente(p, e).corpos?.length) out.push(`peça ${e.id}: DN ${String(dn)} fora da biblioteca`);
   }
   // Símbolo de parede sobre símbolo de parede (interruptor, tomada, TV, arandela) não se lê.
   const deParede = Object.values(p.elements).filter(isComponent).filter((c) => /^fam_(interruptor|tomada|ponto_tv|luz_arandela)/.test(c.familyId));

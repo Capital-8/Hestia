@@ -396,7 +396,9 @@ function conteudoLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mep
     : view.part === 'hydraulic'
       ? todosEletricos.filter((i) => i.familiaId.startsWith('sistema:'))
       : todosEletricos;
-  const itens = mostrarEletrica ? soEletrica : [];
+  // A planta desenha todo eletroduto com o mesmo traço (o diâmetro vai escrito no trecho): uma linha só, sem uma por DN.
+  const temLinha = soEletrica.some((i) => i.familiaId === 'eletroduto_teto_parede' || i.familiaId === 'eletroduto_piso');
+  const itens = mostrarEletrica ? soEletrica.filter((i) => !temLinha || i.dnMm === undefined) : [];
   const incendio = mostrarIncendio ? incendioTodos.filter((i) => i.placa === undefined) : [];
   const placas = mostrarIncendio ? incendioTodos.filter((i) => i.placa !== undefined) : [];
   const linhas: LinhaLegenda[] = [];

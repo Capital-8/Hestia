@@ -156,6 +156,8 @@ for (const levelId of niveis) {
   }
   const iluminacao: [Id, number][] = [];
   for (const [nome, luzes] of [...grupos].sort((a, b) => a[0].localeCompare(b[0]))) {
+    // Luminárias de teto antes das de parede: a arandela entra pela caixa do teto do próprio ambiente.
+    luzes.sort((a, b) => Number(/arandela/.test(a.familyId)) - Number(/arandela/.test(b.familyId)));
     for (const l of luzes) {
       try {
         const caixa = E.planejarCaixaDeTeto(P(), P().elements[l.id] as Component);

@@ -2,7 +2,7 @@ import { ligacoesDoComponenteNoMundo, type ResolucaoFamilia } from '@hestia/engi
 import type { Component } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import type { StrokeOp } from './types.ts';
-import { faixasDosParalelos, moverLinha, PASSO_PARALELOS_MM } from './planEletrodutoParalelos.ts';
+import { faixasDosParalelos, PASSO_PARALELOS_MM } from './planEletrodutoParalelos.ts';
 
 /*
  * Eletroduto da planta elétrica: uma linha só, de cor própria, que vai de ligação a ligação de cada peça. Como as peças
@@ -166,6 +166,13 @@ const TOQUE_M = 0.03;
 const centroERaio = (b: BordaDeSimbolo): { c: Vec2; r: number } =>
   'r' in b ? { c: { x: b.cx, y: b.cy }, r: b.r } : { c: { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, r: Math.min(b.x1 - b.x0, b.y1 - b.y0) / 2 };
 
+function ateOSegmento(p: Vec2, a: Vec2, b: Vec2): number {
+  const d = { x: b.x - a.x, y: b.y - a.y };
+  const l2 = d.x * d.x + d.y * d.y;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * d.x + (p.y - a.y) * d.y) / l2)) : 0;
+  return dist(p, { x: a.x + d.x * t, y: a.y + d.y * t });
+}
+
 /** Distância da ponta à linha de contorno do símbolo. */
 function ateOContorno(p: Vec2, b: BordaDeSimbolo): number {
   if ('r' in b) return Math.abs(Math.hypot(p.x - b.cx, p.y - b.cy) - b.r);
@@ -177,7 +184,7 @@ function ateOContorno(p: Vec2, b: BordaDeSimbolo): number {
  * Tira o retorno curto que sai de um símbolo e não chega a lugar nenhum (o eletroduto passa um palmo além da caixa e volta por
  * outra cota): em planta é só uma ponta solta. Um trecho que liga dois símbolos, ou que vai longe, fica.
  */
-export function semSobras(linhas: readonly StrokeOp[], bordas: readonly BordaDeSimbolo[]): StrokeOp[] {
+export function semSobras(linhas: readonly StrokeOp[], bordas: readonly BordaDeSimbolo[], ancoras: readonly Vec2[] = []): StrokeOp[] {
   const pontas = linhas.map((s) => [s.pts[0]!, s.pts[s.pts.length - 1]!] as const);
   const pai = linhas.map((_, i) => i);
   const raiz = (i: number): number => (pai[i] === i ? i : (pai[i] = raiz(pai[i]!)));
@@ -194,10 +201,27 @@ export function semSobras(linhas: readonly StrokeOp[], bordas: readonly BordaDeS
   for (const membros of grupos.values()) {
     const tocados = new Set(membros.flatMap((i) => noContorno[i]!));
     if (tocados.size !== 1) continue;
+    // Com chamada apontada para ele, o retorno fica: a chamada não pode apontar para o vazio.
+    if (membros.some((i) => ancoras.some((a) => linhas[i]!.pts.slice(1).some((b, k) => ateOSegmento(a, linhas[i]!.pts[k]!, b) < TOQUE_M)))) continue;
     const { c, r } = centroERaio(bordas[[...tocados][0]!]!);
     if (membros.every((i) => linhas[i]!.pts.every((p) => dist(p, c) <= r + SOBRA_MAX_M))) for (const i of membros) soltos.add(i);
   }
   return linhas.filter((_, i) => !soltos.has(i));
+}
+
+/**
+ * O trecho que ainda saiu inclinado (as duas pontas presas a alturas diferentes) vira reta com um degrau curto na ponta de
+ * longe do quadro: em planta não há eletroduto torto.
+ */
+export function semInclinados(strokes: readonly StrokeOp[]): void {
+  for (const s of strokes) {
+    if (s.role !== PAPEL_ELETRODUTO || s.pts.length !== 2) continue;
+    const [a, b] = [s.pts[0]!, s.pts[1]!];
+    const [dx, dy] = [Math.abs(b.x - a.x), Math.abs(b.y - a.y)];
+    const desvio = Math.min(dx, dy);
+    if (desvio < 1e-6 || desvio > DESVIO_MAX_M || Math.max(dx, dy) < TRECHO_LONGO_M) continue;
+    s.pts = [a, dx >= dy ? { x: b.x, y: a.y } : { x: a.x, y: b.y }, b];
+  }
 }
 
 /** Separa no papel os eletrodutos paralelos; devolve as chamadas com a âncora ainda sobre a sua linha. */
@@ -205,8 +229,8 @@ export function separarParalelos(strokes: StrokeOp[], chamadas: readonly StrokeO
   const dutos = strokes.filter((s) => s.role === PAPEL_ELETRODUTO);
   const escala = dutos.find((s) => s.papel)?.papel?.escala;
   if (escala === undefined) return [...chamadas];
-  const mover = faixasDosParalelos(dutos.map((s) => s.pts), (PASSO_PARALELOS_MM * escala) / 1000);
-  for (const s of dutos) s.pts = moverLinha(s.pts, mover);
+  const { linhas, mover } = faixasDosParalelos(dutos.map((s) => s.pts), (PASSO_PARALELOS_MM * escala) / 1000);
+  dutos.forEach((s, i) => (s.pts = linhas[i]!));
   // A chamada vem do leiaute guardado em cache: a âncora movida vai numa cópia.
   return chamadas.map((c) => (c.role === 'chamada' ? { ...c, pts: [mover(c.pts[0]!), ...c.pts.slice(1)] } : c));
 }
@@ -217,6 +241,7 @@ export function separarParalelos(strokes: StrokeOp[], chamadas: readonly StrokeO
  */
 export function apararEletrodutos(strokes: StrokeOp[], bordas: readonly BordaDeSimbolo[], quadros: readonly CaixaDoQuadro[] = [], chamadas: readonly StrokeOp[] = []): StrokeOp[] {
   alinharQuaseRetos(strokes, quadros);
+  semInclinados(strokes);
   const ajustadas = separarParalelos(strokes, chamadas);
   if (bordas.length === 0 && quadros.length === 0) return ajustadas;
   const out: StrokeOp[] = [];
@@ -235,6 +260,6 @@ export function apararEletrodutos(strokes: StrokeOp[], bordas: readonly BordaDeS
     }
   }
   strokes.length = 0;
-  for (const s of [...out, ...semSobras(dutos, todas)]) strokes.push(s);
+  for (const s of [...out, ...semSobras(dutos, todas, ajustadas.filter((c) => c.role === 'chamada').map((c) => c.pts[0]!))]) strokes.push(s);
   return ajustadas;
 }

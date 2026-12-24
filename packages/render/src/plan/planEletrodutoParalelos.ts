@@ -13,11 +13,11 @@ const TOQUE_M = 0.02;
 
 type Eixo = 'x' | 'y';
 /** Trecho reto: `v` é a coordenada constante (eixo `eixo`), de `u0` a `u1` no outro. */
-interface Reta { eixo: Eixo; v: number; u0: number; u1: number; novo: number }
+interface Reta { eixo: Eixo; v: number; u0: number; u1: number; novo: number; linha: number; trecho: number }
 
 function retasDe(linhas: readonly (readonly Vec2[])[]): Reta[] {
   const out: Reta[] = [];
-  for (const pts of linhas) {
+  for (const [linha, pts] of linhas.entries()) {
     for (let i = 0; i + 1 < pts.length; i++) {
       const [a, b] = [pts[i]!, pts[i + 1]!];
       const [dx, dy] = [Math.abs(b.x - a.x), Math.abs(b.y - a.y)];
@@ -25,7 +25,7 @@ function retasDe(linhas: readonly (readonly Vec2[])[]): Reta[] {
       const eixo: Eixo = dx >= dy ? 'y' : 'x';
       const u = eixo === 'y' ? 'x' : 'y';
       const v = (a[eixo] + b[eixo]) / 2;
-      out.push({ eixo, v, novo: v, u0: Math.min(a[u], b[u]), u1: Math.max(a[u], b[u]) });
+      out.push({ eixo, v, novo: v, u0: Math.min(a[u], b[u]), u1: Math.max(a[u], b[u]), linha, trecho: i });
     }
   }
   return out;
@@ -46,11 +46,18 @@ function repartir(grupo: Reta[], passo: number): void {
   const novos: number[] = [];
   for (const v of niveis) novos.push(novos.length === 0 ? v : Math.max(v, novos[novos.length - 1]! + passo));
   const volta = novos.reduce((s, v, i) => s + v - niveis[i]!, 0) / niveis.length;
-  for (const r of grupo) r.novo = novos[niveis.findLastIndex((n) => n <= r.v + 1e-9)]! - volta;
+  for (const r of grupo) {
+    let i = niveis.length - 1;
+    while (i > 0 && niveis[i]! > r.v + 1e-9) i--;
+    r.novo = novos[i]! - volta;
+  }
 }
 
-/** Calcula as faixas e devolve como mover um ponto que esteja sobre um trecho que saiu do lugar. */
-export function faixasDosParalelos(linhas: readonly (readonly Vec2[])[], passo: number): (p: Vec2) => Vec2 {
+/**
+ * Calcula as faixas. Devolve as linhas já nelas e como mover um ponto de fora (âncora de chamada) junto. Cada ponta segue o
+ * trecho reto da própria linha; a derivação, que não tem trecho naquela direção, segue o tronco em que encosta.
+ */
+export function faixasDosParalelos(linhas: readonly (readonly Vec2[])[], passo: number): { linhas: Vec2[][]; mover: (p: Vec2) => Vec2 } {
   const retas = retasDe(linhas);
   const pai = retas.map((_, i) => i);
   const raiz = (i: number): number => (pai[i] === i ? i : (pai[i] = raiz(pai[i]!)));
@@ -64,21 +71,26 @@ export function faixasDosParalelos(linhas: readonly (readonly Vec2[])[], passo: 
   const grupos = new Map<number, Reta[]>();
   retas.forEach((r, i) => grupos.set(raiz(i), [...(grupos.get(raiz(i)) ?? []), r]));
   for (const g of grupos.values()) repartir(g, passo);
-  const movidas = retas.filter((r) => Math.abs(r.novo - r.v) > 1e-6);
-  return (p) => {
-    const q = { x: p.x, y: p.y };
-    for (const eixo of ['x', 'y'] as const) {
-      const u = eixo === 'y' ? 'x' : 'y';
-      const r = movidas.find((m) => m.eixo === eixo && Math.abs(p[eixo] - m.v) < MESMA_LINHA_M && p[u] >= m.u0 - TOQUE_M && p[u] <= m.u1 + TOQUE_M);
-      if (r) q[eixo] = r.novo;
-    }
-    return q;
+  const movidas = retas.filter((r) => Math.abs(r.novo - r.v) > 1e-6).sort((a, b) => b.u1 - b.u0 - (a.u1 - a.u0));
+  const proprias = new Map(retas.map((r) => [`${r.linha}|${r.trecho}|${r.eixo}`, r]));
+  const doTronco = (p: Vec2, eixo: Eixo): number | undefined => {
+    const u = eixo === 'y' ? 'x' : 'y';
+    return movidas.find((m) => m.eixo === eixo && Math.abs(p[eixo] - m.v) < MESMA_LINHA_M && p[u] >= m.u0 - TOQUE_M && p[u] <= m.u1 + TOQUE_M)?.novo;
   };
+  const mover = (p: Vec2): Vec2 => ({ x: doTronco(p, 'x') ?? p.x, y: doTronco(p, 'y') ?? p.y });
+  const novas = linhas.map((pts, linha) => {
+    const movidos = pts.map((p, i) => {
+      const q = { x: p.x, y: p.y };
+      for (const eixo of ['x', 'y'] as const) q[eixo] = (proprias.get(`${linha}|${i}|${eixo}`) ?? proprias.get(`${linha}|${i - 1}|${eixo}`))?.novo ?? doTronco(p, eixo) ?? p[eixo];
+      return q;
+    });
+    return semDegrau(pts, movidos);
+  });
+  return { linhas: novas, mover };
 }
 
-/** Leva a polilinha para as faixas; os pontos do meio de uma curva acompanham as duas pontas, sem degrau. */
-export function moverLinha(pts: readonly Vec2[], mover: (p: Vec2) => Vec2): Vec2[] {
-  const movidos = pts.map(mover);
+/** Os pontos do meio de uma curva, que não são de trecho reto, acompanham as duas pontas, sem degrau. */
+function semDegrau(pts: readonly Vec2[], movidos: Vec2[]): Vec2[] {
   if (pts.length <= 2) return movidos;
   const n = pts.length - 1;
   const d0 = { x: movidos[0]!.x - pts[0]!.x, y: movidos[0]!.y - pts[0]!.y };

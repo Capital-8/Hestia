@@ -142,16 +142,19 @@ function saida(r: Percurso, x: number, y: number): [number, number] | null {
 
 /**
  * Junta o que na planta se lê como um percurso só: eletrodutos de mesmo conteúdo que correm um sobre o outro, ou que
- * seguem em linha reta através de uma caixa. Assim a mesma chamada não aparece duas vezes lado a lado.
+ * seguem em linha reta através de uma caixa onde não há derivação. Só esses ficam sem chamada própria.
  */
 export function juntarRepetidos<T extends { r: Percurso; chave: string }>(itens: readonly T[], posicaoDoNo: (id: Id) => [number, number] | null): T[] {
+  // Quantos percursos chegam em cada caixa: com três ou mais há derivação, e cada lado diz os seus fios.
+  const grau = new Map<Id, number>();
+  for (const { r } of itens) for (const id of r.nos) grau.set(id, (grau.get(id) ?? 0) + 1);
   const out: T[] = [];
   for (const item of [...itens].sort((a, b) => a.r.trechoIds[0]!.localeCompare(b.r.trechoIds[0]!))) {
     const par = out.find((o) => {
       if (o.chave !== item.chave || comprimentoDoPercurso(o.r) + comprimentoDoPercurso(item.r) > MAX_JUNTO_M) return false;
       if (o.r.segmentos.some((a) => item.r.segmentos.some((b) => sobrepostos(a, b)))) return true;
       return o.r.nos.some((id) => {
-        const q = item.r.nos.includes(id) ? posicaoDoNo(id) : null;
+        const q = item.r.nos.includes(id) && grau.get(id) === 2 ? posicaoDoNo(id) : null;
         if (!q) return false;
         const [a, b] = [saida(o.r, ...q), saida(item.r, ...q)];
         return a !== null && b !== null && a[0] * b[0] + a[1] * b[1] < -0.97;

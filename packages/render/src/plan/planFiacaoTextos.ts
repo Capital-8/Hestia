@@ -49,6 +49,10 @@ export function colocarPonto(ctx: Contexto, ponto: PontoEletrico): void {
   const cy = (s.y0 + s.y1) / 2;
   const formas = [ponto.linhas, ...(ponto.linhas.length > 1 ? [[ponto.linhas.join(' ')]] : [])];
   let melhor = null as { custo: number; caixa: CaixaMm; linhas: string[]; gap: number } | null;
+  // A letra do interruptor fica do lado do ambiente, nunca sobre a parede em que ele está.
+  const naParede = /interruptor/.test(ponto.componente.familyId);
+  const [ox, oy] = [ponto.componente.x * ctx.k, ponto.componente.y * ctx.k];
+  const atras = (c: CaixaMm): number => (naParede && ((c.x0 + c.x1) / 2 - ox) * (cx - ox) + ((c.y0 + c.y1) / 2 - oy) * (cy - oy) < 0 ? 30 : 0);
   for (const gap of [0.4, 1, 1.8, 2.6, 3.5, 6, 9]) {
     for (const [f, linhas] of formas.entries()) {
       const w = Math.max(...linhas.map((l) => larguraDoTexto(l, TEXTO_PONTO_MM))) + 0.3;
@@ -62,7 +66,7 @@ export function colocarPonto(ctx: Contexto, ponto: PontoEletrico): void {
       ];
       for (const [i, [x0, y0]] of lugares.entries()) {
         const caixa = { x0, y0, x1: x0 + w, y1: y0 + h };
-        const custo = ctx.oc.invasaoDaCaixa(caixa) * 100 + gap * 4 + f * 2.5 + i * 0.15 + ctx.oc.paredesSob(caixa) * 3;
+        const custo = ctx.oc.invasaoDaCaixa(caixa) * 100 + gap * 4 + f * 2.5 + i * 0.15 + ctx.oc.paredesSob(caixa) * 3 + atras(caixa);
         if (!melhor || custo < melhor.custo) melhor = { custo, caixa, linhas, gap };
       }
     }

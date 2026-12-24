@@ -7,6 +7,7 @@ import { cotaHorizontal, dnDoEletroduto } from './eletrodutoFacil.ts';
 import { tipoDoNoEletrico } from './redeEletrica.ts';
 import { paredeDoPontoEletrico } from './eletrodutoEmbutido.ts';
 import { calcularCaminhoPelaLaje, caminhoEmbutidoViavel } from './rotaLaje.ts';
+import { penalidadeDeSobreposicao, tracadosDe, tracadosExistentes, type Tracado } from './rotaSobreposta.ts';
 
 /*
  * Ligar circuito ao quadro (ficha M54): planeja, SEM alterar o projeto, os trechos de eletroduto que faltam para cada ponto do
@@ -75,9 +76,11 @@ export interface OpcoesLigacao {
   grupoDoCircuito?: (circuitoId: Id) => string;
   /** Portas já tomadas por outro grupo neste lote (preenchido por `planejarLigacaoDeTodos`). */
   portasUsadas?: Set<string>;
+  /** Trechos já traçados em cada pavimento (do projeto e do lote): a rota nova evita correr por cima deles. */
+  tracados?: Map<Id, Tracado[]>;
 }
 
-const PENALIDADE_DE_COSTAS_M = 2;
+const PENALIDADE_DE_COSTAS_M = 8;
 const UNIDADE: readonly [number, number, number] = [0, 0, 0];
 
 function portasLivres(p: Project, c: Component): PortaDeEletroduto[] {
@@ -149,6 +152,7 @@ function escolherMelhorRota(
   proprias: readonly PortaDeEletroduto[],
   pool: readonly PortaDeEletroduto[],
   cotaM: number,
+  tracados: readonly Tracado[],
 ): CandidatoDeRota | null {
   const pares: Array<{ de: PortaDeEletroduto; para: PortaDeEletroduto }> = [];
   for (const de of proprias) {
@@ -191,10 +195,14 @@ function escolherMelhorRota(
     const [dx, dy] = [b.xyz[0] - a.xyz[0], b.xyz[1] - a.xyz[1]];
     return a.direcao[0] * dx + a.direcao[1] * dy < -0.05 ? PENALIDADE_DE_COSTAS_M : 0;
   };
-  const nota = (c: CandidatoDeRota): number => c.comprimento + 0.2 * c.curvas + deCostas(c.de, c.para) + deCostas(c.para, c.de);
+  const notas = new Map(candidatas.map((c) => [
+    c,
+    c.comprimento + 0.2 * c.curvas + deCostas(c.de, c.para) + deCostas(c.para, c.de)
+      + penalidadeDeSobreposicao(p, levelId, c.pontos, tracados, [c.de.componentId, c.para.componentId]),
+  ]));
   candidatas.sort((x, y) => {
-    const nx = nota(x);
-    const ny = nota(y);
+    const nx = notas.get(x)!;
+    const ny = notas.get(y)!;
     if (Math.abs(nx - ny) > 1e-9) return nx - ny;
     if (Math.abs(x.comprimento - y.comprimento) > 1e-9) return x.comprimento - y.comprimento;
     return x.curvas - y.curvas;
@@ -265,6 +273,8 @@ function planejarComEstado(p: Project, circuitoId: Id, opcoes: OpcoesLigacao, st
   const usadas = opcoes.portasUsadas;
   const nomeDaPorta = (q: PortaDeEletroduto): string => `${q.componentId}/${q.ligacaoId}`;
   if (usadas) estado.pool = estado.pool.filter((q) => !usadas.has(nomeDaPorta(q)));
+  const tracados = opcoes.tracados?.get(quadro.levelId) ?? tracadosExistentes(p, quadro.levelId);
+  opcoes.tracados?.set(quadro.levelId, tracados);
   const primeiro = circuito.pontos.map((pt) => p.elements[pt.componenteId]).find(isComponent);
   plano.dn = dnDoEletroduto(p, primeiro ? noDoPonto(p, primeiro) : undefined, undefined);
   plano.cotaM = cotaHorizontal(p, quadro.levelId);
@@ -296,7 +306,7 @@ function planejarComEstado(p: Project, circuitoId: Id, opcoes: OpcoesLigacao, st
       plano.semLigacao.push({ circuitoId, componenteId: ponto.id, motivo: 'quadro_sem_porta' });
       continue;
     }
-    const melhor = escolherMelhorRota(p, quadro.levelId, proprias, estado.pool, plano.cotaM);
+    const melhor = escolherMelhorRota(p, quadro.levelId, proprias, estado.pool, plano.cotaM, tracados);
     if (!melhor) {
       plano.semLigacao.push({ circuitoId, componenteId: ponto.id, motivo: 'sem_porta_livre' });
       continue;
@@ -314,6 +324,7 @@ function planejarComEstado(p: Project, circuitoId: Id, opcoes: OpcoesLigacao, st
     // A porta usada sai do pool; o nó novo entra ligado, e as portas livres dele (se for caixa) passam a servir aos próximos.
     estado.pool = estado.pool.filter((q) => !(q.componentId === para.componentId && q.ligacaoId === para.ligacaoId));
     usadas?.add(nomeDaPorta(para));
+    tracados.push(...tracadosDe(melhor.pontos));
     estado.ligados.add(no.id);
     if (tipoDoNoEletrico(p, no) === 'caixa') {
       estado.pool.push(...proprias.filter((q) => q.ligacaoId !== de.ligacaoId));
@@ -330,7 +341,7 @@ export function planejarLigacaoDoCircuito(p: Project, circuitoId: Id, opcoes: Op
 /** Planeja todos os circuitos, em ordem de id, compartilhando os trechos entre eles ("Ligar todos os circuitos ao quadro"). */
 export function planejarLigacaoDeTodos(p: Project, opcoes: Pick<OpcoesLigacao, 'grupoDoCircuito'> = {}): PlanoLigacao[] {
   const estado = new Map<string, Estado>();
-  const lote: OpcoesLigacao = { ...opcoes, portasUsadas: new Set() };
+  const lote: OpcoesLigacao = { ...opcoes, portasUsadas: new Set(), tracados: new Map() };
   return Object.values(p.circuitosEletricos ?? {})
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((c) => planejarComEstado(p, c.id, lote, estado));
