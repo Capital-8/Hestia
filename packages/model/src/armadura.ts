@@ -5226,6 +5226,70 @@ function resolveTipo(project: Project, element: Element): ArmaduraTipo | undefin
  * Gera as barras parametrizadas de um elemento estrutural a partir do tipo (`tipo.armadura`). Pura, nunca lança:
  * ausência de tipo/regras/flag `estrutural` (paredes, lajes e pisos) devolve barras vazias + avisos.
  */
+type QuadroDaFormaBarraLocal = {
+  tipo: 'viga' | 'coluna' | 'sapata' | 'laje' | 'piso' | 'escada' | 'estaca';
+  u: [number, number, number];
+  v: [number, number, number];
+};
+
+/** Quadro local (em planta) que orienta a forma desdobrada de cada barra nas vistas do detalhamento. */
+function quadroDaFormaDosBarras(project: Project, element: Element, barras: readonly ArmaduraBarra[]): void {
+  const horizontal = (angulo: number): { u: [number, number, number]; v: [number, number, number] } => {
+    const c = Math.cos(angulo);
+    const s = Math.sin(angulo);
+    return { u: [c, s, 0], v: [-s, c, 0] };
+  };
+  let base: QuadroDaFormaBarraLocal | null = null;
+  if (element.kind === 'column') {
+    base = { tipo: 'coluna', ...horizontal(((element as { rotation?: number }).rotation ?? 0)) };
+  } else if (element.kind === 'beam') {
+    const b = element as unknown as { a: { x: number; y: number }; b: { x: number; y: number } };
+    const dx = b.b.x - b.a.x;
+    const dy = b.b.y - b.a.y;
+    const l = Math.hypot(dx, dy);
+    const u: [number, number, number] = l > 1e-9 ? [dx / l, dy / l, 0] : [1, 0, 0];
+    base = { tipo: 'viga', u, v: [-u[1], u[0], 0] };
+  } else if (element.kind === 'footing') {
+    base = { tipo: 'sapata', ...horizontal(((element as { rotation?: number }).rotation ?? 0)) };
+  } else if (element.kind === 'slab' || element.kind === 'floor') {
+    const graus = element.kind === 'slab' && isSlab(element) ? grausDirecaoLaje(project, element) : 0;
+    const giro = graus > 135 ? graus - 180 : graus > 45 ? graus - 90 : graus;
+    base = { tipo: element.kind === 'slab' ? 'laje' : 'piso', ...horizontal((giro * Math.PI) / 180) };
+  } else if (element.kind === 'stair') {
+    const st = element as unknown as { components?: readonly { kind: string; boundaryLeft?: readonly { a: Vec2; b?: Vec2 }[] }[] };
+    let axis: [number, number, number] = [1, 0, 0];
+    for (const c of st.components ?? []) {
+      if (c.kind !== 'run' || !c.boundaryLeft || c.boundaryLeft.length < 2) continue;
+      const a = c.boundaryLeft[0]!.a;
+      const last = c.boundaryLeft[c.boundaryLeft.length - 1]!;
+      const b = last.b ?? last.a;
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (l > 1e-9) {
+        axis = [(b.x - a.x) / l, (b.y - a.y) / l, 0];
+        break;
+      }
+    }
+    base = { tipo: 'escada', u: axis, v: [-axis[1], axis[0], 0] };
+  } else if (element.kind === 'pile') {
+    base = { tipo: 'estaca', u: [1, 0, 0], v: [0, 1, 0] };
+  }
+  if (!base && element.kind !== 'footing') return;
+  // Arranque da sapata nasce no quadro do pilar associado (a mesma rotação usada para gerar os pontos).
+  let quadroArranque: QuadroDaFormaBarraLocal | null = null;
+  if (element.kind === 'footing') {
+    const colId = (element as { columnId?: string }).columnId;
+    const col = colId ? project.elements[colId] : undefined;
+    if (col && isColumn(col)) {
+      quadroArranque = { tipo: 'sapata', ...horizontal(((col as { rotation?: number }).rotation ?? 0)) };
+    }
+  }
+  for (const b of barras) {
+    const q = element.kind === 'footing' && b.papel === 'arranque' ? (quadroArranque ?? base) : base;
+    if (!q) continue;
+    Object.defineProperty(b, '__quadroForma', { value: q, enumerable: false, configurable: true, writable: false });
+  }
+}
+
 function gerarArmaduraEstruturalDireto(
   project: Project,
   element: Element | null | undefined,
@@ -5340,6 +5404,7 @@ function gerarArmaduraEstruturalDireto(
     return vazio([`Elemento ${id}: falha ao gerar armadura — ${detail}`]);
   }
 
+  quadroDaFormaDosBarras(project, element, sink.barras);
   return { barras: sink.barras, resumo: acumularResumoArmadura(sink.barras), avisos: sink.avisos };
 }
 
