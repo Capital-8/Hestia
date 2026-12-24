@@ -138,11 +138,11 @@ function bornesComFiosDemais(): string[] {
 }
 
 /** Cada pente está sobre vizinhos do mesmo trilho, e a fase de cada dente é a da posição. */
-/** Bornes com mais de um cabo de 10 mm² ou mais (o dente do pente é barra, não cabo). */
-function bornesComDoisCabosGrossos(): string[] {
-  const grossos = new Map<string, number>();
-  for (const l of quadro().ligacoesQuadro ?? []) if (!l.pente && l.secaoMm2 >= 10) for (const id of [l.origem, l.destino]) grossos.set(id, (grossos.get(id) ?? 0) + 1);
-  return [...grossos].filter(([, n]) => n > 1).map(([id]) => id);
+/** Bornes de fase de peça com mais de um fio (o dente do pente é barra, não fio). */
+function bornesDeFaseComDoisFios(): string[] {
+  const usos = new Map<string, number>();
+  for (const l of quadro().ligacoesQuadro ?? []) if (!l.pente && l.tipo === 'fase') for (const id of [l.origem, l.destino]) if (id.startsWith('borne_')) usos.set(id, (usos.get(id) ?? 0) + 1);
+  return [...usos].filter(([, n]) => n > 1).map(([id]) => id);
 }
 
 function fasesForaDoPente(fases: Fases): string[] {
@@ -217,7 +217,7 @@ describe.each(CASOS)('quadro de %i fase(s), %i posições', (fases, modulosDIN, 
     montar(fases, modulosDIN, n);
     expect(erros()).toEqual([]);
     expect(bornesComFiosDemais()).toEqual([]);
-    expect(bornesComDoisCabosGrossos()).toEqual([]);
+    expect(bornesDeFaseComDoisFios()).toEqual([]);
     expect(apertosGrossosDemais()).toEqual([]);
     expect(fasesForaDoPente(fases)).toEqual([]);
     expect(neutrosForaDaBarra()).toEqual([]);
@@ -225,7 +225,7 @@ describe.each(CASOS)('quadro de %i fase(s), %i posições', (fases, modulosDIN, 
     ok(arrumarTrilhos(editor.store, 'qd'));
     expect(erros()).toEqual([]);
     expect(bornesComFiosDemais()).toEqual([]);
-    expect(bornesComDoisCabosGrossos()).toEqual([]);
+    expect(bornesDeFaseComDoisFios()).toEqual([]);
     expect(apertosGrossosDemais()).toEqual([]);
     const c = quadro();
     expect(pentesDasLigacoes(c.ligacoesQuadro!, pontosDoQuadro()).length).toBeGreaterThan(0);
@@ -259,7 +259,7 @@ describe.each(CASOS)('chegada por baixo: quadro de %i fase(s), %i posições', (
     ok(arrumarTrilhos(editor.store, 'qd'));
     expect(erros()).toEqual([]);
     expect(bornesComFiosDemais()).toEqual([]);
-    expect(bornesComDoisCabosGrossos()).toEqual([]);
+    expect(bornesDeFaseComDoisFios()).toEqual([]);
     expect(apertosGrossosDemais()).toEqual([]);
     expect(neutrosForaDaBarra()).toEqual([]);
     expect(fasesForaDoPente(fases)).toEqual([]);
@@ -299,13 +299,13 @@ describe('montagem mexida depois de ligada', () => {
     ok(arrumarTrilhos(editor.store, 'qd'));
     expect(erros()).toEqual([]);
     expect(bornesComFiosDemais()).toEqual([]);
-    expect(bornesComDoisCabosGrossos()).toEqual([]);
+    expect(bornesDeFaseComDoisFios()).toEqual([]);
     expect(fasesForaDoPente(fases)).toEqual([]);
     const primeiro = pentesDasLigacoes(quadro().ligacoesQuadro!, pontosDoQuadro())[0]!;
     ok(removerPeca(editor.store, 'qd', primeiro.modulos[0]!));
     expect(erros().filter((x) => x.startsWith('falta_fio') || x.startsWith('sem_alimentacao'))).toEqual([]);
     expect(bornesComFiosDemais()).toEqual([]);
-    expect(bornesComDoisCabosGrossos()).toEqual([]);
+    expect(bornesDeFaseComDoisFios()).toEqual([]);
   }, 120_000);
 
   it.each([1, 2, 3] as const)('com %i fase(s), um disjuntor posto depois entra no pente com a fase do lugar', (fases) => {
@@ -319,7 +319,7 @@ describe('montagem mexida depois de ligada', () => {
     ok(ligarFaltantes(editor.store, 'qd'));
     expect(erros()).toEqual([]);
     expect(bornesComFiosDemais()).toEqual([]);
-    expect(bornesComDoisCabosGrossos()).toEqual([]);
+    expect(bornesDeFaseComDoisFios()).toEqual([]);
     expect(fasesForaDoPente(fases)).toEqual([]);
   }, 120_000);
 });

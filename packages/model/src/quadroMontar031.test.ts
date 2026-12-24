@@ -70,7 +70,7 @@ function ligarTudo(p: Project, c: Component) {
   for (let volta = 0; volta < 4; volta += 1) {
     const barras = [...(atual.barramentosQuadro ?? []), ...r.barrasPedidas.map((b, i) => ({
       id: `d${volta}${i}`, funcao: b.funcao, terminais: Math.max(4, b.terminais), montagem: 'fundo' as const, lado: 'base' as const,
-      distanciaMm: 110 + 24 * (volta * 3 + i), ...(b.origemDrId !== undefined ? { origemDrId: b.origemDrId } : {}),
+      distanciaMm: 170 + 16 * (volta * 3 + i), ...(b.origemDrId !== undefined ? { origemDrId: b.origemDrId } : {}),
     }))];
     atual = { ...atual, modulos: r.modulos, barramentosQuadro: barras, ligacoesQuadro: r.ligacoes };
     if (r.barrasPedidas.length === 0) break;
