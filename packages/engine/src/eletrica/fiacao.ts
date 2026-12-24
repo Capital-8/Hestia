@@ -276,16 +276,25 @@ function derivar(p: Project): FiacaoDoProjeto {
     // Comandos que acendem luminárias deste circuito.
     const meusComandos = comandos.filter((c) => c.luminariaIds.some((l) => circuitoDoComponente(p.circuitosEletricos ?? {}, l)?.id === circuito.id));
     const comandada = new Set(meusComandos.flatMap((c) => c.luminariaIds));
+    const polos = circuito.tensao >= 300 ? 3 : circuito.tensao >= 200 ? 2 : 1;
+    const temNeutro = polos === 1 || circuito.neutro === true;
+    const acumularFases = (nos: readonly Id[], extra: { comandoId?: Id } = {}): void => {
+      if (polos === 1) {
+        acumular(circuito, secao, 'fase', nos, extra);
+        return;
+      }
+      for (let i = 1; i <= polos; i++) acumular(circuito, secao, 'fase', nos, { ...extra, indice: i });
+    };
 
     for (const ponto of pontos) {
       const classe = classeDoPonto(p, ponto);
       if (classe === 'interruptor') continue;
       const ate = naRede(ponto.id);
       if (ate === null) continue;
-      acumular(circuito, secao, 'neutro', ate);
+      if (temNeutro) acumular(circuito, secao, 'neutro', ate);
       acumular(circuito, secao, 'terra', ate);
       // Fase direta: tudo que não é luminária comandada por interruptor.
-      if (classe !== 'luminaria' || !comandada.has(ponto.id)) acumular(circuito, secao, 'fase', ate);
+      if (classe !== 'luminaria' || !comandada.has(ponto.id)) acumularFases(ate);
     }
 
     for (const cmd of meusComandos) {
@@ -294,7 +303,7 @@ function derivar(p: Project): FiacaoDoProjeto {
       const minhas = cmd.luminariaIds.filter((l) => lampadas.some((x) => x.id === l));
       const primeira = chaves[0]!;
       const ateChave = naRede(primeira);
-      if (ateChave !== null) acumular(circuito, secao, 'fase', ateChave);
+      if (ateChave !== null) acumularFases(ateChave);
       for (let i = 0; i + 1 < chaves.length; i++) {
         const trecho = caminho(chaves[i]!, chaves[i + 1]!);
         if (trecho === null) continue;

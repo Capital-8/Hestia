@@ -157,7 +157,7 @@ export type SheetViewSource =
    * `part` ausente = legenda completa; `'electrical'` só a parte elétrica; `'fire'` só incêndio e sinalização
    * (usado quando a legenda completa não cabe da prancha e é dividida em duas vistas).
    */
-  | { kind: 'mepLegend'; levelId?: Id; planId?: Id; part?: 'electrical' | 'fire' }
+  | { kind: 'mepLegend'; levelId?: Id; planId?: Id; part?: 'electrical' | 'fire' | 'hydraulic' }
   /** Quadro de cargas de um quadro; `quadroId` ausente ou null = quadro virtual "Sem quadro". */
   | { kind: 'loadSchedule'; quadroId?: Id | null }
   /** Tabela MEP: quantitativos elétricos, hidráulicos ou de sinalização (placas por combinação). */

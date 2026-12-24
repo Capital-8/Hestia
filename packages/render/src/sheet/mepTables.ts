@@ -74,7 +74,7 @@ export interface TamanhoTabelaMep {
 }
 
 const tituloDe = (view: SheetViewSource, lang: Lang): string => {
-  if (view.kind === 'mepLegend') return t(lang, 'rn_sheet_legend_electrical');
+  if (view.kind === 'mepLegend') return t(lang, view.part === 'fire' ? 'rn_sheet_legend_fire' : view.part === 'hydraulic' ? 'rn_sheet_legend_hydraulic' : 'rn_sheet_legend_electrical');
   if (view.kind === 'loadSchedule') return t(lang, 'rn_sheet_load_schedule');
   if (view.kind === 'mepTable') return t(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : view.table === 'incendio' ? 'rn_sheet_fire_table' : 'rn_sheet_plate_table');
   if (view.kind === 'preventivoTable') return tituloQuadroEspecificacao(view.equipamento, lang);
@@ -209,10 +209,37 @@ function linhasQuantitativoEletrico(q: QuantitativosEletricos, p: Project, lang:
     // units-ok: seção do condutor em mm² e comprimento em metros (grandezas do projeto)
     add('Projeto', 'Cabo', `${numero(p, c.secaoMm2, c.secaoMm2 % 1 === 0 ? 0 : 1)} mm² ${c.corNome}`, c.condutores, c.comprimentoComSobraM, 'm');
   }
+  const materialHumano = (m: { tipo: string; corrente: number; capacidadeInterrupcaoKa?: number }): { grupo: string; item: string } => {
+    const a = numero(p, m.corrente, 0);
+    const tipo = m.tipo;
+    if (tipo === 'DPS') {
+      const kA = m.capacidadeInterrupcaoKa ?? m.corrente;
+      const sigla = t(lang, 'rn_unif_dps');
+      return { grupo: sigla, item: `${sigla} ${numero(p, kA, kA % 1 === 0 ? 0 : 1)} kA` };
+    }
+    if (tipo === 'DR2P') return { grupo: t(lang, 'rn_mat_group_diferencial'), item: t(lang, 'rn_mat_dr_bipolar', { a }) };
+    if (tipo === 'DR4P') return { grupo: t(lang, 'rn_mat_group_diferencial'), item: t(lang, 'rn_mat_dr_tetrapolar', { a }) };
+    if (tipo === 'CEGO') return { grupo: t(lang, 'rn_mat_group_acessorio'), item: t(lang, 'rn_mat_tampa_cega') };
+    if (tipo === 'TAMPA') return { grupo: t(lang, 'rn_mat_group_acessorio'), item: t(lang, 'rn_mat_tampa') };
+    if (tipo === 'ESPACADOR') return { grupo: t(lang, 'rn_mat_group_acessorio'), item: t(lang, 'rn_mat_espacador') };
+    const item = tipo === 'CAIXA_MOLDADA' ? t(lang, 'rn_mat_caixa_moldada', { a })
+      : tipo === 'GERAL' ? t(lang, 'rn_mat_geral', { a })
+        : tipo === '1P' ? t(lang, 'rn_mat_disjuntor_unipolar', { a })
+          : tipo === '2P' ? t(lang, 'rn_mat_disjuntor_bipolar', { a })
+            : tipo === '3P' ? t(lang, 'rn_mat_disjuntor_tripolar', { a })
+              : tipo === '4P' ? t(lang, 'rn_mat_disjuntor_tetrapolar', { a })
+                : tipo === '1P_N' ? t(lang, 'rn_mat_disjuntor_unipolar_neutro', { a })
+                  : tipo === 'SECCIONADOR' ? t(lang, 'rn_mat_seccionador', { a })
+                    : tipo === 'CONTATOR' ? t(lang, 'rn_mat_contator', { a })
+                      : tipo === 'RELE_IMPULSO' ? t(lang, 'rn_mat_rele_impulso', { a })
+                        : tipo === 'TOMADA_DIN' ? t(lang, 'rn_mat_tomada_din', { a })
+                          : t(lang, 'rn_mat_dispositivo', { a });
+    return { grupo: t(lang, 'rn_mat_group_disjuntor'), item };
+  };
   for (const qm of q.materiaisQuadros ?? []) {
     for (const m of qm.itens) {
-      const diferencial = m.tipo === 'DR2P' || m.tipo === 'DR4P' || m.tipo === 'DPS';
-      add(qm.quadroNome, diferencial ? 'Diferencial' : 'Disjuntor', `${m.tipo} ${numero(p, m.corrente, 0)} A`, m.quantidade, null, null);
+      const { grupo, item } = materialHumano(m);
+      add(qm.quadroNome, grupo, item, m.quantidade, null, null);
     }
   }
   return linhas.filter((l) => l.celulas[3]?.texto !== '0');
@@ -335,6 +362,7 @@ export function tituloLegendaMep(p: Project, view: Extract<SheetViewSource, { ki
 
 function chaveTituloLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang): ChaveTextoRender {
   if (view.part === 'electrical') return 'rn_sheet_legend_electrical';
+  if (view.part === 'hydraulic') return 'rn_sheet_legend_hydraulic';
   if (view.part === 'fire') {
     const todos = itensLegendaIncendioDaVista(p, view.levelId, lang);
     const temIncendio = todos.some((i) => i.placa === undefined);
@@ -353,11 +381,13 @@ function chaveTituloLegenda(p: Project, view: Extract<SheetViewSource, { kind: '
 function conteudoLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang): ConteudoLegenda {
   const todosEletricos = legendaDaVista(p, view.levelId, view.planId);
   const incendioTodos = itensLegendaIncendioDaVista(p, view.levelId, lang);
-  const mostrarEletrica = view.part !== 'fire';
-  const mostrarIncendio = view.part !== 'electrical';
+  const mostrarEletrica = view.part !== 'fire' && view.part !== 'hydraulic';
+  const mostrarIncendio = view.part !== 'electrical' && view.part !== 'hydraulic';
   const soEletrica = view.part === 'electrical'
     ? todosEletricos.filter((i) => !i.familiaId.startsWith('sistema:') && !i.familiaId.startsWith('fam_inc_'))
-    : todosEletricos;
+    : view.part === 'hydraulic'
+      ? todosEletricos.filter((i) => i.familiaId.startsWith('sistema:'))
+      : todosEletricos;
   const itens = mostrarEletrica ? soEletrica : [];
   const incendio = mostrarIncendio ? incendioTodos.filter((i) => i.placa === undefined) : [];
   const placas = mostrarIncendio ? incendioTodos.filter((i) => i.placa !== undefined) : [];

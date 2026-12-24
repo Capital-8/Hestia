@@ -126,7 +126,7 @@ function conferirFolha(p: Project, sheet: Sheet): void {
       expect(cruza(caixas[i]!, caixas[j]!), `${caixas[i]!.rotulo} x ${caixas[j]!.rotulo} em ${sheet.number}`).toBe(false);
     }
   }
-  if (caixas.length > 0) {
+  if (caixas.length > 0 && !sheet.viewports.every((v) => v.view.kind === 'detalhePreventivo')) {
     expect(Math.min(...caixas.map((c) => c.x0))).toBeCloseTo(inner.x0, 6);
     expect(Math.max(...caixas.map((c) => c.y1))).toBeCloseTo(inner.y1, 6);
   }
@@ -145,8 +145,10 @@ describe('item 6: prova do leiaute nos modelos reais, sem as folhas gravadas', (
     const folhas = projectSheets(p);
     expect(folhas.length).toBe(2);
     for (const s of folhas) conferirFolha(p, s);
+    const a101 = folhas.find((s) => s.number === 'A-101')!;
+    expect(a101.viewports.map((v) => v.view.kind)).toEqual(['plan', 'mepLegend', 'mepTable']);
     const a102 = folhas.find((s) => s.number === 'A-102')!;
-    expect(a102.viewports.map((v) => v.view.kind)).toEqual(['mepLegend', 'mepTable', 'tabelaDimensionamentoHidraulico', '3d']);
+    expect(a102.viewports.map((v) => v.view.kind)).toEqual(['tabelaDimensionamentoHidraulico', '3d']);
     const d = buildSheetDrawList(p, a102.id, 'pt')!;
     const textos = d.groups.flatMap((g) => g.texts.map((x) => x.text));
     expect(textos).not.toContain('…');
@@ -156,15 +158,26 @@ describe('item 6: prova do leiaute nos modelos reais, sem as folhas gravadas', (
     const base = migrateProject(JSON.parse(readFileSync(modeloElet, 'utf8'))) as Project;
     const p = regerarFolhasDeInstalacoes({ ...base, sheets: [] }, { prefixo: 'A-1', lang: 'pt' });
     const folhas = projectSheets(p);
-    expect(folhas.length).toBeGreaterThanOrEqual(15);
+    expect(folhas.length).toBeGreaterThanOrEqual(10);
     for (const s of folhas) conferirFolha(p, s);
+    const detalhes = folhas.filter((s) => s.viewports.length > 0 && s.viewports.every((v) => v.view.kind === 'detalhePreventivo'));
+    expect(detalhes.length).toBeLessThanOrEqual(2);
+    expect(detalhes.flatMap((s) => s.viewports)).toHaveLength(7);
+    for (const s of detalhes) {
+      const inner = sheetInnerBox(s);
+      const xs = s.viewports.flatMap((v) => [v.at.x, v.at.x + v.size.w]);
+      const ys = s.viewports.flatMap((v) => [v.at.y - 14, v.at.y + v.size.h]);
+      expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo((inner.x0 + inner.x1) / 2, 5);
+      expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo((inner.y0 + inner.y1) / 2, 5);
+    }
     const a103 = folhas.find((s) => s.number === 'A-103')!;
     const d = buildSheetDrawList(p, a103.id, 'pt')!;
     const textos = d.groups.flatMap((g) => g.texts.map((x) => x.text));
     expect(textos).not.toContain('…');
-    const a106 = folhas.find((s) => s.number === 'A-106')!;
-    expect(a106.viewports[0]!.view.kind).toBe('unifilar');
-    expect(a106.viewports[0]!.size.h).toBeGreaterThan(110);
+    const a106 = folhas.find((s) => s.viewports.some((v) => v.view.kind === 'unifilar' && v.view.quadroId === 'cm_b5f0c6115'))!;
+    const vpU = a106.viewports.find((v) => v.view.kind === 'unifilar')!;
+    expect(vpU.size.h).toBeGreaterThan(110);
+    expect(a106.viewports.some((v) => v.view.kind === 'loadSchedule' && v.view.quadroId === 'cm_b5f0c6115')).toBe(true);
     const d106 = buildSheetDrawList(p, a106.id, 'pt')!;
     const ts = d106.groups.flatMap((g) => g.texts.map((x) => x.text));
     expect(ts.filter((x) => /^DR\s/.test(x)).length).toBe(3);

@@ -1,6 +1,6 @@
 import type { CircuitoEletrico } from './circuitosEletricos.ts';
 import { totalDoCircuito } from './circuitosEletricos.ts';
-import type { Id, Project } from './types.ts';
+import type { Component, Id, Project } from './types.ts';
 import type { CurvaDisjuntor, FaseModulo, ModuloQuadro, TipoModuloQuadro } from './quadroModulos.ts';
 import { capacidadesEfetivasDosTrilhos, dimensoesModuloQuadro, disporModulosQuadro } from './quadroModulos.ts';
 import { calcularEquilibrioFases, configuracaoDeMontagem, dimensoesMontagemDoQuadro, polosOcupados, polosPelaTensao } from './quadroMontagem.ts';
@@ -9,6 +9,7 @@ import { compararNomeEmOrdemNumerica } from './ordemNatural.ts';
 import { CORRENTES_CAIXA_MOLDADA, capacidadeInterrupcaoPadraoKa } from './moduloDinPotenciaDados.ts';
 import { posicaoLivreParaPotencia } from './moduloDinPotenciaMontagem.ts';
 import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
+import { capacidadeDaSecaoA } from './quadroLigacoes.ts';
 
 /*
  * Auto-montagem do quadro de distribuição (ficha elet-quadro-montagem): proposta pura a partir dos circuitos do
@@ -51,6 +52,85 @@ function correnteDoCircuito(p: Project, cir: CircuitoEletrico, tabela: readonly 
   return lista[lista.length - 1] ?? Math.max(16, Math.ceil(ib));
 }
 
+
+const CHAVES_SECAO_ALIMENTACAO = [
+  'secaoAlimentador', 'secaoAlimentadorMm2', 'secaoAlimentacao', 'secaoAlimentacaoMm2', 'bitolaAlimentador', 'bitolaAlimentadorMm2',
+  'bitolaAlimentacao', 'bitolaAlimentacaoMm2', 'alimentadorSecao', 'alimentadorBitola', 'alimentacaoSecao', 'alimentacaoBitola',
+  'secaoMm2', 'bitolaMm2',
+] as const;
+
+/** Seção do condutor de alimentação do quadro (mm²): ligações/fios de entrada ou valores declarados; null sem dado. */
+export function secaoAlimentacaoDoQuadro(_p: Project, componente: Component): number | null {
+  let maior = 0;
+  const considerar = (valor: unknown): void => {
+    if (typeof valor === 'number' && Number.isFinite(valor) && valor > maior) maior = valor;
+  };
+  for (const l of componente.ligacoesQuadro ?? []) {
+    if (!/entrada_geral|alimentador|alimentacao/i.test(`${l.origem} ${l.destino}`)) continue;
+    considerar(l.secaoMm2);
+  }
+  for (const f of componente.fiosQuadro ?? componente.fios ?? []) {
+    if (!/entrada_geral|alimentador|alimentacao/i.test(`${f.de} ${f.para}`)) continue;
+    considerar(f.secaoMm2);
+  }
+  if (maior > 0) return maior;
+  const valores = componente.values ?? {};
+  for (const chave of CHAVES_SECAO_ALIMENTACAO) {
+    const v = valores[chave];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
+    if (typeof v === 'string' && v.trim() !== '') {
+      const n = Number(v.trim().replace(',', '.').replace(/[^0-9.+-]/g, ''));
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  return null;
+}
+
+/** Capacidade (A) do condutor de alimentação pelas tabelas do projeto (ou tabela típica quando a seção não consta). */
+export function capacidadeAlimentacaoDoQuadro(p: Project, componente: Component): number | null {
+  const secao = secaoAlimentacaoDoQuadro(p, componente);
+  if (secao === null) return null;
+  const tabela = tabelasDoProjeto(p).correntePorSecao.filter((l) => Number.isFinite(l.secaoMm2) && Number.isFinite(l.correnteA) && l.secaoMm2 > 0 && l.correnteA > 0);
+  const exata = tabela.find((l) => Math.abs(l.secaoMm2 - secao) < 1e-9);
+  if (exata) return exata.correnteA;
+  const tipica = capacidadeDaSecaoA(secao);
+  if (tipica > 0) return tipica;
+  const menorIgual = tabela.filter((l) => l.secaoMm2 <= secao + 1e-9).sort((a, b) => b.secaoMm2 - a.secaoMm2)[0];
+  return menorIgual?.correnteA ?? null;
+}
+
+/** Escolha do disjuntor geral automático: corrente do quadro <= geral <= capacidade do condutor de alimentação. */
+export function escolherGeralAutomatico(
+  _p: Pick<Project, 'dimensionamentoEletrico'>,
+  correnteQuadroA: number,
+  capacidadeCondutorA: number | null,
+  usarMoldada: boolean,
+  tabelaDisjuntores: readonly number[],
+): { tipo: 'GERAL' | 'CAIXA_MOLDADA'; corrente: number } {
+  const tabela: number[] = [...tabelaDisjuntores].filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+  const moldadas: number[] = [...CORRENTES_CAIXA_MOLDADA].filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+  if (capacidadeCondutorA === null || !Number.isFinite(capacidadeCondutorA) || capacidadeCondutorA <= 0) {
+    if (usarMoldada && correnteQuadroA > 125) {
+      const corrente = moldadas.find((x) => x >= Math.max(correnteQuadroA, 100) - 1e-9) ?? moldadas[moldadas.length - 1] ?? 630;
+      return { tipo: 'CAIXA_MOLDADA', corrente };
+    }
+    const corrente = tabela.find((x) => x >= Math.max(correnteQuadroA, 40) - 1e-9) ?? tabela[tabela.length - 1] ?? 63;
+    return { tipo: 'GERAL', corrente };
+  }
+  const candidatos = [...new Set([...tabela, ...moldadas])].sort((a, b) => a - b);
+  const cabe = candidatos.filter((x) => x <= capacidadeCondutorA + 1e-9);
+  const compativeis = cabe.filter((x) => x >= Math.max(correnteQuadroA, 40) - 1e-9);
+  if (compativeis.length > 0) {
+    const corrente = compativeis[0]!;
+    const ehMoldada = moldadas.includes(corrente) && !tabela.includes(corrente);
+    const tipo = usarMoldada && correnteQuadroA > 125 ? 'CAIXA_MOLDADA' : ehMoldada ? 'CAIXA_MOLDADA' : 'GERAL';
+    return { tipo, corrente };
+  }
+  // Carga acima da capacidade do condutor: não há disjuntor que cumpra as duas pontas; mantém o maior que o condutor suporta.
+  const maior = cabe[cabe.length - 1] ?? tabela[0] ?? 40;
+  return { tipo: moldadas.includes(maior) && !tabela.includes(maior) ? 'CAIXA_MOLDADA' : 'GERAL', corrente: maior };
+}
+
 function circuitoEhTomadaOuMolhado(cir: CircuitoEletrico): boolean {
   if (cir.tipo === 'tomadas_uso_geral' || cir.tipo === 'tomadas_uso_especifico') return true;
   const nome = cir.nome.toLowerCase();
@@ -85,18 +165,17 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
   const correnteTotalCalculada = ibGeral;
   const trifasico = tensaoGeral >= 300 || (circuitos.length > 0 && circuitos.every((c) => c.tensao >= 300));
   const bifasico = circuitos.some((c) => polosPelaTensao(c.tensao) >= 2) || tensaoGeral >= 200;
-  if (usarMoldada && correnteTotalCalculada > 125) {
-    const correnteMoldada = [...CORRENTES_CAIXA_MOLDADA].find((x) => x >= Math.max(correnteTotalCalculada, 100) - 1e-9)
-      ?? CORRENTES_CAIXA_MOLDADA[CORRENTES_CAIXA_MOLDADA.length - 1] ?? 630;
+  const capacidadeAlimentador = capacidadeAlimentacaoDoQuadro(p, componente);
+  const geralAuto = escolherGeralAutomatico(p, correnteTotalCalculada, capacidadeAlimentador, usarMoldada, tabela);
+  if (geralAuto.tipo === 'CAIXA_MOLDADA') {
     const polosGeral = trifasico ? 4 : bifasico ? 3 : 2;
     modulos.push({
-      id: novoId(), tipo: 'CAIXA_MOLDADA', polos: polosGeral, corrente: correnteMoldada, curva: 'C', ligado: true,
-      fase: 'R', rotulo: 'Geral', capacidadeInterrupcaoKa: capacidadeInterrupcaoPadraoKa('CAIXA_MOLDADA', correnteMoldada),
+      id: novoId(), tipo: 'CAIXA_MOLDADA', polos: polosGeral, corrente: geralAuto.corrente, curva: 'C', ligado: true,
+      fase: 'R', rotulo: 'Geral', capacidadeInterrupcaoKa: capacidadeInterrupcaoPadraoKa('CAIXA_MOLDADA', geralAuto.corrente),
     });
   } else {
-    const correnteGeral = [...tabela].filter((x) => x > 0).sort((a, b) => a - b).find((x) => x >= Math.max(ibGeral, 40) - 1e-9) ?? [...tabela].sort((a, b) => b - a)[0] ?? 63;
     const polosGeral = trifasico ? 4 : 3;
-    modulos.push({ id: novoId(), tipo: 'GERAL', polos: polosGeral, corrente: correnteGeral, curva: 'C', ligado: true, fase: 'R', rotulo: 'Geral' });
+    modulos.push({ id: novoId(), tipo: 'GERAL', polos: polosGeral, corrente: geralAuto.corrente, curva: 'C', ligado: true, fase: 'R', rotulo: 'Geral' });
   }
 
   // DPS de 2 polos (proteção de entrada) quando há circuitos.
