@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   armaduraEfetiva,
   findPileType,
+  lajeTemArmaduraApoio,
   pileTypeMap,
   type ArmaduraBarra,
   type ArmaduraDef,
@@ -165,6 +166,7 @@ function tipoDoElemento(project: Project, element: { kind: string; typeId: strin
 function tipoTemArmadura(project: Project, element: { kind: string; armadura?: ArmaduraDef[]; recobrimentoMm?: number }, tipo: { estrutural?: boolean; armadura?: ArmaduraDef[]; shape?: string; piles?: Array<{ pileTypeId: string }> }): boolean {
   const regras = armaduraEfetiva(element as unknown as ArmaduraElemento, tipo as ArmaduraTipo);
   if (Array.isArray(regras) && regras.length > 0) return true;
+  if (element.kind === 'slab' && lajeTemArmaduraApoio(element)) return true;
   if (element.kind !== 'footing') return false;
   const ft = tipo as Partial<FootingType>;
   if (ft.shape !== 'blocoEstaca') return false;

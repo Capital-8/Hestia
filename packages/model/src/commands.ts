@@ -2,6 +2,7 @@
 import { acompanharBorda, direcaoComReserva, direcaoNaCopia, issueDirecaoArmadura, soltarLajesDeVigas } from './direcaoLaje.ts';
 import { applyTransform, type Transform, type Vec2 } from '@hestia/geom';
 import { validarNegativasApoio } from './vigaApoios.ts';
+import { validarCamposArmaduraApoioLaje } from './lajeArmaduraApoio.ts';
 import {
   isCeiling,
   isFloor,
@@ -567,6 +568,15 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
               vigasCopiadas?.has(vigaId) ? idMap[vigaId] : undefined,
             );
           }
+          if (s.armadurasApoio) {
+            copia.armadurasApoio = s.armadurasApoio
+              .map((a) => {
+                if (a.vigaId === undefined) return { ...a };
+                const novaViga = vigasCopiadas?.has(a.vigaId) ? idMap[a.vigaId] : undefined;
+                return novaViga ? { ...a, vigaId: novaViga } : null;
+              })
+              .filter((a): a is NonNullable<typeof a> => a !== null);
+          }
           if (s.grupoLancamento !== undefined && grupoDeCopia) copia.grupoLancamento = grupoDeCopia(s.grupoLancamento, nid);
           if (copia.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(copia.grupoLancamento);
           return copia;
@@ -847,6 +857,10 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'addSlab': {
       if (c.slab.boundary.length < 3) throw new Error(t(lang, 'md_cmd_slab_min_points'));
       if (!p.slabTypes[c.slab.typeId]) throw new Error(t(lang, 'md_cmd_slab_type_missing'));
+      {
+        const erro = validarCamposArmaduraApoioLaje(c.slab as { armadurasApoio?: unknown; armaduraBalanco?: unknown });
+        if (erro) throw new Error(erro);
+      }
       p.elements[c.slab.id] = { ...c.slab, order: p.nextOrder++ };
       if (c.slab.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(c.slab.grupoLancamento);
       break;
@@ -979,6 +993,10 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
         if (erro) throw new Error(erro);
       }
       if ('armaduraPosicoes' in c.patch) validarArmaduraPosicoes((c.patch as { armaduraPosicoes?: unknown }).armaduraPosicoes, 'elemento');
+      {
+        const erroApoio = validarCamposArmaduraApoioLaje(c.patch as { armadurasApoio?: unknown; armaduraBalanco?: unknown });
+        if (erroApoio) throw new Error(erroApoio);
+      }
       if ('direcaoArmadura' in c.patch) {
         const erro = issueDirecaoArmadura(c.patch.direcaoArmadura);
         if (erro) throw new Error(erro);

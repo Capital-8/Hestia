@@ -37,6 +37,8 @@ function montarLaje(
   delete limpo.grupoLancamento;
   delete limpo.apoiosBorda;
   delete limpo.balanco;
+  delete limpo.armadurasApoio;
+  delete limpo.armaduraBalanco;
   delete limpo.marca;
   delete limpo.marcaFixa;
   delete limpo.grupoContorno;
@@ -440,6 +442,8 @@ export function applyLajePaineisCommand(p: Project, c: ComandoDividirLaje, lang:
   delete limpo.apoiosBorda;
   delete limpo.balanco;
   const origemGrupo = { boundary: baseTemplate.boundary, holes: baseTemplate.holes };
+  delete limpo.armadurasApoio;
+  delete limpo.armaduraBalanco;
   const ordens = ids.map(() => p.nextOrder++);
   marcarPaineis(p, panels, limpo, ids, baseId, (panel, id, i, marca, mark, marcaFixa) => {
     p.elements[id] = montarLaje(limpo, panel, id, ordens[i]!, grupo, marca, mark, marcaFixa, origemGrupo);

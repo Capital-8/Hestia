@@ -74,6 +74,7 @@ export * from './slab.ts';
 export * from './lajePaineis.ts';
 export * from './lajePaineisCommands.ts';
 export * from './lajePaineisAcompanhamento.ts';
+export * from './lajeArmaduraApoio.ts';
 export * from './direcaoLaje.ts';
 export * from './ceiling.ts';
 export * from './roof.ts';
