@@ -99,6 +99,14 @@ const LAYERS: Record<HatchKind, () => HatchLayer[]> = {
   timberEnd: () => ownLayer('timberEnd', [own(45, 2.4), own(135, 2.4)]),
   horizontal: () => ownLayer('horizontal', [own(0, 1)]),
   vertical: () => ownLayer('vertical', [own(90, 1)]),
+  // Juntas ortogonais alinhadas ao mundo (grade de piso): retas a 0° e 90°, passo = largura × altura da peça.
+  tileGrid: () => ownLayer('tileGrid', [own(0, 1), own(90, 1)]),
+  // Réguas/deck: linhas contínuas no comprimento e juntas de topo em fiadas alternadas (meia régua de defasagem).
+  planks: () => ownLayer('planks', [
+    own(0, 1),
+    own(90, 4, { on: 1, off: 1 }),
+    own(90, 4, { on: 1, off: 1, shift: -2, phase: 1 }),
+  ]),
   fill: () => ownLayer('fill', [own(45, 1.5, { on: 2, off: 2 }), own(135, 1.5, { on: 2, off: 2, phase: 2 })]),
   grass: () => ownLayer('grass', [
     own(65, 2.4, { on: 0.55, off: 2.45 }),
@@ -133,6 +141,10 @@ function escalaDoTamanho(kind: HatchKind, t: TamanhoPeca | undefined): EscalaPad
     // Régua horizontal: as linhas correm em x (comprimento) e repetem em y na largura da peça.
     case 'horizontal': return { kx: A, ky: L };
     case 'vertical': return { kx: L, ky: A };
+    // Grade: passo x = largura, passo y = altura (peça alinhada ao ambiente).
+    case 'tileGrid': return { kx: L, ky: A };
+    // Réguas: comprimento nativo 4 vira a altura pedida (comprimento da régua) e a largura é a largura entre réguas.
+    case 'planks': return { kx: A / 4, ky: L };
     // Fiadas: célula nativa 3×1,5 passos (comprimento × altura da fiada), com juntas alternadas.
     case 'exposedBrick': return { kx: L / 3, ky: A / 1.5 };
     case 'cmu': return { kx: L / 3, ky: A / 3 };

@@ -129,6 +129,31 @@ const DESENHOS: Array<[string, DesenhoSimbolo]> = [
     ...circulo(0, 0, 3.5),
     ...circulo(0, 0, 2.5),
   ], 'centro'),
+  desenho('fam_luz_pendente', 'Pendente cúpula', [
+    ...circulo(0, 0, 2.4),
+    linha(0, 0, 0, 3),
+    linha(-1.2, 3, 1.2, 3),
+  ], 'centro'),
+  desenho('fam_luz_painel_led', 'Painel LED', [
+    contorno([[-2.6, -2.6], [2.6, -2.6], [2.6, 2.6], [-2.6, 2.6]]),
+    linha(-1.8, -1.8, 1.8, 1.8),
+    linha(-1.8, 1.8, 1.8, -1.8),
+  ], 'centro'),
+  desenho('fam_luz_arandela', 'Arandela de parede', [
+    ...encostoParede(),
+    contorno([[-1.5, 2.0], [1.5, 2.0], [0.9, 3.5], [-0.9, 3.5]]),
+    linha(0, 0.8, 0, 2.0),
+    linha(-1.5, 2.0, 1.5, 2.0),
+  ], 'fundo-centro'),
+  desenho('fam_luz_fita_led', 'Fita LED', [
+    linha(-3, 0, 3, 0),
+    linha(-3, 0.8, 3, 0.8),
+  ], 'centro'),
+  desenho('fam_luz_lustre', 'Lustre', [
+    ...circulo(0, 0, 1.6),
+    linha(-2.4, 0, 2.4, 0),
+    linha(0, -2.4, 0, 2.4),
+  ], 'centro'),
   pontoDados(),
   pontoTelefone(),
 

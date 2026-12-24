@@ -82,6 +82,19 @@ export function trechosDe(pav: PavimentoPlano, vaoEscada?: Ret): Trecho[] {
   const xs = unicos(rets.flatMap((r) => [r.x0, r.x1]));
   const ys = unicos(rets.flatMap((r) => [r.y0, r.y1]));
   const abertas = new Set(pav.ligacoes.filter((l) => l.tipo === 'aberta').flatMap((l) => [`${l.a}|${l.b}`, `${l.b}|${l.a}`]));
+  // Varanda com dono: a ligação que a abre para um cômodo interno diz de que suíte ou sala ela é.
+  const donosDasVarandas = new Map<string, string>();
+  const porChave = new Map(comodos.map((c) => [c.chave, c] as const));
+  for (const l of pav.ligacoes) {
+    const a = porChave.get(l.a);
+    const b = porChave.get(l.b);
+    if (!a || !b) continue;
+    const aAberto = a.uso === 'varanda';
+    const bAberto = b.uso === 'varanda';
+    if (aAberto === bAberto) continue;
+    if (aAberto && b.uso !== 'garagem') donosDasVarandas.set(a.chave, b.chave);
+    if (bAberto && a.uso !== 'garagem') donosDasVarandas.set(b.chave, a.chave);
+  }
 
   interface Atomo {
     h: boolean;
@@ -95,9 +108,22 @@ export function trechosDe(pav: PavimentoPlano, vaoEscada?: Ret): Trecho[] {
   const classificar = (p: Comodo | undefined, q: Comodo | undefined): Trecho['tipo'] | null => {
     if (p === q) return null;
     if (!p || !q) return ehAberto((p ?? q)!.uso) ? 'aberta' : 'externa';
-    if (ehAberto(p.uso) && ehAberto(q.uso)) return 'aberta';
+    const pAberto = ehAberto(p.uso);
+    const qAberto = ehAberto(q.uso);
+    if (pAberto && qAberto) {
+      // Varandas de suítes diferentes não se comunicam: levam parede divisória.
+      if (p.uso === 'varanda' && q.uso === 'varanda') {
+        const donoP = donosDasVarandas.get(p.chave);
+        const donoQ = donosDasVarandas.get(q.chave);
+        if (donoP !== undefined && donoQ !== undefined && donoP !== donoQ) return 'externa';
+      }
+      return 'aberta';
+    }
+    // Limite entre ambiente interno e varanda, sacada ou área externa nunca fica aberto: é parede, com porta ou
+    // janela quando houver ligação prevista.
+    if (pAberto || qAberto) return 'externa';
     if (abertas.has(`${p.chave}|${q.chave}`)) return 'aberta';
-    return ehAberto(p.uso) || ehAberto(q.uso) ? 'externa' : 'interna';
+    return 'interna';
   };
   // Escada solta entre o hall e a sala ganha parede do lado da sala: ela encosta ali, e o sofá do outro lado também.
   const fechaEscada = (p: Comodo | undefined, q: Comodo | undefined, x: number, y: number): boolean => {
@@ -170,10 +196,12 @@ interface Ocupado {
   ate: number;
 }
 
-/** Maior vão livre de um trecho, descontados os cantos e o que já foi ocupado. */
-function livre(t: Trecho, ocupados: ReadonlyMap<string, Ocupado[]>): { de: number; ate: number } {
+/** Maior vão livre de um trecho, descontados os cantos e o que já foi ocupado (mais `extra`, se houver). */
+function livre(t: Trecho, ocupados: ReadonlyMap<string, Ocupado[]>, extra?: ReadonlyMap<string, Ocupado[]>): { de: number; ate: number } {
   const L = comprimento(t);
-  const usados = [...(ocupados.get(t.chave) ?? [])].sort((a, b) => a.de - b.de);
+  const lista = ocupados.get(t.chave);
+  const outros = extra?.get(t.chave);
+  const usados = (outros ? [...(lista ?? []), ...outros] : [...(lista ?? [])]).sort((a, b) => a.de - b.de);
   let melhor = { de: 0, ate: 0 };
   let cursor = FOLGA_CANTO;
   for (const o of [...usados, { de: L - FOLGA_CANTO, ate: L }]) {
@@ -288,8 +316,6 @@ function colocarPortas(pav: PavimentoPlano, trechos: readonly Trecho[], ligacoes
   // Portas mantêm um passo da escada; as janelas só a parede encostada (abaixo).
   const daEscada = new Map<string, Ocupado[]>();
   if (vaoEscada) bloquearPelaEscada(trechos, vaoEscada, daEscada);
-  const comEscada = (): Map<string, Ocupado[]> =>
-    new Map(trechos.map((t) => [t.chave, [...(ocupados.get(t.chave) ?? []), ...(daEscada.get(t.chave) ?? [])]] as const));
 
   const frente = Math.min(...pav.comodos.flatMap((c) => c.rets.map((r) => r.y0)));
   const fundos = Math.max(...pav.comodos.flatMap((c) => c.rets.map((r) => r.y1)));
@@ -313,7 +339,7 @@ function colocarPortas(pav: PavimentoPlano, trechos: readonly Trecho[], ligacoes
     const candidatos = trechos
       .filter((t) => t.tipo !== 'aberta' && ((t.entre[0] === l.a && t.entre[1] === l.b) || (t.entre[0] === l.b && t.entre[1] === l.a)))
       .map((t) => {
-        const vao = livre(t, comEscada());
+        const vao = livre(t, ocupados, daEscada);
         const sentido = sentidoDaFolha(pav.comodos, t, l.a);
         // Cantos alcançáveis: parede perpendicular na ponta e o vão livre chegando até ela.
         return {
@@ -364,6 +390,16 @@ function colocarPortas(pav: PavimentoPlano, trechos: readonly Trecho[], ligacoes
 export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavimento {
   const trechos = trechosDe(pav, vaoEscada);
   const usoDe = new Map(pav.comodos.map((c) => [c.chave, c.uso] as const));
+  // Sem parede comum no tamanho mínimo a porta não cabe em ordem nenhuma: dispensa o resto da geometria.
+  for (const l of pav.ligacoes) {
+    const comum = (t: Trecho): boolean => (t.entre[0] === l.a && t.entre[1] === l.b) || (t.entre[0] === l.b && t.entre[1] === l.a);
+    const tipo = l.tipo;
+    if (tipo === 'aberta') {
+      if (l.b !== 'exterior' && !trechos.some((t) => comprimento(t) >= 0.6 && comum(t))) return { trechos, portas: [], janelas: [], falhas: [l] };
+    } else if (!l.opcional && !trechos.some((t) => t.tipo !== 'aberta' && comprimento(t) >= LARGURA_PORTA[tipo] && comum(t))) {
+      return { trechos, portas: [], janelas: [], falhas: [l] };
+    }
+  }
   let postas = colocarPortas(pav, trechos, pav.ligacoes, vaoEscada);
   // Folhas que se chocam: a porta prejudicada escolhe primeiro e a outra se acomoda.
   let ordem = pav.ligacoes;
@@ -374,6 +410,8 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
     if (outra.falhas.length <= postas.falhas.length && outra.choques.length < postas.choques.length) postas = outra;
   }
   const { ocupados, portas, falhas } = postas;
+  // Planta com porta que não coube é descartada antes de abrir janelas.
+  if (falhas.length > 0) return { trechos, portas, janelas: [], falhas };
 
   // A escada não passa na frente de janela: o trecho de parede encostado nela fica cego.
   if (vaoEscada) bloquearJanelasNaEscada(trechos, vaoEscada, ocupados);

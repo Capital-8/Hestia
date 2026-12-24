@@ -83,11 +83,17 @@ export class OrbitCamera {
   private viewHeightPx = 600;
   private aspect = 1;
   private anim: Tween | null = null;
+  private _configurada = false;
 
   constructor() {
     this.perspective.up.set(0, 0, 1);
     this.orthographic.up.set(0, 0, 1);
-    this.apply();
+    this.aplicarCamera();
+  }
+
+  /** A câmera foi configurada/desenhada alguma vez? Sem isso a cena headless não aplica LOD pela câmera padrão. */
+  get configurada(): boolean {
+    return this._configurada;
   }
 
   /** Câmera ativa (perspectiva ou ortogonal): é a que o renderizador e a seleção usam. */
@@ -150,6 +156,7 @@ export class OrbitCamera {
   }
 
   setAspect(w: number, h: number): void {
+    this._configurada = true;
     this.aspect = Math.max(1e-3, w / Math.max(1, h));
     this.viewHeightPx = Math.max(1, h);
     this.perspective.aspect = this.aspect;
@@ -168,6 +175,19 @@ export class OrbitCamera {
   }
 
   apply(): void {
+    this._configurada = true;
+    this.aplicarCamera();
+  }
+
+  /**
+   * Reaplica a câmera (ex.: recorte depois de mudar o raio da cena) sem contar como configuração: na cena sem tela
+   * (render e exportação) ela continua sem câmera de verdade e o LOD simples fica desligado.
+   */
+  reaplicar(): void {
+    this.aplicarCamera();
+  }
+
+  private aplicarCamera(): void {
     const pos = this.eye();
     for (const c of [this.perspective, this.orthographic]) {
       c.position.copy(pos);

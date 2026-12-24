@@ -1,4 +1,5 @@
 import {
+  compararNomeEmOrdemNumerica,
   familiaDaBiblioteca,
   isComponent,
   materiaisDosQuadrosDoProjeto,
@@ -296,7 +297,7 @@ export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletri
   const quadros: QuadroQuantitativo[] = listarQuadros(p).map((q) => ({ id: q.id, nome: q.nome, posicoes: posicoesDoQuadro(p, q.componente) ?? null }));
 
   const circuitos = Object.values(p.circuitosEletricos ?? {})
-    .sort((x, y) => x.nome.localeCompare(y.nome) || (x.id < y.id ? -1 : 1))
+    .sort((x, y) => compararNomeEmOrdemNumerica(x.nome, y.nome) || (x.id < y.id ? -1 : 1))
     .map((c) => quantitativosDoCircuito(p, c, quadros));
 
   const materiaisQuadros = materiaisDosQuadrosDoProjeto(p);

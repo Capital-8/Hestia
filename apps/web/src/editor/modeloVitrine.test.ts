@@ -79,6 +79,13 @@ describe('modelo Casa vitrine', () => {
     expect(escolherMaisNova(emb, { v: c, appVersao: '1.0.0' }, '1.0.0')?.name).toBe('Cache');
   });
 
+  it('o modelo embutido ganha do baixado antigo (revisão 2 da 0.2.9), mesmo gravado por esta versão do app', async () => {
+    expect(validarModelo(OFICIAL)!.revisao).toBeGreaterThanOrEqual(3);
+    const d = deps({ remoto: comRevisao(2, 'Antiga do GitHub') });
+    expect(await atualizarModeloVitrine(d)).toBe(true);
+    expect((await carregarModeloVitrine(d)).name).toBe(JSON.parse(OFICIAL).name);
+  });
+
   it('cache corrompido ou incompatível é ignorado', async () => {
     for (const v of ['{x', entrada('{x'), entrada(JSON.stringify({ ...JSON.parse(OFICIAL), schemaVersion: SCHEMA_VERSION + 5 }))]) {
       expect((await carregarModeloVitrine(deps({ cache: { v } }))).name).toBe(JSON.parse(OFICIAL).name);

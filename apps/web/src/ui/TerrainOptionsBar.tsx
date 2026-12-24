@@ -154,7 +154,7 @@ export function RegiaoOpcoes({ tool, onChange }: { tool: TerrainRegionTool; onCh
 /** Barra de opções da Topografia, do Editar terreno e da Região de terreno: lê a ferramenta ativa do editor. */
 export function TerrainOptionsBar({ tool }: { tool: 'terrain' | 'terrainEdit' | 'terrainRegion' }): ReactElement | null {
   // O estado vive na ferramenta (fora do React): `previewTick` e o `force` refazem a leitura depois de cada gesto ou de cada campo.
-  useUi((s) => s.previewTick);
+  useUi((s) => (s.tool === tool ? s.previewTick : 0));
   const [, force] = useReducer((n: number) => n + 1, 0);
   const topografia = tool === 'terrain' ? topografiaAtiva(editor) : null;
   const edicao = tool === 'terrainEdit' ? editorDeTerreno(editor) : null;

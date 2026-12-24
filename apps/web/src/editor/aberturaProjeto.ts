@@ -64,7 +64,7 @@ function agendarOcioso(f: () => void, atrasoMs: number): () => void {
 const preparo = new PreparoProjeto({
   agendar: agendarOcioso,
   agora: () => performance.now(),
-  usuarioAtivo: (janelaMs) => usuarioEmGesto(janelaMs) || ocupadoComFerramenta(),
+  usuarioAtivo: (janelaMs) => usuarioEmGesto(janelaMs) || ocupadoComFerramenta() || useUi.getState().view === 'sheet',
   ociosoParaPesadasMs: 1500,
   intervaloPesadasMs: 300,
   aoProgresso: (p) => {
@@ -117,21 +117,21 @@ export function tarefasDoPreparo(p: Project, ativo: Id): TarefaPreparo[] {
     // (`FluxoEdicao.abrir`); a tarefa espera o nível ficar pronto e conta no progresso.
     tarefas.push({ id: `nivel:${id}`, grupo: 'nivel', prioridade: dist(id), executar: () => aguardar(() => editor.fluxo.nivelPronto(id) !== null || editor.project !== p) });
   }
-  for (const id of ids) {
-    if (id === ativo) continue;
-    // Em projetos muito grandes (>4000 elementos), aquece apenas os vizinhos imediatos para poupar RAM.
-    if (muitoGrande && dist(id) > 1) continue;
-    tarefas.push({
-      id: `planta:${id}`,
-      grupo: 'planta',
-      prioridade: 100 + dist(id),
-      pesada: true,
-      executar: () => {
-        if (editor.project !== p) return;
-        const st = useUi.getState();
-        aquecerPlanta(p, id, editor.store.version, (n) => editor.resolved(n, false), { showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection });
-      },
-    });
+  if (!muitoGrande) {
+    for (const id of ids) {
+      if (id === ativo) continue;
+      tarefas.push({
+        id: `planta:${id}`,
+        grupo: 'planta',
+        prioridade: 100 + dist(id),
+        pesada: true,
+        executar: () => {
+          if (editor.project !== p) return;
+          const st = useUi.getState();
+          aquecerPlanta(p, id, editor.store.version, (n) => editor.resolved(n, false), { showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection });
+        },
+      });
+    }
   }
   const vistasPreparo = muitoGrande ? p.views.slice(0, 2) : p.views;
   for (const v of vistasPreparo) {

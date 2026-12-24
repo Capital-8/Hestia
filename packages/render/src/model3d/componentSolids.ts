@@ -19,6 +19,7 @@ import {
   type MalhasBase,
   type RegistroComponente,
 } from './componentSolidsBase.ts';
+import { familiaElegivelLod } from './lodComponentes3d.ts';
 
 export {
   MATERIAIS_DE_COMPONENTE,
@@ -79,8 +80,12 @@ type ItemBuild =
     id: Id;
     tipo: 'proxy';
     cat: GraphicsCategory;
-    materialId: Id;
-    proxy: { positions: number[]; normals: number[]; base: BaseDeArestasLote };
+    grupos: Array<{
+      materialId: Id;
+      positions: number[];
+      normals: number[];
+      base: BaseDeArestasLote;
+    }>;
     matriz: Float64Array;
     inverte: boolean;
   };
@@ -115,16 +120,19 @@ export function buildComponentSolids(p: Project, levelId: Id, opcoes?: OpcoesCom
       const cat = categoriaDoElemento(c, p);
       if (!cat) continue;
       const res = resolverComponente(p, c);
-      if (comLod?.has(c.id)) {
+      const elegivelLod = familiaElegivelLod(p.componentFamilies?.[c.familyId], c.familyId);
+      if (comLod?.has(c.id) && elegivelLod) {
         const dados = dadosLocais(p, c, res);
+        // Na tela o difusor da versão simples usa o mesmo material da detalhada: a peça não muda ao afastar a câmera.
         const proxy = proxyLocal(dados);
         if (proxy && dados.materialPrincipal !== null) {
-          const materialId = dados.materialPrincipal;
-          const acc = acumular(materialId, cat);
-          if (acc.comUv === null) acc.comUv = false;
-          acc.nV += proxy.positions.length / 3;
+          for (const grupo of proxy.grupos) {
+            const acc = acumular(grupo.materialId, cat);
+            if (acc.comUv === null) acc.comUv = false;
+            acc.nV += grupo.positions.length / 3;
+          }
           const matriz = Float64Array.from(matrizDoComponente({ ...c, z: levelElevation(p, c.levelId) + c.z }));
-          itens.push({ id: c.id, tipo: 'proxy', cat, materialId, proxy, matriz, inverte: c.mirrored });
+          itens.push({ id: c.id, tipo: 'proxy', cat, grupos: proxy.grupos, matriz, inverte: c.mirrored });
           continue;
         }
       }
@@ -161,13 +169,15 @@ export function buildComponentSolids(p: Project, levelId: Id, opcoes?: OpcoesCom
     }
     for (const item of itens) {
       if (item.tipo === 'proxy') {
-        const lote = prontos.get(`${item.materialId}\u0000${item.cat}`);
-        if (!lote) continue;
-        const inicio = lote.cursor;
-        escreverProxy(lote, item.proxy.positions, item.proxy.normals, item.matriz, item.inverte);
-        if (lote.cursor > inicio) {
-          lote.ids.push({ id: item.id, start: inicio, count: lote.cursor - inicio });
-          lote.arestasBase.push({ base: item.proxy.base, matriz: item.matriz });
+        for (const grupo of item.grupos) {
+          const lote = prontos.get(`${grupo.materialId}\u0000${item.cat}`);
+          if (!lote) continue;
+          const inicio = lote.cursor;
+          escreverProxy(lote, grupo.positions, grupo.normals, item.matriz, item.inverte);
+          if (lote.cursor > inicio) {
+            lote.ids.push({ id: item.id, start: inicio, count: lote.cursor - inicio });
+            lote.arestasBase.push({ base: grupo.base, matriz: item.matriz });
+          }
         }
         continue;
       }

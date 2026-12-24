@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Vec2 } from '@hestia/geom';
-import { DEFAULT_STAIR_TYPES, ProjectStore, createEmptyProject, makeStair, type Project, type StairCurve, type StairLanding, type StairRun } from '@hestia/model';
+import { DEFAULT_STAIR_TYPES, ProjectStore, createEmptyProject, makeStair, type Project, type StairCurve, type StairLanding, type StairRun, volumeConcretoEscada, type Stair } from '@hestia/model';
 import { resolveStairs, stairQuantities, type ResolvedStair } from './index.ts';
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
@@ -124,12 +124,17 @@ describe('quantitativos com patamar', () => {
     expect(q.treadArea).toBeCloseTo(14 * 0.336, 9);
     expect(q.landingArea).toBeCloseTo(1.44, 9);
     expect(q.planArea).toBeCloseTo(14 * 0.336 + 1.44, 9);
-    // Patamar à cota 8h: fundo em 8h − (h + T) = 1,40 − 0,4108 m, bem acima do piso base.
-    expect(q.volumeLandings).toBeCloseTo(1.44 * (H + T), 9);
+    // Patamar à cota 8h com a própria espessura (0,15 m no tipo padrão): o fundo encontra o dos lances em dobra única.
+    expect(q.volumeLandings).toBeCloseTo(1.44 * 0.15, 9);
     // Degraus do 1º lance (1 a 7) com o corte pelo piso base; degraus do 2º lance (9 a 15) sem corte.
     const tops = [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15].map((k) => k * H);
-    expect(q.volumeRun).toBeCloseTo(monoVolume(tops), 6);
-    expect(q.volume).toBeCloseTo(monoVolume(tops) + 1.44 * (H + T), 6);
+    // No lance que chega o fundo para no nível do fundo do patamar (dobra única): um pouco menos que o dente antigo, e
+    // o total é o mesmo que o modelo calcula para a tabela.
+    expect(q.volumeRun).toBeLessThan(monoVolume(tops));
+    expect(q.volumeRun).toBeGreaterThan(monoVolume(tops) - 0.03);
+    const p = project(twoRuns, MONO);
+    const st = Object.values(p.elements).find((e) => e.kind === 'stair') as Stair;
+    expect(q.volume).toBeCloseTo(volumeConcretoEscada(st, p.stairTypes[st.typeId]!, 0, only(p).topZ), 6);
   });
 
   it('por lance: dois lances com 7 degraus cada e piso médio de 0,28 m', () => {

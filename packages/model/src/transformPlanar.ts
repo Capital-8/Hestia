@@ -30,7 +30,7 @@ export function transformFloor(f: Floor, t: Transform, copy = false): Floor {
 
 /** Move/gira/espelha uma laje: contorno, furos e a linha de inclinação (origem e direção). */
 export function transformSlab(s: Slab, t: Transform, copy = false): Slab {
-  const pts = (ring: Vec2[]): Vec2[] => {
+  const pts = (ring: readonly Vec2[]): Vec2[] => {
     const out = ring.map((q) => applyTransform(t, q));
     return t.kind === 'mirror' ? out.reverse() : out;
   };
@@ -72,7 +72,21 @@ export function transformSlab(s: Slab, t: Transform, copy = false): Slab {
       }
     : {};
   const armaduraBalanco = s.armaduraBalanco ? { armaduraBalanco: { ...s.armaduraBalanco } } : {};
-  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope, ...direcao, ...apoios, ...armadurasApoio, ...armaduraBalanco }, copy);
+  const movida = detach(
+    {
+      ...s,
+      boundary: pts(s.boundary),
+      holes: s.holes.map(pts),
+      slope,
+      ...direcao,
+      ...apoios,
+      ...armadurasApoio,
+      ...armaduraBalanco,
+      ...(s.grupoContorno ? { grupoContorno: pts(s.grupoContorno) } : {}),
+      ...(s.grupoFuros ? { grupoFuros: s.grupoFuros.map(pts) } : {}),
+    },
+    copy,
+  );
   return copy ? semOrigemMassa(movida) : movida;
 }
 

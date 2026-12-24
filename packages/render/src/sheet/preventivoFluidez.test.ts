@@ -72,9 +72,10 @@ function cenario(): { p: Project; sheetId: string } {
   p.elements.pe = { id: 'pe', kind: 'component', familyId: 'fam_inc_ponto_encontro', typeId: 'padrao', levelId: 'lv_0', order: order++, x: 40, y: 20, z: 0, rotation: 0, mirrored: false, mark: 'PE' } as Component;
   p.preventivoEspecificacoes = { central: { modelo: 'Central do projeto' } };
   p.preventivoNotasGerais = ['Nota própria 1', 'Nota própria 2'];
+  p.planViews = [{ id: 'pv_prev', levelId: 'lv_0', discipline: 'preventivo', name: 'Preventivo' }];
 
   const views: SheetViewSource[] = [
-    { kind: 'plan', levelId: 'lv_0' },
+    { kind: 'plan', levelId: 'lv_0', planId: 'pv_prev' },
     { kind: 'mepLegend', levelId: 'lv_0' },
     { kind: 'mepTable', table: 'incendio' },
     { kind: 'preventivoNotes' },
@@ -122,9 +123,9 @@ describe('fluidez da prancha do preventivo com quadros, notas, detalhes e plano'
     const l1 = buildSheetLayers(p, sheetId, 'pt')!;
     expect(l1.layers).toHaveLength(18);
     expect(sheetCacheStats.parts()).toMatchObject({ misses: 18, hits: 0 });
-    expect(estatisticasLegendaPreventivo()).toMatchObject({ calculos: 2, quantitativos: 1 });
+    expect(estatisticasLegendaPreventivo()).toMatchObject({ calculos: 3, quantitativos: 1 });
     expect(estatisticasChamadaPreventivaPlanta().calculos).toBe(N_ITENS);
-    expect(estatisticasSimboloPisoAntiderrapante().desenhos).toBe(12);
+    expect(estatisticasSimboloPisoAntiderrapante().desenhos).toBe(18);
     const planTexts = l1.layers[0]!.parts.texts.map((t) => t.text);
     expect(planTexts.some((t) => /^\d+$/.test(t))).toBe(true);
     const texts = l1.layers.flatMap((l) => l.parts.texts.map((t) => t.text));
@@ -198,7 +199,7 @@ describe('fluidez da prancha do preventivo com quadros, notas, detalhes e plano'
     // Planta, legenda, quantitativo e plano de emergência dependem do modelo; os demais ficam em cache.
     expect(sheetCacheStats.parts().misses - antes).toBe(4);
     expect(estatisticasChamadaPreventivaPlanta().calculos - chamada.calculos).toBe(1);
-    expect(estatisticasLegendaPreventivo().calculos - legend.calculos).toBe(2);
+    expect(estatisticasLegendaPreventivo().calculos - legend.calculos).toBe(3);
     expect(estatisticasLegendaPreventivo().quantitativos - legend.quantitativos).toBe(1);
     expect(estatisticasSimboloPisoAntiderrapante()).toEqual(piso);
   });

@@ -2,7 +2,7 @@ import type { Ring } from '@hestia/geom';
 import type { CorpoResolvido } from './corposTipos.ts';
 import { malhaDosCorpos } from './corposMalha.ts';
 import type { Malha } from './malha.ts';
-import { gradeDaSilhueta, silhuetaDeAneis } from './silhuetaDeTriangulos.ts';
+import { gradeDaSilhueta, silhuetaDeAneis, silhuetaDeAneisComFuros } from './silhuetaDeTriangulos.ts';
 import type { DetalhePlanta } from './projecaoPlanta.ts';
 
 /*
@@ -86,6 +86,7 @@ function aplicarMatriz(positions: number[], m: readonly number[]): number[] {
 interface Cache {
   solidas: Malha | null;
   porMatriz: Map<string, number[][]>;
+  porMatrizComFuros: Map<string, number[][][]>;
 }
 const CACHE = new WeakMap<CorpoResolvido[], Map<DetalhePlanta, Cache>>();
 
@@ -95,7 +96,7 @@ function cacheDe(corpos: CorpoResolvido[], detalhe: DetalhePlanta): Cache {
   let c = porDetalhe.get(detalhe);
   if (!c) {
     const visiveis = corpos.filter((x) => corpoNaPlanta(x, detalhe));
-    c = { solidas: visiveis.length === 0 ? null : malhaDosCorpos(visiveis).solidas, porMatriz: new Map() };
+    c = { solidas: visiveis.length === 0 ? null : malhaDosCorpos(visiveis).solidas, porMatriz: new Map(), porMatrizComFuros: new Map() };
     porDetalhe.set(detalhe, c);
   }
   return c;
@@ -103,6 +104,17 @@ function cacheDe(corpos: CorpoResolvido[], detalhe: DetalhePlanta): Cache {
 
 const IDENTIDADE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const arred9 = (v: number): number => Math.round(v * 1e9) / 1e9;
+const estatisticas = { calculos: 0, acertos: 0 };
+
+/** Contadores da silhueta com furos: cálculos frios e acertos na cache por orientação. */
+export function estatisticasProjecaoPlanta(): { calculos: number; acertos: number } {
+  return { ...estatisticas };
+}
+
+export function zerarEstatisticasProjecaoPlanta(): void {
+  estatisticas.calculos = 0;
+  estatisticas.acertos = 0;
+}
 
 export function projetarCorposPlanta(corpos: CorpoResolvido[], detalhe: DetalhePlanta, matriz?: readonly number[]): number[][] {
   const cache = cacheDe(corpos, detalhe);
@@ -122,4 +134,31 @@ export function projetarCorposPlanta(corpos: CorpoResolvido[], detalhe: DetalheP
   const dx = m[12] ?? 0;
   const dy = m[13] ?? 0;
   return sem.map((flat) => flat.map((v, i) => v + (i % 2 === 0 ? dx : dy)));
+}
+
+/**
+ * Silhueta dos corpos com os furos: um polígono por contorno externo, cada um como lista de anéis planos (pares x, y em m,
+ * o primeiro externo e os seguintes os vazios internos). Usa a mesma cache da silhueta externa por orientação: mover a
+ * instância só desloca o resultado, sem refazer a união. Sem `matriz`, no sistema da família. `coarse` devolve `[]`.
+ */
+export function projetarCorposPlantaComFuros(corpos: CorpoResolvido[], detalhe: DetalhePlanta, matriz?: readonly number[]): number[][][] {
+  const cache = cacheDe(corpos, detalhe);
+  if (cache.solidas === null) return [];
+  const m = matriz ?? IDENTIDADE;
+  const chave = [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => arred9(m[i] ?? 0)).join(',');
+  let sem = cache.porMatrizComFuros.get(chave);
+  if (!sem) {
+    estatisticas.calculos += 1;
+    const semTranslacao = [...m]; semTranslacao[12] = 0; semTranslacao[13] = 0; semTranslacao[14] = 0;
+    const pontos = aplicarMatriz(cache.solidas.positions, semTranslacao);
+    const grade = gradeDaSilhueta(cache.solidas.indices.length / 3);
+    const triangulos = triangulosProjetados(pontos, cache.solidas.indices, grade, true);
+    sem = triangulos.length > 0 ? silhuetaDeAneisComFuros(triangulos, grade) : [];
+    cache.porMatrizComFuros.set(chave, sem);
+  } else {
+    estatisticas.acertos += 1;
+  }
+  const dx = m[12] ?? 0;
+  const dy = m[13] ?? 0;
+  return sem.map((poligono) => poligono.map((anel) => anel.map((v, i) => v + (i % 2 === 0 ? dx : dy))));
 }

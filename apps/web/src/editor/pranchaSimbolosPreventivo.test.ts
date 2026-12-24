@@ -130,15 +130,16 @@ describe('prancha: eletroduto na planta do Preventivo', () => {
     const p = projetoDeRede();
     const list = listaDe(p, { kind: 'plan', levelId: 'lv_0', planId: 'pv_prev' }, 50);
     const paths = list.groups[0]!.paths;
-    const meiosTons = paths.filter((s) => s.color.toLowerCase() === '#a7acb3');
-    expect(meiosTons.length).toBeGreaterThanOrEqual(3);
-    const tracejados = meiosTons.filter((s) => s.dashMm !== undefined);
+    // Na prancha as instalações saem em tinta cheia (não em meio-tom).
+    const linhas = paths.filter((s) => s.color.toLowerCase() === '#5f6268');
+    expect(linhas.length).toBeGreaterThanOrEqual(3);
+    const tracejados = linhas.filter((s) => s.dashMm !== undefined);
     expect(tracejados).toHaveLength(1);
     expect(tracejados[0]!.dashMm![0]).toBeCloseTo(1.0583333333333333, 9);
     expect(tracejados[0]!.dashMm![1]).toBeCloseTo(0.79375, 9);
     const mediaY = (s: (typeof paths)[number]): number => s.pts.reduce((a, q) => a + q.y, 0) / s.pts.length;
     const yTracejado = mediaY(tracejados[0]!);
-    const continuos = meiosTons.filter((s) => s.dashMm === undefined);
+    const continuos = linhas.filter((s) => s.dashMm === undefined);
     expect(continuos.length).toBeGreaterThanOrEqual(2);
     for (const s of continuos) expect(mediaY(s), 'só o piso é tracejado (y menor)').toBeGreaterThan(yTracejado);
     const svg = svgDaPrancha(list);

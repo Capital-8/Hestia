@@ -108,7 +108,7 @@ export function desenhoPlacaEmPlanta(
     text: t.texto,
     color: t.cor,
     ...(t.rotacao !== undefined ? { rotation: t.rotacao } : {}),
-    ...(t.centro ? { center: true } : {}),
+    ...(t.centro ? { center: true, centroVertical: true } : {}),
     papel: { escala, fontMm: t.fonteMm },
   }));
   const resultado = { fills, strokes, labels, desenho };

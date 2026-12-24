@@ -95,24 +95,23 @@ describe('módulos DIN: defeitos restantes (ELET-3)', () => {
     expect(led.nome).toContain('LED vermelho de falha');
   });
 
-  it('GERAL tem frente cinza, alavanca preta maior, botão de teste; seccionador e cego têm o degrau do perfil', () => {
+  it('GERAL é um disjuntor de trilho com uma alavanca por polo; seccionador e cego têm o degrau do perfil', () => {
     const modulos: ModuloQuadro[] = [
       { id: 'g', tipo: 'GERAL', polos: 3, corrente: 63 },
+      { id: 'd', tipo: '3P', polos: 3, corrente: 63 },
       { id: 's', tipo: 'SECCIONADOR', polos: 2, corrente: 63 },
       { id: 'c', tipo: 'CEGO', polos: 1, corrente: 16 },
     ];
     const r = resolver(modulos, VALORES);
     expect(r.erros).toEqual([]);
     const corpos = r.corpos ?? [];
-    const frente = corpos.find((q) => q.id === 'din_g_frente')!;
-    expect(corDoMaterial(frente.material)).toBe('#d9dcd7');
-    expect(corDoMaterial(corpos.find((q) => q.id === 'modulo_g')?.material)).toBe('#33363a');
-    const alavanca = corpos.find((q) => q.id === 'din_g_alavanca')!;
-    const ba = bboxMm([alavanca]);
-    expect(ba.max[0] - ba.min[0]).toBeCloseTo(40, 2);
-    expect(ba.max[2] - ba.min[2]).toBeCloseTo(26, 2);
-    expect(corDoMaterial(alavanca.material)).toBe('#24272b');
-    expect(corpos.find((q) => q.id === 'din_g_botaoTeste')?.material).toBe('comp_botao_teste_vermelho');
+    const principalDe = (id: string) => corpos.find((q) => q.id === `modulo_${id}`)!;
+    expect(principalDe('g').material).toBe(principalDe('d').material);
+    const alturaDe = (id: string) => { const b = bboxMm([principalDe(id)]); return b.max[2] - b.min[2]; };
+    expect(alturaDe('g')).toBeCloseTo(alturaDe('d'), 2);
+    for (const polo of [1, 2, 3]) expect(corpos.some((q) => q.id === `din_g_alavanca${polo}`)).toBe(true);
+    expect(corpos.some((q) => q.id === 'din_g_barraAcoplamento')).toBe(true);
+    expect(corpos.some((q) => q.id === 'din_g_frente' || q.id === 'din_g_botaoTeste')).toBe(false);
 
     for (const [id, pontosPerfil] of [['modulo_s', 24], ['modulo_c', 16]] as const) {
       const principal = corpos.find((q) => q.id === id)!;

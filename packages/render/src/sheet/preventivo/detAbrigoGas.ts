@@ -115,7 +115,7 @@ export function desenharAbrigoGas(v: Record<string, number>, lang: Lang, d: Dese
   d.chamada(xReg + 23, saidaY - 260 + 55, 14, 12, tp(lang, 'dg_registro'));
   d.chamada(cx + P + t / 2, H - 50 - ven / 2, 20, 16, tp(lang, 'dg_vent_alta'));
   d.chamada(cx + P + t / 2, 50 + ven / 2, 20, -14, tp(lang, 'dg_vent_baixa', { l: Math.round(ven / 10), a: Math.round((ven * ven) / 100) }));
-  d.chamada(cx + P / 2 - 100, P13_H * 0.3, -12, -2, tp(lang, 'dg_botijao'), { alinhar: 'd' });
+  d.chamada(cx + P / 2 - 100, P13_H * 0.3, 14, -2, tp(lang, 'dg_botijao'));
   d.texto(cx + P / 2 + 100, -440, tp(lang, 'dp_corte'), { alinhar: 'c' });
 
   d.notas([tp(lang, 'dg_nota1'), tp(lang, 'dg_nota2', { v: Math.round(regD / 10) }), tp(lang, 'dg_nota3'), tp(lang, 'dp_conferir')]);

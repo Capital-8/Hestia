@@ -1,7 +1,7 @@
 import type { Component, Id, Project } from './types.ts';
 import type { ModuloQuadro } from './quadroModulos.ts';
 import type { BarramentoQuadro, CorCondutorQuadro, LigacaoInternaQuadro, TrilhoQuadro } from './quadroTipos.ts';
-import { ALTURA_TRILHO_POR_TIPO_MM, type TipoTrilhoQuadro } from './quadroTipos.ts';
+import { ALTURA_TRILHO_POR_TIPO_MM, ROTULO_DISTRIBUICAO, type TipoTrilhoQuadro } from './quadroTipos.ts';
 import { dimensoesBasicasDoQuadro, trilhosDoQuadro } from './quadroTrilhos.ts';
 import {
   layoutDosModulosDoQuadro,
@@ -45,6 +45,7 @@ import {
 import { pontosDasEntradasDeEletroduto } from './quadroGeometria.ts';
 import { pontasFisicasDaFiacao, type TocoDoQuadro } from './quadroFiacaoPontas.ts';
 import { anilhasDaFiacao, circuitoDoFio, rotulosDosCircuitosDoQuadro, type AnilhaDoFio } from './quadroFiacaoRotulos.ts';
+import { numeracaoDosCircuitos } from './quadroMontarPente.ts';
 
 /*
  * Leitura agregada da fiação física do quadro (ficha elet-quadro-fiacao): monta obstáculos/terminais, chama o roteador
@@ -111,7 +112,8 @@ export function chaveDeLayoutDaFiacao(p: Pick<Project, 'componentFamilies'>, c: 
     trilhos: trilhos.map((t) => [t.id, t.z, t.recuoEsquerdo, t.recuoDireito, t.comprimentoModulos, t.tipo]),
     modulos: (c.modulos ?? []).map((m) => [m.id, m.tipo, m.polos, m.corrente, m.trilho, m.slot, m.posicaoPotenciaMm, m.dimensoesPotenciaMm, m.tamanhoCarcaca, m.fusivel]),
     barras: barras.map((b) => [b.id, b.funcao, b.terminais, b.montagem, b.lado, b.posicaoLado, b.xMm, b.zMm, b.rotacao, b.orientacao, b.distanciaMm, b.margemMm, b.distanciaEspelhoMm, b.alturaMm, b.profundidadeMm, b.trilho, b.slot]),
-    fios: fios.map((f) => [f.id, f.de, f.para, f.funcao, f.secaoMm2, f.cor, f.ponteira, f.ordem, f.canal]),
+    fios: fios.map((f) => [f.id, f.de, f.para, f.funcao, f.secaoMm2, f.cor, f.ponteira, f.ordem, f.canal, f.pente]),
+    deduzirPentes: c.chegadaQuadro === undefined,
     circuitos: (c.modulos ?? []).map((m) => m.circuitoId ?? ''),
     pentes: pentesDaFiacao(p, c, trilhos).map((q) => [q.trilho, q.inicio, q.comprimento]),
     portas: Object.entries(portas).sort(([a], [b]) => a.localeCompare(b)),
@@ -151,14 +153,14 @@ function montarContexto(p: Pick<Project, 'componentFamilies'>, c: Component): Co
   for (const b of barramentosDoQuadro(c)) {
     if (!b || typeof b !== 'object') continue;
     const info = infoDoBarramento(p, c, b, trilhos);
-    obstaculos.push({ ...info.retangulo, tipo: 'barramento' });
+    obstaculos.push({ ...info.retangulo, tipo: 'barramento', id: b.id, yFrente: info.yCentroMm - info.profundidadeMm / 2, noVao: b.rotulo === ROTULO_DISTRIBUICAO });
   }
   // Lista gravada pela pessoa é o que ela montou; só a derivada das ligações troca fios por pentes.
   const todos = fiosEfetivosDoQuadro(p, c);
   const manual = Array.isArray(c.fiosQuadro) || Array.isArray(c.fios);
   const { fios, pentes } = manual
     ? { fios: todos, pentes: [] as PenteFisico[] }
-    : planejarPentes({ fios: todos, pontos, layout, trilhos, pentes: pentesDaFiacao(p, c, trilhos), modulos: c.modulos ?? [] });
+    : planejarPentes({ fios: todos, pontos, layout, trilhos, pentes: pentesDaFiacao(p, c, trilhos), modulos: c.modulos ?? [], deduzir: c.chegadaQuadro === undefined });
   // Os condutores passam por fora do pente: a fileira dele sobe até a barra mais alta.
   for (const b of pentes) {
     const z = Math.min(...b.dentes.map((q) => q.z)) - 20;
@@ -183,7 +185,7 @@ export function resultadoFiacaoDoQuadro(p: Pick<Project, 'componentFamilies'>, c
   }
   diagnosticoFiacaoQuadro.calculos += 1;
   const base = montarContexto(p, c);
-  const fisicas = pontasFisicasDaFiacao(base, c, portas);
+  const fisicas = pontasFisicasDaFiacao(base, c, portas, diametroExternoDoFio);
   const fileiras = new Map<number, { indice: number; zMin: number; zMax: number }>();
   for (const d of base.layout) {
     if (!(d.trilho >= 1)) continue;
@@ -523,7 +525,7 @@ export function vistaFrontalDaFiacao(p: Pick<Project, 'componentFamilies' | 'cir
     const nome = m.circuitoId === undefined ? undefined : p.circuitosEletricos?.[m.circuitoId]?.nome;
     if (nome !== undefined) nomes[m.circuitoId!] = nome;
   }
-  const numeros = rotulosDosCircuitosDoQuadro(c, nomes);
+  const numeros = rotulosDosCircuitosDoQuadro(c, Object.fromEntries([...numeracaoDosCircuitos(p, c)].map(([id, n]) => [id, String(n)])));
   return {
     tocos: res.tocos.map((t) => ({ ...t, texto: t.circuitos.map((id) => numeros[id] ?? '').filter(Boolean).join(' ') })),
     anilhas: anilhasDaFiacao(res, c, numeros),

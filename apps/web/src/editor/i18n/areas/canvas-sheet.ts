@@ -112,6 +112,7 @@ export const PT_CANVAS_SHEET = {
   cvs_view_missing: 'Vista inexistente',
   cvs_sheet_missing_err: 'Prancha inexistente',
   cvs_view_does_not_fit: 'A vista {n} não cabe na área de desenho da prancha: precisa de {w} x {h} mm; a área útil é {aw} x {ah} mm.',
+  cvs_view_no_rows: 'A legenda ou a tabela não tem linhas e não entra em folha.',
   cvs_legend_does_not_fit: 'A legenda precisa de {w} x {h} mm; a área útil é {aw} x {ah} mm.',
   cvs_scale_positive: 'A escala deve ser maior que zero.',
   cvs_3d_point_only: 'Só uma vista 3D tem ponto de vista.',
@@ -184,6 +185,7 @@ export const PT_CANVAS_SHEET = {
   cvs_ins_insert: 'Inserir',
   cvs_ins_tip_shift: 'Dica: segure Shift ao soltar uma vista do Navegador para abrir esta janela.',
   cvs_ins_dialog_error: 'Não foi possível inserir as vistas.',
+  cvs_content_needs_larger_box: 'O conteúdo de {n} vista(s) pede caixa maior ({w} × {h} mm). Regenere as folhas ou redimensione a vista.',
 } as const;
 
 export const EN_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -289,6 +291,7 @@ export const EN_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_view_missing: 'View not found',
   cvs_sheet_missing_err: 'Sheet not found',
   cvs_view_does_not_fit: 'View {n} does not fit in the drawing area of the sheet: it needs {w} x {h} mm; the usable area is {aw} x {ah} mm.',
+  cvs_view_no_rows: 'The legend or table has no rows and does not enter a sheet.',
   cvs_legend_does_not_fit: 'The legend needs {w} x {h} mm; the usable area is {aw} x {ah} mm.',
   cvs_scale_positive: 'The scale must be greater than zero.',
   cvs_3d_point_only: 'Only a 3D view has a view point.',
@@ -360,6 +363,7 @@ export const EN_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Insert',
   cvs_ins_tip_shift: 'Tip: hold Shift when dropping a view from the Browser to open this window.',
   cvs_ins_dialog_error: 'Could not insert the views.',
+  cvs_content_needs_larger_box: 'The content of {n} view(s) needs a larger box ({w} × {h} mm). Regenerate the sheets or resize the view.',
 };
 
 export const ES_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -465,6 +469,7 @@ export const ES_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_view_missing: 'Vista inexistente',
   cvs_sheet_missing_err: 'Plano inexistente',
   cvs_view_does_not_fit: 'La vista {n} no cabe en el área de dibujo del plano: necesita {w} x {h} mm; el área útil es {aw} x {ah} mm.',
+  cvs_view_no_rows: 'La leyenda o la tabla no tiene filas y no entra en el plano.',
   cvs_legend_does_not_fit: 'La leyenda necesita {w} x {h} mm; el área útil es {aw} x {ah} mm.',
   cvs_scale_positive: 'La escala debe ser mayor que cero.',
   cvs_3d_point_only: 'Solo una vista 3D tiene punto de vista.',
@@ -536,6 +541,7 @@ export const ES_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Insertar',
   cvs_ins_tip_shift: 'Consejo: mantenga Shift al soltar una vista del Navegador para abrir esta ventana.',
   cvs_ins_dialog_error: 'No se pudieron insertar las vistas.',
+  cvs_content_needs_larger_box: 'El contenido de {n} vista(s) pide un cuadro mayor ({w} × {h} mm). Regenere las láminas o redimensione la vista.',
 };
 
 export const DE_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -641,6 +647,7 @@ export const DE_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_view_missing: 'Ansicht nicht vorhanden',
   cvs_sheet_missing_err: 'Plan nicht vorhanden',
   cvs_view_does_not_fit: 'Ansicht {n} passt nicht in den Zeichenbereich des Plans: sie braucht {w} x {h} mm; die nutzbare Fläche ist {aw} x {ah} mm.',
+  cvs_view_no_rows: 'Die Legende oder Tabelle hat keine Zeilen und wird nicht in den Plan aufgenommen.',
   cvs_legend_does_not_fit: 'Die Legende braucht {w} x {h} mm; die nutzbare Fläche ist {aw} x {ah} mm.',
   cvs_scale_positive: 'Der Maßstab muss größer als null sein.',
   cvs_3d_point_only: 'Nur eine 3D-Ansicht hat einen Blickpunkt.',
@@ -712,6 +719,7 @@ export const DE_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Einfügen',
   cvs_ins_tip_shift: 'Tipp: Shift beim Ablegen einer Ansicht aus dem Browser halten, um dieses Fenster zu öffnen.',
   cvs_ins_dialog_error: 'Die Ansichten konnten nicht eingefügt werden.',
+  cvs_content_needs_larger_box: 'Der Inhalt von {n} Ansicht(en) braucht einen größeren Rahmen ({w} × {h} mm). Blätter neu erzeugen oder die Ansicht vergrößern.',
 };
 
 export const FR_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -817,6 +825,7 @@ export const FR_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_view_missing: 'Vue inexistante',
   cvs_sheet_missing_err: 'Feuille inexistante',
   cvs_view_does_not_fit: 'La vue {n} ne tient pas dans la zone de dessin de la feuille : elle a besoin de {w} x {h} mm ; la zone utile est {aw} x {ah} mm.',
+  cvs_view_no_rows: 'La légende ou le tableau n’a pas de lignes et n’entre pas dans la feuille.',
   cvs_legend_does_not_fit: 'La légende a besoin de {w} x {h} mm ; la zone utile est {aw} x {ah} mm.',
   cvs_scale_positive: 'L\'échelle doit être supérieure à zéro.',
   cvs_3d_point_only: 'Seule une vue 3D a un point de vue.',
@@ -888,6 +897,7 @@ export const FR_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Insérer',
   cvs_ins_tip_shift: 'Astuce : maintenez Maj en déposant une vue depuis le Navigateur pour ouvrir cette fenêtre.',
   cvs_ins_dialog_error: 'Impossible d\'insérer les vues.',
+  cvs_content_needs_larger_box: 'Le contenu de {n} vue(s) demande un cadre plus grand ({w} × {h} mm). Régénérez les feuilles ou redimensionnez la vue.',
 };
 
 export const IT_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -993,6 +1003,7 @@ export const IT_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_view_missing: 'Vista inesistente',
   cvs_sheet_missing_err: 'Foglio inesistente',
   cvs_view_does_not_fit: 'La vista {n} non entra nell\'area di disegno del foglio: serve {w} x {h} mm; l\'area utile è {aw} x {ah} mm.',
+  cvs_view_no_rows: 'La legenda o la tabella non ha righe e non entra nel foglio.',
   cvs_legend_does_not_fit: 'La legenda serve {w} x {h} mm; l\'area utile è {aw} x {ah} mm.',
   cvs_scale_positive: 'La scala deve essere maggiore di zero.',
   cvs_3d_point_only: 'Solo una vista 3D ha un punto di vista.',
@@ -1064,6 +1075,7 @@ export const IT_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Inserisci',
   cvs_ins_tip_shift: 'Suggerimento: tieni premuto Shift rilasciando una vista dal Browser per aprire questa finestra.',
   cvs_ins_dialog_error: 'Impossibile inserire le viste.',
+  cvs_content_needs_larger_box: 'Il contenuto di {n} vista/e richiede un riquadro più grande ({w} × {h} mm). Rigenera i fogli o ridimensiona la vista.',
 };
 
 export const PL_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -1169,6 +1181,7 @@ export const PL_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_view_missing: 'Widok nie istnieje',
   cvs_sheet_missing_err: 'Arkusz nie istnieje',
   cvs_view_does_not_fit: 'Widok {n} nie mieści się w obszarze rysowania arkusza: potrzebuje {w} x {h} mm; obszar użytkowy to {aw} x {ah} mm.',
+  cvs_view_no_rows: 'Legenda lub tabela nie ma wierszy i nie trafia na arkusz.',
   cvs_legend_does_not_fit: 'Legenda potrzebuje {w} x {h} mm; obszar użytkowy to {aw} x {ah} mm.',
   cvs_scale_positive: 'Skala musi być większa od zera.',
   cvs_3d_point_only: 'Tylko widok 3D ma punkt widzenia.',
@@ -1240,4 +1253,5 @@ export const PL_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Wstaw',
   cvs_ins_tip_shift: 'Wskazówka: przytrzymaj Shift, upuszczając widok z Nawigatora, aby otworzyć to okno.',
   cvs_ins_dialog_error: 'Nie można wstawić widoków.',
+  cvs_content_needs_larger_box: 'Zawartość {n} widoku/widoków wymaga większej ramki ({w} × {h} mm). Wygeneruj arkusze ponownie lub powiększ widok.',
 };

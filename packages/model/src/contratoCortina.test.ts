@@ -49,6 +49,8 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/model/src/wallType.ts',
   'packages/model/src/wallCurtain.ts',
   'packages/model/src/curtainCommands.ts',
+  // Falso positivo: lê as camadas de lajes e pisos vizinhos da escada (são de concreto?), nunca de tipo de parede.
+  'packages/model/src/escadaEncontros.ts',
   // Consumidores de parede que leem camadas (fase 1 revisa cada um para a cortina).
   'apps/web/src/editor/pastePreview.ts',
   'apps/web/src/editor/typeActions.ts',
@@ -70,9 +72,13 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/model/src/materialAplicar.ts',
   'packages/model/src/materialUso.ts',
   'packages/render/src/model3d/x1Medida.ts', // harness de medição do X1 (só usado por testes)
+  // Planta: lê das camadas só o `materialId` e o giro da textura (sem espessura), para girar a hachura.
+  'packages/render/src/plan/build.ts',
   'packages/render/src/plan/tags.ts',
   // Vegetação em planta: lê a soma das camadas do tipo de parede só para o afastamento do centro da parede; não é cortina.
   'packages/render/src/plan/vegetacao.ts',
+  // Falso positivo: gira a textura da camada do material na pintura da planta; não é espessura nem camada-sombra de cortina.
+  'packages/render/src/plan/build.ts',
   'tests/ifc-export/canonical.ts',
 ]);
 

@@ -3,6 +3,10 @@ import {
   categoriaDoElemento,
   categoriasPorDisciplina,
   disciplineOfElement,
+  ehCategoriaDeArquitetura,
+  familiaComSimboloDePlanta,
+  familiaDaBiblioteca,
+  isComponent,
   tomDaCategoria,
   type Apresentacao,
   type Discipline,
@@ -54,6 +58,8 @@ export function tonsDaDisciplinaNoDesenho(
   const apresentacoes = apresentacoesDaDisciplinaNoDesenho(p, planoDeTrabalho.discipline, planoDeTrabalho);
   const hidden = new Set<Id>();
   const halftone = new Set<Id>();
+  const arquitetura = trabalho === 'arquitetura';
+  const loucaComSimbolo = new Map<string, boolean>();
   for (const e of Object.values(p.elements)) {
     const categoria = categoriaDoElemento(e, p);
     if (categoria === null) continue;
@@ -61,7 +67,18 @@ export function tonsDaDisciplinaNoDesenho(
     if (disciplina === 'geral') continue;
     const tom = tomDaCategoria(p, planoDeTrabalho, categoria, disciplina);
     if (tom === 'hidden') hidden.add(e.id);
-    else if (tom === 'halftone') halftone.add(e.id);
+    else if (tom === 'halftone') {
+      if (arquitetura && isComponent(e)) {
+        let dispensa = loucaComSimbolo.get(e.familyId);
+        if (dispensa === undefined) {
+          const familia = p.componentFamilies?.[e.familyId] ?? familiaDaBiblioteca(e.familyId);
+          dispensa = ehCategoriaDeArquitetura(familia?.categoria) && familiaComSimboloDePlanta(familia);
+          loucaComSimbolo.set(e.familyId, dispensa);
+        }
+        if (dispensa) continue;
+      }
+      halftone.add(e.id);
+    }
   }
   return { hidden, halftone, apresentacoes };
 }

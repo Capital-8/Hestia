@@ -82,7 +82,7 @@ export const SCHEMA_VERSION = 37;
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
 export type { Footing, FootingType, Pile, PileType } from './footing.ts';
-export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
+export type { ArmaduraApoioSuperiorEscada, Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
 export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
 export type { BorrachaEspalhamento, Espalhamento, FormaEspalhamento, HospedeiroPlanta, ItemMisturaVegetacao, Planta, PortePlanta, Trepadeira, VentoCena } from './vegetacaoTypes.ts';
 export type { Brise, EstruturaBrise, ModulosBrise, SecaoRipaBrise, SentidoRipasBrise, TipoBrise, TipoModuloBrise } from './briseTypes.ts';
@@ -102,7 +102,7 @@ export type LayerFunction = 'structure' | 'substrate' | 'thermal' | 'membrane' |
  * `rcConcrete`, `stone`, `gravel`, `sand`, `eps`, `woolZigzag`, `gypsum`, `timberEnd`, `steel`) são aditivos: arquivos antigos
  * continuam válidos.
  */
-export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel' | 'horizontal' | 'vertical' | 'fill' | 'grass' | 'glass' | 'aluminum' | 'water';
+export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel' | 'horizontal' | 'vertical' | 'fill' | 'grass' | 'glass' | 'aluminum' | 'water' | 'tileGrid' | 'planks';
 
 export interface Material {
   id: Id;
@@ -819,6 +819,16 @@ export interface Slab {
   apoiosBorda?: ApoioBordaLaje[];
   /** Verdadeiro num painel em balanço criado pela divisão pelas vigas (opcional, aditivo). */
   balanco?: boolean;
+  /** Contorno original do grupo de lançamento, para refazer a divisão quando uma viga muda (opcional, aditivo). */
+  grupoContorno?: Vec2[];
+  /** Furos do contorno original do grupo de lançamento (opcional, aditivo). */
+  grupoFuros?: Vec2[][];
+  /** Verdadeiro no painel cujo contorno foi editado à mão: sai do acompanhamento das vigas (opcional, aditivo). */
+  contornoEditado?: boolean;
+  /** Verdadeiro no painel resultante da união de painéis: avisa que herdou os dados do maior (opcional, aditivo). */
+  avisoPainelUnido?: boolean;
+  /** Verdadeiro quando o acompanhamento não achou solução válida e manteve os painéis como estavam (opcional, aditivo). */
+  avisoAcompanhamento?: boolean;
   /** Armadura superior lançada sobre as bordas apoiadas em viga (opcional, aditivo). Ausente = ponto de partida editável. */
   armadurasApoio?: ArmaduraApoioLaje[];
   /** Armadura do painel em balanço (opcional, aditivo). Ausente = ponto de partida editável nos painéis em balanço. */
@@ -1283,6 +1293,8 @@ export interface Component {
   pentesQuadro?: PenteQuadro[];
   /** Cores dos condutores por função (fase/neutro/terra); ausente = padrões. Aditivo. */
   coresLigacoesQuadro?: CoresLigacoesQuadro;
+  /** Chegada do medidor no quadro (lado, fases e bitolas); ausente = deduzida dos circuitos. Aditivo. */
+  chegadaQuadro?: import('./quadroChegada.ts').ChegadaQuadro;
   /**
    * Peça hospedada numa parede, laje ou forro (0.2.9, campo aditivo, sem bump de esquema): a posição vem do hospedeiro e a
    * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.
@@ -1525,6 +1537,8 @@ export type ViewHiddenTarget =
 export interface Project {
   schemaVersion: number;
   name: string;
+  /** Nome do cliente informado ao criar o projeto (opcional e aditivo; ausente em arquivos antigos). */
+  client?: string;
   /** Idioma do projeto (textos padrão das famílias e das placas); ausente em arquivo antigo = português. */
   lang?: Lang;
   levels: Level[];

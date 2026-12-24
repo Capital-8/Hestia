@@ -20,6 +20,7 @@ export const PENA_DO_PAPEL: Partial<Record<PapelTraco, PenKey>> = {
   'barra-arranque': 'det.arranque',
   'barra-negativa': 'det.barra',
   'barra-tirante': 'det.barra',
+  'barra-desdobrada': 'det.barra',
   forma: 'det.forma',
   cota: 'det.cota',
   lider: 'det.cota',

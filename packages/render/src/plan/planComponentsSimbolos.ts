@@ -1,6 +1,6 @@
 import { pointInRing, ringArea, type Vec2 } from '@hestia/geom';
 import { resolverComponente, simbolosDoComponenteNoConjunto, type DetalhePlanta, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
-import { CONJUNTO_PADRAO_ID, PALETA_SIMBOLOS, type Component, type ConjuntoSimbolos, type CorSimbolo, type NivelDetalhe, type Project } from '@hestia/model';
+import { CONJUNTO_PADRAO_ID, ID_QUADRO_ELETRICO, PALETA_SIMBOLOS, type Component, type ConjuntoSimbolos, type CorSimbolo, type NivelDetalhe, type Project } from '@hestia/model';
 import { pontoNoMundo } from './planComponentsGeo.ts';
 import type { FillOp, LabelOp, StrokeOp } from './types.ts';
 
@@ -270,7 +270,20 @@ export function rotuloDeTexto(
   const centro = papelDaEscala
     ? naturalMm < ALTURA_MINIMA_TEXTO_SIMBOLO_MM || alvoMm > tetoMm
     : Math.abs(fontMm - naturalMm) > 1e-9;
-  return { at, text: texto, color: cor, rotation: rotacaoGraus, ...(centro ? { center: true } : {}), papel: { escala, fontMm } };
+  return { at, text: texto, color: cor, rotation: rotacaoGraus, ...(centro ? { center: true, centroVertical: true } : {}), papel: { escala, fontMm } };
+}
+
+const ALTURA_NOME_DO_QUADRO_MM = 2;
+const DISTANCIA_NOME_DO_QUADRO_MM = 4.5;
+
+/** Nome do quadro de distribuição (o do cadastro; sem ele, a marca da peça). `null` para as outras peças. */
+function nomeDoQuadro(p: Project, c: Component): string | null {
+  if (c.familyId !== ID_QUADRO_ELETRICO) return null;
+  return p.quadrosEletricos?.[c.id]?.nome || c.mark || null;
+}
+
+function valorDoEnv(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0;
 }
 
 /** Símbolos da planta de um componente: máscaras, traços e textos já no mundo, e se algum deles substitui a geometria automática. */
@@ -320,7 +333,7 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
   const lang = p.lang ?? 'pt';
   const chave = JSON.stringify([
     cor, detalhe, corFundo, escala ?? null, lang, idDoConjunto(conjunto),
-    c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, c.typeId ?? null, idDosValores(c.values),
+    c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, c.typeId ?? null, idDosValores(c.values), nomeDoQuadro(p, c), p.quadrosEletricos?.[c.id]?.uso ?? null,
   ]);
   const guardado = CACHE_SIMBOLOS_PLANTA.get(c);
   if (guardado && guardado.familias === familias) {
@@ -368,6 +381,12 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
       });
     }
     for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, corDe(t.corPaleta, corTexto), rotacaoGraus, escala, t.alturaMaxima, papelDaEscala));
+  }
+  const nome = nomeDoQuadro(p, c);
+  if (nome !== null && doConjunto !== null && visiveis.length > 0) {
+    // Nome do quadro centrado e além do símbolo, do mesmo lado da parede (o símbolo fica em v negativo). `L` vem em mm.
+    const centro = pontoNoMundo(c, valorDoEnv(res.env?.L) / 2000, -(DISTANCIA_NOME_DO_QUADRO_MM * escalaPapel) / 1000);
+    labels.push({ ...rotuloDeTexto(centro, nome, (ALTURA_NOME_DO_QUADRO_MM * escalaPapel) / 1000, corTexto, rotacaoGraus, escala, undefined, true), center: true });
   }
   const resultado = { fills, strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
   const porChave = guardado && guardado.familias === familias ? guardado.porChave : new Map<string, SimbolosDePlanta>();

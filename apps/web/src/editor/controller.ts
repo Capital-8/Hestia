@@ -16,6 +16,8 @@ import {
   planViewsOf,
   sectionGraphicsOf,
   buildTemplate, comTabelaDePenas,
+  criarProjetoComDados,
+  type DadosNovoProjeto,
   createEmptyProject,
   migrateProject,
   serializeProject,
@@ -37,7 +39,7 @@ import {
   type SectionView,
   type TemplateId,
 } from '@hestia/model';
-import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, idsByFilter, isStairTool, reencaixarLampadasPorTrocaDeTipo, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type SelectionFilter, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
+import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, idsByFilter, isStairTool, reencaixarLampadasPorTrocaDeTipo, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type SelectionFilter, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickBeamAt, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { agendarNovaTentativaDoCorte, ESPERAS_CORTE_MS, guardaResultadoDoCorte, resultadoDeCorteVazio } from './corteTentativa.ts';
@@ -58,7 +60,7 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
+import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
 import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dWorker.ts';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
@@ -82,6 +84,7 @@ import type { PastaProjeto } from '../render/captura/pasta.ts';
 import type { PastaId } from './biblioteca/tipos.ts';
 import { publicarBiblioteca } from './biblioteca/aoVivo.ts';
 import { capturarMiniatura3d } from './miniatura.ts';
+import { abrirCopiaCasaExemplo } from './casaExemplo.ts';
 import { safeFilename } from './nomeArquivo.ts';
 import { avisarTamanhoDoProjeto } from './furniture/saveWarning.ts';
 import { FluxoEdicao } from './fluxoEdicao.ts';
@@ -93,9 +96,10 @@ import { abrirLocalizacao, abrirLocalizacaoComNorte } from '../ui/dialogs/locali
 import { aceitaCaractereNumerico } from './entradaNumerica.ts';
 import { ligarMassa } from './massaLigacao.ts';
 import { collabManager, useCollab } from '../collab/session.ts';
-import { definirPreviaFerramenta, marcarPonteiro } from './interacaoAtiva.ts';
+import { definirPreviaFerramenta, emMovimento, marcarPonteiro } from './interacaoAtiva.ts';
 import './curtainLineGrip.ts'; // alças da linha de grade da cortina (registra no select)
 import { acharAlvoDirecaoArmadura, direcaoDoAlvoArmadura } from './direcaoArmaduraPick.ts';
+import { desativarNegativaApoio, selecionarVigaNegativaApoio, useNegativaApoio, vigaNegativaNoPonto } from './negativaApoio.ts';
 
 
 /**
@@ -127,8 +131,14 @@ const activeSectionId = (): Id | null => {
   return st.view === 'section' ? st.sectionId : null;
 };
 
-/** Ambiente cujo rótulo está sob um ponto (mundo), com tolerância de 0,10 m além da caixa do texto. */
-function labelHit(p: Project, levelId: Id, scale: number, planId: Id | null, at: Vec2): { roomId: Id; at: Vec2 } | null {
+/** Ambiente cujo rótulo está sob um ponto (mundo), com tolerância de 0,10 m além da caixa — girada quando o rótulo gira. */
+function labelHit(p: Project, levelId: Id, scale: number, planId: Id | null, at: Vec2, area: boolean): { roomId: Id; at: Vec2; rotation: number; commitRotation?: number } | null {
+  if (!area) {
+    // Planta de piso: a caixa é exatamente a reservada pelo desenho do ambiente (com o giro de 90° em cômodo estreito).
+    const rotulos = rotulosDosAmbientesNoNivel(p, levelId, scale, useI18n.getState().lang);
+    for (const [roomId, r] of rotulos) if (pontoNaCaixaDoRotulo(r.caixa, at, 0.1)) return { roomId, at: r.at, rotation: r.rotation, commitRotation: r.rotation };
+    return null;
+  }
   const plan = planId ? areaPlanOf(p, planId) : areaPlansOfLevel(p, levelId)[0];
   const graphics = plan?.graphics ?? DEFAULT_AREA_GRAPHICS;
   const resolved = resolveRooms(p, levelId);
@@ -148,7 +158,8 @@ function labelHit(p: Project, levelId: Id, scale: number, planId: Id | null, at:
       visible: true,
     };
     const box = tagBoxModel(roomTagLines(p, room, r, draft), scale);
-    if (Math.abs(at.x - labelAt.x) <= box.w / 2 + 0.1 && Math.abs(at.y - labelAt.y) <= box.h / 2 + 0.1) return { roomId: room.id, at: labelAt };
+    const rotation = room.labelRotation ?? (tag?.orientation === 'vertical' ? 90 : 0);
+    if (pontoNaCaixaGirada(labelAt, box.w, box.h, rotation, at, 0.1)) return { roomId: room.id, at: labelAt, rotation, ...(room.labelRotation !== undefined ? { commitRotation: rotation } : {}) };
   }
   return null;
 }
@@ -174,7 +185,7 @@ const SECTION_TOOLS = new Set<ToolId>(['select', 'measure', 'level', 'dimension'
 export class Editor {
   readonly store = new ProjectStore(createEmptyProject(useI18n.getState().lang));
   /** Arraste de rótulo de ambiente em andamento (mundo); vale na planta de piso e na de área. */
-  private tagDrag: { planId: Id | null; roomId: Id; offset: Vec2; at: Vec2; moved: boolean } | null = null;
+  private tagDrag: { planId: Id | null; roomId: Id; offset: Vec2; at: Vec2; rotation: number; commitRotation?: number; moved: boolean } | null = null;
   private suppressNextClick = false;
   /** Buffer próprio dos atalhos de visibilidade no 3D/corte (não depende do perfil configurado). */
   private visBuf = '';
@@ -253,13 +264,23 @@ export class Editor {
    * D5: depois que o projeto assenta (600 ms sem edição) e o navegador está ocioso, o worker calcula, uma vista por vez, os cortes e elevações que ainda não estão
    * prontos para o projeto atual. Abrir a vista passa a ler o resultado do cache (o cálculo no projeto do dono leva 0,4 a 1,1 s e o pedido na hora de abrir esperava por ele).
    */
-  private agendarPrecalculoDeVistas(): void {
+  private agendarPrecalculoDeVistas(atrasoMs = 1200): void {
     if (typeof Worker === 'undefined') return;
     if (this.precalculoTimer) clearTimeout(this.precalculoTimer);
     this.precalculoTimer = setTimeout(() => {
       this.precalculoTimer = null;
-      emOciosidade(() => this.precalcularProximaVista());
-    }, 600);
+      if (emMovimento()) {
+        this.agendarPrecalculoDeVistas(400);
+        return;
+      }
+      emOciosidade(() => {
+        if (emMovimento()) {
+          this.agendarPrecalculoDeVistas(400);
+          return;
+        }
+        this.precalcularProximaVista();
+      });
+    }, atrasoMs);
   }
 
   private pedidoEmAndamento(id: Id): boolean {
@@ -297,6 +318,7 @@ export class Editor {
     project: () => this.store.project,
     levelId: () => useUi.getState().levelId,
     isSectionView: () => { const st = useUi.getState(); return st.view === 'section' && !!st.sectionId; },
+    is3dView: () => useUi.getState().view === '3d',
     section: () => {
       const st = useUi.getState();
       if (st.view !== 'section' || !st.sectionId) return null;
@@ -456,6 +478,11 @@ export class Editor {
   setViewport(v: Viewport, f?: ViewKeyFields): void {
     this.viewports.set(this.viewKey(f), v);
     useUi.setState((s) => ({ previewTick: s.previewTick + 1 }));
+  }
+
+  /** Atualiza a câmera 2D sem disparar `previewTick` global (a vista agenda o próprio rAF). */
+  setViewportDireto(v: Viewport, f?: ViewKeyFields): void {
+    this.viewports.set(this.viewKey(f), v);
   }
 
   /**
@@ -679,8 +706,10 @@ export class Editor {
   }
 
   zoomWheel(screen: { x: number; y: number }, deltaY: number): void { const v = this.viewport(); if (v) this.setViewport(zoomAt(v, screen, Math.exp(-deltaY * 0.0015))); }
+  zoomWheelDireto(screen: { x: number; y: number }, deltaY: number): boolean { const v = this.viewport(); if (!v) return false; this.setViewportDireto(zoomAt(v, screen, Math.exp(-deltaY * 0.0015))); return true; }
 
   pan(dx: number, dy: number): void { const v = this.viewport(); if (v) this.setViewport(panBy(v, dx, dy)); }
+  panDireto(dx: number, dy: number): boolean { const v = this.viewport(); if (!v) return false; this.setViewportDireto(panBy(v, dx, dy)); return true; }
 
   resolved(levelId: Id, exigirExato = true): ResolvedLevel { return this.fluxo.resolvido(levelId, () => this.levels.get(this.project, levelId), levelId === useUi.getState().levelId, exigirExato); }
 
@@ -752,6 +781,32 @@ export class Editor {
     if ('error' in r) { useUi.setState({ status: r.error }); return; }
     const applied = this.applyCommands('eds_undo_dim_ref', r.commands);
     useUi.setState({ dimRefPick: null, status: applied.status === 'cancelled' ? '' : { key: 'eds_msg_dim_ref_changed' } });
+  }
+
+  /** Realce da armadura negativa: só vigas elegíveis, pela consulta espacial em cache (sem recalcular armadura). */
+  private hoverNegativaApoio(info: PointerInfo): void {
+    const ui = useUi.getState();
+    if (ui.view !== 'plan') return;
+    const id = vigaNegativaNoPonto(this.project, ui.levelId, info.raw, this.env.metersPerPixel());
+    if (useUi.getState().hover !== id) useUi.setState({ hover: id });
+  }
+
+  /** Clique na escolha da armadura negativa: planta e 3D entram pela mesma seleção de viga. */
+  private clicarNegativaApoio(info: PointerInfo): void {
+    const project = this.project;
+    const ui = useUi.getState();
+    const mpp = this.env.metersPerPixel();
+    let beamId: Id | null = null;
+    if (ui.view === '3d' && info.hit3d && isBeam(project.elements[info.hit3d])) {
+      beamId = info.hit3d;
+    } else {
+      beamId = vigaNegativaNoPonto(project, ui.levelId, info.raw, mpp) ?? pickBeamAt(project, ui.levelId, info.raw, mpp);
+    }
+    if (!beamId) {
+      useUi.setState({ status: { key: 'neg_msg_sem_alvo' } });
+      return;
+    }
+    selecionarVigaNegativaApoio(project, beamId, info.shift);
   }
 
   /** Programa a escolha da borda ou viga da direção da armadura no próximo clique do desenho. */
@@ -866,6 +921,7 @@ export class Editor {
   setTool(id: ToolId): void {
     // Trocar de ferramenta encerra qualquer arraste de rótulo em andamento (inclusive nos retornos antecipados abaixo).
     this.limparArrasteRotulo();
+    if (id !== 'select' && useNegativaApoio.getState().ativo) desativarNegativaApoio();
     const collab = useCollab.getState();
     if (collab.mode === 'guest' && collab.myRole === 'viewer' && id !== 'select' && id !== 'measure') {
       useUi.setState({ status: { key: 'collab_readonly_error' } });
@@ -919,6 +975,11 @@ export class Editor {
   pointer(kind: 'move' | 'down' | 'drag' | 'up' | 'click', info: PointerInfo, extra?: Partial<UiState>): void {
     marcarPonteiro();
     const ui = useUi.getState();
+    if (useNegativaApoio.getState().ativo) {
+      if (kind === 'click') { this.clicarNegativaApoio(info); this.bump(); }
+      else if (kind === 'move') { this.hoverNegativaApoio(info); }
+      return;
+    }
     // Escolha da borda ou viga da direção da armadura: o próximo clique no desenho é a referência; o gesto não seleciona.
     if (ui.direcaoPick) {
       if (kind === 'click') { this.escolherDirecaoArmadura(ui.direcaoPick, info); this.bump(); }
@@ -932,7 +993,7 @@ export class Editor {
     if (ui.tool === 'select' && ui.view === 'plan' && (ui.planKind === 'area' || ui.planKind === 'floor')) {
       const levelPlan = ui.planKind === 'area' ? (ui.areaPlanId ? areaPlanOf(this.project, ui.areaPlanId) : undefined) : areaPlansOfLevel(this.project, ui.levelId)[0];
       const planId = levelPlan?.id ?? null;
-      const scale = levelPlan?.scale ?? 50;
+      const scale = ui.planKind === 'area' ? (levelPlan?.scale ?? 50) : this.viewScale();
       if (kind === 'down') {
         // A anotação da vista fica por cima do rótulo do ambiente: com uma cota/texto sob o cursor, o clique é dela.
         // Planta de disciplina: a anotação sob o cursor é a dela (nunca a da planta de área do nível, nem a do nível).
@@ -941,10 +1002,10 @@ export class Editor {
         const etiqueta = ui.planKind === 'area' && planId ? roomTagAt(this.project, info.raw, this.env.metersPerPixel(), planId) : null;
         // A seleção por clique que o próprio controlador faz (sem passar pela ferramenta) obedece à tabela da §4.1:
         // meio-tom e oculto não selecionam, então o rótulo de uma disciplina que não é a da planta não pega o clique.
-        const sobCursor = anotacao || etiqueta ? null : labelHit(this.project, ui.levelId, scale, planId, info.raw);
+        const sobCursor = anotacao || etiqueta ? null : labelHit(this.project, ui.levelId, scale, planId, info.raw, ui.planKind === 'area');
         const hit = sobCursor && podeSelecionar(this.env, sobCursor.roomId, 'clique') ? sobCursor : null;
         if (hit) {
-          this.tagDrag = { planId, roomId: hit.roomId, offset: { x: hit.at.x - info.raw.x, y: hit.at.y - info.raw.y }, at: hit.at, moved: false };
+          this.tagDrag = { planId, roomId: hit.roomId, offset: { x: hit.at.x - info.raw.x, y: hit.at.y - info.raw.y }, at: hit.at, rotation: hit.rotation, ...(hit.commitRotation !== undefined ? { commitRotation: hit.commitRotation } : {}), moved: false };
           useUi.setState({ status: { key: 'eds_msg_room_tag_drag_hint' } });
           return;
         }
@@ -952,14 +1013,14 @@ export class Editor {
       if (kind === 'drag' && this.tagDrag) {
         this.tagDrag.at = { x: info.raw.x + this.tagDrag.offset.x, y: info.raw.y + this.tagDrag.offset.y };
         this.tagDrag.moved = true;
-        useUi.setState({ tagDrag: { planId: this.tagDrag.planId ?? '', roomId: this.tagDrag.roomId, at: this.tagDrag.at } });
+        useUi.setState({ tagDrag: { planId: this.tagDrag.planId ?? '', roomId: this.tagDrag.roomId, at: this.tagDrag.at, ...(this.tagDrag.rotation ? { rotation: this.tagDrag.rotation } : {}) } });
         return;
       }
       if (kind === 'up' && this.tagDrag) {
         const d = this.tagDrag;
         this.tagDrag = null;
         if (d.moved) {
-          this.store.exec({ type: 'setRoomLabel', id: d.roomId, position: d.at }, 'eds_undo_move_tag');
+          this.store.exec({ type: 'setRoomLabel', id: d.roomId, position: d.at, ...(d.commitRotation ? { rotation: d.commitRotation } : {}) }, 'eds_undo_move_tag');
           this.suppressNextClick = true;
           useUi.setState({ tagDrag: null, status: { key: 'eds_msg_room_tag_moved' } });
         } else {
@@ -1071,6 +1132,12 @@ export class Editor {
       const cur = (useUi.getState().options.snap ?? DEFAULT_SNAP).alignment;
       setSnap({ alignment: !cur });
       useUi.setState({ status: !cur ? { key: 'eds_msg_alignment_on' } : { key: 'eds_msg_alignment_off' } });
+      return true;
+    }
+    if (k === 'Escape' && useNegativaApoio.getState().ativo) {
+      desativarNegativaApoio();
+      if (useUi.getState().hover) useUi.setState({ hover: null });
+      this.bump();
       return true;
     }
     // 3D e corte não trocam de ferramenta: só os atalhos de visibilidade atravessam o `key3d` (HH/HR/RH/EH...).
@@ -1721,9 +1788,16 @@ export class Editor {
   }
 
   // ---------- arquivo ----------
-  newProject(id: TemplateId): void {
+  newProject(id: TemplateId, dados?: DadosNovoProjeto): void {
     // Projeto novo já nasce com a tabela única de penas (janela de penas); os abertos de arquivo seguem como estavam.
-    this.load(comTabelaDePenas(buildTemplate(id, useI18n.getState().lang)), 'projeto.hestia.json');
+    const lang = useI18n.getState().lang;
+    const p = id === 'blank' && dados ? criarProjetoComDados(dados, lang) : buildTemplate(id, lang);
+    this.load(comTabelaDePenas(p), 'projeto.hestia.json');
+  }
+
+  /** Abre a casa-exemplo como cópia independente (carrega só ao pedir; nunca grava sobre o original). */
+  async abrirCasaExemplo(): Promise<void> {
+    this.load(await abrirCopiaCasaExemplo(), 'casa-exemplo.hestia.json');
   }
 
   /** Apaga o cache persistente de geometria (níveis resolvidos). Falha silenciosa. */
@@ -1743,6 +1817,7 @@ export class Editor {
     // Projeto avulso ou recém-carregado: o vínculo com uma pasta da biblioteca só volta quando ele é aberto/salvo lá.
     this.pastaDaBiblioteca = null;
     this.localExterno = null;
+    bibliotecaDoAmbiente()?.marcarProjetoAberto(null);
     this.perimetro.encerrar(); this.store.load(p);
     // Todo projeto aberto fica no autosave desde o primeiro instante: é o que o F5 reabre quando ele não está numa pasta.
     this.autosaveAvisado = false;
@@ -1880,11 +1955,20 @@ export class Editor {
       safeSet(AUTOSAVE_KEY, texto);
       safeSet(AUTOSAVE_SALVO_KEY, texto);
       this.pastaDaBiblioteca = pasta;
+      bibliotecaDoAmbiente()?.marcarProjetoAberto(pasta);
       this.avisarIdentidade();
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : t(useI18n.getState().lang, 'bib_open_error') };
     }
+  }
+
+  /** Rótulo da última vista ativa, gravado no índice ao salvar (vazio quando não há vista conhecida). */
+  private ultimaVistaAtual(): string {
+    const st = useUi.getState();
+    if (st.view === '3d') return t(useI18n.getState().lang, 'bib_view_3d');
+    if (st.view === 'section' && st.sectionId) return this.project.views.find((v) => v.id === st.sectionId)?.name ?? '';
+    return this.project.levels.find((l) => l.id === st.levelId)?.name ?? '';
   }
 
   /**
@@ -1901,9 +1985,10 @@ export class Editor {
     const conteudo = serializeProject(documento, 1);
     safeSet(AUTOSAVE_KEY, conteudo);
     try {
-      const doc = { pasta, nome: this.project.name.trim() || t(lang, 'bib_untitled'), conteudo, miniatura };
+      const doc = { pasta, nome: this.project.name.trim() || t(lang, 'bib_untitled'), conteudo, miniatura, ultimaVista: this.ultimaVistaAtual() };
       const { projeto, renomearFalhou } = destino ? await biblioteca.salvarEm(destino, doc) : await biblioteca.salvar(doc);
       this.pastaDaBiblioteca = projeto.pasta;
+      biblioteca.marcarProjetoAberto(projeto.pasta);
       this.avisarIdentidade();
       // Escolher a própria raiz no "Salvar como" é gravar na biblioteca.
       this.localExterno = destino && destino !== biblioteca.estado.raiz ? destino : null;

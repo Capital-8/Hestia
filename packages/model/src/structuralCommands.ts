@@ -7,6 +7,7 @@ import { isBeam, isColumn, isFooting, isPile, type Id, type Project } from './ty
 import { ARMADURA_LIMITS, validarArmadura, type ArmaduraDef } from './armadura.ts';
 import { columnTypeMap, type Column, type ColumnType } from './column.ts';
 import { beamTypeMap, type Beam, type BeamType } from './beam.ts';
+import { acompanharVigasAlteradas } from './lajePaineisAcompanhamento.ts';
 import { footingOutlineIssue, footingTypeMap, pileTypeMap, type Footing, type FootingType, type Pile, type PileType } from './footing.ts';
 import {
   clonarRegrasArmadura,
@@ -77,12 +78,19 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
         throw new Error(lang === 'pt' ? 'Tipo de viga inexistente' : 'Beam type not found');
       }
       validarCamposInstancia(c.beam, `viga ${c.beam.id}`, lang);
-      p.elements[c.beam.id] = { ...c.beam, order: p.nextOrder++ };
+      const novaViga: Beam = { ...c.beam, order: p.nextOrder++ };
+      p.elements[c.beam.id] = novaViga;
+      acompanharVigasAlteradas(p, [novaViga]);
       return true;
     }
     case 'upsertBeamType': {
       if (!p.beamTypes) p.beamTypes = { ...beamTypeMap(p) };
+      const anterior = p.beamTypes[c.beamType.id];
       p.beamTypes[c.beamType.id] = c.beamType;
+      if (!anterior || anterior.width !== c.beamType.width) {
+        const vigas = Object.values(p.elements).filter((e): e is Beam => isBeam(e) && e.typeId === c.beamType.id);
+        if (vigas.length > 0) acompanharVigasAlteradas(p, vigas);
+      }
       return true;
     }
     case 'deleteBeamType': {

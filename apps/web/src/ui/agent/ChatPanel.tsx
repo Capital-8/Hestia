@@ -6,12 +6,17 @@ import { emAppDesktop } from '../../chat/nativo/portaTauri.ts';
 import { bindChatAgent, useChat } from '../../chat/store.ts';
 import type { ChatMessage, ChatRole } from '../../chat/types.ts';
 import { useT } from '../../editor/i18n.ts';
+import { useUi } from '../../editor/state.ts';
 import { disconnectAgent, useAgentUi } from '../../session/store.ts';
 import { Botao, Janela } from '../kit/index.ts';
 import { ChatCritico } from './ChatCritico.tsx';
 import { FluxogramaChat } from './FluxogramaChat.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
+import { useLinhasDoPedido } from './textoPedido.ts';
+import { usePassos } from '../../chat/passos.ts';
+import { definirVaga, useVagaPedido } from './vagaPedido.ts';
+import { useAssistenteLocal } from '../../session/assistenteLocal.ts';
 import { ChatSessoes } from './ChatSessoes.tsx';
 import { abrirOpcoesIA } from './OpcoesIA.tsx';
 import './chatPanel.css';
@@ -94,11 +99,18 @@ export function ChatPanel(): ReactElement {
   const modoNativo = useChat((st) => st.modoNativo);
   const largura = useChat((st) => st.larguraPainel);
   const client = useAgentUi((st) => st.client);
+  const atividade = useChat((st) => st.atividadeExterna);
+  const linhas = useLinhasDoPedido();
+  const desfeitos = usePassos((st) => st.desfeitos);
+  const assistenteLigado = useAssistenteLocal((st) => st.ativo);
+  const temPedidoExterno = useChat((st) => st.propostaExterna !== null || st.avisoVencido !== null);
+  const alturaCartao = useVagaPedido((st) => st.altura);
   const [texto, setTexto] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const listaRef = useRef<HTMLDivElement | null>(null);
   const entradaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const menuAberto = useUi((u) => u.fileMenu);
   const desktop = emAppDesktop();
   const conectado = desktop ? modoNativo : client.status === 'ready';
 
@@ -172,14 +184,17 @@ export function ChatPanel(): ReactElement {
           {conectado
             ? info?.configured
               ? s.configuredStatus(info.model || s.modelSelectLabel)
-              : s.notConfiguredStatus
+              : assistenteLigado
+                ? t('ia_assistente_ativo_curto')
+                : s.notConfiguredStatus
             : s.bridgeDisconnected}
         </span>
         {conectado ? (
           <Botao
             variante="small"
             aria-label={s.configureProvider}
-            title={s.configureProviderTitle}
+            // O menu abre por cima do botão: sem título enquanto aberto, a dica não fica presa sobre ele.
+            title={menuAberto ? undefined : s.configureProviderTitle}
             onClick={() => abrirOpcoesIA()}
           >
             ⚙
@@ -199,7 +214,7 @@ export function ChatPanel(): ReactElement {
         </div>
       )}
 
-      {conectado && (
+      {conectado && (!desktop || infoLoading || info?.host) && (
         <div className="chat-sub">
           <span className="chat-legenda chat-grow">
             {infoLoading
@@ -208,9 +223,7 @@ export function ChatPanel(): ReactElement {
                 : s.consultingBridge
               : info?.host
                 ? s.providerHost(info.host)
-                : desktop
-                  ? s.nativeReady
-                  : ''}
+                : ''}
           </span>
           {!desktop ? (
             <Botao
@@ -227,8 +240,8 @@ export function ChatPanel(): ReactElement {
       )}
 
       {conectado && info && !info.configured && (
-        <div role="status" className="chat-aviso">
-          {desktop ? s.notConfiguredBannerNative : s.notConfiguredBannerBridge}
+        <div role="status" className={assistenteLigado ? 'chat-aviso chat-aviso-info' : 'chat-aviso'}>
+          {assistenteLigado ? t('ia_assistente_sem_chave') : desktop ? s.notConfiguredBannerNative : s.notConfiguredBannerBridge}
         </div>
       )}
 
@@ -250,9 +263,22 @@ export function ChatPanel(): ReactElement {
           thread.messages.map((m, i) => (
             <Mensagem key={m.id} mensagem={m} ativo={streaming && i === thread.messages.length - 1} s={s} />
           ))
-        ) : (
+        ) : atividade.length === 0 ? (
           <div className="chat-legenda">{s.emptyThread}</div>
-        )}
+        ) : null}
+        {atividade.map((item) => (
+          <article key={`${item.proposalId}-${item.at}`} className="chat-msg chat-msg-outro">
+            <div className="chat-legenda">
+              {t('ia_assistente_titulo')} · {formatarData(item.at)}
+            </div>
+            <div className="chat-msg-texto">
+              <strong>{t(`ia_pedido_${item.passo && desfeitos.has(item.passo) ? 'desfeito' : item.resultado}`)}</strong>
+              {linhas(item).map((linha) => (
+                <div key={linha}>{linha}</div>
+              ))}
+            </div>
+          </article>
+        ))}
         <FluxogramaChat />
         <FerramentasStatus ferramentas={ferramentas} />
         {streaming && ferramentas.length === 0 ? <div className="chat-legenda-italico">{s.assistantTyping}</div> : null}
@@ -261,6 +287,8 @@ export function ChatPanel(): ReactElement {
       <ChatCritico />
 
       <CartaoProposta />
+
+      {temPedidoExterno ? <div ref={definirVaga} className="chat-vaga" style={{ height: alturaCartao }} /> : null}
 
       <footer className="chat-foot">
         <div className="chat-legenda">{s.undoNotice}</div>

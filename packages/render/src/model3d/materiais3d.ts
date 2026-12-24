@@ -77,8 +77,15 @@ export interface MarcoMateriais {
  * que usa (`used`); as que ninguém usou saem (`descartarNaoUsados`). Um nível reaproveitado não chama os materiais de novo:
  * marca as chaves que usou quando foi montado (ver `scene3d.ts`, `montarNivel`).
  */
+type TexturaPendente =
+  | { kind: 'acabamento'; key: string; mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial; receita: string; textura?: { escalaMetros?: number; rotacao?: number } | null; temBaseCor: boolean }
+  | { kind: 'imagem'; key: string; mat: THREE.MeshStandardMaterial; m: Material };
+
 export class Materiais3D {
   private mats = new Map<string, THREE.Material>();
+  private pendentes: TexturaPendente[] = [];
+  private aguardandoDownload: TexturaPendente[] = [];
+  private pendentesChaves = new Set<string>();
   /** Chaves usadas desde o começo da atualização corrente. */
   used = new Set<string>();
   /** Chaves usadas na montagem do nível em curso (null fora da montagem). */
@@ -86,6 +93,103 @@ export class Materiais3D {
   marco: MarcoMateriais = { view: view3dOf({}), dark: false };
   /** Texturas por imagem (só no estilo realista). Sem provedor ou com a textura ainda carregando, o material é o de sempre. */
   texturas: TexturasProvedor3D | null = null;
+  /** Modo progressivo (opt-in para a vista interativa): cria materiais com cor base no 1º quadro e anexa texturas aos poucos. */
+  texturasProgressivas = false;
+
+  get temTexturasPendentes(): boolean {
+    return this.pendentes.length > 0;
+  }
+
+  /** Move itens que aguardavam download de volta à fila ativa (chamado quando o provedor baixa novos mapas). */
+  acordarTexturas(): boolean {
+    if (this.aguardandoDownload.length === 0) return this.pendentes.length > 0;
+    const antigos = this.aguardandoDownload;
+    this.aguardandoDownload = [];
+    for (const item of antigos) {
+      if (!this.mats.has(item.key) || this.pendentesChaves.has(item.key)) continue;
+      this.pendentes.push(item);
+      this.pendentesChaves.add(item.key);
+    }
+    return this.pendentes.length > 0;
+  }
+
+  /**
+   * Processa até `maxPorQuadro` texturas pendentes, aplicando mapas no lugar (sem remontar geometria) e
+   * pré-enviando para a GPU quando `renderer.initTexture` existir. Devolve `true` se ainda restam pendentes.
+   */
+  avancarTexturas(maxPorQuadro = 2, renderer?: { initTexture?: (tex: THREE.Texture) => void }): boolean {
+    let feitos = 0;
+    while (feitos < maxPorQuadro && this.pendentes.length > 0) {
+      const item = this.pendentes.shift()!;
+      this.pendentesChaves.delete(item.key);
+      if (!this.mats.has(item.key)) continue;
+      if (item.kind === 'acabamento') {
+        const tex = obterTexturasAcabamento(item.receita);
+        if (!tex?.map) {
+          feitos++;
+          continue;
+        }
+        item.mat.map = tex.map;
+        if (item.mat instanceof THREE.MeshStandardMaterial && tex.bumpMap) {
+          item.mat.bumpMap = tex.bumpMap;
+          item.mat.bumpScale = 0.002;
+        }
+        if (item.mat instanceof THREE.MeshStandardMaterial) {
+          item.mat.roughness = tex.roughness;
+          item.mat.metalness = tex.metalness;
+        }
+        if (tex.opacity !== undefined && tex.opacity < 1) {
+          item.mat.transparent = true;
+          item.mat.opacity = tex.opacity;
+        }
+        item.mat.color.setHex(0xffffff);
+        aplicarMapeamentoTriplanar(item.mat, item.textura);
+        renderer?.initTexture?.(tex.map);
+        if (tex.bumpMap) renderer?.initTexture?.(tex.bumpMap);
+        item.mat.needsUpdate = true;
+        feitos++;
+      } else {
+        const m = item.m;
+        const textura = m.aparencia?.textura;
+        const escNormal = m.aparencia?.normalEscala ?? 1;
+        if (textura && this.texturas) {
+          const mapas = this.texturas.obter(textura.imagemId);
+          if (!mapas) {
+            this.aguardandoDownload.push(item);
+            continue;
+          }
+          aplicarTexturaTriplanar(item.mat, mapas, textura, 'mundo', escNormal);
+          if (mapas.cor) renderer?.initTexture?.(mapas.cor);
+          if (mapas.normal) renderer?.initTexture?.(mapas.normal);
+          if (mapas.rugosidade) renderer?.initTexture?.(mapas.rugosidade);
+          item.mat.needsUpdate = true;
+          feitos++;
+        } else if (this.texturas && (m.aparencia?.relevoMapa || m.aparencia?.rugosidadeMapa)) {
+          const mn = m.aparencia.relevoMapa ? this.texturas.obter(m.aparencia.relevoMapa) : undefined;
+          const mr = m.aparencia.rugosidadeMapa ? this.texturas.obter(m.aparencia.rugosidadeMapa) : undefined;
+          if (!mn?.normal && !mr?.rugosidade) {
+            this.aguardandoDownload.push(item);
+            continue;
+          }
+          aplicarTexturaTriplanar(
+            item.mat,
+            {
+              ...(mn?.normal ? { normal: mn.normal, convencaoNormal: mn.convencaoNormal } : {}),
+              ...(mr?.rugosidade ? { rugosidade: mr.rugosidade } : {}),
+            },
+            { imagemId: m.aparencia.relevoMapa ?? m.aparencia.rugosidadeMapa!, escalaMetros: 0.6, rotacao: 0, deslocamento: [0, 0], repetir: true },
+            'mundo',
+            escNormal,
+          );
+          if (mn?.normal) renderer?.initTexture?.(mn.normal);
+          if (mr?.rugosidade) renderer?.initTexture?.(mr.rugosidade);
+          item.mat.needsUpdate = true;
+          feitos++;
+        }
+      }
+    }
+    return this.pendentes.length > 0;
+  }
 
   /** Material em cache com a chave dada; marca a chave como usada nesta atualização (e no nível em montagem). */
   cached<T extends THREE.Material>(key: string, make: () => T): T {
@@ -131,19 +235,22 @@ export class Materiais3D {
       }));
     }
     const receita = m?.aparencia?.textura?.imagemId;
-    const tex = (receita?.startsWith('comp_') ? obterTexturasAcabamento(receita) : null) ?? (m?.id ? obterTexturasAcabamento(m.id) : null);
+    const idAcabamento = receita?.startsWith('comp_') ? receita : m?.id?.startsWith('comp_') ? m.id : null;
+    const adiarAcabamento = this.texturasProgressivas && idAcabamento !== null && !ov.color && clareamento === 0 && (style === 'realistic' || style === 'shaded');
+    const tex = adiarAcabamento ? null : ((receita?.startsWith('comp_') ? obterTexturasAcabamento(receita) : null) ?? (m?.id ? obterTexturasAcabamento(m.id) : null));
     const gloss = m?.gloss ?? 0.1;
     const base = tex?.opacity ?? m?.opacity ?? 1;
     const colorOf = ov.color ?? m?.color ?? fallback;
     const color = clareamento > 0 ? mix(colorOf, paper, clareamento) : colorOf;
     // 0.2.9: o catálogo único declara `comp_*` como textura também nos componentes; o gerador procedural local
     // (`obterTexturasAcabamento`) traz cor + relevo, então ele vence o provedor genérico (que só tem a cor).
-    const proceduralLocal = Boolean(tex?.map && m?.aparencia?.textura?.imagemId?.startsWith('comp_'));
-    const tx = style === 'realistic' && !proceduralLocal ? chaveDaTextura(m, this.texturas) : '';
+    const proceduralLocal = Boolean((tex?.map || adiarAcabamento) && m?.aparencia?.textura?.imagemId?.startsWith('comp_'));
+    const adiarImagem = this.texturasProgressivas && style === 'realistic' && !proceduralLocal && Boolean(m?.aparencia?.textura || m?.aparencia?.relevoMapa || m?.aparencia?.rugosidadeMapa);
+    const tx = style === 'realistic' && !proceduralLocal && !adiarImagem ? chaveDaTextura(m, this.texturas) : '';
     // Mapas procedurais do mobiliário (acabamentos de componentes): só quando o material não tem textura do catálogo.
     const usarMapa = Boolean(tex?.map && !tx && !ov.color && clareamento === 0 && (style === 'realistic' || style === 'shaded'));
     const emissivo = m?.aparencia?.emissivo;
-    const key = [style, dark, cat, t, ov.color ?? '', ov.halftone, m?.id ?? '', m?.color ?? '', gloss, base, fallback, tx, m?.aparencia?.metal ?? '', m?.aparencia?.rugosidade ?? '', m?.aparencia?.textura?.escalaMetros ?? '', m?.aparencia?.textura?.rotacao ?? '', usarMapa ? 'tex' : '', clareamento, opacidade, emissivo?.cor ?? '', emissivo?.forca ?? ''].join('|');
+    const key = [style, dark, cat, t, ov.color ?? '', ov.halftone, m?.id ?? '', m?.color ?? '', gloss, base, fallback, tx, m?.aparencia?.metal ?? '', m?.aparencia?.rugosidade ?? '', m?.aparencia?.textura?.escalaMetros ?? '', m?.aparencia?.textura?.rotacao ?? '', usarMapa || adiarAcabamento ? 'tex' : '', clareamento, opacidade, emissivo?.cor ?? '', emissivo?.forca ?? ''].join('|');
     return this.cached(key, () => {
       const opacity = base * (1 - tEfetiva);
       const corFinal = usarMapa ? 0xffffff : color;
@@ -154,7 +261,7 @@ export class Materiais3D {
         opacity,
         side: THREE.FrontSide,
         ...(cat === 'generic' ? { flatShading: true } : {}),
-        ...(opacidade < 1 || m?.id?.startsWith('comp_vidro_') ? { depthWrite: false } : {}),
+        ...(opacidade < 1 || (m?.id?.startsWith('comp_vidro_') && !(emissivo && emissivo.forca > 0)) ? { depthWrite: false } : {}),
       };
       if (style === 'realistic') {
         if (usarMapa && tex) {
@@ -171,6 +278,16 @@ export class Materiais3D {
           ? { emissive: new THREE.Color(emissivo.cor), emissiveIntensity: Math.min(1000, emissivo.forca) }
           : {};
         const mat = new THREE.MeshStandardMaterial({ ...props, ...emissivoProps, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? metalPadrao });
+        if (adiarAcabamento && idAcabamento && !this.pendentesChaves.has(key)) {
+          this.pendentesChaves.add(key);
+          this.pendentes.push({ kind: 'acabamento', key, mat, receita: idAcabamento, textura: m?.aparencia?.textura, temBaseCor: true });
+          return mat;
+        }
+        if (adiarImagem && m && !this.pendentesChaves.has(key)) {
+          this.pendentesChaves.add(key);
+          this.pendentes.push({ kind: 'imagem', key, mat, m });
+          return mat;
+        }
         const textura = m?.aparencia?.textura;
         const mapas = tx && textura ? this.texturas?.obter(textura.imagemId) : undefined;
         const escNormal = m?.aparencia?.normalEscala ?? 1;
@@ -196,7 +313,14 @@ export class Materiais3D {
       if (style === 'shaded' && usarMapa && tex?.map) {
         return aplicarMapeamentoTriplanar(new THREE.MeshLambertMaterial({ ...props, map: tex.map }), m?.aparencia?.textura);
       }
-      if (style === 'shaded') return new THREE.MeshLambertMaterial(props);
+      if (style === 'shaded') {
+        const mat = new THREE.MeshLambertMaterial(props);
+        if (adiarAcabamento && idAcabamento && !this.pendentesChaves.has(key)) {
+          this.pendentesChaves.add(key);
+          this.pendentes.push({ kind: 'acabamento', key, mat, receita: idAcabamento, textura: m?.aparencia?.textura, temBaseCor: true });
+        }
+        return mat;
+      }
       return new THREE.MeshBasicMaterial(props);
     });
   }
@@ -214,11 +338,21 @@ export class Materiais3D {
       m.dispose();
       this.mats.delete(k);
     }
+    if (this.pendentes.length > 0) {
+      this.pendentes = this.pendentes.filter((p) => this.mats.has(p.key));
+      this.pendentesChaves = new Set(this.pendentes.map((p) => p.key));
+    }
+    if (this.aguardandoDownload.length > 0) {
+      this.aguardandoDownload = this.aguardandoDownload.filter((p) => this.mats.has(p.key));
+    }
   }
 
   /** Libera todos os materiais (ao descartar a cena). */
   dispose(): void {
     for (const m of this.mats.values()) m.dispose();
     this.mats.clear();
+    this.pendentes = [];
+    this.aguardandoDownload = [];
+    this.pendentesChaves.clear();
   }
 }

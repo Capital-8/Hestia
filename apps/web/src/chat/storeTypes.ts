@@ -1,4 +1,5 @@
 import type { ChatTransport } from './client.ts';
+import type { ChatPedidoDetalhe, ChatResultadoPedido } from './types.ts';
 import type { FerramentaChat } from './ferramentas.ts';
 import type { ChatPersistence } from './persistence.ts';
 import type { ChatPrefsStorage } from './prefs.ts';
@@ -12,6 +13,24 @@ import type {
   ChatModelsRequest,
   ChatThread,
 } from './types.ts';
+
+export interface CartaoPendente {
+  readonly proposalId: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly detalhe?: ChatPedidoDetalhe;
+}
+
+export interface AtividadeExterna {
+  readonly proposalId: string;
+  readonly resultado: ChatResultadoPedido;
+  readonly title: string;
+  readonly summary: string;
+  readonly detalhe?: ChatPedidoDetalhe;
+  readonly at: number;
+  /** Rótulo do passo no histórico (só o que foi aplicado): diz se depois foi desfeito. */
+  readonly passo?: string;
+}
 
 export interface ChatState {
   readonly projectId: string | null;
@@ -48,7 +67,14 @@ export interface ChatState {
   /** "Conferir visualmente ao terminar": captura plantas/3D/corte após construção grande (ligado por padrão). */
   readonly conferirVisual: boolean;
   /** Cartão pendente (Aplicar/Descartar). */
-  readonly proposta: { readonly proposalId: string; readonly title: string; readonly summary: string } | null;
+  readonly proposta: CartaoPendente | null;
+  /** Cartão pendente de um assistente externo (app instalado, onde o chat usa outro canal). */
+  readonly propostaExterna: CartaoPendente | null;
+  /** O que o assistente externo pediu e como terminou (só nesta abertura do app). */
+  readonly atividadeExterna: readonly AtividadeExterna[];
+  /** Último pedido externo que venceu sem resposta: fica um aviso até a pessoa dispensar. */
+  readonly avisoVencido: AtividadeExterna | null;
+  dispensarAvisoVencido(): void;
   /** Lotes gravados pelo pedido atual/último (>0 habilita "Desfazer este pedido"). */
   readonly pedidoAplicado: number;
   readonly desfazendo: boolean;
@@ -65,6 +91,7 @@ export interface ChatState {
   desfazerPedido(): Promise<void>;
   limparCritico(): void;
   setTransport(transport: ChatTransport | null): void;
+  vincularAgenteExterno(transport: ChatTransport | null): void;
   abrirPainel(): void;
   fecharPainel(): void;
   alternarPainel(): void;

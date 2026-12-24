@@ -1,12 +1,13 @@
 import { barrasDoElemento, chavePosicaoBarra, formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project } from '@hestia/model';
 import { ehBloco, papelDaPosicao } from './chamadas.ts';
 import { alturaDaForma, desenharFormaNaCelula } from './formaCelula.ts';
-import { formaDaPosicao, type FormaTrechos } from './formaTrechos.ts';
+import { type FormaTrechos } from './formaTrechos.ts';
 import type { Lang } from '../i18n.ts';
 import { t } from '../i18n.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoBitola, type PapelTraco, type PerfilCor } from './estilo.ts';
 import { desenharGanchosDe } from './ganchos.ts';
 import { desenharGrade, type LinhaGrade } from './grade.ts';
+import { formaDaBarraDaPosicao } from './formaVariavel.ts';
 import { Pincel } from './pincel.ts';
 import { tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
@@ -86,7 +87,9 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
   const barras = new Map<string, ArmaduraBarra>();
   for (const { posicao, barra } of posicoesComBarrasDoElemento(project, elementoId)) if (barra) barras.set(posicao.chave, barra);
   if (g) {
-    if (tf.grupos.length === 1) return { marca: g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
+    // Peça sem marca própria: vale a marca exibida (nunca o id interno).
+    const exibida = g.marca && g.marca !== elementoId ? g.marca : marca;
+    if (tf.grupos.length === 1) return { marca: exibida, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
     // Peças iguais com marcas diferentes dividem o mesmo desenho: a tabela soma as peças na mesma posição.
     const porChave = new Map<string, PosicaoBarra>();
     const ordem: string[] = [];
@@ -113,7 +116,7 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
       }
     }
     return {
-      marca: g.marca,
+      marca: exibida,
       pecas,
       posicoes: ordem.map((k) => porChave.get(k)!),
       volumeM3: volume > 0 ? volume : null,
@@ -189,7 +192,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
   const marcaTxt = d.pecas > 1 ? `${d.marca} x ${d.pecas} ${t(lang, 'rn_rebar_pieces')}` : d.marca;
   const corpo: LinhaGrade[] = [{ celulas: [{ texto: d.subtitulo ? `${marcaTxt} — ${d.subtitulo}` : marcaTxt, col: 0, span: larguras.length, alinhar: 'esq' }] }];
   const linhaPosicao = (q: PosicaoBarra, barra: ArmaduraBarra | undefined, papel: PapelTraco): LinhaGrade => {
-    const forma: FormaTrechos | null = barra ? formaDaPosicao(barra, q.comprimentoUnitarioCm) : null;
+    const forma: FormaTrechos | null = barra ? formaDaBarraDaPosicao(barra, q, lang) : null;
     return {
       alturaMm: alturaDaForma(forma),
       celulas: [
@@ -211,7 +214,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
         },
         { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
         { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
-        { texto: q.faixaCm ? `${q.faixaCm[0]}-${q.faixaCm[1]}` : String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
+        { texto: q.faixaCm ? `${q.faixaCm[0]}-${q.faixaCm[1]}` : q.variaveis ? 'VAR' : String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
         { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
         { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
         { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papel, lang) },

@@ -117,7 +117,7 @@ function segmentoEntraNoRetangulo(a: readonly [number, number], b: readonly [num
 
 const CORES_ESPERADAS: Readonly<Record<string, string>> = {
   faseR: 'vermelho',
-  faseS: 'branco',
+  faseS: 'preto',
   faseT: 'marrom',
   neutro: 'azul',
   terra: 'verdeAmarelo',

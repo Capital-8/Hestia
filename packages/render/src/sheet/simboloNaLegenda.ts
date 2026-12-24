@@ -1,3 +1,4 @@
+import { meiaAlturaLetraMm } from '@hestia/model';
 import type { SimboloResolvido } from '@hestia/engine';
 import { caixaDoSimbolo } from '@hestia/engine';
 import type { SheetPoint, ViewportParts } from './types.ts';
@@ -79,8 +80,9 @@ export function desenharSimboloNaCaixa(out: ViewportParts, simbolo: SimboloResol
         traco(pontosDoArco(p.centro[0], p.centro[1], p.raio, p.inicioRad, p.fimRad).map(ponto), false);
         break;
       case 'texto': {
-        const at = ponto(p.posicao);
+        const centro = ponto(p.posicao);
         const sizeMm = Math.min(TEXTO_MAX_MM, Math.max(TEXTO_MIN_MM, p.altura * mmPorM));
+        const at = { x: centro.x, y: centro.y - meiaAlturaLetraMm(sizeMm) };
         out.texts.push({ at, text: p.texto, sizeMm, rotation: 0, center: true, color: cor });
         break;
       }

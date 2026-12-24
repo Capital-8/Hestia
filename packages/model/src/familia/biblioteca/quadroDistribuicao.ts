@@ -114,7 +114,7 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
     entrada('l', 'Entrada inferior 4', ['5 * L / 6', 'P / 2', '0'], ['0', '0', '-1']),
   ],
   ifc: { classe: 'IFCELECTRICDISTRIBUTIONBOARD', tipoPredefinido: 'DISTRIBUTIONBOARD' },
-  tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn} (${POSICOES_PADRAO} posições)`, valores: { DN: dn, L: 346, A: 286, P: 108, posicoes: POSICOES_PADRAO, hInst: 1500 } })),
+  tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `Entrada DN ${dn}`, valores: { DN: dn, L: 346, A: 286, P: 108, posicoes: POSICOES_PADRAO, hInst: 1500 } })),
   // DN 20: o mesmo da ferramenta Eletroduto e das entradas das caixas de luz do catálogo (ficha C8a); com o DN 25 o eletroduto padrão não ligava no quadro.
   tipoPadrao: 'dn20',
 });

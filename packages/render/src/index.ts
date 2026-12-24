@@ -177,11 +177,13 @@ export { revisionCloudOps, spotAnnotationOps } from './plan/extraAnnotations.ts'
 export { openingPlanWorldPaths, openingPlanDetail, openingDetailByZoom, type OpeningPlanWorldPath, type OpeningSymbolDetail, type OpeningSymbolOptions } from './plan/symbols.ts';
 // Gráficos da vista (decisão 0015): estilo resolvido por nível, com o zoom corrente, e o padrão de uma categoria.
 export { defaultPaint, planStyleOf, type PlanPaint, type PlanStyle, type PlanVisual } from './plan/style.ts';
+export { camadaDaSuperficie, corPadraoSuperficie, padraoSuperficieDaCamada, rotacaoDaTexturaCamada } from './plan/materialPlan.ts';
 export { climbWalk, planFootprint, spiralByComponent, spiralPostRing, stairCut, type StairCut } from './plan/stairs.ts';
 export { rampFootprint } from './plan/ramps.ts';
 export { labelPoint } from './plan/floors.ts';
 export { simboloPisoAntiderrapanteOps, COR_PISO_ANTIDERRAPANTE, RAIO_PISO_ANTIDERRAPANTE_MM, estatisticasSimboloPisoAntiderrapante, zerarEstatisticasSimboloPisoAntiderrapante, numeroLegendaPisoAntiderrapante } from './plan/pisoAntiderrapante.ts';
 export { estatisticasChamadaPreventivaPlanta, zerarEstatisticasChamadaPreventivaPlanta } from './plan/planComponents.ts';
+export { estatisticasBaloesDasChamadas, zerarEstatisticasBaloesDasChamadas } from './plan/planChamadasPreventivo.ts';
 export { estatisticasTuboPlanta, zerarEstatisticasTuboPlanta, TRACEJADO_ELETRODUTO_PISO } from './plan/planTubo.ts';
 export { estatisticasConexoesPlanta, zerarEstatisticasConexoesPlanta } from '@hestia/engine';
 export { estatisticasLetrasComando, etiquetasDeComando, letrasDeComando, zerarEstatisticasLetrasComando } from './plan/planComandos.ts';
@@ -196,16 +198,20 @@ export { hatchSegments, HATCH_MIN_PITCH_PX, HATCH_MIN_PITCH_MM, estatisticasSegm
 export * from './sheet/build.ts';
 export { areaPlanPartsOf, areaTableLevelsSizeMm, areaTablePartsOf, planPartsOf, removedViewParts, sectionPartsOf } from './sheet/viewports.ts';
 export { tabelaDimensionamentoHidraulicoPartsOf } from './sheet/dimensionamentoHidraulico.ts';
-export { unifilarPartsOf } from './sheet/unifilar.ts';
+export { unifilarPartsOf, tamanhoDoUnifilarMm } from './sheet/unifilar.ts';
 export { esquemaQuadroPartsOf, tamanhoDoEsquemaDoQuadro } from './sheet/esquemaQuadro.ts';
 export { LABEL_MM, SHEET_PX_PER_MM, partsOf, toPaper, viewMappingOf } from './sheet/convert.ts';
-export { sheetCacheStats, computeSectionCached, viewportPartsKey } from './sheet/partsCache.ts';
+export { defaultViewportModelPoint, viewportModelPoint, viewportModelPointOfView } from './sheet/anchor.ts';
+export { assinaturaDoKernelDoDesenho } from './kernelPronto.ts';
+export { sheetCacheStats, computeSectionCached, viewportPartsKey, temViewportPartsCached, semearSectionCache, semearViewportParts } from './sheet/partsCache.ts';
+export { chaveDoContexto, contextoDaFolha, ehFolhaPreventiva, planDaFolha, type ContextoDaFolha } from './sheet/contextoDaFolha.ts';
 export * from './sheet/vista3d.ts';
 export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDetail.ts';
 export { desenhoDoDetalhe, detalhePreventivoContentMm, detalhePreventivoPartsOf, escalaDoDetalhePreventivo, type DetalhePreventivoSource } from './sheet/preventivo/detalhes.ts';
 export { planoEmergenciaPartsOf, planoEmergenciaContentMm, LEGENDA_LARGURA as PLANO_EMERGENCIA_LEGENDA_MM } from './sheet/preventivo/planoEmergencia.ts';
 export { tp as textoPreventivo, nomeDoDetalhePreventivo, rotuloDoParametroPreventivo, type ChaveTextoPreventivo } from './sheet/preventivo/textos.ts';
-export { legendaSoDePlacas, mepSheetPartsOf, mepSheetSizeMm, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
+export { legendaPreventivoSizeMm } from './sheet/preventivo/legendaPreventivo.ts';
+export { legendaSoDePlacas, mepSheetPartsOf, mepSheetSizeMm, mepSheetTemLinhas, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
 export { scheduleTableContent, scheduleTablePartsOf, scheduleTableSizeMm } from './sheet/scheduleTables.ts';
 export { paginarTabelaLinhas, TABELA_BLOCO_ESPACO_MM, type BlocoTabelaPaginado, type OpcoesPaginacaoTabela, type PaginaTabelaPaginada, type PaginacaoTabela } from './sheet/tabelaPaginacao.ts';
 export { armaduraDetailContentMm, armaduraDetailPartsOf, nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './sheet/armaduraDetail.ts';
@@ -216,7 +222,8 @@ export { stampFieldLabel, stampPreviewParts } from './sheet/stamp.ts';
 export { textUnits, fitCellText, layoutCell } from './sheet/stampGrid.ts';
 export { dataUrlImageSize, fitImageBox, wrapFreeText } from './sheet/freeItems.ts';
 // Ambientes (decisão 0018, 0037): nome e centro de cada ambiente, o mesmo texto da planta de piso e do DXF.
-export { roomFullText, roomLabelAt, roomNameText } from './plan/rooms.ts';
+export { roomFullText, roomLabelAt, roomNameText, rotulosDosAmbientesNoNivel, roomOps, type RotuloAmbienteNoNivel } from './plan/rooms.ts';
+export { caixaDasLinhasDoRotulo, caixaDasLinhasDoRotuloEmModelo, desvioVerticalGirado, girarPontoModelo, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, retanguloGirado, type LinhaCaixaRotulo, type RetanguloRotulo } from './plan/labelGeometry.ts';
 export { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps, labelGhostOps, referenceAt, referenceSegments, roomTagLines, tagBoxModel } from './plan/areaPlan.ts';
 export * from './plan/sketch.ts';
 // Anotações (textos e cotas): desenho, caixa do texto, moldura e destaque de seleção/hover.

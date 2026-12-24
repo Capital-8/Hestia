@@ -59,8 +59,6 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_duto_redondo` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Planta da curva 45° de duto, Planta da curva 90° de duto |
 | `fam_duto_redondo` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Planta do tê de duto redondo |
 | `fam_duto_redondo` | S7 | não suportado | sim | 2 (1 tubos) | luva×1 | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S8 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: inclinado(0.10m) + z(0.10m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S9 | não suportado | sim | 3 (2 tubos) | curva90×1 | porta: fam_difusor_redondo.ar DN 100; conectou: false; tubos: inclinado(0.10m) + x(0.10m) | — | não | nenhum (projeção do corpo) |
 | `fam_duto_redondo` | S8 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: inclinado(0.10m) + z(0.10m) | — | não | Planta da curva 90° de duto |
 | `fam_duto_redondo` | S9 | não suportado | sim | 3 (2 tubos) | curva90×1 | porta: fam_difusor_redondo.ar DN 100; conectou: false; tubos: inclinado(0.10m) + x(0.10m) | — | não | Planta da curva 90° de duto |
 | `fam_duto_redondo` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | nenhum (projeção do corpo) |

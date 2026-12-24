@@ -23,6 +23,7 @@ import {
   parametrosCorrugados,
   simboloCaixa,
   simboloRedondo,
+  simboloTeEletroduto,
   TABELA_DI_CORR_AMARELO,
   TABELA_DI_CORR_LARANJA,
   TABELA_E_CORR_AMARELO,
@@ -509,7 +510,7 @@ export const FAMILIA_TE: Familia = familiaReal({
   ifc: IFC_TE,
   tipos: tiposDnValores(DNS_ELE_REAL, (dn) => ({ L: 3 * dn, A: 4.5 * dn, P: dn })),
   tipoPadrao: 'dn20',
-  simbolos: [simboloCaixa('0', '-De / 2', 'Lc + Ramal', 'De / 2')],
+  simbolos: [simboloTeEletroduto()],
 });
 
 /** Caixa-luva: caixa de passagem curta com parede e duas entradas axiais. */

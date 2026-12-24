@@ -13,7 +13,7 @@ import {
  */
 
 /** Tipos de elemento que o gerador de armadura atende. */
-export type TipoElementoArmadura = 'column' | 'beam' | 'footing' | 'pile' | 'wall' | 'slab' | 'floor';
+export type TipoElementoArmadura = 'column' | 'beam' | 'footing' | 'pile' | 'wall' | 'slab' | 'floor' | 'stair';
 
 /** Papéis na ordem estável de legenda e de criação das camadas. */
 export const PAPEIS_ARMADURA: readonly ArmaduraPapel[] = [

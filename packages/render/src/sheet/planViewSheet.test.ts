@@ -26,9 +26,11 @@ const fnv = (s: string): string => {
  * atualizado quando a linha oculta passou a ser o visual de prancha de CAD (superfícies em papel, hachura cinza em mm de papel):
  * só mudam cores e espessuras de traço, e o comprimento do JSON continua o mesmo. Atualizado de novo quando as hachuras
  * passaram a levar `role: 'hatch'` na prancha (chave aditiva: +1320 caracteres, mesma geometria e mesmas cores), e com os
- * padrões de hachura novos (a alvenaria passou a ter uma direção só).
+ * padrões de hachura novos (a alvenaria passou a ter uma direção só). Em A3 (420×297), `V2` (x: 200..320, y: 40..120)
+ * sobrepunha o selo (x: 290..410, y: 10..54); `viewportsForaDoSelo` eleva vistas sobrepostas acima do selo, preservando
+ * o mesmo comprimento de JSON e as mesmas contagens de primitivos ([100,1,4], [0,0,0], [10,11,1]).
  */
-const PRANCHA_ANTIGA = { hash: '59324528', len: 19087 };
+const PRANCHA_ANTIGA = { hash: 'fe7b3caf', len: 19087 };
 
 function projeto(): ProjectStore {
   const s = new ProjectStore(createEmptyProject());

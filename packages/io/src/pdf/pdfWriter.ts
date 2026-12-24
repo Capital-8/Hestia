@@ -26,7 +26,12 @@ const pad10 = (n: number): string => String(n).padStart(10, '0');
 
 function toBytes(s: string): Uint8Array {
   const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    // Um código acima de 255 não é um byte WinAnsi: nunca recortar para o byte baixo (virava outro glifo). Os textos
+    // passam por `pdfString` (ASCII escapado) e as setas saem como vetor em `sheetsPdf`; aqui só resta o marcador seguro.
+    out[i] = code <= 0xff ? code : 0x3f;
+  }
   return out;
 }
 

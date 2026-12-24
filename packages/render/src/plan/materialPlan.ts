@@ -1,6 +1,6 @@
-import { decodificarChaveMaterialDaCamada, materialEfetivo, type DetailLevel, type HatchKind, type Material, type TamanhoPeca } from '@hestia/model';
+import { decodificarChaveMaterialDaCamada, hatchMinPitch, materialEfetivo, type DetailLevel, type Discipline, type HatchKind, type Id, type Material, type Project, type TamanhoPeca } from '@hestia/model';
 import { mix } from './color.ts';
-import { hachuraDePrancha } from './hatch.ts';
+import { HATCH_SPACING, HATCH_MIN_PITCH_PX, hachuraDePrancha } from './hatch.ts';
 import type { PlanPaint } from './style.ts';
 import type { HachuraPapel } from './types.ts';
 
@@ -78,6 +78,47 @@ export function corPadraoSuperficie(m: Material | undefined, ctx: CtxPlanoMateri
 }
 
 /**
+ * Camada que dá a superfície vista de um piso ou laje na planta: o acabamento (topo não membrana) só na Arquitetura;
+ * nas demais disciplinas (estrutura, instalações, preventivo) o piso é fundo e vale a camada estrutural (sem o padrão
+ * do acabamento, para não competir com os símbolos da vista). Sem tipo/camada estrutural, cai no topo como antes.
+ */
+export function camadaDaSuperficie<T extends { layerIndex: number; membrane: boolean }>(
+  camadas: readonly T[],
+  tipoCamadas: readonly { function?: string }[] | undefined,
+  disciplina?: Discipline,
+): T | undefined {
+  const topo = camadas.find((l) => !l.membrane);
+  if (disciplina === undefined || disciplina === 'arquitetura') return topo;
+  return camadas.find((l) => tipoCamadas?.[l.layerIndex]?.function === 'structure') ?? topo;
+}
+
+/** Padrão da camada de topo não membrana de um piso ou laje (com a rotação da textura dessa camada). */
+export function padraoSuperficieDaCamada(
+  p: Pick<Project, 'materials'>,
+  tipoCamadas: readonly { textura?: { rotacao?: number } }[] | undefined,
+  layer: { materialId: Id; layerIndex: number } | undefined,
+  detail: DetailLevel = 'medium',
+): CorPadraoPlano['padrao'] {
+  if (!layer) return undefined;
+  const m = p.materials[layer.materialId];
+  const rot = rotacaoDaTexturaCamada(tipoCamadas?.[layer.layerIndex]?.textura);
+  return corPadraoSuperficie(m, { dark: false, detail, ...(rot !== undefined ? { rotacaoCamada: rot } : {}) }).padrao;
+}
+
+/**
+ * Zoom mínimo em que o padrão ainda é legível na tela: o passo entre linhas precisa de pelo menos
+ * `HATCH_MIN_PITCH_PX` pixels; abaixo disso ele viraria mancha e é omitido. Em prancha/PDF/DXF o padrão não depende do zoom.
+ */
+export function zoomMinDaHachura(padrao: { kind: HatchKind; tamanho?: TamanhoPeca }, papel?: HachuraPapel): number | undefined {
+  if (padrao.kind === 'none' || padrao.kind === 'solid') return undefined;
+  const passo = padrao.tamanho
+    ? hatchMinPitch(padrao.kind, padrao.tamanho)
+    : hatchMinPitch(padrao.kind) * (papel ? (papel.pitchMm * papel.escala) / 1000 : HATCH_SPACING);
+  if (!(passo > 0)) return undefined;
+  return HATCH_MIN_PITCH_PX / passo;
+}
+
+/**
  * Hachura em mm de papel (passo de 1,5 mm e linha de 0,13/0,09 mm na escala da vista) em linha oculta com o estilo de
  * prancha; nos demais casos, `undefined` (o passo de tela de sempre).
  */
@@ -95,6 +136,11 @@ export function papelDaHachura(pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escal
  */
 export function corDaHachuraPrancha(color: string, pt: Pick<PlanPaint, 'visual' | 'prancha'> | undefined, ink: string, paper: string): string {
   return pt?.visual === 'hiddenLine' && pt.prancha === true ? mix(ink, paper, 0.2) : color;
+}
+
+/** Cor da paginação de piso em planta: o cinza de superfície, mais claro que o das linhas do modelo. */
+export function corDaPaginacao(color: string, pt: Pick<PlanPaint, 'visual' | 'prancha'> | undefined, ink: string, paper: string): string {
+  return pt?.visual === 'hiddenLine' && pt.prancha === true ? mix(ink, paper, 0.35) : color;
 }
 
 export { divisasDeCamada } from './penas.ts';

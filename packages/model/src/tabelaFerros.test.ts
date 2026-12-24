@@ -128,7 +128,7 @@ describe('tabela de ferros: formas, cotas e comprimento desenvolvido', () => {
   it('formata a chamada de barra em cm inteiros e aceita VAR e grupos simétricos', () => {
     expect(formatarChamadaBarra({ quantidade: 10, posicao: 24, bitolaMm: 8, espacamentoCm: 20, comprimentoM: 2.364 })).toBe('10 N24 ø8,0 c/20 C=236');
     expect(formatarChamadaBarra({ quantidade: 2, posicao: 35, bitolaMm: 10, comprimentoM: 10.04 })).toBe('2 N35 ø10,0 C=1004');
-    expect(formatarChamadaBarra({ quantidade: 10, posicao: 22, bitolaMm: 8, gruposSimetricos: 2, variavel: true, comprimentoM: 0 })).toBe('2x10 N22 ø8,0 VAR');
+    expect(formatarChamadaBarra({ quantidade: 10, posicao: 22, bitolaMm: 8, gruposSimetricos: 2, variavel: true, comprimentoM: 0 })).toBe('2x10 N22 ø8,0 C=VAR');
   });
 });
 

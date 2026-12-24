@@ -4,7 +4,7 @@ import type { Lang } from '../i18n.ts';
 import type { PapelTraco, PerfilCor } from './estilo.ts';
 
 /** Tipo de cada desenho do conjunto de detalhamento de um elemento. */
-export type TipoDesenhoDetalhe = 'elevacao' | 'corte' | 'forma' | 'ganchos' | 'simbologia' | 'tabela';
+export type TipoDesenhoDetalhe = 'elevacao' | 'planta' | 'corte' | 'forma' | 'ganchos' | 'simbologia' | 'tabela';
 
 /** Caixa de um desenho em unidades do desenho (metros reais), y para cima. */
 export interface CaixaDesenho {

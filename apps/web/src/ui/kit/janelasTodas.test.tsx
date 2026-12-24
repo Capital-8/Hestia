@@ -120,6 +120,8 @@ import { FamiliaNovo } from '../familia/FamiliaNovo.tsx';
 import { DialogoParametros } from '../familia/FamiliaParametros.tsx';
 import { DialogoTipos } from '../familia/FamiliaTipos.tsx';
 import { useFamilia, type DialogoFamilia } from '../familia/familiaStore.ts';
+import { familiaDaBiblioteca, ID_QUADRO_ELETRICO, type Familia } from '@hestia/model';
+import { JanelaMontarQuadro } from '../quadroJanela/JanelaMontarQuadro.tsx';
 
 // `useProject` usa useSyncExternalStore sem snapshot de servidor: no SSR devolvemos o projeto direto (como os outros testes de diálogo).
 vi.mock('../../editor/controller.ts', async (importOriginal) => {
@@ -181,12 +183,25 @@ const comFamilia = (d: DialogoFamilia) => (): (() => void) => {
   return () => useFamilia.getState().set({ dialogo: null });
 };
 
+/** Um quadro de distribuição no projeto de teste só enquanto a janela dele é montada (dois passos, desfeitos ao fim). */
+const comQuadro = (): (() => void) => {
+  const s = editor.store;
+  const familia = structuredClone(familiaDaBiblioteca(ID_QUADRO_ELETRICO) as Familia);
+  s.exec({ type: 'upsertFamily', family: familia });
+  s.exec({ type: 'addComponent', component: { id: 'qd_t1', kind: 'component', familyId: familia.id, typeId: null, levelId: 'lv_0', x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: 'QD1' } });
+  return () => {
+    s.undo();
+    s.undo();
+  };
+};
+
 /** O `switch` de diálogos do App: um caso por `DialogKind` (exceto os das exceções) e as janelas de família. */
 function casos(): Caso[] {
   const tipo = (o: Record<string, unknown> | undefined): string => primeiro(o);
   return [
     { nome: 'wallType', el: () => h(WallTypeDialog, { typeId: ID.parede }) },
     { nome: 'floorType', el: () => h(FloorTypeDialog, { typeId: tipo(editor.project.floorTypes) }) },
+    { nome: 'montarQuadro', prep: comQuadro, el: () => h(JanelaMontarQuadro, { quadroId: 'qd_t1', onFechar: () => undefined }) },
     { nome: 'floorSchedule', el: () => h(FloorScheduleDialog) },
     { nome: 'roomSchedule', el: () => h(RoomScheduleDialog) },
     { nome: 'roomCategories', el: () => h(RoomCategoriesDialog) },
@@ -305,7 +320,7 @@ const NAO_RENDERIZAVEIS: Record<string, string> = {
 
 /** Todos os `DialogKind` do switch, para garantir que nenhum ficou fora do teste (nem da lista de exceções). */
 const KINDS_DO_SWITCH = [
-  'projections', 'filledRegionTypes',
+  'projections', 'filledRegionTypes', 'montarQuadro',
   'wallType', 'floorType', 'floorSchedule', 'roomSchedule', 'roomCategories', 'slabType', 'slabSchedule', 'ceilingType', 'ceilingSchedule',
   'roofType', 'roofSchedule', 'gridType', 'stairType', 'stairSchedule', 'rampType', 'guardaCorpoType', 'massSecoes', 'normaGuardaCorpo',
   'rampSchedule', 'guardaCorpoSchedule', 'vegetacaoSchedule', 'massPisos', 'massParedes', 'massSchedule', 'openingSchedule', 'openingType', 'materials', 'levels',

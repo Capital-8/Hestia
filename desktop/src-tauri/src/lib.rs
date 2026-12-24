@@ -131,6 +131,7 @@ pub fn run() {
         .setup(|app| {
             // Bancada manual da prévia nativa (só com a feature e `HESTIA_NATIVO_BANCO`); no-op no app normal.
             render_nativo::banco_se_pedido(app.handle().clone());
+            assistente::renovar_copia_da_ponte(app.handle());
             Ok(())
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -151,6 +152,11 @@ pub fn run() {
             biblioteca::biblioteca_ler,
             biblioteca::biblioteca_gravar,
             biblioteca::biblioteca_gravar_indice,
+            biblioteca::biblioteca_mover_lixeira,
+            biblioteca::biblioteca_listar_lixeira,
+            biblioteca::biblioteca_restaurar_lixeira,
+            biblioteca::biblioteca_mostrar_na_pasta,
+            biblioteca::biblioteca_arquivo_existe,
             collab::collab_iniciar_servidor,
             collab::collab_parar_servidor,
             collab::collab_status_servidor,

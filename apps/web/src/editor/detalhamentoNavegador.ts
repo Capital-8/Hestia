@@ -1,5 +1,5 @@
 /**
- * Organização do detalhamento no navegador: fundação, pilares, vigas e lajes (por nível), com as peças iguais numa linha
+ * Organização do detalhamento no navegador: fundação, pilares, vigas, lajes e escadas (por nível), com as peças iguais numa linha
  * só, ordem natural das marcas, contadores e filtros. Só lê referências e a geometria do elemento (nada de gerar
  * armadura): abrir a categoria com centenas de peças é imediato.
  */
@@ -24,7 +24,7 @@ export type CategoriaDetalhamento = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'es
 export const CATEGORIAS_DETALHAMENTO: readonly CategoriaDetalhamento[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada'];
 
 export const categoriaDoTipo = (tipo: TipoDetalhamento): CategoriaDetalhamento =>
-  tipo === 'pilar' ? 'pilar' : tipo === 'viga' ? 'viga' : tipo === 'laje' ? 'laje' : tipo === 'escada' ? 'escada' : 'fundacao';
+  tipo === 'pilar' || tipo === 'viga' || tipo === 'laje' || tipo === 'escada' ? tipo : 'fundacao';
 
 export interface LinhaDetalhamento {
   /** Peça que representa o grupo (a primeira na ordem natural das marcas). */

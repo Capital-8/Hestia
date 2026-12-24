@@ -44,14 +44,15 @@ export function avisosGeometriaMassa(p: Project, lang = useI18n.getState().lang)
 }
 
 /**
- * Avisos de validação do projeto atual. Todo modelo é validado depois de SETTLE_MS sem novas mudanças (até lá, mostra o
+ * Avisos de validação do projeto atual. `conferindo` é verdadeiro enquanto a lista ainda não é a do modelo atual (quem chama não pode
+ * afirmar "sem avisos" nesse intervalo). Todo modelo é validado depois de SETTLE_MS sem novas mudanças (até lá, mostra o
  * resultado anterior; na abertura, lista vazia). Antes, modelos com até 2000 elementos eram validados na mesma renderização,
  * o que somava o custo dos avisos à abertura. O resultado final é o mesmo: `agendarAvisos` usa `avisosDoProjeto`.
  * Os avisos de geometria do guarda-corpo, da cortina, da massa e do terreno (kernel) entram depois, no mesmo tempo de silêncio, e são refeitos quando o kernel fica pronto.
  */
-export function useIssues(): ValidationIssue[] {
+export function useIssues(): { issues: ValidationIssue[]; conferindo: boolean } {
   const project = useProject();
-  const [settled, setSettled] = useState<ValidationIssue[]>([]);
+  const [settled, setSettled] = useState<{ de: Project | null; lista: ValidationIssue[] }>({ de: null, lista: [] });
   const [kernelPronto, setKernelPronto] = useState(0);
   useEffect(() => servicoGuardaCorpo().aoMudarPronto(() => setKernelPronto((n) => n + 1)), []);
   useEffect(() => servicoCortina().aoMudarPronto(() => setKernelPronto((n) => n + 1)), []);
@@ -60,10 +61,10 @@ export function useIssues(): ValidationIssue[] {
   useEffect(
     () =>
       agendarAvisos(project, (a) =>
-        setSettled([...a, ...avisosGeometriaGuardaCorpo(project), ...avisosGeometriaCortina(project), ...avisosGeometriaMassa(project), ...avisosGeometriaTerreno(project), ...avisosGeometriaLote(project)]),
+        setSettled({ de: project, lista: [...a, ...avisosGeometriaGuardaCorpo(project), ...avisosGeometriaCortina(project), ...avisosGeometriaMassa(project), ...avisosGeometriaTerreno(project), ...avisosGeometriaLote(project)] }),
       ),
     // `kernelPronto` refaz a lista quando o kernel carrega ou é trocado.
     [project, kernelPronto],
   );
-  return settled;
+  return { issues: settled.lista, conferindo: settled.de !== project };
 }

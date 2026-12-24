@@ -1,4 +1,5 @@
 import { sheetInnerBox, sheetOf, viewportBox, type Command, type Id, type ProjectStore, type SheetBox, type SheetViewport } from '@hestia/model';
+import { viewportModelPoint } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 
 /** Tradução imediata no idioma ativo (as recusas voltam como texto para a barra de status). */
@@ -110,7 +111,18 @@ function selectedViewports(viewports: SheetViewport[], ids: Id[]): SheetViewport
   return picked;
 }
 
-const toCommand = (sheetId: Id, placement: AlignPlacement): Command => ({ type: 'updateViewport', sheetId, id: placement.id, patch: { at: placement.at } });
+const toCommand = (store: ProjectStore, sheetId: Id, vp: SheetViewport, placement: AlignPlacement): Command => {
+  const patch: Partial<Omit<SheetViewport, 'id'>> = { at: placement.at };
+  if (vp.anchor) patch.anchor = { x: vp.anchor.x + (placement.at.x - vp.at.x), y: vp.anchor.y + (placement.at.y - vp.at.y) };
+  if (!vp.anchorModel) patch.anchorModel = viewportModelPoint(store.project, vp);
+  return { type: 'updateViewport', sheetId, id: placement.id, patch };
+};
+
+const commandsOf = (store: ProjectStore, sheetId: Id, viewports: readonly SheetViewport[], plan: readonly AlignPlacement[]): Command[] =>
+  plan.flatMap((p) => {
+    const vp = viewports.find((v) => v.id === p.id);
+    return vp ? [toCommand(store, sheetId, vp, p)] : [];
+  });
 
 /** Alinha as vistas pedidas num único comando com desfazer. Devolve a recusa em pt-BR, ou null se gravou. */
 export function alignViewportsAction(store: ProjectStore, sheetId: Id, ids: Id[], mode: AlignMode): string | null {
@@ -124,7 +136,7 @@ export function alignViewportsAction(store: ProjectStore, sheetId: Id, ids: Id[]
     sheetInnerBox(s),
   );
   try {
-    store.exec({ type: 'batch', commands: plan.map((p) => toCommand(sheetId, p)) }, 'edc_undo_align_views');
+    store.exec({ type: 'batch', commands: commandsOf(store, sheetId, viewports, plan) }, 'edc_undo_align_views');
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : tr('edc_align_views_failed');
@@ -143,7 +155,7 @@ export function distributeViewportsAction(store: ProjectStore, sheetId: Id, ids:
     sheetInnerBox(s),
   );
   try {
-    store.exec({ type: 'batch', commands: plan.map((p) => toCommand(sheetId, p)) }, 'edc_undo_distribute_views');
+    store.exec({ type: 'batch', commands: commandsOf(store, sheetId, viewports, plan) }, 'edc_undo_distribute_views');
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : tr('edc_distribute_views_failed');

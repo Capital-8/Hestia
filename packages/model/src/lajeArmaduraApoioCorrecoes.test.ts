@@ -520,9 +520,12 @@ describe('lajeArmaduraApoio 031: correções de geometria e cache', () => {
     expect(barrasDe(esq.id)).toHaveLength(16);
     expect(barrasDe(esq.id).every((b) => Math.abs(b.comprimentoM - 1.25) < 1e-9)).toBe(true);
 
-    // Mover a viga sozinha libera os apoios: nada velho continua.
+    // Mover a viga: o painel lançado acompanha (acompanhamento das vigas) e a armadura vai junto; nada fica na posição velha.
+    const maiorX = (): number => Math.max(...barrasDe(esq.id).flatMap((b) => b.pontos.map((q) => q[0])));
+    const antes = maiorX();
     s.exec({ type: 'transform', ids: ['meio'], transform: { kind: 'translate', d: { x: 0.5, y: 0 } } });
-    expect(barrasDe(esq.id)).toHaveLength(0);
+    expect(barrasDe(esq.id)).toHaveLength(18);
+    expect(maiorX()).toBeCloseTo(antes + 0.5, 6);
     s.undo();
     expect(barrasDe(esq.id)).toHaveLength(16);
     expect(barrasDe(esq.id).every((b) => Math.abs(b.comprimentoM - 1.25) < 1e-9)).toBe(true);

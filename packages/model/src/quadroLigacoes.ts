@@ -19,6 +19,7 @@ import { ALTURA_BARRAMENTO_PADRAO_MM,
 import { dimensoesBasicasDoQuadro, trilhosDoQuadro, type ProblemaInteriorQuadro } from './quadroTrilhos.ts';
 import {
   barramentoPadraoNoLado,
+  podePosicionarBarramento,
   barramentosDoQuadro,
   barramentosPadraoNovosDoQuadro,
   ehBarramentoDeFase,
@@ -149,6 +150,9 @@ function posicoesDeSaidaDeCircuitoMaisProximas(
   }
   return escolhidos.map((x, i) => x ?? candidatos[i % candidatos.length]!);
 }
+
+/** Do lado direito da caixa até o parafuso de aterramento da carcaça: ali as barras curtas não o escondem. */
+export const RECUO_DO_TERRA_DA_CAIXA_MM = 36;
 
 /** Todos os pontos nomeados de ligação do interior do quadro, com posição no sistema local (mm). */
 export function pontosDeConexaoDoQuadro(
@@ -295,7 +299,8 @@ export function pontosDeConexaoDoQuadro(
   out.push({
     id: 'terra_carcaca', nome: 'Aterramento da carcaça', categoria: 'terra_carcaca', papel: 'terra',
     // Junto da ponta por onde o alimentador entra na barra de terra: em cima quando há barra de terra ali.
-    posicao: [20, Math.max(4, dim.P - 10), terraEmCima ? dim.A - (terraEmCima.distanciaMm ?? 38) - ALTURA_BARRAMENTO_PADRAO_MM - 6 : 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
+    // Parafuso num prisioneiro saliente, à frente da face das barras deitadas: o condutor chega sem mergulhar atrás delas.
+    posicao: [dim.L - RECUO_DO_TERRA_DA_CAIXA_MM, Math.max(4, dim.P - 26), terraEmCima ? dim.A - (terraEmCima.distanciaMm ?? 38) - ALTURA_BARRAMENTO_PADRAO_MM - 6 : 14], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
     rotulo: 'PE', funcao: 'terra', funcaoBorne: 'terra',
   });
   return out;
@@ -420,7 +425,7 @@ function circuitosDoModulo(m: ModuloQuadro): string[] {
  * alimentador a montante; o alimentador do geral, a saída para barramento/circuito e os terminais sem módulo usam
  * a corrente do módulo presente ou a corrente geral informada.
  */
-function correnteDaConexaoQuadro(
+export function correnteDaConexaoQuadro(
   o: Pick<PontoLigacaoQuadro, 'moduloId' | 'funcaoBorne'> | undefined,
   d: Pick<PontoLigacaoQuadro, 'moduloId' | 'funcaoBorne'> | undefined,
   modulos: ReadonlyMap<Id, ModuloQuadro>,
@@ -440,6 +445,23 @@ function correnteDaConexaoQuadro(
   if (md) return entrada(d) ? cd : Math.max(cd, fallback);
   if (mo) return saida(o) ? co : Math.max(co, fallback);
   return fallback;
+}
+
+/**
+ * Maior seção que o borne recebe, em mm² (valores típicos, conferir na peça usada). A ponta solta de um cabo não tem
+ * limite.
+ */
+export function secaoMaximaDoBorne(pt: Pick<PontoLigacaoQuadro, 'categoria' | 'funcaoBorne' | 'id' | 'papel'>, m: Pick<ModuloQuadro, 'tipo' | 'corrente'> | undefined): number {
+  if (pt.categoria === 'circuito' || pt.categoria === 'entrada_geral') return Infinity;
+  if (pt.categoria === 'terra_carcaca' || pt.categoria === 'barramento_entrada') return 50;
+  // Barra de distribuição de fase é feita para cabo grosso; nas de neutro e terra, só os dois primeiros parafusos.
+  if (pt.categoria === 'barramento') return pt.papel === 'fase' || /_t[12]$/.test(pt.id) ? 50 : 25;
+  if (!m || ((pt.funcaoBorne === 'neutro' || pt.funcaoBorne === 'terra') && m.tipo !== 'DPS')) return Infinity;
+  if (m.tipo === 'CAIXA_MOLDADA') return 95;
+  if (m.tipo === 'DPS') return 35;
+  if (m.corrente >= 80) return 50;
+  // Geral e diferencial de 40 A para cima têm borne maior que o do disjuntor de circuito (típico, conferir na peça).
+  return m.corrente >= 40 && (m.tipo === 'GERAL' || m.tipo === 'SECCIONADOR' || m.tipo === 'DR2P' || m.tipo === 'DR4P') ? 35 : 25;
 }
 
 /** Regras de validação da fiação interna, com mensagens claras. */
@@ -503,7 +525,11 @@ export function validarLigacoesQuadro(
     }
     // Seção abaixo da corrente exigida pela ligação (lado da carga quando há entrada de módulo a jusante).
     const corrente = correnteDaConexaoQuadro(o, d, modulos, 0);
-    if (corrente > 0 && typeof l.secaoMm2 === 'number' && Number.isFinite(l.secaoMm2) && l.secaoMm2 > 0 && !secaoSuportaCorrenteA(l.secaoMm2, corrente)) {
+    const moduloDo = (pt: PontoLigacaoQuadro): ModuloQuadro | undefined => (pt.moduloId === undefined ? undefined : modulos.get(pt.moduloId));
+    // A derivação do DPS não leva a carga; um fio já na maior seção que o borne recebe é aviso da conferência, não erro.
+    // O dente de um pente não é um fio: a barra dele é dimensionada pela fonte.
+    const noLimite = Boolean(l.pente) || [o, d].some((pt) => moduloDo(pt)?.tipo === 'DPS') || l.secaoMm2 >= Math.min(secaoMaximaDoBorne(o, moduloDo(o)), secaoMaximaDoBorne(d, moduloDo(d)));
+    if (!noLimite && corrente > 0 && typeof l.secaoMm2 === 'number' && Number.isFinite(l.secaoMm2) && l.secaoMm2 > 0 && !secaoSuportaCorrenteA(l.secaoMm2, corrente)) {
       out.push({
         codigo: 'quadro-ligacao-secao-baixa',
         severidade: 'erro',
@@ -574,6 +600,8 @@ export function validarLigacoesQuadro(
       continue;
     }
     for (const m of c.modulos ?? []) {
+      // O próprio DR guarda a lista dos circuitos: o neutro de ENTRADA dele vai mesmo na barra geral.
+      if (m.tipo === 'DR2P' || m.tipo === 'DR4P') continue;
       const cirs = circuitosDoModulo(m);
       const protegido = cirs.some((x) => protegidos.includes(x));
       if (!protegido) continue;
@@ -681,11 +709,23 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     const porMeiaLargura = Math.floor((dim.L / 2 - DISTANCIA_BORDA_BARRAMENTO_QUADRO_MM - 4) / PASSO_TERMINAL_BARRAMENTO_MM);
     const n = Math.max(4, Math.min(36, porMeiaLargura, Math.round(terminais)));
     const base = barramentoPadraoNoLado({ L: dim.L, A: dim.A }, funcao, id, 'base', n);
-    const novo: BarramentoQuadro = {
+    let novo: BarramentoQuadro = {
       ...base,
       terminais: n,
       ...(origemDrId !== undefined ? { origemDrId } : {}),
     };
+    // A barra do diferencial é uma a mais: procura lugar que não fique por cima das outras.
+    if (origemDrId !== undefined) {
+      const quadro = { ...c, barramentosQuadro: barramentos };
+      // Primeiro um pouco afastada da lateral: por ali desce o fio que aterra a caixa.
+      const xs = [(base.xMm ?? dim.L / 2) + 24, base.xMm ?? dim.L / 2, dim.L / 2, dim.L - (base.xMm ?? dim.L / 2)];
+      // Até dois trilhos, a barra fica acima das gerais (os neutros sobem aos circuitos sem cruzar os terras); com
+      // vários, junto à borda de baixo, onde os condutores das outras fileiras não passam por cima dela.
+      // Sem lugar acima, fica sob o terra deixando o vão das saídas (10 mm acima da borda padrão).
+      const alturas = trilhos.length > 2 ? [10, 0, 16, 32, 48, 64] : [48, 64, 32, 16, 10, 0];
+      const lugares = alturas.flatMap((k) => xs.map((xMm): BarramentoQuadro => ({ ...novo, xMm, zMm: (base.zMm ?? 0) + k, distanciaMm: (base.distanciaMm ?? 0) + k })));
+      novo = lugares.find((q) => podePosicionarBarramento(p, quadro, q, trilhos).ok) ?? novo;
+    }
     barramentos.push(novo);
     barramentosCriados += 1;
     return novo;
@@ -843,8 +883,9 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
   for (const dr of drs) {
     const protegidos = circuitosDoModulo(dr);
     if (protegidos.length === 0) continue;
-    const barra = barramentos.find((b) => b.funcao === 'neutro' && b.origemDrId === dr.id);
-    if (barra) barraDrPorDr.set(dr.id, barra);
+    const barra = barramentos.find((b) => b.funcao === 'neutro' && b.origemDrId === dr.id)
+      ?? criarBar('neutro', Math.max(4, protegidos.length + 1), dr.id);
+    barraDrPorDr.set(dr.id, barra);
   }
   const geral = modulos.find((m) => m.tipo === 'GERAL') ?? modulos.find((m) => m.tipo === 'SECCIONADOR') ?? modulos.find((m) => m.tipo === 'CAIXA_MOLDADA');
   const potenciais = modulos.filter((m) => !PONTOS_PADRAO_MODULO.has(m.tipo) && !ehModuloPassivoQuadro(m.tipo) && bornesDe(m).length > 0 && m.tipo !== 'TOMADA_DIN' && m.tipo !== 'RELE_IMPULSO');
@@ -884,13 +925,13 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
   } else {
     adicionar('entrada_geral_neutro', idDoPontoEntradaBarramento(barraNeutroEntrada.id), 'neutro', correnteGeral);
   }
-  adicionar('entrada_geral_terra', 'terra_carcaca', 'terra', correnteGeral);
   const barraTerraEntrada = escolherBarra(
     (b) => b.funcao === 'terra',
     posDe('terra_carcaca'),
     () => criarBar('terra', Math.max(8, circuitos.length + modulos.length + 2)),
   );
-  adicionar('terra_carcaca', idDoPontoEntradaBarramento(barraTerraEntrada.id), 'terra', correnteGeral);
+  // O terra da chegada vai direto à barra; a caixa deriva dela por um parafuso (ligados depois das fases).
+  const parafusoDaCaixa = idDoPontoTerminal(barraTerraEntrada.id, alocarEm(barraTerraEntrada, posDe('terra_carcaca')));
 
   // Alimentação do geral/seccionador/fonte de fase: cada polo de entrada recebe a fase correspondente do alimentador.
   if (fonteFase) {
@@ -970,51 +1011,26 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     const pontoSaidaDr = acharBorne(dr, 'saida', 'neutro');
     if (!pontoSaidaDr) continue;
     const dedicada = barraDrPorDr.get(dr.id);
-    if (dedicada) {
-      adicionar(pontoSaidaDr.id, idDoPontoEntradaBarramento(dedicada.id), 'neutro', dr.corrente);
-    } else {
-      const barraSaida = escolherBarra(
-        (b) => b.funcao === 'neutro' && b.origemDrId === undefined,
-        lugarDe(pontoSaidaDr.id),
-        () => criarBar('neutro', Math.max(8, circuitos.length + 1)),
-      );
-      ligarNoTerminal(barraSaida, pontoSaidaDr.id, 'neutro', dr.corrente);
-    }
+    if (dedicada) adicionar(pontoSaidaDr.id, idDoPontoEntradaBarramento(dedicada.id), 'neutro', dr.corrente);
   }
-  // Neutro dos demais módulos: polo neutro real (1P+N/4P) ou derivação do circuito; saída neutra vai ao circuito.
+  // Neutro dos demais módulos: polo neutro real (1P+N/4P/DPS) ou derivação do circuito. Quem está depois de um DR usa
+  // só a barra dele; quem não está, só a barra geral.
   for (const m of modulos) {
     if (ehModuloPassivoQuadro(m.tipo)) continue;
     if (m.id === geral?.id) continue;
-    if (m.tipo === 'DPS' || m.tipo === 'DR2P' || m.tipo === 'DR4P') continue;
+    if (m.tipo === 'DR2P' || m.tipo === 'DR4P') continue;
     if (m.tipo === 'GERAL' || m.tipo === 'SECCIONADOR') continue;
     const circuitosDoMod = circuitosDoModulo(m);
     const dr = drs.find((x) => circuitosDoMod.some((cir) => circuitosDoModulo(x).includes(cir)));
-    const dedicada = dr ? barraDrPorDr.get(dr.id) : undefined;
     const entradaNeutro = acharBorne(m, 'entrada', 'neutro');
-    if (entradaNeutro) {
-      if (dedicada && livreNaBarra(dedicada)) ligarNoTerminal(dedicada, entradaNeutro.id, 'neutro', m.corrente);
-      else {
-        const barra = escolherBarra(
-          (b) => b.funcao === 'neutro' && (dedicada ? b.id === dedicada.id : b.origemDrId === undefined),
-          lugarDe(entradaNeutro.id),
-          () => criarBar('neutro', Math.max(8, circuitos.length + 1)),
-        );
-        ligarNoTerminal(barra, entradaNeutro.id, 'neutro', m.corrente);
-      }
-    }
-    const pontoNeutro = acharBorne(m, 'neutro');
-    if (!pontoNeutro || entradaNeutro) continue;
-    if (circuitosDoMod.length === 0) continue;
-    if (dedicada && livreNaBarra(dedicada)) {
-      ligarNoTerminal(dedicada, pontoNeutro.id, 'neutro', m.corrente);
-    } else {
-      const barra = escolherBarra(
-        (b) => b.funcao === 'neutro',
-        lugarDe(pontoNeutro.id),
-        () => criarBar('neutro', Math.max(8, circuitos.length + 1)),
-      );
-      ligarNoTerminal(barra, pontoNeutro.id, 'neutro', m.corrente);
-    }
+    const pontoNeutro = entradaNeutro ?? (circuitosDoMod.length > 0 ? acharBorne(m, 'neutro') : undefined);
+    if (!pontoNeutro) continue;
+    const barra = escolherBarra(
+      (b) => b.funcao === 'neutro' && b.origemDrId === dr?.id,
+      lugarDe(pontoNeutro.id),
+      () => criarBar('neutro', Math.max(8, circuitos.length + 1), dr?.id),
+    );
+    ligarNoTerminal(barra, pontoNeutro.id, 'neutro', m.corrente);
   }
   // Terra: cada circuito/DPS (todos os bornes de terra do DPS) vai ao barramento de terra mais próximo.
   for (const m of modulos) {
@@ -1100,6 +1116,8 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     drs: drsComNeutro,
     barramentosCriados,
   };
+  adicionar('entrada_geral_terra', idDoPontoEntradaBarramento(barraTerraEntrada.id), 'terra', correnteGeral);
+  adicionar(parafusoDaCaixa, 'terra_carcaca', 'terra', correnteGeral);
   return { barramentos, ligacoes, resumo, avisos };
 }
 

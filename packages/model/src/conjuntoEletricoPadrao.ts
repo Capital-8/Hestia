@@ -367,15 +367,37 @@ const treeDrawings: Array<[string, DesenhoSimbolo]> = [
     ...retangulo(-4, 0, 4, 2.5),
     linha(-4, -0.5, 4, -0.5),
   ], 'fundo-centro'),
+  // De sobrepor: o mesmo retângulo, sem a linha paralela que marca o embutimento na parede.
+  desenho('fam_quadro_distribuicao_eletrico#sobrepor', 'Quadro de distribuição de sobrepor', [
+    preenchimento([pt(-4, 0), pt(4, 0), pt(4, 2.5), pt(-4, 2.5)]),
+    ...retangulo(-4, 0, 4, 2.5),
+  ], 'fundo-centro'),
+  // Quadro geral: o retângulo dividido pela diagonal, metade cheia, com a mesma marca de embutir.
+  desenho('fam_quadro_distribuicao_eletrico#geral', 'Quadro geral', [
+    preenchimento([pt(-4, 0), pt(4, 0), pt(4, 2.5)]),
+    ...retangulo(-4, 0, 4, 2.5),
+    linha(-4, 0, 4, 2.5),
+    linha(-4, -0.5, 4, -0.5),
+  ], 'fundo-centro'),
+  desenho('fam_quadro_distribuicao_eletrico#geral-sobrepor', 'Quadro geral de sobrepor', [
+    preenchimento([pt(-4, 0), pt(4, 0), pt(4, 2.5)]),
+    ...retangulo(-4, 0, 4, 2.5),
+    linha(-4, 0, 4, 2.5),
+  ], 'fundo-centro'),
   desenho('fam_luminaria_plafon_redondo', 'Plafon redondo', circulo(0, 0, 2.5), 'centro'),
-  desenho('fam_luminaria_pendente', 'Pendente', circulo(0, 0, 2.5), 'centro'),
+  desenho('fam_luminaria_pendente', 'Pendente', [
+    ...circulo(0, 0, 2.2),
+    linha(0, 2.2, 0, 4),
+    linha(-1.2, 4, 1.2, 4),
+  ], 'centro'),
   desenho('fam_luminaria_spot_embutido', 'Spot embutido', [
     ...circulo(0, 0, 2.5),
     ...circulo(0, 0, 1.25),
   ], 'centro'),
   desenho('fam_luminaria_painel_led_quadrado', 'Painel LED quadrado', [
-    ...circulo(0, 0, 2.5),
-    ...circulo(0, 0, 1.25),
+    ...retangulo(-2.5, -2.5, 2.5, 2.5),
+    linha(-2.5, -2.5, 2.5, 2.5),
+    linha(-2.5, 2.5, 2.5, -2.5),
   ], 'centro'),
   desenho('fam_luminaria_linear', 'Luminária linear', [
     ...retangulo(-3.5, -1.25, 3.5, 1.25),
@@ -383,11 +405,16 @@ const treeDrawings: Array<[string, DesenhoSimbolo]> = [
   ], 'centro'),
   desenho('fam_luminaria_painel_led_retangular', 'Painel LED retangular', [
     ...retangulo(-3.5, -1.25, 3.5, 1.25),
-    ...circulo(0, 0, 1),
+    linha(-3.5, 0, 3.5, 0),
+    linha(0, -1.25, 0, 1.25),
   ], 'centro'),
   desenho('fam_luminaria_arandela', 'Arandela', [
     ...hasteParede(),
-    ...circulo(0, 5, 2.5),
+    linha(-1.7, 2.8, 1.7, 2.8),
+    linha(1.7, 2.8, 1.1, 4.3),
+    linha(1.1, 4.3, -1.1, 4.3),
+    linha(-1.1, 4.3, -1.7, 2.8),
+    linha(0, 2.5, 0, 2.8),
   ], 'fundo-centro'),
 ];
 

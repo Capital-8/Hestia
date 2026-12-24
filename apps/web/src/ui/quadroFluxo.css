@@ -49,3 +49,5 @@
   border: 1px solid var(--line);
   display: inline-block;
 }
+/* Coluna estreita: o seletor de entrada ocupa a linha toda, sem cortar o texto. */
+.qfl-item .kit-linha { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }

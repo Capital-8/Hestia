@@ -66,6 +66,8 @@ export interface EntradaPaineisLaje extends OpcoesPaineisLaje {
   heightOffset?: number;
   /** Vigas a considerar; ausente usa todas as vigas do projeto. */
   vigas?: readonly Beam[];
+  /** Grupo do próprio painel sendo redivisórios: seus painéis ativos não contam como lajes vizinhas. */
+  ignorarGrupoVizinho?: string;
 }
 
 let calculosPaineis = 0;
@@ -172,6 +174,7 @@ export function dividirLajePorVigas(p: Project, entrada: EntradaPaineisLaje): Re
   for (const e of Object.values(p.elements)) {
     if (!e || e.kind !== 'slab' || e.levelId !== entrada.levelId) continue;
     if (mesmoAnel(e.boundary, entrada.boundary)) continue;
+    if (entrada.ignorarGrupoVizinho !== undefined && e.grupoLancamento === entrada.ignorarGrupoVizinho) continue;
     const cb = boxOf(e.boundary);
     if (cb.maxX < caixa0.minX - 0.05 || cb.minX > caixa0.maxX + 0.05 || cb.maxY < caixa0.minY - 0.05 || cb.minY > caixa0.maxY + 0.05) continue;
     vizinhas.push(normalizarPoligono(e.boundary, e.holes));

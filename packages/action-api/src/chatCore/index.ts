@@ -8,3 +8,4 @@ export * from './fluxograma.ts';
 export * from './conferenciaVisual.ts';
 export * from './tools.ts';
 export * from './turn.ts';
+export { passoDosComandos } from './pedido.ts';

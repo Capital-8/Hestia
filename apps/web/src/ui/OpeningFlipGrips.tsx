@@ -78,7 +78,7 @@ export function OpeningFlipGrips({ openingId }: { openingId: Id }): ReactElement
     return () => window.removeEventListener('keydown', onKey, true);
   }, [openingId, apply]);
 
-  useUi((s) => s.previewTick); // pan/zoom e mudanças do preview repintam as alças
+  useUi((s) => (s.view === 'plan' && s.selection.length > 0 ? s.previewTick : 0)); // pan/zoom e mudanças do preview repintam as alças
   const viewport = editor.viewport();
   const opening = p.elements[openingId];
   if (!opening || !isOpening(opening) || !viewport) return null;

@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- catálogo, posição de potência, validações e vista frontal do quadro em coesão (ficha elet-disjuntores-potencia). */
+import { nomeLegivelDoBarramento } from './quadroBarramentosNomes.ts';
 import { totalDoCircuito } from './circuitosEletricos.ts';
 import type { Component, Id, Project } from './types.ts';
 import { CATALOGO_MODULOS_QUADRO_POTENCIA } from './moduloDinPotenciaCatalogo.ts';
@@ -35,6 +36,7 @@ import {
   posicoesQueCabemNoTrilho,
 } from './quadroCapacidade.ts';
 import { infoDoBarramento } from './quadroBarramentos.ts';
+import type { BarramentoQuadro } from './quadroTipos.ts';
 
 /*
  * Montagem profissional do quadro de distribuição (ficha elet-quadro-montagem): catálogo de módulos DIN, posicionamento
@@ -81,9 +83,8 @@ export const CATALOGO_MODULOS_QUADRO: readonly ItemCatalogoModuloQuadro[] = [
   { id: 'contator', tipo: 'CONTATOR', polos: 3, correntePadrao: 32, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
   { id: 'rele-impulso', tipo: 'RELE_IMPULSO', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2] },
   { id: 'tomada-din', tipo: 'TOMADA_DIN', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
+  // Tampa cega: peça única para vão vazio e reserva (projetos antigos com ESPACADOR ou TAMPA são a mesma peça).
   { id: 'cego', tipo: 'CEGO', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
-  { id: 'espacador', tipo: 'ESPACADOR', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
-  { id: 'tampa', tipo: 'TAMPA', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
   ...CATALOGO_MODULOS_QUADRO_POTENCIA,
 ];
 
@@ -121,6 +122,7 @@ export function novoModuloDoCatalogo(catalogoId: string, id: string, opcoes: Par
   if (opcoes.circuitoId !== undefined) base.circuitoId = opcoes.circuitoId;
   if (opcoes.circuitosIds !== undefined) base.circuitosIds = [...opcoes.circuitosIds];
   if (opcoes.fase !== undefined) base.fase = opcoes.fase;
+  if (opcoes.poloNeutro !== undefined) base.poloNeutro = opcoes.poloNeutro;
   if (opcoes.rotulo !== undefined) base.rotulo = opcoes.rotulo;
   if (opcoes.trilho !== undefined) base.trilho = opcoes.trilho;
   if (opcoes.slot !== undefined) base.slot = opcoes.slot;
@@ -438,6 +440,39 @@ export function calcularEquilibrioFases(p: Pick<Project, 'circuitosEletricos'>, 
   return { porFase, total, desequilibrioPct };
 }
 
+/**
+ * Carga por fase como os bornes são alimentados: o bifásico divide a carga entre a fase marcada e a seguinte das que
+ * chegam (as dos seus dois polos).
+ */
+export function cargaPorFaseNosPolos(p: Pick<Project, 'circuitosEletricos'>, modulos: readonly ModuloQuadro[], fases: 1 | 2 | 3 = 3): Record<FaseModulo, number> {
+  const bifasicos = fases === 1 ? [] : modulos.filter((m) => m.tipo === '2P' && m.circuitoId !== undefined && m.fase !== undefined);
+  const porFase = { ...calcularEquilibrioFases(p, modulos.filter((m) => !bifasicos.includes(m))).porFase };
+  const ordem = ['R', 'S', 'T'] as const;
+  for (const m of bifasicos) {
+    const circuito = p.circuitosEletricos?.[m.circuitoId!];
+    const metade = (circuito ? totalDoCircuito(circuito) : 0) / 2;
+    porFase[m.fase!] += metade;
+    porFase[ordem[(ordem.indexOf(m.fase!) + 1) % fases]!] += metade;
+  }
+  return porFase;
+}
+
+export interface CargaDasFasesDoQuadro {
+  porFase: Record<FaseModulo, number>;
+  /** Fases que entram na conta: as que chegam (e alguma outra que já tenha carga). */
+  presentes: FaseModulo[];
+  desequilibrioPct: number;
+}
+
+/** A mesma conta de equilíbrio para a janela de montagem e para os avisos do modelo. */
+export function cargaDasFasesDoQuadro(p: Pick<Project, 'circuitosEletricos'>, modulos: readonly ModuloQuadro[], fases: 1 | 2 | 3): CargaDasFasesDoQuadro {
+  const porFase = cargaPorFaseNosPolos(p, modulos, fases);
+  const presentes = (['R', 'S', 'T'] as const).filter((f, i) => i < fases || porFase[f] > 0);
+  const cargas = presentes.map((f) => porFase[f]);
+  const maior = Math.max(...cargas);
+  return { porFase, presentes, desequilibrioPct: maior > 0 ? ((maior - Math.min(...cargas)) / maior) * 100 : 0 };
+}
+
 const TIPOS_COM_CIRCUITO = new Set<TipoModuloQuadro>(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO', 'DR2P', 'DR4P', 'CAIXA_MOLDADA', 'GUARDA_MOTOR', 'FUSIVEL']);
 
 /**
@@ -465,10 +500,36 @@ export function moduloInvadeBarramento(
     if (!b || typeof b !== 'object') continue;
     const rBar = infoDoBarramento(p, c, b).retangulo;
     if (rMod.x < rBar.x + rBar.largura - 1e-6 && rBar.x < rMod.x + rMod.largura - 1e-6 && rMod.z < rBar.z + rBar.altura - 1e-6 && rBar.z < rMod.z + rMod.altura - 1e-6) {
-      return `O módulo "${modulo.id}" (${modulo.polos} polos) invade o barramento "${b.rotulo?.trim() || b.id}" (faixa reservada).`;
+      return `O módulo "${modulo.id}" (${modulo.polos} polos) invade a faixa reservada de "${nomeLegivelDoBarramento(barras, b)}".`;
     }
   }
   return null;
+}
+
+/**
+ * A barra fica livre das peças montadas? Com `reservarTrilhos`, também das vagas ainda vazias, onde uma peça entraria
+ * depois.
+ */
+export function barraLivreDasPecas(p: Project, c: Component, barra: BarramentoQuadro, reservarTrilhos = false): boolean {
+  const d = dimensoesMontagemDoQuadro(p, c);
+  const rBar = infoDoBarramento(p, c, barra).retangulo;
+  const pecas = disporModulosQuadro((c.modulos ?? []).filter((m) => !ehModuloDePotencia(m.tipo)), d)
+    .map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
+  if (reservarTrilhos) {
+    for (let trilho = 1; trilho <= d.trilhos; trilho += 1) {
+      const vaga = (slot: number) => disporModulosQuadro([{ id: 'vaga', tipo: '1P', polos: 1, corrente: 16, trilho, slot }], d)[0];
+      const primeira = vaga(0);
+      const ultima = vaga(Math.max(0, posicoesDoTrilhoEm(d, trilho) - 1));
+      if (primeira && ultima) pecas.push({ x: primeira.xInicioMm, z: primeira.zCentroMm - primeira.alturaMm / 2, largura: ultima.xInicioMm + ultima.larguraMm - primeira.xInicioMm, altura: primeira.alturaMm });
+    }
+  }
+  return pecas.every((r) => !(r.x < rBar.x + rBar.largura - 1e-6 && rBar.x < r.x + r.largura - 1e-6 && r.z < rBar.z + rBar.altura - 1e-6 && rBar.z < r.z + r.altura - 1e-6));
+}
+
+/** Faixas ocupadas pelas barras no espelho (mm): a peça de placa (fora do trilho) não pode ficar por cima delas. */
+export function faixasDosBarramentosDoQuadro(p: Project, c: Component): Array<{ x: number; z: number; largura: number; altura: number }> {
+  const barras = Array.isArray(c.barramentosQuadro) ? c.barramentosQuadro : [];
+  return barras.filter((b) => b && typeof b === 'object').map((b) => infoDoBarramento(p, c, b).retangulo);
 }
 
 /** Validações de montagem com mensagem clara: trilho, capacidade física, barramentos, pente, circuitos e equilíbrio de fases. */
@@ -566,7 +627,7 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
       }
     }
     for (const m of modulos) {
-      if (TIPOS_COM_CIRCUITO.has(m.tipo) && (m.circuitoId === undefined || !String(m.circuitoId).trim())) {
+      if (TIPOS_COM_CIRCUITO.has(m.tipo) && !m.circuitosIds?.length && (m.circuitoId === undefined || !String(m.circuitoId).trim())) {
         out.push({ codigo: 'quadro-modulo-sem-circuito', severidade: 'aviso', mensagem: `O módulo "${m.id}" (${m.tipo}) está sem circuito atribuído.`, moduloId: m.id });
       }
     }
@@ -579,20 +640,25 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
     for (const cir of circuitosDoQuadro) {
       if (!cobertos.has(cir.id)) out.push({ codigo: 'quadro-circuito-sem-modulo', severidade: 'aviso', mensagem: `O circuito "${cir.nome}" deste quadro não tem módulo de proteção.`, circuitoId: cir.id });
     }
-    const eq = calcularEquilibrioFases(p, modulos);
-    if (eq.total > 0 && eq.desequilibrioPct > cfg.limiteDesbalanceamentoPct + 1e-9) {
+    // Quadro com a chegada informada usa as fases que de fato chegam; sem ela, as três.
+    const eq = c.chegadaQuadro
+      ? cargaDasFasesDoQuadro(p, modulos, c.chegadaQuadro.fases)
+      : { ...calcularEquilibrioFases(p, modulos), presentes: ['R', 'S', 'T'] as const };
+    if (eq.desequilibrioPct > cfg.limiteDesbalanceamentoPct + 1e-9) {
       const pct = (v: number): string => String(Math.round(v * 10) / 10).replace('.', ',');
+      const nomes = c.chegadaQuadro ? { R: 'L1', S: 'L2', T: 'L3' } : { R: 'R', S: 'S', T: 'T' };
       out.push({
         codigo: 'quadro-fase-desbalanceada',
         severidade: 'aviso',
-        mensagem: `Fases desbalanceadas: R ${pct(eq.porFase.R)}, S ${pct(eq.porFase.S)}, T ${pct(eq.porFase.T)} — desequilíbrio de ${pct(eq.desequilibrioPct)}% acima do limite de ${pct(cfg.limiteDesbalanceamentoPct)}%.`,
+        mensagem: `Fases desbalanceadas: ${eq.presentes.map((f) => `${nomes[f]} ${pct(eq.porFase[f])} VA`).join(', ')} — desequilíbrio de ${pct(eq.desequilibrioPct)}% acima do limite de ${pct(cfg.limiteDesbalanceamentoPct)}%.`,
       });
     }
     for (const prob of problemasDePotenciaNoQuadro(modulos, d, disp)) {
       out.push({ codigo: prob.codigo, severidade: 'erro', mensagem: prob.mensagem, ...(prob.moduloId !== undefined ? { moduloId: prob.moduloId } : {}) });
     }
     const geral = modulos.find((m) => m.tipo === 'CAIXA_MOLDADA') ?? modulos.find((m) => m.tipo === 'GERAL');
-    if (geral) {
+    // No quadro montado (chegada informada) não se avisa: os ramais não carregam todos juntos.
+    if (geral && !c.chegadaQuadro) {
       const tiposRamais = new Set<string>(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO', 'GUARDA_MOTOR']);
       const somaRamais = modulos
         .filter((m) => m.id !== geral.id && tiposRamais.has(m.tipo))
@@ -632,6 +698,8 @@ export interface MaterialModuloQuadro {
   tipo: TipoModuloQuadro;
   corrente: number;
   quantidade: number;
+  /** Capacidade de interrupção típica (kA), quando o módulo a declara (DPS e disjuntores de caixa moldada). */
+  capacidadeInterrupcaoKa?: number;
 }
 
 const ORDEM_TIPO: Readonly<Record<string, number>> = {
@@ -641,14 +709,23 @@ const ORDEM_TIPO: Readonly<Record<string, number>> = {
   MEDIDOR: 18, VOLTIMETRO: 19, AMPERIMETRO: 20, SINALIZADOR: 21, TOMADA_DIN: 22, BORNE_PASSAGEM: 23, CEGO: 24, ESPACADOR: 25, TAMPA: 26,
 };
 
+/** A peça é a tampa cega? Inclui os tipos antigos de espaçador e tampa de fechamento. */
+export function ehTampaCega(tipo: string): boolean {
+  return tipo === 'CEGO' || tipo === 'ESPACADOR' || tipo === 'TAMPA';
+}
+
+/** Tipos oferecidos nos seletores: os tipos antigos de tampa continuam abrindo, mas não são mais oferecidos. */
+export const TIPOS_MODULO_QUADRO_OFERECIDOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO_TODOS.filter((t) => t !== 'ESPACADOR' && t !== 'TAMPA');
+
 /** Lista de materiais do quadro: módulos agrupados por tipo e corrente, em ordem estável. */
 export function materiaisDoQuadro(modulos: readonly ModuloQuadro[]): MaterialModuloQuadro[] {
   const mapa = new Map<string, MaterialModuloQuadro>();
   for (const m of modulos) {
-    const chave = `${m.tipo}|${m.corrente}`;
+    const tipo = ehTampaCega(m.tipo) ? 'CEGO' : m.tipo;
+    const chave = `${tipo}|${m.corrente}`;
     const linha = mapa.get(chave);
     if (linha) linha.quantidade += 1;
-    else mapa.set(chave, { tipo: m.tipo, corrente: m.corrente, quantidade: 1 });
+    else mapa.set(chave, { tipo, corrente: m.corrente, quantidade: 1 });
   }
   return [...mapa.values()].sort((a, b) => (ORDEM_TIPO[a.tipo] ?? 99) - (ORDEM_TIPO[b.tipo] ?? 99) || a.corrente - b.corrente);
 }

@@ -1,5 +1,5 @@
 import { computeSection, kernelPendente, type SectionLine, type SectionResult } from '@hestia/engine';
-import { elementosDoDetalheArmadura, viewportAnchor, type Element, type Id, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { elementosDoDetalheArmadura, projectSheets, viewportAnchor, type Element, type Id, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import { assinaturaDoKernelDoDesenho, kernelDoDesenhoPronto } from '../kernelPronto.ts';
 import { modelSig, SigCache, type Sig } from './cache.ts';
@@ -48,10 +48,29 @@ export const sheetCacheStats = {
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 
+/** A vista está numa prancha da disciplina Arquitetura? Só nessas a planta esconde os itens das outras disciplinas. */
+export function emPranchaDeArquitetura(p: Project, viewportId: Id): boolean {
+  const s = projectSheets(p).find((x) => x.viewports.some((v) => v.id === viewportId));
+  return /^(arquitetura|arquitectura|architecture)$/i.test(s?.discipline?.trim() ?? '');
+}
+
 /** Chave do desenho de uma vista: tudo que muda o desenho, menos a posição absoluta da caixa. */
-export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
+export function viewportPartsKey(v: SheetViewport, lang: Lang, contexto = ''): string {
   const a = viewportAnchor(v);
-  return JSON.stringify([lang, v.view, v.estiloDetalhamento ?? null, v.showSectionMarks ?? null, v.scale, r6(v.size.w), r6(v.size.h), r6(a.x - v.at.x), r6(a.y - v.at.y)]);
+  const am = v.anchorModel;
+  return JSON.stringify([
+    lang,
+    v.view,
+    v.estiloDetalhamento ?? null,
+    v.showSectionMarks ?? null,
+    v.scale,
+    r6(v.size.w),
+    r6(v.size.h),
+    r6(a.x - v.at.x),
+    r6(a.y - v.at.y),
+    am === undefined ? null : [r6(am.x), r6(am.y)],
+    contexto,
+  ]);
 }
 
 function chaveSecao(line: SectionLine): string {
@@ -141,22 +160,15 @@ function sigDaArmadura(p: Project, elementos: readonly Element[], extra: readonl
   return deps;
 }
 
-/**
- * Partes da vista com o cache. `compute` calcula do zero (com a vista como está). `exact` = só aceita acerto com a
- * mesma posição (sem translação), para o PDF/DXF saírem bit a bit como o cálculo direto. Devolve o desenho e o
- * deslocamento a somar (zero quando a posição é a mesma do cache).
- */
-export function cachedViewportParts(
-  p: Project,
-  v: SheetViewport,
-  lang: Lang,
-  compute: () => ViewportParts,
-  sig: Sig = modelSig(p),
-  exact = false,
-): { parts: ViewportParts; shift: SheetPoint } {
-  if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
-  const key = viewportPartsKey(v, lang);
+/** Chave da entrada no cache: a mesma vista de planta desenha diferente numa prancha de arquitetura. */
+function chaveDaVista(p: Project, v: SheetViewport, lang: Lang, contexto: string): string {
+  return viewportPartsKey(v, lang, contexto) + (v.view.kind === 'plan' && emPranchaDeArquitetura(p, v.id) ? '|arq' : '');
+}
+
+/** Assinatura de validade da vista no cache: só inclui o que o desenho daquela vista realmente lê. */
+function sigDaViewport(p: Project, v: SheetViewport, baseSig: Sig, manterPreventivo = false): Sig {
   // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs.
+  let sig: Sig = baseSig;
   if (v.view.kind === 'detalhePreventivo') {
     // O detalhe construtivo do preventivo é desenho puro (valores da própria vista): editar o modelo não o invalida.
     sig = SEM_MODELO;
@@ -182,7 +194,64 @@ export function cachedViewportParts(
     }
   }
   // O desenho lê o kernel (corte, terreno, massa, guarda-corpo, cortina): a prontidão dele faz parte da assinatura.
-  sig = [...sig, '|kernel|', assinaturaDoKernelDoDesenho()];
+  const out = [...sig, '|kernel|', assinaturaDoKernelDoDesenho()];
+  // Planta em folha preventiva preserva equipamentos preventivos e não deve dividir cache com folha de arquitetura.
+  if (manterPreventivo && v.view.kind === 'plan') out.push('|prev|');
+  return out;
+}
+
+/** Indica se a vista já está em cache para a assinatura atual do modelo e do kernel (sem alterar LRU nem contadores). */
+export function temViewportPartsCached(p: Project, v: SheetViewport, lang: Lang, baseSig: Sig = modelSig(p), manterPreventivo = false, contexto = ''): boolean {
+  if (!cacheable(v.view)) return false;
+  return partsCache.has(chaveDaVista(p, v, lang, contexto), sigDaViewport(p, v, baseSig, manterPreventivo));
+}
+
+/** Motivo pelo qual um resultado do worker não foi guardado no cache. */
+export type MotivoRecusaSemear = 'nao-guardavel' | 'assinatura' | 'vazio';
+
+/**
+ * Alimenta o cache de partes de uma vista já calculada fora da thread principal. Recusa resultados gerados com outro estado
+ * do kernel (evita envenenar o cache sem terreno/massa/guarda-corpo/cortina) e diz o motivo da recusa: `nao-guardavel`
+ * (vista fora do cache), `assinatura` (resultado de outro estado do kernel) ou `vazio` (nada desenhado com o kernel
+ * ainda não pronto, que pode ser só o kernel carregando).
+ */
+export function semearViewportParts(
+  p: Project,
+  v: SheetViewport,
+  lang: Lang,
+  parts: ViewportParts,
+  baseSig: Sig = modelSig(p),
+  manterPreventivo = false,
+  kernelSigOrigem?: string,
+  contexto = '',
+): true | MotivoRecusaSemear {
+  if (!cacheable(v.view)) return 'nao-guardavel';
+  if (kernelSigOrigem !== undefined && kernelSigOrigem !== assinaturaDoKernelDoDesenho()) return 'assinatura';
+  const vazio = parts.fills.length === 0 && parts.paths.length === 0 && parts.texts.length === 0;
+  if (vazio && !kernelDoDesenhoPronto()) return 'vazio';
+  partsCache.set(chaveDaVista(p, v, lang, contexto), sigDaViewport(p, v, baseSig, manterPreventivo), { parts, at: { x: v.at.x, y: v.at.y } });
+  return true;
+}
+
+/**
+ * Partes da vista com o cache. `compute` calcula do zero (com a vista como está). `exact` = só aceita acerto com a
+ * mesma posição (sem translação), para o PDF/DXF saírem bit a bit como o cálculo direto. Devolve o desenho e o
+ * deslocamento a somar (zero quando a posição é a mesma do cache).
+ */
+export function cachedViewportParts(
+  p: Project,
+  v: SheetViewport,
+  lang: Lang,
+  compute: () => ViewportParts,
+  sig: Sig = modelSig(p),
+  exact = false,
+  contexto = '',
+  manterPreventivo = false,
+): { parts: ViewportParts; shift: SheetPoint } {
+  if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
+  const key = chaveDaVista(p, v, lang, contexto);
+  // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs; inclui prontidão do kernel.
+  sig = sigDaViewport(p, v, sig, manterPreventivo);
   const hit = partsCache.get(key, sig);
   if (hit) {
     const shift = { x: v.at.x - hit.at.x, y: v.at.y - hit.at.y };

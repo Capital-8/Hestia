@@ -79,7 +79,7 @@ export interface PlanViewState {
   /** Planta de disciplina ativa (`PlanView` adicional do nível, decisão 0060); ausente = planta padrão. Ignorada com `areaPlan`. */
   planId?: Id;
   /** Rótulo em arraste (fantasma). */
-  tagGhost?: { roomId: Id; at: Vec2 };
+  tagGhost?: { roomId: Id; at: Vec2; rotation?: number };
   /** Idioma dos textos fixos da planta (repassado ao `PlanInput`). Padrão `'pt'`. */
   lang?: Lang;
   /** Cotas cujo texto some na planta enquanto a caixa de valor delas está aberta (repassado ao `PlanInput`). */
@@ -336,6 +336,30 @@ export class PlanFrame {
     this.zoom = Number.NaN;
     this.zoomRotulos = Number.NaN;
     this.resolvidas = null;
+  }
+
+  /**
+   * Indica se a mudança de câmera `v` pode ser aplicada só movendo a câmera (sem recomputar `planFrameUpdateOf`):
+   * geometria já montada, mesmo fundo/grade, mesmo passo de grade, área da grade ainda cobre `v` e nenhum limiar de
+   * detalhe de zoom foi cruzado.
+   */
+  podeApenasMoverCamera(v: Viewport, showGrid: boolean, bg: string, theme: Pick<PlanTheme, 'gridMinor' | 'gridMajor' | 'inkSoft'>): boolean {
+    if (this.geomKey === null || this.bg !== bg || this.gridOn !== showGrid) return false;
+    if (assinaturaDeZoom(this.limiares, v.zoom) !== this.assinatura) return false;
+    if (showGrid) {
+      const gk = `${effectiveGridStep(v.zoom, v.gridStep)}|${theme.gridMinor}|${theme.gridMajor}|${theme.inkSoft}`;
+      if (this.grid === null || this.gridKey !== gk || !gridCovers(this.grid, v)) return false;
+    }
+    return true;
+  }
+
+  /** Atualiza apenas o zoom dos rótulos já montados (caminho rápido de câmera, sem refazer camadas). */
+  atualizarRotulosDoZoom(zoom: number): void {
+    this.zoom = zoom;
+    if (this.zoomRotulos === zoom) return;
+    this.zoomRotulos = zoom;
+    const next = resolverRotulos(this.labelsLivres, zoom);
+    if (!sameLabels(this.labelsValue, next)) this.labelsValue = next === this.labelsLivres ? [...next] : next;
   }
 
   update(u: PlanFrameUpdate): void {

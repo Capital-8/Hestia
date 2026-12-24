@@ -20,6 +20,8 @@ import { FileMenu } from './ui/FileMenu.tsx';
 import { IconDefs } from './ui/Icon.tsx';
 import { IfcImportOverlay } from './ui/IfcImportOverlay.tsx';
 import { RenderView } from './ui/render/RenderView.tsx';
+import { aquecerSheetPartsWorker } from './ui/sheet/sheetPartsWorker.ts';
+import { aquecerVista3dWorker } from './ui/sheet/vista3dWorker.ts';
 import { VisualizadorTelaCheiaHost } from './ui/render/galeria/visualizador/index.ts';
 import { fecharIntegracaoRenderViewSeExistir, agendarPreAquecimentoRender } from './render/integracao/sessaoView.ts';
 import { HomeScreen } from './ui/home/HomeScreen.tsx';
@@ -35,6 +37,7 @@ import { TitleBar } from './ui/TitleBar.tsx';
 import { FamilyEditor } from './ui/familia/FamilyEditor.tsx';
 import { OrcamentoProjeto } from './ui/OrcamentoProjeto.tsx';
 import { TabelaFerrosPainel } from './ui/tabelaFerros/TabelaFerrosPainel.tsx';
+import { NegativaApoioJanela } from './ui/NegativaApoioJanela.tsx';
 import { ResumoAcoPainel } from './ui/resumoAco/ResumoAcoPainel.tsx';
 import { PaletaMoveis } from './ui/PaletaMoveis.tsx';
 import { MontarFila } from './ui/MontarFila.tsx';
@@ -53,6 +56,7 @@ import { SheetLayoutDialog } from './ui/dialogs/SheetLayoutDialog.tsx';
 import { AddViewDialog } from './ui/dialogs/AddViewDialog.tsx';
 import { RenumberSheetsDialog } from './ui/dialogs/RenumberSheetsDialog.tsx';
 import { WallTiltDialog } from './ui/dialogs/WallTiltDialog.tsx';
+import { JanelaMontarQuadro } from './ui/quadroJanela/JanelaMontarQuadro.tsx';
 import { RevisionDialog } from './ui/dialogs/RevisionDialog.tsx';
 import { PublishDialog } from './ui/dialogs/PublishDialog.tsx';
 import { AutoCotaDialog } from './ui/dialogs/AutoCotaDialog.tsx';
@@ -134,6 +138,7 @@ import { RemoverSuplementoDialog } from './ui/dialogs/RemoverSuplementoDialog.ts
 import { ChatPanel } from './ui/agent/ChatPanel.tsx';
 import { ChatBoundary } from './ui/agent/ChatBoundary.tsx';
 import { ChatRuntime } from './ui/agent/ChatRuntime.tsx';
+import { PedidoExterno } from './ui/agent/PedidoExterno.tsx';
 import { useChat } from './chat/store.ts';
 import { larguraChatEfetiva } from './chat/layoutPainel.ts';
 import { SupplementsDialog } from './ui/dialogs/SupplementsDialog.tsx';
@@ -194,6 +199,8 @@ function Dialogs(): ReactElement | null {
       const d = decodificarDialogoDeTipo(arg);
       return d.typeId ? <FloorTypeDialog typeId={d.typeId} elementoId={d.elementoId} /> : null;
     }
+    case 'montarQuadro':
+      return arg ? <JanelaMontarQuadro quadroId={arg} onFechar={() => useUi.setState({ dialog: null, dialogArg: null })} /> : null;
     case 'floorSchedule':
       return <FloorScheduleDialog />;
     case 'roomSchedule':
@@ -483,6 +490,20 @@ export function App(): ReactElement {
   useEffect(() => { autoPrepararBenchOrbita(); }, []);
   // SUPLEMENTOS: carrega os suplementos habilitados depois da primeira pintura (cada um com try/catch; falha não impede abrir o app).
   useEffect(() => { registrarLigadorDeRedePadrao(); startSupplements(); }, []);
+  // Pré-aquece os workers das pranchas em ociosidade quando o projeto aberto possui folhas.
+  const [temFolhas, setTemFolhas] = useState(() => Boolean(editor.project.sheets?.length));
+  useEffect(() => editor.store.subscribe(() => {
+    const agora = Boolean(editor.project.sheets?.length);
+    setTemFolhas((antes) => (antes === agora ? antes : agora));
+  }), []);
+  useEffect(() => {
+    if (tela !== 'editor' || !temFolhas) return;
+    const id = window.setTimeout(() => {
+      aquecerSheetPartsWorker();
+      aquecerVista3dWorker();
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [tela, temFolhas]);
   useCollabIntegration(vista, nivelAtivo, sectionId);
 
   // Retomada: só existe sessão quando a página foi recarregada (F5). Abrir a aba ou o programa de novo cai na tela de
@@ -650,6 +671,7 @@ export function App(): ReactElement {
       {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
       <PluginErrorToast />
       <ChatRuntime />
+      <PedidoExterno />
       <Dialogs />
       <RemoverSuplementoDialog />
       {/* A caixa de texto tem store próprio (não entra no DialogKind): aberta pela aba Anotar/painel do Texto. */}
@@ -669,6 +691,7 @@ export function App(): ReactElement {
       <OrcamentoProjeto />
       <TabelaFerrosPainel />
       <ResumoAcoPainel />
+      <NegativaApoioJanela />
       <PaletaMoveis />
       <MontarFila />
       {/* Visualizador de mídia em tela cheia (W35c): portal acima do app inteiro. */}

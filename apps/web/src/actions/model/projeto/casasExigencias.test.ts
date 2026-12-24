@@ -17,16 +17,12 @@ const registry = createActionRegistry(modelActions);
 
 /** Regras que ainda não se cumprem, por casa (uma entrada por regra). */
 const PENDENTES: Readonly<Record<string, readonly string[]>> = {
-  C1: ['fachada.vazia'],
-  C2: ['banho.na_frente'],
   C4: ['banho.na_frente'],
-  C5: ['banho.na_frente', 'lavabo.sem_janela'],
-  S2: ['banho.na_frente'],
-  S3: ['banho.na_frente', 'circulacao.teto', 'corredor.sem_luz'],
-  S4: ['banho.na_frente', 'circulacao.teto'],
-  S5: ['banho.na_frente', 'corredor.sem_luz', 'suite.banho_menor'],
+  S3: ['banho.na_frente'],
+  S4: ['circulacao.teto'],
+  S5: ['banho.na_frente'],
   S6: ['corredor.sem_luz'],
-  pedido2: ['banho.na_frente', 'circulacao.teto'],
+  pedido2: ['circulacao.teto'],
 };
 
 /** Vigas com trecho sem apoio além do limite na casa construída. */

@@ -86,19 +86,17 @@ function componentesOrdenados(p: Project): Component[] {
 /** Cache por projeto imutável e filtro de vista: redesenhar/selecionar não recalcula as combinações. */
 const CACHE_COMBINACOES_PLACA = new WeakMap<Project, Map<string, CombinacaoPlaca[]>>();
 
-/** Combinações de placas do projeto (ou de um nível) com número, quantidade e ids, em ordem determinística. */
-export function combinacoesPlaca(p: Project, opcoes: OpcoesCombinacaoPlaca = {}): CombinacaoPlaca[] {
-  const chaveCache = `${opcoes.levelId ?? ''}|${opcoes.planId ?? ''}`;
+/** Combinações de placas do projeto inteiro, com número único (1..M) que não muda entre pavimentos. */
+function combinacoesPlacaGlobais(p: Project): CombinacaoPlaca[] {
   let porChaveCache = CACHE_COMBINACOES_PLACA.get(p);
   if (!porChaveCache) {
     porChaveCache = new Map();
     CACHE_COMBINACOES_PLACA.set(p, porChaveCache);
   }
-  const guardadas = porChaveCache.get(chaveCache);
+  const guardadas = porChaveCache.get('');
   if (guardadas) return guardadas;
   const porChave = new Map<string, CombinacaoPlaca>();
   for (const c of componentesOrdenados(p)) {
-    if (opcoes.levelId !== undefined && c.levelId !== opcoes.levelId) continue;
     const dados = dadosPlacaDoComponente(p, c);
     if (!dados) continue;
     const base: ChaveCombinacaoPlaca = {
@@ -120,16 +118,30 @@ export function combinacoesPlaca(p: Project, opcoes: OpcoesCombinacaoPlaca = {})
   }
   const ordenadas = [...porChave.values()].sort(compararCombinacoes);
   const resultado = ordenadas.map((c, i) => ({ ...c, numero: i + 1 }));
-  porChaveCache.set(chaveCache, resultado);
+  porChaveCache.set('', resultado);
   return resultado;
 }
 
-/** Número da chamada de um componente (o mesmo da legenda); `null` quando não é placa. */
-export function numeroChamadaPlaca(p: Project, componenteId: Id, opcoes: OpcoesCombinacaoPlaca = {}): number | null {
-  for (const comb of combinacoesPlaca(p, opcoes)) {
-    if (comb.componentes.includes(componenteId)) return comb.numero;
+/** Combinações de placas do projeto (ou de um nível), com o número único do projeto inteiro (1..M) e a quantidade do escopo. */
+export function combinacoesPlaca(p: Project, opcoes: OpcoesCombinacaoPlaca = {}): CombinacaoPlaca[] {
+  const globais = combinacoesPlacaGlobais(p);
+  if (opcoes.levelId === undefined) return globais;
+  const chaveCache = `${opcoes.levelId}|${opcoes.planId ?? ''}`;
+  let porChaveCache = CACHE_COMBINACOES_PLACA.get(p);
+  if (!porChaveCache) {
+    porChaveCache = new Map();
+    CACHE_COMBINACOES_PLACA.set(p, porChaveCache);
   }
-  return null;
+  const guardadas = porChaveCache.get(chaveCache);
+  if (guardadas) return guardadas;
+  const doNivel: CombinacaoPlaca[] = [];
+  for (const c of globais) {
+    const comps = c.componentes.filter((id) => (p.elements[id] as { levelId?: Id } | undefined)?.levelId === opcoes.levelId);
+    if (comps.length === 0) continue;
+    doNivel.push({ ...c, quantidade: comps.length, componentes: comps });
+  }
+  porChaveCache.set(chaveCache, doNivel);
+  return doNivel;
 }
 
 interface TextosLegendaPlaca {

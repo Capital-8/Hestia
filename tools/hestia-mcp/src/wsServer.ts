@@ -58,6 +58,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const texto = (valor: unknown, limite: number): boolean =>
   typeof valor === 'string' && valor.length > 0 && valor.length <= limite;
 
+/**
+ * O app com o código errado tenta de novo a cada poucos segundos; uma recusa antiga veio de outra página de passagem
+ * e não pode virar o diagnóstico de um app que só está fechado.
+ */
+const RECUSA_RECENTE_MS = 10_000;
+
 /** Servidor WS do bridge: escuta em loopback, pareia uma vez e transporta pedidos `id`/resposta. */
 export class WsServer {
   readonly options: WsServerOptions;
@@ -69,6 +75,8 @@ export class WsServer {
   private startPromise: Promise<number> | null = null;
   private atualPort = 0;
   private seq = 0;
+  private recusouCodigo = false;
+  private recusouEm = 0;
   private readonly inbound: RpcInbound;
   private readonly pendentes = new Map<string, Pending>();
   private aoDesconectar: (() => void) | undefined;
@@ -108,6 +116,11 @@ export class WsServer {
     return this.conn?.paired === true;
   }
 
+  /** A última tentativa de pareamento veio com outro código (e nenhuma deu certo depois). */
+  get codigoRecusado(): boolean {
+    return this.recusouCodigo && Date.now() - this.recusouEm < RECUSA_RECENTE_MS;
+  }
+
   get listening(): boolean {
     return this.server !== undefined;
   }
@@ -118,9 +131,15 @@ export class WsServer {
     this.startPromise = new Promise<number>((resolve, reject) => {
       const server = createServer((socket) => this.onConnection(socket));
       this.server = server;
-      server.once('error', reject);
+      const falhou = (erro: Error): void => {
+        // Porta ocupada pode liberar depois: a próxima chamada tenta de novo.
+        this.server = undefined;
+        this.startPromise = null;
+        reject(erro);
+      };
+      server.once('error', falhou);
       server.listen(this.atualPort, this.bind, () => {
-        server.off('error', reject);
+        server.off('error', falhou);
         const endereco = server.address();
         this.atualPort = typeof endereco === 'object' && endereco !== null ? (endereco as AddressInfo).port : this.atualPort;
         resolve(this.atualPort);
@@ -378,8 +397,11 @@ export class WsServer {
     try {
       conn.gate.prove(clientNonce, proof);
     } catch (erro) {
+      this.recusouCodigo = true;
+      this.recusouEm = Date.now();
       throw new WsFrameError(erro instanceof Error ? erro.message : String(erro), WS_CLOSE.policy);
     }
+    this.recusouCodigo = false;
     if (this.candidate === conn) {
       this.candidate = undefined;
       const anterior = this.conn;

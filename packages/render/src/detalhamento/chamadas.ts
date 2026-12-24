@@ -14,6 +14,7 @@ export function chamadaDaPosicao(posicao: PosicaoBarra, lang: Lang, quantidade: 
     comprimentoM: posicao.comprimentoUnitarioM,
     ...(posicao.faixaCm ? { faixaCm: posicao.faixaCm } : {}),
     lang,
+    ...(posicao.variaveis ? { variavel: true } : {}),
     ...(espacamentoCm !== undefined && espacamentoCm !== null ? { espacamentoCm } : {}),
   };
   return formatarChamadaBarra(d);

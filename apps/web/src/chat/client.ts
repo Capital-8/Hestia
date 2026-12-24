@@ -5,6 +5,7 @@
  * thread é ignorado. O bridge continua sendo o único que fala com o modelo (rede/chave).
  */
 
+import { CHAT_CAMPOS_MUDANCA, CHAT_TIPOS_PEDIDO, type ChatPedidoDetalhe } from '@hestia/action-api';
 import {
   CHAT_EVENT_METHOD,
   CHAT_LIMITS,
@@ -90,6 +91,78 @@ function lerCapturaVisual(valor: unknown): ChatVisualCapture | null {
   };
 }
 
+const RESULTADOS = ['aplicado', 'recusado', 'vencido', 'falhou', 'desfeito'] as const;
+const OPS = ['criar', 'alterar', 'mover', 'excluir'] as const;
+
+const FACES = ['norte', 'sul', 'leste', 'oeste'] as const;
+
+function lerLugar(valor: unknown): ChatPedidoDetalhe['lugar'] {
+  if (!isRecord(valor)) return undefined;
+  const texto = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
+  const ambiente = texto(valor.ambiente);
+  const pavimento = texto(valor.pavimento);
+  const parede = FACES.find((f) => f === valor.parede);
+  const lugar = { ...(parede ? { parede } : {}), ...(ambiente ? { ambiente } : {}), ...(pavimento ? { pavimento } : {}) };
+  return Object.keys(lugar).length > 0 ? lugar : undefined;
+}
+
+const curto = (v: unknown): string | number | undefined =>
+  typeof v === 'string' ? v.slice(0, 80) : typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+const finito = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+function lerMudancas(valor: unknown): NonNullable<ChatPedidoDetalhe['medidas']> {
+  return (Array.isArray(valor) ? valor.slice(0, 12) : []).flatMap((m: unknown) => {
+    if (!isRecord(m)) return [];
+    const campo = CHAT_CAMPOS_MUDANCA.find((c) => c === m.campo);
+    if (!campo) return [];
+    const de = curto(m.de);
+    const para = curto(m.para);
+    const canto = FACES.find((f) => f === m.canto);
+    const leste = finito(m.leste);
+    const norte = finito(m.norte);
+    return [{
+      campo,
+      ...(de !== undefined ? { de } : {}),
+      ...(para !== undefined ? { para } : {}),
+      ...(canto ? { canto } : {}),
+      ...(leste !== undefined ? { leste } : {}),
+      ...(norte !== undefined ? { norte } : {}),
+    }];
+  });
+}
+
+function lerAlvos(valor: unknown): ChatPedidoDetalhe['alvos'] {
+  if (!Array.isArray(valor)) return undefined;
+  const alvos = valor.slice(0, 4).flatMap((alvo: unknown) => {
+    if (!isRecord(alvo)) return [];
+    const op = (['alterar', 'mover', 'excluir'] as const).find((o) => o === alvo.op);
+    const tipo = CHAT_TIPOS_PEDIDO.find((t) => t === alvo.tipo);
+    if (!op || !tipo) return [];
+    const lugar = lerLugar(alvo.lugar);
+    const nome = typeof alvo.nome === 'string' ? alvo.nome.trim().slice(0, 80) : '';
+    const mudancas = lerMudancas(alvo.mudancas);
+    const item = typeof alvo.item === 'string' ? alvo.item.trim().slice(0, 80) : '';
+    return [{ op, tipo, ...(item ? { item } : {}), ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), ...(mudancas.length ? { mudancas } : {}) }];
+  });
+  return alvos.length ? alvos : undefined;
+}
+
+function lerDetalhe(valor: unknown): ChatPedidoDetalhe | undefined {
+  if (!isRecord(valor) || !Array.isArray(valor.itens)) return undefined;
+  const itens = valor.itens.slice(0, 60).flatMap((item: unknown) => {
+    if (!isRecord(item) || typeof item.n !== 'number' || !Number.isInteger(item.n) || item.n < 1) return [];
+    const op = OPS.find((o) => o === item.op);
+    const tipo = CHAT_TIPOS_PEDIDO.find((t) => t === item.tipo);
+    return op && tipo ? [{ op, tipo, n: item.n }] : [];
+  });
+  if (itens.length === 0) return undefined;
+  const nome = typeof valor.nome === 'string' ? valor.nome.trim().slice(0, 80) : '';
+  const lugar = lerLugar(valor.lugar);
+  const alvos = lerAlvos(valor.alvos);
+  const medidas = lerMudancas(valor.medidas);
+  return { ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), itens, ...(alvos ? { alvos } : {}), ...(medidas.length ? { medidas } : {}) };
+}
+
 /** Valida o `data` do evento; formato desconhecido é ignorado (nunca derruba o painel). */
 export function parseChatEvent(data: unknown): ChatEvent | null {
   if (!isRecord(data) || typeof data.threadId !== 'string' || data.threadId.length === 0) return null;
@@ -103,7 +176,22 @@ export function parseChatEvent(data: unknown): ChatEvent | null {
     if (typeof data.proposalId !== 'string' || !data.proposalId.trim()) return null;
     const title = typeof data.title === 'string' ? data.title.trim().slice(0, 160) : '';
     const summary = typeof data.summary === 'string' ? data.summary.trim().slice(0, 500) : '';
-    return { type: 'proposal', threadId, proposalId: data.proposalId.trim().slice(0, 64), title, summary };
+    const detalhe = lerDetalhe(data.detalhe);
+    return { type: 'proposal', threadId, proposalId: data.proposalId.trim().slice(0, 64), title, summary, ...(detalhe ? { detalhe } : {}) };
+  }
+  if (data.type === 'proposalEnd') {
+    const resultado = RESULTADOS.find((r) => r === data.resultado);
+    if (!resultado || typeof data.proposalId !== 'string' || !data.proposalId) return null;
+    const detalhe = lerDetalhe(data.detalhe);
+    return {
+      type: 'proposalEnd',
+      threadId,
+      proposalId: data.proposalId.slice(0, 64),
+      resultado,
+      title: typeof data.title === 'string' ? data.title.slice(0, 160) : '',
+      summary: typeof data.summary === 'string' ? data.summary.slice(0, 500) : '',
+      ...(detalhe ? { detalhe } : {}),
+    };
   }
   if (data.type === 'applied') {
     return typeof data.count === 'number' && Number.isInteger(data.count) && data.count > 0
@@ -229,7 +317,11 @@ export function createChatTransport(agent: ChatAgent): ChatTransport {
     async decide(proposalId, apply) {
       const id = proposalId.trim();
       if (!id) return;
-      await agent.request('chat.decide', { proposalId: id, apply });
+      const r = await agent.request('chat.decide', { proposalId: id, apply });
+      // Cartão que já venceu (ou cujo pedido foi cancelado): clicar em Aplicar não pode parecer que gravou.
+      if (apply && isRecord(r) && r.decided === false) {
+        throw new Error('Este pedido já tinha vencido e nada foi alterado. Peça de novo ao assistente.');
+      }
     },
     async undo() {
       const r = await agent.request('chat.undo', {});

@@ -126,7 +126,13 @@ export function tipoDetalhavelDoElemento(project: Project, elemento: ElementoEst
   if (isColumn(elemento)) return 'pilar';
   if (isFooting(elemento)) return footingTypeMap(project)[elemento.typeId]?.shape === 'blocoEstaca' ? 'bloco' : 'sapata';
   if (isPile(elemento)) return 'estaca';
-  if (isSlab(elemento)) return 'laje';
+  if (isSlab(elemento)) {
+    const tipo = project.slabTypes[elemento.typeId];
+    if (!tipo) return 'laje';
+    // Claraboia e demais lajes sem camada estrutural (ex.: só vidro/acabamento) não entram na lista de detalhamentos.
+    const estrutural = tipo.estrutural === true || tipo.layers.some((l) => l.function === 'structure');
+    return estrutural ? 'laje' : null;
+  }
   if (isStair(elemento)) return 'escada';
   return null;
 }
@@ -295,9 +301,10 @@ export function gerarDetalhe(store: ProjectStore, elementoId: Id, opcoes: Opcoes
 }
 
 /** Texto legível de um código de aviso do gerador. */
-export function avisoDetalhamento(codigo: string, traduzir: (chave: 'det031_aviso_sem_armadura' | 'det031_aviso_sem_arranque' | 'det031_aviso_nao_suportado' | 'det031_aviso_negativa_sem_apoio' | 'det031_aviso_negativa_apoio_movido') => string): string {
+export function avisoDetalhamento(codigo: string, traduzir: (chave: 'det031_aviso_sem_armadura' | 'det031_aviso_sem_arranque' | 'det031_aviso_nao_suportado' | 'det031_aviso_negativa_sem_apoio' | 'det031_aviso_negativa_apoio_movido' | 'det031_aviso_escada_leque') => string): string {
   if (codigo === 'sem-armadura') return traduzir('det031_aviso_sem_armadura');
   if (codigo === 'sem-arranque') return traduzir('det031_aviso_sem_arranque');
+  if (codigo === 'escada-leque-caracol') return traduzir('det031_aviso_escada_leque');
   if (codigo === 'negativa-sem-apoio') return traduzir('det031_aviso_negativa_sem_apoio');
   if (codigo === 'negativa-apoio-movido') return traduzir('det031_aviso_negativa_apoio_movido');
   if (codigo.startsWith('nao-e-')) return traduzir('det031_aviso_nao_suportado');

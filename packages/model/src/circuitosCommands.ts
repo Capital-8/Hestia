@@ -10,8 +10,7 @@ import {
   renomearCircuito,
   tipoSugeridoDaFamilia,
   type CircuitoEletrico,
-  type PontoCircuito,
-} from './circuitosEletricos.ts';
+  type PontoCircuito, type UsoQuadroEletrico } from './circuitosEletricos.ts';
 import { ehQuadro } from './circuitosEletricosConsulta.ts';
 import { limparEscolhaDoCircuito } from './mep029Commands.ts';
 import type { Id, Project } from './types.ts';
@@ -25,7 +24,7 @@ import type { Id, Project } from './types.ts';
 export type CircuitoCommand =
   | { type: 'addCircuitoEletrico'; circuito: CircuitoEletrico }
   | { type: 'renameCircuitoEletrico'; id: Id; nome: string }
-  | { type: 'updateCircuitoEletrico'; id: Id; patch: Partial<Pick<CircuitoEletrico, 'tipo' | 'tensao' | 'cor' | 'notas' | 'entradaQuadroId'>> }
+  | { type: 'updateCircuitoEletrico'; id: Id; patch: Partial<Pick<CircuitoEletrico, 'tipo' | 'tensao' | 'cor' | 'notas' | 'entradaQuadroId' | 'neutro'>> }
   | { type: 'removeCircuitoEletrico'; id: Id }
   /** Põe o componente no circuito com a potência; se estava em outro circuito, sai de lá. Repetir no mesmo circuito atualiza a potência. */
   | { type: 'assignPontoCircuito'; circuitoId: Id; ponto: PontoCircuito }
@@ -33,7 +32,8 @@ export type CircuitoCommand =
   /** Liga o circuito a um quadro (componente da família do quadro); `quadroId` ausente solta o circuito. */
   | { type: 'moveCircuitoEletrico'; id: Id; quadroId?: Id }
   /** Dá nome ao quadro (componente da família do quadro). */
-  | { type: 'renameQuadroEletrico'; id: Id; nome: string };
+  | { type: 'renameQuadroEletrico'; id: Id; nome: string }
+  | { type: 'setUsoQuadroEletrico'; id: Id; uso?: UsoQuadroEletrico };
 
 export function applyCircuitoCommand(p: Project, c: CircuitoCommand): void {
   const cs = p.circuitosEletricos ?? {};
@@ -76,7 +76,15 @@ export function applyCircuitoCommand(p: Project, c: CircuitoCommand): void {
       if (!ehQuadro(p.elements[c.id])) throw new Error('O componente não é um quadro de distribuição: ' + c.id);
       const nome = c.nome.trim();
       if (!nome) throw new Error('O quadro precisa de um nome.');
-      p.quadrosEletricos = { ...(p.quadrosEletricos ?? {}), [c.id]: { id: c.id, nome } };
+      p.quadrosEletricos = { ...(p.quadrosEletricos ?? {}), [c.id]: { ...p.quadrosEletricos?.[c.id], id: c.id, nome } };
+      break;
+    }
+    case 'setUsoQuadroEletrico': {
+      if (!ehQuadro(p.elements[c.id])) throw new Error('O componente não é um quadro de distribuição: ' + c.id);
+      if (c.uso !== undefined && c.uso !== 'geral' && c.uso !== 'distribuicao') throw new Error('Uso de quadro inválido: ' + String(c.uso));
+      const { [c.id]: atual, ...outros } = p.quadrosEletricos ?? {};
+      const nome = atual?.nome ?? '';
+      p.quadrosEletricos = c.uso === undefined && !nome ? outros : { ...outros, [c.id]: { id: c.id, nome, ...(c.uso !== undefined ? { uso: c.uso } : {}) } };
       break;
     }
   }
@@ -101,5 +109,6 @@ export function circuitoCommandLabel(c: CircuitoCommand): string {
     case 'removePontoCircuito': return 'Tirar ponto do circuito';
     case 'moveCircuitoEletrico': return 'Mover circuito de quadro';
     case 'renameQuadroEletrico': return 'Renomear quadro';
+    case 'setUsoQuadroEletrico': return 'Uso do quadro';
   }
 }

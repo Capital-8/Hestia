@@ -10,6 +10,7 @@ import { riserCountFor, treadFor, treadRuleOf } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import { isLot, isTerrain, localizacaoDe, makeLot, type Command, type Project } from '@hestia/model';
 import { gerarPlantas, type Solucao } from './gerar.ts';
+import { medidasPossiveis } from './gerarEntrada.ts';
 import { r4, type Programa } from './tipos.ts';
 
 export type Params = Readonly<Record<string, JsonValue>>;
@@ -346,7 +347,7 @@ export function escolherSolucao(
   }
   if (comGaragemReprovada) return comGaragemReprovada;
 
-  const livre = gerarPlantas({ ...base, larguraMax: 60, profundidadeMax: 60, comprimentoEscada: opcoes.comprimentoEscada }, 40);
+  const livre = medidasPossiveis({ ...base, larguraMax: 60, profundidadeMax: 60, comprimentoEscada: opcoes.comprimentoEscada });
   const env = lista[lista.length - 1]!;
   const minimo = livre.length
     ? `; este programa precisa de pelo menos ${m(Math.min(...livre.map((s) => s.largura)))} m de largura construível e de pelo menos ${m(Math.min(...livre.map((s) => s.profundidade)))} m de profundidade`

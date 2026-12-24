@@ -1,74 +1,87 @@
 /**
- * Borda inclinada da laje: barras vizinhas iguais em tudo menos no comprimento (que cresce barra a barra) são UMA posição
- * de comprimento variável, do menor ao maior. O comprimento unitário é a média, para o total e o peso fecharem com o 3D.
+ * Posição de comprimento variável: barras de mesma bitola e forma em que só um trecho muda de uma para outra (o patamar
+ * em ângulo) viram uma posição só. A marca vai na própria barra gerada; nada disso é gravado no projeto.
  */
 import type { ArmaduraBarra } from './armadura.ts';
+import { formaTrechosDaBarra } from './formaTrechos.ts';
+import { chavePosicaoBarra, formaDaBarra } from './tabelaFerros.ts';
 
-export interface BarraMedida {
-  barra: ArmaduraBarra;
-  /** Chave sem os comprimentos das cotas variáveis: bitola, aço, face, direção e forma. */
-  familia: string;
-  /** Comprimento impresso (m). */
-  comprimentoM: number;
-}
+/** Diferença (cm) que ainda conta como o mesmo trecho fixo (ajuste de ponta numa viga em viés). */
+const FOLGA_CM = 3;
 
-export interface PosicaoVariavel {
-  chave: string;
-  comprimentoM: number;
-  faixaCm: readonly [number, number];
+interface Grupo {
   barras: ArmaduraBarra[];
+  invertido?: boolean;
+  marca: string;
+  cms: number[];
+  angulos: number[];
 }
 
-/** Comprimentos diferentes a partir dos quais a família é variável (recorte e degrau dão dois). */
-const MINIMO_DE_COMPRIMENTOS = 3;
-/** Maior salto entre comprimentos vizinhos, em espaçamentos (cobre bordas até perto de 60°). */
-const SALTO_MAXIMO = 1.75;
+interface Familia {
+  grupos: Grupo[];
+  /** Trecho que varia; -1 enquanto só há um membro. */
+  trecho: number;
+}
 
-/** Direção do trecho mais longo da barra, em graus inteiros de 0 a 179. */
-export function direcaoDaBarra(barra: ArmaduraBarra): number {
-  let maior = 0;
-  let graus = 0;
-  for (let i = 0; i + 1 < barra.pontos.length; i++) {
-    const a = barra.pontos[i]!;
-    const b = barra.pontos[i + 1]!;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len > maior) {
-      maior = len;
-      graus = Math.round((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI);
-    }
+/** O grupo na ordem (direta ou invertida) que mais se parece com o primeiro da família, ou null se não couber nela. */
+function encaixar(f: Familia, g: Grupo): { g: Grupo; trecho: number } | null {
+  const base = f.grupos[0]!;
+  if (base.marca !== g.marca || base.cms.length !== g.cms.length) return null;
+  const invertido: Grupo = { ...g, invertido: true, cms: [...g.cms].reverse(), angulos: [...g.angulos].reverse() };
+  for (const q of [g, invertido]) {
+    if (q.angulos.some((a, i) => Math.abs(a - base.angulos[i]!) > 3)) continue;
+    const diferentes = q.cms.flatMap((c, i) => (Math.abs(c - base.cms[i]!) > FOLGA_CM ? [i] : []));
+    if (f.trecho >= 0) {
+      if (diferentes.every((i) => i === f.trecho)) return { g: q, trecho: f.trecho };
+    } else if (diferentes.length === 1) return { g: q, trecho: diferentes[0]! };
   }
-  return ((graus % 180) + 180) % 180;
+  return null;
 }
 
-/** Famílias em progressão: comprimentos distintos, em ordem, sem salto maior que o passo da malha permite. */
-export function posicoesVariaveis(barras: readonly BarraMedida[]): PosicaoVariavel[] {
-  const familias = new Map<string, BarraMedida[]>();
-  for (const b of barras) familias.set(b.familia, [...(familias.get(b.familia) ?? []), b]);
-  const out: PosicaoVariavel[] = [];
-  for (const [familia, lista] of familias) {
-    const passo = (lista[0]!.barra.espacamentoCm ?? 0) / 100;
-    if (!(passo > 0)) continue;
-    const ordenadas = [...lista].sort((a, b) => a.comprimentoM - b.comprimentoM);
-    let trecho: BarraMedida[] = [];
-    const fechar = (): void => {
-      const cms = trecho.map((t) => Math.round(t.comprimentoM * 100));
-      if (new Set(cms).size >= MINIMO_DE_COMPRIMENTOS) {
-        const faixaCm = [cms[0]!, cms[cms.length - 1]!] as const;
-        out.push({
-          chave: `${familia}|var|${faixaCm[0]}-${faixaCm[1]}|${trecho.length}`,
-          comprimentoM: trecho.reduce((s, t) => s + t.comprimentoM, 0) / trecho.length,
-          faixaCm,
-          barras: trecho.map((t) => t.barra),
-        });
+export function marcarVariaveis(barras: readonly ArmaduraBarra[]): void {
+  const porChave = new Map<string, Grupo>();
+  for (const b of barras) {
+    if (b.variavel) return;
+    const forma = formaDaBarra(b);
+    const chave = chavePosicaoBarra(b, forma);
+    const g = porChave.get(chave);
+    if (g) {
+      g.barras.push(b);
+      continue;
+    }
+    const t = formaTrechosDaBarra(b);
+    if (!t || t.anelRaioM) continue;
+    porChave.set(chave, {
+      barras: [b],
+      marca: `${b.bitolaMm}|${b.material ?? ''}|${b.papel}|${b.face ?? ''}`,
+      // Cada trecho arredondado sozinho: o mesmo comprimento real dá sempre o mesmo número.
+      cms: t.trechos.map((x) => Math.round(x.mm / 10)),
+      angulos: t.dobras.map((d) => d.anguloGraus),
+    });
+  }
+  const familias: Familia[] = [];
+  // Só entram as posições soltas (uma ou duas barras): a malha regular continua com a posição dela.
+  for (const g of [...porChave.values()].filter((x) => x.barras.length <= 2)) {
+    let entrou = false;
+    for (const f of familias) {
+      const e = encaixar(f, g);
+      if (!e) continue;
+      f.grupos.push(e.g);
+      f.trecho = e.trecho;
+      entrou = true;
+      break;
+    }
+    if (!entrou) familias.push({ grupos: [g], trecho: -1 });
+  }
+  familias.filter((f) => f.grupos.length >= 3).forEach((f, k) => {
+    const chave = `var|${f.grupos[0]!.marca}|${f.grupos[0]!.cms.length}|${k}`;
+    const faixa = f.grupos[0]!.cms.map((_c, i): [number, number] => [Math.min(...f.grupos.map((g) => g.cms[i]!)), Math.max(...f.grupos.map((g) => g.cms[i]!))]);
+    for (const g of f.grupos) {
+      for (const b of g.barras) {
+        const t = formaTrechosDaBarra(b)!;
+        const invertido = !!g.invertido;
+        b.variavel = { chave, cms: t.trechos.map((x) => Math.round(x.mm / 10)), faixa: invertido ? [...faixa].reverse() : faixa };
       }
-      trecho = [];
-    };
-    for (const b of ordenadas) {
-      const anterior = trecho[trecho.length - 1];
-      if (anterior && b.comprimentoM - anterior.comprimentoM > passo * SALTO_MAXIMO) fechar();
-      trecho.push(b);
     }
-    fechar();
-  }
-  return out;
+  });
 }

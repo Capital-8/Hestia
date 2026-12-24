@@ -85,7 +85,8 @@ describe('fluidez 031: planta elétrica com 500 pontos e eletrodutos', () => {
     const frio = desenhar();
     const msFrio = performance.now() - tFrio;
     expect(frio.labels.filter((l) => l.text === 'C1')).toHaveLength(500);
-    expect(frio.labels.filter((l) => l.text === 'DN 20')).toHaveLength(40);
+    // Os 40 trechos são descidas no mesmo pavimento: sem rótulo de prumada e sem "DN 20" (o predominante, dito na legenda).
+    expect(frio.labels.filter((l) => l.text.includes('DN 20'))).toHaveLength(0);
     expect(estatisticasEtiquetasCircuito()).toEqual({ calculos: 500, acertos: 0 });
     expect(estatisticasTuboPlanta()).toEqual({ calculos: 40, acertos: 0 });
 

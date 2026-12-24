@@ -231,7 +231,7 @@ function TabelaFerrosAberta(): ReactElement {
                         <td className="num">{numero(p.bitolaMm, 1, lang)}</td>
                         <td>{p.material}</td>
                         <td className="num">{p.quantidade}</td>
-                        <td className="num">{p.comprimentoUnitarioCm}</td>
+                        <td className="num">{p.variaveis ? 'VAR' : p.comprimentoUnitarioCm}</td>
                         <td className="num">{numero(p.comprimentoTotalM, 3, lang)}</td>
                         <td className="num">{numero(p.pesoTotalKg, 3, lang)}</td>
                       </tr>

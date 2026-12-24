@@ -40,6 +40,8 @@ interface NumProps {
   max?: number;
   disabled?: boolean;
   mixed?: boolean;
+  /** Texto exibido quando os valores são diferentes (padrão: `prc_opt_varied`). */
+  mixedPlaceholder?: string;
   width?: number;
   readOnly?: boolean;
   /** Texto mostrado quando o campo está vazio (ex.: o valor herdado do tipo). */
@@ -61,7 +63,7 @@ interface NumProps {
 }
 
 /** Campo numérico que aceita expressões (`3,50+0,15`); confirma com Enter ou ao sair. */
-export function NumField({ id, value, onCommit, decimals = 2, suffix, quantity, unit, scale = 1, min, max, disabled, mixed, width, readOnly, placeholder, onClear, onInvalid, onValid, strictRange, invalid, describedBy, title }: NumProps): ReactElement {
+export function NumField({ id, value, onCommit, decimals = 2, suffix, quantity, unit, scale = 1, min, max, disabled, mixed, mixedPlaceholder, width, readOnly, placeholder, onClear, onInvalid, onValid, strictRange, invalid, describedBy, title }: NumProps): ReactElement {
   const { t, lang } = useT();
   const units = useUnits();
   const ref = useRef<HTMLInputElement>(null);
@@ -141,7 +143,7 @@ export function NumField({ id, value, onCommit, decimals = 2, suffix, quantity, 
         style={width ? ({ '--nf-w': `${width}px` } as CSSProperties) : undefined}
         value={text}
         title={title}
-        placeholder={mixed ? t('prc_opt_varied') : placeholder ?? ''}
+        placeholder={mixed ? mixedPlaceholder ?? t('prc_opt_varied') : placeholder ?? ''}
         disabled={disabled}
         readOnly={readOnly}
         inputMode="decimal"

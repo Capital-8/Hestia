@@ -60,6 +60,16 @@ export interface StairLanding {
  * cada patamar sai da base e do número de espelhos dos lances anteriores. Base = nível + baseOffset; topo = nível de
  * topo + topOffset (o nível de topo padrão é o imediatamente acima); sem nível acima, o topo é base + height.
  */
+/** Armadura superior opcional sobre os apoios da escada (valores do usuário; sem cálculo estrutural). */
+export interface ArmaduraApoioSuperiorEscada {
+  /** Bitola da barra (mm). */
+  bitolaMm: number;
+  /** Espaçamento entre barras (cm). */
+  espacamentoCm: number;
+  /** Comprimento de cada barra a partir do apoio para dentro do lance (m). */
+  comprimentoM: number;
+}
+
 /** Modo da abertura da laje (decisão 0011 §6). */
 export type StairOpeningMode = 'headroom' | 'full' | 'none';
 
@@ -80,6 +90,13 @@ export interface Stair {
    */
   riserMode?: 'auto' | 'fixed';
   components: Array<StairRun | StairLanding>;
+  /**
+   * Opcional: comprimento (m) do prolongamento da barra longitudinal além da ponta do lance quando há concreto de
+   * patamar/apoio e não há viga/parede que determine o comprimento real. Ausente = 0,40 m; 0 = sem prolongamento.
+   */
+  extensaoApoioM?: number;
+  /** Opcional: armadura superior nos apoios da escada, com bitola, espaçamento e comprimento definidos pelo usuário. */
+  armaduraApoioSuperior?: ArmaduraApoioSuperiorEscada;
   /** Trajeto da escada livre: vértices em metros, do início ao fim; o 1º ponto é o início da escada. Ausente nas demais formas e em projetos antigos. */
   freePath?: Vec2[];
   /** Escada livre: índices dos vértices do `freePath` marcados como patamar manual (mesmo se colineares). */
@@ -263,6 +280,10 @@ export interface StairType {
   bocelProjection?: number;
   /** Opcional aditivo: regras de armadura próprias da escada (ausente = padrão didático da escada). */
   armadura?: ArmaduraDef[];
+  /** Opcional aditivo: comprimento (m) do prolongamento no apoio quando não há viga/parede sob a ponta (padrão 0,40 m). */
+  extensaoApoioM?: number;
+  /** Opcional aditivo: armadura superior nos apoios (bitola, espaçamento e comprimento do usuário). */
+  armaduraApoioSuperior?: ArmaduraApoioSuperiorEscada;
 }
 
 /** Valores padrão dos acabamentos de um tipo novo (desligados; bocel ligado com 1,5 cm, o limite do aviso). */

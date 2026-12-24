@@ -1,15 +1,19 @@
-import type { MultiPolygon, Ring } from '@hestia/geom';
+/* eslint-disable max-lines -- planta completa: componentes, tubos e etiquetas MEP no mesmo módulo. */
+import type { MultiPolygon } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
-import { algumaEtiquetaLigada, ehEletrodutoEletrico, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
-import { mix } from './color.ts'; import { recortarFillsDoTubo, recortarTuboSobreConexoes } from './planComponentsRecorte.ts';
-import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
+import { algumaEtiquetaLigada, ehEletrodutoEletrico, dnPredominanteDoEletroduto, levelElevation, type Component, type Project } from '@hestia/model';
+import { mix } from './color.ts';
+import { recortarFillsDoTubo, recortarTuboSobreConexoes } from './planComponentsRecorte.ts';
+import { poligonosDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { etiquetasDeComando, linhasDeComandoNaPlanta } from './planComandos.ts';
 import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
-import { etiquetaConexaoFaltante, etiquetasDeAltura, mesclarEtiquetasMep, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
-import { desenharProjecaoDoComponente, ehFamiliaPrumada, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
+import { etiquetaConexaoFaltante, etiquetasDeAltura, mesclarEtiquetasMep, posicionarEtiquetasMep, caixaDaEtiqueta, PRIORIDADE_ETIQUETA, type EtiquetaMep, type LinhaDeChamada } from './planEtiquetasMep.ts';
+import { comoEtiquetasDeTubo } from './planEtiquetasTubo.ts';
+import { desenharProjecaoDoComponente, ehPrumadaDoComponente, posicionarRotulosDePrumada, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
+import { prumadaLevaRotulo } from './prumadaEletroduto.ts';
 import { ajustarEtiquetasAoAmbiente, caixaDasOpsDoComponente } from './planEtiquetasAmbiente.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
@@ -17,10 +21,15 @@ import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import { dominioDoComponente, desenharSimboloPrumada, etiquetaDaConexao, SIGLA_DO_DOMINIO } from './planComponentesMep031.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { dadosPlacaDoComponente, ehFamiliaPlacaDePlanta, vaoDaPortaDaPlaca } from '@hestia/model';
-import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivoComChamada, numerosChamadaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
+import { ehFamiliaPreventivoComChamada, numerosChamadaPreventivo } from '@hestia/model';
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
-import { chamadaPreventivoEmPlanta, colecaoDeBaloes, posicionarBaloesDasChamadas, registrarBalaoDePlaca, registrarBalaoPreventivo } from './planChamadasPreventivo.ts';
+import { colecaoDeBaloes, contornoDoSimboloDasOps, posicionarBaloesDasChamadas, registrarBalaoDePlaca, registrarBalaoPreventivo } from './planChamadasPreventivo.ts';
+import { ambientesDoNivel } from './resolucao.ts';
 import { aplicarPenaDasRedes, ehDeInstalacao, sistemaPorElemento, temaDasRedes } from './planComponentsRedes.ts';
+import { trechosSemRotuloDoPercurso } from './planTubosPercursos.ts';
+import { chamadaPreventivaEmCache } from './planComponentsChamadaCache.ts';
+
+export { estatisticasChamadaPreventivaPlanta, zerarEstatisticasChamadaPreventivaPlanta } from './planComponentsChamadaCache.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
 const COTA_AEREO_M = 1.1;
@@ -79,7 +88,7 @@ function desenharTamposERecortes(
   if (tampoPolys.length > 0) {
     // Sombreado: cor do acabamento do tampo (da primeira peça tampo); senão o tom fixo de antes.
     const corTampo = sombreado ? corDoPapel(c, 'tampo', tampos[0]!.material ?? undefined) : undefined;
-    fills.push({ polygons: tampoPolys, color: corTampo ?? mix(theme.bg, '#8c6a4a', 0.14), alpha: corTampo ? 1 : 0.85 });
+    fills.push({ polygons: tampoPolys, color: corTampo ?? mix(theme.bg, '#8c6a4a', 0.14), alpha: 1 });
   }
 
   // Peças explícitas de recorte/cuba/cooktop ou genéricas sobre o tampo (inclusive peças vazias `vazio: true`).
@@ -90,8 +99,7 @@ function desenharTamposERecortes(
     const ehRecorte = q.vazio || nomeado || (q.papel === 'generica' && !soRecortes);
     if (!ehRecorte) continue;
     if (tampos.length > 0 && q.origem[2] + q.extensao[2] < tampoZMin) continue;
-    const [ox, oy] = q.origem;
-    const [ex, ey] = q.extensao;
+    const [ox, oy] = q.origem, [ex, ey] = q.extensao;
     desenharRecorte(c, ox, oy, ox + ex, oy + ey, theme.inkSoft, strokes);
   }
 }
@@ -129,11 +137,11 @@ function desenharFrentes(c: Component, pecas: readonly PecaResolvida[], color: s
 }
 
 /** Silhueta dos corpos (ficha B3): fill no estilo das peças + contorno; as peças da família, se houver, são desenhadas por cima. */
-function desenharSilhuetaDosCorpos(p: Project, res: ReturnType<typeof resolverComponente>, c: Component, aneis: Ring[], theme: PlanTheme, fills: FillOp[], strokes: StrokeOp[], sombreado: boolean): void {
-  if (aneis.length === 0) return;
+function desenharSilhuetaDosCorpos(p: Project, res: ReturnType<typeof resolverComponente>, c: Component, poligonos: MultiPolygon, theme: PlanTheme, fills: FillOp[], strokes: StrokeOp[], sombreado: boolean): void {
+  if (poligonos.length === 0) return;
   const cor = sombreado ? (corDosCorpos(p, res) ?? corDoPapel(c, 'lateral')) : undefined;
-  fills.push({ polygons: aneis.map((r) => [r]), color: cor ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: cor ? 1 : 0.85 });
-  for (const ring of aneis) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 1 });
+  fills.push({ polygons: poligonos, color: cor ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: cor ? 1 : 0.85 });
+  for (const poly of poligonos) for (const ring of poly) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 1 });
 }
 
 /**
@@ -192,7 +200,7 @@ function desenharCorpoDoComponente(
     }
     return;
   }
-  const silhuetas = aneisDosCorpos(c, res, detalhe);
+  const silhuetas = poligonosDosCorpos(c, res, detalhe, tubo.escala);
   desenharSilhuetaDosCorpos(p, res, c, silhuetas, theme, fills, strokes, sombreado);
   if (res.pecas.length === 0) return;
   const caixa = caixaDoComponente(p, c, res);
@@ -216,7 +224,7 @@ function desenharCorpoDoComponente(
     // Projeção real: a pegada só forra o fundo quando há caixa fechada (base, topo ou fundo); mesa, banco e estrutura aberta não.
     if (!aramado && res.pecas.some((q) => !q.vazio && (q.papel === 'base' || q.papel === 'topo' || q.papel === 'fundo'))) {
       const corCorpo = sombreado ? (corDosCorpos(p, res) ?? corDoPapel(c, 'lateral')) : undefined;
-      fills.push({ polygons: pegada, color: corCorpo ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: corCorpo ? 1 : 0.85 });
+      fills.push({ polygons: pegada, color: corCorpo ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: 1 });
     }
     desenharPecasEmPlanta(c, visiveis, theme, fills, strokes, sombreado, aramado, detalhe === 'fine');
     desenharFrentes(c, res.pecas, theme.inkSoft, fills, strokes, sombreado, true);
@@ -225,7 +233,7 @@ function desenharCorpoDoComponente(
   }
 
   const corCorpo = sombreado ? (corDosCorpos(p, res) ?? corDoPapel(c, 'lateral')) : undefined;
-  fills.push({ polygons: pegada, color: corCorpo ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: corCorpo ? 1 : 0.85 });
+  fills.push({ polygons: pegada, color: corCorpo ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: 1 });
   for (const poly of pegada) {
     for (const ring of poly) {
       strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 1 });
@@ -286,75 +294,6 @@ export function contornoDaPreviaEmPlanta(p: Project, c: Component, theme: PlanTh
 }
 
 
-interface ResultadoChamadaPlanta {
-  fills: FillOp[];
-  strokes: StrokeOp[];
-  labels: LabelOp[];
-}
-
-/** Cache por instância e opções: mover/redesenhar outro item reaproveita a chamada já montada. */
-const CACHE_CHAMADA_PLANTA = new WeakMap<Component, { familias: unknown; cota: number; porChave: Map<string, ResultadoChamadaPlanta> }>();
-const TETO_CACHE_CHAMADA_PLANTA = 8;
-const estatisticasChamada = { calculos: 0, acertos: 0 };
-
-/** Contadores para os testes de fluidez: chamadas numeradas efetivamente montadas na planta. */
-export function estatisticasChamadaPreventivaPlanta(): { calculos: number; acertos: number } {
-  return { ...estatisticasChamada };
-}
-
-export function zerarEstatisticasChamadaPreventivaPlanta(): void {
-  estatisticasChamada.calculos = 0;
-  estatisticasChamada.acertos = 0;
-}
-
-function chamadaPreventivaEmCache(
-  p: Project,
-  e: Component,
-  lang: Lang,
-  escala: number,
-  numero: number,
-  theme: PlanTheme,
-): ResultadoChamadaPlanta {
-  const familias = p.componentFamilies;
-  const cota = levelElevation(p, e.levelId);
-  const chave = `${lang}|${escala}|${numero}|${theme.ink}`;
-  const guardado = CACHE_CHAMADA_PLANTA.get(e);
-  if (guardado && guardado.familias === familias && guardado.cota === cota) {
-    const entrada = guardado.porChave.get(chave);
-    if (entrada) {
-      estatisticasChamada.acertos += 1;
-      return entrada;
-    }
-  }
-  estatisticasChamada.calculos += 1;
-  const res = resolverComponente(p, e);
-  const caixa = caixaDoComponente(p, e, res);
-  const ancora: [number, number] = caixa
-    ? [(caixa.min[0] + caixa.max[0]) / 2, (caixa.min[1] + caixa.max[1]) / 2]
-    : [e.x, e.y];
-  const familia = familias?.[e.familyId];
-  const dadosEmerg = familia ? dadosAnotacaoEmergencia(familia, res.env, lang) : null;
-  const anotacao = dadosEmerg && dadosEmerg.mostrar ? textoAnotacaoEmergencia(dadosEmerg, lang) : null;
-  const chamada = desenharChamadaPreventivo(e, {
-    ancora,
-    escala,
-    numero,
-    lang,
-    corTinta: theme.ink,
-    anotacao,
-  });
-  const resultado = chamadaPreventivoEmPlanta(chamada, { escala, theme });
-  const porChave = guardado && guardado.familias === familias && guardado.cota === cota ? guardado.porChave : new Map<string, ResultadoChamadaPlanta>();
-  if (!guardado || guardado.familias !== familias || guardado.cota !== cota) {
-    CACHE_CHAMADA_PLANTA.set(e, { familias, cota, porChave });
-  }
-  porChave.set(chave, resultado);
-  if (porChave.size > TETO_CACHE_CHAMADA_PLANTA) {
-    const maisAntiga = porChave.keys().next().value;
-    if (maisAntiga !== undefined) porChave.delete(maisAntiga);
-  }
-  return resultado;
-}
 
 /** Gera fills, strokes e textos (símbolos) de todos os componentes visíveis do nível para `build.ts`. */
 export function componentsPlanOps(
@@ -365,8 +304,9 @@ export function componentsPlanOps(
   sombreado = false,
   detalhe: DetalhePlanta = 'medium',
   aramado = false,
-  tubo: OpcoesTubo = {},
+  tubo: OpcoesTubo & { segmentosArquitetura?: ReadonlyArray<{ a: { x: number; y: number }; b: { x: number; y: number } }> } = {},
   obstaculosExternos: readonly CaixaRotulo[] = [],
+  segmentosExternos: readonly Pick<StrokeOp, 'pts' | 'closed'>[] = [],
 ): { fills: FillOp[]; strokes: StrokeOp[]; labels: LabelOp[] } {
   const fills: FillOp[] = [];
   const aereos: FillOp[] = [];
@@ -384,11 +324,22 @@ export function componentsPlanOps(
   const numeros = numerosChamadaPreventivo(p, { levelId, ...(tubo.planId === undefined ? {} : { planId: tubo.planId }), lang });
   // Base das chamadas numeradas e caixas dos símbolos: os balões são afastados dos símbolos depois de desenhar todos.
   const baloes = colecaoDeBaloes(p, levelId, hidden);
+  // Rótulos de prumada: posicionados no fim, fora das peças, das paredes e das demais etiquetas.
+  const rotulosDePrumada: EtiquetaMep[] = [], chamadas: LinhaDeChamada[] = [];
+  // Sem etiquetas ligadas as peças só precisam de caixa quando há prumada a rotular.
+  const medirPecas = ligadas || Object.values(p.elements).some((e) => e.kind === 'component' && e.levelId === levelId && ehPrumadaDoComponente(p, e));
+  const semRotuloDoPercurso = trechosSemRotuloDoPercurso(p, levelId, hidden);
+  // Uma etiqueta por prumada de eletroduto; e o diâmetro predominante vai na legenda, não em cada trecho.
+  const prumadasEletricas = new Set<string>();
+  const dnPredominante = dnPredominanteDoEletroduto(p);
+  // Etiquetas de tubo ligadas pelo usuário nas configurações do projeto são escolha dele: não ficam escondidas pelo
+  // resumo por percurso.
+  const etiquetasEscolhidas = p.settings?.etiquetasMep !== undefined && (p.settings.etiquetasMep.tuboDn || p.settings.etiquetasMep.tuboCota || p.settings.etiquetasMep.tuboDeclividade || p.settings.etiquetasMep.tuboSistema);
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     const familia = p.componentFamilies?.[e.familyId];
     const noNivel = e.levelId === levelId;
-    const prumada = ehFamiliaPrumada(e.familyId);
+    const prumada = ehPrumadaDoComponente(p, e);
     const prumadaForaDoNivel = !noNivel && prumada && prumadaAtravessaNivel(p, e, zNivel);
     if (noNivel || prumadaForaDoNivel) {
       if (noNivel && ehFamiliaPlacaDePlanta(familia)) {
@@ -409,13 +360,17 @@ export function componentsPlanOps(
           });
           const iFills = fills.length, iStrokes = strokes.length, iLabels = labels.length;
           fills.push(...des.fills); strokes.push(...des.strokes); labels.push(...des.labels);
-          registrarBalaoDePlaca(baloes, des.desenho, simplificada, iFills, iStrokes, iLabels, e.chamadaPlaca !== undefined);
+          registrarBalaoDePlaca(baloes, des.desenho, simplificada, iFills, iStrokes, iLabels, e.chamadaPlaca !== undefined, { x: e.x, y: e.y });
           continue;
         }
       }
       const dominioEl = dominioDoComponente(p, e);
       const sistemaEl = sistemas?.get(e.id) ?? (dominioEl ? SIGLA_DO_DOMINIO[dominioEl] ?? dominioEl : undefined);
-      const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemaEl } : tubo;
+      const semEtiquetaTubo = semRotuloDoPercurso.has(e.id) && !etiquetasEscolhidas;
+      const eletroduto = familia?.categoria === 'eletroduto';
+      const opc: OpcoesTubo = ligadas
+        ? { ...tubo, ...(eletroduto && !etiquetasEscolhidas && dnPredominante !== null ? { dnOmitido: dnPredominante } : {}), sink: etq, sistema: sistemaEl, prumadaRotulada: prumada, ...(semEtiquetaTubo ? { semEtiquetaTubo } : {}) }
+        : semEtiquetaTubo ? { ...tubo, semEtiquetaTubo } : tubo;
       const inicioFills = fills.length;
       const inicioAereos = aereos.length;
       const inicioStrokes = strokes.length;
@@ -425,27 +380,32 @@ export function componentsPlanOps(
       if (daRede && tubo.penaRede) aplicarPenaDasRedes(strokes, inicioStrokes, tubo.penaRede);
       if (baloes.tem) {
         const caixaSimbolo = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
-        if (caixaSimbolo) baloes.caixas.push(caixaSimbolo);
+        if (caixaSimbolo) (familia?.categoria === 'mobiliario' ? baloes.caixasMoveis : baloes.caixas).push(caixaSimbolo);
       }
       if (ehFamiliaPreventivoComChamada(e.familyId)) {
+        const simbolo = contornoDoSimboloDasOps(fills, strokes, inicioFills, inicioStrokes);
         const ops = chamadaPreventivaEmCache(p, e, lang, escala, numeros.get(e.id) ?? 1, theme);
         const inicioLabels = labels.length, iFills = fills.length, iStrokes = strokes.length;
         fills.push(...ops.fills); strokes.push(...ops.strokes); labels.push(...ops.labels);
-        registrarBalaoPreventivo(baloes, ops, iFills, iStrokes, inicioLabels, e.chamadaPlaca !== undefined);
+        registrarBalaoPreventivo(baloes, ops, iFills, iStrokes, inicioLabels, e.chamadaPlaca !== undefined, simbolo, { x: e.x, y: e.y });
       }
-      if (ligadas) {
+      if (medirPecas) {
         const caixa = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
         if (caixa) obstaculos.push(caixa);
       }
-      if (prumada) {
-        const rotulo = rotuloDaPrumada(e, familia, escala);
-        if (rotulo) labels.push(rotulo);
-      }
+      const chaveVertical = `${e.x.toFixed(2)}|${e.y.toFixed(2)}`;
+      const rotula = prumada && prumadaLevaRotulo(p, e, familia, (v) => ehPrumadaDoComponente(p, v)) && !(eletroduto && prumadasEletricas.has(chaveVertical));
+      if (rotula && eletroduto) prumadasEletricas.add(chaveVertical);
+      const rotulo = rotula ? rotuloDaPrumada(p, e, familia, escala, ligadas ? tubo.etiquetas : undefined, sistemas?.get(e.id)) : null;
+      if (rotulo) rotulosDePrumada.push({ label: rotulo, prioridade: 0 });
     } else if (familia?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
     }
   }
-  posicionarBaloesDasChamadas(fills, strokes, labels, baloes.pendentes, baloes.caixas, escala, tubo.quadro);
+  const ambientes = baloes.tem && baloes.pendentes.length > 0 ? ambientesDoNivel(p, levelId).flatMap((r) => (r.polygon ? [r.polygon] : [])) : [];
+  posicionarBaloesDasChamadas(fills, strokes, labels, baloes.pendentes, baloes.caixas, escala, tubo.quadro, tubo.segmentosArquitetura, {
+    caixasExternas: obstaculosExternos, caixasPlacas: baloes.caixasPlacas, caixasMoveis: baloes.caixasMoveis, ambientes,
+  });
   if (ligadas) {
     etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!, lang));
     if (tubo.etiquetas?.altura === true) etq.push(...etiquetasDeAltura(p, levelId, hidden, tubo.escala!, lang));
@@ -460,14 +420,20 @@ export function componentsPlanOps(
         if (visivel) etq.push(etiquetaConexaoFaltante(no, tubo.escala!));
       }
     }
-    const lista = ajustarEtiquetasAoAmbiente(p, levelId, mesclarEtiquetasMep(etq));
-    const posicionadas = posicionarEtiquetasMep(lista, undefined, { obstaculos });
+    const lista = comoEtiquetasDeTubo(p, levelId, escala, ajustarEtiquetasAoAmbiente(p, levelId, mesclarEtiquetasMep(etq)), !etiquetasEscolhidas);
+    const posicionadas = posicionarEtiquetasMep(lista, undefined, {
+      obstaculos,
+      segmentos: segmentosExternos.length === 0 && strokes.length === 0 ? undefined : [...segmentosExternos, ...strokes],
+    });
     labels.push(...posicionadas.labels);
+    for (const l of posicionadas.labels) { const c = caixaDaEtiqueta(l); if (c) obstaculos.push(c); }
     // Linha de chamada das etiquetas que precisaram sair do lugar para não cobrir outra.
     for (const linha of posicionadas.leaders) {
+      chamadas.push(linha);
       strokes.push({ pts: [linha.from, linha.to], closed: false, widthPx: 1, color: theme.inkSoft, alpha: 0.75 });
     }
   }
+  posicionarRotulosDePrumada(p, levelId, escala, rotulosDePrumada, obstaculos, { labels, strokes }, theme.inkSoft, chamadas);
   // Comandos de iluminação (ficha M56): a linha interruptor → luminária é camada fixa da planta, na cor do circuito da
   // luminária. `hidden` já traz a disciplina, o Hide in View e o filtro de sistemas, então a linha segue a mesma visibilidade.
   strokes.push(...linhasDeComandoNaPlanta(p, levelId, hidden, theme.inkSoft));

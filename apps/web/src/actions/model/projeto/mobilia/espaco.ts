@@ -5,6 +5,7 @@
 
 import { comprimento, type GeometriaPavimento, type Trecho } from '../geometria.ts';
 import type { Comodo, Ret } from '../tipos.ts';
+import { passagemLivre, prepararPassagem, type BasePassagem } from './passagem.ts';
 
 /** Para onde a frente do móvel (ou o lado de dentro da parede) aponta: N = fundos do lote, S = rua. */
 export type Frente = 'N' | 'S' | 'L' | 'O';
@@ -13,9 +14,6 @@ export const OPOSTA: Record<Frente, Frente> = { N: 'S', S: 'N', L: 'O', O: 'L' }
 /** Meia espessura das paredes, do eixo à face acabada (m). */
 export const MEIA_EXTERNA = 0.095;
 export const MEIA_INTERNA = 0.065;
-/** Metade da passagem mínima (m). */
-const MEIA_PASSAGEM = 0.3;
-const MALHA = 0.1;
 
 export interface Movel {
   readonly familia: string;
@@ -162,6 +160,10 @@ export class Espaco {
 
   /** Área do cômodo dentro da caixa cobre a caixa toda. */
   private contem(r: Ret): boolean {
+    if (this.rets.length === 1) {
+      const q = this.rets[0]!;
+      return r.x0 >= q.x0 - 1e-6 && r.x1 <= q.x1 + 1e-6 && r.y0 >= q.y0 - 1e-6 && r.y1 <= q.y1 + 1e-6;
+    }
     const alvo = (r.x1 - r.x0) * (r.y1 - r.y0);
     let soma = 0;
     for (const q of this.rets) soma += Math.max(0, Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0)) * Math.max(0, Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0));
@@ -169,13 +171,38 @@ export class Espaco {
   }
 
   /** A caixa está no cômodo, fora das paredes, das zonas de porta e dos outros móveis. */
-  cabe(r: Ret, o: { zonas?: boolean; moveis?: boolean } = {}): boolean {
+  cabe(r: Ret, o: { zonas?: boolean; moveis?: boolean; base?: boolean } = {}): boolean {
     return (
-      this.contem(r) &&
-      !this.paredes.some((p) => cruza(p, r)) &&
+      (o.base === false || (this.contem(r) && !this.paredes.some((p) => cruza(p, r)))) &&
       (o.zonas === false || !this.zonas.some((z) => cruza(z, r))) &&
       (o.moveis === false || !this.ocupado.some((m) => cruza(m, r)))
     );
+  }
+
+  private mesasCache = new Map<string, { r: Ret; frente: Frente; ordem: number; x: number; y: number }[]>();
+
+  /** Posições da mesa (com folga) que cabem só na geometria do cômodo, na ordem da varredura; móveis e zonas ficam para depois. */
+  posicoesDeMesa(L: number, folga: number): readonly { r: Ret; frente: Frente; ordem: number; x: number; y: number }[] {
+    const chave = `${L}|${folga}`;
+    const guardadas = this.mesasCache.get(chave);
+    if (guardadas) return guardadas;
+    const out: { r: Ret; frente: Frente; ordem: number; x: number; y: number }[] = [];
+    let ordem = 0;
+    for (const q of this.rets) {
+      for (let x = q.x0; x <= q.x1; x += 0.15) {
+        for (let y = q.y0; y <= q.y1; y += 0.15) {
+          for (const frente of ['S', 'L'] as const) {
+            const [w, h] = frente === 'S' ? [L, 1.92] : [1.92, L];
+            const r = { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
+            if (this.cabe(r, { zonas: false, moveis: false }) && this.cabe(crescer(r, folga), { zonas: false, moveis: false })) {
+              out.push({ r, frente, ordem: ordem++, x, y });
+            }
+          }
+        }
+      }
+    }
+    this.mesasCache.set(chave, out);
+    return out;
   }
 
   /** Sem parede nem móvel na caixa, mesmo que ela passe para o cômodo aberto ao lado. */
@@ -214,98 +241,14 @@ export class Espaco {
     return false;
   }
 
+  private passagemBase?: BasePassagem;
+
   /** De uma entrada do cômodo se chega a todas as outras. */
   passa(alvos: readonly { x: number; y: number }[] = []): boolean {
     const pontos = [...this.entradas, ...alvos];
     if (pontos.length < 2) return true;
-    const x0 = Math.min(...this.rets.map((r) => r.x0));
-    const y0 = Math.min(...this.rets.map((r) => r.y0));
-    const nx = Math.ceil((Math.max(...this.rets.map((r) => r.x1)) - x0) / MALHA) + 1;
-    const ny = Math.ceil((Math.max(...this.rets.map((r) => r.y1)) - y0) / MALHA) + 1;
-    const livre = new Uint8Array(nx * ny);
-    for (const r of this.rets) {
-      for (let i = Math.max(0, Math.floor((r.x0 - x0) / MALHA)); i <= Math.min(nx - 1, Math.ceil((r.x1 - x0) / MALHA)); i++) {
-        for (let j = Math.max(0, Math.floor((r.y0 - y0) / MALHA)); j <= Math.min(ny - 1, Math.ceil((r.y1 - y0) / MALHA)); j++) livre[j * nx + i] = 1;
-      }
-    }
-    const fechar = (r: Ret, f: number): void => {
-      const i0 = Math.max(0, Math.ceil((r.x0 - f - x0) / MALHA));
-      const i1 = Math.min(nx - 1, Math.floor((r.x1 + f - x0) / MALHA));
-      const j0 = Math.max(0, Math.ceil((r.y0 - f - y0) / MALHA));
-      const j1 = Math.min(ny - 1, Math.floor((r.y1 + f - y0) / MALHA));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) livre[j * nx + i] = 0;
-    };
-    const acharCelula = (q: { x: number; y: number }): number => {
-      const ci = Math.round((q.x - x0) / MALHA);
-      const cj = Math.round((q.y - y0) / MALHA);
-      let melhor = -1;
-      let dist = 4.6;
-      for (let j = Math.max(0, cj - 4); j <= Math.min(ny - 1, cj + 4); j++) {
-        for (let i = Math.max(0, ci - 4); i <= Math.min(nx - 1, ci + 4); i++) {
-          const d = Math.hypot(i - ci, j - cj);
-          if (livre[j * nx + i] && d < dist) {
-            dist = d;
-            melhor = j * nx + i;
-          }
-        }
-      }
-      return melhor;
-    };
-    for (const p of this.paredes) fechar(p, MEIA_PASSAGEM - 0.02);
-    // Componentes já separados pela própria planta (escada, lavabo, hall aberto no meio) não são grudados por móvel:
-    // cada um mantém as suas entradas ligadas entre si.
-    const celBase = pontos.map(acharCelula);
-    const vistosBase = new Uint8Array(livre.length);
-    const agrupado = new Array<boolean>(pontos.length).fill(false);
-    const grupos: number[][] = [];
-    for (let i = 0; i < pontos.length; i++) {
-      if (agrupado[i]) continue;
-      const inicio = celBase[i]!;
-      if (inicio >= 0 && !vistosBase[inicio]) {
-        const fila = [inicio];
-        vistosBase[inicio] = 1;
-        while (fila.length) {
-          const c = fila.pop()!;
-          const ci = c % nx;
-          for (const v of [ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, c - nx, c + nx]) {
-            if (v >= 0 && v < livre.length && livre[v] === 1 && !vistosBase[v]) {
-              vistosBase[v] = 1;
-              fila.push(v);
-            }
-          }
-        }
-      }
-      const grupo: number[] = [];
-      for (let j = 0; j < pontos.length; j++) {
-        if (agrupado[j]) continue;
-        if (celBase[j] === inicio || (inicio >= 0 && celBase[j]! >= 0 && vistosBase[celBase[j]!])) {
-          agrupado[j] = true;
-          grupo.push(j);
-        }
-      }
-      grupos.push(grupo);
-    }
-    for (const m of this.ocupado) fechar(m, MEIA_PASSAGEM - 0.02);
-    const cel = pontos.map(acharCelula);
-    if (cel.some((c) => c < 0)) return false;
-    for (const grupo of grupos) {
-      if (grupo.length < 2) continue;
-      const vistos = new Uint8Array(livre.length);
-      const fila = [cel[grupo[0]!]!];
-      vistos[cel[grupo[0]!]!] = 1;
-      while (fila.length) {
-        const c = fila.pop()!;
-        const ci = c % nx;
-        for (const v of [ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, c - nx, c + nx]) {
-          if (v >= 0 && v < livre.length && livre[v] === 1 && !vistos[v]) {
-            vistos[v] = 1;
-            fila.push(v);
-          }
-        }
-      }
-      if (grupo.some((k) => !vistos[cel[k]!])) return false;
-    }
-    return true;
+    this.passagemBase ??= prepararPassagem(this.rets, this.paredes, this.entradas);
+    return passagemLivre(this.passagemBase, this.ocupado, pontos, alvos.length === 0);
   }
 
   /** Intervalos da face em que uma caixa de `P` de fundo encosta sem conflito. */
@@ -386,8 +329,11 @@ export class Espaco {
     return maior;
   }
 
+  private principalCache?: Ret;
+
   /** Maior retângulo do cômodo (entre os dele e as uniões de dois vizinhos do mesmo lado). */
   principal(): Ret {
+    if (this.principalCache) return this.principalCache;
     const xs = [...new Set(this.rets.flatMap((r) => [r.x0, r.x1]))];
     const ys = [...new Set(this.rets.flatMap((r) => [r.y0, r.y1]))];
     let melhor = this.rets[0]!;
@@ -400,6 +346,7 @@ export class Espaco {
         melhor = { x0, y0, x1, y1 };
       }
     }
+    this.principalCache = melhor;
     return melhor;
   }
 }

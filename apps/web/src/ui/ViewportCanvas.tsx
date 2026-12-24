@@ -37,6 +37,7 @@ import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionTe
 import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, cotaComSnapNoCorte, pickSectionHeightGrip, sectionHeightCommand, sectionHeightGrips, sectionMarkGripAt, sectionMarkLineAt, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SectionHeightGrip, type SectionMarkMenuTarget, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
 import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
+import { useNegativaApoio, vigaElegivelNegativa } from '../editor/negativaApoio.ts';
 import { idsDoDestaqueDeFluxo } from '../editor/destaqueFluxo.ts';
 import { usePanes } from '../editor/paneStore.ts';
 import { estiloDoPainelAgora } from './paneEstilo.ts';
@@ -64,7 +65,7 @@ import { clicarNaFiacao3d, sincronizarDestaqueFiacao3d } from '../editor/destaqu
 import { useContaGotas3d } from './materiais/contaGotas3dStore.ts';
 import { abrirMenuDeContexto, viewDoMenu } from './useCanvasContextMenu.ts';
 import { useDark } from './useDark.ts';
-import { emMovimento, encerrarGesto, iniciarGesto, marcarInteracao, marcarPonteiro, msAteParar, ocupadoComFerramenta } from '../editor/interacaoAtiva.ts';
+import { emMovimento, encerrarGesto, iniciarGesto, marcarInteracao, marcarPonteiro, msAteParar, ocupadoComFerramenta, quandoParado } from '../editor/interacaoAtiva.ts';
 import { agendarPadrao, criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
 import { QuadroPlanta } from './quadroPlanta.ts';
 import { medirQuadro, useContarCommitPerf, usePerfDaUrl } from '../debug/perf/index.ts';
@@ -79,7 +80,7 @@ import { cliqueAdiadoInicial, decidirCliqueAdiado, type EstadoCliqueAdiado } fro
 import { criarCoalescedorDeDeltas, criarCoalescedorDeValor, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type CoalescedorDeValor, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
 import { armarArrastoNoPonto, cancelarArrasto3d, cancelarArrastoComEsc, girarArrasto3d, girarComponentesSelecionados, moverArrastoNoPonto, ndcDoPonto, type ArrastoComponente3D } from './viewport/arrastoComponente3d.ts';
 import { chaveDicaGizmo, sincronizarModoGizmo, useModoGizmo } from '../editor/modoGizmo.ts';
-import { alternarPortaDoQuadroNoElemento } from './componentPropAcoes.ts';
+import { abrirMontagemSeForQuadro } from './quadroJanela/abrir.ts';
 import { alvoComponente3D, calcularNovaMedidaGizmoMm, calcularRotacaoGizmo, centroComponenteMundo, compensarPosicaoAoAlterarMedida, deslocamentoGizmoNoEixoM, eixoDoGizmo, limitesParametroComponente, snapProfundidadeNoVizinho } from './viewport/gizmoComponenteOps.ts';
 import { GizmoInput3D, type GizmoInput3DHandle } from './viewport/gizmoInput3d.tsx';
 import { pontoNoPlanoHorizontal } from './viewport/planoHorizontal.ts';
@@ -203,6 +204,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const model = useRef<ModelScene>(null!);
   if (model.current === null) model.current = new ModelScene();
   model.current.texturas = texturas3d;
+  model.current.texturasProgressivas = true;
+  model.current.cameraEmMovimento = emMovimento;
+  const texturaRafRef = useRef<number | null>(null);
   const gizmoComp = useRef<GizmoComponente3D | null>(null);
   const previaBlocoRef = useRef<PreviaComponente3D | null>(null);
   // Móveis (texturas e malhas leves chegam aos poucos): pede um quadro quando a cena de móveis termina de atualizar.
@@ -231,9 +235,17 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const overlayKey = useRef('');
   /** Chave da última atualização da camada nativa de armaduras (modo/versão/modelo/montagem). */
   const armaduraKey = useRef('');
+  const ultimaHl3dRef = useRef('');
+  const ultimoPlanoNaoCameraRef = useRef('');
+  const visKeyMemo = useRef<{ hidden: unknown; revealed: unknown; halftone: unknown; apresentacoes: unknown; key: string } | null>(null);
+  const estiloKeyMemo = useRef<{ ref: unknown; key: string } | null>(null);
+  const agendarQuadroDiretoRef = useRef<() => void>(() => {});
+  const roda3dPendente = useRef<{ deltaY: number; screen: Pt; timer: number | null }>({ deltaY: 0, screen: { x: 0, y: 0 }, timer: null });
+  const roda2dPendente = useRef<{ deltaY: number; screen: Pt; raf: number | null }>({ deltaY: 0, screen: { x: 0, y: 0 }, raf: null });
   const geracaoMontagem = useRef(0);
   /** Redesenho agendado para refazer a sombra depois do gesto de câmera (ver `renderQuadro`). */
   const sombraAdiada = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const viuQuadro3d = useRef(false);
   const montagem = useRef<Montagem3dProgressiva | null>(null);
   /** Shaders da cena 3D já compilados em segundo plano (o primeiro quadro a frio não paga a compilação). */
   const shadersAquecidos = useRef(false);
@@ -439,6 +451,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       controlador.current = null;
       fantasmas.current?.dispose();
       fantasmas.current = null;
+      viuQuadro3d.current = false;
       clearFaceHighlight();
     };
   }, [lang, clearFaceHighlight]);
@@ -527,16 +540,29 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }),
     [],
   );
-  // Textura do catálogo terminou de baixar: os materiais do 3D são refeitos com ela.
-  useEffect(
-    () =>
-      texturas3d.aoMudar(() => {
+  // Textura do catálogo terminou de baixar: os materiais do 3D são refeitos com ela (adiado enquanto a câmera se move).
+  useEffect(() => {
+    let cancelar: (() => void) | null = null;
+    const desligar = texturas3d.aoMudar(() => {
+      const aplicar = (): void => {
+        cancelar = null;
+        model.current.acordarTexturas();
         modelKey.current = '';
         quadroRef.current?.invalidar();
         useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
-      }),
-    [],
-  );
+      };
+      if (emMovimento()) {
+        cancelar?.();
+        cancelar = quandoParado(aplicar);
+      } else {
+        aplicar();
+      }
+    });
+    return () => {
+      cancelar?.();
+      desligar();
+    };
+  }, []);
   // Idem para a massa: no corte/elevação as linhas vêm do kernel; ao ficar pronto, o desenho é refeito.
   useEffect(
     () =>
@@ -648,10 +674,11 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // A montagem 3D pronta com a planta na tela (preparo em segundo plano): compila os shaders do 3D no tempo ocioso.
     // A primeira abertura paga essa compilação no primeiro quadro (segundos no renderizador por software); feita antes,
     // a aba 3D abre sem esse engasgo. Só depois que todos os níveis estão na cena e nada mudou no meio.
-    if (g && st.view !== '3d' && !st.pastePreview && !shadersAquecidos.current && !shadersAgendados.current && montagem.current && montagem.current.total > 0 && montagem.current.montados >= montagem.current.total) {
+    if (g && st.view !== '3d' && !st.pastePreview && !shadersAquecidos.current && !shadersAgendados.current && !emMovimento() && montagem.current && montagem.current.total > 0 && montagem.current.montados >= montagem.current.total) {
       shadersAgendados.current = true;
       agendarPadrao(() => {
         shadersAgendados.current = false;
+        if (emMovimento()) return;
         shadersAquecidos.current = true;
         const atual = gpuRef.current;
         if (!atual) return;
@@ -725,16 +752,20 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       m.selecionarNivel(p, st.selectedLevel);
         // Realce da seleção, do elemento sob o cursor e do aviso de conflito (decisão 0044, amarelo).
         m.eixosOrigem.definir(st.showOrigemEixos);
-        const destaqueFluxo3d = idsDoDestaqueDeFluxo(p, st);
-        const selecaoRealce3d = destaqueFluxo3d.ids.length > 0
-          ? [...new Set([...st.selection, ...destaqueFluxo3d.ids, ...(destaqueFluxo3d.quadroId ? [destaqueFluxo3d.quadroId] : [])])]
-          : st.selection;
-        // O quadro com um circuito destacado não recebe o azul da seleção por cima: os condutores têm de ficar legíveis.
         const quadroEmDestaque = st.moduloDestaque?.quadroId;
-        m.highlight(quadroEmDestaque ? selecaoRealce3d.filter((id) => id !== quadroEmDestaque) : selecaoRealce3d, st.hover === quadroEmDestaque ? null : st.hover, st.avisoParede ? [st.avisoParede] : []);
-        m.highlightSubelemento(p, st.subElemento);
-        sincronizarLigacoes3d(m.scene, p, st.selection, st.ligacaoSelecionada, hover3d.current.alca);
-        sincronizarDestaqueFiacao3d(m.scene, p, st.moduloDestaque ?? null, st.circuitoDestaque ?? null);
+        const hlChave3d = `${editor.store.version}|${st.selection.join(',')}|${st.hover ?? ''}|${st.avisoParede ?? ''}|${st.circuitoDestaque ?? ''}|${st.moduloDestaque ? `${st.moduloDestaque.quadroId}:${st.moduloDestaque.moduloId}` : ''}|${st.subElemento ? JSON.stringify(st.subElemento) : ''}|${hover3d.current.alca ?? ''}`;
+        if (hlChave3d !== ultimaHl3dRef.current) {
+          ultimaHl3dRef.current = hlChave3d;
+          const destaqueFluxo3d = idsDoDestaqueDeFluxo(p, st);
+          const selecaoRealce3d = destaqueFluxo3d.ids.length > 0
+            ? [...new Set([...st.selection, ...destaqueFluxo3d.ids, ...(destaqueFluxo3d.quadroId ? [destaqueFluxo3d.quadroId] : [])])]
+            : st.selection;
+          // O quadro com um circuito destacado não recebe o azul da seleção por cima: os condutores têm de ficar legíveis.
+          m.highlight(quadroEmDestaque ? selecaoRealce3d.filter((id) => id !== quadroEmDestaque) : selecaoRealce3d, st.hover === quadroEmDestaque ? null : st.hover, st.avisoParede ? [st.avisoParede] : []);
+          m.highlightSubelemento(p, st.subElemento);
+          sincronizarLigacoes3d(m.scene, p, st.selection, st.ligacaoSelecionada, hover3d.current.alca);
+          sincronizarDestaqueFiacao3d(m.scene, p, st.moduloDestaque ?? null, st.circuitoDestaque ?? null);
+        }
         const desenhaNo3d = useInsercaoBloco.getState().ativo !== null || editor.activeTool.pick3d === true;
         const segs3d = sincronizarPrevia3d(m.scene, editor.activeTool, true, desenhaNo3d && editor.activeTool.id !== 'select' || useInsercaoBloco.getState().ativo !== null ? planoSegs.current : []);
         const snapTipEl = snap3dTipRef.current;
@@ -786,7 +817,11 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             camada.grupo.removeFromParent();
           }
         }
-      g.gpu.renderer.shadowMap.enabled = view3dOf(pEstilo).shadows;
+      // No 1º quadro 3D desliga o passe/shader de sombra para liberar pintura imediata; as sombras entram logo em seguida.
+      const primeiroQuadro3d = !viuQuadro3d.current;
+      if (primeiroQuadro3d) viuQuadro3d.current = true;
+      const sombraLigada = view3dOf(pEstilo).shadows;
+      g.gpu.renderer.shadowMap.enabled = sombraLigada && !primeiroQuadro3d;
       ajustarTamanhoGpu(g, w, h, dpr);
       // Animação da câmera (ViewCube, Início): avança a cada quadro e pede o próximo enquanto anima.
       if (m.orbit.step(performance.now())) {
@@ -797,14 +832,19 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       const pendente = consumirCameraPendente();
       if (pendente) aplicarCameraNaOrbita(m.orbit, pendente);
       m.orbit.setAspect(w, h);
-      // Sombra suja (edição) e gesto de câmera ativo: o mapa novo espera o fim do gesto; a órbita desenha com o anterior.
-      const adiarSombra = view3dOf(pEstilo).shadows && emMovimento();
+      // Sombra suja (edição) e gesto de câmera ativo (ou 1º quadro 3D): o mapa espera o próximo quadro para liberar o 1º quadro útil rápido.
+      const adiarSombra = sombraLigada && (emMovimento() || primeiroQuadro3d);
       m.sombra.aplicar(g.gpu.renderer, adiarSombra);
-      if (adiarSombra && m.sombra.sujo && sombraAdiada.current === null) {
-        sombraAdiada.current = setTimeout(() => {
-          sombraAdiada.current = null;
-          useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
-        }, msAteParar() + 20);
+      if (adiarSombra && (m.sombra.sujo || primeiroQuadro3d) && sombraAdiada.current === null) {
+        const esperaSombra = primeiroQuadro3d && !emMovimento() ? 64 : Math.max(200, msAteParar() + 40);
+        const agendarSombra = (): void => {
+          sombraAdiada.current = setTimeout(() => {
+            sombraAdiada.current = null;
+            if (emMovimento()) { agendarSombra(); return; }
+            useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
+          }, esperaSombra);
+        };
+        agendarSombra();
       }
       const alvoGizmo = !st.pastePreview && st.selection.length === 1 ? alvoComponente3D(p, st.selection[0]!) : null;
       gizmoComp.current?.atualizar(alvoGizmo, m.orbit.camera.position, sincronizarModoGizmo(alvoGizmo?.id ?? null));
@@ -814,9 +854,25 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         blocoAtivo && blocoAtivo.ultimoPonto ? blocoAtivo.rascunho : null,
       );
       m.renderizarComArmaduras(() => safeRender(g, m.scene, m.orbit.camera));
+      if (m.temTexturasPendentes && texturaRafRef.current === null) {
+        const avancar = (): void => {
+          texturaRafRef.current = null;
+          if (!visibleRef.current || paneState().view !== '3d') return;
+          if (emMovimento()) {
+            texturaRafRef.current = requestAnimationFrame(avancar);
+            return;
+          }
+          const renderer = gpuRef.current?.gpu.renderer as { initTexture?: (tex: THREE.Texture) => void } | undefined;
+          const restam = m.avancarTexturas(1, renderer);
+          agendarQuadroDiretoRef.current();
+          if (restam) texturaRafRef.current = requestAnimationFrame(avancar);
+        };
+        texturaRafRef.current = requestAnimationFrame(avancar);
+      }
       publish(NO_LABELS, null);
       return;
     }
+    viuQuadro3d.current = false;
     clearFaceHighlight();
     if (snap3dTipRef.current && snap3dTipRef.current.style.display !== 'none') snap3dTipRef.current.style.display = 'none';
     // Painel inativo: câmera 2D própria do canvas, enquadrando a vista dele; o ativo usa a do controlador (como sempre).
@@ -1005,21 +1061,66 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const quadro = (quadroRef.current ??= new QuadroPlanta({ provisorios: editor.provisorios, resolverReferencia: (id) => editor.resolved(id, false), pendente: (id) => editor.fluxo.pendente(id), pedirQuadro: () => useUi.setState((x) => ({ previewTick: x.previewTick + 1 })) }));
     // Grade visível quando o botão de grade está ligado ou quando a captura por grade está ativa (o que se captura, se vê).
     const gridOn = st.showGrid || (st.options.snap?.enabled !== false && !!st.options.snap?.grid);
+    // Caminho rápido de pan/zoom: sem mudança de modelo/seleção/visibilidade/ferramenta e dentro dos mesmos limiares de zoom e grade.
+    const edicaoTerreno = ativo ? edicaoParaAVista(st, editor.activeTool, v) : null;
+    const visId = visMemo.current;
+    const estiloKey = estiloKeyMemo.current?.ref === estilo ? estiloKeyMemo.current.key : (estiloKeyMemo.current = { ref: estilo, key: JSON.stringify(estilo) }).key;
     const areaPlan = st.planKind === 'area' && st.areaPlanId ? (p.areaPlans ?? []).find((x) => x.id === st.areaPlanId) : undefined;
-    const visKey = `${[...vis.hidden].sort().join(',')}|${[...vis.revealed].sort().join(',')}|${[...vis.halftone].sort().join(',')}|${JSON.stringify(vis.apresentacoes)}`;
+    const blocoPlan = useInsercaoBloco.getState().ativo;
+    const blocoPlanKey = blocoPlan && blocoPlan.ultimoPonto
+      ? `${blocoPlan.familiaId}:${blocoPlan.rascunho.x}:${blocoPlan.rascunho.y}:${blocoPlan.rascunho.rotation}`
+      : '';
+    const cobPreventivo = usePreventivoUi.getState();
+    const modoArmadurasPlanta = useArmadurasVisiveis.getState().modo;
+    const chaveNaoCamera = [
+      editor.store.version, st.levelId, dark, !!g, st.showOrigemEixos, st.showUnderlay, st.underlayLevel ?? '',
+      st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, planViewIdDe(st) ?? '',
+      areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '',
+      visId ? `${visId.projeto === pEstilo ? '1' : '0'}:${visId.campos}` : '',
+      estiloKey, blocoPlanKey, st.dimValorEditandoKey ?? '', st.dimEditId ?? '',
+      st.selection.join(','), st.hover ?? '', st.avisoParede ?? '', st.tool,
+      st.circuitoDestaque ?? '', st.moduloDestaque ? `${st.moduloDestaque.quadroId}:${st.moduloDestaque.moduloId}` : '',
+      modoArmadurasPlanta, sketch ? 'sk' : '', edicaoTerreno ? 'te' : '',
+      cobPreventivo.previasNivel === st.levelId ? cobPreventivo.previasChave : '',
+      cobPreventivo.rotasNivel === st.levelId ? cobPreventivo.rotasChave : '',
+      cobPreventivo.sugestao?.nivelId === st.levelId ? cobPreventivo.sugestao.placas.length : '',
+      st.subElemento ? 'sub' : '', lang,
+    ].join('|');
+    // O rótulo em arraste muda de lugar sem mudar a chave: não vale o atalho de só mover a câmera.
+    const podeMoverSoCamera = !edicaoTerreno
+      && !sketch
+      && !st.tagDrag
+      && ultimoPlanoNaoCameraRef.current === chaveNaoCamera
+      && visKeyMemo.current?.hidden === vis.hidden
+      && visKeyMemo.current?.revealed === vis.revealed
+      && visKeyMemo.current?.halftone === vis.halftone
+      && visKeyMemo.current?.apresentacoes === vis.apresentacoes
+      && (ativo ? editor.activeTool.preview().length === 0 && !editor.activeTool.inference() : true)
+      && pf.podeApenasMoverCamera(v, gridOn, theme.bg, theme);
+    if (podeMoverSoCamera && g) {
+      ajustarTamanhoGpu(g, w, h, dpr);
+      plan.current.setViewport(v);
+      safeRender(g, plan.current.scene, plan.current.camera);
+      pf.atualizarRotulosDoZoom(v.zoom);
+      publish(pf.labels, v);
+      labelLayer.current?.syncView(v, latestLabels.current);
+      return;
+    }
+    const vm = visKeyMemo.current;
+    const visKey = vm && vm.hidden === vis.hidden && vm.revealed === vis.revealed && vm.halftone === vis.halftone && vm.apresentacoes === vis.apresentacoes
+      ? vm.key
+      : (visKeyMemo.current = {
+          hidden: vis.hidden, revealed: vis.revealed, halftone: vis.halftone, apresentacoes: vis.apresentacoes,
+          key: `${[...vis.hidden].sort().join(',')}|${[...vis.revealed].sort().join(',')}|${[...vis.halftone].sort().join(',')}|${JSON.stringify(vis.apresentacoes)}`,
+        }).key;
     // Cota com o campo de valor aberto: a planta não desenha o texto dela (o campo mostra por cima). Só o painel ativo tem
     // o campo; o inativo mostra a mesma cota com o texto. Entra na chave.
     const textoCotaOculto = isActiveRef.current ? cotasComTextoOculto(st.dimValorEditandoKey, st.dimEditId) : new Set<Id>();
     const textoCotaKey = [...textoCotaOculto].sort().join(',');
-    const blocoPlan = useInsercaoBloco.getState().ativo;
     const previasBloco = blocoPlan && blocoPlan.ultimoPonto
       ? previaDoComponenteEmPlanta(blocoPlan.projetoPrevia, blocoPlan.rascunho, theme)
       : [];
-    const blocoPlanKey = blocoPlan && blocoPlan.ultimoPonto
-      ? `${blocoPlan.familiaId}:${blocoPlan.rascunho.x}:${blocoPlan.rascunho.y}:${blocoPlan.rascunho.rotation}`
-      : '';
     // Cobertura, rotas de fuga e placas sugeridas do preventivo (M94 e M98): prévias calculadas fora do quadro; só valem para o nível ativo.
-    const cobPreventivo = usePreventivoUi.getState();
     const previasCobertura = [
       // Cobertura do preventivo só na planta de incêndio/Preventivo (auditoria P2-7), nunca em Arquitetura/Hidrossanitário.
       ...(plantaDeIncendioAtiva(pEstilo, st) && cobPreventivo.previasNivel === st.levelId ? cobPreventivo.previas : []),
@@ -1028,8 +1129,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     ];
     const previasExtra = previasCobertura.length ? [...previasBloco, ...previasCobertura] : previasBloco;
     const coberturaKey = previasCobertura.length ? `${cobPreventivo.previasChave}|${cobPreventivo.rotasChave}|${cobPreventivo.sugestao ? cobPreventivo.sugestao.placas.length : ''}` : '';
-    const modoArmadurasPlanta = useArmadurasVisiveis.getState().modo;
-    const extra = quadro.desenhar({ quadro: pf, cena: g ? plan.current : null, v, tema: theme, nivel: st.levelId, versao: editor.store.version, contexto: [dark, !!g, v.zoom, st.showOrigemEixos, st.showUnderlay, st.underlayLevel, st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, planViewIdDe(st) ?? '', areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '', visKey, JSON.stringify(estilo), blocoPlanKey, textoCotaKey, coberturaKey, st.circuitoDestaque ?? '', st.moduloDestaque ? `${st.moduloDestaque.quadroId}:${st.moduloDestaque.moduloId}` : '', modoArmadurasPlanta].join('|'), atualizar: () => { const estado = { project: pEstilo, version: editor.store.version, levelId: st.levelId, v, theme, dark, gpu: !!g, showGrid: gridOn, showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection, roofPlanMode: st.planKind === 'roof', areaPlan, planId: planViewIdDe(st), tagGhost: st.tagDrag ? { roomId: st.tagDrag.roomId, at: st.tagDrag.at } : undefined, thinLines: thinLinesOn(pEstilo, { levelId: st.levelId, planId: planViewIdDe(st) }), selection: st.selection, circuitoDestaque: st.circuitoDestaque ?? null, moduloDestaque: st.moduloDestaque ?? null, hover: st.hover, aviso: st.avisoParede, preview: previasExtra.length ? [...(ativo ? editor.activeTool.preview() : []), ...previasExtra] : ativo ? editor.activeTool.preview() : [], inference: ativo ? editor.activeTool.inference() : null, resolve: quadro.resolver, sketch, hidden: vis.hidden, halftone: vis.halftone, revealed: vis.revealed, apresentacoes: vis.apresentacoes, lang, subelemento: st.subElemento, textoCotaOculto, ...(modoArmadurasPlanta === 'off' ? {} : { armaduras: { modo: modoArmadurasPlanta } }) }; return comEixosDaOrigem(comEdicaoDoTerreno(planFrameUpdateOf(estado), { project: pEstilo, levelId: st.levelId, v, theme, dark, hidden: vis.hidden }, ativo ? edicaoParaAVista(st, editor.activeTool, v) : null), st.showOrigemEixos, v); } });
+    const extra = quadro.desenhar({ quadro: pf, cena: g ? plan.current : null, v, tema: theme, nivel: st.levelId, versao: editor.store.version, contexto: [dark, !!g, v.zoom, st.showOrigemEixos, st.showUnderlay, st.underlayLevel, st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, planViewIdDe(st) ?? '', areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '', visKey, estiloKey, blocoPlanKey, textoCotaKey, coberturaKey, st.circuitoDestaque ?? '', st.moduloDestaque ? `${st.moduloDestaque.quadroId}:${st.moduloDestaque.moduloId}` : '', modoArmadurasPlanta].join('|'), atualizar: () => { const estado = { project: pEstilo, version: editor.store.version, levelId: st.levelId, v, theme, dark, gpu: !!g, showGrid: gridOn, showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection, roofPlanMode: st.planKind === 'roof', areaPlan, planId: planViewIdDe(st), tagGhost: st.tagDrag ? { roomId: st.tagDrag.roomId, at: st.tagDrag.at, ...(st.tagDrag.rotation ? { rotation: st.tagDrag.rotation } : {}) } : undefined, thinLines: thinLinesOn(pEstilo, { levelId: st.levelId, planId: planViewIdDe(st) }), selection: st.selection, circuitoDestaque: st.circuitoDestaque ?? null, moduloDestaque: st.moduloDestaque ?? null, hover: st.hover, aviso: st.avisoParede, preview: previasExtra.length ? [...(ativo ? editor.activeTool.preview() : []), ...previasExtra] : ativo ? editor.activeTool.preview() : [], inference: ativo ? editor.activeTool.inference() : null, resolve: quadro.resolver, sketch, hidden: vis.hidden, halftone: vis.halftone, revealed: vis.revealed, apresentacoes: vis.apresentacoes, lang, subelemento: st.subElemento, textoCotaOculto, ...(modoArmadurasPlanta === 'off' ? {} : { armaduras: { modo: modoArmadurasPlanta } }) }; return comEixosDaOrigem(comEdicaoDoTerreno(planFrameUpdateOf(estado), { project: pEstilo, levelId: st.levelId, v, theme, dark, hidden: vis.hidden }, edicaoTerreno), st.showOrigemEixos, v); } });
+    ultimoPlanoNaoCameraRef.current = chaveNaoCamera;
     if (g) {
       ajustarTamanhoGpu(g, w, h, dpr);
       plan.current.setViewport(v);
@@ -1049,19 +1150,23 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // Qualquer mudança do estado agenda um quadro; o quadro decide o que refazer (ver PlanFrame).
   useEffect(() => {
     const sched = (): void => { cancelAnimationFrame(frame.current); frame.current = requestAnimationFrame(render); };
+    agendarQuadroDiretoRef.current = sched;
     sched();
     const off = useUi.subscribe(sched);
     const offPanes = usePanes.subscribe(sched);
     const offPreventivo = usePreventivoUi.subscribe(sched);
     const offOverlay = overlayStore.subscribe(sched);
     const offArmaduras = useArmadurasVisiveis.subscribe(sched);
-    return () => { off(); offPanes(); offPreventivo(); offOverlay(); offArmaduras(); cancelAnimationFrame(frame.current); };
+    return () => { off(); offPanes(); offPreventivo(); offOverlay(); offArmaduras(); agendarQuadroDiretoRef.current = () => {}; cancelAnimationFrame(frame.current); };
   }, [render, visible]);
   // Desmontou a vista: tira a camada de sobreposições de plugins do ModelScene e libera a cena 3D (geometrias, malhas,
   // materiais e cache). Sem isso, abrir a prancha com vista 3D mantinha duas cópias da cena até o coletor de lixo agir.
   useEffect(() => {
     const m = model.current;
-    return () => { m.clearPluginOverlays(); m.clearArmaduras(); m.dispose(); overlayKey.current = ''; armaduraKey.current = ''; };
+    return () => {
+      if (texturaRafRef.current !== null) { cancelAnimationFrame(texturaRafRef.current); texturaRafRef.current = null; }
+      m.clearPluginOverlays(); m.clearArmaduras(); m.dispose(); overlayKey.current = ''; armaduraKey.current = '';
+    };
   }, []);
 
   // Entrou na prévia do Colar alinhado: o realce do cursor não fica preso ao elemento de antes.
@@ -1086,16 +1191,20 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** Último ponteiro da prévia de ferramenta na planta, entregue no máximo uma vez por quadro. */
   const previaPonteiro = useRef<CoalescedorDeValor<{ s: Pt; mods: Mods; tool: string }> | null>(null);
   const aplicarPreviaPonteiro = useRef<(s: Pt, mods: Mods, tool: string) => void>(() => {});
-  const redesenharGesto = (): void => { useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); };
+  const redesenharGesto = (): void => { agendarQuadroDiretoRef.current(); };
   const coalescedorDaOrbita = (): CoalescedorDeDeltas =>
     (orbitaRaf.current ??= criarCoalescedorDeDeltas((dx, dy) => model.current.orbit.orbit(dx, dy), AGENDADOR_RAF, redesenharGesto));
   const coalescedorDoPan3d = (): CoalescedorDeDeltas =>
     (pan3dRaf.current ??= criarCoalescedorDeDeltas((dx, dy) => model.current.orbit.pan(dx, dy), AGENDADOR_RAF, redesenharGesto));
+  const pan2dRaf = useRef<CoalescedorDeDeltas | null>(null);
+  const coalescedorDoPan2d = (): CoalescedorDeDeltas =>
+    (pan2dRaf.current ??= criarCoalescedorDeDeltas((dx, dy) => { editor.panDireto(dx, dy); }, AGENDADOR_RAF, redesenharGesto));
   const pedirQuadroDoGesto = (): void => { (pedidoDoGesto.current ??= criarPedidoDeQuadro(AGENDADOR_RAF, redesenharGesto)).pedir(); };
   /** Fim (ou cancelamento) do gesto: aplica o que faltava e cancela pedidos que ainda não rodaram. */
   const soltarGestoCoalescido = (): void => {
     orbitaRaf.current?.soltar();
     pan3dRaf.current?.soltar();
+    pan2dRaf.current?.soltar();
     pedidoDoGesto.current?.soltar();
   };
   /** Arrasto de componente armado no `down` da vista 3D (F3-arrasto3d). */
@@ -1429,6 +1538,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             facePaint: sameHit ? u.facePaint : { ...u.facePaint, hoverHit: hit },
           }));
         }
+        return;
+      }
+      if (useNegativaApoio.getState().ativo) {
+        const id = elementoSelecionavel3d(at)?.id ?? null;
+        const alvo = id && vigaElegivelNegativa(editor.project, id) ? id : null;
+        if (stNow.hover !== alvo) useUi.setState({ hover: alvo });
         return;
       }
       // Selecionar: a alça "+" da peça selecionada cresce e ganha destaque sob o cursor (alvo generoso do clique).
@@ -2060,7 +2175,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     }
     if (d.mode === 'pan') {
       if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
-      editor.pan(s.x - d.last.x, s.y - d.last.y);
+      marcarInteracao();
+      coalescedorDoPan2d().acumular(s.x - d.last.x, s.y - d.last.y);
       d.last = s;
       return;
     }
@@ -2414,6 +2530,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Sem essa ferramenta (seleção): seleciona o elemento sob o cursor; Shift/Ctrl acrescenta ou alterna (decisão 0016 §3).
     // Clique no vazio deseleciona.
     if (!d.moved && d.pick && paneState().view === '3d') {
+      if (useNegativaApoio.getState().ativo) {
+        const hitNegativa = pick3dAt(s);
+        const elNegativa = elementoSelecionavel3d(s);
+        editor.pointer('click', { raw: hitNegativa ?? { x: 0, y: 0 }, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, hit3d: elNegativa?.id ?? null, hitZ: elNegativa?.point.z });
+        drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        return;
+      }
       const direcaoPick = useUi.getState().direcaoPick;
       if (direcaoPick) {
         const hitDirecao = pick3dAt(s);
@@ -2517,13 +2641,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         }
       }
     }
-    // Duplo clique no quadro 3D (Selecionar): alterna a porta aberta/fechada com um passo de desfazer.
+    // Duplo clique no quadro 3D (Selecionar): abre a janela "Montar quadro".
     if (!d.moved && d.pick && e.button === 0 && editor.activeTool.id === 'select' && paneState().view === '3d') {
       const el = comoElementoDoProjeto(elementBrutoAt3d(s));
       const agora: CliqueAnterior = { t: performance.now(), x: s.x, y: s.y };
       if (el && !editor.bloqueadoNaVista(el.id) && ehDuploClique(ultimoClique3d.current, agora)) {
         ultimoClique3d.current = null;
-        if (alternarPortaDoQuadroNoElemento(editor.store, el.id)) useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        abrirMontagemSeForQuadro(editor.store.project, el.id);
       } else ultimoClique3d.current = el ? agora : null;
     }
     // Clique sem arrasto no corte ou na elevação: o mesmo caminho da 3D (clickSelect3d, que usa selectionAfterClick).
@@ -2561,6 +2685,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           else if (regiaoId && useUi.getState().selection.length === 1 && useUi.getState().selection[0] === regiaoId) {
             editor.perimetro.edit(regiaoId);
           }
+          // Duplo clique no quadro de distribuição selecionado abre a janela "Montar quadro" (como na vista 3D).
+          else if (st2.view === 'plan' && useUi.getState().selection.length === 1 && abrirMontagemSeForQuadro(editor.project, useUi.getState().selection[0]!)) { /* aberta */ }
           // Duplo clique na linha de um corte/elevação selecionado acrescenta um vértice na projeção do clique.
           else if (st2.view === 'plan' && st2.planKind !== 'area') {
             const line = sectionMarkLineAt(editor.project, useUi.getState().selection, mundo, 1 / vv.zoom);
@@ -2621,32 +2747,57 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     marcarInteracao();
     soltarPreviaPonteiro();
     const st = paneState();
+    const s = local(e);
     if (st.view === '3d') {
-      marcarInteracao();
-      // Zoom para o ponto sob o cursor: ao aproximar, o target deriva em direção ao ponto 3D sob o cursor.
-      // Isso faz a órbita subsequente girar ao redor do que o usuário estava inspecionando (comportamento Revit/Blender).
-      if (e.deltaY < 0) {
-        const s = local(e);
-        const r = host.current!.getBoundingClientRect();
-        const ndc = { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 };
-        const hit = pickModelPoint(model.current.scene, model.current.orbit.camera, ndc, pickGpu.current ?? undefined);
-        if (hit) {
-          // Quanto mais rola o scroll, mais o target se move em direção ao ponto sob o cursor.
-          // Factor pequeno: movimento suave e sem saltos; acumula com vários scrolls.
-          const factor = Math.min(0.12, Math.abs(e.deltaY) * 0.001);
-          const orb = model.current.orbit;
-          orb.target.x += (hit.x - orb.target.x) * factor;
-          orb.target.y += (hit.y - orb.target.y) * factor;
-        }
+      const pend = roda3dPendente.current;
+      pend.deltaY += e.deltaY;
+      pend.screen = s;
+      if (pend.timer === null) {
+        pend.timer = requestAnimationFrame(() => {
+          pend.timer = null;
+          const dy = pend.deltaY;
+          const pt = pend.screen;
+          pend.deltaY = 0;
+          if (dy === 0) return;
+          // Zoom para o ponto sob o cursor: lê apenas o ID buffer GPU (sem raycast CPU síncrono que trava a órbita/zoom).
+          if (dy < 0 && host.current && drag.current.mode === 'none' && pickGpu.current) {
+            const r = host.current.getBoundingClientRect();
+            const ndc = { x: (pt.x / r.width) * 2 - 1, y: 1 - (pt.y / r.height) * 2 };
+            const hit = pickGpu.current.ler(ndc, model.current.orbit.camera);
+            if (hit) {
+              const factor = Math.min(0.12, Math.abs(dy) * 0.001);
+              const orb = model.current.orbit;
+              orb.target.x += (hit.point.x - orb.target.x) * factor;
+              orb.target.y += (hit.point.y - orb.target.y) * factor;
+            }
+          }
+          model.current.orbit.zoom(dy);
+          agendarQuadroDiretoRef.current();
+        });
       }
-      model.current.orbit.zoom(e.deltaY);
-      useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
-    } else editor.zoomWheel(local(e), e.deltaY);
+    } else {
+      const pend = roda2dPendente.current;
+      pend.deltaY += e.deltaY;
+      pend.screen = s;
+      if (pend.raf === null) {
+        pend.raf = requestAnimationFrame(() => {
+          pend.raf = null;
+          const dy = pend.deltaY;
+          const pt = pend.screen;
+          pend.deltaY = 0;
+          if (dy !== 0 && editor.zoomWheelDireto(pt, dy)) agendarQuadroDiretoRef.current();
+        });
+      }
+    }
   };
   useEffect(() => {
     const el = host.current!;
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      if (roda3dPendente.current.timer !== null) { cancelAnimationFrame(roda3dPendente.current.timer); roda3dPendente.current.timer = null; }
+      if (roda2dPendente.current.raf !== null) { cancelAnimationFrame(roda2dPendente.current.raf); roda2dPendente.current.raf = null; }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -1,5 +1,5 @@
 import type { Project, Id } from '@hestia/model';
-import { familiaDaBiblioteca, isComponent } from '@hestia/model';
+import { familiaDaBiblioteca, footingTypeMap, isComponent, isFooting } from '@hestia/model';
 import { tipoDaFamiliaDeTubo } from '@hestia/engine';
 import type { ToolId, ToolOptions } from '@hestia/tools';
 import type { SketchTarget } from '@hestia/geom';
@@ -156,7 +156,20 @@ export function contextTab(toolId: ToolId, selection: readonly Id[], p: Project)
     };
   }
   const kind = [...kinds][0]!;
-  const cat = CATEGORY[kind];
+  let cat = CATEGORY[kind];
+  if (kind === 'footing') {
+    const tipos = footingTypeMap(p);
+    const todosBlocos = selection.length > 0 && selection.every((id) => {
+      const e = p.elements[id];
+      return !!e && isFooting(e) && tipos[e.typeId]?.shape === 'blocoEstaca';
+    });
+    if (todosBlocos && cat) {
+      cat = {
+        label: cat.label,
+        panels: [panel('modificar-sapata', t('Fundação', 'Foundation'), act('structuralRotate90'), act('footingAtColumns'), act('structuralEditType'), act('abrirDetalhamento'), act('schedFootings', 'large', t('Tabela de blocos', 'Pile cap schedule')))],
+      };
+    }
+  }
   const label: Txt = cat ? { pt: `Modificar | ${txtPt(cat.label)}`, en: `Modify | ${txtEn(cat.label)}` } : t('Modificar | Elementos', 'Modify | Elements');
   return { key: `sel:${kind}`, tab: { id: 'ctx', label, panels: base(...(cat?.panels ?? []), P_SELECTION_EXTRA) } };
 }

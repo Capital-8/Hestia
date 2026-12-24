@@ -74,6 +74,24 @@ export function cursorForHandle(h: HandleId): string {
   return 'ew-resize';
 }
 
+/** Cursor do palco conforme ferramenta, gesto e alvo sob o ponteiro. */
+export function cursorDaPrancha(s: {
+  align: boolean;
+  move: boolean;
+  gesture: 'pan' | 'resize' | 'move' | 'content' | null;
+  resizeHandle: HandleId | null;
+  hoverHandle: HandleId | null;
+  hover: boolean;
+}): string {
+  if (s.align || s.move) return 'crosshair';
+  if (s.gesture === 'pan') return 'grabbing';
+  if (s.hoverHandle) return cursorForHandle(s.hoverHandle);
+  if (s.gesture === 'resize' && s.resizeHandle) return cursorForHandle(s.resizeHandle);
+  if (s.gesture === 'move') return 'move';
+  if (s.gesture === 'content') return 'grabbing';
+  return s.hover ? 'move' : 'default';
+}
+
 const corner = (h: HandleId): boolean => h === 'nw' || h === 'ne' || h === 'se' || h === 'sw';
 const movesLeft = (h: HandleId): boolean => h === 'nw' || h === 'w' || h === 'sw';
 const movesRight = (h: HandleId): boolean => h === 'ne' || h === 'e' || h === 'se';

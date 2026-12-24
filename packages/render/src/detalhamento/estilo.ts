@@ -23,6 +23,8 @@ export type PapelTraco =
   /** Armadura negativa da viga (sobre apoio) e tirante do bloco: famílias com cor própria. */
   | 'barra-negativa'
   | 'barra-tirante'
+  /** Barra desdobrada junto do corte (mesma cor da barra, traço mais fino). */
+  | 'barra-desdobrada'
   | 'forma'
   | 'cota'
   | 'lider'
@@ -42,6 +44,7 @@ export const ORDEM_CAMADAS: readonly PapelTraco[] = [
   'barra-arranque',
   'barra-negativa',
   'barra-tirante',
+  'barra-desdobrada',
   'forma',
   'tabela',
   'cota',
@@ -65,6 +68,7 @@ export const ESTILO_DESENHO_DETALHAMENTO = {
     'barra-arranque': 0.7,
     'barra-negativa': 0.7,
     'barra-tirante': 0.7,
+    'barra-desdobrada': 0.45,
     forma: 0.5,
     cota: 0.13,
     lider: 0.13,
@@ -169,6 +173,7 @@ export function corDoPapel(p: PaletaDetalhe, papel: PapelTraco): string {
       return p.pele;
     case 'barra':
     case 'forma':
+    case 'barra-desdobrada':
       return p.barra;
     case 'barra-arranque':
       return p.arranque;

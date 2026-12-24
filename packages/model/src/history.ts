@@ -119,6 +119,12 @@ export class ProjectStore {
     return this.future[this.future.length - 1]?.label ?? null;
   }
 
+  /** Onde está o passo com este rótulo: aplicado, na pilha do Refazer ou em nenhuma das duas. */
+  situacaoDoPasso(label: string): 'feito' | 'desfeito' | undefined {
+    if (this.past.some((e) => e.label === label)) return 'feito';
+    return this.future.some((e) => e.label === label) ? 'desfeito' : undefined;
+  }
+
   get dirty(): boolean {
     return this.version !== this.savedVersion;
   }

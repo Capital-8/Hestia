@@ -11,6 +11,11 @@ import { create } from 'zustand';
 import { AGENT_DEFAULT_PORT, normalizeAgentToken } from './wsClient.ts';
 import { agentClient, connectAgent, disconnectAgent, useAgentUi } from './store.ts';
 import { bindChatAgent } from '../chat/store.ts';
+import {
+  carregarHistoricoAssistente,
+  esquecerHistoricoAssistente,
+  registrarConexaoAssistente,
+} from './historicoAssistente.ts';
 
 export interface ConexaoAssistente {
   readonly port: number;
@@ -58,9 +63,14 @@ export function enderecoLocalAssistente(
   return hostLocalAssistente(loc.hostname ?? '');
 }
 
-/** Armazenamento desta aba: sobrevive à recarga e some ao fechar a aba. */
+/**
+ * Onde o código fica guardado. No programa instalado, no armazenamento do próprio app: o assistente tem o código
+ * gravado na configuração dele, então precisa continuar valendo depois de fechar e abrir o programa (só "Desligar"
+ * apaga). No navegador, só nesta aba: sobrevive à recarga e some ao fechar a aba.
+ */
 export function armazenamentoSessao(): AssistenteStorage | null {
   try {
+    if (emAppInstaladoAssistente() && typeof window !== 'undefined' && window.localStorage) return window.localStorage;
     if (typeof window !== 'undefined' && window.sessionStorage) return window.sessionStorage;
     if (typeof sessionStorage !== 'undefined') return sessionStorage;
   } catch {
@@ -249,6 +259,7 @@ function vigiar(): void {
     if (!ativo() || estado.client === anterior.client) return;
     if (estado.client.status === 'ready') {
       limparTimer();
+      registrarConexaoAssistente();
       useAssistenteLocal.setState({ erro: null });
     } else if ((estado.client.status === 'closed' || estado.client.status === 'error') && !tentando) {
       agendar();
@@ -299,6 +310,8 @@ export function iniciarAssistenteLocal(porta: number = AGENT_DEFAULT_PORT): Cone
   const g = ++geracao;
   limparTimer();
   salvarConexaoAssistente(armazenamentoSessao(), conexao);
+  carregarHistoricoAssistente(armazenamentoSessao());
+  esquecerHistoricoAssistente();
   useAssistenteLocal.setState({ ativo: true, conexao, erro: null, copiado: false });
   vigiar();
   void tentarConectar(g);
@@ -309,6 +322,7 @@ export function iniciarAssistenteLocal(porta: number = AGENT_DEFAULT_PORT): Cone
 export function restaurarAssistenteLocal(): ConexaoAssistente | null {
   const conexao = lerConexaoAssistente(armazenamentoSessao());
   if (!conexao) return null;
+  carregarHistoricoAssistente(armazenamentoSessao());
   const atual = useAssistenteLocal.getState();
   const mesma = atual.ativo && atual.conexao?.port === conexao.port && atual.conexao?.token === conexao.token;
   const status = statusAtual();
@@ -336,6 +350,7 @@ export function desligarAssistenteLocal(): void {
   desinscrever?.();
   desinscrever = null;
   apagarConexaoAssistente(armazenamentoSessao());
+  esquecerHistoricoAssistente();
   useAssistenteLocal.setState({ ativo: false, conexao: null, erro: null, copiado: false });
   if (agentClient() || useAgentUi.getState().client.status === 'ready') {
     disconnectAgent('Assistente desconectado.');

@@ -1,5 +1,5 @@
-import { areaTableAllRows, efeitosDoFiltro, filtroDaVista, levelAreaSummary, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
-import { DEFAULT_DISCIPLINE, areaPlanOf, disciplineOfElement, hiddenElementIdsOf, isComponent, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
+import { areaTableAllRows, efeitosDoFiltro, filtroDaVista, levelAreaSummary, prepararKernelEmNode, resolveLevel, type ResolvedLevel } from '@hestia/engine';
+import { DEFAULT_DISCIPLINE, acharPlantaIncendio, areaPlanOf, disciplineOfElement, hiddenElementIdsOf, isComponent, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, ehCategoriaDeArquitetura, familiaDaBiblioteca, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
 import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
@@ -9,7 +9,9 @@ import { buildColumnSectionDrawList, buildSectionDrawList, sectionBox } from '..
 import type { SectionArmadurasOptions } from '../section/armaduras.ts';
 import { projetarSecaoHorizontalPilar } from '../armaduras/secaoPilar.ts';
 import { partsOf, toPaper, viewMappingOf } from './convert.ts';
-import { computeSectionCached } from './partsCache.ts';
+import { viewportModelPoint } from './anchor.ts';
+import { eletricosForaDoPreventivo } from './preventivo/redeNaFolha.ts';
+import { computeSectionCached, emPranchaDeArquitetura } from './partsCache.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableRow } from './paperTable.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { fmtNumLang as fmtNum, t, type Lang } from '../i18n.ts';
@@ -128,7 +130,20 @@ function manterTextosNoQuadro(parts: ViewportParts, vp: SheetViewport): void {
  * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes. `ocultosExtras` acrescenta
  * elementos a esconder só neste desenho (o plano de emergência troca os equipamentos por pictogramas).
  */
-export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>): ViewportParts {
+export interface OpcoesPlantaPrancha {
+  /** Esconde lote, linhas de corte e marcadores de elevação (plantas de preventivo e emergência). */
+  semLoteEMarcas?: boolean;
+  /** Mostra os nomes dos ambientes mesmo quando a disciplina os apaga/meio-tom. */
+  exibirNomesAmbientes?: boolean;
+  /** Esconde só as linhas de corte. */
+  semMarcasSecao?: boolean;
+  /** Nível já resolvido (evita resolver de novo). */
+  resolved?: ResolvedLevel;
+  /** Folha do preventivo: a planta de arquitetura mantém os equipamentos preventivos. */
+  manterPreventivo?: boolean;
+}
+
+export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>, opcoes?: OpcoesPlantaPrancha): ViewportParts {
   prepararKernelEmNode();
   const level = p.levels.find((l) => l.id === levelId);
   if (!level) return emptyParts();
@@ -136,29 +151,42 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   const pid = pv?.id;
   const plano = planOf(p, levelId, pid);
   const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
+  const plantaPreventivo = plano.discipline === 'preventivo' || (pid !== undefined && acharPlantaIncendio(p, levelId)?.id === pid);
+  const esconderLoteEMarcas = opcoes?.semLoteEMarcas === true || plantaPreventivo;
+  const exibirNomesAmbientes = esconderLoteEMarcas || opcoes?.exibirNomesAmbientes === true || plantaPreventivo;
   // O filtro de sistemas da planta vale também na prancha (antes só a tela o aplicava): a rede escondida some e o
   // meio-tom entra como meio-tom, como na vista ativa.
   const porSistema = efeitosDoFiltro(p, filtroDaVista(p, { tipo: 'planta', nivelId: levelId, plantaId: pid ?? null }));
-  // Disciplinas não se misturam na prancha: a elétrica não mostra placas/extintores do preventivo e o preventivo (e o
-  // plano de emergência) não mostra a rede elétrica.
+  // Disciplinas não se misturam na prancha: a elétrica não mostra placas/extintores do preventivo e o preventivo não mostra
+  // a rede elétrica comum (a de alarme e de iluminação de emergência fica).
   const ocultosDisciplina = new Set<Id>();
-  if (plano.discipline === 'arquitetura') {
-    // A planta de arquitetura não desenha itens de outras disciplinas (luminárias, pontos, louças e equipamentos).
+  if (plano.discipline === 'arquitetura' && emPranchaDeArquitetura(p, vp.id)) {
+    // A planta numa prancha de arquitetura não desenha itens de outras disciplinas (luminárias, tubos, pontos...), mas a
+    // peça de arquitetura entra pela CATEGORIA da família (louças, aparelhos e metais aparentes). A decisão é tomada uma
+    // vez por família, não por peça; a disciplina das famílias não muda.
+    const visivelPorFamilia = new Map<string, boolean>();
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e)) continue;
-      const d = disciplineOfElement(e, p);
-      if (d !== 'arquitetura' && d !== 'geral') ocultosDisciplina.add(e.id);
+      let visivel = visivelPorFamilia.get(e.familyId);
+      if (visivel === undefined) {
+        const familia = p.componentFamilies?.[e.familyId] ?? familiaDaBiblioteca(e.familyId);
+        const d = disciplineOfElement(e, p);
+        visivel = ehCategoriaDeArquitetura(familia?.categoria) || d === 'arquitetura' || d === 'geral'
+          || (opcoes?.manterPreventivo === true && (d === 'preventivo' || e.familyId.startsWith('fam_inc_')));
+        visivelPorFamilia.set(e.familyId, visivel);
+      }
+      if (!visivel) ocultosDisciplina.add(e.id);
     }
-  } else if (plano.discipline === 'eletrico' || plano.discipline === 'preventivo') {
+  } else if (plano.discipline === 'eletrico') {
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e)) continue;
-      const d = disciplineOfElement(e, p);
-      if (plano.discipline === 'eletrico' && (d === 'preventivo' || e.familyId.startsWith('fam_inc_'))) ocultosDisciplina.add(e.id);
-      else if (plano.discipline === 'preventivo' && d === 'eletrico') ocultosDisciplina.add(e.id);
+      if (disciplineOfElement(e, p) === 'preventivo' || e.familyId.startsWith('fam_inc_')) ocultosDisciplina.add(e.id);
     }
+  } else if (plano.discipline === 'preventivo') {
+    for (const id of eletricosForaDoPreventivo(p)) ocultosDisciplina.add(id);
   }
   const pp = withSheetScale(p, { kind: 'plan', levelId, ...(pid === undefined ? {} : { planId: pid }) }, vp.scale);
-  const centre = centreOf(levelBox(p, levelId));
+  const centre = viewportModelPoint(p, vp, () => centreOf(levelBox(p, levelId)));
   const m = viewMappingOf(vp, centre);
   // A planta de disciplina é dona das anotações dela; a padrão usa as do nível, com as separações de ambiente.
   let oculto = comTonsOcultos(
@@ -180,7 +208,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     ...(oculto === undefined ? {} : { hidden: oculto }),
     ...(meioTom.size === 0 ? {} : { halftone: meioTom }),
     apresentacoes: tons.apresentacoes,
-    resolved: resolveLevel(p, levelId),
+    resolved: opcoes?.resolved ?? resolveLevel(p, levelId),
     below: null,
     viewport: { cx: m.cx, cy: m.cy, zoom: m.zoom, width: m.width, height: m.height },
     theme: LIGHT,
@@ -188,10 +216,13 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     selection: [],
     hover: null,
     preview: [],
+    ...(opcoes?.semMarcasSecao ? { sectionMarks: false } : {}),
     inference: null,
     showGrid: false,
     lang,
-    ...(vp.showSectionMarks === false ? { sectionMarks: false } : {}),
+    ...(vp.showSectionMarks === false || esconderLoteEMarcas ? { sectionMarks: false } : {}),
+    ...(esconderLoteEMarcas ? { semLote: true } : {}),
+    ...(exibirNomesAmbientes ? { exibirNomesAmbientes: true } : {}),
   });
   const parts = partsOf(list, toPaper(vp, m), LIGHT);
   manterTextosNoQuadro(parts, vp);
@@ -214,7 +245,7 @@ export function areaPlanPartsOf(p: Project, planId: Id, vp: SheetViewport, lang:
   const plano = planOf(p, plan.levelId);
   const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
   const pp = withSheetScale(p, { kind: 'plan', levelId: plan.levelId }, vp.scale);
-  const centre = centreOf(levelBox(p, plan.levelId));
+  const centre = viewportModelPoint(p, vp, () => centreOf(levelBox(p, plan.levelId)));
   const m = viewMappingOf(vp, centre);
   // Anotações da planta de área: as próprias ou, sem conjunto próprio, as do nível.
   const oculto = comTonsOcultos(
@@ -357,12 +388,14 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
       ...(view.cutOffsetM !== undefined ? { cutOffsetM: view.cutOffsetM } : {}),
       escala: 20,
     });
-    const cx = (secao.caixa.minX + secao.caixa.maxX) / 2;
-    const cy = (secao.caixa.minY + secao.caixa.maxY) / 2;
-    const m = viewMappingOf(vp, { x: cx, y: cy });
+    const centre = viewportModelPoint(p, vp, () => ({
+      x: (secao.caixa.minX + secao.caixa.maxX) / 2,
+      y: (secao.caixa.minY + secao.caixa.maxY) / 2,
+    }));
+    const m = viewMappingOf(vp, centre);
     const list = buildColumnSectionDrawList({
       project: pp,
-      viewport: { cx, cy, zoom: m.zoom, width: m.width, height: m.height },
+      viewport: { cx: m.cx, cy: m.cy, zoom: m.zoom, width: m.width, height: m.height },
       theme: LIGHT,
       dark: false,
       showGrid: false,
@@ -373,7 +406,7 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
   }
   // O motor do corte não depende da escala nem de `sectionGraphics`: usa `p` para reaproveitar entre escalas e o worker.
   const section = computeSectionCached(p, sectionLineOf(p, view));
-  const m = viewMappingOf(vp, centreOf(sectionBox(section)));
+  const m = viewMappingOf(vp, viewportModelPoint(p, vp, () => centreOf(sectionBox(section))));
   // Hide in View da vista (elemento ou categoria), como na tela; o tom `hidden` da disciplina entra por `apresentacoes`.
   const oculto = ocultosNaPrancha(p, view.hidden, () => sectionAnnotationIds(view));
   const list = buildSectionDrawList({

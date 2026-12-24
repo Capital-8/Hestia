@@ -12,7 +12,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { componentsPlanOps, estatisticasChamadaPreventivaPlanta, zerarEstatisticasChamadaPreventivaPlanta } from './planComponents.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
-import { posicionarBaloesDasChamadas, type PecasChamada } from './planChamadasPreventivo.ts';
+import { estatisticasBaloesDasChamadas, posicionarBaloesDasChamadas, zerarEstatisticasBaloesDasChamadas, type PecasChamada } from './planChamadasPreventivo.ts';
 import { LIGHT, type FillOp, type LabelOp, type StrokeOp } from './types.ts';
 
 interface Caixa { minX: number; minY: number; maxX: number; maxY: number }
@@ -205,7 +205,61 @@ describe('D18: anotação em área livre e linha de chamada sem cruzar texto de 
     expect(segmentoCruza(chamada.pts[0]!, chamada.pts[1]!, textoDF), 'linha de chamada cruza o texto DF').toBe(false);
   });
 
-  it('na planta, a anotação do bloco de emergência não cobre central/avisador nem as linhas de chamada', () => {
+  it('balão fixo posicionado à mão não se move e o automático vizinho desvia dele', () => {
+    const labels: LabelOp[] = [
+      { at: { x: 0.31, y: 0 }, text: '1', center: true, papel: { escala: ESCALA, fontMm: 2.2 } },
+      { at: { x: 0, y: 0 }, text: '2', center: true, papel: { escala: ESCALA, fontMm: 2.2 } },
+    ];
+    const strokes: StrokeOp[] = [
+      circuloBI({ x: 0.31, y: 0 }),
+      circuloBI({ x: 0, y: 0 }),
+    ];
+    const auto: PecasChamada = { fills: [], strokes: [0], labels: [0], centroLabel: 0, raioMm: RAIO_MM };
+    const fixa: PecasChamada = { fills: [], strokes: [1], labels: [1], centroLabel: 1, raioMm: RAIO_MM };
+    const simbolo: Caixa = { minX: -0.05, minY: -0.05, maxX: 0.05, maxY: 0.05 };
+    posicionarBaloesDasChamadas(
+      [], strokes, labels,
+      [{ pecas: auto, fixa: false }, { pecas: fixa, fixa: true }],
+      [simbolo], ESCALA,
+    );
+    expect(labels[1]!.at).toEqual({ x: 0, y: 0 });
+    expect(labels[0]!.at).not.toEqual({ x: 0.31, y: 0 });
+    expect(Math.hypot(labels[0]!.at.x - labels[1]!.at.x, labels[0]!.at.y - labels[1]!.at.y)).toBeGreaterThanOrEqual(2 * R_BI - 1e-9);
+  });
+
+  it('200 balões em meio a 600 símbolos: busca indexada faz poucas comparações', () => {
+    const labels: LabelOp[] = [];
+    const strokes: StrokeOp[] = [];
+    const simbolos: Caixa[] = [];
+    for (let i = 0; i < 600; i++) {
+      const x = (i % 30) * 0.2;
+      const y = Math.floor(i / 30) * 0.2;
+      simbolos.push({ minX: x - 0.04, minY: y - 0.04, maxX: x + 0.04, maxY: y + 0.04 });
+      labels.push({ at: { x, y }, text: 'S', center: true, papel: { escala: ESCALA, fontMm: 1.8 } });
+    }
+    const pendentes: Array<{ pecas: PecasChamada; fixa: boolean }> = [];
+    for (let i = 0; i < 200; i++) {
+      const x = 0.1 + (i % 20) * 0.22;
+      const y = 0.1 + Math.floor(i / 20) * 0.22;
+      labels.push({ at: { x, y }, text: String(i + 1), center: true, papel: { escala: ESCALA, fontMm: 2.2 } });
+      const idx = labels.length - 1;
+      const sIdx = strokes.length;
+      strokes.push(circuloBI({ x, y }));
+      pendentes.push({
+        pecas: { fills: [], strokes: [sIdx], labels: [idx], centroLabel: idx, raioMm: RAIO_MM },
+        fixa: false,
+      });
+    }
+    zerarEstatisticasBaloesDasChamadas();
+    const t0 = performance.now();
+    posicionarBaloesDasChamadas([], strokes, labels, pendentes, simbolos, ESCALA);
+    const ms = performance.now() - t0;
+    const comparacoes = estatisticasBaloesDasChamadas().comparacoes;
+    console.log(`[balões] 200 balões: ${comparacoes} comparações em ${ms.toFixed(1)} ms`);
+    expect(comparacoes).toBeLessThan(500_000);
+  });
+
+  it('a anotação do bloco de emergência não cobre central/avisador nem as linhas de chamada', () => {
     const p = createEmptyProject('d18-planta');
     const ids = ['fam_inc_bloco_emergencia', 'fam_inc_central_alarme', 'fam_inc_avisador_sonoro'] as const;
     p.componentFamilies = {};

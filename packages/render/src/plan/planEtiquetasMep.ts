@@ -1,8 +1,9 @@
+/* eslint-disable max-lines -- etiquetas MEP com colisão contra obstáculos, traços e chamadas no mesmo módulo. */
 import { familiaDaBiblioteca, notaDe, varianteDeAlturaLegenda, type Component, type EtiquetasMep, type Familia, type Lang, type Project } from '@hestia/model';
 import { hInstDoCentro, valorDaFamilia, type NoSemPeca } from '@hestia/engine';
 import { pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import { fmtNumLang } from '../i18n.ts';
-import type { LabelOp } from './types.ts';
+import type { LabelOp, StrokeOp } from './types.ts';
 import { caixasSobrepostas, desviarRotulo, mmNoModelo, type CaixaRotulo } from './roofsRotulos.ts';
 
 /*
@@ -17,6 +18,10 @@ export type CampoEtiquetaMep = 'circuito' | 'potencia' | 'altura' | 'letraComand
 export interface PosicionamentoEtiqueta {
   poligono?: Polygon;
   passos?: readonly (readonly [number, number])[];
+  /** Ocupado só para esta etiqueta (paredes e tubos, no caso das etiquetas de tubo). */
+  obstaculos?: readonly CaixaRotulo[];
+  /** O texto não fica sobre linha de chamada, e a chamada dele não atravessa outro texto. */
+  semCruzar?: boolean;
 }
 
 /** Uma etiqueta candidata: a de maior prioridade fica; a que colide com uma já aceita some (ordem estável). */
@@ -36,6 +41,7 @@ export const PRIORIDADE_ETIQUETA = { faltante: 5, quadro: 4, circuito: 3, tubo: 
 /** Altura do texto de etiqueta em mm de papel, e folga entre a etiqueta e a linha (mm de papel). */
 export const FONTE_ETIQUETA_MM = 2.5;
 export const FOLGA_ETIQUETA_MM = 1.5;
+const FOLGA_DO_TRECHO_MM = 0.7;
 
 /** Vermelho da etiqueta de conexão faltante (a peça que a série não vende). */
 export const COR_ETIQUETA_FALTANTE = '#c62828';
@@ -89,8 +95,9 @@ export function etiquetaConexaoFaltante(no: NoSemPeca, escala: number): Etiqueta
 /** Ângulo do texto em graus, normalizado para (-90, 90]: o texto fica sempre para cima, em qualquer rotação. */
 export function anguloLegivel(dxModelo: number, dyModelo: number): number {
   let ang = (Math.atan2(dyModelo, dxModelo) * 180) / Math.PI;
-  if (ang > 90) ang -= 180;
-  if (ang <= -90) ang += 180;
+  // Folga de arredondamento: um trecho vertical com desvio ínfimo em x não pode virar o texto de cabeça para baixo.
+  if (ang > 90 + 1e-6) ang -= 180;
+  if (ang <= -90 + 1e-6) ang += 180;
   return ang;
 }
 
@@ -214,7 +221,8 @@ export function mesclarEtiquetasMep(itens: readonly EtiquetaMep[]): EtiquetaMep[
  * cobrir a linha. Prumada (`b` ausente): ao lado do círculo, à direita. `raioM` e coordenadas em metros do modelo.
  */
 export function ancoraEtiquetaTubo(a: Vec2, b: Vec2 | undefined, raioM: number, escala: number): Pick<LabelOp, 'at' | 'rotation' | 'papel'> {
-  const desvioMm = raioM * (1000 / escala) + FOLGA_ETIQUETA_MM;
+  // Raio desenhado + meia altura do texto + respiro: o texto não encosta na linha em nenhuma escala.
+  const desvioMm = raioM * (1000 / escala) + FOLGA_ETIQUETA_MM + (b ? FOLGA_DO_TRECHO_MM : 0);
   if (!b) {
     return { at: { x: a.x, y: a.y }, rotation: 0, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: desvioMm, ux: 1, uy: 0 } } };
   }
@@ -222,11 +230,13 @@ export function ancoraEtiquetaTubo(a: Vec2, b: Vec2 | undefined, raioM: number, 
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
   // Normal ao eixo no modelo (y para cima) convertida para a tela (y para baixo), que é a convenção do `desvio`.
-  const nx = -dy / len;
-  const ny = dx / len;
+  // Sempre do lado de cima do texto: a folha apoia a linha de base na âncora, e de baixo o texto subiria sobre o tubo.
+  const lado = Math.abs(anguloLegivel(dx, dy) - (Math.atan2(dy, dx) * 180) / Math.PI) < 1 ? 1 : -1;
+  const nx = (-dy / len) * lado;
+  const ny = (dx / len) * lado;
   return {
     at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-    rotation: -anguloLegivel(dx, dy),
+    rotation: anguloLegivel(dx, dy),
     papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: desvioMm, ux: nx, uy: -ny } },
   };
 }
@@ -247,6 +257,24 @@ export function caixaDaEtiqueta(l: LabelOp): CaixaRotulo | null {
   const t = ((l.rotation ?? 0) * Math.PI) / 180;
   const hx = (Math.abs(w * Math.cos(t)) + Math.abs(h * Math.sin(t))) / 2;
   const hy = (Math.abs(w * Math.sin(t)) + Math.abs(h * Math.cos(t))) / 2;
+  return { minX: cx - hx, minY: cy - hy, maxX: cx + hx, maxY: cy + hy };
+}
+
+/** Caixa do texto como é desenhado (linha de base em `at`, texto subindo pela normal), para evitar paredes/tubos. */
+function caixaParaLinha(l: LabelOp): CaixaRotulo | null {
+  const pp = l.papel;
+  if (!pp || pp.fontMm === undefined) return null;
+  const d = pp.desvio;
+  const m = d ? mmNoModelo(d.mm, pp.escala) : 0;
+  const bx = l.at.x + (d?.ux ?? 0) * m;
+  const by = l.at.y - (d?.uy ?? 0) * m;
+  const hM = mmNoModelo(pp.fontMm * 1.2, pp.escala);
+  const wM = mmNoModelo(l.text.length * pp.fontMm * 0.6, pp.escala);
+  const th = ((l.rotation ?? 0) * Math.PI) / 180;
+  const cx = bx + (-Math.sin(th)) * hM / 2;
+  const cy = by + Math.cos(th) * hM / 2;
+  const hx = (Math.abs(wM * Math.cos(th)) + Math.abs(hM * Math.sin(th))) / 2;
+  const hy = (Math.abs(wM * Math.sin(th)) + Math.abs(hM * Math.cos(th))) / 2;
   return { minX: cx - hx, minY: cy - hy, maxX: cx + hx, maxY: cy + hy };
 }
 
@@ -271,6 +299,8 @@ export function resolverColisoesEtiquetas(itens: readonly EtiquetaMep[]): LabelO
 export interface LinhaDeChamada {
   from: Vec2;
   to: Vec2;
+  /** Etiqueta deslocada (para desenhar a linha até a borda visível do texto). */
+  label?: LabelOp;
 }
 
 /** Resultado do posicionamento: as etiquetas que ficaram e as linhas de chamada das que se deslocaram. */
@@ -333,21 +363,64 @@ function origemDentroDoTexto(l: LabelOp, origem: Vec2): boolean {
   return Math.abs(local.lx) <= dims.w / 2 + eps && Math.abs(local.ly) <= dims.h / 2 + eps;
 }
 
+/** Fração da caixa de colisão que as letras ocupam na largura. */
+const LARGURA_DAS_LETRAS = 0.76;
+
+/** O segmento `a`–`b` passa por dentro da caixa? */
+export function segmentoCruzaCaixa(a: Vec2, b: Vec2, c: CaixaRotulo): boolean {
+  let [t0, t1] = [0, 1];
+  for (const [o, d, min, max] of [[a.x, b.x - a.x, c.minX, c.maxX], [a.y, b.y - a.y, c.minY, c.maxY]] as const) {
+    if (Math.abs(d) < 1e-12) {
+      if (o <= min || o >= max) return false;
+      continue;
+    }
+    const [u, v] = [(min - o) / d, (max - o) / d];
+    [t0, t1] = [Math.max(t0, Math.min(u, v)), Math.min(t1, Math.max(u, v))];
+  }
+  return t1 - t0 > 1e-9;
+}
+
 /**
  * Ponto da BORDA do texto mais próximo da origem: a linha de chamada termina aí e nunca atravessa o retângulo do próprio
  * texto. Com a origem fora dele, é o ponto da borda mais perto (projeção na aresta ou canto); girado junto com o texto.
  */
-export function pontoNaBordaDoTexto(l: LabelOp, origem: Vec2): Vec2 {
+export function pontoNaBordaDoTexto(l: LabelOp, origem: Vec2, naLetra = false): Vec2 {
   const dims = dimensoesDoTexto(l);
   const local = origemNoTexto(l, origem);
   if (!dims || !local) return centroDoTexto(l);
+  // `naLetra`: a chamada encosta nas letras, mais estreitas que a caixa de colisão e apoiadas na linha de base (a âncora).
+  const hw = (dims.w / 2) * (naLetra ? LARGURA_DAS_LETRAS : 1);
+  const baixo = -dims.h * (naLetra ? 0.375 : 0.5);
+  const alto = dims.h * (naLetra ? 0.8 : 0.5);
+  const { lx, ly, cos, sin, centro } = local;
+  let qx = Math.max(-hw, Math.min(hw, lx));
+  let qy = Math.max(baixo, Math.min(alto, ly));
+  if (qx === lx && qy === ly) {
+    // Origem dentro das letras (não deveria ocorrer nas etiquetas deslocadas): a borda mais próxima.
+    if (hw - Math.abs(lx) <= Math.min(ly - baixo, alto - ly)) qx = (lx < 0 ? -1 : 1) * hw;
+    else qy = ly - baixo < alto - ly ? baixo : alto;
+  }
+  return { x: centro.x + cos * qx - sin * qy, y: centro.y + sin * qx + cos * qy };
+}
+
+/** Ponto da borda do texto na posição em que é desenhado (linha de base em `at`), para a linha de chamada. */
+export function pontoNaBordaVisivelDoTexto(l: LabelOp, origem: Vec2): Vec2 {
+  const dims = dimensoesDoTexto(l);
+  if (!dims) return centroDoTexto(l);
+  const th = ((l.rotation ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(th);
+  const sin = Math.sin(th);
+  const base = centroDoTexto(l);
+  const centro = { x: base.x + (-sin) * dims.h / 2, y: base.y + cos * dims.h / 2 };
+  const dx = origem.x - centro.x;
+  const dy = origem.y - centro.y;
+  const lx = cos * dx + sin * dy;
+  const ly = -sin * dx + cos * dy;
   const hw = dims.w / 2;
   const hh = dims.h / 2;
-  const { lx, ly, cos, sin, centro } = local;
   let qx: number;
   let qy: number;
   if (Math.abs(lx) <= hw && Math.abs(ly) <= hh) {
-    // Origem dentro da caixa (não deveria ocorrer nas etiquetas deslocadas): a borda mais próxima.
     const folgaX = hw - Math.abs(lx);
     const folgaY = hh - Math.abs(ly);
     if (folgaX <= folgaY) {
@@ -376,9 +449,73 @@ export function caixaDentroDoPoligono(c: CaixaRotulo, poligono: Polygon): boolea
   return pts.every((q) => pointInPolygon(q, poligono));
 }
 
-/** Opções de posicionamento: obstáculos físicos (símbolos) e passos próprios das etiquetas de ponto. */
+/** Opções de posicionamento: obstáculos físicos (símbolos), traços (paredes/tubos) e passos próprios das etiquetas. */
 export interface OpcoesPosicionamentoMep {
   obstaculos?: readonly CaixaRotulo[];
+  /** Textos e chamadas já postos por quem chamou (só para as etiquetas `semCruzar`). */
+  textos?: readonly CaixaRotulo[];
+  linhas?: readonly LinhaDeChamada[];
+  segmentos?: readonly Pick<StrokeOp, 'pts' | 'closed'>[];
+}
+
+/** Retângulo (m) do texto contra um segmento/polilinha (Liang-Barsky), inclusive polígono fechado. */
+function caixaCruzaSegmentos(caixa: CaixaRotulo, segmentos: readonly Pick<StrokeOp, 'pts' | 'closed'>[]): boolean {
+  const eps = 0.0002;
+  const x0 = caixa.minX - eps;
+  const x1 = caixa.maxX + eps;
+  const y0 = caixa.minY - eps;
+  const y1 = caixa.maxY + eps;
+  for (const s of segmentos) {
+    const pts = s.pts;
+    if (pts.length < 2) continue;
+    const n = s.closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % pts.length]!;
+      if (Math.max(a.x, b.x) < x0 || Math.min(a.x, b.x) > x1 || Math.max(a.y, b.y) < y0 || Math.min(a.y, b.y) > y1) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      if (Math.abs(dx) < 1e-12 && Math.abs(dy) < 1e-12) {
+        if (a.x >= x0 && a.x <= x1 && a.y >= y0 && a.y <= y1) return true;
+        continue;
+      }
+      let tMin = 0;
+      let tMax = 1;
+      let corta = true;
+      for (const [p, q] of [[-dx, a.x - x0], [dx, x1 - a.x], [-dy, a.y - y0], [dy, y1 - a.y]] as const) {
+        if (Math.abs(p) < 1e-12) {
+          if (q < 0) { corta = false; break; }
+        } else {
+          const r = q / p;
+          if (p < 0) { if (r > tMax) { corta = false; break; } if (r > tMin) tMin = r; }
+          else { if (r < tMin) { corta = false; break; } if (r < tMax) tMax = r; }
+        }
+      }
+      if (corta && tMin < tMax - 1e-9) return true;
+      if (corta && tMin <= tMax + 1e-9 && (tMin > 0 || tMax < 1)) return true;
+    }
+  }
+  return false;
+}
+
+interface SegmentoComCaixa {
+  s: Pick<StrokeOp, 'pts' | 'closed'>;
+  minX: number; minY: number; maxX: number; maxY: number;
+}
+
+function prepararSegmentos(segmentos: readonly Pick<StrokeOp, 'pts' | 'closed'>[] | undefined): SegmentoComCaixa[] {
+  if (!segmentos || segmentos.length === 0) return [];
+  const out: SegmentoComCaixa[] = [];
+  for (const s of segmentos) {
+    if (s.pts.length < 2) continue;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const q of s.pts) {
+      if (q.x < minX) minX = q.x; if (q.x > maxX) maxX = q.x;
+      if (q.y < minY) minY = q.y; if (q.y > maxY) maxY = q.y;
+    }
+    out.push({ s, minX, minY, maxX, maxY });
+  }
+  return out;
 }
 
 /**
@@ -394,38 +531,79 @@ export function posicionarEtiquetasMep(
   opcoes: OpcoesPosicionamentoMep = {},
 ): EtiquetasPosicionadas {
   const obstaculos = opcoes.obstaculos ?? [];
+  const segmentosPreparados = prepararSegmentos(opcoes.segmentos);
   const ordem = itens.map((it, i) => ({ it, i })).sort((a, b) => b.it.prioridade - a.it.prioridade || a.i - b.i);
   const aceitas: { idx: number; label: LabelOp; caixa: CaixaRotulo | null }[] = [];
   const leaders: LinhaDeChamada[] = [];
-  const cabe = (it: EtiquetaMep, caixa: CaixaRotulo): boolean => {
+  const cabe = (it: EtiquetaMep, label: LabelOp, caixa: CaixaRotulo, perto: readonly SegmentoComCaixa[], semSegmentos = false): boolean => {
     const p = it.posicionamento?.poligono;
     if (p && !caixaDentroDoPoligono(caixa, p)) return false;
-    return !obstaculos.some((o) => caixasSobrepostas(o, caixa)) && !aceitas.some((a) => a.caixa !== null && caixasSobrepostas(a.caixa, caixa));
+    if (!semSegmentos) {
+      const caixaLinha = caixaParaLinha(label) ?? caixa;
+      if (perto.some((q) => !(q.maxX < caixaLinha.minX || q.minX > caixaLinha.maxX || q.maxY < caixaLinha.minY || q.minY > caixaLinha.maxY) && caixaCruzaSegmentos(caixaLinha, [q.s]))) return false;
+    }
+    const ocupam = (o: CaixaRotulo): boolean => caixasSobrepostas(o, caixa);
+    return !obstaculos.some(ocupam) && !it.posicionamento?.obstaculos?.some(ocupam) && !aceitas.some((a) => a.caixa !== null && ocupam(a.caixa));
+  };
+  // Chamadas e textos: nem o texto novo sobre uma chamada, nem a chamada nova por cima de um texto.
+  const cruza = (label: LabelOp, caixa: CaixaRotulo, origem: Vec2): boolean => {
+    if ([...(opcoes.linhas ?? []), ...leaders].some((l) => segmentoCruzaCaixa(l.from, l.to, caixa))) return true;
+    const fim = pontoNaBordaDoTexto(label, origem, true);
+    return [...(opcoes.textos ?? []), ...aceitas.map((a) => a.caixa)].some((c) => c !== null && segmentoCruzaCaixa(origem, fim, c));
   };
   for (const { it, i } of ordem) {
     const base = cloneComDesvio(it.label);
+    const caixaBase = caixaDaEtiqueta(base);
+    const caixaLinhaBase = caixaParaLinha(base) ?? caixaBase;
+    const passosDoItem = it.posicionamento?.passos ?? passos;
+    const maxPassoMm = passosDoItem.reduce((m, [dx, dy]) => Math.max(m, Math.abs(dx), Math.abs(dy)), 0);
+    const margem = (maxPassoMm + 1) * ((base.papel?.escala ?? 100) / 1000);
+    const perto = segmentosPreparados.length === 0 || caixaLinhaBase === null
+      ? []
+      : segmentosPreparados.filter((q) => !(q.maxX < caixaLinhaBase.minX - margem || q.minX > caixaLinhaBase.maxX + margem || q.maxY < caixaLinhaBase.minY - margem || q.minY > caixaLinhaBase.maxY + margem));
     let escolhida: LabelOp | null = null;
-    let caixa: CaixaRotulo | null = caixaDaEtiqueta(base);
-    if (caixa === null || cabe(it, caixa)) {
-      escolhida = base;
-    } else {
-      const passosDoItem = it.posicionamento?.passos ?? passos;
-      for (const [dx, dy] of passosDoItem) {
-        const tentativa = cloneComDesvio(base);
-        desviarRotulo(tentativa, dx, dy);
-        const tentativaCaixa = caixaDaEtiqueta(tentativa);
-        if (tentativaCaixa === null) continue;
-        // A linha de chamada sai do ponto de origem até a borda do texto: a origem não pode ficar sob o próprio texto.
-        if (origemDentroDoTexto(tentativa, base.at)) continue;
-        if (cabe(it, tentativaCaixa)) {
-          escolhida = tentativa;
-          caixa = tentativaCaixa;
-          break;
+    let caixa: CaixaRotulo | null = null;
+    // Quem não pode cruzar tenta assim primeiro; sem lugar, vale o lugar livre mesmo cruzando (a informação não se perde).
+    for (const semCruzar of it.posicionamento?.semCruzar ? [true, false] : [false]) {
+      caixa = caixaBase;
+      const sobChamada = semCruzar && caixa !== null && [...(opcoes.linhas ?? []), ...leaders].some((l) => segmentoCruzaCaixa(l.from, l.to, caixa!));
+      if (caixa === null || (cabe(it, base, caixa, perto) && !sobChamada)) {
+        escolhida = base;
+        break;
+      }
+      // Primeiro fora dos traços (paredes e tubos); sem lugar, o próprio ponto ou qualquer lugar livre.
+      const tentarPassos = (semSegmentos: boolean): boolean => {
+        for (const [dx, dy] of passosDoItem) {
+          const tentativa = cloneComDesvio(base);
+          desviarRotulo(tentativa, dx, dy);
+          const tentativaCaixa = caixaDaEtiqueta(tentativa);
+          if (tentativaCaixa === null) continue;
+          // A linha de chamada sai do ponto de origem até a borda do texto: a origem não pode ficar sob o próprio texto.
+          if (origemDentroDoTexto(tentativa, base.at)) continue;
+          if (cabe(it, tentativa, tentativaCaixa, perto, semSegmentos) && !(semCruzar && cruza(tentativa, tentativaCaixa, base.at))) {
+            escolhida = tentativa;
+            caixa = tentativaCaixa;
+            return true;
+          }
+        }
+        return false;
+      };
+      if (!tentarPassos(false) && perto.length > 0) {
+        if (caixaBase === null || (cabe(it, base, caixaBase, perto, true) && !sobChamada)) {
+          escolhida = base;
+          caixa = caixaBase;
+        } else {
+          tentarPassos(true);
         }
       }
+      if (escolhida) break;
     }
     if (!escolhida) continue;
-    if (escolhida !== base) leaders.push({ from: base.at, to: pontoNaBordaDoTexto(escolhida, base.at) });
+    if (escolhida !== base) {
+      // A chamada vai até o texto como é desenhado (nas que não cruzam, até as letras).
+      const to = it.posicionamento?.semCruzar === true ? pontoNaBordaDoTexto(escolhida, base.at, true) : pontoNaBordaVisivelDoTexto(escolhida, base.at);
+      leaders.push({ from: base.at, to, label: escolhida });
+    }
     aceitas.push({ idx: i, label: escolhida, caixa });
   }
   // Devolve na ordem original (a do desenho não muda com o deslocamento).

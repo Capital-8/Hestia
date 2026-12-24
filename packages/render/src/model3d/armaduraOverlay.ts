@@ -158,6 +158,8 @@ function tipoDoElemento(project: Project, element: { kind: string; typeId: strin
       return project.slabTypes[element.typeId];
     case 'floor':
       return project.floorTypes[element.typeId];
+    case 'stair':
+      return project.stairTypes?.[element.typeId];
     default:
       return undefined;
   }
@@ -193,12 +195,14 @@ export function coletarArmadurasDoProjeto(project: Project, opts: { maxBarras?: 
       element.kind !== 'pile' &&
       element.kind !== 'wall' &&
       element.kind !== 'slab' &&
-      element.kind !== 'floor'
+      element.kind !== 'floor' &&
+      element.kind !== 'stair'
     ) {
       continue;
     }
     const tipo = tipoDoElemento(project, element);
-    if (!tipo || !tipoTemArmadura(project, element, tipo)) continue;
+    // A escada sem regras no tipo usa a malha padrão do gerador (a mesma da prancha).
+    if (!tipo || (element.kind !== 'stair' && !tipoTemArmadura(project, element, tipo))) continue;
     if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && tipo.estrutural !== true) continue;
     const gerado = gerarArmaduraComCache(project, element, tipo as ArmaduraTipo);
     const elementoKind = element.kind as TipoElementoArmadura;

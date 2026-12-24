@@ -3,6 +3,7 @@ import { useFamilia } from '../../familia/familiaStore.ts';
 import { useMontarFila } from '../../MontarFila.tsx';
 import { useOrcamento } from '../../OrcamentoProjeto.tsx';
 import { usePaletaMoveis } from '../../PaletaMoveis.tsx';
+import type { FiltroPaleta } from '../../paletaMoveis.ts';
 import { iniciarInsercaoDeLuminaria } from '../lightFixture.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
@@ -33,7 +34,7 @@ export const manageActions = {
   importFurniture: { label: t('Importar móvel', 'Import furniture'), icon: 'open', hint: t('Traz um móvel 3D de um arquivo (.skp, .glb, .obj...) para o projeto.', 'Brings a 3D piece of furniture from a file (.skp, .glb, .obj...) into the project.'), run: openDialog('importFurniture') },
   myBlocks: { label: t('Meus blocos', 'My blocks'), icon: 'layers', hint: t('Lista os blocos do projeto para colocar mais cópias.', 'Lists the project blocks so you can place more copies.'), run: openDialog('importFurniture', 'blocks') },
   // Famílias por sistema (fase 2, fichas J2 e J3): cada botão abre a Biblioteca já no grupo certo (tabela de destinos da J1).
-  familiasHidro: { label: t('Tubos e conexões', 'Pipes & fittings'), icon: 'mepTubosConexoes', hint: t('Biblioteca de tubos, conexões, caixas e reservatórios (esgoto e água fria entre elas): clique ou arraste para posicionar.', 'Library of pipes, fittings, boxes and tanks: click or drag to place.'), run: () => usePaletaMoveis.getState().abrirEm('grupo:hidraulica') },
+  familiasHidro: { label: t('Tubos e conexões', 'Pipes & fittings'), icon: 'mepTubosConexoes', hint: t('Biblioteca de tubos, conexões, caixas e reservatórios (esgoto e água fria entre elas): clique ou arraste para posicionar.', 'Library of pipes, fittings, boxes and tanks: click or drag to place.'), run: (filtro?: string) => usePaletaMoveis.getState().abrirEm('grupo:hidraulica', filtro as FiltroPaleta | undefined) },
   familiasEletrico: { label: t('Dispositivos elétricos', 'Electrical devices'), icon: 'mepEletrodutos', hint: t('Biblioteca de eletrodutos, eletrocalhas, caixas, tomadas, interruptores e luminárias.', 'Library of conduits, trays, boxes, outlets, switches and luminaires.'), run: () => usePaletaMoveis.getState().abrirEm('grupo:eletrico') },
   familiasHvac: { label: t('Dutos e difusores', 'Ducts & diffusers'), icon: 'mepDutos', hint: t('Biblioteca de dutos, curvas, reduções, difusores, grelha e split.', 'Library of ducts, bends, reducers, diffusers, grille and split.'), run: () => usePaletaMoveis.getState().abrirEm('grupo:hvac') },
   familiasEstrutura: { label: t('Perfis e chapas', 'Profiles & plates'), icon: 'mepPerfisChapas', hint: t('Biblioteca de perfis metálicos, chapa de base e parafuso.', 'Library of steel profiles, base plate and bolt.'), run: () => usePaletaMoveis.getState().abrirEm('grupo:estrutura') },

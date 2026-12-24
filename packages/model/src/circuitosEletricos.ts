@@ -59,12 +59,20 @@ export interface CircuitoEletrico {
   tipoManual?: boolean;
   /** Entrada de eletroduto do quadro escolhida manualmente para o fluxo do circuito (id da ligação a…l); ausente = automática pelo lado do destino. Aditivo. */
   entradaQuadroId?: string;
+  /** Declara neutro no circuito de 220 V fase-fase (por padrão, 220 V usa duas fases e terra, sem neutro). Aditivo opcional. */
+  neutro?: boolean;
 }
 
 /** Quadro registrado: o `id` é o do COMPONENTE (instância da família do quadro); guarda só o nome dado pelo projetista. */
+/** Geral: recebe a entrada e alimenta outros quadros e circuitos. Distribuição: é alimentado por outro quadro. */
+export type UsoQuadroEletrico = 'geral' | 'distribuicao';
+
 export interface QuadroEletrico {
   id: Id;
+  /** Vazio = sem nome próprio (vale a numeração automática). */
   nome: string;
+  /** Sem o campo o quadro desenha e se chama como sempre. */
+  uso?: UsoQuadroEletrico;
 }
 
 export type MapaCircuitos = Readonly<Record<Id, CircuitoEletrico>>;

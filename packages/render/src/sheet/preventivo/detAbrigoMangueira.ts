@@ -43,8 +43,8 @@ export function desenharAbrigoMangueira(v: Record<string, number>, lang: Lang, d
   d.cotaH(fechX, fechX + L, base + H + 190, { yObj0: base + H, yObj1: base + H });
   d.cotaV(base, base + H, fechX - meiaParede - 180, { xObj0: fechX - 25, xObj1: fechX - 25 });
   d.cotaV(0, base, fechX - meiaParede - 180 - 280, { xObj0: fechX - meiaParede - 120, xObj1: fechX - meiaParede - 120 });
-  d.chamada(fechX + L, base + H * 0.9, 14, 8, tp(lang, 'da_porta'));
-  d.chamada(fechX + L * 0.8, base + H * 0.14, 14, -9, tp(lang, 'da_ventilacao'));
+  d.chamada(fechX + L, base + H * 0.9, 14, 30, tp(lang, 'da_porta'), { fundo: PAPEL });
+  d.chamada(fechX + L * 0.8, base + H * 0.14, 16.8, -9, tp(lang, 'da_ventilacao'), { fundo: PAPEL });
   d.texto(fechX + L / 2, -440, tp(lang, 'da_fechado'), { alinhar: 'c' });
 
   // ---------------- vista aberta ----------------
@@ -81,7 +81,7 @@ export function desenharAbrigoMangueira(v: Record<string, number>, lang: Lang, d
   d.chamada(rcx - rc * 0.7, rcy - rc * 0.7, -10, -14, tp(lang, 'da_mangueira', { dn }), { alinhar: 'd' });
   d.chamada(rgx, rgy + 122, 12, 8, tp(lang, 'da_registro'));
   d.chamada(ex + 215, ey + 32, 14, -14, tp(lang, 'da_esguicho'));
-  d.chamada(kx, base + H - 150, -10, -6, tp(lang, 'da_chave'), { alinhar: 'd' });
+  d.chamada(kx, base + H - 150, -13.7, -6, tp(lang, 'da_chave'), { alinhar: 'd', fundo: PAPEL });
   d.cotaH(abX, abX + L, base - 160, { yObj0: base, yObj1: base });
   d.texto(abX + L / 2, -440, tp(lang, 'da_aberto'), { alinhar: 'c' });
 
@@ -106,7 +106,7 @@ export function desenharAbrigoMangueira(v: Record<string, number>, lang: Lang, d
   d.ret(xf, base - 20, 25, H + 40, VERMELHO, { w: TRACO });
   d.cotaV(0, base, xf + 330, { lado: 1, xObj0: xf + 25, xObj1: xf });
   d.cotaV(base, base + H, xf + 330, { lado: 1, xObj0: xf + 25, xObj1: xf + 25 });
-  d.chamada(xf - P / 2, base + H * 0.1, 14, -10, tp(lang, 'da_caixa', { l: Math.round(L / 10), a: Math.round(H / 10), p: Math.round(P / 10) }));
+  d.chamada(xf - P / 2, base + H * 0.1, -14.9, -25, tp(lang, 'da_caixa', { l: Math.round(L / 10), a: Math.round(H / 10), p: Math.round(P / 10) }), { alinhar: 'd', fundo: PAPEL });
   d.texto(x0 + parede / 2 + 100, -440, tp(lang, 'dp_corte'), { alinhar: 'c' });
 
   d.notas([tp(lang, 'da_nota1'), tp(lang, 'da_nota2'), tp(lang, 'da_nota3', { dn }), tp(lang, 'dp_conferir')]);

@@ -1,5 +1,6 @@
 import {
   atualizarBarramentoQuadro,
+  barraLivreDasPecas,
   barramentoPadraoNoLado,
   barramentosDoQuadro,
   comprimentoDoBarramentoMm,
@@ -34,6 +35,7 @@ function encontrarPosicaoLivreBarramento(
   c: Component,
   base: BarramentoQuadro,
   atuais: readonly BarramentoQuadro[],
+  aceitar: (cand: BarramentoQuadro) => boolean = () => true,
 ): BarramentoQuadro | null {
   const dim = dimensoesBasicasDoQuadro(store.project, c);
   const trilhos = trilhosDoQuadro(store.project, c);
@@ -42,7 +44,7 @@ function encontrarPosicaoLivreBarramento(
   const testar = (cand: BarramentoQuadro): BarramentoQuadro | null => {
     if (!Number.isFinite(cand.xMm ?? 0) || !Number.isFinite(cand.zMm ?? 0)) return null;
     const r = podePosicionarBarramento(store.project, { ...c, barramentosQuadro: [...atuais, cand] }, cand, trilhos);
-    return r.ok ? cand : null;
+    return r.ok && aceitar(cand) ? cand : null;
   };
   const lado = base.lado ?? 'base';
   if (base.montagem === 'trilho') {
@@ -118,7 +120,9 @@ export function adicionarBarramentoDoQuadro(
     const id = proximoIdBarramentoQuadro([...atuais.map((b) => b.id)]);
     const dim = dimensoesBasicasDoQuadro(store.project, c);
     const base = barramentoPadraoNoLado({ L: dim.L, A: dim.A }, funcao, id, lado);
-    const escolhido = encontrarPosicaoLivreBarramento(store, c, base, atuais);
+    // Primeiro fora das fileiras; sem lugar, ao menos sem ficar por cima de uma peça montada.
+    const procurar = (reservarTrilhos: boolean) => encontrarPosicaoLivreBarramento(store, c, base, atuais, (cand) => barraLivreDasPecas(store.project, c, cand, reservarTrilhos));
+    const escolhido = procurar(true) ?? procurar(false);
     if (!escolhido) throw new Error('Não há espaço livre na caixa para o barramento; redimensione os trilhos, ajuste os barramentos ou aumente o quadro.');
     store.exec({ type: 'setBarramentosQuadro', quadroId, barramentos: [...atuais, escolhido] });
     return escolhido;

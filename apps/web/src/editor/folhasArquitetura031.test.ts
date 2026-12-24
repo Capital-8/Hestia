@@ -166,6 +166,36 @@ describe('folhas de arquitetura A-00 a A-08 (revisão)', () => {
     }
   });
 
+  it('A-03: o círculo de cada etiqueta de porta e janela fica a 0,5 mm do nome dos ambientes e das cotas', () => {
+    const { sheet, list } = doDesenho('A-03');
+    const textos = textosForaDoCarimbo(sheet, list);
+    const nomes = new Set(Object.values(p.elements).flatMap((e) => (e.kind === 'room' ? [e.name] : [])));
+    const alvos = textos.filter((t) => nomes.has(t.text) || /^\d+,\d{2}$/.test(t.text));
+    expect(alvos.some((t) => nomes.has(t.text))).toBe(true);
+    const encostados: string[] = [];
+    let circulos = 0;
+    for (const tag of textos.filter((t) => /^[PJ]\d+$/.test(t.text))) {
+      // O contorno da etiqueta: o traço fechado de muitos lados centrado no texto dela.
+      const aro = list.groups
+        .flatMap((g) => g.paths)
+        .map((pa) => {
+          const xs = pa.pts.map((q) => q.x);
+          const ys = pa.pts.map((q) => q.y);
+          return { n: pa.pts.length, c: { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }, r: (Math.max(...xs) - Math.min(...xs)) / 2 };
+        })
+        .find((o) => o.n >= 12 && o.r < 6 && Math.hypot(o.c.x - tag.at.x, o.c.y - tag.at.y) < 1.5);
+      if (!aro) continue;
+      circulos++;
+      for (const t of alvos) {
+        const b = textBox(t);
+        const d = Math.hypot(Math.max(b.x0 - aro.c.x, 0, aro.c.x - b.x1), Math.max(b.y0 - aro.c.y, 0, aro.c.y - b.y1));
+        if (d < aro.r + 0.5) encostados.push(`${tag.text} x ${t.text} (${(d - aro.r).toFixed(2)} mm)`);
+      }
+    }
+    expect(circulos).toBeGreaterThan(10);
+    expect(encostados).toEqual([]);
+  });
+
   it('A-00 a A-08: margem de encadernação de 25 mm e textos afastados da borda', () => {
     for (const numero of ['A-00', 'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07', 'A-08']) {
       const { sheet, list } = doDesenho(numero);
@@ -196,8 +226,9 @@ describe('folhas de arquitetura A-00 a A-08 (revisão)', () => {
     const { list } = doDesenho('A-02');
     const g = list.groups[0]!;
     const hachuras = g.paths.filter((p) => p.role === 'hatch');
-    // 933 depois de a laje de concreto deixar de ter padrão de superfície na planta.
-    expect(hachuras.length).toBe(933);
+    // 1311 depois de a laje de concreto deixar de ter padrão de superfície e as réguas passarem a ter as juntas verticais.
+    // 1334 com a paginação recortada nos móveis e textos: uma linha interrompida vira dois trechos.
+    expect(hachuras.length).toBe(1334);
     // A folha desenha a superfície dos pisos do exemplo com o padrão de material e a espessura de papel da escala.
     const plano = planOf(p, 'lv_0');
     const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);

@@ -9,13 +9,20 @@
  */
 
 const PRECISAO = 1e4;
+/** Até este ângulo, faces com as mesmas normais nos vértices são facetas de uma superfície curva (8 lados = 45°). */
+const COS_CURVA = Math.cos((Math.PI / 180) * 46);
 
 /**
  * Arestas (pares de pontos, `x y z x y z ...`) da malha. `posicoes` são `x y z` por vértice; `indices` (opcional) lista os triângulos, e sem eles
  * cada três vértices seguidos são um triângulo. `limiarGraus`: a aresta só sai se o ângulo entre as faces passa disso.
  */
-export function arestasPorAngulo(posicoes: ArrayLike<number>, indices: ArrayLike<number> | null, limiarGraus: number): number[] {
+export function arestasPorAngulo(posicoes: ArrayLike<number>, indices: ArrayLike<number> | null, limiarGraus: number, normaisVertice?: ArrayLike<number>): number[] {
   const limiarDot = Math.cos((Math.PI / 180) * limiarGraus);
+  /** Os dois vértices têm a mesma normal de sombreado: a superfície passa lisa por eles. */
+  const lisos = (u: number, v: number): boolean => {
+    const n = normaisVertice!;
+    return n[3 * u]! * n[3 * v]! + n[3 * u + 1]! * n[3 * v + 1]! + n[3 * u + 2]! * n[3 * v + 2]! > 0.999;
+  };
   const nIndices = indices ? indices.length : Math.floor(posicoes.length / 3);
   const nTri = Math.floor(nIndices / 3);
   // Posições como no buffer do three (Float32): o hash e o resultado partem dos mesmos valores.
@@ -118,7 +125,10 @@ export function arestasPorAngulo(posicoes: ArrayLike<number>, indices: ArrayLike
       const par = achar(h1, h0);
       if (par >= 0 && vivo[par]) {
         // Aresta irmã: sai se as faces passam do limiar; em qualquer caso, a irmã deixa de valer.
-        if (nx * normais[3 * par]! + ny * normais[3 * par + 1]! + nz * normais[3 * par + 2]! <= limiarDot) {
+        const cos = nx * normais[3 * par]! + ny * normais[3 * par + 1]! + nz * normais[3 * par + 2]!;
+        // A irmã corre no sentido contrário: o começo desta casa com o fim dela.
+        const curva = normaisVertice !== undefined && cos >= COS_CURVA && lisos(v0, idx1[par]!) && lisos(v1, idx0[par]!);
+        if (cos <= limiarDot && !curva) {
           empurrar(v0);
           empurrar(v1);
         }

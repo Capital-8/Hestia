@@ -64,7 +64,7 @@ export function desenharPlacasAltura(v: Record<string, number>, lang: Lang, d: D
   // cotas da vista frontal
   d.cotaH(0, pw, -250, { yObj0: 0, yObj1: 0 });
   d.cotaH(sx, sx + sw, baseSinal + sh + 200, { yObj0: baseSinal + sh, yObj1: baseSinal + sh });
-  d.chamada(pw / 2, baseSinal + sh, 8, 10, tp(lang, 'dp_placa'));
+  d.chamada(sx, baseSinal + sh, -8, 12, tp(lang, 'dp_placa'));
   d.chamada(lx, lum + lh, -4, 9, tp(lang, 'dp_luminaria'), { alinhar: 'd' });
   d.chamada(-bat, ph * 0.62, -6, 6, tp(lang, 'dp_porta'), { alinhar: 'd' });
   d.texto(pw / 2, -560, tp(lang, 'dp_vista'), { alinhar: 'c', tamanho: TEXTO });
@@ -91,7 +91,10 @@ export function desenharPlacasAltura(v: Record<string, number>, lang: Lang, d: D
   d.cotaV(0, ph, xc, { xObj0: cx - 350, xObj1: cx - 350 });
   d.cotaV(ph, baseSinal, xc, { xObj1: cx - espPlaca });
   d.cotaV(baseSinal, baseSinal + sh, xc, { xObj1: cx - espPlaca });
-  d.cotaV(0, lum, xc - 520, { xObj0: cx - 110, xObj1: cx - 110 });
+  d.cotaV(0, lum, xc - 520, { xObj0: cx - 110 });
+  // Extensão na base do bloco, interrompida onde fica o texto da cota de 16 cm.
+  d.linha(xc - 520, lum, xc - 220, lum, { w: TRACO_FINO });
+  d.linha(xc + 40, lum, cx - 110, lum, { w: TRACO_FINO });
   d.cotaV(0, pd, cx + larg + 330, { lado: 1, xObj0: cx + larg, xObj1: cx + larg });
   d.chamada(cx + espParede / 2, ph + (pd - ph) / 2, 12, -3, tp(lang, 'dp_verga'));
   d.chamada(cx + 400, pd + laje / 2, 8, 7, tp(lang, 'dp_laje'));

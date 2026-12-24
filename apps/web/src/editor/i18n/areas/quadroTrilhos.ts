@@ -1,10 +1,8 @@
 /* eslint-disable max-lines -- textos do interior configurável do quadro (ficha elet-quadro-trilhos) nos sete idiomas. */
 
 export const PT_QUADRO_TRILHOS = {
-  qx_tipo_ESPACADOR: 'Espaçador',
-  qx_tipo_TAMPA: 'Tampa de fechamento',
-  qx_cat_espacador: 'Espaçador de vão',
-  qx_cat_tampa: 'Tampa de fechamento',
+  qx_tipo_ESPACADOR: 'Tampa cega',
+  qx_tipo_TAMPA: 'Tampa cega',
   qtr_trilhos: 'Trilhos',
   qtr_sem_trilhos: 'Nenhum trilho configurado.',
   qtr_trilho: 'Trilho {n}',
@@ -30,6 +28,7 @@ export const PT_QUADRO_TRILHOS = {
   qtr_pente_comprimento: 'Comprimento do pente (módulos)',
   qtr_posicao: 'Trilho / posição',
   qtr_slot: 'Posição (módulos)',
+  qtr_modulos_trilho: 'Módulos: {n}',
   qtr_mover_trilho: 'Mover para outro trilho',
   qtr_empurrar: 'Empurrar vizinhos',
   qtr_compactar: 'Compactar trilho',
@@ -104,10 +103,8 @@ export const PT_QUADRO_TRILHOS = {
 type D = Record<keyof typeof PT_QUADRO_TRILHOS, string>;
 
 export const EN_QUADRO_TRILHOS: D = {
-  qx_tipo_ESPACADOR: 'Spacer',
-  qx_tipo_TAMPA: 'Closing cover',
-  qx_cat_espacador: 'Gap spacer',
-  qx_cat_tampa: 'Closing cover',
+  qx_tipo_ESPACADOR: 'Blank cover',
+  qx_tipo_TAMPA: 'Blank cover',
   qtr_trilhos: 'Rails',
   qtr_sem_trilhos: 'No configured rail.',
   qtr_trilho: 'Rail {n}',
@@ -133,6 +130,7 @@ export const EN_QUADRO_TRILHOS: D = {
   qtr_pente_comprimento: 'Comb length (modules)',
   qtr_posicao: 'Rail / position',
   qtr_slot: 'Position (modules)',
+  qtr_modulos_trilho: 'Modules: {n}',
   qtr_mover_trilho: 'Move to another rail',
   qtr_empurrar: 'Push neighbors',
   qtr_compactar: 'Compact rail',
@@ -205,10 +203,8 @@ export const EN_QUADRO_TRILHOS: D = {
 };
 
 export const ES_QUADRO_TRILHOS: D = {
-  qx_tipo_ESPACADOR: 'Separador',
-  qx_tipo_TAMPA: 'Tapa de cierre',
-  qx_cat_espacador: 'Separador de hueco',
-  qx_cat_tampa: 'Tapa de cierre',
+  qx_tipo_ESPACADOR: 'Tapa ciega',
+  qx_tipo_TAMPA: 'Tapa ciega',
   qtr_trilhos: 'Rieles',
   qtr_sem_trilhos: 'Ningún riel configurado.',
   qtr_trilho: 'Riel {n}',
@@ -234,6 +230,7 @@ export const ES_QUADRO_TRILHOS: D = {
   qtr_pente_comprimento: 'Longitud del peine (módulos)',
   qtr_posicao: 'Riel / posición',
   qtr_slot: 'Posición (módulos)',
+  qtr_modulos_trilho: 'Módulos: {n}',
   qtr_mover_trilho: 'Mover a otro riel',
   qtr_empurrar: 'Empujar vecinos',
   qtr_compactar: 'Compactar riel',
@@ -306,10 +303,8 @@ export const ES_QUADRO_TRILHOS: D = {
 };
 
 export const DE_QUADRO_TRILHOS: D = {
-  qx_tipo_ESPACADOR: 'Abstandhalter',
-  qx_tipo_TAMPA: 'Abdeckung',
-  qx_cat_espacador: 'Spalt-Abstandhalter',
-  qx_cat_tampa: 'Abschlussabdeckung',
+  qx_tipo_ESPACADOR: 'Blindabdeckung',
+  qx_tipo_TAMPA: 'Blindabdeckung',
   qtr_trilhos: 'Schienen',
   qtr_sem_trilhos: 'Keine konfigurierte Schiene.',
   qtr_trilho: 'Schiene {n}',
@@ -335,6 +330,7 @@ export const DE_QUADRO_TRILHOS: D = {
   qtr_pente_comprimento: 'Kamm-Länge (Module)',
   qtr_posicao: 'Schiene / Position',
   qtr_slot: 'Position (Module)',
+  qtr_modulos_trilho: 'Module: {n}',
   qtr_mover_trilho: 'Auf andere Schiene verschieben',
   qtr_empurrar: 'Nachbarn schieben',
   qtr_compactar: 'Schiene verdichten',
@@ -407,10 +403,8 @@ export const DE_QUADRO_TRILHOS: D = {
 };
 
 export const FR_QUADRO_TRILHOS: D = {
-  qx_tipo_ESPACADOR: 'Espaceur',
-  qx_tipo_TAMPA: 'Cache de fermeture',
-  qx_cat_espacador: 'Espaceur de jeu',
-  qx_cat_tampa: 'Cache de fermeture',
+  qx_tipo_ESPACADOR: 'Cache aveugle',
+  qx_tipo_TAMPA: 'Cache aveugle',
   qtr_trilhos: 'Rails',
   qtr_sem_trilhos: 'Aucun rail configuré.',
   qtr_trilho: 'Rail {n}',
@@ -436,6 +430,7 @@ export const FR_QUADRO_TRILHOS: D = {
   qtr_pente_comprimento: 'Longueur du peigne (modules)',
   qtr_posicao: 'Rail / position',
   qtr_slot: 'Position (modules)',
+  qtr_modulos_trilho: 'Modules : {n}',
   qtr_mover_trilho: 'Déplacer vers un autre rail',
   qtr_empurrar: 'Pousser les voisins',
   qtr_compactar: 'Compacter le rail',
@@ -508,10 +503,8 @@ export const FR_QUADRO_TRILHOS: D = {
 };
 
 export const IT_QUADRO_TRILHOS: D = {
-  qx_tipo_ESPACADOR: 'Distanziatore',
-  qx_tipo_TAMPA: 'Coperchio di chiusura',
-  qx_cat_espacador: 'Distanziatore per vano',
-  qx_cat_tampa: 'Coperchio di chiusura',
+  qx_tipo_ESPACADOR: 'Tappo cieco',
+  qx_tipo_TAMPA: 'Tappo cieco',
   qtr_trilhos: 'Guide',
   qtr_sem_trilhos: 'Nessuna guida configurata.',
   qtr_trilho: 'Guida {n}',
@@ -537,6 +530,7 @@ export const IT_QUADRO_TRILHOS: D = {
   qtr_pente_comprimento: 'Lunghezza pettine (moduli)',
   qtr_posicao: 'Guida / posizione',
   qtr_slot: 'Posizione (moduli)',
+  qtr_modulos_trilho: 'Moduli: {n}',
   qtr_mover_trilho: 'Sposta in un’altra guida',
   qtr_empurrar: 'Spingi i vicini',
   qtr_compactar: 'Compatta guida',
@@ -609,10 +603,8 @@ export const IT_QUADRO_TRILHOS: D = {
 };
 
 export const PL_QUADRO_TRILHOS: D = {
-  qx_tipo_ESPACADOR: 'Dystans',
-  qx_tipo_TAMPA: 'Zaślepka zamykająca',
-  qx_cat_espacador: 'Dystans szczeliny',
-  qx_cat_tampa: 'Zaślepka zamykająca',
+  qx_tipo_ESPACADOR: 'Zaślepka',
+  qx_tipo_TAMPA: 'Zaślepka',
   qtr_trilhos: 'Szyny',
   qtr_sem_trilhos: 'Brak skonfigurowanej szyny.',
   qtr_trilho: 'Szyna {n}',
@@ -638,6 +630,7 @@ export const PL_QUADRO_TRILHOS: D = {
   qtr_pente_comprimento: 'Długość listwy (moduły)',
   qtr_posicao: 'Szyna / pozycja',
   qtr_slot: 'Pozycja (moduły)',
+  qtr_modulos_trilho: 'Moduły: {n}',
   qtr_mover_trilho: 'Przenieś na inną szynę',
   qtr_empurrar: 'Popchnij sąsiadów',
   qtr_compactar: 'Zwarta szyna',

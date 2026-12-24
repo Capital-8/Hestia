@@ -11,7 +11,9 @@ import {
 } from '@hestia/model';
 import { editor } from '../editor/controller.ts';
 import { I18N, useI18n } from '../editor/i18n.ts';
-import { ComponentePropriedadesQuadro } from './ComponentePropriedadesQuadro.tsx';
+import { JanelaMontarQuadro } from './quadroJanela/JanelaMontarQuadro.tsx';
+import { PainelSelecionado } from './quadroJanela/PainelSelecionado.tsx';
+import { montarEsquema } from './quadroJanela/esquema.ts';
 
 /*
  * Painel "Montagem" com o catálogo ampliado (ficha elet-disjuntores-potencia): ícone/nome dos itens novos, corrente
@@ -39,19 +41,25 @@ function projetoCom(): { familia: Familia; componente: Component } {
   return { familia, componente };
 }
 
-describe('painel Montagem com catálogo de potência', () => {
-  it('mostra itens novos, campos editáveis, símbolo 2D e regra desativável sem estilo solto', () => {
+describe('janela Montar quadro com peças de potência', () => {
+  it('mostra itens novos, campos editáveis, desenho por tipo e regra desativável sem estilo solto', () => {
     useI18n.setState({ lang: 'pt' });
-    const { familia, componente } = projetoCom();
-    const html = renderToStaticMarkup(createElement(ComponentePropriedadesQuadro, { familia, components: [componente] }));
+    const { componente } = projetoCom();
+    const projeto = editor.store.project;
+    const nada = (): void => undefined;
+    const janela = renderToStaticMarkup(createElement(JanelaMontarQuadro, { quadroId: 'qd', onFechar: nada, etapaInicial: 'protecoes' }));
+    const campos = MODULOS.map((m) => renderToStaticMarkup(createElement(PainelSelecionado, {
+      store: editor.store, projeto, componente, esquema: montarEsquema(projeto, componente), selecao: { tipo: 'modulo' as const, id: m.id },
+      dimensionamento: {}, onSelecionar: nada, onErro: nada,
+    }))).join('');
+    const html = janela + campos;
     for (const texto of [
-      'Disjuntor 4P (3F+N)', 'Disjuntor 1P+N', 'Disjuntor DIN 80–125 A', 'Disjuntor caixa moldada', 'Guarda-motor',
-      'Fusível seccionador 10×38', 'Fusível seccionador 14×51', 'Medidor de energia', 'Temporizador', 'Sinaleiro luminoso',
-      'Voltímetro', 'Amperímetro', 'Relé de falta de fase', 'Borne de passagem',
+      'Disjuntor 4P', 'Disjuntor 1P+N', 'Disjuntor de trilho alto', 'Caixa moldada', 'Guarda-motor',
+      'Fusível 10x38', 'Fusível 14x51', 'Medidor de energia', 'Temporizador', 'Sinaleiro',
+      'Voltímetro', 'Amperímetro', 'Relé falta de fase', 'Borne de passagem',
       'Capacidade de interrupção (kA)', 'Tamanho da carcaça', 'Dimensões da caixa moldada (mm)',
       'Posição de potência na placa de montagem (mm)', 'Usar caixa moldada como geral acima de 125 A',
-      'data-tipo="CAIXA_MOLDADA"', 'data-tipo="SINALIZADOR"', 'data-tipo="BORNE_PASSAGEM"',
-      'qm-ccb-alavanca', 'qm-lente qm-cor-amarelo', 'qm-borne-canal qm-cor-terra',
+      'data-tipo="CAIXA_MOLDADA"', 'data-tipo="SINALIZADOR"', 'data-tipo="BORNE_PASSAGEM"', 'qmj-lente-amarelo',
     ]) {
       expect(html, texto).toContain(texto);
     }

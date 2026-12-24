@@ -220,6 +220,8 @@ describe('escalas por peça, grupo e prancha', () => {
 
   it('na prancha, o campo de escala muda o desenho e o quadro mantendo o centro; opção aplica a todos do mesmo tipo; desfazer é um passo', () => {
     const s = projeto();
+    // Duas seções diferentes (uma barra só no meio do vão): a viga de seção constante tem um corte apenas.
+    s.exec({ type: 'upsertBeamType', beamType: { ...s.project.beamTypes!['bt_conc_15x40']!, armadura: [long(10, 2), { ...long(16, 2), inicioParcial: 0.3, fimParcial: 0.7 }, estribo()] } });
     const r = colocarDetalheNaPrancha(s, 'v1');
     const sheetId = r.sheetId;
     const sheet0 = sheetOf(s.project, sheetId)!;

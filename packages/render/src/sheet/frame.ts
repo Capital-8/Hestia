@@ -1,10 +1,10 @@
 import type { Id, Project, Sheet, SheetViewport, SheetViewSource } from '@hestia/model';
-import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo, kindDoSeletorDetalheArmadura, partesDoDetalheArmadura, estiloDetalhamentoDaPrancha, textoEscalaDetalhamento } from '@hestia/model';
+import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo, kindDoSeletorDetalheArmadura, partesDoDetalheArmadura, estiloDetalhamentoDaPrancha, textoEscalaDetalhamento, viewportsForaDoSelo } from '@hestia/model';
 import { nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './armaduraDetail.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
 import { stampParts } from './stamp.ts';
-import { legendaSoDePlacas, tituloLegendaMep } from './mepTables.ts';
+import { tituloLegendaMep } from './mepTables.ts';
 import { nomeDoDetalhePreventivo, tp } from './preventivo/textos.ts';
 
 /** Altura das linhas do carimbo e largura da caixa (mm de papel). */
@@ -91,7 +91,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
     return part ? `${nome} · ${nomeDaParteDetalheArmadura(lang, part)}` : nome;
   }
   if (view.kind === 'sheetList') return translate(lang, 'rn_sheet_drawing_list');
-  if (view.kind === 'mepLegend') return view.part !== undefined ? tituloLegendaMep(p, view, lang) : translate(lang, legendaSoDePlacas(p, view.levelId, view.planId) ? 'rn_sheet_legend_plates' : 'rn_sheet_legend_electrical');
+  if (view.kind === 'mepLegend') return tituloLegendaMep(p, view, lang);
   if (view.kind === 'loadSchedule') return translate(lang, 'rn_sheet_load_schedule');
   if (view.kind === 'mepTable') return translate(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : view.table === 'incendio' ? 'rn_sheet_fire_table' : 'rn_sheet_plate_table');
   if (view.kind === 'preventivoTable') return tituloQuadroEspecificacao(view.equipamento, lang);
@@ -143,7 +143,7 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
   const out = emptyParts();
   const box = sheetInnerBox(s);
   out.paths.push({ pts: rectPts(box.x0, box.y0, box.x1, box.y1), closed: true, widthMm: FRAME_MM, color: paperInk });
-  for (const [viewIndex, v] of s.viewports.entries()) {
+  for (const [viewIndex, v] of viewportsForaDoSelo(p, s).entries()) {
     // Moldura e legenda são opcionais por vista (Revit: *Crop Region* e *View Title*).
     if (viewportFrameVisible(v)) {
       out.paths.push({ pts: rectPts(v.at.x, v.at.y, v.at.x + v.size.w, v.at.y + v.size.h), closed: true, widthMm: VIEW_MM, color: paperInk });
@@ -155,7 +155,17 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     const label = resolveViewportLabel(v, s, p, viewportNumberText(p, v, viewIndex));
     if (!label.show) continue;
     const name = captionOf(p, v.view, v, lang);
-    const yBase = v.at.y - 3.5;
+    const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'preventivoTable' || v.view.kind === 'preventivoNotes' || v.view.kind === 'tabelaDimensionamentoHidraulico' || v.view.kind === 'scheduleTable' || v.view.kind === 'sheetList' || v.view.kind === 'unifilar' || v.view.kind === 'esquemaQuadro';
+    const detalhe = estiloDetalhamentoDaPrancha(s, v).ativo;
+    const escalaAbaixo = label.showScale && label.scalePosition !== 'beside';
+    const alturaAbaixo = (label.rule ? RULE_DROP_MM : 0) + (escalaAbaixo ? SCALE_LINE_GAP_MM + label.scaleSizeMm : 0);
+    const margem = 0.5;
+    let yBase = v.at.y - 3.5;
+    // Legenda abaixo da vista; se não couber dentro da moldura, vai para cima da vista (nunca sai do quadro).
+    if (yBase - alturaAbaixo < box.y0 + margem) {
+      const acima = v.at.y + v.size.h + 1.5 + alturaAbaixo;
+      yBase = acima + label.nameSizeMm <= box.y1 - margem ? acima : box.y0 + margem + alturaAbaixo;
+    }
     let xName = v.at.x;
     if (label.showNumber && label.number) {
       out.texts.push({ at: { x: v.at.x, y: yBase }, text: label.number, sizeMm: label.numberSizeMm, rotation: 0, center: false, color: paperInk });
@@ -168,8 +178,6 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
       const w = Math.min(v.size.w, Math.max(20, v.size.w / 2));
       out.paths.push({ pts: [{ x: xName, y: yRule }, { x: xName + w, y: yRule }], closed: false, widthMm: VIEW_MM, color: paperInk });
     }
-    const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'preventivoTable' || v.view.kind === 'preventivoNotes' || v.view.kind === 'tabelaDimensionamentoHidraulico' || v.view.kind === 'scheduleTable' || v.view.kind === 'sheetList' || v.view.kind === 'unifilar' || v.view.kind === 'esquemaQuadro';
-    const detalhe = estiloDetalhamentoDaPrancha(s, v).ativo;
     if (label.showScale) {
       if (label.scalePosition === 'beside') {
         const xScale = xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BESIDE_GAP_MM;

@@ -21,9 +21,9 @@ describe('prancha em Node desenha o terreno cortado no corte (D-11)', () => {
     s.exec({ type: 'addSheet', sheet });
     const list = buildSheetDrawList(s.project, 'sh1')!;
     const grupoCorte = list.groups[0]!;
-    // O solo cortado do T2 vira preenchimento (com hachura de terra) e contorno fechado no corte; sem o kernel não haveria fill.
+    // O solo cortado do T2 vira faixa com hachura de terra e a linha do terreno aberta (sem a base); sem o kernel não haveria fill.
     expect(grupoCorte.fills.length).toBeGreaterThan(0);
     expect(grupoCorte.fills.some((f) => f.polygons.some((poly) => poly[0]!.length >= 4))).toBe(true);
-    expect(grupoCorte.paths.some((p) => p.closed && p.pts.length >= 4)).toBe(true);
+    expect(grupoCorte.paths.some((p) => !p.closed && p.pts.length >= 2)).toBe(true);
   });
 });

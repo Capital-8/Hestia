@@ -114,7 +114,7 @@ export function TempDimsOverlay(): ReactElement | null {
   const { t, lang } = useT();
   const ctx = useDimContext();
   const selDims = useSelectionDims();
-  const tick = useUi((s) => s.previewTick);
+  const tick = useUi((s) => (s.view !== '3d' && (s.selection.length > 0 || s.tool !== 'select' || s.dimEditId !== null) ? s.previewTick : 0));
   const tool = useUi((s) => s.tool);
   const view = useUi((s) => s.view);
   const cursor = useUi((s) => s.cursor);

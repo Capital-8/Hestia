@@ -100,6 +100,15 @@ export function marcasDeExibicao(project: Project): ReadonlyMap<Id, string> {
     maximos.set(k, n);
     mapa.set(e.id, marca);
   }
+  // Escada sem marca própria: E1, E2…, pulando as marcas já dadas a outras peças (a estaca também usa E).
+  const tomadas = new Set(mapa.values());
+  let numeroEscada = 0;
+  for (const e of escadas) {
+    if (mapa.has(e.id)) continue;
+    do numeroEscada += 1;
+    while (tomadas.has(`E${numeroEscada}`));
+    mapa.set(e.id, `E${numeroEscada}`);
+  }
   CACHE.set(project.elements, mapa);
   return mapa;
 }

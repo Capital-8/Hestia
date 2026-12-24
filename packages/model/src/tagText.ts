@@ -33,6 +33,22 @@ function rotuloCurtoMep(p: Project, e: { familyId?: string; values?: Record<stri
   return partes.length > 0 ? partes.join(' ') : null;
 }
 
+/** Trecho de tubo mais curto que isto (mm) não leva etiqueta automática: é pedaço entre peças. */
+const TRECHO_SEM_ETIQUETA_MM = 300;
+
+/**
+ * A etiqueta automática desta peça informa algo? Numa rede, só o trecho (sistema e DN) e a redução (mudança de DN) informam;
+ * joelho, tê, junção, luva e tampão repetem o DN do tubo ao lado. A etiqueta manual continua valendo em qualquer peça.
+ */
+export function etiquetaAutomaticaInforma(p: Project, e: { familyId?: string; values?: Record<string, unknown> }): boolean {
+  const fam = e.familyId ? p.componentFamilies?.[e.familyId] : undefined;
+  if (!fam) return true;
+  if (fam.categoria === 'conexao_tubo') return /reducao|redução|bucha/i.test(`${fam.id} ${fam.nome ?? ''}`);
+  if (fam.categoria !== 'tubulacao') return true;
+  const L = e.values?.L;
+  return typeof L !== 'number' || L >= TRECHO_SEM_ETIQUETA_MM;
+}
+
 /** Valores dos parâmetros de um elemento, já formatados: a matéria-prima do modelo de rótulo da família. */
 export function elementTagValues(p: Project, hostId: Id, withUnit = false): Partial<Record<TagToken, string>> {
   const e = p.elements[hostId];

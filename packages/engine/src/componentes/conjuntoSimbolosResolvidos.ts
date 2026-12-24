@@ -1,5 +1,5 @@
 import type { Component, DesenhoSimbolo, Familia, PrimitivoDesenhoSimbolo, Project, Valor } from '@hestia/model';
-import { desenhoDaFamilia, linhasDeHachura, varianteDeTipo, varianteDoConjunto, type ConjuntoSimbolos } from '@hestia/model';
+import { ID_QUADRO_ELETRICO, desenhoDaFamilia, linhasDeHachura, varianteDeTipo, varianteDoConjunto, type ConjuntoSimbolos } from '@hestia/model';
 import type { EstiloPrimitivoResolvido, PrimitivoResolvido, SimboloResolvido } from './corposTipos.ts';
 import { resolverComponente } from './instancia.ts';
 import { resolverFamilia } from './resolver.ts';
@@ -236,7 +236,15 @@ function dimensoesDaFamilia(p: Partial<Pick<Project, 'componentFamilies'>>, fami
     const v = tipo?.valores[id] ?? familia.parametros.find((q) => q.id === id)?.padrao;
     return typeof v === 'number' && Number.isFinite(v) ? v : 0;
   };
-  return { L: valor('L'), P: valor('P') };
+  return { L: valor('L'), P: profundidadeDaAncora(familiaId, valor('P')) };
+}
+
+/**
+ * O quadro de distribuição tem a face da parede em y=0 e a caixa entra na parede: o símbolo se apoia na face, com o
+ * retângulo para o ambiente e a linha de embutir para o lado da parede, qualquer que seja a profundidade da caixa.
+ */
+function profundidadeDaAncora(familiaId: string, P: number): number {
+  return familiaId === ID_QUADRO_ELETRICO ? 0 : P;
 }
 
 function resolverDesenho(
@@ -284,6 +292,9 @@ export function simboloAtivoParaLegenda(
   return simboloDeLegendaDaFamilia(p, familiaId);
 }
 
+const varianteDoQuadro = (uso: string | undefined, sobrepor: boolean): string | undefined =>
+  uso === 'geral' ? (sobrepor ? 'geral-sobrepor' : 'geral') : sobrepor ? 'sobrepor' : undefined;
+
 /** Símbolos do componente já com o conjunto ativo aplicado (planta). `null` = usar `resolverComponente`. */
 export function simbolosDoComponenteNoConjunto(p: Project, c: Component, conjunto: ConjuntoSimbolos, escalaVista?: number): SimboloResolvido[] | null {
   let env: Record<string, Valor> | undefined;
@@ -302,12 +313,13 @@ export function simbolosDoComponenteNoConjunto(p: Project, c: Component, conjunt
   });
   const variante = varianteRegra
     ?? varianteAltura
+    ?? (c.familyId === ID_QUADRO_ELETRICO ? varianteDoQuadro(p.quadrosEletricos?.[c.id]?.uso, pegarEnv().montagem === 'sobrepor') : undefined)
     ?? varianteDeTipo(c.familyId, c.typeId ?? p.componentFamilies?.[c.familyId]?.tipoPadrao);
   const d = desenhoDaFamilia(p, conjunto.id, c.familyId, variante);
   if (!d) return null;
   const fator = fatorDoConjunto(conjunto, escalaVista);
   const dimensoes = d.ancora
-    ? { L: numeroFin(valorNumerico(pegarEnv(), 'L')), P: numeroFin(valorNumerico(pegarEnv(), 'P')) }
+    ? { L: numeroFin(valorNumerico(pegarEnv(), 'L')), P: profundidadeDaAncora(c.familyId, numeroFin(valorNumerico(pegarEnv(), 'P'))) }
     : undefined;
   return resolverDesenho(d, fator, dimensoes);
 }

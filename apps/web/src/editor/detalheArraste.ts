@@ -4,7 +4,7 @@
  * já está numa prancha não é repetido; soltar grava um único passo de desfazer.
  */
 import { isSlab, newViewportId, projectSheets, sheetInnerBox, type Id, type Project, type ProjectStore, type Sheet, type SheetSize, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { detalharArmacaoDoNivel, detalharResumo, gruposDePecasIguais, scheduleTableSizeMm, tamanhoDaVista, type Lang, type VistaDistribuivel } from '@hestia/render';
+import { detalharArmacaoDoNivel, detalharResumo, gruposDePecasIguais, scheduleTableSizeMm, tamanhoDaVista, type Lang, type VistaDistribuivel, viewportModelPointOfView } from '@hestia/render';
 import { t } from './i18n.ts';
 import { lerVirtual } from './detalhamentoVirtual.ts';
 import { distribuirVistasDaPrancha, vistaDeTabelaDistribuivel } from './distribuicaoVistasPrancha.ts';
@@ -92,7 +92,9 @@ function itensDoArraste(project: Project, id: Id, lang: Lang): Itens {
 
 /** Arranja as vistas num bloco que caiba na área útil (w x h). */
 function arranjar(itens: readonly VistaDeComposicao[], w: number, h: number): PreparoDeArraste {
-  const vistas: VistaDistribuivel[] = itens.map((i) => i.vista);
+  // O bloco arrastado é compacto: a coluna de tabelas à direita é regra da folha gerada e, aqui, esticaria o bloco
+  // até a largura toda da área útil.
+  const vistas: VistaDistribuivel[] = itens.map((i) => (i.vista.tipo === 'tabela' ? { ...i.vista, tipo: 'outra' } : i.vista));
   const fontes = new Map(itens.map((i) => [i.vista.id, i.view]));
   let melhor: { nota: number; bloco: PreparoDeArraste } | null = null;
   for (const largura of LARGURAS_MM) {
@@ -162,6 +164,7 @@ export function soltarDetalhe(store: ProjectStore, sheetId: Id, bloco: Extract<P
     at: { x: at.x + v.x, y: at.y + v.y },
     size: { w: v.w, h: v.h },
     scale: v.escala,
+    anchorModel: viewportModelPointOfView(store.project, v.view, v.escala),
     // O desenho do detalhamento e o quadro já têm o próprio título: sem moldura e sem legenda repetida.
     ...(v.view.kind === 'armaduraDetail' ? { frame: false } : { label: { show: false } }),
   }));
