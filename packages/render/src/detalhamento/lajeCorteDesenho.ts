@@ -1,4 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
+import { faixaEstrutural, isSlab, levelElevation, slabRiseAt } from '@hestia/model';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
 import { Pincel, caixasSeCruzam, type CaixaTextoMm } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -133,6 +134,90 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u'): DesenhoDe
           for (let i = 0; i + 1 < r.length; i++) obstaculos.push({ a: r[i]!, b: r[i + 1]!, item: 'ruptura' });
         }
       }
+    }
+  }
+
+  // Laje vizinha que a barra atravessa: o trecho dela aparece no seu nível até um pouco além da barra, com ruptura.
+  let barMin = Infinity;
+  let barMax = -Infinity;
+  for (const item of itens) {
+    for (const b of item.barras) {
+      for (const q of b.perfil ?? b.pontos) {
+        if (q.x < barMin) barMin = q.x;
+        if (q.x > barMax) barMax = q.x;
+      }
+    }
+  }
+  const Wplano = plano.max - plano.min;
+  const lateral = (poly: readonly Vec2[], eixo: 'u' | 'v', pos: number): [number, number] | null => {
+    const vals: number[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      const ca = eixo === 'u' ? a.y : a.x;
+      const cb = eixo === 'u' ? b.y : b.x;
+      if ((ca > pos) !== (cb > pos)) {
+        const t = (pos - ca) / (cb - ca);
+        vals.push((eixo === 'u' ? a.x : a.y) + ((eixo === 'u' ? b.x : b.y) - (eixo === 'u' ? a.x : a.y)) * t);
+      }
+    }
+    if (vals.length < 2) return null;
+    const lo = Math.min(...vals);
+    const hi = Math.max(...vals);
+    return hi - lo > 1e-4 ? [lo, hi] : null;
+  };
+  const project = c.project;
+  for (const s of Object.values(project.elements)) {
+    if (!s || !isSlab(s) || s.id === c.slab.id || s.levelId !== c.slab.levelId) continue;
+    const poly = s.boundary.map((q) => c.local(q));
+    const iv = lateral(poly, plano.eixo, plano.posicao);
+    if (!iv) continue;
+    const lo = iv[0] - plano.min;
+    const hi = iv[1] - plano.min;
+    if (hi < -0.3 || lo > Wplano + 0.3) continue;
+    let a = lo;
+    let b = hi;
+    let desenhar = false;
+    if (lo >= Wplano - 0.25 && barMax > Wplano + 1e-4) {
+      a = Math.max(lo, Wplano - 0.02);
+      b = Math.min(hi, Math.max(Wplano + 0.15, barMax + 0.15));
+      desenhar = b > a + 1e-5;
+    } else if (hi <= 0.25 && barMin < -1e-4) {
+      b = Math.min(hi, 0.02);
+      a = Math.max(lo, Math.min(-0.15, barMin - 0.15));
+      desenhar = b > a + 1e-5;
+    } else if (lo >= Wplano - 0.25 && lo < Wplano + 0.05) {
+      // mesmo sem barra além da face, a laje vizinha aparece até a ruptura curta
+      b = Math.min(hi, lo + 0.35);
+      desenhar = b > a + 1e-5;
+    } else if (hi <= 0.25 && hi > -0.05) {
+      a = Math.max(lo, hi - 0.35);
+      desenhar = b > a + 1e-5;
+    }
+    if (desenhar) {
+      // topo no nível da laje vizinha (inclui inclinação quando houver)
+      const mid = { x: (a + b) / 2, y: 0 };
+      const midLocal = plano.eixo === 'u' ? { x: plano.min + mid.x, y: plano.posicao } : { x: plano.posicao, y: plano.min + mid.x };
+      const w = c.mundo(midLocal);
+      const desn = s.slope ? slabRiseAt(s.slope, w) : 0;
+      const topo = levelElevation(project, s.levelId) + s.heightOffset + desn - c.zBase;
+      const tipo = project.slabTypes[s.typeId];
+      const t = tipo ? faixaEstrutural(tipo).espessura : c.espessura;
+      const z0 = topo - t;
+      const z1 = topo;
+      const p0d = layout.paraX(a);
+      const p1d = layout.paraX(b);
+      const corp: Vec2[] = [{ x: p0d, y: z0 }, { x: p1d, y: z0 }, { x: p1d, y: z1 }, { x: p0d, y: z1 }];
+      p.preencher(corp, p.paleta.concreto);
+      p.seg('contorno-concreto', { x: p0d, y: z1 }, { x: p1d, y: z1 });
+      p.seg('contorno-concreto', { x: p0d, y: z0 }, { x: p1d, y: z0 });
+      p.seg('contorno-concreto', { x: p0d, y: z0 }, { x: p0d, y: z1 });
+      p.rupturaV(p1d, z0, z1);
+      obstaculos.push(
+        { a: { x: p0d, y: z1 }, b: { x: p1d, y: z1 }, item: 'concreto' },
+        { a: { x: p0d, y: z0 }, b: { x: p1d, y: z0 }, item: 'concreto' },
+        { a: { x: p0d, y: z0 }, b: { x: p0d, y: z1 }, item: 'concreto' },
+      );
     }
   }
 

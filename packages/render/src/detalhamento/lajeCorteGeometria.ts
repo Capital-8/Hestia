@@ -212,6 +212,14 @@ export function apoiosNoCorte(c: ContextoLaje, plano: PlanoCorte): ApoioCorte[] 
     if (!e) continue;
     if (isBeam(e)) {
       if (e.levelId !== c.slab.levelId) continue;
+      const dx = e.b.x - e.a.x;
+      const dy = e.b.y - e.a.y;
+      const comp = Math.hypot(dx, dy);
+      if (comp > 1e-9) {
+        // Viga paralela ao corte não é cortada pelo plano: não vira bloco de concreto cortado.
+        const along = eixo === 'u' ? Math.abs(dx) / comp : Math.abs(dy) / comp;
+        if (along > 0.985) continue;
+      }
       const tipo = findBeamType(c.project, e.typeId);
       const poly = beamPolygon(e, tipo).map((q) => c.local(q));
       const iv = intervaloPoligonoNaLinha(poly, eixo, posicao);

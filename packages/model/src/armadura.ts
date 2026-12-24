@@ -27,7 +27,7 @@ import {
   type Vec2,
 } from '@hestia/geom';
 import { negativasComoRegras } from './vigaApoios.ts';
-import { dependenciasArmaduraApoioLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
+import { dependenciasArmaduraApoioLaje, faixasDeDistribuicaoLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
 import { faixaEstrutural } from './wallType.ts';
 import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
 import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo, type ZonasDeEmenda } from './emendaBarras.ts';
@@ -4175,13 +4175,23 @@ function generateSurface(
           sink.avisos.push(`Elemento ${el.id}: contorno pequeno demais para malha Ø${regra.bitolaMm}mm com cobrimento; regra ignorada.`);
           continue;
         }
-        const [crossLo0, crossHi0] = dirX
-          ? faixaComMargem(box.minY, box.maxY, margin)
-          : faixaComMargem(box.minX, box.maxX, margin);
-        const [crossLo, crossHi] = faixaValidaMalha(boundary, holes, dirX ? 'x' : 'y', crossLo0, crossHi0, margin);
-        if (!(crossHi >= crossLo - 1e-9)) continue;
-        const stations = estacoesNaFaixa(crossLo, crossHi, regra, 20);
         const axis: 'x' | 'y' = dirX ? 'x' : 'y';
+        const faixasBrutas = faixasDeDistribuicaoLaje(
+          project,
+          el as Slab,
+          dirX ? { x: 0, y: box.minY } : { x: box.minX, y: 0 },
+          dirX ? { x: 0, y: 1 } : { x: 1, y: 0 },
+          dirX ? box.maxY - box.minY : box.maxX - box.minX,
+          dirX ? { x: 1, y: 0 } : { x: 0, y: 1 },
+          margin,
+        );
+        const stations: number[] = [];
+        for (const [lo, hi] of faixasBrutas) {
+          const base = dirX ? box.minY : box.minX;
+          const [crossLo, crossHi] = faixaValidaMalha(boundary, holes, axis, base + lo, base + hi, margin);
+          if (crossHi >= crossLo - 1e-9) stations.push(...estacoesNaFaixa(crossLo, crossHi, regra, 20));
+        }
+        if (stations.length === 0) continue;
         for (const station of stations) {
           const segments = clipLineMesh(boundary, holes, axis, station, margin);
           for (const [a0, b0] of segments) {

@@ -1,4 +1,4 @@
-import { normalizarGrausDirecao } from '@hestia/model';
+import { beamPolygon, findBeamType, isBeam, normalizarGrausDirecao } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { extensao, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, textoEspacamento } from './estilo.ts';
@@ -156,6 +156,33 @@ function intervalosDaLinha(c: ContextoLaje, eixo: EixoCorte, pos: number): Array
   return out;
 }
 
+/** O plano do corte coincide com o eixo de uma viga paralela a ele? */
+function posicaoEmVigaParalela(c: ContextoLaje, eixo: EixoCorte, s: number, intervalos: readonly [number, number][]): boolean {
+  const alongMin = Math.min(...intervalos.map(([a]) => a));
+  const alongMax = Math.max(...intervalos.map(([, b]) => b));
+  for (const e of Object.values(c.project.elements)) {
+    if (!e || !isBeam(e) || e.levelId !== c.slab.levelId) continue;
+    const dx = e.b.x - e.a.x;
+    const dy = e.b.y - e.a.y;
+    const comp = Math.hypot(dx, dy);
+    if (!(comp > 1e-9)) continue;
+    const alongPlano = eixo === 'u' ? Math.abs(dx) / comp : Math.abs(dy) / comp;
+    if (alongPlano < 0.985) continue;
+    const tipo = findBeamType(c.project, e.typeId);
+    if (!(tipo.width > 0)) continue;
+    const poly = beamPolygon(e, tipo).map((q) => c.local(q));
+    const cru = poly.map((q) => (eixo === 'u' ? q.y : q.x));
+    const alo = poly.map((q) => (eixo === 'u' ? q.x : q.y));
+    const lo = Math.min(...cru);
+    const hi = Math.max(...cru);
+    if (s < lo - 1e-5 || s > hi + 1e-5) continue;
+    const aLo = Math.min(...alo);
+    const aHi = Math.max(...alo);
+    if (aHi > alongMin + 1e-4 && aLo < alongMax - 1e-4) return true;
+  }
+  return false;
+}
+
 function candidatosDeCorte(c: ContextoLaje, eixo: EixoCorte): number[] {
   const cruz = outroEixo(eixo);
   const cands: number[] = [];
@@ -221,6 +248,7 @@ function escolherPlanoCorte(c: ContextoLaje, letra: 'A' | 'B', eixo: EixoCorte):
   for (const s of candidatosDeCorte(c, eixo)) {
     const av = avaliarCorte(c, eixo, s, centroCruz);
     if (!av) continue;
+    if (posicaoEmVigaParalela(c, eixo, s, av.intervalos)) continue;
     const melhorQue =
       !melhor ||
       av.cruzando > melhor.av.cruzando ||
@@ -238,10 +266,26 @@ function escolherPlanoCorte(c: ContextoLaje, letra: 'A' | 'B', eixo: EixoCorte):
     const alternativas = [centroCruz, cruz === 'v' ? (Math.min(...ys) + Math.max(...ys)) / 2 : (Math.min(...xs) + Math.max(...xs)) / 2];
     for (const s of alternativas) {
       const iv = intervalosDaLinha(c, eixo, s);
-      if (iv.length > 0) {
+      if (iv.length > 0 && !posicaoEmVigaParalela(c, eixo, s, iv)) {
         posicao = s;
         intervalos = iv;
         break;
+      }
+    }
+  }
+  if (posicaoEmVigaParalela(c, eixo, posicao, intervalos)) {
+    const xs = c.contorno.map((q) => q.x);
+    const ys = c.contorno.map((q) => q.y);
+    const lo = eixo === 'u' ? Math.min(...ys) : Math.min(...xs);
+    const hi = eixo === 'u' ? Math.max(...ys) : Math.max(...xs);
+    let achou = false;
+    for (let k = 1; k < 40 && !achou; k++) {
+      const s = lo + ((hi - lo) * k) / 41;
+      const iv = intervalosDaLinha(c, eixo, s);
+      if (iv.length > 0 && !posicaoEmVigaParalela(c, eixo, s, iv)) {
+        posicao = s;
+        intervalos = iv;
+        achou = true;
       }
     }
   }

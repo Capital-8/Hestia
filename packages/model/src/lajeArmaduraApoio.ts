@@ -303,6 +303,64 @@ function copiaSlabTopo(project: Project, slab: Slab, pt: Vec2): number {
   return topoDaLajeEm(project, slab, pt);
 }
 
+/** Faixas da linha `origem + u * t` (0..comprimento) fora das vigas paralelas à direção das barras, com a margem aplicada nas pontas. */
+export function faixasDeDistribuicaoLaje(
+  project: Project,
+  slab: Slab,
+  origem: Vec2,
+  u: Vec2,
+  comprimento: number,
+  dirBarras: Vec2,
+  margem: number,
+): Array<[number, number]> {
+  let faixas: Array<[number, number]> = [[0, comprimento]];
+  const vistas = new Set<Id>();
+  for (const apoio of slab.apoiosBorda ?? []) {
+    if (apoio.tipo === 'livre' || !apoio.vigaId || vistas.has(apoio.vigaId)) continue;
+    vistas.add(apoio.vigaId);
+    const viga = project.elements[apoio.vigaId];
+    if (!viga || !isBeam(viga) || viga.levelId !== slab.levelId) continue;
+    const tipo = findBeamType(project, viga.typeId);
+    if (!(tipo.width > 0)) continue;
+    const dx = viga.b.x - viga.a.x;
+    const dy = viga.b.y - viga.a.y;
+    const l = Math.hypot(dx, dy);
+    if (!(l > 1e-9)) continue;
+    const vx = dx / l;
+    const vy = dy / l;
+    if (Math.abs(vx * dirBarras.x + vy * dirBarras.y) < 0.995) continue;
+    const nx = -vy * (tipo.width / 2);
+    const ny = vx * (tipo.width / 2);
+    const poly = [
+      { x: viga.a.x + nx, y: viga.a.y + ny },
+      { x: viga.b.x + nx, y: viga.b.y + ny },
+      { x: viga.b.x - nx, y: viga.b.y - ny },
+      { x: viga.a.x - nx, y: viga.a.y - ny },
+    ];
+    const ts = poly.map((q) => (q.x - origem.x) * u.x + (q.y - origem.y) * u.y);
+    const lo = Math.min(...ts);
+    const hi = Math.max(...ts);
+    if (!(hi > 1e-9 && lo < comprimento - 1e-9)) continue;
+    const corta: Array<[number, number]> = [];
+    for (const [a, b] of faixas) {
+      if (hi <= a + 1e-9 || lo >= b - 1e-9) {
+        corta.push([a, b]);
+        continue;
+      }
+      if (lo > a + 1e-7) corta.push([a, Math.min(b, lo)]);
+      if (hi < b - 1e-7) corta.push([Math.max(a, hi), b]);
+    }
+    faixas = corta;
+  }
+  const out: Array<[number, number]> = [];
+  for (const [a, b] of faixas) {
+    if (!(b - a > 1e-6)) continue;
+    if (b - a > 2 * margem + 1e-6) out.push([a + margem, b - margem]);
+    else if (b - a > 1e-6) out.push([(a + b) / 2, (a + b) / 2]);
+  }
+  return out;
+}
+
 export interface DepsArmaduraApoioLaje {
   itens: unknown[];
 }
@@ -687,7 +745,8 @@ export function gerarBarrasDeApoioLaje(
       const coverViz = coberturaDaLaje(v.slab, project.slabTypes[v.slab.typeId] as SlabType | undefined);
       margemNaBorda = Math.max(margemNaBorda, coverViz + rad);
     }
-    const estacoes = estacoesPorEspacamento(margemNaBorda, geo.comprimento - margemNaBorda, item.espacamentoCm / 100);
+    const estacoes = faixasDeDistribuicaoLaje(project, slab, geo.a, geo.u, geo.comprimento, geo.nInt, margemNaBorda)
+      .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, item.espacamentoCm / 100));
     if (estacoes.length === 0) continue;
     const viga = dadosDaViga(project, apoio.vigaId);
     const obs = `laje:apoio:${apoio.vigaId ?? apoio.borda}`;
@@ -892,7 +951,8 @@ export function gerarBarrasDeApoioLaje(
       const b = slab.armaduraBalanco ?? { ...valoresIniciaisArmaduraBalancoLaje() };
       const radMain = b.bitolaMm / 2000;
       const marginMain = cover + radMain;
-      const estacoes = estacoesPorEspacamento(marginMain, geo.comprimento - marginMain, b.espacamentoCm / 100);
+      const estacoes = faixasDeDistribuicaoLaje(project, slab, geo.a, geo.u, geo.comprimento, geo.nInt, marginMain)
+        .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, b.espacamentoCm / 100));
       const profundidades: Array<{ t: number; base: Vec2; profundidade: number; ponta: number }> = [];
       for (const t of estacoes) {
         const base = { x: geo.a.x + geo.u.x * t, y: geo.a.y + geo.u.y * t };
@@ -1018,7 +1078,8 @@ export function gerarBarrasDeApoioLaje(
       const marginDist = cover + radDist;
       if (maxDepth > 2 * marginDist && b.distEspacamentoCm > 0) {
         const regraDist = regraMalha(b.distBitolaMm, b.distEspacamentoCm, coverMm, `laje:balanco-dist:${apoio.vigaId ?? bordaBalanco}`);
-        const dEst = estacoesPorEspacamento(marginDist, maxDepth - marginDist, b.distEspacamentoCm / 100);
+        const dEst = faixasDeDistribuicaoLaje(project, slab, geo.a, geo.nInt, maxDepth, geo.u, marginDist)
+          .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, b.distEspacamentoCm / 100));
         const zDistBase = cover + 2 * radMain + radDist;
         for (const d of dEst) {
           const origem = { x: geo.a.x + geo.nInt.x * d, y: geo.a.y + geo.nInt.y * d };

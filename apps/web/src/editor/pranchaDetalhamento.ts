@@ -148,8 +148,17 @@ function vistasDaFolha(p: Project, f: Folha, lang: Lang): VistaDeComposicao[] {
     // As plantas do pavimento são um bloco próprio (não se juntam às tabelas da primeira laje).
     return [{ ...item, vista: { ...item.vista, elemento: `nivel:${f.levelId}` } }];
   });
-  if (planta.length === 0) return itens;
-  return [...planta, ...itens.filter((i) => i.vista.tipo !== 'planta' && !i.vista.id.endsWith(':continuidade'))];
+  // A folha automática da laje leva as plantas do pavimento, os cortes das situações especiais e a tabela do nível;
+  // plantas, cortes comuns e tabelas de cada peça continuam na janela de detalhamento para o usuário colocar.
+  const uteis = itens.filter((i) => {
+    const desenho = i.vista.id.slice(i.vista.id.indexOf(':') + 1);
+    if (desenho.startsWith('planta') || desenho.startsWith('corte') || desenho.startsWith('secao')) return false;
+    if (desenho.startsWith('tabela') || desenho.startsWith('resumo')) return false;
+    if (desenho.includes('continuidade')) return false;
+    return i.vista.tipo !== 'planta';
+  });
+  if (planta.length === 0) return uteis;
+  return [...planta, ...uteis];
 }
 
 function semLegendaNoResumo(store: ProjectStore, r: { sheetIds: readonly Id[]; viewportIds: readonly Id[] }, rotulo: string): void {

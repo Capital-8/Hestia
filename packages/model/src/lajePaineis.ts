@@ -354,6 +354,21 @@ export function dividirLajePorVigas(p: Project, entrada: EntradaPaineisLaje): Re
   }
   if (ativas.size === 0) return painelUnico(entrada.boundary, holes, grupo, undefined, ignoradas);
 
+  // Viga que nem chega no contorno desta laje (está só na laje vizinha, longe daqui) não encosta nela.
+  for (const info of [...ativas]) {
+    let toca = false;
+    for (let i = 1; i < 9 && !toca; i++) {
+      const t = (info.comp * i) / 9;
+      const pt = pontoViga(info, t, 0);
+      if (pontoDentro(P0, pt) || estaPertoDeContorno(pt, ringsOriginais, info.halfWidth + 0.05)) toca = true;
+    }
+    if (!toca) {
+      ativas.delete(info);
+      ignoradas.push({ id: info.beam.id, vigaId: info.beam.id, motivo: 'fora-do-contorno' });
+    }
+  }
+  if (ativas.size === 0) return painelUnico(entrada.boundary, holes, grupo, undefined, ignoradas);
+
   const cortar: VigaInfo[] = [];
   const encostar: Array<{ info: VigaInfo; lado: 'esq' | 'dir' }> = [];
   for (const info of ativas) {
