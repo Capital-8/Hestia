@@ -1212,3 +1212,5 @@ select option, select optgroup { line-height: 1.4; }
 .cota3d { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); pointer-events: auto; font-family: var(--font-mono); font-size: 11px; background: var(--sheet); border: 1px solid var(--accent); color: var(--accent); padding: 1px 5px; border-radius: 3px; white-space: nowrap; cursor: text; }
 .cota3d:hover { background: var(--accent); color: var(--sheet); }
 .cota3d-edita { padding: 0; border: 0; background: transparent; }
+/* Nome de ambiente e cota sobre piso paginado: halo na cor do papel (interrompe a paginação sem caixa). */
+.plan-note:not(.plan-note--badge) { text-shadow: 0 0 2px var(--sheet, #fff), 0 0 2px var(--sheet, #fff), 0 0 3px var(--sheet, #fff); }

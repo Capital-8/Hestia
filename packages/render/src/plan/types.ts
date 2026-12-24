@@ -28,7 +28,7 @@ export interface FillOp {
    * `angulo`: rotação do padrão em graus (anti-horário, em torno da origem do mundo); ausente ou 0 = o padrão de sempre.
    * `tamanho`: peça real em metros (padrão de modelo); com ele o desenho sai no tamanho pedido, ancorado no mundo.
    */
-  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean; angulo?: number; tamanho?: TamanhoPeca };
+  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean; angulo?: number; tamanho?: TamanhoPeca; paginacao?: boolean };
   /** Faixa de contorno do elemento (não é superfície): fica no estilo arame e não sofre a transparência da categoria. */
   contour?: boolean;
   /** Quadrante cheio de um símbolo de anotação (nível no corte): não é superfície do modelo nem sofre o estilo gráfico dele. */

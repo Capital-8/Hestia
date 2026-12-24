@@ -3,7 +3,7 @@ import { fillRegionOf, type ElementJunction, type ResolvedSlab, type ResolvedSla
 import { cosSenDirecao, formatQuantity, grausDirecaoLaje, isSlab, unitsOf, type DetailLevel, type Discipline, type Id, type Project } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
-import { camadaDaSuperficie, corDaHachuraPrancha, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada, zoomMinDaHachura } from './materialPlan.ts';
+import { camadaDaSuperficie, corDaPaginacao, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada, zoomMinDaHachura } from './materialPlan.ts';
 import { juncaoDoNivel, lajesDoNivel } from './resolucao.ts';
 import { concatOps, fmtArea, labelPoint, membraneLineOps, outlineSelectionOps, SURFACE_TEXT_MM, type FloorOps } from './floors.ts';
 import { holeMarkOps } from './holeMarks.ts';
@@ -116,7 +116,7 @@ export function slabOpsOf(p: Project, s: ResolvedSlab, theme: PlanTheme, dark: b
   const color = surfaceColor(cp.fundo, fillBase, dark ? 0.38 : 0.6, paint);
   const papel = papelDaHachura(paint);
   const zoomMin = !fine && cp.padrao ? zoomMinDaHachura(cp.padrao, papel) : undefined;
-  const hatch = cp.padrao ? { ...cp.padrao, color: corDaHachuraPrancha(cp.padrao.color, paint, theme.ink, fillBase), ...(papel ? { papel } : {}), ...(zoomMin !== undefined ? { zoomMin } : {}) } : undefined;
+  const hatch = cp.padrao ? { ...cp.padrao, color: corDaPaginacao(cp.padrao.color, paint, theme.ink, fillBase), paginacao: true, ...(papel ? { papel } : {}), ...(zoomMin !== undefined ? { zoomMin } : {}) } : undefined;
   out.fills.push({ polygons: region, color, alpha: 1, hatch });
   out.strokes.push(...holeMarkOps(s.polygon, theme, paint, detail));
   const at = labelPoint(s.polygon);
