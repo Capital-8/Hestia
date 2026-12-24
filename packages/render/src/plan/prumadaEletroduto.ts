@@ -11,12 +11,12 @@ const ABAIXO_M = 0.15;
 const ACIMA_M = 0.05;
 
 /**
- * A prumada deste trecho leva rótulo? Tubulação hidráulica sempre. Eletroduto e eletrocalha só quando mudam de pavimento: a subida
+ * A prumada deste trecho leva rótulo? Tubulação hidráulica sempre. Eletroduto (e eletrocalha) só quando muda de pavimento: a subida
  * está ligada a algo de outro pavimento, ou tem uma ponta solta e atravessa o piso de um pavimento (riser ainda por ligar). Ligada
  * nas duas pontas a coisas do próprio pavimento, é a descida até tomada, interruptor ou caixa.
  */
 export function prumadaLevaRotulo(p: Project, c: Component, familia: Familia | undefined, ehTrechoVertical: (v: Component) => boolean): boolean {
-  if (familia?.categoria !== 'eletroduto' && familia?.categoria !== 'eletrocalha') return true;
+  if (familia?.categoria !== 'eletroduto') return true;
   const trecho: Component[] = [c];
   const vistos = new Set<string>([c.id]);
   let pontaSolta = false;

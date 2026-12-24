@@ -652,8 +652,8 @@ export function dadosLocais(p: Project, c: Component, res: ResolucaoFamilia): Da
   }
 }
 
-function novaBaseArestas(positions: number[]): BaseDeArestasLote {
-  return { posicoes: positions, cache: new Map() };
+function novaBaseArestas(positions: number[], normals: number[]): BaseDeArestasLote {
+  return { posicoes: positions, normais: normals, cache: new Map() };
 }
 
 function criarCaixaProxy(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): GeometriaProxy {
