@@ -29,26 +29,12 @@ const FOLGA = 0.02;
 const EXCECOES: Readonly<Record<string, string>> = {
   fam_tomada: 'símbolo elétrico convencional de tomada avança da parede para o ambiente',
   fam_interruptor: 'símbolo elétrico convencional de interruptor avança da parede para o ambiente',
-  fam_eletrocalha_curva: 'símbolo elétrico convencional de curva de eletrocalha segue a diretriz em planta',
-  fam_eletrocalha_te: 'símbolo elétrico convencional de tê de eletrocalha segue a diretriz em planta',
-  fam_caixa_octogonal: 'símbolo elétrico convencional de caixa octogonal não acompanha a caixa em valores extremos',
   fam_tomada_2p_t: 'símbolo elétrico convencional de tomada avança da parede para o ambiente',
   fam_interruptor_simples: 'símbolo elétrico convencional de interruptor avança da parede para o ambiente',
   fam_tomada_dupla_4x2: 'símbolo elétrico convencional de tomada avança da parede para o ambiente',
   fam_tomada_tripla_4x2: 'símbolo elétrico convencional de tomada avança da parede para o ambiente',
   fam_interruptor_1_tomada_4x2: 'símbolo elétrico convencional de interruptor avança da parede para o ambiente',
   fam_interruptor_2_tomadas_4x2: 'símbolo elétrico convencional de interruptor avança da parede para o ambiente',
-  fam_eletroduto_te_real: 'símbolo elétrico convencional de tê de eletroduto segue a diretriz em planta',
-  fam_eletrocalha_perfurada_reta: 'símbolo elétrico convencional de eletrocalha segue a diretriz em planta',
-  fam_eletrocalha_perfurada_curva: 'símbolo elétrico convencional de curva de eletrocalha segue a diretriz em planta',
-  fam_eletrocalha_perfurada_te: 'símbolo elétrico convencional de tê de eletrocalha segue a diretriz em planta',
-  fam_eletrocalha_perfurada_curva45: 'símbolo elétrico convencional de curva de eletrocalha segue a diretriz em planta',
-  fam_eletrocalha_perfurada_cruzamento: 'símbolo elétrico convencional de cruzamento de eletrocalha segue a diretriz em planta',
-  fam_leito_cabos_reta: 'símbolo elétrico convencional de leito de cabos segue a diretriz em planta',
-  fam_leito_cabos_curva: 'símbolo elétrico convencional de curva de leito de cabos segue a diretriz em planta',
-  fam_leito_cabos_curva45: 'símbolo elétrico convencional de curva de leito de cabos segue a diretriz em planta',
-  fam_leito_cabos_te: 'símbolo elétrico convencional de tê de leito de cabos segue a diretriz em planta',
-  fam_eletrocalha_curva45: 'símbolo elétrico convencional de curva de eletrocalha segue a diretriz em planta',
   fam_tomada_dupla: 'símbolo elétrico convencional de tomada dupla avança da parede para o ambiente',
   fam_tomada_especifica: 'símbolo elétrico convencional de tomada de uso específico avança da parede para o ambiente',
   fam_interruptor_paralelo: 'símbolo elétrico convencional de interruptor paralelo avança da parede para o ambiente',
@@ -120,6 +106,18 @@ function dentroDoRetangulo(x: number, y: number, r: Retangulo): boolean {
   return x >= r.x0 - FOLGA && x <= r.x1 + FOLGA && y >= r.y0 - FOLGA && y <= r.y1 + FOLGA;
 }
 
+/** Famílias cujo corpo vive no plano XZ local (conexões de calha/leito e tê de eletroduto): o símbolo usa (u, v) = (z, x). */
+const CORPO_NO_PLANO_XZ_DO_SIMBOLO = new Set<string>([
+  'fam_eletrocalha_curva', 'fam_eletrocalha_curva45', 'fam_eletrocalha_te',
+  'fam_eletrocalha_perfurada_curva', 'fam_eletrocalha_perfurada_curva45', 'fam_eletrocalha_perfurada_te',
+  'fam_leito_cabos_curva', 'fam_leito_cabos_curva45', 'fam_leito_cabos_te',
+  'fam_eletrocalha_perfurada_cruzamento', 'fam_eletroduto_te_real',
+]);
+/** Retas de calha/leito: corpo ao longo de Z (comprimento), largura em Y, altura em X; o símbolo de planta usa (u, v) = (z, y). */
+const CORPO_NO_PLANO_ZY_DO_SIMBOLO = new Set<string>([
+  'fam_eletrocalha_perfurada_reta', 'fam_leito_cabos_reta',
+]);
+
 /** Retângulos da pegada das peças não vazias (caixa local no plano XY), no ambiente dado. */
 function pegada(f: Familia, env: Env): Retangulo[] {
   const out: Retangulo[] = [];
@@ -156,9 +154,14 @@ function caixaDosCorpos(
   valores: Readonly<Record<string, Valor>>,
 ): { caixa: Retangulo | null; erros: number } {
   const r = resolverFamilia(f, { ...(tipoId === null ? {} : { tipoId }), valores: { ...valores } });
-  if (r.erros.length > 0 || r.caixaCorpos === null) return { caixa: null, erros: r.erros.length };
-  const { min, max } = r.caixaCorpos!;
-  return { caixa: { x0: min[0], y0: min[1], x1: max[0], y1: max[1] }, erros: 0 };
+  if (r.erros.length > 0 || r.caixaCorpos == null) return { caixa: null, erros: r.erros.length };
+  const { min, max } = r.caixaCorpos;
+  const caixa = CORPO_NO_PLANO_XZ_DO_SIMBOLO.has(f.id)
+    ? { x0: min[2], y0: min[0], x1: max[2], y1: max[0] }
+    : CORPO_NO_PLANO_ZY_DO_SIMBOLO.has(f.id)
+      ? { x0: min[2], y0: min[1], x1: max[2], y1: max[1] }
+      : { x0: min[0], y0: min[1], x1: max[0], y1: max[1] };
+  return { caixa, erros: 0 };
 }
 
 type Transformacao = { rot: 0 | 90; espelho: boolean };
@@ -344,6 +347,37 @@ describe('exceções e famílias só com corpos', () => {
   });
 });
 
+
+describe('símbolo e corpo coincidem nas famílias de calha, leito, tê de eletroduto e caixa octogonal', () => {
+  const IDS = [
+    'fam_eletrocalha_curva', 'fam_eletrocalha_perfurada_curva', 'fam_leito_cabos_curva',
+    'fam_eletrocalha_curva45', 'fam_eletrocalha_perfurada_curva45', 'fam_leito_cabos_curva45',
+    'fam_eletrocalha_te', 'fam_eletrocalha_perfurada_te', 'fam_leito_cabos_te',
+    'fam_eletrocalha_perfurada_cruzamento',
+    'fam_eletrocalha_perfurada_reta', 'fam_leito_cabos_reta',
+    'fam_eletroduto_te_real', 'fam_caixa_octogonal',
+  ] as const;
+
+  it.each(IDS)('%s: caixa do símbolo e caixa do corpo diferem até 20 mm no tipo padrão', (id) => {
+    const f = COM_SIMBOLOS.find((x) => x.id === id);
+    expect(f, id).toBeDefined();
+    const tipoId = f!.tipoPadrao ?? f!.tipos[0]?.id ?? null;
+    const env = ambiente(f!, tipoId);
+    const { caixa, erros } = caixaDosCorpos(f!, tipoId, {});
+    expect(erros, id).toBe(0);
+    expect(caixa, id).not.toBeNull();
+    const pontos = simbolosDePlanta(f!, env).flatMap((s) => s.primitivos.flatMap((p) => pontosDoPrimitivo(p)));
+    expect(pontos.length, `${id} sem símbolo de planta`).toBeGreaterThan(0);
+    const xs = pontos.map((p) => p[0]);
+    const ys = pontos.map((p) => p[1]);
+    const sx0 = Math.min(...xs), sx1 = Math.max(...xs), sy0 = Math.min(...ys), sy1 = Math.max(...ys);
+    const tol = 0.02;
+    expect(Math.abs(sx0 - caixa!.x0), `${id} x0 símbolo ${sx0} corpo ${caixa!.x0}`).toBeLessThanOrEqual(tol);
+    expect(Math.abs(sx1 - caixa!.x1), `${id} x1 símbolo ${sx1} corpo ${caixa!.x1}`).toBeLessThanOrEqual(tol);
+    expect(Math.abs(sy0 - caixa!.y0), `${id} y0 símbolo ${sy0} corpo ${caixa!.y0}`).toBeLessThanOrEqual(tol);
+    expect(Math.abs(sy1 - caixa!.y1), `${id} y1 símbolo ${sy1} corpo ${caixa!.y1}`).toBeLessThanOrEqual(tol);
+  });
+});
 
 describe('banheira oval de apoio: símbolo elíptico alongado com borda externa, interna e ralo', () => {
   const f = COM_SIMBOLOS.find((x) => x.id === 'fam_banheira_apoio')!;
