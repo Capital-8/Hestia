@@ -29,7 +29,7 @@ import { caixasOcupadas, cotaDeNivel, cruzaCaixa, foraDasCaixas, segmentosDe, te
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
 import { Pincel, caixaDoTexto } from './pincel.ts';
-import { encostarNaFace, linhaDeInterrupcao, nivelDaPonta, recortarApoio, semSobrepostos } from './escadaRecorte.ts';
+import { encostarNaFace, linhaDeInterrupcao, nivelDaPonta, recortarApoio, semSobrepostos, ladoPara } from './escadaRecorte.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, OpcoesDetalhe } from './tipos.ts';
@@ -62,7 +62,7 @@ export function desenharPlantaEscada(
   const origem = { x: Math.min(...escada.flat().map((q) => q.x)), y: Math.min(...escada.flat().map((q) => q.y)) };
   const plano = (q: Vec2): Vec2 => ({ x: q.x - origem.x, y: q.y - origem.y });
 
-  const apoiosNoPlano = apoios(p, project, stair, viz, escada, plano, vigaDaSaida(project, stair, lances, viz));
+  const { desenhados: apoiosNoPlano, nomear } = apoios(p, project, stair, viz, escada, plano, vigaDaSaida(project, stair, lances, viz));
   for (const poly of escada) p.linha('contorno-concreto', poly.map(plano), { closed: true });
   // Os degraus entram depois dos textos, interrompidos onde há texto.
   const degraus = lances.flatMap((l) =>
@@ -73,11 +73,18 @@ export function desenharPlantaEscada(
   // Primeiro todos os traços; os textos ao longo deles entram depois, para não caírem sobre nenhum.
   const distribuicoes: Segmento[] = [];
   const rotulos = [...barras(p, project, stair, lances, plano, lang, distribuicoes, negativa), ...setas(p, lances, plano, lang)];
+  // Os nomes dos apoios entram depois das barras, para deslizarem para fora delas.
+  nomear();
   const nivel = niveis(p, project, stair, lances, patamares, plano, lang, distribuicoes, viz);
   marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
   const linhas = [...tracosDesenhados(p), ...degraus];
   const fortes = [...p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => segmentosDe(s.pts, false)), ...distribuicoes, ...patamares.flatMap((q) => segmentosDe(q.poly.map(plano), true))];
-  for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, linhas, fortes);
+  // Folga em volta dos nomes já escritos: a chamada não encosta neles.
+  const nomes = caixasOcupadas(p).flatMap((c) => {
+    const [x0, y0, x1, y1] = [c.x0 - p.m(1.5), c.y0 - p.m(1.5), c.x1 + p.m(1.5), c.y1 + p.m(1.5)];
+    return segmentosDe([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], true);
+  });
+  for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, [...linhas, ...nomes], [...fortes, ...nomes]);
   const textos = caixasOcupadas(p).map((c) => ({ x0: c.x0 - p.m(0.4), y0: c.y0 - p.m(0.4), x1: c.x1 + p.m(0.4), y1: c.y1 + p.m(0.4) }));
   for (const d of degraus) for (const [a, b] of foraDasCaixas(d, textos)) p.seg('cota', a, b);
   // Os níveis por último: sobre nenhum traço, texto, viga ou barra.
@@ -108,7 +115,7 @@ function vigaDaSaida(project: Project, stair: Stair, lances: readonly LanceEscad
 }
 
 /** Vigas e paredes de concreto em cinza, pilares hachurados, só os que encostam na escada, com nome e seção. */
-function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, escada: readonly Vec2[][], plano: NoPlano, idDaSaida: string | undefined): Vec2[][] {
+function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, escada: readonly Vec2[][], plano: NoPlano, idDaSaida: string | undefined): { desenhados: Vec2[][]; nomear: () => void } {
   const marcas = marcasDeExibicao(project);
   const todos = escada.flat();
   const caixa = (pts: readonly Vec2[]) => ({ x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) });
@@ -193,8 +200,7 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
     if (livre) p.texto(livre, texto, { center: true, fontMm: E.texto.notaMm });
     else p.textoEmLugar(texto, candidatos, { center: true, fontMm: E.texto.notaMm }, p.m(0.3));
   }
-  for (const n of nomes) nomeDoApoio(p, n.at, n.dir, n.graus, n.texto);
-  return desenhados;
+  return { desenhados, nomear: () => nomes.forEach((n) => nomeDoApoio(p, n.at, n.dir, n.graus, n.texto)) };
 }
 
 /** O nome no meio do trecho; onde já houver outro nome (vigas de níveis diferentes), desliza ao longo da viga. */
@@ -235,7 +241,9 @@ function barras(p: Pincel, project: Project, stair: Stair, lances: readonly Lanc
       const ordem = [...daqui].sort((a, b) => meio(a) - meio(b));
       // Longitudinais espalhadas pela largura; transversais perto do início do lance.
       const fracao = atravessada ? 0.3 + 0.25 * atravessadas++ : 0.16 + 0.24 * (longas++ % 2);
-      const b = ordem[Math.min(ordem.length - 1, Math.floor(ordem.length * (fracao % 1)))]!;
+      // No apoio, a transversal chamada é a mais para dentro do lance, com o texto do lado dele: fora da viga.
+      const dentro = negativa && atravessada ? (apoio === 'saida' ? 1 : -1) : 0;
+      const b = dentro ? ordem[dentro > 0 ? ordem.length - 1 : 0]! : ordem[Math.min(ordem.length - 1, Math.floor(ordem.length * (fracao % 1)))]!;
       const caminho: Vec2[] = [];
       for (const q of b.pontos) {
         const w = plano({ x: q[0], y: q[1] });
@@ -246,7 +254,7 @@ function barras(p: Pincel, project: Project, stair: Stair, lances: readonly Lanc
       const { desenho, a, b: fim } = atravessada ? rebatida(b, plano, l.eixo) : { desenho: caminho, a: caminho[0]!, b: caminho[caminho.length - 1]! };
       p.linha(b.face === 'superior' ? 'barra-negativa' : 'barra', desenho);
       if (posicao.variaveis) distribuicoes.push(...distribuicao(p, daqui.map((x) => x.pontos.map((q) => plano({ x: q[0], y: q[1] }))), a, fim));
-      rotulos.push({ a, b: fim, texto: chamadaDaPosicao(posicao, lang, daqui.length), lado: 1, fontMm: E.texto.notaMm });
+      rotulos.push({ a, b: fim, texto: chamadaDaPosicao(posicao, lang, daqui.length), lado: dentro ? ladoPara(a, fim, { x: l.eixo.x * dentro, y: l.eixo.y * dentro }) : 1, fontMm: E.texto.notaMm });
     }
   }
   return rotulos;

@@ -8,7 +8,7 @@ import { dictOf, useI18n } from '../../editor/i18n.ts';
 import { safeGet, safeSet } from '../../editor/storage.ts';
 import { Dialog } from './Dialog.tsx';
 import { Aviso, Botao, Rodape } from '../kit/index.ts';
-import { FamilyHint, FamilyTypeDialog } from './familia/index.ts';
+import { FamilyHint, FamilyTypeDialog, FamilySection } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { StairSectionPreview } from './StairSectionPreview.tsx';
 import { StairCalculatorPanel } from './StairCalculatorPanel.tsx';
@@ -16,6 +16,7 @@ import { StairBlondelCard } from './StairBlondelCard.tsx';
 import { StairTypeSections, stairIssueText } from './StairTypeSections.tsx';
 import { computeStairCalc } from './stairTypeCalc.ts';
 import { duplicateDraft, finalizeForSave, hasUnsavedChanges, preserveOnStyleChange, validateStairType } from './stairTypeForm.ts';
+import { CamposNegativa } from './CamposNegativa.tsx';
 import { ExcecaoNegativaDoElemento } from './ExcecaoNegativa.tsx';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
@@ -302,6 +303,10 @@ export function StairTypeDialog({ typeId, elementoId }: { typeId: string; elemen
           </div>
         }
       />
+      {/* Na largura toda: na coluna estreita os rótulos sairiam cortados. */}
+      <FamilySection id="stt-sec-negativa" title={t.det031_neg_titulo} defaultOpen={draft.armaduraApoioSuperior !== undefined}>
+        <CamposNegativa idPrefix="stt-neg" value={draft.armaduraApoioSuperior} onChange={(v) => set({ armaduraApoioSuperior: v.saida || v.chegada ? v : undefined })} />
+      </FamilySection>
     </FamilyTypeDialog>
   );
 }

@@ -6,7 +6,6 @@ import { Aviso, Botao, Lista } from '../kit/index.ts';
 import { applyPreset, matchPreset, STAIR_DIALOG_PRESETS, type StairPresetId } from './stairTypeCalc.ts';
 import { STAIR_FIELD_LIMITS, type StairFieldName, type StairTypeIssue } from './stairTypeForm.ts';
 import { fieldLabelOverride, isStairFieldVisible } from './stairFieldVisibility.ts';
-import { CamposNegativa } from './CamposNegativa.tsx';
 import { FamilyActions, FamilyCheck, FamilyHint, FamilyPair, FamilyRow, FamilySection } from './familia/index.ts';
 
 type Dict = Record<keyof typeof I18N.pt, string>;
@@ -304,10 +303,6 @@ export function StairTypeSections({ draft, set, onStyle, materials, issues, canG
             {materialSelect('stt-postMaterialId', 'postMaterialId')}
           </FamilyRow>
         ) : null}
-      </FamilySection>
-
-      <FamilySection id="stt-sec-negativa" title={t.det031_neg_titulo} defaultOpen={draft.armaduraApoioSuperior !== undefined}>
-        <CamposNegativa idPrefix="stt-neg" value={draft.armaduraApoioSuperior} onChange={(v) => set({ armaduraApoioSuperior: v.saida || v.chegada ? v : undefined })} />
       </FamilySection>
 
       {draft.runStyle !== 'assembled' ? (

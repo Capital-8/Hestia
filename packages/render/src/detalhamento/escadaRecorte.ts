@@ -123,3 +123,10 @@ export function encostarNaFace<T extends ApoioNaPlanta>(apoios: readonly T[]): T
     return { ...v, poly };
   });
 }
+
+/** Lado de `textoNoTrecho` que fica no sentido `dir` a partir do trecho `a`–`b`. */
+export function ladoPara(a: Vec2, b: Vec2, dir: Vec2): 1 | -1 {
+  // A leitura do texto vai da esquerda para a direita ou de baixo para cima; "acima" é a normal à esquerda dela.
+  const vira = b.x - a.x < -1e-6 || (Math.abs(b.x - a.x) <= 1e-6 && b.y < a.y) ? -1 : 1;
+  return (-(b.y - a.y) * dir.x + (b.x - a.x) * dir.y) * vira > 0 ? 1 : -1;
+}

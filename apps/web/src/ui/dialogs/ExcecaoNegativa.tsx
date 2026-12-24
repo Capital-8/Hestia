@@ -22,7 +22,7 @@ export function ExcecaoNegativaDoElemento({ elementoId, typeId }: { elementoId?:
   const propria = el.armaduraApoioSuperior !== undefined;
   return (
     <FamilySection id="neg-excecao" title={t('arm_elem_excecao_titulo')} defaultOpen={propria}>
-      <FamilyRow label={t('det031_neg_titulo')}>
+      <FamilyRow label={t('arm_titulo')}>
         <Segmentado<'tipo' | 'propria'>
           value={propria ? 'propria' : 'tipo'}
           ariaLabel={t('det031_neg_titulo')}

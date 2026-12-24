@@ -194,6 +194,8 @@ export function desenharDesdobradas(p: Pincel, itens: readonly BarraDesdobrada[]
       textoNoTrecho(p, a, b, cms[i]!, vertical ? paraFora : 1, E.texto.notaMm);
     });
     tudo.push(...segs.map(([u, v]) => [{ x: u.x, y: u.y - p.m(7) }, { x: v.x, y: v.y - p.m(7) }] as const), ...segs);
+    // A barra curta do apoio também guarda folga para os lados, para a perna dela não encostar na ponta da de baixo.
+    if (item.barra.negativaApoio) for (const d of [-9, 9]) tudo.push(...segs.map(([u, v]) => [{ x: u.x + p.m(d), y: u.y }, { x: v.x + p.m(d), y: v.y }] as const));
   }
   return tudo;
 }
