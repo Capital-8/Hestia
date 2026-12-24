@@ -134,14 +134,16 @@ describe('lajeArmaduraApoio: cache do índice por viga e desenho/tabela/3D após
     expect(e.textosPlanta.some((t) => /^18 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
     expect(e.textosPlanta.some((t) => t.includes('C=92'))).toBe(false);
 
-    // Mover a viga sozinha solta os apoios: nenhuma barra velha em planta, tabela ou 3D.
+    // Mover a viga: o painel lançado acompanha (acompanhamento das vigas) e a armadura vai junto nas três saídas.
+    const maiorX = (barras: typeof e.barrasEl10): number => Math.max(...barras.flatMap((b) => b.pontos.map((q) => q[0])));
+    const antes = maiorX(e.barrasEl10);
     store.exec({ type: 'transform', ids: ['meio'], transform: { kind: 'translate', d: { x: 0.5, y: 0 } } });
     e = estados(store.project, id);
-    expect(e.barrasEl10).toHaveLength(0);
-    expect(e.tresD10).toHaveLength(0);
-    expect(e.coleta2d10).toHaveLength(0);
-    expect(e.pos10).toHaveLength(0);
-    expect(e.textosPlanta.some((t) => t.includes('ø10,0'))).toBe(false);
+    expect(e.barrasEl10).toHaveLength(18);
+    expect(e.tresD10).toHaveLength(18);
+    expect(e.coleta2d10).toHaveLength(18);
+    expect(maiorX(e.barrasEl10)).toBeCloseTo(antes + 0.5, 6);
+    expect(e.textosPlanta.some((t) => /^18 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
 
     // Desfazer voltar o conjunto único.
     store.undo();
