@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- chamadas numeradas do preventivo: posicionamento com índice espacial no mesmo módulo. */
 import { RAIO_CHAMADA_MM, ehFamiliaPreventivoComChamada, ehFamiliaPlacaDePlanta, type DesenhoChamadaPreventivo, type DesenhoPlacaPlanta, type Id, type Project } from '@hestia/model';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { caixasSobrepostas, mmNoModelo, type CaixaRotulo } from './roofsRotulos.ts';
@@ -64,11 +65,26 @@ function segmentoCruzaCaixa(a: { x: number; y: number }, b: { x: number; y: numb
 /** Passos de busca: os mesmos das etiquetas MEP e anéis maiores em mm de papel para achar área livre de fato. */
 const PASSOS_BUSCA_MM: readonly (readonly [number, number])[] = (() => {
   const out: Array<readonly [number, number]> = [...PASSOS_ETIQUETA_MM];
-  for (const raio of [9, 12, 15, 18, 24, 30]) {
+  for (const raio of [9, 12, 15, 18, 24, 30, 36, 45, 60]) {
     for (const [ux, uy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
       out.push([ux * raio, uy * raio]);
     }
   }
+  const vistos = new Set(out.map(([x, y]) => `${x},${y}`));
+  const grade: Array<readonly [number, number]> = [];
+  for (let ix = -12; ix <= 12; ix++) {
+    for (let iy = -12; iy <= 12; iy++) {
+      if (ix === 0 && iy === 0) continue;
+      const par: readonly [number, number] = [ix * 3, iy * 3];
+      const k = `${par[0]},${par[1]}`;
+      if (!vistos.has(k)) {
+        vistos.add(k);
+        grade.push(par);
+      }
+    }
+  }
+  grade.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]) || a[0] - b[0] || a[1] - b[1]);
+  out.push(...grade);
   return out;
 })();
 
@@ -283,6 +299,179 @@ export function registrarBalaoPreventivo(colecao: ColecaoBaloes, ops: ResultadoC
  * Mesma prevenção das etiquetas MEP: cada balão que cobre um símbolo (ou outro balão) é deslocado em passos de papel.
  * As listas globais do desenho são atualizadas só nas peças do balão deslocado; o desenho em cache não é mutado.
  */
+/** Estatísticas da busca dos balões (para testes de desempenho que contam comparações, não tempo). */
+const estatisticasBaloes = { comparacoes: 0 };
+
+export function estatisticasBaloesDasChamadas(): { comparacoes: number } {
+  return { ...estatisticasBaloes };
+}
+
+export function zerarEstatisticasBaloesDasChamadas(): void {
+  estatisticasBaloes.comparacoes = 0;
+}
+
+const chaveCelula = (ix: number, iy: number): number => (ix + 33554432) * 67108864 + (iy + 33554432);
+
+/**
+ * Índice espacial por grade das caixas de obstáculo: a busca de posição livre só compara com as caixas das células
+ * tocadas e conta cada comparação feita (as caixas muito grandes ficam numa lista curta à parte).
+ */
+class IndiceCaixas {
+  private readonly celulas = new Map<number, number[]>();
+  private readonly caixas: CaixaRotulo[] = [];
+  private readonly marcas: number[] = [];
+  private readonly grandes: number[] = [];
+  private consulta = 0;
+
+  constructor(private readonly lado: number) {}
+
+  adicionar(caixa: CaixaRotulo): void {
+    const id = this.caixas.length;
+    this.caixas.push(caixa);
+    this.marcas.push(0);
+    const ix0 = Math.floor(caixa.minX / this.lado);
+    const ix1 = Math.floor(caixa.maxX / this.lado);
+    const iy0 = Math.floor(caixa.minY / this.lado);
+    const iy1 = Math.floor(caixa.maxY / this.lado);
+    if ((ix1 - ix0 + 1) * (iy1 - iy0 + 1) > 256) {
+      this.grandes.push(id);
+      return;
+    }
+    for (let ix = ix0; ix <= ix1; ix++) {
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const k = chaveCelula(ix, iy);
+        const lista = this.celulas.get(k);
+        if (lista) lista.push(id);
+        else this.celulas.set(k, [id]);
+      }
+    }
+  }
+
+  colide(caixa: CaixaRotulo): boolean {
+    const c = ++this.consulta;
+    for (const id of this.grandes) {
+      if (this.marcas[id] === c) continue;
+      this.marcas[id] = c;
+      estatisticasBaloes.comparacoes += 1;
+      if (caixasSobrepostas(this.caixas[id]!, caixa)) return true;
+    }
+    const ix0 = Math.floor(caixa.minX / this.lado);
+    const ix1 = Math.floor(caixa.maxX / this.lado);
+    const iy0 = Math.floor(caixa.minY / this.lado);
+    const iy1 = Math.floor(caixa.maxY / this.lado);
+    for (let ix = ix0; ix <= ix1; ix++) {
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const lista = this.celulas.get(chaveCelula(ix, iy));
+        if (!lista) continue;
+        for (const id of lista) {
+          if (this.marcas[id] === c) continue;
+          this.marcas[id] = c;
+          estatisticasBaloes.comparacoes += 1;
+          if (caixasSobrepostas(this.caixas[id]!, caixa)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  cruzaSegmento(a: { x: number; y: number }, b: { x: number; y: number }, ancora: { x: number; y: number } | null): boolean {
+    const c = ++this.consulta;
+    const minX = Math.min(a.x, b.x);
+    const maxX = Math.max(a.x, b.x);
+    const minY = Math.min(a.y, b.y);
+    const maxY = Math.max(a.y, b.y);
+    for (const id of this.grandes) {
+      if (this.marcas[id] === c) continue;
+      this.marcas[id] = c;
+      const box = this.caixas[id]!;
+      if (ancora && caixaContem(box, ancora)) continue;
+      estatisticasBaloes.comparacoes += 1;
+      if (segmentoCruzaCaixa(a, b, box)) return true;
+    }
+    const ix0 = Math.floor(minX / this.lado);
+    const ix1 = Math.floor(maxX / this.lado);
+    const iy0 = Math.floor(minY / this.lado);
+    const iy1 = Math.floor(maxY / this.lado);
+    for (let ix = ix0; ix <= ix1; ix++) {
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const lista = this.celulas.get(chaveCelula(ix, iy));
+        if (!lista) continue;
+        for (const id of lista) {
+          if (this.marcas[id] === c) continue;
+          this.marcas[id] = c;
+          const box = this.caixas[id]!;
+          if (ancora && caixaContem(box, ancora)) continue;
+          estatisticasBaloes.comparacoes += 1;
+          if (segmentoCruzaCaixa(a, b, box)) return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
+/** Índice espacial dos segmentos de chamada, consultado pelas caixas candidatas das anotações. */
+class IndiceSegmentos {
+  private readonly celulas = new Map<number, number[]>();
+  private readonly segmentos: Array<[{ x: number; y: number }, { x: number; y: number }]> = [];
+  private readonly marcas: number[] = [];
+  private readonly grandes: number[] = [];
+  private consulta = 0;
+
+  constructor(private readonly lado: number) {}
+
+  adicionar(a: { x: number; y: number }, b: { x: number; y: number }): void {
+    const id = this.segmentos.length;
+    this.segmentos.push([a, b]);
+    this.marcas.push(0);
+    const ix0 = Math.floor(Math.min(a.x, b.x) / this.lado);
+    const ix1 = Math.floor(Math.max(a.x, b.x) / this.lado);
+    const iy0 = Math.floor(Math.min(a.y, b.y) / this.lado);
+    const iy1 = Math.floor(Math.max(a.y, b.y) / this.lado);
+    if ((ix1 - ix0 + 1) * (iy1 - iy0 + 1) > 256) {
+      this.grandes.push(id);
+      return;
+    }
+    for (let ix = ix0; ix <= ix1; ix++) {
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const k = chaveCelula(ix, iy);
+        const lista = this.celulas.get(k);
+        if (lista) lista.push(id);
+        else this.celulas.set(k, [id]);
+      }
+    }
+  }
+
+  cruzaCaixa(box: CaixaRotulo): boolean {
+    const c = ++this.consulta;
+    for (const id of this.grandes) {
+      if (this.marcas[id] === c) continue;
+      this.marcas[id] = c;
+      const [a, b] = this.segmentos[id]!;
+      estatisticasBaloes.comparacoes += 1;
+      if (segmentoCruzaCaixa(a, b, box)) return true;
+    }
+    const ix0 = Math.floor(box.minX / this.lado);
+    const ix1 = Math.floor(box.maxX / this.lado);
+    const iy0 = Math.floor(box.minY / this.lado);
+    const iy1 = Math.floor(box.maxY / this.lado);
+    for (let ix = ix0; ix <= ix1; ix++) {
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const lista = this.celulas.get(chaveCelula(ix, iy));
+        if (!lista) continue;
+        for (const id of lista) {
+          if (this.marcas[id] === c) continue;
+          this.marcas[id] = c;
+          const [a, b] = this.segmentos[id]!;
+          estatisticasBaloes.comparacoes += 1;
+          if (segmentoCruzaCaixa(a, b, box)) return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
 export function posicionarBaloesDasChamadas(
   fills: FillOp[],
   strokes: StrokeOp[],
@@ -294,6 +483,7 @@ export function posicionarBaloesDasChamadas(
 ): void {
   if (pendentes.length === 0) return;
   const baloesAceitos: CaixaRotulo[] = [];
+  const ladoCelula = Math.max((5 * escala) / 1000, 1e-9);
   // Índices de todos os rótulos das chamadas (número e anotação); os demais rótulos são textos de símbolos.
   const indicesDeChamada = new Set<number>();
   for (const pend of pendentes) for (const idx of pend.pecas.labels) indicesDeChamada.add(idx);
@@ -303,8 +493,22 @@ export function posicionarBaloesDasChamadas(
     const caixa = caixaDoTexto(labels[i]!);
     if (caixa) caixasDeTextosDosSimbolos.push(caixa);
   }
+  const indiceSimbolos = new IndiceCaixas(ladoCelula);
+  for (const o of caixasDosSimbolos) indiceSimbolos.adicionar(o);
+  const indiceTextos = new IndiceCaixas(ladoCelula);
+  for (const o of caixasDeTextosDosSimbolos) indiceTextos.adicionar(o);
+  const indiceBaloes = new IndiceCaixas(ladoCelula);
   const livre = (caixa: CaixaRotulo): boolean =>
-    !caixasDosSimbolos.some((o) => caixasSobrepostas(o, caixa)) && !baloesAceitos.some((o) => caixasSobrepostas(o, caixa));
+    !indiceSimbolos.colide(caixa) && !indiceTextos.colide(caixa) && !indiceBaloes.colide(caixa);
+  // Balões posicionados à mão ficam onde estão; registra as caixas deles antes de desviar os automáticos.
+  for (const pend of pendentes) {
+    if (!pend.fixa) continue;
+    const centro = labels[pend.pecas.centroLabel]?.at;
+    if (!centro) continue;
+    const base = caixaDoBalao(centro, escala, pend.pecas.raioMm);
+    baloesAceitos.push(base);
+    indiceBaloes.adicionar(base);
+  }
   const deslocarCaixa = (caixa: CaixaRotulo, dxMm: number, dyMm: number): CaixaRotulo => {
     const ex = (dxMm * escala) / 1000;
     const ey = -(dyMm * escala) / 1000;
@@ -330,20 +534,19 @@ export function posicionarBaloesDasChamadas(
   const linhaLivre = (centro: { x: number; y: number }, ancora: { x: number; y: number } | null, raioMm: number): boolean => {
     const seg = segmentoDoBalao(centro, ancora, raioMm);
     if (!seg) return true;
-    return !caixasDeTextosDosSimbolos.some((box) => {
-      // O texto do próprio símbolo da chamada não conta como cruzamento (a linha termina nele).
-      if (ancora && caixaContem(box, ancora)) return false;
-      return segmentoCruzaCaixa(seg[0], seg[1], box);
-    });
+    // O texto do próprio símbolo da chamada não conta como cruzamento (a linha termina nele).
+    return !indiceTextos.cruzaSegmento(seg[0], seg[1], ancora);
   };
   for (const pend of pendentes) {
+    if (pend.fixa) continue;
     const centro = labels[pend.pecas.centroLabel]?.at;
     if (!centro) continue;
     const ancora = aindaDe(pend.pecas);
     const base = caixaDoBalao(centro, escala, pend.pecas.raioMm);
     const cabe = (caixa: CaixaRotulo, c: { x: number; y: number }): boolean => livre(caixa) && linhaLivre(c, ancora, pend.pecas.raioMm);
-    if (pend.fixa || cabe(base, centro)) {
+    if (cabe(base, centro)) {
       baloesAceitos.push(base);
+      indiceBaloes.adicionar(base);
       continue;
     }
     let passo: readonly [number, number] | null = null;
@@ -357,12 +560,25 @@ export function posicionarBaloesDasChamadas(
         break;
       }
     }
+    // Se nenhuma posição livre também livrar a linha de chamada, ao menos tira o balão de cima de símbolos e de outros balões.
+    if (passo === null) {
+      for (const [dx, dy] of PASSOS_BUSCA_MM) {
+        const tentativa = deslocarCaixa(base, dx, dy);
+        if (livre(tentativa)) {
+          passo = [dx, dy];
+          escolhida = tentativa;
+          break;
+        }
+      }
+    }
     if (passo === null || escolhida === null) {
       baloesAceitos.push(base);
+      indiceBaloes.adicionar(base);
       continue;
     }
     deslocarPecasDaChamada(fills, strokes, labels, pend.pecas, passo[0], passo[1], escala);
     baloesAceitos.push(escolhida);
+    indiceBaloes.adicionar(escolhida);
   }
   // Anotação (NI/P/H ou da placa iluminada): depois dos balões, procura área livre dentro do quadro, sem cruzar símbolo,
   // outro texto/balão nem linha de chamada, com a mesma sequência de passos das etiquetas MEP.
@@ -373,18 +589,23 @@ export function posicionarBaloesDasChamadas(
       if (s && !s.closed && s.pts.length === 2) segmentosDeChamada.push([s.pts[0]!, s.pts[1]!]);
     }
   }
-  const caixasDeAnotacoesAceitas: CaixaRotulo[] = [];
-  const obstaculosFixos: CaixaRotulo[] = [...caixasDosSimbolos, ...caixasDeTextosDosSimbolos, ...baloesAceitos];
   const margemQuadro = (0.4 * escala) / 1000;
   const dentroDoQuadro = (box: CaixaRotulo): boolean =>
     quadro === undefined
     || (box.minX >= quadro.minX + margemQuadro && box.maxX <= quadro.maxX - margemQuadro
       && box.minY >= quadro.minY + margemQuadro && box.maxY <= quadro.maxY - margemQuadro);
+  const indiceObstaculos = new IndiceCaixas(ladoCelula);
+  for (const o of caixasDosSimbolos) indiceObstaculos.adicionar(o);
+  for (const o of caixasDeTextosDosSimbolos) indiceObstaculos.adicionar(o);
+  for (const o of baloesAceitos) indiceObstaculos.adicionar(o);
+  const indiceAnotacoes = new IndiceCaixas(ladoCelula);
+  const indiceSegmentos = new IndiceSegmentos(ladoCelula);
+  for (const [a, b] of segmentosDeChamada) indiceSegmentos.adicionar(a, b);
   const livreParaAnotacao = (box: CaixaRotulo): boolean =>
     dentroDoQuadro(box)
-    && !obstaculosFixos.some((o) => caixasSobrepostas(o, box))
-    && !caixasDeAnotacoesAceitas.some((o) => caixasSobrepostas(o, box))
-    && !segmentosDeChamada.some(([a, b]) => segmentoCruzaCaixa(a, b, box));
+    && !indiceObstaculos.colide(box)
+    && !indiceAnotacoes.colide(box)
+    && !indiceSegmentos.cruzaCaixa(box);
   for (const pend of pendentes) {
     for (const idx of pend.pecas.labels) {
       if (idx === pend.pecas.centroLabel) continue;
@@ -410,7 +631,7 @@ export function posicionarBaloesDasChamadas(
         }
       }
       if (escolhido !== original) labels[idx] = escolhido;
-      caixasDeAnotacoesAceitas.push(escolhida);
+      indiceAnotacoes.adicionar(escolhida);
     }
   }
 }

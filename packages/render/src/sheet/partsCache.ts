@@ -55,7 +55,7 @@ export function emPranchaDeArquitetura(p: Project, viewportId: Id): boolean {
 }
 
 /** Chave do desenho de uma vista: tudo que muda o desenho, menos a posição absoluta da caixa. */
-export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
+export function viewportPartsKey(v: SheetViewport, lang: Lang, contexto = ''): string {
   const a = viewportAnchor(v);
   const am = v.anchorModel;
   return JSON.stringify([
@@ -69,6 +69,7 @@ export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
     r6(a.x - v.at.x),
     r6(a.y - v.at.y),
     am === undefined ? null : [r6(am.x), r6(am.y)],
+    contexto,
   ]);
 }
 
@@ -171,10 +172,11 @@ export function cachedViewportParts(
   compute: () => ViewportParts,
   sig: Sig = modelSig(p),
   exact = false,
+  contexto = '',
 ): { parts: ViewportParts; shift: SheetPoint } {
   if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
   // A mesma vista de planta desenha diferente numa prancha de arquitetura: não compartilha a entrada.
-  const key = viewportPartsKey(v, lang) + (v.view.kind === 'plan' && emPranchaDeArquitetura(p, v.id) ? '|arq' : '');
+  const key = viewportPartsKey(v, lang, contexto) + (v.view.kind === 'plan' && emPranchaDeArquitetura(p, v.id) ? '|arq' : '');
   // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs.
   if (v.view.kind === 'detalhePreventivo') {
     // O detalhe construtivo do preventivo é desenho puro (valores da própria vista): editar o modelo não o invalida.

@@ -44,6 +44,36 @@ function showText(text: string, size: string): string {
     .trim();
 }
 
+/** Setas (U+2190..U+2199) desenhadas como traço vetorial no próprio texto: o WinAnsi não tem o glifo. */
+const SETAS: Record<string, readonly [number, number]> = {
+  '→': [1, 0], '↗': [Math.SQRT1_2, Math.SQRT1_2], '↑': [0, 1], '↖': [-Math.SQRT1_2, Math.SQRT1_2],
+  '←': [-1, 0], '↙': [-Math.SQRT1_2, -Math.SQRT1_2], '↓': [0, -1], '↘': [Math.SQRT1_2, -Math.SQRT1_2],
+};
+const ehSeta = (ch: string): boolean => Object.prototype.hasOwnProperty.call(SETAS, ch);
+
+/** Seta em mm de papel na origem do caractere (já girada com o texto), preservando acentos e o avanço. */
+function setaOps(ch: string, x: number, y: number, cos: number, sin: number, sizeMm: number, color: string): string {
+  const dir = SETAS[ch]!;
+  const av = textWidthMm(ch, sizeMm);
+  const cx = av / 2;
+  const cy = sizeMm * 0.33;
+  const comp = Math.min(av * 0.78, sizeMm * 0.66);
+  const cab = comp * 0.42;
+  const [ux, uy] = dir;
+  const px = -uy;
+  const py = ux;
+  const para = (lx: number, ly: number): { x: number; y: number } => ({
+    x: x + lx * cos - ly * sin,
+    y: y + lx * sin + ly * cos,
+  });
+  const a = para(cx - (ux * comp) / 2, cy - (uy * comp) / 2);
+  const b = para(cx + (ux * comp) / 2, cy + (uy * comp) / 2);
+  const h1 = para(cx + (ux * comp) / 2 - ux * cab + (px * cab) / 2, cy + (uy * comp) / 2 - uy * cab + (py * cab) / 2);
+  const h2 = para(cx + (ux * comp) / 2 - ux * cab - (px * cab) / 2, cy + (uy * comp) / 2 - uy * cab - (py * cab) / 2);
+  const p = (q: { x: number; y: number }): string => `${toPt(q.x)} ${toPt(q.y)}`;
+  return `q ${rgbOperands(color)} RG ${toPt(Math.max(0.15, sizeMm * 0.09))} w 1 J 1 j ${p(a)} m ${p(b)} l ${p(b)} m ${p(h1)} l ${p(h2)} m S Q`;
+}
+
 function textOps(t: PdfText): string {
   if (t.text === '') return '';
   const theta = (t.rotation * Math.PI) / 180;
@@ -53,7 +83,33 @@ function textOps(t: PdfText): string {
   const half = t.center ? textWidthMm(t.text, t.sizeMm) / 2 : 0;
   const x = t.at.x - half * cos;
   const y = t.at.y - half * sin;
-  return `BT /F1 ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(x)} ${toPt(y)} Tm ${showText(t.text, toPt(t.sizeMm))} ET`;
+  if (![...t.text].some(ehSeta)) {
+    return `BT /F1 ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(x)} ${toPt(y)} Tm ${showText(t.text, toPt(t.sizeMm))} ET`;
+  }
+  const saida: string[] = [];
+  let pen = 0;
+  let run = '';
+  let runStart = 0;
+  const flush = (): void => {
+    if (run === '') return;
+    const rx = x + runStart * cos;
+    const ry = y + runStart * sin;
+    saida.push(`BT /F1 ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(rx)} ${toPt(ry)} Tm ${showText(run, toPt(t.sizeMm))} ET`);
+    run = '';
+  };
+  for (const ch of t.text) {
+    if (ehSeta(ch)) {
+      flush();
+      saida.push(setaOps(ch, x + pen * cos, y + pen * sin, cos, sin, t.sizeMm, t.color));
+      pen += textWidthMm(ch, t.sizeMm);
+    } else {
+      if (run === '') runStart = pen;
+      run += ch;
+      pen += textWidthMm(ch, t.sizeMm);
+    }
+  }
+  flush();
+  return saida.join(' ');
 }
 
 /** Imagem na página: matriz que leva o quadrado unitário à caixa em mm de papel; `name` é o recurso da página. */

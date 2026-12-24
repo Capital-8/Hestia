@@ -230,7 +230,7 @@ export function planoEmergenciaPartsOf(p: Project, vp: SheetViewport, lang: Lang
   };
   const coleta = coletar(p, levelId, aquiId);
   const out = emptyParts();
-  const planta = planPartsOf(p, levelId, vpPlano, lang, planId, coleta.ocultar);
+  const planta = planPartsOf(p, levelId, vpPlano, lang, planId, coleta.ocultar, { semLoteEMarcas: true, exibirNomesAmbientes: true });
 
   const paraPapel = toPaper(vpPlano, viewMappingOf(vpPlano, viewportModelPoint(p, vpPlano, () => {
     const caixa = levelBox(p, levelId);

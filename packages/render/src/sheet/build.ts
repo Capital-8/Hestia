@@ -1,9 +1,10 @@
-import { sectionLineOf, sheetDimsMm, sheetOf, viewportClipped, type Id, type Project, type SheetViewport } from '@hestia/model';
+import { STAMP_PREVENTIVO_ID, sectionLineOf, sheetDimsMm, sheetOf, viewportClipped, type Id, type Project, type Sheet, type SheetViewport } from '@hestia/model';
 import { furnitureParts } from './frame.ts';
 import { modelSig } from './cache.ts';
 import { cachedViewportParts, semearSectionCache, temSectionCached } from './partsCache.ts';
 import { areaTablePartsOf, areaPlanPartsOf, planPartsOf, sectionPartsOf } from './viewports.ts';
 import { mepSheetPartsOf } from './mepTables.ts';
+import { legendaPreventivoPartsOf } from './preventivo/legendaPreventivo.ts';
 import { tabelaDimensionamentoHidraulicoPartsOf } from './dimensionamentoHidraulico.ts';
 import { unifilarPartsOf } from './unifilar.ts';
 import { esquemaQuadroPartsOf } from './esquemaQuadro.ts';
@@ -19,10 +20,12 @@ import { prepararKernelEmNode, type SectionResult } from '@hestia/engine';
 import { type SheetDrawList, type SheetPoint, type SheetRect, type ViewportParts } from './types.ts';
 import type { Lang } from '../i18n.ts';
 
-function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportParts {
+const ehPranchaPreventivo = (s: Pick<Sheet, 'stamp'>): boolean => s.stamp?.templateId === STAMP_PREVENTIVO_ID;
+
+function partsOfViewport(p: Project, v: SheetViewport, lang: Lang, pranchaPreventivo = false): ViewportParts {
   switch (v.view.kind) {
     case 'plan':
-      return planPartsOf(p, v.view.levelId, v, lang, v.view.planId);
+      return planPartsOf(p, v.view.levelId, v, lang, v.view.planId, undefined, pranchaPreventivo ? { semLoteEMarcas: true, exibirNomesAmbientes: true } : undefined);
     case 'areaPlan':
       return areaPlanPartsOf(p, v.view.planId, v, lang);
     case 'areaTable':
@@ -34,6 +37,8 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
     case 'sheetList':
       return sheetListPartsOf(p, v, lang);
     case 'mepLegend':
+      if (v.view.part === 'fire') return legendaPreventivoPartsOf(p, v, v.view, lang);
+      return mepSheetPartsOf(p, v, v.view, lang);
     case 'loadSchedule':
     case 'mepTable':
     case 'preventivoTable':
@@ -127,7 +132,7 @@ export function buildSheetLayers(p: Project, sheetId: Id, lang: Lang = 'pt', opc
         }
       }
     }
-    const r = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang), sig);
+    const r = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang, ehPranchaPreventivo(s)), sig, false, ehPranchaPreventivo(s) ? 'preventivo' : '');
     return { id: v.id, clip: clipOf(v), parts: r.parts, shift: r.shift };
   });
   return { widthMm: d.w, heightMm: d.h, layers, furniture: furnitureParts(p, s, lang) };
@@ -147,7 +152,7 @@ export function buildSheetDrawList(p: Project, sheetId: Id, lang: Lang = 'pt'): 
   const groups: SheetDrawList['groups'] = s.viewports.map((vRaw) => {
     const v = vRaw.estiloDetalhamento === undefined && s.estiloDetalhamento !== undefined ? { ...vRaw, estiloDetalhamento: s.estiloDetalhamento } : vRaw;
     // A hachura de tela (cor média no zoom baixo) é só da SVG da prancha: PDF/DXF recebem sempre os traços vetoriais.
-    const { hachuras: _hachuras, ...parts } = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang), sig, true).parts;
+    const { hachuras: _hachuras, ...parts } = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang, ehPranchaPreventivo(s)), sig, true, ehPranchaPreventivo(s) ? 'preventivo' : '').parts;
     void _hachuras;
     return {
       // `clip: false` deixa o desenho transbordar a caixa (detalhes); ausente = recorta, como no Revit.
