@@ -567,7 +567,8 @@ function arranjosDoBloco(medidas: readonly Medida[], larguraTotal: number, altur
   const todos: Bloco[] = [];
   // Ordem de leitura e, para fechar os vazios, a vista principal seguida das demais da mais alta à mais baixa.
   const [principal, ...demais] = locais;
-  const ordens = [locais, [principal!, ...demais.sort((a, b) => b.h - a.h || b.w - a.w || a.idx - b.idx)]];
+  const cmpTamanho = (a: number, b: number): number => (Math.abs(a - b) > 1e-6 ? b - a : 0);
+  const ordens = [locais, [principal!, ...demais.sort((a, b) => cmpTamanho(a.h, b.h) || cmpTamanho(a.w, b.w) || a.idx - b.idx)]];
   for (let largura = Math.max(...locais.map((m) => m.w)); largura <= larguraTotal + EPS; largura += PASSO_BLOCO_MM) {
     for (const ordem of ordens) {
       const b = blocoNaLargura(ordem, largura, alturaTotal, folga);
@@ -623,7 +624,19 @@ function empacotarCompactos(unidades: readonly Unidade[], ocupados: readonly Ret
       let melhor: { postos: Colocado[]; base: number } | null = null;
       for (const bloco of opcoes) {
         const postos = empacotarPorContorno(bloco, ctx.inner, ocupadosAgora, ctx.folga, melhor?.base ?? -Infinity);
-        if (postos) melhor = { postos, base: Math.min(...postos.map((c) => c.y)) };
+        if (!postos) continue;
+        // Não deixa o bloco empurrado para o meio com vazio à esquerda: ou encosta na margem esquerda, ou tem
+        // uma vista encostada à sua esquerda (na mesma faixa vertical). Sem isso, a folha quebra e o bloco começa à esquerda.
+        const minX = Math.min(...postos.map((c) => c.x));
+        const y0 = Math.min(...postos.map((c) => c.y));
+        const y1 = Math.max(...postos.map((c) => c.y + c.h));
+        const naMargem = minX <= ctx.inner.x0 + 0.01;
+        const encostado = ocupadosAgora.some((o) => {
+          const ox1 = o.x + o.w;
+          return ox1 <= minX + 0.01 && ox1 >= minX - 16 && o.y < y1 - 0.01 && o.y + o.h > y0 + 0.01;
+        });
+        if (!naMargem && !encostado) continue;
+        melhor = { postos, base: Math.min(...postos.map((c) => c.y)) };
       }
       if (!melhor) break;
       out.push(...melhor.postos);
@@ -642,8 +655,8 @@ function empacotarPorContorno(bloco: Bloco, regiao: Caixa, ocupados: readonly Re
   const xs = [...new Set([regiao.x0, ...ocupados.flatMap((o) => bloco.vistas.map((v) => o.x + o.w + folga - v.x))])]
     .filter((x) => x >= regiao.x0 - EPS && x + bloco.w <= regiao.x1 + EPS)
     .sort((a, b) => a - b);
-  let melhor: { x: number; y: number } | null = null;
-  let piso = Math.max(regiao.y0 - EPS, baseMinima + EPS);
+  const piso = Math.max(regiao.y0 - EPS, baseMinima + EPS);
+  const candidatos: { x: number; y: number }[] = [];
   for (const x of xs) {
     // Desce do topo da folha até livrar tudo o que já está posto.
     let y = regiao.y1 - bloco.h;
@@ -658,13 +671,16 @@ function empacotarPorContorno(bloco: Bloco, regiao: Caixa, ocupados: readonly Re
         }
       }
     }
-    if (y >= piso) {
-      melhor = { x, y };
-      piso = y + EPS;
-    }
+    if (y >= piso) candidatos.push({ x, y });
   }
-  if (!melhor) return null;
-  const { x, y } = melhor;
+  if (candidatos.length === 0) return null;
+  // Alinhamento à esquerda sem perder aproveitamento: entre os cantos livres, descarta os que ficam mais de
+  // `TOLERANCIA_ESQUERDA` abaixo do melhor topo e fica com o menor x (no empate, o mais alto).
+  const melhorY = Math.max(...candidatos.map((c) => c.y));
+  const tolerancia = Math.min(40, Math.max(12, bloco.h * 0.2));
+  const bons = candidatos.filter((c) => c.y >= melhorY - tolerancia - EPS);
+  bons.sort((a, b) => a.x - b.x || b.y - a.y);
+  const { x, y } = bons[0]!;
   return bloco.vistas.map((v) => ({ idx: v.medida.idx, x: x + v.x, y: y + v.y, w: v.medida.w, h: v.medida.h, escala: v.medida.escala }));
 }
 

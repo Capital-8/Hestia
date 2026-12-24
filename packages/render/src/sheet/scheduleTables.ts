@@ -25,13 +25,17 @@ const num = (p: Project, q: Quantity, v: number, decimals = 2): string =>
 
 type ScheduleView = Extract<SheetViewSource, { kind: 'scheduleTable' }>;
 
-/** Projeto restrito aos elementos escolhidos no quadro de ferros/resumo (ausente = projeto inteiro). */
-function projetoComEscopo(p: Project, view: ScheduleView): Project {
+/**
+ * Ids dos elementos escolhidos no quadro de ferros/resumo (ausente = projeto inteiro). A tabela lê o projeto COMPLETO
+ * com esse escopo: a geração da armadura das vigas depende dos apoios (pilares/vigas) fora do escopo e um projeto
+ * recortado mudaria os cortes e emendas, fazendo o resumo de aço não fechar com as tabelas das peças na folha.
+ */
+function idsComEscopo(p: Project, view: ScheduleView): readonly Id[] | undefined {
   const temEscopo =
     (Array.isArray(view.elementoIds) && view.elementoIds.length > 0) ||
     view.elementId !== undefined ||
     (typeof view.marca === 'string' && view.marca.trim() !== '');
-  if (!temEscopo) return p;
+  if (!temEscopo) return undefined;
   const ids = new Set<Id>();
   if (Array.isArray(view.elementoIds) && view.elementoIds.length > 0) {
     for (const id of view.elementoIds) ids.add(id);
@@ -42,12 +46,7 @@ function projetoComEscopo(p: Project, view: ScheduleView): Project {
       ids.add(e.id);
     }
   }
-  const elements: Project['elements'] = {};
-  for (const id of ids) {
-    const el = p.elements[id];
-    if (el) elements[id] = el;
-  }
-  return { ...p, elements };
+  return [...ids];
 }
 
 function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTableContent {
@@ -297,7 +296,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
       };
     }
     case 'ferros': {
-      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view), { lang });
+      const escopo = idsComEscopo(p, view);
+      const tf = tabelaFerrosDoProjeto(p, { lang, ...(escopo ? { elementoIds: escopo } : {}) });
       const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
       const rows: PaperTableRow[] = [];
       for (const g of tf.grupos) {
@@ -336,7 +336,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
     }
     case 'resumoAco':
     case 'tabelaPesos': {
-      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view), { lang, ...(view.perdaPct !== undefined ? { perdaPct: view.perdaPct } : {}) });
+      const escopo = idsComEscopo(p, view);
+      const tf = tabelaFerrosDoProjeto(p, { lang, ...(escopo ? { elementoIds: escopo } : {}), ...(view.perdaPct !== undefined ? { perdaPct: view.perdaPct } : {}) });
       const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
       const fator = 1 + tf.perdaPct / 100;
       // Mesma tabela de pesos das peças: classe do aço, bitola, comprimento e peso com 2 casas.

@@ -141,11 +141,11 @@ describe('folhas estruturais 031: item 1 (texto dentro da caixa do desenho) e it
       expect(d.avisos, m).toContain('sem-arranque');
       expect(texto(desenho(d, 'lances')), m).toContain(m === 'P17' ? 'E1' : 'E2');
     }
-    for (const m of ['P33', 'P34']) {
+    for (const m of ['P20', 'P21']) {
       const c = elementoPorMarca(m);
       const d = detalharPilar(vitrine, c.id, { ...PT, marcasIguais: marcasIguaisDoElemento(vitrine, c.id) });
       expect(d.avisos, m).toContain('sem-arranque');
-      const suporte = m === 'P33' ? 'V14' : 'V12';
+      const suporte = m === 'P20' ? 'V14' : 'V12';
       expect(texto(desenho(d, 'lances')), m).toContain(suporte);
       expect(texto(desenho(d, 'lances')), m).not.toContain(tx('pt', 'topoFundacao'));
     }

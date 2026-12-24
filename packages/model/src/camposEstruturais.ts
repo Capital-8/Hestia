@@ -98,6 +98,17 @@ export function atribuicoesDeMarcasEstruturais(
       maximos.set(k, Math.max(maximos.get(k) ?? 0, n));
     }
   }
+  // Lances alinhados na mesma prumada (mesmo x, y) são um pilar só: recebem a mesma marca automática; o lance se
+  // distingue pelo nível. As marcas digitadas pela pessoa continuam intactas.
+  const chavePilha = (c: Column): string => `${Math.round(c.at.x * 1e4)}|${Math.round(c.at.y * 1e4)}`;
+  const marcaDaPilha = new Map<string, string>();
+  for (const e of elementos) {
+    if (!isColumn(e)) continue;
+    const marca = typeof e.marca === 'string' ? e.marca.trim() : '';
+    if (!marca) continue;
+    const k = chavePilha(e);
+    if (!marcaDaPilha.has(k)) marcaDaPilha.set(k, marca);
+  }
   const out: MarcaEstruturalAtribuicao[] = [];
   for (const e of elementos) {
     if (opts.ids && !opts.ids.has(e.id)) continue;
@@ -109,6 +120,20 @@ export function atribuicoesDeMarcasEstruturais(
     const set = usados.get(cat) ?? new Set<string>();
     usados.set(cat, set);
     const k = chavePref(cat, pref);
+    if (isColumn(e)) {
+      const pilha = chavePilha(e);
+      let marca = marcaDaPilha.get(pilha);
+      if (!marca) {
+        let next = (maximos.get(k) ?? 0) + 1;
+        marca = `${pref}${next}`;
+        while (set.has(marca)) { next += 1; marca = `${pref}${next}`; }
+        marcaDaPilha.set(pilha, marca);
+        maximos.set(k, next);
+      }
+      set.add(marca);
+      out.push({ id: e.id, marca });
+      continue;
+    }
     let next = (maximos.get(k) ?? 0) + 1;
     let marca = `${pref}${next}`;
     while (set.has(marca)) { next += 1; marca = `${pref}${next}`; }

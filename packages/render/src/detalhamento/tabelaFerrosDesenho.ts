@@ -64,12 +64,48 @@ export function separarEstacas(project: Project, elementoId: Id, posicoes: reado
   return { proprias, estacas };
 }
 
-export function dadosTabelaElemento(project: Project, elementoId: Id, marca: string, lang: Lang): DadosTabelaElemento {
-  const tf = tabelaFerrosDoProjeto(project, { lang, elementoIds: [elementoId] });
+export function dadosTabelaElemento(project: Project, elementoId: Id, marca: string, lang: Lang, elementoIds?: readonly Id[]): DadosTabelaElemento {
+  const escopo = elementoIds && elementoIds.length > 1 ? elementoIds : [elementoId];
+  const tf = tabelaFerrosDoProjeto(project, { lang, elementoIds: escopo });
   const g = tf.grupos[0];
   const barras = new Map<string, ArmaduraBarra>();
   for (const { posicao, barra } of posicoesComBarrasDoElemento(project, elementoId)) if (barra) barras.set(posicao.chave, barra);
-  if (g) return { marca: g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
+  if (g) {
+    if (tf.grupos.length === 1) return { marca: g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
+    // Peças iguais com marcas diferentes dividem o mesmo desenho: a tabela soma as peças na mesma posição.
+    const porChave = new Map<string, PosicaoBarra>();
+    const ordem: string[] = [];
+    let pecas = 0;
+    let volume = 0;
+    let area = 0;
+    for (const grupo of tf.grupos) {
+      pecas += grupo.pecas;
+      volume += grupo.volumeConcretoM3;
+      area += grupo.areaFormaM2;
+      for (const p of grupo.posicoes) {
+        const atual = porChave.get(p.chave);
+        if (!atual) {
+          porChave.set(p.chave, { ...p });
+          ordem.push(p.chave);
+        } else {
+          porChave.set(p.chave, {
+            ...atual,
+            quantidadeTotal: atual.quantidadeTotal + p.quantidadeTotal,
+            comprimentoTotalM: atual.comprimentoTotalM + p.comprimentoTotalM,
+            pesoTotalKg: atual.pesoTotalKg + p.pesoTotalKg,
+          });
+        }
+      }
+    }
+    return {
+      marca: g.marca,
+      pecas,
+      posicoes: ordem.map((k) => porChave.get(k)!),
+      volumeM3: volume > 0 ? volume : null,
+      areaFormaM2: area > 0 ? area : null,
+      barras,
+    };
+  }
   return { marca, pecas: 1, posicoes: posicoesDoElemento(project, elementoId), volumeM3: null, areaFormaM2: null, barras };
 }
 
@@ -234,8 +270,8 @@ export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: 
 }
 
 /** As tabelas do elemento (relação do aço e tabela de pesos) e o detalhe de ganchos por bitola, no fim do conjunto de desenhos. */
-export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true, negativas?: ReadonlySet<string>, marcaQuadro?: string, escalaGanchos?: number): DesenhoDetalhe[] {
-  const d: DadosTabelaElemento = { ...dadosTabelaElemento(project, elementoId, marca, lang), ...(negativas ? { negativas } : {}), ...(ehBloco(project, elementoId) ? { bloco: true } : {}), ...(marcaQuadro ? { marca: marcaQuadro } : {}) };
+export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true, negativas?: ReadonlySet<string>, marcaQuadro?: string, escalaGanchos?: number, elementoIdsGrupo?: readonly Id[]): DesenhoDetalhe[] {
+  const d: DadosTabelaElemento = { ...dadosTabelaElemento(project, elementoId, marca, lang, elementoIdsGrupo), ...(negativas ? { negativas } : {}), ...(ehBloco(project, elementoId) ? { bloco: true } : {}), ...(marcaQuadro ? { marca: marcaQuadro } : {}) };
   if (d.posicoes.length === 0) return [];
   const bitolas = [...new Set(d.posicoes.map((q) => q.bitolaMm))].sort((a, b) => a - b);
   const { proprias, estacas } = d.bloco ? separarEstacas(project, elementoId, d.posicoes) : { proprias: d.posicoes, estacas: [] };
