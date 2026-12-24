@@ -60,6 +60,7 @@ fn pasta_segura(pasta: &str) -> Result<&str, String> {
     let ok = !pasta.is_empty()
         && pasta != "."
         && pasta != ".."
+        && pasta != PASTA_LIXEIRA
         && !pasta.contains('/')
         && !pasta.contains('\\')
         && !pasta.contains(':')
@@ -180,11 +181,14 @@ pub fn biblioteca_listar(raiz: String) -> Result<Vec<ProjetoNaLista>, String> {
         if !caminho.is_dir() {
             continue;
         }
+        let pasta = entrada.file_name().to_string_lossy().to_string();
+        if pasta == PASTA_LIXEIRA {
+            continue;
+        }
         let documento = caminho.join(ARQUIVO_PROJETO);
         let Ok(meta) = fs::metadata(&documento) else {
             continue;
         };
-        let pasta = entrada.file_name().to_string_lossy().to_string();
         out.push(ProjetoNaLista {
             pasta,
             modificado_em: meta.modified().map(ms).unwrap_or(0),

@@ -80,7 +80,7 @@ export class PortaTauri implements PortaBiblioteca {
       const o = item as Record<string, unknown>;
       const pasta = texto(o.pasta);
       const modificadoEm = dataIso(o.modificadoEm);
-      if (pasta && modificadoEm) out.push({ pasta, modificadoEm });
+      if (pasta && modificadoEm && pasta !== '.lixeira') out.push({ pasta, modificadoEm });
     }
     return out;
   }

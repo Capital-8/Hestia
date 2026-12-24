@@ -17,9 +17,9 @@ export function nomeDePasta(nome: string): string {
     .replace(PROIBIDOS, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/[. ]+$/, '')
+    .replace(/^[. ]+|[. ]+$/g, '')
     .slice(0, MAX_NOME_PASTA)
-    .replace(/[. ]+$/, '');
+    .replace(/^[. ]+|[. ]+$/g, '');
   if (!limpo) return 'Projeto';
   const base = limpo.split('.')[0] ?? limpo;
   return RESERVADOS.test(base) ? `_${limpo}`.slice(0, MAX_NOME_PASTA) : limpo;
@@ -27,7 +27,7 @@ export function nomeDePasta(nome: string): string {
 
 /** Segmento simples (sem `..`, separadores, dois-pontos ou vazio). Usado em toda operação que recebe pasta/nome da lixeira. */
 export function pastaValida(pasta: unknown): pasta is string {
-  return typeof pasta === 'string' && pasta.length > 0 && pasta !== '.' && pasta !== '..' && !pasta.includes('/') && !pasta.includes('\\') && !pasta.includes(':') && !pasta.includes('\0');
+  return typeof pasta === 'string' && pasta.length > 0 && pasta !== '.' && pasta !== '..' && pasta !== '.lixeira' && !pasta.includes('/') && !pasta.includes('\\') && !pasta.includes(':') && !pasta.includes('\0');
 }
 
 /** Nome único entre os já ocupados, comparando sem diferenciar maiúsculas. */
