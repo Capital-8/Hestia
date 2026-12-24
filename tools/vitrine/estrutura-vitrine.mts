@@ -669,6 +669,12 @@ export function carregarVitrineBase(raiz = process.cwd()): Project {
   return migrateProject(JSON.parse(readFileSync(`${raiz}/modelos/casa-vitrine.hestia.json`, 'utf8')));
 }
 
+/** O mesmo arquivo a cada geração: os ids sorteados (folhas, vistas, peças novas) viram uma sequência fixa. */
+function fixarIds(): void {
+  let n = 0;
+  crypto.randomUUID = () => `${(++n * 0x9e3779b1 >>> 0).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`;
+}
+
 export function gravarProjeto(p: Project, saida: string): void {
   mkdirSync(dirname(saida), { recursive: true });
   writeFileSync(saida, serializeProject(p, 1));
@@ -677,6 +683,7 @@ export function gravarProjeto(p: Project, saida: string): void {
 const ehPrincipal = !process.env.VITEST;
 if (ehPrincipal) {
   const saida = process.argv.slice(2).filter((a) => a !== '--')[0] ?? `${process.cwd()}/modelos/casa-vitrine-estrutural.hestia.json`;
+  fixarIds();
   const r = gerarEstrutura(carregarVitrineBase());
   const pr = gerarPranchas(r.project);
   gravarProjeto(pr.project, saida);
