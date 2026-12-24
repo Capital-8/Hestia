@@ -97,7 +97,9 @@ export function detalharEscada(project: Project, escadaId: string, opcoes: Opcoe
     const variaveis = posicoesComBarrasDoElemento(project, escadaId).filter((x) => x.posicao.variaveis);
     resto.push(...variaveis.map((x) => tabelaDeComprimentos(x.posicao, opcoes.lang ?? project.lang ?? 'pt', opcoes.perfil ?? 'mono')));
     resto.push(...tabelasDaEscada(project, escadaId, marca, opcoes.lang, opcoes.perfil, opcoes.perdaPct, volume, opcoes.escalaGanchos));
-    const linhas = [[blocoDe(planta), ...negativa.map(blocoDe), ...cortes.map(blocoDe)], ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
+    // Planta e cortes apoiados na mesma linha, com os títulos alinhados.
+    const vistas = [planta, ...negativa, ...cortes].map((d) => ({ ...blocoDe(d), ref: 0 }));
+    const linhas = [vistas, ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
     return { elementoId: escadaId, marca, desenhos, composicao, avisos };
   });

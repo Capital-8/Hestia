@@ -6,6 +6,7 @@
 import type { Vec2 } from '@hestia/geom';
 import {
   encontroDoLance,
+  vigaNoCanto,
   barrasDoElemento,
   chavePosicaoBarra,
   columnElevationSpan,
@@ -28,7 +29,7 @@ import { caixasOcupadas, cotaDeNivel, cruzaCaixa, foraDasCaixas, segmentosDe, te
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
 import { Pincel, caixaDoTexto } from './pincel.ts';
-import { linhaDeInterrupcao, nivelDaPonta, recortarApoio } from './escadaRecorte.ts';
+import { encostarNaFace, linhaDeInterrupcao, nivelDaPonta, recortarApoio, semSobrepostos } from './escadaRecorte.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, OpcoesDetalhe } from './tipos.ts';
@@ -61,7 +62,7 @@ export function desenharPlantaEscada(
   const origem = { x: Math.min(...escada.flat().map((q) => q.x)), y: Math.min(...escada.flat().map((q) => q.y)) };
   const plano = (q: Vec2): Vec2 => ({ x: q.x - origem.x, y: q.y - origem.y });
 
-  const apoiosNoPlano = apoios(p, project, stair, viz, escada, plano);
+  const apoiosNoPlano = apoios(p, project, stair, viz, escada, plano, vigaDaSaida(project, stair, lances, viz));
   for (const poly of escada) p.linha('contorno-concreto', poly.map(plano), { closed: true });
   // Os degraus entram depois dos textos, interrompidos onde há texto.
   const degraus = lances.flatMap((l) =>
@@ -97,8 +98,17 @@ interface Rotulo {
   fontMm: number;
 }
 
+/** A viga que recebe o começo do primeiro lance. */
+function vigaDaSaida(project: Project, stair: Stair, lances: readonly LanceEscada[], viz: VizinhosEscada): string | undefined {
+  const tipo = project.stairTypes[stair.typeId];
+  const l = lances[0];
+  if (!tipo || !l) return undefined;
+  const n = encontroDoLance(stair, tipo, lances, viz, l, 'ini').naLinha(0.5);
+  return (vigaNoCanto(n) ?? n.longe)?.id;
+}
+
 /** Vigas e paredes de concreto em cinza, pilares hachurados, só os que encostam na escada, com nome e seção. */
-function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, escada: readonly Vec2[][], plano: NoPlano): Vec2[][] {
+function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, escada: readonly Vec2[][], plano: NoPlano, idDaSaida: string | undefined): Vec2[][] {
   const marcas = marcasDeExibicao(project);
   const todos = escada.flat();
   const caixa = (pts: readonly Vec2[]) => ({ x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) });
@@ -126,14 +136,13 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
     return !t || faixa.z1 < z0 - 0.5 || faixa.z0 > z1 + 0.5 || !perto(mundo) ? [] : [{ e, t, mundo }];
   });
   const limites = [...todos, ...pilares.flatMap((q) => q.mundo)];
-  for (const a of viz.apoios) {
-    if (!encosta(a.poly)) continue;
-    const trecho = recortarApoio(a.poly, a.dir, limites);
-    const poly = trecho.poly.map(plano);
+  const trechos = viz.apoios.filter((a) => encosta(a.poly)).map((a) => ({ ...a, ...recortarApoio(a.poly, a.dir, limites) }));
+  for (const a of encostarNaFace(semSobrepostos(trechos, (v) => v.id === idDaSaida))) {
+    const poly = a.poly.map(plano);
     desenhados.push(poly);
     p.preencher(poly, CONCRETO_APOIO);
     p.linha('contorno-concreto', poly, { closed: true });
-    for (const [de, ate] of trecho.cortes) linhaDeInterrupcao(p, [plano(de), plano(ate)]);
+    for (const [de, ate] of a.cortes) linhaDeInterrupcao(p, [plano(de), plano(ate)]);
     const meio = { x: poly.reduce((s, q) => s + q.x, 0) / poly.length, y: poly.reduce((s, q) => s + q.y, 0) / poly.length };
     let n = { x: -a.dir.y, y: a.dir.x };
     if ((meio.x - centro.x) * n.x + (meio.y - centro.y) * n.y < 0) n = { x: -n.x, y: -n.y };

@@ -50,3 +50,76 @@ export function linhaDeInterrupcao(p: Pincel, [a, b]: [Vec2, Vec2]): void {
 
 /** Nível da estrutura na ponta do lance (topo da laje ou da viga que o recebe), o mesmo na planta e no corte. */
 export const nivelDaPonta = (e: Encontro, l: LanceEscada): number => (e.tipo !== 'nada' ? e.zTopo : e.lado === 'ini' ? l.za : l.zb);
+
+export interface ApoioNaPlanta {
+  poly: Vec2[];
+  dir: Vec2;
+  /** Cota do topo; entre dois sobrepostos fica o de cima. */
+  z1: number;
+}
+
+const unit = (v: Vec2): Vec2 => ({ x: v.x / (Math.hypot(v.x, v.y) || 1), y: v.y / (Math.hypot(v.x, v.y) || 1) });
+/** Extensão do contorno ao longo de `u` e através dele. */
+function faixas(poly: readonly Vec2[], u: Vec2): { a: [number, number]; p: [number, number] } {
+  const ao = poly.map((q) => q.x * u.x + q.y * u.y);
+  const de = poly.map((q) => -q.x * u.y + q.y * u.x);
+  return { a: [Math.min(...ao), Math.max(...ao)], p: [Math.min(...de), Math.max(...de)] };
+}
+const paralelos = (a: Vec2, b: Vec2): boolean => Math.abs(unit(a).x * unit(b).y - unit(a).y * unit(b).x) < 0.2;
+const perpendiculares = (a: Vec2, b: Vec2): boolean => Math.abs(unit(a).x * unit(b).x + unit(a).y * unit(b).y) < 0.2;
+
+/** Fração do comprimento de `v` coberta, em planta, pelos apoios paralelos já escolhidos. */
+function coberta(v: ApoioNaPlanta, outros: readonly ApoioNaPlanta[]): number {
+  const u = unit(v.dir);
+  const meu = faixas(v.poly, u);
+  const trechos = outros.flatMap((o): [number, number][] => {
+    if (!paralelos(v.dir, o.dir)) return [];
+    const f = faixas(o.poly, u);
+    const lado = Math.min(meu.p[1], f.p[1]) - Math.max(meu.p[0], f.p[0]);
+    return lado > (meu.p[1] - meu.p[0]) / 2 ? [f.a] : [];
+  });
+  let fim = meu.a[0];
+  let soma = 0;
+  for (const [a, b] of trechos.sort((x, y) => x[0] - y[0])) {
+    const de = Math.max(a, fim);
+    const ate = Math.min(b, meu.a[1]);
+    if (ate > de) {
+      soma += ate - de;
+      fim = ate;
+    }
+  }
+  return soma / (meu.a[1] - meu.a[0] || 1);
+}
+
+/**
+ * Uma viga só por posição: a que fica quase toda por baixo de outras não é desenhada. `primeiro` é o apoio da saída,
+ * que está no pavimento de baixo e não dá lugar a uma viga de cima.
+ */
+export function semSobrepostos<T extends ApoioNaPlanta>(apoios: readonly T[], primeiro?: (a: T) => boolean): T[] {
+  const ordem = [...apoios].sort((a, b) => Number(!!primeiro?.(b)) - Number(!!primeiro?.(a)) || b.z1 - a.z1);
+  const fica: T[] = [];
+  for (const v of ordem) if (coberta(v, fica) < 0.6) fica.push(v);
+  return apoios.filter((v) => fica.includes(v));
+}
+
+/** Viga que chega de topo numa outra que segue adiante termina na face dela. */
+export function encostarNaFace<T extends ApoioNaPlanta>(apoios: readonly T[]): T[] {
+  return apoios.map((v) => {
+    const u = unit(v.dir);
+    let poly = v.poly;
+    for (const o of apoios) {
+      if (o === v || !perpendiculares(v.dir, o.dir)) continue;
+      const meu = faixas(poly, u);
+      const dela = faixas(o.poly, u);
+      // `o` atravessa toda a largura de `v` e passa dela dos dois lados.
+      if (!(dela.p[0] < meu.p[0] - 0.01 && dela.p[1] > meu.p[1] + 0.01)) continue;
+      const ao = (q: Vec2): number => q.x * u.x + q.y * u.y;
+      const dentro = (x: number): boolean => x > dela.a[0] - 0.005 && x < dela.a[1] - 0.005;
+      const inicio = dentro(meu.a[0]);
+      const final = dentro(meu.a[1] - 0.01);
+      if (inicio && !final) poly = cortar(poly, (q) => ao(q) - dela.a[1]);
+      else if (final && !inicio) poly = cortar(poly, (q) => dela.a[0] - ao(q));
+    }
+    return { ...v, poly };
+  });
+}

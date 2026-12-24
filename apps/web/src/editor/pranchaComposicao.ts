@@ -47,6 +47,7 @@ import {
   obstaculosDosViewports,
   viewportDaVistaDistribuida,
 } from './distribuicaoVistasPrancha.ts';
+import { basesDaEscadaAlinhadas } from './pranchaEscada.ts';
 
 export type CategoriaDePrancha = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'escada';
 
@@ -325,7 +326,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
 /** Grava o plano no projeto (quem chama abre a transação); a numeração das folhas novas é a do momento da gravação. */
 export function aplicarColocacao(store: ProjectStore, plano: PlanoDeColocacao, rotulo: string): Colocacao {
   if (plano.tipo === 'existente') {
-    for (const viewport of plano.viewports) store.exec({ type: 'addViewport', sheetId: plano.sheetId, viewport }, rotulo);
+    for (const viewport of basesDaEscadaAlinhadas(store.project, plano.viewports)) store.exec({ type: 'addViewport', sheetId: plano.sheetId, viewport }, rotulo);
     return { sheetIds: [plano.sheetId], viewportIds: plano.viewports.map((v) => v.id), criouPrancha: false };
   }
   const sheetIds: Id[] = [];
@@ -333,7 +334,7 @@ export function aplicarColocacao(store: ProjectStore, plano: PlanoDeColocacao, r
   for (const [i, { size, orientation, viewports }] of plano.folhas.entries()) {
     const nova = newSheet(store.project, plano.today, 'E');
     const base: Sheet = i === 0 ? { ...plano.molde, number: nova.number } : novaPranchaDoMolde(plano.molde, nova);
-    const sheet: Sheet = { ...base, size, orientation, viewports };
+    const sheet: Sheet = { ...base, size, orientation, viewports: basesDaEscadaAlinhadas(store.project, viewports) };
     store.exec({ type: 'addSheet', sheet }, rotulo);
     sheetIds.push(sheet.id);
     viewportIds.push(...viewports.map((v) => v.id));
