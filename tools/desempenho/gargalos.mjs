@@ -40,7 +40,7 @@ const CENAS = {
   'projeto-0.3.0': '/home/dennylson/hestia-tools/estresse-030/projeto-0.3.0.hestia.json',
 };
 
-async function medirPrancha(page, sheetId, expectedVps) {
+async function medirPrancha(page, sheetId, vpIds) {
   return medirQuadros(page, async () => {
     const t0 = performance.now();
     const visMs = await page.evaluate(
@@ -52,7 +52,7 @@ async function medirPrancha(page, sheetId, expectedVps) {
         }),
       sheetId,
     );
-    await esperarPranchaPronta(page, expectedVps, 120000);
+    await esperarPranchaPronta(page, vpIds, 120000);
     return { visMs, totalMs: performance.now() - t0 };
   });
 }
@@ -182,40 +182,31 @@ async function executarCena(browser, browserPid, url, nomeCena, caminhoCena, opt
       const shCortes = sheets.find((s) => /corte/i.test(s.name || ''));
       const sh3d = sheets.find((s) => (s.viewports || []).some((vp) => vp.view && vp.view.kind === '3d'));
       const paredeId = Object.keys(p.elements).find((id) => p.elements[id]?.kind === 'wall');
+      const idsGeo = (s) => (s?.viewports || []).filter((vp) => ['plan', 'section', '3d'].includes(vp.view?.kind)).map((vp) => vp.id);
       return {
         secId: sec?.id ?? null,
         shCortesId: shCortes?.id ?? null,
-        shCortesVps: shCortes?.viewports?.length ?? 0,
+        shCortesVpIds: idsGeo(shCortes),
         sh3dId: sh3d?.id ?? null,
-        sh3dVps: sh3d?.viewports?.length ?? 0,
+        sh3dVpIds: idsGeo(sh3d),
         paredeId: paredeId ?? null,
       };
     });
 
-    // 2. Corte (1a vez, reabrir sem mudanca, apos 1 edicao)
+    // 2. Corte (1a vez e reabrir sem mudanca; apos 1 edicao roda depois das capturas limpas)
     const sec1 = info.secId ? await medirSecao(page, info.secId) : null;
     if (opts.capturar && nomeCena === 'media' && info.secId) {
       await page.screenshot({ path: join(SAIDA_DIR, `corte-${opts.capturar}.png`) });
     }
     let secRe = null;
-    let secEdit = null;
     if (info.secId) {
       await page.evaluate(() => window.__hestia.useUi.setState({ view: 'plan' }));
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
       secRe = await medirSecao(page, info.secId);
-      if (info.paredeId) {
-        await page.evaluate((id) => {
-          const h = window.__hestia;
-          h.useUi.setState({ view: 'plan' });
-          h.editor.applyCommand({ type: 'transform', ids: [id], transform: { kind: 'translate', d: { x: 0.2, y: 0 } } });
-        }, info.paredeId);
-        secEdit = await medirSecao(page, info.secId);
-        await page.evaluate(() => window.__hestia.editor.undo());
-      }
     }
 
     // Prancha de cortes (1a vez e reabrir sem mudanca)
-    const shC1 = info.shCortesId ? await medirPrancha(page, info.shCortesId, info.shCortesVps) : null;
+    const shC1 = info.shCortesId ? await medirPrancha(page, info.shCortesId, info.shCortesVpIds) : null;
     if (opts.capturar && nomeCena === 'media' && info.shCortesId) {
       await page.screenshot({ path: join(SAIDA_DIR, `prancha-${opts.capturar}.png`) });
     }
@@ -223,7 +214,7 @@ async function executarCena(browser, browserPid, url, nomeCena, caminhoCena, opt
     if (info.shCortesId) {
       await page.evaluate(() => window.__hestia.useUi.setState({ view: 'plan' }));
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
-      shCRe = await medirPrancha(page, info.shCortesId, info.shCortesVps);
+      shCRe = await medirPrancha(page, info.shCortesId, info.shCortesVpIds);
     }
 
     // 3D ao vivo + RSS
@@ -240,23 +231,35 @@ async function executarCena(browser, browserPid, url, nomeCena, caminhoCena, opt
       await page.screenshot({ path: join(SAIDA_DIR, `3d-${opts.capturar}.png`) });
     }
 
-    // 3. Prancha c/ 3D (1a vez, reabrir sem mudanca, apos 1 edicao)
-    const sh3d1 = info.sh3dId ? await medirPrancha(page, info.sh3dId, info.sh3dVps) : null;
+    // 3. Prancha c/ 3D (1a vez e reabrir sem mudanca)
+    const sh3d1 = info.sh3dId ? await medirPrancha(page, info.sh3dId, info.sh3dVpIds) : null;
     let sh3dRe = null;
     let sh3dEdit = null;
     if (info.sh3dId) {
       await page.evaluate(() => window.__hestia.useUi.setState({ view: 'plan' }));
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
-      sh3dRe = await medirPrancha(page, info.sh3dId, info.sh3dVps);
-      if (info.paredeId) {
-        await page.evaluate((id) => {
-          const h = window.__hestia;
-          h.useUi.setState({ view: 'plan' });
-          h.editor.applyCommand({ type: 'transform', ids: [id], transform: { kind: 'translate', d: { x: 0.2, y: 0 } } });
-        }, info.paredeId);
-        sh3dEdit = await medirPrancha(page, info.sh3dId, info.sh3dVps);
-        await page.evaluate(() => window.__hestia.editor.undo());
-      }
+      sh3dRe = await medirPrancha(page, info.sh3dId, info.sh3dVpIds);
+    }
+
+    // Cortes e prancha 3D apos 1 edicao (depois das capturas limpas)
+    let secEdit = null;
+    if (info.secId && info.paredeId) {
+      await page.evaluate((id) => {
+        const h = window.__hestia;
+        h.useUi.setState({ view: 'plan' });
+        h.editor.applyCommand({ type: 'transform', ids: [id], transform: { kind: 'translate', d: { x: 0.2, y: 0 } } });
+      }, info.paredeId);
+      secEdit = await medirSecao(page, info.secId);
+      await page.evaluate(() => window.__hestia.editor.undo());
+    }
+    if (info.sh3dId && info.paredeId) {
+      await page.evaluate((id) => {
+        const h = window.__hestia;
+        h.useUi.setState({ view: 'plan' });
+        h.editor.applyCommand({ type: 'transform', ids: [id], transform: { kind: 'translate', d: { x: 0.2, y: 0 } } });
+      }, info.paredeId);
+      sh3dEdit = await medirPrancha(page, info.sh3dId, info.sh3dVpIds);
+      await page.evaluate(() => window.__hestia.editor.undo());
     }
 
     // 4. Edicoes na planta

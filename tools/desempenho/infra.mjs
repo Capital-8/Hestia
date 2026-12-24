@@ -214,16 +214,25 @@ export async function esperarSecaoPronta(page, secId, maxMs = 60000) {
   );
 }
 
-/** Aguarda todas as camadas da prancha ficarem prontas (data-vp-ready!="0"), sem espera artificial. */
-export async function esperarPranchaPronta(page, expectedVps, maxMs = 120000) {
+/** Aguarda todas as vistas geometricas da prancha ficarem prontas com caminhos reais (data-vp-paths > 0). */
+export async function esperarPranchaPronta(page, vpIds, maxMs = 120000) {
   await page.evaluate(
-    ({ minCount, timeout }) =>
+    ({ ids, timeout }) =>
       new Promise((resolve) => {
         const start = performance.now();
         const checar = () => {
-          const camadas = document.querySelectorAll('[data-vp-layer]').length;
-          const pendentes = document.querySelectorAll('[data-vp-ready="0"]').length;
-          const ok = minCount === 0 ? pendentes === 0 : camadas >= minCount && pendentes === 0;
+          let ok = false;
+          if (!ids.length) {
+            ok = document.querySelectorAll('[data-vp-ready="0"]').length === 0;
+          } else {
+            ok = ids.every((id) => {
+              const el = document.querySelector(`[data-vp-layer="${id}"]`);
+              if (!el) return false;
+              const ready = el.getAttribute('data-vp-ready') === '1';
+              const paths = Number(el.getAttribute('data-vp-paths') || '0');
+              return ready && paths > 0;
+            });
+          }
           if (ok || performance.now() - start > timeout) {
             requestAnimationFrame(() => resolve(undefined));
           } else {
@@ -232,6 +241,6 @@ export async function esperarPranchaPronta(page, expectedVps, maxMs = 120000) {
         };
         requestAnimationFrame(checar);
       }),
-    { minCount: expectedVps, timeout: maxMs },
+    { ids: Array.isArray(vpIds) ? vpIds : [], timeout: maxMs },
   );
 }
