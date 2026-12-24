@@ -223,6 +223,7 @@ export * from './structuralProps.ts';
 export * from './armadura.ts';
 export * from './emendaBarras.ts';
 export * from './tabelaFerros.ts';
+export * from './concretoSobreposto.ts';
 export * from './formaTrechos.ts';
 export * from './detalheArmadura.ts';
 export * from './chamadasArmadura.ts';

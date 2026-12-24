@@ -7,7 +7,6 @@
 import { grausDirecaoLaje } from './direcaoLaje.ts';
 import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
 import { dependenciaDasEmendas } from './vigaEmendas.ts';
-import { faixaEstrutural } from './wallType.ts';
 import type { Lang } from './i18n.ts';
 import { comprimentoImpressoM } from './formaTrechos.ts';
 import {
@@ -29,8 +28,16 @@ import {
   type StairType,
   type WallType,
 } from './types.ts';
-import { beamLength, beamSectionArea } from './beam.ts';
 import { columnElevationSpan, columnSectionArea, columnSectionPerimeter } from './column.ts';
+import {
+  cotasDosNiveis,
+  criarContextoConcreto,
+  depsDaSuperficie,
+  depsDaViga,
+  geometriaDaSuperficie,
+  geometriaDaViga,
+  type ContextoConcreto,
+} from './concretoSobreposto.ts';
 import { findPileType, footingShapeDims, pileElevationSpan, type FootingType, type PileType } from './footing.ts';
 import { footingProperties } from './structuralProps.ts';
 import { floorArea } from './floor.ts';
@@ -714,18 +721,14 @@ function areaFormaFooting(t: FootingType): number {
   return lateralPrisma + facesX + facesY;
 }
 
-function geometriaDoElemento(project: Project, element: EstruturalOuEscada, tipo: ArmaduraTipo | undefined): { volume: number; forma: number } {
+function geometriaDoElemento(project: Project, element: EstruturalOuEscada, tipo: ArmaduraTipo | undefined, ctx: ContextoConcreto): { volume: number; forma: number } {
   if (!tipo) return { volume: 0, forma: 0 };
   if (isColumn(element)) {
     const t = tipo as ColumnType;
     const span = columnElevationSpan(project, element);
     return { volume: columnSectionArea(t) * span.height, forma: columnSectionPerimeter(t) * span.height };
   }
-  if (isBeam(element)) {
-    const t = tipo as BeamType;
-    const len = beamLength(element);
-    return { volume: beamSectionArea(t) * len, forma: (t.width + 2 * t.depth) * len };
-  }
+  if (isBeam(element)) return geometriaDaViga(project, element, tipo as BeamType, ctx);
   if (isFooting(element)) {
     const t = tipo as FootingType;
     const props = footingProperties(t);
@@ -744,18 +747,8 @@ function geometriaDoElemento(project: Project, element: EstruturalOuEscada, tipo
     const th = wallThicknessOf(t);
     return { volume: len * h * th, forma: 2 * len * h };
   }
-  if (isFloor(element)) {
-    const t = tipo as FloorType;
-    const area = floorArea(element);
-    const th = faixaEstrutural(t).espessura;
-    return { volume: area * th, forma: area };
-  }
-  if (isSlab(element)) {
-    const t = tipo as SlabType;
-    const area = slabArea(element);
-    const th = faixaEstrutural(t).espessura;
-    return { volume: area * th, forma: area };
-  }
+  if (isFloor(element)) return geometriaDaSuperficie(project, element, tipo as FloorType, floorArea(element), ctx);
+  if (isSlab(element)) return geometriaDaSuperficie(project, element, tipo as SlabType, slabArea(element), ctx);
   if (isStair(element)) {
     const t = tipo as StairType;
     let area = 0;
@@ -793,15 +786,19 @@ function elemComArmadura(element: EstruturalOuEscada, project: Project, tipo: Ar
   return (ft.piles ?? []).some((pl) => (findPileType(project, pl.pileTypeId).armadura?.length ?? 0) > 0);
 }
 
-function depsDoElemento(project: Project, element: EstruturalOuEscada, tipo: ArmaduraTipo | undefined): readonly unknown[] {
+function depsDoElemento(project: Project, element: EstruturalOuEscada, tipo: ArmaduraTipo | undefined, ctx: ContextoConcreto): readonly unknown[] {
   // Depende só do que a geração lê dos níveis (id + cota), não do array `levels` inteiro: acrescentar uma etiqueta ou
   // uma cota na vista cria um novo array de níveis e não pode invalidar o cache de armadura de todos os elementos.
-  const cotasDosNiveis = project.levels.map((l) => `${l.id}:${l.elevation}`).join('|');
-  const deps: unknown[] = [element, tipo, cotasDosNiveis, project.columnTypes, project.beamTypes, project.footingTypes, project.pileTypes, project.stairTypes];
+  const deps: unknown[] = [element, tipo, cotasDosNiveis(project), project.columnTypes, project.beamTypes, project.footingTypes, project.pileTypes, project.stairTypes];
   if (element.kind === 'footing' && element.columnId) deps.push(project.elements[element.columnId]);
   if (element.kind === 'slab') deps.push(grausDirecaoLaje(project, element));
   if (element.kind === 'stair') deps.push(element.components, (element as Stair).freePath ?? null);
   if (element.kind === 'beam' && tipo) deps.push(dependenciaDasEmendas(project, element, armaduraEfetiva(element, tipo)));
+  if ((element.kind === 'slab' || element.kind === 'floor') && tipo) {
+    deps.push(...depsDaSuperficie(project, element, tipo as SlabType | FloorType, ctx));
+  } else if (element.kind === 'beam' && tipo) {
+    deps.push(...depsDaViga(project, element, tipo as BeamType, ctx));
+  }
   return deps;
 }
 
@@ -811,9 +808,9 @@ function mesmasDeps(a: readonly unknown[], b: readonly unknown[]): boolean {
   return true;
 }
 
-function calcularElemento(project: Project, element: EstruturalOuEscada): ResultadoElemento {
+function calcularElemento(project: Project, element: EstruturalOuEscada, ctx: ContextoConcreto): ResultadoElemento {
   const tipo = tipoDoElemento(project, element);
-  const deps = depsDoElemento(project, element, tipo);
+  const deps = depsDoElemento(project, element, tipo, ctx);
   const cache = cacheElementos.get(element);
   if (cache && mesmasDeps(cache.deps, deps)) {
     estatisticas.reusos += 1;
@@ -853,7 +850,7 @@ function calcularElemento(project: Project, element: EstruturalOuEscada): Result
       barrasPorChave.set(chave, barra);
     }
   }
-  const geo = geometriaDoElemento(project, element, tipo);
+  const geo = geometriaDoElemento(project, element, tipo, ctx);
   const valor: ResultadoElemento = {
     itens: [...porChave.values()],
     barrasPorChave,
@@ -961,7 +958,7 @@ const INICIO_DAS_SAPATAS = new WeakMap<Project, Map<string, number>>();
  * (o arranque da sapata aparece no desenho do pilar): a sapata/bloco começa depois da última posição do pilar; sapatas de
  * mesma marca começam no mesmo número. Sobrescritas manuais continuam valendo.
  */
-function inicioDaNumeracao(project: Project, element: EstruturalOuEscada): number {
+function inicioDaNumeracao(project: Project, element: EstruturalOuEscada, ctx: ContextoConcreto): number {
   if (element.kind !== 'footing') return 1;
   const marca = typeof element.marca === 'string' ? element.marca.trim() : '';
   const chave = marca !== '' ? `m|${marca}` : `e|${element.id}`;
@@ -975,7 +972,7 @@ function inicioDaNumeracao(project: Project, element: EstruturalOuEscada): numbe
       if (!f || !isElementoEstrutural(f) || f.kind !== 'footing' || !f.columnId) continue;
       const pilar = project.elements[f.columnId];
       if (!pilar || !isElementoEstrutural(pilar)) continue;
-      const calc = calcularElemento(project, pilar);
+      const calc = calcularElemento(project, pilar, ctx);
       if (calc.itens.length === 0) continue;
       const posicoes = construirPosicoes(calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade })), pilar.armaduraPosicoes, 'pt');
       const depois = posicoes.reduce((m, p) => Math.max(m, p.numero), 0) + 1;
@@ -994,11 +991,12 @@ function inicioDaNumeracao(project: Project, element: EstruturalOuEscada): numbe
 export function posicoesDoElemento(project: Project, elemento: EstruturalOuEscada | Id, overrides?: Record<string, number>): PosicaoBarra[] {
   const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
   if (!element || !ehComArmadura(element)) return [];
-  const calc = calcularElemento(project, element);
+  const ctx = criarContextoConcreto(project);
+  const calc = calcularElemento(project, element, ctx);
   if (calc.itens.length === 0) return [];
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
   const over = overrides ?? (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes;
-  return construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element));
+  return construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx));
 }
 
 /** Posição da barra + uma barra representativa (para ancorar chamadas e desdobrar a forma no desenho). */
@@ -1014,11 +1012,12 @@ export interface PosicaoComBarra {
 export function posicoesComBarrasDoElemento(project: Project, elemento: EstruturalOuEscada | Id, overrides?: Record<string, number>): PosicaoComBarra[] {
   const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
   if (!element || !ehComArmadura(element)) return [];
-  const calc = calcularElemento(project, element);
+  const ctx = criarContextoConcreto(project);
+  const calc = calcularElemento(project, element, ctx);
   if (calc.itens.length === 0) return [];
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
   const over = overrides ?? (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes;
-  const posicoes = construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element));
+  const posicoes = construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx));
   return posicoes.map((posicao) => ({ posicao, barra: calc.barrasPorChave.get(posicao.chave) }));
 }
 
@@ -1026,17 +1025,18 @@ export function posicoesComBarrasDoElemento(project: Project, elemento: Estrutur
 export function barrasDoElemento(project: Project, elemento: EstruturalOuEscada | Id): ArmaduraBarra[] {
   const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
   if (!element || !ehComArmadura(element)) return [];
-  return calcularElemento(project, element).barrasTodas;
+  return calcularElemento(project, element, criarContextoConcreto(project)).barrasTodas;
 }
 
 /** Posição (N) de uma chave de barra no elemento; `null` quando o elemento/chave não existe ou não tem armadura. */
 export function posicaoDaChaveDoElemento(project: Project, elemento: EstruturalOuEscada | Id, chave: string): PosicaoBarra | null {
   const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
   if (!element || !ehComArmadura(element)) return null;
-  const calc = calcularElemento(project, element);
+  const ctx = criarContextoConcreto(project);
+  const calc = calcularElemento(project, element, ctx);
   if (calc.itens.length === 0) return null;
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
-  return construirPosicoes(itens, (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes, project.lang ?? 'pt', inicioDaNumeracao(project, element)).find((p) => p.chave === chave) ?? null;
+  return construirPosicoes(itens, (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx)).find((p) => p.chave === chave) ?? null;
 }
 
 function ordenarElementos(a: EstruturalOuEscada, b: EstruturalOuEscada): number {
@@ -1099,9 +1099,10 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
     volumeConcretoM3: number;
     areaFormaM2: number;
   }
+  const ctx = criarContextoConcreto(project);
   const gruposMap = new Map<string, AcumuladorGrupo>();
   for (const e of elementos) {
-    const calc = calcularElemento(project, e);
+    const calc = calcularElemento(project, e, ctx);
     if (calc.itens.length === 0) continue;
     const marca = marcaDeTabela(e);
     const chaveGrupo = `${e.kind}|${marca}`;
@@ -1153,7 +1154,7 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
 
   for (const g of gruposMap.values()) {
     const primeiro = project.elements[g.elementoIds[0]!] as EstruturalOuEscada;
-    const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined, opts.lang ?? project.lang ?? 'pt', inicioDaNumeracao(project, primeiro));
+    const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined, opts.lang ?? project.lang ?? 'pt', inicioDaNumeracao(project, primeiro, ctx));
     const totaisMap = new Map<number, TotalBitolaGrupo>();
     for (const p of posicoes) {
       const t = totaisMap.get(p.bitolaMm) ?? { bitolaMm: p.bitolaMm, quantidadeTotal: 0, comprimentoTotalM: 0, pesoKg: 0 };
