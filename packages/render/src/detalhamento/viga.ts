@@ -1,5 +1,5 @@
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
-import { apoiosIntermediariosDaViga, findBeamType, gerarArmaduraEstrutural, isBeam, type ApoioIntermediarioViga, type Project } from '@hestia/model';
+import { apoiosIntermediariosDaViga, beamLength, findBeamType, gerarArmaduraEstrutural, isBeam, type ApoioIntermediarioViga, type Project } from '@hestia/model';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando, type Bloco } from './compor.ts';
 import type { DesenhoDetalhe, DetalheViga, OpcoesDetalhe } from './tipos.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
@@ -7,14 +7,14 @@ import { desenharGanchos } from './ganchos.ts';
 import { desenharSimbologia } from './simbologia.ts';
 import { desenharCorte } from './vigaCortes.ts';
 import { montarContextoViga } from './vigaContexto.ts';
-import { colunasDeApoio } from './vigaDados.ts';
+import { apoiosDaViga, type ApoioViga } from './vigaDados.ts';
 import { chavesNegativas, desenharElevacao } from './vigaElevacao.ts';
 import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
 
 interface Entrada {
   deps: readonly unknown[];
   elementos: object;
-  colunas: readonly unknown[];
+  colunas: readonly ApoioViga[];
   intermediarios: readonly ApoioIntermediarioViga[];
   resultado: DetalheViga;
 }
@@ -27,6 +27,7 @@ const mesmosApoios = (a: readonly ApoioIntermediarioViga[], b: readonly ApoioInt
   a.length === b.length && a.every((x, i) => x.id === b[i]!.id && Math.abs(x.s - b[i]!.s) < 1e-6 && Math.abs(x.larguraM - b[i]!.larguraM) < 1e-6 && x.nome === b[i]!.nome);
 
 const iguais = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+const mesmosApoiosDaPonta = (a: readonly ApoioViga[], b: readonly ApoioViga[]): boolean => a.length === b.length && a.every((x, i) => Math.abs(x.s - b[i]!.s) < 1e-6 && Math.abs(x.larguraM - b[i]!.larguraM) < 1e-6 && x.nome === b[i]!.nome && (x.tipo ?? 'pilar') === (b[i]!.tipo ?? 'pilar'));
 
 /**
  * Folha de detalhamento de uma viga: função pura do elemento e da armadura gerada pelo app. Devolve os desenhos
@@ -39,7 +40,7 @@ export function detalharViga(project: Project, beamId: string, opcoes: OpcoesDet
   opcoes = opcoesComEscalasDaPeca(project, beamId, opcoes);
   const tipo = findBeamType(project, beam.typeId);
   const armadura = gerarArmaduraEstrutural(project, beam, tipo);
-  const deps = [beam, tipo, armadura, project.levels, project.columnTypes];
+  const deps = [beam, tipo, armadura, project.levels, project.columnTypes, project.beamTypes];
   let porOpcao = CACHE.get(beam);
   if (!porOpcao) {
     porOpcao = new Map();
@@ -49,15 +50,15 @@ export function detalharViga(project: Project, beamId: string, opcoes: OpcoesDet
   const e = porOpcao.get(chave);
   if (e && iguais(e.deps, deps)) {
     if (e.elementos === project.elements) return e.resultado;
-    const cols = colunasDeApoio(project, beam);
+    const cols = apoiosDaViga(project, beam, beamLength(beam));
     const inter = apoiosIntermediariosDaViga(project, beam);
-    if (iguais(e.colunas, cols) && mesmosApoios(e.intermediarios, inter)) {
+    if (mesmosApoiosDaPonta(e.colunas, cols) && mesmosApoios(e.intermediarios, inter)) {
       e.elementos = project.elements;
       return e.resultado;
     }
   }
   const resultado = montar(project, beamId, opcoes);
-  porOpcao.set(chave, { deps, elementos: project.elements, colunas: colunasDeApoio(project, beam), intermediarios: apoiosIntermediariosDaViga(project, beam), resultado });
+  porOpcao.set(chave, { deps, elementos: project.elements, colunas: apoiosDaViga(project, beam, beamLength(beam)), intermediarios: apoiosIntermediariosDaViga(project, beam), resultado });
   return resultado;
 }
 

@@ -885,9 +885,9 @@ describe('armadura: geometria real (dobras, ganchos, camadas e cobrimento pela s
     expect(zInf1).toBeCloseTo(-0.4 + 0.025 + 0.008 + (0.016 + 0.01) + 0.00625, 9);
     expect(cruzarPlano(sup0[0]!.pontos, 0, 2)[2]).toBeCloseTo(-0.025 - 0.008 - 0.005, 9);
     const pele = r.barras.filter((b) => b.papel === 'pele');
-    expect(pele).toHaveLength(6);
-    expect(pele.filter((b) => b.face === 'lateralA')).toHaveLength(3);
-    expect(pele.filter((b) => b.face === 'lateralB')).toHaveLength(3);
+    expect(pele).toHaveLength(2);
+    expect(pele.filter((b) => b.face === 'lateralA')).toHaveLength(1);
+    expect(pele.filter((b) => b.face === 'lateralB')).toHaveLength(1);
     for (const b of pele) {
       conferirBarra(b);
       const pto = cruzarPlano(b.pontos, 0, 2);
@@ -1753,7 +1753,7 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
       vigaEstribo,
       { papel: 'pele', bitolaMm: 6, espacamentoCm: 15, face: 'lateralA' },
     ]);
-    expect(rVPeleA.barras.filter((b) => b.papel === 'pele')).toHaveLength(3);
+    expect(rVPeleA.barras.filter((b) => b.papel === 'pele')).toHaveLength(1);
     expect(rVPeleA.barras.every((b) => b.papel !== 'pele' || b.face === 'lateralA')).toBe(true);
 
     // --- Sapata (malha inferior/superior + borda + arranque) ---

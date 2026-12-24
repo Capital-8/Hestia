@@ -71,6 +71,15 @@ const ARM_V20x45: ArmaduraDef[] = [longSup(12.5, 2), longInf(12.5, 3), estribo(5
 const ARM_V20x50: ArmaduraDef[] = [longSup(12.5, 2), longInf(12.5, 3), A({ papel: 'pele', face: 'laterais', bitolaMm: 6.3, espacamentoCm: 20 }), estribo(5, 15)];
 const ARM_V30x45: ArmaduraDef[] = [longSup(16, 3), longInf(16, 4), estribo(6.3, 15)];
 const ARM_V20x60: ArmaduraDef[] = [longSup(16, 3), longSup(12.5, 2, { camada: 1, inicioParcial: 0, fimParcial: 0.6 }), longInf(12.5, 2), A({ papel: 'pele', face: 'laterais', bitolaMm: 6.3, espacamentoCm: 20 }), estribo(6.3, 12)];
+/** Comprimento (m) que a barra superior do balanço avança além do pilar, entrando no vão vizinho alinhado (editável). */
+const PASSAGEM_APOIO_BALANCO_M = 0.6;
+const ARM_V20x60_BALANCO: ArmaduraDef[] = [
+  longSup(16, 3, { inicioAlemApoioM: PASSAGEM_APOIO_BALANCO_M }),
+  longSup(12.5, 2, { camada: 1, inicioParcial: 0, fimParcial: 0.6, inicioAlemApoioM: PASSAGEM_APOIO_BALANCO_M }),
+  longInf(12.5, 2),
+  A({ papel: 'pele', face: 'laterais', bitolaMm: 6.3, espacamentoCm: 20 }),
+  estribo(6.3, 12),
+];
 const ARM_V20x70: ArmaduraDef[] = [longSup(12.5, 2), longInf(16, 3), longInf(12.5, 2, { camada: 1, inicioParcial: 0.15, fimParcial: 0.85 }), A({ papel: 'pele', face: 'laterais', bitolaMm: 6.3, espacamentoCm: 20 }), estribo(6.3, 15)];
 const ARM_V30x44: ArmaduraDef[] = [longSup(16, 3), longInf(20, 4), longInf(16, 2, { camada: 1, inicioParcial: 0.1, fimParcial: 0.9 }), estribo(8, 12, { zonas: [{ de: 0, ate: 1.8, espacamentoCm: 8 }, { de: 7.4, ate: 9.2, espacamentoCm: 8 }] })];
 
@@ -155,9 +164,9 @@ const VIGAS_SUPERIOR: VigaDef[] = [
   vg('S11', 'bt_conc_20x45', S, [1.5, 16.4], [10.7, 16.4], 'parede do estúdio, 2 vãos'),
   vg('S12', 'bt_conc_15x40', S, [4.7, 12.2], [4.7, 22.0], 'parede interna do estúdio'),
   vg('S13', 'bt_conc_30x45', S, [1.5, 22.0], [10.7, 22.0], 'fachada norte do superior, 2 vãos; apoia as raízes dos balanços'),
-  vg('S14', 'bt_conc_20x60', S, [1.5, 22.0], [1.5, 26.0], 'viga de balanço oeste (3,9 m), engastada em C14', ARM_V20x60),
+  vg('S14', 'bt_conc_20x60', S, [1.5, 22.0], [1.5, 26.0], 'viga de balanço oeste (3,9 m), engastada em C14', ARM_V20x60_BALANCO),
   vg('S15', 'bt_conc_20x60', S, [4.95, 22.0], [4.95, 26.0], 'viga de balanço central (3,9 m), engastada em C15', ARM_V20x60),
-  vg('S16', 'bt_conc_20x60', S, [10.7, 22.0], [10.7, 26.0], 'viga de balanço leste (3,9 m), engastada em C16', ARM_V20x60),
+  vg('S16', 'bt_conc_20x60', S, [10.7, 22.0], [10.7, 26.0], 'viga de balanço leste (3,9 m), engastada em C16', ARM_V20x60_BALANCO),
   vg('S17', 'bt_conc_20x45', S, [1.5, 26.0], [10.7, 26.0], 'viga de bordo da loggia, trava as pontas dos balanços'),
   vg('S18', 'bt_conc_20x70', S, [10.7, 16.4], [18.5, 16.4], 'borda do vazio do estar (vão de 7,8 m)'),
   vg('S19', 'bt_conc_15x40', S, [6.1, 6.2], [6.1, 12.2], 'parede interna sobre a garagem'),

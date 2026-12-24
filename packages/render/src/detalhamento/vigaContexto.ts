@@ -15,7 +15,7 @@ import {
   type Project,
   type VaoViga,
 } from '@hestia/model';
-import { tituloDeIguais } from './iguais.ts';
+import { compararMarcas, gruposDePecasIguais, tituloDeIguais } from './iguais.ts';
 import type { Lang } from '../i18n.ts';
 import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import type { PapelTraco, PerfilCor } from './estilo.ts';
@@ -123,6 +123,9 @@ function linhaDaPosicao(posicao: PosicaoBarra, bp: BarraProjetada, quantidade: n
   if (trechos) {
     const [p0, p1] = invertida ? [trechos.fim, trechos.inicio] : [trechos.inicio, trechos.fim];
     cotas = { reto: trechos.principal, ...(p0 !== undefined ? { perna0: p0 } : {}), ...(p1 !== undefined ? { perna1: p1 } : {}) };
+    // Barras com gancho de 90°/180° (inclusive as peças de barra emendada): as pernas vêm das cotas do dobramento.
+    if (perna0 === 0 && cotas.perna0 !== undefined) perna0 = cotas.perna0 / 100;
+    if (perna1 === 0 && cotas.perna1 !== undefined) perna1 = cotas.perna1 / 100;
   }
   return { posicao, quantidade, face, sMin, sMax, h, perna0, perna1, retoM, cotas, barraProj: bp };
 }
@@ -178,7 +181,27 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
     const lista = dentro.length > 0 ? dentro : sEst;
     return lista.length === 0 ? alvo : lista.reduce((m, s) => (Math.abs(s - alvo) < Math.abs(m - alvo) ? s : m), lista[0]!);
   };
-  const intermediarios = apoiosIntermediariosDoDesenho(project, beam);
+  let intermediarios = apoiosIntermediariosDoDesenho(project, beam);
+  let apoios = apoiosDaViga(project, beam, q.L);
+  // Peças iguais agrupadas no mesmo desenho: o apoio mostra o nome de cada viga do grupo na mesma posição
+  // (ex.: V23=V24=V25 apoia em P14, P15 e P16). Mantém o desenho de cada peça igual, só completa os nomes.
+  const grupo = gruposDePecasIguais(project).porId.get(beam.id);
+  if (grupo && grupo.ids.length > 1) {
+    const outros = grupo.ids.filter((id) => id !== beam.id).map((id) => project.elements[id]).filter((e): e is Beam => !!e && isBeam(e));
+    if (outros.length > 0) {
+      const completar = (base: ApoioViga[], deOutro: (o: Beam) => ApoioViga[]): ApoioViga[] =>
+        base.map((a) => {
+          const nomes: string[] = [a.nome];
+          for (const o of outros) {
+            const par = deOutro(o).find((x) => Math.abs(x.s - a.s) < 0.02 && (x.tipo ?? 'pilar') === (a.tipo ?? 'pilar'));
+            if (par && par.nome && !nomes.includes(par.nome)) nomes.push(par.nome);
+          }
+          return nomes.length > 1 ? { ...a, nome: nomes.sort(compararMarcas).join(', ') } : a;
+        });
+      apoios = completar(apoios, (o) => apoiosDaViga(project, o, q.L));
+      intermediarios = completar(intermediarios, (o) => apoiosIntermediariosDoDesenho(project, o));
+    }
+  }
   const vaos = vaosDaViga(beam, intermediarios);
   const cortes: CorteViga[] = [];
   if (vaos.length <= 1) {
@@ -200,6 +223,21 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
       const est = estribos.map((e) => e.zonas.filter((z) => z.barras.some((bb) => bb.pts.some((pp) => pp.s >= v.de && pp.s <= v.ate))).length).join(',');
       return `${assin}#${est}`;
     };
+    // Um corte por vão distinto; quando o mesmo corte serve a vários vãos, fica no MEIO DO MAIOR VÃO (não no vão
+    // curto junto ao pilar, onde a marca cairia sobre o apoio e o nome dele). Ordena as marcas pela posição no eixo.
+    const candidatos = new Map<string, { s: number; vao: number; comprimento: number }>();
+    for (const v of vaos) {
+      const s = perto((v.de + v.ate) / 2, v.de, v.ate);
+      const chave = assinar(s, v.indice);
+      const comprimento = v.ate - v.de;
+      const atual = candidatos.get(chave);
+      if (!atual || comprimento > atual.comprimento + 1e-6) candidatos.set(chave, { s, vao: v.indice, comprimento });
+    }
+    const ordenados = [...candidatos.values()].sort((a, b) => a.s - b.s).slice(0, 4);
+    for (const c of ordenados) {
+      vistos.add(assinar(c.s, c.vao));
+      cortes.push({ id: String.fromCharCode(65 + cortes.length), s: c.s, vao: c.vao });
+    }
     const adiciona = (sCorte: number, vao: number): void => {
       if (cortes.length >= 4) return;
       const chave = assinar(sCorte, vao);
@@ -207,8 +245,6 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
       vistos.add(chave);
       cortes.push({ id: String.fromCharCode(65 + cortes.length), s: sCorte, vao });
     };
-    // Um corte por vão distinto (no meio do vão) e, onde há negativa lançada, um logo ao lado do apoio.
-    vaos.forEach((v) => adiciona(perto((v.de + v.ate) / 2, v.de, v.ate), v.indice));
     for (const n of conferirNegativas(beam, apoiosIntermediariosDaViga(project, beam))) {
       if (!n.apoio) continue;
       const lado = n.apoio.s + n.apoio.larguraM / 2 + 0.12;
@@ -222,7 +258,7 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
     marca,
     tituloMarca: tituloDeIguais(marca, opcoes.marcasIguais),
     q,
-    apoios: apoiosDaViga(project, beam, q.L),
+    apoios,
     intermediarios,
     vaos,
     negativas: conferirNegativas(beam, apoiosIntermediariosDaViga(project, beam)),

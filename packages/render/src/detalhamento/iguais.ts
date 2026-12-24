@@ -60,7 +60,7 @@ export function marcaDeTitulo(project: Project, e: ElementoEstrutural | Stair): 
 const mm = (v: number): number => Math.round(v * 1000);
 
 /** Campos que distinguem uma peça da outra sem mudar o desenho (identidade e posição). */
-const FORA_DA_ASSINATURA = new Set(['id', 'mark', 'marca', 'order', 'comments', 'name', 'at', 'a', 'b', 'rotation', 'columnId', 'boundary', 'holes', 'ifcGuid', 'guid']);
+const FORA_DA_ASSINATURA = new Set(['id', 'mark', 'marca', 'order', 'comments', 'name', 'at', 'a', 'b', 'rotation', 'columnId', 'boundary', 'holes', 'ifcGuid', 'guid', 'inicioAlemApoioM', 'fimAlemApoioM']);
 
 const corpo = (e: ElementoEstrutural | Stair): string => JSON.stringify(e, (k, v: unknown) => (FORA_DA_ASSINATURA.has(k) ? undefined : v));
 
@@ -109,7 +109,7 @@ function assinatura(project: Project, e: ElementoEstrutural | Stair, apoios: Apo
     const comprimento = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
     partes.push(mm(comprimento));
     // A largura ao longo do eixo (pilar girado) muda cotas e zonas de emenda, nas pontas e no meio.
-    for (const a of apoiosDaViga(project, e, comprimento)) partes.push(`p${mm(a.s)}:${mm(a.larguraM)}`);
+    for (const a of apoiosDaViga(project, e, comprimento)) partes.push(`p${mm(a.s)}:${mm(a.larguraM)}:${a.tipo ?? 'pilar'}`);
     for (const a of apoiosIntermediariosDaViga(project, e)) partes.push(`i${mm(a.s)}:${mm(a.larguraM)}:${a.tipo}`);
     for (const ponta of [e.a, e.b]) partes.push(apoios.emTorno(ponta, e.levelId));
   } else if (isColumn(e)) {

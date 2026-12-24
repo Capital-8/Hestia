@@ -5,7 +5,9 @@ import {
   beamElevationSpan,
   beamLength,
   columnPolygon,
+  findBeamType,
   findColumnType,
+  isBeam,
   isColumn,
   type ArmaduraBarra,
   type Beam,
@@ -51,7 +53,11 @@ export function quadroDaViga(project: Project, beam: Beam, tipo: BeamType): Quad
       const dy = b.y - a.y;
       const len = Math.hypot(dx, dy);
       if (len < 1e-12) continue;
-      const t = Math.max(0, Math.min(len, ((p[0] - a.x) * dx + (p[1] - a.y) * dy) / len));
+      const tBruto = ((p[0] - a.x) * dx + (p[1] - a.y) * dy) / len;
+      // A barra longitudinal pode atravessar o apoio e entrar no vão vizinho (além da ponta A/B): prolonga o eixo
+      // linearmente no primeiro/último trecho, em vez de prender a projeção à ponta.
+      const prolonga = (i === 0 && tBruto < 0) || (i === eixo.length - 2 && tBruto > len);
+      const t = prolonga ? tBruto : Math.max(0, Math.min(len, tBruto));
       const cx = a.x + (dx / len) * t;
       const cy = a.y + (dy / len) * t;
       const d2 = (p[0] - cx) ** 2 + (p[1] - cy) ** 2;
@@ -60,7 +66,6 @@ export function quadroDaViga(project: Project, beam: Beam, tipo: BeamType): Quad
         melhor = { d2, s: acum[i]! + t, n };
       }
     }
-    // Fora das pontas (ganchos que passam do eixo): prolonga linearmente pelo mesmo critério (s fixo na ponta).
     return { s: melhor.s, n: melhor.n, h: p[2] - span.z0 };
   };
   return { L, z0: span.z0, altura: span.depth, proj };
@@ -106,17 +111,106 @@ export function colunasDeApoio(project: Project, beam: Beam): [Column | null, Co
   return [achar(beam.a), achar(beam.b)];
 }
 
-/** Apoios da viga com a largura do pilar medida ao longo do eixo; vigas sem pilar na ponta não têm apoio nela. */
-export function apoiosDaViga(project: Project, beam: Beam, L: number): ApoioViga[] {
+const CELULA_VIGA_M = 4;
+interface IndiceVigas { celulas: Map<string, Beam[]> }
+const INDICE_VIGAS = new WeakMap<object, IndiceVigas>();
+
+function indiceDeVigas(project: Project): IndiceVigas {
+  let ind = INDICE_VIGAS.get(project.elements);
+  if (ind) return ind;
+  const celulas = new Map<string, Beam[]>();
+  for (const e of Object.values(project.elements)) {
+    if (!isBeam(e)) continue;
+    const x0 = Math.floor((Math.min(e.a.x, e.b.x) - 0.1) / CELULA_VIGA_M);
+    const x1 = Math.floor((Math.max(e.a.x, e.b.x) + 0.1) / CELULA_VIGA_M);
+    const y0 = Math.floor((Math.min(e.a.y, e.b.y) - 0.1) / CELULA_VIGA_M);
+    const y1 = Math.floor((Math.max(e.a.y, e.b.y) + 0.1) / CELULA_VIGA_M);
+    for (let i = x0; i <= x1; i++) {
+      for (let j = y0; j <= y1; j++) {
+        const k = `${i},${j}`;
+        const l = celulas.get(k);
+        if (l) l.push(e);
+        else celulas.set(k, [e]);
+      }
+    }
+  }
+  ind = { celulas };
+  INDICE_VIGAS.set(project.elements, ind);
+  return ind;
+}
+
+/** Vigas candidatas perto de um ponto (célula espacial): evita varrer o projeto inteiro a cada ponta. */
+function vigasPertoDe(project: Project, p: Vec2): Beam[] {
+  const { celulas } = indiceDeVigas(project);
+  const x0 = Math.floor((p.x - 0.12) / CELULA_VIGA_M);
+  const x1 = Math.floor((p.x + 0.12) / CELULA_VIGA_M);
+  const y0 = Math.floor((p.y - 0.12) / CELULA_VIGA_M);
+  const y1 = Math.floor((p.y + 0.12) / CELULA_VIGA_M);
+  const out = new Set<Beam>();
+  for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) for (const b of celulas.get(`${i},${j}`) ?? []) out.add(b);
+  return [...out];
+}
+
+const APOIOS_PONTAS = new WeakMap<Beam, { elementos: object; apoios: (ApoioViga | null)[] }>();
+
+/** Viga de apoio sob uma ponta sem pilar: cruza/toca o eixo da ponta, é mais alta e mantém o mesmo nível. */
+function vigaDeApoioNaPonta(project: Project, beam: Beam, L: number, ponta: 0 | 1): ApoioViga | null {
+  const tipo = findBeamType(project, beam.typeId);
+  const span = beamElevationSpan(project, beam, tipo);
+  const dx = beam.b.x - beam.a.x;
+  const dy = beam.b.y - beam.a.y;
+  const len = Math.hypot(dx, dy);
+  if (!(len > 1e-9)) return null;
+  const ux = dx / len;
+  const uy = dy / len;
+  const alvo = ponta === 0 ? 0 : L;
+  let melhor: { a: ApoioViga; d: number; profundidade: number } | null = null;
+  for (const otra of vigasPertoDe(project, ponta === 0 ? beam.a : beam.b)) {
+    if (otra.id === beam.id || otra === beam) continue;
+    const tt = findBeamType(project, otra.typeId);
+    if (!(tt.depth > tipo.depth + 0.005)) continue;
+    const es = beamElevationSpan(project, otra, tt);
+    if (Math.min(es.z1, span.z1) - Math.max(es.z0, span.z0) < 0.05) continue;
+    const ox = otra.b.x - otra.a.x;
+    const oy = otra.b.y - otra.a.y;
+    const olen = Math.hypot(ox, oy);
+    if (!(olen > 1e-9)) continue;
+    const vx = ox / olen;
+    const vy = oy / olen;
+    const den = ux * vy - uy * vx;
+    if (Math.abs(den) < 1e-9) continue;
+    const ang = Math.abs(den);
+    if (ang < 0.3) continue;
+    const wx = otra.a.x - beam.a.x;
+    const wy = otra.a.y - beam.a.y;
+    const t = (wx * vy - wy * vx) / den;
+    const uOutra = (wx * uy - wy * ux) / den / olen;
+    const tolOutra = 0.05 / olen;
+    if (uOutra < -tolOutra || uOutra > 1 + tolOutra) continue;
+    const d = Math.abs(t - alvo);
+    if (d > 0.06) continue;
+    if (melhor && (d > melhor.d + 1e-9 || (Math.abs(d - melhor.d) <= 1e-9 && tt.depth <= melhor.profundidade))) continue;
+    const nome = otra.marca ?? (otra.mark || otra.id);
+    melhor = {
+      a: { tipo: 'viga', s: alvo, larguraM: Math.max(0.05, tt.width / Math.max(ang, 0.3)), nome },
+      d,
+      profundidade: tt.depth,
+    };
+  }
+  return melhor?.a ?? null;
+}
+
+function apoiosDePonta(project: Project, beam: Beam, L: number): (ApoioViga | null)[] {
+  const salvo = APOIOS_PONTAS.get(beam);
+  if (salvo && salvo.elementos === project.elements) return salvo.apoios;
   const [c0, c1] = colunasDeApoio(project, beam);
-  const out: ApoioViga[] = [];
   const dx = beam.b.x - beam.a.x;
   const dy = beam.b.y - beam.a.y;
   const len = Math.hypot(dx, dy) || 1;
   const ux = dx / len;
   const uy = dy / len;
-  [c0, c1].forEach((c, i) => {
-    if (!c) return;
+  const dePilar = (c: Column | null, i: number): ApoioViga | null => {
+    if (!c) return null;
     const t = findColumnType(project, c.typeId);
     const poly = columnPolygon(c, t);
     let lo = Infinity;
@@ -126,9 +220,20 @@ export function apoiosDaViga(project: Project, beam: Beam, L: number): ApoioViga
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
     }
-    out.push({ tipo: 'pilar', s: i === 0 ? 0 : L, larguraM: Math.max(0.05, hi - lo), nome: c.marca ?? (c.mark || `P${i + 1}`) });
-  });
-  return out;
+    const nome = c.marca ?? (c.mark || `P${i + 1}`);
+    return { tipo: 'pilar', s: i === 0 ? 0 : L, larguraM: Math.max(0.05, hi - lo), nome };
+  };
+  const apoios = [
+    dePilar(c0, 0) ?? vigaDeApoioNaPonta(project, beam, L, 0),
+    dePilar(c1, 1) ?? vigaDeApoioNaPonta(project, beam, L, 1),
+  ];
+  APOIOS_PONTAS.set(beam, { elementos: project.elements, apoios });
+  return apoios;
+}
+
+/** Apoios da viga nas pontas (pilar ou, sem pilar, a viga que recebe a ponta), com a largura ao longo do eixo. */
+export function apoiosDaViga(project: Project, beam: Beam, L: number): ApoioViga[] {
+  return apoiosDePonta(project, beam, L).filter((a): a is ApoioViga => a !== null);
 }
 
 export interface BarraProjetada {

@@ -642,8 +642,8 @@ function empacotarPorContorno(bloco: Bloco, regiao: Caixa, ocupados: readonly Re
   const xs = [...new Set([regiao.x0, ...ocupados.flatMap((o) => bloco.vistas.map((v) => o.x + o.w + folga - v.x))])]
     .filter((x) => x >= regiao.x0 - EPS && x + bloco.w <= regiao.x1 + EPS)
     .sort((a, b) => a - b);
-  let melhor: { x: number; y: number } | null = null;
-  let piso = Math.max(regiao.y0 - EPS, baseMinima + EPS);
+  const piso = Math.max(regiao.y0 - EPS, baseMinima + EPS);
+  const candidatos: { x: number; y: number }[] = [];
   for (const x of xs) {
     // Desce do topo da folha até livrar tudo o que já está posto.
     let y = regiao.y1 - bloco.h;
@@ -658,13 +658,16 @@ function empacotarPorContorno(bloco: Bloco, regiao: Caixa, ocupados: readonly Re
         }
       }
     }
-    if (y >= piso) {
-      melhor = { x, y };
-      piso = y + EPS;
-    }
+    if (y >= piso) candidatos.push({ x, y });
   }
-  if (!melhor) return null;
-  const { x, y } = melhor;
+  if (candidatos.length === 0) return null;
+  // Alinhamento à esquerda sem perder aproveitamento: entre os cantos livres, descarta os que ficam mais de
+  // `TOLERANCIA_ESQUERDA` abaixo do melhor topo e fica com o menor x (no empate, o mais alto).
+  const melhorY = Math.max(...candidatos.map((c) => c.y));
+  const tolerancia = Math.min(40, Math.max(12, bloco.h * 0.2));
+  const bons = candidatos.filter((c) => c.y >= melhorY - tolerancia - EPS);
+  bons.sort((a, b) => a.x - b.x || b.y - a.y);
+  const { x, y } = bons[0]!;
   return bloco.vistas.map((v) => ({ idx: v.medida.idx, x: x + v.x, y: y + v.y, w: v.medida.w, h: v.medida.h, escala: v.medida.escala }));
 }
 
