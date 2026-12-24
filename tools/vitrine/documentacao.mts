@@ -76,8 +76,6 @@ async function acao(id: string, params: Record<string, unknown>): Promise<Record
 const T = 'lv_0';
 const S = 'lv_1';
 const C = 'lv_2';
-// Cobertura do estar na mesma planta da cobertura geral, na cota +7,25 (mesma geometria, agora visível na A-04).
-exec({ type: 'updateElements', ids: ['L-COB-ESTAR'], patch: { levelId: C, heightOffset: 0.9 } } as Command, 'cobertura do estar');
 
 // ================================================================== 1. códigos de tipo de esquadria (P1…, J1…)
 // Os tipos vieram do catálogo com códigos repetidos (três tipos "J-71", dois "P-97"): para a etiqueta e o quadro, cada
@@ -111,6 +109,9 @@ exec({ type: 'setDimensionStyle', patch: { showUnit: false, textHeight: 2 } }, '
 // família de etiqueta de esquadria: código do tipo em círculo, 2,2 mm, com fundo (não some sobre a hachura)
 const TAG_ESQ = 'tagfam_vitrine_tipo';
 exec({ type: 'upsertTagFamily', family: { id: TAG_ESQ, name: 'Tipo de esquadria', format: '{type}', shape: 'circle', textMm: 2.2, fill: true } }, 'família de etiqueta');
+// nome dos ambientes nos cortes: etiqueta associativa ao ambiente, com fundo para ler sobre a hachura
+const TAG_AMB = 'tagfam_vitrine_ambiente';
+exec({ type: 'upsertTagFamily', family: { id: TAG_AMB, name: 'Nome de ambiente', format: '{name}', shape: 'none', textMm: 2.4, fill: true } }, 'família de etiqueta de ambiente');
 // hachura de piso em meio-tom nas plantas (Visibilidade/Gráficos da vista), para as paredes e cotas lerem primeiro
 for (const lv of ['lv_0', 'lv_1']) exec({ type: 'setLevelGraphics', levelId: lv, patch: { overrides: { floor: { halftone: true }, ceiling: { visible: false } } } }, `gráficos ${lv}`);
 exec({ type: 'setLevelGraphics', levelId: C, patch: { detail: 'coarse' } }, 'gráficos cobertura');
@@ -327,24 +328,31 @@ function nomesNaSecao(viewId: Id, levelId: Id): void {
       escolha = { t: tMeio, z: zPrefer };
     }
     ocupados.push({ x0: escolha.t - largura / 2, y0: escolha.z - altura / 2, x1: escolha.t + largura / 2, y1: escolha.z + altura / 2 });
-    exec({ type: 'addText', levelId, sectionId: viewId, text: { id: newId('txt'), at: { x: escolha.t, y: escolha.z }, text: room.name, height: 2.4, rotation: 0 } }, `nome ${room.name} ${viewId}`);
+    exec({
+      type: 'addTag',
+      levelId,
+      sectionId: viewId,
+      item: { id: newId('tag'), hostId: room.roomId, at: { x: escolha.t, y: escolha.z }, property: 'name', familyId: TAG_AMB, orientation: 'horizontal', leader: false },
+    }, `nome ${room.name} ${viewId}`);
   }
 }
 
 // cotas verticais e nomes dos ambientes nos cortes da A-05
-for (const id of [V_A, V_B]) {
-  await acao('cotas.secao', { sectionId: id, levelId: T, escala: 50, lado: 'direita', offsetMm: 8, espacamentoMm: 6 });
-  if (id === V_A) {
-    // Os dois trechos curtos do corte AA (0,10 e 0,65) ficam afastados um do outro, à esquerda da linha de cota,
-    // com os valores dentro dos respectivos trechos e sem se encostarem.
-    for (const d of pj().views.find((v) => v.id === V_A)!.annotations?.dimensions ?? []) {
-      const h = Math.abs(d.b.y - d.a.y);
-      const alvo = Math.abs(h - 0.1) < 1e-6 ? 5.31 : Math.abs(h - 0.65) < 1e-6 ? 6.1 : null;
-      if (alvo !== null) exec({ type: 'updateDimension', levelId: T, sectionId: V_A, id: d.id, patch: { textAt: { x: 33.12, y: alvo }, leader: false } } as Command, `afastar cota ${h}`);
-    }
-  }
-  nomesNaSecao(id, T);
+const COTAS_CORTE = { levelId: T, escala: 50, lado: 'direita', offsetMm: 8, espacamentoMm: 6 };
+await acao('cotas.secao', { sectionId: V_A, ...COTAS_CORTE });
+await acao('cotas.secao', { sectionId: V_B, ...COTAS_CORTE });
+// Os dois trechos curtos do corte AA (0,10 e 0,65) ficam afastados um do outro, à esquerda da linha de cota,
+// com os valores dentro dos respectivos trechos e sem se encostarem.
+for (const d of pj().views.find((v) => v.id === V_A)!.annotations?.dimensions ?? []) {
+  const h = Math.abs(d.b.y - d.a.y);
+  const alvo = Math.abs(h - 0.1) < 1e-6 ? 5.31 : Math.abs(h - 0.65) < 1e-6 ? 6.1 : null;
+  if (alvo !== null) exec({ type: 'updateDimension', levelId: T, sectionId: V_A, id: d.id, patch: { textAt: { x: 33.12, y: alvo }, leader: false } } as Command, `afastar cota ${h}`);
 }
+/** Nome de cada ambiente atravessado pelo corte, em todos os pavimentos. */
+function nomesDosAmbientesNoCorte(viewId: Id): void {
+  for (const lv of pj().levels) nomesNaSecao(viewId, lv.id);
+}
+for (const id of [V_A, V_B]) nomesDosAmbientesNoCorte(id);
 // cotas verticais das fachadas sul e norte
 for (const role of ['south', 'north']) await acao('cotas.secao', { sectionId: fachada(role), levelId: T, escala: 50, lado: 'direita' });
 
@@ -373,7 +381,7 @@ const carimbo: StampTemplate = {
     ln('h0', 0, H - 24, W, H - 24, 0.35),
     { id: 'logo', kind: 'logo', x: 3, y: H - 21, w: 22, h: 17, fallback: false },
     tx('marca', 28, H - 12, W - 31, 8, 'HESTIA', 5.5, { dy: 2 }),
-    tx('marca2', 28, H - 21, W - 31, 6, 'projeto exemplo — 0.3.0', 2.2, { dy: 1.5 }),
+    tx('marca2', 28, H - 21, W - 31, 6, 'projeto exemplo', 2.2, { dy: 1.5 }),
     ln('v-marca', 25, H - 24, 25, H, 0.25),
     // projeto, cliente e endereço
     tx('t-proj', 4, H - 31, W - 8, 5, 'PROJETO', 2.2, { textKey: 'project' }),

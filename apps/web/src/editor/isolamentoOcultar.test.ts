@@ -407,13 +407,15 @@ describe('c) tom de disciplina na planta de disciplina (só planta)', () => {
     expect(ocultos.filter((x) => meioTom.includes(x))).toEqual([]);
   });
 
-  it('planta padrão (Arquitetura): o tom não oculta nada; só o MEP fica em meio-tom', () => {
+  it('planta padrão (Arquitetura): o tom não oculta nada; só o MEP fica em meio-tom, menos a louça com símbolo', () => {
+    // Louça com símbolo 2D é peça da arquitetura: sai em tom normal na planta de arquitetura.
+    const loucas = ['cd_c_vaso', 'cd_c_lavatorio', 'cd_c_ralo', 'cd2_c_vaso', 'cd2_c_lavatorio', 'cd2_c_ralo'];
     const p = novoProjeto();
     for (const nivel of NIVEIS) {
       const vis = visibilityOf(p, vistaPlanta(nivel));
       expect(ordenado(noNivel([...vis.hidden], nivel)), `ocultos de ${nivel}`).toEqual([]);
       expect(ordenado(noNivel([...vis.halftone], nivel)), `meio-tom de ${nivel}`).toEqual(
-        ordenado(noNivel(['hidrossanitario', 'eletrico', 'hvac'].flatMap((d) => daDisciplina(d as ElementDiscipline)), nivel)),
+        ordenado(noNivel(['hidrossanitario', 'eletrico', 'hvac'].flatMap((d) => daDisciplina(d as ElementDiscipline)), nivel).filter((x) => !loucas.includes(x))),
       );
     }
   });

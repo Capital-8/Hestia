@@ -333,7 +333,7 @@ const LAN_Y1 = 16.5;
 const rasgoEscada = rect(10.85, 7.4, 11.95, 11.9);
 const rasgoBanho3 = rect(8.8, 10.3, 10.2, 11.7);
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB', typeId: 'ls_v_cobertura', levelId: C, boundary: [P(0.6, 3.9), P(19.4, 3.9), P(19.4, LAN_Y1), P(10.8, LAN_Y1), P(10.8, 26.6), P(0.6, 26.6)], holes: [rasgoEscada, rasgoBanho3] }) });
-lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB-ESTAR', typeId: 'ls_v_cobertura', levelId: C, heightOffset: LANTERNIM, boundary: rect(10.6, 16.3, 19.6, 23.6) }) });
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB-ESTAR', typeId: 'ls_v_cobertura', levelId: CE, boundary: rect(10.6, 16.3, 19.6, 23.6) }) });
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR1', typeId: 'ls_v_claraboia', levelId: C, heightOffset: 0.03, boundary: rasgoEscada }) });
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR2', typeId: 'ls_v_claraboia', levelId: C, heightOffset: 0.03, boundary: rasgoBanho3 }) });
 // Marquise de entrada: face inferior na linha das vergas (2,60), avança 2,9 m sobre a calçada.
@@ -670,8 +670,8 @@ for (const [x, y] of [[4.2, 9.0], [7.9, 9.0], [3.1, 14.7]] as Array<[number, num
 for (const [x, y, a] of [[14.2, 18.6, 1.6], [15.0, 19.5, 2.0], [15.8, 18.7, 1.8]] as Array<[number, number, number]>) M(T, 'fam_luz_pendente', x, y, 'S', 0.3, 0.3, { A: a * 1000 }, 6.9 - a);
 M(T, 'fam_luz_piso', 12.2, 21.2, 'S', 0.35, 0.35);
 // Escada: arandelas na parede oeste, acompanhando a subida
-M(T, 'fam_luz_arandela', 10.815, 8.4, 'L', 0.12, 0.08, {}, 2.5);
-M(T, 'fam_luz_arandela', 10.815, 10.8, 'L', 0.12, 0.08, {}, 4.2);
+M(T, 'fam_luz_arandela', 10.735, 8.4, 'L', 0.12, 0.08, {}, 2.5);
+M(T, 'fam_luz_arandela', 10.735, 10.8, 'L', 0.12, 0.08, {}, 4.2);
 spots(S, [[2.6, 7.3], [2.6, 9.1], [4.9, 7.3], [4.9, 9.1]]); // suíte 2
 spots(S, [[7.3, 7.3], [7.3, 9.1], [9.6, 7.3], [9.6, 9.1]]); // suíte 3
 spots(S, [[13.6, 6.0], [13.6, 8.0], [16.4, 6.0], [16.4, 8.0]]); // suíte 4

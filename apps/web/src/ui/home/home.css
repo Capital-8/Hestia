@@ -349,7 +349,7 @@
 }
 
 .home-sort .select {
-  height: 28px;
+  min-height: 28px;
 }
 
 .home-sec .kit-seg-op {
@@ -845,7 +845,7 @@
 
 .home-dialog-form .input,
 .home-dialog-form .select {
-  height: 30px;
+  min-height: 30px;
   width: 100%;
   padding: 0 9px;
   border-radius: var(--r);

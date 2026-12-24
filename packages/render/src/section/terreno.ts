@@ -625,11 +625,12 @@ export function recortarSecaoAcimaDoTerreno(
  * Esconde tudo o que fica abaixo do perfil do terreno (ou da linha de limite da vista): preenchimentos são
  * recortados pela região acima e traços são cortados nos cruzamentos com o perfil.
  */
-export function recortarAbaixoDoPerfil(fills: FillOp[], strokes: StrokeOp[], topos: readonly Pt[][]): void {
+export function recortarAbaixoDoPerfil(fills: FillOp[], strokes: StrokeOp[], topos: readonly Pt[][], manter?: ReadonlySet<FillOp | StrokeOp>): void {
   if (topos.length === 0) return;
   const mask = mascaraAbaixo(topos);
   for (let i = fills.length - 1; i >= 0; i--) {
     const f = fills[i]!;
+    if (manter?.has(f)) continue;
     const recortado = difference(f.polygons, mask);
     if (recortado.length === 0) {
       fills.splice(i, 1);
@@ -639,6 +640,7 @@ export function recortarAbaixoDoPerfil(fills: FillOp[], strokes: StrokeOp[], top
   }
   const novos: StrokeOp[] = [];
   for (const st of strokes) {
+    if (manter?.has(st)) { novos.push(st); continue; }
     const partes = polilinhaAcima(st.pts, st.closed === true, topos);
     if (partes.length === 0) continue;
     if (partes.length === 1 && partes[0]!.pts.length === st.pts.length && partes[0]!.closed === st.closed) {
