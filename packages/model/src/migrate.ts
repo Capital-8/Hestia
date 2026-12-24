@@ -18,6 +18,7 @@ import { migrarIdsEletrica } from './migrarIdsEletrica.ts';
 import { comAliasesLegados, migrarIdsCatalogo } from './migrarIdsCatalogo.ts';
 import { migrarIdsHidraulica } from './migrarIdsHidraulica.ts';
 import { migrarMesasSeparadas } from './migrarMesasMoveis.ts';
+import { migrarSimboloDaBanheira } from './migrarBanheira.ts';
 import { migrarOpticaDoCatalogo } from './materialOpticaMigracao.ts';
 import { SCHEMA_VERSION, type PlanSymbol, type Project } from './types.ts';
 import { migrarConjuntosSimbolosDoArquivo } from './simbolosMigracao.ts';
@@ -529,9 +530,9 @@ export function migrateProject(raw: unknown): Project {
   } as Project;
   // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
   const unificado = unificarLocalizacaoComRender(out);
-  const final = migrarMesasSeparadas(normalizarInteriorDosQuadros(normalizarModulosDosQuadros(retirarEspelhoDosQuadros(
+  const final = migrarSimboloDaBanheira(migrarMesasSeparadas(normalizarInteriorDosQuadros(normalizarModulosDosQuadros(retirarEspelhoDosQuadros(
     normalizarOrigemCentroDoProjeto(normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(
-      normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado))))))))));
+      normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado)))))))))));
   comAliasesLegados(final.rampTypes);
   return final;
 }
