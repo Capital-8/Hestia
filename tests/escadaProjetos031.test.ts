@@ -14,19 +14,11 @@ import { coletarArmadurasDoProjeto } from '../packages/render/src/model3d/armadu
 import { textoCotaDecimal } from '../packages/render/src/detalhamento/escadaDesdobrada.ts';
 import { PALETAS, textoCota } from '../packages/render/src/detalhamento/estilo.ts';
 import type { DesenhoDetalhe } from '../packages/render/src/detalhamento/tipos.ts';
-import { CASOS_05_A_11, CASOS_12_E_13, CASOS_14_E_15 } from './escada/casos.ts';
-import { apoios, escadaPelaFerramenta, retaComPatamar, salvarEReabrir, type Obra } from './escada/projetos.ts';
+import { CASOS_12_E_13 } from './escada/casos.ts';
+import { salvarEReabrir } from './escada/projetos.ts';
 
 const TOL = 0.001;
-/** Viga de 40: rasa para o lance, prova que nenhuma barra sai do concreto. */
-const rasa = { laje: true, viga: true, alturaViga: 0.4 };
-const CASOS_01_A_04: [string, () => Obra][] = [
-  ['01-reta-laje', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), { laje: true }, { laje: true })],
-  ['02-reta-viga', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), rasa, rasa)],
-  ['03-reta-patamar-laje', () => apoios(retaComPatamar(), { laje: true }, { laje: true })],
-  ['04-reta-patamar-viga', () => apoios(retaComPatamar(), { laje: true, viga: true }, { laje: true, viga: true })],
-];
-const CASOS = [...CASOS_01_A_04, ...CASOS_05_A_11, ...CASOS_14_E_15];
+import { CASOS, CASOS_01_A_04 } from './escada/basicos.ts';
 
 /** Cotas em que a vertical `x` cruza o contorno da união desenhada (o primeiro fundo e o último topo). */
 function faixaDesenhada(aneis: Vec2[][], x: number): [number, number] | null {

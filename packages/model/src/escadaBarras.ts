@@ -97,7 +97,15 @@ export function pontaDaBarra(l: LanceEscada, e: Encontro, n: NaLinha, d: DadosBa
   const lin = linhasDaPonta(l, e, d);
   if (e.tipo === 'nada') {
     const base = e.lado === 'ini' && Number.isFinite(e.zFundo);
-    const u = base ? Math.min(-d.cov, lin.uPropria(e.zFundo + d.cov)) : -d.cov;
+    const uFundo = base ? lin.uPropria(e.zFundo + d.cov) : Infinity;
+    // Só a barra de baixo ganha o trecho no piso: a de cima termina onde chega ao fundo.
+    if (d.face === 'inferior' && uFundo < -d.cov - 0.015) {
+      // A barra chega ao fundo dentro do primeiro degrau: segue deitada até a face e sobe com a dobra.
+      const z = e.zFundo + d.cov;
+      const gancho = Math.min(d.gancho, l.za + l.espelho - d.cov - z);
+      return { cauda: [{ u: uFundo, z }, { u: -d.cov, z }, ...(gancho > 0.015 ? [{ u: -d.cov, z: z + gancho }] : [])], extra: null };
+    }
+    const u = Math.min(-d.cov, uFundo);
     return { cauda: [{ u, z: lin.propria(u) }], extra: null };
   }
   if (!lin.reentrante) {

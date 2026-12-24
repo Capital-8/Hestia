@@ -145,7 +145,8 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
     void run;
     for (const st of strokes) {
       for (const q of st.pts) {
-        if (q.x < -1e-6 || q.x > L + 1e-6) continue;
+        // No primeiro degrau a ponta sem apoio sobe com a dobra e cruza a linha dos cantos.
+        if (q.x < L / 9 || q.x > L + 1e-6) continue;
         // 10 espelhos em 4 m: a linha dos cantos dos degraus sobe 0,675 por metro.
         const topo = 0.675 * q.x;
         expect(Math.abs(q.y - topo)).toBeGreaterThan(0.02);

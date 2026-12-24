@@ -3,6 +3,7 @@
  * viga ou nada), transversais por dentro delas, malha do patamar pelo contorno real e armadura superior opcional nos
  * apoios. Sem cálculo estrutural nem verificação.
  */
+import { apoiarTransversais, type BarraNaFila } from './escadaApoioTransversal.ts';
 import type { Vec2 } from '@hestia/geom';
 import { comprimentoRetoGanchoM, type ArmaduraDef } from './armadura.ts';
 import { linhasDaPonta, pontaDaBarra, subidaNaViga, type DadosBarra, type PontoUZ } from './escadaBarras.ts';
@@ -96,21 +97,27 @@ export function gerarArmaduraDaEscada(
       fim: encontroDoLance(stair, tipo, lances, viz, l, 'fim'),
     });
   }
+  // Junta tudo antes de entregar: a transversal do patamar se ajeita depois que todas as longitudinais existem.
+  const fila: BarraNaFila[] = [];
+  let noPatamar = false;
+  const entregar = emitir;
   // Toco reto de menos de 40 cm não é barra que se monte: as vizinhas cobrem o canto.
-  const emitirTudo = emitir;
-  emitir = (regra, papel, face, pts, opts) =>
-    pts.length === 2 && Math.hypot(pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1], pts[1]![2] - pts[0]![2]) < 0.4 ? true : emitirTudo(regra, papel, face, pts, opts);
+  emitir = (regra, papel, face, pts, opts) => {
+    const toco = pts.length === 2 && Math.hypot(pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1], pts[1]![2] - pts[0]![2]) < 0.4;
+    if (!toco) fila.push({ args: [regra, papel, face, pts, opts], longitudinal: ehMalha(regra) && !transversal(regra), apoiar: noPatamar && transversal(regra) });
+    return true;
+  };
   // A perna da transversal é a mesma na escada toda: cabe na peça mais fina (uma posição só).
   const patamarFino = stair.components.some((c) => c.kind === 'landing') && tipo.landingThickness > 0 ? [tipo.landingThickness] : [];
   const espMin = Math.min(...lances.map((l) => l.esp), ...patamarFino);
   for (let ci = 0; ci < stair.components.length; ci++) {
     const l = lances.find((x) => x.ci === ci);
-    if (l) {
-      if (!armarLance(stair, tipo, l, pontas.get(ci)!, regras, cobrimento, ancoragem, espMin, emitir)) return;
-    } else if (stair.components[ci]!.kind === 'landing') {
-      if (!armarPatamar(stair, tipo, ci, lances, z0, z1, regras, cobrimento, espMin, emitir)) return;
-    }
+    noPatamar = !l;
+    if (l) armarLance(stair, tipo, l, pontas.get(ci)!, regras, cobrimento, ancoragem, espMin, emitir);
+    else if (stair.components[ci]!.kind === 'landing') armarPatamar(stair, tipo, ci, lances, z0, z1, regras, cobrimento, espMin, emitir);
   }
+  apoiarTransversais(fila);
+  for (const b of fila) if (!entregar(...b.args)) return;
 }
 
 /** Ponto 3D de uma barra do lance: `u` medido para fora da ponta, na posição lateral `f`. */
