@@ -177,6 +177,12 @@ const VIGAS_SUPERIOR: VigaDef[] = [
   vg('S18', 'bt_conc_20x70', S, [10.7, 16.4], [18.5, 16.4], 'borda do vazio do estar (vão de 7,8 m)'),
   vg('S19', 'bt_conc_15x40', S, [6.1, 6.2], [6.1, 12.2], 'parede interna sobre a garagem'),
 ];
+/** Vigas de apoio da escada: criadas por último para não renumerar as vigas já lançadas. */
+const VIGAS_ESCADA: VigaDef[] = [
+  // Baldrame sob o primeiro degrau da ESC-01: face norte no primeiro espelho (y = 7,17), todo do lado de fora da pisada,
+  // ligado às vigas existentes nos eixos x = 10,7 (V-B06) e x = 14,3 (V-B07).
+  vg('B10', 'bt_conc_15x40', T, [10.7, 7.095], [14.3, 7.095], 'baldrame de apoio da escada sob o primeiro degrau'),
+];
 const VIGAS_COBERTURA: VigaDef[] = [
   vg('R01', 'bt_conc_20x50', C, [1.5, 6.2], [10.7, 6.2], 'borda sul da cobertura sobre as portas de correr'),
   vg('R02', 'bt_conc_20x50', C, [18.5, 5.0], [18.5, 16.4], 'borda leste, 2 vãos e balanço de 1,2 m'),
@@ -324,6 +330,30 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
     }
   };
 
+  // Último e primeiro piso inteiros: a escada recua 10 cm para o último espelho coincidir com a face sul da V-S07
+  // (eixo y 12,20, 20 cm de largura, faces em 12,10 e 12,30). O número e a altura dos degraus não mudam, e o furo da
+  // laje do superior acompanha o recuo para o piso de chegada ficar rente à face da viga.
+  const RECUO_ESCADA = 0.1;
+  const escada = store.project.elements['ESC-01'];
+  if (escada?.kind === 'stair') {
+    const desloca = <T extends { a: { x: number; y: number }; b: { x: number; y: number }; sag?: number }>(q: T): T => ({
+      ...q,
+      a: { ...q.a, y: q.a.y - RECUO_ESCADA },
+      b: { ...q.b, y: q.b.y - RECUO_ESCADA },
+    });
+    const components = escada.components.map((c) => {
+      if (c.kind === 'run') return { ...c, boundaryLeft: c.boundaryLeft.map(desloca), boundaryRight: c.boundaryRight.map(desloca), risers: c.risers.map(desloca) };
+      if (c.kind === 'landing') return { ...c, boundary: c.boundary.map(desloca) };
+      return c;
+    });
+    exec({ type: 'updateElements', ids: ['ESC-01'], patch: { components } }, 'recuo da escada');
+  }
+  const lajeSuperior = store.project.elements['L-SUP'];
+  if (lajeSuperior?.kind === 'slab' && lajeSuperior.holes && lajeSuperior.holes.length > 0) {
+    const holes = lajeSuperior.holes.map((h) => h.map((q) => ({ ...q, y: q.y - RECUO_ESCADA })));
+    exec({ type: 'updateElements', ids: ['L-SUP'], patch: { holes } }, 'furo da escada na laje');
+  }
+
   // tipos de pilar (os existentes ganham armadura)
   const tp = store.project.columnTypes!;
   const colArm: Record<string, ArmaduraDef[]> = { ct_conc_20x40: ARM_P20x40, ct_conc_30x30: ARM_P30x30, ct_round_30: ARM_PR30 };
@@ -408,7 +438,7 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
 
   // vigas
   const zDoNivel = (n: string): number => (n === T ? ZB : n === S ? ZS : ZC);
-  for (const v of [...VIGAS_BALDRAME, ...VIGAS_SUPERIOR, ...VIGAS_COBERTURA]) {
+  for (const v of [...VIGAS_BALDRAME, ...VIGAS_SUPERIOR, ...VIGAS_COBERTURA, ...VIGAS_ESCADA]) {
     const id = `V-${v.id}`;
     const beam = makeBeam({ id, typeId: v.tipo, levelId: v.nivel, a: { x: v.a[0], y: v.a[1] }, b: { x: v.b[0], y: v.b[1] }, zOffset: zDoNivel(v.nivel), comments: v.nota, estrutural: true });
     if (exec({ type: 'addBeam', beam }, id)) vigas.push(id);

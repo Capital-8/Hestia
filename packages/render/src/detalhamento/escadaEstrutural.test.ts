@@ -68,7 +68,7 @@ function patamarRet(id: string, x0: number, y0: number, x1: number, y1: number):
 
 function projeto(
   components: Array<StairRun | StairLanding>,
-  extras: { tipo?: Record<string, unknown>; beams?: Array<{ id: string; x: number; y0: number; y1: number; width: number; levelId?: string }> } = {},
+  extras: { tipo?: Record<string, unknown>; stair?: Record<string, unknown>; beams?: Array<{ id: string; x: number; y0: number; y1: number; width: number; levelId?: string }> } = {},
 ): Project {
   const p = createEmptyProject('Escada detalhamento');
   p.levels = [makeLevel({ id: 'lv_0', name: 'Térreo', elevation: 0 }), makeLevel({ id: 'lv_1', name: 'Superior', elevation: 3 })];
@@ -90,6 +90,7 @@ function projeto(
     topLevelId: 'lv_1',
     components: components as never,
     mark: 'ES1',
+    ...extras.stair,
   });
   const els: Record<string, Element> = { [id]: { ...st, order: 1 } as Element };
   for (const [i, b] of (extras.beams ?? []).entries()) {
@@ -193,9 +194,10 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
       expect(outra.titulo, lang).toContain(nomes[lang]);
     }
     const corte = des(p, 'corte-A');
-    // Transversais em pontos no corte (círculos cheios de 14 vértices): 20 posições ao longo de 4 m a c/20.
+    // Transversais em pontos no corte (círculos cheios de 14 vértices). Contam pelo comprimento inclinado: 4 m em planta,
+    // 10 espelhos de 30 cm e piso de 4/9 m dão 4,825 m inclinado; teto(4,825 / 0,20) = 25 barras.
     const pontos = corte.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 14 && f.color === '#e0b800');
-    expect(pontos).toHaveLength(20);
+    expect(pontos).toHaveLength(25);
     // Barras desdobradas junto do corte, sem repetir em desenhos avulsos.
     expect(corte.lista.strokes.some((s) => s.role === 'barra-desdobrada')).toBe(true);
     expect(d.desenhos.some((x) => x.tipo === 'forma')).toBe(false);
@@ -210,11 +212,14 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
     });
     expect(des(sem, 'corte-A').lista.strokes.some((s) => s.role === 'barra-negativa')).toBe(false);
     const com = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10)], {
-      tipo: { armaduraApoioSuperior: { bitolaMm: 10, espacamentoCm: 20, comprimentoM: 1.2 } },
+      stair: { armaduraApoioSuperior: { chegada: { bitolaMm: 10, espacamentoCm: 20, avancoLanceM: 1.2, entraLajeM: 0.5 } } },
       beams: [{ id: 'v1', x: 4, y0: -0.4, y1: 1.6, width: 0.2 }],
     });
     expect(des(com, 'corte-A').lista.strokes.some((s) => s.role === 'barra-negativa')).toBe(true);
-    expect(des(com, 'planta').lista.strokes.some((s) => s.role === 'barra-negativa')).toBe(true);
+    // A negativa tem planta própria; a da armação de baixo não muda.
+    expect(des(com, 'planta').lista.strokes.some((s) => s.role === 'barra-negativa')).toBe(false);
+    expect(des(com, 'planta-negativa').lista.strokes.some((s) => s.role === 'barra-negativa')).toBe(true);
+    expect(detalharEscada(sem, 'st', PT).desenhos.some((d) => d.id === 'planta-negativa')).toBe(false);
   });
 
   it('item 9: escada em L e em U têm um corte por lance (A-A e B-B), cada um com seus degraus e barras', () => {

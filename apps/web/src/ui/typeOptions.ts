@@ -53,7 +53,7 @@ export function stairOptions(p: Project, lang: Lang = useI18n.getState().lang): 
 }
 
 export function rampOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
-  return Object.values(p.rampTypes).map((t) => ({ id: t.id, name: t.name, code: t.code, family: familyName('stair', lang), subject: { kind: 'ramp', type: t } }));
+  return Object.values(p.rampTypes).map((t) => ({ id: t.id, name: t.name, code: t.code, family: familyName('ramp', lang), subject: { kind: 'ramp', type: t } }));
 }
 
 export function columnOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {

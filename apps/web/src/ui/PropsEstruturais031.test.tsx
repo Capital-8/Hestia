@@ -147,7 +147,8 @@ describe('campos completos por peça, agrupados e com unidade', () => {
       expect(out, c.id).toContain('CONCRETO-TESTE');
       for (const d of c.dims) expect(out, `${c.id}:${d}`).toContain(d);
       expect(out, c.id).toContain('Vínculo com a armadura');
-      expect(out, c.id).toMatch(/Do tipo · \d+|Nenhum/);
+      // A escada é armada sem lista de regras: o vínculo diz só de onde vem, sem contagem.
+      expect(out, c.id).toMatch(c.id.startsWith('st') ? />Do tipo</ : /Do tipo · \d+|Nenhum/);
       if (c.id !== 'st1') expect(out, c.id).toContain(`>${c.tipo}<`);
     }
   });

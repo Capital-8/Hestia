@@ -15,6 +15,7 @@
  * - conectores de parede e arranques de sapata com dobras/ganchos.
  * Ver `docs/plugins/19-estrutura-armaduras.md`.
  */
+import { elementoDoDetalhe, MENSAGEM_RAMPA_NAO_RETA, projetoComRampas } from './rampaEscada.ts';
 import {
   arcPointAt,
   arcSample,
@@ -649,6 +650,8 @@ export interface ArmaduraBarra {
   estacaIndice?: number;
   /** Lance da escada a que a barra pertence (índice 0.. dos componentes `run`). Aditivo. */
   lanceIndice?: number;
+  /** Barra da armadura superior opcional de um apoio da escada. Aditivo. */
+  negativaApoio?: 'saida' | 'chegada';
 }
 
 export interface ArmaduraResumo {
@@ -1766,7 +1769,7 @@ function pushBar(
   papel: ArmaduraPapel,
   face: ArmaduraFace | undefined,
   pontos: P3[],
-  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number; emenda?: string; lanceIndice?: number } = {},
+  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number; emenda?: string; lanceIndice?: number; negativaApoio?: 'saida' | 'chegada' } = {},
 ): boolean {
   if (sink.barras.length >= ARMADURA_LIMITS.maxBarrasPorRegra) {
     if (!sink.capAvisado) {
@@ -1822,6 +1825,7 @@ function pushBar(
     ...(opts.emenda !== undefined ? { emenda: opts.emenda } : {}),
     ...(opts.camada !== undefined ? { camada: opts.camada } : {}),
     ...(opts.lanceIndice !== undefined ? { lanceIndice: opts.lanceIndice } : {}),
+    ...(opts.negativaApoio !== undefined ? { negativaApoio: opts.negativaApoio } : {}),
     ...(opts.espacamentoM !== undefined && Number.isFinite(opts.espacamentoM) && opts.espacamentoM > 0
       ? { espacamentoM: opts.espacamentoM }
       : {}),
@@ -5551,7 +5555,7 @@ function quadroDaFormaDosBarras(project: Project, element: Element, barras: read
     const st = element as unknown as { components?: readonly { kind: string; boundaryLeft?: readonly { a: Vec2; b?: Vec2 }[] }[] };
     let axis: [number, number, number] = [1, 0, 0];
     for (const c of st.components ?? []) {
-      if (c.kind !== 'run' || !c.boundaryLeft || c.boundaryLeft.length < 2) continue;
+      if (c.kind !== 'run' || !c.boundaryLeft || c.boundaryLeft.length < 1) continue;
       const a = c.boundaryLeft[0]!.a;
       const last = c.boundaryLeft[c.boundaryLeft.length - 1]!;
       const b = last.b ?? last.a;
@@ -5843,6 +5847,12 @@ export function gerarArmaduraEstrutural(
   if (!element || typeof element !== 'object' || typeof (element as { id?: unknown }).id !== 'string') {
     return gerarArmaduraEstruturalDireto(project, element, tipo, opts);
   }
+  if (element.kind === 'ramp') {
+    // Rampa reta: gerada como a escada virtual dela (o tipo de rampa passado não serve).
+    const r = elementoDoDetalhe(project, element);
+    if (!r.element) return { barras: [], resumo: ZERO_RESUMO(), avisos: [MENSAGEM_RAMPA_NAO_RETA] };
+    return gerarArmaduraEstrutural(r.project, r.element as Element, null, opts);
+  }
   const resolved = tipo ?? resolveTipo(project, element);
   if (!resolved) return gerarArmaduraEstruturalDireto(project, element, tipo, opts);
   const rawRules = armaduraEfetiva(element as ArmaduraElemento, resolved);
@@ -5889,6 +5899,7 @@ export function gerarArmaduraEstrutural(
 
 /** Agrega o peso de aço de todos os elementos estruturais do projeto (ignora elementos sem regras de armadura). */
 export function resumoArmaduraProjeto(project: Project): ArmaduraResumo {
+  project = projetoComRampas(project);
   const elements = Object.values(project.elements).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const todas: ArmaduraBarra[] = [];
   for (const e of elements) {

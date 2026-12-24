@@ -273,8 +273,9 @@ describe('orientação da forma: mesma posição do projeto', () => {
         }
       }
     }
-    // 349 posições próprias dos elementos + as duas esperas (N3) dos pilares P20 e P21 que nascem sobre viga.
-    expect(posicoes).toBe(351);
+    // 349 posições próprias dos elementos + as duas esperas (N3) dos pilares P20 e P21 que nascem sobre viga
+    // + as três da viga de chegada da escada (V-B10).
+    expect(posicoes).toBe(354);
     expect(problemas).toEqual([]);
   });
 });

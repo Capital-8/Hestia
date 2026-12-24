@@ -60,14 +60,24 @@ export interface StairLanding {
  * cada patamar sai da base e do número de espelhos dos lances anteriores. Base = nível + baseOffset; topo = nível de
  * topo + topOffset (o nível de topo padrão é o imediatamente acima); sem nível acima, o topo é base + height.
  */
-/** Armadura superior opcional sobre os apoios da escada (valores do usuário; sem cálculo estrutural). */
-export interface ArmaduraApoioSuperiorEscada {
-  /** Bitola da barra (mm). */
+/** Armadura superior de um apoio da escada: valores do usuário, sem cálculo estrutural. */
+export interface NegativaNoApoio {
   bitolaMm: number;
-  /** Espaçamento entre barras (cm). */
   espacamentoCm: number;
-  /** Comprimento de cada barra a partir do apoio para dentro do lance (m). */
-  comprimentoM: number;
+  /** Quanto a barra avança no lance (m), medido na inclinação a partir da ponta. */
+  avancoLanceM: number;
+  /** Quanto entra na laje do piso além do apoio (m); sem uso na chegada com viga, onde a barra termina nela. */
+  entraLajeM: number;
+  /** Perna que desce dentro da viga; ausente = o mesmo comprimento da perna da barra de baixo, até onde a viga cabe. */
+  pernaM?: number;
+  /** Barras de distribuição por baixo dela; ausente = sem. */
+  distribuicao?: { bitolaMm: number; espacamentoCm: number };
+}
+
+/** Apoios com armadura superior ligada (saída = embaixo, chegada = em cima). */
+export interface ArmaduraApoioSuperiorEscada {
+  saida?: NegativaNoApoio;
+  chegada?: NegativaNoApoio;
 }
 
 /** Modo da abertura da laje (decisão 0011 §6). */
@@ -95,7 +105,7 @@ export interface Stair {
    * patamar/apoio e não há viga/parede que determine o comprimento real. Ausente = 0,40 m; 0 = sem prolongamento.
    */
   extensaoApoioM?: number;
-  /** Opcional: armadura superior nos apoios da escada, com bitola, espaçamento e comprimento definidos pelo usuário. */
+  /** Armadura superior própria desta escada: presente substitui a do tipo (vazia = nenhuma). */
   armaduraApoioSuperior?: ArmaduraApoioSuperiorEscada;
   /** Trajeto da escada livre: vértices em metros, do início ao fim; o 1º ponto é o início da escada. Ausente nas demais formas e em projetos antigos. */
   freePath?: Vec2[];
@@ -282,7 +292,7 @@ export interface StairType {
   armadura?: ArmaduraDef[];
   /** Opcional aditivo: comprimento (m) do prolongamento no apoio quando não há viga/parede sob a ponta (padrão 0,40 m). */
   extensaoApoioM?: number;
-  /** Opcional aditivo: armadura superior nos apoios (bitola, espaçamento e comprimento do usuário). */
+  /** Opcional (desligada quando ausente): armadura superior nos apoios; a escada pode ter a sua no lugar desta. */
   armaduraApoioSuperior?: ArmaduraApoioSuperiorEscada;
 }
 

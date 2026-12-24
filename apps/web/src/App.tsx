@@ -226,11 +226,11 @@ function Dialogs(): ReactElement | null {
     case 'gridType':
       return arg ? <GridTypeDialog typeId={arg} /> : null;
     case 'stairType':
-      return arg ? <StairTypeDialog typeId={arg} /> : null;
+      return arg ? <StairTypeDialog {...decodificarDialogoDeTipo(arg)} /> : null;
     case 'stairSchedule':
       return <StairScheduleDialog />;
     case 'rampType':
-      return arg ? <RampTypeDialog typeId={arg} /> : null;
+      return arg ? <RampTypeDialog {...decodificarDialogoDeTipo(arg)} /> : null;
     case 'guardaCorpoType':
       return arg ? <GuardaCorpoTypeDialog typeId={arg} /> : null;
     case 'massSecoes':

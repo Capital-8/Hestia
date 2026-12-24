@@ -1,8 +1,8 @@
-import { isElementoEstrutural, isFacePaintableElement, rotuloDaDisciplina, sheetOf, view3dViewOf, type FaceLayerTarget, type FaceSlot, type Id, type Project } from '@hestia/model';
+import { isFacePaintableElement, rotuloDaDisciplina, sheetOf, view3dViewOf, type FaceLayerTarget, type FaceSlot, type Id, type Project, projetoComRampas } from '@hestia/model';
 import { rotuloVirtual } from './detalhamentoVirtual.ts';
 import { openAreaPlan } from './areaPlanActions.ts';
 import { editor } from './controller.ts';
-import { marcaDoElementoDetalhavel, tipoDetalhavelDoElemento } from './detalhamentoEstrutural.ts';
+import { ehElementoDetalhavel, marcaDoElementoDetalhavel, tipoDetalhavelDoElemento } from './detalhamentoEstrutural.ts';
 import { t, useI18n } from './i18n.ts';
 import { activeViewOf, addView, closeView, levelToRelease, planKindOf, removeView, type OpenView } from './openViews.ts';
 import { fecharAbaRender, useRenderView } from './renderView.ts';
@@ -49,9 +49,10 @@ export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube'
     case 'detalhe': {
       const virtual = rotuloVirtual(p, v.elementId, lang);
       if (virtual) return { icon: 'detail', label: virtual };
-      const el = p.elements[v.elementId];
-      if (!el || !isElementoEstrutural(el) || !tipoDetalhavelDoElemento(p, el)) return null;
-      return { icon: 'detail', label: t(lang, 'det031_aba', { marca: marcaDoElementoDetalhavel(el, p) }) };
+      const visto = projetoComRampas(p);
+      const el = visto.elements[v.elementId];
+      if (!el || !ehElementoDetalhavel(el) || !tipoDetalhavelDoElemento(visto, el)) return null;
+      return { icon: 'detail', label: t(lang, 'det031_aba', { marca: marcaDoElementoDetalhavel(el, visto) }) };
     }
     case 'face': {
       const el = p.elements[v.elementId];

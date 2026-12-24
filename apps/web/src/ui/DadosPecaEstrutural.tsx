@@ -16,6 +16,8 @@ export interface DadosPecaEstruturalProps {
   regrasTipo: number;
   /** Regras próprias da instância; ausente = usa as do tipo. */
   regrasProprias?: number | null;
+  /** Texto pronto da linha de vínculo, para a peça armada sem lista de regras (escada). */
+  vinculo?: string;
 }
 
 /**
@@ -29,6 +31,7 @@ export function DadosPecaEstrutural({
   dimensoes,
   regrasTipo,
   regrasProprias,
+  vinculo,
 }: DadosPecaEstruturalProps): ReactElement {
   const { t } = useT();
   const propria = regrasProprias !== undefined && regrasProprias !== null;
@@ -46,7 +49,7 @@ export function DadosPecaEstrutural({
       </Group>
       <Group title={t('str_pgrp_reinforcement_link')} stateKey={`${idPrefix}.armadura-vinculo`}>
         <Row label={t('arm_elem_toggle')}>
-          <span className="val">{regras > 0 ? `${origem} · ${regras}` : origem}</span>
+          <span className="val">{vinculo ?? (regras > 0 ? `${origem} · ${regras}` : origem)}</span>
         </Row>
       </Group>
     </>

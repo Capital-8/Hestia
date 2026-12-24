@@ -134,9 +134,11 @@ export function caixasOcupadas(p: Pincel): CaixaTextoMm[] {
 
 /**
  * Texto ao longo do trecho `a`–`b`, do lado `lado` (+1 acima), no primeiro lugar livre ao longo dele: sem cair sobre
- * outro texto nem sobre as `linhas` dadas (se não houver, ao menos fora das `fortes`: barras e distribuição).
+ * outro texto nem sobre as `linhas` dadas (se não houver, ao menos fora das `fortes`: barras e distribuição). Com
+ * `aoLado` (as linhas que não se podem interromper), o texto fica junto do trecho antes de ir para além das pontas.
+ * `folgaMm` é o respiro pedido até os outros textos.
  */
-export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number, linhas: readonly Segmento[] = [], fortes: readonly Segmento[] = []): void {
+export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number, linhas: readonly Segmento[] = [], fortes: readonly Segmento[] = [], aoLado?: readonly Segmento[], folgaMm = 0.3): void {
   let graus = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   if (graus > 90 + 1e-6) graus -= 180;
   if (graus < -90 + 1e-6) graus += 180;
@@ -146,7 +148,8 @@ export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 
   const ja = INCLINADOS.get(p) ?? { envolventes: new Set<CaixaTextoMm>(), pedacos: [] };
   INCLINADOS.set(p, ja);
   const ocupado = caixasOcupadas(p);
-  const semTexto = (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !ocupado.some((o) => caixasSeCruzam(q, o, p.m(0.3))));
+  const afastado = (folga: number) => (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !ocupado.some((o) => caixasSeCruzam(q, o, p.m(folga))));
+  const semTexto = afastado(folgaMm);
   const livreDe = (segs: readonly Segmento[]) => (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !segs.some((s) => cruzaCaixa(s, q)));
   const semLinha = livreDe(linhas);
   const afastar = fontMm / 2 + 1;
@@ -162,7 +165,10 @@ export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 
   const alinhados = linhas.length ? [-sobra, 1 + sobra, -sobra * 1.3, 1 + sobra * 1.3].map((t) => em(t, 0, -afastar)) : [];
   const alem = linhas.length ? [0, 1.2, 3].flatMap((mais) => [-sobra, 1 + sobra].flatMap((t) => [lado, -lado].map((s) => em(t, s, mais)))) : [];
   const candidatos = [...dentro, ...alinhados, ...alem];
-  const escolhido = candidatos.find((c) => semTexto(c) && semLinha(c)) ?? (fortes.length ? candidatos.find((c) => semTexto(c) && livreDe(fortes)(c)) : undefined) ?? candidatos.find(semTexto) ?? em(0.5, lado, 0);
+  // Ao lado do trecho vale mais que o respiro pedido: sem lugar com ele, tenta com o respiro mínimo antes de sair.
+  const aqui = (t: (c: Vec2) => boolean): Vec2 | undefined => dentro.find((c) => t(c) && semLinha(c)) ?? dentro.find((c) => t(c) && livreDe(aoLado!)(c));
+  const junto = aoLado && (aqui(semTexto) ?? (folgaMm > 0.3 ? aqui(afastado(0.3)) : undefined));
+  const escolhido = junto ?? candidatos.find((c) => semTexto(c) && semLinha(c)) ?? (fortes.length ? candidatos.find((c) => semTexto(c) && livreDe(fortes)(c)) : undefined) ?? candidatos.find(semTexto) ?? candidatos.find(afastado(0.3)) ?? em(0.5, lado, 0);
   p.textoGirado(escolhido, graus, texto, { fontMm });
   const caixas = p.caixasDeTexto();
   ja.envolventes.add(caixas[caixas.length - 1]!);
@@ -179,7 +185,7 @@ export function desenharDesdobradas(p: Pincel, itens: readonly BarraDesdobrada[]
   for (const item of [...itens].sort((a, b) => media(b) - media(a))) {
     const dy = descida(item.caminho, tudo, p.m(RESPIRO_MM));
     const pts = item.caminho.map((q) => ({ x: q.x, y: q.y + dy }));
-    p.linha('barra-desdobrada', pts);
+    p.linha('barra-desdobrada', pts, item.barra.negativaApoio ? { cor: p.paleta.negativa } : {});
     const segs = segmentosDe(pts);
     const cms = comprimentos(item, lang);
     const tamanhos = segs.map(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y));
@@ -194,23 +200,25 @@ export function desenharDesdobradas(p: Pincel, itens: readonly BarraDesdobrada[]
       textoNoTrecho(p, a, b, cms[i]!, vertical ? paraFora : 1, E.texto.notaMm);
     });
     tudo.push(...segs.map(([u, v]) => [{ x: u.x, y: u.y - p.m(7) }, { x: v.x, y: v.y - p.m(7) }] as const), ...segs);
+    // A barra curta do apoio também guarda folga para os lados, para a perna dela não encostar na ponta da de baixo.
+    if (item.barra.negativaApoio) for (const d of [-9, 9]) tudo.push(...segs.map(([u, v]) => [{ x: u.x + p.m(d), y: u.y }, { x: v.x + p.m(d), y: v.y }] as const));
   }
   return tudo;
 }
 
 /** Linha de cota de `a` a `b` (paralela ao trecho onde as transversais se distribuem) com "n Nx c/e". */
-export function cotaDistribuicao(p: Pincel, a: Vec2, b: Vec2, texto: string): Segmento[] {
+export function cotaDistribuicao(p: Pincel, a: Vec2, b: Vec2, texto: string, maisMm = 0): Segmento[] {
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   const n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
   const abaixo = n.y > 0 ? { x: -n.x, y: -n.y } : n;
   const em = (q: Vec2, mm: number): Vec2 => ({ x: q.x + abaixo.x * p.m(mm), y: q.y + abaixo.y * p.m(mm) });
   // Abaixo da cota de espessura, que fica encostada na laje.
-  const linha = [em(a, 16), em(b, 16)] as const;
+  const linha = [em(a, 16 + maisMm), em(b, 16 + maisMm)] as const;
   p.seg('cota', linha[0], linha[1]);
-  for (const q of [a, b]) p.seg('cota', em(q, 2.5), em(q, 17.5));
+  for (const q of [a, b]) p.seg('cota', em(q, 2.5 + maisMm), em(q, 17.5 + maisMm));
   for (const q of linha) p.tique(q);
   textoNoTrecho(p, linha[0], linha[1], texto, -1, E.texto.corpoMm);
-  return [[em(a, 21), em(b, 21)]];
+  return [[em(a, 21 + maisMm), em(b, 21 + maisMm)]];
 }
 
 /** Transversal desdobrada (forma real, pernas para cima) centrada em `x`, abaixo de `yTopo`. */
@@ -226,7 +234,7 @@ export function desenharTransversalDesdobrada(p: Pincel, posicao: PosicaoBarra, 
   const y = yTopo - p.m(6) - Math.max(antes, depois);
   const x0 = x - largura / 2;
   const x1 = x + largura / 2;
-  p.linha('barra-desdobrada', [...(antes ? [{ x: x0, y: y + antes }] : []), { x: x0, y }, { x: x1, y }, ...(depois ? [{ x: x1, y: y + depois }] : [])]);
+  p.linha('barra-desdobrada', [...(antes ? [{ x: x0, y: y + antes }] : []), { x: x0, y }, { x: x1, y }, ...(depois ? [{ x: x1, y: y + depois }] : [])], barra.negativaApoio ? { cor: p.paleta.negativa } : {});
   textoNoTrecho(p, { x: x0, y }, { x: x1, y }, escrito(meio), 1, E.texto.notaMm);
   if (antes) p.texto({ x: x0 - p.m(larguraTextoMm(escrito(0), E.texto.notaMm) + 1.5), y: y + p.m(0.5) }, escrito(0), { fontMm: E.texto.notaMm });
   if (depois) p.texto({ x: x1 + p.m(1.5), y: y + p.m(0.5) }, escrito(cms.length - 1), { fontMm: E.texto.notaMm });
