@@ -23,7 +23,7 @@ import {
   type VizinhosEscada,
 } from '@hestia/model';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { cotaDeNivel, textoCotaDecimal, textoNoTrecho } from './escadaDesdobrada.ts';
+import { cotaDeNivel, textoCotaDecimal, textoNoTrecho, tracosDesenhados } from './escadaDesdobrada.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
 import { Pincel } from './pincel.ts';
@@ -65,9 +65,11 @@ export function desenharPlantaEscada(
       if (s >= -1e-6 && s <= l.L + 1e-6) p.seg('cota', plano(l.ponto(s, 0)), plano(l.ponto(s, 1)));
     }
   }
-  barras(p, project, stair, lances, plano, lang);
-  setas(p, lances, plano, lang);
+  // Primeiro todos os traços; os textos ao longo deles entram depois, para não caírem sobre nenhum.
+  const rotulos = [...barras(p, project, stair, lances, plano, lang), ...setas(p, lances, plano, lang)];
   niveis(p, project, stair, lances, patamares, plano, lang);
+  const linhas = tracosDesenhados(p);
+  for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, linhas);
   marcasDeCorte(p, lances, plano);
 
   const cb = p.caixa();
@@ -76,6 +78,14 @@ export function desenharPlantaEscada(
 }
 
 type NoPlano = (q: Vec2) => Vec2;
+
+interface Rotulo {
+  a: Vec2;
+  b: Vec2;
+  texto: string;
+  lado: 1 | -1;
+  fontMm: number;
+}
 
 /** Vigas e paredes de concreto em cinza, pilares hachurados, só os que encostam na escada, com nome e seção. */
 function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, escada: readonly Vec2[][], plano: NoPlano): void {
@@ -125,7 +135,8 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
 }
 
 /** Uma barra de cada posição em cada lance, afastadas entre si, com a chamada ao longo dela. */
-function barras(p: Pincel, project: Project, stair: Stair, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>): void {
+function barras(p: Pincel, project: Project, stair: Stair, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>): Rotulo[] {
+  const rotulos: Rotulo[] = [];
   const todas = barrasDoElemento(project, stair.id);
   const posicoes = posicoesComBarrasDoElemento(project, stair.id);
   // Contagem única: lances em linha não podem pôr duas barras compridas na mesma posição da largura.
@@ -153,22 +164,41 @@ function barras(p: Pincel, project: Project, stair: Stair, lances: readonly Lanc
         if (!ult || Math.hypot(w.x - ult.x, w.y - ult.y) > 1e-6) caminho.push(w);
       }
       if (caminho.length < 2) continue;
-      p.linha(b.face === 'superior' ? 'barra-negativa' : 'barra', caminho);
-      textoNoTrecho(p, caminho[0]!, caminho[caminho.length - 1]!, chamadaDaPosicao(posicao, lang, daqui.length), 1, E.texto.notaMm);
+      const { desenho, a, b: fim } = atravessada ? rebatida(b, plano, l.eixo) : { desenho: caminho, a: caminho[0]!, b: caminho[caminho.length - 1]! };
+      p.linha(b.face === 'superior' ? 'barra-negativa' : 'barra', desenho);
+      rotulos.push({ a, b: fim, texto: chamadaDaPosicao(posicao, lang, daqui.length), lado: 1, fontMm: E.texto.notaMm });
     }
   }
+  return rotulos;
 }
 
-/** Seta de subida no meio de cada lance, com o nome do lance acima e o sentido abaixo. */
-function setas(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>): void {
-  for (const l of lances) {
+/** Transversal na planta com as pernas deitadas no sentido do lance, no comprimento delas, para a dobra aparecer. */
+function rebatida(barra: ArmaduraBarra, plano: NoPlano, eixo: Vec2): { desenho: Vec2[]; a: Vec2; b: Vec2 } {
+  const segs = barra.pontos.slice(1).map((q, i) => [barra.pontos[i]!, q] as const);
+  const emPlanta = ([u, v]: (typeof segs)[number]): number => Math.hypot(v[0] - u[0], v[1] - u[1]);
+  const tamanho = ([u, v]: (typeof segs)[number]): number => Math.hypot(v[0] - u[0], v[1] - u[1], v[2] - u[2]);
+  const meio = segs.reduce((m, s, i) => (emPlanta(s) > emPlanta(segs[m]!) ? i : m), 0);
+  const a = plano({ x: segs[meio]![0][0], y: segs[meio]![0][1] });
+  const b = plano({ x: segs[meio]![1][0], y: segs[meio]![1][1] });
+  const perna = (q: Vec2, trechos: typeof segs): Vec2[] => {
+    const c = trechos.reduce((s, t) => s + tamanho(t), 0);
+    return c > 1e-3 ? [{ x: q.x + eixo.x * c, y: q.y + eixo.y * c }] : [];
+  };
+  return { desenho: [...perna(a, segs.slice(0, meio)), a, b, ...perna(b, segs.slice(meio + 1))], a, b };
+}
+
+/** Seta de subida no meio de cada lance, com o nome e a espessura do lance acima e o sentido abaixo. */
+function setas(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>): Rotulo[] {
+  return lances.flatMap((l): Rotulo[] => {
     const a = plano(l.ponto(l.L * 0.45, 0.72));
     const b = plano(l.ponto(l.L * 0.92, 0.72));
     p.seg('cota', a, b);
     p.seta(b, l.eixo);
-    textoNoTrecho(p, a, b, `${tx(lang, 'lanceSigla')}${l.ci + 1}`, 1, E.texto.corpoMm);
-    textoNoTrecho(p, a, b, tx(lang, 'sobe'), -1, E.texto.notaMm);
-  }
+    return [
+      { a, b, texto: `${tx(lang, 'lanceSigla')}${l.ci + 1} h=${textoCotaDecimal(l.esp, lang)}`, lado: 1, fontMm: E.texto.corpoMm },
+      { a, b, texto: tx(lang, 'sobe'), lado: -1, fontMm: E.texto.notaMm },
+    ];
+  });
 }
 
 /** Patamar com o círculo dividido (nome e espessura) e o nível dele; os níveis de saída e de chegada. */

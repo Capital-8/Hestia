@@ -129,7 +129,10 @@ function conferirAcompanhamento(projeto: Project, stairId: string, corte: Desenh
   const concreto = corte.lista.strokes.filter((s) => s.role === 'contorno-concreto').flatMap((s) => s.pts.map((q) => q.y));
   const rotulos = corte.lista.labels.map((x) => x.text);
   const posicoes = posicoesComBarrasDoElemento(projeto, stairId);
-  for (const d of desdobradas.filter((s) => s.pts.length > 2 || Math.abs(angulos(s.pts)[0]!) > 1e-6)) {
+  // A transversal desdobrada é um U (perna, trecho reto, perna): não tem forma igual no corte, onde é um ponto.
+  const emU = (pts: readonly Vec2[]): boolean => pts.length === 4 && Math.abs(pts[0]!.x - pts[1]!.x) < TOL && Math.abs(pts[1]!.y - pts[2]!.y) < TOL && Math.abs(pts[2]!.x - pts[3]!.x) < TOL;
+  expect(desdobradas.filter((s) => emU(s.pts)), `${corte.id} transversal sem as pernas`).not.toHaveLength(0);
+  for (const d of desdobradas.filter((s) => !emU(s.pts) && (s.pts.length > 2 || Math.abs(angulos(s.pts)[0]!) > 1e-6))) {
     // Mesma forma da barra do corte, só descida na vertical.
     const par = noCorte.find((s) => s.pts.length === d.pts.length && s.pts.every((q, i) => Math.abs(q.x - d.pts[i]!.x) < TOL && Math.abs(q.y - d.pts[i]!.y - (s.pts[0]!.y - d.pts[0]!.y)) < TOL));
     expect(par, `${corte.id} desdobrada sem barra igual no corte`).toBeDefined();
@@ -205,7 +208,7 @@ describe('planta de armação da escada, projetos criados pelas ferramentas', ()
     const rotulos = planta.lista.labels.map((x) => x.text);
     expect(planta.escala).toBe(25);
     expect(rotulos).toContain('Armação positiva da escada E1');
-    expect(rotulos).toContain('LE1');
+    expect(rotulos).toContain('LE1 h=20');
     expect(rotulos).toContain('SOBE');
     for (const v of ['V1 15x40', 'V2 15x40']) expect(rotulos.includes(v)).toBe(nome.endsWith('viga'));
     if (nome.includes('patamar')) {

@@ -83,8 +83,30 @@ function pedacosDoTexto(p: Pincel, c: Vec2, r: number, largura: number, fontMm: 
   });
 }
 
-/** Texto ao longo do trecho `a`–`b`, do lado `lado` (+1 acima), no primeiro lugar livre ao longo dele. */
-export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number): void {
+/** O segmento passa por dentro da caixa. */
+export function cruzaCaixa([a, b]: Segmento, c: CaixaTextoMm): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  for (const [ini, fim, min, max] of [[a.x, b.x, c.x0, c.x1], [a.y, b.y, c.y0, c.y1]] as const) {
+    const d = fim - ini;
+    if (Math.abs(d) < 1e-9) {
+      if (ini < min || ini > max) return false;
+    } else {
+      t0 = Math.max(t0, Math.min((min - ini) / d, (max - ini) / d));
+      t1 = Math.min(t1, Math.max((min - ini) / d, (max - ini) / d));
+    }
+  }
+  return t0 < t1;
+}
+
+/** Todos os traços já desenhados, como segmentos. */
+export const tracosDesenhados = (p: Pincel): Segmento[] => p.lista().strokes.flatMap((s) => segmentosDe(s.pts, !!s.closed));
+
+/**
+ * Texto ao longo do trecho `a`–`b`, do lado `lado` (+1 acima), no primeiro lugar livre ao longo dele: sem cair sobre
+ * outro texto nem sobre as `linhas` dadas.
+ */
+export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number, linhas: readonly Segmento[] = []): void {
   let graus = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   if (graus > 90 + 1e-6) graus -= 180;
   if (graus < -90 + 1e-6) graus += 180;
@@ -94,14 +116,16 @@ export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 
   const ja = INCLINADOS.get(p) ?? { envolventes: new Set<CaixaTextoMm>(), pedacos: [] };
   INCLINADOS.set(p, ja);
   const ocupado = [...p.caixasDeTexto().filter((c) => !ja.envolventes.has(c)), ...ja.pedacos];
-  const livre = (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !ocupado.some((o) => caixasSeCruzam(q, o, p.m(0.3))));
+  const semTexto = (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !ocupado.some((o) => caixasSeCruzam(q, o, p.m(0.3))));
+  const semLinha = (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !linhas.some((s) => cruzaCaixa(s, q)));
   const afastar = fontMm / 2 + 1;
   const em = (t: number, s: number, mais: number): Vec2 => ({
     x: a.x + (b.x - a.x) * t + normal.x * s * p.m(afastar + mais),
     y: a.y + (b.y - a.y) * t + normal.y * s * p.m(afastar + mais),
   });
-  const candidatos = [0, 3].flatMap((mais) => [lado, -lado].flatMap((s) => [0.5, 0.32, 0.68, 0.18, 0.82].map((t) => em(t, s, mais))));
-  const escolhido = candidatos.find(livre) ?? em(0.5, lado, 0);
+  const fracoes = [0.5, 0.32, 0.68, 0.18, 0.82, ...(linhas.length ? [0.41, 0.59, 0.25, 0.75, 0.1, 0.9, 0.37, 0.63, 0.46, 0.54, 0.05, 0.95] : [])];
+  const candidatos = [0, 1.2, 3, 4.5].flatMap((mais) => [lado, -lado].flatMap((s) => fracoes.map((t) => em(t, s, mais))));
+  const escolhido = candidatos.find((c) => semTexto(c) && semLinha(c)) ?? candidatos.find(semTexto) ?? em(0.5, lado, 0);
   p.textoGirado(escolhido, graus, texto, { fontMm });
   const caixas = p.caixasDeTexto();
   ja.envolventes.add(caixas[caixas.length - 1]!);

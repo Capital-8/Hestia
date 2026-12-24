@@ -7,6 +7,8 @@ import {
   desenharTransversalDesdobrada,
   segmentosDe,
   textoCotaDecimal,
+  cruzaCaixa,
+  tracosDesenhados,
   type BarraDesdobrada,
   type Segmento,
 } from './escadaDesdobrada.ts';
@@ -164,12 +166,16 @@ export function desenharCorteEscada(
     for (const { b, pts } of lista) {
       const face = b.face ?? 'inferior';
       const cor = ehEstribo ? p.paleta.estriboCorte : face === 'superior' ? p.paleta.negativa : p.paleta.barra;
-      const ss = pts.map((q) => q.s);
-      const ns = pts.map((q) => q.n);
+      // Barra atravessada com pernas: o ponto é o do trecho que cruza a largura.
+      const trechoLargo = pts.slice(1).map((q, i) => [pts[i]!, q] as const).sort((u, v) => Math.abs(v[1].n - v[0].n) - Math.abs(u[1].n - u[0].n))[0]!;
+      const cruza = Math.abs(trechoLargo[1].n - trechoLargo[0].n) > 0.5 * (Math.max(...pts.map((q) => q.n)) - Math.min(...pts.map((q) => q.n)));
+      const vista = cruza && Math.abs(trechoLargo[1].s - trechoLargo[0].s) < 0.04 ? [...trechoLargo] : pts;
+      const ss = vista.map((q) => q.s);
+      const ns = vista.map((q) => q.n);
       const ds = Math.max(...ss) - Math.min(...ss);
       const dn = Math.max(...ns) - Math.min(...ns);
       if (dn > 0.03 && ds <= Math.max(dn * 0.5, 0.04)) {
-        const q = { x: (Math.max(...ss) + Math.min(...ss)) / 2, y: pts.reduce((a, v) => a + v.z, 0) / pts.length };
+        const q = { x: (Math.max(...ss) + Math.min(...ss)) / 2, y: vista.reduce((a, v) => a + v.z, 0) / vista.length };
         transversais.push({ q, raio: Math.max(b.raioM ?? b.bitolaMm / 2000, p.m(E.simbolo.pontoMinMm)), cor, pontos, chave: posicao.chave, propria: b.lanceIndice === l.indice });
         continue;
       }
@@ -223,6 +229,7 @@ export function desenharCorteEscada(
   const fundo = acompanhamento(p, l, c, transversais, desdobradas, posicoes, todas, z0, lang);
   cotas(p, l, c, [ini, fim], z0, fundo, lang);
   niveis(p, l, [ini, fim], z0, lang);
+  nomesDasVigas(p, l, c);
   // Chamadas abaixo da laje: o líder sai perpendicular ao lance (ou para baixo, no trecho horizontal).
   const sen = l.tan * l.cos;
   for (const a of alvos.sort((u, v) => u.ponto.x - v.ponto.x)) {
@@ -267,13 +274,25 @@ function desenharConcreto(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, z0: num
   for (const anel of c.aneis) p.linha('contorno-concreto', anel, { closed: true });
   for (const v of c.vigas) {
     p.linha('contorno-concreto', [{ x: v.s0, y: v.z0 }, { x: v.s1, y: v.z0 }, { x: v.s1, y: v.z1 }, { x: v.s0, y: v.z1 }], { closed: true });
-    // Nome abaixo da viga, crescendo para fora da escada: nunca sobre o lance, a laje ou a barra.
-    const texto = `${v.nome} ${v.secao}`;
-    const meia = p.m(larguraTextoMm(texto, E.texto.notaMm)) / 2;
-    const x = (v.s0 + v.s1) / 2 > l.L / 2 ? v.s0 + meia : v.s1 - meia;
-    p.textoEmLugar(texto, [5, 8, 12].map((d) => ({ x, y: v.z0 - p.m(d) })), { fontMm: E.texto.notaMm, center: true });
   }
   for (const q of c.quebras) p.linha('cota', [{ x: q.s, y: q.z0 - p.m(2) }, { x: q.s, y: q.z1 + p.m(2) }]);
+}
+
+/** Nome abaixo de cada viga, crescendo para fora da escada, onde nenhum traço nem texto passe. */
+function nomesDasVigas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte): void {
+  const linhas = tracosDesenhados(p);
+  for (const v of c.vigas) {
+    const texto = `${v.nome} ${v.secao}`;
+    const meia = p.m(larguraTextoMm(texto, E.texto.notaMm)) / 2;
+    const fora = (v.s0 + v.s1) / 2 > l.L / 2 ? 1 : -1;
+    const x = fora > 0 ? v.s0 + meia : v.s1 - meia;
+    const candidatos = [5, 8, 12, 16].flatMap((d) => [0, 1, 2].map((k) => ({ x: x + fora * k * meia, y: v.z0 - p.m(d) })));
+    const livre = candidatos.filter((q) => {
+      const cx = caixaDoTexto(p, q, texto, { fontMm: E.texto.notaMm, center: true });
+      return !linhas.some((s) => cruzaCaixa(s, cx));
+    });
+    p.textoEmLugar(texto, livre.length ? livre : candidatos, { fontMm: E.texto.notaMm, center: true });
+  }
 }
 
 /** Cotas gerais, dos patamares, de um piso e um espelho e da espessura medida perpendicular à laje. */
@@ -282,10 +301,11 @@ function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: readonl
   // Altura do lance mostrado, não a da escada inteira.
   p.cotaV(l.za - z0, l.zb - z0, c.minS - p.m(9), textoCota(l.zb - l.za), { lado: 'esq' });
   const za = l.za - z0;
-  // Um piso e um espelho junto do primeiro degrau, no vão livre acima dele.
+  // Um piso e um espelho junto do primeiro degrau; saindo de um patamar, mais acima, longe da cota dele.
   if (l.n > 2) {
-    const sA = l.s0 + l.passo;
-    const zA = za + l.espelho;
+    const k = l.n > 4 && encontros.some((q) => q.e.tipo === 'patamar' && q.e.lado === 'ini') ? 3 : 1;
+    const sA = l.s0 + k * l.passo;
+    const zA = za + k * l.espelho;
     const zB = zA + l.espelho;
     p.cotaH(sA, sA + l.passo, zB + p.m(5), textoCota(l.passo), { yRef: zB });
     p.cotaV(zA, zB, sA - p.m(5), textoCotaDecimal(l.espelho, lang), { lado: 'esq', xRef: sA });

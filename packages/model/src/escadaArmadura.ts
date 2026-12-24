@@ -41,6 +41,21 @@ function comprimentoDoGancho(r: ArmaduraDef): number {
   return comprimentoRetoGanchoM(r.bitolaMm, 90);
 }
 
+/** Perna da transversal numa ponta: a do gancho da regra (90° quando ela não diz), limitada ao concreto. */
+function pernaDaTransversal(r: ArmaduraDef, ponta: 'inicio' | 'fim', cabe: number): number {
+  const gancho = (ponta === 'inicio' ? r.ganchoInicio : r.ganchoFim) ?? r.gancho;
+  if (gancho === 0 || gancho === 'reta') return 0;
+  return Math.max(0, Math.min(comprimentoDoGancho(r), cabe));
+}
+
+/** A transversal de `a` a `b` com as pernas que vão de cada ponta na direção `dir`. */
+function comPernas(r: ArmaduraDef, a: P3, b: P3, dir: P3, cabe: number): P3[] {
+  const ponta = (q: P3, g: number): P3 => [q[0] + dir[0] * g, q[1] + dir[1] * g, q[2] + dir[2] * g];
+  const gi = pernaDaTransversal(r, 'inicio', cabe);
+  const gf = pernaDaTransversal(r, 'fim', cabe);
+  return [...(gi > 1e-3 ? [ponta(a, gi)] : []), a, b, ...(gf > 1e-3 ? [ponta(b, gf)] : [])];
+}
+
 /** Corta a polilinha (u, z) no comprimento pedido. */
 function cortar(pts: readonly PontoUZ[], comp: number): PontoUZ[] {
   const out = [pts[0]!];
@@ -112,14 +127,20 @@ function armarLance(
     const opts = { espacamentoM: regra.espacamentoCm !== undefined ? espM : undefined, lanceIndice: l.indice };
     const quantas = (vao: number): number =>
       regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(Math.max(0, vao) / espM) + 1);
-    const atravessada = (s: number, z: number, face: Face, folga: number): boolean => {
+    const atravessada = (s: number, z: number, face: Face, folga: number, cabe = 0): boolean => {
       const a = l.ponto(s, folga / l.largura);
       const b = l.ponto(s, 1 - folga / l.largura);
-      return emitir(regra, regra.papel, face, [[a.x, a.y, z], [b.x, b.y, z]], opts);
+      // As pernas saem perpendiculares à laje, para o lado da outra face.
+      const sinal = face === 'superior' ? -1 : 1;
+      const sen = l.tan * l.cos * sinal;
+      const dir: P3 = [-l.eixo.x * sen, -l.eixo.y * sen, l.cos * sinal];
+      return emitir(regra, regra.papel, face, comPernas(regra, [a.x, a.y, z], [b.x, b.y, z], dir, cabe), opts);
     };
     if (ehMalha(regra) && transversal(regra)) {
       // Junto de um patamar a última barra é a dele: a do lance começa um espaçamento adiante, sem duas coladas.
-      const margem = (e: Encontro): number => (e.tipo === 'patamar' ? Math.max(cov, espM - cov) : cov);
+      // Numa ponta sem concreto além, a perna inclinada não pode passar da face.
+      const margem = (e: Encontro): number =>
+        e.tipo === 'patamar' ? Math.max(cov, espM - cov) : e.tipo === 'nada' ? cov + comprimentoDoGancho(regra) * l.tan * l.cos : cov;
       const de = margem(pontas.ini);
       const ate = l.L - margem(pontas.fim);
       const n = quantas(ate - de);
@@ -128,7 +149,7 @@ function armarLance(
         const off = cov + bitolaLongitudinal(regras, face);
         for (let i = 0; i < n; i++) {
           const s = n === 1 ? l.L / 2 : de + ((ate - de) * i) / (n - 1);
-          if (!atravessada(s, cotaDaTransversal(l, pontas, face, s, off), face, cov)) return false;
+          if (!atravessada(s, cotaDaTransversal(l, pontas, face, s, off), face, cov, l.esp - off - cov)) return false;
         }
       }
     } else if (ehMalha(regra)) {
@@ -278,7 +299,9 @@ function armarPatamar(
           if (!(b - a > 2 * cov + 0.01)) continue;
           const p1 = paraMundo({ x: origem.x + dir.x * (a + cov), y: origem.y + dir.y * (a + cov) });
           const p2 = paraMundo({ x: origem.x + dir.x * (b - cov), y: origem.y + dir.y * (b - cov) });
-          const ok = emitir(regra, regra.papel, face, [[p1.x, p1.y, z], [p2.x, p2.y, z]], {
+          const retos: P3[] = [[p1.x, p1.y, z], [p2.x, p2.y, z]];
+          const pts = atravessada ? comPernas(regra, retos[0]!, retos[1]!, [0, 0, face === 'superior' ? -1 : 1], esp - off - cov) : retos;
+          const ok = emitir(regra, regra.papel, face, pts, {
             espacamentoM: regra.espacamentoCm !== undefined ? espM : undefined,
             ...(ref ? { lanceIndice: ref.indice } : {}),
           });
