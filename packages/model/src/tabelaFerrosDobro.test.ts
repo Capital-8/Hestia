@@ -34,15 +34,15 @@ function base(): ProjectStore {
   });
   s.exec({
     type: 'upsertBeamType',
-    beamType: { ...s.project.beamTypes['bt_conc_20x50']!, armadura: [regraLong()] },
+    beamType: { ...s.project.beamTypes!['bt_conc_20x50']!, armadura: [regraLong()] },
   });
   s.exec({
     type: 'upsertBeamType',
-    beamType: { ...s.project.beamTypes['bt_conc_15x40']!, armadura: [regraLong()] },
+    beamType: { ...s.project.beamTypes!['bt_conc_15x40']!, armadura: [regraLong()] },
   });
   s.exec({
     type: 'upsertColumnType',
-    columnType: { ...s.project.columnTypes['ct_conc_20x40']!, armadura: [regraLong()] },
+    columnType: { ...s.project.columnTypes!['ct_conc_20x40']!, armadura: [regraLong()] },
   });
   return s;
 }
