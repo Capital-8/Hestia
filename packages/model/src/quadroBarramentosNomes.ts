@@ -1,4 +1,4 @@
-import type { BarramentoQuadro } from './types.ts';
+import type { BarramentoQuadro } from './quadroTipos.ts';
 
 /*
  * Nome da barra como a pessoa a lê nas mensagens: o rótulo dado por ela ou a função, numerada quando há mais de uma.

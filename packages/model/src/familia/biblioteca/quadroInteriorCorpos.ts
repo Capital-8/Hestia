@@ -1,4 +1,5 @@
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
+import { RECUO_DO_TERRA_DA_CAIXA_MM } from '../../quadroLigacoes.ts';
 import type { Env } from '../expressao.ts';
 import type { Familia, Valor } from '../tipos.ts';
 import type { Component, Project } from '../../types.ts';
@@ -283,11 +284,12 @@ export function corposDoInteriorQuadroConfiguravel(
   // Símbolo e terminal de aterramento da carcaça/fundo metálico (sempre que houver condutores/barramentos configurados).
   if (interior.ligacoesQuadro !== undefined || interior.barramentosQuadro !== undefined) {
     // Junto do terminal da carcaça, por onde o fio chega, e inteiro dentro das paredes.
-    const x = 50;
+    const xTerminal = L - RECUO_DO_TERRA_DA_CAIXA_MM;
+    const x = xTerminal - 16;
     const y = Math.max(4, P - 10) - 2;
     const terraEmCima = interior.barramentosQuadro?.find((b) => b.funcao === 'terra' && b.lado === 'topo');
-    const zTerminal = terraEmCima ? A - (terraEmCima.distanciaMm ?? 38) - 18 : 12;
-    const z = terraEmCima ? zTerminal : 30;
+    const zTerminal = terraEmCima ? A - (terraEmCima.distanciaMm ?? 38) - 18 : 14;
+    const z = terraEmCima ? zTerminal : 32;
     saida.push(caixa('qint_terra_carcaca_simbolo', 'Símbolo de aterramento da carcaça', 'comp_barramento_terra_verde', x - 0.8, x + 0.8, y, y + 1.2, z - 10, z + 2, 'generico', base));
     for (let k = 0; k < 3; k++) {
       const meia = 6 - k * 1.8;
@@ -295,8 +297,11 @@ export function corposDoInteriorQuadroConfiguravel(
     }
     // O terminal fica na ponta de um prisioneiro, na profundidade em que o condutor chega.
     const yTerminal = Math.max(4, P - 26);
-    saida.push(cilindro('qint_terra_carcaca_terminal', 'Terminal de aterramento da carcaça', 'comp_latao', 34, yTerminal, yTerminal + 2, zTerminal + 1, 4, base));
-    saida.push(cilindro('qint_terra_carcaca_haste', 'Prisioneiro do aterramento da carcaça', 'comp_latao', 34, yTerminal + 2, Math.max(yTerminal + 3, y), zTerminal + 1, 2, base));
+    saida.push(cilindro('qint_terra_carcaca_terminal', 'Terminal de aterramento da carcaça', 'comp_latao', xTerminal, yTerminal, yTerminal + 2, zTerminal, 4.5, base));
+    // Fenda em cruz: lê-se como parafuso.
+    saida.push(caixa('qint_terra_carcaca_fenda_h', 'Fenda do parafuso de terra', 'comp_aco_zincado_trilho', xTerminal - 3, xTerminal + 3, yTerminal - 0.4, yTerminal, zTerminal - 0.8, zTerminal + 0.8, 'generico', base));
+    saida.push(caixa('qint_terra_carcaca_fenda_v', 'Fenda do parafuso de terra', 'comp_aco_zincado_trilho', xTerminal - 0.8, xTerminal + 0.8, yTerminal - 0.4, yTerminal, zTerminal - 3, zTerminal + 3, 'generico', base));
+    saida.push(cilindro('qint_terra_carcaca_haste', 'Prisioneiro do aterramento da carcaça', 'comp_latao', xTerminal, yTerminal + 2, Math.max(yTerminal + 3, y), zTerminal, 2, base));
   }
 
   const mostrarFiacao = env.mostrarFiacao !== false && env.mostrarFiacao !== 'false' && env.mostrarFiacao !== 0;

@@ -26,6 +26,7 @@ import {
   SECAO_DO_PROTETOR,
   dimensoesMontagemDoQuadro,
   secaoSugeridaPorCorrenteA,
+  xDaBarraDeitadaDentroDaCaixa,
   type ChegadaQuadro,
   type Component,
   type DimensionamentoDoQuadro,
@@ -172,7 +173,9 @@ function crescerBarra(store: ProjectStore, quadroId: Id, barraId: string, termin
   const meio = dimensoesMontagemDoQuadro(store.project, c).L / 2;
   const livre = (patch: { terminais: number; xMm?: number }): boolean => barraLivreDasPecas(store.project, quadroDe(store, quadroId), { ...atual, ...patch });
   for (let n = Math.min(TERMINAIS_BARRAMENTO_MAX, terminais); n > atual.terminais; n -= 1) {
-    if (livre({ terminais: n }) && atualizarBarramentoDoQuadro(store, quadroId, barraId, { terminais: n }).ok) return true;
+    // A barra deitada cresce sem encostar na parede: o centro se ajusta ao novo comprimento.
+    const dentro = atual.orientacao === 'horizontal' && atual.xMm !== undefined ? { terminais: n, xMm: xDaBarraDeitadaDentroDaCaixa(2 * meio, n, atual.xMm) } : { terminais: n };
+    if (livre(dentro) && atualizarBarramentoDoQuadro(store, quadroId, barraId, dentro).ok) return true;
     if (livre({ terminais: n, xMm: meio }) && atualizarBarramentoDoQuadro(store, quadroId, barraId, { terminais: n, xMm: meio }).ok) return true;
   }
   return false;

@@ -22,6 +22,7 @@ import {
 import {
   barramentosPadraoLegado,
   barramentosPadraoNovosDoQuadro,
+  barramentosQueJaForamPadrao,
   idDePontoBarramentoAtualizado,
   normalizarBarramentosParaLeitura,
 } from './quadroBarramentosPosicao.ts';
@@ -468,7 +469,7 @@ export function sincronizarInteriorComTamanhoDoQuadro(
   if (Array.isArray(anterior.barramentosQuadro) && next.barramentosQuadro === anterior.barramentosQuadro) {
     // Padrão da caixa anterior: o de hoje ou o par na base que as versões anteriores criavam.
     const gravado = JSON.stringify(anterior.barramentosQuadro);
-    const padroes = [barramentosPadraoNovosDoQuadro(antes), barramentosPadraoNovosDoQuadro(antes, true), barramentosPadraoNovosDoQuadro({ L: antes.L, A: antes.A })];
+    const padroes = [...barramentosQueJaForamPadrao(antes), barramentosPadraoNovosDoQuadro({ L: antes.L, A: antes.A })];
     if (padroes.some((d) => gravado === JSON.stringify(d))) {
       next = { ...next, barramentosQuadro: barramentosPadraoNovosDoQuadro(depois) };
     }

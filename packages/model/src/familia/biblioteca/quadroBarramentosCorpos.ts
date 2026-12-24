@@ -1,7 +1,7 @@
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
 import type { BarramentoQuadro } from '../../quadroTipos.ts';
 import type { InfoBarramentoQuadro } from '../../quadroBarramentosPosicao.ts';
-import { comprimentoDoBarramentoMm, materialDoBarramento } from '../../quadroBarramentosPosicao.ts';
+import { materialDoBarramento } from '../../quadroBarramentosPosicao.ts';
 import { prefixoDoBarramento, type PontoBarramentoQuadro } from '../../quadroBarramentos.ts';
 
 /*
@@ -87,7 +87,6 @@ export function corposDosBarramentosDoInterior(
     const info = dados.informacoesDeBarramento.get(b.id);
     if (!info) continue;
     const r = info.retangulo;
-    const comp = Math.max(1, comprimentoDoBarramentoMm(b.terminais));
     const y0 = Math.max(2, info.yCentroMm - info.profundidadeMm / 2);
     const y1 = y0 + info.profundidadeMm;
     const yFrente = y0 - 0.8;

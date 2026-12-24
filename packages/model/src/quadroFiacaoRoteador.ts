@@ -107,7 +107,9 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     });
   }
 
-  const plano = tracarCurvas({ xMin: borda, xMax: L - borda, zMin: borda, zMax: A - borda, modulos, barras, fios: roteaveis, folga });
+  // Nas laterais a conta é pelo corpo do condutor mais grosso: parede da caixa (13 mm) mais o raio dele.
+  const lateral = Math.max(borda, Math.min(L / 4, 13.5 + Math.max(0, ...roteaveis.map((f) => f.diametro)) / 2));
+  const plano = tracarCurvas({ xMin: lateral, xMax: L - lateral, zMin: borda, zMax: A - borda, modulos, barras, fios: roteaveis, folga });
   const tronco = new Map(roteaveis.map((f) => [f.id, f.tronco] as const));
 
   const naProfundidade: FioNaProfundidade[] = roteaveis.map((f) => {

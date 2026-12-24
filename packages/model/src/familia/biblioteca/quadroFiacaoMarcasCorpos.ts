@@ -101,7 +101,8 @@ export function malhasDasMarcasDaFiacao(res: ResultadoFiacaoQuadro, c: Component
     if (m.tipo === 'DPS') placa(`${m.corrente} kA`, m.zCentroMm + 14, 7);
     else if (diferencial) {
       placa('30 mA', m.zCentroMm + 23, 7);
-      placa(`${m.corrente} A`, m.zCentroMm - 24, 7);
+      // Acima da alavanca, que no diferencial ocupa a parte de baixo da face.
+      placa(`${m.corrente} A`, m.zCentroMm + 12.5, 7);
     } else {
       placa(m.circuitoId === undefined ? '' : nomes[m.circuitoId] ?? '', m.zCentroMm + 23, 8);
       placa(`${m.curva ?? 'C'}${m.corrente}`, m.zCentroMm - 24, 6.5);

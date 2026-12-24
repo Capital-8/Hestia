@@ -4,7 +4,10 @@
  * boca, na posição do eletroduto ligado no modelo quando há um. Só cálculo plano (mm), puro e determinístico.
  */
 import { espalhar } from './quadroFiacaoCurvas.ts';
-import type { FioQuadro } from './quadroFiacao.ts';
+import { diametroExternoDoFio, type FioQuadro } from './quadroFiacao.ts';
+
+/** Parede da caixa e recuo da boca, iguais aos do corpo 3D. */
+const PAREDE_DA_CAIXA_MM = 13;
 import type { Component, Id } from './types.ts';
 import type { PontoLigacaoQuadro } from './quadroLigacoes.ts';
 import type { PontoRoteavelFiacao } from './quadroFiacaoRoteadorTipos.ts';
@@ -258,7 +261,11 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
       const n = soltas.slice(0, i).filter((u) => (u.outroX < (esquerda + direita) / 2) === paraEsquerda).length;
       xAlimentador.set(v, paraEsquerda ? esquerda - 10 - n * 6 : direita + 10 + n * 6);
     });
-    for (const [v, x] of xAlimentador) xAlimentador.set(v, Math.min(L - 18, Math.max(18, x)));
+    for (const [v, x] of xAlimentador) {
+      // O corpo do condutor (eixo e raio) fica inteiro dentro da caixa, afastado da parede.
+      const margem = Math.max(18, PAREDE_DA_CAIXA_MM + diametroExternoDoFio(v.fio.secaoMm2) / 2 + 0.5);
+      xAlimentador.set(v, Math.min(L - margem, Math.max(margem, x)));
+    }
   }
   const reservado = xAlimentador.size > 0 ? [Math.min(...xAlimentador.values()) - 6, Math.max(...xAlimentador.values()) + 6] as const : null;
 

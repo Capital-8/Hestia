@@ -151,6 +151,9 @@ function posicoesDeSaidaDeCircuitoMaisProximas(
   return escolhidos.map((x, i) => x ?? candidatos[i % candidatos.length]!);
 }
 
+/** Do lado direito da caixa até o parafuso de aterramento da carcaça: ali as barras curtas não o escondem. */
+export const RECUO_DO_TERRA_DA_CAIXA_MM = 36;
+
 /** Todos os pontos nomeados de ligação do interior do quadro, com posição no sistema local (mm). */
 export function pontosDeConexaoDoQuadro(
   p: Pick<Project, 'componentFamilies'>,
@@ -297,7 +300,7 @@ export function pontosDeConexaoDoQuadro(
     id: 'terra_carcaca', nome: 'Aterramento da carcaça', categoria: 'terra_carcaca', papel: 'terra',
     // Junto da ponta por onde o alimentador entra na barra de terra: em cima quando há barra de terra ali.
     // Parafuso num prisioneiro saliente, à frente da face das barras deitadas: o condutor chega sem mergulhar atrás delas.
-    posicao: [34, Math.max(4, dim.P - 26), terraEmCima ? dim.A - (terraEmCima.distanciaMm ?? 38) - ALTURA_BARRAMENTO_PADRAO_MM - 6 : 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
+    posicao: [dim.L - RECUO_DO_TERRA_DA_CAIXA_MM, Math.max(4, dim.P - 26), terraEmCima ? dim.A - (terraEmCima.distanciaMm ?? 38) - ALTURA_BARRAMENTO_PADRAO_MM - 6 : 14], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
     rotulo: 'PE', funcao: 'terra', funcaoBorne: 'terra',
   });
   return out;

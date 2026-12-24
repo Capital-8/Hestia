@@ -689,7 +689,8 @@ function resolverCircuito(
   const pontosValidos = circuito.pontos.map((pt) => pt.componenteId).filter((id) => p.elements[id]?.kind === 'component');
   const pontoInicialId = pontosValidos[0];
   const alvoComp = pontoInicialId ? p.elements[pontoInicialId] as Component : undefined;
-  const necessidade = necessidadeDoCircuito(modulo);
+  // O diferencial que agrupa o circuito não é o disjuntor dele: a corrente dele não dimensiona o eletroduto de um só circuito.
+  const necessidade = necessidadeDoCircuito(modulo?.tipo === 'DR2P' || modulo?.tipo === 'DR4P' ? undefined : modulo);
   let ladoDestino: LadoEntradaQuadro = 'topo';
   let destinoMundo: [number, number, number] | null = null;
   if (alvoComp) {

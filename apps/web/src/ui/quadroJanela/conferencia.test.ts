@@ -22,7 +22,7 @@ function criar(): void {
   const familia = structuredClone(familiaDaBiblioteca(ID_QUADRO_ELETRICO) as Familia);
   p.componentFamilies = { [familia.id]: familia };
   p.elements.qd = inicializarInteriorDoQuadroNovo(p, {
-    id: 'qd', kind: 'component', familyId: familia.id, typeId: null, levelId: 'lv_0', order: 1,
+    id: 'qd', kind: 'component', familyId: familia.id, typeId: null, levelId: 'lv_0', ...{ order: 1 },
     x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: 'QD1', values: { modulosDIN: 18 },
   }) as Component;
   p.circuitosEletricos = Object.fromEntries(['Sala', 'Quarto', 'Cozinha'].map((nome, i) => [`c${i}`, {

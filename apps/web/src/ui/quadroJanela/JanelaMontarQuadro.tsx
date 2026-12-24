@@ -32,7 +32,7 @@ import {
 } from './acoes.ts';
 import { caminhoDoModulo } from './caminho.ts';
 import { ColunaEsquerda, type Etapa, type SituacaoEtapa } from './ColunaEsquerda.tsx';
-import { Conferencia } from './Conferencia.tsx';
+import { Conferencia, PASSO_DO_QUE_FALTA } from './Conferencia.tsx';
 import { DocumentosQuadro } from './DocumentosQuadro.tsx';
 import { montarEsquema } from './esquema.ts';
 import { nomearTerminais, nomesDasPecas } from './nomes.ts';
@@ -120,7 +120,7 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
   }, [fioNaMao, pontos, esquema, componente, capacidade]);
 
   const destaque = useMemo(() => (selecao?.tipo === 'modulo' ? caminhoDoModulo(esquema, selecao.id) : new Set<string>()), [esquema, selecao]);
-  const alertas = useMemo(() => new Set(itens.flatMap((i) => (i.severidade === 'erro' && i.moduloId ? [i.moduloId] : []))), [itens]);
+  const alertas = useMemo(() => new Set(itens.flatMap((i) => (i.severidade === 'erro' && i.moduloId && (etapa === 'conferir' || !PASSO_DO_QUE_FALTA[i.codigo]) ? [i.moduloId] : []))), [itens, etapa]);
 
   const situacao = useMemo((): Record<Etapa, SituacaoEtapa> => {
     const modulos = componente.modulos ?? [];
@@ -132,7 +132,8 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
       caixa: { feita: trilhosDoQuadro(projeto, componente).length > 0 && barras.some((b) => b.funcao === 'neutro') && barras.some((b) => b.funcao === 'terra') },
       // Informar os dados não basta: o passo fecha com as pontas da chegada (fases, neutro e terra) ligadas.
       chegada: { feita: componente.chegadaQuadro !== undefined && new Set((componente.ligacoesQuadro ?? []).flatMap((l) => [l.origem, l.destino]).filter((id) => id.startsWith('entrada_geral'))).size >= componente.chegadaQuadro.fases + 2 },
-      protecoes: { feita: modulos.some((m) => m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA') && modulos.some((m) => m.tipo === 'DPS') },
+      // Como na chegada: colocar não basta, o passo fecha com as proteções ligadas.
+      protecoes: { feita: modulos.some((m) => m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA') && modulos.some((m) => m.tipo === 'DPS') && !itens.some((i) => i.codigo === 'falta_fio' && modulos.some((m) => m.id === i.moduloId && ['GERAL', 'CAIXA_MOLDADA', 'DPS', 'DR2P', 'DR4P'].includes(m.tipo))) },
       circuitos: { feita: circuitos.length > 0 && colocados === circuitos.length, ...(circuitos.length > 0 ? { contador: t('qmj_contador', { n: colocados, total: circuitos.length }) } : {}) },
       ligacoes: { feita: necessidades.length > 0 && atendidas === necessidades.length, ...(necessidades.length > 0 ? { contador: t('qmj_contador', { n: atendidas, total: necessidades.length }) } : {}) },
       // Só fecha sem nada a resolver; havendo pendência ou aviso, o passo mostra quantos são.

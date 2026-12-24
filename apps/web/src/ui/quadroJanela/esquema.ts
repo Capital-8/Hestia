@@ -71,7 +71,7 @@ function terminalDoPonto(pt: PontoLigacaoQuadro, x: number, dy: number, face: Fa
     face,
     papel: pt.papel,
     funcao: pt.funcao ?? (pt.papel === 'fase' ? 'faseR' : pt.papel),
-    rotulo: pt.papel === 'fase' && pt.categoria !== 'circuito' ? NOME_DA_FASE[pt.funcao ?? ''] ?? pt.rotulo ?? '' : pt.rotulo ?? '',
+    rotulo: pt.papel === 'fase' ? NOME_DA_FASE[pt.funcao ?? ''] ?? pt.rotulo ?? '' : pt.rotulo ?? '',
     nome: pt.nome,
     categoria: pt.categoria,
     ...(pt.moduloId !== undefined ? { moduloId: pt.moduloId } : {}),

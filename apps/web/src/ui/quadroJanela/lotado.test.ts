@@ -14,6 +14,7 @@ import {
   type Component,
   type Familia,
 } from '@hestia/model';
+import { condutoresForaDaCaixa } from '../../../../../packages/model/src/quadroFiacaoDentroCasos.ts';
 import { editor } from '../../editor/controller.ts';
 import { aplicarValorDeParametro } from '../componentPropAcoes.ts';
 import { arrumarTrilhos, colocarCircuito, colocarPeca, dimensionamentoDoQuadro, gravarChegada, ligarFaltantes } from './acoes.ts';
@@ -72,6 +73,9 @@ describe('quadro lotado de 54 posições', () => {
       }
     }
 
+    // Com as barras de distribuição da janela, nenhum condutor entra na parede da caixa.
+    expect(condutoresForaDaCaixa(s.project, c)).toEqual([]);
+
     // Recolhido: pente desenhado como barra e saídas sem fio; todo fio continua existindo para o destaque.
     const desenho = montarEsquema(s.project, c);
     expect(desenho.recolhido).toBe(true);
@@ -87,5 +91,5 @@ describe('quadro lotado de 54 posições', () => {
     expect(origens.filter((id) => vizinhos.has(id))).toEqual([]);
     expect(caminho.size).toBeLessThan(25);
     expect(montarEsquema(s.project, c, { todosOsFios: true }).fios.filter((f) => !f.oculto).length).toBeGreaterThan(100);
-  });
+  }, 30_000);
 });

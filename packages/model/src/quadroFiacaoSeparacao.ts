@@ -23,7 +23,7 @@ const Y_MAXIMO = 100;
 const FUNDO_DA_CAPA_MM = 95.5;
 const NIVEL_MM = 1;
 const NIVEIS = Math.floor((Y_MAXIMO - Y_MINIMO) / NIVEL_MM) + 1;
-const AMOSTRA_MM = 1.5;
+const AMOSTRA_MM = 1.25;
 /** Um nível por amostra, mudando de um em um: rampa de uns 30°, sem quina. */
 const RAMPAS = [-1, 0, 1] as const;
 /** Teto de trabalho: um emaranhado sem solução não pode travar a edição. */
@@ -74,7 +74,7 @@ function amostrarFio(pontos: ReadonlyArray<readonly [number, number, number]>): 
 const celula = (x: number, z: number): number => (Math.floor(x / CELULA_MM) + 4096) * 8192 + Math.floor(z / CELULA_MM) + 4096;
 
 /** Entrar numa barra alheia pesa mais que encostar em outro condutor, e mais quanto mais fundo. */
-const naBarra = (y: number, teto: number): number => (y > teto ? 6 + 0.5 * (y - teto) : 0);
+const naBarra = (y: number, teto: number): number => (y > teto ? 12 + 0.8 * (y - teto) : 0);
 
 /** Devolve as linhas com a profundidade acertada; quem não encosta em ninguém sai como entrou (a mesma lista). */
 export function separarNoEspaco(fios: readonly FioParaSeparar[], barras: readonly BarraNoCaminho[] = []): Array<ReadonlyArray<readonly [number, number, number]>> {
@@ -118,7 +118,7 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], barras: readonl
               const comumNoFim = total - a.s[k]! < JUNTO_DO_TERMINAL_MM && g.terminais.includes(f.terminais[1]);
               if (comumNoInicio || comumNoFim) continue;
             }
-            out.push(j, o, h2, vao, f.grupo === g.grupo ? 1 : 12);
+            out.push(j, o, h2, vao, f.grupo === g.grupo ? 1 : 30);
           }
         }
       }

@@ -224,7 +224,7 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
       const doPente = new Map<string, string>();
       for (const l of feitas) if (ehEloDePente(l)) for (const id of [l.origem, l.destino]) doPente.set(id, l.pente!);
       const vistos = new Set<string>();
-      let destinos = entradas.filter((x) => {
+      const destinos = entradas.filter((x) => {
         const chave = doPente.get(x.id) ?? x.id;
         if (alimentados.has(x.id) || vistos.has(chave)) return false;
         vistos.add(chave);

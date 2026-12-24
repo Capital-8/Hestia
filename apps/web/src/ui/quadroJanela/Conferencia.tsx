@@ -21,7 +21,7 @@ interface Props {
 type Traduzir = ReturnType<typeof useT>['t'];
 
 /** Passo que resolve cada falta. */
-const PASSO_DO_QUE_FALTA: Readonly<Record<string, Etapa>> = {
+export const PASSO_DO_QUE_FALTA: Readonly<Record<string, Etapa>> = {
   sem_geral: 'protecoes', circuito_sem_disjuntor: 'circuitos', falta_fio: 'ligacoes', sem_alimentacao: 'ligacoes',
   barra_sem_alimentacao: 'ligacoes', falta_terra_caixa: 'ligacoes',
 };
