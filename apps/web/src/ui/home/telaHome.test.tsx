@@ -1,10 +1,10 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
-import { useI18n, type Lang } from '../../editor/i18n.ts';
+import { t as traduzir, useI18n, type Lang } from '../../editor/i18n.ts';
 import type { ProjetoDaBiblioteca } from '../../editor/biblioteca/tipos.ts';
 import { ConfirmarLixeiraDialog, NovoProjetoDialog } from './dialogos.tsx';
-import { MenuProjeto, NavHome, metaDoProjeto } from './partes.tsx';
+import { MenuProjeto, NavHome, metaDoProjeto, textoContagem } from './partes.tsx';
 import { TelaAprender, TelaInicio, TelaPrimeiroUso, TelaProjetos } from './telas.tsx';
 
 const idioma = (lang: Lang): void => useI18n.setState({ lang });
@@ -248,5 +248,277 @@ describe('8. dados ausentes e textos', () => {
       expect(html, lang).toContain('Hestia');
       expect(html, lang).not.toContain('undefined');
     }
+  });
+});
+
+import { existsSync, readFileSync, statSync } from 'node:fs';
+
+const cssHome = (): string => readFileSync(new URL('./home.css', import.meta.url), 'utf8');
+const regraCss = (css: string, seletor: string): string => {
+  const esc = seletor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`${esc}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+};
+
+describe('acerto visual da tela de projetos', () => {
+  it('1. usa casa em Início e no abrir arquivo, duas pessoas em Compartilhados, livro em Aprender, grade e linhas nas vistas', () => {
+    const I_MENU = 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10';
+    const I_PESSOAS = 'M8.5 10.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.5 19c0-4.5 12-4.5 12 0M15.5 10a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM16 13.5c1.8.5 3.5 2 3.5 4.5';
+    const I_LIVRO = 'M12 6c-3-2-6-2-9-1.5v13.5c3-.45 6-.45 9 1.5 3-1.95 6-1.95 9-1.5V4.5c-3-.5-6-.5-9 1.5zM12 6v13.5';
+    const I_GRADE = 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z';
+    const I_LINHAS = 'M4 6h16M4 12h16M4 18h16';
+    const nav = renderToStaticMarkup(
+      createElement(NavHome, {
+        secao: 'inicio',
+        collabAtivo: true,
+        raiz: '/Pasta',
+        temBiblioteca: true,
+        onNavegar: semAcao,
+        onCompartilhar: semAcao,
+        onTrocarPasta: semAcao,
+        onEsquecerPasta: semAcao,
+      }),
+    );
+    expect(nav).not.toContain('&lt;path');
+    expect(nav).toContain(`d="${I_MENU}"`);
+    expect(nav).toContain(`d="${I_PESSOAS}"`);
+    expect(nav).toContain(`d="${I_LIVRO}"`);
+
+    const lista = [projeto('Casa A')];
+    const base = {
+      lang: 'pt' as const,
+      projetos: lista,
+      total: 1,
+      busca: '',
+      ordem: 'data-desc' as const,
+      menuAbertoPasta: null,
+      onBusca: semAcao,
+      onVista: semAcao,
+      onOrdem: semAcao,
+      onAbrir: semAcao,
+      onMenu: semAcao,
+      onAbrirArquivo: semAcao,
+      onNovoProjeto: semAcao,
+    };
+    expect(renderToStaticMarkup(createElement(TelaProjetos, { ...base, vista: 'grade' }))).toContain(`d="${I_GRADE}"`);
+    expect(renderToStaticMarkup(createElement(TelaProjetos, { ...base, vista: 'lista' }))).toContain(`d="${I_LINHAS}"`);
+
+    const primeiro = renderToStaticMarkup(
+      createElement(TelaPrimeiroUso, {
+        temBiblioteca: true,
+        raiz: null,
+        onEscolherPasta: semAcao,
+        onNovoProjeto: semAcao,
+        onAbrirArquivo: semAcao,
+        onAprender: semAcao,
+        onAbrirCasaExemplo: semAcao,
+        casaCarregando: false,
+        erroCasaExemplo: null,
+      }),
+    );
+    const passoAbrir = /<li[^>]*>[\s\S]*?Abra um arquivo que já existe[\s\S]*?<\/li>/.exec(primeiro)?.[0] ?? '';
+    expect(passoAbrir).toContain(`d="${I_MENU}"`);
+    const passoAprender = /<li[^>]*>[\s\S]*?Aprenda o básico[\s\S]*?<\/li>/.exec(primeiro)?.[0] ?? '';
+    expect(passoAprender).toContain(`d="${I_LIVRO}"`);
+  });
+
+  it('2. mostra a imagem da casa-exemplo e mantém estado neutro com ícone ao carregar ou falhar', () => {
+    const base = {
+      temBiblioteca: true,
+      raiz: null,
+      onEscolherPasta: semAcao,
+      onNovoProjeto: semAcao,
+      onAbrirArquivo: semAcao,
+      onAprender: semAcao,
+      onAbrirCasaExemplo: semAcao,
+      casaCarregando: false,
+      erroCasaExemplo: null,
+    };
+    const carregando = renderToStaticMarkup(createElement(TelaPrimeiroUso, base));
+    expect(carregando).toContain('class="home-example-art home-example-art-neutro"');
+    expect(carregando).toContain('class="home-example-img"');
+    expect(carregando).toContain('src="/casa-exemplo.jpg"');
+    expect(carregando).toContain('aria-label="Explore a casa-exemplo"');
+    const img = new URL('../../../public/casa-exemplo.jpg', import.meta.url);
+    expect(existsSync(img)).toBe(true);
+    expect(statSync(img).size).toBeGreaterThan(10_000);
+    const falha = renderToStaticMarkup(createElement(TelaPrimeiroUso, { ...base, casaExemploImagem: null }));
+    expect(falha).not.toContain('<img');
+    expect(falha).toContain('home-example-art-neutro');
+    expect(falha).toContain('aria-label="Explore a casa-exemplo"');
+  });
+
+  it('3. conta 0 como "Nenhum projeto" e acerta 1 e vários nos sete idiomas', () => {
+    const esperado: Record<Lang, [string, string, string, string]> = {
+      pt: ['Nenhum projeto', '1 projeto', '2 projetos', '5 projetos'],
+      en: ['No projects', '1 project', '2 projects', '5 projects'],
+      es: ['Ningún proyecto', '1 proyecto', '2 proyectos', '5 proyectos'],
+      de: ['Keine Projekte', '1 Projekt', '2 Projekte', '5 Projekte'],
+      fr: ['Aucun projet', '1 projet', '2 projets', '5 projets'],
+      it: ['Nessun progetto', '1 progetto', '2 progetti', '5 progetti'],
+      pl: ['Brak projektów', '1 projekt', '2 projekty', '5 projektów'],
+    };
+    for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
+      const [zero, um, dois, cinco] = esperado[lang];
+      const tLang = (chave: Parameters<typeof traduzir>[1], args?: Record<string, string | number>): string => traduzir(lang, chave, args);
+      for (const [total, texto] of [[0, zero], [1, um], [2, dois], [5, cinco]] as const) {
+        expect(textoContagem(tLang, 'home_count', total, lang), `${lang} ${total}`).toBe(texto);
+      }
+    }
+    idioma('pt');
+    const html = renderToStaticMarkup(
+      createElement(TelaProjetos, {
+        lang: 'pt',
+        projetos: [],
+        total: 0,
+        busca: '',
+        vista: 'grade',
+        ordem: 'data-desc',
+        menuAbertoPasta: null,
+        onBusca: semAcao,
+        onVista: semAcao,
+        onOrdem: semAcao,
+        onAbrir: semAcao,
+        onMenu: semAcao,
+        onAbrirArquivo: semAcao,
+        onNovoProjeto: semAcao,
+      }),
+    );
+    expect(html).toContain('<h2>Nenhum projeto</h2>');
+  });
+
+  it('4. janela Novo projeto mostra 2,80 m e junta pavimentos e pé-direito na mesma linha', () => {
+    idioma('pt');
+    const html = renderToStaticMarkup(
+      createElement(NovoProjetoDialog, {
+        onFechar: semAcao,
+        onCriar: semAcao,
+        onEmBranco: semAcao,
+        raiz: '/Pasta',
+        temBiblioteca: true,
+        onEscolherPasta: semAcao,
+      }),
+    );
+    const linha = /<div class="home-dialog-medidas">[\s\S]*?<\/div>/.exec(html)?.[0] ?? '';
+    expect(linha).toContain('value="2"');
+    expect(linha).toContain('Pé-direito');
+    expect(linha).toContain('value="2,80"');
+    expect(linha).toContain('<span class="unit">m</span>');
+    const css = cssHome();
+    const medidas = regraCss(css, '.home-dialog-medidas');
+    expect(medidas).toMatch(/display:\s*flex/);
+    expect(medidas).toMatch(/align-items:\s*center/);
+    const unidade = regraCss(css, '.home-dialog-medidas .unit');
+    expect(unidade).toMatch(/font-size:\s*12px/);
+    expect(unidade).toMatch(/line-height:\s*1\.25/);
+  });
+
+  it('5. primeiro uso deixa os passos e a casa-exemplo com a mesma altura', () => {
+    const css = cssHome();
+    const boasVindas = regraCss(css, '.home-welcome');
+    expect(boasVindas).toMatch(/align-items:\s*stretch/);
+    expect(boasVindas).not.toMatch(/align-items:\s*start/);
+  });
+
+  it('6. projetos de verdade no início, recentes, lista e menu cabem nos quatro cenários sem cortar nem sobrepor', () => {
+    const agora = Date.now();
+    const ficticios: ProjetoDaBiblioteca[] = [
+      projeto('Residência Alto da Serra', {
+        nome: 'Residência Alto da Serra',
+        cliente: 'Marina Prado',
+        modificadoEm: new Date(agora - 2 * 60 * 60 * 1000).toISOString(),
+        pavimentos: 2,
+        pranchas: 9,
+        fixado: true,
+        ultimaVista: 'Planta do térreo',
+      }),
+      projeto('Casa de campo', {
+        nome: 'Casa de campo',
+        cliente: 'Família Teles',
+        modificadoEm: new Date(agora - 24 * 60 * 60 * 1000).toISOString(),
+        pavimentos: 2,
+        pranchas: 6,
+      }),
+      projeto('Sobrado Rua das Acácias', {
+        nome: 'Sobrado Rua das Acácias',
+        cliente: 'Construtora Lume com nome comprido para conferir o corte',
+        modificadoEm: new Date(agora - 3 * 24 * 60 * 60 * 1000).toISOString(),
+        pavimentos: 2,
+        pranchas: 25,
+      }),
+      projeto('Reforma sala de estar', {
+        nome: 'Reforma sala de estar',
+        cliente: 'Paulo Menezes',
+        modificadoEm: new Date(agora - 11 * 24 * 60 * 60 * 1000).toISOString(),
+        pavimentos: 1,
+        pranchas: 4,
+      }),
+      projeto('Área de lazer', {
+        nome: 'Área de lazer',
+        cliente: 'Marina Prado',
+        modificadoEm: new Date(agora - 20 * 24 * 60 * 60 * 1000).toISOString(),
+        pavimentos: 1,
+        pranchas: 3,
+      }),
+    ];
+    const inicio = renderToStaticMarkup(
+      createElement(TelaInicio, {
+        lang: 'pt',
+        projetos: ficticios,
+        busca: '',
+        vista: 'grade',
+        ordem: 'data-desc',
+        menuAbertoPasta: null,
+        onBusca: semAcao,
+        onVista: semAcao,
+        onOrdem: semAcao,
+        onAbrir: semAcao,
+        onMenu: semAcao,
+        onAbrirArquivo: semAcao,
+        onNovoProjeto: semAcao,
+      }),
+    );
+    expect(inicio).toContain('Continuar de onde parou');
+    expect(inicio).toContain('Residência Alto da Serra');
+    expect(inicio).toContain('Recentes');
+    expect(inicio).toContain('Casa de campo');
+    const lista = renderToStaticMarkup(
+      createElement(TelaProjetos, {
+        lang: 'pt',
+        projetos: ficticios,
+        total: ficticios.length,
+        busca: '',
+        vista: 'lista',
+        ordem: 'data-desc',
+        menuAbertoPasta: 'Casa de campo',
+        onBusca: semAcao,
+        onVista: semAcao,
+        onOrdem: semAcao,
+        onAbrir: semAcao,
+        onMenu: semAcao,
+        onAbrirArquivo: semAcao,
+        onNovoProjeto: semAcao,
+      }),
+    );
+    expect(lista).toContain('class="home-table"');
+    expect(lista).toContain('home-row-aberta');
+    expect(lista).toContain('Construtora Lume com nome comprido para conferir o corte');
+    const menu = renderToStaticMarkup(
+      createElement(MenuProjeto, {
+        projeto: ficticios[1]!,
+        x: 980,
+        y: 660,
+        gatilho: null,
+        podeMostrarNaPasta: true,
+        onFechar: semAcao,
+        onAcao: semAcao,
+      }),
+    );
+    expect(menu).toContain('Mover para a lixeira…');
+    const css = cssHome();
+    expect(regraCss(css, '.home-table')).toContain('table-layout: fixed');
+    expect(regraCss(css, '.home-row-name')).toMatch(/min-width:\s*0/);
+    expect(css).toMatch(/\.home-table th,\s*\.home-table td\s*\{[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/);
+    expect(css).toMatch(/\.home-main\s*\{[^}]*overflow:\s*auto/);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
 });

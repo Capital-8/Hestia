@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useId, useState, type ReactElement } from 'react';
 import type { DadosNovoProjeto, LengthUnit } from '@hestia/model';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import type { ProjetoDaBiblioteca } from '../../editor/biblioteca/tipos.ts';
@@ -19,6 +19,7 @@ export interface NovoProjetoDialogProps {
 /** Janela "Novo projeto": nome, cliente, pavimentos, pé-direito, unidade e onde o projeto será guardado. */
 export function NovoProjetoDialog({ onFechar, onCriar, onEmBranco, raiz, temBiblioteca, onEscolherPasta }: NovoProjetoDialogProps): ReactElement {
   const { t } = useT();
+  const idPeDireito = useId();
   const [nome, setNome] = useState('');
   const [cliente, setCliente] = useState('');
   const [pavimentos, setPavimentos] = useState(2);
@@ -79,10 +80,22 @@ export function NovoProjetoDialog({ onFechar, onCriar, onEmBranco, raiz, temBibl
           )}
         </LinhaCampo>
         <LinhaCampo rotulo={t('home_new_floors')}>
-          {(id) => <CampoNumero id={id} value={pavimentos} decimals={0} min={1} max={100} onCommit={(v) => setPavimentos(Math.max(1, Math.min(100, Math.round(v))))} />}
-        </LinhaCampo>
-        <LinhaCampo rotulo={t('home_new_ceiling')}>
-          {(id) => <CampoNumero id={id} quantity="length" value={peDireito} min={0.5} max={20} onCommit={setPeDireito} />}
+          {(id) => (
+            <div className="home-dialog-medidas">
+              <CampoNumero
+                id={id}
+                value={pavimentos}
+                decimals={0}
+                min={1}
+                max={100}
+                onCommit={(v) => setPavimentos(Math.max(1, Math.min(100, Math.round(v))))}
+              />
+              <label className="home-dialog-medidas-rotulo" htmlFor={idPeDireito}>
+                {t('home_new_ceiling')}
+              </label>
+              <CampoNumero id={idPeDireito} value={peDireito} decimals={2} unit="m" min={0.5} max={20} onCommit={setPeDireito} />
+            </div>
+          )}
         </LinhaCampo>
         <LinhaCampo rotulo={t('home_new_unit')}>
           {(id) => <Lista id={id} value={unidade} opcoes={unidades} onChange={(v) => setUnidade(v as LengthUnit)} ariaLabel={t('home_new_unit')} />}

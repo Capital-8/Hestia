@@ -1,4 +1,4 @@
-import type { ReactNode, ReactElement } from 'react';
+import { useState, type ReactNode, type ReactElement } from 'react';
 import { useT, type Lang } from '../../editor/i18n.ts';
 import type { ProjetoDaBiblioteca } from '../../editor/biblioteca/tipos.ts';
 import { Icon } from '../Icon.tsx';
@@ -314,6 +314,31 @@ export function TelaAprender({ onAbrirArquivo, onNovoProjeto, avisos }: TelaApre
   );
 }
 
+/** Imagem que o programa já traz da casa-exemplo (cópia otimizada do render do próprio modelo). */
+export const CASA_EXEMPLO_IMAGEM = '/casa-exemplo.jpg';
+
+/**
+ * Área da imagem da casa-exemplo: enquanto carrega ou se falhar fica o estado neutro com ícone, nunca um quadro vazio.
+ * Quando a imagem carrega, ela cobre o estado neutro.
+ */
+function ArteCasaExemplo({ src }: { src: string | null }): ReactElement {
+  const { t } = useT();
+  const [estado, setEstado] = useState<'carregando' | 'ok' | 'erro'>(src ? 'carregando' : 'erro');
+  const neutro = estado !== 'ok';
+  return (
+    <div className={`home-example-art${neutro ? ' home-example-art-neutro' : ''}`} data-estado={estado}>
+      {neutro ? (
+        <span className="home-example-art-icone" role="img" aria-label={t('home_example_title')}>
+          <Icon name="home" size={72} />
+        </span>
+      ) : null}
+      {src && estado !== 'erro' ? (
+        <img className="home-example-img" src={src} alt="" onLoad={() => setEstado('ok')} onError={() => setEstado('erro')} />
+      ) : null}
+    </div>
+  );
+}
+
 export interface TelaPrimeiroUsoProps {
   temBiblioteca: boolean;
   raiz: string | null;
@@ -324,6 +349,8 @@ export interface TelaPrimeiroUsoProps {
   onAbrirCasaExemplo: () => void;
   casaCarregando: boolean;
   erroCasaExemplo: string | null;
+  /** Imagem opcional da casa-exemplo; sem ela (ou se falhar) a área fica no estado neutro com ícone. */
+  casaExemploImagem?: string | null;
   avisos?: ReactNode;
 }
 
@@ -338,6 +365,7 @@ export function TelaPrimeiroUso({
   onAbrirCasaExemplo,
   casaCarregando,
   erroCasaExemplo,
+  casaExemploImagem = CASA_EXEMPLO_IMAGEM,
   avisos,
 }: TelaPrimeiroUsoProps): ReactElement {
   const { t } = useT();
@@ -358,14 +386,14 @@ export function TelaPrimeiroUso({
       onClick: onNovoProjeto,
     },
     {
-      icone: 'open',
+      icone: 'home',
       titulo: t('home_welcome_step_open_title'),
       desc: t('home_welcome_step_open_desc'),
       acao: t('home_welcome_open'),
       onClick: onAbrirArquivo,
     },
     {
-      icone: 'help',
+      icone: 'book',
       titulo: t('home_welcome_step_learn_title'),
       desc: t('home_welcome_step_learn_desc'),
       acao: t('home_welcome_guide'),
@@ -402,9 +430,7 @@ export function TelaPrimeiroUso({
           ))}
         </ol>
         <section className="home-example" aria-label={t('home_example_title')}>
-          <div className="home-example-art" aria-hidden="true">
-            <Icon name="home" size={72} />
-          </div>
+          <ArteCasaExemplo src={casaExemploImagem} />
           <div className="home-example-tx">
             <b>{t('home_example_title')}</b>
             <p>{t('home_example_desc')}</p>

@@ -21,6 +21,7 @@ type TFunc = (key: keyof Dict, args?: Record<string, string | number>) => string
 
 /** Texto de contagem com o plural do idioma ativo (`1 projeto`, `2 projetos`, `2 projekty`…). */
 export function textoContagem(t: TFunc, base: 'home_count' | 'home_floors' | 'home_sheets', n: number, lang: Lang): string {
+  if (base === 'home_count' && n === 0) return t('home_count_none');
   const cat: CategoriaPlural = categoriaPlural(n, lang);
   return t(`${base}_${cat}` as keyof Dict, { n });
 }
@@ -99,8 +100,8 @@ export function BarraListaHome({ titulo, ordem, onOrdem, vista, onVista }: Barra
         value={vista}
         onChange={onVista}
         opcoes={[
-          { valor: 'grade', icone: 'grid', titulo: t('home_view_grid'), rotulo: '' },
-          { valor: 'lista', icone: 'detail', titulo: t('home_view_list'), rotulo: '' },
+          { valor: 'grade', icone: 'viewGrid', titulo: t('home_view_grid'), rotulo: '' },
+          { valor: 'lista', icone: 'viewList', titulo: t('home_view_list'), rotulo: '' },
         ]}
       />
     </div>
@@ -281,14 +282,16 @@ export function ListaProjetos({ projetos, lang, vista, menuAbertoPasta, onAbrir,
                   <ThumbProjeto p={p} mime />
                 </td>
                 <td>
-                  <button type="button" className="home-row-open" onClick={() => onAbrir(p)} title={t('bib_card_open')}>
-                    <b>{p.nome}</b>
-                  </button>
-                  {p.fixado === true ? (
-                    <span className="home-row-pin" role="img" aria-label={t('home_pinned')}>
-                      <Icon name="starFilled" size={12} />
-                    </span>
-                  ) : null}
+                  <div className="home-row-name">
+                    <button type="button" className="home-row-open" onClick={() => onAbrir(p)} title={t('bib_card_open')}>
+                      <b>{p.nome}</b>
+                    </button>
+                    {p.fixado === true ? (
+                      <span className="home-row-pin" role="img" aria-label={t('home_pinned')}>
+                        <Icon name="starFilled" size={12} />
+                      </span>
+                    ) : null}
+                  </div>
                 </td>
                 <td>{p.cliente ?? ''}</td>
                 <td>{data ?? ''}</td>
@@ -392,11 +395,11 @@ export function NavHome({
         {item('projetos', t('bib_home_title'), 'folder')}
         {collabAtivo ? (
           <button type="button" className="home-nav-item" aria-haspopup="dialog" onClick={onCompartilhar}>
-            <Icon name="user" size={16} />
+            <Icon name="people" size={16} />
             <span>{t('home_nav_shared')}</span>
           </button>
         ) : null}
-        {item('aprender', t('home_nav_learn'), 'help')}
+        {item('aprender', t('home_nav_learn'), 'book')}
       </div>
       <div className="home-foot">
         <span className="home-foot-label">{t('bib_folder')}</span>

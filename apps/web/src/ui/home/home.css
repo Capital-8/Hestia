@@ -519,6 +519,7 @@
 /* ---- tabela (lista) ---- */
 .home-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   background: var(--sheet);
   border: 1px solid var(--line);
@@ -539,10 +540,51 @@
   border-bottom: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
   vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.home-table td:first-child {
+.home-table th:nth-child(1),
+.home-table td:nth-child(1) {
   width: 90px;
+}
+
+.home-table th:nth-child(3) {
+  width: 16%;
+}
+
+.home-table th:nth-child(4) {
+  width: 16%;
+}
+
+.home-table th:nth-child(5) {
+  width: 88px;
+}
+
+.home-table th:nth-child(6) {
+  width: 72px;
+}
+
+.home-table th:nth-child(7) {
+  width: 40px;
+}
+
+.home-table th:nth-child(7),
+.home-table td:nth-child(7),
+.home-table th:nth-child(5),
+.home-table td:nth-child(5),
+.home-table th:nth-child(6),
+.home-table td:nth-child(6) {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.home-row-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 .home-table .home-num {
@@ -563,6 +605,7 @@
   padding: 2px 0;
   text-align: left;
   cursor: default;
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -581,9 +624,8 @@
 .home-row-pin {
   display: inline-grid;
   place-items: center;
-  margin-left: 4px;
+  flex: none;
   color: var(--accent);
-  vertical-align: middle;
 }
 
 .home-row-pin svg {
@@ -654,7 +696,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 20px;
   max-width: 1080px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .home-steps {
@@ -709,12 +751,28 @@
 }
 
 .home-example-art {
+  position: relative;
   height: 236px;
   display: grid;
   place-items: center;
+  overflow: hidden;
   background: var(--panel);
   color: var(--accent);
   border-bottom: 1px solid var(--line);
+}
+
+.home-example-art-icone {
+  display: grid;
+  place-items: center;
+}
+
+.home-example-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .home-example-tx {
@@ -796,6 +854,33 @@
 .home-dialog-form .input.num {
   width: 100%;
   max-width: 140px;
+}
+
+.home-dialog-medidas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.home-dialog-form .home-dialog-medidas .input.num {
+  width: 64px;
+  max-width: none;
+}
+
+.home-dialog-medidas-rotulo {
+  color: var(--fg-soft);
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.home-dialog-medidas .unit {
+  color: var(--fg-soft);
+  font-size: 12px;
+  line-height: 1.25;
+  margin-left: 4px;
 }
 
 .home-dialog-muted {
