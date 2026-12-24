@@ -101,7 +101,7 @@ export function sanitizarApoiosBordaLaje(
       continue;
     }
     const viga = a.vigaId ? p.elements[a.vigaId] : undefined;
-    if (!a.vigaId || !isBeam(viga) || vigasAlteradas?.has(a.vigaId)) {
+    if (!a.vigaId || !isBeam(viga) || viga.levelId !== slab.levelId || vigasAlteradas?.has(a.vigaId)) {
       mudou = true;
       saida.push({ borda: a.borda, tipo: 'livre' });
     } else {
@@ -111,16 +111,111 @@ export function sanitizarApoiosBordaLaje(
   return mudou ? { ...slab, apoiosBorda: saida } : slab;
 }
 
+let varredurasApoios = 0;
+let elementosVarridosApoios = 0;
+
+/** Contador de diagnóstico das passagens de manutenção dos apoios pelos elementos do projeto. */
+export function estatisticasApoiosLaje(): { varreduras: number; elementos: number } {
+  return { varreduras: varredurasApoios, elementos: elementosVarridosApoios };
+}
+
+/** Zera os contadores de diagnóstico dos testes de fluidez. */
+export function zerarEstatisticasApoiosLaje(): void {
+  varredurasApoios = 0;
+  elementosVarridosApoios = 0;
+}
+
 /** Limpa, nas lajes existentes, os apoios que apontavam para vigas apagadas ou movidas. */
 export function limparApoiosDasVigas(p: Project, vigaIds: readonly Id[]): void {
   if (vigaIds.length === 0) return;
   const ids = new Set<Id>(vigaIds);
   for (const e of Object.values(p.elements)) {
+    elementosVarridosApoios += 1;
     if (!isSlab(e) || !e.apoiosBorda) continue;
     if (!e.apoiosBorda.some((a) => a.vigaId !== undefined && ids.has(a.vigaId))) continue;
     const next = sanitizarApoiosBordaLaje(p, e, ids);
     if (next !== e) p.elements[e.id] = next;
   }
+  varredurasApoios += 1;
+}
+
+/** Revalida os apoios nas lajes que apontam para estas vigas pelo nível atual, sem forçar a limpeza. */
+export function revalidarApoiosDasVigas(p: Project, vigaIds: readonly Id[]): void {
+  if (vigaIds.length === 0) return;
+  const ids = new Set<Id>(vigaIds);
+  for (const e of Object.values(p.elements)) {
+    elementosVarridosApoios += 1;
+    if (!isSlab(e) || !e.apoiosBorda) continue;
+    if (!e.apoiosBorda.some((a) => a.vigaId !== undefined && ids.has(a.vigaId))) continue;
+    const next = sanitizarApoiosBordaLaje(p, e);
+    if (next !== e) p.elements[e.id] = next;
+  }
+  varredurasApoios += 1;
+}
+
+/** Grupo de lançamento de uma cópia: sempre novo, nunca o mesmo da origem. */
+export function grupoLancamentoDeCopia(origem: string | undefined, novoId: Id): string | undefined {
+  if (origem === undefined) return undefined;
+  const base = `gl_${novoId}`;
+  return base === origem ? `${base}_2` : base;
+}
+
+/** Apoios de uma cópia: a viga copiada vira o alvo; a que não foi copiada deixa a borda livre. */
+export function remapearApoiosDeCopia(
+  apoios: readonly ApoioBordaLaje[] | undefined,
+  destinoDoId: (vigaId: Id) => Id | undefined,
+): ApoioBordaLaje[] | undefined {
+  if (!apoios) return undefined;
+  return apoios.map((a) => {
+    if (a.tipo === 'livre') return { borda: a.borda, tipo: 'livre' };
+    const destino = a.vigaId !== undefined ? destinoDoId(a.vigaId) : undefined;
+    return destino !== undefined
+      ? { borda: a.borda, tipo: a.tipo, vigaId: destino }
+      : { borda: a.borda, tipo: 'livre' };
+  });
+}
+
+const apoioLivres = (a: ApoioBordaLaje): ApoioBordaLaje =>
+  a.tipo === 'livre' && a.vigaId === undefined ? a : { borda: a.borda, tipo: 'livre' };
+
+/** Laje transformada: o apoio só continua se a viga recebeu a mesma transformação. */
+const apoioValidoNaLajeTransformada = (a: ApoioBordaLaje, vigasTransformadas: ReadonlySet<Id>): ApoioBordaLaje =>
+  a.tipo !== 'livre' && a.vigaId !== undefined && vigasTransformadas.has(a.vigaId) ? a : apoioLivres(a);
+
+/** Laje não transformada: perde o apoio cuja viga se transformou sem ela. */
+const apoioValidoNaVigaTransformada = (a: ApoioBordaLaje, vigasTransformadas: ReadonlySet<Id>): ApoioBordaLaje =>
+  a.tipo !== 'livre' && a.vigaId !== undefined && vigasTransformadas.has(a.vigaId) ? apoioLivres(a) : a;
+
+/**
+ * Depois de mover/girar/espelhar sem cópia: apoio só continua se a laje e a viga receberam a mesma transformação.
+ * A laje transformada é ajustada direto; a viga transformada sem a laje exige uma única passagem pelas lajes.
+ */
+export function ajustarApoiosAposTransformar(
+  p: Project,
+  lajesTransformadas: ReadonlySet<Id>,
+  vigasTransformadas: ReadonlySet<Id>,
+): void {
+  if (lajesTransformadas.size === 0 && vigasTransformadas.size === 0) return;
+  for (const id of lajesTransformadas) {
+    const sla = p.elements[id];
+    if (!isSlab(sla) || !sla.apoiosBorda) continue;
+    let mudou = false;
+    const apoios = sla.apoiosBorda.map((a) => {
+      const next = apoioValidoNaLajeTransformada(a, vigasTransformadas);
+      if (next !== a) mudou = true;
+      return next;
+    });
+    if (mudou) p.elements[id] = { ...sla, apoiosBorda: apoios };
+  }
+  if (vigasTransformadas.size === 0) return;
+  for (const e of Object.values(p.elements)) {
+    elementosVarridosApoios += 1;
+    if (!isSlab(e) || lajesTransformadas.has(e.id)) continue;
+    const apoios = e.apoiosBorda;
+    if (!apoios?.some((a) => a.tipo !== 'livre' && a.vigaId !== undefined && vigasTransformadas.has(a.vigaId))) continue;
+    p.elements[e.id] = { ...e, apoiosBorda: apoios.map((a) => apoioValidoNaVigaTransformada(a, vigasTransformadas)) };
+  }
+  varredurasApoios += 1;
 }
 
 /** Marca estrutural dos painéis: o primeiro mantém a da laje original (se houver); os demais recebem as livres. */

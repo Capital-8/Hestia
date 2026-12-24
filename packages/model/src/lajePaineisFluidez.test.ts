@@ -207,7 +207,7 @@ describe('fluidez: laje dividida em painéis num projeto grande', () => {
       expect(copia.kind).toBe('slab');
       expect(copia.typeId).toBe(origem.typeId);
       expect(copia.armadura).toEqual(origem.armadura);
-      expect(copia.grupoLancamento).toBe('gl_laje_grande');
+      expect(copia.grupoLancamento).toBe('gl_p_copia');
       expect(copia.apoiosBorda).toEqual(origem.apoiosBorda);
     }, { alterados: 0, novos: 1 });
 
@@ -224,7 +224,7 @@ describe('fluidez: laje dividida em painéis num projeto grande', () => {
         },
       });
       const colado = store.project.elements.p_colado as Slab;
-      expect(colado.grupoLancamento).toBe('gl_laje_grande');
+      expect(colado.grupoLancamento).toBe('gl_p_copia');
       expect(colado.apoiosBorda).toHaveLength(colado.boundary.length);
     }, { alterados: 0, novos: 1 });
     conferir('colar em outro nível', () => {

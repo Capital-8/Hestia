@@ -228,6 +228,9 @@ describe('laje dividida pelas vigas', () => {
 
   it('espelhar e copiar painel mantêm apoios nas bordas certas e os campos opcionais', () => {
     const s = new ProjectStore(createEmptyProject());
+    for (const id of ['v_face', 'v_eixo', 'v_borda']) {
+      s.exec({ type: 'addBeam', beam: reto(id, 0, 0, 4, 0) });
+    }
     s.exec({
       type: 'addSlab',
       slab: makeSlab({
@@ -250,18 +253,18 @@ describe('laje dividida pelas vigas', () => {
     });
     s.exec({
       type: 'transform',
-      ids: ['p'],
+      ids: ['p', 'v_face', 'v_eixo', 'v_borda'],
       transform: { kind: 'mirror', a: { x: 0, y: 0 }, b: { x: 0, y: 1 } },
-      copy: { idMap: { p: 'pm' } },
+      copy: { idMap: { p: 'pm', v_face: 'v_face_c', v_eixo: 'v_eixo_c', v_borda: 'v_borda_c' } },
     });
     const copia = s.project.elements.pm as Slab;
     expect(copia.apoiosBorda).toEqual([
-      { borda: 0, tipo: 'eixo', vigaId: 'v_eixo' },
+      { borda: 0, tipo: 'eixo', vigaId: 'v_eixo_c' },
       { borda: 1, tipo: 'livre' },
-      { borda: 2, tipo: 'face', vigaId: 'v_face' },
-      { borda: 3, tipo: 'face', vigaId: 'v_borda' },
+      { borda: 2, tipo: 'face', vigaId: 'v_face_c' },
+      { borda: 3, tipo: 'face', vigaId: 'v_borda_c' },
     ]);
-    expect(copia.grupoLancamento).toBe('gl_teste');
+    expect(copia.grupoLancamento).toBe('gl_pm');
     expect(copia.balanco).toBe(true);
     expect(copia.holes).toHaveLength(1);
     expect(copia.armadura).toHaveLength(1);
