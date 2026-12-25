@@ -8,6 +8,7 @@ export * from './openingPlan.ts';
 export { openingBandRing, openingHole, openingRect } from './openingCut.ts';
 export * from './openingPreview.ts';
 export * from './resolve.ts';
+export { triangulate as triangularPoligono } from '@hestia/geom';
 export * from './kernelDespacho.ts';
 export * from './resolveDespacho.ts';
 export * from './quantities.ts';

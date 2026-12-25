@@ -1,4 +1,5 @@
 import { abrirProjetoPorFases } from './aberturaProjeto.ts';
+import { useIfcExportPrefs } from './ifcExportPrefs.ts';
 import { editor } from './controller.ts';
 import { saveProjectIfc } from './ifcExport.ts';
 import { t, useI18n } from './i18n.ts';
@@ -43,7 +44,7 @@ export async function exportPdf(): Promise<void> {
 
 export async function exportIfc(): Promise<void> {
   try {
-    say(await saveProjectIfc(editor.project, useI18n.getState().lang));
+    say(await saveProjectIfc(editor.project, useI18n.getState().lang, { incluirArmadura: useIfcExportPrefs.getState().incluirArmadura }));
   } catch (e) {
     say(tr('edc_export_ifc_failed', { error: why(e) }));
   }

@@ -2,6 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import {
   CONEXOES_POR_DOMINIO,
   declividadePadraoDoTubo,
+  familiasAlternativasDaSerie,
   familiasDeReducaoEspeciais,
   podeEncaixarDnDiferente,
   regrasDoTubo,
@@ -109,7 +110,7 @@ function familiaExiste(p: Project, id: string): Familia | null {
 function projetoComFamilias(p: Project, regras: RegrasConexao | null): Project {
   if (!regras) return p;
   let extra: Record<string, Familia> | null = null;
-  for (const id of [...Object.values(regras), ...familiasDeReducaoEspeciais(regras.tubo)]) {
+  for (const id of [...Object.values(regras), ...familiasDeReducaoEspeciais(regras.tubo), ...familiasAlternativasDaSerie(regras.tubo)]) {
     if (!id || p.componentFamilies?.[id] !== undefined) continue;
     const f = familiaDaBiblioteca(id);
     if (f) (extra ??= {})[id] = structuredClone(f);

@@ -72,7 +72,7 @@ export const FAMILIA_TV: Familia = nova({
   id: 'fam_tv',
   nome: 'TV com suporte de parede',
   categoria: 'equipamento',
-  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
+  ifc: { classe: 'IFCAUDIOVISUALAPPLIANCE', tipoPredefinido: 'DISPLAY' },
   descricao: 'Televisor 16:9 de parede: corpo preto, tela de vidro e suporte metálico atrás. Nominal 55 polegadas = 1,22 × 0,69 m.',
   hospedagem: 'parede',
   parametros: [

@@ -2,7 +2,7 @@
  * Perfil do vão e IfcOpeningElement (IFC4) a partir de um `OpeningShape` do modelo.
  *
  * O contorno vem de `outline()` (anel aberto, anti-horário, em metros: x ao longo da parede, z para cima a partir da
- * base do vão). O anel é fechado em `IFCPOLYLINE` e extrudado na espessura pelo mesmo caminho dos demais sólidos
+ * base do vão). O anel é fechado em curva indexada e extrudado na espessura pelo mesmo caminho dos demais sólidos
  * (`bodyShape` + `IFCEXTRUDEDAREASOLID`), como faz `topProfileSolid` em `ifcExport.ts`.
  *
  * [I] Arcos viram cordas (erro máximo `tol`, 1 mm por padrão) em vez de `IFCTRIMMEDCURVE` sobre `IFCCIRCLE`. Motivos:
@@ -11,6 +11,7 @@
  * validada em visualizador; a polilinha é a escolha simples e robusta até lá.
  */
 import { gid } from './ifcCtx.ts';
+import { curva2D } from './ifcCurvas.ts';
 import { en, list, num, OMIT, ref, stepString, type StepWriter } from './ifcStep.ts';
 import { bodyShape, direction } from './ifcSolids.ts';
 import { CHORD_TOL, outline, type OpeningShape } from '@hestia/model';
@@ -64,9 +65,8 @@ export function addOpeningProfile(
   // Valida a forma (lança se inválida) antes de qualquer escrita.
   const ring = outline(shape, tol);
 
-  // Perfil: anel fechado (o primeiro ponto repetido no fim), como as polilinhas de `ifcSolids.ts`.
-  const points = ring.map(([x, z]) => w.add('IFCCARTESIANPOINT', [list([num(x), num(z)])]));
-  const curve = w.add('IFCPOLYLINE', [list([...points, points[0]!].map(ref))]);
+  // Perfil: anel fechado (o índice do primeiro ponto repetido no fim), como os contornos de `ifcSolids.ts`.
+  const curve = curva2D(w, ring, true);
   const profile = w.add('IFCARBITRARYCLOSEDPROFILEDEF', [en('AREA'), OMIT, ref(curve)]);
 
   // Sólido: eixo local Z = -Y do mundo e eixo local X = X do mundo. Então o Y local é o Z do mundo (o perfil cresce

@@ -164,7 +164,6 @@ function addCurtainOpening(
   }
   const items: number[] = [];
   for (const part of vaoParts) {
-    (c.styleOnly ??= new Set()).add(part.materialId);
     const solid = openingPartSolid(c.w, part);
     c.itemStyles?.push({ item: solid, materialId: part.materialId });
     items.push(solid);
@@ -264,7 +263,6 @@ function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<num
     const shape = tessellatedShape(c.w, c.ctx, face);
     const materialId = proto.materialId ?? (proto.papel === 0 ? mont?.materialId ?? null : pn?.materialId ?? null);
     if (materialId !== null) {
-      (c.styleOnly ??= new Set()).add(materialId);
       c.itemStyles?.push({ item: face, materialId });
     }
     // Parte agregada: o placement é relativo ao do todo (OJP001); a translação da matriz fica aqui e a geometria já está na medida real.

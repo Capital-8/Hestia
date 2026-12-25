@@ -36,26 +36,26 @@ function materialUsageByObject(text: string): Map<number, number> {
   return out;
 }
 
-/** Camadas (ids de IFCMATERIALLAYER) de um IFCMATERIALLAYERSETUSAGE. */
-function layerIdsOfUsage(text: string, usageId: number): number[] {
-  const usage = linesOf(text, 'IFCMATERIALLAYERSETUSAGE').find((l) => l.startsWith(`#${usageId}=`));
-  const setId = usage ? /\(#(\d+),/.exec(usage)?.[1] : undefined;
-  if (!setId) return [];
-  const set = linesOf(text, 'IFCMATERIALLAYERSET').find((l) => l.startsWith(`#${setId}=`));
-  if (!set) return [];
-  const inner = /^#\d+=IFCMATERIALLAYERSET\(\(([^)]*)\)/.exec(set)?.[1] ?? '';
-  return [...inner.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
-}
-
-/** Material, espessura e nome de cada IFCMATERIALLAYER do conjunto de camadas. */
-function layerDetails(text: string, usageId: number): Array<{ material: number; thickness: number; name: string }> {
-  const out: Array<{ material: number; thickness: number; name: string }> = [];
-  for (const layerId of layerIdsOfUsage(text, usageId)) {
-    const line = linesOf(text, 'IFCMATERIALLAYER').find((l) => l.startsWith(`#${layerId}=`));
-    const m = line ? /^#\d+=IFCMATERIALLAYER\(#(\d+),([\d.]+),\$,'([^']*)'/.exec(line) : null;
-    if (m) out.push({ material: Number(m[1]), thickness: Number(m[2]), name: m[3]! });
+/** Material, nome e espessura de cada camada de um produto: os constituintes do conjunto, na ordem, e a quantidade "layer" de mesmo nome. */
+function layerDetails(text: string, setId: number, produto: number): Array<{ material: number; thickness: number; name: string }> {
+  const porId = new Map([...text.matchAll(/^#(\d+)=(.*);$/gm)].map((m) => [Number(m[1]), m[2]!]));
+  const refs = (s: string): number[] => [...s.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+  const larguras = new Map<string, number>();
+  for (const rel of linesOf(text, 'IFCRELDEFINESBYPROPERTIES')) {
+    const [, ...citados] = refs(rel);
+    const set = porId.get(citados.at(-1)!)!;
+    if (!citados.slice(0, -1).includes(produto) || !set.includes("'Hestia_LayerQuantities'")) continue;
+    for (const q of refs(set)) {
+      const m = /^IFCPHYSICALCOMPLEXQUANTITY\('([^']*)',\$,\(#(\d+)\),'layer'/.exec(porId.get(q) ?? '');
+      if (m) larguras.set(m[1]!, Number(/^IFCQUANTITYLENGTH\('Width',\$,\$,([\d.]+)/.exec(porId.get(Number(m[2]))!)![1]));
+    }
   }
-  return out;
+  const set = porId.get(setId) ?? '';
+  if (!set.startsWith('IFCMATERIALCONSTITUENTSET(')) return [];
+  return refs(set).map((id) => {
+    const m = /^IFCMATERIALCONSTITUENT\('([^']*)',\$,#(\d+)/.exec(porId.get(id)!)!;
+    return { material: Number(m[2]), thickness: larguras.get(m[1]!)!, name: m[1]! };
+  });
 }
 
 /** Furos (IFCOPENINGELEMENT) de cada elemento hospedeiro, por IFCRELVOIDSELEMENT. */
@@ -109,7 +109,7 @@ const CASES: Case[] = MODELS.map((id) => {
 
 const caseOf = (id: Case['id']): Case => CASES.find((c) => c.id === id)!;
 
-describe.each(CASES)('IFC de $id — pisos, lajes, forros, telhado e escada', ({ p, geo, text }) => {
+describe.each(CASES)('IFC de $id — pisos, lajes, forros, telhado e escada', ({ id, p, geo, text }) => {
   const ids = idsByGuid(text);
   const idOf = (key: string): number => {
     const id = ids.get(ifcGuid(key));
@@ -117,27 +117,29 @@ describe.each(CASES)('IFC de $id — pisos, lajes, forros, telhado e escada', ({
     return id!;
   };
 
-  it('classifica cada IFCSLAB: piso .FLOOR., laje .BASESLAB., água .ROOF. e patamar .LANDING.', () => {
+  it('classifica cada IFCSLAB pela função: piso .FLOOR., cobertura .ROOF., fundação .BASESLAB. e patamar .LANDING.', () => {
     const waters = geo.roofs.reduce((s, r) => s + r.planes.length, 0);
     const landings = geo.stairs.reduce((s, st) => s + st.landings.length, 0);
-    expect(slabCount(text, 'FLOOR')).toBe(geo.floors.length);
-    expect(slabCount(text, 'BASESLAB')).toBe(geo.slabs.length);
-    expect(slabCount(text, 'ROOF')).toBe(waters);
+    // Valores literais por modelo: laje de piso -> FLOOR, laje de cobertura -> ROOF, nenhum radier nos modelos de partida.
+    const esperado = id === 'predio10'
+      ? { FLOOR: 49, ROOF: 1, BASESLAB: 0 }
+      : { FLOOR: 3, ROOF: 0, BASESLAB: 0 };
+    expect(slabCount(text, 'FLOOR')).toBe(esperado.FLOOR);
+    expect(slabCount(text, 'BASESLAB')).toBe(esperado.BASESLAB);
+    expect(slabCount(text, 'ROOF')).toBe(waters + esperado.ROOF);
     expect(slabCount(text, 'LANDING')).toBe(landings);
     expect(countOf(text, 'IFCSLAB')).toBe(geo.floors.length + geo.slabs.length + waters + landings);
   });
 
-  it('não confunde piso com laje na ida e volta (FLOOR só para piso, BASESLAB só para laje)', () => {
-    const floors = Object.values(p.elements).filter(isFloor).length;
-    const slabs = Object.values(p.elements).filter(isSlab).length;
-    // Só entram no IFC os elementos que resolvem geometria; o resto não pode virar uma classe trocada.
-    expect(slabCount(text, 'FLOOR')).toBeLessThanOrEqual(floors);
-    expect(slabCount(text, 'BASESLAB')).toBeLessThanOrEqual(slabs);
-    expect(slabCount(text, 'FLOOR')).toBe(geo.floors.length);
-    expect(slabCount(text, 'BASESLAB')).toBe(geo.slabs.length);
+  it('BASESLAB fica reservado ao radier/fundação; lajes de piso e cobertura não viram fundação', () => {
+    const waters = geo.roofs.reduce((s, r) => s + r.planes.length, 0);
+    // Só a laje mais alta (cobertura) sai ROOF; pisos e lajes de piso saem FLOOR; nenhum radier nos modelos de partida.
+    expect(slabCount(text, 'BASESLAB')).toBe(0);
+    expect(slabCount(text, 'FLOOR')).toBe(id === 'predio10' ? 49 : 3);
+    expect(slabCount(text, 'ROOF')).toBe(waters + (id === 'predio10' ? 1 : 0));
   });
 
-  it('dá a cada prancha um IFCMATERIALLAYERSETUSAGE com todas as camadas do tipo', () => {
+  it('dá a cada prancha um conjunto de constituintes com todas as camadas do tipo', () => {
     const usage = materialUsageByObject(text);
     const plates: Array<{ key: string; id: string; kind: 'floor' | 'slab' | 'roof'; layers: readonly Layer[] }> = [
       ...geo.floors.map((f) => ({ key: `floor:${f.floorId}`, id: f.floorId, kind: 'floor' as const, layers: layersOfElement(p, f.floorId, 'floor') })),
@@ -151,11 +153,9 @@ describe.each(CASES)('IFC de $id — pisos, lajes, forros, telhado e escada', ({
       const entity = idOf(plate.key);
       const usageId = usage.get(entity);
       expect(usageId, `${plate.key} sem IFCRELASSOCIATESMATERIAL`).toBeDefined();
-      const line = linesOf(text, 'IFCMATERIALLAYERSETUSAGE').find((l) => l.startsWith(`#${usageId}=`))!;
-      // Sentido das camadas: do topo para baixo, com deslocamento zero na linha de referência.
-      expect(line, plate.key).toMatch(/\(#\d+,\.AXIS3\.,\.NEGATIVE\.,0\.000000,\$\);$/);
+      // A ordem das camadas é a do tipo (do topo para baixo), com a espessura de cada uma.
       const positive = plate.layers.filter((l) => l.thickness > 0);
-      const details = layerDetails(text, usageId!);
+      const details = layerDetails(text, usageId!, entity);
       expect(details, `${plate.key}: camadas`).toHaveLength(positive.length);
       expect(details.map((d) => d.thickness)).toEqual(positive.map((l) => Number(l.thickness.toFixed(6))));
       for (const d of details) {
@@ -248,10 +248,10 @@ function flightCommonProps(text: string, flightId: number): Record<string, numbe
 describe('predio10 — regressão do round-trip piso/laje', () => {
   const predio = caseOf('predio10');
 
-  it('exporta 40 pisos .FLOOR. e 10 lajes .BASESLAB. (antes: 50 e 0)', () => {
-    expect(slabCount(predio.text, 'FLOOR')).toBe(40);
-    expect(slabCount(predio.text, 'BASESLAB')).toBe(10);
-    expect(slabCount(predio.text, 'ROOF')).toBe(0);
+  it('exporta 49 .FLOOR. (40 pisos + 9 lajes de piso), 1 laje de cobertura .ROOF. e nenhum .BASESLAB.', () => {
+    expect(slabCount(predio.text, 'FLOOR')).toBe(49);
+    expect(slabCount(predio.text, 'BASESLAB')).toBe(0);
+    expect(slabCount(predio.text, 'ROOF')).toBe(1);
     expect(slabCount(predio.text, 'LANDING')).toBe(0);
   });
 

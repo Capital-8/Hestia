@@ -2,6 +2,14 @@
  "schemaVersion": 37,
  "name": "Casa Vitrine — projeto estrutural",
  "lang": "pt",
+ "localizacao": {
+  "origemE": 500000,
+  "origemN": 7400000,
+  "cotaZero": 0,
+  "norteVerdadeiro": 0,
+  "utmZona": 22,
+  "hemisferio": "S"
+ },
  "levels": [
   {
    "id": "lv_0",

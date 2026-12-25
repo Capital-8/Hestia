@@ -1,4 +1,4 @@
-import { avaliarDerivacao, avaliarEncontro, curvasVerticaisDe, rolagensDeSecao, dominioDaFamiliaDeTubo, familiasDeReducaoEspeciais, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { avaliarDerivacao, avaliarEncontro, curvasVerticaisDe, rolagensDeSecao, dominioDaFamiliaDeTubo, familiasAlternativasDaSerie, familiasDeReducaoEspeciais, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { familiaDaBiblioteca, newId, type Component, type Familia, type Project } from '@hestia/model';
 import type { ContextoTraco } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
@@ -133,7 +133,7 @@ export function planoSemDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, av
 /** Famílias do projeto mais as da biblioteca que as regras citam (a conta de recuo vale antes de a conexão estar gravada). */
 export function familiasDasRegras(p: Project, regras: RegrasConexao): Record<string, Familia> {
   const fams: Record<string, Familia> = {};
-  for (const id of [...Object.values(regras), ...curvasVerticaisDe([regras.curva90, regras.curva45]), ...familiasDeReducaoEspeciais(regras.tubo)]) {
+  for (const id of [...Object.values(regras), ...curvasVerticaisDe([regras.curva90, regras.curva45]), ...familiasDeReducaoEspeciais(regras.tubo), ...familiasAlternativasDaSerie(regras.tubo)]) {
     const f = id !== '' ? (p.componentFamilies?.[id] ?? familiaDaBiblioteca(id)) : undefined;
     if (f) fams[id] = f;
   }

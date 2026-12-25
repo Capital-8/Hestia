@@ -1,13 +1,8 @@
 /**
- * Estilo de superfície dos materiais. O `IFCMATERIAL` do IFC4 não guarda cor: a aparência viaja no caminho canônico
- * `IFCMATERIALDEFINITIONREPRESENTATION` → `IFCSTYLEDREPRESENTATION` → `IFCSTYLEDITEM` → `IFCSURFACESTYLE` →
- * `IFCSURFACESTYLERENDERING` → `IFCCOLOURRGB`. Sem ele os visualizadores mostram o cinza padrão enquanto o Hestia
- * mostra as cores do projeto.
- *
- * O IFC4 não dá GlobalId a essas entidades (`IfcMaterialDefinitionRepresentation` e `IfcRepresentation` não são
- * `IfcRoot`), então o determinismo vem da ordem fixa — materiais ordenados pelo id — e dos ids sequenciais do
- * `StepWriter`. O `Item` do `IFCSTYLEDITEM` fica `$`: `IfcMaterial` não é `IfcRepresentationItem`; o vínculo com o
- * material é o `RepresentedMaterial` do `IFCMATERIALDEFINITIONREPRESENTATION`, a forma canônica para material.
+ * Estilo de superfície dos materiais. O `IFCMATERIAL` do IFC4 não guarda cor, e a representação de estilo do material não
+ * faz parte da vista declarada: a cor vai por `IFCSTYLEDITEM` → `IFCSURFACESTYLE` → `IFCSURFACESTYLERENDERING` →
+ * `IFCCOLOURRGB` em cada item de geometria (`ifcCores.ts`). Sem ele os visualizadores mostram o cinza padrão enquanto o
+ * Hestia mostra as cores do projeto. O determinismo vem da ordem fixa (materiais pelo id) e dos ids sequenciais.
  */
 import { materialDoTerrenoParaCena, type Material } from '@hestia/model';
 import type { IfcCtx } from './ifcCtx.ts';
@@ -57,46 +52,43 @@ export function addSurfaceStyle(c: IfcCtx, m: Material): number {
   return c.w.add('IFCSURFACESTYLE', [stepString(m.name), en('BOTH'), list([ref(rendering)])]);
 }
 
-/** Estilo do material + o caminho `IFCMATERIALDEFINITIONREPRESENTATION` até o `IFCMATERIAL` (que já está ligado a um produto). */
-function addMaterialStyle(c: IfcCtx, m: Material, material: number): number {
-  const style = addSurfaceStyle(c, m);
-  const item = c.w.add('IFCSTYLEDITEM', [OMIT, list([ref(style)]), OMIT]);
-  const representation = c.w.add('IFCSTYLEDREPRESENTATION', [ref(c.ctx), stepString('Style'), stepString('Style'), list([ref(item)])]);
-  c.w.add('IFCMATERIALDEFINITIONREPRESENTATION', [stepString(m.name), OMIT, list([ref(representation)]), ref(material)]);
-  return style;
-}
-
-/**
- * Um estilo por material já escrito em `c.materials` (nunca duplica: o mapa tem uma entrada por material). Material do
- * projeto ausente (id órfão, que `materialOf` escreveu como "Material não definido") fica sem estilo, como antes.
- */
-export function addStyles(c: IfcCtx): void {
+/** `IFCSURFACESTYLE` do material do projeto, criado no primeiro uso (estilo sem item seria recurso órfão). */
+export function estiloDoMaterialDoProjeto(c: IfcCtx, materialId: string): number | undefined {
   c.styles ??= new Map();
+  const conhecido = c.styles.get(materialId);
+  if (conhecido !== undefined) return conhecido;
+  const m = materialDoTerrenoParaCena(c.p, materialId);
+  if (m === undefined) return undefined;
+  const estilo = addSurfaceStyle(c, m);
+  c.styles.set(materialId, estilo);
+  return estilo;
+}
+
+/**
+ * Cor de cada `IFCMATERIAL` como propriedade do próprio material (`IfcMaterialProperties`): vale também para as camadas sem
+ * sólido próprio, que não têm item onde pendurar um estilo. Material ausente do projeto fica sem cor, como antes.
+ */
+export function addCoresDosMateriais(c: IfcCtx): void {
   for (const id of [...c.materials.keys()].sort()) {
+    const m = materialDoTerrenoParaCena(c.p, id);
     const material = c.materials.get(id);
-    const m = materialDoTerrenoParaCena(c.p, id);
-    if (material === undefined || m === undefined) continue;
-    c.styles.set(id, addMaterialStyle(c, m, material));
-  }
-  // Materiais só de peça (vidro, aço, concreto de uma esquadria): ficam sem `IFCMATERIAL`, só com o `IFCSURFACESTYLE`
-  // que as peças usam. Um `IFCMATERIAL` que nenhum produto associa é recurso órfão (regra IFC106).
-  for (const id of [...(c.styleOnly ?? [])].sort()) {
-    const m = materialDoTerrenoParaCena(c.p, id);
-    if (m === undefined || c.styles.has(id)) continue;
-    c.styles.set(id, addSurfaceStyle(c, m));
+    if (m === undefined || material === undefined) continue;
+    const props = [
+      c.w.add('IFCPROPERTYSINGLEVALUE', [stepString('Color'), OMIT, `IFCLABEL(${stepString(m.color ?? '')})`, OMIT]),
+      c.w.add('IFCPROPERTYSINGLEVALUE', [stepString('Opacity'), OMIT, `IFCREAL(${num(ratio(m.opacity, 1))})`, OMIT]),
+    ];
+    c.w.add('IFCMATERIALPROPERTIES', [stepString('Hestia_Cor'), OMIT, list(props.map(ref)), ref(material)]);
   }
 }
 
 /**
- * `IFCSTYLEDITEM` das peças de esquadria: cada `IfcExtrudedAreaSolid` (batente, folha, vidro, montante...) recebe o
- * estilo do seu material. É o caminho que o web-ifc lê primeiro (`GetStyleItemFromExpressId` consulta o `Item` antes da
- * associação de material do produto), então uma janela com vários materiais não vira uma caixa branca de material único.
- * Emitido depois de `addStyles`, quando o `IFCSURFACESTYLE` de cada material já existe.
+ * `IFCSTYLEDITEM` das peças de esquadria: cada sólido (batente, folha, vidro, montante...) recebe o estilo do seu material.
+ * É o caminho que o web-ifc lê primeiro (`GetStyleItemFromExpressId` consulta o `Item` antes da associação de material do
+ * produto), então uma janela com vários materiais não vira uma caixa branca de material único.
  */
 export function addItemStyles(c: IfcCtx): void {
-  if (!c.itemStyles || !c.styles) return;
-  for (const { item, materialId } of c.itemStyles) {
-    const style = c.styles.get(materialId);
+  for (const { item, materialId } of c.itemStyles ?? []) {
+    const style = estiloDoMaterialDoProjeto(c, materialId);
     if (style === undefined) continue;
     // IFC4: IfcStyledItem(Item, Styles, Name) — o Item vem primeiro, seguido da lista de estilos.
     c.w.add('IFCSTYLEDITEM', [ref(item), list([ref(style)]), OMIT]);

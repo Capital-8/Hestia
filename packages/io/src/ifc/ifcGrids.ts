@@ -2,7 +2,8 @@ import { projectGrids, type Grid } from '@hestia/model';
 import { gid, langOf, type IfcCtx } from './ifcCtx.ts';
 import { t } from '../i18n.ts';
 import { localPlacement } from './ifcSolids.ts';
-import { list, num, OMIT, ref, stepString } from './ifcStep.ts';
+import { curva2D } from './ifcCurvas.ts';
+import { list, OMIT, ref, stepString } from './ifcStep.ts';
 import type { IfcPoint } from './ifcTypes.ts';
 
 /** Trechos usados para amostrar um eixo em arco (`Grid.sag`): 16 dá erro de flecha < 1 mm em vãos usuais. */
@@ -13,7 +14,7 @@ const EPS = 1e-9;
 /**
  * Pontos do eixo em planta. Grade reta ou multissegmento (`points`) sai como está; grade de dois pontos com `sag` vira a
  * polilinha que amostra o arco (16 trechos, pontas exatas). O IFC não tem arco de grade no formato que o importador do
- * Hestia lê (`IFCPOLYLINE`), então a amostragem é o caminho interoperável; a flecha é perdida na volta.
+ * Hestia lê (curva indexada), então a amostragem é o caminho interoperável; a flecha é perdida na volta.
  */
 export function axisPoints(g: Pick<Grid, 'points' | 'sag'>): IfcPoint[] {
   const pts = g.points.map((p) => ({ x: p.x, y: p.y }));
@@ -55,10 +56,9 @@ export function axisPoints(g: Pick<Grid, 'points' | 'sag'>): IfcPoint[] {
   return out;
 }
 
-/** `IFCPOLYLINE` do eixo, com os pontos em coordenadas de mundo (o IFCGRID fica na origem do projeto). */
+/** Curva indexada do eixo, com os pontos em coordenadas de mundo (o IFCGRID fica na origem do projeto). */
 function axisCurve(c: IfcCtx, g: Grid): number {
-  const points = axisPoints(g).map((p) => ref(c.w.add('IFCCARTESIANPOINT', [list([num(p.x), num(p.y)])])));
-  return c.w.add('IFCPOLYLINE', [list(points)]);
+  return curva2D(c.w, axisPoints(g).map((p): [number, number] => [p.x, p.y]), false);
 }
 
 /** Família do eixo pelo nome: letra em U, número em V; o resto (fora do padrão) vai em W. */

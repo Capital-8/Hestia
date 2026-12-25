@@ -47,7 +47,7 @@ export function mapaDoFuro(curva: CurvaDoVao | undefined, inc: InclinacaoDoVao |
 }
 
 /**
- * Caixa do vão levada pelo mapa: IFCFACETEDBREP fechado. Com arco a caixa é subdividida ao longo de t. `origemZ`: cota (a partir
+ * Caixa do vão levada pelo mapa: malha fechada triangulada. Com arco a caixa é subdividida ao longo de t. `origemZ`: cota (a partir
  * do peitoril) da origem do placement do sólido; 0 quando ele nasce no peitoril.
  */
 export function caixaBrep(w: StepWriter, mapa: MapaDoVao, b: CaixaLocal, curva: CurvaDoVao | undefined, origemZ = 0): number {
@@ -83,7 +83,7 @@ export interface PerfilLocal {
 }
 
 /**
- * Sólido de contorno livre levado pelo mapa (inclinação e arco): IFCFACETEDBREP fechado. As arestas do contorno e a extrusão
+ * Sólido de contorno livre levado pelo mapa (inclinação e arco): malha fechada triangulada. As arestas do contorno e a extrusão
  * ao longo de t são subdivididas até a corda de flecha ≤ 0,3 mm (o mesmo critério do 3D); as tampas são triangulações do
  * contorno subdividido. A orientação sai para fora (o sinal do volume corrige a paridade do plano).
  */

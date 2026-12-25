@@ -23,6 +23,7 @@ import { applyHestiaElements, applyHestiaLevels, applyHestiaProject, readHestia 
 import { materialIdOfStyle, slabLikeType, styleOfWithMaterial, wallType } from './elementTypes.ts';
 import { IfcFile, projectName, type Pt2 } from './ifc.ts';
 import { readLevels, type LevelRef } from './levels.ts';
+import { camadasDoTipo, camadasImportadas, type CamadaImportada } from './camadas.ts';
 import { readRelations } from './relations.ts';
 import type { StepEntity } from './step.ts';
 import { t, type Lang } from '../i18n.ts';
@@ -74,6 +75,8 @@ export interface Ctx {
   levels: LevelRef[];
   lang: Lang;
   typeOf: Map<number, StepEntity>;
+  /** Camadas declaradas de cada produto (conjunto de constituintes ou de camadas). */
+  camadas?: Map<number, CamadaImportada[]>;
   hostOf: Map<number, number>;
   fillerOf: Map<number, number>;
   /** Vão (`IfcOpeningElement`) por preenchimento (porta/janela): o inverso de `fillerOf`, pronto para consulta. */
@@ -153,7 +156,7 @@ function placeWall(ctx: Ctx, e: StepEntity, prism: Prism, rect: { a: Pt2; b: Pt2
   const f = ctx.f;
   const level = levelAt(ctx, prism.z0);
   const name = f.text(ctx.typeOf.get(e.id), 2).trim() || f.text(e, 2).trim();
-  const typeId = wallType(ctx, name, rect.thickness, materialIdOfStyle(ctx, styleOfWithMaterial(ctx, f, e)));
+  const typeId = wallType(ctx, name, rect.thickness, materialIdOfStyle(ctx, styleOfWithMaterial(ctx, f, e)), camadasDoTipo(ctx.p, ctx.camadas?.get(e.id), rect.thickness));
   const height = Math.max(0.05, prism.z1 - prism.z0);
   const id = `w_${guid(f, e)}`;
   ctx.p.elements[id] = {
@@ -254,7 +257,7 @@ function addSlab(ctx: Ctx, e: StepEntity): void {
   ctx.slabs.add(key);
   const level = levelAt(ctx, prism.z1);
   const name = f.text(ctx.typeOf.get(e.id), 2).trim() || f.text(e, 2).trim();
-  const typeId = slabLikeType(ctx, kind, name, thickness, materialIdOfStyle(ctx, styleOfWithMaterial(ctx, f, e)));
+  const typeId = slabLikeType(ctx, kind, name, thickness, materialIdOfStyle(ctx, styleOfWithMaterial(ctx, f, e)), camadasDoTipo(ctx.p, ctx.camadas?.get(e.id), thickness));
   const id = `${kind === 'floor' ? 'f' : kind === 'slab' ? 's' : 'c'}_${guid(f, e)}`;
   const base = { id, typeId, levelId: level.id, boundary, holes, heightOffset: prism.z1 - level.elevation, mark: f.text(e, 7), comments: '', ...psetOf(ctx, e) };
   if (kind === 'floor') ctx.p.elements[id] = { ...makeFloor(base), order: ctx.order++ };
@@ -424,6 +427,7 @@ export function importIfc(text: string, base?: Project, onProgress?: IfcProgress
   aviso('relations', 0, 1);
   const rel = readRelations(file);
   ctx.typeOf = rel.typeOf;
+  ctx.camadas = camadasImportadas(file, rel.typeOf);
   ctx.hostOf = rel.hostOf;
   ctx.fillerOf = rel.fillerOf;
   // `fillerOf` é vão → preenchimento; a abertura precisa do caminho contrário ao processar cada porta/janela.

@@ -65,7 +65,7 @@ export const FAMILIA_AGUA_FRIA_VALVULA_RETENCAO: Familia = {
     parametros: parametrosRegistro(derivado('Dc', 'Diâmetro do corpo', 'De * 1.5')),
     corpos: corposRegistroRealista('retencao', 'mat_pvc_marrom', 'mat_latao'),
     ligacoes: ligacoesRegistro(),
-    ifc: { classe: 'IFCVALVE' },
+    ifc: { classe: 'IFCVALVE', tipoPredefinido: 'CHECK' },
     tipos: tiposPorDn(caixaRegistro(1.7, 1.5)),
     tipoPadrao: 'dn25',
   }),

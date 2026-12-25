@@ -40,15 +40,16 @@ export function tipoDoComponente(
   classe: string,
   res: ResolucaoFamilia,
   tipos: TiposDeComponente,
+  predefinidoExplicito?: string,
 ): TipoDeComponente | undefined {
   const classeDoTipo = tipoIfcDaClasse(classe);
   if (classeDoTipo === undefined) return undefined;
   const chave = `${familia.id}:${comp.typeId ?? 'padrao'}`;
   const known = tipos.get(chave);
   if (known) return known;
-  const declarado = predefinidoDoComponente(familia, classe);
-  // PredefinedType é obrigatório nos tipos IFC4: sem valor conhecido, NOTDEFINED.
-  const predefinido = predefinidoValido(classeDoTipo, declarado !== undefined && TIPO_PREDEFINIDO.test(declarado) ? declarado : undefined)!;
+  const declarado = predefinidoExplicito ?? predefinidoDoComponente(familia, classe);
+  // Sem valor adequado, USERDEFINED (com o ElementType da família); o esquema não aceita NOTDEFINED como padrão.
+  const predefinido = predefinidoValido(classeDoTipo, declarado !== undefined && TIPO_PREDEFINIDO.test(declarado) ? declarado : 'USERDEFINED')!;
   const psets: number[] = [];
   const padrao = psetComumDaClasse(classe);
   if (padrao !== undefined) psets.push(propertySet(c, `pset:tipo:${chave}`, padrao, propriedadesComuns(classe, familia, res)));

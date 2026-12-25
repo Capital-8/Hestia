@@ -32,11 +32,11 @@ function anelDoPerfil(ents: Map<number, { tipo: string; args: string }>, profile
   const profile = ents.get(profileId)!;
   const curveId = refsOf(profile.args)[0]!;
   const poly = ents.get(curveId)!;
-  expect(poly.tipo).toBe('IFCPOLYLINE');
-  return refsOf(poly.args).map((id) => {
-    const m = /^\(([-\d.]+),([-\d.]+)\)$/.exec(ents.get(id)!.args)!;
-    return [Number(m[1]), Number(m[2])];
-  });
+  expect(poly.tipo).toBe('IFCINDEXEDPOLYCURVE');
+  const lista = ents.get(refsOf(poly.args)[0]!)!;
+  const pontos = [...lista.args.matchAll(/\(([-\d.]+),([-\d.]+)\)/g)].map((m): [number, number] => [Number(m[1]), Number(m[2])]);
+  // Os índices dos segmentos dão a ordem do anel (o primeiro se repete no fim).
+  return /IFCLINEINDEX\(\(([\d,]+)\)\)/.exec(poly.args)![1]!.split(',').map((i) => pontos[Number(i) - 1]!);
 }
 
 /** Área com sinal (positiva = anti-horário) pela fórmula do cadarço, sobre o anel fechado. */

@@ -29,7 +29,7 @@ function entidades(text: string): Map<number, { tipo: string; args: string }> {
 const refs = (s: string): number[] => (s.match(/#(\d+)/g) ?? []).map((x) => Number(x.slice(1)));
 const nums = (s: string): number[] => (s.match(/-?\d+(?:\.\d+)?(?:E-?\d+)?/gi) ?? []).map(Number);
 
-/** Volume dos sólidos do arquivo (projeto com uma só parede): extrusão (área × profundidade × cos da direção) ou Brep (divergência). */
+/** Volume dos sólidos do arquivo (projeto com uma só parede): extrusão (área × profundidade × cos da direção) ou malha triangulada (divergência). */
 function volumeDaParede(text: string): { volume: number; tipo: string } {
   const e = entidades(text);
   let total = 0;
@@ -45,18 +45,14 @@ function volumeDaParede(text: string): { volume: number; tipo: string } {
       const d = nums(e.get(dir!)!.args);
       const depth = nums(ent.args.slice(ent.args.lastIndexOf(',') + 1))[0]!;
       total += (Math.abs(a) / 2) * depth * d[2]!;
-    } else if (ent.tipo === 'IFCFACETEDBREP') {
-      tipo = 'brep';
-      const shell = e.get(refs(ent.args)[0]!)!;
-      for (const f of refs(shell.args)) {
-        for (const b of refs(e.get(f)!.args)) {
-          const loop = e.get(refs(e.get(b)!.args)[0]!)!;
-          const p = refs(loop.args).map((id) => nums(e.get(id)!.args));
-          for (let i = 1; i < p.length - 1; i++) {
-            const [a0, b0, c0] = [p[0]!, p[i]!, p[i + 1]!];
-            total += (a0[0]! * (b0[1]! * c0[2]! - b0[2]! * c0[1]!) - a0[1]! * (b0[0]! * c0[2]! - b0[2]! * c0[0]!) + a0[2]! * (b0[0]! * c0[1]! - b0[1]! * c0[0]!)) / 6;
-          }
-        }
+    } else if (ent.tipo === 'IFCTRIANGULATEDFACESET') {
+      tipo = 'tessellation';
+      const coordsId = refs(ent.args)[0]!;
+      const coordsRaw = e.get(coordsId)!.args;
+      const pts = [...coordsRaw.matchAll(/\(([-\d.E+]+),([-\d.E+]+),([-\d.E+]+)\)/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
+      for (const m of ent.args.matchAll(/\((\d+),(\d+),(\d+)\)/g)) {
+        const [a, b, c] = [pts[Number(m[1]) - 1]!, pts[Number(m[2]) - 1]!, pts[Number(m[3]) - 1]!];
+        total += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
       }
     }
   }
@@ -86,7 +82,7 @@ describe('J4 · 3D = quantitativo = IFC na junção exata de arco inclinado', ()
     const v3 = volume3d(p, 'A') + volume3d(p, 'B');
     const q = quantifyLevel(p, resolveLevel(p, 'lv_0')).walls.reduce((s, w) => s + w.grossVolume, 0);
     const ifc = volumeDaParede(projectIfc(p, NOW));
-    expect(ifc.tipo).toBe('brep');
+    expect(ifc.tipo).toBe('tessellation');
     expect(Math.abs(v3 / (2 * 4.686576785591231) - 1)).toBeLessThan(1e-3);
     expect(Math.abs(q / v3 - 1)).toBeLessThan(1e-3);
     expect(Math.abs(ifc.volume / v3 - 1)).toBeLessThan(1e-3);

@@ -30,7 +30,7 @@ const L = (fn: Layer['function'], materialId: string, thickness: number): Layer 
 /** Camada com término explícito nas paredes (decisão 0025): o padrão da laje única. */
 const LT = (fn: Layer['function'], materialId: string, thickness: number, termino: Layer['termino']): Layer => ({ ...L(fn, materialId, thickness), termino });
 
-const st = (id: string, name: string, code: string, description: string, layers: Layer[], cost = 0): SlabType => ({ id, name, code, description, layers, cost });
+const st = (id: string, name: string, code: string, description: string, layers: Layer[], cost = 0, funcao?: SlabType['funcao']): SlabType => ({ id, name, code, description, layers, cost, ...(funcao ? { funcao } : {}) });
 
 /** Tipos de laje iniciais (camadas do topo para baixo), no idioma pedido. */
 export function slabTypes(lang: Lang = 'pt'): SlabType[] {
@@ -44,7 +44,7 @@ export function slabTypes(lang: Lang = 'pt'): SlabType[] {
       L('finish1', 'mat_argamassa', 0.03),
       L('membrane', 'mat_argamassa', 0),
       L('structure', 'mat_concreto', 0.1),
-    ], 210),
+    ], 210, 'cobertura'),
     st('ls_unica', t(lang, 'md_slab_unica'), 'LJ-UN', t(lang, 'md_slab_unica_desc'), [
       LT('substrate', 'mat_argamassa', 0.03, 'face'),
       LT('structure', 'mat_concreto', 0.12, 'passa'),

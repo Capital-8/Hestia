@@ -93,10 +93,11 @@ describe('IFC de parede curva e inclinada', () => {
     expect(conta(t, 'IFCWINDOW')).toBe(1);
   });
 
-  it('a parede curva e inclinada sai em Brep e a mesma esquadria gera o mesmo número de entidades que em parede só curva', () => {
+  it('a parede curva e inclinada sai em malha triangulada e a mesma esquadria gera o mesmo número de entidades que em parede só curva', () => {
     const ci = texto(projeto(1.5, 15));
     const curva = texto(projeto(1.5, 0));
-    expect(ci).toContain('IFCFACETEDBREP');
+    expect(ci).toContain('IFCTRIANGULATEDFACESET');
+    expect(ci).not.toContain('IFCFACETEDBREP');
     for (const tipo of ['IFCOPENINGELEMENT', 'IFCRELVOIDSELEMENT', 'IFCRELFILLSELEMENT', 'IFCDOOR', 'IFCWINDOW']) expect(conta(ci, tipo), tipo).toBe(conta(curva, tipo));
   });
 
@@ -117,6 +118,9 @@ describe('IFC de parede curva e inclinada', () => {
       if (corpo.startsWith('IFCGEOMETRICREPRESENTATIONCONTEXT')) continue;
       const pt = /^IFCCARTESIANPOINT\(\(([-\d.E+]+),([-\d.E+]+),([-\d.E+]+)\)\)/.exec(corpo);
       if (pt) pts.push([Number(pt[1]), Number(pt[2]), Number(pt[3])]);
+      if (corpo.startsWith('IFCCARTESIANPOINTLIST3D(')) {
+        for (const m of corpo.matchAll(/\(([-\d.E+]+),([-\d.E+]+),([-\d.E+]+)\)/g)) pts.push([Number(m[1]), Number(m[2]), Number(m[3])]);
+      }
       for (const m of corpo.matchAll(/#(\d+)/g)) pilha.push(m[1]!);
     }
     return pts;
@@ -132,7 +136,7 @@ describe('IFC de parede curva e inclinada', () => {
     const vazio = pontosDoCorpo(t, ifcGuid('void:j1'));
     const yv = vazio.map((q) => q[1]!);
     expect(Math.max(...yv) - Math.min(...yv)).toBeGreaterThan(0.22 + 0.03);
-    expect(conta(t, 'IFCFACETEDBREP')).toBeGreaterThan(conta(texto(projeto(0, 0)), 'IFCFACETEDBREP'));
+    expect(conta(t, 'IFCTRIANGULATEDFACESET')).toBeGreaterThan(conta(texto(projeto(0, 0)), 'IFCTRIANGULATEDFACESET'));
   });
 
   it('na parede curva e inclinada a peça também sai curva', () => {

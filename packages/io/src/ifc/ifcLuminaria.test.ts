@@ -39,9 +39,12 @@ const count = (text: string, type: string): number => (text.match(new RegExp(`=$
 describe('exportIfc: luminária (IFCLIGHTFIXTURE)', () => {
   const text = exportIfc(projectWith(spot()), EMPTY, { timestamp: TS });
 
-  it('sai como IFCLIGHTFIXTURE com ObjectType = família e PredefinedType de fonte direcional', () => {
+  it('sai como IFCLIGHTFIXTURE com ObjectType = família e o tipo IfcLightFixtureType com PredefinedType de fonte direcional', () => {
     expect(count(text, 'IFCLIGHTFIXTURE')).toBe(1);
-    expect(text).toMatch(/IFCLIGHTFIXTURE\('[^']*',\$,'[^']*',\$,'fam_luz_spot_embutir',#\d+,#\d+,'L-01',\.DIRECTIONSOURCE\.\);/);
+    // A ocorrência tipada deixa o PredefinedType vazio (OJT001); ele fica no IfcLightFixtureType.
+    expect(text).toMatch(/IFCLIGHTFIXTURE\('[^']*',\$,'[^']*',\$,'fam_luz_spot_embutir',#\d+,#\d+,'L-01',\$\);/);
+    expect(count(text, 'IFCLIGHTFIXTURETYPE')).toBe(1);
+    expect(text).toMatch(/=IFCLIGHTFIXTURETYPE\([^;]*\.DIRECTIONSOURCE\.\);/);
     expect(count(text, 'IFCFURNITURE')).toBe(0);
   });
 

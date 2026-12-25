@@ -206,7 +206,7 @@ export const FAMILIA_HASTE_ATER: Familia = familiaEletrica({
     ligacaoMedicao('cabo', 'Cabo de aterramento (conector do topo)', 'eletrica_forca', ['L / 2 - L * 0.3', 'P / 2', 'A'], ['0', '0', '1'], 'dCabo'),
     ligacaoMedicao('eletroduto', 'Eletroduto de proteção do topo', 'eletroduto', ['L / 2 + L * 0.3', 'P / 2', 'A'], ['0', '0', '1'], 'dEletroduto'),
   ],
-  ifc: { classe: 'IFCMEMBER' },
+  ifc: { classe: 'IFCPROTECTIVEDEVICE', tipoPredefinido: 'USERDEFINED' },
   tipos: tiposPadrao('2,4 m · 16 mm', { L: 16, A: 2400, P: 16, dCabo: 10, dEletroduto: 25 }),
   tipoPadrao: 'padrao',
   simbolos: [simboloHasteAterramento031()],
