@@ -48,7 +48,7 @@ export { doorOperation, doorOperationOf, glazingAreaFraction, windowLeafOperatio
 import { gid, langOf, materialOf, optStr, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { caixaBrep, mapaDasPecas, mapaDoFuro, perfilBrep } from './ifcOpeningCurva.ts';
 import { axis3, bodyShape, direction, extrudeSolid, localPlacement, rectOf, tiltBrepSolid, tiltExtrudeSolid } from './ifcSolids.ts';
-import { addCamadasPendentes, associarCamadas, conjuntoDeCamadas } from './ifcCamadas.ts';
+import { addEspessurasDasCamadas, associarCamadas, conjuntoDeCamadas } from './ifcCamadas.ts';
 import { addCoresPorPeca } from './ifcCores.ts';
 import { curva2D } from './ifcCurvas.ts';
 import { en, list, num, OMIT, ref, StepWriter, stepString } from './ifcStep.ts';
@@ -385,7 +385,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addSpaces(c);
   addGrids(c);
   addQuantities(c, geo);
-  addCamadasPendentes(c);
+  addEspessurasDasCamadas(c);
   addHestiaPsets(c);
   for (const lv of p.levels) {
     const st = c.storeys.get(lv.id);

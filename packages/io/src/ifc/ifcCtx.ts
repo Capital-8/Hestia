@@ -28,7 +28,7 @@ export interface IfcCtx {
   walls: Map<Id, number>;
   /** Conjunto de camadas por tipo de parede (um serve a todas as paredes do tipo). */
   layerSets: Map<Id, ConjuntoDeCamadas>;
-  /** Camadas de cada produto ainda sem espessura na quantidade base (ver `ifcCamadas.ts`). */
+  /** Camadas de cada produto, para escrever as espessuras (ver `ifcCamadas.ts`). */
   camadas?: Map<number, readonly CamadaEscrita[]>;
   /** Tipo de abertura já escrito (`IFCDOORTYPE`/`IFCWINDOWTYPE` por tipo do projeto). */
   openingTypes: Map<Id, number>;

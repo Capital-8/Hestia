@@ -77,7 +77,8 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // O `OriginatingSystem` leva a versão do app: fora da impressão, para ela não mudar a cada versão.
     const semVersao = texto.replace(`'${SISTEMA_DE_ORIGEM}'`, "'Hestia'");
     // Re-medido ao encurtar a nota de 16 tipos com forma do catálogo: 307 caracteres a menos, só nesses textos.
-    expect([semVersao.length, fnv(semVersao)]).toEqual([217157, 'e47b7392']);
+    // Re-medido na junção das classes: o tipo de laje de cobertura declara a função (+21 bytes; sem o trecho dá o valor anterior).
+    expect([semVersao.length, fnv(semVersao)]).toEqual([217178, '4700d337']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

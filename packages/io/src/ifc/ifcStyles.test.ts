@@ -199,17 +199,19 @@ describe('addStyles: estilos de superfície dos materiais', () => {
     expect(concreto!.colour.slice(1)).toEqual(['0.560784', '0.572549', '0.588235']);
   });
 
-  it('a cor da parede externa (bloco cerâmico 19) chega ao IFCCOLOURRGB', () => {
-    const bloco = styleOfMaterial(text, 'Bloco cerâmico 19');
-    expect(bloco).not.toBeNull();
-    // #b45f38 → 0.705882, 0.372549, 0.219608.
-    expect(bloco!.colour.slice(1)).toEqual(['0.705882', '0.372549', '0.219608']);
-    expect(text).toContain('IFCCOLOURRGB($,0.705882,0.372549,0.219608)');
-    // Todas as camadas do tipo externo têm a sua cor no arquivo, no próprio material.
-    for (const layer of p.wallTypes.wt_ext19!.layers) {
+  it('a cor da parede externa (bloco cerâmico 19 e as demais camadas) chega ao arquivo', () => {
+    const camadas = p.wallTypes.wt_ext19!.layers;
+    const bloco = p.materials[camadas.find((l) => p.materials[l.materialId]!.name === 'Bloco cerâmico 19')!.materialId]!;
+    expect(bloco.color).toBe('#b45f38');
+    // Cada camada do tipo externo tem a sua cor no arquivo, no próprio material (camada sem sólido não tem item a estilizar).
+    for (const layer of camadas) {
       const m = p.materials[layer.materialId]!;
       expect(colorOfMaterial(text, m.name), layer.materialId).toBe(m.color);
     }
+    // O sólido da parede leva o estilo da camada da face externa, com a cor do projeto.
+    const face = p.materials[camadas[0]!.materialId]!;
+    const rgb = [1, 3, 5].map((i) => (Number.parseInt(face.color!.slice(i, i + 2), 16) / 255).toFixed(6));
+    expect(styleOfMaterial(text, face.name)!.colour.slice(1)).toEqual(rgb);
   });
 
   it('o brilho (gloss) vira SpecularColour e SpecularHighlight crescentes', () => {

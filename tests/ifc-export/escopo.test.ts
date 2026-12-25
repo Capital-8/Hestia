@@ -103,13 +103,13 @@ describe.each(PROJETOS)('escopo do IFC: %s', (_nome, criar) => {
     expect(semEstilo).toEqual([]);
   });
 
-  it('dispositivo em caixa sai aninhado nela e fora da contenção do pavimento', () => {
+  it('dispositivo em caixa sai aninhado nela e continua na estrutura espacial', () => {
     const esperados = Object.values(p.elements).filter((e) => isComponent(e) && e.caixaId !== undefined && p.elements[e.caixaId] !== undefined).length;
     const ninhos = de('IFCRELNESTS').filter(([, e]) => ents.get(refs(e.args)[1]!)?.tipo !== 'IFCDISTRIBUTIONPORT');
     const aninhados = ninhos.flatMap(([, e]) => refs(e.args).slice(1));
     expect(aninhados).toHaveLength(esperados);
     const contidos = new Set(de('IFCRELCONTAINEDINSPATIALSTRUCTURE').flatMap(([, e]) => refs(e.args).slice(0, -1)));
-    expect(aninhados.filter((id) => contidos.has(id))).toEqual([]);
+    expect(aninhados.filter((id) => !contidos.has(id))).toEqual([]);
   });
 });
 

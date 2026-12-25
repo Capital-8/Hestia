@@ -117,6 +117,7 @@
   "fam_eletrica_curva90": ["IFCCABLECARRIERFITTING","BEND",true,true,2],
   "fam_eletrica_luva": ["IFCCABLECARRIERFITTING","USERDEFINED",true,true,2],
   "fam_eletrica_luva_pressao": ["IFCCABLECARRIERFITTING","USERDEFINED",true,true,2],
+  "fam_eletrica_luva_roscavel": ["IFCCABLECARRIERFITTING","USERDEFINED",true,true,2],
   "fam_eletrica_tubo": ["IFCCABLECARRIERSEGMENT","CONDUITSEGMENT",true,true,2],
   "fam_eletrica_tubo_corte": ["IFCCABLECARRIERSEGMENT","CONDUITSEGMENT",true,true,2],
   "fam_eletrocalha_caixa_ligacao": ["IFCJUNCTIONBOX","POWER",true,true,2],

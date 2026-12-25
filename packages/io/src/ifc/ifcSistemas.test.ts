@@ -85,7 +85,7 @@ describe('ifcSistemas: caixas', () => {
     const ninhos = ninhosDeCaixa(text);
     expect(ninhos).toHaveLength(1);
     const contidos = [...text.matchAll(/^#\d+=IFCRELCONTAINEDINSPATIALSTRUCTURE\(.*,\(([^)]*)\),#\d+\);$/gm)].flatMap((m) => m[1]!.split(','));
-    expect(contidos).not.toContain(ninhos[0]![2]);
+    expect(contidos).toContain(ninhos[0]![2]);
     expect(contidos).toContain(`#${ninhos[0]![1]}`);
   });
 
@@ -107,6 +107,8 @@ describe('ifcSistemas: determinismo e arquivo idêntico sem sistemas', () => {
     delete p.circuitosEletricos;
     for (const e of Object.values(p.elements)) if ((e as Component).ligacoes) p.elements[e.id] = { ...(e as Component), ligacoes: undefined };
     const text = exportIfc(p, EMPTY, { timestamp: TS });
-    for (const tipo of ['IFCDISTRIBUTIONSYSTEM', 'IFCDISTRIBUTIONCIRCUIT', 'IFCRELASSIGNSTOGROUP', 'IFCRELNESTS']) expect(count(text, tipo), tipo).toBe(0);
+    for (const tipo of ['IFCDISTRIBUTIONSYSTEM', 'IFCDISTRIBUTIONCIRCUIT', 'IFCRELASSIGNSTOGROUP']) expect(count(text, tipo), tipo).toBe(0);
+    // Os aninhamentos de portas continuam; o de caixa não aparece.
+    expect(ninhosDeCaixa(text)).toHaveLength(0);
   });
 });

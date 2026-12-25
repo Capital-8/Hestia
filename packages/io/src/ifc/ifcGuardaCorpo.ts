@@ -126,7 +126,16 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, hospedados: Map<number
   const lang = c.lang ?? 'pt';
   const name = tipo.name;
   const kind = railingKindOf(tipo);
-  const place = localPlacement(c.w, st.place, [0, 0, 0]);
+  // Hospedeiro escada/rampa: o guarda-corpo é parte do conjunto (`IfcRelAggregates`, escrito em `addRailings`) e a
+  // colocação dele é relativa à do hospedeiro (OJP001), na mesma cota de antes.
+  const h = el.hospedeiro;
+  const hostId = h.tipo === 'escada' ? h.escadaId : h.tipo === 'rampa' ? h.rampaId : undefined;
+  const host = hostId === undefined ? undefined : hostProduct(c, hostId, h.tipo === 'escada' ? 'stair' : 'ramp');
+  const hostPlace = hostId === undefined ? undefined : c.placements?.get(hostId);
+  const hostElement = hostId === undefined ? undefined : c.p.elements[hostId];
+  const hostStorey = hostElement && 'levelId' in hostElement ? storeyOf(c, hostElement.levelId) : undefined;
+  const parte = host !== undefined && hostPlace !== undefined && hostStorey !== undefined;
+  const place = localPlacement(c.w, parte ? hostPlace : st.place, [0, 0, parte ? st.elev - hostStorey.elev : 0]);
   const railing = c.w.add('IFCRAILING', [
     gid(`railing:${el.id}`),
     OMIT,
@@ -145,16 +154,16 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, hospedados: Map<number
   railingType(c, types, tipo).members.push(railing);
 
   const parts: number[] = [];
-  geo.partes.forEach((parte, i) => {
-    const faceSet = faceSetOf(c.w, parte.mesh, st.elev);
+  geo.partes.forEach((pedaco, i) => {
+    const faceSet = faceSetOf(c.w, pedaco.mesh, st.elev);
     if (faceSet === null) return;
-    const info = parteIfc(parte);
+    const info = parteIfc(pedaco);
     // Estilo no próprio sólido: sem ele, há visualizadores que mostram o vidro opaco ou não o mostram.
-    c.itemStyles?.push({ item: faceSet, materialId: parte.materialId });
+    c.itemStyles?.push({ item: faceSet, materialId: pedaco.materialId });
     // Parte agregada: o placement é relativo ao do todo (OJP001).
     const pPlace = localPlacement(c.w, place, [0, 0, 0]);
     const shape = tessellatedShape(c.w, c.ctx, faceSet);
-    const label = `${name} - ${papelNome(parte.papel, lang)}${parte.pecas && parte.pecas > 1 ? ` (${parte.pecas})` : ''}`;
+    const label = `${name} - ${papelNome(pedaco.papel, lang)}${pedaco.pecas && pedaco.pecas > 1 ? ` (${pedaco.pecas})` : ''}`;
     const part = c.w.add(info.entity, [
       gid(`railing:${el.id}:part:${i}`),
       OMIT,
@@ -166,7 +175,7 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, hospedados: Map<number
       OMIT,
       en(info.predefined),
     ]);
-    c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:railing:${el.id}:part:${i}`), OMIT, OMIT, OMIT, list([ref(part)]), ref(materialOf(c, parte.materialId))]);
+    c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:railing:${el.id}:part:${i}`), OMIT, OMIT, OMIT, list([ref(part)]), ref(materialOf(c, pedaco.materialId))]);
     parts.push(part);
   });
   if (parts.length > 0) c.w.add('IFCRELAGGREGATES', [gid(`railingagg:${el.id}`), OMIT, OMIT, OMIT, ref(railing), list(parts.map(ref))]);
@@ -197,14 +206,10 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, hospedados: Map<number
     c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:railing:${el.id}:rel`), OMIT, OMIT, OMIT, list([ref(railing)]), ref(set)]);
   }
 
-  // Hospedeiro escada/rampa: o guarda-corpo é parte do conjunto (`IfcRelAggregates`, escrito em `addRailings`).
-  const h = el.hospedeiro;
-  if (h.tipo === 'manual') return;
-  const host = h.tipo === 'escada' ? hostProduct(c, h.escadaId, 'stair') : hostProduct(c, h.rampaId, 'ramp');
-  if (host === undefined) return;
+  if (!parte) return;
   const doHospedeiro = hospedados.get(host);
   if (doHospedeiro) doHospedeiro.produtos.push(railing);
-  else hospedados.set(host, { chave: h.tipo === 'escada' ? h.escadaId : h.rampaId, produtos: [railing] });
+  else hospedados.set(host, { chave: hostId!, produtos: [railing] });
   // Parte agregada não entra também na contenção do pavimento.
   st.contained.splice(st.contained.indexOf(railing), 1);
 }

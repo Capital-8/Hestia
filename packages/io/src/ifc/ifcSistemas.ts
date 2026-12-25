@@ -18,7 +18,8 @@ import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
  * - Condutor (fiação derivada dos circuitos e dos comandos de luz): `IFCCABLESEGMENT` (`CONDUCTORSEGMENT`), um por condutor do circuito, no
  *   grupo do circuito e contido no pavimento do quadro, com o `Hestia_Condutor` (papel, seção, cor, comprimento com sobra e os trechos
  *   de eletroduto por onde passa). Sem geometria: o condutor é a lista de trechos, não um sólido. Sem circuito com condutor nada é escrito.
- * - Dispositivo com `caixaId`: `IFCRELNESTS` caixa → dispositivo; o aninhado sai da contenção do pavimento (vale a da caixa).
+ * - Dispositivo com `caixaId`: `IFCRELNESTS` caixa → dispositivo. O aninhado continua contido no pavimento: o aninhamento não
+ *   decompõe o elemento, e todo elemento não decomposto tem de estar na estrutura espacial (SPS007).
  */
 
 const PSET_CIRCUITO = 'Hestia_Circuito';
@@ -113,13 +114,9 @@ function addCaixas(c: IfcCtx, produtos: ReadonlyMap<string, number>): void {
     if (lista) lista.push(dispositivo);
     else porCaixa.set(d.caixaId, [dispositivo]);
   }
-  const aninhados = new Set<number>();
   for (const [caixaId, dispositivos] of [...porCaixa].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     c.w.add('IFCRELNESTS', [gid(`caixa:${caixaId}`), OMIT, OMIT, OMIT, ref(produtos.get(caixaId)!), list(dispositivos.map(ref))]);
-    for (const d of dispositivos) aninhados.add(d);
   }
-  if (aninhados.size === 0) return;
-  for (const st of c.storeys.values()) st.contained = st.contained.filter((id) => !aninhados.has(id));
 }
 
 /** Escreve sistemas, circuitos e caixas depois das portas e das conexões. `produtos`: id do componente → id STEP do produto. */

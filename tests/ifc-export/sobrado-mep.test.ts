@@ -105,7 +105,11 @@ describe('IFC do sobrado MEP: arquitetura e redes', () => {
     }
     // Toda porta é aninhada no produto por IFCRELNESTS (IFC4), e nenhuma porta fica de fora.
     const aninhadas = new Set<number>();
-    for (const linha of linhas(texto, 'IFCRELNESTS')) for (const id of refsNaLinha(linha).slice(1)) aninhadas.add(id);
+    // O outro IFCRELNESTS do arquivo é o de dispositivo na caixa: entram aqui só os de portas.
+    for (const linha of linhas(texto, 'IFCRELNESTS')) {
+      const filhos = refsNaLinha(linha).slice(1);
+      if (portas.has(filhos[0]!)) for (const id of filhos) aninhadas.add(id);
+    }
     expect([...aninhadas].sort((a, b) => a - b)).toEqual([...portas].sort((a, b) => a - b));
     expect(refsPendentes(texto)).toEqual([]);
   });

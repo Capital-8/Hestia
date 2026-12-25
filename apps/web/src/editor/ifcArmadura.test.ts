@@ -188,6 +188,11 @@ describe('armadura da casa estrutural no IFC', () => {
     const tipadas = ifc.de('IFCRELDEFINESBYTYPE').filter(([, r]) => ifc.get(r.args[5]!).type === 'IFCREINFORCINGBARTYPE');
     expect(tipadas.flatMap(([, r]) => refs(r.args[4]!))).toHaveLength(esperadas);
     for (const [, b] of barras) expect(b.args[2]).toMatch(/^'N\d+ /);
+    // A classe do aço de cada barra vai no conjunto de propriedades (o atributo da ocorrência é obsoleto).
+    const comAco = ifc.de('IFCRELDEFINESBYPROPERTIES').filter(([, r]) => ifc.get(r.args[5]!).args[2] === "'Hestia_Armadura'").flatMap(([, r]) => refs(r.args[4]!));
+    const classes = elementosEstruturaisComArmadura(projeto).flatMap((e) => barrasDoElemento(projeto, e.id)).filter((b) => b.material);
+    expect(comAco).toHaveLength(classes.length);
+    for (const [, b] of barras) expect(b.args[8]).toBe('$');
   });
 
   it('quantidade, comprimento e peso por bitola iguais aos da tabela de ferros (até 0,1%)', () => {

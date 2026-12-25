@@ -40,7 +40,9 @@ function volumeDaParede(text: string): { volume: number; tipo: string } {
       tipo = 'extrusao';
       const [perfil, , dir] = refs(ent.args);
       const curva = e.get(refs(e.get(perfil!)!.args)[0]!)!;
-      const pts = refs(curva.args).map((id) => nums(e.get(id)!.args));
+      const lista = e.get(refs(curva.args)[0]!)!.args;
+      const pts = [...lista.matchAll(/\((-?[\d.E+-]+),(-?[\d.E+-]+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      pts.push(pts[0]!); // o fecho é o índice do 1º ponto na curva
       let a = 0;
       for (let i = 0; i < pts.length - 1; i++) a += pts[i]![0]! * pts[i + 1]![1]! - pts[i + 1]![0]! * pts[i]![1]!;
       const d = nums(e.get(dir!)!.args);

@@ -1,4 +1,4 @@
-import type { Id, Layer } from '@hestia/model';
+import type { Layer } from '@hestia/model';
 import { gid, langOf, materialOf, type IfcCtx } from './ifcCtx.ts';
 import { list, num, OMIT, ref, stepString } from './ifcStep.ts';
 import { t } from '../i18n.ts';
@@ -7,8 +7,10 @@ import { t } from '../i18n.ts';
  * Camadas na vista declarada: um `IfcMaterialConstituentSet` com um `IfcMaterialConstituent` por camada, na ordem do tipo
  * (parede: face externa → interna; laje, piso, forro e telhado: de cima para baixo) e com nome único; a espessura de cada
  * uma vai num `IfcPhysicalComplexQuantity` (`Discrimination` "layer", mesmo nome do constituinte, `IfcQuantityLength`
- * "Width") dentro da quantidade base do elemento. Camada de espessura zero (membrana) não entra, como antes.
+ * "Width") do conjunto de quantidades das camadas. Camada de espessura zero (membrana) não entra, como antes.
  */
+
+const CONJUNTO_DAS_CAMADAS = 'Hestia_LayerQuantities';
 
 export interface CamadaEscrita {
   nome: string;
@@ -37,43 +39,24 @@ export function conjuntoDeCamadas(c: IfcCtx, nome: string, layers: readonly Laye
   return { id, camadas };
 }
 
-/** `IfcRelAssociatesMaterial` do conjunto aos produtos, que passam a dever a espessura das camadas na quantidade base. */
+/** `IfcRelAssociatesMaterial` do conjunto aos produtos, que ficam com as espessuras a escrever. */
 export function associarCamadas(c: IfcCtx, chave: string, conjunto: ConjuntoDeCamadas, produtos: readonly number[]): void {
   c.w.add('IFCRELASSOCIATESMATERIAL', [gid(chave), OMIT, OMIT, OMIT, list(produtos.map(ref)), ref(conjunto.id)]);
   for (const produto of produtos) (c.camadas ??= new Map()).set(produto, conjunto.camadas);
 }
 
-/** Quantidades complexas das camadas do produto (uma vez só: quem as recebe as tira da pendência). */
-export function quantidadesDasCamadas(c: IfcCtx, produto: number): number[] {
-  const camadas = c.camadas?.get(produto);
-  if (!camadas) return [];
-  c.camadas!.delete(produto);
-  return camadas.map(({ nome, espessura }) => {
-    const largura = c.w.add('IFCQUANTITYLENGTH', [stepString('Width'), OMIT, OMIT, num(espessura), OMIT]);
-    return c.w.add('IFCPHYSICALCOMPLEXQUANTITY', [stepString(nome), OMIT, list([ref(largura)]), stepString('layer'), OMIT, OMIT]);
-  });
-}
-
-const CONJUNTO_BASE: Record<string, string> = {
-  IFCWALL: 'Qto_WallBaseQuantities',
-  IFCSLAB: 'Qto_SlabBaseQuantities',
-  IFCCOVERING: 'Qto_CoveringBaseQuantities',
-  IFCROOF: 'Qto_RoofBaseQuantities',
-};
-
-/** Produtos com camadas e sem quantidade base (águas de telhado, por exemplo) ganham uma só com as espessuras. */
-export function addCamadasPendentes(c: IfcCtx): void {
-  if (!c.camadas || c.camadas.size === 0) return;
-  const classes = new Map<number, string>();
-  for (const linha of c.w.written) {
-    const m = /^#(\d+)=(IFCWALL|IFCSLAB|IFCCOVERING|IFCROOF)\(/.exec(linha);
-    if (m) classes.set(Number(m[1]), m[2]!);
-  }
-  for (const produto of [...c.camadas.keys()].sort((a, b) => a - b)) {
-    const nome = CONJUNTO_BASE[classes.get(produto) ?? ''];
-    if (!nome) continue;
-    const chave: Id = `camadas:${produto}`;
-    const set = c.w.add('IFCELEMENTQUANTITY', [gid(chave), OMIT, stepString(nome), OMIT, stepString('BaseQuantities'), list(quantidadesDasCamadas(c, produto).map(ref))]);
+/**
+ * Um conjunto de quantidades por produto com camadas, com a espessura de cada uma. É um conjunto próprio: nos conjuntos
+ * padrão (`Qto_*`) só entram os nomes de quantidade previstos para a classe (QTY001), e o nome aqui é o da camada.
+ */
+export function addEspessurasDasCamadas(c: IfcCtx): void {
+  for (const [produto, camadas] of [...(c.camadas ?? [])].sort(([a], [b]) => a - b)) {
+    const quantidades = camadas.map(({ nome, espessura }) => {
+      const largura = c.w.add('IFCQUANTITYLENGTH', [stepString('Width'), OMIT, OMIT, num(espessura), OMIT]);
+      return c.w.add('IFCPHYSICALCOMPLEXQUANTITY', [stepString(nome), OMIT, list([ref(largura)]), stepString('layer'), OMIT, OMIT]);
+    });
+    const chave = `camadas:${produto}`;
+    const set = c.w.add('IFCELEMENTQUANTITY', [gid(chave), OMIT, stepString(CONJUNTO_DAS_CAMADAS), OMIT, stepString('BaseQuantities'), list(quantidades.map(ref))]);
     c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`${chave}:rel`), OMIT, OMIT, OMIT, list([ref(produto)]), ref(set)]);
   }
 }

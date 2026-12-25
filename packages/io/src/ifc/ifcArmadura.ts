@@ -144,7 +144,7 @@ interface TipoArmadura {
   membros: number[];
 }
 
-function addElementReinforcement(c: IfcCtx, element: ElementoComBarras, info: PosicoesDoElemento, shapes: FormasDaExportacao, tipos: Map<string, TipoArmadura>): void {
+function addElementReinforcement(c: IfcCtx, element: ElementoComBarras, info: PosicoesDoElemento, shapes: FormasDaExportacao, tipos: Map<string, TipoArmadura>, acos: Map<string, number[]>): void {
   const product = c.products?.get(element.id) ?? c.walls.get(element.id);
   const parentPlace = c.placements?.get(element.id);
   const st = storeyOf(c, element.levelId);
@@ -172,7 +172,8 @@ function addElementReinforcement(c: IfcCtx, element: ElementoComBarras, info: Po
       ref(barPlace),
       ref(forma.pds),
       stepString(posicao.posicao),
-      barra.material ? stepString(barra.material) : OMIT,
+      // `SteelGrade` é atributo obsoleto na ocorrência (IFC102): a classe do aço vai no conjunto de propriedades.
+      OMIT,
       OMIT,
       OMIT,
       OMIT,
@@ -185,6 +186,7 @@ function addElementReinforcement(c: IfcCtx, element: ElementoComBarras, info: Po
     if (!tipo) tipos.set(key, (tipo = { posicao, kind: element.kind, membros: [] }));
     tipo.membros.push(barId);
     members.push(barId);
+    if (barra.material) acos.set(barra.material, [...(acos.get(barra.material) ?? []), barId]);
   }
 
   if (members.length > 0) {
@@ -209,9 +211,10 @@ export function addReinforcement(c: IfcCtx): void {
   const daTabela = posicoesDaTabela(c.p, c.lang ?? 'pt');
   const shapes: FormasDaExportacao = { formas: new Map() };
   const tipos = new Map<string, TipoArmadura>();
+  const acos = new Map<string, number[]>();
   for (const element of elementosEstruturaisComArmadura(c.p)) {
     const info = daTabela.get(element.id) ?? { grupo: element.id, posicoes: new Map(posicoesComBarrasDoElemento(c.p, element.id).map((x) => [x.posicao.chave, x.posicao])) };
-    addElementReinforcement(c, element, info, shapes, tipos);
+    addElementReinforcement(c, element, info, shapes, tipos, acos);
   }
   for (const [key, tipo] of tipos) {
     const { posicao } = tipo;
@@ -235,5 +238,10 @@ export function addReinforcement(c: IfcCtx): void {
       OMIT,
     ]);
     c.w.add('IFCRELDEFINESBYTYPE', [gid(`rebar_typerel:${key}`), OMIT, OMIT, OMIT, list(tipo.membros.map(ref)), ref(typeId)]);
+  }
+  for (const [aco, barras] of [...acos].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const prop = c.w.add('IFCPROPERTYSINGLEVALUE', [stepString('SteelGrade'), OMIT, `IFCLABEL(${stepString(aco)})`, OMIT]);
+    const set = c.w.add('IFCPROPERTYSET', [gid(`pset:rebar:${aco}`), OMIT, stepString('Hestia_Armadura'), OMIT, list([ref(prop)])]);
+    c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`pset:rebar:${aco}:rel`), OMIT, OMIT, OMIT, list(barras.map(ref)), ref(set)]);
   }
 }
