@@ -36,6 +36,10 @@ mod ia_chat;
 
 const URL_FORMULARIO_CATALOGO: &str =
     "https://github.com/engdennylsonsantos-cloud/Hestia-suplementos/issues/new";
+const URL_FORMULARIO_ERRO_HESTIA: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia/issues/new";
+const URL_GUIA_CONTRIBUICAO_HESTIA: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/CONTRIBUTING.md";
 
 fn url_externa_permitida(url: &str) -> bool {
     if url.is_empty() || url.len() > 2000 {
@@ -44,10 +48,10 @@ fn url_externa_permitida(url: &str) -> bool {
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return false;
     }
-    url == URL_FORMULARIO_CATALOGO
-        || url
-            .strip_prefix(URL_FORMULARIO_CATALOGO)
-            .is_some_and(|resto| resto.starts_with('?'))
+    let com_query = |base: &str| url == base || url.strip_prefix(base).is_some_and(|resto| resto.starts_with('?'));
+    com_query(URL_FORMULARIO_CATALOGO)
+        || com_query(URL_FORMULARIO_ERRO_HESTIA)
+        || url == URL_GUIA_CONTRIBUICAO_HESTIA
 }
 
 /// Abre uma URL no navegador padrão usando o mesmo abridor do sistema das pastas (sem shell do webview).
@@ -269,6 +273,10 @@ mod testes_url_externa {
     fn aceita_somente_o_formulario_do_catalogo() {
         assert!(url_externa_permitida(URL_FORMULARIO_CATALOGO));
         assert!(url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}?template=enviar.yml")));
+        assert!(url_externa_permitida(URL_FORMULARIO_ERRO_HESTIA));
+        assert!(url_externa_permitida(&format!("{URL_FORMULARIO_ERRO_HESTIA}?template=bug.yml")));
+        assert!(url_externa_permitida(URL_GUIA_CONTRIBUICAO_HESTIA));
+        assert!(!url_externa_permitida(&format!("{URL_GUIA_CONTRIBUICAO_HESTIA}?x=1")));
         assert!(!url_externa_permitida("https://exemplo.invalid/"));
         assert!(!url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}/extra")));
         assert!(!url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}?x=1 2")));

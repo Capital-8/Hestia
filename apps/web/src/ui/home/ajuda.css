@@ -1,0 +1,333 @@
+/* Faixa "Ajude o Hestia" e janelas de relato/correção: só tokens do tema, claro e escuro. */
+
+.home.home-com-ajuda {
+  grid-template-rows: minmax(0, 1fr) 46px;
+}
+
+.home.home-com-ajuda > .home-nav {
+  grid-row: 1 / 3;
+  grid-column: 1;
+}
+
+.home.home-com-ajuda > .home-main {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.home.home-com-ajuda > .home-ajuda {
+  grid-row: 2;
+  grid-column: 2;
+}
+
+.home-ajuda.faixa {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  min-width: 0;
+  padding: 0 28px;
+  border-top: 1px solid var(--line);
+  background: var(--chrome);
+  overflow: hidden;
+}
+
+.home-ajuda.faixa p {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-ajuda.faixa p b {
+  color: var(--fg);
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.home-ajuda.faixa .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ---- janelas ---- */
+.dialog.kit-janela.t-M.home-ajuda-dialog {
+  width: min(600px, 100%);
+  background: var(--panel);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
+}
+
+.home-ajuda-dialog .dhead {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 10px 0 16px;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--chrome);
+}
+
+.home-ajuda-dialog .dhead h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.home-ajuda-dialog .dhead .ibtn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  flex: none;
+}
+
+.home-ajuda-dialog .dbody {
+  padding: 16px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+.home-ajuda-dialog .dfoot {
+  flex: none;
+  padding: 10px 16px;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  background: var(--chrome);
+}
+
+.home-ajuda-dialog .kit-rodape {
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.home-ajuda-dialog .kit-rodape-esq {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-ajuda-dialog .kit-rodape small {
+  display: block;
+  color: var(--fg-soft);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: pre-line;
+}
+
+.home-ajuda-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.home-ajuda-corpo > p {
+  margin: 0;
+  color: var(--fg-soft);
+}
+
+.home-ajuda-campos {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.home-ajuda-campos .kit-linha {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  margin: 0;
+}
+
+.home-ajuda-campos .kit-linha-rotulo {
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.home-ajuda-campos .kit-linha-ctl {
+  display: block;
+  min-width: 0;
+}
+
+.home-ajuda-textarea {
+  display: block;
+  width: 100%;
+  height: 62px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.4;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+.home-ajuda-textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: none;
+}
+
+.home-ajuda-textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.home-ajuda-campos .kit-linha.erro .home-ajuda-textarea {
+  border-color: var(--danger);
+}
+
+.home-ajuda-vai {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+  font-size: 13px;
+}
+
+.home-ajuda-vai span {
+  color: var(--fg-faint);
+}
+
+.home-ajuda-vai .home-ajuda-vai-valor {
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.home-ajuda-aviso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.home-ajuda-aviso .kit-aviso {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.home-ajuda-aviso .btn {
+  flex: none;
+}
+
+.home-ajuda-status {
+  margin: 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.home-ajuda-passos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+}
+
+.home-ajuda-passos li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.home-ajuda-passos li:last-child {
+  border-bottom: 0;
+}
+
+.home-ajuda-passos i {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-ajuda-passos b {
+  display: block;
+  font-weight: 600;
+}
+
+.home-ajuda-passos span {
+  color: var(--fg-soft);
+}
+
+.home-ajuda-instrucoes {
+  margin: 0;
+  min-height: 132px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--fg-soft);
+  font: 12px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.home-ajuda-calma {
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--r) var(--r) 0;
+  background: var(--accent-soft);
+  padding: 9px 12px;
+  color: var(--fg);
+}
+
+@media (max-width: 1100px) {
+  .home-ajuda.faixa {
+    padding: 0 16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .home.home-com-ajuda {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) 46px;
+  }
+
+  .home.home-com-ajuda > .home-nav {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .home.home-com-ajuda > .home-main {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .home.home-com-ajuda > .home-ajuda {
+    grid-row: 3;
+    grid-column: 1;
+  }
+
+  .home-ajuda.faixa {
+    padding: 0 14px;
+  }
+}
+
+@media (max-width: 700px) {
+  .dialog.kit-janela.t-M.home-ajuda-dialog {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+  }
+}

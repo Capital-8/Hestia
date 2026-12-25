@@ -10,6 +10,7 @@ import { useCollabExperimental } from '../../editor/preferenciasCollab.ts';
 import { importIfcFile } from '../../editor/ifcImport.ts';
 import { importCadFile } from '../../editor/cadImport.ts';
 import { HomeCollabJoin } from './HomeCollabJoin.tsx';
+import { AjudaHome } from './Ajuda.tsx';
 import { ConfirmarLixeiraDialog, NovoProjetoDialog, RenomearDialog } from './dialogos.tsx';
 import { MenuProjeto, NavHome, type AcaoMenuProjeto } from './partes.tsx';
 import { AvisosHome, TelaAprender, TelaInicio, TelaPrimeiroUso, TelaProjetos } from './telas.tsx';
@@ -324,7 +325,7 @@ export function HomeScreen(): ReactElement {
   );
 
   return (
-    <div className="home">
+    <div className="home home-com-ajuda">
       <NavHome
         secao={secao}
         collabAtivo={collabAtivo}
@@ -397,6 +398,7 @@ export function HomeScreen(): ReactElement {
           />
         )}
       </main>
+      <AjudaHome />
 
       <input
         ref={arquivoRef}
