@@ -255,6 +255,14 @@ export function resumoImportacao(report: ImportReport, lang: Lang = 'pt'): Resum
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([classe, n]) => `${classe}: ${n}`);
   const aproximadas = partesDe(report.approximate, lang);
-  const avisos = [...(aproximadas.length ? [`${t(lang, 'edc_ifc_approximate')}: ${aproximadas.join(', ')}`] : []), ...report.warnings];
+  const geometria = Object.entries(report.geometry)
+    .filter(([, n]) => n > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([motivo, n]) => `${motivo}: ${n}`);
+  const avisos = [
+    ...(aproximadas.length ? [`${t(lang, 'edc_ifc_approximate')}: ${aproximadas.join(', ')}`] : []),
+    ...(geometria.length ? [`${t(lang, 'edc_ifc_geometry')}: ${geometria.join(', ')}`] : []),
+    ...report.warnings,
+  ];
   return { texto, ignorados, avisos };
 }

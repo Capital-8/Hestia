@@ -1,7 +1,8 @@
 import type { Body } from './geometry.ts';
 import { bodyOf } from './geometry.ts';
+import { applyMat, pt3, type IfcFile } from './ifc.ts';
+import { noteGeometry } from './mappingUtil.ts';
 import { makeGeneric, minZOf } from './genericElement.ts';
-import type { IfcFile } from './ifc.ts';
 import type { LevelRef } from './levels.ts';
 import type { Aviso, Ctx } from './mapping.ts';
 import type { StepEntity } from './step.ts';
@@ -32,9 +33,28 @@ export function levelAt(ctx: Ctx, z: number): LevelRef {
   return best;
 }
 
+/** Marca discreta no ponto de origem: produto com corpo não suportado entra no desenho e no relatório. */
+function markerAt(ctx: Ctx, e: StepEntity, body: Body): void {
+  const m = ctx.f.productPlacement(e);
+  const h = 0.05;
+  const pts = [pt3(h, 0, 0), pt3(-h, 0, 0), pt3(0, h, 0), pt3(0, -h, 0), pt3(0, 0, h), pt3(0, 0, -h)].map((p) => applyMat(m, p));
+  const faces = [
+    [0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4],
+    [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5],
+  ];
+  for (const f of faces) {
+    const a = pts[f[0]!]!;
+    const b = pts[f[1]!]!;
+    const c = pts[f[2]!]!;
+    body.tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  }
+}
+
 /** Converte o produto em objeto genérico: é o fallback de tudo que não virou elemento nativo. */
 export function toGeneric(ctx: Ctx, e: StepEntity, body: Body): boolean {
   if (ctx.handled.has(e.id)) return false;
+  noteGeometry(ctx, body);
+  if (!body.tris.length && body.unsupported.length) markerAt(ctx, e, body);
   const g = makeGeneric(ctx, e, body, levelAt(ctx, minZOf(body)).id);
   // A malha já foi copiada para o elemento (ou descartada): o corpo não é mais necessário.
   ctx.bodies.delete(e.id);

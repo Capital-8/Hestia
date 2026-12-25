@@ -14,6 +14,7 @@ import {
 } from './ifc.ts';
 import { listOf, numOf, refId, type StepEntity } from './step.ts';
 import { profileLoops } from './profiles.ts';
+import { readSphere, readSweptDiskSolid } from './sweptSolids.ts';
 
 /** Prisma vertical: anéis em planta (contorno e furos) entre duas cotas. É a forma que vira parede/piso/laje/forro. */
 export interface Prism {
@@ -118,8 +119,11 @@ function readItem(f: IfcFile, item: StepEntity, mat: Mat, out: Body, depth: numb
       return;
     }
     case 'IFCSWEPTDISKSOLID':
-      // Tubos e vergalhões: sem papel no modelo arquitetônico da v1.
-      out.unsupported.push(item.type);
+    case 'IFCSWEPTDISKSOLIDPOLYGONAL':
+      readSweptDiskSolid(f, item, mat, out);
+      return;
+    case 'IFCSPHERE':
+      readSphere(f, item, mat, out);
       return;
     default:
       out.unsupported.push(item.type);
