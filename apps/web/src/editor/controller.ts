@@ -97,6 +97,7 @@ import { aceitaCaractereNumerico } from './entradaNumerica.ts';
 import { ligarMassa } from './massaLigacao.ts';
 import { collabManager, useCollab } from '../collab/session.ts';
 import { definirPreviaFerramenta, emMovimento, marcarPonteiro } from './interacaoAtiva.ts';
+import { limparConferenciaIfc } from './ifcConferencia.ts';
 import './curtainLineGrip.ts'; // alças da linha de grade da cortina (registra no select)
 import { acharAlvoDirecaoArmadura, direcaoDoAlvoArmadura } from './direcaoArmaduraPick.ts';
 import { desativarNegativaApoio, selecionarVigaNegativaApoio, useNegativaApoio, vigaNegativaNoPonto } from './negativaApoio.ts';
@@ -1807,6 +1808,8 @@ export class Editor {
 
   /** `restaurado`: níveis já lidos do cache antes da carga; nascem prontos, então o nível ativo não é recalculado. */
   load(p: Project, name: string, restaurado?: RestauradoDoCache): void {
+    // Outro projeto na tela: a janela de conferência do IFC importado anterior não pertence a ele.
+    limparConferenciaIfc();
     // Vista de detalhamento salva cujo desenho mudou de tamanho: a caixa acompanha o desenho ao abrir/atualizar.
     p = atualizarVistasDetalhadasSalvas(p, useI18n.getState().lang).project;
     // Projeto novo (ou aberto): o arraste de rótulo e a visibilidade temporária do projeto anterior não sobrevivem.

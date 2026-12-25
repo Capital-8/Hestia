@@ -64,26 +64,29 @@ function componenteDoGenerico(
   return component;
 }
 
-/**
- * Troca os genéricos (ou componentes já reconhecidos) dados pela família/tipo pedidos, na mesma posição.
- * PURO: não altera `project`; devolve um comando `batch` que o `ProjectStore.exec` grava num só passo de desfazer
- * (também iterável nos comandos internos, para quem prefere transacionar à mão).
- */
-export function aplicarFamiliaAosGenericos(
+/** Um alvo de troca: os elementos de um grupo de conferência e a família/tipo escolhidos. */
+export interface AlvoFamiliaGenericos {
+  elementoIds: readonly Id[];
+  familyId: string;
+  typeId?: string | null;
+}
+
+function comandosDeTroca(
   project: Project,
+  familia: Familia,
+  typeId: string | null,
   elementoIds: readonly Id[],
-  familyId: string,
-  typeId?: string | null,
-): Command & Iterable<Command> {
-  const familia = familiaPara(project, familyId);
-  if (!familia) throw new Error(`Família não encontrada: ${familyId}`);
+  vistos: Set<Id>,
+  familiasInseridas: Set<string>,
+  comandos: Command[],
+): void {
+  if (!project.componentFamilies?.[familia.id] && !familiasInseridas.has(familia.id)) {
+    familiasInseridas.add(familia.id);
+    comandos.push({ type: 'upsertFamily', family: structuredClone(familia) });
+  }
   const tipoFinal = typeId && familia.tipos.some((t) => t.id === typeId)
     ? typeId
     : (familia.tipoPadrao ?? familia.tipos[0]?.id ?? null);
-  const comandos: Command[] = [];
-  if (!project.componentFamilies?.[familia.id]) comandos.push({ type: 'upsertFamily', family: structuredClone(familia) });
-
-  const vistos = new Set<Id>();
   for (const id of elementoIds) {
     if (vistos.has(id)) continue;
     vistos.add(id);
@@ -100,7 +103,49 @@ export function aplicarFamiliaAosGenericos(
       comandos.push({ type: 'addComponent', component: comp });
     }
   }
+}
+
+function comoLote(comandos: Command[]): Command & Iterable<Command> {
   const batch = { type: 'batch' as const, commands: comandos } as Command & Iterable<Command>;
   Object.defineProperty(batch, Symbol.iterator, { value: () => comandos[Symbol.iterator]() });
   return batch;
+}
+
+/**
+ * Troca genéricos (ou componentes já reconhecidos) de VÁRIOS grupos pelas famílias/tipos pedidos, de uma vez.
+ * PURO: não altera `project`; devolve um `batch` que o `ProjectStore.exec` grava num só passo de desfazer.
+ */
+export function aplicarFamiliasAosGenericos(
+  project: Project,
+  alvos: readonly AlvoFamiliaGenericos[],
+): Command & Iterable<Command> {
+  const comandos: Command[] = [];
+  const vistos = new Set<Id>();
+  const familiasInseridas = new Set<string>();
+  for (const alvo of alvos) {
+    const familia = familiaPara(project, alvo.familyId);
+    if (!familia) throw new Error(`Família não encontrada: ${alvo.familyId}`);
+    comandosDeTroca(project, familia, alvo.typeId ?? null, alvo.elementoIds, vistos, familiasInseridas, comandos);
+  }
+  return comoLote(comandos);
+}
+
+/**
+ * Troca os genéricos (ou componentes já reconhecidos) dados pela família/tipo pedidos, na mesma posição.
+ * PURO: não altera `project`; devolve um comando `batch` que o `ProjectStore.exec` grava num só passo de desfazer
+ * (também iterável nos comandos internos, para quem prefere transacionar à mão).
+ */
+export function aplicarFamiliaAosGenericos(
+  project: Project,
+  elementoIds: readonly Id[],
+  familyId: string,
+  typeId?: string | null,
+): Command & Iterable<Command> {
+  const familia = familiaPara(project, familyId);
+  if (!familia) throw new Error(`Família não encontrada: ${familyId}`);
+  const comandos: Command[] = [];
+  const vistos = new Set<Id>();
+  const familiasInseridas = new Set<string>();
+  comandosDeTroca(project, familia, typeId ?? null, elementoIds, vistos, familiasInseridas, comandos);
+  return comoLote(comandos);
 }

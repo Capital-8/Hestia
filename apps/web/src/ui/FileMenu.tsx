@@ -3,6 +3,7 @@ import { editor, useProject } from '../editor/controller.ts';
 import { exportIfc, exportPdf, nextTheme } from '../editor/fileActions.ts';
 import { useI18n, useT, type Lang } from '../editor/i18n.ts';
 import { importIfcFile, resumoImportacao, type ResumoImportacao } from '../editor/ifcImport.ts';
+import { reabrirConferenciaIfc, useConferenciaIfc } from '../editor/ifcConferencia.ts';
 import { useUi } from '../editor/state.ts';
 import { renderHabilitado } from '../editor/recursos.ts';
 import { abrirBlenderRender } from './dialogs/blenderRenderAberto.ts';
@@ -67,6 +68,7 @@ export function FileMenu(): ReactElement | null {
   const hasPluginImporters = useHasPluginImporters();
   const [resumo, setResumo] = useState<(ResumoImportacao & { nome: string }) | null>(null);
   const [erroIfc, setErroIfc] = useState<string | null>(null);
+  const temConferencia = useConferenciaIfc((s) => s.grupos.length > 0);
   const secao: Section = alvoIA ? 'options' : section;
   const abrirSecao = (s: Section): void => {
     if (alvoIA) useUi.setState({ fileMenuIA: false });
@@ -163,6 +165,7 @@ export function FileMenu(): ReactElement | null {
           {item(t('btn_new'), () => go(() => useUi.setState({ dialog: 'start' })))}
           {item(t('btn_open'), () => abrirSecao('abrir'), { on: secao === 'abrir', arrow: true })}
           {item(t('shc_file_import_ifc'), () => ifcRef.current?.click(), { title: t('shc_file_import_ifc_tip') })}
+          {temConferencia && item(t('ifec_menu_abrir'), () => go(() => { reabrirConferenciaIfc(); }), { title: t('ifec_menu_abrir_dica') })}
           {item(t('shc_file_import_cad'), () => go(() => useUi.setState({ dialog: 'importCad' })), { title: t('shc_file_import_cad_tip') })}
           {hasPluginImporters && item(t('supio_menu_import'), () => abrirSecao('import'), { on: secao === 'import', arrow: true })}
           {item(t('btn_save'), () => go(() => void editor.save()), { title: 'Ctrl+S' })}

@@ -9,8 +9,10 @@ export {
 } from './mapping.ts';
 export {
   aplicarFamiliaAosGenericos,
+  aplicarFamiliasAosGenericos,
   chaveReconhecimento,
   reconhecer,
+  type AlvoFamiliaGenericos,
   type ConfiancaReconhecimento,
   type EscolhaReconhecimento,
   type EscolhasReconhecimento,
