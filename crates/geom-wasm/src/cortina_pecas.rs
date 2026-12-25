@@ -805,8 +805,8 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
             (reg.i0..=reg.i1).any(|i| g.seg_com_montante(EIXO_V, reg.j1 + 1, i))
         };
         // O painel que encosta no topo cortado sobe até o perfil, por cima das fileiras de cima que o perfil descartou: se o montante da lateral foi
-        // removido ali (o ajuste de grade só deixa as linhas da esquadria na altura dela), o painel não recua para a face do montante (abriria uma fresta).
-        let lateral_acima = |linha: usize| !na_borda_topo || (j_lim + 1..nv).all(|j| g.seg_com_montante(EIXO_U, linha, j));
+        // removido ali, o painel não recua para a face do montante (abriria uma fresta). Fileiras que começam no topo do montante ou acima dele não contam.
+        let lateral_acima = |linha: usize| !na_borda_topo || (j_lim + 1..nv).all(|j| g.seg_com_montante(EIXO_U, linha, j) || g.vs[j] >= topo_u[linha].z_max - TOL_POS);
         let lados = [
             (reg.j0..=j_lim).any(|j| g.seg_com_montante(EIXO_U, reg.i0, j)) && lateral_acima(reg.i0),
             (reg.j0..=j_lim).any(|j| g.seg_com_montante(EIXO_U, reg.i1 + 1, j)) && lateral_acima(reg.i1 + 1),

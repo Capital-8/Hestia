@@ -88,7 +88,8 @@ fn canto_baixo_deixa_painel_triangular() {
     let g = geom(&cena(&espec(), &[(0.0, 0.01), (4.0, 2.0)]));
     let tri = g.paineis_pol.iter().find(|p| p.i == 0).expect("painel do canto baixo");
     assert_eq!(tri.poligono.len(), 3, "{:?}", tri.poligono);
-    assert!(tem(&tri.poligono_bruto, [2.0, 0.038]));
+    // O montante do meio existe até o topo do canto: o painel para na face dele e entra só o encaixe.
+    assert!(tem(&tri.poligono_bruto, [1.987, 0.038]), "{:?}", tri.poligono_bruto);
     // A face de baixo da peça de borda não desce da base.
     let borda = g.pecas_pol.iter().find(|p| p.papel == PAPEL_BORDA_TOPO).expect("borda");
     assert!(tem(&borda.poligono, [0.05, 0.0]), "{:?}", borda.poligono);
@@ -167,4 +168,13 @@ fn sobra_de_exatamente_2_cm_vale_o_que_a_conta_em_ponto_flutuante_der() {
     // 0,12 - 0,05 - 0,05 fica um fio abaixo de 0,02.
     let topo = [[0.0, 0.12 - 0.05], [2.0, 0.12 - 0.05]];
     assert!(clip_region_under_profile(0.0, 2.0, 0.05, &topo, 0.0).is_none());
+}
+
+#[test]
+fn painel_sob_topo_mais_baixo_que_a_altura_para_na_face_do_montante() {
+    let g = geom(&cena(&espec(), &[(0.0, 2.0), (4.0, 2.0)]));
+    let area: f64 = g.paineis.iter().map(|p| (p.s1 - p.s0) * (p.z1 - p.z0)).sum();
+    assert!(g.paineis.iter().all(|p| p.s0 > 0.02 && p.s1 < 3.98 && !(p.s0 < 2.0 && p.s1 > 2.0 - 1e-9)), "{:?}", g.paineis);
+    let montantes: f64 = g.pecas.iter().map(|p| p.comprimento() * p.m.largura).sum();
+    perto(area + montantes, 8.0);
 }
