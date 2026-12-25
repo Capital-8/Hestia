@@ -674,12 +674,19 @@ mod testes {
     }
 
     #[test]
-    fn parede_curva_copia_o_perfil_mas_nao_recorta() {
+    fn parede_curva_copia_o_perfil_e_recorta_as_faixas() {
         let mut c = cena_de_uma_parede(tipo_simples(), 0.5);
         c.definir_secao(SECAO_PERFIS_Z, 2, &perfis_z(&[(1, 1, 0, 0, 0.0, 1.0), (2, 1, 0, 1, 4.0, 2.0)])).expect("perfis_z");
         let s = executar(&mut c, Q, &ARGS).expect("resolver_nivel");
         assert_eq!(u32s(&s[0])[2..5], [1, 0, 2]);
-        assert!(f64s(&s[8]).chunks(11).all(|f| f[2] == 0.0 && f[1] == 2.8), "faixas inteiras");
+        // o topo vai de 1 a 2 m: nenhuma faixa fica inteira (2,8 m); as inclinadas guardam as alturas do trecho
+        let faixas = f64s(&s[8]);
+        assert!(faixas.chunks(11).all(|f| f[1] <= 2.0 + 1e-9), "nada acima do topo do perfil");
+        let inclinadas: Vec<&[f64]> = faixas.chunks(11).filter(|f| f[2] == 1.0).collect();
+        assert!(!inclinadas.is_empty(), "faixa inclinada");
+        assert!(inclinadas.iter().all(|f| f[9] >= 1.0 - 1e-9 && f[10] > f[9] && f[10] <= 2.0 + 1e-9 && (f[1] - f[10]).abs() < 1e-9), "alturas dentro de 1 a 2 m");
+        assert!(inclinadas.iter().any(|f| (f[9] - 1.0).abs() < 1e-9), "começa em 1 m");
+        assert!(faixas.chunks(11).any(|f| (f[1] - 2.0).abs() < 1e-9), "chega a 2 m");
     }
 
     #[test]
