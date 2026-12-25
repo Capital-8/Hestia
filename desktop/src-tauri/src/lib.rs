@@ -40,6 +40,9 @@ const URL_FORMULARIO_ERRO_HESTIA: &str =
     "https://github.com/engdennylsonsantos-cloud/Hestia/issues/new";
 const URL_GUIA_CONTRIBUICAO_HESTIA: &str =
     "https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/CONTRIBUTING.md";
+const URL_REPOSITORIO_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia";
+const URL_LICENCA_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/LICENSE";
+const URL_CODIGO_FONTE_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia/tree/v";
 
 fn url_externa_permitida(url: &str) -> bool {
     if url.is_empty() || url.len() > 2000 {
@@ -52,6 +55,14 @@ fn url_externa_permitida(url: &str) -> bool {
     com_query(URL_FORMULARIO_CATALOGO)
         || com_query(URL_FORMULARIO_ERRO_HESTIA)
         || url == URL_GUIA_CONTRIBUICAO_HESTIA
+        || url == URL_REPOSITORIO_HESTIA
+        || url == URL_LICENCA_HESTIA
+        || url.strip_prefix(URL_CODIGO_FONTE_HESTIA).is_some_and(|versao| {
+            !versao.is_empty()
+                && versao
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+        })
 }
 
 /// Abre uma URL no navegador padrão usando o mesmo abridor do sistema das pastas (sem shell do webview).
@@ -280,5 +291,17 @@ mod testes_url_externa {
         assert!(!url_externa_permitida("https://exemplo.invalid/"));
         assert!(!url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}/extra")));
         assert!(!url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}?x=1 2")));
+    }
+
+    #[test]
+    fn aceita_repositorio_licenca_e_etiqueta_de_versao() {
+        assert!(url_externa_permitida(URL_REPOSITORIO_HESTIA));
+        assert!(url_externa_permitida(URL_LICENCA_HESTIA));
+        assert!(url_externa_permitida(&format!("{URL_CODIGO_FONTE_HESTIA}0.3.0")));
+        assert!(url_externa_permitida(&format!("{URL_CODIGO_FONTE_HESTIA}0.3.0-rc.1+build")));
+        assert!(!url_externa_permitida(URL_CODIGO_FONTE_HESTIA));
+        assert!(!url_externa_permitida(&format!("{URL_CODIGO_FONTE_HESTIA}0.3.0/extra")));
+        assert!(!url_externa_permitida(&format!("{URL_LICENCA_HESTIA}?x=1")));
+        assert!(!url_externa_permitida("https://exemplo.invalid/Hestia"));
     }
 }
