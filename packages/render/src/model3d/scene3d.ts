@@ -43,6 +43,7 @@ import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from 
 import { arestasDasCaixas, criarCaixaUnitaria, geometriaDeCaixas } from './caixas3d.ts';
 import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido } from './solids.ts';
 import { buildPoolSolids } from './poolSolids.ts';
+import { exportarVetoresDeObjetos } from './exportarVetores3d.ts';
 import { Vegetacao3d } from './vegetacao3d.ts';
 import { buildBriseSolids } from './briseSolids.ts';
 import { Materiais3D } from './materiais3d.ts';
@@ -967,7 +968,7 @@ export class ModelScene {
       (cat) => viewEfetiva.overrides[cat]?.visible !== false,
     );
     this.atualizarPlacas(p, levels, opt);
-    if (this.instanciar) {
+    if (this.instanciar && !this.somenteVetores) {
       const wireframe = view.style === 'wireframe';
       const res = this.lotes.atualizar(
         atuais,
@@ -1690,132 +1691,62 @@ export class ModelScene {
    * Nada é recalculado: a montagem é a mesma de `update`.
    */
   exportarVetores(): VetoresDaCena {
-    this.model.updateMatrixWorld(true);
-    const box = new THREE.Box3();
-    const boxEdificacao = new THREE.Box3();
-    const v = new THREE.Vector3();
-    const m = new THREE.Matrix4();
-    const combinada = new THREE.Matrix4();
-    const objetos: Array<THREE.LineSegments | THREE.Mesh> = [];
-    let nVerts = 0;
-    let nIndices = 0;
-    let nPontosAresta = 0;
-    const faixaDe = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null) => {
-      const dr = o.geometry.drawRange;
-      const total = indice ? indice.count : pos.count;
-      const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
-      const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
-      const qtdTri = contar - inicio >= 3 ? Math.floor((contar - inicio) / 3) : 0;
-      return { inicio, fim: inicio + qtdTri * 3, qtdIdx: qtdTri * 3 };
-    };
-    const arestasDesenhadas = (o: THREE.LineSegments, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): { inicio: number; fim: number } => {
-      // O lote de linhas da GPU guarda capacidade sobrando depois de uma troca: só vale o `drawRange`.
-      const dr = o.geometry.drawRange;
-      const fim = Number.isFinite(dr.count) ? Math.min(pos.count, dr.start + dr.count) : pos.count;
-      const inicio = Math.max(0, dr.start);
-      return { inicio: Number.isFinite(inicio) ? inicio : 0, fim: Number.isFinite(fim) ? fim : 0 };
-    };
-    this.model.traverse((o) => {
-      if (!this.visivelNaCena(o)) return;
-      // Vegetação instanciada (folhagens com recorte alfa) não gera arestas vetoriais e pode multiplicar milhões de triângulos.
-      if (this.pertenceAVegetacao(o)) return;
-      if (o instanceof THREE.LineSegments) {
-        const pos = o.geometry.getAttribute('position');
-        if (!pos) return;
-        const { inicio, fim } = arestasDesenhadas(o, pos);
-        if (fim > inicio) nPontosAresta += fim - inicio;
-        objetos.push(o);
-        return;
-      }
-      if (!(o instanceof THREE.Mesh)) return;
-      const pos = o.geometry.getAttribute('position');
-      if (!pos || pos.count === 0) return;
-      const indice = o.geometry.index;
-      const { qtdIdx } = faixaDe(o, pos, indice);
-      if (qtdIdx > 0) {
-        const reps = o instanceof THREE.InstancedMesh ? o.count : 1;
-        nIndices += qtdIdx * reps;
-        nVerts += (indice ? pos.count : qtdIdx) * reps;
-      }
-      objetos.push(o);
-    });
-    const trianglePositions = new Float32Array(nVerts * 3);
-    const triangleIndices = new Uint32Array(nIndices);
-    const edges = new Float32Array(nPontosAresta * 3);
-    let pVert = 0;
-    let pIdx = 0;
-    let pEdge = 0;
-    const emitirMalha = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null, matriz: THREE.Matrix4, doTerreno: boolean): void => {
-      const { inicio, fim, qtdIdx } = faixaDe(o, pos, indice);
-      if (qtdIdx === 0) return;
-      const base = pVert;
-      if (indice) {
-        const qtdV = pos.count;
-        for (let i = 0; i < qtdV; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(matriz);
-          const off = pVert * 3;
-          trianglePositions[off] = v.x;
-          trianglePositions[off + 1] = v.y;
-          trianglePositions[off + 2] = v.z;
-          pVert++;
-          box.expandByPoint(v);
-          if (!doTerreno) boxEdificacao.expandByPoint(v);
-        }
-        for (let i = inicio; i < fim; i++) {
-          triangleIndices[pIdx++] = base + indice.getX(i);
-        }
-      } else {
-        for (let i = inicio; i < fim; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(matriz);
-          const off = pVert * 3;
-          trianglePositions[off] = v.x;
-          trianglePositions[off + 1] = v.y;
-          trianglePositions[off + 2] = v.z;
-          triangleIndices[pIdx++] = pVert;
-          pVert++;
-          box.expandByPoint(v);
-          if (!doTerreno) boxEdificacao.expandByPoint(v);
-        }
-      }
-    };
-    for (const o of objetos) {
-      if (!this.visivelNaCena(o)) continue;
-      const doTerreno = this.pertenceATerreno(o);
-      if (o instanceof THREE.LineSegments) {
-        const pos = o.geometry.getAttribute('position');
-        if (!pos) continue;
-        const { inicio, fim } = arestasDesenhadas(o, pos);
-        for (let i = inicio; i < fim; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-          edges[pEdge++] = v.x;
-          edges[pEdge++] = v.y;
-          edges[pEdge++] = v.z;
-          box.expandByPoint(v);
-          if (!doTerreno) boxEdificacao.expandByPoint(v);
-        }
-        continue;
-      }
-      const pos = o.geometry.getAttribute('position');
-      if (!pos || pos.count === 0) continue;
-      const indice = o.geometry.index;
-      if (o instanceof THREE.InstancedMesh) {
-        // Instanciada: a matriz do objeto compõe com a de cada instância (paredes e esquadrias em caixas).
-        for (let i = 0; i < o.count; i++) {
-          o.getMatrixAt(i, m);
-          combinada.multiplyMatrices(o.matrixWorld, m);
-          emitirMalha(o, pos, indice, combinada, doTerreno);
-        }
-      } else {
-        emitirMalha(o, pos, indice, o.matrixWorld, doTerreno);
+    const pular = (o: THREE.Object3D): boolean => this.pertenceAVegetacao(o);
+    const visivel = (o: THREE.Object3D): boolean => this.visivelNaCena(o);
+    const doTerreno = (o: THREE.Object3D): boolean => this.pertenceATerreno(o);
+    if (!this.somenteVetores || !this.instanciar) {
+      return exportarVetoresDeObjetos([this.model], { visivel, pular, doTerreno });
+    }
+    const gruposDeNivel = new Set<THREE.Object3D>(this.cenaNiveis.map((e) => e.grupo));
+    const globais = this.model.children.filter((c) => !gruposDeNivel.has(c));
+    const lotes: LoteSolido[] = [];
+    const instancias: ColecaoCaixas[] = [];
+    let lenArestas = 0;
+    for (const e of this.cenaNiveis) {
+      if (e.lotes) for (const l of e.lotes) lotes.push(l);
+      if (e.instancias) for (const c of e.instancias) instancias.push(c);
+      if (e.arestas) lenArestas += e.arestas.length;
+    }
+    let arestas: Float32Array | undefined;
+    if (lenArestas > 0) {
+      arestas = new Float32Array(lenArestas);
+      let off = 0;
+      for (const e of this.cenaNiveis) {
+        if (!e.arestas) continue;
+        arestas.set(e.arestas, off);
+        off += e.arestas.length;
       }
     }
-    return {
-      trianglePositions,
-      triangleIndices,
-      edges,
-      box,
-      ...(boxEdificacao.isEmpty() ? {} : { boxEdificacao }),
-    };
+    return exportarVetoresDeObjetos(
+      [...globais, ...this.cenaNiveis.map((e) => e.grupo)],
+      { visivel, pular, doTerreno, ignorarInvisivel: true },
+      { lotes, instancias, arestas, caixaUnitaria: this.caixaUnitaria },
+    );
+  }
+
+  /** Exporta os vetores 3D separados por pavimento (`levelId`) mais `'__global__'` (terreno, guarda-corpo, cortina, massa, placas). */
+  exportarVetoresPorParte(apenas?: ReadonlySet<string>): Map<string, VetoresDaCena> {
+    const out = new Map<string, VetoresDaCena>();
+    const pular = (o: THREE.Object3D): boolean => this.pertenceAVegetacao(o);
+    const visivel = (o: THREE.Object3D): boolean => this.visivelNaCena(o);
+    const doTerreno = (o: THREE.Object3D): boolean => this.pertenceATerreno(o);
+    const gruposDeNivel = new Set<THREE.Object3D>(this.cenaNiveis.map((e) => e.grupo));
+    if (!apenas || apenas.has('__global__')) {
+      const globais = this.model.children.filter((c) => !gruposDeNivel.has(c));
+      out.set('__global__', exportarVetoresDeObjetos(globais, { visivel, pular, doTerreno, ignorarInvisivel: true }));
+    }
+    for (const e of this.cenaNiveis) {
+      if (apenas && !apenas.has(e.levelId)) continue;
+      out.set(
+        e.levelId,
+        exportarVetoresDeObjetos(
+          [e.grupo],
+          { visivel, pular, doTerreno, ignorarInvisivel: true },
+          this.instanciar ? { lotes: e.lotes, instancias: e.instancias, arestas: e.arestas, caixaUnitaria: this.caixaUnitaria } : undefined,
+        ),
+      );
+    }
+    return out;
   }
 
   /** Objeto pertence a um grupo de terreno (`site`)? Usado para enquadrar a edificação sem encolhê-la. */

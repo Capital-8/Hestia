@@ -209,6 +209,7 @@ export { sheetCacheStats, computeSectionCached, viewportPartsKey, temViewportPar
 export { chaveDoContexto, contextoDaFolha, ehFolhaPreventiva, planDaFolha, type ContextoDaFolha } from './sheet/contextoDaFolha.ts';
 export * from './sheet/vista3d.ts';
 export { guardarPartesVista3dCache } from './sheet/vista3dCache.ts';
+export { CHAVE_PARTE_GLOBAL, ConstrutorVetoresPorParte, chavesPorParteVista3d, type ConjuntoPartesVetores } from './sheet/vista3dNiveis.ts';
 export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDetail.ts';
 export { desenhoDoDetalhe, detalhePreventivoContentMm, detalhePreventivoPartsOf, escalaDoDetalhePreventivo, type DetalhePreventivoSource } from './sheet/preventivo/detalhes.ts';
 export { planoEmergenciaPartsOf, planoEmergenciaContentMm, LEGENDA_LARGURA as PLANO_EMERGENCIA_LEGENDA_MM } from './sheet/preventivo/planoEmergencia.ts';
