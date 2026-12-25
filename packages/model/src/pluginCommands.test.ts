@@ -508,8 +508,9 @@ describe('applyPluginBatch: mais comandos nativos seguros', () => {
       'deleteGuardaCorpo', 'addGridLine', 'setCellPanel', 'setCellOpening', 'setCurtainHost',
       'addText', 'updateText', 'removeText', 'addDimension', 'updateDimension', 'removeDimension',
       'setElementPluginData', 'deleteElementPluginData',
+      'addComponent', 'updateComponent', 'upsertFamily', 'addCircuitoEletrico', 'addPile', 'addGrid', 'upsertLevel',
     ]) expect(PLUGIN_ALLOWED_COMMANDS.has(type), type).toBe(true);
-    for (const type of ['deleteLevel', 'upsertLevel', 'setProjectName', 'batch', 'ensurePluginProjectUid', 'setPluginViewOverride', 'resetDxfLayers', 'setDefaults', 'setSettings', 'upsertFamily']) {
+    for (const type of ['deleteLevel', 'setProjectName', 'batch', 'ensurePluginProjectUid', 'setPluginViewOverride', 'resetDxfLayers', 'setDefaults', 'setSettings']) {
       expect(PLUGIN_ALLOWED_COMMANDS.has(type), type).toBe(false);
     }
   });

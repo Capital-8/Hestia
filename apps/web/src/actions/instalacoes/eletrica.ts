@@ -197,7 +197,7 @@ export function executarCircuitoCriar(ctx: ActionContext, params: Readonly<Recor
   if (!nome) throw new ActionError('invalid_params', '"nome" não pode ficar vazio');
   const cor = params.cor === undefined ? proximaCorCircuito(cs) : corDe(params.cor, 'cor');
   const circuito: CircuitoEletrico = {
-    id: proximoIdCircuito(cs),
+    id: ctx.pluginId ? ctx.newId('cir') : proximoIdCircuito(cs),
     nome,
     tipo: tipo as TipoCircuito,
     ...(params.tipo !== undefined ? { tipoManual: true } : {}),
