@@ -42,7 +42,7 @@ import { wallTopClipSolids } from './ifcWallTop.ts';
 import { addQuantities } from './ifcQuantities.ts';
 import { addSpaces } from './ifcSpaces.ts';
 import { addItemStyles, addStyles } from './ifcStyles.ts';
-import { addTypeRelations, doorOperationOf, MIRRORED_SUFFIX, openingCommonProps, openingGlazingProps, openingTypeEntity, windowPanels } from './ifcOpeningTypes.ts';
+import { addTypeRelations, MIRRORED_SUFFIX, openingCommonProps, openingGlazingProps, openingTypeEntity, precisaDeTipoEspelhado } from './ifcOpeningTypes.ts';
 export { doorOperation, doorOperationOf, glazingAreaFraction, windowLeafOperation, windowOperation, windowPartition, windowPartitionOf } from './ifcOpeningTypes.ts';
 import { gid, langOf, materialOf, optStr, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { caixaBrep, mapaDasPecas, mapaDoFuro, perfilBrep } from './ifcOpeningCurva.ts';
@@ -173,8 +173,8 @@ function topProfileSolid(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo, fo
 function wallSolids(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo): { solids: number[]; clipped: boolean } {
   if (!g.tilt && wall.sag === 0 && g.topProfile) {
     const z = g.baseZ - st.elev;
-    const clipped = wallTopClipSolids(c, st, wall, g, (f) => extrudeSolid(c.w, f, z, g.height));
-    if (clipped && clipped.length > 0) return { solids: clipped, clipped: true };
+    const top = wallTopClipSolids(c, st, wall, g, (f) => extrudeSolid(c.w, f, z, g.height));
+    if (top && top.solids.length > 0) return top;
   }
   const profiled = !g.tilt && wall.topProfile && wall.sag === 0 ? g.footprints.map((f) => topProfileSolid(c, st, wall, g, f)).filter((s): s is number => s !== null) : [];
   if (profiled.length > 0) return { solids: profiled, clipped: false };
@@ -287,8 +287,8 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     const family = stepString(openingFamilyName(t) ?? t.name);
     const name = stepString(t.name);
     // Ocorrência tipada (IfcRelDefinesByType): `PredefinedType`, `OperationType` e `PartitioningType` ficam só no TIPO e a
-    // ocorrência os deixa vazios (regras BLT001, BLT002 e OJT001). A porta de mão invertida usa o tipo
-    // espelhado (`openingTypeEntity(.., true)`), porque a mão é do tipo no IFC e uma ocorrência não pode sobrescrevê-la.
+    // ocorrência os deixa vazios (regras BLT001, BLT002 e OJT001). A mão invertida usa o tipo espelhado
+    // (`openingTypeEntity(.., true)`), porque a mão é do tipo no IFC e uma ocorrência não pode sobrescrevê-la.
     const fillId =
       o.kind === 'door'
         ? c.w.add('IFCDOOR', [gid(`door:${g.openingId}`), OMIT, name, OMIT, family, ref(atZ(g.sillZ - st.elev)), shape === null ? OMIT : ref(shape), optStr(o.mark), num(height), num(g.width), OMIT, OMIT, OMIT])
@@ -299,15 +299,8 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     // Material de fallback na instância: o web-ifc 0.0.78 ainda não propaga a associação do tipo para a ocorrência.
     // As peças com IFCSTYLEDITEM continuam com a cor específica; sem elas, a esquadria sai no material do batente.
     c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:${o.kind}:${g.openingId}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(materialOf(c, t.frameMaterialId))]);
-    if (o.kind === 'window') {
-      // O atributo Operation do IFC4 fica no IFCWINDOWPANELPROPERTIES, não no IFCWINDOW: um painel por folha.
-      const panels = windowPanels(c, t, o.flipHand, `winpanel:${g.openingId}`);
-      // Uma relação por painel: o conjunto como RelatingPropertyDefinition exigiria o tipo select IfcPropertySetDefinitionSet.
-      panels.forEach((panel, i) =>
-        c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`winpanelrel:${g.openingId}:${i}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(panel)]),
-      );
-    }
-    const mirrored = o.kind === 'door' && o.flipHand && doorOperationOf(t, true).operation !== doorOperationOf(t, false).operation;
+    // A mão da janela e a operação por folha estão nos painéis do TIPO; a invertida usa o tipo espelhado, como a porta.
+    const mirrored = precisaDeTipoEspelhado(t, o.flipHand);
     openingTypeEntity(c, t, mirrored);
     const typeKey = mirrored ? `${t.id}${MIRRORED_SUFFIX}` : t.id;
     const members = c.openingTypeMembers.get(typeKey);

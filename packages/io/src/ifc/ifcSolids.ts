@@ -102,11 +102,11 @@ export function direction(w: StepWriter, x: number, y: number, z: number): numbe
   return w.add('IFCDIRECTION', [list([num(x), num(y), num(z)])]);
 }
 
-/** Entidade IFCAXIS2PLACEMENT3D: origem e, opcional, a direção de X. */
+/** Entidade IFCAXIS2PLACEMENT3D: origem e, opcional, a direção de X (com ela vai sempre o eixo Z: os dois ou nenhum). */
 export function axis3(w: StepWriter, loc: readonly [number, number, number], refDir?: IfcPoint): number {
   const p = w.add('IFCCARTESIANPOINT', [list([num(loc[0]), num(loc[1]), num(loc[2])])]);
-  const r = refDir ? direction(w, refDir.x, refDir.y, 0) : null;
-  return w.add('IFCAXIS2PLACEMENT3D', [ref(p), OMIT, r === null ? OMIT : ref(r)]);
+  const eixos = refDir ? [ref(direction(w, 0, 0, 1)), ref(direction(w, refDir.x, refDir.y, 0))] : [OMIT, OMIT];
+  return w.add('IFCAXIS2PLACEMENT3D', [ref(p), ...eixos]);
 }
 
 /** IFCLOCALPLACEMENT relativo a `relTo` (null = raiz do arquivo). */

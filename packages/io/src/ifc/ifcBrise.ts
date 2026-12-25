@@ -5,9 +5,18 @@ import { bodyShape, extrudeSolid, localPlacement } from './ifcSolids.ts';
 import { list, OMIT, en, ref, stepString } from './ifcStep.ts';
 import { t } from '../i18n.ts';
 
+/** Material das ripas, ou o `IfcMaterialConstituentSet` das ripas e da estrutura quando diferem. */
+function materialDoBrise(c: IfcCtx, briseId: string, ripasId: string, estruturaId: string): number {
+  const ripas = materialOf(c, ripasId);
+  if (estruturaId === ripasId) return ripas;
+  const parte = (nome: string, material: number): string => ref(c.w.add('IFCMATERIALCONSTITUENT', [stepString(nome), OMIT, ref(material), OMIT, OMIT]));
+  const partes = [parte('Ripas', ripas), parte('Estrutura', materialOf(c, estruturaId))];
+  return c.w.add('IFCMATERIALCONSTITUENTSET', [stepString(briseId), OMIT, list(partes)]);
+}
+
 /**
  * Brise / painel de ripas no IFC4: um `IFCSHADINGDEVICE` por instância, contido no pavimento do nível, com as ripas e os
- * montantes extrudados no referencial do traçado. Material das ripas associado ao produto; materiais e quantidades em
+ * montantes extrudados no referencial do traçado. Materiais das ripas e da estrutura associados ao produto; materiais e quantidades em
  * `Hestia_Brise`. O GlobalId estável é `brise:<id>`.
  */
 function addBrise(c: IfcCtx, el: Brise): boolean {
@@ -39,12 +48,8 @@ function addBrise(c: IfcCtx, el: Brise): boolean {
   ]);
   c.products?.set(el.id, product);
   st.contained.push(product);
-  c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:brise:${el.id}`), OMIT, OMIT, OMIT, list([ref(product)]), ref(materialOf(c, q.materialRipasId))]);
-  if (q.materialEstruturaId !== q.materialRipasId) {
-    c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:brise:estrutura:${el.id}`), OMIT, OMIT, OMIT, list([ref(product)]), ref(materialOf(c, q.materialEstruturaId))]);
-  } else {
-    materialOf(c, q.materialEstruturaId);
-  }
+  // Uma associação só por produto (regra do esquema): dois materiais vão como constituintes de um conjunto.
+  c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:brise:${el.id}`), OMIT, OMIT, OMIT, list([ref(product)]), ref(materialDoBrise(c, el.id, q.materialRipasId, q.materialEstruturaId))]);
   const props: Array<readonly [string, PropValue]> = [
     ['Tipo', el.typeId],
     ['Comprimento', q.comprimento],

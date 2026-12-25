@@ -23,7 +23,10 @@ deixa vazio o que o tipo já define (`PredefinedType`, `OperationType`, `Partiti
 - Propriedade ou quantidade fora do padrão vai em `Hestia_<Assunto>` (ex.: `Hestia_Element`, `Hestia_StairQuantities`).
 - Use o Pset/Qto padrão da classe quando existir (`Pset_WallCommon`, `Qto_SlabBaseQuantities`...), com os nomes e
   tipos de dado do padrão. `Reference` é `IfcIdentifier`. `Qto_*` leva `MethodOfMeasurement = 'BaseQuantities'`.
-- Nomes lidos na importação aceitam também os antigos (`Pset_Hestia_*`) enquanto houver arquivos antigos.
+- Nomes lidos na importação aceitam também os antigos (`Pset_Hestia*`) enquanto houver arquivos antigos.
+- Conjunto de um TIPO vai no `HasPropertySets` dele, nunca em `IfcRelDefinesByProperties`.
+- Enumeração só com valor do esquema (`ifcEnums.ts`); o que não existe vira `USERDEFINED` com o nome no `ObjectType`.
+- Classe nova passa por `tests/ifc-export/conferencia-ifc.test.ts` (rápido, sem Python).
 
 **R5. Estrutura espacial e posicionamento.**
 Todo produto está contido em um pavimento (ou agregado ao seu todo), nunca nos dois (SPS005). Partes agregadas usam

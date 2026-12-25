@@ -124,31 +124,34 @@ describe('IFC4 da rede MEP montada por código', () => {
   const p = projetoDaRede();
   const text = exportIfc(p, EMPTY, { timestamp: TS });
 
+  // O `PredefinedType` é do tipo; a ocorrência tipada o deixa vazio (OJT001, validador oficial).
+  const tipado = (classe: string, valor: string): boolean => entidade(text, `${classe}TYPE`, valor) && !entidade(text, classe, valor);
+
   it('a hidráulica sai como tubo/conexão/aparelho com o PredefinedType do IFC4', () => {
-    expect(entidade(text, 'IFCPIPESEGMENT', 'RIGIDSEGMENT')).toBe(true);
-    expect(entidade(text, 'IFCPIPEFITTING', 'BEND')).toBe(true);
-    expect(entidade(text, 'IFCSANITARYTERMINAL', 'SINK')).toBe(true);
-    expect(entidade(text, 'IFCTANK', 'STORAGE')).toBe(true);
-    expect(entidade(text, 'IFCVALVE', 'ISOLATING')).toBe(true);
+    expect(tipado('IFCPIPESEGMENT', 'RIGIDSEGMENT')).toBe(true);
+    expect(tipado('IFCPIPEFITTING', 'BEND')).toBe(true);
+    expect(tipado('IFCSANITARYTERMINAL', 'SINK')).toBe(true);
+    expect(tipado('IFCTANK', 'STORAGE')).toBe(true);
+    expect(tipado('IFCVALVE', 'ISOLATING')).toBe(true);
   });
 
   it('a elétrica sai como conduto, caixa, tomada, interruptor, luminária e quadro', () => {
-    expect(entidade(text, 'IFCCABLECARRIERSEGMENT', 'CONDUITSEGMENT')).toBe(true);
-    expect(entidade(text, 'IFCJUNCTIONBOX', 'POWER')).toBe(true);
-    expect(entidade(text, 'IFCOUTLET', 'POWEROUTLET')).toBe(true);
-    expect(entidade(text, 'IFCSWITCHINGDEVICE', 'TOGGLESWITCH')).toBe(true);
-    expect(entidade(text, 'IFCLIGHTFIXTURE', 'POINTSOURCE')).toBe(true);
+    expect(tipado('IFCCABLECARRIERSEGMENT', 'CONDUITSEGMENT')).toBe(true);
+    expect(tipado('IFCJUNCTIONBOX', 'POWER')).toBe(true);
+    expect(tipado('IFCOUTLET', 'POWEROUTLET')).toBe(true);
+    expect(tipado('IFCSWITCHINGDEVICE', 'TOGGLESWITCH')).toBe(true);
+    expect(entidade(text, 'IFCLIGHTFIXTURE', 'POINTSOURCE') || tipado('IFCLIGHTFIXTURE', 'POINTSOURCE')).toBe(true);
     expect(entidade(text, 'IFCLIGHTFIXTURETYPE', 'POINTSOURCE')).toBe(true);
-    expect(entidade(text, 'IFCELECTRICDISTRIBUTIONBOARD', 'DISTRIBUTIONBOARD')).toBe(true);
+    expect(tipado('IFCELECTRICDISTRIBUTIONBOARD', 'DISTRIBUTIONBOARD')).toBe(true);
   });
 
   it('o incêndio sai como extintor, hidrante, detector, acionador e bloco de emergência', () => {
     // premissa atualizada: liberado pelo dono 12/12 — FIREEXTINGUISHER não existe no IFC4; o extintor sai como USERDEFINED.
-    expect(entidade(text, 'IFCFIRESUPPRESSIONTERMINAL', 'USERDEFINED')).toBe(true);
-    expect(entidade(text, 'IFCFIRESUPPRESSIONTERMINAL', 'FIREHYDRANT')).toBe(true);
-    expect(entidade(text, 'IFCSENSOR', 'SMOKESENSOR')).toBe(true);
-    expect(entidade(text, 'IFCALARM', 'BREAKGLASSBUTTON')).toBe(true);
-    expect(entidade(text, 'IFCALARM', 'LIGHT')).toBe(true);
+    expect(tipado('IFCFIRESUPPRESSIONTERMINAL', 'USERDEFINED')).toBe(true);
+    expect(tipado('IFCFIRESUPPRESSIONTERMINAL', 'FIREHYDRANT')).toBe(true);
+    expect(tipado('IFCSENSOR', 'SMOKESENSOR')).toBe(true);
+    expect(tipado('IFCALARM', 'BREAKGLASSBUTTON')).toBe(true);
+    expect(tipado('IFCALARM', 'LIGHT')).toBe(true);
   });
 
   it('cada família + tipo vira um IfcTypeObject ligado por IFCRELDEFINESBYTYPE, com Pset_*TypeCommon', () => {
@@ -184,11 +187,11 @@ describe('IFC4 da rede MEP montada por código', () => {
     expect(text).toContain("IFCPROPERTYSINGLEVALUE('ColorTemperature',$,IFCINTEGER(");
   });
 
-  it('as portas dizem o domínio em PredefinedType e o sistema em SystemType', () => {
-    expect(text).toMatch(/IFCDISTRIBUTIONPORT\([^\n]*\.SINK\.,\.WATER\.,\.DOMESTICCOLDWATER\.\);/);
-    expect(text).toMatch(/IFCDISTRIBUTIONPORT\([^\n]*\.SEWAGE\.,\.SEWAGE\.\);/);
-    expect(text).toMatch(/IFCDISTRIBUTIONPORT\([^\n]*\.FIREPROTECTION\.,\.FIREPROTECTION\.\);/);
-    expect(text).toMatch(/IFCDISTRIBUTIONPORT\([^\n]*\.CONDUIT\.,\.ELECTRICAL\.\);/);
+  it('as portas dizem o meio em PredefinedType e o sistema em SystemType', () => {
+    expect(text).toMatch(/IFCDISTRIBUTIONPORT\([^\n]*\.SINK\.,\.PIPE\.,\.DOMESTICCOLDWATER\.\);/);
+    expect(text).toMatch(/IFCDISTRIBUTIONPORT\([^\n]*\.PIPE\.,\.SEWAGE\.\);/);
+    expect(text).toMatch(/IFCDISTRIBUTIONPORT\([^\n]*\.PIPE\.,\.FIREPROTECTION\.\);/);
+    expect(text).toMatch(/IFCDISTRIBUTIONPORT\([^\n]*\.CABLECARRIER\.,\.ELECTRICAL\.\);/);
   });
 
   it('sistemas e circuitos são grupos com membros, e as portas conectadas viram IFCRELCONNECTSPORTS', () => {

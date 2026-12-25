@@ -19,6 +19,7 @@ function adega(id: string, nome: string, descricao: string, altura: number, faix
     nome,
     categoria: 'equipamento',
     disciplina: 'arquitetura',
+    ifc: { classe: 'IFCFURNITURE' },
     descricao,
     parametros: [
       comprimento('L', 'Largura', 600, 450, 900, 10),

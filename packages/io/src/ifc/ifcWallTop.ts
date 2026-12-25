@@ -59,7 +59,9 @@ function topHalfSpace(c: IfcCtx, span: TopSpan, ends: { first: boolean; last: bo
 
 /**
  * Sólidos da parede com o topo recortado pelo perfil resolvido (`g.topProfile`), um por pegada. `extrude` escreve o prisma
- * da pegada até a altura máxima. Devolve `null` quando o topo é plano (nada a recortar) ou a parede não tem eixo.
+ * da pegada até a altura máxima. Devolve `null` quando a parede não tem perfil ou eixo. `clipped` é falso quando o topo é
+ * plano (nada a recortar): a representação é então `SweptSolid`, pois `Clipping` só aceita resultado booleano. Havendo
+ * recorte em alguma pegada, todas saem recortadas (nas planas, o plano coincide com o topo), sem misturar os dois.
  */
 export function wallTopClipSolids(
   c: IfcCtx,
@@ -67,13 +69,13 @@ export function wallTopClipSolids(
   wall: Wall,
   g: IfcWallGeo,
   extrude: (footprint: IfcPolygon) => number,
-): number[] | null {
+): { solids: number[]; clipped: boolean } | null {
   const profile = g.topProfile;
   const u = wallAxis(wall);
   if (!u || !profile || profile.length < 2 || g.footprints.length === 0) return null;
   const n = outwardNormal(wall, u);
   const z0 = g.baseZ - st.elev;
-  return g.footprints.map((footprint) => {
+  const parts = g.footprints.map((footprint) => {
     let tMin = Infinity;
     let tMax = -Infinity;
     let reach = 0;
@@ -87,13 +89,18 @@ export function wallTopClipSolids(
     // Os planos são recortados nas pontas e nas faces com folga, para não sobrar fiapo de material nas juntas.
     const all = spansOf(profile, tMin, tMax);
     const spans = all.filter((s) => !(Math.abs(s.ha - g.height) < EPS && Math.abs(s.hb - g.height) < EPS));
+    return { footprint, all, spans, reach };
+  });
+  const clipped = parts.some((p) => p.spans.length > 0);
+  const solids = parts.map(({ footprint, all, spans: own, reach }) => {
     const solid = extrude(footprint);
-    if (spans.length === 0) return solid;
+    if (!clipped) return solid;
+    const spans = own.length > 0 ? own : all;
     const geo = { ax: wall.a.x, ay: wall.a.y, ux: u.x, uy: u.y, nx: n.x, ny: n.y, z0, reach: reach + 1 };
     return spans.reduce((body, span) => {
       const half = topHalfSpace(c, span, { first: span === all[0], last: span === all[all.length - 1] }, geo);
       return c.w.add('IFCBOOLEANCLIPPINGRESULT', [en('DIFFERENCE'), ref(body), ref(half)]);
     }, solid);
   });
+  return { solids, clipped };
 }
-

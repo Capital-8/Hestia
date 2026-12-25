@@ -10,7 +10,7 @@ import type { PropInput } from './ifcProperties.ts';
  *   cobre as famílias da biblioteca MEP e, por último, dá um valor genérico seguro por classe.
  * - `IfcTypeObject`: uma entrada por família + tipo, ligada às ocorrências por `IFCRELDEFINESBYTYPE`; sem tipo IFC para a
  *   classe (mobiliário etc.) nada é escrito.
- * - `Pset_*TypeCommon` no tipo: `Reference` (id da família) e, quando o parâmetro existe, `NominalDiameter` (mm).
+ * - `Pset_*TypeCommon` no tipo (`HasPropertySets`): `Reference` (id da família); o que é nosso vai em `Hestia_Tipo`.
  *
  * Tudo é opcional: classe sem tipo/pset e família sem `PredefinedType` continuam saindo exatamente como antes.
  */
@@ -74,8 +74,11 @@ const PSET_DA_CLASSE: Readonly<Record<string, string>> = {
   IFCJUNCTIONBOX: 'Pset_JunctionBoxTypeCommon',
   IFCPROTECTIVEDEVICE: 'Pset_ProtectiveDeviceTypeCommon',
   IFCELECTRICAPPLIANCE: 'Pset_ElectricApplianceTypeCommon',
-  IFCBUILDINGELEMENTPROXY: 'Pset_BuildingElementProxyTypeCommon',
+  IFCBUILDINGELEMENTPROXY: 'Pset_BuildingElementProxyCommon',
 };
+
+/** Classes cujo `Pset_*TypeCommon` do IFC4 tem `NominalDiameter`; nas demais o diâmetro vai no conjunto `Hestia_`. */
+const DIAMETRO_NO_PADRAO = new Set(['IFCPIPESEGMENT']);
 
 /** `PredefinedType` de `IfcWasteTerminal` (IFC4) pelo papel do ralo/caixa, lido do id da família. */
 function predefinidoDeTerminalDeResiduo(id: string): string | undefined {
@@ -217,16 +220,26 @@ function medida(res: ResolucaoFamilia, nome: string): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
 }
 
-/**
- * Propriedades do `Pset_*TypeCommon`: `Reference` é o id da família (IfcIdentifier); os diâmetros nominais vêm do meio
- * resolvido em milímetros e só entram nas classes em que o IFC4 os define (tubo, conexão de tubo e válvula).
- */
+/** Diâmetro nominal (mm) das classes hidráulicas que o têm, ou `undefined`. */
+function diametroNominal(classe: string, res: ResolucaoFamilia): [string, PropInput] | undefined {
+  if (!['IFCPIPESEGMENT', 'IFCPIPEFITTING', 'IFCVALVE'].includes(classe)) return undefined;
+  const dn = medida(res, 'DN') ?? medida(res, 'DNs') ?? medida(res, 'DNr');
+  return dn === undefined ? undefined : ['NominalDiameter', { ifc: 'IFCPOSITIVELENGTHMEASURE', value: dn }];
+}
+
+/** Propriedades do padrão no tipo: `Reference` é o id da família (IfcIdentifier) e, no tubo, o diâmetro nominal (mm). */
 export function propriedadesComuns(classe: string, familia: Familia, res: ResolucaoFamilia): Array<[string, PropInput]> {
   const props: Array<[string, PropInput]> = [['Reference', familia.id]];
-  if (['IFCPIPESEGMENT', 'IFCPIPEFITTING', 'IFCVALVE'].includes(classe)) {
-    const dn = medida(res, 'DN') ?? medida(res, 'DNs') ?? medida(res, 'DNr');
-    if (dn !== undefined) props.push(['NominalDiameter', { ifc: 'IFCPOSITIVELENGTHMEASURE', value: dn }]);
-  }
+  const dn = diametroNominal(classe, res);
+  if (dn && DIAMETRO_NO_PADRAO.has(classe)) props.push(dn);
+  return props;
+}
+
+/** Propriedades nossas do tipo (fora do padrão), para o conjunto `Hestia_Tipo`. */
+export function propriedadesProprias(classe: string, res: ResolucaoFamilia): Array<[string, PropInput]> {
+  const props: Array<[string, PropInput]> = [];
+  const dn = diametroNominal(classe, res);
+  if (dn && !DIAMETRO_NO_PADRAO.has(classe)) props.push(dn);
   if (classe === 'IFCLIGHTFIXTURE') {
     const fluxo = medida(res, 'fluxoLuminoso');
     const temperatura = medida(res, 'temperaturaCor');

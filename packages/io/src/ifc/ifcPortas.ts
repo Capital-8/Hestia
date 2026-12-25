@@ -13,7 +13,7 @@ import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
  */
 
 /** Nome do property set das portas e dos produtos com ligações (tipo: o que vem da família; instância: as conexões). */
-const PSET_FAMILIA = 'Pset_HestiaFamilia';
+const PSET_FAMILIA = 'Hestia_Familia';
 
 /** Fluxo da ligação → `FlowDirection`: `entrada` recebe o fluxo no corpo (SINK), `saida` entrega (SOURCE). CONFERIR: sentido. */
 const FLUXO_IFC: Record<LigacaoResolvida['fluxo'], string> = {
@@ -23,8 +23,8 @@ const FLUXO_IFC: Record<LigacaoResolvida['fluxo'], string> = {
 };
 
 /**
- * Domínio → `SystemType` (`IfcDistributionSystemEnum`). CONFERIR: nomes do enum de memória (eletroduto e eletrocalha caem em
- * ELECTRICAL; estrutural não tem sistema e sai NOTDEFINED).
+ * Domínio → `SystemType` (`IfcDistributionSystemEnum` do IFC4; eletroduto e eletrocalha caem em ELECTRICAL; estrutural não
+ * tem sistema e sai NOTDEFINED).
  */
 export const SISTEMA_IFC: Record<LigacaoResolvida['dominio'], string> = {
   agua_fria: 'DOMESTICCOLDWATER',
@@ -45,24 +45,24 @@ export const SISTEMA_IFC: Record<LigacaoResolvida['dominio'], string> = {
 };
 
 /**
- * Domínio → `PredefinedType` da porta (`IfcDistributionPortTypeEnum`, IFC4). CONFERIR: nomes do enum; o sistema continua em
- * `SystemType` (`SISTEMA_IFC`), então os dois atributos dizem a mesma coisa em camadas diferentes, como no IFC4.
+ * Domínio → `PredefinedType` da porta (`IfcDistributionPortTypeEnum` do IFC4 só tem cabo, leito de cabo, duto e tubo): é o
+ * MEIO da ligação. O sistema fica em `SystemType` (`SISTEMA_IFC`) e o domínio exato em `Dominio` no `Hestia_Familia`.
  */
 export const PREDEFINIDO_DA_PORTA: Record<LigacaoResolvida['dominio'], string> = {
-  agua_fria: 'WATER',
-  agua_quente: 'WATER',
-  esgoto: 'SEWAGE',
-  ventilacao: 'VENT',
-  pluvial: 'STORMWATER',
-  gas: 'GAS',
-  incendio: 'FIREPROTECTION',
-  eletrica_forca: 'ELECTRICAL',
-  eletrica_dados: 'SIGNAL',
-  eletroduto: 'CONDUIT',
+  agua_fria: 'PIPE',
+  agua_quente: 'PIPE',
+  esgoto: 'PIPE',
+  ventilacao: 'PIPE',
+  pluvial: 'PIPE',
+  gas: 'PIPE',
+  incendio: 'PIPE',
+  eletrica_forca: 'CABLE',
+  eletrica_dados: 'CABLE',
+  eletroduto: 'CABLECARRIER',
   eletrocalha: 'CABLECARRIER',
-  ar_insuflamento: 'SUPPLY',
-  ar_retorno: 'RETURN',
-  refrigerante: 'REFRIGERATION',
+  ar_insuflamento: 'DUCT',
+  ar_retorno: 'DUCT',
+  refrigerante: 'PIPE',
   estrutural: 'NOTDEFINED',
 };
 

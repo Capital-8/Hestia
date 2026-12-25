@@ -292,8 +292,13 @@ describe('IFC: cortina com porta de correr de 4 folhas na célula', () => {
     const geo = ifcGeometryOf(p);
     const { texto } = projectIfcComAvisos(p, TS, 'pt');
     const byId = entitiesById(texto);
+    // O PredefinedType fica no tipo e a ocorrência sai vazia.
+    const vidros = lines(texto, 'IFCRELDEFINESBYTYPE')
+      .map(attrsOf)
+      .filter((r) => byId.get(refId(r[5]!))!.endsWith('.CURTAIN_PANEL.)'))
+      .flatMap((r) => refsIn(r[4]!));
     const exported = lines(texto, 'IFCPLATE')
-      .filter((l) => l.endsWith('.CURTAIN_PANEL.);'))
+      .filter((l) => vidros.includes(refId(l.slice(0, l.indexOf('=')))))
       .map((plate) => tessellatedBox(bodyItems(plate, byId)[0]!, placementOf(plate, byId), byId))
       .sort((a, b) => a.x0 - b.x0 || a.z0 - b.z0);
     const protos = new Map(geo.curtains!.prototypes.map((pr) => [pr.proto, pr] as const));

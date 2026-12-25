@@ -161,7 +161,8 @@ describe('exportIfc: classe por categoria, portas e corpos (ficha E2)', () => {
   it('curva de 90° sai como IFCPIPEFITTING com PredefinedType BEND', () => {
     const text = exportIfc(projetoComFamilias([familiaMep('fam_esgoto_curva90')], instanciaMep('k1', 'fam_esgoto_curva90')), EMPTY, { timestamp: TS });
     expect(count(text, 'IFCPIPEFITTING')).toBe(1);
-    expect(text).toMatch(/=IFCPIPEFITTING\(.*,\.BEND\.\);/);
+    expect(text).toMatch(/=IFCPIPEFITTINGTYPE\(.*,\.BEND\.\);/);
+    expect(text).toMatch(/=IFCPIPEFITTING\(.*,\$\);/);
     expect(count(text, 'IFCDISTRIBUTIONPORT')).toBe(2);
     expect(danglingRefs(text)).toEqual([]);
   });

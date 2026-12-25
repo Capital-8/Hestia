@@ -7,7 +7,7 @@ import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
 import { t } from '../i18n.ts';
 
 /**
- * Vegetação no IFC4: um `IFCGEOGRAPHICELEMENT` (VEGETATION) por planta, tanto as inseridas quanto as geradas pelo
+ * Vegetação no IFC4: um `IFCGEOGRAPHICELEMENT` (`ObjectType` VEGETATION) por planta, tanto as inseridas quanto as geradas pelo
  * pincel, contido no `IFCSITE` como o terreno. O nome é o da espécie e a altura vai na propriedade do envelope (o
  * prisma tem a altura real da planta e o diâmetro real da copa). O GlobalId estável é `planta:<id>`.
  * Propriedades em `Hestia_Vegetacao`.
@@ -42,7 +42,8 @@ export function addVegetacao(c: IfcCtx, site: { id: number; place: number }): vo
       ref(place),
       ref(shape),
       OMIT,
-      en('VEGETATION'),
+      // O IFC4 não tem `VEGETATION` no enum: `USERDEFINED`, com o nome no `ObjectType`.
+      en('USERDEFINED'),
     ]);
     c.products?.set(q.id, product);
     escritos.push(product);

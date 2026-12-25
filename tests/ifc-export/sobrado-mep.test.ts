@@ -121,7 +121,7 @@ describe('IFC do sobrado MEP: arquitetura e redes', () => {
     expect(sistemas.some((l) => l.includes('.ELECTRICAL.'))).toBe(true);
     for (const nome of ['Eletroduto', 'Esgoto', 'Pluvial']) expect(sistemas.some((l) => l.includes(`'${nome}'`)), nome).toBe(true);
     expect(circuitos.map((l) => /,'(C\d)',/.exec(l)?.[1]).sort()).toEqual(['C1', 'C2', 'C3', 'C4']);
-    expect((texto.match(/'Pset_Hestia_Circuito'/g) ?? [])).toHaveLength(4);
+    expect((texto.match(/'Hestia_Circuito'/g) ?? [])).toHaveLength(4);
 
     // A relação de serviços é (RelatingSystem, RelatedBuildings): primeiro o sistema/circuito, depois o edifício.
     const servicos = linhas(texto, 'IFCRELSERVICESBUILDINGS');

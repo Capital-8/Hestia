@@ -151,8 +151,8 @@ function panelPosition(index: number, count: number): string {
 
 /**
  * `IFCWINDOWPANELPROPERTIES` de uma janela: um por folha (B6), com `PanelPosition` da folha e a operação da folha. Janela
- * sem folha ou com uma folha escreve um único painel, como antes. `key` ancora os GlobalIds (`winpanel:<id>` ou
- * `wintypepanel:<tipo>`).
+ * sem folha ou com uma folha escreve um único painel. `key` ancora os GlobalIds (`wintypepanel:<tipo>`). Só o tipo os
+ * usa (`ApplicableToType`): a ocorrência não recebe painel.
  */
 export function windowPanels(c: IfcCtx, t: OpeningType, flipHand: boolean, key: string): number[] {
   const count = t.leaves >= 2 ? t.leaves : 1;
@@ -174,6 +174,17 @@ export function windowPanels(c: IfcCtx, t: OpeningType, flipHand: boolean, key: 
     );
   }
   return ids;
+}
+
+/**
+ * A mão invertida precisa de tipo próprio? A operação é do TIPO no IFC (porta: `OperationType`; janela: painéis do
+ * `HasPropertySets`), então a ocorrência espelhada só usa o tipo comum quando inverter a mão não muda nada.
+ */
+export function precisaDeTipoEspelhado(t: OpeningType, flipHand: boolean): boolean {
+  if (!flipHand) return false;
+  if (t.kind === 'door') return doorOperationOf(t, true).operation !== doorOperationOf(t, false).operation;
+  const folhas = t.leaves >= 2 ? t.leaves : 1;
+  return Array.from({ length: folhas }, (_, i) => i).some((i) => windowLeafOperation(t, true, i) !== windowLeafOperation(t, false, i));
 }
 
 /**
@@ -203,11 +214,11 @@ export function doorGlazingAreaFraction(t: OpeningType, height: number): number 
   return Math.min(1, Math.max(0, (t.glassRatio * leafHeight) / height));
 }
 
-/** Sufixo da chave e do GlobalId do tipo de porta espelhado (mão invertida), à la Lapin: a mão é do tipo no IFC. */
+/** Sufixo da chave e do GlobalId do tipo de porta ou janela espelhado (mão invertida), à la Lapin: a mão é do tipo no IFC. */
 export const MIRRORED_SUFFIX = '#mirrored';
 
 /**
- * Tipo da abertura (`IFCDOORTYPE`/`IFCWINDOWTYPE`), um por tipo do projeto (e um espelhado para a porta de mão invertida): operação e `PredefinedType` da porta, e
+ * Tipo da abertura (`IFCDOORTYPE`/`IFCWINDOWTYPE`), um por tipo do projeto (e um espelhado para a mão invertida): operação e `PredefinedType` da porta, e
  * divisão de painéis da janela. O IFC4 não tem `Operation` no `IFCWINDOWTYPE`; a operação da janela vai nas
  * `IFCWINDOWPANELPROPERTIES` do tipo (`HasPropertySets`), uma por folha, como o formato prevê.
  */
@@ -218,7 +229,7 @@ export function openingTypeEntity(c: IfcCtx, t: OpeningType, mirrored = false): 
   const properties: number[] = [];
   // O tipo espelhado leva um id próprio nos conjuntos filhos, para os GlobalIds não repetirem com os do tipo original.
   const own = mirrored ? { ...t, id: key } : t;
-  if (t.kind === 'window') properties.push(...windowPanels(c, t, false, `wintypepanel:${t.id}`));
+  if (t.kind === 'window') properties.push(...windowPanels(c, t, mirrored, `wintypepanel:${own.id}`));
   // Lining e painéis de porta/janela (`IfcDoorLiningProperties` etc.): conjuntos do tipo, ver `ifcOpeningLining.ts`.
   properties.push(...liningPanelIds(c, own));
   const manufacturer = manufacturerSet(c, own);

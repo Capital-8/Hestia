@@ -2,7 +2,7 @@ import { isGuardaCorpo, normaDe, type GuardaCorpo, type Id, type TipoGuardaCorpo
 import { gid, materialOf, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { faceSetOf, tessellatedShape } from './ifcGeneric.ts';
 import { ifcGuid } from './ifcGuid.ts';
-import { addPropertySet, type PropValue } from './ifcProperties.ts';
+import { addPropertySet, type PropInput, type PropValue } from './ifcProperties.ts';
 import { localPlacement } from './ifcSolids.ts';
 import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
 import type { IfcGeometry, IfcGuardaCorpoGeo, IfcPapelGC, IfcParteGC } from './ifcTypes.ts';
@@ -40,7 +40,7 @@ function parteIfc(p: IfcParteGC): ParteIfc {
     case 'poste':
       return { entity: 'IFCMEMBER', predefined: 'POST' };
     case 'trilho':
-      return { entity: 'IFCMEMBER', predefined: 'RAIL' };
+      return { entity: 'IFCMEMBER', predefined: 'USERDEFINED', objectType: 'RAIL' };
     case 'balaustre':
       return { entity: 'IFCMEMBER', predefined: 'USERDEFINED', objectType: 'BALUSTER' };
     case 'suporte':
@@ -175,8 +175,9 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
   // Altura da instância ou do tipo; Diameter: o do primeiro corrimão de perfil circular.
   const altura = el.altura ?? tipo.altura;
   const circular = tipo.corrimaos.find((r) => r.perfil.forma === 'circular');
-  const common: Array<readonly [string, PropValue]> = [['Reference', tipo.code || tipo.name], ['Height', altura]];
-  if (circular) common.push(['Diameter', circular.perfil.largura]);
+  const comprimento = (value: number): PropInput => ({ ifc: 'IFCPOSITIVELENGTHMEASURE', value });
+  const common: Array<readonly [string, PropInput]> = [['Reference', tipo.code || tipo.name], ['Height', comprimento(altura)]];
+  if (circular) common.push(['Diameter', comprimento(circular.perfil.largura)]);
   addPropertySet(c, `pset:railing:${el.id}:common`, 'Pset_RailingCommon', common, railing);
 
   const norma = normaDe(c.p, tipo);

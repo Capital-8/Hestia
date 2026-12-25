@@ -212,7 +212,8 @@ export function addStructural(c: IfcCtx): void {
       ref(place),
       ref(shape),
       optStr(pile.mark),
-      en(pileKindOf(type)),
+      // Definido no tipo, o `PredefinedType` da ocorrência fica vazio (OJT001).
+      pileKindOf(type) === 'NOTDEFINED' ? en('NOTDEFINED') : OMIT,
       OMIT,
     ]);
     if (c.products) c.products.set(pile.id, id);

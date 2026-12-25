@@ -47,8 +47,11 @@ describe('oitão sob telhado: de ponta a ponta', () => {
   const p = casaComOitao();
   const texto = projectIfc(p, DATA);
 
-  it('as quatro paredes saem com corpo recortado (representação Clipping)', () => {
-    expect((texto.match(/'Body','Clipping'/g) ?? []).length).toBe(4);
+  it('as duas de oitão saem recortadas (Clipping); as de beiral, de topo plano, são extrusão (SweptSolid)', () => {
+    // `Clipping` só admite resultado booleano: rotular uma extrusão simples assim reprova a regra do esquema.
+    expect((texto.match(/'Body','Clipping'/g) ?? []).length).toBe(2);
+    expect((texto.match(/'Body','SweptSolid',\(#\d+\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((texto.match(/IFCEXTRUDEDAREASOLID\([^;]*,3\.205000\);/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(texto).toContain('IFCBOOLEANCLIPPINGRESULT(');
     expect(texto).toContain('IFCPOLYGONALBOUNDEDHALFSPACE(');
   });

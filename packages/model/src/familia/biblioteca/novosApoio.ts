@@ -134,6 +134,7 @@ export interface DadosNova {
   ferragens?: Ferragem[];
   conectores?: Conector[];
   etiqueta?: string;
+  ifc?: Familia['ifc'];
   tipos: Tipo[];
   tipoPadrao: string;
 }
@@ -161,6 +162,7 @@ export function nova(d: DadosNova): Familia {
     aninhados: d.aninhados ?? [],
     ferragens: d.ferragens ?? [],
     conectores: d.conectores ?? conectoresDe(d.etiqueta ?? 'movel'),
+    ...(d.ifc === undefined ? {} : { ifc: d.ifc }),
     tipos: d.tipos,
     tipoPadrao: d.tipoPadrao,
   });

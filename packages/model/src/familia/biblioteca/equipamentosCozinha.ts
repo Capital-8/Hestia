@@ -18,6 +18,7 @@ export const FAMILIA_GELADEIRA: Familia = nova({
   id: 'fam_geladeira',
   nome: 'Geladeira',
   categoria: 'equipamento',
+  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   descricao: 'Geladeira de 1 porta ou duplex de 2 portas (freezer em cima), com grelha inferior e puxadores. Nominal 0,70 × 0,70 × 1,80 m.',
   parametros: [
     comprimento('L', 'Largura', 700, 550, 950),
@@ -49,6 +50,7 @@ export const FAMILIA_FOGAO: Familia = nova({
   id: 'fam_fogao',
   nome: 'Fogão 4 bocas',
   categoria: 'equipamento',
+  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   descricao: 'Fogão de piso de 4 bocas com mesa em inox, porta de forno em vidro, puxador, painel com 5 botões e pés. Nominal 0,50 × 0,60 × 0,88 m.',
   parametros: [
     comprimento('L', 'Largura', 500, 480, 900),
@@ -81,6 +83,7 @@ export const FAMILIA_COOKTOP: Familia = nova({
   id: 'fam_cooktop',
   nome: 'Cooktop',
   categoria: 'equipamento',
+  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   descricao: 'Cooktop de embutir de vidro preto com 2 a 4 bocas e caixa inferior em inox. Nominal 0,58 × 0,51 × 0,06 m.',
   parametros: [
     comprimento('L', 'Largura', 580, 300, 900),
@@ -107,6 +110,7 @@ export const FAMILIA_FORNO_EMBUTIDO: Familia = nova({
   id: 'fam_forno_embutido',
   nome: 'Forno embutido',
   categoria: 'equipamento',
+  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   descricao: 'Forno elétrico de embutir em inox com painel de comandos, porta de vidro preto, puxador e 2 botões. Nominal 0,595 × 0,55 × 0,595 m.',
   parametros: [
     comprimento('L', 'Largura', 595, 560, 600, 5),
@@ -132,6 +136,7 @@ export const FAMILIA_MICROONDAS: Familia = nova({
   id: 'fam_microondas',
   nome: 'Micro-ondas',
   categoria: 'equipamento',
+  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   descricao: 'Micro-ondas de bancada ou de embutir em inox, com porta preta, puxador e painel lateral com botão. Nominal 0,52 × 0,40 × 0,30 m.',
   parametros: [
     comprimento('L', 'Largura', 520, 400, 600),
@@ -159,6 +164,7 @@ function frontal(id: string, nome: string, descricao: string, lavar: boolean): F
     id,
     nome,
     categoria: 'equipamento',
+  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
     descricao,
     parametros: [
       comprimento('L', 'Largura', 600, 450, 700),

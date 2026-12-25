@@ -3,6 +3,7 @@ import { ProjectStore, buildTemplate, makeLevel } from '@hestia/model';
 import { exportIfc } from './ifcExport.ts';
 import { importIfc } from '../ifcImport/index.ts';
 import type { IfcGeometry } from './ifcTypes.ts';
+import { SISTEMA_DE_ORIGEM } from './ifcStep.ts';
 
 /*
  * Plantas de disciplina no IFC (decisão 0060 §8.4, etapa 2.4): `PlanViewsJSON` no Hestia_Project. Ida e volta preserva
@@ -72,7 +73,9 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // Re-medido na junção das melhorias de IFC com o MEP 0.2.9.
     // Re-medido na plataforma de plugins: só o MaterialsJSON ganha `fisico` (propriedades físicas) em cada material; nada mais muda.
     // Re-medido com a extensão nativa pela tabela única (`Hestia_Project` com todos os campos do projeto).
-    expect([texto.length, fnv(texto)]).toEqual([217464, 'f2fe2923']);
+    // O `OriginatingSystem` leva a versão do app: fora da impressão, para ela não mudar a cada versão.
+    const semVersao = texto.replace(`'${SISTEMA_DE_ORIGEM}'`, "'Hestia'");
+    expect([semVersao.length, fnv(semVersao)]).toEqual([217464, 'f2fe2923']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

@@ -60,7 +60,8 @@ function indexOf(f: IfcFile): PsetIndex {
 export function propertiesOf(f: IfcFile, product: StepEntity, type?: StepEntity): IfcProperty[] {
   const index = indexOf(f);
   const defs = [...(index.byObject.get(product.id) ?? [])];
-  if (type) defs.push(...(index.byObject.get(type.id) ?? []));
+  // O tipo traz os conjuntos por relação (arquivos antigos e de outros programas) ou em `HasPropertySets`.
+  if (type) defs.push(...(index.byObject.get(type.id) ?? []), ...f.list(type, 5));
   const byName = new Map<string, { value: Scalar; pset: string }>();
   for (const def of defs) readDefinition(f, def, byName);
   return [...byName.entries()]
