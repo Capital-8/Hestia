@@ -52,7 +52,8 @@ function projetoGrande(): Project {
 }
 
 const sheet = (at = { x: 20, y: 20 }): Sheet => ({
-  id: 'sh1', number: 'A-101', name: 'Plantas', size: 'A3', orientation: 'landscape', margin: 10,
+  // A1: nas duas posições a vista fica longe do carimbo, que senão a reposiciona na hora de desenhar.
+  id: 'sh1', number: 'A-101', name: 'Plantas', size: 'A1', orientation: 'landscape', margin: 10,
   titleBlock: { ...emptyTitleBlock(), project: 'Teste' },
   viewports: [{ id: 'v1', view: { kind: 'plan', levelId: 'lv_0' }, at, size: { w: 270, h: 210 }, scale: 100 }],
 });
