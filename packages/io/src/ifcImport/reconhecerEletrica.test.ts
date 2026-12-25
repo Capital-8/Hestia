@@ -71,7 +71,7 @@ describe('reconhecer — tabela de regras elétricas', () => {
     ['IFCLIGHTFIXTURE', 'Fita LED linear', 'fam_luz_fita_led', 'f1000', 'certa'],
     ['IFCLIGHTFIXTURE', 'Lustre de teto', 'fam_luz_lustre', 'padrao', 'certa'],
     ['IFCLIGHTFIXTURE', 'Bloco autônomo de emergência no teto', 'fam_luminaria_emergencia_embutir', 'padrao', 'certa'],
-    ['IFCLIGHTFIXTURE', 'Ponto genérico de luz 15W', 'fam_luz_plafon', 'padrao', 'duvida'],
+    ['IFCLIGHTFIXTURE', 'Ponto genérico de luz 15W', 'fam_luminaria_ponto_luz_teto', 'dn20', 'certa'],
     ['IFCJUNCTIONBOX', 'Caixa 2x4 + Placa com furo a 2,20m do piso', 'fam_tomada_especifica', 'ar_condicionado', 'duvida'],
   ];
 
@@ -156,7 +156,7 @@ describe('importIfc — reconhecimento de elétrica', () => {
   it('dúvida fica genérica com a sugestão no relatório; luminária sem pista vira plafon em dúvida', () => {
     const extra = [
       ...descricao(1, 600, 'Caixa 2x4 + Placa com furo a 2,20m do piso'),
-      ...descricao(2, 630, 'Ponto genérico de luz 15W'),
+      ...descricao(2, 630, 'Lâmpada sem pista de família 15W'),
     ];
     const texto = ifcBoxes(
       [
@@ -312,7 +312,7 @@ describe('importIfc — reconhecimento de elétrica', () => {
   it('luminária em dúvida guarda as propriedades originais (circuito, comando, quadro, potência, descrição)', () => {
     const extra = [
       "#300=IFCPROPERTYSET('PS300',$,'Pset_Eletrica',$,(#304,#305,#306,#307,#308));",
-      "#304=IFCPROPERTYSINGLEVALUE('Descrição',$,IFCLABEL('Ponto genérico de luz 15W'),$);",
+      "#304=IFCPROPERTYSINGLEVALUE('Descrição',$,IFCLABEL('Lâmpada sem pista de família 15W'),$);",
       "#305=IFCPROPERTYSINGLEVALUE('Circuito',$,IFCLABEL('Circuito_1'),$);",
       "#306=IFCPROPERTYSINGLEVALUE('Comando',$,IFCLABEL('Comando_1'),$);",
       "#307=IFCPROPERTYSINGLEVALUE('Quadro',$,IFCLABEL('QG1'),$);",

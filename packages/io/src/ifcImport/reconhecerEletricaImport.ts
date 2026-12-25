@@ -1,4 +1,4 @@
-import { familiaDaBiblioteca, type Component, type Familia, type Id } from '@hestia/model';
+import { familiaDaBiblioteca, type Component, type Familia, type Id, type IfcProperty } from '@hestia/model';
 import { t } from '../i18n.ts';
 import { bodyFor, levelAt } from './genericImport.ts';
 import type { Body } from './geometry.ts';
@@ -36,6 +36,10 @@ import {
   type EscolhasReconhecimento,
   type GrupoReconhecimento,
 } from './reconhecerEletricaImportComponentes.ts';
+import type { EletricoReconhecido } from './reconhecerEletricaDados.ts';
+import { reconhecerLigacoesEletricas } from './reconhecerEletricaLigacoes.ts';
+import { criarCircuitosEComandos } from './reconhecerEletricaCircuitos.ts';
+import { criarModulosDosQuadros } from './reconhecerEletricaQuadros.ts';
 
 export type { EscolhaReconhecimento, EscolhasReconhecimento, GrupoReconhecimento };
 
@@ -117,7 +121,28 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
 
   const paredes = paredesDoProjeto(ctx.p);
   const grupos = new Map<string, GrupoReconhecimento>();
+  const reconhecidos: EletricoReconhecido[] = [];
   const entidades = [...f.step.entities.values()].sort((a, b) => a.id - b.id);
+  const registrarReconhecido = (
+    e: StepEntity,
+    comp: Component,
+    conduto: boolean,
+    limites: Limites3D | null,
+    seg: SegmentoReta | null,
+    props: IfcProperty[],
+  ): void => {
+    const lim = limites ?? (conduto ? null : limitesDaRepresentacao(ctx.f, e));
+    reconhecidos.push({
+      entidadeId: e.id,
+      componenteId: comp.id,
+      classe: e.type,
+      conduto,
+      limites: lim,
+      segmento: conduto ? seg : null,
+      props,
+      nomeIfc: ctx.f.text(e, 2).trim(),
+    });
+  };
 
   for (const e of entidades) {
     if (!classeReconhecida(ctx, e)) continue;
@@ -188,6 +213,7 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
         const comp = criarComponenteLuz(ctx, e, result, undefined, limites, produto.props);
         ctx.p.elements[comp.id] = comp;
         if (comp.order + 1 > ctx.order) ctx.order = comp.order + 1;
+        registrarReconhecido(e, comp, false, limites, null, produto.props);
         ctx.handled.add(e.id);
         ctx.count('luminarias');
         if (body) ctx.bodies.delete(e.id);
@@ -211,6 +237,7 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
         comp = criarComponenteDispositivo(ctx, e, alvoEscolha.familia, alvoEscolha.typeId, resultEscolha, limites, paredes, produto.props);
       }
       ctx.p.elements[comp.id] = comp;
+      registrarReconhecido(e, comp, ehConduto, limites, seg, produto.props);
       ctx.handled.add(e.id);
       if (ehLuz) {
         if (comp.order + 1 > ctx.order) ctx.order = comp.order + 1;
@@ -228,6 +255,7 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
       const comp = criarComponenteLuz(ctx, e, result, undefined, limites, produto.props);
       ctx.p.elements[comp.id] = comp;
       if (comp.order + 1 > ctx.order) ctx.order = comp.order + 1;
+      registrarReconhecido(e, comp, false, limites, null, produto.props);
       ctx.handled.add(e.id);
       ctx.count('luminarias');
       if (body) ctx.bodies.delete(e.id);
@@ -251,12 +279,23 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
       comp = criarComponenteDispositivo(ctx, e, familia, result.typeId, result, limites, paredes, produto.props);
     }
     ctx.p.elements[comp.id] = comp;
+    registrarReconhecido(e, comp, ehConduto, limites, seg, produto.props);
     ctx.handled.add(e.id);
     ctx.count('eletricos');
     if (body) ctx.bodies.delete(e.id);
     registrarGrupo(grupos, classe, produto.textoPrincipal, comp.id, comp.familyId, comp.typeId, 'certa', result.motivo);
   }
 
+  if (temEletrica) {
+    const ligacoes = reconhecerLigacoesEletricas(ctx, reconhecidos);
+    const circuitos = criarCircuitosEComandos(ctx, reconhecidos);
+    const modulos = criarModulosDosQuadros(ctx, reconhecidos);
+    ctx.report.ligacoesFeitas = ligacoes.feitas;
+    ctx.report.ligacoesAmbiguas = ligacoes.ambiguas;
+    ctx.report.ligacoesSoltas = ligacoes.soltas;
+    ctx.report.circuitosCriados = circuitos.circuitosCriados;
+    ctx.report.modulosCriados = modulos.modulosCriados;
+  }
   if (grupos.size > 0) {
     ctx.report.reconhecimento = [...grupos.values()];
   }

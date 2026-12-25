@@ -95,6 +95,34 @@ const RE_INTERRUPTOR = /interruptor|interruptores|\bswitch\b|\bteclas?\b/;
 const RE_PISO = /\bpiso\b|\bfloor\b|suelo|\bchao\b|\bground\b/;
 const RE_20A = /\b20\s*a\b|\b20a\b/;
 const RE_ESPECIFICO = /\b3p\s*t\b|\b3p\s*\+?\s*t\b|trifasic|trifasico|monofasic|monofasico|motor|carregador|chuveiro|torneira|especifica|especifico|specific/;
+const RE_PONTO_DE_LUZ = /\bponto\b(?:\s+[a-z0-9]+){0,2}\s+de luz\b|\blight point\b|\bpunto de luz\b/;
+const RE_PAREDE = /\bparede\b|\bwall\b|\bpared\b/;
+
+function textoDaPosicao(c: ContextoRegra): string {
+  const valores = [
+    ...(c.porChave.get('posicao') ?? []),
+    ...(c.porChave.get('position') ?? []),
+    ...(c.porChave.get('ubicacion') ?? []),
+  ];
+  return valores.map((v) => normalizarTexto(v)).join(' ');
+}
+
+/** Ponto de luz descrito como ponto de luz no teto/sem posição usa a caixa/ponto de luz de teto; na parede, a família de parede se existir. */
+function familiaPontoLuz(c: ContextoRegra): string | null {
+  const naParede = RE_PAREDE.test(c.texto) || RE_PAREDE.test(textoDaPosicao(c));
+  if (naParede) {
+    for (const id of ['fam_luminaria_ponto_luz_parede', 'fam_ponto_luz_parede']) {
+      if (familiaMemo(id)) return id;
+    }
+    return null;
+  }
+  return familiaMemo('fam_luminaria_ponto_luz_teto') ? 'fam_luminaria_ponto_luz_teto' : null;
+}
+
+function tipoPontoLuz(c: ContextoRegra): string {
+  const f = c.familiaId ? familiaMemo(c.familiaId) : undefined;
+  return f?.tipoPadrao ?? f?.tipos[0]?.id ?? 'dn20';
+}
 
 export const TABELA: readonly RegraReconhecimento[] = [
   // ───────────────────────── luminárias ─────────────────────────
@@ -116,6 +144,7 @@ export const TABELA: readonly RegraReconhecimento[] = [
   { id: 'luz.tipo.pontual', classes: CLASSES_LUZ, algum: [/^pontual$|^hemisferica$|^point$/], familyId: 'fam_luz_pendente', motivo: 'tipo pontual' },
   { id: 'luz.pre.direcional', classes: CLASSES_LUZ, algum: [/^directionsource$/], familyId: 'fam_luz_spot_embutir', motivo: 'fonte direcional declarada' },
   { id: 'luz.pre.seguranca', classes: CLASSES_LUZ, algum: [/^securitylighting$/], familyId: 'fam_luz_arandela', motivo: 'iluminação de segurança declarada' },
+  { id: 'luz.ponto.teto', classes: CLASSES_LUZ, algum: [RE_PONTO_DE_LUZ], familyId: (c) => familiaPontoLuz(c), typeId: (c) => tipoPontoLuz(c), confianca: 'certa', motivo: 'ponto de luz pelo texto' },
   { id: 'luz.sem.pista', classes: CLASSES_LUZ, algum: [/.*/], familyId: 'fam_luz_plafon', confianca: 'duvida', motivo: 'luminária sem pista de família: plafon apenas sugerido' },
 
   // ───────────────────────── eletrodutos, leitos e calhas ─────────────────────────

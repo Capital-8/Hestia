@@ -18,3 +18,4 @@ export {
   type GrupoReconhecimento,
 } from './reconhecerEletricaImport.ts';
 export { aplicarFamiliaAosGenericos } from './reconhecerEletricaAplicar.ts';
+export { reconhecerLigacoesEletricas, TOLERANCIA_LIGACAO_ELETRICA_M } from './reconhecerEletricaLigacoes.ts';
