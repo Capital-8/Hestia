@@ -16,7 +16,7 @@
 - [ ] Adicionei/atualizei testes para o comportamento novo.
 - [ ] Atualizei a documentação quando necessário.
 - [ ] Não incluí credenciais, dados de clientes ou projetos reais.
-- [ ] Li o [CONTRIBUTING.md](../CONTRIBUTING.md) e concordo que a contribuição entra sob a licença MIT.
+- [ ] Li o [CONTRIBUTING.md](../CONTRIBUTING.md) e concordo com as regras da contribuição, inclusive a permissão do item 4.
 
 ## Issue relacionada
 

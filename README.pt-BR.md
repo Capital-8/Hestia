@@ -8,7 +8,7 @@
 Modele uma vez e gere plantas, cortes, elevações, quantitativos, pranchas e renders. No navegador ou no desktop.
 
 [![Versão](https://img.shields.io/github/v/release/engdennylsonsantos-cloud/Hestia?label=vers%C3%A3o&color=b5523a)](https://github.com/engdennylsonsantos-cloud/Hestia/releases/latest)
-[![Licença MIT](https://img.shields.io/github/license/engdennylsonsantos-cloud/Hestia?color=555)](LICENSE)
+[![Licença AGPL-3.0](https://img.shields.io/github/license/engdennylsonsantos-cloud/Hestia?color=555)](LICENSE)
 [![Estrelas](https://img.shields.io/github/stars/engdennylsonsantos-cloud/Hestia?style=flat&color=555)](https://github.com/engdennylsonsantos-cloud/Hestia/stargazers)
 [![Apoie no GitHub Sponsors](https://img.shields.io/badge/apoie-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/engdennylsonsantos-cloud)
 [![Apoie com um café](https://img.shields.io/badge/apoie-Buy%20Me%20a%20Coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/dennylsonsantos)
@@ -142,6 +142,6 @@ npm run check
 
 ## Licença e contribuições
 
-Licença MIT — veja [LICENSE](LICENSE). As regras de contribuição, licenciamento e avisos de terceiros estão em [CONTRIBUTING.md](CONTRIBUTING.md), [LICENSING.md](LICENSING.md) e [NOTICE](NOTICE).
+GNU AGPL v3 ou posterior — veja [LICENSE](LICENSE). O Hestia é gratuito para qualquer uso, inclusive profissional, e os projetos que você cria são seus. O SDK e os exemplos de suplementos são MIT: você escolhe a licença do seu suplemento. As regras de contribuição, licenciamento e avisos de terceiros estão em [CONTRIBUTING.md](CONTRIBUTING.md), [LICENSING.md](LICENSING.md) e [NOTICE](NOTICE).
 
 A `main` recebe mudanças por pull request; execute `npm run check` antes de abrir o PR. Relatos de segurança devem seguir o canal privado descrito em [SECURITY.md](SECURITY.md), e a convivência segue o [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
