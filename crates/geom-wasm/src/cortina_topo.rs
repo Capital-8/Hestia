@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::cortina_pecas::{Geom, PecaMont, PecaMontPoligonal};
-use crate::cortina_perfil::{limpar_sz, simplificar_perfil, top_at, trecho};
+use crate::cortina_perfil::{clip_region_under_profile, limpar_sz, simplificar_perfil, top_at, trecho};
 use crate::cortina_remap::{Escolha, Ident, LinhaFinal};
 use crate::cortina_tipos::*;
 use crate::esquema::{ID_AUSENTE, LIMITE};
@@ -245,3 +245,33 @@ pub fn pecas_de_borda(g: &mut Geom, topo: &[[f64; 2]], removidos_v: &BTreeSet<(u
     }
 }
 
+
+/// O retângulo com encaixe de um painel sob o topo: faixa `[ua, ub]`, cota de baixo, topo e o que se desconta dele.
+pub struct BrutoSobTopo<'a> {
+    pub ua: f64,
+    pub ub: f64,
+    pub za: f64,
+    pub teto: &'a [[f64; 2]],
+    pub off_top: f64,
+}
+
+/// Junta a cada parte visível o contorno bruto dela. Com mais de uma parte, a faixa bruta se divide no meio do vão entre elas. Painel vazio, ou sem
+/// bruto, repete o visível.
+pub fn paineis_sob_topo(partes: Vec<Vec<[f64; 2]>>, bruto: &BrutoSobTopo, vazio: bool) -> Vec<(Vec<[f64; 2]>, Vec<[f64; 2]>)> {
+    let faixas: Vec<(f64, f64)> = partes.iter().map(|p| p.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q[0]), b.max(q[0])))).collect();
+    let n = partes.len();
+    partes
+        .into_iter()
+        .enumerate()
+        .map(|(k, visivel)| {
+            if vazio {
+                return (visivel.clone(), visivel);
+            }
+            let ua = if k == 0 { bruto.ua } else { (faixas[k - 1].1 + faixas[k].0) / 2.0 };
+            let ub = if k + 1 == n { bruto.ub } else { (faixas[k].1 + faixas[k + 1].0) / 2.0 };
+            let largo = clip_region_under_profile(ua, ub, bruto.za, bruto.teto, bruto.off_top).into_iter().find(|p| p.iter().any(|q| q[0] < faixas[k].1) && p.iter().any(|q| q[0] > faixas[k].0));
+            let largo = largo.unwrap_or_else(|| visivel.clone());
+            (visivel, largo)
+        })
+        .collect()
+}

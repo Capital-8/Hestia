@@ -6,7 +6,50 @@ use crate::cortina_perfil::{clip_mullion_top, clip_region_under_profile, perfil_
 use crate::cortina_tipos::*;
 use crate::cortina_topo::encaixar_quebras;
 use crate::esquema::LIMITE;
-use crate::secoes_cortina::{PerfilTopoLinha, SegmentoRemovidoLinha};
+use crate::secoes_cortina::{CelulaSobrescritaLinha, PerfilTopoLinha, SegmentoRemovidoLinha};
+
+pub(crate) type Pol = Vec<[f64; 2]>;
+
+pub(crate) fn lados(p: &Pol) -> impl Iterator<Item = ([f64; 2], [f64; 2])> + '_ {
+    (0..p.len()).map(|k| (p[k], p[(k + 1) % p.len()]))
+}
+
+pub(crate) fn cruz(o: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+}
+
+/// Distância do ponto ao segmento.
+fn distancia(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let n = d[0] * d[0] + d[1] * d[1];
+    let t = if n > 0.0 { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / n).clamp(0.0, 1.0) } else { 0.0 };
+    (p[0] - a[0] - t * d[0]).hypot(p[1] - a[1] - t * d[1])
+}
+
+/// Simples: sem lados não vizinhos que se cruzem ou se encostem, e sem ida e volta sobre o mesmo lado.
+pub(crate) fn simples(p: &Pol) -> bool {
+    let n = p.len();
+    if n < 3 {
+        return false;
+    }
+    for i in 0..n {
+        let (a, b, c) = (p[i], p[(i + 1) % n], p[(i + 2) % n]);
+        if distancia(c, a, b) < 1e-9 || distancia(a, b, c) < 1e-9 {
+            return false;
+        }
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (e, f) = (p[j], p[(j + 1) % n]);
+            let cruza = cruz(a, b, e) * cruz(a, b, f) < 0.0 && cruz(e, f, a) * cruz(e, f, b) < 0.0;
+            if cruza || [distancia(a, e, f), distancia(b, e, f), distancia(e, a, b), distancia(f, a, b)].iter().any(|&d| d < 1e-9) {
+                return false;
+            }
+        }
+    }
+    true
+}
 
 /// Grade U em 2 (linha em 2 m) e travessas em 1 e 2 m, numa cortina de 4 m × 3 m.
 fn espec() -> Espec {
@@ -146,8 +189,8 @@ fn leitura_do_topo_recorta_no_recuo_prolonga_as_pontas_e_limita_a_altura() {
 #[test]
 fn recorte_descarta_sobra_menor_que_2_cm_e_contorno_sem_altura() {
     let topo = [[0.0, 1.0], [2.0, 1.0]];
-    assert!(clip_region_under_profile(0.0, 2.0, 0.981, &topo, 0.0).is_none());
-    assert!(clip_region_under_profile(0.0, 2.0, 0.979, &topo, 0.0).is_some());
+    assert!(clip_region_under_profile(0.0, 2.0, 0.981, &topo, 0.0).is_empty());
+    assert!(clip_region_under_profile(0.0, 2.0, 0.979, &topo, 0.0).len() == 1);
     assert!(clip_mullion_top(0.0, 0.05, 0.025, 2.0, 1.0, None, 2.0).is_none());
     let tri = clip_mullion_top(0.0, 0.05, 0.025, 2.0, 1.5, None, 2.5).expect("triângulo");
     assert_eq!(tri.len(), 3);
@@ -171,7 +214,7 @@ fn montante_de_linha_junto_da_ponta_nao_sai_da_cortina() {
 fn sobra_de_exatamente_2_cm_vale_o_que_a_conta_em_ponto_flutuante_der() {
     // 0,12 - 0,05 - 0,05 fica um fio abaixo de 0,02.
     let topo = [[0.0, 0.12 - 0.05], [2.0, 0.12 - 0.05]];
-    assert!(clip_region_under_profile(0.0, 2.0, 0.05, &topo, 0.0).is_none());
+    assert!(clip_region_under_profile(0.0, 2.0, 0.05, &topo, 0.0).is_empty());
 }
 
 #[test]
@@ -181,4 +224,23 @@ fn painel_sob_topo_mais_baixo_que_a_altura_para_na_face_do_montante() {
     assert!(g.paineis.iter().all(|p| p.s0 > 0.02 && p.s1 < 3.98 && !(p.s0 < 2.0 && p.s1 > 2.0 - 1e-9)), "{:?}", g.paineis);
     let montantes: f64 = g.pecas.iter().map(|p| p.comprimento() * p.m.largura).sum();
     perto(area + montantes, 8.0);
+}
+
+#[test]
+fn topo_que_desce_ate_a_base_separa_a_regiao_em_dois_paineis_simples() {
+    let mut c = cena_simples(&Espec::novo(EixoEfetivo::manual(&[2.0, 3.0, 4.0], ANCORA_INICIO), EixoEfetivo::numero(1)), 6.0, 3.0);
+    for (k, (t, h)) in [(0.0, 2.0), (2.0, 2.0), (3.0, 0.02), (4.0, 2.0), (6.0, 2.0)].into_iter().enumerate() {
+        c.cortina.perfis_topo.insert((k + 1) as u32, PerfilTopoLinha { cortina: 1, ordem: k as u32, t, h });
+    }
+    for linha in 1..4 {
+        c.cortina.segmentos_removidos.insert(linha, SegmentoRemovidoLinha { cortina: 1, eixo: EIXO_U, extra: false, linha, pos_norm: f64::from(linha) / 4.0, n: 4, k: 0, nk: 1, mid: 0.5 });
+    }
+    c.cortina.celulas_sobrescritas.insert(1, CelulaSobrescritaLinha { cortina: 1, i: 0, j: 0, s: 1.0, z: 1.0, nu: 4, nv: 1, painel: P_SOLIDO });
+    let g = geom(&c);
+    assert_eq!(g.paineis_pol.len(), 2);
+    for p in &g.paineis_pol {
+        // Os dois guardam a célula canônica e o painel escolhido pelo usuário.
+        assert_eq!((p.i, p.j, p.p.tipo), (0, 0, P_SOLIDO));
+        assert!(simples(&p.poligono) && simples(&p.poligono_bruto), "{:?} {:?}", p.poligono, p.poligono_bruto);
+    }
 }

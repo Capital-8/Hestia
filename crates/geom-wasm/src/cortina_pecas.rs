@@ -17,7 +17,7 @@ use crate::cortina_grade::{arestas, linhas_do_eixo, IndiceGrades};
 use crate::cortina_juncao::resolver_ponta;
 use crate::cortina_malha::{faixa_plana, faixas_do_vizinho, secao, valor_em, varia, Faixas};
 use crate::cortina_perfil::{area_poligono_sz, area_sob_perfil, clip_mullion_top, clip_region_under_profile, limitar_perfil, perfil_da_cortina, top_at};
-use crate::cortina_topo::{ajustar_sob_topo, encaixar_quebras, fechar_nos, pecas_de_borda, recortar_horizontais, TopoMontante};
+use crate::cortina_topo::{ajustar_sob_topo, encaixar_quebras, fechar_nos, paineis_sob_topo, pecas_de_borda, recortar_horizontais, BrutoSobTopo, TopoMontante};
 use crate::cortina_remap::{fundir, linhas_finais, mapear_celulas, mapear_segmentos, Alvo, CelSob, Escolha, ExtLinha, LinhaFinal, Orfao, SegRemovido, SobLinha};
 use crate::cortina_tipos::*;
 use crate::esquema::{
@@ -887,13 +887,9 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                         }
                         continue;
                     } else {
-                        if let Some(poligono) = clip_region_under_profile(a, b, c0, liq, off_top_reg) {
-                            let poligono_bruto = if painel.kind == PAINEL_VAZIO {
-                                poligono.clone()
-                            } else {
-                                let enc = painel.encaixe;
-                                clip_region_under_profile(a - if lad[0] { enc } else { 0.0 }, b + if lad[1] { enc } else { 0.0 }, c0 - if lad[2] { enc } else { 0.0 }, bru, if lad[3] { (off_top_reg - enc).max(0.0) } else { off_top_reg }).unwrap_or_else(|| poligono.clone())
-                            };
+                        let enc = painel.encaixe;
+                        let bruto = BrutoSobTopo { ua: a - if lad[0] { enc } else { 0.0 }, ub: b + if lad[1] { enc } else { 0.0 }, za: c0 - if lad[2] { enc } else { 0.0 }, teto: bru, off_top: if lad[3] { (off_top_reg - enc).max(0.0) } else { off_top_reg } };
+                        for (poligono, poligono_bruto) in paineis_sob_topo(clip_region_under_profile(a, b, c0, liq, off_top_reg), &bruto, painel.kind == PAINEL_VAZIO) {
                             g.paineis_pol.push(PainelPoligonal { i: reg.canon.0 as u32, j: reg.canon.1 as u32, p: painel, poligono, poligono_bruto });
                         }
                         continue;
@@ -926,22 +922,32 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                 fz1 = y_flat;
             } else {
                 let (liq, bru) = (perfil_liq.as_deref().unwrap_or(snapped), perfil_bru.as_deref().unwrap_or(snapped));
-                let Some(poligono) = clip_region_under_profile(fs0, fs1, fz0, liq, off_top_reg) else {
+                let partes = clip_region_under_profile(fs0, fs1, fz0, liq, off_top_reg);
+                if partes.is_empty() {
                     continue;
+                }
+                let e = painel.encaixe;
+                let bruto = BrutoSobTopo {
+                    ua: fs0 - if lados[0] { e } else { 0.0 },
+                    ub: fs1 + if lados[1] { e } else { 0.0 },
+                    za: fz0 - if lados[2] { e } else { 0.0 },
+                    teto: bru,
+                    off_top: if lados[3] { (off_top_reg - e).max(0.0) } else { off_top_reg },
                 };
-                let poligono_bruto = if painel.kind == PAINEL_VAZIO {
-                    poligono.clone()
-                } else {
-                    let b = painel.encaixe;
-                    let ua_b = fs0 - if lados[0] { b } else { 0.0 };
-                    let ub_b = fs1 + if lados[1] { b } else { 0.0 };
-                    let za_b = fz0 - if lados[2] { b } else { 0.0 };
-                    let off_b = if lados[3] { (off_top_reg - b).max(0.0) } else { off_top_reg };
-                    clip_region_under_profile(ua_b, ub_b, za_b, bru, off_b).unwrap_or_else(|| poligono.clone())
-                };
-                let pp = PainelPoligonal { i: reg.canon.0 as u32, j: reg.canon.1 as u32, p: painel, poligono, poligono_bruto };
-                let (cs0, cs1, cz0, cz1) = pp.caixa_sz();
-                let menor = (cs1 - cs0).min(cz1 - cz0);
+                // Um topo que desce até a base separa a região em painéis distintos; todos levam a célula canônica e o painel da região.
+                let paineis: Vec<PainelPoligonal> = paineis_sob_topo(partes, &bruto, painel.kind == PAINEL_VAZIO)
+                    .into_iter()
+                    .map(|(poligono, poligono_bruto)| PainelPoligonal { i: reg.canon.0 as u32, j: reg.canon.1 as u32, p: painel, poligono, poligono_bruto })
+                    .collect();
+                // O aviso de célula pequena é um só por região: o do menor painel.
+                let (menor, cs0, cs1, cz0, cz1) = paineis
+                    .iter()
+                    .map(|pp| {
+                        let (cs0, cs1, cz0, cz1) = pp.caixa_sz();
+                        ((cs1 - cs0).min(cz1 - cz0), cs0, cs1, cz0, cz1)
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .unwrap_or_default();
                 let mut flags = 0;
                 if menor < min_cell - EPS_CONTAGEM {
                     flags |= CELULA_PEQUENA;
@@ -959,7 +965,7 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                         g.celulas.push(Celula { i: i as u32, j: j as u32, s0: g.us[i], s1: g.us[i + 1], z0: g.vs[j], z1: cel_z1, painel: painel.tipo, flags: flags | adotada | multi, regiao: canonica });
                     }
                 }
-                g.paineis_pol.push(pp);
+                g.paineis_pol.extend(paineis);
                 continue;
             }
         }

@@ -203,15 +203,52 @@ fn poligono(p: Vec<[f64; 2]>) -> Option<Vec<[f64; 2]>> {
     (p.len() >= 3).then_some(p)
 }
 
-/// Parte de um painel de região `[ua, ub]` entre a cota `za` e o topo, descontando `off_top`.
-pub fn clip_region_under_profile(ua: f64, ub: f64, za: f64, snapped: &[[f64; 2]], off_top: f64) -> Option<Vec<[f64; 2]>> {
-    let teto: Vec<[f64; 2]> = trecho(snapped, ua, ub).iter().map(|q| [q[0], q[1] - off_top]).collect();
-    let mut p = recorte_sob(&teto, za, SOBRA_MINIMA)?;
-    // Sob uma reta só, o contorno começa no canto de baixo à esquerda; com quebra no meio, no da direita.
-    if teto.len() > 2 {
-        p.rotate_left(1);
+/// Os trechos seguidos de `teto` que ficam acima de `za`, cada um com as pontas na própria cota. Encostar na cota já separa.
+fn trechos_acima(teto: &[[f64; 2]], za: f64) -> Vec<Vec<[f64; 2]>> {
+    let acima = |q: [f64; 2]| q[1] > za + 1e-9;
+    let cruza = |p: [f64; 2], q: [f64; 2]| {
+        let f = ((za - p[1]) / (q[1] - p[1])).clamp(0.0, 1.0);
+        [p[0] + f * (q[0] - p[0]), za]
+    };
+    let mut out: Vec<Vec<[f64; 2]>> = Vec::new();
+    let mut atual: Vec<[f64; 2]> = teto.first().filter(|&&q| acima(q)).map(|&q| vec![q]).unwrap_or_default();
+    for w in teto.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        match (acima(p), acima(q)) {
+            (true, true) => atual.push(q),
+            (true, false) => {
+                atual.push(cruza(p, q));
+                out.push(std::mem::take(&mut atual));
+            }
+            (false, true) => atual = vec![cruza(p, q), q],
+            (false, false) => {}
+        }
     }
-    poligono(p)
+    if !atual.is_empty() {
+        out.push(atual);
+    }
+    out
+}
+
+/// As partes de um painel de região `[ua, ub]` entre a cota `za` e o topo, descontando `off_top`: uma só, salvo quando o topo desce até a cota no meio
+/// da faixa. Cada parte é um polígono simples; as que não chegam à sobra mínima não entram.
+pub fn clip_region_under_profile(ua: f64, ub: f64, za: f64, snapped: &[[f64; 2]], off_top: f64) -> Vec<Vec<[f64; 2]>> {
+    let teto: Vec<[f64; 2]> = trecho(snapped, ua, ub).iter().map(|q| [q[0], q[1] - off_top]).collect();
+    let mut trechos = trechos_acima(&teto, za);
+    if trechos.len() < 2 {
+        trechos = vec![teto];
+    }
+    trechos
+        .into_iter()
+        .filter_map(|t| {
+            let mut p = recorte_sob(&t, za, SOBRA_MINIMA)?;
+            // Sob uma reta só, o contorno começa no canto de baixo à esquerda; com quebra no meio, no da direita.
+            if t.len() > 2 {
+                p.rotate_left(1);
+            }
+            poligono(p)
+        })
+        .collect()
 }
 
 /// Contorno de um montante vertical entre `z_bot` e o topo: `zl` e `zr` são as alturas nas faces e `bend`, a altura na linha do montante (`u_mid`).
