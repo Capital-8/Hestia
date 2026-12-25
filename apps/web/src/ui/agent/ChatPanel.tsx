@@ -8,7 +8,7 @@ import type { ChatMessage, ChatRole } from '../../chat/types.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { disconnectAgent, useAgentUi } from '../../session/store.ts';
-import { Botao, Janela } from '../kit/index.ts';
+import { Botao, Janela, vars } from '../kit/index.ts';
 import { ChatCritico } from './ChatCritico.tsx';
 import { FluxogramaChat } from './FluxogramaChat.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
@@ -288,7 +288,7 @@ export function ChatPanel(): ReactElement {
 
       <CartaoProposta />
 
-      {temPedidoExterno ? <div ref={definirVaga} className="chat-vaga" style={{ height: alturaCartao }} /> : null}
+      {temPedidoExterno ? <div ref={definirVaga} className="chat-vaga" style={vars({ '--altura-vaga': `${alturaCartao}px` })} /> : null}
 
       <footer className="chat-foot">
         <div className="chat-legenda">{s.undoNotice}</div>

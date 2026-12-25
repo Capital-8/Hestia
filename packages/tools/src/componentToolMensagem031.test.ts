@@ -14,7 +14,7 @@ describe('Componente: mensagem de inserção neutra nos sete idiomas', () => {
     const mensagens: string[] = [];
     const env = { ...ctx.env, say: (m: string) => { mensagens.push(m); } };
     tool('component', env).click(P(1, 2));
-    expect(mensagens.at(-1)).toBe('Inserção: Lâmpada. Clique para inserir outro; Esc sai.');
+    expect(mensagens.at(-1)).toBe('Inserção: Lâmpada. Clique para inserir outro; Esc sai. Lâmpada fora de soquete: apoiada na superfície.');
     expect(mensagens.at(-1)).not.toMatch(/Lâmpada inserido/i);
 
     const proibido = /\b(inserido|inserida|insertado|insertada|inserted|inséré|insérée|inserito|inserita|eingefügt|wstawiony|wstawiona)\b/i;

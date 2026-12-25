@@ -480,12 +480,19 @@
 }
 
 /* Acima de menus e janelas: um pedido de alteração pendente não pode ficar escondido. */
+.chat-vaga {
+  height: var(--altura-vaga, 0px);
+  flex: none;
+}
+
 .chat-flutuante {
   position: fixed;
-  right: 12px;
-  bottom: 40px;
+  left: var(--left, auto);
+  top: var(--top, auto);
+  right: var(--right, 12px);
+  bottom: var(--bottom, 40px);
   z-index: 9600;
-  width: min(340px, calc(100vw - 24px));
+  width: var(--width, min(340px, calc(100vw - 24px)));
   background: var(--sheet);
   border-radius: 8px;
   box-shadow: var(--shadow);
