@@ -131,7 +131,7 @@ export function ViewportLayer({
         height: pxH,
         transform: `translate(${n(sx)}px, ${n(sy)}px) scale(${n(z / base)})`,
         transformOrigin: '0 0',
-        willChange: (!usarEmpilhado || prontoFinal) && pxW * pxH <= MAX_PROMOTED_PX2 ? 'transform' : 'auto',
+        willChange: pxW * pxH <= MAX_PROMOTED_PX2 ? 'transform' : 'auto',
         ...(ocultarAtePronto && !prontoFinal ? { opacity: 0.001 } : {}),
         pointerEvents: 'none',
       }}
