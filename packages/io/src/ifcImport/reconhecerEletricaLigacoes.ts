@@ -6,6 +6,10 @@ import { normalizarTexto } from './reconhecerEletricaRegrasTexto.ts';
 import type { EletricoReconhecido } from './reconhecerEletricaDados.ts';
 import type { Pt3 } from './ifc.ts';
 import type { StepEntity } from './step.ts';
+import {
+  CELL, TOLERANCIA_LIGACAO_ELETRICA_M, chavePonta, distancia, distanciaCaixa, escolherAlvo, escolherPortaAlvo, ordenarPontas,
+  type AlvoCandidato, type CaixaAlvo, type Ponta, type PortaResolvida,
+} from './reconhecerEletricaLigacoesPlano.ts';
 
 /*
  * Ligações da elétrica importada (parte 2): pontas de eletroduto entre si e às caixas, luminárias, tomadas, interruptores e
@@ -14,39 +18,7 @@ import type { StepEntity } from './step.ts';
  * e vencem a geometria: as portas já ligadas por elas não participam da coincidência geométrica.
  */
 
-export const TOLERANCIA_LIGACAO_ELETRICA_M = 0.025;
-const CELL = Math.max(TOLERANCIA_LIGACAO_ELETRICA_M * 4, 0.25);
-
-interface PortaResolvida {
-  id: string;
-  dominio: string;
-  posicao: Pt3;
-  direcao: Pt3;
-}
-
-interface Ponta {
-  compId: Id;
-  portaId: string;
-  dominio: string;
-  pos: Pt3;
-  ligada: boolean;
-  estado: 'livre' | 'ambigua' | 'solta' | 'pendente';
-  alvo: Candidato | null;
-}
-
-interface CaixaAlvo {
-  compId: Id;
-  min: Pt3;
-  max: Pt3;
-  info: EletricoReconhecido;
-}
-
-interface Candidato {
-  tipo: 'ponta' | 'alvo';
-  ponta?: Ponta;
-  caixa?: CaixaAlvo;
-  dist: number;
-}
+export { TOLERANCIA_LIGACAO_ELETRICA_M };
 
 interface SistemaMapa {
   sistemas: NonNullable<Project['sistemasMep']>;
@@ -62,15 +34,8 @@ function adicionarCelula<T>(mapa: Map<string, T[]>, chave: string, valor: T): vo
   else mapa.set(chave, [valor]);
 }
 
-function distancia(a: Pt3, b: Pt3): number {
-  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-}
-
-function distanciaCaixa(p: Pt3, c: CaixaAlvo): number {
-  const dx = Math.max(c.min.x - p.x, 0, p.x - c.max.x);
-  const dy = Math.max(c.min.y - p.y, 0, p.y - c.max.y);
-  const dz = Math.max(c.min.z - p.z, 0, p.z - c.max.z);
-  return Math.hypot(dx, dy, dz);
+function ordenarId(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function portasDoComponente(ctx: Ctx, comp: Component): PortaResolvida[] {
@@ -155,6 +120,16 @@ function inserirCaixa(grade: Map<string, CaixaAlvo[]>, caixa: CaixaAlvo): void {
   }
 }
 
+function portasDoAlvo(ctx: Ctx, caixa: CaixaAlvo, cache: Map<Id, PortaResolvida[]>): PortaResolvida[] {
+  let todas = cache.get(caixa.compId);
+  if (!todas) {
+    const comp = ctx.p.elements[caixa.compId];
+    todas = isComponent(comp) ? portasDoComponente(ctx, comp) : [];
+    cache.set(caixa.compId, todas);
+  }
+  return todas;
+}
+
 function portasAlvoDisponiveis(
   ctx: Ctx,
   caixa: CaixaAlvo,
@@ -163,43 +138,12 @@ function portasAlvoDisponiveis(
 ): PortaResolvida[] {
   const comp = ctx.p.elements[caixa.compId];
   if (!isComponent(comp)) return [];
-  let todas = cache.get(caixa.compId);
-  if (!todas) {
-    todas = portasDoComponente(ctx, comp);
-    cache.set(caixa.compId, todas);
-  }
-  return todas.filter((p) => p.dominio === dominio && comp.ligacoes?.[p.id] === undefined);
-}
-
-function escolherPortaAlvo(caixa: CaixaAlvo, ponta: Ponta, portas: readonly PortaResolvida[]): PortaResolvida | null {
-  if (portas.length === 0) return null;
-  const c = {
-    x: (caixa.min.x + caixa.max.x) / 2,
-    y: (caixa.min.y + caixa.max.y) / 2,
-    z: (caixa.min.z + caixa.max.z) / 2,
-  };
-  let vx = ponta.pos.x - c.x, vy = ponta.pos.y - c.y, vz = ponta.pos.z - c.z;
-  const vl = Math.hypot(vx, vy, vz);
-  if (vl > 1e-9) { vx /= vl; vy /= vl; vz /= vl; }
-  let melhor: PortaResolvida | null = null;
-  let melhorAlinhamento = -Infinity;
-  let melhorDistancia = Infinity;
-  for (const p of portas) {
-    const dl = Math.hypot(p.direcao.x, p.direcao.y, p.direcao.z) || 1;
-    const alinhamento = vl > 1e-9 ? (p.direcao.x * vx + p.direcao.y * vy + p.direcao.z * vz) / dl : 0;
-    const d = distancia(ponta.pos, p.posicao);
-    if (alinhamento > melhorAlinhamento + 0.15 || (Math.abs(alinhamento - melhorAlinhamento) <= 0.15 && d < melhorDistancia)) {
-      melhor = p;
-      melhorAlinhamento = alinhamento;
-      melhorDistancia = d;
-    }
-  }
-  return melhor;
+  return portasDoAlvo(ctx, caixa, cache).filter((p) => p.dominio === dominio && comp.ligacoes?.[p.id] === undefined);
 }
 
 function pontasDosEletrodutos(ctx: Ctx, reconhecidos: readonly EletricoReconhecido[]): Ponta[] {
   const out: Ponta[] = [];
-  for (const info of [...reconhecidos].sort((a, b) => a.entidadeId - b.entidadeId)) {
+  for (const info of reconhecidos) {
     if (!info.conduto || !info.segmento) continue;
     const comp = ctx.p.elements[info.componenteId];
     if (!isComponent(comp)) continue;
@@ -211,7 +155,7 @@ function pontasDosEletrodutos(ctx: Ctx, reconhecidos: readonly EletricoReconheci
       out.push({ compId: comp.id, portaId, dominio, pos, ligada: false, estado: 'livre', alvo: null });
     }
   }
-  return out;
+  return ordenarPontas(out);
 }
 
 function portasDasRelacoes(ctx: Ctx): Map<number, number> {
@@ -268,7 +212,7 @@ function ligarPortasDoArquivo(
   pontas: Ponta[],
   sistemas: SistemaMapa,
 ): number {
-  const relacoes = ctx.f.byType('IFCRELCONNECTSPORTS');
+  const relacoes = [...ctx.f.byType('IFCRELCONNECTSPORTS')].sort((a, b) => ordenarId(ctx.f.text(a, 0), ctx.f.text(b, 0)));
   if (relacoes.length === 0) return 0;
   const portToProduct = portasDasRelacoes(ctx);
   const pontaPorChave = new Map<string, Ponta>();
@@ -296,13 +240,6 @@ function ligarPortasDoArquivo(
   return feitas;
 }
 
-function avisarAmbiguidade(ctx: Ctx, ponta: Ponta): void {
-  ctx.warn(t(ctx.lang, 'io_ifc_warn_ligacao_ambigua', {
-    x: ponta.pos.x.toFixed(2),
-    y: ponta.pos.y.toFixed(2),
-    z: ponta.pos.z.toFixed(2),
-  }));
-}
 
 /** Liga as pontas dos eletrodutos e devolve as contagens para o relatório. */
 export function reconhecerLigacoesEletricas(
@@ -333,98 +270,137 @@ export function reconhecerLigacoesEletricas(
     inserirCaixa(gradeAlvos, { compId: comp.id, min: b.min, max: b.max, info });
   }
   const cachePortas = new Map<Id, PortaResolvida[]>();
-  const candidatasDePonta = (p: Ponta): Candidato[] => {
-    const out: Candidato[] = [];
-    const vistosAlvo = new Set<Id>();
+  const celulasVizinhas = (p: Ponta): string[] => {
     const ix = Math.floor(p.pos.x / CELL), iy = Math.floor(p.pos.y / CELL), iz = Math.floor(p.pos.z / CELL);
+    const out: string[] = [];
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
-        for (let dz = -1; dz <= 1; dz++) {
-          const chave = chaveCelula(ix + dx, iy + dy, iz + dz);
-          const lista = gradePontas.get(chave);
-          if (lista) {
-            for (const outra of lista) {
-              if (outra === p || outra.compId === p.compId || outra.ligada || outra.estado !== 'livre') continue;
-              const compOutra = ctx.p.elements[outra.compId];
-              if (!isComponent(compOutra) || compOutra.ligacoes?.[outra.portaId]) continue;
-              if (outra.dominio !== p.dominio) continue;
-              const d = distancia(p.pos, outra.pos);
-              if (d <= TOLERANCIA_LIGACAO_ELETRICA_M) out.push({ tipo: 'ponta', ponta: outra, dist: d });
-            }
-          }
-          const alvos = gradeAlvos.get(chave);
-          if (!alvos) continue;
-          for (const caixa of alvos) {
-            if (vistosAlvo.has(caixa.compId)) continue;
-            const d = distanciaCaixa(p.pos, caixa);
-            if (d > TOLERANCIA_LIGACAO_ELETRICA_M) continue;
-            const portas = portasAlvoDisponiveis(ctx, caixa, p.dominio, cachePortas);
-            if (portas.length === 0) continue;
-            vistosAlvo.add(caixa.compId);
-            out.push({ tipo: 'alvo', caixa, dist: d });
-          }
-        }
+        for (let dz = -1; dz <= 1; dz++) out.push(chaveCelula(ix + dx, iy + dy, iz + dz));
       }
     }
     return out;
   };
+  const alvosDaPonta = (p: Ponta): AlvoCandidato[] => {
+    const porCaixa = new Map<Id, AlvoCandidato>();
+    for (const chave of celulasVizinhas(p)) {
+      const alvos = gradeAlvos.get(chave);
+      if (!alvos) continue;
+      for (const caixa of alvos) {
+        if (porCaixa.has(caixa.compId)) continue;
+        const d = distanciaCaixa(p.pos, caixa);
+        if (d > TOLERANCIA_LIGACAO_ELETRICA_M) continue;
+        if (!portasDoAlvo(ctx, caixa, cachePortas).some((porta) => porta.dominio === p.dominio)) continue;
+        porCaixa.set(caixa.compId, { caixa, dist: d });
+      }
+    }
+    return [...porCaixa.values()].sort((a, b) => ordenarId(a.caixa.compId, b.caixa.compId));
+  };
+  const vizinhasDaPonta = (p: Ponta): Ponta[] => {
+    const out = new Set<Ponta>();
+    for (const chave of celulasVizinhas(p)) {
+      const lista = gradePontas.get(chave);
+      if (!lista) continue;
+      for (const outra of lista) {
+        if (outra === p || outra.compId === p.compId || outra.ligada || outra.dominio !== p.dominio) continue;
+        const compOutra = ctx.p.elements[outra.compId];
+        if (!isComponent(compOutra) || compOutra.ligacoes?.[outra.portaId]) continue;
+        if (distancia(p.pos, outra.pos) <= TOLERANCIA_LIGACAO_ELETRICA_M) out.add(outra);
+      }
+    }
+    return [...out].sort((a, b) => ordenarId(chavePonta(a), chavePonta(b)));
+  };
 
-  const pendentes: Ponta[] = [];
-  let ambiguas = 0;
-  let soltas = 0;
-  // Fotografia de todas as listas antes de mudar qualquer estado: um ponto ambíguo não pode "sumir" para o vizinho.
-  const listas = new Map<Ponta, Candidato[]>();
-  for (const p of pontas) if (!p.ligada) listas.set(p, candidatasDePonta(p));
+  const alvosPorPonta = new Map<Ponta, AlvoCandidato[]>();
+  const vizinhasPorPonta = new Map<Ponta, Ponta[]>();
   for (const p of pontas) {
     if (p.ligada) continue;
-    const cands = listas.get(p) ?? [];
-    if (cands.length > 1) {
+    alvosPorPonta.set(p, alvosDaPonta(p));
+    vizinhasPorPonta.set(p, vizinhasDaPonta(p));
+  }
+
+  let ambiguas = 0;
+  let soltas = 0;
+  let semPorta = 0;
+  const porAlvo = new Map<Id, { caixa: CaixaAlvo; pontas: Ponta[] }>();
+  const semAlvo: Ponta[] = [];
+  for (const p of pontas) {
+    if (p.ligada) continue;
+    const alvos = alvosPorPonta.get(p) ?? [];
+    if (alvos.length === 0) {
+      semAlvo.push(p);
+      continue;
+    }
+    const caixa = escolherAlvo(alvos);
+    if (!caixa) {
       p.estado = 'ambigua';
       ambiguas++;
-      avisarAmbiguidade(ctx, p);
       continue;
     }
-    if (cands.length === 0) {
-      p.estado = 'solta';
-      soltas++;
-      continue;
-    }
-    p.alvo = cands[0]!;
+    p.alvo = caixa;
     p.estado = 'pendente';
-    pendentes.push(p);
+    const grupo = porAlvo.get(caixa.compId);
+    if (grupo) grupo.pontas.push(p);
+    else porAlvo.set(caixa.compId, { caixa, pontas: [p] });
   }
-  for (const p of pendentes) {
-    if (p.ligada || p.estado !== 'pendente' || !p.alvo) continue;
-    const alvo = p.alvo;
-    if (alvo.tipo === 'ponta') {
-      const q = alvo.ponta!;
-      if (q.ligada || q.estado !== 'pendente' || q.alvo?.tipo !== 'ponta' || q.alvo.ponta !== p) {
-        p.estado = 'solta';
-        soltas++;
-        continue;
-      }
-      if (conectar(ctx, p.compId, p.portaId, q.compId, q.portaId, sistemas)) {
-        p.ligada = true;
-        q.ligada = true;
-        p.estado = 'livre';
-        q.estado = 'livre';
-        feitas++;
-      }
-    } else {
-      const caixa = alvo.caixa!;
-      const comp = ctx.p.elements[caixa.compId];
-      if (!isComponent(comp)) { p.estado = 'solta'; soltas++; continue; }
-      const portas = portasAlvoDisponiveis(ctx, caixa, p.dominio, cachePortas);
-      const porta = escolherPortaAlvo(caixa, p, portas);
-      if (porta && conectar(ctx, p.compId, p.portaId, caixa.compId, porta.id, sistemas)) {
+
+  for (const grupo of [...porAlvo.values()].sort((a, b) => ordenarId(a.caixa.compId, b.caixa.compId))) {
+    for (const p of grupo.pontas) {
+      const portas = portasAlvoDisponiveis(ctx, grupo.caixa, p.dominio, cachePortas);
+      const porta = escolherPortaAlvo(grupo.caixa, p, portas);
+      if (porta && conectar(ctx, p.compId, p.portaId, grupo.caixa.compId, porta.id, sistemas)) {
         p.ligada = true;
         p.estado = 'livre';
         feitas++;
       } else {
         p.estado = 'solta';
         soltas++;
+        if (portas.length === 0) semPorta++;
       }
     }
   }
+
+  const livresSemAlvo = new Set(semAlvo.filter((p) => !p.ligada));
+  const vistos = new Set<Ponta>();
+  for (const inicio of semAlvo) {
+    if (!livresSemAlvo.has(inicio) || vistos.has(inicio)) continue;
+    const componente: Ponta[] = [];
+    const fila = [inicio];
+    vistos.add(inicio);
+    while (fila.length > 0) {
+      const p = fila.pop()!;
+      componente.push(p);
+      for (const q of vizinhasPorPonta.get(p) ?? []) {
+        if (!livresSemAlvo.has(q) || vistos.has(q)) continue;
+        vistos.add(q);
+        fila.push(q);
+      }
+    }
+    componente.sort((a, b) => ordenarId(chavePonta(a), chavePonta(b)));
+    if (componente.length === 2) {
+      const [a, b] = componente as [Ponta, Ponta];
+      if (conectar(ctx, a.compId, a.portaId, b.compId, b.portaId, sistemas)) {
+        a.ligada = true;
+        b.ligada = true;
+        a.estado = 'livre';
+        b.estado = 'livre';
+        feitas++;
+      } else {
+        a.estado = 'solta';
+        b.estado = 'solta';
+        soltas += 2;
+      }
+    } else if (componente.length >= 3) {
+      for (const p of componente) {
+        p.estado = 'ambigua';
+        ambiguas++;
+      }
+    } else {
+      componente[0]!.estado = 'solta';
+      soltas++;
+    }
+  }
+
+  if (ambiguas > 0) ctx.warn(t(ctx.lang, 'io_ifc_warn_ligacao_ambigua', { n: ambiguas }));
+  if (semPorta > 0) ctx.warn(t(ctx.lang, 'io_ifc_warn_ligacao_sem_porta', { n: semPorta }));
   return { feitas, ambiguas, soltas };
 }
