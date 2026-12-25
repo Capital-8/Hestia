@@ -284,3 +284,31 @@ describe('corpo ainda sem suporte', () => {
     expect(report.geometry.IFCREVOLVEDAREASOLID).toBe(2);
   });
 });
+
+describe('detalhe proporcional ao tamanho', () => {
+  it('esfera pequena usa poucas faces, sem perder volume nem sair 2 mm do contorno', () => {
+    const casos: [string, number, number][] = [['e2', 0.02, 80], ['e10', 0.1, 320], ['e40', 0.4, 1280], ['e100', 1, 5120]];
+    const texto = montar('IFC4', 'm', (b, ctx, mundo) => {
+      casos.forEach(([nome, r]) => produto(b, ctx, mundo, nome, [esfera(b, 'm', 0, 0, 0, r).item], 'CSG'));
+    });
+    const { project } = importIfc(texto);
+    for (const [nome, r, faces] of casos) {
+      const g = porNome(project, nome);
+      expect(g.mesh.indices.length / 3, nome).toBe(faces);
+      expect(Math.abs(volume(g) / ((4 / 3) * pi * r ** 3) - 1), nome).toBeLessThan(0.001);
+      for (let i = 0; i + 2 < g.mesh.positions.length; i += 3) {
+        const d = Math.hypot(g.mesh.positions[i]!, g.mesh.positions[i + 1]!, g.mesh.positions[i + 2]!);
+        expect(Math.abs(d - r)).toBeLessThan(0.002);
+      }
+    }
+  });
+
+  it('tubo fino usa 12 lados com o volume exato', () => {
+    const texto = montar('IFC4', 'm', (b, ctx, mundo) => {
+      produto(b, ctx, mundo, 't', [swept(b, 'm', polilinha(b, 'm', [[0, 0, 0], [0, 0, 2]]), 0.0125)], 'AdvancedSweptSolid');
+    });
+    const g = porNome(importIfc(texto).project, 't');
+    expect(g.mesh.indices.length / 3).toBe(12 * 4);
+    expect(Math.abs(volume(g) / (pi * 0.0125 ** 2 * 2) - 1)).toBeLessThan(0.001);
+  });
+});

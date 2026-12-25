@@ -13,6 +13,8 @@ const pushLocal = (out: Body, mat: Mat, a: Pt3, b: Pt3, c: Pt3): void => {
 interface SphereTopology {
   verts: Float64Array;
   faces: Uint32Array;
+  /** Correção do raio para a malha ter o volume da esfera exata, mesmo com poucas faces. */
+  scale: number;
 }
 
 const PHI = (1 + Math.sqrt(5)) / 2;
@@ -33,7 +35,10 @@ const BASE_FACES: number[][] = [
 
 const sphereCache = new Map<number, SphereTopology>();
 
-/** Malha de esfera (icosaedro subdividido): ~1.280 faces no nível 3, volume a 0,86%. */
+/** Faces conforme o tamanho: 80 até 4 cm, 320 até 15 cm, 1.280 até 50 cm, 5.120 acima; contorno sempre a menos de 2 mm. */
+const sphereLevel = (radius: number): number => (radius <= 0.04 ? 1 : radius <= 0.15 ? 2 : radius <= 0.5 ? 3 : 4);
+
+/** Malha de esfera de raio 1 (icosaedro subdividido). */
 function sphereTopology(level: number): SphereTopology {
   const hit = sphereCache.get(level);
   if (hit) return hit;
@@ -93,7 +98,15 @@ function sphereTopology(level: number): SphereTopology {
     flatFaces[i * 3 + 1] = b;
     flatFaces[i * 3 + 2] = c;
   });
-  const topo = { verts: flatVerts, faces: flatFaces };
+  let volume = 0;
+  for (let i = 0; i + 2 < flatFaces.length; i += 3) {
+    const a = verts[flatFaces[i]!]!;
+    const b = verts[flatFaces[i + 1]!]!;
+    const c = verts[flatFaces[i + 2]!]!;
+    volume +=
+      (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
+  }
+  const topo = { verts: flatVerts, faces: flatFaces, scale: Math.cbrt((4 * Math.PI) / 3 / volume) };
   sphereCache.set(level, topo);
   return topo;
 }
@@ -107,16 +120,17 @@ export function readSphere(f: IfcFile, item: StepEntity, mat: Mat, out: Body): v
     return;
   }
   const m = composeMat(mat, position);
-  const topo = sphereTopology(radius <= 0.5 ? 3 : 4);
+  const topo = sphereTopology(sphereLevel(radius));
+  const k = radius * topo.scale;
   const verts = topo.verts;
   const faces = topo.faces;
   for (let i = 0; i + 2 < faces.length; i += 3) {
     const a = faces[i]! * 3;
     const b = faces[i + 1]! * 3;
     const c = faces[i + 2]! * 3;
-    const pa = applyMat(m, pt3(verts[a]! * radius, verts[a + 1]! * radius, verts[a + 2]! * radius));
-    const pb = applyMat(m, pt3(verts[b]! * radius, verts[b + 1]! * radius, verts[b + 2]! * radius));
-    const pc = applyMat(m, pt3(verts[c]! * radius, verts[c + 1]! * radius, verts[c + 2]! * radius));
+    const pa = applyMat(m, pt3(verts[a]! * k, verts[a + 1]! * k, verts[a + 2]! * k));
+    const pb = applyMat(m, pt3(verts[b]! * k, verts[b + 1]! * k, verts[b + 2]! * k));
+    const pc = applyMat(m, pt3(verts[c]! * k, verts[c + 1]! * k, verts[c + 2]! * k));
     out.tris.push(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z, pc.x, pc.y, pc.z);
   }
 }
@@ -158,11 +172,11 @@ function directrixPath(f: IfcFile, item: StepEntity): Pt3[] | null {
   return pts.length >= 2 && pathLength(pts) > 1e-9 ? pts : null;
 }
 
-/** Quantidade de lados do anel: >=32 (volume) e corda <= 0,8 mm no raio externo. */
+/** Quantidade de lados do anel: de 12 a 96, com desvio de até 0,8 mm no raio externo. */
 function ringSides(radius: number): number {
   const tol = 0.0008;
   const byTol = radius > tol ? 2 * Math.acos(1 - tol / radius) : Math.PI;
-  return Math.round(Math.min(96, Math.max(32, Math.ceil((Math.PI * 2) / byTol))));
+  return Math.round(Math.min(96, Math.max(12, Math.ceil((Math.PI * 2) / byTol))));
 }
 
 interface Frame {
@@ -234,15 +248,17 @@ function splitRuns(pts: readonly Pt3[]): Pt3[][] {
 function sweepRun(frames: Frame[], outer: number, inner: number, mat: Mat, out: Body): void {
   const n = ringSides(outer);
   const hollow = inner > 1e-9 && inner < outer;
+  // Raio corrigido para o polígono ter a área do círculo: poucos lados sem perder volume.
+  const scale = Math.sqrt((Math.PI * 2) / n / Math.sin((Math.PI * 2) / n));
   const outerRings = frames.map((fr) => {
     const ring: Pt3[] = [];
-    for (let j = 0; j < n; j++) ring.push(ringPoint(fr, outer, (j * Math.PI * 2) / n));
+    for (let j = 0; j < n; j++) ring.push(ringPoint(fr, outer * scale, (j * Math.PI * 2) / n));
     return ring;
   });
   const innerRings = hollow
     ? frames.map((fr) => {
         const ring: Pt3[] = [];
-        for (let j = 0; j < n; j++) ring.push(ringPoint(fr, inner, (j * Math.PI * 2) / n));
+        for (let j = 0; j < n; j++) ring.push(ringPoint(fr, inner * scale, (j * Math.PI * 2) / n));
         return ring;
       })
     : null;
