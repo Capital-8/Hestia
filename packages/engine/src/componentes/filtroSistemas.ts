@@ -1,4 +1,4 @@
-import { isComponent, type Component, type FiltroSistemasVista, type Id, type Project } from '@hestia/model';
+import { ehFamiliaPreventivoComChamada, isComponent, type Component, type FiltroSistemasVista, type Id, type Project } from '@hestia/model';
 
 /*
  * FILTRO DE SISTEMAS POR VISTA (ficha M60). Funções puras: dizem a que sistemas um componente pertence e como a vista
@@ -14,6 +14,21 @@ export interface EfeitoDoFiltro {
   oculto: boolean;
   tom: 'normal' | 'halftone';
   cor?: string;
+}
+
+/**
+ * Contexto opcional da vista que lê o filtro. Na planta da disciplina preventivo, o equipamento do preventivo com chamada
+ * (`ehFamiliaPreventivoComChamada`) não é escondido pelo filtro do DOMÍNIO: a tubulação e as conexões continuam escondidas,
+ * e as chaves mais específicas (sistema e circuito) e a ocultação do próprio elemento/família continuam valendo. Projetos
+ * antigos com o filtro do domínio gravado passam a mostrar o equipamento sem migração.
+ */
+export interface ContextoDoFiltro {
+  plantaPreventivo?: boolean;
+}
+
+/** Regra única da exceção: na planta preventivo, o equipamento preventivo com chamada ignora o `oculto` do nível domínio. */
+export function ignoraOcultacaoDeDominio(c: Pick<Component, 'familyId'>, contexto?: ContextoDoFiltro): boolean {
+  return contexto?.plantaPreventivo === true && ehFamiliaPreventivoComChamada(c.familyId);
 }
 
 export const EFEITO_NORMAL: Readonly<EfeitoDoFiltro> = { oculto: false, tom: 'normal' };
@@ -76,26 +91,46 @@ const decideVisibilidade = (f: { oculto?: boolean; tom?: string } | undefined): 
  * quando TODAS as chaves dele, no nível que decide, estão ocultas; fica em meio-tom quando alguma está em meio-tom e
  * nenhuma está em "normal" explícito.
  */
-export function efeitoDoFiltro(p: Project, c: Component, filtro: FiltroSistemasVista | undefined): EfeitoDoFiltro {
+export function efeitoDoFiltro(
+  p: Project,
+  c: Component,
+  filtro: FiltroSistemasVista | undefined,
+  contexto?: ContextoDoFiltro,
+): EfeitoDoFiltro {
   if (filtro === undefined) return EFEITO_NORMAL;
   const chaves = sistemaDoComponente(p, c);
-  return efeitoDasChaves(chaves, filtro);
+  return efeitoDasChaves(chaves, filtro, ignoraOcultacaoDeDominio(c, contexto));
 }
 
 /** Mesma regra de `efeitoDoFiltro` a partir das chaves já calculadas (o cache da vista reaproveita). */
-export function efeitoDasChaves(chaves: readonly string[], filtro: FiltroSistemasVista): EfeitoDoFiltro {
+export function efeitoDasChaves(
+  chaves: readonly string[],
+  filtro: FiltroSistemasVista,
+  ignorarOcultoDeDominio = false,
+): EfeitoDoFiltro {
   if (chaves.length === 0) return EFEITO_NORMAL;
+  // Regra de visibilidade efetiva: o `oculto` do domínio não esconde o equipamento preventivo com chamada na planta do
+  // preventivo; o meio-tom, a cor e as chaves de sistema/circuito não mudam.
+  const regraVisivel = (k: string): { oculto?: boolean; tom?: string } | undefined => {
+    const f = filtro[k];
+    if (f === undefined) return undefined;
+    if (ignorarOcultoDeDominio && nivelDaChave(k) === NIVEL_DOMINIO && f.oculto === true) {
+      const { oculto: _oculto, ...semOculto } = f;
+      return semOculto;
+    }
+    return f;
+  };
   // Visibilidade: o nível mais específico em que alguma chave do componente decide.
   let nivelDecisivo = 0;
-  for (const k of chaves) if (decideVisibilidade(filtro[k])) nivelDecisivo = Math.max(nivelDecisivo, nivelDaChave(k));
+  for (const k of chaves) if (decideVisibilidade(regraVisivel(k))) nivelDecisivo = Math.max(nivelDecisivo, nivelDaChave(k));
   let oculto = false;
   let tom: EfeitoDoFiltro['tom'] = 'normal';
   if (nivelDecisivo > 0) {
     const doNivel = chaves.filter((k) => nivelDaChave(k) === nivelDecisivo);
-    oculto = doNivel.every((k) => filtro[k]?.oculto === true);
+    oculto = doNivel.every((k) => regraVisivel(k)?.oculto === true);
     if (!oculto) {
-      const algumMeioTom = doNivel.some((k) => filtro[k]?.oculto !== true && filtro[k]?.tom === 'halftone');
-      const algumNormalForcado = doNivel.some((k) => filtro[k]?.oculto !== true && filtro[k]?.tom === 'normal');
+      const algumMeioTom = doNivel.some((k) => regraVisivel(k)?.oculto !== true && regraVisivel(k)?.tom === 'halftone');
+      const algumNormalForcado = doNivel.some((k) => regraVisivel(k)?.oculto !== true && regraVisivel(k)?.tom === 'normal');
       tom = algumMeioTom && !algumNormalForcado ? 'halftone' : 'normal';
     }
   }
@@ -125,17 +160,24 @@ const SEM_EFEITOS: EfeitosDaVista = { ocultos: new Set(), meioTom: new Set(), co
 
 const filtroVazio = (f: FiltroSistemasVista | undefined): f is undefined => f === undefined || Object.keys(f).length === 0;
 
-/** Cache por projeto e por filtro: o cálculo roda uma vez por render, não por consulta. */
+/** Cache por projeto e por filtro (separado para planta preventivo e demais vistas): uma vez por render, não por consulta. */
 const CACHE = new WeakMap<Project, WeakMap<FiltroSistemasVista, EfeitosDaVista>>();
+const CACHE_PREVENTIVO = new WeakMap<Project, WeakMap<FiltroSistemasVista, EfeitosDaVista>>();
 
 /**
  * Efeitos do filtro sobre todos os componentes do projeto. Sem filtro devolve o conjunto vazio compartilhado (custo zero
- * para quem não usa). Só componentes entram: outros elementos nunca têm sistema.
+ * para quem não usa). Só componentes entram: outros elementos nunca têm sistema. `contexto.plantaPreventivo` aplica a
+ * regra única do equipamento preventivo com chamada (ignora o oculto do DOMÍNIO; sistema/circuito continuam valendo).
  */
-export function efeitosDoFiltro(p: Project, filtro: FiltroSistemasVista | undefined): EfeitosDaVista {
+export function efeitosDoFiltro(
+  p: Project,
+  filtro: FiltroSistemasVista | undefined,
+  contexto?: ContextoDoFiltro,
+): EfeitosDaVista {
   if (filtroVazio(filtro)) return SEM_EFEITOS;
-  let porFiltro = CACHE.get(p);
-  if (!porFiltro) CACHE.set(p, (porFiltro = new WeakMap()));
+  const cache = contexto?.plantaPreventivo === true ? CACHE_PREVENTIVO : CACHE;
+  let porFiltro = cache.get(p);
+  if (!porFiltro) cache.set(p, (porFiltro = new WeakMap()));
   const guardado = porFiltro.get(filtro);
   if (guardado) return guardado;
   const ocultos = new Set<Id>();
@@ -143,7 +185,7 @@ export function efeitosDoFiltro(p: Project, filtro: FiltroSistemasVista | undefi
   const cores = new Map<Id, string>();
   for (const e of Object.values(p.elements)) {
     if (!isComponent(e)) continue;
-    const ef = efeitoDoFiltro(p, e, filtro);
+    const ef = efeitoDoFiltro(p, e, filtro, contexto);
     if (ef.oculto) ocultos.add(e.id);
     else if (ef.tom === 'halftone') meioTom.add(e.id);
     if (ef.cor !== undefined && !ef.oculto) cores.set(e.id, ef.cor);
