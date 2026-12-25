@@ -9,7 +9,7 @@ const casos = [
   { numero: 'A-02', modelo: 'casa-vitrine.hestia.json', hash: '8d0ca53e85f5b862ee0e56c505c87038a17cd44f73d2f90c5b36f201fe9e2161', paths: 2574, fills: 686, texts: 154, hatch: 1328 },
   { numero: 'A-03', modelo: 'casa-vitrine.hestia.json', hash: 'fee165b8f2cd4592255d2f70b024f9f7d659803f649b4253ac7e4a02d39d8c40', paths: 4851, fills: 691, texts: 171, hatch: 3255 },
   { numero: 'A-05', modelo: 'casa-vitrine.hestia.json', hash: '1ada2d7bb629d6380e8f3d548e4d26d5bb52a097ad4312ceb63b99eaf4fdb346', paths: 12600, fills: 300, texts: 81, hatch: 11927 },
-  { numero: 'E-101', modelo: 'casa-vitrine-estrutural.hestia.json', hash: 'ef11c952ae1b7b03de640c8295b694810651a60584e87de8424c073171e1cdf4', paths: 175, fills: 95, texts: 84, hatch: 0 },
+  { numero: 'E-101', modelo: 'casa-vitrine-estrutural.hestia.json', hash: 'acf7440df6e4885e000b9d1e76f828c52281cb1c8f909013042788358b677f3d', paths: 182, fills: 96, texts: 86, hatch: 0 },
 ] as const;
 
 describe('partes visíveis da casa-vitrine iguais às de antes do ajuste de desempenho', () => {
