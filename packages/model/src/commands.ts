@@ -142,7 +142,7 @@ import type { FilledRegionType } from './filledRegionTypes.ts';
 import { applyRemoveFilledRegionType, applyUpsertFilledRegionType } from './filledRegionCommands.ts';
 
 import { newId } from './ids.ts';
-import { coletarPecasDependentes, marcarRelacoesMudaram, obterIndiceElementos, preservaRelacoes } from './indiceElementosComando.ts';
+import { coletarPecasDependentes, marcarRascunhoUsado, marcarRelacoesMudaram, obterIndiceElementos, preservaRelacoes } from './indiceElementosComando.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
 import { applySheetCommand, dropOrphanViewports, type SheetCommand } from './sheetCommands.ts';
 import { applyPluginDataCommand, prunePluginElementData, type PluginDataCommand } from './pluginData.ts';
@@ -724,23 +724,16 @@ const COMANDOS_DE_GEOMETRIA = new Set<Command['type']>([
  */
 export function applyCommand(p: Project, c: Command, lang: Lang = 'pt'): void {
   // Resíduo de junção: só o comando externo (um lote conta como um) limpa, depois de todos os filhos moverem as pontas.
-  if (profundidadeComando === 0 && movesWallEnds(c)) {
-    const antes = snapshotEnds(p, c);
-    profundidadeComando++;
-    try {
-      applyCommandCortinas(p, c, lang);
-    } finally {
-      profundidadeComando--;
-    }
-    clearJoinResidue(p, antes);
-    return;
-  }
+  const antes = profundidadeComando === 0 && movesWallEnds(c) ? snapshotEnds(p, c) : null;
   profundidadeComando++;
   try {
     applyCommandCortinas(p, c, lang);
   } finally {
     profundidadeComando--;
   }
+  if (antes) clearJoinResidue(p, antes);
+  // O próximo comando do mesmo rascunho (lote, transação) já não pode ler os valores de antes deste.
+  marcarRascunhoUsado(p);
 }
 
 let profundidadeComando = 0;
@@ -808,7 +801,11 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
     const temPeca = idx.pecasHospedadas.length > 0;
     const temCortina = idx.cortinasEmbutidas.length > 0;
     applyCommandBase(p, c, lang);
-    if (temCortina) sincronizarCortinasEmbutidas(p);
+    if (temCortina) {
+      sincronizarCortinasEmbutidas(p);
+      // A sincronização moveu paredes fora de `ids`: o resíduo de junção tem de ler as posições novas.
+      marcarRascunhoUsado(p);
+    }
     if (temPeca) {
       const dep = coletarPecasDependentes(p, c.ids);
       if (dep.size > c.ids.length || c.ids.some((id) => {

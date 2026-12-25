@@ -93,15 +93,19 @@ export function clearJoinResidue(p: Project, before: EndsSnapshot): void {
   const tol = p.settings.joinTolerance;
   const movedIds = new Set<Id>();
   const moved: Wall[] = [];
+  // As paredes alvo do comando valem como estão agora, mesmo as que não saíram do lugar (tipo ou altura podem ter mudado).
+  const movedMap = new Map<Id, Wall>();
   for (const [id, old] of before) {
     const w = p.elements[id];
-    if (isWall(w) && (dist(w.a, old.a) > 1e-9 || dist(w.b, old.b) > 1e-9)) {
+    if (!isWall(w)) continue;
+    const atual = { ...w, a: { ...w.a }, b: { ...w.b } };
+    movedMap.set(id, atual);
+    if (dist(w.a, old.a) > 1e-9 || dist(w.b, old.b) > 1e-9) {
       movedIds.add(id);
-      moved.push({ ...w, a: { ...w.a }, b: { ...w.b } });
+      moved.push(atual);
     }
   }
   if (moved.length === 0) return;
-  const movedMap = new Map(moved.map((w) => [w.id, w]));
   const orig = lerOriginalElements(p);
   const idx = obterIndiceElementos(p);
   // Níveis que podem ter paredes sobrepondo a faixa vertical das paredes movidas.
