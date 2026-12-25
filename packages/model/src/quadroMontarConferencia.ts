@@ -12,6 +12,7 @@ import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade, secaoSomada
 import { pontosAlimentados } from './quadroMontarAlimentacao.ts';
 import { ehEloDePente, problemasDosPentes } from './quadroMontarPente.ts';
 import { problemasDeProtecao } from './quadroMontarProtecao.ts';
+import { avaliarCargaDoDrNoQuadro } from './quadroMontagemAuto.ts';
 import { correnteDaConexaoQuadro, pontosDeConexaoDoQuadro, secaoMaximaDoBorne, secaoSugeridaPorCorrenteA } from './quadroLigacoes.ts';
 import { polosDoCircuitoNaChegada } from './quadroMontarArranjo.ts';
 
@@ -68,6 +69,13 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
     for (const id of [dr.circuitoId, ...(dr.circuitosIds ?? [])]) if (id) protegidoPorDr.add(id);
     if (!dr.circuitoId && (dr.circuitosIds ?? []).length === 0) out.push({ codigo: 'dr_sem_circuitos', severidade: 'aviso', moduloId: dr.id });
     else if (!barramentosDoQuadro(c).some((b) => b.funcao === 'neutro' && b.origemDrId === dr.id)) out.push({ codigo: 'dr_sem_barra', severidade: 'aviso', moduloId: dr.id, dados: { nome: nomeDe(dr), tipo: dr.tipo } });
+    const cargaDr = avaliarCargaDoDrNoQuadro(p, c, dr);
+    if (cargaDr && dr.corrente < cargaDr.necessariaA - 1e-9) {
+      out.push({
+        codigo: 'dr_abaixo_carga', severidade: 'aviso', moduloId: dr.id,
+        dados: { nome: nomeDe(dr), corrente: dr.corrente, carga: Math.round(cargaDr.necessariaA * 10) / 10 },
+      });
+    }
   }
   const semDr = circuitos.filter((x) => x.tipo.startsWith('tomadas') && !protegidoPorDr.has(x.id));
   if (semDr.length > 0) out.push({ codigo: 'sem_dr', severidade: 'aviso', circuitoId: semDr[0]!.id, dados: { nomes: semDr.map((x) => x.nome).join(', ') } });

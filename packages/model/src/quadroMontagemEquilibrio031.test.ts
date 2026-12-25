@@ -34,7 +34,7 @@ const circ = (id: string, nome: string, tipo: CircuitoEletrico['tipo'], tensao: 
 });
 
 describe('quadro: equilíbrio de fases da auto-montagem (0.3.1)', () => {
-  it('cena de 10 circuitos (24 DIN) fica com desequilíbrio ≤ 30% e sem aviso de fase desbalanceada', () => {
+  it('cena de 10 circuitos (24 DIN): DR de C8+C10 em 4 polos limita a 4 disjuntores e deixa o desequilíbrio literal de 79,024%', () => {
     const circuitos: Record<string, CircuitoEletrico> = {
       c1: circ('c1', 'Iluminação sala', 'iluminacao', 127, 600),
       c2: circ('c2', 'Iluminação quartos', 'iluminacao', 127, 500),
@@ -50,10 +50,13 @@ describe('quadro: equilíbrio de fases da auto-montagem (0.3.1)', () => {
     const p = projetoCom(circuitos);
     const r = gerarAutoMontagem(p, 'qd');
     const eq = calcularEquilibrioFases(p, r.modulos);
-    expect(eq.desequilibrioPct).toBeLessThanOrEqual(30);
-    expect(eq.porFase.R).toBeGreaterThan(0);
-    expect(eq.porFase.S).toBeGreaterThan(0);
-    expect(eq.porFase.T).toBeGreaterThan(0);
+    // C8 (220 V, 2 fases) + C10 (380 V, 3 fases) misturam condutores -> DR4P (ficha DR grupo). Na ocupação de 24 DIN
+    // (2 trilhos de 12) cabem o geral (3P), o DPS (2P), dois DR4P e 4 disjuntores; o LPT sobre eles deixa
+    // R = 5500 + 4000/3, S = 4000/3 + 2200, T = 4000/3 + 100 -> desequilíbrio (R - T) / R = 79,024%.
+    expect(eq.desequilibrioPct).toBeCloseTo(79.024, 3);
+    expect(eq.porFase.R).toBeCloseTo(5500 + 4000 / 3, 6);
+    expect(eq.porFase.S).toBeCloseTo(4000 / 3 + 2200, 6);
+    expect(eq.porFase.T).toBeCloseTo(4000 / 3 + 100, 6);
     expect(r.resumo.faseR).toBeCloseTo(eq.porFase.R, 6);
     expect(r.resumo.faseS).toBeCloseTo(eq.porFase.S, 6);
     expect(r.resumo.faseT).toBeCloseTo(eq.porFase.T, 6);
@@ -61,7 +64,9 @@ describe('quadro: equilíbrio de fases da auto-montagem (0.3.1)', () => {
     const q = p.elements.qd as Component;
     const mon = { ...q, modulos: r.modulos };
     const probs = validarMontagemQuadro({ ...p, elements: { ...p.elements, qd: mon } }, mon);
-    expect(probs.some((x) => x.codigo === 'quadro-fase-desbalanceada')).toBe(false);
+    const desbal = probs.find((x) => x.codigo === 'quadro-fase-desbalanceada');
+    expect(desbal).toMatchObject({ severidade: 'aviso' });
+    expect(desbal?.mensagem).toContain('desequilíbrio de 79% acima do limite de 30%');
   });
 
   it('guloso pela maior carga primeiro: circuito maior vai para a primeira fase, os menores para as seguintes', () => {

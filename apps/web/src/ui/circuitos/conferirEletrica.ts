@@ -66,6 +66,10 @@ const textos = (codigo: string, lang: Lang, valor?: number, limite?: number): { 
       return { gravidade: 'info', texto: texto('m58_ponto_potencia_zero') };
     case 'luminaria_sem_comando':
       return { gravidade: 'aviso', texto: texto('m58_luminaria_sem_comando') };
+    case 'dr_abaixo_carga': {
+      const fmt = (v: number): string => fmtNum(v, Math.abs(v - Math.round(v)) < 1e-9 ? 0 : 1, lang);
+      return { gravidade: 'aviso', texto: traduzir(lang, 'm58_dr_abaixo_carga', { valor: fmt(valor ?? 0), limite: fmt(limite ?? 0) }) };
+    }
     default:
       return null;
   }

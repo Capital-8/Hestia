@@ -1,11 +1,12 @@
-import { consultarCircuitos, isComponent, validarCircuitos, type Component, type Id, type Project } from '@hestia/model';
+import { avaliarCargaDoDrNoQuadro, consultarCircuitos, isComponent, validarCircuitos, type Component, type Id, type Project } from '@hestia/model';
 import type { Diagnostico } from '../componentes/diagnosticoRede.ts';
 import { comprimentoDoCircuito } from './comprimentoCircuito.ts';
 
 /*
  * Diagnóstico ELÉTRICO (ficha C5), parte de `diagnosticarRede`: circuito sem quadro, ponto sem caminho de eletroduto até o quadro,
- * caixa/dispositivo sem eletroduto, quadro com mais circuitos que posições e ponto com potência zero. Só TRAÇADO: o programa não
- * dimensiona (sem corrente, seção, disjuntor nem queda de tensão). Só códigos e números (sem texto); a interface traduz.
+ * caixa/dispositivo sem eletroduto, quadro com mais circuitos que posições, ponto com potência zero e DR montado abaixo da carga
+ * dos seus circuitos (só aviso). Sem dimensionamento de condutor/disjuntor (exceto essa conferência do DR já montado). Só códigos
+ * e números (sem texto); a interface traduz.
  */
 
 /** Dispositivo/caixa elétrica que declara entrada de eletroduto (caixas, tomadas, interruptores, luminárias, quadros). */
@@ -40,6 +41,17 @@ export function diagnosticarEletrica(p: Project): Diagnostico[] {
       for (const id of comprimentoDoCircuito(p, c).semCaminho) aqui('ponto_sem_eletroduto', id);
     }
     for (const pt of c.pontos) if (pt.va === 0) aqui('ponto_potencia_zero', pt.componenteId);
+  }
+  // Diferencial montado abaixo da carga dos circuitos: só avisa, sem trocar a peça nem bloquear a montagem.
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || !Array.isArray(e.modulos)) continue;
+    for (const dr of e.modulos) {
+      if (dr.tipo !== 'DR2P' && dr.tipo !== 'DR4P') continue;
+      const aval = avaliarCargaDoDrNoQuadro(p, e, dr);
+      if (aval && dr.corrente < aval.necessariaA - 1e-9) {
+        out.push({ codigo: 'dr_abaixo_carga', elementId: e.id, valor: dr.corrente, limite: Math.round(aval.necessariaA * 10) / 10 });
+      }
+    }
   }
   return out;
 }

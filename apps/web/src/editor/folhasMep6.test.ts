@@ -398,7 +398,7 @@ describe('item 6: geral automático limitado pelo alimentador, seção sem campo
     expect(capacidadeDaSecaoA(50)).toBe(119);
   });
 
-  it('DR automático: três circuitos de 25 A geram DR de 80 A, nunca menor que a soma dos circuitos nem que o disjuntor que protege', () => {
+  it('DR automático: três circuitos de 5000 VA em 220 V (25 A cada) pedem DR de 50 A; nunca menor que a carga da fase nem que o maior disjuntor', () => {
     const fam = (id: string): Familia => {
       const f = BIBLIOTECA_MEP.find((x) => x.id === id) ?? familiaDaBiblioteca(id);
       if (!f) throw new Error(`família ausente: ${id}`);
@@ -423,23 +423,21 @@ describe('item 6: geral automático limitado pelo alimentador, seção sem campo
     const disjuntores = r.modulos.filter((m) => m.circuitoId !== undefined && m.tipo !== 'DR2P' && m.tipo !== 'DR4P');
     expect(disjuntores.map((m) => m.corrente)).toEqual([25, 25, 25]);
     const drs = r.modulos.filter((m) => m.tipo === 'DR2P' || m.tipo === 'DR4P');
-    expect(drs.length).toBeGreaterThanOrEqual(1);
+    expect(drs).toHaveLength(1);
     for (const dr of drs) {
       const ids = [...new Set([dr.circuitoId, ...(dr.circuitosIds ?? [])].filter((x): x is string => x !== undefined))];
-      const soma = ids.reduce((soma, id) => soma + (disjuntores.find((d) => d.circuitoId === id)?.corrente ?? 0), 0);
       const maior = Math.max(0, ...ids.map((id) => disjuntores.find((d) => d.circuitoId === id)?.corrente ?? 0));
-      expect(dr.corrente).toBeGreaterThanOrEqual(soma);
+      // Fases R, S e T (pares R-S, S-T e T-R): cada fase recebe 2 × 5000/220 = 45,45 A -> próximo DR comercial 50 A.
+      expect(ids).toHaveLength(3);
+      expect(dr.corrente).toBeGreaterThanOrEqual(2 * (5000 / 220) - 1e-9);
       expect(dr.corrente).toBeGreaterThanOrEqual(maior);
-      if (ids.length === 3 && soma === 75) expect(dr.corrente).toBe(80);
+      expect(dr.corrente).toBe(50);
     }
-    // No modelo real (QD2), o DR também fica acima da soma dos circuitos que protege.
+    // No modelo real (QD2), os DRs também saem da carga por fase/neutro: C11–C14 = 40 A, C15–C19 = 63 A e C19 = 25 A.
     const base = carregar(MODELO_ELET);
     const autoQd2 = gerarAutoMontagem(base, 'cm_b5f0c6115');
-    const disjQd2 = autoQd2.modulos.filter((m) => m.circuitoId !== undefined && m.tipo !== 'DR2P' && m.tipo !== 'DR4P');
-    for (const dr of autoQd2.modulos.filter((m) => m.tipo === 'DR2P' || m.tipo === 'DR4P')) {
-      const ids = [...new Set([dr.circuitoId, ...(dr.circuitosIds ?? [])].filter((x): x is string => x !== undefined))];
-      const soma = ids.reduce((soma, id) => soma + (disjQd2.find((d) => d.circuitoId === id)?.corrente ?? 0), 0);
-      expect(dr.corrente).toBeGreaterThanOrEqual(soma);
-    }
+    const drQd2 = autoQd2.modulos.filter((m) => m.tipo === 'DR2P' || m.tipo === 'DR4P');
+    expect(drQd2.map((dr) => dr.circuitoId)).toEqual(['cir11', 'cir15', 'cir19']);
+    expect(drQd2.map((dr) => dr.corrente)).toEqual([40, 63, 25]);
   }, 120_000);
 });
