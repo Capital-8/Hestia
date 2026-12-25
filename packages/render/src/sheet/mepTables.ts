@@ -565,7 +565,7 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
   const x1 = vp.at.x + vp.size.w - PAD_MM;
   const yTop = vp.at.y + vp.size.h - PAD_MM;
   const yBottom = vp.at.y + PAD_MM;
-  out.texts.push(texto({ x: x0 + FOLGA_MOLDURA_MM, y: yTop - 3.2 }, conteudo.titulo, TITLE_MM));
+  out.texts.push(texto({ x: x0 + 1, y: yTop - 3.2 }, conteudo.titulo, TITLE_MM));
   const headY = yTop - TITLE_H_MM - 2;
   const bodyTop = headY - HEAD_H_MM;
   const bodyBottom = yBottom + NOTE_H_MM;
@@ -788,6 +788,7 @@ export function mepSheetTemLinhas(p: Project, view: SheetViewSource, lang: Lang 
     return Object.values(p.circuitosEletricos ?? {}).some((c) => (quadroId === null ? true : c.quadroId === quadroId));
   }
   if (view.kind === 'preventivoNotes') return notasGeraisPreventivo(p, lang).length > 0;
+  if (view.kind === 'mepTable' && view.table === 'fiacao') return tamanhoDaTabelaDeFiacao(p, view, lang) !== null;
   const conteudo = conteudoTabela(p, view, lang);
   return conteudo !== null && conteudo.linhas.length > 0;
 }

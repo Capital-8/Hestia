@@ -191,8 +191,9 @@ describe('item 1: ocupação, centralização, escala e junção em todas as fol
       const vista = v.view;
       return vista.kind === 'plan' && p.planViews?.find((pv) => pv.id === vista.planId)?.discipline === 'eletrico';
     }));
-    expect(elPlanos.map((s) => s.size)).toEqual(['A2', 'A3']);
-    expect(elPlanos.every((s) => s.viewports.some((v) => v.scale === 100))).toBe(true);
+    // Planta elétrica em 1:50, com a tabela de fiação na folha.
+    expect(elPlanos.map((s) => s.size)).toEqual(['A1', 'A1']);
+    expect(elPlanos.every((s) => s.viewports.some((v) => v.view.kind === 'plan' && v.scale === 50))).toBe(true);
     const nomes = folhas.map((s) => s.name);
     expect(new Set(nomes).size).toBe(nomes.length);
     expect(nomes.some((n) => /^Preventivo de incêndio — Térreo$/.test(n))).toBe(false);
@@ -382,7 +383,8 @@ describe('item 6: geral automático limitado pelo alimentador, seção sem campo
     aplicarAutoMontagem(store, qdId);
     const novo = store.project.elements[qdId] as Component;
     const geral = novo.modulos![0]!;
-    expect(geral.tipo).toBe('CAIXA_MOLDADA');
+    // 80 A existe como disjuntor modular: não precisa de caixa moldada.
+    expect(geral.tipo).toBe('GERAL');
     expect(geral.corrente).toBeGreaterThanOrEqual(63.6);
     expect(geral.corrente).toBeLessThanOrEqual(119);
     expect(geral.corrente).not.toBe(200);

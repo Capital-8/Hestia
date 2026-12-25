@@ -315,7 +315,14 @@ describe('item 4: legenda sem desenho repetido e arandela própria', () => {
     const caixaDe = (texto: string) => {
       const rot = rotulo(texto);
       if (!rot) throw new Error(`rótulo ausente: ${texto}`);
-      return { x: 20 + 4, y: rot.at.y - 2.9, w: 18, h: 5.4 };
+      // A caixa é a desenhada na linha do rótulo (o rótulo não fica sempre à mesma altura dentro dela).
+      const q = partes.paths.find((s) => {
+        const xs = s.pts.map((v) => v.x);
+        const ys = s.pts.map((v) => v.y);
+        return s.closed && s.pts.length === 4 && Math.abs(Math.max(...xs) - Math.min(...xs) - 18) < 0.01 && Math.min(...ys) <= rot.at.y && Math.max(...ys) >= rot.at.y;
+      });
+      if (!q) throw new Error(`caixa ausente: ${texto}`);
+      return { x: Math.min(...q.pts.map((v) => v.x)), y: Math.min(...q.pts.map((v) => v.y)), w: 18, h: 5.4 };
     };
     const sig = (texto: string): string => assinaturaLinhas(partes, caixaDe(texto));
     expect(sig('Arandela de parede (com luz)')).not.toBe(sig('Interruptor simples'));

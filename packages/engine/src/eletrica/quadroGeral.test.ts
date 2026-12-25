@@ -19,7 +19,7 @@ function cena(potencias: readonly [number[], number[]], secao?: number): Project
     const id = `qd${q}`;
     p.elements[id] = {
       id, kind: 'component', familyId: familia.id, typeId: null, levelId: 'lv_0', order: q, x: q, y: 0, z: 0, rotation: 0, mirrored: false, mark: id,
-      ...(secao === undefined ? {} : { values: { secaoAlimentacao: secao } }),
+      ...(secao === undefined ? {} : { ligacoesQuadro: [{ id: `l${q}`, origem: 'entrada_geral', destino: 'borne_entrada_m1', tipo: 'fase', secaoMm2: secao }] }),
     } as Component;
     p.quadrosEletricos[id] = { id, nome: id };
     for (const [i, va] of vas.entries()) {
