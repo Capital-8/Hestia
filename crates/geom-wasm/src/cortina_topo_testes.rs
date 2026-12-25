@@ -90,9 +90,13 @@ fn canto_baixo_deixa_painel_triangular() {
     assert_eq!(tri.poligono.len(), 3, "{:?}", tri.poligono);
     // O montante do meio existe até o topo do canto: o painel para na face dele e entra só o encaixe.
     assert!(tem(&tri.poligono_bruto, [1.987, 0.038]), "{:?}", tri.poligono_bruto);
-    // A face de baixo da peça de borda não desce da base.
+    // A peça de topo não desce da face de cima da peça de base: começa onde o topo a ultrapassa.
     let borda = g.pecas_pol.iter().find(|p| p.papel == PAPEL_BORDA_TOPO).expect("borda");
-    assert!(tem(&borda.poligono, [0.05, 0.0]), "{:?}", borda.poligono);
+    let piso = (0.05 - 0.01) / 0.4975;
+    assert!(tem(&borda.poligono, [piso, 0.05]) && borda.poligono.iter().all(|q| q[1] >= 0.05 - 1e-9), "{:?}", borda.poligono);
+    // A peça de base é recortada onde o topo passa abaixo da face dela.
+    let base = g.pecas_pol.iter().find(|p| p.papel == PAPEL_BORDA_BASE).expect("base recortada");
+    assert!(tem(&base.poligono, [0.05, 0.034875]) && tem(&base.poligono, [piso, 0.05]), "{:?}", base.poligono);
 }
 
 #[test]

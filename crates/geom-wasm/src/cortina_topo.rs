@@ -119,8 +119,99 @@ fn ponta_da_borda(g: &Geom, topo: &[[f64; 2]], i: usize, face: f64, lado: i32, l
     }
 }
 
+/// O topo entre `a` e `b`, com um ponto também onde ele cruza cada uma das `cotas`; limitado à altura da cortina.
+fn amostras(g: &Geom, topo: &[[f64; 2]], a: f64, b: f64, cotas: &[f64]) -> Vec<[f64; 2]> {
+    let t: Vec<[f64; 2]> = trecho(topo, a, b).iter().map(|q| [q[0], q[1].min(g.h)]).collect();
+    let mut out: Vec<[f64; 2]> = t.iter().take(1).copied().collect();
+    for w in t.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        let mut f: Vec<f64> = cotas.iter().filter(|&&c| (p[1] - c) * (q[1] - c) < 0.0).map(|&c| (c - p[1]) / (q[1] - p[1])).collect();
+        f.sort_by(f64::total_cmp);
+        out.extend(f.iter().map(|f| [p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])]));
+        out.push(q);
+    }
+    out
+}
+
+/// Os trechos seguidos de `pts` acima de `cota`, cada um com o vizinho de cada ponta.
+fn corridas(pts: &[[f64; 2]], cota: f64) -> Vec<&[[f64; 2]]> {
+    let acima = |q: &[f64; 2]| q[1] > cota + TOL_POS;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < pts.len() {
+        if !acima(&pts[i]) {
+            i += 1;
+            continue;
+        }
+        let fim = i + pts[i..].iter().take_while(|q| acima(q)).count();
+        out.push(&pts[i.saturating_sub(1)..(fim + 1).min(pts.len())]);
+        i = fim + 1;
+    }
+    out
+}
+
+/// Sob o topo saem segmentos, e o nó onde a peça contínua para fica com metade sem cobertura (a que cruza termina na face dela). A contínua passa então
+/// até a outra face: a travessa, na prioridade horizontal; o montante, na vertical.
+pub fn fechar_nos(g: &mut Geom, topo: &[[f64; 2]], horizontal_continua: bool) {
+    let (nu, nv) = (g.nu(), g.nv());
+    for x in 0..g.pecas.len() {
+        let p = g.pecas[x];
+        let (linha, k) = (p.linha as usize, p.k as usize);
+        let (mut de, mut ate) = (p.de, p.ate);
+        if horizontal_continua && p.eixo == EIXO_V {
+            if k > 0 && !g.seg_com_montante(EIXO_V, linha, k - 1) && g.face_u(k, linha) > 0.0 {
+                de = g.cu[k] - g.largura_u(k) / 2.0;
+            }
+            if k + 1 < nu && !g.seg_com_montante(EIXO_V, linha, k + 1) && g.face_u(k + 1, linha) > 0.0 {
+                ate = g.cu[k + 1] + g.largura_u(k + 1) / 2.0;
+            }
+        } else if !horizontal_continua && p.eixo == EIXO_U {
+            let (esq, dir) = (g.cu[linha] - p.m.largura / 2.0, g.cu[linha] + p.m.largura / 2.0);
+            let teto = trecho(topo, esq.max(0.0), dir.min(g.l)).iter().map(|q| q[1]).fold(g.h, f64::min);
+            if k > 0 && !g.seg_com_montante(EIXO_U, linha, k - 1) && g.face_v(k, linha) > 0.0 {
+                de = de.min(g.cv[k] - g.largura_v(k) / 2.0);
+            }
+            if k + 1 < nv && !g.seg_com_montante(EIXO_U, linha, k + 1) && g.face_v(k + 1, linha) > 0.0 {
+                ate = ate.max((g.cv[k + 1] + g.largura_v(k + 1) / 2.0).min(teto));
+            }
+        }
+        (g.pecas[x].de, g.pecas[x].ate) = (de, ate);
+    }
+}
+
+/// Nenhuma peça horizontal (a borda de baixo, sobretudo) passa do topo: onde ele desce abaixo da face de cima dela, o prisma vira um polígono recortado.
+pub fn recortar_horizontais(g: &mut Geom, topo: &[[f64; 2]]) {
+    let mut ficam = Vec::with_capacity(g.pecas.len());
+    for p in std::mem::take(&mut g.pecas) {
+        let face = p.pos + p.m.largura / 2.0;
+        if p.eixo != EIXO_V {
+            ficam.push(p);
+            continue;
+        }
+        let pts = amostras(g, topo, p.de, p.ate, &[face]);
+        if pts.iter().all(|q| q[1] >= face - TOL_POS) {
+            ficam.push(p);
+            continue;
+        }
+        let base = p.pos - p.m.largura / 2.0;
+        let pts: Vec<[f64; 2]> = amostras(g, topo, p.de, p.ate, &[face, base]).iter().map(|q| [q[0], q[1].min(face).max(base)]).collect();
+        // Cada trecho seguido com o topo acima da face de baixo é uma peça.
+        for corrida in corridas(&pts, base) {
+            let mut poligono = vec![[corrida[0][0], base], [corrida[corrida.len() - 1][0], base]];
+            poligono.extend(corrida.iter().rev().copied());
+            let poligono = limpar_sz(poligono);
+            if poligono.len() >= 3 {
+                let comprimento = corrida[corrida.len() - 1][0] - corrida[0][0];
+                g.pecas_pol.push(PecaMontPoligonal { eixo: EIXO_V, linha: p.linha, k: p.k, papel: p.papel, m: p.m, poligono, comprimento });
+            }
+        }
+    }
+    g.pecas = ficam;
+}
+
 /// Em cada vão com borda de cima, a peça que acompanha o topo, com a largura do montante medida na vertical para baixo: prisma comum no trecho plano,
-/// polígono no inclinado (o comprimento é o real). Depende de as quebras já estarem em linhas da grade, então cada vão tem um trecho só.
+/// polígono no inclinado (o comprimento é o real). Ela não desce da face de cima da peça de base (sem base, da própria base da cortina) e não existe
+/// onde o topo passa abaixo dessa face.
 pub fn pecas_de_borda(g: &mut Geom, topo: &[[f64; 2]], removidos_v: &BTreeSet<(usize, usize)>, continuo: bool) {
     let nv = g.nv();
     let Some(m) = g.mont_v[nv] else { return };
@@ -133,13 +224,24 @@ pub fn pecas_de_borda(g: &mut Geom, topo: &[[f64; 2]], removidos_v: &BTreeSet<(u
         if b - a <= TOL_POS {
             continue;
         }
+        let piso = if g.seg_com_montante(EIXO_V, 0, k) { g.cv[0] + g.largura_v(0) / 2.0 } else { 0.0 };
         let (za, zb) = (top_at(topo, a, 1).min(g.h), top_at(topo, b, -1).min(g.h));
         let (linha, k, papel) = (nv as u32, k as u32, g.papel_v[nv]);
-        if (za - zb).abs() < TOL_POS && za - m.largura >= -EPS_CONTAGEM {
+        if (za - zb).abs() < TOL_POS && za - m.largura >= piso - EPS_CONTAGEM {
             g.pecas.push(PecaMont { eixo: EIXO_V, linha, k, papel, m, pos: za - m.largura / 2.0, de: a, ate: b, continuo });
-        } else {
-            let poligono = limpar_sz(vec![[a, (za - m.largura).max(0.0)], [b, (zb - m.largura).max(0.0)], [b, zb], [a, za]]);
-            g.pecas_pol.push(PecaMontPoligonal { eixo: EIXO_V, linha, k, papel, m, poligono, comprimento: (b - a).hypot(zb - za) });
+            continue;
+        }
+        let pts = amostras(g, topo, a, b, &[piso, piso + m.largura]);
+        // Cada trecho seguido com o topo acima do piso é uma peça (nas pontas dele a espessura é nula).
+        for corrida in corridas(&pts, piso) {
+            let mut poligono: Vec<[f64; 2]> = corrida.iter().map(|q| [q[0], (q[1] - m.largura).max(piso.min(q[1]))]).collect();
+            poligono.extend(corrida.iter().rev().copied());
+            let poligono = limpar_sz(poligono);
+            let (p, q) = (corrida[0], corrida[corrida.len() - 1]);
+            if poligono.len() >= 3 {
+                g.pecas_pol.push(PecaMontPoligonal { eixo: EIXO_V, linha, k, papel, m, poligono, comprimento: (q[0] - p[0]).hypot(q[1] - p[1]) });
+            }
         }
     }
 }
+

@@ -17,7 +17,7 @@ use crate::cortina_grade::{arestas, linhas_do_eixo, IndiceGrades};
 use crate::cortina_juncao::resolver_ponta;
 use crate::cortina_malha::{faixa_plana, faixas_do_vizinho, secao, valor_em, varia, Faixas};
 use crate::cortina_perfil::{area_poligono_sz, area_sob_perfil, clip_mullion_top, clip_region_under_profile, limitar_perfil, perfil_da_cortina, top_at};
-use crate::cortina_topo::{ajustar_sob_topo, encaixar_quebras, pecas_de_borda, TopoMontante};
+use crate::cortina_topo::{ajustar_sob_topo, encaixar_quebras, fechar_nos, pecas_de_borda, recortar_horizontais, TopoMontante};
 use crate::cortina_remap::{fundir, linhas_finais, mapear_celulas, mapear_segmentos, Alvo, CelSob, Escolha, ExtLinha, LinhaFinal, Orfao, SegRemovido, SobLinha};
 use crate::cortina_tipos::*;
 use crate::esquema::{
@@ -1099,6 +1099,8 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
         }
     }
     if let Some(topo) = &perfil_topo {
+        fechar_nos(&mut g, topo, !vertical_continua);
+        recortar_horizontais(&mut g, topo);
         pecas_de_borda(&mut g, topo, &removidos_v, !vertical_continua);
     }
 
