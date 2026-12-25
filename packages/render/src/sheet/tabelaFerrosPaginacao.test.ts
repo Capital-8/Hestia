@@ -57,10 +57,12 @@ describe('paginação da tabela de ferros (largura/altura da folha)', () => {
     const view = { ...base, blocos: [{ linhaInicio: 0, linhaFim: 2 }, { linhaInicio: 2, linhaFim: 5 }] };
     const tamanho = scheduleTableSizeMm(project, view, 'pt');
     expect(tamanho.w).toBeCloseTo(2 * 190 + TABELA_BLOCO_ESPACO_MM, 9);
-    expect(tamanho.h).toBeCloseTo(24 + 3 * 4.6, 9);
+    // O 2º bloco começa no meio do grupo: ganha a linha da marca com "(continuação)" (3 + 1 linhas).
+    expect(tamanho.h).toBeCloseTo(24 + 4 * 4.6, 9);
     const vp: SheetViewport = { id: 'v1', view, at: { x: 20, y: 20 }, size: tamanho, scale: 100 };
     const partes = scheduleTablePartsOf(project, vp, view, 'pt');
     const textos = partes.texts.map((t) => t.text);
+    expect(textos.filter((t) => t === 'P1 (continuação)')).toHaveLength(1);
     expect(textos.filter((t) => t === 'Tabela de ferros')).toHaveLength(2);
     expect(textos.filter((t) => t === 'COMP. UNIT. (cm)')).toHaveLength(2);
     expect(textos.filter((t) => t === 'COMP. TOTAL (m)')).toHaveLength(2);

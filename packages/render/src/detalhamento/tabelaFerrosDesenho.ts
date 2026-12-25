@@ -72,8 +72,9 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
   const barras = new Map<string, ArmaduraBarra>();
   for (const { posicao, barra } of posicoesComBarrasDoElemento(project, elementoId)) if (barra) barras.set(posicao.chave, barra);
   if (g) {
-    // Peça sem marca própria: vale a marca exibida (nunca o id interno).
-    const exibida = g.marca && g.marca !== elementoId ? g.marca : marca;
+    // Peça sem marca própria: vale a marca exibida (nunca o id interno), com o nível quando a marca se repete.
+    const rotuloG = g.rotulo ?? g.marca;
+    const exibida = rotuloG && rotuloG !== elementoId ? rotuloG : marca;
     if (tf.grupos.length === 1) return { marca: exibida, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
     // Peças iguais com marcas diferentes dividem o mesmo desenho: a tabela soma as peças na mesma posição.
     const porChave = new Map<string, PosicaoBarra>();
@@ -145,6 +146,18 @@ function cabemOsTextos(larguras: readonly number[], linhas: readonly LinhaGrade[
     for (const c of l.celulas) {
       if ((c.span ?? 1) !== 1 || !c.texto) continue;
       out[c.col] = Math.max(out[c.col] ?? 0, larguraTextoMm(c.texto, c.fonteMm ?? E.texto.corpoMm) + 3);
+    }
+  }
+  // Células que ocupam várias colunas (cabeçalho do grupo): se o texto não cabe na soma das colunas, alarga a última.
+  for (const l of linhas) {
+    for (const c of l.celulas) {
+      const span = c.span ?? 1;
+      if (span <= 1 || !c.texto) continue;
+      const fim = Math.min(out.length, c.col + span);
+      let soma = 0;
+      for (let i = c.col; i < fim; i++) soma += out[i] ?? 0;
+      const precisa = larguraTextoMm(c.texto, c.fonteMm ?? E.texto.corpoMm) + 3;
+      if (precisa > soma && fim > c.col) out[fim - 1] = (out[fim - 1] ?? 0) + (precisa - soma);
     }
   }
   return out;

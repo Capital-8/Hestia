@@ -214,7 +214,7 @@ export { legendaPreventivoSizeMm } from './sheet/preventivo/legendaPreventivo.ts
 export { caixaDasChamadasDaPlanta, idsOcultosNaPlanta, idsVisiveisNaPlanta, type CaixaChamadas } from './sheet/chamadasPlantaBox.ts';
 export { legendaSoDePlacas, mepSheetPartsOf, mepSheetSizeMm, mepSheetTemLinhas, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
 export { scheduleTableContent, scheduleTablePartsOf, scheduleTableSizeMm } from './sheet/scheduleTables.ts';
-export { paginarTabelaLinhas, TABELA_BLOCO_ESPACO_MM, type BlocoTabelaPaginado, type OpcoesPaginacaoTabela, type PaginaTabelaPaginada, type PaginacaoTabela } from './sheet/tabelaPaginacao.ts';
+export { paginarTabelaComGrupos, paginarTabelaLinhas, TABELA_BLOCO_ESPACO_MM, type BlocoTabelaPaginado, type OpcoesPaginacaoTabela, type PaginaTabelaPaginada, type PaginacaoTabela } from './sheet/tabelaPaginacao.ts';
 export { armaduraDetailContentMm, armaduraDetailPartsOf, nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './sheet/armaduraDetail.ts';
 export { sheetListPartsOf, sheetListSizeMm, sheetListContent } from './sheet/sheetList.ts';
 export { paperTablePartsOf, paperTableHeightMm, type PaperTableContent, type PaperTableColumn, type PaperTableRow } from './sheet/paperTable.ts';

@@ -207,10 +207,10 @@ function TabelaFerrosAberta(): ReactElement {
                 const compTotal = g.posicoes.reduce((s, p) => s + p.comprimentoTotalM, 0);
                 const pesoTotal = g.posicoes.reduce((s, p) => s + p.pesoTotalKg, 0);
                 return (
-                  <Fragment key={`${g.kind}:${g.marca}`}>
+                  <Fragment key={`${g.kind}:${g.marca}:${g.nivel ?? ''}:${g.elementoIds[0] ?? ''}`}>
                     <tr className="tf-grupo">
                       <th colSpan={7} scope="colgroup">
-                        {g.marca}
+                        {g.rotulo ?? g.marca}
                         {g.pecas > 1 ? ` × ${g.pecas} ${t('tf_col_pecas')}` : ''}
                       </th>
                     </tr>
@@ -237,7 +237,7 @@ function TabelaFerrosAberta(): ReactElement {
                       </tr>
                     ))}
                     <tr className="tf-total tf-total-grupo">
-                      <td>{t('tf_total')} {g.marca}</td>
+                      <td>{t('tf_total')} {g.rotulo ?? g.marca}</td>
                       <td />
                       <td />
                       <td className="num">{qtd}</td>

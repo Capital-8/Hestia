@@ -10,7 +10,7 @@ import {
   type SheetViewSource,
   type SheetViewport,
 } from '@hestia/model';
-import { paginarTabelaLinhas, scheduleTableContent, scheduleTableSizeMm, TABELA_BLOCO_ESPACO_MM, viewportModelPoint } from '@hestia/render';
+import { paginarTabelaComGrupos, paginarTabelaLinhas, scheduleTableContent, scheduleTableSizeMm, TABELA_BLOCO_ESPACO_MM, viewportModelPoint } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { newSheet } from './sheetActions.ts';
 import {
@@ -89,11 +89,18 @@ export function colocarTabelaFerrosNaPrancha(
   const larguraUtil = inner.x1 - inner.x0;
   const alturaUtil = Math.max(0, inner.y1 - Math.max(inner.y0, stamp.y + stamp.h) - 10);
   const conteudo = scheduleTableContent(store.project, baseView, lang);
-  const paginacao = paginarTabelaLinhas(conteudo.rows.length, conteudo.widthMm, {
+  const opcoesPaginacao = {
     larguraUtilMm: larguraUtil,
     alturaUtilMm: alturaUtil,
     espacoBlocoMm: TABELA_BLOCO_ESPACO_MM,
-  });
+  };
+  const ehCabecalhoDeGrupo = (linha: number): boolean => {
+    const r = conteudo.rows[linha];
+    return !!r && r.strong === true && (r.cells[0] ?? '') !== '' && r.cells.slice(1).every((c) => c === '');
+  };
+  const paginacao = tabela === 'ferros'
+    ? paginarTabelaComGrupos(conteudo.rows.length, conteudo.widthMm, { ...opcoesPaginacao, ehCabecalho: ehCabecalhoDeGrupo })
+    : paginarTabelaLinhas(conteudo.rows.length, conteudo.widthMm, opcoesPaginacao);
   if (paginacao.paginas.length === 0) {
     const medida = (v: number): string => String(Math.round(v * 10) / 10);
     const total = scheduleTableSizeMm(store.project, baseView, lang);
