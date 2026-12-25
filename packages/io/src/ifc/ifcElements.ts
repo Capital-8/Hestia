@@ -1,8 +1,9 @@
 import { classePisoAntiderrapanteDe, isCeiling, isFloor, isRamp, isRoof, isSlab, isStair, numeroChamadaPreventivo, type FuncaoLaje, type Id, type Layer, type Roof, type StairType } from '@hestia/model';
+import { associarCamadas, conjuntoDeCamadas } from './ifcCamadas.ts';
 import { gid, langOf, materialOf, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { addPropertySet } from './ifcProperties.ts';
 import { localPlacement, normalizePolygon, prismsShape, ringArea, ringChainDirection, ringChainStep } from './ifcSolids.ts';
-import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
+import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
 import { t } from '../i18n.ts';
 import type { IfcFlightGeo, IfcGeometry, IfcPoint, IfcPrism, IfcRampGeo, IfcRing } from './ifcTypes.ts';
 
@@ -71,29 +72,14 @@ interface PlateSpec {
   parent?: number;
 }
 
-/** Nome do material do projeto (mesmo rótulo de `materialOf`). */
-const materialName = (c: IfcCtx, materialId: Id): string => c.p.materials[materialId]?.name ?? t(langOf(c), 'io_ifc_material_undefined');
-
 /** Espessura vertical do prisma (m), usada quando o tipo não informa camadas. */
 const prismThickness = (pr: IfcPrism): number => Math.abs(pr.top.c - pr.bottom.c);
 
-/**
- * Camadas do tipo no IFC: IFCMATERIALLAYERSET com todas as camadas de espessura positiva (material, nome e espessura),
- * IFCMATERIALLAYERSETUSAGE com o sentido de crescimento a partir do topo (.AXIS3./.NEGATIVE., deslocamento 0) e
- * IFCRELASSOCIATESMATERIAL ligando o conjunto às pranchas. Sem camada positiva, nada é escrito.
- */
+/** Camadas do tipo nas pranchas (`IfcMaterialConstituentSet`). Sem camada positiva, nada é escrito. */
 function addMaterialLayers(c: IfcCtx, key: string, name: string, layers: readonly Layer[], targets: readonly number[]): void {
-  const positive = layers.filter((l) => l.thickness > 0);
-  if (positive.length === 0 || targets.length === 0) return;
-  const layerIds = positive.map((l) => {
-    const matName = materialName(c, l.materialId);
-    return ref(
-      c.w.add('IFCMATERIALLAYER', [ref(materialOf(c, l.materialId)), num(l.thickness), OMIT, stepString(matName), OMIT, OMIT, OMIT]),
-    );
-  });
-  const set = c.w.add('IFCMATERIALLAYERSET', [list(layerIds), stepString(name), OMIT]);
-  const usage = c.w.add('IFCMATERIALLAYERSETUSAGE', [ref(set), en('AXIS3'), en('NEGATIVE'), num(0), OMIT]);
-  c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:${key}`), OMIT, OMIT, OMIT, list(targets.map(ref)), ref(usage)]);
+  if (targets.length === 0) return;
+  const conjunto = conjuntoDeCamadas(c, name, layers);
+  if (conjunto) associarCamadas(c, `mat:${key}`, conjunto, targets);
 }
 
 /**

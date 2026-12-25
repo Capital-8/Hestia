@@ -146,7 +146,7 @@ describe('IFC106: material só sai quando usado e sempre ligado', () => {
     expect(text).not.toContain("IFCSURFACESTYLE('Material sem uso'");
     expect(text).toContain("IFCMATERIAL('Revestimento'");
     expect(text).toContain("IFCMATERIAL('Agua'");
-    expect(count(text, 'IFCMATERIALDEFINITIONREPRESENTATION')).toBe(count(text, 'IFCMATERIAL'));
+    expect(count(text, 'IFCMATERIALPROPERTIES')).toBe(count(text, 'IFCMATERIAL'));
 
     const byId = new Map<number, string>();
     for (const m of text.matchAll(/^#(\d+)=(.*);$/gm)) byId.set(Number(m[1]), m[2]!);
@@ -158,7 +158,6 @@ describe('IFC106: material só sai quando usado e sempre ligado', () => {
         const body = byId.get(r);
         if (!body) continue;
         if (body.startsWith('IFCMATERIAL(')) ligados.add(r);
-        else if (body.startsWith('IFCMATERIALLAYER(')) ligarMateriais(body);
         else if (body.startsWith('IFCMATERIALCONSTITUENT(')) ligarMateriais(body);
         else if (body.startsWith('IFCMATERIALCONSTITUENTSET(')) ligarMateriais(body);
       }

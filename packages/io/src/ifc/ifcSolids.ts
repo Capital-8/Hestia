@@ -1,5 +1,6 @@
 import { OMIT, en, list, num, ref, StepWriter } from './ifcStep.ts';
 import { triangularPoligono } from '@hestia/engine';
+import { curva2D } from './ifcCurvas.ts';
 import type { IfcPlane, IfcPoint, IfcPolygon, IfcPrism, IfcRing } from './ifcTypes.ts';
 import { t, type Lang } from '../i18n.ts';
 
@@ -121,11 +122,7 @@ export function localPlacement(w: StepWriter, relTo: number | null, loc: readonl
 
 /** Perfil de área do polígono (contorno e furos). Espera o polígono já normalizado. */
 function profileOf(w: StepWriter, polygon: IfcPolygon): number {
-  const curve = (ring: IfcRing): number => {
-    // O ponto de fechamento é a MESMA entidade do primeiro (regra GEM111: idêntico por referência).
-    const pts = ring.map((p) => ref(w.add('IFCCARTESIANPOINT', [list([num(p.x), num(p.y)])])));
-    return w.add('IFCPOLYLINE', [list(pts.length > 0 ? [...pts, pts[0]!] : pts)]);
-  };
+  const curve = (ring: IfcRing): number => curva2D(w, ring.map((p): [number, number] => [p.x, p.y]), true);
   const [outer, ...holes] = polygon;
   const outerCurve = curve(outer ?? []);
   if (holes.length === 0) return w.add('IFCARBITRARYCLOSEDPROFILEDEF', [en('AREA'), OMIT, ref(outerCurve)]);

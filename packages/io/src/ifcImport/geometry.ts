@@ -13,6 +13,7 @@ import {
   type Pt3,
 } from './ifc.ts';
 import { listOf, numOf, refId, type StepEntity } from './step.ts';
+import { curve3D } from './curves3d.ts';
 import { profileLoops } from './profiles.ts';
 import { readSphere, readSweptDiskSolid } from './sweptSolids.ts';
 
@@ -73,8 +74,8 @@ export function bodyOf(f: IfcFile, product: StepEntity): Body {
 
 function readAxis(f: IfcFile, rep: StepEntity, mat: Mat, out: Body): void {
   for (const item of f.list(rep, 3)) {
-    if (item.type !== 'IFCPOLYLINE') continue;
-    const pts = f.list(item, 0).map((p) => f.point(p ? { k: 'ref', id: p.id } : undefined));
+    const pts = curve3D(f, item);
+    if (!pts) continue;
     const a = pts[0];
     const b = pts[pts.length - 1];
     if (!a || !b || a === b) continue;

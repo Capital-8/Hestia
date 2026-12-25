@@ -117,7 +117,7 @@ function railingType(c: IfcCtx, types: Map<Id, TypeEntry>, tipo: TipoGuardaCorpo
   return entry;
 }
 
-function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo): void {
+function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, hospedados: Map<number, { chave: Id; produtos: number[] }>, geo: IfcGuardaCorpoGeo): void {
   const el = c.p.elements[geo.guardaId];
   if (!isGuardaCorpo(el)) return;
   const st = storeyOf(c, el.levelId);
@@ -150,7 +150,6 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
     if (faceSet === null) return;
     const info = parteIfc(parte);
     // Estilo no próprio sólido: sem ele, há visualizadores que mostram o vidro opaco ou não o mostram.
-    (c.styleOnly ??= new Set()).add(parte.materialId);
     c.itemStyles?.push({ item: faceSet, materialId: parte.materialId });
     // Parte agregada: o placement é relativo ao do todo (OJP001).
     const pPlace = localPlacement(c.w, place, [0, 0, 0]);
@@ -198,20 +197,26 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
     c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:railing:${el.id}:rel`), OMIT, OMIT, OMIT, list([ref(railing)]), ref(set)]);
   }
 
-  // Hospedeiro escada/rampa: IFCRELCONNECTSELEMENTS do hospedeiro (relacionante) ao guarda-corpo (relacionado).
+  // Hospedeiro escada/rampa: o guarda-corpo é parte do conjunto (`IfcRelAggregates`, escrito em `addRailings`).
   const h = el.hospedeiro;
-  if (h.tipo !== 'manual') {
-    const host = h.tipo === 'escada' ? hostProduct(c, h.escadaId, 'stair') : hostProduct(c, h.rampaId, 'ramp');
-    if (host !== undefined) {
-      c.w.add('IFCRELCONNECTSELEMENTS', [gid(`railinghost:${el.id}`), OMIT, stepString('Host'), OMIT, OMIT, ref(host), ref(railing)]);
-    }
-  }
+  if (h.tipo === 'manual') return;
+  const host = h.tipo === 'escada' ? hostProduct(c, h.escadaId, 'stair') : hostProduct(c, h.rampaId, 'ramp');
+  if (host === undefined) return;
+  const doHospedeiro = hospedados.get(host);
+  if (doHospedeiro) doHospedeiro.produtos.push(railing);
+  else hospedados.set(host, { chave: h.tipo === 'escada' ? h.escadaId : h.rampaId, produtos: [railing] });
+  // Parte agregada não entra também na contenção do pavimento.
+  st.contained.splice(st.contained.indexOf(railing), 1);
 }
 
 /** Guarda-corpos do projeto com malha em `geo.railings`; chamar depois de `addStairs`/`addRamps` (para achar o hospedeiro). */
 export function addRailings(c: IfcCtx, geo: IfcGeometry): void {
   const types = new Map<Id, TypeEntry>();
-  for (const r of geo.railings ?? []) addRailing(c, types, r);
+  const hospedados = new Map<number, { chave: Id; produtos: number[] }>();
+  for (const r of geo.railings ?? []) addRailing(c, types, hospedados, r);
+  for (const [host, grupo] of [...hospedados].sort(([a], [b]) => a - b)) {
+    c.w.add('IFCRELAGGREGATES', [gid(`railinghost:${grupo.chave}`), OMIT, stepString('Host'), OMIT, ref(host), list(grupo.produtos.map(ref))]);
+  }
   for (const [tipoId, t] of [...types.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     c.w.add('IFCRELDEFINESBYTYPE', [gid(`railingtyperel:${tipoId}`), OMIT, OMIT, OMIT, list(t.members.map(ref)), ref(t.id)]);
   }

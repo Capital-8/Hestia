@@ -64,8 +64,10 @@ function solidoLido(st: Stp, id: number): { volume: number; caixa: Box3; pontos:
   const prof = st.entities.get(refOf(ext.args[0]))!;
   expect(prof.type).toBe('IFCARBITRARYCLOSEDPROFILEDEF');
   const curve = st.entities.get(refOf(prof.args[2]))!;
-  expect(curve.type).toBe('IFCPOLYLINE');
-  const ring = listOf(curve.args[0]).map((r) => coordsOf(st, refOf(r)));
+  expect(curve.type).toBe('IFCINDEXEDPOLYCURVE');
+  // Anel fechado: o último índice repete o primeiro, então os pontos da lista mais o primeiro dão o anel de antes.
+  const pontos = listOf(st.entities.get(refOf(curve.args[0]))!.args[0]).map((par) => listOf(par).map(numOf));
+  const ring = [...pontos, pontos[0]!];
   const pos = st.entities.get(refOf(ext.args[1]))!;
   const o = coordsOf(st, refOf(pos.args[0]));
   // `$` no Axis ou no RefDirection é o padrão IFC: Z = (0,0,1), X = (1,0,0).

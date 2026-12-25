@@ -12,6 +12,7 @@ import {
   resolveStairs,
   stairQuantities,
 } from '@hestia/engine';
+import { quantidadesDasCamadas } from './ifcCamadas.ts';
 import { gid, type IfcCtx } from './ifcCtx.ts';
 import { ifcGuid } from './ifcGuid.ts';
 import { list, num, OMIT, ref, stepString } from './ifcStep.ts';
@@ -47,6 +48,8 @@ export function addSet(c: IfcCtx, key: string, setName: string, objectId: number
     if (!Number.isFinite(value)) continue;
     values.push(c.w.add(QUANTITY_TYPE[kind], [stepString(name), OMIT, OMIT, num(value), OMIT]));
   }
+  // As espessuras por camada entram na quantidade base (só nos conjuntos padrão).
+  if (setName.startsWith('Qto_')) values.push(...quantidadesDasCamadas(c, objectId));
   if (values.length === 0) return;
   const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:${key}`), OMIT, stepString(setName), OMIT, stepString('BaseQuantities'), list(values.map(ref))]);
   c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:${key}:rel`), OMIT, OMIT, OMIT, list([ref(objectId)]), ref(set)]);

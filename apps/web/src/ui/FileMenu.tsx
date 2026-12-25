@@ -11,7 +11,9 @@ import { openPublish } from './dialogs/PublishDialog.tsx';
 import { PluginExportCards, PluginImportPreview, PluginImportSection, useHasPluginImporters } from './PluginIoMenu.tsx';
 import { carregarBiblioteca, useBiblioteca } from '../editor/biblioteca/aoVivo.ts';
 import { OpcoesIA } from './agent/OpcoesIA.tsx';
-import { Alternar, Lista } from './kit/index.ts';
+import { Alternar, Botao, Lista } from './kit/index.ts';
+import { abrirLocalizacao } from './dialogs/localizacaoAberta.ts';
+import { crsDaLocalizacao } from '@hestia/model';
 import { useIfcExportPrefs } from '../editor/ifcExportPrefs.ts';
 
 type Section = 'export' | 'info' | 'options' | 'abrir' | 'import';
@@ -234,6 +236,12 @@ export function FileMenu(): ReactElement | null {
                   {t('shc_file_ifc_reinforcement')}
                 </Alternar>
               </div>
+              {!crsDaLocalizacao(project.localizacao) && (
+                <div className="fm-option fm-option-aviso">
+                  <span className="fm-hint">{t('shc_file_ifc_no_location')}</span>
+                  <Botao onClick={() => go(abrirLocalizacao)}>{t('ui_loc_na_editar_localizacao')}</Botao>
+                </div>
+              )}
             </>
           )}
           {secao === 'info' && (

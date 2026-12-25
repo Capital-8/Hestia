@@ -1,4 +1,4 @@
-import type { CeilingType, FloorType, Id, OpeningShape, OpeningType, Project, SlabType, WallType } from '@hestia/model';
+import type { CeilingType, FloorType, Id, Layer, OpeningShape, OpeningType, Project, SlabType, WallType } from '@hestia/model';
 import type { IfcFile } from './ifc.ts';
 import { styleOf, type IfcStyle } from './psets.ts';
 import { bimFieldsOf, isOperablePanel, windowPanelOperations } from './openingBim.ts';
@@ -18,22 +18,24 @@ export interface TypeCtx {
   lang?: Lang;
 }
 
+const chaveDasCamadas = (camadas: Layer[] | undefined): string => (camadas ? `|${camadas.map((l) => `${l.materialId}:${Math.round(l.thickness * 1000)}`).join(',')}` : '');
+
 /**
- * Tipo de parede por nome + espessura, com uma camada de estrutura. O IFC traz a espessura (e, quando há
- * `IfcMaterialLayerSet`, as camadas); o desenho de camadas do Hestia não é reconstruído na v1.
+ * Tipo de parede por nome + espessura, com as camadas do arquivo quando há mais de uma (`camadas.ts`); senão, uma camada
+ * de estrutura.
  */
-export function wallType(ctx: TypeCtx, name: string, thickness: number, materialId?: Id): Id {
+export function wallType(ctx: TypeCtx, name: string, thickness: number, materialId?: Id, camadas?: Layer[]): Id {
   const mm = Math.round(thickness * 1000);
-  const key = `wall|${name}|${mm}|${materialId ?? ''}`;
+  const key = `wall|${name}|${mm}|${materialId ?? ''}${chaveDasCamadas(camadas)}`;
   const hit = ctx.types.get(key);
   if (hit) return hit;
-  const id = `iwt_${slug(name) || tr(ctx.lang ?? 'pt', 'io_ifc_slug_wall')}_${mm}${materialId ? `_${materialId}` : ''}`;
+  const id = `iwt_${slug(name) || tr(ctx.lang ?? 'pt', 'io_ifc_slug_wall')}_${mm}${materialId ? `_${materialId}` : ''}${camadas ? `_${camadas.length}c` : ''}`;
   const type: WallType = {
     id,
     name: name || tr(ctx.lang ?? 'pt', 'io_ifc_default_wall_type', { mm }),
     description: '',
     code: '',
-    layers: [{ function: 'structure', materialId: materialId ?? 'mat_bloco14', thickness, wraps: true }],
+    layers: camadas ?? [{ function: 'structure', materialId: materialId ?? 'mat_bloco14', thickness, wraps: true }],
     wrapInserts: 'none',
     wrapEnds: 'none',
     strips: [],
@@ -49,13 +51,13 @@ export function wallType(ctx: TypeCtx, name: string, thickness: number, material
 }
 
 /** Tipo de piso, laje ou forro com uma camada de estrutura da espessura importada. */
-export function slabLikeType(ctx: TypeCtx, kind: 'floor' | 'slab' | 'ceiling', name: string, thickness: number, materialId?: Id): Id {
+export function slabLikeType(ctx: TypeCtx, kind: 'floor' | 'slab' | 'ceiling', name: string, thickness: number, materialId?: Id, camadas?: Layer[]): Id {
   const mm = Math.max(1, Math.round(thickness * 1000));
-  const key = `${kind}|${name}|${mm}|${materialId ?? ''}`;
+  const key = `${kind}|${name}|${mm}|${materialId ?? ''}${chaveDasCamadas(camadas)}`;
   const hit = ctx.types.get(key);
   if (hit) return hit;
-  const id = `i${kind === 'floor' ? 'ft' : kind === 'slab' ? 'st' : 'ct'}_${slug(name) || tr(ctx.lang ?? 'pt', 'io_ifc_slug_type')}_${mm}${materialId ? `_${materialId}` : ''}`;
-  const layers = [{ function: 'structure' as const, materialId: materialId ?? 'mat_concreto', thickness, wraps: false }];
+  const id = `i${kind === 'floor' ? 'ft' : kind === 'slab' ? 'st' : 'ct'}_${slug(name) || tr(ctx.lang ?? 'pt', 'io_ifc_slug_type')}_${mm}${materialId ? `_${materialId}` : ''}${camadas ? `_${camadas.length}c` : ''}`;
+  const layers = camadas ?? [{ function: 'structure' as const, materialId: materialId ?? 'mat_concreto', thickness, wraps: false }];
   if (kind === 'floor') {
     const t: FloorType = { id, name: name || tr(ctx.lang ?? 'pt', 'io_ifc_default_floor_type', { mm }), code: '', description: '', layers, cost: 0 };
     ctx.p.floorTypes[id] = t;

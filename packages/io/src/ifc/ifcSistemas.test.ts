@@ -71,19 +71,28 @@ describe('ifcSistemas: circuitos', () => {
   });
 });
 
+/** `IFCRELNESTS` de dispositivo em caixa (o das portas aninha `IFCDISTRIBUTIONPORT`). */
+const ninhosDeCaixa = (text: string): RegExpMatchArray[] =>
+  [...text.matchAll(/^#\d+=IFCRELNESTS\(.*,#(\d+),\((#[\d,#]+)\)\);$/gm)].filter((m) => !new RegExp(`^${m[2]!.split(',')[0]}=IFCDISTRIBUTIONPORT`, 'm').test(text));
+
 describe('ifcSistemas: caixas', () => {
-  it('dispositivo com caixaId gera 1 IFCRELCONNECTSELEMENTS', () => {
+  it('dispositivo com caixaId gera 1 IFCRELNESTS da caixa', () => {
     const p = projetoComSistemas();
     p.componentFamilies = { ...p.componentFamilies, fam_caixa_4x2: familiaMep('fam_caixa_4x2') };
     p.elements.cx1 = instancia('cx1', 'fam_caixa_4x2');
     p.elements.tm1 = { ...(p.elements.tm1 as Component), caixaId: 'cx1' };
-    expect(count(exportIfc(p, EMPTY, { timestamp: TS }), 'IFCRELCONNECTSELEMENTS')).toBe(1);
+    const text = exportIfc(p, EMPTY, { timestamp: TS });
+    const ninhos = ninhosDeCaixa(text);
+    expect(ninhos).toHaveLength(1);
+    const contidos = [...text.matchAll(/^#\d+=IFCRELCONTAINEDINSPATIALSTRUCTURE\(.*,\(([^)]*)\),#\d+\);$/gm)].flatMap((m) => m[1]!.split(','));
+    expect(contidos).not.toContain(ninhos[0]![2]);
+    expect(contidos).toContain(`#${ninhos[0]![1]}`);
   });
 
   it('caixa que não existe como produto não gera relação', () => {
     const p = projetoComSistemas();
     p.elements.tm1 = { ...(p.elements.tm1 as Component), caixaId: 'fantasma' };
-    expect(count(exportIfc(p, EMPTY, { timestamp: TS }), 'IFCRELCONNECTSELEMENTS')).toBe(0);
+    expect(ninhosDeCaixa(exportIfc(p, EMPTY, { timestamp: TS }))).toHaveLength(0);
   });
 });
 
@@ -98,6 +107,6 @@ describe('ifcSistemas: determinismo e arquivo idêntico sem sistemas', () => {
     delete p.circuitosEletricos;
     for (const e of Object.values(p.elements)) if ((e as Component).ligacoes) p.elements[e.id] = { ...(e as Component), ligacoes: undefined };
     const text = exportIfc(p, EMPTY, { timestamp: TS });
-    for (const tipo of ['IFCDISTRIBUTIONSYSTEM', 'IFCDISTRIBUTIONCIRCUIT', 'IFCRELASSIGNSTOGROUP', 'IFCRELCONNECTSELEMENTS']) expect(count(text, tipo), tipo).toBe(0);
+    for (const tipo of ['IFCDISTRIBUTIONSYSTEM', 'IFCDISTRIBUTIONCIRCUIT', 'IFCRELASSIGNSTOGROUP', 'IFCRELNESTS']) expect(count(text, tipo), tipo).toBe(0);
   });
 });

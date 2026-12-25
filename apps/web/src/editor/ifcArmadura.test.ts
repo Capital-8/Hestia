@@ -110,6 +110,10 @@ class Arquivo {
         return posicao === '$' ? [p, topo] : [this.eixo(posicao, p), this.eixo(posicao, topo)];
       });
     }
+    if (it.type === 'IFCCARTESIANPOINTLIST2D') {
+      const v = nums(it.args[0]!);
+      return Array.from({ length: v.length / 2 }, (_, i) => [v[i * 2]!, v[i * 2 + 1]!, 0] as P3);
+    }
     if (it.type === 'IFCCARTESIANPOINTLIST3D') {
       const v = nums(it.args[0]!);
       return Array.from({ length: v.length / 3 }, (_, i) => [v[i * 3]!, v[i * 3 + 1]!, v[i * 3 + 2]!] as P3);

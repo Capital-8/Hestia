@@ -1,4 +1,5 @@
 import { materialDoTerrenoParaCena, type Id, type Project } from '@hestia/model';
+import type { CamadaEscrita, ConjuntoDeCamadas } from './ifcCamadas.ts';
 import { ifcGuid } from './ifcGuid.ts';
 import { t, type Lang } from '../i18n.ts';
 import { OMIT, stepString, type StepWriter } from './ifcStep.ts';
@@ -25,19 +26,21 @@ export interface IfcCtx {
   buildingId?: number;
   materials: Map<Id, number>;
   walls: Map<Id, number>;
-  /** `IFCMATERIALLAYERSET` por tipo de parede (um conjunto de camadas serve a todas as paredes do tipo). */
-  layerSets: Map<Id, number>;
+  /** Conjunto de camadas por tipo de parede (um serve a todas as paredes do tipo). */
+  layerSets: Map<Id, ConjuntoDeCamadas>;
+  /** Camadas de cada produto ainda sem espessura na quantidade base (ver `ifcCamadas.ts`). */
+  camadas?: Map<number, readonly CamadaEscrita[]>;
   /** Tipo de abertura já escrito (`IFCDOORTYPE`/`IFCWINDOWTYPE` por tipo do projeto). */
   openingTypes: Map<Id, number>;
   /** Instâncias de cada tipo de abertura, para o `IFCRELDEFINESBYTYPE` no fim dos vãos. */
   openingTypeMembers: Map<Id, number[]>;
   /** Paredes cuja face externa dá para fora da edificação (calculadas antes de escrever paredes e vãos). */
   external: Set<Id>;
-  /** `IFCSURFACESTYLE` de cada material (preenchido por `addStyles`), reutilizado nos `IFCSTYLEDITEM` das peças. */
+  /** `IFCSURFACESTYLE` de cada material já usado (criado no primeiro uso), reutilizado nos `IFCSTYLEDITEM` das peças. */
   styles?: Map<Id, number>;
-  /** Materiais que só dão cor a peças (sem `IFCMATERIAL`): ver `addStyles`. */
-  styleOnly?: Set<Id>;
-  /** Itens de geometria que recebem estilo por peça (esquadrias), emitidos depois de `addStyles`. */
+  /** `IFCSURFACESTYLE` já pronto de um `IFCMATERIAL` que não é do projeto (móvel exportado): id STEP → id STEP. */
+  estiloDoMaterial?: Map<number, number>;
+  /** Itens de geometria que recebem estilo por peça (esquadrias), emitidos no fim. */
   itemStyles?: Array<{ item: number; materialId: Id }>;
   /**
    * Id STEP do produto de cada elemento do projeto, por id do elemento (preenchido por quem cria o produto). É a fonte

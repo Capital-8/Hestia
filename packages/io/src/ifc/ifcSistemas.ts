@@ -18,7 +18,7 @@ import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
  * - Condutor (fiação derivada dos circuitos e dos comandos de luz): `IFCCABLESEGMENT` (`CONDUCTORSEGMENT`), um por condutor do circuito, no
  *   grupo do circuito e contido no pavimento do quadro, com o `Hestia_Condutor` (papel, seção, cor, comprimento com sobra e os trechos
  *   de eletroduto por onde passa). Sem geometria: o condutor é a lista de trechos, não um sólido. Sem circuito com condutor nada é escrito.
- * - Dispositivo com `caixaId`: `IFCRELCONNECTSELEMENTS` entre a caixa (relacionante) e o dispositivo (relacionado).
+ * - Dispositivo com `caixaId`: `IFCRELNESTS` caixa → dispositivo; o aninhado sai da contenção do pavimento (vale a da caixa).
  */
 
 const PSET_CIRCUITO = 'Hestia_Circuito';
@@ -102,15 +102,24 @@ function addCircuitos(c: IfcCtx, produtos: ReadonlyMap<string, number>): void {
   }
 }
 
-/** Dispositivo (instância com `caixaId`) dentro de uma caixa: `IFCRELCONNECTSELEMENTS` caixa → dispositivo. */
+/** Dispositivos (instâncias com `caixaId`) dentro de cada caixa: um `IFCRELNESTS` por caixa. */
 function addCaixas(c: IfcCtx, produtos: ReadonlyMap<string, number>): void {
   const comCaixa = Object.values(c.p.elements).filter((e): e is Component => isComponent(e) && e.caixaId !== undefined).sort(porId);
+  const porCaixa = new Map<Id, number[]>();
   for (const d of comCaixa) {
     const dispositivo = produtos.get(d.id);
-    const caixa = d.caixaId !== undefined ? produtos.get(d.caixaId) : undefined;
-    if (dispositivo === undefined || caixa === undefined) continue;
-    c.w.add('IFCRELCONNECTSELEMENTS', [gid(`caixa:${d.id}`), OMIT, OMIT, OMIT, OMIT, ref(caixa), ref(dispositivo)]);
+    if (dispositivo === undefined || d.caixaId === undefined || d.caixaId === d.id || !produtos.has(d.caixaId)) continue;
+    const lista = porCaixa.get(d.caixaId);
+    if (lista) lista.push(dispositivo);
+    else porCaixa.set(d.caixaId, [dispositivo]);
   }
+  const aninhados = new Set<number>();
+  for (const [caixaId, dispositivos] of [...porCaixa].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    c.w.add('IFCRELNESTS', [gid(`caixa:${caixaId}`), OMIT, OMIT, OMIT, ref(produtos.get(caixaId)!), list(dispositivos.map(ref))]);
+    for (const d of dispositivos) aninhados.add(d);
+  }
+  if (aninhados.size === 0) return;
+  for (const st of c.storeys.values()) st.contained = st.contained.filter((id) => !aninhados.has(id));
 }
 
 /** Escreve sistemas, circuitos e caixas depois das portas e das conexões. `produtos`: id do componente → id STEP do produto. */

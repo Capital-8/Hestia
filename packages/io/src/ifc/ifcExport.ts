@@ -42,12 +42,15 @@ import { addGrids } from './ifcGrids.ts';
 import { wallTopClipSolids } from './ifcWallTop.ts';
 import { addQuantities } from './ifcQuantities.ts';
 import { addSpaces } from './ifcSpaces.ts';
-import { addItemStyles, addStyles } from './ifcStyles.ts';
+import { addCoresDosMateriais, addItemStyles } from './ifcStyles.ts';
 import { addTypeRelations, MIRRORED_SUFFIX, openingCommonProps, openingGlazingProps, openingTypeEntity, precisaDeTipoEspelhado } from './ifcOpeningTypes.ts';
 export { doorOperation, doorOperationOf, glazingAreaFraction, windowLeafOperation, windowOperation, windowPartition, windowPartitionOf } from './ifcOpeningTypes.ts';
 import { gid, langOf, materialOf, optStr, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { caixaBrep, mapaDasPecas, mapaDoFuro, perfilBrep } from './ifcOpeningCurva.ts';
 import { axis3, bodyShape, direction, extrudeSolid, localPlacement, rectOf, tiltBrepSolid, tiltExtrudeSolid } from './ifcSolids.ts';
+import { addCamadasPendentes, associarCamadas, conjuntoDeCamadas } from './ifcCamadas.ts';
+import { addCoresPorPeca } from './ifcCores.ts';
+import { curva2D } from './ifcCurvas.ts';
 import { en, list, num, OMIT, ref, StepWriter, stepString } from './ifcStep.ts';
 import type { IfcGeometry, IfcOpeningGeo, IfcPoint, IfcPolygon, IfcWallGeo } from './ifcTypes.ts';
 import { t, type Lang } from '../i18n.ts';
@@ -68,28 +71,16 @@ export interface IfcExportOptions {
 
 /** Retângulo `width` × `thickness` centrado na origem do sistema local (x ao longo do eixo do vão, y na espessura). */
 
-/** Direção unitária do eixo da parede (a→b); comprimento zero devolve `null`. */
-function layerSetOf(c: IfcCtx, type: WallType): number | null {
-  const known = c.layerSets.get(type.id);
-  if (known !== undefined) return known;
-  const layers = type.layers.filter((l) => l.thickness > 0);
-  if (layers.length === 0) return null;
-  const layerIds = layers.map((l) => {
-    const name = c.p.materials[l.materialId]?.name ?? t(langOf(c), 'io_ifc_material_undefined');
-    return ref(c.w.add('IFCMATERIALLAYER', [ref(materialOf(c, l.materialId)), num(l.thickness), OMIT, stepString(name), OMIT, OMIT, OMIT]));
-  });
-  const set = c.w.add('IFCMATERIALLAYERSET', [list(layerIds), stepString(type.name), OMIT]);
-  c.layerSets.set(type.id, set);
-  return set;
-}
-
-/** `IFCMATERIALLAYERSETUSAGE` (.AXIS2./.POSITIVE., deslocamento 0) da parede + `IFCRELASSOCIATESMATERIAL` com ela. */
+/** Camadas do tipo na parede (`IfcMaterialConstituentSet`, um conjunto por tipo) e a associação com ela. */
 function associateLayers(c: IfcCtx, wall: Wall, type: WallType | undefined, wallId: number): void {
   if (!type) return;
-  const set = layerSetOf(c, type);
-  if (set === null) return;
-  const usage = c.w.add('IFCMATERIALLAYERSETUSAGE', [ref(set), en('AXIS2'), en('POSITIVE'), num(0), OMIT]);
-  c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`matuse:${wall.id}`), OMIT, OMIT, OMIT, list([ref(wallId)]), ref(usage)]);
+  let conjunto = c.layerSets.get(type.id);
+  if (conjunto === undefined) {
+    const novo = conjuntoDeCamadas(c, type.name, type.layers);
+    if (!novo) return;
+    c.layerSets.set(type.id, (conjunto = novo));
+  }
+  associarCamadas(c, `matuse:${wall.id}`, conjunto, [wallId]);
 }
 
 /**
@@ -157,8 +148,7 @@ function topProfileSolid(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo, fo
   // Contorno no sentido anti-horário: pé esquerdo, pé direito, topo da direita para a esquerda.
   const poly = clean2d([[0, 0], [length, 0], ...[...top].reverse().map((q): [number, number] => [q.t - tMin, q.h])]);
   if (poly.length < 3) return null;
-  const points = poly.map(([x, y]) => ref(c.w.add('IFCCARTESIANPOINT', [list([num(x), num(y)])])));
-  const curve = c.w.add('IFCPOLYLINE', [list([...points, points[0]!])]);
+  const curve = curva2D(c.w, poly, true);
   const area = c.w.add('IFCARBITRARYCLOSEDPROFILEDEF', [en('AREA'), OMIT, ref(curve)]);
   // Origem na face externa, X ao longo da parede e Z para dentro (o perfil cresce no sentido da espessura).
   const origin = c.w.add('IFCCARTESIANPOINT', [
@@ -186,7 +176,7 @@ function wallSolids(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo): { soli
   return { solids, clipped: false };
 }
 
-/** Paredes (`PredefinedType` NOTDEFINED: `STANDARD` é obsoleto no IFC4, regra IFC102): IFCWALL com contorno extrudado, camadas do tipo (`IFCMATERIALLAYERSETUSAGE`) e `Pset_WallCommon`. */
+/** Paredes (`PredefinedType` NOTDEFINED: `STANDARD` é obsoleto no IFC4, regra IFC102): IFCWALL com contorno extrudado, camadas do tipo (`IfcMaterialConstituentSet`) e `Pset_WallCommon`. */
 function addWalls(c: IfcCtx, walls: readonly IfcWallGeo[]): void {
   for (const g of walls) {
     const wall = c.p.elements[g.wallId];
@@ -274,7 +264,6 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     if (g.parts !== undefined) {
       for (const part of g.parts) {
         if (!(part.t1 - part.t0 > EPS && part.s1 - part.s0 > EPS && part.z1 - part.z0 > EPS)) continue;
-        (c.styleOnly ??= new Set()).add(part.materialId);
         const solid = !(g.curva || g.inclinacao) ? openingPartSolid(c.w, part)
           : !part.profile ? caixaBrep(c.w, mapaPecas!, part, g.curva)
           : perfilBrep(c.w, mapaPecas!, part.profile.plane === 'ts' ? { plane: 'ts', pts: part.profile.pts, e0: part.z0, e1: part.z1 } : part.profile.plane === 'sz' ? { plane: 'sz', pts: part.profile.pts, e0: part.t0, e1: part.t1 } : { plane: 'tz', pts: part.profile.pts, e0: part.s0, e1: part.s1 }, g.curva);
@@ -396,6 +385,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addSpaces(c);
   addGrids(c);
   addQuantities(c, geo);
+  addCamadasPendentes(c);
   addHestiaPsets(c);
   for (const lv of p.levels) {
     const st = c.storeys.get(lv.id);
@@ -404,8 +394,9 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
       w.add('IFCRELCONTAINEDINSPATIALSTRUCTURE', [gid(`contain:${lv.id}`), OMIT, OMIT, OMIT, list(st.contained.map(ref)), ref(st.id)]);
     }
   }
-  // Estilos por último: o `IFCMATERIAL` só existe se um produto o associa (regra IFC106); peças só ganham o estilo.
-  addStyles(c);
+  // Cores por último, com todos os materiais e peças já escritos.
   addItemStyles(c);
+  addCoresPorPeca(c);
+  addCoresDosMateriais(c);
   return w.text({ fileName: `${p.name}.ifc`, timestamp: opts.timestamp ?? '1970-01-01T00:00:00' });
 }

@@ -92,7 +92,7 @@ describe('addGrids', () => {
   it('um IFCGRID para o sistema, com um IFCGRIDAXIS por grade', () => {
     expect(count(text, 'IFCGRID')).toBe(1);
     expect(count(text, 'IFCGRIDAXIS')).toBe(4);
-    expect(count(text, 'IFCPOLYLINE')).toBe(4);
+    expect(count(text, 'IFCINDEXEDPOLYCURVE')).toBe(4);
     expect(text).toContain(gid('grid:ga'));
     expect(danglingRefs(text)).toEqual([]);
   });
@@ -121,9 +121,11 @@ describe('addGrids', () => {
     const ca = ctxOf(arc);
     addGrids(ca);
     const out = ca.w.text({ fileName: 'grade-arco.ifc', timestamp: TS });
-    // 1 ponto da origem do mundo (contexto) + 1 da origem do IFCGRID + os pontos amostrados do arco.
-    expect(count(out, 'IFCCARTESIANPOINT')).toBe(2 + ARC_SEGMENTS + 1 + 2);
-    expect(count(out, 'IFCPOLYLINE')).toBe(2);
+    // 1 ponto da origem do mundo (contexto) + 1 da origem do IFCGRID; os pontos amostrados vão na lista da curva.
+    expect(count(out, 'IFCCARTESIANPOINT')).toBe(2);
+    const listas = [...out.matchAll(/IFCCARTESIANPOINTLIST2D\(\((.*)\)\);/g)].map((m) => m[1]!.match(/\([^()]*\)/g)!.length);
+    expect(listas.sort((a, b) => a - b)).toEqual([2, ARC_SEGMENTS + 1]);
+    expect(count(out, 'IFCINDEXEDPOLYCURVE')).toBe(2);
     expect(danglingRefs(out)).toEqual([]);
   });
 
