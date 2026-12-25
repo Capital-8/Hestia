@@ -15,6 +15,7 @@ export const FAMILIA_COIFA: Familia = nova({
   id: 'fam_coifa',
   nome: 'Coifa de parede',
   categoria: 'equipamento',
+  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   descricao: 'Coifa de parede em inox: copa em trapézio (perfil com a frente inclinada), filtro inferior e chaminé retangular. Nominal 0,90 m de largura.',
   hospedagem: 'parede',
   parametros: [
@@ -44,6 +45,7 @@ export const FAMILIA_AR_SPLIT: Familia = nova({
   id: 'fam_ar_split',
   nome: 'Ar-condicionado split',
   categoria: 'equipamento',
+  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   disciplina: 'hvac',
   descricao: 'Evaporadora de parede de ar-condicionado split (9.000 a 24.000 BTU): caixa branca com frontal e saída de ar inferior preta. Nominal 0,90 × 0,22 × 0,29 m.',
   hospedagem: 'parede',
@@ -70,6 +72,7 @@ export const FAMILIA_TV: Familia = nova({
   id: 'fam_tv',
   nome: 'TV com suporte de parede',
   categoria: 'equipamento',
+  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   descricao: 'Televisor 16:9 de parede: corpo preto, tela de vidro e suporte metálico atrás. Nominal 55 polegadas = 1,22 × 0,69 m.',
   hospedagem: 'parede',
   parametros: [
@@ -97,6 +100,7 @@ export const FAMILIA_TV_PAINEL: Familia = nova({
   id: 'fam_tv_painel',
   nome: 'TV com painel',
   categoria: 'equipamento',
+  ifc: { classe: 'IFCFURNITURE' },
   descricao: 'Painel de madeira clara de 18 mm com a TV (TV com suporte de parede aninhada) centralizada, de 43 a 75 polegadas.',
   hospedagem: 'parede',
   parametros: [
