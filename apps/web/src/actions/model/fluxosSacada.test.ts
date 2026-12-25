@@ -14,10 +14,12 @@ interface Caso {
   frenteAberta?: boolean;
   /** Linha de separação entre a varanda e o ambiente ao sul dela. */
   abertaParaAmbiente?: boolean;
+  /** Varanda cercada por outros ambientes nos lados sul, leste e norte: nenhum lado dá para fora. */
+  interna?: boolean;
 }
 
 /** Faixa de três ambientes por pavimento (hall 0–3, quarto 3–7, varanda 7–9), ligados por escada no hall. */
-function casa({ nivel, nomeDoQuarto, portasDaVaranda, frenteAberta, abertaParaAmbiente }: Caso): Project {
+function casa({ nivel, nomeDoQuarto, portasDaVaranda, frenteAberta, abertaParaAmbiente, interna }: Caso): Project {
   const p = createEmptyProject('pt');
   const tipoParede = Object.keys(p.wallTypes)[0]!;
   const tipoPorta = Object.values(p.openingTypes).find((t) => t.kind === 'door' && t.leaves === 1)!.id;
@@ -52,6 +54,17 @@ function casa({ nivel, nomeDoQuarto, portasDaVaranda, frenteAberta, abertaParaAm
       por(makeRoom({ id: `${lv}-r${i}`, levelId: lv, name: nomes[i]!, number: String(i + 1), point: { x: (x[i]! + x[i + 1]!) / 2, y: 2 } }) as unknown as Record<string, unknown>);
     }
   }
+  if (interna) {
+    const cercar = (nome: string, x0: number, y0: number, x1: number, y1: number): void => {
+      const id = `${nivel}-c${nome}`;
+      const lados = [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]] as const;
+      lados.forEach(([ax, ay, bx, by], i) => por(makeWall({ id: `${id}-${i}`, typeId: tipoParede, levelId: nivel, a: { x: ax, y: ay }, b: { x: bx, y: by } }) as unknown as Record<string, unknown>));
+      por(makeRoom({ id, levelId: nivel, name: nome, number: nome, point: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } }) as unknown as Record<string, unknown>);
+    };
+    cercar('Escritório', 7, -2, 9, 0);
+    cercar('Estar', 9, 0, 11, 4);
+    cercar('Jantar', 7, 4, 9, 6);
+  }
   porta('entrada', 'lv_0-x0', 2);
   porta('quarto', `${nivel}-x3`, 2);
   for (let i = 0; i < portasDaVaranda; i++) porta(`varanda${i}`, `${nivel}-x7`, 1 + 2 * i);
@@ -75,6 +88,7 @@ describe('passagem obrigatória: sacada privativa da suíte', () => {
 
   it.each([
     ['varanda aberta para outro ambiente', { nivel: 'lv_1', nomeDoQuarto: 'Suíte 1', portasDaVaranda: 1, abertaParaAmbiente: true }],
+    ['varanda interna, sem lado externo', { nivel: 'lv_1', nomeDoQuarto: 'Suíte 1', portasDaVaranda: 1, interna: true }],
     ['varanda térrea', { nivel: 'lv_0', nomeDoQuarto: 'Suíte 1', portasDaVaranda: 1 }],
     ['varanda com duas portas', { nivel: 'lv_1', nomeDoQuarto: 'Suíte 1', portasDaVaranda: 2 }],
     ['quarto que não é suíte', { nivel: 'lv_1', nomeDoQuarto: 'Quarto 2', portasDaVaranda: 1 }],
