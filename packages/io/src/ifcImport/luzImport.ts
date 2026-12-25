@@ -4,6 +4,7 @@ import { guid } from './mappingUtil.ts';
 import type { Ctx } from './mapping.ts';
 import { propertiesOf } from './psets.ts';
 import type { StepEntity } from './step.ts';
+import { placementDoProduto } from './reconhecerEletricaGeometria.ts';
 
 /*
  * `IfcLightFixture` (IFC4) volta como INSTÂNCIA de família da categoria Iluminação (`LUMINARIA §5 L6`).
@@ -102,7 +103,7 @@ function escolherFamilia(ctx: Ctx, e: StepEntity, props: Map<string, Valor>, rec
 /** Garante a família no projeto (cópia da biblioteca), para a instância resolver geometria e fotometria. */
 function garantirFamilia(ctx: Ctx, familia: Familia): void {
   ctx.p.componentFamilies ??= {};
-  if (!ctx.p.componentFamilies[familia.id]?.luz) ctx.p.componentFamilies[familia.id] = structuredClone(familia);
+  if (!ctx.p.componentFamilies[familia.id]) ctx.p.componentFamilies[familia.id] = structuredClone(familia);
 }
 
 /** Valores `luz.*` a partir das propriedades IFC (lm, K, ângulo do feixe e sombra), dentro das faixas do modelo. */
@@ -140,14 +141,19 @@ function tipoDaFamilia(familia: Familia, record: Record<string, unknown> | null)
   return familia.tipoPadrao ?? familia.tipos[0]?.id ?? null;
 }
 
-/** Instância da família de Iluminação a partir do produto IFC. */
-function componenteDeLuz(ctx: Ctx, e: StepEntity): Component {
-  const props = propsOf(ctx, e);
+/** Instância da família de Iluminação a partir do produto IFC (família/tipo podem vir de uma escolha do usuário). */
+export function componenteDeLuz(
+  ctx: Ctx,
+  e: StepEntity,
+  forcar?: { familia: Familia; typeId?: string | null },
+  propsLidas?: Map<string, Valor>,
+): Component {
+  const props = propsLidas ?? propsOf(ctx, e);
   const record = hestiaRecord(props);
-  const familia = escolherFamilia(ctx, e, props, record);
+  const familia = forcar?.familia ?? escolherFamilia(ctx, e, props, record);
   garantirFamilia(ctx, familia);
 
-  const nivel = levelAt(ctx, ctx.f.productPlacement(e).o.z);
+  const nivel = levelAt(ctx, placementDoProduto(ctx.f, e).o.z);
   const nivelDoRegistro = record && typeof record.levelId === 'string' && ctx.levels.some((l) => l.id === record.levelId) ? record.levelId : null;
   const levelId = nivelDoRegistro ?? nivel.id;
 
@@ -156,7 +162,7 @@ function componenteDeLuz(ctx: Ctx, e: StepEntity): Component {
   const y = base && typeof base.y === 'number' && Number.isFinite(base.y) ? base.y : null;
   const z = base && typeof base.z === 'number' && Number.isFinite(base.z) ? base.z : null;
   const rot = base && typeof base.rotation === 'number' && Number.isFinite(base.rotation) ? base.rotation : null;
-  const mat = ctx.f.productPlacement(e);
+  const mat = placementDoProduto(ctx.f, e);
   const nivelDaCota = levelAt(ctx, mat.o.z);
 
   const valuesRegistro = valoresDoRegistro(base?.values);
@@ -167,11 +173,12 @@ function componenteDeLuz(ctx: Ctx, e: StepEntity): Component {
   const id = idRegistro && ctx.p.elements[idRegistro] === undefined ? idRegistro : `lu_${guid(ctx.f, e)}`;
   const order = base && typeof base.order === 'number' && Number.isFinite(base.order) ? base.order : ctx.order++;
 
+  const tipoForcado = forcar?.typeId && familia.tipos.some((t) => t.id === forcar.typeId) ? forcar.typeId : null;
   return {
     id,
     kind: 'component',
     familyId: familia.id,
-    typeId: tipoDaFamilia(familia, base),
+    typeId: tipoForcado ?? tipoDaFamilia(familia, base),
     levelId,
     order,
     x: x ?? mat.o.x,

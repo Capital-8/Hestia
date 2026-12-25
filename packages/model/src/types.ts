@@ -1311,6 +1311,8 @@ export interface Component {
   cutHost?: boolean;
   /** Posição da chamada numerada do item na planta (m, no plano do nível; placas e itens do preventivo); ausente = automática. Aditivo. */
   chamadaPlaca?: Vec2;
+  /** Propriedades IFC de origem preservadas no componente importado (aditivo, opcional). */
+  ifcProperties?: IfcProperty[];
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */
