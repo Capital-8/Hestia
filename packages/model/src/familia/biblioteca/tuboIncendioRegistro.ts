@@ -56,7 +56,7 @@ export const FAMILIA_INC_REGISTRO_GAVETA: Familia = {
     parametros: parametrosRegistro(),
     corpos: corposRegistroRealista('gaveta', 'mat_vermelho_incendio', 'mat_latao'),
     ligacoes: ligacoesRegistro(),
-    ifc: { classe: 'IFCPIPEFITTING' },
+    ifc: { classe: 'IFCVALVE', tipoPredefinido: 'ISOLATING' },
     tipos: tiposPorDn(caixaRegistro(1.8)),
     tipoPadrao: 'dn65',
   }),

@@ -1,4 +1,4 @@
-import { classePisoAntiderrapanteDe, isCeiling, isFloor, isRamp, isRoof, isSlab, isStair, numeroChamadaPreventivo, type Id, type Layer, type Roof, type StairType } from '@hestia/model';
+import { classePisoAntiderrapanteDe, isCeiling, isFloor, isRamp, isRoof, isSlab, isStair, numeroChamadaPreventivo, type FuncaoLaje, type Id, type Layer, type Roof, type StairType } from '@hestia/model';
 import { gid, langOf, materialOf, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { addPropertySet } from './ifcProperties.ts';
 import { localPlacement, normalizePolygon, prismsShape, ringArea, ringChainDirection, ringChainStep } from './ifcSolids.ts';
@@ -20,10 +20,25 @@ interface IfcCeilingGeo {
 type GeometryWithCeilings = IfcGeometry & { ceilings?: IfcCeilingGeo[] };
 
 /**
- * Tipo de laje (IfcSlabTypeEnum). A laje do Hestia sai como BASESLAB: o importador lê FLOOR como piso e só BASESLAB
- * (além de ROOF/LANDING/PAVEMENT) como laje — com FLOOR as lajes voltavam como pisos no round-trip.
+ * Tipo de laje (IfcSlabTypeEnum) pela função do modelo, nunca pelo nome: cobertura = ROOF, piso = FLOOR e
+ * fundação/radier = BASESLAB. Sem função explícita no elemento nem no tipo, a laje mais alta do modelo (e acima da altura
+ * de uma pessoa sobre o nível mais baixo, para o contrapiso de uma casa térrea não virar cobertura) é cobertura e as demais são piso; BASESLAB fica reservado ao radier/fundação declarado.
  */
-export const slabKindOf = (_typeName: string): 'BASESLAB' => 'BASESLAB';
+export function slabKindOf(funcao: FuncaoLaje): 'ROOF' | 'FLOOR' | 'BASESLAB' {
+  if (funcao === 'cobertura') return 'ROOF';
+  if (funcao === 'fundacao') return 'BASESLAB';
+  return 'FLOOR';
+}
+
+/** Função efetiva da laje: explícita no elemento, depois no tipo, depois inferida pela cota (a mais alta é cobertura). */
+function funcaoDaLaje(c: IfcCtx, slabId: Id, typeFuncao: FuncaoLaje | undefined, cotaTopo: number, cotaMaxima: number): FuncaoLaje {
+  const nivelMaisBaixo = Math.min(...c.p.levels.map((l) => l.elevation));
+  const el = c.p.elements[slabId];
+  const propria = isSlab(el) ? el.funcao : undefined;
+  if (propria) return propria;
+  if (typeFuncao) return typeFuncao;
+  return cotaTopo >= cotaMaxima - 1e-6 && cotaTopo - nivelMaisBaixo > 1.5 ? 'cobertura' : 'piso';
+}
 
 /** Forma do telhado (IfcRoofTypeEnum): água única, duas águas, quatro águas; as demais formas saem como livre. */
 export function roofKindOf(shape: Roof['shape']): string {
@@ -138,13 +153,27 @@ export function addPlates(c: IfcCtx, geo: IfcGeometry): void {
     const type = c.p.floorTypes[el.typeId];
     plateEntity(c, st, { key: `floor:${f.floorId}`, elementId: f.floorId, name: type?.name ?? t(langOf(c), 'io_ifc_default_floor'), prisms: f.prisms, kind: 'FLOOR', entity: 'IFCSLAB', layers: type?.layers ?? [] });
   }
+  const cotaDasLajes = new Map<Id, number>();
+  let cotaMaxima = -Infinity;
+  for (const s of geo.slabs) {
+    const topo = Math.max(...s.prisms.map((pr) => Math.max(pr.top.c, pr.bottom.c)));
+    cotaDasLajes.set(s.slabId, topo);
+    if (topo > cotaMaxima) cotaMaxima = topo;
+  }
+  for (const r of geo.roofs) {
+    for (const pr of r.planes) {
+      const topo = Math.max(pr.top.c, pr.bottom.c);
+      if (topo > cotaMaxima) cotaMaxima = topo;
+    }
+  }
   for (const s of geo.slabs) {
     const el = c.p.elements[s.slabId];
     const st = isSlab(el) ? storeyOf(c, el.levelId) : undefined;
     if (!isSlab(el) || !st) continue;
     const type = c.p.slabTypes[el.typeId];
     const name = type?.name ?? t(langOf(c), 'io_ifc_default_slab');
-    plateEntity(c, st, { key: `slab:${s.slabId}`, elementId: s.slabId, name, prisms: s.prisms, kind: slabKindOf(name), entity: 'IFCSLAB', layers: type?.layers ?? [] });
+    const funcao = funcaoDaLaje(c, s.slabId, type?.funcao, cotaDasLajes.get(s.slabId) ?? -Infinity, cotaMaxima);
+    plateEntity(c, st, { key: `slab:${s.slabId}`, elementId: s.slabId, name, prisms: s.prisms, kind: slabKindOf(funcao), entity: 'IFCSLAB', layers: type?.layers ?? [] });
   }
   for (const ce of (geo as GeometryWithCeilings).ceilings ?? []) {
     const ceilingId = ce.ceilingId ?? ce.id;

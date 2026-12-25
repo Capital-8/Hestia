@@ -199,7 +199,7 @@ function addWalls(c: IfcCtx, walls: readonly IfcWallGeo[]): void {
     const name = stepString(type?.name ?? t(langOf(c), 'io_ifc_default_wall'));
     const { solids, clipped } = wallSolids(c, st, wall, g);
     if (solids.length === 0) continue;
-    const shape = bodyShape(c.w, c.ctx, clipped ? 'Clipping' : g.tilt && !g.tilt.straight ? 'Brep' : 'SweptSolid', solids);
+    const shape = bodyShape(c.w, c.ctx, clipped || (g.tilt && !g.tilt.straight) ? 'Tessellation' : 'SweptSolid', solids);
     const place = localPlacement(c.w, st.place, [0, 0, 0]);
     const id = c.w.add('IFCWALL', [gid(`wall:${g.wallId}`), OMIT, name, OMIT, name, ref(place), ref(shape), optStr(wall.mark), en('NOTDEFINED')]);
     c.walls.set(g.wallId, id);
@@ -219,7 +219,7 @@ function rectVoid(c: IfcCtx, g: IfcOpeningGeo, name: string, place: () => number
   const voidSolid = g.curva || g.inclinacao
     ? caixaBrep(c.w, mapaDoFuro(g.curva, g.inclinacao), { t0: -g.roughWidth / 2, t1: g.roughWidth / 2, s0: -(g.thickness + folga) / 2, s1: (g.thickness + folga) / 2, z0: g.roughBottomZ - g.sillZ, z1: g.roughBottomZ - g.sillZ + roughHeight }, g.curva, g.roughBottomZ - g.sillZ)
     : extrudeSolid(c.w, rectOf(g.roughWidth, g.thickness + folga), 0, roughHeight);
-  const voidShape = bodyShape(c.w, c.ctx, (g.curva || g.inclinacao) && g.parts !== undefined ? 'Brep' : 'SweptSolid', [voidSolid]);
+  const voidShape = bodyShape(c.w, c.ctx, g.curva || g.inclinacao ? 'Tessellation' : 'SweptSolid', [voidSolid]);
   return c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(name), OMIT, OMIT, ref(place()), ref(voidShape), OMIT, en('OPENING')]);
 }
 
@@ -261,7 +261,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     // Parede em arco e/ou inclinada: o vazio com forma sai em Brep, com a lei do furo do 3D (cortador radial e cisalhado).
     const voidId =
       formaValida && (g.curva || g.inclinacao)
-        ? c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(t.name), OMIT, OMIT, ref(atZ(g.sillZ - st.elev)), ref(bodyShape(c.w, c.ctx, 'Brep', [perfilBrep(c.w, mapaDoFuro(g.curva, g.inclinacao), { plane: 'tz', pts: outline(g.forma!, CHORD_TOL), e0: -(g.thickness / 2 + MARGEM_FACE), e1: g.thickness / 2 + MARGEM_FACE }, g.curva)])), OMIT, en('OPENING')])
+        ? c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(t.name), OMIT, OMIT, ref(atZ(g.sillZ - st.elev)), ref(bodyShape(c.w, c.ctx, 'Tessellation', [perfilBrep(c.w, mapaDoFuro(g.curva, g.inclinacao), { plane: 'tz', pts: outline(g.forma!, CHORD_TOL), e0: -(g.thickness / 2 + MARGEM_FACE), e1: g.thickness / 2 + MARGEM_FACE }, g.curva)])), OMIT, en('OPENING')])
         : formaValida
         ? addOpeningProfile(c.w, c.ctx, atZ(g.sillZ - st.elev), `void:${g.openingId}`, t.name, g.forma!, { thickness: g.thickness }).opening
         : rectVoid(c, g, t.name, () => atZ(g.roughBottomZ - st.elev), roughHeight);
@@ -287,7 +287,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
       c.itemStyles?.push({ item: body, materialId: t.frameMaterialId });
       items.push(body);
     }
-    const shape = items.length > 0 ? bodyShape(c.w, c.ctx, (g.curva || g.inclinacao) && g.parts !== undefined ? 'Brep' : 'SweptSolid', items) : null;
+    const shape = items.length > 0 ? bodyShape(c.w, c.ctx, g.curva || g.inclinacao ? 'Tessellation' : 'SweptSolid', items) : null;
     const family = stepString(openingFamilyName(t) ?? t.name);
     const name = stepString(t.name);
     // Ocorrência tipada (IfcRelDefinesByType): `PredefinedType`, `OperationType` e `PartitioningType` ficam só no TIPO e a

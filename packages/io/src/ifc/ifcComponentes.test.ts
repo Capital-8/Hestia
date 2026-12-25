@@ -50,10 +50,10 @@ describe('exportIfc: componente (IFCFURNITURE)', () => {
   const p = projectWith(component('c1', 'lv_0'));
   const text = exportIfc(p, EMPTY, { timestamp: TS });
 
-  it('sai como IFCFURNITURE com ObjectType = família, Name com a marca e PredefinedType omitido', () => {
+  it('sai como IFCFURNITURE com ObjectType = família, Name com a marca e PredefinedType USERDEFINED', () => {
     expect(text).toContain('=IFCFURNITURE(');
     expect(count(text, 'IFCFURNITURE')).toBe(1);
-    expect(text).toMatch(/IFCFURNITURE\('[^']*',\$,'[^']*',\$,'fam_armario_baixo',#\d+,#\d+,'M-01',\$\);/);
+    expect(text).toMatch(/IFCFURNITURE\('[^']*',\$,'[^']*',\$,'fam_armario_baixo',#\d+,#\d+,'M-01',\.USERDEFINED\.\);/);
     expect(text).toContain('IFCTRIANGULATEDFACESET(');
     expect(text).toContain('IFCCARTESIANPOINTLIST3D(');
     expect(danglingRefs(text)).toEqual([]);
@@ -203,10 +203,10 @@ describe('exportIfc: classe por categoria, portas e corpos (ficha E2)', () => {
     expect(armario).not.toContain('Pset_HestiaFamilia');
   });
 
-  it('PredefinedType vem de Familia.ifc só quando é um enum IFC; texto livre sai omitido', () => {
+  it('PredefinedType vem de Familia.ifc só quando é um enum IFC; texto livre cai em USERDEFINED com ObjectType', () => {
     const armario: Familia = { ...structuredClone(FAMILIA_ARMARIO), ifc: { classe: 'IFCFURNITURE', tipoPredefinido: 'livre com espaço' } };
     const text = exportIfc(projetoComFamilias([armario], component('c1', 'lv_0')), EMPTY, { timestamp: TS });
-    expect(text).not.toMatch(/IFCFURNITURE\(.*\.\);/);
+    expect(text).toMatch(/IFCFURNITURE\('[^']*',\$,'[^']*',\$,'fam_armario_baixo',#\d+,#\d+,'M-01',\.USERDEFINED\.\);/);
     expect(danglingRefs(text)).toEqual([]);
   });
 
