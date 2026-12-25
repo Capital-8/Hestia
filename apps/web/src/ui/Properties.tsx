@@ -127,6 +127,9 @@ import { FaceStudioProperties } from './faceStudio/FaceStudioProperties.tsx';
 
 
 
+/** Valor próprio de "não vinculado" quando a seleção tem topos diferentes (o vazio já é "vários"). */
+const SEM_VINCULO = '__sem_vinculo';
+
 function common<T, K>(items: T[], get: (t: T) => K): { value: K; mixed: boolean } {
   const first = get(items[0]!);
   return { value: first, mixed: items.some((x) => get(x) !== first) };
@@ -254,13 +257,14 @@ export function WallTopFields({ walls }: { walls: Wall[] }): ReactElement {
           id="p-top"
           value={top.mixed ? '' : top.value}
           opcoes={[
-            ...(top.mixed ? [{ valor: '', rotulo: t('prc_opt_varied') }] : [{ valor: '', rotulo: t('prc_opt_not_attached') }]),
+            ...(top.mixed ? [{ valor: '', rotulo: t('prc_opt_varied') }] : []),
+            { valor: top.mixed ? SEM_VINCULO : '', rotulo: t('prc_opt_not_attached') },
             ...options.map((l) => ({
               valor: l.id,
               rotulo: currentBelow && l.id === current?.id ? t('prc_opt_up_to_below', { name: l.name }) : t('prc_opt_up_to', { name: l.name }),
             })),
           ]}
-          onChange={(v) => apply({ topLevelId: v || null })}
+          onChange={(v) => { if (v || !top.mixed) apply({ topLevelId: v === SEM_VINCULO ? null : v || null }); }}
         />
       </Row>
       {connected ? (
