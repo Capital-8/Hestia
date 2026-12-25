@@ -226,7 +226,7 @@ pub fn construir_bvh(positions: Vec<f32>, indices: Vec<u32>) -> TriBvh {
 }
 
 #[inline(always)]
-fn hit_box_inv(
+pub(crate) fn hit_box_inv(
     bounds: &[f32],
     node: usize,
     ox: f64,
@@ -283,7 +283,7 @@ fn hit_box_inv(
 }
 
 #[inline(always)]
-fn intersect_triangle_dist(
+pub(crate) fn intersect_triangle_dist(
     pos: &[f32],
     idx: &[u32],
     t: usize,
@@ -348,8 +348,32 @@ pub fn raycast_any_hit(
     dz: f64,
     max_dist: f64,
 ) -> bool {
+    let mut dica = None;
+    raycast_any_hit_com_dica(bvh, ox, oy, oz, dx, dy, dz, max_dist, &mut dica)
+}
+
+/// Igual a `raycast_any_hit`, testando antes o último triângulo oclusor (`dica_tri`) para evitar travessias repetidas.
+#[inline]
+pub fn raycast_any_hit_com_dica(
+    bvh: &TriBvh,
+    ox: f64,
+    oy: f64,
+    oz: f64,
+    dx: f64,
+    dy: f64,
+    dz: f64,
+    max_dist: f64,
+    dica_tri: &mut Option<usize>,
+) -> bool {
     if bvh.left.is_empty() || max_dist < 0.0 {
         return false;
+    }
+    if let Some(dt) = *dica_tri {
+        if dt < bvh.indices.len() / 3
+            && intersect_triangle_dist(&bvh.positions, &bvh.indices, dt, ox, oy, oz, dx, dy, dz, max_dist).is_some()
+        {
+            return true;
+        }
     }
     let zero_x = dx == 0.0;
     let zero_y = dy == 0.0;
@@ -372,6 +396,7 @@ pub fn raycast_any_hit(
             for i in first..first + count {
                 let t = bvh.order[i] as usize;
                 if intersect_triangle_dist(&bvh.positions, &bvh.indices, t, ox, oy, oz, dx, dy, dz, max_dist).is_some() {
+                    *dica_tri = Some(t);
                     return true;
                 }
             }
@@ -558,7 +583,7 @@ pub fn deduplicar_arestas(entrada: &[f32]) -> (Vec<f32>, usize, usize) {
 }
 
 #[inline(always)]
-fn mul_mat4_point(m: &[f64; 16], p: [f64; 3]) -> [f64; 3] {
+pub(crate) fn mul_mat4_point(m: &[f64; 16], p: [f64; 3]) -> [f64; 3] {
     let w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
     let inv = if w != 0.0 { 1.0 / w } else { 1.0 };
     [
@@ -569,7 +594,7 @@ fn mul_mat4_point(m: &[f64; 16], p: [f64; 3]) -> [f64; 3] {
 }
 
 #[inline(always)]
-fn para_papel(p: [f64; 3], vp: &ParamsVista3d) -> (f64, f64) {
+pub(crate) fn para_papel(p: [f64; 3], vp: &ParamsVista3d) -> (f64, f64) {
     let m = &vp.view_proj;
     let cx = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
     let cy = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
@@ -582,7 +607,7 @@ fn para_papel(p: [f64; 3], vp: &ParamsVista3d) -> (f64, f64) {
 }
 
 #[inline(always)]
-fn recorta_segmento(
+pub(crate) fn recorta_segmento(
     a: (f64, f64),
     b: (f64, f64),
     vp: &ParamsVista3d,
@@ -616,7 +641,24 @@ fn recorta_segmento(
 }
 
 #[inline(always)]
-fn ponto_visivel(bvh: &TriBvh, p: [f64; 3], params: &ParamsVista3d, zbuf: Option<&ZBufConservador>) -> bool {
+pub(crate) fn lerp3(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+pub(crate) fn definir_saida_segs(segs: Vec<f32>) -> usize {
+    let len = segs.len();
+    SAIDA_SEGS.with(|s| *s.borrow_mut() = segs);
+    len
+}
+
+#[inline(always)]
+fn ponto_visivel_dica(
+    bvh: &TriBvh,
+    p: [f64; 3],
+    params: &ParamsVista3d,
+    zbuf: Option<&ZBufConservador>,
+    dica: &mut Option<usize>,
+) -> bool {
     if let Some(zb) = zbuf {
         if zb.definitivamente_ocluido(p, params) {
             return false;
@@ -627,32 +669,14 @@ fn ponto_visivel(bvh: &TriBvh, p: [f64; 3], params: &ParamsVista3d, zbuf: Option
         let vy = params.cam_pos[1] - p[1];
         let vz = params.cam_pos[2] - p[2];
         let dist = (vx * vx + vy * vy + vz * vz).sqrt();
-        if dist <= params.bias * 2.0 {
-            return false;
-        }
+        if dist <= params.bias * 2.0 { return false; }
         let inv = 1.0 / dist;
-        let dx = vx * inv;
-        let dy = vy * inv;
-        let dz = vz * inv;
-        let ox = p[0] + dx * params.bias;
-        let oy = p[1] + dy * params.bias;
-        let oz = p[2] + dz * params.bias;
-        let max_d = (dist - 2.0 * params.bias).max(0.0);
-        !raycast_any_hit(bvh, ox, oy, oz, dx, dy, dz, max_d)
+        let (dx, dy, dz) = (vx * inv, vy * inv, vz * inv);
+        !raycast_any_hit_com_dica(bvh, p[0] + dx * params.bias, p[1] + dy * params.bias, p[2] + dz * params.bias, dx, dy, dz, (dist - 2.0 * params.bias).max(0.0), dica)
     } else {
-        let dx = params.dir_para_cam[0];
-        let dy = params.dir_para_cam[1];
-        let dz = params.dir_para_cam[2];
-        let ox = p[0] + dx * params.bias;
-        let oy = p[1] + dy * params.bias;
-        let oz = p[2] + dz * params.bias;
-        !raycast_any_hit(bvh, ox, oy, oz, dx, dy, dz, params.raio_max)
+        let (dx, dy, dz) = (params.dir_para_cam[0], params.dir_para_cam[1], params.dir_para_cam[2]);
+        !raycast_any_hit_com_dica(bvh, p[0] + dx * params.bias, p[1] + dy * params.bias, p[2] + dz * params.bias, dx, dy, dz, params.raio_max, dica)
     }
-}
-
-#[inline(always)]
-fn lerp3(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
 fn processar_faixa_arestas(
@@ -691,12 +715,17 @@ fn processar_faixa_arestas(
         if comp_mm < 0.05 {
             continue;
         }
-
+        if let Some(zb) = zbuf {
+            if zb.aresta_definitivamente_ocluida(a, b, pa, pb, params) {
+                continue;
+            }
+        }
+        let mut dica: Option<usize> = None;
         let passos = if comp_mm > 15.0 { 4usize } else { 2usize };
         let mut todas = true;
         let mut nenhuma = true;
         for k in 0..=passos {
-            let v = ponto_visivel(&cena.bvh, lerp3(a, b, k as f64 / passos as f64), params, zbuf);
+            let v = ponto_visivel_dica(&cena.bvh, lerp3(a, b, k as f64 / passos as f64), params, zbuf, &mut dica);
             if v {
                 nenhuma = false;
             } else {
@@ -720,7 +749,7 @@ fn processar_faixa_arestas(
         vis_buf.clear();
         vis_buf.reserve(n + 1);
         for k in 0..=n {
-            vis_buf.push(ponto_visivel(&cena.bvh, lerp3(a, b, k as f64 / n as f64), params, zbuf));
+            vis_buf.push(ponto_visivel_dica(&cena.bvh, lerp3(a, b, k as f64 / n as f64), params, zbuf, &mut dica));
         }
         let mut k = 0usize;
         while k <= n {

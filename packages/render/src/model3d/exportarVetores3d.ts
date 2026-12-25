@@ -61,8 +61,8 @@ function finalizarLimites(l: Limites): { box: THREE.Box3; boxEdificacao?: THREE.
 }
 
 function expandirBloco(l: Limites, arr: ArrayLike<number>, start: number, count: number, doTerreno: boolean): void {
-  let minX = l.minX, minY = l.minY, minZ = l.minZ;
-  let maxX = l.maxX, maxY = l.maxY, maxZ = l.maxZ;
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
   const end = start + count;
   for (let i = start; i < end; i += 3) {
     const x = arr[i]!;
@@ -72,8 +72,10 @@ function expandirBloco(l: Limites, arr: ArrayLike<number>, start: number, count:
     if (y < minY) minY = y; if (y > maxY) maxY = y;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
-  l.minX = minX; l.minY = minY; l.minZ = minZ;
-  l.maxX = maxX; l.maxY = maxY; l.maxZ = maxZ;
+  if (minX > maxX) return;
+  if (minX < l.minX) l.minX = minX; if (maxX > l.maxX) l.maxX = maxX;
+  if (minY < l.minY) l.minY = minY; if (maxY > l.maxY) l.maxY = maxY;
+  if (minZ < l.minZ) l.minZ = minZ; if (maxZ > l.maxZ) l.maxZ = maxZ;
   if (!doTerreno) {
     if (minX < l.eMinX) l.eMinX = minX; if (maxX > l.eMaxX) l.eMaxX = maxX;
     if (minY < l.eMinY) l.eMinY = minY; if (maxY > l.eMaxY) l.eMaxY = maxY;
@@ -94,8 +96,8 @@ function transformarBloco(
   const m4 = el[4]!, m5 = el[5]!, m6 = el[6]!;
   const m8 = el[8]!, m9 = el[9]!, m10 = el[10]!;
   const m12 = el[12]!, m13 = el[13]!, m14 = el[14]!;
-  let minX = l.minX, minY = l.minY, minZ = l.minZ;
-  let maxX = l.maxX, maxY = l.maxY, maxZ = l.maxZ;
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
   let o = dstOff;
   for (let i = 0; i < nVerts; i++) {
     const s = i * 3;
@@ -108,8 +110,10 @@ function transformarBloco(
     if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
     if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
   }
-  l.minX = minX; l.minY = minY; l.minZ = minZ;
-  l.maxX = maxX; l.maxY = maxY; l.maxZ = maxZ;
+  if (minX > maxX) return;
+  if (minX < l.minX) l.minX = minX; if (maxX > l.maxX) l.maxX = maxX;
+  if (minY < l.minY) l.minY = minY; if (maxY > l.maxY) l.maxY = maxY;
+  if (minZ < l.minZ) l.minZ = minZ; if (maxZ > l.maxZ) l.maxZ = maxZ;
   if (!doTerreno) {
     if (minX < l.eMinX) l.eMinX = minX; if (maxX > l.eMaxX) l.eMaxX = maxX;
     if (minY < l.eMinY) l.eMinY = minY; if (maxY > l.eMaxY) l.eMaxY = maxY;

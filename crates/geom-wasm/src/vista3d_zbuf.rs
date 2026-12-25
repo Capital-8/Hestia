@@ -18,6 +18,8 @@ pub struct ZBufConservador {
     /// Em perspectiva guarda `max(min_inv_w)` (inicia em 0.0).
     /// Em ortografica guarda `min(max_z_view)` (inicia em +inf).
     pub buf: Vec<f32>,
+    /// Piramide Hi-Z conservadora (niveis 256, 128, ..., 1) para descartar arestas inteiras em O(1).
+    pub mips: Vec<Vec<f32>>,
     pub perspectiva: bool,
     pub vp_x: f64,
     pub vp_y: f64,
@@ -43,19 +45,63 @@ fn z_view(m: &[f64; 16], p: [f64; 3]) -> f64 {
 }
 
 impl ZBufConservador {
-    pub fn construir(bvh: &TriBvh, params: &ParamsVista3d) -> Option<Self> {
+    pub fn vazio(params: &ParamsVista3d) -> Option<Self> {
         if !(params.vp_w > 1e-6 && params.vp_h > 1e-6) {
             return None;
         }
         let init = if params.perspectiva { 0.0f32 } else { f32::INFINITY };
-        let mut zb = Self {
+        Some(Self {
             buf: vec![init; ZBUF_RES * ZBUF_RES],
+            mips: Vec::new(),
             perspectiva: params.perspectiva,
             vp_x: params.vp_x,
             vp_y: params.vp_y,
             inv_w: (ZBUF_RES as f64) / params.vp_w,
             inv_h: (ZBUF_RES as f64) / params.vp_h,
-        };
+        })
+    }
+
+    pub fn construir(bvh: &TriBvh, params: &ParamsVista3d) -> Option<Self> {
+        let mut zb = Self::vazio(params)?;
+        zb.rasterizar_bvh(bvh, params);
+        zb.construir_mips();
+        Some(zb)
+    }
+
+    pub fn construir_mips(&mut self) {
+        self.mips.clear();
+        let mut prev_res = ZBUF_RES;
+        let mut prev_ref: &[f32] = &self.buf;
+        let mut mip_bufs: Vec<Vec<f32>> = Vec::with_capacity(9);
+        while prev_res > 1 {
+            let res = prev_res >> 1;
+            let mut next = vec![0.0f32; res * res];
+            for y in 0..res {
+                let py0 = (y << 1) * prev_res;
+                let py1 = py0 + prev_res;
+                let row = y * res;
+                for x in 0..res {
+                    let px = x << 1;
+                    let a = prev_ref[py0 + px];
+                    let b = prev_ref[py0 + px + 1];
+                    let c = prev_ref[py1 + px];
+                    let d = prev_ref[py1 + px + 1];
+                    next[row + x] = if self.perspectiva {
+                        a.min(b).min(c).min(d)
+                    } else {
+                        a.max(b).max(c).max(d)
+                    };
+                }
+            }
+            mip_bufs.push(next);
+            prev_res = res;
+            prev_ref = mip_bufs.last().unwrap().as_slice();
+        }
+        self.mips = mip_bufs;
+    }
+
+    pub fn rasterizar_bvh(&mut self, bvh: &TriBvh, params: &ParamsVista3d) {
+        let zb = self;
         let pos = &bvh.positions;
         let idx = &bvh.indices;
         let res_f = ZBUF_RES as f64;
@@ -181,7 +227,90 @@ impl ZBufConservador {
                 }
             }
         }
-        Some(zb)
+    }
+
+    /// Teste Hi-Z conservador de aresta inteira: retorna `true` SOMENTE se todo o retangulo
+    /// projetado estiver estritamente atras de oclusores mais proximos que a ponta mais perto.
+    #[inline]
+    pub fn aresta_definitivamente_ocluida(
+        &self,
+        a: [f64; 3],
+        b: [f64; 3],
+        pa: (f64, f64),
+        pb: (f64, f64),
+        params: &ParamsVista3d,
+    ) -> bool {
+        if self.mips.is_empty() {
+            return false;
+        }
+        let (da, db) = if self.perspectiva {
+            let wa = mul_mat4_w(&params.view_proj, a).3;
+            let wb = mul_mat4_w(&params.view_proj, b).3;
+            if wa <= params.eps_perto || wb <= params.eps_perto {
+                return false;
+            }
+            (wa, wb)
+        } else {
+            let za = z_view(&params.view, a);
+            let zb_v = z_view(&params.view, b);
+            if za <= params.eps_perto || zb_v <= params.eps_perto {
+                return false;
+            }
+            (za, zb_v)
+        };
+        let d_min = da.min(db);
+        let max_res = (ZBUF_RES - 1) as f64;
+        let gx0 = (pa.0 - self.vp_x) * self.inv_w;
+        let gx1 = (pb.0 - self.vp_x) * self.inv_w;
+        let gy0 = (pa.1 - self.vp_y) * self.inv_h;
+        let gy1 = (pb.1 - self.vp_y) * self.inv_h;
+        let min_x = gx0.min(gx1);
+        let max_x = gx0.max(gx1);
+        let min_y = gy0.min(gy1);
+        let max_y = gy0.max(gy1);
+        if min_x < 0.0 || min_y < 0.0 || max_x > max_res || max_y > max_res {
+            return false;
+        }
+        let ix0 = min_x as usize;
+        let ix1 = max_x as usize;
+        let iy0 = min_y as usize;
+        let iy1 = max_y as usize;
+        let mut level = 0usize;
+        while level < self.mips.len() && (((ix1 >> level) - (ix0 >> level)) > 1 || ((iy1 >> level) - (iy0 >> level)) > 1) {
+            level += 1;
+        }
+        let (buf, res) = if level == 0 {
+            (self.buf.as_slice(), ZBUF_RES)
+        } else if level <= self.mips.len() {
+            (self.mips[level - 1].as_slice(), ZBUF_RES >> level)
+        } else {
+            return false;
+        };
+        let lx0 = ix0 >> level;
+        let lx1 = (ix1 >> level).min(res - 1);
+        let ly0 = iy0 >> level;
+        let ly1 = (iy1 >> level).min(res - 1);
+        let mut occ = if self.perspectiva { f32::INFINITY } else { f32::NEG_INFINITY };
+        for y in ly0..=ly1 {
+            let row = y * res;
+            for x in lx0..=lx1 {
+                let v = buf[row + x];
+                if self.perspectiva {
+                    if v <= 0.0 { return false; }
+                    if v < occ { occ = v; }
+                } else {
+                    if !v.is_finite() { return false; }
+                    if v > occ { occ = v; }
+                }
+            }
+        }
+        let occ_f = occ as f64;
+        if self.perspectiva {
+            let z_occ = 1.0 / occ_f;
+            d_min > z_occ + params.bias * 8.0 + 2e-3 + d_min * 2e-3
+        } else {
+            d_min > occ_f + params.bias * 8.0 + 2e-3 + d_min.abs() * 1e-4
+        }
     }
 
     /// Retorna `true` SOMENTE se o ponto `p` esta 100% matematicamente ocluido atras de uma celula.

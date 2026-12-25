@@ -1,21 +1,16 @@
 /**
- * Cálculo das linhas ocultas da vista 3D vetorial na prancha fora da thread principal.
- *
- * Mesmo padrão de `editor/resolveWorker.ts` e `render/integracao/cenaWorker.ts`:
- * - Dentro do worker dedicado, inicializa o kernel Rust de níveis e o módulo de linhas ocultas 3D.
- * - Mantém a última cena preparada (`CenaVetorial` + handle Rust/Wasm) para a mesma versão do projeto.
- * - Reaproveita níveis já resolvidos no editor (`resolvedPorNivel`) evitando recalcular 12 pavimentos.
- * - Transfere de volta apenas o `Float32Array` de segmentos `[x0, y0, x1, y1, ...]` (zero cópia).
+ * Linhas ocultas da vista 3D vetorial fora da thread principal (padrão `resolveWorker.ts` / `cenaWorker.ts`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aguardarKernel, iniciarDespachoKernel, type ResolvedLevel } from '@hestia/engine';
-import { baixarAssetDoWasm, garantirVista3dWasmUrl, vista3dWasmCarregado } from '@hestia/geom';
+import { baixarAssetDoWasm, garantirVista3dWasmUrl, vista3dPartesWasmDisponivel, vista3dWasmCarregado } from '@hestia/geom';
 import type { Id, Project, SheetViewport } from '@hestia/model';
 import {
   acrescentarRedes,
   assinaturaCenaVista3d,
   construirVetoresVista3d,
   estimarBytesViewportParts,
+  MotorPartesVista3d,
   redesDaCenaVista3d,
   type RedeNoPapel,
   emPranchaDeInstalacoes,
@@ -35,19 +30,14 @@ const ehEscopoDeWorker = (): boolean => {
   return g.window === undefined && typeof g.WorkerGlobalScope === 'function' && (globalThis as unknown) instanceof g.WorkerGlobalScope;
 };
 
+interface MensagemCalcular {
+  tipo?: 'calcular'; id: number; versao: number; sig3d?: string; projeto?: Project;
+  viewports: SheetViewport[]; resolvedPorNivel?: Record<Id, ResolvedLevel>;
+  urlWasm?: string; kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean };
+}
 type MensagemVista3d =
   | { tipo: 'aquecer'; urlWasm?: string; kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean } }
-  | {
-      tipo?: 'calcular';
-      id: number;
-      versao: number;
-      sig3d?: string;
-      projeto?: Project;
-      viewports: SheetViewport[];
-      resolvedPorNivel?: Record<Id, ResolvedLevel>;
-      urlWasm?: string;
-      kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean };
-    };
+  | MensagemCalcular;
 
 interface ItemRespostaVista3d {
   viewportId: string;
@@ -79,6 +69,7 @@ function instalarServidorVista3d(): void {
   let cenaAtual: CenaVetorial | null = null;
   let cenaIsometrica = false;
   let cenaSig3d = '';
+  const motorPartes = new MotorPartesVista3d();
   /** Cena da vista pedida: reaproveita se a assinatura 3D e o modo isométrico forem iguais. */
   const cenaPara = (projeto: Project, isometrico: boolean, sig3d: string, resolvidos?: ReadonlyMap<Id, ResolvedLevel>): CenaVetorial | null => {
     if (cenaAtual && cenaIsometrica === isometrico && cenaSig3d === sig3d) return cenaAtual;
@@ -129,9 +120,15 @@ function instalarServidorVista3d(): void {
         if (pedido.id < ultimoId) return;
         const iso = emPranchaDeInstalacoes(ultimoProjeto, vp.id);
         const sig = assinaturaCenaVista3d(ultimoProjeto, iso);
-        const cena = cenaPara(ultimoProjeto, iso, sig, resolvidos);
-        const segs = cena ? segmentosDeCenaVista3d(cena, ultimoProjeto, vp) : new Float32Array(0);
-        const redes = cena ? redesDaCenaVista3d(cena, ultimoProjeto, vp) : [];
+        let segs: Float32Array;
+        let redes: RedeNoPapel[] = [];
+        if (!iso && vista3dPartesWasmDisponivel() && motorPartes.atualizarProjeto(ultimoProjeto, resolvidos)) {
+          segs = motorPartes.linhasOcultas(ultimoProjeto, vp) ?? new Float32Array(0);
+        } else {
+          const cena = cenaPara(ultimoProjeto, iso, sig, resolvidos);
+          segs = cena ? segmentosDeCenaVista3d(cena, ultimoProjeto, vp) : new Float32Array(0);
+          redes = cena ? redesDaCenaVista3d(cena, ultimoProjeto, vp) : [];
+        }
         itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), sig3d: sig, segs, redes });
         transfer.push(segs.buffer);
       }
@@ -239,10 +236,7 @@ export function aquecerVista3dWorker(): void {
   w.postMessage({ tipo: 'aquecer', urlWasm: urlDoWasm(), kernelV2: configDoDespacho() } satisfies MensagemVista3d);
 }
 
-function encerrar(): void {
-  try { workerCompartilhado?.terminate(); } catch { /* ignora */ }
-  workerCompartilhado = null;
-}
+function encerrar(): void { try { workerCompartilhado?.terminate(); } catch { /* ignora */ } workerCompartilhado = null; }
 
 /** Encerra o worker de vista 3D e libera a memória do cache (ao trocar/fechar projeto ou poupar RAM). */
 export function encerrarVista3dWorker(): void {
@@ -304,12 +298,7 @@ export function useVista3dAsync(
     [viewports3d, chaveDaViewport],
   );
   const ativoRef = useRef(true);
-  useEffect(() => {
-    ativoRef.current = true;
-    return () => {
-      ativoRef.current = false;
-    };
-  }, []);
+  useEffect(() => { ativoRef.current = true; return () => { ativoRef.current = false; }; }, []);
 
   const faltando = useMemo(() => {
     if (revisao < 0 || typeof Worker === 'undefined' || workerFalhou) return [];
