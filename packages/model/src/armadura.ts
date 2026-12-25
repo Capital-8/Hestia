@@ -41,7 +41,8 @@ import { dependenciaDasEmendas, zonasDeEmendaDaViga } from './vigaEmendas.ts';
 import { afastarDasBordas, assinaturaDasBordas, bordasDaLaje, bordasParalelas } from './lajeBordasCobrimento.ts';
 import { beamArc, beamElevationSpan, beamJustifyOffsets, beamLength, beamPolygon, findBeamType, type Beam, type BeamType } from './beam.ts';
 import { columnElevationSpan, type Column, type ColumnType } from './column.ts';
-import { alcanceNaUniao, discoNaUniao, noContorno, peColide, type PeDeArranque, type VigaDeArranque } from './pilarArranqueViga.ts';
+import { noContorno, type VigaDeArranque } from './pilarArranqueViga.ts';
+import { arranquesRetos, obstaculosPerto, type BarraDoPilarNaViga, type Obstaculo } from './pilarArranqueReto.ts';
 import {
   findPileType,
   footingCenteredRectWorld,
@@ -2828,7 +2829,46 @@ function vigaDeArranque(col: Column, { beam, tipo: bt, span }: ApoioArranqueViga
   return { poly: beamPolygon(beam, bt), z0: span.z0, z1: span.z1, cobrimento, profundidadeBaixo, u, n };
 }
 
+const BARRAS_DE_APOIO = new WeakMap<object, { deps: unknown[]; barras: ArmaduraBarra[] }>();
+
+/**
+ * Barras da viga sob o pilar (obstáculos do arranque). Saem só da própria viga (sem os apoios, que só mudam onde
+ * caem as emendas): dependem do que o pilar já depende e não contam como geração de armadura de mais um elemento.
+ */
+function barrasDaVigaDeApoio(project: Project, beam: Beam): ArmaduraBarra[] {
+  const tipo = findBeamType(project, beam.typeId);
+  if (!tipo) return [];
+  const deps = [tipo, project.levels];
+  const guardada = BARRAS_DE_APOIO.get(beam);
+  if (guardada && mesmasDependencias(guardada.deps, deps)) return guardada.barras;
+  const sozinha = { ...project, elements: { [beam.id]: beam } };
+  const barras = gerarArmaduraEstruturalDireto(sozinha, beam, tipo).barras;
+  BARRAS_DE_APOIO.set(beam, { deps, barras });
+  return barras;
+}
+
+/** Lados internos onde o arranque pode encostar na barra do pilar (mundo), o do traspasse de cima em primeiro. */
+function ladosDoArranque(col: Column, pt: Vec2, dBar: number, type: ColumnType, Lx0: number, Ly0: number): Vec2[] {
+  const stay = type.shape === 'round';
+  const desvio = desvioParaDentro(pt, { d: dBar, type, tipoAcima: type, Lx0, Ly0, stay });
+  const r = Math.hypot(pt.x, pt.y) || 1;
+  const sx = Math.abs(pt.x) > 1e-6 ? -Math.sign(pt.x) : 0;
+  const sy = Math.abs(pt.y) > 1e-6 ? -Math.sign(pt.y) : 0;
+  const locais: Vec2[] = desvio ? [desvio] : [];
+  for (const m of [desvio ? Math.hypot(desvio.x, desvio.y) : dBar, dBar]) {
+    if (stay) locais.push({ x: (-pt.x / r) * m, y: (-pt.y / r) * m });
+    else locais.push({ x: sx * m, y: 0 }, { x: 0, y: sy * m }, { x: sx * m, y: sy * m });
+  }
+  const cos = Math.cos(col.rotation);
+  const sin = Math.sin(col.rotation);
+  return locais
+    .filter((l, i) => Math.hypot(l.x, l.y) > 1e-6 && locais.findIndex((o) => Math.hypot(o.x - l.x, o.y - l.y) < 1e-6) === i)
+    .map((l) => ({ x: l.x * cos - l.y * sin, y: l.x * sin + l.y * cos }));
+}
+
+/** Arranques do pilar que nasce em viga: L reto, ao lado da barra do pilar, com o mesmo comprimento por bitola. */
 function gerarArranqueViga(
+  project: Project,
   col: Column,
   type: ColumnType,
   span: { z0: number; z1: number; height: number },
@@ -2837,91 +2877,60 @@ function gerarArranqueViga(
   sink: Sink,
 ): void {
   const vigas = apoio.vigas.filter((v) => beamLength(v.beam) > 0).map((v) => vigaDeArranque(col, v));
-  const colocados: PeDeArranque[] = [];
-  let semConcreto = 0;
-  let geradas = 0;
+  const obstaculos: Obstaculo[] = [];
+  for (const { beam } of apoio.vigas) {
+    for (const b of barrasDaVigaDeApoio(project, beam)) obstaculos.push({ pontos: b.pontos, raio: b.bitolaMm / 2000, peso: 1 });
+  }
+  for (const b of sink.barras) obstaculos.push({ pontos: b.pontos, raio: b.bitolaMm / 2000, peso: b.papel === 'longitudinal' ? 1 : 0.01 });
   const cos = Math.cos(col.rotation);
   const sin = Math.sin(col.rotation);
-  const Lx0Arr = Math.max(0, ...longs.map((l) => Math.abs(l.pt.x)));
-  const Ly0Arr = Math.max(0, ...longs.map((l) => Math.abs(l.pt.y)));
-  const stay = type.shape === 'round';
-
-  for (const long of longs) {
+  const Lx0 = Math.max(0, ...longs.map((l) => Math.abs(l.pt.x)));
+  const Ly0 = Math.max(0, ...longs.map((l) => Math.abs(l.pt.y)));
+  const barras: BarraDoPilarNaViga[] = longs.map((long) => {
     const dBar = long.bitolaMm / 1000;
-    const radBar = dBar / 2;
-    const coverBar = long.recobrimentoMm / 1000;
-    const wx = col.at.x + long.pt.x * cos - long.pt.y * sin;
-    const wy = col.at.y + long.pt.x * sin + long.pt.y * cos;
-    const start = { x: wx, y: wy };
-    const margem = Math.max(coverBar, ...vigas.map((v) => v.cobrimento)) + radBar;
-    const sob = vigas.filter((v) => noContorno(start, v.poly));
-    if (sob.length === 0 || !discoNaUniao(start, margem, vigas)) {
+    const rx = long.pt.x * cos - long.pt.y * sin;
+    const ry = long.pt.x * sin + long.pt.y * cos;
+    const rl = Math.hypot(rx, ry);
+    return {
+      eixo: { x: col.at.x + rx, y: col.at.y + ry },
+      lados: ladosDoArranque(col, long.pt, dBar, type, Lx0, Ly0),
+      dBar,
+      cobrimento: long.recobrimentoMm / 1000,
+      raioDobra: raioDobraCentroM(long.bitolaMm, long.material),
+      gancho: comprimentoRetoGanchoM(long.bitolaMm, 90),
+      radial: rl > 1e-9 ? { x: rx / rl, y: ry / rl } : { x: 0, y: 0 },
+    };
+  });
+  const topoTraspasse = (barra: BarraDoPilarNaViga): number =>
+    Math.max(span.z0, ...vigas.filter((v) => noContorno(barra.eixo, v.poly)).map((v) => v.z1)) + comprimentoTranspasseM({ bitolaMm: barra.dBar * 1000 });
+  const postos = arranquesRetos(barras, vigas, obstaculosPerto(obstaculos, col.at, Math.max(type.width, type.depth) + 0.4), topoTraspasse);
+  // Comprimento único por bitola: o maior necessário, para as que sobem no fundo da viga serem a mesma peça.
+  const fuste = new Map<number, number>();
+  postos.forEach((p, i) => {
+    if ('semConcreto' in p) return;
+    const d = longs[i]!.bitolaMm;
+    fuste.set(d, Math.max(fuste.get(d) ?? 0, topoTraspasse(barras[i]!) - p.zPe));
+  });
+  let semConcreto = 0;
+  let geradas = 0;
+  for (let i = 0; i < longs.length; i++) {
+    const long = longs[i]!;
+    const p = postos[i]!;
+    if ('semConcreto' in p) {
       semConcreto++;
       continue;
     }
-    let zFoot = Math.max(...sob.map((v) => v.z0 + v.profundidadeBaixo)) + radBar;
-    const zJunta = Math.max(span.z0, ...sob.map((v) => v.z1));
-    const lap = comprimentoTranspasseM({ bitolaMm: long.bitolaMm });
-    const zEnd = zJunta + lap;
-    const Rb = raioDobraCentroM(long.bitolaMm, long.material);
-    const hookLen = comprimentoRetoGanchoM(long.bitolaMm, 90);
-    const rl = Math.hypot(long.pt.x, long.pt.y);
-    const rx = long.pt.x * cos - long.pt.y * sin;
-    const ry = long.pt.x * sin + long.pt.y * cos;
-    const dirs: Vec2[] = [];
-    if (rl > 1e-9) dirs.push({ x: rx / rl, y: ry / rl });
-    for (const { u, n } of sob) dirs.push(u, { x: -u.x, y: -u.y }, n, { x: -n.x, y: -n.y });
-    // Para onde há mais concreto, sem passar por cima de outro pé; se todos passam, o pé sobe um diâmetro.
-    const fora = (d: Vec2): number => d.x * rx + d.y * ry;
-    const opcoes = dirs
-      .map((dir) => ({ dir, max: alcanceNaUniao(start, dir, vigas, margem, Rb + hookLen + 0.05) }))
-      .filter((o) => o.max >= Rb + 1e-6)
-      // Com o mesmo concreto disponível, o pé abre para fora do pilar e não passa por baixo das outras barras.
-      .sort((a, b) => Math.min(b.max, Rb + hookLen) - Math.min(a.max, Rb + hookLen) || fora(b.dir) - fora(a.dir));
-    const pe = (o: (typeof opcoes)[number], z: number): PeDeArranque => {
-      const d = Math.min(o.max, Rb + hookLen);
-      return { a: start, b: { x: start.x + o.dir.x * d, y: start.y + o.dir.y * d }, z, raio: radBar };
-    };
-    // Primeiro um pé com o gancho inteiro, nem que suba um diâmetro; só na falta dele o gancho é encurtado.
-    const livre = (lista: typeof opcoes): { o: (typeof opcoes)[number]; z: number } | undefined => {
-      for (let k = 0; k <= 4; k++) {
-        const z = zFoot + k * dBar;
-        const o = lista.find((c) => !peColide(pe(c, z), colocados));
-        if (o) return { o, z };
-      }
-      return undefined;
-    };
-    const achado = livre(opcoes.filter((o) => o.max >= Rb + hookLen - 1e-6)) ?? livre(opcoes);
-    const escolha = achado?.o ?? opcoes[0];
-    zFoot = achado?.z ?? zFoot;
-    if (!escolha || !(zEnd > zFoot + Rb + 1e-6)) continue;
-    const dirOut = escolha.dir;
-    const Lh = Math.min(hookLen, Math.max(0, escolha.max - Rb));
-    if (!(Lh > 1e-6)) continue;
-    colocados.push(pe(escolha, zFoot));
-    const P0: P3 = [start.x + dirOut.x * Rb, start.y + dirOut.y * Rb, zFoot];
-    const arco = arcoPlano(P0, [-dirOut.x, -dirOut.y, 0], [0, 0, 1], 90, Rb);
-    let pontos: P3[] = [];
-    pushPoint(pontos, [start.x + dirOut.x * (Rb + Lh), start.y + dirOut.y * (Rb + Lh), zFoot]);
-    for (const p of arco.pontos) pushPoint(pontos, p);
-    pushPoint(pontos, [start.x, start.y, zFoot + Rb]);
-    if (zEnd > zFoot + Rb + 1e-6) pushPoint(pontos, [start.x, start.y, zEnd]);
-    const desvio = desvioParaDentro(long.pt, { d: dBar, type, tipoAcima: type, Lx0: Lx0Arr, Ly0: Ly0Arr, stay });
-    if (desvio && pontos.length >= 2) {
-      const penultimo = pontos[pontos.length - 2]!;
-      if (penultimo[2] < zJunta - 1e-6 && zEnd > zJunta + 0.05) {
-        const wxo = desvio.x * cos - desvio.y * sin;
-        const wyo = desvio.x * sin + desvio.y * cos;
-        const dv = Math.hypot(desvio.x, desvio.y);
-        const rampa = Math.max(Math.min(6 * dv, (zEnd - zJunta) / 2), 3 * dv);
-        pontos = [
-          ...pontos.slice(0, -1),
-          [wx, wy, zJunta],
-          [wx + wxo, wy + wyo, zJunta + rampa],
-          [wx + wxo, wy + wyo, Math.max(zEnd, zJunta + rampa + 0.05)],
-        ];
-      }
-    }
+    const Rb = barras[i]!.raioDobra;
+    const zTopo = p.zPe + fuste.get(long.bitolaMm)!;
+    const { inicio, direcao, zPe, gancho: Lh } = p;
+    if (!(Lh > 1e-6) || !(zTopo > zPe + Rb + 1e-6)) continue;
+    const P0: P3 = [inicio.x + direcao.x * Rb, inicio.y + direcao.y * Rb, zPe];
+    const arco = arcoPlano(P0, [-direcao.x, -direcao.y, 0], [0, 0, 1], 90, Rb);
+    const pontos: P3[] = [];
+    pushPoint(pontos, [inicio.x + direcao.x * (Rb + Lh), inicio.y + direcao.y * (Rb + Lh), zPe]);
+    for (const q of arco.pontos) pushPoint(pontos, q);
+    pushPoint(pontos, [inicio.x, inicio.y, zPe + Rb]);
+    pushPoint(pontos, [inicio.x, inicio.y, zTopo]);
     const regraBar: ArmaduraDef = {
       papel: 'arranque',
       bitolaMm: long.bitolaMm,
@@ -3344,7 +3353,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
   }
   if (longsPilar.length > 0) {
     const apoio = apoioArranqueViga(project, col, span.z0);
-    if (apoio) gerarArranqueViga(col, type, span, apoio, longsPilar, sink);
+    if (apoio) gerarArranqueViga(project, col, type, span, apoio, longsPilar, sink);
   }
 }
 

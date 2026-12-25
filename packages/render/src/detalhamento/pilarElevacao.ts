@@ -106,10 +106,12 @@ export function desenharElevacaoPilha(
   // o pé/dobra dentro do apoio e a espera subindo no concreto do pilar. A chamada já está na elevação da armadura ao
   // lado, então aqui só o traço (sem repetir o texto). Cada linha distinta uma vez, como as demais barras da vista.
   if (rec.comFundacao) {
+    // Tolerância menor que a das outras barras: um arranque levantado de um diâmetro (para não cruzar ferro) continua aparecendo.
+    const esperas = new LinhasUnicas(p, 0.4);
     for (const a of arranquesDoPilar(project, pilha[0]!.coluna, zBase)) {
       for (const barra of a.barras) {
         const linha: Vec2[] = barra.map((q) => ({ x: q[eixo], y: q.z }));
-        for (const parte of recortarPorCota(linha, zLo, zHi)) unicas.linha('barra-arranque', parte);
+        for (const parte of recortarPorCota(linha, zLo, zHi)) esperas.linha('barra-arranque', parte);
       }
     }
   }

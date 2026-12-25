@@ -20,14 +20,6 @@ export interface VigaDeArranque {
   n: Vec2;
 }
 
-/** Pé já colocado, para o seguinte não ocupar o mesmo lugar. */
-export interface PeDeArranque {
-  a: Vec2;
-  b: Vec2;
-  z: number;
-  raio: number;
-}
-
 const TOL = 1e-6;
 
 function distanciaAoSegmento(p: Vec2, a: Vec2, b: Vec2): number {
@@ -71,19 +63,4 @@ export function alcanceNaUniao(inicio: Vec2, dir: Vec2, vigas: readonly VigaDeAr
     ultimo = d;
   }
   return ultimo;
-}
-
-/** Distância em planta entre dois trechos (zero quando se cruzam). */
-function distanciaEntreTrechos(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number {
-  const lado = (o: Vec2, p: Vec2, q: Vec2): number => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
-  if (lado(a, b, c) * lado(a, b, d) < -1e-12 && lado(c, d, a) * lado(c, d, b) < -1e-12) return 0;
-  return Math.min(distanciaAoSegmento(a, c, d), distanciaAoSegmento(b, c, d), distanciaAoSegmento(c, a, b), distanciaAoSegmento(d, a, b));
-}
-
-/** O pé colide com outro já colocado (mesma cota e eixos mais perto que a soma dos raios). */
-export function peColide(pe: PeDeArranque, colocados: readonly PeDeArranque[]): boolean {
-  return colocados.some((o) => {
-    const soma = pe.raio + o.raio;
-    return Math.abs(pe.z - o.z) < soma - 1e-6 && distanciaEntreTrechos(pe.a, pe.b, o.a, o.b) < soma - 1e-6;
-  });
 }

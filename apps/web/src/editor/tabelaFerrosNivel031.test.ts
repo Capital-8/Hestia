@@ -109,7 +109,9 @@ describe('tabela de ferros: marcas repetidas em pavimentos diferentes', () => {
     const tf = tabelaFerrosDoProjeto(vitrine, { lang: 'pt' });
     // 10753,25 + 4,03 (arranques pilar sobre viga) + 574,83 (lajes: barras cheias, bordas e negativa por trechos)
     // + 10,00 (cobrimento na borda de vão) + 8,01 (6/6 arranques em P20/P21) + 1,27 (V14/V43 fecham o canto do P21).
-    expect(tf.resumo.total.pesoBaseKg).toBeCloseTo(11351.38, 2);
+    // + 0,027: esperas de P20/P21 em L reto, 6 × 104,38 cm em cada (antes 4 × 104,56 + 2 × 103,31 cm com desvio):
+    // +13,8 mm de ferro 12,5 (0,963 kg/m) por pilar.
+    expect(tf.resumo.total.pesoBaseKg).toBeCloseTo(11351.40, 2);
     const p1 = tf.grupos.filter((g) => g.marca === 'P1');
     expect(p1.map((g) => g.rotulo)).toEqual(['P1 · Térreo', 'P1 · Pavimento superior']);
     expect(p1.map((g) => g.posicoes[0]!.comprimentoUnitarioCm)).toEqual([412, 317]);

@@ -87,16 +87,17 @@ function conferirVistasColuna(
 describe('pilar sobre viga/fundação: arranque nas vistas H e B (031 r2)', () => {
   it('P20/P21 (sobre viga) e P1 (sobre fundação): barras reais, cor Arranque, dentro do concreto e sem repetir chamada', () => {
     // P20/P21 recuados para y=5,1 e apoiados no nó: as 6 barras têm espera (antes só 2), com os pés abrindo nas duas
-    // vigas. colX é a própria seção 20×40 do pilar (±0,10 em H e ±0,20 em B).
+    // vigas. colX é a própria seção 20×40 do pilar (±0,10 em H e ±0,20 em B). Espera em L reto (sem desvio): seis peças
+    // iguais numa posição só (antes 4 + 2); a que sobe um diâmetro para não cruzar ferro aparece com o topo 12,5 mm acima.
     conferirVistasColuna(vitrine, 'P-U01-S', {
       h: { n: 4, x0: -0.219, x1: 0.219, y0: -0.401, y1: 0.5, colX0: -0.1, colX1: 0.1 },
-      b: { n: 3, x0: -0.163, x1: 0.319, y0: -0.401, y1: 0.5, colX0: -0.2, colX1: 0.2 },
-      chamada: '4 N4 ø12,5 C=105 (V13)',
+      b: { n: 3, x0: -0.156, x1: 0.296, y0: -0.401, y1: 0.5, colX0: -0.2, colX1: 0.2 },
+      chamada: '6 N3 ø12,5 C=104 (V13)',
     });
     conferirVistasColuna(vitrine, 'P-U02-S', {
-      h: { n: 3, x0: -0.219, x1: 0.064, y0: -0.401, y1: 0.5, colX0: -0.1, colX1: 0.1 },
-      b: { n: 4, x0: -0.163, x1: 0.319, y0: -0.401, y1: 0.5, colX0: -0.2, colX1: 0.2 },
-      chamada: '4 N4 ø12,5 C=105 (V12)',
+      h: { n: 5, x0: -0.219, x1: 0.063, y0: -0.401, y1: 0.525, colX0: -0.1, colX1: 0.1 },
+      b: { n: 4, x0: -0.156, x1: 0.296, y0: -0.401, y1: 0.525, colX0: -0.2, colX1: 0.2 },
+      chamada: '6 N3 ø12,5 C=104 (V12)',
     });
     conferirVistasColuna(vitrine, 'P-C01', {
       h: { n: 5, x0: -0.269, x1: 0.269, y0: -0.643, y1: 0.5, colX0: -0.15, colX1: 0.15 },

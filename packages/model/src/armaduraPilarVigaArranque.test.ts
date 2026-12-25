@@ -49,16 +49,20 @@ describe('arranque do pilar sobre viga', () => {
     expect(g.resumo.porPapel.arranque?.pesoKg ?? 0).toBeGreaterThan(0);
     const longs = barrasDoElemento(p, col.id).filter((b) => b.papel === 'longitudinal');
     expect(longs).toHaveLength(6);
-    // Mesma quantidade, bitola e posição das barras do pilar (o pé/leg vertical sai na posição da barra).
-    const posLong = longs.map((b) => {
-      const q = b.pontos[0]!;
-      return `${q[0].toFixed(4)},${q[1].toFixed(4)}`;
-    }).sort();
-    const posArr = arranques.map((b) => {
-      const q = b.pontos.find((x) => Math.abs(x[2] - 3) < 1e-6)!;
-      return `${q[0].toFixed(4)},${q[1].toFixed(4)}`;
-    }).sort();
-    expect(posArr).toEqual(posLong);
+    // Espera em L reto (sem desvio): sobe já na posição do traspasse, encostada por dentro na barra do pilar, com
+    // Ø + 1 cm entre eixos (10 mm livres) numa direção, ou nas duas (na diagonal) quando só assim não cruza o ferro da
+    // viga. Uma espera para cada barra do pilar.
+    const posArr = arranques.map((b) => b.pontos[b.pontos.length - 1]!);
+    for (const l of longs) {
+      const q = l.pontos[0]!;
+      const junto = posArr.filter((a) => Math.hypot(a[0] - q[0], a[1] - q[1]) < 0.0225 * Math.SQRT2 + 1e-6);
+      expect(junto).toHaveLength(1);
+      // Sempre para dentro do pilar (centrado na origem): nunca do lado do cobrimento.
+      expect((junto[0]![0] - q[0]) * q[0]).toBeLessThan(1e-9);
+      expect((junto[0]![1] - q[1]) * q[1]).toBeLessThan(1e-9);
+      for (const d of [junto[0]![0] - q[0], junto[0]![1] - q[1]]) expect(Math.min(Math.abs(d), Math.abs(Math.abs(d) - 0.0225))).toBeLessThan(1e-6);
+      expect(Math.hypot(junto[0]![0] - q[0], junto[0]![1] - q[1])).toBeGreaterThan(0.0225 - 1e-6);
+    }
     // Traspasse padrão de 40Ø acima da base (3,00 + 0,50) e pé apoiado perto da armadura inferior da viga.
     for (const b of arranques) {
       const zs = b.pontos.map((q) => q[2]);
@@ -83,7 +87,7 @@ describe('arranque do pilar sobre viga', () => {
     }
   });
 
-  it('viga mais estreita que o pilar: só as barras que cabem na viga entram, na posição original', () => {
+  it('viga mais estreita que o pilar: só as barras que cabem na viga entram, na posição do traspasse', () => {
     const p = pilarSobreViga(0.15);
     const col = p.elements['c1']!;
     const arranques = barrasDoElemento(p, col.id).filter((b) => b.papel === 'arranque');
@@ -92,9 +96,9 @@ describe('arranque do pilar sobre viga', () => {
     expect(pos).toHaveLength(1);
     expect(pos[0]!.posicao.quantidadeTotal).toBe(2);
     for (const b of arranques) {
-      const base = b.pontos.find((q) => Math.abs(q[2] - 3) < 1e-6)!;
-      // As duas barras do meio do pilar (20 x 40) ficam a ±6,375 cm em x e y = 0; nada deslocado.
-      expect(Math.abs(Math.abs(base[0]) - 0.06375)).toBeLessThan(1e-6);
+      const base = b.pontos[b.pontos.length - 1]!;
+      // As duas barras do meio do pilar (20 x 40) ficam a ±6,375 cm em x e y = 0; a espera sobe 2,25 cm para dentro.
+      expect(Math.abs(Math.abs(base[0]) - (0.06375 - 0.0225))).toBeLessThan(1e-6);
       expect(Math.abs(base[1])).toBeLessThan(1e-6);
       for (const q of b.pontos) {
         if (q[2] <= 3 + 1e-6) {

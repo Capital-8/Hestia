@@ -26,11 +26,11 @@ const des = (d: { desenhos: DesenhoDetalhe[] }, id: string): DesenhoDetalhe => d
 
 describe('pilar que nasce em viga e estribo da seção (031)', () => {
   it('P20 e P21: arranque igual no 3D, no corte, na tabela e no resumo, com a legenda e a quantidade', () => {
-    // Recuados para y=5,1: todas as 6 longitudinais têm espera (4 de 105 cm e 2 de 103 cm, que sobem um diâmetro).
+    // Recuados para y=5,1: todas as 6 longitudinais têm espera, em L reto, iguais (uma posição só).
     for (const [id, suporte, quantidade] of [['P-U01-S', 'V13', 6], ['P-U02-S', 'V12', 6]] as const) {
       const col = vitrine.elements[id]!;
       const posicoes = posicoesComBarrasDoElemento(vitrine, id).filter((x) => x.posicao.papel === 'arranque').map((x) => x.posicao);
-      expect(posicoes.map((p) => p.quantidadeTotal).sort(), id).toEqual([2, 4]);
+      expect(posicoes.map((p) => p.quantidadeTotal).sort(), id).toEqual([6]);
       expect(posicoes.every((p) => p.bitolaMm === 12.5), id).toBe(true);
       const arr = arranquesDoPilar(vitrine, col as never, 3.05);
       expect(arr.reduce((n, a) => n + a.barras.length, 0), id).toBe(quantidade);
