@@ -8,12 +8,13 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
 /*
  * Ferramenta Eletroduto (ficha C3): o motor do Tubo com o tipo `eletroduto_pvc_rigido`. Os valores esperados de recuo saem do CATÁLOGO
  * (`ELETRICA_CATALOGO`, estado CONFERIR), nunca de número escrito aqui. O que o catálogo transcrito NÃO tem (curva 45°, tê, junção,
- * redução, tampão; luva DN 32) aparece como aviso, sem peça inventada: os testes abaixo registram o resultado real.
+ * redução, tampão) aparece como aviso, sem peça inventada; a luva DN 32 usa a luva roscável do catálogo: os testes abaixo registram o resultado real.
  */
 
 const TUBO = FAMILIA_ELETRODUTO;
 const CURVA = 'fam_eletrica_curva90';
 const LUVA = 'fam_eletrica_luva';
+const LUVA_ROSCAVEL = 'fam_eletrica_luva_roscavel';
 const CAIXA = 'fam_eletrica_caixa_4x4';
 type Ctx = ReturnType<typeof makeEnv>;
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
@@ -159,15 +160,16 @@ describe('traço', () => {
     expect(problemas(ctx)).toEqual([]);
   });
 
-  it('luva ausente (DN 32 não tem luva no catálogo): trechos ligados direto e aviso; resultado real do catálogo', () => {
-    const { ctx, msgs, t } = ambiente();
+  it('luva DN 32 usa a luva roscável do catálogo (3/4” a 4”): dois trechos colineares ganham a luva e recuam a bolsa', () => {
+    const { ctx, t } = ambiente();
     opcoesEletroduto.dn = 32;
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     clickAt(t, 2, 0);
     expect(porFamilia(ctx, LUVA)).toHaveLength(0);
-    expect(Ls(ctx, TUBO)).toEqual([1000, 1000]);
-    expect(msgs.at(-1)).toMatch(/não tem as ligações esperadas: trechos ligados direto/);
+    expect(porFamilia(ctx, LUVA_ROSCAVEL)).toHaveLength(1);
+    // Catálogo roscável 1”: C = 46, B = 21,5; recuo de cada lado = 46/2 − 21,5 = 1,5 mm.
+    expect(Ls(ctx, TUBO)).toEqual([998.5, 998.5]);
     expect(problemas(ctx)).toEqual([]);
   });
 
