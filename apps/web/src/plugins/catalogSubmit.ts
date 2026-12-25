@@ -102,14 +102,14 @@ function tauriInvoke(): Invoke | null {
 }
 
 /**
- * Abre o formulário no navegador padrão: no desktop pelo comando nativo; na web por uma única âncora com
- * `noopener noreferrer` (o `window.open` com `noopener` devolve `null` mesmo abrindo a aba, o que levava a abrir
- * duas abas com o clique de reserva).
+ * Abre no navegador padrão somente endereços cujo `origem + caminho` está na lista de destinos permitidos:
+ * no desktop pelo comando nativo; na web por uma única âncora com `noopener noreferrer` (o `window.open` com
+ * `noopener` devolve `null` mesmo abrindo a aba, o que levava a abrir duas abas com o clique de reserva).
  */
-export async function openExternalForm(formUrl: string): Promise<boolean> {
+export async function abrirEnderecoExterno(formUrl: string, destinosPermitidos: readonly string[]): Promise<boolean> {
   try {
     const u = new URL(formUrl);
-    if (`${u.origin}${u.pathname}` !== CATALOG_SUBMIT_FORM_URL) return false;
+    if (!destinosPermitidos.includes(`${u.origin}${u.pathname}`)) return false;
     const invoke = tauriInvoke();
     if (invoke) {
       try {
@@ -135,4 +135,9 @@ export async function openExternalForm(formUrl: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Abre o formulário do catálogo (e somente ele) no navegador padrão. */
+export async function openExternalForm(formUrl: string): Promise<boolean> {
+  return abrirEnderecoExterno(formUrl, [CATALOG_SUBMIT_FORM_URL]);
 }
