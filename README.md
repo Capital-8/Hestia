@@ -8,7 +8,7 @@
 Model once and generate floor plans, sections, elevations, schedules, sheets and renders. In the browser or on desktop.
 
 [![Version](https://img.shields.io/github/v/release/engdennylsonsantos-cloud/Hestia?color=b5523a)](https://github.com/engdennylsonsantos-cloud/Hestia/releases/latest)
-[![MIT License](https://img.shields.io/github/license/engdennylsonsantos-cloud/Hestia?color=555)](LICENSE)
+[![AGPL-3.0 License](https://img.shields.io/github/license/engdennylsonsantos-cloud/Hestia?color=555)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/engdennylsonsantos-cloud/Hestia?style=flat&color=555)](https://github.com/engdennylsonsantos-cloud/Hestia/stargazers)
 [![Sponsor on GitHub](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/engdennylsonsantos-cloud)
 [![Buy me a coffee](https://img.shields.io/badge/support-Buy%20Me%20a%20Coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/dennylsonsantos)
@@ -144,6 +144,6 @@ npm run check
 
 ## License and contributions
 
-MIT License — see [LICENSE](LICENSE). Contribution guidelines, licensing notes and third-party attributions are in [CONTRIBUTING.md](CONTRIBUTING.md), [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
+GNU AGPL v3 or later — see [LICENSE](LICENSE). Hestia is free for any use, including professional work, and the projects you create are yours. The plugin SDK and examples are MIT, so you choose the license of your own plugins. Contribution guidelines, licensing notes and third-party attributions are in [CONTRIBUTING.md](CONTRIBUTING.md), [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
 
 Pull requests target `main`; run `npm run check` before submitting. Security disclosures must follow the private channel in [SECURITY.md](SECURITY.md), and community participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
