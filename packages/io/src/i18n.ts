@@ -90,6 +90,7 @@ const PT = {
 
   // Nomes e propriedades do IFC exportado.
   io_ifc_material_undefined: 'Material não definido',
+  io_ifc_material_steel: 'Aço',
   io_ifc_curtain_without_kernel: 'Parede cortina {name} sem geometria do kernel: exportada como parede genérica (IFCWALL).',
   io_ifc_curtain_part_without_geometry: 'Parede cortina {name}: {piece} sem geometria válida: não exportado no IFC.',
   io_ifc_curtain_opening_without_geometry: 'Parede cortina {name}: esquadria {opening} sem geometria válida: não exportada no IFC.',
@@ -284,6 +285,7 @@ const EN: Record<IoKey, string> = {
   io_dxf_sheet_missing: 'Sheet not found: {id}',
 
   io_ifc_material_undefined: 'Undefined material',
+  io_ifc_material_steel: 'Steel',
   io_ifc_curtain_without_kernel: 'Curtain wall {name} has no kernel geometry: exported as a generic wall (IFCWALL).',
   io_ifc_curtain_part_without_geometry: 'Curtain wall {name}: {piece} has no valid geometry: not exported to the IFC.',
   io_ifc_curtain_opening_without_geometry: 'Curtain wall {name}: opening {opening} has no valid geometry: not exported to the IFC.',
@@ -477,6 +479,7 @@ const ES: Record<IoKey, string> = {
 
   // Nomes e propriedades do IFC exportado.
   io_ifc_material_undefined: 'Material no definido',
+  io_ifc_material_steel: 'Acero',
   io_ifc_curtain_without_kernel: 'Muro cortina {name} sin geometría del kernel: exportado como muro genérico (IFCWALL).',
   io_ifc_curtain_part_without_geometry: 'Muro cortina {name}: {piece} sin geometría válida: no exportado al IFC.',
   io_ifc_curtain_opening_without_geometry: 'Muro cortina {name}: puerta/ventana {opening} sin geometría válida: no exportada al IFC.',
@@ -669,6 +672,7 @@ const DE: Record<IoKey, string> = {
   io_dxf_sheet_missing: 'Plan fehlt: {id}',
 
   io_ifc_material_undefined: 'Material nicht definiert',
+  io_ifc_material_steel: 'Stahl',
   io_ifc_curtain_without_kernel: 'Vorhangfassade {name} ohne Kernel-Geometrie: als allgemeine Wand (IFCWALL) exportiert.',
   io_ifc_curtain_part_without_geometry: 'Vorhangfassade {name}: {piece} ohne gültige Geometrie: nicht in die IFC exportiert.',
   io_ifc_curtain_opening_without_geometry: 'Vorhangfassade {name}: Tür/Fenster {opening} ohne gültige Geometrie: nicht in die IFC exportiert.',
@@ -857,6 +861,7 @@ const FR: Record<IoKey, string> = {
   io_dxf_sheet_missing: 'Feuille manquante : {id}',
 
   io_ifc_material_undefined: 'Matériau non défini',
+  io_ifc_material_steel: 'Acier',
   io_ifc_curtain_without_kernel: 'Mur-rideau {name} sans géométrie du noyau : exporté comme mur générique (IFCWALL).',
   io_ifc_curtain_part_without_geometry: 'Mur-rideau {name} : {piece} sans géométrie valide : non exporté dans l\'IFC.',
   io_ifc_curtain_opening_without_geometry: 'Mur-rideau {name} : porte/fenêtre {opening} sans géométrie valide : non exportée dans l\'IFC.',
@@ -1045,6 +1050,7 @@ const IT: Record<IoKey, string> = {
   io_dxf_sheet_missing: 'Foglio mancante: {id}',
 
   io_ifc_material_undefined: 'Materiale non definito',
+  io_ifc_material_steel: 'Acciaio',
   io_ifc_curtain_without_kernel: 'Parete continua {name} senza geometria del kernel: esportata come parete generica (IFCWALL).',
   io_ifc_curtain_part_without_geometry: 'Parete continua {name}: {piece} senza geometria valida: non esportato nell\'IFC.',
   io_ifc_curtain_opening_without_geometry: 'Parete continua {name}: porta/finestra {opening} senza geometria valida: non esportata nell\'IFC.',
@@ -1233,6 +1239,7 @@ const PL: Record<IoKey, string> = {
   io_dxf_sheet_missing: 'Brak arkusza: {id}',
 
   io_ifc_material_undefined: 'Materiał niezdefiniowany',
+  io_ifc_material_steel: 'Stal',
   io_ifc_curtain_without_kernel: 'Ściana osłonowa {name} bez geometrii jądra: wyeksportowana jako ściana ogólna (IFCWALL).',
   io_ifc_curtain_part_without_geometry: 'Ściana osłonowa {name}: {piece} bez prawidłowej geometrii: nie wyeksportowano do IFC.',
   io_ifc_curtain_opening_without_geometry: 'Ściana osłonowa {name}: drzwi/okno {opening} bez prawidłowej geometrii: nie wyeksportowano do IFC.',

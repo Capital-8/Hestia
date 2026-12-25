@@ -119,7 +119,10 @@ function plateEntity(c: IfcCtx, st: IfcStorey, spec: PlateSpec): number | null {
   // Parte agregada: colocação relativa à do todo (OJP001) e não contida no pavimento (SPS005: uma só relação espacial).
   const place = localPlacement(c.w, spec.parent ?? st.place, [0, 0, 0]);
   const id = c.w.add(spec.entity, [gid(spec.key), OMIT, stepString(spec.name), OMIT, OMIT, ref(place), ref(shape), OMIT, en(spec.kind)]);
-  if (spec.elementId) c.products?.set(spec.elementId, id);
+  if (spec.elementId) {
+    c.products?.set(spec.elementId, id);
+    c.placements?.set(spec.elementId, place);
+  }
   if (spec.parent === undefined) st.contained.push(id);
   addVoids(c, st, id, spec);
   addMaterialLayers(c, spec.key, spec.name, spec.layers, [id]);
@@ -270,6 +273,7 @@ export function addStairs(c: IfcCtx, geo: IfcGeometry): void {
     const place = localPlacement(c.w, st.place, [0, 0, 0]);
     const stair = c.w.add('IFCSTAIR', [gid(`stair:${s.stairId}`), OMIT, stepString(name), OMIT, OMIT, ref(place), OMIT, OMIT, en(stairKindOf(s))]);
     c.products?.set(s.stairId, stair);
+    c.placements?.set(s.stairId, place);
     st.contained.push(stair);
     const classePiso = classePisoAntiderrapanteDe(el);
     if (classePiso !== undefined) {
@@ -351,6 +355,8 @@ export function addRamps(c: IfcCtx, geo: IfcGeometry): void {
     const name = c.p.rampTypes[el.typeId]?.name ?? t(langOf(c), 'io_ifc_default_ramp');
     const place = localPlacement(c.w, st.place, [0, 0, 0]);
     const ramp = c.w.add('IFCRAMP', [gid(`ramp:${r.rampId}`), OMIT, stepString(name), OMIT, OMIT, ref(place), OMIT, OMIT, en(rampKindOf(r.shape, r.flights.length))]);
+    c.products?.set(r.rampId, ramp);
+    c.placements?.set(r.rampId, place);
     st.contained.push(ramp);
     const classePiso = classePisoAntiderrapanteDe(el);
     if (classePiso !== undefined) {

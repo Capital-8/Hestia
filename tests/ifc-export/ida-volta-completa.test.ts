@@ -101,7 +101,12 @@ describe.each(MODELOS)('ida e volta completa: $nome', (modelo) => {
       expect(importados).toBe(total);
       expect(Object.keys(voltou.elements)).toHaveLength(total);
 
-      expect(texto.length, 'tamanho do IFC').toBeLessThanOrEqual(modelo.base.bytes * 1.1);
+      // A base de tamanho foi medida sem armadura: o mesmo conteúdo segue no mesmo limite, e as barras (conteúdo novo)
+      // têm limite próprio por unidade (mais 2 kB de material e tipos), para o corpo compartilhado por posição não passar a ser repetido.
+      const semArmadura = projectIfcComAvisos(original, TS, 'pt', { incluirArmadura: false }).texto.length;
+      expect(semArmadura, 'tamanho do IFC sem armadura').toBeLessThanOrEqual(modelo.base.bytes * 1.1);
+      const barras = texto.split('=IFCREINFORCINGBAR(').length - 1;
+      expect(texto.length - semArmadura, 'bytes acrescentados pela armadura').toBeLessThanOrEqual(2000 + barras * 330);
       expect(tExp, 'tempo de exportação (ms)').toBeLessThanOrEqual(modelo.base.tExp * 1.1);
       expect(tImp, 'tempo de importação (ms)').toBeLessThanOrEqual(modelo.base.tImp * 1.1);
     },

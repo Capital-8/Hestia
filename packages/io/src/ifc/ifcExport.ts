@@ -21,6 +21,7 @@ import { openingPartSolid } from './ifcOpeningParts.ts';
 import { addComponents } from './ifcComponentes.ts';
 import { addPlates, addRamps, addRoofs, addStairs } from './ifcElements.ts';
 import { addStructural } from './ifcStructural.ts';
+import { addReinforcement } from './ifcArmadura.ts';
 import { addCurtainWalls, avisoCortinaSemKernel, footprintsDaCortina } from './ifcCurtainWall.ts';
 import { addRailings } from './ifcGuardaCorpo.ts';
 import { addBrises } from './ifcBrise.ts';
@@ -61,6 +62,8 @@ export interface IfcExportOptions {
   lang?: Lang;
   /** Recebe os avisos de exportação (uma frase por ocorrência, no idioma da exportação). Ausente = nenhum aviso é coletado. */
   avisos?: string[];
+  /** Exporta a armadura parametrizada dos elementos de concreto como IfcReinforcingBar. Padrão: ligado. */
+  incluirArmadura?: boolean;
 }
 
 /** Retângulo `width` × `thickness` centrado na origem do sistema local (x ao longo do eixo do vão, y na espessura). */
@@ -200,6 +203,7 @@ function addWalls(c: IfcCtx, walls: readonly IfcWallGeo[]): void {
     const place = localPlacement(c.w, st.place, [0, 0, 0]);
     const id = c.w.add('IFCWALL', [gid(`wall:${g.wallId}`), OMIT, name, OMIT, name, ref(place), ref(shape), optStr(wall.mark), en('NOTDEFINED')]);
     c.walls.set(g.wallId, id);
+    c.placements?.set(g.wallId, place);
     st.contained.push(id);
     associateLayers(c, wall, type, id);
     addPropertySet(c, `pset:wall:${g.wallId}`, 'Pset_WallCommon', wallCommonProps(c, wall, type), id);
@@ -351,6 +355,8 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
     layerSets: new Map(),
     openingTypes: new Map(),
     openingTypeMembers: new Map(),
+    products: new Map(),
+    placements: new Map(),
     external: externalWalls(p, [...geo.walls, ...footprintsDaCortina(geo)]),
     styles: new Map(),
     itemStyles: [],
@@ -375,6 +381,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addStairs(c, geo);
   addRamps(c, geo);
   addStructural(c);
+  if (opts.incluirArmadura !== false) addReinforcement(c);
   addRailings(c, geo);
   addBrises(c);
   addVegetacao(c, { id: site, place: sitePlace });

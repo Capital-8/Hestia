@@ -456,22 +456,33 @@ export function ifcGeometryOf(p: Project): IfcGeometry {
   };
 }
 
+/** Opções de texto do IFC do projeto (a armadura sai por padrão; desligar gera o concreto sem barras). */
+export interface ProjectIfcOptions {
+  /** Inclui a armadura como IfcReinforcingBar. Padrão: ligado. */
+  incluirArmadura?: boolean;
+}
+
 /** Texto IFC4 (STEP) do projeto e os avisos de exportação (cortina sem geometria do kernel), no idioma pedido. */
-export function projectIfcComAvisos(p: Project, now: Date = new Date(), lang: Lang = useI18n.getState().lang): { texto: string; avisos: string[] } {
+export function projectIfcComAvisos(
+  p: Project,
+  now: Date = new Date(),
+  lang: Lang = useI18n.getState().lang,
+  opts: ProjectIfcOptions = {},
+): { texto: string; avisos: string[] } {
   const avisos: string[] = [];
-  const texto = exportIfc(p, ifcGeometryOf(p), { timestamp: now.toISOString().slice(0, 19), lang, avisos });
+  const texto = exportIfc(p, ifcGeometryOf(p), { timestamp: now.toISOString().slice(0, 19), lang, avisos, ...(opts.incluirArmadura === undefined ? {} : { incluirArmadura: opts.incluirArmadura }) });
   return { texto, avisos };
 }
 
 /** Texto IFC4 (STEP) do projeto inteiro, com a data atual no cabeçalho e os nomes padrão no idioma ativo. */
-export function projectIfc(p: Project, now: Date = new Date(), lang: Lang = useI18n.getState().lang): string {
-  return projectIfcComAvisos(p, now, lang).texto;
+export function projectIfc(p: Project, now: Date = new Date(), lang: Lang = useI18n.getState().lang, opts: ProjectIfcOptions = {}): string {
+  return projectIfcComAvisos(p, now, lang, opts).texto;
 }
 
 /** Entrega o `.ifc` pelo mesmo caminho do DXF (`saveText`) e devolve a frase de status, com os avisos de exportação no fim. */
-export async function saveProjectIfc(p: Project, lang: Lang = useI18n.getState().lang): Promise<string> {
+export async function saveProjectIfc(p: Project, lang: Lang = useI18n.getState().lang, opts: ProjectIfcOptions = {}): Promise<string> {
   const base = p.name.trim() || (lang === 'en' ? 'project' : 'projeto');
-  const { texto, avisos } = projectIfcComAvisos(p, new Date(), lang);
+  const { texto, avisos } = projectIfcComAvisos(p, new Date(), lang, opts);
   // Só ao salvar (o que o usuário vê): sem Localização com zona UTM o IFC não leva CRS e a regra GRF003 acusa.
   const semGeo = avisoSemGeorreferencia(p, lang);
   if (semGeo) avisos.push(semGeo);

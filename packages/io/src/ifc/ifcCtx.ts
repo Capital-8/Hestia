@@ -44,6 +44,8 @@ export interface IfcCtx {
    * preferida do `addHestiaPsets`; sem ele, o pset acha o produto pelo GlobalId determinístico (`wall:<id>`, `door:<id>`…).
    */
   products?: Map<Id, number>;
+  /** Id STEP do `IFCLOCALPLACEMENT` de cada produto por id do elemento (para partes agregadas, ex.: armadura). */
+  placements?: Map<Id, number>;
   /** Id STEP do `IFCPROJECT`, alvo do `Hestia_Project`. Sem ele, o pset acha o projeto pelo GlobalId. */
   project?: number;
   /** Cota resolvida dos pilares (anexos do motor): sobrepõe `columnElevationSpan`. Ausente = cota do modelo. */

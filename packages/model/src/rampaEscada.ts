@@ -18,7 +18,7 @@ export const ehEscadaDeRampa = (s: unknown): s is EscadaDeRampa => (s as { rampa
  */
 export function rampaReta(ramp: Ramp): boolean {
   if (ramp.shape !== 'straight') return false;
-  const runs = ramp.components.filter((c) => c.kind === 'run');
+  const runs = (ramp.components ?? []).filter((c) => c.kind === 'run');
   if (runs.length === 0) return false;
   return runs.every((c) => c.risers.length === 2 && [...c.boundaryLeft, ...c.boundaryRight].every((q) => Math.abs(q.sag) <= 1e-6));
 }
