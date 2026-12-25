@@ -26,7 +26,8 @@ import { executarSoak } from './soak.mjs';
 
 const AQUI = resolve(fileURLToPath(import.meta.url), '..');
 const RAIZ = resolve(AQUI, '..', '..');
-const DIST_DIR = join(RAIZ, 'apps', 'web', 'dist');
+const DIST_DIR = resolve(arg('--dist', join(RAIZ, 'apps', 'web', 'dist')));
+const COMMIT_OPT = arg('--commit', '');
 
 const SAIDA_DIR = resolve(arg('--saida', '/mnt/dev/tmp/rapido-031/bench'));
 const REPS = Math.max(1, Number(arg('--reps', '5')));
@@ -369,7 +370,7 @@ async function main() {
       if (!arq || !existsSync(arq)) continue;
       resultados.push(await executarCena(browser, browserPid, url, nome, arq, { reps: REPS, capturar: CAPTURAR }));
     }
-    const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: RAIZ, encoding: 'utf8' }).trim();
+    const commit = COMMIT_OPT || execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: RAIZ, encoding: 'utf8' }).trim();
     const md = [
       `# Medição gargalos.mjs — commit \`${commit}\``,
       '',
