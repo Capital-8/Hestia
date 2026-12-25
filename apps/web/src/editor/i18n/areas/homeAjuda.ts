@@ -177,7 +177,7 @@ export const DE_HOME_AJUDA: Record<keyof typeof PT_HOME_AJUDA, string> = {
 export const FR_HOME_AJUDA: Record<keyof typeof PT_HOME_AJUDA, string> = {
   home_ajuda_regiao: 'Aide Hestia',
   home_ajuda_faixa_titulo: 'Hestia se construit ensemble.',
-  home_ajuda_faixa_texto: 'Vous avez trouvé un bug ou voulez améliorer quelque chose ?',
+  home_ajuda_faixa_texto: 'Un bug ou une idée d’amélioration ?',
   home_ajuda_relatar_erro: 'Signaler un bug',
   home_ajuda_corrigir_enviar: 'Corriger et envoyer',
   home_ajuda_relatar_titulo: 'Signaler un bug',
