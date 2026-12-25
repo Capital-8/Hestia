@@ -12,8 +12,12 @@ export interface Violacao {
   detalhe: string;
 }
 
-/** Piso de área da suíte, de eixo a eixo (m²); o mesmo que a escolha usa. */
-export const PISO_DA_SUITE = 12.8;
+/**
+ * Pisos de área de eixo a eixo (m²). A principal pede cama de casal com armário e circulação folgada; as demais
+ * suítes servem de quarto de filho ou hóspede, com cama, armário e passagem.
+ */
+export const PISO_DA_SUITE_PRINCIPAL = 12.8;
+export const PISO_DAS_SUITES = 10.5;
 const CLOSET_MINIMO = 2.3;
 const CLOSET_MAXIMO = 6;
 
@@ -54,11 +58,12 @@ function lavabos(pav: PavimentoPlano): Violacao[] {
 function suites(planta: Planta): Violacao[] {
   const quartos = planta.pavimentos.flatMap((p) => p.comodos.filter((c) => c.uso === 'quarto'));
   const com = quartos.filter((c) => c.suite);
-  const out: Violacao[] = com
-    .filter((c) => areaComodo(c) < PISO_DA_SUITE - 0.05)
-    .map((c) => ({ criterio: 'suite', peso: 3, detalhe: `${c.nome} com ${m2(areaComodo(c))} (mínimo ${m2(PISO_DA_SUITE)})` }));
-  if (!com.length) return out;
+  if (!com.length) return [];
   const principal = com.find((c) => c.nome.includes('Master')) ?? com.reduce((a, b) => (areaComodo(b) > areaComodo(a) ? b : a));
+  const piso = (c: Comodo): number => (c === principal ? PISO_DA_SUITE_PRINCIPAL : PISO_DAS_SUITES);
+  const out: Violacao[] = com
+    .filter((c) => areaComodo(c) < piso(c) - 0.05)
+    .map((c) => ({ criterio: 'suite', peso: 3, detalhe: `${c.nome} com ${m2(areaComodo(c))} (mínimo ${m2(piso(c))})` }));
   const maior = quartos.reduce((a, b) => (areaComodo(b) > areaComodo(a) ? b : a));
   if (areaComodo(maior) > areaComodo(principal) + 0.3) out.push({ criterio: 'suite', peso: 3, detalhe: `${maior.nome} (${m2(areaComodo(maior))}) maior que ${principal.nome} (${m2(areaComodo(principal))})` });
   return out;

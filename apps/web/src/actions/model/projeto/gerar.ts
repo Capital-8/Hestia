@@ -470,7 +470,9 @@ export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
     const pedido = pedidoDe(p);
     const porForma = avaliarFormas(p, pedido);
     // Planta reprovada só entra quando não há outra: nenhuma soma de preferências passa isso.
-    const melhorPrimeiro = (a: Solucao, b: Solucao): number => a.violacao - b.violacao || Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
+    // Sobrado largo reprovado não passa à frente de planta aprovada, mesmo quebrando menos critérios.
+    const largoReprovado = (s: Solucao): number => Number(s.nota.reprovado === true && s.planta.tipologia === 'composta-sobrado-largo');
+    const melhorPrimeiro = (a: Solucao, b: Solucao): number => largoReprovado(a) - largoReprovado(b) || a.violacao - b.violacao || Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
     const ordem = [...porForma.values()].sort(melhorPrimeiro);
     return ordem
       .slice(0, Math.max(quantas, FINALISTAS))

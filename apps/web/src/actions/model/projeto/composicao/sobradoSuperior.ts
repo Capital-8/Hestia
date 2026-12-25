@@ -119,13 +119,13 @@ export function superiorLargo(
   if (antes > 0.05) {
     const vizinho = frente.find((q) => Math.abs(q.u1 - xs) < 0.01) ?? frente.find((q) => Math.abs(q.u0 - xd) < 0.01);
     if (!vizinho || vizinho.item.tipo === 'banho') return null;
-    // Suíte que já tem closet leva o trecho para o quarto, se ele encosta ali; senão, o trecho é o closet do vizinho.
+    // Suíte que já tem closet ganha ali a sacada privativa dela (no quarto, o trecho o deixaria em L); senão, é o closet do vizinho.
     const quarto = m.comodos.find((c) => c.chave === vizinho.item.chave)!;
-    const temCloset = m.comodos.some((c) => c.chave === `closet_${vizinho.item.chave}`);
-    const encosta = quarto.rets.some((r) => (Math.abs(r.x1 - xs) < 0.01 || Math.abs(r.x0 - xd) < 0.01) && r.y0 < antes - 0.9);
-    if (temCloset) {
-      if (!encosta) return null;
-      quarto.rets.push(ret(xs, 0, xd, antes));
+    if (m.comodos.some((c) => c.chave === `closet_${vizinho.item.chave}`)) {
+      if (!quarto.rets.some((r) => (Math.abs(r.x1 - xs) < 0.01 || Math.abs(r.x0 - xd) < 0.01) && r.y0 < antes - 1.1)) return null;
+      m.add('varanda_pe', 'Varanda da Frente', 'varanda', ret(xs, 0, xd, antes));
+      m.liga(quarto.chave, 'varanda_pe', 'entrada');
+      m.liga('varanda_pe', 'exterior', 'aberta');
     } else {
       const closet = m.add('closet_frente', `Closet ${vizinho.item.chave.match(/\d+/)?.[0] ?? ''}`.trim(), 'closet', ret(xs, 0, xd, antes));
       if (vizinho.item.tipo === 'suite') closet.suite = true;
