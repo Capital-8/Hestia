@@ -60,7 +60,7 @@ describe('exportIfc: guarda-corpo manual completo', () => {
     expect(count(text, 'IFCPLATE')).toBe(1);
     const vazio = exportIfc(p, { ...geoDe([]), railings: [] }, { timestamp: TS });
     expect(count(text, 'IFCRELAGGREGATES')).toBe(count(vazio, 'IFCRELAGGREGATES') + 1);
-    for (const e of ['.POST.', '.RAIL.', '.CURTAIN_PANEL.', "'BALUSTER'", "'CABLE'", "'HANDRAIL_SUPPORT'", '.HANDRAIL.']) expect(text).toContain(e);
+    for (const e of ['.POST.', "'RAIL'", '.CURTAIN_PANEL.', "'BALUSTER'", "'CABLE'", "'HANDRAIL_SUPPORT'", '.HANDRAIL.']) expect(text).toContain(e);
     expect(count(text, 'IFCTRIANGULATEDFACESET')).toBe(9);
   });
 

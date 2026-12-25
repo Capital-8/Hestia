@@ -141,7 +141,7 @@ function mode<T>(items: T[]): T | undefined {
 }
 
 const isGlass = (ctx: Ctx, e: StepEntity, opacity: number | undefined): boolean =>
-  (opacity !== undefined && opacity < 0.999) || ctx.f.enum(e, 8) === 'CURTAIN_PANEL' || /glaz|glass|vidro|vidrio|verre|glas/i.test(`${ctx.f.text(e, 2)} ${ctx.f.text(ctx.typeOf.get(e.id), 2)}`);
+  (opacity !== undefined && opacity < 0.999) || (ctx.f.enum(e, 8) || ctx.f.enum(ctx.typeOf.get(e.id), 9)) === 'CURTAIN_PANEL' || /glaz|glass|vidro|vidrio|verre|glas/i.test(`${ctx.f.text(e, 2)} ${ctx.f.text(ctx.typeOf.get(e.id), 2)}`);
 
 /** Tenta converter uma `IFCCURTAINWALL`; devolve falso quando a dedução falha (nada é marcado como tratado). */
 function convert(ctx: Ctx, cw: StepEntity, agg: Map<number, number[]>): boolean {

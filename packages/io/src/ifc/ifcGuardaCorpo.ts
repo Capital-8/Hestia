@@ -40,7 +40,7 @@ function parteIfc(p: IfcParteGC): ParteIfc {
     case 'poste':
       return { entity: 'IFCMEMBER', predefined: 'POST' };
     case 'trilho':
-      return { entity: 'IFCMEMBER', predefined: 'RAIL' };
+      return { entity: 'IFCMEMBER', predefined: 'USERDEFINED', objectType: 'RAIL' };
     case 'balaustre':
       return { entity: 'IFCMEMBER', predefined: 'USERDEFINED', objectType: 'BALUSTER' };
     case 'suporte':

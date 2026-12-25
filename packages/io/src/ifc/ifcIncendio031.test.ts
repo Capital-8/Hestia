@@ -29,9 +29,9 @@ describe('IFC dos itens novos do preventivo (0.3.0)', () => {
     it(`${id}: sai como IFCBUILDINGELEMENTPROXY USERDEFINED com malha e Pset do tipo`, () => {
       const text = exportIfc(cena(id), EMPTY, { timestamp: TS });
       expect(count(text, 'IFCBUILDINGELEMENTPROXY')).toBe(1);
-      expect(text).toMatch(/=IFCBUILDINGELEMENTPROXY\([^;]*\.USERDEFINED\.\);/);
+      expect(text).toMatch(/=IFCBUILDINGELEMENTPROXYTYPE\([^;]*\.USERDEFINED\.\);/);
       expect(count(text, 'IFCTRIANGULATEDFACESET')).toBe(1);
-      expect(text).toContain('Pset_BuildingElementProxyTypeCommon');
+      expect(text).toContain('Pset_BuildingElementProxyCommon');
       expect(text).toContain(`IFCLABEL('${id}')`);
     });
   }

@@ -3,6 +3,11 @@
  * sequenciais a partir de #1, na ordem em que é criada: a mesma entrada dá o mesmo texto (determinismo).
  */
 
+import { version as VERSAO_APP } from '../../../../package.json';
+
+/** `OriginatingSystem` do cabeçalho: "Empresa - Aplicativo - Versão", com a versão do app (a do `package.json` da raiz). */
+export const SISTEMA_DE_ORIGEM = `Hestia - Hestia - ${VERSAO_APP}`;
+
 /** Referência a outra entidade: `#n`. */
 export const ref = (id: number): string => `#${id}`;
 
@@ -79,7 +84,7 @@ export class StepWriter {
       'ISO-10303-21;',
       'HEADER;',
       "FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');",
-      `FILE_NAME(${stepString(opts.fileName)},${stepString(opts.timestamp)},(''),(''),'Hestia','Hestia','');`,
+      `FILE_NAME(${stepString(opts.fileName)},${stepString(opts.timestamp)},(''),(''),'Hestia',${stepString(SISTEMA_DE_ORIGEM)},'');`,
       "FILE_SCHEMA(('IFC4'));",
       'ENDSEC;',
       'DATA;',

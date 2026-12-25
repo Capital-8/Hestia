@@ -23,6 +23,7 @@ import { doorOperation, exportIfc, windowOperation } from './ifcExport.ts';
 import { ifcGuid } from './ifcGuid.ts';
 import { num, stepString } from './ifcStep.ts';
 import type { IfcGeometry, IfcOpeningGeo, IfcPolygon, IfcWallGeo } from './ifcTypes.ts';
+import { precisaDeTipoEspelhado } from './ifcOpeningTypes.ts';
 
 const TS = '2026-01-01T00:00:00';
 
@@ -195,11 +196,11 @@ describe('exportIfc: catálogo completo no mostruário', () => {
       const t = p.openingTypes[o.typeId]!;
       expect(windowOperation(t, o.flipHand), `${o.id} ${t.plan}`).not.toBe('NOTDEFINED');
     }
-    // Um painel por folha (B6): janela de uma folha tem um painel; janela de duas ou mais, um por folha. Vale na instância e no tipo.
-    const paineis = (typeId: string): number => Math.max(1, p.openingTypes[typeId]!.leaves >= 2 ? p.openingTypes[typeId]!.leaves : 1);
-    const tiposJanela = new Set(janelas.map((o) => o.typeId));
-    const esperados = janelas.reduce((soma, o) => soma + paineis(o.typeId), 0) + [...tiposJanela].reduce((soma, id) => soma + paineis(id), 0);
-    expect(count(text, 'IFCWINDOWPANELPROPERTIES')).toBe(esperados);
+    // Um painel por folha (B6), só no TIPO da janela (`ApplicableToType`); a mão invertida ganha tipo espelhado.
+    const paineis = (typeId: string): number => Math.max(1, p.openingTypes[typeId]!.leaves);
+    const tipos = new Map(janelas.map((o) => [`${o.typeId}|${precisaDeTipoEspelhado(p.openingTypes[o.typeId]!, o.flipHand)}`, o.typeId]));
+    expect(count(text, 'IFCWINDOWPANELPROPERTIES')).toBe([...tipos.values()].reduce((soma, id) => soma + paineis(id), 0));
+    expect(count(text, 'IFCWINDOWTYPE')).toBe(tipos.size);
     expect(text.includes("'NOTDEFINED'")).toBe(false);
   });
 

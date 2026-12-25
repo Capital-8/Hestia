@@ -59,7 +59,7 @@ describe('ifcSistemas: circuitos', () => {
     const text = exportIfc(projetoComSistemas(), EMPTY, { timestamp: TS });
     expect(count(text, 'IFCDISTRIBUTIONCIRCUIT')).toBe(1);
     expect(text).toContain("'C1','Tomadas de uso geral'");
-    expect(text).toContain("'Pset_Hestia_Circuito'");
+    expect(text).toContain("'Hestia_Circuito'");
     expect(text).toContain("IFCPROPERTYSINGLEVALUE('PotenciaTotalVA',$,IFCINTEGER(700),$)");
     expect(text).toContain("IFCPROPERTYSINGLEVALUE('Tensao',$,IFCINTEGER(127),$)");
   });

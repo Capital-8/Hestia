@@ -14,14 +14,14 @@ import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
  * - Sistema (`SistemaMep` com pelo menos um componente conectado nele): `IFCDISTRIBUTIONSYSTEM` com `PredefinedType` pelo domínio (a
  *   mesma tabela das portas, `SISTEMA_IFC`, para o sistema e as suas portas dizerem o mesmo) e UM `IFCRELASSIGNSTOGROUP` com todos os produtos.
  * - Circuito: `IFCDISTRIBUTIONCIRCUIT` (`Name` = nome, `Description` = rótulo do tipo, `ObjectType` = nome do quadro), um
- *   `IFCRELASSIGNSTOGROUP` com os produtos dos pontos e o `Pset_Hestia_Circuito` (potência total, tensão, comprimento e quadro).
+ *   `IFCRELASSIGNSTOGROUP` com os produtos dos pontos e o `Hestia_Circuito` (potência total, tensão, comprimento e quadro).
  * - Condutor (fiação derivada dos circuitos e dos comandos de luz): `IFCCABLESEGMENT` (`CONDUCTORSEGMENT`), um por condutor do circuito, no
  *   grupo do circuito e contido no pavimento do quadro, com o `Hestia_Condutor` (papel, seção, cor, comprimento com sobra e os trechos
  *   de eletroduto por onde passa). Sem geometria: o condutor é a lista de trechos, não um sólido. Sem circuito com condutor nada é escrito.
  * - Dispositivo com `caixaId`: `IFCRELCONNECTSELEMENTS` entre a caixa (relacionante) e o dispositivo (relacionado).
  */
 
-const PSET_CIRCUITO = 'Pset_Hestia_Circuito';
+const PSET_CIRCUITO = 'Hestia_Circuito';
 const PSET_CONDUTOR = 'Hestia_Condutor';
 
 const porId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
