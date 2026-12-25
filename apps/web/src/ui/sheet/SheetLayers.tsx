@@ -109,8 +109,7 @@ export function ViewportLayer({
   }, [usarEmpilhado, fatias, montadas, parts, H]);
 
   const prontoFinal = stringsProntas && (!usarEmpilhado || (fatias !== null && montadas >= fatias.length));
-  // Promove fatias individuais somente enquanto montam (evita re-rasterização O(N²)); ao concluir, volta à camada única da base.
-  const promoverFatias = !prontoFinal && usarEmpilhado && fatias !== null && pxW * pxH * fatias.length <= MAX_PROMOTED_PX2 * 2;
+  // Mesmo recorte e composição da base ao concluir: mantém paridade pixel a pixel.
   const vb = `${n(box.x - shift.x - offset.x)} ${n(H - box.y - box.h + shift.y + offset.y)} ${n(box.w)} ${n(box.h)}`;
   const estiloSvg = {
     position: 'absolute' as const,
@@ -120,7 +119,6 @@ export function ViewportLayer({
     height: '100%',
     display: 'block',
     overflow: clip ? 'hidden' : 'visible',
-    ...(promoverFatias ? { contain: 'strict' as const, willChange: 'transform' as const } : { willChange: 'auto' as const }),
   };
 
   return (
@@ -134,7 +132,7 @@ export function ViewportLayer({
         transform: `translate(${n(sx)}px, ${n(sy)}px) scale(${n(z / base)})`,
         transformOrigin: '0 0',
         willChange: (!usarEmpilhado || prontoFinal) && pxW * pxH <= MAX_PROMOTED_PX2 ? 'transform' : 'auto',
-        opacity: ocultarAtePronto && !prontoFinal ? 0.001 : 1,
+        ...(ocultarAtePronto && !prontoFinal ? { opacity: 0.001 } : {}),
         pointerEvents: 'none',
       }}
     >

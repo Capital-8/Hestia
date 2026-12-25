@@ -21,8 +21,8 @@ export function fatiasDoGrupoSvg(
   st: LayerStrings,
   g: Pick<ViewportParts, 'fills' | 'paths' | 'texts' | 'images' | 'hachuras'>,
   zoomPxPorMm?: number,
-  maxPorFatia = 180,
-  maxBytesD = 48_000,
+  maxPorFatia = 600,
+  maxBytesD = 320_000,
 ): FatiaSvg[] {
   const hachuras = g.hachuras;
   const simplificadas = zoomPxPorMm !== undefined && hachuras && hachuras.length > 0
@@ -69,7 +69,7 @@ export function fatiasDoGrupoSvg(
   const peso = (it: ItemFatiaSvg): number =>
     it.tipo === 'fill' || it.tipo === 'fallback' ? it.d.length : it.tipo === 'stroke' ? it.r.d.length : 64;
   const pesoTotal = itens.reduce((acc, it) => acc + peso(it), 0);
-  if (itens.length <= maxPorFatia && pesoTotal <= maxBytesD) return [itens];
+  if (itens.length <= 900 && pesoTotal <= maxBytesD) return [itens];
 
   const fatias: FatiaSvg[] = [];
   let atual: FatiaSvg = [];

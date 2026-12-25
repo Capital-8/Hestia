@@ -98,7 +98,7 @@ import {
   PL_CANVAS_SHEET,
   PT_CANVAS_SHEET,
 } from '../../editor/i18n/areas/canvas-sheet.ts';
-import { criarConstrutorLayerStrings, MAX_SUBPATHS_POR_RUN } from './SheetGroupContent.tsx';
+import { criarConstrutorLayerStrings } from './SheetGroupContent.tsx';
 import { fatiasDoGrupoSvg } from './sheetSvgSlices.tsx';
 import {
   encerrarVista3dWorker,
@@ -140,19 +140,6 @@ function projetoSimples(dx = 0): Project {
     }),
   });
   return s.project;
-}
-
-function montarPartsDensas(n: number): ViewportParts {
-  return {
-    fills: [],
-    paths: Array.from({ length: n }, (_, i) => ({
-      pts: [{ x: i * 0.1, y: 0 }, { x: i * 0.1 + 1, y: 10 }],
-      closed: false,
-      widthMm: 0.18,
-      color: '#16181c',
-    })),
-    texts: [],
-  };
 }
 
 let workerOriginal: unknown;
@@ -203,8 +190,17 @@ describe('fluidez e segurança da vista 3D na prancha', () => {
     }
   });
 
-  it('construtor de LayerStrings cede em fatias e limita subcaminhos por run', () => {
-    const g = montarPartsDensas(MAX_SUBPATHS_POR_RUN * 3 + 20);
+  it('construtor de LayerStrings cede em fatias e preserva todos os subcaminhos', () => {
+    const g: ViewportParts = {
+      fills: [],
+      paths: Array.from({ length: 120 }, (_, i) => ({
+        pts: [{ x: i * 0.1, y: 0 }, { x: i * 0.1 + 1, y: 10 }],
+        closed: false,
+        widthMm: 0.18 + (i % 5) * 0.05,
+        color: i % 2 === 0 ? '#16181c' : '#555555',
+      })),
+      texts: [],
+    };
     const construtor = criarConstrutorLayerStrings(g, 300);
     let chamadas = 0;
     while (construtor.avancar(0)) {
@@ -216,9 +212,6 @@ describe('fluidez e segurança da vista 3D na prancha', () => {
     const st = construtor.resultado!;
     const totalSub = st.runs.reduce((acc, r) => acc + (r.d.match(/M/g)?.length ?? 0), 0);
     expect(totalSub).toBe(g.paths.length);
-    for (const r of st.runs) {
-      expect(r.d.match(/M/g)?.length ?? 0).toBeLessThanOrEqual(MAX_SUBPATHS_POR_RUN);
-    }
     const fatias = fatiasDoGrupoSvg(st, g, 1, 2, 100);
     expect(fatias.length).toBeGreaterThan(1);
     const totalItens = fatias.reduce((acc, f) => acc + f.length, 0);

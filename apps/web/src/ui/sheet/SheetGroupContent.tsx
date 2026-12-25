@@ -34,10 +34,7 @@ export interface StrokeRun {
  * Funde traços CONSECUTIVOS de mesmo estilo num único elemento: a ordem de pintura não muda (só se juntam vizinhos) e o
  * tracejado recomeça a cada subcaminho, como antes. Acumula em array para evitar concatenação quadrática em vistas grandes.
  */
-/** Máximo de subcaminhos por `<path>` para evitar travamentos longos de rasterização em vistas densas. */
-export const MAX_SUBPATHS_POR_RUN = 350;
-
-export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: number, maxSubpaths = MAX_SUBPATHS_POR_RUN): StrokeRun[] {
+export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: number): StrokeRun[] {
   const out: StrokeRun[] = [];
   let parts: string[] = [];
   let cur: Omit<StrokeRun, 'd'> | null = null;
@@ -51,7 +48,7 @@ export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: num
     const dash = s.dashMm ? `${n(s.dashMm[0])} ${n(s.dashMm[1])}` : undefined;
     const k = `${s.color}|${s.widthMm}|${dash ?? ''}`;
     const d = `M${s.pts.map((q) => at(q, h)).join(' L')}${s.closed ? 'Z' : ''}`;
-    if (cur && k === key && parts.length < maxSubpaths) {
+    if (cur && k === key) {
       parts.push(d);
     } else {
       flush();
@@ -221,7 +218,7 @@ export function criarConstrutorLayerStrings(
     const dash = s.dashMm ? `${n(s.dashMm[0])} ${n(s.dashMm[1])}` : undefined;
     const k = `${s.color}|${s.widthMm}|${dash ?? ''}`;
     const d = `M${s.pts.map((q) => at(q, h)).join(' L')}${s.closed ? 'Z' : ''}`;
-    if (sCur && k === sKey && sParts.length < MAX_SUBPATHS_POR_RUN) {
+    if (sCur && k === sKey) {
       sParts.push(d);
     } else {
       flushStroke(destino);
