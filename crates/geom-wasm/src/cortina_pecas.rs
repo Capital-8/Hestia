@@ -17,6 +17,7 @@ use crate::cortina_grade::{arestas, linhas_do_eixo, IndiceGrades};
 use crate::cortina_juncao::resolver_ponta;
 use crate::cortina_malha::{faixa_plana, faixas_do_vizinho, secao, valor_em, varia, Faixas};
 use crate::cortina_perfil::{area_poligono_sz, area_sob_perfil, clip_mullion_top, clip_region_under_profile, limitar_perfil, limpar_sz, perfil_da_cortina, top_at};
+use crate::cortina_topo::{ajustar_sob_topo, encaixar_quebras, pecas_de_borda, TopoMontante};
 use crate::cortina_remap::{fundir, linhas_finais, mapear_celulas, mapear_segmentos, Alvo, CelSob, Escolha, ExtLinha, Ident, LinhaFinal, Orfao, SegRemovido, SobLinha};
 use crate::cortina_tipos::*;
 use crate::esquema::{
@@ -400,7 +401,7 @@ impl Geom {
     }
 
     /// Segmento ativo (sem remoção) com montante: `eixo` U (vertical na linha `linha`, fileira `k`) ou V (horizontal).
-    fn seg_com_montante(&self, eixo: u8, linha: usize, k: usize) -> bool {
+    pub(crate) fn seg_com_montante(&self, eixo: u8, linha: usize, k: usize) -> bool {
         let idx = if eixo == EIXO_U { linha * self.nv() + k } else { (self.nu() + 1) * self.nv() + linha * self.nu() + k };
         let s = &self.segmentos[idx];
         !s.removido && s.montante != ID_AUSENTE
@@ -566,8 +567,14 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
     let mut fin_u = linhas_finais(EIXO_U, l, &lu.linhas, manual_u, &sob_linhas(EIXO_U), &ext_linhas(EIXO_U));
     let fin_v = linhas_finais(EIXO_V, h, &lv.linhas, manual_v, &sob_linhas(EIXO_V), &ext_linhas(EIXO_V));
 
-    // REESCREVER (A): quebras do topo na grade U; devolve a área do sistema.
-    let area_sistema: f64 = todo!("reescrever do zero");
+    // Cada quebra do topo cai numa linha da grade U; a área do sistema é a que fica sob o topo já encaixado.
+    let area_sistema = match &mut perfil_topo {
+        Some(topo) => {
+            encaixar_quebras(topo, &mut fin_u.linhas, l, m_iv.map_or(0.0, |x| x.largura))?;
+            area_sob_perfil(topo)
+        }
+        None => l * h,
+    };
 
     let pos_u: Vec<f64> = fin_u.linhas.iter().map(|f| f.pos).collect();
     let pos_v: Vec<f64> = fin_v.linhas.iter().map(|f| f.pos).collect();
@@ -715,10 +722,11 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
         }
     }
 
-    // REESCREVER (B): travessas e montantes sob o topo; preenche `j_last` (última fileira por vão) e `topo_u` (topo de cada montante).
-    let mut j_last: Vec<usize> = vec![nv.saturating_sub(1); nu];
-    let mut topo_u: Vec<(f64, Option<f64>, f64, f64, f64, f64)> = Vec::new();
-    todo!("reescrever do zero");
+    // Sob o topo saem travessas e trechos de montante; `j_last` é a última travessa mantida de cada vão e `topo_u`, o topo de cada montante.
+    let (j_last, topo_u) = match &perfil_topo {
+        Some(topo) => ajustar_sob_topo(&mut g, topo, &removidos_v),
+        None => (vec![nv.saturating_sub(1); nu], Vec::new()),
+    };
 
     // Esquadrias nas células (fase 5, ADR §7): remapeadas como as sobrescritas de painel. Uma por região; a região com esquadria não tem painel, e a porta
     // sem peitoril omite o segmento horizontal da base sob ela (soleira derivada, §7.5.1: recalculada a cada resolução, nunca gravada).
@@ -1017,7 +1025,7 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                 (limite_vizinho(g.mont_v[k].as_ref(), f0, g.cv[k], -g.sigma, true, g.vs[k]), limite_vizinho(g.mont_v[k + 1].as_ref(), f1, g.cv[k + 1], -g.sigma, false, g.vs[k + 1]))
             };
             if perfil_topo.is_some() {
-                let (u_left, bend, u_right, zl, zr, _) = topo_u[i];
+                let TopoMontante { esq: u_left, dir: u_right, quebra: bend, z_esq: zl, z_dir: zr, .. } = topo_u[i];
                 let z_min_top = zl.min(zr).min(bend.unwrap_or(f64::INFINITY));
                 let ym = (ymin + ymax) / 2.0;
                 if varia(&lo, ymin, ymax) || varia(&hi, ymin, ymax) {
@@ -1090,8 +1098,9 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
             }
         }
     }
-    // REESCREVER (C): peça de borda que acompanha o topo em cada vão.
-    todo!("reescrever do zero");
+    if let Some(topo) = &perfil_topo {
+        pecas_de_borda(&mut g, topo, &removidos_v, !vertical_continua);
+    }
 
     // Avisos de montante: duas linhas vizinhas (bordas contam) mais próximas que a meia soma das larguras, medido entre os CENTROS dos montantes.
     for (eixo, cs, ms) in [(EIXO_U, &g.cu, &g.mont_u), (EIXO_V, &g.cv, &g.mont_v)] {
