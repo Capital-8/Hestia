@@ -448,11 +448,21 @@ export function analisarFluxos(p: Project): AnaliseFluxos {
   // passagens obrigatórias indevidas: tirando um quarto/banho/closet/lavabo, ninguém fora da própria suíte fica sem acesso
   const passagens: string[] = [];
   const todos = ['EXT-T', ...ambs.map((a) => a.id)];
+  // Sacada privativa: varanda de pavimento superior com uma única porta, no quarto de uma suíte. A frente aberta
+  // (linha de separação que dá para fora) não é ligação; passagem aberta para outro ambiente é.
+  const sacadaPrivativa = (varanda: string, quarto: string): boolean => {
+    const v = ambs.find((a) => a.id === varanda);
+    const ligacoes = ARE.filter((x) => x.a === varanda || x.b === varanda);
+    const fora = (id: string): boolean => id === 'VAZIO' || id.startsWith('EXT');
+    const portas = ligacoes.filter((x) => !(x.via === 'passagem aberta' && (fora(x.a) || fora(x.b))));
+    const porta = portas[0];
+    return !!v && v.nivel !== 'lv_0' && tipoDe(v.nome) === 'varanda' && portas.length === 1 && !!porta && porta.via.startsWith('porta') && [porta.a, porta.b].includes(quarto) && tipoDe(nomeNo(quarto)).startsWith('quarto') && suiteDoRoom(quarto) !== '?';
+  };
   for (const a of ambs.filter((a) => ['quarto', 'quarto-master', 'banho', 'banho-master', 'closet', 'closet-master', 'lavabo'].includes(tipoDe(a.nome)))) {
     const s = suiteDoRoom(a.id);
     const t = tipoDe(a.nome);
     for (const b of todos) {
-      if (b === a.id || alcanca('EXT-T', b, [a.id])) continue;
+      if (b === a.id || alcanca('EXT-T', b, [a.id]) || sacadaPrivativa(b, a.id)) continue;
       const nb = nomeNo(b);
       const tb = tipoDe(nb);
       const dependente = suiteDoRoom(b) === s && ((t.startsWith('quarto') && (tb.startsWith('closet') || tb.startsWith('banho'))) || (t.startsWith('closet') && tb.startsWith('banho')) || (t === 'lavabo' && false));
