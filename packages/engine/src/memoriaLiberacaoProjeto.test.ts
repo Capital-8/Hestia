@@ -7,6 +7,9 @@ import {
   zerarEstatisticasCacheJuncaoNivel,
 } from './junctionLevel.ts';
 import { calcularCorteDaVista, limparSecoesIncrementais, tamanhoCacheSecoesIncrementais } from './sectionIncremental.ts';
+import { limparCachesDeConteudo } from './cachesDeConteudo.ts';
+import { limparCacheSecaoElementos } from './sectionCacheElemento.ts';
+import { ClienteResolucao, type WorkerLike } from './worker/cliente.ts';
 
 function projetoComNivel(levelId: string, viewId: string): Project {
   const p = createEmptyProject('pt');
@@ -58,5 +61,37 @@ describe('memoria e liberacao de projeto no motor', () => {
     expect(tamanhoCacheSecoesIncrementais()).toBeLessThanOrEqual(24);
     limparSecoesIncrementais();
     expect(tamanhoCacheSecoesIncrementais()).toBe(0);
+  });
+
+  it('limparCachesDeConteudo, limparCacheSecaoElementos e ClienteResolucao.reiniciarWorker liberam retentores e recriam worker', async () => {
+    limparCachesDeConteudo();
+    limparCacheSecaoElementos();
+    let criados = 0;
+    let terminados = 0;
+    const criarWorker = (): WorkerLike => {
+      criados++;
+      const w: WorkerLike = {
+        onmessage: null,
+        onerror: null,
+        postMessage: (msg: unknown) => {
+          const id = (msg as { id?: number; tipo?: string }).id;
+          if ((msg as { tipo?: string }).tipo === 'cancelar' || id === undefined) return;
+          setTimeout(() => w.onmessage?.({ data: { id, resultado: { ok: true }, erro: null } }), 0);
+        },
+        terminate: () => { terminados++; },
+      };
+      return w;
+    };
+    const cli = new ClienteResolucao({ usarWorker: true, criarWorker });
+    expect(criados).toBe(1);
+    const p = projetoComNivel('lv_r', 'sec_r');
+    await cli.resolver('nivel', 'lv_r', p, 1);
+    cli.reiniciarWorker();
+    expect(terminados).toBe(1);
+    expect(cli.pendentesAbertos).toBe(0);
+    await cli.resolver('nivel', 'lv_r', p, 2);
+    expect(criados).toBe(2);
+    cli.encerrar();
+    expect(terminados).toBe(2);
   });
 });

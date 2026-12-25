@@ -5,7 +5,7 @@ import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
-import { aoMudarKernelPendente, esvaziarCacheDeJuncao, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, limparCacheCorteCorpos, limparCacheCsgCorpos, limparSecoesIncrementais, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { aoMudarKernelPendente, esvaziarCacheDeJuncao, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, limparCacheCorposPlaca, limparCacheCorteCorpos, limparCacheCsgCorpos, limparCacheMalhasMundo, limparCacheSecaoElementos, limparCachesDeConteudo, limparSecoesIncrementais, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -60,7 +60,8 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, liberarCenaVetorial, limparCacheComponentes, limparCachePlanView, limparCacheVista3d, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
+import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, liberarCenaVetorial, limparCacheComponentes, limparCachePlanView, limparCacheVista3d, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionFrame, sectionItems, sheetCacheStats, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
+import { encerrarSheetPartsWorker } from '../ui/sheet/sheetPartsWorker.ts';
 import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dWorker.ts';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
@@ -1800,10 +1801,17 @@ export class Editor {
     this.scheduleAutosave(1500);
     this.fileName = name;
     this.levels.clear();
+    limparCachesDeConteudo();
     esvaziarCacheDeJuncao();
+    limparCacheSecaoElementos();
+    limparCacheCorposPlaca();
+    limparCacheMalhasMundo();
     limparSecoesIncrementais();
     limparCachePlanView();
+    sheetCacheStats.clear();
+    sectionFrame.reset();
     limparCacheVista3d(liberarCenaVetorial);
+    this.fluxo.resolucao.clienteResolucao.reiniciarWorker();
     const iniciais = this.fluxo.abrir(p, this.store.version);
     if (restaurado) for (const [id, valor] of restaurado.semeados) this.fluxo.resolucao.semear(id, valor);
     // Aquece o nível ativo. Se o wasm ainda não chegou, o `KernelPendente` é esperado: a vista mostra "calculando…"
@@ -1817,6 +1825,7 @@ export class Editor {
     else void abrirComCache(this.portasAbertura, p);
     this.viewports.clear();
     this.sectionCache.clear(); this.sectionPending.clear(); this.sectionToFrame.clear(); this.sectionClient?.cancelarTodos();
+    encerrarSheetPartsWorker();
     encerrarVista3dWorker();
     limparCacheVista3dWorker();
     encerrarClientesAvisos();

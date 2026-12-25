@@ -32,6 +32,8 @@ export * from './outlineBound.ts';
 export * from './junctionLevel.ts';
 export * from './cutterCache.ts';
 export * from './cachesDeConteudo.ts';
+export { limparCacheCorposPlaca } from './componentes/placaCorpos.ts';
+export { limparCacheMalhasMundo } from './componentes/instancia.ts';
 export * from './outlineIssues.ts';
 export * from './wallZ.ts';
 export * from './wallFloorIssues.ts';

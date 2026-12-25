@@ -1167,6 +1167,24 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       m.clearPluginOverlays(); m.clearArmaduras(); m.dispose(); overlayKey.current = ''; armaduraKey.current = '';
     };
   }, []);
+  // Troca ou recarga de projeto: libera o cache 3D e os quadros 2D mesmo quando o usuário só está na planta.
+  useEffect(() => {
+    let geracaoVista = editor.geracaoDoProjeto;
+    return editor.assinarIdentidade(() => {
+      if (editor.geracaoDoProjeto === geracaoVista) return;
+      geracaoVista = editor.geracaoDoProjeto;
+      montagem.current?.cancelar();
+      montagem.current = null;
+      model.current.clearPluginOverlays();
+      model.current.clearArmaduras();
+      model.current.dispose();
+      modelKey.current = '';
+      overlayKey.current = '';
+      armaduraKey.current = '';
+      planFrame.current?.reset();
+      ownSectionFrame.current?.reset();
+    });
+  }, []);
 
   // Entrou na prévia do Colar alinhado: o realce do cursor não fica preso ao elemento de antes.
   useEffect(() => {
