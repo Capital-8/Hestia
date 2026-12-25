@@ -32,9 +32,29 @@ export function zerarEstatisticasSecaoIncremental(): void {
   totalMontagensSecao = 0;
 }
 
+function estimarBytesMultiPoly(mp: readonly (readonly (readonly unknown[])[])[] | undefined): number {
+  if (!mp) return 0;
+  let n = 0;
+  for (let i = 0; i < mp.length; i++) {
+    const poly = mp[i]!;
+    for (let j = 0; j < poly.length; j++) n += poly[j]!.length;
+  }
+  return n * 16;
+}
+
+function estimarBytesResultadoSecao(res: SectionResult): number {
+  let bytes = 64;
+  for (const c of res.cut ?? []) bytes += estimarBytesMultiPoly(c.polygons);
+  for (const b of res.beyond ?? []) bytes += estimarBytesMultiPoly(b.polygons);
+  for (const o of res.openings ?? []) bytes += estimarBytesMultiPoly(o.polygons);
+  bytes += estimarBytesMultiPoly(res.silhouette);
+  return bytes;
+}
+
 export class SecaoIncremental {
   private readonly partes = new Map<Id, { chave: string; parte: SectionLevelPart }>();
   private ultimoResultado: { chaveTotal: string; resultado: SectionResult } | null = null;
+  bytesEstimados = 0;
   /** Quantos pavimentos foram recalculados na última chamada (diagnóstico e testes). */
   recalculados = 0;
 
@@ -63,6 +83,16 @@ export class SecaoIncremental {
     totalMontagensSecao++;
     const resultado = assembleSection(p, line, partes);
     this.ultimoResultado = { chaveTotal, resultado };
+    let b = estimarBytesResultadoSecao(resultado);
+    for (const entry of this.partes.values()) {
+      const pt = entry.parte as unknown as {
+        cuts?: Array<{ polygon: readonly (readonly unknown[])[] }>;
+        beyond?: Array<{ polygons: readonly (readonly (readonly unknown[])[])[] }>;
+      };
+      for (const c of pt.cuts ?? []) for (const r of c.polygon ?? []) b += r.length * 16;
+      for (const by of pt.beyond ?? []) b += estimarBytesMultiPoly(by.polygons);
+    }
+    this.bytesEstimados = b;
     return resultado;
   }
 }
@@ -86,11 +116,14 @@ export function chavesDoCorte(p: Project, line: SectionLine, estadoKernel: Estad
 
 /** Corte de uma vista do projeto, com o estado incremental guardado por vista (no worker, vive com ele). */
 const TETO_POR_VISTA = 24;
+export const TETO_BYTES_SECOES = 48 * 1024 * 1024;
 const porVista = new Map<Id, SecaoIncremental>();
+let bytesPorVista = 0;
 
 /** Limpa o estado incremental de todas as vistas de corte/elevação (usado ao trocar/fechar projeto). */
 export function limparSecoesIncrementais(): void {
   porVista.clear();
+  bytesPorVista = 0;
 }
 
 /** Quantidade de vistas atualmente retidas no cache incremental (diagnóstico e testes). */
@@ -98,10 +131,19 @@ export function tamanhoCacheSecoesIncrementais(): number {
   return porVista.size;
 }
 
+/** Bytes estimados retidos no cache incremental de seções (diagnóstico e testes). */
+export function bytesCacheSecoesIncrementais(): number {
+  return bytesPorVista;
+}
+
 export function calcularCorteDaVista(p: Project, viewId: Id): SectionResult | null {
   const view = p.views.find((v) => v.id === viewId);
   if (!view) {
-    porVista.delete(viewId);
+    const antiga = porVista.get(viewId);
+    if (antiga) {
+      bytesPorVista -= antiga.bytesEstimados;
+      porVista.delete(viewId);
+    }
     return null;
   }
   let inc = porVista.get(viewId);
@@ -111,11 +153,16 @@ export function calcularCorteDaVista(p: Project, viewId: Id): SectionResult | nu
   } else {
     inc = new SecaoIncremental();
     porVista.set(viewId, inc);
-    while (porVista.size > TETO_POR_VISTA) {
-      const first = porVista.keys().next().value;
-      if (first === undefined) break;
-      porVista.delete(first);
-    }
   }
-  return inc.calcular(p, sectionLineOf(p, view));
+  const antes = inc.bytesEstimados;
+  const resultado = inc.calcular(p, sectionLineOf(p, view));
+  bytesPorVista += inc.bytesEstimados - antes;
+  while (porVista.size > TETO_POR_VISTA || (porVista.size > 1 && bytesPorVista > TETO_BYTES_SECOES)) {
+    const first = porVista.keys().next().value;
+    if (first === undefined) break;
+    const rem = porVista.get(first);
+    if (rem) bytesPorVista -= rem.bytesEstimados;
+    porVista.delete(first);
+  }
+  return resultado;
 }

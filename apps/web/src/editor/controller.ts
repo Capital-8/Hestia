@@ -213,6 +213,7 @@ export class Editor {
     semear: (id, valor) => this.fluxo.resolucao.semear(id, valor),
   };
   /** Corte por vista: o último resultado válido (pode ser de um projeto anterior, ver `sectionOf`) e o projeto para o qual há pedido em andamento. */
+  private static readonly TETO_SECTION_CACHE = 16;
   private sectionCache = new Map<Id, { project: Project; value: SectionResult; geracao: number }>();
   private sectionPending = new Map<Id, { project: Project; geracao: number }>();
   /** Geração do kernel: muda quando o wasm fica pronto; cortes pedidos antes não entram no cache. */
@@ -674,7 +675,13 @@ export class Editor {
           return;
         }
         vperf?.mark('cache');
+        this.sectionCache.delete(id);
         this.sectionCache.set(id, { project, value: value as SectionResult, geracao });
+        while (this.sectionCache.size > Editor.TETO_SECTION_CACHE) {
+          const oldest = this.sectionCache.keys().next().value;
+          if (oldest === undefined) break;
+          this.sectionCache.delete(oldest);
+        }
         if (this.sectionToFrame.delete(id)) {
           const key = identityKey({ kind: 'section', viewId: id });
           const vp = this.viewports.get(key);

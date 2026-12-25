@@ -1,12 +1,10 @@
 import { baixarAssetDoWasm, KernelV1Pendente } from '@hestia/geom';
 import type { Id, Project } from '@hestia/model';
-import { limparCachesDeConteudo } from '../cachesDeConteudo.ts';
 import { limparCacheCorposPlaca } from '../componentes/placaCorpos.ts';
 import { limparCacheCsgCorpos } from '../componentes/corposMalha.ts';
 import { limparCacheMalhasMundo } from '../componentes/instancia.ts';
 import { limparCacheCorteCorpos } from '../componentes/cortarCorpos.ts';
 import { MemoriaPatch } from '../fluxoPatch.ts';
-import { esvaziarCacheDeJuncao } from '../junctionLevel.ts';
 import { aguardarKernel, diagnosticoLocalDoDespacho, iniciarDespachoKernel, KernelPendente } from '../kernelDespacho.ts';
 import { limparCacheSecaoElementos } from '../sectionCacheElemento.ts';
 import { limparSecoesIncrementais } from '../sectionIncremental.ts';
@@ -32,9 +30,9 @@ export type Executor = (tipo: TipoResolucao, projeto: Project, nivel: Id, contex
 function criarExecutorPadrao(): { executor: Executor; limpar: () => void } {
   const memoria = new MemoriaPatch();
   const limpar = (): void => {
+    // Mantém caches chaveados por conteúdo com teto LRU (resolveMemo/junctionLevel/cutterCache)
+    // para que reabrir o mesmo projeto não pague recálculo completo dos níveis no próximo corte.
     memoria.clear();
-    limparCachesDeConteudo();
-    esvaziarCacheDeJuncao();
     limparCacheSecaoElementos();
     limparCacheCorposPlaca();
     limparCacheMalhasMundo();

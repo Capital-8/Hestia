@@ -3,6 +3,7 @@ import { assinaturasDoProjeto, hashTexto, resolveLevel, type ResolvedLevel } fro
 import { view3dOf, type Id, type Project, type SheetViewport } from '@hestia/model';
 import { ModelScene, type VetoresDaCena } from '../model3d/scene3d.ts';
 import type { CenaVetorial } from './vista3d.ts';
+import { estimarBytesViewportParts } from './partsCache.ts';
 import type { ViewportParts } from './types.ts';
 import { CATEGORIAS_DO_EDIFICIO, eixosDasRedes, ehDeRede, temInstalacoes } from './vista3dRedes.ts';
 
@@ -16,6 +17,7 @@ import { CATEGORIAS_DO_EDIFICIO, eixosDasRedes, ehDeRede, temInstalacoes } from 
 
 const TETO_CENAS = 1;
 const TETO_PARTES = 24;
+export const TETO_PARTES_BYTES = 32 * 1024 * 1024;
 
 export interface StatsCacheVista3d {
   hitsCena: number;
@@ -100,7 +102,8 @@ export function chaveViewportVista3d(vp: SheetViewport): string {
 }
 
 const cacheCenas = new Map<string, CenaVetorial | null>();
-const cachePartes = new Map<string, ViewportParts>();
+const cachePartes = new Map<string, { partes: ViewportParts; bytes: number }>();
+let bytesCachePartes = 0;
 
 export function obterCenaVista3dCache(
   sig: string,
@@ -133,15 +136,23 @@ export function obterPartesVista3dCache(chave: string): ViewportParts | undefine
   if (!hit) return undefined;
   cachePartes.delete(chave);
   cachePartes.set(chave, hit);
-  return hit;
+  return hit.partes;
 }
 
 export function guardarPartesVista3dCache(chave: string, partes: ViewportParts): void {
-  cachePartes.delete(chave);
-  cachePartes.set(chave, partes);
-  while (cachePartes.size > TETO_PARTES) {
+  const prev = cachePartes.get(chave);
+  if (prev) {
+    bytesCachePartes -= prev.bytes;
+    cachePartes.delete(chave);
+  }
+  const bytes = estimarBytesViewportParts(partes);
+  cachePartes.set(chave, { partes, bytes });
+  bytesCachePartes += bytes;
+  while (cachePartes.size > TETO_PARTES || (cachePartes.size > 1 && bytesCachePartes > TETO_PARTES_BYTES)) {
     const first = cachePartes.keys().next().value;
     if (first === undefined) break;
+    const rem = cachePartes.get(first);
+    if (rem) bytesCachePartes -= rem.bytes;
     cachePartes.delete(first);
   }
 }
@@ -231,6 +242,7 @@ export function limparCacheVista3d(aoExpulsar?: (c: CenaVetorial | null) => void
   }
   cacheCenas.clear();
   cachePartes.clear();
+  bytesCachePartes = 0;
   chavesUltimas.clear();
   cenaPersistente?.cena.dispose();
   cenaPersistente = null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyProject, makeLevel, type Project } from '@hestia/model';
+import { createEmptyProject, emptyTitleBlock, makeLevel, type Project, type Sheet } from '@hestia/model';
 import { deveExecutarPrefetch, draggableViews, PREFETCH_MAX_VIEWS } from './useSheetPrefetch.ts';
 
 describe('vistas preparadas durante a prancha parada', () => {
@@ -27,7 +27,7 @@ describe('vistas preparadas durante a prancha parada', () => {
 
   it('nao executa prefetch quando a prancha esta oculta (ativo = false) ou sem prancha', () => {
     const p: Project = createEmptyProject();
-    const sheet = { id: 'sh_1', name: 'A-201', size: 'A1' as const, orientation: 'landscape' as const, viewports: [] };
+    const sheet: Sheet = { id: 'sh_1', number: 'A-201', name: 'Cortes', size: 'A1', orientation: 'landscape', margin: 10, titleBlock: emptyTitleBlock(), viewports: [] };
     expect(deveExecutarPrefetch(p, sheet, false)).toBe(false);
     expect(deveExecutarPrefetch(p, null, true)).toBe(false);
     expect(deveExecutarPrefetch(p, sheet, true)).toBe(true);

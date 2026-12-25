@@ -15,6 +15,7 @@ import {
   acrescentarRedes,
   assinaturaCenaVista3d,
   construirVetoresVista3d,
+  estimarBytesViewportParts,
   redesDaCenaVista3d,
   type RedeNoPapel,
   emPranchaDeInstalacoes,
@@ -170,8 +171,10 @@ let versaoEnviada = -1;
 let projetoEnviado: WeakRef<Project> | null = null;
 let proximoPedidoId = 1;
 const esperaPorId = new Map<number, (resp: RespostaVista3d) => void>();
-const cachePartes = new Map<string, ViewportParts>();
+const cachePartes = new Map<string, { partes: ViewportParts; bytes: number }>();
+let bytesCachePartes = 0;
 const TETO_CACHE_PARTES = 16;
+const TETO_CACHE_PARTES_BYTES = 32 * 1024 * 1024;
 const TEMPO_OCIOSO_WORKER_MS = 15_000;
 let timerOcioso: ReturnType<typeof setTimeout> | null = null;
 
@@ -253,14 +256,23 @@ export function encerrarVista3dWorker(): void {
 
 export function limparCacheVista3dWorker(): void {
   cachePartes.clear();
+  bytesCachePartes = 0;
 }
 
 function guardarNoCache(chave: string, partes: ViewportParts): void {
-  cachePartes.delete(chave);
-  cachePartes.set(chave, partes);
-  while (cachePartes.size > TETO_CACHE_PARTES) {
+  const prev = cachePartes.get(chave);
+  if (prev) {
+    bytesCachePartes -= prev.bytes;
+    cachePartes.delete(chave);
+  }
+  const bytes = estimarBytesViewportParts(partes);
+  cachePartes.set(chave, { partes, bytes });
+  bytesCachePartes += bytes;
+  while (cachePartes.size > TETO_CACHE_PARTES || (cachePartes.size > 1 && bytesCachePartes > TETO_CACHE_PARTES_BYTES)) {
     const primeira = cachePartes.keys().next().value;
     if (primeira === undefined) break;
+    const rem = cachePartes.get(primeira);
+    if (rem) bytesCachePartes -= rem.bytes;
     cachePartes.delete(primeira);
   }
 }
@@ -380,7 +392,7 @@ export function useVista3dAsync(
   }, [p, versao, sigPrincipal, chaveLista, faltando, obterNivelResolvido]);
 
   const resolverVista3d = useCallback(
-    (vp: SheetViewport) => (revisao < 0 ? null : cachePartes.get(chaveDaViewport(vp)) ?? null),
+    (vp: SheetViewport) => (revisao < 0 ? null : cachePartes.get(chaveDaViewport(vp))?.partes ?? null),
     [revisao, chaveDaViewport],
   );
 

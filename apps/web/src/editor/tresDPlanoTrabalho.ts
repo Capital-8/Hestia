@@ -12,6 +12,14 @@ import { calcularPonto3d, cotasDoPlano, paredeSobPonteiro3d, pontoNoPlanoDeTraba
 
 const POR_CENA = new WeakMap<Object3D, PreviaTresD>();
 
+/** Remove a camada de prévia 3D da cena, descarta geometrias/materiais e limpa o WeakMap. */
+export function limparPrevia3dDaCena(cena: Object3D): void {
+  const previa = POR_CENA.get(cena);
+  if (!previa) return;
+  previa.destruir();
+  POR_CENA.delete(cena);
+}
+
 interface Mods3D {
   shift: boolean;
   ctrl: boolean;
