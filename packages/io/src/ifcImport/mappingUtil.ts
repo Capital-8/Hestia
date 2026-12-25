@@ -14,8 +14,12 @@ export function psetOf(ctx: Ctx, e: StepEntity): { ifcProperties?: IfcProperty[]
   return props.length ? { ifcProperties: props } : {};
 }
 
+/** Corpos já contados no relatório (o mesmo produto pode passar por heurística nativa e cair no genérico). */
+const notedBodies = new WeakSet<Body>();
+
 /** Soma ao relatório os itens de geometria que o leitor não representou (corte, extrusão inclinada...). */
 export function noteGeometry(ctx: Ctx, body: Body | null): void {
-  if (!body) return;
+  if (!body || !body.unsupported.length || notedBodies.has(body)) return;
+  notedBodies.add(body);
   for (const motivo of body.unsupported) ctx.report.geometry[motivo] = (ctx.report.geometry[motivo] ?? 0) + 1;
 }
