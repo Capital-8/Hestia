@@ -304,7 +304,8 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
             }
           }
         }
-        if (clsPart.classe === 'dentro') {
+        // Só com uma parte: várias partes afastadas não podem virar um retângulo único.
+        if (clsPart.classe === 'dentro' && part.poly.length === 1) {
           registrarIntersecaoEvitada();
           const tMin = Math.max(0, clsPart.tMin);
           const tMax = Math.min(length, clsPart.tMax);
@@ -364,7 +365,7 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
             }
           }
         }
-        if (clsPart.classe === 'dentro' && !sl.slope) {
+        if (clsPart.classe === 'dentro' && !sl.slope && part.poly.length === 1) {
           registrarIntersecaoEvitada();
           const tMin = Math.max(0, clsPart.tMin);
           const tMax = Math.min(length, clsPart.tMax);

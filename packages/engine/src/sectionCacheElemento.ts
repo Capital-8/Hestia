@@ -213,7 +213,8 @@ export interface ResComponenteSecao {
 }
 
 interface EntradaComponenteCache {
-  familia: unknown;
+  /** Resolução da família (ou a própria família, na placa): identidade trocada = geometria trocada. */
+  origem: unknown;
   materiais: unknown;
   baseZ: number;
   res: ResComponenteSecao;
@@ -224,13 +225,13 @@ let cacheComponentes = new WeakMap<Component, Map<string, EntradaComponenteCache
 export function lerCacheComponenteSecao(
   c: Component,
   planoKey: string,
-  familia: unknown,
+  origem: unknown,
   materiais: unknown,
   baseZ: number,
 ): ResComponenteSecao | undefined {
   const porPlano = cacheComponentes.get(c);
   const hit = porPlano?.get(planoKey);
-  if (!hit || hit.familia !== familia || hit.materiais !== materiais || hit.baseZ !== baseZ) return undefined;
+  if (!hit || hit.origem !== origem || hit.materiais !== materiais || hit.baseZ !== baseZ) return undefined;
   porPlano!.delete(planoKey);
   porPlano!.set(planoKey, hit);
   return hit.res;
@@ -239,7 +240,7 @@ export function lerCacheComponenteSecao(
 export function gravarCacheComponenteSecao(
   c: Component,
   planoKey: string,
-  familia: unknown,
+  origem: unknown,
   materiais: unknown,
   baseZ: number,
   res: ResComponenteSecao,
@@ -250,7 +251,7 @@ export function gravarCacheComponenteSecao(
     cacheComponentes.set(c, porPlano);
   }
   porPlano.delete(planoKey);
-  porPlano.set(planoKey, { familia, materiais, baseZ, res });
+  porPlano.set(planoKey, { origem, materiais, baseZ, res });
   while (porPlano.size > TETO_PLANOS_POR_ELEMENTO) {
     const first = porPlano.keys().next().value;
     if (first === undefined) break;

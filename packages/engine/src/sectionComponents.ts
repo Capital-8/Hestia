@@ -135,7 +135,9 @@ export function sectionOfComponents(p: Project, levelId: Id, line: SectionLine):
   for (const c of componentes) {
     const familia = p.componentFamilies?.[c.familyId];
     const baseZ = elevNivel + c.z;
-    const hit = lerCacheComponenteSecao(c, planoKey, familia, p.materials, baseZ);
+    // A chave é a resolução, não a família: ela também depende da cota do nível de topo, da caixa vinculada e das ligações.
+    const res = ehFamiliaPlacaParametrica(familia) ? null : resolverComponente(p, c);
+    const hit = lerCacheComponenteSecao(c, planoKey, res ?? familia, p.materials, baseZ);
     if (hit) {
       registrarComponenteCache(true);
       for (let i = 0; i < hit.cut.length; i++) out.cut.push(hit.cut[i]!);
@@ -147,7 +149,7 @@ export function sectionOfComponents(p: Project, levelId: Id, line: SectionLine):
 
     registrarComponenteCache(false);
     const itemOut: ResComponenteSecao = { cut: [], beyond: [], zMin: Infinity, zMax: -Infinity };
-    if (ehFamiliaPlacaParametrica(familia)) {
+    if (!res) {
       const caixa = caixaLocalDaPlaca(familia!, c);
       if (caixa) {
         const ring: Ring = [
@@ -165,7 +167,6 @@ export function sectionOfComponents(p: Project, levelId: Id, line: SectionLine):
         }
       }
     } else {
-      const res = resolverComponente(p, c);
       for (const peca of res.pecas) {
         if (peca.vazio) continue;
         const ring = anelDaPeca(c, peca);
@@ -177,7 +178,7 @@ export function sectionOfComponents(p: Project, levelId: Id, line: SectionLine):
         processarAnelComponente(ring, z0, z1, materialId, c.id, line, length, d, n, slab, along, dist, itemOut);
       }
     }
-    gravarCacheComponenteSecao(c, planoKey, familia, p.materials, baseZ, itemOut);
+    gravarCacheComponenteSecao(c, planoKey, res ?? familia, p.materials, baseZ, itemOut);
     for (let i = 0; i < itemOut.cut.length; i++) out.cut.push(itemOut.cut[i]!);
     for (let i = 0; i < itemOut.beyond.length; i++) out.beyond.push(itemOut.beyond[i]!);
     if (itemOut.zMin < out.zMin) out.zMin = itemOut.zMin;
