@@ -340,8 +340,9 @@ describe('itens 4, 5, 6 e 8: folhas automáticas dos modelos reais', () => {
     const planos = projectSheets(novo).flatMap((s) => s.viewports).filter((v) => v.view.kind === 'plan');
     expect(planos.length).toBeGreaterThanOrEqual(1);
     const el = planos.find((v) => v.view.kind === 'plan' && v.view.planId === 'pv_e')!;
-    expect(el.size.w).toBeCloseTo(4 * 20 + 20, 5);
-    expect(el.size.h).toBeCloseTo(3 * 20 + 20, 5);
+    // Planta elétrica em 1:50 (20 mm por metro), recortada na casa com 0,4 m de folga de cada lado.
+    expect(el.size.w).toBeCloseTo(4.8 * 20 + 20, 5);
+    expect(el.size.h).toBeCloseTo(3.8 * 20 + 20, 5);
     expect(el.showSectionMarks).toBe(false);
     expect(el.frame).toBe(false);
     expect(projectSheets(novo).flatMap((s) => s.viewports).some((v) => v.view.kind === '3d')).toBe(false);

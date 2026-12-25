@@ -161,7 +161,8 @@ export type SheetViewSource =
   /** Quadro de cargas de um quadro; `quadroId` ausente ou null = quadro virtual "Sem quadro". */
   | { kind: 'loadSchedule'; quadroId?: Id | null }
   /** Tabela MEP: quantitativos elétricos, hidráulicos ou de sinalização (placas por combinação). */
-  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' | 'placas' | 'incendio' }
+  /** `fiacao`: a "Legenda de fiação" (números no círculo) da planta elétrica do nível. */
+  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' | 'placas' | 'incendio' | 'fiacao'; levelId?: Id; planId?: Id }
   /** Quadro de especificação de um equipamento do preventivo (0.3.0), com campos editáveis no projeto. */
   | { kind: 'preventivoTable'; equipamento: EquipamentoEspecificacao }
   /** Quadro de notas gerais do preventivo (0.3.0), editável no projeto. */

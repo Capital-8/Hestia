@@ -1,4 +1,5 @@
 import { ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
+import { eletrodutoUnifilar } from './planEletrodutoUnifilar.ts';
 import { corpoNaPlanta, dominioDaFamiliaDeTubo, geometriaConexaoPlanta, type CorpoResolvido, type DetalhePlanta, type ResolucaoFamilia } from '@hestia/engine';
 import { classeDoEletroduto, matrizDoComponente, type Component, type ConjuntoSimbolos, type Id, type Lang, type ModoPlantaPlaca, type Project } from '@hestia/model';
 import { estiloDoSistema } from './planEstiloSistema.ts';
@@ -9,6 +10,7 @@ import type { Espessura, FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts
 import { algumaEtiquetaLigada, type EtiquetasMep } from '@hestia/model';
 import { TRECHO_DO_ROTULO } from './planEtiquetasTubo.ts';
 import { ancoraEtiquetaTubo, anguloLegivel, PRIORIDADE_ETIQUETA, textoEtiquetaTubo, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { paralela, circulo } from './planTuboGeometria.ts';
 
 /*
  * Tubos e conexões MEP na planta (ficha D1, Q1 a Q3). A representação sai dos CORPOS reais da família (extrusão e varredura de
@@ -26,7 +28,6 @@ import { ancoraEtiquetaTubo, anguloLegivel, PRIORIDADE_ETIQUETA, textoEtiquetaTu
 export const LARGURA_MIN_PX = 4;
 /** A partir desta largura (px) o eixo tracejado aparece entre as duas linhas. */
 const LARGURA_EIXO_PX = 16;
-const LADOS_CIRCULO = 24;
 /** Traçado do eletroduto no piso na planta, na prancha e na impressão (exportado como DASHED no DXF da prancha). */
 export const TRACEJADO_ELETRODUTO_PISO: [number, number] = [4, 3];
 
@@ -69,6 +70,8 @@ export interface OpcoesTubo {
   semEtiquetaTubo?: boolean;
   /** Diâmetro que não se escreve no trecho (o predominante do eletroduto, dito na legenda). */
   dnOmitido?: number;
+  /** Planta elétrica: textos dos pontos, diâmetro e fiação posicionados sem sobreposição. */
+  eletricaLegivel?: boolean;
 }
 
 type Forma =
@@ -138,28 +141,6 @@ function parteDoCorpo(c: CorpoResolvido, m: number[]): Parte | null {
   return { corpo: c, forma: { tipo: 'caminho', pts, zMin: Number.isFinite(zMin) ? zMin : zA, zMax: Number.isFinite(zMax) ? zMax : zA }, raio, furo };
 }
 
-const unit = (dx: number, dy: number): Vec2 => { const l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; };
-
-/** Paralelas à polilinha a distância `d` (positiva à esquerda), com quina em esquadro (miter limitado) nos vértices. */
-function paralela(pts: readonly Vec2[], d: number): Vec2[] {
-  const out: Vec2[] = [];
-  for (let i = 0; i < pts.length; i++) {
-    const ant = i > 0 ? unit(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y) : null;
-    const pro = i < pts.length - 1 ? unit(pts[i + 1]!.x - pts[i]!.x, pts[i + 1]!.y - pts[i]!.y) : null;
-    const t = ant && pro ? unit(ant.x + pro.x, ant.y + pro.y) : (ant ?? pro)!;
-    const nx = -t.y, ny = t.x;
-    const ref = ant ?? pro!;
-    const cos = Math.max(0.35, nx * -ref.y + ny * ref.x);
-    out.push({ x: pts[i]!.x + (nx * d) / cos, y: pts[i]!.y + (ny * d) / cos });
-  }
-  return out;
-}
-
-function circulo(c: Vec2, r: number): Ring {
-  const ring: Ring = [];
-  for (let i = 0; i < LADOS_CIRCULO; i++) { const a = (2 * Math.PI * i) / LADOS_CIRCULO; ring.push({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) }); }
-  return ring;
-}
 
 const eixoDe = (f: Forma): Vec2[] => (f.tipo === 'reta' ? [f.a, f.b] : f.tipo === 'caminho' ? f.pts : [f.c]);
 
@@ -251,7 +232,7 @@ function chaveDoTubo(c: Component, theme: PlanTheme, detalhe: DetalhePlanta, som
   return [
     theme.inkSoft, theme.bg, detalhe, sombreado ? 1 : 0, aramado ? 1 : 0,
     opc.zoom ?? '', opc.rotulo === true ? 1 : 0, opc.prumadaRotulada ? 1 : 0, opc.escala ?? '', opc.sistema ?? '',
-    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio, opc.semEtiquetaTubo === true ? 1 : 0, opc.dnOmitido ?? '',
+    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio, opc.semEtiquetaTubo === true ? 1 : 0, opc.dnOmitido ?? '', opc.eletricaLegivel === true ? 1 : 0,
     c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValoresDoTubo(c.values), idDosValoresDoTubo(c.ligacoes),
   ].join('|');
 }
@@ -312,8 +293,12 @@ function desenharConexaoNaPlanta(
   const zoom = opc.zoom;
   const registrarLimiar = (z: number): void => { limiares.push(z); opc.limiar?.(z); };
   if (zoom !== undefined) registrarLimiar(LARGURA_MIN_PX / maiorDe);
-  const simples = zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX;
-  if (simples) {
+  // Planta elétrica: o eletroduto é uma linha só, como o fio do desenho.
+  const unifilar = opc.eletricaLegivel === true && eletrico;
+  const simples = unifilar || (zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX);
+  if (unifilar) {
+    strokes.push(...eletrodutoUnifilar(c, res, { ...dash, ...(opc.escala === undefined ? {} : { escala: opc.escala }) }, geo.eixo));
+  } else if (simples) {
     const pts = geo.eixo.length >= 2 ? geo.eixo : geo.contorno.slice(0, 2);
     strokes.push({ pts, closed: false, widthPx: 1, color: cor, alpha: 1, ...dash });
   } else {
@@ -407,9 +392,14 @@ export function tuboNaPlanta(
   const maiorDe = Math.max(...partes.map((p) => 2 * p.raio));
   const zoom = opc.zoom;
   if (zoom !== undefined) registrarLimiar(LARGURA_MIN_PX / maiorDe);
-  const simples = zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX;
+  const unifilar = opc.eletricaLegivel === true && eletrico;
+  const simples = unifilar || (zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX);
 
-  if (simples) {
+  if (unifilar) {
+    // A subida ou descida não vira um ponto solto sobre a linha: as duas pontas coincidem e nada é traçado.
+    const piso = partes.some((p) => classificarParte(p, eletrico));
+    strokes.push(...eletrodutoUnifilar(c, res, { ...(piso ? { dash: TRACEJADO_ELETRODUTO_PISO } : {}), ...(opc.escala === undefined ? {} : { escala: opc.escala }) }));
+  } else if (simples) {
     for (const p of partes) {
       const extra = dashPiso(p);
       if (p.forma.tipo === 'vertical') linha(circulo(p.forma.c, p.raio), true, extra);

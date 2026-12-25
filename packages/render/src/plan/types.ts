@@ -87,6 +87,8 @@ export interface StrokeOp {
   zoomMin?: number;
   /** Papel do traço na esquadria (ombreira, folha, arco...), para depuração e testes da prévia. */
   role?: string;
+  /** Traço de arquitetura de fundo: fica claro também no papel (sem o contraste mínimo da folha). */
+  tenue?: boolean;
 }
 
 /**
@@ -135,6 +137,8 @@ export interface LabelOp {
   maskBoundary?: Vec2[];
   maskColor?: string;
   maskBorderColor?: string;
+  /** Na folha, `at` é o meio da altura do texto (como na tela), não a linha de base. */
+  vcentro?: boolean;
   /** Medidas em papel: `resolverZoom` as converte em `fontPx`, `dx` e `dy` com o zoom corrente. */
   papel?: PapelRotulo;
   /** Contorno em volta do rótulo (etiqueta de família): círculo, hexágono ou retângulo; `fill` pinta o fundo com a cor do papel. */

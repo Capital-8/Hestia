@@ -1,4 +1,5 @@
 import type { Id, Project, Sheet, SheetViewport, SheetViewSource } from '@hestia/model';
+import { tituloDaTabelaDeFiacao } from './tabelaFiacao.ts';
 import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo, kindDoSeletorDetalheArmadura, partesDoDetalheArmadura, estiloDetalhamentoDaPrancha, textoEscalaDetalhamento, viewportsForaDoSelo } from '@hestia/model';
 import { nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './armaduraDetail.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
@@ -93,6 +94,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
   if (view.kind === 'sheetList') return translate(lang, 'rn_sheet_drawing_list');
   if (view.kind === 'mepLegend') return tituloLegendaMep(p, view, lang);
   if (view.kind === 'loadSchedule') return translate(lang, 'rn_sheet_load_schedule');
+  if (view.kind === 'mepTable' && view.table === 'fiacao') return tituloDaTabelaDeFiacao(p, view, lang);
   if (view.kind === 'mepTable') return translate(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : view.table === 'incendio' ? 'rn_sheet_fire_table' : 'rn_sheet_plate_table');
   if (view.kind === 'preventivoTable') return tituloQuadroEspecificacao(view.equipamento, lang);
   if (view.kind === 'preventivoNotes') return tituloNotasGeraisPreventivo(lang);
@@ -137,6 +139,8 @@ function scaleBarParts(out: ViewportParts, x0: number, yBase: number): void {
   }
 }
 
+const FOLGA_LEGENDA_MM = 2;
+
 /**
  * Moldura, legenda de cada vista e carimbo, em mm de papel. Fica por cima das vistas (o carimbo tem fundo branco e
  * cobre o que estiver sob ele).
@@ -168,10 +172,12 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
       const acima = v.at.y + v.size.h + 1.5 + alturaAbaixo;
       yBase = acima + label.nameSizeMm <= box.y1 - margem ? acima : box.y0 + margem + alturaAbaixo;
     }
-    let xName = v.at.x;
+    // Vista encostada na moldura: a legenda recua para dentro, sem ser cortada pelo traço.
+    const xBase = Math.max(v.at.x, box.x0 + FOLGA_LEGENDA_MM);
+    let xName = xBase;
     if (label.showNumber && label.number) {
-      out.texts.push({ at: { x: v.at.x, y: yBase }, text: label.number, sizeMm: label.numberSizeMm, rotation: 0, center: false, color: paperInk });
-      xName = v.at.x + label.number.length * label.numberSizeMm * CHAR_W + NUMBER_GAP_MM;
+      out.texts.push({ at: { x: xBase, y: yBase }, text: label.number, sizeMm: label.numberSizeMm, rotation: 0, center: false, color: paperInk });
+      xName = xBase + label.number.length * label.numberSizeMm * CHAR_W + NUMBER_GAP_MM;
     }
     out.texts.push({ at: { x: xName, y: yBase }, text: name, sizeMm: label.nameSizeMm, rotation: 0, center: false, color: paperInk });
     const yRule = yBase - RULE_DROP_MM;

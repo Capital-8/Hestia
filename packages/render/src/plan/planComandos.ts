@@ -90,6 +90,21 @@ function letrasAindaValem(p: Project, entrada: EntradaLetras): boolean {
   return true;
 }
 
+/** Letra de cada comando com interruptor e luminária no pavimento (ordem estável pelo id do comando). */
+export function letrasPorComando(p: Project, levelId: Id): Map<Id, string> {
+  const out = new Map<Id, string>();
+  const noNivel = (id: Id): boolean => {
+    const e = p.elements[id];
+    return e?.kind === 'component' && e.levelId === levelId;
+  };
+  let indice = 0;
+  for (const cmd of Object.values(p.comandosEletricos ?? {}).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    const temInterruptor = [cmd.interruptorId, ...(cmd.interruptoresExtras ?? [])].some(noNivel);
+    if (temInterruptor && cmd.luminariaIds.some(noNivel)) out.set(cmd.id, letraDoIndice(indice++));
+  }
+  return out;
+}
+
 function calcularLetras(p: Project, levelId: Id): Map<Id, string> {
   const comandos = Object.values(p.comandosEletricos ?? {}).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const porElemento = new Map<Id, Set<string>>();

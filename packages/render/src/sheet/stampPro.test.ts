@@ -176,3 +176,13 @@ describe('selos completos sem sobreposição de textos e células', () => {
     }
   }
 });
+
+describe('legenda de vista encostada na moldura', () => {
+  it('recua o título e a escala para dentro da moldura', () => {
+    const s = sheet({ viewports: [{ id: 'vp', view: { kind: '3d' }, at: { x: 0, y: 100 }, size: { w: 100, h: 80 }, scale: 50 }] });
+    const box = sheetInnerBox(s);
+    const legenda = furnitureParts(project([s]), s, 'pt').texts.filter((t) => t.at.y < 100 && t.at.x < 50);
+    expect(legenda.length).toBeGreaterThan(0);
+    for (const t of legenda) expect(t.at.x).toBeGreaterThanOrEqual(box.x0 + 2);
+  });
+});

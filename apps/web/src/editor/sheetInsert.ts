@@ -43,6 +43,7 @@ import { tamanhoComMarcadores } from './sheetMarcadores.ts';
 import { viewTitleReserveMm } from './sheetTitle.ts';
 
 export const titleReserveMm = viewTitleReserveMm;
+import { caixaDaPlantaEletrica, ehPlantaEletrica, ESCALA_PLANTA_ELETRICA } from './plantaEletricaFolha.ts';
 
 /**
  * Inserção em lote de vistas nas pranchas (decisão 0022): escolhe a escala que cabe, calcula o tamanho do conteúdo e
@@ -715,6 +716,7 @@ function ajustarVistaParaFolha(p: Project, sheet: Sheet, view: SheetViewSource, 
 
 /** Centro (m) da caixa da planta automática: obra + pontos da disciplina do nível (sem lote/terreno). */
 function caixaDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>, scale: number, lang: Lang): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  if (ehPlantaEletrica(p, view)) return caixaDaPlantaEletrica(p, view.levelId);
   const plano = p.planViews?.find((x) => x.id === view.planId);
   const disciplina = plano?.discipline;
   // A edificação (paredes, lajes, esquadrias...) mais os pontos da disciplina desta planta; lote, terreno e as
@@ -838,10 +840,12 @@ function preencherFolha(p: Project, sheet: Sheet, defs: readonly DefVista[], lan
       }));
     }
     const autoPlan = opcoes.automatico && def.view.kind === 'plan';
+    // Legenda e tabelas já desenham a própria moldura: a da vista sobraria.
+    const semMoldura = opcoes.automatico && (def.view.kind === 'mepLegend' || def.view.kind === 'mepTable');
     const vp: SheetViewport = {
       id: newViewportId(), view: def.view, at: spot, size, scale,
       anchorModel: viewportModelPointOfView(p, def.view, scale),
-      ...(autoPlan ? { showSectionMarks: false, frame: false } : {}),
+      ...(autoPlan ? { showSectionMarks: false, frame: false } : semMoldura ? { frame: false } : {}),
     };
     if (autoPlan && def.view.kind === 'plan') {
       const anchor = anchorDaPlantaAutomatica(p, def.view, spot, size, scale, lang);
@@ -1121,7 +1125,9 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
   const preencher = (sheet: Sheet, colocacoes: readonly ColocacaoAuto[], autoPlan: boolean): Sheet => {
     sheet.viewports = colocacoes.map(({ item, at }) => {
       const auto = autoPlan && item.view.kind === 'plan';
-      const vp: SheetViewport = { id: newViewportId(), view: item.view, at, size: item.size, scale: item.scale, ...(auto ? { showSectionMarks: false, frame: false } : {}) };
+      // Legenda e tabelas já desenham a própria moldura: a da vista sobraria.
+      const semMoldura = item.view.kind === 'mepLegend' || item.view.kind === 'mepTable';
+      const vp: SheetViewport = { id: newViewportId(), view: item.view, at, size: item.size, scale: item.scale, ...(auto ? { showSectionMarks: false, frame: false } : semMoldura ? { frame: false } : {}) };
       if (auto && item.view.kind === 'plan') {
         const anchor = anchorDaPlantaAutomatica(p, item.view, at, item.size, item.scale, lang);
         if (anchor) vp.anchor = anchor;
@@ -1183,20 +1189,39 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
   ): Sheet => montarFolha(nome, discipline, [], fixos, opts).sheet;
 
   // ---------------------------------------------------------------- elétrica
-  let escalaEletPlano = 100;
   if (temEletrico) {
     const legendaElet = vistaTemConteudo(p, { kind: 'mepLegend', part: 'electrical' }, lang)
       ? [{ view: { kind: 'mepLegend' as const, part: 'electrical' as const }, scale: 100 }] : [];
     const quantElet = vistaTemConteudo(p, { kind: 'mepTable', table: 'eletrico' }, lang)
       ? [{ view: { kind: 'mepTable' as const, table: 'eletrico' as const }, scale: 100 }] : [];
     if (pvElet.length > 0) {
+      const fiacaoSemLugar: Array<{ view: SheetViewSource; scale: number; levelId: Id }> = [];
       for (const [i, pv] of pvElet.entries()) {
-        const planView: SheetViewSource = { kind: 'plan', levelId: pv.levelId, planId: pv.id };
+        const nome = `${nomeElet} — ${nomeNivel(pv.levelId)}`;
+        const planos = [{ view: { kind: 'plan' as const, levelId: pv.levelId, planId: pv.id } }];
         const fixos = i === 0 ? quantElet : i === 1 ? legendaElet : [];
-        const r = montarFolha(`${nomeElet} — ${nomeNivel(pv.levelId)}`, nomeElet, [{ view: planView }], fixos, i === 0
-          ? { exigirOcupacao: true }
-          : { exigirOcupacao: true, escalaFixa: escalaEletPlano });
-        if (i === 0) escalaEletPlano = r.escala;
+        // A tabela de fiação vai na folha da planta; sem lugar nela, ganha folha própria.
+        const fiacao = { view: { kind: 'mepTable' as const, table: 'fiacao' as const, levelId: pv.levelId, planId: pv.id }, scale: 100 };
+        const temFiacao = !!mepSheetSizeMm({ ...p, sheets: [...criadas] }, fiacao.view, lang);
+        // Planta elétrica em 1:50; obra que não cabe assim em formato nenhum usa a maior escala que couber.
+        const tentativas = [temFiacao ? [...fixos, fiacao] : fixos, fixos].flatMap((f) => [
+          { fixos: f, escalaFixa: ESCALA_PLANTA_ELETRICA as number | undefined },
+          { fixos: f, escalaFixa: undefined },
+        ]);
+        let usados: readonly { view: SheetViewSource }[] | null = null;
+        for (const [k, t2] of tentativas.entries()) {
+          try {
+            montarFolha(nome, nomeElet, planos, t2.fixos, { exigirOcupacao: true, ...(t2.escalaFixa !== undefined ? { escalaFixa: t2.escalaFixa } : {}) });
+            usados = t2.fixos;
+            break;
+          } catch (erro) {
+            if (k === tentativas.length - 1) throw erro;
+          }
+        }
+        if (temFiacao && !usados?.some((f) => f.view === fiacao.view)) fiacaoSemLugar.push({ ...fiacao, levelId: pv.levelId });
+      }
+      for (const { view, scale, levelId } of fiacaoSemLugar) {
+        montarFolhaFixa(`${nomeElet} — ${tRender(lang, 'rn_sheet_wiring_table')} — ${nomeNivel(levelId)}`, nomeElet, [{ view, scale }], { exigirOcupacao: false });
       }
     } else if (legendaElet.length > 0 || quantElet.length > 0) {
       montarFolhaFixa(`${nomeElet} — ${tRender(lang, 'rn_sheet_legend_electrical')} / ${tRender(lang, 'rn_sheet_mep_table_electrical')}`, nomeElet, [...legendaElet, ...quantElet], { exigirOcupacao: false });
