@@ -68,14 +68,14 @@ export function toGeneric(ctx: Ctx, e: StepEntity, body: Body): boolean {
 
 /** Produtos que sobraram entram como genérico; os sem triângulo ficam para o relatório. */
 export function addGenericObjects(file: IfcFile, ctx: Ctx, aviso?: Aviso): void {
-  const total = file.step.entities.size;
+  const produtos = file.step.entities.productsWithShape();
+  const total = produtos.length;
   let i = 0;
-  for (const e of file.step.entities.values()) {
+  for (const e of produtos) {
     i++;
     // Cada 2 mil entidades a barra anda; o resto do laço não paga o custo da notificação.
     if (aviso && i % 2000 === 0) aviso('generic', i, total);
     if (ctx.handled.has(e.id) || isSpatialOrVoid(e.type)) continue;
-    if (!file.ref(e, 5) || file.ent(e, 6)?.type !== 'IFCPRODUCTDEFINITIONSHAPE') continue;
     toGeneric(ctx, e, bodyFor(ctx, e));
   }
   aviso?.('generic', total, total);
@@ -83,9 +83,8 @@ export function addGenericObjects(file: IfcFile, ctx: Ctx, aviso?: Aviso): void 
 
 /** Produtos que não entraram nem como genérico (sem triângulo) entram no relatório por classe. */
 export function countUnhandledProducts(f: IfcFile, report: { skipped: Record<string, number> }, handled: Set<number>): void {
-  for (const e of f.step.entities.values()) {
+  for (const e of f.step.entities.productsWithShape()) {
     if (handled.has(e.id) || isSpatialOrVoid(e.type)) continue;
-    if (!f.ref(e, 5) || f.ent(e, 6)?.type !== 'IFCPRODUCTDEFINITIONSHAPE') continue;
     report.skipped[e.type] = (report.skipped[e.type] ?? 0) + 1;
   }
 }

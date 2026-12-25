@@ -8,50 +8,18 @@
  * Sem os psets, nada aqui muda o resultado: `readHestia` devolve vazio e a importação segue o caminho atual.
  */
 
-import { CONJUNTO_PADRAO_ID, familiaDaBiblioteca, normalizarConjunto, type Element, type Familia, type Generic, type Id, type IfcProperty, type Level, type PlanView, type Project } from '@hestia/model';
+import { familiaDaBiblioteca, type Element, type Familia, type Generic, type Id, type IfcProperty, type Level, type Project } from '@hestia/model';
 import { t as tr, type Lang } from '../i18n.ts';
-import { HESTIA_ELEMENT_PSET, HESTIA_ELEMENT_PSET_LEGACY, HESTIA_PROJECT_PSET, HESTIA_PROJECT_PSET_LEGACY, HESTIA_VERSION, isHestiaPset, portableRenderOf, type HestiaElementRecord } from '../ifc/ifcHestia.ts';
+import { HESTIA_ELEMENT_PSET, HESTIA_ELEMENT_PSET_LEGACY, HESTIA_PROJECT_PSET, HESTIA_PROJECT_PSET_LEGACY, HESTIA_VERSION, isHestiaPset, type HestiaElementRecord } from '../ifc/ifcHestia.ts';
+import { aplicarProjetoNativo, elementoNativo, lerProjetoNativo, type DadosProjetoNativo } from '../ifc/ifcExtensao.ts';
 import { bodyOf } from './geometry.ts';
 import { makeGeneric } from './genericElement.ts';
 import type { IfcFile } from './ifc.ts';
 import type { LevelRef } from './levels.ts';
 import type { StepEntity, StepValue } from './step.ts';
 
-/** Mapas de tipo que viajam no `TypesJSON`. */
-type ProjectTypes = Partial<
-  Pick<Project, 'wallTypes' | 'floorTypes' | 'slabTypes' | 'ceilingTypes' | 'roofTypes' | 'stairTypes' | 'openingTypes' | 'gridTypes' | 'mullionTypes' | 'curtainPanelTypes'>
->;
-
-/** Esqueleto do projeto que o `Hestia_Project` carrega. */
-export interface HestiaProjectData {
-  schemaVersion?: number;
-  nextOrder?: number;
-  settings?: Project['settings'];
-  types?: ProjectTypes;
-  materials?: Project['materials'];
-  levels?: Level[];
-  defaults?: Project['defaults'];
-  /** Plantas de disciplina (`PlanViewsJSON`): só as que apontam para um nível do arquivo (ver `projectDataOf`). */
-  planViews?: PlanView[];
-  /** Vistas, pranchas e gráficos do projeto: não têm entidade IFC, voltam do pset. */
-  views?: Project['views'];
-  sheets?: Project['sheets'];
-  grids?: Project['grids'];
-  graphics?: Project['graphics'];
-  view3d?: Project['view3d'];
-  sectionGraphics?: Project['sectionGraphics'];
-  /** `Project.render` portátil (D-R-IFC): sem `output.dir`; ausente = não inventa. */
-  render?: Project['render'];
-  /** Especificações e notas gerais do preventivo (0.3.0): voltam do pset sem entidade IFC. */
-  preventivoEspecificacoes?: Project['preventivoEspecificacoes'];
-  preventivoNotasGerais?: Project['preventivoNotasGerais'];
-  /** Conjuntos de símbolos 2D do usuário (editor completo). */
-  conjuntosSimbolos?: Project['conjuntosSimbolos'];
-  /** Famílias de componentes, circuitos e nomes dos quadros (montagem interna do quadro). */
-  componentFamilies?: Project['componentFamilies'];
-  circuitosEletricos?: Project['circuitosEletricos'];
-  quadrosEletricos?: Project['quadrosEletricos'];
-}
+/** Esqueleto do projeto que o `Hestia_Project` carrega (tabela única em `ifcExtensao.ts`). */
+export type HestiaProjectData = DadosProjetoNativo;
 
 /** Elemento com pset privado: id STEP do produto e registro nativo. */
 export interface HestiaElementItem {
@@ -92,7 +60,6 @@ const IMPORTED_LABEL: Record<string, string> = {
   generic: 'objetos',
 };
 
-const KINDS = new Set(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'room', 'generic', 'component']);
 
 /** Valor de uma `IfcPropertySingleValue` como texto (JSON incluso), sem decodificação extra: o leitor já desfez escapes. */
 function plainText(v: StepValue | undefined): string | null {
@@ -148,7 +115,7 @@ const isRecord = (r: HestiaElementRecord | null): r is HestiaElementRecord =>
   typeof r.id === 'string' &&
   r.id.length > 0 &&
   typeof r.kind === 'string' &&
-  KINDS.has(r.kind) &&
+  elementoNativo(r.kind) &&
   // O vão não tem nível próprio (o nível vem da parede hospedeira), então `levelId` pode faltar.
   (r.levelId === undefined || typeof r.levelId === 'string');
 
@@ -156,63 +123,8 @@ const isRecord = (r: HestiaElementRecord | null): r is HestiaElementRecord =>
 function projectDataOf(f: IfcFile, pset: StepEntity): HestiaProjectData {
   const values = valuesOf(f, pset);
   const version = intValue(values.get('HestiaVersion')) ?? HESTIA_VERSION;
-  if (version > HESTIA_VERSION) return {};
-  const data: HestiaProjectData = {};
-  const schemaVersion = intValue(values.get('SchemaVersion'));
-  if (schemaVersion != null && schemaVersion > 0) data.schemaVersion = schemaVersion;
-  const nextOrder = intValue(values.get('NextOrder'));
-  if (nextOrder != null && nextOrder > 0) data.nextOrder = nextOrder;
-  const settings = parseJson<Project['settings']>(values.get('SettingsJSON'));
-  if (settings) data.settings = settings;
-  const types = parseJson<ProjectTypes>(values.get('TypesJSON'));
-  if (types) data.types = types;
-  const materials = parseJson<Project['materials']>(values.get('MaterialsJSON'));
-  if (materials) data.materials = materials;
-  const levels = parseJson<Level[]>(values.get('LevelsJSON'));
-  if (Array.isArray(levels) && levels.length > 0 && levels.every((l) => typeof l?.id === 'string' && finite(l.elevation))) {
-    data.levels = levels;
-  }
-  // Sem `PlanViewsJSON` (IFC antigo ou de outro programa) não há plantas de disciplina: o projeto abre só com as padrão.
-  const planViews = parseJson<PlanView[]>(values.get('PlanViewsJSON'));
-  if (Array.isArray(planViews) && data.levels) {
-    const niveis = new Set(data.levels.map((l) => l.id));
-    const validas = planViews.filter((v) => typeof v?.id === 'string' && typeof v.levelId === 'string' && niveis.has(v.levelId));
-    if (validas.length > 0) data.planViews = validas;
-  }
-  const defaults = parseJson<Project['defaults']>(values.get('DefaultsJSON'));
-  if (defaults) data.defaults = defaults;
-  const views = parseJson<Project['views']>(values.get('ViewsJSON'));
-  if (Array.isArray(views)) data.views = views;
-  const sheets = parseJson<Project['sheets']>(values.get('SheetsJSON'));
-  if (Array.isArray(sheets)) data.sheets = sheets;
-  const grids = parseJson<Project['grids']>(values.get('GridsJSON'));
-  if (Array.isArray(grids)) data.grids = grids;
-  const graphics = parseJson<Project['graphics']>(values.get('GraphicsJSON'));
-  if (graphics) data.graphics = graphics;
-  const view3d = parseJson<Project['view3d']>(values.get('View3DJSON'));
-  if (view3d) data.view3d = view3d;
-  const sectionGraphics = parseJson<Project['sectionGraphics']>(values.get('SectionGraphicsJSON'));
-  if (sectionGraphics) data.sectionGraphics = sectionGraphics;
-  const render = parseJson<Project['render']>(values.get('RenderJSON'));
-  if (render) data.render = render;
-  const preventivoEspecificacoes = parseJson<Project['preventivoEspecificacoes']>(values.get('PreventivoEspecificacoesJSON'));
-  if (preventivoEspecificacoes && typeof preventivoEspecificacoes === 'object' && !Array.isArray(preventivoEspecificacoes)) data.preventivoEspecificacoes = preventivoEspecificacoes;
-  const preventivoNotasGerais = parseJson<Project['preventivoNotasGerais']>(values.get('PreventivoNotasGeraisJSON'));
-  if (Array.isArray(preventivoNotasGerais) && preventivoNotasGerais.every((x) => typeof x === 'string')) data.preventivoNotasGerais = preventivoNotasGerais;
-  const conjuntosSimbolos = parseJson<unknown>(values.get('ConjuntosSimbolosJSON'));
-  if (Array.isArray(conjuntosSimbolos)) {
-    const validos = conjuntosSimbolos
-      .map((item) => normalizarConjunto(item))
-      .filter((c): c is NonNullable<typeof c> => !!c && c.origem === 'escritorio' && c.id !== CONJUNTO_PADRAO_ID);
-    if (validos.length > 0) data.conjuntosSimbolos = validos;
-  }
-  const componentFamilies = parseJson<Project['componentFamilies']>(values.get('ComponentFamiliesJSON'));
-  if (componentFamilies && typeof componentFamilies === 'object' && !Array.isArray(componentFamilies)) data.componentFamilies = componentFamilies;
-  const circuitosEletricos = parseJson<Project['circuitosEletricos']>(values.get('CircuitosEletricosJSON'));
-  if (circuitosEletricos && typeof circuitosEletricos === 'object' && !Array.isArray(circuitosEletricos)) data.circuitosEletricos = circuitosEletricos;
-  const quadrosEletricos = parseJson<Project['quadrosEletricos']>(values.get('QuadrosEletricosJSON'));
-  if (quadrosEletricos && typeof quadrosEletricos === 'object' && !Array.isArray(quadrosEletricos)) data.quadrosEletricos = quadrosEletricos;
-  return data;
+  if (version > HESTIA_VERSION) return { campos: {} };
+  return lerProjetoNativo(values);
 }
 
 /** Lê os psets privados do arquivo uma vez (nenhum custo quando o arquivo não é do Hestia). */
@@ -236,29 +148,7 @@ export function readHestia(f: IfcFile): HestiaFileData {
 
 /** Aplica o esqueleto do projeto (tipos, materiais, padrões, ajustes) antes de reconstruir os elementos. */
 export function applyHestiaProject(p: Project, data: HestiaProjectData | null): void {
-  if (!data) return;
-  if (data.schemaVersion != null) p.schemaVersion = data.schemaVersion;
-  if (data.settings) p.settings = data.settings;
-  if (data.materials) p.materials = data.materials;
-  if (data.defaults) p.defaults = data.defaults;
-  if (data.types) {
-    const target = p as unknown as Record<string, unknown>;
-    for (const [key, map] of Object.entries(data.types)) if (map && typeof map === 'object') target[key] = map;
-  }
-  if (data.planViews) p.planViews = data.planViews;
-  if (data.views) p.views = data.views;
-  if (data.sheets) p.sheets = data.sheets;
-  if (data.grids) p.grids = data.grids;
-  if (data.graphics) p.graphics = data.graphics;
-  if (data.view3d) p.view3d = data.view3d;
-  if (data.sectionGraphics) p.sectionGraphics = data.sectionGraphics;
-  if (data.render) p.render = portableRenderOf(data.render);
-  if (data.preventivoEspecificacoes) p.preventivoEspecificacoes = data.preventivoEspecificacoes;
-  if (data.preventivoNotasGerais !== undefined) p.preventivoNotasGerais = data.preventivoNotasGerais;
-  if (data.conjuntosSimbolos && data.conjuntosSimbolos.length > 0) p.conjuntosSimbolos = data.conjuntosSimbolos;
-  if (data.componentFamilies) p.componentFamilies = { ...(p.componentFamilies ?? {}), ...data.componentFamilies };
-  if (data.circuitosEletricos) p.circuitosEletricos = { ...(p.circuitosEletricos ?? {}), ...data.circuitosEletricos };
-  if (data.quadrosEletricos) p.quadrosEletricos = { ...(p.quadrosEletricos ?? {}), ...data.quadrosEletricos };
+  aplicarProjetoNativo(p, data);
 }
 
 /**
@@ -333,6 +223,7 @@ function genericOf(t: HestiaTarget, entity: number, record: HestiaElementRecord)
   const levelId = typeof record.levelId === 'string' ? record.levelId : (t.p.levels[0]?.id ?? 'lv_0');
   const base = e ? makeGeneric({ f: t.f, p: t.p, typeOf: t.typeOf }, e, bodyOf(t.f, e), levelId) : null;
   if (base?.ifcProperties) base.ifcProperties = withoutHestiaProperties(base.ifcProperties);
+  if (base && base.ifcProperties?.length === 0) delete base.ifcProperties;
   const el: Generic = {
     ...(base ?? { id: record.id, levelId, name: record.id, sourceClass: 'IFCBUILDINGELEMENTPROXY' }),
     ...(record as Partial<Generic>),
@@ -341,6 +232,11 @@ function genericOf(t: HestiaTarget, entity: number, record: HestiaElementRecord)
     mesh: base?.mesh ?? { positions: [], indices: [] },
     order: finite(record.order) ? record.order : 0,
   };
+  // O registro manda: campo derivado que o elemento original não tinha não é inventado na volta.
+  const rec = record as Record<string, unknown>;
+  for (const key of ['color', 'objectType', 'predefinedType', 'ifcProperties', 'opacity'] as const) {
+    if (rec[key] === undefined) delete (el as unknown as Record<string, unknown>)[key];
+  }
   if (base?.outline) el.outline = base.outline;
   return el;
 }
