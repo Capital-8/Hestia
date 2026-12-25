@@ -173,7 +173,7 @@ pub mod secao_oclusao;
 pub mod furo_contorno;
 #[cfg(test)]
 mod furo_contorno_testes;
-// Quantitativo do furo por contorno, retorno que segue o contorno (docs/estudo-esquadrias/22).
+// Quantitativo do furo por contorno, retorno que segue o contorno.
 pub mod furo_contorno_quant;
 #[cfg(test)]
 mod furo_contorno_quant_testes;

@@ -88,7 +88,7 @@ export function recortada(part: OpeningPart, shape: OpeningShape, hw: number, H:
   const b = part.box;
   const arcD = Math.max(0, part.role === 'glass' || part.role === 'leaf' ? H - b.z1 : dRef);
   // Círculo/elipse, folha e vidro: o recuo é paralelo e uniforme (o maior dos dois), então o lateral é a folga REAL da caixa até a borda, sem o `min` com o
-  // arco: a esquadria de folga só em baixo e dos lados (maxim-ar: sem folga em cima) fica a mesma distância do aro em volta (docs/estudo-esquadrias/39).
+  // arco: a esquadria de folga só em baixo e dos lados (maxim-ar: sem folga em cima) fica a mesma distância do aro em volta.
   const folgaLateral = hw - Math.max(Math.abs(b.t0), Math.abs(b.t1));
   const ladoD = Math.max(-0.5, shape.kind === 'circle' && (part.role === 'leaf' || part.role === 'glass') ? Math.max(folgaLateral, arcD) : Math.min(folgaLateral, arcD));
   // Peça que desliza: arco sem prateleira (recuo de arco <= lateral), região convexa (o vidro convexo aceita as divisões decorativas).

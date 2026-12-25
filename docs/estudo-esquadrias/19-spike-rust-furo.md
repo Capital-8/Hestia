@@ -1,6 +1,6 @@
 # Spike Rust: furo de contorno livre com `manifold-rust`
 
-Data: 2026-11-17. Continua `10-plano-booleana.md` e `11-rust-booleana-bibliotecas-e-medicao.md`. Marcas: [V] verificado nesta sessão (teste rodado ou medição); [I] inferência minha, a validar.
+Data: 2026-11-17. Continua o plano da booleana (estudo interno, fora do repositório) e `11-rust-booleana-bibliotecas-e-medicao.md`. Marcas: [V] verificado nesta sessão (teste rodado ou medição); [I] inferência minha, a validar.
 
 ## 1. O que foi feito
 

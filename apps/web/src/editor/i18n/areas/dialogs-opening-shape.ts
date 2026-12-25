@@ -1,4 +1,4 @@
-/** Shard de dicionário: forma do vão no diálogo "Propriedades do tipo" (docs/estudo-esquadrias/34). Prefixos `dsh_` e `oc_shape`. */
+/** Shard de dicionário: forma do vão no diálogo "Propriedades do tipo". Prefixos `dsh_` e `oc_shape`. */
 export const PT_DIALOGS_OPENING_SHAPE = {
   oc_shape: 'Forma do vão',
   dsh_kind: 'Forma',

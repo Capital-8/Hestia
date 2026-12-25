@@ -1,5 +1,5 @@
 /**
- * Matriz de compatibilidade operação (família da esquadria) x forma do vão (docs/estudo-esquadrias/39).
+ * Matriz de compatibilidade operação (família da esquadria) x forma do vão.
  *
  * Regra de DADOS: cada linha é uma família do catálogo (`OpeningFamilyId`) e cada coluna uma forma (`OPENING_SHAPE_KINDS`). O
  * veredito é `ok` (a operação funciona no contorno), `adaptado` (funciona com a ressalva do motivo: a parte móvel só usa o

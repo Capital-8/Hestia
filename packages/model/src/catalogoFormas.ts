@@ -4,12 +4,12 @@ import type { OpeningShape } from './openingShape.ts';
 import type { OpeningLeaves, OpeningType, PlanSymbol } from './openingTypes.ts';
 
 /**
- * Tipos de catálogo com forma de vão (docs/estudo-esquadrias/34, §5): arco pleno, abatido, ogival, círculo (óculo) e empena,
- * em porta e em janela. Só entram as formas que as fontes do estudo sustentam (docs/estudo-esquadrias/20 §3.1 e §6, coleta 13
- * §3 e os estilos usuais: Romanesque = `round`, Victorian = `segmental` com flecha w/6, Arched casement = `segmental`
+ * Tipos de catálogo com forma de vão: arco pleno, abatido, ogival, círculo (óculo) e empena,
+ * em porta e em janela. Só entram as formas que as fontes do estudo sustentam (os estilos usuais:
+ * Romanesque = `round`, Victorian = `segmental` com flecha w/6, Arched casement = `segmental`
  * com flecha w/4, Gothic = `pointed` equilátero, Round window = `circle` com altura = largura; empena com flecha w/4).
  *
- * AS DIMENSÕES SÃO ILUSTRATIVAS. Nenhuma fonte coletada (13, 15) dá medida de porta ou janela em arco, ogival, óculo ou empena
+ * AS DIMENSÕES SÃO ILUSTRATIVAS. Nenhuma fonte coletada dá medida de porta ou janela em arco, ogival, óculo ou empena
  * (doc 20 §6: "Dimensões padrão de arco ou círculo: nenhuma fonte"). Os valores seguem medidas usuais de predefinição (porta
  * 0,90 x 2,10; janela 1,20 x 1,50 com peitoril 0,90, doc 20 §1.1 e §2.1), que são predefinição de software, não norma. Todo tipo
  * daqui leva "Dimensão ilustrativa" no campo de nota (`description`), que aparece no painel "Quadro e dados".

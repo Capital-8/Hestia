@@ -41,7 +41,7 @@ export interface ApoioContorno {
   fatias: (head: OpeningPart) => FatiaApoio[];
   alizares: (parts: readonly OpeningPart[]) => Map<string, AlizarApoio>;
   recuos: (a: AlizarApoio, hw: number, H: number) => { out: { side: number; arc: number }; inn: { side: number; arc: number } } | null;
-  /** Aro contínuo das folhas (docs/estudo-esquadrias/39) e o recuo de referência das divisões do vidro. */
+  /** Aro contínuo das folhas e o recuo de referência das divisões do vidro. */
   aro: (parts: readonly OpeningPart[], shape: PolygonFormShape, hw: number, H: number, dRef: number) => AroDasFolhas;
   recuoDe: (part: OpeningPart, aro: AroDasFolhas, dRef: number) => number;
 }

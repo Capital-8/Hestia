@@ -5,7 +5,7 @@ import { openingName } from './i18n.ts';
 
 const COM_FORMA = DEFAULT_OPENING_TYPES.filter((t) => t.shape);
 
-describe('catálogo com forma de vão (docs/estudo-esquadrias/34)', () => {
+describe('catálogo com forma de vão', () => {
   it('17 tipos: 5 portas e 12 janelas, com os códigos P-86 a P-88, P-98, P-99, J-60 a J-64 e J-80 a J-86', () => {
     expect(COM_FORMA.map((t) => t.code)).toEqual(['P-86', 'P-87', 'P-88', 'P-98', 'P-99', 'J-60', 'J-61', 'J-62', 'J-63', 'J-64', 'J-80', 'J-81', 'J-82', 'J-83', 'J-84', 'J-85', 'J-86']);
     expect(COM_FORMA.filter((t) => t.kind === 'door')).toHaveLength(5);

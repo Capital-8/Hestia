@@ -19,7 +19,7 @@ import type { OpeningPartsRow } from './openingPartQuantities.ts';
 import type { OpeningScheduleRow } from './openingSchedule.ts';
 
 /*
- * Quadro executivo de portas e janelas (docs/estudo-esquadrias/31): colunas que o executivo brasileiro pede e que o quadro
+ * Quadro executivo de portas e janelas: colunas que o executivo brasileiro pede e que o quadro
  * padrão não tinha (contorno real, perímetro, sistema de assentamento, vidro, ferragens por unidade, observações e quantidade
  * por tipo) e as peças do quadro de peças (`buildOpeningPartsSchedule`). Ligado só com `executivo: true`: o quadro e o CSV
  * padrão ficam como estavam. Textos em pt e en; os outros idiomas caem para en, como em `t()`.

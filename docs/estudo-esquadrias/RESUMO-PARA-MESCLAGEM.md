@@ -3,7 +3,7 @@
 Data: 2026-11-19. Não há PR aberto. O branch já contém a mescla de `origin/main` (doc 35). [V] = verificado; [I] = inferência.
 
 ## O que o branch entrega
-Vãos de contorno livre (arco pleno, abatido, ogival, círculo, empena, trapézio, ferradura, polígono) em portas e janelas, furando a parede por booleana 3D em Rust (`manifold-rust`) e acompanhados pelas peças da esquadria, planta, corte, elevação, DXF, IFC, quantitativo, quadro e interface. Vão retangular e tipos sem forma geram os mesmos números de antes [V: testes de identidade]. Estado por frente em `PLANO-ESTADO.md`; limites em `FALTA-PARA-PONTA-A-PONTA.md`.
+Vãos de contorno livre (arco pleno, abatido, ogival, círculo, empena, trapézio, ferradura, polígono) em portas e janelas, furando a parede por booleana 3D em Rust (`manifold-rust`) e acompanhados pelas peças da esquadria, planta, corte, elevação, DXF, IFC, quantitativo, quadro e interface. Vão retangular e tipos sem forma geram os mesmos números de antes [V: testes de identidade]. Estado por frente: estudo interno, fora do repositório; limites em `FALTA-PARA-PONTA-A-PONTA.md`.
 
 ## Verificação feita
 - `npm run test:rapido` (sem property e perf) e `npm run test:wasm` na árvore mesclada; resultados no fim desta página.

@@ -27,7 +27,7 @@ import { partQuantity } from './openingPartQuantities.ts';
 import type { OpeningModel, OpeningPart } from './openingModelTypes.ts';
 
 /*
- * docs/estudo-esquadrias/39: caixilho CONTÍNUO da folha (anel em volta do vidro) em todas as formas e a esquadria FIXA quando a
+ * Caixilho CONTÍNUO da folha (anel em volta do vidro) em todas as formas e a esquadria FIXA quando a
  * operação não cabe na forma (matriz `shapeCompat`).
  */
 

@@ -3,7 +3,7 @@ import type { OpeningPart, PartBox } from './openingModelTypes.ts';
 import { prisma } from './openingModelPrisma.ts';
 
 /*
- * Caixilho CONTÍNUO da folha em vão com forma (docs/estudo-esquadrias/39). A moldura da folha de janela (e da porta de vidro) são
+ * Caixilho CONTÍNUO da folha em vão com forma. A moldura da folha de janela (e da porta de vidro) são
  * quatro barras retas (`leaf-<k>-left|right|top|bottom`). Recortar cada uma pelo contorno deixava, num círculo, só as duas
  * pontas laterais e lascas no topo e na base: não havia aro em volta do vidro.
  *

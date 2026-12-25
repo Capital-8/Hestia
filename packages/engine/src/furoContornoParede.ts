@@ -13,7 +13,7 @@ import type { FuroContornoDaParede, LayerBand, OpeningGeometry, ResolvedLayer, R
  * o cliente não responde, em retângulo (a parede nunca fica sem vão).
  */
 
-/** Área e perímetro REAIS do contorno (shoelace e soma das cordas), no lugar de `W x H` (docs/estudo-esquadrias/22 §5). */
+/** Área e perímetro REAIS do contorno (shoelace e soma das cordas), no lugar de `W x H`. */
 export function areaPerimetroDoContorno(forma: OpeningShape): { area: number; perimetro: number } {
   const r: readonly OPt[] = outline(forma);
   let a2 = 0;

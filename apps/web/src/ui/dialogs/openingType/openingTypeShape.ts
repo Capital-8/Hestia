@@ -12,7 +12,7 @@ import type { Dict } from '../../../editor/i18n.ts';
 import { arredondaMetros } from './openingTypeControls.ts';
 
 /*
- * Edição da forma do vão no diálogo do tipo (docs/estudo-esquadrias/34). Funções puras sobre o rascunho `OpeningType`.
+ * Edição da forma do vão no diálogo do tipo. Funções puras sobre o rascunho `OpeningType`.
  * Regra de ouro: tipo sem forma e tipo com forma `rect` são o MESMO tipo; escolher "Retangular" tira o campo `shape`.
  * A forma gravada tem sempre a largura e a altura do tipo (o vão bruto, com folga, é calculado na leitura por `openingShapeOf`).
  */

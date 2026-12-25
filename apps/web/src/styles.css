@@ -696,7 +696,7 @@ select option, select optgroup { line-height: 1.4; }
 .dialog.xl .op-frame > .op-frame-svg { flex: 1; min-height: 0; }
 .dialog.xl .op-frame figcaption { padding: 1px 4px; border-top: 1px solid var(--line); color: var(--fg-soft); font-size: 10.5px; line-height: 1.3; }
 .dialog.xl .op-frame-details { display: grid; grid-template-rows: 1fr 1fr; gap: 6px; min-height: 0; }
-/* Forma do vão (docs/estudo-esquadrias/34): prévia 2D com contorno, esquadria recuada, cotas e alças do polígono. */
+/* Forma do vão: prévia 2D com contorno, esquadria recuada, cotas e alças do polígono. */
 .op-shape-fig { margin: 4px 0 8px; }
 .op-shape-svg { width: 100%; max-width: 340px; height: auto; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r); touch-action: none; }
 .op-shape-hole { fill: var(--accent-soft); stroke: none; }

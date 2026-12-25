@@ -1,4 +1,4 @@
-//! Quantitativo do furo por contorno livre (docs/estudo-esquadrias/22-quantitativo-juncao-retorno.md).
+//! Quantitativo do furo por contorno livre.
 //!
 //! Continua `furo_contorno` (spike 19). Funções puras, sem consumidores no produto e sem exportação na ABI.
 //!

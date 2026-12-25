@@ -1,6 +1,6 @@
 # O que ainda falta (atualizado em 2026-11-19)
 
-Esta lista substitui a versão anterior, que continha itens já feitos. [V] = verificado; [I] = inferência. Estado geral em `PLANO-ESTADO.md`.
+Esta lista substitui a versão anterior, que continha itens já feitos. [V] = verificado; [I] = inferência. Estado geral: estudo interno, fora do repositório.
 
 ## 1. Limitações conhecidas
 - **Parede inclinada:** o vão fica retangular e sai o aviso `forma-vao-ignorada-na-parede` (o prisma do Rust é vertical; doc 33 §3.2) [V].
