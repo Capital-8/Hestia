@@ -1,5 +1,6 @@
 import type { Element, Id, Project } from '@hestia/model';
 import { caixaDe, empacotarMultis, type CaixaPlana, type GeometriaEmpacotada } from './fluxoGeometria.ts';
+import { paredesParceiras } from './resolveParceiras.ts';
 import { niveisAfetados, nivelDe, type NiveisAfetados } from './resolveLevels.ts';
 import type { ResolvedCluster, ResolvedLevel, ResolvedWall } from './types.ts';
 
@@ -161,6 +162,14 @@ export function calcularAlteracao(
       if (precisaGlobal) break;
     }
     if (!precisaGlobal) {
+      // Parede alta pode ser parceira de junção de um nível que não é vizinho: mesma regra da comparação completa.
+      const paredes = new Set(touchedIds.filter((id) => (antes.elements[id] ?? depois.elements[id])?.kind === 'wall'));
+      if (paredes.size > 0) {
+        for (const id of ordem) {
+          if (niveisRapidos.has(id)) continue;
+          if ([...paredesParceiras(antes, id), ...paredesParceiras(depois, id)].some((w) => paredes.has(w.id))) niveisRapidos.add(id);
+        }
+      }
       return { versao, versaoAnterior, adicionados, alterados, removidos, niveis: niveisRapidos };
     }
     return { versao, versaoAnterior, adicionados, alterados, removidos, niveis: niveisAfetados(antes, depois) };
