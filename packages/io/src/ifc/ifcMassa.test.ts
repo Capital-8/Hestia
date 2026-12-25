@@ -112,13 +112,12 @@ describe('exportIfc: massa conceitual (ficha X1)', () => {
     expect([...a.replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g)].map((m) => Number(m[1])).filter((id) => !definidos.has(id))).toEqual([]);
   });
 
-  it('ida e volta: o arquivo com a massa reimporta sem erro e a massa volta como objeto genérico com a malha (o importador não conhece o kind `mass`)', () => {
+  it('ida e volta: o arquivo com a massa reimporta sem erro e a massa volta nativa, com as seções', () => {
     const p = projetoCom(massa('ma', 'Torre A'));
     const text = exportIfc(p, { ...VAZIA, masses: [{ massaId: 'ma', mesh: caixa(2, 3, 9), copias: 1 }] }, { timestamp: TS });
     const { project } = importIfc(text);
-    const volta = Object.values(project.elements).filter((e) => e.kind === 'generic' || e.kind === 'mass');
+    const volta = Object.values(project.elements).filter((e) => e.kind === 'mass');
     expect(volta).toHaveLength(1);
-    expect(volta[0]!.kind).toBe('generic');
-    expect((volta[0] as unknown as { mesh: { positions: number[] } }).mesh.positions.length).toBeGreaterThanOrEqual(24);
+    expect(volta[0]).toEqual(p.elements.ma);
   });
 });
