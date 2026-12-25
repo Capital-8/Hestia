@@ -17,4 +17,8 @@ export {
   type EscolhasReconhecimento,
   type GrupoReconhecimento,
 } from './reconhecerEletricaImport.ts';
-export { aplicarFamiliaAosGenericos } from './reconhecerEletricaAplicar.ts';
+export {
+  aplicarFamiliaAosGenericos,
+  aplicarFamiliasAosGenericos,
+  type AlvoFamiliaGenericos,
+} from './reconhecerEletricaAplicar.ts';

@@ -110,6 +110,7 @@ import { TerrenoScheduleDialog } from './ui/dialogs/TerrenoScheduleDialog.tsx';
 import { LoteScheduleDialog } from './ui/dialogs/LoteScheduleDialog.tsx';
 import { LoteRumosDialog } from './ui/dialogs/LoteRumosDialog.tsx';
 import { ImportFurnitureDialog } from './ui/dialogs/ImportFurnitureDialog.tsx';
+import { FamiliasImportadasDialog } from './ui/dialogs/FamiliasImportadasDialog.tsx';
 import { ManageCadDialog } from './ui/dialogs/ManageCadDialog.tsx';
 import { RedeDiagnosticoDialog } from './ui/dialogs/RedeDiagnosticoDialog.tsx';
 import { CircuitosDialog } from './ui/dialogs/CircuitosDialog.tsx';
@@ -687,6 +688,7 @@ export function App(): ReactElement {
       <LoteRumosDialog />
       <FileMenu />
       <IfcImportOverlay />
+      <FamiliasImportadasDialog />
       <FamilyEditor />
       <OrcamentoProjeto />
       <TabelaFerrosPainel />
