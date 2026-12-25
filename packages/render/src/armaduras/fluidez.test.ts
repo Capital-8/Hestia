@@ -143,7 +143,8 @@ describe('fluidez: 10 pavimentos, 400 elementos com armadura', () => {
       s.exec({ type: 'transform', ids: ['c_0_0'], transform: { kind: 'translate', d: { x: 0.5, y: 0.25 } } });
     }, 1);
     medir('girar', () => {
-      s.exec({ type: 'transform', ids: ['b_0_1'], transform: { kind: 'rotate', about: { x: 0, y: 0 }, angle: Math.PI / 2 } });
+      // Gira em torno do próprio início: a viga não vai parar sob outro pilar (o caso de apoio tem teste próprio abaixo).
+      s.exec({ type: 'transform', ids: ['b_0_1'], transform: { kind: 'rotate', about: { x: 4, y: 0 }, angle: Math.PI / 2 } });
     }, 1);
     medir('espelhar', () => {
       s.exec({ type: 'transform', ids: ['b_0_2'], transform: { kind: 'mirror', a: { x: 0, y: 0 }, b: { x: 0, y: 1 } } });
@@ -191,5 +192,22 @@ describe('fluidez: 10 pavimentos, 400 elementos com armadura', () => {
         .map(([n, ms]) => `${n} ${ms.toFixed(1)} ms`)
         .join(', ')} (total ${total.toFixed(1)} ms)`,
     );
+  }, 30000);
+
+  it('girar uma viga para debaixo de um pilar recalcula só a viga e o pilar que passa a apoiar', () => {
+    const s = projetoGrande();
+    const plano = planoDaLinhaDeCorte({ x: -5, y: -20 }, { x: 100, y: -20 }, 100, {
+      janela: { uMin: -10, uMax: 200, vMin: -1, vMax: 40 },
+      modo: 'elevacao',
+    });
+    projetarArmaduras(s.project, plano);
+    limparEstatisticasCacheArmadura();
+    // Em torno da origem, b_0_1 passa a ficar (topo em z = 3) sob o pilar c_1_0 em (0, 6).
+    s.exec({ type: 'transform', ids: ['b_0_1'], transform: { kind: 'rotate', about: { x: 0, y: 0 }, angle: Math.PI / 2 } });
+    const r = projetarArmaduras(s.project, plano);
+    const st = estatisticasCacheArmadura();
+    expect(st.calculos).toBe(2);
+    expect(st.acertos).toBe(398);
+    expect(r.avisos.join('\n')).toContain('Elemento c_1_0: 4 barra(s) do pilar sem concreto de viga embaixo');
   }, 30000);
 });
