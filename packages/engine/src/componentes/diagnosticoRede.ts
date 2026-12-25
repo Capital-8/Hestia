@@ -59,7 +59,9 @@ export type CodigoDiagnostico =
   | 'ponto_sem_eletroduto'
   | 'dispositivo_sem_eletroduto'
   | 'quadro_sem_posicao'
-  | 'ponto_potencia_zero';
+  | 'ponto_potencia_zero'
+  // Diferencial montado abaixo da carga somada dos circuitos que ele protege (aviso; não altera o quadro).
+  | 'dr_abaixo_carga';
 
 /** Um problema da rede. `ligacaoId`/`outroId` aparecem quando o problema é de uma ligação ou de uma conexão. */
 export interface Diagnostico {

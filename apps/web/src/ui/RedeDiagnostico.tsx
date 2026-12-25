@@ -101,6 +101,8 @@ export function textoDoDiagnostico(d: Diagnostico, t: Tradutor, lang: Lang, nome
       return t('rede_el_quadro_posicoes', { n: d.valor ?? 0, limite: d.limite ?? 0 });
     case 'ponto_potencia_zero':
       return t('rede_el_potencia_zero', { circuito });
+    case 'dr_abaixo_carga':
+      return t('rede_el_dr_abaixo_carga', { valor: numero(d.valor, lang), limite: numero(d.limite, lang) });
   }
 }
 

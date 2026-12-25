@@ -93,7 +93,9 @@ function projetoComAutoMontagem(): { p: Project; qd: Component; auto: ReturnType
 describe('quadro: interior 24 DIN com auto-montagem de 10 circuitos', () => {
   it('gera trilhos, disjuntores alinhados por trilho com largura de 18 mm por polo, DR/DPS, barramentos e fiação no lugar certo', () => {
     const { p, qd, auto } = projetoComAutoMontagem();
-    expect(auto.modulos).toHaveLength(13);
+    // A auto-montagem gera geral, DPS, 2 DRs de 4 polos e 4 disjuntores que cabem em 24 DIN (os demais ficam de fora
+    // porque o DR de C8+C10 passou a 4 polos ao misturar 220 V e 380 V).
+    expect(auto.modulos).toHaveLength(8);
     const barras: Component['barramentosQuadro'] = [
       ...barramentosPadraoNovosDoQuadro({ L: 330, A: 360 }),
       barramentoPadraoNoLado({ L: 330, A: 360 }, 'faseR', 'b3', 'topo', 4),
@@ -135,22 +137,21 @@ describe('quadro: interior 24 DIN com auto-montagem de 10 circuitos', () => {
     expect(trilho2.max[0] - trilho2.min[0]).toBeCloseTo(12 * 18, 1);
 
     const modulos = corpos.filter((c) => c.id.startsWith('modulo_'));
-    expect(modulos).toHaveLength(13);
+    expect(modulos).toHaveLength(8);
     const noTrilho = (z: number): Corpos => modulos.filter((c) => Math.abs((bboxMm([c]).min[2] + bboxMm([c]).max[2]) / 2 - z) < 1);
-    expect(noTrilho(1600)).toHaveLength(5);
-    expect(noTrilho(1450)).toHaveLength(8);
+    expect(noTrilho(1600)).toHaveLength(3);
+    expect(noTrilho(1450)).toHaveLength(5);
 
-    // Larguras em módulos e presença de DR 4P/2P, DPS 2P e disjuntores 1P/2P/3P.
+    // Larguras em módulos e presença de DR 4P/4P, DPS 2P e disjuntores 1P/2P/3P.
     const esperado: ReadonlyArray<readonly [string, number, number]> = [
       ['m1', 54, 1600], // geral 3P
       ['m2', 36, 1600], // DPS 2P
       ['m13', 72, 1600], // DR 4P
-      ['m14', 36, 1600], // DR 2P
-      ['m3', 18, 1600], // 1P
+      ['m14', 72, 1450], // DR 4P
+      ['m3', 18, 1450], // 1P
       ['m4', 36, 1450], // 2P
       ['m5', 54, 1450], // 3P
       ['m6', 36, 1450], // 2P
-      ['m7', 18, 1450], ['m8', 18, 1450], ['m9', 18, 1450], ['m10', 18, 1450], ['m11', 18, 1450],
     ];
     for (const [id, largura, z] of esperado) {
       const b = bboxMm(corpos.filter((c) => c.id === `modulo_${id}`));
@@ -184,9 +185,12 @@ describe('quadro: interior 24 DIN com auto-montagem de 10 circuitos', () => {
     expect(bf.min[1]).toBeGreaterThan(0);
     expect(bf.max[1]).toBeLessThan(96);
 
-    // Fluxo: os circuitos que a fiação física já desenha não ganham cabo repetido; sobra só o cx4, sem ligação.
+    // Fluxo: os circuitos que a fiação física já desenha não ganham cabo repetido; sobram cx4 e cx6 sem módulo.
     const fluxo = corpos.filter((c) => c.id.startsWith('qfluxo_int_'));
-    expect(fluxo.map((c) => c.id).sort()).toEqual(['qfluxo_int_cx4_fase', 'qfluxo_int_cx4_neutro', 'qfluxo_int_cx4_terra']);
+    expect(fluxo.map((c) => c.id).sort()).toEqual([
+      'qfluxo_int_cx4_fase', 'qfluxo_int_cx4_neutro', 'qfluxo_int_cx4_terra',
+      'qfluxo_int_cx6_fase', 'qfluxo_int_cx6_neutro', 'qfluxo_int_cx6_terra',
+    ]);
     const bfluxo = bboxMm(fluxo);
     expect(bfluxo.max[2]).toBeGreaterThan(1670);
     expect(bfluxo.min[2]).toBeGreaterThan(1300);

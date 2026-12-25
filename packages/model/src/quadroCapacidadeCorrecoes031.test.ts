@@ -142,36 +142,42 @@ describe('quadro: tamanho escolhido acompanha caixa, trilhos e capacidade (0.3.1
 });
 
 describe('quadro: auto-montagem equilibra fases e informa exatamente os módulos que faltam', () => {
-  it('24 DIN com 10 circuitos coloca a montagem em 2 trilhos de 12, distribui R/S/T e falta exatamente 1 módulo', () => {
+  // O grupo C8+C10 mistura 220 V e 380 V: antes era DR2P e passou a DR4P (+2 posições), então cabem menos
+  // módulos nos mesmos trilhos; os valores abaixo são os da nova ocupação (2 DRs de 4 polos + 4 disjuntores = 8 módulos).
+  it('24 DIN com 10 circuitos coloca a montagem em 2 trilhos de 12, distribui R/S/T e faltam 6 módulos', () => {
     const store = quadroInserido();
     aplicarTamanho(store, 24, 330, 360, 95);
     const p = quadroComCircuitos(store);
     const r = gerarAutoMontagem(p, 'qd');
     expect(r.resumo.disjuntores).toBe(10);
-    expect(r.modulos.filter((m) => ['1P', '2P', '3P'].includes(m.tipo))).toHaveLength(9);
+    expect(r.modulos.filter((m) => ['1P', '2P', '3P'].includes(m.tipo))).toHaveLength(4);
     expect(new Set(r.modulos.map((m) => m.trilho).filter((x) => x !== undefined))).toEqual(new Set([1, 2]));
     const eq = calcularEquilibrioFases(p, r.modulos);
     expect(eq.porFase.R).toBeGreaterThan(0);
     expect(eq.porFase.S).toBeGreaterThan(0);
     expect(eq.porFase.T).toBeGreaterThan(0);
-    expect(eq.desequilibrioPct).toBeLessThanOrEqual(30);
+    // Com o DR de C8+C10 em 4 polos só cabem 4 disjuntores; o equilíbrio entre as fases fica o do LPT sobre eles
+    // (R = 5500 + 4000/3, S = 4000/3 + 2200, T = 4000/3 + 100 -> desequilíbrio de 79,024%).
+    expect(eq.desequilibrioPct).toBeCloseTo(79.024, 3);
     expect(r.resumo.faseR).toBeGreaterThan(0);
     expect(r.resumo.faseS).toBeGreaterThan(0);
     expect(r.resumo.faseT).toBeGreaterThan(0);
-    expect(r.avisos).toContain('Falta 1 módulo (1 posição DIN) para caber tudo no quadro de 24 posições.');
+    expect(r.avisos).toContain('Faltam 6 módulos (6 posições DIN) para caber tudo no quadro de 24 posições.');
     expect(r.avisos.some((a) => a.includes('Tomadas sala'))).toBe(true);
     expect(r.avisos.some((a) => a.includes('12 posições'))).toBe(false);
     expect(validarMontagemQuadro(p, { ...(p.elements.qd as Component), modulos: r.modulos }).some((x) => x.codigo === 'quadro-trilho-fora-caixa')).toBe(false);
   });
 
-  it('12 DIN com os mesmos 10 circuitos informa o número exato: faltam 9 módulos (13 posições DIN)', () => {
+  it('12 DIN com os mesmos 10 circuitos informa o número exato: faltam 11 módulos (18 posições DIN)', () => {
     const store = quadroInserido();
     aplicarTamanho(store, 12, 275, 210, 95);
     const p = quadroComCircuitos(store);
     const r = gerarAutoMontagem(p, 'qd');
-    expect(r.modulos.filter((m) => ['1P', '2P', '3P'].includes(m.tipo))).toHaveLength(1);
-    expect(r.avisos).toContain('Faltam 9 módulos (13 posições DIN) para caber tudo no quadro de 12 posições.');
-    expect(r.avisos.filter((a) => a.startsWith('O módulo "'))).toHaveLength(9);
+    // Só o geral (3P), o DPS (2P) e o primeiro DR (4P) cabem nas 12 posições; o segundo DR (4P) não cabe e leva os
+    // disjuntores junto (4P + 14P = 18 posições faltando).
+    expect(r.modulos.filter((m) => ['1P', '2P', '3P'].includes(m.tipo))).toHaveLength(0);
+    expect(r.avisos).toContain('Faltam 11 módulos (18 posições DIN) para caber tudo no quadro de 12 posições.');
+    expect(r.avisos.filter((a) => a.startsWith('O módulo "'))).toHaveLength(11);
     expect(r.avisos.some((a) => a.includes('Tomadas sala'))).toBe(true);
   });
 });
