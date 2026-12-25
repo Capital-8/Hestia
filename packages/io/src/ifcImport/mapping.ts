@@ -45,6 +45,16 @@ export interface ImportReport {
   warnings: string[];
   /** Sugestões de família elétrica reconhecidas no arquivo, agrupadas por texto + classe IFC (ausente sem elétrica). */
   reconhecimento?: GrupoReconhecimento[];
+  /** Ligações de eletrodutos feitas na importação elétrica (ausente sem elétrica). */
+  ligacoesFeitas?: number;
+  /** Pontas de eletroduto com mais de um candidato: não ligadas (ausente sem elétrica). */
+  ligacoesAmbiguas?: number;
+  /** Pontas de eletroduto sem candidato dentro da tolerância (ausente sem elétrica). */
+  ligacoesSoltas?: number;
+  /** Circuitos elétricos criados a partir das propriedades/entidades do arquivo (ausente sem elétrica). */
+  circuitosCriados?: number;
+  /** Módulos de quadro (disjuntores, DR e DPS) criados das propriedades (ausente sem elétrica). */
+  modulosCriados?: number;
 }
 
 export interface ImportOptions {
