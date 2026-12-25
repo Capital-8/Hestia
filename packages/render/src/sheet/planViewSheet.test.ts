@@ -28,9 +28,11 @@ const fnv = (s: string): string => {
  * passaram a levar `role: 'hatch'` na prancha (chave aditiva: +1320 caracteres, mesma geometria e mesmas cores), e com os
  * padrões de hachura novos (a alvenaria passou a ter uma direção só). Em A3 (420×297), `V2` (x: 200..320, y: 40..120)
  * sobrepunha o selo (x: 290..410, y: 10..54); `viewportsForaDoSelo` eleva vistas sobrepostas acima do selo, preservando
- * o mesmo comprimento de JSON e as mesmas contagens de primitivos ([100,1,4], [0,0,0], [10,11,1]).
+ * o mesmo comprimento de JSON e as mesmas contagens de primitivos ([100,1,4], [0,0,0], [10,11,1]). Atualizado de novo quando o
+ * carimbo passou a dizer "Escala: Indicadas" com mais de uma escala (`rn_sheet_scales_varied`, 3 caracteres a menos que "1:100 · 1:50";
+ * a troca dessa única frase leva o JSON de volta ao hash `fe7b3caf`).
  */
-const PRANCHA_ANTIGA = { hash: 'fe7b3caf', len: 19087 };
+const PRANCHA_ANTIGA = { hash: '26757b34', len: 19084 };
 
 function projeto(): ProjectStore {
   const s = new ProjectStore(createEmptyProject());
