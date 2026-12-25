@@ -213,9 +213,11 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
           const vao = ret(0, ys, 2.35, yChega);
           const xq = r4(W - 2.5);
           if (mestre.tipo === 'suite') {
-            const q = sup.add(mestre.chave, mestre.nome, 'quarto', ret(0, 0, xq, F));
+            // Com largura, o closet desce ao lado da circulação: a porta do quarto ganha parede junto à dobradiça.
+            const xd = xq - xb >= 1.2 ? xb : xq;
+            const q = sup.add(mestre.chave, mestre.nome, 'quarto', ret(0, 0, xd, F));
             q.suite = true;
-            const k = sup.add(`closet_${mestre.chave}`, 'Closet', 'closet', ret(xq, 0, W, 1.75));
+            const k = sup.add(`closet_${mestre.chave}`, 'Closet', 'closet', ret(xq, 0, W, 1.75), ret(xd, 0, xq, F));
             k.suite = true;
             const b = sup.add(`banho_${mestre.chave}`, p.suites === 1 ? 'Banheiro Suíte' : 'Banheiro Suíte 1', 'banho', ret(xq, 1.75, W, F));
             b.suite = true;

@@ -62,7 +62,8 @@ export function* sobradoMinimo(p: Programa): Generator<Planta> {
           inf.liga('servico', 'cozinha', 'interna');
           inf.liga('servico', 'exterior', 'entrada');
         } else inf.ligacoes.push({ a: 'cozinha', b: 'exterior', tipo: 'entrada', opcional: true });
-        inf.ligacoes.push({ a: 'sala', b: 'exterior', tipo: 'correr', opcional: true });
+        // Porta do quintal na ponta dos fundos da lateral: a parede que sobra é a da TV, e a frente fica com a janela.
+        inf.ligacoes.push({ a: 'sala', b: 'exterior', tipo: 'correr', opcional: true, alinhamento: 'fim' });
 
         const m = new Montagem();
         const quarto = m.add(q.chave, q.nome, 'quarto', ret(xh, ys, W, yl));

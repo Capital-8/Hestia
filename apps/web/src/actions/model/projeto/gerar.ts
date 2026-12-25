@@ -7,7 +7,7 @@
 import { notaArquitetonica, TETO_REPROVADO, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
 import { pesoDasExigenciasDeParede } from './exigencias.ts';
-import { nomearSuiteMaster } from './nomes.ts';
+import { batizarSuites, nomearSuiteMaster } from './nomes.ts';
 import { comporJanelas, panosCegos, type JanelaPosta } from './janelas.ts';
 import { banhosNaFrente, defeitosDaPlanta, dentes, pesoDoBanhoNaFrente, pesoDosDefeitos, type Defeito } from './medidas.ts';
 import { mobiliarPlanta, type PlantaMobiliada } from './mobilia/index.ts';
@@ -332,22 +332,6 @@ const REPROVADA_NA_ESCOLHA = 10;
 /** Área coberta aberta além disto é obra sem uso: pesa na escolha. */
 const ABERTA_FOLGADA = 25;
 
-/** A suíte principal é a maior: se outra saiu com mais área, as duas trocam de nome (com banho e closet). */
-function batizarSuites(planta: Planta): void {
-  const comodos = planta.pavimentos.flatMap((pav) => pav.comodos);
-  const suites = comodos.filter((c) => c.uso === 'quarto' && c.suite);
-  const mestre = suites.find((c) => c.nome.includes('(Master)'));
-  if (!mestre) return;
-  const maior = suites.reduce((a, b) => (areaComodo(b) > areaComodo(a) + 0.3 ? b : a), mestre);
-  if (maior === mestre) return;
-  const [i, j] = [mestre.nome, maior.nome].map((n) => n.match(/\d+/)?.[0] ?? '');
-  for (const dona of [mestre, maior]) {
-    const [de, para] = dona === mestre ? [i, j] : [j, i];
-    for (const c of comodos) if (c.chave === `banho_${dona.chave}` || c.chave === `closet_${dona.chave}`) c.nome = c.nome.replace(de!, para!);
-  }
-  [mestre.nome, maior.nome] = [maior.nome, mestre.nome];
-}
-
 export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Solucao | null {
   alinhar(planta); batizarSuites(planta);
   // O envelope é a conferência barata: vem antes da geometria.
@@ -361,7 +345,7 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
     if (g.falhas.length > 0) return null;
     // Entrada que mostra porta de quarto ou banho: tenta a porta mais para um lado da parede.
     if (geometrias.length === 0 && portasVistasDaEntrada(planta, g) > 0) {
-      const porta = pav.ligacoes.find((l) => l.tipo === 'entrada' && l.a === 'sala');
+      const porta = pav.ligacoes.find((l) => l.tipo === 'entrada' && (l.a === 'sala' || l.a === 'hall'));
       // Porta já presa ao canto fica onde está: a vista pesa na escolha entre as candidatas.
       for (const alinhamento of porta && !porta.alinhamento ? (['inicio', 'fim', 'centro'] as const) : []) {
         const antes = porta!.alinhamento;

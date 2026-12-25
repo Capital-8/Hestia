@@ -303,6 +303,8 @@ export function analisarFluxos(p: Project): AnaliseFluxos {
   const entrada =
     ARE.find((x) => x.marca === 'PE-01') ??
     ARE.find((x) => (x.a === 'EXT-T' || x.b === 'EXT-T') && !!hall && (x.a === hall || x.b === hall)) ??
+    // Porta da varanda para o hall é a da entrada, mesmo com uma porta do quintal listada antes na sala.
+    ARE.find((x) => porta(x) && !!hall && ((naRua(x.a) && x.b === hall) || (naRua(x.b) && x.a === hall))) ??
     ARE.find((x) => porta(x) && ((naRua(x.a) && social(x.b)) || (naRua(x.b) && social(x.a)))) ??
     ARE.find((x) => (x.a === 'EXT-T' || x.b === 'EXT-T') && porta(x));
   const entradaOk = !!entrada && (naRua(entrada.a) || naRua(entrada.b)) && (hall ? [entrada.a, entrada.b].includes(hall) : true);
