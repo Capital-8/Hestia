@@ -2,14 +2,14 @@
  * Sobrados compostos em volta da escada, que fica sempre numa caixa própria, encostada em parede nos dois lados longos:
  * - `largo`: a caixa separa a garagem (ou o hall de entrada) do estar; em cima ela chega num hall curto entre duas
  *   fileiras de quartos;
- * - `estreito`: a caixa fica na lateral, junto com os banheiros; hall de entrada na frente e estar nos fundos;
- * - `mínimo`: sem garagem, escada no canto dos fundos.
+ * - `estreito`: a caixa fica na lateral, junto com os banheiros; hall de entrada na frente e estar nos fundos.
+ * O sobrado de um dormitório está em `sobradoMinimo.ts`.
  * A borda de maior `y` da escada é o pé dela no térreo e a chegada no superior.
  */
 
 import { LARGURA_VAO_ESCADA as VAO } from '../bloco.ts';
 import { Montagem } from '../montagem.ts';
-import { limitarA, r4, ret, type Planta, type Programa, type Ret } from '../tipos.ts';
+import { limitarA, r4, ret, type Planta, type Programa } from '../tipos.ts';
 import { deitada, montarAla } from './ala.ts';
 import { itensDoPrograma, medidaDe, type Item } from './itens.ts';
 import { HALL, salaDeCima, superiorLargo } from './sobradoSuperior.ts';
@@ -360,83 +360,6 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
           ligarTerreo(inf, p, 'hall', 'jantar');
           inf.ligacoes = [...ligacoes, ...inf.ligacoes.filter((l) => !(l.a === 'jantar' && l.b === 'gourmet') && !(l.a === 'gourmet'))];
           yield { tipologia: 'composta-sobrado-estreito', pavimentos: [inf.pavimento(), sup.pavimento()], escada: { vao } };
-        }
-      }
-    }
-  }
-}
-
-/** Casa de dois pavimentos em pouco terreno: um dormitório em cima, escada na lateral, com o pé e a chegada nos fundos. */
-export function* sobradoMinimo(p: Programa): Generator<Planta> {
-  if (p.quartos !== 1 || p.garagem > 0 || p.quartosTerreo > 0 || p.escritorio) return;
-  const L = comprimentoDoVao(p);
-  const { quartos, banhos } = itensDoPrograma(p);
-  const q = quartos[0]!;
-  const Ws = p.larguraFixa ? [p.larguraMax] : [6.8, 7.2, 7.6].filter((w) => w <= p.larguraMax + 1e-6);
-  for (const W of Ws) {
-    if (W < 6.4 || W > 8.2) continue;
-    for (const alvo of new Set([8.4, 8.6, 9, 9.4, p.profundidadeMax].map((d) => Math.min(d, p.profundidadeMax)))) {
-      for (const chegada of [1.2, HALL]) {
-        const D = alvo;
-        const yChega = r4(D - chegada);
-        const ys = r4(yChega - L);
-        if (ys < 3.6 || ys > 4.8) continue;
-        const vao: Ret = ret(0, ys, VAO, yChega);
-        const xh = r4(VAO + 1.2);
-        const inf = new Montagem();
-        // Frente: estar e jantar lado a lado, com a varanda de entrada recortada na ponta oposta à escada.
-        const Pv = p.varanda ? 1.55 : 0;
-        const xe = r4(W - 2.3);
-        if (Pv > 0) {
-          inf.add('varanda', 'Varanda', 'varanda', ret(xe, 0, W, Pv));
-          inf.add('sala', 'Sala de Estar e Jantar', 'sala', ret(0, 0, xe, Pv), ret(0, Pv, W, ys));
-        } else inf.add('sala', 'Sala de Estar e Jantar', 'sala', ret(0, 0, W, ys));
-        // Ao lado da escada a sala segue até o hall dos fundos, onde ficam o pé dela e o lavabo.
-        inf.add('sala', 'Sala de Estar e Jantar', 'sala', ret(VAO, ys, xh, yChega));
-        inf.add('hall', 'Hall', 'circulacao', vao, ret(0, yChega, xh, D));
-        inf.liga('hall', 'sala', 'aberta');
-        // Fundos: cozinha aberta para a passagem; lavabo e serviço na última faixa, com janela.
-        const faixa = p.lavabo || p.lavanderia ? 1.7 : 0;
-        const yk = r4(D - faixa);
-        if (yk - ys < 2.5) continue;
-        inf.add('cozinha', 'Cozinha', 'cozinha', ret(xh, ys, W, yk));
-        const xl = p.lavabo ? r4(xh + 1.45) : xh;
-        if (p.lavabo) {
-          inf.add('lavabo', 'Lavabo', 'lavabo', ret(xh, yk, xl, D));
-          inf.liga('lavabo', 'hall', 'banho');
-        }
-        if (faixa > 0) inf.add(p.lavanderia ? 'servico' : 'cozinha', p.lavanderia ? 'Área de Serviço' : 'Cozinha', p.lavanderia ? 'servico' : 'cozinha', ret(xl, yk, W, D));
-        ligarTerreo(inf, p, 'sala', 'sala');
-        inf.ligacoes.push({ a: 'sala', b: 'exterior', tipo: 'correr', opcional: true });
-
-        for (const Fv of p.varanda ? [1.55, 2] : [0]) {
-          const m = new Montagem();
-          const suite = q.tipo === 'suite';
-          if (Fv > 0) {
-            m.add('varanda_sup', 'Varanda', 'varanda', ret(0, 0, W, Fv));
-            m.liga(q.chave, 'varanda_sup', 'correr');
-            m.liga('varanda_sup', 'exterior', 'aberta');
-          }
-          const yq = r4(D - 1.8);
-          m.add(q.chave, q.nome, 'quarto', ret(VAO, Fv, W, yq));
-          const closet = m.add(`closet_${q.chave}`, 'Closet', 'closet', ret(0, Fv, VAO, ys));
-          m.liga(closet.chave, q.chave, 'vao');
-          m.liga(q.chave, 'circulacao', 'interna');
-          m.add('circulacao', 'Circulação', 'circulacao', vao, ret(VAO, yq, xh, D), ret(0, yChega, VAO, D));
-          const banho = suite
-            ? m.add(`banho_${q.chave}`, 'Banheiro Suíte', 'banho', ret(xh, yq, W, D))
-            : m.add(banhos[0]!.chave, banhos[0]!.nome, 'banho', ret(xh, yq, W, D));
-          closet.suite = true;
-          if (suite) {
-            banho.suite = true;
-            m.comodos.find((c) => c.chave === q.chave)!.suite = true;
-          }
-          m.liga(banho.chave, suite ? q.chave : 'circulacao', 'banho');
-          yield {
-            tipologia: 'composta-sobrado-minimo',
-            pavimentos: [structuredClone(inf.pavimento()), m.pavimento()],
-            escada: { vao: { ...vao } },
-          };
         }
       }
     }

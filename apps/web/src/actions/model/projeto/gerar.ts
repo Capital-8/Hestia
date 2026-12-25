@@ -448,6 +448,13 @@ export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao 
 /** Nota a partir da qual uma composição dispensa as demais tipologias. */
 const NOTA_DA_COMPOSICAO = 8.5;
 
+/** No sobrado, planta que perde a varanda pedida não disputa com uma aprovada que a entrega. */
+function manterComVaranda(porForma: Map<string, Solucao>): void {
+  const comVaranda = (s: Solucao): boolean => s.planta.pavimentos.some((pav) => pav.comodos.some((c) => c.uso === 'varanda'));
+  if (![...porForma.values()].some((s) => !s.nota.reprovado && comVaranda(s))) return;
+  for (const [id, s] of porForma) if (!comVaranda(s)) porForma.delete(id);
+}
+
 /** Avalia as candidatas sem mobiliar: é o bastante para saber se o programa cabe e que medidas pede. */
 export function avaliarFormas(p: Programa, pedido: PedidoNota): Map<string, Solucao> {
   const porForma = new Map<string, Solucao>();
@@ -466,6 +473,7 @@ export function avaliarFormas(p: Programa, pedido: PedidoNota): Map<string, Solu
   };
   avaliarTodas([...composicoes(p)], MAX_AVALIADAS);
   if (![...porForma.values()].some((s) => !s.nota.reprovado && s.nota.nota >= NOTA_DA_COMPOSICAO)) avaliarTodas([...candidatas(p)], MAX_AVALIADAS);
+  if (p.pavimentos === 2 && p.varanda) manterComVaranda(porForma);
   return porForma;
 }
 

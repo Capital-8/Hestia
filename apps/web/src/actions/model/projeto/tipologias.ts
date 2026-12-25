@@ -10,7 +10,8 @@
  * - `sobrado-faixas` (`sobradoFaixas.ts`): escada numa baia lateral e cômodos em duas faixas (lotes rasos).
  */
 
-import { sobradoEstreito, sobradoLargo, sobradoMinimo } from './composicao/sobrado.ts';
+import { sobradoEstreito, sobradoLargo } from './composicao/sobrado.ts';
+import { sobradoMinimo } from './composicao/sobradoMinimo.ts';
 import { terreaEstreita, terreaLarga, terreaMinima, terreaSemGaragem } from './composicao/terrea.ts';
 import { LARGURA_VAO_ESCADA, montarBloco, profundidadeModulo, type Modulo } from './bloco.ts';
 import { H, LARG_GARAGEM, Montagem, PROF_GARAGEM, PROF_VARANDA_FRENTE, ligarSocial } from './montagem.ts';
