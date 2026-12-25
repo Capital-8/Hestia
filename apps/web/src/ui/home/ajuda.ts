@@ -9,10 +9,38 @@ import { abrirEnderecoExterno } from '../../plugins/catalogSubmit.ts';
 import { localeDe } from './modelo.ts';
 
 export const REPOSITORIO_OFICIAL_URL = 'https://github.com/engdennylsonsantos-cloud/Hestia';
+export const URL_LICENCA = `${REPOSITORIO_OFICIAL_URL}/blob/main/LICENSE`;
+export const URL_CODIGO_FONTE_BASE = `${REPOSITORIO_OFICIAL_URL}/tree/v`;
 export const URL_FORMULARIO_ERRO = `${REPOSITORIO_OFICIAL_URL}/issues/new`;
 export const URL_GUIA_CONTRIBUICAO = `${REPOSITORIO_OFICIAL_URL}/blob/main/CONTRIBUTING.md`;
 /** Teto do endereço (o mesmo limite do abridor nativo); acima disso o relato é cortado com aviso na janela. */
 export const LIMITE_URL_RELATO = 2000;
+
+/** Endereço do código-fonte da versão em uso (etiqueta `v<versão>`); sem versão, o repositório principal. */
+export function urlCodigoFonte(versao: string): string {
+  const v = versao.trim();
+  return v ? `${URL_CODIGO_FONTE_BASE}${v}` : REPOSITORIO_OFICIAL_URL;
+}
+
+/** Destinos permitidos para os links da janela "Sobre": código-fonte, repositório e licença oficiais. */
+export function destinosPermitidosSobre(versao: string): readonly string[] {
+  return [REPOSITORIO_OFICIAL_URL, urlCodigoFonte(versao), URL_LICENCA];
+}
+
+export interface ResultadoAberturaSobre {
+  ok: boolean;
+  url: string;
+}
+
+/** Abre um endereço oficial da janela "Sobre" pelo abridor validado (desktop e navegador). */
+export async function abrirLinkSobre(
+  url: string,
+  versao: string,
+  abrir: (endereco: string, permitidos: readonly string[]) => Promise<boolean> = abrirEnderecoExterno,
+): Promise<ResultadoAberturaSobre> {
+  const ok = await abrir(url, destinosPermitidosSobre(versao));
+  return { ok, url };
+}
 
 export type Tradutor = (key: keyof Dict, args?: Record<string, string | number>) => string;
 
