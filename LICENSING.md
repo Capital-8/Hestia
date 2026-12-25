@@ -5,8 +5,10 @@
 A partir da versão **0.3.0**, o código do Hestia é licenciado sob a
 **GNU Affero General Public License, versão 3 ou posterior** (veja [LICENSE](LICENSE)).
 
-O Hestia é livre e gratuito, inclusive para uso profissional. A AGPL garante que
-as versões derivadas também continuem abertas.
+O Hestia é livre e gratuito, inclusive para uso profissional. A AGPL protege quem
+usa o programa: toda versão derivada que for distribuída ou oferecida pela rede
+precisa continuar aberta, e você sempre pode ver, estudar e modificar o código do
+que está usando.
 
 ## O que você pode fazer
 
