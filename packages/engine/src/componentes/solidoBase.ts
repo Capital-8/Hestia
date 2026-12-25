@@ -2,6 +2,8 @@
 
 /** Distância (m) abaixo da qual dois pontos, ou um ponto e um plano/aresta, são considerados coincidentes. */
 export const TOL = 1e-7;
+/** Pontos a até esta distância (por eixo) viram um só. */
+export const SOLDA = TOL;
 const CELULA = 1e-5;
 
 export type V3 = [number, number, number];
@@ -16,30 +18,34 @@ export const chave = (a: number, b: number): number => (a < b ? a * 67108864 + b
 /** Chave de aresta orientada. */
 export const chaveDir = (a: number, b: number): number => a * 67108864 + b;
 
-/** Conjunto de pontos unificados: coordenadas a até `TOL` recebem o mesmo identificador (o primeiro que chegou). */
+const espalha = (x: number, y: number, z: number): number =>
+  Math.imul(x | 0, 73856093) ^ Math.imul(y | 0, 19349663) ^ Math.imul(z | 0, 83492791);
+
+/** Conjunto de pontos unificados: coordenadas a até `SOLDA` recebem o mesmo identificador (o primeiro que chegou). */
 export class Pontos {
   readonly p: V3[] = [];
-  private readonly celulas = new Map<string, number[]>();
+  /** Células por número espalhado: uma colisão só acrescenta candidatos, que a distância descarta. */
+  private readonly celulas = new Map<number, number[]>();
 
   id(q: V3): number {
     const de = [0, 0, 0], ate = [0, 0, 0];
     for (let k = 0; k < 3; k++) {
-      de[k] = Math.floor((q[k]! - TOL) / CELULA);
-      ate[k] = Math.floor((q[k]! + TOL) / CELULA);
+      de[k] = Math.floor((q[k]! - SOLDA) / CELULA);
+      ate[k] = Math.floor((q[k]! + SOLDA) / CELULA);
     }
     for (let x = de[0]!; x <= ate[0]!; x++) {
       for (let y = de[1]!; y <= ate[1]!; y++) {
         for (let z = de[2]!; z <= ate[2]!; z++) {
-          for (const i of this.celulas.get(`${x},${y},${z}`) ?? []) {
+          for (const i of this.celulas.get(espalha(x, y, z)) ?? []) {
             const r = this.p[i]!;
-            if (Math.abs(r[0] - q[0]) <= TOL && Math.abs(r[1] - q[1]) <= TOL && Math.abs(r[2] - q[2]) <= TOL) return i;
+            if (Math.abs(r[0] - q[0]) <= SOLDA && Math.abs(r[1] - q[1]) <= SOLDA && Math.abs(r[2] - q[2]) <= SOLDA) return i;
           }
         }
       }
     }
     const novo = this.p.length;
     this.p.push(q);
-    const nome = `${Math.floor(q[0] / CELULA)},${Math.floor(q[1] / CELULA)},${Math.floor(q[2] / CELULA)}`;
+    const nome = espalha(Math.floor(q[0] / CELULA), Math.floor(q[1] / CELULA), Math.floor(q[2] / CELULA));
     const lista = this.celulas.get(nome);
     if (lista) lista.push(novo); else this.celulas.set(nome, [novo]);
     return novo;
@@ -88,7 +94,7 @@ export function campo(a: V3, b: V3, c: V3, cn: readonly [V3, V3, V3], p: V3): V3
   ];
 }
 
-/** Lê uma malha triangular, soldando os vértices em `pontos`; faces sem área ou inválidas são ignoradas. */
+/** Lê uma malha triangular, soldando os vértices em `pontos`; faces com pontos repetidos ou inválidas são ignoradas. */
 export function lerSolido(
   pos: ArrayLike<number>, nor: ArrayLike<number>, idx: ArrayLike<number>, pontos: Pontos,
 ): Solido {
@@ -102,7 +108,6 @@ export function lerSolido(
     const v = i.map((k) => pontos.id([pos[k * 3]!, pos[k * 3 + 1]!, pos[k * 3 + 2]!])) as [number, number, number];
     if (v[0] === v[1] || v[1] === v[2] || v[2] === v[0]) continue;
     const a = pontos.p[v[0]]!, b = pontos.p[v[1]]!, c = pontos.p[v[2]]!;
-    if (altura(a, b, c) <= TOL) continue;
     const n = unitario(cross(sub(b, a), sub(c, a)), [0, 0, 1]);
     const cn = i.map((k) => unitario([nor[k * 3] ?? 0, nor[k * 3 + 1] ?? 0, nor[k * 3 + 2] ?? 0], n)) as [V3, V3, V3];
     faces.push({ v, n, cn });

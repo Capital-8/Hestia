@@ -1,8 +1,8 @@
 //! Etapa 4: fecha juntas, tira triângulos sem área e une o que está no mesmo plano.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 
-use super::base::{altura, campo, chave_dir, cross, dot, lerp, norma, sub, unitario, Pontos, TOL, V3};
+use super::base::{Conjunto, Mapa, altura, campo, chave_dir, cross, dot, lerp, norma, sub, unitario, Face, Pontos, Solido, TOL, V3};
 
 #[derive(Clone, Copy)]
 pub struct Tri {
@@ -24,7 +24,7 @@ fn canto(t: &Tri, v: usize) -> Option<usize> {
 
 /// Remove faces em par (mesmos pontos, sentidos opostos) e repetidas.
 pub fn sem_duplas(tris: &mut [Tri]) {
-    let mut vistas: HashMap<[usize; 3], Vec<usize>> = HashMap::new();
+    let mut vistas: Mapa<[usize; 3], Vec<usize>> = Mapa::default();
     for i in 0..tris.len() {
         let [a, b, c] = tris[i].v;
         if a == b || b == c || c == a {
@@ -63,15 +63,19 @@ fn partir(tris: &mut Vec<Tri>, i: usize, k: usize, p: usize, pontos: &Pontos) {
 
 /// Junções em T: divide arestas sem par nos pontos soltos que caem sobre elas.
 pub fn fechar_juntas(tris: &mut Vec<Tri>, pontos: &Pontos) {
+    let teto = 4 * tris.len() + 1024;
     for _ in 0..32 {
-        let mut saldo: HashMap<u64, u32> = HashMap::new();
+        if tris.len() >= teto {
+            return;
+        }
+        let mut saldo: Mapa<u64, u32> = Mapa::default();
         for t in tris.iter().filter(|t| t.vivo) {
             for k in 0..3 {
                 *saldo.entry(chave_dir(t.v[k], t.v[(k + 1) % 3])).or_default() += 1;
             }
         }
         let conta = |a, b| saldo.get(&chave_dir(a, b)).copied().unwrap_or(0);
-        let mut soltos = HashSet::new();
+        let mut soltos = Conjunto::default();
         let mut lista = Vec::new();
         let mut abertas = Vec::new();
         for (i, t) in tris.iter().enumerate() {
@@ -95,7 +99,7 @@ pub fn fechar_juntas(tris: &mut Vec<Tri>, pontos: &Pontos) {
             return;
         }
         lista.sort_by(|&x, &y| pontos.p[x][0].total_cmp(&pontos.p[y][0]).then(x.cmp(&y)));
-        let mut mexidos = HashSet::new();
+        let mut mexidos = Conjunto::default();
         for (i, k) in abertas {
             if mexidos.contains(&i) {
                 continue;
@@ -111,7 +115,9 @@ pub fn fechar_juntas(tris: &mut Vec<Tri>, pontos: &Pontos) {
                     continue;
                 }
                 let f = dot(sub(pontos.p[p], a), e) / q;
-                if !(f > 0.0 && f < 1.0) || norma(sub(pontos.p[p], lerp(a, b, f))) > 5.0 * TOL {
+                // Longe das pontas: um ponto colado a uma delas faria a divisão ir e voltar.
+                let folga = 5.0 * TOL / q.sqrt();
+                if !(f > folga && f < 1.0 - folga) || norma(sub(pontos.p[p], lerp(a, b, f))) > 5.0 * TOL {
                     continue;
                 }
                 partir(tris, i, k, p, pontos);
@@ -125,60 +131,87 @@ pub fn fechar_juntas(tris: &mut Vec<Tri>, pontos: &Pontos) {
     }
 }
 
-fn anotar(mapa: &mut HashMap<u64, Vec<usize>>, tris: &[Tri], i: usize) {
+/// Abaixo desta altura (m) a face de entrada não tem plano confiável.
+const ALTURA_MINIMA: f64 = 1e-9;
+
+/// Faces de entrada sem altura: retirá-las puramente abriria a malha, então passam pelo mesmo acerto da saída.
+pub fn sanear(s: &mut Solido, pontos: &Pontos) {
+    let mut tris: Vec<Tri> = s.faces.iter().map(|f| Tri { v: f.v, n: f.n, cn: f.cn, vivo: true }).collect();
+    sem_agulhas(&mut tris, pontos, ALTURA_MINIMA);
+    s.faces = tris
+        .iter()
+        .filter(|t| t.vivo && altura(pontos.p[t.v[0]], pontos.p[t.v[1]], pontos.p[t.v[2]]) > ALTURA_MINIMA)
+        .map(|t| Face { v: t.v, n: t.n, cn: t.cn })
+        .collect();
+}
+
+/// Lado maior de um triângulo sem altura (`(comprimento, canto inicial)`), ou `None` se ele tem área.
+fn agulha(t: &Tri, pontos: &Pontos, limiar: f64) -> Option<(f64, usize)> {
+    let p = t.v.map(|v| pontos.p[v]);
+    if altura(p[0], p[1], p[2]) > limiar {
+        return None;
+    }
+    let mut k = 0;
+    let mut maior = -1.0;
+    for s in 0..3 {
+        let l = norma(sub(p[(s + 1) % 3], p[s]));
+        if l > maior {
+            maior = l;
+            k = s;
+        }
+    }
+    Some((maior, k))
+}
+
+fn anotar(mapa: &mut Mapa<u64, Vec<usize>>, pendentes: &mut Vec<(usize, f64)>, tris: &[Tri], i: usize, pontos: &Pontos, limiar: f64) {
     for k in 0..3 {
         mapa.entry(chave_dir(tris[i].v[k], tris[i].v[(k + 1) % 3])).or_default().push(i);
     }
+    if let Some((lado, _)) = agulha(&tris[i], pontos, limiar) {
+        pendentes.push((i, lado));
+    }
 }
 
-/// Triângulos sem altura saem; o vizinho do lado maior é dividido no ponto do meio.
-pub fn sem_agulhas(tris: &mut Vec<Tri>, pontos: &Pontos) {
-    let mut por_aresta = HashMap::new();
+/// Triângulos sem altura saem; o vizinho do lado maior é dividido no ponto do meio. A agulha de lado mais comprido
+/// vai primeiro: assim as que nascem da divisão são sempre menores e o processo termina.
+pub fn sem_agulhas(tris: &mut Vec<Tri>, pontos: &Pontos, limiar: f64) {
+    let mut por_aresta = Mapa::default();
+    let mut pendentes = Vec::new();
     for i in 0..tris.len() {
         if tris[i].vivo {
-            anotar(&mut por_aresta, tris, i);
+            anotar(&mut por_aresta, &mut pendentes, tris, i, pontos, limiar);
         }
     }
     let mut limite = 4 * tris.len() + 64;
-    let mut i = 0;
-    while i < tris.len() && limite > 0 {
-        let atual = i;
-        i += 1;
-        let t = tris[atual];
+    while !pendentes.is_empty() && limite > 0 {
+        let mut q = 0;
+        for s in 1..pendentes.len() {
+            if pendentes[s].1 > pendentes[q].1 {
+                q = s;
+            }
+        }
+        let (i, _) = pendentes.remove(q);
+        let t = tris[i];
         if !t.vivo {
             continue;
         }
-        let p = t.v.map(|v| pontos.p[v]);
-        if altura(p[0], p[1], p[2]) > TOL {
-            continue;
-        }
-        let mut k = 0;
-        let mut maior = -1.0;
-        for s in 0..3 {
-            let l = norma(sub(p[(s + 1) % 3], p[s]));
-            if l > maior {
-                maior = l;
-                k = s;
-            }
-        }
+        let Some((_, k)) = agulha(&t, pontos, limiar) else { continue };
         let (a, b, meio) = (t.v[k], t.v[(k + 1) % 3], t.v[(k + 2) % 3]);
-        tris[atual].vivo = false;
+        tris[i].vivo = false;
         let achado = por_aresta.get(&chave_dir(b, a)).and_then(|l: &Vec<usize>| {
             l.iter().copied().find(|&x| tris[x].vivo && canto(&tris[x], b).is_some_and(|c| tris[x].v[(c + 1) % 3] == a))
         });
         let Some(j) = achado else { continue };
+        // Vizinho com os mesmos três pontos: é a outra face de uma dobra sem espessura, e sai junto.
         if canto(&tris[j], meio).is_some() {
+            tris[j].vivo = false;
             continue;
         }
         limite -= 1;
         let c = canto(&tris[j], b).unwrap_or(0);
         partir(tris, j, c, meio, pontos);
-        anotar(&mut por_aresta, tris, j);
-        anotar(&mut por_aresta, tris, tris.len() - 1);
-        // A divisão pode ter gerado outra agulha antes da posição atual.
-        if j < atual {
-            i = j;
-        }
+        anotar(&mut por_aresta, &mut pendentes, tris, j, pontos, limiar);
+        anotar(&mut por_aresta, &mut pendentes, tris, tris.len() - 1, pontos, limiar);
     }
 }
 
@@ -204,27 +237,15 @@ struct Escolha {
 
 /// Tenta recolher o ponto `v` sobre um vizinho `u`, sem mudar a superfície nem o campo de normais.
 /// Vale para ponto no meio de um plano ou no meio de uma quina reta.
-fn recolher(tris: &mut [Tri], estrela: &mut [Vec<usize>], v: usize, pontos: &Pontos) -> bool {
+fn recolher(tris: &mut [Tri], estrela: &mut [Vec<usize>], v: usize, pontos: &Pontos, sujo: &mut [bool]) -> bool {
     estrela[v].retain(|&i| tris[i].vivo && canto(&tris[i], v).is_some());
     let volta = estrela[v].clone();
     if volta.len() < 3 {
         return false;
     }
-    let mut grau: BTreeMap<usize, u32> = BTreeMap::new();
-    for &i in &volta {
-        for &w in &tris[i].v {
-            if w != v {
-                *grau.entry(w).or_default() += 1;
-            }
-        }
-    }
-    if grau.values().any(|&n| n != 2) {
-        return false;
-    }
-
     // Só há o que recolher se as faces em volta ficam em no máximo dois planos.
     let mut planos: Vec<Tri> = Vec::new();
-    let mut plano: HashMap<usize, usize> = HashMap::new();
+    let mut plano: Mapa<usize, usize> = Mapa::default();
     for &i in &volta {
         let t = tris[i];
         let k = match planos.iter().position(|r| no_plano(pontos, r, &t)) {
@@ -239,6 +260,18 @@ fn recolher(tris: &mut [Tri], estrela: &mut [Vec<usize>], v: usize, pontos: &Pon
         }
         plano.insert(i, k);
     }
+    let mut grau: BTreeMap<usize, u32> = BTreeMap::new();
+    for &i in &volta {
+        for &w in &tris[i].v {
+            if w != v {
+                *grau.entry(w).or_default() += 1;
+            }
+        }
+    }
+    if grau.values().any(|&n| n != 2) {
+        return false;
+    }
+
     let area = |a: V3, b: V3, c: V3| norma(cross(sub(b, a), sub(c, a)));
     let mut antes = [0.0f64; 2];
     for &i in &volta {
@@ -253,7 +286,7 @@ fn recolher(tris: &mut [Tri], estrela: &mut [Vec<usize>], v: usize, pontos: &Pon
             continue;
         }
         let terceiro = |i: usize| tris[i].v.iter().copied().find(|&w| w != u && w != v).unwrap_or(u);
-        let mut vizinhos_u = HashSet::new();
+        let mut vizinhos_u = Conjunto::default();
         for &i in &estrela[u] {
             if tris[i].vivo && canto(&tris[i], u).is_some() {
                 vizinhos_u.extend(tris[i].v);
@@ -321,6 +354,11 @@ fn recolher(tris: &mut [Tri], estrela: &mut [Vec<usize>], v: usize, pontos: &Pon
         }
     }
     let Some(melhor) = melhor else { return false };
+    for &i in &volta {
+        for &w in &tris[i].v {
+            sujo[w] = true;
+        }
+    }
     for &i in &melhor.saem {
         tris[i].vivo = false;
     }
@@ -341,10 +379,15 @@ pub fn unir_planos(tris: &mut [Tri], pontos: &Pontos) {
             }
         }
     }
+    // Da segunda volta em diante, só os pontos cuja vizinhança mudou.
+    let mut sujo = vec![true; estrela.len()];
     for _ in 0..6 {
         let mut mudou = false;
         for v in 0..estrela.len() {
-            if !estrela[v].is_empty() && recolher(tris, &mut estrela, v, pontos) {
+            if !std::mem::take(&mut sujo[v]) {
+                continue;
+            }
+            if !estrela[v].is_empty() && recolher(tris, &mut estrela, v, pontos, &mut sujo) {
                 mudou = true;
             }
         }
@@ -357,7 +400,7 @@ pub fn unir_planos(tris: &mut [Tri], pontos: &Pontos) {
 /// Troca diagonais dentro de regiões planas de normal única para evitar lascas.
 pub fn melhorar_forma(tris: &mut [Tri], pontos: &Pontos) {
     for _ in 0..6 {
-        let mut dono: HashMap<u64, usize> = HashMap::new();
+        let mut dono: Mapa<u64, usize> = Mapa::default();
         for (i, t) in tris.iter().enumerate() {
             if t.vivo {
                 for k in 0..3 {
@@ -365,7 +408,7 @@ pub fn melhorar_forma(tris: &mut [Tri], pontos: &Pontos) {
                 }
             }
         }
-        let mut mexidos = HashSet::new();
+        let mut mexidos = Conjunto::default();
         let mut mudou = false;
         for i in 0..tris.len() {
             for k in 0..3 {

@@ -1,6 +1,6 @@
 /* Subtração de sólidos, etapa 4: fecha juntas, tira triângulos sem área e une o que está no mesmo plano. */
 import { TOL, altura, campo, chaveDir, cross, dot, lerp, norma, sub, unitario } from './solidoBase.ts';
-import type { Face, Pontos, V3 } from './solidoBase.ts';
+import type { Face, Pontos, Solido, V3 } from './solidoBase.ts';
 
 export interface Tri extends Face {
   vivo: boolean;
@@ -47,7 +47,8 @@ function partir(tris: Tri[], i: number, k: number, p: number, pontos: Pontos): v
 
 /** Junções em T: divide arestas sem par nos pontos soltos que caem sobre elas. */
 export function fecharJuntas(tris: Tri[], pontos: Pontos): void {
-  for (let volta = 0; volta < 32; volta++) {
+  const teto = 4 * tris.length + 1024;
+  for (let volta = 0; volta < 32 && tris.length < teto; volta++) {
     const saldo = new Map<number, number>();
     for (const t of tris) {
       if (!t.vivo) continue;
@@ -86,7 +87,9 @@ export function fecharJuntas(tris: Tri[], pontos: Pontos): void {
         const p = lista[s]!;
         if (canto(t, p) >= 0) continue;
         const f = dot(sub(pontos.p[p]!, a), e) / q;
-        if (!(f > 0 && f < 1) || norma(sub(pontos.p[p]!, lerp(a, b, f))) > 5 * TOL) continue;
+        // Longe das pontas: um ponto colado a uma delas faria a divisão ir e voltar.
+        const folga = 5 * TOL / Math.sqrt(q);
+        if (!(f > folga && f < 1 - folga) || norma(sub(pontos.p[p]!, lerp(a, b, f))) > 5 * TOL) continue;
         partir(tris, i, k, p, pontos);
         mexidos.add(i);
         break;
@@ -96,9 +99,40 @@ export function fecharJuntas(tris: Tri[], pontos: Pontos): void {
   }
 }
 
-/** Triângulos sem altura saem; o vizinho do lado maior é dividido no ponto do meio. */
-export function semAgulhas(tris: Tri[], pontos: Pontos): void {
+/** Abaixo desta altura (m) a face de entrada não tem plano confiável. */
+const ALTURA_MINIMA = 1e-9;
+
+/**
+ * Faces de entrada sem altura: retirá-las puramente abriria a malha, então passam pelo mesmo acerto da saída.
+ */
+export function sanear(s: Solido, pontos: Pontos): void {
+  const tris: Tri[] = s.faces.map((f) => ({ ...f, vivo: true }));
+  semAgulhas(tris, pontos, ALTURA_MINIMA);
+  s.faces = tris
+    .filter((t) => t.vivo && altura(pontos.p[t.v[0]]!, pontos.p[t.v[1]]!, pontos.p[t.v[2]]!) > ALTURA_MINIMA)
+    .map(({ v, n, cn }) => ({ v, n, cn }));
+}
+
+/** Lado maior de um triângulo sem altura (`[comprimento, canto inicial]`), ou `null` se ele tem área. */
+function agulha(t: Tri, pontos: Pontos, limiar: number): [number, number] | null {
+  const p = [pontos.p[t.v[0]]!, pontos.p[t.v[1]]!, pontos.p[t.v[2]]!] as const;
+  if (altura(p[0], p[1], p[2]) > limiar) return null;
+  let k = 0;
+  let maior = -1;
+  for (let s = 0; s < 3; s++) {
+    const l = norma(sub(p[(s + 1) % 3]!, p[s]!));
+    if (l > maior) { maior = l; k = s; }
+  }
+  return [maior, k];
+}
+
+/**
+ * Triângulos sem altura saem; o vizinho do lado maior é dividido no ponto do meio. A agulha de lado mais comprido
+ * vai primeiro: assim as que nascem da divisão são sempre menores e o processo termina.
+ */
+export function semAgulhas(tris: Tri[], pontos: Pontos, limiar = TOL): void {
   const porAresta = new Map<number, number[]>();
+  const pendentes: { i: number; lado: number }[] = [];
   const anotar = (i: number): void => {
     const t = tris[i]!;
     for (let k = 0; k < 3; k++) {
@@ -106,31 +140,30 @@ export function semAgulhas(tris: Tri[], pontos: Pontos): void {
       const l = porAresta.get(c);
       if (l) l.push(i); else porAresta.set(c, [i]);
     }
+    const a = agulha(t, pontos, limiar);
+    if (a) pendentes.push({ i, lado: a[0] });
   };
   for (let i = 0; i < tris.length; i++) if (tris[i]!.vivo) anotar(i);
   let limite = 4 * tris.length + 64;
-  for (let i = 0; i < tris.length && limite > 0; i++) {
+  while (pendentes.length && limite > 0) {
+    let q = 0;
+    for (let s = 1; s < pendentes.length; s++) if (pendentes[s]!.lado > pendentes[q]!.lado) q = s;
+    const { i } = pendentes.splice(q, 1)[0]!;
     const t = tris[i]!;
-    if (!t.vivo) continue;
-    const p = [pontos.p[t.v[0]]!, pontos.p[t.v[1]]!, pontos.p[t.v[2]]!] as const;
-    if (altura(p[0], p[1], p[2]) > TOL) continue;
-    let k = 0;
-    let maior = -1;
-    for (let s = 0; s < 3; s++) {
-      const l = norma(sub(p[(s + 1) % 3]!, p[s]!));
-      if (l > maior) { maior = l; k = s; }
-    }
+    const info = t.vivo ? agulha(t, pontos, limiar) : null;
+    if (!info) continue;
+    const k = info[1];
     const a = t.v[k]!, b = t.v[(k + 1) % 3]!, meio = t.v[(k + 2) % 3]!;
     t.vivo = false;
     const j = (porAresta.get(chaveDir(b, a)) ?? []).find((x) => tris[x]!.vivo && canto(tris[x]!, b) >= 0
       && tris[x]!.v[(canto(tris[x]!, b) + 1) % 3] === a);
-    if (j === undefined || canto(tris[j]!, meio) >= 0) continue;
+    if (j === undefined) continue;
+    // Vizinho com os mesmos três pontos: é a outra face de uma dobra sem espessura, e sai junto.
+    if (canto(tris[j]!, meio) >= 0) { tris[j]!.vivo = false; continue; }
     limite--;
     partir(tris, j, canto(tris[j]!, b), meio, pontos);
     anotar(j);
     anotar(tris.length - 1);
-    // A divisão pode ter gerado outra agulha antes da posição atual.
-    if (j < i) i = j - 1;
   }
 }
 
@@ -146,14 +179,10 @@ const forma = (a: V3, b: V3, c: V3): number => {
  * Tenta recolher o ponto `v` sobre um vizinho `u`, sem mudar a superfície nem o campo de normais.
  * Vale para ponto no meio de um plano ou no meio de uma quina reta.
  */
-function recolher(tris: Tri[], estrela: number[][], v: number, pontos: Pontos): boolean {
+function recolher(tris: Tri[], estrela: number[][], v: number, pontos: Pontos, sujo: Uint8Array): boolean {
   const volta = estrela[v]!.filter((i) => tris[i]!.vivo && canto(tris[i]!, v) >= 0);
   estrela[v] = volta;
   if (volta.length < 3) return false;
-  const grau = new Map<number, number>();
-  for (const i of volta) for (const w of tris[i]!.v) if (w !== v) grau.set(w, (grau.get(w) ?? 0) + 1);
-  for (const n of grau.values()) if (n !== 2) return false;
-
   // Só há o que recolher se as faces em volta ficam em no máximo dois planos.
   const planos: Tri[] = [];
   const plano = new Map<number, number>();
@@ -164,6 +193,10 @@ function recolher(tris: Tri[], estrela: number[][], v: number, pontos: Pontos): 
     if (k > 1) return false;
     plano.set(i, k);
   }
+  const grau = new Map<number, number>();
+  for (const i of volta) for (const w of tris[i]!.v) if (w !== v) grau.set(w, (grau.get(w) ?? 0) + 1);
+  for (const n of grau.values()) if (n !== 2) return false;
+
   const area = (a: V3, b: V3, c: V3): number => norma(cross(sub(b, a), sub(c, a)));
   const antes = [0, 0];
   for (const i of volta) {
@@ -218,6 +251,7 @@ function recolher(tris: Tri[], estrela: number[][], v: number, pontos: Pontos): 
     if (ok && (!melhor || nota > melhor.nota * 1.000001)) melhor = { u, nota, novos, saem };
   }
   if (!melhor) return false;
+  for (const i of volta) for (const w of tris[i]!.v) sujo[w] = 1;
   for (const i of melhor.saem) tris[i]!.vivo = false;
   for (const [i, t] of melhor.novos) {
     tris[i] = t;
@@ -230,10 +264,14 @@ function recolher(tris: Tri[], estrela: number[][], v: number, pontos: Pontos): 
 export function unirPlanos(tris: Tri[], pontos: Pontos): void {
   const estrela: number[][] = pontos.p.map(() => []);
   for (let i = 0; i < tris.length; i++) if (tris[i]!.vivo) for (const v of tris[i]!.v) estrela[v]!.push(i);
+  // Da segunda volta em diante, só os pontos cuja vizinhança mudou.
+  const sujo = new Uint8Array(estrela.length).fill(1);
   for (let volta = 0; volta < 6; volta++) {
     let mudou = false;
     for (let v = 0; v < estrela.length; v++) {
-      if (estrela[v]!.length && recolher(tris, estrela, v, pontos)) mudou = true;
+      if (!sujo[v]) continue;
+      sujo[v] = 0;
+      if (estrela[v]!.length && recolher(tris, estrela, v, pontos, sujo)) mudou = true;
     }
     if (!mudou) return;
   }

@@ -83,7 +83,7 @@ function registrar(m: Marcas, faces: Face[], pontos: Pontos, i: number, id: numb
     const a = pontos.p[u]!, e = sub(pontos.p[w]!, a);
     const t = dot(sub(p, a), e) / dot(e, e);
     if (t <= 0 || t >= 1) continue;
-    if (norma(sub(p, lerp(a, pontos.p[w]!, t))) > 2 * TOL) continue;
+    if (norma(sub(p, lerp(a, pontos.p[w]!, t))) > TOL) continue;
     const c = chave(u, w);
     const lista = m.arestas.get(c);
     if (!lista) m.arestas.set(c, [id]); else if (!lista.includes(id)) lista.push(id);

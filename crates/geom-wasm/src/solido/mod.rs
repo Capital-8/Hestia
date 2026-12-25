@@ -7,14 +7,16 @@ mod classe;
 mod limpeza;
 mod pares;
 mod retalho;
+mod tampa;
 #[cfg(test)]
 mod testes;
 
-use std::collections::HashSet;
 
-use base::{campo, chave, ler_solido, unitario, Face, Pontos, Solido, TOL};
+use base::{Conjunto, campo, ler_solido, unitario, Face, Pontos, Solido, TOL};
 use classe::{classificar, Classe, Pedaco};
-use limpeza::{fechar_juntas, melhorar_forma, sem_agulhas, sem_duplas, unir_planos, Tri};
+use limpeza::{fechar_juntas, melhorar_forma, sanear, sem_agulhas, sem_duplas, unir_planos, Tri};
+
+use tampa::tampar;
 
 use crate::corpos_corte::MalhaSimples;
 
@@ -62,8 +64,10 @@ pub fn subtrair(pos_a: &[f64], nor_a: &[f64], idx_a: &[u32], pos_b: &[f64], nor_
         return vazia();
     }
     let mut pontos = Pontos::default();
-    let sa = ler_solido(pos_a, nor_a, idx_a, &mut pontos);
-    let sb = ler_solido(pos_b, nor_b, idx_b, &mut pontos);
+    let mut sa = ler_solido(pos_a, nor_a, idx_a, &mut pontos);
+    let mut sb = ler_solido(pos_b, nor_b, idx_b, &mut pontos);
+    sanear(&mut sa, &pontos);
+    sanear(&mut sb, &pontos);
     if sa.faces.is_empty() || sb.faces.is_empty() || separados(&sa, &sb) {
         return copiar(pos_a, nor_a, idx_a);
     }
@@ -72,7 +76,8 @@ pub fn subtrair(pos_a: &[f64], nor_a: &[f64], idx_a: &[u32], pos_b: &[f64], nor_
     let marcas = pares::marcar_encontros(&faces, na, &mut pontos);
 
     let mut pedacos: Vec<Pedaco> = Vec::new();
-    let mut cortes = HashSet::new();
+    // Pontos por onde o encontro passa: aresta entre dois deles não serve de ponte na classificação.
+    let mut tocados = Conjunto::default();
     let mut fim_a = 0;
     for i in 0..faces.len() {
         if i == na {
@@ -80,11 +85,11 @@ pub fn subtrair(pos_a: &[f64], nor_a: &[f64], idx_a: &[u32], pos_b: &[f64], nor_
         }
         let r = retalho::retalhar(&faces, i, &marcas, &mut pontos);
         pedacos.extend(r.tris.into_iter().map(|v| Pedaco { v, face: i, classe: Classe::Fora }));
-        cortes.extend(r.cortes.into_iter().map(|(x, y)| chave(x, y)));
+        tocados.extend(r.cortes.into_iter().flat_map(|(x, y)| [x, y]));
     }
     let (de_a, de_b) = pedacos.split_at_mut(fim_a);
-    classificar(de_a, &faces, &marcas.planas, &sb, &pontos, &cortes);
-    classificar(de_b, &faces, &marcas.planas, &sa, &pontos, &cortes);
+    classificar(de_a, &faces, &marcas.planas, &sb, &pontos, &tocados);
+    classificar(de_b, &faces, &marcas.planas, &sa, &pontos, &tocados);
 
     let mut tris: Vec<Tri> = Vec::new();
     let (mut tirou_de_a, mut de_b_ficam) = (false, 0usize);
@@ -121,10 +126,12 @@ pub fn subtrair(pos_a: &[f64], nor_a: &[f64], idx_a: &[u32], pos_b: &[f64], nor_
     if marcas.houve {
         sem_duplas(&mut tris);
         fechar_juntas(&mut tris, &pontos);
-        sem_agulhas(&mut tris, &pontos);
+        sem_agulhas(&mut tris, &pontos, TOL);
         sem_duplas(&mut tris);
         unir_planos(&mut tris, &pontos);
         melhorar_forma(&mut tris, &pontos);
+        sem_duplas(&mut tris);
+        tampar(&mut tris, &pontos);
     }
     escrever(&tris, &pontos)
 }

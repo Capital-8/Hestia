@@ -1,9 +1,39 @@
 //! Base da subtração de sólidos: tolerância, vetores, soldagem de pontos e faces.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// Espalhamento barato para chaves inteiras (o padrão da biblioteca pesa nas tabelas pequenas e frequentes).
+#[derive(Default)]
+pub struct Rapido(u64);
+
+impl Hasher for Rapido {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(u64::from(b));
+        }
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+    fn write_usize(&mut self, v: usize) {
+        self.write_u64(v as u64);
+    }
+    fn write_i64(&mut self, v: i64) {
+        self.write_u64(v as u64);
+    }
+}
+
+pub type Mapa<K, V> = HashMap<K, V, BuildHasherDefault<Rapido>>;
+pub type Conjunto<K> = HashSet<K, BuildHasherDefault<Rapido>>;
 
 /// Distância (m) abaixo da qual dois pontos, ou um ponto e um plano/aresta, são considerados coincidentes.
 pub const TOL: f64 = 1e-7;
+/// Pontos a até esta distância (por eixo) viram um só.
+pub const SOLDA: f64 = TOL;
 const CELULA: f64 = 1e-5;
 
 pub type V3 = [f64; 3];
@@ -36,25 +66,25 @@ pub fn chave_dir(a: usize, b: usize) -> u64 {
     ((a as u64) << 32) | b as u64
 }
 
-/// Conjunto de pontos unificados: coordenadas a até `TOL` recebem o mesmo identificador (o primeiro que chegou).
+/// Conjunto de pontos unificados: coordenadas a até `SOLDA` recebem o mesmo identificador (o primeiro que chegou).
 #[derive(Default)]
 pub struct Pontos {
     pub p: Vec<V3>,
-    celulas: HashMap<[i64; 3], Vec<usize>>,
+    celulas: Mapa<[i64; 3], Vec<usize>>,
 }
 
 impl Pontos {
     pub fn id(&mut self, q: V3) -> usize {
         let cel = |v: f64| (v / CELULA).floor() as i64;
-        let de = [cel(q[0] - TOL), cel(q[1] - TOL), cel(q[2] - TOL)];
-        let ate = [cel(q[0] + TOL), cel(q[1] + TOL), cel(q[2] + TOL)];
+        let de = [cel(q[0] - SOLDA), cel(q[1] - SOLDA), cel(q[2] - SOLDA)];
+        let ate = [cel(q[0] + SOLDA), cel(q[1] + SOLDA), cel(q[2] + SOLDA)];
         for x in de[0]..=ate[0] {
             for y in de[1]..=ate[1] {
                 for z in de[2]..=ate[2] {
                     let Some(lista) = self.celulas.get(&[x, y, z]) else { continue };
                     for &i in lista {
                         let r = self.p[i];
-                        if (r[0] - q[0]).abs() <= TOL && (r[1] - q[1]).abs() <= TOL && (r[2] - q[2]).abs() <= TOL {
+                        if (r[0] - q[0]).abs() <= SOLDA && (r[1] - q[1]).abs() <= SOLDA && (r[2] - q[2]).abs() <= SOLDA {
                             return i;
                         }
                     }
@@ -121,7 +151,7 @@ pub fn campo(a: V3, b: V3, c: V3, cn: &[V3; 3], p: V3) -> V3 {
     ]
 }
 
-/// Lê uma malha triangular, soldando os vértices em `pontos`; faces sem área ou inválidas são ignoradas.
+/// Lê uma malha triangular, soldando os vértices em `pontos`; faces com pontos repetidos ou inválidas são ignoradas.
 pub fn ler_solido(pos: &[f64], nor: &[f64], idx: &[u32], pontos: &mut Pontos) -> Solido {
     let mut faces = Vec::new();
     let mut min = [f64::INFINITY; 3];
@@ -137,9 +167,6 @@ pub fn ler_solido(pos: &[f64], nor: &[f64], idx: &[u32], pontos: &mut Pontos) ->
             continue;
         }
         let (a, b, c) = (pontos.p[v[0]], pontos.p[v[1]], pontos.p[v[2]]);
-        if altura(a, b, c) <= TOL {
-            continue;
-        }
         let n = unitario(cross(sub(b, a), sub(c, a)), [0.0, 0.0, 1.0]);
         let cn = i.map(|k| {
             let le = |e: usize| nor.get(k * 3 + e).copied().unwrap_or(0.0);

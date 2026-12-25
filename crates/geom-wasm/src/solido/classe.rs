@@ -1,9 +1,8 @@
 //! Etapa 3: cada pedaço fica dentro, fora ou sobre o outro sólido.
 
-use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
-use super::base::{chave, cross, dot, norma, sub, Face, Pontos, Solido, TOL, V3};
+use super::base::{Conjunto, Mapa, chave, cross, dot, norma, sub, Face, Pontos, Solido, TOL, V3};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Classe {
@@ -49,18 +48,18 @@ fn sobre(pontos: &Pontos, g: &Face, p: V3) -> bool {
 }
 
 /// Classifica os pedaços de um sólido contra `outro`. Os que estão no plano de uma face do outro são testados um a um;
-/// o restante é agrupado por vizinhança sem atravessar cortes, e cada grupo é testado uma vez.
+/// o restante é agrupado por vizinhança sem atravessar arestas do encontro, e cada grupo é testado uma vez.
 pub fn classificar(
     pedacos: &mut [Pedaco],
     faces: &[Face],
     planas: &[Vec<usize>],
     outro: &Solido,
     pontos: &Pontos,
-    cortes: &HashSet<u64>,
+    tocados: &Conjunto<usize>,
 ) {
     let n = pedacos.len();
     let mut feito = vec![false; n];
-    let mut por_aresta: HashMap<u64, Vec<usize>> = HashMap::new();
+    let mut por_aresta: Mapa<u64, Vec<usize>> = Mapa::default();
     for i in 0..n {
         let v = pedacos[i].v;
         let origem = pedacos[i].face;
@@ -73,9 +72,9 @@ pub fn classificar(
             }
         }
         for k in 0..3 {
-            let c = chave(v[k], v[(k + 1) % 3]);
-            if !cortes.contains(&c) {
-                por_aresta.entry(c).or_default().push(i);
+            let (x, y) = (v[k], v[(k + 1) % 3]);
+            if !(tocados.contains(&x) && tocados.contains(&y)) {
+                por_aresta.entry(chave(x, y)).or_default().push(i);
             }
         }
     }
@@ -89,7 +88,12 @@ pub fn classificar(
         while g < grupo.len() {
             let v = pedacos[grupo[g]].v;
             for k in 0..3 {
-                for &j in por_aresta.get(&chave(v[k], v[(k + 1) % 3])).map(Vec::as_slice).unwrap_or(&[]) {
+                let vizinhos = por_aresta.get(&chave(v[k], v[(k + 1) % 3])).map(Vec::as_slice).unwrap_or(&[]);
+                // Aresta com mais de dois pedaços (dobra sem espessura) também não serve de ponte.
+                if vizinhos.len() != 2 {
+                    continue;
+                }
+                for &j in vizinhos {
                     if !feito[j] {
                         feito[j] = true;
                         grupo.push(j);

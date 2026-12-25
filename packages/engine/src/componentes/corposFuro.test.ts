@@ -80,7 +80,7 @@ function volumeRetirado(cs: CorpoResolvido[], grausDoRamal: number): number {
   return soma;
 }
 
-describe('subtrairMalha (BSP)', () => {
+describe('subtrairMalha', () => {
   it('cubo menos cubo interno que atravessa: volume exato', () => {
     const r = subtrairMalha(cubo(0, 0, 0, 1, 1, 1), cubo(0.25, 0.25, -1, 0.75, 0.75, 2));
     expect(volumeDaMalha(r)).toBeCloseTo(1 - 0.25, 9);

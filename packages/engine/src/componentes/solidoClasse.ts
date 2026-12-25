@@ -43,11 +43,11 @@ function sobre(pontos: Pontos, g: Face, p: V3): boolean {
 
 /**
  * Classifica os pedaços de um sólido (`[de, ate)`) contra `outro`. Os que estão no plano de uma face do outro são
- * testados um a um; o restante é agrupado por vizinhança sem atravessar cortes, e cada grupo é testado uma vez.
+ * testados um a um; o restante é agrupado por vizinhança sem atravessar arestas do encontro, e cada grupo é testado uma vez.
  */
 export function classificar(
   pedacos: Pedaco[], de: number, ate: number, faces: Face[], planas: number[][], outro: Solido,
-  pontos: Pontos, cortes: Set<number>,
+  pontos: Pontos, tocados: Set<number>,
 ): void {
   const feito: boolean[] = [];
   const porAresta = new Map<number, number[]>();
@@ -65,8 +65,8 @@ export function classificar(
     }
     if (feito[i]) continue;
     for (let k = 0; k < 3; k++) {
+      if (tocados.has(t.v[k]!) && tocados.has(t.v[(k + 1) % 3]!)) continue;
       const c = chave(t.v[k]!, t.v[(k + 1) % 3]!);
-      if (cortes.has(c)) continue;
       const lista = porAresta.get(c);
       if (lista) lista.push(i); else porAresta.set(c, [i]);
     }
@@ -78,7 +78,10 @@ export function classificar(
     for (let g = 0; g < grupo.length; g++) {
       const t = pedacos[grupo[g]!]!;
       for (let k = 0; k < 3; k++) {
-        for (const j of porAresta.get(chave(t.v[k]!, t.v[(k + 1) % 3]!)) ?? []) {
+        const vizinhos = porAresta.get(chave(t.v[k]!, t.v[(k + 1) % 3]!));
+        // Aresta com mais de dois pedaços (dobra sem espessura) também não serve de ponte.
+        if (vizinhos?.length !== 2) continue;
+        for (const j of vizinhos) {
           if (!feito[j]) { feito[j] = true; grupo.push(j); }
         }
       }

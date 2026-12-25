@@ -2,14 +2,15 @@
  * Subtração de sólidos A − B sobre malhas triangulares fechadas. Mesmo método de `crates/geom-wasm/src/solido/`:
  * soldar pontos → marcar encontros → retalhar faces → classificar → escolher → limpar.
  */
-import { Pontos, TOL, campo, chave, lerSolido, unitario } from './solidoBase.ts';
+import { Pontos, TOL, campo, lerSolido, unitario } from './solidoBase.ts';
 import type { Face, Solido, V3 } from './solidoBase.ts';
 import { DENTRO, FORA, SOBRE_OPOSTO, classificar } from './solidoClasse.ts';
 import type { Pedaco } from './solidoClasse.ts';
-import { fecharJuntas, melhorarForma, semAgulhas, semDuplas, unirPlanos } from './solidoLimpeza.ts';
+import { fecharJuntas, melhorarForma, sanear, semAgulhas, semDuplas, unirPlanos } from './solidoLimpeza.ts';
 import type { Tri } from './solidoLimpeza.ts';
 import { marcarEncontros } from './solidoPares.ts';
 import { retalhar } from './solidoRetalho.ts';
+import { tampar } from './solidoTampa.ts';
 
 export interface MalhaCrua {
   positions: number[];
@@ -59,22 +60,25 @@ export function subtrairSolidos(a: Entrada, b: Entrada): MalhaCrua {
   const pontos = new Pontos();
   const sa = lerSolido(a.positions, a.normals, a.indices, pontos);
   const sb = lerSolido(b.positions, b.normals, b.indices, pontos);
+  sanear(sa, pontos);
+  sanear(sb, pontos);
   if (!sa.faces.length || !sb.faces.length || separados(sa, sb)) return copiar(a);
   const faces: Face[] = [...sa.faces, ...sb.faces];
   const na = sa.faces.length;
   const marcas = marcarEncontros(faces, na, pontos);
 
   const pedacos: Pedaco[] = [];
-  const cortes = new Set<number>();
+  // Pontos por onde o encontro passa: aresta entre dois deles não serve de ponte na classificação.
+  const tocados = new Set<number>();
   let fimA = 0;
   for (let i = 0; i < faces.length; i++) {
     if (i === na) fimA = pedacos.length;
     const r = retalhar(faces, i, marcas, pontos);
     for (const v of r.tris) pedacos.push({ v, face: i, classe: FORA });
-    for (const [x, y] of r.cortes) cortes.add(chave(x, y));
+    for (const [x, y] of r.cortes) tocados.add(x).add(y);
   }
-  classificar(pedacos, 0, fimA, faces, marcas.planas, sb, pontos, cortes);
-  classificar(pedacos, fimA, pedacos.length, faces, marcas.planas, sa, pontos, cortes);
+  classificar(pedacos, 0, fimA, faces, marcas.planas, sb, pontos, tocados);
+  classificar(pedacos, fimA, pedacos.length, faces, marcas.planas, sa, pontos, tocados);
 
   const tris: Tri[] = [];
   let tirouDeA = false, deB = 0;
@@ -105,5 +109,7 @@ export function subtrairSolidos(a: Entrada, b: Entrada): MalhaCrua {
   semDuplas(tris);
   unirPlanos(tris, pontos);
   melhorarForma(tris, pontos);
+  semDuplas(tris);
+  tampar(tris, pontos);
   return escrever(tris, pontos);
 }

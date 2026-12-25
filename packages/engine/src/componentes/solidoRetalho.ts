@@ -3,6 +3,9 @@ import { TOL, chave, cross, dot, lerp, norma, sub } from './solidoBase.ts';
 import type { Face, Pontos, V3 } from './solidoBase.ts';
 import type { Marcas } from './solidoPares.ts';
 
+/** Flecha (m) dada às arestas da face só para as contas no plano. */
+const BOJO = 1e-10;
+
 type T3 = [number, number, number];
 type P2 = [number, number];
 
@@ -19,13 +22,6 @@ function qualidade(a: P2, b: P2, c: P2): number {
   const q = (x: P2, y: P2): number => (x[0] - y[0]) * (x[0] - y[0]) + (x[1] - y[1]) * (x[1] - y[1]);
   const m = Math.max(q(a, b), q(b, c), q(c, a));
   return m > 0 ? area2(a, b, c) / m : 0;
-}
-
-/** Altura do triângulo anti-horário em relação ao maior lado. */
-function folgaDe(a: P2, b: P2, c: P2): number {
-  const q = (x: P2, y: P2): number => (x[0] - y[0]) * (x[0] - y[0]) + (x[1] - y[1]) * (x[1] - y[1]);
-  const m = Math.max(q(a, b), q(b, c), q(c, a));
-  return m > 0 ? area2(a, b, c) / Math.sqrt(m) : 0;
 }
 
 /** Triângulo que contém a aresta orientada `a→b`: `[índice, vértice oposto]`, ou `null`. */
@@ -48,6 +44,22 @@ function dividir(tris: T3[], a: number, b: number, p: number): void {
   }
 }
 
+/** Cruzamento pelo sinal exato das áreas: é o que mantém a triangulação coerente mesmo com lascas. */
+function atravessa(xy: P2[], a: number, b: number, c: number, d: number): boolean {
+  if (a === c || a === d || b === c || b === d) return false;
+  const s1 = area2(xy[a]!, xy[b]!, xy[c]!), s2 = area2(xy[a]!, xy[b]!, xy[d]!);
+  const s3 = area2(xy[c]!, xy[d]!, xy[a]!), s4 = area2(xy[c]!, xy[d]!, xy[b]!);
+  return ((s1 > 0 && s2 < 0) || (s1 < 0 && s2 > 0)) && ((s3 > 0 && s4 < 0) || (s3 < 0 && s4 > 0));
+}
+
+/** A aresta `a→b` pode ser dividida em `p` sem virar nenhum triângulo? */
+function divisivel(tris: T3[], xy: P2[], a: number, b: number, p: number): boolean {
+  return [[a, b], [b, a]].every(([x, y]) => {
+    const v = vizinho(tris, x!, y!);
+    return !v || (area2(xy[x!]!, xy[p]!, xy[v[1]]!) > 0 && area2(xy[p]!, xy[y!]!, xy[v[1]]!) > 0);
+  });
+}
+
 function inserir(tris: T3[], xy: P2[], p: number): void {
   let melhor = -1, folga = -Infinity, aresta = 0;
   for (let i = 0; i < tris.length; i++) {
@@ -61,8 +73,9 @@ function inserir(tris: T3[], xy: P2[], p: number): void {
   }
   if (melhor < 0) return;
   const t = tris[melhor]!;
-  if (folga <= TOL) {
-    dividir(tris, t[aresta]!, t[(aresta + 1) % 3]!, p);
+  const a = t[aresta]!, b = t[(aresta + 1) % 3]!;
+  if (folga <= TOL && (folga <= 0 || divisivel(tris, xy, a, b, p))) {
+    dividir(tris, a, b, p);
     return;
   }
   tris[melhor] = [t[0], t[1], p];
@@ -76,25 +89,25 @@ function cruzam(xy: P2[], a: number, b: number, c: number, d: number): boolean {
   return ((s1 > TOL && s2 < -TOL) || (s1 < -TOL && s2 > TOL)) && ((s3 > TOL && s4 < -TOL) || (s3 < -TOL && s4 > TOL));
 }
 
-/** Troca a diagonal `a–b` por `c–d` se o quadrilátero for convexo. */
+/** Troca a diagonal `a–b` por `c–d` se o quadrilátero for estritamente convexo. */
 function trocar(tris: T3[], xy: P2[], a: number, b: number): [number, number] | null {
   const e = vizinho(tris, a, b), d = vizinho(tris, b, a);
   if (!e || !d) return null;
   const c = e[1], o = d[1];
-  if (!(folgaDe(xy[c]!, xy[a]!, xy[o]!) > TOL / 2 && folgaDe(xy[o]!, xy[b]!, xy[c]!) > TOL / 2)) return null;
+  if (!(area2(xy[c]!, xy[a]!, xy[o]!) > 0 && area2(xy[o]!, xy[b]!, xy[c]!) > 0)) return null;
   tris[e[0]] = [c, a, o];
   tris[d[0]] = [o, b, c];
   return [c, o];
 }
 
 /** Faz do segmento `a–b` uma aresta, trocando as diagonais que o atravessam. */
-function impor(tris: T3[], xy: P2[], a: number, b: number): void {
+function impor(tris: T3[], xy: P2[], a: number, b: number, fixas: Set<number>): void {
   if (vizinho(tris, a, b) || vizinho(tris, b, a)) return;
   const fila: [number, number][] = [];
   for (const t of tris) {
     for (let k = 0; k < 3; k++) {
       const u = t[k]!, w = t[(k + 1) % 3]!;
-      if (u < w && cruzam(xy, a, b, u, w)) fila.push([u, w]);
+      if (u < w && !fixas.has(chave(u, w)) && atravessa(xy, a, b, u, w)) fila.push([u, w]);
     }
   }
   let limite = 8 * (fila.length + 1) * (fila.length + 1);
@@ -102,7 +115,7 @@ function impor(tris: T3[], xy: P2[], a: number, b: number): void {
     const [u, w] = fila[i]!;
     const nova = trocar(tris, xy, u, w);
     if (!nova) fila.push([u, w]);
-    else if (cruzam(xy, a, b, nova[0], nova[1])) fila.push(nova);
+    else if (atravessa(xy, a, b, nova[0], nova[1])) fila.push(nova);
   }
 }
 
@@ -163,12 +176,20 @@ export function retalhar(faces: Face[], i: number, m: Marcas, pontos: Pontos): R
   for (let k = 0; k < 3; k++) {
     const a = pontos.p[f.v[k]!]!, d = sub(pontos.p[f.v[(k + 1) % 3]!]!, a);
     const ordem = bordas[k]!
-      .filter((id) => !local.has(id))
+      .filter((id) => !f.v.includes(id))
       .map((id) => ({ id, t: dot(sub(pontos.p[id]!, a), d) }))
       .sort((p, q) => p.t - q.t || p.id - q.id);
+    // No plano 2D o ponto vai para a aresta, um fio para fora: o contorno fica estritamente convexo.
+    const pa = xy[k]!, pb = xy[(k + 1) % 3]!;
+    const ex = pb[0] - pa[0], ey = pb[1] - pa[1];
+    const comp = Math.sqrt(ex * ex + ey * ey);
     let antes = k;
-    for (const { id } of ordem) {
-      const l = usar(id);
+    for (const { id, t } of ordem) {
+      // Num canto muito agudo o mesmo ponto pode cair em duas arestas: cada uma recebe a sua cópia.
+      const l = local.has(id) ? ids.push(id) - 1 : usar(id);
+      const s = t / (comp * comp);
+      const fio = BOJO * 4 * s * (1 - s) / comp;
+      xy[l] = [pa[0] + ex * s + ey * fio, pa[1] + ey * s - ex * fio];
       dividir(tris, antes, (k + 1) % 3, l);
       antes = l;
     }
@@ -218,10 +239,11 @@ export function retalhar(faces: Face[], i: number, m: Marcas, pontos: Pontos): R
     pedacos.push([antes, b]);
   }
   for (const [a, b] of pedacos) {
-    impor(tris, xy, a, b);
+    impor(tris, xy, a, b, fixas);
     fixas.add(chave(a, b));
     cortes.push([ids[a]!, ids[b]!]);
   }
   alisar(tris, xy, fixas);
-  return { tris: tris.map((t): T3 => [ids[t[0]]!, ids[t[1]]!, ids[t[2]]!]), cortes };
+  const saida = tris.map((t): T3 => [ids[t[0]]!, ids[t[1]]!, ids[t[2]]!]);
+  return { tris: saida.filter(([a, b, c]) => a !== b && b !== c && c !== a), cortes };
 }

@@ -1,9 +1,11 @@
 //! Etapa 2: divide uma face em triângulos que respeitam os pontos e segmentos marcados.
 
-use std::collections::{HashMap, HashSet};
 
-use super::base::{chave, cross, dot, lerp, norma, sub, Face, Pontos, TOL};
+use super::base::{Conjunto, Mapa, chave, cross, dot, lerp, norma, sub, Face, Pontos, TOL};
 use super::pares::Marcas;
+
+/// Flecha (m) dada às arestas da face só para as contas no plano.
+const BOJO: f64 = 1e-10;
 
 type T3 = [usize; 3];
 type P2 = [f64; 2];
@@ -37,16 +39,6 @@ fn qualidade(a: P2, b: P2, c: P2) -> f64 {
     }
 }
 
-/// Altura do triângulo anti-horário em relação ao maior lado.
-fn folga_de(a: P2, b: P2, c: P2) -> f64 {
-    let m = maior_lado2(a, b, c);
-    if m > 0.0 {
-        area2(a, b, c) / m.sqrt()
-    } else {
-        0.0
-    }
-}
-
 /// Triângulo que contém a aresta orientada `a→b`: `(índice, vértice oposto)`.
 fn vizinho(tris: &[T3], a: usize, b: usize) -> Option<(usize, usize)> {
     for (i, t) in tris.iter().enumerate() {
@@ -67,6 +59,23 @@ fn dividir(tris: &mut Vec<T3>, a: usize, b: usize, p: usize) {
             tris.push([p, y, o]);
         }
     }
+}
+
+/// Cruzamento pelo sinal exato das áreas: é o que mantém a triangulação coerente mesmo com lascas.
+fn atravessa(xy: &[P2], a: usize, b: usize, c: usize, d: usize) -> bool {
+    if a == c || a == d || b == c || b == d {
+        return false;
+    }
+    let (s1, s2) = (area2(xy[a], xy[b], xy[c]), area2(xy[a], xy[b], xy[d]));
+    let (s3, s4) = (area2(xy[c], xy[d], xy[a]), area2(xy[c], xy[d], xy[b]));
+    ((s1 > 0.0 && s2 < 0.0) || (s1 < 0.0 && s2 > 0.0)) && ((s3 > 0.0 && s4 < 0.0) || (s3 < 0.0 && s4 > 0.0))
+}
+
+/// A aresta `a→b` pode ser dividida em `p` sem virar nenhum triângulo?
+fn divisivel(tris: &[T3], xy: &[P2], a: usize, b: usize, p: usize) -> bool {
+    [(a, b), (b, a)].iter().all(|&(x, y)| {
+        vizinho(tris, x, y).is_none_or(|(_, o)| area2(xy[x], xy[p], xy[o]) > 0.0 && area2(xy[p], xy[y], xy[o]) > 0.0)
+    })
 }
 
 fn inserir(tris: &mut Vec<T3>, xy: &[P2], p: usize) {
@@ -91,8 +100,9 @@ fn inserir(tris: &mut Vec<T3>, xy: &[P2], p: usize) {
     }
     let Some(melhor) = melhor else { return };
     let t = tris[melhor];
-    if folga <= TOL {
-        dividir(tris, t[aresta], t[(aresta + 1) % 3], p);
+    let (a, b) = (t[aresta], t[(aresta + 1) % 3]);
+    if folga <= TOL && (folga <= 0.0 || divisivel(tris, xy, a, b, p)) {
+        dividir(tris, a, b, p);
         return;
     }
     tris[melhor] = [t[0], t[1], p];
@@ -109,11 +119,11 @@ fn cruzam(xy: &[P2], a: usize, b: usize, c: usize, d: usize) -> bool {
     ((s1 > TOL && s2 < -TOL) || (s1 < -TOL && s2 > TOL)) && ((s3 > TOL && s4 < -TOL) || (s3 < -TOL && s4 > TOL))
 }
 
-/// Troca a diagonal `a–b` por `c–d` se o quadrilátero for convexo.
+/// Troca a diagonal `a–b` por `c–d` se o quadrilátero for estritamente convexo.
 fn trocar(tris: &mut [T3], xy: &[P2], a: usize, b: usize) -> Option<(usize, usize)> {
     let (i, c) = vizinho(tris, a, b)?;
     let (j, o) = vizinho(tris, b, a)?;
-    if !(folga_de(xy[c], xy[a], xy[o]) > TOL / 2.0 && folga_de(xy[o], xy[b], xy[c]) > TOL / 2.0) {
+    if !(area2(xy[c], xy[a], xy[o]) > 0.0 && area2(xy[o], xy[b], xy[c]) > 0.0) {
         return None;
     }
     tris[i] = [c, a, o];
@@ -122,7 +132,7 @@ fn trocar(tris: &mut [T3], xy: &[P2], a: usize, b: usize) -> Option<(usize, usiz
 }
 
 /// Faz do segmento `a–b` uma aresta, trocando as diagonais que o atravessam.
-fn impor(tris: &mut [T3], xy: &[P2], a: usize, b: usize) {
+fn impor(tris: &mut [T3], xy: &[P2], a: usize, b: usize, fixas: &Conjunto<u64>) {
     if vizinho(tris, a, b).is_some() || vizinho(tris, b, a).is_some() {
         return;
     }
@@ -130,7 +140,7 @@ fn impor(tris: &mut [T3], xy: &[P2], a: usize, b: usize) {
     for t in tris.iter() {
         for k in 0..3 {
             let (u, w) = (t[k], t[(k + 1) % 3]);
-            if u < w && cruzam(xy, a, b, u, w) {
+            if u < w && !fixas.contains(&chave(u, w)) && atravessa(xy, a, b, u, w) {
                 fila.push((u, w));
             }
         }
@@ -141,7 +151,7 @@ fn impor(tris: &mut [T3], xy: &[P2], a: usize, b: usize) {
         let (u, w) = fila[i];
         match trocar(tris, xy, u, w) {
             None => fila.push((u, w)),
-            Some(nova) if cruzam(xy, a, b, nova.0, nova.1) => fila.push(nova),
+            Some(nova) if atravessa(xy, a, b, nova.0, nova.1) => fila.push(nova),
             Some(_) => {}
         }
         i += 1;
@@ -150,7 +160,7 @@ fn impor(tris: &mut [T3], xy: &[P2], a: usize, b: usize) {
 }
 
 /// Melhora a forma dos triângulos sem tocar nos segmentos fixos.
-fn alisar(tris: &mut [T3], xy: &[P2], fixas: &HashSet<u64>) {
+fn alisar(tris: &mut [T3], xy: &[P2], fixas: &Conjunto<u64>) {
     for _ in 0..8 {
         let mut mudou = false;
         for i in 0..tris.len() {
@@ -187,7 +197,7 @@ struct Local {
     w: [f64; 3],
     ids: Vec<usize>,
     xy: Vec<P2>,
-    de: HashMap<usize, usize>,
+    de: Mapa<usize, usize>,
 }
 
 impl Local {
@@ -195,12 +205,17 @@ impl Local {
         if let Some(&l) = self.de.get(&id) {
             return l;
         }
-        let l = self.ids.len();
+        let l = self.copiar(pontos, id);
+        self.de.insert(id, l);
+        l
+    }
+
+    /// Novo vértice local do ponto, mesmo que ele já tenha outro.
+    fn copiar(&mut self, pontos: &Pontos, id: usize) -> usize {
         let d = sub(pontos.p[id], self.origem);
         self.ids.push(id);
         self.xy.push([dot(d, self.u), dot(d, self.w)]);
-        self.de.insert(id, l);
-        l
+        self.ids.len() - 1
     }
 
     fn incluir(&mut self, pontos: &Pontos, interiores: &mut Vec<usize>, id: usize) -> usize {
@@ -225,7 +240,7 @@ pub fn retalhar(faces: &[Face], i: usize, m: &Marcas, pontos: &mut Pontos) -> Re
     let e = sub(pontos.p[f.v[1]], origem);
     let le = norma(e);
     let u = [e[0] / le, e[1] / le, e[2] / le];
-    let mut loc = Local { origem, u, w: cross(f.n, u), ids: Vec::new(), xy: Vec::new(), de: HashMap::new() };
+    let mut loc = Local { origem, u, w: cross(f.n, u), ids: Vec::new(), xy: Vec::new(), de: Mapa::default() };
     for &v in &f.v {
         loc.usar(pontos, v);
     }
@@ -236,13 +251,21 @@ pub fn retalhar(faces: &[Face], i: usize, m: &Marcas, pontos: &mut Pontos) -> Re
         let d = sub(pontos.p[f.v[(k + 1) % 3]], a);
         let mut ordem: Vec<(usize, f64)> = bordas[k]
             .iter()
-            .filter(|id| !loc.de.contains_key(id))
+            .filter(|id| !f.v.contains(id))
             .map(|&id| (id, dot(sub(pontos.p[id], a), d)))
             .collect();
         ordem.sort_by(|p, q| p.1.total_cmp(&q.1).then(p.0.cmp(&q.0)));
+        // No plano 2D o ponto vai para a aresta, um fio para fora: o contorno fica estritamente convexo.
+        let (pa, pb) = (loc.xy[k], loc.xy[(k + 1) % 3]);
+        let (ex, ey) = (pb[0] - pa[0], pb[1] - pa[1]);
+        let comp = (ex * ex + ey * ey).sqrt();
         let mut antes = k;
-        for (id, _) in ordem {
-            let l = loc.usar(pontos, id);
+        for (id, t) in ordem {
+            // Num canto muito agudo o mesmo ponto pode cair em duas arestas: cada uma recebe a sua cópia.
+            let l = if loc.de.contains_key(&id) { loc.copiar(pontos, id) } else { loc.usar(pontos, id) };
+            let s = t / (comp * comp);
+            let fio = BOJO * 4.0 * s * (1.0 - s) / comp;
+            loc.xy[l] = [pa[0] + ex * s + ey * fio, pa[1] + ey * s - ex * fio];
             dividir(&mut tris, antes, (k + 1) % 3, l);
             antes = l;
         }
@@ -308,13 +331,14 @@ pub fn retalhar(faces: &[Face], i: usize, m: &Marcas, pontos: &mut Pontos) -> Re
         }
         pedacos.push((antes, b));
     }
-    let mut fixas = HashSet::new();
+    let mut fixas = Conjunto::default();
     let mut cortes = Vec::new();
     for (a, b) in pedacos {
-        impor(&mut tris, &loc.xy, a, b);
+        impor(&mut tris, &loc.xy, a, b, &fixas);
         fixas.insert(chave(a, b));
         cortes.push((loc.ids[a], loc.ids[b]));
     }
     alisar(&mut tris, &loc.xy, &fixas);
-    Retalho { tris: tris.iter().map(|t| t.map(|l| loc.ids[l])).collect(), cortes }
+    let tris = tris.iter().map(|t| t.map(|l| loc.ids[l])).filter(|&[a, b, c]| a != b && b != c && c != a).collect();
+    Retalho { tris, cortes }
 }

@@ -1,8 +1,7 @@
 //! Etapa 1: pares de faces próximas e os pontos/segmentos onde elas se encontram.
 
-use std::collections::HashMap;
 
-use super::base::{chave, cross, dot, lerp, norma, sub, unitario, Face, Pontos, TOL};
+use super::base::{Mapa, chave, cross, dot, lerp, norma, sub, unitario, Face, Pontos, TOL};
 
 pub struct Marcas {
     /// Pontos no interior de cada face.
@@ -12,7 +11,7 @@ pub struct Marcas {
     /// Faces do outro sólido no mesmo plano de cada face.
     pub planas: Vec<Vec<usize>>,
     /// Pontos sobre cada aresta (comuns às faces vizinhas).
-    pub arestas: HashMap<u64, Vec<usize>>,
+    pub arestas: Mapa<u64, Vec<usize>>,
     pub houve: bool,
 }
 
@@ -108,7 +107,7 @@ fn registrar(m: &mut Marcas, faces: &[Face], pontos: &Pontos, i: usize, id: usiz
         let a = pontos.p[u];
         let e = sub(pontos.p[w], a);
         let t = dot(sub(p, a), e) / dot(e, e);
-        if t <= 0.0 || t >= 1.0 || norma(sub(p, lerp(a, pontos.p[w], t))) > 2.0 * TOL {
+        if t <= 0.0 || t >= 1.0 || norma(sub(p, lerp(a, pontos.p[w], t))) > TOL {
             continue;
         }
         let lista = m.arestas.entry(chave(u, w)).or_default();
@@ -275,7 +274,7 @@ pub fn marcar_encontros(faces: &[Face], na: usize, pontos: &mut Pontos) -> Marca
         dentro: vec![Vec::new(); n],
         segmentos: vec![Vec::new(); n],
         planas: vec![Vec::new(); n],
-        arestas: HashMap::new(),
+        arestas: Mapa::default(),
         houve: false,
     };
     for (i, j) in pares_proximos(faces, na, pontos) {
