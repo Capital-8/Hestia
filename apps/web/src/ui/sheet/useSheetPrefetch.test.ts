@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject, makeLevel, type Project } from '@hestia/model';
-import { draggableViews, PREFETCH_MAX_VIEWS } from './useSheetPrefetch.ts';
+import { deveExecutarPrefetch, draggableViews, PREFETCH_MAX_VIEWS } from './useSheetPrefetch.ts';
 
 describe('vistas preparadas durante a prancha parada', () => {
   it('lista a planta de cada nível e cada corte/elevação, nessa ordem', () => {
@@ -23,5 +23,13 @@ describe('vistas preparadas durante a prancha parada', () => {
     p.levels = Array.from({ length: 40 }, (_, i) => makeLevel({ id: `lv_${i}`, name: `${i}`, elevation: i * 3 }));
     expect(draggableViews(p)).toHaveLength(PREFETCH_MAX_VIEWS);
     expect(PREFETCH_MAX_VIEWS).toBe(32);
+  });
+
+  it('nao executa prefetch quando a prancha esta oculta (ativo = false) ou sem prancha', () => {
+    const p: Project = createEmptyProject();
+    const sheet = { id: 'sh_1', name: 'A-201', size: 'A1' as const, orientation: 'landscape' as const, viewports: [] };
+    expect(deveExecutarPrefetch(p, sheet, false)).toBe(false);
+    expect(deveExecutarPrefetch(p, null, true)).toBe(false);
+    expect(deveExecutarPrefetch(p, sheet, true)).toBe(true);
   });
 });

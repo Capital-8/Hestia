@@ -1811,7 +1811,7 @@ export class Editor {
     sheetCacheStats.clear();
     sectionFrame.reset();
     limparCacheVista3d(liberarCenaVetorial);
-    this.fluxo.resolucao.clienteResolucao.reiniciarWorker();
+    this.fluxo.resolucao.clienteResolucao.limparCachesWorker();
     const iniciais = this.fluxo.abrir(p, this.store.version);
     if (restaurado) for (const [id, valor] of restaurado.semeados) this.fluxo.resolucao.semear(id, valor);
     // Aquece o nível ativo. Se o wasm ainda não chegou, o `KernelPendente` é esperado: a vista mostra "calculando…"

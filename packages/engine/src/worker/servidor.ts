@@ -1,9 +1,17 @@
 import { baixarAssetDoWasm, KernelV1Pendente } from '@hestia/geom';
 import type { Id, Project } from '@hestia/model';
+import { limparCachesDeConteudo } from '../cachesDeConteudo.ts';
+import { limparCacheCorposPlaca } from '../componentes/placaCorpos.ts';
+import { limparCacheCsgCorpos } from '../componentes/corposMalha.ts';
+import { limparCacheMalhasMundo } from '../componentes/instancia.ts';
+import { limparCacheCorteCorpos } from '../componentes/cortarCorpos.ts';
 import { MemoriaPatch } from '../fluxoPatch.ts';
+import { esvaziarCacheDeJuncao } from '../junctionLevel.ts';
 import { aguardarKernel, diagnosticoLocalDoDespacho, iniciarDespachoKernel, KernelPendente } from '../kernelDespacho.ts';
+import { limparCacheSecaoElementos } from '../sectionCacheElemento.ts';
+import { limparSecoesIncrementais } from '../sectionIncremental.ts';
 import { executarResolucao } from './executor.ts';
-import { colherBuffers, chaveDoPedido, ehCancelamento, ERRO_PROJETO_AUSENTE, type MensagemResolucao, type PedidoResolucao, type RespostaResolucao, type TipoResolucao } from './protocolo.ts';
+import { colherBuffers, chaveDoPedido, ehCancelamento, ehLimpeza, ERRO_PROJETO_AUSENTE, type MensagemResolucao, type PedidoResolucao, type RespostaResolucao, type TipoResolucao } from './protocolo.ts';
 
 /** Parte do escopo do worker que o servidor usa (`self` em um Worker dedicado). */
 export interface EscopoServidor {
@@ -21,9 +29,21 @@ export interface ContextoPedido {
 export type Executor = (tipo: TipoResolucao, projeto: Project, nivel: Id, contexto: ContextoPedido) => unknown;
 
 /** Executor padrão, com a memória dos últimos resultados de nível deste servidor (base dos patches de diferença). */
-function criarExecutorPadrao(): Executor {
+function criarExecutorPadrao(): { executor: Executor; limpar: () => void } {
   const memoria = new MemoriaPatch();
-  return (tipo, projeto, nivel, contexto) => executarResolucao(tipo, projeto, nivel, undefined, { ...contexto, memoria });
+  const limpar = (): void => {
+    memoria.clear();
+    limparCachesDeConteudo();
+    esvaziarCacheDeJuncao();
+    limparCacheSecaoElementos();
+    limparCacheCorposPlaca();
+    limparCacheMalhasMundo();
+    limparSecoesIncrementais();
+    limparCacheCorteCorpos();
+    limparCacheCsgCorpos();
+  };
+  const executor: Executor = (tipo, projeto, nivel, contexto) => executarResolucao(tipo, projeto, nivel, undefined, { ...contexto, memoria });
+  return { executor, limpar };
 }
 
 /** Pedido na fila: o projeto já está resolvido (o da mensagem ou o último recebido por inteiro). */
@@ -40,7 +60,9 @@ const textoDoErro = (e: unknown): string => (e instanceof Error ? e.message : St
  * os da mesma chave (tipo + nível) que ainda estão na fila saem: só o mais recente interessa.
  * Devolve a função que desinstala o servidor.
  */
-export function instalarServidor(escopo: EscopoServidor, executor: Executor = criarExecutorPadrao()): () => void {
+export function instalarServidor(escopo: EscopoServidor, executor?: Executor): () => void {
+  const padrao = executor ? null : criarExecutorPadrao();
+  const exec = executor ?? padrao!.executor;
   const fila: PedidoNaFila[] = [];
   let agendado = false;
   /** Último projeto recebido por inteiro: os pedidos que omitem a `estrutura` (mesma versão) usam este. */
@@ -50,7 +72,7 @@ export function instalarServidor(escopo: EscopoServidor, executor: Executor = cr
     const { id } = pedido;
     try {
       const ini = agora();
-      const resultado = executor(pedido.tipo, pedido.projeto.estrutura, pedido.nivel, { versao: pedido.projeto.versao, base: pedido.base ?? null });
+      const resultado = exec(pedido.tipo, pedido.projeto.estrutura, pedido.nivel, { versao: pedido.projeto.versao, base: pedido.base ?? null });
       const resposta: RespostaResolucao = { id, resultado, erro: null };
       if (pedido.medir) resposta.tw = [pedido.recebidoEm ?? ini, ini, agora()];
       const diag = diagnosticoLocalDoDespacho();
@@ -82,6 +104,12 @@ export function instalarServidor(escopo: EscopoServidor, executor: Executor = cr
 
   escopo.onmessage = (evento) => {
     const mensagem = evento.data as MensagemResolucao;
+    if (ehLimpeza(mensagem)) {
+      fila.length = 0;
+      ultimo = null;
+      padrao?.limpar();
+      return;
+    }
     if (ehCancelamento(mensagem)) {
       const i = fila.findIndex((p) => p.id === mensagem.id);
       if (i >= 0) fila.splice(i, 1);

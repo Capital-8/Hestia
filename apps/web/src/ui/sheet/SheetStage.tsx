@@ -80,7 +80,7 @@ export function SheetStage({ sheetId, ativo = true }: { sheetId: string; ativo?:
   const move = useSheetMove({ sheet: sheet ?? null, sheetId, drawList: list, zoom: camera.zoom, selection: sel, setSelection: setSel });
   const getSnapLines = useSheetSnapLines(sheet ?? null, list);
 
-  useSheetPrefetch(p, sheet ?? null);
+  useSheetPrefetch(p, sheet ?? null, ativo);
   const drop = useSheetDrop({
     sheetId,
     sheet: sheet ?? null,

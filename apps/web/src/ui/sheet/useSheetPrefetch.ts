@@ -28,9 +28,14 @@ export function draggableViews(p: Project): SheetViewSource[] {
  * Navegador na escala em que ela entraria na folha. Soltar uma vista vira acerto de cache, inclusive a primeira.
  * Recomeça quando o modelo muda (o cache é validado pela versão do modelo) e para ao fechar a prancha.
  */
-export function useSheetPrefetch(project: Project, sheet: Sheet | null): void {
+/** Guarda pura: só prepara vistas na thread principal quando a prancha está ativa e o projeto não é grande demais. */
+export function deveExecutarPrefetch(project: Project, sheet: Sheet | null, ativo: boolean): boolean {
+  return ativo && sheet !== null && Object.keys(project.elements).length <= 4000;
+}
+
+export function useSheetPrefetch(project: Project, sheet: Sheet | null, ativo = true): void {
   useEffect(() => {
-    if (!sheet || Object.keys(project.elements).length > 4000) return;
+    if (!sheet || !deveExecutarPrefetch(project, sheet, ativo)) return;
     let alive = true;
     let timer = 0;
     let last = performance.now();
@@ -70,5 +75,5 @@ export function useSheetPrefetch(project: Project, sheet: Sheet | null): void {
       window.removeEventListener('wheel', touch, true);
       window.removeEventListener('keydown', touch, true);
     };
-  }, [project, sheet]);
+  }, [project, sheet, ativo]);
 }

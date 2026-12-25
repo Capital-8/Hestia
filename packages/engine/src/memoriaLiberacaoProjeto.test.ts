@@ -10,6 +10,7 @@ import { calcularCorteDaVista, limparSecoesIncrementais, tamanhoCacheSecoesIncre
 import { limparCachesDeConteudo } from './cachesDeConteudo.ts';
 import { limparCacheSecaoElementos } from './sectionCacheElemento.ts';
 import { ClienteResolucao, type WorkerLike } from './worker/cliente.ts';
+import { instalarServidor, type EscopoServidor } from './worker/servidor.ts';
 
 function projetoComNivel(levelId: string, viewId: string): Project {
   const p = createEmptyProject('pt');
@@ -93,5 +94,63 @@ describe('memoria e liberacao de projeto no motor', () => {
     expect(criados).toBe(2);
     cli.encerrar();
     expect(terminados).toBe(2);
+  });
+
+  it('ClienteResolucao.limparCachesWorker envia limpar e mantem o worker vivo sem perder aquecimento Wasm', async () => {
+    const mensagens: unknown[] = [];
+    let criados = 0;
+    let terminados = 0;
+    const criarWorker = (): WorkerLike => {
+      criados++;
+      const w: WorkerLike = {
+        onmessage: null,
+        onerror: null,
+        postMessage: (msg: unknown) => {
+          mensagens.push(msg);
+          const id = (msg as { id?: number; tipo?: string }).id;
+          const tipo = (msg as { tipo?: string }).tipo;
+          if (tipo === 'cancelar' || tipo === 'limpar' || id === undefined) return;
+          setTimeout(() => w.onmessage?.({ data: { id, resultado: { ok: true }, erro: null } }), 0);
+        },
+        terminate: () => { terminados++; },
+      };
+      return w;
+    };
+    const cli = new ClienteResolucao({ usarWorker: true, criarWorker });
+    const p = projetoComNivel('lv_l', 'sec_l');
+    await cli.resolver('nivel', 'lv_l', p, 1);
+    cli.limparCachesWorker();
+    expect(terminados).toBe(0);
+    expect(criados).toBe(1);
+    expect(mensagens.some((m) => (m as { tipo?: string }).tipo === 'limpar')).toBe(true);
+    // Próximo pedido da mesma versão reenvia estrutura completa (enviado foi zerado) e reutiliza o mesmo worker.
+    await cli.resolver('nivel', 'lv_l', p, 1);
+    expect(criados).toBe(1);
+    const ultimo = mensagens[mensagens.length - 1] as { projeto?: { estrutura?: Project } };
+    expect(ultimo.projeto?.estrutura).toBe(p);
+    cli.encerrar();
+  });
+
+  it('instalarServidor limpa caches e projeto anterior ao receber mensagem limpar', async () => {
+    const respostas: unknown[] = [];
+    const escopo: EscopoServidor = {
+      onmessage: null,
+      postMessage: (m) => { respostas.push(m); },
+    };
+    const desinstalar = instalarServidor(escopo);
+    try {
+      const p = projetoComNivel('lv_srv', 'sec_srv');
+      escopo.onmessage?.({ data: { id: 1, tipo: 'corte', nivel: 'sec_srv', projeto: { versao: 1, estrutura: p } } });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(tamanhoCacheSecoesIncrementais()).toBeGreaterThan(0);
+
+      escopo.onmessage?.({ data: { tipo: 'limpar' } });
+      expect(tamanhoCacheSecoesIncrementais()).toBe(0);
+      // Pedido seguinte sem estrutura deve acusar projeto-ausente porque `ultimo` foi zerado.
+      escopo.onmessage?.({ data: { id: 2, tipo: 'corte', nivel: 'sec_srv', projeto: { versao: 1 } } });
+      expect(respostas.some((r) => (r as { id?: number; erro?: string }).id === 2 && (r as { erro?: string }).erro === 'projeto-ausente')).toBe(true);
+    } finally {
+      desinstalar();
+    }
   });
 });

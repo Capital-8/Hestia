@@ -140,6 +140,23 @@ export class ClienteResolucao {
     }
   }
 
+  /**
+   * Esvazia os caches e a referência ao projeto anterior no worker, mantendo a thread e o Wasm compilado vivos
+   * (evita recompilar o módulo Wasm a cada troca/recarga de projeto).
+   */
+  limparCachesWorker(): void {
+    this.cancelarTodos();
+    this.enviado = null;
+    this.memoriaLocal.clear();
+    if (!this.worker) return;
+    const mensagem: MensagemResolucao = { tipo: 'limpar' };
+    try {
+      this.worker.postMessage(mensagem);
+    } catch {
+      // Se o envio falhar, o próximo pedido completo substituirá o estado.
+    }
+  }
+
   /** Desliga o worker atual para liberar memória Wasm/JS e permite recriação limpa sob demanda no próximo pedido. */
   reiniciarWorker(): void {
     this.cancelarTodos();
