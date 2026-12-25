@@ -173,6 +173,8 @@ export { contextoDaVista } from './plan/viewContext.ts';
 export { planViewVisivel } from './plan/planContext.ts';
 export { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho, type TonsDaDisciplinaNoDesenho } from './plan/disciplinaNoDesenho.ts';
 export { planViewOf, hiddenSelectionOps, limparCachePlanView, estatisticasPlanView, zerarEstatisticasPlanView, type PlanView } from './plan/view.ts';
+export { limparVersoesPlanta } from './plan/versoesPlanta.ts';
+export { liberarTexturasDeMoveis } from './model3d/furnitureTexturas.ts';
 export { revisionCloudOps, spotAnnotationOps } from './plan/extraAnnotations.ts';
 export { openingPlanWorldPaths, openingPlanDetail, openingDetailByZoom, type OpeningPlanWorldPath, type OpeningSymbolDetail, type OpeningSymbolOptions } from './plan/symbols.ts';
 // Gráficos da vista (decisão 0015): estilo resolvido por nível, com o zoom corrente, e o padrão de uma categoria.

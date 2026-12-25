@@ -364,7 +364,7 @@ export function sheetPlacement(widthMm: number, heightMm: number, width: number,
 const papelX = (p: SheetPlacement, mm: number): number => p.left + mm * p.scale;
 const papelY = (p: SheetPlacement, mm: number): number => p.bottom - mm * p.scale;
 
-const imagens = new Map<string, HTMLImageElement>();
+const imagens = new Map<string, HTMLImageElement>(); const IMAGENS_MAX = 64;
 
 /** Imagem da prancha (logotipo, imagem livre): desenha se já carregou; a primeira vez só dispara o carregamento. */
 function desenharImagem(ctx: CanvasRenderingContext2D, im: SheetImage, p: SheetPlacement): void {
@@ -372,7 +372,7 @@ function desenharImagem(ctx: CanvasRenderingContext2D, im: SheetImage, p: SheetP
   if (!el && typeof Image !== 'undefined') {
     el = new Image();
     el.src = im.src;
-    imagens.set(im.src, el);
+    if (imagens.size >= IMAGENS_MAX) imagens.delete(imagens.keys().next().value!); imagens.set(im.src, el);
   }
   if (!el || !el.complete || el.naturalWidth === 0) return;
   ctx.drawImage(el, papelX(p, im.at.x), papelY(p, im.at.y + im.h), im.w * p.scale, im.h * p.scale);

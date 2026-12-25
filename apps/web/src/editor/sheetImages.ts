@@ -15,11 +15,22 @@ export interface DecodedImage {
 }
 
 const decoded = new Map<string, DecodedImage>();
+const DECODED_MAX = 32;
+
+function guardarDecodificada(src: string, img: DecodedImage): void {
+  if (decoded.has(src)) {
+    decoded.delete(src);
+  } else if (decoded.size >= DECODED_MAX) {
+    const primeira = decoded.keys().next().value;
+    if (primeira !== undefined) decoded.delete(primeira);
+  }
+  decoded.set(src, img);
+}
 /** Maior lado, em pixels, de uma imagem no PDF (mantém o arquivo leve). */
 export const PDF_IMAGE_MAX_PX = 1024;
 
 /** Registra uma imagem já decodificada (usado pelo preparo e pelos testes). */
-export const registerDecodedImage = (src: string, img: DecodedImage): void => void decoded.set(src, img);
+export const registerDecodedImage = (src: string, img: DecodedImage): void => guardarDecodificada(src, img);
 export const clearDecodedImages = (): void => decoded.clear();
 
 /** Todas as imagens que as pranchas do projeto desenham (logotipos de carimbo e imagens livres). */
@@ -64,7 +75,7 @@ export async function prepareSheetImages(p: Project, decode: (src: string) => Pr
   for (const src of sheetImageSources(p)) {
     if (decoded.has(src)) continue;
     try {
-      decoded.set(src, await decode(src));
+      guardarDecodificada(src, await decode(src));
     } catch {
       // Imagem ilegível: fica de fora do PDF.
     }

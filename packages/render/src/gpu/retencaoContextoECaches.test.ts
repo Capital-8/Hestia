@@ -21,6 +21,10 @@ import { Materiais3D } from '../model3d/materiais3d.ts';
 import { descartarTexturasMobiliario, obterTexturasAcabamento } from '../model3d/texturasMobiliario.ts';
 import { SectionFrame } from '../section/frame.ts';
 import { LIGHT } from '../plan/types.ts';
+import { PlanScene } from '../plan/gpuPlan.ts';
+import { hatchTexture } from '../plan/hatchTexture.ts';
+import { versoesDaPlanta } from '../plan/versoesPlanta.ts';
+import { limparCachePlanView } from '../plan/view.ts';
 import { view3dOf } from '@hestia/model';
 import type { SectionResult } from '@hestia/engine';
 
@@ -168,6 +172,71 @@ describe('retencao de contexto WebGL e limites por bytes nos caches', () => {
     const listenersGlobal = (globalTex.map as unknown as { _listeners?: { dispose?: unknown[] } })._listeners?.dispose?.length ?? 0;
     expect(listenersGlobal).toBe(0);
     descartarTexturasMobiliario();
+  });
+
+  it('hatchTexture guarda so dados no modulo e PlanScene e dona da textura, uma por padrao, descartada no dispose', () => {
+    const dados = hatchTexture('gravel');
+    expect('textura' in dados).toBe(false);
+    expect(dados.data).toBeInstanceOf(Float32Array);
+    expect(hatchTexture('gravel')).toBe(dados);
+    const quad = [[{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 0, y: 3 }]];
+    const dl = {
+      background: '#ffffff',
+      fills: [
+        { polygons: [quad], color: '#cccccc', alpha: 1, hatch: { kind: 'gravel' as const, color: '#333333' } },
+        { polygons: [quad], color: '#dddddd', alpha: 1, hatch: { kind: 'gravel' as const, color: '#444444' } },
+      ],
+      strokes: [],
+      labels: [],
+    };
+    const vp = { cx: 0, cy: 0, zoom: 10, width: 400, height: 300 };
+    const vistas = new Set<object>();
+    const descartadas: number[] = [];
+    let vivas = 0;
+    for (let i = 0; i < 5; i++) {
+      const cena = new PlanScene();
+      cena.setDrawList(dl, vp);
+      const texturas = (cena.scene.children as { children?: unknown[] }[])
+        .flatMap((g) => (g.children ?? []) as { material?: { uniforms?: { uFam?: { value?: unknown } } } }[])
+        .map((m) => m.material?.uniforms?.uFam?.value)
+        .filter((t): t is { addEventListener: (tipo: string, fn: () => void) => void } => t !== undefined && t !== null && typeof (t as { addEventListener?: unknown }).addEventListener === 'function');
+      expect(texturas.length, `ciclo ${i}`).toBeGreaterThan(0);
+      // Duas cores do mesmo padrão: um único material por cor, mas a MESMA textura do padrão dentro da cena.
+      for (const t of texturas) expect(t).toBe(texturas[0]);
+      expect(vistas.has(texturas[0]!)).toBe(false);
+      vistas.add(texturas[0]!);
+      vivas += 1;
+      texturas[0]!.addEventListener('dispose', () => {
+        vivas -= 1;
+        descartadas.push(i);
+      });
+      cena.dispose();
+      expect(vivas, `renderer antigo retido no ciclo ${i}`).toBe(0);
+    }
+    expect(descartadas).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('limparCachePlanView solta o ultimo projeto das versoes sem mudar o contrato nem repetir o contador', () => {
+    limparCachePlanView();
+    const p1 = createEmptyProject('pt');
+    const levelId = p1.levels[0]!.id;
+    const v1 = versoesDaPlanta(p1);
+    const r1 = { id: 'r_1', kind: 'railing' as const, levelId } as unknown as (typeof p1.elements)[string];
+    const p2: Project = { ...p1, elements: { ...p1.elements, r_1: r1 } };
+    const v2 = versoesDaPlanta(p2);
+    expect(v2.resto).toBe(v1.resto);
+    expect(v2.global).toBe(v1.global);
+    expect(v2.massa).toBe(v1.massa);
+    const doNivel = v2.porNivel.get(levelId)!;
+    expect(doNivel).toBeGreaterThan(Math.max(v1.resto, v1.global, v1.massa));
+    const maxAntes = Math.max(v1.resto, v1.global, v1.massa, doNivel);
+    limparCachePlanView();
+    const depois = versoesDaPlanta(p2);
+    expect(depois).not.toBe(v2);
+    expect(depois.resto).toBeGreaterThan(maxAntes);
+    expect(depois.global).toBeGreaterThan(depois.resto);
+    expect(depois.massa).toBeGreaterThan(depois.global);
+    limparCachePlanView();
   });
 
   it('SectionFrame descarta versoes obsoletas do mesmo sectionId quando o Project muda', () => {

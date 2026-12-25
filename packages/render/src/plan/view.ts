@@ -1,4 +1,4 @@
-import { mesmoSemGuardaCorpo } from './versoesPlanta.ts';
+import { limparVersoesPlanta, mesmoSemGuardaCorpo } from './versoesPlanta.ts';
 import { difference, union, type MultiPolygon } from '@hestia/geom';
 import {
   applyPartialStructure,
@@ -231,6 +231,7 @@ function projetoDaVista(p: Project): Project {
 export function limparCachePlanView(): void {
   projetoCanonico = null;
   memoPorAssinatura.clear();
+  limparVersoesPlanta();
 }
 
 /**
