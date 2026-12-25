@@ -3,6 +3,7 @@
  * sai pela equivalente permitida (camadas, dispositivo na caixa, lote, linhas e cores). Os nomes em `escopo-fora.json`
  * são os da regra de escopo.
  */
+import { ifcGuid } from '../../packages/io/src/ifc/ifcGuid.ts';
 import { readFileSync } from 'node:fs';
 import { definirGerenciadorDaCortina, definirGerenciadorDaMassa, definirGerenciadorDoGuardaCorpo, definirGerenciadorDoTerreno } from '@hestia/engine';
 import { GerenciadorKernelV2 } from '@hestia/geom';
@@ -103,13 +104,19 @@ describe.each(PROJETOS)('escopo do IFC: %s', (_nome, criar) => {
     expect(semEstilo).toEqual([]);
   });
 
-  it('dispositivo em caixa sai aninhado nela e continua na estrutura espacial', () => {
+  it('dispositivo em caixa sai agregado a ela, sem contenção própria e com a colocação relativa à da caixa', () => {
     const esperados = Object.values(p.elements).filter((e) => isComponent(e) && e.caixaId !== undefined && p.elements[e.caixaId] !== undefined).length;
-    const ninhos = de('IFCRELNESTS').filter(([, e]) => ents.get(refs(e.args)[1]!)?.tipo !== 'IFCDISTRIBUTIONPORT');
-    const aninhados = ninhos.flatMap(([, e]) => refs(e.args).slice(1));
-    expect(aninhados).toHaveLength(esperados);
+    const caixas = new Set(Object.values(p.elements).flatMap((e) => (isComponent(e) && e.caixaId !== undefined ? [ifcGuid(`component:${e.caixaId}`)] : [])));
+    const relacoes = de('IFCRELAGGREGATES').filter(([, e]) => caixas.has(ents.get(refs(e.args)[0]!)!.args.slice(1, 23)));
+    const agregados = relacoes.flatMap(([, e]) => refs(e.args).slice(1));
+    expect(agregados).toHaveLength(esperados);
     const contidos = new Set(de('IFCRELCONTAINEDINSPATIALSTRUCTURE').flatMap(([, e]) => refs(e.args).slice(0, -1)));
-    expect(aninhados.filter((id) => !contidos.has(id))).toEqual([]);
+    expect(agregados.filter((id) => contidos.has(id))).toEqual([]);
+    const colocacao = (id: number): number => refs(ents.get(id)!.args).find((r) => ents.get(r)!.tipo === 'IFCLOCALPLACEMENT')!;
+    for (const [, e] of relacoes) {
+      const [caixa, ...dispositivos] = refs(e.args);
+      for (const d of dispositivos) expect(refs(ents.get(colocacao(d))!.args)[0]).toBe(colocacao(caixa!));
+    }
   });
 });
 

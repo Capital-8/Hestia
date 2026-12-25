@@ -47,6 +47,16 @@ function contidosNoPavimento(storeyId: number): number[] {
 
 const tiposContidos = (storeyId: number, tipo: string): number[] => contidosNoPavimento(storeyId).filter((id) => tipoPorId.get(id) === tipo);
 
+/** Produtos do tipo no pavimento: os contidos e os agregados a um contido (dispositivo dentro da caixa). */
+function tiposNoPavimento(storeyId: number, tipo: string): number[] {
+  const contidos = new Set(contidosNoPavimento(storeyId));
+  const partes = linhas(texto, 'IFCRELAGGREGATES').flatMap((l) => {
+    const [todo, ...filhos] = refsNaLinha(l);
+    return contidos.has(todo!) ? filhos : [];
+  });
+  return [...contidos, ...partes].filter((id) => tipoPorId.get(id) === tipo);
+}
+
 describe('IFC do sobrado MEP: arquitetura e redes', () => {
   it('a fixture tem dois pavimentos e as instalações pedidas (água fria/quente, esgoto com declive, vent, pluvial, caixa, prumadas, elétrica e incêndio)', () => {
     expect(projeto.levels.map((l) => l.id)).toEqual(['lv_0', 'lv_1']);
@@ -152,11 +162,11 @@ describe('IFC do sobrado MEP: arquitetura e redes', () => {
     expect(new Set([...cabosTerreo, ...cabosSuperior]).size).toBe(14);
     // Cada pavimento tem a sua rede: tubos/condutos, caixas e pontos contidos nele.
     for (const storey of [terreo, superior]) {
-      expect(tiposContidos(storey, 'IFCPIPESEGMENT').length).toBeGreaterThan(0);
-      expect(tiposContidos(storey, 'IFCCABLECARRIERSEGMENT').length).toBeGreaterThan(0);
-      expect(tiposContidos(storey, 'IFCJUNCTIONBOX').length).toBeGreaterThan(0);
-      expect(tiposContidos(storey, 'IFCOUTLET').length).toBeGreaterThan(0);
-      expect(tiposContidos(storey, 'IFCLIGHTFIXTURE').length).toBeGreaterThan(0);
+      expect(tiposNoPavimento(storey, 'IFCPIPESEGMENT').length).toBeGreaterThan(0);
+      expect(tiposNoPavimento(storey, 'IFCCABLECARRIERSEGMENT').length).toBeGreaterThan(0);
+      expect(tiposNoPavimento(storey, 'IFCJUNCTIONBOX').length).toBeGreaterThan(0);
+      expect(tiposNoPavimento(storey, 'IFCOUTLET').length).toBeGreaterThan(0);
+      expect(tiposNoPavimento(storey, 'IFCLIGHTFIXTURE').length).toBeGreaterThan(0);
     }
   });
 

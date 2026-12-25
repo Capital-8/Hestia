@@ -80,6 +80,11 @@ export class StepWriter {
     return id;
   }
 
+  /** Reescreve a entidade `id` no lugar (mesmo número): quem a cita continua citando. */
+  replace(id: number, type: string, args: readonly string[]): void {
+    this.lines[id - 1] = `#${id}=${type}(${args.join(',')});`;
+  }
+
   /** Linhas STEP já escritas, na ordem de criação (localizar uma entidade pelo GlobalId depois de criada). */
   get written(): readonly string[] {
     return this.lines;
