@@ -571,9 +571,17 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
           if (s.armadurasApoio) {
             copia.armadurasApoio = s.armadurasApoio
               .map((a) => {
-                if (a.vigaId === undefined) return { ...a };
-                const novaViga = vigasCopiadas?.has(a.vigaId) ? idMap[a.vigaId] : undefined;
-                return novaViga ? { ...a, vigaId: novaViga } : null;
+                const item: typeof a = { ...a };
+                if (a.vigaId !== undefined) {
+                  const novaViga = vigasCopiadas?.has(a.vigaId) ? idMap[a.vigaId] : undefined;
+                  if (!novaViga) return null;
+                  item.vigaId = novaViga;
+                }
+                if (a.vizinhoId !== undefined) {
+                  const novoVizinho = idMap[a.vizinhoId];
+                  if (novoVizinho !== undefined) item.vizinhoId = novoVizinho;
+                }
+                return item;
               })
               .filter((a): a is NonNullable<typeof a> => a !== null);
           }

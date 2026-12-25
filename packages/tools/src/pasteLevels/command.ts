@@ -411,9 +411,17 @@ function buildLevel(
     if (origem.armadurasApoio) {
       const remapeadas = origem.armadurasApoio
         .map((a) => {
-          if (a.vigaId === undefined) return { ...a };
-          const novaViga = beamMap.get(a.vigaId);
-          return novaViga ? { ...a, vigaId: novaViga } : null;
+          const item: typeof a = { ...a };
+          if (a.vigaId !== undefined) {
+            const novaViga = beamMap.get(a.vigaId);
+            if (!novaViga) return null;
+            item.vigaId = novaViga;
+          }
+          if (a.vizinhoId !== undefined) {
+            const novoVizinho = hostMap.get(a.vizinhoId);
+            if (novoVizinho !== undefined) item.vizinhoId = novoVizinho;
+          }
+          return item;
         })
         .filter((a): a is NonNullable<typeof a> => a !== null);
       slab = { ...slab, armadurasApoio: remapeadas };

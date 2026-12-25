@@ -346,7 +346,7 @@ export function SecaoArmaduraApoioLajeElemento({ elemento, idPrefix }: SecaoArma
   const { t } = useT();
   const p = useProject();
   const baseId = idPrefix ?? 'slab-rebar';
-  const apoioArmaduras = armadurasApoioDoPainel(elemento);
+  const apoioArmaduras = armadurasApoioDoPainel(elemento, p);
   const balancoArmadura = elemento.balanco ? armaduraBalancoDoPainel(elemento) : null;
   const rotuloUndoApoio = t('prd_undo_slab_support_rebar');
   const rotuloUndoBalanco = t('prd_undo_slab_cantilever_rebar');
@@ -383,17 +383,23 @@ export function SecaoArmaduraApoioLajeElemento({ elemento, idPrefix }: SecaoArma
       <Secao titulo={t('prd_pgrp_slab_support_rebar')} recolhivel aberta estadoId={`${baseId}-apoio`}>
         <Dica>{t('prd_msg_slab_rebar_starting_point')}</Dica>
         {apoioArmaduras.length === 0 ? <Dica>{t('prd_msg_slab_no_supports')}</Dica> : null}
-        {apoioArmaduras.map(({ apoio, item }) => {
-          const fieldBase = `p-slab-ap-${apoio.borda}`;
+        {apoioArmaduras.map(({ apoio, item, vizinhoId }) => {
+          const fieldBase = vizinhoId !== undefined ? `p-slab-ap-${apoio.borda}-${vizinhoId}` : `p-slab-ap-${apoio.borda}`;
           const face = apoio.tipo === 'face';
-          const apoioRef = { borda: apoio.borda, tipo: apoio.tipo, ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}) };
-          const nomes = face ? [] : nomesVizinhos(apoio);
+          const apoioRef = {
+            borda: apoio.borda,
+            tipo: apoio.tipo,
+            ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}),
+            ...(vizinhoId !== undefined ? { vizinhoId } : {}),
+          };
+          const nomeVizinho = vizinhoId !== undefined ? (p.elements[vizinhoId] as Slab | undefined) : undefined;
+          const nomes = face ? [] : vizinhoId !== undefined && nomeVizinho ? [nomeDaLaje(nomeVizinho)] : nomesVizinhos(apoio);
           const rotuloDono = t('prd_fld_slab_rebar_len_side', { name: nomeDaLaje(elemento) });
           const rotuloOutro = nomes.length > 0
             ? t('prd_fld_slab_rebar_len_side', { name: nomes.join(' / ') })
             : t('prd_fld_slab_rebar_len_no_panel');
           return (
-            <div key={`${apoio.borda}-${apoio.vigaId ?? ''}`}>
+            <div key={`${apoio.borda}-${apoio.vigaId ?? ''}-${vizinhoId ?? ''}`}>
               <LinhaCampo rotulo={t('prd_fld_slab_edge', { n: apoio.borda + 1 })}><span>{apoioTexto(apoio)}</span></LinhaCampo>
               <LinhaCampo rotulo={t('prd_fld_slab_rebar_diameter')} id={`${fieldBase}-bitola`}>
                 {(id) => <CampoNumero id={id} value={item.bitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraApoioLaje(editor.store, elemento.id, apoioRef, { bitolaMm: v }, rotuloUndoApoio)} />}

@@ -4,13 +4,14 @@ import { boxOf, pointInRing, type Vec2 } from '@hestia/geom';
 import {
   ARMADURA_BALANCO_LAJE_INICIAL,
   PERNA_APOIO_LAJE_M,
-  armadurasEfetivasApoioLaje,
   beamPolygon,
   bordaBalancoLaje,
   comArmaduraNoApoioLaje,
   findBeamType,
   isBeam,
   isSlab,
+  itemArmaduraApoioLaje,
+  semArmaduraNoApoioLaje,
   slabsOnLevel,
   validarArmaduraBalancoLaje,
   validarArmadurasApoioLaje,
@@ -167,16 +168,16 @@ export function nomeVigaNegativa(beam: Pick<Beam, 'id' | 'marca' | 'mark'>): str
 
 const chaveApoio = (slabId: Id, apoio: ApoioBordaLaje): string => `${slabId}:${apoio.borda}:${apoio.vigaId ?? ''}`;
 
-function mesmoApoio(item: { borda?: number; vigaId?: Id }, apoio: ApoioBordaLaje): boolean {
+function mesmoApoioBase(item: { borda?: number; vigaId?: Id }, apoio: Pick<ApoioBordaLaje, 'borda' | 'tipo' | 'vigaId'>): boolean {
   if (item.vigaId !== undefined && apoio.vigaId !== undefined) return item.vigaId === apoio.vigaId;
   return item.borda === apoio.borda;
 }
 
-function itemExplicitoNoApoio(slab: Slab, apoio: ApoioBordaLaje): ArmaduraApoioLaje | undefined {
-  return slab.armadurasApoio?.find((x) => mesmoApoio(x, apoio));
+function temItemNoApoio(slab: Slab, apoio: Pick<ApoioBordaLaje, 'borda' | 'tipo' | 'vigaId'>): boolean {
+  return !!slab.armadurasApoio?.some((x) => mesmoApoioBase(x, apoio));
 }
 
-function itemInicialDeApoio(apoio: ApoioBordaLaje): ArmaduraApoioLaje {
+function itemInicialDeApoio(apoio: Pick<ApoioBordaLaje, 'borda' | 'tipo' | 'vigaId'>): ArmaduraApoioLaje {
   return {
     ...valoresIniciaisArmaduraApoioLaje(apoio.tipo === 'face' ? 'face' : 'eixo'),
     borda: apoio.borda,
@@ -184,12 +185,12 @@ function itemInicialDeApoio(apoio: ApoioBordaLaje): ArmaduraApoioLaje {
   };
 }
 
-function itemEfetivoDeApoio(slab: Slab, apoio: ApoioBordaLaje): { item: ArmaduraApoioLaje; explicito: boolean } {
-  const explicito = itemExplicitoNoApoio(slab, apoio);
-  if (explicito) return { item: explicito, explicito: true };
-  // Sem lista explícita, vale o ponto de partida; com lista explícita e sem o item, o apoio foi removido e volta ao ponto de partida para reedicão.
-  const efetivo = slab.armadurasApoio === undefined ? armadurasEfetivasApoioLaje(slab).find((x) => mesmoApoio(x.apoio, apoio))?.item : undefined;
-  return { item: efetivo ?? itemInicialDeApoio(apoio), explicito: false };
+function itemEfetivoDeApoio(
+  slab: Slab,
+  apoio: ApoioBordaLaje,
+  vizinhoId?: Id,
+): { item: ArmaduraApoioLaje; explicito: boolean } {
+  return itemArmaduraApoioLaje(slab, apoio, vizinhoId);
 }
 
 function itemAjustado(item: ArmaduraApoioLaje, apoio: ApoioBordaLaje): boolean {
@@ -230,8 +231,8 @@ function menorChave(a: [number, number, string], b: [number, number, string]): b
 function valoresDoTrechoNormal(project: Project, lados: { a: LadoNegativaApoio; b?: LadoNegativaApoio }): { valores: ValoresNegativaApoio; ajustado: boolean } {
   const a = project.elements[lados.a.slabId] as Slab;
   const b = lados.b ? (project.elements[lados.b.slabId] as Slab) : undefined;
-  const ia = itemEfetivoDeApoio(a, lados.a.apoio);
-  const ib = b && lados.b ? itemEfetivoDeApoio(b, lados.b.apoio) : null;
+  const ia = itemEfetivoDeApoio(a, lados.a.apoio, lados.b?.slabId);
+  const ib = b && lados.b ? itemEfetivoDeApoio(b, lados.b.apoio, lados.a.slabId) : null;
   const ca = { lado: lados.a, slab: a, ...ia };
   const cb = lados.b && b && ib ? { lado: lados.b, slab: b, ...ib } : null;
   const dono = !cb || menorChave(chavePrioridadeLado(ca.slab, ca.explicito), chavePrioridadeLado(cb.slab, cb.explicito)) ? ca : cb;
@@ -625,18 +626,30 @@ function aplicarValoresNoPatch(
     }
     return l;
   };
-  const gravarLado = (lado: LadoNegativaApoio, patchItem: Partial<ArmaduraApoioLaje>, apoio: ApoioBordaLaje): void => {
+  const gravarLado = (
+    lado: LadoNegativaApoio,
+    patchItem: Partial<ArmaduraApoioLaje>,
+    apoio: ApoioBordaLaje,
+    vizinhoId?: Id,
+  ): void => {
     const slab = project.elements[lado.slabId];
     if (!slab || !isSlab(slab)) return;
     const base = listaDe(slab.id);
-    const existente = base.find((x) => mesmoApoio(x, apoio)) ?? itemInicialDeApoio(apoio);
+    const doApoio = base.filter((x) => mesmoApoioBase(x, apoio));
+    const existente =
+      (vizinhoId !== undefined ? doApoio.find((x) => x.vizinhoId === vizinhoId) : undefined) ??
+      doApoio.find((x) => x.vizinhoId === undefined) ??
+      itemInicialDeApoio(apoio);
     const nova: ArmaduraApoioLaje = {
       ...existente,
       ...patchItem,
       borda: apoio.borda,
       ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}),
     };
-    const lista = comArmaduraNoApoioLaje(base, apoio, nova);
+    if (vizinhoId !== undefined) nova.vizinhoId = vizinhoId;
+    else delete nova.vizinhoId;
+    const apoioAlvo = { ...apoio, ...(vizinhoId !== undefined ? { vizinhoId } : {}) };
+    const lista = comArmaduraNoApoioLaje(base, apoioAlvo, nova);
     listas.set(slab.id, lista);
     const erro = validarArmadurasApoioLaje(lista);
     if (erro) return;
@@ -671,10 +684,20 @@ function aplicarValoresNoPatch(
       const b = trecho.lados.b;
       const compA = valores.compA ?? 0;
       const compB = valores.compB ?? 0;
-      gravarLado(a, { bitolaMm: valores.bitolaMm, espacamentoCm: valores.espacamentoCm, esquerdaM: compA, direitaM: compB, pernaM: valores.dobraM }, a.apoio);
-      gravarLado(b, { bitolaMm: valores.bitolaMm, espacamentoCm: valores.espacamentoCm, esquerdaM: compB, direitaM: compA, pernaM: valores.dobraM }, b.apoio);
+      gravarLado(
+        a,
+        { bitolaMm: valores.bitolaMm, espacamentoCm: valores.espacamentoCm, esquerdaM: compA, direitaM: compB, pernaM: valores.dobraM },
+        a.apoio,
+        b.slabId,
+      );
+      gravarLado(
+        b,
+        { bitolaMm: valores.bitolaMm, espacamentoCm: valores.espacamentoCm, esquerdaM: compB, direitaM: compA, pernaM: valores.dobraM },
+        b.apoio,
+        a.slabId,
+      );
     } else {
-      const existente = listas.get(a.slabId)?.find((x) => mesmoApoio(x, a.apoio));
+      const existente = listas.get(a.slabId)?.find((x) => x.vizinhoId === undefined && mesmoApoioBase(x, a.apoio));
       gravarLado(a, {
         bitolaMm: valores.bitolaMm,
         espacamentoCm: valores.espacamentoCm,
@@ -717,10 +740,10 @@ export function removerNegativaApoio(store: ProjectStore, trechos: readonly Trec
       lista = listaBaseDa(project, slab);
       listas.set(slab.id, lista);
     }
-    const temItemExplicito = !!itemExplicitoNoApoio(slab, lado.apoio);
-    const temPadrao = slab.armadurasApoio === undefined && (slab.apoiosBorda ?? []).some((a) => mesmoApoio(a, lado.apoio) && a.tipo !== 'livre');
+    const temItemExplicito = temItemNoApoio(slab, lado.apoio);
+    const temPadrao = slab.armadurasApoio === undefined && (slab.apoiosBorda ?? []).some((a) => mesmoApoioBase(a, lado.apoio) && a.tipo !== 'livre');
     if (!temItemExplicito && !temPadrao) return;
-    const nova = comArmaduraNoApoioLaje(lista, lado.apoio, null);
+    const nova = semArmaduraNoApoioLaje(lista, lado.apoio);
     listas.set(slab.id, nova);
     if (validarArmadurasApoioLaje(nova)) return;
     const p = patches.get(slab.id) ?? {};
