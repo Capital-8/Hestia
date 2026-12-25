@@ -2,7 +2,9 @@
  * Equilíbrio das folhas de um grupo: quando a última fica quase vazia, a última peça da folha anterior passa para ela
  * (e assim para trás), mantendo a ordem das peças e o número de folhas.
  */
-import type { VistaDistribuivel } from '@hestia/render';
+import { sheetInnerBox, stampBoxOf, type Project, type Sheet } from '@hestia/model';
+import { viewportModelPoint, type VistaDistribuivel } from '@hestia/render';
+import type { FolhaPlanejada } from './pranchaComposicao.ts';
 
 /** Parte mínima da área útil que cada folha do grupo deve ocupar depois do equilíbrio. */
 export const OCUPACAO_MINIMA_DA_FOLHA = 0.45;
@@ -86,4 +88,30 @@ export function colunaNaOrdem(caixas: readonly CaixaNaFolha[], ordem: readonly s
   const fim = movidas();
   const ruim = fim.some((a, i) => desloc[i] !== 0 && (a.y < margem.y - 1e-6 || fim.some((b, j) => j !== i && sobrepoe(a, b))));
   return ruim ? null : desloc;
+}
+
+/** A folha rearranjada com as peças da coluna da esquerda na ordem das vistas; `null` quando a troca não cabe. */
+export function emOrdemDeLeitura(project: Project, molde: Sheet, folha: FolhaPlanejada, vistas: readonly VistaDistribuivel[]): FolhaPlanejada | null {
+  const elementos = new Map(vistas.map((v) => [v.id, v.elemento]));
+  const ordem = [...new Set(vistas.flatMap((v) => v.elemento ?? []))];
+  const formato: Sheet = { ...molde, size: folha.size, orientation: folha.orientation };
+  const util = sheetInnerBox(formato);
+  const caixas = folha.viewports.map((vp) => {
+    const desenho = vp.view.kind === 'armaduraDetail' && !vp.view.desenho?.startsWith('tabela') ? elementos.get(`${vp.view.elementId}:${vp.view.desenho}`) : undefined;
+    return { peca: desenho ?? null, x: vp.at.x, y: vp.at.y, w: vp.size.w, h: vp.size.h };
+  });
+  const desloc = colunaNaOrdem([...caixas, { peca: null, fixa: true, ...stampBoxOf(project, formato) }], ordem, { x: util.x0, y: util.y0 });
+  if (!desloc) return null;
+  const viewports = folha.viewports.map((vp, i) => {
+    if (desloc[i] === 0) return vp;
+    const movida = { ...vp, at: { x: vp.at.x, y: vp.at.y + desloc[i]! } };
+    return { ...movida, anchorModel: viewportModelPoint(project, movida) };
+  });
+  return { ...folha, viewports };
+}
+
+/** Parte da área útil coberta pelas vistas da folha, no formato dela. */
+export function ocupacaoDaFolha(molde: Sheet, folha: FolhaPlanejada): number {
+  const util = sheetInnerBox({ ...molde, size: folha.size, orientation: folha.orientation });
+  return folha.viewports.reduce((a, v) => a + v.size.w * v.size.h, 0) / ((util.x1 - util.x0) * (util.y1 - util.y0));
 }
