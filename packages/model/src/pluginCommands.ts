@@ -7,7 +7,7 @@ import { newId } from './ids.ts';
 import { assertPlainJson } from './pluginData.ts';
 import { genericIssue, type Id, type Project } from './types.ts';
 import { validateProject } from './validate.ts';
-
+import { MEP_ALLOWED_COMMANDS, checkPluginMepCommand } from './pluginCommandsMep.ts';
 /**
  * Escrita de plugins no modelo (docs/plugins/08 §6, decisão 0057). O plugin envia `unknown[]`; o host:
  *  1. confere o formato (JSON puro), o tamanho e a LISTA BRANCA de tipos de `Command` (abaixo);
@@ -26,7 +26,6 @@ export const PLUGIN_BATCH_LIMITS = {
   /** Ids emitidos por plugin que ainda não foram usados. */
   maxIssuedIds: 100_000,
 } as const;
-
 export type PluginBatchResult = { ok: true; applied: number } | { ok: false; index: number; error: string };
 
 /** Comandos que criam elemento: tipo -> campo do comando que carrega o elemento (o id do elemento deve ser emitido pelo host). */
@@ -92,6 +91,7 @@ export const PLUGIN_ALLOWED_COMMANDS: ReadonlySet<string> = new Set([
   ...Object.keys(ADD_ANNOTATION), ...UPDATE_ANNOTATION, ...REMOVE_ANNOTATION,
   'addRoomTag', 'updateRoomTag', 'removeRoomTag',
   'setPluginData', 'deletePluginData', 'setElementPluginData', 'deleteElementPluginData',
+  ...MEP_ALLOWED_COMMANDS,
 ]);
 
 /** Emite ids novos (via `newId` do host) e lembra quais foram pedidos por plugin: ids inventados pelo plugin são recusados. */
@@ -126,6 +126,7 @@ export interface PluginBatchOptions {
   maxCommands?: number;
   /** Revisão otimista: se `store.version` mudou desde este valor, o lote é recusado sem alterar nada. */
   expectedVersion?: number;
+  familyFromLibrary?: (id: string) => import('./familia/tipos.ts').Familia | undefined; // opcional; ausente = biblioteca do modelo
 }
 
 class BatchError extends Error {
@@ -148,7 +149,7 @@ interface Scope {
   created: Set<Id>;
   isIssuedId: (id: Id) => boolean;
   dataSchema: number;
-  version?: string;
+  version?: string; familyFromLibrary?: (id: string) => import('./familia/tipos.ts').Familia | undefined;
 }
 
 function newElementId(sc: Scope, id: unknown): Id {
@@ -333,14 +334,14 @@ function checkCommand(sc: Scope, c: Record<string, unknown>): void {
     checkPatch(c.patch);
   } else if (type === 'removeRoomTag') {
     str(c.id, 'Id da etiqueta');
-  }
+  } else if (MEP_ALLOWED_COMMANDS.has(type)) checkPluginMepCommand(sc, c);
 }
 
 /** Valida UM comando e devolve a cópia segura (o plugin não mantém referência ao que o host aplica). */
 function sanitizeOne(sc: Scope, raw: unknown): Command {
   if (!isObj(raw) || typeof raw.type !== 'string') throw new Error('Comando precisa ser um objeto com "type".');
   assertPlainJson(raw, PLUGIN_BATCH_LIMITS.maxDepth, 'Comando');
-  if (!PLUGIN_ALLOWED_COMMANDS.has(raw.type)) throw new Error(`Comando "${raw.type}" não é permitido a plugins.`);
+  if (!PLUGIN_ALLOWED_COMMANDS.has(raw.type)) throw new Error(`Comando "${raw.type}" não é permitido a plugins.${raw.type === 'deleteLevel' ? ' Apagar nível é recusado.' : ''}`);
   const c = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
   if (c.type === 'setPluginData' || c.type === 'deletePluginData') {
     // O espaço é sempre o do próprio plugin: o host força o id, o schema e a versão.
@@ -406,7 +407,7 @@ export function rehearsePluginBatch(store: ProjectStore, o: PluginBatchOptions):
   const raws = o.commands as unknown[];
   if (raws.length === 0) return { ok: true, commands: 0, created: 0, changed: 0, deleted: 0, errors: [] };
   const before = store.project;
-  const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version };
+  const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version, familyFromLibrary: o.familyFromLibrary };
   const cmds: Command[] = [];
   const errors: BatchRehearsal['errors'] = [];
   raws.forEach((raw, i) => {
@@ -430,7 +431,6 @@ export function rehearsePluginBatch(store: ProjectStore, o: PluginBatchOptions):
   for (const id of Object.keys(b)) if (!(id in a)) deleted += 1;
   return { ok: bad.length === 0, commands: cmds.length, created, changed, deleted, errors: bad.slice(0, MAX_REHEARSAL_ERRORS).map((message) => ({ index: -1, message: `O lote deixaria o projeto inválido: ${message}` })) };
 }
-
 /** Valida e aplica o lote. Atômico (tudo ou nada) e UM passo de desfazer. Nunca lança: devolve o resultado. */
 export function applyPluginBatch(store: ProjectStore, o: PluginBatchOptions): PluginBatchResult {
   const fail = (index: number, error: string): PluginBatchResult => ({ ok: false, index, error });
@@ -444,7 +444,7 @@ export function applyPluginBatch(store: ProjectStore, o: PluginBatchOptions): Pl
     if (list.length === 0) return { ok: true, applied: 0 };
 
     const before = store.project;
-    const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version };
+    const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version, familyFromLibrary: o.familyFromLibrary };
     const cmds: Command[] = [];
     list.forEach((raw, i) => {
       try { cmds.push(sanitizeOne(sc, raw)); } catch (e) { throw new BatchError(i, (e as Error).message); }

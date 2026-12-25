@@ -155,7 +155,13 @@ export function finalizarMotor(
     const prefixo = id.includes('_') ? id.slice(0, id.indexOf('_')) : 'cm';
     mapa.set(id, ctx.newId(prefixo));
   }
-  const comandos = m.comandos.map((cmd) => trocarIds(cmd, mapa)) as unknown[];
+  // O lote de plugin só aceita JSON puro (sem `undefined`) e comandos de topo permitidos: achata `batch` interno das
+  // ferramentas (os mesmos comandos, na mesma ordem, num único lote atômico) e remove props opcionais vazias.
+  const achatar = (lista: readonly unknown[]): unknown[] => lista.flatMap((cmd) => {
+    const c = cmd as { type?: unknown; commands?: unknown };
+    return c.type === 'batch' && Array.isArray(c.commands) ? achatar(c.commands) : [cmd];
+  });
+  const comandos = JSON.parse(JSON.stringify(achatar(m.comandos.map((cmd) => trocarIds(cmd, mapa))))) as unknown[];
   const diagnostico: Diagnostico[] = diagnosticoDeRede(m, mapa);
   const corpo = trocarIds(resultado, mapa);
   const final: Record<string, unknown> = {
