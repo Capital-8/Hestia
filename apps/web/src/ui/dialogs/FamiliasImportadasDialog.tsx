@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   BIBLIOTECA_BASE,
   BIBLIOTECA_MEP,
@@ -32,7 +32,9 @@ import {
 } from '../../editor/ifcConferenciaPreferencias.ts';
 import { faixaVisivel } from '../../editor/sheetInsertSources.ts';
 import { Abas, Aviso, Botao, Janela, ListaSuspensa, Rodape, Vazio, vars, type OpcaoSeletor } from '../kit/index.ts';
-import { miniaturaDaFamilia, type RetanguloMiniatura } from '../familia/familiaMiniatura.ts';
+import { miniaturaDaFamilia, type MiniaturaFamilia, type RetanguloMiniatura } from '../familia/familiaMiniatura.ts';
+import { ehFamiliaMep, silhuetaMep, silhuetaMepEmCache, type SilhuetaMep } from '../miniaturaMep.ts';
+import { MINIATURA_LG } from '../miniaturas.ts';
 import './familiasImportadas.css';
 
 /** Altura fixa da linha no CSS (`.ifec-linha`) para a lista virtualizada de 500+ grupos rolar sem montar tudo. */
@@ -41,6 +43,30 @@ const ALTURA_LISTA_PADRAO = 380;
 const FOLGA_LINHAS = 4;
 const VALOR_OBJETO = 'generico';
 const TAMANHO_MINI = { largura: 46, altura: 34 };
+
+/** Nome comum da classe IFC no idioma da interface; a classe original fica só na dica (title). */
+const CLASSE_COMUM: Readonly<Record<string, keyof Dict>> = {
+  IFCJUNCTIONBOX: 'ifec_classe_caixa',
+  IFCOUTLET: 'ifec_classe_tomada',
+  IFCSWITCHINGDEVICE: 'ifec_classe_interruptor',
+  IFCLIGHTFIXTURE: 'ifec_classe_luminaria',
+  IFCCABLECARRIERSEGMENT: 'ifec_classe_eletroduto',
+  IFCCABLECARRIERFITTING: 'ifec_classe_conexao',
+  IFCPIPEFITTING: 'ifec_classe_conexao',
+  IFCFLOWFITTING: 'ifec_classe_conexao',
+  IFCDUCTFITTING: 'ifec_classe_conexao',
+  IFCELECTRICDISTRIBUTIONBOARD: 'ifec_classe_quadro',
+  IFCSENSOR: 'ifec_classe_sensor',
+  IFCELECTRICAPPLIANCE: 'ifec_classe_aparelho',
+  IFCPROTECTIVEDEVICE: 'ifec_classe_protecao',
+  IFCPIPESEGMENT: 'ifec_classe_tubulacao',
+  IFCFLOWSEGMENT: 'ifec_classe_tubulacao',
+  IFCCABLESEGMENT: 'ifec_classe_cabo',
+  IFCDUCTSEGMENT: 'ifec_classe_duto',
+};
+
+const chaveComumDaClasse = (classe: string): keyof Dict =>
+  CLASSE_COMUM[String(classe ?? '').trim().toUpperCase()] ?? 'ifec_classe_elemento';
 
 const listaDeFamilias = (p: Project): Familia[] => {
   const vistos = new Set<string>();
@@ -66,11 +92,44 @@ function corDaMiniatura(r: RetanguloMiniatura): string {
   return 'var(--fam-corpo)';
 }
 
-function Miniatura({ familia }: { familia: Familia | null }): ReactElement {
+type DesenhoMiniatura =
+  | { tipo: 'silhueta'; silhueta: SilhuetaMep }
+  | { tipo: 'retangulos'; miniatura: MiniaturaFamilia };
+
+/** Cache por família: a miniatura (silhueta MEP ou elevação de peças) não é refeita ao rolar a lista. */
+const cacheDesenhos = new WeakMap<Familia, DesenhoMiniatura>();
+
+function desenhoDaFamilia(familia: Familia): DesenhoMiniatura {
+  const mep = ehFamiliaMep(familia);
+  const anterior = cacheDesenhos.get(familia);
+  if (anterior && (!mep || (anterior.tipo === 'silhueta' && silhuetaMepEmCache(familia, MINIATURA_LG.largura, MINIATURA_LG.altura)))) return anterior;
+  const silhueta = mep ? silhuetaMep(familia, MINIATURA_LG.largura, MINIATURA_LG.altura) : null;
+  const desenho: DesenhoMiniatura = silhueta
+    ? { tipo: 'silhueta', silhueta }
+    : { tipo: 'retangulos', miniatura: miniaturaDaFamilia(familia, MINIATURA_LG.largura, MINIATURA_LG.altura) };
+  cacheDesenhos.set(familia, desenho);
+  return desenho;
+}
+
+const Miniatura = memo(function Miniatura({ familia }: { familia: Familia | null }): ReactElement {
   if (!familia) {
     return <span className="ifec-mini ifec-mini-vazia" aria-hidden="true">—</span>;
   }
-  const mini = miniaturaDaFamilia(familia, TAMANHO_MINI.largura, TAMANHO_MINI.altura);
+  const desenho = desenhoDaFamilia(familia);
+  if (desenho.tipo === 'silhueta') {
+    const { silhueta } = desenho;
+    return (
+      <span className="ifec-mini" aria-hidden="true">
+        <svg viewBox={`0 0 ${silhueta.largura} ${silhueta.altura}`} width={TAMANHO_MINI.largura} height={TAMANHO_MINI.altura} focusable="false">
+          {silhueta.triangulos.map((t, i) => (
+            <path key={i} d={t.d} fill={t.cor} stroke={t.cor} strokeWidth={0.35} strokeLinejoin="round" />
+          ))}
+          <path d={silhueta.arestas} fill="none" stroke="var(--line-strong)" strokeWidth={0.6} strokeLinecap="round" />
+        </svg>
+      </span>
+    );
+  }
+  const mini = desenho.miniatura;
   return (
     <span className="ifec-mini" aria-hidden="true">
       <svg viewBox={`0 0 ${mini.largura} ${mini.altura}`} width={TAMANHO_MINI.largura} height={TAMANHO_MINI.altura} focusable="false">
@@ -90,7 +149,7 @@ function Miniatura({ familia }: { familia: Familia | null }): ReactElement {
       </svg>
     </span>
   );
-}
+});
 
 type Status = { key: keyof Dict; args?: Record<string, string | number> };
 
@@ -104,6 +163,7 @@ function LinhaGrupo({
   onTrocar,
   onObjeto,
   onLocalizar,
+  primeiraEscolha,
   t,
 }: {
   linha: LinhaConferencia;
@@ -115,6 +175,7 @@ function LinhaGrupo({
   onTrocar: (valor: string) => void;
   onObjeto: () => void;
   onLocalizar: () => void;
+  primeiraEscolha: boolean;
   t: (key: keyof Dict, args?: Record<string, string | number>) => string;
 }): ReactElement {
   const valor = alvo === 'generico' ? VALOR_OBJETO : alvo.familyId;
@@ -127,8 +188,8 @@ function LinhaGrupo({
       <Miniatura familia={familia} />
       <div className="ifec-info">
         <b title={linha.texto}>{linha.texto.trim() || t('ifec_sem_descricao')}</b>
-        <span className="ifec-meta">
-          {t('ifec_qtd', { n: linha.quantidade })} · {linha.classe}
+        <span className="ifec-meta" title={linha.classe}>
+          {t('ifec_qtd', { n: linha.quantidade })} · {t(chaveComumDaClasse(linha.classe))}
           {lembrada ? <span className="ifec-lembrada">{t('ifec_lembrada')}</span> : null}
         </span>
       </div>
@@ -137,6 +198,7 @@ function LinhaGrupo({
           value={valor}
           opcoes={opcoes}
           ariaLabel={t('ifec_trocar_familia')}
+          dataAutofocus={primeiraEscolha}
           onChange={onTrocar}
         />
         {tipo ? <span className="ifec-familia-tipo">{tipo}</span> : null}
@@ -318,6 +380,7 @@ function ConteudoConferencia({ grupos }: { grupos: readonly GrupoReconhecimento[
                     onTrocar={(valor) => trocar(linha, valor)}
                     onObjeto={() => setTrocas((atuais) => ({ ...atuais, [linha.chave]: 'generico' }))}
                     onLocalizar={() => retomar(linha)}
+                    primeiraEscolha={linha.chave === linhas[0]?.chave}
                     t={t}
                   />
                 );

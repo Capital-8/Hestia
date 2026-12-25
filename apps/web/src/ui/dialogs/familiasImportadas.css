@@ -37,7 +37,7 @@
 
 .ifec-linha {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr) minmax(150px, 220px) auto;
+  grid-template-columns: 54px minmax(0, 1fr) minmax(240px, 340px) auto;
   align-items: center;
   gap: 8px;
   height: 88px;

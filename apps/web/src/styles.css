@@ -40,6 +40,11 @@
   --thumb-sm-h: 44px;
   --thumb-lg-w: 96px;
   --thumb-lg-h: 64px;
+  /* Cores das peças nas miniaturas de família (galeria, paleta e janelas): tokens do tema, não de um painel. */
+  --fam-corpo: #d8b98b;
+  --fam-porta: #e9d6b4;
+  --fam-tampo: #8c6a4a;
+  --fam-fundo: #b9b2a6;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
@@ -68,6 +73,10 @@
     --shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
     --ic-ink: #c3c9cf;
     --ro: #2e2e2e;
+    --fam-corpo: #a98a5e;
+    --fam-porta: #b9a27c;
+    --fam-tampo: #6b4f36;
+    --fam-fundo: #6d685f;
     color-scheme: dark;
   }
 }
@@ -97,6 +106,10 @@
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
   --ic-ink: #c3c9cf;
   --ro: #2e2e2e;
+  --fam-corpo: #a98a5e;
+  --fam-porta: #b9a27c;
+  --fam-tampo: #6b4f36;
+  --fam-fundo: #6d685f;
   color-scheme: dark;
 }
 

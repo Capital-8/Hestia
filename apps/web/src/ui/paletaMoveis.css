@@ -1,10 +1,6 @@
 /* Paleta de móveis: janela flutuante, busca, abas e grade de cartões arrastáveis. */
 
 .pal-janela {
-  --fam-corpo: #d8b98b;
-  --fam-porta: #e9d6b4;
-  --fam-tampo: #8c6a4a;
-  --fam-fundo: #b9b2a6;
   position: fixed;
   z-index: 65;
   display: flex;
@@ -18,22 +14,6 @@
   box-shadow: var(--shadow);
   font: inherit;
   overflow: hidden;
-}
-
-:root[data-theme='dark'] .pal-janela {
-  --fam-corpo: #a98a5e;
-  --fam-porta: #b9a27c;
-  --fam-tampo: #6b4f36;
-  --fam-fundo: #6d685f;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .pal-janela {
-    --fam-corpo: #a98a5e;
-    --fam-porta: #b9a27c;
-    --fam-tampo: #6b4f36;
-    --fam-fundo: #6d685f;
-  }
 }
 
 .pal-titulo {
