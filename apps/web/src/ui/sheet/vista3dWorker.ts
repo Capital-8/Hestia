@@ -98,6 +98,22 @@ function instalarServidorVista3d(): void {
     }
   };
 
+  let pendenteCaixas: Float32Array | null | undefined = undefined;
+  const ingerirPedido = (pedido: MensagemCalcular): void => {
+    if (pedido.projeto) {
+      ultimoProjeto = pedido.projeto;
+      ultimaVersao = pedido.versao;
+      ultimaSig3d = pedido.sig3d ?? '';
+    }
+    if (pedido.resetResolvidos) resolvidosCache.clear();
+    if (pedido.limparResolvidos) for (const id of pedido.limparResolvidos) resolvidosCache.delete(id);
+    if (pedido.resolvedPorNivel) for (const [id, rn] of Object.entries(pedido.resolvedPorNivel)) resolvidosCache.set(id, rn);
+    if (pedido.caixasAlteradas === null) pendenteCaixas = null;
+    else if (pedido.caixasAlteradas && pendenteCaixas !== null) {
+      pendenteCaixas = pendenteCaixas ? Float32Array.of(...pendenteCaixas, ...pedido.caixasAlteradas) : pedido.caixasAlteradas;
+    }
+  };
+
   const processar = async (pedido: Extract<MensagemVista3d, { id: number }>): Promise<void> => {
     if (pedido.id < ultimoId) return;
     const tIni = relogio();
@@ -105,25 +121,17 @@ function instalarServidorVista3d(): void {
       await prepararWasm(pedido.kernelV2, pedido.urlWasm);
       const tWasm = relogio();
       if (pedido.id < ultimoId) return;
-      if (pedido.projeto) {
-        ultimoProjeto = pedido.projeto;
-        ultimaVersao = pedido.versao;
-        ultimaSig3d = pedido.sig3d ?? '';
-      } else if (!ultimoProjeto || (pedido.sig3d ? ultimaSig3d !== pedido.sig3d : ultimaVersao !== pedido.versao)) {
+      if (!ultimoProjeto || (!pedido.projeto && (pedido.sig3d ? ultimaSig3d !== pedido.sig3d : ultimaVersao !== pedido.versao))) {
         escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens: [], erro: 'projeto-ausente' } satisfies RespostaVista3d);
         return;
-      }
-      if (pedido.resetResolvidos) resolvidosCache.clear();
-      if (pedido.limparResolvidos) for (const id of pedido.limparResolvidos) resolvidosCache.delete(id);
-      if (pedido.resolvedPorNivel) {
-        for (const [id, rn] of Object.entries(pedido.resolvedPorNivel)) resolvidosCache.set(id, rn);
       }
       const resolvidos = resolvidosCache.size > 0 ? resolvidosCache : undefined;
       const itens: ItemRespostaVista3d[] = [];
       const transfer: Transferable[] = [];
       let atualizarMs = 0, hlrMs = 0;
       let stats: DiagVista3d['stats'] = null;
-      const caixasExt = pedido.caixasAlteradas;
+      const caixasExt = pendenteCaixas;
+      pendenteCaixas = undefined;
       for (const vp of pedido.viewports) {
         if (pedido.id < ultimoId) return;
         const iso = emPranchaDeInstalacoes(ultimoProjeto, vp.id);
@@ -171,6 +179,7 @@ function instalarServidorVista3d(): void {
       return;
     }
     ultimoId = Math.max(ultimoId, msg.id);
+    ingerirPedido(msg);
     void processar(msg);
   };
 }
