@@ -5,6 +5,7 @@ use crate::cortina_pecas::testes::*;
 use crate::cortina_pecas::{resolver, Geom};
 use crate::cortina_tipos::*;
 use crate::cortina_perfil::top_at;
+use crate::cortina_porta::FOLGA_FOLHA;
 use crate::cortina_topo_testes::{cruz, lados, simples, Pol};
 use crate::secoes_cortina::{PerfilTopoLinha, SegmentoRemovidoLinha};
 
@@ -14,7 +15,7 @@ fn ret(s0: f64, s1: f64, z0: f64, z1: f64) -> Pol {
     vec![[s0, z0], [s1, z0], [s1, z1], [s0, z1]]
 }
 
-fn pecas(g: &Geom) -> Vec<Pol> {
+pub(crate) fn pecas(g: &Geom) -> Vec<Pol> {
     let mut v: Vec<Pol> = Vec::new();
     for p in &g.pecas {
         let w = p.m.largura / 2.0;
@@ -67,21 +68,21 @@ fn com_degraus(g: &Geom, topo: &[[f64; 2]]) -> Pol {
 }
 
 #[derive(Debug, Default, Clone, Copy)]
-struct Medida {
+pub(crate) struct Medida {
     /// Área contada mais de uma vez.
-    sobreposta: f64,
+    pub(crate) sobreposta: f64,
     /// Área sob o topo sem peça nem painel, em buracos com pelo menos 2 cm de altura (abaixo disso o painel é descartado de propósito).
-    falta: f64,
+    pub(crate) falta: f64,
     /// Área de peça fora da região sob o topo.
-    fora: f64,
-    nao_simples: usize,
+    pub(crate) fora: f64,
+    pub(crate) nao_simples: usize,
 }
 
 /// Altura abaixo da qual uma sobra não vira painel.
 const SOBRA: f64 = 0.02;
 
 /// Mede por faixas verticais entre todos os vértices e cruzamentos: dentro de cada faixa os lados não se cruzam, então o meio dá a área exata.
-fn medir(g: &Geom) -> Medida {
+pub(crate) fn medir(g: &Geom) -> Medida {
     let v = pecas(g);
     let mut teto: Pol = vec![[0.0, 0.0], [g.l, 0.0]];
     match &g.topo {
@@ -102,6 +103,11 @@ fn medir(g: &Geom) -> Medida {
     xs.dedup_by(|a, b| (*a - *b).abs() < 1e-10);
     let contornos = g.pecas_pol.iter().map(|p| &p.poligono).chain(g.paineis_pol.iter().flat_map(|p| [&p.poligono, &p.poligono_bruto]));
     let mut m = Medida { nao_simples: contornos.filter(|p| !simples(p)).count(), ..Medida::default() };
+    // A folga entre a folha e a face do montante é vazia de propósito: não conta como buraco.
+    let folgas: Vec<Pol> = g.esquadrias.iter().filter(|e| e.tem_vao()).flat_map(|e| [ret(e.s0 - FOLGA_FOLHA, e.s0, e.z0, e.z1), ret(e.s1, e.s1 + FOLGA_FOLHA, e.z0, e.z1)]).collect();
+    xs.extend(folgas.iter().flatten().map(|q| q[0]));
+    xs.sort_by(f64::total_cmp);
+    xs.dedup_by(|a, b| (*a - *b).abs() < 1e-10);
     let soma = |v: &[(f64, f64)]| v.iter().map(|i| i.1 - i.0).sum::<f64>();
     for w in xs.windows(2) {
         let (largura, x) = (w[1] - w[0], (w[0] + w[1]) / 2.0);
@@ -112,7 +118,8 @@ fn medir(g: &Geom) -> Medida {
         m.fora += (soma(&junto) - dentro) * largura;
         for &(base, cima) in &sob {
             let mut z = base;
-            for &(a, b) in junto.iter().filter(|i| i.1 > base && i.0 < cima).chain([&(cima, cima)]) {
+            let coberto = uniao(junto.iter().copied().chain(folgas.iter().flat_map(|p| cortes(p, x))).collect());
+            for &(a, b) in coberto.iter().filter(|i| i.1 > base && i.0 < cima).chain([&(cima, cima)]) {
                 if a - z >= SOBRA - 1e-9 {
                     m.falta += (a - z) * largura;
                 }
@@ -124,10 +131,10 @@ fn medir(g: &Geom) -> Medida {
 }
 
 /// Gerador congruente de semente fixa.
-struct Sorte(u64);
+pub(crate) struct Sorte(pub(crate) u64);
 
 impl Sorte {
-    fn ate(&mut self, n: u64) -> u64 {
+    pub(crate) fn ate(&mut self, n: u64) -> u64 {
         self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         (self.0 >> 33) % n
     }

@@ -151,6 +151,11 @@ pub fn contorno_com_degraus(g: &Geom, topo: &[[f64; 2]]) -> Vec<[f64; 2]> {
     t
 }
 
+/// A menor e a maior cota livre entre `a` e `b` sob o topo, já descontado `off_top` e limitada à altura `h`.
+pub fn faixa_de_topo(topo: &[[f64; 2]], a: f64, b: f64, off_top: f64, h: f64) -> (f64, f64) {
+    trecho(topo, a, b).iter().map(|q| (q[1] - off_top).min(h)).fold((f64::INFINITY, f64::NEG_INFINITY), |(x, y), z| (x.min(z), y.max(z)))
+}
+
 /// Os trechos seguidos de `pts` acima de `cota`, cada um com o vizinho de cada ponta.
 fn corridas(pts: &[[f64; 2]], cota: f64) -> Vec<&[[f64; 2]]> {
     let acima = |q: &[f64; 2]| q[1] > cota + TOL_POS;

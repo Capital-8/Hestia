@@ -105,6 +105,8 @@ pub mod cortina_topo;
 mod cortina_topo_testes;
 #[cfg(test)]
 mod cortina_cobertura_testes;
+#[cfg(test)]
+mod cortina_cobertura_esquadria_testes;
 pub mod secoes_cortina;
 pub mod secoes_terreno;
 // Terreno (PLANO do terreno, fase 1).

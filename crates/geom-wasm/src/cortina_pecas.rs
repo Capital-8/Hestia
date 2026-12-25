@@ -17,7 +17,7 @@ use crate::cortina_grade::{arestas, linhas_do_eixo, IndiceGrades};
 use crate::cortina_juncao::resolver_ponta;
 use crate::cortina_malha::{faixa_plana, faixas_do_vizinho, secao, valor_em, varia, Faixas};
 use crate::cortina_perfil::{area_poligono_sz, area_sob_perfil, clip_mullion_top, clip_region_under_profile, limitar_perfil, perfil_da_cortina, top_at};
-use crate::cortina_topo::{ajustar_sob_topo, contorno_com_degraus, encaixar_quebras, pecas_de_borda, TopoMontante, fechar_nos, paineis_sob_topo, recortar_horizontais, BrutoSobTopo};
+use crate::cortina_topo::{ajustar_sob_topo, contorno_com_degraus, encaixar_quebras, faixa_de_topo, pecas_de_borda, TopoMontante, fechar_nos, paineis_sob_topo, recortar_horizontais, BrutoSobTopo};
 use crate::cortina_remap::{fundir, linhas_finais, mapear_celulas, mapear_segmentos, Alvo, CelSob, Escolha, ExtLinha, LinhaFinal, Orfao, SegRemovido, SobLinha};
 use crate::cortina_tipos::*;
 use crate::esquema::{
@@ -859,6 +859,12 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
             let (row, ta) = (&sec.aberturas_celula[&k], &a3.tipos[&sec.aberturas_celula[&k].tipo]);
             let ped = Pedido { tipo_num: row.tipo, tipo: ta, flip_mao: row.flip_mao, flip_sentido: row.flip_sentido, grade: row.grade, alinhamento: row.alinhamento, soleira: row.soleira, limiar: eu.resto_minimo.max(min_cell) };
             let bruta = (g.us[reg.i0], g.us[reg.i1 + 1], g.vs[reg.j0], g.vs[reg.j1 + 1]);
+            // Sob o topo a região vai até o perfil, como a de um painel: o vão cabe sob o ponto mais baixo e o vidro segue até o mais alto.
+            let (baixo, alto) = match &perfil_liq {
+                Some(liq) => faixa_de_topo(liq, fs0, fs1, off_top_reg, h),
+                None => (fz1, fz1),
+            };
+            let (fz1, alto) = (baixo.max(fz0), alto.max(fz0));
             let mut e = montar_esquadria(&g, &reg, &ped, (fs0, fs1, fz0, fz1), lados, bruta, &mut r.avisos);
             e.mat_folha = [t.montantes[2], t.montantes[0], t.montantes[1]].into_iter().find_map(|m| montante_de(sec, m).ok().flatten()).map_or(ID_AUSENTE, |m| m.material);
             e.mat_vidro = g.painel_padrao.material;
@@ -869,15 +875,24 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
             }
             // Região sob um topo cortado (telhado, laje, perfil editado): o vão não passa do menor topo da região. Se o tipo é mais alto que o que sobrou, ele
             // sai cortado e o kernel avisa (aviso 13, `ESQ_LIMITADA`); nunca em silêncio.
-            if na_borda_topo && e.tem_vao() {
+            if na_borda_topo {
                 let desejado = e.z0 + e.tipo.altura;
-                if e.z1 < desejado - TOL_POS {
+                if !e.tem_vao() || e.z1 < desejado - TOL_POS {
                     e.flags |= ESQ_LIMITADA;
                     r.avisos.push(AvisoC { codigo: AVISO_CORTINA_ESQUADRIA_MAIOR_QUE_CELULA, i: reg.canon.0 as u32, j: reg.canon.1 as u32, medido: e.tipo.altura, limite: e.z1 - e.z0, p: g.mundo((e.s0 + e.s1) / 2.0, 0.0, (e.z0 + e.z1) / 2.0) });
                 }
             }
             // Modo preencher: a sobra da região em volta do vão recebe o painel da região (sobrescrita ou padrão da cortina).
-            let sobras_reg = sobras(&e, (fs0, fs1, fz0, fz1), lados);
+            // Sem lugar para o vão, a região inteira é painel: nada da esquadria é desenhado e não fica furo.
+            let sobras_reg = if e.tem_vao() {
+                if na_borda_topo && alto > e.z1 + TOL_POS {
+                    e.lados[3] = false;
+                }
+                sobras(&e, (fs0, fs1, fz0, alto), lados)
+            } else {
+                vec![(fs0, fs1, fz0, alto, lados)]
+            };
+            let fz1 = alto;
             for (a, b, c0, c1, lad) in sobras_reg {
                 // A sobra que encosta no topo da região segue o perfil (limitado pela linha onde há fileira de cima): um retângulo plano deixaria um furo
                 // sob o telhado.
