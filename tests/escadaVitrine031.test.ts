@@ -35,6 +35,8 @@ const dist = (q: Vec2, a: Vec2, b: Vec2): number => {
   const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t);
 };
+const panosDoPisoSuperior = (p: ReturnType<typeof projeto>): Slab[] =>
+  Object.values(p.elements).filter((e): e is Slab => e.kind === 'slab' && e.levelId === (p.elements['L-SUP'] as Slab).levelId);
 const borda = (q: Vec2, poly: readonly Vec2[]): number => Math.min(...poly.map((a, i) => dist(q, a, poly[(i + 1) % poly.length]!)));
 
 describe('ESC-01 da casa-vitrine estrutural: pisos inteiros e apoios reais', () => {
@@ -53,9 +55,13 @@ describe('ESC-01 da casa-vitrine estrutural: pisos inteiros e apoios reais', () 
     expect(gc.hospedeiro).toMatchObject({ tipo: 'escada', escadaId: 'ESC-01' });
   });
 
-  it('furo da L-SUP acompanha o lance e termina na face sul da V-S07, sem laje sobre a pisada', () => {
+  it('vão da escada no piso superior acompanha o lance e termina na face sul da V-S07, sem laje sobre a pisada', () => {
     const p = projeto();
-    const hole = (p.elements['L-SUP'] as Slab).holes![0]!;
+    const panos = panosDoPisoSuperior(p);
+    // O piso é dividido em panos pelas vigas: o vão é o furo do pano em que o lance cai.
+    const furos = panos.flatMap((s) => s.holes ?? []).filter((h) => h.some((q) => q.x > 10.7 && q.x < 12.1 && q.y > 6.8 && q.y < 12.2));
+    expect(furos).toHaveLength(1);
+    const hole = furos[0]!;
     const xs = hole.map((q) => q.x);
     const ys = hole.map((q) => q.y);
     expect(Math.min(...xs)).toBeCloseTo(10.775, 3);
@@ -69,6 +75,28 @@ describe('ESC-01 da casa-vitrine estrutural: pisos inteiros e apoios reais', () 
       for (const q of [r.a, r.b]) expect(q.x >= minX && q.x <= maxX && q.y >= minY && q.y <= maxY).toBe(true);
       // Ponto logo dentro do contorno do furo: o lance inteiro fica no vazio da laje.
       expect(pointInRing({ x: 11.3, y: Math.min(r.a.y, maxY - 1e-6) }, hole)).toBe(true);
+    }
+    // Nenhum pano cobre o lance: cada espelho e cada pisada, em toda a largura, e o vão inteiro (1 cm para dentro).
+    const coberto = (q: Vec2): string[] => panos.filter((s) => pointInRing(q, s.boundary) && !(s.holes ?? []).some((h) => pointInRing(q, h))).map((s) => s.id);
+    const lance: Vec2[] = [];
+    for (let i = 0; i < run.risers.length; i++) {
+      const r = run.risers[i]!;
+      const prox = run.risers[i + 1];
+      for (const k of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+        const x = r.a.x + (r.b.x - r.a.x) * k;
+        lance.push({ x, y: Math.min(r.a.y, maxY - 0.01) });
+        if (prox) lance.push({ x, y: (r.a.y + prox.a.y) / 2 });
+      }
+    }
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 26; j++) lance.push({ x: minX + 0.01 + ((maxX - minX - 0.02) * i) / 8, y: minY + 0.01 + ((maxY - minY - 0.02) * j) / 26 });
+    expect(lance.flatMap((q) => coberto(q).map((id) => `${id} em ${q.x.toFixed(3)},${q.y.toFixed(3)}`))).toEqual([]);
+    // Logo fora do vão há laje nos quatro lados, como antes (o contorno único cercava o furo).
+    for (let k = 0.05; k < 1; k += 0.1) {
+      const x = minX + (maxX - minX) * k;
+      const y = minY + (maxY - minY) * k;
+      for (const q of [{ x: minX - 0.02, y }, { x: maxX + 0.02, y }, { x, y: minY - 0.02 }, { x, y: maxY + 0.02 }]) {
+        expect(coberto(q), `sem laje em ${q.x.toFixed(3)},${q.y.toFixed(3)}`).not.toEqual([]);
+      }
     }
   });
 
