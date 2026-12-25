@@ -15,22 +15,11 @@ export interface DecodedImage {
 }
 
 const decoded = new Map<string, DecodedImage>();
-const DECODED_MAX = 32;
-
-function guardarDecodificada(src: string, img: DecodedImage): void {
-  if (decoded.has(src)) {
-    decoded.delete(src);
-  } else if (decoded.size >= DECODED_MAX) {
-    const primeira = decoded.keys().next().value;
-    if (primeira !== undefined) decoded.delete(primeira);
-  }
-  decoded.set(src, img);
-}
 /** Maior lado, em pixels, de uma imagem no PDF (mantém o arquivo leve). */
 export const PDF_IMAGE_MAX_PX = 1024;
 
 /** Registra uma imagem já decodificada (usado pelo preparo e pelos testes). */
-export const registerDecodedImage = (src: string, img: DecodedImage): void => guardarDecodificada(src, img);
+export const registerDecodedImage = (src: string, img: DecodedImage): void => void decoded.set(src, img);
 export const clearDecodedImages = (): void => decoded.clear();
 
 /** Todas as imagens que as pranchas do projeto desenham (logotipos de carimbo e imagens livres). */
@@ -72,10 +61,14 @@ async function decodeInBrowser(src: string): Promise<DecodedImage> {
 
 /** Decodifica as imagens das pranchas que ainda não estão prontas. Falha de uma imagem não impede as outras. */
 export async function prepareSheetImages(p: Project, decode: (src: string) => Promise<DecodedImage> = decodeInBrowser): Promise<void> {
-  for (const src of sheetImageSources(p)) {
+  const usadas = sheetImageSources(p);
+  // Solta só o que o projeto não desenha mais: um teto por quantidade tiraria do PDF, sem aviso, imagens em uso.
+  const emUso = new Set(usadas);
+  for (const src of [...decoded.keys()]) if (!emUso.has(src)) decoded.delete(src);
+  for (const src of usadas) {
     if (decoded.has(src)) continue;
     try {
-      guardarDecodificada(src, await decode(src));
+      decoded.set(src, await decode(src));
     } catch {
       // Imagem ilegível: fica de fora do PDF.
     }
