@@ -71,6 +71,7 @@ export function validarArmadurasApoioLaje(v: unknown): string | null {
     if (item.camada !== undefined && (!Number.isInteger(item.camada) || item.camada < 0)) return 'armadurasApoio: camada inválida.';
     if (item.borda !== undefined && (!Number.isInteger(item.borda) || item.borda < 0)) return 'armadurasApoio: borda inválida.';
     if (item.vigaId !== undefined && typeof item.vigaId !== 'string') return 'armadurasApoio: viga inválida.';
+    if (item.vizinhoId !== undefined && typeof item.vizinhoId !== 'string') return 'armadurasApoio: vizinho inválido.';
   }
   return null;
 }
@@ -97,21 +98,48 @@ export function validarArmaduraBalancoLaje(v: unknown): string | null {
 /** Troca, inclui ou remove (`null`) a armadura do apoio; devolve lista nova. */
 export function comArmaduraNoApoioLaje(
   lista: readonly NonNullable<Slab['armadurasApoio']>[number][] | undefined,
-  apoio: Pick<ApoioBordaLaje, 'borda' | 'tipo' | 'vigaId'>,
+  apoio: Pick<ApoioBordaLaje, 'borda' | 'tipo' | 'vigaId'> & { vizinhoId?: Id },
   nova: NonNullable<Slab['armadurasApoio']>[number] | null,
 ): NonNullable<Slab['armadurasApoio']> {
-  const mesmo = (n: { borda?: number; vigaId?: Id }): boolean =>
-    apoio.vigaId !== undefined && n.vigaId === apoio.vigaId ? true : n.borda === apoio.borda && (n.vigaId === undefined || apoio.vigaId === undefined);
+  const vizinho = nova ? nova.vizinhoId : apoio.vizinhoId;
+  const mesmo = (n: { borda?: number; vigaId?: Id; vizinhoId?: Id }): boolean => {
+    if (n.vizinhoId !== vizinho) return false;
+    return apoio.vigaId !== undefined && n.vigaId === apoio.vigaId ? true : n.borda === apoio.borda && (n.vigaId === undefined || apoio.vigaId === undefined);
+  };
   const resto = [...(lista ?? [])].filter((n) => !mesmo(n));
   if (!nova) return resto;
   return [
     ...resto,
-    { ...nova, borda: apoio.borda, ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}) },
-  ].sort((a, b) => (a.borda ?? 0) - (b.borda ?? 0));
+    {
+      ...nova,
+      borda: apoio.borda,
+      ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}),
+      ...(vizinho !== undefined ? { vizinhoId: vizinho } : {}),
+    },
+  ].sort(
+    (a, b) =>
+      (a.borda ?? 0) - (b.borda ?? 0) ||
+      (a.vizinhoId === undefined ? 1 : 0) - (b.vizinhoId === undefined ? 1 : 0),
+  );
+}
+
+/** Remove todos os itens de um apoio (geral e por vizinho) da lista; devolve lista nova. */
+export function semArmaduraNoApoioLaje(
+  lista: readonly NonNullable<Slab['armadurasApoio']>[number][] | undefined,
+  apoio: Pick<ApoioBordaLaje, 'borda' | 'tipo' | 'vigaId'>,
+): NonNullable<Slab['armadurasApoio']> {
+  const mesmoBase = (n: { borda?: number; vigaId?: Id }): boolean =>
+    apoio.vigaId !== undefined && n.vigaId === apoio.vigaId ? true : n.borda === apoio.borda && (n.vigaId === undefined || apoio.vigaId === undefined);
+  return [...(lista ?? [])].filter((n) => !mesmoBase(n));
 }
 
 export interface ApoioArmaduraLaje {
   apoio: ApoioBordaLaje;
+  item: NonNullable<Slab['armadurasApoio']>[number];
+  explicito: boolean;
+}
+
+export interface ItemApoioLajeEfetivo {
   item: NonNullable<Slab['armadurasApoio']>[number];
   explicito: boolean;
 }
@@ -121,6 +149,35 @@ function combinaApoio(item: { borda?: number; vigaId?: Id }, apoio: ApoioBordaLa
   return item.borda === apoio.borda;
 }
 
+function itemInicialDeApoio(apoio: Pick<ApoioBordaLaje, 'borda' | 'tipo' | 'vigaId'>): ArmaduraApoioLaje {
+  return {
+    ...valoresIniciaisArmaduraApoioLaje(apoio.tipo === 'face' ? 'face' : 'eixo'),
+    borda: apoio.borda,
+    ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}),
+  };
+}
+
+/**
+ * Valor de um trecho: primeiro o item do par (com `vizinhoId`), depois o item geral da viga, depois o ponto de partida.
+ * `explicito` indica item próprio gravado na laje (par ou geral); o ponto de partida não é explícito.
+ */
+export function itemArmaduraApoioLaje(
+  slab: Slab,
+  apoio: Pick<ApoioBordaLaje, 'borda' | 'tipo' | 'vigaId'>,
+  vizinhoId?: Id,
+): ItemApoioLajeEfetivo {
+  if (slab.armadurasApoio !== undefined) {
+    const itens = slab.armadurasApoio.filter((x) => combinaApoio(x, apoio));
+    if (vizinhoId !== undefined) {
+      const par = itens.find((x) => x.vizinhoId === vizinhoId);
+      if (par) return { item: par, explicito: true };
+    }
+    const geral = itens.find((x) => x.vizinhoId === undefined);
+    if (geral) return { item: geral, explicito: true };
+  }
+  return { item: itemInicialDeApoio(apoio), explicito: false };
+}
+
 /** Itens efetivos de armadura de apoio: os explícitos quando o campo existe, senão o ponto de partida de cada borda apoiada. */
 export function armadurasEfetivasApoioLaje(slab: Slab): ApoioArmaduraLaje[] {
   const apoios = slab.apoiosBorda ?? [];
@@ -128,8 +185,10 @@ export function armadurasEfetivasApoioLaje(slab: Slab): ApoioArmaduraLaje[] {
     const out: ApoioArmaduraLaje[] = [];
     for (const apoio of apoios) {
       if (apoio.tipo === 'livre') continue;
-      const item = slab.armadurasApoio.find((x) => combinaApoio(x, apoio));
-      if (item) out.push({ apoio, item, explicito: true });
+      const itens = slab.armadurasApoio.filter((x) => combinaApoio(x, apoio));
+      if (itens.length === 0) continue;
+      const item = itens.find((x) => x.vizinhoId === undefined) ?? itens[0]!;
+      out.push({ apoio, item, explicito: true });
     }
     return out;
   }
@@ -137,11 +196,7 @@ export function armadurasEfetivasApoioLaje(slab: Slab): ApoioArmaduraLaje[] {
     .filter((a) => a.tipo !== 'livre')
     .map((apoio) => ({
       apoio,
-      item: {
-        ...valoresIniciaisArmaduraApoioLaje(apoio.tipo === 'face' ? 'face' : 'eixo'),
-        borda: apoio.borda,
-        ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}),
-      },
+      item: itemInicialDeApoio(apoio),
       explicito: false,
     }));
 }
@@ -767,9 +822,9 @@ function barrasDeApoioBrutas(
   const coverMm = Math.round(cover * 1000);
   const barras: BarraAdicionalLaje[] = [];
 
-  const itens = armadurasEfetivasApoioLaje(slab);
+  const apoiosBase = (slab.apoiosBorda ?? []).filter((a) => a.tipo !== 'livre');
   const geoPorApoio = new Map<number, GeometriaApoioLaje>();
-  for (const { apoio } of itens) {
+  for (const apoio of apoiosBase) {
     const g = geometriaDaBorda(slab, apoio.borda);
     if (g) geoPorApoio.set(apoio.borda, g);
   }
@@ -777,35 +832,103 @@ function barrasDeApoioBrutas(
   // Balanço: escolhe a borda de apoio mais longa (normalmente a viga do apoio do painel).
   const bordaBalanco: number | null = bordaBalancoLaje(slab);
 
-  for (const { apoio, item, explicito } of itens) {
+  /** Item efetivo para a geração: par (`vizinhoId`), depois geral da viga, depois ponto de partida; `null` = apoio removido. */
+  const itemDeGeracao = (s: Slab, apoio: ApoioBordaLaje, vizinhoId?: Id): { item: ArmaduraApoioLaje; explicito: boolean } | null => {
+    if (s.armadurasApoio === undefined) return { item: itemInicialDeApoio(apoio), explicito: false };
+    const itensApoio = s.armadurasApoio.filter((x) => combinaApoio(x, apoio));
+    if (itensApoio.length === 0) return null;
+    if (vizinhoId !== undefined) {
+      const par = itensApoio.find((x) => x.vizinhoId === vizinhoId);
+      if (par) return { item: par, explicito: true };
+    }
+    const geral = itensApoio.find((x) => x.vizinhoId === undefined);
+    if (geral) return { item: geral, explicito: true };
+    return { item: itemInicialDeApoio(apoio), explicito: false };
+  };
+
+  for (const apoio of apoiosBase) {
     const geo = geoPorApoio.get(apoio.borda);
     if (!geo) continue;
     // O balanço tem a sua armadura principal própria; na borda de apoio dele não entra a negativa genérica.
     if (slab.balanco === true && bordaBalanco === apoio.borda) continue;
-    const rad = item.bitolaMm / 2000;
-    const margem = cover + rad;
+    const base = itemDeGeracao(slab, apoio);
+    if (!base) continue;
     const vizinhos = apoio.tipo === 'eixo' ? vizinhosDoApoioLaje(project, slab, apoio) : [];
-    let margemNaBorda = margem;
-    for (const v of vizinhos) {
-      const coverViz = coberturaDaLaje(v.slab, project.slabTypes[v.slab.typeId] as SlabType | undefined);
-      margemNaBorda = Math.max(margemNaBorda, coverViz + rad);
-    }
-    const estacoes = faixasDeDistribuicaoLaje(project, slab, geo.a, geo.u, geo.comprimento, geo.nInt, margemNaBorda)
-      .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, item.espacamentoCm / 100));
-    if (estacoes.length === 0) continue;
+    const itensApoio = slab.armadurasApoio?.filter((x) => combinaApoio(x, apoio)) ?? [];
+    const temPar = itensApoio.some((x) => x.vizinhoId !== undefined);
     const viga = dadosDaViga(project, apoio.vigaId);
     const obs = `laje:apoio:${apoio.vigaId ?? apoio.borda}`;
-    const regra = regraMalha(item.bitolaMm, item.espacamentoCm, coverMm, obs);
-    const meu = chavePrioridade(slab, explicito);
     let avisouRebaixo = false;
-
-    const sondaViz = Math.max(Math.max(0, item.direitaM), 0.5);
-    const meiaLarguraViga = viga ? viga.largura / 2 : 0;
-    for (const t of estacoes) {
+    const segmentos: Array<{
+      item: ArmaduraApoioLaje;
+      explicito: boolean;
+      estacoes: number[];
+      candidatos: VizinhoApoioLaje[];
+    }> = [];
+    if (!temPar) {
+      const item = base.item;
+      const rad = item.bitolaMm / 2000;
+      const margem = cover + rad;
+      let margemNaBorda = margem;
+      for (const v of vizinhos) {
+        const coverViz = coberturaDaLaje(v.slab, project.slabTypes[v.slab.typeId] as SlabType | undefined);
+        margemNaBorda = Math.max(margemNaBorda, coverViz + rad);
+      }
+      const estacoes = faixasDeDistribuicaoLaje(project, slab, geo.a, geo.u, geo.comprimento, geo.nInt, margemNaBorda)
+        .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, item.espacamentoCm / 100));
+      if (estacoes.length > 0) segmentos.push({ item, explicito: base.explicito, estacoes, candidatos: vizinhos });
+    } else {
+      const cortes: number[] = [];
+      const pontos = [0, geo.comprimento];
+      for (const v of vizinhos) {
+        pontos.push(Math.max(0, Math.min(geo.comprimento, v.de)), Math.max(0, Math.min(geo.comprimento, v.ate)));
+      }
+      pontos.sort((a, b) => a - b);
+      for (const x of pontos) {
+        if (cortes.length === 0 || x - cortes[cortes.length - 1]! > 1e-7) cortes.push(x);
+      }
+      for (let i = 0; i + 1 < cortes.length; i++) {
+        const inicio = cortes[i]!;
+        const fim = cortes[i + 1]!;
+        if (!(fim - inicio > 1e-9)) continue;
+        const meio = (inicio + fim) / 2;
+        const segViz = vizinhos.find((v) => meio >= v.de - 1e-6 && meio <= v.ate + 1e-6) ?? null;
+        const alvo = itemDeGeracao(slab, apoio, segViz?.slab.id);
+        if (!alvo) continue;
+        const item = alvo.item;
+        const rad = item.bitolaMm / 2000;
+        const margem = cover + rad;
+        let margemNaBorda = margem;
+        for (const v of vizinhos) {
+          const coverViz = coberturaDaLaje(v.slab, project.slabTypes[v.slab.typeId] as SlabType | undefined);
+          margemNaBorda = Math.max(margemNaBorda, coverViz + rad);
+        }
+        const faixas = faixasDeDistribuicaoLaje(project, slab, geo.a, geo.u, geo.comprimento, geo.nInt, margemNaBorda);
+        const fechaPonta = fim >= geo.comprimento - 1e-7;
+        const estacoes: number[] = [];
+        for (const [lo0, hi0] of faixas) {
+          const lo = Math.max(lo0, inicio);
+          const hi = Math.min(hi0, fim);
+          if (!(hi - lo > 1e-6)) continue;
+          let lista = estacoesPorEspacamento(lo, hi, item.espacamentoCm / 100);
+          if (!fechaPonta && hi >= fim - 1e-7) lista = lista.filter((t) => t < fim - 1e-7);
+          estacoes.push(...lista);
+        }
+        if (estacoes.length > 0) segmentos.push({ item, explicito: alvo.explicito, estacoes, candidatos: segViz ? [segViz] : [] });
+      }
+    }
+    for (const { item, explicito, estacoes, candidatos } of segmentos) {
+      const rad = item.bitolaMm / 2000;
+      const margem = cover + rad;
+      const regra = regraMalha(item.bitolaMm, item.espacamentoCm, coverMm, obs);
+      const meu = chavePrioridade(slab, explicito);
+      const sondaViz = Math.max(Math.max(0, item.direitaM), 0.5);
+      const meiaLarguraViga = viga ? viga.largura / 2 : 0;
+      for (const t of estacoes) {
       const p = { x: geo.a.x + geo.u.x * t, y: geo.a.y + geo.u.y * t };
       const dirOutro = { x: -geo.nInt.x, y: -geo.nInt.y };
       let viz: VizinhoApoioLaje | null = null;
-      for (const cand of vizinhos) {
+      for (const cand of candidatos) {
         if (!(t >= cand.de - 1e-6 && t <= cand.ate + 1e-6)) continue;
         // Se o painel vizinho é o balanço, a armadura do balanço já cobre essa ligação.
         if (cand.slab.balanco === true) {
@@ -823,7 +946,7 @@ function barrasDeApoioBrutas(
       }
       if (viz?.slab.balanco === true) continue;
       if (viz) {
-        const itemViz = armadurasEfetivasApoioLaje(viz.slab).find((x) => x.apoio.vigaId === apoio.vigaId);
+        const itemViz = itemDeGeracao(viz.slab, viz.apoio, slab.id);
         if (itemViz) {
           const chaveViz = chavePrioridade(viz.slab, itemViz.explicito);
           if (menorChave(chaveViz, meu)) continue;
@@ -978,6 +1101,7 @@ function barrasDeApoioBrutas(
         );
         if (perna > 1e-6) coalescePush(pontos, [bx, by, zBend - perna]);
         if (pontos.length >= 2) barras.push({ regra, face: 'superior', pontos });
+      }
       }
     }
   }

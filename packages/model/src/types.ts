@@ -754,6 +754,8 @@ export interface ArmaduraApoioLaje {
   borda?: number;
   /** Viga de apoio; no apoio interno identifica o conjunto compartilhado pelos dois painéis. */
   vigaId?: Id;
+  /** Laje do outro lado do apoio (opcional): item específico do trecho entre este painel e `vizinhoId`. */
+  vizinhoId?: Id;
   bitolaMm: number;
   espacamentoCm: number;
   esquerdaM: number;

@@ -126,6 +126,24 @@ describe('peças elétricas novas (0.3.0)', () => {
     expect(DESENHOS_ELETRICOS_PADRAO['fam_interruptor_paralelo#intermediario']).toBeDefined();
   });
 
+  const VARIANTES_DO_QUADRO: Readonly<Record<string, { montagem: string; uso: 'geral' | 'distribuicao' }>> = {
+    sobrepor: { montagem: 'sobrepor', uso: 'distribuicao' },
+    geral: { montagem: 'embutir', uso: 'geral' },
+    'geral-sobrepor': { montagem: 'sobrepor', uso: 'geral' },
+  };
+
+  it.each(Object.entries(VARIANTES_DO_QUADRO))('o quadro inserido como %s produz a chave do desenho', (variante, { montagem, uso }) => {
+    const familia = 'fam_quadro_distribuicao_eletrico';
+    expect(familiaDaBiblioteca(familia)!.parametros.find((q) => q.id === 'montagem')!.opcoes!.map((o) => o.valor)).toContain(montagem);
+    const p = projetoComFamilias([familia]);
+    componente(p, 'qd', familia);
+    (p.elements['qd'] as Component).values = { montagem };
+    p.quadrosEletricos = { qd: { uso } } as unknown as Project['quadrosEletricos'];
+    const chaves = legendaDaVista(p, p.levels[0]!.id).map((i) => i.chave);
+    expect(chaves).toEqual([`${familia}#${variante}`]);
+    expect(DESENHOS_ELETRICOS_PADRAO[`${familia}#${variante}`]).toBeDefined();
+  });
+
   it('toda chave do conjunto corresponde a uma peça da biblioteca (ou a um tipo de peça) inserível; nenhuma chave leg_*', () => {
     const biblioteca = new Set([...BIBLIOTECA_MEP, ...BIBLIOTECA_BASE].map((f) => f.id));
     for (const chave of Object.keys(DESENHOS_ELETRICOS_PADRAO)) {
@@ -139,7 +157,10 @@ describe('peças elétricas novas (0.3.0)', () => {
       if (variante === undefined) continue;
       const altura = /^fam_tomada_(2p_t|dupla|especifica)$/.test(familiaId!) && ['baixa', 'media', 'alta'].includes(variante);
       const tipo = familia!.tipos.some((t) => t.id === variante);
-      expect(altura || tipo, chave).toBe(true);
+      // O quadro tem variantes que não são tipos: saem da montagem (parâmetro) e do uso do quadro. Valem as que a
+      // legenda realmente produz ao inserir a peça assim (conferido no teste seguinte).
+      const doQuadro = familiaId === 'fam_quadro_distribuicao_eletrico' && variante in VARIANTES_DO_QUADRO;
+      expect(altura || tipo || doQuadro, chave).toBe(true);
     }
     for (const [familiaId, tipoId] of VARIANTES_DE_TIPO) {
       expect(familiaDaBiblioteca(familiaId)!.tipos.some((t) => t.id === tipoId), `${familiaId}#${tipoId}`).toBe(true);
