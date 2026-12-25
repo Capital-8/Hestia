@@ -109,7 +109,7 @@ const CASES: Case[] = MODELS.map((id) => {
 
 const caseOf = (id: Case['id']): Case => CASES.find((c) => c.id === id)!;
 
-describe.each(CASES)('IFC de $id — pisos, lajes, forros, telhado e escada', ({ p, geo, text }) => {
+describe.each(CASES)('IFC de $id — pisos, lajes, forros, telhado e escada', ({ id, p, geo, text }) => {
   const ids = idsByGuid(text);
   const idOf = (key: string): number => {
     const id = ids.get(ifcGuid(key));
@@ -117,24 +117,26 @@ describe.each(CASES)('IFC de $id — pisos, lajes, forros, telhado e escada', ({
     return id!;
   };
 
-  it('classifica cada IFCSLAB: piso .FLOOR., laje .BASESLAB., água .ROOF. e patamar .LANDING.', () => {
+  it('classifica cada IFCSLAB pela função: piso .FLOOR., cobertura .ROOF., fundação .BASESLAB. e patamar .LANDING.', () => {
     const waters = geo.roofs.reduce((s, r) => s + r.planes.length, 0);
     const landings = geo.stairs.reduce((s, st) => s + st.landings.length, 0);
-    expect(slabCount(text, 'FLOOR')).toBe(geo.floors.length);
-    expect(slabCount(text, 'BASESLAB')).toBe(geo.slabs.length);
-    expect(slabCount(text, 'ROOF')).toBe(waters);
+    // Valores literais por modelo: laje de piso -> FLOOR, laje de cobertura -> ROOF, nenhum radier nos modelos de partida.
+    const esperado = id === 'predio10'
+      ? { FLOOR: 49, ROOF: 1, BASESLAB: 0 }
+      : { FLOOR: 3, ROOF: 0, BASESLAB: 0 };
+    expect(slabCount(text, 'FLOOR')).toBe(esperado.FLOOR);
+    expect(slabCount(text, 'BASESLAB')).toBe(esperado.BASESLAB);
+    expect(slabCount(text, 'ROOF')).toBe(waters + esperado.ROOF);
     expect(slabCount(text, 'LANDING')).toBe(landings);
     expect(countOf(text, 'IFCSLAB')).toBe(geo.floors.length + geo.slabs.length + waters + landings);
   });
 
-  it('não confunde piso com laje na ida e volta (FLOOR só para piso, BASESLAB só para laje)', () => {
-    const floors = Object.values(p.elements).filter(isFloor).length;
-    const slabs = Object.values(p.elements).filter(isSlab).length;
-    // Só entram no IFC os elementos que resolvem geometria; o resto não pode virar uma classe trocada.
-    expect(slabCount(text, 'FLOOR')).toBeLessThanOrEqual(floors);
-    expect(slabCount(text, 'BASESLAB')).toBeLessThanOrEqual(slabs);
-    expect(slabCount(text, 'FLOOR')).toBe(geo.floors.length);
-    expect(slabCount(text, 'BASESLAB')).toBe(geo.slabs.length);
+  it('BASESLAB fica reservado ao radier/fundação; lajes de piso e cobertura não viram fundação', () => {
+    const waters = geo.roofs.reduce((s, r) => s + r.planes.length, 0);
+    // Só a laje mais alta (cobertura) sai ROOF; pisos e lajes de piso saem FLOOR; nenhum radier nos modelos de partida.
+    expect(slabCount(text, 'BASESLAB')).toBe(0);
+    expect(slabCount(text, 'FLOOR')).toBe(id === 'predio10' ? 49 : 3);
+    expect(slabCount(text, 'ROOF')).toBe(waters + (id === 'predio10' ? 1 : 0));
   });
 
   it('dá a cada prancha um IFCMATERIALLAYERSETUSAGE com todas as camadas do tipo', () => {
@@ -248,10 +250,10 @@ function flightCommonProps(text: string, flightId: number): Record<string, numbe
 describe('predio10 — regressão do round-trip piso/laje', () => {
   const predio = caseOf('predio10');
 
-  it('exporta 40 pisos .FLOOR. e 10 lajes .BASESLAB. (antes: 50 e 0)', () => {
-    expect(slabCount(predio.text, 'FLOOR')).toBe(40);
-    expect(slabCount(predio.text, 'BASESLAB')).toBe(10);
-    expect(slabCount(predio.text, 'ROOF')).toBe(0);
+  it('exporta 49 .FLOOR. (40 pisos + 9 lajes de piso), 1 laje de cobertura .ROOF. e nenhum .BASESLAB.', () => {
+    expect(slabCount(predio.text, 'FLOOR')).toBe(49);
+    expect(slabCount(predio.text, 'BASESLAB')).toBe(0);
+    expect(slabCount(predio.text, 'ROOF')).toBe(1);
     expect(slabCount(predio.text, 'LANDING')).toBe(0);
   });
 

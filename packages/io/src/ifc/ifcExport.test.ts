@@ -465,7 +465,8 @@ describe('exportIfc', () => {
     expect(count(out, 'IFCROOF')).toBe(1);
     expect(count(out, 'IFCSTAIR')).toBe(1);
     expect(count(out, 'IFCSTAIRFLIGHT')).toBe(1);
-    expect(out).toContain("'Brep'");
+    expect(out).toContain("'Tessellation'");
+    expect(out).not.toContain('IFCFACETEDBREP');
     expect(out).toContain('.SHED_ROOF.');
   });
 });

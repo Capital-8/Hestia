@@ -117,7 +117,7 @@ function arquitetura(p: Project): void {
 
   p.elements.s_piso_terreo = { ...makeFloor({ id: 's_piso_terreo', typeId: 'ft_ceram', levelId: TERREO, boundary: rect(0, 0, 8, 10) }), order: ordem++ };
   p.elements.s_piso_superior = { ...makeFloor({ id: 's_piso_superior', typeId: 'ft_acab', levelId: SUPERIOR, boundary: rect(0, 0, 8, 10), heightOffset: 0.04 }), order: ordem++ };
-  p.elements.s_laje_superior = { ...makeSlab({ id: 's_laje_superior', typeId: 'ls_mac15', levelId: SUPERIOR, boundary: rect(-0.1, -0.1, 8.1, 10.1) }), order: ordem++ };
+  p.elements.s_laje_superior = { ...makeSlab({ id: 's_laje_superior', typeId: 'ls_mac15', levelId: SUPERIOR, funcao: 'cobertura', boundary: rect(-0.1, -0.1, 8.1, 10.1) }), order: ordem++ };
 
   p.elements.s_amb_banho = { ...makeRoom({ id: 's_amb_banho', levelId: TERREO, name: 'Banheiro', number: '01', point: { x: 2, y: 1.5 } }), order: ordem++ };
   p.elements.s_amb_sala = { ...makeRoom({ id: 's_amb_sala', levelId: TERREO, name: 'Sala', number: '02', point: { x: 2, y: 6 } }), order: ordem++ };

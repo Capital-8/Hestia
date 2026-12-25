@@ -697,8 +697,12 @@ export interface Floor {
 }
 
 /** Tipo de laje: camadas do topo para baixo (regularização, estrutura). */
+export type FuncaoLaje = 'piso' | 'cobertura' | 'fundacao';
+
 export interface SlabType {
   id: Id;
+  /** Função da laje no edifício (dado do modelo, não do nome): piso, cobertura ou fundação (radier). Ausente = inferida pela posição no modelo. */
+  funcao?: FuncaoLaje;
   name: string;
   code: string;
   description: string;
@@ -783,6 +787,8 @@ export interface ArmaduraBalancoLaje {
  */
 export interface Slab {
   id: Id;
+  /** Função da laje no edifício: piso, cobertura ou fundação (radier). Ausente = a do tipo ou inferida pela posição no modelo. */
+  funcao?: FuncaoLaje;
   kind: 'slab';
   typeId: Id;
   levelId: Id;

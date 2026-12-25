@@ -159,14 +159,26 @@ function malhaLocal(malha: { positions: ArrayLike<number>; indices: ArrayLike<nu
  * com o tipo (spot = `.DIRECTIONSOURCE.`, demais = `.POINTSOURCE.`), posição/rotação no `IfcLocalPlacement` e o corpo
  * local. O `Hestia_Luminaria` leva fluxo (lm), temperatura (K), feixe (°) e sombra; o padrão, referência e fontes.
  */
-function addLuminaria(c: IfcCtx, comp: Component, luz: FonteDeLuz, res: ResolucaoFamilia): number | undefined {
+function addLuminaria(
+  c: IfcCtx,
+  comp: Component,
+  luz: FonteDeLuz,
+  res: ResolucaoFamilia,
+  portas: Map<string, number>,
+  tipos: TiposDeComponente,
+): number | undefined {
   const st = storeyOf(c, comp.levelId);
   if (!st) return undefined;
+  const familia = c.p.componentFamilies?.[comp.familyId];
   const malha = malhaDoComponenteParaIfc(c.p, comp, res);
   const faceSet = faceSetOf(c.w, malhaLocal(malha, comp, st.elev), 0);
   const shape = faceSet === null ? OMIT : ref(tessellatedShape(c.w, c.ctx, faceSet));
   const place = localPlacement(c.w, st.place, [comp.x, comp.y, comp.z], { x: Math.cos(comp.rotation), y: Math.sin(comp.rotation) });
-  const produto = c.w.add('IFCLIGHTFIXTURE', [
+  const predefinidoLuz = PREDEFINIDO_DA_LUZ[luz.tipo];
+  const classe = 'IFCLIGHTFIXTURE';
+  const registro = familia ? tipoDoComponente(c, comp, familia, classe, res, tipos, predefinidoLuz) : undefined;
+  const predefinido = registro?.definePredefinido ? undefined : predefinidoLuz;
+  const produto = c.w.add(classe, [
     gid(`component:${comp.id}`),
     OMIT,
     stepString(nomeDoComponente(c.p, comp)),
@@ -175,14 +187,16 @@ function addLuminaria(c: IfcCtx, comp: Component, luz: FonteDeLuz, res: Resoluca
     ref(place),
     shape,
     optStr(comp.mark.trim() || undefined),
-    en(PREDEFINIDO_DA_LUZ[luz.tipo]),
+    predefinido !== undefined && TIPO_PREDEFINIDO.test(predefinido) ? en(predefinidoValido(classe, predefinido)!) : OMIT,
   ]);
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
   const daLuz = propriedadesDaLuz(comp, luz);
   addPropertySet(c, `pset:luz-padrao:${comp.id}`, PSET_LUZ_PADRAO, daLuz.filter(([n]) => PROPRIEDADES_PADRAO_DA_LUZ.has(n)), produto);
   addPropertySet(c, `pset:luz:${comp.id}`, PSET_LUZ, daLuz.filter(([n]) => !PROPRIEDADES_PADRAO_DA_LUZ.has(n)), produto);
-  finalizarProdutoMep(c, comp, 'IFCLIGHTFIXTURE', res, faceSet, produto);
+  registro?.membros.push(produto);
+  addPortas(c, comp, res, st, produto, portas, classe);
+  finalizarProdutoMep(c, comp, classe, res, faceSet, produto);
   return produto;
 }
 
@@ -362,18 +376,17 @@ function addMaterialDoProduto(c: IfcCtx, comp: Component, res: ResolucaoFamilia,
 }
 
 /**
- * Cor por sistema/material e material por trecho/peça dos produtos MEP. O mobiliário antigo (`IFCFURNITURE`) fica
- * exatamente como antes: sem estilo nem material associado.
+ * Cor por sistema/material e material por trecho/peça dos produtos MEP. Móveis, marcenaria e eletrodomésticos também
+ * recebem material e cor (o 3D já os pinta; o IFC passa a levar a mesma informação).
  */
 function finalizarProdutoMep(
   c: IfcCtx,
   comp: Component,
-  classe: string,
+  _classe: string,
   res: ResolucaoFamilia,
   item: number | null,
   produto: number,
 ): void {
-  if (classe === 'IFCFURNITURE') return;
   const cor = corDoProduto(c, comp, res);
   if (item !== null && cor !== undefined) addEstiloDoItem(c, item, cor.cor, cor.nome);
   addMaterialDoProduto(c, comp, res, produto);
@@ -399,7 +412,7 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, 
   if (!st) return undefined;
   const familia = c.p.componentFamilies?.[comp.familyId];
   const res = resolverComponente(c.p, comp);
-  if (familia?.luz) return addLuminaria(c, comp, resolverFonteDeLuz(familia, comp.values), res);
+  if (familia?.luz) return addLuminaria(c, comp, resolverFonteDeLuz(familia, comp.values), res, portas, tipos);
   const malha = malhaDoComponenteParaIfc(c.p, comp, res);
   const faceSet = faceSetOf(c.w, malha, st.elev);
   const shape = faceSet === null ? OMIT : ref(tessellatedShape(c.w, c.ctx, faceSet));

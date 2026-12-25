@@ -24,7 +24,7 @@ describe('ifcSolids', () => {
     expect(area(hole)).toBeLessThan(0);
   });
 
-  it('prisma de cota constante vira extrusão; prisma inclinado vira malha de faces planas', () => {
+  it('prisma de cota constante vira extrusão; prisma inclinado vira malha triangulada (ReferenceView)', () => {
     const w1 = new StepWriter();
     const flat = prismsShape(w1, 0, [{ polygon: [square(1)], top: { a: 0, b: 0, c: 3 }, bottom: { a: 0, b: 0, c: 0 } }], 0);
     expect(flat).toBeGreaterThan(0);
@@ -32,8 +32,13 @@ describe('ifcSolids', () => {
     const w2 = new StepWriter();
     prismsShape(w2, 0, [{ polygon: [square(1)], top: { a: 0.5, b: 0, c: 3 }, bottom: { a: 0.5, b: 0, c: 2.8 } }], 0);
     const text = w2.text({ fileName: 'a', timestamp: 't' });
-    expect(text).toContain("'Brep'");
-    // Quatro arestas: topo, fundo e quatro laterais = 6 faces.
-    expect(text.match(/=IFCFACE\(/g)).toHaveLength(6);
+    expect(text).toContain("'Tessellation'");
+    expect(text).toContain('IFCTRIANGULATEDFACESET(');
+    // Sem IfcFacetedBrep nem faces facetadas: a vista ReferenceView só admite malha triangulada.
+    expect(text).not.toContain('IFCFACETEDBREP');
+    expect(text).not.toContain('IFCFACE(');
+    // Quatro arestas: topo (2 triângulos), fundo (2) e laterais (4 × 2) = 12 triângulos.
+    const indices = /IFCTRIANGULATEDFACESET\(#\d+,\$,\$,(.*),\$\);/.exec(text)?.[1] ?? '';
+    expect(indices.match(/\(\d+,\d+,\d+\)/g)).toHaveLength(12);
   });
 });

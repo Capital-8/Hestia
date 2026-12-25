@@ -1,6 +1,6 @@
 /**
  * Oitão sob telhado de duas águas, de ponta a ponta (projeto → motor → IFC): a parede anexada ao telhado sai aparada
- * pela face inferior do telhado (`IfcBooleanClippingResult` + `IfcPolygonalBoundedHalfSpace`) e não passa dele.
+ * pela face inferior do telhado em malha triangulada (`IfcTriangulatedFaceSet`, sem booleano na ReferenceView) e não passa dele.
  * A geometria resultante foi medida no validador geométrico local: oitão 3,205 m nas pontas e 4,105 m na cumeeira.
  */
 import { describe, expect, it } from 'vitest';
@@ -31,14 +31,21 @@ function casaComOitao(): Project {
   return store.project;
 }
 
-/** Alturas (z) dos pontos de referência dos planos de corte: o plano de cada trecho do topo passa por esse ponto. */
-function cotasDosPlanos(texto: string): number[] {
-  const out: number[] = [];
-  for (const m of texto.matchAll(/^#\d+=IFCPOLYGONALBOUNDEDHALFSPACE\(#(\d+),/gm)) {
-    const plano = new RegExp(`^#${m[1]}=IFCPLANE\\(#(\\d+)\\);$`, 'm').exec(texto)![1];
-    const eixo = new RegExp(`^#${plano}=IFCAXIS2PLACEMENT3D\\(#(\\d+),`, 'm').exec(texto)![1];
-    const ponto = new RegExp(`^#${eixo}=IFCCARTESIANPOINT\\(\\(([^)]+)\\)\\);$`, 'm').exec(texto)![1]!.split(',');
-    out.push(Number(ponto[2]));
+/** Cotas (z local) dos vértices de cada parede cujo corpo saiu triangulado: parede → forma → representação → malha → pontos. */
+function cotasDasParedesTrianguladas(texto: string): number[][] {
+  const linhas = new Map([...texto.matchAll(/^#(\d+)=([A-Z0-9]+)\((.*)\);$/gm)].map((m) => [m[1]!, { tipo: m[2]!, args: m[3]! }]));
+  const refs = (s: string): string[] => [...s.matchAll(/#(\d+)/g)].map((m) => m[1]!);
+  const alcancaveis = (id: string): string[] => [id, ...refs(linhas.get(id)!.args).flatMap(alcancaveis)];
+  const out: number[][] = [];
+  for (const { tipo, args } of linhas.values()) {
+    if (tipo !== 'IFCWALL') continue;
+    const forma = refs(args).find((r) => linhas.get(r)!.tipo === 'IFCPRODUCTDEFINITIONSHAPE')!;
+    const malha = refs(linhas.get(forma)!.args)
+      .flatMap((rep) => refs(linhas.get(rep)!.args))
+      .find((r) => linhas.get(r)?.tipo === 'IFCTRIANGULATEDFACESET');
+    if (!malha) continue;
+    const pontos = alcancaveis(malha).find((r) => linhas.get(r)!.tipo === 'IFCCARTESIANPOINTLIST3D')!;
+    out.push([...linhas.get(pontos)!.args.matchAll(/\((-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\)/g)].map((q) => Number(q[3])));
   }
   return out;
 }
@@ -47,20 +54,26 @@ describe('oitão sob telhado: de ponta a ponta', () => {
   const p = casaComOitao();
   const texto = projectIfc(p, DATA);
 
-  it('as duas de oitão saem recortadas (Clipping); as de beiral, de topo plano, são extrusão (SweptSolid)', () => {
-    // `Clipping` só admite resultado booleano: rotular uma extrusão simples assim reprova a regra do esquema.
-    expect((texto.match(/'Body','Clipping'/g) ?? []).length).toBe(2);
+  it('as duas de oitão saem trianguladas (Tessellation); as de beiral, de topo plano, são extrusão (SweptSolid)', () => {
+    // Na ReferenceView não pode haver IfcBooleanClippingResult nem IfcFacetedBrep.
+    expect(texto).not.toContain('IFCBOOLEANCLIPPINGRESULT');
+    expect(texto).not.toContain('IFCPOLYGONALBOUNDEDHALFSPACE');
+    expect(texto).not.toContain('IFCFACETEDBREP');
+    expect((texto.match(/'Body','Tessellation'/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect((texto.match(/'Body','SweptSolid',\(#\d+\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect((texto.match(/IFCEXTRUDEDAREASOLID\([^;]*,3\.205000\);/g) ?? []).length).toBeGreaterThanOrEqual(2);
-    expect(texto).toContain('IFCBOOLEANCLIPPINGRESULT(');
-    expect(texto).toContain('IFCPOLYGONALBOUNDEDHALFSPACE(');
+    expect(texto).toContain('IFCTRIANGULATEDFACESET(');
   });
 
-  it('os planos de corte seguem o telhado: do beiral (3,205 m) à cumeeira (4,105 m), nunca acima dela', () => {
-    const cotas = cotasDosPlanos(texto).map((z) => Math.round(z * 1000) / 1000);
-    expect(Math.min(...cotas)).toBe(3.205);
-    expect(Math.max(...cotas)).toBe(4.105);
-    for (const z of cotas) expect(z).toBeGreaterThanOrEqual(3.205);
+  it('o topo triangulado segue o telhado: do beiral (3,205 m) à cumeeira (4,105 m), nunca acima dela', () => {
+    const paredes = cotasDasParedesTrianguladas(texto);
+    expect(paredes).toHaveLength(2);
+    for (const cotas of paredes) {
+      // Base no piso; todo o resto é topo, entre a face inferior do beiral e a da cumeeira.
+      const topo = cotas.filter((z) => z > 1e-6);
+      expect(Math.min(...topo)).toBeCloseTo(3.205, 5);
+      expect(Math.max(...topo)).toBeCloseTo(4.105, 5);
+    }
   });
 
   it('interferência parede × telhado: o topo exportado de cada parede é o perfil do motor, trecho a trecho', () => {
