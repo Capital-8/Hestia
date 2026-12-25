@@ -364,6 +364,7 @@ export function vista3dPartsDeVetores(vetores: VetoresDaCena, p: Project, vp: Sh
 }
 
 export { parametrosDaCameraVista3d } from './vista3dCamera.ts';
+export { enquadrarPartsNaJanela, projetoDaVista3d } from './vista3dProjeto.ts';
 export { acrescentarRedes, emPranchaDeInstalacoes, redesDaCenaVista3d, type RedeNoPapel } from './vista3dRedes.ts';
 export {
   assinaturaCenaVista3d,

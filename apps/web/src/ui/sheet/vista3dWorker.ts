@@ -12,22 +12,18 @@ import { aguardarKernel, iniciarDespachoKernel, type ResolvedLevel } from '@hest
 import { baixarAssetDoWasm, garantirVista3dWasmUrl, vista3dWasmCarregado } from '@hestia/geom';
 import type { Id, Project, SheetViewport } from '@hestia/model';
 import {
-  acrescentarRedes,
   assinaturaCenaVista3d,
   construirVetoresVista3d,
   estimarBytesViewportParts,
-  redesDaCenaVista3d,
-  type RedeNoPapel,
   emPranchaDeInstalacoes,
   liberarCenaVetorial,
   prepararCenaVetorial,
-  segmentosDeCenaVista3d,
-  segmentosParaParts,
   type CenaVetorial,
   type ViewportParts,
 } from '@hestia/render';
 import * as THREE from 'three';
 import { configDoDespacho } from '../../editor/preferenciasKernel.ts';
+import { calcularItemVista3d, partesDoItemVista3d, type ItemVista3d } from './vista3dItem.ts';
 
 const ehEscopoDeWorker = (): boolean => {
   const g = globalThis as { WorkerGlobalScope?: new () => unknown; window?: unknown };
@@ -48,12 +44,9 @@ type MensagemVista3d =
       kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean };
     };
 
-interface ItemRespostaVista3d {
+interface ItemRespostaVista3d extends ItemVista3d {
   viewportId: string;
   chave: string;
-  sig3d: string;
-  segs: Float32Array;
-  redes: RedeNoPapel[];
 }
 
 interface RespostaVista3d {
@@ -126,13 +119,9 @@ function instalarServidorVista3d(): void {
       const transfer: Transferable[] = [];
       for (const vp of pedido.viewports) {
         if (pedido.id < ultimoId) return;
-        const iso = emPranchaDeInstalacoes(ultimoProjeto, vp.id);
-        const sig = assinaturaCenaVista3d(ultimoProjeto, iso);
-        const cena = cenaPara(ultimoProjeto, iso, sig, resolvidos);
-        const segs = cena ? segmentosDeCenaVista3d(cena, ultimoProjeto, vp) : new Float32Array(0);
-        const redes = cena ? redesDaCenaVista3d(cena, ultimoProjeto, vp) : [];
-        itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), sig3d: sig, segs, redes });
-        transfer.push(segs.buffer);
+        const item = calcularItemVista3d(ultimoProjeto, vp, cenaPara, resolvidos);
+        itens.push({ ...item, viewportId: vp.id, chave: chaveViewport3d(vp) });
+        transfer.push(item.segs.buffer);
       }
       escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens, erro: null } satisfies RespostaVista3d, transfer);
     } catch (e) {
@@ -355,8 +344,7 @@ export function useVista3dAsync(
       if (resp.erro === null) {
         for (const it of resp.itens) {
           const vp = faltando.find((v) => v.id === it.viewportId);
-          const partes = segmentosParaParts(it.segs);
-          guardarNoCache(`${it.sig3d}|${it.chave}`, vp ? acrescentarRedes(partes, it.redes, vp) : partes);
+          if (vp) guardarNoCache(`${it.sig3d}|${it.chave}`, partesDoItemVista3d(it, vp));
         }
         if (ativoRef.current && !cancelado) setRevisao((r) => r + 1);
       }
