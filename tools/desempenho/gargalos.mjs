@@ -33,6 +33,8 @@ const SAIDA_DIR = resolve(arg('--saida', '/mnt/dev/tmp/rapido-031/bench'));
 const REPS = Math.max(1, Number(arg('--reps', '5')));
 const CENA_OPT = arg('--cena', 'todas');
 const SOAK_MIN = Number(arg('--soak-min', '0'));
+const SNAPSHOT_MINS = arg('--snapshot-mins', '');
+const MANTER_HISTORICO = process.argv.includes('--manter-historico');
 const CAPTURAR = arg('--capturar', '');
 
 const CENAS = {
@@ -362,7 +364,12 @@ async function main() {
   const resultados = [];
   try {
     if (SOAK_MIN > 0) {
-      await executarSoak(browser, url, CENAS['muito-grande'], SOAK_MIN, SAIDA_DIR, browserPid);
+      const commitSoak = COMMIT_OPT || execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: RAIZ, encoding: 'utf8' }).trim();
+      await executarSoak(browser, url, CENAS['muito-grande'], SOAK_MIN, SAIDA_DIR, browserPid, {
+        commit: commitSoak,
+        snapshotMins: SNAPSHOT_MINS,
+        manterHistorico: MANTER_HISTORICO,
+      });
       return;
     }
     const alvos = CENA_OPT === 'todas' ? Object.entries(CENAS) : [[CENA_OPT, CENAS[CENA_OPT]]];
