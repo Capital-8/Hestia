@@ -63,7 +63,8 @@ fn retirar(g: &mut Geom, indice: usize) {
 
 fn topo_do_montante(g: &Geom, topo: &[[f64; 2]], i: usize) -> TopoMontante {
     let meia = g.largura_u(i) / 2.0;
-    let (linha, esq, dir) = (g.us[i], g.cu[i] - meia, g.cu[i] + meia);
+    // As faces não saem da cortina, mesmo num montante de linha a menos de meia largura da ponta.
+    let (linha, esq, dir) = (g.us[i], (g.cu[i] - meia).max(0.0), (g.cu[i] + meia).min(g.l));
     let interno = i > 0 && i < g.nu();
     let (antes, depois) = (top_at(topo, linha, -1), top_at(topo, linha, 1));
     let degrau = interno && (antes - depois).abs() > EPS_CONTAGEM;
@@ -84,7 +85,8 @@ pub fn ajustar_sob_topo(g: &mut Geom, topo: &[[f64; 2]], removidos_v: &BTreeSet<
     for (k, ultima) in j_last.iter_mut().enumerate() {
         let baixo = trecho(topo, g.us[k], g.us[k + 1]).iter().map(|q| q[1]).fold(f64::INFINITY, f64::min);
         let borda = if borda_ativa(g, removidos_v, k) { g.largura_v(nv) } else { 0.0 };
-        let limite = baixo - borda - FOLGA_TRAVESSA + EPS_CONTAGEM;
+        // Comparação sem tolerância: no empate decimal vale a conta em ponto flutuante.
+        let limite = baixo - borda - FOLGA_TRAVESSA;
         for j in 1..nv {
             if g.cv[j] + g.largura_v(j) / 2.0 <= limite {
                 *ultima = j;
@@ -105,11 +107,12 @@ pub fn ajustar_sob_topo(g: &mut Geom, topo: &[[f64; 2]], removidos_v: &BTreeSet<
     (j_last, montantes)
 }
 
-/// Até onde vai a peça de borda no lado do montante `i`: a face dele (`face`), se ele existe na altura da borda; senão a linha.
+/// Até onde vai a peça de borda no lado do montante `i`: a face dele (`face`), se algum trecho ativo dele cruza a faixa que a peça ocupa na linha (encostar por baixo conta) (vista do
+/// lado do vão); senão a linha.
 fn ponta_da_borda(g: &Geom, topo: &[[f64; 2]], i: usize, face: f64, lado: i32, largura: f64) -> f64 {
-    let meio = top_at(topo, face, lado).min(g.h) - largura / 2.0;
-    let fileira = g.vs.partition_point(|&z| z < meio).clamp(1, g.nv()) - 1;
-    if g.seg_com_montante(EIXO_U, i, fileira) {
+    let cima = top_at(topo, g.us[i], lado).min(g.h);
+    let existe = (0..g.nv()).any(|k| g.vs[k] < cima - TOL_POS && g.vs[k + 1] >= cima - largura - TOL_POS && g.seg_com_montante(EIXO_U, i, k));
+    if existe {
         face
     } else {
         g.us[i]

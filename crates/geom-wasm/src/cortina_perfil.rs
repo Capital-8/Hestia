@@ -36,7 +36,9 @@ pub fn top_at(p: &[[f64; 2]], u: f64, side: i32) -> f64 {
     if (b[0] - a[0]).abs() < 1e-9 {
         return b[1];
     }
-    a[1] + (b[1] - a[1]) * ((u - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0)
+    // Multiplica antes de dividir: a ordem das contas decide os empates na sobra mínima de 2 cm.
+    let du = b[0] - a[0];
+    a[1] + (b[1] - a[1]) * (u - a[0]).clamp(0.0, du.max(0.0)) / du
 }
 
 /// Topo restrito a `[ua, ub]`: a altura em `ua` (pela direita), os vértices de dentro (os dois de cada degrau) e a altura em `ub` (pela esquerda).
@@ -89,8 +91,15 @@ pub fn perfil_da_cortina(sec: &SecoesCortina, id: u32, r0: f64, l_raw: f64, l: f
     }
     linhas.sort_by(|a, b| a.t.total_cmp(&b.t).then(a.ordem.cmp(&b.ordem)));
     let pts: Vec<[f64; 2]> = linhas.iter().map(|x| [x.t.clamp(0.0, l_raw), x.h.max(ALTURA_PERFIL_MIN)]).collect();
-    // Fora do intervalo dos pontos a altura da ponta segue constante: `trecho` já faz isso.
-    let local: Vec<[f64; 2]> = trecho(&pts, r0, r0 + l).iter().map(|q| [q[0] - r0, q[1]]).collect();
+    // Os pontos do trecho ficam todos (um degrau bem na ponta guarda os dois lados); onde nenhum cai na ponta, entra a altura ali, constante fora do topo.
+    let fim = r0 + l;
+    let mut local: Vec<[f64; 2]> = pts.iter().filter(|q| q[0] > r0 - 1e-9 && q[0] < fim + 1e-9).map(|q| [q[0] - r0, q[1]]).collect();
+    if local.first().is_none_or(|q| q[0] > 1e-9) {
+        local.insert(0, [0.0, top_at(&pts, r0, 1)]);
+    }
+    if local.last().is_none_or(|q| q[0] < l - 1e-9) {
+        local.push([l, top_at(&pts, fim, -1)]);
+    }
     Some(simplificar_perfil(&local))
 }
 
@@ -162,7 +171,8 @@ pub fn limitar_perfil(snapped: &[[f64; 2]], tetos: &[(f64, f64, f64)]) -> Vec<[f
 }
 
 /// Único recorte do módulo: a área entre a cota `za` e a polilinha `teto` (crescente em `u`), no intervalo que ela cobre. Onde o teto passa abaixo de `za`
-/// o contorno segue a própria cota. `None` se não houver largura ou se a altura máxima acima de `za` for menor que `altura_min`.
+/// o contorno segue a própria cota. O contorno começa no canto de baixo à esquerda, sem limpeza de vértices (cada chamador escolhe o começo e passa por
+/// `limpar_sz`). `None` se não houver largura ou se a altura máxima acima de `za` for menor que `altura_min`.
 fn recorte_sob(teto: &[[f64; 2]], za: f64, altura_min: f64) -> Option<Vec<[f64; 2]>> {
     let (ua, ub) = (teto.first()?[0], teto.last()?[0]);
     let alto = teto.iter().map(|q| q[1] - za).fold(f64::NEG_INFINITY, f64::max);
@@ -177,16 +187,31 @@ fn recorte_sob(teto: &[[f64; 2]], za: f64, altura_min: f64) -> Option<Vec<[f64; 
         }
         cima.push([q[0], q[1].max(za)]);
     }
-    let mut poli = vec![[ua, za], [ub, za]];
-    poli.extend(cima.into_iter().rev());
-    let poli = limpar_sz(poli);
-    (poli.len() >= 3).then_some(poli)
+    // Trechos das pontas em que o teto não passa de `za` não entram: a base começa e termina onde há altura.
+    let na_cota = |q: &[f64; 2]| q[1] <= za;
+    let ini = cima.windows(2).take_while(|w| na_cota(&w[0]) && na_cota(&w[1])).count();
+    let fim = cima.len() - cima.windows(2).rev().take_while(|w| na_cota(&w[0]) && na_cota(&w[1])).count();
+    let cima = &cima[ini..fim];
+    let mut poli = vec![[cima.first()?[0], za], [cima.last()?[0], za]];
+    poli.extend(cima.iter().rev().copied());
+    Some(poli)
+}
+
+/// Contorno limpo, ou `None` se não sobrar um polígono.
+fn poligono(p: Vec<[f64; 2]>) -> Option<Vec<[f64; 2]>> {
+    let p = limpar_sz(p);
+    (p.len() >= 3).then_some(p)
 }
 
 /// Parte de um painel de região `[ua, ub]` entre a cota `za` e o topo, descontando `off_top`.
 pub fn clip_region_under_profile(ua: f64, ub: f64, za: f64, snapped: &[[f64; 2]], off_top: f64) -> Option<Vec<[f64; 2]>> {
     let teto: Vec<[f64; 2]> = trecho(snapped, ua, ub).iter().map(|q| [q[0], q[1] - off_top]).collect();
-    recorte_sob(&teto, za, SOBRA_MINIMA)
+    let mut p = recorte_sob(&teto, za, SOBRA_MINIMA)?;
+    // Sob uma reta só, o contorno começa no canto de baixo à esquerda; com quebra no meio, no da direita.
+    if teto.len() > 2 {
+        p.rotate_left(1);
+    }
+    poligono(p)
 }
 
 /// Contorno de um montante vertical entre `z_bot` e o topo: `zl` e `zr` são as alturas nas faces e `bend`, a altura na linha do montante (`u_mid`).
@@ -194,7 +219,10 @@ pub fn clip_mullion_top(u_left: f64, u_right: f64, u_mid: f64, z_bot: f64, zl: f
     let mut teto = vec![[u_left, zl]];
     teto.extend(bend.map(|b| [u_mid, b]));
     teto.push([u_right, zr]);
-    recorte_sob(&teto, z_bot, TOL_POS)
+    let mut p = recorte_sob(&teto, z_bot, TOL_POS)?;
+    // O contorno do montante começa no canto de baixo à direita.
+    p.rotate_left(1);
+    poligono(p)
 }
 
 #[cfg(test)]
