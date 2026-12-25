@@ -11,6 +11,7 @@ import {
   projectSheets,
   sheetInnerBox,
   sheetOf,
+  stampBoxOf,
   viewportAnchor,
   type ElementoEstrutural,
   type Id,
@@ -51,6 +52,7 @@ import {
   viewportDaVistaDistribuida,
 } from './distribuicaoVistasPrancha.ts';
 import { basesDaEscadaAlinhadas } from './pranchaEscada.ts';
+import { colunaNaOrdem, equilibrarFolhas } from './pranchaEquilibrio.ts';
 
 export type CategoriaDePrancha = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'escada' | 'rampa';
 
@@ -195,10 +197,11 @@ function reduzirFolha(
   vistas: readonly VistaDistribuivel[],
   fontes: ReadonlyMap<string, SheetViewSource>,
   alinhar = false,
+  emColuna = false,
 ): FolhaPlanejada | null {
   for (const formato of FOLHAS_REDUZIDAS) {
     for (const largura of LARGURAS_DA_PECA_MM) {
-      const d = tentarDistribuir(project, { ...molde, ...formato }, vistas, largura, alinhar);
+      const d = tentarDistribuir(project, { ...molde, ...formato }, vistas, largura, alinhar, emColuna);
       if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(project, d.folhas[0]!, fontes) };
     }
     // Folha de uma peça só (com ou sem a planta do pavimento): os desenhos dela podem ocupar qualquer canto livre, sem o bloco em linhas.
@@ -211,9 +214,9 @@ function reduzirFolha(
 }
 
 /** A distribuição das vistas na folha com uma largura de bloco; `null` quando alguma vista não cabe. */
-function tentarDistribuir(project: Project, sheet: Sheet, vistas: readonly VistaDistribuivel[], largura: number, alinhar = false): ResultadoDistribuicao | null {
+function tentarDistribuir(project: Project, sheet: Sheet, vistas: readonly VistaDistribuivel[], largura: number, alinhar = false, emColuna = false): ResultadoDistribuicao | null {
   try {
-    return distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, sheet, obstaculosDosViewports(sheet.viewports)), { ...encaixe(largura), ...(alinhar ? { linhasAlinhadas: true } : {}) });
+    return distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, sheet, obstaculosDosViewports(sheet.viewports)), { ...encaixe(largura), ...(alinhar ? { linhasAlinhadas: true } : {}), ...(emColuna ? { emColuna } : {}) });
   } catch {
     return null;
   }
@@ -232,6 +235,7 @@ function folhasNovas(
   alinhar = false,
 ): FolhaPlanejada[] | null {
   const folhas: FolhaPlanejada[] = [];
+  const grupos: VistaDistribuivel[][] = [];
   let faltam = vistas;
   while (faltam.length > 0) {
     let cheia: FolhaDistribuida | null = null;
@@ -244,9 +248,41 @@ function folhasNovas(
     const ids = new Set(cheia.vistas.map((v) => v.id));
     const reduzida = reduzir ? reduzirFolha(project, molde, faltam.filter((v) => ids.has(v.id)), fontes, alinhar) : null;
     folhas.push(reduzida ?? { size: molde.size, orientation: molde.orientation, viewports: viewportsDe(project, cheia, fontes) });
+    grupos.push(faltam.filter((v) => ids.has(v.id)));
     faltam = faltam.filter((v) => !ids.has(v.id));
   }
-  return folhas;
+  return equilibrarFolhas(folhas, grupos, (doGrupo) => {
+    const d = tentarDistribuir(project, molde, doGrupo, LARGURAS_DA_PECA_MM[0], alinhar);
+    if (d?.folhas.length !== 1) return null;
+    const menor = reduzir ? reduzirFolha(project, molde, doGrupo, fontes, alinhar) : null;
+    return emOrdemDeLeitura(project, molde, menor ?? { size: molde.size, orientation: molde.orientation, viewports: viewportsDe(project, d.folhas[0]!, fontes) }, doGrupo);
+  }, (folha) => ocupacaoDaFolha(molde, folha));
+}
+
+/** A folha rearranjada com as peças da coluna da esquerda na ordem das vistas; `null` quando a troca não cabe. */
+function emOrdemDeLeitura(project: Project, molde: Sheet, folha: FolhaPlanejada, vistas: readonly VistaDistribuivel[]): FolhaPlanejada | null {
+  const elementos = new Map(vistas.map((v) => [v.id, v.elemento]));
+  const ordem = [...new Set(vistas.flatMap((v) => v.elemento ?? []))];
+  const formato: Sheet = { ...molde, size: folha.size, orientation: folha.orientation };
+  const util = sheetInnerBox(formato);
+  const caixas = folha.viewports.map((vp) => {
+    const desenho = vp.view.kind === 'armaduraDetail' && !vp.view.desenho?.startsWith('tabela') ? elementos.get(`${vp.view.elementId}:${vp.view.desenho}`) : undefined;
+    return { peca: desenho ?? null, x: vp.at.x, y: vp.at.y, w: vp.size.w, h: vp.size.h };
+  });
+  const desloc = colunaNaOrdem([...caixas, { peca: null, fixa: true, ...stampBoxOf(project, formato) }], ordem, { x: util.x0, y: util.y0 });
+  if (!desloc) return null;
+  const viewports = folha.viewports.map((vp, i) => {
+    if (desloc[i] === 0) return vp;
+    const movida = { ...vp, at: { x: vp.at.x, y: vp.at.y + desloc[i]! } };
+    return { ...movida, anchorModel: viewportModelPoint(project, movida) };
+  });
+  return { ...folha, viewports };
+}
+
+/** Parte da área útil coberta pelas vistas da folha, no formato dela. */
+function ocupacaoDaFolha(molde: Sheet, folha: FolhaPlanejada): number {
+  const util = sheetInnerBox({ ...molde, size: folha.size, orientation: folha.orientation });
+  return folha.viewports.reduce((a, v) => a + v.size.w * v.size.h, 0) / ((util.x1 - util.x0) * (util.y1 - util.y0));
 }
 
 export interface DestinoDaPrancha {
