@@ -61,6 +61,19 @@ export function registrarHitPartes(hit: boolean): void {
 }
 
 const sigMemo = new WeakMap<Project, Map<boolean, string>>();
+const textoDoSitio = new WeakMap<object, string>();
+
+/** Terreno, região e lote entram na malha vetorial mas não nas assinaturas por nível (têm cache próprio na cena 3D). */
+function assinaturaDoSitio(p: Project): string {
+  const out: string[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (e.kind !== 'terrain' && e.kind !== 'terrainRegion' && e.kind !== 'lot') continue;
+    let s = textoDoSitio.get(e);
+    if (s === undefined) textoDoSitio.set(e, (s = JSON.stringify(e)));
+    out.push(s);
+  }
+  return out.join('\n');
+}
 
 /** Assinatura determinística apenas do que altera a geometria 3D vetorial da prancha. */
 export function assinaturaCenaVista3d(p: Project, isometrico: boolean): string {
@@ -85,6 +98,7 @@ export function assinaturaCenaVista3d(p: Project, isometrico: boolean): string {
       a.global,
       a.horizontais,
       niveis,
+      assinaturaDoSitio(p),
     ].join('\u0001'),
   );
 
