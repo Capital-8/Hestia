@@ -1,4 +1,4 @@
-import { curvasVerticaisDe, rolagensDeSecao, avaliarDerivacao, chaveComprimentoDaFamilia, comprimentoDoSegmento, familiasDeReducaoEspeciais, ligacoesDoComponenteNoMundo, posicionarConexao, resolverComponente, trechoDeTubo, type ConexaoEncontro, type PontoSegmento, type PosicaoConexao, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { curvasVerticaisDe, rolagensDeSecao, avaliarDerivacao, chaveComprimentoDaFamilia, comprimentoDoSegmento, familiasAlternativasDaSerie, familiasDeReducaoEspeciais, ligacoesDoComponenteNoMundo, posicionarConexao, resolverComponente, trechoDeTubo, type ConexaoEncontro, type PontoSegmento, type PosicaoConexao, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, newId, type Component, type Id } from '@hestia/model';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
 import type { ContextoTraco } from './tuboApoio.ts';
@@ -240,7 +240,7 @@ export function garantirFamilias(env: ToolEnv, ctx: ContextoTraco, regras: Regra
   if (!eletrico && !derivando && !daBiblioteca && env.project().componentFamilies?.[ctx.familia.id] !== undefined) return;
   // A família do TUBO do tipo (`regras.tubo`) não entra por aqui: quem desenha já traz a dele (`ctx.familia.id`) e acrescentar
   // outro tubo ao projeto mudaria a família padrão de quem desenha sem escolher uma (o teste com tubo de fixture, por exemplo).
-  const pecas = regras ? [...Object.entries(regras).filter(([chave]) => chave !== 'tubo').map(([, id]) => id), ...familiasDeReducaoEspeciais(regras.tubo)] : [];
+  const pecas = regras ? [...Object.entries(regras).filter(([chave]) => chave !== 'tubo').map(([, id]) => id), ...familiasDeReducaoEspeciais(regras.tubo), ...familiasAlternativasDaSerie(regras.tubo)] : [];
   const ids = new Set<string>([ctx.familia.id, ...pecas, ...(regras ? curvasVerticaisDe([regras.curva90, regras.curva45]) : [])]);
   for (const id of ids) {
     if (env.project().componentFamilies?.[id] !== undefined) continue;

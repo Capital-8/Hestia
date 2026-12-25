@@ -1,5 +1,5 @@
 import { conexoesIssue, type Component, type DominioLigacao, type Id, type Project } from '@hestia/model';
-import { avaliarPecaNoCatalogo, catalogoDaSerie, type CodigoMotivoPeca, type PecaDoCatalogo } from './catalogoConexoes.ts';
+import { avaliarPecaNoCatalogo, catalogoDaSerie, familiaAceitaDn, type CodigoMotivoPeca, type PecaDoCatalogo } from './catalogoConexoes.ts';
 import { resolverComponente } from './instancia.ts';
 import { dnDaInstancia } from './trocaBitolaGeometria.ts';
 import { categoriaDaFamilia } from './categoriaPeca.ts';
@@ -171,7 +171,7 @@ function anguloDaCategoria(categoria: string): number | undefined {
  * Catálogo (ficha catálogo): peça de conexão gravada que a série não vende (bitola, par de redução ou ângulo). Não inventa nada:
  * só aponta a peça e o motivo, para o painel explicar em vez de dizer "conexão inválida".
  */
-function diagnosticarCatalogo(c: Component, out: Diagnostico[]): void {
+function diagnosticarCatalogo(p: Project, c: Component, out: Diagnostico[]): void {
   const cat = categoriaDaFamilia(c.familyId);
   if (!cat?.tipo) return;
   const catalogo = catalogoDaSerie(cat.tipo.regras.tubo);
@@ -181,15 +181,32 @@ function diagnosticarCatalogo(c: Component, out: Diagnostico[]): void {
   const dn2 = c.values?.DN2;
   const dns = cat.categoria === 'reducao' && typeof dn2 === 'number' ? [dn, dn2] : [dn];
   const r = avaliarPecaNoCatalogo(catalogo, cat.categoria, dns, anguloDaCategoria(cat.categoria));
-  if (r.status !== 'sem_peca') return;
+  if (r.status === 'sem_peca') {
+    out.push({
+      codigo: 'conexao_sem_peca',
+      elementId: c.id,
+      pecaCatalogo: cat.categoria,
+      motivoCatalogo: r.motivo.codigo,
+      ...(r.motivo.dn === undefined ? {} : { valor: r.motivo.dn }),
+      ...(r.motivo.dn2 === undefined ? {} : { limite: r.motivo.dn2 }),
+      ...(r.motivo.angulo === undefined ? {} : { anguloCatalogo: r.motivo.angulo }),
+    });
+    return;
+  }
+  // A peça grava uma família cuja própria lista de medidas não tem o DN pedido (arquivo antigo): avisa, sem inventar medida.
+  const fam = p.componentFamilies?.[c.familyId];
+  if (!fam) return;
+  const faltaDn = !familiaAceitaDn(fam, dn, 'DN');
+  const medida2 = typeof dn2 === 'number' ? dn2 : undefined;
+  const faltaDn2 = medida2 !== undefined && !familiaAceitaDn(fam, medida2, 'DN2');
+  if (!faltaDn && !faltaDn2) return;
   out.push({
     codigo: 'conexao_sem_peca',
     elementId: c.id,
     pecaCatalogo: cat.categoria,
-    motivoCatalogo: r.motivo.codigo,
-    ...(r.motivo.dn === undefined ? {} : { valor: r.motivo.dn }),
-    ...(r.motivo.dn2 === undefined ? {} : { limite: r.motivo.dn2 }),
-    ...(r.motivo.angulo === undefined ? {} : { anguloCatalogo: r.motivo.angulo }),
+    motivoCatalogo: 'bitola_fora_da_serie',
+    valor: faltaDn || medida2 === undefined ? dn : medida2,
+    ...(cat.categoria === 'reducao' && medida2 !== undefined ? { limite: medida2 } : {}),
   });
 }
 
@@ -387,7 +404,7 @@ function diagnosticarDoComponente(p: Project, c: Component, noMundo: Map<Id, Lig
   diagnosticarConexoes(p, c, noMundo, invalida === null, out);
   diagnosticarInclinacao(p, c, noMundo, out);
   diagnosticarDnIncoerente(p, c, noMundo, out);
-  diagnosticarCatalogo(c, out);
+  diagnosticarCatalogo(p, c, out);
   return out;
 }
 

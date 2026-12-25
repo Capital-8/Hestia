@@ -36,9 +36,9 @@ const pos = (fam: Familia, i: number, env: Env): number[] => (fam.ligacoes?.[i]?
 const bitolas = (fam: Familia): Array<Valor | null> => fam.tipos.map((t) => t.valores.DN ?? t.valores.COD ?? null);
 
 describe('elétrica (catálogo): cadastro', () => {
-  it('10 famílias válidas (com a curva de 45°), disciplina elétrica, IFC e descrição com CONFERIR e sem afirmar norma', () => {
-    expect(ELETRICA_CATALOGO_FAMILIAS).toHaveLength(10);
-    expect(new Set(ELETRICA_CATALOGO_FAMILIAS.map((x) => x.id)).size).toBe(10);
+  it('11 famílias válidas (com a curva de 45° e a luva roscável), disciplina elétrica, IFC e descrição com CONFERIR e sem afirmar norma', () => {
+    expect(ELETRICA_CATALOGO_FAMILIAS).toHaveLength(11);
+    expect(new Set(ELETRICA_CATALOGO_FAMILIAS.map((x) => x.id)).size).toBe(11);
     for (const x of ELETRICA_CATALOGO_FAMILIAS) {
       expect(x.disciplina).toBe('eletrico');
       expect(['eletroduto', 'dispositivo_eletrico']).toContain(x.categoria);

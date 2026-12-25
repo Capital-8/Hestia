@@ -92,11 +92,12 @@ describe('replanejarBarras e comprimento digitável', () => {
     expect(JSON.stringify(ctx.store.project.elements)).toBe(antes);
   });
 
-  it('eletroduto DN 32 sem luva: acima da barra continua bloqueando com motivo e sugestão', () => {
+  it('eletroduto DN 32 acima da barra emenda em 2 barras com a luva roscável do catálogo', () => {
     const ctx = redeReta(ELE, 32, 3, 0.5, true);
     const r = aplicarComprimento(amb(ctx), comps(ctx).find((c) => c.familyId === ELE)!.id, 8000);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.motivo).toMatch(/máximo|emenda|luva/);
-    expect(comps(ctx).filter((c) => c.familyId === ELE)).toHaveLength(1);
+    expect(r.ok).toBe(true);
+    expect(comps(ctx).filter((c) => c.familyId === ELE)).toHaveLength(2);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletrica_luva_roscavel')).toHaveLength(1);
+    expect(problemas(ctx.store.project)).toEqual([]);
   });
 });
