@@ -44,7 +44,7 @@ const manifesto = elementos.map((e) => {
 });
 const arquivo = `${saida}.manifesto.json`;
 writeFileSync(arquivo, JSON.stringify({ elementos: manifesto, avisos: r.avisos }));
-const venv = join(homedir(), '.cache', 'hestia', 'bsi-venv', 'bin', 'python');
+const venv = join(homedir(), '.cache', 'hestia', 'bsi-venv-oficial', 'bin', 'python');
 const python = process.env.HESTIA_IFC_PYTHON ?? (existsSync(venv) ? venv : 'python3');
 const c = spawnSync(python, [fileURLToPath(new URL('./conferir-projeto.py', import.meta.url)), saida, arquivo], { stdio: 'inherit' });
 process.exit(c.status ?? 1);
