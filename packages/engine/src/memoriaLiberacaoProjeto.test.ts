@@ -131,7 +131,8 @@ describe('memoria e liberacao de projeto no motor', () => {
     cli.encerrar();
   });
 
-  it('instalarServidor limpa caches e projeto anterior ao receber mensagem limpar', async () => {
+  it('instalarServidor solta projeto anterior ao receber limpar e preserva caches por conteudo limitados', async () => {
+    limparSecoesIncrementais();
     const respostas: unknown[] = [];
     const escopo: EscopoServidor = {
       onmessage: null,
@@ -145,12 +146,13 @@ describe('memoria e liberacao de projeto no motor', () => {
       expect(tamanhoCacheSecoesIncrementais()).toBeGreaterThan(0);
 
       escopo.onmessage?.({ data: { tipo: 'limpar' } });
-      expect(tamanhoCacheSecoesIncrementais()).toBe(0);
+      expect(tamanhoCacheSecoesIncrementais()).toBeGreaterThan(0);
       // Pedido seguinte sem estrutura deve acusar projeto-ausente porque `ultimo` foi zerado.
       escopo.onmessage?.({ data: { id: 2, tipo: 'corte', nivel: 'sec_srv', projeto: { versao: 1 } } });
       expect(respostas.some((r) => (r as { id?: number; erro?: string }).id === 2 && (r as { erro?: string }).erro === 'projeto-ausente')).toBe(true);
     } finally {
       desinstalar();
+      limparSecoesIncrementais();
     }
   });
 });

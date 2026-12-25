@@ -1,13 +1,8 @@
 import { baixarAssetDoWasm, KernelV1Pendente } from '@hestia/geom';
 import type { Id, Project } from '@hestia/model';
-import { limparCacheCorposPlaca } from '../componentes/placaCorpos.ts';
-import { limparCacheCsgCorpos } from '../componentes/corposMalha.ts';
 import { limparCacheMalhasMundo } from '../componentes/instancia.ts';
-import { limparCacheCorteCorpos } from '../componentes/cortarCorpos.ts';
 import { MemoriaPatch } from '../fluxoPatch.ts';
 import { aguardarKernel, diagnosticoLocalDoDespacho, iniciarDespachoKernel, KernelPendente } from '../kernelDespacho.ts';
-import { limparCacheSecaoElementos } from '../sectionCacheElemento.ts';
-import { limparSecoesIncrementais } from '../sectionIncremental.ts';
 import { executarResolucao } from './executor.ts';
 import { colherBuffers, chaveDoPedido, ehCancelamento, ehLimpeza, ERRO_PROJETO_AUSENTE, type MensagemResolucao, type PedidoResolucao, type RespostaResolucao, type TipoResolucao } from './protocolo.ts';
 
@@ -30,15 +25,11 @@ export type Executor = (tipo: TipoResolucao, projeto: Project, nivel: Id, contex
 function criarExecutorPadrao(): { executor: Executor; limpar: () => void } {
   const memoria = new MemoriaPatch();
   const limpar = (): void => {
-    // Mantém caches chaveados por conteúdo com teto LRU (resolveMemo/junctionLevel/cutterCache)
-    // para que reabrir o mesmo projeto não pague recálculo completo dos níveis no próximo corte.
+    // Solta apenas o que retém referências a objetos do projeto anterior (`memoria` e `MALHAS_NO_MUNDO`).
+    // Caches chaveados por conteúdo com teto LRU/bytes (seções incrementais, cortes de corpos,
+    // placas, CSG, resolveMemo, junctionLevel) ficam preservados para não recalcular níveis ao reabrir o mesmo projeto.
     memoria.clear();
-    limparCacheSecaoElementos();
-    limparCacheCorposPlaca();
     limparCacheMalhasMundo();
-    limparSecoesIncrementais();
-    limparCacheCorteCorpos();
-    limparCacheCsgCorpos();
   };
   const executor: Executor = (tipo, projeto, nivel, contexto) => executarResolucao(tipo, projeto, nivel, undefined, { ...contexto, memoria });
   return { executor, limpar };
