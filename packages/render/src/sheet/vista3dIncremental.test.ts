@@ -7,6 +7,7 @@ import {
   makeLevel,
   makeView3DPoint,
   makeWall,
+  view3dOf,
   type Project,
   type SheetViewport,
   type SheetView3DCamera,
@@ -164,9 +165,10 @@ describe('vista 3D incremental por parte + exportação completa', () => {
       levels: [...p1.levels, makeLevel({ id: 'lv_2', name: 'Nível 3', elevation: 6.0 })],
     };
     expect(caixasAlteradasVista3d(p1, comOutroNivel)).toBeUndefined();
+    const v3 = view3dOf(p1);
     const comOverride: Project = {
       ...p1,
-      view3d: { ...(p1.view3d ?? { style: 'hiddenLine', edges: true }), overrides: { wall: { visible: false } } },
+      view3d: { ...v3, overrides: { ...v3.overrides, wall: { visible: false, transparency: 0, halftone: false } } },
     };
     expect(caixasAlteradasVista3d(p1, comOverride)).toBeUndefined();
   });
@@ -175,7 +177,8 @@ describe('vista 3D incremental por parte + exportação completa', () => {
     const p = projetoDoisPavimentos();
     limparCacheVista3d();
     const folha = buildSheetDrawList(p, 'sh_1');
-    const grupo3d = folha.groups.find(
+    expect(folha).not.toBeNull();
+    const grupo3d = folha!.groups.find(
       (g) => g.clip && g.clip.x === VP.at.x && g.clip.y === VP.at.y && g.clip.w === VP.size.w && g.clip.h === VP.size.h,
     );
     expect(grupo3d).toBeDefined();

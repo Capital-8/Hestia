@@ -103,7 +103,7 @@ import { fatiasDoGrupoSvg } from './sheetSvgSlices.tsx';
 import {
   encerrarVista3dWorker,
   limparCacheVista3dWorker,
-  useVista3dAsync,
+  useVista3dAsync as executarVista3dAsync,
 } from './vista3dWorker.ts';
 
 class WorkerFalso {
@@ -228,11 +228,11 @@ describe('fluidez e segurança da vista 3D na prancha', () => {
   it('descarta resposta antiga quando há edição durante o cálculo', () => {
     const p1 = projetoSimples(0);
     const p2 = projetoSimples(1);
-    let res: ReturnType<typeof useVista3dAsync>;
+    let res: ReturnType<typeof executarVista3dAsync>;
     const vps = [VP];
     const render = (p: Project, versao: number) => {
       harness.begin();
-      res = useVista3dAsync(p, versao, vps);
+      res = executarVista3dAsync(p, versao, vps);
       harness.end();
       return res;
     };
@@ -282,9 +282,9 @@ describe('fluidez e segurança da vista 3D na prancha', () => {
 
   it('troca de projeto no meio do cálculo descarta resultado do projeto anterior', () => {
     const p1 = projetoSimples(0);
-    let res: ReturnType<typeof useVista3dAsync>;
+    let res: ReturnType<typeof executarVista3dAsync>;
     harness.begin();
-    res = useVista3dAsync(p1, 1, [VP]);
+    res = executarVista3dAsync(p1, 1, [VP]);
     harness.end();
     expect(res.pendente).toBe(true);
     const w = WorkerFalso.ultimo!;
@@ -311,7 +311,7 @@ describe('fluidez e segurança da vista 3D na prancha', () => {
     });
 
     harness.begin();
-    res = useVista3dAsync(p1, 1, [VP]);
+    res = executarVista3dAsync(p1, 1, [VP]);
     harness.end();
     expect(res.resolverVista3d?.(VP)).toBeNull();
     expect(res.pendente).toBe(true);

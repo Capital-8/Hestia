@@ -201,7 +201,7 @@ export function criarConstrutorLayerStrings(
 
   const fills: string[] = new Array(g.fills.length);
   const fillBoxes: FillBox[] = new Array(g.fills.length);
-  let fillRunsBase: FillRun[] = [];
+  const fillRunsBase: FillRun[] = [];
   const hatchRuns: StrokeRun[] = [];
   const runs: StrokeRun[] = [];
   const fallbackD: (string | undefined)[] = new Array(hachuras.length);
