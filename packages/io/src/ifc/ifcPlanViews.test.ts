@@ -72,9 +72,10 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // Re-medido no esquema 37 (ficha M00): só o dígito da versão muda; o tamanho não muda.
     // Re-medido na junção das melhorias de IFC com o MEP 0.2.9.
     // Re-medido na plataforma de plugins: só o MaterialsJSON ganha `fisico` (propriedades físicas) em cada material; nada mais muda.
+    // Re-medido com a extensão nativa pela tabela única (`Hestia_Project` com todos os campos do projeto).
     // O `OriginatingSystem` leva a versão do app: fora da impressão, para ela não mudar a cada versão.
     const semVersao = texto.replace(`'${SISTEMA_DE_ORIGEM}'`, "'Hestia'");
-    expect([semVersao.length, fnv(semVersao)]).toEqual([171926, 'ffe28be9']);
+    expect([semVersao.length, fnv(semVersao)]).toEqual([217464, 'f2fe2923']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

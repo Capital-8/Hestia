@@ -401,6 +401,7 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
       showGrid: false,
       lang,
       view,
+      folha: true,
     });
     return partsOf(list, toPaper(vp, m), LIGHT);
   }
@@ -424,6 +425,7 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
     levelHeads: view.levelHeads,
     lang,
     view,
+    folha: true,
     ...(armaduras && armaduras.modo !== 'off' ? { armaduras } : {}),
   });
   return partsOf(list, toPaper(vp, m), LIGHT);

@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import type { Vec2 } from '@hestia/geom';
 import { measureFreeStair, regenStairFree, resolveStairsOnLevel, stairQuantities, stairValidationIssues } from '@hestia/engine';
-import { levelAbove, levelElevation, unitsOf, validateProject, type Id, type Project, type Stair, type StairOpeningMode, type StairSpiralParams, type ValidationIssue } from '@hestia/model';
+import { escadaEmLequeOuCurva, levelAbove, levelElevation, unitsOf, validateProject, type Id, type Project, type Stair, type StairOpeningMode, type StairSpiralParams, type ValidationIssue } from '@hestia/model';
 import { regenSpiralComponents, regenStraightComponents, spiralInfo, spiralOfStair } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { goToIssue } from '../editor/goToIssue.ts';
 import { fmtNum, t as translate, useT, type Lang } from '../editor/i18n.ts';
 import { effectiveMinRiser, readLevelKeep, riserBandNote } from '../editor/levelActions.ts';
@@ -20,6 +21,11 @@ import { stairOptions } from './typeOptions.ts';
 import { CamposPisoAntiderrapante } from './preventivo/CamposPisoAntiderrapante.tsx';
 import { DadosPecaEstrutural } from './DadosPecaEstrutural.tsx';
 
+/** Toda escada reta, em L, em U ou em ângulo é armada; em leque ou curva ainda não. */
+function vinculoDaArmadura(stairs: readonly Stair[], t: (k: 'arm_elem_usar_tipo_curto' | 'arm_elem_propria_curta' | 'str_fld_none' | 'prb_opt_varied') => string): string {
+  const estados = stairs.map((s) => (escadaEmLequeOuCurva(s) ? 'str_fld_none' : s.armaduraApoioSuperior === undefined ? 'arm_elem_usar_tipo_curto' : 'arm_elem_propria_curta'));
+  return t(estados.every((e) => e === estados[0]) ? estados[0]! : 'prb_opt_varied');
+}
 
 /** Um grau em radianos: os ângulos do caracol são guardados em rad e mostrados em graus. */
 const DEG = Math.PI / 180;
@@ -184,7 +190,7 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patchHeight(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'stairType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('stairType', typeId.value, single?.id)}
       />
       <Row label={t('prb_fld_mark')} htmlFor="p-smk"><TextField id="p-smk" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
       <DadosPecaEstrutural
@@ -192,6 +198,7 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
         material={material}
         dimensoes={dimensoes}
         regrasTipo={type?.armadura?.length ?? 0}
+        vinculo={vinculoDaArmadura(stairs, t)}
       />
       <Group title={t('prb_pgrp_constraints')}>
         {freePath && single ? (

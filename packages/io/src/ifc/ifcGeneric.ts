@@ -20,16 +20,19 @@ function ifcValue(v: IfcProperty['value']): string {
 function coordIndexTriples(indices: ArrayLike<number>, vertices: number): string[] {
   const out: string[] = [];
   for (let i = 0; i + 2 < indices.length; i += 3) {
-    const tri = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
-    if (!tri.every((n) => Number.isInteger(n) && n >= 0 && n < vertices)) continue;
-    out.push(list(tri.map((n) => int(n + 1))));
+    const a = indices[i]!;
+    const b = indices[i + 1]!;
+    const c = indices[i + 2]!;
+    if (!Number.isInteger(a) || !Number.isInteger(b) || !Number.isInteger(c)) continue;
+    if (a < 0 || b < 0 || c < 0 || a >= vertices || b >= vertices || c >= vertices) continue;
+    out.push(`(${int(a + 1)},${int(b + 1)},${int(c + 1)})`);
   }
   return out;
 }
 
 /** Coordenadas de um vértice em cota local do nível: `z` absoluto menos a elevação do pavimento. */
 const localPoint = (positions: ArrayLike<number>, i: number, elev: number): string =>
-  list([num(positions[i]!), num(positions[i + 1]!), num(positions[i + 2]! - elev)]);
+  `(${num(positions[i]!)},${num(positions[i + 1]!)},${num(positions[i + 2]! - elev)})`;
 
 /**
  * `IFCTRIANGULATEDFACESET` (IFC4) da malha do genérico, com a lista de pontos em metros e cota local do nível. A malha

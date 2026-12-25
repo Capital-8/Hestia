@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { migrateProject, projectSheets, viewportAnchor, type Project, type SheetViewport } from '@hestia/model';
-import { buildSheetDrawList, larguraTextoMm } from '@hestia/render';
+import { buildSheetDrawList, detalharEscada, larguraTextoMm } from '@hestia/render';
 import { atualizarVistasDetalhadasSalvas } from './pranchaComposicao.ts';
 
 const estruturais = (p: Project) => projectSheets(p).filter((s) => /^E-/.test(s.number));
@@ -71,6 +71,9 @@ describe('folhas estruturais: recorte de desenhos desdobrados em projeto salvo',
       const nv = r.project.sheets!.find((x) => x.id === s.id)!.viewports.find((v) => v.id === vp.id)!;
       expect(nv.size.h, `${folha} ${desenho}`).toBeGreaterThan(vp.size.h);
     }
+    // A escada já não tem desenho separado da N2 (ela sai desdobrada sob o corte): a janela antiga não tem o que crescer.
+    const escada = Object.values(antigo.elements).find((e) => e.kind === 'stair')!;
+    expect(detalharEscada(antigo, escada.id, { lang: 'pt' }).desenhos.map((d) => d.id)).not.toContain('forma-N2');
   }, 180_000);
 
   it('modelo regerado: nenhum texto ou barra fora da janela e nenhuma janela precisando de ajuste', () => {

@@ -71,7 +71,7 @@ describe('exportIfc: guarda-corpo manual completo', () => {
 
   it('grava Pset_RailingCommon com Height e Diameter, e o pset do Hestia com a norma', () => {
     expect(text).toContain("'Pset_RailingCommon'");
-    expect(text).toMatch(/'Height',\$,IFCREAL\(1\.100000\)/);
+    expect(text).toMatch(/'Height',\$,IFCPOSITIVELENGTHMEASURE\(1\.100000\)/);
     expect(text).toContain("'Diameter'");
     expect(text).toContain("'Hestia_GuardaCorpo'");
     expect(text).toContain("'Hospedeiro',$,IFCLABEL('manual')");

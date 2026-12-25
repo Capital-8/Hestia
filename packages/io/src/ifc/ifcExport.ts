@@ -173,8 +173,8 @@ function topProfileSolid(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo, fo
 function wallSolids(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo): { solids: number[]; clipped: boolean } {
   if (!g.tilt && wall.sag === 0 && g.topProfile) {
     const z = g.baseZ - st.elev;
-    const clipped = wallTopClipSolids(c, st, wall, g, (f) => extrudeSolid(c.w, f, z, g.height));
-    if (clipped && clipped.length > 0) return { solids: clipped, clipped: true };
+    const top = wallTopClipSolids(c, st, wall, g, (f) => extrudeSolid(c.w, f, z, g.height));
+    if (top && top.solids.length > 0) return top;
   }
   const profiled = !g.tilt && wall.topProfile && wall.sag === 0 ? g.footprints.map((f) => topProfileSolid(c, st, wall, g, f)).filter((s): s is number => s !== null) : [];
   if (profiled.length > 0) return { solids: profiled, clipped: false };

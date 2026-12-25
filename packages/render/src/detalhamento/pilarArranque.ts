@@ -168,10 +168,14 @@ export function arranquesDoPilar(project: Project, coluna: Column, zBase: number
   const proj = quadroPlanta(coluna.at, coluna.rotation, zBase);
   const out: ArranquePilar[] = [];
   const assinatura = (b: { bitolaMm: number; comprimentoM: number; papel: string }): string => `${b.papel}|${b.bitolaMm}|${b.comprimentoM.toFixed(4)}`;
-  for (const f of fundacoesDoPilar(project, coluna.id)) {
+  // Fundações ligadas ao pilar e, quando o pilar nasce em viga, as próprias barras de arranque geradas nele.
+  const origens: { el: Footing | Column; marca: string }[] = fundacoesDoPilar(project, coluna.id).map((f) => ({ el: f, marca: typeof f.marca === 'string' ? f.marca : '' }));
+  const temProprio = barrasDoElemento(project, coluna).some((b) => b.papel === 'arranque');
+  if (temProprio) origens.push({ el: coluna, marca: fundacaoDoPilar(project, coluna, zBase)?.marca ?? '' });
+  for (const { el, marca } of origens) {
     // Todas as barras de cada posição de arranque (não só a representativa), para o leitor contar cada uma.
     const porAssinatura = new Map<string, PontoLocal[][]>();
-    for (const b of barrasDoElemento(project, f)) {
+    for (const b of barrasDoElemento(project, el)) {
       if (b.papel !== 'arranque') continue;
       const pts = b.pontos.map(proj);
       if (pts.length < 2) continue;
@@ -180,12 +184,12 @@ export function arranquesDoPilar(project: Project, coluna: Column, zBase: number
       if (l) l.push(pts);
       else porAssinatura.set(k, [pts]);
     }
-    for (const { posicao, barra } of posicoesComBarrasDoElemento(project, f)) {
+    for (const { posicao, barra } of posicoesComBarrasDoElemento(project, el)) {
       if (posicao.papel !== 'arranque' || !barra) continue;
       const todas = porAssinatura.get(assinatura(barra));
       if (!todas || todas.length === 0) continue;
       const zs = todas[0]!.map((q) => q.z);
-      out.push({ posicao, marcaOrigem: typeof f.marca === 'string' ? f.marca : '', barras: todas, z0: Math.min(...zs), z1: Math.max(...zs) });
+      out.push({ posicao, marcaOrigem: marca, barras: todas, z0: Math.min(...zs), z1: Math.max(...zs) });
     }
   }
   return out;

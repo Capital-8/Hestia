@@ -49,18 +49,99 @@ export function coberturaMediaHachura(kind: HatchKind, papel?: { lineMm: number;
 
 type Poly = SheetPoint[][];
 
-/** Ponto dentro do conjunto de anéis pela regra par-ímpar (furos ficam de fora). */
-function insideRings(polys: Poly[], x: number, y: number): boolean {
-  let inside = false;
+/** Lado da célula da grade de caixas dos anéis, em mm de papel. */
+const LADO_CELULA_MM = 32;
+
+interface AnelComCaixa {
+  ring: SheetPoint[];
+  x0: number; y0: number; x1: number; y1: number;
+}
+
+/**
+ * Teste de ponto dentro do conjunto de anéis pela regra par-ímpar (furos ficam de fora). As caixas dos anéis são
+ * calculadas uma vez e indexadas numa grade quando há muitos anéis: um ponto só testa os anéis cuja caixa o contém,
+ * em vez de varrer todos os vértices do polígono a cada quadradinho de um padrão de pontos.
+ */
+function criarDentro(polys: Poly[]): (x: number, y: number) => boolean {
+  const aneis: AnelComCaixa[] = [];
+  let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
   for (const poly of polys) {
     for (const ring of poly) {
-      ring.forEach((a, i) => {
-        const b = ring[(i + 1) % ring.length]!;
-        if (a.y > y !== b.y > y && x < a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
-      });
+      if (ring.length === 0) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const p of ring) {
+        if (p.x < x0) x0 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.x > x1) x1 = p.x;
+        if (p.y > y1) y1 = p.y;
+      }
+      if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) continue;
+      if (x0 < gx0) gx0 = x0;
+      if (y0 < gy0) gy0 = y0;
+      if (x1 > gx1) gx1 = x1;
+      if (y1 > gy1) gy1 = y1;
+      aneis.push({ ring, x0, y0, x1, y1 });
     }
   }
-  return inside;
+  if (aneis.length === 0 || !Number.isFinite(gx0)) return () => false;
+  let grade: { nx: number; ny: number; celulas: Map<number, number[]> } | undefined;
+  if (aneis.length > 8) {
+    const nx = Math.max(1, Math.floor((gx1 - gx0) / LADO_CELULA_MM) + 1);
+    const ny = Math.max(1, Math.floor((gy1 - gy0) / LADO_CELULA_MM) + 1);
+    const celulas = new Map<number, number[]>();
+    aneis.forEach((r, idx) => {
+      const ix0 = Math.max(0, Math.min(nx - 1, Math.floor((r.x0 - gx0) / LADO_CELULA_MM)));
+      const ix1 = Math.max(0, Math.min(nx - 1, Math.floor((r.x1 - gx0) / LADO_CELULA_MM)));
+      const iy0 = Math.max(0, Math.min(ny - 1, Math.floor((r.y0 - gy0) / LADO_CELULA_MM)));
+      const iy1 = Math.max(0, Math.min(ny - 1, Math.floor((r.y1 - gy0) / LADO_CELULA_MM)));
+      for (let iy = iy0; iy <= iy1; iy++) {
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const chave = ix + iy * nx;
+          let lista = celulas.get(chave);
+          if (!lista) {
+            lista = [];
+            celulas.set(chave, lista);
+          }
+          lista.push(idx);
+        }
+      }
+    });
+    grade = { nx, ny, celulas };
+  }
+  if (!grade) {
+    return (x: number, y: number): boolean => {
+      if (x < gx0 || x > gx1 || y < gy0 || y > gy1) return false;
+      let inside = false;
+      for (const r of aneis) {
+        if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
+        const ring = r.ring;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const a = ring[i]!, b = ring[j]!;
+          if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+        }
+      }
+      return inside;
+    };
+  }
+  const g = grade;
+  return (x: number, y: number): boolean => {
+    if (x < gx0 || x > gx1 || y < gy0 || y > gy1) return false;
+    const ix = Math.max(0, Math.min(g.nx - 1, Math.floor((x - gx0) / LADO_CELULA_MM)));
+    const iy = Math.max(0, Math.min(g.ny - 1, Math.floor((y - gy0) / LADO_CELULA_MM)));
+    const lista = g.celulas.get(ix + iy * g.nx);
+    if (!lista) return false;
+    let inside = false;
+    for (const idx of lista) {
+      const r = aneis[idx]!;
+      if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
+      const ring = r.ring;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i]!, b = ring[j]!;
+        if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+      }
+    }
+    return inside;
+  };
 }
 
 /** Opções do padrão real na folha: peça em metros, conversão de metros para mm de papel e origem do mundo no papel. */
@@ -110,11 +191,14 @@ function hatchPartsOfReal(
   const back = (p: SheetPoint): SheetPoint => ({ x: c * p.x - sn * p.y + origemMm.x, y: sn * p.x + c * p.y + origemMm.y });
   const localPolys = polys.map((poly) => poly.map((ring) => ring.map(toLocal)));
   const rings = localPolys.flat();
+  let dentro: ((x: number, y: number) => boolean) | undefined;
   const squares: Poly[] = [];
   const square = (q: SheetPoint, side: number): void => {
     const h = side / 2;
     const corners = [{ x: q.x - h, y: q.y - h }, { x: q.x + h, y: q.y - h }, { x: q.x + h, y: q.y + h }, { x: q.x - h, y: q.y + h }];
-    if (corners.every((p) => insideRings(localPolys, p.x, p.y))) squares.push([corners]);
+    // Padrão só de retas não monta a consulta de pontos: a grade só nasce no primeiro quadradinho.
+    dentro ??= criarDentro(localPolys);
+    if (corners.every((p) => dentro!(p.x, p.y))) squares.push([corners]);
   };
   for (const f of hatchFamilies(kind, tamanho)) {
     familyStrokes(rings, f, mmPorM, (p1, p2, stroke) => {
@@ -172,12 +256,14 @@ export function hatchPartsOf(
   const dot = papel?.dotMm ?? DOT_MM;
   const p = kind === 'dots' ? (DOT_PITCH_MM / HATCH_PITCH_MM) * H : H;
   const rings = polys.flat();
+  let dentro: ((x: number, y: number) => boolean) | undefined;
   const squares: Poly[] = [];
   const square = (q: SheetPoint, side: number): void => {
     const h = side / 2;
     const corners = [{ x: q.x - h, y: q.y - h }, { x: q.x + h, y: q.y - h }, { x: q.x + h, y: q.y + h }, { x: q.x - h, y: q.y + h }];
     // Ponto que encosta na borda sairia pela metade: só entra o quadradinho inteiro dentro do polígono.
-    if (corners.every((c) => insideRings(polys, c.x, c.y))) squares.push([corners]);
+    dentro ??= criarDentro(polys);
+    if (corners.every((c) => dentro!(c.x, c.y))) squares.push([corners]);
   };
   for (const f of hatchFamilies(kind)) {
     familyStrokes(rings, f, p, (a, b, stroke) => {

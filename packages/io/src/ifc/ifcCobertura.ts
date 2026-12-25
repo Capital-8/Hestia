@@ -59,7 +59,7 @@ export const COBERTURA_IFC: Record<TipoElemento, Cobertura> = {
   espalhamento: ok(['IfcGeographicElement (USERDEFINED VEGETATION)'], 'ifcVegetacao.ts', ['planta']), // uma por planta gerada; o id carrega o do espalhamento
   trepadeira: { status: 'nao-exportado', motivo: 'A trepadeira é folhagem de fachada (cobertura de uma face); não tem produto próprio no IFC, v1.', decisao: 'definitivo' },
   mass: ok(['IfcBuildingElementProxy'], 'ifcMassa.ts', ['mass'], { wasm: 'tests/kernel-massa-exporta.wasm.test.ts' }),
-  terrain: ok(['IfcGeographicElement (TERRAIN)'], 'ifcTerreno.ts', [], { wasm: 'tests/kernel-terreno-x1.wasm.test.ts' }),
+  terrain: ok(['IfcGeographicElement (TERRAIN)'], 'ifcTerreno.ts', ['terreno'], { wasm: 'tests/kernel-terreno-x1.wasm.test.ts' }),
   terrainRegion: { status: 'nao-exportado', motivo: 'A região já está resolvida na malha do terreno; não sai produto próprio (A.7, v1).', decisao: 'definitivo' },
   lot: ok(['IfcAnnotation'], 'ifcLote.ts', ['lote']), // contorno do lote como IfcPolyline fechada numa IfcAnnotation sob o IfcSite (o IfcSite não admite representação, SPS008)
   room: ok(['IfcSpace'], 'ifcSpaces.ts', ['space', 'room', 'ifcspace']),
@@ -68,7 +68,7 @@ export const COBERTURA_IFC: Record<TipoElemento, Cobertura> = {
   column: ok(['IfcColumn'], 'ifcStructural.ts', ['column', 'col']),
   beam: ok(['IfcBeam'], 'ifcStructural.ts', ['beam']),
   footing: ok(['IfcFooting'], 'ifcStructural.ts', ['footing', 'foot']),
-  pile: { status: 'nao-exportado', motivo: 'A exportação IFC de estacas isoladas ainda não está implementada nesta versão.', decisao: 'pendente' },
+  pile: ok(['IfcPile', 'IfcPileType'], 'ifcStructural.ts', ['pile']),
   component: ok(['IfcFurniture', 'IfcLightFixture'], 'ifcComponentes.ts', ['component']),
   furniture: ok(['IfcFurniture'], 'ifcMovel.ts', ['movel']), // móvel importado: malha das peças do bloco no mundo; asset sem malha vira aviso
 };

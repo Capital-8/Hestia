@@ -174,7 +174,7 @@ export function analisarCorteArmadura(
   if (Math.abs(quadro.n[2]) <= 0.2) {
     const gruposArranque = new Map<string, BarraComElemento[]>();
     for (const item of barras) {
-      if (!item || item.elementoKind !== 'footing' || item.barra?.papel !== 'arranque') continue;
+      if (!item || (item.elementoKind !== 'footing' && item.elementoKind !== 'column') || item.barra?.papel !== 'arranque') continue;
       if (!Array.isArray(item.barra.pontos) || item.barra.pontos.length < 2) continue;
       const lista = gruposArranque.get(item.elementoId);
       if (lista) lista.push(item);

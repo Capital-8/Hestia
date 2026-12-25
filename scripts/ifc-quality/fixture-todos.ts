@@ -16,6 +16,7 @@ import {
   makeCeiling,
   makeColumn,
   makeFooting,
+  makePile,
   makeEspalhamento,
   makePlanta,
   makeLot,
@@ -67,6 +68,7 @@ export function projetoTodosOsElementos(): Project {
   store.exec({ type: 'addColumn', column: makeColumn({ id: 'tg_col', typeId: 'ct_conc_20x40', levelId: nivel, at: { x: 40, y: 3 }, mark: 'P1' }) });
   store.exec({ type: 'addBeam', beam: makeBeam({ id: 'tg_beam', typeId: 'bt_conc_15x40', levelId: nivel, a: { x: 40, y: 3 }, b: { x: 45, y: 3 }, mark: 'V1' }) });
   store.exec({ type: 'addFooting', footing: makeFooting({ id: 'tg_foot', typeId: 'ft_iso_100x100', levelId: nivel, at: { x: 40, y: 3 }, mark: 'S1' }) });
+  store.exec({ type: 'addPile', pile: makePile({ id: 'tg_pile', typeId: 'pt_conc_30', levelId: nivel, at: { x: 44, y: 3 }, length: 4, mark: 'E1', marca: 'E1' }) });
   store.exec({ type: 'addRamp', ramp: makeRamp({ id: 'tg_ramp', typeId: 'rmt_nbr9050', levelId: nivel }) });
   store.exec({ type: 'addPool', pool: makePool({ id: 'tg_pool', levelId: nivel, typeId: 'pool_alvenaria', mark: 'PI-01', params: { center: { x: 52, y: 6 }, width: 3, length: 6 } }) });
   store.exec({ type: 'addBrise', brise: makeBrise({ id: 'tg_brise', levelId: nivel, typeId: 'brise_ripado_vertical', a: { x: 41, y: 1 }, b: { x: 45, y: 1 }, mark: 'BR-1' }) });

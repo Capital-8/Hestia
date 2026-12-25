@@ -367,7 +367,6 @@ export function importIfc(text: string, base?: Project, onProgress?: IfcProgress
   p.elements = {};
   p.views = [];
   p.sheets = [];
-  p.grids = [];
   p.nextOrder = 1;
   p.levels = [];
   const report = emptyReport(file);

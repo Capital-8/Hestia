@@ -13,6 +13,7 @@ import {
   isPile,
   isSlab,
   isStair,
+  projetoComRampas,
   stairBaseZ,
   stairTopZ,
   type Column,
@@ -145,6 +146,7 @@ const CACHE = new WeakMap<Project['elements'], { project: Project; grupos: Grupo
 
 /** Grupos de peças iguais do projeto inteiro (uma vez por versão do projeto). */
 export function gruposDePecasIguais(project: Project): { lista: readonly GrupoIguais[]; porId: ReadonlyMap<Id, GrupoIguais> } {
+  project = projetoComRampas(project);
   const salvo = CACHE.get(project.elements);
   if (salvo?.project === project) return salvo.grupos;
   const apoios = indexarApoios(project);

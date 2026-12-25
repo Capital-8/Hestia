@@ -7,16 +7,33 @@ import {
   findBeamType,
   findColumnType,
   findFootingType,
+  findPileType,
   footingElevationSpan,
   footingPolygon,
   isBeam,
   isColumn,
   isFooting,
+  isPile,
+  pileElevationSpan,
+  pilePolygon,
+  type PileType,
 } from '@hestia/model';
 import { gid, materialOf, optStr, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { addPropertySet } from './ifcProperties.ts';
 import { bodyShape, extrudeHorizontalProfile, extrudeSolid, localPlacement } from './ifcSolids.ts';
 import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
+
+/** PredefinedType do `IfcPileType` pela designação do tipo (método construtivo declarado). */
+export function pileKindOf(type: Pick<PileType, 'name' | 'description'>): string {
+  const txt = `${type.name} ${type.description}`.toLowerCase();
+  if (/escavad|bored|perfurad|trado|h[ée]lice/.test(txt)) return 'BORED';
+  if (/cravad|driven|bate|crava[cç]/.test(txt)) return 'DRIVEN';
+  if (/jet|inje[cç]/.test(txt)) return 'JETGROUTING';
+  if (/coes/.test(txt)) return 'COHESION';
+  if (/atrito|fric/.test(txt)) return 'FRICTION';
+  if (/suporte|support/.test(txt)) return 'SUPPORT';
+  return 'NOTDEFINED';
+}
 
 /**
  * Adiciona elementos estruturais (IFCCOLUMN, IFCBEAM, IFCFOOTING) ao modelo IFC.
@@ -154,6 +171,84 @@ export function addStructural(c: IfcCtx): void {
         list([ref(id)]),
         ref(materialOf(c, type.materialId)),
       ]);
+    }
+  }
+
+  // Estacas isoladas (IFCPILE + IFCPILETYPE)
+  const pileTypes = new Map<string, { id: number; members: number[] }>();
+  for (const pile of Object.values(c.p.elements).filter(isPile)) {
+    const st = storeyOf(c, pile.levelId);
+    if (!st) continue;
+    const type = findPileType(c.p, pile.typeId);
+    const span = pileElevationSpan(c.p, pile);
+    const poly = pilePolygon(pile, type);
+    const solid = extrudeSolid(c.w, [poly], span.z0 - st.elev, span.length);
+    const shape = bodyShape(c.w, c.ctx, 'SweptSolid', [solid]);
+    const place = localPlacement(c.w, st.place, [0, 0, 0]);
+    const name = type.name || pile.mark || 'Pile';
+    let reg = pileTypes.get(type.id);
+    if (!reg) {
+      const typeId = c.w.add('IFCPILETYPE', [
+        gid(`piletype:${type.id}`),
+        OMIT,
+        stepString(type.name || 'Pile'),
+        type.description ? stepString(type.description) : OMIT,
+        OMIT,
+        OMIT,
+        OMIT,
+        optStr(type.code || type.id),
+        stepString(type.code || type.name || 'Pile'),
+        en(pileKindOf(type)),
+      ]);
+      reg = { id: typeId, members: [] };
+      pileTypes.set(type.id, reg);
+    }
+    const id = c.w.add('IFCPILE', [
+      gid(`pile:${pile.id}`),
+      OMIT,
+      stepString(name),
+      pile.comments ? stepString(pile.comments) : OMIT,
+      stepString(type.code || type.name || 'Pile'),
+      ref(place),
+      ref(shape),
+      optStr(pile.mark),
+      // Definido no tipo, o `PredefinedType` da ocorrência fica vazio (OJT001).
+      pileKindOf(type) === 'NOTDEFINED' ? en('NOTDEFINED') : OMIT,
+      OMIT,
+    ]);
+    if (c.products) c.products.set(pile.id, id);
+    st.contained.push(id);
+    reg.members.push(id);
+    addPropertySet(c, `pset:pile:${pile.id}`, 'Pset_PileCommon', [
+      ['Reference', type.code || type.name || pile.mark || 'Pile'],
+      ['LoadBearing', true],
+    ], id);
+    const own: Array<[string, string | number | boolean]> = [
+      ['Tipo', type.name],
+      ['Comprimento', span.length],
+      ['DeslocamentoTopo', pile.topOffset ?? 0],
+      ['Rotacao', pile.rotation],
+    ];
+    if (pile.marca) own.push(['MarcaEstrutural', pile.marca]);
+    if (pile.armadura !== undefined) own.push(['Armadura', JSON.stringify(pile.armadura)]);
+    if (pile.armaduraPosicoes !== undefined) own.push(['ArmaduraPosicoes', JSON.stringify(pile.armaduraPosicoes)]);
+    if (pile.recobrimentoMm !== undefined) own.push(['RecobrimentoMm', pile.recobrimentoMm]);
+    if (pile.estrutural) own.push(['Estrutural', true]);
+    addPropertySet(c, `pset:pile:hestia:${pile.id}`, 'Hestia_Estaca', own, id);
+    if (type.materialId) {
+      c.w.add('IFCRELASSOCIATESMATERIAL', [
+        gid(`mat:pile:${pile.id}`),
+        OMIT,
+        OMIT,
+        OMIT,
+        list([ref(id)]),
+        ref(materialOf(c, type.materialId)),
+      ]);
+    }
+  }
+  for (const [tipo, reg] of [...pileTypes.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (reg.members.length > 0) {
+      c.w.add('IFCRELDEFINESBYTYPE', [gid(`piletyperel:${tipo}`), OMIT, OMIT, OMIT, list(reg.members.map(ref)), ref(reg.id)]);
     }
   }
 }

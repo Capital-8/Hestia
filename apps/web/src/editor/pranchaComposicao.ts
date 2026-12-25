@@ -22,6 +22,8 @@ import {
   type SheetViewSource,
   type SheetViewport,
   type Stair,
+  ehEscadaDeRampa,
+  isRamp,
 } from '@hestia/model';
 import {
   blocosDaPrancha,
@@ -48,17 +50,18 @@ import {
   obstaculosDosViewports,
   viewportDaVistaDistribuida,
 } from './distribuicaoVistasPrancha.ts';
+import { basesDaEscadaAlinhadas } from './pranchaEscada.ts';
 
-export type CategoriaDePrancha = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'escada';
+export type CategoriaDePrancha = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'escada' | 'rampa';
 
 export const categoriaDePrancha = (e: ElementoEstrutural | Stair): CategoriaDePrancha =>
-  isColumn(e) ? 'pilar' : isBeam(e) ? 'viga' : isSlab(e) ? 'laje' : isStair(e) ? 'escada' : 'fundacao';
+  isColumn(e) ? 'pilar' : isBeam(e) ? 'viga' : isSlab(e) ? 'laje' : isStair(e) ? (ehEscadaDeRampa(e) ? 'rampa' : 'escada') : isRamp(e) ? 'rampa' : 'fundacao';
 
 /** Nome da folha da categoria: a fundação é uma só; as demais são uma por pavimento. */
 export function nomeDaPrancha(project: Project, categoria: CategoriaDePrancha, levelId: Id, lang: Lang): string {
   if (categoria === 'fundacao') return t(lang, 'det031_prancha_fundacao');
   const nivel = project.levels.find((n) => n.id === levelId)?.name ?? levelId;
-  const chave = categoria === 'pilar' ? 'det031_prancha_pilares' : categoria === 'viga' ? 'det031_prancha_vigas' : categoria === 'escada' ? 'det031_prancha_escadas' : 'det031_prancha_lajes';
+  const chave = categoria === 'pilar' ? 'det031_prancha_pilares' : categoria === 'viga' ? 'det031_prancha_vigas' : categoria === 'escada' ? 'det031_prancha_escadas' : categoria === 'rampa' ? 'det031_prancha_rampas' : 'det031_prancha_lajes';
   return t(lang, chave, { nivel });
 }
 
@@ -327,7 +330,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
 /** Grava o plano no projeto (quem chama abre a transação); a numeração das folhas novas é a do momento da gravação. */
 export function aplicarColocacao(store: ProjectStore, plano: PlanoDeColocacao, rotulo: string): Colocacao {
   if (plano.tipo === 'existente') {
-    for (const viewport of plano.viewports) store.exec({ type: 'addViewport', sheetId: plano.sheetId, viewport }, rotulo);
+    for (const viewport of basesDaEscadaAlinhadas(store.project, plano.viewports)) store.exec({ type: 'addViewport', sheetId: plano.sheetId, viewport }, rotulo);
     return { sheetIds: [plano.sheetId], viewportIds: plano.viewports.map((v) => v.id), criouPrancha: false };
   }
   const sheetIds: Id[] = [];
@@ -335,7 +338,7 @@ export function aplicarColocacao(store: ProjectStore, plano: PlanoDeColocacao, r
   for (const [i, { size, orientation, viewports }] of plano.folhas.entries()) {
     const nova = newSheet(store.project, plano.today, 'E');
     const base: Sheet = i === 0 ? { ...plano.molde, number: nova.number } : novaPranchaDoMolde(plano.molde, nova);
-    const sheet: Sheet = { ...base, size, orientation, viewports };
+    const sheet: Sheet = { ...base, size, orientation, viewports: basesDaEscadaAlinhadas(store.project, viewports) };
     store.exec({ type: 'addSheet', sheet }, rotulo);
     sheetIds.push(sheet.id);
     viewportIds.push(...viewports.map((v) => v.id));

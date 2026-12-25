@@ -17,8 +17,15 @@ export const OMIT = '$';
 /** Enumeração IFC: `.NAME.`. */
 export const en = (name: string): string => `.${name}.`;
 
-/** Lista STEP: `(a,b,c)`. */
-export const list = (items: readonly string[]): string => `(${items.join(',')})`;
+/** Lista STEP: `(a,b,c)`. Atalhos para as listas curtas mais frequentes (coordenadas, índices de triângulo). */
+export const list = (items: readonly string[]): string => {
+  const n = items.length;
+  if (n === 0) return '()';
+  if (n === 1) return `(${items[0]})`;
+  if (n === 2) return `(${items[0]},${items[1]})`;
+  if (n === 3) return `(${items[0]},${items[1]},${items[2]})`;
+  return `(${items.join(',')})`;
+};
 
 /**
  * Real STEP com ponto decimal e 6 casas (1 µm, em metros). Zero negativo e resíduos abaixo de 5e-7 saem como zero, para o

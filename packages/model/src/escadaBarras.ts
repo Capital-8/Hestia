@@ -99,7 +99,7 @@ export function pontaDaBarra(l: LanceEscada, e: Encontro, n: NaLinha, d: DadosBa
     const base = e.lado === 'ini' && Number.isFinite(e.zFundo);
     const uFundo = base ? lin.uPropria(e.zFundo + d.cov) : Infinity;
     // Só a barra de baixo ganha o trecho no piso: a de cima termina onde chega ao fundo.
-    if (d.face === 'inferior' && uFundo < -d.cov - 0.015) {
+    if (d.face === 'inferior' && !l.liso && uFundo < -d.cov - 0.015) {
       // A barra chega ao fundo dentro do primeiro degrau: segue deitada até a face e sobe com a dobra.
       const z = e.zFundo + d.cov;
       const gancho = Math.min(d.gancho, l.za + l.espelho - d.cov - z);

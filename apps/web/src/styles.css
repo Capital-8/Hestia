@@ -514,6 +514,9 @@ select option, select optgroup { line-height: 1.4; }
 .fam-form { --fam-l: 140px; --fam-l2: 140px; --fam-c: 104px; --fam-gap: 8px; --fam-rowh: 24px; }
 .fam-form .field-row { grid-template-columns: var(--fam-l) minmax(0, 1fr); column-gap: var(--fam-gap); min-height: var(--fam-rowh); margin-bottom: 5px; }
 .fam-form .field-row > label { line-height: 1.25; }
+/* O editor de componentes usa a mesma classe `.fam-row` (grade 46%/1fr, rótulo em reticências): aqui ela não vale. */
+.fam-form .fam-row { display: block; padding: 0; min-height: 0; }
+.fam-form .fam-row label { white-space: normal; overflow: visible; }
 .fam-ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .fam-ctl > .select, .fam-ctl > .input.wide { flex: 1 1 0; width: auto; min-width: 0; }
 .fam-ctl > .numwrap { flex: none; }
@@ -585,6 +588,8 @@ select option, select optgroup { line-height: 1.4; }
    tabela de norma abaixo, ocupando a largura toda. Em tela estreita, uma coluna só. */
 .rtt-side { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .rtt-norm { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+/* O marcador "sem limite" (e o dos outros idiomas) cabe inteiro na coluna. */
+.rtt-norm .layers input[placeholder] { width: 9em; }
 .rtt-actions { display: flex; gap: 8px; }
 /* Listas e fileiras dos diálogos de tipo/cortina, sem estilo inline. */
 .pct-preset-row { display: flex; gap: 6px; }

@@ -77,7 +77,7 @@ function aoLadoDoGancho(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec
 }
 
 /** Centro do ponto transversal encostado por dentro na barra mais próxima, inteiro (sem ficar por baixo da linha). */
-function encostar(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][]): Vec2 {
+function encostar(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][], porBaixo = false): Vec2 {
   let melhor: { d: number; pe: Vec2; a: Vec2; b: Vec2 } | null = null;
   for (const [a, b] of trechos) {
     if (Math.abs(b.x - a.x) < 1e-6) continue;
@@ -93,7 +93,7 @@ function encostar(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][]):
   let n = { x: -(melhor.b.y - melhor.a.y), y: melhor.b.x - melhor.a.x };
   const len = Math.hypot(n.x, n.y) || 1;
   const lado = (q.x - melhor.pe.x) * n.x + (q.y - melhor.pe.y) * n.y;
-  const sinal = Math.abs(lado) > 1e-9 ? Math.sign(lado) : Math.sign(n.y) || 1;
+  const sinal = porBaixo ? -Math.sign(n.y) || -1 : Math.abs(lado) > 1e-9 ? Math.sign(lado) : Math.sign(n.y) || 1;
   n = { x: (n.x / len) * sinal, y: (n.y / len) * sinal };
   return { x: melhor.pe.x + n.x * distancia, y: melhor.pe.y + n.y * distancia };
 }
@@ -220,8 +220,9 @@ export function desenharCorteEscada(
   const alvos: Alvo[] = [];
   const usados: number[] = [];
   // Os pontos só entram depois de todas as linhas, para saber em qual barra cada um encosta.
-  const transversais: { q: Vec2; raio: number; cor: string; pontos: Vec2[]; chave: string; propria: boolean }[] = [];
+  const transversais: { q: Vec2; raio: number; cor: string; pontos: Vec2[]; chave: string; grupo: string; negativa: boolean; propria: boolean }[] = [];
   const longitudinais: [Vec2, Vec2][] = [];
+  const deBaixo: [Vec2, Vec2][] = [];
   const posicoes = posicoesComBarrasDoElemento(project, stair.id);
   const emOrdem = [...posicoes].sort((a, b) => Number(!porChave.get(a.posicao.chave)?.some(longa)) - Number(!porChave.get(b.posicao.chave)?.some(longa)));
   const escritas = new Map<string, { pontos: Vec2[]; trechos: [Vec2, Vec2][] }>();
@@ -250,7 +251,7 @@ export function desenharCorteEscada(
         // Ponto só onde o plano de corte passa pela barra.
         if (Math.min(...ns) > meioN + 0.01 || Math.max(...ns) < meioN - 0.01) continue;
         const q = { x: (Math.max(...ss) + Math.min(...ss)) / 2, y: vista.reduce((a, v) => a + v.z, 0) / vista.length };
-        transversais.push({ q, raio: Math.max(b.raioM ?? b.bitolaMm / 2000, p.m(E.simbolo.pontoMinMm)), cor, pontos, chave: posicao.chave, propria: b.lanceIndice === l.indice });
+        transversais.push({ q, raio: Math.max(b.raioM ?? b.bitolaMm / 2000, p.m(E.simbolo.pontoMinMm)), cor, pontos, chave: posicao.chave, grupo: `${posicao.chave}|${b.negativaApoio ?? ''}`, negativa: !!b.negativaApoio, propria: b.lanceIndice === l.indice });
         continue;
       }
       const emCorte = (lista: readonly Local[]): Vec2[] => {
@@ -269,20 +270,36 @@ export function desenharCorteEscada(
       desenhadas.push({ face, caminho });
       p.linha(ehEstribo ? 'estribo-corte' : face === 'superior' ? 'barra-negativa' : 'barra', caminho);
       for (let i = 0; i + 1 < caminho.length; i++) trechos.push([caminho[i]!, caminho[i + 1]!]);
+      if (!b.negativaApoio) for (let i = 0; i + 1 < caminho.length; i++) deBaixo.push([caminho[i]!, caminho[i + 1]!]);
       if (b.lanceIndice === l.indice && !desdobradas.some((d) => d.posicao.chave === posicao.chave)) desdobradas.push({ posicao, barra: b, caminho });
     }
     longitudinais.push(...trechos);
     escritas.set(posicao.chave, { pontos, trechos });
   }
-  const juntos = transversais.map((t) => encostar(t.q, t.raio + p.m(E.linhaMm.barra) / 2, longitudinais));
-  transversais.forEach((t, i) => {
+  // Na rampa as barras de cima e de baixo passam perto: cada transversal encosta só nas suas, e a de cima por baixo.
+  const juntos = transversais.map((t) => encostar(t.q, t.raio + p.m(E.linhaMm.barra) / 2, l.liso && !t.negativa ? deBaixo : longitudinais, !!l.liso && t.negativa));
+  const postos = transversais.map((t, i) => {
     // Mesma posição na mesma cota: todos sobem o mesmo tanto e nenhum sai do lugar em planta.
     const iguais = juntos.filter((_, k) => transversais[k]!.chave === t.chave && Math.abs(transversais[k]!.q.y - t.q.y) < 0.002);
     const sobe = iguais.length > 1 ? iguais.map((q) => q.y - t.q.y).reduce((a, d) => (Math.abs(d) > Math.abs(a) ? d : a), 0) : 0;
     const junto = iguais.length > 1 ? { x: t.q.x, y: t.q.y + sobe } : juntos[i]!;
     const c2 = aoLadoDoGancho(c.aneis.some((anel) => pointInRing(junto, anel)) ? junto : t.q, t.raio + p.m(E.linhaMm.barra) / 2, longitudinais);
-    p.ponto(c2, t.raio, t.cor);
-    t.pontos.push(c2);
+    return { ...c2 };
+  });
+  // Na rampa as duas camadas passam perto: o ponto de cima que tocaria um de baixo sai para o lado.
+  if (l.liso) {
+    transversais.forEach((t, i) => {
+      if (!t.negativa) return;
+      transversais.forEach((u, k) => {
+        const [a, b] = [postos[i]!, postos[k]!];
+        const min = t.raio + u.raio + 0.004;
+        if (!u.negativa && Math.hypot(a.x - b.x, a.y - b.y) < min) a.x = b.x + (a.x < b.x ? -1 : 1) * Math.sqrt(min ** 2 - (a.y - b.y) ** 2);
+      });
+    });
+  }
+  transversais.forEach((t, i) => {
+    p.ponto(postos[i]!, t.raio, t.cor);
+    t.pontos.push(postos[i]!);
   });
   for (const { posicao } of posicoes) {
     const item = escritas.get(posicao.chave);
@@ -319,7 +336,7 @@ export function desenharCorteEscada(
   const nome = `${marca} ${tx(lang, 'corte')} ${letra}-${letra}`;
   // Título embaixo do desenho, como na prancha de obra.
   const cb = p.caixa();
-  const titulo = `${tx(lang, 'corteTitulo')} ${letra}-${letra} (${tx(lang, 'lanceSigla')}${l.ci + 1})`;
+  const titulo = `${tx(lang, 'corteTitulo')} ${letra}-${letra} (${tx(lang, l.liso ? 'lanceSiglaRampa' : 'lanceSigla')}${l.ci + 1})`;
   p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, titulo, textoEscalaImpresso(lang, escala), { center: true, elemento: true });
   return {
     id: `corte-${letra}`,
@@ -335,6 +352,9 @@ export function desenharCorteEscada(
 interface PontoTransversal {
   q: Vec2;
   chave: string;
+  /** Posição e apoio: a mesma posição na saída e na chegada é distribuída em separado. */
+  grupo: string;
+  negativa: boolean;
   propria: boolean;
 }
 
@@ -352,20 +372,23 @@ function acompanhamento(
 ): number {
   let obstaculos: Segmento[] = [...c.aneis.flatMap((a) => segmentosDe(a, true)), ...c.vigas.flatMap((v) => segmentosDe([{ x: v.s0, y: v.z0 }, { x: v.s1, y: v.z0 }], false))];
   const chaves = [...new Set(transversais.filter((t) => t.propria).map((t) => t.chave))];
-  for (const chave of chaves) {
+  // As da armadura superior vêm depois, numa linha de cota mais abaixo que a das outras.
+  const grupos = [...new Map(transversais.filter((t) => t.propria).map((t) => [t.grupo, t])).values()].sort((a, b) => Number(a.negativa) - Number(b.negativa));
+  for (const { grupo, chave, negativa } of grupos) {
     const posicao = posicoes.find((x) => x.posicao.chave === chave)!.posicao;
-    const pontos = transversais.filter((t) => t.chave === chave && t.propria).map((t) => t.q).sort((a, b) => a.x - b.x);
+    const pontos = transversais.filter((t) => t.grupo === grupo && t.propria).map((t) => t.q).sort((a, b) => a.x - b.x);
     const esp = posicao.espacamentoCm ? ` c/${posicao.espacamentoCm}` : '';
     // No lance, a cota acompanha a inclinação; nos patamares, fica na horizontal.
     const trechos = [pontos.filter((q) => q.x < -1e-6), pontos.filter((q) => q.x >= -1e-6 && q.x <= l.L + 1e-6), pontos.filter((q) => q.x > l.L + 1e-6)];
     // Posição cotada num trecho só: a chamada traz o total dela no lance, mesmo que o plano não cruze todas.
     const unico = trechos.filter((t) => t.length > 1).length === 1;
-    const total = todas.filter(({ b }) => b.lanceIndice === l.indice && chavePosicaoBarra(b) === chave).length;
+    const total = todas.filter(({ b }) => b.lanceIndice === l.indice && chavePosicaoBarra(b) === chave && `${chave}|${b.negativaApoio ?? ''}` === grupo).length;
     trechos.forEach((t, i) => {
       if (t.length < 2) return;
       const [a, b] = [t[0]!, t[t.length - 1]!];
-      const naFace = (q: Vec2): Vec2 => ({ x: q.x, y: i === 1 ? Math.min(q.y, fundoDaLaje(l, q.x, z0)) : q.y });
-      obstaculos = [...obstaculos, ...cotaDistribuicao(p, naFace(a), naFace(b), `${unico && total > 0 ? total : t.length} N${posicao.numero}${esp}`)];
+      // Fora do lance a cota é horizontal, na altura do ponto mais baixo (laje e viga juntas não a entortam).
+      const naFace = (q: Vec2): Vec2 => ({ x: q.x, y: i === 1 ? Math.min(q.y, fundoDaLaje(l, q.x, z0)) : Math.min(a.y, b.y) });
+      obstaculos = [...obstaculos, ...cotaDistribuicao(p, naFace(a), naFace(b), `${unico && total > 0 ? total : t.length} N${posicao.numero}${esp}`, negativa ? 12 : 0)];
     });
   }
   obstaculos = desenharDesdobradas(p, desdobradas, obstaculos, lang);

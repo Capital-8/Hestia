@@ -20,10 +20,14 @@ export function recortarVistaDoCorte(dados: {
   theme: PlanTheme;
   pesoTraco: Pick<StrokeOp, 'widthPx' | 'papel'>;
   escala: number;
+  /** Saída para a folha: só nela a janela tem limite inferior (na tela o desenho segue a navegação). */
+  folha: boolean;
+  /** Operações que ficam inteiras (marcadores de nível). */
+  manter: ReadonlySet<FillOp | StrokeOp>;
 }): void {
-  const { elevacao, terrenoElevacao, section: s, view, viewport, fills, strokes, theme, pesoTraco, escala } = dados;
+  const { elevacao, terrenoElevacao, section: s, view, viewport, fills, strokes, theme, pesoTraco, escala, folha, manter } = dados;
   if (elevacao && terrenoElevacao && terrenoElevacao.topos.length > 0) {
-    recortarAbaixoDoPerfil(fills, strokes, terrenoElevacao.topos);
+    recortarAbaixoDoPerfil(fills, strokes, terrenoElevacao.topos, manter);
     const xMin = viewport.cx - viewport.width / (2 * viewport.zoom);
     const xMax = viewport.cx + viewport.width / (2 * viewport.zoom);
     for (const st of terrenoElevacao.strokes) {
@@ -33,10 +37,13 @@ export function recortarVistaDoCorte(dados: {
     }
     return;
   }
-  if (view?.kind !== 'section' || !s.plano || viewport.height <= 0 || viewport.zoom <= 0) return;
+  if (!folha || view?.kind !== 'section' || !s.plano || viewport.height <= 0 || viewport.zoom <= 0) return;
   const zMinVista = viewport.cy - viewport.height / (2 * viewport.zoom);
+  // Só há o que cortar quando o desenho passa da janela; o que cabe nela sai inteiro, como na tela.
+  const passa = (pts: ReadonlyArray<{ y: number }>): boolean => pts.some((q) => q.y < zMinVista - 1e-6);
+  if (!strokes.some((st) => !manter.has(st) && passa(st.pts)) && !fills.some((f) => !manter.has(f) && f.polygons.some((poly) => poly.some(passa)))) return;
   const zLimite = zMinVista + (8 * (Number.isFinite(escala) && escala > 0 ? escala : 100)) / 1000;
-  recortarAbaixoDoPerfil(fills, strokes, [[{ x: -1e6, y: zLimite }, { x: 1e6, y: zLimite }]]);
+  recortarAbaixoDoPerfil(fills, strokes, [[{ x: -1e6, y: zLimite }, { x: 1e6, y: zLimite }]], manter);
   const larguras = new Map<Id, { minX: number; maxX: number; minY: number; maxY: number }>();
   for (const r of s.cut) {
     for (const part of r.parts ?? []) {

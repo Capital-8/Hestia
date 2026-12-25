@@ -11,6 +11,7 @@ import { contarEntrada, escreverEntrada, lerSaida, type ExportsKernel } from './
 import { ERRO, ErroNaoImplementado, OP, VERSAO_ABI, type ImplKernel } from './contrato.ts';
 import { registrarInstanciaVista3d, vista3dWasmCarregado } from '../ponteVista3d.ts';
 import { corposCorteWasmCarregado, registrarInstanciaCorposCorte } from '../ponteCorposCorte.ts';
+import { registrarInstanciaSecaoOclusao, secaoOclusaoWasmCarregado } from '../ponteSecaoOclusao.ts';
 
 /** Exportações que o ABI exige; a checagem em tempo de execução evita um wasm incompatível. */
 const EXPORTACOES_OBRIGATORIAS = [
@@ -172,5 +173,6 @@ export async function criarImplKernelDoWasm(fonte: ArrayBuffer | Uint8Array): Pr
 
   if (!vista3dWasmCarregado()) registrarInstanciaVista3d(instancia);
   if (!corposCorteWasmCarregado()) registrarInstanciaCorposCorte(instancia);
+  if (!secaoOclusaoWasmCarregado()) registrarInstanciaSecaoOclusao(instancia);
   return impl;
 }

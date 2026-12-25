@@ -129,9 +129,10 @@ function Drawing({ subject, compact = false, thumbSize }: { subject: PreviewSubj
     case 'roof':
       return <RoofSectionPreview type={subject.type} materials={subject.materials} />;
     case 'stair':
-      return <StairSectionPreview type={subject.type} />;
+      // Na miniatura só o desenho: a prévia do diálogo tem abas e legenda, que ali sairiam espremidas.
+      return compact ? <SubidaThumb degraus={4} /> : <StairSectionPreview type={subject.type} />;
     case 'ramp':
-      return <RampSectionPreview type={subject.type} />;
+      return compact ? <SubidaThumb degraus={0} /> : <RampSectionPreview type={subject.type} />;
     case 'railing':
       return <RailingThumb type={subject.type} />;
     case 'dimension':
@@ -228,6 +229,18 @@ export const TAMANHO_MINIATURA: Record<ThumbSize, { largura: number; altura: num
 /** Desenho do tipo em tamanho de leitura, para o cartão de detalhes (sem o chip de código e as dimensões). */
 export function TypeDrawing({ subject }: { subject: PreviewSubject }): ReactElement {
   return <Drawing subject={subject} />;
+}
+
+/** Miniatura de escada (degraus) ou de rampa (plano inclinado) em corte, com a laje paralela embaixo. */
+function SubidaThumb({ degraus }: { degraus: number }): ReactElement {
+  const topo = degraus
+    ? Array.from({ length: degraus }, (_, i) => `L${16 + i * 22} ${54 - i * 12} L${38 + i * 22} ${54 - i * 12}`).join(' ')
+    : 'L104 18';
+  return (
+    <svg viewBox="0 0 120 80" width="100%" height="100%" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <path d={`M16 66 ${topo} L104 ${degraus ? 34 : 32} L36 72 L16 72 Z`} fill="#c9d1d9" stroke="#1a202c" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 /** Miniatura esquemática do brise: ripas verticais ou horizontais do tipo. */

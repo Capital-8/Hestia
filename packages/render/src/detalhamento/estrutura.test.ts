@@ -12,7 +12,7 @@ const des = (d: DetalheElemento, id: string): DesenhoDetalhe => d.desenhos.find(
 const todos = (d: DetalheElemento): string[] => d.desenhos.flatMap(textos);
 
 describe('pilar', () => {
-  it('o arranque da fundação aparece só na elevação da armadura do lance (todas as barras), nunca nas vistas H e B', () => {
+  it('o arranque aparece na elevação da armadura do lance e nas vistas H e B (todas as barras), na cor Arranque', () => {
     let testados = 0;
     for (const id of E.pilares) {
       const col = E.project.elements[id] as never as Parameters<typeof arranquesDoPilar>[1];
@@ -21,7 +21,7 @@ describe('pilar', () => {
       testados++;
       const d = detalharPilar(E.project, id, EN);
       for (const v of ['vista-H', 'vista-B']) {
-        expect(des(d, v).lista.strokes.filter((x) => x.role === 'barra-arranque').length, `${id} ${v}`).toBe(0);
+        expect(des(d, v).lista.strokes.filter((x) => x.role === 'barra-arranque').length, `${id} ${v}`).toBeGreaterThan(0);
       }
       expect(des(d, 'lances').lista.strokes.filter((x) => x.role === 'barra-arranque').length, `${id} lances`).toBeGreaterThan(0);
     }
@@ -32,8 +32,9 @@ describe('pilar', () => {
     for (const id of E.pilares) {
       const d = detalharPilar(E.project, id, EN);
       expect(ids(d)).toEqual(expect.arrayContaining(['lances', 'secao-lance-1', 'vista-H', 'vista-B', 'tabela-ferros', 'resumo', 'ganchos']));
-      // um detalhe de dobramento por posição, junto da tabela de ferros
-      expect(ids(d).filter((x) => x.startsWith('forma-')).length).toBeGreaterThanOrEqual(2);
+      // um detalhe de dobramento por posição, junto da tabela de ferros; o estribo já sai desdobrado na seção.
+      expect(ids(d)).toContain('forma-N1');
+      expect(ids(d)).not.toContain('forma-N2');
       expect(des(d, 'secao-lance-1').textoEscala).toMatch(/^SCALE 1:(10|15|20)$/);
       expect(des(d, 'vista-H').textoEscala).toBe('SCALE 1:35');
       expect(textos(des(d, 'vista-H'))).toContain(`${d.marca} VIEW H`);
