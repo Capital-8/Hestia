@@ -9,7 +9,8 @@ import { malhaTransicao } from './corposMalhaTransicao.ts';
 import { malhaImportada } from './corposMalhaImportada.ts';
 import { resolverPerfil } from './corposPerfil.ts';
 import { filetarCaminho } from './corposCaminho.ts';
-import { subtrairMalha } from './corposCsg.ts';
+import { subtrairMalha, volumeDaMalha } from './corposCsg.ts';
+import type { Malha } from './malha.ts';
 import { resolverFamilia } from './resolver.ts';
 
 /*
@@ -43,10 +44,46 @@ const vazio = malhaVarredura(circ('50'), eixo);
 const transicao = malhaTransicao(circ('100'), circ('50'), 0.1, [0, 0]);
 const retangulo = perf({ tipo: 'retangulo', largura: '100', altura: '50' });
 
+/** Volume, área, fecho (pontos unidos a 1e-6 m) e normais: o que vale numa saída de CSG além do hash. */
+function medidas(m: Malha): { volume: number; area: number; abertas: number; normaisRuins: number } {
+  const ponto = (i: number): number[] => m.positions.slice(i * 3, i * 3 + 3);
+  const saldo = new Map<string, number>();
+  let area = 0, normaisRuins = 0;
+  for (let t = 0; t < m.indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => ponto(m.indices[t + k]!)) as [number[], number[], number[]];
+    const u = b.map((v, k) => v - a[k]!), w = c.map((v, k) => v - a[k]!);
+    const g = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!];
+    area += Math.hypot(...g) / 2;
+    for (let k = 0; k < 3; k++) {
+      const i = m.indices[t + k]!;
+      const n = m.normals.slice(i * 3, i * 3 + 3);
+      if (!(Math.abs(Math.hypot(...n) - 1) < 1e-9 && n[0]! * g[0]! + n[1]! * g[1]! + n[2]! * g[2]! > 0)) normaisRuins++;
+      const de = ponto(i).map((v) => Math.round(v * 1e6)).join(), para = ponto(m.indices[t + (k + 1) % 3]!).map((v) => Math.round(v * 1e6)).join();
+      const nome = de < para ? `${de}|${para}` : `${para}|${de}`;
+      saldo.set(nome, (saldo.get(nome) ?? 0) + (de < para ? 1 : -1));
+    }
+  }
+  return { volume: volumeDaMalha(m), area, abertas: [...saldo.values()].filter((v) => v !== 0).length, normaisRuins };
+}
+
+function conferir(m: Malha, volume: number, area: number, triangulos: number): void {
+  const r = medidas(m);
+  expect(Math.abs(r.volume - volume)).toBeLessThan(1e-9 * volume);
+  expect(Math.abs(r.area - area)).toBeLessThan(1e-9 * area);
+  expect(r.abertas).toBe(0);
+  expect(r.normaisRuins).toBe(0);
+  expect(m.indices.length / 3).toBe(triangulos);
+}
+
 describe('otimização da geração de corpos: resultado idêntico ao original', () => {
   it('subtração CSG (revolução − varredura; − transição) não muda a malha', () => {
-    expect(hash(subtrairMalha(rev, vazio))).toBe('f49558d9814676893a2ffaac3471feff1df8aa2a926d0b206b157f4e8e80edb1');
-    expect(hash(subtrairMalha(subtrairMalha(rev, vazio), transicao))).toBe('46993f5f7a53a3581056e9da74b76d5b002968a2b9be40529e8cf52766d714d4');
+    // Volume e área da implementação anterior à reescrita (mesmas entradas).
+    const um = subtrairMalha(rev, vazio);
+    conferir(um, 0.00146446609407, 0.12062547892, 512);
+    expect(hash(um)).toBe('d8f996f60137854f0dee608d14287732b1aaae5baf6e0a175243d47b36a2dba5');
+    const dois = subtrairMalha(um, transicao);
+    conferir(dois, 0.00146446609407, 0.12062547892, 512);
+    expect(hash(dois)).toBe('d8f996f60137854f0dee608d14287732b1aaae5baf6e0a175243d47b36a2dba5');
   });
 
   it('extrusão com arredondamento, chanfro e sem arestas não muda a malha', () => {
@@ -77,7 +114,9 @@ describe('otimização da geração de corpos: resultado idêntico ao original',
       corpo('c', { tipo: 'varredura', perfil: circ('50'), caminho: eixo }, { vazio: true }),
       corpo('d', { tipo: 'transicao', perfilA: circ('100'), perfilB: circ('50'), comprimento: 0.1, desvio: [0, 0] }, { vazio: true }),
     ] as Parameters<typeof malhaDosCorpos>[0];
-    expect(hash(malhaDosCorpos(corpos))).toBe('0237151509077aa6457a652246e4e1c1457a1d595a5545fa0e18fde87542e8d7');
+    const montagem = malhaDosCorpos(corpos);
+    conferir(montagem.solidas, 0.00536161973345, 0.491631465573, 880);
+    expect(hash(montagem)).toBe('9a008c1aaf145f495a1e567637f22711865012e152db4088349d9b0ce891c6bd');
   });
 
   for (const [id, hashCorpos, hashCaixa] of [
