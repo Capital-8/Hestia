@@ -160,6 +160,7 @@ pub mod volume_sobreposicao;
 pub mod vista3d_bvh;
 // subtração de sólidos, silhueta por contorno e corte de corpos.
 pub mod corpos_corte;
+mod solido;
 pub mod secao_oclusao;
 // Spike do furo por contorno (docs/estudo-esquadrias/19).
 pub mod furo_contorno;

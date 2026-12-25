@@ -1,5 +1,6 @@
 import { corposCorteWasmCarregado, subtrairMalhaCorposWasm } from '@hestia/geom';
 import type { Malha } from './malha.ts';
+import { subtrairSolidos } from './solidoSubtracao.ts';
 
 /* Subtração de malhas fechadas: `subtrairMalha(a, b)` = A − B. */
 
@@ -46,7 +47,8 @@ export function subtrairMalha(a: Malha, b: Malha, forcarTs = false): Malha {
       };
     }
   }
-  throw new Error('subtração de sólidos: a reescrever');
+  const r = subtrairSolidos(a, b);
+  return { ...r, pecaDoTriangulo: new Array<number>(r.indices.length / 3).fill(0) };
 }
 
 /** Volume (em metros cúbicos) de uma malha fechada pela soma dos tetraedros com sinal; vale para a saída de `subtrairMalha`. */

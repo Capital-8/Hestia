@@ -1,0 +1,123 @@
+//! Etapa 3: cada pedaço fica dentro, fora ou sobre o outro sólido.
+
+use std::collections::{HashMap, HashSet};
+use std::f64::consts::PI;
+
+use super::base::{chave, cross, dot, norma, sub, Face, Pontos, Solido, TOL, V3};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Classe {
+    Fora,
+    Dentro,
+    SobreIgual,
+    SobreOposto,
+}
+
+pub struct Pedaco {
+    pub v: [usize; 3],
+    /// Face de origem.
+    pub face: usize,
+    pub classe: Classe,
+}
+
+/// Número de voltas da superfície em torno de `p` (≈1 dentro, ≈0 fora de um sólido fechado).
+fn voltas(s: &Solido, pontos: &Pontos, p: V3) -> f64 {
+    let mut soma = 0.0;
+    for f in &s.faces {
+        let (a, b, c) = (sub(pontos.p[f.v[0]], p), sub(pontos.p[f.v[1]], p), sub(pontos.p[f.v[2]], p));
+        let (la, lb, lc) = (norma(a), norma(b), norma(c));
+        soma += dot(a, cross(b, c)).atan2(la * lb * lc + dot(a, b) * lc + dot(b, c) * la + dot(c, a) * lb);
+    }
+    soma / (2.0 * PI)
+}
+
+fn centro(pontos: &Pontos, v: [usize; 3]) -> V3 {
+    let (a, b, c) = (pontos.p[v[0]], pontos.p[v[1]], pontos.p[v[2]]);
+    [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0]
+}
+
+/// `p` cai sobre a face `g` (no plano e dentro do triângulo)?
+fn sobre(pontos: &Pontos, g: &Face, p: V3) -> bool {
+    if dot(sub(p, pontos.p[g.v[0]]), g.n).abs() > 4.0 * TOL {
+        return false;
+    }
+    (0..3).all(|k| {
+        let a = pontos.p[g.v[k]];
+        let m = cross(g.n, sub(pontos.p[g.v[(k + 1) % 3]], a));
+        dot(sub(p, a), m) >= -TOL * norma(m)
+    })
+}
+
+/// Classifica os pedaços de um sólido contra `outro`. Os que estão no plano de uma face do outro são testados um a um;
+/// o restante é agrupado por vizinhança sem atravessar cortes, e cada grupo é testado uma vez.
+pub fn classificar(
+    pedacos: &mut [Pedaco],
+    faces: &[Face],
+    planas: &[Vec<usize>],
+    outro: &Solido,
+    pontos: &Pontos,
+    cortes: &HashSet<u64>,
+) {
+    let n = pedacos.len();
+    let mut feito = vec![false; n];
+    let mut por_aresta: HashMap<u64, Vec<usize>> = HashMap::new();
+    for i in 0..n {
+        let v = pedacos[i].v;
+        let origem = pedacos[i].face;
+        if !planas[origem].is_empty() {
+            let c = centro(pontos, v);
+            if let Some(&j) = planas[origem].iter().find(|&&j| sobre(pontos, &faces[j], c)) {
+                pedacos[i].classe = if dot(faces[origem].n, faces[j].n) > 0.0 { Classe::SobreIgual } else { Classe::SobreOposto };
+                feito[i] = true;
+                continue;
+            }
+        }
+        for k in 0..3 {
+            let c = chave(v[k], v[(k + 1) % 3]);
+            if !cortes.contains(&c) {
+                por_aresta.entry(c).or_default().push(i);
+            }
+        }
+    }
+    for i in 0..n {
+        if feito[i] {
+            continue;
+        }
+        let mut grupo = vec![i];
+        feito[i] = true;
+        let mut g = 0;
+        while g < grupo.len() {
+            let v = pedacos[grupo[g]].v;
+            for k in 0..3 {
+                for &j in por_aresta.get(&chave(v[k], v[(k + 1) % 3])).map(Vec::as_slice).unwrap_or(&[]) {
+                    if !feito[j] {
+                        feito[j] = true;
+                        grupo.push(j);
+                    }
+                }
+            }
+            g += 1;
+        }
+        // Três maiores pedaços do grupo decidem por maioria.
+        let mut maiores: Vec<(usize, f64)> = grupo
+            .iter()
+            .map(|&j| {
+                let v = pedacos[j].v;
+                (j, norma(cross(sub(pontos.p[v[1]], pontos.p[v[0]]), sub(pontos.p[v[2]], pontos.p[v[0]]))))
+            })
+            .collect();
+        maiores.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        maiores.truncate(3);
+        let dentro = maiores
+            .iter()
+            .filter(|&&(j, _)| {
+                let c = centro(pontos, pedacos[j].v);
+                !(0..3).any(|k| c[k] < outro.min[k] - TOL || c[k] > outro.max[k] + TOL) && voltas(outro, pontos, c).abs() > 0.5
+            })
+            .count();
+        let classe = if 2 * dentro > maiores.len() { Classe::Dentro } else { Classe::Fora };
+        for &j in &grupo {
+            pedacos[j].classe = classe;
+        }
+    }
+}

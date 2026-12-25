@@ -46,15 +46,6 @@ fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 #[inline(always)]
-fn lerp3(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
-    [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-    ]
-}
-
-#[inline(always)]
 fn len3(v: [f64; 3]) -> f64 {
     (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
 }
@@ -68,8 +59,7 @@ pub fn subtrair_malha(
     nor_b: &[f64],
     idx_b: &[u32],
 ) -> MalhaSimples {
-    let _ = (pos_a, nor_a, idx_a, pos_b, nor_b, idx_b);
-    todo!("subtração de sólidos: a reescrever")
+    crate::solido::subtrair(pos_a, nor_a, idx_a, pos_b, nor_b, idx_b)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
