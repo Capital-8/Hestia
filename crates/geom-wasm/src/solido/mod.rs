@@ -6,16 +6,16 @@ mod base;
 mod classe;
 mod limpeza;
 mod pares;
+mod planos;
 mod retalho;
 mod tampa;
 #[cfg(test)]
 mod testes;
 
-
 use base::{Conjunto, campo, ler_solido, unitario, Face, Pontos, Solido, TOL};
 use classe::{classificar, Classe, Pedaco};
-use limpeza::{fechar_juntas, melhorar_forma, sanear, sem_agulhas, sem_duplas, unir_planos, Tri};
-
+use limpeza::{fechar_juntas, sanear, sem_agulhas, sem_duplas, Tri};
+use planos::{melhorar_forma, unir_planos};
 use tampa::tampar;
 
 use crate::corpos_corte::MalhaSimples;

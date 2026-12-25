@@ -279,7 +279,7 @@ export function unirPlanos(tris: Tri[], pontos: Pontos): void {
 
 /** Troca diagonais dentro de regiões planas de normal única para evitar lascas. */
 export function melhorarForma(tris: Tri[], pontos: Pontos): void {
-  for (let volta = 0; volta < 6; volta++) {
+  for (let volta = 0; volta < 3; volta++) {
     const dono = new Map<number, number>();
     for (let i = 0; i < tris.length; i++) {
       const t = tris[i]!;

@@ -189,7 +189,8 @@ function encontrar(m: Marcas, faces: Face[], pontos: Pontos, i: number, j: numbe
   const [flo, tflo, fhi, tfhi] = extremos(sf);
   const [glo, tglo, ghi, tghi] = extremos(sg);
   const [de, tde] = tflo >= tglo ? [flo, tflo] : [glo, tglo];
-  let [ate, tate] = tfhi <= tghi ? [fhi, tfhi] : [ghi, tghi];
+  const [fim, tate] = tfhi <= tghi ? [fhi, tfhi] : [ghi, tghi];
+  let ate = fim;
   if (tate < tde - TOL) return;
   if (tate <= tde + TOL) ate = de;
   m.houve = true;

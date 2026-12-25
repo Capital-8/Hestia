@@ -1,5 +1,5 @@
 /* Subtração de sólidos, etapa 3: cada pedaço fica dentro, fora ou sobre o outro sólido. */
-import { TOL, chave, cross, dot, norma, sub } from './solidoBase.ts';
+import { TOL, altura, chave, cross, dot, norma, sub } from './solidoBase.ts';
 import type { Face, Pontos, Solido, V3 } from './solidoBase.ts';
 
 export const FORA = 0;
@@ -39,6 +39,34 @@ function sobre(pontos: Pontos, g: Face, p: V3): boolean {
     if (dot(sub(p, a), m) < -TOL * norma(m)) return false;
   }
   return true;
+}
+
+/**
+ * O grupo está dentro de `outro`? Basta o maior pedaço quando ele tem corpo e o número de voltas sai inteiro (sólido
+ * fechado, longe da superfície); nos outros casos os três maiores decidem por maioria.
+ */
+function decidir(grupo: number[], pedacos: Pedaco[], outro: Solido, pontos: Pontos): boolean {
+  const maiores = grupo
+    .map((j) => {
+      const v = pedacos[j]!.v;
+      return { j, area: norma(cross(sub(pontos.p[v[1]]!, pontos.p[v[0]]!), sub(pontos.p[v[2]]!, pontos.p[v[0]]!))) };
+    })
+    .sort((a, b) => b.area - a.area || a.j - b.j)
+    .slice(0, 3);
+  let dentro = 0, vistos = 0;
+  for (const { j } of maiores) {
+    const v = pedacos[j]!.v;
+    const c = centro(pontos, v);
+    const fora = [0, 1, 2].some((k) => c[k]! < outro.min[k]! - TOL || c[k]! > outro.max[k]! + TOL);
+    const w = fora ? 0 : Math.abs(voltas(outro, pontos, c));
+    if (w > 0.5) dentro++;
+    vistos++;
+    if (vistos === 1 && Math.abs(w - Math.round(w)) < 1e-3
+      && altura(pontos.p[v[0]]!, pontos.p[v[1]]!, pontos.p[v[2]]!) > 100 * TOL) return w > 0.5;
+    // Maioria já formada: o que falta não muda o resultado.
+    if (2 * dentro > maiores.length || 2 * (vistos - dentro) >= maiores.length) break;
+  }
+  return 2 * dentro > maiores.length;
 }
 
 /**
@@ -86,21 +114,7 @@ export function classificar(
         }
       }
     }
-    // Três maiores pedaços do grupo decidem por maioria.
-    const maiores = grupo
-      .map((j) => {
-        const v = pedacos[j]!.v;
-        return { j, area: norma(cross(sub(pontos.p[v[1]]!, pontos.p[v[0]]!), sub(pontos.p[v[2]]!, pontos.p[v[0]]!))) };
-      })
-      .sort((a, b) => b.area - a.area || a.j - b.j)
-      .slice(0, 3);
-    let dentro = 0;
-    for (const { j } of maiores) {
-      const c = centro(pontos, pedacos[j]!.v);
-      if ([0, 1, 2].some((k) => c[k]! < outro.min[k]! - TOL || c[k]! > outro.max[k]! + TOL)) continue;
-      if (Math.abs(voltas(outro, pontos, c)) > 0.5) dentro++;
-    }
-    const classe = 2 * dentro > maiores.length ? DENTRO : FORA;
+    const classe = decidir(grupo, pedacos, outro, pontos) ? DENTRO : FORA;
     for (const j of grupo) pedacos[j]!.classe = classe;
   }
 }

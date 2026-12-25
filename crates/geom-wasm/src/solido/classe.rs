@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use super::base::{Conjunto, Mapa, chave, cross, dot, norma, sub, Face, Pontos, Solido, TOL, V3};
+use super::base::{Conjunto, Mapa, altura, chave, cross, dot, norma, sub, Face, Pontos, Solido, TOL, V3};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Classe {
@@ -45,6 +45,39 @@ fn sobre(pontos: &Pontos, g: &Face, p: V3) -> bool {
         let m = cross(g.n, sub(pontos.p[g.v[(k + 1) % 3]], a));
         dot(sub(p, a), m) >= -TOL * norma(m)
     })
+}
+
+/// O grupo está dentro de `outro`? Basta o maior pedaço quando ele tem corpo e o número de voltas sai inteiro (sólido
+/// fechado, longe da superfície); nos outros casos os três maiores decidem por maioria.
+fn decidir(grupo: &[usize], pedacos: &[Pedaco], outro: &Solido, pontos: &Pontos) -> bool {
+    let mut maiores: Vec<(usize, f64)> = grupo
+        .iter()
+        .map(|&j| {
+            let v = pedacos[j].v;
+            (j, norma(cross(sub(pontos.p[v[1]], pontos.p[v[0]]), sub(pontos.p[v[2]], pontos.p[v[0]]))))
+        })
+        .collect();
+    maiores.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    maiores.truncate(3);
+    let (mut dentro, mut vistos) = (0, 0);
+    for &(j, _) in &maiores {
+        let v = pedacos[j].v;
+        let c = centro(pontos, v);
+        let fora = (0..3).any(|k| c[k] < outro.min[k] - TOL || c[k] > outro.max[k] + TOL);
+        let w = if fora { 0.0 } else { voltas(outro, pontos, c).abs() };
+        if w > 0.5 {
+            dentro += 1;
+        }
+        vistos += 1;
+        if vistos == 1 && (w - w.round()).abs() < 1e-3 && altura(pontos.p[v[0]], pontos.p[v[1]], pontos.p[v[2]]) > 100.0 * TOL {
+            return w > 0.5;
+        }
+        // Maioria já formada: o que falta não muda o resultado.
+        if 2 * dentro > maiores.len() || 2 * (vistos - dentro) >= maiores.len() {
+            break;
+        }
+    }
+    2 * dentro > maiores.len()
 }
 
 /// Classifica os pedaços de um sólido contra `outro`. Os que estão no plano de uma face do outro são testados um a um;
@@ -102,24 +135,7 @@ pub fn classificar(
             }
             g += 1;
         }
-        // Três maiores pedaços do grupo decidem por maioria.
-        let mut maiores: Vec<(usize, f64)> = grupo
-            .iter()
-            .map(|&j| {
-                let v = pedacos[j].v;
-                (j, norma(cross(sub(pontos.p[v[1]], pontos.p[v[0]]), sub(pontos.p[v[2]], pontos.p[v[0]]))))
-            })
-            .collect();
-        maiores.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        maiores.truncate(3);
-        let dentro = maiores
-            .iter()
-            .filter(|&&(j, _)| {
-                let c = centro(pontos, pedacos[j].v);
-                !(0..3).any(|k| c[k] < outro.min[k] - TOL || c[k] > outro.max[k] + TOL) && voltas(outro, pontos, c).abs() > 0.5
-            })
-            .count();
-        let classe = if 2 * dentro > maiores.len() { Classe::Dentro } else { Classe::Fora };
+        let classe = if decidir(&grupo, pedacos, outro, pontos) { Classe::Dentro } else { Classe::Fora };
         for &j in &grupo {
             pedacos[j].classe = classe;
         }
