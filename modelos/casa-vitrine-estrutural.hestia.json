@@ -16913,7 +16913,7 @@
    "sill": 0,
    "leaves": 1,
    "plan": "swing",
-   "description": "Dimensão ilustrativa. Forma: arco pleno (Lapin, Romanesque).",
+   "description": "Dimensão ilustrativa. Forma: arco pleno.",
    "shape": {
     "kind": "round",
     "width": 0.9,
@@ -16933,7 +16933,7 @@
    "sill": 0,
    "leaves": 1,
    "plan": "swing",
-   "description": "Dimensão ilustrativa. Forma: arco abatido, flecha w/6 (Lapin, Victorian).",
+   "description": "Dimensão ilustrativa. Forma: arco abatido, flecha w/6.",
    "shape": {
     "kind": "segmental",
     "width": 0.9,
@@ -16954,7 +16954,7 @@
    "sill": 0,
    "leaves": 1,
    "plan": "swing",
-   "description": "Dimensão ilustrativa. Forma: ogival equilátero, flecha w·√3/2 (Lapin, Gothic).",
+   "description": "Dimensão ilustrativa. Forma: ogival equilátero, flecha w·√3/2.",
    "shape": {
     "kind": "pointed",
     "width": 0.9,
@@ -16975,7 +16975,7 @@
    "sill": 0,
    "leaves": 1,
    "plan": "swing",
-   "description": "Dimensão ilustrativa. Forma: arco pleno (Lapin, Romanesque).",
+   "description": "Dimensão ilustrativa. Forma: arco pleno.",
    "shape": {
     "kind": "round",
     "width": 0.9,
@@ -16995,7 +16995,7 @@
    "sill": 0,
    "leaves": 1,
    "plan": "swing",
-   "description": "Dimensão ilustrativa. Forma: arco abatido, flecha w/6 (Lapin, Victorian).",
+   "description": "Dimensão ilustrativa. Forma: arco abatido, flecha w/6.",
    "shape": {
     "kind": "segmental",
     "width": 1.2,
@@ -17016,7 +17016,7 @@
    "sill": 0.9,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: arco pleno (Lapin, Romanesque).",
+   "description": "Dimensão ilustrativa. Forma: arco pleno.",
    "shape": {
     "kind": "round",
     "width": 1.2,
@@ -17036,7 +17036,7 @@
    "sill": 0.9,
    "leaves": 2,
    "plan": "hinged",
-   "description": "Dimensão ilustrativa. Forma: arco abatido, flecha w/4 (Lapin, Arched casement).",
+   "description": "Dimensão ilustrativa. Forma: arco abatido, flecha w/4.",
    "shape": {
     "kind": "segmental",
     "width": 1.2,
@@ -17057,7 +17057,7 @@
    "sill": 0.9,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: ogival equilátero, flecha w·√3/2 (Lapin, Gothic).",
+   "description": "Dimensão ilustrativa. Forma: ogival equilátero, flecha w·√3/2.",
    "shape": {
     "kind": "pointed",
     "width": 0.8,
@@ -17078,7 +17078,7 @@
    "sill": 1.1,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: círculo, altura igual à largura (Lapin, Round window).",
+   "description": "Dimensão ilustrativa. Forma: círculo, altura igual à largura.",
    "shape": {
     "kind": "circle",
     "width": 0.8,
@@ -17098,7 +17098,7 @@
    "sill": 1,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: empena, flecha w/4 (Lapin, gable).",
+   "description": "Dimensão ilustrativa. Forma: empena, flecha w/4.",
    "shape": {
     "kind": "gable",
     "width": 1,
@@ -17119,7 +17119,7 @@
    "sill": 1.1,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: círculo, altura igual à largura (Lapin, Round window).",
+   "description": "Dimensão ilustrativa. Forma: círculo, altura igual à largura.",
    "shape": {
     "kind": "circle",
     "width": 0.6,
@@ -17139,7 +17139,7 @@
    "sill": 1.1,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: círculo, altura igual à largura (Lapin, Round window).",
+   "description": "Dimensão ilustrativa. Forma: círculo, altura igual à largura.",
    "shape": {
     "kind": "circle",
     "width": 0.9,
@@ -17159,7 +17159,7 @@
    "sill": 1.5,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: meia-lua, arco pleno com altura igual à metade da largura (Lapin, Romanesque).",
+   "description": "Dimensão ilustrativa. Forma: meia-lua, arco pleno com altura igual à metade da largura.",
    "shape": {
     "kind": "round",
     "width": 1.2,
@@ -17179,7 +17179,7 @@
    "sill": 0.9,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: arco pleno (Lapin, Romanesque).",
+   "description": "Dimensão ilustrativa. Forma: arco pleno.",
    "shape": {
     "kind": "round",
     "width": 1,
@@ -17199,7 +17199,7 @@
    "sill": 0.7,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: ogival equilátero, flecha w·√3/2 (Lapin, Gothic).",
+   "description": "Dimensão ilustrativa. Forma: ogival equilátero, flecha w·√3/2.",
    "shape": {
     "kind": "pointed",
     "width": 0.8,
@@ -17241,7 +17241,7 @@
    "sill": 1.5,
    "leaves": 1,
    "plan": "fixed",
-   "description": "Dimensão ilustrativa. Forma: empena, flecha w/4 (Lapin, gable).",
+   "description": "Dimensão ilustrativa. Forma: empena, flecha w/4.",
    "shape": {
     "kind": "gable",
     "width": 1.5,

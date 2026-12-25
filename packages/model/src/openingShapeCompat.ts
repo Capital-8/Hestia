@@ -16,7 +16,7 @@
  * - G2 pivô vertical (porta e janela pivotante): o eixo passa DENTRO da folha e cada ponto se move ao longo da horizontal para
  *   o eixo, sempre dentro do contorno na mesma cota; vale para qualquer forma simétrica (óculo pivotante é comum em escotilhas). [G]
  * - G3 eixo horizontal no topo (maxim-ar): a dobradiça é uma reta horizontal; num arco ou telhado ela só existe na linha de
- *   arranque, e o que fica acima é bandeira fixa (Lapin: "grade embaixo, bandeira fixa em arco em cima", doc 02 §5.1). [V]
+ *   arranque, e o que fica acima é bandeira fixa (grade embaixo, bandeira fixa em arco em cima). [V]
  *   Sem laterais retas (ferradura) a folha bate no arco ao subir. [G]
  * - G4 eixo horizontal central (basculante): cada ponto se aproxima do eixo, então a largura do contorno nessa cota tem de ser
  *   a maior da folha: vale para o círculo (eixo no centro) e para arcos com o eixo abaixo da linha de arranque; trapézio e
@@ -29,7 +29,7 @@
  * - G8 sanfonada/camarão (PVC, doc 20 linha 243 "folding (sem sanfonada)", doc 04 linha 204 "termo ambíguo" [P]): tira de largura fixa,
  *   recolhida contra uma ombreira em trilho superior reto; não acompanha curva nem telhado. [I]
  * - G9 portão de garagem (seccionado, basculante): painéis em trilhos laterais verticais e curso sob o teto; só vão retangular
- *   (portão arqueado do Lapin é só topo, doc 20 linha 153 [V]); arco vira cabeça fixa. [I]
+ *   (portão arqueado é só topo, doc 20 linha 153 [V]); arco vira cabeça fixa. [I]
  * - G10 veneziana: lâminas horizontais, cada uma uma faixa reta na largura do contorno naquela cota; junto à curva elas ficam
  *   curtas e o giro delas é limitado. [I]
  *
@@ -124,7 +124,7 @@ const MOTIVOS: Readonly<Record<Grupo, { base: string; por?: Partial<Record<Openi
     },
   },
   G5: {
-    base: 'Correr em trilho reto: só o trecho retangular abaixo do arranque desliza e o arco ou telhado fica como bandeira fixa (Lapin, doc 02 §5.1); a folha recortada pelo contorno aberta passa do contorno (doc 37 §5).',
+    base: 'Correr em trilho reto: só o trecho retangular abaixo do arranque desliza e o arco ou telhado fica como bandeira fixa (doc 02 §5.1); a folha recortada pelo contorno aberta passa do contorno (doc 37 §5).',
     por: {
       rect: 'Folhas retangulares em duas pistas: caso de referência.',
       circle: 'Sem faixa retangular útil: as folhas sairiam do círculo nas duas pontas do curso e o trilho reto não acompanha o contorno.',

@@ -203,7 +203,7 @@ export function doorGlazingAreaFraction(t: OpeningType, height: number): number 
   return Math.min(1, Math.max(0, (t.glassRatio * leafHeight) / height));
 }
 
-/** Sufixo da chave e do GlobalId do tipo de porta espelhado (mão invertida), à la Lapin: a mão é do tipo no IFC. */
+/** Sufixo da chave e do GlobalId do tipo de porta espelhado (mão invertida): a mão é do tipo no IFC. */
 export const MIRRORED_SUFFIX = '#mirrored';
 
 /**

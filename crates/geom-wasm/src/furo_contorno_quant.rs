@@ -5,7 +5,7 @@
 //! 1. `quant_vao`: área e perímetro do contorno REAL do vão (não o retângulo W x H) para `Qto_*BaseQuantities`.
 //! 2. `quantificar_parede`: área líquida de face e volume líquido por camada, medidos sobre a MALHA furada (divergência
 //!    dos triângulos e área dos triângulos das faces), e conferidos contra o volume do kernel.
-//! 3. `retorno_do_vao`: peça de retorno do acabamento que segue o contorno (o Lapin zera o retorno quando há forma),
+//! 3. `retorno_do_vao`: peça de retorno do acabamento que segue o contorno, também quando há forma,
 //!    com espessura limitada à da camada de acabamento.
 //!
 //! Referencial: o de `furo_contorno` (x ao longo da parede, y na espessura, z para cima; contorno [x, z] relativo
@@ -68,7 +68,7 @@ pub struct QuantVao {
     pub area: f64,
     /// Perímetro do contorno real, base incluída (m): selante, espuma, comprimento de alizar/retorno.
     pub perimetro: f64,
-    /// `largura * altura` (o que o Lapin grava em `Area`, para qualquer forma).
+    /// `largura * altura` (área da caixa envolvente, para qualquer forma).
     pub area_envelope: f64,
 }
 
@@ -222,7 +222,7 @@ pub enum ModoRetorno {
 pub struct EntradaRetorno {
     /// Espessura pedida (m).
     pub espessura_pedida: f64,
-    /// Espessura da camada de acabamento (m): teto da espessura do retorno (o Lapin usa teto fixo de 25 mm).
+    /// Espessura da camada de acabamento (m): teto da espessura do retorno.
     pub espessura_acabamento: f64,
     /// Faixa em y que o retorno ocupa (a profundidade do vão a revestir: a parede toda num lado só, a metade com os dois lados).
     pub y0: f64,

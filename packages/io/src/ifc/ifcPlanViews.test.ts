@@ -72,7 +72,8 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // Re-medido na junção das melhorias de IFC com o MEP 0.2.9.
     // Re-medido na plataforma de plugins: só o MaterialsJSON ganha `fisico` (propriedades físicas) em cada material; nada mais muda.
     // Re-medido com a extensão nativa pela tabela única (`Hestia_Project` com todos os campos do projeto).
-    expect([texto.length, fnv(texto)]).toEqual([217464, 'f2fe2923']);
+    // Re-medido ao encurtar a nota de 16 tipos com forma do catálogo: 307 caracteres a menos, só nesses textos.
+    expect([texto.length, fnv(texto)]).toEqual([217157, 'e47b7392']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {
