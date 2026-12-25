@@ -113,15 +113,24 @@ export function superiorLargo(
     // A sobra do hall passa para a peça de trás: o mapa dela já mede `v` a partir do hall.
     if (!construir(m, q, cb, mapaT, 'circulacao', ext, false)) return null;
   }
-  // Diante da escada: sacada do quarto vizinho, recuada no volume.
+  // Diante da escada fica o closet do quarto vizinho: a circulação não chega ali (é o patamar de meio nível), e
+  // uma sacada presa a um quarto seria área social que só ele alcança.
   const antes = r4(ca - L);
   if (antes > 0.05) {
     const vizinho = frente.find((q) => Math.abs(q.u1 - xs) < 0.01) ?? frente.find((q) => Math.abs(q.u0 - xd) < 0.01);
     if (!vizinho || vizinho.item.tipo === 'banho') return null;
-    const chave = 'varanda_frente';
-    m.add(chave, 'Varanda', 'varanda', ret(xs, 0, xd, antes));
-    m.liga(vizinho.item.chave, chave, 'entrada');
-    m.liga(chave, 'exterior', 'aberta');
+    // Suíte que já tem closet ganha ali a sacada privativa dela (no quarto, o trecho o deixaria em L); senão, é o closet do vizinho.
+    const quarto = m.comodos.find((c) => c.chave === vizinho.item.chave)!;
+    if (m.comodos.some((c) => c.chave === `closet_${vizinho.item.chave}`)) {
+      if (!quarto.rets.some((r) => (Math.abs(r.x1 - xs) < 0.01 || Math.abs(r.x0 - xd) < 0.01) && r.y0 < antes - 1.1)) return null;
+      m.add('varanda_pe', 'Varanda da Frente', 'varanda', ret(xs, 0, xd, antes));
+      m.liga(quarto.chave, 'varanda_pe', 'entrada');
+      m.liga('varanda_pe', 'exterior', 'aberta');
+    } else {
+      const closet = m.add('closet_frente', `Closet ${vizinho.item.chave.match(/\d+/)?.[0] ?? ''}`.trim(), 'closet', ret(xs, 0, xd, antes));
+      if (vizinho.item.tipo === 'suite') closet.suite = true;
+      m.liga(closet.chave, vizinho.item.chave, 'vao');
+    }
   }
   if (sobra > 0.05) {
     const [a, b] = laje;
@@ -131,7 +140,8 @@ export function superiorLargo(
     // Diante do hall vira uma sala de trabalho; longe dele, terraço de quem está ao lado.
     if (comum >= PASSO_DA_PORTA - 0.01 && b - a >= 2.4 && o.estudo) {
       m.add('estudo', 'Escritório', 'escritorio', ret(a, yc1, b, yc1 + cb));
-      m.liga('estudo', 'circulacao', 'interna');
+      // Hall comprido sem chegar à fachada não tem janela própria: recebe a luz do escritório, aberto para ele.
+      m.liga('estudo', 'circulacao', hall[1] - hall[0] >= 4 && hall[0] > 0 && hall[1] < W ? 'aberta' : 'interna');
       return { m, xs, W };
     }
     const chave = 'varanda_terraco';

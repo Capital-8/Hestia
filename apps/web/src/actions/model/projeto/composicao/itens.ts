@@ -134,11 +134,13 @@ export function construir(m: Montagem, p: Posto, c: number, mapa: Mapa, circulac
         ? r4(Math.max(COMPRIMENTO_BANHO, c - vBanho))
         : r4(Math.min(c, 2.4))
       : Math.max(0, c - vBanho);
-    const vB0 = frente ? vCloset : r4(vCloset + vBanho);
+    // `vBanho` é a posição da parede closet × banho (não a fundura do closet): com a sobra do hall, `vCloset` é negativo.
+    const fimCloset = comCloset ? vBanho : vCloset;
+    const vB0 = frente ? vCloset : fimCloset;
     const vB1 = frente ? r4(vCloset + profBanho) : c;
     const banho = m.add(chaveBanho, nomeDoBanho(item), 'banho', mapa(fa, fb, vB0, vB1));
     banho.suite = true;
-    const [k0, k1] = frente ? [vB1, c] : [vCloset, r4(vCloset + vBanho)];
+    const [k0, k1] = frente ? [vB1, c] : [vCloset, fimCloset];
     if (k1 - k0 > 0.05) {
       const chaveCloset = `closet_${item.chave}`;
       const closet = m.add(chaveCloset, nomeDoCloset(item), 'closet', mapa(fa, fb, k0, k1));

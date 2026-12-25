@@ -9,8 +9,10 @@ const FOLHAS_A = ['A-00', 'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07'
 const PRANCHAS_ESTRUTURAIS = [
   ...FOLHAS_A,
   'E-101', 'E-102', 'E-103',
-  ...Array.from({ length: 24 }, (_, i) => `E-${201 + i}`),
-  'E-301', 'E-302', 'E-303',
+  // Pilares, vigas, lajes (até E-225, a da cobertura do estar) e a das escadas (E-226).
+  ...Array.from({ length: 26 }, (_, i) => `E-${201 + i}`),
+  // Tabela de ferros e, por fim, o resumo de aço com os pesos (E-304).
+  'E-301', 'E-302', 'E-303', 'E-304',
 ];
 
 function listaDaCapa(p: Project): string {
@@ -21,11 +23,11 @@ function listaDaCapa(p: Project): string {
 }
 
 describe('pranchas dos modelos da casa vitrine', () => {
-  it('o modelo estrutural tem as 39 pranchas da série, nenhuma vazia', () => {
+  it('o modelo estrutural tem as 42 pranchas da série, nenhuma vazia', () => {
     const p = ler('casa-vitrine-estrutural.hestia.json');
     const folhas = projectSheets(p);
     expect(folhas.map((s) => s.number)).toEqual(PRANCHAS_ESTRUTURAIS);
-    expect(folhas).toHaveLength(39);
+    expect(folhas).toHaveLength(42);
     for (const s of folhas) expect(s.viewports.length, s.number).toBeGreaterThan(0);
   });
 

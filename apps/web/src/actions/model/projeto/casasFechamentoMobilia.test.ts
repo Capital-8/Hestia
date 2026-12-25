@@ -2,7 +2,7 @@
  * Fechamento interno/varanda e mobília mínima dos quartos nas casas de estudo que já eram geradas.
  * Nenhum limite entre ambiente interno e varanda, sacada ou exterior fica aberto; todo quarto recebe cama; na C5,
  * a Suíte 3 recebe cama e armário e a mesa de jantar tem quatro lugares; na S5, a Varanda da Frente é fechada para a
- * circulação e dividida da varanda vizinha, de outra suíte.
+ * circulação, dividida das duas suítes vizinhas e aberta só para a rua, com guarda-corpo.
  */
 import { createEmptyProject } from '@hestia/model';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -61,22 +61,30 @@ describe('casas geradas: fechamento e mobília dos quartos', () => {
     }
   });
 
-  it('S5: vão da escada fechado para a Varanda da Frente e varandas de suítes diferentes divididas', () => {
+  it('S5: vão da escada fechado para a Varanda da Frente, varanda dividida das suítes vizinhas e com guarda-corpo', () => {
     const s = solucoes.get('S5')!;
     const pav = s.planta.pavimentos[1]!;
     const g = s.geometrias[1]!;
     const daFrente = pav.comodos.find((c) => c.nome === 'Varanda da Frente')!;
-    const vizinha = pav.comodos.find((c) => c.nome === 'Varanda')!;
     expect(daFrente).toBeDefined();
-    expect(vizinha).toBeDefined();
-    expect(daFrente.chave).not.toBe(vizinha.chave);
+    const ret = daFrente.rets[0]!;
     const entre = (a: string, b: string) => g.trechos.filter((t) => (t.entre[0] === a && t.entre[1] === b) || (t.entre[0] === b && t.entre[1] === a));
-    const escadaVaranda = entre('circulacao', daFrente.chave).filter((t) => Math.abs(t.a.y - 1.6) < 1e-6 && Math.abs(t.b.y - 1.6) < 1e-6);
-    expect(escadaVaranda.length).toBeGreaterThan(0);
+    const soma = (ts: readonly (typeof g.trechos)[number][]) => ts.reduce((n, t) => n + Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y), 0);
+    const naLinha = (ts: readonly (typeof g.trechos)[number][], y: number) => ts.filter((t) => Math.abs(t.a.y - y) < 1e-6 && Math.abs(t.b.y - y) < 1e-6);
+    const escadaVaranda = naLinha(entre('circulacao', daFrente.chave), s.planta.escada!.vao.y0);
+    expect(soma(escadaVaranda)).toBeCloseTo(ret.x1 - ret.x0, 6);
     for (const t of escadaVaranda) expect(t.tipo).toBe('externa');
-    const divisa = entre(daFrente.chave, vizinha.chave);
-    expect(divisa.length).toBeGreaterThan(0);
-    for (const t of divisa) expect(t.tipo).not.toBe('aberta');
+    const vizinhas = pav.comodos.filter((c) => c.uso === 'quarto' && entre(daFrente.chave, c.chave).length > 0);
+    expect(vizinhas).toHaveLength(2);
+    for (const v of vizinhas) {
+      const divisa = entre(daFrente.chave, v.chave);
+      expect(soma(divisa)).toBeCloseTo(ret.y1 - ret.y0, 6);
+      for (const t of divisa) expect(t.tipo).not.toBe('aberta');
+    }
+    // Frente: trecho aberto para o exterior em toda a largura, que é onde o guarda-corpo é posto.
+    const frente = naLinha(entre(daFrente.chave, 'exterior'), ret.y0);
+    expect(soma(frente)).toBeCloseTo(ret.x1 - ret.x0, 6);
+    for (const t of frente) expect(t.tipo).toBe('aberta');
   });
 
   it('C5: Suíte 3 com cama e armário e mesa de jantar de quatro lugares', () => {
