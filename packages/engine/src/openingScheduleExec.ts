@@ -27,7 +27,7 @@ import type { OpeningScheduleRow } from './openingSchedule.ts';
 
 /** Campos do quadro executivo de uma linha (por esquadria, salvo onde diz "total"). Ausentes no quadro padrão. */
 export interface OpeningExecFields {
-  /** Espelhada: flipHand e flipFacing diferentes (imagem espelhada do tipo; Lapin, docs/estudo-esquadrias/02). */
+  /** Espelhada: flipHand e flipFacing diferentes (imagem espelhada do tipo). */
   mirrored: boolean;
   /** Área real do contorno do vão (m2), com a forma quando há; W x H para vão retangular. Não depende do cliente de furo. */
   contourArea: number;

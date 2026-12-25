@@ -73,7 +73,7 @@ export interface OcclusionPlane {
 }
 
 export interface OcclusionItem {
-  /** Face vista de perfil (de ponta): não cobre nada, só é coberta (como o Lapin: face paralela à vista não esconde nada). */
+  /** Face vista de perfil (de ponta): não cobre nada, só é coberta (face paralela à vista não esconde nada). */
   passive?: boolean;
   /** Profundidade em cada ponto, para face inclinada; ausente = constante `depth`. */
   plane?: OcclusionPlane;
