@@ -395,7 +395,7 @@ describe('folhas A-00 a A-08: restos da casa-vitrine', () => {
     const regra = paths.find((pa) => !pa.closed && pa.pts.length === 2 && pa.pts.every((q) => Math.abs(q.y - (vp.at.y - 4.5)) < 1e-6))!;
     expect(regra.pts[1]!.x - regra.pts[0]!.x).toBeCloseTo(Math.min(vp.size.w, Math.max(20, vp.size.w / 2)), 6);
     const est = migrateProject(JSON.parse(EST)) as Project;
-    expect(projectSheets(est)).toHaveLength(39);
+    expect(projectSheets(est)).toHaveLength(42);
     for (const sh of projectSheets(est).filter((s) => /^A-0[0-8]$/.test(s.number))) expect(sh.viewLabel?.ruleSlackMm).toBe(5);
   });
 });
