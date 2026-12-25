@@ -16,7 +16,7 @@ import { addGuardaCorpos } from './guardaCorpoImport.ts';
 import { addStairs } from './escadaImport.ts';
 import { addRoofs } from './telhadoImport.ts';
 import { addCurtainWalls } from './curtainImport.ts';
-import { addLightFixtures } from './luzImport.ts';
+import { reconhecerEletricaImport, type EscolhasReconhecimento, type GrupoReconhecimento } from './reconhecerEletricaImport.ts';
 import { minZOf } from './genericElement.ts';
 import { addGenericObjects, bodyFor, countUnhandledProducts, isSpatialOrVoid, toGeneric } from './genericImport.ts';
 import { applyHestiaElements, applyHestiaLevels, applyHestiaProject, readHestia } from './hestia.ts';
@@ -43,6 +43,13 @@ export interface ImportReport {
   /** Objetos importados como elemento genérico, por classe IFC. */
   generic: Record<string, number>;
   warnings: string[];
+  /** Sugestões de família elétrica reconhecidas no arquivo, agrupadas por texto + classe IFC (ausente sem elétrica). */
+  reconhecimento?: GrupoReconhecimento[];
+}
+
+export interface ImportOptions {
+  /** Escolhas por chave de reconhecimento: vencem as regras; 'generico' mantém o objeto genérico. */
+  escolhas?: EscolhasReconhecimento;
 }
 
 export interface ImportResult {
@@ -360,7 +367,11 @@ function emLotes<T>(itens: readonly T[], stage: IfcImportStage, inicio: number, 
 }
 
 /** Importa o texto IFC em um projeto novo (os tipos padrão do Hestia ficam como base). */
-export function importIfc(text: string, base?: Project, onProgress?: IfcProgressFn, lang: Lang = 'pt'): ImportResult {
+export function importIfc(text: string, base?: Project, onProgress?: IfcProgressFn, lang?: Lang, opcoes?: ImportOptions): ImportResult;
+export function importIfc(text: string, base?: Project, onProgress?: IfcProgressFn, opcoes?: ImportOptions): ImportResult;
+export function importIfc(text: string, base?: Project, onProgress?: IfcProgressFn, langOuOpcoes: Lang | ImportOptions = 'pt', opcoesArg?: ImportOptions): ImportResult {
+  const lang: Lang = typeof langOuOpcoes === 'string' ? langOuOpcoes : 'pt';
+  const opcoes: ImportOptions = typeof langOuOpcoes === 'string' ? (opcoesArg ?? {}) : langOuOpcoes;
   const aviso: Aviso = (stage, done, total) => onProgress?.({ stage, done, total });
   const file = new IfcFile(text, (done, total) => aviso('parse', done, total), lang);
   const p = base ? structuredClone(base) : createEmptyProject();
@@ -431,7 +442,7 @@ export function importIfc(text: string, base?: Project, onProgress?: IfcProgress
   if (hestia.project?.grids === undefined) addGrids(ctx);
   addStairs(ctx);
   addGuardaCorpos(ctx);
-  addLightFixtures(ctx);
+  reconhecerEletricaImport(ctx, opcoes.escolhas);
   addGenericObjects(file, ctx, aviso);
   countUnhandledProducts(file, report, ctx.handled);
   p.name = projectName(file, p);
