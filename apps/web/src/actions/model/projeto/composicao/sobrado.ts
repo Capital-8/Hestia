@@ -77,7 +77,7 @@ function terreoLargo(p: Programa, o: { xs: number; W: number; ca: number; cb: nu
   if (vagas > 0) m.add('garagem', Wg >= 5.4 ? 'Garagem (2 vagas)' : 'Garagem', 'garagem', ret(x0, yg, xg, yc1));
   // O hall de entrada termina no pé da escada; dali em diante a passagem é da sala.
   m.add('hall', 'Hall', 'circulacao', ret(xs, antes, xd, yc0), ret(xg, 0, xs, yc0));
-  if (p.varanda) m.add('varanda', 'Varanda', 'varanda', ret(xg, -alpendreDe(xs - xg), xs, 0));
+  if (p.varanda) m.add('varanda', 'Varanda', 'varanda', ret(xg, -Math.min(alpendreDe(xs - xg), r4(p.profundidadeMax - D)), xs, 0));
   // Diante da escada: lavabo com janela para a frente, de porta para o hall.
   if (p.lavabo) {
     if (antes < 1.3) return null;
@@ -213,11 +213,12 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
           const vao = ret(0, ys, 2.35, yChega);
           const xq = r4(W - 2.5);
           if (mestre.tipo === 'suite') {
-            // Com largura, o closet desce ao lado da circulação: a porta do quarto ganha parede junto à dobradiça.
-            const xd = xq - xb >= 1.2 ? xb : xq;
-            const q = sup.add(mestre.chave, mestre.nome, 'quarto', ret(0, 0, xd, F));
+            // Com largura, o quarto passa por trás do closet: sobra o trecho ao lado da circulação,
+            // que dá parede à porta sem transformar o closet num cômodo do tamanho do quarto.
+            const nicho = xq - xb >= 1.2;
+            const q = sup.add(mestre.chave, mestre.nome, 'quarto', ...(nicho ? [ret(0, 0, xb, F), ret(xb, 0, W, 1.75)] : [ret(0, 0, xq, F)]));
             q.suite = true;
-            const k = sup.add(`closet_${mestre.chave}`, 'Closet', 'closet', ret(xq, 0, W, 1.75), ret(xd, 0, xq, F));
+            const k = sup.add(`closet_${mestre.chave}`, 'Closet', 'closet', nicho ? ret(xb, 1.75, xq, F) : ret(xq, 0, W, 1.75));
             k.suite = true;
             const b = sup.add(`banho_${mestre.chave}`, p.suites === 1 ? 'Banheiro Suíte' : 'Banheiro Suíte 1', 'banho', ret(xq, 1.75, W, F));
             b.suite = true;

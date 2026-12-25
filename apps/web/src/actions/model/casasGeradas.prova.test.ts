@@ -4,14 +4,23 @@
  * `validateProject`. Os defeitos conhecidos de hoje ficam numa lista explícita por programa; nenhuma checagem é
  * afrouxada: se uma falha nova aparecer ou uma conhecida sumir, o teste reprova.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createActionRegistry, type ActionContext, type ProjectSnapshot } from '@hestia/action-api';
 import { applyCommand, createEmptyProject, PERFIL_PADRAO, validateProject, type Command, type Project } from '@hestia/model';
 import { analisarProjetoResolvido } from '@hestia/engine';
 import { modelActions } from './index.ts';
+import { violacoes } from './projeto/criterios.ts';
+import type { Escolha } from './projeto/programa.ts';
 import { C, CASOS, type Caso } from './casasProvaLista.ts';
 import { checagensConstrutivas, type Checagem } from '../../../../../tools/vitrine/lib/construtivo.ts';
 import { checagensFluxo } from '../../../../../tools/vitrine/lib/fluxos.ts';
+
+/** A planta que a ação escolheu, para conferir os critérios que valem para todos os arranjos. */
+const escolhas = vi.hoisted((): { ultima?: Escolha } => ({}));
+vi.mock('./projeto/programa.ts', async (original) => {
+  const real = await original<typeof import('./projeto/programa.ts')>();
+  return { ...real, escolherSolucao: (...args: Parameters<typeof real.escolherSolucao>) => (escolhas.ultima = real.escolherSolucao(...args)) };
+});
 
 const registry = createActionRegistry(modelActions);
 
@@ -83,6 +92,8 @@ describe('casas geradas × checagens da casa vitrine (prova)', () => {
         .map((r) => r.checagem)
         .sort();
       expect(falhas).toEqual([...caso.falhasConhecidas].sort());
+      const { planta, geometrias } = escolhas.ultima!.solucao;
+      expect(violacoes(planta, geometrias).map((v) => `${v.criterio}: ${v.detalhe}`)).toEqual([]);
     }, 60_000);
   }
 });

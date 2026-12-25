@@ -11,10 +11,12 @@ import { itensDoPrograma } from './itens.ts';
 import { salaDeCima } from './sobradoSuperior.ts';
 
 /** Largura do hall ao lado da escada e espaço diante do primeiro degrau, de eixo a eixo (m). */
-const FAIXA = 1.25;
+const FAIXA = 1.35;
 const CHEGADA = 1.3;
 const LAVABO = 1.35;
 const SERVICO = 1.6;
+/** Largura do closet atrás do quarto, de eixo a eixo (m). */
+const CLOSET = 2.2;
 /** Cozinha e serviço nos fundos pedem pelo menos isto de profundidade (m). */
 const FUNDOS_MINIMO = 2.2;
 
@@ -66,7 +68,9 @@ export function* sobradoMinimo(p: Programa): Generator<Planta> {
         inf.ligacoes.push({ a: 'sala', b: 'exterior', tipo: 'correr', opcional: true, alinhamento: 'fim' });
 
         const m = new Montagem();
-        const quarto = m.add(q.chave, q.nome, 'quarto', ret(xh, ys, W, yl));
+        // Na suíte, o quarto contorna o closet até os fundos: o closet não herda a largura toda dele.
+        const xc = r4(VAO + CLOSET);
+        const quarto = m.add(q.chave, q.nome, 'quarto', ret(xh, ys, W, yl), ...(suite ? [ret(xc, yl, W, D)] : []));
         m.add('circulacao', 'Circulação', 'circulacao', ...hall);
         m.liga(q.chave, 'circulacao', 'interna');
         if (p.varanda) {
@@ -76,9 +80,9 @@ export function* sobradoMinimo(p: Programa): Generator<Planta> {
           m.liga('varanda_sup', 'exterior', 'aberta');
         }
         if (suite) {
-          // Closet e banho em sequência atrás do quarto.
-          const closet = m.add(`closet_${q.chave}`, 'Closet', 'closet', ret(xh, yl, W, D));
-          const banho = m.add(`banho_${q.chave}`, 'Banheiro Suíte', 'banho', ret(0, yl, xh, D));
+          // Banho e closet em sequência atrás da chegada e do quarto.
+          const closet = m.add(`closet_${q.chave}`, 'Closet', 'closet', ret(VAO, yl, xc, D));
+          const banho = m.add(`banho_${q.chave}`, 'Banheiro Suíte', 'banho', ret(0, yl, VAO, D));
           closet.suite = banho.suite = quarto.suite = true;
           m.liga(closet.chave, q.chave, 'vao');
           m.liga(banho.chave, closet.chave, 'banho');

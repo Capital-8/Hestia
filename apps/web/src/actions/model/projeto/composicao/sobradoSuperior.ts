@@ -119,9 +119,18 @@ export function superiorLargo(
   if (antes > 0.05) {
     const vizinho = frente.find((q) => Math.abs(q.u1 - xs) < 0.01) ?? frente.find((q) => Math.abs(q.u0 - xd) < 0.01);
     if (!vizinho || vizinho.item.tipo === 'banho') return null;
-    const closet = m.add('closet_frente', `Closet ${vizinho.item.chave.match(/\d+/)?.[0] ?? ''}`.trim(), 'closet', ret(xs, 0, xd, antes));
-    if (vizinho.item.tipo === 'suite') closet.suite = true;
-    m.liga(closet.chave, vizinho.item.chave, 'vao');
+    // Suíte que já tem closet leva o trecho para o quarto, se ele encosta ali; senão, o trecho é o closet do vizinho.
+    const quarto = m.comodos.find((c) => c.chave === vizinho.item.chave)!;
+    const temCloset = m.comodos.some((c) => c.chave === `closet_${vizinho.item.chave}`);
+    const encosta = quarto.rets.some((r) => (Math.abs(r.x1 - xs) < 0.01 || Math.abs(r.x0 - xd) < 0.01) && r.y0 < antes - 0.9);
+    if (temCloset) {
+      if (!encosta) return null;
+      quarto.rets.push(ret(xs, 0, xd, antes));
+    } else {
+      const closet = m.add('closet_frente', `Closet ${vizinho.item.chave.match(/\d+/)?.[0] ?? ''}`.trim(), 'closet', ret(xs, 0, xd, antes));
+      if (vizinho.item.tipo === 'suite') closet.suite = true;
+      m.liga(closet.chave, vizinho.item.chave, 'vao');
+    }
   }
   if (sobra > 0.05) {
     const [a, b] = laje;
@@ -131,7 +140,8 @@ export function superiorLargo(
     // Diante do hall vira uma sala de trabalho; longe dele, terraço de quem está ao lado.
     if (comum >= PASSO_DA_PORTA - 0.01 && b - a >= 2.4 && o.estudo) {
       m.add('estudo', 'Escritório', 'escritorio', ret(a, yc1, b, yc1 + cb));
-      m.liga('estudo', 'circulacao', 'interna');
+      // Hall comprido sem chegar à fachada não tem janela própria: recebe a luz do escritório, aberto para ele.
+      m.liga('estudo', 'circulacao', hall[1] - hall[0] >= 4 && hall[0] > 0 && hall[1] < W ? 'aberta' : 'interna');
       return { m, xs, W };
     }
     const chave = 'varanda_terraco';

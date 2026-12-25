@@ -7,6 +7,7 @@
 import { notaArquitetonica, TETO_REPROVADO, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
 import { pesoDasExigenciasDeParede } from './exigencias.ts';
+import { pesoDasViolacoes, violacoes } from './criterios.ts';
 import { batizarSuites, nomearSuiteMaster } from './nomes.ts';
 import { comporJanelas, panosCegos, type JanelaPosta } from './janelas.ts';
 import { banhosNaFrente, defeitosDaPlanta, dentes, pesoDoBanhoNaFrente, pesoDosDefeitos, type Defeito } from './medidas.ts';
@@ -26,6 +27,8 @@ export interface Solucao {
   profundidade: number;
   areaConstruida: number;
   criterio: number;
+  /** Peso dos critérios de `criterios.ts` quebrados: vale antes da nota. */
+  violacao: number;
   /** Móveis de cada pavimento e o que não coube (só nas finalistas). */
   moveis?: PlantaMobiliada['moveis'];
   faltas?: PlantaMobiliada['faltas'];
@@ -389,7 +392,7 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   // Piso de área dos cômodos pedidos: quarto e suíte encolhidos não ganham a escolha.
   const abaixoDoPiso = planta.pavimentos.flatMap((pav) => pav.comodos).reduce((s, c) => s + Math.max(0, (c.uso === 'quarto' ? (c.suite ? 12.8 : 10.9) : c.uso === 'cozinha' ? 9.0 : 0) - areaComodo(c)), 0);
   if (abaixoDoPiso > 0) criterio -= abaixoDoPiso * 1.5 + 1.5;
-  return { planta, geometrias, nota, largura, profundidade, areaConstruida, criterio };
+  return { planta, geometrias, nota, largura, profundidade, areaConstruida, criterio, violacao: planta.pavimentos.length > 1 ? pesoDasViolacoes(violacoes(planta, geometrias)) : 0 };
 }
 
 /** Teto de candidatas avaliadas: cada uma custa cerca de meio milissegundo e a ação roda na interface. */
@@ -435,7 +438,8 @@ const NOTA_DA_COMPOSICAO = 8.5;
 /** No sobrado, planta que perde a varanda pedida não disputa com uma aprovada que a entrega. */
 function manterComVaranda(porForma: Map<string, Solucao>): void {
   const comVaranda = (s: Solucao): boolean => s.planta.pavimentos.some((pav) => pav.comodos.some((c) => c.uso === 'varanda'));
-  if (![...porForma.values()].some((s) => !s.nota.reprovado && comVaranda(s))) return;
+  const menor = Math.min(...[...porForma.values()].map((s) => s.violacao));
+  if (![...porForma.values()].some((s) => !s.nota.reprovado && s.violacao === menor && comVaranda(s))) return;
   for (const [id, s] of porForma) if (!comVaranda(s)) porForma.delete(id);
 }
 
@@ -452,11 +456,11 @@ export function avaliarFormas(p: Programa, pedido: PedidoNota): Map<string, Solu
       if (!s) continue;
       const id = forma(s);
       const atual = porForma.get(id);
-      if (!atual || s.criterio > atual.criterio) porForma.set(id, s);
+      if (!atual || s.violacao < atual.violacao || (s.violacao === atual.violacao && s.criterio > atual.criterio)) porForma.set(id, s);
     }
   };
   avaliarTodas([...composicoes(p)], MAX_AVALIADAS);
-  if (![...porForma.values()].some((s) => !s.nota.reprovado && s.nota.nota >= NOTA_DA_COMPOSICAO)) avaliarTodas([...candidatas(p)], MAX_AVALIADAS);
+  if (![...porForma.values()].some((s) => !s.violacao && !s.nota.reprovado && s.nota.nota >= NOTA_DA_COMPOSICAO)) avaliarTodas([...candidatas(p)], MAX_AVALIADAS);
   if (p.pavimentos === 2 && p.varanda) manterComVaranda(porForma);
   return porForma;
 }
@@ -466,7 +470,7 @@ export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
     const pedido = pedidoDe(p);
     const porForma = avaliarFormas(p, pedido);
     // Planta reprovada só entra quando não há outra: nenhuma soma de preferências passa isso.
-    const melhorPrimeiro = (a: Solucao, b: Solucao): number => Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
+    const melhorPrimeiro = (a: Solucao, b: Solucao): number => a.violacao - b.violacao || Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
     const ordem = [...porForma.values()].sort(melhorPrimeiro);
     return ordem
       .slice(0, Math.max(quantas, FINALISTAS))

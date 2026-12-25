@@ -330,7 +330,7 @@ export function escolherSolucao(
       if (!garagemPadrao || programa.garagem === 0 || !(reprovada(solucao) || semVaga(solucao))) return comGaragemReprovada && reprovada(solucao) ? comGaragemReprovada : escolha;
       comGaragemReprovada ??= escolha;
       const semGaragem = gerarPlantas({ ...programa, garagem: 0 });
-      const aprovada = semGaragem.find((s) => !reprovada(s));
+      const aprovada = semGaragem.find((s) => !reprovada(s) && s.violacao <= solucao.violacao);
       if (!aprovada) return comGaragemReprovada;
       const vaga = env.recuos.frente >= VAGA_DESCOBERTA ? 'vaga descoberta no recuo da frente' : 'sem vaga no terreno';
       const x = Math.min(...aprovada.planta.pavimentos.flatMap((pav) => pav.comodos.flatMap((c) => c.rets.map((r) => r.x0))));

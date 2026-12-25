@@ -18,10 +18,11 @@ const registry = createActionRegistry(modelActions);
 /** Regras que ainda não se cumprem, por casa (uma entrada por regra). */
 const PENDENTES: Readonly<Record<string, readonly string[]>> = {
   C4: ['banho.na_frente'],
-  S3: ['banho.na_frente'],
+  // S3 e S6 deixaram de ter o defeito (banho na frente; corredor sem luz) com o sobrado largo e o escritório aberto.
+  S3: [],
   S4: ['circulacao.teto'],
   S5: ['banho.na_frente'],
-  S6: ['corredor.sem_luz'],
+  S6: [],
   pedido2: ['circulacao.teto'],
 };
 
