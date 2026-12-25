@@ -142,7 +142,7 @@ import type { FilledRegionType } from './filledRegionTypes.ts';
 import { applyRemoveFilledRegionType, applyUpsertFilledRegionType } from './filledRegionCommands.ts';
 
 import { newId } from './ids.ts';
-import { coletarPecasDependentes, obterIndiceElementos } from './indiceElementosComando.ts';
+import { coletarPecasDependentes, marcarRelacoesMudaram, obterIndiceElementos, preservaRelacoes } from './indiceElementosComando.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
 import { applySheetCommand, dropOrphanViewports, type SheetCommand } from './sheetCommands.ts';
 import { applyPluginDataCommand, prunePluginElementData, type PluginDataCommand } from './pluginData.ts';
@@ -797,6 +797,7 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
   // hospedadas UMA vez. Passar cada subcomando pelo pipeline completo fazia 500 varreduras do projeto inteiro (O(n²)).
   if (c.type === 'batch' && c.commands.length > 1 && c.commands.every((sub) => sub.type === 'updateComponent')) {
     for (const sub of c.commands) if (sub.type === 'updateComponent') applyComponentCommand(p, sub);
+    if (!c.commands.every(preservaRelacoes)) marcarRelacoesMudaram(p);
     if (temPecaHospedada(p)) sincronizarPecasHospedadas(p);
     return;
   }
@@ -823,14 +824,12 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
     const idx = obterIndiceElementos(p);
     const antes = idx.cortinas.length > 0 ? dimensoesCortinas(p) : null;
     const temCortina = idx.cortinasEmbutidas.length > 0;
-    const temPeca = idx.pecasHospedadas.length > 0;
+    // As dependentes saem do índice de antes de apagar; as apagadas são puladas na sincronização.
+    const dep = idx.pecasHospedadas.length > 0 ? coletarPecasDependentes(p, c.ids) : null;
     applyCommandBase(p, c, lang);
     if (temCortina) sincronizarCortinasEmbutidas(p);
     if (antes && antes.size > 0) ajustarCortinasAlteradas(p, antes);
-    if (temPeca) {
-      const dep = coletarPecasDependentes(p, c.ids);
-      if (dep.size > 0) sincronizarPecasHospedadas(p, dep);
-    }
+    if (dep && dep.size > 0) sincronizarPecasHospedadas(p, dep);
     return;
   }
   // Cortina embutida (§8.1) e peças hospedadas (0.2.9): depois de qualquer comando, a posição volta a vir do hospedeiro
@@ -851,6 +850,11 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
 }
 
 function applyCommandBase(p: Project, c: Command, lang: Lang): void {
+  aplicarNoRascunho(p, c, lang);
+  if (!preservaRelacoes(c)) marcarRelacoesMudaram(p);
+}
+
+function aplicarNoRascunho(p: Project, c: Command, lang: Lang): void {
   if (applyFacePaintCommand(p, c) || (c.type === 'splitSlabByBeams' && applyLajePaineisCommand(p, c, lang)) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyVegetacaoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
   switch (c.type) {
     case 'addWall': {
