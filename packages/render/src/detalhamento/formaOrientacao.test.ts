@@ -276,7 +276,9 @@ describe('orientação da forma: mesma posição do projeto', () => {
     // 41 posições de laje com as lajes inteiras; 154 com as lajes divididas pelas vigas (uma delas: barras de L-SUP_5 que
     // entram na viga e dobram, agora que a cota vale pelo topo do concreto). O resto (308) não muda.
     // Somam-se as duas esperas (N3) dos pilares P20 e P21 que nascem sobre viga e as três da viga de chegada da escada (V-B10).
-    expect(posicoes).toBe(467);
+    // P20 e P21 passam a ter arranque nas 6 barras; dois pés sobem um diâmetro para não cruzar os outros, o que abre
+    // uma segunda posição de arranque em cada um.
+    expect(posicoes).toBe(469);
     expect(problemas).toEqual([]);
   });
 });

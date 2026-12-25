@@ -143,7 +143,9 @@ describe('corte 031: longos com ruptura, emenda, chamadas e espessura', () => {
     const textos = a.lista.labels.map((l) => l.text);
     expect(textos).toContain('1720');
     for (const apoio of ['V17', 'V21', 'V18', 'V12']) expect(textos).toContain(apoio);
-    expect(chamadas(a)).toHaveLength(10);
+    // Cobrimento na borda: a barra Y que corria a 3 mm do degrau do contorno (x = 10,8) passou para x = 10,772 e é
+    // contínua; a posição curta de 994 cm deixa de existir (2 chamadas a menos, numeração seguinte desce 1).
+    expect(chamadas(a)).toHaveLength(8);
     const barras = a.lista.strokes.filter((s) => (s.role === 'barra' || s.role === 'barra-negativa') && segmentoHorizontal(s));
     const xs = barras.flatMap((s) => s.pts.map((q) => q.x));
     const larguraMm = ((Math.max(...xs) - Math.min(...xs)) * 1000) / a.escala;
@@ -268,20 +270,20 @@ describe('corte 031: laje de dois trechos de armação chama só as barras do tr
     const starts = leaders.map((s) => `${s.pts[0]!.x.toFixed(4)}|${s.pts[0]!.y.toFixed(4)}`);
     expect(new Set(starts).size).toBe(3);
 
-    // A LJ1 corte B (linha no trecho esquerdo do vão) não chama as posições do trecho direito (N3/N10).
+    // A LJ1 corte B (linha no trecho esquerdo do vão) não chama as posições do trecho direito (N3/N9).
     const lj1b = corteDe('LJ1', 'corte-B');
-    // A numeração vale para o pavimento inteiro: a sacada ocupa o N9, e as malhas de ø8 passam a N11..N13.
+    // A numeração vale para o pavimento inteiro: a sacada ocupa o N8, e as malhas de ø8 passam a N10..N12.
     expect(chamadas(lj1b).slice().sort()).toEqual([
+      'N10 ø8,0 c/15 (inf. X)',
       'N11 ø8,0 c/15 (inf. X)',
       'N12 ø8,0 c/15 (inf. X)',
-      'N13 ø8,0 c/15 (inf. X)',
       'N4 ø6,3 c/20 (inf. Y)',
       'N4 ø6,3 c/20 (sup. X)',
       'N4 ø6,3 c/20 (sup. Y)',
       'N5 ø6,3 c/20 (sup. X)',
       'N6 ø6,3 c/20 (sup. X)',
     ]);
-    expect(chamadas(lj1b).some((t) => t.startsWith('N3 ') || t.startsWith('N10 '))).toBe(false);
+    expect(chamadas(lj1b).some((t) => t.startsWith('N3 ') || t.startsWith('N9 '))).toBe(false);
   });
 });
 
@@ -319,8 +321,8 @@ describe('corte 031: planta com vão da escada, círculo dentro do pano real e c
         Math.abs(Math.min(...ys) - bboxFuro.y0) < 1e-6 && Math.abs(Math.max(...ys) - bboxFuro.y1) < 1e-6;
     })).toBe(true);
 
-    // A barra 35 N10 C=654 começa depois do furo da escada (o vão explica o recuo, não é barra curta).
-    const pos10 = posicoesComBarrasDoElemento(vitrine, slab.id).find((p) => p.posicao.numero === 10)!;
+    // A barra 35 N9 C=654 começa depois do furo da escada (o vão explica o recuo, não é barra curta).
+    const pos10 = posicoesComBarrasDoElemento(vitrine, slab.id).find((p) => p.posicao.numero === 9)!;
     expect(pos10.posicao.quantidadeTotal).toBe(35);
     expect(pos10.posicao.comprimentoUnitarioCm).toBe(654);
     const inicioN10 = Math.min(...pos10.barra!.pontos.map((q) => q[0]));

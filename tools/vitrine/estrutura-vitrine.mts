@@ -133,8 +133,8 @@ const PILARES: PilarDef[] = [
 ];
 /** Pilares do lance do superior que não nascem no solo (fachada sul do bloco leste, sobre a ponta do balanço de 1,2 m). */
 const PILARES_SUPERIOR_EXTRA: PilarDef[] = [
-  { id: 'U01', at: [14.3, 5.0], secao: '20x40', fund: 'sapata100', dir: 'y', sobe: true, nota: 'fachada sul do superior, sobre a ponta do balanço' },
-  { id: 'U02', at: [18.5, 5.0], secao: '20x40', fund: 'sapata100', dir: 'y', sobe: true, nota: 'canto sudeste do superior, sobre a ponta do balanço' },
+  { id: 'U01', at: [14.3, 5.1], secao: '20x40', fund: 'sapata100', dir: 'y', sobe: true, nota: 'fachada sul do superior, sobre a ponta do balanço' },
+  { id: 'U02', at: [18.5, 5.1], secao: '20x40', fund: 'sapata100', dir: 'y', sobe: true, nota: 'canto sudeste do superior, sobre a ponta do balanço' },
 ];
 
 const TIPO_PILAR: Record<Secao, string> = { '20x40': 'ct_conc_20x40', '30x30': 'ct_conc_30x30', round: 'ct_round_30' };
@@ -161,7 +161,7 @@ const VIGAS_SUPERIOR: VigaDef[] = [
   vg('S02', 'bt_conc_20x45', S, [10.7, 6.2], [18.5, 6.2], 'borda sul do bloco leste (2 vãos)'),
   vg('S03', 'bt_conc_20x45', S, [18.5, 5.0], [18.5, 16.4], 'borda leste, 2 vãos e balanço de 1,2 m'),
   vg('S04', 'bt_conc_20x45', S, [14.3, 5.0], [14.3, 12.2], 'balanço sul de 1,2 m e vão de 6 m'),
-  vg('S05', 'bt_conc_20x45', S, [12.1, 5.0], [18.5, 5.0], 'borda livre sul do bloco leste'),
+  vg('S05', 'bt_conc_20x45', S, [12.1, 5.0], [18.6, 5.0], 'borda livre sul do bloco leste; vai até a face externa da viga leste e preenche o canto sob o pilar'),
   vg('S06', 'bt_conc_20x45', S, [1.5, 12.2], [10.7, 12.2], 'fundo da garagem, 2 vãos de 4,6 m'),
   vg('S07', 'bt_conc_20x45', S, [10.7, 12.2], [18.5, 12.2], 'parede do hall, 2 vãos'),
   vg('S08', 'bt_conc_20x45', S, [1.5, 6.2], [1.5, 22.0], 'borda oeste, 3 vãos'),
@@ -198,7 +198,7 @@ const VIGAS_COBERTURA: VigaDef[] = [
   vg('R12', 'bt_conc_15x40', C, [4.7, 12.2], [4.7, 22.0], 'apoio intermediário'),
   vg('R13', 'bt_conc_15x40', C, [6.1, 6.2], [6.1, 12.2], 'apoio intermediário'),
   vg('R14', 'bt_conc_20x50', C, [14.3, 5.0], [14.3, 12.2], 'eixo do bloco leste (balanço de 1,2 m + vão de 6 m)'),
-  vg('R15', 'bt_conc_20x50', C, [14.3, 5.0], [18.5, 5.0], 'borda livre sul do bloco leste'),
+  vg('R15', 'bt_conc_20x50', C, [14.3, 5.0], [18.6, 5.0], 'borda livre sul do bloco leste; preenche o canto sobre o pilar'),
   vg('E01', 'bt_conc_20x70', CE, [10.7, 16.4], [18.5, 16.4], 'borda sul da cobertura alta do estar (vão de 7,8 m)'),
   vg('E02', 'bt_conc_20x50', CE, [10.7, 22.0], [18.5, 22.0], 'borda norte da cobertura alta, 3 vãos'),
   vg('E03', 'bt_conc_20x50', CE, [10.7, 16.4], [10.7, 22.0], 'borda oeste da cobertura alta'),

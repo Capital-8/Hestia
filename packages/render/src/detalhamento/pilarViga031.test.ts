@@ -26,30 +26,32 @@ const des = (d: { desenhos: DesenhoDetalhe[] }, id: string): DesenhoDetalhe => d
 
 describe('pilar que nasce em viga e estribo da seção (031)', () => {
   it('P20 e P21: arranque igual no 3D, no corte, na tabela e no resumo, com a legenda e a quantidade', () => {
-    for (const [id, suporte, quantidade] of [['P-U01-S', 'V14', 2], ['P-U02-S', 'V12', 2]] as const) {
+    // Recuados para y=5,1: todas as 6 longitudinais têm espera (4 de 105 cm e 2 de 103 cm, que sobem um diâmetro).
+    for (const [id, suporte, quantidade] of [['P-U01-S', 'V13', 6], ['P-U02-S', 'V12', 6]] as const) {
       const col = vitrine.elements[id]!;
-      const pos = posicoesComBarrasDoElemento(vitrine, id).find((x) => x.posicao.papel === 'arranque');
-      expect(pos, id).toBeDefined();
-      expect(pos!.posicao.quantidadeTotal, id).toBe(quantidade);
-      expect(pos!.posicao.bitolaMm, id).toBe(12.5);
+      const posicoes = posicoesComBarrasDoElemento(vitrine, id).filter((x) => x.posicao.papel === 'arranque').map((x) => x.posicao);
+      expect(posicoes.map((p) => p.quantidadeTotal).sort(), id).toEqual([2, 4]);
+      expect(posicoes.every((p) => p.bitolaMm === 12.5), id).toBe(true);
       const arr = arranquesDoPilar(vitrine, col as never, 3.05);
       expect(arr.reduce((n, a) => n + a.barras.length, 0), id).toBe(quantidade);
-      // 3D (coleta das armaduras) traz exatamente as mesmas duas barras do pilar.
+      // 3D (coleta das armaduras) traz exatamente as mesmas barras do pilar.
       const no3d = coletarBarrasEstruturais(vitrine, { elementos: [id] }).barras.filter((b) => b.barra.papel === 'arranque');
       expect(no3d, `${id} 3D`).toHaveLength(quantidade);
-      // Corte/elevação do pilar: duas barras de arranque, legenda Arranque e o número de barras no apoio.
+      // Corte/elevação do pilar: barras de arranque, legenda Arranque e o número de barras no apoio.
       const d = detalharPilar(vitrine, id, PT);
       expect(d.avisos, id).not.toContain('sem-arranque');
       const lances = des(d, 'lances');
       expect(lances.lista.strokes.filter((s) => s.role === 'barra-arranque').length, id).toBeGreaterThan(0);
-      expect(textos(lances).some((t) => t.startsWith(`${quantidade} ${pos!.posicao.posicao} `)), id).toBe(true);
       expect(textos(lances), id).toContain(tx('pt', 'famArranque'));
       expect(textos(lances), id).toContain(`Arranque: ${quantidade} barras`);
       expect(textos(lances), id).toContain(suporte);
-      // Tabela de ferros do pilar traz a posição do arranque com a mesma quantidade, e o resumo o peso.
+      // Tabela de ferros do pilar traz cada posição de arranque com a sua quantidade, e o resumo o peso.
       const tabela = textos(des(d, 'tabela-ferros'));
-      expect(tabela, id).toContain(pos!.posicao.posicao);
-      expect(tabela, id).toContain(String(quantidade));
+      for (const p of posicoes) {
+        expect(textos(lances).some((t) => t.startsWith(`${p.quantidadeTotal} ${p.posicao} `)), id).toBe(true);
+        expect(tabela, id).toContain(p.posicao);
+        expect(tabela, id).toContain(String(p.quantidadeTotal));
+      }
       expect(textos(des(d, 'resumo')).some((t) => t.includes(tx('pt', 'pesoTotal'))), id).toBe(true);
       expect(textos(des(d, 'resumo')).join(' '), id).toMatch(/12,5/);
     }

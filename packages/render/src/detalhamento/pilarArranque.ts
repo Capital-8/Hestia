@@ -133,6 +133,23 @@ function apoioViga(project: Project, coluna: Column): { beam: Beam; tipo: Return
   return melhor ? { beam: melhor.beam, tipo: melhor.tipo, interior: melhor.interior } : null;
 }
 
+function outrasVigasDoArranque(project: Project, coluna: Column, principal: Beam): { x: number; y: number }[][] {
+  const pontos = barrasDoElemento(project, coluna)
+    .filter((b) => b.papel === 'arranque')
+    .flatMap((b) => b.pontos.map((p) => ({ x: p[0], y: p[1] })));
+  if (pontos.length === 0) return [];
+  const base = columnElevationSpan(project, coluna).z0;
+  const out: { x: number; y: number }[][] = [];
+  for (const e of Object.values(project.elements)) {
+    if (!e || !isBeam(e) || e === principal) continue;
+    const tipo = findBeamType(project, e.typeId);
+    if (Math.abs(beamElevationSpan(project, e, tipo).z1 - base) > 0.2) continue;
+    const poly = beamPolygon(e, tipo);
+    if (pontos.some((q) => dentroDoPoligono(q, poly))) out.push(poly);
+  }
+  return out;
+}
+
 export function fundacaoDoPilar(project: Project, coluna: Column, zBase: number): FundacaoPilar | null {
   const f = fundacoesDoPilar(project, coluna.id)[0];
   if (f) {
@@ -152,7 +169,9 @@ export function fundacaoDoPilar(project: Project, coluna: Column, zBase: number)
   const viga = apoioViga(project, coluna);
   if (viga) {
     const span = beamElevationSpan(project, viga.beam, viga.tipo);
-    const ext = extensaoLocal(coluna, zBase, beamPolygon(viga.beam, viga.tipo));
+    // Em nó de vigas o apoio é a união das que recebem alguma barra de arranque, não só a que dá o nome.
+    const contornos = [beamPolygon(viga.beam, viga.tipo), ...outrasVigasDoArranque(project, coluna, viga.beam)];
+    const ext = extensaoLocal(coluna, zBase, contornos.flat());
     // Apoio sob o pilar: mostra o trecho da viga em volta da seção do pilar (a viga inteira seria um bloco imenso).
     const limite = 0.45;
     const u: [number, number] = [Math.max(ext.u[0], -limite), Math.min(ext.u[1], limite)];

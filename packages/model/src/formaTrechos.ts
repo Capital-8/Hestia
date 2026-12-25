@@ -1,4 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
+import { verticesRebatidosDaBarra } from './formaRebatida.ts';
 import { formaDaBarra } from './tabelaFerros.ts';
 
 /**
@@ -348,6 +349,8 @@ function verticesDaForma(
   normal: V3,
 ): Vec2[] {
   const { r, u } = orientacaoDaBarra(barra, retos, normal);
+  const rebatidos = verticesRebatidosDaBarra(barra.pontos, retos, r, u, trechosMm);
+  if (rebatidos) return rebatidos;
   const vertices: Vec2[] = [{ x: 0, y: 0 }];
   for (let k = 0; k < trechosMm.length; k++) {
     const d = retos[k]?.dirIni ?? retos[k]?.dirFim ?? [1, 0, 0];

@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- regras, índices e geometria da armadura de apoio/balanço da laje no mesmo módulo puro. */
+import { afastarDasBordas, bordasDaLaje, bordasParalelas } from './lajeBordasCobrimento.ts';
 import type { Vec2 } from '@hestia/geom';
 import type { ArmaduraDef } from './armadura.ts';
 import { beamElevationSpan, findBeamType } from './beam.ts';
@@ -941,9 +942,12 @@ function barrasDeApoioBrutas(
         if (estacoes.length > 0) segmentos.push({ item, explicito: alvo.explicito, estacoes, candidatos: segViz ? [segViz] : [] });
       }
     }
-    for (const { item, explicito, estacoes, candidatos } of segmentos) {
+    for (const { item, explicito, estacoes: brutas, candidatos } of segmentos) {
       const rad = item.bitolaMm / 2000;
       const margem = cover + rad;
+      const alcance = Math.max(item.esquerdaM, item.direitaM);
+      const bordas = bordasParalelas(bordasDaLaje(project, slab), geo.a, geo.u, geo.nInt, -alcance, alcance);
+      const estacoes = afastarDasBordas(brutas, bordas, margem, item.espacamentoCm / 100);
       const regra = regraMalha(item.bitolaMm, item.espacamentoCm, coverMm, obs);
       const meu = chavePrioridade(slab, explicito);
       const sondaViz = Math.max(Math.max(0, item.direitaM), 0.5);
@@ -1137,8 +1141,14 @@ function barrasDeApoioBrutas(
       const b = slab.armaduraBalanco ?? { ...valoresIniciaisArmaduraBalancoLaje() };
       const radMain = b.bitolaMm / 2000;
       const marginMain = cover + radMain;
-      const estacoes = faixasDeDistribuicaoLaje(project, slab, geo.a, geo.u, geo.comprimento, geo.nInt, marginMain)
-        .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, b.espacamentoCm / 100));
+      const bordasPrincipal = bordasParalelas(bordasDaLaje(project, slab), geo.a, geo.u, geo.nInt, -b.dentroPainelM, geo.comprimento + 100);
+      const estacoes = afastarDasBordas(
+        faixasDeDistribuicaoLaje(project, slab, geo.a, geo.u, geo.comprimento, geo.nInt, marginMain)
+          .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, b.espacamentoCm / 100)),
+        bordasPrincipal,
+        marginMain,
+        b.espacamentoCm / 100,
+      );
       const profundidades: Array<{ t: number; base: Vec2; profundidade: number; ponta: number }> = [];
       for (const t of estacoes) {
         const base = { x: geo.a.x + geo.u.x * t, y: geo.a.y + geo.u.y * t };
@@ -1264,8 +1274,13 @@ function barrasDeApoioBrutas(
       const coberta = !slab.armaduraBalanco && malhaSuperiorCobre(project, slab, geo.u, b.distBitolaMm, b.distEspacamentoCm);
       if (!coberta && maxDepth > 2 * marginDist && b.distEspacamentoCm > 0) {
         const regraDist = regraMalha(b.distBitolaMm, b.distEspacamentoCm, coverMm, `laje:balanco-dist:${apoio.vigaId ?? bordaBalanco}`);
-        const dEst = faixasDeDistribuicaoLaje(project, slab, geo.a, geo.nInt, maxDepth, geo.u, marginDist)
-          .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, b.distEspacamentoCm / 100));
+        const dEst = afastarDasBordas(
+          faixasDeDistribuicaoLaje(project, slab, geo.a, geo.nInt, maxDepth, geo.u, marginDist)
+            .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, b.distEspacamentoCm / 100)),
+          bordasParalelas(bordasDaLaje(project, slab), geo.a, geo.nInt, geo.u, 0, geo.comprimento),
+          marginDist,
+          b.distEspacamentoCm / 100,
+        );
         const zDistBase = cover + 2 * radMain + radDist;
         for (const d of dEst) {
           const origem = { x: geo.a.x + geo.nInt.x * d, y: geo.a.y + geo.nInt.y * d };
