@@ -135,6 +135,16 @@ export function gruposDePainel(
     aneisDoGrupo(m, ids).reduce((s, r) => s + limparColineares(r).length, 0);
   // Cada faixa vai para o painel com a maior divisa (no empate, o que fica com o contorno mais simples). A maior
   // divisa de todas primeiro: o quadradinho do nó só decide depois que as pernas já têm dono.
+  // Vértices a mais que o vizinho ganha com a faixa. As faces de um grupo só aumentam: a contagem identifica a versão,
+  // e o desempate não refaz a cada volta o contorno de grupos que não mudaram.
+  const acrescimos = new Map<string, number>();
+  const com = (de: number, em: number): number => {
+    const [a, b] = [grupos.get(de)!.faces, grupos.get(em)!.faces];
+    const chave = `${de}:${a.size}+${em}:${b.size}`;
+    let n = acrescimos.get(chave);
+    if (n === undefined) acrescimos.set(chave, (n = vertices(new Set([...a, ...b])) - vertices(b)));
+    return n;
+  };
   for (;;) {
     let melhor: { de: number; em: number; l: number } | null = null;
     for (const [id, g] of grupos) {
@@ -149,11 +159,7 @@ export function gruposDePainel(
       }
       for (const [em, l] of divisas) {
         if (melhor && l < melhor.l - 1e-6) continue;
-        if (melhor && l <= melhor.l + 1e-6) {
-          const com = (x: { de: number; em: number }): number =>
-            vertices(new Set([...grupos.get(x.de)!.faces, ...grupos.get(x.em)!.faces])) - vertices(grupos.get(x.em)!.faces);
-          if (com({ de: id, em }) >= com(melhor)) continue;
-        }
+        if (melhor && l <= melhor.l + 1e-6 && com(id, em) >= com(melhor.de, melhor.em)) continue;
         melhor = { de: id, em, l };
       }
     }
