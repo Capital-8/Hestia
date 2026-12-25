@@ -31,7 +31,7 @@ export function modulosIntimos(p: Programa, c: number, opcoes: { pular?: number;
     const nome = nomeQuarto(i, p.quartos, p.suites);
     if (i <= p.suites) {
       // Compacta e funda: a principal pega 5 cm da faixa do banho e chega ao piso de área dela.
-      const folga = opcoes.compacto && i === 1 && c >= 3.5 ? 0.05 : 0;
+      const folga = opcoes.compacto && p.suites === 1 && c >= 3.5 ? 0.05 : 0;
       out.push({
         tipo: 'suite',
         chave: `quarto_${i}`,
