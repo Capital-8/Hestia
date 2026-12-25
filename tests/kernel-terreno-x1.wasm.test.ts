@@ -92,7 +92,8 @@ describe('terreno na prancha com o kernel real', () => {
     const sheet = addSheetAction(s);
     addViewAction(s, sheet, { kind: 'plan', levelId: 'lv_0' }, 100);
     addViewAction(s, sheet, { kind: 'section', sectionId: 'corte_t5' }, 100);
-    addViewAction(s, sheet, { kind: '3d' }, 100);
+    // As três vistas no tamanho padrão, com os títulos, não cabem juntas num A3: o 3D vai numa segunda prancha do mesmo PDF.
+    addViewAction(s, addSheetAction(s), { kind: '3d' }, 100);
     const com = sheetsPdfOf(s.project)!;
     definirGerenciadorDoTerreno(() => null);
     const sem = sheetsPdfOf({ ...s.project })!;
