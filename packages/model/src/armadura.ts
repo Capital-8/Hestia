@@ -30,7 +30,7 @@ import { gerarArmaduraDaEscada } from './escadaArmadura.ts';
 import { escadaEmLequeOuCurva } from './escadaGeometria.ts';
 import { vizinhosDaEscada } from './escadaEncontros.ts';
 import { negativasComoRegras } from './vigaApoios.ts';
-import { dependenciasArmaduraApoioLaje, faixasDeDistribuicaoLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
+import { dependenciasArmaduraApoioLaje, faixaDasNegativasLaje, faixasDeDistribuicaoLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
 import { barraSoSobreViga, vaosComBeirada, vigasDeApoioDaLaje, LAJE_UTIL_MINIMA_M } from './lajeSobreViga.ts';
 import { faixaEstrutural } from './wallType.ts';
 import { BarrasLadoALado } from './lajeBarrasLadoALado.ts';
@@ -1677,7 +1677,7 @@ function planejarCamadasParede(regras: ArmaduraDef[], thickness: number): Map<st
 }
 
 /** Planeja camadas de malha de laje/piso/sapata por face (inferior/superior). */
-function planejarCamadasSuperficie(regras: ArmaduraDef[], thickness: number): Map<string, CamadaInfo> {
+function planejarCamadasSuperficie(regras: ArmaduraDef[], thickness: number, faixaSuperior = 0): Map<string, CamadaInfo> {
   const map = new Map<string, CamadaInfo>();
   for (const face of ['inferior', 'superior'] as const) {
     const entries = regras
@@ -1689,7 +1689,7 @@ function planejarCamadasSuperficie(regras: ArmaduraDef[], thickness: number): Ma
       const kb = chaveCamada(b.regra, dirXOf(b.regra) ? 0 : 1);
       return ka - kb || a.i - b.i;
     });
-    let far = 0;
+    let far = face === 'superior' ? faixaSuperior : 0;
     let layer = 0;
     for (const { regra, i } of entries) {
       const cover = coverM(regra);
@@ -4127,7 +4127,7 @@ function generateSurface(
   const slope = el.kind === 'slab' ? el.slope : null;
   const topZAt = (pt: Vec2): number => topBase + slabRiseAt(slope, mundo(pt));
   const box = boxOf(boundary);
-  const camadas = planejarCamadasSuperficie(regras, thickness);
+  const camadas = planejarCamadasSuperficie(regras, thickness, el.kind === 'slab' ? faixaDasNegativasLaje(project, el) : 0);
   const avisarMalha = (texto: string): void => {
     if (!sink.avisos.includes(texto)) sink.avisos.push(texto);
   };

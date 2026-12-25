@@ -292,12 +292,7 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u', local?: Co
   }
 
   // Chamadas perto da própria barra: cada uma sai de um ponto da sua barra (ou perto do ponto cortado), com líder curto.
-  interface Alvo {
-    texto: string;
-    lado: 'cima' | 'baixo';
-    ancoras: Vec2[];
-    itemId: string;
-  }
+  interface Alvo { texto: string; lado: 'cima' | 'baixo'; ancoras: Vec2[]; itemId: string }
   const alvos: Alvo[] = [];
   for (const d of desenhados) {
     const { item } = d;
@@ -318,12 +313,7 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u', local?: Co
       if (ancoras.length === 0) addAncora(ord[Math.floor(ord.length / 2)]!);
     }
     if (ancoras.length === 0) continue;
-    alvos.push({
-      texto,
-      lado: item.face === 'sup' ? 'cima' : 'baixo',
-      ancoras,
-      itemId: `${item.grupo.posicao.numero}:${item.dir}:${item.face}`,
-    });
+    alvos.push({ texto, lado: item.face === 'sup' ? 'cima' : 'baixo', ancoras, itemId: `${item.grupo.posicao.numero}:${item.dir}:${item.face}` });
   }
 
   const hTxt = p.m(E.texto.corpoMm * 0.8);
@@ -362,33 +352,39 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u', local?: Co
       // outra barra (o trecho vertical livre entre os desenhos continua sendo preferido).
       return desvio > 0 ? ancora.x + desvio : ancora.x - wTxt - Math.abs(desvio);
     };
+    const candidato = (ancora: Vec2, desvio: number, cy: number, acima: boolean): { at: Vec2; box: CaixaTextoMm; lider: { a: Vec2; b: Vec2 } } => {
+      let xTxt = candidatoX(ancora, desvio);
+      const caixa = (): CaixaTextoMm => ({ x0: xTxt, y0: cy, x1: xTxt + wTxt, y1: cy + hTxt });
+      if (encaixaNaLargura(caixa()) > 0) xTxt = Math.max(wTxt / 2, Math.min(larguraDesenho - wTxt / 2, xTxt + wTxt / 2)) - wTxt / 2;
+      const box = caixa();
+      const b = { x: Math.max(box.x0, Math.min(box.x1, ancora.x)), y: acima ? box.y0 : box.y1 };
+      return { at: { x: xTxt, y: cy }, box, lider: { a: ancora, b } };
+    };
     for (let linha = 0; linha < maxLinhas; linha++) {
       for (const ancora of alvo.ancoras) {
         for (const desvio of desvios) {
           const cy = alvo.lado === 'cima' ? T + gapLado + linha * passoLinha : -gapLado - hTxt - linha * passoLinha;
-          let xTxt = candidatoX(ancora, desvio);
-          let box: CaixaTextoMm = { x0: xTxt, y0: cy, x1: xTxt + wTxt, y1: cy + hTxt };
-          const excesso = encaixaNaLargura(box);
-          if (excesso > 0) {
-            const meio = (box.x0 + box.x1) / 2;
-            const cx = Math.max(wTxt / 2, Math.min(larguraDesenho - wTxt / 2, meio));
-            xTxt = cx - wTxt / 2;
-            box = { x0: xTxt, y0: cy, x1: xTxt + wTxt, y1: cy + hTxt };
-          }
-          const endX = Math.max(box.x0, Math.min(box.x1, ancora.x));
-          const endY = alvo.lado === 'cima' ? box.y0 : box.y1;
-          const lider = { a: ancora, b: { x: endX, y: endY } };
+          const { at, box, lider } = candidato(ancora, desvio, cy, alvo.lado === 'cima');
           const custo = Math.hypot(lider.b.x - lider.a.x, lider.b.y - lider.a.y) + linha * 0.001;
           if (melhor && melhor.col === 0 && custo >= melhor.custo) continue;
           const col = caixaColide(box, alvo.itemId, lider);
           if (!melhor || col < melhor.col || (col === melhor.col && custo < melhor.custo)) {
-            melhor = { at: { x: xTxt, y: cy }, box, lider, custo, col };
+            melhor = { at, box, lider, custo, col };
             if (col === 0 && linha === 0 && desvio === 0) break;
           }
         }
         if (melhor && melhor.col === 0 && linha === 0) break;
       }
       if (melhor && melhor.col === 0) break;
+    }
+    // Barra encoberta por outra que corre o corte inteiro: o texto vai para dentro da espessura, entre as camadas.
+    for (let k = 1; k <= 4 && melhor && melhor.col > 0; k++) {
+      for (const ancora of alvo.ancoras) {
+        for (const desvio of desvios) {
+          const c2 = candidato(ancora, desvio, alvo.lado === 'cima' ? ancora.y - k * gapLado - hTxt : ancora.y + k * gapLado, alvo.lado !== 'cima');
+          if (melhor.col > 0 && caixaColide(c2.box, alvo.itemId, c2.lider) === 0) melhor = { ...c2, custo: 0, col: 0 };
+        }
+      }
     }
     if (!melhor) continue;
     p.linha('lider', [melhor.lider.a, melhor.lider.b]);

@@ -353,11 +353,35 @@ export function vizinhosDoApoioLaje(project: Project, slab: Slab, apoio: ApoioBo
 }
 
 export function topoDaLajeEm(project: Project, slab: Slab, pt: Vec2): number {
-  return levelElevation(project, slab.levelId) + slab.heightOffset + slabRiseAt(slab.slope, pt);
+  // Topo do concreto: o que fica acima da estrutura (contrapiso, revestimento) não recebe barra.
+  const tipo = project.slabTypes[slab.typeId] as SlabType | undefined;
+  const recuo = tipo ? faixaEstrutural(tipo).recuo : 0;
+  return levelElevation(project, slab.levelId) + slab.heightOffset - recuo + slabRiseAt(slab.slope, pt);
+}
+
+/**
+ * Faixa (m, medida do topo do concreto) ocupada pelas barras superiores de apoio e balanço. Elas ficam por cima, no
+ * cobrimento; a malha superior do tipo passa logo abaixo delas. Sem barra de apoio, 0.
+ */
+export function faixaDasNegativasLaje(project: Project, slab: Slab): number {
+  const bitolas = armadurasEfetivasApoioLaje(slab).map((a) => a.item.bitolaMm);
+  if (slab.balanco === true) bitolas.push((slab.armaduraBalanco ?? ARMADURA_BALANCO_LAJE_INICIAL).bitolaMm);
+  if (bitolas.length === 0) return 0;
+  return coberturaDaLaje(slab, project.slabTypes[slab.typeId] as SlabType | undefined) + Math.max(...bitolas) / 1000;
 }
 
 function copiaSlabTopo(project: Project, slab: Slab, pt: Vec2): number {
   return topoDaLajeEm(project, slab, pt);
+}
+
+/**
+ * Rebaixo entre os dois painéis no ponto: degrau no concreto que a barra contínua não absorve. Só o contrapiso de
+ * espessura diferente, com o piso acabado no mesmo nível, até 2 cm, não interrompe a barra.
+ */
+function haRebaixo(project: Project, a: Slab, b: Slab, pt: Vec2): boolean {
+  const degrau = Math.abs(topoDaLajeEm(project, a, pt) - topoDaLajeEm(project, b, pt));
+  const acabado = Math.abs(a.heightOffset + slabRiseAt(a.slope, pt) - b.heightOffset - slabRiseAt(b.slope, pt));
+  return degrau > 0.02 || (degrau > 0.005 && acabado > 0.005);
 }
 
 /** Faixas da linha `origem + u * t` (0..comprimento) fora das vigas paralelas à direção das barras, com a margem aplicada nas pontas. */
@@ -954,7 +978,7 @@ function barrasDeApoioBrutas(
       }
       const topoDono = copiaSlabTopo(project, slab, p);
       const zDono = topoDono - cover - rad;
-      const rebaixo = viz ? Math.abs(topoDaLajeEm(project, viz.slab, p) - topoDono) > 0.005 : false;
+      const rebaixo = viz ? haRebaixo(project, slab, viz.slab, p) : false;
 
       if (apoio.tipo === 'face') {
         // Estação dentro da largura de uma viga paralela à barra não gera barra de laje.
@@ -1153,9 +1177,7 @@ function barrasDeApoioBrutas(
             break;
           }
         }
-        const rebaixoBalanco = viz
-          ? Math.abs(topoDaLajeEm(project, viz.slab, base) - topoBase) > 0.005
-          : false;
+        const rebaixoBalanco = viz ? haRebaixo(project, slab, viz.slab, base) : false;
         const pontos: P3[] = [];
         if (dobra > 1e-6) coalescePush(pontos, [tip.x, tip.y, zTip - dobra]);
         coalescePush(pontos, [tip.x, tip.y, zTip]);

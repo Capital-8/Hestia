@@ -273,8 +273,9 @@ describe('orientação da forma: mesma posição do projeto', () => {
         }
       }
     }
-    // 41 posições de laje com as lajes inteiras; 153 com as lajes divididas pelas vigas. O resto (308) não muda.
-    expect(posicoes).toBe(461);
+    // 41 posições de laje com as lajes inteiras; 154 com as lajes divididas pelas vigas (uma delas: barras de L-SUP_5 que
+    // entram na viga e dobram, agora que a cota vale pelo topo do concreto). O resto (308) não muda.
+    expect(posicoes).toBe(462);
     expect(problemas).toEqual([]);
   });
 });
