@@ -59,7 +59,7 @@ export const CLASSE_IFC_DA_CATEGORIA: Record<CategoriaFamilia, ClasseIfc> = {
   generico: 'IFCFURNITURE',
   loucas: 'IFCSANITARYTERMINAL',
   terminal_hidraulico: 'IFCSANITARYTERMINAL',
-  equipamento: 'IFCFLOWTERMINAL',
+  equipamento: 'IFCBUILDINGELEMENTPROXY',
   tubulacao: 'IFCPIPESEGMENT',
   conexao_tubo: 'IFCPIPEFITTING',
   reservatorio: 'IFCTANK',
