@@ -1,4 +1,4 @@
-//! Perfil superior variável da parede cortina (método do Lapin, `CurtainWalls.Profiled`): avaliação da polilinha de topo `(t, h)`, simplificação de
+//! Perfil superior variável da parede cortina: topo em polilinha `(t, h)`, com trechos inclinados e degraus.
 //! vértices colineares, recorte de painéis e montantes contra a borda inclinada ou em degrau.
 
 use crate::secoes_cortina::SecoesCortina;
@@ -18,28 +18,9 @@ pub fn area_poligono_sz(p: &[[f64; 2]]) -> f64 {
 /// Altura mínima aceita num ponto do perfil (1 cm, como `roofWall.ts`).
 const ALTURA_PERFIL_MIN: f64 = 0.01;
 
-/// Altura do perfil `p` na coordenada `u` ao longo do eixo; num degrau vertical (dois pontos no mesmo `u`), `side < 0` devolve o lado esquerdo e
-/// `side >= 0` devolve o lado direito (igual ao `TopAt` do Lapin).
+/// Altura do topo na coordenada `u`; em degrau vertical, o lado pedido.
 pub fn top_at(p: &[[f64; 2]], u: f64, side: i32) -> f64 {
-    for w in p.windows(2) {
-        let (a, b) = (w[0], w[1]);
-        if b[0] - a[0] < 1e-9 {
-            continue;
-        }
-        let inside = if side < 0 {
-            a[0] < u - 1e-9 && u <= b[0] + 1e-9
-        } else {
-            a[0] <= u + 1e-9 && u < b[0] - 1e-9
-        };
-        if inside {
-            return a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0]);
-        }
-    }
-    if side < 0 {
-        p[0][1]
-    } else {
-        p[p.len() - 1][1]
-    }
+    todo!("reescrever do zero")
 }
 
 /// Remove pontos duplicados e pontos interiores colineares da polilinha `(t, h)`, preservando degraus verticais e extremos.
@@ -76,39 +57,9 @@ pub fn simplificar_perfil(pts: &[[f64; 2]]) -> Vec<[f64; 2]> {
     out
 }
 
-/// Perfil superior normalizado da cortina `id` no trecho efetivo `[r0, r0 + l]` (em coordenadas locais `0..=l` após os recuos de junção).
-/// Devolve `None` se a cortina não tem perfil (ou tem menos de 2 pontos).
+/// Topo da cortina `id` no trecho efetivo, em coordenadas locais `0..=l`; `None` sem topo próprio.
 pub fn perfil_da_cortina(sec: &SecoesCortina, id: u32, r0: f64, l_raw: f64, l: f64) -> Option<Vec<[f64; 2]>> {
-    let mut pts: Vec<_> = sec.perfis_topo.values().filter(|p| p.cortina == id).copied().collect();
-    if pts.len() < 2 {
-        return None;
-    }
-    pts.sort_by(|a, b| a.t.total_cmp(&b.t).then(a.ordem.cmp(&b.ordem)));
-    let mut raw: Vec<[f64; 2]> = pts.into_iter().map(|p| [p.t.clamp(0.0, l_raw), p.h.max(ALTURA_PERFIL_MIN)]).collect();
-    if raw[0][0] > 1e-9 {
-        raw.insert(0, [0.0, raw[0][1]]);
-    }
-    if raw[raw.len() - 1][0] < l_raw - 1e-9 {
-        raw.push([l_raw, raw[raw.len() - 1][1]]);
-    }
-    let mut sliced: Vec<[f64; 2]> = if r0 > 1e-9 || r0 + l < l_raw - 1e-9 {
-        let mut s = vec![[0.0, top_at(&raw, r0, 1)]];
-        for p in &raw {
-            if p[0] > r0 + 1e-9 && p[0] < r0 + l - 1e-9 {
-                s.push([p[0] - r0, p[1]]);
-            }
-        }
-        s.push([l, top_at(&raw, r0 + l, -1)]);
-        s
-    } else {
-        raw
-    };
-    sliced = simplificar_perfil(&sliced);
-    if sliced.len() < 2 {
-        None
-    } else {
-        Some(sliced)
-    }
+    todo!("reescrever do zero")
 }
 
 /// Área total da elevação sob a polilinha de perfil `p` (m²).
@@ -163,28 +114,9 @@ pub fn recorta_z_min(poly: &[[f64; 2]], z_min: f64) -> Vec<[f64; 2]> {
     limpar_sz(out)
 }
 
-/// Recorte do painel acima da última travessa contra a borda superior inclinada (`ua, ya -> ub, yb`) e sobre `z` (método do Lapin `Clip`).
-/// Descarta restos com altura `< 0.02 m`.
+/// Parte do painel entre a cota `z` e a borda superior inclinada.
 pub fn clip_panel(ua: f64, ub: f64, z: f64, ya: f64, yb: f64) -> Option<Vec<[f64; 2]>> {
-    if ub - ua < 1e-6 || ya.max(yb) - z < 0.02 {
-        return None;
-    }
-    let raw = if ya >= z && yb >= z {
-        vec![[ua, z], [ub, z], [ub, yb], [ua, ya]]
-    } else {
-        let uc = ua + (ub - ua) * (z - ya) / (yb - ya);
-        if ya < z {
-            vec![[uc, z], [ub, z], [ub, yb]]
-        } else {
-            vec![[ua, z], [uc, z], [ua, ya]]
-        }
-    };
-    let clean = limpar_sz(raw);
-    if clean.len() < 3 || area_poligono_sz(&clean).abs() < 1e-9 {
-        None
-    } else {
-        Some(clean)
-    }
+    todo!("reescrever do zero")
 }
 
 /// Perfil `snapped` limitado por tetos planos: `tetos` são `(u0, u1, z)` (colunas em que a fileira de cima da região existe: ali o painel da região para na
@@ -223,63 +155,14 @@ pub fn limitar_perfil(snapped: &[[f64; 2]], tetos: &[(f64, f64, f64)]) -> Vec<[f
     simplificar_perfil(&out)
 }
 
-/// Recorte de um painel de região possivelmente multi-vão `[ua, ub]` acima de `za` contra a polilinha de perfil `snapped` (descontando `off_top`).
+/// Parte de um painel de região `[ua, ub]` entre a cota `za` e o topo, descontando `off_top`.
 pub fn clip_region_under_profile(ua: f64, ub: f64, za: f64, snapped: &[[f64; 2]], off_top: f64) -> Option<Vec<[f64; 2]>> {
-    if ub - ua < 1e-6 {
-        return None;
-    }
-    let y_a = top_at(snapped, ua, 1) - off_top;
-    let y_b = top_at(snapped, ub, -1) - off_top;
-    let mut y_max = y_a.max(y_b);
-    let mut interior: Vec<[f64; 2]> = Vec::new();
-    for &q in snapped {
-        if q[0] > ua + 1e-9 && q[0] < ub - 1e-9 {
-            let y = q[1] - off_top;
-            y_max = y_max.max(y);
-            interior.push([q[0], y]);
-        }
-    }
-    if y_max - za < 0.02 {
-        return None;
-    }
-    if interior.is_empty() {
-        return clip_panel(ua, ub, za, y_a, y_b);
-    }
-    let base_low = za.min(y_a).min(y_b).min(interior.iter().map(|q| q[1]).fold(f64::INFINITY, f64::min)) - 1.0;
-    let mut poly = vec![[ua, base_low], [ub, base_low], [ub, y_b]];
-    for q in interior.into_iter().rev() {
-        poly.push(q);
-    }
-    poly.push([ua, y_a]);
-    let clipped = recorta_z_min(&poly, za);
-    if clipped.len() < 3 || area_poligono_sz(&clipped).abs() < 1e-9 {
-        None
-    } else {
-        Some(clipped)
-    }
+    todo!("reescrever do zero")
 }
 
-/// Polígono `(s, z)` de um montante vertical entre `z_bot` e a borda superior `(u_left, zl) -> [(u_mid, bend)] -> (u_right, zr)`.
+/// Contorno de um montante vertical entre `z_bot` e o topo.
 pub fn clip_mullion_top(u_left: f64, u_right: f64, u_mid: f64, z_bot: f64, zl: f64, bend: Option<f64>, zr: f64) -> Option<Vec<[f64; 2]>> {
-    if u_right - u_left < 1e-9 {
-        return None;
-    }
-    let z_max = zl.max(zr).max(bend.unwrap_or(f64::NEG_INFINITY));
-    if z_max - z_bot <= 1e-6 {
-        return None;
-    }
-    let base_low = z_bot.min(zl).min(zr).min(bend.unwrap_or(f64::INFINITY)) - 1.0;
-    let mut poly = vec![[u_left, base_low], [u_right, base_low], [u_right, zr]];
-    if let Some(b) = bend {
-        poly.push([u_mid, b]);
-    }
-    poly.push([u_left, zl]);
-    let clipped = recorta_z_min(&poly, z_bot);
-    if clipped.len() < 3 || area_poligono_sz(&clipped).abs() < 1e-9 {
-        None
-    } else {
-        Some(clipped)
-    }
+    todo!("reescrever do zero")
 }
 
 #[cfg(test)]
