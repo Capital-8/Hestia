@@ -23,6 +23,9 @@ function cenario(ate: number): Project {
   return p;
 }
 
+const naAresta = (q: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): boolean =>
+  Math.abs(Math.hypot(q.x - a.x, q.y - a.y) + Math.hypot(q.x - b.x, q.y - b.y) - Math.hypot(b.x - a.x, b.y - a.y)) < 1e-4;
+
 const ops = (p: Project, planId = 'pv', levelId = 'lv_0') => bordasLivresDaForma(p, levelId, planId, LIGHT, defaultPaint('beam', 50));
 
 describe('borda livre e vãos na planta de formas', () => {
@@ -36,6 +39,26 @@ describe('borda livre e vãos na planta de formas', () => {
     const comprimento = tracos.reduce((t, [a, b]) => t + Math.hypot(b!.x - a!.x, b!.y - a!.y), 0);
     // 6 m na ponta e, de cada lado, o que passa da ponta da viga (y = 3 mais meia largura, com a folga) até y = 4.
     expect(comprimento).toBeCloseTo(6 + 2 * (1 - 0.075), 1);
+  });
+
+  it('divisa entre panos da mesma laje não é borda; com outra cota, é', () => {
+    const p = cenario(4);
+    const laje = p.elements.laje as Slab;
+    p.elements.laje = { ...laje, boundary: ret(0, 0, 6, 3.5) } as Element;
+    p.elements.resto = { ...laje, id: 'resto', order: 10, boundary: ret(0, 3.5, 6, 4) } as Element;
+    const naDivisa = () => ops(p).filter((s) => s.pts.every((q) => Math.abs(q.y - 3.5) < 1e-9));
+    expect(naDivisa()).toEqual([]);
+    p.elements.resto = { ...p.elements.resto!, heightOffset: -0.1 } as Element;
+    expect(naDivisa()).toHaveLength(1);
+  });
+
+  it('a borda livre encosta na ponta solta da viga', () => {
+    const p = cenario(4);
+    const viga = makeBeam({ id: 'solta', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 3, y: 4 }, b: { x: 6, y: 4 } });
+    p.elements.solta = { ...viga, order: 11 } as Element;
+    const ponta = ops(p).filter((s) => s.pts.every((q) => Math.abs(q.y - 4) < 1e-9)).flatMap((s) => s.pts.map((q) => q.x));
+    expect(Math.max(...ponta)).toBeCloseTo(3, 1);
+    expect(Math.max(...ponta)).toBeGreaterThan(2.97);
   });
 
   it('vão de quatro lados sai com o contorno e o X; vista com laje visível não duplica', () => {
@@ -62,8 +85,7 @@ describe('borda livre e vãos na planta de formas', () => {
         const t = ((q.x - v.a.x) * v.d.x + (q.y - v.a.y) * v.d.y) / v.l;
         return t > -0.4 && t < v.l + 0.4 && Math.abs((q.x - v.a.x) * v.d.y - (q.y - v.a.y) * v.d.x) / v.l < 0.35;
       });
-      const desenhado = (q: { x: number; y: number }): boolean => tracos.some(([a, b]) =>
-        Math.abs(Math.hypot(q.x - a!.x, q.y - a!.y) + Math.hypot(q.x - b!.x, q.y - b!.y) - Math.hypot(b!.x - a!.x, b!.y - a!.y)) < 1e-4);
+      const desenhado = (q: { x: number; y: number }): boolean => tracos.some(([a, b]) => naAresta(q, a!, b!));
       for (const tag of vista.annotations!.tags!) {
         const s = p.elements[tag.hostId];
         if (!isSlab(s)) continue;
@@ -78,7 +100,9 @@ describe('borda livre e vãos na planta de formas', () => {
           const b = s.boundary[(i + 1) % s.boundary.length]!;
           for (let k = 1; k < 100; k++) {
             const q = { x: a.x + ((b.x - a.x) * k) / 100, y: a.y + ((b.y - a.y) * k) / 100 };
-            expect(apoiado(q) || desenhado(q), `${planId} ${s.marca} ${q.x.toFixed(2)},${q.y.toFixed(2)}`).toBe(true);
+            const continua = Object.values(p.elements).some((o) => isSlab(o) && o.id !== s.id && o.levelId === s.levelId && o.typeId === s.typeId
+              && o.boundary.some((c, j) => naAresta(q, c, o.boundary[(j + 1) % o.boundary.length]!)));
+            expect(apoiado(q) || desenhado(q) || continua, `${planId} ${s.marca} ${q.x.toFixed(2)},${q.y.toFixed(2)}`).toBe(true);
           }
         });
       }

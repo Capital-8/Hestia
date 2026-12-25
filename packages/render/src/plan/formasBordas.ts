@@ -8,13 +8,23 @@ const FOLGA_M = 0.02;
 /** Sobra menor que isto (m) é o canto do encontro, não borda. */
 const MINIMO_M = 0.05;
 
-function faixaDaViga(p: Project, b: Beam): Vec2[] {
+function faixaDaViga(p: Project, b: Beam, vigas: readonly Beam[]): Vec2[] {
   const meia = findBeamType(p, b.typeId).width / 2;
   const comp = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y);
   if (b.sag || comp === 0) return beamStripPolygon(b, -meia, meia);
-  // Alongada meia largura nas pontas, para cobrir o nó do encontro (como na divisão dos panos).
-  const u = { x: ((b.b.x - b.a.x) / comp) * meia, y: ((b.b.y - b.a.y) / comp) * meia };
-  return beamStripPolygon({ a: { x: b.a.x - u.x, y: b.a.y - u.y }, b: { x: b.b.x + u.x, y: b.b.y + u.y } }, -meia, meia);
+  // Ponta que encontra outra viga é alongada meia largura, para cobrir o nó; ponta solta termina onde a viga termina.
+  const no = (q: Vec2): number => (vigas.some((o) => o.id !== b.id && coberto(q, beamStripPolygon(o, -findBeamType(p, o.typeId).width / 2, findBeamType(p, o.typeId).width / 2))) ? meia : 0);
+  const u = { x: (b.b.x - b.a.x) / comp, y: (b.b.y - b.a.y) / comp };
+  const [antes, depois] = [no(b.a), no(b.b)];
+  return beamStripPolygon({ a: { x: b.a.x - u.x * antes, y: b.a.y - u.y * antes }, b: { x: b.b.x + u.x * depois, y: b.b.y + u.y * depois } }, -meia, meia);
+}
+
+/** Arestas dos panos que continuam este (mesmo pavimento, espessura e cota): a divisa entre eles não é borda. */
+function divisas(p: Project, s: Slab): Vec2[][] {
+  return Object.values(p.elements).flatMap((o) =>
+    isSlab(o) && o.id !== s.id && o.levelId === s.levelId && o.typeId === s.typeId && (o.heightOffset ?? 0) === (s.heightOffset ?? 0)
+      ? o.boundary.map((a, i) => [a, o.boundary[(i + 1) % o.boundary.length]!])
+      : []);
 }
 
 function coberto(q: Vec2, poly: readonly Vec2[]): boolean {
@@ -73,29 +83,31 @@ function panosMarcados(p: Project, planId: Id): Slab[] {
 
 /**
  * Planta de formas com a categoria laje oculta: a borda dos panos marcados onde não há viga (balanço, beiral) e o
- * contorno dos vãos, com o X dos vãos de quatro lados. Onde a viga já dá o limite, nada é acrescentado.
+ * contorno dos vãos, com o X dos vãos de quatro lados. Onde a viga já dá o limite, ou onde a laje continua no pano
+ * vizinho, nada é acrescentado.
  */
 export function bordasLivresDaForma(p: Project, levelId: Id, planId: Id | undefined, theme: PlanTheme, paint: PlanPaint, hidden?: ReadonlySet<Id>): StrokeOp[] {
   if (planId === undefined || !planOf(p, levelId, planId).hidden?.categories?.includes('slab')) return [];
   const panos = panosMarcados(p, planId);
   if (panos.length === 0) return [];
-  const faixas = beamsOnLevel(p, levelId).filter((b) => !hidden?.has(b.id)).map((b) => faixaDaViga(p, b));
+  const vigas = beamsOnLevel(p, levelId).filter((b) => !hidden?.has(b.id));
+  const faixas = vigas.map((b) => faixaDaViga(p, b, vigas));
   const estilo = { closed: false, ...espessuraDeProjecao(paint), color: theme.ink, alpha: 1 };
   const out: StrokeOp[] = [];
   const vaos = new Set<string>();
-  const borda = (anel: readonly Vec2[]): void => {
+  const borda = (anel: readonly Vec2[], apoios: readonly (readonly Vec2[])[]): void => {
     anel.forEach((a, i) => {
-      for (const pts of trechosLivres(a, anel[(i + 1) % anel.length]!, faixas)) out.push({ pts, ...estilo });
+      for (const pts of trechosLivres(a, anel[(i + 1) % anel.length]!, apoios)) out.push({ pts, ...estilo });
     });
   };
   for (const s of panos) {
-    borda(s.boundary);
+    borda(s.boundary, [...faixas, ...divisas(p, s)]);
     // Pano dividido: o vão pertence ao contorno inteiro, guardado em cada pano; desenha-se uma vez.
     for (const vao of s.grupoFuros ?? s.holes ?? []) {
       const chave = JSON.stringify(vao);
       if (vaos.has(chave)) continue;
       vaos.add(chave);
-      borda(vao);
+      borda(vao, faixas);
       const [a, b, c, d] = vao;
       if (vao.length === 4 && a && b && c && d) for (const pts of voidCrossPaths([a, b, c, d])) out.push({ pts, ...estilo, color: theme.inkSoft });
     }
