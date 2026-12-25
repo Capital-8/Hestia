@@ -450,13 +450,9 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
   const lajes = Object.values(store.project.elements).filter((e) => e.kind === 'slab' && store.project.slabTypes[(e as { typeId: string }).typeId]?.estrutural === true).map((e) => e.id).sort();
   if (lajes.length > 0) exec({ type: 'updateElements', ids: lajes, patch: { estrutural: true } as never }, 'lajes estruturais');
 
-  // passeio de acesso: a borda norte da laje alinha no eixo da baldrame sul (y = 6,2); os pisos internos, que na casa vitrine
-  // começam em y = 5,9, recuam junto para não contar o concreto duas vezes sobre a laje
-  for (const id of ['L-ACESSO', 'F-GARAGEM', 'F-SOCIAL']) {
-    const e = store.project.elements[id];
-    if (e?.kind !== 'slab' && e?.kind !== 'floor') continue;
-    exec({ type: 'updateElements', ids: [id], patch: { boundary: e.boundary.map((q) => (q.y === 5.9 ? { ...q, y: 6.2 } : q)) } as never }, `apoio do passeio de acesso: ${id}`);
-  }
+  // lajes estruturais: divide cada laje pelas vigas do pavimento (painéis, faces de apoio e balanços reais)
+  const lajesEstruturais = Object.values(store.project.elements).filter((e) => e.kind === 'slab' && store.project.slabTypes[(e as { typeId: string }).typeId]?.estrutural === true);
+  for (const l of lajesEstruturais) exec({ type: 'splitSlabByBeams', id: l.id }, `dividir ${l.id}`);
 
   // marcas estruturais (P, V, S, B, E, LJ), na ordem de lançamento
   const marcas = atribuicoesDeMarcasTabelaFerros(store.project);
@@ -723,6 +719,12 @@ export function carregarVitrineBase(raiz = process.cwd()): Project {
   return migrateProject(JSON.parse(readFileSync(`${raiz}/modelos/casa-vitrine.hestia.json`, 'utf8')));
 }
 
+/** O mesmo arquivo a cada geração: os ids sorteados (folhas, vistas, peças novas) viram uma sequência fixa. */
+function fixarIds(): void {
+  let n = 0;
+  crypto.randomUUID = () => `${(++n * 0x9e3779b1 >>> 0).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`;
+}
+
 export function gravarProjeto(p: Project, saida: string): void {
   mkdirSync(dirname(saida), { recursive: true });
   writeFileSync(saida, serializeProject(p, 1));
@@ -731,6 +733,7 @@ export function gravarProjeto(p: Project, saida: string): void {
 const ehPrincipal = !process.env.VITEST;
 if (ehPrincipal) {
   const saida = process.argv.slice(2).filter((a) => a !== '--')[0] ?? `${process.cwd()}/modelos/casa-vitrine-estrutural.hestia.json`;
+  fixarIds();
   const r = gerarEstrutura(carregarVitrineBase());
   if (r.falhas.length > 0) throw new Error(`etapa gerarEstrutura falhou:\n  ${r.falhas.join('\n  ')}`);
   const pr = gerarPranchas(r.project);

@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import { bordasLivresDaForma } from './formasBordas.ts';
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
 import { classePisoAntiderrapanteDe, conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, isRamp, isRoom, isStair, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project, type Ramp, type Room, type Stair, type TamanhoPeca } from '@hestia/model';
@@ -583,6 +584,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     for (const o of partes) fills.push(...o.fills);
     for (const o of partes) strokes.push(...o.strokes);
     for (const o of partes) labels.push(...o.labels);
+    if (formas) strokes.push(...bordasLivresDaForma(p, input.levelId, input.planId, theme, paint.beam, hidden));
     if (modoArmaduras === 'sobrepor') {
       const a = armadurasDaPlanta();
       fills.push(...a.fills);

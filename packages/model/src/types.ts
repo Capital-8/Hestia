@@ -754,6 +754,8 @@ export interface ArmaduraApoioLaje {
   borda?: number;
   /** Viga de apoio; no apoio interno identifica o conjunto compartilhado pelos dois painéis. */
   vigaId?: Id;
+  /** Laje do outro lado do apoio (opcional): item específico do trecho entre este painel e `vizinhoId`. */
+  vizinhoId?: Id;
   bitolaMm: number;
   espacamentoCm: number;
   esquerdaM: number;
@@ -1357,6 +1359,8 @@ export interface ProjectSettings {
    * como `auto` enquadrando o modelo todo. Ausente = ligado; `false` desliga a criação e o acompanhamento.
    */
   autoElevations?: boolean;
+  /** Folha de lajes com cortes locais de balanço, rebaixo e espessura (ausente = só plantas). */
+  cortesDeLaje?: boolean;
   /** Tipos de abertura favoritos (ArchiCAD: Favorites), na ordem em que aparecem no seletor. Ausente = nenhum. */
   favoriteOpeningTypes?: Id[];
   /** Convenção da linha de abertura (ausente = vértice no lado do trinco, tracejada ao abrir para o observador). */

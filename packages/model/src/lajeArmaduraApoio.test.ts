@@ -86,14 +86,16 @@ describe('laje dividida: armadura sobre viga e do balanço', () => {
     const rDir = gerarArmaduraEstrutural(store.project, dir2);
     const deEsq = barrasSup(rEsq.barras, 10);
     const deDir = barrasSup(rDir.barras, 10);
-    expect(deEsq).toHaveLength(18);
+    expect(deEsq).toHaveLength(16);
+    // A distribuição vai de face a face das vigas paralelas (y = 0,1 a 3,9): nenhuma barra fica dentro delas.
+    for (const b of deEsq) for (const q of b.pontos) expect(q[1] > 0.1 && q[1] < 3.9).toBe(true);
     expect(deDir).toHaveLength(0);
     expect(deEsq.every((b) => Math.abs(b.comprimentoM - 1.25) < 1e-9)).toBe(true);
-    // A tabela do projeto conta uma vez só (18 barras de 1,25 m = 22,5 m).
+    // A tabela do projeto conta uma vez só (16 barras de 1,25 m = 20 m).
     const tabela = tabelaFerrosDoProjeto(store.project);
     const posicoes = tabela.grupos.flatMap((g) => g.posicoes).filter((p) => p.bitolaMm === 10 && Math.abs(p.comprimentoUnitarioM - 1.25) < 1e-9);
-    expect(posicoes.reduce((s, p) => s + p.quantidadeTotal, 0)).toBe(18);
-    expect(posicoes.reduce((s, p) => s + p.comprimentoTotalM, 0)).toBeCloseTo(22.5, 9);
+    expect(posicoes.reduce((s, p) => s + p.quantidadeTotal, 0)).toBe(16);
+    expect(posicoes.reduce((s, p) => s + p.comprimentoTotalM, 0)).toBeCloseTo(20, 9);
     expect(barrasDoElemento(store.project, dir2.id).filter((b) => b.face === 'superior' && b.bitolaMm === 10)).toHaveLength(0);
   });
 
@@ -193,13 +195,13 @@ describe('laje dividida: armadura sobre viga e do balanço', () => {
     const r = gerarArmaduraEstrutural(store.project, esq2);
     expect(r.avisos.some((a) => a.includes('rebaixo'))).toBe(true);
     const barras = barrasSup(r.barras, 10);
-    expect(barras).toHaveLength(36);
+    expect(barras).toHaveLength(32);
     const xsDe = (b: (typeof barras)[number]): number[] => b.pontos.map((q) => q[0]);
     const zsDe = (b: (typeof barras)[number]): number[] => b.pontos.map((q) => q[2]);
     const ladoEsq = barras.filter((b) => Math.max(...xsDe(b)) <= 4.5);
     const ladoDir = barras.filter((b) => Math.max(...xsDe(b)) > 4.5);
-    expect(ladoEsq).toHaveLength(18);
-    expect(ladoDir).toHaveLength(18);
+    expect(ladoEsq).toHaveLength(16);
+    expect(ladoDir).toHaveLength(16);
     for (const b of ladoEsq) {
       expect(b.comprimentoM).toBeCloseTo(0.925, 9);
       expect(Math.min(...xsDe(b))).toBeCloseTo(3.25, 6);

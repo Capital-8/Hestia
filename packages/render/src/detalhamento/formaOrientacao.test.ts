@@ -273,9 +273,10 @@ describe('orientação da forma: mesma posição do projeto', () => {
         }
       }
     }
-    // 349 posições próprias dos elementos + as duas esperas (N3) dos pilares P20 e P21 que nascem sobre viga
-    // + as três da viga de chegada da escada (V-B10).
-    expect(posicoes).toBe(354);
+    // 41 posições de laje com as lajes inteiras; 154 com as lajes divididas pelas vigas (uma delas: barras de L-SUP_5 que
+    // entram na viga e dobram, agora que a cota vale pelo topo do concreto). O resto (308) não muda.
+    // Somam-se as duas esperas (N3) dos pilares P20 e P21 que nascem sobre viga e as três da viga de chegada da escada (V-B10).
+    expect(posicoes).toBe(467);
     expect(problemas).toEqual([]);
   });
 });

@@ -83,76 +83,78 @@ describe('lajeArmaduraApoio: cache do índice por viga e desenho/tabela/3D após
     const id = esq.id;
     const dirId = dir.id;
 
-    // Conjunto único compartilhado: 18 barras de 1,25 m.
+    // Conjunto único compartilhado: 16 barras de 1,25 m.
     let e = estados(store.project, id);
-    expect(e.barrasEl10).toHaveLength(18);
-    expect(e.tresD10).toHaveLength(18);
-    expect(e.coleta2d10).toHaveLength(18);
-    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 1.25) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(18);
-    expect(e.textosPlanta.some((t) => /^18 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
+    expect(e.barrasEl10).toHaveLength(16);
+    expect(e.tresD10).toHaveLength(16);
+    expect(e.coleta2d10).toHaveLength(16);
+    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 1.25) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(16);
+    expect(e.textosPlanta.some((t) => /^16 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
 
-    // Mudar o vizinho para rebaixo: dois lados em faces opostas, 18 de 0,925 m + 18 de 0,675 m.
+    // Mudar o vizinho para rebaixo: dois lados em faces opostas, 16 de 0,925 m + 16 de 0,675 m.
     store.exec({ type: 'updateElements', ids: [dirId], patch: { heightOffset: -0.3 } });
     e = estados(store.project, id);
-    expect(e.barrasEl10).toHaveLength(36);
-    expect(e.tresD10).toHaveLength(36);
-    expect(e.coleta2d10).toHaveLength(36);
-    expect(e.barrasEl10.filter((b) => Math.abs(b.comprimentoM - 0.925) < 1e-9)).toHaveLength(18);
-    expect(e.barrasEl10.filter((b) => Math.abs(b.comprimentoM - 0.675) < 1e-9)).toHaveLength(18);
-    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.925) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(18);
-    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.675) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(18);
+    expect(e.barrasEl10).toHaveLength(32);
+    expect(e.tresD10).toHaveLength(32);
+    expect(e.coleta2d10).toHaveLength(32);
+    expect(e.barrasEl10.filter((b) => Math.abs(b.comprimentoM - 0.925) < 1e-9)).toHaveLength(16);
+    expect(e.barrasEl10.filter((b) => Math.abs(b.comprimentoM - 0.675) < 1e-9)).toHaveLength(16);
+    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.925) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(16);
+    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.675) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(16);
     expect(e.pos10.some((x) => Math.abs(x.comprimentoUnitarioM - 1.25) < 1e-9)).toBe(false);
     expect(e.textosPlanta.some((t) => t.includes('C=125'))).toBe(false);
-    expect(e.textosPlanta.some((t) => /ø10,0/.test(t) && t.includes('C=92'))).toBe(true);
+    // 925 mm arredonda para cima, como 675 mm (C=68).
+    expect(e.textosPlanta.some((t) => /^16 N\d+ ø10,0 c\/25 C=93$/.test(t))).toBe(true);
+    expect(e.textosPlanta.some((t) => /^16 N\d+ ø10,0 c\/25 C=68$/.test(t))).toBe(true);
 
-    // Apagar o vizinho: só o lado do dono (18 barras dobradas na viga, 0,925 m).
+    // Apagar o vizinho: só o lado do dono (16 barras dobradas na viga, 0,925 m).
     store.exec({ type: 'deleteElements', ids: [dirId] });
     e = estados(store.project, id);
-    expect(e.barrasEl10).toHaveLength(18);
-    expect(e.tresD10).toHaveLength(18);
-    expect(e.coleta2d10).toHaveLength(18);
+    expect(e.barrasEl10).toHaveLength(16);
+    expect(e.tresD10).toHaveLength(16);
+    expect(e.coleta2d10).toHaveLength(16);
     for (const b of [...e.barrasEl10, ...e.tresD10]) expect(b.comprimentoM).toBeCloseTo(0.925, 9);
-    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.925) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(18);
+    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.925) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(16);
     expect(e.textosPlanta.some((t) => t.includes('C=125'))).toBe(false);
 
     // Desfazer apagar e desfazer rebaixo: volta o conjunto único de 1,25 m nas três saídas.
     store.undo();
     e = estados(store.project, id);
-    expect(e.barrasEl10).toHaveLength(36);
-    expect(e.tresD10).toHaveLength(36);
-    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.925) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(18);
-    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.675) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(18);
+    expect(e.barrasEl10).toHaveLength(32);
+    expect(e.tresD10).toHaveLength(32);
+    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.925) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(16);
+    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 0.675) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(16);
     expect(e.textosPlanta.some((t) => t.includes('C=125'))).toBe(false);
 
     store.undo();
     e = estados(store.project, id);
-    expect(e.barrasEl10).toHaveLength(18);
-    expect(e.tresD10).toHaveLength(18);
-    expect(e.coleta2d10).toHaveLength(18);
+    expect(e.barrasEl10).toHaveLength(16);
+    expect(e.tresD10).toHaveLength(16);
+    expect(e.coleta2d10).toHaveLength(16);
     for (const b of [...e.barrasEl10, ...e.tresD10]) expect(b.comprimentoM).toBeCloseTo(1.25, 9);
-    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 1.25) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(18);
-    expect(e.textosPlanta.some((t) => /^18 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
-    expect(e.textosPlanta.some((t) => t.includes('C=92'))).toBe(false);
+    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 1.25) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(16);
+    expect(e.textosPlanta.some((t) => /^16 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
+    expect(e.textosPlanta.some((t) => t.includes('C=93'))).toBe(false);
 
     // Mover a viga: o painel lançado acompanha (acompanhamento das vigas) e a armadura vai junto nas três saídas.
     const maiorX = (barras: typeof e.barrasEl10): number => Math.max(...barras.flatMap((b) => b.pontos.map((q) => q[0])));
     const antes = maiorX(e.barrasEl10);
     store.exec({ type: 'transform', ids: ['meio'], transform: { kind: 'translate', d: { x: 0.5, y: 0 } } });
     e = estados(store.project, id);
-    expect(e.barrasEl10).toHaveLength(18);
-    expect(e.tresD10).toHaveLength(18);
-    expect(e.coleta2d10).toHaveLength(18);
+    expect(e.barrasEl10).toHaveLength(16);
+    expect(e.tresD10).toHaveLength(16);
+    expect(e.coleta2d10).toHaveLength(16);
     expect(maiorX(e.barrasEl10)).toBeCloseTo(antes + 0.5, 6);
-    expect(e.textosPlanta.some((t) => /^18 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
+    expect(e.textosPlanta.some((t) => /^16 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
 
     // Desfazer voltar o conjunto único.
     store.undo();
     e = estados(store.project, id);
-    expect(e.barrasEl10).toHaveLength(18);
-    expect(e.tresD10).toHaveLength(18);
-    expect(e.coleta2d10).toHaveLength(18);
+    expect(e.barrasEl10).toHaveLength(16);
+    expect(e.tresD10).toHaveLength(16);
+    expect(e.coleta2d10).toHaveLength(16);
     for (const b of [...e.barrasEl10, ...e.tresD10]) expect(b.comprimentoM).toBeCloseTo(1.25, 9);
-    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 1.25) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(18);
-    expect(e.textosPlanta.some((t) => /^18 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
+    expect(e.pos10.filter((x) => Math.abs(x.comprimentoUnitarioM - 1.25) < 1e-9).reduce((s, x) => s + x.quantidadeTotal, 0)).toBe(16);
+    expect(e.textosPlanta.some((t) => /^16 N\d+ ø10,0 c\/25 C=125$/.test(t))).toBe(true);
   });
 });

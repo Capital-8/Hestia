@@ -15,6 +15,14 @@ import type { DesenhoDetalhe } from './tipos.ts';
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Dados da tabela de ferros de um elemento, tirados da tabela de ferros do app (posições, volume e fôrma já calculados). */
+export interface SecaoTabelaFerros {
+  titulo: string;
+  posicoes: PosicaoBarra[];
+  barras?: ReadonlyMap<string, ArmaduraBarra>;
+  negativas?: ReadonlySet<string>;
+  bloco?: boolean;
+}
+
 export interface DadosTabelaElemento {
   marca: string;
   pecas: number;
@@ -29,12 +37,19 @@ export interface DadosTabelaElemento {
   bloco?: boolean;
   /** Título do quadro quando ele é de uma parte do elemento (a gaiola das estacas). */
   subtitulo?: string;
+  /** Tabela do pavimento: uma seção por pano, todas somadas nos totais por bitola. */
+  secoes?: readonly SecaoTabelaFerros[];
 }
 
 /** Cor (papel de traço) da posição na tabela: a mesma dos desenhos do elemento. */
 function papelNaTabela(d: DadosTabelaElemento, q: PosicaoBarra, barra: ArmaduraBarra | undefined): PapelTraco {
   if (d.bloco && q.papel === 'malha') return 'barra-tirante';
   return papelDaPosicao(q, barra, d.negativas?.has(q.chave));
+}
+
+function papelNaSecao(s: SecaoTabelaFerros, q: PosicaoBarra, barra: ArmaduraBarra | undefined): PapelTraco {
+  if (s.bloco && q.papel === 'malha') return 'barra-tirante';
+  return papelDaPosicao(q, barra, s.negativas?.has(q.chave));
 }
 
 /**
@@ -189,40 +204,58 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
   ];
   const marcaTxt = d.pecas > 1 ? `${d.marca} x ${d.pecas} ${t(lang, 'rn_rebar_pieces')}` : d.marca;
   const corpo: LinhaGrade[] = [{ celulas: [{ texto: d.subtitulo ? `${marcaTxt} — ${d.subtitulo}` : marcaTxt, col: 0, span: larguras.length, alinhar: 'esq' }] }];
-  for (const tb of totaisPorBitola(d.posicoes)) {
-    const dela = d.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
-    for (const q of dela) {
-      const barra = d.barras?.get(q.chave);
-      const forma: FormaTrechos | null = barra ? formaDaBarraDaPosicao(barra, q, lang) : null;
-      corpo.push({
-        alturaMm: alturaDaForma(forma),
-        celulas: [
-          { texto: classe(q), col: 0, alinhar: 'dir' },
-          {
-            texto: q.posicao,
-            col: 1,
-            alinhar: 'dir',
-            // Amostra da cor da família (pilar, arranque, estribo...) junto da posição, como nos desenhos.
-            desenho: (pp, caixa) => {
-              const papel = papelNaTabela(d, q, barra);
-              const ym = (caixa.y0 + caixa.y1) / 2;
-              const f = E.texto.corpoMm;
-              const texto = caixa.x1 - 2 - larguraTextoMm(q.posicao, f);
-              // A amostra encolhe para não encostar nas posições de três caracteres ("N10").
-              const fim = Math.min(caixa.x0 + 3.6, texto - 1);
-              pp.seg(papel, { x: pp.m(Math.max(caixa.x0 + 0.6, fim - 2.4)), y: -pp.m(ym) }, { x: pp.m(fim), y: -pp.m(ym) }, { mm: 0.9 });
-              pp.texto({ x: pp.m(texto), y: -pp.m(ym + f * 0.35) }, q.posicao, { fontMm: f });
-            },
+  const linhaPosicao = (q: PosicaoBarra, barra: ArmaduraBarra | undefined, papel: PapelTraco): LinhaGrade => {
+    const forma: FormaTrechos | null = barra ? formaDaBarraDaPosicao(barra, q, lang) : null;
+    return {
+      alturaMm: alturaDaForma(forma),
+      celulas: [
+        { texto: classe(q), col: 0, alinhar: 'dir' },
+        {
+          texto: q.posicao,
+          col: 1,
+          alinhar: 'dir',
+          // Amostra da cor da família (pilar, arranque, estribo...) junto da posição, como nos desenhos.
+          desenho: (pp, caixa) => {
+            const ym = (caixa.y0 + caixa.y1) / 2;
+            const f = E.texto.corpoMm;
+            const texto = caixa.x1 - 2 - larguraTextoMm(q.posicao, f);
+            // A amostra encolhe para não encostar nas posições de três caracteres ("N10").
+            const fim = Math.min(caixa.x0 + 3.6, texto - 1);
+            pp.seg(papel, { x: pp.m(Math.max(caixa.x0 + 0.6, fim - 2.4)), y: -pp.m(ym) }, { x: pp.m(fim), y: -pp.m(ym) }, { mm: 0.9 });
+            pp.texto({ x: pp.m(texto), y: -pp.m(ym + f * 0.35) }, q.posicao, { fontMm: f });
           },
-          { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
-          { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
-          { texto: q.variaveis ? 'VAR' : String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
-          { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
-          { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
-          { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papelNaTabela(d, q, barra), lang) },
-        ],
-      });
+        },
+        { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
+        { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
+        { texto: q.faixaCm ? `${q.faixaCm[0]}-${q.faixaCm[1]}` : q.variaveis ? 'VAR' : String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
+        { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
+        { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
+        { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papel, lang) },
+      ],
+    };
+  };
+  if (d.secoes && d.secoes.length > 0) {
+    for (const sec of d.secoes) {
+      corpo.push({ alturaMm: 5, celulas: [{ texto: sec.titulo, col: 0, span: larguras.length, alinhar: 'esq' }] });
+      for (const tb of totaisPorBitola(sec.posicoes)) {
+        const dela = sec.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
+        for (const q of dela) {
+          const mapa = sec.barras ?? d.barras;
+          const barra = mapa?.get(q.chave);
+          corpo.push(linhaPosicao(q, barra, papelNaSecao(sec, q, barra)));
+        }
+      }
     }
+  } else {
+    for (const tb of totaisPorBitola(d.posicoes)) {
+      const dela = d.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
+      for (const q of dela) {
+        const barra = d.barras?.get(q.chave);
+        corpo.push(linhaPosicao(q, barra, papelNaTabela(d, q, barra)));
+      }
+    }
+  }
+  for (const tb of totaisPorBitola(d.posicoes)) {
     corpo.push({
       celulas: [
         { texto: `${tx(lang, 'total')} ${textoBitola(tb.bitolaMm, lang)}`, col: 0, span: 4, alinhar: 'dir' },

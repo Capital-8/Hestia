@@ -31,8 +31,10 @@ import { gerarArmaduraDaEscada } from './escadaArmadura.ts';
 import { escadaEmLequeOuCurva } from './escadaGeometria.ts';
 import { vizinhosDaEscada } from './escadaEncontros.ts';
 import { negativasComoRegras } from './vigaApoios.ts';
-import { dependenciasArmaduraApoioLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
+import { dependenciasArmaduraApoioLaje, faixaDasNegativasLaje, faixasDeDistribuicaoLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
+import { barraSoSobreViga, vaosComBeirada, vigasDeApoioDaLaje, LAJE_UTIL_MINIMA_M } from './lajeSobreViga.ts';
 import { faixaEstrutural } from './wallType.ts';
+import { BarrasLadoALado } from './lajeBarrasLadoALado.ts';
 import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
 import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo, type ZonasDeEmenda } from './emendaBarras.ts';
 import { dependenciaDasEmendas, zonasDeEmendaDaViga } from './vigaEmendas.ts';
@@ -1680,7 +1682,7 @@ function planejarCamadasParede(regras: ArmaduraDef[], thickness: number): Map<st
 }
 
 /** Planeja camadas de malha de laje/piso/sapata por face (inferior/superior). */
-function planejarCamadasSuperficie(regras: ArmaduraDef[], thickness: number): Map<string, CamadaInfo> {
+function planejarCamadasSuperficie(regras: ArmaduraDef[], thickness: number, faixaSuperior = 0): Map<string, CamadaInfo> {
   const map = new Map<string, CamadaInfo>();
   for (const face of ['inferior', 'superior'] as const) {
     const entries = regras
@@ -1692,7 +1694,7 @@ function planejarCamadasSuperficie(regras: ArmaduraDef[], thickness: number): Ma
       const kb = chaveCamada(b.regra, dirXOf(b.regra) ? 0 : 1);
       return ka - kb || a.i - b.i;
     });
-    let far = 0;
+    let far = face === 'superior' ? faixaSuperior : 0;
     let layer = 0;
     for (const { regra, i } of entries) {
       const cover = coverM(regra);
@@ -4391,36 +4393,6 @@ function surfaceFaces(face: ArmaduraFace | undefined): Array<'inferior' | 'super
   return ['inferior'];
 }
 
-interface VigaDaSuperficie {
-  viga: Beam;
-  tipo: BeamType;
-  poligono: Vec2[];
-}
-
-/** Vigas de apoio declaradas nos apoios da laje (as que podem cortar ou apoiar a malha). */
-function vigasDaSuperficie(project: Project, el: Slab | Floor): VigaDaSuperficie[] {
-  if (el.kind !== 'slab') return [];
-  const out: VigaDaSuperficie[] = [];
-  const vistas = new Set<string>();
-  for (const apoio of el.apoiosBorda ?? []) {
-    if (apoio.tipo === 'livre' || !apoio.vigaId || vistas.has(apoio.vigaId)) continue;
-    vistas.add(apoio.vigaId);
-    const viga = project.elements[apoio.vigaId];
-    if (!viga || !isBeam(viga) || viga.levelId !== el.levelId) continue;
-    const tipo = findBeamType(project, viga.typeId);
-    out.push({ viga, tipo, poligono: beamPolygon(viga, tipo) });
-  }
-  return out;
-}
-
-function segmentoDentroDeViga(vigas: readonly VigaDaSuperficie[], a: Vec2, b: Vec2): boolean {
-  const meio = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  for (const { poligono } of vigas) {
-    if (pointInRing(a, poligono) && pointInRing(b, poligono) && pointInRing(meio, poligono)) return true;
-  }
-  return false;
-}
-
 function generateSurface(
   project: Project,
   el: Slab | Floor,
@@ -4445,16 +4417,18 @@ function generateSurface(
     sink.avisos.push(`Elemento ${el.id}: contorno inválido para geração de armadura.`);
     return;
   }
-  const holes = (el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3).map((h) => h.map(local));
-  const vigas = vigasDaSuperficie(project, el);
+  const vigas = el.kind === 'slab' ? vigasDeApoioDaLaje(project, el) : [];
+  const holes = vaosComBeirada((el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3), vigas).map((h) => h.map(local));
   const topBase = levelElevation(project, el.levelId) + el.heightOffset - recuo;
   const slope = el.kind === 'slab' ? el.slope : null;
   const topZAt = (pt: Vec2): number => topBase + slabRiseAt(slope, mundo(pt));
   const box = boxOf(boundary);
-  const camadas = planejarCamadasSuperficie(regras, thickness);
+  const camadas = planejarCamadasSuperficie(regras, thickness, el.kind === 'slab' ? faixaDasNegativasLaje(project, el) : 0);
   const avisarMalha = (texto: string): void => {
     if (!sink.avisos.includes(texto)) sink.avisos.push(texto);
   };
+
+  const ladoALado = new BarrasLadoALado({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 });
 
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
@@ -4478,19 +4452,31 @@ function generateSurface(
           sink.avisos.push(`Elemento ${el.id}: contorno pequeno demais para malha Ø${regra.bitolaMm}mm com cobrimento; regra ignorada.`);
           continue;
         }
-        const [crossLo0, crossHi0] = dirX
-          ? faixaComMargem(box.minY, box.maxY, margin)
-          : faixaComMargem(box.minX, box.maxX, margin);
-        const [crossLo, crossHi] = faixaValidaMalha(boundary, holes, dirX ? 'x' : 'y', crossLo0, crossHi0, margin);
-        if (!(crossHi >= crossLo - 1e-9)) continue;
-        const stations = estacoesNaFaixa(crossLo, crossHi, regra, 20);
         const axis: 'x' | 'y' = dirX ? 'x' : 'y';
+        const faixasBrutas = faixasDeDistribuicaoLaje(
+          project,
+          el as Slab,
+          dirX ? { x: 0, y: box.minY } : { x: box.minX, y: 0 },
+          dirX ? { x: 0, y: 1 } : { x: 1, y: 0 },
+          dirX ? box.maxY - box.minY : box.maxX - box.minX,
+          dirX ? { x: 1, y: 0 } : { x: 0, y: 1 },
+          margin,
+        );
+        const stations: number[] = [];
+        for (const [lo, hi] of faixasBrutas) {
+          const base = dirX ? box.minY : box.minX;
+          const [crossLo, crossHi] = faixaValidaMalha(boundary, holes, axis, base + lo, base + hi, margin);
+          if (crossHi >= crossLo - 1e-9) stations.push(...estacoesNaFaixa(crossLo, crossHi, regra, 20));
+        }
+        if (stations.length === 0) continue;
         for (const station of stations) {
           const segments = clipLineMesh(boundary, holes, axis, station, margin);
           for (const [a0, b0] of segments) {
             const pA: Vec2 = dirX ? { x: a0, y: station } : { x: station, y: a0 };
             const pB: Vec2 = dirX ? { x: b0, y: station } : { x: station, y: b0 };
-            if (segmentoDentroDeViga(vigas, mundo(pA), mundo(pB))) continue;
+            // Quina aguda da laje: trecho menor que o útil não é barra (não se corta nem se monta).
+            if (el.kind === 'slab' && b0 - a0 < LAJE_UTIL_MINIMA_M) continue;
+            if (el.kind === 'slab' && barraSoSobreViga(el, vigas, mundo(pA), mundo(pB))) continue;
             const zA = face === 'inferior' ? topZAt(pA) - thickness + info.centerDepth : topZAt(pA) - info.centerDepth;
             const zB = face === 'inferior' ? topZAt(pB) - thickness + info.centerDepth : topZAt(pB) - info.centerDepth;
             const limitesZ = (pt: Vec2): [number, number] => {
@@ -4510,6 +4496,7 @@ function generateSurface(
                 : topo - thickness + cover + rad;
             };
             const res = barraMalhaHorizontalComGanchos(pA, pB, zA, zB, face, regra, limitesZ, avisarMalha, el.id, alvoOpostoZ);
+            if (face === 'superior') ladoALado.registrar(res.pontos, rad);
             if (!pushBar(sink, regra, regra.papel, face, noMundo(res.pontos), { camada: info.camada, ganchos: res.ganchos })) return;
           }
         }
@@ -4541,7 +4528,9 @@ function generateSurface(
   }
   if (el.kind === 'slab') {
     for (const extra of gerarBarrasDeApoioLaje(project, el, sink.avisos)) {
-      if (!pushBar(sink, extra.regra, 'malha', extra.face, extra.pontos, extra.camada !== undefined ? { camada: extra.camada } : {})) return;
+      const noQuadro = extra.pontos.map(([x, y, z]): P3 => { const q = local({ x, y }); return [q.x, q.y, z]; });
+      const pontos = extra.face === 'superior' ? noMundo(ladoALado.acomodar(noQuadro, extra.regra.bitolaMm / 2000)) : extra.pontos;
+      if (!pushBar(sink, extra.regra, 'malha', extra.face, pontos, extra.camada !== undefined ? { camada: extra.camada } : {})) return;
     }
   }
 }

@@ -212,6 +212,14 @@ export function apoiosNoCorte(c: ContextoLaje, plano: PlanoCorte): ApoioCorte[] 
     if (!e) continue;
     if (isBeam(e)) {
       if (e.levelId !== c.slab.levelId) continue;
+      const dx = e.b.x - e.a.x;
+      const dy = e.b.y - e.a.y;
+      const comp = Math.hypot(dx, dy);
+      if (comp > 1e-9) {
+        // Viga paralela ao corte não é cortada pelo plano: não vira bloco de concreto cortado.
+        const along = eixo === 'u' ? Math.abs(dx) / comp : Math.abs(dy) / comp;
+        if (along > 0.985) continue;
+      }
       const tipo = findBeamType(c.project, e.typeId);
       const poly = beamPolygon(e, tipo).map((q) => c.local(q));
       const iv = intervaloPoligonoNaLinha(poly, eixo, posicao);
@@ -391,7 +399,7 @@ export function pontoDoCorte(p: Pincel, centro: Vec2, raio: number, cor: string)
 
 /** `N3 ø8 c/15`: a chamada da posição sem a quantidade e sem o comprimento. */
 export function chamadaNoCorte(posicao: Parameters<typeof chamadaDaPosicao>[0], lang: Parameters<typeof chamadaDaPosicao>[1]): string {
-  return chamadaDaPosicao(posicao, lang, posicao.quantidade).replace(/^\S+ /, '').replace(/ (C=\d+|VAR)$/, '');
+  return chamadaDaPosicao(posicao, lang, posicao.quantidade).replace(/^\S+ /, '').replace(/ (C=\d+(-\d+)?|VAR)$/, '');
 }
 
 export function cruzaSegmentos(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {

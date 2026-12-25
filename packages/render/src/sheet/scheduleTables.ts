@@ -11,7 +11,7 @@ import {
   buildStairSchedule,
   buildWallSchedule,
 } from '@hestia/engine';
-import { elementosDoDetalheArmadura, formatQuantity, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, unitsOf, type ArmaduraDetailKind, type Id, type Project, type Quantity, type SheetTableBlock, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { barrasDoElemento, elementosDoDetalheArmadura, formatQuantity, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, unitsOf, type ArmaduraDetailKind, type Id, type Project, type Quantity, type SheetTableBlock, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { t, type Lang } from '../i18n.ts';
 import { tx } from '../detalhamento/textos.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from '../detalhamento/estilo.ts';
@@ -395,7 +395,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
 
 /** Resumo de um grupo de peças diz de quem é a soma: "Resumo de aço - Vigas, Térreo (soma de 14 peças)". */
 function tituloComEscopo(p: Project, view: ScheduleView, titulo: string, lang: Lang): string {
-  const pecas = (view.elementoIds ?? []).flatMap((id) => (p.elements[id] ? [p.elements[id]!] : []));
+  // Só conta quem tem aço: o contrapiso de um pavimento não é peça da soma.
+  const pecas = (view.elementoIds ?? []).flatMap((id) => { const e = p.elements[id]; return e && barrasDoElemento(p, id).length > 0 ? [e] : []; });
   if (pecas.length === 0) return titulo;
   const grupos = new Set(pecas.map((e) => (e.kind === 'column' ? 'grupoPilares' : e.kind === 'beam' ? 'grupoVigas' : e.kind === 'slab' || e.kind === 'floor' ? 'grupoLajes' : e.kind === 'stair' ? 'grupoEscadas' : e.kind === 'ramp' ? 'grupoRampas' : 'grupoFundacao')));
   const niveis = new Set(pecas.map((e) => ('levelId' in e ? e.levelId : undefined)));

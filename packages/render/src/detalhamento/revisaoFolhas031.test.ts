@@ -46,7 +46,8 @@ describe('revisão das folhas: textos livres do desenho', () => {
   it('na planta de armação das lajes, nenhum rótulo de barra vai parar sobre a cota total', () => {
     let conferidas = 0;
     for (const nivel of E.project.levels) {
-      for (const des of detalharArmacaoDoNivel(E.project, nivel.id).desenhos) {
+      // Só as plantas têm contorno e cota total; as formas dobradas do pavimento são outros desenhos.
+      for (const des of detalharArmacaoDoNivel(E.project, nivel.id).desenhos.filter((x) => /^nivel-(positiva|negativa)/.test(x.id))) {
         const contorno = des.lista.strokes.filter((s) => s.role === 'contorno-concreto').flatMap((s) => s.pts);
         const oeste = Math.min(...contorno.map((q) => q.x));
         for (const l of des.lista.labels.filter((x) => /^\d+ N\d+ /.test(x.text))) {
