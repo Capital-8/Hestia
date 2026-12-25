@@ -225,13 +225,19 @@ export class MotorPartesVista3d {
     return id;
   }
 
-  atualizarProjeto(p: Project, resolvidos?: ReadonlyMap<Id, ResolvedLevel>): boolean {
+  atualizarProjeto(
+    p: Project,
+    resolvidos?: ReadonlyMap<Id, ResolvedLevel>,
+    caixasExternas?: Float32Array | null,
+  ): boolean {
     if (!vista3dPartesWasmDisponivel()) return false;
     if (this.handle === 0) {
       this.handle = criarCenaPartesVista3dWasm();
       if (this.handle === 0) return false;
     }
-    const caixas = caixasAlteradasVista3d(this.projetoAnterior, p);
+    const caixas = caixasExternas === null
+      ? undefined
+      : (caixasExternas ?? caixasAlteradasVista3d(this.projetoAnterior, p));
     const conj = this.construtor.atualizar(p, false, resolvidos);
     for (const chaveRem of conj.removidas) {
       const id = this.idsPorChave.get(chaveRem);

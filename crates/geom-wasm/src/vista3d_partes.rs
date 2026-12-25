@@ -56,39 +56,22 @@ pub(crate) struct PrevParte {
 }
 
 pub struct ParteCena {
-    pub bvh: TriBvh,
-    pub edges: Vec<f32>,
+    pub bvh: TriBvh, pub edges: Vec<f32>,
     /// `1` se esta aresta e unica entre as partes (ordenada por `parte_id`); `0` se duplicada.
-    pub edge_ativa: Vec<u8>,
-    pub box_3d: [f32; 6],
-    pub dirty: bool,
-    pub last_params: Option<ParamsVista3d>,
+    pub edge_ativa: Vec<u8>, pub box_3d: [f32; 6], pub dirty: bool, pub last_params: Option<ParamsVista3d>,
     /// Segmentos planos `[x0, y0, x1, y1, ...]` por aresta (sem compactar).
     pub cached_segs: Vec<f32>,
     /// Indice inicial/final em `cached_segs` (em numero de `f32`) para cada aresta `s`.
     pub edge_offsets: Vec<u32>,
     /// `[min_x, min_y, max_x, max_y, d_max]` em mm de papel; `d_max = -1` se descartada antes.
     pub edge_boxes_2d: Vec<f32>,
-    /// Buffers movidos da versao anterior (zero alocacao por aresta) para reaproveitamento intra-parte.
     pub(crate) prev_data: Option<PrevParte>,
 }
 
-pub struct CenaPartesVista3d {
-    pub partes: HashMap<u32, ParteCena>,
-    pub ordem: Vec<u32>,
-    pub dedup_dirty: bool,
-    pub last_stats: [u32; 4],
-}
+pub struct CenaPartesVista3d { pub partes: HashMap<u32, ParteCena>, pub ordem: Vec<u32>, pub dedup_dirty: bool, pub last_stats: [u32; 4] }
 
 impl Default for CenaPartesVista3d {
-    fn default() -> Self {
-        Self {
-            partes: HashMap::new(),
-            ordem: Vec::new(),
-            dedup_dirty: false,
-            last_stats: [0; 4],
-        }
-    }
+    fn default() -> Self { Self { partes: HashMap::new(), ordem: Vec::new(), dedup_dirty: false, last_stats: [0; 4] } }
 }
 
 thread_local! {
@@ -165,24 +148,44 @@ impl CenaPartesVista3d {
     }
 
     fn garantir_dedup_cruzada(&mut self) {
-        if !self.dedup_dirty {
-            return;
-        }
-        let total: usize = self.partes.values().map(|p| p.edges.len() / 6).sum();
-        let mut vistas: HashSet<ChaveAresta> = HashSet::with_capacity(total.max(16));
-        for &pid in &self.ordem {
-            if let Some(p) = self.partes.get_mut(&pid) {
-                let n = p.edges.len() / 6;
-                p.edge_ativa.resize(n, 1);
+        if !self.dedup_dirty { return; }
+        let caixas: Vec<(u32, [f32; 6])> = self.ordem.iter()
+            .filter_map(|&pid| self.partes.get(&pid).map(|p| (pid, p.box_3d)))
+            .collect();
+        let eps = 1e-3f32;
+        let overlap = |a: &[f32; 6], b: &[f32; 6]| -> bool {
+            a[3] + eps >= b[0] && a[0] - eps <= b[3]
+                && a[4] + eps >= b[1] && a[1] - eps <= b[4]
+                && a[5] + eps >= b[2] && a[2] - eps <= b[5]
+        };
+        let mut vistas: HashSet<ChaveAresta> = HashSet::new();
+        for &(pid, b_self) in &caixas {
+            let outros: Vec<[f32; 6]> = caixas.iter()
+                .filter(|&&(oid, ob)| oid != pid && overlap(&b_self, &ob))
+                .map(|&(_, ob)| ob)
+                .collect();
+            let Some(p) = self.partes.get_mut(&pid) else { continue; };
+            let n = p.edges.len() / 6;
+            p.edge_ativa.resize(n, 1);
+            if outros.is_empty() {
                 for s in 0..n {
-                    let o = s * 6;
-                    let k = chave_canonica(&p.edges[o..o + 6]);
-                    let nova = vistas.insert(k);
-                    let ativa = if nova { 1 } else { 0 };
-                    if p.edge_ativa[s] != ativa {
-                        p.edge_ativa[s] = ativa;
-                        p.dirty = true;
-                    }
+                    if p.edge_ativa[s] != 1 { p.edge_ativa[s] = 1; p.dirty = true; }
+                }
+                continue;
+            }
+            for s in 0..n {
+                let o = s * 6;
+                let (x0, y0, z0) = (p.edges[o], p.edges[o + 1], p.edges[o + 2]);
+                let (x1, y1, z1) = (p.edges[o + 3], p.edges[o + 4], p.edges[o + 5]);
+                let eb = [x0.min(x1), y0.min(y1), z0.min(z1), x0.max(x1), y0.max(y1), z0.max(z1)];
+                let ativa = if outros.iter().any(|ob| overlap(&eb, ob)) {
+                    if vistas.insert(chave_canonica(&p.edges[o..o + 6])) { 1 } else { 0 }
+                } else {
+                    1
+                };
+                if p.edge_ativa[s] != ativa {
+                    p.edge_ativa[s] = ativa;
+                    p.dirty = true;
                 }
             }
         }
@@ -322,49 +325,28 @@ pub fn linhas_ocultas_partes(
 
 #[no_mangle]
 pub extern "C" fn vista3d_partes_criar() -> u32 {
-    let handle = PROX_HANDLE_PARTES.with(|h| {
-        let mut g = h.borrow_mut();
-        let a = *g;
-        *g = a.wrapping_add(1).max(1);
-        a
-    });
+    let handle = PROX_HANDLE_PARTES.with(|h| { let mut g = h.borrow_mut(); let a = *g; *g = a.wrapping_add(1).max(1); a });
     CENAS_PARTES.with(|m| { m.borrow_mut().insert(handle, CenaPartesVista3d::default()); });
     handle
 }
 
 #[no_mangle]
-pub extern "C" fn vista3d_partes_destruir(handle: u32) {
-    CENAS_PARTES.with(|m| { m.borrow_mut().remove(&handle); });
-}
+pub extern "C" fn vista3d_partes_destruir(handle: u32) { CENAS_PARTES.with(|m| { m.borrow_mut().remove(&handle); }); }
 
 #[no_mangle]
 pub extern "C" fn vista3d_partes_definir(
-    handle: u32,
-    parte_id: u32,
-    pos_ptr: *const f32, pos_len: usize,
-    idx_ptr: *const u32, idx_len: usize,
-    edges_ptr: *const f32, edges_len: usize,
+    handle: u32, parte_id: u32, pos_ptr: *const f32, pos_len: usize,
+    idx_ptr: *const u32, idx_len: usize, edges_ptr: *const f32, edges_len: usize,
 ) -> u32 {
     let pos = if pos_ptr.is_null() || pos_len == 0 { Vec::new() } else { unsafe { std::slice::from_raw_parts(pos_ptr, pos_len) }.to_vec() };
     let idx = if idx_ptr.is_null() || idx_len == 0 { Vec::new() } else { unsafe { std::slice::from_raw_parts(idx_ptr, idx_len) }.to_vec() };
     let edges = if edges_ptr.is_null() || edges_len == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(edges_ptr, edges_len) } };
-    CENAS_PARTES.with(|m| {
-        if let Some(c) = m.borrow_mut().get_mut(&handle) {
-            c.definir_parte(parte_id, pos, idx, edges);
-            1
-        } else {
-            0
-        }
-    })
+    CENAS_PARTES.with(|m| m.borrow_mut().get_mut(&handle).map_or(0, |c| { c.definir_parte(parte_id, pos, idx, edges); 1 }))
 }
 
 #[no_mangle]
 pub extern "C" fn vista3d_partes_remover(handle: u32, parte_id: u32) {
-    CENAS_PARTES.with(|m| {
-        if let Some(c) = m.borrow_mut().get_mut(&handle) {
-            c.remover_parte(parte_id);
-        }
-    });
+    CENAS_PARTES.with(|m| { if let Some(c) = m.borrow_mut().get_mut(&handle) { c.remover_parte(parte_id); } });
 }
 
 #[no_mangle]

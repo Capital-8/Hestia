@@ -309,4 +309,38 @@ describe('fluidez e segurança da vista 3D na prancha', () => {
     expect(res.resolverVista3d?.(VP)).toBeNull();
     expect(res.pendente).toBe(true);
   });
+
+  it('envia caixasAlteradas e apenas ResolvedLevel alterado apos edicao no worker quente', () => {
+    const pBase = projetoSimples(0);
+    const p1Dois: Project = { ...pBase, levels: [...pBase.levels, { ...pBase.levels[0]!, id: 'lv_1', elevation: 3 }] };
+    const st = new ProjectStore(p1Dois);
+    st.exec({ type: 'transform', ids: ['w1'], transform: { kind: 'translate', d: { x: 0.25, y: 0 } } });
+    const p2Dois = st.project;
+    const rn0 = { levelId: 'lv_0' } as never;
+    const rn0Novo = { levelId: 'lv_0', mudou: true } as never;
+    const rn1 = { levelId: 'lv_1' } as never;
+    let atual: Record<string, unknown> = { lv_0: rn0, lv_1: rn1 };
+    const obter = (id: string) => (atual[id] as never) ?? null;
+
+    harness.begin();
+    executarVista3dAsync(p1Dois, 1, [VP], obter);
+    harness.end();
+    const w = WorkerFalso.ultimo!;
+    expect(w.mensagens.length).toBe(1);
+    const ped1 = w.mensagens[0]!;
+    expect(ped1.resetResolvidos).toBe(true);
+    expect(Object.keys((ped1.resolvedPorNivel as Record<string, unknown>) ?? {})).toEqual(['lv_0', 'lv_1']);
+
+    // Responde o 1º pedido e edita w1 (apenas lv_0 muda).
+    atual = { lv_0: rn0Novo, lv_1: rn1 };
+    harness.begin();
+    executarVista3dAsync(p2Dois, 2, [VP], obter);
+    harness.end();
+    expect(w.mensagens.length).toBe(2);
+    const ped2 = w.mensagens[1]!;
+    expect(ped2.resetResolvidos).toBeUndefined();
+    expect(ped2.caixasAlteradas).toBeInstanceOf(Float32Array);
+    expect((ped2.caixasAlteradas as Float32Array).length).toBe(6);
+    expect(Object.keys((ped2.resolvedPorNivel as Record<string, unknown>) ?? {})).toEqual(['lv_0']);
+  });
 });

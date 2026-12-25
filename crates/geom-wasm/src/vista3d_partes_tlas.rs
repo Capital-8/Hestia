@@ -86,12 +86,46 @@ fn raycast_any_hit_partes(
         if zz { 0.0 } else { 1.0 / dz },
     );
     let mut stack = [0i32; 64];
+    let mut hits = [(0.0f64, 0usize); 32];
+    let mut n_hits = 0usize;
+    let mut overflow = false;
     for (pi, p) in partes.iter().enumerate() {
         let bvh = &p.bvh;
         if bvh.left.is_empty() {
             continue;
         }
-        if hit_box_inv(&bvh.bounds, 0, ox, oy, oz, ix, iy, iz, zx, zy, zz, max_dist).is_infinite() {
+        let d = hit_box_inv(&bvh.bounds, 0, ox, oy, oz, ix, iy, iz, zx, zy, zz, max_dist);
+        if d.is_infinite() {
+            continue;
+        }
+        if n_hits < 32 {
+            hits[n_hits] = (d, pi);
+            n_hits += 1;
+        } else {
+            overflow = true;
+            break;
+        }
+    }
+    if overflow {
+        n_hits = partes.len();
+    } else if n_hits > 1 {
+        for i in 1..n_hits {
+            let cur = hits[i];
+            let mut j = i;
+            while j > 0 && hits[j - 1].0 > cur.0 {
+                hits[j] = hits[j - 1];
+                j -= 1;
+            }
+            hits[j] = cur;
+        }
+    }
+    for hi in 0..n_hits {
+        let pi = if overflow { hi } else { hits[hi].1 };
+        let bvh = &partes[pi].bvh;
+        if bvh.left.is_empty() {
+            continue;
+        }
+        if overflow && hit_box_inv(&bvh.bounds, 0, ox, oy, oz, ix, iy, iz, zx, zy, zz, max_dist).is_infinite() {
             continue;
         }
         let mut sp = 1usize;
