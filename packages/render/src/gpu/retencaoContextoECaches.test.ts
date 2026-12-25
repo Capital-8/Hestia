@@ -17,6 +17,12 @@ import {
   obterPartesVista3dCache,
   TETO_PARTES_BYTES,
 } from '../sheet/vista3dCache.ts';
+import { Materiais3D } from '../model3d/materiais3d.ts';
+import { descartarTexturasMobiliario, obterTexturasAcabamento } from '../model3d/texturasMobiliario.ts';
+import { SectionFrame } from '../section/frame.ts';
+import { LIGHT } from '../plan/types.ts';
+import { view3dOf } from '@hestia/model';
+import type { SectionResult } from '@hestia/engine';
 
 function criarRendererFalso() {
   const listeners = new Map<string, Set<EventListener>>();
@@ -137,5 +143,44 @@ describe('retencao de contexto WebGL e limites por bytes nos caches', () => {
     expect(bytesCacheSecoesIncrementais()).toBeGreaterThan(0);
     limparSecoesIncrementais();
     expect(bytesCacheSecoesIncrementais()).toBe(0);
+  });
+
+  it('Materiais3D clona texturas globais e nao retem listener dispose no singleton apos dispose()', () => {
+    descartarTexturasMobiliario();
+    const globalTex = obterTexturasAcabamento('comp_carvalho')!;
+    const mats = new Materiais3D();
+    mats.marco = { view: { ...view3dOf({}), style: 'shaded' }, dark: false };
+    const mat = mats.face({
+      id: 'comp_carvalho',
+      name: 'Carvalho',
+      color: '#a07040',
+      opacity: 1,
+      gloss: 0.2,
+      category: 'wood',
+      hatch: 'none',
+    } as never, 'generic') as THREE.MeshLambertMaterial;
+    expect(mat.map).toBeDefined();
+    expect(mat.map).not.toBe(globalTex.map);
+    const onDispose = vi.fn();
+    mat.map!.addEventListener('dispose', onDispose);
+    mats.dispose();
+    expect(onDispose).toHaveBeenCalledTimes(1);
+    const listenersGlobal = (globalTex.map as unknown as { _listeners?: { dispose?: unknown[] } })._listeners?.dispose?.length ?? 0;
+    expect(listenersGlobal).toBe(0);
+    descartarTexturasMobiliario();
+  });
+
+  it('SectionFrame descarta versoes obsoletas do mesmo sectionId quando o Project muda', () => {
+    const sf = new SectionFrame();
+    const p1 = createEmptyProject('pt');
+    const p2 = { ...p1, elements: { ...p1.elements } };
+    const sec1 = { cut: [], beyond: [], openings: [], membranes: [], silhouette: [], levels: [], zMin: 0, zMax: 3, length: 5 } as unknown as SectionResult;
+    const sec2 = { cut: [], beyond: [], openings: [], membranes: [], silhouette: [], levels: [], zMin: 0, zMax: 3, length: 5 } as unknown as SectionResult;
+    const vp = { cx: 0, cy: 0, zoom: 10, width: 800, height: 600 };
+    sf.drawList({ project: p1, version: 1, sectionId: 'sec_0', section: sec1, theme: LIGHT, dark: false, showGrid: false }, vp, true);
+    sf.drawList({ project: p2, version: 2, sectionId: 'sec_0', section: sec2, theme: LIGHT, dark: false, showGrid: false }, vp, true);
+    const cache = (sf as unknown as { cache: Map<string, unknown> }).cache;
+    expect(cache.size).toBe(1);
+    sf.reset();
   });
 });

@@ -213,8 +213,10 @@ export class Editor {
     semear: (id, valor) => this.fluxo.resolucao.semear(id, valor),
   };
   /** Corte por vista: o último resultado válido (pode ser de um projeto anterior, ver `sectionOf`) e o projeto para o qual há pedido em andamento. */
-  private static readonly TETO_SECTION_CACHE = 16;
-  private sectionCache = new Map<Id, { project: Project; value: SectionResult; geracao: number }>();
+  private static readonly TETO_SECTION_CACHE = 6;
+  private static readonly TETO_SECTION_CACHE_BYTES = 24 * 1024 * 1024;
+  private sectionCache = new Map<Id, { project: Project; value: SectionResult; geracao: number; bytes: number }>();
+  private sectionCacheBytes = 0;
   private sectionPending = new Map<Id, { project: Project; geracao: number }>();
   /** Geração do kernel: muda quando o wasm fica pronto; cortes pedidos antes não entram no cache. */
   private kernelGeracao = 0;
@@ -675,11 +677,20 @@ export class Editor {
           return;
         }
         vperf?.mark('cache');
-        this.sectionCache.delete(id);
-        this.sectionCache.set(id, { project, value: value as SectionResult, geracao });
-        while (this.sectionCache.size > Editor.TETO_SECTION_CACHE) {
+        const prevSec = this.sectionCache.get(id);
+        if (prevSec) {
+          this.sectionCacheBytes -= prevSec.bytes;
+          this.sectionCache.delete(id);
+        }
+        const sr = value as SectionResult;
+        const secBytes = (sr.cut?.length ?? 0) * 128 + (sr.beyond?.length ?? 0) * 128 + (sr.openings?.length ?? 0) * 256 + (sr.silhouette?.length ?? 0) * 64;
+        this.sectionCache.set(id, { project, value: sr, geracao, bytes: secBytes });
+        this.sectionCacheBytes += secBytes;
+        while (this.sectionCache.size > Editor.TETO_SECTION_CACHE || (this.sectionCache.size > 1 && this.sectionCacheBytes > Editor.TETO_SECTION_CACHE_BYTES)) {
           const oldest = this.sectionCache.keys().next().value;
           if (oldest === undefined) break;
+          const rem = this.sectionCache.get(oldest);
+          if (rem) this.sectionCacheBytes -= rem.bytes;
           this.sectionCache.delete(oldest);
         }
         if (this.sectionToFrame.delete(id)) {
@@ -1831,7 +1842,7 @@ export class Editor {
     if (restaurado) agendarGravacao(this.portasAbertura, p, restaurado);
     else void abrirComCache(this.portasAbertura, p);
     this.viewports.clear();
-    this.sectionCache.clear(); this.sectionPending.clear(); this.sectionToFrame.clear(); this.sectionClient?.cancelarTodos();
+    this.sectionCache.clear(); this.sectionCacheBytes = 0; this.sectionPending.clear(); this.sectionToFrame.clear(); this.sectionClient?.cancelarTodos();
     encerrarSheetPartsWorker();
     encerrarVista3dWorker();
     limparCacheVista3dWorker();
