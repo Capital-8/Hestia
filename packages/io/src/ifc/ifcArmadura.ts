@@ -48,7 +48,9 @@ export function reinforcingBarKindOf(papel: ArmaduraPapel, elementKind: Element[
 
 /** Nome da posição no padrão `N12 Ø10`, com a vírgula decimal do idioma quando houver casa decimal. */
 export function reinforcementPositionName(posicao: number, bitolaMm: number, lang: Lang = 'pt'): string {
+  // units-ok: nome STEP da posição, não é texto de interface
   const fixed = (Number.isFinite(bitolaMm) ? bitolaMm : 0).toFixed(1).replace(/\.0$/, '');
+  // units-ok: vírgula decimal do nome da posição no arquivo exportado
   const bitola = separadorDecimalDetalhamento(lang) === ',' ? fixed.replace('.', ',') : fixed;
   return `N${posicao} Ø${bitola}`;
 }
@@ -96,6 +98,7 @@ function shapeMap(c: IfcCtx, pontos: readonly Ponto3[], raioM: number, cache: Fo
   const [p0, ...resto] = pontos;
   if (!p0 || resto.length === 0) return null;
   const local: Ponto3[] = pontos.map((p) => [r6(p[0] - p0[0]), r6(p[1] - p0[1]), r6(p[2] - p0[2])]);
+  // units-ok: chave interna de reuso de geometria
   const chave = `${r6(raioM).toFixed(6)}|${local.map((p) => p.map((v) => v.toFixed(6)).join(',')).join(';')}`;
   const existente = cache.formas.get(chave);
   if (existente) return existente;
