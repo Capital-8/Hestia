@@ -22,8 +22,9 @@ type GeometryWithCeilings = IfcGeometry & { ceilings?: IfcCeilingGeo[] };
 
 /**
  * Tipo de laje (IfcSlabTypeEnum) pela função do modelo, nunca pelo nome: cobertura = ROOF, piso = FLOOR e
- * fundação/radier = BASESLAB. Sem função explícita no elemento nem no tipo, a laje mais alta do modelo (e acima da altura
- * de uma pessoa sobre o nível mais baixo, para o contrapiso de uma casa térrea não virar cobertura) é cobertura e as demais são piso; BASESLAB fica reservado ao radier/fundação declarado.
+ * fundação/radier = BASESLAB. Sem função explícita no elemento nem no tipo, é cobertura a laje mais alta do modelo, acima
+ * da altura de uma pessoa sobre o nível mais baixo (contrapiso de casa térrea não é cobertura) e sem parede de pé-direito
+ * apoiada nela (laje entre pavimentos com a cobertura ainda por modelar); as demais são piso. BASESLAB só o declarado.
  */
 export function slabKindOf(funcao: FuncaoLaje): 'ROOF' | 'FLOOR' | 'BASESLAB' {
   if (funcao === 'cobertura') return 'ROOF';
@@ -31,14 +32,18 @@ export function slabKindOf(funcao: FuncaoLaje): 'ROOF' | 'FLOOR' | 'BASESLAB' {
   return 'FLOOR';
 }
 
+/** Parede mais baixa que isto sobre a laje é platibanda ou mureta: não faz dela o piso de um pavimento. */
+const PE_DIREITO_MINIMO = 1.8;
+
 /** Função efetiva da laje: explícita no elemento, depois no tipo, depois inferida pela cota (a mais alta é cobertura). */
-function funcaoDaLaje(c: IfcCtx, slabId: Id, typeFuncao: FuncaoLaje | undefined, cotaTopo: number, cotaMaxima: number): FuncaoLaje {
+function funcaoDaLaje(c: IfcCtx, slabId: Id, typeFuncao: FuncaoLaje | undefined, cotaTopo: number, cotaMaxima: number, paredes: IfcGeometry['walls']): FuncaoLaje {
   const nivelMaisBaixo = Math.min(...c.p.levels.map((l) => l.elevation));
   const el = c.p.elements[slabId];
   const propria = isSlab(el) ? el.funcao : undefined;
   if (propria) return propria;
   if (typeFuncao) return typeFuncao;
-  return cotaTopo >= cotaMaxima - 1e-6 && cotaTopo - nivelMaisBaixo > 1.5 ? 'cobertura' : 'piso';
+  const habitada = paredes.some((w) => w.height >= PE_DIREITO_MINIMO && w.baseZ >= cotaTopo - 0.5);
+  return cotaTopo >= cotaMaxima - 1e-6 && cotaTopo - nivelMaisBaixo > 1.5 && !habitada ? 'cobertura' : 'piso';
 }
 
 /** Forma do telhado (IfcRoofTypeEnum): água única, duas águas, quatro águas; as demais formas saem como livre. */
@@ -158,7 +163,7 @@ export function addPlates(c: IfcCtx, geo: IfcGeometry): void {
     if (!isSlab(el) || !st) continue;
     const type = c.p.slabTypes[el.typeId];
     const name = type?.name ?? t(langOf(c), 'io_ifc_default_slab');
-    const funcao = funcaoDaLaje(c, s.slabId, type?.funcao, cotaDasLajes.get(s.slabId) ?? -Infinity, cotaMaxima);
+    const funcao = funcaoDaLaje(c, s.slabId, type?.funcao, cotaDasLajes.get(s.slabId) ?? -Infinity, cotaMaxima, geo.walls);
     plateEntity(c, st, { key: `slab:${s.slabId}`, elementId: s.slabId, name, prisms: s.prisms, kind: slabKindOf(funcao), entity: 'IFCSLAB', layers: type?.layers ?? [] });
   }
   for (const ce of (geo as GeometryWithCeilings).ceilings ?? []) {

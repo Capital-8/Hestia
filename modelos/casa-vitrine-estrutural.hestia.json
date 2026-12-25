@@ -5,7 +5,7 @@
  "localizacao": {
   "origemE": 500000,
   "origemN": 7400000,
-  "cotaZero": 600,
+  "cotaZero": 0,
   "norteVerdadeiro": 0,
   "utmZona": 22,
   "hemisferio": "S"
