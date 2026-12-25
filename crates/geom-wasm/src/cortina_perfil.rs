@@ -251,15 +251,31 @@ pub fn clip_region_under_profile(ua: f64, ub: f64, za: f64, snapped: &[[f64; 2]]
         .collect()
 }
 
-/// Contorno de um montante vertical entre `z_bot` e o topo: `zl` e `zr` são as alturas nas faces e `bend`, a altura na linha do montante (`u_mid`).
-pub fn clip_mullion_top(u_left: f64, u_right: f64, u_mid: f64, z_bot: f64, zl: f64, bend: Option<f64>, zr: f64) -> Option<Vec<[f64; 2]>> {
-    let mut teto = vec![[u_left, zl]];
-    teto.extend(bend.map(|b| [u_mid, b]));
-    teto.push([u_right, zr]);
-    let mut p = recorte_sob(&teto, z_bot, TOL_POS)?;
-    // O contorno do montante começa no canto de baixo à direita.
-    p.rotate_left(1);
-    poligono(p)
+/// Os contornos de um montante vertical entre `z_bot` e o topo, sem passar de `z_cap`: `topo` é o trecho do topo entre as faces do montante, que ele
+/// segue com as quebras e os degraus. São dois quando o topo desce até `z_bot` no meio da largura.
+pub fn clip_mullion_top(topo: &[[f64; 2]], z_bot: f64, z_cap: f64) -> Vec<Vec<[f64; 2]>> {
+    // Onde o topo cruza o limite entra um vértice: limitar só as pontas cortaria um triângulo.
+    let mut teto: Vec<[f64; 2]> = topo.first().map(|q| [q[0], q[1].min(z_cap)]).into_iter().collect();
+    for w in topo.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        if (p[1] - z_cap) * (q[1] - z_cap) < 0.0 {
+            teto.push([p[0] + (z_cap - p[1]) / (q[1] - p[1]) * (q[0] - p[0]), z_cap]);
+        }
+        teto.push([q[0], q[1].min(z_cap)]);
+    }
+    let mut trechos = trechos_acima(&teto, z_bot);
+    if trechos.len() < 2 {
+        trechos = vec![teto];
+    }
+    trechos
+        .into_iter()
+        .filter_map(|t| {
+            let mut p = recorte_sob(&t, z_bot, TOL_POS)?;
+            // O contorno do montante começa no canto de baixo à direita.
+            p.rotate_left(1);
+            poligono(p)
+        })
+        .collect()
 }
 
 #[cfg(test)]

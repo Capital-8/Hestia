@@ -17,7 +17,7 @@ use crate::cortina_grade::{arestas, linhas_do_eixo, IndiceGrades};
 use crate::cortina_juncao::resolver_ponta;
 use crate::cortina_malha::{faixa_plana, faixas_do_vizinho, secao, valor_em, varia, Faixas};
 use crate::cortina_perfil::{area_poligono_sz, area_sob_perfil, clip_mullion_top, clip_region_under_profile, limitar_perfil, perfil_da_cortina, top_at};
-use crate::cortina_topo::{ajustar_sob_topo, encaixar_quebras, fechar_nos, paineis_sob_topo, pecas_de_borda, recortar_horizontais, BrutoSobTopo, TopoMontante};
+use crate::cortina_topo::{ajustar_sob_topo, contorno_com_degraus, encaixar_quebras, pecas_de_borda, TopoMontante, fechar_nos, paineis_sob_topo, recortar_horizontais, BrutoSobTopo};
 use crate::cortina_remap::{fundir, linhas_finais, mapear_celulas, mapear_segmentos, Alvo, CelSob, Escolha, ExtLinha, LinhaFinal, Orfao, SegRemovido, SobLinha};
 use crate::cortina_tipos::*;
 use crate::esquema::{
@@ -363,6 +363,8 @@ pub struct Geom {
     pub paineis_pol: Vec<PainelPoligonal>,
     /// Área total da elevação do sistema (`l * h` quando reto, ou integral sob o perfil quando variável).
     pub area_sistema: f64,
+    /// Topo variável já encaixado nas linhas da grade, em `(s, z)`; `None` sem topo próprio.
+    pub topo: Option<Vec<[f64; 2]>>,
     /// Esquadrias nas células (fase 5): uma por região com esquadria, em ordem de célula canônica; a região não tem painel.
     pub esquadrias: Vec<Esquadria>,
 }
@@ -679,6 +681,7 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
         paineis: Vec::new(),
         paineis_pol: Vec::new(),
         area_sistema,
+        topo: perfil_topo.clone(),
         esquadrias: Vec::new(),
     };
 
@@ -1031,36 +1034,22 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                 (limite_vizinho(g.mont_v[k].as_ref(), f0, g.cv[k], -g.sigma, true, g.vs[k]), limite_vizinho(g.mont_v[k + 1].as_ref(), f1, g.cv[k + 1], -g.sigma, false, g.vs[k + 1]))
             };
             if perfil_topo.is_some() {
-                let TopoMontante { esq: u_left, dir: u_right, quebra: bend, z_esq: zl, z_dir: zr, .. } = topo_u[i];
-                let z_min_top = zl.min(zr).min(bend.unwrap_or(f64::INFINITY));
+                let TopoMontante { teto, z_min: z_min_top, .. } = &topo_u[i];
                 let ym = (ymin + ymax) / 2.0;
-                if varia(&lo, ymin, ymax) || varia(&hi, ymin, ymax) {
-                    if g.vs[k + 1] <= z_min_top + 1e-6 {
-                        g.pecas_esq.push(PecaEsq { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], lo, hi, continuo: vertical_continua });
-                    } else {
-                        let de = valor_em(&lo, ym);
-                        let hi_val = valor_em(&hi, ym);
-                        let (zl_c, zr_c, bend_c) = (zl.min(hi_val), zr.min(hi_val), bend.map(|b| b.min(hi_val)));
-                        if let Some(poligono) = clip_mullion_top(u_left, u_right, g.us[i], de, zl_c, bend_c, zr_c) {
-                            let comp = area_poligono_sz(&poligono).abs() / mt.largura;
-                            g.pecas_pol.push(PecaMontPoligonal { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, poligono, comprimento: comp });
-                        }
-                    }
+                let esquadriada = varia(&lo, ymin, ymax) || varia(&hi, ymin, ymax);
+                if esquadriada && g.vs[k + 1] <= z_min_top + 1e-6 {
+                    g.pecas_esq.push(PecaEsq { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], lo, hi, continuo: vertical_continua });
                     continue;
                 }
                 let (de, hi_val) = (valor_em(&lo, ym), valor_em(&hi, ym));
-                if hi_val <= z_min_top + 1e-6 {
-                    if hi_val - de > TOL_POS {
-                        g.pecas.push(PecaMont { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], de, ate: hi_val, continuo: vertical_continua });
+                // Altura única sob o topo: prisma comum; senão o montante segue o contorno do topo na largura dele.
+                let alto = hi_val.min(*z_min_top);
+                if hi_val <= z_min_top + 1e-6 || teto.iter().all(|q| (q[1].min(hi_val) - alto).abs() < 1e-6) {
+                    if alto - de > TOL_POS {
+                        g.pecas.push(PecaMont { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], de, ate: alto, continuo: vertical_continua });
                     }
                 } else {
-                    let (zl_c, zr_c, bend_c) = (zl.min(hi_val), zr.min(hi_val), bend.map(|b| b.min(hi_val)));
-                    let flat = (zl_c - zr_c).abs() < 1e-6 && bend_c.is_none_or(|b| (b - zl_c).abs() < 1e-6);
-                    if flat {
-                        if zl_c - de > TOL_POS {
-                            g.pecas.push(PecaMont { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], de, ate: zl_c, continuo: vertical_continua });
-                        }
-                    } else if let Some(poligono) = clip_mullion_top(u_left, u_right, g.us[i], de, zl_c, bend_c, zr_c) {
+                    for poligono in clip_mullion_top(teto, de, hi_val) {
                         let comp = area_poligono_sz(&poligono).abs() / mt.largura;
                         g.pecas_pol.push(PecaMontPoligonal { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, poligono, comprimento: comp });
                     }
@@ -1105,8 +1094,9 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
         }
     }
     if let Some(topo) = &perfil_topo {
-        fechar_nos(&mut g, topo, !vertical_continua);
-        recortar_horizontais(&mut g, topo);
+        let contorno = contorno_com_degraus(&g, topo);
+        fechar_nos(&mut g, &contorno, !vertical_continua);
+        recortar_horizontais(&mut g, &contorno);
         pecas_de_borda(&mut g, topo, &removidos_v, !vertical_continua);
     }
 

@@ -191,8 +191,8 @@ fn recorte_descarta_sobra_menor_que_2_cm_e_contorno_sem_altura() {
     let topo = [[0.0, 1.0], [2.0, 1.0]];
     assert!(clip_region_under_profile(0.0, 2.0, 0.981, &topo, 0.0).is_empty());
     assert!(clip_region_under_profile(0.0, 2.0, 0.979, &topo, 0.0).len() == 1);
-    assert!(clip_mullion_top(0.0, 0.05, 0.025, 2.0, 1.0, None, 2.0).is_none());
-    let tri = clip_mullion_top(0.0, 0.05, 0.025, 2.0, 1.5, None, 2.5).expect("triângulo");
+    assert!(clip_mullion_top(&[[0.0, 1.0], [0.05, 2.0]], 2.0, 9.0).is_empty());
+    let tri = clip_mullion_top(&[[0.0, 1.5], [0.05, 2.5]], 2.0, 9.0).remove(0);
     assert_eq!(tri.len(), 3);
 }
 

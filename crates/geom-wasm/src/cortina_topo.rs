@@ -15,14 +15,11 @@ const ALCANCE_ENCAIXE: f64 = 1.5;
 /// Folga mínima entre a face de cima de uma travessa interna e a face de baixo da peça de borda (m).
 const FOLGA_TRAVESSA: f64 = 0.05;
 
-/// O topo de um montante vertical: as faces laterais, a quebra na linha dele (se houver) e as alturas em cada uma.
-#[derive(Clone, Copy, Debug)]
+/// O topo de um montante vertical entre as faces laterais, e a menor e a maior altura dele.
+#[derive(Clone, Debug)]
 pub struct TopoMontante {
-    pub esq: f64,
-    pub dir: f64,
-    pub quebra: Option<f64>,
-    pub z_esq: f64,
-    pub z_dir: f64,
+    pub teto: Vec<[f64; 2]>,
+    pub z_min: f64,
     pub z_max: f64,
 }
 
@@ -64,15 +61,17 @@ fn retirar(g: &mut Geom, indice: usize) {
 fn topo_do_montante(g: &Geom, topo: &[[f64; 2]], i: usize) -> TopoMontante {
     let meia = g.largura_u(i) / 2.0;
     // As faces não saem da cortina, mesmo num montante de linha a menos de meia largura da ponta.
-    let (linha, esq, dir) = (g.us[i], (g.cu[i] - meia).max(0.0), (g.cu[i] + meia).min(g.l));
-    let interno = i > 0 && i < g.nu();
-    let (antes, depois) = (top_at(topo, linha, -1), top_at(topo, linha, 1));
-    let degrau = interno && (antes - depois).abs() > EPS_CONTAGEM;
-    // Num degrau na linha dele o montante vai plano até o lado mais alto; senão segue o topo medido nas duas faces.
-    let (z_esq, z_dir) = if degrau { (antes.max(depois), antes.max(depois)) } else { (top_at(topo, esq, 1), top_at(topo, dir, -1)) };
-    let quebra = (interno && !degrau && topo.iter().any(|q| (q[0] - linha).abs() < EPS_CONTAGEM)).then(|| depois.min(g.h));
-    let (z_esq, z_dir) = (z_esq.min(g.h), z_dir.min(g.h));
-    TopoMontante { esq, dir, quebra, z_esq, z_dir, z_max: z_esq.max(z_dir).max(quebra.unwrap_or(0.0)) }
+    let (esq, dir) = ((g.cu[i] - meia).max(0.0), (g.cu[i] + meia).min(g.l));
+    let (antes, depois) = (top_at(topo, g.us[i], -1), top_at(topo, g.us[i], 1));
+    // Num degrau na linha de um montante interno ele vai plano até o lado mais alto; senão segue o topo na largura dele.
+    let teto: Vec<[f64; 2]> = if i > 0 && i < g.nu() && (antes - depois).abs() > EPS_CONTAGEM {
+        let alto = antes.max(depois).min(g.h);
+        vec![[esq, alto], [dir, alto]]
+    } else {
+        trecho(topo, esq, dir).iter().map(|q| [q[0], q[1].min(g.h)]).collect()
+    };
+    let (z_min, z_max) = teto.iter().fold((f64::INFINITY, 0.0_f64), |(a, b), q| (a.min(q[1]), b.max(q[1])));
+    TopoMontante { teto, z_min, z_max }
 }
 
 /// Retira os segmentos que o topo não deixa existir: travessas internas sem folga sob a peça de borda, a borda plana de cima (a peça inclinada a
@@ -131,6 +130,25 @@ fn amostras(g: &Geom, topo: &[[f64; 2]], a: f64, b: f64, cotas: &[f64]) -> Vec<[
         out.push(q);
     }
     out
+}
+
+/// O contorno que as peças horizontais de baixo respeitam: o topo, levantado até o lado mais alto na largura do montante de um degrau, que vai plano.
+pub fn contorno_com_degraus(g: &Geom, topo: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let mut t = topo.to_vec();
+    for i in 1..g.nu() {
+        let (antes, depois) = (top_at(&t, g.us[i], -1), top_at(&t, g.us[i], 1));
+        if (antes - depois).abs() <= EPS_CONTAGEM || !(0..g.nv()).any(|k| g.seg_com_montante(EIXO_U, i, k)) {
+            continue;
+        }
+        let meia = g.largura_u(i) / 2.0;
+        let (esq, dir, alto) = (g.cu[i] - meia, g.cu[i] + meia, antes.max(depois));
+        let (ze, zd) = (top_at(&t, esq, -1), top_at(&t, dir, 1));
+        let depois_dele: Vec<[f64; 2]> = t.iter().copied().filter(|q| q[0] > dir + TOL_POS).collect();
+        t.retain(|q| q[0] < esq - TOL_POS);
+        t.extend([[esq, ze], [esq, alto], [dir, alto], [dir, zd]]);
+        t.extend(depois_dele);
+    }
+    t
 }
 
 /// Os trechos seguidos de `pts` acima de `cota`, cada um com o vizinho de cada ponta.
@@ -244,7 +262,6 @@ pub fn pecas_de_borda(g: &mut Geom, topo: &[[f64; 2]], removidos_v: &BTreeSet<(u
         }
     }
 }
-
 
 /// O retângulo com encaixe de um painel sob o topo: faixa `[ua, ub]`, cota de baixo, topo e o que se desconta dele.
 pub struct BrutoSobTopo<'a> {
