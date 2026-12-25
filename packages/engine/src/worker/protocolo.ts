@@ -55,7 +55,12 @@ export interface CancelamentoResolucao {
   tipo: 'cancelar';
 }
 
-export type MensagemResolucao = PedidoResolucao | CancelamentoResolucao;
+/** Limpeza dos caches do worker na troca de projeto, mantendo o worker e o Wasm compilado vivos. */
+export interface LimpezaResolucao {
+  tipo: 'limpar';
+}
+
+export type MensagemResolucao = PedidoResolucao | CancelamentoResolucao | LimpezaResolucao;
 
 /** Resposta de um pedido: `erro` é `null` quando o `resultado` é válido. */
 export interface RespostaResolucao {
@@ -85,6 +90,11 @@ export class ResolucaoCancelada extends Error {
 /** A mensagem é um cancelamento (e não um pedido de resolução). */
 export function ehCancelamento(m: MensagemResolucao): m is CancelamentoResolucao {
   return m.tipo === 'cancelar';
+}
+
+/** A mensagem pede limpeza dos caches do worker (troca de projeto), sem encerrá-lo. */
+export function ehLimpeza(m: MensagemResolucao): m is LimpezaResolucao {
+  return m.tipo === 'limpar';
 }
 
 /** Chave de "pedido mais recente": um tipo de resolução de um nível. Pedidos com a mesma chave se substituem. */

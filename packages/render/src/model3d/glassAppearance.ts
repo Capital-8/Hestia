@@ -31,6 +31,7 @@ export const APARENCIA_VIDRO: Readonly<Record<Exclude<OpeningGlassKind, 'clear'>
 
 const SEPARADOR = '#';
 const cache = new Map<string, Material>();
+const CACHE_MAX = 256;
 
 /**
  * Id do material da peça de vidro: o do projeto para incolor ou sem tipo (comportamento de antes); para os demais,
@@ -55,6 +56,10 @@ export function materialNoProjeto(materiais: Readonly<Record<Id, Material>>, id:
   if (!base || !ap) return undefined;
   const chave = `${id}|${base.color}|${base.opacity}|${base.gloss}|${base.aparencia?.metal ?? ''}`;
   let m = cache.get(chave);
+  if (m) {
+    cache.delete(chave);
+    cache.set(chave, m);
+  }
   if (!m) {
     m = {
       ...base,
@@ -64,6 +69,10 @@ export function materialNoProjeto(materiais: Readonly<Record<Id, Material>>, id:
       gloss: ap.gloss ?? base.gloss,
       ...(ap.metal !== undefined ? { aparencia: { ...base.aparencia, metal: ap.metal } } : {}),
     };
+    if (cache.size >= CACHE_MAX) {
+      const primeira = cache.keys().next().value;
+      if (primeira !== undefined) cache.delete(primeira);
+    }
     cache.set(chave, m);
   }
   return m;

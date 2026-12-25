@@ -1,13 +1,27 @@
 import * as THREE from 'three';
-import { view3dOf, type Id, type Project, type SheetViewport } from '@hestia/model';
-import { resolveLevel, type ResolvedLevel } from '@hestia/engine';
+import { type Id, type Project, type SheetViewport } from '@hestia/model';
+import { type ResolvedLevel } from '@hestia/engine';
 import { criarCenaVista3dWasm, destruirCenaVista3dWasm, linhasOcultasVista3dWasm, vista3dWasmCarregado } from '@hestia/geom';
 import { buildTriBvh, raycastTriBvh, type TriBvh } from '../model3d/triBvh.ts';
-import { ModelScene, type EixoDeRede, type VetoresDaCena } from '../model3d/scene3d.ts';
+import type { EixoDeRede, VetoresDaCena } from '../model3d/scene3d.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { silhuetas, cameraDoQuadro, paraPapel, recortaSegmento, parametrosDaCameraVista3d } from './vista3dCamera.ts';
-import { CATEGORIAS_DO_EDIFICIO, TINTA, acrescentarRedes, eixosDasRedes, ehDeRede, emPranchaDeInstalacoes, redesDaCenaVista3d, temInstalacoes } from './vista3dRedes.ts';
+import { TINTA, acrescentarRedes, emPranchaDeInstalacoes, redesDaCenaVista3d } from './vista3dRedes.ts';
 import { enquadrarPartsNaJanela, projetoDaVista3d } from './vista3dProjeto.ts';
+import {
+  assinaturaCenaVista3d,
+  chaveViewportVista3d,
+  construirVetoresPorNivel,
+  estatisticasCacheVista3d,
+  guardarCenaVista3dCache,
+  guardarPartesVista3dCache,
+  limparCacheVista3d,
+  obterCenaVista3dCache,
+  obterPartesVista3dCache,
+  registrarHitCena,
+  registrarHitPartes,
+  zerarEstatisticasCacheVista3d,
+} from './vista3dCache.ts';
 
 /**
  * Vista 3D vetorial na prancha (decisão 0040). Usa a MESMA montagem da aba 3D (`ModelScene`) e a MESMA câmera
@@ -38,22 +52,11 @@ export interface CenaVetorial {
   eixos?: EixoDeRede[] | undefined;
 }
 
-/**
- * Cena vetorial do projeto, montada uma vez por objeto de projeto. O `ModelScene` é descartado em seguida: ficam só os
- * triângulos, as arestas e o BVH (ou o handle Wasm). Guarda só a última cena: um projeto editado (snapshots no
- * histórico) não retém cenas antigas na memória.
- */
-let ultimaCena: { projeto: WeakRef<Project>; isometrico: boolean; cena: CenaVetorial | null } | null = null;
+const estatisticas = { construcoes: 0, arestasEntrada: 0, arestasSaida: 0, triangulos: 0, bytesTriangulos: 0, bytesIndices: 0, bytesArestas: 0 };
+
 const liberarHandleWasm = new FinalizationRegistry<number>((handle) => {
   destruirCenaVista3dWasm(handle);
 });
-const liberarCena = new FinalizationRegistry<WeakRef<Project>>((ref) => {
-  if (ultimaCena?.projeto === ref) {
-    if (ultimaCena.cena?.wasmHandle) destruirCenaVista3dWasm(ultimaCena.cena.wasmHandle);
-    ultimaCena = null;
-  }
-});
-const estatisticas = { construcoes: 0, arestasEntrada: 0, arestasSaida: 0, triangulos: 0, bytesTriangulos: 0, bytesIndices: 0, bytesArestas: 0 };
 
 /** Diagnóstico da montagem da vista 3D (testes e medição): construções de cena, arestas antes/depois da deduplicação. */
 export function estatisticasVista3d(): { construcoes: number; arestasEntrada: number; arestasSaida: number; triangulos: number; bytesTriangulos: number; bytesIndices: number; bytesArestas: number } {
@@ -200,48 +203,24 @@ export function liberarCenaVetorial(cena: CenaVetorial | null): void {
   cena.wasmHandle = 0;
 }
 
-/** Monta uma cena própria (sem provedor) e devolve só a geometria vetorial. */
+/** Monta ou reaproveita os vetores da cena 3D (sem vegetação) por nível. */
 export function construirVetoresVista3d(p: Project, isometrico = false, resolvidos?: ReadonlyMap<Id, ResolvedLevel>): VetoresDaCena | null {
-  const vista = view3dOf(p);
-  // Isométrico das instalações: numa prancha de instalações, com tubos/aparelhos no projeto, a vista mostra a rede em primeiro plano; o edifício
-  // (paredes, pisos, lajes, esquadrias) sai da frente para não esconder a tubulação atrás das paredes.
-  let overrides = vista.overrides;
-  if (isometrico && temInstalacoes(p)) {
-    overrides = { ...overrides };
-    for (const cat of CATEGORIAS_DO_EDIFICIO) overrides[cat] = { ...overrides[cat], visible: false };
-  }
-  const unifilar = isometrico && temInstalacoes(p);
-  const elementos = unifilar ? Object.fromEntries(Object.entries(p.elements).filter(([, e]) => !ehDeRede(p, e))) : p.elements;
-  const projetoDeLinhas: Project = { ...p, elements: elementos, view3d: { ...vista, style: 'hiddenLine', edges: true, overrides } };
-  const cena = new ModelScene({ semVegetacao: true });
-  try {
-    cena.update(projetoDeLinhas, p.levels.map((l) => resolvidos?.get(l.id) ?? resolveLevel(projetoDeLinhas, l.id)), { dark: false, edges: true, shadows: false });
-    const vetores = cena.exportarVetores();
-    if (vetores && unifilar) {
-      vetores.eixos = eixosDasRedes(p);
-      // Os tubos saíram da malha: o enquadramento precisa contar com eles.
-      const q = new THREE.Vector3();
-      for (const e of vetores.eixos) {
-        vetores.box.expandByPoint(q.fromArray(e.a)).expandByPoint(q.fromArray(e.b));
-        vetores.boxEdificacao?.expandByPoint(q.fromArray(e.a)).expandByPoint(q.fromArray(e.b));
-      }
-    }
-    return vetores;
-  } finally {
-    cena.dispose();
-  }
+  return construirVetoresPorNivel(p, isometrico, resolvidos);
 }
 
 function cenaDe(p: Project, isometrico: boolean): CenaVetorial | null {
-  if (ultimaCena?.projeto.deref() === p && ultimaCena.isometrico === isometrico) return ultimaCena.cena;
-  if (ultimaCena?.cena) liberarCenaVetorial(ultimaCena.cena);
+  const sig = assinaturaCenaVista3d(p, isometrico);
+  const hit = obterCenaVista3dCache(sig);
+  if (hit.hit) {
+    registrarHitCena(true);
+    return hit.cena;
+  }
+  registrarHitCena(false);
   const out = prepararCenaVetorial(
     construirVetoresVista3d(p, isometrico) ?? { trianglePositions: new Float32Array(), triangleIndices: new Uint32Array(), edges: new Float32Array(), box: new THREE.Box3() },
   );
   estatisticas.construcoes++;
-  const ref = new WeakRef(p);
-  liberarCena.register(p, ref);
-  ultimaCena = { projeto: ref, isometrico, cena: out };
+  guardarCenaVista3dCache(sig, out, liberarCenaVetorial);
   return out;
 }
 
@@ -386,6 +365,13 @@ export function vista3dPartsDeVetores(vetores: VetoresDaCena, p: Project, vp: Sh
 
 export { parametrosDaCameraVista3d } from './vista3dCamera.ts';
 export { acrescentarRedes, emPranchaDeInstalacoes, redesDaCenaVista3d, type RedeNoPapel } from './vista3dRedes.ts';
+export {
+  assinaturaCenaVista3d,
+  chaveViewportVista3d,
+  estatisticasCacheVista3d,
+  zerarEstatisticasCacheVista3d,
+  limparCacheVista3d,
+};
 
 /**
  * Partes da vista 3D para a prancha: caminhos vetoriais em mm de papel, já recortados ao quadro. Sem modelo, devolve
@@ -393,10 +379,25 @@ export { acrescentarRedes, emPranchaDeInstalacoes, redesDaCenaVista3d, type Rede
  */
 export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   if (vp.view.kind !== '3d') return emptyParts();
+  const iso = emPranchaDeInstalacoes(p, vp.id);
+  // O cache enxerga o projeto JÁ recortado para a vista (ocultação da própria vista e terreno perto da obra).
   const q = projetoDaVista3d(p, vp);
-  const cena = cenaDe(q, emPranchaDeInstalacoes(p, vp.id));
-  if (!cena) return emptyParts();
-  const partes = acrescentarRedes(segmentosParaParts(segmentosDeCenaVista3d(cena, q, vp)), redesDaCenaVista3d(cena, q, vp), vp);
+  const chave = `${assinaturaCenaVista3d(q, iso)}|${chaveViewportVista3d(vp)}`;
+  const hit = obterPartesVista3dCache(chave);
+  if (hit) {
+    registrarHitPartes(true);
+    return hit;
+  }
+  registrarHitPartes(false);
+  const cena = cenaDe(q, iso);
+  if (!cena) {
+    const vazio = emptyParts();
+    guardarPartesVista3dCache(chave, vazio);
+    return vazio;
+  }
+  const brutas = acrescentarRedes(segmentosParaParts(segmentosDeCenaVista3d(cena, q, vp)), redesDaCenaVista3d(cena, q, vp), vp);
   // O isométrico das redes já enquadra os próprios pontos e leva textos presos a eles: não é reescalado.
-  return cena.eixos ? partes : enquadrarPartsNaJanela(partes, vp);
+  const partes = cena.eixos ? brutas : enquadrarPartsNaJanela(brutas, vp);
+  guardarPartesVista3dCache(chave, partes);
+  return partes;
 }

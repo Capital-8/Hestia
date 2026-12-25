@@ -88,23 +88,90 @@ export interface PatchNivel {
 /** Chave estável de um agrupamento: os ids das paredes, em ordem. Agrupamentos partem as paredes, então não se repetem. */
 export const chaveDoAgrupamento = (c: ResolvedCluster): string => [...c.wallIds].sort().join('|');
 
+function apenasElementsMudou(antes: Project, depois: Project): boolean {
+  return (
+    antes.levels === depois.levels &&
+    antes.wallTypes === depois.wallTypes &&
+    antes.openingTypes === depois.openingTypes &&
+    antes.floorTypes === depois.floorTypes &&
+    antes.slabTypes === depois.slabTypes &&
+    antes.ceilingTypes === depois.ceilingTypes &&
+    antes.roofTypes === depois.roofTypes &&
+    antes.stairTypes === depois.stairTypes &&
+    antes.rampTypes === depois.rampTypes &&
+    antes.settings === depois.settings &&
+    antes.materials === depois.materials &&
+    antes.componentFamilies === depois.componentFamilies
+  );
+}
+
 /**
  * Elementos que mudaram entre dois projetos e níveis a refazer. Compara os elementos por referência (o motor é
- * imutável: o que não foi editado mantém o objeto). `versao` e `versaoAnterior` vêm de quem controla as versões.
+ * imutável: o que não foi editado mantém o objeto). Quando `touchedIds` traz só ids em `elements`, evita varrer
+ * todo o projeto em O(N).
  */
-export function calcularAlteracao(antes: Project, depois: Project, versao: VersaoProjeto, versaoAnterior: VersaoProjeto): AlteracaoProjeto {
+export function calcularAlteracao(
+  antes: Project,
+  depois: Project,
+  versao: VersaoProjeto,
+  versaoAnterior: VersaoProjeto,
+  touchedIds?: readonly string[] | null,
+): AlteracaoProjeto {
   const adicionados: Id[] = [];
   const alterados: Id[] = [];
   const removidos: Id[] = [];
-  if (antes.elements !== depois.elements) {
-    for (const id of Object.keys(depois.elements)) {
+  if (antes.elements === depois.elements) {
+    return { versao, versaoAnterior, adicionados, alterados, removidos, niveis: niveisAfetados(antes, depois) };
+  }
+  if (touchedIds && touchedIds.length > 0 && apenasElementsMudou(antes, depois)) {
+    const niveisRapidos = new Set<Id>();
+    let precisaGlobal = false;
+    const ordem = depois.levels.map((l) => l.id);
+    for (let i = 0; i < touchedIds.length; i++) {
+      const id = touchedIds[i]!;
       const a = antes.elements[id];
       const b = depois.elements[id];
       if (a === b) continue;
-      (a ? alterados : adicionados).push(id);
+      if (!a && b) adicionados.push(id);
+      else if (a && !b) removidos.push(id);
+      else if (a && b) alterados.push(id);
+      for (const [proj, el] of [[antes, a], [depois, b]] as const) {
+        if (!el) continue;
+        if (
+          el.kind === 'floor' || el.kind === 'slab' || el.kind === 'roof' ||
+          el.kind === 'stair' || el.kind === 'ramp' || el.kind === 'mass' ||
+          el.kind === 'terrain' || el.kind === 'terrainRegion' ||
+          (el.kind === 'wall' && el.attachTopToRoof === true)
+        ) {
+          precisaGlobal = true;
+          break;
+        }
+        const nid = nivelDe(proj, el);
+        if (nid === null) {
+          precisaGlobal = true;
+          break;
+        }
+        niveisRapidos.add(nid);
+        if (el.kind === 'wall' || el.kind === 'door' || el.kind === 'window') {
+          const idx = ordem.indexOf(nid);
+          if (idx > 0) niveisRapidos.add(ordem[idx - 1]!);
+          if (idx >= 0 && idx + 1 < ordem.length) niveisRapidos.add(ordem[idx + 1]!);
+        }
+      }
+      if (precisaGlobal) break;
     }
-    for (const id of Object.keys(antes.elements)) if (!depois.elements[id]) removidos.push(id);
+    if (!precisaGlobal) {
+      return { versao, versaoAnterior, adicionados, alterados, removidos, niveis: niveisRapidos };
+    }
+    return { versao, versaoAnterior, adicionados, alterados, removidos, niveis: niveisAfetados(antes, depois) };
   }
+  for (const id of Object.keys(depois.elements)) {
+    const a = antes.elements[id];
+    const b = depois.elements[id];
+    if (a === b) continue;
+    (a ? alterados : adicionados).push(id);
+  }
+  for (const id of Object.keys(antes.elements)) if (!depois.elements[id]) removidos.push(id);
   return { versao, versaoAnterior, adicionados, alterados, removidos, niveis: niveisAfetados(antes, depois) };
 }
 

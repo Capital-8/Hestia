@@ -1,4 +1,4 @@
-import type { Id, Project } from '@hestia/model';
+import { view3dOf, type Id, type Project } from '@hestia/model';
 
 /**
  * Assinaturas de conteúdo do projeto por nível (hash do JSON dos elementos). Servem de chave de cache para quem só
@@ -113,7 +113,39 @@ function calcularAssinaturasDoProjeto(p: Project): AssinaturasProjeto {
   // qualquer elemento (o `nextOrder` sobe) mudava a chave de TODOS os pavimentos e remontava o prédio inteiro (~6 s).
   // Os ajustes da vista 3D (`view3d`), `settings`, `defaults`, tipos e materiais continuam dentro. A `thumbnail` também
   // fica fora: é a imagem da tela inicial, refeita a cada salvamento, e não pode mudar a chave de nenhum nível.
-  const { elements, views: _views, areaPlans: _areaPlans, roomCategories: _roomCategories, colorSchemes: _colorSchemes, nextOrder: _nextOrder, name: _name, thumbnail: _thumbnail, furniture, ...resto } = p;
+  const {
+    elements,
+    views: _views,
+    areaPlans: _areaPlans,
+    planViews: _planViews,
+    sheets: _sheets,
+    titleData: _titleData,
+    stampTemplates: _stampTemplates,
+    sheetTemplates: _sheetTemplates,
+    sheetViewLabel: _sheetViewLabel,
+    dxfLayers: _dxfLayers,
+    detalhamentoEscalasPorElemento: _detEsc,
+    roomCategories: _roomCategories,
+    colorSchemes: _colorSchemes,
+    nextOrder: _nextOrder,
+    name: _name,
+    thumbnail: _thumbnail,
+    furniture,
+    view3d: _view3d,
+    settings,
+    ...resto
+  } = p;
+  // Normaliza view3d para incluir apenas o que muda geometria (independe de style/shadows/sun/background/ausencia).
+  const v3 = view3dOf(p);
+  const view3dGeo = {
+    overrides: v3.overrides,
+    edges: v3.edges,
+    openOpenings: v3.openOpenings,
+    partialStructure: v3.partialStructure,
+  };
+  const settingsGeo = settings
+    ? { ...settings, disciplineProfile: undefined, penSets: undefined }
+    : settings;
   // Móveis importados: os arrays vivem no projeto como base64 (dezenas de MB). Não entram no JSON da assinatura; basta o hash do
   // conteúdo de cada asset e os materiais (cor, opacidade, textura) que mudam o desenho.
   const moveis = Object.values(furniture?.assets ?? {}).map((a) => `${a.id}|${a.contentHash}|${JSON.stringify(a.materials)}`).join('\n');
@@ -164,7 +196,7 @@ function calcularAssinaturasDoProjeto(p: Project): AssinaturasProjeto {
     .map((l) => l.id);
   return {
     horizontais: hashTexto(horizontais.join('\n')),
-    global: hashTexto(`${JSON.stringify(resto)}\u0002${globais.join('\n')}\u0002${moveis}`),
+    global: hashTexto(`${JSON.stringify({ ...resto, view3d: view3dGeo, settings: settingsGeo })}\u0002${globais.join('\n')}\u0002${moveis}`),
     nivel,
     nivelSemGuardaCorpo,
     guardaCorpo,

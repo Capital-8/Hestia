@@ -13,7 +13,9 @@ import { baixarAssetDoWasm, garantirVista3dWasmUrl, vista3dWasmCarregado } from 
 import type { Id, Project, SheetViewport } from '@hestia/model';
 import {
   acrescentarRedes,
+  assinaturaCenaVista3d,
   construirVetoresVista3d,
+  estimarBytesViewportParts,
   redesDaCenaVista3d,
   type RedeNoPapel,
   emPranchaDeInstalacoes,
@@ -38,6 +40,7 @@ type MensagemVista3d =
       tipo?: 'calcular';
       id: number;
       versao: number;
+      sig3d?: string;
       projeto?: Project;
       viewports: SheetViewport[];
       resolvedPorNivel?: Record<Id, ResolvedLevel>;
@@ -48,6 +51,7 @@ type MensagemVista3d =
 interface ItemRespostaVista3d {
   viewportId: string;
   chave: string;
+  sig3d: string;
   segs: Float32Array;
   redes: RedeNoPapel[];
 }
@@ -70,11 +74,13 @@ function instalarServidorVista3d(): void {
   };
   let ultimoProjeto: Project | null = null;
   let ultimaVersao = -1;
+  let ultimaSig3d = '';
   let cenaAtual: CenaVetorial | null = null;
   let cenaIsometrica = false;
-  /** Cena da vista pedida: a de prancha hidrossanitária (isométrico das instalações) difere da comum; guarda só uma. */
-  const cenaPara = (projeto: Project, isometrico: boolean, resolvidos?: ReadonlyMap<Id, ResolvedLevel>): CenaVetorial | null => {
-    if (cenaAtual && cenaIsometrica === isometrico) return cenaAtual;
+  let cenaSig3d = '';
+  /** Cena da vista pedida: reaproveita se a assinatura 3D e o modo isométrico forem iguais. */
+  const cenaPara = (projeto: Project, isometrico: boolean, sig3d: string, resolvidos?: ReadonlyMap<Id, ResolvedLevel>): CenaVetorial | null => {
+    if (cenaAtual && cenaIsometrica === isometrico && cenaSig3d === sig3d) return cenaAtual;
     if (cenaAtual) liberarCenaVetorial(cenaAtual);
     const vetores = construirVetoresVista3d(projeto, isometrico, resolvidos) ?? {
       trianglePositions: new Float32Array(0),
@@ -84,6 +90,7 @@ function instalarServidorVista3d(): void {
     };
     cenaAtual = prepararCenaVetorial(vetores);
     cenaIsometrica = isometrico;
+    cenaSig3d = sig3d;
     return cenaAtual;
   };
   let ultimoId = 0;
@@ -107,13 +114,10 @@ function instalarServidorVista3d(): void {
       await prepararWasm(pedido.kernelV2, pedido.urlWasm);
       if (pedido.id < ultimoId) return;
       if (pedido.projeto) {
-        if (cenaAtual) {
-          liberarCenaVetorial(cenaAtual);
-          cenaAtual = null;
-        }
         ultimoProjeto = pedido.projeto;
         ultimaVersao = pedido.versao;
-      } else if (!ultimoProjeto || ultimaVersao !== pedido.versao) {
+        ultimaSig3d = pedido.sig3d ?? '';
+      } else if (!ultimoProjeto || (pedido.sig3d ? ultimaSig3d !== pedido.sig3d : ultimaVersao !== pedido.versao)) {
         escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens: [], erro: 'projeto-ausente' } satisfies RespostaVista3d);
         return;
       }
@@ -122,10 +126,12 @@ function instalarServidorVista3d(): void {
       const transfer: Transferable[] = [];
       for (const vp of pedido.viewports) {
         if (pedido.id < ultimoId) return;
-        const cena = cenaPara(ultimoProjeto, emPranchaDeInstalacoes(ultimoProjeto, vp.id), resolvidos);
+        const iso = emPranchaDeInstalacoes(ultimoProjeto, vp.id);
+        const sig = assinaturaCenaVista3d(ultimoProjeto, iso);
+        const cena = cenaPara(ultimoProjeto, iso, sig, resolvidos);
         const segs = cena ? segmentosDeCenaVista3d(cena, ultimoProjeto, vp) : new Float32Array(0);
         const redes = cena ? redesDaCenaVista3d(cena, ultimoProjeto, vp) : [];
-        itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), segs, redes });
+        itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), sig3d: sig, segs, redes });
         transfer.push(segs.buffer);
       }
       escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens, erro: null } satisfies RespostaVista3d, transfer);
@@ -160,12 +166,15 @@ if (ehEscopoDeWorker()) {
 
 let workerCompartilhado: Worker | null = null;
 let workerFalhou = false;
+let sigEnviada = '';
 let versaoEnviada = -1;
 let projetoEnviado: WeakRef<Project> | null = null;
 let proximoPedidoId = 1;
 const esperaPorId = new Map<number, (resp: RespostaVista3d) => void>();
-const cachePartes = new Map<string, ViewportParts>();
+const cachePartes = new Map<string, { partes: ViewportParts; bytes: number }>();
+let bytesCachePartes = 0;
 const TETO_CACHE_PARTES = 16;
+const TETO_CACHE_PARTES_BYTES = 32 * 1024 * 1024;
 const TEMPO_OCIOSO_WORKER_MS = 15_000;
 let timerOcioso: ReturnType<typeof setTimeout> | null = null;
 
@@ -241,19 +250,29 @@ export function encerrarVista3dWorker(): void {
   }
   esperaPorId.clear();
   versaoEnviada = -1;
+  sigEnviada = '';
   projetoEnviado = null;
 }
 
 export function limparCacheVista3dWorker(): void {
   cachePartes.clear();
+  bytesCachePartes = 0;
 }
 
 function guardarNoCache(chave: string, partes: ViewportParts): void {
-  cachePartes.delete(chave);
-  cachePartes.set(chave, partes);
-  while (cachePartes.size > TETO_CACHE_PARTES) {
+  const prev = cachePartes.get(chave);
+  if (prev) {
+    bytesCachePartes -= prev.bytes;
+    cachePartes.delete(chave);
+  }
+  const bytes = estimarBytesViewportParts(partes);
+  cachePartes.set(chave, { partes, bytes });
+  bytesCachePartes += bytes;
+  while (cachePartes.size > TETO_CACHE_PARTES || (cachePartes.size > 1 && bytesCachePartes > TETO_CACHE_PARTES_BYTES)) {
     const primeira = cachePartes.keys().next().value;
     if (primeira === undefined) break;
+    const rem = cachePartes.get(primeira);
+    if (rem) bytesCachePartes -= rem.bytes;
     cachePartes.delete(primeira);
   }
 }
@@ -270,9 +289,17 @@ export function useVista3dAsync(
 ): { resolverVista3d: ((vp: SheetViewport) => ViewportParts | null) | undefined; pendente: boolean } {
   const [revisao, setRevisao] = useState(0);
   const viewports3d = useMemo(() => viewports.filter((v) => v.view.kind === '3d'), [viewports]);
+  const chaveDaViewport = useCallback(
+    (vp: SheetViewport) => `${assinaturaCenaVista3d(p, emPranchaDeInstalacoes(p, vp.id))}|${chaveViewport3d(vp)}`,
+    [p],
+  );
+  const sigPrincipal = useMemo(
+    () => (viewports3d[0] ? assinaturaCenaVista3d(p, emPranchaDeInstalacoes(p, viewports3d[0].id)) : ''),
+    [p, viewports3d],
+  );
   const chaveLista = useMemo(
-    () => viewports3d.map((v) => `${versao}|${chaveViewport3d(v)}`).join('||'),
-    [versao, viewports3d],
+    () => viewports3d.map((v) => chaveDaViewport(v)).join('||'),
+    [viewports3d, chaveDaViewport],
   );
   const ativoRef = useRef(true);
   useEffect(() => {
@@ -284,15 +311,15 @@ export function useVista3dAsync(
 
   const faltando = useMemo(() => {
     if (revisao < 0 || typeof Worker === 'undefined' || workerFalhou) return [];
-    return viewports3d.filter((v) => !cachePartes.has(`${versao}|${chaveViewport3d(v)}`));
-  }, [versao, viewports3d, revisao]);
+    return viewports3d.filter((v) => !cachePartes.has(chaveDaViewport(v)));
+  }, [viewports3d, revisao, chaveDaViewport]);
 
   useEffect(() => {
     if (faltando.length === 0) return;
     const w = obterWorker();
     if (!w) return;
     const id = proximoPedidoId++;
-    const precisaProjeto = versaoEnviada !== versao || projetoEnviado?.deref() !== p;
+    const precisaProjeto = (sigPrincipal !== '' ? sigEnviada !== sigPrincipal : versaoEnviada !== versao) || projetoEnviado?.deref() !== p;
     const resolvedPorNivel: Record<Id, ResolvedLevel> = {};
     let temResolvido = false;
     if (precisaProjeto && obterNivelResolvido) {
@@ -308,20 +335,19 @@ export function useVista3dAsync(
       tipo: 'calcular',
       id,
       versao,
+      sig3d: sigPrincipal,
       ...(precisaProjeto ? { projeto: p } : {}),
       ...(temResolvido ? { resolvedPorNivel } : {}),
       viewports: faltando,
       urlWasm: urlDoWasm(),
       kernelV2: configDoDespacho(),
     };
-    if (precisaProjeto) {
-      versaoEnviada = versao;
-      projetoEnviado = new WeakRef(p);
-    }
     let cancelado = false;
-    esperaPorId.set(id, (resp) => {
+    let enviado = false;
+    const aoResponder = (resp: RespostaVista3d): void => {
       if (resp.erro === 'projeto-ausente' && !cancelado) {
         versaoEnviada = -1;
+        sigEnviada = '';
         projetoEnviado = null;
         if (ativoRef.current) setRevisao((r) => r + 1);
         return;
@@ -330,21 +356,32 @@ export function useVista3dAsync(
         for (const it of resp.itens) {
           const vp = faltando.find((v) => v.id === it.viewportId);
           const partes = segmentosParaParts(it.segs);
-          guardarNoCache(`${resp.versao}|${it.chave}`, vp ? acrescentarRedes(partes, it.redes, vp) : partes);
+          guardarNoCache(`${it.sig3d}|${it.chave}`, vp ? acrescentarRedes(partes, it.redes, vp) : partes);
         }
-        if (ativoRef.current) setRevisao((r) => r + 1);
+        if (ativoRef.current && !cancelado) setRevisao((r) => r + 1);
       }
-    });
+    };
     cancelarTimerOcioso();
     // Cede 1 quadro ao enviar o projeto inteiro para não clonar junto com o worker de plantas/cortes.
     let rafPost = 0;
-    if (precisaProjeto) {
+    const despachar = (): void => {
+      if (cancelado || enviado) return;
+      enviado = true;
+      if (precisaProjeto) {
+        versaoEnviada = versao;
+        sigEnviada = sigPrincipal;
+        projetoEnviado = new WeakRef(p);
+      }
+      esperaPorId.set(id, aoResponder);
+      w.postMessage(pedido);
+    };
+    if (precisaProjeto && typeof requestAnimationFrame === 'function') {
       rafPost = requestAnimationFrame(() => {
         rafPost = 0;
-        if (!cancelado) w.postMessage(pedido);
+        despachar();
       });
     } else {
-      w.postMessage(pedido);
+      despachar();
     }
     return () => {
       cancelado = true;
@@ -352,11 +389,11 @@ export function useVista3dAsync(
       esperaPorId.delete(id);
       agendarEncerramentoOcioso();
     };
-  }, [p, versao, chaveLista, faltando, obterNivelResolvido]);
+  }, [p, versao, sigPrincipal, chaveLista, faltando, obterNivelResolvido]);
 
   const resolverVista3d = useCallback(
-    (vp: SheetViewport) => (revisao < 0 ? null : cachePartes.get(`${versao}|${chaveViewport3d(vp)}`) ?? null),
-    [versao, revisao],
+    (vp: SheetViewport) => (revisao < 0 ? null : cachePartes.get(chaveDaViewport(vp))?.partes ?? null),
+    [revisao, chaveDaViewport],
   );
 
   // Se não há Worker (ex.: testes/SSR) ou falhou, volta para o caminho síncrono original.

@@ -119,13 +119,21 @@ export class FluxoEdicao {
     this.versaoAtual = versao;
     const ids = this.resolucao.abrir(p, versao);
     this.emitir({ tipo: 'recarga', versao, niveis: 'todos' });
-    // Em segundo plano e em tempo ocioso: deixa todos os níveis prontos para a primeira abertura da 3D.
-    this.resolucao.preaquecerNiveis();
+    // Em segundo plano e em tempo ocioso (apos o primeiro quadro): deixa todos os níveis prontos para a 3D.
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          if (this.projeto === p && this.versaoAtual === versao) this.resolucao.preaquecerNiveis();
+        }, 0);
+      });
+    } else {
+      this.resolucao.preaquecerNiveis();
+    }
     return ids;
   }
 
   /** Chamado a cada mudança do projeto. Responde com o provisório antes de iniciar o recálculo exato. */
-  atualizar(p: Project, versao: number): void {
+  atualizar(p: Project, versao: number, touchedIds?: readonly string[] | null): void {
     const antes = this.projeto;
     this.projeto = p;
     const anterior = this.versaoAtual;
@@ -134,7 +142,7 @@ export class FluxoEdicao {
       this.resolucao.atualizar(p, versao);
       return;
     }
-    const alteracao = calcularAlteracao(antes, p, versao, anterior);
+    const alteracao = calcularAlteracao(antes, p, versao, anterior, touchedIds);
     this.responderNaHora(antes, p, alteracao);
     this.resolucao.atualizar(p, versao, alteracao.niveis);
   }

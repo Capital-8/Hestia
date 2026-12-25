@@ -1,10 +1,12 @@
-import { mesmoSemGuardaCorpo } from './versoesPlanta.ts';
+import { limparVersoesPlanta, mesmoSemGuardaCorpo } from './versoesPlanta.ts';
 import { difference, union, type MultiPolygon } from '@hestia/geom';
 import {
   applyPartialStructure,
+  assinaturasDoProjeto,
   classifyLevelEntries,
   cutLevelByJunction,
   frameOfWall,
+  hashTexto,
   junctionLevel,
   openingBandRing,
   openingGeometry,
@@ -85,10 +87,62 @@ export interface PlanView {
 }
 
 /**
- * Vista por projeto, nível, exibição parcial e categorias ocultas: o projeto é imutável (cada edição cria outro objeto),
- * então o cache não envelhece. A chave inclui só o que muda a resolução; pan, zoom e hover reaproveitam a vista.
+ * Cache LRU da vista da planta por assinatura geométrica do nível (exclui tons/meio-tom, tabela de penas,
+ * cores de apresentação e `view3d`). Trocar só a aparência reaproveita o mesmo `PlanView` sem recalcular geometria.
  */
+const TETO_CACHE_PLAN_VIEW = 24;
 const memo = new WeakMap<Project, Map<string, PlanView>>();
+const memoPorAssinatura = new Map<string, PlanView>();
+const sigGeometriaMemo = new WeakMap<Project, string>();
+let totalComputesPlanView = 0;
+let totalHitsPlanView = 0;
+
+export function estatisticasPlanView(): { computes: number; hits: number } {
+  return { computes: totalComputesPlanView, hits: totalHitsPlanView };
+}
+
+export function zerarEstatisticasPlanView(): void {
+  totalComputesPlanView = 0;
+  totalHitsPlanView = 0;
+}
+
+function assinaturaGlobalPlanta(p: Project): string {
+  const hit = sigGeometriaMemo.get(p);
+  if (hit !== undefined) return hit;
+  const sig = hashTexto(JSON.stringify([
+    p.levels,
+    p.defaults,
+    p.settings.joinTolerance,
+    p.wallTypes,
+    p.openingTypes,
+    p.floorTypes,
+    p.slabTypes,
+    p.ceilingTypes,
+    p.roofTypes,
+    p.stairTypes,
+    p.rampTypes,
+  ]));
+  sigGeometriaMemo.set(p, sig);
+  return sig;
+}
+
+function chaveGeometriaPlanView(p: Project, levelId: Id, pid: Id | undefined, partial: PartialStructure, hiddenCats: HiddenCats): string {
+  const a = assinaturasDoProjeto(p);
+  const idx = a.ordem.indexOf(levelId);
+  const abaixo = idx > 0 ? (a.nivelSemGuardaCorpo.get(a.ordem[idx - 1]!) ?? '-') : '-';
+  const atual = a.nivelSemGuardaCorpo.get(levelId) ?? '-';
+  const acima = idx >= 0 && idx + 1 < a.ordem.length ? (a.nivelSemGuardaCorpo.get(a.ordem[idx + 1]!) ?? '-') : '-';
+  return hashTexto([
+    assinaturaGlobalPlanta(p),
+    a.horizontais,
+    abaixo,
+    atual,
+    acima,
+    pid ?? '',
+    partial,
+    [...hiddenCats].sort().join(','),
+  ].join('|'));
+}
 
 const OUTLINE_CLASSES: OutlineClass[] = ['projection-above', 'projection-below', 'beyond'];
 
@@ -163,20 +217,29 @@ function computePlanView(p: Project, levelId: Id, partial: PartialStructure, hid
 /**
  * Guarda-corpo não entra na vista (corte, junção, contornos): um projeto que difere do anterior só em guarda-corpos reaproveita a vista dele.
  * Editar ou ligar o guarda-corpo não refaz a resolução do nível; os ocultos do guarda-corpo vêm de `ocultosDoGuardaCorpo` (build.ts), não da vista.
+ * Usa `WeakRef` para nunca reter na memória o último projeto fechado.
  */
-let projetoCanonico: Project | null = null;
+let projetoCanonico: WeakRef<Project> | null = null;
 function projetoDaVista(p: Project): Project {
-  if (projetoCanonico !== null && mesmoSemGuardaCorpo(projetoCanonico, p)) return projetoCanonico;
-  projetoCanonico = p;
+  const anterior = projetoCanonico?.deref();
+  if (anterior !== undefined && mesmoSemGuardaCorpo(anterior, p)) return anterior;
+  projetoCanonico = new WeakRef(p);
   return p;
 }
 
+/** Solta referências guardadas pela vista da planta (usado ao trocar/fechar projeto). */
+export function limparCachePlanView(): void {
+  projetoCanonico = null;
+  memoPorAssinatura.clear();
+  limparVersoesPlanta();
+}
+
 /**
- * Vista da planta do nível (memorizada por projeto, planta, nível, exibição parcial e categorias ocultas). `planId`
+ * Vista da planta do nível (memorizada por assinatura geométrica, nível, exibição parcial e categorias ocultas). `planId`
  * (decisão 0060): planta de disciplina do nível; ausente, desconhecida ou de outro nível = planta padrão. A chave leva o
  * id da planta que RESOLVEU (não o pedido): duas plantas do mesmo nível nunca compartilham geometria, e um id que cai na
- * padrão reaproveita a vista dela. A vista só depende de partial e categorias ocultas (nunca de `Level.hidden`): o Hide
- * in View chega ao desenho como `PlanInput.hidden`, calculado pelo app (`visibilityOf`).
+ * padrão reaproveita a vista dela. A vista só depende de partial e categorias ocultas (nunca de `Level.hidden`, tons,
+ * penas ou `view3d`).
  */
 export function planViewOf(p0: Project, levelId: Id, planId?: Id): PlanView {
   // Paredes de outros níveis que cruzam o corte entram como paredes deste nível (ver `projetoDaPlanta`).
@@ -191,9 +254,28 @@ export function planViewOf(p0: Project, levelId: Id, planId?: Id): PlanView {
     memo.set(p, byKey);
   }
   let view = byKey.get(key);
-  if (!view) {
-    view = computePlanView(p, levelId, g.partialStructure, hiddenCats);
-    byKey.set(key, view);
+  if (view) {
+    totalHitsPlanView++;
+    return view;
+  }
+  const sigKey = chaveGeometriaPlanView(p, levelId, pid, g.partialStructure, hiddenCats);
+  const hitSig = memoPorAssinatura.get(sigKey);
+  if (hitSig) {
+    totalHitsPlanView++;
+    memoPorAssinatura.delete(sigKey);
+    memoPorAssinatura.set(sigKey, hitSig);
+    byKey.set(key, hitSig);
+    return hitSig;
+  }
+  totalComputesPlanView++;
+  view = computePlanView(p, levelId, g.partialStructure, hiddenCats);
+  byKey.set(key, view);
+  memoPorAssinatura.delete(sigKey);
+  memoPorAssinatura.set(sigKey, view);
+  while (memoPorAssinatura.size > TETO_CACHE_PLAN_VIEW) {
+    const first = memoPorAssinatura.keys().next().value;
+    if (first === undefined) break;
+    memoPorAssinatura.delete(first);
   }
   return view;
 }

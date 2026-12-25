@@ -298,6 +298,11 @@ type EstadoDaVista = ReturnType<typeof useUi.getState>;
  */
 let ultimaVisibilidade: { p: Project; chave: readonly unknown[]; resultado: ViewVisibilitySets } | null = null;
 
+/** Solta o último projeto memorizado pela visibilidade (troca/fechamento de projeto). */
+export function limparVisibilidadeMemo(): void {
+  ultimaVisibilidade = null;
+}
+
 const chaveDaVista = (st: EstadoDaVista): readonly unknown[] => [st.view, st.planKind, st.levelId, st.areaPlanId, st.sectionId, st.planViewId, st.view3dViewId, st.viewTemp, st.liberarEdicao, st.edicaoSistema];
 
 export function visibilityOf(p: Project, st: EstadoDaVista): ViewVisibilitySets {

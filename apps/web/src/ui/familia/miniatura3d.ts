@@ -12,6 +12,7 @@ import { montarMateriaisFamilia } from './familiaMateriais3d.ts';
  */
 
 const cache = new Map<string, string>();
+const CACHE_MAX = 128;
 let canvas: HTMLCanvasElement | null = null;
 let visualizador: VisualizadorFamilia | null = null;
 
@@ -44,7 +45,11 @@ export function miniatura3dEmCache(f: Familia): string | null {
 /** Gera (ou devolve do cache) a imagem 3D do tipo padrão da família; `null` sem WebGL. */
 export function miniatura3dDaFamilia(f: Familia, largura = 520, altura = 360): string | null {
   const guardada = cache.get(f.id);
-  if (guardada !== undefined) return guardada;
+  if (guardada !== undefined) {
+    cache.delete(f.id);
+    cache.set(f.id, guardada);
+    return guardada;
+  }
   try {
     if (typeof document === 'undefined') return null;
     const mats = montarMateriaisFamilia();
@@ -70,6 +75,10 @@ export function miniatura3dDaFamilia(f: Familia, largura = 520, altura = 360): s
       const bruta = visualizador.capturar();
       if (bruta === '' || bruta === 'data:,') return null;
       url = bruta;
+    }
+    if (cache.size >= CACHE_MAX) {
+      const primeira = cache.keys().next().value;
+      if (primeira !== undefined) cache.delete(primeira);
     }
     cache.set(f.id, url);
     return url;

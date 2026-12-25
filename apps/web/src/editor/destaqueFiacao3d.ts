@@ -35,6 +35,16 @@ const COR_VELADA = 0xd9dde2;
 interface Estado { grupo: THREE.Group; chave: string; projeto: Project | null }
 const POR_CENA = new WeakMap<THREE.Object3D, Estado>();
 
+/** Remove o grupo de destaque de fiação da cena, descarta malhas e limpa a entrada do WeakMap. */
+export function limparDestaqueFiacao3dDaCena(cena: THREE.Object3D): void {
+  const est = POR_CENA.get(cena);
+  if (!est) return;
+  limpar(est.grupo);
+  est.grupo.removeFromParent();
+  est.projeto = null;
+  POR_CENA.delete(cena);
+}
+
 function matrizNoMundo(p: Project, c: Component): THREE.Matrix4 {
   const m = new THREE.Matrix4().fromArray(matrizDoComponente(c));
   m.elements[14]! += levelElevation(p, c.levelId);

@@ -21,6 +21,21 @@ interface CenaLigacaoEstado {
 const POR_CENA = new WeakMap<Object3D, CenaLigacaoEstado>();
 const POR_CENA_ALCA_VERTICAL = new WeakMap<Object3D, AlcasVerticais3d>();
 
+/** Remove os marcadores e alças verticais da cena e descarta as entradas dos WeakMaps. */
+export function limparLigacoes3dDaCena(cena: Object3D): void {
+  const est = POR_CENA.get(cena);
+  if (est) {
+    est.vis.destruir();
+    est.vis.grupo.removeFromParent();
+    POR_CENA.delete(cena);
+  }
+  const alcas = POR_CENA_ALCA_VERTICAL.get(cena);
+  if (alcas) {
+    alcas.destruir();
+    POR_CENA_ALCA_VERTICAL.delete(cena);
+  }
+}
+
 function sincronizarAlcasVerticais3d(
   cena: Object3D,
   p: Project,

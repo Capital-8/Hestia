@@ -2,6 +2,7 @@
 import { applyTransform, dist, type Transform, type Vec2 } from '@hestia/geom';
 import type { Command } from './commands.ts';
 import { t, type Lang } from './i18n.ts';
+import { obterIndiceElementos } from './indiceElementosComando.ts';
 import { levelElevation } from './queries.ts';
 import { isBeam, isColumn, isFooting, isPile, type Id, type Project } from './types.ts';
 import { ARMADURA_LIMITS, validarArmadura, type ArmaduraDef } from './armadura.ts';
@@ -297,11 +298,16 @@ export function transformFooting(f: Footing, t: Transform): Footing {
 export function syncLinkedFootingsOnTransform(p: Project, c: Extract<Command, { type: 'transform' }>): void {
   if (c.copy?.idMap) return;
   const movedIds = new Set(c.ids);
-  const movedCols = new Set(c.ids.filter((id) => isColumn(p.elements[id])));
-  if (movedCols.size === 0) return;
-  for (const e of Object.values(p.elements)) {
-    if (isFooting(e) && !movedIds.has(e.id) && e.columnId && movedCols.has(e.columnId)) {
-      p.elements[e.id] = transformFooting(e, c.transform);
+  const sapatas = obterIndiceElementos(p).sapatasPorPilar;
+  if (sapatas.size === 0) return;
+  for (const colId of c.ids) {
+    if (!isColumn(p.elements[colId])) continue;
+    const ligadas = sapatas.get(colId);
+    if (!ligadas) continue;
+    for (const fid of ligadas) {
+      if (movedIds.has(fid)) continue;
+      const e = p.elements[fid];
+      if (isFooting(e) && e.columnId === colId) p.elements[fid] = transformFooting(e, c.transform);
     }
   }
 }
@@ -313,32 +319,45 @@ export function syncLinkedFootingsOnColumnPatch(
   prevCols: ReadonlyMap<Id, { at: Vec2; rotation: number }>,
 ): void {
   if (prevCols.size === 0) return;
+  const sapatas = obterIndiceElementos(p).sapatasPorPilar;
+  if (sapatas.size === 0) return;
   const idSet = new Set(ids);
-  for (const e of Object.values(p.elements)) {
-    if (!isFooting(e) || idSet.has(e.id) || !e.columnId) continue;
-    const prev = prevCols.get(e.columnId);
-    const nextCol = p.elements[e.columnId];
-    if (!prev || !isColumn(nextCol)) continue;
+  for (const [colId, prev] of prevCols) {
+    const ligadas = sapatas.get(colId);
+    if (!ligadas) continue;
+    const nextCol = p.elements[colId];
+    if (!isColumn(nextCol)) continue;
     const dx = nextCol.at.x - prev.at.x;
     const dy = nextCol.at.y - prev.at.y;
     const dRot = nextCol.rotation - prev.rotation;
     const cos = Math.cos(dRot);
     const sin = Math.sin(dRot);
-    const rx = e.at.x - prev.at.x;
-    const ry = e.at.y - prev.at.y;
-    p.elements[e.id] = {
-      ...e,
-      at: { x: prev.at.x + rx * cos - ry * sin + dx, y: prev.at.y + rx * sin + ry * cos + dy },
-      rotation: e.rotation + dRot,
-    };
+    for (const fid of ligadas) {
+      if (idSet.has(fid)) continue;
+      const e = p.elements[fid];
+      if (!isFooting(e) || e.columnId !== colId) continue;
+      const rx = e.at.x - prev.at.x;
+      const ry = e.at.y - prev.at.y;
+      p.elements[e.id] = {
+        ...e,
+        at: { x: prev.at.x + rx * cos - ry * sin + dx, y: prev.at.y + rx * sin + ry * cos + dy },
+        rotation: e.rotation + dRot,
+      };
+    }
   }
 }
 
 /** Desvincula sapatas cujo pilar foi removido por `deleteElements`. */
 export function unlinkFootingsOfDeletedColumns(p: Project, doomed: ReadonlySet<Id>): void {
-  for (const e of Object.values(p.elements)) {
-    if (!doomed.has(e.id) && isFooting(e) && e.columnId && doomed.has(e.columnId)) {
-      p.elements[e.id] = { ...e, columnId: null };
+  const sapatas = obterIndiceElementos(p).sapatasPorPilar;
+  if (sapatas.size === 0) return;
+  for (const colId of doomed) {
+    const ligadas = sapatas.get(colId);
+    if (!ligadas) continue;
+    for (const fid of ligadas) {
+      if (doomed.has(fid)) continue;
+      const e = p.elements[fid];
+      if (isFooting(e) && e.columnId === colId) p.elements[fid] = { ...e, columnId: null };
     }
   }
 }

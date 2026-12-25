@@ -2,6 +2,7 @@ import { applyTransform, type Transform, type Vec2 } from '@hestia/geom';
 import { ceilingTypeThickness } from './ceiling.ts';
 import { openingOffsetAfterEnds, type WallEndsPatch } from './hostedOffset.ts';
 import { t, type Lang } from './i18n.ts';
+import { obterIndiceElementos } from './indiceElementosComando.ts';
 import { slabRiseAt, slabTypeThickness } from './slab.ts';
 import { levelElevation, wallLength } from './queries.ts';
 import { larguraMm, medidaMm, poseDeTetoHospedada } from './pecasHospedadasTeto.ts';
@@ -36,8 +37,7 @@ const arredRot = (n: number): number => Math.round(n * 1e12) / 1e12;
 
 /** Há alguma peça com vínculo de hospedagem no projeto? */
 export function temPecaHospedada(p: Project): boolean {
-  for (const e of Object.values(p.elements)) if (isComponent(e) && e.hospedeiro) return true;
-  return false;
+  return obterIndiceElementos(p).pecasHospedadas.length > 0;
 }
 
 interface FaceDeParede {
@@ -314,8 +314,10 @@ function poseDaPecaHospedadaInterno(p: Project, c: Component, visitados: Set<Id>
  * solta onde está, sem perder geometria nem conexões. Roda depois de cada comando (como a sincronização da cortina).
  */
 export function sincronizarPecasHospedadas(p: Project, apenas?: ReadonlySet<Id>): void {
-  for (const c of Object.values(p.elements)) {
-    if (!isComponent(c) || !c.hospedeiro || (apenas !== undefined && !apenas.has(c.id))) continue;
+  const alvos = apenas ?? obterIndiceElementos(p).pecasHospedadas;
+  for (const id of alvos) {
+    const c = p.elements[id];
+    if (!isComponent(c) || !c.hospedeiro) continue;
     const pose = poseDaPecaHospedada(p, c);
     if (!pose) {
       delete c.hospedeiro;
@@ -335,23 +337,25 @@ export function sincronizarPecasHospedadas(p: Project, apenas?: ReadonlySet<Id>)
  * plano, que é transformada junto. Na cópia, a peça copiada só continua hospedada se o hospedeiro dela também foi copiado.
  */
 export function transformarPecasHospedadas(p: Project, transform: Transform, ids: readonly Id[], idMap?: Record<Id, Id>): void {
-  const movidos = new Set(ids);
+  const idx = obterIndiceElementos(p);
   if (!idMap) {
-    for (const c of Object.values(p.elements)) {
-      if (!isComponent(c) || !c.hospedeiro || !movidos.has(c.hospedeiro.id)) continue;
-      const h = c.hospedeiro;
-      if (h.tipo === 'parede') {
-        if (transform.kind === 'mirror') c.hospedeiro = { ...h, lado: h.lado === 'esquerda' ? 'direita' : 'esquerda' };
-        continue;
+    if (idx.pecasHospedadas.length === 0) return;
+    for (const hostId of ids) {
+      const filhas = idx.pecasPorHospedeiro.get(hostId);
+      if (!filhas) continue;
+      for (const id of filhas) {
+        const c = p.elements[id];
+        if (!isComponent(c) || !c.hospedeiro || c.hospedeiro.id !== hostId) continue;
+        const h = c.hospedeiro;
+        if (h.tipo === 'parede' || h.tipo === 'abertura') {
+          if (transform.kind === 'mirror') c.hospedeiro = { ...h, lado: h.lado === 'esquerda' ? 'direita' : 'esquerda' };
+          continue;
+        }
+        if (h.tipo === 'componente') continue;
+        const ponto = applyTransform(transform, { x: h.x, y: h.y });
+        const direcao = applyTransform(transform, { x: h.x + Math.cos(h.rotacao), y: h.y + Math.sin(h.rotacao) });
+        c.hospedeiro = { ...h, x: arred(ponto.x), y: arred(ponto.y), rotacao: arredRot(Math.atan2(direcao.y - ponto.y, direcao.x - ponto.x)) };
       }
-      if (h.tipo === 'abertura') {
-        if (transform.kind === 'mirror') c.hospedeiro = { ...h, lado: h.lado === 'esquerda' ? 'direita' : 'esquerda' };
-        continue;
-      }
-      if (h.tipo === 'componente') continue;
-      const ponto = applyTransform(transform, { x: h.x, y: h.y });
-      const direcao = applyTransform(transform, { x: h.x + Math.cos(h.rotacao), y: h.y + Math.sin(h.rotacao) });
-      c.hospedeiro = { ...h, x: arred(ponto.x), y: arred(ponto.y), rotacao: arredRot(Math.atan2(direcao.y - ponto.y, direcao.x - ponto.x)) };
     }
     return;
   }
@@ -401,11 +405,18 @@ export function reassociarPecasNoCorte(p: Project, hospedeiro: Wall, novoId: Id,
 
 /** Peças que perderiam o vínculo porque o hospedeiro está na lista de exclusão (para avisar antes/depois). */
 export function pecasSoltasNaExclusao(p: Project, ids: readonly Id[]): Id[] {
+  const idx = obterIndiceElementos(p);
+  if (idx.pecasHospedadas.length === 0) return [];
   const excluidos = new Set(ids);
-  return Object.values(p.elements)
-    .filter(isComponent)
-    .filter((c) => !excluidos.has(c.id) && c.hospedeiro !== undefined && excluidos.has(c.hospedeiro.id))
-    .map((c) => c.id);
+  const out: Id[] = [];
+  for (const hostId of ids) {
+    const filhas = idx.pecasPorHospedeiro.get(hostId);
+    if (!filhas) continue;
+    for (const id of filhas) {
+      if (!excluidos.has(id) && !out.includes(id)) out.push(id);
+    }
+  }
+  return out;
 }
 
 /** Solta as peças cujo hospedeiro está sendo apagado, mantendo a pose e as conexões; devolve os ids soltos. */

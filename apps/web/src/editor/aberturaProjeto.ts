@@ -65,13 +65,17 @@ const preparo = new PreparoProjeto({
   agendar: agendarOcioso,
   agora: () => performance.now(),
   usuarioAtivo: (janelaMs) => usuarioEmGesto(janelaMs) || ocupadoComFerramenta() || useUi.getState().view === 'sheet',
-  ociosoParaPesadasMs: 1500,
-  intervaloPesadasMs: 300,
+  ociosoParaPesadasMs: 200,
+  intervaloPesadasMs: 40,
   aoProgresso: (p) => {
     if (p.total === 0 || p.feitas >= p.total) {
+      editor.definirPreparoEmCurso(false);
       publicarProgressoAbertura(null);
       desligarVigia();
-    } else publicarProgressoAbertura({ fase: 'projeto', feitas: p.feitas, total: p.total });
+    } else {
+      editor.definirPreparoEmCurso(true);
+      publicarProgressoAbertura({ fase: 'projeto', feitas: p.feitas, total: p.total });
+    }
   },
 });
 
@@ -85,6 +89,7 @@ function desligarVigia(): void {
 export function cancelarPreparo(): void {
   preparo.cancelar();
   desligarVigia();
+  editor.definirPreparoEmCurso(false);
   publicarProgressoAbertura(null);
 }
 
@@ -197,7 +202,7 @@ export async function abrirProjetoPorFases(texto: string, nome: string): Promise
     await cederThread();
     // Níveis do cache (por conteúdo). Não espera mais que o prazo: armazenamento lento não atrasa a abertura.
     const tCache = performance.now();
-    const restaurado = await Promise.race([restaurarDoCache(editor.portasAbertura, projeto), new Promise<null>((r) => setTimeout(() => r(null), 600))]);
+    const restaurado = await Promise.race([restaurarDoCache(editor.portasAbertura, projeto), new Promise<null>((r) => setTimeout(() => r(null), 150))]);
     const cacheMs = performance.now() - tCache;
     publicarProgressoAbertura({ fase: 'ativo', feitas: 0, total: 0 });
     await cederThread();
