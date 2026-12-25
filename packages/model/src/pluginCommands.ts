@@ -147,6 +147,8 @@ interface Scope {
   known: Set<Id>;
   /** Outros ids criados no lote (anotações, linhas de cortina...), para não colidirem com elementos. */
   created: Set<Id>;
+  /** Ids de elementos apagados no lote: não podem voltar a ser usados nele. */
+  removed: Set<Id>;
   isIssuedId: (id: Id) => boolean;
   dataSchema: number;
   version?: string; familyFromLibrary?: (id: string) => import('./familia/tipos.ts').Familia | undefined;
@@ -172,6 +174,7 @@ function newObjectId(sc: Scope, id: unknown, what = 'Id'): Id {
 
 function existing(sc: Scope, id: unknown): Id {
   const s = str(id, 'Id');
+  if (sc.removed.has(s)) throw new Error(`Elemento apagado no lote: ${s}.`);
   if (!sc.known.has(s)) throw new Error(`Elemento inexistente: ${s}.`);
   return s;
 }
@@ -290,6 +293,7 @@ function checkCommand(sc: Scope, c: Record<string, unknown>): void {
     ownTypeId(sc, c.id);
   } else if (type === 'deleteElements') {
     checkIds(sc, c.ids);
+    for (const id of c.ids as Id[]) sc.removed.add(id);
   } else if (type === 'transform') {
     checkIds(sc, c.ids);
     if (c.copy !== undefined) checkIdMap(sc, isObj(c.copy) ? c.copy.idMap : undefined);
@@ -407,7 +411,7 @@ export function rehearsePluginBatch(store: ProjectStore, o: PluginBatchOptions):
   const raws = o.commands as unknown[];
   if (raws.length === 0) return { ok: true, commands: 0, created: 0, changed: 0, deleted: 0, errors: [] };
   const before = store.project;
-  const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version, familyFromLibrary: o.familyFromLibrary };
+  const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), removed: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version, familyFromLibrary: o.familyFromLibrary };
   const cmds: Command[] = [];
   const errors: BatchRehearsal['errors'] = [];
   raws.forEach((raw, i) => {
@@ -444,7 +448,7 @@ export function applyPluginBatch(store: ProjectStore, o: PluginBatchOptions): Pl
     if (list.length === 0) return { ok: true, applied: 0 };
 
     const before = store.project;
-    const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version, familyFromLibrary: o.familyFromLibrary };
+    const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), removed: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version, familyFromLibrary: o.familyFromLibrary };
     const cmds: Command[] = [];
     list.forEach((raw, i) => {
       try { cmds.push(sanitizeOne(sc, raw)); } catch (e) { throw new BatchError(i, (e as Error).message); }

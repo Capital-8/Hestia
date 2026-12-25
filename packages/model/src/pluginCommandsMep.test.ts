@@ -266,3 +266,211 @@ describe('pluginCommandsMep: recusas e lote atômico', () => {
     expect(store.canUndo).toBe(false);
   });
 });
+
+describe('pluginCommandsMep: ajustes da revisão', () => {
+  it('updateCircuitoEletrico só aceita as chaves do comando e recusa as outras sem rastro', () => {
+    const { store, issuer, run } = setup();
+    const qfam = structuredClone(familiaDaBiblioteca('fam_quadro_distribuicao_eletrico')!);
+    const qid = issuer.issue(PID, 'cm');
+    expect(run([
+      { type: 'upsertFamily', family: qfam },
+      { type: 'addComponent', component: component(qid, qfam.id, qfam.tipoPadrao ?? null) },
+    ]).ok).toBe(true);
+    const cid = issuer.issue(PID, 'cir');
+    expect(run([{
+      type: 'addCircuitoEletrico',
+      circuito: { id: cid, nome: 'C1', tipo: 'iluminacao', quadroId: qid, tensao: 127, pontos: [], cor: '#1c7ed6' },
+    }]).ok).toBe(true);
+    expect(run([{
+      type: 'updateCircuitoEletrico', id: cid,
+      patch: { tipo: 'tomadas_uso_geral', tensao: 220, cor: '#112233', notas: 'ok', entradaQuadroId: '', neutro: true },
+    }]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    for (const patch of [{ id: cid }, { pontos: [] }, { quadroId: qid }, { nome: 'Outro' }]) {
+      const r = run([{ type: 'updateCircuitoEletrico', id: cid, patch }]);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/^O patch do circuito não aceita a chave/);
+      expect(store.project).toBe(antes);
+      expect(store.version).toBe(versao);
+    }
+  });
+
+  it('updateComandoEletrico recusa id no patch e chave desconhecida', () => {
+    const { store, issuer, run } = setup();
+    const fam = structuredClone(familiaDaBiblioteca('fam_tomada')!);
+    const c1 = issuer.issue(PID, 'cm');
+    const c2 = issuer.issue(PID, 'cm');
+    expect(run([
+      { type: 'upsertFamily', family: fam },
+      { type: 'addComponent', component: component(c1, fam.id, fam.tipoPadrao ?? null) },
+      { type: 'addComponent', component: component(c2, fam.id, fam.tipoPadrao ?? null) },
+      { type: 'addComandoEletrico', comando: { id: 'cmd_rev', interruptorId: c1, luminariaIds: [c2], tipo: 'simples' } },
+    ]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    const porId = run([{ type: 'updateComandoEletrico', id: 'cmd_rev', patch: { id: 'outro' } }]);
+    expect(porId.ok).toBe(false);
+    if (!porId.ok) expect(porId.error).toMatch(/^O patch do comando elétrico não pode alterar "id"/);
+    const porChave = run([{ type: 'updateComandoEletrico', id: 'cmd_rev', patch: { desconhecida: 1 } }]);
+    expect(porChave.ok).toBe(false);
+    if (!porChave.ok) expect(porChave.error).toMatch(/^Chave desconhecida no patch do comando elétrico/);
+    expect(store.project).toBe(antes);
+    expect(store.version).toBe(versao);
+  });
+
+  it('updateModuloQuadro recusa id no patch', () => {
+    const { store, issuer, run } = setup();
+    const qfam = structuredClone(familiaDaBiblioteca('fam_quadro_distribuicao_eletrico')!);
+    const qid = issuer.issue(PID, 'cm');
+    expect(run([
+      { type: 'upsertFamily', family: qfam },
+      { type: 'addComponent', component: component(qid, qfam.id, qfam.tipoPadrao ?? null) },
+      { type: 'addModuloQuadro', quadroId: qid, modulo: { id: 'm1', tipo: '1P', polos: 1, corrente: 16 } },
+    ]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    const r = run([{ type: 'updateModuloQuadro', quadroId: qid, moduloId: 'm1', patch: { id: 'm2' } }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/^O patch do módulo não pode alterar "id"/);
+    expect(store.project).toBe(antes);
+    expect(store.version).toBe(versao);
+  });
+
+  it('setModulosQuadro recusa ids de módulo repetidos', () => {
+    const { store, issuer, run } = setup();
+    const qfam = structuredClone(familiaDaBiblioteca('fam_quadro_distribuicao_eletrico')!);
+    const qid = issuer.issue(PID, 'cm');
+    expect(run([
+      { type: 'upsertFamily', family: qfam },
+      { type: 'addComponent', component: component(qid, qfam.id, qfam.tipoPadrao ?? null) },
+    ]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    const r = run([{
+      type: 'setModulosQuadro', quadroId: qid,
+      modulos: [
+        { id: 'm1', tipo: '1P', polos: 1, corrente: 16 },
+        { id: 'm1', tipo: '1P', polos: 1, corrente: 16 },
+      ],
+    }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe('Módulo repetido no quadro: m1.');
+    expect(store.project).toBe(antes);
+    expect(store.version).toBe(versao);
+  });
+
+  it('updateGrid valida a grade resultante como addGrid', () => {
+    const { store, issuer, run } = setup();
+    const gid = issuer.issue(PID, 'grid');
+    const grid = { id: gid, name: 'A', typeId: DEFAULT_GRID_TYPE_ID, points: [{ x: 0, y: 0 }, { x: 0, y: 5 }], sag: 0, bubbleStart: true, bubbleEnd: true };
+    expect(run([{ type: 'addGrid', grid }]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    for (const patch of [{ name: '   ' }, { points: [{ x: 0, y: 0 }] }, { sag: 10 }]) {
+      const r = run([{ type: 'updateGrid', id: gid, patch }]);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/^Grade inválida:/);
+      expect(store.project).toBe(antes);
+      expect(store.version).toBe(versao);
+    }
+  });
+
+  it('updateComponent valida o resultado como addComponent (tipo, número, nível de topo)', () => {
+    const { store, issuer, run } = setup();
+    const fam = structuredClone(familiaDaBiblioteca('fam_tomada')!);
+    const c = issuer.issue(PID, 'cm');
+    expect(run([
+      { type: 'upsertFamily', family: fam },
+      { type: 'addComponent', component: component(c, fam.id, fam.tipoPadrao ?? null) },
+    ]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    const casos: Array<[Record<string, unknown>, RegExp]> = [
+      [{ typeId: 'tipo_x' }, /^Tipo do componente inexistente:/],
+      [{ x: 'x' }, /^Posição x do componente precisa ser número finito/],
+      [{ topLevelId: 'lv_x' }, /^Nível de topo inexistente:/],
+    ];
+    for (const [patch, erro] of casos) {
+      const r = run([{ type: 'updateComponent', id: c, patch }]);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(erro);
+      expect(store.project).toBe(antes);
+      expect(store.version).toBe(versao);
+    }
+  });
+
+  it('connectComponents com sistemaId aceita sistema existente ou sis_<n> e recusa id inventado', () => {
+    const { store, issuer, run } = setup();
+    const fam = structuredClone(familiaDaBiblioteca('fam_tubo_esgoto')!);
+    const a = issuer.issue(PID, 'cm');
+    const b = issuer.issue(PID, 'cm');
+    const c = issuer.issue(PID, 'cm');
+    const d = issuer.issue(PID, 'cm');
+    expect(run([
+      { type: 'upsertFamily', family: fam },
+      { type: 'addComponent', component: component(a, fam.id, fam.tipoPadrao ?? null) },
+      { type: 'addComponent', component: component(b, fam.id, fam.tipoPadrao ?? null) },
+      { type: 'addComponent', component: component(c, fam.id, fam.tipoPadrao ?? null) },
+      { type: 'addComponent', component: component(d, fam.id, fam.tipoPadrao ?? null) },
+    ]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    const ruim = run([{ type: 'connectComponents', a, ligacaoA: 'a', b, ligacaoB: 'b', sistemaId: 'sistema_inventado' }]);
+    expect(ruim.ok).toBe(false);
+    if (!ruim.ok) expect(ruim.error).toMatch(/^Sistema de MEP inexistente:/);
+    expect(store.project).toBe(antes);
+    expect(store.version).toBe(versao);
+    const bom = run([{ type: 'connectComponents', a: c, ligacaoA: 'a', b: d, ligacaoB: 'b', sistemaId: 'sis_7' }]);
+    expect(bom.ok).toBe(true);
+    expect(store.project.sistemasMep?.sis_7).toBeDefined();
+  });
+
+  it('deleteElements seguido de uso do mesmo id no lote recusa sem rastro', () => {
+    const { store, issuer, run } = setup();
+    const fam = structuredClone(familiaDaBiblioteca('fam_tomada')!);
+    const c = issuer.issue(PID, 'cm');
+    expect(run([
+      { type: 'upsertFamily', family: fam },
+      { type: 'addComponent', component: component(c, fam.id, fam.tipoPadrao ?? null) },
+    ]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    const r = run([
+      { type: 'deleteElements', ids: [c] },
+      { type: 'removePontoCircuito', componenteId: c },
+    ]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.index).toBe(1);
+    expect(store.project).toBe(antes);
+    expect(store.version).toBe(versao);
+  });
+
+  it('removeGrid seguido de addGrid com o mesmo id recusa sem rastro', () => {
+    const { store, issuer, run } = setup();
+    const gid = issuer.issue(PID, 'grid');
+    const grid = { id: gid, name: 'A', typeId: DEFAULT_GRID_TYPE_ID, points: [{ x: 0, y: 0 }, { x: 0, y: 5 }], sag: 0, bubbleStart: true, bubbleEnd: true };
+    expect(run([{ type: 'addGrid', grid }]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    const r = run([{ type: 'removeGrid', id: gid }, { type: 'addGrid', grid: { ...grid, name: 'B' } }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.index).toBe(1);
+    expect(store.project).toBe(antes);
+    expect(store.version).toBe(versao);
+  });
+
+  it('removeCircuitoEletrico seguido de addCircuitoEletrico com o mesmo id recusa sem rastro', () => {
+    const { store, issuer, run } = setup();
+    const cid = issuer.issue(PID, 'cir');
+    const circuito = { id: cid, nome: 'C1', tipo: 'iluminacao', tensao: 127, pontos: [], cor: '#1c7ed6' };
+    expect(run([{ type: 'addCircuitoEletrico', circuito }]).ok).toBe(true);
+    const antes = store.project;
+    const versao = store.version;
+    const r = run([{ type: 'removeCircuitoEletrico', id: cid }, { type: 'addCircuitoEletrico', circuito: { ...circuito, nome: 'C2' } }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.index).toBe(1);
+    expect(store.project).toBe(antes);
+    expect(store.version).toBe(versao);
+  });
+});
