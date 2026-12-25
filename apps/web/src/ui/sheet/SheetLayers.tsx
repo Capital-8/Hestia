@@ -44,6 +44,7 @@ export function ViewportLayer({
   camera,
   view,
   base,
+  ocultarAtePronto = false,
 }: {
   vpId: string;
   parts: ViewportParts;
@@ -57,6 +58,8 @@ export function ViewportLayer({
   camera: SheetCamera;
   view: SheetSize;
   base: number;
+  /** Quando verdadeiro (vista 3D), mantém as fatias ocultas até todas estarem montadas (nada parcial na tela). */
+  ocultarAtePronto?: boolean;
 }): ReactElement {
   const mv = move ?? { x: 0, y: 0 };
   const z = camera.zoom;
@@ -75,7 +78,7 @@ export function ViewportLayer({
     let cancelado = false;
     const passo = (): void => {
       if (cancelado) return;
-      if (construtor.avancar(8)) raf = requestAnimationFrame(passo);
+      if (construtor.avancar(6)) raf = requestAnimationFrame(passo);
       else setProntoRev((r) => r + 1);
     };
     raf = requestAnimationFrame(passo);
@@ -106,7 +109,8 @@ export function ViewportLayer({
   }, [usarEmpilhado, fatias, montadas, parts, H]);
 
   const prontoFinal = stringsProntas && (!usarEmpilhado || (fatias !== null && montadas >= fatias.length));
-  // Mesmo recorte de antes: a caixa da vista; o desenho está na coordenada do cache, então o viewBox absorve o deslocamento.
+  // Promove fatias individuais (com limite de memória) em vez do contêiner inteiro, eliminando re-rasterização O(N²).
+  const promoverFatias = usarEmpilhado && fatias !== null && pxW * pxH * fatias.length <= MAX_PROMOTED_PX2 * 2;
   const vb = `${n(box.x - shift.x - offset.x)} ${n(H - box.y - box.h + shift.y + offset.y)} ${n(box.w)} ${n(box.h)}`;
   const estiloSvg = {
     position: 'absolute' as const,
@@ -116,6 +120,8 @@ export function ViewportLayer({
     height: '100%',
     display: 'block',
     overflow: clip ? 'hidden' : 'visible',
+    contain: 'strict' as const,
+    willChange: promoverFatias ? ('transform' as const) : ('auto' as const),
   };
 
   return (
@@ -128,7 +134,8 @@ export function ViewportLayer({
         height: pxH,
         transform: `translate(${n(sx)}px, ${n(sy)}px) scale(${n(z / base)})`,
         transformOrigin: '0 0',
-        willChange: pxW * pxH <= MAX_PROMOTED_PX2 ? 'transform' : 'auto',
+        willChange: !usarEmpilhado && pxW * pxH <= MAX_PROMOTED_PX2 ? 'transform' : 'auto',
+        opacity: ocultarAtePronto && !prontoFinal ? 0.001 : 1,
         pointerEvents: 'none',
       }}
     >

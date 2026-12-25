@@ -19,6 +19,7 @@ import {
   redesDaCenaVista3d,
   type RedeNoPapel,
   emPranchaDeInstalacoes,
+  guardarPartesVista3dCache,
   liberarCenaVetorial,
   prepararCenaVetorial,
   segmentosDeCenaVista3d,
@@ -170,6 +171,7 @@ let sigEnviada = '';
 let versaoEnviada = -1;
 let projetoEnviado: WeakRef<Project> | null = null;
 let proximoPedidoId = 1;
+let geracaoAtual = 0;
 const esperaPorId = new Map<number, (resp: RespostaVista3d) => void>();
 const cachePartes = new Map<string, { partes: ViewportParts; bytes: number }>();
 let bytesCachePartes = 0;
@@ -237,17 +239,16 @@ export function aquecerVista3dWorker(): void {
   w.postMessage({ tipo: 'aquecer', urlWasm: urlDoWasm(), kernelV2: configDoDespacho() } satisfies MensagemVista3d);
 }
 
-/** Encerra o worker de vista 3D e libera a memória do cache (útil ao trocar/fechar projeto ou poupar RAM no desktop). */
+function encerrar(): void {
+  try { workerCompartilhado?.terminate(); } catch { /* ignora */ }
+  workerCompartilhado = null;
+}
+
+/** Encerra o worker de vista 3D e libera a memória do cache (ao trocar/fechar projeto ou poupar RAM). */
 export function encerrarVista3dWorker(): void {
+  geracaoAtual++;
   cancelarTimerOcioso();
-  if (workerCompartilhado) {
-    try {
-      workerCompartilhado.terminate();
-    } catch {
-      // ignora
-    }
-    workerCompartilhado = null;
-  }
+  if (workerCompartilhado) encerrar();
   esperaPorId.clear();
   versaoEnviada = -1;
   sigEnviada = '';
@@ -255,6 +256,7 @@ export function encerrarVista3dWorker(): void {
 }
 
 export function limparCacheVista3dWorker(): void {
+  geracaoAtual++;
   cachePartes.clear();
   bytesCachePartes = 0;
 }
@@ -344,8 +346,10 @@ export function useVista3dAsync(
     };
     let cancelado = false;
     let enviado = false;
+    const geracaoPedido = geracaoAtual;
     const aoResponder = (resp: RespostaVista3d): void => {
-      if (resp.erro === 'projeto-ausente' && !cancelado) {
+      if (geracaoPedido !== geracaoAtual || cancelado) return;
+      if (resp.erro === 'projeto-ausente') {
         versaoEnviada = -1;
         sigEnviada = '';
         projetoEnviado = null;
@@ -356,16 +360,20 @@ export function useVista3dAsync(
         for (const it of resp.itens) {
           const vp = faltando.find((v) => v.id === it.viewportId);
           const partes = segmentosParaParts(it.segs);
-          guardarNoCache(`${it.sig3d}|${it.chave}`, vp ? acrescentarRedes(partes, it.redes, vp) : partes);
+          const finais = vp ? acrescentarRedes(partes, it.redes, vp) : partes;
+          const k = `${it.sig3d}|${it.chave}`;
+          guardarNoCache(k, finais);
+          guardarPartesVista3dCache(k, finais);
         }
-        if (ativoRef.current && !cancelado) setRevisao((r) => r + 1);
+        if (ativoRef.current) setRevisao((r) => r + 1);
       }
     };
     cancelarTimerOcioso();
-    // Cede 1 quadro ao enviar o projeto inteiro para não clonar junto com o worker de plantas/cortes.
+    // Cede 2 quadros ao enviar o projeto inteiro para não clonar junto com o worker de plantas/cortes.
     let rafPost = 0;
+    let rafPost2 = 0;
     const despachar = (): void => {
-      if (cancelado || enviado) return;
+      if (cancelado || enviado || geracaoPedido !== geracaoAtual) return;
       enviado = true;
       if (precisaProjeto) {
         versaoEnviada = versao;
@@ -378,7 +386,10 @@ export function useVista3dAsync(
     if (precisaProjeto && typeof requestAnimationFrame === 'function') {
       rafPost = requestAnimationFrame(() => {
         rafPost = 0;
-        despachar();
+        rafPost2 = requestAnimationFrame(() => {
+          rafPost2 = 0;
+          despachar();
+        });
       });
     } else {
       despachar();
@@ -386,6 +397,7 @@ export function useVista3dAsync(
     return () => {
       cancelado = true;
       if (rafPost) cancelAnimationFrame(rafPost);
+      if (rafPost2) cancelAnimationFrame(rafPost2);
       esperaPorId.delete(id);
       agendarEncerramentoOcioso();
     };

@@ -49,6 +49,8 @@ export interface SheetCanvasProps {
   showGrid: boolean;
   hovered: string | null;
   cursor: string;
+  /** Vistas 3D ainda sendo calculadas em segundo plano (mostram indicador sem desenho parcial). */
+  pending3dIds?: ReadonlySet<string>;
   svgRef: RefObject<SVGSVGElement | null>;
   onPointerDown: (e: ReactPointerEvent<SVGSVGElement>) => void;
   onPointerMove: (e: ReactPointerEvent<SVGSVGElement>) => void;
@@ -129,6 +131,7 @@ export function SheetCanvas(props: SheetCanvasProps): ReactElement {
         camera={camera}
         view={view}
         base={base}
+        ocultarAtePronto={v.view.kind === '3d'}
       />
     );
   });
@@ -165,6 +168,26 @@ export function SheetCanvas(props: SheetCanvasProps): ReactElement {
       <g data-sheet-furniture="">
         <GroupContent g={layers.furniture} h={H} />
       </g>
+      {props.pending3dIds && props.pending3dIds.size > 0
+        ? sheet.viewports
+            .filter((v) => v.view.kind === '3d' && props.pending3dIds!.has(v.id))
+            .map((v) => (
+              <g key={`prep-${v.id}`} data-vp-preparing={v.id} pointerEvents="none">
+                <rect x={v.at.x} y={H - v.at.y - v.size.h} width={v.size.w} height={v.size.h} fill="rgba(244,246,249,.65)" />
+                <text
+                  x={v.at.x + v.size.w / 2}
+                  y={H - v.at.y - v.size.h / 2}
+                  fontSize={12 / camera.zoom}
+                  fill="#4b5563"
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontFamily="Helvetica, Arial, sans-serif"
+                >
+                  {t('cvs_preparing_3d')}
+                </text>
+              </g>
+            ))
+        : null}
       {showGrid ? <GridLines w={W} h={H} /> : null}
 
       {/* Guias fixas da prancha (só na tela; não saem no PDF nem no DXF) */}
