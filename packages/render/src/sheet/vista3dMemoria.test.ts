@@ -49,11 +49,16 @@ describe('vista 3D vetorial em memória: arestas sem strings, buffers pré-dimen
     vista3dParts(p, vp());
     expect(estatisticasVista3d().construcoes).toBe(1);
 
-    // Projeto novo substitui a cena anterior: o antigo não fica retido (volta a montar).
+    // O cache vale pelo conteúdo: outro objeto de projeto com a mesma geometria não remonta.
+    vista3dParts(projetoDuplicado(), vp());
+    expect(estatisticasVista3d().construcoes).toBe(1);
+
+    // Geometria nova substitui a cena anterior (uma só retida): pedir a antiga noutro tamanho volta a montar.
     const q = projetoDuplicado();
+    q.elements.b = { ...(q.elements.b as Component), x: 3 };
     vista3dParts(q, vp());
     expect(estatisticasVista3d().construcoes).toBe(2);
-    vista3dParts(p, vp());
+    vista3dParts(p, { ...vp(), size: { w: 160, h: 100 } });
     expect(estatisticasVista3d().construcoes).toBe(3);
   }, 30_000);
 });

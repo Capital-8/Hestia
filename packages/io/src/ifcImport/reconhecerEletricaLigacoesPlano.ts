@@ -1,5 +1,8 @@
 import type { Id } from '@hestia/model';
 import type { Pt3 } from './ifc.ts';
+import type { Ctx } from './mapping.ts';
+import { normalizarTexto } from './reconhecerEletricaRegrasTexto.ts';
+import type { StepEntity } from './step.ts';
 import type { EletricoReconhecido } from './reconhecerEletricaDados.ts';
 
 /*
@@ -114,4 +117,16 @@ export function escolherAlvo(alvos: readonly AlvoCandidato[]): CaixaAlvo | null 
   const porDist = [...ordenados].sort((a, b) => a.dist - b.dist || ordenarId(a.caixa.compId, b.caixa.compId));
   if (porDist[1]!.dist - porDist[0]!.dist > MARGEM_CLARA_M) return porDist[0]!.caixa;
   return null;
+}
+
+/** Produto em vários trechos: a porta do arquivo é de uma das duas pontas livres (a mais próxima; sem posição, pelo nome). */
+export function infoDaPorta(ctx: Ctx, infos: readonly EletricoReconhecido[] | undefined, port: StepEntity): EletricoReconhecido | undefined {
+  if (!infos || infos.length < 2) return infos?.[0];
+  const primeiro = infos[0]!, ultimo = infos[infos.length - 1]!;
+  if (ctx.f.ref(port, 5) != null && primeiro.segmento && ultimo.segmento) {
+    const ponto = ctx.f.placement(port.args[5]).o;
+    return distancia(ponto, primeiro.segmento.a) <= distancia(ponto, ultimo.segmento.b) ? primeiro : ultimo;
+  }
+  const nomes = [2, 3, 4].map((i) => normalizarTexto(ctx.f.text(port, i)));
+  return nomes.some((n) => n === 'b' || n.endsWith(' b')) ? ultimo : primeiro;
 }

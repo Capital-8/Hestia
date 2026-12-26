@@ -54,9 +54,14 @@ export interface DimensoesCortina {
   derivado?: boolean;
 }
 
+import { obterIndiceElementos } from './indiceElementosComando.ts';
+
 export function dimensoesCortinas(p: Project): Map<Id, DimensoesCortina> {
   const m = new Map<Id, DimensoesCortina>();
-  for (const e of Object.values(p.elements)) {
+  const cortinas = obterIndiceElementos(p).cortinas;
+  if (cortinas.length === 0) return m;
+  for (const id of cortinas) {
+    const e = p.elements[id];
     if (isWall(e) && e.curtain) m.set(e.id, { L: wallLength(e), H: wallHeight(p, e), He: alturaDaCortina(p, e), derivado: topoDerivado(e) });
   }
   return m;

@@ -29,6 +29,7 @@ import { sectionOfPools } from './pool.ts';
 import { sectionOfBrise } from './sectionBrise.ts';
 import { sectionOfFurniture } from './sectionFurniture.ts';
 import { sectionOfGeneric } from './sectionGeneric.ts';
+import { classificarAnelNaFaixa, classificarMultiPoligonoNaFaixa, registrarIntersecaoEvitada, registrarRejeicaoFora } from './sectionCacheElemento.ts';
 import { OCCLUSION_RANK, secaoOclusaoWasmAtivo, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
 import { uniqueOrigins, type SectionPart } from './sectionParts.ts';
 import { cutPieces, cutRegions, type CutPiece } from './sectionCut.ts';
@@ -287,14 +288,38 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
     for (const layer of f.layers) {
       const parts = layerPartsOf(jl.elements.get(f.floorId), layer.layerIndex, [{ poly: layer.polygon, z0: layer.z0, z1: layer.z1 }]);
       for (const part of parts) {
-        for (const poly of part.poly) {
-          for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
-            const lo = Math.max(0, t0);
-            const hi = Math.min(length, t1);
-            if (hi - lo < EPS_T) continue;
-            addCut(layer.materialId, [rect(lo, hi, part.z0, part.z1)], { floorId: f.floorId });
+        const clsPart = classificarMultiPoligonoNaFaixa(part.poly, line.a, d, n, length, line.depth);
+        if (clsPart.classe === 'fora') {
+          registrarRejeicaoFora();
+          continue;
+        }
+        if (clsPart.classe !== 'dentro') {
+          for (const poly of part.poly) {
+            for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
+              const lo = Math.max(0, t0);
+              const hi = Math.min(length, t1);
+              if (hi - lo < EPS_T) continue;
+              addCut(layer.materialId, [rect(lo, hi, part.z0, part.z1)], { floorId: f.floorId });
+              grow(part.z0, part.z1);
+            }
+          }
+        }
+        // Só com uma parte: várias partes afastadas não podem virar um retângulo único.
+        if (clsPart.classe === 'dentro' && part.poly.length === 1) {
+          registrarIntersecaoEvitada();
+          const tMin = Math.max(0, clsPart.tMin);
+          const tMax = Math.min(length, clsPart.tMax);
+          if (tMax - tMin >= EPS_T) {
+            beyond.push({
+              floorId: f.floorId,
+              materialId: layer.materialId,
+              layerIndex: layer.layerIndex,
+              depth: Math.max(0, clsPart.wMin),
+              polygons: [[rect(tMin, tMax, part.z0, part.z1)]],
+            });
             grow(part.z0, part.z1);
           }
+          continue;
         }
         for (const sp of intersection(part.poly, slab)) {
           const outer = sp[0];
@@ -322,16 +347,39 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
     for (const layer of sl.layers) {
       const parts = layerPartsOf(jl.elements.get(sl.slabId), layer.layerIndex, [{ poly: layer.polygon, z0: layer.z0, z1: layer.z1 }]);
       for (const part of parts) {
-        for (const poly of part.poly) {
-          for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
-            const lo = Math.max(0, t0);
-            const hi = Math.min(length, t1);
-            if (hi - lo < EPS_T) continue;
-            const rl = slabRiseAt(sl.slope, { x: line.a.x + d.x * lo, y: line.a.y + d.y * lo });
-            const rh = slabRiseAt(sl.slope, { x: line.a.x + d.x * hi, y: line.a.y + d.y * hi });
-            addCut(layer.materialId, [slabQuad(lo, hi, part.z0 + rl, part.z0 + rh, part.z1 + rl, part.z1 + rh)], { slabId: sl.slabId });
-            grow(part.z0 + Math.min(rl, rh), part.z1 + Math.max(rl, rh));
+        const clsPart = classificarMultiPoligonoNaFaixa(part.poly, line.a, d, n, length, line.depth);
+        if (clsPart.classe === 'fora') {
+          registrarRejeicaoFora();
+          continue;
+        }
+        if (clsPart.classe !== 'dentro') {
+          for (const poly of part.poly) {
+            for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
+              const lo = Math.max(0, t0);
+              const hi = Math.min(length, t1);
+              if (hi - lo < EPS_T) continue;
+              const rl = slabRiseAt(sl.slope, { x: line.a.x + d.x * lo, y: line.a.y + d.y * lo });
+              const rh = slabRiseAt(sl.slope, { x: line.a.x + d.x * hi, y: line.a.y + d.y * hi });
+              addCut(layer.materialId, [slabQuad(lo, hi, part.z0 + rl, part.z0 + rh, part.z1 + rl, part.z1 + rh)], { slabId: sl.slabId });
+              grow(part.z0 + Math.min(rl, rh), part.z1 + Math.max(rl, rh));
+            }
           }
+        }
+        if (clsPart.classe === 'dentro' && !sl.slope && part.poly.length === 1) {
+          registrarIntersecaoEvitada();
+          const tMin = Math.max(0, clsPart.tMin);
+          const tMax = Math.min(length, clsPart.tMax);
+          if (tMax - tMin >= EPS_T) {
+            beyond.push({
+              slabId: sl.slabId,
+              materialId: layer.materialId,
+              layerIndex: layer.layerIndex,
+              depth: Math.max(0, clsPart.wMin),
+              polygons: [[rect(tMin, tMax, part.z0, part.z1)]],
+            });
+            grow(part.z0, part.z1);
+          }
+          continue;
         }
         for (const sp of intersection(part.poly, slab)) {
           const outer = sp[0];
@@ -473,8 +521,14 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
     for (const o of openingsOfWall(p, w.id)) {
       const g = openingGeometry(p, o, f);
       const foot = orientedRect(g.center.x, g.center.y, g.u.x, g.u.y, g.width / 2, g.thickness / 2);
-      const crossing = lineIntervals([foot], line.a, d, n).some(([t0, t1]) => t1 > 0 && t0 < length);
-      if (!crossing && intersection([[foot]], slab).length === 0) continue;
+      const clsOpen = classificarAnelNaFaixa(foot, line.a, d, n, length, line.depth);
+      if (clsOpen.classe === 'fora') {
+        registrarRejeicaoFora();
+        continue;
+      }
+      const crossing = clsOpen.classe !== 'dentro' && lineIntervals([foot], line.a, d, n).some(([t0, t1]) => t1 > 0 && t0 < length);
+      if (clsOpen.classe === 'dentro') registrarIntersecaoEvitada();
+      if (clsOpen.classe === 'cruza' && !crossing && intersection([[foot]], slab).length === 0) continue;
       const t0 = Math.max(0, Math.min(...foot.map(along)));
       const t1 = Math.min(length, Math.max(...foot.map(along)));
       if (t1 - t0 < EPS_T) continue;

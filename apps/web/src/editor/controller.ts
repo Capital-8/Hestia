@@ -5,7 +5,7 @@ import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
-import { aoMudarKernelPendente, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, limparCacheCorteCorpos, limparCacheCsgCorpos, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { aoMudarKernelPendente, esvaziarCacheDeJuncao, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, limparCacheCorposPlaca, limparCacheCorteCorpos, limparCacheCsgCorpos, limparCacheMalhasMundo, limparCacheSecaoElementos, limparCachesDeConteudo, limparSecoesIncrementais, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -60,7 +60,8 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
+import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, liberarCenaVetorial, liberarTexturasDeMoveis, limparCacheComponentes, limparCachePlanView, limparCacheVista3d, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionFrame, sectionItems, sheetCacheStats, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
+import { encerrarSheetPartsWorker } from '../ui/sheet/sheetPartsWorker.ts';
 import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dWorker.ts';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
@@ -73,7 +74,7 @@ import { pedirConfirmacao } from './confirmacaoPrompt.ts';
 import { autoElevationDerive, elevationAutoBox, elevationBackToAutoCommand, elevationCommand, type PlanBox } from './elevations.ts';
 import { deleteSelectionIn } from './deleteIds.ts';
 import { deleteSectionAnnotationsIn, sectionAnnotationIdsIn } from './sectionHandles.ts';
-import { hideSelectedCategoryInView, hideSelectionInView, resetAllTemporary, temporaryHideSelection, temporaryIsolateSelection, temporarySelectedCategory, toggleRevealHidden, unhideAllInView, unhideSelectedCategoryInView, unhideSelectionInView, visibilityOf, ocultosDoSitio } from './viewVisibility.ts';
+import { hideSelectedCategoryInView, hideSelectionInView, limparVisibilidadeMemo, resetAllTemporary, temporaryHideSelection, temporaryIsolateSelection, temporarySelectedCategory, toggleRevealHidden, unhideAllInView, unhideSelectedCategoryInView, unhideSelectionInView, visibilityOf, ocultosDoSitio } from './viewVisibility.ts';
 import { destinoDoDelete, ligarSincroniaDaEdicao } from './terrenoEdicao.ts';
 import { concluirEdicaoSistema } from './edicaoSistema.ts';
 import { caixaDoCorteComTerreno } from './terrenoVista.ts';
@@ -91,6 +92,8 @@ import { FluxoEdicao } from './fluxoEdicao.ts';
 import { hiddenCreationWarning } from './profileWarning.ts';
 import { CacheGeometria } from './geometryCache.ts';
 import { abrirComCache, agendarGravacao, limparCacheDeGeometria, TETO_GEOMETRIA_BYTES, type PortasAbertura, type RestauradoDoCache } from './geometriaAbertura.ts';
+import { clearDecodedImages } from './sheetImages.ts';
+import { limparPreparoArraste } from './detalheArraste.ts';
 import { atualizarVistasDetalhadasSalvas } from './pranchaComposicao.ts';
 import { abrirLocalizacao, abrirLocalizacaoComNorte } from '../ui/dialogs/localizacaoAberta.ts';
 import { aceitaCaractereNumerico } from './entradaNumerica.ts';
@@ -214,7 +217,10 @@ export class Editor {
     semear: (id, valor) => this.fluxo.resolucao.semear(id, valor),
   };
   /** Corte por vista: o último resultado válido (pode ser de um projeto anterior, ver `sectionOf`) e o projeto para o qual há pedido em andamento. */
-  private sectionCache = new Map<Id, { project: Project; value: SectionResult; geracao: number }>();
+  private static readonly TETO_SECTION_CACHE = 6;
+  private static readonly TETO_SECTION_CACHE_BYTES = 24 * 1024 * 1024;
+  private sectionCache = new Map<Id, { project: Project; value: SectionResult; geracao: number; bytes: number }>();
+  private sectionCacheBytes = 0;
   private sectionPending = new Map<Id, { project: Project; geracao: number }>();
   /** Geração do kernel: muda quando o wasm fica pronto; cortes pedidos antes não entram no cache. */
   private kernelGeracao = 0;
@@ -257,6 +263,11 @@ export class Editor {
 
   private precalculoTimer: ReturnType<typeof setTimeout> | null = null;
   private precalculando = false;
+  private preparoEmCurso = false;
+  /** Sinalizado por `aberturaProjeto.ts` para evitar duplicar pré-cálculo de cortes durante a fase 2. */
+  definirPreparoEmCurso(ativo: boolean): void {
+    this.preparoEmCurso = ativo;
+  }
   /** Máximo de vistas calculadas em segundo plano por projeto (as primeiras da lista). */
   private static readonly MAX_PRECALCULO = 12;
   private static readonly MAX_PRECALCULO_GRANDE = 2;
@@ -266,7 +277,7 @@ export class Editor {
    * prontos para o projeto atual. Abrir a vista passa a ler o resultado do cache (o cálculo no projeto do dono leva 0,4 a 1,1 s e o pedido na hora de abrir esperava por ele).
    */
   private agendarPrecalculoDeVistas(atrasoMs = 1200): void {
-    if (typeof Worker === 'undefined') return;
+    if (typeof Worker === 'undefined' || this.preparoEmCurso) return;
     if (this.precalculoTimer) clearTimeout(this.precalculoTimer);
     this.precalculoTimer = setTimeout(() => {
       this.precalculoTimer = null;
@@ -670,7 +681,22 @@ export class Editor {
           return;
         }
         vperf?.mark('cache');
-        this.sectionCache.set(id, { project, value: value as SectionResult, geracao });
+        const prevSec = this.sectionCache.get(id);
+        if (prevSec) {
+          this.sectionCacheBytes -= prevSec.bytes;
+          this.sectionCache.delete(id);
+        }
+        const sr = value as SectionResult;
+        const secBytes = (sr.cut?.length ?? 0) * 128 + (sr.beyond?.length ?? 0) * 128 + (sr.openings?.length ?? 0) * 256 + (sr.silhouette?.length ?? 0) * 64;
+        this.sectionCache.set(id, { project, value: sr, geracao, bytes: secBytes });
+        this.sectionCacheBytes += secBytes;
+        while (this.sectionCache.size > Editor.TETO_SECTION_CACHE || (this.sectionCache.size > 1 && this.sectionCacheBytes > Editor.TETO_SECTION_CACHE_BYTES)) {
+          const oldest = this.sectionCache.keys().next().value;
+          if (oldest === undefined) break;
+          const rem = this.sectionCache.get(oldest);
+          if (rem) this.sectionCacheBytes -= rem.bytes;
+          this.sectionCache.delete(oldest);
+        }
         if (this.sectionToFrame.delete(id)) {
           const key = identityKey({ kind: 'section', viewId: id });
           const vp = this.viewports.get(key);
@@ -1810,8 +1836,18 @@ export class Editor {
   load(p: Project, name: string, restaurado?: RestauradoDoCache): void {
     // Outro projeto na tela: a janela de conferência do IFC importado anterior não pertence a ele.
     limparConferenciaIfc();
+    if (this.autosaveTimer) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+    if (this.precalculoTimer) {
+      clearTimeout(this.precalculoTimer);
+      this.precalculoTimer = null;
+    }
     // Vista de detalhamento salva cujo desenho mudou de tamanho: a caixa acompanha o desenho ao abrir/atualizar.
-    p = atualizarVistasDetalhadasSalvas(p, useI18n.getState().lang).project;
+    if ((p.sheets ?? []).some((s) => s.viewports.some((vp) => vp.view.kind === 'armaduraDetail'))) {
+      p = atualizarVistasDetalhadasSalvas(p, useI18n.getState().lang).project;
+    }
     // Projeto novo (ou aberto): o arraste de rótulo e a visibilidade temporária do projeto anterior não sobrevivem.
     this.limparArrasteRotulo();
     this.limparVisibilidadeBuffer();
@@ -1822,11 +1858,27 @@ export class Editor {
     this.localExterno = null;
     bibliotecaDoAmbiente()?.marcarProjetoAberto(null);
     this.perimetro.encerrar(); this.store.load(p);
-    // Todo projeto aberto fica no autosave desde o primeiro instante: é o que o F5 reabre quando ele não está numa pasta.
+    // Adia o autosave para depois do primeiro quadro (evita serializar projetos grandes na abertura).
     this.autosaveAvisado = false;
-    this.gravarAutosaveDoProjeto(p);
+    this.scheduleAutosave(1500);
     this.fileName = name;
-    this.levels.clear(); const iniciais = this.fluxo.abrir(p, this.store.version);
+    this.levels.clear();
+    limparCachesDeConteudo();
+    esvaziarCacheDeJuncao();
+    limparCacheSecaoElementos();
+    limparCacheCorposPlaca();
+    limparCacheMalhasMundo();
+    limparSecoesIncrementais();
+    limparCachePlanView();
+    limparVisibilidadeMemo();
+    limparPreparoArraste();
+    clearDecodedImages();
+    liberarTexturasDeMoveis();
+    sheetCacheStats.clear();
+    sectionFrame.reset();
+    limparCacheVista3d(liberarCenaVetorial);
+    this.fluxo.resolucao.clienteResolucao.limparCachesWorker();
+    const iniciais = this.fluxo.abrir(p, this.store.version);
     if (restaurado) for (const [id, valor] of restaurado.semeados) this.fluxo.resolucao.semear(id, valor);
     // Aquece o nível ativo. Se o wasm ainda não chegou, o `KernelPendente` é esperado: a vista mostra "calculando…"
     // e resolve quando o kernel avisa; criar projeto logo ao abrir o app não pode estourar erro de runtime.
@@ -1838,7 +1890,8 @@ export class Editor {
     if (restaurado) agendarGravacao(this.portasAbertura, p, restaurado);
     else void abrirComCache(this.portasAbertura, p);
     this.viewports.clear();
-    this.sectionCache.clear(); this.sectionPending.clear(); this.sectionToFrame.clear(); this.sectionClient?.cancelarTodos();
+    this.sectionCache.clear(); this.sectionCacheBytes = 0; this.sectionPending.clear(); this.sectionToFrame.clear(); this.sectionClient?.cancelarTodos();
+    encerrarSheetPartsWorker();
     encerrarVista3dWorker();
     limparCacheVista3dWorker();
     encerrarClientesAvisos();
@@ -1849,7 +1902,16 @@ export class Editor {
     // Carregar um projeto entra no editor (vale para a tela inicial, o gancho de depuração e os roteiros).
     useUi.setState({ tela: 'editor', selection: [], levelId: p.levels[0]?.id ?? 'lv_0', view: 'plan', planKind: 'floor', areaPlanId: null, planViewId: null, view3dViewId: null, sectionId: null, openViews: defaultOpenViews(p.levels.map((l) => l.id)), options: { ...useUi.getState().options, wallTypeId: p.defaults.wallTypeId, doorTypeId: p.defaults.doorTypeId, windowTypeId: p.defaults.windowTypeId, floorTypeId: keptFloorType(p, useUi.getState().options.floorTypeId), slabTypeId: keptSlabType(p, useUi.getState().options.slabTypeId) } });
     this.setTool('select');
-    this.aquecerCorteSeInclinada(true);
+    const geracao = this.geracaoDoProjeto;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          if (this.geracaoDoProjeto === geracao) this.aquecerCorteSeInclinada(true);
+        }, 0);
+      });
+    } else {
+      this.aquecerCorteSeInclinada(true);
+    }
     this.avisarIdentidade();
   }
 
@@ -2013,9 +2075,12 @@ export class Editor {
     }
   }
 
-  private scheduleAutosave(): void {
+  private scheduleAutosave(atrasoMs = 800): void {
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
-    this.autosaveTimer = setTimeout(() => this.gravarAutosaveDoProjeto(this.project), 800);
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = null;
+      this.gravarAutosaveDoProjeto(this.project);
+    }, atrasoMs);
   }
 
   /** Projeto grande não é serializado para o autosave (a cota do localStorage o recusaria): um aviso único e sem recuperação por F5. */

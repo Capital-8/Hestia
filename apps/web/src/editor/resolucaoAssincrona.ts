@@ -136,7 +136,7 @@ export class ResolucaoProgressiva {
     this.versaoResolucao++;
     // A fila começa em tempo ocioso: a planta tem a prioridade do primeiro quadro.
     this.agendarOcioso(() => this.avancar());
-    return p.levels.slice(0, 2).map((l) => l.id);
+    return p.levels.slice(0, 1).map((l) => l.id);
   }
 
   /**

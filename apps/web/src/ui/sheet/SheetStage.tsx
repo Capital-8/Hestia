@@ -31,11 +31,19 @@ const refused = (e: unknown): TextLike => (e instanceof Error ? e.message : { ke
  * Mover e Alinhar. O gesto de cada botão está em `sheetGestoBotao.ts`.
  * Cada gesto grava um único passo de desfazer ao soltar o ponteiro; durante o arraste só o preview muda.
  */
-export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
-  const p = useProject();
+export function SheetStage({ sheetId, ativo = true }: { sheetId: string; ativo?: boolean }): ReactElement {
+  const pStore = useProject();
+  const pRef = useRef(pStore);
+  const vRef = useRef(editor.store.version);
+  if (ativo) {
+    pRef.current = pStore;
+    vRef.current = editor.store.version;
+  }
+  const p = pRef.current;
+  const versao = vRef.current;
   const { t, lang } = useT();
   const sheetBase = sheetOf(p, sheetId);
-  const { sheetEfetiva: sheet, layers, list } = useSheetStageLayers(p, sheetId, sheetBase, lang);
+  const { sheetEfetiva: sheet, layers, list } = useSheetStageLayers(p, sheetId, sheetBase, lang, ativo, versao);
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const space = useRef(false);
@@ -72,7 +80,7 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
   const move = useSheetMove({ sheet: sheet ?? null, sheetId, drawList: list, zoom: camera.zoom, selection: sel, setSelection: setSel });
   const getSnapLines = useSheetSnapLines(sheet ?? null, list);
 
-  useSheetPrefetch(p, sheet ?? null);
+  useSheetPrefetch(p, sheet ?? null, ativo);
   const drop = useSheetDrop({
     sheetId,
     sheet: sheet ?? null,

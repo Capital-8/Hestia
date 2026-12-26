@@ -433,6 +433,8 @@ export class ModelScene {
   private readonly reduzirJuncao: boolean;
   /** Pula montagem da vegetação instanciada (ex.: vista vetorial de linhas ocultas em prancha). */
   private readonly semVegetacao: boolean;
+  /** Modo headless para exportação vetorial: pula pickLayer, datum de níveis, faixas de sombra e boxCache completo. */
+  private readonly somenteVetores: boolean;
 
   /**
    * `tetoMalhasBytes`: teto do cache de malhas por nível (padrão `TETO_MALHAS_BYTES`). `reduzirJuncao` (padrão verdadeiro):
@@ -447,6 +449,7 @@ export class ModelScene {
       reduzirJuncao?: boolean;
       instanciar?: boolean;
       semVegetacao?: boolean;
+      somenteVetores?: boolean;
       niveisPorFaixa?: number;
       faixasMax?: number;
       sombraMaxTriangulos?: number;
@@ -459,6 +462,7 @@ export class ModelScene {
     this.reduzirJuncao = opcoes.reduzirJuncao ?? true;
     this.instanciar = opcoes.instanciar ?? true;
     this.semVegetacao = opcoes.semVegetacao ?? false;
+    this.somenteVetores = opcoes.somenteVetores ?? false;
     this.sombraMaxTriangulos = opcoes.sombraMaxTriangulos ?? SOMBRA_MAX_TRIANGULOS;
     this.lotes = new LotesPorFaixa({
       caixaUnitaria: this.caixaUnitaria,
@@ -991,35 +995,41 @@ export class ModelScene {
           delete e.arestasSolidas;
         }
       }
-      this.faixasDeSombra = res.faixas.map((f) => ({
-        caixa: f.caixa.isEmpty() ? null : f.caixa.clone(),
-        triangulos: f.triangulos,
-        alvos: [...f.solidas, ...f.instanciadas],
-      }));
+      if (!this.somenteVetores) {
+        this.faixasDeSombra = res.faixas.map((f) => ({
+          caixa: f.caixa.isEmpty() ? null : f.caixa.clone(),
+          triangulos: f.triangulos,
+          alvos: [...f.solidas, ...f.instanciadas],
+        }));
+      }
     }
-    this.buildPickLayer();
-    // Datum dos níveis: uma vez para o projeto (não por nível), fora dos grupos de nível. O nível selecionado é o
-    // guardado, então a remontagem do projeto mantém a seleção. Só refaz quando algo que ele desenha mudou (assinatura).
-    this.atualizarNiveis(p);
+    if (!this.somenteVetores) {
+      this.buildPickLayer();
+      // Datum dos níveis: uma vez para o projeto (não por nível), fora dos grupos de nível. O nível selecionado é o
+      // guardado, então a remontagem do projeto mantém a seleção. Só refaz quando algo que ele desenha mudou (assinatura).
+      this.atualizarNiveis(p);
+    }
     // Níveis que saíram da cena e não estão mais no cache: liberados (os que ficaram no cache seguem para o reuso).
     const saiu = new Set([...antes, ...sobras, ...expulsas]);
     for (const e of atuais) saiu.delete(e);
     for (const e of saiu) if (!this.cache.contem(e)) disposeNivel(e);
-    this.boxCache = new THREE.Box3().setFromObject(this.model);
-    this.orbit.sceneRadius = this.boxCache.isEmpty() ? 0 : this.boxCache.getSize(new THREE.Vector3()).length() / 2;
-    // "Enquadrar": o modelo mais o datum dos níveis, com folga em X para a bolha e o texto não ficarem fora da vista.
-    this.caixaEnquadramento.copy(this.boxCache);
-    if (view.showLevels !== false && p.levels.length) {
-      const b = levelProjectBox(p, LEVEL_LINE_OFFSET);
-      const cotas = p.levels.map((l) => l.elevation);
-      this.caixaEnquadramento.union(
-        new THREE.Box3(
-          new THREE.Vector3(b.minX - MARGEM_ENQUADRAMENTO_NIVEIS, b.minY - MARGEM_ENQUADRAMENTO_NIVEIS, Math.min(...cotas)),
-          new THREE.Vector3(b.maxX + MARGEM_ENQUADRAMENTO_NIVEIS, b.maxY + MARGEM_ENQUADRAMENTO_NIVEIS, Math.max(...cotas)),
-        ),
-      );
+    if (!this.somenteVetores) {
+      this.boxCache = new THREE.Box3().setFromObject(this.model);
+      this.orbit.sceneRadius = this.boxCache.isEmpty() ? 0 : this.boxCache.getSize(new THREE.Vector3()).length() / 2;
+      // "Enquadrar": o modelo mais o datum dos níveis, com folga em X para a bolha e o texto não ficarem fora da vista.
+      this.caixaEnquadramento.copy(this.boxCache);
+      if (view.showLevels !== false && p.levels.length) {
+        const b = levelProjectBox(p, LEVEL_LINE_OFFSET);
+        const cotas = p.levels.map((l) => l.elevation);
+        this.caixaEnquadramento.union(
+          new THREE.Box3(
+            new THREE.Vector3(b.minX - MARGEM_ENQUADRAMENTO_NIVEIS, b.minY - MARGEM_ENQUADRAMENTO_NIVEIS, Math.min(...cotas)),
+            new THREE.Vector3(b.maxX + MARGEM_ENQUADRAMENTO_NIVEIS, b.maxY + MARGEM_ENQUADRAMENTO_NIVEIS, Math.max(...cotas)),
+          ),
+        );
+      }
+      this.orbit.reaplicar();
     }
-    this.orbit.reaplicar();
     const bg = new THREE.Color(view.background ?? (opt.dark ? BACKGROUND.dark : BACKGROUND.light));
     this.ground.visible = view.style !== 'wireframe';
     this.ground.receiveShadow = this.frame.shadows;

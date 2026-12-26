@@ -1,6 +1,7 @@
 import { isGeneric, type Generic, type IfcProperty } from '@hestia/model';
 import { gid, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { localPlacement } from './ifcSolids.ts';
+import { psetDePecaGenerica } from './ifcHestia.ts';
 import { en, int, list, num, OMIT, ref, StepWriter, stepString } from './ifcStep.ts';
 
 /** Nome do property set dos objetos importados: o modelo guarda nome e valor da propriedade, sem o conjunto de origem. */
@@ -69,7 +70,7 @@ function addPropertySets(c: IfcCtx, g: Generic, object: number): void {
   if (props.length === 0) return;
   const groups = new Map<string, IfcProperty[]>();
   for (const p of props) {
-    const name = p.pset?.trim() || PSET_NAME;
+    const name = psetDePecaGenerica(p.pset?.trim() || PSET_NAME);
     const list = groups.get(name);
     if (list) list.push(p);
     else groups.set(name, [p]);

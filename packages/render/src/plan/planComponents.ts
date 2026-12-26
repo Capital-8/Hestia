@@ -16,6 +16,7 @@ import { prumadaLevaRotulo } from './prumadaEletroduto.ts';
 import { categoriasDoPonto } from './planFiacaoPontos.ts';
 import { layoutEletrico, type DeslocamentoDoAmbiente } from './planFiacao.ts';
 import { apararEletrodutos } from './planEletrodutoUnifilar.ts';
+import { encostosDosLigadosAoQuadro } from './planEncostoQuadro.ts';
 import { ajustarEtiquetasAoAmbiente, caixaDasOpsDoComponente } from './planEtiquetasAmbiente.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
@@ -383,7 +384,7 @@ export function componentsPlanOps(
   // O eletroduto chega contínuo até a borda da luminária, sem atravessar o símbolo.
   const fios = legivel && fiacao ? apararEletrodutos(strokes, fiacao.bordas, fiacao.quadros, fiacao.strokes) : (fiacao?.strokes ?? []);
   // Fiação: chamadas fora do eletroduto, em mm de papel pela escala da vista.
-  if (fiacao) { strokes.push(...fios); labels.push(...fiacao.labels); }
+  if (fiacao) { strokes.push(...fios, ...encostosDosLigadosAoQuadro(p, levelId, hidden, fiacao.quadros, theme)); labels.push(...fiacao.labels); }
   // O véu na cor do circuito cobre o símbolo: a planta elétrica identifica o circuito pelo número.
   const circuitos = legivel ? { fills: [], strokes: [] } : destaquesDeCircuitos(p, levelId, hidden);
   return { fills: [...aereos, ...fills, ...circuitos.fills], strokes: [...strokes, ...circuitos.strokes], labels, ...(legivel && fiacao ? { ambientes: fiacao.ambientes } : {}) };

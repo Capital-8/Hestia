@@ -141,6 +141,11 @@ function arranjarCrescendo(itens: readonly VistaDeComposicao[], sheet: Sheet): P
 
 let ultimo: { project: Project; chave: string; preparo: PreparoDeArraste } | null = null;
 
+/** Solta o último projeto memorizado pelo arraste de detalhe (troca/fechamento de projeto). */
+export function limparPreparoArraste(): void {
+  ultimo = null;
+}
+
 /** O que soltar o item `id` na folha produziria. Guardado enquanto o projeto não muda (o `dragover` pergunta sem parar). */
 export function prepararArraste(project: Project, sheet: Sheet, id: Id, lang: Lang): PreparoDeArraste {
   const chave = `${id}|${lang}|${sheet.id}|${sheet.size}|${sheet.orientation}|${sheet.margin}|${JSON.stringify(sheet.margins ?? null)}|${sheet.viewports.length}`;

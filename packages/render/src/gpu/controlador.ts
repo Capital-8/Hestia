@@ -149,15 +149,17 @@ export function criarControladorGpu(opcoes: OpcoesControladorGpu): ControladorGp
   let falhas = 0;
 
   const limpar = (): void => {
+    const anterior = atual;
+    const cpuAnterior = canvasCpu;
+    atual = null;
+    canvasCpu = null;
     try {
-      atual?.gpu.dispose();
+      anterior?.gpu.dispose();
     } catch {
       // backend já perdido
     }
-    atual?.canvas.remove();
-    canvasCpu?.remove();
-    atual = null;
-    canvasCpu = null;
+    anterior?.canvas.remove();
+    cpuAnterior?.remove();
     opcoes.aoLimpar();
   };
 
