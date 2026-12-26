@@ -2,7 +2,7 @@ import { act, panel, soon, soonS, split, stack, t, tool, type RibbonTab } from '
 import { P_CLIPBOARD, P_CREATE, P_GEOMETRY, P_MEASURE, P_MODIFY, P_PROPS, P_SELECT, P_SELECTION_EXTRA, P_VIEW_MOD } from './panelsShared.ts';
 import { botaoTabelas } from './botaoTabelas.ts';
 
-/** Abas com ferramentas. Ordem e nomes dos painéis seguem o Revit 2024; o que ainda não existe é `soon` (esmaecido). */
+/** Abas com ferramentas. A ordem dos painéis é fixa; o que ainda não existe é `soon` (esmaecido). */
 
 export const TAB_ARQUITETURA: RibbonTab = {
   id: 'arquitetura',
@@ -156,7 +156,7 @@ export const TAB_MODIFICAR: RibbonTab = {
 };
 
 /**
- * Aba Inserir: por enquanto só o Importar CAD (DXF) funciona; o resto segue `soon` (o roteiro do Revit). O "Vincular CAD"
+ * Aba Inserir: por enquanto só o Importar CAD (DXF) funciona; o resto segue `soon` (o roteiro da aba). O "Vincular CAD"
  * depende de um arquivo externo estável, que o projeto portátil do Hestia não tem — fica para depois.
  */
 export const TAB_INSERIR: RibbonTab = {

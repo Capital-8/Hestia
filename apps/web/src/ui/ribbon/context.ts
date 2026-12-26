@@ -19,7 +19,7 @@ export interface ContextTab {
   tab: RibbonTab;
 }
 
-/** Ferramentas que colocam algo no projeto (no Revit: "Modificar | Colocar X"). As de edição não abrem aba. */
+/** Ferramentas que colocam algo no projeto ("Modificar | Colocar X"). As de edição não abrem aba. */
 const PLACE: ReadonlySet<ToolId> = new Set<ToolId>([
   'wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'roofextrusion', 'roofarrow', 'slope', 'stair', 'stairrun', 'ramp', 'room', 'roomsep', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag',
   'column', 'beam', 'footing', 'terrain', 'terrainEdit',
@@ -80,7 +80,7 @@ const CATEGORY: Record<string, { label: Txt; panels: RibbonPanel[] }> = {
   },
 };
 
-/** Base dos painéis de uma aba contextual, na ordem do Revit. */
+/** Base dos painéis de uma aba contextual, na ordem de sempre. */
 const base = (...extra: RibbonPanel[]): RibbonPanel[] => [P_SELECT, P_PROPS, P_CLIPBOARD, P_GEOMETRY, P_MODIFY, P_VIEW_MOD, P_MEASURE, P_CREATE, ...extra];
 
 /** A seleção é toda de tubos ou toda de eletrodutos? (Família do projeto ou da biblioteca, pelo tipo de tubulação.) */

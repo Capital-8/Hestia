@@ -19,13 +19,13 @@ export const viewActions = {
   browser: { label: t('Navegador de projeto', 'Project Browser'), icon: 'levels', hint: t('Mostra ou oculta o navegador de projeto.', 'Show or hide the Project Browser.'), run: () => useUi.setState((s) => ({ browserOpen: !s.browserOpen })), pressed: (c) => c.browserOpen },
   propsSide: {
     label: t('Propriedades à direita', 'Properties on the Right'), icon: 'props',
-    hint: t('Alterna o lado das propriedades entre a esquerda (padrão do Revit) e a direita.', 'Switch the Properties palette between the left and right sides.'),
+    hint: t('Alterna o lado das propriedades entre a esquerda (padrão) e a direita.', 'Switch the Properties palette between the left and right sides.'),
     run: () => flipSide('props'),
     pressed: (c) => c.sides.props === 'right',
   },
   browserSide: {
     label: t('Navegador à direita', 'Project Browser on the Right'), icon: 'levels',
-    hint: t('Alterna o lado do navegador de projeto entre a esquerda (padrão do Revit) e a direita.', 'Switch the Project Browser between the left and right sides.'),
+    hint: t('Alterna o lado do navegador de projeto entre a esquerda (padrão) e a direita.', 'Switch the Project Browser between the left and right sides.'),
     run: () => flipSide('browser'),
     pressed: (c) => c.sides.browser === 'right',
   },

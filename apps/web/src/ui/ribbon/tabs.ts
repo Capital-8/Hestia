@@ -3,7 +3,7 @@ import { TAB_ESTRUTURA } from './tabEstrutura.ts';
 import { TAB_ANOTAR, TAB_ARQUITETURA, TAB_GERENCIAR, TAB_INSERIR, TAB_MODIFICAR, TAB_VISTA } from './tabsMain.ts';
 import { TABS_SOON } from './tabsSoon.ts';
 
-/** Abas na ordem do Revit 2024 (Arquivo vem antes, fora desta lista; a contextual vem depois de Modificar). */
+/** Abas na ordem da faixa (Arquivo vem antes, fora desta lista; a contextual vem depois de Modificar). */
 const BY_ID = new Map<RibbonTabId, RibbonTab>([TAB_ARQUITETURA, TAB_ESTRUTURA, TAB_INSERIR, TAB_ANOTAR, TAB_VISTA, TAB_GERENCIAR, TAB_MODIFICAR, ...TABS_SOON].map((tb) => [tb.id, tb]));
 
 export const TAB_ORDER: RibbonTabId[] = [

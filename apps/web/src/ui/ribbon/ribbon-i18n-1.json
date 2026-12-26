@@ -104,12 +104,12 @@
     "pl": "Właściwości po prawej"
   },
   {
-    "pt": "Alterna o lado das propriedades entre a esquerda (padrão do Revit) e a direita.",
-    "es": "Alterna el lado de las propiedades entre la izquierda (valor predeterminado de Revit) y la derecha.",
-    "de": "Wechselt die Eigenschaften zwischen links (Revit-Standard) und rechts.",
-    "fr": "Bascule les propriétés entre la gauche (valeur par défaut de Revit) et la droite.",
-    "it": "Alterna il lato delle proprietà tra sinistra (predefinito di Revit) e destra.",
-    "pl": "Przełącza położenie właściwości między lewą (domyślnie w Revit) a prawą stroną."
+    "pt": "Alterna o lado das propriedades entre a esquerda (padrão) e a direita.",
+    "es": "Alterna el lado de las propiedades entre la izquierda (valor predeterminado) y la derecha.",
+    "de": "Wechselt die Eigenschaften zwischen links (Standard) und rechts.",
+    "fr": "Bascule les propriétés entre la gauche (valeur par défaut) et la droite.",
+    "it": "Alterna il lato delle proprietà tra sinistra (predefinito) e destra.",
+    "pl": "Przełącza położenie właściwości między lewą (domyślnie) a prawą stroną."
   },
   {
     "pt": "Etiquetar todos",
@@ -152,12 +152,12 @@
     "pl": "Przeglądarka po prawej"
   },
   {
-    "pt": "Alterna o lado do navegador de projeto entre a esquerda (padrão do Revit) e a direita.",
-    "es": "Alterna el lado del navegador de proyectos entre la izquierda (valor predeterminado de Revit) y la derecha.",
-    "de": "Wechselt den Projektbrowser zwischen links (Revit-Standard) und rechts.",
-    "fr": "Bascule le navigateur de projet entre la gauche (valeur par défaut de Revit) et la droite.",
-    "it": "Alterna il lato del browser di progetto tra sinistra (predefinito di Revit) e destra.",
-    "pl": "Przełącza położenie przeglądarki projektu między lewą (domyślnie w Revit) a prawą stroną."
+    "pt": "Alterna o lado do navegador de projeto entre a esquerda (padrão) e a direita.",
+    "es": "Alterna el lado del navegador de proyectos entre la izquierda (valor predeterminado) y la derecha.",
+    "de": "Wechselt den Projektbrowser zwischen links (Standard) und rechts.",
+    "fr": "Bascule le navigateur de projet entre la gauche (valeur par défaut) et la droite.",
+    "it": "Alterna il lato del browser di progetto tra sinistra (predefinito) e destra.",
+    "pl": "Przełącza położenie przeglądarki projektu między lewą (domyślnie) a prawą stroną."
   },
   {
     "pt": "Restaurar disposição dos painéis",

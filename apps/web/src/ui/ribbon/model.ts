@@ -3,7 +3,7 @@ import type { Lang } from '../../editor/i18n.ts';
 import { ribbonTxt } from './i18n-extra.ts';
 
 /**
- * Modelo da faixa de ferramentas (padrão Revit): abas → painéis → itens. A faixa inteira vem destes dados; os
+ * Modelo da faixa de ferramentas: abas → painéis → itens. A faixa inteira vem destes dados; os
  * componentes só desenham. Ferramenta nova = uma linha numa lista, no painel certo (regra em docs/decisoes/0032).
  */
 
