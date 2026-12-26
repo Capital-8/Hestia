@@ -70,7 +70,7 @@ import { expandirMateriaisParaScene, prepararTexturasDeMaterial } from '../mater
 import { supervisorDaView } from '../supervisor.ts';
 import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerSessaoPrimeiroFrame, esquecerUltimoQuadro } from '../present/controlador.ts';
-import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './aberturaQuente.ts';
+import { AberturaQuente, projectIdDoProjeto, republicarComTexturas } from './aberturaQuente.ts';
 import { gravarMetadadosDoResultado, resolverPastaCapturas } from './capturaSessao.ts';
 import { concluirVideo } from './conclusaoVideo.ts';
 import { mostrarFalhaDoRender } from './falhaDoRender.ts';
@@ -894,14 +894,9 @@ export class IntegracaoRenderView {
     if (this.perfil !== 'desktop') return;
     const projeto = editor.project;
     const chave = this.abertura.chaveAtual();
-    const pronta = await prepararTexturasDaCena(cena, projeto);
-    // Projeto/cena mudou enquanto baixava: a próxima publicação já leva o catálogo atualizado.
-    if (!this.aberto || !this.store || this.revisao !== cena.revision) return;
-    if (pronta === cena) return;
+    const pronta = await republicarComTexturas(cena, projeto, () => (this.aberto && this.store ? this.revisao : null), (c) => this.publicarCena(cenaEnviavel({ ...c, revision: ++this.revisao })));
     // W10: o cache também passa a ter a cena com as texturas definitivas (a próxima abertura envia direto).
-    if (editor.project === projeto) this.abertura.guardar(projeto, chave, pronta);
-    this.revisao += 1;
-    this.publicarCena(cenaEnviavel({ ...pronta, revision: this.revisao }));
+    if (pronta && editor.project === projeto) this.abertura.guardar(projeto, chave, pronta);
   }
 
   /** Publica a cena na sessão contando o envio (W72: mede reenvios por mudança de só `render`). */

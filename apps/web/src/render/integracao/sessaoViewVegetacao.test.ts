@@ -1,9 +1,13 @@
 /** Vegetação na view Render: cena que abre, enquadra e recebe clique; deltas com o motor aberto; falha visível. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyProject, makePlanta, makeWall } from '@hestia/model';
-import type { SceneSnapshot } from '@hestia/plugin-api';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { createEmptyProject, makePlanta, makeTrepadeira, makeWall } from '@hestia/model';
+import { blake3Hex, type SceneSnapshot } from '@hestia/plugin-api';
+import { CATALOGO_VEGETACAO } from '@hestia/render';
 import { editor } from '../../editor/controller.ts';
+import { URL_CATALOGO } from '../../editor/texturasOnline.ts';
 import { useRenderView } from '../../editor/renderView.ts';
 import { IndicePickCena } from '../camera/pick.ts';
 import { caixaDaCena, cameraInicial } from '../camera/orbit.ts';
@@ -11,9 +15,11 @@ import { exportarCenaParaGlb } from '../blender/glbCore.ts';
 import type { BackendRender, RelogioSessao } from '../session/boot.ts';
 import { CanalCena } from '../session/canalCena.ts';
 import { RenderSessionStore } from '../session/store.ts';
-import { AberturaQuente } from './aberturaQuente.ts';
+import { AberturaQuente, prepararTexturasDaCena } from './aberturaQuente.ts';
+import { cenaEnviavel } from './cenaEnviavel.ts';
 import { montarCenaDoProjeto } from './cenaHost.ts';
 import { IntegracaoRenderView } from './sessaoView.ts';
+import { esquecerCacheTexturasLocais } from './texturasLocais.ts';
 
 const plantar = (id: string, especieId: string, x: number, altura = 6): void => {
   editor.store.exec({ type: 'addPlanta', planta: makePlanta({ id, levelId: 'lv_0', especieId, at: { x, y: 8 }, altura, copa: 3 }) });
@@ -93,6 +99,57 @@ describe('cena com plantas no app', () => {
   });
 });
 
+/** O mesmo passo do app: arquivo empacotado -> cache do render, com o BLAKE3 que o gravador do desktop devolve. */
+describe('materiais de vegetação que chegam ao motor', () => {
+  afterEach(() => {
+    delete (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    vi.unstubAllGlobals();
+  });
+
+  it('todo material de toda espécie sai com textura de cor, e a folha e a flor com recorte', async () => {
+    const publico = path.resolve(__dirname, '../../../public');
+    vi.stubGlobal('fetch', async (url: string) => {
+      const bytes = readFileSync(path.join(publico, String(url).replace(/^\/+/, '')));
+      return { ok: true, status: 200, arrayBuffer: async () => bytes };
+    });
+    (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
+      invoke: async (_c: string, a: { nome: string; bytes: number[] }) => ({ caminho: a.nome, blake3: blake3Hex(Uint8Array.from(a.bytes)) }),
+    };
+    CATALOGO_VEGETACAO.forEach((especie, i) => plantar(`p${i}`, especie.id, i * 8, especie.alturaPadraoM));
+    editor.store.exec({ type: 'addTrepadeira', trepadeira: makeTrepadeira({ id: 't1', levelId: 'lv_0', hostId: 'w1', especieId: 'clusia' }) });
+    const pronta = cenaEnviavel(await prepararTexturasDaCena(cenaNaRevisao(1), editor.project));
+
+    // Fruto, vaso e substrato são de cor lisa; o resto da planta tem mapa.
+    const vegetais = pronta.materials.filter((m) => /^veg_.*_(casca|folha|flor|capitel)$/.test(m.id));
+    expect(vegetais.length).toBeGreaterThan(CATALOGO_VEGETACAO.length);
+    const texturas = new Map(pronta.textures.map((t) => [t.id, t]));
+    for (const material of vegetais) {
+      const cor = texturas.get(material.textures?.find((t) => t.slot === 'color')?.textureId ?? '');
+      expect(cor, material.id).toBeDefined();
+      expect(cor!.hash, material.id).toBe(`blake3:${blake3Hex(readFileSync(path.join(publico, 'texturas-vegetacao', cor!.uri.replace(/^veg_/, ''))))}`);
+      expect(material.uvSource, material.id).toBe('mesh');
+      if (/_(folha|flor)$/.test(material.id)) {
+        expect(material.alphaMode, material.id).toBe('mask');
+        expect(material.alphaCutoff, material.id).toBeGreaterThan(0);
+        expect(material.doubleSided, material.id).toBe(true);
+      }
+    }
+  }, 120_000);
+});
+
+/** O mesmo passo do app: arquivo empacotado -> cache do render. O que é remoto nunca chega. */
+const ligarDesktop = (): void => {
+  const publico = path.resolve(__dirname, '../../../public');
+  vi.stubGlobal('fetch', (url: string) => {
+    if (String(url).startsWith('https:')) return new Promise(() => undefined);
+    const bytes = readFileSync(path.join(publico, String(url).replace(/^\/+/, '')));
+    return Promise.resolve({ ok: true, status: 200, arrayBuffer: async () => bytes });
+  });
+  (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
+    invoke: async (_c: string, a: { nome: string; bytes: number[] }) => ({ caminho: a.nome, blake3: blake3Hex(Uint8Array.from(a.bytes)) }),
+  };
+};
+
 const relogio: RelogioSessao = {
   setTimeout: (fn) => setTimeout(fn, 0),
   clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
@@ -109,6 +166,34 @@ const backend = (): BackendRender => ({
 const assentar = async (): Promise<void> => {
   for (let i = 0; i < 60; i += 1) await Promise.resolve();
 };
+
+describe('textura demorada no resto da cena', () => {
+  afterEach(() => {
+    delete (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    vi.unstubAllGlobals();
+  });
+
+  it('as plantas vão ao motor com mapa e recorte sem esperar pelo resto', async () => {
+    esquecerCacheTexturasLocais();
+    ligarDesktop();
+    plantar('p1', 'ipe_amarelo', 8);
+    vi.spyOn(AberturaQuente.prototype, 'cenaDaAbertura').mockImplementationOnce((_p, o) => {
+      const cena = cenaNaRevisao(o.revision);
+      return { ...cena, textures: [...cena.textures, { id: 'demorada', uri: `${URL_CATALOGO}/demorada.png`, hash: 'estudio:a', mime: 'image/png' } as SceneSnapshot['textures'][number]] };
+    });
+    const enviadas: SceneSnapshot[] = [];
+    vi.spyOn(RenderSessionStore.prototype, 'definirCena').mockImplementation((cena) => { enviadas.push(cena); });
+    const store = new RenderSessionStore({ backend: backend(), relogio, perfil: 'desktop' });
+    const integracao = new IntegracaoRenderView({ criarSessao: () => store, perfil: 'desktop' });
+    integracao.abrir();
+    await vi.waitFor(() => expect(enviadas.length).toBeGreaterThan(0), { timeout: 20_000 });
+    const folha = enviadas[0]!.materials.find((m) => m.id === 'veg_ipe_amarelo_folha')!;
+    expect(folha.alphaMode).toBe('mask');
+    const cor = folha.textures?.find((t) => t.slot === 'color')?.textureId;
+    expect(enviadas[0]!.textures.find((t) => t.id === cor)?.hash).toMatch(/^blake3:/);
+    integracao.destruir();
+  }, 60_000);
+});
 
 describe('falha ao montar a cena', () => {
   it.each([
