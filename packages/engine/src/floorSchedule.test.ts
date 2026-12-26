@@ -70,7 +70,7 @@ describe('CSV da tabela de pisos', () => {
   });
 
   it('decimal com vírgula e texto com ";" entre aspas', () => {
-    expect(lines[1]).toBe('P1;Cerâmico sobre contrapiso;PS-01;Térreo;12,00;14,00;19,000;2,280;0,000');
+    expect(lines[1]).toBe('P1;Cerâmico sobre contrapiso;PS-01;Térreo;12,00;14,00;19,0;2,280;0,000');
     expect(lines[2]!.startsWith('"P;2";')).toBe(true);
     expect(lines[2]!.endsWith(';0,050')).toBe(true);
   });

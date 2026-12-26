@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { faixaVisivel } from '../../../editor/sheetInsertSources.ts';
 import { dictOf, t as translate, useI18n } from '../../../editor/i18n.ts';
 import { Icon } from '../../Icon.tsx';
@@ -101,6 +101,15 @@ export function TabelaElementos<R>({ colunas, linhas, chave, sort, onSort, virtu
   const virtualizada = virtual === true || itens.length > LIMITE_VIRTUAL;
   const { ref, primeira, ultima } = useJanela(itens.length, virtualizada);
   const linhaFixa = virtualizada ? ' wsched-vrow' : '';
+  // Na tabela virtualizada a largura só cresce enquanto as colunas não mudam: rolar não faz a janela tremer.
+  const tabela = useRef<HTMLTableElement | null>(null);
+  useLayoutEffect(() => {
+    tabela.current?.style.removeProperty('--larg');
+  }, [idsDasColunas]);
+  useLayoutEffect(() => {
+    const el = tabela.current;
+    if (el && virtualizada && el.offsetWidth > 0) el.style.setProperty('--larg', `${el.offsetWidth}px`);
+  });
   const desenhar = (item: Item<R>): ReactElement => {
     if ('g' in item) {
       return (
@@ -130,11 +139,11 @@ export function TabelaElementos<R>({ colunas, linhas, chave, sort, onSort, virtu
   );
   return (
     <div ref={ref} className={virtualizada ? 'wsched-scroll wsched-virtual' : 'wsched-scroll'}>
-      <table className="layers wsched">
+      <table ref={tabela} className="layers wsched">
         <thead>
           <tr>
             {colunas.map((c) => (
-              <th key={c.id} className={[c.num ? 'num' : '', virtualizada ? 'wsched-th-sticky' : ''].join(' ').trim() || undefined} aria-sort={sort?.key === c.id ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
+              <th key={c.id} className={c.num ? 'num wsched-th-sticky' : 'wsched-th-sticky'} aria-sort={sort?.key === c.id ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
                 {c.ordenavel === false ? (
                   c.titulo
                 ) : (
