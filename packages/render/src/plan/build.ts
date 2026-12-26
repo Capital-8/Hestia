@@ -20,6 +20,8 @@ import { floorAndSlabOps } from './surfaces.ts';
 import { poolOps } from './pools.ts';
 import { briseOps } from './brise.ts';
 import { vegetacaoOps } from './vegetacao.ts';
+import { frenteDaVegetacao } from './vegetacaoFrente.ts';
+import { esconderAtrasDasPlantas } from '../vegetacao/desenho2d/ocultar.ts';
 import { belowRoomOps, roomOps } from './rooms.ts';
 import { ceilingFills } from './ceilings.ts';
 import { roofEdgeColor, roofFills, roofFootprint, roofOps } from './roofs.ts';
@@ -484,8 +486,6 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (profile.floors && !areaPlan) addOps(poolOps(p, input.levelId, hidden, theme, input.dark, paint.pool, scale), paint.pool, !rp);
   // Brises / painéis de ripas do nível: corte das ripas no plano de corte, no estilo da categoria própria.
   if (profile.walls !== 'hidden' && !rp) addOps(briseOps(p, input.levelId, hidden, theme, input.dark, paint.brise, view?.cutZ, scale), paint.brise, !rp);
-  // Vegetação do nível (0.3.0): símbolo por planta com o diâmetro real da copa, no estilo da categoria `vegetacao`.
-  if (!rp) addOps(vegetacaoOps(p, input.levelId, hidden, theme, input.dark, paint.vegetacao, scale), paint.vegetacao, !rp);
   // Ambientes sobre os pisos (preenchimento leve e etiqueta com nome, número e área) e sob as paredes (decisão 0018).
   const caixasRotulosAmbiente: CaixaRotulo[] = [];
   const rotulosDeAmbiente = new Set<LabelOp>();
@@ -759,16 +759,20 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, areaPlan), hidden)
     : planView ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
   const mostrarArmaduraChamadas = areaPlan ? true : planGraphicsOf(p, input.levelId, input.planId).showArmaduraChamadas !== false;
+  // Cotas, textos e etiquetas: a vegetação nunca as apaga.
+  const anotacoes = new Set<object>();
   if (!input.modelOnly) {
     const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto, lang: input.lang, mostrarArmaduraChamadas }, scale, v, annotations);
     // Região preenchida atrás do modelo: o preenchimento e o contorno entram antes de tudo o que já foi montado.
     if (notes.atras) {
       fills.unshift(...notes.atras.fills);
+      for (const x of notes.atras.strokes) anotacoes.add(x);
       strokes.unshift(...notes.atras.strokes);
       labels.unshift(...notes.atras.labels);
     }
     fills.push(...notes.fills);
     strokes.push(...notes.strokes);
+    for (const x of notes.strokes) anotacoes.add(x);
     labels.push(...notes.labels);
   }
 
@@ -778,6 +782,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (profile.elementTags && !planView) {
     const tagged = elementTagOps(pNotas, input.levelId, paint.annotation, scale, { selection: input.selection, selectColor: theme.select, paper: theme.bg, mostrarArmaduraChamadas });
     strokes.push(...tagged.strokes);
+    for (const x of tagged.strokes) anotacoes.add(x);
     labels.push(...tagged.labels);
   }
 
@@ -866,6 +871,15 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     // Cor por sistema da planta (ficha M60): véu e contorno dos componentes que o filtro de sistemas da vista pinta.
     const porSistema = destaquesDeFiltroSistemas(p, input.levelId, input.planId, hidden);
     fills.push(...surfaces(porSistema.fills)); strokes.push(...porSistema.strokes);
+  }
+
+  // Vegetação do nível (0.3.0), por cima do modelo: as copas escondem o que está por baixo; paredes e o interior da
+  // casa ficam na frente das plantas de fora.
+  if (!rp) {
+    const frente = frenteDaVegetacao(p, input.levelId, hidden, profile.walls !== 'hidden' && paint.wall.visible ? geo.clusters.flatMap((c) => c.silhouette) : null);
+    const veg = vegetacaoOps(p, input.levelId, hidden, theme, input.dark, paint.vegetacao, scale, frente);
+    if (!wire && paint.vegetacao.alpha === 1) esconderAtrasDasPlantas(strokes, fills, veg.cena, anotacoes);
+    addOps(veg, paint.vegetacao, !rp);
   }
 
   // Planta de área: separador, etiquetas de ambiente, legenda e quadro por cima de tudo.

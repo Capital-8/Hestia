@@ -6,6 +6,13 @@ import type { PlanTheme } from './types.ts';
 import { espessuraDeCorte, espessuraDeProjecao, type PlanPaint } from './style.ts';
 import { obterEspecieVegetacao } from '../vegetacao/catalogo.ts';
 import { simboloPlanta, type SimboloPlantaGeom } from './vegetacaoSimbolo.ts';
+import { desenhosEmPlanta, envoltoria } from './vegetacaoDesenhos.ts';
+import { colocarEmPlanta } from '../vegetacao/desenho2d/colocar.ts';
+import { temDesenho } from '../vegetacao/desenho2d/dados.ts';
+import { coresDoDesenho } from '../vegetacao/desenho2d/estilo.ts';
+import type { ItemDaCena, PlantaVisivel } from '../vegetacao/desenho2d/ocultar.ts';
+import type { Oclusor } from '../vegetacao/desenho2d/recorte.ts';
+import type { Vec2 } from '@hestia/geom';
 
 /** Acima disto, o espalhamento desenha só o contorno da área (milhares de símbolos não ajudam a leitura nem o quadro). */
 const LIMITE_SIMBOLOS = 2500;
@@ -54,19 +61,26 @@ function contornoSelecao(q: PlantaDoProjeto, widthPx: number, color: string): St
   const chave = `${widthPx}|${color}`;
   const guardado = SELECAO_DA_PLANTA.get(q);
   if (guardado && guardado.chave === chave) return guardado.stroke;
-  const a = simboloDaPlanta(q).aneis[0];
+  const a = temDesenho(q.especieId) ? envoltoria(colocarEmPlanta(q, false).fundo) : simboloDaPlanta(q).aneis[0];
   if (!a) return null;
   const stroke: StrokeOp = { pts: a, closed: true, widthPx, color, alpha: 0.95 };
   SELECAO_DA_PLANTA.set(q, { chave, stroke });
   return stroke;
 }
 
+const OPS_DO_DESENHO = new WeakMap<PlantaVisivel, OpsDaPlanta>();
+
+/** Operações e cena da vegetação de um nível: a cena serve para esconder a construção que fica por baixo das copas. */
+export interface OpsVegetacao extends FloorOps {
+  cena: ItemDaCena[];
+}
+
 /**
  * Vegetação em planta: um símbolo por planta (copa com o diâmetro real, tronco, folhas de palmeira, vaso), por espécie.
  * A espessura segue a tabela de penas da categoria `vegetacao`; a cor é a da espécie, salvo cor da categoria.
  */
-export function vegetacaoOps(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined, _theme: PlanTheme, dark: boolean, paint: PlanPaint, scale = 100): FloorOps {
-  const out: FloorOps = { fills: [], strokes: [], labels: [] };
+export function vegetacaoOps(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined, theme: PlanTheme, dark: boolean, paint: PlanPaint, scale = 100, frente?: (at: Vec2) => Oclusor[]): OpsVegetacao {
+  const out: OpsVegetacao = { fills: [], strokes: [], labels: [], cena: [] };
   if (!paint.visible) return out;
   const corte = espessuraDeCorte(paint);
   const projecao = espessuraDeProjecao(paint);
@@ -76,6 +90,7 @@ export function vegetacaoOps(p: Project, levelId: Id, hidden: ReadonlySet<Id> | 
   if (desenhar) {
     const chaveEstilo = `${paint.color ?? ''}|${paint.alpha}|${corte.widthPx}|${corte.papel?.mm ?? ''}|${corte.papel?.escala ?? ''}|${projecao.widthPx}|${projecao.papel?.mm ?? ''}|${projecao.papel?.escala ?? ''}`;
     for (const q of todas) {
+      if (temDesenho(q.especieId)) continue;
       const sp = obterEspecieVegetacao(q.especieId);
       const cor = paint.color ?? sp.corSimbolo2d;
       const ops = opsDaPlanta(q, `${chaveEstilo}|${cor}`, () => {
@@ -89,6 +104,23 @@ export function vegetacaoOps(p: Project, levelId: Id, hidden: ReadonlySet<Id> | 
       });
       for (const f of ops.fills) out.fills.push(f);
       for (const st of ops.strokes) out.strokes.push(st);
+    }
+    // Espécies com o desenho tirado do modelo 3D: fundo opaco, da mais baixa à mais alta.
+    for (const d of desenhosEmPlanta(todas, scale, frente)) {
+      const cores = coresDoDesenho(paint.color, theme.bg);
+      const chave = `${cores.traco}|${cores.fundo}|${projecao.widthPx}|${projecao.papel?.mm ?? ''}|${projecao.papel?.escala ?? ''}`;
+      let ops = OPS_DO_DESENHO.get(d.visivel);
+      if (ops?.chave !== chave) {
+        ops = {
+          chave,
+          strokes: d.visivel.linhas.map((pts) => ({ pts, closed: false, ...projecao, color: cores.traco, alpha: 1 })),
+          fills: d.visivel.fundo.map((polygons) => ({ polygons, color: cores.fundo, alpha: 1 })),
+        };
+        OPS_DO_DESENHO.set(d.visivel, ops);
+      }
+      for (const f of ops.fills) out.fills.push(f);
+      for (const st of ops.strokes) out.strokes.push(st);
+      out.cena.push(d.cena);
     }
   }
   // Contorno da área dos espalhamentos: região e cerca desenham a linha; a pincelada, o traço central.
