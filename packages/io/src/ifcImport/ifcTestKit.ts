@@ -74,16 +74,16 @@ export function condutoDeCilindros(id: number, cilindros: CilindroIfc[], esferas
   let n = 100000 + id * 1000;
   const itens: string[] = [];
   const nova = (corpo: string): string => { linhas.push(`#${n}=${corpo};`); return `#${n++}`; };
-  const ponto = (p: number[]): string => nova(`IFCCARTESIANPOINT((${p.map((v) => v.toFixed(9)).join(',')}))`);
-  const direcao = (d: number[]): string => nova(`IFCDIRECTION((${d.map((v) => v.toFixed(9)).join(',')}))`);
+  const ponto = (p: number[]): string => nova(`IFCCARTESIANPOINT((${p.map((v) => v.toFixed(9)).join(',')}))`); // units-ok: número gravado no arquivo IFC de teste, em metros, com ponto decimal do formato
+  const direcao = (d: number[]): string => nova(`IFCDIRECTION((${d.map((v) => v.toFixed(9)).join(',')}))`); // units-ok: número gravado no arquivo IFC de teste, em metros, com ponto decimal do formato
   for (const c of cilindros) {
     const d = [c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]];
     const L = Math.hypot(...d);
     const u = d.map((v) => v / L);
     const lado = Math.abs(u[2]!) < 0.9 ? [-u[1]!, u[0]!, 0] : [0, -u[2]!, u[1]!];
-    const perfil = nova(`IFCCIRCLEPROFILEDEF(.AREA.,$,$,${(c.r ?? 0.0125).toFixed(6)})`);
+    const perfil = nova(`IFCCIRCLEPROFILEDEF(.AREA.,$,$,${(c.r ?? 0.0125).toFixed(6)})`); // units-ok: número gravado no arquivo IFC de teste, em metros, com ponto decimal do formato
     const eixo = nova(`IFCAXIS2PLACEMENT3D(${ponto(c.a)},${direcao(u)},${direcao(lado)})`);
-    itens.push(nova(`IFCEXTRUDEDAREASOLID(${perfil},${eixo},#9,${L.toFixed(9)})`));
+    itens.push(nova(`IFCEXTRUDEDAREASOLID(${perfil},${eixo},#9,${L.toFixed(9)})`)); // units-ok: número gravado no arquivo IFC de teste, em metros, com ponto decimal do formato
   }
   for (const s of esferas) itens.push(nova(`IFCSPHERE(${nova(`IFCAXIS2PLACEMENT3D(${ponto(s)},$,$)`)},0.0125)`));
   const forma = nova(`IFCSHAPEREPRESENTATION(#2,'Body','SweptSolid',(${itens.join(',')}))`);
