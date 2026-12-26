@@ -492,9 +492,9 @@ impl PreviewRenderer {
         self.graph.is_some()
     }
 
-    /// Recebe o `FrameGraph` de volta ao fim da captura still para reutilizar BVH, texturas e cache.
+    /// Fim do still: só o grafo emprestado volta. O da captura aquecida é outro (outra numeração de leituras) e sai.
     pub fn restore_capture_graph(&mut self, graph: FrameGraph) {
-        self.graph = Some(graph);
+        self.graph.get_or_insert(graph);
         self.resume_after_capture();
     }
 
