@@ -105,6 +105,8 @@ export const TABS_SOON: RibbonTab[] = [
       split(act('regiaoPlataforma'), [act('regiaoPlataformaElemento')], t('Plataforma', 'Building Pad')),
       act('regiaoNivelada'),
       soon(t('Componente de terreno', 'Site Component'), 'terrSiteComp')),
+    // Vegetação junto do terreno; os rótulos das ferramentas vêm do dicionário (`tool_*`), em todos os idiomas.
+    panel('vegetacao', t('Vegetação', 'Vegetation'), tool('planta'), tool('pincel'), tool('trepadeira'), stack(act('schedVegetacao', 'small', t('Quantitativo', 'Schedule')))),
     // Linhas de propriedade (ficha P3): a ferramenta `lot` (Desenhar) e o diálogo Por tabela…; Índices do lote (ficha P4) abre a tabela; Envelope legal (P5) segue `soon`.
     panel('mas-lote', t('Lote', 'Lot'), split(tool('lot', 'large', { label: t('Linhas de propriedade', 'Property Line'), icon: 'lotLines' }), [act('loteDesenhar', 'small'), act('lotePorTabela', 'small')], t('Linhas de propriedade', 'Property Line')), act('indicesLote'), soon(t('Envelope legal', 'Legal Envelope'), 'lotEnvelope')),
     panel('mas-analise', t('Análise do terreno', 'Site Analysis'),

@@ -238,7 +238,7 @@ const IDS_DA_FAIXA = [
   'pontoTomada', 'pontoTomadaDupla', 'pontoTomadaEspecifica', 'pontoInterruptor', 'pontoInterruptorParalelo',
   'pontoTv', 'pontoDados', 'pontoTelefone', 'pontoSensor', 'pontoQuadro', 'conferirEletrica',
   'schedWalls', 'schedFloors', 'schedSlabs', 'schedCeilings', 'schedRoofs', 'schedStairs', 'schedRamps',
-  'schedRooms', 'schedOpenings', 'schedMass',
+  'schedRooms', 'schedOpenings', 'schedMass', 'schedVegetacao',
   'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost', 'armaduras', 'isolarArmaduras', 'numerarMarcasEstruturais', 'renumerarMarcasEstruturais', 'tabelaFerros', 'resumoAco', 'pranchaDetalhamento', 'etiquetarArmaduras', 'abrirDetalhamento',
   'terrenoPontos', 'terrenoCurvas', 'regiaoSubdivisao', 'regiaoPlataforma', 'regiaoPlataformaElemento',
   'regiaoNivelada', 'loteDesenhar', 'lotePorTabela', 'indicesLote', 'importTerreno', 'editTerreno',
