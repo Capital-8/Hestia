@@ -1,3 +1,4 @@
+import { cruzamentosComEstrutura } from './diagnosticoEstrutura.ts';
 import { conexoesIssue, type Component, type DominioLigacao, type Id, type Project } from '@hestia/model';
 import { avaliarPecaNoCatalogo, catalogoDaSerie, familiaAceitaDn, type CodigoMotivoPeca, type PecaDoCatalogo } from './catalogoConexoes.ts';
 import { resolverComponente } from './instancia.ts';
@@ -8,7 +9,7 @@ import { parDiretoPermitido, trechoMinimoDe } from './conformidadeConexoes.ts';
 import { trechosAcimaDoLimite } from './curvasEntreCaixas.ts';
 import { curvaturasFechadas } from './curvaturaFlexivel.ts';
 import { diagnosticarEletrica } from '../eletrica/diagnosticoEletrico.ts';
-import { afastamentoDoPar, ligacoesCompativeis, ligacoesDoComponenteNoMundo, type LigacaoNoMundo, dnMaximoDaEntrada } from './ligacoesEncaixe.ts';
+import { afastamentoDoPar, ligacoesCompativeis, ligacoesDoComponenteNoMundo, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { geracaoDosTiposDeTubulacao } from './tiposTubulacao.ts';
 import { usarEdicoesDoProjeto } from './tiposTubulacaoEdicao.ts';
 import { contextoDoProjeto, type ContextoDoProjeto } from './contextoCache.ts';
@@ -49,6 +50,9 @@ export type CodigoDiagnostico =
   | 'conexoes_coladas'
   // Eletroduto corrugado: os cantos não cabem no trecho com o raio mínimo de curvatura (ficha F2). `valor` = mm que as tangentes pedem; `limite` = mm do trecho.
   | 'curvatura_fechada'
+  // Eletroduto por dentro de pilar ou viga (`outroId` = a peça estrutural).
+  | 'cruza_viga'
+  | 'cruza_pilar'
   // DN do tubo não coincide com o DN do tipo selecionado (`limite`) ou com o DN da porta ligada (`limite`).
   | 'dn_incoerente'
   // Catálogo (ficha catálogo): o encontro de dois tubos abertos não tem peça na série, ou uma peça gravada não existe na série.
@@ -155,8 +159,6 @@ function diagnosticarDnIncoerente(p: Project, c: Component, noMundo: Map<Id, Lig
     if (!ehPontaCanonica(c.id, lig.id, outro.id, cx.ligacaoId)) continue;
     const alvo = noMundo.get(outro.id)?.find((l) => l.id === cx.ligacaoId);
     if (!alvo) continue;
-    const maximo = dnMaximoDaEntrada(outro.familyId);
-    if (maximo !== undefined && dnTubo <= maximo + TOLERANCIA_DN_MM) continue;
     const dnPorta = dnDaPortaConectada(p, outro, alvo);
     if (dnPorta !== null && Math.abs(dnTubo - dnPorta) > TOLERANCIA_DN_MM) {
       out.push({ codigo: 'dn_incoerente', elementId: c.id, ligacaoId: lig.id, outroId: outro.id, valor: dnTubo, limite: dnPorta });
@@ -453,6 +455,7 @@ function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
   }
   // Corrugado: canto fechado demais para o raio mínimo (ficha F2).
   for (const c of curvaturasFechadas(p)) out.push({ codigo: 'curvatura_fechada', elementId: c.elementId, valor: c.necessario, limite: c.disponivel });
+  out.push(...cruzamentosComEstrutura(p, instancias, noMundo));
   // Elétrica: circuitos, pontos e quadros (só traçado).
   out.push(...diagnosticarEletrica(p));
   estatisticas.projetos++;

@@ -2,7 +2,7 @@ import { levelElevation, type Id, type Project } from '@hestia/model';
 import type { V3 } from './rotaPorTuboBase.ts';
 
 /*
- * Pilares e vigas como prismas em planta com faixa de cota (absoluta), para o eletroduto desviar e para a conferência. O pilar não
+ * Pilares e vigas como prismas em planta com faixa de cota (absoluta), para conferir o caminho do eletroduto. O pilar não
  * se atravessa; a viga só de passagem (a prumo ou quase de través), nunca ao longo dela.
  */
 

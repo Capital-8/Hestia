@@ -37,45 +37,11 @@ export function ajustarBitolas(store: ProjectStore): ResultadoBitolas {
   return { porDn, aindaAcima };
 }
 
-/**
- * O flexível é um só tubo de caixa a caixa: as peças unidas entre si ficam com o maior DN entre elas. Devolve quantas mudaram.
- */
-export function uniformizarBitolas(store: ProjectStore): number {
-  const tubo = (id: Id): boolean => {
-    const e = store.project.elements[id];
-    return isComponent(e) && /^fam_eletroduto_corrugado/.test(e.familyId);
-  };
-  const vistos = new Set<Id>();
-  let mudaram = 0;
-  for (const id of Object.keys(store.project.elements)) {
-    if (vistos.has(id) || !tubo(id)) continue;
-    const cadeia = [id];
-    vistos.add(id);
-    for (let i = 0; i < cadeia.length; i++) {
-      const c = store.project.elements[cadeia[i]!];
-      if (!isComponent(c)) continue;
-      for (const l of Object.values(c.ligacoes ?? {})) {
-        if (vistos.has(l.componenteId) || !tubo(l.componenteId)) continue;
-        vistos.add(l.componenteId);
-        cadeia.push(l.componenteId);
-      }
-    }
-    const pecas = cadeia.map((k) => store.project.elements[k]).filter(isComponent);
-    const dn = Math.max(...pecas.map((c) => Number(c.values?.DN ?? 0)));
-    for (const c of pecas) {
-      if (Number(c.values?.DN) === dn) continue;
-      store.exec({ type: 'updateComponent', id: c.id, patch: { values: { ...c.values, DN: dn } } });
-      mudaram++;
-    }
-  }
-  return mudaram;
-}
-
 /** Peças de eletroduto por onde não passa fio nenhum: desenhadas, leriam como trecho sem indicação. */
 export function eletrodutosVazios(p: Project): Id[] {
   const { trechos } = fiacaoDoProjeto(p);
   return Object.values(p.elements)
-    .filter((e) => isComponent(e) && /^fam_eletr(ica|oduto)_(tubo|curva|luva|rigido|corrugado)/.test(e.familyId) && !trechos[e.id]?.condutores.length)
+    .filter((e) => isComponent(e) && /^fam_eletr(ica|oduto)_(tubo|curva|luva|rigido)/.test(e.familyId) && !trechos[e.id]?.condutores.length)
     .map((e) => e.id);
 }
 
@@ -161,7 +127,7 @@ export function conferirVitrine(p: Project): string[] {
   const nome = (id: Id): string => p.circuitosEletricos?.[id]?.nome ?? id;
   const out = avisosDeOcupacao(p).map((a) => `trecho ${a.elementId}: ${[...new Set(fiacao.trechos[a.elementId]!.condutores.map((c) => nome(c.circuitoId)))].join(' ')}, ocupação ${a.valor}%`);
   for (const e of Object.values(p.elements)) {
-    if (!isComponent(e) || !/^fam_eletr(ica|oduto)_(tubo|curva|corrugado)/.test(e.familyId)) continue;
+    if (!isComponent(e) || !/^fam_eletr(ica|oduto)_(tubo|curva)/.test(e.familyId)) continue;
     const dn = e.values?.DN;
     if (eixoDoTrecho(p, e) === null && !resolverComponente(p, e).corpos?.length) out.push(`peça ${e.id}: DN ${String(dn)} fora da biblioteca`);
   }

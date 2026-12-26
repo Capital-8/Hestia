@@ -1,4 +1,4 @@
-import { createEmptyProject, familiaDaBiblioteca, ProjectStore, type Component, type Project } from '@hestia/model';
+import { createEmptyProject, familiaDaBiblioteca, makeColumn, ProjectStore, type Component, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { ligarCircuitoAoQuadro, ligarTodosAoQuadro } from './ligarQuadroAcoes.ts';
 import { novoCircuitoComSelecao } from './circuitosAcoes.ts';
@@ -40,6 +40,17 @@ describe('M54: ligar ao quadro', () => {
       s.undo();
       expect(JSON.stringify(s.project)).toBe(antes);
     }
+  });
+
+  it('rota que passa por dentro de pilar é gravada e o resumo avisa', () => {
+    const s = loja();
+    s.exec({ type: 'addColumn', column: makeColumn({ id: 'p1', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 5, y: 0 }, height: 3 }) });
+    novoCircuitoComSelecao(s, 'tomadas_uso_geral', ['t1']);
+    const r = ligarTodosAoQuadro(s);
+    expect(r.gravados).toBeGreaterThan(0);
+    const aviso = r.linhas.find((l) => l.circuitoId === 'cruzamentos');
+    expect(aviso?.texto).toContain('viga ou pilar');
+    expect(aviso?.irPara).toBeDefined();
   });
 
   it('ligar um circuito inexistente lança', () => {
