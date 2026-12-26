@@ -22,6 +22,7 @@ export * from './model3d/facePaintExtrusions.ts';
 export * from './model3d/facePick3d.ts';
 export * from './model3d/faceHighlight.ts';
 export * from './model3d/orbit.ts';
+export * from './model3d/pivoOrbita.ts';
 export * from './model3d/scene3d.ts';
 export * from './model3d/armaduraOverlay.ts';
 // Projeção 2D pura das armaduras (cortes/elevações, docs/plugins/22-armaduras-cortes.md). Os símbolos de paleta/papel

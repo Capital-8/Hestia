@@ -4,7 +4,7 @@ import { vperf } from '../editor/vperf.ts';
 import { alvoDoPickDaMalha, corposDoNivel, idDoProjetoDoPick, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoMassa, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { texturas3d } from '../editor/texturas3d.ts';
-import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
+import { DARK, LIGHT, AncoraDoZoom, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, pivoDaOrbita, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
 import { cotaExibida, findExactFacePaint, formatQuantity, isComponent, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Component, type Id, type Project, type SectionLevelExtent, type SectionLevelHead } from '@hestia/model';
 import { useShallow } from 'zustand/react/shallow';
 import { editor } from '../editor/controller.ts';
@@ -1481,6 +1481,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const r = host.current!.getBoundingClientRect();
     return pickModelPoint(model.current.scene, model.current.orbit.camera, { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 }, pickGpu.current ?? undefined);
   };
+  const ancoraDoZoom = useRef(new AncoraDoZoom());
+  /** Ao apertar para orbitar: gira em torno da seleção ou do ponto sob o cursor, sem mexer na imagem. */
+  const fixarPivoDaOrbita = (s: Pt): void => {
+    const m = model.current;
+    m.orbit.iniciarOrbita(pivoDaOrbita(m, paneState().selection, ndcDoPonto(s, host.current!.getBoundingClientRect()), pickGpu.current));
+  };
   /** Elemento (parede, abertura, piso, laje, telhado, escada) sob o cursor na vista 3D; null no vazio (decisão 0016). */
   const elementBrutoAt3d = (s: Pt) => {
     const r = host.current!.getBoundingClientRect();
@@ -1865,6 +1871,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (!emPrevia && e.button === 0 && !spaceDown.current && !e.altKey && editor.activeTool.id === 'select') {
         if (paneState().facePaint.active) {
           drag.current = { mode: 'orbit', start: s, last: s, moved: false, pick: true };
+          fixarPivoDaOrbita(s);
           iniciarGesto();
           if (paneState().hover) useUi.setState({ hover: null });
           return;
@@ -1875,6 +1882,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
       const mode = isOrbitReq ? 'orbit' : isPanReq ? 'pan' : (e.button === 0 ? 'orbit' : 'none');
       drag.current = { mode, start: s, last: s, moved: false, pick: e.button === 0 && !spaceDown.current && !e.altKey && !emPrevia };
+      if (mode === 'orbit') fixarPivoDaOrbita(s);
       if (mode === 'orbit' || mode === 'pan') iniciarGesto();
       // Ao pressionar, o realce some: enquanto arrasta, o cursor orbita e não destaca.
       if (paneState().hover) useUi.setState({ hover: null });
@@ -2795,19 +2803,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           const pt = pend.screen;
           pend.deltaY = 0;
           if (dy === 0) return;
-          // Zoom para o ponto sob o cursor: lê apenas o ID buffer GPU (sem raycast CPU síncrono que trava a órbita/zoom).
-          if (dy < 0 && host.current && drag.current.mode === 'none' && pickGpu.current) {
-            const r = host.current.getBoundingClientRect();
-            const ndc = { x: (pt.x / r.width) * 2 - 1, y: 1 - (pt.y / r.height) * 2 };
-            const hit = pickGpu.current.ler(ndc, model.current.orbit.camera);
-            if (hit) {
-              const factor = Math.min(0.12, Math.abs(dy) * 0.001);
-              const orb = model.current.orbit;
-              orb.target.x += (hit.point.x - orb.target.x) * factor;
-              orb.target.y += (hit.point.y - orb.target.y) * factor;
-            }
-          }
-          model.current.orbit.zoom(dy);
+          // Aproxima e afasta com o ponto do modelo sob o cursor parado na tela.
+          const r = host.current?.getBoundingClientRect();
+          if (r && drag.current.mode === 'none') ancoraDoZoom.current.passo(model.current, ndcDoPonto(pt, r), dy, pickGpu.current);
+          else model.current.orbit.zoom(dy);
           agendarQuadroDiretoRef.current();
         });
       }

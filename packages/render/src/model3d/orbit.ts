@@ -77,6 +77,8 @@ export class OrbitCamera {
   azimuth = HOME_VIEW.azimuth;
   elevation = HOME_VIEW.elevation;
   distance = 14;
+  /** Ponto do mundo em torno do qual o arrasto gira; ele não sai do lugar na tela. Null = gira em torno do alvo. */
+  pivo: THREE.Vector3 | null = null;
   /** Projeção ativa: true usa a câmera ortogonal. */
   ortho = false;
   /** Altura da área de desenho em px CSS (define a escala do pan). */
@@ -232,11 +234,38 @@ export class OrbitCamera {
 
   orbit(dxPx: number, dyPx: number): void {
     this.cancelAnimation();
+    const antes = cameraBasis(this.azimuth, this.elevation);
     this.azimuth -= dxPx * 0.006;
     // Um arrasto nunca aumenta a faixa em que a câmera já está (ex.: vista de topo sem salto para 1,5 rad).
     const lo = Math.min(DRAG_ELEVATION.min, this.elevation);
     const hi = Math.max(DRAG_ELEVATION.max, this.elevation);
     this.elevation = Math.max(lo, Math.min(hi, this.elevation + dyPx * 0.006));
+    if (this.pivo) {
+      // O alvo gira junto com a câmera em torno do pivô: as coordenadas dele nos eixos da tela não mudam.
+      const d = this.target.clone().sub(this.pivo);
+      const depois = cameraBasis(this.azimuth, this.elevation);
+      this.target.copy(this.pivo)
+        .addScaledVector(depois.right, d.dot(antes.right))
+        .addScaledVector(depois.up, d.dot(antes.up))
+        .addScaledVector(depois.toCamera, d.dot(antes.toCamera));
+    }
+    this.apply();
+  }
+
+  /**
+   * Começo do arrasto de órbita em torno de `p` (null = em torno do alvo). A imagem não muda. Na perspectiva o alvo vem,
+   * sobre o eixo de visão, para a profundidade do pivô: o pan e o zoom seguintes ficam na escala do que se está olhando.
+   */
+  iniciarOrbita(p: THREE.Vector3 | null): void {
+    this.cancelAnimation();
+    this.pivo = p ? p.clone() : null;
+    if (!p || this.ortho) return;
+    const { toCamera } = cameraBasis(this.azimuth, this.elevation);
+    const olho = this.eye();
+    const profundidade = olho.clone().sub(p).dot(toCamera);
+    if (profundidade < DISTANCE.min || profundidade > DISTANCE.max) return;
+    this.distance = profundidade;
+    this.target.copy(olho).addScaledVector(toCamera, -profundidade);
     this.apply();
   }
 
@@ -268,6 +297,21 @@ export class OrbitCamera {
       next = zoomedDistance(this.distance, requested, this.obstacle(this.eye(), dir));
     }
     this.distance = Math.max(DISTANCE.min, Math.min(DISTANCE.max, next));
+    this.apply();
+  }
+
+  /**
+   * Roda sobre o ponto `p` do modelo: aproxima ou afasta com ele parado na tela. A câmera anda na reta até `p` (a primeira
+   * superfície sob o cursor) e para à distância mínima, então não atravessa nada no caminho.
+   */
+  zoomNoPonto(delta: number, p: THREE.Vector3): void {
+    this.iniciarOrbita(p);
+    const nova = Math.max(DISTANCE.min, Math.min(DISTANCE.max, this.distance * Math.pow(1.0016, delta)));
+    const k = nova / this.distance;
+    // Já mais perto do ponto que o mínimo: aproximar para aqui; afastar segue livre.
+    if (delta < 0 && k >= 1) return;
+    this.target.sub(p).multiplyScalar(k).add(p);
+    this.distance = nova;
     this.apply();
   }
 
