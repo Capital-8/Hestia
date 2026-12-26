@@ -41,8 +41,10 @@ import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
 import { viewTitleReserveMm } from './sheetTitle.ts';
+import { freeSpotFor, SPACING_MM } from './sheetFreeSpot.ts';
 
 export const titleReserveMm = viewTitleReserveMm;
+export { freeSpotFor };
 import { caixaDaPlantaEletrica, ehPlantaEletrica, ESCALA_PLANTA_ELETRICA } from './plantaEletricaFolha.ts';
 
 /**
@@ -50,8 +52,6 @@ import { caixaDaPlantaEletrica, ehPlantaEletrica, ESCALA_PLANTA_ELETRICA } from 
  * coloca tudo num único passo de desfazer. O que é puro fica aqui para o teste; a tela só chama.
  */
 
-/** Folga entre a caixa da vista e a área de desenho / as outras vistas (mm de papel). */
-const SPACING_MM = 10;
 /** Folga em volta do conteúdo da vista (mm de papel), nas plantas e no 3D. */
 const CONTENT_PADDING_MM = 30;
 /** Folga em volta do corte/elevação (m de modelo), convertida pela escala como o resto do desenho. */
@@ -205,42 +205,6 @@ export interface InsertRequest {
 }
 
 type Rect = { x: number; y: number; w: number; h: number };
-
-/**
- * Primeiro lugar livre para uma caixa nova na prancha, com 10 mm de afastamento das vistas existentes (e das já
- * planejadas) e sem tocar o carimbo; null se não houver. É o que a inserção em lote e a prévia da janela usam.
- */
-export function freeSpotFor(sheet: Sheet, planned: readonly SheetViewport[], size: Size, stampBox?: Rect): { x: number; y: number } | null {
-  const inner = sheetInnerBox(sheet);
-  const stamp: Rect = stampBox ?? { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
-  const reserve = titleReserveMm(sheet);
-  // O título fica abaixo da caixa; os 10 mm de afastamento entre vistas já o acomodam (o título tem no máximo 7 mm).
-  const obstacles = [...sheet.viewports, ...planned].map((v) => ({
-    x0: v.at.x - SPACING_MM,
-    y0: v.at.y - SPACING_MM,
-    x1: v.at.x + v.size.w + SPACING_MM,
-    y1: v.at.y + v.size.h + SPACING_MM,
-  }));
-  const selo = { x0: stamp.x, y0: stamp.y, x1: stamp.x + stamp.w, y1: stamp.y + stamp.h };
-  const cruza = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }): boolean =>
-    a.x0 < b.x1 - 1e-9 && b.x0 < a.x1 - 1e-9 && a.y0 < b.y1 - 1e-9 && b.y0 < a.y1 - 1e-9;
-  // Posições candidatas: o canto da área útil e as bordas livres de cada obstáculo (não uma grade fixa de 10 mm, que
-  // perdia vãos apertados de medidas decimais entre dois detalhes).
-  const xCand = [...new Set([inner.x0, ...[...obstacles, selo].map((o) => o.x1)])].sort((a, b) => a - b);
-  const yCand = [...new Set([inner.y0 + reserve, ...[...obstacles, selo].map((o) => o.y1)]), stamp.y + stamp.h + reserve].sort((a, b) => a - b);
-  for (const atY of yCand) {
-    if (atY < inner.y0 + reserve - 1e-6 || atY + size.h > inner.y1 + 1e-6) continue;
-    for (const x0 of xCand) {
-      if (x0 < inner.x0 - 1e-6 || x0 + size.w > inner.x1 + 1e-6) continue;
-      const caixa = { x0, y0: atY, x1: x0 + size.w, y1: atY + size.h };
-      const comTitulo = { x0, y0: atY - reserve, x1: x0 + size.w, y1: atY + size.h };
-      if (cruza(comTitulo, selo)) continue;
-      if (obstacles.some((o) => cruza(caixa, o))) continue;
-      return { x: x0, y: atY };
-    }
-  }
-  return null;
-}
 
 /** Altura de papel reservada abaixo da vista para o título e a escala; texto/imagem livre não têm título. */
 const TITULO_RESERVA_MM = 12;

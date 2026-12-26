@@ -3,6 +3,7 @@ import {
   armaduraEfetiva,
   createEmptyProject,
   estatisticasCacheArmadura,
+  gerarArmaduraEstrutural,
   limparEstatisticasCacheArmadura,
   makeBeam,
   makeColumn,
@@ -143,8 +144,16 @@ describe('fluidez: 10 pavimentos, 400 elementos com armadura', () => {
       s.exec({ type: 'transform', ids: ['c_0_0'], transform: { kind: 'translate', d: { x: 0.5, y: 0.25 } } });
     }, 1);
     medir('girar', () => {
-      s.exec({ type: 'transform', ids: ['b_0_1'], transform: { kind: 'rotate', about: { x: 0, y: 0 }, angle: Math.PI / 2 } });
+      s.exec({ type: 'transform', ids: ['b_0_6'], transform: { kind: 'rotate', about: { x: 24, y: 0 }, angle: Math.PI / 2 } });
     }, 1);
+    // Girada em torno da origem, a viga passa por baixo do pilar c_1_0, que nasce ali: o arranque dele depende da viga,
+    // então são dois cálculos (a viga e o pilar), e o pilar passa a avisar que as barras não cabem nela.
+    const avisosDoPilar = () => gerarArmaduraEstrutural(s.project, s.project.elements['c_1_0']!).avisos;
+    expect(avisosDoPilar()).toEqual([]);
+    medir('girar para baixo de um pilar', () => {
+      s.exec({ type: 'transform', ids: ['b_0_1'], transform: { kind: 'rotate', about: { x: 0, y: 0 }, angle: Math.PI / 2 } });
+    }, 2);
+    expect(avisosDoPilar().join()).toContain('sem concreto de viga embaixo');
     medir('espelhar', () => {
       s.exec({ type: 'transform', ids: ['b_0_2'], transform: { kind: 'mirror', a: { x: 0, y: 0 }, b: { x: 0, y: 1 } } });
     }, 1);

@@ -11,6 +11,7 @@ import { DEFAULT_STAIR_TYPES, ProjectStore, createEmptyProject, defaultStairType
 import { computeSection, planoDaSecao, resolveStairs, servicoGuardaCorpo, stairFinishModel, type SectionResult } from '@hestia/engine';
 import { infer, sectionInferContext, sectionSnapIndex, sectionSnapIndexDoProjeto, type SectionSnapIndex } from '@hestia/tools';
 import { straight } from '../packages/engine/src/fixtureGuardaCorpo.ts';
+import { corteGuardaCorpoDaSecao } from '../packages/tools/src/sectionSnapComGuardaCorpo.ts';
 import { aceleracaoLigadaParaTeste } from '../packages/tools/src/snapAccel.ts';
 import { generateLShape } from '../packages/engine/src/stairGenerators.ts';
 import { planStairFree } from '../packages/engine/src/stairFree.ts';
@@ -309,6 +310,20 @@ describe.skipIf(!bytes)('cruzamento do guarda-corpo com outros elementos', () =>
       if (Math.hypot(r.point.x - q.x, r.point.y - q.y) < 1e-6) capturou++;
     }
     expect(capturou).toBe(amostra.length);
+  });
+});
+
+describe.skipIf(!bytes)('cache das linhas do guarda-corpo recortadas ao lance', () => {
+  it.each([
+    ['reto, com linhas que passam das pontas', { a: v(1, 0.02), b: v(3, 0.02), depth: 3 }],
+    ['segmentado', { a: v(-1, 0.02), b: v(6, 0.02), depth: 3, vertices: [v(2, 0.02)] }],
+  ])('corte %s: a segunda consulta devolve o mesmo objeto (nada é recortado nem unido de novo)', (_nome, line) => {
+    const p = projeto('reta', false, 'escada');
+    const section = computeSection(p, line);
+    const primeiro = corteGuardaCorpoDaSecao(p, section);
+    expect(primeiro!.linhas.length).toBeGreaterThan(0);
+    expect(corteGuardaCorpoDaSecao(p, section)).toBe(primeiro);
+    expect(sectionSnapIndexDoProjeto(section, p)).toBe(sectionSnapIndexDoProjeto(section, p));
   });
 });
 

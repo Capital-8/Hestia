@@ -46,7 +46,7 @@ function straightWithPath(N: number, sag: number | null): StairRun {
 function arrowOf(p: Project) {
   const [st] = resolveStairsOnLevel(p, 'lv_0');
   expect(st!.issues.filter((i) => i.severity === 'error')).toEqual([]);
-  const ops = resolverZoom(stairFills(p, [st!], LIGHT, false, 'medium', VIEW), VIEW.zoom).strokes;
+  const ops = resolverZoom(stairFills(p, [st!], LIGHT, false, 'medium', VIEW, undefined, undefined, 50), VIEW.zoom).strokes;
   const arrow = ops.filter((s) => !s.closed && s.widthPx === RISER_PX && s.alpha === 0.9);
   expect(arrow).toHaveLength(2);
   return { st: st!, shaft: arrow[0]!, head: arrow[1]! };
@@ -131,10 +131,21 @@ describe('seta de subida segue a caminhada (decisão 0011 · interface)', () => 
     expect(shaft.pts.every((q) => Math.abs(q.y) < 1e-9)).toBe(true);
   });
 
+  it('a 1:100 o "SOBE" não cabe e sai; a seta fica, igual à de 1:50', () => {
+    const p = projectWith([straightWithPath(17, 0.3)]);
+    const [st] = resolveStairsOnLevel(p, 'lv_0');
+    const em = (escala: number) => stairFills(p, [st!], LIGHT, false, 'medium', VIEW, undefined, undefined, escala);
+    expect(em(50).labels.map((l) => l.text)).toContain('SOBE');
+    expect(em(100).labels.map((l) => l.text)).not.toContain('SOBE');
+    const ponta = (escala: number) => em(escala).strokes.filter((t) => !t.closed && t.pts.length === 3).map((t) => t.pts);
+    expect(ponta(100).length).toBeGreaterThan(0);
+    expect(ponta(100)).toEqual(ponta(50));
+  });
+
   it('o rótulo SOBE continua junto ao início da seta, mesmo com a caminhada curva', () => {
     const p = projectWith([straightWithPath(17, 0.3)]);
     const [st] = resolveStairsOnLevel(p, 'lv_0');
-    const sobe = resolverZoom(stairFills(p, [st!], LIGHT, false, 'medium', VIEW), VIEW.zoom).labels.find((l) => l.text === 'SOBE')!;
+    const sobe = resolverZoom(stairFills(p, [st!], LIGHT, false, 'medium', VIEW, undefined, undefined, 50), VIEW.zoom).labels.find((l) => l.text === 'SOBE')!;
     expect(sobe.at.x).toBeCloseTo(P, 9);
     expect(sobe.at.y).toBeCloseTo(0, 9);
     expect(sobe.fontPx).toBeGreaterThan(0);

@@ -10,7 +10,7 @@ import {
   stairBody,
   type StairComponentSketch,
 } from '@hestia/engine';
-import { ProjectStore, createEmptyProject, defaultStairTypeId, makeSlab, makeStair, type Project, type StairLanding, type StairRun } from '@hestia/model';
+import { ProjectStore, createEmptyProject, defaultStairTypeId, levelGraphicsOf, makeSlab, makeStair, type Project, type StairLanding, type StairRun } from '@hestia/model';
 import { pointInMulti } from '@hestia/geom';
 import { buildStairSolids } from '../model3d/stairSolids.ts';
 import { buildPlanDrawList, type PlanInput } from './build.ts';
@@ -57,9 +57,12 @@ function project(): Project {
 
 const VIEW: Viewport = { cx: 2, cy: 0, zoom: 100, width: 800, height: 600 };
 
-function draw(p: Project, levelId: string, opts: Partial<PlanInput> = {}) {
+/** Vista a 1:50, em que os números e o "SOBE" cabem no papel. */
+const em50 = (p: Project): Project => ({ ...p, levels: p.levels.map((l) => ({ ...l, graphics: { ...levelGraphicsOf(p, l.id), scale: 50 } })) });
+
+function draw(p: Project, levelId: string, opts: Partial<PlanInput> = {}, escala50 = true) {
   const input: PlanInput = {
-    project: p,
+    project: escala50 ? em50(p) : p,
     levelId,
     resolved: resolveLevel(p, levelId, new Map()),
     below: null,
@@ -89,11 +92,21 @@ describe('escadas do projeto na planta e no 3D (integração com o motor)', () =
     // A escada sobe até ~2,98 m, acima do topo padrão (2,30 m): com o topo subido, todos os espelhos entram na vista.
     const s = new ProjectStore(project());
     s.exec({ type: 'setLevelViewRange', levelId: 'lv_0', patch: { top: 3.5 } });
-    const dl = draw(s.project, 'lv_0');
-    expect(dl.labels.map((l) => l.text)).toContain('SOBE');
+    expect(draw(s.project, 'lv_0').labels.map((l) => l.text)).toContain('SOBE');
+    // Traços e penas conferidos na escala padrão do projeto, como antes.
+    const dl = draw(s.project, 'lv_0', {}, false);
     const lines = dl.strokes.filter((s) => !s.closed && s.pts.length === 2 && !s.dash && s.widthPx === defaultPaint('stair', 100).cutPx);
     expect(lines.length).toBeGreaterThanOrEqual(N);
     expect(dl.strokes.some((s) => s.closed && s.dash)).toBe(true);
+  });
+
+  it('na escala padrão (1:100) o "SOBE" e os números não cabem: saem os textos, ficam os traços da seta e dos degraus', () => {
+    const cabe = draw(project(), 'lv_0');
+    const naoCabe = draw(project(), 'lv_0', {}, false);
+    const daEscada = (dl: typeof cabe) => dl.labels.map((l) => l.text).filter((t) => t === 'SOBE' || /^\d+$/.test(t));
+    expect(daEscada(cabe).length).toBeGreaterThan(1);
+    expect(daEscada(naoCabe)).toEqual([]);
+    expect(naoCabe.strokes).toHaveLength(cabe.strokes.length);
   });
 
   it('o nível de cima mostra a escada do nível de baixo esmaecida, sem seta nem rótulo', () => {
@@ -144,7 +157,7 @@ function stairProject(components: Array<StairRun | StairLanding>, baseOffset = 0
 /** Números dos degraus rotulados na planta, na ordem em que saem (o SOBE e a etiqueta do tipo ficam de fora). */
 function treadLabels(p: Project): number[] {
   const [st] = resolveStairsOnLevel(p, 'lv_0');
-  const { labels } = stairFills(p, [st!], LIGHT, false, 'fine', VIEW);
+  const { labels } = stairFills(p, [st!], LIGHT, false, 'fine', VIEW, undefined, undefined, 50);
   return labels.map((l) => l.text).filter((t) => /^\d+$/.test(t)).map(Number);
 }
 
@@ -214,7 +227,7 @@ describe('numeração contínua dos degraus na planta (decisão 0011 §1 item 6)
   it('com laje sobre o último espelho: a chegada não é desenhada e a seta termina no último espelho', () => {
     const p = coveredProject();
     const [st] = resolveStairsOnLevel(p, 'lv_0');
-    const o = stairFills(p, [st!], LIGHT, false, 'medium', VIEW);
+    const o = stairFills(p, [st!], LIGHT, false, 'medium', VIEW, undefined, undefined, 50);
     // Centro da chegada: a faixa de N·P a (N+1)·P, na largura do lance (y = 0).
     const centroChegada = { x: N * P + P / 2, y: 0 };
     expect(o.fills.some((f) => pointInMulti(centroChegada, f.polygons))).toBe(false);

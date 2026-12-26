@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, cameraDaVista3D, createEmptyProject, makeView3DPoint, makeWall, projectView3DPoints, sheetOf, viewportAnchor, viewportIssue } from '@hestia/model';
+import { ProjectStore, cameraDaVista3D, createEmptyProject, makeView3DPoint, makeWall, projectView3DPoints, sheetInnerBox, sheetOf, stampBoxOf, viewportAnchor, viewportIssue } from '@hestia/model';
+import { projetoTerreno } from '../../../../packages/engine/src/fixtureTerreno.ts';
+import { addViewsAction } from './sheetInsert.ts';
+import { viewTitleReserveMm } from './sheetTitle.ts';
 import { addSheetAction, changeSheetAction, addViewAction, clampedAt, defaultViewSize, duplicateSheetCommand, fitSizeMm, fitViewportAction, freeSpot, moveViewportAction, moveViewportContentAction, nextSheetNumber, resizeViewportAction, setViewportScaleAction, setViewportView3DPointAction, sheetsPdfOf } from './sheetActions.ts';
 
 const LV0 = 'lv_0';
@@ -314,5 +317,36 @@ describe('ponto de vista 3D da vista na prancha', () => {
     s.exec({ type: 'addViewport', sheetId: id, viewport: { id: 'v1', view: { kind: 'plan', levelId: LV0 }, at: { x: 40, y: 60 }, size: { w: 100, h: 80 }, scale: 100 } });
     expect(setViewportView3DPointAction(s, id, 'v1', null)).toContain('vista 3D');
     expect(setViewportView3DPointAction(s, id, 'nao_existe', null)).toBe('Vista inexistente');
+  });
+});
+
+describe('três vistas de tamanho padrão num A3 (planta, corte e 3D)', () => {
+  const vistas = [{ kind: 'plan', levelId: 'lv_0' }, { kind: 'section', sectionId: 'c1' }, { kind: '3d' }] as const;
+  const caminhos: Array<[string, (s: ProjectStore, sheetId: string) => void]> = [
+    ['pela ação de adicionar vista', (s, id) => { for (const v of vistas) addViewAction(s, id, v, 100); }],
+    ['pelo diálogo, em lote', (s, id) => { addViewsAction(s, id, vistas.map((view) => ({ view, scale: 100 }))); }],
+    ['pelo diálogo, uma a uma', (s, id) => { for (const view of vistas) addViewsAction(s, id, [{ view, scale: 100 }]); }],
+  ];
+
+  it.each(caminhos)('%s: cabem na mesma folha, com os títulos dentro da área, fora do carimbo e sem sobreposição', (_nome, inserir) => {
+    const s = new ProjectStore(projetoTerreno('T5'));
+    s.exec({ type: 'addView', view: { id: 'c1', name: 'Corte', kind: 'section', a: { x: -2, y: 10 }, b: { x: 22, y: 10 }, depth: 12 } });
+    const id = addSheetAction(s);
+    inserir(s, id);
+    const sheet = sheetOf(s.project, id)!;
+    expect(sheet.viewports).toHaveLength(3);
+    const inner = sheetInnerBox(sheet);
+    const selo = stampBoxOf(s.project, sheet);
+    const reserva = viewTitleReserveMm(sheet);
+    const comTitulo = sheet.viewports.map((v) => ({ x0: v.at.x, x1: v.at.x + v.size.w, y0: v.at.y - reserva, y1: v.at.y + v.size.h }));
+    const cruza = (a: (typeof comTitulo)[number], b: (typeof comTitulo)[number]): boolean => a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.y0 < b.y1 - 1e-6 && b.y0 < a.y1 - 1e-6;
+    for (const [i, a] of comTitulo.entries()) {
+      expect(a.x0).toBeGreaterThanOrEqual(inner.x0 - 1e-6);
+      expect(a.x1).toBeLessThanOrEqual(inner.x1 + 1e-6);
+      expect(a.y0).toBeGreaterThanOrEqual(inner.y0 - 1e-6);
+      expect(a.y1).toBeLessThanOrEqual(inner.y1 + 1e-6);
+      expect(cruza(a, { x0: selo.x, x1: selo.x + selo.w, y0: selo.y, y1: selo.y + selo.h })).toBe(false);
+      for (const b of comTitulo.slice(i + 1)) expect(cruza(a, b)).toBe(false);
+    }
   });
 });

@@ -28,7 +28,33 @@ function temGuardaCorpo(p: Project): boolean {
   return v;
 }
 
-/** Linhas do guarda-corpo na vista (as mesmas desenhadas), ou null sem guarda-corpo, sem plano ou sem kernel pronto. */
+/**
+ * O recorte percorre todas as linhas e a consulta roda a cada movimento do mouse: o resultado é guardado pela identidade do resultado do
+ * kernel. Devolver o MESMO objeto também mantém a união dos índices em cache quando alguma linha é recortada.
+ */
+const recortes = new WeakMap<CorteGC, { comprimento: number; r: CorteGC }>();
+function recortarCorte(corte: CorteGC, comprimento: number): CorteGC {
+  const guardado = recortes.get(corte);
+  if (guardado && guardado.comprimento === comprimento) return guardado.r;
+  const r = recortarAoLance(corte, comprimento);
+  recortes.set(corte, { comprimento, r });
+  return r;
+}
+
+/** Trecho de um corte segmentado levado ao eixo `s` da vista, também guardado pela identidade. */
+const deslocados = new WeakMap<CorteGC, { offset: number; r: CorteGC }>();
+function deslocarCorte(c: CorteGC, offset: number): CorteGC {
+  const guardado = deslocados.get(c);
+  if (guardado && guardado.offset === offset) return guardado.r;
+  const r = { linhas: c.linhas.map((l) => ({ ...l, pontos: l.pontos.map((q) => ({ x: q.x + offset, y: q.y })) })), poligonos: c.poligonos };
+  deslocados.set(c, { offset, r });
+  return r;
+}
+
+/** Junção dos trechos de um corte segmentado, refeita só quando algum trecho (ou o comprimento) muda. */
+const juncoes = new WeakMap<CorteGC, { trechos: readonly CorteGC[]; comprimento: number; r: CorteGC }>();
+
+/** Recorta as linhas ao comprimento do lance; sem nada a recortar devolve o próprio `corte`. */
 function recortarAoLance(corte: CorteGC, comprimento: number): CorteGC {
   let mudou = false;
   const linhas: LinhaVistaGC[] = [];
@@ -47,7 +73,7 @@ export function corteGuardaCorpoDaSecao(project: Project, section: SectionResult
   const comprimento = comprimentoDaLinhaDeCorte(plano);
   if (!plano.vertices || plano.vertices.length === 0) {
     const r = servicoGuardaCorpo().corte(project, null, plano.a.x, plano.a.y, plano.b.x - plano.a.x, plano.b.y - plano.a.y, plano.depth);
-    return r ? recortarAoLance(r, comprimento) : null;
+    return r ? recortarCorte(r, comprimento) : null;
   }
   const itens = emSegmentosDoCorte(
     plano,
@@ -55,20 +81,26 @@ export function corteGuardaCorpoDaSecao(project: Project, section: SectionResult
       const c = servicoGuardaCorpo().corte(project, null, seg.a.x, seg.a.y, seg.b.x - seg.a.x, seg.b.y - seg.a.y, seg.depth);
       return c ? [c] : null;
     },
-    (c, offset) => ({ linhas: c.linhas.map((l) => ({ ...l, pontos: l.pontos.map((q) => ({ x: q.x + offset, y: q.y })) })), poligonos: c.poligonos }),
+    deslocarCorte,
     (c, length) => {
-      const cc = recortarAoLance(c, length);
+      const cc = recortarCorte(c, length);
       return cc.linhas.length > 0 ? [cc] : [];
     },
   );
   if (!itens) return null;
+  const chave = itens[0];
+  if (!chave) return { linhas: [], poligonos: [] };
+  const guardado = juncoes.get(chave);
+  if (guardado && guardado.comprimento === comprimento && guardado.trechos.length === itens.length && guardado.trechos.every((c, i) => c === itens[i])) return guardado.r;
   const linhas: LinhaVistaGC[] = [];
   const poligonos: number[] = [];
   for (const it of itens) {
     linhas.push(...it.linhas);
     poligonos.push(...it.poligonos);
   }
-  return recortarAoLance({ linhas, poligonos }, comprimento);
+  const r = recortarAoLance({ linhas, poligonos }, comprimento);
+  juncoes.set(chave, { trechos: itens, comprimento, r });
+  return r;
 }
 
 /** Contornos de peça (papel 0 a 7) são fechados; o eixo (255) é polilinha aberta. */

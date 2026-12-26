@@ -1,6 +1,6 @@
 /* global process, console */
 // Compõe um par lado a lado (desenho do gerador x foto de referência), na mesma altura, em PNG.
-//   node tools/detalhamento/par.mjs <meu.png> <referencia.png> <saida.png> [rótulo-meu] [rótulo-ref]
+//   node scripts/par-detalhamento.mjs <meu.png> <referencia.png> <saida.png> [rótulo-meu] [rótulo-ref]
 // As imagens vão embutidas em base64 num SVG, convertido com o Chrome instalado (como tools/vitrine/svg-png.mjs).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';

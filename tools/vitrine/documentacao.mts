@@ -130,7 +130,7 @@ function etiquetarEsquadrias(levelId: Id): void {
     if (e.kind !== 'door' && e.kind !== 'window') continue;
     const host = pj().elements[e.hostId];
     if (!host || host.kind !== 'wall' || host.levelId !== levelId) continue;
-    const at = openingTagPoint(pj(), e.id);
+    const at = openingTagPoint(pj(), e.id, { scale: ESC_PLANTA });
     if (!at) continue;
     exec({ type: 'addTag', levelId, item: { id: newId('tag'), hostId: e.id, at, property: 'type', familyId: TAG_ESQ, orientation: 'horizontal', leader: false } }, `etiqueta ${e.id}`);
   }
