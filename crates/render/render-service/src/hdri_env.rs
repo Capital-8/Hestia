@@ -24,7 +24,12 @@ pub struct HdriFrameState {
 }
 
 /// Cor do fundo liso quando o mapa 360 não aparece (cinza médio linear, 0.3.0).
-const FUNDO_LISO_NEUTRO: wgpu::Color = wgpu::Color { r: 0.18, g: 0.18, b: 0.18, a: 1.0 };
+const FUNDO_LISO_NEUTRO: wgpu::Color = wgpu::Color {
+    r: 0.18,
+    g: 0.18,
+    b: 0.18,
+    a: 1.0,
+};
 
 #[allow(dead_code)]
 struct CachedHdri {
@@ -71,12 +76,7 @@ impl HdriRuntime {
     }
 
     #[cfg(feature = "native")]
-    pub fn sync(
-        &mut self,
-        gpu: &GpuContext,
-        roots: &[PathBuf],
-        settings: &RenderSettings,
-    ) -> Option<HdriFrameState> {
+    pub fn sync(&mut self, gpu: &GpuContext, roots: &[PathBuf], settings: &RenderSettings) -> Option<HdriFrameState> {
         let sb = &settings.atmosphere.sky.skybox;
         let Some(file) = sb.file.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
             self.failed_file = None;
@@ -100,7 +100,10 @@ impl HdriRuntime {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_nanos());
 
-        let hit = self.cached.as_ref().is_some_and(|c| c.path == real && c.len == len && c.modified_ns == modified_ns);
+        let hit = self
+            .cached
+            .as_ref()
+            .is_some_and(|c| c.path == real && c.len == len && c.modified_ns == modified_ns);
         if !hit {
             let Ok(bytes) = std::fs::read(&real) else {
                 self.failed_file = Some(file.to_owned());
@@ -171,12 +174,7 @@ impl HdriRuntime {
     }
 
     #[cfg(not(feature = "native"))]
-    pub fn sync(
-        &mut self,
-        _gpu: &GpuContext,
-        _roots: &[PathBuf],
-        _settings: &RenderSettings,
-    ) -> Option<HdriFrameState> {
+    pub fn sync(&mut self, _gpu: &GpuContext, _roots: &[PathBuf], _settings: &RenderSettings) -> Option<HdriFrameState> {
         None
     }
 
@@ -230,13 +228,7 @@ impl HdriRuntime {
         }
     }
 
-    pub fn encode_ibl_capture(
-        &self,
-        queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-        state: &HdriFrameState,
-    ) {
+    pub fn encode_ibl_capture(&self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, state: &HdriFrameState) {
         if let Some(c) = self.cached.as_ref() {
             c.gpu.encode_ibl_capture(
                 queue,
@@ -250,24 +242,10 @@ impl HdriRuntime {
         }
     }
 
-    pub fn encode_sky_seen(
-        &self,
-        queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-        size: u32,
-        state: &HdriFrameState,
-    ) {
+    pub fn encode_sky_seen(&self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, size: u32, state: &HdriFrameState) {
         if let Some(c) = self.cached.as_ref() {
-            c.gpu.encode_sky_seen(
-                queue,
-                encoder,
-                &self.pipelines,
-                target,
-                size,
-                state.rotation_deg,
-                state.light_scale,
-            );
+            c.gpu
+                .encode_sky_seen(queue, encoder, &self.pipelines, target, size, state.rotation_deg, state.light_scale);
         }
     }
 }

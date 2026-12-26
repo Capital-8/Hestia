@@ -947,9 +947,7 @@ impl WorldTriCache {
         let mut added_any = false;
         let mut bounds_set = !world.positions.is_empty();
         for entity in lamp_entities {
-            let Some((cached, _)) =
-                extract_entity_triangles_with_extras(scene, lamp_materials, entity, true, lamp_emissive_scale)
-            else {
+            let Some((cached, _)) = extract_entity_triangles_with_extras(scene, lamp_materials, entity, true, lamp_emissive_scale) else {
                 continue;
             };
             if cached.positions.is_empty() || cached.local_indices.is_empty() {
@@ -1381,9 +1379,7 @@ mod tests {
             let mut e = SceneEntity::new(id, "wall");
             e.material_ids = vec!["concreto".into()];
             e.mesh = Some(SceneMesh {
-                positions: vec![
-                    x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1,
-                ],
+                positions: vec![x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1],
                 indices: vec![
                     0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
                 ],

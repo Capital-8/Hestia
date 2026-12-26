@@ -351,11 +351,7 @@ impl ActiveJob {
             let mut tentativa = 0_u32;
             loop {
                 tentativa = tentativa.saturating_add(1);
-                let mut renderer = GpuVideoRenderer::new(
-                    cloud_snapshot,
-                    exposure_ev,
-                    if tentativa == 1 { graph_atual.take() } else { None },
-                );
+                let mut renderer = GpuVideoRenderer::new(cloud_snapshot, exposure_ev, if tentativa == 1 { graph_atual.take() } else { None });
                 let outcome = run_video_with(
                     &request,
                     &scene,

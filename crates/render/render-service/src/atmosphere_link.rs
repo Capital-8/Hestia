@@ -32,8 +32,8 @@ use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
 use render_atmosphere::cloud_noise_cpu::CloudNoiseFields;
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, LiveCloudsUniform, CLOUD_SHADOW_EXTENT_M};
 use render_atmosphere::clouds_cache::{
-    cache_key, cache_key_with_features_and_wispiness, shadow_center, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCKS_PER_FRAME,
-    CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE,
+    cache_key, cache_key_with_features_and_wispiness, shadow_center, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES,
+    CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE,
 };
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
@@ -423,8 +423,7 @@ pub fn sun_clock_hours(settings: &RenderSettings) -> f64 {
     let a = &settings.atmosphere;
     // Âncora em 2025-12-31 preserva `day_of_year` de 2026 e continua monotônica na virada do ano.
     let epoch = solar::civil_days_from_date("2025-12-31").unwrap_or(0);
-    let days = solar::civil_days_from_date(&a.date)
-        .unwrap_or_else(|| epoch + i64::from(solar::day_of_year(&a.date).unwrap_or(80)));
+    let days = solar::civil_days_from_date(&a.date).unwrap_or_else(|| epoch + i64::from(solar::day_of_year(&a.date).unwrap_or(80)));
     ((days - epoch) as f64) * 24.0 + a.time_of_day
 }
 
@@ -577,7 +576,10 @@ impl CaptureCloudWork {
     /// Todos os mapas (comportamento anterior).
     pub const ALL: Self = Self { radiance: true, shadow: true };
     /// Nenhum mapa necessário.
-    pub const NONE: Self = Self { radiance: false, shadow: false };
+    pub const NONE: Self = Self {
+        radiance: false,
+        shadow: false,
+    };
 
     /// `true` quando há ao menos um mapa a assar.
     #[must_use]
@@ -1798,13 +1800,7 @@ impl AtmosphereLink {
     }
 
     /// Configura estado astronômico (Lua, Sol real, eclipses), pré-exposição noturna e luz lunar das nuvens.
-    pub fn set_frame_astronomy(
-        &mut self,
-        queue: &wgpu::Queue,
-        astro: &AstroUniform,
-        pre_exp_scale: f32,
-        cloud_lighting: Option<CloudLighting>,
-    ) {
+    pub fn set_frame_astronomy(&mut self, queue: &wgpu::Queue, astro: &AstroUniform, pre_exp_scale: f32, cloud_lighting: Option<CloudLighting>) {
         self.pre_exp_scale = pre_exp_scale;
         self.ibl_pre_exp_scale = pre_exp_scale;
         self.astro_active = astro.night_params[3] > 0.5;
@@ -2338,9 +2334,7 @@ impl AtmosphereLink {
                         perfil_log(&format!("encode_sky: até antes_lighting {ms:.1} ms"));
                     }
                 }
-                let lighting = self
-                    .cloud_lighting_override
-                    .unwrap_or_else(|| cloud_lighting_for_frame(settings));
+                let lighting = self.cloud_lighting_override.unwrap_or_else(|| cloud_lighting_for_frame(settings));
                 {
                     let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
                     if ms > 50.0 {
@@ -2618,15 +2612,7 @@ impl AtmosphereLink {
                     if decision.should_bake && (cloud_budget > 0 || shadow_budget > 0) {
                         let params = params_with_wind_and_time(settings, decision.baked_wind, decision.baked_time_s as f32);
                         let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
-                        let key = cache_key_with_features_and_wispiness(
-                            &params,
-                            &bake_lighting,
-                            march,
-                            light_march,
-                            center,
-                            CloudCacheFeatures::ALL,
-                            wisp,
-                        );
+                        let key = cache_key_with_features_and_wispiness(&params, &bake_lighting, march, light_march, center, CloudCacheFeatures::ALL, wisp);
                         let frame = CloudsUniform::new(&params, &bake_lighting)
                             .with_wispiness(wisp)
                             .with_march(march, light_march)
@@ -2716,11 +2702,7 @@ impl AtmosphereLink {
         let night = 1.0 - solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
         let fog_rho = settings.atmosphere.fog.density.clamp(0.0, 1.0) as f32;
         let fog_h = (settings.atmosphere.fog.height as f32).clamp(1.0, 500.0);
-        let fog_tau_z = if fog_rho > 0.0 {
-            fog_rho * 0.0055 * fog_h
-        } else {
-            0.0
-        };
+        let fog_tau_z = if fog_rho > 0.0 { fog_rho * 0.0055 * fog_h } else { 0.0 };
         let compose = SkyComposeUniform {
             inv_view_proj,
             camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
@@ -2996,13 +2978,7 @@ impl AtmosphereLink {
     }
 
     /// Grava o cache de nuvens da captura recém-assado em disco (melhor esforço; não falha a captura).
-    pub fn save_still_cloud_disk_cache(
-        &self,
-        queue: &wgpu::Queue,
-        camera_pos: [f32; 3],
-        settings: &RenderSettings,
-        plan: &AtmospherePlan,
-    ) {
+    pub fn save_still_cloud_disk_cache(&self, queue: &wgpu::Queue, camera_pos: [f32; 3], settings: &RenderSettings, plan: &AtmospherePlan) {
         if !render_atmosphere::cloud_cache_disk::disk_cache_enabled() {
             return;
         }
@@ -3034,12 +3010,7 @@ impl AtmosphereLink {
             vis_hash,
         );
         if let Ok(payload) = clouds.readback_disk_cache(queue) {
-            let _ = render_atmosphere::cloud_cache_disk::save_to_dir(
-                &dir,
-                &id,
-                &payload,
-                render_atmosphere::cloud_cache_disk::MAX_CACHE_ENTRIES,
-            );
+            let _ = render_atmosphere::cloud_cache_disk::save_to_dir(&dir, &id, &payload, render_atmosphere::cloud_cache_disk::MAX_CACHE_ENTRIES);
         }
     }
 
@@ -3699,7 +3670,11 @@ mod tests {
         let s = settings();
         let base = chave_de_captura(&s, [0.0, 0.0, 1.7]);
         assert_eq!(base, chave_de_captura(&s, [5.0, -8.0, 1.7]), "mexer a câmera na mesma célula não muda a chave");
-        assert_ne!(base, chave_de_captura(&s, [300.0, 0.0, 1.7]), "cruzar a célula de 256 m muda o centro do mapa de sombra");
+        assert_ne!(
+            base,
+            chave_de_captura(&s, [300.0, 0.0, 1.7]),
+            "cruzar a célula de 256 m muda o centro do mapa de sombra"
+        );
     }
 
     #[test]
@@ -3730,12 +3705,23 @@ mod tests {
         let all = capture_cloud_work(&base, Tier::Capture, None);
         assert_eq!(all, CaptureCloudWork { radiance: true, shadow: true });
         let draft = capture_cloud_work(&base, Tier::Draft, None);
-        assert_eq!(draft, CaptureCloudWork { radiance: false, shadow: true }, "Draft sem path tracing não usa o mapa direcional");
+        assert_eq!(
+            draft,
+            CaptureCloudWork { radiance: false, shadow: true },
+            "Draft sem path tracing não usa o mapa direcional"
+        );
         let draft_pt = capture_cloud_work(&base, Tier::Draft, Some(true));
-        assert_eq!(draft_pt, CaptureCloudWork { radiance: true, shadow: true }, "path tracing precisa do mapa direcional");
+        assert_eq!(
+            draft_pt,
+            CaptureCloudWork { radiance: true, shadow: true },
+            "path tracing precisa do mapa direcional"
+        );
         let mut sem_sombra = base.clone();
         sem_sombra.shadows.cloud_shadow = false;
-        assert_eq!(capture_cloud_work(&sem_sombra, Tier::Capture, None), CaptureCloudWork { radiance: true, shadow: false });
+        assert_eq!(
+            capture_cloud_work(&sem_sombra, Tier::Capture, None),
+            CaptureCloudWork { radiance: true, shadow: false }
+        );
         let mut sem_nuvens = base;
         sem_nuvens.atmosphere.clouds.density = 0.0;
         assert_eq!(capture_cloud_work(&sem_nuvens, Tier::Capture, None), CaptureCloudWork::NONE);

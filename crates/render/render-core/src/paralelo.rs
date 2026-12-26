@@ -49,7 +49,12 @@ pub fn mapear<T: Sync, R: Send>(itens: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<
     std::thread::scope(|escopo| {
         // Thread que o sistema recusar não faz falta: a do chamador termina o serviço.
         let ajudantes: Vec<_> = (1..threads)
-            .filter_map(|_| std::thread::Builder::new().name("hestia-paralelo".to_owned()).spawn_scoped(escopo, trabalhar).ok())
+            .filter_map(|_| {
+                std::thread::Builder::new()
+                    .name("hestia-paralelo".to_owned())
+                    .spawn_scoped(escopo, trabalhar)
+                    .ok()
+            })
             .collect();
         todos.extend(trabalhar());
         for ajudante in ajudantes {

@@ -71,7 +71,11 @@ fn fracao_proxima(pixels: &[u8], mascara: &[bool], media: [f64; 3], tol: f64) ->
             dentro += 1;
         }
     }
-    if total == 0 { 0.0 } else { dentro as f64 / total as f64 }
+    if total == 0 {
+        0.0
+    } else {
+        dentro as f64 / total as f64
+    }
 }
 
 /// Mediana da diferença absoluta (RGB) entre dois quadros fora da máscara.
@@ -136,7 +140,9 @@ fn quadro_previa(grafo: &mut FrameGraph, snap: &SceneSnapshot, camera: &Camera, 
 
 #[test]
 fn fundo_oculto_fica_liso_e_visivel_continua_com_a_imagem() {
-    let hdri = std::env::var("HESTIA_TEXTURE_ROOTS").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/home/dennylson/hestia-tools/hdri-030/2k"));
+    let hdri = std::env::var("HESTIA_TEXTURE_ROOTS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("/home/dennylson/hestia-tools/hdri-030/2k"));
     let saida = std::env::var("HDRI_SAIDA").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir());
     let (largura, altura) = (640u32, 360u32);
     let mut grafo = match FrameGraph::new(largura, altura) {
@@ -177,9 +183,20 @@ fn fundo_oculto_fica_liso_e_visivel_continua_com_a_imagem() {
     assert!(np > 2000 && nc > 2000, "máscara do céu pequena demais (prévia {np}, captura {nc})");
     assert!(frac_c >= 0.97, "céu oculto na captura deve ser liso ({frac_c:.3} dentro de ±2 níveis)");
     assert!(frac_p >= 0.90, "céu oculto na prévia deve ser liso ({frac_p:.3} dentro de ±5 níveis)");
-    assert!(dp_v > 4.0 && dc_v > 4.0, "céu visível deve mostrar o estúdio (desvio prévia {dp_v:.2}, captura {dc_v:.2})");
+    assert!(
+        dp_v > 4.0 && dc_v > 4.0,
+        "céu visível deve mostrar o estúdio (desvio prévia {dp_v:.2}, captura {dc_v:.2})"
+    );
     for c in 0..3 {
-        assert!((mp_o[c] - mc_o[c]).abs() < 10.0, "mesma cor do céu oculto na prévia e na captura, canal {c}: {:.1} vs {:.1}", mp_o[c], mc_o[c]);
+        assert!(
+            (mp_o[c] - mc_o[c]).abs() < 10.0,
+            "mesma cor do céu oculto na prévia e na captura, canal {c}: {:.1} vs {:.1}",
+            mp_o[c],
+            mc_o[c]
+        );
     }
-    assert!(dif_casa <= 1.0, "a casa deve manter iluminação e reflexos com o fundo oculto (mediana da diferença {dif_casa:.2})");
+    assert!(
+        dif_casa <= 1.0,
+        "a casa deve manter iluminação e reflexos com o fundo oculto (mediana da diferença {dif_casa:.2})"
+    );
 }

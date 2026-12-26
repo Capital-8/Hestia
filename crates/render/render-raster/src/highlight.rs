@@ -212,10 +212,9 @@ impl HighlightPass {
         rgb: [f32; 3],
     ) -> u32 {
         let any = entities.iter().any(|e| {
-            e.draws.iter().any(|d| {
-                highlighted.get(d.material as usize).copied().unwrap_or(false)
-                    && !set.transparent.get(d.material as usize).copied().unwrap_or(false)
-            })
+            e.draws
+                .iter()
+                .any(|d| highlighted.get(d.material as usize).copied().unwrap_or(false) && !set.transparent.get(d.material as usize).copied().unwrap_or(false))
         });
         if !any {
             return 0;

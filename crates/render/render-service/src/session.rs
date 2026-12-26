@@ -573,7 +573,10 @@ fn render_preview(
                 // limite, cai para a prévia simples do app em vez de ficar tentando a cada tique.
                 let acao = recovery.registrar_falha(peer.now_ms());
                 if acao == AcaoRecuperacao::CairParaPreviaSimples {
-                    logger.warn("preview", &format!("prévia desativada após o limite de tentativas ({reason}); usando a prévia simples do app"));
+                    logger.warn(
+                        "preview",
+                        &format!("prévia desativada após o limite de tentativas ({reason}); usando a prévia simples do app"),
+                    );
                     *off = true;
                 } else {
                     logger.warn("preview", &format!("prévia falhou ao abrir ({reason}); nova tentativa com recuo"));
@@ -891,12 +894,7 @@ fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, lo
     let duracao = peer.job_log.take().map_or(0.0, |(_, inicio)| inicio.elapsed().as_secs_f64());
     match &outcome {
         StillOutcome::Done(done) => {
-            if let Some(perfil) = done
-                .stats
-                .perfil_etapas
-                .as_ref()
-                .and_then(crate::perfil_etapas::RegistrarEtapas::de_json)
-            {
+            if let Some(perfil) = done.stats.perfil_etapas.as_ref().and_then(crate::perfil_etapas::RegistrarEtapas::de_json) {
                 logger.info("job", &format!("job {job_id} perfil por etapa:\n{}", perfil.tabela()));
             }
             logger.info(
@@ -1960,11 +1958,7 @@ fn on_scene(
 ) -> Result<(), End> {
     let now = peer.now_ms();
     let is_snapshot = matches!(message, Message::SceneSnapshot(_));
-    let label = if is_snapshot {
-        "scene.snapshot"
-    } else {
-        "scene.delta"
-    };
+    let label = if is_snapshot { "scene.snapshot" } else { "scene.delta" };
     let seq = message.envelope().seq;
     match channel.on_json(message, scene, now) {
         Ok(response) => {

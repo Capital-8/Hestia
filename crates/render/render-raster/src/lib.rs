@@ -38,7 +38,6 @@ pub mod ddgi_cpu;
 pub mod edges;
 pub mod edges_cpu;
 pub mod frame_lights;
-pub mod light_tree;
 pub mod gbuffer;
 pub mod gi_trace;
 pub mod gi_trace_cpu;
@@ -53,6 +52,7 @@ pub mod ies_lights;
 pub mod instanced;
 pub mod interior;
 pub mod light_shadow_cpu;
+pub mod light_tree;
 pub mod lights;
 pub mod lights_cpu;
 pub mod material;
@@ -123,8 +123,8 @@ pub use material_pbr_ext::{
     encode_anisotropy, encode_sheen, encode_unit, scene_uses_pbr_ext, MaterialPbrExtUniform, PbrExtParams, PBR_EXT_BYTES_PER_PIXEL, PBR_EXT_GBUFFER_FORMAT,
     PBR_EXT_GBUFFER_TARGETS, SHEEN_COLOR_GBUFFER_FORMAT,
 };
-pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
 pub use pathtrace::PathTracerDdgiCache;
+pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
 pub use planar::{PlanarPass, PlanarRenderParams, PlanarUniform, PLANAR_SHADER};
 pub use planar_cpu::{detect_planar_mirror, is_planar_mirror_material, reflect_point, reflection_matrix, PlanarMirror};
 pub use shadow::{

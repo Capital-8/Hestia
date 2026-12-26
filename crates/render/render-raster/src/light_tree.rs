@@ -113,16 +113,7 @@ fn union_max(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 }
 
 /// Combina dois cones de orientação `(axis_a, theta_o_a, theta_e_a)` e `(axis_b, theta_o_b, theta_e_b)`.
-fn merge_cones(
-    a_axis: [f32; 3],
-    a_to: f32,
-    a_te: f32,
-    b_axis: [f32; 3],
-    b_to: f32,
-    b_te: f32,
-    a_pow: f32,
-    b_pow: f32,
-) -> ([f32; 3], f32, f32) {
+fn merge_cones(a_axis: [f32; 3], a_to: f32, a_te: f32, b_axis: [f32; 3], b_to: f32, b_te: f32, a_pow: f32, b_pow: f32) -> ([f32; 3], f32, f32) {
     let te = a_te.max(b_te).min(PI);
     let wa = a_pow.max(1e-6);
     let wb = b_pow.max(1e-6);
@@ -170,16 +161,8 @@ pub fn area_light_power(l: &GpuAreaLight) -> f32 {
     }
     let color_w = luma([l.color_radiance[0], l.color_radiance[1], l.color_radiance[2]]).max(1e-4);
     let hw = l.pos_halfw[3].max(0.0);
-    let hh = if l.info[0] == AREA_LIGHT_SHAPE_DISC {
-        hw
-    } else {
-        l.dir_halfh[3].max(0.0)
-    };
-    let area = if l.info[0] == AREA_LIGHT_SHAPE_DISC {
-        PI * hw * hw
-    } else {
-        4.0 * hw * hh
-    };
+    let hh = if l.info[0] == AREA_LIGHT_SHAPE_DISC { hw } else { l.dir_halfh[3].max(0.0) };
+    let area = if l.info[0] == AREA_LIGHT_SHAPE_DISC { PI * hw * hw } else { 4.0 * hw * hh };
     radiance * color_w * area.max(1e-4) * PI
 }
 
@@ -233,11 +216,7 @@ pub fn build_light_tree(point_lights: &[GpuLight], area_lights: &[GpuAreaLight])
             continue;
         }
         let hw = l.pos_halfw[3].max(0.0);
-        let hh = if l.info[0] == AREA_LIGHT_SHAPE_DISC {
-            hw
-        } else {
-            l.dir_halfh[3].max(0.0)
-        };
+        let hh = if l.info[0] == AREA_LIGHT_SHAPE_DISC { hw } else { l.dir_halfh[3].max(0.0) };
         let r = (hw * hw + hh * hh).sqrt();
         let axis = vec_norm([l.dir_halfh[0], l.dir_halfh[1], l.dir_halfh[2]], [0.0, 0.0, -1.0]);
         entries.push(BuildEntry {
@@ -414,12 +393,7 @@ pub struct LightTreeSample {
 ///
 /// Devolve `None` se a árvore estiver vazia ou nenhuma folha alcançar o hemisfério frontal de `p`.
 #[must_use]
-pub fn sample_light_tree_cpu(
-    nodes: &[GpuLightTreeNode],
-    p: [f32; 3],
-    n: [f32; 3],
-    mut u: f32,
-) -> Option<LightTreeSample> {
+pub fn sample_light_tree_cpu(nodes: &[GpuLightTreeNode], p: [f32; 3], n: [f32; 3], mut u: f32) -> Option<LightTreeSample> {
     if nodes.is_empty() {
         return None;
     }
@@ -586,9 +560,7 @@ mod tests {
         for _ in 0..n_amostras {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let u = (seed as f32) * (1.0 / 4_294_967_296.0);
-            let x = sample_light_tree_cpu(&tree, p, n, u).map_or(0.0, |s| {
-                f64::from(eval_point_diffuse_cpu(&lights[s.light_index as usize], p, n) / s.pdf)
-            });
+            let x = sample_light_tree_cpu(&tree, p, n, u).map_or(0.0, |s| f64::from(eval_point_diffuse_cpu(&lights[s.light_index as usize], p, n) / s.pdf));
             s1 += x;
             s2 += x * x;
         }

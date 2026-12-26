@@ -106,21 +106,13 @@ pub fn civil_to_jd_utc(date: &str, local_hour: f64, time_zone: f64) -> Option<f6
     let (year, month, day) = parse_civil_date(date)?;
     let ut_hours = local_hour - time_zone;
     let day_frac = f64::from(day) + ut_hours / 24.0;
-    let (y, m) = if month <= 2 {
-        (year - 1, month + 12)
-    } else {
-        (year, month)
-    };
+    let (y, m) = if month <= 2 { (year - 1, month + 12) } else { (year, month) };
     let mut b = 0i32;
     if y > 1582 || (y == 1582 && (m > 10 || (m == 10 && day >= 15))) {
         let a = y.div_euclid(100);
         b = 2 - a + a.div_euclid(4);
     }
-    let jd = (365.25 * f64::from(y + 4716)).floor()
-        + (30.6001 * f64::from(m + 1)).floor()
-        + day_frac
-        + f64::from(b)
-        - 1524.5;
+    let jd = (365.25 * f64::from(y + 4716)).floor() + (30.6001 * f64::from(m + 1)).floor() + day_frac + f64::from(b) - 1524.5;
     Some(jd)
 }
 
@@ -162,11 +154,7 @@ pub fn atmospheric_refraction_rad(elev_geom_rad: f64) -> f64 {
     let h_clamped = h_deg.max(-1.6);
     let arg_deg = h_clamped + 10.3 / (h_clamped + 5.11);
     let r_arcmin = (1.02 / arg_deg.to_radians().tan()).clamp(0.0, 52.0);
-    let fade = if h_deg < -0.8 {
-        ((h_deg + 2.5) / 1.7).clamp(0.0, 1.0)
-    } else {
-        1.0
-    };
+    let fade = if h_deg < -0.8 { ((h_deg + 2.5) / 1.7).clamp(0.0, 1.0) } else { 1.0 };
     (r_arcmin * fade / 60.0).to_radians()
 }
 
@@ -210,10 +198,7 @@ fn nutation_and_obliquity(t: f64) -> (f64, f64, f64) {
         - 0.0158 * (2.0 * lp - 2.0 * ls + mp_s).sin()
         + 0.0129 * (2.0 * ls - omega).sin()
         + 0.0123 * (2.0 * lp - mp_s).sin();
-    let deps_as = (9.2025 + 0.000_89 * t) * omega.cos()
-        + (0.5736 - 0.000_31 * t) * (2.0 * ls).cos()
-        + 0.0977 * (2.0 * lp).cos()
-        - 0.0895 * (2.0 * omega).cos()
+    let deps_as = (9.2025 + 0.000_89 * t) * omega.cos() + (0.5736 - 0.000_31 * t) * (2.0 * ls).cos() + 0.0977 * (2.0 * lp).cos() - 0.0895 * (2.0 * omega).cos()
         + 0.0224 * (2.0 * ls + m_s).cos()
         + 0.0200 * (2.0 * lp - omega).cos()
         + 0.0129 * (2.0 * lp + mp_s).cos()
@@ -416,9 +401,7 @@ fn sun_ecliptic_and_distance(t: f64, moon_d_deg: f64, dpsi: f64) -> (f64, f64) {
     let m_deg = (357.529_109_2 + 35_999.050_290_9 * t - 0.000_153_6 * t * t + t.powi(3) / 24_490_000.0).rem_euclid(360.0);
     let m = m_deg * RAD_PER_DEG;
     let e = 0.016_708_634 - 0.000_042_037 * t - 0.000_000_126_7 * t * t;
-    let c = (1.914_602 - 0.004_817 * t - 0.000_014 * t * t) * m.sin()
-        + (0.019_993 - 0.000_101 * t) * (2.0 * m).sin()
-        + 0.000_289 * (3.0 * m).sin();
+    let c = (1.914_602 - 0.004_817 * t - 0.000_014 * t * t) * m.sin() + (0.019_993 - 0.000_101 * t) * (2.0 * m).sin() + 0.000_289 * (3.0 * m).sin();
     let true_lon_deg = l0 + c;
     let nu = (m_deg + c) * RAD_PER_DEG;
     let mut dist_au = (1.000_001_018 * (1.0 - e * e)) / (1.0 + e * nu.cos());
@@ -465,11 +448,7 @@ fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn len3(v: [f64; 3]) -> f64 {
@@ -529,11 +508,7 @@ pub fn circle_overlap_fraction(r_sun: f64, r_moon: f64, sep: f64) -> f64 {
         return 0.0;
     }
     if sep <= (r_moon - r_sun).abs() {
-        return if r_moon >= r_sun {
-            1.0
-        } else {
-            (r_moon / r_sun).powi(2)
-        };
+        return if r_moon >= r_sun { 1.0 } else { (r_moon / r_sun).powi(2) };
     }
     let s2 = sep * sep;
     let rs2 = r_sun * r_sun;
@@ -557,14 +532,7 @@ impl CelestialState {
     #[must_use]
     pub fn from_settings(settings: &RenderSettings) -> Self {
         let a = &settings.atmosphere;
-        Self::compute(
-            a.latitude,
-            a.longitude,
-            &a.date,
-            a.time_of_day,
-            f64::from(a.time_zone),
-            a.true_north_offset,
-        )
+        Self::compute(a.latitude, a.longitude, &a.date, a.time_of_day, f64::from(a.time_zone), a.true_north_offset)
     }
 
     /// Calcula diretamente a partir de um Dia Juliano UTC (para buscas temporais em eclipses e fases).
@@ -585,11 +553,8 @@ impl CelestialState {
         let moon_u_geo = ecliptic_to_equatorial(moon_lon_app, moon_lat, eps);
         let (sun_ra_geo, sun_dec_geo) = eq_vec_to_ra_dec(sun_u_geo);
 
-        let gmst_deg = (280.460_618_37
-            + 360.985_647_366_29 * (jd_utc - 2_451_545.0)
-            + 0.000_387_933 * t_ut * t_ut
-            - t_ut.powi(3) / 38_710_000.0)
-            .rem_euclid(360.0);
+        let gmst_deg =
+            (280.460_618_37 + 360.985_647_366_29 * (jd_utc - 2_451_545.0) + 0.000_387_933 * t_ut * t_ut - t_ut.powi(3) / 38_710_000.0).rem_euclid(360.0);
         let gast_rad = gmst_deg * RAD_PER_DEG + dpsi * eps.cos();
         let lst_rad = (gast_rad + longitude_deg * RAD_PER_DEG).rem_euclid(TAU);
 
@@ -622,7 +587,10 @@ impl CelestialState {
         let sun_enu_app = enu_with_apparent_elevation(sun_enu_geom, sun_elev_app);
         let sun_dir_world = enu_to_world(sun_enu_app, north_off_rad);
 
-        let moon_vec_topo_km = sub([moon_u_geo[0] * moon_dist_km, moon_u_geo[1] * moon_dist_km, moon_u_geo[2] * moon_dist_km], r_obs_km);
+        let moon_vec_topo_km = sub(
+            [moon_u_geo[0] * moon_dist_km, moon_u_geo[1] * moon_dist_km, moon_u_geo[2] * moon_dist_km],
+            r_obs_km,
+        );
         let moon_topo_km = len3(moon_vec_topo_km);
         let moon_u_topo = norm3(moon_vec_topo_km);
         let (moon_ra_topo, moon_dec_topo) = eq_vec_to_ra_dec(moon_u_topo);
@@ -669,7 +637,14 @@ impl CelestialState {
         let lunar_shadow_sep = dot3(moon_u_geo, anti_sun_eq).clamp(-1.0, 1.0).acos();
         // Ancora o eixo da sombra terrestre no mesmo referencial aparente (paralaxe + refração) do disco lunar,
         // já que paralaxe do observador e refração deslocam igualmente a Lua e a sombra projetada sobre ela.
-        let up_geo_proj = sub(pole_eq, [moon_u_geo[0] * dot3(pole_eq, moon_u_geo), moon_u_geo[1] * dot3(pole_eq, moon_u_geo), moon_u_geo[2] * dot3(pole_eq, moon_u_geo)]);
+        let up_geo_proj = sub(
+            pole_eq,
+            [
+                moon_u_geo[0] * dot3(pole_eq, moon_u_geo),
+                moon_u_geo[1] * dot3(pole_eq, moon_u_geo),
+                moon_u_geo[2] * dot3(pole_eq, moon_u_geo),
+            ],
+        );
         let up_geo = if len3(up_geo_proj) > 1e-6 { norm3(up_geo_proj) } else { [0.0, 0.0, 1.0] };
         let enu_up_geo = eq_to_enu(up_geo, east_eq, north_eq, up_eq);
         let up_geo_world = enu_to_world(enu_up_geo, north_off_rad);

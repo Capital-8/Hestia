@@ -44,8 +44,9 @@ use bytemuck::{Pod, Zeroable};
 use crate::cloud_noise::CloudNoise;
 use crate::cloud_noise_cpu::CloudNoiseFields;
 use crate::clouds_cache::{
-    blocks, cache_is_current, cache_key, merge_row_blocks, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME,
-    CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_MAX_UNIFORMS_PER_FRAME, CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
+    blocks, cache_is_current, cache_key, merge_row_blocks, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCK,
+    CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_MAX_UNIFORMS_PER_FRAME, CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME,
+    CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
 };
 use crate::clouds_cpu::{CloudLighting, CloudsParams};
 
@@ -1315,9 +1316,7 @@ impl CloudsGpu {
             rx.recv()
                 .map_err(|e| format!("canal de readback das nuvens: {e}"))?
                 .map_err(|e| format!("map_async das nuvens: {e}"))?;
-            let mapped = slice
-                .get_mapped_range()
-                .map_err(|e| format!("get_mapped_range das nuvens: {e}"))?;
+            let mapped = slice.get_mapped_range().map_err(|e| format!("get_mapped_range das nuvens: {e}"))?;
             let mut out = vec![0u8; (unpadded as usize).saturating_mul(h as usize)];
             for row in 0..h as usize {
                 let src = &mapped[row * padded as usize..row * padded as usize + unpadded as usize];

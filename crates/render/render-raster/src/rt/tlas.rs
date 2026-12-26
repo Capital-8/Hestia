@@ -282,9 +282,15 @@ fn refit_blas_nodes(base_nodes: &[GpuNode], tri_order: &[u32], positions: &[[f32
         b
     };
     let child_union = |c: &GpuNode| -> Aabb {
-        let l = Aabb { min: c.left_min, max: c.left_max };
+        let l = Aabb {
+            min: c.left_min,
+            max: c.left_max,
+        };
         if c.right_count != 0 || c.right_child != 0 {
-            l.union(&Aabb { min: c.right_min, max: c.right_max })
+            l.union(&Aabb {
+                min: c.right_min,
+                max: c.right_max,
+            })
         } else {
             l
         }
@@ -344,23 +350,14 @@ fn build_pose_positions(mesh: &SceneMesh, base_positions: &[[f32; 3]], pose_idx:
         motion_blur: false,
         animate_capture: false,
     };
-    let species = if is_palm {
-        WindSpeciesKind::Palm
-    } else {
-        WindSpeciesKind::LargeTree
-    };
+    let species = if is_palm { WindSpeciesKind::Palm } else { WindSpeciesKind::LargeTree };
     let mut out = Vec::with_capacity(base_positions.len());
     for (i, &p) in base_positions.iter().enumerate() {
         let h_norm = ((p[2] - min_z) * inv_h).clamp(0.0, 1.0);
         // Ancora o tronco (`trunk_w = 0.0`) na pose local: a inclinação do tronco vem da matriz
         // da instância no TLAS, evitando dupla deformação.
         let weights = if has_weights {
-            [
-                0.0,
-                mesh.wind_weights[i * 4 + 1],
-                mesh.wind_weights[i * 4 + 2],
-                mesh.wind_weights[i * 4 + 3],
-            ]
+            [0.0, mesh.wind_weights[i * 4 + 1], mesh.wind_weights[i * 4 + 2], mesh.wind_weights[i * 4 + 3]]
         } else {
             let crown_w = ((h_norm - 0.35) / 0.65).clamp(0.0, 1.0);
             [0.0, crown_w * 0.65, crown_w, h_norm]
@@ -439,10 +436,7 @@ fn build_tlas_cpu_internal(
             let Some(mesh) = &entity.mesh else { continue };
             let meta = parse_vegetation_instance_meta(entity.name.as_deref());
             if meta.is_palm || meta.species_kind == Some(WindSpeciesKind::Palm.code()) {
-                let chosen = lod_map
-                    .get(&mesh.hash)
-                    .and_then(|r| r.lod1_hash.as_deref())
-                    .unwrap_or(&mesh.hash);
+                let chosen = lod_map.get(&mesh.hash).and_then(|r| r.lod1_hash.as_deref()).unwrap_or(&mesh.hash);
                 palm_hashes.insert(chosen.to_owned());
                 palm_hashes.insert(mesh.hash.clone());
             }
@@ -595,10 +589,7 @@ fn build_tlas_cpu_internal(
                         max: [a.max[0].max(p[0]), a.max[1].max(p[1]), a.max[2].max(p[2])],
                     }),
                 })
-                .unwrap_or(Aabb {
-                    min: [0.0; 3],
-                    max: [0.0; 3],
-                });
+                .unwrap_or(Aabb { min: [0.0; 3], max: [0.0; 3] });
             poses_for_mesh.push(BuiltBlas {
                 node_offset,
                 tri_offset,
@@ -1009,10 +1000,30 @@ fn refit_dynamic_tlas_in_place(
             (inst.base_model, 0_usize)
         } else if dist > TLAS_WIND_LOD_FULL_DIST_M {
             let lod_scale = ((TLAS_WIND_LOD_STATIC_DIST_M - dist) / (TLAS_WIND_LOD_STATIC_DIST_M - TLAS_WIND_LOD_FULL_DIST_M)).clamp(0.25, 1.0);
-            let m = eval_instance_sway_matrix(&inst.base_model, inst.world_origin_xy, inst.wind_amp, inst.wind_phase, inst.species, wind, t_eff, dir, lod_scale);
+            let m = eval_instance_sway_matrix(
+                &inst.base_model,
+                inst.world_origin_xy,
+                inst.wind_amp,
+                inst.wind_phase,
+                inst.species,
+                wind,
+                t_eff,
+                dir,
+                lod_scale,
+            );
             (m, 0_usize)
         } else {
-            let m = eval_instance_sway_matrix(&inst.base_model, inst.world_origin_xy, inst.wind_amp, inst.wind_phase, inst.species, wind, t_eff, dir, 1.0);
+            let m = eval_instance_sway_matrix(
+                &inst.base_model,
+                inst.world_origin_xy,
+                inst.wind_amp,
+                inst.wind_phase,
+                inst.species,
+                wind,
+                t_eff,
+                dir,
+                1.0,
+            );
             let p_count = poses.len();
             let idx = if p_count > 1 {
                 let u = (t_eff * pose_hz + inst.wind_phase).rem_euclid(1.0);
@@ -1031,7 +1042,12 @@ fn refit_dynamic_tlas_in_place(
             inv_model: cols(&inv_m),
             model: cols(&sway_model),
             tint_flags: [inst.tint_lin[0], inst.tint_lin[1], inst.tint_lin[2], inst.wind_amp],
-            offsets: [blas.node_offset.saturating_add(tlas_node_count), blas.tri_offset, blas.surf_offset, blas.alpha_offset],
+            offsets: [
+                blas.node_offset.saturating_add(tlas_node_count),
+                blas.tri_offset,
+                blas.surf_offset,
+                blas.alpha_offset,
+            ],
         };
     }
 
@@ -1051,9 +1067,15 @@ fn refit_dynamic_tlas_in_place(
             b
         } else if left_child < node_len {
             let c = &dyn_state.cached_nodes[left_child];
-            let l = Aabb { min: c.left_min, max: c.left_max };
+            let l = Aabb {
+                min: c.left_min,
+                max: c.left_max,
+            };
             if c.right_count != 0 || c.right_child != 0 {
-                l.union(&Aabb { min: c.right_min, max: c.right_max })
+                l.union(&Aabb {
+                    min: c.right_min,
+                    max: c.right_max,
+                })
             } else {
                 l
             }
@@ -1069,9 +1091,15 @@ fn refit_dynamic_tlas_in_place(
             b
         } else if right_child != 0 && right_child < node_len {
             let c = &dyn_state.cached_nodes[right_child];
-            let l = Aabb { min: c.left_min, max: c.left_max };
+            let l = Aabb {
+                min: c.left_min,
+                max: c.left_max,
+            };
             if c.right_count != 0 || c.right_child != 0 {
-                l.union(&Aabb { min: c.right_min, max: c.right_max })
+                l.union(&Aabb {
+                    min: c.right_min,
+                    max: c.right_max,
+                })
             } else {
                 l
             }
@@ -1250,11 +1278,7 @@ fn build_tlas_bvh(items: &[(Aabb, TlasInstanceGpu)]) -> (Vec<GpuNode>, Vec<TlasI
             }
             return (start, indices.len() as u32, bounds);
         }
-        let ext = [
-            bounds.max[0] - bounds.min[0],
-            bounds.max[1] - bounds.min[1],
-            bounds.max[2] - bounds.min[2],
-        ];
+        let ext = [bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]];
         let axis = if ext[0] >= ext[1] && ext[0] >= ext[2] {
             0
         } else if ext[1] >= ext[2] {
@@ -1439,16 +1463,7 @@ pub fn tlas_intersect_cpu(data: &TlasCpuData, origin: [f32; 3], dir: [f32; 3], t
 }
 
 #[allow(clippy::too_many_arguments)]
-fn blas_intersect_cpu(
-    nodes: &[GpuNode],
-    tris: &[GpuTri],
-    node_off: u32,
-    tri_off: u32,
-    origin: [f32; 3],
-    dir: [f32; 3],
-    t_min: f32,
-    t_max: f32,
-) -> Option<f32> {
+fn blas_intersect_cpu(nodes: &[GpuNode], tris: &[GpuTri], node_off: u32, tri_off: u32, origin: [f32; 3], dir: [f32; 3], t_min: f32, t_max: f32) -> Option<f32> {
     let mut best_t = t_max;
     let mut hit = false;
     let mut stack = vec![0_u32];
@@ -1474,9 +1489,7 @@ fn blas_intersect_cpu(
         if slab_cpu(node.left_min, node.left_max, origin, inv_dir, best_t) >= 0.0 {
             stack.push((node.left_count << 29) | node.left_child);
         }
-        if (node.right_count != 0 || node.right_child != 0)
-            && slab_cpu(node.right_min, node.right_max, origin, inv_dir, best_t) >= 0.0
-        {
+        if (node.right_count != 0 || node.right_child != 0) && slab_cpu(node.right_min, node.right_max, origin, inv_dir, best_t) >= 0.0 {
             stack.push((node.right_count << 29) | node.right_child);
         }
     }
@@ -1492,7 +1505,11 @@ fn slab_cpu(bmin: [f32; 3], bmax: [f32; 3], o: [f32; 3], inv: [f32; 3], limit: f
         t_near = t_near.max(t1.min(t2));
         t_far = t_far.min(t1.max(t2));
     }
-    if t_near > t_far { -1.0 } else { t_near }
+    if t_near > t_far {
+        -1.0
+    } else {
+        t_near
+    }
 }
 
 fn tri_hit_cpu(tri: &GpuTri, o: [f32; 3], d: [f32; 3], t_min: f32, limit: f32) -> Option<f32> {
@@ -1565,7 +1582,10 @@ mod tests {
         assert_eq!(com.params, sem.params);
         assert_eq!(bytemuck::cast_slice::<_, u8>(&com.veg_nodes), bytemuck::cast_slice::<_, u8>(&sem.veg_nodes));
         assert_eq!(bytemuck::cast_slice::<_, u8>(&com.blas_tris), bytemuck::cast_slice::<_, u8>(&sem.blas_tris));
-        assert_eq!(bytemuck::cast_slice::<_, u8>(&com.blas_surfaces), bytemuck::cast_slice::<_, u8>(&sem.blas_surfaces));
+        assert_eq!(
+            bytemuck::cast_slice::<_, u8>(&com.blas_surfaces),
+            bytemuck::cast_slice::<_, u8>(&sem.blas_surfaces)
+        );
         assert_eq!(bytemuck::cast_slice::<_, u8>(&com.alpha_uvs), bytemuck::cast_slice::<_, u8>(&sem.alpha_uvs));
         assert_eq!(com.atlas_layers, sem.atlas_layers);
         com
@@ -1605,7 +1625,11 @@ mod tests {
         // Mover e inserir da mesma espécie: nenhum BLAS novo.
         snap.entities[0].transform.0[12] = 3.0;
         snap.entities.push(planta_triangulo("v2", 8.0, 1.0, "folha"));
-        assert_eq!(assert_igual_sem_cache(&snap, &images, &mut cache).blas_key, chave_blas, "buffers reaproveitáveis");
+        assert_eq!(
+            assert_igual_sem_cache(&snap, &images, &mut cache).blas_key,
+            chave_blas,
+            "buffers reaproveitáveis"
+        );
         assert_eq!(cache.built_count(), 1);
 
         // Primeira planta de uma espécie nova: só ela é montada.

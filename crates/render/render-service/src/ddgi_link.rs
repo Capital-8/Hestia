@@ -147,11 +147,7 @@ impl DdgiLink {
     /// completa e nenhuma adaptação pendente para o mesmo hash de cena.
     #[must_use]
     pub fn cache_for_pt(&self, scene_hash: &SceneHash) -> Option<render_raster::PathTracerDdgiCache<'_>> {
-        if self.grid.is_none()
-            || self.full_passes_done < 1
-            || self.fast_adapt_probes > 0
-            || self.scene_hash.as_ref() != Some(scene_hash)
-        {
+        if self.grid.is_none() || self.full_passes_done < 1 || self.fast_adapt_probes > 0 || self.scene_hash.as_ref() != Some(scene_hash) {
             return None;
         }
         Some(render_raster::PathTracerDdgiCache {

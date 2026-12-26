@@ -71,21 +71,13 @@ pub(crate) fn advance_video_exposure_ev(prev_ev: f32, metered_ev: f32, fps: u32)
     let max_up = (0.40 * fps_scale).clamp(0.30, 3.0);
     let max_down = (0.25 * fps_scale).clamp(0.18, 2.5);
     let err = metered_ev - prev_ev;
-    let step = if err >= 0.0 {
-        (err * 0.35).min(max_up)
-    } else {
-        (err * 0.30).max(-max_down)
-    };
+    let step = if err >= 0.0 { (err * 0.35).min(max_up) } else { (err * 0.30).max(-max_down) };
     prev_ev + step
 }
 
 /// Impede que o cache de luz indireta fique congelado enquanto a pré-exposição varia no crepúsculo.
 #[must_use]
-pub(crate) fn should_reuse_ddgi_for_video_frame(
-    reuse_ddgi_cache: bool,
-    prev_pre_exp_stops: Option<f32>,
-    cur_pre_exp_stops: f32,
-) -> bool {
+pub(crate) fn should_reuse_ddgi_for_video_frame(reuse_ddgi_cache: bool, prev_pre_exp_stops: Option<f32>, cur_pre_exp_stops: f32) -> bool {
     let pre_exp_changed = prev_pre_exp_stops.is_some_and(|p| (cur_pre_exp_stops - p).abs() > 0.05);
     reuse_ddgi_cache && !pre_exp_changed
 }
@@ -302,12 +294,7 @@ fn interpolate_hour_track(keys: &[VideoKeyframe], idx: usize, time_s: f64, s: f6
     }
 }
 
-fn interpolate_date_and_hour_track(
-    keys: &[VideoKeyframe],
-    idx: usize,
-    time_s: f64,
-    s: f64,
-) -> (Option<String>, Option<f64>) {
+fn interpolate_date_and_hour_track(keys: &[VideoKeyframe], idx: usize, time_s: f64, s: f64) -> (Option<String>, Option<f64>) {
     let has_any_date = keys.iter().any(|k| k.date.is_some());
     if !has_any_date {
         return (None, interpolate_hour_track(keys, idx, time_s, s));
@@ -351,10 +338,7 @@ fn interpolate_date_and_hour_track(
     }
     let (day, hour) = match (prev, next) {
         (Some((t0, d0, h0)), Some((t1, d1, h1))) if t1 > t0 => {
-            let u = if idx < keys.len() - 1
-                && (t0 - k1.timestamp_seconds).abs() < 1e-6
-                && (t1 - keys[idx + 1].timestamp_seconds).abs() < 1e-6
-            {
+            let u = if idx < keys.len() - 1 && (t0 - k1.timestamp_seconds).abs() < 1e-6 && (t1 - keys[idx + 1].timestamp_seconds).abs() < 1e-6 {
                 s
             } else {
                 smoothstep((time_s - t0) / (t1 - t0))
@@ -538,11 +522,7 @@ pub struct VideoFrameRequest<'a> {
 /// Usado para garantir custo zero em cenas sem vegetação durante o vídeo.
 #[must_use]
 pub fn scene_has_vegetation_or_grass(scene: &SceneSnapshot) -> bool {
-    if scene
-        .entities
-        .iter()
-        .any(|e| e.visible && render_core::is_vegetation_entity_kind(&e.kind))
-    {
+    if scene.entities.iter().any(|e| e.visible && render_core::is_vegetation_entity_kind(&e.kind)) {
         return true;
     }
     scene
@@ -699,15 +679,8 @@ impl GpuVideoRenderer {
         let wind_cfg = render_core::wind_params_from_scene(scene);
         let has_moving_veg = has_veg_or_grass && wind_cfg.enabled && wind_cfg.intensity > 1e-4;
         let sun = render_atmosphere::astronomy::CelestialState::from_settings(settings).sun.dir_world;
-        let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(
-            width,
-            height,
-            scene.scene_hash.clone(),
-            camera,
-            sun,
-            fast_plan,
-        )
-        .with_moving_vegetation(has_moving_veg);
+        let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(width, height, scene.scene_hash.clone(), camera, sun, fast_plan)
+            .with_moving_vegetation(has_moving_veg);
         let reuse = crate::video_reuse::decide_video_frame_reuse(if is_first { None } else { self.prev_signature.as_ref() }, &cur_sig);
         self.prev_signature = Some(cur_sig);
         let raw_cloud_s = crate::atmosphere_link::project_seconds_f64(settings);
@@ -739,11 +712,7 @@ impl GpuVideoRenderer {
                 warm_resources: is_first,
                 locked_ev: *locked_ev,
                 reuse_clouds: !is_first,
-                reuse_ddgi_cache: should_reuse_ddgi_for_video_frame(
-                    reuse.reuse_ddgi_cache,
-                    self.prev_pre_exp_stops,
-                    cur_pre_exp,
-                ),
+                reuse_ddgi_cache: should_reuse_ddgi_for_video_frame(reuse.reuse_ddgi_cache, self.prev_pre_exp_stops, cur_pre_exp),
                 dynamic_sun,
                 wind_time_sec: has_veg_or_grass.then_some(time_s as f32),
                 wind_frame_dt_sec: 1.0 / (fps.max(1) as f32),
