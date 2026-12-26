@@ -5,7 +5,7 @@ import { bodyFor, levelAt } from './genericImport.ts';
 import { attachCurtainOpenings } from './curtainOpenings.ts';
 import { aggregateIndex, withoutHestiaProperties } from './hestia.ts';
 import type { Pt2 } from './ifc.ts';
-import { propertiesOf } from './psets.ts';
+import { storedPropertiesOf } from './psets.ts';
 import type { Ctx } from './mapping.ts';
 import type { StepEntity } from './step.ts';
 import { t } from '../i18n.ts';
@@ -278,7 +278,7 @@ function convert(ctx: Ctx, cw: StepEntity, agg: Map<number, number[]>): boolean 
 
   const level = levelAt(ctx, zMin);
   const id = `w_${ctx.f.text(cw, 0) || `#${cw.id}`}`;
-  const props = withoutHestiaProperties(propertiesOf(ctx.f, cw, ctx.typeOf.get(cw.id)));
+  const props = withoutHestiaProperties(storedPropertiesOf(ctx.f, cw, ctx.typeOf.get(cw.id)));
   ctx.p.elements[id] = {
     ...makeWall({ id, typeId, levelId: level.id, a: rect.a, b: rect.b }),
     baseOffset: zMin - level.elevation,
