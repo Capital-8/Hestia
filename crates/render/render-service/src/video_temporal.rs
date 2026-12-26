@@ -59,10 +59,7 @@ impl VideoTemporalAccumulator {
     /// Cria um acumulador vazio com os parâmetros informados.
     #[must_use]
     pub fn new(params: VideoTemporalParams) -> Self {
-        Self {
-            params,
-            ..Self::default()
-        }
+        Self { params, ..Self::default() }
     }
 
     /// Limpa o histórico (chamado em cortes de cena ou nova sequência).
@@ -149,17 +146,14 @@ impl VideoTemporalAccumulator {
                 let po = prev_idx * 3;
 
                 let explicit_moving = moving_mask.is_some_and(|m| idx < m.len() && m[idx] != 0);
-                let foliage_like = has_moving_vegetation
-                    && has_guides
-                    && cur_albedo[o + 1] > cur_albedo[o] * 1.05
-                    && cur_albedo[o + 1] > cur_albedo[o + 2] * 1.05;
+                let foliage_like =
+                    has_moving_vegetation && has_guides && cur_albedo[o + 1] > cur_albedo[o] * 1.05 && cur_albedo[o + 1] > cur_albedo[o + 2] * 1.05;
                 let mut is_moving_px = explicit_moving || foliage_like;
 
                 // Trava de desoclusão por normal e albedo.
                 if has_guides && self.prev_albedo.len() == px_count * 3 && self.prev_normal.len() == px_count * 3 {
-                    let dot_n = cur_normal[o] * self.prev_normal[po]
-                        + cur_normal[o + 1] * self.prev_normal[po + 1]
-                        + cur_normal[o + 2] * self.prev_normal[po + 2];
+                    let dot_n =
+                        cur_normal[o] * self.prev_normal[po] + cur_normal[o + 1] * self.prev_normal[po + 1] + cur_normal[o + 2] * self.prev_normal[po + 2];
                     let da = (cur_albedo[o] - self.prev_albedo[po])
                         .abs()
                         .max((cur_albedo[o + 1] - self.prev_albedo[po + 1]).abs())
@@ -230,16 +224,7 @@ impl VideoTemporalAccumulator {
         raw_normal_rgba16f: &[u8],
         is_cut: bool,
     ) {
-        self.accumulate_packed_rgba16f_with_motion(
-            width,
-            height,
-            packed_rgba16f,
-            raw_albedo_rgba16f,
-            raw_normal_rgba16f,
-            is_cut,
-            false,
-            None,
-        );
+        self.accumulate_packed_rgba16f_with_motion(width, height, packed_rgba16f, raw_albedo_rgba16f, raw_normal_rgba16f, is_cut, false, None);
     }
 
     /// Versão com suporte a vegetação em movimento (`has_moving_vegetation` / `moving_mask`).

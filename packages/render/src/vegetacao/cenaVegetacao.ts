@@ -127,7 +127,7 @@ function nomeInstancia(sp: EspecieVegetacao, id: string): string {
   const fase = sorteioDoId(id);
   // Cada planta também cede um pouco mais ou menos que a vizinha (±15%).
   const amplitude = sp.pesoVento * (0.85 + 0.3 * sorteioDoId(`${id}#a`));
-  return `veg|t=ffffff|w=${fase.toFixed(3)}|a=${amplitude.toFixed(2)}${sp.grupo === 'palmeiras' ? '|p=1' : ''}|k=${k}`;
+  return `veg|t=ffffff|w=${fase.toFixed(3)}|a=${amplitude.toFixed(2)}${sp.grupo === 'palmeiras' ? '|p=1' : ''}|k=${k}`; // units-ok: nome interno do material de vento na cena, não é texto de tela
 }
 
 /**

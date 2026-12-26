@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
-import { csvTabelaFerros, elementosEstruturaisComArmadura, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, type Id } from '@hestia/model';
+import { csvTabelaFerros, elementosEstruturaisComArmadura, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, type Id, formatQuantity, unitsOf } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { entregarArquivo } from '../../editor/entregarArquivo.ts';
 import { useT } from '../../editor/i18n.ts';
@@ -207,10 +207,10 @@ function TabelaFerrosAberta(): ReactElement {
                 const compTotal = g.posicoes.reduce((s, p) => s + p.comprimentoTotalM, 0);
                 const pesoTotal = g.posicoes.reduce((s, p) => s + p.pesoTotalKg, 0);
                 return (
-                  <Fragment key={`${g.kind}:${g.marca}`}>
+                  <Fragment key={`${g.kind}:${g.marca}:${g.nivel ?? ''}:${g.elementoIds[0] ?? ''}`}>
                     <tr className="tf-grupo">
                       <th colSpan={7} scope="colgroup">
-                        {g.marca}
+                        {g.rotulo ?? g.marca}
                         {g.pecas > 1 ? ` × ${g.pecas} ${t('tf_col_pecas')}` : ''}
                       </th>
                     </tr>
@@ -237,7 +237,7 @@ function TabelaFerrosAberta(): ReactElement {
                       </tr>
                     ))}
                     <tr className="tf-total tf-total-grupo">
-                      <td>{t('tf_total')} {g.marca}</td>
+                      <td>{t('tf_total')} {g.rotulo ?? g.marca}</td>
                       <td />
                       <td />
                       <td className="num">{qtd}</td>
@@ -302,8 +302,8 @@ function TabelaFerrosAberta(): ReactElement {
             </tbody>
           </table>
           <div className="tf-rodape-info">
-            <span>{t('tf_volume')}: {numero(tabela.volumeConcretoM3, 3, lang)} m³</span>
-            <span>{t('tf_forma')}: {numero(tabela.areaFormaM2, 2, lang)} m²</span>
+            <span>{t('tf_volume')}: {formatQuantity(unitsOf(project, lang), 'volume', tabela.volumeConcretoM3, { decimals: 3 })}</span>
+            <span>{t('tf_forma')}: {formatQuantity(unitsOf(project, lang), 'area', tabela.areaFormaM2, { decimals: 2 })}</span>
           </div>
         </div>
       )}

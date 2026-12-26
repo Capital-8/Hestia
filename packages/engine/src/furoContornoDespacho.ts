@@ -95,7 +95,7 @@ export interface ResultadoFuroPrisma {
 }
 
 /**
- * Retorno do acabamento que segue o contorno (`retorno_do_vao`, `ModoRetorno::Contorno`, docs/estudo-esquadrias/22 §1).
+ * Retorno do acabamento que segue o contorno (`retorno_do_vao`, `ModoRetorno::Contorno`).
  * `espessura` e `recuo` (soma das camadas envolventes entre esta e o núcleo) vêm do tipo de parede; `y0`/`y1` é a faixa de s.
  */
 export interface PedidoRetornoVao {

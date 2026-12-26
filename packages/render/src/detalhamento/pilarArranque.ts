@@ -133,6 +133,23 @@ function apoioViga(project: Project, coluna: Column): { beam: Beam; tipo: Return
   return melhor ? { beam: melhor.beam, tipo: melhor.tipo, interior: melhor.interior } : null;
 }
 
+function outrasVigasDoArranque(project: Project, coluna: Column, principal: Beam): { x: number; y: number }[][] {
+  const pontos = barrasDoElemento(project, coluna)
+    .filter((b) => b.papel === 'arranque')
+    .flatMap((b) => b.pontos.map((p) => ({ x: p[0], y: p[1] })));
+  if (pontos.length === 0) return [];
+  const base = columnElevationSpan(project, coluna).z0;
+  const out: { x: number; y: number }[][] = [];
+  for (const e of Object.values(project.elements)) {
+    if (!e || !isBeam(e) || e === principal) continue;
+    const tipo = findBeamType(project, e.typeId);
+    if (Math.abs(beamElevationSpan(project, e, tipo).z1 - base) > 0.2) continue;
+    const poly = beamPolygon(e, tipo);
+    if (pontos.some((q) => dentroDoPoligono(q, poly))) out.push(poly);
+  }
+  return out;
+}
+
 export function fundacaoDoPilar(project: Project, coluna: Column, zBase: number): FundacaoPilar | null {
   const f = fundacoesDoPilar(project, coluna.id)[0];
   if (f) {
@@ -152,7 +169,9 @@ export function fundacaoDoPilar(project: Project, coluna: Column, zBase: number)
   const viga = apoioViga(project, coluna);
   if (viga) {
     const span = beamElevationSpan(project, viga.beam, viga.tipo);
-    const ext = extensaoLocal(coluna, zBase, beamPolygon(viga.beam, viga.tipo));
+    // Em nó de vigas o apoio é a união das que recebem alguma barra de arranque, não só a que dá o nome.
+    const contornos = [beamPolygon(viga.beam, viga.tipo), ...outrasVigasDoArranque(project, coluna, viga.beam)];
+    const ext = extensaoLocal(coluna, zBase, contornos.flat());
     // Apoio sob o pilar: mostra o trecho da viga em volta da seção do pilar (a viga inteira seria um bloco imenso).
     const limite = 0.45;
     const u: [number, number] = [Math.max(ext.u[0], -limite), Math.min(ext.u[1], limite)];
@@ -167,11 +186,15 @@ export function fundacaoDoPilar(project: Project, coluna: Column, zBase: number)
 export function arranquesDoPilar(project: Project, coluna: Column, zBase: number): ArranquePilar[] {
   const proj = quadroPlanta(coluna.at, coluna.rotation, zBase);
   const out: ArranquePilar[] = [];
-  const assinatura = (b: { bitolaMm: number; comprimentoM: number; papel: string }): string => `${b.papel}|${b.bitolaMm}|${b.comprimentoM.toFixed(4)}`;
-  for (const f of fundacoesDoPilar(project, coluna.id)) {
+  const assinatura = (b: { bitolaMm: number; comprimentoM: number; papel: string }): string => `${b.papel}|${b.bitolaMm}|${b.comprimentoM.toFixed(4)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
+  // Fundações ligadas ao pilar e, quando o pilar nasce em viga, as próprias barras de arranque geradas nele.
+  const origens: { el: Footing | Column; marca: string }[] = fundacoesDoPilar(project, coluna.id).map((f) => ({ el: f, marca: typeof f.marca === 'string' ? f.marca : '' }));
+  const temProprio = barrasDoElemento(project, coluna).some((b) => b.papel === 'arranque');
+  if (temProprio) origens.push({ el: coluna, marca: fundacaoDoPilar(project, coluna, zBase)?.marca ?? '' });
+  for (const { el, marca } of origens) {
     // Todas as barras de cada posição de arranque (não só a representativa), para o leitor contar cada uma.
     const porAssinatura = new Map<string, PontoLocal[][]>();
-    for (const b of barrasDoElemento(project, f)) {
+    for (const b of barrasDoElemento(project, el)) {
       if (b.papel !== 'arranque') continue;
       const pts = b.pontos.map(proj);
       if (pts.length < 2) continue;
@@ -180,12 +203,12 @@ export function arranquesDoPilar(project: Project, coluna: Column, zBase: number
       if (l) l.push(pts);
       else porAssinatura.set(k, [pts]);
     }
-    for (const { posicao, barra } of posicoesComBarrasDoElemento(project, f)) {
+    for (const { posicao, barra } of posicoesComBarrasDoElemento(project, el)) {
       if (posicao.papel !== 'arranque' || !barra) continue;
       const todas = porAssinatura.get(assinatura(barra));
       if (!todas || todas.length === 0) continue;
       const zs = todas[0]!.map((q) => q.z);
-      out.push({ posicao, marcaOrigem: typeof f.marca === 'string' ? f.marca : '', barras: todas, z0: Math.min(...zs), z1: Math.max(...zs) });
+      out.push({ posicao, marcaOrigem: marca, barras: todas, z0: Math.min(...zs), z1: Math.max(...zs) });
     }
   }
   return out;

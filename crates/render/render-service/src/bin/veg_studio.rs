@@ -35,11 +35,7 @@ fn parse_vec3(raw: &str) -> Option<[f32; 3]> {
     if parts.len() != 3 {
         return None;
     }
-    Some([
-        parts[0].trim().parse().ok()?,
-        parts[1].trim().parse().ok()?,
-        parts[2].trim().parse().ok()?,
-    ])
+    Some([parts[0].trim().parse().ok()?, parts[1].trim().parse().ok()?, parts[2].trim().parse().ok()?])
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -60,9 +56,8 @@ fn parse_args() -> Result<Args, String> {
         settings_path: None,
     };
     while let Some(k) = it.next() {
-        let next = |flag: &str, it: &mut std::iter::Skip<std::env::Args>| -> Result<String, String> {
-            it.next().ok_or_else(|| format!("falta valor após {flag}"))
-        };
+        let next =
+            |flag: &str, it: &mut std::iter::Skip<std::env::Args>| -> Result<String, String> { it.next().ok_or_else(|| format!("falta valor após {flag}")) };
         match k.as_str() {
             "--scene" => args.scene = PathBuf::from(next("--scene", &mut it)?),
             "--out" => args.out = PathBuf::from(next("--out", &mut it)?),
@@ -189,17 +184,9 @@ fn run() -> Result<(), String> {
         snapshot.camera
     };
     if let (Some(pos), Some(tgt)) = (args.cam, args.target) {
-        camera = Camera::look_at(
-            Vec3::new(pos[0], pos[1], pos[2]),
-            Vec3::new(tgt[0], tgt[1], tgt[2]),
-            Vec3::new(0.0, 0.0, 1.0),
-        );
+        camera = Camera::look_at(Vec3::new(pos[0], pos[1], pos[2]), Vec3::new(tgt[0], tgt[1], tgt[2]), Vec3::new(0.0, 0.0, 1.0));
     } else if let Some(pos) = args.cam {
-        camera = Camera::look_at(
-            Vec3::new(pos[0], pos[1], pos[2]),
-            camera.target,
-            Vec3::new(0.0, 0.0, 1.0),
-        );
+        camera = Camera::look_at(Vec3::new(pos[0], pos[1], pos[2]), camera.target, Vec3::new(0.0, 0.0, 1.0));
     }
     if let Some(fov) = args.fov_deg {
         camera.fov_y = fov.to_radians();
@@ -239,9 +226,7 @@ fn run() -> Result<(), String> {
     }
 
     // Pré-aquecimento de exposição/BVH antes da captura still
-    let _ = graph
-        .run_preview_frame(&snapshot, &camera, &settings)
-        .map_err(|e| format!("prewarm: {e:?}"))?;
+    let _ = graph.run_preview_frame(&snapshot, &camera, &settings).map_err(|e| format!("prewarm: {e:?}"))?;
     let _ = graph.aguardar_gpu();
 
     let t0 = Instant::now();

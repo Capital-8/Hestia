@@ -76,6 +76,7 @@ export * from './cortarCorpos.ts';
 export * from './detalharFamilia.ts';
 export * from './quadroDeDetalhe.ts';
 export * from './diagnosticoRede.ts';
+export { estatisticasCruzamentos, reiniciarEstatisticasCruzamentos } from './diagnosticoEstrutura.ts';
 export { planejarCorrecao, conferirCorrecao, type PlanoCorrecao, type ResultadoCorrecao } from './correcaoRede.ts';
 export * from './arvoreSistemas.ts';
 export * from './edicaoSistema.ts';

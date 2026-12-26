@@ -1,9 +1,9 @@
-import { isPool, poolEdgePerimeter, poolOutline, poolTypeOf, poolWaterArea, type Pool, type PoolType } from '@hestia/model';
+import { isPool, materialDoTerrenoParaCena, poolEdgePerimeter, poolOutline, poolTypeOf, poolWaterArea, type Id, type Pool, type PoolType } from '@hestia/model';
 import { poolQuantity } from '@hestia/engine';
 import { gid, langOf, materialOf, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { bodyShape, extrudeSolid, localPlacement, normalizePolygon } from './ifcSolids.ts';
-import { OMIT, en, ref, stepString } from './ifcStep.ts';
+import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
 import { t } from '../i18n.ts';
 
 /**
@@ -54,10 +54,26 @@ function addPool(c: IfcCtx, poolId: string): boolean {
   ]);
   c.products?.set(el.id, proxy);
   st.contained.push(proxy);
-  // Material da água também entra como IFCMATERIAL (regra IFC106) e a caixa usa o revestimento.
-  materialOf(c, type.wallMaterialId);
+  // A caixa usa o revestimento; a água entra como constituinte do mesmo produto (o pset já registra o material dela).
   const waterMat = type.waterMaterialId ?? 'mat_agua';
-  materialOf(c, waterMat);
+  const nomeDoMaterial = (id: Id): string => materialDoTerrenoParaCena(c.p, id)?.name ?? id;
+  if (type.wallMaterialId === waterMat) {
+    c.w.add('IFCRELASSOCIATESMATERIAL', [
+      gid(`mat:pool:${el.id}`),
+      OMIT,
+      OMIT,
+      OMIT,
+      list([ref(proxy)]),
+      ref(materialOf(c, type.wallMaterialId)),
+    ]);
+  } else {
+    const constituents = [
+      ref(c.w.add('IFCMATERIALCONSTITUENT', [stepString(nomeDoMaterial(type.wallMaterialId)), OMIT, ref(materialOf(c, type.wallMaterialId)), OMIT, OMIT])),
+      ref(c.w.add('IFCMATERIALCONSTITUENT', [stepString(nomeDoMaterial(waterMat)), OMIT, ref(materialOf(c, waterMat)), OMIT, OMIT])),
+    ];
+    const set = c.w.add('IFCMATERIALCONSTITUENTSET', [stepString(type.name), OMIT, list(constituents)]);
+    c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:pool:${el.id}`), OMIT, OMIT, OMIT, list([ref(proxy)]), ref(set)]);
+  }
   const q = poolQuantity(c.p, el);
   addPropertySet(c, `pset:pool:${el.id}`, 'Hestia_Piscina', propriedades(c, el, type), proxy);
   addPropertySet(c, `pset:pool:agua:${el.id}`, 'Hestia_PiscinaAgua', [

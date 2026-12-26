@@ -1,4 +1,4 @@
-import { barrasDoElemento, chavePosicaoBarra, formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project } from '@hestia/model';
+import { barrasDoElemento, chavePosicaoBarra, formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project, defaultUnits, formatQuantity, unitsOf, type ResolvedUnits } from '@hestia/model';
 import { ehBloco, papelDaPosicao } from './chamadas.ts';
 import { alturaDaForma, desenharFormaNaCelula } from './formaCelula.ts';
 import { type FormaTrechos } from './formaTrechos.ts';
@@ -15,26 +15,43 @@ import type { DesenhoDetalhe } from './tipos.ts';
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Dados da tabela de ferros de um elemento, tirados da tabela de ferros do app (posições, volume e fôrma já calculados). */
+export interface SecaoTabelaFerros {
+  titulo: string;
+  posicoes: PosicaoBarra[];
+  barras?: ReadonlyMap<string, ArmaduraBarra>;
+  negativas?: ReadonlySet<string>;
+  bloco?: boolean;
+}
+
 export interface DadosTabelaElemento {
   marca: string;
   pecas: number;
   posicoes: PosicaoBarra[];
   volumeM3: number | null;
   areaFormaM2: number | null;
+  /** Unidades do projeto para volume e área de forma; ausente = padrão do idioma. */
+  unidades?: ResolvedUnits;
   /** Barra representativa de cada posição (chave), de onde sai a forma desdobrada com os trechos. */
   barras?: ReadonlyMap<string, ArmaduraBarra>;
-  /** Posições (chave) que são armadura negativa (vigas). */
+  /** Posições (chave) que são armadura negativa (vigas e apoios da escada). */
   negativas?: ReadonlySet<string>;
   /** Elemento é um bloco sobre estacas: a malha é o tirante e aparece na cor dele, como na planta. */
   bloco?: boolean;
   /** Título do quadro quando ele é de uma parte do elemento (a gaiola das estacas). */
   subtitulo?: string;
+  /** Tabela do pavimento: uma seção por pano, todas somadas nos totais por bitola. */
+  secoes?: readonly SecaoTabelaFerros[];
 }
 
 /** Cor (papel de traço) da posição na tabela: a mesma dos desenhos do elemento. */
 function papelNaTabela(d: DadosTabelaElemento, q: PosicaoBarra, barra: ArmaduraBarra | undefined): PapelTraco {
   if (d.bloco && q.papel === 'malha') return 'barra-tirante';
   return papelDaPosicao(q, barra, d.negativas?.has(q.chave));
+}
+
+function papelNaSecao(s: SecaoTabelaFerros, q: PosicaoBarra, barra: ArmaduraBarra | undefined): PapelTraco {
+  if (s.bloco && q.papel === 'malha') return 'barra-tirante';
+  return papelDaPosicao(q, barra, s.negativas?.has(q.chave));
 }
 
 /**
@@ -72,9 +89,10 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
   const barras = new Map<string, ArmaduraBarra>();
   for (const { posicao, barra } of posicoesComBarrasDoElemento(project, elementoId)) if (barra) barras.set(posicao.chave, barra);
   if (g) {
-    // Peça sem marca própria: vale a marca exibida (nunca o id interno).
-    const exibida = g.marca && g.marca !== elementoId ? g.marca : marca;
-    if (tf.grupos.length === 1) return { marca: exibida, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
+    // Peça sem marca própria: vale a marca exibida (nunca o id interno), com o nível quando a marca se repete.
+    const rotuloG = g.rotulo ?? g.marca;
+    const exibida = rotuloG && rotuloG !== elementoId ? rotuloG : marca;
+    if (tf.grupos.length === 1) return { unidades: unitsOf(project, lang), marca: exibida, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
     // Peças iguais com marcas diferentes dividem o mesmo desenho: a tabela soma as peças na mesma posição.
     const porChave = new Map<string, PosicaoBarra>();
     const ordem: string[] = [];
@@ -101,6 +119,7 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
       }
     }
     return {
+      unidades: unitsOf(project, lang),
       marca: exibida,
       pecas,
       posicoes: ordem.map((k) => porChave.get(k)!),
@@ -109,7 +128,7 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
       barras,
     };
   }
-  return { marca, pecas: 1, posicoes: posicoesDoElemento(project, elementoId), volumeM3: null, areaFormaM2: null, barras };
+  return { unidades: unitsOf(project, lang), marca, pecas: 1, posicoes: posicoesDoElemento(project, elementoId), volumeM3: null, areaFormaM2: null, barras };
 }
 
 /** Texto do material (classe do aço) como o app o guarda; vazio vira traço. */
@@ -147,6 +166,18 @@ function cabemOsTextos(larguras: readonly number[], linhas: readonly LinhaGrade[
       out[c.col] = Math.max(out[c.col] ?? 0, larguraTextoMm(c.texto, c.fonteMm ?? E.texto.corpoMm) + 3);
     }
   }
+  // Células que ocupam várias colunas (cabeçalho do grupo): se o texto não cabe na soma das colunas, alarga a última.
+  for (const l of linhas) {
+    for (const c of l.celulas) {
+      const span = c.span ?? 1;
+      if (span <= 1 || !c.texto) continue;
+      const fim = Math.min(out.length, c.col + span);
+      let soma = 0;
+      for (let i = c.col; i < fim; i++) soma += out[i] ?? 0;
+      const precisa = larguraTextoMm(c.texto, c.fonteMm ?? E.texto.corpoMm) + 3;
+      if (precisa > soma && fim > c.col) out[fim - 1] = (out[fim - 1] ?? 0) + (precisa - soma);
+    }
+  }
   return out;
 }
 
@@ -176,40 +207,58 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
   ];
   const marcaTxt = d.pecas > 1 ? `${d.marca} x ${d.pecas} ${t(lang, 'rn_rebar_pieces')}` : d.marca;
   const corpo: LinhaGrade[] = [{ celulas: [{ texto: d.subtitulo ? `${marcaTxt} — ${d.subtitulo}` : marcaTxt, col: 0, span: larguras.length, alinhar: 'esq' }] }];
-  for (const tb of totaisPorBitola(d.posicoes)) {
-    const dela = d.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
-    for (const q of dela) {
-      const barra = d.barras?.get(q.chave);
-      const forma: FormaTrechos | null = barra ? formaDaBarraDaPosicao(barra, q, lang) : null;
-      corpo.push({
-        alturaMm: alturaDaForma(forma),
-        celulas: [
-          { texto: classe(q), col: 0, alinhar: 'dir' },
-          {
-            texto: q.posicao,
-            col: 1,
-            alinhar: 'dir',
-            // Amostra da cor da família (pilar, arranque, estribo...) junto da posição, como nos desenhos.
-            desenho: (pp, caixa) => {
-              const papel = papelNaTabela(d, q, barra);
-              const ym = (caixa.y0 + caixa.y1) / 2;
-              const f = E.texto.corpoMm;
-              const texto = caixa.x1 - 2 - larguraTextoMm(q.posicao, f);
-              // A amostra encolhe para não encostar nas posições de três caracteres ("N10").
-              const fim = Math.min(caixa.x0 + 3.6, texto - 1);
-              pp.seg(papel, { x: pp.m(Math.max(caixa.x0 + 0.6, fim - 2.4)), y: -pp.m(ym) }, { x: pp.m(fim), y: -pp.m(ym) }, { mm: 0.9 });
-              pp.texto({ x: pp.m(texto), y: -pp.m(ym + f * 0.35) }, q.posicao, { fontMm: f });
-            },
+  const linhaPosicao = (q: PosicaoBarra, barra: ArmaduraBarra | undefined, papel: PapelTraco): LinhaGrade => {
+    const forma: FormaTrechos | null = barra ? formaDaBarraDaPosicao(barra, q, lang) : null;
+    return {
+      alturaMm: alturaDaForma(forma),
+      celulas: [
+        { texto: classe(q), col: 0, alinhar: 'dir' },
+        {
+          texto: q.posicao,
+          col: 1,
+          alinhar: 'dir',
+          // Amostra da cor da família (pilar, arranque, estribo...) junto da posição, como nos desenhos.
+          desenho: (pp, caixa) => {
+            const ym = (caixa.y0 + caixa.y1) / 2;
+            const f = E.texto.corpoMm;
+            const texto = caixa.x1 - 2 - larguraTextoMm(q.posicao, f);
+            // A amostra encolhe para não encostar nas posições de três caracteres ("N10").
+            const fim = Math.min(caixa.x0 + 3.6, texto - 1);
+            pp.seg(papel, { x: pp.m(Math.max(caixa.x0 + 0.6, fim - 2.4)), y: -pp.m(ym) }, { x: pp.m(fim), y: -pp.m(ym) }, { mm: 0.9 });
+            pp.texto({ x: pp.m(texto), y: -pp.m(ym + f * 0.35) }, q.posicao, { fontMm: f });
           },
-          { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
-          { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
-          { texto: q.variaveis ? 'VAR' : String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
-          { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
-          { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
-          { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papelNaTabela(d, q, barra), lang) },
-        ],
-      });
+        },
+        { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
+        { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
+        { texto: q.faixaCm ? `${q.faixaCm[0]}-${q.faixaCm[1]}` : q.variaveis ? 'VAR' : String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
+        { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
+        { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
+        { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papel, lang) },
+      ],
+    };
+  };
+  if (d.secoes && d.secoes.length > 0) {
+    for (const sec of d.secoes) {
+      corpo.push({ alturaMm: 5, celulas: [{ texto: sec.titulo, col: 0, span: larguras.length, alinhar: 'esq' }] });
+      for (const tb of totaisPorBitola(sec.posicoes)) {
+        const dela = sec.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
+        for (const q of dela) {
+          const mapa = sec.barras ?? d.barras;
+          const barra = mapa?.get(q.chave);
+          corpo.push(linhaPosicao(q, barra, papelNaSecao(sec, q, barra)));
+        }
+      }
     }
+  } else {
+    for (const tb of totaisPorBitola(d.posicoes)) {
+      const dela = d.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
+      for (const q of dela) {
+        const barra = d.barras?.get(q.chave);
+        corpo.push(linhaPosicao(q, barra, papelNaTabela(d, q, barra)));
+      }
+    }
+  }
+  for (const tb of totaisPorBitola(d.posicoes)) {
     corpo.push({
       celulas: [
         { texto: `${tx(lang, 'total')} ${textoBitola(tb.bitolaMm, lang)}`, col: 0, span: 4, alinhar: 'dir' },
@@ -263,12 +312,13 @@ export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: 
   if (d.subtitulo) linhas.splice(1, 0, { alturaMm: 6, celulas: [{ texto: d.subtitulo, col: 0, span: larguras.length, alinhar: 'esq' }] });
   const h = desenharGrade(p, cabemOsTextos(larguras, linhas), linhas, 4.6);
   const volume = d.volumeM3 ?? volumeAlternativoM3 ?? null;
+  const u = d.unidades ?? defaultUnits(lang);
   let yy = -p.m(h + 4);
   if (volume !== null) {
-    p.texto({ x: 0, y: yy }, `${tx(lang, 'volumeConcreto')} = ${fmt(volume, 2)} m³`, { fontMm: nF });
+    p.texto({ x: 0, y: yy }, `${tx(lang, 'volumeConcreto')} = ${formatQuantity(u, 'volume', volume, { decimals: 2 })}`, { fontMm: nF });
     yy -= p.m(nF + 1.5);
   }
-  if (d.areaFormaM2 !== null) p.texto({ x: 0, y: yy }, `${tx(lang, 'areaForma')} = ${fmt(d.areaFormaM2, 2)} m²`, { fontMm: nF });
+  if (d.areaFormaM2 !== null) p.texto({ x: 0, y: yy }, `${tx(lang, 'areaForma')} = ${formatQuantity(u, 'area', d.areaFormaM2, { decimals: 2 })}`, { fontMm: nF });
   return { id: 'resumo', tipo: 'tabela', titulo: t(lang, 'rn_sheet_schedule_tabela_pesos'), escala: 1, textoEscala: '', lista: p.lista(), caixa: p.caixa() };
 }
 

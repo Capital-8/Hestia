@@ -156,7 +156,11 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   const exibirNomesAmbientes = esconderLoteEMarcas || opcoes?.exibirNomesAmbientes === true || plantaPreventivo;
   // O filtro de sistemas da planta vale também na prancha (antes só a tela o aplicava): a rede escondida some e o
   // meio-tom entra como meio-tom, como na vista ativa.
-  const porSistema = efeitosDoFiltro(p, filtroDaVista(p, { tipo: 'planta', nivelId: levelId, plantaId: pid ?? null }));
+  const porSistema = efeitosDoFiltro(
+    p,
+    filtroDaVista(p, { tipo: 'planta', nivelId: levelId, plantaId: pid ?? null }),
+    plano.discipline === 'preventivo' ? { plantaPreventivo: true } : undefined,
+  );
   // Disciplinas não se misturam na prancha: a elétrica não mostra placas/extintores do preventivo e o preventivo não mostra
   // a rede elétrica comum (a de alarme e de iluminação de emergência fica).
   const ocultosDisciplina = new Set<Id>();
@@ -401,6 +405,7 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
       showGrid: false,
       lang,
       view,
+      folha: true,
     });
     return partsOf(list, toPaper(vp, m), LIGHT);
   }
@@ -424,6 +429,7 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
     levelHeads: view.levelHeads,
     lang,
     view,
+    folha: true,
     ...(armaduras && armaduras.modo !== 'off' ? { armaduras } : {}),
   });
   return partsOf(list, toPaper(vp, m), LIGHT);

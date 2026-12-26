@@ -144,9 +144,11 @@ describe('folhas estruturais 031: item 1 (texto dentro da caixa do desenho) e it
     for (const m of ['P20', 'P21']) {
       const c = elementoPorMarca(m);
       const d = detalharPilar(vitrine, c.id, { ...PT, marcasIguais: marcasIguaisDoElemento(vitrine, c.id) });
-      expect(d.avisos, m).toContain('sem-arranque');
-      const suporte = m === 'P20' ? 'V14' : 'V12';
+      expect(d.avisos, m).not.toContain('sem-arranque');
+      // P20 recuado para y=5,1: o centro fica na face da V14 e sobre o eixo da viga transversal (V13), que dá o nome.
+      const suporte = m === 'P20' ? 'V13' : 'V12';
       expect(texto(desenho(d, 'lances')), m).toContain(suporte);
+      expect(texto(desenho(d, 'lances')), m).toContain(tx('pt', 'famArranque'));
       expect(texto(desenho(d, 'lances')), m).not.toContain(tx('pt', 'topoFundacao'));
     }
   });

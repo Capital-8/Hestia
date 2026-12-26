@@ -2,7 +2,7 @@
  * Resumos do projeto para o detalhamento: a tabela de ferros geral (uma por marca), o resumo de aço (total e por nível) e
  * o quadro de lances dos pilares. Os números são os da tabela de ferros do app; aqui só se arruma o desenho.
  */
-import { barrasDoElemento, isColumn, posicoesComBarrasDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type ElementoEstrutural, type Id, type PosicaoBarra, type Project } from '@hestia/model';
+import { barrasDoElemento, isColumn, posicoesComBarrasDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type ElementoEstrutural, type Id, type PosicaoBarra, type Project, unitsOf } from '@hestia/model';
 import { blocoDe, comporBlocosQuebrando, comporBlocosEmLinhas } from './compor.ts';
 import { ehBloco } from './chamadas.ts';
 import { montarContextoPilar } from './pilarContexto.ts';
@@ -33,7 +33,7 @@ function tabelaGeral(project: Project, opcoes: OpcoesDetalhe): DesenhoDetalhe[] 
   return marcados(project).grupos.map((g, i) => {
     const barras = new Map<string, ArmaduraBarra>();
     for (const { posicao, barra } of posicoesComBarrasDoElemento(project, g.elementoIds[0]!)) if (barra) barras.set(posicao.chave, barra);
-    const d: DadosTabelaElemento = { marca: g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: null, areaFormaM2: null, barras, ...(ehBloco(project, g.elementoIds[0]!) ? { bloco: true } : {}) };
+    const d: DadosTabelaElemento = { marca: g.rotulo ?? g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: null, areaFormaM2: null, barras, ...(ehBloco(project, g.elementoIds[0]!) ? { bloco: true } : {}) };
     return { ...desenharTabelaFerros(d, lang, perfil), id: `tabela-${i}-${g.marca}` };
   });
 }
@@ -43,7 +43,7 @@ function resumoDeAco(project: Project, opcoes: OpcoesDetalhe): DesenhoDetalhe[] 
   const perfil = opcoes.perfil ?? 'mono';
   const todos = marcados(project);
   const quadro = (titulo: string, posicoes: PosicaoBarra[], volume: number, forma: number, id: string): DesenhoDetalhe => ({
-    ...desenharTabelaPesos({ marca: titulo, pecas: 1, posicoes, volumeM3: volume > 0 ? volume : null, areaFormaM2: forma > 0 ? forma : null, subtitulo: titulo }, lang, perfil, opcoes.perdaPct),
+    ...desenharTabelaPesos({ marca: titulo, pecas: 1, posicoes, volumeM3: volume > 0 ? volume : null, areaFormaM2: forma > 0 ? forma : null, subtitulo: titulo, unidades: unitsOf(project, lang) }, lang, perfil, opcoes.perdaPct),
     id,
   });
   const out = [quadro(tx(lang, 'pesoTotal'), todos.grupos.flatMap((g) => g.posicoes), todos.volumeConcretoM3, todos.areaFormaM2, 'pesos-total')];

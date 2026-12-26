@@ -1,14 +1,14 @@
-import { union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
+import { union, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { guardaCorpoCorteOps } from './guardaCorpo.ts';
-import { recorteDasPiscinasNoCorte, terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
+import { recortarSecaoAcimaDoTerreno, recorteDasPiscinasNoCorte, terrenoCorteOps, terrenoCorteRealce, terrenoElevacaoOps } from './terreno.ts';
+import { recortarVistaDoCorte } from './recorteVista.ts';
 import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, materialDoCatalogoUnico, SECTION_TEXT_MM, unitsOf, wallLayerTexturaOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
-import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
+import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, GRAPHICS_CATEGORIES, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
-import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada, rotacaoDaTexturaCamada } from '../plan/materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada } from '../plan/materialPlan.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
 import type { Lang } from '../i18n.ts';
@@ -25,12 +25,14 @@ import { emendasDeFacetas, tracosSemEmendas } from './sectionEmendas.ts';
 import { highlightOps } from './highlight.ts';
 import { estiloMepNoCorte, halosLigacaoNoCorte } from './sectionMep.ts';
 import { sectionStyleOf } from './style.ts';
-import { silhuetasPlantaNoCorte } from './vegetacao.ts';
+import { desenharVegetacaoNaVista, marcarPredios } from './vegetacaoNaVista.ts';
+import type { PredioNaVista } from './vegetacao.ts';
 import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
 import type { SectionArmadurasOptions } from './armaduras.ts';
 import { aplicarArmadurasNaSecao } from './armadurasAplicar.ts';
 import { detectorDeArmadura, hatchDeCorte } from './hachuraArmada.ts';
 import { buildColumnSectionDrawList } from './columnSection.ts';
+import { fmt, HATCH_ZOOM_EPS, materialComponente, ringsOf, rotacaoDaCamadaDaOrigem } from './sectionHelpers.ts';
 export { HACHURA_ARMADA_ALPHA, HACHURA_ARMADA_CLAREAR, HACHURA_ARMADA_LINHA_FATOR, HACHURA_ARMADA_PITCH_FATOR } from './hachuraArmada.ts';
 export { buildColumnSectionDrawList } from './columnSection.ts';
 
@@ -50,6 +52,8 @@ export interface SectionInput {
   /** Cotas cujo texto não sai nesta vista (campo de valor aberto no canvas ao vivo); impressão e PDF não passam. */
   textoCotaOculto?: ReadonlySet<Id>;
   /** Extensões 2D das linhas de nível nesta vista, em `t`. */
+  /** Desenho para a folha (o corte fundo é interrompido no limite inferior da janela). */
+  folha?: boolean;
   levelExtents?: Record<Id, { a: number; b: number }>;
   /** Cabeça (quebra e posição do texto) das linhas de nível nesta vista, em metros relativos à ponta da linha. */
   levelHeads?: Record<Id, { dx: number; dy: number }>;
@@ -87,30 +91,10 @@ const REVEAL_COLOR = '#2563eb', REVEAL_WIDTH = 2;
 export const SECTION_HATCH_ZOOM_MIN = 40;
 
 /**
- * Folga do limiar da hachura (px/m). O `zoomMin` vai por vértice e a GPU interpola em float32: no zoom exato do limiar a
- * interpolação pode cair um fio acima de 40 e esconder o padrão. Um milésimo de px/m abaixo elimina o caso sem mudar o
- * desenho em nenhum zoom observável.
- */
-const HATCH_ZOOM_EPS = 1e-3;
-
-/** Giro da textura da camada de origem (parede, piso, laje, forro ou telhado) no corte/elevação. */
-function rotacaoDaCamadaDaOrigem(p: Project, b: SectionBeyond): number | undefined {
-  if (b.wallId !== undefined) return rotacaoDaTexturaCamada(wallLayerTexturaOf(p, b.wallId, b.layerIndex));
-  const e = [b.floorId, b.slabId, b.ceilingId, b.roofId].map((id) => (id === undefined ? undefined : p.elements[id])).find((x) => x !== undefined);
-  return e && rotacaoDaTexturaCamada((e.kind === 'floor' ? p.floorTypes[e.typeId]?.layers : e.kind === 'slab' ? p.slabTypes[e.typeId]?.layers : e.kind === 'ceiling' ? p.ceilingTypes[e.typeId]?.layers : e.kind === 'roof' ? p.roofTypes[e.typeId]?.layers : undefined)?.[b.layerIndex]?.textura);
-}
-
-const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
-
-const fmt = (u: ResolvedUnits, z: number): string => `${z >= 0 ? '+' : '−'}${formatQuantity(u, 'length', Math.abs(z), { withUnit: false })}`;
-
-/**
  * Categoria gráfica de uma origem do motor. Vem de `ownerOf` → `categoriaDoElemento` (a regra única do modelo): pilar,
  * viga, sapata, forro, rampa e componente têm categoria própria também no corte (adendo 2 do ADR 0060).
  */
 const categoryOf = (o: SectionOrigin, p: Project): GraphicsCategory => ownerOf(o, p)?.kind ?? 'wall';
-
-const materialComponente = (id: Id): Material | undefined => MATERIAIS_DE_COMPONENTE[id] ?? (MAPA_ACABAMENTOS[id] ? materialDoAcabamento(MAPA_ACABAMENTOS[id]!) : undefined) ?? materialDoCatalogoUnico(id);
 
 /** Concreto e argamassa: o material só tem padrão no corte; na superfície vista ele fica liso. */
 const CONCRETO_IDS = new Set(['mat_concreto', 'mat_concreto_armado', 'mat_concreto_aparente', 'comp_concreto', 'mat_argamassa']);
@@ -183,7 +167,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const corpos = input.section.corpos ?? (input.section.plano ? corposNoCorte(p, input.section.plano) : null);
   const corposVisiveis = corpos && { cut: corpos.cut.filter((c) => corpoVisivel(c.componentId)), beyond: corpos.beyond.filter((b) => corpoVisivel(b.componentId)) };
   const comCorpos = corposVisiveis !== null && (corposVisiveis.cut.length > 0 || corposVisiveis.beyond.length > 0);
-  const s: SectionResult = comCorpos ? { ...input.section, cut: [...input.section.cut, ...corposVisiveis.cut.map((c) => ({ materialId: c.materialId, polygons: c.polygons, sources: [{ componentId: c.componentId }] }))], beyond: [...input.section.beyond, ...corposVisiveis.beyond.map((b) => ({ ...b, layerIndex: 0 }))] } : input.section;
+  const sBase: SectionResult = comCorpos ? { ...input.section, cut: [...input.section.cut, ...corposVisiveis.cut.map((c) => ({ materialId: c.materialId, polygons: c.polygons, sources: [{ componentId: c.componentId }] }))], beyond: [...input.section.beyond, ...corposVisiveis.beyond.map((b) => ({ ...b, layerIndex: 0 }))] } : input.section;
+  const s = recortarSecaoAcimaDoTerreno(p, sBase, input.view, hidden);
   const maxDepth = Math.max(1e-6, ...s.beyond.map((b) => b.depth), ...s.openings.map((o) => o.depth));
   /** Origem oculta: o dono (parede, piso, laje, telhado, escada, rampa) ou o próprio vão. */
   const originHidden = (o: SectionOrigin): boolean => isHidden(ownerOf(o)?.id) || isHidden(o.openingId);
@@ -194,28 +179,39 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
 
   // Terreno (ficha V3): do kernel, ANTES do edifício (fica atrás); a categoria `site` desligada ou o terreno oculto não saem.
   // O solo cortado não ocupa o que está dentro dele: a caixa da piscina cortada (e a água e os internos dentro dela) recorta o solo.
-  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: recorteDasPiscinasNoCorte(s), escala: style.scale }, revealed);
+  // Na elevação (fachada) só sai a linha do terreno junto à fachada, recortada pelo contorno da casa; nada de solo cortado.
+  const elevacao = input.view?.kind === 'elevation';
+  const terrenoElevacao = elevacao
+    ? terrenoElevacaoOps(p, s, input.view, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, escala: style.scale })
+    : null;
+  const terreno = elevacao
+    ? { fills: [] as FillOp[], strokes: [] as StrokeOp[], reveal: [] as StrokeOp[] }
+    : terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: recorteDasPiscinasNoCorte(s), escala: style.scale }, revealed);
   fills.push(...terreno.fills); strokes.push(...terreno.strokes); revealStrokes.push(...terreno.reveal);
 
   // Solo e níveis: linhas finas tracejadas ao longo de todo o comprimento. O nome/cota do nível sai como texto de papel
   // (mm × escala da vista), sem a caixa do rótulo de interface: é anotação de nível, como a marca de corte na planta.
   // Quadrantes cheios dos símbolos de nível: vão por último entre os preenchimentos do modelo (ficam por cima, como os traços).
   const levelFills: FillOp[] = [];
+  /** Marcadores de nível: o recorte do fim da lista não os corta. */
+  const marcas = new Set<FillOp | StrokeOp>();
   for (const l of s.levels) {
     const { x0, x1 } = sectionLevelLine(s.length, input.levelExtents, l.levelId);
     // Linha (reta, ou quebrada até a cabeça deslocada da vista) e cabeça: a geometria é a de `levelSelection.ts`, a mesma do pick e do realce.
     const { line: edge, tip } = sectionLevelHeadLayout(x0, x1, l.z, input.levelHeads?.[l.levelId]);
+    const antes = strokes.length;
     strokes.push({ pts: edge, closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9, dash: [10, 5] });
     // Símbolo de nível no corte/elevação: o mesmo alvo P&B da cota de elevação da planta (círculo com dois quadrantes
-    // opostos cheios), centrado na ponta da linha (ou da cabeça deslocada da vista). O texto fica do lado de fora, longe da linha.
-    const head = sectionLevelHeadShape(tip, style.scale);
+    // opostos cheios), centrado na ponta da linha (ou da cabeça deslocada da vista). Na elevação o alvo fica apoiado
+    // sobre a linha do nível: o semicírculo inferior não desce para baixo do solo. O texto fica do lado de fora.
+    const head = sectionLevelHeadShape(input.view?.kind === 'elevation' ? { x: tip.x, y: tip.y + (LEVEL_HEAD_RADIUS_MM * style.scale) / 1000 } : tip, style.scale);
     const ink = { color: theme.inkSoft, alpha: 0.9 };
     for (const quadrant of head.quadrants) levelFills.push({ polygons: [[quadrant]], ...ink, simbolo: true });
     // Traços abertos (o círculo fecha no primeiro ponto; a cruz é uma polilinha só): como antes, o símbolo não conta como contorno nem linha solta do modelo.
-    strokes.push({ pts: [...head.circle, head.circle[0]!], closed: false, ...strokeWidth(projWidth('annotation')), ...ink });
-    strokes.push({ pts: head.cross, closed: false, ...strokeWidth(projWidth('annotation')), ...ink });
+    strokes.push({ pts: [...head.circle, head.circle[0]!], closed: false, ...strokeWidth(projWidth('annotation')), ...ink }, { pts: head.cross, closed: false, ...strokeWidth(projWidth('annotation')), ...ink });
+    for (const st of strokes.slice(antes)) marcas.add(st);
     labels.push({
-      at: tip,
+      at: { x: tip.x, y: tip.y + (input.view?.kind === 'elevation' ? (LEVEL_HEAD_RADIUS_MM * style.scale) / 1000 : 0) + (Number.isFinite(input.view?.levelLabelLiftMm?.[l.levelId]) ? ((input.view?.levelLabelLiftMm?.[l.levelId] ?? 0) * style.scale) / 1000 : 0) },
       text: `${l.name} ${fmt(unitsOf(input.project), cotaExibida(input.project, l.z))}`,
       papel: { escala: style.scale, fontMm: SECTION_TEXT_MM, desvio: { mm: LEVEL_HEAD_RADIUS_MM + LEVEL_TEXT_GAP_MM, ux: 1, uy: 0 } },
       // Alinhado à esquerda: o texto começa depois do símbolo e cresce para fora da linha (na altura dela).
@@ -449,9 +445,13 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     }];
   });
   const paintList: Paint[] = [...s.beyond.map((b): Paint => ({ depth: b.depth, cut: false, draw: () => drawBeyond(b) })), ...s.openings.map((o): Paint => ({ depth: o.depth, cut: false, draw: () => drawOpening(o) })), ...cutPaint];
-  paintList.sort((x, y) => y.depth - x.depth || Number(x.cut) - Number(y.cut)); for (const item of paintList) item.draw();
+  paintList.sort((x, y) => y.depth - x.depth || Number(x.cut) - Number(y.cut));
+  // O que cada item pinta é o que tapa a vegetação que está mais longe que ele.
+  const predios: PredioNaVista[] = [], marcarPredio = (de: number, depth: number): void => marcarPredios(predios, fills, de, depth);
+  for (const item of paintList) { const de = fills.length; item.draw(); marcarPredio(de, item.cut || item.depth <= 1e-6 ? -Infinity : item.depth); }
   // Telhado visto de fora (ver `roofDrawingsOf`): preenchimentos, silhueta e uma linha por divisa, no peso por proximidade.
   for (const rd of roofDrawingsOf(roofItems, s.roofEdges)) {
+    const deTelhado = fills.length;
     const sample = rd.fills[0]?.sample ?? roofItems.find((x) => x.roofId === rd.roofId)!;
     const cat = categoryOf(sample, p);
     const pt = paint[cat];
@@ -468,6 +468,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
         fills.push({ polygons: f.polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
       }
     }
+    marcarPredio(deTelhado, Math.min(...rd.fills.map((x) => x.sample.depth), maxDepth));
     if (rd.silhouette.length > 0) silhouetteParts.push(rd.silhouette);
     const width = strokeWidth(byProximity(projWidth(cat), rd.depth));
     for (const ring of ringsOf(rd.silhouette)) strokes.push({ pts: ring, closed: true, ...width, color: line, alpha: linhaOpacidade(pt) });
@@ -486,20 +487,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // Contorno externo: a união das regiões visíveis (o que está atrás de um sólido não entra). Com categoria oculta (ou
   // elemento oculto nesta vista), a silhueta do motor (que une tudo) é refeita só com os itens que ficaram.
   const hiddenAny = GRAPHICS_CATEGORIES.some((c) => !paint[c].visible);
-  const silhouette = hiddenAny || hasHidden || comCorpos || roofItems.length > 0 ? (silhouetteParts.length > 0 ? semFrestas(union(...silhouetteParts)) : []) : s.silhouette;
+  const silhouette = hiddenAny || hasHidden || comCorpos || s !== sBase || roofItems.length > 0 ? (silhouetteParts.length > 0 ? semFrestas(union(...silhouetteParts)) : []) : s.silhouette;
   for (const ring of ringsOf(silhouette)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth('wall')), color: theme.ink, alpha: 1 });
-
-  // Vegetação no corte/elevação: silhueta simplificada por planta, com altura e copa reais, no peso de projeção da
-  // categoria (da tabela de penas do projeto). A planta oculta pela vista/categoria não sai.
-  if (paint.vegetacao.visible) {
-    const ptVeg = paint.vegetacao;
-    const larguraVeg = strokeWidth(projWidth('vegetacao'));
-    for (const v of silhuetasPlantaNoCorte(p, s, hidden)) {
-      const cor = halftone(ptVeg.color ?? v.cor, ptVeg);
-      for (const ring of v.aneis) strokes.push({ pts: ring, closed: true, ...larguraVeg, color: cor, alpha: linhaOpacidade(ptVeg) });
-      for (const tr of v.tracos) strokes.push({ pts: tr, closed: false, ...larguraVeg, color: cor, alpha: linhaOpacidade(ptVeg) });
-    }
-  }
 
   // Armaduras 2D são montadas em listas próprias para entrarem por último (por cima do desenho e das anotações), mas
   // o perfil de detalhamento só entra quando há armadura visível (ou anotação da vista) — ocultar tudo não muda o desenho.
@@ -551,8 +540,11 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   massaCorteOps(p, s, theme, input.dark, hidden, paint.mass, fills, strokes, input.highlight);
   guardaCorpoCorteOps(p, s, theme, input.dark, hidden, paint.railing, fills, strokes, { revelados: revealed, contorno: (pts) => revealGC.push({ pts, closed: true, widthPx: REVEAL_WIDTH, color: REVEAL_COLOR, alpha: 1 }) }, input.highlight);
   strokes.push(...revealGC);
+  // Vegetação no corte/elevação, depois de todo o modelo: esconde o que está atrás e é escondida pela construção da frente.
+  if (paint.vegetacao.visible) desenharVegetacaoNaVista({ project: p, section: s, hidden, paint: paint.vegetacao, papel: paper, fundo: theme.bg, semFundo: wire, escala: style.scale, predios, manter: marcas, fills, strokes });
   const realceTN = terrenoCorteRealce(p, s, theme, hidden, paint.site, input.highlight);
   fills.push(...levelFills);
+  for (const f of levelFills) marcas.add(f);
   fills.push(...realceTN.fills); strokes.push(...realceTN.strokes);
   if (input.highlight) {
     highlightOps(s, input.highlight, theme, fills, strokes);
@@ -560,6 +552,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   }
 
   aplicarArmadurasNaSecao({ project: p, section: s, view: input.view, armaduras: input.armaduras ? { ...input.armaduras, ...(input.armaduras.haloColor === undefined ? { haloColor: paper } : {}) } : input.armaduras, hidden: input.hidden, paint, hasCategoryHidden, scale: style.scale, zoom: v.zoom, theme, fills, strokes, labels });
+
+  recortarVistaDoCorte({ elevacao, terrenoElevacao, section: s, view: input.view, viewport: v, fills, strokes, theme, pesoTraco: strokeWidth(cutWidth('wall')), escala: style.scale, manter: marcas, folha: input.folha === true });
 
   return { background: theme.bg, fills, strokes, labels };
 }

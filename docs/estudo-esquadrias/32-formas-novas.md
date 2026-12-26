@@ -1,6 +1,6 @@
 # Formas novas do vão: empena, trapézio, ferradura e polígono livre
 
-Data: 2026-11-18. Continua `20`, `24`, `28` e `30`; cumpre as formas que a fase 2 de `00-sintese.md` (§4) previa e faltavam. Marcas: [V] verificado nesta sessão (código lido ou teste rodado); [I] inferência ou decisão a validar. Branch `claude/lucid-bell-hwk4ln`.
+Data: 2026-11-18. Continua `20`, `24`, `28` e `30`; cumpre as formas que a fase 2 de a síntese interna (§4) previa e faltavam. Marcas: [V] verificado nesta sessão (código lido ou teste rodado); [I] inferência ou decisão a validar. Branch `claude/lucid-bell-hwk4ln`.
 
 ## 1. O que entrou
 

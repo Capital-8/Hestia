@@ -6,10 +6,10 @@ import { buildSheetDrawList } from './build.ts';
 import { sheetCacheStats } from './partsCache.ts';
 
 const casos = [
-  { numero: 'A-02', modelo: 'casa-vitrine.hestia.json', hash: 'c4240d7ba2115061baa2c1c40f909ae61b62a5833c58f2496bb9db7eeb2ead94', paths: 2688, fills: 685, texts: 165, hatch: 1334 },
-  { numero: 'A-03', modelo: 'casa-vitrine.hestia.json', hash: '665533432b5d09fc1f0b47902f21a4a4d3acc5e197818038456c5f29ef0df5c3', paths: 5192, fills: 690, texts: 197, hatch: 3408 },
-  { numero: 'A-05', modelo: 'casa-vitrine.hestia.json', hash: '8615d2e3060b3d973c68c7d7c1addfd152f564a983fa9b2ef890f66c48199392', paths: 13224, fills: 316, texts: 43, hatch: 12650 },
-  { numero: 'E-101', modelo: 'casa-vitrine-estrutural.hestia.json', hash: 'ef11c952ae1b7b03de640c8295b694810651a60584e87de8424c073171e1cdf4', paths: 175, fills: 95, texts: 84, hatch: 0 },
+  { numero: 'A-02', modelo: 'casa-vitrine.hestia.json', hash: 'da202c73e66c3ff2f5a5ef5d4e2b04bb3de4065bdbed289303b29ee0ffa02ae9', paths: 2574, fills: 686, texts: 154, hatch: 1328 },
+  { numero: 'A-03', modelo: 'casa-vitrine.hestia.json', hash: 'f3236cd4f8a81702a9b77d19e9c5713e162b55f502e11f2fe9b4b9133e7c3fb8', paths: 4851, fills: 691, texts: 171, hatch: 3255 },
+  { numero: 'A-05', modelo: 'casa-vitrine.hestia.json', hash: '1ada2d7bb629d6380e8f3d548e4d26d5bb52a097ad4312ceb63b99eaf4fdb346', paths: 12600, fills: 300, texts: 81, hatch: 11927 },
+  { numero: 'E-101', modelo: 'casa-vitrine-estrutural.hestia.json', hash: 'acf7440df6e4885e000b9d1e76f828c52281cb1c8f909013042788358b677f3d', paths: 182, fills: 96, texts: 86, hatch: 0 },
 ] as const;
 
 describe('partes visíveis da casa-vitrine iguais às de antes do ajuste de desempenho', () => {

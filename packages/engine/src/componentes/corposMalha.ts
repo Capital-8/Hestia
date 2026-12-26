@@ -216,7 +216,7 @@ const CACHE_SUBTRAIR = new Map<string, Malha>();
 function assinaturaDaMalha(m: Malha): string {
   const guardada = ASSINATURA_MALHA_CSG.get(m);
   if (guardada !== undefined) return guardada;
-  // Hash FNV-1a de posições/normais/índices + tamanhos (evita reexecutar BSP sobre malhas idênticas).
+  // Hash FNV-1a de posições/normais/índices + tamanhos (evita reexecutar a subtração sobre malhas idênticas).
   let h = 2166136261 >>> 0;
   const misturar = (v: number): void => {
     const k = Math.round(v * 1e6) | 0;

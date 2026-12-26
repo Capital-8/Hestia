@@ -3,6 +3,7 @@ import {
   DEFAULT_RAMP_NORM_ACESSIVEL,
   DEFAULT_RAMP_NORM_PADRAO,
   rampTypeUsage,
+  type Id,
   type RampNormProfile,
   type RampNormRow,
   type RampType,
@@ -14,7 +15,9 @@ import { duplicateRampType, rampTypeDeleteBlock, rampTypeError, tryDeleteRampTyp
 import { NumField, TextField } from '../fields.tsx';
 import { Aviso, Botao, Dica, Lista } from '../kit/index.ts';
 import { Icon } from '../Icon.tsx';
-import { FamilyCheck, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
+import { CamposNegativa } from './CamposNegativa.tsx';
+import { ExcecaoNegativaDoElemento } from './ExcecaoNegativa.tsx';
+import { FamilyCheck, FamilyRow, FamilySection, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { RampSectionPreview } from './RampSectionPreview.tsx';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
@@ -31,7 +34,7 @@ const fill = (s: string, params: Record<string, string>): string => s.replace(/\
  * abaixo, com a prévia fixa no topo da coluna direita; em tela estreita vira uma coluna). Antes era uma coluna só e o
  * final ("Norma") ficava cortado.
  */
-export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
+export function RampTypeDialog({ typeId, elementoId }: { typeId: string; elementoId?: Id | null }): ReactElement | null {
   const p = useProject();
   const t = dictOf(useI18n((s) => s.lang));
   const profileLabel = (k: RampNormProfile): string =>
@@ -96,13 +99,14 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
       sub={fill(t[usage === 1 ? 'dlt_ramp_sub_one' : 'dlt_ramp_sub_many'], { n: String(usage) })}
       onClose={close}
       size="wide"
-      family={FAMILY.stair}
+      family={FAMILY.ramp}
       types={Object.values(p.rampTypes)}
       currentId={draft.id}
       onDuplicate={duplicate}
       name={{ id: 'rt-name', value: draft.name, onCommit: (v) => set({ name: v }) }}
       rodapeConfig={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t.stt_delete_type_tip, onApply: apply, onOk: ok, saveDisabled: error !== null, saveTitle: error ?? undefined }}
     >
+      <ExcecaoNegativaDoElemento elementoId={elementoId} typeId={draft.id} />
       <PreviaConfig
         minConfig={320}
         minPrevia={300}
@@ -196,6 +200,9 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
         </div>
         <Dica>{t.dlt_ramp_norm_footnote}</Dica>
       </div>
+      <FamilySection id="rmp-sec-negativa" title={t.det031_neg_titulo} defaultOpen={draft.armaduraApoioSuperior !== undefined}>
+        <CamposNegativa idPrefix="rmp-neg" value={draft.armaduraApoioSuperior} onChange={(v) => set({ armaduraApoioSuperior: v.saida || v.chegada ? v : undefined })} />
+      </FamilySection>
     </FamilyTypeDialog>
   );
 }

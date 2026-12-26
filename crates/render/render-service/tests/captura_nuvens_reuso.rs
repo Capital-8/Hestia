@@ -21,8 +21,8 @@ fn reference() -> (SceneSnapshot, WireCamera, RenderSettings) {
     let envelope: serde_json::Value = serde_json::from_str(&raw).expect("JSON da cena");
     let snapshot: SceneSnapshot = serde_json::from_value(envelope["snapshot"].clone()).expect("snapshot");
     let camera: WireCamera = serde_json::from_value(serde_json::to_value(snapshot.camera).expect("câmera serializa")).expect("câmera de fio");
-    let mut settings: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json"))
-        .expect("settings padrão");
+    let mut settings: RenderSettings =
+        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings padrão");
     settings.quality.capture = CapturePreset::Capture;
     settings.quality.ai_denoise = Some(false);
     (snapshot, camera, settings)
@@ -62,17 +62,8 @@ fn request(dir: &str, basename: &str, camera: WireCamera, settings: RenderSettin
 }
 
 fn nuvens_ms(done: &JobDoneMsg) -> f64 {
-    let perfil = done
-        .stats
-        .perfil_etapas
-        .as_ref()
-        .and_then(RegistrarEtapas::de_json)
-        .expect("perfilEtapas");
-    perfil
-        .etapas()
-        .iter()
-        .find(|etapa| etapa.nome == "nuvens")
-        .map_or(0.0, |etapa| etapa.total_ms)
+    let perfil = done.stats.perfil_etapas.as_ref().and_then(RegistrarEtapas::de_json).expect("perfilEtapas");
+    perfil.etapas().iter().find(|etapa| etapa.nome == "nuvens").map_or(0.0, |etapa| etapa.total_ms)
 }
 
 #[test]

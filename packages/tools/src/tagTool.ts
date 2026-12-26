@@ -57,7 +57,7 @@ export class TagTool extends ToolBase {
     const project = this.env.project();
     const host = project.elements[hostId];
     const onOpening = host !== undefined && (host.kind === 'door' || host.kind === 'window');
-    const at = (onOpening ? openingTagPoint(project, hostId) : null) ?? this.snap(p).point;
+    const at = (onOpening ? openingTagPoint(project, hostId, { planId: viewPlanId(this.env) }) : null) ?? this.snap(p).point;
     const options = this.env.options();
     const item = {
       id: newId('tag'),

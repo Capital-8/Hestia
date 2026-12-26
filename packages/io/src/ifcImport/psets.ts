@@ -1,3 +1,4 @@
+import { psetDeOrigem } from '../ifc/ifcHestia.ts';
 import type { IfcProperty } from '@hestia/model';
 import type { IfcFile } from './ifc.ts';
 import { listOf, numOf, type StepEntity, type StepValue } from './step.ts';
@@ -60,7 +61,8 @@ function indexOf(f: IfcFile): PsetIndex {
 export function propertiesOf(f: IfcFile, product: StepEntity, type?: StepEntity): IfcProperty[] {
   const index = indexOf(f);
   const defs = [...(index.byObject.get(product.id) ?? [])];
-  if (type) defs.push(...(index.byObject.get(type.id) ?? []));
+  // O tipo traz os conjuntos por relação (arquivos antigos e de outros programas) ou em `HasPropertySets`.
+  if (type) defs.push(...(index.byObject.get(type.id) ?? []), ...f.list(type, 5));
   const byName = new Map<string, { value: Scalar; pset: string }>();
   for (const def of defs) readDefinition(f, def, byName);
   return [...byName.entries()]
@@ -114,7 +116,7 @@ export function psetValueOf(f: IfcFile, product: StepEntity, type: StepEntity | 
 }
 
 function readDefinition(f: IfcFile, def: StepEntity, out: Map<string, { value: Scalar; pset: string }>): void {
-  const pset = f.text(def, 2).trim() || 'Pset';
+  const pset = psetDeOrigem(f.text(def, 2).trim()) || 'Pset';
   if (def.type === 'IFCPROPERTYSET') {
     for (const prop of f.list(def, 4)) addValue(f, prop, 2, out, pset);
     return;

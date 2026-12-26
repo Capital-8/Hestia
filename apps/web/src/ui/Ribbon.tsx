@@ -126,7 +126,7 @@ export function Ribbon(): ReactElement {
     }
     if (activeId === 'ctx' && pasteTab && pastePreview) {
       const niveis = ctx.p.levels.filter((l) => pastePreview.levelIds.includes(l.id)).map((l) => l.name);
-      const items: FitItem[] = pasteTab.tab.panels.map((panel) => ({ key: panel.id, priority: prioridadeDoPainel(panel.id), node: <PanelView panel={panel} ctx={ctx} lang={lang} />, menu: <PanelView panel={panel} ctx={ctx} lang={lang} titleFirst /> }));
+      const items: FitItem[] = pasteTab.tab.panels.map((panel) => ({ key: panel.id, priority: prioridadeDoPainel(panel.id, panel.items), node: <PanelView panel={panel} ctx={ctx} lang={lang} />, menu: <PanelView panel={panel} ctx={ctx} lang={lang} titleFirst /> }));
       // V verde confirma (um único desfazer); X vermelho cancela e volta à vista de origem.
       items.push({
         key: 'colar-alinhado',
@@ -152,7 +152,7 @@ export function Ribbon(): ReactElement {
     if (activeId !== 'ctx' || !pTab) {
       const items: FitItem[] = active?.panels.map((panel) => ({
         key: panel.id,
-        priority: prioridadeDoPainel(panel.id),
+        priority: prioridadeDoPainel(panel.id, panel.items),
         node: activeId === 'ctx' && panel.id === 'desenhar' && isGalleryDrawTool(ctx.tool)
           ? <DrawGalleryPanel tool={ctx.tool} />
           : <PanelView panel={panel} ctx={ctx} lang={lang} />,
@@ -208,7 +208,7 @@ export function Ribbon(): ReactElement {
       return items;
     }
     return pTab.slots.map((slot) => slot.kind === 'panel'
-      ? { key: slot.panel.id, priority: prioridadeDoPainel(slot.panel.id), node: <PanelView panel={slot.panel} ctx={ctx} lang={lang} /> }
+      ? { key: slot.panel.id, priority: prioridadeDoPainel(slot.panel.id, slot.panel.items), node: <PanelView panel={slot.panel} ctx={ctx} lang={lang} /> }
       : {
         key: 'perimetro',
         priority: 2,

@@ -3,11 +3,11 @@
  * de alteração nunca vencer sem a pessoa saber.
  */
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { useChat } from '../../chat/store.ts';
 import { useT } from '../../editor/i18n.ts';
-import { Botao } from '../kit/index.ts';
+import { Botao, vars } from '../kit/index.ts';
 import { Cartao } from './ChatGravacao.tsx';
 import { useLinhasDoPedido } from './textoPedido.ts';
 import { useVagaPedido } from './vagaPedido.ts';
@@ -23,14 +23,16 @@ export function PedidoExterno(): ReactElement | null {
   const pedido = externo ?? escondido;
   const vaga = useVagaPedido((st) => st.vaga);
   const caixa = useRef<HTMLDivElement>(null);
-  const [lugar, setLugar] = useState<CSSProperties>({});
+  const [lugar, setLugar] = useState<Record<`--${string}`, string | number | undefined>>({});
   // Com o painel aberto o cartão ocupa a vaga dele; continua num portal para ficar acima dos menus.
   useLayoutEffect(() => {
     const medir = (): void => {
       const altura = caixa.current?.offsetHeight ?? 0;
       if (altura !== useVagaPedido.getState().altura) useVagaPedido.setState({ altura });
       const r = vaga?.isConnected ? vaga.getBoundingClientRect() : null;
-      const novo: CSSProperties = r ? { left: r.left, top: r.top, width: r.width, right: 'auto', bottom: 'auto' } : {};
+      const novo = r
+        ? { '--left': `${r.left}px`, '--top': `${r.top}px`, '--width': `${r.width}px`, '--right': 'auto', '--bottom': 'auto' }
+        : {};
       setLugar((atual) => (JSON.stringify(atual) === JSON.stringify(novo) ? atual : novo));
     };
     medir();
@@ -45,7 +47,7 @@ export function PedidoExterno(): ReactElement | null {
   });
   if ((!pedido && !vencido) || typeof document === 'undefined') return null;
   return createPortal(
-    <div ref={caixa} style={lugar} className="chat-flutuante">
+    <div ref={caixa} style={vars(lugar)} className="chat-flutuante">
       {pedido ? (
         <Cartao pedido={pedido} externo={pedido === externo} />
       ) : vencido ? (

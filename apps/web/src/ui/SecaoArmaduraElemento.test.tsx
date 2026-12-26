@@ -54,12 +54,15 @@ describe('SecaoArmaduraElemento: helpers e render nos seis tipos', () => {
     expect(regrasEfetivasDoElemento(p, c3)).toEqual([]);
   });
 
-  it('opções de origem listam outros elementos com marca e excluem os selecionados', () => {
+  it('opções de origem listam outros elementos do mesmo tipo com marca e excluem os selecionados', () => {
     const s = projeto();
     const opcoes = opcoesOrigemArmadura(s.project, ['c1']);
-    expect(opcoes.map((o) => o.rotulo)).toEqual(['LJ1', 'P2', 'PA1', 'PI1', 'S1', 'V1']);
+    expect(opcoes.map((o) => o.rotulo)).toEqual(['P2']);
+    expect(opcoes.every((o) => o.origem.kind === 'column')).toBe(true);
     expect(opcoes.some((o) => o.valor === 'c1')).toBe(false);
     expect(opcoes.some((o) => o.valor === 'c3')).toBe(false);
+    expect(opcoesOrigemArmadura(s.project, ['b1'])).toEqual([]);
+    expect(opcoesOrigemArmadura(s.project, ['sl1'])).toEqual([]);
   });
 
   it('geometria da prévia usa as dimensões reais do tipo do elemento', () => {

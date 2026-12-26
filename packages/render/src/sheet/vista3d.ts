@@ -6,7 +6,8 @@ import { buildTriBvh, raycastTriBvh, type TriBvh } from '../model3d/triBvh.ts';
 import type { EixoDeRede, VetoresDaCena } from '../model3d/scene3d.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { silhuetas, cameraDoQuadro, paraPapel, recortaSegmento, parametrosDaCameraVista3d } from './vista3dCamera.ts';
-import { emPranchaDeInstalacoes, redesDaCenaVista3d, acrescentarRedes } from './vista3dRedes.ts';
+import { TINTA, acrescentarRedes, emPranchaDeInstalacoes, redesDaCenaVista3d } from './vista3dRedes.ts';
+import { enquadrarPartsNaJanela, projetoDaVista3d } from './vista3dProjeto.ts';
 import {
   assinaturaCenaVista3d,
   chaveViewportVista3d,
@@ -32,8 +33,6 @@ import {
  * antecipada `any_hit`) rodam inteiramente em Rust em uma única travessia. Sem Wasm, a implementação TypeScript abaixo
  * atende com a mesma semântica.
  */
-
-import { TINTA } from './vista3dRedes.ts';
 
 /** Passo de amostragem das arestas no papel, em mm (a saída continua vetorial: isto só decide a visibilidade). */
 const PASSO_MM = 0.35;
@@ -365,6 +364,7 @@ export function vista3dPartsDeVetores(vetores: VetoresDaCena, p: Project, vp: Sh
 }
 
 export { parametrosDaCameraVista3d } from './vista3dCamera.ts';
+export { enquadrarPartsNaJanela, projetoDaVista3d } from './vista3dProjeto.ts';
 export { acrescentarRedes, emPranchaDeInstalacoes, redesDaCenaVista3d, type RedeNoPapel } from './vista3dRedes.ts';
 export {
   assinaturaCenaVista3d,
@@ -381,21 +381,24 @@ export {
 export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   if (vp.view.kind !== '3d') return emptyParts();
   const iso = emPranchaDeInstalacoes(p, vp.id);
-  const sig = assinaturaCenaVista3d(p, iso);
-  const chave = `${sig}|${chaveViewportVista3d(vp)}`;
+  // O cache enxerga o projeto JÁ recortado para a vista (ocultação da própria vista e terreno perto da obra).
+  const q = projetoDaVista3d(p, vp);
+  const chave = `${assinaturaCenaVista3d(q, iso)}|${chaveViewportVista3d(vp)}`;
   const hit = obterPartesVista3dCache(chave);
   if (hit) {
     registrarHitPartes(true);
     return hit;
   }
   registrarHitPartes(false);
-  const cena = cenaDe(p, iso);
+  const cena = cenaDe(q, iso);
   if (!cena) {
     const vazio = emptyParts();
     guardarPartesVista3dCache(chave, vazio);
     return vazio;
   }
-  const partes = acrescentarRedes(segmentosParaParts(segmentosDeCenaVista3d(cena, p, vp)), redesDaCenaVista3d(cena, p, vp), vp);
+  const brutas = acrescentarRedes(segmentosParaParts(segmentosDeCenaVista3d(cena, q, vp)), redesDaCenaVista3d(cena, q, vp), vp);
+  // O isométrico das redes já enquadra os próprios pontos e leva textos presos a eles: não é reescalado.
+  const partes = cena.eixos ? brutas : enquadrarPartsNaJanela(brutas, vp);
   guardarPartesVista3dCache(chave, partes);
   return partes;
 }

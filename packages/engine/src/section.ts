@@ -40,7 +40,7 @@ import { projecaoDoVaoNaVista, recortarPorVaos, secaoDoVaoNaVista, vaoAfetaCamad
 import { corposNoCorte, type CorposNoCorte } from './componentes/cortarCorpos.ts';
 
 export { lineIntervals, limpaAneis, sectionFrame, semFrestas, type SectionLine } from './sectionGeom.ts';
-export { anexarParteDeslocada, comprimentoDaLinhaDeCorte, parteDeCorteVazia, pontosDaLinhaDeCorte, segmentosDoCorte, type SegmentoDoCorte } from './sectionSegmented.ts';
+export { anexarParteDeslocada, comprimentoDaLinhaDeCorte, emSegmentosDoCorte, parteDeCorteVazia, pontosDaLinhaDeCorte, recortarPolilinhaX, segmentosDoCorte, type SegmentoDoCorte } from './sectionSegmented.ts';
 export { getRoofLinesMode, roofDrawingsOf, setRoofLinesMode, type RoofDrawing, type RoofFill, type RoofLinesMode } from './sectionRoofDraw.ts';
 export { type SectionPart } from './sectionParts.ts';
 
@@ -304,7 +304,8 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
             }
           }
         }
-        if (clsPart.classe === 'dentro') {
+        // Só com uma parte: várias partes afastadas não podem virar um retângulo único.
+        if (clsPart.classe === 'dentro' && part.poly.length === 1) {
           registrarIntersecaoEvitada();
           const tMin = Math.max(0, clsPart.tMin);
           const tMax = Math.min(length, clsPart.tMax);
@@ -364,7 +365,7 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
             }
           }
         }
-        if (clsPart.classe === 'dentro' && !sl.slope) {
+        if (clsPart.classe === 'dentro' && !sl.slope && part.poly.length === 1) {
           registrarIntersecaoEvitada();
           const tMin = Math.max(0, clsPart.tMin);
           const tMax = Math.min(length, clsPart.tMax);

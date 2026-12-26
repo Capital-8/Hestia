@@ -37,6 +37,7 @@ import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionTe
 import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, cotaComSnapNoCorte, pickSectionHeightGrip, sectionHeightCommand, sectionHeightGrips, sectionMarkGripAt, sectionMarkLineAt, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SectionHeightGrip, type SectionMarkMenuTarget, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
 import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
+import { useNegativaApoio, vigaElegivelNegativa } from '../editor/negativaApoio.ts';
 import { idsDoDestaqueDeFluxo } from '../editor/destaqueFluxo.ts';
 import { usePanes } from '../editor/paneStore.ts';
 import { estiloDoPainelAgora } from './paneEstilo.ts';
@@ -79,7 +80,7 @@ import { cliqueAdiadoInicial, decidirCliqueAdiado, type EstadoCliqueAdiado } fro
 import { criarCoalescedorDeDeltas, criarCoalescedorDeValor, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type CoalescedorDeValor, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
 import { armarArrastoNoPonto, cancelarArrasto3d, cancelarArrastoComEsc, girarArrasto3d, girarComponentesSelecionados, moverArrastoNoPonto, ndcDoPonto, type ArrastoComponente3D } from './viewport/arrastoComponente3d.ts';
 import { chaveDicaGizmo, sincronizarModoGizmo, useModoGizmo } from '../editor/modoGizmo.ts';
-import { alternarPortaDoQuadroNoElemento } from './componentPropAcoes.ts';
+import { abrirMontagemSeForQuadro } from './quadroJanela/abrir.ts';
 import { alvoComponente3D, calcularNovaMedidaGizmoMm, calcularRotacaoGizmo, centroComponenteMundo, compensarPosicaoAoAlterarMedida, deslocamentoGizmoNoEixoM, eixoDoGizmo, limitesParametroComponente, snapProfundidadeNoVizinho } from './viewport/gizmoComponenteOps.ts';
 import { GizmoInput3D, type GizmoInput3DHandle } from './viewport/gizmoInput3d.tsx';
 import { pontoNoPlanoHorizontal } from './viewport/planoHorizontal.ts';
@@ -1575,6 +1576,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         }
         return;
       }
+      if (useNegativaApoio.getState().ativo) {
+        const id = elementoSelecionavel3d(at)?.id ?? null;
+        const alvo = id && vigaElegivelNegativa(editor.project, id) ? id : null;
+        if (stNow.hover !== alvo) useUi.setState({ hover: alvo });
+        return;
+      }
       // Selecionar: a alça "+" da peça selecionada cresce e ganha destaque sob o cursor (alvo generoso do clique).
       if (editor.activeTool.id === 'select' && stNow.selection.length === 1) {
         const r = host.current?.getBoundingClientRect();
@@ -2559,6 +2566,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Sem essa ferramenta (seleção): seleciona o elemento sob o cursor; Shift/Ctrl acrescenta ou alterna (decisão 0016 §3).
     // Clique no vazio deseleciona.
     if (!d.moved && d.pick && paneState().view === '3d') {
+      if (useNegativaApoio.getState().ativo) {
+        const hitNegativa = pick3dAt(s);
+        const elNegativa = elementoSelecionavel3d(s);
+        editor.pointer('click', { raw: hitNegativa ?? { x: 0, y: 0 }, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, hit3d: elNegativa?.id ?? null, hitZ: elNegativa?.point.z });
+        drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        return;
+      }
       const direcaoPick = useUi.getState().direcaoPick;
       if (direcaoPick) {
         const hitDirecao = pick3dAt(s);
@@ -2662,13 +2677,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         }
       }
     }
-    // Duplo clique no quadro 3D (Selecionar): alterna a porta aberta/fechada com um passo de desfazer.
+    // Duplo clique no quadro 3D (Selecionar): abre a janela "Montar quadro".
     if (!d.moved && d.pick && e.button === 0 && editor.activeTool.id === 'select' && paneState().view === '3d') {
       const el = comoElementoDoProjeto(elementBrutoAt3d(s));
       const agora: CliqueAnterior = { t: performance.now(), x: s.x, y: s.y };
       if (el && !editor.bloqueadoNaVista(el.id) && ehDuploClique(ultimoClique3d.current, agora)) {
         ultimoClique3d.current = null;
-        if (alternarPortaDoQuadroNoElemento(editor.store, el.id)) useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        abrirMontagemSeForQuadro(editor.store.project, el.id);
       } else ultimoClique3d.current = el ? agora : null;
     }
     // Clique sem arrasto no corte ou na elevação: o mesmo caminho da 3D (clickSelect3d, que usa selectionAfterClick).
@@ -2706,6 +2721,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           else if (regiaoId && useUi.getState().selection.length === 1 && useUi.getState().selection[0] === regiaoId) {
             editor.perimetro.edit(regiaoId);
           }
+          // Duplo clique no quadro de distribuição selecionado abre a janela "Montar quadro" (como na vista 3D).
+          else if (st2.view === 'plan' && useUi.getState().selection.length === 1 && abrirMontagemSeForQuadro(editor.project, useUi.getState().selection[0]!)) { /* aberta */ }
           // Duplo clique na linha de um corte/elevação selecionado acrescenta um vértice na projeção do clique.
           else if (st2.view === 'plan' && st2.planKind !== 'area') {
             const line = sectionMarkLineAt(editor.project, useUi.getState().selection, mundo, 1 / vv.zoom);

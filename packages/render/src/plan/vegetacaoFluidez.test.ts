@@ -48,7 +48,9 @@ describe('fluidez da vegetação em planta, seleção, corte, 3D e render', () =
     for (let i = 0; i < 20; i++) vegetacaoSelectionOps(p, 'lv_0', [], 'e1', LIGHT);
     const sel = vegetacaoSelectionOps(p, 'lv_0', ['e1'], null, LIGHT);
     expect(sel.length).toBe(todas.length);
-    expect(sel[0]!.pts).toBe(primeiro.pts);
+    // o contorno de seleção é montado uma vez por planta: passar de novo devolve os mesmos objetos, todos
+    const outraVez = vegetacaoSelectionOps(p, 'lv_0', ['e1'], null, LIGHT);
+    expect(outraVez.every((o, i) => o.pts === sel[i]!.pts)).toBe(true);
     expect(estatisticasVegetacao().geracoesEspalhamento).toBe(0);
 
     // Inserir uma planta: o símbolo novo é montado, os antigos continuam os mesmos objetos.
@@ -65,8 +67,10 @@ describe('fluidez da vegetação em planta, seleção, corte, 3D e render', () =
     s.exec({ type: 'updatePlanta', id: 'px', patch: { altura: 3, giro: 0.4 } });
     const ops3 = vegetacaoOps(s.project, 'lv_0', undefined, LIGHT, false, paint, 100);
     expect(estatisticasVegetacao().geracoesEspalhamento).toBe(0);
-    expect(ops3.strokes[0]!.pts).toBe(primeiro.pts);
-    expect(ops3.strokes.length).toBe(ops2.strokes.length);
+    expect(ops3.cena.length).toBe(ops2.cena.length);
+    // com a ocultação, mover uma copa muda o recorte das vizinhas; todo o resto é o mesmo objeto de antes
+    const antes = new Set(ops2.strokes.map((o) => o.pts));
+    expect(ops3.strokes.filter((o) => antes.has(o.pts)).length).toBeGreaterThan(ops3.strokes.length * 0.99);
 
     // Editar a regra do espalhamento recalcula só esse espalhamento.
     zerarEstatisticasVegetacao();

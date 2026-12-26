@@ -3,6 +3,7 @@ import { ProjectStore, buildTemplate, makeLevel } from '@hestia/model';
 import { exportIfc } from './ifcExport.ts';
 import { importIfc } from '../ifcImport/index.ts';
 import type { IfcGeometry } from './ifcTypes.ts';
+import { SISTEMA_DE_ORIGEM } from './ifcStep.ts';
 
 /*
  * Plantas de disciplina no IFC (decisão 0060 §8.4, etapa 2.4): `PlanViewsJSON` no Hestia_Project. Ida e volta preserva
@@ -71,7 +72,13 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // Re-medido no esquema 37 (ficha M00): só o dígito da versão muda; o tamanho não muda.
     // Re-medido na junção das melhorias de IFC com o MEP 0.2.9.
     // Re-medido na plataforma de plugins: só o MaterialsJSON ganha `fisico` (propriedades físicas) em cada material; nada mais muda.
-    expect([texto.length, fnv(texto)]).toEqual([171926, 'ffe28be9']);
+    // Re-medido com a extensão nativa pela tabela única (`Hestia_Project` com todos os campos do projeto).
+    // Re-medido: o tipo de laje de cobertura do projeto padrão passa a declarar a função (`"funcao":"cobertura"`, +21 bytes).
+    // O `OriginatingSystem` leva a versão do app: fora da impressão, para ela não mudar a cada versão.
+    const semVersao = texto.replace(`'${SISTEMA_DE_ORIGEM}'`, "'Hestia'");
+    // Re-medido ao encurtar a nota de 16 tipos com forma do catálogo: 307 caracteres a menos, só nesses textos.
+    // Re-medido na junção das classes: o tipo de laje de cobertura declara a função (+21 bytes; sem o trecho dá o valor anterior).
+    expect([semVersao.length, fnv(semVersao)]).toEqual([217178, '4700d337']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

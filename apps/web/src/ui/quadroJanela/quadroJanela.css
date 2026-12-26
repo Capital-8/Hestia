@@ -1,0 +1,177 @@
+/* Janela "Montar quadro". Cores dos condutores vêm do desenho; aqui só a moldura, as colunas e as peças. */
+
+.dialog.kit-janela.t-XG.qmj-montar:not(.livre) { width: 98vw; height: 95vh; max-height: 100%; max-width: 100%; }
+.qmj-montar .kit-jbody { display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow: hidden; }
+.qmj-barra { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.qmj-barra-aviso { flex: 1; min-width: 160px; }
+.qmj-barra-aviso .kit-aviso { margin: 0; padding: 3px 8px; }
+.qmj-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr) 300px; gap: 8px; }
+.qmj-coluna { min-height: 0; overflow: auto; padding-right: 4px; }
+.qmj-coluna h3, .qmj-bloco h3 { margin: 10px 0 6px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-soft); }
+.qmj-coluna > h3:first-child, .qmj-bloco:first-child h3 { margin-top: 0; }
+.qmj-centro { min-height: 0; min-width: 0; display: flex; gap: 8px; }
+.qmj-bloco { margin-bottom: 12px; }
+.qmj-direita { display: flex; flex-direction: column; overflow: hidden; }
+.qmj-rolagem { flex: 1; min-height: 0; overflow: auto; }
+.qmj-docs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 2px; border-top: 1px solid var(--line); background: var(--sheet); }
+
+/* 3D ao lado do desenho. */
+.qmj-3d { position: relative; flex: 0 0 46%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; background: #dfe3e8; }
+.qmj-centro.amplo-3d > .qmj-vista, .qmj-centro.amplo-3d > .qmj-documento { display: none; }
+.qmj-centro.amplo-3d > .qmj-3d { flex: 1; }
+.qmj-3d-barra { position: absolute; top: 6px; left: 6px; display: flex; gap: 4px; z-index: 1; }
+.qmj-3d-caixa { flex: 1; min-height: 0; position: relative; }
+.qmj-3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+/* Etiquetas, diagrama e material no lugar do desenho: folha clara em qualquer tema. */
+.qmj-documento { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r); }
+.qmj-documento h3 { font-size: 11.5px; font-weight: 600; text-transform: uppercase; color: var(--fg-soft); }
+.qmj-folha { overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r); }
+.qmj-img-etiquetas, .qmj-img-diagrama { display: block; max-width: 100%; }
+.qmj-img-etiquetas { width: 100%; }
+.qmj-img-diagrama.ampliado { max-width: none; width: 200%; }
+.qmj-tabela { border-collapse: collapse; font-size: 12px; }
+.qmj-tabela th, .qmj-tabela td { border: 1px solid var(--line); padding: 2px 10px; text-align: left; }
+.qmj-obra { margin: 0 0 12px; padding-left: 18px; font-size: 12px; }
+
+.qmj-passos, .qmj-cartoes, .qmj-conferencia ul, ul.qmj-fios { list-style: none; margin: 0; padding: 0; }
+.qmj-passo { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 6px; border: 1px solid transparent; border-radius: var(--r); background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.qmj-passo:hover { background: var(--panel); }
+.qmj-passo.on { background: var(--accent-soft); border-color: var(--accent); }
+.qmj-passo-n { display: inline-grid; place-items: center; flex: none; width: 19px; height: 19px; border: 1px solid var(--line-strong); border-radius: 50%; font-size: 11px; }
+.qmj-passo.feita .qmj-passo-n { background: #2f9e44; border-color: #2f9e44; color: #fff; }
+.qmj-passo-nome { flex: 1; }
+.qmj-passo-conta { font-size: 11px; color: var(--fg-soft); }
+
+.qmj-cartao { display: grid; gap: 1px; width: 100%; margin-bottom: 4px; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--sheet); color: var(--fg); font: inherit; text-align: left; cursor: grab; }
+.qmj-cartao:hover { border-color: var(--accent); }
+.qmj-cartao.colocado { opacity: 0.55; cursor: pointer; }
+.qmj-cartao-nome { font-weight: 600; font-size: 12px; }
+.qmj-cartao-meta, .qmj-cartao-selo { font-size: 11px; color: var(--fg-soft); }
+.qmj-pecas { display: flex; flex-wrap: wrap; gap: 4px; }
+.qmj-mais { margin-top: 6px; }
+.qmj-mais summary { cursor: pointer; font-size: 12px; color: var(--fg-soft); margin-bottom: 4px; }
+
+.qmj-conferencia li { margin-bottom: 3px; }
+.qmj-pendencia { width: 100%; padding: 4px 8px 4px 18px; position: relative; border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); color: var(--fg); font: inherit; font-size: 12px; text-align: left; cursor: pointer; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.qmj-pendencia::before { content: ''; position: absolute; left: 6px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+.qmj-pendencia.erro::before { background: var(--danger); }
+.qmj-pendencia:hover { border-color: var(--accent); }
+.qmj-pendencia.fazer::before { background: var(--line); }
+.qmj-pendencia.fazer.atual { border-color: var(--accent); }
+.qmj-pendencia.fazer.atual::before { background: var(--accent); }
+.qmj-grupo > summary { display: block; list-style: none; }
+/* Mesma seta das seções recolhíveis; o `details` já dá teclado e estado aberto/fechado ao leitor de tela. */
+.qmj-grupo > summary::-webkit-details-marker { display: none; }
+.qmj-grupo > summary::after { content: ''; float: right; margin-top: 3px; border: solid var(--fg-faint); border-width: 0 1.5px 1.5px 0; padding: 2.5px; transform: rotate(-45deg); transition: transform 0.12s; }
+.qmj-grupo[open] > summary::after { transform: rotate(45deg); }
+.qmj-grupo > ul { margin: 4px 0 0 10px; }
+.qmj-contagem, .qmj-vazio { margin: 0 0 6px; font-size: 11.5px; color: var(--fg-soft); }
+.qmj-tudo-certo { color: #2f9e44; font-weight: 600; }
+.qmj-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.qmj-destino { margin: 0 0 6px; font-size: 12px; }
+.qmj-dr { margin: 0 0 6px; border: 1px solid var(--line); border-radius: var(--r); padding: 4px 8px; max-height: 180px; overflow: auto; }
+.qmj-dr > * { display: flex; }
+.qmj-estado { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0; font-size: 12px; }
+.qmj-estado dt { color: var(--fg-soft); }
+.qmj-estado dd { margin: 0; }
+ul.qmj-fios li button { width: 100%; padding: 2px 6px; border: 0; border-radius: 2px; background: none; color: var(--fg); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; white-space: normal; }
+ul.qmj-fios li button:hover, ul.qmj-fios li button.on { background: var(--accent-soft); }
+
+/* Vista: o desenho tem fundo claro próprio para os fios manterem a cor em qualquer tema. */
+.qmj-vista { position: relative; flex: 1; min-width: 0; min-height: 0; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; background: #e9ebee; }
+.qmj-svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; user-select: none; touch-action: none; }
+.qmj-svg.com-fio { cursor: crosshair; }
+.qmj-zoom { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
+.qmj-svg text { fill: #1f2328; font-family: inherit; pointer-events: none; }
+.qmj-fundo { fill: #f7f8f9; stroke: #c9ced6; }
+.qmj-svg text.qmj-rotulo-faixa { font-size: 12px; font-weight: 600; fill: #444b55; }
+.qmj-svg .qmj-rotulos text { paint-order: stroke; stroke: #f7f8f9; stroke-width: 4px; }
+.qmj-svg text.qmj-sub { font-size: 10.5px; fill: #5c6470; }
+.qmj-svg text.qmj-meio, .qmj-svg text.qmj-saida-nome { text-anchor: middle; }
+.qmj-svg text.qmj-saida-nome { font-size: 11px; font-weight: 600; }
+.qmj-trilho { fill: #c3c8cf; stroke: #9aa1ab; }
+.qmj-vaga { fill: none; stroke: #9aa1ab; stroke-dasharray: 4 4; }
+.qmj-alvo { fill: rgba(37, 99, 235, 0.18); stroke: #2563eb; stroke-width: 2; pointer-events: none; }
+.qmj-modulo { cursor: pointer; }
+.qmj-modulo .qmj-corpo { fill: #fff; stroke: #6b7280; stroke-width: 1.2; }
+.qmj-modulo.qmj-tampa .qmj-corpo { fill: #dfe2e6; }
+.qmj-modulo.alerta .qmj-corpo { stroke: #c92a2a; stroke-width: 2; }
+.qmj-modulo.sel .qmj-corpo { stroke: #2563eb; stroke-width: 3; }
+.qmj-svg text.qmj-sigla, .qmj-svg text.qmj-corrente, .qmj-svg text.qmj-nome, .qmj-svg text.qmj-teste-t, .qmj-svg text.qmj-visor-t { text-anchor: middle; }
+.qmj-svg text.qmj-sigla { font-size: 12px; font-weight: 700; }
+.qmj-svg text.qmj-corrente { font-size: 12px; font-weight: 700; }
+.qmj-svg text.qmj-nome { font-size: 9px; fill: #4b5563; }
+.qmj-svg text.qmj-fase { font-size: 10px; font-weight: 700; fill: #2563eb; text-anchor: middle; }
+.qmj-svg text.qmj-numero { font-size: 19px; font-weight: 800; fill: #111827; text-anchor: middle; }
+.qmj-svg text.qmj-sensibilidade { font-size: 10px; font-weight: 700; text-anchor: middle; }
+.qmj-svg text.qmj-saida-numero { font-size: 15px; font-weight: 800; text-anchor: middle; }
+ul.qmj-fios li.qmj-fios-titulo { margin: 6px 0 2px; font-size: 11px; font-weight: 700; color: var(--fg-dim, var(--fg)); }
+.qmj-svg text.qmj-teste-t, .qmj-svg text.qmj-visor-t { font-size: 10px; font-weight: 700; }
+.qmj-alavanca, .qmj-botao, .qmj-fusivel, .qmj-passagem { fill: #374151; }
+.qmj-teste, .qmj-visor { fill: #fde68a; stroke: #92700b; }
+.qmj-janela-dps { fill: #40c057; stroke: #2b8a3e; }
+.qmj-tomada { fill: #eef0f3; stroke: #6b7280; }
+.qmj-furo { fill: #1f2328; }
+.qmj-bobina { fill: none; stroke: #374151; }
+.qmj-traco, .qmj-ponteiro { fill: none; stroke: #374151; stroke-width: 1.6; }
+.qmj-lente { fill: #40c057; stroke: #374151; }
+.qmj-lente-vermelho { fill: #e03131; }
+.qmj-lente-amarelo { fill: #f2c200; }
+.qmj-lente-azul { fill: #228be6; }
+.qmj-lente-branco { fill: #fff; }
+.qmj-led { fill: #40c057; }
+.qmj-led-1 { fill: #f2c200; }
+.qmj-led-2 { fill: #e03131; }
+.qmj-barra { fill: #c58b4a; stroke: #7c5a2e; }
+.qmj-barra-neutro { fill: #bfe3f8; stroke: #2b7bb0; }
+.qmj-barra-terra { fill: #c9ecc9; stroke: #2f7d3a; }
+.qmj-caixa-chegada { fill: #fff3bf; stroke: #b08900; stroke-dasharray: 6 4; }
+.qmj-caixa-saida { fill: #fff; stroke: #9aa1ab; stroke-dasharray: 5 4; }
+
+.qmj-fio path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.qmj-fio-halo { stroke: #fff; stroke-width: 5.4; }
+.qmj-fio-cor { stroke-width: 3; }
+.qmj-fio-faixa { stroke: #f2c200; stroke-width: 3; stroke-dasharray: 6 8; }
+.qmj-fio .qmj-fio-toque { stroke: transparent; stroke-width: 10; cursor: pointer; }
+.qmj-fios.apagados { opacity: 0.18; }
+.qmj-pentes.apagados { opacity: 0.45; }
+.qmj-pente line { fill: none; stroke-linecap: round; }
+.qmj-pente-barra { stroke-width: 5; }
+.qmj-pente-dente { stroke-width: 2.5; }
+.qmj-pente .qmj-fio-toque { stroke: transparent; stroke-width: 9; cursor: pointer; }
+.qmj-svg.com-fio .qmj-pente { pointer-events: none; }
+.qmj-svg text.qmj-etiqueta { font-size: 9.5px; font-weight: 700; text-anchor: middle; fill: #1f2328; pointer-events: auto; cursor: pointer; }
+.qmj-fios-acesos { pointer-events: none; }
+.qmj-anilha rect { fill: #fff; stroke: #1f2328; }
+.qmj-svg .qmj-anilha text { font-size: 10px; font-weight: 700; text-anchor: middle; }
+.qmj-legenda { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 420px); padding: 2px 8px; border: 1px solid #c9ced6; border-radius: 4px; background: rgba(255, 255, 255, 0.92); color: #1f2328; font-size: 11px; }
+.qmj-fio.aceso .qmj-fio-halo { stroke: #ffd43b; stroke-width: 9; }
+.qmj-fio.sel .qmj-fio-halo { stroke: #2563eb; }
+.qmj-fio-na-mao circle { stroke: #1f2328; pointer-events: none; }
+.qmj-fio-solto { fill: none; stroke-width: 3; stroke-dasharray: 7 5; pointer-events: none; }
+.qmj-svg.com-fio .qmj-fio { pointer-events: none; }
+
+.qmj-borne { cursor: crosshair; outline: none; }
+.qmj-borne-area { fill: transparent; }
+.qmj-borne.sem-uso .qmj-borne-ponto { stroke: #9aa1ab; stroke-dasharray: 2 2; }
+.qmj-svg .qmj-borne.sem-uso text.qmj-borne-nome { fill: #6b7280; font-style: italic; }
+.qmj-borne-ponto { fill: #fff; stroke-width: 2.4; }
+.qmj-borne:hover .qmj-borne-ponto, .qmj-borne:focus-visible .qmj-borne-ponto { fill: #ffd43b; }
+.qmj-svg text.qmj-borne-nome { font-size: 9px; font-weight: 600; text-anchor: middle; fill: #374151; paint-order: stroke; stroke: #fff; stroke-width: 2.5px; }
+.qmj-borne.estado-origem .qmj-borne-ponto { fill: #ffd43b; stroke: #1f2328 !important; }
+.qmj-borne.estado-ok .qmj-borne-area { fill: rgba(47, 158, 68, 0.28); stroke: #2f9e44; stroke-width: 1.5; }
+.qmj-borne.estado-ok .qmj-borne-ponto { fill: #8ce99a; }
+.qmj-borne.estado-aviso .qmj-borne-area { fill: rgba(232, 164, 0, 0.22); }
+.qmj-borne.estado-nao { opacity: 0.22; }
+
+@media (max-width: 1100px) {
+  .qmj-corpo { grid-template-columns: 200px minmax(0, 1fr) 240px; }
+}
+@media (max-width: 700px) {
+  .qmj-montar .kit-jbody { overflow: auto; }
+  .qmj-corpo { display: flex; flex-direction: column; }
+  .qmj-centro { height: 60vh; flex: none; }
+  .qmj-centro.com-3d { flex-direction: column; height: 90vh; }
+  .qmj-coluna { overflow: visible; }
+}

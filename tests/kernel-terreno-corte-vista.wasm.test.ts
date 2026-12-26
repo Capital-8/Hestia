@@ -13,7 +13,7 @@ import { ServicoTerreno } from '../packages/engine/src/kernelTerrenoServico.ts';
 import { LIGHT } from '../packages/render/src/plan/types.ts';
 import { buildSectionDrawList, type SectionInput } from '../packages/render/src/section/build.ts';
 import { sectionStyleOf } from '../packages/render/src/section/style.ts';
-import { pickTerrenoNoCorte, terrenosNaCaixaDoCorte, TRACO_PERFIL_EXISTENTE } from '../packages/render/src/section/terreno.ts';
+import { FAIXA_TERRENO_MM, pickTerrenoNoCorte, terrenosNaCaixaDoCorte, TRACO_PERFIL_EXISTENTE } from '../packages/render/src/section/terreno.ts';
 
 const caminho = caminhoDoWasm();
 const bytes = existsSync(caminho) ? readFileSync(caminho) : null;
@@ -46,20 +46,37 @@ const corte = { a: v(-1, 10), b: v(21, 10), depth: 12 };
 const elevacao = { a: v(-1, -2), b: v(21, -2), depth: 40 };
 
 describe('terreno no corte e na elevação (kernel real)', () => {
-  it('T2 em corte: um solo cortado com preenchimento e contorno de corte; sem perfil existente (sem região)', () => {
+  it('T2 em corte: solo só na faixa de 8 mm de papel sob a linha do terreno, que sai forte e aberta; sem perfil existente (sem região)', () => {
     if (!ger) return;
     comKernel();
     const p = projetoTerreno('T2');
     const r = desenho(p, corte);
     const cut = r.paint.site.cut;
-    const fechados = r.lista.strokes.filter((s) => s.closed && s.widthPx === cut.widthPx);
-    expect(fillsSemSimbolo(r)).toHaveLength(1);
-    expect(fillsSemSimbolo(r)[0]!.polygons[0]![0]!.length).toBeGreaterThanOrEqual(4);
-    expect(fechados.length).toBeGreaterThanOrEqual(1);
+    // A linha do terreno em cima é o único traço de corte: aberta, sem contorno de base nem das laterais do solo.
+    const linha = r.lista.strokes.filter((s) => s.widthPx === cut.widthPx);
+    expect(linha).toHaveLength(1);
+    expect(linha[0]!.closed).toBe(false);
+    expect(linha[0]!.dash).toBeUndefined();
+    expect(r.lista.strokes.some((s) => s.closed)).toBe(false);
     expect(tracejados(r)).toHaveLength(0);
     // O perfil do kernel: z de 10,25 a 12,25 ao longo de s.
-    const zs = fillsSemSimbolo(r)[0]!.polygons[0]![0]!.map((q) => q.y);
-    expect(Math.max(...zs)).toBeCloseTo(12.25, 6);
+    const topo = linha[0]!.pts;
+    expect(Math.min(...topo.map((q) => q.y))).toBeCloseTo(10.25, 6);
+    expect(Math.max(...topo.map((q) => q.y))).toBeCloseTo(12.25, 6);
+    // O preenchimento é a faixa: cada vértice está na linha do terreno ou exatamente 8 mm de papel abaixo dela, e a área é altura x vão.
+    expect(fillsSemSimbolo(r)).toHaveLength(1);
+    expect(fillsSemSimbolo(r)[0]!.hatch).toMatchObject({ kind: 'earth' });
+    expect(fillsSemSimbolo(r)[0]!.polygons).toHaveLength(1);
+    const anel = fillsSemSimbolo(r)[0]!.polygons[0]![0]!;
+    const altura = (FAIXA_TERRENO_MM * sectionStyleOf(p, 60).scale) / 1000;
+    const x0 = Math.min(...topo.map((q) => q.x));
+    const x1 = Math.max(...topo.map((q) => q.x));
+    const zNaLinha = (x: number): number => 10.25 + ((x - x0) / (x1 - x0)) * 2;
+    const desces = anel.map((q) => zNaLinha(q.x) - q.y);
+    for (const d of desces) expect(Math.min(Math.abs(d), Math.abs(d - altura))).toBeLessThan(1e-6);
+    expect(desces.some((d) => Math.abs(d - altura) < 1e-6)).toBe(true);
+    const area = Math.abs(anel.reduce((soma, q, i) => soma + q.x * anel[(i + 1) % anel.length]!.y - anel[(i + 1) % anel.length]!.x * q.y, 0)) / 2;
+    expect(area).toBeCloseTo(altura * (x1 - x0), 6);
   });
 
   it('T5 em corte: solo cortado com preenchimento e o perfil existente tracejado (só em T5, que tem plataforma)', () => {

@@ -369,3 +369,21 @@ export function exportarVetoresDeObjetos(
     ...(boxEdificacao ? { boxEdificacao } : {}),
   };
 }
+
+/**
+ * Três vértices por triângulo, na ordem dos índices: é como a cena inteira sai (a silhueta das redes lê as posições em
+ * sequência, sem olhar os índices).
+ */
+export function emTresVerticesPorTriangulo(v: VetoresParte): VetoresParte {
+  const n = v.triangleIndices.length;
+  const trianglePositions = new Float32Array(n * 3);
+  const triangleIndices = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = v.triangleIndices[i]! * 3;
+    trianglePositions[i * 3] = v.trianglePositions[s]!;
+    trianglePositions[i * 3 + 1] = v.trianglePositions[s + 1]!;
+    trianglePositions[i * 3 + 2] = v.trianglePositions[s + 2]!;
+    triangleIndices[i] = i;
+  }
+  return { ...v, trianglePositions, triangleIndices };
+}

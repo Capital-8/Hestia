@@ -222,6 +222,7 @@ export const PT_PROPS_CORE = {
   prc_fam_ceiling: 'Forro',
   prc_fam_roof: 'Telhado',
   prc_fam_stair: 'Escada',
+  prc_fam_ramp: 'Rampa',
   prc_fam_other: 'Outros',
 
   // Rótulo de seleção (cabeçalho da paleta)
@@ -488,6 +489,7 @@ export const EN_PROPS_CORE: Record<keyof typeof PT_PROPS_CORE, string> = {
   prc_fam_ceiling: 'Ceiling',
   prc_fam_roof: 'Roof',
   prc_fam_stair: 'Stair',
+  prc_fam_ramp: 'Ramp',
   prc_fam_other: 'Other',
 
   prc_val_yes: 'Yes',
@@ -750,6 +752,7 @@ export const ES_PROPS_CORE: Record<keyof typeof PT_PROPS_CORE, string> = {
   prc_fam_ceiling: 'Techo',
   prc_fam_roof: 'Tejado',
   prc_fam_stair: 'Escalera',
+  prc_fam_ramp: 'Rampa',
   prc_fam_other: 'Otros',
 
   prc_val_yes: 'Sí',
@@ -1012,6 +1015,7 @@ export const DE_PROPS_CORE: Record<keyof typeof PT_PROPS_CORE, string> = {
   prc_fam_ceiling: 'Deckenbekleidung',
   prc_fam_roof: 'Dach',
   prc_fam_stair: 'Treppe',
+  prc_fam_ramp: 'Rampe',
   prc_fam_other: 'Sonstige',
 
   prc_val_yes: 'Ja',
@@ -1274,6 +1278,7 @@ export const FR_PROPS_CORE: Record<keyof typeof PT_PROPS_CORE, string> = {
   prc_fam_ceiling: 'Plafond',
   prc_fam_roof: 'Toit',
   prc_fam_stair: 'Escalier',
+  prc_fam_ramp: 'Rampe',
   prc_fam_other: 'Autres',
 
   prc_val_yes: 'Oui',
@@ -1536,6 +1541,7 @@ export const IT_PROPS_CORE: Record<keyof typeof PT_PROPS_CORE, string> = {
   prc_fam_ceiling: 'Soffitto',
   prc_fam_roof: 'Tetto',
   prc_fam_stair: 'Scala',
+  prc_fam_ramp: 'Rampa',
   prc_fam_other: 'Altri',
 
   prc_val_yes: 'Sì',
@@ -1798,6 +1804,7 @@ export const PL_PROPS_CORE: Record<keyof typeof PT_PROPS_CORE, string> = {
   prc_fam_ceiling: 'Sufit',
   prc_fam_roof: 'Dach',
   prc_fam_stair: 'Schody',
+  prc_fam_ramp: 'Pochylnia',
   prc_fam_other: 'Inne',
 
   prc_val_yes: 'Tak',

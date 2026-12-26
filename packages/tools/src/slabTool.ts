@@ -96,7 +96,7 @@ export interface PreviaPaineisLaje {
 
 function assinaturaAnel(ring: readonly Vec2[] | undefined): string {
   if (!ring) return '';
-  return ring.map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).join(';');
+  return ring.map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).join(';'); // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
 }
 
 /**

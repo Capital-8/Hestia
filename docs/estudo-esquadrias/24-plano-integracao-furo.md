@@ -92,7 +92,7 @@ Hoje: `resolve.ts:452` (`insertReturns`) devolve só as ombreiras como retângul
 `juncoes.rs` é só planar e não conhece vão (doc 22 §4.1) [V]. Junção consome as faixas (`junctionLevel.ts:320-386`, `wallJunction.ts:84-110`, `b3.rs:457-465`) [V]. Com 4.2 passo 1 a junção passa a ver a camada inteira nos vãos com contorno, e o furo é aplicado depois. Riscos [I]: (a) volume removido vira `A x espessura local` quando o vão está junto de uma ponta esquadrejada; (b) retorno em canto precisa ser recortado contra a parede vizinha em 3D; (c) prioridade entre paredes em 3D. Os três estão listados no doc 22 §4.2 e não foram tratados aqui.
 
 ### 4.7 Peças da esquadria, corte e IFC
-- Batente, folha, vidro, alizar: `aberturas3d.ts:43,178` (`openingGeometry` + `buildOpeningModel`) assumem caixa retangular (frente 01, R1-R20). Fase 3 do plano (`PLANO-ESTADO.md`), fora desta entrega.
+- Batente, folha, vidro, alizar: `aberturas3d.ts:43,178` (`openingGeometry` + `buildOpeningModel`) assumem caixa retangular (frente 01, R1-R20). Fase 3 do plano (estudo interno, fora do repositório), fora desta entrega.
 - Corte: `section.ts:393` calcula o pé do vão em retângulo (`g.width`); `verticalCutProfile` (`openingShapeViews.ts:66`) já dá o perfil do contorno [V: existe].
 - Massa: nenhum ponto de entrada. `massa_*.rs` (plano de massa: pilha de seções, malha, planta, corte, quantitativo) não tem nenhuma ocorrência de abertura/vão (busca por `abertura|vao|vão|opening` sem resultado) e `camadas.rs` é a geometria planar de camada (`layerQuad`, `endPolyline`; cabeçalho linhas 1-9) sem vão [V]. O vão entra só por `a3c.rs` (`resolver_grupo`, linha 148; furos nas linhas 203 e 242) e `a3.rs:126` (`furos_de`).
 

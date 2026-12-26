@@ -234,6 +234,7 @@ const LAJE_PAV2: Command = {
   slab: makeSlab({
     id: 'L-P2-01',
     typeId: 'ls_mac15',
+    funcao: 'piso',
     levelId: PAV2,
     boundary: [
       { x: -0.121, y: -0.121 },

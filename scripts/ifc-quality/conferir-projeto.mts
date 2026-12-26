@@ -26,7 +26,7 @@ const p = migrateProject(JSON.parse(readFileSync(entrada, 'utf8')));
 const r = projectIfcComAvisos(p, new Date('2026-01-01T12:00:00Z'), 'pt');
 writeFileSync(saida, r.texto);
 
-const PREFIXOS = ['wall', 'curtain', 'door', 'window', 'space', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'pool', 'mass', 'lote', 'terreno', 'terrain', 'footing', 'column', 'beam', 'brise', 'component', 'generic', 'caixa', 'movel', 'furniture', 'grid', 'regiao', 'terrainregion', 'luminaire', 'fixture', 'hestiarel', 'sanitary', 'equipment'];
+const PREFIXOS = ['wall', 'curtain', 'door', 'window', 'space', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'pool', 'mass', 'lote', 'terreno', 'terrain', 'footing', 'pile', 'column', 'beam', 'brise', 'component', 'generic', 'caixa', 'movel', 'furniture', 'grid', 'regiao', 'terrainregion', 'luminaire', 'fixture', 'hestiarel', 'sanitary', 'equipment'];
 const alturas = new Map(ifcGeometryOf(p).walls.map((w) => [w.wallId, w.height] as const));
 const elementos = Object.values(p.elements);
 const manifesto = elementos.map((e) => {
@@ -44,7 +44,7 @@ const manifesto = elementos.map((e) => {
 });
 const arquivo = `${saida}.manifesto.json`;
 writeFileSync(arquivo, JSON.stringify({ elementos: manifesto, avisos: r.avisos }));
-const venv = join(homedir(), '.cache', 'hestia', 'bsi-venv', 'bin', 'python');
+const venv = join(homedir(), '.cache', 'hestia', 'bsi-venv-oficial', 'bin', 'python');
 const python = process.env.HESTIA_IFC_PYTHON ?? (existsSync(venv) ? venv : 'python3');
 const c = spawnSync(python, [fileURLToPath(new URL('./conferir-projeto.py', import.meta.url)), saida, arquivo], { stdio: 'inherit' });
 process.exit(c.status ?? 1);

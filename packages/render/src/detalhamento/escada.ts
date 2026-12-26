@@ -1,6 +1,7 @@
 import {
   barrasDoElemento,
   chavePosicaoBarra,
+  elementoDoDetalhe,
   gerarArmaduraEstrutural,
   lancesDaEscada,
   vizinhosDaEscada,
@@ -9,10 +10,12 @@ import {
   escadaEmLequeOuCurva,
   posicoesComBarrasDoElemento,
   posicoesDoElemento,
+  negativaRepetidaNaLaje,
   stairBaseZ,
   stairTopZ,
   type ArmaduraBarra,
   type Project,
+  unitsOf,
 } from '@hestia/model';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { desenharCorteEscada } from './escadaCorte.ts';
@@ -40,7 +43,8 @@ function tabelasDaEscada(
 ): DesenhoDetalhe[] {
   const l = lang ?? project.lang ?? 'pt';
   const pf = perfil ?? 'mono';
-  const tabela = desenhosDasTabelas(project, stairId, marca, l, pf, perdaPct, volume > 0 ? volume : undefined, true, undefined, undefined, escalaGanchos);
+  const negativas = new Set(barrasDoElemento(project, stairId).filter((b) => b.negativaApoio).map((b) => chavePosicaoBarra(b)));
+  const tabela = desenhosDasTabelas(project, stairId, marca, l, pf, perdaPct, volume > 0 ? volume : undefined, true, negativas, undefined, escalaGanchos);
   if (tabela.length >= 2) return tabela;
   const posicoes = posicoesDoElemento(project, stairId);
   if (posicoes.length === 0) return tabela;
@@ -52,7 +56,9 @@ function tabelasDaEscada(
     posicoes,
     volumeM3: volume > 0 ? volume : null,
     areaFormaM2: null,
+    unidades: unitsOf(project, l),
     barras,
+    negativas,
   };
   const out: DesenhoDetalhe[] = [desenharTabelaFerros(d, l, pf), desenharTabelaPesos(d, l, pf, perdaPct)];
   return out;
@@ -63,6 +69,10 @@ function tabelasDaEscada(
  * posições N, formas desdobradas e tabelas de ferros e pesos. Função pura com cache por elemento/opções.
  */
 export function detalharEscada(project: Project, escadaId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
+  // A rampa reta é detalhada como a escada sem degraus; as demais rampas só têm a mensagem.
+  const visto = elementoDoDetalhe(project, escadaId);
+  if (!visto.element && project.elements[escadaId]) return { elementoId: escadaId, marca: marcasDeExibicao(project).get(escadaId) ?? escadaId, desenhos: [], avisos: ['rampa-nao-reta'] };
+  project = visto.project;
   const stair = project.elements[escadaId];
   if (!stair || !isStair(stair)) return { elementoId: escadaId, marca: escadaId, desenhos: [], avisos: ['nao-e-escada'] };
   // Leque e caracol: só a mensagem, sem armadura nem folha.
@@ -79,6 +89,10 @@ export function detalharEscada(project: Project, escadaId: string, opcoes: Opcoe
     const z1 = stairTopZ(project, stair);
     const lances = lancesDaEscada(stair, tipo, z0, z1);
     const planta = desenharPlantaEscada(project, stair, marca, opcoes, lances, vizinhos);
+    // A armadura superior opcional tem planta própria, só quando ligada e com onde se apoiar.
+    const comNegativa = barrasDoElemento(project, escadaId).some((b) => b.negativaApoio);
+    const negativa = comNegativa ? [desenharPlantaEscada(project, stair, marca, opcoes, lances, vizinhos, true)] : [];
+    const avisos = negativaRepetidaNaLaje(project, escadaId).length ? ['negativa-escada-repetida'] : [];
     const cortes = lances.map((l) => desenharCorteEscada(project, stair, tipo, marca, opcoes, l, lances, vizinhos));
     const volume = volumeConcretoEscada(stair, tipo, z0, z1);
     const resto: DesenhoDetalhe[] = [];
@@ -90,8 +104,10 @@ export function detalharEscada(project: Project, escadaId: string, opcoes: Opcoe
     const variaveis = posicoesComBarrasDoElemento(project, escadaId).filter((x) => x.posicao.variaveis);
     resto.push(...variaveis.map((x) => tabelaDeComprimentos(x.posicao, opcoes.lang ?? project.lang ?? 'pt', opcoes.perfil ?? 'mono')));
     resto.push(...tabelasDaEscada(project, escadaId, marca, opcoes.lang, opcoes.perfil, opcoes.perdaPct, volume, opcoes.escalaGanchos));
-    const linhas = [[blocoDe(planta), ...cortes.map(blocoDe)], ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
+    // Planta e cortes apoiados na mesma linha, com os títulos alinhados.
+    const vistas = [planta, ...negativa, ...cortes].map((d) => ({ ...blocoDe(d), ref: 0 }));
+    const linhas = [vistas, ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
-    return { elementoId: escadaId, marca, desenhos, composicao, avisos: [] };
+    return { elementoId: escadaId, marca, desenhos, composicao, avisos };
   });
 }

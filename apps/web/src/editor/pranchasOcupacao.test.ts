@@ -98,8 +98,39 @@ describe('pranchas 031: ocupação e junção de blocos', () => {
     // relação a espalhar cada vista solta (65,6% em 23 folhas).
     expect(media).toBeGreaterThan(0.58);
     expect(mediaAutomaticas).toBeGreaterThan(0.56);
-    // 25 desde que as tabelas de ferros e pesos de cada elemento passaram para a coluna à direita da folha.
-    expect(automaticas.length).toBeLessThanOrEqual(25);
+    // Lista exata das folhas automáticas. Eram 25; o conteúdo novo que mudou a conta:
+    // lajes do pavimento superior e da cobertura: a armação negativa passou a ter uma planta por direção (X e Y), e três
+    // plantas na ordem positiva, X, Y não cabem duas a duas numa A1 na mesma escala (+1 folha em cada);
+    // escada: o detalhamento da armação dela passou a existir (+1 folha); os pilares superiores juntaram-se (-1 folha).
+    expect(folhas.filter((x) => x.number.startsWith('E-2')).map((x) => `${x.number} ${x.name}`)).toEqual([
+      'E-201 Fundação',
+      'E-202 Fundação',
+      'E-203 Pilares – Térreo',
+      'E-204 Pilares – Térreo',
+      'E-205 Pilares – Térreo',
+      'E-206 Pilares – Pavimento superior',
+      'E-207 Vigas – Térreo',
+      'E-208 Vigas – Térreo',
+      'E-209 Vigas – Térreo',
+      'E-210 Vigas – Pavimento superior',
+      'E-211 Vigas – Pavimento superior',
+      'E-212 Vigas – Pavimento superior',
+      'E-213 Vigas – Pavimento superior',
+      'E-214 Vigas – Cobertura',
+      'E-215 Vigas – Cobertura',
+      'E-216 Vigas – Cobertura',
+      'E-217 Vigas – Cobertura',
+      'E-218 Vigas – Cobertura do estar',
+      'E-219 Lajes – Térreo',
+      'E-220 Lajes – Pavimento superior',
+      'E-221 Lajes – Pavimento superior',
+      'E-222 Lajes – Pavimento superior',
+      'E-223 Lajes – Cobertura',
+      'E-224 Lajes – Cobertura',
+      'E-225 Lajes – Cobertura',
+      'E-226 Lajes – Cobertura do estar',
+      'E-227 Escadas – Térreo',
+    ]);
 
     for (const s of folhas.filter((x) => x.number.startsWith('E-'))) conferirFolha(p, s);
   });

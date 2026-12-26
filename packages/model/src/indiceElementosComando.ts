@@ -1,9 +1,11 @@
 import { isDraft, original } from 'immer';
+import type { Command } from './commands.ts';
 import type { Element, Id, Project } from './types.ts';
 
 /**
  * Índice preguiçoso de relações entre elementos, construído a partir do snapshot
- * imutável (`original(p.elements)` quando dentro de um draft do Immer).
+ * imutável (`original(p.elements)` quando dentro de um draft do Immer) até um comando mudar as relações
+ * (`marcarRelacoesMudaram`): os comandos seguintes do mesmo rascunho leem o estado vivo.
  *
  * Evita varrer todos os elementos através de Proxies do Immer durante comandos
  * de edição (`transform`, `updateElements`, `deleteElements`, `setWallEnds`, etc.).
@@ -26,6 +28,33 @@ export interface IndiceElementos {
 }
 
 const cacheIndices = new WeakMap<object, IndiceElementos>();
+/** Rascunhos (ou objetos) cujas relações já mudaram: daí em diante vale o estado vivo, não o de antes do comando. */
+const mudados = new WeakSet<object>();
+
+/** Campos de um patch que mudam quem se relaciona com quem. */
+const CAMPOS_DE_RELACAO = ['kind', 'levelId', 'hostId', 'hospedeiro', 'hospedeiroId', 'curtain', 'terrenoId', 'columnId'];
+
+/** O comando mantém o índice válido (só move ou troca valores)? Num lote, cada filho responde por si. */
+export function preservaRelacoes(c: Command): boolean {
+  switch (c.type) {
+    case 'batch':
+    case 'setWallEnds':
+      return true;
+    case 'transform':
+      return !c.copy;
+    case 'updateElements':
+    case 'updateComponent':
+      return !CAMPOS_DE_RELACAO.some((k) => k in c.patch);
+    default:
+      return false;
+  }
+}
+
+/** Depois de um comando que cria, apaga ou religa elementos: o próximo índice é montado do estado vivo. */
+export function marcarRelacoesMudaram(p: Project): void {
+  mudados.add(p.elements);
+  cacheIndices.delete(p.elements);
+}
 
 function adicionar(mapa: Map<Id, Id[]>, chave: Id, valor: Id): void {
   let lista = mapa.get(chave);
@@ -36,19 +65,28 @@ function adicionar(mapa: Map<Id, Id[]>, chave: Id, valor: Id): void {
   lista.push(valor);
 }
 
-/** Devolve o mapa de elementos imutável (antes das mutações do draft atual, se houver). */
+/** Rascunhos que já receberam um comando: os valores de antes do comando atual não são mais os originais. */
+const usados = new WeakSet<object>();
+
+export function marcarRascunhoUsado(p: Project): void {
+  usados.add(p.elements);
+}
+
+function originalDe(els: Project['elements']): Project['elements'] {
+  if (!isDraft(els)) return els;
+  return original(els) ?? els;
+}
+
+/** Elementos como estavam antes do comando atual: o original do rascunho só enquanto nenhum comando anterior o alterou. */
 export function lerOriginalElements(p: Project): Project['elements'] {
   const els = p.elements;
-  if (isDraft(els)) {
-    const orig = original(els);
-    if (orig) return orig;
-  }
-  return els;
+  return mudados.has(els) || usados.has(els) ? els : originalDe(els);
 }
 
 /** Devolve o índice de relações para `p.elements` sem criar proxies de leitura no Immer. */
 export function obterIndiceElementos(p: Project): IndiceElementos {
-  const orig = lerOriginalElements(p);
+  // As relações só mudam com `marcarRelacoesMudaram`: até lá o original vale, mesmo com outros valores já alterados.
+  const orig = mudados.has(p.elements) ? p.elements : originalDe(p.elements);
   const hit = cacheIndices.get(orig);
   if (hit) return hit;
 

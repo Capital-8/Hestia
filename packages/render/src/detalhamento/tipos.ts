@@ -79,6 +79,8 @@ export interface OpcoesDetalhe {
   escalaForma?: number;
   /** Escala do detalhe de ganchos (ausente = 5). */
   escalaGanchos?: number;
+  /** Cortes locais na folha de lajes (ausente = a configuração do projeto; desligado). */
+  cortesDeLaje?: boolean;
   /** Escala das plantas (ausente = escala atual do gerador). */
   escalaPlanta?: number;
   /** Marcas de elementos iguais ao detalhado (P3=P4=P5): entram no título. */
@@ -87,4 +89,6 @@ export interface OpcoesDetalhe {
   perdaPct?: number;
   /** Cores efetivas das penas do projeto, quando já conhecidas na geração (legenda usa a cor real). */
   coresTraco?: Readonly<Partial<Record<PapelTraco, string>>>;
+  /** Seleciona as lajes pelo nível efetivo (cota do topo, com `heightOffset`) em vez do `levelId` cru. */
+  nivelEfetivo?: boolean;
 }

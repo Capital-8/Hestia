@@ -23,6 +23,7 @@ const TIPO_CHAVE: Record<TipoDetalhamento, keyof Dict> = {
   estaca: 'det031_tipo_estaca',
   laje: 'det031_tipo_laje',
   escada: 'det031_tipo_escada',
+  rampa: 'det031_tipo_rampa',
 };
 
 const ICONE: Record<TipoDetalhamento, string> = {
@@ -33,6 +34,7 @@ const ICONE: Record<TipoDetalhamento, string> = {
   estaca: 'footing',
   laje: 'slab',
   escada: 'detail',
+  rampa: 'detail',
 };
 
 const GRUPO_CHAVE: Record<CategoriaDetalhamento, keyof Dict> = {
@@ -41,9 +43,10 @@ const GRUPO_CHAVE: Record<CategoriaDetalhamento, keyof Dict> = {
   viga: 'det031_grupo_viga',
   laje: 'det031_grupo_laje',
   escada: 'det031_grupo_escada',
+  rampa: 'det031_grupo_rampa',
 };
 
-const ICONE_GRUPO: Record<CategoriaDetalhamento, string> = { fundacao: 'footing', pilar: 'column', viga: 'beam', laje: 'slab', escada: 'detail' };
+const ICONE_GRUPO: Record<CategoriaDetalhamento, string> = { fundacao: 'footing', pilar: 'column', viga: 'beam', laje: 'slab', escada: 'detail', rampa: 'detail' };
 
 const RESUMO_CHAVE = { ferros: 'det031_resumo_ferros', pesos: 'det031_resumo_pesos', pilares: 'det031_resumo_pilares' } as const satisfies Record<string, keyof Dict>;
 

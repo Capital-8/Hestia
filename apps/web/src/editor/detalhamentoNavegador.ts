@@ -10,6 +10,7 @@ import {
   type Stair,
   type Id,
   type Project,
+  projetoComRampas,
 } from '@hestia/model';
 import { compararMarcas, gruposDePecasIguais, pilhaDoPilar, textoDetalhamento, type Lang } from '@hestia/render';
 import {
@@ -20,11 +21,11 @@ import {
   type TipoDetalhamento,
 } from './detalhamentoEstrutural.ts';
 
-export type CategoriaDetalhamento = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'escada';
-export const CATEGORIAS_DETALHAMENTO: readonly CategoriaDetalhamento[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada'];
+export type CategoriaDetalhamento = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'escada' | 'rampa';
+export const CATEGORIAS_DETALHAMENTO: readonly CategoriaDetalhamento[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada', 'rampa'];
 
 export const categoriaDoTipo = (tipo: TipoDetalhamento): CategoriaDetalhamento =>
-  tipo === 'pilar' || tipo === 'viga' || tipo === 'laje' || tipo === 'escada' ? tipo : 'fundacao';
+  tipo === 'pilar' || tipo === 'viga' || tipo === 'laje' || tipo === 'escada' || tipo === 'rampa' ? tipo : 'fundacao';
 
 export interface LinhaDetalhamento {
   /** Peça que representa o grupo (a primeira na ordem natural das marcas). */
@@ -102,10 +103,11 @@ let ultima: Estrutura | null = null;
 function linhasDoProjeto(project: Project, lang: Lang): LinhaBase[] {
   if (ultima?.project === project && ultima.lang === lang) return ultima.linhas;
   const linhas: LinhaBase[] = [];
+  const visto = projetoComRampas(project);
   for (const g of gruposDePecasIguais(project).lista) {
-    const e = project.elements[g.ids[0]!];
+    const e = visto.elements[g.ids[0]!];
     if (!e || !ehElementoDetalhavel(e)) continue;
-    const tipo = tipoDetalhavelDoElemento(project, e);
+    const tipo = tipoDetalhavelDoElemento(visto, e);
     if (!tipo) continue;
     const lance = lanceDoPilar(project, e);
     const rotulo = lance === undefined ? rotuloDasMarcas(g.marcas) : `${rotuloDasMarcas(g.marcas)} – ${textoDetalhamento(lang, 'lanceTitulo')} ${lance}`;

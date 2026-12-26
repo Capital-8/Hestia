@@ -8,7 +8,7 @@
 import { ActionError, type JsonValue, type ParamSchema } from '@hestia/action-api';
 import { riserCountFor, treadFor, treadRuleOf } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
-import { isLot, isTerrain, localizacaoDe, makeLot, type Command, type Project } from '@hestia/model';
+import { isLot, isTerrain, localizacaoDe, makeLot, type Command, type Project, formatQuantity, unitsOf } from '@hestia/model';
 import { gerarPlantas, type Solucao } from './gerar.ts';
 import { medidasPossiveis } from './gerarEntrada.ts';
 import { r4, type Programa } from './tipos.ts';
@@ -208,7 +208,8 @@ export const RECUO_FRENTE = 5;
 export const RECUO_LATERAL = 1.5;
 export const RECUO_FUNDOS = 2;
 
-const m = (v: number): string => v.toFixed(2).replace('.', ',');
+/** Comprimento na unidade do projeto, para as premissas e a recusa. */
+const medida = (p: Project) => (v: number, withUnit = true): string => formatQuantity(unitsOf(p), 'length', v, { decimals: 2, withUnit });
 
 /** Envelopes a tentar, do pedido às concessões de recuo. */
 function envelopes(p: Project, params: Params, levelId: string): Envelope[] {
@@ -307,6 +308,7 @@ export function escolherSolucao(
     for (const env of lista) {
       const programa: Programa = {
         ...concessao.programa,
+        unidades: unitsOf(p),
         larguraMax: env.largura,
         profundidadeMax: env.profundidade,
         ...(env.larguraFixa ? { larguraFixa: true } : {}),
@@ -330,7 +332,7 @@ export function escolherSolucao(
       if (!garagemPadrao || programa.garagem === 0 || !(reprovada(solucao) || semVaga(solucao))) return comGaragemReprovada && reprovada(solucao) ? comGaragemReprovada : escolha;
       comGaragemReprovada ??= escolha;
       const semGaragem = gerarPlantas({ ...programa, garagem: 0 });
-      const aprovada = semGaragem.find((s) => !reprovada(s));
+      const aprovada = semGaragem.find((s) => !reprovada(s) && s.violacao <= solucao.violacao);
       if (!aprovada) return comGaragemReprovada;
       const vaga = env.recuos.frente >= VAGA_DESCOBERTA ? 'vaga descoberta no recuo da frente' : 'sem vaga no terreno';
       const x = Math.min(...aprovada.planta.pavimentos.flatMap((pav) => pav.comodos.flatMap((c) => c.rets.map((r) => r.x0))));
@@ -347,14 +349,15 @@ export function escolherSolucao(
   }
   if (comGaragemReprovada) return comGaragemReprovada;
 
+  const m = medida(p);
   const livre = medidasPossiveis({ ...base, larguraMax: 60, profundidadeMax: 60, comprimentoEscada: opcoes.comprimentoEscada });
   const env = lista[lista.length - 1]!;
   const minimo = livre.length
-    ? `; este programa precisa de pelo menos ${m(Math.min(...livre.map((s) => s.largura)))} m de largura construível e de pelo menos ${m(Math.min(...livre.map((s) => s.profundidade)))} m de profundidade`
+    ? `; este programa precisa de pelo menos ${m(Math.min(...livre.map((s) => s.largura)))} de largura construível e de pelo menos ${m(Math.min(...livre.map((s) => s.profundidade)))} de profundidade`
     : '';
   throw new ActionError(
     'invalid_params',
-    `nenhuma planta coube em ${m(env.largura)} × ${m(env.profundidade)} m${minimo}. ` +
+    `nenhuma planta coube em ${m(env.largura, false)} × ${m(env.profundidade)}${minimo}. ` +
       'Aumente "largura"/"profundidade" ou o lote, reduza recuos ou o programa.',
   );
 }
@@ -370,6 +373,7 @@ export function implantar(
   levelId: string,
   newId: (prefixo: string) => string,
 ): { commands: Command[]; premissas: string[] } {
+  const m = medida(p);
   const commands: Command[] = [];
   const premissas: string[] = [];
   const norte = numero(params, 'norte');
@@ -387,7 +391,7 @@ export function implantar(
       largura: r4(Math.max(...rets.map((r) => r.x1)) + desloca.x + recuos.lateralDireita - x0),
       profundidade: r4(Math.max(...rets.map((r) => r.y1)) + desloca.y + recuos.fundos - y0),
     };
-    premissas.push(`lote suposto de ${m(lote.largura)} × ${m(lote.profundidade)} m (frente ${m(recuos.frente)}, laterais ${m(recuos.lateralEsquerda)}, fundos ${m(recuos.fundos)} m de recuo): informe o terreno real`);
+    premissas.push(`lote suposto de ${m(lote.largura, false)} × ${m(lote.profundidade)} (frente ${m(recuos.frente, false)}, laterais ${m(recuos.lateralEsquerda, false)}, fundos ${m(recuos.fundos)} de recuo): informe o terreno real`);
   }
   premissas.push(norte === undefined ? 'rua na frente da casa e norte para os fundos (informe "norte" para mudar)' : 'rua na frente da casa');
   const { x0, y0 } = lote;

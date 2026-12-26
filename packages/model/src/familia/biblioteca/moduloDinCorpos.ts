@@ -57,7 +57,7 @@ const lateral = (pontos: readonly [number, number][]): { tipo: 'poligono'; ponto
 
 const numeroCurto = (n: number): string => {
   const r = Math.round(n * 1000) / 1000;
-  return Number.isInteger(r) ? String(r) : String(r).replace('.', ',');
+  return Number.isInteger(r) ? String(r) : String(r).replace('.', ','); // units-ok: marcação de corrente em ampères gravada na peça; a geometria da família não depende do projeto
 };
 
 const textoCorrente = (a: number): string => `${numeroCurto(a)} A`;
@@ -272,7 +272,7 @@ function zonaAlavancaEfetiva(
   return fracao * H;
 }
 
-function disjuntor(c: Ctx, opts: OpcoesModulosDin): void {
+function disjuntor(c: Ctx, opts: OpcoesModulosDin, medida: MedidaBorne = BORNE_PADRAO): void {
   const { W, H, D } = c;
   const polos = Math.max(1, Math.round(c.d.polos));
   const material = MATERIAL_MODULO_DIN.disjuntorCorpo;
@@ -289,7 +289,7 @@ function disjuntor(c: Ctx, opts: OpcoesModulosDin): void {
   if (polos > 1) {
     caixa(c, 'barraAcoplamento', 'Barra de acoplamento das alavancas', matLever, 3, W - 3, -2.8, -0.6, zLever - 7, zLever - 2);
   }
-  bornes(c, polos, 15, H - 7, 7);
+  bornes(c, polos, 15, H - 7, 7, medida);
   garra(c);
 }
 
@@ -351,18 +351,18 @@ function dps(c: Ctx, opts: OpcoesModulosDin): void {
   garra(c);
 }
 
-function geral(c: Ctx, opts: OpcoesModulosDin, seccionador = false): void {
+function seccionador(c: Ctx, opts: OpcoesModulosDin): void {
   const { W, H, D } = c;
   const polos = Math.max(1, Math.round(c.d.polos));
-  const material = seccionador ? MATERIAL_MODULO_DIN.disjuntorCorpo : MATERIAL_MODULO_DIN.geralCorpo;
-  principal(c, material, seccionador ? 'seccionador' : c.d.tipo, pontosComDegrau(H, D, 18, 0, 18));
+  const material = MATERIAL_MODULO_DIN.disjuntorCorpo;
+  principal(c, material, 'seccionador', pontosComDegrau(H, D, 18, 0, 18));
   const cx = W / 2;
   const bw = Math.max(8, W - 6);
   const bh = Math.max(24, H - 42);
   const ch = Math.min(3, bw / 4, bh / 4);
   poligonoFrontal(
-    c, 'frente', seccionador ? 'Frente cinza do seccionador' : 'Frente cinza da caixa moldada',
-    seccionador ? MATERIAL_MODULO_DIN.drCorpo : MATERIAL_MODULO_DIN.disjuntorCorpo,
+    c, 'frente', 'Frente cinza do seccionador',
+    MATERIAL_MODULO_DIN.drCorpo,
     cx, H / 2, -1.6, 0.4,
     [
       [-bw / 2 + ch, -bh / 2], [bw / 2 - ch, -bh / 2], [bw / 2, -bh / 2 + ch], [bw / 2, bh / 2 - ch],
@@ -459,12 +459,13 @@ export function corposDosModulosDin(disposicao: readonly DisposicaoModuloQuadro[
       case 'DPS':
         dps(c, opcoes);
         break;
+      // O geral é um disjuntor de trilho como os outros, só com bornes maiores para o cabo de entrada.
       case 'GERAL':
-        geral(c, opcoes);
+        disjuntor(c, opcoes, BORNE_GERAL);
         break;
       case 'SECCIONADOR':
       case 'SECCIONADORA':
-        geral(c, opcoes, true);
+        seccionador(c, opcoes);
         break;
       case 'RESERVA':
       case 'BLOCO_CEGO':

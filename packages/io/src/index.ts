@@ -22,11 +22,23 @@ export * from './ifc/ifcTypes.ts';
 export {
   importIfc,
   parseStep,
+  aplicarFamiliaAosGenericos,
+  aplicarFamiliasAosGenericos,
+  chaveReconhecimento,
+  reconhecer,
+  type AlvoFamiliaGenericos,
+  type ConfiancaReconhecimento,
+  type EscolhaReconhecimento,
+  type EscolhasReconhecimento,
+  type GrupoReconhecimento,
   type IfcImportProgress,
   type IfcImportStage,
   type IfcProgressFn,
+  type ImportOptions,
   type ImportReport,
   type ImportResult,
+  type MedidasReconhecimento,
+  type ResultadoReconhecimento,
 } from './ifcImport/index.ts';
 export * from './dxfNotes.ts';
 export * from './dxfSectionMarks.ts';

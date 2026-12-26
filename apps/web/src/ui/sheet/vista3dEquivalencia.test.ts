@@ -98,6 +98,7 @@ import {
   VP_CANTO,
   VP_FRENTE,
   VP_ISO,
+  VP_OCULTA,
   cenaBase,
   comElemento,
   diferenca,
@@ -249,6 +250,15 @@ describe('vista 3D incremental: nunca fica desatualizada', { timeout: 60_000 }, 
     await conferir(mudarElemento(p0, 'gc', () => ({ altura: 2.2 }) as never));
   });
 
+  it('6c: vista que oculta elementos acompanha as edições, junto de outra que não oculta', async () => {
+    amb = await novoAmbiente(harness);
+    const p0 = cenaBase();
+    await conferir(p0, [VP_OCULTA, VP_FRENTE]);
+    const p1 = moverParede(p0, 'a1', 9, 0);
+    await conferir(p1, [VP_OCULTA, VP_FRENTE]);
+    await conferir(moverParede(p1, 'a2', -2, 0), [VP_OCULTA]);
+  });
+
   it('6b: terreno editado é redesenhado', async () => {
     amb = await novoAmbiente(harness);
     const p0 = cenaBase();
@@ -302,7 +312,7 @@ describe('vista 3D incremental: equivalência em sequências sorteadas de ediç�
           continue;
         }
         const camera = um([VP_FRENTE, VP_FRENTE, VP_CANTO]);
-        const vps = um([[VP_FRENTE], [VP_FRENTE], [VP_FRENTE], [camera], [VP_FRENTE, VP_CANTO], [VP_ISO]]);
+        const vps = um([[VP_FRENTE], [VP_FRENTE], [VP_FRENTE], [camera], [VP_FRENTE, VP_CANTO], [VP_ISO], [VP_OCULTA], [VP_OCULTA, VP_FRENTE]]);
         if (depois < 0.3) {
           passos.push('pedido cancelado');
           amb.pedir(p, vps);

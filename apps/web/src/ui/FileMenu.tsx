@@ -3,6 +3,7 @@ import { editor, useProject } from '../editor/controller.ts';
 import { exportIfc, exportPdf, nextTheme } from '../editor/fileActions.ts';
 import { useI18n, useT, type Lang } from '../editor/i18n.ts';
 import { importIfcFile, resumoImportacao, type ResumoImportacao } from '../editor/ifcImport.ts';
+import { reabrirConferenciaIfc, useConferenciaIfc } from '../editor/ifcConferencia.ts';
 import { useUi } from '../editor/state.ts';
 import { renderHabilitado } from '../editor/recursos.ts';
 import { abrirBlenderRender } from './dialogs/blenderRenderAberto.ts';
@@ -10,6 +11,10 @@ import { openPublish } from './dialogs/PublishDialog.tsx';
 import { PluginExportCards, PluginImportPreview, PluginImportSection, useHasPluginImporters } from './PluginIoMenu.tsx';
 import { carregarBiblioteca, useBiblioteca } from '../editor/biblioteca/aoVivo.ts';
 import { OpcoesIA } from './agent/OpcoesIA.tsx';
+import { Alternar, Botao, Lista } from './kit/index.ts';
+import { abrirLocalizacao } from './dialogs/localizacaoAberta.ts';
+import { crsDaLocalizacao } from '@hestia/model';
+import { useIfcExportPrefs } from '../editor/ifcExportPrefs.ts';
 
 type Section = 'export' | 'info' | 'options' | 'abrir' | 'import';
 
@@ -62,11 +67,13 @@ export function FileMenu(): ReactElement | null {
   const { t, lang } = useT();
   const setLang = useI18n((s) => s.setLang);
   const project = useProject();
+  const incluirArmadura = useIfcExportPrefs((s) => s.incluirArmadura);
   const [section, setSection] = useState<Section>('export');
   const ifcRef = useRef<HTMLInputElement>(null);
   const hasPluginImporters = useHasPluginImporters();
   const [resumo, setResumo] = useState<(ResumoImportacao & { nome: string }) | null>(null);
   const [erroIfc, setErroIfc] = useState<string | null>(null);
+  const temConferencia = useConferenciaIfc((s) => s.grupos.length > 0);
   const secao: Section = alvoIA ? 'options' : section;
   const abrirSecao = (s: Section): void => {
     if (alvoIA) useUi.setState({ fileMenuIA: false });
@@ -163,6 +170,7 @@ export function FileMenu(): ReactElement | null {
           {item(t('btn_new'), () => go(() => useUi.setState({ dialog: 'start' })))}
           {item(t('btn_open'), () => abrirSecao('abrir'), { on: secao === 'abrir', arrow: true })}
           {item(t('shc_file_import_ifc'), () => ifcRef.current?.click(), { title: t('shc_file_import_ifc_tip') })}
+          {temConferencia && item(t('ifec_menu_abrir'), () => go(() => { reabrirConferenciaIfc(); }), { title: t('ifec_menu_abrir_dica') })}
           {item(t('shc_file_import_cad'), () => go(() => useUi.setState({ dialog: 'importCad' })), { title: t('shc_file_import_cad_tip') })}
           {hasPluginImporters && item(t('supio_menu_import'), () => abrirSecao('import'), { on: secao === 'import', arrow: true })}
           {item(t('btn_save'), () => go(() => void editor.save()), { title: 'Ctrl+S' })}
@@ -203,7 +211,7 @@ export function FileMenu(): ReactElement | null {
                   ))}
                 </div>
               )}
-              <div className="fm-cards" style={{ marginTop: 10 }}>
+              <div className="fm-cards fm-cards-open">
                 {card(t('bib_choose_file'), t('bib_open_sub'), async () => {
                   close();
                   document.getElementById('file-open')?.click();
@@ -223,6 +231,17 @@ export function FileMenu(): ReactElement | null {
                 <CardRenderBlender go={go} />
                 <PluginExportCards onRun={close} />
               </div>
+              <div className="fm-option">
+                <Alternar checked={incluirArmadura} onChange={(v) => useIfcExportPrefs.setState({ incluirArmadura: v })}>
+                  {t('shc_file_ifc_reinforcement')}
+                </Alternar>
+              </div>
+              {!crsDaLocalizacao(project.localizacao) && (
+                <div className="fm-option fm-option-aviso">
+                  <span className="fm-hint">{t('shc_file_ifc_no_location')}</span>
+                  <Botao onClick={() => go(abrirLocalizacao)}>{t('ui_loc_na_editar_localizacao')}</Botao>
+                </div>
+              )}
             </>
           )}
           {secao === 'info' && (
@@ -246,16 +265,12 @@ export function FileMenu(): ReactElement | null {
               <h3>{t('shc_file_options')}</h3>
               <div className="fm-row">
                 <span>{t('shc_file_language')}</span>
-                <select
-                  className="select fm-lang"
-                  aria-label={t('shc_file_language')}
+                <Lista
+                  ariaLabel={t('shc_file_language')}
                   value={lang}
-                  onChange={(e) => setLang(e.target.value as Lang)}
-                >
-                  {LANG_OPTIONS.map(([code, nome]) => (
-                    <option key={code} value={code}>{nome}</option>
-                  ))}
-                </select>
+                  onChange={(v) => setLang(v as Lang)}
+                  opcoes={LANG_OPTIONS.map(([code, nome]) => ({ valor: code, rotulo: nome }))}
+                />
               </div>
               <div className="fm-row">
                 <span>{t('tip_theme')}</span>

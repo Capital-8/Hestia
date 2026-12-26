@@ -112,7 +112,7 @@ describe('lajeArmaduraApoio 031: acertos da armadura sobre a viga e do balanço'
     expect(sup10(r).some((b) => b.pontos.length === 5)).toBe(false);
   });
 
-  it('LJ4 dobra dentro da viga V5 as barras junto ao vão (9 barras iguais, sem reta de 82 cm)', () => {
+  it('LJ4 dobra dentro da viga V5 as barras junto ao vão (8 barras iguais, sem reta de 82 cm)', () => {
     const { store, slabs } = caso();
     const r = gerarArmaduraEstrutural(store.project, slabs.lj4);
     const barras = sup10(r);
@@ -121,7 +121,7 @@ describe('lajeArmaduraApoio 031: acertos da armadura sobre a viga e do balanço'
       const ys = b.pontos.map((q) => q[1]);
       return Math.min(...xs) > 3.7 && Math.max(...xs) < 4.6 && Math.max(...xs) - Math.min(...xs) > 0.7 && Math.max(...ys) < 2.3;
     });
-    expect(dobradas).toHaveLength(9);
+    expect(dobradas).toHaveLength(8);
     for (const b of dobradas) {
       expect(Math.min(...b.pontos.map((q) => q[0]))).toBeCloseTo(3.75, 6);
       expect(Math.max(...b.pontos.map((q) => q[0]))).toBeCloseTo(4.575, 6);
@@ -148,10 +148,11 @@ describe('lajeArmaduraApoio 031: acertos da armadura sobre a viga e do balanço'
       expect(dentroDeV5, `barra ${b.id} dentro da V5`).toBe(false);
     }
     const apoio = sup10(r);
-    expect(apoio).toHaveLength(16);
+    expect(apoio).toHaveLength(17);
     const xs = [...new Set(apoio.map((b) => Math.round(b.pontos[0]![0] * 1e6) / 1e6))].sort((a, b) => a - b);
-    expect(xs[0]).toBeCloseTo(4.7162, 3);
-    expect(xs[xs.length - 1]).toBeCloseTo(7.5838, 3);
+    // Primeira barra junto à face da V5 (x = 4,6), ao lado do vão.
+    expect(xs[0]).toBeCloseTo(4.625, 3);
+    expect(xs[xs.length - 1]).toBeCloseTo(7.675, 3);
     for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeLessThanOrEqual(0.2 + 1e-6);
     expect(xs[0]!).toBeLessThanOrEqual(4.6 + 0.2);
     expect(xs[xs.length - 1]!).toBeGreaterThanOrEqual(7.7 - 0.2);

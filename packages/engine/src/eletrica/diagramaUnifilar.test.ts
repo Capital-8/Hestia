@@ -112,9 +112,9 @@ describe('montarDiagramaUnifilar: circuitos do quadro de cargas', () => {
 
 describe('montarDiagramaUnifilar: alimentação, DR e DPS', () => {
   it('sem montagem nem declaração não inventa peça: mostra o calculado só como sugestão, sem DR nem DPS', () => {
-    // 700 VA em 127 V na fase mais carregada = 5,51 A → menor disjuntor da tabela (6 A), marcado como sugestão.
+    // 700 VA em 127 V na fase mais carregada = 5,51 A → o geral mínimo (40 A, o mesmo da montagem), marcado como sugestão.
     const a = montarDiagramaUnifilar(cena(), 'qd').alimentacao;
-    expect(a.disjuntorGeralA).toBe(6);
+    expect(a.disjuntorGeralA).toBe(40);
     expect(a.disjuntorGeralSugerido).toBe(true);
     expect(a.dr).toBe(false);
     expect(a.dps).toBe(false);

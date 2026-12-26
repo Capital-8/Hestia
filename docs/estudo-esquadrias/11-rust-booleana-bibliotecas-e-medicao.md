@@ -1,6 +1,6 @@
 # Booleana 3D em Rust: bibliotecas e medição
 
-Data: 2026-11-17. Complementa `10-plano-booleana.md`. Marcas: [V] verificado ou medido nesta sessão; [I] inferência.
+Data: 2026-11-17. Complementa o plano da booleana (estudo interno, fora do repositório). Marcas: [V] verificado ou medido nesta sessão; [I] inferência.
 
 ## 1. Bibliotecas Rust consultadas (crates.io, 2026-11-17)
 

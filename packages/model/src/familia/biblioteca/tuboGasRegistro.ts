@@ -57,7 +57,7 @@ export const FAMILIA_GAS_REGISTRO: Familia = {
     parametros: parametrosRegistro(),
     corpos: corposRegistroRealista('esfera', 'mat_latao', 'mat_pvc_amarelo'),
     ligacoes: ligacoesRegistro(),
-    ifc: { classe: 'IFCPIPEFITTING' },
+    ifc: { classe: 'IFCVALVE', tipoPredefinido: 'ISOLATING' },
     tipos: tiposPorDn(caixaRegistro(1.6)),
     tipoPadrao: 'dn20',
   }),

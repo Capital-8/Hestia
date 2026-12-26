@@ -14,7 +14,6 @@ import { arestasDaSilhuetaDeCaixas } from './silhuetaCaixas3d.ts';
 import { arestasDosLotes, genericosAcimaDoOrcamento, geometriaDoLote, juntarLotes, loteDeGeometria } from './lotesMalha3d.ts';
 import { SombrasDaCena, SOMBRA_MAX_TRIANGULOS, prepararSombraDoQuadro, SOMBRA_INTENSIDADE, SOMBRA_OPACIDADE_CHAO, type FaixaDeSombra } from './sombras3d.ts';
 import { LotesPorFaixa, type Faixa3D } from './faixas3d.ts';
-import { assinaturaOcultasDeAparencia, estiloExigeReconstrucao3d } from './aparenciaRapida3d.ts';
 import { BITS_PROFUNDIDADE, diagnosticarOrigem, diagnosticarProfundidade, type DiagnosticoOrigem, type DiagnosticoProfundidade } from './precisao3d.ts';
 import { buildEaveSolids } from './eaveSolids.ts';
 import { buildStairSolids } from './stairSolids.ts';
@@ -22,7 +21,7 @@ import { buildGuardaCorpoSolids } from './guardaCorpo3d.ts';
 import { grupoSoEixos, montarGrupoCortina } from './cortinaGrupo3d.ts';
 import { RealceSubelementoCortina } from './cortinaSub3d.ts';
 import { buildGenericSolids } from './genericSolids.ts';
-import { bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
+import { arestasDoTerreno, bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
 import { COR_LINHA_LOTE_3D, linhasDosLotes3d } from './lote3d.ts';
 import { buildComponentSolids, MATERIAIS_DE_COMPONENTE, planejarLodDoNivel, type PlanoLodNivel } from './componentSolids.ts';
 import { PlacasDaCena } from './placas3d.ts';
@@ -43,7 +42,7 @@ import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from 
 import { arestasDasCaixas, criarCaixaUnitaria, geometriaDeCaixas } from './caixas3d.ts';
 import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido } from './solids.ts';
 import { buildPoolSolids } from './poolSolids.ts';
-import { exportarVetoresDeObjetos } from './exportarVetores3d.ts';
+import { emTresVerticesPorTriangulo, exportarVetoresDeObjetos } from './exportarVetores3d.ts';
 import { Vegetacao3d } from './vegetacao3d.ts';
 import { buildBriseSolids } from './briseSolids.ts';
 import { Materiais3D } from './materiais3d.ts';
@@ -893,14 +892,17 @@ export class ModelScene {
     const chaves = chavesDeNivel(
       p,
       JSON.stringify([
+        opt.dark,
         this.frame.edges,
-        estiloExigeReconstrucao3d(view.style),
+        this.frame.shadows,
+        view.style,
         // Decisão do projeto sobre as arestas dos genéricos: mudá-la refaz todos os níveis (senão um nível cacheado manteria as arestas).
         genericosAcimaDoOrcamento(p.elements),
         // Com `instanciar: true`, `LotesPorFaixa` reaplica materiais em todo `update()` via `aplicarMaterial`, sem reconstruir geometria ao chegarem texturas.
         this.instanciar ? 0 : (this.texturas?.versaoArquitetura ?? this.versaoTexturas()),
-        // Só categorias efetivamente ocultas (`hidden`) mudam a geometria; meio-tom/opacidade/clareamento atualizam materiais in-place.
-        assinaturaOcultasDeAparencia(opt.toneCategories, opt.apresentacoes),
+        // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
+        JSON.stringify(opt.toneCategories ?? {}),
+        JSON.stringify(opt.apresentacoes ?? {}),
       ]),
       // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
       { ocultos: this.ocultos, revelados: this.revelados },
@@ -1476,7 +1478,15 @@ export class ModelScene {
       this.picks = picks;
       this.mats.noNivel = mats;
       const indices = lotes.reduce((s, b) => s + b.indices.length, 0);
-      this.desenharLotes(grupo, lotes, this.frame.edges && indices <= ARESTAS_TERRENO_MAX_INDICES, (id) => p.materials[id] ?? materialDeCorTN(id) ?? materialDoCatalogoUnico(id));
+      this.desenharLotes(grupo, lotes, false, (id) => p.materials[id] ?? materialDeCorTN(id) ?? materialDoCatalogoUnico(id));
+      if (this.frame.edges && indices <= ARESTAS_TERRENO_MAX_INDICES) {
+        const linhas = arestasDoTerreno(malha);
+        if (linhas && linhas.length > 0) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(linhas, 3));
+          grupo.add(new THREE.LineSegments(g, this.mats.edge()));
+        }
+      }
       this.picks = picksAnt;
       this.mats.noNivel = matsAnt;
     } else if (semKernel) {
@@ -1695,7 +1705,7 @@ export class ModelScene {
     const visivel = (o: THREE.Object3D): boolean => this.visivelNaCena(o);
     const doTerreno = (o: THREE.Object3D): boolean => this.pertenceATerreno(o);
     if (!this.somenteVetores || !this.instanciar) {
-      return exportarVetoresDeObjetos([this.model], { visivel, pular, doTerreno });
+      return emTresVerticesPorTriangulo(exportarVetoresDeObjetos([this.model], { visivel, pular, doTerreno }));
     }
     const gruposDeNivel = new Set<THREE.Object3D>(this.cenaNiveis.map((e) => e.grupo));
     const globais = this.model.children.filter((c) => !gruposDeNivel.has(c));
@@ -1717,10 +1727,12 @@ export class ModelScene {
         off += e.arestas.length;
       }
     }
-    return exportarVetoresDeObjetos(
-      [...globais, ...this.cenaNiveis.map((e) => e.grupo)],
-      { visivel, pular, doTerreno, ignorarInvisivel: true },
-      { lotes, instancias, arestas, caixaUnitaria: this.caixaUnitaria },
+    return emTresVerticesPorTriangulo(
+      exportarVetoresDeObjetos(
+        [...globais, ...this.cenaNiveis.map((e) => e.grupo)],
+        { visivel, pular, doTerreno, ignorarInvisivel: true },
+        { lotes, instancias, arestas, caixaUnitaria: this.caixaUnitaria },
+      ),
     );
   }
 

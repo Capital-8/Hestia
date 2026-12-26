@@ -54,6 +54,7 @@ import { colocarTabelaFerrosNaPrancha } from '../../apps/web/src/editor/tabelaFe
 import { levelBox, pilhaDoPilar } from '@hestia/render';
 import { newSheet } from '../../apps/web/src/editor/sheetActions.ts';
 import { insertViewsWithMode } from '../../apps/web/src/editor/sheetInsertPreview.ts';
+import { atualizarListaDesenhos, gerarFolhasArquitetura } from './folhas-arquitetura.mts';
 
 export const T = 'lv_0';
 export const S = 'lv_1';
@@ -132,8 +133,8 @@ const PILARES: PilarDef[] = [
 ];
 /** Pilares do lance do superior que não nascem no solo (fachada sul do bloco leste, sobre a ponta do balanço de 1,2 m). */
 const PILARES_SUPERIOR_EXTRA: PilarDef[] = [
-  { id: 'U01', at: [14.3, 5.0], secao: '20x40', fund: 'sapata100', dir: 'y', sobe: true, nota: 'fachada sul do superior, sobre a ponta do balanço' },
-  { id: 'U02', at: [18.5, 5.0], secao: '20x40', fund: 'sapata100', dir: 'y', sobe: true, nota: 'canto sudeste do superior, sobre a ponta do balanço' },
+  { id: 'U01', at: [14.3, 5.1], secao: '20x40', fund: 'sapata100', dir: 'y', sobe: true, nota: 'fachada sul do superior, sobre a ponta do balanço' },
+  { id: 'U02', at: [18.5, 5.1], secao: '20x40', fund: 'sapata100', dir: 'y', sobe: true, nota: 'canto sudeste do superior, sobre a ponta do balanço' },
 ];
 
 const TIPO_PILAR: Record<Secao, string> = { '20x40': 'ct_conc_20x40', '30x30': 'ct_conc_30x30', round: 'ct_round_30' };
@@ -160,7 +161,7 @@ const VIGAS_SUPERIOR: VigaDef[] = [
   vg('S02', 'bt_conc_20x45', S, [10.7, 6.2], [18.5, 6.2], 'borda sul do bloco leste (2 vãos)'),
   vg('S03', 'bt_conc_20x45', S, [18.5, 5.0], [18.5, 16.4], 'borda leste, 2 vãos e balanço de 1,2 m'),
   vg('S04', 'bt_conc_20x45', S, [14.3, 5.0], [14.3, 12.2], 'balanço sul de 1,2 m e vão de 6 m'),
-  vg('S05', 'bt_conc_20x45', S, [12.1, 5.0], [18.5, 5.0], 'borda livre sul do bloco leste'),
+  vg('S05', 'bt_conc_20x45', S, [12.1, 5.0], [18.6, 5.0], 'borda livre sul do bloco leste; vai até a face externa da viga leste e preenche o canto sob o pilar'),
   vg('S06', 'bt_conc_20x45', S, [1.5, 12.2], [10.7, 12.2], 'fundo da garagem, 2 vãos de 4,6 m'),
   vg('S07', 'bt_conc_20x45', S, [10.7, 12.2], [18.5, 12.2], 'parede do hall, 2 vãos'),
   vg('S08', 'bt_conc_20x45', S, [1.5, 6.2], [1.5, 22.0], 'borda oeste, 3 vãos'),
@@ -175,6 +176,12 @@ const VIGAS_SUPERIOR: VigaDef[] = [
   vg('S17', 'bt_conc_20x45', S, [1.5, 26.0], [10.7, 26.0], 'viga de bordo da loggia, trava as pontas dos balanços'),
   vg('S18', 'bt_conc_20x70', S, [10.7, 16.4], [18.5, 16.4], 'borda do vazio do estar (vão de 7,8 m)'),
   vg('S19', 'bt_conc_15x40', S, [6.1, 6.2], [6.1, 12.2], 'parede interna sobre a garagem'),
+];
+/** Vigas de apoio da escada: criadas por último para não renumerar as vigas já lançadas. */
+const VIGAS_ESCADA: VigaDef[] = [
+  // Baldrame sob o primeiro degrau da ESC-01: face norte no primeiro espelho (y = 7,17), todo do lado de fora da pisada,
+  // ligado às vigas existentes nos eixos x = 10,7 (V-B06) e x = 14,3 (V-B07).
+  vg('B10', 'bt_conc_15x40', T, [10.7, 7.095], [14.3, 7.095], 'baldrame de apoio da escada sob o primeiro degrau'),
 ];
 const VIGAS_COBERTURA: VigaDef[] = [
   vg('R01', 'bt_conc_20x50', C, [1.5, 6.2], [10.7, 6.2], 'borda sul da cobertura sobre as portas de correr'),
@@ -191,7 +198,7 @@ const VIGAS_COBERTURA: VigaDef[] = [
   vg('R12', 'bt_conc_15x40', C, [4.7, 12.2], [4.7, 22.0], 'apoio intermediário'),
   vg('R13', 'bt_conc_15x40', C, [6.1, 6.2], [6.1, 12.2], 'apoio intermediário'),
   vg('R14', 'bt_conc_20x50', C, [14.3, 5.0], [14.3, 12.2], 'eixo do bloco leste (balanço de 1,2 m + vão de 6 m)'),
-  vg('R15', 'bt_conc_20x50', C, [14.3, 5.0], [18.5, 5.0], 'borda livre sul do bloco leste'),
+  vg('R15', 'bt_conc_20x50', C, [14.3, 5.0], [18.6, 5.0], 'borda livre sul do bloco leste; preenche o canto sobre o pilar'),
   vg('E01', 'bt_conc_20x70', CE, [10.7, 16.4], [18.5, 16.4], 'borda sul da cobertura alta do estar (vão de 7,8 m)'),
   vg('E02', 'bt_conc_20x50', CE, [10.7, 22.0], [18.5, 22.0], 'borda norte da cobertura alta, 3 vãos'),
   vg('E03', 'bt_conc_20x50', CE, [10.7, 16.4], [10.7, 22.0], 'borda oeste da cobertura alta'),
@@ -323,6 +330,30 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
     }
   };
 
+  // Último e primeiro piso inteiros: a escada recua 10 cm para o último espelho coincidir com a face sul da V-S07
+  // (eixo y 12,20, 20 cm de largura, faces em 12,10 e 12,30). O número e a altura dos degraus não mudam, e o furo da
+  // laje do superior acompanha o recuo para o piso de chegada ficar rente à face da viga.
+  const RECUO_ESCADA = 0.1;
+  const escada = store.project.elements['ESC-01'];
+  if (escada?.kind === 'stair') {
+    const desloca = <T extends { a: { x: number; y: number }; b: { x: number; y: number }; sag?: number }>(q: T): T => ({
+      ...q,
+      a: { ...q.a, y: q.a.y - RECUO_ESCADA },
+      b: { ...q.b, y: q.b.y - RECUO_ESCADA },
+    });
+    const components = escada.components.map((c) => {
+      if (c.kind === 'run') return { ...c, boundaryLeft: c.boundaryLeft.map(desloca), boundaryRight: c.boundaryRight.map(desloca), risers: c.risers.map(desloca) };
+      if (c.kind === 'landing') return { ...c, boundary: c.boundary.map(desloca) };
+      return c;
+    });
+    exec({ type: 'updateElements', ids: ['ESC-01'], patch: { components } }, 'recuo da escada');
+  }
+  const lajeSuperior = store.project.elements['L-SUP'];
+  if (lajeSuperior?.kind === 'slab' && lajeSuperior.holes && lajeSuperior.holes.length > 0) {
+    const holes = lajeSuperior.holes.map((h) => h.map((q) => ({ ...q, y: q.y - RECUO_ESCADA })));
+    exec({ type: 'updateElements', ids: ['L-SUP'], patch: { holes } }, 'furo da escada na laje');
+  }
+
   // tipos de pilar (os existentes ganham armadura)
   const tp = store.project.columnTypes!;
   const colArm: Record<string, ArmaduraDef[]> = { ct_conc_20x40: ARM_P20x40, ct_conc_30x30: ARM_P30x30, ct_round_30: ARM_PR30 };
@@ -407,7 +438,7 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
 
   // vigas
   const zDoNivel = (n: string): number => (n === T ? ZB : n === S ? ZS : ZC);
-  for (const v of [...VIGAS_BALDRAME, ...VIGAS_SUPERIOR, ...VIGAS_COBERTURA]) {
+  for (const v of [...VIGAS_BALDRAME, ...VIGAS_SUPERIOR, ...VIGAS_COBERTURA, ...VIGAS_ESCADA]) {
     const id = `V-${v.id}`;
     const beam = makeBeam({ id, typeId: v.tipo, levelId: v.nivel, a: { x: v.a[0], y: v.a[1] }, b: { x: v.b[0], y: v.b[1] }, zOffset: zDoNivel(v.nivel), comments: v.nota, estrutural: true });
     if (exec({ type: 'addBeam', beam }, id)) vigas.push(id);
@@ -419,13 +450,9 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
   const lajes = Object.values(store.project.elements).filter((e) => e.kind === 'slab' && store.project.slabTypes[(e as { typeId: string }).typeId]?.estrutural === true).map((e) => e.id).sort();
   if (lajes.length > 0) exec({ type: 'updateElements', ids: lajes, patch: { estrutural: true } as never }, 'lajes estruturais');
 
-  // passeio de acesso: a borda norte da laje alinha no eixo da baldrame sul (y = 6,2); os pisos internos, que na casa vitrine
-  // começam em y = 5,9, recuam junto para não contar o concreto duas vezes sobre a laje
-  for (const id of ['L-ACESSO', 'F-GARAGEM', 'F-SOCIAL']) {
-    const e = store.project.elements[id];
-    if (e?.kind !== 'slab' && e?.kind !== 'floor') continue;
-    exec({ type: 'updateElements', ids: [id], patch: { boundary: e.boundary.map((q) => (q.y === 5.9 ? { ...q, y: 6.2 } : q)) } as never }, `apoio do passeio de acesso: ${id}`);
-  }
+  // lajes estruturais: divide cada laje pelas vigas do pavimento (painéis, faces de apoio e balanços reais)
+  const lajesEstruturais = Object.values(store.project.elements).filter((e) => e.kind === 'slab' && store.project.slabTypes[(e as { typeId: string }).typeId]?.estrutural === true);
+  for (const l of lajesEstruturais) exec({ type: 'splitSlabByBeams', id: l.id }, `dividir ${l.id}`);
 
   // marcas estruturais (P, V, S, B, E, LJ), na ordem de lançamento
   const marcas = atribuicoesDeMarcasTabelaFerros(store.project);
@@ -616,6 +643,24 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     return sh.id;
   };
 
+  // Folhas de arquitetura A-00 a A-08 regeradas pela mesma função do modelo só de arquitetura (substitui as antigas).
+  // As medidas arquitetônicas usam a borda dos pisos da arquitetura (y = 5,9); o recuo estrutural para o baldrame
+  // (y = 6,2) é reposto logo depois, para as plantas de formas e os detalhes da estrutura.
+  tenta('folhas de arquitetura A-00 a A-08', () => {
+    const recuo = ['L-ACESSO', 'F-GARAGEM', 'F-SOCIAL'] as const;
+    const originais = recuo.map((id) => [id, structuredClone(store.project.elements[id])] as const);
+    for (const [id, e] of originais) {
+      if (e?.kind !== 'slab' && e?.kind !== 'floor') continue;
+      const boundary = e.boundary.map((q) => (q.y === 6.2 ? { ...q, y: 5.9 } : q));
+      store.exec({ type: 'updateElements', ids: [id], patch: { boundary } } as never);
+    }
+    gerarFolhasArquitetura(store, { estrutura: true });
+    for (const [id, e] of originais) {
+      if (e?.kind !== 'slab' && e?.kind !== 'floor') continue;
+      store.exec({ type: 'updateElements', ids: [id], patch: { boundary: e.boundary } } as never);
+    }
+  });
+
   // plantas de formas: fundação, superior e cobertura
   const plantas: Array<[string, string, string, string]> = [
     ['E-101', 'Fundação e baldrames', T, 'pv_est_fund'],
@@ -665,12 +710,19 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     pranchas.push({ id, numero, nome: 'Resumo de aço e tabela de pesos', vistas: sheetOf(store.project, id)!.viewports.length });
   });
 
+  atualizarListaDesenhos(store);
   void projectSheets;
   return { project: store.project, pranchas, falhas };
 }
 
 export function carregarVitrineBase(raiz = process.cwd()): Project {
   return migrateProject(JSON.parse(readFileSync(`${raiz}/modelos/casa-vitrine.hestia.json`, 'utf8')));
+}
+
+/** O mesmo arquivo a cada geração: os ids sorteados (folhas, vistas, peças novas) viram uma sequência fixa. */
+function fixarIds(): void {
+  let n = 0;
+  crypto.randomUUID = () => `${(++n * 0x9e3779b1 >>> 0).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`;
 }
 
 export function gravarProjeto(p: Project, saida: string): void {
@@ -681,12 +733,13 @@ export function gravarProjeto(p: Project, saida: string): void {
 const ehPrincipal = !process.env.VITEST;
 if (ehPrincipal) {
   const saida = process.argv.slice(2).filter((a) => a !== '--')[0] ?? `${process.cwd()}/modelos/casa-vitrine-estrutural.hestia.json`;
+  fixarIds();
   const r = gerarEstrutura(carregarVitrineBase());
+  if (r.falhas.length > 0) throw new Error(`etapa gerarEstrutura falhou:\n  ${r.falhas.join('\n  ')}`);
   const pr = gerarPranchas(r.project);
+  if (pr.falhas.length > 0) throw new Error(`etapa gerarPranchas falhou:\n  ${pr.falhas.join('\n  ')}`);
   gravarProjeto(pr.project, saida);
   console.log(`pranchas: ${pr.pranchas.map((x) => `${x.numero} ${x.nome} (${x.vistas})`).join(' | ')}`);
-  console.log(pr.falhas.length ? `FALHAS DE PRANCHA (${pr.falhas.length}):\n  ${pr.falhas.join('\n  ')}` : 'sem falhas de prancha');
   console.log(`gravado ${saida}`);
   console.log(`pilares ${r.pilares.length} | vigas ${r.vigas.length} | sapatas ${r.sapatas.length} | blocos ${r.blocos.length} | estacas ${r.estacas.length} | lajes ${r.lajes.length}`);
-  console.log(r.falhas.length ? `FALHAS (${r.falhas.length}):\n  ${r.falhas.join('\n  ')}` : 'sem falhas de comando');
 }

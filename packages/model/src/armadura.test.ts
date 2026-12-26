@@ -2856,7 +2856,7 @@ describe('armadura: ganchos por ponta, malhas com ganchos, estribo perimetral de
   });
 
   it.skipIf(!existsSync(join(homedir(), 'Documentos', 'Projetos', 'Projeto sem título (16)', 'projeto.hestia.json')))(
-    'projeto real (read-only): 6 pilares retangulares com 29 barras, 6 vigas e 1 sapata sem avisos indevidos',
+    'projeto real (read-only): 6 pilares retangulares com 29 barras (mais arranque quando nasce em viga), 6 vigas e 1 sapata sem avisos indevidos',
     () => {
       const caminho = join(homedir(), 'Documentos', 'Projetos', 'Projeto sem título (16)', 'projeto.hestia.json');
       const projeto = migrateProject(JSON.parse(readFileSync(caminho, 'utf8')));
@@ -2875,8 +2875,14 @@ describe('armadura: ganchos por ponta, malhas com ganchos, estribo perimetral de
         const tipo = projeto.columnTypes?.[typeIdDe(e) ?? ''];
         expect(tipo).toBeDefined();
         const r = gerarArmaduraEstrutural(projeto, e, tipo);
-        expect(r.avisos).toEqual([]);
-        expect(r.barras).toHaveLength(29);
+        // O pilar (20 cm) sobre viga (15 cm) sobra para fora do concreto: cada barra longitudinal sem espera é contada no
+        // aviso; fora isso, nenhum aviso.
+        const arranques = r.barras.filter((b) => b.papel === 'arranque').length;
+        const longitudinais = r.barras.filter((b) => b.papel === 'longitudinal').length;
+        const semEspera = arranques > 0 ? longitudinais - arranques : 0;
+        expect(r.avisos).toEqual(semEspera > 0 ? [`Elemento ${e.id}: ${semEspera} barra(s) do pilar sem concreto de viga embaixo (com cobrimento); arranque não gerado.`] : []);
+        // O pilar que nasce em viga ganha a espera (arranque) além das 29 barras próprias; o resto não muda.
+        expect(r.barras.filter((b) => b.papel !== 'arranque')).toHaveLength(29);
         for (const b of r.barras) conferirBarra(b);
       }
       const vigas = elementos.filter((e) => {
@@ -2911,7 +2917,10 @@ describe('armadura: ganchos por ponta, malhas com ganchos, estribo perimetral de
       const tipoCirc = projeto.columnTypes?.['ct_round_30'];
       const rCircular = gerarArmaduraEstrutural(projeto, circular!, tipoCirc);
       if (Array.isArray(tipoCirc?.armadura) && tipoCirc.armadura.length > 0) {
-        expect(rCircular.avisos).toEqual([]);
+        // Circular Ø30 sobre viga de 15 cm: idem, as barras fora do concreto são as únicas avisadas.
+        const arr = rCircular.barras.filter((b) => b.papel === 'arranque').length;
+        const fora = arr > 0 ? rCircular.barras.filter((b) => b.papel === 'longitudinal').length - arr : 0;
+        expect(rCircular.avisos).toEqual(fora > 0 ? [`Elemento ${circular!.id}: ${fora} barra(s) do pilar sem concreto de viga embaixo (com cobrimento); arranque não gerado.`] : []);
         expect(rCircular.barras.length).toBeGreaterThan(0);
         for (const b of rCircular.barras) conferirBarra(b);
       } else {

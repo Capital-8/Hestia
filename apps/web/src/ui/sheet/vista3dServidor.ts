@@ -5,18 +5,14 @@ import { aguardarKernel, iniciarDespachoKernel, type ResolvedLevel } from '@hest
 import { baixarAssetDoWasm, garantirVista3dWasmUrl, vista3dPartesWasmDisponivel, vista3dWasmCarregado } from '@hestia/geom';
 import type { Id, Project } from '@hestia/model';
 import {
-  assinaturaCenaVista3d,
   construirVetoresVista3d,
-  emPranchaDeInstalacoes,
   liberarCenaVetorial,
   MotorPartesVista3d,
   prepararCenaVetorial,
-  redesDaCenaVista3d,
-  segmentosDeCenaVista3d,
   type CenaVetorial,
-  type RedeNoPapel,
 } from '@hestia/render';
 import * as THREE from 'three';
+import { calcularItemVista3d, type PorPartes } from './vista3dItem.ts';
 import {
   chaveViewport3d,
   type DiagVista3d,
@@ -102,34 +98,24 @@ export function instalarServidorVista3d(): void {
       let atualizarMs = 0;
       let hlrMs = 0;
       let stats: DiagVista3d['stats'] = null;
+      // Motor por pavimento; se o Wasm não o tiver ou recusar, a cena inteira (`cenaPara`).
+      const porPartes: PorPartes = (projeto, vp, niveis) => {
+        if (!vista3dPartesWasmDisponivel()) return null;
+        const t0 = relogio();
+        const ok = motorPartes.atualizarProjeto(projeto, niveis);
+        const t1 = relogio();
+        atualizarMs += t1 - t0;
+        if (!ok) return null;
+        const segs = motorPartes.linhasOcultas(projeto, vp) ?? new Float32Array(0);
+        hlrMs += relogio() - t1;
+        stats = motorPartes.stats();
+        return segs;
+      };
       for (const vp of pedido.viewports) {
         if (pedido.id < ultimoId) return;
-        const iso = emPranchaDeInstalacoes(ultimoProjeto, vp.id);
-        const sig = assinaturaCenaVista3d(ultimoProjeto, iso);
-        let segs: Float32Array;
-        let redes: RedeNoPapel[] = [];
-        const usarPartes = !iso && vista3dPartesWasmDisponivel();
-        if (usarPartes) {
-          const tA0 = relogio();
-          const ok = motorPartes.atualizarProjeto(ultimoProjeto, resolvidos);
-          const tA1 = relogio();
-          atualizarMs += tA1 - tA0;
-          if (ok) {
-            segs = motorPartes.linhasOcultas(ultimoProjeto, vp) ?? new Float32Array(0);
-            hlrMs += relogio() - tA1;
-            stats = motorPartes.stats();
-          } else {
-            const cena = cenaPara(ultimoProjeto, iso, sig, resolvidos);
-            segs = cena ? segmentosDeCenaVista3d(cena, ultimoProjeto, vp) : new Float32Array(0);
-            redes = cena ? redesDaCenaVista3d(cena, ultimoProjeto, vp) : [];
-          }
-        } else {
-          const cena = cenaPara(ultimoProjeto, iso, sig, resolvidos);
-          segs = cena ? segmentosDeCenaVista3d(cena, ultimoProjeto, vp) : new Float32Array(0);
-          redes = cena ? redesDaCenaVista3d(cena, ultimoProjeto, vp) : [];
-        }
-        itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), sig3d: sig, segs, redes });
-        transfer.push(segs.buffer);
+        const item = calcularItemVista3d(ultimoProjeto, vp, cenaPara, resolvidos, porPartes);
+        itens.push({ ...item, viewportId: vp.id, chave: chaveViewport3d(vp) });
+        transfer.push(item.segs.buffer);
       }
       const diag: DiagVista3d = {
         recvMs: round1(tIni),

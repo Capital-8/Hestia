@@ -155,13 +155,13 @@ export function formatarDecimalDetalhamento(valor: number, casas: number, lang: 
   const arredondado = Math.round(n * fator) / fator;
   const base = String(arredondado);
   if (separadorDecimalDetalhamento(lang) === '.') return base;
-  return base.replace('.', ',');
+  return base.replace('.', ','); // units-ok: número puro do detalhamento (e escala 1:n); separador do idioma, sem unidade
 }
 
 /** Texto da escala do título: `ESC 1:25` (inteiro sem casas; fracionário curto). */
 export function textoEscalaDetalhamento(escala: number): string {
   const n = Number.isFinite(escala) && escala > 0 ? escala : 1;
-  const limpo = Math.abs(n - Math.round(n)) < 1e-9 ? String(Math.round(n)) : String(Math.round(n * 100) / 100).replace('.', ',');
+  const limpo = Math.abs(n - Math.round(n)) < 1e-9 ? String(Math.round(n)) : String(Math.round(n * 100) / 100).replace('.', ','); // units-ok: número puro do detalhamento (e escala 1:n); separador do idioma, sem unidade
   return `${ESTILO_DETALHAMENTO.titulo.prefixoEscala} 1:${limpo}`;
 }
 

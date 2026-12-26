@@ -31,6 +31,11 @@ def medir(produto, ajustes):
     return (float(ifcopenshell.util.shape.get_volume(forma.geometry)), float(max(lados)), min(transp) if transp else 0.0)
 
 
+def so_linhas(produto):
+    """Produto que é só contorno em planta (divisa do lote): medido como curva."""
+    return produto.is_a("IfcGeographicElement") and produto.ObjectType == "Lote"
+
+
 def main():
     modelo = ifcopenshell.open(sys.argv[1])
     manifesto = json.load(open(sys.argv[2], encoding="utf8"))
@@ -45,12 +50,12 @@ def main():
         if produto.is_a("IfcOpeningElement"):
             continue
         try:
-            medidas[produto.GlobalId] = medir(produto, linhas if produto.is_a("IfcAnnotation") else ajustes)
+            medidas[produto.GlobalId] = medir(produto, linhas if so_linhas(produto) else ajustes)
         except Exception as erro:
             medidas[produto.GlobalId] = None
             falhas.append(f"{produto.is_a()} {produto.Name}: geometria não abre ({erro})")
 
-    terreno = any(medidas.get(t.GlobalId) for t in modelo.by_type("IfcGeographicElement"))
+    terreno = any(medidas.get(t.GlobalId) for t in modelo.by_type("IfcGeographicElement") if not so_linhas(t))
     for item in manifesto["elementos"]:
         # Região do terreno não tem produto próprio: o relevo dela já está na malha do terreno.
         if item["tipo"] == "terrainRegion" and terreno:

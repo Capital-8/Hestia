@@ -612,6 +612,7 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'removePontoCircuito':
     case 'moveCircuitoEletrico':
     case 'renameQuadroEletrico':
+    case 'setUsoQuadroEletrico':
       return circuitoCommandLabel(c);
     case 'setTipoTubulacaoEdicao':
     case 'setNotaProjeto':

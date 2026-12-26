@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { useT } from '../editor/i18n.ts';
-import { LinhaCampo, Secao } from './kit/index.ts';
+import { Group, Row } from './fields.tsx';
 
 export interface DimensaoDaPeca {
   rotulo: string;
@@ -16,6 +16,8 @@ export interface DadosPecaEstruturalProps {
   regrasTipo: number;
   /** Regras próprias da instância; ausente = usa as do tipo. */
   regrasProprias?: number | null;
+  /** Texto pronto da linha de vínculo, para a peça armada sem lista de regras (escada). */
+  vinculo?: string;
 }
 
 /**
@@ -29,6 +31,7 @@ export function DadosPecaEstrutural({
   dimensoes,
   regrasTipo,
   regrasProprias,
+  vinculo,
 }: DadosPecaEstruturalProps): ReactElement {
   const { t } = useT();
   const propria = regrasProprias !== undefined && regrasProprias !== null;
@@ -38,17 +41,17 @@ export function DadosPecaEstrutural({
     : regrasTipo > 0 ? t('arm_elem_usar_tipo_curto') : t('str_fld_none');
   return (
     <>
-      <Secao titulo={t('str_pgrp_type_material')} estadoId={`${idPrefix}.tipo-material`}>
-        <LinhaCampo rotulo={t('stt_f_materialId')} doTipo><span>{material}</span></LinhaCampo>
+      <Group title={t('str_pgrp_type_material')} stateKey={`${idPrefix}.tipo-material`}>
+        <Row label={t('stt_f_materialId')} fromType><span className="val">{material}</span></Row>
         {dimensoes.map((d) => (
-          <LinhaCampo key={d.rotulo} rotulo={d.rotulo} doTipo><span>{d.valor}</span></LinhaCampo>
+          <Row key={d.rotulo} label={d.rotulo} fromType><span className="val">{d.valor}</span></Row>
         ))}
-      </Secao>
-      <Secao titulo={t('str_pgrp_reinforcement_link')} estadoId={`${idPrefix}.armadura-vinculo`}>
-        <LinhaCampo rotulo={t('arm_elem_toggle')}>
-          <span>{regras > 0 ? `${origem} · ${regras}` : origem}</span>
-        </LinhaCampo>
-      </Secao>
+      </Group>
+      <Group title={t('str_pgrp_reinforcement_link')} stateKey={`${idPrefix}.armadura-vinculo`}>
+        <Row label={t('arm_elem_toggle')}>
+          <span className="val">{vinculo ?? (regras > 0 ? `${origem} · ${regras}` : origem)}</span>
+        </Row>
+      </Group>
     </>
   );
 }

@@ -267,14 +267,14 @@ describe('escada estrutural: barras, patamares, volume e apoio', () => {
     expect(reta!.id).not.toBe(fundo!.id);
   });
 
-  it('item 5: armadura superior opcional nos apoios com bitola, espaçamento e comprimento do usuário', () => {
+  it('item 5: armadura superior opcional no apoio com os valores do usuário', () => {
     const sem = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10)], {
       beams: [{ id: 'v1', x: 4, y0: -0.4, y1: 1.6, width: 0.5 }],
     });
     expect(barrasDa(sem.p).some((b) => b.face === 'superior')).toBe(false);
 
     const com = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10)], {
-      tipo: { armaduraApoioSuperior: { bitolaMm: 10, espacamentoCm: 20, comprimentoM: 1.2 } },
+      stair: { armaduraApoioSuperior: { chegada: { bitolaMm: 10, espacamentoCm: 20, avancoLanceM: 1.2, entraLajeM: 0.5 } } },
       beams: [{ id: 'v1', x: 4, y0: -0.4, y1: 1.6, width: 0.5 }],
     });
     const sup = barrasDa(com.p).filter((b) => b.face === 'superior' && b.bitolaMm === 10 && b.papel === 'longitudinal');
@@ -282,7 +282,11 @@ describe('escada estrutural: barras, patamares, volume e apoio', () => {
     expect(sup).toHaveLength(7);
     for (const b of sup) {
       expect(b.espacamentoCm).toBe(20);
-      expect(b.comprimentoM).toBeCloseTo(1.2, 3);
+      // C é a soma dos trechos: avanço no lance, o que passa sobre a viga e a perna para baixo (sem laje).
+      const soma = b.pontos.slice(1).reduce((t, q, i) => t + Math.hypot(q[0] - b.pontos[i]![0], q[1] - b.pontos[i]![1], q[2] - b.pontos[i]![2]), 0);
+      expect(b.comprimentoM).toBeCloseTo(soma, 3);
+      expect(soma).toBeGreaterThan(1.2);
+      expect(b.negativaApoio).toBe('chegada');
       expect(b.pontos.length).toBeGreaterThanOrEqual(2);
     }
     // Espaçamento efetivo entre barras consecutivas na largura (y) não passa do pedido.

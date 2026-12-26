@@ -3,7 +3,9 @@ import { useId, useMemo, useState, type ReactElement } from 'react';
 import {
   faixaEstrutural,
   ARMADURA_PADROES,
+  PERNA_APOIO_LAJE_M,
   armaduraEfetiva,
+  bordaBalancoLaje,
   beamTypeMap,
   clonarRegrasArmadura,
   columnTypeMap,
@@ -21,6 +23,7 @@ import {
   recobrimentoEfetivo,
   wallThicknessOf,
   type ArmaduraDef,
+  type ApoioBordaLaje,
   type ArmaduraTipo,
   type Beam,
   type Column,
@@ -31,9 +34,11 @@ import {
   type Project,
   type Slab,
   type Wall,
+  vizinhosDoApoioLaje,
 } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { pedirConfirmacao } from '../editor/confirmacaoPrompt.ts';
+import { armaduraBalancoDoPainel, armadurasApoioDoPainel, editarArmaduraApoioLaje, editarArmaduraBalancoLaje } from '../editor/lajeArmaduras.ts';
 import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { t as translate, useI18n, useT, type Dict } from '../editor/i18n.ts';
 import type { DialogKind } from '../editor/state.ts';
@@ -101,13 +106,21 @@ export function alvosAplicarMesmoTipo(project: Project, primeiro: ElementoArmadu
     .map((e) => e.id);
 }
 
-/** Outros elementos estruturais com marca preenchida (para "Copiar de outro elemento (por marca)"). */
+/** Outros elementos estruturais do mesmo tipo (kind) com marca preenchida (para "Copiar de outro elemento (por marca)"). */
 export function opcoesOrigemArmadura(project: Project, idsSelecionados: readonly Id[]): OpcaoOrigemArmadura[] {
   const selecionados = new Set(idsSelecionados);
+  const tipos = new Set<ElementoArmadura['kind']>();
+  for (const id of selecionados) {
+    const e = project.elements[id];
+    if (!e) continue;
+    if (isColumn(e) || isBeam(e) || isFooting(e) || isPile(e) || isWall(e) || isFloor(e) || isSlab(e)) tipos.add(e.kind);
+  }
+  if (tipos.size === 0) return [];
   const out: OpcaoOrigemArmadura[] = [];
   for (const e of Object.values(project.elements)) {
     if (!e || selecionados.has(e.id)) continue;
     if (!(isColumn(e) || isBeam(e) || isFooting(e) || isPile(e) || isWall(e) || isFloor(e) || isSlab(e))) continue;
+    if (!tipos.has(e.kind)) continue;
     const marca = typeof e.marca === 'string' ? e.marca.trim() : '';
     if (!marca) continue;
     out.push({ valor: e.id, rotulo: marca, origem: e });
@@ -323,6 +336,128 @@ export function definirRecobrimentoArmaduraDosElementos(
   });
 }
 
+interface SecaoArmaduraApoioLajeElementoProps {
+  elemento: Slab;
+  idPrefix?: string;
+}
+
+/** Seção da armadura sobre vigas e do balanço de UMA laje no diálogo "Editar tipo" (valores da laje, nunca do tipo). */
+export function SecaoArmaduraApoioLajeElemento({ elemento, idPrefix }: SecaoArmaduraApoioLajeElementoProps): ReactElement {
+  const { t } = useT();
+  const p = useProject();
+  const baseId = idPrefix ?? 'slab-rebar';
+  const apoioArmaduras = armadurasApoioDoPainel(elemento, p);
+  const balancoArmadura = elemento.balanco ? armaduraBalancoDoPainel(elemento) : null;
+  const rotuloUndoApoio = t('prd_undo_slab_support_rebar');
+  const rotuloUndoBalanco = t('prd_undo_slab_cantilever_rebar');
+  const nomeDaLaje = (s: Slab): string => s.marca?.trim() || s.mark?.trim() || s.id;
+  const nomeDaViga = (vigaId: Id | undefined): string => {
+    const b = vigaId ? p.elements[vigaId] : undefined;
+    if (b && isBeam(b)) {
+      const marca = typeof (b as { marca?: string }).marca === 'string' ? (b as { marca?: string }).marca!.trim() : '';
+      if (marca) return marca;
+      const mark = typeof b.mark === 'string' ? b.mark.trim() : '';
+      if (mark) return mark;
+    }
+    return vigaId ?? '';
+  };
+  const apoioTexto = (a: ApoioBordaLaje): string => {
+    if (a.tipo === 'livre') return t('prd_slab_support_free');
+    const nome = nomeDaViga(a.vigaId);
+    return a.tipo === 'face' ? t('prd_slab_support_face', { name: nome }) : t('prd_slab_support_axis', { name: nome });
+  };
+  const nomesVizinhos = (apoio: ApoioBordaLaje): string[] =>
+    apoio.tipo !== 'livre' && apoio.vigaId
+      ? [...new Set(vizinhosDoApoioLaje(p, elemento, apoio).map((v) => nomeDaLaje(v.slab)))]
+      : [];
+  const rotuloBalancoDentro = ((): string => {
+    const borda = bordaBalancoLaje(elemento);
+    const apoio = borda === null ? undefined : elemento.apoiosBorda?.find((a) => a.borda === borda);
+    const nomes = apoio ? nomesVizinhos(apoio) : [];
+    return nomes.length > 0
+      ? t('prd_fld_slab_balanco_inside_named', { name: nomes.join(' / ') })
+      : t('prd_fld_slab_rebar_len_no_panel');
+  })();
+  return (
+    <>
+      <Secao titulo={t('prd_pgrp_slab_support_rebar')} recolhivel aberta estadoId={`${baseId}-apoio`}>
+        <Dica>{t('prd_msg_slab_rebar_starting_point')}</Dica>
+        {apoioArmaduras.length === 0 ? <Dica>{t('prd_msg_slab_no_supports')}</Dica> : null}
+        {apoioArmaduras.map(({ apoio, item, vizinhoId }) => {
+          const fieldBase = vizinhoId !== undefined ? `p-slab-ap-${apoio.borda}-${vizinhoId}` : `p-slab-ap-${apoio.borda}`;
+          const face = apoio.tipo === 'face';
+          const apoioRef = {
+            borda: apoio.borda,
+            tipo: apoio.tipo,
+            ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}),
+            ...(vizinhoId !== undefined ? { vizinhoId } : {}),
+          };
+          const nomeVizinho = vizinhoId !== undefined ? (p.elements[vizinhoId] as Slab | undefined) : undefined;
+          const nomes = face ? [] : vizinhoId !== undefined && nomeVizinho ? [nomeDaLaje(nomeVizinho)] : nomesVizinhos(apoio);
+          const rotuloDono = t('prd_fld_slab_rebar_len_side', { name: nomeDaLaje(elemento) });
+          const rotuloOutro = nomes.length > 0
+            ? t('prd_fld_slab_rebar_len_side', { name: nomes.join(' / ') })
+            : t('prd_fld_slab_rebar_len_no_panel');
+          return (
+            <div key={`${apoio.borda}-${apoio.vigaId ?? ''}-${vizinhoId ?? ''}`}>
+              <LinhaCampo rotulo={t('prd_fld_slab_edge', { n: apoio.borda + 1 })}><span>{apoioTexto(apoio)}</span></LinhaCampo>
+              <LinhaCampo rotulo={t('prd_fld_slab_rebar_diameter')} id={`${fieldBase}-bitola`}>
+                {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
+                {(id) => <CampoNumero id={id} value={item.bitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraApoioLaje(editor.store, elemento.id, apoioRef, { bitolaMm: v }, rotuloUndoApoio)} />}
+              </LinhaCampo>
+              <LinhaCampo rotulo={t('prd_fld_slab_rebar_spacing')} id={`${fieldBase}-esp`}>
+                {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
+                {(id) => <CampoNumero id={id} value={item.espacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraApoioLaje(editor.store, elemento.id, apoioRef, { espacamentoCm: v }, rotuloUndoApoio)} />}
+              </LinhaCampo>
+              <LinhaCampo rotulo={rotuloDono} id={`${fieldBase}-esq`}>
+                {(id) => <CampoNumero id={id} value={item.esquerdaM} quantity="length" min={0} onCommit={(v) => editarArmaduraApoioLaje(editor.store, elemento.id, apoioRef, { esquerdaM: v }, rotuloUndoApoio)} />}
+              </LinhaCampo>
+              {!face ? (
+                <LinhaCampo rotulo={rotuloOutro} id={`${fieldBase}-dir`}>
+                  {(id) => <CampoNumero id={id} value={item.direitaM} quantity="length" min={0} onCommit={(v) => editarArmaduraApoioLaje(editor.store, elemento.id, apoioRef, { direitaM: v }, rotuloUndoApoio)} />}
+                </LinhaCampo>
+              ) : null}
+              <LinhaCampo rotulo={t('prd_fld_slab_rebar_leg')} id={`${fieldBase}-perna`}>
+                {(id) => <CampoNumero id={id} value={item.pernaM ?? PERNA_APOIO_LAJE_M} quantity="length" min={0} onCommit={(v) => editarArmaduraApoioLaje(editor.store, elemento.id, apoioRef, { pernaM: v }, rotuloUndoApoio)} />}
+              </LinhaCampo>
+            </div>
+          );
+        })}
+      </Secao>
+      {elemento.balanco && balancoArmadura ? (
+        <Secao titulo={t('prd_pgrp_slab_cantilever_rebar')} recolhivel aberta estadoId={`${baseId}-balanco`}>
+          <Dica>{t('prd_msg_slab_rebar_starting_point')}</Dica>
+          <LinhaCampo rotulo={t('prd_fld_slab_rebar_diameter')} id="p-slab-bal-bitola">
+            {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
+            {(id) => <CampoNumero id={id} value={balancoArmadura.bitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { bitolaMm: v }, rotuloUndoBalanco)} />}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('prd_fld_slab_rebar_spacing')} id="p-slab-bal-esp">
+            {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
+            {(id) => <CampoNumero id={id} value={balancoArmadura.espacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { espacamentoCm: v }, rotuloUndoBalanco)} />}
+          </LinhaCampo>
+          <LinhaCampo rotulo={rotuloBalancoDentro} id="p-slab-bal-dentro">
+            {(id) => <CampoNumero id={id} value={balancoArmadura.dentroPainelM} quantity="length" min={0} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { dentroPainelM: v }, rotuloUndoBalanco)} />}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('prd_fld_slab_balanco_bend')} id="p-slab-bal-dobra">
+            {(id) => <CampoNumero id={id} value={balancoArmadura.dobraPontaM} quantity="length" min={0} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { dobraPontaM: v }, rotuloUndoBalanco)} />}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('prd_fld_slab_rebar_leg')} id="p-slab-bal-perna">
+            {(id) => <CampoNumero id={id} value={balancoArmadura.pernaM ?? PERNA_APOIO_LAJE_M} quantity="length" min={0} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { pernaM: v }, rotuloUndoBalanco)} />}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('prd_fld_slab_balanco_dist_diameter')} id="p-slab-bal-dist-bitola">
+            {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
+            {(id) => <CampoNumero id={id} value={balancoArmadura.distBitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { distBitolaMm: v }, rotuloUndoBalanco)} />}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('prd_fld_slab_balanco_dist_spacing')} id="p-slab-bal-dist-esp">
+            {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
+            {(id) => <CampoNumero id={id} value={balancoArmadura.distEspacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { distEspacamentoCm: v }, rotuloUndoBalanco)} />}
+          </LinhaCampo>
+        </Secao>
+      ) : null}
+    </>
+  );
+}
+
 interface SecaoExcecaoElementoProps {
   elemento: ElementoArmadura;
   /** Projeto opcional (testes/render isolado); no editor vem de `useProject`. */
@@ -455,12 +590,23 @@ export function SecaoExcecaoElemento({ elemento, projeto, idPrefix }: SecaoExcec
           <LinhaCampo rotulo={t('arm_elem_origem')} id={`${baseId}-origem`}>
             {(id) =>
               opcoes.length === 0 ? (
-                <span className="arm-el-vazio">{t('arm_elem_sem_outro')}</span>
+                <>
+                  <Lista
+                    id={id}
+                    value=""
+                    opcoes={[]}
+                    disabled
+                    ariaLabel={t('arm_elem_origem')}
+                    onChange={() => {}}
+                  />
+                  <span className="arm-el-vazio">{t('arm_elem_sem_outro')}</span>
+                </>
               ) : (
                 <Lista
                   id={id}
                   value={origemAtual}
                   opcoes={opcoes.map((o) => ({ valor: o.valor, rotulo: o.rotulo }))}
+                  ariaLabel={t('arm_elem_origem')}
                   onChange={setOrigemSel}
                 />
               )
@@ -477,7 +623,7 @@ export function SecaoExcecaoElemento({ elemento, projeto, idPrefix }: SecaoExcec
                 id={id}
                 value={recProprio}
                 decimals={0}
-                unit="mm"
+                unit="mm" // units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas
                 min={10}
                 max={100}
                 placeholder={String(recTipoNum ?? ARMADURA_PADROES.recobrimentoMm)}
@@ -501,6 +647,7 @@ export function SecaoExcecaoElemento({ elemento, projeto, idPrefix }: SecaoExcec
           />
         )}
       </Secao>
+      {isSlab(elemento) ? <SecaoArmaduraApoioLajeElemento elemento={elemento} idPrefix={baseId} /> : null}
     </div>
   );
 }

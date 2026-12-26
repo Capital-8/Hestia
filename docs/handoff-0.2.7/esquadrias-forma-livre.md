@@ -1,7 +1,7 @@
 # Frente: esquadrias com vão de forma livre
 
 **Branch de origem:** `origin/claude/lucid-bell-hwk4ln` (78 commits, 280 arquivos; já contém uma mescla da `main` de 2026-11-18). **Sub-branch:** `esquadrias/forma-livre-027` a partir de `integracao/0.2.7`. Porta 4830. NÃO entrou na 0.2.6.
-**Leia:** `docs/estudo-esquadrias/PLANO-ESTADO.md`, `FALTA-PARA-PONTA-A-PONTA.md`, `RESUMO-PARA-MESCLAGEM.md` e os docs 28 a 42 (na própria branch de origem).
+**Leia:** `FALTA-PARA-PONTA-A-PONTA.md`, `RESUMO-PARA-MESCLAGEM.md` e os docs 28 a 42 (na própria branch de origem).
 
 ## O que a branch entrega
 Vãos de contorno livre (arco pleno, abatido, ogival, círculo, empena, trapézio, ferradura, polígono) em portas e janelas, furando a parede por booleana 3D em Rust (`manifold-rust`) e acompanhados por peças, planta, corte, elevação, DXF, IFC, quantitativo, quadro e interface; catálogo de 154 para 162 tipos; wasm de 3,0 MB para ~4,1 MB.

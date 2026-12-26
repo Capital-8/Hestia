@@ -1,6 +1,6 @@
 import { arcFromSagitta, arcSample, dist, boxesOverlap, boxOf, intersectSegments, union, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { wallMid } from './wallGeom.ts';
-import { ehFamiliaPlacaParametrica, dadosPlacaDoComponente, desenharPlacaPlanta, ehFamiliaPlacaDePlanta, isComponent, vaoDaPortaDaPlaca, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
+import { dadosPlacaDoComponente, desenharPlacaPlanta, ehFamiliaPlacaDePlanta, isComponent, vaoDaPortaDaPlaca, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
 import { caixaLocalDoComponente, pegadaDoComponente, projetarCorposPlanta, resolverComponente, toLocal, wallEndCorners, type ResolucaoFamilia } from '@hestia/engine';
 import { cadDrawingIdsInBox as cadBoxIds, cadNear, cadSnapIndexes } from './snapCad.ts';
 import { candidatesAt, openingSymbolAt, wallIndexOf } from './pickIndex.ts';
@@ -280,23 +280,10 @@ function calcularPegadaParaClique(p: Project, c: Component, res: ResolucaoFamili
 
 interface CaixaComponente { minX: number; minY: number; maxX: number; maxY: number }
 const CAIXAS_COMPONENTE = new WeakMap<Component, { familias: unknown; caixa: CaixaComponente }>();
-/** Caixa local por resolução: mover/inserir outro componente não obriga a refazer a caixa local da família. */
-const CAIXAS_LOCAIS_POR_RESOLUCAO = new WeakMap<ResolucaoFamilia, { caixa: ReturnType<typeof caixaLocalDoComponente> }>();
-
-function caixaLocalEmCache(p: Project, c: Component): ReturnType<typeof caixaLocalDoComponente> {
-  // Placa paramétrica: a caixa depende do componente, não só da resolução.
-  if (ehFamiliaPlacaParametrica(p.componentFamilies?.[c.familyId])) return caixaLocalDoComponente(p, c);
-  const res = resolverComponente(p, c);
-  const guardada = CAIXAS_LOCAIS_POR_RESOLUCAO.get(res);
-  if (guardada) return guardada.caixa;
-  const caixa = caixaLocalDoComponente(p, c);
-  CAIXAS_LOCAIS_POR_RESOLUCAO.set(res, { caixa });
-  return caixa;
-}
 
 /** Caixa em planta do corpo local (peças ou caixa dos corpos), sem calcular a pegada. */
 function caixaDoCorpoEmPlanta(p: Project, c: Component): CaixaComponente | null {
-  const local = caixaLocalEmCache(p, c);
+  const local = caixaLocalDoComponente(p, c);
   if (!local) return null;
   const m = matrizDoComponente(c);
   const g = (i: number): number => m[i] ?? 0;

@@ -7,6 +7,7 @@ import {
   MARGEM_PADRAO_BARRAMENTO_MM,
   PASSO_TERMINAL_BARRAMENTO_MM,
   PROFUNDIDADE_BARRAMENTO_PADRAO_MM,
+  ROTULO_DISTRIBUICAO,
   TERMINAIS_BARRAMENTO_MAX,
   TERMINAIS_BARRAMENTO_MIN,
   type BarramentoQuadro,
@@ -104,7 +105,7 @@ export function nomeDoBarramentoQuadro(b: Pick<BarramentoQuadro, 'rotulo' | 'nom
 }
 
 /** Material do catálogo único para o corpo da barra (automático pelo tipo; genérico/ponte aceita cor editável válida). */
-export function materialDoBarramento(b: Pick<BarramentoQuadro, 'funcao' | 'corMaterial' | 'cor'>): string {
+export function materialDoBarramento(b: Pick<BarramentoQuadro, 'funcao' | 'corMaterial' | 'cor' | 'rotulo'>): string {
   const aceito = (v: unknown): v is string =>
     typeof v === 'string' && (definicaoMaterialUnico(v) !== undefined || v in MATERIAL_BARRAMENTO_POR_COR || (CORES_BARRAMENTO_QUADRO as readonly string[]).includes(v));
   const porCor = (v: string): string => (definicaoMaterialUnico(v) ? v : MATERIAL_BARRAMENTO_POR_COR[v as CorBarramentoQuadro] ?? MATERIAL_BARRAMENTO_POR_TIPO.outro);
@@ -114,6 +115,8 @@ export function materialDoBarramento(b: Pick<BarramentoQuadro, 'funcao' | 'corMa
     return MATERIAL_BARRAMENTO_POR_TIPO[b.funcao] ?? MATERIAL_BARRAMENTO_POR_TIPO.outro;
   }
   if (typeof b.corMaterial === 'string' && definicaoMaterialUnico(b.corMaterial)) return b.corMaterial;
+  // A barra de distribuição é de cobre, como na janela: não se confunde com um condutor de fase nem com o neutro.
+  if (b.rotulo === ROTULO_DISTRIBUICAO && ehBarramentoDeFase(b.funcao)) return 'comp_cobre_barramento_pente';
   return MATERIAL_BARRAMENTO_POR_TIPO[b.funcao] ?? MATERIAL_BARRAMENTO_POR_TIPO.outro;
 }
 
@@ -291,6 +294,8 @@ export function barramentoPadraoNoLado(
   id: string,
   lado: LadoBarramentoQuadro = 'base',
   terminais?: number,
+  /** Vão mínimo dos lados de uma barra deitada: cabe o condutor mais grosso entrando nela. */
+  margemX: number = FOLGA_LATERAL_DA_BARRA_MM,
 ): BarramentoQuadro {
   const n = terminais !== undefined
     ? Math.max(TERMINAIS_BARRAMENTO_MIN, Math.min(TERMINAIS_BARRAMENTO_MAX, Math.round(terminais)))
@@ -306,10 +311,9 @@ export function barramentoPadraoNoLado(
     rotacao: 0,
     rotulo: '',
   };
-  const margem = DISTANCIA_BORDA_BARRAMENTO_QUADRO_MM;
   if (lado === 'topo' || lado === 'base') {
-    const xPadrao = funcao === 'terra' ? dim.L - margem - comprimento / 2 : margem + comprimento / 2;
-    const x = clamp(xPadrao, margem + comprimento / 2, Math.max(margem + comprimento / 2, dim.L - margem - comprimento / 2));
+    const xPadrao = funcao === 'terra' ? dim.L - margemX - comprimento / 2 : margemX + comprimento / 2;
+    const x = clamp(xPadrao, margemX + comprimento / 2, Math.max(margemX + comprimento / 2, dim.L - margemX - comprimento / 2));
     const d = lado === 'base' ? DISTANCIA_BASE_BARRAMENTO_QUADRO_MM : DISTANCIA_BORDA_BARRAMENTO_QUADRO_MM;
     return {
       ...base,
@@ -335,19 +339,26 @@ export function barramentoPadraoNoLado(
   return {
     ...base,
     lado: 'livre',
-    xMm: funcao === 'terra' ? Math.max(margem + comprimento / 2, dim.L - margem - comprimento / 2) : margem + comprimento / 2,
+    xMm: funcao === 'terra' ? Math.max(margemX + comprimento / 2, dim.L - margemX - comprimento / 2) : margemX + comprimento / 2,
     zMm: DISTANCIA_BASE_BARRAMENTO_QUADRO_MM + altura / 2,
     distanciaMm: DISTANCIA_BASE_BARRAMENTO_QUADRO_MM,
     orientacao: 'horizontal',
   };
 }
 
-/** Folga dos lados da barra deitada: o corpo começa 10 mm para dentro da tampa. */
-const FOLGA_LATERAL_DA_BARRA_MM = 16;
-/** Distância das barras deitadas até a borda (de cima ou de baixo): o terra junto da boca, o neutro logo depois. */
-const DISTANCIA_BARRA_DEITADA_MM = { neutro: 62, terra: 38 } as const;
+/** Folga dos lados da barra deitada: junto da entrada dela ainda cabe o condutor mais grosso, afastado da parede. */
+export const FOLGA_LATERAL_DA_BARRA_MM = 22;
+/** A folga das barras já gravadas, para continuarem reconhecidas como padrão. */
+const FOLGA_LATERAL_ANTERIOR_MM = 16;
+/**
+ * Distância das barras deitadas até a borda (de cima ou de baixo): o terra depois de um vão livre junto da boca, por
+ * onde os condutores chegam às saídas sem se embolar, e o neutro logo depois.
+ */
+const DISTANCIA_BARRA_DEITADA_MM = { neutro: 68, terra: 48 } as const;
 /** Três fileiras ou mais: o dobro de condutores em cada boca; as barras se afastam para os números se escalonarem. */
-const DISTANCIA_BARRA_DEITADA_CHEIA_MM = { neutro: 68, terra: 44 } as const;
+const DISTANCIA_BARRA_DEITADA_CHEIA_MM = { neutro: 72, terra: 50 } as const;
+/** Distâncias que os quadros novos já usaram: a barra assim gravada ainda é a padrão e acompanha a caixa. */
+const DISTANCIAS_ANTERIORES = { neutro: 62, terra: 38, neutroCheia: 68, terraCheia: 44 } as const;
 
 export interface DimensoesParaBarramentos {
   L: number;
@@ -363,18 +374,21 @@ export interface DimensoesParaBarramentos {
  * saem todos os circuitos (os corredores laterais ficam livres para as alimentações). Três fileiras ou mais: um par
  * também em cima, para os circuitos da primeira fileira. Sem medida típica para decidir, um neutro e um terra na base.
  */
-export function barramentosPadraoNovosDoQuadro(dim: DimensoesParaBarramentos): BarramentoQuadro[] {
+export function barramentosPadraoNovosDoQuadro(dim: DimensoesParaBarramentos, anteriores = false, folgaAnterior = anteriores): BarramentoQuadro[] {
+  const margemX = DISTANCIA_BORDA_BARRAMENTO_QUADRO_MM;
   const base = [
-    barramentoPadraoNoLado(dim, 'neutro', 'b1', 'base'),
-    barramentoPadraoNoLado(dim, 'terra', 'b2', 'base'),
+    barramentoPadraoNoLado(dim, 'neutro', 'b1', 'base', undefined, margemX),
+    barramentoPadraoNoLado(dim, 'terra', 'b2', 'base', undefined, margemX),
   ];
   const { modulosDIN, trilhos, posicoesPorTrilho } = dim;
   if (modulosDIN === undefined || trilhos === undefined || posicoesPorTrilho === undefined) return base;
   if (dim.A !== ALTURA_TIPICA_POR_FILEIRAS_QUADRO_MM[trilhos]) return base;
   // Barras da largura toda: o neutro e o terra de cada circuito saem do terminal que está em cima da boca dele.
-  const n = Math.max(TERMINAIS_BARRAMENTO_MIN, Math.min(TERMINAIS_BARRAMENTO_MAX, Math.floor((dim.L - 2 * FOLGA_LATERAL_DA_BARRA_MM) / PASSO_TERMINAL_BARRAMENTO_MM)));
+  const n = Math.max(TERMINAIS_BARRAMENTO_MIN, Math.min(TERMINAIS_BARRAMENTO_MAX, Math.floor((dim.L - 2 * (folgaAnterior ? FOLGA_LATERAL_ANTERIOR_MM : FOLGA_LATERAL_DA_BARRA_MM)) / PASSO_TERMINAL_BARRAMENTO_MM)));
   const deitada = (funcao: 'neutro' | 'terra', id: string, lado: 'base' | 'topo'): BarramentoQuadro => {
-    const distanciaMm = (trilhos <= 2 ? DISTANCIA_BARRA_DEITADA_MM : DISTANCIA_BARRA_DEITADA_CHEIA_MM)[funcao];
+    const distanciaMm = anteriores
+      ? DISTANCIAS_ANTERIORES[trilhos <= 2 ? funcao : (`${funcao}Cheia` as const)]
+      : (trilhos <= 2 ? DISTANCIA_BARRA_DEITADA_MM : DISTANCIA_BARRA_DEITADA_CHEIA_MM)[funcao];
     return {
       ...barramentoPadraoNoLado(dim, funcao, id, lado, n),
       // Terra meio terminal ao lado: os fios do neutro passam entre os terminais do terra.
@@ -385,6 +399,19 @@ export function barramentosPadraoNovosDoQuadro(dim: DimensoesParaBarramentos): B
   };
   if (trilhos <= 2) return [deitada('neutro', 'b1', 'base'), deitada('terra', 'b2', 'base')];
   return [deitada('neutro', 'b1', 'base'), deitada('terra', 'b2', 'base'), deitada('neutro', 'b3', 'topo'), deitada('terra', 'b4', 'topo')];
+}
+
+/** Centro (x) de uma barra deitada com folga dos dois lados para o condutor mais grosso entrar sem tocar a parede. */
+export function xDaBarraDeitadaDentroDaCaixa(L: number, terminais: number, xMm: number): number {
+  const meia = comprimentoDoBarramentoMm(terminais) / 2;
+  const minimo = FOLGA_LATERAL_DA_BARRA_MM + meia;
+  return Math.max(minimo, Math.min(Math.max(minimo, L - FOLGA_LATERAL_DA_BARRA_MM - meia), xMm));
+}
+
+/** As listas que o programa já criou sozinho nesta caixa (distâncias e folgas de hoje e de antes). */
+export function barramentosQueJaForamPadrao(dim: DimensoesParaBarramentos): BarramentoQuadro[][] {
+  // Inclui o par simples da base, o que nasce quando ainda não se sabe o número de fileiras.
+  return [dim, { L: dim.L, A: dim.A }].flatMap((d) => [[false, false], [false, true], [true, false], [true, true]].map(([distancias, folga]) => barramentosPadraoNovosDoQuadro(d, distancias, folga)));
 }
 
 /**

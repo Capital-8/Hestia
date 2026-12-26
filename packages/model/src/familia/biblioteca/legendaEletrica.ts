@@ -16,7 +16,7 @@ import { SISTEMAS_PADRAO } from '../../sistemasPadrao.ts';
 
 export type VarianteTomadaLegenda = 'baixa' | 'media' | 'alta';
 export type VarianteTipoLegenda = 'duplo' | 'triplo' | 'intermediario';
-export type VarianteLegendaEletrica = VarianteTomadaLegenda | VarianteTipoLegenda;
+export type VarianteLegendaEletrica = VarianteTomadaLegenda | VarianteTipoLegenda | 'sobrepor' | 'geral' | 'geral-sobrepor';
 
 export interface ItemLegendaEletrica {
   familiaId: string;
@@ -37,6 +37,10 @@ export interface ItemLegendaEletrica {
   cor?: string;
   /** Diâmetro nominal (mm) da linha de eletroduto; ausente nas demais linhas. */
   dnMm?: number;
+  /** Traço próprio da linha (mm de papel): igual ao da rede da planta; ausente = contínuo. */
+  dashMm?: [number, number];
+  /** Diâmetro nominal (mm) posto depois do nome traduzido da peça hidráulica. */
+  sufixoDnMm?: number;
 }
 
 /** Linha da legenda com a descrição montada a partir do rótulo. */
@@ -74,6 +78,9 @@ const SUFIXO_VARIANTE: Readonly<Record<VarianteLegendaEletrica, string>> = {
   duplo: '2 teclas',
   triplo: '3 teclas',
   intermediario: 'intermediário',
+  sobrepor: 'de sobrepor',
+  geral: 'geral',
+  'geral-sobrepor': 'geral de sobrepor',
 };
 
 /** Rótulos completos das variantes de tipo (os nomes traduzidos vêm do dicionário do render pela chave). */
@@ -82,15 +89,17 @@ const ROTULO_VARIANTE: Readonly<Record<string, Readonly<Partial<Record<VarianteT
   fam_interruptor_paralelo: { intermediario: 'Interruptor intermediário' },
 };
 
-const ORDEM_VARIANTES: readonly VarianteLegendaEletrica[] = ['baixa', 'media', 'alta', 'duplo', 'triplo', 'intermediario'];
+const ORDEM_VARIANTES: readonly VarianteLegendaEletrica[] = ['baixa', 'media', 'alta', 'duplo', 'triplo', 'intermediario', 'sobrepor', 'geral', 'geral-sobrepor'];
 
 function rotuloDaVariante(base: ItemLegendaEletrica, variante: VarianteLegendaEletrica): string {
+  if (variante === 'geral') return 'Quadro geral';
+  if (variante === 'geral-sobrepor') return 'Quadro geral de sobrepor';
   return ROTULO_VARIANTE[base.familiaId]?.[variante as VarianteTipoLegenda] ?? `${base.rotulo} ${SUFIXO_VARIANTE[variante]}`;
 }
 
 /** Texto de altura em metros com duas casas e vírgula (português), para `legendaEletricaTexto`. */
 function alturaTexto(mm: number): string {
-  return `${(mm / 1000).toFixed(2).replace('.', ',')} m`;
+  return `${(mm / 1000).toFixed(2).replace('.', ',')} m`; // units-ok: texto montado só para testes e usos sem tela; nenhum chamador na interface
 }
 
 /** Texto da legenda: uma linha "<símbolo> - <rótulo>" por item; vazio quando não há itens. */
@@ -162,6 +171,15 @@ function alturaInstalacaoMm(p: Project, c: Component): number | undefined {
   return typeof bruto === 'number' && Number.isFinite(bruto) ? bruto : undefined;
 }
 
+/** O quadro de sobrepor tem desenho próprio (sem a linha de embutir) e linha própria na legenda. */
+function varianteDeMontagemLegenda(p: Project, c: Component): 'sobrepor' | 'geral' | 'geral-sobrepor' | undefined {
+  if (c.familyId !== 'fam_quadro_distribuicao_eletrico') return undefined;
+  const padrao = p.componentFamilies?.[c.familyId]?.parametros.find((q) => q.id === 'montagem')?.padrao;
+  const sobrepor = (c.values?.montagem ?? padrao) === 'sobrepor';
+  if (p.quadrosEletricos?.[c.id]?.uso === 'geral') return sobrepor ? 'geral-sobrepor' : 'geral';
+  return sobrepor ? 'sobrepor' : undefined;
+}
+
 const CATEGORIAS_DE_SIMBOLO: Readonly<Record<string, string>> = {
   luminaria: 'LUM',
   iluminacao: 'LUM',
@@ -218,7 +236,8 @@ function itemComVariante(base: ItemLegendaEletrica, variante: VarianteLegendaEle
   return {
     ...base,
     rotulo,
-    descricao: `${rotulo} de instalação elétrica embutida`,
+    ...(variante === 'geral' || variante === 'geral-sobrepor' ? { simbolo: 'QG' } : {}),
+    descricao: `${rotulo} de instalação elétrica ${variante === 'sobrepor' ? 'aparente' : 'embutida'}`,
     chave: `${base.familiaId}#${variante}`,
     variante,
     ...(alturas.length > 0 ? { alturaMm: alturas[0]!, alturasMm: alturas } : {}),
@@ -258,9 +277,29 @@ function itensDaFamilia(base: ItemLegendaEletrica, uso: UsoDeFamilia, prefixo?: 
   return out;
 }
 
+/** Grupo de peça hidráulica para a legenda, pelo nome/categoria da família; null fora de tubo/conexão. */
+function grupoHidroLegenda(familiaId: string, nome: string | undefined): string | null {
+  const t = `${familiaId} ${nome ?? ''}`.toLowerCase();
+  if (/reduc|bucha/.test(t)) return 'reducao';
+  if (/juncao|junção/.test(t)) return 'juncao45';
+  if (/joelho|curva/.test(t)) return /45/.test(t) ? 'curva45' : 'curva90';
+  if (/\bte\b|tê/.test(t)) return 'te';
+  if (/luva|uniao|união/.test(t)) return 'luva';
+  if (/tampao|tampão|\bcap\b/.test(t)) return 'tampao';
+  if (/tubo/.test(t)) return 'tubo';
+  return null;
+}
+
+const DASH_HIDRO_LEGENDA: Readonly<Record<string, [number, number]>> = {
+  agua_quente: [8, 4], gas: [4, 3], ventilacao: [2, 3], incendio: [10, 4], pluvial: [10, 4],
+  ar_insuflamento: [8, 4], ar_retorno: [2, 3],
+};
+
 export function legendaDaVista(p: Project, levelId?: string, planId?: string): ItemLegendaEletrica[] {
   void planId;
-  const chave = `${levelId ?? '*'}|${planId ?? ''}`;
+  // O uso do quadro mora fora de `p.elements`, a chave do cache: entra aqui.
+  const gerais = Object.values(p.quadrosEletricos ?? {}).filter((q) => q.uso === 'geral').map((q) => q.id).join(',');
+  const chave = `${levelId ?? '*'}|${planId ?? ''}|${gerais}`;
   let porChave = CACHE_LEGENDA_ELETRICA.get(p.elements);
   if (!porChave) {
     porChave = new Map();
@@ -279,6 +318,7 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
   let temEletricoNaVista = false;
   const dominiosUsados = new Set<string>();
   const diametersDeEletroduto = new Set<number>();
+  const pecasHidraulicas = new Map<string, { dominio: string; grupo: string; dn: number | null }>();
   const temCircuitoEletrico = Object.keys(p.circuitosEletricos ?? {}).length > 0;
   // Planta de outra disciplina (hidráulica, incêndio, arquitetura…) não desenha condutores elétricos, mesmo que o
   // pavimento tenha componentes elétricos no modelo.
@@ -296,6 +336,14 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     ) temEletricoNaVista = true;
     const dominio = familia?.ligacoes?.find((l) => l.dominio)?.dominio;
     if (dominio) dominiosUsados.add(dominio);
+    if (familia && dominio && (familia.categoria === 'tubulacao' || familia.categoria === 'conexao_tubo')) {
+      const grupo = grupoHidroLegenda(familia.id, familia.nome);
+      if (grupo) {
+        const dn = dnDaInstancia(p, e);
+        const chavePeca = `${dominio}|${grupo}|${dn ?? ''}`;
+        if (!pecasHidraulicas.has(chavePeca)) pecasHidraulicas.set(chavePeca, { dominio, grupo, dn });
+      }
+    }
     const classeEletroduto = vistaPodeDesenharEletrico ? classeDoComponenteEletroduto(e, familia) : null;
     if (classeEletroduto !== null) {
       const dn = dnDaInstancia(p, e);
@@ -314,7 +362,7 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     }
     const hInst = alturaInstalacaoMm(p, e);
     const tipoId = e.typeId ?? familia?.tipoPadrao;
-    const variante = varianteDeAlturaLegenda(e.familyId, hInst) ?? varianteDeTipoLegenda(e.familyId, tipoId);
+    const variante = varianteDeAlturaLegenda(e.familyId, hInst) ?? varianteDeTipoLegenda(e.familyId, tipoId) ?? varianteDeMontagemLegenda(p, e);
     const chaveVariante = variante ?? '';
     let alturas = uso.variantes.get(chaveVariante);
     if (!alturas) {
@@ -375,6 +423,7 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
   for (const sistema of SISTEMAS_PADRAO) {
     if (!dominiosUsados.has(sistema.dominio)) continue;
     if (sistema.dominio === 'eletroduto' || sistema.dominio === 'eletrocalha' || sistema.dominio === 'eletrica_forca') continue;
+    const dash = DASH_HIDRO_LEGENDA[sistema.dominio];
     hidrossanitarios.push({
       familiaId: `sistema:${sistema.dominio}`,
       rotulo: sistema.nome,
@@ -382,6 +431,26 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
       descricao: `${sistema.nome}: linha na cor do sistema`,
       chave: `sistema:${sistema.dominio}`,
       cor: sistema.cor,
+      ...(dash ? { dashMm: dash } : {}),
+    });
+  }
+  const ordemGrupo = ['tubo', 'curva90', 'curva45', 'te', 'juncao45', 'luva', 'reducao', 'tampao'];
+  const pecas = [...pecasHidraulicas.entries()]
+    .sort((a, b) => ordemGrupo.indexOf(a[1].grupo) - ordemGrupo.indexOf(b[1].grupo)
+      || a[1].dominio.localeCompare(b[1].dominio)
+      || (a[1].dn ?? 0) - (b[1].dn ?? 0));
+  for (const [, peca] of pecas) {
+    const sistema = SISTEMAS_PADRAO.find((x) => x.dominio === peca.dominio);
+    const dash = DASH_HIDRO_LEGENDA[peca.dominio];
+    hidrossanitarios.push({
+      familiaId: `sistema:peca:${chave}`,
+      rotulo: `${peca.grupo}${peca.dn === null ? '' : ` DN ${peca.dn}`}`,
+      simbolo: sistema?.sigla ?? '',
+      descricao: `${peca.grupo}: peça da rede ${sistema?.nome ?? peca.dominio}`,
+      chave: `hidro:${peca.grupo}`,
+      cor: sistema?.cor ?? '#5b6169',
+      ...(dash ? { dashMm: dash } : {}),
+      ...(peca.dn !== null ? { sufixoDnMm: peca.dn } : {}),
     });
   }
   const itens = [...fixas, ...eletrodutos, ...diâmetros, ...condutores, ...hidrossanitarios, ...extras];

@@ -41,6 +41,8 @@ export interface PlanPaint {
   escala?: number;
   /** Cor de base das superfícies desta categoria nesta vista; null = a do material. */
   color: string | null;
+  /** Cor pedida nesta vista (vale sobre a cor das linhas da tabela de penas). */
+  corDaVista?: string;
   halftone: boolean;
   /** 0..1 — mistura da cor com o papel (0 = cor original; 1 = papel). */
   clareamento: number;
@@ -95,6 +97,7 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
     escala: scale,
     // A cor própria da linha da tabela (corte da categoria) vale quando a vista não pede outra.
     color: ov.color ?? (dela ? (tracos?.[penKeysOfCategory(c).cut]?.color ?? null) : null),
+    ...(ov.color ? { corDaVista: ov.color } : {}),
     halftone,
     clareamento,
     opacidade: ap?.opacidade ?? 1,
@@ -177,9 +180,10 @@ export function paintOps(ops: Ops, pt: PlanPaint, paper: string): Ops {
   for (const f of ops.fills) {
     if (wire && !f.contour) continue;
     const k = f.contour ? op : pt.alpha * op;
-    const out: FillOp = { polygons: f.polygons, color: clarear(f.color), alpha: f.alpha * k };
+    const out: FillOp = { polygons: f.polygons, color: f.doPapel ? f.color : clarear(f.color), alpha: f.alpha * k };
     if (f.contour) out.contour = true;
     if (f.faixa) out.faixa = f.faixa;
+    if (f.doPapel) out.doPapel = true;
     if (f.deslocamentoPx) out.deslocamentoPx = f.deslocamentoPx;
     if (f.hatch) out.hatch = { ...f.hatch, color: clarear(f.hatch.color), alpha: (f.hatch.alpha ?? 1) * k };
     fills.push(out);

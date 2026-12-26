@@ -100,6 +100,13 @@ pub mod cortina_porta;
 pub mod cortina_quant;
 pub mod cortina_remap;
 pub mod cortina_tipos;
+pub mod cortina_topo;
+#[cfg(test)]
+mod cortina_topo_testes;
+#[cfg(test)]
+mod cortina_cobertura_testes;
+#[cfg(test)]
+mod cortina_cobertura_esquadria_testes;
 pub mod secoes_cortina;
 pub mod secoes_terreno;
 // Terreno (PLANO do terreno, fase 1).
@@ -166,14 +173,15 @@ mod vista3d_partes_regioes;
 mod vista3d_partes_testes;
 mod vista3d_partes_tlas;
 pub mod vista3d_zbuf;
-// CSG BSP, silhueta por contorno e corte de corpos.
+// subtração de sólidos, silhueta por contorno e corte de corpos.
 pub mod corpos_corte;
+mod solido;
 pub mod secao_oclusao;
 // Spike do furo por contorno (docs/estudo-esquadrias/19).
 pub mod furo_contorno;
 #[cfg(test)]
 mod furo_contorno_testes;
-// Quantitativo do furo por contorno, retorno que segue o contorno (docs/estudo-esquadrias/22).
+// Quantitativo do furo por contorno, retorno que segue o contorno.
 pub mod furo_contorno_quant;
 #[cfg(test)]
 mod furo_contorno_quant_testes;

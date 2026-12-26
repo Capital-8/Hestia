@@ -16,6 +16,7 @@ import { simboloAtivoParaLegenda, simboloDeLegendaDaFamilia } from '@hestia/engi
 import { desenharSimboloNaCaixa } from '../simboloNaLegenda.ts';
 import { emptyParts, type SheetPoint, type ViewportParts } from '../types.ts';
 import { tituloLegendaMep } from '../mepTables.ts';
+import { idsVisiveisNaPlanta } from '../chamadasPlantaBox.ts';
 import { t, type Lang } from '../../i18n.ts';
 
 /*
@@ -49,8 +50,11 @@ function linhaDe(item: ItemLegendaPreventivo): Linha {
 /** Linhas na ordem única da legenda (itens primeiro, placas depois), com o subtítulo de placas quando há os dois. */
 function linhasDaLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang): Linha[] {
   const todos = itensLegendaPreventivo(p, { ...(view.levelId === undefined ? {} : { levelId: view.levelId }), ...(view.planId === undefined ? {} : { planId: view.planId }), lang });
-  const itens = todos.filter((i) => i.placa === undefined);
-  const placas = todos.filter((i) => i.placa !== undefined);
+  // A legenda da folha lista só o que aparece na planta: esconde famílias sem componente visível no nível/planta.
+  const visiveis = view.levelId === undefined ? null : idsVisiveisNaPlanta(p, view.levelId, view.planId);
+  const naPlanta = visiveis === null ? todos : todos.filter((i) => i.componentes.some((id) => visiveis.has(id)));
+  const itens = naPlanta.filter((i) => i.placa === undefined);
+  const placas = naPlanta.filter((i) => i.placa !== undefined);
   const out: Linha[] = itens.map(linhaDe);
   if (placas.length > 0) {
     if (itens.length > 0) out.push({ titulo: 'placas' });

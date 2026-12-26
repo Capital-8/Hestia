@@ -21,7 +21,7 @@ import {
  * Função pura: unidades em metros; nada aqui altera o projeto.
  */
 
-export { nivelTemParedeObliqua } from './rotaPorTuboBase.ts';
+export { nivelTemParedeObliqua, modeloDaParede as modeloDaParedeDoTubo } from './rotaPorTuboBase.ts';
 
 export type ModoDaRotaDoTubo = 'embutido' | 'margeando' | 'atravessando';
 

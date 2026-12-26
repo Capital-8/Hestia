@@ -1,6 +1,7 @@
 import type { Corpo } from '../tiposCorpo.ts';
 import type { Ponto3 } from '../tiposCorpo.ts';
 import type { Component, Project } from '../../types.ts';
+import { MATERIAL_CONDUTOR_POR_COR } from '../../quadroLigacoes.ts';
 import { configuracaoFiacaoDoQuadro, corDoFioQuadro, corEfetivaDoFio, materialDaPonteiraDoFio, materialDoIsolamentoDoFio, normalizarFioQuadro, ponteiraEfetivaDoFio } from '../../quadroFiacao.ts';
 import { resultadoFiacaoDoQuadro } from '../../quadroFiacaoVista.ts';
 import type { RotaFioFisico } from '../../quadroFiacaoRoteador.ts';
@@ -138,6 +139,26 @@ function adicionarBloco(acc: AcumuladorMalha, a: readonly [number, number, numbe
   }
 }
 
+const PASSO_DA_LISTRA_MM = 14;
+const COMPRIMENTO_DA_LISTRA_MM = 5;
+
+/** Anéis curtos ao longo do condutor, um a cada passo, sem atravessar curva. */
+function adicionarListras(acc: AcumuladorMalha, pontos: ReadonlyArray<[number, number, number]>, raio: number, base: readonly [number, number, number]): void {
+  let resto = PASSO_DA_LISTRA_MM / 2;
+  for (let i = 0; i + 1 < pontos.length; i++) {
+    const a = pontos[i]!;
+    const d = sub(pontos[i + 1]!, a);
+    const comprimento = Math.hypot(d[0], d[1], d[2]);
+    if (comprimento < 1e-6) continue;
+    const dir = normalizar(d);
+    for (; resto <= comprimento; resto += PASSO_DA_LISTRA_MM) {
+      const inicio = add(a, dir, resto);
+      adicionarCilindro(acc, inicio, add(a, dir, Math.min(comprimento, resto + COMPRIMENTO_DA_LISTRA_MM)), raio, base, LADOS_DO_TUBO);
+    }
+    resto -= comprimento;
+  }
+}
+
 /** Barra isolada do pente (na cor da fase) e dentes de cobre até os bornes. */
 function adicionarPente(barra: AcumuladorMalha, dentes: AcumuladorMalha, pente: PenteFisico, base: readonly [number, number, number], folga = 0): void {
   const meiaA = MEIA_ALTURA_DO_PENTE_MM + folga;
@@ -269,6 +290,11 @@ export function corposDaFiacaoDoQuadro(
     const acumulador = pegar(porMaterial, material, () => ({ acc: { posicoes: [], indices: [] }, qtd: 0, cor }));
     adicionarTubo(acumulador.acc, rota.pontos, rota.diametroMm, base);
     acumulador.qtd += 1;
+    // O condutor de proteção é verde com anéis amarelos, como no desenho: não se confunde com um fio de uma cor só.
+    if (cor === 'verdeAmarelo') {
+      const listra = pegar(porMaterial, MATERIAL_CONDUTOR_POR_COR.amarelo, () => ({ acc: { posicoes: [], indices: [] }, qtd: 0, cor: 'amarelo' }));
+      adicionarListras(listra.acc, rota.pontos as ReadonlyArray<[number, number, number]>, rota.diametroMm * 0.52, base);
+    }
     // Ponteiras nas duas pontas: cilindro curto na direção do primeiro/último trecho.
     const ponteira = ponteiraEfetivaDoFio(fio, config);
     // Um condutor, uma cor de borne a borne: a ponteira acompanha o isolamento, salvo cor escolhida no próprio fio.

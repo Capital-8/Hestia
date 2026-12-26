@@ -127,6 +127,7 @@ pub struct ToneParams {
 /// desempacota). Cabe nos 24 bits da mantissa; evita crescer o uniform de 96 B.
 #[must_use]
 pub fn pack_sun_fx(glow: f64, star: f64, ghosts: f64) -> f32 {
+    // fonte: 8 bits por efeito (255 = 1,0).
     let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
     (q(glow) | (q(star) << 8) | (q(ghosts) << 16)) as f32
 }
@@ -233,6 +234,7 @@ impl ToneParams {
         let low = if s <= 0.0 {
             bit0
         } else {
+            // fonte: campo de 8 bits (1..8) de `dither[2]`: 255 = 1,0.
             let q = (s * 255.0).round() as u32;
             bit0 | (q.max(1) << 1)
         };
@@ -244,6 +246,7 @@ impl ToneParams {
     #[must_use]
     pub fn with_highlight_compress(mut self, strength: f32) -> Self {
         let s = strength.clamp(0.0, 1.0);
+        // fonte: campo de 8 bits (9..16) de `dither[2]`: 255 = 1,0.
         let q = (s * 255.0).round() as u32;
         let cur = self.dither[2].max(0.0).round() as u32;
         let keep = cur & !(0xFFu32 << 9);
@@ -255,9 +258,11 @@ impl ToneParams {
     #[must_use]
     pub fn with_warm_wb(mut self, strength: f32) -> Self {
         let s = strength.clamp(0.0, 1.0);
+        // fonte: campo de 7 bits (17..23) de `dither[2]`: 127 = 1,0.
         let q = (s * 127.0).round() as u32;
         let cur = self.dither[2].max(0.0).round() as u32;
         let keep = cur & !(0x7Fu32 << 17);
+        // fonte: campo de 7 bits a partir do bit 17 de `dither[2]`.
         self.dither[2] = (keep | (q << 17)) as f32;
         self
     }
@@ -425,6 +430,7 @@ mod tests {
     fn efeitos_do_sol_empacotam_e_ausente_usa_os_padroes() {
         let settings = render_core::settings::RenderSettings::default();
         let packed = ToneParams::from_settings(&settings).dither[3] as u32;
+        // fonte: `pack_sun_fx` com os padrões (0,5; 0,5; 0,25) em 8 bits.
         assert_eq!(packed & 255, 128); // brilho 0,5
         assert_eq!((packed >> 8) & 255, 128); // estrela 0,5
         assert_eq!((packed >> 16) & 255, 64); // reflexos 0,25
@@ -437,6 +443,7 @@ mod tests {
         let mut s = settings;
         s.photo = Some(photo);
         let packed = ToneParams::from_settings(&s).dither[3] as u32;
+        // fonte: `pack_sun_fx`, 8 bits por efeito (255 = 1,0).
         assert_eq!((packed & 255, (packed >> 8) & 255, (packed >> 16) & 255), (255, 0, 255));
     }
 
@@ -445,9 +452,11 @@ mod tests {
         let mut settings = render_core::settings::RenderSettings::default();
         assert_eq!(ToneParams::from_settings(&settings).lens_fx[3], 0.0);
         settings.photo = Some(render_core::settings::PhotoSettings {
+            // fonte: valor arbitrário de entrada do teste.
             god_rays: Some(0.6),
             ..Default::default()
         });
+        // fonte: valor de entrada deste teste, repassado sem mudança; 7,0 fora de faixa satura em 1.
         assert!((ToneParams::from_settings(&settings).lens_fx[3] - 0.6).abs() < 1e-6);
         settings.photo = Some(render_core::settings::PhotoSettings {
             god_rays: Some(7.0),
@@ -506,7 +515,9 @@ mod tests {
         assert_eq!(base.with_night_look(true, 0.0).dither[2], 1.0);
         let on = base.with_night_look(false, 1.0).dither[2] as u32;
         assert_eq!(on & 1, 0);
+        // fonte: campos de bits do uniform; força do night look em 8 bits (255 = 1,0).
         assert_eq!(on >> 1, 255);
+        // fonte: campos de bits do uniform; força do night look nos bits 1..8 (metade de 255).
         let both = base.with_night_look(true, 0.5).dither[2] as u32;
         assert_eq!(both & 1, 1);
         assert!((both >> 1) >= 127);
@@ -516,11 +527,13 @@ mod tests {
     fn highlight_compress_e_warm_wb_empacotam_sem_conflito_com_night_look() {
         let base = ToneParams::from_settings(&render_core::settings::RenderSettings::default());
         let packed = base
+            // fonte: campos de bits do uniform; mesmas larguras e posições das funções `with_*` acima.
             .with_night_look(true, 0.5)
             .with_highlight_compress(0.95)
             .with_warm_wb(0.85);
         let bits = packed.dither[2] as u32;
         assert_eq!(bits & 1, 1, "bit de night_look invertido preservado");
+        // fonte: campos de 8 bits (1..8 e 9..16) e de 7 bits (17..23) de `dither[2]`; pisos = valor × máximo do campo.
         assert_eq!((bits >> 1) & 0xFF, 128, "força do night_look preservada em bits 1..8");
         assert!(((bits >> 9) & 0xFF) >= 240, "highlight_compress nos bits 9..16");
         assert!(((bits >> 17) & 0x7F) >= 106, "warm_wb nos bits 17..23");

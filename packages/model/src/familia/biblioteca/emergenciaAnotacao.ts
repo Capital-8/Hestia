@@ -1,3 +1,5 @@
+import { formatQuantity } from '../../unitsFormat.ts';
+import { defaultUnits, type ResolvedUnits } from '../../units.ts';
 import type { Lang } from '../../i18n.ts';
 import type { Familia, Valor } from '../tipos.ts';
 
@@ -48,16 +50,11 @@ export function dadosAnotacaoEmergencia(familia: Pick<Familia, 'id' | 'parametro
 }
 
 function fmtCurto(n: number, lang: Lang): string {
-  const s = String(Number(n.toFixed(2)));
-  return lang === 'en' ? s : s.replace('.', ',');
-}
-
-function fmtDuasCasas(n: number, lang: Lang): string {
-  const s = n.toFixed(2);
-  return lang === 'en' ? s : s.replace('.', ',');
+  const s = String(Number(n.toFixed(2))); // units-ok: nível de iluminação (lx) e potência (W): não são medidas do projeto
+  return lang === 'en' ? s : s.replace('.', ','); // units-ok: nível de iluminação (lx) e potência (W): não são medidas do projeto
 }
 
 /** Texto da anotação editável: "NI: 5 lx · P: 6 W · H: 2,20 m". */
-export function textoAnotacaoEmergencia(d: Pick<DadosAnotacaoEmergencia, 'nivelLx' | 'potenciaW' | 'alturaM'>, lang: Lang = 'pt'): string {
-  return `NI: ${fmtCurto(d.nivelLx, lang)} lx · P: ${fmtCurto(d.potenciaW, lang)} W · H: ${fmtDuasCasas(d.alturaM, lang)} m`;
+export function textoAnotacaoEmergencia(d: Pick<DadosAnotacaoEmergencia, 'nivelLx' | 'potenciaW' | 'alturaM'>, lang: Lang = 'pt', unidades: ResolvedUnits = defaultUnits(lang)): string {
+  return `NI: ${fmtCurto(d.nivelLx, lang)} lx · P: ${fmtCurto(d.potenciaW, lang)} W · H: ${formatQuantity(unidades, 'length', d.alturaM, { decimals: 2 })}`;
 }

@@ -92,15 +92,11 @@ describe('soldável e eletroduto', () => {
     expect(pecasDe(ctx, '_luva')).toHaveLength(1);
   });
 
-  it('eletroduto DN 32 não tem luva no catálogo: bloqueia com motivo e sugestão e nada é gravado', () => {
-    const { ctx, t } = preparar(ELE, 32, 0.5, true);
-    const falas: string[] = [];
-    ctx.env.say = (m: string) => falas.push(m);
-    clickAt(t, 0, 0);
-    clickAt(t, 10, 0);
-    expect(falas.join(' ')).toMatch(/Bloqueado: .*não tem luva de DN 32/);
-    expect(falas.join(' ')).toMatch(/Sugestão/);
-    expect(comps(ctx)).toHaveLength(0);
+  it('eletroduto DN 32 de 10 m: 2 barras e 1 luva roscável do catálogo', () => {
+    const ctx = trecho(ELE, 32, 10, true);
+    expect(tubos(ctx, ELE)).toHaveLength(2);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletrica_luva_roscavel')).toHaveLength(1);
+    expect(problemas(ctx.store.project)).toEqual([]);
   });
 
   it('corrugado em rolo não tem emenda: nunca ganha luva', () => {

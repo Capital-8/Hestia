@@ -33,6 +33,8 @@ export interface FillOp {
   contour?: boolean;
   /** Quadrante cheio de um símbolo de anotação (nível no corte): não é superfície do modelo nem sofre o estilo gráfico dele. */
   simbolo?: boolean;
+  /** Fundo que só repete o papel (esconde o que está embaixo): na folha sai branco, sem tom. */
+  doPapel?: boolean;
   /**
    * Faixa de contorno em papel: `polygons` é a região do elemento, e a faixa (que `contour` marca) é a região menos o
    * recuo dela pela espessura corrente (`larguraEmPx`), calculada com o zoom por quem consome (`resolverZoom`, ou a
@@ -83,10 +85,14 @@ export interface StrokeOp {
   dash?: [number, number];
   /** Marcador em pixels de tela: cada ponto sai deslocado de `deslocamentoPx[i] / zoom` (m); mesmo tamanho para qualquer zoom. */
   deslocamentoPx?: Vec2[];
+  /** O marcador também vale na folha: na prancha, seus pixels (a 96 por polegada) viram milímetros de papel. */
+  marcadorNoPapel?: boolean;
   /** Só aparece a partir deste zoom (px/m): o shader esconde o traço abaixo dele; ausente = sempre. */
   zoomMin?: number;
   /** Papel do traço na esquadria (ombreira, folha, arco...), para depuração e testes da prévia. */
   role?: string;
+  /** Traço de arquitetura de fundo: fica claro também no papel (sem o contraste mínimo da folha). */
+  tenue?: boolean;
 }
 
 /**
@@ -135,6 +141,8 @@ export interface LabelOp {
   maskBoundary?: Vec2[];
   maskColor?: string;
   maskBorderColor?: string;
+  /** Na folha, `at` é o meio da altura do texto (como na tela), não a linha de base. */
+  vcentro?: boolean;
   /** Medidas em papel: `resolverZoom` as converte em `fontPx`, `dx` e `dy` com o zoom corrente. */
   papel?: PapelRotulo;
   /** Contorno em volta do rótulo (etiqueta de família): círculo, hexágono ou retângulo; `fill` pinta o fundo com a cor do papel. */

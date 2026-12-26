@@ -7,6 +7,7 @@ import type { Component, Id, Project } from './types.ts';
 import { corDoFioQuadro, corEfetivaDoFio, normalizarFioQuadro, type CorFioQuadro } from './quadroFiacao.ts';
 import { resultadoFiacaoDoQuadro, vistaFrontalDaFiacao } from './quadroFiacaoVista.ts';
 import { circuitoDoFio, portasDosCircuitosDoQuadro, rotulosDosCircuitosDoQuadro, type AnilhaDoFio } from './quadroFiacaoRotulos.ts';
+import { numeracaoDosCircuitos } from './quadroMontarPente.ts';
 import type { RetanguloQuadro } from './quadroGeometria.ts';
 import type { TocoDoQuadro } from './quadroFiacaoPontas.ts';
 
@@ -46,7 +47,7 @@ export function esquemaDeMontagemDoQuadro(p: Project, c: Component): EsquemaDeMo
     const nome = m.circuitoId === undefined ? undefined : p.circuitosEletricos?.[m.circuitoId]?.nome;
     if (nome !== undefined) nomes[m.circuitoId!] = nome;
   }
-  const numeros = rotulosDosCircuitosDoQuadro(c, nomes);
+  const numeros = rotulosDosCircuitosDoQuadro(c, Object.fromEntries([...numeracaoDosCircuitos(p, c)].map(([id, n]) => [id, String(n)])));
   const vista = vistaFrontalDaFiacao(p, c, portas);
   const fios: FioDoEsquema[] = [];
   res.fios.forEach((bruto, i) => {

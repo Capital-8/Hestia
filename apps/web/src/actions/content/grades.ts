@@ -131,7 +131,7 @@ export const gradeActions: readonly ActionDef[] = [
       const commands: unknown[] = [];
       let typeId: string;
       if (params.gridType !== undefined) {
-        typeId = textoOpcional(params.typeId, 'typeId') ?? ctx.newId('gt');
+        typeId = textoOpcional(params.typeId, 'typeId') ?? (ctx.pluginId ? `${ctx.pluginId}:${ctx.newId('gt')}` : ctx.newId('gt'));
         if (projectGridTypes(p).some((t) => t.id === typeId)) {
           throw new ActionError('invalid_params', `já existe um tipo de grade com o id "${typeId}"`, { typeId });
         }

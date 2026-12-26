@@ -954,9 +954,7 @@ mod tests {
     #[test]
     fn mips_srgb_iguais_aos_da_formula_direta() {
         let base = ruido(64, 48);
-        let direto = |s: &[[u8; 4]; 4], c: usize| {
-            encode_srgb_exact(s.iter().map(|p| srgb_to_linear(f32::from(p[c]) / BYTE_MAX)).sum::<f32>() / 4.0)
-        };
+        let direto = |s: &[[u8; 4]; 4], c: usize| encode_srgb_exact(s.iter().map(|p| srgb_to_linear(f32::from(p[c]) / BYTE_MAX)).sum::<f32>() / 4.0);
         let nivel = &mip_chain(&base, MipKind::SrgbColor)[1];
         for y in 0..24 {
             for x in 0..32 {

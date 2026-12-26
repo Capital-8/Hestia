@@ -34,9 +34,11 @@ describe('painel Fluxo dos circuitos do quadro', () => {
     const { p, componente } = projetoCom({ entradaQuadroId: 'a' });
     editor.load(p, 'quadro-fluxo.hestia.json');
     const html = renderToStaticMarkup(createElement(QuadroFluxoSecao, { projeto: p, componente }));
-    for (const texto of ['Fluxo dos circuitos', 'Circuito C1', 'Módulo m1', 'Borne inferior: borne_saida_m1', 'Entrada de eletroduto do quadro', 'Automática', 'DN 20 mm', 'Diâmetro necessário: DN 25 mm', 'Entrada a insuficiente']) {
+    for (const texto of ['Fluxo dos circuitos', 'Circuito C1', 'Entrada de eletroduto do quadro', 'Automática', 'DN 20 mm', 'Diâmetro necessário: DN 25 mm', 'Entrada A insuficiente']) {
       expect(html, texto).toContain(texto);
     }
+    // Sem identificador interno na tela.
+    expect(html).not.toMatch(/borne_saida|Módulo m1/);
     expect(html).toContain('class="kit-secao');
     expect(html).toContain('class="select kit-lista');
   });

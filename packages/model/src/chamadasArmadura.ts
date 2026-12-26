@@ -3,10 +3,11 @@
  * posição (N) e cotas de cobrimento/espaçamento geradas a partir das armaduras que o usuário já montou. Tudo puro e
  * determinístico; não altera o projeto e não inventa armadura nenhuma.
  */
+import { elementoDoDetalhe } from './rampaEscada.ts';
 import type { Vec2 } from '@hestia/geom';
 import type { ArmaduraBarra } from './armadura.ts';
 import { isElementoEstrutural, type ElementoEstrutural } from './camposEstruturais.ts';
-import { isStair } from './types.ts';
+import { isStair, type Element } from './types.ts';
 import { posicoesComBarrasDoElemento, type FormaBarra, type PosicaoBarra } from './tabelaFerros.ts';
 import { ESTILO_DETALHAMENTO } from './estiloDetalhamento.ts';
 import type { Id, Project } from './types.ts';
@@ -254,9 +255,10 @@ export interface ChamadaArmaduraItem {
 
 /** Chamadas (posições N) de um elemento estrutural, na ordem da tabela de ferros; vazio se não tem armadura. */
 export function chamadasDoElemento(project: Project, elemento: ElementoEstrutural | Id): ChamadaArmaduraItem[] {
-  const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
-  if (!element || (!isElementoEstrutural(element) && !isStair(element))) return [];
-  return posicoesComBarrasDoElemento(project, element).map(({ posicao, barra }) => ({
+  const { project: visto, element } = elementoDoDetalhe<ElementoEstrutural>(project, elemento);
+  project = visto;
+  if (!element || (!isElementoEstrutural(element as Element) && !isStair(element as Element))) return [];
+  return posicoesComBarrasDoElemento(project, element as ElementoEstrutural).map(({ posicao, barra }) => ({
     chave: posicao.chave,
     posicao,
     chamada: posicao.chamada,

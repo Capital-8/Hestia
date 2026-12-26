@@ -3262,5 +3262,133 @@
     "fr": "Tableau des massifs",
     "it": "Tabella dei plinti su pali",
     "pl": "Zestawienie głowic palowych"
+  },
+  {
+    "pt": "Armadura negativa da laje",
+    "es": "Armadura negativa de la losa",
+    "de": "Negativbewehrung der Decke",
+    "fr": "Armature négative de la dalle",
+    "it": "Armatura negativa del solaio",
+    "pl": "Zbrojenie negatywne płyty"
+  },
+  {
+    "pt": "Ajusta a armadura negativa da laje sobre a viga entre lajes ou na borda engastada do balanço: barras de cima que cruzam a viga; não altera a armadura da viga.",
+    "es": "Ajusta la armadura negativa de la losa sobre la viga entre losas o en el borde empotrado del voladizo: barras superiores que cruzan la viga; no altera la armadura de la viga.",
+    "de": "Passt die Negativbewehrung der Decke über dem Träger zwischen Decken oder am eingespannten Kragrand an: obere Stäbe, die den Träger kreuzen; ändert die Trägerbewehrung nicht.",
+    "fr": "Ajuste l’armature négative de la dalle sur la poutre entre dalles ou sur le bord encastré du porte-à-faux : barres supérieures qui traversent la poutre ; ne modifie pas l’armature de la poutre.",
+    "it": "Regola l’armatura negativa del solaio sulla trave tra solai o sul bordo incastrato dello sbalzo: barre superiori che attraversano la trave; non modifica l’armatura della trave.",
+    "pl": "Dostosowuje zbrojenie negatywne płyty nad belką między płytami lub nad zabetonowaną krawędzią wspornika: górne pręty przecinające belkę; nie zmienia zbrojenia belki."
+  },
+  {
+    "pt": "Liga ou desliga a visualização nativa das armaduras no 3D e nos cortes/elevações 2D (sobreposta ao desenho).",
+    "es": "Activa o desactiva la visualización nativa de las armaduras en 3D y en las secciones/alzados 2D (superpuesta al dibujo).",
+    "de": "Schaltet die native Bewehrungsdarstellung in 3D und in 2D-Schnitten/Ansichten ein oder aus (über der Zeichnung).",
+    "fr": "Active ou désactive l’affichage natif des armatures en 3D et dans les coupes/élévations 2D (superposé au dessin).",
+    "it": "Attiva o disattiva la visualizzazione nativa delle armature in 3D e nelle sezioni/prospetti 2D (sovrapposta al disegno).",
+    "pl": "Włącza lub wyłącza natywny podgląd zbrojenia w 3D oraz w przekrojach/elewacjach 2D (nałożony na rysunek)."
+  },
+  {
+    "pt": "Mostra só as barras de armadura no 3D e nos cortes/elevações 2D, escondendo o desenho normal (sem alterar o projeto).",
+    "es": "Muestra solo las barras de armadura en 3D y en las secciones/alzados 2D, ocultando el dibujo normal (sin modificar el proyecto).",
+    "de": "Zeigt nur die Bewehrungsstäbe in 3D und in 2D-Schnitten/Ansichten und blendet die normale Zeichnung aus (ohne das Projekt zu ändern).",
+    "fr": "Affiche uniquement les barres d’armature en 3D et dans les coupes/élévations 2D, en masquant le dessin normal (sans modifier le projet).",
+    "it": "Mostra solo le barre di armatura in 3D e nelle sezioni/prospetti 2D, nascondendo il disegno normale (senza modificare il progetto).",
+    "pl": "Pokazuje tylko pręty zbrojeniowe w 3D oraz w przekrojach/elewacjach 2D, ukrywając zwykły rysunek (bez zmiany projektu)."
+  },
+  {
+    "pt": "Renumerar marcas…",
+    "es": "Renumerar marcas…",
+    "de": "Positionen neu nummerieren…",
+    "fr": "Renuméroter les repères…",
+    "it": "Rinumera marche…",
+    "pl": "Przenumeruj oznaczenia…"
+  },
+  {
+    "pt": "Abre o diálogo de renumeração automática das marcas estruturais por convenção, com prévia e respeito às marcas fixas.",
+    "es": "Abre el diálogo de renumeración automática de las marcas estructurales por convención, con vista previa y respetando las marcas fijas.",
+    "de": "Öffnet den Dialog zur automatischen Neunummerierung der Tragwerkspositionen nach Konvention, mit Vorschau und Schutz fester Positionen.",
+    "fr": "Ouvre la boîte de dialogue de renumérotation automatique des repères de structure par convention, avec aperçu et respect des repères fixes.",
+    "it": "Apre la finestra di rinumerazione automatica delle marche strutturali per convenzione, con anteprima e rispetto delle marche fisse.",
+    "pl": "Otwiera okno automatycznego przenumerowania oznaczeń konstrukcyjnych według konwencji, z podglądem i ochroną oznaczeń stałych."
+  },
+  {
+    "pt": "Resumo de aço",
+    "es": "Resumen de acero",
+    "de": "Stahlübersicht",
+    "fr": "Récapitulatif d’acier",
+    "it": "Riepilogo acciaio",
+    "pl": "Zestawienie stali"
+  },
+  {
+    "pt": "Abre o resumo de aço do projeto: peso total e por bitola das armaduras que você montou.",
+    "es": "Abre el resumen de acero del proyecto: peso total y por diámetro de las armaduras que usted definió.",
+    "de": "Öffnet die Stahlübersicht des Projekts: Gesamtgewicht und Gewicht je Stabdurchmesser der von Ihnen definierten Bewehrung.",
+    "fr": "Ouvre le récapitulatif d’acier du projet : poids total et par diamètre des armatures que vous avez définies.",
+    "it": "Apre il riepilogo acciaio del progetto: peso totale e per diametro delle armature che hai definito.",
+    "pl": "Otwiera zestawienie stali projektu: masa całkowita i według średnic dla zdefiniowanego zbrojenia."
+  },
+  {
+    "pt": "Selecione um elemento estrutural.",
+    "es": "Seleccione un elemento estructural.",
+    "de": "Wählen Sie ein Tragwerkselement aus.",
+    "fr": "Sélectionnez un élément de structure.",
+    "it": "Seleziona un elemento strutturale.",
+    "pl": "Wybierz element konstrukcyjny."
+  },
+  {
+    "pt": "Criar prancha de detalhamento",
+    "es": "Crear lámina de detalle",
+    "de": "Bewehrungsplan erstellen",
+    "fr": "Créer une planche de ferraillage",
+    "it": "Crea tavola dei dettagli",
+    "pl": "Utwórz arkusz zbrojenia"
+  },
+  {
+    "pt": "Monta as pranchas por tipo e pavimento (fundação, pilares, vigas e lajes) com o detalhamento de cada peça, peças iguais num desenho só, a tabela de ferros e o resumo de aço. Sem cálculo nem verificação de norma.",
+    "es": "Compone las láminas por tipo y planta (cimentación, pilares, vigas y losas) con el detalle de cada pieza, piezas iguales en un solo dibujo, la tabla de armaduras y el resumen de acero. Sin cálculo ni verificación normativa.",
+    "de": "Erstellt die Pläne nach Typ und Geschoss (Fundament, Stützen, Träger und Decken) mit der Detaillierung jedes Bauteils, gleiche Bauteile in einer Zeichnung, der Stahlliste und der Stahlübersicht. Ohne Berechnung oder Normprüfung.",
+    "fr": "Compose les planches par type et par niveau (fondations, poteaux, poutres et dalles) avec le détail de chaque pièce, les pièces identiques dans un seul dessin, la nomenclature des aciers et le récapitulatif d’acier. Sans calcul ni vérification normative.",
+    "it": "Compone le tavole per tipo e piano (fondazioni, pilastri, travi e solai) con il dettaglio di ogni elemento, elementi uguali in un solo disegno, la distinta dei ferri e il riepilogo acciaio. Senza calcolo né verifica normativa.",
+    "pl": "Tworzy arkusze według typu i kondygnacji (fundamenty, słupy, belki i płyty) ze szczegółami każdego elementu, jednakowymi elementami na jednym rysunku, wykazem prętów i zestawieniem stali. Bez obliczeń i sprawdzania norm."
+  },
+  {
+    "pt": "Selecione o telhado.",
+    "es": "Seleccione la cubierta.",
+    "de": "Wählen Sie das Dach aus.",
+    "fr": "Sélectionnez la toiture.",
+    "it": "Seleziona il tetto.",
+    "pl": "Wybierz dach."
+  },
+  {
+    "pt": "Detalhamento",
+    "es": "Detalle de armado",
+    "de": "Bewehrungsdetails",
+    "fr": "Ferraillage",
+    "it": "Dettagli armature",
+    "pl": "Szczegóły zbrojenia"
+  },
+  {
+    "pt": "Brise",
+    "es": "Parasol",
+    "de": "Sonnenschutz",
+    "fr": "Brise-soleil",
+    "it": "Frangisole",
+    "pl": "Łamacz światła"
+  },
+  {
+    "pt": "Piscina",
+    "es": "Piscina",
+    "de": "Schwimmbecken",
+    "fr": "Piscine",
+    "it": "Piscina",
+    "pl": "Basen"
+  },
+  {
+    "pt": "Piscina por contorno (linhas e arcos)",
+    "es": "Piscina por contorno (líneas y arcos)",
+    "de": "Schwimmbecken nach Umriss (Linien und Bögen)",
+    "fr": "Piscine par contour (lignes et arcs)",
+    "it": "Piscina da contorno (linee e archi)",
+    "pl": "Basen według obrysu (linie i łuki)"
   }
 ]

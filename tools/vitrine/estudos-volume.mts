@@ -7,7 +7,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { ProjectStore, createEmptyProject, makeFloor, makeSlab, makeWall, serializeProject, type Command, type Layer, type SlabType, type WallType } from '@hestia/model';
+import { ProjectStore, createEmptyProject, makeSlab, makeWall, serializeProject, type Command, type Layer, type SlabType, type WallType } from '@hestia/model';
 
 const pasta = process.argv.slice(2).filter((a) => a !== '--')[0]!;
 mkdirSync(pasta, { recursive: true });

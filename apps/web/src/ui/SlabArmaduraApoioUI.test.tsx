@@ -27,7 +27,7 @@ import { editor } from '../editor/controller.ts';
 import { I18N, useI18n } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { editarArmaduraApoioLaje, editarArmaduraBalancoLaje } from '../editor/lajeArmaduras.ts';
-import { Properties } from './Properties.tsx';
+import { SlabTypeDialog } from './dialogs/SlabTypeDialog.tsx';
 
 const reactReal = createRequire(import.meta.url)('react') as typeof React;
 const useSesOriginal = reactReal.useSyncExternalStore;
@@ -67,9 +67,9 @@ function cenario(): ProjectStore {
   return s;
 }
 
-const html = (): string => renderToStaticMarkup(createElement(Properties));
+const html = (): string => renderToStaticMarkup(createElement(SlabTypeDialog, { typeId: 'ls_mac12', elementoId: 'p' }));
 
-describe('painel de propriedades: armadura sobre viga e do balanço', () => {
+describe('diálogo Editar tipo da laje: armadura sobre viga e do balanço (valores da laje)', () => {
   beforeEach(() => { useI18n.setState({ lang: 'pt' }); });
 
   it('6: mostra valores iniciais editáveis, rotulados como ponto de partida, sem quantidade calculada', () => {

@@ -442,8 +442,8 @@ const FIXED_LINE_ROLE = new Map<string, DxfLineRole>([
   [DXF_LAYER_FOOTING, cut('slab')],
   // Massa conceitual: peso de corte da categoria 'mass' (a linha cortada) para todas as linhas dela.
   [DXF_LAYER_MASS, cut('mass')],
-  // Vegetação: peso de corte da categoria própria (a tabela de penas do projeto).
-  [DXF_LAYER_VEGETACAO, cut('vegetacao')],
+  // Vegetação: o contorno sai na linha "em vista" da categoria própria; as linhas de dentro levam a espessura na entidade.
+  [DXF_LAYER_VEGETACAO, projection('vegetacao')],
 ]);
 
 /** Papel de uma camada pelo nome. `undefined` = sem categoria (sai com -3). `PAREDE_<material>` é corte de parede. */

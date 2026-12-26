@@ -303,6 +303,8 @@ export function analisarFluxos(p: Project): AnaliseFluxos {
   const entrada =
     ARE.find((x) => x.marca === 'PE-01') ??
     ARE.find((x) => (x.a === 'EXT-T' || x.b === 'EXT-T') && !!hall && (x.a === hall || x.b === hall)) ??
+    // Porta da varanda para o hall é a da entrada, mesmo com uma porta do quintal listada antes na sala.
+    ARE.find((x) => porta(x) && !!hall && ((naRua(x.a) && x.b === hall) || (naRua(x.b) && x.a === hall))) ??
     ARE.find((x) => porta(x) && ((naRua(x.a) && social(x.b)) || (naRua(x.b) && social(x.a)))) ??
     ARE.find((x) => (x.a === 'EXT-T' || x.b === 'EXT-T') && porta(x));
   const entradaOk = !!entrada && (naRua(entrada.a) || naRua(entrada.b)) && (hall ? [entrada.a, entrada.b].includes(hall) : true);
@@ -446,11 +448,42 @@ export function analisarFluxos(p: Project): AnaliseFluxos {
   // passagens obrigatórias indevidas: tirando um quarto/banho/closet/lavabo, ninguém fora da própria suíte fica sem acesso
   const passagens: string[] = [];
   const todos = ['EXT-T', ...ambs.map((a) => a.id)];
+  // Lado externo: um lado inteiro do ambiente do qual se segue para fora sem atravessar outro ambiente do pavimento.
+  const temLadoExterno = (v: AmbienteFluxo): boolean => {
+    const outros = ambs.filter((a) => a.nivel === v.nivel && a.id !== v.id);
+    const cantos = [v, ...outros].flatMap((a) => a.poly[0]![0]!);
+    const alcance = Math.hypot(Math.max(...cantos.map((q) => q.x)) - Math.min(...cantos.map((q) => q.x)), Math.max(...cantos.map((q) => q.y)) - Math.min(...cantos.map((q) => q.y))) + 1;
+    const anel = v.poly[0]![0]!;
+    return anel.some((a, i) => {
+      const b = anel[(i + 1) % anel.length]!;
+      const comprimento = Math.hypot(b.x - a.x, b.y - a.y);
+      if (comprimento < 0.5) return false;
+      let n = { x: (b.y - a.y) / comprimento, y: -(b.x - a.x) / comprimento };
+      if (pointInMulti({ x: (a.x + b.x) / 2 + n.x * 0.02, y: (a.y + b.y) / 2 + n.y * 0.02 }, v.poly)) n = { x: -n.x, y: -n.y };
+      return [0.25, 0.5, 0.75].every((k) => {
+        for (let d = 0.05; d <= alcance; d += 0.05) {
+          const q = { x: a.x + (b.x - a.x) * k + n.x * d, y: a.y + (b.y - a.y) * k + n.y * d };
+          if (outros.some((o) => pointInMulti(q, o.poly))) return false;
+        }
+        return true;
+      });
+    });
+  };
+  // Sacada privativa: varanda externa de pavimento superior com uma única porta, no quarto de uma suíte. A frente aberta
+  // (linha de separação que dá para fora) não é ligação; passagem aberta para outro ambiente é.
+  const sacadaPrivativa = (varanda: string, quarto: string): boolean => {
+    const v = ambs.find((a) => a.id === varanda);
+    const ligacoes = ARE.filter((x) => x.a === varanda || x.b === varanda);
+    const fora = (id: string): boolean => id === 'VAZIO' || id.startsWith('EXT');
+    const portas = ligacoes.filter((x) => !(x.via === 'passagem aberta' && (fora(x.a) || fora(x.b))));
+    const porta = portas[0];
+    return !!v && v.nivel !== 'lv_0' && tipoDe(v.nome) === 'varanda' && temLadoExterno(v) && portas.length === 1 && !!porta && porta.via.startsWith('porta') && [porta.a, porta.b].includes(quarto) && tipoDe(nomeNo(quarto)).startsWith('quarto') && suiteDoRoom(quarto) !== '?';
+  };
   for (const a of ambs.filter((a) => ['quarto', 'quarto-master', 'banho', 'banho-master', 'closet', 'closet-master', 'lavabo'].includes(tipoDe(a.nome)))) {
     const s = suiteDoRoom(a.id);
     const t = tipoDe(a.nome);
     for (const b of todos) {
-      if (b === a.id || alcanca('EXT-T', b, [a.id])) continue;
+      if (b === a.id || alcanca('EXT-T', b, [a.id]) || sacadaPrivativa(b, a.id)) continue;
       const nb = nomeNo(b);
       const tb = tipoDe(nb);
       const dependente = suiteDoRoom(b) === s && ((t.startsWith('quarto') && (tb.startsWith('closet') || tb.startsWith('banho'))) || (t.startsWith('closet') && tb.startsWith('banho')) || (t === 'lavabo' && false));

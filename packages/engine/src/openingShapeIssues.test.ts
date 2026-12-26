@@ -57,7 +57,7 @@ describe('openingShapeIssues', () => {
   });
 });
 
-describe('forma-incompatível-com-operação (matriz shapeCompat, docs/estudo-esquadrias/39)', () => {
+describe('forma-incompatível-com-operação (matriz shapeCompat)', () => {
   const correr = { plan: 'sliding', leaves: 2, width: 1.6, height: 2.1 };
   it('porta de correr em círculo: aviso com o nome da operação e da forma; em arco pleno (adaptado) e porta de giro em arco (ok), nenhum', () => {
     const p = projeto({ kind: 'circle', width: 1.6, height: 2.1 }, {}, correr);

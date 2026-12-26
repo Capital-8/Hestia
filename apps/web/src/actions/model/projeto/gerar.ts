@@ -7,7 +7,8 @@
 import { notaArquitetonica, TETO_REPROVADO, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
 import { pesoDasExigenciasDeParede } from './exigencias.ts';
-import { nomearSuiteMaster } from './nomes.ts';
+import { pesoDasViolacoes, violacoes } from './criterios.ts';
+import { batizarSuites, nomearSuiteMaster } from './nomes.ts';
 import { comporJanelas, panosCegos, type JanelaPosta } from './janelas.ts';
 import { banhosNaFrente, defeitosDaPlanta, dentes, pesoDoBanhoNaFrente, pesoDosDefeitos, type Defeito } from './medidas.ts';
 import { mobiliarPlanta, type PlantaMobiliada } from './mobilia/index.ts';
@@ -26,6 +27,8 @@ export interface Solucao {
   profundidade: number;
   areaConstruida: number;
   criterio: number;
+  /** Peso dos critérios de `criterios.ts` quebrados: vale antes da nota. */
+  violacao: number;
   /** Móveis de cada pavimento e o que não coube (só nas finalistas). */
   moveis?: PlantaMobiliada['moveis'];
   faltas?: PlantaMobiliada['faltas'];
@@ -252,7 +255,7 @@ export function pilaresDeTransicao(planta: Planta, geometrias: readonly Geometri
   for (const t of cima.trechos) {
     if (t.tipo === 'aberta' || metrosSemApoio(t, baixo.trechos) < 0.5) continue;
     for (const q of [t.a, t.b]) {
-      if (!naParede(q)) pontos.set(`${q.x.toFixed(1)},${q.y.toFixed(1)}`, q);
+      if (!naParede(q)) pontos.set(`${q.x.toFixed(1)},${q.y.toFixed(1)}`, q); // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
     }
   }
   const unicos = [...pontos.values()];
@@ -332,22 +335,6 @@ const REPROVADA_NA_ESCOLHA = 10;
 /** Área coberta aberta além disto é obra sem uso: pesa na escolha. */
 const ABERTA_FOLGADA = 25;
 
-/** A suíte principal é a maior: se outra saiu com mais área, as duas trocam de nome (com banho e closet). */
-function batizarSuites(planta: Planta): void {
-  const comodos = planta.pavimentos.flatMap((pav) => pav.comodos);
-  const suites = comodos.filter((c) => c.uso === 'quarto' && c.suite);
-  const mestre = suites.find((c) => c.nome.includes('(Master)'));
-  if (!mestre) return;
-  const maior = suites.reduce((a, b) => (areaComodo(b) > areaComodo(a) + 0.3 ? b : a), mestre);
-  if (maior === mestre) return;
-  const [i, j] = [mestre.nome, maior.nome].map((n) => n.match(/\d+/)?.[0] ?? '');
-  for (const dona of [mestre, maior]) {
-    const [de, para] = dona === mestre ? [i, j] : [j, i];
-    for (const c of comodos) if (c.chave === `banho_${dona.chave}` || c.chave === `closet_${dona.chave}`) c.nome = c.nome.replace(de!, para!);
-  }
-  [mestre.nome, maior.nome] = [maior.nome, mestre.nome];
-}
-
 export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Solucao | null {
   alinhar(planta); batizarSuites(planta);
   // O envelope é a conferência barata: vem antes da geometria.
@@ -361,7 +348,7 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
     if (g.falhas.length > 0) return null;
     // Entrada que mostra porta de quarto ou banho: tenta a porta mais para um lado da parede.
     if (geometrias.length === 0 && portasVistasDaEntrada(planta, g) > 0) {
-      const porta = pav.ligacoes.find((l) => l.tipo === 'entrada' && l.a === 'sala');
+      const porta = pav.ligacoes.find((l) => l.tipo === 'entrada' && (l.a === 'sala' || l.a === 'hall'));
       // Porta já presa ao canto fica onde está: a vista pesa na escolha entre as candidatas.
       for (const alinhamento of porta && !porta.alinhamento ? (['inicio', 'fim', 'centro'] as const) : []) {
         const antes = porta!.alinhamento;
@@ -378,7 +365,7 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   }
   const areaConstruida = planta.pavimentos.reduce((s, pav) => s + pav.comodos.reduce((t, c) => t + c.rets.reduce((u, r) => u + areaRet(r), 0), 0), 0);
   const transicao = pilaresDeTransicao(planta, geometrias);
-  let nota = notaArquitetonica(modeloDaPlanta(planta, geometrias, pedido));
+  let nota = notaArquitetonica({ ...modeloDaPlanta(planta, geometrias, pedido), unidades: p.unidades });
   if (transicao.bloqueiaGaragem) nota = { ...nota, reprovado: true, nota: Math.min(nota.nota, TETO_REPROVADO) };
   // Banheiro de cima fora das áreas molhadas de baixo pede desvio de tubulação pelo forro.
   const semPrumada = banhosSemPrumada(planta);
@@ -405,7 +392,7 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   // Piso de área dos cômodos pedidos: quarto e suíte encolhidos não ganham a escolha.
   const abaixoDoPiso = planta.pavimentos.flatMap((pav) => pav.comodos).reduce((s, c) => s + Math.max(0, (c.uso === 'quarto' ? (c.suite ? 12.8 : 10.9) : c.uso === 'cozinha' ? 9.0 : 0) - areaComodo(c)), 0);
   if (abaixoDoPiso > 0) criterio -= abaixoDoPiso * 1.5 + 1.5;
-  return { planta, geometrias, nota, largura, profundidade, areaConstruida, criterio };
+  return { planta, geometrias, nota, largura, profundidade, areaConstruida, criterio, violacao: planta.pavimentos.length > 1 ? pesoDasViolacoes(violacoes(planta, geometrias)) : 0 };
 }
 
 /** Teto de candidatas avaliadas: cada uma custa cerca de meio milissegundo e a ação roda na interface. */
@@ -433,7 +420,7 @@ export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao 
   });
   const geometrias = s.geometrias.map((g, i) => ({ ...g, janelas: janelas[i]! }));
   const transicao = pilaresDeTransicao(s.planta, s.geometrias);
-  let nota = notaArquitetonica(modeloDaPlanta(s.planta, geometrias, pedido));
+  let nota = notaArquitetonica({ ...modeloDaPlanta(s.planta, geometrias, pedido), unidades: p.unidades });
   if (transicao.bloqueiaGaragem) nota = { ...nota, reprovado: true, nota: Math.min(nota.nota, TETO_REPROVADO) };
   const media = transicao.bloqueiaGaragem ? nota.nota : (nota.semTeto ?? nota.nota);
   const antes = s.nota.semTeto ?? s.nota.nota;
@@ -448,6 +435,14 @@ export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao 
 /** Nota a partir da qual uma composição dispensa as demais tipologias. */
 const NOTA_DA_COMPOSICAO = 8.5;
 
+/** No sobrado, planta que perde a varanda pedida não disputa com uma aprovada que a entrega. */
+function manterComVaranda(porForma: Map<string, Solucao>): void {
+  const comVaranda = (s: Solucao): boolean => s.planta.pavimentos.some((pav) => pav.comodos.some((c) => c.uso === 'varanda'));
+  const menor = Math.min(...[...porForma.values()].map((s) => s.violacao));
+  if (![...porForma.values()].some((s) => !s.nota.reprovado && s.violacao === menor && comVaranda(s))) return;
+  for (const [id, s] of porForma) if (!comVaranda(s)) porForma.delete(id);
+}
+
 /** Avalia as candidatas sem mobiliar: é o bastante para saber se o programa cabe e que medidas pede. */
 export function avaliarFormas(p: Programa, pedido: PedidoNota): Map<string, Solucao> {
   const porForma = new Map<string, Solucao>();
@@ -461,11 +456,12 @@ export function avaliarFormas(p: Programa, pedido: PedidoNota): Map<string, Solu
       if (!s) continue;
       const id = forma(s);
       const atual = porForma.get(id);
-      if (!atual || s.criterio > atual.criterio) porForma.set(id, s);
+      if (!atual || s.violacao < atual.violacao || (s.violacao === atual.violacao && s.criterio > atual.criterio)) porForma.set(id, s);
     }
   };
   avaliarTodas([...composicoes(p)], MAX_AVALIADAS);
-  if (![...porForma.values()].some((s) => !s.nota.reprovado && s.nota.nota >= NOTA_DA_COMPOSICAO)) avaliarTodas([...candidatas(p)], MAX_AVALIADAS);
+  if (![...porForma.values()].some((s) => !s.violacao && !s.nota.reprovado && s.nota.nota >= NOTA_DA_COMPOSICAO)) avaliarTodas([...candidatas(p)], MAX_AVALIADAS);
+  if (p.pavimentos === 2 && p.varanda) manterComVaranda(porForma);
   return porForma;
 }
 
@@ -474,7 +470,9 @@ export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
     const pedido = pedidoDe(p);
     const porForma = avaliarFormas(p, pedido);
     // Planta reprovada só entra quando não há outra: nenhuma soma de preferências passa isso.
-    const melhorPrimeiro = (a: Solucao, b: Solucao): number => Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
+    // Sobrado largo reprovado não passa à frente de planta aprovada, mesmo quebrando menos critérios.
+    const largoReprovado = (s: Solucao): number => Number(s.nota.reprovado === true && s.planta.tipologia === 'composta-sobrado-largo');
+    const melhorPrimeiro = (a: Solucao, b: Solucao): number => largoReprovado(a) - largoReprovado(b) || a.violacao - b.violacao || Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
     const ordem = [...porForma.values()].sort(melhorPrimeiro);
     return ordem
       .slice(0, Math.max(quantas, FINALISTAS))

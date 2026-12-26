@@ -2,6 +2,7 @@ import { comprimentoDoCircuito, fiacaoDoProjeto, ROTULO_PAPEL_CONDUTOR, type Con
 import { consultarCircuitos, isComponent, ROTULO_TIPO_CIRCUITO, type Component, type Id } from '@hestia/model';
 import { gid, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { localPlacement } from './ifcSolids.ts';
+import { recolocarSob } from './ifcRecolocar.ts';
 import { SISTEMA_IFC } from './ifcPortas.ts';
 import { addPropertySet, type PropInput, type PropValue } from './ifcProperties.ts';
 import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
@@ -14,14 +15,16 @@ import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
  * - Sistema (`SistemaMep` com pelo menos um componente conectado nele): `IFCDISTRIBUTIONSYSTEM` com `PredefinedType` pelo domínio (a
  *   mesma tabela das portas, `SISTEMA_IFC`, para o sistema e as suas portas dizerem o mesmo) e UM `IFCRELASSIGNSTOGROUP` com todos os produtos.
  * - Circuito: `IFCDISTRIBUTIONCIRCUIT` (`Name` = nome, `Description` = rótulo do tipo, `ObjectType` = nome do quadro), um
- *   `IFCRELASSIGNSTOGROUP` com os produtos dos pontos e o `Pset_Hestia_Circuito` (potência total, tensão, comprimento e quadro).
+ *   `IFCRELASSIGNSTOGROUP` com os produtos dos pontos e o `Hestia_Circuito` (potência total, tensão, comprimento e quadro).
  * - Condutor (fiação derivada dos circuitos e dos comandos de luz): `IFCCABLESEGMENT` (`CONDUCTORSEGMENT`), um por condutor do circuito, no
  *   grupo do circuito e contido no pavimento do quadro, com o `Hestia_Condutor` (papel, seção, cor, comprimento com sobra e os trechos
  *   de eletroduto por onde passa). Sem geometria: o condutor é a lista de trechos, não um sólido. Sem circuito com condutor nada é escrito.
- * - Dispositivo com `caixaId`: `IFCRELCONNECTSELEMENTS` entre a caixa (relacionante) e o dispositivo (relacionado).
+ * - Dispositivo com `caixaId`: `IFCRELAGGREGATES` caixa → dispositivo, com a colocação relativa à da caixa (OJP001) e
+ *   sem contenção própria no pavimento: aninhado e contido ao mesmo tempo não é aceito (SPS005), e sem contenção o
+ *   elemento tem de estar decomposto (SPS007).
  */
 
-const PSET_CIRCUITO = 'Pset_Hestia_Circuito';
+const PSET_CIRCUITO = 'Hestia_Circuito';
 const PSET_CONDUTOR = 'Hestia_Condutor';
 
 const porId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -102,14 +105,26 @@ function addCircuitos(c: IfcCtx, produtos: ReadonlyMap<string, number>): void {
   }
 }
 
-/** Dispositivo (instância com `caixaId`) dentro de uma caixa: `IFCRELCONNECTSELEMENTS` caixa → dispositivo. */
+/** Dispositivos (instâncias com `caixaId`) de cada caixa: um `IFCRELAGGREGATES` por caixa. */
 function addCaixas(c: IfcCtx, produtos: ReadonlyMap<string, number>): void {
   const comCaixa = Object.values(c.p.elements).filter((e): e is Component => isComponent(e) && e.caixaId !== undefined).sort(porId);
+  const porCaixa = new Map<Id, number[]>();
+  const agregados = new Set<number>();
   for (const d of comCaixa) {
     const dispositivo = produtos.get(d.id);
-    const caixa = d.caixaId !== undefined ? produtos.get(d.caixaId) : undefined;
-    if (dispositivo === undefined || caixa === undefined) continue;
-    c.w.add('IFCRELCONNECTSELEMENTS', [gid(`caixa:${d.id}`), OMIT, OMIT, OMIT, OMIT, ref(caixa), ref(dispositivo)]);
+    const caixa = d.caixaId === undefined || d.caixaId === d.id ? undefined : produtos.get(d.caixaId);
+    if (dispositivo === undefined || caixa === undefined || !recolocarSob(c.w, dispositivo, caixa)) continue;
+    agregados.add(dispositivo);
+    const lista = porCaixa.get(d.caixaId!);
+    if (lista) lista.push(dispositivo);
+    else porCaixa.set(d.caixaId!, [dispositivo]);
+  }
+  for (const [caixaId, dispositivos] of [...porCaixa].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    c.w.add('IFCRELAGGREGATES', [gid(`caixa:${caixaId}`), OMIT, OMIT, OMIT, ref(produtos.get(caixaId)!), list(dispositivos.map(ref))]);
+  }
+  for (const st of c.storeys.values()) {
+    const ficam = st.contained.filter((id) => !agregados.has(id));
+    st.contained.splice(0, st.contained.length, ...ficam);
   }
 }
 

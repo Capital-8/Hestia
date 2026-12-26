@@ -1,5 +1,6 @@
 import { newId, type Command, type ComandoEletrico, type Component, type Id, type Project, type TipoComandoEletrico } from '@hestia/model';
 import { classeDoPonto } from './classeEletrica.ts';
+import { caminhosDoQuadro } from './comprimentoCircuito.ts';
 
 /*
  * Comandos de iluminação (ficha M56): o interruptor liga as luminárias. Um comando tem um interruptor principal e, no
@@ -151,4 +152,26 @@ export function verificarComandos(p: Project): AvisoComando[] {
     .filter((e): e is Component => e.kind === 'component' && classeDoPonto(p, e) === 'luminaria' && !comandadas.has(e.id))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((e) => ({ codigo: 'luminaria_sem_comando' as const, elementId: e.id }));
+}
+
+export interface AvisoInterruptorSemLigacao {
+  codigo: 'interruptor_sem_eletroduto';
+  /** O interruptor que o eletroduto não alcança: a fase e o retorno ficam fora do desenho. */
+  elementId: Id;
+}
+
+/** Interruptores que comandam luminárias de um circuito com quadro, mas que nenhum eletroduto liga a ele. */
+export function interruptoresSemLigacao(p: Project): AvisoInterruptorSemLigacao[] {
+  const alcance = new Map<Id, ReturnType<typeof caminhosDoQuadro>['dist']>();
+  const soltos = new Set<Id>();
+  for (const cmd of todos(p)) {
+    for (const circuito of Object.values(p.circuitosEletricos ?? {})) {
+      const quadro = circuito.quadroId;
+      if (quadro === undefined || !p.elements[quadro] || !circuito.pontos.some((pt) => cmd.luminariaIds.includes(pt.componenteId))) continue;
+      let dist = alcance.get(quadro);
+      if (!dist) alcance.set(quadro, (dist = caminhosDoQuadro(p, quadro).dist));
+      for (const id of interruptoresDoComando(cmd)) if (p.elements[id] && !dist.has(id)) soltos.add(id);
+    }
+  }
+  return [...soltos].sort().map((elementId) => ({ codigo: 'interruptor_sem_eletroduto' as const, elementId }));
 }

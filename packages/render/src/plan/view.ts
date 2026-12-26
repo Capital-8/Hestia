@@ -93,7 +93,6 @@ export interface PlanView {
 const TETO_CACHE_PLAN_VIEW = 24;
 const memo = new WeakMap<Project, Map<string, PlanView>>();
 const memoPorAssinatura = new Map<string, PlanView>();
-const sigGeometriaMemo = new WeakMap<Project, string>();
 let totalComputesPlanView = 0;
 let totalHitsPlanView = 0;
 
@@ -106,38 +105,14 @@ export function zerarEstatisticasPlanView(): void {
   totalHitsPlanView = 0;
 }
 
-function assinaturaGlobalPlanta(p: Project): string {
-  const hit = sigGeometriaMemo.get(p);
-  if (hit !== undefined) return hit;
-  const sig = hashTexto(JSON.stringify([
-    p.levels,
-    p.defaults,
-    p.settings.joinTolerance,
-    p.wallTypes,
-    p.openingTypes,
-    p.floorTypes,
-    p.slabTypes,
-    p.ceilingTypes,
-    p.roofTypes,
-    p.stairTypes,
-    p.rampTypes,
-  ]));
-  sigGeometriaMemo.set(p, sig);
-  return sig;
-}
-
 function chaveGeometriaPlanView(p: Project, levelId: Id, pid: Id | undefined, partial: PartialStructure, hiddenCats: HiddenCats): string {
   const a = assinaturasDoProjeto(p);
-  const idx = a.ordem.indexOf(levelId);
-  const abaixo = idx > 0 ? (a.nivelSemGuardaCorpo.get(a.ordem[idx - 1]!) ?? '-') : '-';
-  const atual = a.nivelSemGuardaCorpo.get(levelId) ?? '-';
-  const acima = idx >= 0 && idx + 1 < a.ordem.length ? (a.nivelSemGuardaCorpo.get(a.ordem[idx + 1]!) ?? '-') : '-';
+  // Todos os pavimentos entram: pilar, escada ou parede de qualquer nível pode cruzar o plano de corte deste.
   return hashTexto([
-    assinaturaGlobalPlanta(p),
+    a.geometria,
     a.horizontais,
-    abaixo,
-    atual,
-    acima,
+    a.ordem.map((id) => a.nivelSemGuardaCorpo.get(id) ?? '-').join(','),
+    levelId,
     pid ?? '',
     partial,
     [...hiddenCats].sort().join(','),
@@ -335,8 +310,11 @@ export function hiddenSelectionOps(p: Project, levelId: Id, view: PlanView, sele
   // A planta chama esta função a cada quadro (pan, zoom, hover) enquanto há um oculto selecionado. O resultado depende
   // só da vista (um objeto por projeto e nível), dos ids e da cor: guarda-se por vista e o quadro seguinte reaproveita.
   const key = `${levelId}|${theme.select}|${ids.join(',')}`;
-  const memoOf = ghostMemo.get(view) ?? new Map<string, StrokeOp[]>();
-  ghostMemo.set(view, memoOf);
+  // A vista pode ser a mesma para projetos diferentes (cache por conteúdo), então o fantasma é guardado por projeto.
+  let porVista = ghostMemo.get(p);
+  if (!porVista) ghostMemo.set(p, (porVista = new WeakMap()));
+  const memoOf = porVista.get(view) ?? new Map<string, StrokeOp[]>();
+  porVista.set(view, memoOf);
   const hit = memoOf.get(key);
   if (hit) return hit;
   const out = ghostOps(p, levelId, view, ids, theme);
@@ -345,8 +323,8 @@ export function hiddenSelectionOps(p: Project, levelId: Id, view: PlanView, sele
   return out;
 }
 
-/** Contornos fantasma por vista (ver `hiddenSelectionOps`): até `GHOST_MEMO_LIMIT` seleções por vista. */
-const ghostMemo = new WeakMap<PlanView, Map<string, StrokeOp[]>>();
+/** Contornos fantasma por projeto e vista (ver `hiddenSelectionOps`): até `GHOST_MEMO_LIMIT` seleções por vista. */
+const ghostMemo = new WeakMap<Project, WeakMap<PlanView, Map<string, StrokeOp[]>>>();
 const GHOST_MEMO_LIMIT = 8;
 
 /** Contorno fantasma dos ocultos `ids` (já filtrados): sem memo, ver `hiddenSelectionOps`. */

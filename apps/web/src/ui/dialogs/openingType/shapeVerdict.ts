@@ -5,7 +5,7 @@ import type { Dict } from '../../../editor/i18n.ts';
  * Veredito "tipo x forma" no seletor de forma do diálogo (docs/estudo-esquadrias/40): a operação do tipo (giro, correr,
  * guilhotina, basculante...) funciona na forma (`ok`), é adaptada a ela (`adaptado`) ou não funciona (`incompatível`: o motor
  * trata a esquadria como fixa, aro + vidro, e o furo na parede segue a forma). A matriz é `shapeCompat` de
- * `packages/model/src/openingShapeCompat.ts` (docs/estudo-esquadrias/39); aqui só a leitura para a interface.
+ * `packages/model/src/openingShapeCompat.ts`; aqui só a leitura para a interface.
  */
 
 export type { ShapeVerdict };

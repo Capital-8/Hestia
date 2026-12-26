@@ -143,7 +143,6 @@ export function folgaVerticalDoTrilhoMm(t: Pick<TrilhoQuadro, 'z' | 'tipo'>, A: 
 
 /** Altura mínima para uma fileira com módulos do tipo informado (para mensagens de limite). */
 export function alturaNecessariaDaFileiraMm(tipoModulo?: string): number {
-  if (tipoModulo === 'GERAL') return 100;
   if (tipoModulo === 'DR2P' || tipoModulo === 'DR4P' || tipoModulo === 'DPS' || tipoModulo === 'SECCIONADOR' || tipoModulo === 'CONTATOR') return 90;
   return ALTURA_MODULO_PADRAO_MM;
 }

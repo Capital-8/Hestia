@@ -1,8 +1,10 @@
-import { importIfc, type IfcImportProgress, type IfcImportStage, type ImportReport, type ImportResult } from '@hestia/io';
+import { importIfc, type EscolhasReconhecimento, type IfcImportProgress, type IfcImportStage, type ImportReport, type ImportResult } from '@hestia/io';
 import { editor } from './controller.ts';
 import { desempacotarProjetoIfc } from './ifcMalha.ts';
 import type { ResultadoWorker } from './ifcWorker.ts';
 import { t, useI18n, type Dict, type Lang } from './i18n.ts';
+import { escolhasParaImportacao } from './ifcConferenciaPreferencias.ts';
+import { abrirConferenciaDoRelatorio } from './ifcConferencia.ts';
 
 /** Fase da importação vista pela janela: a leitura do arquivo mais as fases do importador. */
 export type FaseImportacao = IfcImportStage | 'read';
@@ -20,6 +22,8 @@ export interface OpcoesImportacaoIfc {
   sinal?: AbortSignal;
   /** Idioma dos avisos do importador; ausente = o ativo. */
   lang?: Lang;
+  /** Escolhas por chave texto+classe; ausente = as escolhas lembradas nas preferências do programa. */
+  escolhas?: EscolhasReconhecimento;
 }
 
 /**
@@ -29,9 +33,12 @@ export interface OpcoesImportacaoIfc {
 export async function importIfcFile(file: File, opcoes: OpcoesImportacaoIfc = {}): Promise<{ name: string; report: ImportReport }> {
   opcoes.onProgress?.({ fase: 'read', fracao: 0, feito: 0, total: file.size });
   const lerFeito = (): void => opcoes.onProgress?.({ fase: 'read', fracao: FAIXAS.read[1], feito: file.size, total: file.size });
-  const { project, report } = await importIfcFonte(file, opcoes.onProgress, opcoes.sinal, opcoes.lang ?? useI18n.getState().lang, lerFeito);
+  const escolhas = opcoes.escolhas ?? escolhasParaImportacao();
+  const { project, report } = await importIfcFonte(file, opcoes.onProgress, opcoes.sinal, opcoes.lang ?? useI18n.getState().lang, lerFeito, escolhas);
   const name = nomeDoProjeto(file.name);
   editor.load(project, name);
+  // A janela de conferência abre sozinha só quando o arquivo trouxe itens reconhecidos/em dúvida; vazia não abre.
+  abrirConferenciaDoRelatorio(report);
   return { name, report };
 }
 
@@ -91,7 +98,7 @@ function paraBarra(p: IfcImportProgress): ProgressoImportacao {
  * Roda o `importIfc` num worker dedicado (`ifcWorker.ts`) para o arquivo grande não congelar a interface.
  * Rejeita com `WorkerIndisponivel`, `FalhaImportacao`, `TempoEsgotado` ou `Cancelada`; `importIfcText` decide o fallback.
  */
-function importarNoWorker(fonte: string | File, onLido: (() => void) | undefined, onProgress?: (p: ProgressoImportacao) => void, sinal?: AbortSignal, lang: Lang = useI18n.getState().lang): Promise<ImportResult> {
+function importarNoWorker(fonte: string | File, onLido: (() => void) | undefined, onProgress?: (p: ProgressoImportacao) => void, sinal?: AbortSignal, lang: Lang = useI18n.getState().lang, escolhas?: EscolhasReconhecimento): Promise<ImportResult> {
   return new Promise<ImportResult>((resolve, reject) => {
     let worker: Worker;
     try {
@@ -157,7 +164,7 @@ function importarNoWorker(fonte: string | File, onLido: (() => void) | undefined
     };
 
     // `File` é clonável sem copiar os bytes: o texto (dezenas de MB) nasce dentro do worker, sem passar pela janela.
-    worker.postMessage(typeof fonte === 'string' ? { text: fonte, lang } : { file: fonte, lang });
+    worker.postMessage(typeof fonte === 'string' ? { text: fonte, lang, escolhas } : { file: fonte, lang, escolhas });
   });
 }
 
@@ -171,16 +178,18 @@ async function importIfcFonte(
   onProgress: ((p: ProgressoImportacao) => void) | undefined,
   sinal: AbortSignal | undefined,
   lang: Lang,
-  onLido?: () => void,
+  onLido: (() => void) | undefined,
+  escolhas: EscolhasReconhecimento,
 ): Promise<ImportResult> {
+  const opcoesImportador = Object.keys(escolhas).length > 0 ? { escolhas } : undefined;
   const local = async (): Promise<ImportResult> => {
     const text = typeof fonte === 'string' ? fonte : await fonte.text();
     if (typeof fonte !== 'string') onLido?.();
-    return importIfc(text, undefined, onProgress ? (p) => onProgress(paraBarra(p)) : undefined, lang);
+    return importIfc(text, undefined, onProgress ? (p) => onProgress(paraBarra(p)) : undefined, lang, opcoesImportador);
   };
   if (typeof Worker === 'undefined') return local();
   try {
-    return await importarNoWorker(fonte, typeof fonte === 'string' ? undefined : onLido, onProgress, sinal, lang);
+    return await importarNoWorker(fonte, typeof fonte === 'string' ? undefined : onLido, onProgress, sinal, lang, opcoesImportador?.escolhas);
   } catch (erro) {
     if (erro instanceof WorkerIndisponivel) return local();
     throw erro;
@@ -188,13 +197,16 @@ async function importIfcFonte(
 }
 
 /** Importa o texto de um IFC já lido (ver `importIfcFonte`). */
-export function importIfcText(
+export async function importIfcText(
   text: string,
   onProgress?: (p: ProgressoImportacao) => void,
   sinal?: AbortSignal,
   lang: Lang = useI18n.getState().lang,
+  escolhas: EscolhasReconhecimento = escolhasParaImportacao(),
 ): Promise<ImportResult> {
-  return importIfcFonte(text, onProgress, sinal, lang);
+  const r = await importIfcFonte(text, onProgress, sinal, lang, undefined, escolhas);
+  abrirConferenciaDoRelatorio(r.report);
+  return r;
 }
 
 /** "casa.ifc" vira "casa.hestia.json": o IFC original não é sobrescrito pelo Salvar. */
@@ -255,6 +267,14 @@ export function resumoImportacao(report: ImportReport, lang: Lang = 'pt'): Resum
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([classe, n]) => `${classe}: ${n}`);
   const aproximadas = partesDe(report.approximate, lang);
-  const avisos = [...(aproximadas.length ? [`${t(lang, 'edc_ifc_approximate')}: ${aproximadas.join(', ')}`] : []), ...report.warnings];
+  const geometria = Object.entries(report.geometry)
+    .filter(([, n]) => n > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([motivo, n]) => `${motivo}: ${n}`);
+  const avisos = [
+    ...(aproximadas.length ? [`${t(lang, 'edc_ifc_approximate')}: ${aproximadas.join(', ')}`] : []),
+    ...(geometria.length ? [`${t(lang, 'edc_ifc_geometry')}: ${geometria.join(', ')}`] : []),
+    ...report.warnings,
+  ];
   return { texto, ignorados, avisos };
 }

@@ -27,7 +27,7 @@ import { editor } from '../editor/controller.ts';
 import { I18N, useI18n } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { editarArmaduraApoioLaje, editarArmaduraBalancoLaje } from '../editor/lajeArmaduras.ts';
-import { Properties } from './Properties.tsx';
+import { SlabTypeDialog } from './dialogs/SlabTypeDialog.tsx';
 
 const reactReal = createRequire(import.meta.url)('react') as typeof React;
 const useSesOriginal = reactReal.useSyncExternalStore;
@@ -84,9 +84,9 @@ function cenario(): ProjectStore {
   return s;
 }
 
-const html = (): string => renderToStaticMarkup(createElement(Properties));
+const html = (): string => renderToStaticMarkup(createElement(SlabTypeDialog, { typeId: 'ls_mac12', elementoId: 'a' }));
 
-describe('painel 031: lados nomeados, perna na viga e textos nos sete idiomas', () => {
+describe('diálogo Editar tipo 031: lados nomeados, perna na viga e textos nos sete idiomas', () => {
   beforeEach(() => { useI18n.setState({ lang: 'pt' }); });
 
   it('mostra os dois lados com o nome da laje de cada lado (LJ1 e LJ2), não esquerda/direita sem referência', () => {

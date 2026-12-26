@@ -14,8 +14,8 @@ import { semFrestas } from './sectionGeom.ts';
 
 /**
  * De onde vêm as linhas internas do telhado (cumeeira, espigão, rincão):
- * - `edges3d` (padrão): das arestas 3D do telhado (`SectionResult.roofEdges`), projetadas e com a visibilidade por ponto. É o que o Lapin
- *   e o CreaBIM fazem, e não depende de deduzir a divisa dos polígonos das águas.
+ * - `edges3d` (padrão): das arestas 3D do telhado (`SectionResult.roofEdges`), projetadas e com a visibilidade por ponto. Não
+ *   depende de deduzir a divisa dos polígonos das águas.
  * - `polygons`: o método anterior, deduzido dos contornos das águas de frente e das arestas de cima das águas de perfil.
  * Reverter é trocar o padrão aqui, ou chamar `setRoofLinesMode('polygons')`; nada mais depende da escolha.
  */

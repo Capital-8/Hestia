@@ -45,6 +45,8 @@ interface Spec {
   descricao: string;
   ifc: NonNullable<Familia['ifc']>;
   itens: string[];
+  /** Item já pronto (sobrepõe `itens`; usado quando a bitola do catálogo é textual e vira DN numérico). */
+  item?: ItemCatalogo;
   /** Coluna do catálogo → id de parâmetro (só as usadas). */
   mapa: Record<string, string>;
   /** Id de parâmetro copiado de outro (ex.: Db = De, quando o catálogo traz uma cota só). */
@@ -67,7 +69,7 @@ function itemEletrica(id: string): ItemCatalogo {
 
 /** Junta os itens do catálogo com ids de parâmetro, cópias e colunas calculadas. Linhas sem as cotas pedidas saem. */
 function itemDoSpec(s: Spec): ItemCatalogo {
-  const junto = juntarItens(s.id, s.nome, s.itens.map(itemEletrica), Object.keys(s.mapa));
+  const junto = s.item ?? juntarItens(s.id, s.nome, s.itens.map(itemEletrica), Object.keys(s.mapa));
   const colunas: Record<string, string> = {};
   for (const [col, alvo] of Object.entries(s.mapa)) colunas[alvo] = junto.colunas[col] ?? col;
   for (const [novo, de] of Object.entries(s.copias ?? {})) colunas[novo] = colunas[de] ?? novo;
@@ -140,12 +142,40 @@ const LUVA_MAPA = { B: 'B', C: 'C', D: 'De' };
 const LUVA_COPIAS = { Db: 'De', B2: 'B' };
 const CAIXA_MAPA = { A: 'Fa', B: 'Fb', C: 'Pc' };
 
+/**
+ * Bitolas de rosca do catálogo → DN nominal (mm) equivalente da linha de eletroduto. A linha roscável vai de 3/4” a 4”;
+ * a tabela só converte o rótulo de rosca para o número que o projeto usa em `DN`. As cotas (B, C) continuam vindo do item.
+ */
+const ROSCAVEL_PARA_DN: Readonly<Record<string, number>> = {
+  '1182': 25, // 3/4”
+  '1183': 32, // 1”
+  '1184': 40, // 1.1/4”
+  '1185': 50, // 1.1/2”
+  '1186': 60, // 2”
+  '1187': 85, // 3”
+  '1188': 110, // 4”
+};
+
+/** Item sintético da luva roscável com a bitola numérica; B e C vêm do catálogo e D do tubo roscável da mesma rosca. */
+function itemLuvaRoscavel(): ItemCatalogo {
+  const luva = itemEletrica('luva_para_eletroduto_roscavel');
+  const tubo = itemEletrica('tubo_eletroduto_de_pvc_rigido_roscavel_3m');
+  const linhas = luva.linhas.flatMap((l) => {
+    const dn = l.codigo === undefined ? undefined : ROSCAVEL_PARA_DN[l.codigo];
+    if (dn === undefined) return [];
+    const d = tubo.linhas.find((t) => t.bitola === l.bitola)?.valores.D ?? dn;
+    return [{ ...l, bitola: String(dn), valores: { ...l.valores, D: d } }];
+  });
+  return { ...luva, id: 'fam_eletrica_luva_roscavel', nome: 'Luva para eletroduto roscável', linhas };
+}
+
 const SPECS: Spec[] = [
   { id: 'fam_eletrica_tubo', nome: 'Eletroduto rígido soldável com bolsa', categoria: 'eletroduto', descricao: 'Eletroduto rígido de PVC soldável, bolsa na ponta A e ponta lisa na B; comprimento L livre.', ifc: IFC_TUBO, itens: SOLDAVEL_TUBO, mapa: { B: 'B', D: 'De' }, copias: { Db: 'De' }, receita: tubo(ELETRICA) },
   { id: 'fam_eletrica_tubo_corte', nome: 'Eletroduto rígido soldável cortado', categoria: 'eletroduto', descricao: 'Trecho de eletroduto rígido soldável cortado, ponta lisa nas duas pontas; comprimento L livre.', ifc: IFC_TUBO, itens: SOLDAVEL_TUBO, mapa: { D: 'De' }, receita: tuboCortado(ELETRICA) },
   { id: 'fam_eletrica_curva90', nome: 'Curva 90° para eletroduto soldável', categoria: 'eletroduto', descricao: 'Curva de 90° soldável: ponta lisa em baixo e bolsa para +X, varredura com tangente Z = C − B.', ifc: IFC_CURVA, itens: ['curva_90_para_eletroduto_soldavel'], mapa: { B: 'B', C: 'C', D: 'De' }, copias: { Db: 'De' }, calculadas: { Z: { nome: 'Centro até a bolsa (C − B, CONFERIR)', de: (v) => (v.C ?? 0) - (v.B ?? 0) } }, receita: curva(90, ELETRICA) },
   { id: 'fam_eletroduto_curva45', nome: 'Curva 45° para eletroduto soldável', categoria: 'eletroduto', descricao: 'Curva de 45° soldável: ponta lisa em baixo e bolsa a 45°; medidas típicas de mercado (conferir).', ifc: IFC_CURVA, itens: ['curva_45_para_eletroduto_soldavel'], mapa: { B: 'B', C: 'C', D: 'De' }, copias: { Db: 'De' }, calculadas: { Z: { nome: 'Centro até a bolsa (C − B, CONFERIR)', de: (v) => (v.C ?? 0) - (v.B ?? 0) } }, receita: curva(45, ELETRICA) },
   { id: 'fam_eletrica_luva', nome: 'Luva para eletroduto soldável', categoria: 'eletroduto', descricao: 'Luva de duas bolsas com batente central, para unir dois trechos de eletroduto soldável.', ifc: IFC_LUVA, itens: ['luva_para_eletroduto_soldavel'], mapa: LUVA_MAPA, copias: LUVA_COPIAS, receita: luva(ELETRICA) },
+  { id: 'fam_eletrica_luva_roscavel', nome: 'Luva para eletroduto roscável', categoria: 'eletroduto', descricao: 'Luva de duas bolsas com batente central, para unir dois trechos de eletroduto roscável de 3/4” a 4”.', ifc: IFC_LUVA, itens: [], item: itemLuvaRoscavel(), mapa: LUVA_MAPA, copias: LUVA_COPIAS, receita: luva(ELETRICA) },
   { id: 'fam_eletrica_luva_pressao', nome: 'Luva de pressão para eletroduto corrugado flexível', categoria: 'eletroduto', descricao: 'Luva de pressão de duas bolsas para eletroduto corrugado flexível.', ifc: IFC_LUVA, itens: ['luva_de_pressao_para_eletroduto_corrugado_flexivel'], mapa: LUVA_MAPA, copias: LUVA_COPIAS, receita: luva(ELETRICA) },
   { id: 'fam_eletrica_caixa_4x2', nome: 'Caixa de luz 4×2 empilhável', categoria: 'dispositivo_eletrico', descricao: 'Caixa de luz 4×2 para eletroduto corrugado flexível: parede e fundo, face aberta em y = 0.', ifc: IFC_CAIXA, hospedagem: 'parede', itens: ['caixa_de_luz_empilhavel_para_eletroduto_corrugado_flexivel'], mapa: CAIXA_MAPA, receita: caixaOca() },
   { id: 'fam_eletrica_caixa_4x4_flexivel', nome: 'Caixa de luz 4×4 para eletroduto flexível', categoria: 'dispositivo_eletrico', descricao: 'Caixa de luz 4×4 para eletroduto corrugado flexível: parede e fundo, face aberta em y = 0.', ifc: IFC_CAIXA, hospedagem: 'parede', itens: ['caixa_de_luz_para_eletroduto_corrugado_flexivel'], mapa: CAIXA_MAPA, receita: caixaOca() },

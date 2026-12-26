@@ -24,13 +24,19 @@ function gable(topProfile?: Array<{ t: number; h: number }>, height = 4.105): { 
 describe('topo de parede anexada ao telhado (oitão)', () => {
   const profile = [{ t: 0, h: 3.205 }, { t: 3, h: 4.105 }, { t: 6, h: 3.205 }];
 
-  it('com perfil em V recorta por dois semiespaços delimitados (um por água)', () => {
+  it('com perfil em V recorta a malha triangulada até o perfil (sem booleano na ReferenceView)', () => {
     const { p, geo } = gable(profile);
     const text = exportIfc(p, geo, { timestamp: TS });
-    expect(count(text, 'IFCPOLYGONALBOUNDEDHALFSPACE')).toBe(2);
-    expect(count(text, 'IFCBOOLEANCLIPPINGRESULT')).toBe(2);
-    expect(text).toMatch(/IFCSHAPEREPRESENTATION\(#\d+,'Body','Clipping'/);
-    expect(text).toContain('IFCPLANE(');
+    expect(count(text, 'IFCPOLYGONALBOUNDEDHALFSPACE')).toBe(0);
+    expect(count(text, 'IFCBOOLEANCLIPPINGRESULT')).toBe(0);
+    expect(text).not.toContain('IFCFACETEDBREP');
+    expect(text).toMatch(/IFCSHAPEREPRESENTATION\(#\d+,'Body','Tessellation'/);
+    expect(text).toContain('IFCTRIANGULATEDFACESET(');
+    // O topo segue o perfil em V: os vértices de topo incluem o beiral (3,205 m) e a cumeeira (4,105 m).
+    const coords = /IFCCARTESIANPOINTLIST3D\(([^;]*)\);/.exec(text)?.[1] ?? '';
+    const zs = [...coords.matchAll(/\(-?[\d.]+,-?[\d.]+,(-?[\d.]+)\)/g)].map((m) => Number(m[1]));
+    expect(Math.max(...zs)).toBeCloseTo(4.105, 6);
+    expect(zs.some((z) => Math.abs(z - 3.205) < 1e-6)).toBe(true);
   });
 
   it('com topo plano continua prisma simples, sem recorte', () => {

@@ -1,6 +1,6 @@
 /**
  * Ponte TypeScript para `corpos_*` de `crates/geom-wasm`:
- * - `subtrairMalhaCorposWasm`: CSG BSP A − B
+ * - `subtrairMalhaCorposWasm`: subtração de sólidos A − B
  * - `silhuetaDeAneisWasm`: contorno externo de anéis via `i_overlay`
  * - `cortarEProjetarCorposWasm`: laços 3D por peça e/ou silhueta além do plano em uma única travessia
  *
@@ -148,7 +148,7 @@ function lerContornos(inst: InstanciaCorpos): number[][] {
   return out;
 }
 
-/** Subtração BSP A − B via Rust/Wasm. Devolve `null` se o Wasm não estiver carregado. */
+/** Subtração A − B via Rust/Wasm. Devolve `null` se o Wasm não estiver carregado. */
 export function subtrairMalhaCorposWasm(
   posA: ArrayLike<number>, norA: ArrayLike<number>, idxA: ArrayLike<number>,
   posB: ArrayLike<number>, norB: ArrayLike<number>, idxB: ArrayLike<number>,

@@ -1620,7 +1620,13 @@ fn is_valid_iso_date(date: &str) -> bool {
     let max_day = match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        2 => if leap { 29 } else { 28 },
+        2 => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
         _ => return false,
     };
     (1..=max_day).contains(&d)
@@ -2181,8 +2187,6 @@ impl RenderHighlightSetMsg {
 
 #[cfg(test)]
 mod highlight_tests {
-    use super::*;
-
     #[test]
     fn highlight_roundtrip_e_validacao() {
         let ok = r#"{"t":"render.highlight.set","seq":3,"materialIds":["mat_tinta"],"mode":"pulse"}"#;

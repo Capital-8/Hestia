@@ -165,8 +165,8 @@ export function simplificarAnelComApoios(
   const ring = limparAnel(ringOriginal);
   const apoios = apoiosOriginais.slice(0, Math.max(0, ring.length));
   let mudou = true;
-  let guard = 0;
-  while (mudou && ring.length > 3 && guard++ < ring.length * 2) {
+  // Cada volta que muda tira um vértice: o laço termina sozinho.
+  while (mudou && ring.length > 3) {
     mudou = false;
     const n = ring.length;
     for (let i = 0; i < n; i++) {
@@ -183,12 +183,13 @@ export function simplificarAnelComApoios(
         mudou = true;
         break;
       }
-      const cr = Math.abs(cross(d1, d2)) / (l1 * l2);
+      // Desvio em metros: num pedaço de poucos milímetros o ângulo é só ruído da união dos polígonos.
+      const desvio = Math.abs(cross(d1, d2)) / Math.max(1e-9, dist(prev, prox));
       const dt = dot(d1, d2) / (l1 * l2);
       const aPrev = apoios[(i - 1 + n) % n];
       const aAt = apoios[i];
       const mesmoApoio = aPrev && aAt && aPrev.tipo === aAt.tipo && aPrev.vigaId === aAt.vigaId;
-      if (cr < 1e-6 && dt > 0.999999 && mesmoApoio) {
+      if (desvio < 2e-6 && dt > 0.999 && mesmoApoio) {
         ring.splice(i, 1);
         apoios.splice(i, 1);
         mudou = true;
@@ -199,18 +200,29 @@ export function simplificarAnelComApoios(
   return { boundary: ring, apoiosBorda: apoios.map((a, i) => ({ ...a, borda: i })) };
 }
 
+/** Apoio de uma borda: sobre o eixo de uma viga, dentro da largura dela (face) ou livre. */
 export function classificarApoio(
   a: Vec2,
   b: Vec2,
-  eixos: ReadonlyArray<{ vigaId: Id; pts: Vec2[] }>,
-  faces: ReadonlyArray<{ vigaId: Id; pts: Vec2[] }>,
+  vigas: ReadonlyArray<{ vigaId: Id; pts: Vec2[]; meia: number }>,
 ): ApoioBordaLaje {
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  for (const e of eixos) {
+  for (const e of vigas) {
     if (pertoDaPolilinha(mid, e.pts, TOL_APOIO)) return { borda: 0, tipo: 'eixo', vigaId: e.vigaId };
   }
-  for (const f of faces) {
-    if (pertoDaPolilinha(mid, f.pts, TOL_APOIO)) return { borda: 0, tipo: 'face', vigaId: f.vigaId };
+  const comp = dist(a, b);
+  let melhor: { id: Id; d: number } | null = null;
+  for (const v of vigas) {
+    for (let i = 0; i + 1 < v.pts.length; i++) {
+      const p = v.pts[i]!;
+      const u = sub(v.pts[i + 1]!, p);
+      const l = Math.hypot(u.x, u.y);
+      if (l < 1e-9 || Math.abs(cross(sub(b, a), u)) > 0.05 * comp * l) continue;
+      const t = dot(sub(mid, p), u) / l;
+      const d = Math.abs(cross(sub(mid, p), u)) / l;
+      if (t < -v.meia - 1e-3 || t > l + v.meia + 1e-3 || d > v.meia + TOL_APOIO) continue;
+      if (!melhor || d < melhor.d) melhor = { id: v.vigaId, d };
+    }
   }
-  return { borda: 0, tipo: 'livre' };
+  return melhor ? { borda: 0, tipo: 'face', vigaId: melhor.id } : { borda: 0, tipo: 'livre' };
 }

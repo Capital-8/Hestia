@@ -1,12 +1,12 @@
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
 import type { BarramentoQuadro } from '../../quadroTipos.ts';
 import type { InfoBarramentoQuadro } from '../../quadroBarramentosPosicao.ts';
-import { comprimentoDoBarramentoMm, materialDoBarramento } from '../../quadroBarramentosPosicao.ts';
+import { materialDoBarramento } from '../../quadroBarramentosPosicao.ts';
 import { prefixoDoBarramento, type PontoBarramentoQuadro } from '../../quadroBarramentos.ts';
 
 /*
  * Geometria 3D própria dos barramentos do quadro (ficha elet-quadro-trilhos2): barra no material do catálogo único
- * conforme o tipo (neutro azul-claro, terra verde-amarelo listrado, fases nas cores do catálogo, ponte em cobre,
+ * conforme o tipo (neutro azul-claro, terra verde, fases nas cores do catálogo, ponte em cobre,
  * genérico na cor escolhida), terminais de latão com parafuso de cabeça fenda, isoladores de apoio, etiqueta e letra.
  * Medidas típicas de mercado em mm (conferir); sem marcas nem nomes de normas.
  */
@@ -77,7 +77,7 @@ export interface DadosCorposBarramentosQuadro {
   pontosDeBarramento: ReadonlyMap<string, readonly PontoBarramentoQuadro[]>;
 }
 
-/** Corpos 3D dos barramentos da instância (barra, listras do terra, terminais/parafusos, isoladores e etiqueta). */
+/** Corpos 3D dos barramentos da instância (barra, terminais/parafusos, isoladores e etiqueta). */
 export function corposDosBarramentosDoInterior(
   dados: DadosCorposBarramentosQuadro,
   base: readonly [number, number, number] = [0, 0, 0],
@@ -87,7 +87,6 @@ export function corposDosBarramentosDoInterior(
     const info = dados.informacoesDeBarramento.get(b.id);
     if (!info) continue;
     const r = info.retangulo;
-    const comp = Math.max(1, comprimentoDoBarramentoMm(b.terminais));
     const y0 = Math.max(2, info.yCentroMm - info.profundidadeMm / 2);
     const y1 = y0 + info.profundidadeMm;
     const yFrente = y0 - 0.8;
@@ -99,23 +98,6 @@ export function corposDosBarramentosDoInterior(
       materialBarra,
       r.x, r.x + r.largura, y0, y1, r.z, r.z + r.altura, base, 'perfil',
     ));
-    if (b.funcao === 'terra') {
-      // Listra verde-amarela ao longo do corpo da barra.
-      const faixas = Math.max(2, Math.min(6, Math.round(comp / 45)));
-      for (let k = 0; k < faixas; k++) {
-        const t0 = (k + 0.25) / faixas;
-        const t1 = (k + 0.75) / faixas;
-        if (info.eixo === 'x') {
-          const xa = r.x + t0 * comp;
-          const xb = r.x + t1 * comp;
-          saida.push(caixa(`qint_barra_${b.id}_listra_${k + 1}`, `Listra verde-amarela ${k + 1} do barramento de terra`, 'comp_barramento_terra_faixa_amarela', xa, xb, yFrente, y0, r.z + 2, r.z + r.altura - 2, base));
-        } else {
-          const za = r.z + t0 * comp;
-          const zb = r.z + t1 * comp;
-          saida.push(caixa(`qint_barra_${b.id}_listra_${k + 1}`, `Listra verde-amarela ${k + 1} do barramento de terra`, 'comp_barramento_terra_faixa_amarela', r.x + 2, r.x + r.largura - 2, yFrente, y0, za, zb, base));
-        }
-      }
-    }
     // Terminais (poste de latão + parafuso com fenda) distribuídos no eixo da barra.
     const pontos = dados.pontosDeBarramento.get(b.id) ?? [];
     for (const pt of pontos) {

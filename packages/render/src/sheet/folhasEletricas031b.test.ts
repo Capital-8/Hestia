@@ -106,7 +106,9 @@ describe('item 2: DN uma vez por percurso e legenda com o diâmetro padrão', ()
     const view = { kind: 'mepLegend' as const, part: 'electrical' as const, levelId: p.levels[0]!.id };
     const size = mepSheetSizeMm(p, view)!;
     const textos = mepSheetPartsOf(p, { id: 'vp', view, at: { x: 20, y: 20 }, size, scale: 100 }, view, 'pt').texts.map((t) => t.text);
-    expect(textos).toContain('Eletroduto DN 20');
+    // Na folha, uma linha só de eletroduto: a planta não distingue o DN pelo traço.
+    expect(textos).toContain('Eletroduto no piso');
+    expect(textos).not.toContain('Eletroduto DN 20');
     for (const nome of ['Fase', 'Neutro', 'Terra', 'Retorno']) expect(textos, nome).toContain(nome);
     for (const proibido of ['Água fria', 'Esgoto', 'Gás', 'Incêndio', 'Acionador manual', 'Detector de fumaça']) {
       expect(textos, proibido).not.toContain(proibido);
@@ -158,7 +160,8 @@ describe('item 3: geral calculado pela carga do próprio quadro', () => {
     (p.elements.qd as Component).modulos = [];
     const a = montarDiagramaUnifilar(p, 'qd').alimentacao;
     // 10 kVA em 127 V = 78,74 A na fase mais carregada; 21,6 kVA em 220 V (duas fases) = 98,18 A na outra; vale 98,18 A.
-    expect(a.disjuntorGeralA).toBe(63);
+    // A tabela do projeto para em 63 A: a lista segue até o primeiro valor que atende a carga.
+    expect(a.disjuntorGeralA).toBe(100);
     expect(a.disjuntorGeralSugerido).toBe(true);
   });
 

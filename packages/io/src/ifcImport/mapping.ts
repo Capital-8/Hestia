@@ -16,13 +16,14 @@ import { addGuardaCorpos } from './guardaCorpoImport.ts';
 import { addStairs } from './escadaImport.ts';
 import { addRoofs } from './telhadoImport.ts';
 import { addCurtainWalls } from './curtainImport.ts';
-import { addLightFixtures } from './luzImport.ts';
+import { reconhecerEletricaImport, type EscolhasReconhecimento, type GrupoReconhecimento } from './reconhecerEletricaImport.ts';
 import { minZOf } from './genericElement.ts';
 import { addGenericObjects, bodyFor, countUnhandledProducts, isSpatialOrVoid, toGeneric } from './genericImport.ts';
 import { applyHestiaElements, applyHestiaLevels, applyHestiaProject, readHestia } from './hestia.ts';
 import { materialIdOfStyle, slabLikeType, styleOfWithMaterial, wallType } from './elementTypes.ts';
 import { IfcFile, projectName, type Pt2 } from './ifc.ts';
 import { readLevels, type LevelRef } from './levels.ts';
+import { camadasDoTipo, camadasImportadas, type CamadaImportada } from './camadas.ts';
 import { readRelations } from './relations.ts';
 import type { StepEntity } from './step.ts';
 import { t, type Lang } from '../i18n.ts';
@@ -43,6 +44,23 @@ export interface ImportReport {
   /** Objetos importados como elemento genérico, por classe IFC. */
   generic: Record<string, number>;
   warnings: string[];
+  /** Sugestões de família elétrica reconhecidas no arquivo, agrupadas por texto + classe IFC (ausente sem elétrica). */
+  reconhecimento?: GrupoReconhecimento[];
+  /** Ligações de eletrodutos feitas na importação elétrica (ausente sem elétrica). */
+  ligacoesFeitas?: number;
+  /** Pontas de eletroduto com mais de um candidato: não ligadas (ausente sem elétrica). */
+  ligacoesAmbiguas?: number;
+  /** Pontas de eletroduto sem candidato dentro da tolerância (ausente sem elétrica). */
+  ligacoesSoltas?: number;
+  /** Circuitos elétricos criados a partir das propriedades/entidades do arquivo (ausente sem elétrica). */
+  circuitosCriados?: number;
+  /** Módulos de quadro (disjuntores, DR e DPS) criados das propriedades (ausente sem elétrica). */
+  modulosCriados?: number;
+}
+
+export interface ImportOptions {
+  /** Escolhas por chave de reconhecimento: vencem as regras; 'generico' mantém o objeto genérico. */
+  escolhas?: EscolhasReconhecimento;
 }
 
 export interface ImportResult {
@@ -57,6 +75,8 @@ export interface Ctx {
   levels: LevelRef[];
   lang: Lang;
   typeOf: Map<number, StepEntity>;
+  /** Camadas declaradas de cada produto (conjunto de constituintes ou de camadas). */
+  camadas?: Map<number, CamadaImportada[]>;
   hostOf: Map<number, number>;
   fillerOf: Map<number, number>;
   /** Vão (`IfcOpeningElement`) por preenchimento (porta/janela): o inverso de `fillerOf`, pronto para consulta. */
@@ -136,7 +156,7 @@ function placeWall(ctx: Ctx, e: StepEntity, prism: Prism, rect: { a: Pt2; b: Pt2
   const f = ctx.f;
   const level = levelAt(ctx, prism.z0);
   const name = f.text(ctx.typeOf.get(e.id), 2).trim() || f.text(e, 2).trim();
-  const typeId = wallType(ctx, name, rect.thickness, materialIdOfStyle(ctx, styleOfWithMaterial(ctx, f, e)));
+  const typeId = wallType(ctx, name, rect.thickness, materialIdOfStyle(ctx, styleOfWithMaterial(ctx, f, e)), camadasDoTipo(ctx.p, ctx.camadas?.get(e.id), rect.thickness));
   const height = Math.max(0.05, prism.z1 - prism.z0);
   const id = `w_${guid(f, e)}`;
   ctx.p.elements[id] = {
@@ -237,7 +257,7 @@ function addSlab(ctx: Ctx, e: StepEntity): void {
   ctx.slabs.add(key);
   const level = levelAt(ctx, prism.z1);
   const name = f.text(ctx.typeOf.get(e.id), 2).trim() || f.text(e, 2).trim();
-  const typeId = slabLikeType(ctx, kind, name, thickness, materialIdOfStyle(ctx, styleOfWithMaterial(ctx, f, e)));
+  const typeId = slabLikeType(ctx, kind, name, thickness, materialIdOfStyle(ctx, styleOfWithMaterial(ctx, f, e)), camadasDoTipo(ctx.p, ctx.camadas?.get(e.id), thickness));
   const id = `${kind === 'floor' ? 'f' : kind === 'slab' ? 's' : 'c'}_${guid(f, e)}`;
   const base = { id, typeId, levelId: level.id, boundary, holes, heightOffset: prism.z1 - level.elevation, mark: f.text(e, 7), comments: '', ...psetOf(ctx, e) };
   if (kind === 'floor') ctx.p.elements[id] = { ...makeFloor(base), order: ctx.order++ };
@@ -360,14 +380,17 @@ function emLotes<T>(itens: readonly T[], stage: IfcImportStage, inicio: number, 
 }
 
 /** Importa o texto IFC em um projeto novo (os tipos padrão do Hestia ficam como base). */
-export function importIfc(text: string, base?: Project, onProgress?: IfcProgressFn, lang: Lang = 'pt'): ImportResult {
+export function importIfc(text: string, base?: Project, onProgress?: IfcProgressFn, lang?: Lang, opcoes?: ImportOptions): ImportResult;
+export function importIfc(text: string, base?: Project, onProgress?: IfcProgressFn, opcoes?: ImportOptions): ImportResult;
+export function importIfc(text: string, base?: Project, onProgress?: IfcProgressFn, langOuOpcoes: Lang | ImportOptions = 'pt', opcoesArg?: ImportOptions): ImportResult {
+  const lang: Lang = typeof langOuOpcoes === 'string' ? langOuOpcoes : 'pt';
+  const opcoes: ImportOptions = typeof langOuOpcoes === 'string' ? (opcoesArg ?? {}) : langOuOpcoes;
   const aviso: Aviso = (stage, done, total) => onProgress?.({ stage, done, total });
   const file = new IfcFile(text, (done, total) => aviso('parse', done, total), lang);
   const p = base ? structuredClone(base) : createEmptyProject();
   p.elements = {};
   p.views = [];
   p.sheets = [];
-  p.grids = [];
   p.nextOrder = 1;
   p.levels = [];
   const report = emptyReport(file);
@@ -404,6 +427,7 @@ export function importIfc(text: string, base?: Project, onProgress?: IfcProgress
   aviso('relations', 0, 1);
   const rel = readRelations(file);
   ctx.typeOf = rel.typeOf;
+  ctx.camadas = camadasImportadas(file, rel.typeOf);
   ctx.hostOf = rel.hostOf;
   ctx.fillerOf = rel.fillerOf;
   // `fillerOf` é vão → preenchimento; a abertura precisa do caminho contrário ao processar cada porta/janela.
@@ -431,7 +455,7 @@ export function importIfc(text: string, base?: Project, onProgress?: IfcProgress
   if (hestia.project?.grids === undefined) addGrids(ctx);
   addStairs(ctx);
   addGuardaCorpos(ctx);
-  addLightFixtures(ctx);
+  reconhecerEletricaImport(ctx, opcoes.escolhas);
   addGenericObjects(file, ctx, aviso);
   countUnhandledProducts(file, report, ctx.handled);
   p.name = projectName(file, p);

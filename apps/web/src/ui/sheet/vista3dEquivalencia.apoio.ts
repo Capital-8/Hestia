@@ -44,6 +44,12 @@ export const VP_CANTO: SheetViewport = {
   size: { w: 300, h: 180 },
   scale: 100,
 };
+/** A mesma vista de frente, escondendo um anteparo e uma categoria: o desenho sai do projeto recortado para ela. */
+export const VP_OCULTA: SheetViewport = {
+  ...VP_FRENTE,
+  id: 'vp_oculta',
+  view: { ...(VP_FRENTE.view as Extract<SheetViewport['view'], { kind: '3d' }>), hidden: { elements: ['a1'], categories: ['railing'] } },
+};
 /** Mora numa folha de hidráulica: é desenhada pelo caminho isométrico (sem o motor por partes). */
 export const VP_ISO: SheetViewport = { ...VP_CANTO, id: 'vp_iso' };
 
@@ -117,7 +123,7 @@ export function cenaBase(): Project {
     }),
   );
   p = comElemento(p, makeTerrain({ id: 'terreno', levelId: 'lv_0', pontos: [-4, -6, -1, 34, -6, -1, 34, 14, -1, -4, 14, -1] }));
-  p = { ...p, sheets: [folha('f_arq', 'arquitetura', [VP_FRENTE, VP_CANTO]), folha('f_hid', 'hidraulica', [VP_ISO])] };
+  p = { ...p, sheets: [folha('f_arq', 'arquitetura', [VP_FRENTE, VP_CANTO, VP_OCULTA]), folha('f_hid', 'hidraulica', [VP_ISO])] };
   return p;
 }
 

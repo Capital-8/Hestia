@@ -20,10 +20,10 @@ REGRAS
 - Escreva em português, sem jargão desnecessário. Diga sempre o que foi verificado e o que é inferência.
 
 LEIA, NESTA ORDEM (só o necessário, não leia os 11 documentos inteiros)
-1. docs/estudo-esquadrias/PLANO-ESTADO.md (estado das tarefas)
-2. docs/estudo-esquadrias/00-sintese.md (conclusão geral e roteiro)
+1. Estado das tarefas (estudo interno, fora do repositório)
+2. Conclusão geral e roteiro (estudo interno, fora do repositório)
 3. docs/estudo-esquadrias/09-spike-furo-por-contorno.md (veredito: furo por faixas horizontais, viável com ressalvas; secções 0, 1 e 2)
-4. docs/estudo-esquadrias/10-plano-booleana.md (três caminhos A, B e C, e a decisão pedida)
+4. Plano da booleana, estudo interno, fora do repositório (três caminhos A, B e C, e a decisão pedida)
 5. docs/estudo-esquadrias/11-rust-booleana-bibliotecas-e-medicao.md (medição da booleana 3D; código em docs/estudo-esquadrias/bench-booleana/)
 
 CONTEXTO EM 6 LINHAS
@@ -42,20 +42,20 @@ PASSO 1 (essencial, Sonnet, ~8 min): SPIKE DO CAMINHO C. Arquivos novos em packa
   Rode apenas: npx vitest run packages/engine/src/spike, npx tsc -p tsconfig.json --noEmit, npx eslint packages/engine/src/spike.
   Commit e push ao terminar.
 
-PASSO 2 (opcional, Haiku, em paralelo ao passo 1): DOCUMENTAÇÃO DESATUALIZADA (tarefa 0e do PLANO-ESTADO). Corrigir, só em docs/: docs/aberturas/F-PROGRESSO.md ("130 tipos" é hoje 154: 94 portas e 60 janelas); docs/PENDENCIAS-2026-10-28-cotas-padroes-esquadrias.md (a pendência "IFC: cada vão sai como caixa única" já não vale: o export grava um sólido por peça dentro de um só IFCDOOR/IFCWINDOW, e faltam IfcMember/IfcPlate por peça e *LiningProperties); cabeçalho do ADR docs/decisoes/0056* (diz "fase 0", mas esquadria em célula de cortina está no código; a referência keepOpeningFrame §14.3 não existe em nenhum .ts). Confira cada afirmação no código antes de alterar. Commit e push.
+PASSO 2 (opcional, Haiku, em paralelo ao passo 1): DOCUMENTAÇÃO DESATUALIZADA (tarefa 0e do plano interno). Corrigir, só em docs/: docs/aberturas/F-PROGRESSO.md ("130 tipos" é hoje 154: 94 portas e 60 janelas); docs/PENDENCIAS-2026-10-28-cotas-padroes-esquadrias.md (a pendência "IFC: cada vão sai como caixa única" já não vale: o export grava um sólido por peça dentro de um só IFCDOOR/IFCWINDOW, e faltam IfcMember/IfcPlate por peça e *LiningProperties); cabeçalho do ADR docs/decisoes/0056* (diz "fase 0", mas esquadria em célula de cortina está no código; a referência keepOpeningFrame §14.3 não existe em nenhum .ts). Confira cada afirmação no código antes de alterar. Commit e push.
 
-PASSO 3 (essencial, você, ~2 min): atualizar docs/estudo-esquadrias/PLANO-ESTADO.md com o que foi feito e o próximo passo; commit e push. Termine com um resumo curto ao usuário: o que foi feito, o veredito A x C e o que falta.
+PASSO 3 (essencial, você, ~2 min): atualizar o plano interno com o que foi feito e o próximo passo; commit e push. Termine com um resumo curto ao usuário: o que foi feito, o veredito A x C e o que falta.
 
 SE SOBRAR TEMPO (não obrigatório): validações por norma como AVISOS (tarefa 0f): vão livre mínimo 0,80 x 2,10 m em portas (NBR 9050), vidro de segurança em porta (NBR 7199:2025, só resumo verificado, diga isso na mensagem), com testes. Só como aviso, nunca bloqueio.
 
 NÃO FAÇA (fora do orçamento): implementar o modelo OpeningShape, mexer em Rust, interface, IFC, catálogo, rodar a suíte completa, regravar goldens visuais.
 
-ENTREGA ESPERADA: commits na branch claude/lucid-bell-hwk4ln com (1) relatório 12 com o veredito, (2) PLANO-ESTADO atualizado, (3) opcionalmente docs corrigidos.
+ENTREGA ESPERADA: commits na branch claude/lucid-bell-hwk4ln com (1) relatório 12 com o veredito, (2) plano interno atualizado, (3) opcionalmente docs corrigidos.
 ````
 
 ## Notas para quem ler isto (humano)
 
-- O que já está pronto e no GitHub: as oito frentes do estudo (`01` a `08`), a síntese (`00`), o plano de implementação em ondas e seu estado (`PLANO-ESTADO.md`), o spike do furo por faixas (`09`), o plano por booleana (`10`), a medição de bibliotecas Rust (`11`) e o código dessa medição (`bench-booleana/`).
+- O que já está pronto e no GitHub: as oito frentes do estudo (`01` a `08`), a síntese, o plano de implementação em ondas e seu estado (estudo interno, fora do repositório), o spike do furo por faixas (`09`), o plano por booleana, a medição de bibliotecas Rust (`11`) e o código dessa medição (`bench-booleana/`).
 - Onda 0 concluída: correções de IFC (exportação e importação) e três defeitos de esquadrias. Falta 0e (docs) e 0f (validações por norma).
 - A decisão do dono: aprovar o spike comparativo A x C. O prompt acima já executa a parte C; a parte A está medida no documento 11.
 - Os números de dias nos documentos são estimativas em dias de desenvolvedor humano. Um agente costuma levar minutos.

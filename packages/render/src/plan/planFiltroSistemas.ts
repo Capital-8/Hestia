@@ -1,5 +1,5 @@
 import { efeitosDoFiltro, filtroDaVista, pegadaDoComponente } from '@hestia/engine';
-import { isComponent, type Id, type Project } from '@hestia/model';
+import { isComponent, planOf, type Id, type Project } from '@hestia/model';
 import type { FillOp, StrokeOp } from './types.ts';
 
 /*
@@ -12,7 +12,7 @@ export function destaquesDeFiltroSistemas(p: Project, levelId: Id, planId: Id | 
   const strokes: StrokeOp[] = [];
   const filtro = filtroDaVista(p, { tipo: 'planta', nivelId: levelId, plantaId: planId ?? null });
   if (!filtro) return { fills, strokes };
-  const { cores } = efeitosDoFiltro(p, filtro);
+  const { cores } = efeitosDoFiltro(p, filtro, planOf(p, levelId, planId).discipline === 'preventivo' ? { plantaPreventivo: true } : undefined);
   for (const [id, cor] of cores) {
     const e = p.elements[id];
     if (!isComponent(e) || e.levelId !== levelId || hidden?.has(id)) continue;

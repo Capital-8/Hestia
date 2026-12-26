@@ -28,6 +28,13 @@ export function categoriaDaFamilia(familyId: string): { categoria: CategoriaPeca
         resultado = { categoria: 'reducao', tipo: TIPOS_TUBULACAO.find((t) => t.regras.tubo === tubo) };
         break;
       }
+      for (const k of CHAVES) {
+        if (catalogo.pecas[k]?.alternativas?.some((a) => a.familiaId === familyId)) {
+          resultado = { categoria: k, tipo: TIPOS_TUBULACAO.find((t) => t.regras.tubo === tubo) };
+          break;
+        }
+      }
+      if (resultado !== null) break;
     }
   }
   if (resultado === null) {

@@ -26,7 +26,7 @@ export * from './openingModelContorno.ts';
 export * from './openingModelTransforms.ts';
 
 /**
- * Modelo único da esquadria. Com forma e operação incompatível (`shapeCompat`, docs/estudo-esquadrias/39) a esquadria sai FIXA
+ * Modelo único da esquadria. Com forma e operação incompatível (`shapeCompat`) a esquadria sai FIXA
  * dentro do contorno: ver `openingModelFixa.ts`. O resto é o caminho de sempre.
  */
 export interface BuildOpeningOptions {

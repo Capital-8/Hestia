@@ -19,7 +19,7 @@ import type { OpeningPartsRow } from './openingPartQuantities.ts';
 import type { OpeningScheduleRow } from './openingSchedule.ts';
 
 /*
- * Quadro executivo de portas e janelas (docs/estudo-esquadrias/31): colunas que o executivo brasileiro pede e que o quadro
+ * Quadro executivo de portas e janelas: colunas que o executivo brasileiro pede e que o quadro
  * padrão não tinha (contorno real, perímetro, sistema de assentamento, vidro, ferragens por unidade, observações e quantidade
  * por tipo) e as peças do quadro de peças (`buildOpeningPartsSchedule`). Ligado só com `executivo: true`: o quadro e o CSV
  * padrão ficam como estavam. Textos em pt e en; os outros idiomas caem para en, como em `t()`.
@@ -27,7 +27,7 @@ import type { OpeningScheduleRow } from './openingSchedule.ts';
 
 /** Campos do quadro executivo de uma linha (por esquadria, salvo onde diz "total"). Ausentes no quadro padrão. */
 export interface OpeningExecFields {
-  /** Espelhada: flipHand e flipFacing diferentes (imagem espelhada do tipo; Lapin, docs/estudo-esquadrias/02). */
+  /** Espelhada: flipHand e flipFacing diferentes (imagem espelhada do tipo). */
   mirrored: boolean;
   /** Área real do contorno do vão (m2), com a forma quando há; W x H para vão retangular. Não depende do cliente de furo. */
   contourArea: number;

@@ -41,7 +41,7 @@ export function encontroNoCorte(e: Encontro, barras: number): EncontroNoCorte {
 
 /** Topo (degraus) de um lance entre `sA` e `sB`; além da última quina vale o piso de chegada. */
 function topoDoTrecho(l: LanceEscada, sA: number, sB: number): Vec2[] {
-  const nivel = (s: number): number => l.za + l.espelho * Math.max(0, Math.min(l.n, Math.floor((s - l.s0) / l.passo + 1e-6) + 1));
+  const nivel = (s: number): number => (l.liso ? l.za + l.tan * Math.max(0, Math.min(l.L, s)) : l.za + l.espelho * Math.max(0, Math.min(l.n, Math.floor((s - l.s0) / l.passo + 1e-6) + 1)));
   const meio = perfilDosDegraus(l).filter((p) => p.x > sA + 1e-6 && p.x < sB - 1e-6);
   return [{ x: sA, y: nivel(sA) }, ...meio, { x: sB, y: nivel(sB - 2e-6) }];
 }

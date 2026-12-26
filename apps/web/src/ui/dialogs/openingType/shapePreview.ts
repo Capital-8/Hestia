@@ -2,7 +2,7 @@ import { openingFrame, openingRough, openingShapeOf, outline, outlineInset, vali
 import { formaDaEsquadria } from '@hestia/engine';
 
 /*
- * Geometria da prévia 2D da forma do vão (docs/estudo-esquadrias/34): o contorno real do vão bruto (`outline`), a esquadria e
+ * Geometria da prévia 2D da forma do vão: o contorno real do vão bruto (`outline`), a esquadria e
  * a esquadria recuada (`outlineInset`), as cotas e a conversão entre pixels da prévia e coordenadas do polígono. Funções
  * puras: o desenho (SVG) e o arraste ficam em `ShapePreview.tsx`. Sistema do contorno: x ao longo da parede, origem no meio
  * da base; z para cima; metros.

@@ -2,7 +2,7 @@
  * O detalhamento na prancha é a MESMA composição da aba de detalhamento (formas por posição em verdadeira grandeza,
  * cores por família, penas do projeto): cada vista da prancha mostra um bloco da composição, em tamanho de papel fixo.
  */
-import { footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isPile, isSlab, isStair, penTableOf, resumoArmaduraProjeto, type Id, type Project } from '@hestia/model';
+import { footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isPile, isRamp, isSlab, isStair, penTableOf, resumoArmaduraProjeto, type Id, type Project } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import { LIGHT } from '../plan/types.ts';
 import { partsOf } from '../sheet/convert.ts';
@@ -14,7 +14,7 @@ import { desenharGanchosDe } from './ganchos.ts';
 import { marcasIguaisDoElemento } from './iguais.ts';
 import { detalharLaje } from './laje.ts';
 import { detalharEscada } from './escada.ts';
-import { detalharArmacaoDoNivel } from './lajeNivel.ts';
+import { detalharArmacaoDoNivel, nivelEfetivoDaLaje } from './lajeNivel.ts';
 import { ajustesDePenas, aplicarPenas, coresDasPenas } from './penas.ts';
 import { detalharPilar } from './pilar.ts';
 import { quadroDoPilar } from './resumos.ts';
@@ -35,7 +35,7 @@ export function detalharElemento(project: Project, id: Id, opcoes: OpcoesDetalhe
   }
   if (isPile(e)) return detalharEstaca(project, id, opcoes);
   if (isSlab(e)) return detalharLaje(project, id, opcoes);
-  if (isStair(e)) return detalharEscada(project, id, opcoes);
+  if (isStair(e) || isRamp(e)) return detalharEscada(project, id, opcoes);
   return null;
 }
 
@@ -126,7 +126,7 @@ export function desenhosDaVista(project: Project, fonte: FonteDaPrancha, lang: L
   const det = ids[0] === DESENHO_GANCHOS_GERAIS
     ? ganchosGerais(project, lang)
     : nivel
-      ? (isSlab(e) ? detalharArmacaoDoNivel(project, e.levelId, opcoes) : null)
+      ? (isSlab(e) ? detalharArmacaoDoNivel(project, nivelEfetivoDaLaje(project, e), { ...opcoes, nivelEfetivo: true }) : null)
       // Quadro de pilares (resumo): um bloco por lance, preso ao próprio pilar.
       : ids[0]!.startsWith('quadro-')
         ? { elementoId: e.id, marca: '', desenhos: quadroDoPilar(project, e.id, opcoes), avisos: [] }

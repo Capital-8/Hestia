@@ -55,7 +55,13 @@ fn f16_to_f32(bits: u16) -> f32 {
     let frac = f32::from(bits & 0x03ff);
     match exp {
         0 => sign * frac * 2f32.powi(-24),
-        0x1f => if frac == 0.0 { sign * f32::INFINITY } else { f32::NAN },
+        0x1f => {
+            if frac == 0.0 {
+                sign * f32::INFINITY
+            } else {
+                f32::NAN
+            }
+        }
         _ => sign * (1.0 + frac / 1024.0) * 2f32.powi(i32::from(exp) - 15),
     }
 }
@@ -103,8 +109,22 @@ fn render_sky_dir(date: &str, overcast: f64, variety: f64, look_dir: [f32; 3], f
     ];
     let cam_pos = [0.0, 0.0, 1.5];
     for _ in 0..64 {
-        let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("stars.clouds") });
-        link.encode_sky(&gpu.device, &gpu.queue, &mut enc, &targets, inv_vp, cam_pos, &sky_params, &settings, &plan, true, 1);
+        let mut enc = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("stars.clouds") });
+        link.encode_sky(
+            &gpu.device,
+            &gpu.queue,
+            &mut enc,
+            &targets,
+            inv_vp,
+            cam_pos,
+            &sky_params,
+            &settings,
+            &plan,
+            true,
+            1,
+        );
         gpu.queue.submit(Some(enc.finish()));
         if overcast == 0.0 || link.cloud_cache_ready() {
             break;

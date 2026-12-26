@@ -49,8 +49,9 @@ describe('janela Resumo de aço', () => {
     const html = renderToStaticMarkup(createElement(ResumoAcoPainel, { aberto: true }));
     expect(html).toContain('Resumo de aço');
     expect(html).toContain('Peso total');
-    expect(html).toContain('Ø12.5');
-    expect(html).toContain('Ø5.0');
+    // Separador do idioma, igual ao da tabela de ferros (painel e prancha) para a mesma bitola.
+    expect(html).toContain('Ø12,5');
+    expect(html).toContain('Ø5,0');
     expect(html).toContain('Peso (kg)');
     expect(html).toContain(resumo.pesoTotalKg.toFixed(2).replace('.', ','));
     // Re-render com o mesmo projeto não recalcula o resumo nem gera armadura de novo.
@@ -66,7 +67,8 @@ describe('janela Resumo de aço', () => {
     for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
       useI18n.setState({ lang });
       const html = renderToStaticMarkup(createElement(ResumoAcoPainel, { aberto: true }));
-      expect(html).toContain('Ø12.5');
+      // A renderização estática lê o estado inicial do idioma (português) em todas as voltas.
+      expect(html).toContain('Ø12,5');
       expect(html).not.toContain('resumo_aco_sub');
       expect(html).not.toContain('tf_resumo');
     }

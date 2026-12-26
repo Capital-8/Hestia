@@ -1,6 +1,6 @@
 # 30. IFC: vão com contorno no export, Lining/Panel, Qto e reconhecimento de forma no import
 
-Data: 2026-11-18. Status: **implementado e testado em Vitest; não validado em visualizador nem em `ifcopenshell.validate`** (o módulo Python `ifcopenshell` não está instalado nesta sessão). Cobre os itens 1.1 e 1.2 da síntese (`00-sintese.md` §4), o B16/B17 do `06-ifc-interoperabilidade.md` (§11 e §13) e fecha a ponta de export de `23-ifc-perfil-contorno.md` (que não estava ligado ao `exportIfc`).
+Data: 2026-11-18. Status: **implementado e testado em Vitest; não validado em visualizador nem em `ifcopenshell.validate`** (o módulo Python `ifcopenshell` não está instalado nesta sessão). Cobre os itens 1.1 e 1.2 da síntese (a síntese interna §4), o B16/B17 do `06-ifc-interoperabilidade.md` (§11 e §13) e fecha a ponta de export de `23-ifc-perfil-contorno.md` (que não estava ligado ao `exportIfc`).
 
 Marcas: **[V]** = verificado por código, teste ou comparação de arquivo gerado; **[I]** = inferência do significado de atributo IFC ou do comportamento de leitor, não conferida em visualizador.
 

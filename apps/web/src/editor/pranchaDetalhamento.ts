@@ -18,6 +18,7 @@ import {
   type ProjectStore,
   type SheetViewSource,
   type Stair,
+  projetoComRampas,
 } from '@hestia/model';
 import {
   compararMarcas,
@@ -26,6 +27,7 @@ import {
   detalharArmacaoDoNivel,
   gruposDePecasIguais,
   marcaDeTitulo,
+  nivelEfetivoDaLaje,
   pilhaDoPilar,
   scheduleTableSizeMm,
   tamanhoDaVista,
@@ -75,12 +77,13 @@ interface Folha {
   representantes: Id[];
 }
 
-const ORDEM: readonly CategoriaDePrancha[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada'];
+const ORDEM: readonly CategoriaDePrancha[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada', 'rampa'];
 
 const temFerro = (p: Project, e: ElementoEstrutural | Stair): boolean => isSlab(e) || isStair(e) || temArmaduraDefinida(p, e as ElementoEstrutural);
 
 /** Peças escolhidas separadas por folha, na ordem do projeto executivo: fundação e depois cada pavimento. */
 function folhasDoPedido(p: Project, ids: readonly Id[], colocados: ReadonlySet<Id>): Folha[] {
+  p = projetoComRampas(p);
   const iguais = gruposDePecasIguais(p);
   const folhas = new Map<string, Folha>();
   for (const id of new Set(ids)) {
@@ -90,7 +93,7 @@ function folhasDoPedido(p: Project, ids: readonly Id[], colocados: ReadonlySet<I
     const rep = idsDoGrupo.find((x) => colocados.has(x)) ?? idsDoGrupo[0]!;
     const peca = p.elements[rep] as ElementoEstrutural | Stair;
     const categoria = categoriaDePrancha(peca);
-    const levelId = (peca as { levelId: Id }).levelId;
+    const levelId = isSlab(peca) ? nivelEfetivoDaLaje(p, peca) : (peca as { levelId: Id }).levelId;
     const chave = categoria === 'fundacao' ? categoria : `${categoria}|${levelId}`;
     let folha = folhas.get(chave);
     if (!folha) {
@@ -142,15 +145,30 @@ function vistasDaFolha(p: Project, f: Folha, lang: Lang): VistaDeComposicao[] {
     .filter((i) => !i.formaReta);
   if (f.categoria !== 'laje' || itens.length === 0) return itens;
   const ancora = f.representantes[0]!;
-  const planta = (detalharArmacaoDoNivel(p, f.levelId, { lang, perfil: 'cor' })?.desenhos ?? []).flatMap((d) => {
+  const ordem = (id: string): number => (id.startsWith('nivel-positiva') ? 0 : id.startsWith('nivel-negativa') || id.startsWith('nivel-forma') ? 1 : id.startsWith('nivel-corte') ? 2 : 3);
+  const desenhosDoNivel = [...(detalharArmacaoDoNivel(p, f.levelId, { lang, perfil: 'cor', nivelEfetivo: true })?.desenhos ?? [])].sort((a, b) => ordem(a.id) - ordem(b.id));
+  const planta = desenhosDoNivel.flatMap((d) => {
     const size = tamanhoDaVista(p, { elementId: ancora, desenho: d.id }, lang);
     if (!size) return [];
     const item = vistaDoBloco(ancora, d.id, size.w, size.h, d.escala);
     // As plantas do pavimento são um bloco próprio (não se juntam às tabelas da primeira laje).
-    return [{ ...item, vista: { ...item.vista, elemento: `nivel:${f.levelId}` } }];
+    // Cada planta começa o seu bloco (as duas no alto da folha); as formas dobradas, todas de barras superiores, vão com a
+    // negativa, e os cortes ficam à parte para não empurrar uma das plantas para baixo.
+    const bloco = d.id.startsWith('nivel-negativa') || d.id.startsWith('nivel-forma') ? ':neg' : d.id.startsWith('nivel-corte') ? ':corte' : '';
+    return [{ ...item, vista: { ...item.vista, elemento: `nivel:${f.levelId}${bloco}` } }];
   });
-  if (planta.length === 0) return itens;
-  return [...planta, ...itens.filter((i) => i.vista.tipo !== 'planta' && !i.vista.id.endsWith(':continuidade'))];
+  // A folha automática da laje leva as plantas do pavimento, os cortes das situações especiais e a tabela do nível;
+  // plantas, cortes comuns e tabelas de cada peça continuam na janela de detalhamento para o usuário colocar.
+  const uteis = itens.filter((i) => {
+    const desenho = i.vista.id.slice(i.vista.id.indexOf(':') + 1);
+    // As formas dobradas vêm do pavimento (uma por forma), não de cada laje.
+    if (desenho.startsWith('planta') || desenho.startsWith('corte') || desenho.startsWith('secao') || desenho.startsWith('forma')) return false;
+    if (desenho.startsWith('tabela') || desenho.startsWith('resumo')) return false;
+    if (desenho.includes('continuidade')) return false;
+    return i.vista.tipo !== 'planta';
+  });
+  if (planta.length === 0) return uteis;
+  return [...planta, ...uteis];
 }
 
 function semLegendaNoResumo(store: ProjectStore, r: { sheetIds: readonly Id[]; viewportIds: readonly Id[] }, rotulo: string): void {
@@ -165,7 +183,7 @@ function semLegendaNoResumo(store: ProjectStore, r: { sheetIds: readonly Id[]; v
 /** Cria as pranchas de detalhamento (um passo de desfazer). Lança Error no idioma ativo se não houver elemento ou lugar. */
 export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranchaDetalhamento = {}): ResultadoPranchaDetalhamento {
   const lang = useI18n.getState().lang;
-  const p = store.project;
+  const p = projetoComRampas(store.project);
   const ids = opts.ids ?? Object.values(p.elements).filter((e) => isElementoEstrutural(e) || isStair(e)).map((e) => e.id);
   const colocadas = vistasColocadas(p);
   const colocados = elementosComVistasColocadas(colocadas);

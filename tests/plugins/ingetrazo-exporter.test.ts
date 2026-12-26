@@ -331,7 +331,7 @@ describe('exportar-ingetrazo: hierarquia, camadas, materiais e IFC', () => {
     expect(doc.scene.layers.map((l) => l.name)).toEqual(['Layer 0', 'Térreo', 'Cobertura']);
     expect(doc.scene.materials).toEqual([{ name: 'Aço', color: [1, 0, 0], opacity: 0.5 }]);
     expect(doc.scene.groups).toHaveLength(ids.length);
-    expect(doc.scene.groups.every((g: any) => g.children === undefined && g.component === false)).toBe(true);
+    expect(doc.scene.groups.every((g: { children?: unknown; component?: unknown }) => g.children === undefined && g.component === false)).toBe(true);
 
     const classes: Record<string, string> = {};
     const uids = new Set<string>();

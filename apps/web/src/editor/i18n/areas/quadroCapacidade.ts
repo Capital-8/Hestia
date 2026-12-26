@@ -2,7 +2,7 @@
 
 export const PT_QUADRO_CAPACIDADE = {
   qcap_titulo: 'Capacidade do quadro',
-  qcap_resumo: 'Capacidade física: {capacidade} posição(ões) DIN · {fileiras} fileira(s) de {posicoes} posição(ões)',
+  qcap_resumo: 'Capacidade física (posições DIN): {capacidade} · fileiras: {fileiras} · posições por fileira: {posicoes}',
   qcap_L: 'Largura L (mm)',
   qcap_A: 'Altura A (mm)',
   qcap_trilhos: 'Número de fileiras (trilhos)',
@@ -20,7 +20,7 @@ type D = Record<keyof typeof PT_QUADRO_CAPACIDADE, string>;
 
 export const EN_QUADRO_CAPACIDADE: D = {
   qcap_titulo: 'Panel capacity',
-  qcap_resumo: 'Physical capacity: {capacidade} DIN position(s) · {fileiras} row(s) of {posicoes} position(s)',
+  qcap_resumo: 'Physical capacity (DIN positions): {capacidade} · rows: {fileiras} · positions per row: {posicoes}',
   qcap_L: 'Width L (mm)',
   qcap_A: 'Height A (mm)',
   qcap_trilhos: 'Number of rows (rails)',
@@ -36,7 +36,7 @@ export const EN_QUADRO_CAPACIDADE: D = {
 
 export const ES_QUADRO_CAPACIDADE: D = {
   qcap_titulo: 'Capacidad del cuadro',
-  qcap_resumo: 'Capacidad física: {capacidade} posición(es) DIN · {fileiras} fila(s) de {posicoes} posición(es)',
+  qcap_resumo: 'Capacidad física (posiciones DIN): {capacidade} · filas: {fileiras} · posiciones por fila: {posicoes}',
   qcap_L: 'Ancho L (mm)',
   qcap_A: 'Alto A (mm)',
   qcap_trilhos: 'Número de filas (rieles)',
@@ -52,7 +52,7 @@ export const ES_QUADRO_CAPACIDADE: D = {
 
 export const DE_QUADRO_CAPACIDADE: D = {
   qcap_titulo: 'Schrankkapazität',
-  qcap_resumo: 'Physische Kapazität: {capacidade} DIN-Position(en) · {fileiras} Reihe(n) mit {posicoes} Position(en)',
+  qcap_resumo: 'Physische Kapazität (DIN-Positionen): {capacidade} · Reihen: {fileiras} · Positionen je Reihe: {posicoes}',
   qcap_L: 'Breite L (mm)',
   qcap_A: 'Höhe A (mm)',
   qcap_trilhos: 'Anzahl Reihen (Schienen)',
@@ -68,7 +68,7 @@ export const DE_QUADRO_CAPACIDADE: D = {
 
 export const FR_QUADRO_CAPACIDADE: D = {
   qcap_titulo: 'Capacité du tableau',
-  qcap_resumo: 'Capacité physique : {capacidade} position(s) DIN · {fileiras} rangée(s) de {posicoes} position(s)',
+  qcap_resumo: 'Capacité physique (positions DIN) : {capacidade} · rangées : {fileiras} · positions par rangée : {posicoes}',
   qcap_L: 'Largeur L (mm)',
   qcap_A: 'Hauteur A (mm)',
   qcap_trilhos: 'Nombre de rangées (rails)',
@@ -84,7 +84,7 @@ export const FR_QUADRO_CAPACIDADE: D = {
 
 export const IT_QUADRO_CAPACIDADE: D = {
   qcap_titulo: 'Capacità del quadro',
-  qcap_resumo: 'Capacità fisica: {capacidade} posizione(i) DIN · {fileiras} fila/e di {posicoes} posizione(i)',
+  qcap_resumo: 'Capacità fisica (posizioni DIN): {capacidade} · file: {fileiras} · posizioni per fila: {posicoes}',
   qcap_L: 'Larghezza L (mm)',
   qcap_A: 'Altezza A (mm)',
   qcap_trilhos: 'Numero di file (guide)',
@@ -100,7 +100,7 @@ export const IT_QUADRO_CAPACIDADE: D = {
 
 export const PL_QUADRO_CAPACIDADE: D = {
   qcap_titulo: 'Pojemność rozdzielnicy',
-  qcap_resumo: 'Pojemność fizyczna: {capacidade} pozycja(e) DIN · {fileiras} rząd(y) po {posicoes} pozycja(e)',
+  qcap_resumo: 'Pojemność fizyczna (pozycje DIN): {capacidade} · rzędy: {fileiras} · pozycje w rzędzie: {posicoes}',
   qcap_L: 'Szerokość L (mm)',
   qcap_A: 'Wysokość A (mm)',
   qcap_trilhos: 'Liczba rzędów (szyn)',

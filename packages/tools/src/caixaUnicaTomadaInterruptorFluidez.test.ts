@@ -11,7 +11,7 @@ import {
   type Project,
   type Wall,
 } from '@hestia/model';
-import { resolverComponente } from '@hestia/engine';
+import { caixaLocalDoComponente, resolverComponente } from '@hestia/engine';
 import { clipboardFrom } from './clipboard.ts';
 import { pasteAlignedToLevelsCommand } from './pasteLevels/command.ts';
 import { setPasteClip } from './pasteTool.ts';
@@ -24,14 +24,14 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * tempo folgado.
  */
 
-const espiao = vi.hoisted(() => ({ corposDoNivel: 0, pegadas: 0, caixasLocais: 0, caixas: 0, resolucoes: 0, resolvidos: [] as string[] }));
+const espiao = vi.hoisted(() => ({ corposDoNivel: 0, pegadas: 0, caixasLocais: 0, caixas: 0, resolucoes: 0, resolvidos: [] as string[], comCaixaLocal: [] as string[] }));
 vi.mock('@hestia/engine', async (orig) => {
   const m = await orig<typeof import('@hestia/engine')>();
   return {
     ...m,
     corposDoNivel: (...a: Parameters<typeof m.corposDoNivel>) => { espiao.corposDoNivel++; return m.corposDoNivel(...a); },
     pegadaDoComponente: (...a: Parameters<typeof m.pegadaDoComponente>) => { espiao.pegadas++; return m.pegadaDoComponente(...a); },
-    caixaLocalDoComponente: (...a: Parameters<typeof m.caixaLocalDoComponente>) => { espiao.caixasLocais++; return m.caixaLocalDoComponente(...a); },
+    caixaLocalDoComponente: (...a: Parameters<typeof m.caixaLocalDoComponente>) => { espiao.caixasLocais++; espiao.comCaixaLocal.push(a[1].id); return m.caixaLocalDoComponente(...a); },
     caixaDoComponente: (...a: Parameters<typeof m.caixaDoComponente>) => { espiao.caixas++; return m.caixaDoComponente(...a); },
     resolverComponente: (...a: Parameters<typeof m.resolverComponente>) => {
       espiao.resolucoes++;
@@ -56,6 +56,7 @@ function zera(): void {
   espiao.caixas = 0;
   espiao.resolucoes = 0;
   espiao.resolvidos = [];
+  espiao.comCaixaLocal = [];
 }
 
 const comp = (p: Project, id: string): Component => {
@@ -136,6 +137,7 @@ describe('fluidez da caixa única (tomada dupla e interruptor + tomada) em cena 
 
     ctx.env.setSelection(['c0']);
     const ids = Array.from({ length: 300 }, (_, i) => `c${i}`);
+    const caixaDeC0 = caixaLocalDoComponente(ctx.store.project, comp(ctx.store.project, 'c0'));
     const outrosAntes = ids.slice(1).map((id) => structuredClone(comp(ctx.store.project, id)));
     const referencias = new Map(ids.map((id) => [id, resolverComponente(ctx.store.project, comp(ctx.store.project, id))]));
     zera();
@@ -155,6 +157,13 @@ describe('fluidez da caixa única (tomada dupla e interruptor + tomada) em cena 
     for (const id of ids.slice(1)) expect(resolverComponente(ctx.store.project, comp(ctx.store.project, id))).toBe(referencias.get(id));
     expect(msMove).toBeLessThan(5000);
 
+    // O c0 movido ainda não passou de novo pelo ponteiro: a caixa em planta dele é acertada uma vez, só a dele, sem
+    // refazer a caixa local (a engine guarda por resolução, que não muda com a posição).
+    zera();
+    select.move(P(3, 1));
+    expect(espiao.comCaixaLocal).toEqual(['c0']);
+    expect(caixaLocalDoComponente(ctx.store.project, comp(ctx.store.project, 'c0'))).toStrictEqual(caixaDeC0);
+
     zera();
     novo(ctx, 'cNovo', 'fam_interruptor_tomada', 'dn20', 50, 50);
     const caixasNaInsercao = espiao.caixasLocais;
@@ -162,6 +171,7 @@ describe('fluidez da caixa única (tomada dupla e interruptor + tomada) em cena 
     select.move(P(3, 1));
     expect(espiao.caixasLocais - caixasNaInsercao).toBeLessThanOrEqual(1);
     expect(espiao.pegadas).toBeLessThanOrEqual(1);
+    expect(espiao.comCaixaLocal.filter((id) => id !== 'cNovo')).toEqual([]);
     expect(comp(ctx.store.project, 'cNovo')).toMatchObject({ x: 50, y: 50 });
     ctx.store.undo();
     expect(ctx.store.project.elements.cNovo).toBeUndefined();

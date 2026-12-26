@@ -35,7 +35,7 @@ export const ESPACAMENTO_TRILHOS_MM = 120;
 export interface DimensoesModuloQuadro {
   /** Largura total = polos × 18 mm. */
   larguraMm: number;
-  /** Altura instalada: 83 mm (1P/2P/3P), 90 mm (DR/DPS) ou 100 mm (geral). */
+  /** Altura instalada: 83 mm (disjuntores, inclusive o geral) ou 90 mm (DR/DPS). */
   alturaMm: number;
   /** Profundidade instalada: 70 mm. */
   profundidadeMm: number;
@@ -45,8 +45,7 @@ export interface DimensoesModuloQuadro {
 export function dimensoesModuloQuadro(tipo: TipoModuloQuadro, polos: number, opcoes: OpcoesDimensaoPotencia = {}): DimensoesModuloQuadro {
   const potencia = dimensoesModuloPotencia(tipo, polos, opcoes);
   if (potencia) return potencia;
-  const alturaMm = tipo === 'GERAL' ? 100
-    : tipo === 'DR2P' || tipo === 'DR4P' || tipo === 'DPS' || tipo === 'SECCIONADOR' || tipo === 'CONTATOR' ? 90
+  const alturaMm = tipo === 'DR2P' || tipo === 'DR4P' || tipo === 'DPS' || tipo === 'SECCIONADOR' || tipo === 'CONTATOR' ? 90
       : ALTURA_MODULO_PADRAO_MM;
   return { larguraMm: polos * LARGURA_MODULO_DIN_MM, alturaMm, profundidadeMm: PROFUNDIDADE_MODULO_MM };
 }

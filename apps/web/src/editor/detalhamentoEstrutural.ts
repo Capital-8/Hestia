@@ -18,6 +18,8 @@ import {
   type Id,
   type Project,
   type ProjectStore,
+  ehEscadaDeRampa,
+  projetoComRampas,
 } from '@hestia/model';
 import {
   ajustesDePenas,
@@ -42,7 +44,7 @@ import {
 } from '@hestia/render';
 
 /** Categoria estrutural detalhável no navegador e na aba de desenho. */
-export type TipoDetalhamento = 'viga' | 'pilar' | 'sapata' | 'bloco' | 'estaca' | 'laje' | 'escada';
+export type TipoDetalhamento = 'viga' | 'pilar' | 'sapata' | 'bloco' | 'estaca' | 'laje' | 'escada' | 'rampa';
 
 export interface ItemDetalhamento {
   id: Id;
@@ -133,12 +135,14 @@ export function tipoDetalhavelDoElemento(project: Project, elemento: ElementoEst
     const estrutural = tipo.estrutural === true || tipo.layers.some((l) => l.function === 'structure');
     return estrutural ? 'laje' : null;
   }
-  if (isStair(elemento)) return 'escada';
+  if (isStair(elemento)) return ehEscadaDeRampa(elemento) ? 'rampa' : 'escada';
   return null;
 }
 
 /** Elementos estruturais detalháveis do projeto na ordem natural (`order`, depois id), sem gerar nenhum desenho. */
 export function listarDetalhamentos(project: Project): ItemDetalhamento[] {
+  // As rampas retas entram como escadas sem degraus.
+  project = projetoComRampas(project);
   const out: ItemDetalhamento[] = [];
   for (const e of Object.values(project.elements)) {
     if (!e || !ehElementoDetalhavel(e)) continue;
@@ -155,13 +159,13 @@ function depsDoElemento(project: Project, elemento: ElementoEstrutural | Stair):
   const tipo = tipoDetalhavelDoElemento(project, elemento);
   if (tipo === 'viga' && isBeam(elemento)) {
     // Os apoios intermediários (pilares e vigas de apoio) mudam o desenho: mover/remover um deles deixa o detalhe desatualizado.
-    const apoios = apoiosIntermediariosDaViga(project, elemento).map((a) => `${a.id}@${a.s.toFixed(3)}`).join('|');
+    const apoios = apoiosIntermediariosDaViga(project, elemento).map((a) => `${a.id}@${a.s.toFixed(3)}`).join('|'); // units-ok: assinatura de cache dos apoios, nunca exibida
     return [findBeamType(project, elemento.typeId), project.levels, project.columnTypes, apoios];
   }
   if (tipo === 'pilar' && isColumn(elemento)) return [findColumnType(project, elemento.typeId), project.levels];
   if (tipo === 'estaca' && isPile(elemento)) return [findPileType(project, elemento.typeId), project.levels];
   if (tipo === 'laje' && isSlab(elemento)) return [project.slabTypes[elemento.typeId], project.levels, grausDirecaoLaje(project, elemento)];
-  if (tipo === 'escada' && isStair(elemento)) return [project.stairTypes[elemento.typeId], project.levels, elemento.components];
+  if ((tipo === 'escada' || tipo === 'rampa') && isStair(elemento)) return [project.stairTypes[elemento.typeId], project.levels, elemento.components];
   if (tipo === 'bloco' && isFooting(elemento)) {
     const ft = findFootingType(project, elemento.typeId);
     const pilares = (ft.piles ?? []).map((p) => project.pileTypes?.[p.pileTypeId]);
@@ -190,6 +194,7 @@ const JA_GERADOS = new WeakMap<object, Set<Id>>();
  * continuam os do último desenho; qualquer edição no elemento cria um objeto novo e o item fica desatualizado.
  */
 export function estadoDetalhe(project: Project, elementoId: Id): EstadoDetalhe {
+  project = projetoComRampas(project);
   const e = project.elements[elementoId];
   if (!e || !ehElementoDetalhavel(e)) return 'desatualizado';
   const reg = GERADOS.get(e);
@@ -245,6 +250,7 @@ function gerarDoElemento(project: Project, elemento: ElementoEstrutural | Stair,
     case 'laje':
       return detalharLaje(project, elemento.id, opcoes);
     case 'escada':
+    case 'rampa':
       return detalharEscada(project, elemento.id, opcoes);
   }
 }
@@ -254,7 +260,7 @@ function gerarDoElemento(project: Project, elemento: ElementoEstrutural | Stair,
  * "Atualizar"; o navegador e o pan/zoom nunca passam por aqui. Registra o resultado para o indicador de estado.
  */
 export function gerarDetalhe(store: ProjectStore, elementoId: Id, opcoes: OpcoesDetalhe = {}, forcar = false): DetalheElemento | null {
-  const project = store.project;
+  const project = projetoComRampas(store.project);
   const e = project.elements[elementoId];
   if (!e || !ehElementoDetalhavel(e)) return null;
   const tipo = tipoDetalhavelDoElemento(project, e);
@@ -301,10 +307,12 @@ export function gerarDetalhe(store: ProjectStore, elementoId: Id, opcoes: Opcoes
 }
 
 /** Texto legível de um código de aviso do gerador. */
-export function avisoDetalhamento(codigo: string, traduzir: (chave: 'det031_aviso_sem_armadura' | 'det031_aviso_sem_arranque' | 'det031_aviso_nao_suportado' | 'det031_aviso_negativa_sem_apoio' | 'det031_aviso_negativa_apoio_movido' | 'det031_aviso_escada_leque') => string): string {
+export function avisoDetalhamento(codigo: string, traduzir: (chave: 'det031_aviso_sem_armadura' | 'det031_aviso_sem_arranque' | 'det031_aviso_nao_suportado' | 'det031_aviso_negativa_sem_apoio' | 'det031_aviso_negativa_apoio_movido' | 'det031_aviso_escada_leque' | 'det031_aviso_rampa_nao_reta' | 'det031_aviso_escada_negativa_repetida') => string): string {
   if (codigo === 'sem-armadura') return traduzir('det031_aviso_sem_armadura');
   if (codigo === 'sem-arranque') return traduzir('det031_aviso_sem_arranque');
+  if (codigo === 'negativa-escada-repetida') return traduzir('det031_aviso_escada_negativa_repetida');
   if (codigo === 'escada-leque-caracol') return traduzir('det031_aviso_escada_leque');
+  if (codigo === 'rampa-nao-reta') return traduzir('det031_aviso_rampa_nao_reta');
   if (codigo === 'negativa-sem-apoio') return traduzir('det031_aviso_negativa_sem_apoio');
   if (codigo === 'negativa-apoio-movido') return traduzir('det031_aviso_negativa_apoio_movido');
   if (codigo.startsWith('nao-e-')) return traduzir('det031_aviso_nao_suportado');

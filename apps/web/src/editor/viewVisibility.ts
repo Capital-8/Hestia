@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- visibilidade, tons, apresentação, bloqueio de edição, Hide/Reveal e temporários no mesmo dono. */
-import { efeitosDoFiltro, filtroDaVista, membrosDoSistema } from '@hestia/engine';
+import { efeitosDoFiltro, filtroDaVista, membrosDoSistema, type ContextoDoFiltro } from '@hestia/engine';
 import { apresentacaoDaCategoria, categoriaDoElemento, categoriasPorDisciplina, DEFAULT_DISCIPLINE, disciplineOfElement, ehCategoriaDeArquitetura, familiaComSimboloDePlanta, familiaDaBiblioteca, isComponent, planHiddenOf, planOf, podeEditar, tomDaCategoria, type Apresentacao, type Discipline, type GraphicsCategory, type Id, type PlanView, type Project, type Tone, type ViewGraphics, type ViewHiddenTarget, type ViewHidden } from '@hestia/model';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
@@ -314,6 +314,12 @@ export function visibilityOf(p: Project, st: EstadoDaVista): ViewVisibilitySets 
   return resultado;
 }
 
+/** Contexto do filtro da vista ativa: a planta de disciplina preventivo aplica a regra do equipamento com chamada. */
+function contextoDoFiltroDaVista(p: Project, st: EstadoDaVista): ContextoDoFiltro | undefined {
+  if (st.view !== 'plan' || st.planKind === 'area' || st.planKind === 'roof') return undefined;
+  return disciplinaDaVistaAtiva(p, st) === 'preventivo' ? { plantaPreventivo: true } : undefined;
+}
+
 /** Filtro de sistemas da vista ativa (ficha M60): planta padrão ou de disciplina, corte/elevação, 3D padrão ou salvo. Planta de área não tem. */
 function filtroDeSistemasDaVista(p: Project, st: EstadoDaVista): ReturnType<typeof filtroDaVista> {
   if (st.view === 'plan') return st.planKind === 'area' ? undefined : filtroDaVista(p, { tipo: 'planta', nivelId: st.levelId, plantaId: planViewIdDe(st) ?? null });
@@ -375,7 +381,7 @@ function calcularVisibilidade(p: Project, st: EstadoDaVista): ViewVisibilitySets
   }
   // Filtro de sistemas (ficha M60): o que o filtro da vista oculta some como qualquer outro oculto (não seleciona, não dá snap); o meio-tom
   // entra no conjunto de meio-tom da planta. Sem filtro, nada muda.
-  const porSistema = efeitosDoFiltro(p, filtroDeSistemasDaVista(p, st));
+  const porSistema = efeitosDoFiltro(p, filtroDeSistemasDaVista(p, st), contextoDoFiltroDaVista(p, st));
   if (porSistema.ocultos.size > 0) {
     const jaOculto = new Set(baseHidden);
     for (const id of porSistema.ocultos) if (!jaOculto.has(id)) baseHidden.push(id);

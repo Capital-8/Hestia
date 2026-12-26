@@ -369,3 +369,30 @@ export function aplicarSelecaoNasVisuais(
     for (const marcador of visual.marcadores) marcador.visible = marcadoresVisiveis(opcoes.detalhe, ativa);
   });
 }
+
+/**
+ * Câmera na direção pedida, na menor distância em que a caixa das peças cabe inteira (com 6 % de folga). Diferente do
+ * enquadramento pela esfera, não desperdiça tela numa peça alta ou estreita.
+ */
+export function posicionarVistaAjustada(camera: THREE.PerspectiveCamera, caixa: THREE.Box3, nome: keyof typeof DIRECOES_DE_VISTA): THREE.Vector3 | null {
+  if (caixa.isEmpty()) return null;
+  const centro = caixa.getCenter(new THREE.Vector3());
+  const direcao = DIRECOES_DE_VISTA[nome].clone().normalize();
+  camera.up.set(0, nome === 'planta' ? 1 : 0, nome === 'planta' ? 0 : 1);
+  camera.position.copy(centro).add(direcao);
+  camera.lookAt(centro);
+  camera.updateMatrixWorld();
+  const direita = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const cima = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const tanV = Math.tan((camera.fov * Math.PI) / 360);
+  const tanH = tanV * Math.max(camera.aspect, 1e-6);
+  let distancia = 0;
+  for (let i = 0; i < 8; i += 1) {
+    const canto = new THREE.Vector3(i & 1 ? caixa.max.x : caixa.min.x, i & 2 ? caixa.max.y : caixa.min.y, i & 4 ? caixa.max.z : caixa.min.z).sub(centro);
+    distancia = Math.max(distancia, canto.dot(direcao) + 1.06 * Math.max(Math.abs(canto.dot(direita)) / tanH, Math.abs(canto.dot(cima)) / tanV));
+  }
+  camera.position.copy(centro).addScaledVector(direcao, distancia);
+  camera.lookAt(centro);
+  camera.updateMatrixWorld();
+  return centro;
+}

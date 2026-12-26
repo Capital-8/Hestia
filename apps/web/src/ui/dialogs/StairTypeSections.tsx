@@ -298,40 +298,6 @@ export function StairTypeSections({ draft, set, onStyle, materials, issues, canG
             onCommit={(v) => set({ extensaoApoioM: v })}
           />
         </FamilyRow>
-        {(() => {
-          const ap = draft.armaduraApoioSuperior;
-          const mudar = (patch: Partial<NonNullable<typeof ap>>): void => {
-            if (!ap) return;
-            set({ armaduraApoioSuperior: { ...ap, ...patch } });
-          };
-          return (
-            <>
-              <FamilyCheck
-                id="stt-armaduraApoio"
-                checked={ap !== undefined}
-                onChange={(v) => set({ armaduraApoioSuperior: v ? { bitolaMm: 8, espacamentoCm: 20, comprimentoM: 1 } : undefined })}
-              >
-                {t.stt_armadura_apoio}
-              </FamilyCheck>
-              {ap ? (
-                <>
-                  <FamilyPair>
-                    <FamilyRow label={t.stt_f_armaduraApoioBitola} htmlFor="stt-armaduraApoioBitola">
-                      <NumField id="stt-armaduraApoioBitola" value={ap.bitolaMm} unit="mm" decimals={1} min={3} max={40} onCommit={(v) => mudar({ bitolaMm: v })} />
-                    </FamilyRow>
-                    <FamilyRow label={t.stt_f_armaduraApoioEspacamento} htmlFor="stt-armaduraApoioEspacamento">
-                      <NumField id="stt-armaduraApoioEspacamento" value={ap.espacamentoCm} unit="cm" decimals={1} min={5} max={100} onCommit={(v) => mudar({ espacamentoCm: v })} />
-                    </FamilyRow>
-                  </FamilyPair>
-                  <FamilyRow label={t.stt_f_armaduraApoioComprimento} htmlFor="stt-armaduraApoioComprimento">
-                    <NumField id="stt-armaduraApoioComprimento" value={ap.comprimentoM} quantity="smallLength" min={0.1} max={10} onCommit={(v) => mudar({ comprimentoM: v })} />
-                  </FamilyRow>
-                  <FamilyHint>{t.stt_armadura_apoio_hint}</FamilyHint>
-                </>
-              ) : null}
-            </>
-          );
-        })()}
         {isStairFieldVisible(draft.runStyle, 'postMaterialId') ? (
           <FamilyRow label={t[fieldLabelOverride(draft.runStyle, 'postMaterialId') ?? 'stt_f_postMaterialId']} htmlFor="stt-postMaterialId">
             {materialSelect('stt-postMaterialId', 'postMaterialId')}

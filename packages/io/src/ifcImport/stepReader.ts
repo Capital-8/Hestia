@@ -59,6 +59,14 @@ export class Reader {
     return this.s.slice(start, this.i).toUpperCase();
   }
 
+  /** Lê `#id` se o próximo valor for uma referência; senão não avança além do espaço. */
+  tryRef(): number | null {
+    this.skip();
+    if (this.code() !== 35) return null;
+    this.i++;
+    return this.int();
+  }
+
   /** Avança um caractere se for exatamente `ch`. */
   take(ch: string): boolean {
     this.skip();

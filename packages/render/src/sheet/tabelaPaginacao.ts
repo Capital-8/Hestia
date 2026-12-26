@@ -85,3 +85,100 @@ export function paginarTabelaLinhas(totalLinhas: number, larguraTabelaMm: number
   const alturaMax = Math.max(0, ...blocos.map((b) => b.alturaMm));
   return { paginas, linhasPorBloco, blocosPorPagina, alturaBlocoMaxMm: alturaMax };
 }
+
+/** Quebra a tabela em blocos respeitando grupos: um bloco que começa no meio de um grupo ganha uma linha de continuação. */
+export function paginarTabelaComGrupos(
+  totalLinhas: number,
+  larguraTabelaMm: number,
+  opts: OpcoesPaginacaoTabela & { ehCabecalho: (linha: number) => boolean },
+): PaginacaoTabela {
+  const total = Math.max(0, Math.trunc(Number.isFinite(totalLinhas) ? totalLinhas : 0));
+  const larguraBloco = positivas(larguraTabelaMm, 0);
+  const larguraUtil = positivas(opts.larguraUtilMm, 0);
+  const alturaUtil = positivas(opts.alturaUtilMm, 0);
+  const espaco = Math.max(0, Number.isFinite(opts.espacoBlocoMm) ? (opts.espacoBlocoMm as number) : TABELA_BLOCO_ESPACO_MM);
+  const vazio: PaginacaoTabela = { paginas: [], linhasPorBloco: 0, blocosPorPagina: 0, alturaBlocoMaxMm: 0 };
+  if (!(larguraBloco > 0) || !(larguraUtil > 0) || !(alturaUtil > 0)) return vazio;
+  const blocosPorPagina = Math.floor((larguraUtil + espaco + 1e-9) / (larguraBloco + espaco));
+  if (blocosPorPagina < 1) return vazio;
+  const alturaBlocoMax = paperTableHeightMm(1);
+  if (alturaUtil + 1e-9 < alturaBlocoMax) return vazio;
+  const cap = Math.max(1, Math.floor((alturaUtil - OVERHEAD_MM + 1e-9) / PAPER_TABLE_ROW_MM));
+  const header: boolean[] = [];
+  const cont: number[] = [];
+  let viuCabecalho = false;
+  for (let i = 0; i < total; i++) {
+    const h = opts.ehCabecalho(i);
+    header[i] = h;
+    if (h) viuCabecalho = true;
+    cont[i] = i > 0 && !h && viuCabecalho ? 1 : 0;
+  }
+  const montarPagina = (blocos: BlocoTabelaPaginado[]): PaginaTabelaPaginada => ({
+    blocos,
+    larguraMm: blocos.length * larguraBloco + Math.max(0, blocos.length - 1) * espaco,
+    alturaMm: Math.max(0, ...blocos.map((b) => b.alturaMm)),
+  });
+  if (total === 0) {
+    return {
+      paginas: [montarPagina([{ linhaInicio: 0, linhaFim: 0, larguraMm: larguraBloco, alturaMm: paperTableHeightMm(0) }])],
+      linhasPorBloco: 0,
+      blocosPorPagina,
+      alturaBlocoMaxMm: paperTableHeightMm(0),
+    };
+  }
+  const valida = (i: number, j: number): boolean => {
+    if (j <= i || j > total) return false;
+    if (j - i + (cont[i] ?? 0) > cap) return false;
+    if (j < total && header[j - 1]) return false;
+    return true;
+  };
+  // Menor número de blocos possível (programação dinâmica de trás para frente).
+  const minimo: number[] = new Array(total + 1).fill(Infinity);
+  minimo[total] = 0;
+  for (let i = total - 1; i >= 0; i--) {
+    const maxJ = Math.min(total, i + cap - (cont[i] ?? 0));
+    let melhor = Infinity;
+    for (let j = i + 1; j <= maxJ; j++) {
+      if (!valida(i, j)) continue;
+      if (minimo[j]! + 1 < melhor) melhor = minimo[j]! + 1;
+    }
+    minimo[i] = melhor;
+  }
+  if (!Number.isFinite(minimo[0])) return vazio;
+  const blocos: BlocoTabelaPaginado[] = [];
+  let i = 0;
+  let restantes = minimo[0]!;
+  while (i < total && restantes > 0) {
+    const maxJ = Math.min(total, i + cap - (cont[i] ?? 0));
+    const alvo = (total - i) / restantes;
+    let escolhido = -1;
+    let melhorCusto = Infinity;
+    for (let j = i + 1; j <= maxJ; j++) {
+      if (!valida(i, j) || minimo[j] !== restantes - 1) continue;
+      // Equilibra os blocos; empate prefere começar o próximo bloco numa marca (sem continuação).
+      const custo = Math.abs(j - i - alvo) - (j < total && header[j] ? 0.25 : 0);
+      if (custo < melhorCusto) {
+        melhorCusto = custo;
+        escolhido = j;
+      }
+    }
+    if (escolhido < 0) return vazio;
+    const linhas = escolhido - i + (cont[i] ?? 0);
+    blocos.push({
+      linhaInicio: i,
+      linhaFim: escolhido,
+      larguraMm: larguraBloco,
+      alturaMm: paperTableHeightMm(linhas),
+    });
+    i = escolhido;
+    restantes--;
+  }
+  const paginas: PaginaTabelaPaginada[] = [];
+  for (let b = 0; b < blocos.length; b += blocosPorPagina) paginas.push(montarPagina(blocos.slice(b, b + blocosPorPagina)));
+  return {
+    paginas,
+    linhasPorBloco: Math.max(0, ...blocos.map((b) => b.linhaFim - b.linhaInicio)),
+    blocosPorPagina,
+    alturaBlocoMaxMm: Math.max(0, ...blocos.map((b) => b.alturaMm)),
+  };
+}

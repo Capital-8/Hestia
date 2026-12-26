@@ -1,6 +1,6 @@
 import { openingSymbolPaths, union, type MultiPolygon } from '@hestia/geom';
 import { buildOpeningModel, computeSection, roofDrawingsOf, semFrestas, junctionLevel, resolveCeilings, resolveLevel, idsDeContorno, simboloPlantaDoContorno, levelFrames, openingGeometry, resolveFloors, resolveRoofs, resolveRooms, resolveRampsOnLevel, resolveSlabs, resolveStairsOnLevel, type JunctionLevel, type SectionOrigin, type ViewClass } from '@hestia/engine';
-import { apresentacoesDaDisciplinaNoDesenho, camadaDaSuperficie, openingPlanWorldPaths, ownerOf, padraoSuperficieDaCamada, planStyleOf, planViewVisivel, revisionCloudOps, roofFootprint, roomFullText, roomLabelAt, roomTagLines, silhuetasPlantaNoCorte, spotAnnotationOps, tonsDaDisciplinaNoDesenho, type PlanView, type StrokeOp, type LabelOp, rotulosDosAmbientesNoNivel, type RotuloAmbienteNoNivel } from '@hestia/render';
+import { apresentacoesDaDisciplinaNoDesenho, camadaDaSuperficie, openingPlanWorldPaths, ownerOf, padraoSuperficieDaCamada, planStyleOf, planViewVisivel, revisionCloudOps, roofFootprint, roomFullText, roomLabelAt, roomTagLines, spotAnnotationOps, tonsDaDisciplinaNoDesenho, type PlanView, type StrokeOp, type LabelOp, rotulosDosAmbientesNoNivel, type RotuloAmbienteNoNivel } from '@hestia/render';
 import {
   dxfDocOf,
   dxfComponentEntities,
@@ -47,7 +47,7 @@ import { clustersSemDivisaFina, larguraDaEntidade, lineWeightsOf, paredeNoCorte,
 export { lineWeightsOf, sectionLineWeightsOf } from './dxfPenas.ts';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
 import { cadDxfOf } from './dxfCad.ts';
-import { DXF_COR_VEGETACAO, DXF_LAYER_VEGETACAO, dxfVegetacaoEntidades } from './dxfVegetacao.ts';
+import { DXF_COR_VEGETACAO, DXF_LAYER_VEGETACAO, dxfVegetacaoEntidades, dxfVegetacaoNoCorte, penaDxfDaVegetacao } from './dxfVegetacao.ts';
 import { terrenoCorteDxfHatchesOf, terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
 import { massaDoCorte, massaDxfDaPlanta } from './dxfExportMassa.ts';
 import { rampDxf, stairDxf } from './dxfEscadas.ts';
@@ -335,7 +335,7 @@ export function planDxf(p: Project, levelId: Id, showRoofProjection = true, unit
   // Luminárias (símbolo próprio): a mesma regra de ocultação dos componentes, já que são componentes de família.
   const luminarias = dxfLuminariaEntities(p, levelId, DXF_LAYER_LUMINARIA, ocultos);
   // Vegetação (0.3.0): símbolos por planta com o diâmetro real da copa, na categoria própria.
-  const vegetacao = vg.overrides.vegetacao?.visible !== false ? dxfVegetacaoEntidades(p, levelId, DXF_LAYER_VEGETACAO, ocultos) : [];
+  const vegetacao = vg.overrides.vegetacao?.visible !== false ? dxfVegetacaoEntidades(p, levelId, DXF_LAYER_VEGETACAO, ocultos, penaDxfDaVegetacao(p, vg.overrides.vegetacao, vg.scale)) : [];
   // Placas de sinalização: camadas próprias (face/código, textos e chamada) com o mesmo desenho da planta.
   const placas = dxfPlacaEntities(p, levelId, { escala: vg.scale, hidden: ocultos, lang, modo: vg.modoPlaca ?? 'deitada' });
   // Itens do preventivo: chamada numerada (legenda única) e anotação de emergência em camadas próprias.
@@ -509,10 +509,9 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
   const terrainHatches = terrenoCorteDxfHatchesOf(p, section, vg.scale, shown('site'), hidden);
   // Vegetação no corte/elevação: a mesma silhueta da tela (altura e copa reais), na categoria própria; fica fora da
   // união que desenha o contorno externo do edifício.
-  const vegetacaoCorte: DxfSectionItem[] = shown('vegetacao')
-    ? silhuetasPlantaNoCorte(p, section, hidden).flatMap((v) => (v.aneis.length > 0 ? [{ category: 'vegetacao' as const, polygons: v.aneis.map((ring) => [ring]) }] : []))
-    : [];
-  const beyondComVegetacao = [...beyond, ...vegetacaoCorte];
+  const veg = dxfVegetacaoNoCorte(p, section, shown('vegetacao'), hidden, cut, vg.scale, penaDxfDaVegetacao(p, vg.overrides.vegetacao, vg.scale));
+  lines.push(...veg.linhas);
+  const beyondComVegetacao = [...beyond, ...veg.itens];
   const geo: DxfSectionGeometry = { cut, beyond: beyondComVegetacao, ...(lines.length > 0 ? { lines } : {}), openings, ...(allShown ? { silhouette: semFrestas(union(...section.cut.map((r) => r.polygons), ...beyond.map((b) => b.polygons))) } : {}), ...(notes === undefined ? {} : { notes }), ...(terrain === undefined ? {} : { terrain }), ...(terrainHatches === undefined ? {} : { terrainHatches }) };
   const lineWeights = sectionLineWeightsOf(p, geo);
   const layerStyles = Object.fromEntries(dxfSectionLayersOf(geo).map((layer): [string, DxfLayerStyle] => [layer, p.dxfLayers?.[layer] ?? dxfSectionLayerStyleOf(layer, lineWeights[layer] ?? DXF_LINE_WEIGHT_DEFAULT)]));

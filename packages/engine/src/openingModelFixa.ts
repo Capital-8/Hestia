@@ -4,7 +4,7 @@ import type { LeafOpening, OpeningModel, OpeningPart } from './openingModelTypes
 import { formaDaEsquadria } from './openingShapeEsquadria.ts';
 
 /*
- * Esquadria cuja OPERAÇÃO não é construtiva na forma do vão (matriz `shapeCompat`, docs/estudo-esquadrias/39): o motor monta a
+ * Esquadria cuja OPERAÇÃO não é construtiva na forma do vão (matriz `shapeCompat`): o motor monta a
  * esquadria FIXA dentro do contorno (aro e vidro) em vez de uma folha que corre ou gira pelo arco. Nada é apagado nem reescrito:
  * o tipo gravado continua com a operação, o vão (furo, alizar, verga, peitoril, bandeira, grade, material) é o mesmo e só a
  * folha que se move deixa de existir:

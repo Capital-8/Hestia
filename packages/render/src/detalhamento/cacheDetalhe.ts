@@ -25,5 +25,5 @@ export function comCache<T>(elemento: object, chave: string, deps: readonly unkn
   return resultado;
 }
 
-export const chaveOpcoes = (o: { lang?: string; perfil?: string; escalaElevacao?: number; escalaCorte?: number; escalaForma?: number; escalaGanchos?: number; escalaPlanta?: number; marcasIguais?: string[]; perdaPct?: number; coresTraco?: Readonly<Partial<Record<string, string>>> }, p: { lang?: string }): string =>
-  `${o.lang ?? p.lang ?? 'pt'}|${o.perfil ?? 'mono'}|${o.escalaElevacao ?? 0}|${o.escalaCorte ?? 0}|${o.escalaForma ?? 0}|${o.escalaGanchos ?? 0}|${o.escalaPlanta ?? 0}|${(o.marcasIguais ?? []).join('=')}|${o.perdaPct ?? 0}|${o.coresTraco?.barra ?? ''}|${o.coresTraco?.['barra-negativa'] ?? ''}`;
+export const chaveOpcoes = (o: { lang?: string; perfil?: string; escalaElevacao?: number; escalaCorte?: number; escalaForma?: number; escalaGanchos?: number; escalaPlanta?: number; marcasIguais?: string[]; perdaPct?: number; cortesDeLaje?: boolean; coresTraco?: Readonly<Partial<Record<string, string>>> }, p: { lang?: string }): string =>
+  `${o.lang ?? p.lang ?? 'pt'}|${o.perfil ?? 'mono'}|${o.escalaElevacao ?? 0}|${o.escalaCorte ?? 0}|${o.escalaForma ?? 0}|${o.escalaGanchos ?? 0}|${o.escalaPlanta ?? 0}|${(o.marcasIguais ?? []).join('=')}|${o.perdaPct ?? 0}|${o.coresTraco?.barra ?? ''}|${o.coresTraco?.['barra-negativa'] ?? ''}|${o.cortesDeLaje ?? ''}`;

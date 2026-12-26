@@ -5,15 +5,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ResolvedLevel } from '@hestia/engine';
 import type { Id, Project, SheetViewport } from '@hestia/model';
 import {
-  acrescentarRedes,
   assinaturaCenaVista3d,
   emPranchaDeInstalacoes,
   estimarBytesViewportParts,
   guardarPartesVista3dCache,
-  segmentosParaParts,
+  projetoDaVista3d,
   type ViewportParts,
 } from '@hestia/render';
 import { configDoDespacho } from '../../editor/preferenciasKernel.ts';
+import { partesDoItemVista3d } from './vista3dItem.ts';
 import { chaveViewport3d, type MensagemVista3d, type RespostaVista3d } from './vista3dTipos.ts';
 
 let workerCompartilhado: Worker | null = null;
@@ -221,11 +221,11 @@ export function useVista3dAsync(
       if (resp.erro === null) {
         for (const it of resp.itens) {
           const vp = faltando.find((v) => v.id === it.viewportId);
-          const partes = segmentosParaParts(it.segs);
-          const finais = vp ? acrescentarRedes(partes, it.redes, vp) : partes;
-          const k = `${it.sig3d}|${it.chave}`;
-          guardarNoCache(k, finais);
-          guardarPartesVista3dCache(k, finais);
+          if (!vp) continue;
+          const finais = partesDoItemVista3d(it, vp);
+          guardarNoCache(`${it.sig3d}|${it.chave}`, finais);
+          // O cache do caminho síncrono (PDF/DXF) é chaveado pelo projeto já recortado para a vista.
+          guardarPartesVista3dCache(`${assinaturaCenaVista3d(projetoDaVista3d(p, vp), emPranchaDeInstalacoes(p, vp.id))}|${it.chave}`, finais);
         }
         if (ativoRef.current) setRevisao((r) => r + 1);
       }

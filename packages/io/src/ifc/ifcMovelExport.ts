@@ -10,7 +10,7 @@ import type { IfcMovelGeo, IfcMovelMaterialGeo, IfcMovelParteGeo } from './ifcTy
 /*
  * Móvel exportado do editor de móveis no IFC4: um `IFCFURNITURE` pai com o nome do móvel e as peças como partes
  * (`IFCRELAGGREGATES`), cada parte com a sua malha (`IFCTRIANGULATEDFACESET`, uma face set por material quando há
- * material por face) e o seu material da biblioteca (`IFCMATERIAL` + `IFCSTYLEDITEM` + `IFCRELASSOCIATESMATERIAL`).
+ * material por face) e o seu material da biblioteca (`IFCMATERIAL` + `IFCSTYLEDITEM` por face + `IFCRELASSOCIATESMATERIAL`).
  * Reaproveita o escritor STEP e os auxiliares do exportador do projeto; o `Hestia_Movel` do pai leva nome e contagem.
  */
 
@@ -43,10 +43,7 @@ function escreverMaterial(c: IfcCtx, m: IfcMovelMaterialGeo, cache: Map<string, 
   const nome = m.nome || m.id;
   const entidade = w.add('IFCMATERIAL', [stepString(nome), OMIT, OMIT]);
   const estilo = addSurfaceStyle(c, materialParaModelo(m));
-  // Caminho canônico da aparência do material no IFC4 (o mesmo de `ifcStyles.addMaterialStyle`).
-  const item = w.add('IFCSTYLEDITEM', [OMIT, list([ref(estilo)]), OMIT]);
-  const rep = w.add('IFCSTYLEDREPRESENTATION', [ref(c.ctx), stepString('Style'), stepString('Style'), list([ref(item)])]);
-  w.add('IFCMATERIALDEFINITIONREPRESENTATION', [stepString(nome), OMIT, list([ref(rep)]), ref(entidade)]);
+  (c.estiloDoMaterial ??= new Map()).set(entidade, estilo);
   const registro: MaterialEscrito = { entidade, estilo, nome };
   cache.set(chave, registro);
   return registro;

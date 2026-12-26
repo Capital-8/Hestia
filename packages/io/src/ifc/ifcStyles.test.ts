@@ -128,25 +128,25 @@ function danglingRefs(text: string): number[] {
   return [...semTextos.matchAll(/#(\d+)/g)].map((m) => Number(m[1])).filter((id) => !defined.has(id));
 }
 
-/** Estilo de superfície do material de nome `name`: cor RGB, atributos do rendering e do `IFCSURFACESTYLE`. */
+/** Estilo de superfície do material de nome `name` (o que os itens de geometria usam): cor, rendering e atributos. */
 function styleOfMaterial(text: string, name: string): { colour: string[]; rendering: string[]; style: string[] } | null {
   const byId = entitiesById(text);
-  const material = entityLines(text, 'IFCMATERIAL').find((l) => attrsOf(l)[0] === stepString(name));
-  const materialId = material ? Number(/^#(\d+)/.exec(material)![1]) : null;
-  const definition = materialId === null ? undefined : entityLines(text, 'IFCMATERIALDEFINITIONREPRESENTATION').find((l) => attrsOf(l)[3] === `#${materialId}`);
-  let style: string | undefined;
-  if (definition) {
-    const representation = byId.get(refsIn(attrsOf(definition)[2]!)[0]!);
-    const item = byId.get(refsIn(attrsOf(representation!)[3]!)[0]!);
-    style = byId.get(refsIn(attrsOf(item!)[1]!)[0]!);
-  } else {
-    // Material só de peça (vidro, aço, concreto de esquadria): sem IFCMATERIAL, só o IFCSURFACESTYLE das peças.
-    style = entityLines(text, 'IFCSURFACESTYLE').find((l) => attrsOf(l)[0] === stepString(name));
-  }
+  const style = entityLines(text, 'IFCSURFACESTYLE').find((l) => attrsOf(l)[0] === stepString(name));
   if (!style) return null;
-  const rendering = byId.get(refsIn(attrsOf(style!)[2]!)[0]!);
+  const rendering = byId.get(refsIn(attrsOf(style)[2]!)[0]!);
   const colour = byId.get(refsIn(attrsOf(rendering!)[0]!)[0]!);
-  return { colour: attrsOf(colour!), rendering: attrsOf(rendering!), style: attrsOf(style!) };
+  return { colour: attrsOf(colour!), rendering: attrsOf(rendering!), style: attrsOf(style) };
+}
+
+/** Cor `#rrggbb` gravada no próprio `IFCMATERIAL` de nome `name` (`IfcMaterialProperties`), ou `null`. */
+function colorOfMaterial(text: string, name: string): string | null {
+  const byId = entitiesById(text);
+  const material = entityLines(text, 'IFCMATERIAL').find((l) => attrsOf(l)[0] === stepString(name));
+  const materialId = material ? /^#(\d+)/.exec(material)![1] : null;
+  const props = entityLines(text, 'IFCMATERIALPROPERTIES').find((l) => attrsOf(l)[3] === `#${materialId}`);
+  if (!props) return null;
+  const cor = refsIn(attrsOf(props)[2]!).map((id) => attrsOf(byId.get(id)!)).find((a) => a[0] === "'Color'");
+  return /IFCLABEL\('(#[0-9a-fA-F]{6})'\)/.exec(cor![2]!)![1]!;
 }
 
 /** Esquadria detalhada: batente, vidro e peças de concreto e de aço (os materiais só de peça não têm IFCMATERIAL). */
@@ -166,23 +166,17 @@ describe('addStyles: estilos de superfície dos materiais', () => {
   const geo = withParts(p, geometryFromModel(p));
   const text = exportIfc(p, geo, { timestamp: TS });
 
-  it('emite IFCSURFACESTYLE e IFCSTYLEDITEM por material, mais um IFCSTYLEDITEM por corpo de esquadria', () => {
+  it('cada material tem a sua cor e cada item de geometria o seu IFCSTYLEDITEM, sem estilo órfão', () => {
     expect(count(text, 'IFCSURFACESTYLE')).toBeGreaterThan(0);
-    // Todo IFCMATERIAL escrito tem o caminho completo; materiais só de peça têm só o IFCSURFACESTYLE (sem IFCMATERIAL órfão).
-    const definitions = count(text, 'IFCMATERIALDEFINITIONREPRESENTATION');
-    expect(definitions).toBe(count(text, 'IFCMATERIAL'));
-    expect(count(text, 'IFCSTYLEDREPRESENTATION')).toBe(definitions);
-    expect(count(text, 'IFCSURFACESTYLE')).toBeGreaterThanOrEqual(definitions);
+    expect(count(text, 'IFCMATERIALPROPERTIES')).toBe(count(text, 'IFCMATERIAL'));
     expect(count(text, 'IFCSURFACESTYLERENDERING')).toBe(count(text, 'IFCSURFACESTYLE'));
     expect(count(text, 'IFCCOLOURRGB')).toBe(count(text, 'IFCSURFACESTYLE') * 2);
-    // Um IFCSTYLEDITEM com Item=$ por material (definição do material) e um com Item=#n por corpo de esquadria.
-    const itemStyles = entityLines(text, 'IFCSTYLEDITEM').filter((l) => attrsOf(l)[0] !== '$');
-    expect(itemStyles).toHaveLength(geo.openings.length * 4);
-    expect(count(text, 'IFCSTYLEDITEM')).toBe(definitions + itemStyles.length);
-    for (const line of itemStyles) {
-      const item = entitiesById(text).get(refsIn(attrsOf(line)[0]!)[0]!);
-      expect(item, line).toMatch(/^IFCEXTRUDEDAREASOLID\(/);
-    }
+    const byId = entitiesById(text);
+    const items = entityLines(text, 'IFCSTYLEDITEM').map((l) => ({ item: refsIn(attrsOf(l)[0]!)[0]!, style: refsIn(attrsOf(l)[1]!)[0]! }));
+    // Um estilo por item, todo estilo usado, e as 4 peças de cada esquadria entre os sólidos extrudados estilizados.
+    expect(new Set(items.map((i) => i.item)).size).toBe(items.length);
+    expect(new Set(items.map((i) => i.style)).size).toBe(count(text, 'IFCSURFACESTYLE'));
+    expect(items.filter((i) => byId.get(i.item)!.startsWith('IFCEXTRUDEDAREASOLID(')).length).toBeGreaterThanOrEqual(geo.openings.length * 4);
   });
 
   it('o vidro (mat_vidro) sai translúcido com a cor do projeto', () => {
@@ -205,16 +199,19 @@ describe('addStyles: estilos de superfície dos materiais', () => {
     expect(concreto!.colour.slice(1)).toEqual(['0.560784', '0.572549', '0.588235']);
   });
 
-  it('a cor da parede externa (bloco cerâmico 19) chega ao IFCCOLOURRGB', () => {
-    const bloco = styleOfMaterial(text, 'Bloco cerâmico 19');
-    expect(bloco).not.toBeNull();
-    // #b45f38 → 0.705882, 0.372549, 0.219608.
-    expect(bloco!.colour.slice(1)).toEqual(['0.705882', '0.372549', '0.219608']);
-    expect(text).toContain('IFCCOLOURRGB($,0.705882,0.372549,0.219608)');
-    // Todas as camadas do tipo externo têm estilo (a cor de cada material do projeto está no arquivo).
-    for (const layer of p.wallTypes.wt_ext19!.layers) {
-      expect(styleOfMaterial(text, p.materials[layer.materialId]!.name), layer.materialId).not.toBeNull();
+  it('a cor da parede externa (bloco cerâmico 19 e as demais camadas) chega ao arquivo', () => {
+    const camadas = p.wallTypes.wt_ext19!.layers;
+    const bloco = p.materials[camadas.find((l) => p.materials[l.materialId]!.name === 'Bloco cerâmico 19')!.materialId]!;
+    expect(bloco.color).toBe('#b45f38');
+    // Cada camada do tipo externo tem a sua cor no arquivo, no próprio material (camada sem sólido não tem item a estilizar).
+    for (const layer of camadas) {
+      const m = p.materials[layer.materialId]!;
+      expect(colorOfMaterial(text, m.name), layer.materialId).toBe(m.color);
     }
+    // O sólido da parede leva o estilo da camada da face externa, com a cor do projeto.
+    const face = p.materials[camadas[0]!.materialId]!;
+    const rgb = [1, 3, 5].map((i) => (Number.parseInt(face.color!.slice(i, i + 2), 16) / 255).toFixed(6));
+    expect(styleOfMaterial(text, face.name)!.colour.slice(1)).toEqual(rgb);
   });
 
   it('o brilho (gloss) vira SpecularColour e SpecularHighlight crescentes', () => {
@@ -233,39 +230,29 @@ describe('addStyles: estilos de superfície dos materiais', () => {
     expect(exportIfc(p, geo, { timestamp: TS })).toBe(text);
   });
 
-  it('as referências são íntegras e o vínculo com o material é o canônico', () => {
+  it('as referências são íntegras e o vínculo da cor com o material é o canônico', () => {
     expect(danglingRefs(text)).toEqual([]);
     const byId = entitiesById(text);
-    const contextId = Number(/^#(\d+)=IFCGEOMETRICREPRESENTATIONSUBCONTEXT\(/m.exec(text)![1]);
-    const styledMaterials: number[] = [];
-    for (const line of entityLines(text, 'IFCMATERIALDEFINITIONREPRESENTATION')) {
+    const coloridos: number[] = [];
+    for (const line of entityLines(text, 'IFCMATERIALPROPERTIES')) {
       const a = attrsOf(line);
-      // IfcProductRepresentation: Name, Description, Representations, RepresentedMaterial.
+      // IfcMaterialProperties: Name, Description, Properties, Material.
       expect(a).toHaveLength(4);
       expect(byId.get(Number(a[3]!.slice(1))), line).toMatch(/^IFCMATERIAL\(/);
-      styledMaterials.push(Number(a[3]!.slice(1)));
-      const reps = refsIn(a[2]!);
-      expect(reps).toHaveLength(1);
-      const rep = attrsOf(byId.get(reps[0]!)!);
-      expect(rep[0]).toBe(`#${contextId}`);
-      expect(rep[1]).toBe(stepString('Style'));
-      expect(rep[2]).toBe(stepString('Style'));
-      const items = refsIn(rep[3]!);
-      expect(items).toHaveLength(1);
-      const item = attrsOf(byId.get(items[0]!)!);
-      // IfcMaterial não é IfcRepresentationItem: o Item fica `$` e o estilo vem na lista.
-      expect(item[0]).toBe('$');
-      const styles = refsIn(item[1]!);
+      coloridos.push(Number(a[3]!.slice(1)));
+    }
+    for (const line of entityLines(text, 'IFCSTYLEDITEM')) {
+      const styles = refsIn(attrsOf(line)[1]!);
       expect(styles).toHaveLength(1);
       expect(byId.get(styles[0]!), line).toMatch(/^IFCSURFACESTYLE\(/);
     }
-    // Nenhum material recebe dois estilos e só materiais do projeto entram.
-    expect(new Set(styledMaterials).size).toBe(styledMaterials.length);
+    // Nenhum material recebe duas cores e só materiais do projeto entram.
+    expect(new Set(coloridos).size).toBe(coloridos.length);
     const names = new Set(Object.values(p.materials).map((m) => stepString(m.name)));
     for (const line of entityLines(text, 'IFCSURFACESTYLE')) expect(names.has(attrsOf(line)[0]!), line).toBe(true);
   });
 
-  it('as esquadrias entram com batente e vidro mesmo sem IFCMATERIALLAYER próprio', () => {
+  it('as esquadrias entram com batente e vidro mesmo sem camada de material própria', () => {
     const frames = new Set(geo.openings.map((g) => openingType(p, p.elements[g.openingId] as Opening).frameMaterialId));
     // A linha de esquadrias pode ter tipos com batente de vidro (porta de vidro); o que importa é que todo material
     // citado como batente e o vidro tenham estilo no arquivo.

@@ -231,7 +231,7 @@ export function elementTagOps(
     }));
     const cacheObj = look.cacheKey ?? p;
     const sig = `${scale}|${FONTE_CHAMADA_ARMADURA_MM}|${grupos
-      .map((g) => `${g.id}:${g.atual.x.toFixed(4)},${g.atual.y.toFixed(4)}:${g.ancora.x.toFixed(4)},${g.ancora.y.toFixed(4)}:${g.fixa ? 1 : 0}:${g.text}`)
+      .map((g) => `${g.id}:${g.atual.x.toFixed(4)},${g.atual.y.toFixed(4)}:${g.ancora.x.toFixed(4)},${g.ancora.y.toFixed(4)}:${g.fixa ? 1 : 0}:${g.text}`) // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
       .join(';')}`;
     let posicoes: Map<Id, Vec2>;
     const cache = cacheLayoutArmadura.get(cacheObj);

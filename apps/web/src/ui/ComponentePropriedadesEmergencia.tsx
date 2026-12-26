@@ -4,8 +4,8 @@ import { ehFamiliaBlocoEmergencia, type Component, type Familia } from '@hestia/
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
-import { Group } from './fields.tsx';
-import { Alternar, Aviso, CampoNumero, Dica, LinhaCampo } from './kit/index.ts';
+import { Check, Group, NumField, Row } from './fields.tsx';
+import { Aviso, Dica } from './kit/index.ts';
 import { aplicarValorDeParametro, comumDe, metrosParaMilimetros, milimetrosParaMetros } from './componentPropAcoes.ts';
 
 /*
@@ -45,55 +45,47 @@ export function ComponentePropriedadesEmergencia({ familia, components }: Props)
 
   return (
     <Group title={t('prv_emerg_grp')} stateKey="emergencia-anotacao">
-      <LinhaCampo rotulo={t('prv_emerg_nivel')}>
-        {(idCampo) => (
-          <CampoNumero
-            id={idCampo}
-            decimals={1}
-            min={0}
-            max={5000}
-            value={nivel.misto ? null : nivel.valor}
-            mixed={nivel.misto}
-            onCommit={(v) => gravar('nivelIluminacao', v)}
-          />
-        )}
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('prv_emerg_potencia')}>
-        {(idCampo) => (
-          <CampoNumero
-            id={idCampo}
-            decimals={1}
-            min={0}
-            max={3300}
-            value={potencia.misto ? null : potencia.valor}
-            mixed={potencia.misto}
-            onCommit={(v) => gravar('potencia', v)}
-          />
-        )}
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('prv_emerg_altura')}>
-        {(idCampo) => (
-          <CampoNumero
-            id={idCampo}
-            quantity="length"
-            min={0}
-            max={4}
-            value={altura.misto ? null : milimetrosParaMetros(altura.valor)}
-            mixed={altura.misto}
-            onCommit={(v) => gravar('hInst', metrosParaMilimetros(v))}
-          />
-        )}
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('prv_emerg_mostrar')}>
-        {(idCampo) => (
-          <Alternar
-            id={idCampo}
-            checked={mostrar.misto ? false : mostrar.valor}
-            mixed={mostrar.misto}
-            onChange={(v) => gravar('mostrarAnotacao', v)}
-          />
-        )}
-      </LinhaCampo>
+      <Row label={t('prv_emerg_nivel')} htmlFor="p-comp-nivelIluminacao">
+        <NumField
+          id="p-comp-nivelIluminacao"
+          decimals={1}
+          min={0}
+          max={5000}
+          value={nivel.misto ? null : nivel.valor}
+          mixed={nivel.misto}
+          onCommit={(v) => gravar('nivelIluminacao', v)}
+        />
+      </Row>
+      <Row label={t('prv_emerg_potencia')} htmlFor="p-comp-potencia">
+        <NumField
+          id="p-comp-potencia"
+          decimals={1}
+          min={0}
+          max={3300}
+          value={potencia.misto ? null : potencia.valor}
+          mixed={potencia.misto}
+          onCommit={(v) => gravar('potencia', v)}
+        />
+      </Row>
+      <Row label={t('prv_emerg_altura')} htmlFor="p-comp-hInst">
+        <NumField
+          id="p-comp-hInst"
+          quantity="length"
+          min={0}
+          max={4}
+          value={altura.misto ? null : milimetrosParaMetros(altura.valor)}
+          mixed={altura.misto}
+          onCommit={(v) => gravar('hInst', metrosParaMilimetros(v))}
+        />
+      </Row>
+      <Row label={t('prv_emerg_mostrar')} htmlFor="p-comp-mostrarAnotacao">
+        <Check
+          id="p-comp-mostrarAnotacao"
+          checked={mostrar.misto ? false : mostrar.valor}
+          mixed={mostrar.misto}
+          onChange={(v) => gravar('mostrarAnotacao', v)}
+        />
+      </Row>
       <Dica>{t('prv_emerg_aviso')}</Dica>
       {erro && <Aviso nivel="erro">{erro}</Aviso>}
     </Group>

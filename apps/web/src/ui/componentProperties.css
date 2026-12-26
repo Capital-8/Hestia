@@ -2,3 +2,14 @@
 .hint.erro { color: var(--danger); }
 .prow.topo { align-items: start; }
 .prow > .lbl.erro { color: var(--danger); }
+
+/* Campo com o botão de restaurar na mesma linha (sem ocupar uma linha só para o ↺). */
+.mov-param-linha { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+.mov-param-linha > .numwrap, .mov-param-linha > .input.wide, .mov-param-linha > .select { flex: 1 1 0; width: auto; min-width: 0; }
+.mov-param-linha > .numwrap { display: flex; align-items: center; }
+.mov-param-linha > .mov-param-restaurar { flex: 0 0 auto; padding: 0 4px; min-height: 18px; line-height: 1.1; }
+/* Botão "Alinhar frente / profundidade" cabe na coluna de valor em 290 px (quebra em vez de cortar). */
+.prow > div > .btn.mov-align-btn { height: auto; min-height: 18px; max-width: calc(100% - 8px); margin: 2px 4px; padding: 2px 6px; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; text-align: center; }
+
+/* Nome de família longo quebra em linhas em vez de ser cortado. */
+.prow > .val.val-quebra { white-space: normal; overflow-wrap: anywhere; }

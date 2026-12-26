@@ -161,12 +161,13 @@ describe('acabamento do desenho das armaduras nos cortes', () => {
     const rl = projetarArmaduras(p, longitudinal);
     const pontos = rt.dots.filter((d) => d.papel === 'pele');
     const linhas = rl.linhas.filter((l) => l.papel === 'pele' && l.estado === 'visivel');
-    expect(pontos).toHaveLength(6);
-    expect(linhas).toHaveLength(3);
+    expect(pontos).toHaveLength(2);
+    expect(linhas).toHaveLength(1);
     const niveisPontos = [...new Set(pontos.map((d) => Number(d.v.toFixed(6))))].sort((a, b) => a - b);
     const niveisLinhas = [...new Set(linhas.map((l) => Number(l.a.v.toFixed(6))))].sort((a, b) => a - b);
-    expect(niveisPontos).toEqual([2.722575, 2.8, 2.877425]);
-    expect(niveisLinhas).toEqual([2.722575, 2.8, 2.877425]);
+    // Um nível por lateral, centrado entre os longitudinais (passos de 16,5 cm, dentro do espaçamento de 20 cm).
+    expect(niveisPontos).toEqual([2.8]);
+    expect(niveisLinhas).toEqual([2.8]);
     for (const l of linhas) {
       expect(l.a.v).toBeCloseTo(l.b.v, 9);
       expect(Math.min(l.a.u, l.b.u)).toBeCloseTo(0.02815, 4);

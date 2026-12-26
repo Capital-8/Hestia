@@ -27,7 +27,7 @@ export type ActionId =
   | 'ligarTodasPortas'
   | 'familiasHidro' | 'familiasEletrico' | 'familiasHvac' | 'familiasEstrutura' | 'catalogoMep'
   | 'schedWalls' | 'schedFloors' | 'schedSlabs' | 'schedCeilings' | 'schedRoofs' | 'schedStairs' | 'schedRooms' | 'schedOpenings'
-  | 'schedColumns' | 'schedBeams' | 'schedFootings' | 'lajeEstrutural' | 'column' | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns'
+  | 'schedColumns' | 'schedBeams' | 'schedFootings' | 'schedVegetacao' | 'lajeEstrutural' | 'armaduraNegativa' | 'column' | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns'
   // 0.2.9: visualização nativa das armaduras no 3D (sobreposta ou isolada).
   | 'armaduras' | 'isolarArmaduras' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras' | 'abrirDetalhamento' | 'columnSection' | 'numerarMarcasEstruturais' | 'renumerarMarcasEstruturais'
   | 'stairSketch' | 'stairTypes' | 'rampTypes' | 'schedRamps' | 'propsSide' | 'browserSide' | 'resetDock' | 'tagAll' | 'wallTags' | 'editPerimeter'

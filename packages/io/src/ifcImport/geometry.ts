@@ -13,7 +13,9 @@ import {
   type Pt3,
 } from './ifc.ts';
 import { listOf, numOf, refId, type StepEntity } from './step.ts';
+import { curve3D } from './curves3d.ts';
 import { profileLoops } from './profiles.ts';
+import { readSphere, readSweptDiskSolid } from './sweptSolids.ts';
 
 /** Prisma vertical: anéis em planta (contorno e furos) entre duas cotas. É a forma que vira parede/piso/laje/forro. */
 export interface Prism {
@@ -72,8 +74,8 @@ export function bodyOf(f: IfcFile, product: StepEntity): Body {
 
 function readAxis(f: IfcFile, rep: StepEntity, mat: Mat, out: Body): void {
   for (const item of f.list(rep, 3)) {
-    if (item.type !== 'IFCPOLYLINE') continue;
-    const pts = f.list(item, 0).map((p) => f.point(p ? { k: 'ref', id: p.id } : undefined));
+    const pts = curve3D(f, item);
+    if (!pts) continue;
     const a = pts[0];
     const b = pts[pts.length - 1];
     if (!a || !b || a === b) continue;
@@ -118,8 +120,11 @@ function readItem(f: IfcFile, item: StepEntity, mat: Mat, out: Body, depth: numb
       return;
     }
     case 'IFCSWEPTDISKSOLID':
-      // Tubos e vergalhões: sem papel no modelo arquitetônico da v1.
-      out.unsupported.push(item.type);
+    case 'IFCSWEPTDISKSOLIDPOLYGONAL':
+      readSweptDiskSolid(f, item, mat, out);
+      return;
+    case 'IFCSPHERE':
+      readSphere(f, item, mat, out);
       return;
     default:
       out.unsupported.push(item.type);

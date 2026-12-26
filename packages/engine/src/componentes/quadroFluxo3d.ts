@@ -238,7 +238,9 @@ export function fluxoDoComponente3d(p: Project, c: Component): Fluxo3dDoComponen
     chavePartes.push(fluxo.chave || fluxo.circuitoId);
     const idCir = idSeguro(fluxo.circuitoId);
     const nomeCir = fluxo.circuitoNome || fluxo.circuitoId;
-    if (fluxo.condutores.length > 0) {
+    // Circuito que a fiação física já liga não ganha condutor a mais por dentro (nem o neutro que ele não usa).
+    const naFiacaoFisica = [...cabeados].some((k) => k.startsWith(`${fluxo.circuitoId}|`));
+    if (fluxo.condutores.length > 0 && !naFiacaoFisica) {
       for (let i = 0; i < fluxo.condutores.length; i++) {
         const cond = fluxo.condutores[i]!;
         if (cond.pontosLocais.length < 2 || cabeados.has(`${fluxo.circuitoId}|${cond.papel}`)) continue;

@@ -1,8 +1,13 @@
 import { OMIT, en, list, num, ref, StepWriter } from './ifcStep.ts';
+import { triangularPoligono } from '@hestia/engine';
+import { curva2D } from './ifcCurvas.ts';
 import type { IfcPlane, IfcPoint, IfcPolygon, IfcPrism, IfcRing } from './ifcTypes.ts';
 import { t, type Lang } from '../i18n.ts';
 
 const EPS = 1e-9;
+
+/** Triângulo 3D no sentido da normal para fora. */
+type Tri = [P3, P3, P3];
 
 /** Retângulo `width` × `thickness` centrado na origem do sistema local (x ao longo do eixo do vão, y na espessura). */
 export function rectOf(width: number, thickness: number): IfcPolygon {
@@ -102,11 +107,11 @@ export function direction(w: StepWriter, x: number, y: number, z: number): numbe
   return w.add('IFCDIRECTION', [list([num(x), num(y), num(z)])]);
 }
 
-/** Entidade IFCAXIS2PLACEMENT3D: origem e, opcional, a direção de X. */
+/** Entidade IFCAXIS2PLACEMENT3D: origem e, opcional, a direção de X (com ela vai sempre o eixo Z: os dois ou nenhum). */
 export function axis3(w: StepWriter, loc: readonly [number, number, number], refDir?: IfcPoint): number {
   const p = w.add('IFCCARTESIANPOINT', [list([num(loc[0]), num(loc[1]), num(loc[2])])]);
-  const r = refDir ? direction(w, refDir.x, refDir.y, 0) : null;
-  return w.add('IFCAXIS2PLACEMENT3D', [ref(p), OMIT, r === null ? OMIT : ref(r)]);
+  const eixos = refDir ? [ref(direction(w, 0, 0, 1)), ref(direction(w, refDir.x, refDir.y, 0))] : [OMIT, OMIT];
+  return w.add('IFCAXIS2PLACEMENT3D', [ref(p), ...eixos]);
 }
 
 /** IFCLOCALPLACEMENT relativo a `relTo` (null = raiz do arquivo). */
@@ -117,11 +122,7 @@ export function localPlacement(w: StepWriter, relTo: number | null, loc: readonl
 
 /** Perfil de área do polígono (contorno e furos). Espera o polígono já normalizado. */
 function profileOf(w: StepWriter, polygon: IfcPolygon): number {
-  const curve = (ring: IfcRing): number => {
-    // O ponto de fechamento é a MESMA entidade do primeiro (regra GEM111: idêntico por referência).
-    const pts = ring.map((p) => ref(w.add('IFCCARTESIANPOINT', [list([num(p.x), num(p.y)])])));
-    return w.add('IFCPOLYLINE', [list(pts.length > 0 ? [...pts, pts[0]!] : pts)]);
-  };
+  const curve = (ring: IfcRing): number => curva2D(w, ring.map((p): [number, number] => [p.x, p.y]), true);
   const [outer, ...holes] = polygon;
   const outerCurve = curve(outer ?? []);
   if (holes.length === 0) return w.add('IFCARBITRARYCLOSEDPROFILEDEF', [en('AREA'), OMIT, ref(outerCurve)]);
@@ -183,31 +184,61 @@ export function tiltExtrudeSolid(w: StepWriter, polygon: IfcPolygon, map: TiltPl
   return w.add('IFCEXTRUDEDAREASOLID', [ref(profile), ref(pos), ref(direction(w, dx / len, dy / len, height / len)), num(len)]);
 }
 
-/** Parede em arco inclinada: IFCFACETEDBREP com a base (z=0) e o topo (z=height) mapeados vértice a vértice e laterais em triângulos (partidas nas cotas `zsMid` da junção exata, J4). */
+/** Parede em arco inclinada: malha triangulada (IFCTRIANGULATEDFACESET) com a base (z=0) e o topo (z=height) mapeados vértice a vértice e laterais em triângulos (partidas nas cotas `zsMid` da junção exata, J4). */
 export function tiltBrepSolid(w: StepWriter, polygon: IfcPolygon, map: TiltPlanMap, zBase: number, height: number, lang: Lang = 'pt', zsMid: readonly number[] = []): number {
   const poly = normalizePolygon(polygon);
   if (poly.length === 0) throw new Error(t(lang, 'io_err_ifc_solid_area'));
   const at = (p: IfcPoint, z: number): P3 => { const [x, y] = map(p.x, p.y, z); return { x, y, z: zBase + z }; };
-  const faces: number[] = [];
+  const tris: Tri[] = [];
+  for (const [a, b, c] of triangulatePolygon2D(poly)) {
+    tris.push([at(a, height), at(b, height), at(c, height)]);
+    tris.push([at(a, 0), at(c, 0), at(b, 0)]);
+  }
   const zl = [0, ...zsMid.filter((z) => z > 1e-9 && z < height - 1e-9), height];
-  faces.push(faceOf(w, poly.map((r) => r.map((p) => at(p, height)))));
-  faces.push(faceOf(w, poly.map((r) => [...r].reverse().map((p) => at(p, 0)))));
   for (const ring of poly) {
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
       for (let j = 0; j + 1 < zl.length; j++) {
         const a0 = at(a, zl[j]!), b0 = at(b, zl[j]!), b1 = at(b, zl[j + 1]!), a1 = at(a, zl[j + 1]!);
-        faces.push(faceOf(w, [[a0, b0, b1]]), faceOf(w, [[a0, b1, a1]]));
+        tris.push([a0, b0, b1], [a0, b1, a1]);
       }
     }
   }
-  return w.add('IFCFACETEDBREP', [ref(w.add('IFCCLOSEDSHELL', [list(faces.map(ref))]))]);
+  return tessellatedSolid(w, tris);
 }
 
-/** Sólido fechado de faces triangulares (IFCFACETEDBREP): cada triângulo é uma face, com as normais para fora na ordem dada. */
+/** Sólido fechado de faces triangulares (IFCTRIANGULATEDFACESET): cada triângulo é uma face, com as normais para fora na ordem dada. */
 export function brepDeTriangulos(w: StepWriter, tris: ReadonlyArray<readonly [P3, P3, P3]>): number {
-  const faces = tris.map((t) => faceOf(w, [[t[0], t[1], t[2]]]));
-  return w.add('IFCFACETEDBREP', [ref(w.add('IFCCLOSEDSHELL', [list(faces.map(ref))]))]);
+  return tessellatedSolid(w, tris);
+}
+
+/** Malha triangular fechada em IFCTRIANGULATEDFACESET (IFC4), sem normais explícitas e com os vértices compartilhados. */
+function tessellatedSolid(w: StepWriter, tris: ReadonlyArray<readonly [P3, P3, P3]>): number {
+  const points: string[] = [];
+  const known = new Map<string, number>();
+  const indices: string[] = [];
+  for (const tri of tris) {
+    const ids = tri.map((p) => {
+      const key = `(${num(p.x)},${num(p.y)},${num(p.z)})`;
+      let id = known.get(key);
+      if (id === undefined) {
+        id = points.push(key);
+        known.set(key, id);
+      }
+      return id;
+    });
+    // Triângulo que colapsou na resolução do arquivo não vira face.
+    if (new Set(ids).size === 3) indices.push(`(${ids.join(',')})`);
+  }
+  const coords = w.add('IFCCARTESIANPOINTLIST3D', [list(points)]);
+  return w.add('IFCTRIANGULATEDFACESET', [ref(coords), OMIT, OMIT, list(indices), OMIT]);
+}
+
+/** Volume com sinal (divergência) de uma malha triangular fechada. */
+function signedVolume(tris: ReadonlyArray<readonly [P3, P3, P3]>): number {
+  let v = 0;
+  for (const [a, b, c] of tris) v += (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x)) / 6;
+  return v;
 }
 
 /** Ponto 3D, com a cota já calculada no plano. */
@@ -217,47 +248,48 @@ export interface P3 {
   z: number;
 }
 
-/** Face IFC: IFCFACE com o contorno (IFCFACEOUTERBOUND, primeiro laço) e os furos (IFCFACEBOUND), na ordem dada. */
-function faceOf(w: StepWriter, loops: P3[][]): number {
-  const bounds = loops.map((loop, i) => {
-    const pts = loop.map((p) => ref(w.add('IFCCARTESIANPOINT', [list([num(p.x), num(p.y), num(p.z)])])));
-    const poly = w.add('IFCPOLYLOOP', [list(pts)]);
-    return w.add(i === 0 ? 'IFCFACEOUTERBOUND' : 'IFCFACEBOUND', [ref(poly), '.T.']);
-  });
-  return w.add('IFCFACE', [list(bounds.map(ref))]);
+/** Triângulos de um polígono (contorno e furos) em planta, anti-horários; o recorte de orelhas é o do motor. */
+export function triangulatePolygon2D(polygon: IfcPolygon): Array<[IfcPoint, IfcPoint, IfcPoint]> {
+  const poly = normalizePolygon(polygon);
+  if (poly.length === 0) return [];
+  const { positions, indices } = triangularPoligono(poly);
+  const at = (i: number): IfcPoint => ({ x: positions[i * 2]!, y: positions[i * 2 + 1]! });
+  const out: Array<[IfcPoint, IfcPoint, IfcPoint]> = [];
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const a = at(indices[i]!), b = at(indices[i + 1]!), c = at(indices[i + 2]!);
+    const cruz = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    if (Math.abs(cruz) > 1e-14) out.push(cruz > 0 ? [a, b, c] : [a, c, b]);
+  }
+  return out;
 }
 
-/** Anel levantado sobre o plano `pl`. */
-const lift = (ring: IfcRing, pl: IfcPlane): P3[] => ring.map((p) => ({ x: p.x, y: p.y, z: planeZ(pl, p) }));
-
 /**
- * Sólido de faces planas (IFCFACETEDBREP) entre o plano de topo e o de fundo, em cota local. Contorno externo
- * anti-horário e furos horários, pela regra da mão direita: as normais saem do sólido. Topo e fundo são as faces
- * com furos; cada aresta de anel vira um quadrilátero vertical (ou inclinado, se o topo é inclinado).
+ * Sólido de faces planas trianguladas (IFCTRIANGULATEDFACESET) entre o plano de topo e o de fundo, em cota local.
+ * Contorno externo anti-horário e furos horários: as normais saem do sólido. Topo e fundo são triangulados (o volume
+ * fica igual ao do prisma); cada aresta de anel vira dois triângulos laterais (ou inclinados, se o topo é inclinado).
  */
 export function brepSolid(w: StepWriter, polygon: IfcPolygon, top: IfcPlane, bottom: IfcPlane, lang: Lang = 'pt'): number {
   const poly = normalizePolygon(polygon);
   if (poly.length === 0) throw new Error(t(lang, 'io_err_ifc_solid_area'));
-  const rings = poly;
-  const faces: number[] = [];
-  // Topo: normal para cima (contorno anti-horário). Fundo: laços invertidos, normal para baixo.
-  faces.push(faceOf(w, rings.map((r) => lift(r, top))));
-  faces.push(faceOf(w, rings.map((r) => lift([...r].reverse(), bottom))));
-  for (const ring of rings) {
+  const tris: Tri[] = [];
+  const liftAt = (p: IfcPoint, pl: IfcPlane): P3 => ({ x: p.x, y: p.y, z: planeZ(pl, p) });
+  for (const [a, b, c] of triangulatePolygon2D(poly)) {
+    tris.push([liftAt(a, top), liftAt(b, top), liftAt(c, top)]);
+    tris.push([liftAt(a, bottom), liftAt(c, bottom), liftAt(b, bottom)]);
+  }
+  for (const ring of poly) {
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!;
       const b = ring[(i + 1) % ring.length]!;
-      const quad: P3[] = [
-        { x: a.x, y: a.y, z: planeZ(top, a) },
-        { x: a.x, y: a.y, z: planeZ(bottom, a) },
-        { x: b.x, y: b.y, z: planeZ(bottom, b) },
-        { x: b.x, y: b.y, z: planeZ(top, b) },
-      ];
-      faces.push(faceOf(w, [quad]));
+      const aTop = liftAt(a, top);
+      const aBot = liftAt(a, bottom);
+      const bTop = liftAt(b, top);
+      const bBot = liftAt(b, bottom);
+      tris.push([aTop, aBot, bBot], [aTop, bBot, bTop]);
     }
   }
-  const shell = w.add('IFCCLOSEDSHELL', [list(faces.map(ref))]);
-  return w.add('IFCFACETEDBREP', [ref(shell)]);
+  if (signedVolume(tris) < 0) for (const tri of tris) tri.reverse();
+  return tessellatedSolid(w, tris);
 }
 
 /** Prisma de topo e fundo de cota constante (sem inclinação): vira extrusão. */
@@ -277,14 +309,14 @@ export function prismsShape(w: StepWriter, ctx: number, prisms: readonly IfcPris
     const bottom = localPlane(pr.bottom, elev);
     return flat ? extrudeSolid(w, pr.polygon, bottom.c, top.c - bottom.c) : brepSolid(w, pr.polygon, top, bottom, lang);
   });
-  return bodyShape(w, ctx, flat ? 'SweptSolid' : 'Brep', items);
+  return bodyShape(w, ctx, flat ? 'SweptSolid' : 'Tessellation', items);
 }
 
 /**
- * Representação do corpo de um produto: IFCSHAPEREPRESENTATION no contexto `ctx` (tipo `SweptSolid` ou `Brep`) dentro de
+ * Representação do corpo de um produto: IFCSHAPEREPRESENTATION no contexto `ctx` (tipo `SweptSolid` ou `Tessellation`) dentro de
  * IFCPRODUCTDEFINITIONSHAPE. Devolve o id da definição de forma.
  */
-export function bodyShape(w: StepWriter, ctx: number, type: 'SweptSolid' | 'Brep' | 'Clipping', items: readonly number[]): number {
+export function bodyShape(w: StepWriter, ctx: number, type: 'SweptSolid' | 'Tessellation', items: readonly number[]): number {
   const rep = w.add('IFCSHAPEREPRESENTATION', [ref(ctx), "'Body'", `'${type}'`, list(items.map(ref))]);
   return w.add('IFCPRODUCTDEFINITIONSHAPE', [OMIT, OMIT, list([ref(rep)])]);
 }

@@ -82,7 +82,7 @@ export const SCHEMA_VERSION = 37;
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
 export type { Footing, FootingType, Pile, PileType } from './footing.ts';
-export type { ArmaduraApoioSuperiorEscada, Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
+export type { ArmaduraApoioSuperiorEscada, NegativaNoApoio, Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
 export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
 export type { BorrachaEspalhamento, Espalhamento, FormaEspalhamento, HospedeiroPlanta, ItemMisturaVegetacao, Planta, PortePlanta, Trepadeira, VentoCena } from './vegetacaoTypes.ts';
 export type { Brise, EstruturaBrise, ModulosBrise, SecaoRipaBrise, SentidoRipasBrise, TipoBrise, TipoModuloBrise } from './briseTypes.ts';
@@ -697,8 +697,12 @@ export interface Floor {
 }
 
 /** Tipo de laje: camadas do topo para baixo (regularização, estrutura). */
+export type FuncaoLaje = 'piso' | 'cobertura' | 'fundacao';
+
 export interface SlabType {
   id: Id;
+  /** Função da laje no edifício (dado do modelo, não do nome): piso, cobertura ou fundação (radier). Ausente = inferida pela posição no modelo. */
+  funcao?: FuncaoLaje;
   name: string;
   code: string;
   description: string;
@@ -754,6 +758,8 @@ export interface ArmaduraApoioLaje {
   borda?: number;
   /** Viga de apoio; no apoio interno identifica o conjunto compartilhado pelos dois painéis. */
   vigaId?: Id;
+  /** Laje do outro lado do apoio (opcional): item específico do trecho entre este painel e `vizinhoId`. */
+  vizinhoId?: Id;
   bitolaMm: number;
   espacamentoCm: number;
   esquerdaM: number;
@@ -783,6 +789,8 @@ export interface ArmaduraBalancoLaje {
  */
 export interface Slab {
   id: Id;
+  /** Função da laje no edifício: piso, cobertura ou fundação (radier). Ausente = a do tipo ou inferida pela posição no modelo. */
+  funcao?: FuncaoLaje;
   kind: 'slab';
   typeId: Id;
   levelId: Id;
@@ -1293,6 +1301,8 @@ export interface Component {
   pentesQuadro?: PenteQuadro[];
   /** Cores dos condutores por função (fase/neutro/terra); ausente = padrões. Aditivo. */
   coresLigacoesQuadro?: CoresLigacoesQuadro;
+  /** Chegada do medidor no quadro (lado, fases e bitolas); ausente = deduzida dos circuitos. Aditivo. */
+  chegadaQuadro?: import('./quadroChegada.ts').ChegadaQuadro;
   /**
    * Peça hospedada numa parede, laje ou forro (0.2.9, campo aditivo, sem bump de esquema): a posição vem do hospedeiro e a
    * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.
@@ -1309,6 +1319,8 @@ export interface Component {
   cutHost?: boolean;
   /** Posição da chamada numerada do item na planta (m, no plano do nível; placas e itens do preventivo); ausente = automática. Aditivo. */
   chamadaPlaca?: Vec2;
+  /** Propriedades IFC de origem preservadas no componente importado (aditivo, opcional). */
+  ifcProperties?: IfcProperty[];
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */
@@ -1353,6 +1365,8 @@ export interface ProjectSettings {
    * como `auto` enquadrando o modelo todo. Ausente = ligado; `false` desliga a criação e o acompanhamento.
    */
   autoElevations?: boolean;
+  /** Folha de lajes com cortes locais de balanço, rebaixo e espessura (ausente = só plantas). */
+  cortesDeLaje?: boolean;
   /** Tipos de abertura favoritos (ArchiCAD: Favorites), na ordem em que aparecem no seletor. Ausente = nenhum. */
   favoriteOpeningTypes?: Id[];
   /** Convenção da linha de abertura (ausente = vértice no lado do trinco, tracejada ao abrir para o observador). */
@@ -1514,6 +1528,8 @@ export interface SectionView {
    * acima ou abaixo da linha. Ausente = cabeça na ponta, sem quebra, como antes (sem versão nova de esquema: é aditivo).
    */
   levelHeads?: Record<Id, { dx: number; dy: number }>;
+  /** Deslocamento vertical do texto do nível nesta vista (mm de papel); ausente = 0. Campo aditivo, opcional. */
+  levelLabelLiftMm?: Partial<Record<Id, number>>;
   /** Perfil "Estilo de detalhamento" desta vista (aditivo, opcional; ligado por padrão em vista de armadura). */
   estiloDetalhamento?: EstiloDetalhamentoConfig;
 }

@@ -4,7 +4,7 @@
 import type { ResolvedLevel } from '@hestia/engine';
 import type { StatsVista3dPartesWasm } from '@hestia/geom';
 import type { Id, Project, SheetViewport } from '@hestia/model';
-import type { RedeNoPapel } from '@hestia/render';
+import type { ItemVista3d } from './vista3dItem.ts';
 
 export interface KernelV2Vista3d {
   fatiaA: boolean;
@@ -39,12 +39,9 @@ export type MensagemVista3d =
   | { tipo: 'aquecer'; urlWasm?: string; kernelV2: KernelV2Vista3d }
   | MensagemCalcular;
 
-export interface ItemRespostaVista3d {
+export interface ItemRespostaVista3d extends ItemVista3d {
   viewportId: string;
   chave: string;
-  sig3d: string;
-  segs: Float32Array;
-  redes: RedeNoPapel[];
 }
 
 export interface RespostaVista3d {

@@ -9,6 +9,7 @@ import {
   type PontoRoteavelFiacao,
   type RetanguloObstaculoFiacao,
 } from './quadroFiacaoRoteador.ts';
+import { diagnosticoSeparacao } from './quadroFiacaoSeparacao.ts';
 import type { RetanguloQuadro } from './quadroGeometria.ts';
 import { parteSobreposta } from './quadroFiacaoMedidasDeTeste.ts';
 
@@ -171,7 +172,11 @@ describe('roteador puro da fiação do quadro', () => {
   for (const [din, semente] of [[12, 12], [24, 24], [54, 54], [54, 154]] as const) {
     it(`layout ${din} DIN semente ${semente}: sem cruzar módulo/barra, pontas exatas e determinístico`, () => {
       const c = cenario(din, semente, Math.min(din * 2, 90));
+      Object.assign(diagnosticoSeparacao, { caminhos: 0, varreduras: 0 });
       const r1 = rotearFiosNoPlano(c.opcoes);
+      // Vizinhança parada não se recalcula: quem insiste no mesmo lugar só refaz o caminho (conta, não relógio).
+      console.log(`[fiacao] ${din} DIN semente ${semente}: ${diagnosticoSeparacao.caminhos} caminhos, ${diagnosticoSeparacao.varreduras} sobreposições`);
+      expect(diagnosticoSeparacao.varreduras).toBeLessThanOrEqual(diagnosticoSeparacao.caminhos * 0.4);
       const r2 = rotearFiosNoPlano(c.opcoes);
       expect(r1.rotas.size).toBe(c.opcoes.fios.length);
       expect(r1.lista).toEqual(r2.lista);

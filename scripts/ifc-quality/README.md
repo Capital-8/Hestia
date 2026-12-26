@@ -30,6 +30,18 @@ npx vite-node scripts/ifc-quality/conferir-projeto.mts projeto.hestia.json saida
 npm run test:ifc-export
 ```
 
+## Conferência igual à do serviço oficial
+
+```bash
+scripts/ifc-quality/bsi-setup.sh                            # 1x: regras e venv com versões fixas
+python3 scripts/ifc-quality/validate.py arquivo.ifc         # esquema, enumerações e regras EXPRESS
+python3 scripts/ifc-quality/bsi-rules.py arquivo.ifc        # regras normativas, cabeçalho e ciclo de grupos
+python3 scripts/ifc-quality/testar-conferencia.py           # prova de que cada defeito é reprovado
+```
+
+Regra que quebra ou não roda aparece como `QUEBRA` e reprova. Os scripts usam o venv sozinhos (`BSI_VENV` muda o caminho).
+`validate.py` divide as regras EXPRESS em até 3 processos conforme a memória (`HESTIA_IFC_PROCESSOS` fixa).
+
 ## O que cada script garante
 
 - `export-fixtures`: determinismo (mesma data → mesmo texto), cobertura dos templates.

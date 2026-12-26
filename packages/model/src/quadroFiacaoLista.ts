@@ -24,7 +24,7 @@ function celulaCsv(v: string | number | undefined): string {
 /** Lista de ligações em CSV (nº/etiqueta, de, para, função, seção, cor, comprimento aproximado, circuito). */
 export function exportarListaDeLigacoesCsv(p: Pick<Project, 'componentFamilies' | 'circuitosEletricos'>, c: Component, portas: Readonly<Record<string, string>> = {}): string {
   const vista = vistaFrontalDaFiacao(p, c, portas);
-  const cabecalho = ['Nº do fio', 'De', 'Para', 'Função', 'Seção (mm²)', 'Cor', 'Comprimento aproximado (m)', 'Circuito'];
+  const cabecalho = ['Nº do fio', 'De', 'Para', 'Função', 'Seção (mm²)', 'Cor', 'Comprimento aproximado (m)', 'Circuito']; // units-ok: cabeçalho do CSV de ligações, com valores em SI na unidade escrita
   const linhas = vista.lista.map((l) => [
     l.etiqueta, l.deNome, l.paraNome, funcaoFioRotulo(l.funcao), l.secaoMm2, l.cor,
     l.comprimentoAproximadoM, l.circuitoNome ?? l.circuitoId ?? '',
@@ -34,7 +34,7 @@ export function exportarListaDeLigacoesCsv(p: Pick<Project, 'componentFamilies' 
 
 /** Exporta a lista de ligações a partir das linhas já calculadas (útil para prancha/testes). */
 export function listaDeLigacoesParaCsv(linhas: readonly LinhaListaFiacao[]): string {
-  const cabecalho = ['Nº do fio', 'De', 'Para', 'Função', 'Seção (mm²)', 'Cor', 'Comprimento aproximado (m)', 'Circuito'];
+  const cabecalho = ['Nº do fio', 'De', 'Para', 'Função', 'Seção (mm²)', 'Cor', 'Comprimento aproximado (m)', 'Circuito']; // units-ok: cabeçalho do CSV de ligações, com valores em SI na unidade escrita
   const corpo = linhas.map((l) => [
     l.etiqueta, l.deNome, l.paraNome, funcaoFioRotulo(l.funcao), l.secaoMm2, l.cor,
     l.comprimentoAproximadoM, l.circuitoNome ?? l.circuitoId ?? '',

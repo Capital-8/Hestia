@@ -91,7 +91,10 @@ export function desenharPlacasAltura(v: Record<string, number>, lang: Lang, d: D
   d.cotaV(0, ph, xc, { xObj0: cx - 350, xObj1: cx - 350 });
   d.cotaV(ph, baseSinal, xc, { xObj1: cx - espPlaca });
   d.cotaV(baseSinal, baseSinal + sh, xc, { xObj1: cx - espPlaca });
-  d.cotaV(0, lum, xc - 520);
+  d.cotaV(0, lum, xc - 520, { xObj0: cx - 110 });
+  // Extensão na base do bloco, interrompida onde fica o texto da cota de 16 cm.
+  d.linha(xc - 520, lum, xc - 220, lum, { w: TRACO_FINO });
+  d.linha(xc + 40, lum, cx - 110, lum, { w: TRACO_FINO });
   d.cotaV(0, pd, cx + larg + 330, { lado: 1, xObj0: cx + larg, xObj1: cx + larg });
   d.chamada(cx + espParede / 2, ph + (pd - ph) / 2, 12, -3, tp(lang, 'dp_verga'));
   d.chamada(cx + 400, pd + laje / 2, 8, 7, tp(lang, 'dp_laje'));

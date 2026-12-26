@@ -39,8 +39,8 @@ function center(p: Project, element: Element): { x: number; y: number } {
 }
 
 /** Ponto inicial da etiqueta: esquadria no lugar inteligente (fora do arco); o resto, no centro do elemento. */
-function tagStart(p: Project, element: Element): { x: number; y: number } {
-  return (isOpening(element) ? openingTagPoint(p, element.id) : null) ?? center(p, element);
+function tagStart(p: Project, element: Element, planId?: Id): { x: number; y: number } {
+  return (isOpening(element) ? openingTagPoint(p, element.id, { planId }) : null) ?? center(p, element);
 }
 
 export interface TagAllOptions {
@@ -120,7 +120,7 @@ export function tagAllNotTagged(opts?: TagAllOptions): number {
       if (!escolhida || !escolhida.format.includes('{mark}')) familyId = markFamily ?? '';
     }
     const propertyItem: ElementTag['property'] = estrutural ? 'mark' : property;
-    return { id: newId('tag'), hostId: e.id, at: tagStart(p, e), property: propertyItem, ...(familyId ? { familyId } : {}), orientation, leader };
+    return { id: newId('tag'), hostId: e.id, at: tagStart(p, e, planId), property: propertyItem, ...(familyId ? { familyId } : {}), orientation, leader };
   });
   if (!itemsParciais.length) { useUi.setState({ status: { key: 'edc_all_tagged' } }); return 0; }
   // Espalha as etiquetas novas (afastamento em passos de papel) para não empilharem sobre o mesmo ponto nem sobre

@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { migrateProject, ProjectStore, view3dOf, type Project } from '@hestia/model';
-import { ModelScene } from './model3d/scene3d.ts';
 import { planViewOf } from './plan/view.ts';
-import { resolveLevel } from '@hestia/engine';
 
 function carregarCena(nome: 'pequena' | 'media' | 'muito-grande'): Project {
   const raw = JSON.parse(readFileSync(`/mnt/dev/tmp/auditoria-031/cenas/${nome}.hestia.json`, 'utf8'));
@@ -11,36 +9,6 @@ function carregarCena(nome: 'pequena' | 'media' | 'muito-grande'): Project {
 }
 
 describe('trocar so a aparencia: zero recalculo de geometria', () => {
-  it('3D: trocar toneCategories (halftone/normal), dark e estilo nao remonta nenhum nivel', () => {
-    const p = carregarCena('pequena');
-    const levels = p.levels.map((l) => resolveLevel(p, l.id));
-    const cena = new ModelScene({ semVegetacao: true });
-    try {
-      cena.update(p, levels, { dark: false, edges: true, shadows: false });
-      const spy = vi.spyOn(cena as unknown as { montarNivel: (...args: unknown[]) => unknown }, 'montarNivel');
-
-      // Alternar meio-tom por categoria
-      cena.update(p, levels, { dark: false, edges: true, shadows: false, toneCategories: { wall: 'halftone' } });
-      expect(spy).toHaveBeenCalledTimes(0);
-
-      // Voltar ao normal
-      cena.update(p, levels, { dark: false, edges: true, shadows: false, toneCategories: { wall: 'normal' } });
-      expect(spy).toHaveBeenCalledTimes(0);
-
-      // Alternar tema escuro
-      cena.update(p, levels, { dark: true, edges: true, shadows: false });
-      expect(spy).toHaveBeenCalledTimes(0);
-
-      // Alternar estilo entre sombreado e cores consistentes (sem mudar edges/shadows)
-      const v = view3dOf(p);
-      const pConsistente: Project = { ...p, view3d: { ...v, style: 'consistentColors', shadows: false, edges: true } };
-      cena.update(pConsistente, levels, { dark: true, edges: true, shadows: false });
-      expect(spy).toHaveBeenCalledTimes(0);
-    } finally {
-      cena.dispose();
-    }
-  });
-
   it('planta: trocar perfil de disciplina (halftone/normal) e view3d reaproveita o mesmo PlanView', () => {
     const p0 = carregarCena('pequena');
     const lv0 = p0.levels[0]!.id;

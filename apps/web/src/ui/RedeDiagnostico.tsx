@@ -51,7 +51,7 @@ const FORMATADORES = new Map<Lang, Intl.NumberFormat>();
 const numero = (v: number | undefined, lang: Lang): string => {
   let f = FORMATADORES.get(lang);
   if (!f) {
-    f = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+    f = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }); // units-ok: diagnóstico em mm e % fixos; o número sai no idioma e a unidade está no texto traduzido
     FORMATADORES.set(lang, f);
   }
   return f.format(v ?? 0);
@@ -80,6 +80,10 @@ export function textoDoDiagnostico(d: Diagnostico, t: Tradutor, lang: Lang, nome
       return t('rede_coladas', { mm: numero(d.valor, lang) });
     case 'curvatura_fechada':
       return t('rede_curvatura', { necessario: numero(d.valor, lang), disponivel: numero(d.limite, lang) });
+    case 'cruza_viga':
+      return t('rede_cruza_viga');
+    case 'cruza_pilar':
+      return t('rede_cruza_pilar');
     case 'dn_incoerente':
       return t('rede_dn_incoerente', { tubo: numero(d.valor, lang), porta: numero(d.limite, lang) });
     case 'conexao_sem_peca': {
@@ -101,6 +105,8 @@ export function textoDoDiagnostico(d: Diagnostico, t: Tradutor, lang: Lang, nome
       return t('rede_el_quadro_posicoes', { n: d.valor ?? 0, limite: d.limite ?? 0 });
     case 'ponto_potencia_zero':
       return t('rede_el_potencia_zero', { circuito });
+    case 'dr_abaixo_carga':
+      return t('rede_el_dr_abaixo_carga', { valor: numero(d.valor, lang), limite: numero(d.limite, lang) });
   }
 }
 

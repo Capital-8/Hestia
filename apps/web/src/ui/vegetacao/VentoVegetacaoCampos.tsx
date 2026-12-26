@@ -149,8 +149,8 @@ export function VentoVegetacaoCampos({
               value={vento.rajadas}
               min={0}
               max={1}
-              unit="%"
-              scale={100}
+              unit="%" // units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto
+              scale={100} // units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto
               decimals={0}
               disabled={disabled}
               onCommit={(v) => set({ rajadas: Math.min(1, Math.max(0, v)) })}

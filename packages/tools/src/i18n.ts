@@ -417,6 +417,7 @@ const PT = {
   tl_msg_af_component_boundary: 'limite da {type}',
   tl_msg_af_component_riser: 'espelho da {type}',
   tl_msg_component_inserted: 'Inserção: {nome}. Clique para inserir outro; Esc sai.',
+  tl_msg_caixa_laje_fina: 'A laje é mais fina que a caixa do teto: a caixa sobra por baixo.',
   tl_msg_component_edge: 'Aresta de escada/rampa: use Editar croqui para alterar o croqui.',
   tl_msg_component_move: 'Para mover a escada/rampa inteira, selecione o elemento (Selecionar) e use Mover.',
 
@@ -1632,6 +1633,7 @@ const EN: Record<DictKey, string> = {
   tl_msg_af_component_boundary: '{type} boundary',
   tl_msg_af_component_riser: '{type} riser',
   tl_msg_component_inserted: 'Insertion: {nome}. Click to insert another; Esc exits.',
+  tl_msg_caixa_laje_fina: 'The slab is thinner than the ceiling box: the box sticks out below.',
   tl_msg_component_edge: 'Stair/ramp edge: use Edit Sketch to change the sketch.',
   tl_msg_component_move: 'To move the whole stair/ramp, select the element (Select) and use Move.',
 
@@ -2918,6 +2920,7 @@ const ES: Record<DictKey, string> = {
   tl_msg_af_component_boundary: 'límite de la {type}',
   tl_msg_af_component_riser: 'contrahuella de la {type}',
   tl_msg_component_inserted: 'Inserción: {nome}. Haga clic para insertar otro; Esc sale.',
+  tl_msg_caixa_laje_fina: 'La losa es más delgada que la caja de techo: la caja sobresale por debajo.',
   tl_msg_component_edge: 'Arista de escalera/rampa: use Editar boceto para cambiar el boceto.',
   tl_msg_component_move: 'Para mover la escalera/rampa completa, seleccione el elemento (Seleccionar) y use Mover.',
 
@@ -4110,6 +4113,7 @@ const DE: Record<DictKey, string> = {
   tl_msg_af_component_boundary: 'Begrenzung der {type}',
   tl_msg_af_component_riser: 'Setzstufe der {type}',
   tl_msg_component_inserted: 'Einfügen: {nome}. Klicken für ein weiteres; Esc beendet.',
+  tl_msg_caixa_laje_fina: 'Die Decke ist dünner als die Deckendose: die Dose steht unten vor.',
   tl_msg_component_edge: 'Treppen-/Rampenkante: Verwenden Sie Skizze bearbeiten, um die Skizze zu ändern.',
   tl_msg_component_move: 'Um die gesamte Treppe/Rampe zu verschieben, wählen Sie das Element (Auswählen) und verwenden Sie Verschieben.',
 
@@ -5321,6 +5325,7 @@ const FR: Record<DictKey, string> = {
   tl_msg_af_component_boundary: 'limite de la {type}',
   tl_msg_af_component_riser: 'contremarche de la {type}',
   tl_msg_component_inserted: 'Insertion : {nome}. Cliquez pour en insérer un autre ; Échap quitte.',
+  tl_msg_caixa_laje_fina: 'La dalle est plus mince que la boîte de plafond : la boîte dépasse en dessous.',
   tl_msg_component_edge: 'Arête d\'escalier/rampe : utilisez Modifier l\'esquisse pour changer l\'esquisse.',
   tl_msg_component_move: 'Pour déplacer tout l\'escalier/la rampe, sélectionnez l\'élément (Sélectionner) et utilisez Déplacer.',
 
@@ -6539,6 +6544,7 @@ const IT: Record<DictKey, string> = {
   tl_msg_af_component_boundary: 'limite della {type}',
   tl_msg_af_component_riser: 'alzata della {type}',
   tl_msg_component_inserted: 'Inserimento: {nome}. Clic per inserirne un altro; Esc esce.',
+  tl_msg_caixa_laje_fina: 'Il solaio è più sottile della scatola a soffitto: la scatola sporge sotto.',
   tl_msg_component_edge: 'Spigolo di scala/rampa: usare Modifica schizzo per modificare lo schizzo.',
   tl_msg_component_move: 'Per spostare l\'intera scala/rampa, selezionare l\'elemento (Seleziona) e usare Sposta.',
 
@@ -7757,6 +7763,7 @@ const PL: Record<DictKey, string> = {
   tl_msg_af_component_boundary: 'granica {type}',
   tl_msg_af_component_riser: 'podstopnica {type}',
   tl_msg_component_inserted: 'Wstawienie: {nome}. Kliknij, aby wstawić kolejny; Esc kończy.',
+  tl_msg_caixa_laje_fina: 'Strop jest cieńszy niż puszka sufitowa: puszka wystaje od dołu.',
   tl_msg_component_edge: 'Krawędź schodów/rampy: użyj Edytuj szkic, aby zmienić szkic.',
   tl_msg_component_move: 'Aby przenieść całe schody/rampę, zaznacz element (Wybierz) i użyj Przenieś.',
 

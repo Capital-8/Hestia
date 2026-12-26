@@ -45,7 +45,14 @@ const numbers = (labels: Array<{ text: string }>) => labels.map((l) => l.text).f
 describe('caracol de 540° na planta (decisão 0014 §1 item 9)', () => {
   const p = spiralProject(540, 19);
   const st = resolved(p);
-  const ops = resolverZoom(stairFills(p, [st], LIGHT, false, 'fine', VIEW, { cutZ: CUT, topZ: TOP_ALL }), VIEW.zoom);
+  const ops = resolverZoom(stairFills(p, [st], LIGHT, false, 'fine', VIEW, { cutZ: CUT, topZ: TOP_ALL }, undefined, 50), VIEW.zoom);
+
+  it('em escala em que o piso não comporta a letra (1:200), os números saem e os traços ficam', () => {
+    const em = (escala: number) => stairFills(p, [st], LIGHT, false, 'fine', VIEW, { cutZ: CUT, topZ: TOP_ALL }, undefined, escala);
+    expect(numbers(em(50).labels)).toHaveLength(18);
+    expect(numbers(em(200).labels)).toEqual([]);
+    expect(em(200).strokes).toHaveLength(em(50).strokes.length);
+  });
 
   it('volta de baixo cheia, volta de cima tracejada: o contorno de cada degrau acima do corte é tracejado', () => {
     const steps = closedStrokes(ops.strokes).filter((s) => !isPost(s.pts));
@@ -129,7 +136,7 @@ describe('caracol de 720° (duas voltas completas) e limites do intervalo', () =
   it('720° com 25 espelhos: 10 degraus abaixo de 1,20 m, 14 acima; numeração 1..24 contínua', () => {
     const p = spiralProject(720, 25);
     const st = resolved(p);
-    const ops = stairFills(p, [st], LIGHT, false, 'fine', VIEW, { cutZ: CUT, topZ: TOP_ALL });
+    const ops = stairFills(p, [st], LIGHT, false, 'fine', VIEW, { cutZ: CUT, topZ: TOP_ALL }, undefined, 50);
     const steps = closedStrokes(ops.strokes).filter((s) => !isPost(s.pts));
     expect(steps.filter((s) => s.dash)).toHaveLength(14);
     expect(steps.filter((s) => !s.dash)).toHaveLength(10);
@@ -139,7 +146,7 @@ describe('caracol de 720° (duas voltas completas) e limites do intervalo', () =
   it('topo da vista em 2,30 m: a escada sai inteira, até o próprio topo (rótulos 1..18)', () => {
     const p = spiralProject(540, 19);
     const st = resolved(p);
-    const ops = stairFills(p, [st], LIGHT, false, 'fine', VIEW, { cutZ: CUT, topZ: 2.3 });
+    const ops = stairFills(p, [st], LIGHT, false, 'fine', VIEW, { cutZ: CUT, topZ: 2.3 }, undefined, 50);
     expect(numbers(ops.labels).map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
     expect(closedStrokes(ops.strokes).filter((s) => !isPost(s.pts))).toHaveLength(18);
   });
@@ -147,7 +154,7 @@ describe('caracol de 720° (duas voltas completas) e limites do intervalo', () =
   it('caracol com a base acima do corte: o poste sai tracejado e sem preenchimento', () => {
     const p = spiralProject(540, 19);
     const st = resolved(p);
-    const ops = stairFills(p, [st], LIGHT, false, 'fine', VIEW, { cutZ: -0.5, topZ: TOP_ALL });
+    const ops = stairFills(p, [st], LIGHT, false, 'fine', VIEW, { cutZ: -0.5, topZ: TOP_ALL }, undefined, 50);
     expect(postFills(ops.fills)).toHaveLength(0);
     const post = closedStrokes(ops.strokes).find((s) => isPost(s.pts))!;
     expect(post.dash).toBeDefined();
@@ -156,7 +163,7 @@ describe('caracol de 720° (duas voltas completas) e limites do intervalo', () =
   it('poste monolítico: só o contorno, sem preenchimento do material', () => {
     const p = spiralProject(540, 19, 'stt_caracol_monolitica');
     const st = resolved(p);
-    const ops = stairFills(p, [st], LIGHT, false, 'medium', VIEW, { cutZ: CUT, topZ: TOP_ALL });
+    const ops = stairFills(p, [st], LIGHT, false, 'medium', VIEW, { cutZ: CUT, topZ: TOP_ALL }, undefined, 50);
     expect(postFills(ops.fills)).toHaveLength(0);
     expect(closedStrokes(ops.strokes).filter((s) => isPost(s.pts))).toHaveLength(1);
   });
@@ -164,7 +171,7 @@ describe('caracol de 720° (duas voltas completas) e limites do intervalo', () =
   it('grosseiro: o poste do estilo poste entra só como preenchimento; sem contornos nem rótulos', () => {
     const p = spiralProject(540, 19);
     const st = resolved(p);
-    const ops = stairFills(p, [st], LIGHT, false, 'coarse', VIEW, { cutZ: CUT, topZ: TOP_ALL });
+    const ops = stairFills(p, [st], LIGHT, false, 'coarse', VIEW, { cutZ: CUT, topZ: TOP_ALL }, undefined, 50);
     expect(postFills(ops.fills)).toHaveLength(1);
     expect(ops.strokes).toHaveLength(0);
     expect(ops.labels).toHaveLength(0);

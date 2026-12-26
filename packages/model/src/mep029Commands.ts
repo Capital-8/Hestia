@@ -159,6 +159,10 @@ function validarConfigFiacao(c: ConfigFiacao): ConfigFiacao {
     if (typeof c.marcasNaPlanta !== 'boolean') throw new Error('As marcas da fiação na planta precisam ser sim ou não.');
     out.marcasNaPlanta = c.marcasNaPlanta;
   }
+  if (c.linhasDeComandoNaFolha !== undefined) {
+    if (typeof c.linhasDeComandoNaFolha !== 'boolean') throw new Error('As linhas de comando na planta precisam ser sim ou não.');
+    out.linhasDeComandoNaFolha = c.linhasDeComandoNaFolha;
+  }
   if (c.cores !== undefined) {
     const cores: NonNullable<ConfigFiacao['cores']> = {};
     for (const [papel, cor] of Object.entries(c.cores)) {

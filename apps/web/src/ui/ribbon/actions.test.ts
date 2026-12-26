@@ -183,7 +183,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
     expect(pt(ACTIONS.editPerimeter.label)).toBe('Editar perímetro');
   });
 
-  it('a composição por área mantém exatamente as 201 ações (nenhuma some nem duplica)', () => {
+  it('a composição por área mantém exatamente as 202 ações (nenhuma some nem duplica)', () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([...IDS_DA_FAIXA, ...IDS_MEP029_FRENTE_D].sort());
     for (const [id, def] of Object.entries(ACTIONS)) {
       expect(def.label, id).toBeTruthy();
@@ -238,12 +238,12 @@ const IDS_DA_FAIXA = [
   'pontoTomada', 'pontoTomadaDupla', 'pontoTomadaEspecifica', 'pontoInterruptor', 'pontoInterruptorParalelo',
   'pontoTv', 'pontoDados', 'pontoTelefone', 'pontoSensor', 'pontoQuadro', 'conferirEletrica',
   'schedWalls', 'schedFloors', 'schedSlabs', 'schedCeilings', 'schedRoofs', 'schedStairs', 'schedRamps',
-  'schedRooms', 'schedOpenings', 'schedMass',
+  'schedRooms', 'schedOpenings', 'schedMass', 'schedVegetacao',
   'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost', 'armaduras', 'isolarArmaduras', 'numerarMarcasEstruturais', 'renumerarMarcasEstruturais', 'tabelaFerros', 'resumoAco', 'pranchaDetalhamento', 'etiquetarArmaduras', 'abrirDetalhamento',
   'terrenoPontos', 'terrenoCurvas', 'regiaoSubdivisao', 'regiaoPlataforma', 'regiaoPlataformaElemento',
   'regiaoNivelada', 'loteDesenhar', 'lotePorTabela', 'indicesLote', 'importTerreno', 'editTerreno',
   'localizacao', 'corteAterro', 'mapaCorteAterro',
-  'schedColumns', 'schedBeams', 'schedFootings', 'lajeEstrutural', 'column', 'beam', 'footing', 'bloco', 'estaca',
+  'schedColumns', 'schedBeams', 'schedFootings', 'lajeEstrutural', 'armaduraNegativa', 'column', 'beam', 'footing', 'bloco', 'estaca',
   'structuralEditType', 'structuralRotate90', 'columnSection', 'footingAtColumns', 'paintFace3d', 'openFaceStudio',
   'collabSession', 'collabShare', 'collabJoin', 'collabPeers', 'collabSync', 'collabActivity', 'collabWorksets',
 ] as const;

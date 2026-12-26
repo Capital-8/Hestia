@@ -1,6 +1,7 @@
 import { union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
+import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { frameOfWall, openingBandRing, openingGeometry, pegadaDoComponente, resolveAngularDimension, resolveCeilings, wallEndCorners, type ResolvedLevel } from '@hestia/engine';
-import { dimensionStyleOf, dimensionStyleFor, dimensionFormatStyle, angularDimensionGeometry, dimensionGeometry, dimensionPoints, dimensionText, DIM_TEXT_MM, isCad, isComponent, isGeneric, isOpening, isWall, levelRoomSeparators, unitsOf, type Id, type Project, detailLinePoints } from '@hestia/model';
+import { dimensionStyleOf, dimensionStyleFor, dimensionFormatStyle, angularDimensionGeometry, dimensionGeometry, dimensionPoints, dimensionText, DIM_TEXT_MM, isCad, isComponent, isGeneric, isOpening, isWall, levelRoomSeparators, unitsOf, type Id, type Project, detailLinePoints, conjuntoSimbolosAtivo, ID_QUADRO_ELETRICO, type Component } from '@hestia/model';
 import { floorSelectionOps } from './floors.ts';
 import { ALCA_PX, quadradoEm } from './marcadores.ts';
 import { slabSelectionOps } from './slabs.ts';
@@ -208,6 +209,19 @@ function comAnotacoes(out: PlanOps, input: PlanInput, escala: number, target: { 
 }
 
 /**
+ * Contorno do componente selecionado: a pegada. No quadro, a planta mostra o símbolo (tamanho de papel) no lugar da
+ * geometria, e a pegada incluiria a porta aberta que não aparece; ali o contorno é o do próprio símbolo.
+ */
+function contornoDaSelecao(input: PlanInput, c: Component, escala: number): Vec2[][] {
+  const p = input.project;
+  if (c.familyId === ID_QUADRO_ELETRICO) {
+    const simbolo = simbolosDePlanta(p, c, input.theme.select, 'medium', input.theme.bg, escala, conjuntoSimbolosAtivo(p, { planId: input.planId }));
+    if (simbolo.substituiGeometria && simbolo.fills.length > 0) return simbolo.fills.flatMap((f) => f.polygons.flat());
+  }
+  return pegadaDoComponente(p, c).flat();
+}
+
+/**
  * Sobreposição de seleção e hover. Não depende do cursor, da pré-visualização nem da captura: mudar o cursor refaz só a
  * camada viva (`buildPlanLiveOverlay`), e mudar o hover refaz só a camada de hover (`buildPlanHoverOverlay`), sem tocar
  * nos destaques da seleção nem na geometria do nível.
@@ -248,7 +262,7 @@ export function buildPlanSelectionOverlay(input: PlanInput): PlanOps {
       const e = p.elements[id];
       // Componentes: contorno da pegada, como o genérico, um pouco mais grosso que o desenho normal.
       if (isComponent(e) && !hidden?.has(id)) {
-        for (const ring of pegadaDoComponente(p, e).flat()) out.strokes.push({ pts: ring, closed: true, widthPx: 2, color: theme.select, alpha: 1 });
+        for (const ring of contornoDaSelecao(input, e, style.scale)) out.strokes.push({ pts: ring, closed: true, widthPx: 2, color: theme.select, alpha: 1 });
         continue;
       }
       if (!isWall(e) || hidden?.has(id)) continue;
@@ -391,7 +405,7 @@ export function buildPlanOverlay(input: PlanInput): PlanOps {
       const e = p.elements[id];
       // Componentes: contorno da pegada, como o genérico, um pouco mais grosso que o desenho normal.
       if (isComponent(e) && !hidden?.has(id)) {
-        for (const ring of pegadaDoComponente(p, e).flat()) out.strokes.push({ pts: ring, closed: true, widthPx: 2, color: theme.select, alpha: 1 });
+        for (const ring of contornoDaSelecao(input, e, style.scale)) out.strokes.push({ pts: ring, closed: true, widthPx: 2, color: theme.select, alpha: 1 });
         continue;
       }
       if (!isWall(e) || hidden?.has(id)) continue;

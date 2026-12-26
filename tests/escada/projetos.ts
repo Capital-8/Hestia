@@ -2,7 +2,7 @@
  * Projetos de escada criados pelo mesmo caminho do usuário (ferramentas de escada, viga e laje, comandos de nível),
  * salvos e reabertos. Servem aos testes que conferem o corte contra o modelo.
  */
-import { ProjectStore, createEmptyProject, lancesDaEscada, migrateProject, serializeProject, stairBaseZ, stairTopZ, type Id, type LanceEscada, type Project, type Stair } from '@hestia/model';
+import { ProjectStore, createEmptyProject, lancesDaEscada, migrateProject, projetoComRampas, serializeProject, stairBaseZ, stairTopZ, type Id, type LanceEscada, type Project, type Stair } from '@hestia/model';
 import { clickAt, makeEnv, tool } from '../../packages/tools/src/testEnv.ts';
 import type { Tool } from '../../packages/tools/src/types.ts';
 
@@ -114,7 +114,8 @@ export interface Apoios {
  * espelho, a viga fica toda do lado do piso e a laje encosta na outra face.
  */
 export function apoios(o: Obra, saida: Apoios, chegada: Apoios): Obra {
-  const p = o.store.project;
+  // A rampa reta é lida como a escada virtual dela.
+  const p = projetoComRampas(o.store.project);
   const s = p.elements[o.stairId] as Stair;
   const lances = lancesDaEscada(s, p.stairTypes[s.typeId]!, stairBaseZ(p, s), stairTopZ(p, s));
   const pontas: [LanceEscada, number, -1 | 1, Id, Apoios][] = [

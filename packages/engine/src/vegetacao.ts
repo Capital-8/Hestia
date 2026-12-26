@@ -126,7 +126,7 @@ export function areaPoligono(r: Vec2[]): number {
   return Math.abs(s) / 2;
 }
 
-/** Área aproximada coberta pelo espalhamento (m²): faixa do pincel, polígono da região ou faixa da cerca. */
+/** Área aproximada coberta pelo espalhamento (m²): faixa do pincel, polígono da região ou faixa da cerca. */ // units-ok: comentário do código, não é texto de interface
 export function areaDoEspalhamento(e: Pick<Espalhamento, 'forma' | 'tracado' | 'raio'>): number {
   if (e.forma === 'regiao') return areaPoligono(e.tracado);
   if (e.forma === 'cerca') return comprimentoTracado(e.tracado) * e.raio * 2;

@@ -11,7 +11,7 @@ import {
   buildStairSchedule,
   buildWallSchedule,
 } from '@hestia/engine';
-import { elementosDoDetalheArmadura, formatQuantity, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, unitsOf, type ArmaduraDetailKind, type Id, type Project, type Quantity, type SheetTableBlock, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { barrasDoElemento, elementosDoDetalheArmadura, formatQuantity, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, unitsOf, type ArmaduraDetailKind, type Id, type Project, type Quantity, type SheetTableBlock, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { t, type Lang } from '../i18n.ts';
 import { tx } from '../detalhamento/textos.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from '../detalhamento/estilo.ts';
@@ -301,7 +301,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
       const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
       const rows: PaperTableRow[] = [];
       for (const g of tf.grupos) {
-        rows.push({ strong: true, cells: [g.pecas > 1 ? `${g.marca} x ${g.pecas} ${t(lang, 'rn_rebar_pieces')}` : g.marca, '', '', '', ''] });
+        const rotulo = g.rotulo ?? g.marca;
+        rows.push({ strong: true, cells: [g.pecas > 1 ? `${rotulo} x ${g.pecas} ${t(lang, 'rn_rebar_pieces')}` : rotulo, '', '', '', ''] });
         for (const pos of g.posicoes) {
           rows.push({
             cells: [
@@ -365,8 +366,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
         : t(lang, 'rn_rebar_col_weight');
       const notes = table === 'resumoAco'
         ? [
-            `${tx(lang, 'volumeConcreto')} = ${fmt(tf.resumo.volumeConcretoM3, 2)} m³`,
-            `${tx(lang, 'areaForma')} = ${fmt(tf.resumo.areaFormaM2, 2)} m²`,
+            `${tx(lang, 'volumeConcreto')} = ${formatQuantity(unitsOf(p, lang), 'volume', tf.resumo.volumeConcretoM3, { decimals: 2 })}`,
+            `${tx(lang, 'areaForma')} = ${formatQuantity(unitsOf(p, lang), 'area', tf.resumo.areaFormaM2, { decimals: 2 })}`,
           ]
         : undefined;
       const tituloTabela = tituloComEscopo(p, view, title(table === 'tabelaPesos' ? 'rn_sheet_schedule_tabela_pesos' : 'rn_sheet_schedule_resumo_aco'), lang);
@@ -394,9 +395,10 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
 
 /** Resumo de um grupo de peças diz de quem é a soma: "Resumo de aço - Vigas, Térreo (soma de 14 peças)". */
 function tituloComEscopo(p: Project, view: ScheduleView, titulo: string, lang: Lang): string {
-  const pecas = (view.elementoIds ?? []).flatMap((id) => (p.elements[id] ? [p.elements[id]!] : []));
+  // Só conta quem tem aço: o contrapiso de um pavimento não é peça da soma.
+  const pecas = (view.elementoIds ?? []).flatMap((id) => { const e = p.elements[id]; return e && barrasDoElemento(p, id).length > 0 ? [e] : []; });
   if (pecas.length === 0) return titulo;
-  const grupos = new Set(pecas.map((e) => (e.kind === 'column' ? 'grupoPilares' : e.kind === 'beam' ? 'grupoVigas' : e.kind === 'slab' || e.kind === 'floor' ? 'grupoLajes' : e.kind === 'stair' ? 'grupoEscadas' : 'grupoFundacao')));
+  const grupos = new Set(pecas.map((e) => (e.kind === 'column' ? 'grupoPilares' : e.kind === 'beam' ? 'grupoVigas' : e.kind === 'slab' || e.kind === 'floor' ? 'grupoLajes' : e.kind === 'stair' ? 'grupoEscadas' : e.kind === 'ramp' ? 'grupoRampas' : 'grupoFundacao')));
   const niveis = new Set(pecas.map((e) => ('levelId' in e ? e.levelId : undefined)));
   const grupo = grupos.size === 1 ? tx(lang, [...grupos][0]!) : '';
   const nivel = niveis.size === 1 ? (p.levels.find((l) => l.id === [...niveis][0])?.name ?? '') : '';
@@ -429,15 +431,34 @@ function faixaDoBloco(bloco: SheetTableBlock, total: number): { inicio: number; 
   return { inicio, fim };
 }
 
+/** Faixas dos blocos nas linhas do conteúdo (índices limitados ao total de linhas). */
+function faixasDosBlocos(blocos: readonly SheetTableBlock[], total: number): { inicio: number; fim: number }[] {
+  return blocos.map((b) => faixaDoBloco(b, total));
+}
+
+const ehLinhaDeGrupo = (r: PaperTableRow | undefined): boolean =>
+  !!r && r.strong === true && (r.cells[0] ?? '') !== '' && r.cells.slice(1).every((c) => c === '');
+
+/** Linha repetida no topo do bloco que começa no meio do grupo de uma peça: "MARCA (continuação)". */
+function continuacaoDoBloco(rows: readonly PaperTableRow[], inicio: number, lang: Lang): PaperTableRow | null {
+  if (inicio <= 0 || inicio >= rows.length || ehLinhaDeGrupo(rows[inicio])) return null;
+  for (let i = inicio - 1; i >= 0; i--) {
+    if (ehLinhaDeGrupo(rows[i])) {
+      return { strong: true, cells: [`${rows[i]!.cells[0] ?? ''} (${t(lang, 'rn_rebar_continuation')})`, '', '', '', ''] };
+    }
+  }
+  return null;
+}
+
 /** Tamanho (mm de papel) do quadro, contando as linhas: o mesmo usado na inserção e no desenho. */
 export function scheduleTableSizeMm(p: Project, view: ScheduleView, lang: Lang = 'pt'): { w: number; h: number } {
   const content = conteudoDaTabela(p, view, lang);
   if (Array.isArray(view.blocos) && view.blocos.length > 0) {
-    const total = content.rows.length;
-    const alturas = view.blocos.map((b, i) => {
-      const { inicio, fim } = faixaDoBloco(b, total);
-      const notas = i === view.blocos!.length - 1 ? (content.notes?.length ?? 0) : 0;
-      return paperTableHeightMm(fim - inicio, notas);
+    const faixas = faixasDosBlocos(view.blocos, content.rows.length);
+    const alturas = faixas.map(({ inicio, fim }, i) => {
+      const extra = fim > inicio && continuacaoDoBloco(content.rows, inicio, lang) ? 1 : 0;
+      const notas = i === faixas.length - 1 ? (content.notes?.length ?? 0) : 0;
+      return paperTableHeightMm(fim - inicio + extra, notas);
     });
     const w = view.blocos.length * content.widthMm + Math.max(0, view.blocos.length - 1) * TABELA_BLOCO_ESPACO_MM;
     return { w, h: Math.max(0, ...alturas) };
@@ -450,13 +471,14 @@ export function scheduleTablePartsOf(p: Project, vp: SheetViewport, view: Schedu
   const content = conteudoDaTabela(p, view, lang);
   if (!Array.isArray(view.blocos) || view.blocos.length === 0) return paperTablePartsOf(vp, content, lang);
   const out = emptyParts();
-  const total = content.rows.length;
-  for (const [i, bloco] of view.blocos.entries()) {
-    const { inicio, fim } = faixaDoBloco(bloco, total);
+  const faixas = faixasDosBlocos(view.blocos, content.rows.length);
+  for (const [i, { inicio, fim }] of faixas.entries()) {
     const rows = content.rows.slice(inicio, fim);
-    const ultimo = i === view.blocos.length - 1;
-    const blocoContent: PaperTableContent = { ...content, rows, ...(ultimo ? {} : { notes: undefined }) };
-    const h = paperTableHeightMm(rows.length, ultimo ? (content.notes?.length ?? 0) : 0);
+    const cont = rows.length > 0 ? continuacaoDoBloco(content.rows, inicio, lang) : null;
+    const rowsDoBloco = cont ? [cont, ...rows] : rows;
+    const ultimo = i === faixas.length - 1;
+    const blocoContent: PaperTableContent = { ...content, rows: rowsDoBloco, ...(ultimo ? {} : { notes: undefined }) };
+    const h = paperTableHeightMm(rowsDoBloco.length, ultimo ? (content.notes?.length ?? 0) : 0);
     const x = vp.at.x + i * (content.widthMm + TABELA_BLOCO_ESPACO_MM);
     const y = vp.at.y + Math.max(0, vp.size.h - h);
     const partes = paperTablePartsOf({ at: { x, y }, size: { w: content.widthMm, h } }, blocoContent, lang);

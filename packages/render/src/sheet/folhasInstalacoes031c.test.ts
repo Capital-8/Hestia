@@ -277,7 +277,7 @@ function cenaLegenda(): Project {
   ids.forEach((id, i) => {
     p.elements[`e${i}`] = comp(`e${i}`, id, { x: i, y: 1, z: id === 'fam_interruptor_simples' ? 0 : 0.3 });
   });
-  // Eletroduto no teto/parede com DN 20: a legenda traz o tipo de linha e o diâmetro.
+  // Eletroduto no teto/parede com DN 20: a legenda traz só o tipo de linha.
   p.componentFamilies.fam_eletrica_tubo_corte = fam('fam_eletrica_tubo_corte');
   p.elements.tubo = comp('tubo', 'fam_eletrica_tubo_corte', { x: 0, y: 0, z: 0.3, values: { L: 1000, DN: 20 } });
   p.circuitosEletricos = { c1: { id: 'c1', nome: 'C1', tipo: 'iluminacao', quadroId: undefined, tensao: 127, cor: '#d9480f', pontos: [] } };
@@ -315,12 +315,19 @@ describe('item 4: legenda sem desenho repetido e arandela própria', () => {
     const caixaDe = (texto: string) => {
       const rot = rotulo(texto);
       if (!rot) throw new Error(`rótulo ausente: ${texto}`);
-      return { x: 20 + 4, y: rot.at.y - 2.9, w: 18, h: 5.4 };
+      // A caixa é a desenhada na linha do rótulo (o rótulo não fica sempre à mesma altura dentro dela).
+      const q = partes.paths.find((s) => {
+        const xs = s.pts.map((v) => v.x);
+        const ys = s.pts.map((v) => v.y);
+        return s.closed && s.pts.length === 4 && Math.abs(Math.max(...xs) - Math.min(...xs) - 18) < 0.01 && Math.min(...ys) <= rot.at.y && Math.max(...ys) >= rot.at.y;
+      });
+      if (!q) throw new Error(`caixa ausente: ${texto}`);
+      return { x: Math.min(...q.pts.map((v) => v.x)), y: Math.min(...q.pts.map((v) => v.y)), w: 18, h: 5.4 };
     };
     const sig = (texto: string): string => assinaturaLinhas(partes, caixaDe(texto));
     expect(sig('Arandela de parede (com luz)')).not.toBe(sig('Interruptor simples'));
     expect(sig('Neutro')).not.toBe(sig('Retorno'));
-    expect(sig('Eletroduto no teto ou parede')).not.toBe(sig('Eletroduto DN 20'));
+    expect(rotulo('Eletroduto DN 20')).toBeUndefined();
 
     // Todas as caixas de símbolo da legenda (18 × 5,4 mm): nenhum par com o mesmo desenho.
     const caixas = partes.paths

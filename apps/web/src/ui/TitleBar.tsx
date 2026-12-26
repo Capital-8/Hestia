@@ -1,5 +1,5 @@
 import { useRef, type ReactElement } from 'react';
-import { areaPlanOf, sheetOf, type Project } from '@hestia/model';
+import { areaPlanOf, sheetOf, type Project, projetoComRampas } from '@hestia/model';
 import { editor, useProject, useProjectVersion } from '../editor/controller.ts';
 import { openProjectFile } from '../editor/fileActions.ts';
 import { resolveText, t, useT, type Lang } from '../editor/i18n.ts';
@@ -25,9 +25,10 @@ function viewTitle(p: Project, view: string, levelId: string, sectionId: string 
   if (view === 'detalhe') {
     const virtual = detalheElementId ? rotuloVirtual(p, detalheElementId, lang) : null;
     if (virtual) return t(lang, 'det031_aba', { marca: virtual });
-    const el = detalheElementId ? p.elements[detalheElementId] : undefined;
+    const visto = projetoComRampas(p);
+    const el = detalheElementId ? visto.elements[detalheElementId] : undefined;
     const marca = el && ehElementoDetalhavel(el)
-      ? marcaDoElementoDetalhavel(el, p)
+      ? marcaDoElementoDetalhavel(el, visto)
       : el && 'marca' in el && typeof el.marca === 'string' && el.marca.trim() !== ''
         ? el.marca.trim()
         : (detalheElementId ?? '');

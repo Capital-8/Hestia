@@ -1,4 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
+import type { ArmaduraBarra } from '@hestia/model';
 import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCota } from './estilo.ts';
 import { chamadaDaPosicao, temVariosPassos } from './chamadas.ts';
 import { AMPLIACAO_FORMA, desenharEstriboCircular, desenharEstriboDesdobrado } from './formaEstribo.ts';
@@ -44,6 +45,42 @@ function distanciaAoCaminho(q: Vec2, caminho: readonly Vec2[]): number {
 
 const raioDe = (b: BarraLocal): number => b.barra.raioM ?? b.barra.bitolaMm / 2000;
 
+type ModeloEstriboSecao = {
+  b: BarraLocal;
+  n: number;
+  zona: ReturnType<typeof estribosDoPilar>[number]['zonas'][number];
+  grupo: ReturnType<typeof estribosDoPilar>[number]['grupo'];
+};
+
+/** Estribo que a seção do pilar mostra (o mais próximo da meia altura, como no corte da viga). */
+function estriboDaSecaoPilar(c: ContextoPilar): ModeloEstriboSecao | null {
+  const zMeio = c.altura / 2;
+  let modelo: ModeloEstriboSecao | null = null;
+  let dMin = Infinity;
+  for (const e of estribosDoPilar(c)) {
+    for (const z of e.zonas) {
+      for (const bp of z.barras) {
+        const original = e.grupo.barras.find((x) => x.barra === bp.barra);
+        if (!original) continue;
+        const zm = original.pts.reduce((a, q) => a + q.z, 0) / original.pts.length;
+        if (Math.abs(zm - zMeio) < dMin) {
+          dMin = Math.abs(zm - zMeio);
+          modelo = { b: original, n: z.n, zona: z, grupo: e.grupo };
+        }
+      }
+    }
+  }
+  return modelo;
+}
+
+/** Posição do estribo cujo desdobramento já sai junto da seção do pilar; `null` quando a seção não desenha a forma. */
+export function numeroEstriboDesenhadoNaSecao(c: ContextoPilar): number | null {
+  const modelo = estriboDaSecaoPilar(c);
+  if (!modelo) return null;
+  const forma = modelo.grupo.posicao.forma;
+  return forma.codigo === 'estriboRetangular' || forma.codigo === 'estriboCircular' ? modelo.grupo.posicao.numero : null;
+}
+
 export interface OpcoesSecaoPilar {
   /** Título `SEÇÃO P1` + escala acima da seção (padrão). Falso nos blocos por lance, que não levam título. */
   titulo?: boolean;
@@ -64,26 +101,20 @@ export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}
   p.linha('contorno-concreto', c.anel, { closed: true });
 
   const zMeio = c.altura / 2;
-  const estribos = estribosDoPilar(c);
-  // Estribo mostrado: o mais próximo da meia altura (a seção passa por um estribo, como no corte da viga).
-  let modelo: { b: BarraLocal; n: number; zona: (typeof estribos)[number]['zonas'][number]; grupo: (typeof estribos)[number]['grupo'] } | null = null;
-  let dMin = Infinity;
-  for (const e of estribos) {
-    for (const z of e.zonas) {
-      for (const bp of z.barras) {
-        const original = e.grupo.barras.find((x) => x.barra === bp.barra);
-        if (!original) continue;
-        const zm = original.pts.reduce((a, q) => a + q.z, 0) / original.pts.length;
-        if (Math.abs(zm - zMeio) < dMin) {
-          dMin = Math.abs(zm - zMeio);
-          modelo = { b: original, n: z.n, zona: z, grupo: e.grupo };
-        }
-      }
-    }
+  const modelo = estriboDaSecaoPilar(c);
+  // A forma do estribo é sempre a da barra representativa da posição (a mesma da tabela, do detalhe e da célula);
+  // o estribo escolhido perto da meia altura só define a cota do corte e a quantidade da zona.
+  let caminhoEstribo: Vec2[] | null = null;
+  let barraEstribo: ArmaduraBarra | null = null;
+  if (modelo) {
+    const rep = modelo.grupo.representante ? modelo.grupo.barras.find((x) => x.barra === modelo.grupo.representante) : undefined;
+    const canonica = rep ?? modelo.grupo.barras[0] ?? modelo.b;
+    barraEstribo = canonica.barra;
+    caminhoEstribo = canonica.pts.map((q) => ({ x: q.u, y: q.v }));
+    p.linha('estribo-corte', caminhoEstribo);
   }
-  if (modelo) p.linha('estribo-corte', modelo.b.pts.map((q) => ({ x: q.u, y: q.v })));
 
-  const estriboPts = modelo ? modelo.b.pts.map((q) => ({ x: q.u, y: q.v })) : null;
+  const estriboPts = caminhoEstribo;
   const zCorte = modelo ? modelo.b.pts[0]!.z : zMeio;
   const numeroDe = new Map<unknown, number>();
   for (const g of c.base.grupos) for (const b of g.barras) numeroDe.set(b, g.posicao.numero);
@@ -154,18 +185,19 @@ export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}
   const yAbaixo = yTxt - p.m(5);
   if (modelo) {
     const forma = modelo.grupo.posicao.forma;
-    const gancho = modelo.b.barra.ganchos?.[0];
+    const barraForma = barraEstribo ?? modelo.b.barra;
+    const gancho = barraForma.ganchos?.[0];
     const cx = (minU + maxU) / 2;
     // A seção vale para o lance inteiro: quantidade total da posição; com mais de um passo, o "c/" fica nas zonas da vista.
     const chamada = chamadaDaPosicao(modelo.grupo.posicao, lang, modelo.grupo.posicao.quantidade, temVariosPassos(modelo.grupo.barras.map((b) => b.barra)) ? null : modelo.grupo.posicao.espacamentoCm);
     if (forma.codigo === 'estriboRetangular') {
-      const caminho = modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
-      const cotas = cotasDoEstribo(formaDaPosicao(modelo.b.barra, modelo.grupo.posicao.comprimentoUnitarioCm), forma.cotasMm[0] ?? 0, forma.cotasMm[1] ?? 0);
+      const caminho = caminhoEstribo ?? modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
+      const cotas = cotasDoEstribo(formaDaPosicao(barraForma, modelo.grupo.posicao.comprimentoUnitarioCm), forma.cotasMm[0] ?? 0, forma.cotasMm[1] ?? 0);
       const r = desenharEstriboDesdobrado(p, caminho, cx, yAbaixo, { cotas, lang, anguloGancho: gancho?.anguloGraus ?? 0, ...(gancho ? { raioM: gancho.raioDobraM, retoM: gancho.comprimentoRetoM } : {}), ampliacao: opts.titulo === false ? 1 : AMPLIACAO_FORMA });
       p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     } else if (forma.codigo === 'estriboCircular') {
-      const caminho = modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
-      const fAnel = formaDaPosicao(modelo.b.barra, modelo.grupo.posicao.comprimentoUnitarioCm);
+      const caminho = caminhoEstribo ?? modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
+      const fAnel = formaDaPosicao(barraForma, modelo.grupo.posicao.comprimentoUnitarioCm);
       const anel = fAnel?.anelRaioM;
       const diametroMm = fAnel?.anelDiametroExternoM !== undefined ? fAnel.anelDiametroExternoM * 1000 : (anel ? anel * 2000 : (forma.cotasMm[0] ?? 0));
       const r = desenharEstriboCircular(p, caminho, cx, yAbaixo, { diametroMm, anguloGancho: gancho?.anguloGraus ?? 0, ...(gancho ? { raioM: gancho.raioDobraM, retoM: gancho.comprimentoRetoM } : {}), ...(anel !== undefined ? { raioAnelM: anel } : {}) }, lang);

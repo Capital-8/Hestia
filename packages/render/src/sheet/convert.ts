@@ -141,6 +141,8 @@ function textosDaFolha(l: LabelOp, to: (q: Vec2) => SheetPoint, theme: PlanTheme
     at = shifted(base, l.dx ?? 0, l.dy ?? 0);
   }
   const sizeMm = papel?.fontMm !== undefined ? papel.fontMm : l.fontPx !== undefined ? l.fontPx / SHEET_PX_PER_MM : LABEL_MM;
+  // Meio da altura no ponto: a folha desenha pela linha de base, meia altura de maiúscula abaixo.
+  if (l.vcentro === true) at = { x: at.x, y: at.y - sizeMm * 0.36 };
   // Anti-horário, como na tela (PlanLabels gira -rotation em CSS, que é horário) e no PDF.
   const rotation = l.rotation ?? 0;
   if (l.centroVertical === true) {
@@ -201,7 +203,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     : undefined;
   for (const [i, f] of list.fills.entries()) {
     const polygons = naFolha[i]!;
-    const corBase = f.contour ? contrasteDePapel(inkOf(f.color, f.alpha), theme.ink) : inkOf(f.color, f.alpha);
+    const corBase = f.doPapel ? WHITE : f.contour ? contrasteDePapel(inkOf(f.color, f.alpha), theme.ink) : inkOf(f.color, f.alpha);
     const base = { polygons, color: corBase, ...(f.role ? { role: f.role } : {}) };
     if (!f.hatch) {
       fills.push(base);
@@ -248,7 +250,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     // Alguns traços (viga, contorno de sapata) trazem `widthPx: 1` fixo com `papel`: o piso é o peso de papel, senão
     // saem com 0,001 mm e somem da prancha (issue #70).
     widthMm: s.papel ? Math.max(s.widthPx / SHEET_PX_PER_MM, s.papel.mm * (s.papel.fator ?? 1)) : s.widthPx * SCREEN_PX_MM,
-    color: contrasteDePapel(inkOf(s.color, s.alpha), theme.ink),
+    color: s.tenue ? inkOf(s.color, s.alpha) : contrasteDePapel(inkOf(s.color, s.alpha), theme.ink),
     ...(s.dash ? { dashMm: [s.dash[0] * SCREEN_PX_MM, s.dash[1] * SCREEN_PX_MM] as [number, number] } : {}),
   }));
   return {

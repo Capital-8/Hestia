@@ -32,7 +32,7 @@ const mm = (v: number): string => {
 const pos = (v: number): number => (v > 0.2 ? v : 0.2);
 const textoCorrente = (a: number): string => {
   const r = Math.round(a * 1000) / 1000;
-  return `${Number.isInteger(r) ? String(r) : String(r).replace('.', ',')} A`;
+  return `${Number.isInteger(r) ? String(r) : String(r).replace('.', ',')} A`; // units-ok: marcação de corrente em ampères gravada na peça; a geometria da família não depende do projeto
 };
 const textoCurva = (c: string | undefined): string => (c === 'B' || c === 'D' ? c : 'C');
 
@@ -68,7 +68,8 @@ interface Ctx {
   out: Corpo[];
 }
 
-function contexto(d: DisposicaoModuloQuadro, out: Corpo[]): Ctx {
+/** `opcoes.yMm/zMm` levam o módulo à altura de instalação e à montagem do quadro, como nos demais módulos. */
+function contexto(d: DisposicaoModuloQuadro, out: Corpo[], opcoes: OpcoesModulosDin): Ctx {
   return {
     d,
     id: String(d.moduloId),
@@ -76,8 +77,8 @@ function contexto(d: DisposicaoModuloQuadro, out: Corpo[]): Ctx {
     H: d.alturaMm,
     D: d.profundidadeMm,
     x0: d.xInicioMm,
-    y0: d.yFrontalMm,
-    z0: d.zCentroMm - d.alturaMm / 2,
+    y0: d.yFrontalMm + (opcoes.yMm ?? 0),
+    z0: d.zCentroMm - d.alturaMm / 2 + (opcoes.zMm ?? 0),
     out,
   };
 }
@@ -444,7 +445,7 @@ function bornePassagem(c: Ctx): void {
 /** Constrói os corpos de um módulo novo; devolve false quando o tipo é dos antigos. */
 export function corpoModuloPotencia(d: DisposicaoModuloQuadro, opcoes: OpcoesModulosDin, saida: Corpo[]): boolean {
   const tipo = String(d.tipo).trim().toUpperCase();
-  const c = contexto(d, saida);
+  const c = contexto(d, saida, opcoes);
   switch (tipo) {
     case '4P': disjuntorDin(c, opcoes, '4P'); return true;
     case '1P_N': disjuntorDin(c, opcoes, '1P_N'); return true;

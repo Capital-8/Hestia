@@ -22,7 +22,7 @@ function ehPortador(familia: Familia | undefined): boolean {
   return !/(luva|curva|joelho|te_|_te|reducao|uniao|tampao|adaptador|registro)/i.test(familia.id);
 }
 
-function dnDoComponente(c: Component, familia: Familia | undefined): string {
+export function dnDoComponente(c: Component, familia: Familia | undefined): string {
   const direto = c.values?.DN;
   if (typeof direto === 'number' && Number.isFinite(direto) && direto > 0) return String(Math.round(direto));
   const tipoId = c.typeId ?? familia?.tipoPadrao;

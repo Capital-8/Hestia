@@ -64,16 +64,16 @@ function cenario(): { p: Project; esq: Slab; dir: Slab } {
 const labelsDe = (d: { lista: { labels: readonly { text: string }[] } }): string[] => d.lista.labels.map((l) => l.text);
 
 describe('laje dividida: planta, corte, chamadas, tabela e 3D com as mesmas barras', () => {
-  it('5: a negativa da viga interna aparece igual no detalhamento e na coleta 3D (18 barras de 1,25 m)', () => {
+  it('5: a negativa da viga interna aparece igual no detalhamento e na coleta 3D (16 barras de 1,25 m)', () => {
     const { p, esq } = cenario();
     const detalhe = detalharLaje(p, esq.id, OPC);
     expect(detalhe.avisos).toEqual([]);
     const plantas = detalhe.desenhos.filter((d) => d.id.startsWith('planta-negativa-'));
     expect(plantas.length).toBeGreaterThan(0);
     const labelsPlanta = plantas.flatMap(labelsDe);
-    const chamadaPlanta = labelsPlanta.find((t) => /^18 N\d+ ø10,0 c\/25 C=125$/.test(t));
+    const chamadaPlanta = labelsPlanta.find((t) => /^16 N\d+ ø10,0 c\/25 C=125$/.test(t));
     expect(chamadaPlanta).toBeDefined();
-    const numero = /^18 (N\d+)/.exec(chamadaPlanta!)![1]!;
+    const numero = /^16 (N\d+)/.exec(chamadaPlanta!)![1]!;
 
     const cortes = detalhe.desenhos.filter((d) => d.id.startsWith('corte-'));
     const labelsCorte = cortes.flatMap(labelsDe);
@@ -82,17 +82,17 @@ describe('laje dividida: planta, corte, chamadas, tabela e 3D com as mesmas barr
     const tabela = detalhe.desenhos.find((d) => d.id === 'tabela-ferros')!;
     expect(tabela).toBeDefined();
     const labelsTabela = labelsDe(tabela);
-    expect(labelsTabela).toContain('18');
+    expect(labelsTabela).toContain('16');
     expect(labelsTabela.some((t) => t.includes('10'))).toBe(true);
     expect(labelsTabela.some((t) => t.includes('125'))).toBe(true);
     expect(detalhe.desenhos.some((d) => d.id.startsWith('forma-') && labelsDe(d).includes(numero))).toBe(true);
 
     const tresD = coletarArmadurasDoProjeto(p);
     const barras3d = tresD.barras.filter((b) => b.bitolaMm === 10 && b.face === 'superior');
-    expect(barras3d).toHaveLength(18);
+    expect(barras3d).toHaveLength(16);
     for (const b of barras3d) expect(b.comprimentoM).toBeCloseTo(1.25, 9);
     const coleta2d = coletarBarrasEstruturais(p);
-    expect(coleta2d.barras.filter((b) => b.barra.bitolaMm === 10 && b.barra.face === 'superior')).toHaveLength(18);
+    expect(coleta2d.barras.filter((b) => b.barra.bitolaMm === 10 && b.barra.face === 'superior')).toHaveLength(16);
   });
 
   it('4: o detalhamento da laje também leva o aviso de rebaixo', () => {

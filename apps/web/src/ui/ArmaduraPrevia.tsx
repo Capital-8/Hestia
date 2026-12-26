@@ -751,7 +751,7 @@ function estriboCirculoPreview(
 }
 
 function caminhoCircular(cx: number, cy: number, pts: Array<[number, number]>): string {
-  return `M${pts.map(([x, y]) => `${(cx + x).toFixed(2)} ${(cy - y).toFixed(2)}`).join(' L')}`;
+  return `M${pts.map(([x, y]) => `${(cx + x).toFixed(2)} ${(cy - y).toFixed(2)}`).join(' L')}`; // units-ok: coordenada de caminho SVG, não é texto
 }
 
 /**
@@ -769,8 +769,8 @@ function marcasGanchoMalha(
   if (!(ang > 0)) return null;
   const d = dirY < 0 ? -1 : 1;
   const l = 4;
-  const inicio = `M${xa.toFixed(2)} ${y.toFixed(2)} q1 ${(d * 0.6).toFixed(2)} 1 ${(d * 1.6).toFixed(2)} v${d * (l - 1.6)}`;
-  const fim = `M${xb.toFixed(2)} ${y.toFixed(2)} q-1 ${(d * 0.6).toFixed(2)} -1 ${(d * 1.6).toFixed(2)} v${d * (l - 1.6)}`;
+  const inicio = `M${xa.toFixed(2)} ${y.toFixed(2)} q1 ${(d * 0.6).toFixed(2)} 1 ${(d * 1.6).toFixed(2)} v${d * (l - 1.6)}`; // units-ok: coordenada de caminho SVG, não é texto
+  const fim = `M${xb.toFixed(2)} ${y.toFixed(2)} q-1 ${(d * 0.6).toFixed(2)} -1 ${(d * 1.6).toFixed(2)} v${d * (l - 1.6)}`; // units-ok: coordenada de caminho SVG, não é texto
   return (
     <g data-gancho-malha={ang}>
       <path d={inicio} fill="none" className={`arm-svg-gancho ${classeCor}`} data-gancho={ang} data-gancho-ponta="inicio" />
@@ -787,14 +787,14 @@ function ganchosPerimetralLinha(xCanto: number, yLinha: number, ang: number, cla
   return (
     <>
       <path
-        d={`M${(x - 9).toFixed(2)} ${(y - 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y - 2.5).toFixed(2)} ${(x - 4.5).toFixed(2)} ${(y + 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y + 4.5).toFixed(2)} ${(x - 1).toFixed(2)} ${(y + 4).toFixed(2)}`}
+        d={`M${(x - 9).toFixed(2)} ${(y - 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y - 2.5).toFixed(2)} ${(x - 4.5).toFixed(2)} ${(y + 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y + 4.5).toFixed(2)} ${(x - 1).toFixed(2)} ${(y + 4).toFixed(2)}`} // units-ok: coordenada de caminho SVG, não é texto
         fill="none"
         className={`arm-svg-gancho ${classeCor}`}
         data-gancho={ang}
         data-gancho-fechamento="1"
       />
       <path
-        d={`M${(x - 9).toFixed(2)} ${(y + 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y + 2.5).toFixed(2)} ${(x - 4.5).toFixed(2)} ${(y - 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y - 4.5).toFixed(2)} ${(x - 1).toFixed(2)} ${(y - 4).toFixed(2)}`}
+        d={`M${(x - 9).toFixed(2)} ${(y + 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y + 2.5).toFixed(2)} ${(x - 4.5).toFixed(2)} ${(y - 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y - 4.5).toFixed(2)} ${(x - 1).toFixed(2)} ${(y - 4).toFixed(2)}`} // units-ok: coordenada de caminho SVG, não é texto
         fill="none"
         className={`arm-svg-gancho ${classeCor}`}
         data-gancho={ang}
@@ -1774,7 +1774,7 @@ function FormaSapata({
               data-pile-type={p.pileTypeId ?? undefined}
               data-secao-armadura={secao}
               data-pile-penetracao={penPx > 0 ? 1 : undefined}
-              data-pile-armadura-topo={topoArmM.toFixed(4)}
+              data-pile-armadura-topo={topoArmM.toFixed(4)} // units-ok: atributo data- lido por teste, não é texto na tela
             >
               <rect
                 x={xL}

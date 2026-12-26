@@ -16,9 +16,10 @@ use crate::errors::{ErrorCode, ProtocolError};
 use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
 use crate::render::{
-    CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg,
-    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderHighlightSetMsg, RenderPerfSetMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg,
-    RenderWarmupMsg, RenderPreviewPauseMsg, RenderPreviewResumeMsg, RenderSettings, RenderStateMsg, RenderStatsMsg, SettingsSetMsg, StillRequest, VideoRequest, ViewportRectMsg,
+    CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderHighlightSetMsg, RenderJobPauseMsg, RenderJobResumeMsg,
+    RenderJobStopMsg, RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPerfSetMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg,
+    RenderPreviewPauseMsg, RenderPreviewResumeMsg, RenderSettings, RenderStateMsg, RenderStatsMsg, RenderWarmupMsg, SettingsSetMsg, StillRequest, VideoRequest,
+    ViewportRectMsg,
 };
 use crate::scene::{SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};
 

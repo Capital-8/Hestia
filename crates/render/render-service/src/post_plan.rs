@@ -246,13 +246,7 @@ pub fn bloom_plan_for(settings: &RenderSettings, interior_day: bool) -> BloomPla
 /// de dia com `pre_exp_stops == 0` devolve o mesmo plano de [`bloom_plan_for`]; à noite escala o
 /// limiar para o EV efetivo e reduz a intensidade para preservar discos nítidos (~0,5° para a Lua).
 #[must_use]
-pub fn bloom_plan_for_hdr(
-    settings: &RenderSettings,
-    interior_day: bool,
-    pre_exp_stops: f32,
-    daylight: f32,
-    applied_ev: Option<f32>,
-) -> BloomPlan {
+pub fn bloom_plan_for_hdr(settings: &RenderSettings, interior_day: bool, pre_exp_stops: f32, daylight: f32, applied_ev: Option<f32>) -> BloomPlan {
     if daylight > 0.5 && pre_exp_stops.abs() <= 1e-4 {
         return bloom_plan_for(settings, interior_day);
     }

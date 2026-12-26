@@ -1,5 +1,6 @@
+import { cruzamentosComEstrutura } from './diagnosticoEstrutura.ts';
 import { conexoesIssue, type Component, type DominioLigacao, type Id, type Project } from '@hestia/model';
-import { avaliarPecaNoCatalogo, catalogoDaSerie, type CodigoMotivoPeca, type PecaDoCatalogo } from './catalogoConexoes.ts';
+import { avaliarPecaNoCatalogo, catalogoDaSerie, familiaAceitaDn, type CodigoMotivoPeca, type PecaDoCatalogo } from './catalogoConexoes.ts';
 import { resolverComponente } from './instancia.ts';
 import { dnDaInstancia } from './trocaBitolaGeometria.ts';
 import { categoriaDaFamilia } from './categoriaPeca.ts';
@@ -49,6 +50,9 @@ export type CodigoDiagnostico =
   | 'conexoes_coladas'
   // Eletroduto corrugado: os cantos não cabem no trecho com o raio mínimo de curvatura (ficha F2). `valor` = mm que as tangentes pedem; `limite` = mm do trecho.
   | 'curvatura_fechada'
+  // Eletroduto por dentro de pilar ou viga (`outroId` = a peça estrutural).
+  | 'cruza_viga'
+  | 'cruza_pilar'
   // DN do tubo não coincide com o DN do tipo selecionado (`limite`) ou com o DN da porta ligada (`limite`).
   | 'dn_incoerente'
   // Catálogo (ficha catálogo): o encontro de dois tubos abertos não tem peça na série, ou uma peça gravada não existe na série.
@@ -59,7 +63,9 @@ export type CodigoDiagnostico =
   | 'ponto_sem_eletroduto'
   | 'dispositivo_sem_eletroduto'
   | 'quadro_sem_posicao'
-  | 'ponto_potencia_zero';
+  | 'ponto_potencia_zero'
+  // Diferencial montado abaixo da carga somada dos circuitos que ele protege (aviso; não altera o quadro).
+  | 'dr_abaixo_carga';
 
 /** Um problema da rede. `ligacaoId`/`outroId` aparecem quando o problema é de uma ligação ou de uma conexão. */
 export interface Diagnostico {
@@ -171,7 +177,7 @@ function anguloDaCategoria(categoria: string): number | undefined {
  * Catálogo (ficha catálogo): peça de conexão gravada que a série não vende (bitola, par de redução ou ângulo). Não inventa nada:
  * só aponta a peça e o motivo, para o painel explicar em vez de dizer "conexão inválida".
  */
-function diagnosticarCatalogo(c: Component, out: Diagnostico[]): void {
+function diagnosticarCatalogo(p: Project, c: Component, out: Diagnostico[]): void {
   const cat = categoriaDaFamilia(c.familyId);
   if (!cat?.tipo) return;
   const catalogo = catalogoDaSerie(cat.tipo.regras.tubo);
@@ -181,15 +187,32 @@ function diagnosticarCatalogo(c: Component, out: Diagnostico[]): void {
   const dn2 = c.values?.DN2;
   const dns = cat.categoria === 'reducao' && typeof dn2 === 'number' ? [dn, dn2] : [dn];
   const r = avaliarPecaNoCatalogo(catalogo, cat.categoria, dns, anguloDaCategoria(cat.categoria));
-  if (r.status !== 'sem_peca') return;
+  if (r.status === 'sem_peca') {
+    out.push({
+      codigo: 'conexao_sem_peca',
+      elementId: c.id,
+      pecaCatalogo: cat.categoria,
+      motivoCatalogo: r.motivo.codigo,
+      ...(r.motivo.dn === undefined ? {} : { valor: r.motivo.dn }),
+      ...(r.motivo.dn2 === undefined ? {} : { limite: r.motivo.dn2 }),
+      ...(r.motivo.angulo === undefined ? {} : { anguloCatalogo: r.motivo.angulo }),
+    });
+    return;
+  }
+  // A peça grava uma família cuja própria lista de medidas não tem o DN pedido (arquivo antigo): avisa, sem inventar medida.
+  const fam = p.componentFamilies?.[c.familyId];
+  if (!fam) return;
+  const faltaDn = !familiaAceitaDn(fam, dn, 'DN');
+  const medida2 = typeof dn2 === 'number' ? dn2 : undefined;
+  const faltaDn2 = medida2 !== undefined && !familiaAceitaDn(fam, medida2, 'DN2');
+  if (!faltaDn && !faltaDn2) return;
   out.push({
     codigo: 'conexao_sem_peca',
     elementId: c.id,
     pecaCatalogo: cat.categoria,
-    motivoCatalogo: r.motivo.codigo,
-    ...(r.motivo.dn === undefined ? {} : { valor: r.motivo.dn }),
-    ...(r.motivo.dn2 === undefined ? {} : { limite: r.motivo.dn2 }),
-    ...(r.motivo.angulo === undefined ? {} : { anguloCatalogo: r.motivo.angulo }),
+    motivoCatalogo: 'bitola_fora_da_serie',
+    valor: faltaDn || medida2 === undefined ? dn : medida2,
+    ...(cat.categoria === 'reducao' && medida2 !== undefined ? { limite: medida2 } : {}),
   });
 }
 
@@ -387,7 +410,7 @@ function diagnosticarDoComponente(p: Project, c: Component, noMundo: Map<Id, Lig
   diagnosticarConexoes(p, c, noMundo, invalida === null, out);
   diagnosticarInclinacao(p, c, noMundo, out);
   diagnosticarDnIncoerente(p, c, noMundo, out);
-  diagnosticarCatalogo(c, out);
+  diagnosticarCatalogo(p, c, out);
   return out;
 }
 
@@ -432,6 +455,7 @@ function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
   }
   // Corrugado: canto fechado demais para o raio mínimo (ficha F2).
   for (const c of curvaturasFechadas(p)) out.push({ codigo: 'curvatura_fechada', elementId: c.elementId, valor: c.necessario, limite: c.disponivel });
+  out.push(...cruzamentosComEstrutura(p, instancias, noMundo));
   // Elétrica: circuitos, pontos e quadros (só traçado).
   out.push(...diagnosticarEletrica(p));
   estatisticas.projetos++;

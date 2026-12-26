@@ -37,7 +37,8 @@ describe('exportIfc: vegetação', () => {
     expect(avisos).toEqual([]);
     expect(count(texto, 'IFCGEOGRAPHICELEMENT')).toBe(2);
     const elems = lines(texto, 'IFCGEOGRAPHICELEMENT');
-    expect(elems.every((l) => l.includes('.VEGETATION.'))).toBe(true);
+    // O IFC4 não tem `VEGETATION` no enum: `USERDEFINED` com `ObjectType` 'VEGETATION'.
+    expect(elems.every((l) => l.includes("'VEGETATION'") && l.endsWith('.USERDEFINED.);'))).toBe(true);
     expect(elems.some((l) => l.includes("'Ipe amarelo'"))).toBe(true);
     expect(elems.some((l) => l.includes("'Clusia'"))).toBe(true);
     expect(count(texto, 'IFCPROPERTYSET')).toBeGreaterThanOrEqual(2);

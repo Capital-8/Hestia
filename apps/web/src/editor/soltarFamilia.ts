@@ -2,6 +2,7 @@ import {
   caixaLocalDoComponente,
   corposDoNivel,
   facesDasParedes,
+  cotaDaCaixaNaLaje,
   planejarCaixaDeTeto,
   origemDaPecaCentradaNoPonto,
   posarArrastado,
@@ -215,7 +216,8 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
     mirrored: resultado.pose.mirrored,
   };
   // Luminária de teto nasce presa ao forro do nível (ficha W57): o `z` é local ao nível, como no `ComponentTool`.
-  const zTeto = zInicialNoNivel(projetoDaPose, familia, levelId, resolverComponente(projetoDaPose, rascunho).env);
+  const zTeto = cotaDaCaixaNaLaje(projetoDaPose, familia, levelId, resultado.pose)?.z
+    ?? zInicialNoNivel(projetoDaPose, familia, levelId, resolverComponente(projetoDaPose, rascunho).env);
   if (zTeto !== null) componente.z = zTeto;
   const encaixe = ajustarLampadaAoSoqueteDetalhado(projetoDaPose, familia, componente, { levelId });
   const posicionado = encaixe.componente;
@@ -225,6 +227,7 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
   componente.rotation = posicionado.rotation;
   if (posicionado.inclinacao !== undefined) componente.inclinacao = posicionado.inclinacao;
 
+  let lajeFina = false;
   try {
     store.transaction('mov_undo_soltar', () => {
       for (const dependencia of dependencias) store.exec({ type: 'upsertFamily', family: structuredClone(dependencia) });
@@ -234,6 +237,7 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
       if (useUi.getState().options.caixaNoForro !== false) {
         const plano = planejarCaixaDeTeto(store.project, componente, d.newId);
         if (plano) for (const cmd of plano.comandos) store.exec(cmd);
+        lajeFina = plano?.aviso !== undefined;
       }
     });
   } catch (e) {
@@ -249,7 +253,7 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
       ? tm('mep_lampada_fora_soquete')
       : undefined;
   const mensagem = mensagemDeInsercao(familia, resultado);
-  d.avisar(avisoSoquete !== undefined ? `${mensagem} ${avisoSoquete}` : mensagem);
+  d.avisar([mensagem, avisoSoquete, lajeFina ? tm('mep_caixa_laje_fina') : undefined].filter((x) => x !== undefined).join(' '));
   return {
     ok: true,
     id,

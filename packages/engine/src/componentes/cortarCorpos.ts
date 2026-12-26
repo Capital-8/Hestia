@@ -579,7 +579,7 @@ export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
     }
     return out;
   }
-  const verts = (line.vertices ?? []).map((v) => `${v.x.toFixed(4)}:${v.y.toFixed(4)}`).join(';');
+  const verts = (line.vertices ?? []).map((v) => `${v.x.toFixed(4)}:${v.y.toFixed(4)}`).join(';'); // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
   const chave = `${line.a.x.toFixed(4)},${line.a.y.toFixed(4)},${line.b.x.toFixed(4)},${line.b.y.toFixed(4)},${line.depth.toFixed(4)},${verts}`; // units-ok: chave interna de cache
   let porVista = CORPOS_CORTE_CACHE.get(p.elements);
   const hit = porVista?.get(chave);

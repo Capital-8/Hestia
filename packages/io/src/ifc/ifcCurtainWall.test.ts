@@ -97,10 +97,10 @@ describe('exportIfc: parede cortina pelo kernel', () => {
   });
 
   it('usa o PredefinedType certo: MULLION no montante, CURTAIN_PANEL no vidro e SHEET no sólido', () => {
-    expect(linhas(text, 'IFCMEMBER').every((l) => l.endsWith(".MULLION.);"))).toBe(true);
-    const plates = linhas(text, 'IFCPLATE');
-    expect(plates.filter((l) => l.endsWith(".CURTAIN_PANEL.);"))).toHaveLength(2);
-    expect(plates.filter((l) => l.endsWith(".SHEET.);"))).toHaveLength(1);
+    // O `PredefinedType` está no tipo; a ocorrência tipada o deixa vazio (OJT001, validador oficial).
+    expect(linhas(text, 'IFCMEMBERTYPE').every((l) => l.endsWith(".MULLION.);"))).toBe(true);
+    expect(linhas(text, 'IFCPLATETYPE').map((l) => /\.(\w+)\.\);$/.exec(l)![1]).sort()).toEqual(['CURTAIN_PANEL', 'SHEET']);
+    for (const l of [...linhas(text, 'IFCMEMBER'), ...linhas(text, 'IFCPLATE')]) expect(l.endsWith(',$);')).toBe(true);
   });
 
   it('cada peça leva a sua geometria: um IFCTRIANGULATEDFACESET por peça, sem mapa nem escala, com estilo próprio', () => {
@@ -172,7 +172,9 @@ describe('exportIfc: montante em canto e instâncias descartadas', () => {
     const out = exportIfc(projeto({ mullionTypes: { mul_canto: canto } }), geoCom({ prototypes: protos, walls: [CORTINA] }), { timestamp: TS });
     const membro = linhas(out, 'IFCMEMBER')[0]!;
     expect(membro).toContain("'CORNER'");
-    expect(membro.endsWith(".USERDEFINED.);")).toBe(true);
+    expect(membro.endsWith(',$);')).toBe(true);
+    const tipo = linhas(out, 'IFCMEMBERTYPE')[0]!;
+    expect(tipo.endsWith("'CORNER',.USERDEFINED.);")).toBe(true);
   });
 
   it('instância de protótipo ausente ou com matriz degenerada não sai', () => {

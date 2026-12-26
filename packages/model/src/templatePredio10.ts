@@ -216,9 +216,9 @@ export function predio10(cmds: Command[], lang: Lang = 'pt'): void {
     escada(cmds, nivel, topo);
 
     // laje do pavimento (contorno na face externa; as camadas param no núcleo) e a de cobertura no último
-    if (i > 0) cmds.push({ type: 'addSlab', slab: makeSlab({ id: `PD${i}-LAJE`, typeId: 'pd_laje', levelId: nivel, boundary: rect(-EXT, -EXT, W + EXT, D + EXT) }) });
+    if (i > 0) cmds.push({ type: 'addSlab', slab: makeSlab({ id: `PD${i}-LAJE`, typeId: 'pd_laje', levelId: nivel, funcao: 'piso', boundary: rect(-EXT, -EXT, W + EXT, D + EXT) }) });
   }
-  cmds.push({ type: 'addSlab', slab: makeSlab({ id: 'PD-COB', typeId: 'pd_laje', levelId: lv(N - 1), heightOffset: H, boundary: rect(-EXT, -EXT, W + EXT, D + EXT) }) });
+  cmds.push({ type: 'addSlab', slab: makeSlab({ id: 'PD-COB', typeId: 'pd_laje', levelId: lv(N - 1), heightOffset: H, funcao: 'cobertura', boundary: rect(-EXT, -EXT, W + EXT, D + EXT) }) });
 
   for (const v of cortes(lang)) cmds.push({ type: 'addView', view: v });
 }

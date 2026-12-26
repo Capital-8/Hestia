@@ -37,6 +37,7 @@ import { TitleBar } from './ui/TitleBar.tsx';
 import { FamilyEditor } from './ui/familia/FamilyEditor.tsx';
 import { OrcamentoProjeto } from './ui/OrcamentoProjeto.tsx';
 import { TabelaFerrosPainel } from './ui/tabelaFerros/TabelaFerrosPainel.tsx';
+import { NegativaApoioJanela } from './ui/NegativaApoioJanela.tsx';
 import { ResumoAcoPainel } from './ui/resumoAco/ResumoAcoPainel.tsx';
 import { PaletaMoveis } from './ui/PaletaMoveis.tsx';
 import { MontarFila } from './ui/MontarFila.tsx';
@@ -55,6 +56,7 @@ import { SheetLayoutDialog } from './ui/dialogs/SheetLayoutDialog.tsx';
 import { AddViewDialog } from './ui/dialogs/AddViewDialog.tsx';
 import { RenumberSheetsDialog } from './ui/dialogs/RenumberSheetsDialog.tsx';
 import { WallTiltDialog } from './ui/dialogs/WallTiltDialog.tsx';
+import { JanelaMontarQuadro } from './ui/quadroJanela/JanelaMontarQuadro.tsx';
 import { RevisionDialog } from './ui/dialogs/RevisionDialog.tsx';
 import { PublishDialog } from './ui/dialogs/PublishDialog.tsx';
 import { AutoCotaDialog } from './ui/dialogs/AutoCotaDialog.tsx';
@@ -108,6 +110,7 @@ import { TerrenoScheduleDialog } from './ui/dialogs/TerrenoScheduleDialog.tsx';
 import { LoteScheduleDialog } from './ui/dialogs/LoteScheduleDialog.tsx';
 import { LoteRumosDialog } from './ui/dialogs/LoteRumosDialog.tsx';
 import { ImportFurnitureDialog } from './ui/dialogs/ImportFurnitureDialog.tsx';
+import { FamiliasImportadasDialog } from './ui/dialogs/FamiliasImportadasDialog.tsx';
 import { ManageCadDialog } from './ui/dialogs/ManageCadDialog.tsx';
 import { RedeDiagnosticoDialog } from './ui/dialogs/RedeDiagnosticoDialog.tsx';
 import { CircuitosDialog } from './ui/dialogs/CircuitosDialog.tsx';
@@ -197,6 +200,8 @@ function Dialogs(): ReactElement | null {
       const d = decodificarDialogoDeTipo(arg);
       return d.typeId ? <FloorTypeDialog typeId={d.typeId} elementoId={d.elementoId} /> : null;
     }
+    case 'montarQuadro':
+      return arg ? <JanelaMontarQuadro quadroId={arg} onFechar={() => useUi.setState({ dialog: null, dialogArg: null })} /> : null;
     case 'floorSchedule':
       return <FloorScheduleDialog />;
     case 'roomSchedule':
@@ -222,11 +227,11 @@ function Dialogs(): ReactElement | null {
     case 'gridType':
       return arg ? <GridTypeDialog typeId={arg} /> : null;
     case 'stairType':
-      return arg ? <StairTypeDialog typeId={arg} /> : null;
+      return arg ? <StairTypeDialog {...decodificarDialogoDeTipo(arg)} /> : null;
     case 'stairSchedule':
       return <StairScheduleDialog />;
     case 'rampType':
-      return arg ? <RampTypeDialog typeId={arg} /> : null;
+      return arg ? <RampTypeDialog {...decodificarDialogoDeTipo(arg)} /> : null;
     case 'guardaCorpoType':
       return arg ? <GuardaCorpoTypeDialog typeId={arg} /> : null;
     case 'massSecoes':
@@ -683,10 +688,12 @@ export function App(): ReactElement {
       <LoteRumosDialog />
       <FileMenu />
       <IfcImportOverlay />
+      <FamiliasImportadasDialog />
       <FamilyEditor />
       <OrcamentoProjeto />
       <TabelaFerrosPainel />
       <ResumoAcoPainel />
+      <NegativaApoioJanela />
       <PaletaMoveis />
       <MontarFila />
       {/* Visualizador de mídia em tela cheia (W35c): portal acima do app inteiro. */}

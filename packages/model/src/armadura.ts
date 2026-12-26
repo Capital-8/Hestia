@@ -15,6 +15,7 @@
  * - conectores de parede e arranques de sapata com dobras/ganchos.
  * Ver `docs/plugins/19-estrutura-armaduras.md`.
  */
+import { elementoDoDetalhe, MENSAGEM_RAMPA_NAO_RETA, projetoComRampas } from './rampaEscada.ts';
 import {
   arcPointAt,
   arcSample,
@@ -30,13 +31,18 @@ import { gerarArmaduraDaEscada } from './escadaArmadura.ts';
 import { escadaEmLequeOuCurva } from './escadaGeometria.ts';
 import { vizinhosDaEscada } from './escadaEncontros.ts';
 import { negativasComoRegras } from './vigaApoios.ts';
-import { dependenciasArmaduraApoioLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
+import { dependenciasArmaduraApoioLaje, faixaDasNegativasLaje, faixasDeDistribuicaoLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
+import { barraSoSobreViga, vaosComBeirada, vigasDeApoioDaLaje, LAJE_UTIL_MINIMA_M } from './lajeSobreViga.ts';
 import { faixaEstrutural } from './wallType.ts';
+import { BarrasLadoALado } from './lajeBarrasLadoALado.ts';
 import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
 import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo, type ZonasDeEmenda } from './emendaBarras.ts';
 import { dependenciaDasEmendas, zonasDeEmendaDaViga } from './vigaEmendas.ts';
+import { afastarDasBordas, assinaturaDasBordas, bordasDaLaje, bordasParalelas } from './lajeBordasCobrimento.ts';
 import { beamArc, beamElevationSpan, beamJustifyOffsets, beamLength, beamPolygon, findBeamType, type Beam, type BeamType } from './beam.ts';
 import { columnElevationSpan, type Column, type ColumnType } from './column.ts';
+import { noContorno, type VigaDeArranque } from './pilarArranqueViga.ts';
+import { arranquesRetos, obstaculosPerto, type BarraDoPilarNaViga, type Obstaculo } from './pilarArranqueReto.ts';
 import {
   findPileType,
   footingCenteredRectWorld,
@@ -72,6 +78,8 @@ import {
   isBeam,
   isColumn,
   isFloor,
+  isFooting,
+  isPile,
   isSlab,
   isWall,
   type Element,
@@ -563,7 +571,7 @@ export function normalizarArmadura(lista: unknown, contexto = 'armadura'): Armad
   }));
 }
 
-/** Peso linear de uma barra de aço (kg/m), densidade 7850 kg/m³: πd²/4 × 7850 / 1000² (d em mm). */
+/** Peso linear de uma barra de aço (kg/m), densidade 7850 kg/m³: πd²/4 × 7850 / 1000² (d em mm). */ // units-ok: comentário do código, não é texto de interface
 export function pesoAcoKgPorMetro(bitolaMm: number): number {
   if (!Number.isFinite(bitolaMm) || bitolaMm <= 0) return 0;
   const d = bitolaMm / 1000;
@@ -647,6 +655,8 @@ export interface ArmaduraBarra {
   estacaIndice?: number;
   /** Lance da escada a que a barra pertence (índice 0.. dos componentes `run`). Aditivo. */
   lanceIndice?: number;
+  /** Barra da armadura superior opcional de um apoio da escada. Aditivo. */
+  negativaApoio?: 'saida' | 'chegada';
 }
 
 export interface ArmaduraResumo {
@@ -1675,7 +1685,7 @@ function planejarCamadasParede(regras: ArmaduraDef[], thickness: number): Map<st
 }
 
 /** Planeja camadas de malha de laje/piso/sapata por face (inferior/superior). */
-function planejarCamadasSuperficie(regras: ArmaduraDef[], thickness: number): Map<string, CamadaInfo> {
+function planejarCamadasSuperficie(regras: ArmaduraDef[], thickness: number, faixaSuperior = 0): Map<string, CamadaInfo> {
   const map = new Map<string, CamadaInfo>();
   for (const face of ['inferior', 'superior'] as const) {
     const entries = regras
@@ -1687,7 +1697,7 @@ function planejarCamadasSuperficie(regras: ArmaduraDef[], thickness: number): Ma
       const kb = chaveCamada(b.regra, dirXOf(b.regra) ? 0 : 1);
       return ka - kb || a.i - b.i;
     });
-    let far = 0;
+    let far = face === 'superior' ? faixaSuperior : 0;
     let layer = 0;
     for (const { regra, i } of entries) {
       const cover = coverM(regra);
@@ -1764,7 +1774,7 @@ function pushBar(
   papel: ArmaduraPapel,
   face: ArmaduraFace | undefined,
   pontos: P3[],
-  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number; emenda?: string; lanceIndice?: number } = {},
+  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number; emenda?: string; lanceIndice?: number; negativaApoio?: 'saida' | 'chegada' } = {},
 ): boolean {
   if (sink.barras.length >= ARMADURA_LIMITS.maxBarrasPorRegra) {
     if (!sink.capAvisado) {
@@ -1820,6 +1830,7 @@ function pushBar(
     ...(opts.emenda !== undefined ? { emenda: opts.emenda } : {}),
     ...(opts.camada !== undefined ? { camada: opts.camada } : {}),
     ...(opts.lanceIndice !== undefined ? { lanceIndice: opts.lanceIndice } : {}),
+    ...(opts.negativaApoio !== undefined ? { negativaApoio: opts.negativaApoio } : {}),
     ...(opts.espacamentoM !== undefined && Number.isFinite(opts.espacamentoM) && opts.espacamentoM > 0
       ? { espacamentoM: opts.espacamentoM }
       : {}),
@@ -2634,6 +2645,308 @@ function comTranspasseSuperior(
   return out;
 }
 
+interface LongPilar {
+  pt: Vec2;
+  bitolaMm: number;
+  material: string;
+  recobrimentoMm: number;
+  face?: ArmaduraFace;
+}
+
+interface ApoioArranqueViga {
+  beam: Beam;
+  tipo: BeamType;
+  span: { z0: number; z1: number; depth: number };
+  /** Todas as vigas que passam sob a área do pilar, na cota do pé dele (inclui `beam`). */
+  vigas: Array<{ beam: Beam; tipo: BeamType; span: { z0: number; z1: number; depth: number } }>;
+}
+
+interface IndiceApoioArranque {
+  fundacoes: Set<string>;
+  vigas: Map<string, Beam[]>;
+  colunas: Map<string, { col: Column; x: number; y: number; z0: number; z1: number; rot: number }[]>;
+  estacas: Map<string, { x: number; y: number; topo: number }[]>;
+}
+
+const INDICE_APOIO_ARRANQUE = new WeakMap<object, IndiceApoioArranque>();
+
+const celulaApoio = (v: number, tamanho: number): number => Math.floor(v / tamanho);
+const chaveCelulaApoio = (x: number, y: number, tamanho: number): string => `${celulaApoio(x, tamanho)},${celulaApoio(y, tamanho)}`;
+
+const mesmaRotacaoApoio = (a: number, b: number): boolean => {
+  const d = (((a - b) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  return d <= 0.02 || Math.PI * 2 - d <= 0.02;
+};
+
+const dentroPoligonoApoio = (q: Vec2, poly: readonly Vec2[]): boolean => {
+  let dentro = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y || 1e-12) + a.x) dentro = !dentro;
+  }
+  return dentro;
+};
+
+function indiceApoioArranque(project: Project): IndiceApoioArranque {
+  const existente = INDICE_APOIO_ARRANQUE.get(project.elements);
+  if (existente) return existente;
+  const idx: IndiceApoioArranque = { fundacoes: new Set(), vigas: new Map(), colunas: new Map(), estacas: new Map() };
+  for (const e of Object.values(project.elements)) {
+    if (!e) continue;
+    if (isFooting(e)) {
+      if (e.columnId) idx.fundacoes.add(e.columnId);
+    } else if (isBeam(e)) {
+      const tipo = findBeamType(project, e.typeId);
+      const poly = beamPolygon(e, tipo);
+      const caixa = boxOf(poly);
+      for (let ix = celulaApoio(caixa.minX - 0.3, 1); ix <= celulaApoio(caixa.maxX + 0.3, 1); ix++) {
+        for (let iy = celulaApoio(caixa.minY - 0.3, 1); iy <= celulaApoio(caixa.maxY + 0.3, 1); iy++) {
+          const k = `${ix},${iy}`;
+          const l = idx.vigas.get(k);
+          if (l) l.push(e);
+          else idx.vigas.set(k, [e]);
+        }
+      }
+    } else if (isColumn(e)) {
+      const s = columnElevationSpan(project, e);
+      const k = chaveCelulaApoio(e.at.x, e.at.y, 0.1);
+      const item = { col: e, x: e.at.x, y: e.at.y, z0: s.z0, z1: s.z1, rot: e.rotation };
+      const l = idx.colunas.get(k);
+      if (l) l.push(item);
+      else idx.colunas.set(k, [item]);
+    } else if (isPile(e)) {
+      const topo = levelElevation(project, e.levelId) + (e.topOffset ?? 0);
+      const k = chaveCelulaApoio(e.at.x, e.at.y, 0.5);
+      const item = { x: e.at.x, y: e.at.y, topo };
+      const l = idx.estacas.get(k);
+      if (l) l.push(item);
+      else idx.estacas.set(k, [item]);
+    }
+  }
+  INDICE_APOIO_ARRANQUE.set(project.elements, idx);
+  return idx;
+}
+
+/** Viga que apoia o pé do pilar, pela mesma relação geométrica do detalhamento; `null` se o pilar já tem fundação/lance/estaca. */
+function apoioArranqueViga(project: Project, col: Column, baseZ: number): ApoioArranqueViga | null {
+  const idx = indiceApoioArranque(project);
+  if (idx.fundacoes.has(col.id)) return null;
+  const cx = celulaApoio(col.at.x, 0.1);
+  const cy = celulaApoio(col.at.y, 0.1);
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      for (const o of idx.colunas.get(`${cx + i},${cy + j}`) ?? []) {
+        if (o.col === col) continue;
+        if (Math.abs(o.x - col.at.x) > 0.05 || Math.abs(o.y - col.at.y) > 0.05) continue;
+        if (!mesmaRotacaoApoio(o.rot, col.rotation)) continue;
+        if (o.z1 > o.z0 && Math.abs(o.z1 - baseZ) <= 0.06) return null;
+      }
+    }
+  }
+  const ex = celulaApoio(col.at.x, 0.5);
+  const ey = celulaApoio(col.at.y, 0.5);
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      for (const p of idx.estacas.get(`${ex + i},${ey + j}`) ?? []) {
+        if (Math.hypot(p.x - col.at.x, p.y - col.at.y) > 0.08) continue;
+        if (Math.abs(p.topo - baseZ) <= 0.25) return null;
+      }
+    }
+  }
+  const vx = celulaApoio(col.at.x, 1);
+  const vy = celulaApoio(col.at.y, 1);
+  const vistas = new Set<Beam>();
+  let melhor: { beam: Beam; tipo: BeamType; span: { z0: number; z1: number; depth: number }; interior: boolean; score: number } | null = null;
+  const sob: ApoioArranqueViga['vigas'] = [];
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      for (const beam of idx.vigas.get(`${vx + i},${vy + j}`) ?? []) {
+        if (vistas.has(beam)) continue;
+        vistas.add(beam);
+        const tipo = findBeamType(project, beam.typeId);
+        const span = beamElevationSpan(project, beam, tipo);
+        if (Math.abs(span.z1 - baseZ) > 0.2) continue;
+        sob.push({ beam, tipo, span });
+        if (!dentroPoligonoApoio(col.at, beamPolygon(beam, tipo))) continue;
+        const a = beam.a;
+        const b = beam.b;
+        const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+        const t = ((col.at.x - a.x) * (b.x - a.x) + (col.at.y - a.y) * (b.y - a.y)) / L2;
+        const interior = t > 0.02 && t < 0.98;
+        const score = Math.abs(t - 0.5) + (interior ? 0 : 1);
+        if (!melhor || (interior && !melhor.interior) || (interior === melhor.interior && score < melhor.score)) {
+          melhor = { beam, tipo, span, interior, score };
+        }
+      }
+    }
+  }
+  return melhor ? { beam: melhor.beam, tipo: melhor.tipo, span: melhor.span, vigas: sob } : null;
+}
+
+/** Resolve uma viga sob o pilar: contorno, cotas, cobrimento, armadura de baixo e eixo no ponto do pilar. */
+function vigaDeArranque(col: Column, { beam, tipo: bt, span }: ApoioArranqueViga['vigas'][number]): VigaDeArranque {
+  const tipoRec = recobrimentoEfetivo(beam as ArmaduraElemento, bt as ArmaduraTipo);
+  const cobrimento = (typeof tipoRec === 'number' && Number.isFinite(tipoRec) ? tipoRec : ARMADURA_PADROES.recobrimentoMm) / 1000;
+  const rawBeam = armaduraEfetiva(beam as ArmaduraElemento, bt as ArmaduraTipo);
+  const regrasBeam: ArmaduraDef[] = Array.isArray(rawBeam)
+    ? rawBeam.map((r) => ({ ...r, material: r.material ?? ARMADURA_PADROES.material, recobrimentoMm: r.recobrimentoMm ?? cobrimento * 1000 }))
+    : [];
+  const enc = beamEstEnclosure(regrasBeam);
+  const indicesLong = regrasBeam.map((r, i) => (r.papel === 'longitudinal' ? i : -1)).filter((i) => i >= 0);
+  const planoLong = planejarCamadasLongitudinais(regrasBeam, indicesLong, (r) => beamFaces(r.face));
+  let profundidadeBaixo = 0;
+  let achouBaixo = false;
+  for (let i = 0; i < regrasBeam.length; i++) {
+    const r = regrasBeam[i]!;
+    if (r.papel !== 'longitudinal' || !beamFaces(r.face).includes('inferior')) continue;
+    const info = planoLong.get(`${i}|inferior`) ?? { delta: 0 };
+    const radB = r.bitolaMm / 2000;
+    const coverInside = Math.max(coverM(r), enc.estCover);
+    profundidadeBaixo = Math.max(profundidadeBaixo, coverInside + enc.estD + info.delta + 2 * radB);
+    achouBaixo = true;
+  }
+  if (!achouBaixo) profundidadeBaixo = Math.max(cobrimento, enc.estCover) + enc.estD;
+
+  const L = beamLength(beam);
+  let t = 0;
+  if (beamArc(beam)) {
+    let melhorDist = Infinity;
+    for (let i = 0; i <= 64; i++) {
+      const p = beamFrameAt(beam, (i / 64) * L).p;
+      const d = Math.hypot(p.x - col.at.x, p.y - col.at.y);
+      if (d < melhorDist) {
+        melhorDist = d;
+        t = i / 64;
+      }
+    }
+  } else {
+    const dx = beam.b.x - beam.a.x;
+    const dy = beam.b.y - beam.a.y;
+    t = Math.min(1, Math.max(0, ((col.at.x - beam.a.x) * dx + (col.at.y - beam.a.y) * dy) / (dx * dx + dy * dy || 1)));
+  }
+  const { u, n } = beamFrameAt(beam, t * L);
+  return { poly: beamPolygon(beam, bt), z0: span.z0, z1: span.z1, cobrimento, profundidadeBaixo, u, n };
+}
+
+const BARRAS_DE_APOIO = new WeakMap<object, { deps: unknown[]; barras: ArmaduraBarra[] }>();
+
+/**
+ * Barras da viga sob o pilar (obstáculos do arranque). Saem só da própria viga (sem os apoios, que só mudam onde
+ * caem as emendas): dependem do que o pilar já depende e não contam como geração de armadura de mais um elemento.
+ */
+function barrasDaVigaDeApoio(project: Project, beam: Beam): ArmaduraBarra[] {
+  const tipo = findBeamType(project, beam.typeId);
+  if (!tipo) return [];
+  const deps = [tipo, project.levels];
+  const guardada = BARRAS_DE_APOIO.get(beam);
+  if (guardada && mesmasDependencias(guardada.deps, deps)) return guardada.barras;
+  const sozinha = { ...project, elements: { [beam.id]: beam } };
+  const barras = gerarArmaduraEstruturalDireto(sozinha, beam, tipo).barras;
+  BARRAS_DE_APOIO.set(beam, { deps, barras });
+  return barras;
+}
+
+/** Lados internos onde o arranque pode encostar na barra do pilar (mundo), o do traspasse de cima em primeiro. */
+function ladosDoArranque(col: Column, pt: Vec2, dBar: number, type: ColumnType, Lx0: number, Ly0: number): Vec2[] {
+  const stay = type.shape === 'round';
+  const desvio = desvioParaDentro(pt, { d: dBar, type, tipoAcima: type, Lx0, Ly0, stay });
+  const r = Math.hypot(pt.x, pt.y) || 1;
+  const sx = Math.abs(pt.x) > 1e-6 ? -Math.sign(pt.x) : 0;
+  const sy = Math.abs(pt.y) > 1e-6 ? -Math.sign(pt.y) : 0;
+  const locais: Vec2[] = desvio ? [desvio] : [];
+  for (const m of [desvio ? Math.hypot(desvio.x, desvio.y) : dBar, dBar]) {
+    if (stay) locais.push({ x: (-pt.x / r) * m, y: (-pt.y / r) * m });
+    else locais.push({ x: sx * m, y: 0 }, { x: 0, y: sy * m }, { x: sx * m, y: sy * m });
+  }
+  const cos = Math.cos(col.rotation);
+  const sin = Math.sin(col.rotation);
+  return locais
+    .filter((l, i) => Math.hypot(l.x, l.y) > 1e-6 && locais.findIndex((o) => Math.hypot(o.x - l.x, o.y - l.y) < 1e-6) === i)
+    .map((l) => ({ x: l.x * cos - l.y * sin, y: l.x * sin + l.y * cos }));
+}
+
+/** Arranques do pilar que nasce em viga: L reto, ao lado da barra do pilar, com o mesmo comprimento por bitola. */
+function gerarArranqueViga(
+  project: Project,
+  col: Column,
+  type: ColumnType,
+  span: { z0: number; z1: number; height: number },
+  apoio: ApoioArranqueViga,
+  longs: readonly LongPilar[],
+  sink: Sink,
+): void {
+  const vigas = apoio.vigas.filter((v) => beamLength(v.beam) > 0).map((v) => vigaDeArranque(col, v));
+  const obstaculos: Obstaculo[] = [];
+  for (const { beam } of apoio.vigas) {
+    for (const b of barrasDaVigaDeApoio(project, beam)) obstaculos.push({ pontos: b.pontos, raio: b.bitolaMm / 2000, peso: 1 });
+  }
+  for (const b of sink.barras) obstaculos.push({ pontos: b.pontos, raio: b.bitolaMm / 2000, peso: b.papel === 'longitudinal' ? 1 : 0.01 });
+  const cos = Math.cos(col.rotation);
+  const sin = Math.sin(col.rotation);
+  const Lx0 = Math.max(0, ...longs.map((l) => Math.abs(l.pt.x)));
+  const Ly0 = Math.max(0, ...longs.map((l) => Math.abs(l.pt.y)));
+  const barras: BarraDoPilarNaViga[] = longs.map((long) => {
+    const dBar = long.bitolaMm / 1000;
+    const rx = long.pt.x * cos - long.pt.y * sin;
+    const ry = long.pt.x * sin + long.pt.y * cos;
+    const rl = Math.hypot(rx, ry);
+    return {
+      eixo: { x: col.at.x + rx, y: col.at.y + ry },
+      lados: ladosDoArranque(col, long.pt, dBar, type, Lx0, Ly0),
+      dBar,
+      cobrimento: long.recobrimentoMm / 1000,
+      raioDobra: raioDobraCentroM(long.bitolaMm, long.material),
+      gancho: comprimentoRetoGanchoM(long.bitolaMm, 90),
+      radial: rl > 1e-9 ? { x: rx / rl, y: ry / rl } : { x: 0, y: 0 },
+    };
+  });
+  const topoTraspasse = (barra: BarraDoPilarNaViga): number =>
+    Math.max(span.z0, ...vigas.filter((v) => noContorno(barra.eixo, v.poly)).map((v) => v.z1)) + comprimentoTranspasseM({ bitolaMm: barra.dBar * 1000 });
+  const postos = arranquesRetos(barras, vigas, obstaculosPerto(obstaculos, col.at, Math.max(type.width, type.depth) + 0.4), topoTraspasse);
+  // Comprimento único por bitola: o maior necessário, para as que sobem no fundo da viga serem a mesma peça.
+  const fuste = new Map<number, number>();
+  postos.forEach((p, i) => {
+    if ('semConcreto' in p) return;
+    const d = longs[i]!.bitolaMm;
+    fuste.set(d, Math.max(fuste.get(d) ?? 0, topoTraspasse(barras[i]!) - p.zPe));
+  });
+  let semConcreto = 0;
+  let geradas = 0;
+  for (let i = 0; i < longs.length; i++) {
+    const long = longs[i]!;
+    const p = postos[i]!;
+    if ('semConcreto' in p) {
+      semConcreto++;
+      continue;
+    }
+    const Rb = barras[i]!.raioDobra;
+    const zTopo = p.zPe + fuste.get(long.bitolaMm)!;
+    const { inicio, direcao, zPe, gancho: Lh } = p;
+    if (!(Lh > 1e-6) || !(zTopo > zPe + Rb + 1e-6)) continue;
+    const P0: P3 = [inicio.x + direcao.x * Rb, inicio.y + direcao.y * Rb, zPe];
+    const arco = arcoPlano(P0, [-direcao.x, -direcao.y, 0], [0, 0, 1], 90, Rb);
+    const pontos: P3[] = [];
+    pushPoint(pontos, [inicio.x + direcao.x * (Rb + Lh), inicio.y + direcao.y * (Rb + Lh), zPe]);
+    for (const q of arco.pontos) pushPoint(pontos, q);
+    pushPoint(pontos, [inicio.x, inicio.y, zPe + Rb]);
+    pushPoint(pontos, [inicio.x, inicio.y, zTopo]);
+    const regraBar: ArmaduraDef = {
+      papel: 'arranque',
+      bitolaMm: long.bitolaMm,
+      material: long.material,
+      recobrimentoMm: long.recobrimentoMm,
+      ...(long.face !== undefined ? { face: long.face } : {}),
+    };
+    if (!pushBar(sink, regraBar, 'arranque', long.face, pontos, { ganchos: [{ anguloGraus: 90, comprimentoRetoM: Lh, raioDobraM: Rb }] })) return;
+    geradas++;
+  }
+  // Pilar que sobra para fora do concreto: avisa quantas barras ficaram sem espera.
+  if (semConcreto > 0 && (geradas > 0 || vigas.some((v) => noContorno(col.at, v.poly)))) {
+    sink.avisos.push(`Elemento ${col.id}: ${semConcreto} barra(s) do pilar sem concreto de viga embaixo (com cobrimento); arranque não gerado.`);
+  }
+}
+
 function generateColumn(project: Project, col: Column, type: ColumnType, regras: ArmaduraDef[], sink: Sink): void {
   const span = columnElevationSpan(project, col);
   if (!(span.height > 0)) {
@@ -2657,6 +2970,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
   );
   const maxRadLong = Math.max(0, ...indicesLongCol.map((i) => regras[i]!.bitolaMm / 1000 / 2));
   const acima = indicesLongCol.length > 0 ? pilarAcima(project, col) : null;
+  const longsPilar: LongPilar[] = [];
 
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
@@ -2833,7 +3147,8 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
       for (const pt of locais) {
         if (alturaGanchoInsuficiente) {
           sink.avisos.push(`Elemento ${col.id}: altura insuficiente para gancho do longitudinal; usando barra reta.`);
-          pushBar(sink, regra, regra.papel, face, [toWorld(pt, span.z0 + zMin), toWorld(pt, span.z0 + zMax)], { camada: camadaInfo.camada });
+          if (!pushBar(sink, regra, regra.papel, face, [toWorld(pt, span.z0 + zMin), toWorld(pt, span.z0 + zMax)], { camada: camadaInfo.camada })) return;
+          longsPilar.push({ pt, bitolaMm: regra.bitolaMm, material: materialOf(regra), recobrimentoMm: regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm, ...(face !== undefined ? { face } : {}) });
           continue;
         }
         const dirCentroX = Math.abs(pt.x) + Math.abs(pt.y) > 1e-9 ? -pt.x : 1;
@@ -2995,6 +3310,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         }
         if (lapM > 0 && acima) ptsLocal = comTranspasseSuperior(ptsLocal, pt, { span, lapM, d, type, tipoAcima: acima.tipo, Lx0, Ly0, stay });
         if (!pushBar(sink, regra, regra.papel, face, ptsLocal.map(toWorld3), { ganchos, camada: camadaInfo.camada })) return;
+        longsPilar.push({ pt, bitolaMm: regra.bitolaMm, material: materialOf(regra), recobrimentoMm: regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm, ...(face !== undefined ? { face } : {}) });
       }
     } else if (regra.papel === 'estribo') {
       const d = regra.bitolaMm / 1000;
@@ -3010,7 +3326,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
           continue;
         }
       } else if (!(W > 1e-6 && H > 1e-6 && W >= R - 1e-9 && H >= R - 1e-9)) {
-        sink.avisos.push(`Elemento ${col.id}: seção insuficiente para estribo Ø${regra.bitolaMm}mm com raio de dobra ${(R * 1000).toFixed(1)} mm; regra ignorada.`);
+        sink.avisos.push(`Elemento ${col.id}: seção insuficiente para estribo Ø${regra.bitolaMm}mm com raio de dobra ${(R * 1000).toFixed(1)} mm; regra ignorada.`); // units-ok: raio de dobra da ferragem em mm, unidade fixa como a bitola
         continue;
       }
       const lo = cover + rad;
@@ -3034,6 +3350,10 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
     } else {
       sink.avisos.push(`Elemento ${col.id}: papel "${regra.papel}" não suportado para pilar.`);
     }
+  }
+  if (longsPilar.length > 0) {
+    const apoio = apoioArranqueViga(project, col, span.z0);
+    if (apoio) gerarArranqueViga(project, col, type, span, apoio, longsPilar, sink);
   }
 }
 
@@ -3327,7 +3647,7 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
       const W = width / 2 - cover - rad;
       const H = span.depth / 2 - cover - rad;
       if (!(W > R - 1e-9 && H > R - 1e-9 && W > 1e-6 && H > 1e-6)) {
-        sink.avisos.push(`Elemento ${beam.id}: seção insuficiente para estribo Ø${regra.bitolaMm}mm com raio de dobra ${(R * 1000).toFixed(1)} mm; regra ignorada.`);
+        sink.avisos.push(`Elemento ${beam.id}: seção insuficiente para estribo Ø${regra.bitolaMm}mm com raio de dobra ${(R * 1000).toFixed(1)} mm; regra ignorada.`); // units-ok: raio de dobra da ferragem em mm, unidade fixa como a bitola
         continue;
       }
       const margem = cover + rad;
@@ -4095,36 +4415,6 @@ function surfaceFaces(face: ArmaduraFace | undefined): Array<'inferior' | 'super
   return ['inferior'];
 }
 
-interface VigaDaSuperficie {
-  viga: Beam;
-  tipo: BeamType;
-  poligono: Vec2[];
-}
-
-/** Vigas de apoio declaradas nos apoios da laje (as que podem cortar ou apoiar a malha). */
-function vigasDaSuperficie(project: Project, el: Slab | Floor): VigaDaSuperficie[] {
-  if (el.kind !== 'slab') return [];
-  const out: VigaDaSuperficie[] = [];
-  const vistas = new Set<string>();
-  for (const apoio of el.apoiosBorda ?? []) {
-    if (apoio.tipo === 'livre' || !apoio.vigaId || vistas.has(apoio.vigaId)) continue;
-    vistas.add(apoio.vigaId);
-    const viga = project.elements[apoio.vigaId];
-    if (!viga || !isBeam(viga) || viga.levelId !== el.levelId) continue;
-    const tipo = findBeamType(project, viga.typeId);
-    out.push({ viga, tipo, poligono: beamPolygon(viga, tipo) });
-  }
-  return out;
-}
-
-function segmentoDentroDeViga(vigas: readonly VigaDaSuperficie[], a: Vec2, b: Vec2): boolean {
-  const meio = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  for (const { poligono } of vigas) {
-    if (pointInRing(a, poligono) && pointInRing(b, poligono) && pointInRing(meio, poligono)) return true;
-  }
-  return false;
-}
-
 function generateSurface(
   project: Project,
   el: Slab | Floor,
@@ -4149,17 +4439,27 @@ function generateSurface(
     sink.avisos.push(`Elemento ${el.id}: contorno inválido para geração de armadura.`);
     return;
   }
-  const holes = (el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3).map((h) => h.map(local));
-  const vigas = vigasDaSuperficie(project, el);
+  const vigas = el.kind === 'slab' ? vigasDeApoioDaLaje(project, el) : [];
+  const bordasNoQuadro = el.kind === 'slab'
+    ? bordasDaLaje(project, el).map(({ a, b, dentro }) => {
+        const p = local(a);
+        const q = local(b);
+        const r = local({ x: a.x + dentro.x, y: a.y + dentro.y });
+        return { a: p, b: q, dentro: { x: r.x - p.x, y: r.y - p.y } };
+      })
+    : [];
+  const holes = vaosComBeirada((el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3), vigas).map((h) => h.map(local));
   const topBase = levelElevation(project, el.levelId) + el.heightOffset - recuo;
   const slope = el.kind === 'slab' ? el.slope : null;
   const topZAt = (pt: Vec2): number => topBase + slabRiseAt(slope, mundo(pt));
   const box = boxOf(boundary);
-  const camadas = planejarCamadasSuperficie(regras, thickness);
+  const ladoALado = new BarrasLadoALado({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, bordasNoQuadro);
+  const camadas = planejarCamadasSuperficie(regras, thickness, el.kind === 'slab' ? faixaDasNegativasLaje(project, el) : 0);
   const avisarMalha = (texto: string): void => {
     if (!sink.avisos.includes(texto)) sink.avisos.push(texto);
   };
 
+  
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
     if (regra.papel === 'malha') {
@@ -4182,19 +4482,35 @@ function generateSurface(
           sink.avisos.push(`Elemento ${el.id}: contorno pequeno demais para malha Ø${regra.bitolaMm}mm com cobrimento; regra ignorada.`);
           continue;
         }
-        const [crossLo0, crossHi0] = dirX
-          ? faixaComMargem(box.minY, box.maxY, margin)
-          : faixaComMargem(box.minX, box.maxX, margin);
-        const [crossLo, crossHi] = faixaValidaMalha(boundary, holes, dirX ? 'x' : 'y', crossLo0, crossHi0, margin);
-        if (!(crossHi >= crossLo - 1e-9)) continue;
-        const stations = estacoesNaFaixa(crossLo, crossHi, regra, 20);
         const axis: 'x' | 'y' = dirX ? 'x' : 'y';
-        for (const station of stations) {
+        const faixasBrutas = faixasDeDistribuicaoLaje(
+          project,
+          el as Slab,
+          dirX ? { x: 0, y: box.minY } : { x: box.minX, y: 0 },
+          dirX ? { x: 0, y: 1 } : { x: 1, y: 0 },
+          dirX ? box.maxY - box.minY : box.maxX - box.minX,
+          dirX ? { x: 1, y: 0 } : { x: 0, y: 1 },
+          margin,
+        );
+        const stations: number[] = [];
+        for (const [lo, hi] of faixasBrutas) {
+          const base = dirX ? box.minY : box.minX;
+          const [crossLo, crossHi] = faixaValidaMalha(boundary, holes, axis, base + lo, base + hi, margin);
+          if (crossHi >= crossLo - 1e-9) stations.push(...estacoesNaFaixa(crossLo, crossHi, regra, 20));
+        }
+        if (stations.length === 0) continue;
+        // Barra ao lado de vão ou de borda livre: o cobrimento vale pela face da barra.
+        const afastadas = el.kind === 'slab'
+          ? afastarDasBordas(stations, bordasParalelas(bordasNoQuadro, { x: 0, y: 0 }, dirX ? { x: 0, y: 1 } : { x: 1, y: 0 }, dirX ? { x: 1, y: 0 } : { x: 0, y: 1 }, dirX ? box.minX : box.minY, dirX ? box.maxX : box.maxY), margin, (regra.espacamentoCm ?? 20) / 100)
+          : stations;
+        for (const station of afastadas) {
           const segments = clipLineMesh(boundary, holes, axis, station, margin);
           for (const [a0, b0] of segments) {
             const pA: Vec2 = dirX ? { x: a0, y: station } : { x: station, y: a0 };
             const pB: Vec2 = dirX ? { x: b0, y: station } : { x: station, y: b0 };
-            if (segmentoDentroDeViga(vigas, mundo(pA), mundo(pB))) continue;
+            // Quina aguda da laje: trecho menor que o útil não é barra (não se corta nem se monta).
+            if (el.kind === 'slab' && b0 - a0 < LAJE_UTIL_MINIMA_M) continue;
+            if (el.kind === 'slab' && barraSoSobreViga(el, vigas, mundo(pA), mundo(pB))) continue;
             const zA = face === 'inferior' ? topZAt(pA) - thickness + info.centerDepth : topZAt(pA) - info.centerDepth;
             const zB = face === 'inferior' ? topZAt(pB) - thickness + info.centerDepth : topZAt(pB) - info.centerDepth;
             const limitesZ = (pt: Vec2): [number, number] => {
@@ -4214,6 +4530,7 @@ function generateSurface(
                 : topo - thickness + cover + rad;
             };
             const res = barraMalhaHorizontalComGanchos(pA, pB, zA, zB, face, regra, limitesZ, avisarMalha, el.id, alvoOpostoZ);
+            if (face === 'superior') ladoALado.registrar(res.pontos, rad);
             if (!pushBar(sink, regra, regra.papel, face, noMundo(res.pontos), { camada: info.camada, ganchos: res.ganchos })) return;
           }
         }
@@ -4245,7 +4562,9 @@ function generateSurface(
   }
   if (el.kind === 'slab') {
     for (const extra of gerarBarrasDeApoioLaje(project, el, sink.avisos)) {
-      if (!pushBar(sink, extra.regra, 'malha', extra.face, extra.pontos, extra.camada !== undefined ? { camada: extra.camada } : {})) return;
+      const noQuadro = extra.pontos.map(([x, y, z]): P3 => { const q = local({ x, y }); return [q.x, q.y, z]; });
+      const pontos = extra.face === 'superior' ? noMundo(ladoALado.acomodar(noQuadro, extra.regra.bitolaMm / 2000, (extra.regra.recobrimentoMm ?? 25) / 1000)) : extra.pontos;
+      if (!pushBar(sink, extra.regra, 'malha', extra.face, pontos, extra.camada !== undefined ? { camada: extra.camada } : {})) return;
     }
   }
 }
@@ -5226,6 +5545,70 @@ function resolveTipo(project: Project, element: Element): ArmaduraTipo | undefin
  * Gera as barras parametrizadas de um elemento estrutural a partir do tipo (`tipo.armadura`). Pura, nunca lança:
  * ausência de tipo/regras/flag `estrutural` (paredes, lajes e pisos) devolve barras vazias + avisos.
  */
+type QuadroDaFormaBarraLocal = {
+  tipo: 'viga' | 'coluna' | 'sapata' | 'laje' | 'piso' | 'escada' | 'estaca';
+  u: [number, number, number];
+  v: [number, number, number];
+};
+
+/** Quadro local (em planta) que orienta a forma desdobrada de cada barra nas vistas do detalhamento. */
+function quadroDaFormaDosBarras(project: Project, element: Element, barras: readonly ArmaduraBarra[]): void {
+  const horizontal = (angulo: number): { u: [number, number, number]; v: [number, number, number] } => {
+    const c = Math.cos(angulo);
+    const s = Math.sin(angulo);
+    return { u: [c, s, 0], v: [-s, c, 0] };
+  };
+  let base: QuadroDaFormaBarraLocal | null = null;
+  if (element.kind === 'column') {
+    base = { tipo: 'coluna', ...horizontal(((element as { rotation?: number }).rotation ?? 0)) };
+  } else if (element.kind === 'beam') {
+    const b = element as unknown as { a: { x: number; y: number }; b: { x: number; y: number } };
+    const dx = b.b.x - b.a.x;
+    const dy = b.b.y - b.a.y;
+    const l = Math.hypot(dx, dy);
+    const u: [number, number, number] = l > 1e-9 ? [dx / l, dy / l, 0] : [1, 0, 0];
+    base = { tipo: 'viga', u, v: [-u[1], u[0], 0] };
+  } else if (element.kind === 'footing') {
+    base = { tipo: 'sapata', ...horizontal(((element as { rotation?: number }).rotation ?? 0)) };
+  } else if (element.kind === 'slab' || element.kind === 'floor') {
+    const graus = element.kind === 'slab' && isSlab(element) ? grausDirecaoLaje(project, element) : 0;
+    const giro = graus > 135 ? graus - 180 : graus > 45 ? graus - 90 : graus;
+    base = { tipo: element.kind === 'slab' ? 'laje' : 'piso', ...horizontal((giro * Math.PI) / 180) };
+  } else if (element.kind === 'stair') {
+    const st = element as unknown as { components?: readonly { kind: string; boundaryLeft?: readonly { a: Vec2; b?: Vec2 }[] }[] };
+    let axis: [number, number, number] = [1, 0, 0];
+    for (const c of st.components ?? []) {
+      if (c.kind !== 'run' || !c.boundaryLeft || c.boundaryLeft.length < 1) continue;
+      const a = c.boundaryLeft[0]!.a;
+      const last = c.boundaryLeft[c.boundaryLeft.length - 1]!;
+      const b = last.b ?? last.a;
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (l > 1e-9) {
+        axis = [(b.x - a.x) / l, (b.y - a.y) / l, 0];
+        break;
+      }
+    }
+    base = { tipo: 'escada', u: axis, v: [-axis[1], axis[0], 0] };
+  } else if (element.kind === 'pile') {
+    base = { tipo: 'estaca', u: [1, 0, 0], v: [0, 1, 0] };
+  }
+  if (!base && element.kind !== 'footing') return;
+  // Arranque da sapata nasce no quadro do pilar associado (a mesma rotação usada para gerar os pontos).
+  let quadroArranque: QuadroDaFormaBarraLocal | null = null;
+  if (element.kind === 'footing') {
+    const colId = (element as { columnId?: string }).columnId;
+    const col = colId ? project.elements[colId] : undefined;
+    if (col && isColumn(col)) {
+      quadroArranque = { tipo: 'sapata', ...horizontal(((col as { rotation?: number }).rotation ?? 0)) };
+    }
+  }
+  for (const b of barras) {
+    const q = element.kind === 'footing' && b.papel === 'arranque' ? (quadroArranque ?? base) : base;
+    if (!q) continue;
+    Object.defineProperty(b, '__quadroForma', { value: q, enumerable: false, configurable: true, writable: false });
+  }
+}
+
 function gerarArmaduraEstruturalDireto(
   project: Project,
   element: Element | null | undefined,
@@ -5340,6 +5723,7 @@ function gerarArmaduraEstruturalDireto(
     return vazio([`Elemento ${id}: falha ao gerar armadura — ${detail}`]);
   }
 
+  quadroDaFormaDosBarras(project, element, sink.barras);
   return { barras: sink.barras, resumo: acumularResumoArmadura(sink.barras), avisos: sink.avisos };
 }
 
@@ -5423,6 +5807,8 @@ function dependenciasArmadura(
     deps.push(span.z0, span.z1);
     const ac = pilarAcima(project, element);
     deps.push(ac ? ac.coluna : null, ac ? ac.tipo : null);
+    const apoio = apoioArranqueViga(project, element, span.z0);
+    for (const v of apoio?.vigas ?? []) deps.push(v.beam, v.tipo, v.span.z0, v.span.z1);
   } else if (element.kind === 'beam') {
     deps.push(levelElevation(project, element.levelId));
     deps.push(dependenciaDasEmendas(project, element, rawRules));
@@ -5440,7 +5826,7 @@ function dependenciasArmadura(
     }
   } else if (element.kind === 'slab' || element.kind === 'floor') {
     deps.push(levelElevation(project, element.levelId), element.kind === 'slab' ? grausDirecaoLaje(project, element) : 0);
-    if (element.kind === 'slab') deps.push(...dependenciasArmaduraApoioLaje(project, element));
+    if (element.kind === 'slab') deps.push(...dependenciasArmaduraApoioLaje(project, element), assinaturaDasBordas(project, element));
   } else if (element.kind === 'stair') {
     const stair = element as Stair;
     deps.push(stairBaseZ(project, stair), stairTopZ(project, stair), stair.components, stair.extensaoApoioM ?? null, stair.armaduraApoioSuperior ?? null);
@@ -5483,6 +5869,12 @@ export function gerarArmaduraEstrutural(
 ): ArmaduraGerada {
   if (!element || typeof element !== 'object' || typeof (element as { id?: unknown }).id !== 'string') {
     return gerarArmaduraEstruturalDireto(project, element, tipo, opts);
+  }
+  if (element.kind === 'ramp') {
+    // Rampa reta: gerada como a escada virtual dela (o tipo de rampa passado não serve).
+    const r = elementoDoDetalhe(project, element);
+    if (!r.element) return { barras: [], resumo: ZERO_RESUMO(), avisos: [MENSAGEM_RAMPA_NAO_RETA] };
+    return gerarArmaduraEstrutural(r.project, r.element as Element, null, opts);
   }
   const resolved = tipo ?? resolveTipo(project, element);
   if (!resolved) return gerarArmaduraEstruturalDireto(project, element, tipo, opts);
@@ -5530,6 +5922,7 @@ export function gerarArmaduraEstrutural(
 
 /** Agrega o peso de aço de todos os elementos estruturais do projeto (ignora elementos sem regras de armadura). */
 export function resumoArmaduraProjeto(project: Project): ArmaduraResumo {
+  project = projetoComRampas(project);
   const elements = Object.values(project.elements).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const todas: ArmaduraBarra[] = [];
   for (const e of elements) {

@@ -162,7 +162,8 @@ describe('vegetação: cores das texturas no editor, prévia, captura, corte e e
     for (const sil of silhuetas) {
       expect(sil.cor.toLowerCase()).not.toBe('#ffffff');
       expect(sil.base).toBeCloseTo(3.5, 6);
-      const ys = sil.aneis.flat().map((q) => q.y);
+      // o desenho tirado do modelo 3D vem em linhas (contornos e marcas internas), sem anéis preenchidos
+      const ys = [...sil.aneis, ...sil.tracos, ...(sil.internas ?? [])].flat().map((q) => q.y);
       expect(Math.min(...ys)).toBeCloseTo(3.5, 6);
       expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(sil.altura, 6);
     }

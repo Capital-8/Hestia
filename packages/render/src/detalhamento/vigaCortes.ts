@@ -100,7 +100,9 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
   p.linha('contorno-concreto', anel, { closed: true });
 
   const est = estriboDoCorte(c, corte.s);
-  const anelEstribo = est ? est.barra.pts.map((q) => ({ x: -q.n, y: q.h })) : anel;
+  // A forma do estribo é sempre a da barra representativa da posição (a mesma da tabela, do detalhe e da célula).
+  const estriboForma = est ? est.e.modelo : null;
+  const anelEstribo = estriboForma ? estriboForma.pts.map((q) => ({ x: -q.n, y: q.h })) : anel;
   if (est) p.linha('estribo-corte', anelEstribo);
   const pts = pontosNoCorte(c, corte.s);
   // O contorno do estribo inclui as pernas do gancho (para dentro da seção). Para manter o círculo inteiro dentro
@@ -197,12 +199,12 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
 
   // Estribo desdobrado com a chamada completa (a quantidade é a da zona que contém o corte).
   let yAbaixo = -p.m(4) - p.m(E.texto.corpoMm + 14);
-  if (est) {
+  if (est && estriboForma) {
     const cx = (minX + maxX) / 2;
     const forma = est.e.posicao.forma;
-    const barra = est.barra.barra;
+    const barra = estriboForma.barra;
     const gancho = barra.ganchos?.[0];
-    const caminho = est.barra.pts.map((q) => ({ x: -q.n, y: q.h }));
+    const caminho = estriboForma.pts.map((q) => ({ x: -q.n, y: q.h }));
     const cotas = cotasDoEstribo(formaDaPosicao(barra, est.e.posicao.comprimentoUnitarioCm), forma.cotasMm[0] ?? 0, forma.cotasMm[1] ?? 0);
     const r = desenharEstriboDesdobrado(p, caminho, cx, yAbaixo, { cotas, anguloGancho: gancho?.anguloGraus ?? 0, lang: c.lang, ...(gancho ? { raioM: gancho.raioDobraM, retoM: gancho.comprimentoRetoM } : {}) });
     const chamada = chamadaDaPosicao(est.e.posicao, c.lang, est.n, espacamentoNominalCm(est.zona, est.e.posicao.espacamentoCm));

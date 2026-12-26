@@ -1,17 +1,24 @@
 Hestia
 Copyright (c) 2026 Dennylson Santos and contributors.
 
-The software is licensed under the MIT License. See LICENSE.
+The software is licensed under the GNU Affero General Public License, version 3
+or (at your option) any later version (AGPL-3.0-or-later). See LICENSE.
+
+The plugin SDK (`sdk/`), the plugin interface (`packages/plugin-api/`) and the
+example plugins (`plugins-exemplo/`) are licensed under the MIT License. An
+additional permission for plugins is stated in LICENSING.md.
+
+Versions up to 0.2.9 were released under the MIT License and remain available
+under it.
 
 The Hestia name, wordmark, logo and the hestiabim.com domain are project marks
-of Dennylson Santos. They are not licensed under the MIT License. Forks and
+of Dennylson Santos. They are not licensed with the code. Forks and
 distributions must use a different name and logo and must not suggest official
 endorsement.
 
-Contributions are accepted under the MIT License (inbound = outbound). No
-Contributor License Agreement (CLA) is required. Contributions are voluntary and
-do not create any right to payment, royalties, revenue sharing or ownership of
-the project.
+Contributions are accepted under the terms in CONTRIBUTING.md. Contributors keep
+their copyright. Contributions are voluntary and do not create any right to
+payment, royalties, revenue sharing or ownership of the project.
 
 Third-party dependencies keep their own licenses. See the package manifests and
 their respective license files.
@@ -51,7 +58,7 @@ bibliotecas de que ela depende:
 
 Essas licenças valem para esses componentes; o código do Hestia — inclusive o
 kernel em `crates/geom-wasm`, a ABI, a cola JavaScript e o restante do projeto —
-continua sob a MIT License (ver LICENSE). Os textos completos das licenças MIT e
+está sob a AGPL-3.0-or-later (ver LICENSE). Os textos completos das licenças MIT e
 Apache-2.0 de cada crate acompanham o pacote publicado no crates.io e podem ser
 lidos em `%USERPROFILE%\.cargo\registry\src\` após `cargo fetch`, ou nos
 repositórios acima.

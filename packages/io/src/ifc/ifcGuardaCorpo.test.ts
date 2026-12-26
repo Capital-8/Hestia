@@ -60,7 +60,7 @@ describe('exportIfc: guarda-corpo manual completo', () => {
     expect(count(text, 'IFCPLATE')).toBe(1);
     const vazio = exportIfc(p, { ...geoDe([]), railings: [] }, { timestamp: TS });
     expect(count(text, 'IFCRELAGGREGATES')).toBe(count(vazio, 'IFCRELAGGREGATES') + 1);
-    for (const e of ['.POST.', '.RAIL.', '.CURTAIN_PANEL.', "'BALUSTER'", "'CABLE'", "'HANDRAIL_SUPPORT'", '.HANDRAIL.']) expect(text).toContain(e);
+    for (const e of ['.POST.', "'RAIL'", '.CURTAIN_PANEL.', "'BALUSTER'", "'CABLE'", "'HANDRAIL_SUPPORT'", '.HANDRAIL.']) expect(text).toContain(e);
     expect(count(text, 'IFCTRIANGULATEDFACESET')).toBe(9);
   });
 
@@ -71,7 +71,7 @@ describe('exportIfc: guarda-corpo manual completo', () => {
 
   it('grava Pset_RailingCommon com Height e Diameter, e o pset do Hestia com a norma', () => {
     expect(text).toContain("'Pset_RailingCommon'");
-    expect(text).toMatch(/'Height',\$,IFCREAL\(1\.100000\)/);
+    expect(text).toMatch(/'Height',\$,IFCPOSITIVELENGTHMEASURE\(1\.100000\)/);
     expect(text).toContain("'Diameter'");
     expect(text).toContain("'Hestia_GuardaCorpo'");
     expect(text).toContain("'Hospedeiro',$,IFCLABEL('manual')");
@@ -123,7 +123,7 @@ describe('railingKindOf: PredefinedType pela composição', () => {
 });
 
 describe('exportIfc: guarda-corpo hospedado em escada', () => {
-  it('liga o guarda-corpo à escada por IFCRELCONNECTSELEMENTS', () => {
+  it('agrega o guarda-corpo à escada por IFCRELAGGREGATES', () => {
     const base = projeto('gct_vidro', {
       tipo: 'escada',
       escadaId: 'st1',
@@ -134,7 +134,9 @@ describe('exportIfc: guarda-corpo hospedado em escada', () => {
     const geo = geoDe([parte('painel', 1)]);
     geo.stairs = [{ stairId: 'st1', levelId: 'lv_0', spiral: false, riserHeight: 0.18, flights: [], landings: [] }];
     const text = exportIfc(p, geo, { timestamp: TS });
-    expect(count(text, 'IFCRELCONNECTSELEMENTS')).toBe(1);
+    const escada = /^#(\d+)=IFCSTAIR\(/m.exec(text)![1];
+    const guarda = /^#(\d+)=IFCRAILING\(/m.exec(text)![1];
+    expect([...text.matchAll(new RegExp(`IFCRELAGGREGATES\\([^;]*,'Host',\\$,#${escada},\\(#${guarda}\\)\\)`, 'g'))]).toHaveLength(1);
     expect(text).toContain("'HospedeiroId',$,IFCLABEL('st1')");
     expect(text).toContain("IFCLABEL('esquerdo:lance+patamar;direito:lance')");
     expect(text).toContain('.GUARDRAIL.');

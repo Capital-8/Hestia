@@ -1,6 +1,6 @@
 import type { Familia } from '@hestia/model';
 import type { AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
-import { avaliarPecaNoCatalogo, catalogoDaSerie, motivoDaPecaEmTexto, type CatalogoDaSerie, type MotivoPecaFaltante, type PecaDaComposicao } from './catalogoConexoes.ts';
+import { avaliarPecaNoCatalogo, catalogoDaSerie, familiaAceitaDn, familiaDaPecaNoCatalogo, motivoDaPecaEmTexto, type CatalogoDaSerie, type MotivoPecaFaltante, type PecaDaComposicao } from './catalogoConexoes.ts';
 import { conferirLinha, empacotarLinha, rotuloDaCategoria, type CategoriaPeca, type PecaNaLinha, type RegraConformidade } from './conformidadeConexoes.ts';
 import { curvaDoPlano } from './rolagemDeSecao.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type RegrasConexao, type SecaoDuto, type TipoConexao } from './posicaoConexao.ts';
@@ -20,7 +20,7 @@ export interface TrechoNo {
   direcao: V3;
   /** Diâmetro nominal (mm). */
   dn: number;
-  /** Sistema/domínio do trecho (m³? não: ex.: agua_fria, esgoto, eletroduto). Dois trechos de domínios diferentes não formam nó. */
+  /** Sistema/domínio do trecho (m³? não: ex.: agua_fria, esgoto, eletroduto). Dois trechos de domínios diferentes não formam nó. */ // units-ok: comentário do código, não é texto de interface
   dominio?: string;
   /** Cota do nó neste trecho (m). Informativa por ora (reservada para prumadas, B4); não altera a decisão. */
   cota?: number;
@@ -190,15 +190,20 @@ function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoe
   if (familiaId === '') return semSolucao('tipo_sem_peca', `Este tipo de tubulação não tem ${NOME_DO_TIPO[tipo]}: o trecho fica sem essa conexão.`);
   const catalogo = catalogoDaEntrada(entrada);
   const par = `${Math.max(...diametros)}x${Math.min(...diametros)}`;
-  const idEfetivo = tipo === 'reducao' && catalogo?.reducaoPorPar?.[par] !== undefined ? (catalogo.reducaoPorPar[par] as string) : familiaId;
+  let idEfetivo = tipo === 'reducao' && catalogo?.reducaoPorPar?.[par] !== undefined ? (catalogo.reducaoPorPar[par] as string) : familiaId;
   if (idEfetivo === '') return semSolucao('tipo_sem_peca', `Este tipo de tubulação não tem ${NOME_DO_TIPO[tipo]}: o trecho fica sem essa conexão.`);
+  const catalogoResultado = catalogo ? avaliarPecaNoCatalogo(catalogo, tipo, diametros, angulo) : ({ status: 'ok' } as const);
+  // Luva: se a família pedida não tem a medida, usa a alternativa compatível do catálogo (ex.: roscável no DN 32).
+  if (tipo === 'luva' && catalogo && catalogoResultado.status !== 'sem_peca') {
+    const escolhida = familiaDaPecaNoCatalogo(catalogo, 'luva', diametros, idEfetivo, entrada.familias);
+    if (escolhida !== null) idEfetivo = escolhida;
+  }
   const valores = secoes ? valoresDeSecao(tipo, idEfetivo, entrada, secoes) : undefined;
   const secoesDef = secoes && secoes.length === direcoes.length && secoes.every((s): s is SecaoDuto => s !== undefined) ? secoes : undefined;
   const conexao: ConexaoEncontro = { tipo, familiaId: idEfetivo, direcoes, diametros, ...(valores ? { valores } : {}), ...(secoesDef ? { secoes: secoesDef } : {}) };
   const familia = entrada.familias?.[idEfetivo];
   const ponto = [0, 0, 0] as [number, number, number];
   const posicao = familia ? posicionarConexao(familia, ponto, conexao) : null;
-  const catalogoResultado = catalogo ? avaliarPecaNoCatalogo(catalogo, tipo, diametros, angulo) : ({ status: 'ok' } as const);
   // Família de bitola composta (COD, sem DN) sem tipo para o par: não há peça dessa bitola no catálogo, então não se inventa nada.
   // O motivo do catálogo (quando ele também recusa o par) acompanha a solução para o painel e a conferência, sem trocar o texto histórico.
   if (familia && posicao === null && !familia.parametros.some((p) => p.id === 'DN') && familia.parametros.some((p) => p.id === 'COD')) {
@@ -210,6 +215,14 @@ function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoe
   }
   if (catalogoResultado.status === 'sem_peca') {
     return semSolucao('peca_fora_do_catalogo', motivoDaPecaEmTexto(catalogoResultado.motivo), catalogoResultado.motivo);
+  }
+  // Família que existe no projeto mas não declara a medida pedida (arquivo antigo/defeituoso): nunca vira peça invisível.
+  if (familia && tipo !== 'reducao' && tipo !== 'te' && tipo !== 'juncao45') {
+    const dnMedida = diametros[0] ?? Math.max(...diametros);
+    if (!familiaAceitaDn(familia, dnMedida)) {
+      const motivoPeca: MotivoPecaFaltante = { codigo: 'bitola_fora_da_serie', peca: tipo, nome: `${NOME_DO_TIPO[tipo]} DN ${dnMedida}`, serie: catalogo?.serie ?? 'da série', dn: dnMedida };
+      return semSolucao('peca_fora_do_catalogo', motivoDaPecaEmTexto(motivoPeca), motivoPeca);
+    }
   }
   return {
     status: 'ok',

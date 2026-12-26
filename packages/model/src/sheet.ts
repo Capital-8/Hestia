@@ -157,11 +157,12 @@ export type SheetViewSource =
    * `part` ausente = legenda completa; `'electrical'` só a parte elétrica; `'fire'` só incêndio e sinalização
    * (usado quando a legenda completa não cabe da prancha e é dividida em duas vistas).
    */
-  | { kind: 'mepLegend'; levelId?: Id; planId?: Id; part?: 'electrical' | 'fire' }
+  | { kind: 'mepLegend'; levelId?: Id; planId?: Id; part?: 'electrical' | 'fire' | 'hydraulic' }
   /** Quadro de cargas de um quadro; `quadroId` ausente ou null = quadro virtual "Sem quadro". */
   | { kind: 'loadSchedule'; quadroId?: Id | null }
   /** Tabela MEP: quantitativos elétricos, hidráulicos ou de sinalização (placas por combinação). */
-  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' | 'placas' | 'incendio' }
+  /** `fiacao`: a "Legenda de fiação" (números no círculo) da planta elétrica do nível. */
+  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' | 'placas' | 'incendio' | 'fiacao'; levelId?: Id; planId?: Id }
   /** Quadro de especificação de um equipamento do preventivo (0.3.0), com campos editáveis no projeto. */
   | { kind: 'preventivoTable'; equipamento: EquipamentoEspecificacao }
   /** Quadro de notas gerais do preventivo (0.3.0), editável no projeto. */
@@ -175,7 +176,7 @@ export type SheetViewSource =
   | { kind: 'section'; sectionId: Id }
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }
-  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera }
+  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera; hidden?: import('./graphics.ts').ViewHidden }
   /** Detalhe construtivo do preventivo (altura de placas, extintor, abrigo de mangueira, recalque, gás, acionador): desenho próprio na escala da vista; `valores` (mm) trocam os valores típicos. */
   | { kind: 'detalhePreventivo'; detalhe: DetalhePreventivoId; valores?: Record<string, number> }
   /** Plano de emergência de um nível: a planta com "você está aqui", ponto de encontro, rotas de saída tracejadas, equipamentos e legenda própria. `planId` = planta de disciplina; `aquiId` = o "você está aqui" (componente) a mostrar, ausente = todos do nível. */
@@ -212,6 +213,8 @@ export interface SheetViewLabelConfig {
   showScale?: boolean;
   /** Linha sob o nome. */
   rule?: boolean;
+  /** Folga (mm de papel) além da largura do texto quando a linha segue o texto; ausente = metade da caixa (padrão). */
+  ruleSlackMm?: number;
 }
 
 /**
@@ -347,6 +350,9 @@ export function sheetViewLabelIssue(cfg: SheetViewLabelConfig | undefined, lang:
   if (!validLabelSize(cfg.nameSizeMm) || !validLabelSize(cfg.scaleSizeMm) || !validLabelSize(cfg.numberSizeMm)) {
     return translate(lang, 'md_cmd_viewport_label_size');
   }
+  if (cfg.ruleSlackMm !== undefined && !(Number.isFinite(cfg.ruleSlackMm) && cfg.ruleSlackMm >= 0)) {
+    return translate(lang, 'md_cmd_viewport_label_size');
+  }
   return null;
 }
 
@@ -449,6 +455,8 @@ export interface ResolvedViewportLabelStyle {
   number: string;
   scaleBar: boolean;
   rule: boolean;
+  /** Folga da linha sob o texto; ausente = regra antiga (metade da caixa). */
+  ruleSlackMm?: number;
 }
 
 /** Proporção padrão da escala em relação ao nome em projetos novos. */
@@ -512,6 +520,7 @@ export function resolveViewportLabel(
     number: vp?.number?.trim() || v.number?.trim() || numberText || '',
     scaleBar: vp?.scaleBar === true,
     rule: vp?.rule ?? sh?.rule ?? pr?.rule ?? true,
+    ...((vp?.ruleSlackMm ?? sh?.ruleSlackMm ?? pr?.ruleSlackMm) !== undefined ? { ruleSlackMm: vp?.ruleSlackMm ?? sh?.ruleSlackMm ?? pr?.ruleSlackMm } : {}),
   };
 }
 
@@ -538,6 +547,7 @@ export function normalizedSheetViewLabel(cfg: SheetViewLabelConfig | undefined):
     showNumber: base.showNumber === true,
     showScale: base.showScale !== false,
     rule: base.rule !== false,
+    ...(base.ruleSlackMm !== undefined ? { ruleSlackMm: base.ruleSlackMm } : {}),
   };
 }
 

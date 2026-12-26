@@ -1,5 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- script de apoio: lê campos de comandos e elementos sem estreitar o tipo */
 /**
- * Casa vitrine 0.2.9: residência de alto padrão em 2 pavimentos, montada por comandos do modelo (ProjectStore), sem
+ * Casa vitrine 0.3.0: residência de alto padrão em 2 pavimentos, montada por comandos do modelo (ProjectStore), sem
  * passar pela interface. Reproduzível: o mesmo script gera sempre o mesmo projeto.
  *
  *   npx vite-node tools/vitrine/casa-vitrine.mts -- [saida.hestia.json]
@@ -18,12 +19,9 @@ import {
   BIBLIOTECA_MEP,
   ProjectStore,
   createEmptyProject,
-  makeColumn,
   makeCeiling,
   makeFloor,
   makeGuardaCorpo,
-  makeBrise,
-  tiposBrise,
   materialDoCatalogoUnico,
   makeLot,
   makePool,
@@ -197,7 +195,6 @@ function W(id: string, nivel: string, a: [number, number], b: [number, number], 
 // Três materiais: PEDRA na base (térreo), MADEIRA no volume superior, BRANCO nos planos (lajes, testeiras, empena do estar).
 const BR = 'wt_v_ext_branca', PE = 'wt_v_ext_pedra', MA = 'wt_v_ext_madeira', IN = 'wt_v_int15';
 /** Diferença de cota entre a cobertura geral (+6,35) e a da caixa do estar (+7,25). */
-const LANTERNIM = 0.9;
 const TETO_VARANDA = 3.1 - 0.2; // face de baixo da laje da loggia (alinhada à do superior)
 
 // Térreo — externas (sentido horário): base de pedra; a caixa do estar (vidro + empena branca) sobe até a cobertura alta
@@ -670,8 +667,8 @@ for (const [x, y] of [[4.2, 9.0], [7.9, 9.0], [3.1, 14.7]] as Array<[number, num
 for (const [x, y, a] of [[14.2, 18.6, 1.6], [15.0, 19.5, 2.0], [15.8, 18.7, 1.8]] as Array<[number, number, number]>) M(T, 'fam_luz_pendente', x, y, 'S', 0.3, 0.3, { A: a * 1000 }, 6.9 - a);
 M(T, 'fam_luz_piso', 12.2, 21.2, 'S', 0.35, 0.35);
 // Escada: arandelas na parede oeste, acompanhando a subida
-M(T, 'fam_luz_arandela', 10.815, 8.4, 'L', 0.12, 0.08, {}, 2.5);
-M(T, 'fam_luz_arandela', 10.815, 10.8, 'L', 0.12, 0.08, {}, 4.2);
+M(T, 'fam_luz_arandela', 10.735, 8.4, 'L', 0.12, 0.08, {}, 2.5);
+M(T, 'fam_luz_arandela', 10.735, 10.8, 'L', 0.12, 0.08, {}, 4.2);
 spots(S, [[2.6, 7.3], [2.6, 9.1], [4.9, 7.3], [4.9, 9.1]]); // suíte 2
 spots(S, [[7.3, 7.3], [7.3, 9.1], [9.6, 7.3], [9.6, 9.1]]); // suíte 3
 spots(S, [[13.6, 6.0], [13.6, 8.0], [16.4, 6.0], [16.4, 8.0]]); // suíte 4

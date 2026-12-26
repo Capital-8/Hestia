@@ -14,7 +14,7 @@ import {
 } from '@hestia/model';
 import { buildSheetDrawList } from './build.ts';
 import { MotorPartesVista3d } from './vista3dIncremental.ts';
-import { limparCacheVista3d, segmentosParaParts, vista3dParts } from './vista3d.ts';
+import { enquadrarPartsNaJanela, limparCacheVista3d, segmentosParaParts, vista3dParts } from './vista3d.ts';
 
 const CAM: SheetView3DCamera = {
   azimuth: -Math.PI / 2 - 0.35,
@@ -62,6 +62,9 @@ function canonParts(parts: ReturnType<typeof vista3dParts>): string[] {
   out.sort();
   return out;
 }
+
+/** O traço do motor como vai para a tela: enquadrado na janela, como a referência. */
+const naTela = (segs: Float32Array): string[] => canonParts(enquadrarPartsNaJanela(segmentosParaParts(segs), VP));
 
 function projetoDoisPavimentos(): Project {
   const p = createEmptyProject();
@@ -126,7 +129,7 @@ describe('vista 3D incremental por parte + exportação completa', () => {
 
       limparCacheVista3d();
       const ref1 = vista3dParts(p1, VP);
-      expect(canonSegs(segs1)).toEqual(canonParts(ref1));
+      expect(naTela(segs1)).toEqual(canonParts(ref1));
 
       // Move somente uma parede interna da ala esquerda no pavimento 0 (sem alterar a caixa global do prédio).
       const store = new ProjectStore(p1);
@@ -142,11 +145,11 @@ describe('vista 3D incremental por parte + exportação completa', () => {
 
       limparCacheVista3d();
       const ref2 = vista3dParts(p2, VP);
-      expect(canonSegs(segs2)).toEqual(canonParts(ref2));
+      expect(naTela(segs2)).toEqual(canonParts(ref2));
       expect(canonSegs(segs2)).not.toEqual(canonSegs(segs1));
 
       // Confirma que segmentosParaParts preserva exatamente os mesmos segmentos.
-      expect(canonParts(segmentosParaParts(segs2))).toEqual(canonParts(ref2));
+      expect(canonParts(segmentosParaParts(segs2))).toEqual(canonSegs(segs2));
     } finally {
       motor.limpar();
       limparCacheVista3d();
@@ -167,7 +170,7 @@ describe('vista 3D incremental por parte + exportação completa', () => {
         expect(motor.atualizarProjeto(p)).toBe(true);
         const segs = motor.linhasOcultas(p, VP)!;
         limparCacheVista3d();
-        expect(canonSegs(segs)).toEqual(canonParts(vista3dParts(p, VP)));
+        expect(naTela(segs)).toEqual(canonParts(vista3dParts(p, VP)));
       }
     } finally {
       motor.limpar();

@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Id } from './types.ts';
-import type { StairLanding, StairOpeningMode, StairRun } from './stairTypes.ts';
+import type { ArmaduraDef } from './armadura.ts';
+import type { ArmaduraApoioSuperiorEscada, StairLanding, StairOpeningMode, StairRun } from './stairTypes.ts';
 
 /** Forma: reta (n lances em linha, patamares no meio), em L (2 lances, giro de 90°), em U (2 lances, giro de 180°) ou livre (trajeto de vértices, `freePath`). */
 export type RampShape = 'straight' | 'lshape' | 'ushape' | 'free';
@@ -42,6 +43,11 @@ export interface RampType {
   normTable: RampNormRow[];
   /** Custo informativo na moeda do projeto. */
   cost: number;
+  /** Opcionais aditivos da armadura (rampa reta), com o mesmo sentido dos campos do tipo de escada. */
+  armadura?: ArmaduraDef[];
+  recobrimentoMm?: number;
+  extensaoApoioM?: number;
+  armaduraApoioSuperior?: ArmaduraApoioSuperiorEscada;
 }
 
 export interface Ramp {
@@ -79,5 +85,8 @@ export interface Ramp {
   comments: string;
   /** Classe do piso antiderrapante marcado na rampa (texto editável). Ausente ou vazio = piso comum. */
   pisoAntiderrapante?: string;
+  /** Opcionais: ancoragem e armadura superior só desta rampa (no lugar das do tipo). */
+  extensaoApoioM?: number;
+  armaduraApoioSuperior?: ArmaduraApoioSuperiorEscada;
   order: number;
 }

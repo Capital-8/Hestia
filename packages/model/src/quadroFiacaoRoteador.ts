@@ -7,6 +7,7 @@ import { aplicarAvisosCapacidadeFiacao, marcarRotasEmCanalExcedido } from './qua
 import { amostrar, tracarCurvas, type FioCurva, type PontaCurva, type Ponto2, type RetanguloCurva, type SentidoPino } from './quadroFiacaoCurvas.ts';
 import { camadasDosFios, darProfundidade, type FioNaProfundidade } from './quadroFiacaoProfundidade.ts';
 import { separarNoEspaco } from './quadroFiacaoSeparacao.ts';
+import type { BarraNoCaminho } from './quadroFiacaoBarras.ts';
 
 export type {
   AvisoRoteamentoFiacao, CanalRoteamentoFiacao, CruzamentoFiacao, FioRoteavelFiacao, FileiraParaRotuloFiacao,
@@ -38,6 +39,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   const modulos: RetanguloCurva[] = [];
   const barras: RetanguloCurva[] = [];
   const todos: RetanguloCurva[] = [];
+  const barrasNoCaminho: BarraNoCaminho[] = [];
   for (const o of opcoes.obstaculos) {
     if (!o || !(Number.isFinite(o.x) && Number.isFinite(o.z) && o.largura > 0 && o.altura > 0)) continue;
     const tipo = 'tipo' in o ? o.tipo : undefined;
@@ -45,6 +47,9 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     todos.push(ret(margemObstaculo));
     if (tipo === 'modulo') modulos.push(ret(margemObstaculo));
     else if (tipo === 'barramento') barras.push(ret(0.5));
+    if (tipo === 'barramento' && 'yFrente' in o && o.id !== undefined && o.yFrente !== undefined) {
+      barrasNoCaminho.push({ id: o.id, x0: o.x, x1: o.x + o.largura, z0: o.z, z1: o.z + o.altura, yFrente: o.yFrente, noVao: 'noVao' in o && o.noVao === true });
+    }
   }
 
   const canaisH: CanalBase[] = complemento(todos.map((o) => [o.z0, o.z1] as [number, number]), borda, A - borda)
@@ -102,7 +107,9 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     });
   }
 
-  const plano = tracarCurvas({ xMin: borda, xMax: L - borda, zMin: borda, zMax: A - borda, modulos, barras, fios: roteaveis, folga });
+  // Nas laterais a conta é pelo corpo do condutor mais grosso: parede da caixa (13 mm) mais o raio dele.
+  const lateral = Math.max(borda, Math.min(L / 4, 13.5 + Math.max(0, ...roteaveis.map((f) => f.diametro)) / 2));
+  const plano = tracarCurvas({ xMin: lateral, xMax: L - lateral, zMin: borda, zMax: A - borda, modulos, barras, fios: roteaveis, folga });
   const tronco = new Map(roteaveis.map((f) => [f.id, f.tronco] as const));
 
   const naProfundidade: FioNaProfundidade[] = roteaveis.map((f) => {
@@ -126,7 +133,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       diametro: f.diametro, grupo: fio.grupo ?? '', terminais: [f.terminalDe, f.terminalPara] as const,
       ...(f.tronco !== undefined ? { tronco: f.tronco } : {}),
     };
-  }), yMaximo);
+  }), barrasNoCaminho, yMaximo);
 
   naProfundidade.forEach((f, indice) => {
     const fio = porId.get(f.id)!;
