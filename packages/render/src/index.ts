@@ -138,6 +138,7 @@ export * from './model3d/alcaVertical3d.ts';
 export * from './model3d/pickLigacao3d.ts';
 export * from './model3d/selecaoPorCaixa3d.ts';
 export * from './model3d/previaComponente3d.ts';
+export * from './model3d/previaVegetacao3d.ts';
 export * from './model3d/cad3d.ts';
 // Prévia do Colar alinhado: camada violeta translúcida, fora do picking e do realce.
 export { CamadaFantasmas, COR_DO_FANTASMA, OPACIDADE_DO_FANTASMA, type OpcoesFantasmas } from './model3d/ghost.ts';
