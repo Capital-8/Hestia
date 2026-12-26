@@ -19,6 +19,13 @@ export interface StampGridCell {
   label?: string;
   align?: StampTextAlign;
   sizeMm?: number;
+  /** Letra em negrito no valor (o rótulo do campo nunca fica em negrito). */
+  bold?: boolean;
+  /** Cor do texto e fundo da célula (#rrggbb); ausentes = preto e sem fundo. */
+  color?: string;
+  fill?: string;
+  /** Conteúdo especial da célula, no lugar de texto e campo: logotipo, linha de assinatura ou tabela de revisões. */
+  special?: 'logo' | 'signature' | 'revisions';
 }
 
 export interface StampGridEl {
@@ -35,6 +42,9 @@ export interface StampGridEl {
   cells: StampGridCell[];
   /** Espessura das linhas (mm); 0 = sem linhas. */
   widthMm: number;
+  /** Índices das colunas e linhas com a medida travada: não mudam ao arrastar vizinhas nem quando o selo estica. */
+  lockedCols?: number[];
+  lockedRows?: number[];
 }
 
 export const GRID_MAX_ROWS = 50;
