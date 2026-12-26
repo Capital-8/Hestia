@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- script de apoio: lê campos de comandos e elementos sem estreitar o tipo */
 /**
  * Casa vitrine 0.3.0: residência de alto padrão em 2 pavimentos, montada por comandos do modelo (ProjectStore), sem
  * passar pela interface. Reproduzível: o mesmo script gera sempre o mesmo projeto.
@@ -18,12 +19,9 @@ import {
   BIBLIOTECA_MEP,
   ProjectStore,
   createEmptyProject,
-  makeColumn,
   makeCeiling,
   makeFloor,
   makeGuardaCorpo,
-  makeBrise,
-  tiposBrise,
   materialDoCatalogoUnico,
   makeLot,
   makePool,
@@ -197,7 +195,6 @@ function W(id: string, nivel: string, a: [number, number], b: [number, number], 
 // Três materiais: PEDRA na base (térreo), MADEIRA no volume superior, BRANCO nos planos (lajes, testeiras, empena do estar).
 const BR = 'wt_v_ext_branca', PE = 'wt_v_ext_pedra', MA = 'wt_v_ext_madeira', IN = 'wt_v_int15';
 /** Diferença de cota entre a cobertura geral (+6,35) e a da caixa do estar (+7,25). */
-const LANTERNIM = 0.9;
 const TETO_VARANDA = 3.1 - 0.2; // face de baixo da laje da loggia (alinhada à do superior)
 
 // Térreo — externas (sentido horário): base de pedra; a caixa do estar (vidro + empena branca) sobe até a cobertura alta

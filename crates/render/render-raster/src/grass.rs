@@ -137,11 +137,7 @@ impl GrassFieldCache {
             mix_u64(&mut key, u64::from(water));
         }
         for entity in &scene.entities {
-            if !entity.visible
-                || entity.kind == "lamp_diffuser"
-                || is_vegetation_entity_kind(&entity.kind)
-                || is_vegetation_asset_kind(&entity.kind)
-            {
+            if !entity.visible || entity.kind == "lamp_diffuser" || is_vegetation_entity_kind(&entity.kind) || is_vegetation_asset_kind(&entity.kind) {
                 continue;
             }
             let Some(mesh) = &entity.mesh else { continue };
@@ -176,13 +172,7 @@ impl GrassFieldCache {
             {
                 mix_str(&mut key, &mat.id);
                 mix_str(&mut key, &mat.color);
-                for f in [
-                    params.height_m,
-                    params.height_variation,
-                    params.density,
-                    params.curvature,
-                    params.dry_ratio,
-                ] {
+                for f in [params.height_m, params.height_variation, params.density, params.curvature, params.dry_ratio] {
                     mix_u64(&mut key, u64::from(f.to_bits()));
                 }
                 let lin = parse_hex_linear(&mat.color);
@@ -212,11 +202,7 @@ impl GrassFieldCache {
         let mut rough_sum = 0.0_f32;
 
         for entity in &scene.entities {
-            if !entity.visible
-                || entity.kind == "lamp_diffuser"
-                || is_vegetation_entity_kind(&entity.kind)
-                || is_vegetation_asset_kind(&entity.kind)
-            {
+            if !entity.visible || entity.kind == "lamp_diffuser" || is_vegetation_entity_kind(&entity.kind) || is_vegetation_asset_kind(&entity.kind) {
                 continue;
             }
             let Some(mesh) = &entity.mesh else { continue };
@@ -230,11 +216,9 @@ impl GrassFieldCache {
             let v_count = mesh.positions.len() / 3;
             let world_pos: Vec<[f32; 3]> = (0..v_count)
                 .map(|i| {
-                    let p = entity.transform.transform_point(Vec3::new(
-                        mesh.positions[i * 3],
-                        mesh.positions[i * 3 + 1],
-                        mesh.positions[i * 3 + 2],
-                    ));
+                    let p = entity
+                        .transform
+                        .transform_point(Vec3::new(mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]));
                     [p.x, p.y, p.z]
                 })
                 .collect();
@@ -390,10 +374,7 @@ impl GrassFieldCache {
             }
             if ob.is_vertical {
                 let r = OBSTACLE_WALL_MARGIN_M;
-                if seg_dist2_xy(px, py, ob.p0, ob.p1) <= r * r
-                    || seg_dist2_xy(px, py, ob.p1, ob.p2) <= r * r
-                    || seg_dist2_xy(px, py, ob.p2, ob.p0) <= r * r
-                {
+                if seg_dist2_xy(px, py, ob.p0, ob.p1) <= r * r || seg_dist2_xy(px, py, ob.p1, ob.p2) <= r * r || seg_dist2_xy(px, py, ob.p2, ob.p0) <= r * r {
                     return true;
                 }
             } else if point_in_tri_xy(px, py, ob.p0, ob.p1, ob.p2) {
@@ -470,11 +451,7 @@ pub fn generate_grass_blades(cache: &GrassFieldCache, camera_pos: [f32; 3], max_
         let e1y = s.p2[1] - s.p0[1];
         let det = e0x * e1y - e1x * e0y;
         let inv_det = if det.abs() > 1e-8 { 1.0 / det } else { 0.0 };
-        let attempts_max = if use_clipped_sampling {
-            count.saturating_mul(3).max(count)
-        } else {
-            count
-        };
+        let attempts_max = if use_clipped_sampling { count.saturating_mul(3).max(count) } else { count };
         let mut emitted = 0_usize;
 
         for k in 0..attempts_max {
@@ -616,11 +593,7 @@ pub fn append_grass_capture_geometry_with_wind(
             root[1] + side[1] * (hw * 0.65) + dir[1] * (bend * 0.35) + w_mid[1],
             root[2] + h * 0.55 + w_mid[2],
         ];
-        let p4 = [
-            root[0] + dir[0] * bend + w_tip[0],
-            root[1] + dir[1] * bend + w_tip[1],
-            root[2] + h + w_tip[2],
-        ];
+        let p4 = [root[0] + dir[0] * bend + w_tip[0], root[1] + dir[1] * bend + w_tip[1], root[2] + h + w_tip[2]];
         positions.extend_from_slice(&[p0, p1, p2, p3, p4]);
         indices.extend_from_slice(&[
             base_idx,
@@ -758,13 +731,7 @@ impl GrassPass {
 
     /// Atualiza ou cria o estado GPU das lâminas se cena ou câmera mudaram o suficiente.
     #[must_use]
-    pub fn ensure_state(
-        &self,
-        gpu: &GpuContext,
-        cache: &GrassFieldCache,
-        camera_pos: [f32; 3],
-        prev: Option<GrassGpuState>,
-    ) -> Option<GrassGpuState> {
+    pub fn ensure_state(&self, gpu: &GpuContext, cache: &GrassFieldCache, camera_pos: [f32; 3], prev: Option<GrassGpuState>) -> Option<GrassGpuState> {
         if !cache.any_enabled {
             return None;
         }
@@ -852,10 +819,7 @@ fn sample_host_color(s: &GrassHostSurface, wx: f32, wy: f32, w: f32, u: f32, v: 
             (s.uv0[1] * w + s.uv1[1] * u + s.uv2[1] * v) * s.uv_scale[1] + s.uv_offset[1],
         )
     } else {
-        (
-            wx * s.uv_scale[0] + s.uv_offset[0],
-            wy * s.uv_scale[1] + s.uv_offset[1],
-        )
+        (wx * s.uv_scale[0] + s.uv_offset[0], wy * s.uv_scale[1] + s.uv_offset[1])
     };
     sample_rgba_linear(img, su, sv)
 }
@@ -960,10 +924,7 @@ fn value_noise_2d(x: f32, y: f32, seed: u32) -> f32 {
     let ux = fx * fx * (3.0 - 2.0 * fx);
     let uy = fy * fy * (3.0 - 2.0 * fy);
     let h = |gx: i32, gy: i32| -> f32 {
-        let k = (gx as u32)
-            .wrapping_mul(374_761_393)
-            .wrapping_add((gy as u32).wrapping_mul(668_265_263))
-            ^ seed;
+        let k = (gx as u32).wrapping_mul(374_761_393).wrapping_add((gy as u32).wrapping_mul(668_265_263)) ^ seed;
         hash01(k)
     };
     let a = h(ix, iy);

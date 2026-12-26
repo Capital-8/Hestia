@@ -11,7 +11,7 @@ export const BANHO_AO_LADO = 1.75;
 export const PROF_BANHO = 2.5;
 /** Comprimento de um closet de largura de banheiro antes de virar um tubo. */
 export const CLOSET_MAXIMO = 3.1;
-/** Área (m²) a partir da qual o estar ao redor da escada se divide em estar e jantar. */
+/** Área (m²) a partir da qual o estar ao redor da escada se divide em estar e jantar. */ // units-ok: comentário do código, não é texto de interface
 export const SALA_QUE_SE_DIVIDE = 40;
 export const PROF_GARAGEM = 5.2;
 export const PROF_PORCH = 1.6;

@@ -7,6 +7,8 @@
  * Geometria: cada ambiente é uma união de retângulos ortogonais medidos pelo EIXO das paredes.
  */
 
+import { formatQuantity } from '../unitsFormat.ts';
+import { defaultUnits, type ResolvedUnits } from '../units.ts';
 import type { UsoAmbiente } from './tipos.ts';
 
 export interface RetNota {
@@ -34,7 +36,7 @@ export interface LigacaoNota {
 
 export interface JanelaNota {
   readonly ambienteId: string;
-  /** Área do vão que ilumina (m²). */
+  /** Área do vão que ilumina (m²). */ // units-ok: comentário do código, não é texto de interface
   readonly area: number;
 }
 
@@ -52,6 +54,8 @@ export interface PedidoNota {
 }
 
 export interface ModeloNota {
+  /** Unidades dos textos dos achados; ausente = padrão do programa. */
+  unidades?: ResolvedUnits;
   readonly ambientes: readonly AmbienteNota[];
   readonly ligacoes: readonly LigacaoNota[];
   readonly janelas: readonly JanelaNota[];
@@ -105,13 +109,13 @@ export const PESOS_NOTA: Readonly<Record<ItemNota, number>> = {
   implantacao: 1.5,
 };
 
-/** Área de varanda (m²) a partir da qual se cobra proporção com a parte fechada. */
+/** Área de varanda (m²) a partir da qual se cobra proporção com a parte fechada. */ // units-ok: comentário do código, não é texto de interface
 const VARANDA_FOLGADA = 24;
 
 /** Meia espessura típica de parede: converte medida de eixo em medida útil. */
 const PAREDE = 0.14;
 
-/** Menor lado e maior lado úteis (m) para os móveis de cada uso com passagem, e área mínima (m²). */
+/** Menor lado e maior lado úteis (m) para os móveis de cada uso com passagem, e área mínima (m²). */ // units-ok: comentário do código, não é texto de interface
 const MOVEIS: Partial<Record<UsoAmbiente, { menor: number; maior: number; area: number; itens: string }>> = {
   quarto: { menor: 2.65, maior: 2.85, area: 8, itens: 'cama de casal, passagem e armário' },
   sala: { menor: 3.0, maior: 3.8, area: 15, itens: 'sofá, rack e mesa de jantar' },
@@ -126,7 +130,7 @@ const MOVEIS: Partial<Record<UsoAmbiente, { menor: number; maior: number; area: 
   varanda: { menor: 1.4, maior: 1.8, area: 3.0, itens: 'duas poltronas' },
 };
 
-/** Área acima da qual o cômodo desperdiça construção (m²). */
+/** Área acima da qual o cômodo desperdiça construção (m²). */ // units-ok: comentário do código, não é texto de interface
 const AREA_MAXIMA: Partial<Record<UsoAmbiente, number>> = {
   sala: 45,
   cozinha: 22,
@@ -178,7 +182,7 @@ export function maiorRetangulo(rets: readonly RetNota[]): RetNota {
 
 /** Largura útil (m) abaixo da qual um pedaço de ambiente não serve para nada. */
 export const LARGURA_APROVEITAVEL = 0.9;
-/** Área estreita (m²) a partir da qual o braço do cômodo é sobra de planta. */
+/** Área estreita (m²) a partir da qual o braço do cômodo é sobra de planta. */ // units-ok: comentário do código, não é texto de interface
 export const SOBRA_TOLERADA = 0.6;
 /** Distância (m) das paredes a partir da qual um pilar está solto no ambiente. */
 export const PILAR_SOLTO = 0.45;
@@ -190,10 +194,10 @@ export const AREA_CAUDA = 2.25;
 /** Diferença entre a fração de circulação medida por eixo e pelas faces das paredes. */
 const FOLGA_DO_EIXO = 0.006;
 
-/** Fração do pavimento que a circulação pode ocupar sem a escada, e a área a partir da qual se cobra (m²). */
+/** Fração do pavimento que a circulação pode ocupar sem a escada, e a área a partir da qual se cobra (m²). */ // units-ok: comentário do código, não é texto de interface
 export const CIRCULACAO_MAXIMA = 0.12;
 export const CIRCULACAO_COBRADA = 5;
-/** Casa de um pavimento tolera um corredor curto: abaixo desta área a fração não se cobra (m²). */
+/** Casa de um pavimento tolera um corredor curto: abaixo desta área a fração não se cobra (m²). */ // units-ok: comentário do código, não é texto de interface
 export const CIRCULACAO_COBRADA_TERREA = 10;
 /** Teto da nota quando há um defeito que um arquiteto reprovaria. */
 export const TETO_REPROVADO = 6.5;
@@ -260,7 +264,14 @@ function alcancaveis(ligacoes: readonly LigacaoNota[], origem: string, bloqueado
 const limitar = (v: number): number => Math.max(0, Math.min(10, v));
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 const r2 = (v: number): number => Math.round(v * 100) / 100;
-const num = (v: number): string => v.toFixed(2).replace('.', ',');
+/** Textos dos achados na unidade e no separador decimal do projeto. */
+function formatos(u: ResolvedUnits) {
+  return {
+    num: (v: number): string => v.toFixed(2).replace('.', u.decimalSymbol), // units-ok: proporção e percentual não têm unidade de projeto; só o separador
+    comp: (v: number, withUnit = true): string => formatQuantity(u, 'length', v, { decimals: 2, withUnit }),
+    area: (v: number): string => formatQuantity(u, 'area', v, { decimals: 2 }),
+  };
+}
 
 const NOTA_VAZIA: NotaArquitetonica = {
   nota: 0,
@@ -306,6 +317,7 @@ export function cabeQuadrado(rets: readonly Caixa[], obstaculos: readonly Caixa[
 }
 
 export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
+  const { num, comp: emMetros, area: emArea } = formatos(m.unidades ?? defaultUnits());
   if (m.ambientes.length === 0) return NOTA_VAZIA;
   const achados: AchadoNota[] = [];
   const achar = (item: AchadoNota['item'], texto: string, ambienteIds: readonly string[] = []): void => {
@@ -368,7 +380,7 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
   if (maiorCorredor > 6.5) circulacao -= (maiorCorredor - 6.5) * 0.8;
   circulacao = limitar(circulacao);
   if (pct > 0.12) achar('circulacao', `Circulação ocupa ${num(pct * 100)}% da área interna (recomendado até 12%).`, circulacoes.map((a) => a.id));
-  if (maiorCorredor > 6.5) achar('circulacao', `Corredor de ${num(maiorCorredor)} m: longo demais.`, circulacoes.map((a) => a.id));
+  if (maiorCorredor > 6.5) achar('circulacao', `Corredor de ${emMetros(maiorCorredor)}: longo demais.`, circulacoes.map((a) => a.id));
 
   // ---- setorização e privacidade
   let setor = 10;
@@ -437,7 +449,7 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     if (estreita <= SOBRA_TOLERADA) continue;
     sobras++;
     reprovado = true;
-    achar('mobiliario', `${a.nome}: ${num(estreita)} m² em braço ou nicho estreito demais para usar.`, [a.id]);
+    achar('mobiliario', `${a.nome}: ${emArea(estreita)} em braço ou nicho estreito demais para usar.`, [a.id]);
   }
   for (const c of m.pilares ?? []) {
     const onde = m.ambientes.find((a) => a.pavimento === c.pavimento && dentroComFolga(a.rets, c.x, c.y, PILAR_SOLTO));
@@ -492,20 +504,20 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     const lados = [r.x1 - r.x0 - parede, r.y1 - r.y0 - parede];
     if (Math.min(...lados) < min.menor - 0.01 || Math.max(...lados) < min.maior - 0.01 || areaDe(a) < min.area) {
       naoCabem++;
-      achar('mobiliario', `${a.nome} (${num(lados[0]!)} × ${num(lados[1]!)} m úteis): não cabem ${min.itens}.`, [a.id]);
+      achar('mobiliario', `${a.nome} (${emMetros(lados[0]!, false)} × ${emMetros(lados[1]!)} úteis): não cabem ${min.itens}.`, [a.id]);
     }
   }
   // Do corredor não conta a área da escada.
   const areaUtil = (a: AmbienteNota): number =>
     areaDe(a) - (a.uso === 'circulacao' ? a.rets.reduce((t, r) => t + escadasDe(a).reduce((u, e) => u + sobreposta(r, e), 0), 0) : 0);
   const excessos = m.ambientes.filter((a) => areaUtil(a) > (AREA_MAXIMA[a.uso] ?? Infinity));
-  for (const a of excessos) achar('mobiliario', `${a.nome}: ${num(areaUtil(a))} m², área desperdiçada.`, [a.id]);
+  for (const a of excessos) achar('mobiliario', `${a.nome}: ${emArea(areaUtil(a))}, área desperdiçada.`, [a.id]);
   // A sala é o maior cômodo de convívio: menor que a cozinha, a planta está mal repartida.
   const salas = m.ambientes.filter((a) => a.uso === 'sala');
   const areaSalas = salas.reduce((s, a) => s + areaDe(a), 0);
   const maiorCozinha = Math.max(0, ...m.ambientes.filter((a) => a.uso === 'cozinha').map(areaDe));
   const salaPequena = areaSalas > 0 && maiorCozinha > areaSalas * 1.02;
-  if (salaPequena) achar('mobiliario', `Sala (${num(areaSalas)} m²) menor que a cozinha (${num(maiorCozinha)} m²).`, salas.map((a) => a.id));
+  if (salaPequena) achar('mobiliario', `Sala (${emArea(areaSalas)}) menor que a cozinha (${emArea(maiorCozinha)}).`, salas.map((a) => a.id));
   const mobiliario = limitar(
     10 - naoCabem * 3.5 - sobras * 2.5 - (salaPequena ? 2 : 0) - excessos.reduce((s, a) => s + Math.min(3, 1 + (areaUtil(a) / (AREA_MAXIMA[a.uso] ?? 1) - 1) * 4), 0),
   );

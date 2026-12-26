@@ -70,7 +70,7 @@ function campoCsv(valor: string): string {
 }
 
 function numeroCsv(n: number): string {
-  return String(Math.round(n * 1000) / 1000).replace('.', ',');
+  return String(Math.round(n * 1000) / 1000).replace('.', ','); // units-ok: arquivo CSV de troca: valor em SI com a unidade na coluna própria
 }
 
 /** CSV do quantitativo do preventivo: cabeçalho no idioma pedido, uma linha por item e o total de peças ao final. */
@@ -83,7 +83,7 @@ export function csvQuantitativoPreventivo(p: Project, lang: Lang = 'pt'): string
     if (l.unidade === 'un') pecas += l.quantidade;
     if (l.unidade === 'm2') pecas += l.unidades ?? 0;
     const unidade = l.unidade === 'm2'
-      ? `m² · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}`
+      ? `m² · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}` // units-ok: arquivo CSV de troca: valor em SI com a unidade na coluna própria
       : l.unidade;
     return [
       l.numero === undefined ? '' : String(l.numero),

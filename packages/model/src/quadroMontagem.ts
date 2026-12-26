@@ -645,7 +645,7 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
       ? cargaDasFasesDoQuadro(p, modulos, c.chegadaQuadro.fases)
       : { ...calcularEquilibrioFases(p, modulos), presentes: ['R', 'S', 'T'] as const };
     if (eq.desequilibrioPct > cfg.limiteDesbalanceamentoPct + 1e-9) {
-      const pct = (v: number): string => String(Math.round(v * 10) / 10).replace('.', ',');
+      const pct = (v: number): string => String(Math.round(v * 10) / 10).replace('.', ','); // units-ok: carga (VA) e percentual num aviso só em português; não são medidas do projeto
       const nomes = c.chegadaQuadro ? { R: 'L1', S: 'L2', T: 'L3' } : { R: 'R', S: 'S', T: 'T' };
       out.push({
         codigo: 'quadro-fase-desbalanceada',
@@ -684,7 +684,7 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
         out.push({
           codigo: 'quadro-disjuntor-acima-secao',
           severidade: 'aviso',
-          mensagem: `O módulo "${m.id}" tem disjuntor de ${m.corrente} A acima da capacidade de ${linha.correnteA} A da seção ${secao} mm² informada para o circuito "${m.circuitoId}".`,
+          mensagem: `O módulo "${m.id}" tem disjuntor de ${m.corrente} A acima da capacidade de ${linha.correnteA} A da seção ${secao} mm² informada para o circuito "${m.circuitoId}".`, // units-ok: seção de condutor em mm², unidade fixa de bitola
           moduloId: m.id,
           circuitoId: m.circuitoId,
         });

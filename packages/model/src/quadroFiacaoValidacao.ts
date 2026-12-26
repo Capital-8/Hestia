@@ -64,7 +64,7 @@ export function validarFiosDoQuadro(
       out.push({ codigo: 'quadro-fio-funcao', severidade: 'erro', mensagem: `O fio "${rotulo}" tem função inválida.`, ligacaoId: f.id });
     }
     if (!(SECOES_FIO_QUADRO as readonly number[]).includes(f.secaoMm2) || !(f.secaoMm2 > 0)) {
-      out.push({ codigo: 'quadro-fio-secao', severidade: 'erro', mensagem: `O fio "${rotulo}" precisa de uma seção comercial maior que zero (mm²).`, ligacaoId: f.id });
+      out.push({ codigo: 'quadro-fio-secao', severidade: 'erro', mensagem: `O fio "${rotulo}" precisa de uma seção comercial maior que zero (mm²).`, ligacaoId: f.id }); // units-ok: seção de condutor em mm², unidade fixa de bitola; sem número
     }
     if (f.cor !== undefined && !(CORES_FIO_QUADRO as readonly string[]).includes(f.cor)) {
       out.push({ codigo: 'quadro-fio-cor', severidade: 'erro', mensagem: `O fio "${rotulo}" tem cor fora do catálogo de isolamento.`, ligacaoId: f.id });

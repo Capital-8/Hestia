@@ -28,8 +28,16 @@ fn scene() -> SceneSnapshot {
         indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
     };
     let groups = vec![
-        MeshGroup { start: 0, count: 6, material_id: Some("m_alvo~v1".to_owned()) },
-        MeshGroup { start: 6, count: 6, material_id: Some("m_outro".to_owned()) },
+        MeshGroup {
+            start: 0,
+            count: 6,
+            material_id: Some("m_alvo~v1".to_owned()),
+        },
+        MeshGroup {
+            start: 6,
+            count: 6,
+            material_id: Some("m_outro".to_owned()),
+        },
     ];
     let mut snapshot = common::inline_snapshot(1, vec![common::inline_mesh_entity("faixas", arrays, groups)]);
     let mut a = common::material("m_alvo~v1");
@@ -88,7 +96,11 @@ fn destaque_pinta_so_o_material_marcado_e_desliga_sem_resto() {
 
     // Só preenchimento (pulso no pico): o alvo ganha verde, o outro não muda.
     let ids: HashSet<String> = ["m_alvo".to_owned()].into_iter().collect();
-    graph.set_highlight(Some(HighlightFrame { ids, fill_alpha: 0.42, outline_alpha: 1.0 }));
+    graph.set_highlight(Some(HighlightFrame {
+        ids,
+        fill_alpha: 0.42,
+        outline_alpha: 1.0,
+    }));
     let com = quadro(&mut graph, &snapshot, &camera, &settings);
     let (esq2, dir2) = (px(&com, W / 4, H / 2), px(&com, 3 * W / 4, H / 2));
     assert!(
@@ -138,7 +150,11 @@ fn destaque_nao_derruba_o_tempo_do_quadro() {
     };
     let sem = medir(&mut graph);
     let ids: HashSet<String> = ["m_alvo".to_owned()].into_iter().collect();
-    graph.set_highlight(Some(HighlightFrame { ids, fill_alpha: 0.3, outline_alpha: 1.0 }));
+    graph.set_highlight(Some(HighlightFrame {
+        ids,
+        fill_alpha: 0.3,
+        outline_alpha: 1.0,
+    }));
     let com = medir(&mut graph);
     eprintln!("highlight_gpu: quadro sem destaque {sem:.2} ms, com destaque {com:.2} ms");
     assert!(com < sem * 1.25 + 0.5, "o destaque custou demais: {sem:.2} -> {com:.2} ms");

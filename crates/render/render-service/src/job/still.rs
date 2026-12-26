@@ -401,12 +401,7 @@ impl StillRenderer for GpuStillRenderer {
         let pipelines_t0 = Instant::now();
         // Reaproveita também o grafo da captura anterior deste renderer: recriá-lo descartava o
         // cache de nuvens/DDGI e a captura seguinte pagava a geração fria de novo.
-        let mut graph = match self
-            .handoff_graph
-            .take()
-            .or_else(|| self.warm_graph.take())
-            .or_else(|| self.graph.take())
-        {
+        let mut graph = match self.handoff_graph.take().or_else(|| self.warm_graph.take()).or_else(|| self.graph.take()) {
             Some(mut graph) => {
                 if graph.dimensions() != (coarse_w, coarse_h) {
                     graph.resize(coarse_w, coarse_h);
@@ -415,8 +410,7 @@ impl StillRenderer for GpuStillRenderer {
             }
             None => FrameGraph::new(coarse_w, coarse_h).map_err(|error| StillError::from_gpu(error.to_string()))?,
         };
-        self.perfil
-            .registrar("pipelines", pipelines_t0.elapsed().as_secs_f64() * 1000.0);
+        self.perfil.registrar("pipelines", pipelines_t0.elapsed().as_secs_f64() * 1000.0);
         if control.deadline_at.is_some_and(|at| Instant::now() >= at) {
             self.graph = Some(graph);
             return Err(StillError::Timeout);
@@ -588,8 +582,7 @@ impl StillRenderer for GpuStillRenderer {
             eprintln!("[hestia-render] aviso: filtro simples de reserva aplicado no lugar do OIDN");
         }
         if !pending.already_denoised && (ran_oidn || fallback_ran) {
-            self.perfil
-                .registrar("reducao_ruido", denoise_t0.elapsed().as_secs_f64() * 1000.0);
+            self.perfil.registrar("reducao_ruido", denoise_t0.elapsed().as_secs_f64() * 1000.0);
         }
         let tm_t0 = Instant::now();
         let pixels = graph.tonemap_hdr_rgb32_lightweight(
@@ -600,8 +593,7 @@ impl StillRenderer for GpuStillRenderer {
             pending.frozen_ev.or(self.last_frozen_ev),
             pending.awb_bytes.as_ref(),
         );
-        self.perfil
-            .registrar("pos_processamento", tm_t0.elapsed().as_secs_f64() * 1000.0);
+        self.perfil.registrar("pos_processamento", tm_t0.elapsed().as_secs_f64() * 1000.0);
         graph.clear_still_hdr_accum();
         self.graph = Some(graph);
         let pixels = pixels.map_err(map_frame_error)?;
@@ -941,8 +933,7 @@ pub fn run_still_with(
             return Err(StillError::InvalidSettings(format!("{}: {}", issue.field, issue.message)));
         }
         camera.validate().map_err(|error| StillError::InvalidScene(format!("camera: {error}")))?;
-        perfil
-            .registrar("cena", cena_t0.elapsed().as_secs_f64() * 1000.0);
+        perfil.registrar("cena", cena_t0.elapsed().as_secs_f64() * 1000.0);
         check_deadline(started, deadline)?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
@@ -1854,10 +1845,7 @@ mod tests {
         for esperado in ["cena", "traçado", "codificacao", "gravacao", "miniatura"] {
             assert!(nomes.contains(&esperado), "faltou {esperado} em {nomes:?}");
         }
-        let tracado = etapas
-            .iter()
-            .find(|etapa| etapa["nome"] == "traçado")
-            .expect("etapa traçado");
+        let tracado = etapas.iter().find(|etapa| etapa["nome"] == "traçado").expect("etapa traçado");
         assert_eq!(tracado["vezes"], 2);
         assert_eq!(tracado["totalMs"], 20.0);
         assert_eq!(tracado["maiorMs"], 12.5);

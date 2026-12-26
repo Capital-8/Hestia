@@ -48,7 +48,9 @@ export function VaosApoiosPanel({ beamId, onMudou }: { beamId: string; onMudou: 
                 <CampoNumero value={negativa.quantidade} decimals={0} min={1} onCommit={(v) => neg(apoio, { quantidade: v })} />
                 <Lista value={String(negativa.bitolaMm)} opcoes={opcoesBitola(negativa.bitolaMm, lang)} ariaLabel={t('det031_vaos_bitola')} onChange={(v) => neg(apoio, { bitolaMm: Number(v) })} />
                 <CampoNumero value={negativa.camada ?? 0} decimals={0} min={0} onCommit={(v) => neg(apoio, { camada: Math.round(v) })} />
+                {/* units-ok: comprimento de barra em cm, a mesma unidade fixa das cotas de ferragem na prancha */}
                 <CampoNumero value={negativa.esquerdaM} unit="cm" scale={100} decimals={0} min={0} onCommit={(v) => neg(apoio, { esquerdaM: v })} />
+                {/* units-ok: comprimento de barra em cm, a mesma unidade fixa das cotas de ferragem na prancha */}
                 <CampoNumero value={negativa.direitaM} unit="cm" scale={100} decimals={0} min={0} onCommit={(v) => neg(apoio, { direitaM: v })} />
                 <Botao variante="secondary" onClick={() => neg(apoio, null)}>{t('det031_vaos_remover')}</Botao>
               </>

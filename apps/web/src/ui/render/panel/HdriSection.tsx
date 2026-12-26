@@ -292,7 +292,7 @@ export const HdriSection = memo(function HdriSection({
       {/* units-ok: rotação angular em graus no horizonte */}
       <DecimalField
         id="rp-hdri-rotation"
-        unit="°"
+        unit="°" // units-ok: rotação do céu gravada e digitada em graus
         label={tr('render.hdri.rotation')}
         scope="project"
         value={skybox.rotation}

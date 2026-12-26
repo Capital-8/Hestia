@@ -259,28 +259,17 @@ impl AstroUniform {
         let earthshine = (1.0 - c.moon.illuminated_fraction).powf(0.85).clamp(0.0, 1.0) as f32;
         // Iluminância lunar equivalente acima da atmosfera modulada pela fase e eclipse (a atenuação atmosférica entra no shader via LUT).
         let moon_toa_equiv_lux =
-            (0.278 * c.moon.phase_brightness_factor * (384_400.0 / c.moon.topo_distance_km).powi(2) * c.eclipse.lunar_eclipse_dimming * moon_intensity)
-                as f32;
+            (0.278 * c.moon.phase_brightness_factor * (384_400.0 / c.moon.topo_distance_km).powi(2) * c.eclipse.lunar_eclipse_dimming * moon_intensity) as f32;
         Self {
             moon_dir_rad: [c.moon.dir_world[0], c.moon.dir_world[1], c.moon.dir_world[2], moon_r],
-            moon_right_flat: [
-                c.moon.right_world[0],
-                c.moon.right_world[1],
-                c.moon.right_world[2],
-                c.moon.disk_flatten as f32,
-            ],
+            moon_right_flat: [c.moon.right_world[0], c.moon.right_world[1], c.moon.right_world[2], c.moon.disk_flatten as f32],
             moon_up_phase: [
                 c.moon.up_world[0],
                 c.moon.up_world[1],
                 c.moon.up_world[2],
                 c.moon.phase_brightness_factor as f32,
             ],
-            sun_true_rad: [
-                c.sun.dir_world[0],
-                c.sun.dir_world[1],
-                c.sun.dir_world[2],
-                c.sun.angular_radius_rad as f32,
-            ],
+            sun_true_rad: [c.sun.dir_world[0], c.sun.dir_world[1], c.sun.dir_world[2], c.sun.angular_radius_rad as f32],
             eclipse_shadow: [
                 c.eclipse.earth_shadow_dir_world[0],
                 c.eclipse.earth_shadow_dir_world[1],
@@ -293,18 +282,8 @@ impl AstroUniform {
                 c.sun.disk_flatten as f32,
                 moon_intensity.clamp(0.0, 2.0) as f32,
             ],
-            night_params: [
-                moon_toa_equiv_lux.max(0.0),
-                star_brightness.clamp(0.0, 3.0) as f32,
-                earthshine,
-                1.0,
-            ],
-            visual_scales: [
-                moon_scale as f32,
-                1.0,
-                c.moon.angular_radius_rad as f32,
-                c.sun.angular_radius_rad as f32,
-            ],
+            night_params: [moon_toa_equiv_lux.max(0.0), star_brightness.clamp(0.0, 3.0) as f32, earthshine, 1.0],
+            visual_scales: [moon_scale as f32, 1.0, c.moon.angular_radius_rad as f32, c.sun.angular_radius_rad as f32],
         }
     }
 

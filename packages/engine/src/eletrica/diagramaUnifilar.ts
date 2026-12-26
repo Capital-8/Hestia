@@ -66,7 +66,7 @@ export interface AlimentacaoDoDiagramaUnifilar {
   dr: boolean;
   /** Há protetor contra surto na montagem do quadro ou declarado na instância (`dps` verdadeiro). */
   dps: boolean;
-  /** Seção do condutor de alimentação (mm²): declarada ou sugerida pela mesma tabela da montagem; `null` sem dado. */
+  /** Seção do condutor de alimentação (mm²): declarada ou sugerida pela mesma tabela da montagem; `null` sem dado. */ // units-ok: comentário do código, não é texto de interface
   secaoMm2: number | null;
   /** Corrente nominal do primeiro diferencial (A), quando declarada ou na montagem. */
   drCorrenteA: number | null;

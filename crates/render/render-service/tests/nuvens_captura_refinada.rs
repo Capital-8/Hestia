@@ -11,9 +11,7 @@ use render_atmosphere::clouds_cache::CLOUD_CACHE_WIDTH;
 use render_core::scene::{MeshArrays, MeshGroup, SceneSnapshot};
 use render_core::settings::RenderSettings;
 use render_core::{Camera, Vec3};
-use render_service::atmosphere_link::{
-    AtmosphereLink, CLOUD_LAYERED_STILL_SAMPLES, CLOUD_LAYERED_STILL_TRACES, CLOUD_LIVE_DOWNSCALE,
-};
+use render_service::atmosphere_link::{AtmosphereLink, CLOUD_LAYERED_STILL_SAMPLES, CLOUD_LAYERED_STILL_TRACES, CLOUD_LIVE_DOWNSCALE};
 use render_service::captura_blocos::TiledCaptureOptions;
 use render_service::frame_graph::FrameGraph;
 
@@ -25,16 +23,13 @@ const FRAME_GRAPH_RS: &str = include_str!("../src/frame_graph.rs");
 static GPU_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn default_settings() -> RenderSettings {
-    let mut s: RenderSettings =
-        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings");
+    let mut s: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings");
     s.quality.ai_denoise = Some(true);
     s
 }
 
 fn add_box(snapshot: &mut SceneSnapshot, id: &str, mat: &str, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) {
-    let positions = vec![
-        x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1,
-    ];
+    let positions = vec![x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1];
     let indices = vec![
         0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
     ];
@@ -172,7 +167,10 @@ fn render_preview_and_capture(
                 break;
             }
         }
-        assert!(graph.cloud_preview_snapshot().is_some(), "nuvens da prévia devem carregar dentro do aquecimento");
+        assert!(
+            graph.cloud_preview_snapshot().is_some(),
+            "nuvens da prévia devem carregar dentro do aquecimento"
+        );
         // Aguarda o fade-in (500 ms) + 32 quadros para fechar o rodízio Bayer 4×4 e a exposição automática.
         let t_fade = std::time::Instant::now();
         let mut prev = None;
@@ -261,10 +259,7 @@ fn captura_nuvens_coerente_mais_nitida_deterministica_e_interior_zero_custo() {
         let hf_prev = hf_border_energy_top(&prev, w, h, 0.52);
         let hf_cap = hf_border_energy_top(&cap1, w, h, 0.52);
         eprintln!("[nuvens_captura_refinada] {name}: corr={corr:.4}, hf_prev={hf_prev:.2}, hf_cap={hf_cap:.2}");
-        assert!(
-            corr >= 0.95,
-            "{name}: correlação baixa-freq prévia × captura deve ser ≥ 0,95 (deu {corr:.4})"
-        );
+        assert!(corr >= 0.95, "{name}: correlação baixa-freq prévia × captura deve ser ≥ 0,95 (deu {corr:.4})");
         assert!(
             hf_cap > hf_prev,
             "{name}: captura deve ter mais energia de alta frequência na borda ({hf_cap:.2} <= {hf_prev:.2})"

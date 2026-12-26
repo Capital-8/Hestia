@@ -136,7 +136,7 @@ export interface LigacaoInternaQuadro {
   destino: string;
   /** Função do condutor: fase, neutro ou terra. */
   tipo: TipoCondutorQuadro;
-  /** Seção do condutor, em mm². */
+  /** Seção do condutor, em mm². */ // units-ok: comentário do código, não é texto de interface
   secaoMm2: number;
   /**
    * Presente num dente de barramento pente: não é um fio, e sim a união que a peça faz entre os bornes. Os elos com o

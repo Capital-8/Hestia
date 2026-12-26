@@ -50,7 +50,13 @@ pub fn civil_days_from_date(date: &str) -> Option<i64> {
     let max_day = match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        2 => if is_leap_year(y) { 29 } else { 28 },
+        2 => {
+            if is_leap_year(y) {
+                29
+            } else {
+                28
+            }
+        }
         _ => return None,
     };
     if d < 1 || d > max_day {
@@ -170,13 +176,7 @@ mod tests {
         assert_eq!(date_from_civil_days(d1), "2026-03-22");
         assert_eq!(civil_days_from_date("2026-02-29"), None);
         assert_eq!(civil_days_from_date("2024-02-29").map(date_from_civil_days), Some("2024-02-29".to_owned()));
-        assert_eq!(
-            civil_days_from_date("2027-01-01").unwrap() - civil_days_from_date("2026-12-31").unwrap(),
-            1
-        );
-        assert_eq!(
-            civil_days_from_date("2026-12-15").unwrap() - civil_days_from_date("2026-01-15").unwrap(),
-            334
-        );
+        assert_eq!(civil_days_from_date("2027-01-01").unwrap() - civil_days_from_date("2026-12-31").unwrap(), 1);
+        assert_eq!(civil_days_from_date("2026-12-15").unwrap() - civil_days_from_date("2026-01-15").unwrap(), 334);
     }
 }

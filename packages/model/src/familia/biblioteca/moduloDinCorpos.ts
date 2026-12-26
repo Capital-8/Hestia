@@ -57,7 +57,7 @@ const lateral = (pontos: readonly [number, number][]): { tipo: 'poligono'; ponto
 
 const numeroCurto = (n: number): string => {
   const r = Math.round(n * 1000) / 1000;
-  return Number.isInteger(r) ? String(r) : String(r).replace('.', ',');
+  return Number.isInteger(r) ? String(r) : String(r).replace('.', ','); // units-ok: marcação de corrente em ampères gravada na peça; a geometria da família não depende do projeto
 };
 
 const textoCorrente = (a: number): string => `${numeroCurto(a)} A`;

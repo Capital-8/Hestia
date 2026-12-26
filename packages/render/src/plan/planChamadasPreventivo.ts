@@ -940,7 +940,7 @@ export function posicionarBaloesDasChamadas(
       const candidatos: Array<{ c: { x: number; y: number }; caixa: CaixaRotulo }> = [];
       const vistos = new Set<string>();
       const acrescentar = (c: { x: number; y: number }): void => {
-        const k = `${c.x.toFixed(9)},${c.y.toFixed(9)}`;
+        const k = `${c.x.toFixed(9)},${c.y.toFixed(9)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
         if (vistos.has(k)) return;
         vistos.add(k);
         candidatos.push({ c, caixa: caixaDoBalao(c, escala, pend.pecas.raioMm) });

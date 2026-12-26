@@ -255,7 +255,7 @@ export function pilaresDeTransicao(planta: Planta, geometrias: readonly Geometri
   for (const t of cima.trechos) {
     if (t.tipo === 'aberta' || metrosSemApoio(t, baixo.trechos) < 0.5) continue;
     for (const q of [t.a, t.b]) {
-      if (!naParede(q)) pontos.set(`${q.x.toFixed(1)},${q.y.toFixed(1)}`, q);
+      if (!naParede(q)) pontos.set(`${q.x.toFixed(1)},${q.y.toFixed(1)}`, q); // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
     }
   }
   const unicos = [...pontos.values()];
@@ -365,7 +365,7 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   }
   const areaConstruida = planta.pavimentos.reduce((s, pav) => s + pav.comodos.reduce((t, c) => t + c.rets.reduce((u, r) => u + areaRet(r), 0), 0), 0);
   const transicao = pilaresDeTransicao(planta, geometrias);
-  let nota = notaArquitetonica(modeloDaPlanta(planta, geometrias, pedido));
+  let nota = notaArquitetonica({ ...modeloDaPlanta(planta, geometrias, pedido), unidades: p.unidades });
   if (transicao.bloqueiaGaragem) nota = { ...nota, reprovado: true, nota: Math.min(nota.nota, TETO_REPROVADO) };
   // Banheiro de cima fora das áreas molhadas de baixo pede desvio de tubulação pelo forro.
   const semPrumada = banhosSemPrumada(planta);
@@ -420,7 +420,7 @@ export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao 
   });
   const geometrias = s.geometrias.map((g, i) => ({ ...g, janelas: janelas[i]! }));
   const transicao = pilaresDeTransicao(s.planta, s.geometrias);
-  let nota = notaArquitetonica(modeloDaPlanta(s.planta, geometrias, pedido));
+  let nota = notaArquitetonica({ ...modeloDaPlanta(s.planta, geometrias, pedido), unidades: p.unidades });
   if (transicao.bloqueiaGaragem) nota = { ...nota, reprovado: true, nota: Math.min(nota.nota, TETO_REPROVADO) };
   const media = transicao.bloqueiaGaragem ? nota.nota : (nota.semTeto ?? nota.nota);
   const antes = s.nota.semTeto ?? s.nota.nota;

@@ -159,7 +159,7 @@ function depsDoElemento(project: Project, elemento: ElementoEstrutural | Stair):
   const tipo = tipoDetalhavelDoElemento(project, elemento);
   if (tipo === 'viga' && isBeam(elemento)) {
     // Os apoios intermediários (pilares e vigas de apoio) mudam o desenho: mover/remover um deles deixa o detalhe desatualizado.
-    const apoios = apoiosIntermediariosDaViga(project, elemento).map((a) => `${a.id}@${a.s.toFixed(3)}`).join('|');
+    const apoios = apoiosIntermediariosDaViga(project, elemento).map((a) => `${a.id}@${a.s.toFixed(3)}`).join('|'); // units-ok: assinatura de cache dos apoios, nunca exibida
     return [findBeamType(project, elemento.typeId), project.levels, project.columnTypes, apoios];
   }
   if (tipo === 'pilar' && isColumn(elemento)) return [findColumnType(project, elemento.typeId), project.levels];

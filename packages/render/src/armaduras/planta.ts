@@ -185,7 +185,7 @@ export function projetarArmadurasPlanta(
     typeof opts.planoZ === 'number' && Number.isFinite(opts.planoZ)
       ? opts.planoZ
       : levelElevation(project, opts.levelId) + viewRangeOf(project, opts.levelId).cut;
-  const chave = `${opts.levelId}|${planoZ.toFixed(6)}`;
+  const chave = `${opts.levelId}|${planoZ.toFixed(6)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
   let porChave = cachePorProjeto.get(project);
   if (!porChave) {
     porChave = new Map();

@@ -29,8 +29,7 @@ fn contratos_de_iluminacao_interna_e_noite_estao_ativos() {
     );
     // Todos os rebatimentos orçados devem permanecer ativos e roleta russa imparcial.
     assert!(
-        PATHTRACE_WGSL.contains("let eff_max_bounces = max_bounces;")
-            && PATHTRACE_WGSL.contains("let surv = clamp(peak, PT_RR_MIN_PROB, PT_RR_MAX_PROB);"),
+        PATHTRACE_WGSL.contains("let eff_max_bounces = max_bounces;") && PATHTRACE_WGSL.contains("let surv = clamp(peak, PT_RR_MIN_PROB, PT_RR_MAX_PROB);"),
         "rebatimentos e roleta russa devem permanecer sem teto artificial"
     );
     // Luzes locais em todos os rebatimentos para propagar entre cômodos.
@@ -40,21 +39,8 @@ fn contratos_de_iluminacao_interna_e_noite_estao_ativos() {
     );
 }
 
-fn add_box(
-    snapshot: &mut SceneSnapshot,
-    id: &str,
-    kind: &str,
-    mat: &str,
-    x0: f32,
-    x1: f32,
-    y0: f32,
-    y1: f32,
-    z0: f32,
-    z1: f32,
-) {
-    let positions = vec![
-        x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1,
-    ];
+fn add_box(snapshot: &mut SceneSnapshot, id: &str, kind: &str, mat: &str, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) {
+    let positions = vec![x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1];
     let indices = vec![
         0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
     ];
@@ -98,8 +84,7 @@ fn render_spp(graph: &mut FrameGraph, scene: &SceneSnapshot, cam: &Camera, setti
 }
 
 fn night_settings() -> RenderSettings {
-    let mut s: RenderSettings =
-        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings");
+    let mut s: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings");
     s.atmosphere.time_of_day = 22.0;
     s.atmosphere.clouds.density = 0.0;
     s.quality.ai_denoise = Some(false);

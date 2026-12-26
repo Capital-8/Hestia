@@ -246,7 +246,9 @@ impl IdleRtPass {
         let spawned = std::thread::Builder::new().name("hestia-idle-rt-compile".into()).spawn(move || {
             let _ = tx.send(IdleRtPipelines::compile(&device, bindings, cache));
         });
-        IdleRtCompile { rx: spawned.is_ok().then_some(rx) }
+        IdleRtCompile {
+            rx: spawned.is_ok().then_some(rx),
+        }
     }
 
     /// Cria o passe com pipelines já compilados (alvos e memória do tamanho pedido).

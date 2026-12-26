@@ -1,3 +1,4 @@
+import { type Lang } from '@hestia/model';
 import type { CondutorNoTrecho } from '@hestia/engine';
 import type { PapelCondutor } from '@hestia/model';
 
@@ -97,12 +98,13 @@ export function tracosDoFio(papel: PapelCondutor, x: number, cor: string): Traco
   return [t([x, 0], [x, HASTE_MM])];
 }
 
-function bitolaMm2(v: number): string {
-  return String(v).replace('.', ',');
+function bitolaMm2(v: number, lang: Lang): string {
+  // units-ok: seção do condutor em mm² (unidade fixa de bitola); só o separador decimal segue o idioma
+  return String(v).replace('.', lang === 'en' ? '.' : ',');
 }
 
 /** Desenho de uma linha de grupos (sem a linha horizontal, que é de quem posiciona). */
-export function desenharGrupos(grupos: readonly GrupoDeFios[], secaoUsual: number): DesenhoFios {
+export function desenharGrupos(grupos: readonly GrupoDeFios[], secaoUsual: number, lang: Lang = 'pt'): DesenhoFios {
   const tracos: TracoMm[] = [];
   const textos: TextoMm[] = [];
   let x = 0;
@@ -130,7 +132,7 @@ export function desenharGrupos(grupos: readonly GrupoDeFios[], secaoUsual: numbe
     const secoes = [...new Set(g.fios.map((f) => f.secaoMm2))].filter((s) => s !== secaoUsual);
     if (secoes.length > 0) {
       const y = temLetra ? -3.7 : -HASTE_MM - 1.3;
-      textos.push({ x: x + largura / 2, y, texto: secoes.map(bitolaMm2).join('/'), mm: TEXTO_FIO_MM });
+      textos.push({ x: x + largura / 2, y, texto: secoes.map((s) => bitolaMm2(s, lang)).join('/'), mm: TEXTO_FIO_MM });
       baixo = Math.min(baixo, y - TEXTO_FIO_MM * 0.6);
     }
     if (temLetra) baixo = Math.min(baixo, -1.4 - TEXTO_FIO_MM * 0.6);

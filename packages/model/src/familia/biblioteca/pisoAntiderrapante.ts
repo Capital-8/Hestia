@@ -4,7 +4,7 @@ import { isRamp, isRoom, isStair, type Id, type Project, type Ramp, type Room, t
 /*
  * Piso antiderrapante do preventivo (0.3.0): classe editável como texto marcada em ambientes, rampas e escadas.
  * O símbolo da planta é o círculo com "PAI"; a linha entra na legenda numerada única e o quantitativo mostra a área
- * em m² e a quantidade de elementos. Sem cálculo de carga de incêndio nem conferência.
+ * em m² e a quantidade de elementos. Sem cálculo de carga de incêndio nem conferência. // units-ok: comentário do código, não é texto de interface
  */
 
 export const FAMILIA_PISO_ANTIDERRAPANTE = 'piso_antiderrapante';

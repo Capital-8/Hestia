@@ -115,21 +115,18 @@ fn carregar_cena(caminho: &Path) -> Result<(SceneSnapshot, CoreSettings, WireSet
     let json_path = if caminho.is_dir() { caminho.join("cena.json") } else { caminho.to_path_buf() };
     let raw = fs::read_to_string(&json_path).map_err(|e| format!("{}: {e}", json_path.display()))?;
     let val: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-    let camera_bounds = val
-        .get("reference")
-        .and_then(|r| r.get("cameraBounds"))
-        .and_then(|cb| {
-            let mn = cb.get("min")?.as_array()?;
-            let mx = cb.get("max")?.as_array()?;
-            if mn.len() == 3 && mx.len() == 3 {
-                Some((
-                    [mn[0].as_f64()?, mn[1].as_f64()?, mn[2].as_f64()?],
-                    [mx[0].as_f64()?, mx[1].as_f64()?, mx[2].as_f64()?],
-                ))
-            } else {
-                None
-            }
-        });
+    let camera_bounds = val.get("reference").and_then(|r| r.get("cameraBounds")).and_then(|cb| {
+        let mn = cb.get("min")?.as_array()?;
+        let mx = cb.get("max")?.as_array()?;
+        if mn.len() == 3 && mx.len() == 3 {
+            Some((
+                [mn[0].as_f64()?, mn[1].as_f64()?, mn[2].as_f64()?],
+                [mx[0].as_f64()?, mx[1].as_f64()?, mx[2].as_f64()?],
+            ))
+        } else {
+            None
+        }
+    });
     let snap_val = val.get("snapshot").cloned().unwrap_or(val);
     let mut snapshot: SceneSnapshot = serde_json::from_value(snap_val).map_err(|e| e.to_string())?;
 
@@ -417,7 +414,9 @@ fn executar_video(
         0.0
     };
     let post_cut_jump = if renderer.lumas.len() > 64 {
-        (renderer.lumas[61] - renderer.lumas[60]).abs().max((renderer.lumas[62] - renderer.lumas[61]).abs())
+        (renderer.lumas[61] - renderer.lumas[60])
+            .abs()
+            .max((renderer.lumas[62] - renderer.lumas[61]).abs())
     } else {
         0.0
     };
@@ -545,7 +544,19 @@ fn executar() -> Result<(), String> {
 
     if so_video && rodar_video {
         let mut videos = Vec::new();
-        videos.push(executar_video("suave-120", false, samples_video, use_oidn, video_w, video_h, video_modo, camera_bounds, &scene, &wire_settings, &out_dir)?);
+        videos.push(executar_video(
+            "suave-120",
+            false,
+            samples_video,
+            use_oidn,
+            video_w,
+            video_h,
+            video_modo,
+            camera_bounds,
+            &scene,
+            &wire_settings,
+            &out_dir,
+        )?);
         let report = json!({
             "schema": "hestia.perf-edicao-video/1",
             "cena": scene_path.display().to_string(),
@@ -684,8 +695,32 @@ fn executar() -> Result<(), String> {
 
     let mut videos = Vec::new();
     if rodar_video {
-        videos.push(executar_video("suave-120", false, samples_video, use_oidn, video_w, video_h, video_modo, camera_bounds, &scene, &wire_settings, &out_dir)?);
-        videos.push(executar_video("brusco-120", true, samples_video, use_oidn, video_w, video_h, video_modo, camera_bounds, &scene, &wire_settings, &out_dir)?);
+        videos.push(executar_video(
+            "suave-120",
+            false,
+            samples_video,
+            use_oidn,
+            video_w,
+            video_h,
+            video_modo,
+            camera_bounds,
+            &scene,
+            &wire_settings,
+            &out_dir,
+        )?);
+        videos.push(executar_video(
+            "brusco-120",
+            true,
+            samples_video,
+            use_oidn,
+            video_w,
+            video_h,
+            video_modo,
+            camera_bounds,
+            &scene,
+            &wire_settings,
+            &out_dir,
+        )?);
     }
 
     let report = json!({

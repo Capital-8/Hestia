@@ -296,10 +296,18 @@ pub struct PreviewOptics {
 #[must_use]
 pub fn preview_optics(material: &SceneMaterial) -> Option<PreviewOptics> {
     if let Some(w) = water_params(material) {
-        return Some(PreviewOptics { extents_w: PREVIEW_WATER_CLASS, ext_xyz: [w.amplitude_m, w.wavenumber, w.phase], emissive_rgb: w.sigma });
+        return Some(PreviewOptics {
+            extents_w: PREVIEW_WATER_CLASS,
+            ext_xyz: [w.amplitude_m, w.wavenumber, w.phase],
+            emissive_rgb: w.sigma,
+        });
     }
     let t = fabric_transmission(material.optics.as_ref())?;
-    Some(PreviewOptics { extents_w: PREVIEW_FABRIC_CLASS_BASE + (t * 100.0).round(), ext_xyz: [0.0; 3], emissive_rgb: [0.0; 3] })
+    Some(PreviewOptics {
+        extents_w: PREVIEW_FABRIC_CLASS_BASE + (t * 100.0).round(),
+        ext_xyz: [0.0; 3],
+        emissive_rgb: [0.0; 3],
+    })
 }
 
 /// Parâmetros de água do material (`None` sem `optics.absorption` nem `optics.ripple`).
@@ -310,12 +318,21 @@ pub fn water_params(material: &SceneMaterial) -> Option<WaterParams> {
         return None;
     }
     let ior = material.ior.unwrap_or(WATER_IOR).clamp(1.02, 2.5);
-    let sigma = optics.absorption.as_ref().map_or([0.0; 3], |a| absorption_sigma(srgb_hex_to_linear(&a.color), a.distance));
+    let sigma = optics
+        .absorption
+        .as_ref()
+        .map_or([0.0; 3], |a| absorption_sigma(srgb_hex_to_linear(&a.color), a.distance));
     let (amplitude_m, wavenumber, phase) = optics
         .ripple
         .as_ref()
         .map_or((0.0, 0.0, 0.0), |r| (r.amplitude, std::f32::consts::TAU / r.wavelength.max(1.0e-3), r.phase));
-    Some(WaterParams { ior, sigma, amplitude_m, wavenumber, phase })
+    Some(WaterParams {
+        ior,
+        sigma,
+        amplitude_m,
+        wavenumber,
+        phase,
+    })
 }
 
 /// Transmissão difusa do material (`None` quando zero ou ausente).
@@ -454,27 +471,49 @@ mod tests {
         assert_eq!(sheen_code_of_material(&m), 0);
         // Veludo: albedo #3f2a4a, sheen #6a4a7a → ganho ≈ 2,9; linho: sheen = albedo → ganho 1.
         m.color = "#3f2a4a".into();
-        m.sheen = Some(SceneSheen { color: "#6a4a7a".into(), roughness: 0.35, intensity: 0.95 });
+        m.sheen = Some(SceneSheen {
+            color: "#6a4a7a".into(),
+            roughness: 0.35,
+            intensity: 0.95,
+        });
         let p = decode_sheen_code(sheen_code_of_material(&m)).expect("veludo");
         assert!(p.gain > 2.3 && p.weight > 0.99, "{p:?}");
         m.color = "#bfb7ab".into();
-        m.sheen = Some(SceneSheen { color: "#bfb7ab".into(), roughness: 0.55, intensity: 0.5 });
+        m.sheen = Some(SceneSheen {
+            color: "#bfb7ab".into(),
+            roughness: 0.55,
+            intensity: 0.5,
+        });
         let p = decode_sheen_code(sheen_code_of_material(&m)).expect("linho");
-        assert!((p.gain - 1.0).abs() < 1e-6 && (p.weight - 0.5).abs() < 1e-6 && (p.roughness - 0.60).abs() < 1e-6, "{p:?}");
+        assert!(
+            (p.gain - 1.0).abs() < 1e-6 && (p.weight - 0.5).abs() < 1e-6 && (p.roughness - 0.60).abs() < 1e-6,
+            "{p:?}"
+        );
     }
 
     #[test]
     fn otica_da_previa_empacota_agua_e_tecido_sem_colidir_com_sheen() {
         let mut m = SceneMaterial::renderer_default();
         assert_eq!(preview_optics(&m), None);
-        m.optics = Some(SceneOptics { diffuse_transmission: 0.6, absorption: None, ripple: None });
+        m.optics = Some(SceneOptics {
+            diffuse_transmission: 0.6,
+            absorption: None,
+            ripple: None,
+        });
         let f = preview_optics(&m).expect("tecido");
         assert_eq!(f.extents_w, 560.0);
         assert!(f.extents_w > SHEEN_CODE_MAX as f32, "acima de qualquer código de sheen");
         m.optics = Some(SceneOptics {
             diffuse_transmission: 0.0,
-            absorption: Some(SceneAbsorption { color: "#808080".into(), distance: 2.0 }),
-            ripple: Some(SceneRipple { amplitude: 0.002, wavelength: 0.45, phase: 1.0 }),
+            absorption: Some(SceneAbsorption {
+                color: "#808080".into(),
+                distance: 2.0,
+            }),
+            ripple: Some(SceneRipple {
+                amplitude: 0.002,
+                wavelength: 0.45,
+                phase: 1.0,
+            }),
         });
         let w = preview_optics(&m).expect("água");
         assert_eq!(w.extents_w, 1000.0);
@@ -489,8 +528,15 @@ mod tests {
         m.ior = Some(1.33);
         m.optics = Some(SceneOptics {
             diffuse_transmission: 0.0,
-            absorption: Some(SceneAbsorption { color: "#808080".into(), distance: 2.0 }),
-            ripple: Some(SceneRipple { amplitude: 0.004, wavelength: 0.35, phase: 0.5 }),
+            absorption: Some(SceneAbsorption {
+                color: "#808080".into(),
+                distance: 2.0,
+            }),
+            ripple: Some(SceneRipple {
+                amplitude: 0.004,
+                wavelength: 0.35,
+                phase: 0.5,
+            }),
         });
         let w = water_params(&m).expect("água");
         assert!((w.ior - 1.33).abs() < 1e-6);
@@ -499,7 +545,11 @@ mod tests {
         assert!((w.wavenumber - 17.951_96).abs() < 1e-2);
         assert!((w.amplitude_m - 0.004).abs() < 1e-9 && (w.phase - 0.5).abs() < 1e-9);
         assert_eq!(fabric_transmission(m.optics.as_ref()), None);
-        let t = SceneOptics { diffuse_transmission: 0.6, absorption: None, ripple: None };
+        let t = SceneOptics {
+            diffuse_transmission: 0.6,
+            absorption: None,
+            ripple: None,
+        };
         assert_eq!(fabric_transmission(Some(&t)), Some(0.6));
     }
 }

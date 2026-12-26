@@ -58,9 +58,9 @@ export function condutoresForaDaCaixa(p: Project, c: Component): string[] {
     let onde = '';
     rota.pontos.forEach(([x, , z]) => {
       const falta = Math.max(PAREDE_MM - (x - r), x + r - (res.L - PAREDE_MM));
-      if (falta > pior + 1e-6) { pior = falta; onde = `x=${x.toFixed(1)} z=${z.toFixed(1)}`; }
+      if (falta > pior + 1e-6) { pior = falta; onde = `x=${x.toFixed(1)} z=${z.toFixed(1)}`; } // units-ok: relato interno de conferência do roteamento, lido pelos testes
     });
-    if (pior > 1e-3) out.push(`${f.id} ${f.de}>${f.para} d=${rota.diametroMm} entra ${pior.toFixed(1)} mm (${onde})`);
+    if (pior > 1e-3) out.push(`${f.id} ${f.de}>${f.para} d=${rota.diametroMm} entra ${pior.toFixed(1)} mm (${onde})`); // units-ok: relato interno de conferência do roteamento, lido pelos testes
   }
   return out;
 }

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- script de apoio: lê campos de comandos e elementos sem estreitar o tipo */
 /**
  * Esquemas de planta (SVG) da casa vitrine, gerados do próprio projeto: paredes, aberturas, ambientes com área,
  * escada, piscina, lajes em balanço, vazio do pé-direito duplo e o norte.

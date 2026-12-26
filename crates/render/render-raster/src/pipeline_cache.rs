@@ -149,10 +149,7 @@ pub fn app_cache_dir_from(data_home: Option<&str>, home: Option<&str>) -> Option
 /// Pasta de cache de pipelines do processo no diretório de dados do aplicativo.
 #[must_use]
 pub fn default_app_cache_dir() -> Option<PathBuf> {
-    app_cache_dir_from(
-        std::env::var("XDG_DATA_HOME").ok().as_deref(),
-        std::env::var("HOME").ok().as_deref(),
-    )
+    app_cache_dir_from(std::env::var("XDG_DATA_HOME").ok().as_deref(), std::env::var("HOME").ok().as_deref())
 }
 
 /// Nome do arquivo com a chave de versão do aplicativo + adaptador + driver.
@@ -389,13 +386,7 @@ impl PipelineCacheStore {
 
     /// Como [`Self::create`], com a versão do aplicativo no nome do arquivo (diretório de dados).
     #[must_use]
-    pub fn create_versioned(
-        device: &wgpu::Device,
-        adapter: &str,
-        driver: &str,
-        app_version: &str,
-        dir: Option<&Path>,
-    ) -> Option<Self> {
+    pub fn create_versioned(device: &wgpu::Device, adapter: &str, driver: &str, app_version: &str, dir: Option<&Path>) -> Option<Self> {
         let path = dir.map(|dir| cache_path_versioned(dir, adapter, driver, app_version));
         Self::create_em(device, adapter, driver, path)
     }
