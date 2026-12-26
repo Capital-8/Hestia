@@ -18,6 +18,7 @@ pub mod banco_previa_medidas;
 pub mod buffer;
 #[cfg(feature = "native")]
 pub mod captura_blocos;
+pub mod captura_camadas;
 #[cfg(feature = "native")]
 pub mod capture_warmup;
 pub mod cloud_occlusion;
