@@ -46,6 +46,15 @@ export interface HestiaElementRecord {
   [campo: string]: unknown;
 }
 
+/**
+ * Prefixo dado, na peça genérica, ao conjunto `Pset_*Common` da classe de origem: ela sai como objeto sem classe, onde o
+ * nome reservado não vale (regra PSE001). O import tira o prefixo, então o conjunto volta com o nome original.
+ */
+const PREFIXO_ORIGEM = 'Origem_';
+const RESERVADO_DE_CLASSE = /^Pset_(?!BuildingElementProxy)\w+Common$/;
+export const psetDePecaGenerica = (pset: string): string => (RESERVADO_DE_CLASSE.test(pset) ? `${PREFIXO_ORIGEM}${pset}` : pset);
+export const psetDeOrigem = (pset: string): string => (pset.startsWith(`${PREFIXO_ORIGEM}Pset_`) ? pset.slice(PREFIXO_ORIGEM.length) : pset);
+
 /** Pset privado do Hestia (`Hestia`, `Hestia_Element`, `Hestia_Project`… e os antigos `Pset_Hestia*`): não volta como `ifcProperties`. */
 export const isHestiaPset = (pset: string | undefined): boolean => !!pset && (pset.startsWith('Hestia') || pset.startsWith('Pset_Hestia'));
 
