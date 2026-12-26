@@ -7,7 +7,7 @@ import { despachanteDeJuncao } from './resolveDespacho.ts';
 import { analyzeLevelTilt, projetoTemParedeInclinada, type Cunha, type LevelTiltAnalysis, type WallTiltJoin } from './wallTiltJoinLevel.ts';
 import { proprioDoNivel, quadrosDaInclinada } from './juncaoInclinadaParceiras.ts';
 import { resolveLevel } from './resolve.ts';
-import { fontesDoCortador } from './junctionIndex.ts';
+import { fontesDaJuncao } from './junctionIndex.ts';
 
 /**
  * Junção resolvida de um nível (decisão 0023 §3 e §10, P7b e P7c). Uma função única para planta, corte, 3D e
@@ -208,8 +208,7 @@ export function junctionLevel(p: Project, levelId: Id): JunctionLevel {
     porNivel = new Map();
     projectJunctionCache.set(p, porNivel);
   }
-  // Inclui os níveis: a cota de um nível vizinho muda o corte de pisos/lajes que alcançam este nível.
-  const fontes = [...fontesDoCortador(p, levelId), p.levels];
+  const fontes = fontesDaJuncao(p, levelId);
   const hit = cacheConteudoJuncao.get(levelId);
   if (hit && mesmasFontesJuncao(hit.fontes, fontes)) {
     estatisticasJuncaoCache.acertos += 1;
