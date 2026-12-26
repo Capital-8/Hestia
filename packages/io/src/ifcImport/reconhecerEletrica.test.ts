@@ -110,6 +110,14 @@ describe('reconhecer — tabela de regras elétricas', () => {
     expect(reconhecer('IFCJUNCTIONBOX', undefined, ['Espera para telefone a 0,30m do piso'], { ...props, Classe: 'Biblioteca BIM - Lógica' }).familyId).toBe('fam_ponto_telefone');
   });
 
+  it('pulsador de campainha é o botão, não a cigarra; cigarra e campainha continuam como eram', () => {
+    const familia = (texto: string) => reconhecer('IFCJUNCTIONBOX', undefined, [texto], undefined, undefined).familyId;
+    expect(familia('Pulsador de campainha 1 tecla - 1,20m do piso')).toBe('fam_botao_campainha_parede');
+    expect(familia('Botão de campainha')).toBe('fam_botao_campainha_parede');
+    expect(familia('Cigarra a 2,20m do piso')).toBe('fam_cigarra');
+    expect(familia('Campainha 1,80m do piso')).toBe('fam_cigarra');
+  });
+
   it('combinação mista de interruptores vira placa modular em dúvida', () => {
     const a = reconhecer('IFCJUNCTIONBOX', undefined, ['Interruptor 1 simples e 1 paralelo - 1,20m do piso'], undefined, undefined);
     expect(a).toMatchObject({ familyId: 'fam_placa_modular', confianca: 'duvida' });
