@@ -156,9 +156,12 @@ fn footprint(scene: &SceneSnapshot) -> (f32, f32, f32) {
     footprint_calculado(scene)
 }
 
+/// Assinatura da cena e `(centro_x, centro_y, extensão)` calculados para ela.
+type Pegada = (u64, (f32, f32, f32));
+
 thread_local! {
     /// Último `(assinatura, (centro_x, centro_y, extensão))`; por thread (o renderizador roda numa só).
-    static FOOTPRINT_CACHE: std::cell::Cell<Option<(u64, (f32, f32, f32))>> = const { std::cell::Cell::new(None) };
+    static FOOTPRINT_CACHE: std::cell::Cell<Option<Pegada>> = const { std::cell::Cell::new(None) };
 }
 
 /// `None` quando alguma entidade visível precisa dos vértices mas não tem hash de conteúdo (não dá para saber se mudou).

@@ -19,10 +19,13 @@ fn ceu_e_nuvens_validam() {
 
 #[test]
 fn estrelas_mantem_escalas_e_densidades_da_029() {
+    // O último argumento é o fluxo, recalibrado de propósito com o céu noturno: d943e9e91 (estrelas mais
+    // nítidas, docs/render/RODADA7-031.md) e cd303d021 (noite física, RODADA7-D-031.md, item 2).
+    // Grades e densidades não mudaram.
     let src = wgsl_source(SKY_WGSL);
-    assert!(src.contains("star_layer(uv01, face, 88.0, 1u, 0.20, 0.42)"));
-    assert!(src.contains("star_layer(uv01, face, 180.0, 2u, 0.28 + 0.14 * galactic, 0.14)"));
-    assert!(src.contains("star_layer(uv01, face, 350.0, 3u, 0.22 + 0.24 * galactic, 0.040)"));
+    assert!(src.contains("star_layer(uv01, face, 88.0, 1u, 0.20, 5.0)"));
+    assert!(src.contains("star_layer(uv01, face, 180.0, 2u, 0.28 + 0.14 * galactic, 2.0)"));
+    assert!(src.contains("star_layer(uv01, face, 350.0, 3u, 0.22 + 0.24 * galactic, 0.65)"));
     assert!(src.contains("pow(fract(rnd.y * 19.3), 2.8)"));
 }
 

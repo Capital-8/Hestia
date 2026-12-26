@@ -894,6 +894,8 @@ function calcularElemento(project: Project, element: EstruturalOuEscada, ctx: Co
     const forma = formaDaBarra(barra);
     const variavel = variaveis?.get(barra);
     const chave = variavel?.chave ?? chavePosicaoBarra(barra, forma);
+    // O detalhamento pede a chave de novo, sem a forma: guardada aqui, a forma da barra não é calculada duas vezes.
+    CHAVES_DE_BARRA.set(barra, chave);
     // soma das cotas impressas (ver `formaTrechos.ts`): a tabela e o peso fecham com o desenho
     const impresso = variavel?.comprimentoM ?? comprimentoImpressoM(barra, comprimentoDesenvolvidoM(barra));
     // Escada: o comprimento é a soma dos trechos da barra, para os totais fecharem com a tabelinha.
@@ -1216,9 +1218,10 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
   project = projetoComRampas(project);
   const perdaPct = typeof opts.perdaPct === 'number' && Number.isFinite(opts.perdaPct) && opts.perdaPct > 0 ? opts.perdaPct : 0;
   const escopo = Array.isArray(opts.elementoIds) ? new Set(opts.elementoIds) : null;
-  const elementos = Object.values(project.elements)
+  // Com escopo (o quadro de um elemento) vai direto aos ids: varrer o projeto a cada peça pesa em projeto grande.
+  const candidatos = escopo === null ? Object.values(project.elements) : [...escopo].flatMap((id) => project.elements[id] ?? []);
+  const elementos = candidatos
     .filter(ehComArmadura)
-    .filter((e) => escopo === null || escopo.has(e.id))
     .filter((e) => marcaDeTabela(e) !== '')
     .sort(ordenarElementos);
 

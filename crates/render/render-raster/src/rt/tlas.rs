@@ -148,6 +148,9 @@ pub struct TlasDynamicInstance {
     pub height_m: f32,
 }
 
+/// Entradas da última avaliação do TLAS dinâmico, para pular a repetida.
+type EvalKey = (bool, u32, u32, [u32; 2], [u32; 3], u32);
+
 /// Banco compartilhado de poses BLAS e metadados por instância para atualização in-place do TLAS.
 #[derive(Clone, Debug)]
 pub struct TlasDynamicState {
@@ -158,7 +161,7 @@ pub struct TlasDynamicState {
     cached_instances: Vec<TlasInstanceGpu>,
     cached_order: Vec<u32>,
     cached_bounds: Vec<Aabb>,
-    last_eval_key: Option<(bool, u32, u32, [u32; 2], [u32; 3], u32)>,
+    last_eval_key: Option<EvalKey>,
 }
 
 impl TlasDynamicState {

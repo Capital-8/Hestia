@@ -1001,6 +1001,8 @@ fn cirrus_result(dir: [f32; 3], params: &CloudsParams, lighting: &CloudLighting)
 
 /// [`sample_light`] com as fases já calculadas e suavização de beer-powder em regiões esfumaçadas.
 #[must_use]
+// Espelha `sample_light_wisp` do `clouds.wgsl` (marcha quente); `params` e `lighting` lá são uniformes.
+#[allow(clippy::too_many_arguments)]
 pub fn sample_light_with_wisp(
     p: [f32; 3],
     density: f32,

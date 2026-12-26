@@ -754,7 +754,7 @@ impl PreviewRenderer {
         let _ = self.aquecimento.observar(&chave, input.now_ms);
         let nuvens = self.graph.as_ref().and_then(FrameGraph::cloud_preview_snapshot);
         let (largura, altura) = (self.base.width, self.base.height);
-        let camera = input.camera.clone();
+        let camera = *input.camera;
         self.aquecimento.iniciar_se_devido(input.now_ms, move |cancelar| {
             let pedido = PedidoAquecimento {
                 largura,
@@ -1946,9 +1946,11 @@ mod tests {
         assert!(gate.admit(1_000, k));
 
         // O refino em repouso atinge `concluido` no estágio final e zera ao mudar estado.
-        let mut cfg = RefinoConfig::default();
-        cfg.atraso_inicial_ms = 250;
-        cfg.max_quadros = 3;
+        let cfg = RefinoConfig {
+            atraso_inicial_ms: 250,
+            max_quadros: 3,
+            ..Default::default()
+        };
         let mut repouso = RefinoRepouso::novo();
         let inicio = repouso.observar(0, false, &cfg);
         assert_eq!(inicio.estagio, EstagioRepouso::Movendo);

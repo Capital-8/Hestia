@@ -156,7 +156,6 @@ impl RasterPipelines {
     /// Como [`Self::new`], alimentando os pipelines que aceitam o cache do dispositivo.
     #[must_use]
     pub fn new_with_cache(device: &wgpu::Device, cache: Option<&wgpu::PipelineCache>) -> Self {
-        let cache = cache;
         let gbuffer_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.gbuffer"),
             source: wgpu::ShaderSource::Wgsl(GBUFFER_SHADER.into()),

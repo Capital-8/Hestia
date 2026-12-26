@@ -324,7 +324,7 @@ mod tests {
     }
 
     /// Caixa fechada `[x0..x1] × [y0..y1] × [z0..z1]`, podendo omitir teto ou abrir furo em `+Y`.
-    fn box_faces(x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32, roof: bool, mat: &str) -> Vec<SceneEntity> {
+    fn box_faces([x0, y0, z0]: [f32; 3], [x1, y1, z1]: [f32; 3], roof: bool, mat: &str) -> Vec<SceneEntity> {
         let mut out = vec![
             // piso
             face_entity("floor", [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], Some(mat)),
@@ -343,14 +343,14 @@ mod tests {
     #[test]
     fn caixa_fechada_opaca_oculta_ceu() {
         let cam = base_camera([0.0, -2.0, 1.5], [0.0, 2.0, 1.5]);
-        let scene = make_scene(box_faces(-4.0, 4.0, -4.0, 4.0, 0.0, 3.0, true, "wall"), vec![opaque_mat("wall")], cam.clone());
+        let scene = make_scene(box_faces([-4.0, -4.0, 0.0], [4.0, 4.0, 3.0], true, "wall"), vec![opaque_mat("wall")], cam);
         assert!(scene_sky_completely_occluded(&scene, &cam, 16.0 / 9.0));
     }
 
     #[test]
     fn caixa_com_pequena_abertura_nao_oculta_ceu() {
         let cam = base_camera([0.0, -2.0, 1.5], [0.0, 2.0, 1.5]);
-        let mut ents = box_faces(-4.0, 4.0, -4.0, 4.0, 0.0, 3.0, true, "wall");
+        let mut ents = box_faces([-4.0, -4.0, 0.0], [4.0, 4.0, 3.0], true, "wall");
         ents.retain(|e| e.id != "wy1");
         // Parede +Y dividida com abertura central de 1.2 m × 1.0 m (z=1.2..2.2, x=-0.6..0.6).
         ents.push(face_entity(
@@ -385,14 +385,14 @@ mod tests {
             [0.6, 4.0, 2.2],
             Some("wall"),
         ));
-        let scene = make_scene(ents, vec![opaque_mat("wall")], cam.clone());
+        let scene = make_scene(ents, vec![opaque_mat("wall")], cam);
         assert!(!scene_sky_completely_occluded(&scene, &cam, 16.0 / 9.0));
     }
 
     #[test]
     fn caixa_com_janela_de_vidro_nao_oculta_ceu() {
         let cam = base_camera([0.0, -2.0, 1.5], [0.0, 2.0, 1.5]);
-        let mut ents = box_faces(-4.0, 4.0, -4.0, 4.0, 0.0, 3.0, true, "wall");
+        let mut ents = box_faces([-4.0, -4.0, 0.0], [4.0, 4.0, 3.0], true, "wall");
         ents.push(face_entity(
             "glass_pane",
             [-1.0, 3.9, 1.0],
@@ -405,14 +405,14 @@ mod tests {
         glass.color = "#88ccee".to_owned();
         glass.alpha_mode = AlphaMode::Blend;
         glass.opacity = 0.2;
-        let scene = make_scene(ents, vec![opaque_mat("wall"), glass], cam.clone());
+        let scene = make_scene(ents, vec![opaque_mat("wall"), glass], cam);
         assert!(!scene_sky_completely_occluded(&scene, &cam, 16.0 / 9.0));
     }
 
     #[test]
     fn caixa_sem_teto_nao_oculta_ceu() {
         let cam = base_camera([0.0, -2.0, 1.5], [0.0, 2.0, 1.5]);
-        let scene = make_scene(box_faces(-4.0, 4.0, -4.0, 4.0, 0.0, 3.0, false, "wall"), vec![opaque_mat("wall")], cam.clone());
+        let scene = make_scene(box_faces([-4.0, -4.0, 0.0], [4.0, 4.0, 3.0], false, "wall"), vec![opaque_mat("wall")], cam);
         assert!(!scene_sky_completely_occluded(&scene, &cam, 16.0 / 9.0));
     }
 
@@ -444,7 +444,7 @@ mod tests {
             [1.9, 0.5, 3.0],
             Some("wall"),
         ));
-        let scene = make_scene(ents, vec![opaque_mat("wall")], cam.clone());
+        let scene = make_scene(ents, vec![opaque_mat("wall")], cam);
         assert!(!scene_sky_completely_occluded(&scene, &cam, 16.0 / 9.0));
     }
 
@@ -459,7 +459,7 @@ mod tests {
             [-50.0, 50.0, 0.0],
             Some("wall"),
         )];
-        let scene = make_scene(ents, vec![opaque_mat("wall")], cam.clone());
+        let scene = make_scene(ents, vec![opaque_mat("wall")], cam);
         assert!(!scene_sky_completely_occluded(&scene, &cam, 16.0 / 9.0));
     }
 }

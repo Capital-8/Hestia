@@ -128,7 +128,7 @@ pub fn adaptive_video_frame_samples(base_samples: u32, reuse: VideoReuseDecision
         return base;
     }
     if reuse.reuse_clouds && reuse.reuse_ddgi_cache {
-        ((base + 1) / 2).max(1)
+        base.div_ceil(2).max(1)
     } else if reuse.pos_delta_m < 1.0 {
         (base.saturating_mul(3)).div_ceil(4).max(1)
     } else {

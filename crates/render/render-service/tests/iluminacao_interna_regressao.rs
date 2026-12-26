@@ -34,12 +34,12 @@ fn contratos_de_iluminacao_interna_e_noite_estao_ativos() {
     );
     // Luzes locais em todos os rebatimentos para propagar entre cômodos.
     assert!(
-        PATHTRACE_WGSL.contains("pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, sheen, diffuse_bounces == 0u && glass_steps == 0u, true, &rng)"),
+        PATHTRACE_WGSL.contains("pt_eval_direct_nee_foliage(p, n, geom_n, v, albedo, f0, rough, metal, sheen, foliage_trans, diffuse_bounces == 0u && glass_steps == 0u, true, &rng)"),
         "luzes locais devem contribuir em todos os rebatimentos"
     );
 }
 
-fn add_box(snapshot: &mut SceneSnapshot, id: &str, kind: &str, mat: &str, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) {
+fn add_box(snapshot: &mut SceneSnapshot, id: &str, kind: &str, mat: &str, [x0, y0, z0]: [f32; 3], [x1, y1, z1]: [f32; 3]) {
     let positions = vec![x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1];
     let indices = vec![
         0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
@@ -105,14 +105,14 @@ fn comodo_em_l_com_luminaria_no_canto_ilumina_canto_oposto_sem_descarte() {
     scene.materials.push(mat);
 
     // Cômodo em L fechado: braço sul x=[0,8], y=[0,4]; braço leste x=[4,8], y=[4,8].
-    add_box(&mut scene, "f", "floor", "parede", -0.2, 8.2, -0.2, 8.2, -0.2, 0.0);
-    add_box(&mut scene, "c", "ceiling", "parede", -0.2, 8.2, -0.2, 8.2, 2.8, 3.0);
-    add_box(&mut scene, "w1", "wall", "parede", -0.2, 0.0, 0.0, 4.0, 0.0, 2.8);
-    add_box(&mut scene, "w2", "wall", "parede", 0.0, 4.0, 4.0, 4.2, 0.0, 2.8);
-    add_box(&mut scene, "w3", "wall", "parede", 3.8, 4.0, 4.0, 8.0, 0.0, 2.8);
-    add_box(&mut scene, "w4", "wall", "parede", 4.0, 8.0, 8.0, 8.2, 0.0, 2.8);
-    add_box(&mut scene, "w5", "wall", "parede", 8.0, 8.2, 0.0, 8.0, 0.0, 2.8);
-    add_box(&mut scene, "w6", "wall", "parede", 0.0, 8.0, -0.2, 0.0, 0.0, 2.8);
+    add_box(&mut scene, "f", "floor", "parede", [-0.2, -0.2, -0.2], [8.2, 8.2, 0.0]);
+    add_box(&mut scene, "c", "ceiling", "parede", [-0.2, -0.2, 2.8], [8.2, 8.2, 3.0]);
+    add_box(&mut scene, "w1", "wall", "parede", [-0.2, 0.0, 0.0], [0.0, 4.0, 2.8]);
+    add_box(&mut scene, "w2", "wall", "parede", [0.0, 4.0, 0.0], [4.0, 4.2, 2.8]);
+    add_box(&mut scene, "w3", "wall", "parede", [3.8, 4.0, 0.0], [4.0, 8.0, 2.8]);
+    add_box(&mut scene, "w4", "wall", "parede", [4.0, 8.0, 0.0], [8.0, 8.2, 2.8]);
+    add_box(&mut scene, "w5", "wall", "parede", [8.0, 0.0, 0.0], [8.2, 8.0, 2.8]);
+    add_box(&mut scene, "w6", "wall", "parede", [0.0, -0.2, 0.0], [8.0, 0.0, 2.8]);
 
     // Luminária forte apenas no braço norte (sem visão direta do canto oeste x=0.2, y=1.0).
     scene.lights.push(SceneLight {
@@ -132,7 +132,7 @@ fn comodo_em_l_com_luminaria_no_canto_ilumina_canto_oposto_sem_descarte() {
         fov_y: 0.9,
         ..Default::default()
     };
-    scene.camera = cam.clone();
+    scene.camera = cam;
     scene.scene_hash = SceneHash::sha256(render_core::scene_hash(&scene));
     let settings = night_settings();
 
@@ -161,15 +161,15 @@ fn comodo_iluminado_so_pela_porta_aberta_recebe_luz_rebatida() {
     scene.materials.push(mat);
 
     // Dois cômodos fechados separados por parede com porta aberta y=[1.5, 2.4], z=[0, 2.1].
-    add_box(&mut scene, "f", "floor", "parede", -0.2, 8.4, -0.2, 4.2, -0.2, 0.0);
-    add_box(&mut scene, "c", "ceiling", "parede", -0.2, 8.4, -0.2, 4.2, 2.8, 3.0);
-    add_box(&mut scene, "ww", "wall", "parede", -0.2, 0.0, 0.0, 4.0, 0.0, 2.8);
-    add_box(&mut scene, "we", "wall", "parede", 8.2, 8.4, 0.0, 4.0, 0.0, 2.8);
-    add_box(&mut scene, "ws", "wall", "parede", 0.0, 8.2, -0.2, 0.0, 0.0, 2.8);
-    add_box(&mut scene, "wn", "wall", "parede", 0.0, 8.2, 4.0, 4.2, 0.0, 2.8);
-    add_box(&mut scene, "d_s", "wall", "parede", 4.0, 4.2, 0.0, 1.5, 0.0, 2.8);
-    add_box(&mut scene, "d_n", "wall", "parede", 4.0, 4.2, 2.4, 4.0, 0.0, 2.8);
-    add_box(&mut scene, "d_h", "wall", "parede", 4.0, 4.2, 1.5, 2.4, 2.1, 2.8);
+    add_box(&mut scene, "f", "floor", "parede", [-0.2, -0.2, -0.2], [8.4, 4.2, 0.0]);
+    add_box(&mut scene, "c", "ceiling", "parede", [-0.2, -0.2, 2.8], [8.4, 4.2, 3.0]);
+    add_box(&mut scene, "ww", "wall", "parede", [-0.2, 0.0, 0.0], [0.0, 4.0, 2.8]);
+    add_box(&mut scene, "we", "wall", "parede", [8.2, 0.0, 0.0], [8.4, 4.0, 2.8]);
+    add_box(&mut scene, "ws", "wall", "parede", [0.0, -0.2, 0.0], [8.2, 0.0, 2.8]);
+    add_box(&mut scene, "wn", "wall", "parede", [0.0, 4.0, 0.0], [8.2, 4.2, 2.8]);
+    add_box(&mut scene, "d_s", "wall", "parede", [4.0, 0.0, 0.0], [4.2, 1.5, 2.8]);
+    add_box(&mut scene, "d_n", "wall", "parede", [4.0, 2.4, 0.0], [4.2, 4.0, 2.8]);
+    add_box(&mut scene, "d_h", "wall", "parede", [4.0, 1.5, 2.1], [4.2, 2.4, 2.8]);
 
     // Luminárias SOMENTE no cômodo A (x=[0,4]). Cômodo B (x=[4.2,8.2]) tem ZERO luzes e ZERO janelas.
     scene.lights.push(SceneLight {
@@ -189,7 +189,7 @@ fn comodo_iluminado_so_pela_porta_aberta_recebe_luz_rebatida() {
         fov_y: 0.95,
         ..Default::default()
     };
-    scene.camera = cam.clone();
+    scene.camera = cam;
     scene.scene_hash = SceneHash::sha256(render_core::scene_hash(&scene));
     let settings = night_settings();
 

@@ -51,7 +51,7 @@ impl MeshBuilder {
         self.indices.extend_from_slice(&[a, b, c]);
     }
 
-    fn push_quad(&mut self, p0: [f32; 3], p1: [f32; 3], p2: [f32; 3], p3: [f32; 3], ww0: [f32; 4], ww1: [f32; 4], ww2: [f32; 4], ww3: [f32; 4]) {
+    fn push_quad(&mut self, [p0, p1, p2, p3]: [[f32; 3]; 4], [ww0, ww1, ww2, ww3]: [[f32; 4]; 4]) {
         let ux = p1[0] - p0[0];
         let uy = p1[1] - p0[1];
         let uz = p1[2] - p0[2];
@@ -86,7 +86,7 @@ impl MeshBuilder {
         }
     }
 
-    fn add_cylinder(&mut self, r0: f32, r1: f32, z0: f32, z1: f32, segs: usize, curve_x: f32, h_total: f32, w_trunk_top: f32) {
+    fn add_cylinder(&mut self, [r0, r1]: [f32; 2], [z0, z1]: [f32; 2], segs: usize, curve_x: f32, h_total: f32, w_trunk_top: f32) {
         let rings = 6_usize;
         for r in 0..rings {
             let t0 = r as f32 / rings as f32;
@@ -107,14 +107,13 @@ impl MeshBuilder {
                 let (s0, c0) = a0.sin_cos();
                 let (s1, c1) = a1.sin_cos();
                 self.push_quad(
-                    [cxa + c0 * ra, s0 * ra, za],
-                    [cxa + c1 * ra, s1 * ra, za],
-                    [cxb + c1 * rb, s1 * rb, zb],
-                    [cxb + c0 * rb, s0 * rb, zb],
-                    wwa,
-                    wwa,
-                    wwb,
-                    wwb,
+                    [
+                        [cxa + c0 * ra, s0 * ra, za],
+                        [cxa + c1 * ra, s1 * ra, za],
+                        [cxb + c1 * rb, s1 * rb, zb],
+                        [cxb + c0 * rb, s0 * rb, zb],
+                    ],
+                    [wwa, wwa, wwb, wwb],
                 );
             }
         }
@@ -141,14 +140,13 @@ impl MeshBuilder {
             let ww_b = [trunk_w * h_b, (0.45 * h_b).clamp(0.0, 1.0), 0.35, h_b];
             let ww_t = [trunk_w * h_t, (0.85 * h_t).clamp(0.0, 1.0), 1.0, h_t];
             self.push_quad(
-                [cx - tx, cy - ty, cz - uz * 0.4],
-                [cx + tx, cy + ty, cz - uz * 0.4],
-                [cx + tx + ux * 0.45, cy + ty + uy * 0.45, cz + uz * 0.6],
-                [cx - tx + ux * 0.45, cy - ty + uy * 0.45, cz + uz * 0.6],
-                ww_b,
-                ww_b,
-                ww_t,
-                ww_t,
+                [
+                    [cx - tx, cy - ty, cz - uz * 0.4],
+                    [cx + tx, cy + ty, cz - uz * 0.4],
+                    [cx + tx + ux * 0.45, cy + ty + uy * 0.45, cz + uz * 0.6],
+                    [cx - tx + ux * 0.45, cy - ty + uy * 0.45, cz + uz * 0.6],
+                ],
+                [ww_b, ww_b, ww_t, ww_t],
             );
         }
     }
@@ -185,7 +183,7 @@ fn build_large_tree_mesh(tag: &str) -> SceneMesh {
     let mut b = MeshBuilder::default();
     let h = 8.4;
     let g0 = b.begin_group();
-    b.add_cylinder(0.28, 0.14, 0.0, 3.6, 8, 0.08, h, 0.72);
+    b.add_cylinder([0.28, 0.14], [0.0, 3.6], 8, 0.08, h, 0.72);
     b.end_group(g0, "mat_bark");
     let g1 = b.begin_group();
     let centers = [
@@ -208,7 +206,7 @@ fn build_palm_mesh(tag: &str) -> SceneMesh {
     let mut b = MeshBuilder::default();
     let h = 9.2;
     let g0 = b.begin_group();
-    b.add_cylinder(0.32, 0.19, 0.0, 7.2, 10, 0.25, h, 0.95);
+    b.add_cylinder([0.32, 0.19], [0.0, 7.2], 10, 0.25, h, 0.95);
     b.end_group(g0, "mat_bark_palm");
     let g1 = b.begin_group();
     let fronds = 12_usize;
@@ -234,14 +232,13 @@ fn build_palm_mesh(tag: &str) -> SceneMesh {
             let ww0 = [0.85, 0.25 + 0.75 * t0, 0.2 + 0.8 * t0, 0.8 + 0.2 * t0];
             let ww1 = [0.85, 0.25 + 0.75 * t1, 0.2 + 0.8 * t1, 0.8 + 0.2 * t1];
             b.push_quad(
-                [base_x + ca * r0 - px * w0, sa * r0 - py * w0, z0],
-                [base_x + ca * r0 + px * w0, sa * r0 + py * w0, z0],
-                [base_x + ca * r1 + px * w1, sa * r1 + py * w1, z1],
-                [base_x + ca * r1 - px * w1, sa * r1 - py * w1, z1],
-                ww0,
-                ww0,
-                ww1,
-                ww1,
+                [
+                    [base_x + ca * r0 - px * w0, sa * r0 - py * w0, z0],
+                    [base_x + ca * r0 + px * w0, sa * r0 + py * w0, z0],
+                    [base_x + ca * r1 + px * w1, sa * r1 + py * w1, z1],
+                    [base_x + ca * r1 - px * w1, sa * r1 - py * w1, z1],
+                ],
+                [ww0, ww0, ww1, ww1],
             );
         }
     }
@@ -253,7 +250,7 @@ fn build_shrub_mesh(tag: &str) -> SceneMesh {
     let mut b = MeshBuilder::default();
     let h = 1.6;
     let g0 = b.begin_group();
-    b.add_cylinder(0.08, 0.04, 0.0, 0.45, 6, 0.0, h, 0.35);
+    b.add_cylinder([0.08, 0.04], [0.0, 0.45], 6, 0.0, h, 0.35);
     b.end_group(g0, "mat_bark");
     let g1 = b.begin_group();
     for (c, r, s) in [
@@ -275,11 +272,11 @@ fn build_hedge_mesh(tag: &str) -> SceneMesh {
     let (hx, hy, z0, z1) = (1.15_f32, 0.38_f32, 0.05_f32, h);
     let ww_b = [0.05, 0.12, 0.20, 0.1];
     let ww_t = [0.18, 0.38, 0.90, 0.95];
-    b.push_quad([-hx, -hy, z0], [hx, -hy, z0], [hx, -hy, z1], [-hx, -hy, z1], ww_b, ww_b, ww_t, ww_t);
-    b.push_quad([hx, hy, z0], [-hx, hy, z0], [-hx, hy, z1], [hx, hy, z1], ww_b, ww_b, ww_t, ww_t);
-    b.push_quad([hx, -hy, z0], [hx, hy, z0], [hx, hy, z1], [hx, -hy, z1], ww_b, ww_b, ww_t, ww_t);
-    b.push_quad([-hx, hy, z0], [-hx, -hy, z0], [-hx, -hy, z1], [-hx, hy, z1], ww_b, ww_b, ww_t, ww_t);
-    b.push_quad([-hx, -hy, z1], [hx, -hy, z1], [hx, hy, z1], [-hx, hy, z1], ww_t, ww_t, ww_t, ww_t);
+    b.push_quad([[-hx, -hy, z0], [hx, -hy, z0], [hx, -hy, z1], [-hx, -hy, z1]], [ww_b, ww_b, ww_t, ww_t]);
+    b.push_quad([[hx, hy, z0], [-hx, hy, z0], [-hx, hy, z1], [hx, hy, z1]], [ww_b, ww_b, ww_t, ww_t]);
+    b.push_quad([[hx, -hy, z0], [hx, hy, z0], [hx, hy, z1], [hx, -hy, z1]], [ww_b, ww_b, ww_t, ww_t]);
+    b.push_quad([[-hx, hy, z0], [-hx, -hy, z0], [-hx, -hy, z1], [-hx, hy, z1]], [ww_b, ww_b, ww_t, ww_t]);
+    b.push_quad([[-hx, -hy, z1], [hx, -hy, z1], [hx, hy, z1], [-hx, hy, z1]], [ww_t, ww_t, ww_t, ww_t]);
     // Pequenas folhas salientes nas bordas para quebrar a silhueta rígida.
     for x in [-0.75_f32, 0.0, 0.75] {
         b.add_leaf_cluster([x, 0.0, 0.95], 0.42, h, ((x + 2.0) * 10.0) as u32, 0.12);
@@ -292,11 +289,11 @@ fn box_mesh(tag: &str, hx: f32, hy: f32, hz: f32, mat_id: &str) -> SceneMesh {
     let mut b = MeshBuilder::default();
     let g = b.begin_group();
     let z0 = [0.0; 4];
-    b.push_quad([-hx, -hy, 0.0], [hx, -hy, 0.0], [hx, -hy, hz], [-hx, -hy, hz], z0, z0, z0, z0);
-    b.push_quad([hx, hy, 0.0], [-hx, hy, 0.0], [-hx, hy, hz], [hx, hy, hz], z0, z0, z0, z0);
-    b.push_quad([hx, -hy, 0.0], [hx, hy, 0.0], [hx, hy, hz], [hx, -hy, hz], z0, z0, z0, z0);
-    b.push_quad([-hx, hy, 0.0], [-hx, -hy, 0.0], [-hx, -hy, hz], [-hx, hy, hz], z0, z0, z0, z0);
-    b.push_quad([-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz], z0, z0, z0, z0);
+    b.push_quad([[-hx, -hy, 0.0], [hx, -hy, 0.0], [hx, -hy, hz], [-hx, -hy, hz]], [z0, z0, z0, z0]);
+    b.push_quad([[hx, hy, 0.0], [-hx, hy, 0.0], [-hx, hy, hz], [hx, hy, hz]], [z0, z0, z0, z0]);
+    b.push_quad([[hx, -hy, 0.0], [hx, hy, 0.0], [hx, hy, hz], [hx, -hy, hz]], [z0, z0, z0, z0]);
+    b.push_quad([[-hx, hy, 0.0], [-hx, -hy, 0.0], [-hx, -hy, hz], [-hx, hy, hz]], [z0, z0, z0, z0]);
+    b.push_quad([[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]], [z0, z0, z0, z0]);
     b.end_group(g, mat_id);
     b.finish(tag)
 }
@@ -382,7 +379,10 @@ fn build_lawn_entity() -> SceneEntity {
     let mut b = MeshBuilder::default();
     let g = b.begin_group();
     let z0 = [0.0; 4];
-    b.push_quad([-40.0, -40.0, 0.0], [40.0, -40.0, 0.0], [40.0, 40.0, 0.0], [-40.0, 40.0, 0.0], z0, z0, z0, z0);
+    b.push_quad(
+        [[-40.0, -40.0, 0.0], [40.0, -40.0, 0.0], [40.0, 40.0, 0.0], [-40.0, 40.0, 0.0]],
+        [z0, z0, z0, z0],
+    );
     b.end_group(g, "mat_grass");
     let mut e = SceneEntity::new("ground_lawn", "floor");
     e.material_ids = vec!["mat_grass".to_owned()];
@@ -477,7 +477,7 @@ fn build_park_scene(wind: MaterialOverride, hash_tag: &str) -> SceneSnapshot {
         };
         let yaw = next_f() * TAU;
         let phase = next_f();
-        let mut e = SceneEntity::new(&format!("veg_{placed:03}"), "vegetation");
+        let mut e = SceneEntity::new(format!("veg_{placed:03}"), "vegetation");
         e.name = Some(format!("{name_base}|w={phase:.3}"));
         e.material_ids = mats.into_iter().map(str::to_owned).collect();
         e.transform = instance_mat4(x, y, 0.0, yaw, s_xy, s_z);

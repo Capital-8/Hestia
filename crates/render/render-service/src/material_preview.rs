@@ -205,7 +205,6 @@ pub fn build_slab_mesh(center: Vec3, material_id: &str) -> SceneMesh {
         ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
         ([0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [0.0, -1.0, 0.0]),
     ];
-    let half = [hx, hy, hz];
     let mut positions = Vec::new();
     let mut normals = Vec::new();
     let mut uvs = Vec::new();

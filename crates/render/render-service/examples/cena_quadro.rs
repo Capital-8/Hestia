@@ -3,7 +3,7 @@
 //! Uso (precisa de GPU; rode uma vez, para conferência visual):
 //! `cargo run --release -p render-service --example cena_quadro -- <pasta exportada> <saida.png> [largura altura]`
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings;
@@ -11,7 +11,7 @@ use render_core::Camera;
 use render_service::frame_graph::FrameGraph;
 use serde_json::Value;
 
-fn ler(pasta: &PathBuf, nome: &str) -> Value {
+fn ler(pasta: &Path, nome: &str) -> Value {
     let texto = std::fs::read_to_string(pasta.join(nome)).unwrap_or_else(|e| panic!("{nome}: {e}"));
     serde_json::from_str(&texto).unwrap_or_else(|e| panic!("{nome}: {e}"))
 }

@@ -299,7 +299,7 @@ pub fn evict_lru(dir: &Path, max_entries: usize) {
     if entries.len() <= max_entries {
         return;
     }
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    entries.sort_by_key(|a| a.0);
     let remove_count = entries.len() - max_entries;
     for (_, path) in entries.into_iter().take(remove_count) {
         let _ = fs::remove_file(path);
