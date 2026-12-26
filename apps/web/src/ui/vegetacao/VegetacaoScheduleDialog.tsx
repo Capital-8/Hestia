@@ -90,7 +90,7 @@ export function VegetacaoScheduleDialog(): ReactElement {
       ) : (
         <>
           <div className="wsched-bar">
-            <ControlesColunas colunas={colunas} ocultas={tb.ocultas} onAlternar={tb.alternar} />
+            <ControlesColunas colunas={colunas} tabela={tb} />
           </div>
           <TabelaElementos colunas={colunasVisiveis(colunas, tb.ocultas)} linhas={schedule.rows} chave={(r) => r.especieId} sort={null} onSort={tb.ordenarPor} />
         </>

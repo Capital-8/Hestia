@@ -62,9 +62,9 @@ export function RoofScheduleDialog(): ReactElement {
   /** Nome da forma no idioma ativo (o rótulo do engine é só PT). */
   const shapeName = (s: RoofShape): string => t[`roof_shape_${s}` as keyof typeof I18N.pt];
   const schedule = useMemo(() => buildRoofSchedule(p), [p]);
-  const tb = useEstadoTabela<keyof RoofScheduleRow & string>('roofs');
+  const tb = useEstadoTabela<keyof RoofScheduleRow & string>('roofs', { niveis: p.levels.map((l) => l.id), tipos: schedule.rows.map((r) => r.typeId), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
   const { levelId, setLevelId, typeId, setTypeId, sort, ocultas } = tb;
-  const [shape, setShape] = useState<RoofShape | ''>('');
+  const shape = (SHAPES as readonly string[]).includes(tb.extra('forma')) ? (tb.extra('forma') as RoofShape) : '';
   const [msg, setMsg] = useState<TextLike>('');
 
   const types = useMemo(() => {
@@ -121,9 +121,9 @@ export function RoofScheduleDialog(): ReactElement {
         <label htmlFor="rsc-type">{t.col_type}</label>
         <Lista id="rsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
         <label htmlFor="rsc-shape">{t.col_shape}</label>
-        <Lista id="rsc-shape" value={shape} opcoes={[{ valor: '', rotulo: t.sched_all_shapes }, ...SHAPES.map((s) => ({ valor: s, rotulo: shapeName(s) }))]} onChange={(v) => setShape(v as RoofShape | '')} />
+        <Lista id="rsc-shape" value={shape} opcoes={[{ valor: '', rotulo: t.sched_all_shapes }, ...SHAPES.map((s) => ({ valor: s, rotulo: shapeName(s) }))]} onChange={(v) => tb.setExtra('forma', v)} />
         <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-        <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (

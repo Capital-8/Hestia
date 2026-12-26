@@ -60,7 +60,7 @@ export function RampScheduleDialog(): ReactElement {
   const t = dictOf(lang);
   const units = useUnits();
   const schedule = useMemo(() => buildRampSchedule(p), [p]);
-  const tb = useEstadoTabela<keyof RampScheduleRow & string>('ramps');
+  const tb = useEstadoTabela<keyof RampScheduleRow & string>('ramps', { niveis: p.levels.map((l) => l.id), tipos: schedule.rows.map((r) => r.typeId), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
   const { levelId, setLevelId, typeId, setTypeId, sort, ocultas } = tb;
   const [msg, setMsg] = useState<TextLike>('');
 
@@ -115,7 +115,7 @@ export function RampScheduleDialog(): ReactElement {
         <label htmlFor="rsc-type">{t.col_type}</label>
         <Lista id="rsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
         <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-        <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (

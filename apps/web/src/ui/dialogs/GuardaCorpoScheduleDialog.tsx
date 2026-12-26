@@ -33,7 +33,7 @@ export function GuardaCorpoScheduleDialog(): ReactElement {
   const f = (n: number, q: Quantity): string => formatQuantity(units, q, n, { withUnit: false, ...(q === 'volume' ? { decimals: 4 } : {}) });
   const t = lang === 'en' ? TXT.en : TXT.pt;
   const sch = useMemo(() => buildGuardaCorpoSchedule(p), [p]);
-  const tb = useEstadoTabela('railings');
+  const tb = useEstadoTabela('railings', { grupos: GRUPOS });
   const grupos = useGrupos(sch.rows, tb.agrupar, GRUPOS, p, lang);
   const texto = (id: string, i: number, celula: (r: Linha) => string): ColunaTela<Linha> => ({ id, titulo: t.cols[i]!, ordenavel: false, celula });
   const medida = (id: string, i: number, q: Quantity, v: (r: Linha) => number): ColunaTela<Linha> => ({
@@ -64,7 +64,7 @@ export function GuardaCorpoScheduleDialog(): ReactElement {
         <>
           <div className="wsched-bar">
             <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-            <ControlesColunas colunas={colunas} ocultas={tb.ocultas} onAlternar={tb.alternar} />
+            <ControlesColunas colunas={colunas} tabela={tb} />
           </div>
           <TabelaElementos colunas={colunasVisiveis(colunas, tb.ocultas)} linhas={sch.rows} grupos={grupos} chave={(r) => r.guardaId} sort={null} onSort={tb.ordenarPor} total={t.total} />
         </>

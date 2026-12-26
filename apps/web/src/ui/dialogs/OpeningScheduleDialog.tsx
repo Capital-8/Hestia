@@ -177,12 +177,14 @@ export function OpeningScheduleDialog(): ReactElement {
   const lang = useI18n((s) => s.lang);
   const t = dictOf(lang);
   const units = useUnits();
-  const [executivo, setExecutivo] = useState(false);
+  const tb = useEstadoTabela<keyof OpeningScheduleRow & string>('openings', { ordenaveis: [...COLS, ...OPTIONAL_COLS].map((c) => c.key), grupos: GRUPOS });
+  const executivo = tb.extra('executivo') === '1';
   const schedule = useMemo(() => buildOpeningSchedule(p, lang, { executivo }), [p, lang, executivo]);
-  const [kind, setKind] = useState<'' | 'door' | 'window'>('');
-  const tb = useEstadoTabela<keyof OpeningScheduleRow & string>('openings');
+  const salvo = tb.extra('categoria');
+  const kind = salvo === 'door' || salvo === 'window' ? salvo : '';
   const { sort, ocultas } = tb;
-  const [extras, setExtras] = useState<ReadonlySet<OpeningExtraKey>>(() => new Set());
+  const opcionais = tb.extra('opcionais');
+  const extras = useMemo(() => new Set<OpeningExtraKey>(OPTIONAL_COLS.map((c) => c.key).filter((k) => opcionais.split(',').includes(k))), [opcionais]);
   const [msg, setMsg] = useState<TextLike>('');
 
   const cols = useMemo(() => openingTableCols(extras, executivo, units, lang), [extras, executivo, units, lang]);
@@ -199,13 +201,12 @@ export function OpeningScheduleDialog(): ReactElement {
   const escolhiveis = colunasDeVaos(cols.filter((c) => isExec(c) || !OPTIONAL_COLS.some((o) => o.key === c.key)), units, lang, t);
   const colsVisiveis = colunasVisiveis(cols.map((c) => ({ id: idDaColuna(c), c })), ocultas).map((x) => x.c);
 
-  const toggleExtra = (key: OpeningExtraKey): void =>
-    setExtras((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const toggleExtra = (key: OpeningExtraKey): void => {
+    const next = new Set(extras);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    tb.setExtra('opcionais', [...next].join(','));
+  };
 
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
@@ -238,12 +239,12 @@ export function OpeningScheduleDialog(): ReactElement {
     >
       <div className="wsched-bar">
         <label htmlFor="osc-kind">{t.col_category}</label>
-        <Lista id="osc-kind" value={kind} opcoes={[{ valor: '', rotulo: t.sched_cat_both }, { valor: 'door', rotulo: t.sched_cat_door }, { valor: 'window', rotulo: t.sched_cat_window }]} onChange={(v) => setKind(v as '' | 'door' | 'window')} />
-        <Botao ligado={executivo} onClick={() => setExecutivo((v) => !v)}>
+        <Lista id="osc-kind" value={kind} opcoes={[{ valor: '', rotulo: t.sched_cat_both }, { valor: 'door', rotulo: t.sched_cat_door }, { valor: 'window', rotulo: t.sched_cat_window }]} onChange={(v) => tb.setExtra('categoria', v)} />
+        <Botao ligado={executivo} onClick={() => tb.setExtra('executivo', executivo ? '' : '1')}>
           {t.sched_exec_toggle}
         </Botao>
         <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-        <ControlesColunas colunas={escolhiveis} ocultas={ocultas} onAlternar={tb.alternar} />
+        <ControlesColunas colunas={escolhiveis} tabela={tb} />
       </div>
       <Secao titulo={t.sched_optional_cols}>
         {OPTIONAL_COLS.map((c) => (

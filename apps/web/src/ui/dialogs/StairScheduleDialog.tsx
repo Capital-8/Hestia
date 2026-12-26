@@ -58,7 +58,7 @@ export function StairScheduleDialog(): ReactElement {
   const t = dictOf(lang);
   const units = useUnits();
   const schedule = useMemo(() => buildStairSchedule(p), [p]);
-  const tb = useEstadoTabela<keyof StairScheduleRow & string>('stairs');
+  const tb = useEstadoTabela<keyof StairScheduleRow & string>('stairs', { niveis: p.levels.map((l) => l.id), tipos: schedule.rows.map((r) => r.typeId), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
   const { levelId, setLevelId, typeId, setTypeId, sort, ocultas } = tb;
   const [msg, setMsg] = useState<TextLike>('');
 
@@ -113,7 +113,7 @@ export function StairScheduleDialog(): ReactElement {
         <label htmlFor="ssc-type">{t.col_type}</label>
         <Lista id="ssc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
         <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-        <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (

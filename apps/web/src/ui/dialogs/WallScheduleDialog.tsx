@@ -59,7 +59,7 @@ export function WallScheduleDialog(): ReactElement {
   const units = useUnits();
   const schedule = useMemo(() => buildWallSchedule(p), [p]);
   const curtain = useMemo(() => buildCurtainSchedule(p), [p]);
-  const tb = useEstadoTabela<keyof WallScheduleRow & string>('walls');
+  const tb = useEstadoTabela<keyof WallScheduleRow & string>('walls', { niveis: p.levels.map((l) => l.id), tipos: schedule.rows.map((r) => r.typeId), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
   const { levelId, setLevelId, typeId, setTypeId, sort, ocultas } = tb;
   const [msg, setMsg] = useState<TextLike>('');
 
@@ -114,7 +114,7 @@ export function WallScheduleDialog(): ReactElement {
         <label htmlFor="wsc-type">{t.col_type}</label>
         <Lista id="wsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
         <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-        <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (
