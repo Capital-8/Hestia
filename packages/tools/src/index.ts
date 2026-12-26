@@ -225,3 +225,5 @@ export * from './ligarQuadro.ts';
 export * from './ligarRotaCaminho.ts';
 export * from './dimensionamentoHidraulicoAplicar.ts';
 export * from './vegetacaoTool.ts';
+export * from './vegetacaoPrevia3d.ts';
+export * from './trepadeiraTool.ts';

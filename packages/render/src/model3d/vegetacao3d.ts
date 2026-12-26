@@ -66,7 +66,7 @@ export function assinaturaVegetacao(p: Project, ocultos: ReadonlySet<Id>): strin
   return assinatura;
 }
 
-function geometriaThree(g: GeometriaMalhaVegetacao): THREE.BufferGeometry {
+export function geometriaThree(g: GeometriaMalhaVegetacao): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(g.positions, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(g.normals, 3));
@@ -76,8 +76,23 @@ function geometriaThree(g: GeometriaMalhaVegetacao): THREE.BufferGeometry {
   return geo;
 }
 
-const SLOTS: SlotVegetacao[] = ['casca', 'folha', 'flor', 'capitel', 'fruto', 'vaso', 'solo'];
+export const SLOTS: SlotVegetacao[] = ['casca', 'folha', 'flor', 'capitel', 'fruto', 'vaso', 'solo'];
 const ordemSlot = (s: SlotVegetacao): number => SLOTS.indexOf(s);
+
+export function materialDoSlotVegetacao(sp: EspecieVegetacao, slot: SlotVegetacao, texturas: TexturasProvedor3D | null): THREE.MeshLambertMaterial {
+  const uri = texturaDoSlot(sp, slot);
+  const map = uri ? texturas?.obter(uri)?.cor : undefined;
+  const duplaFace = slot === 'folha' || slot === 'flor';
+  const mat = new THREE.MeshLambertMaterial({
+    color: map ? '#ffffff' : corDoSlot(sp, slot),
+    side: duplaFace ? THREE.DoubleSide : THREE.FrontSide,
+    ...(map ? { map } : {}),
+    ...(duplaFace ? { alphaTest: sp.alphaCutoff } : {}),
+  });
+  mat.name = `veg:${sp.id}:${slot}`;
+  mat.userData = { kind: 'vegetacao', especieId: sp.id, slot, ...(uri ? { textura: uri } : {}) };
+  return mat;
+}
 
 export class Vegetacao3d {
   readonly grupo = new THREE.Group();
@@ -130,17 +145,7 @@ export class Vegetacao3d {
   }
 
   private materialDoSlot(sp: EspecieVegetacao, slot: SlotVegetacao): THREE.MeshLambertMaterial {
-    const uri = texturaDoSlot(sp, slot);
-    const map = uri ? this.texturas?.obter(uri)?.cor : undefined;
-    const duplaFace = slot === 'folha' || slot === 'flor';
-    const mat = new THREE.MeshLambertMaterial({
-      color: map ? '#ffffff' : corDoSlot(sp, slot),
-      side: duplaFace ? THREE.DoubleSide : THREE.FrontSide,
-      ...(map ? { map } : {}),
-      ...(duplaFace ? { alphaTest: sp.alphaCutoff } : {}),
-    });
-    mat.name = `veg:${sp.id}:${slot}`;
-    mat.userData = { kind: 'vegetacao', especieId: sp.id, slot, ...(uri ? { textura: uri } : {}) };
+    const mat = materialDoSlotVegetacao(sp, slot, this.texturas);
     this.recursos.push(mat);
     return mat;
   }

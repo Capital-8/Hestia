@@ -34,7 +34,7 @@ import { comEdicaoDoTerreno, edicaoParaAVista, entrarPorDuploClique } from '../e
 import { ligarRepinturaDoTerreno } from '../editor/terrenoVista.ts';
 import { ponteiroEmControle } from './controlesDaVista.ts';
 import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionText, sectionAnnotationsOf } from '@hestia/model';
-import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, cotaComSnapNoCorte, pickSectionHeightGrip, sectionHeightCommand, sectionHeightGrips, sectionMarkGripAt, sectionMarkLineAt, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SectionHeightGrip, type SectionMarkMenuTarget, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
+import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, cotaComSnapNoCorte, temFantasma3d, pickSectionHeightGrip, sectionHeightCommand, sectionHeightGrips, sectionMarkGripAt, sectionMarkLineAt, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SectionHeightGrip, type SectionMarkMenuTarget, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
 import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
 import { useNegativaApoio, vigaElegivelNegativa } from '../editor/negativaApoio.ts';
@@ -1651,7 +1651,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         const ptr3d = montarPointer3d(model.current.orbit.camera, model.current.scene, r, s, m, (id) => editor.bloqueadoNaVista(id), elev);
         // Só com ?debug=1: o e2e confere o ponteiro 3D (raio e superfícies) que a ferramenta recebeu.
         if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')) Object.assign(window, { __hestiaPtr3d: ptr3d });
-        const pv = previaDoPlano3d(editor.project, paneState().levelId, ptr3d, configPlano3d(), useI18n.getState().lang);
+        const pv = temFantasma3d(editor.activeTool) ? null : previaDoPlano3d(editor.project, paneState().levelId, ptr3d, configPlano3d(), useI18n.getState().lang);
         planoSegs.current = pv?.segs ?? [];
         publicarCotas3d(pv, s);
         return ptr3d;
@@ -2857,7 +2857,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         useUi.setState((u) => ({ facePaint: { ...u.facePaint, hoverHit: null } }));
       }
     }
-    setSemAlvo(false);
+    setSemAlvo(false); if (temFantasma3d(editor.activeTool)) { editor.activeTool.esconderPrevia3d(); useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
   };
   /** Lê do ponteiro da ferramenta ativa se ela recusa o cursor (sem alvo): o cursor vira "não permitido" (cursor.ts). */
   const marcaSemAlvo = (): void => {
@@ -2934,7 +2934,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       <ViewportOverlays host={host} model={model.current} selection={selection} ui={ui} paneId={pane.paneId} />
       <NivelCotaEditor ref={cotaRef} />
       {(ui.view === '3d' || ui.view === 'section') && <ArmadurasHud />}
-      {ui.view === '3d' && <PlanoBarra niveis={editor.project.levels} />}
+      {ui.view === '3d' && !temFantasma3d(editor.activeTool) && <PlanoBarra niveis={editor.project.levels} />}
       {ui.view === '3d' && <ContaGotas3D scene={model.current.scene} />}
       {ui.view === '3d' && (
         <Cotas3DOverlay
