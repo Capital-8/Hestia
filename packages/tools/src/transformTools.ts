@@ -227,7 +227,7 @@ export class MoveTool extends SelectionTool {
       const compEdge = componentEdgeAt(this.env, p.raw);
       if (compEdge) {
         if (this.copy) {
-          this.env.say('Copiar aresta: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto (como no Revit).');
+          this.env.say('Copiar aresta: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto.');
           return;
         }
         this.compPick = compEdge;
@@ -247,7 +247,7 @@ export class MoveTool extends SelectionTool {
         return;
       }
       if (this.copy) {
-        this.env.say('Copiar aresta: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto (como no Revit).');
+        this.env.say('Copiar aresta: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto.');
         return;
       }
       this.edgePick = found;

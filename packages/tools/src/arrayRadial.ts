@@ -22,7 +22,7 @@ export function arraySet(p: Project, ids: Id[]): ArraySet {
 export function radialAngles(n: number, angleDeg: number, anchor: ArrayAnchor): number[] {
   const total = (angleDeg * Math.PI) / 180;
   // Último: o total vai do 1º ao último item. Num círculo fechado (360°) o último cairia sobre o primeiro,
-  // então o total se divide pelos N itens (como no Revit); num arco aberto, pelos N-1 intervalos.
+  // então o total se divide pelos N itens; num arco aberto, pelos N-1 intervalos.
   const fechado = Math.abs(Math.abs(angleDeg) - 360) < 1e-9;
   const passo = anchor === 'second' ? total : total / (fechado ? n : n - 1);
   return Array.from({ length: n }, (_, i) => i * passo);

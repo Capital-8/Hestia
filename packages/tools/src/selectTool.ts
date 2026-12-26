@@ -357,7 +357,7 @@ export class SelectTool extends ToolBase {
     if (st) return { id: st, kind: 'stair' };
     const rp = pickRampAt(vp, lv, at, mpp);
     if (rp) return { id: rp, kind: 'ramp' };
-    // Piso, laje e telhado só pela borda (como no Revit): o interior cobre a planta e não pode roubar o clique do resto.
+    // Piso, laje e telhado só pela borda: o interior cobre a planta e não pode roubar o clique do resto.
     const f = pickFloorAt(vp, lv, at, mpp, true);
     if (f) return { id: f, kind: 'floor' };
     const sl = pickSlabAt(vp, lv, at, mpp, !this.plantaEstrutura());

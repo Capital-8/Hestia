@@ -223,7 +223,7 @@ export function SheetStage({ sheetId, ativo = true }: { sheetId: string; ativo?:
     if (g.kind === 'move') {
       const first = g.start[g.ids[0]!]!;
       if (Math.abs(g.box.x - first.x) < 1e-6 && Math.abs(g.box.y - first.y) < 1e-6) {
-        // Clique sem arrasto numa seleção múltipla: passa a selecionar só a vista clicada (como no Revit).
+        // Clique sem arrasto numa seleção múltipla: passa a selecionar só a vista clicada.
         if (!e.shiftKey && sel.length > 1) setSel([g.clicked]);
         return;
       }

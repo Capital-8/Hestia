@@ -63,7 +63,7 @@ export const SHORTCUT_PROFILES: Record<ShortcutProfile, ShortcutMap> = { revit: 
 
 export const PERFIL_PADRAO: ShortcutProfile = 'revit';
 
-export const PERFIL_NOMES: Record<ShortcutProfile, string> = { revit: 'Revit (duas letras)', simples: 'Simples (uma tecla)' };
+export const PERFIL_NOMES: Record<ShortcutProfile, string> = { revit: 'Duas letras', simples: 'Simples (uma tecla)' };
 
 /** Nome do perfil de atalhos no idioma pedido. */
 export function perfilNome(profile: ShortcutProfile, lang: Lang = 'pt'): string {

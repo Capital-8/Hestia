@@ -50,7 +50,7 @@ function edgeProblems(r: Roof, name: string): ValidationIssue[] {
     }
   }
   if (r.shape !== 'edges') return out;
-  // Sem nenhuma aresta com inclinação o telhado é plano (como no Revit): aviso, não erro.
+  // Sem nenhuma aresta com inclinação o telhado é plano: aviso, não erro.
   if (!r.edgeSlopes.some((s) => s !== null && s !== undefined)) {
     out.push({ severity: 'warning', code: 'roof-all-flat', message: `Telhado ${name} é plano: nenhuma aresta define inclinação; a água fica na cota do beiral.`, elementId: r.id });
   }

@@ -14,7 +14,7 @@ const PT = {
   tl_grp_modify: 'Modificar',
   tl_grp_annotate: 'Anotar',
   tl_grp_measure: 'Medir',
-  tl_profile_revit: 'Revit (duas letras)',
+  tl_profile_revit: 'Duas letras',
   tl_profile_simple: 'Simples (uma tecla)',
 
   // ---- comandos de atalho sem ferramenta -----------------------------------------------------------------
@@ -388,7 +388,7 @@ const PT = {
   tl_msg_dim_same_point: 'Os dois pontos da cota são o mesmo: escolha outro ponto.',
   tl_msg_dim_offset_zero: 'O afastamento da cota não pode ser zero.',
   tl_msg_dim_created: '{n} cotas criadas na sequência.',
-  tl_msg_offset_edge_copy: 'Deslocar aresta com cópia: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto (como no Revit).',
+  tl_msg_offset_edge_copy: 'Deslocar aresta com cópia: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto.',
   tl_msg_paste_empty: 'Não há o que colar neste nível.',
   tl_msg_rehost_no_fit: 'A abertura não cabe nesta parede.',
   tl_msg_roof_dir_zero: 'Direção nula: afaste o segundo ponto do primeiro.',
@@ -1236,7 +1236,7 @@ const EN: Record<DictKey, string> = {
   tl_grp_modify: 'Modify',
   tl_grp_annotate: 'Annotate',
   tl_grp_measure: 'Measure',
-  tl_profile_revit: 'Revit (two letters)',
+  tl_profile_revit: 'Two letters',
   tl_profile_simple: 'Simple (one key)',
 
   tl_cmd_atalhos: 'Keyboard shortcuts',
@@ -1604,7 +1604,7 @@ const EN: Record<DictKey, string> = {
   tl_msg_dim_same_point: 'The two dimension points are the same: choose another point.',
   tl_msg_dim_offset_zero: 'The dimension offset cannot be zero.',
   tl_msg_dim_created: '{n} dimensions created in the string.',
-  tl_msg_offset_edge_copy: 'Offset edge with copy: not allowed. The copy would overlap the line or leave the sketch open (as in Revit).',
+  tl_msg_offset_edge_copy: 'Offset edge with copy: not allowed. The copy would overlap the line or leave the sketch open.',
   tl_msg_paste_empty: 'There is nothing to paste on this level.',
   tl_msg_rehost_no_fit: 'The opening does not fit in this wall.',
   tl_msg_roof_dir_zero: 'Null direction: move the second point away from the first.',
@@ -2523,7 +2523,7 @@ const ES: Record<DictKey, string> = {
   tl_grp_modify: 'Modificar',
   tl_grp_annotate: 'Anotar',
   tl_grp_measure: 'Medir',
-  tl_profile_revit: 'Revit (dos letras)',
+  tl_profile_revit: 'Dos letras',
   tl_profile_simple: 'Simple (una tecla)',
 
   tl_cmd_atalhos: 'Atajos de teclado',
@@ -2891,7 +2891,7 @@ const ES: Record<DictKey, string> = {
   tl_msg_dim_same_point: 'Los dos puntos de la cota son el mismo: elija otro punto.',
   tl_msg_dim_offset_zero: 'El desplazamiento de la cota no puede ser cero.',
   tl_msg_dim_created: '{n} cotas creadas en la secuencia.',
-  tl_msg_offset_edge_copy: 'Desplazar arista con copia: no permitido. La copia se superpondría a la línea o dejaría el boceto abierto (como en Revit).',
+  tl_msg_offset_edge_copy: 'Desplazar arista con copia: no permitido. La copia se superpondría a la línea o dejaría el boceto abierto.',
   tl_msg_paste_empty: 'No hay nada que pegar en este nivel.',
   tl_msg_rehost_no_fit: 'La abertura no cabe en este muro.',
   tl_msg_roof_dir_zero: 'Dirección nula: aleje el segundo punto del primero.',
@@ -3716,7 +3716,7 @@ const DE: Record<DictKey, string> = {
   tl_grp_modify: 'Ändern',
   tl_grp_annotate: 'Beschriften',
   tl_grp_measure: 'Messen',
-  tl_profile_revit: 'Revit (zwei Buchstaben)',
+  tl_profile_revit: 'Zwei Buchstaben',
   tl_profile_simple: 'Einfach (eine Taste)',
 
   tl_cmd_atalhos: 'Tastaturkürzel',
@@ -4084,7 +4084,7 @@ const DE: Record<DictKey, string> = {
   tl_msg_dim_same_point: 'Die beiden Maßpunkte sind identisch: Wählen Sie einen anderen Punkt.',
   tl_msg_dim_offset_zero: 'Der Maßversatz darf nicht null sein.',
   tl_msg_dim_created: '{n} Maße in der Kette erstellt.',
-  tl_msg_offset_edge_copy: 'Kante mit Kopie versetzen: nicht erlaubt. Die Kopie würde die Linie überdecken oder die Skizze offen lassen (wie in Revit).',
+  tl_msg_offset_edge_copy: 'Kante mit Kopie versetzen: nicht erlaubt. Die Kopie würde die Linie überdecken oder die Skizze offen lassen.',
   tl_msg_paste_empty: 'Es gibt nichts, was in dieser Ebene eingefügt werden kann.',
   tl_msg_rehost_no_fit: 'Die Öffnung passt nicht in diese Wand.',
   tl_msg_roof_dir_zero: 'Nullrichtung: Entfernen Sie den zweiten Punkt vom ersten.',
@@ -4923,7 +4923,7 @@ const FR: Record<DictKey, string> = {
   tl_grp_modify: 'Modifier',
   tl_grp_annotate: 'Annoter',
   tl_grp_measure: 'Mesurer',
-  tl_profile_revit: 'Revit (deux lettres)',
+  tl_profile_revit: 'Deux lettres',
   tl_profile_simple: 'Simple (une touche)',
 
   // ---- commandes de raccourci sans outil ------------------------------------------------------------------
@@ -5296,7 +5296,7 @@ const FR: Record<DictKey, string> = {
   tl_msg_dim_same_point: 'Les deux points de la cote sont identiques : choisissez un autre point.',
   tl_msg_dim_offset_zero: 'Le décalage de la cote ne peut pas être nul.',
   tl_msg_dim_created: '{n} cotas créées à la suite.',
-  tl_msg_offset_edge_copy: 'Décaler une arête avec copie : interdit. La copie recouvrirait la ligne ou laisserait l\'esquisse ouverte (comme dans Revit).',
+  tl_msg_offset_edge_copy: 'Décaler une arête avec copie : interdit. La copie recouvrirait la ligne ou laisserait l\'esquisse ouverte.',
   tl_msg_paste_empty: 'Il n\'y a rien à coller à ce niveau.',
   tl_msg_rehost_no_fit: 'L\'ouverture ne tient pas dans ce mur.',
   tl_msg_roof_dir_zero: 'Direction nulle : éloignez le second point du premier.',
@@ -6142,7 +6142,7 @@ const IT: Record<DictKey, string> = {
   tl_grp_modify: 'Modifica',
   tl_grp_annotate: 'Annota',
   tl_grp_measure: 'Misura',
-  tl_profile_revit: 'Revit (due lettere)',
+  tl_profile_revit: 'Due lettere',
   tl_profile_simple: 'Semplice (un tasto)',
 
   // ---- comandi di scelta rapida senza strumento ------------------------------------------------------------
@@ -6515,7 +6515,7 @@ const IT: Record<DictKey, string> = {
   tl_msg_dim_same_point: 'I due punti della quota coincidono: scegliere un altro punto.',
   tl_msg_dim_offset_zero: 'Lo scostamento della quota non può essere zero.',
   tl_msg_dim_created: '{n} quote create in sequenza.',
-  tl_msg_offset_edge_copy: 'Scostare uno spigolo con copia: non consentito. La copia sovrapporrebbe la linea o lascerebbe lo schizzo aperto (come in Revit).',
+  tl_msg_offset_edge_copy: 'Scostare uno spigolo con copia: non consentito. La copia sovrapporrebbe la linea o lascerebbe lo schizzo aperto.',
   tl_msg_paste_empty: 'Non c\'è nulla da incollare a questo livello.',
   tl_msg_rehost_no_fit: 'L\'apertura non entra in questo muro.',
   tl_msg_roof_dir_zero: 'Direzione nulla: allontanare il secondo punto dal primo.',
@@ -7361,7 +7361,7 @@ const PL: Record<DictKey, string> = {
   tl_grp_modify: 'Modyfikuj',
   tl_grp_annotate: 'Adnotacje',
   tl_grp_measure: 'Pomiar',
-  tl_profile_revit: 'Revit (dwie litery)',
+  tl_profile_revit: 'Dwie litery',
   tl_profile_simple: 'Prosty (jeden klawisz)',
 
   // ---- polecenia skrótów bez narzędzia --------------------------------------------------------------------
@@ -7734,7 +7734,7 @@ const PL: Record<DictKey, string> = {
   tl_msg_dim_same_point: 'Oba punkty wymiaru są takie same: wybierz inny punkt.',
   tl_msg_dim_offset_zero: 'Przesunięcie wymiaru nie może być zerowe.',
   tl_msg_dim_created: 'Utworzono wymiary w łańcuchu: {n}.',
-  tl_msg_offset_edge_copy: 'Przesunięcie krawędzi z kopią: niedozwolone. Kopia nachodziłaby na linię albo pozostawiłaby szkic otwarty (jak w Revit).',
+  tl_msg_offset_edge_copy: 'Przesunięcie krawędzi z kopią: niedozwolone. Kopia nachodziłaby na linię albo pozostawiłaby szkic otwarty.',
   tl_msg_paste_empty: 'Nie ma czego wkleić na tym poziomie.',
   tl_msg_rehost_no_fit: 'Otwór nie mieści się w tej ścianie.',
   tl_msg_roof_dir_zero: 'Kierunek zerowy: odsuń drugi punkt od pierwszego.',

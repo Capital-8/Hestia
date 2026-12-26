@@ -47,7 +47,7 @@ const TARGET_VERB: Partial<Record<PerimeterModifyKind, DictKey>> = {
  * desliga o comando; Enter confirma a seleção e a quantidade da matriz; Tab alterna a variante do comando.
  *
  * Sem seleção prévia, os comandos sobre a seleção começam na etapa de escolher o alvo: o clique numa linha a escolhe e
- * já avança para a operação (como no Revit). Tab alterna entre só a linha e todo o laço conectado pelas pontas.
+ * já avança para a operação. Tab alterna entre só a linha e todo o laço conectado pelas pontas.
  */
 export class ModifyFlow {
   private cmd: PerimeterModifyKind | null = null;

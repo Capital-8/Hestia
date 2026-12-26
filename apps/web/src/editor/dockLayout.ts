@@ -3,7 +3,7 @@ import { safeGet, safeSet } from './storage.ts';
 /**
  * Disposição dos painéis acoplados (preferência da tela, não do projeto). Propriedades e Navegador de projeto podem ir
  * para o dock esquerdo ou o direito, e os dois podem ficar no mesmo dock. Por padrão, os dois ficam à esquerda com as
- * Propriedades em cima (como no Revit). Larguras, divisórias e a ordem são guardadas no navegador.
+ * Propriedades em cima. Larguras, divisórias e a ordem são guardadas no navegador.
  */
 export type DockSide = 'left' | 'right';
 export type DockPanel = 'props' | 'browser';

@@ -30,7 +30,7 @@ import { t as translate, type Lang } from '../i18n.ts';
 import { translateWallsJoined } from '../wallFollow.ts';
 
 /**
- * COTA DIRIGIDA: editar o valor de uma cota permanente move os elementos a que ela está associada (como no Revit).
+ * COTA DIRIGIDA: editar o valor de uma cota permanente move os elementos a que ela está associada.
  * `drivenEditCommands(project, dim, novoValor)` é PURA (não toca o store): devolve um único `batch` (um passo de
  * desfazer) ou `{ ok:false, reason }` sem alterar nada. O resultado é simulado numa cópia e a cota relida: se não
  * der exatamente `novoValor`, a edição é recusada.

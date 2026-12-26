@@ -70,7 +70,7 @@ describe('arrastar cota pelo corpo (planta)', () => {
     expect(cmds).toHaveLength(0);
   });
 
-  it('(c) cota NÃO selecionada: pegar pela linha e arrastar seleciona e muda só o offset (como no Revit)', () => {
+  it('(c) cota NÃO selecionada: pegar pela linha e arrastar seleciona e muda só o offset', () => {
     const { ctx, t, cmds, dim } = cena({}, false);
     const antes = { a: dim().a, b: dim().b };
     arrasta(t, [0.5, 0.5], [0.5, 1.2]);

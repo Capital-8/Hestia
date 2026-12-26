@@ -89,7 +89,7 @@ export const PT_PACKAGES_MODEL = {
   // ---- predefinições de norma da escada -------------------------------------------------------------------
   md_stt_preset_faixa_63_65: '(2R + T de 63 a 65 cm)',
   md_stt_preset_faixa_63_64: '(2R + T de 63 a 64 cm)',
-  md_stt_preset_faixa_60_65: '(2R + T de 60 a 65 cm, aproximação do Revit)',
+  md_stt_preset_faixa_60_65: '(2R + T de 60 a 65 cm, aproximação)',
 
   // ---- famílias de abertura -------------------------------------------------------------------------------
   md_of_door_swing: 'Porta de giro',
@@ -382,7 +382,7 @@ export const EN_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
 
   md_stt_preset_faixa_63_65: '(2R + T from 63 to 65 cm)',
   md_stt_preset_faixa_63_64: '(2R + T from 63 to 64 cm)',
-  md_stt_preset_faixa_60_65: '(2R + T from 60 to 65 cm, Revit approximation)',
+  md_stt_preset_faixa_60_65: '(2R + T from 60 to 65 cm, approximation)',
 
   md_of_door_swing: 'Hinged Door',
   md_of_door_double: 'Double Door',
@@ -659,7 +659,7 @@ export const ES_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
 
   md_stt_preset_faixa_63_65: '(2H + P de 63 a 65 cm)',
   md_stt_preset_faixa_63_64: '(2H + P de 63 a 64 cm)',
-  md_stt_preset_faixa_60_65: '(2H + P de 60 a 65 cm, aproximación de Revit)',
+  md_stt_preset_faixa_60_65: '(2H + P de 60 a 65 cm, aproximación)',
 
   md_of_door_swing: 'Puerta de giro',
   md_of_door_double: 'Puerta doble',
@@ -936,7 +936,7 @@ export const DE_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
 
   md_stt_preset_faixa_63_65: '(2S + A von 63 bis 65 cm)',
   md_stt_preset_faixa_63_64: '(2S + A von 63 bis 64 cm)',
-  md_stt_preset_faixa_60_65: '(2S + A von 60 bis 65 cm, Revit-Näherung)',
+  md_stt_preset_faixa_60_65: '(2S + A von 60 bis 65 cm, Näherung)',
 
   md_of_door_swing: 'Drehtür',
   md_of_door_double: 'Doppeltür',
@@ -1213,7 +1213,7 @@ export const FR_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
 
   md_stt_preset_faixa_63_65: '(2H + M de 63 à 65 cm)',
   md_stt_preset_faixa_63_64: '(2H + M de 63 à 64 cm)',
-  md_stt_preset_faixa_60_65: '(2H + M de 60 à 65 cm, approximation Revit)',
+  md_stt_preset_faixa_60_65: '(2H + M de 60 à 65 cm, approximation)',
 
   md_of_door_swing: 'Porte battante',
   md_of_door_double: 'Porte double',
@@ -1767,7 +1767,7 @@ export const PL_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
 
   md_stt_preset_faixa_63_65: '(2P + S od 63 do 65 cm)',
   md_stt_preset_faixa_63_64: '(2P + S od 63 do 64 cm)',
-  md_stt_preset_faixa_60_65: '(2P + S od 60 do 65 cm, przybliżenie Revit)',
+  md_stt_preset_faixa_60_65: '(2P + S od 60 do 65 cm, przybliżenie)',
 
   md_of_door_swing: 'Drzwi skrzydłowe',
   md_of_door_double: 'Drzwi dwuskrzydłowe',

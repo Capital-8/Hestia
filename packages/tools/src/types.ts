@@ -347,7 +347,7 @@ export interface ToolOptions {
   dimensionString?: 'single' | 'continuous' | 'baseline';
   /** Família de cotas da cota nova (ausente/null = família padrão do projeto). */
   dimensionFamilyId?: Id | null;
-  /** Último afastamento digitado/arrastado: a cota nova nasce nele (como no Revit). */
+  /** Último afastamento digitado/arrastado: a cota nova nasce nele. */
   dimensionOffset?: number;
   dimensionUnit?: 'm' | 'cm' | 'mm';
   dimensionPrecision?: 0 | 1 | 2 | 3;

@@ -4,7 +4,7 @@ import type { JoinStatus } from './joins.ts';
 
 /**
  * Cruzamento (X) de paredes com inclinação (X1). Duas paredes que se atravessam no meio dos eixos, sem ponta no encontro, não
- * formam junção: os corpos se interpenetram (como no Revit). O pintor vertical, porém, faz uma das paredes ceder a área do
+ * formam junção: os corpos se interpenetram. O pintor vertical, porém, faz uma das paredes ceder a área do
  * cruzamento à outra NA PLANTA DA BASE; com inclinação o corpo cedido se desloca d(z) = z·tanθ de um jeito e o corpo que o
  * cobria de outro, e a parede fica ABERTA (um furo do tamanho da área do cruzamento fora do lugar). Os pares devolvidos aqui
  * não se cortam no pintor: cada parede segue inteira.

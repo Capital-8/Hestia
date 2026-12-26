@@ -113,7 +113,7 @@ export function Ribbon(): ReactElement {
   const trocaPendente = !!key && key !== chaveTratada.current && ribbon !== 'ctx';
   const activeId: RibbonTabId = ribbon === 'ctx' && !key ? ribbonBack : trocaPendente ? 'ctx' : ribbon;
   const active: RibbonTab | undefined = activeId === 'ctx' ? (renderTab?.tab ?? pasteTab?.tab ?? ctxTab?.tab) : fixedTab(activeId, pluginPanels);
-  // Escolher uma aba com a faixa recolhida abre o corpo (como no Revit): o toque na aba também revela os painéis.
+  // Escolher uma aba com a faixa recolhida abre o corpo: o toque na aba também revela os painéis.
   const select = (id: RibbonTabId): void => {
     useUi.setState({ ribbon: id });
     if (ribbonMin) setRibbonMin(false);

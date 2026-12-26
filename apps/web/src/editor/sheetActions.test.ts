@@ -132,7 +132,7 @@ describe('editor de layout: moldura e escala', () => {
     expect(sheetOf(s.project, id)!.viewports[0]!.scale).toBe(100);
   });
 
-  it('sem moldura automática a caixa fica e o desenho é recortado (como no Revit)', () => {
+  it('sem moldura automática a caixa fica e o desenho é recortado', () => {
     const s = new ProjectStore(casa());
     const id = addSheetAction(s);
     s.exec({ type: 'addViewport', sheetId: id, viewport: { id: 'v1', view: { kind: 'plan', levelId: LV0 }, at: { x: 40, y: 60 }, size: { w: 100, h: 80 }, scale: 100 } });

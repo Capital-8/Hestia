@@ -16,7 +16,7 @@
 .ribbon { display: flex; height: 84px; background: var(--ribbon); border-bottom: 1px solid var(--line-strong); overflow: hidden; position: relative; }
 .ribbon.ctx { background: var(--revit-green-soft); }
 .ribbon.ribbon-soon { align-items: center; justify-content: center; }
-.ribbon-soon p { margin: 0; font-size: 12px; color: var(--fg-faint); }
+.ribbon-soon p { margin: 0; font-size: 12px; color: var(--fg-soft); }
 .rtab-soon { display: inline-block; margin-left: 4px; vertical-align: -2px; color: var(--warn); }
 .rtab-soon svg { display: block; }
 .fit-measure { position: absolute; left: 0; top: 0; display: flex; width: max-content; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; white-space: nowrap; }
