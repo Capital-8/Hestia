@@ -44,30 +44,39 @@ type Paint = Partial<Pick<StampGridCell, 'bold' | 'color' | 'fill'>>;
 interface Look {
   gridMm: number;
   frameMm: number;
+  /** Papel dado à primeira linha quando o selo não tem campo principal; ausente = o estilo não pinta célula principal. */
+  lead?: Role;
   cell: (role: Role) => Paint;
 }
 
 const LOOKS: Record<StampStyleId, Look> = {
   technical: { gridMm: 0.25, frameMm: 0.7, cell: (r) => (r === 'other' ? {} : { bold: true }) },
   highlight: {
+    lead: 'title',
     gridMm: 0.25,
     frameMm: 0.7,
     cell: (r) => (r === 'number' || r === 'title' ? { bold: true, color: '#0b2545', fill: '#d6e0ec' } : r === 'work' ? { bold: true, color: '#0b2545' } : {}),
   },
   light: { gridMm: 0.13, frameMm: 0.35, cell: (r) => (r === 'number' ? { bold: true, color: '#2b3036' } : { color: '#2b3036' }) },
-  dark: { gridMm: 0.25, frameMm: 0.7, cell: (r) => (r === 'work' || r === 'number' ? { bold: true, color: '#ffffff', fill: '#1f2933' } : r === 'title' ? { bold: true } : {}) },
+  dark: { lead: 'work', gridMm: 0.25, frameMm: 0.7, cell: (r) => (r === 'work' || r === 'number' ? { bold: true, color: '#ffffff', fill: '#1f2933' } : r === 'title' ? { bold: true } : {}) },
 };
 
-function paintGrid(g: StampGridEl, look: Look): StampGridEl {
+/** Célula que não diz nada além da posição: não precisa ficar na lista. */
+const isBare = (c: StampGridCell): boolean => Object.keys(c).every((k) => k === 'r' || k === 'c');
+
+/**
+ * `firstRow`: selo sem campo de obra, título ou número. Destaque e Escuro pintam então a primeira linha do quadro, como
+ * a célula principal de cada um, para o clique ter sempre efeito visível.
+ */
+function paintGrid(g: StampGridEl, look: Look, firstRow: boolean): StampGridEl {
   const cells = gridCells(g).flatMap((cell): StampGridCell[] => {
     const next: StampGridCell = { ...cell };
     delete next.bold;
     delete next.color;
     delete next.fill;
-    // Célula sem nada continua fora da lista.
-    const stored = g.cells.includes(cell);
-    if (!stored && next.field === undefined && !next.text && next.special === undefined) return [];
-    return [{ ...next, ...look.cell(roleOf(next)) }];
+    const role = firstRow && next.r === 0 && look.lead !== undefined ? look.lead : roleOf(next);
+    const painted = { ...next, ...look.cell(role) };
+    return isBare(painted) ? [] : [painted];
   });
   return { ...g, cells, widthMm: g.widthMm === 0 ? 0 : look.gridMm };
 }
@@ -75,8 +84,10 @@ function paintGrid(g: StampGridEl, look: Look): StampGridEl {
 export function aplicarEstiloDoSelo(template: StampTemplate, estilo: StampStyleId): StampTemplate {
   const look = LOOKS[estilo];
   if (!look) return template;
+  const first = template.elements.find((e) => e.kind === 'grid');
+  const noRole = !template.elements.some((e) => e.kind === 'grid' && e.cells.some((c) => roleOf(c) !== 'other'));
   const elements = template.elements.map((e): StampElement => {
-    if (e.kind === 'grid') return paintGrid(e, look);
+    if (e.kind === 'grid') return paintGrid(e, look, noRole && e === first);
     if ((e.kind === 'line' || e.kind === 'rect') && e.widthMm > 0) return { ...e, widthMm: look.gridMm };
     return e;
   });

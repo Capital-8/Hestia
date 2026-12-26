@@ -87,6 +87,21 @@ describe('estilos', () => {
       }
     }
   });
+  const blank: StampTemplate = { id: 'u', name: 'Do zero', w: 120, h: 30, elements: [newGrid('g', { x: 0, y: 0, w: 120, h: 30 }, 3, 2)] };
+  it('os quatro diferem entre si em cada selo pronto e num quadro do zero', () => {
+    for (const t of [...BUILTIN_STAMPS.map(seloComoQuadro), blank]) {
+      const looks = STAMP_STYLES.map((style) => JSON.stringify(aplicarEstiloDoSelo(t, style.id)));
+      expect(new Set(looks).size, t.id).toBe(STAMP_STYLES.length);
+    }
+  });
+  it('sem campo de obra, título ou número, Destaque e Escuro pintam a primeira linha', () => {
+    for (const id of ['highlight', 'dark'] as const) {
+      const out = aplicarEstiloDoSelo(blank, id);
+      expect(stampTemplateIssue(out)).toBeNull();
+      expect(gridOf(out).cells.map((c) => [c.r, c.c, c.fill !== undefined])).toEqual([[0, 0, true], [0, 1, true]]);
+      expect(gridOf(aplicarEstiloDoSelo(out, 'technical')).cells).toEqual([]);
+    }
+  });
 });
 
 describe('blocos prontos', () => {
