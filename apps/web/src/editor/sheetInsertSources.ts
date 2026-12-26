@@ -154,6 +154,9 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   addTabela('stairs', 'cvn_br_sched_stairs', kinds.has('stair'));
   addTabela('ramps', 'cvn_br_sched_ramps', kinds.has('ramp'));
   addTabela('railings', 'cvs_ins_table_railings', kinds.has('railing'));
+  addTabela('columns', 'cvs_ins_table_columns', kinds.has('column'));
+  addTabela('beams', 'cvs_ins_table_beams', kinds.has('beam'));
+  addTabela('footings', 'cvs_ins_table_footings', kinds.has('footing'));
   addTabela('ferros', 'cvs_ins_table_rebar', temTabelaFerros(p));
   const temArmadura = Object.values(p.elements).some((e) => temArmaduraDefinida(p, e));
   addTabela('resumoAco', 'cvs_ins_table_steel_summary', temArmadura);
