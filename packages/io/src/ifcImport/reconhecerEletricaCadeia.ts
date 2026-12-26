@@ -6,7 +6,8 @@ import { placementDoProduto } from './reconhecerEletricaGeometriaLimites.ts';
 /*
  * Conduto com joelhos ou curva: o produto do arquivo é uma cadeia de cilindros (extrusões de perfil circular), com uma
  * esfera em cada joelho. A cadeia vira trechos retos consecutivos; eixo, raio e vértices saem do arquivo. Nada é adivinhado:
- * cadeia ramificada, com vão, com raios diferentes ou com quina viva sem esfera continua genérica.
+ * cadeia ramificada, com vão, com raios diferentes ou com quina viva sem esfera continua genérica. Única exceção ao vão: o
+ * que fica DENTRO do corpo de um quadro (o toco além da face por onde o conduto entra) sai, e o trecho termina na face.
  */
 
 /** Pontas e centros de esfera a até esta distância são o mesmo vértice (m). */
@@ -17,6 +18,8 @@ const TOL_DIAMETRO = 0.0001;
 export const DESVIO_MAXIMO_CURVA_M = 0.005;
 /** Deflexão máxima (graus) entre duas fatias sem esfera para serem a mesma curva; acima disso é quina viva. */
 const DEFLEXAO_MAXIMA_CURVA = 30;
+/** Fração máxima de comprimento que a simplificação pode tirar do produto. */
+const PERDA_MAXIMA_COMPRIMENTO = 0.01;
 /** Teto de cilindros por produto (a busca de vértices é quadrática). */
 const MAXIMO_CILINDROS = 200;
 
@@ -71,11 +74,46 @@ function lerItens(f: IfcFile, e: StepEntity): { cilindros: ExtrusaoReta[]; esfer
   return cilindros.length >= 2 ? { cilindros, esferas } : null;
 }
 
+/** Caixa (m, no mundo) do corpo de um quadro no arquivo. */
+export interface CorpoDeQuadro {
+  min: Pt3;
+  max: Pt3;
+}
+
+const noCorpo = (p: Pt3, q: CorpoDeQuadro): boolean =>
+  (['x', 'y', 'z'] as const).every((k) => p[k] >= q.min[k] - TOL_VERTICE && p[k] <= q.max[k] + TOL_VERTICE);
+
+/**
+ * Cadeia partida em dois pedaços, um inteiro dentro de um quadro e o outro começando na face ou dentro dele: devolve os
+ * cilindros de fora. Nos demais casos devolve todos (e o vão continua recusando o produto).
+ */
+function semTocoNoQuadro(cilindros: ExtrusaoReta[], quadros: readonly CorpoDeQuadro[]): ExtrusaoReta[] {
+  const toca = (a: ExtrusaoReta, b: ExtrusaoReta): boolean =>
+    [a.a, a.b].some((p) => distancia(p, b.a) <= TOL_VERTICE || distancia(p, b.b) <= TOL_VERTICE);
+  const pedacos: ExtrusaoReta[][] = [];
+  for (const c of cilindros) {
+    const ligados = pedacos.filter((p) => p.some((x) => toca(x, c)));
+    for (const l of ligados) pedacos.splice(pedacos.indexOf(l), 1);
+    pedacos.push([...ligados.flat(), c]);
+  }
+  if (pedacos.length !== 2) return cilindros;
+  for (const q of quadros) {
+    const dentro = pedacos.findIndex((p) => p.every((c) => noCorpo(c.a, q) && noCorpo(c.b, q)));
+    if (dentro < 0) continue;
+    const fora = pedacos[1 - dentro]!;
+    if (fora.some((c) => noCorpo(c.a, q) || noCorpo(c.b, q))) return fora;
+  }
+  return cilindros;
+}
+
 /** Cadeia de trechos retos do produto, ou `null` quando a geometria não a sustenta. */
-export function cadeiaDoConduto(f: IfcFile, e: StepEntity): CadeiaDeConduto | null {
+export function cadeiaDoConduto(f: IfcFile, e: StepEntity, quadros: readonly CorpoDeQuadro[] = []): CadeiaDeConduto | null {
   const itens = lerItens(f, e);
   if (!itens) return null;
-  const { cilindros, esferas } = itens;
+  const cilindros = semTocoNoQuadro(itens.cilindros, quadros);
+  // A esfera do toco que saiu sai junto.
+  const esferas = cilindros === itens.cilindros ? itens.esferas
+    : itens.esferas.filter((s) => cilindros.some((c) => distancia(s, c.a) <= TOL_VERTICE || distancia(s, c.b) <= TOL_VERTICE));
   const diametro = cilindros[0]!.diametro;
   if (cilindros.some((c) => Math.abs(c.diametro - diametro) > TOL_DIAMETRO)) return null;
 
@@ -87,9 +125,11 @@ export function cadeiaDoConduto(f: IfcFile, e: StepEntity): CadeiaDeConduto | nu
     vizinhos.push([]);
     return nos.push(p) - 1;
   };
+  let arestas = 0;
   for (const c of cilindros) {
     const a = no(c.a), b = no(c.b);
-    if (a === b) return null;
+    if (a === b) continue; // fatia menor que a tolerância: não muda o percurso
+    arestas++;
     vizinhos[a]!.push(b);
     vizinhos[b]!.push(a);
   }
@@ -106,7 +146,7 @@ export function cadeiaDoConduto(f: IfcFile, e: StepEntity): CadeiaDeConduto | nu
     anterior = atual;
     ordem.push(proximo);
   }
-  if (ordem.length !== nos.length || ordem.length !== cilindros.length + 1) return null; // vão ou laço
+  if (ordem.length !== nos.length || ordem.length !== arestas + 1) return null; // vão ou laço
 
   const v = ordem.map((i) => nos[i]!);
   if (esferas.some((c) => !v.some((p) => distancia(p, c) <= TOL_VERTICE))) return null;
@@ -129,5 +169,7 @@ export function cadeiaDoConduto(f: IfcFile, e: StepEntity): CadeiaDeConduto | nu
     trechos.push({ a, b, diametro, comprimento: distancia(a, b) });
   }
   const comprimentoOriginal = cilindros.reduce((s, c) => s + distancia(c.a, c.b), 0);
+  // Curva muito curta e fechada: cabe no desvio, mas o comprimento mudaria; continua genérica.
+  if (comprimentoOriginal - trechos.reduce((s, t) => s + t.comprimento, 0) > comprimentoOriginal * PERDA_MAXIMA_COMPRIMENTO) return null;
   return { trechos, comprimentoOriginal, desvio };
 }

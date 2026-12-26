@@ -30,7 +30,7 @@ function produto(id: number, cilindros: Cilindro[], esferas: P[], nome = 'Eletro
   const forma = nova(`IFCSHAPEREPRESENTATION(#2,'Body','SweptSolid',(${itens.join(',')}))`);
   const def = nova(`IFCPRODUCTDEFINITIONSHAPE($,$,(${forma}))`);
   const el = 1000 + id * 20 + 10;
-  linhas.push(`#${el}=IFCCABLECARRIERSEGMENT('${String(el).padStart(22, '0')}',$,'${nome}',$,$,#7,${def},$);`);
+  linhas.push(`#${el}=IFCCABLECARRIERSEGMENT('${String(el).padStart(22, '0')}',$,'${nome}',$,$,#7,${def},'T${id}');`);
   return linhas;
 }
 
@@ -94,6 +94,12 @@ describe('conduto com joelhos vira trechos retos ligados', () => {
     }
   });
 
+  it('curva curta e fechada, dentro do desvio mas com o comprimento mudando mais de 1%: continua genérico', () => {
+    const arco = Array.from({ length: 9 }, (_, i): P => [2 + 0.006 * Math.sin((i * Math.PI) / 8), 2 + 0.006 * (1 - Math.cos((i * Math.PI) / 8)), 2.8]);
+    const { project } = importar(produto(1, arco.slice(1).map((b, i) => ({ a: arco[i]!, b })), []));
+    expect(condutos(project)).toHaveLength(0);
+  });
+
   const recusas: Array<[string, Cilindro[], P[]]> = [
     ['ramificação', [...L, { a: [2, 2, 2.8], b: [2, 3, 2.8] }], [[2, 2, 2.8]]],
     ['vão no vértice', [L[0]!, { a: [2.05, 2, 2.8], b: [3.2, 2, 2.8] }], [[2, 2, 2.8]]],
@@ -108,6 +114,37 @@ describe('conduto com joelhos vira trechos retos ligados', () => {
       expect(Object.values(project.elements).filter(isGeneric)).toHaveLength(1);
     });
   }
+
+  it('marca e identificador do arquivo ficam nos dois trechos', () => {
+    const { project } = importar(produto(1, L, [[2, 2, 2.8]], 'Eletroduto El7'));
+    const guid = String(1030).padStart(22, '0');
+    const trechos = condutos(project);
+    expect(trechos.map((t) => t.id)).toEqual([`el_${guid}`, `el_${guid}_1`]);
+    expect(trechos.map((t) => t.mark)).toEqual(['T1', 'T1']);
+  });
+
+  /* Conduto que entra pela face do quadro (x = 1,6): toco dentro dele, vão até a face, e o resto do percurso. */
+  const QUADRO = { id: 901, type: 'IFCELECTRICDISTRIBUTIONBOARD', name: 'Quadro de distribuição QD1', x: 1.2, y: 1.95, z: 0.8, dx: 0.4, dy: 0.1, dz: 0.5 };
+  const ENTRADA: Cilindro[] = [{ a: [1.5, 2, 0.95], b: [1.5, 2, 1] }, { a: [1.6, 2, 1], b: [2, 2, 1] }, { a: [2, 2, 1], b: [2, 2, 2.8] }];
+  const comQuadro = (cilindros: Cilindro[]) => importIfc(ifcBoxes([PISO, QUADRO], produto(1, cilindros, [[1.5, 2, 1], [2, 2, 1]]))).project;
+
+  it('vão dentro do quadro: o toco sai, o trecho termina na face e liga ao quadro', () => {
+    const project = comQuadro(ENTRADA);
+    const trechos = condutos(project);
+    expect(trechos.map((t) => t.values?.L).sort()).toEqual([1800, 400].sort());
+    const quadro = Object.values(project.elements).find((e) => isComponent(e) && e.familyId.startsWith('fam_quadro'))!;
+    expect(trechos.some((t) => Object.values(t.ligacoes ?? {}).some((l) => l.componenteId === quadro.id))).toBe(true);
+  });
+
+  it('fatia menor que a tolerância na boca do quadro não recusa o produto', () => {
+    const fatiada: Cilindro[] = [ENTRADA[0]!, { a: [1.6, 2, 1], b: [1.6008, 2, 1] }, { a: [1.6008, 2, 1], b: [2, 2, 1] }, ENTRADA[2]!];
+    expect(condutos(comQuadro(fatiada))).toHaveLength(2);
+  });
+
+  it('o mesmo vão sem chegar ao quadro continua genérico', () => {
+    const afastado = ENTRADA.map((c, i): Cilindro => (i === 1 ? { a: [1.7, 2, 1], b: c.b } : c));
+    expect(condutos(comQuadro(afastado))).toHaveLength(0);
+  });
 
   it('o circuito do arquivo leva o produto uma vez só', () => {
     const { project } = importar([...produto(1, L, [[2, 2, 2.8]]), ...propriedades(1, 500, [['Circuito_1', '1 - ILUMINAÇÃO']])]);

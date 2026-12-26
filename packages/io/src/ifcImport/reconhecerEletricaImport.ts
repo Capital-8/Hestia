@@ -175,6 +175,11 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
     return ids;
   };
 
+  const quadros = entidades
+    .filter((e) => e.type === 'IFCELECTRICDISTRIBUTIONBOARD' || e.type === 'IFCELECTRICDISTRIBUTIONPOINT')
+    .map((e) => limitesDaRepresentacao(f, e))
+    .filter((l) => l !== null);
+
   for (const e of entidades) {
     if (!classeReconhecida(ctx, e)) continue;
     const produto = lerProduto(ctx, e);
@@ -192,7 +197,7 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
       const analise = analisarSegmentoRetaDoProduto(f, e);
       if (analise.temExtrusoes) {
         seg = analise.segmento;
-        if (!seg && classe === 'IFCCABLECARRIERSEGMENT') cadeia = cadeiaDoConduto(f, e);
+        if (!seg && classe === 'IFCCABLECARRIERSEGMENT') cadeia = cadeiaDoConduto(f, e, quadros);
       } else {
         body = bodyFor(ctx, e);
         seg = segmentoRetaDaMalha(body);

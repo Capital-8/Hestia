@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, makeView3DPoint } from '@hestia/model';
-import { faixaVisivel, gruposDeVistas, linhasDeVistas } from './sheetInsertSources.ts';
+import { ProjectStore, createEmptyProject, familiaDaBiblioteca, makeView3DPoint, type Component } from '@hestia/model';
+import { chaveDaFonteDeVista, faixaVisivel, gruposDeVistas, linhasDeVistas } from './sheetInsertSources.ts';
 
 /** Projeto vazio (térreo e pavimento 2) com um corte, uma elevação e um ponto de vista salvo. */
 function projetoComVistas(): ProjectStore {
@@ -61,5 +61,39 @@ describe('vistas da janela Inserir vistas: faixa visível da rolagem', () => {
   it('rolagem além do fim fica presa na última linha; lista vazia não mostra nada', () => {
     expect(faixaVisivel(100, 28, 99999, 300)).toEqual({ primeira: 99, ultima: 99 });
     expect(faixaVisivel(0, 28, 0, 300)).toEqual({ primeira: 0, ultima: -1 });
+  });
+});
+
+describe('legenda de fiação na janela Inserir vistas', () => {
+  const comp = (id: string, familyId: string, extra: Partial<Component> = {}): Component => ({
+    id, kind: 'component', familyId, typeId: null, levelId: 'lv_0', order: 0, x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: id, ...extra,
+  });
+  const projeto = (ligado: boolean) => {
+    const p = createEmptyProject();
+    const ids = ['fam_quadro_distribuicao_eletrico', 'fam_eletroduto_rigido', 'fam_tomada_2p_t'];
+    const tomada = familiaDaBiblioteca(ids[2]!)!;
+    const porta = tomada.ligacoes!.find((l) => l.dominio === 'eletroduto')!.id;
+    const lig = (componenteId: string, ligacaoId: string) => ({ componenteId, ligacaoId });
+    p.componentFamilies = Object.fromEntries(ids.map((id) => [id, familiaDaBiblioteca(id)!]));
+    p.elements = {
+      qd: comp('qd', ids[0]!, ligado ? { ligacoes: { a: lig('t1', 'a') } } : {}),
+      t1: comp('t1', ids[1]!, { typeId: 'dn20', x: 0.4, inclinacao: [Math.PI / 2, 0], values: { L: 3000 }, ligacoes: { b: lig('tm', porta), ...(ligado ? { a: lig('qd', 'a') } : {}) } }),
+      tm: comp('tm', ids[2]!, { x: 3.4, ligacoes: { [porta]: lig('t1', 'b') } }),
+    };
+    p.circuitosEletricos = { C1: { id: 'C1', nome: 'C1', tipo: 'tomadas_uso_geral', quadroId: 'qd', tensao: 127, cor: '#d9480f', pontos: [{ componenteId: 'tm', potenciaVA: 100 }] } };
+    p.planViews = [{ id: 'pv', levelId: 'lv_0', discipline: 'eletrico', name: 'Elétrica' }];
+    return p;
+  };
+  const chaves = (p: ReturnType<typeof projeto>) => gruposDeVistas(p, 'pt').flatMap((g) => g.fontes).filter((f) => f.key.startsWith('table:fiacao'));
+
+  it('aparece quando a planta elétrica tem fios, com a mesma chave do arraste', () => {
+    const [f, ...resto] = chaves(projeto(true));
+    expect(resto).toHaveLength(0);
+    expect(f!.label).toBe('Legenda de fiação · Térreo');
+    expect(chaveDaFonteDeVista(f!.view)).toBe(f!.key);
+  });
+
+  it('sem caminho até o quadro não há o que listar', () => {
+    expect(chaves(projeto(false))).toHaveLength(0);
   });
 });

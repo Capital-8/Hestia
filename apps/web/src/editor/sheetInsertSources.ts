@@ -1,6 +1,6 @@
 import { DETALHES_PREVENTIVO, LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, idsPisoAntiderrapante, isComponent, legendaDaVista, linhasQuantitativoPreventivo, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temArmaduraDefinida, temDisciplinaPreventivo, temTabelaFerros, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, kindDoDetalheArmadura, type ArmaduraDetailKind, type ElementoEstrutural, type Project, type SheetViewSource } from '@hestia/model';
 import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
-import { legendaSoDePlacas, nomeDoDetalhePreventivo } from '@hestia/render';
+import { legendaSoDePlacas, mepSheetSizeMm, nomeDoDetalhePreventivo, t as tRender } from '@hestia/render';
 import { t, type Lang } from './i18n.ts';
 import { planKey, viewKey } from './viewIdentity.ts';
 
@@ -39,7 +39,7 @@ export function chaveDaFonteDeVista(v: SheetViewSource): string | null {
   if (v.kind === '3d') return v.pointId ? `3d:${v.pointId}` : '3d';
   if (v.kind === 'mepLegend') return `legend:${v.levelId ?? ''}:${v.planId ?? ''}`;
   if (v.kind === 'loadSchedule') return `load:${v.quadroId ?? 'sem'}`;
-  if (v.kind === 'mepTable') return `table:${v.table}`;
+  if (v.kind === 'mepTable') return v.table === 'fiacao' ? `table:fiacao:${v.levelId ?? ''}` : `table:${v.table}`;
   if (v.kind === 'preventivoTable') return `preventivo:${v.equipamento}`;
   if (v.kind === 'preventivoNotes') return 'preventivo:notes';
   if (v.kind === 'areaTable') return v.scope === 'levels' ? 'sched:areas-levels' : 'sched:areas';
@@ -107,6 +107,11 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   if (temMep) {
     tabelas.push({ key: 'table:eletrico', label: t(lang, 'cvs_ins_table_electrical'), view: { kind: 'mepTable', table: 'eletrico' } });
     tabelas.push({ key: 'table:hidraulico', label: t(lang, 'cvs_ins_table_hydraulic'), view: { kind: 'mepTable', table: 'hidraulico' } });
+  }
+  // A legenda dos números de fiação de cada planta elétrica (a mesma que o conjunto automático coloca).
+  for (const pv of p.levels.flatMap((l) => planViewsOfLevel(p, l.id)).filter((v) => v.discipline === 'eletrico')) {
+    const view: SheetViewSource = { kind: 'mepTable', table: 'fiacao', levelId: pv.levelId, planId: pv.id };
+    if (mepSheetSizeMm(p, view, lang)) tabelas.push({ key: `table:fiacao:${pv.levelId}`, label: `${tRender(lang, 'rn_sheet_wiring_table')}${sufixoDoNivel(p, pv.levelId)}`, view });
   }
   if (combinacoesPlaca(p).length > 0) {
     tabelas.push({ key: 'table:placas', label: t(lang, 'cvs_ins_table_plates'), view: { kind: 'mepTable', table: 'placas' } });
