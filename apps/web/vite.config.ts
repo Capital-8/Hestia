@@ -79,7 +79,7 @@ function carimbarVersao() {
 
 /**
  * Empacota um worker de cada vez. Cada worker é um empacotamento completo (modelo, desenho) e a ferramenta
- * os dispara todos juntos, o que passava de 8 GB de memória; em fila o build cabe no limite de 4 GB do CI.
+ * os dispara todos juntos, o que passava de 8 GB de memória; em fila o pico fica perto de 4 GB (o CI dá 6 GB ao Node).
  * Só os workers pedidos pelo app entram na fila: um worker aninhado roda dentro do de quem o pediu, e
  * esperar a vez ali travaria o build.
  */
