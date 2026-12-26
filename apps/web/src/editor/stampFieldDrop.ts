@@ -37,6 +37,9 @@ export function fillCell(g: StampGridEl, r: number, c: number, item: PaletteItem
 
 export const PALETTE_MIME = 'application/x-hestia-selo-campo';
 
+/** O item em arraste: o navegador só entrega o conteúdo ao soltar, e o destino precisa mostrá-lo antes. */
+export const dragged: { item: PaletteItem | null } = { item: null };
+
 /** Cores de partida dos seletores de cor do texto e do fundo. */
 export const CELL_TEXT_COLOR = '#000000';
 export const CELL_FILL_COLOR = '#e6e6e6';

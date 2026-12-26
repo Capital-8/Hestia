@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
-  STAMP_FIELD_KEYS,
   allStampTemplates,
   aplicarEstiloDoSelo,
   inserirBloco,
@@ -28,7 +27,7 @@ import { gridActions, type GridAction } from '../../editor/stampCellActions.ts';
 import { copyCells, pasteCells, type CellClip } from '../../editor/stampClipboard.ts';
 import { fillCell, type PaletteItem } from '../../editor/stampFieldDrop.ts';
 import { fitTrack } from '../../editor/stampFit.ts';
-import { stampFieldChoice } from '../../editor/stampFieldNames.ts';
+import { stampFieldChoice, stampFieldKeysFor } from '../../editor/stampFieldNames.ts';
 import { cellSel, neighbourCell, nextCell } from '../../editor/stampSelection.ts';
 import { stampTemplateLabel } from '../../editor/stampNames.ts';
 import { useUi } from '../../editor/state.ts';
@@ -83,7 +82,8 @@ export function StampEditorDialog({ templateId }: { templateId: string }): React
   const focusArea = (): void => wrapRef.current?.focus({ preventScroll: true });
   const fields = p.stampFields ?? [];
   const error = (text: string): void => setMsg({ level: 'erro', text });
-  const fieldOptions = [...STAMP_FIELD_KEYS.map((k) => ({ valor: k as string, rotulo: stampFieldChoice(k, lang) })), ...fields.map((f) => ({ valor: customFieldKey(f.id) as string, rotulo: f.name }))];
+  const inUse = one?.kind === 'field' ? one.field : grid && range ? gridCellAt(grid, range.r0, range.c0).field : undefined;
+  const fieldOptions = [...stampFieldKeysFor(inUse).map((k) => ({ valor: k as string, rotulo: stampFieldChoice(k, lang) })), ...fields.map((f) => ({ valor: customFieldKey(f.id) as string, rotulo: f.name }))];
 
   // ---- quadro ------------------------------------------------------------------------------------------------------
   const actions = grid && range && cells ? gridActions(grid, cells, range) : [];
@@ -344,7 +344,7 @@ export function StampEditorDialog({ templateId }: { templateId: string }): React
             <Botao variante="small" disabled={selected.length === 0} onClick={removeSelected}>{t('kit_excluir')}</Botao>
             <span className="pr29-sep" />
             <Alternar id="se-snap" checked={snapOn} onChange={setSnapOn}>{t('prn29_snap')}</Alternar>
-            <Lista id="se-zoom" ariaLabel={t('prn29_zoom')} value={String(zoom)} opcoes={[1, 2, 3, 4].map((z) => ({ valor: String(z), rotulo: `${z * 100}%` }))} onChange={(v) => setZoom(Number(v))} />
+            <Lista id="se-zoom" ariaLabel={t('prn29_zoom')} value={String(zoom)} opcoes={[1, 2, 3, 4].map((z) => ({ valor: String(z), rotulo: z === 1 ? t('pro_sheet_fit') : `${z * 100}%` }))} onChange={(v) => setZoom(Number(v))} />
             <Lista id="se-grid" ariaLabel={t('prn29_grid')} value={String(gridStep)} opcoes={STAMP_GRID_STEPS.map((g) => ({ valor: String(g), rotulo: `${g} mm` }))} onChange={(v) => setGridStep(Number(v))} />
           </div>
           {drawing ? <Aviso>{t('carimbo_grid_hint')}</Aviso> : null}

@@ -53,7 +53,7 @@ export function blankTemplate(id: string, name: string): StampTemplate {
     frameMm: 0.5,
     elements: [
       { id: 'field-1', kind: 'field', field: 'project', x: 3, y: 26, w: 114, h: 10, sizeMm: 4, fit: true },
-      { id: 'field-2', kind: 'field', field: 'sheetTitle', x: 3, y: 14, w: 114, h: 8, sizeMm: 3, fit: true },
+      { id: 'field-2', kind: 'field', field: 'sheetName', x: 3, y: 14, w: 114, h: 8, sizeMm: 3, fit: true },
       { id: 'field-3', kind: 'field', field: 'date', x: 3, y: 3, w: 56, h: 6, sizeMm: 2.5, fit: true },
     ],
   };

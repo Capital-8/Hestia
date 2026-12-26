@@ -31,21 +31,19 @@ function extent(tpl: StampTemplate, g: ViewportParts): { x0: number; y0: number;
 const WIDEST = 2.6;
 const TALLEST = 0.95;
 
-/** Trecho mostrado (SVG, y para baixo): faixa larga mostra a ponta direita; coluna alta, o pé (onde ficam o número e a obra). */
-function frame(tpl: StampTemplate, g: ViewportParts): string {
+/** O selo inteiro (SVG, y para baixo) e, quando ele é comprido demais para se ler, o trecho a ampliar. */
+function frames(tpl: StampTemplate, g: ViewportParts): { whole: string; detail: string | null; tall: boolean } {
   const e = extent(tpl, g);
-  let x = e.x0;
-  let w = e.x1 - e.x0;
-  let y = tpl.h - e.y1;
-  let h = e.y1 - e.y0;
-  if (w / h > WIDEST) {
-    x += w - h * WIDEST;
-    w = h * WIDEST;
-  } else if (w / h < TALLEST) {
-    y += h - w / TALLEST;
-    h = w / TALLEST;
-  }
-  return `${x - 1} ${y - 1} ${w + 2} ${h + 2}`;
+  const x = e.x0;
+  const y = tpl.h - e.y1;
+  const w = e.x1 - e.x0;
+  const h = e.y1 - e.y0;
+  const box = (bx: number, by: number, bw: number, bh: number): string => `${bx - 1} ${by - 1} ${bw + 2} ${bh + 2}`;
+  const whole = box(x, y, w, h);
+  // Faixa larga amplia a ponta direita; coluna alta, o pé (onde ficam o número e a obra).
+  if (w / h > WIDEST) return { whole, detail: box(x + w - h * WIDEST, y, h * WIDEST, h), tall: false };
+  if (w / h < TALLEST) return { whole, detail: box(x, y + h - w / TALLEST, w, w / TALLEST), tall: true };
+  return { whole, detail: null, tall: false };
 }
 
 /** Miniatura do selo pelo mesmo desenho da folha, feita só quando aparece na tela. */
@@ -68,10 +66,18 @@ export function StampThumb({ p, tpl, sheet, lang }: { p: Project; tpl: StampTemp
 }
 
 function Drawing({ tpl, parts }: { tpl: StampTemplate; parts: ViewportParts }): ReactElement {
-  return (
-    <svg viewBox={frame(tpl, parts)} aria-hidden="true">
+  const { whole, detail, tall } = frames(tpl, parts);
+  const view = (box: string, name: string): ReactElement => (
+    <svg className={name} viewBox={box} aria-hidden="true">
       <rect className="pr29-paper" x={0} y={0} width={tpl.w} height={tpl.h} />
       <GroupContent g={parts} h={tpl.h} />
     </svg>
+  );
+  if (!detail) return view(whole, 'whole');
+  return (
+    <span className={`pr29-pair${tall ? ' tall' : ''}`}>
+      {view(whole, 'overview')}
+      {view(detail, 'detail')}
+    </span>
   );
 }

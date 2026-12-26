@@ -3,9 +3,11 @@
 .pr29-side, .pr29-props { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; padding-right: 2px; }
 .pr29-side > *, .pr29-props > * { flex-shrink: 0; }
 .pr29-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.pr29-props { --kit-rotulo: 96px; }
+.pr29-props .pr29-newfield { margin: 2px 0 7px; }
 .pr29-toolbar { flex-wrap: wrap; }
 .pr29-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
-.pr29-scroll { flex: 1; min-height: 0; overflow: auto; container-type: size; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r, 4px); }
+.pr29-scroll { flex: 1; min-height: 0; overflow: auto; container-type: size; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r, 4px); display: grid; align-content: safe center; }
 .pr29-sheet { --pr29-rw: 0px; --pr29-rh: 0px; display: grid; grid-template-columns: var(--pr29-rw) calc(var(--pr29-zoom, 1) * min(100cqw - var(--pr29-rw), (100cqh - var(--pr29-rh)) * var(--pr29-aspect, 3))); grid-template-rows: var(--pr29-rh) auto; width: max-content; margin: 0 auto; }
 .pr29-sheet.ruled { --pr29-rw: 72px; --pr29-rh: 38px; }
 .pr29-stage { grid-column: 2; grid-row: 2; position: relative; }
@@ -19,7 +21,7 @@
 .pr29-ruler.row .pr29-track { top: var(--a); height: var(--l); left: 0; right: 0; gap: 4px; justify-content: space-between; padding: 0 4px; }
 .pr29-track.on { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
 .pr29-track.locked { font-weight: 600; }
-.pr29-track-name { pointer-events: none; }
+.pr29-track-name { pointer-events: none; display: flex; align-items: center; gap: 2px; }
 .pr29-track-mm { background: transparent; border: 0; padding: 0 2px; font: inherit; color: var(--fg); cursor: text; max-width: 100%; white-space: nowrap; }
 .pr29-track-mm:hover { text-decoration: underline; }
 .pr29-track-input { width: 46px; font: inherit; font-size: 11px; color: var(--fg); background: var(--bg); border: 1px solid var(--accent); border-radius: 2px; padding: 0 2px; position: relative; z-index: 5; }
@@ -59,7 +61,10 @@
 .pr29-div:hover { fill: var(--accent); opacity: 0.35; }
 .pr29-div.col { cursor: col-resize; }
 .pr29-div.row { cursor: row-resize; }
-.pr29-cellsel { fill: var(--accent); fill-opacity: 0.18; stroke: var(--accent); stroke-width: 0.45; }
+.pr29-cellsel { fill: var(--accent); fill-opacity: 0.06; stroke: var(--accent); stroke-width: 0.6; }
+.pr29-drop { fill: var(--accent); fill-opacity: 0.16; stroke: var(--accent); stroke-width: 0.8; stroke-dasharray: 2 1.2; }
+.pr29-ghost rect { fill: var(--accent); }
+.pr29-ghost text { fill: var(--accent-fg, var(--panel)); }
 .pr29-pending { fill: none; stroke: var(--accent); stroke-width: 0.35; stroke-dasharray: 1.2 0.8; }
 .pr29-gridbar { flex-wrap: wrap; align-items: center; }
 .pr29-gridbar input { width: 64px; }
@@ -93,6 +98,12 @@
 .pr29-card-format { font-size: 11px; color: var(--fg-soft); }
 .pr29-mini { display: flex; align-items: center; justify-content: center; height: 110px; background: var(--bg); border-radius: 3px; overflow: hidden; }
 .pr29-mini svg { width: 100%; height: 100%; }
+.pr29-pair { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
+.pr29-pair .overview { height: 24%; flex: none; }
+.pr29-pair .detail { flex: 1; min-height: 0; }
+.pr29-pair.tall { flex-direction: row; }
+.pr29-pair.tall .overview { height: 100%; width: 24%; }
+.pr29-pair.tall .detail { height: 100%; }
 .pr29-mini.plus { font-size: 34px; color: var(--accent); border: 1px dashed var(--line-strong); }
 .pr29-styles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .pr29-styles .pr29-mini { height: 62px; }

@@ -124,11 +124,11 @@ export function StampGridPanel({ grid, range, actions, fieldOptions, fields, onC
           </LinhaCampo>
           <LinhaCampo rotulo={t('se31_color')} id="pe-cell-color">
             <ColorField id="pe-cell-color" value={head?.color} fallback={CELL_TEXT_COLOR} onCommit={(v) => patch({ color: v })} />
-            <Botao variante="small" disabled={!inRange.some((c) => c.color)} onClick={() => patch({ color: undefined })}>{t('se31_default_color')}</Botao>
+            <Botao variante="small" aria-label={t('se31_default_color')} title={t('se31_default_color')} disabled={!inRange.some((c) => c.color)} onClick={() => patch({ color: undefined })}>×</Botao>
           </LinhaCampo>
           <LinhaCampo rotulo={t('se31_fill')} id="pe-cell-fill">
             <ColorField id="pe-cell-fill" value={head?.fill} fallback={CELL_FILL_COLOR} onCommit={(v) => patch({ fill: v })} />
-            <Botao variante="small" disabled={!inRange.some((c) => c.fill)} onClick={() => patch({ fill: undefined })}>{t('se31_no_fill')}</Botao>
+            <Botao variante="small" aria-label={t('se31_no_fill')} title={t('se31_no_fill')} disabled={!inRange.some((c) => c.fill)} onClick={() => patch({ fill: undefined })}>×</Botao>
           </LinhaCampo>
           <div className="km-row">
             <Botao variante="small" disabled={!inRange.some((c) => c.field !== undefined || c.text || c.special)} onClick={() => patch({ text: undefined, field: undefined, label: undefined, special: undefined })}>{t('carimbo_clear')}</Botao>

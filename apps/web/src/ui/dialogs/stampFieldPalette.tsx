@@ -1,14 +1,14 @@
 import { useState, type ReactElement } from 'react';
-import { STAMP_FIELD_KEYS, customFieldKey, type ProjectStampField, type StampFieldKey } from '@hestia/model';
-import { stampFieldChoice } from '../../editor/stampFieldNames.ts';
+import { customFieldKey, type ProjectStampField, type StampFieldKey } from '@hestia/model';
+import { stampFieldChoice, stampFieldKeysFor } from '../../editor/stampFieldNames.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
-import { PALETTE_MIME, type PaletteItem } from '../../editor/stampFieldDrop.ts';
+import { PALETTE_MIME, dragged, type PaletteItem } from '../../editor/stampFieldDrop.ts';
 import { CampoTexto, Dica, Vazio } from '../kit/index.ts';
 
 const GROUPS: readonly { title: keyof Dict; keys: readonly StampFieldKey[] }[] = [
   { title: 'selo_group_work', keys: ['project', 'client', 'address', 'builtArea', 'status', 'analysisStatus', 'preventiveTitle', 'free'] },
   { title: 'selo_group_people', keys: ['author', 'responsible', 'responsibleRegistration', 'responsible2', 'responsible2Registration'] },
-  { title: 'se31_group_sheet', keys: ['sheetTitle', 'sheetName', 'sheetNumber', 'sheetOf', 'scale', 'discipline', 'date', 'revision'] },
+  { title: 'se31_group_sheet', keys: ['sheetName', 'sheetNumber', 'sheetOf', 'scale', 'discipline', 'date', 'revision'] },
   { title: 'selo_group_office', keys: ['office', 'officeContact'] },
 ];
 const SPECIALS = ['logo', 'signature', 'revisions'] as const;
@@ -32,7 +32,7 @@ export function StampFieldPalette({ fields, onPick }: { fields: readonly Project
     { title: t('se31_group_custom'), entries: fields.map((f): Entry => ({ key: customFieldKey(f.id), label: f.name, item: { field: customFieldKey(f.id) } })) },
     { title: t('se31_group_special'), entries: SPECIALS.map((s): Entry => ({ key: s, label: t(`se31_special_${s}` as const), item: { special: s } })) },
   ];
-  const total = STAMP_FIELD_KEYS.length + fields.length + SPECIALS.length;
+  const total = stampFieldKeysFor().length + fields.length + SPECIALS.length;
   const q = plain(search.trim());
   const shown = groups.map((g) => ({ ...g, entries: q ? g.entries.filter((e) => plain(e.label).includes(q)) : g.entries })).filter((g) => g.entries.length > 0);
 
@@ -51,7 +51,8 @@ export function StampFieldPalette({ fields, onPick }: { fields: readonly Project
                 className="pr29-chip"
                 data-field={e.key}
                 draggable
-                onDragStart={(ev) => { ev.dataTransfer.setData(PALETTE_MIME, JSON.stringify(e.item)); ev.dataTransfer.effectAllowed = 'copy'; }}
+                onDragStart={(ev) => { dragged.item = e.item; ev.dataTransfer.setData(PALETTE_MIME, JSON.stringify(e.item)); ev.dataTransfer.effectAllowed = 'copy'; }}
+                onDragEnd={() => { dragged.item = null; }}
                 onClick={() => onPick(e.item)}
               >
                 {e.label}

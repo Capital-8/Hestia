@@ -4,6 +4,7 @@ import { useT } from '../../editor/i18n.ts';
 import { formatMm, parseMm, dragTrackLine } from '../../editor/stampResize.ts';
 import { trackSel } from '../../editor/stampSelection.ts';
 import { vars } from '../kit/vars.ts';
+import { Icon } from '../Icon.tsx';
 import type { StampDraft } from './stampDraft.ts';
 
 /** Área desenhada (mm do viewBox): a folga em volta do bloco e o tamanho total. */
@@ -102,7 +103,10 @@ export function StampRuler({ ed, grid, axis, view, step, onFit, onMenu, editing,
             onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); onEditing(null); select(i, e.shiftKey); } }}
             onContextMenu={(e) => { e.preventDefault(); if (!picked(i)) select(i, false); onMenu(e.clientX, e.clientY); }}
           >
-            <span className="pr29-track-name">{locked ? '🔒' : col ? columnName(i) : i + 1}</span>
+            <span className="pr29-track-name">
+              {col ? columnName(i) : i + 1}
+              {locked ? <Icon name="lock" size={11} /> : null}
+            </span>
             {editing === i ? (
               <MeasureInput
                 key={i}

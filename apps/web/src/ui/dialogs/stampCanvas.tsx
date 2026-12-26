@@ -3,9 +3,10 @@ import { gridCellBox, gridCellAt, gridHit, gridLines, replaceStampGrid, resizeGr
 import { stampPreviewParts } from '@hestia/render';
 import { useT } from '../../editor/i18n.ts';
 import { dragBox, elementBox, handlePoint, handlesOf, moveElement, resizeElement, snapElement, snapMm, snapMoveToTargets, snapTargets, type StampHandle } from '../../editor/stampEditorModel.ts';
+import { stampFieldChoice } from '../../editor/stampFieldNames.ts';
 import { dragTrackLine } from '../../editor/stampResize.ts';
 import { cellSel } from '../../editor/stampSelection.ts';
-import { PALETTE_MIME, type PaletteItem } from '../../editor/stampFieldDrop.ts';
+import { PALETTE_MIME, dragged, type PaletteItem } from '../../editor/stampFieldDrop.ts';
 import { GroupContent } from '../sheet/SheetGroupContent.tsx';
 import { vars } from '../kit/vars.ts';
 import { GridDividers, GridMm, SNAP_PX, unionBox } from './stampEditorParts.tsx';
@@ -23,6 +24,32 @@ type Gesture =
 interface Point {
   x: number;
   y: number;
+}
+
+/** Folga (mm) em volta do selo: só o bastante para as alças, para as réguas encostarem no quadro. */
+const viewPad = (s: { w: number; h: number }): number => Math.max(s.w, s.h) * 0.01 + 2;
+
+interface DragGhost {
+  box: { x: number; y: number; w: number; h: number };
+  at: Point;
+  label: string;
+  /** Milímetros por pixel de tela, para o nome ter o mesmo tamanho em qualquer zoom. */
+  px: number;
+}
+
+function Ghost({ ghost: { box, at, label, px } }: { ghost: DragGhost }): ReactElement {
+  const size = 12 * px;
+  return (
+    <g pointerEvents="none">
+      <rect className="pr29-drop" x={box.x} y={box.y} width={box.w} height={box.h} />
+      {label ? (
+        <g className="pr29-ghost">
+          <rect x={at.x + size} y={at.y + size * 0.4} width={label.length * size * 0.6 + size} height={size * 1.7} rx={size * 0.3} />
+          <text x={at.x + size * 1.5} y={at.y + size * 1.6} fontSize={size}>{label}</text>
+        </g>
+      ) : null}
+    </g>
+  );
 }
 
 export interface CanvasProps {
@@ -51,7 +78,7 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
   const parts = useMemo(() => stampPreviewParts(ed.p, tpl, ed.sheet, lang), [ed.p, tpl, ed.sheet, lang]);
   // A moldura da vista não muda no meio de um arraste: o desenho não "foge" do ponteiro.
   const base = ed.hist.present;
-  const pad = Math.max(base.w, base.h) * 0.05 + 4;
+  const pad = viewPad(base);
   const view: StampView = { pad, vbW: base.w + pad * 2, vbH: base.h + pad * 2 };
   const mmPerPx = (): number => {
     const r = svgRef.current?.getBoundingClientRect();
@@ -199,6 +226,8 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
     return { position: index === 0 ? 'top' : index === rows ? 'bottom' : index, y: tpl.h - ys[index]!, x: target.x, w: target.w };
   };
   const [mark, setMark] = useState<{ y: number; x: number; w: number } | null>(null);
+  /** Campo em arraste sobre uma célula: o destino e o nome junto do ponteiro (mm do desenho, y para baixo). */
+  const [ghost, setGhost] = useState<DragGhost | null>(null);
   const over = (e: DragEvent<SVGSVGElement>): void => {
     if (e.dataTransfer.types.includes(BLOCK_MIME)) {
       e.preventDefault();
@@ -207,12 +236,18 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
     }
     if (!e.dataTransfer.types.includes(PALETTE_MIME)) return;
     const at = cellUnder(e);
-    if (!at) return;
+    if (!at) return setGhost(null);
     e.preventDefault();
+    const box = gridCellBox(gridLines(at.grid), gridCellAt(at.grid, at.r, at.c));
+    const mm = toMm(e);
+    const item = dragged.item;
+    const label = !item ? '' : 'special' in item ? t(`se31_special_${item.special}` as const) : stampFieldChoice(item.field, lang, ed.p.stampFields);
+    setGhost({ box: { x: box.x, y: tpl.h - box.y - box.h, w: box.w, h: box.h }, at: { x: mm.x, y: tpl.h - mm.y }, label, px: mmPerPx() });
     if (!range || grid?.id !== at.grid.id || range.r0 !== at.r || range.c0 !== at.c) ed.selectCells(cellSel(at.grid.id, at.r, at.c));
   };
   const drop = (e: DragEvent<SVGSVGElement>): void => {
     setMark(null);
+    setGhost(null);
     const block = e.dataTransfer.getData(BLOCK_MIME) as StampBlockId | '';
     if (block) {
       e.preventDefault();
@@ -260,7 +295,7 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
           onContextMenu={(e) => { e.preventDefault(); if (cellUnder(e)) onMenu(e.clientX, e.clientY); }}
           onDragOver={over}
           onDrop={drop}
-          onDragLeave={() => setMark(null)}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setMark(null); setGhost(null); } }}
           role="application"
           aria-label={t('prn29_canvas_aria')}
         >
@@ -285,6 +320,7 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
           {selBox ? <rect className="pr29-cellsel" pointerEvents="none" x={selBox.x} y={selBox.y} width={selBox.w} height={selBox.h} /> : null}
           {grid ? <GridDividers grid={grid} blockH={tpl.h} t={Math.min(1.6, mmPerPx() * 8)} /> : null}
           {mark ? <line className="pr29-insert" pointerEvents="none" x1={mark.x} y1={mark.y} x2={mark.x + mark.w} y2={mark.y} /> : null}
+          {ghost ? <Ghost ghost={ghost} /> : null}
           {pending ? <rect className="pr29-pending" pointerEvents="none" x={pending.x} y={tpl.h - pending.y - pending.h} width={pending.w} height={pending.h} /> : null}
           {handled
             ? handles.map((hd) => {
@@ -301,7 +337,7 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
 
 /** Posição (fração da área desenhada) de uma célula, para pôr a caixa de edição sobre ela. */
 export function cellFrame(tpl: { w: number; h: number }, grid: StampGridEl, r: number, c: number): { left: number; top: number; width: number; height: number } {
-  const pad = Math.max(tpl.w, tpl.h) * 0.05 + 4;
+  const pad = viewPad(tpl);
   const b = gridCellBox(gridLines(grid), gridCellAt(grid, r, c));
   return { left: (pad + b.x) / (tpl.w + pad * 2), top: (pad + tpl.h - b.y - b.h) / (tpl.h + pad * 2), width: b.w / (tpl.w + pad * 2), height: b.h / (tpl.h + pad * 2) };
 }
