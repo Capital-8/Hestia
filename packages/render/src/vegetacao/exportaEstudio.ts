@@ -3,6 +3,7 @@ import {
   type EspecieVegetacao,
   type IdadeVegetacao,
 } from './catalogo.ts';
+import { PARAMS_GRAMADO } from './gramado.ts';
 import {
   gerarMalhaVegetacao,
   type GeometriaMalhaVegetacao,
@@ -318,16 +319,7 @@ export function criarCenaEstudioEspecie(
 
   const overrides: Record<string, { params: Record<string, unknown> }> = {};
   if (opts?.comGrama) {
-    overrides.studio_ground = {
-      params: {
-        grassEnabled: true,
-        grassHeightM: 0.10,
-        grassHeightVariation: 0.35,
-        grassDensity: 1.0,
-        grassCurvature: 0.45,
-        grassDryRatio: 0.08,
-      },
-    };
+    overrides.studio_ground = { params: { ...PARAMS_GRAMADO } };
   }
 
   return {
