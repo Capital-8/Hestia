@@ -1028,7 +1028,7 @@ function CartaoRegra({
                       id={`${id}-bitola`}
                       value={regraAtual.bitolaMm}
                       decimals={1}
-                      unit="mm"
+                      unit="mm" // units-ok: ferragem em mm (bitola, cobrimento, dobra) e cm (espaçamento) por convenção, como nas folhas
                       min={ARMADURA_LIMITS.bitolaMinMm}
                       max={ARMADURA_LIMITS.bitolaMaxMm}
                       disabled={disabled}
@@ -1074,7 +1074,7 @@ function CartaoRegra({
                           id={`${id}-valor`}
                           value={regraAtual.espacamentoCm ?? 15}
                           decimals={1}
-                          unit="cm"
+                          unit="cm" // units-ok: ferragem em mm (bitola, cobrimento, dobra) e cm (espaçamento) por convenção, como nas folhas
                           min={ARMADURA_LIMITS.espacamentoMinCm}
                           max={ARMADURA_LIMITS.espacamentoMaxCm}
                           disabled={disabled}
@@ -1197,7 +1197,7 @@ function CartaoRegra({
                   id={`${id}-recobrimento`}
                   value={regraAtual.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm}
                   decimals={0}
-                  unit="mm"
+                  unit="mm" // units-ok: ferragem em mm (bitola, cobrimento, dobra) e cm (espaçamento) por convenção, como nas folhas
                   min={ARMADURA_LIMITS.recobrimentoMinMm}
                   max={ARMADURA_LIMITS.recobrimentoMaxMm}
                   disabled={disabled}
@@ -1242,7 +1242,7 @@ function CartaoRegra({
                       id={`${id}-estaca-altura`}
                       value={regraAtual.estacaAlturaM ?? 0}
                       decimals={2}
-                      unit="m"
+                      quantity="length"
                       min={0}
                       max={alturaMaxEstaca}
                       disabled={disabled}
@@ -1297,7 +1297,7 @@ function CartaoRegra({
                       id={`${id}-arranque-deslocamento`}
                       value={regraAtual.arranqueDeslocamentoM ?? 0}
                       decimals={2}
-                      unit="m"
+                      quantity="length"
                       min={-1000}
                       max={1000}
                       disabled={disabled}
@@ -1319,7 +1319,7 @@ function CartaoRegra({
                       id={`${id}-arranque-altura`}
                       value={regraAtual.arranqueAlturaM ?? 1}
                       decimals={2}
-                      unit="m"
+                      quantity="length"
                       min={0}
                       max={1000}
                       disabled={disabled}
@@ -1401,7 +1401,7 @@ function CartaoRegra({
                           id={idValor}
                           value={comprimentoDobraMm(regraAtual, ponta)}
                           decimals={0}
-                          unit="mm"
+                          unit="mm" // units-ok: ferragem em mm (bitola, cobrimento, dobra) e cm (espaçamento) por convenção, como nas folhas
                           min={Math.max(ARMADURA_LIMITS.dobraFixaMinMm, ARMADURA_DOBRAS.retoMinimoMm)}
                           max={ARMADURA_LIMITS.dobraFixaMaxMm}
                           disabled={disabled}
@@ -1429,7 +1429,7 @@ function CartaoRegra({
                         id={`${id}-dobra-valor`}
                         value={comprimentoDobraMm(regraAtual, 'ambas')}
                         decimals={0}
-                        unit="mm"
+                        unit="mm" // units-ok: ferragem em mm (bitola, cobrimento, dobra) e cm (espaçamento) por convenção, como nas folhas
                         min={Math.max(ARMADURA_LIMITS.dobraFixaMinMm, ARMADURA_DOBRAS.retoMinimoMm)}
                         max={ARMADURA_LIMITS.dobraFixaMaxMm}
                         disabled={disabled}
@@ -1472,7 +1472,7 @@ function CartaoRegra({
                     id={`${id}-folga`}
                     value={regraAtual.folgaCamadaMm ?? 10}
                     decimals={0}
-                    unit="mm"
+                    unit="mm" // units-ok: ferragem em mm (bitola, cobrimento, dobra) e cm (espaçamento) por convenção, como nas folhas
                     min={ARMADURA_LIMITS.folgaCamadaMinMm}
                     max={ARMADURA_LIMITS.folgaCamadaMaxMm}
                     disabled={disabled}

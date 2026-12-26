@@ -149,7 +149,7 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
   const linhas = new Map<string, Parede[]>();
   for (const w of paredes) {
     if (w.fora === 2) continue;
-    const chave = `${w.h}|${(w.h ? w.t.a.y : w.t.a.x).toFixed(1)}`;
+    const chave = `${w.h}|${(w.h ? w.t.a.y : w.t.a.x).toFixed(1)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
     linhas.set(chave, [...(linhas.get(chave) ?? []), w]);
   }
   for (const ws of linhas.values()) {
@@ -201,7 +201,7 @@ export function panosCegos(g: Pick<GeometriaPavimento, 'trechos' | 'portas'>, ja
   for (const t of g.trechos) {
     if (t.tipo !== 'externa' || t.entre.some((e) => usoDe.get(e) === 'garagem')) continue;
     const h = Math.abs(t.a.y - t.b.y) < 1e-6;
-    const chave = `${h}|${(h ? t.a.y : t.a.x).toFixed(1)}`;
+    const chave = `${h}|${(h ? t.a.y : t.a.x).toFixed(1)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
     linhas.set(chave, [...(linhas.get(chave) ?? []), t]);
   }
   let total = 0;

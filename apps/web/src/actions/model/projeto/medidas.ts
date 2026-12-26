@@ -127,7 +127,7 @@ export function defeitosDaPlanta(s: PlantaMedivel, p: Programa): Defeito[] {
       if (c.uso === 'cozinha' && moveis.length > 0) {
         const L = bancadaDaCozinha(moveis, c.chave);
         const minimo = areaComodo(c) >= 10 ? 3 : 2.4;
-        if (L < minimo - 0.05) por('cozinha.bancada', 0.5 + (minimo - L) * 0.6, `${c.nome}: ${L.toFixed(1)} m de bancada`);
+        if (L < minimo - 0.05) por('cozinha.bancada', 0.5 + (minimo - L) * 0.6, `${c.nome}: ${L.toFixed(1)} m de bancada`); // units-ok: detalhe de diagnóstico lido só pelos testes das casas geradas; não vai para o resultado da ação
       }
       for (const m of meus) {
         if ((m.familia === 'fam_sofa' || m.familia === 'fam_painel_ripado_rack') && janelaAtras(g, m)) {
@@ -143,7 +143,7 @@ export function defeitosDaPlanta(s: PlantaMedivel, p: Programa): Defeito[] {
         por('quarto.um_criado', c.suite ? 0.35 : 0.15, `${c.nome}: criado-mudo de um lado só`);
       }
     }
-    for (const metros of frenteCega(g, usoDe)) por('fachada.cega', 0.4, `${metros.toFixed(1)} m de parede da frente sem abertura`);
+    for (const metros of frenteCega(g, usoDe)) por('fachada.cega', 0.4, `${metros.toFixed(1)} m de parede da frente sem abertura`); // units-ok: detalhe de diagnóstico lido só pelos testes das casas geradas; não vai para o resultado da ação
     for (const j of g.janelas) {
       if (usoDe.get(j.ambiente) !== 'banho') continue;
       const outro = j.trecho.entre[0] === j.ambiente ? j.trecho.entre[1] : j.trecho.entre[0];
@@ -170,7 +170,7 @@ export function defeitosDaPlanta(s: PlantaMedivel, p: Programa): Defeito[] {
     // A caixa da escada é circulação necessária nos dois pisos.
     const escada = s.planta.escada ? areaRet(s.planta.escada.vao) : 0;
     const sobra = circ - escada - total * 0.12;
-    if (sobra > 1) por('circulacao.sobra', Math.min(1, sobra * 0.08), `${circ.toFixed(1)} m² de circulação`);
+    if (sobra > 1) por('circulacao.sobra', Math.min(1, sobra * 0.08), `${circ.toFixed(1)} m² de circulação`); // units-ok: detalhe de diagnóstico lido só pelos testes das casas geradas; não vai para o resultado da ação
   }
   out.push(...exigencias(s, { semServico: !p.lavanderia }));
   return out;

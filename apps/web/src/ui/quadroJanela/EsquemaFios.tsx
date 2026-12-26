@@ -53,6 +53,7 @@ function Fio({ fio, componente, esquema, onSobre, onEscolher }: PropsDoFio & {
     >
       <Tracos fio={fio} componente={componente} />
       <path className="qmj-fio-toque" d={fio.d} />
+      {/* units-ok: seção em mm² é unidade fixa de bitola; o separador vem de decimais() */}
       <title>{`${fio.numero !== undefined ? `${fio.numero} · ` : ''}${esquema.terminais.get(fio.de)?.nome ?? fio.de} → ${esquema.terminais.get(fio.para)?.nome ?? fio.para} · ${String(fio.secaoMm2).replace('.', decimal)} mm²`}</title>
     </g>
   );

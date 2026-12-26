@@ -3,6 +3,7 @@
  * diz quais trechos de parede ficaram cegos. As janelas entram depois, no que sobrou, compondo a fachada.
  */
 
+import { defaultUnits, formatQuantity } from '@hestia/model';
 import type { GeometriaPavimento } from '../geometria.ts';
 import type { Comodo, Planta, Programa, Ret } from '../tipos.ts';
 import { caixaDoMovel, crescer, cruza, Espaco, movel, type Movel } from './espaco.ts';
@@ -22,7 +23,7 @@ export interface PlantaMobiliada {
   readonly perda: number;
 }
 
-/** Trecho de sala sem móvel que ainda passa por circulação (m²). */
+/** Trecho de sala sem móvel que ainda passa por circulação (m²). */ // units-ok: comentário do código, não é texto de interface
 const VAZIO_ACEITO = 5;
 const ABERTOS = new Set(['varanda', 'garagem']);
 /** Opções de estar tentadas até a mesa de jantar também caber. */
@@ -126,7 +127,7 @@ export function mobiliarPlanta(planta: Planta, geometrias: readonly Pick<Geometr
         // Sem lugar para sentar, a bancada solta ainda serve de preparo quando a fixa é curta.
         const m = fixa + (refeicao || (fixa > 0 && fixa < 3 ? porBancadaDeRefeicao(e, false) : 0));
         if (m === 0) falta(`${c.nome}: bancada`, 2.5);
-        else if (m < 2.4) falta(`${c.nome}: bancada de ${m.toFixed(1)} m`, 0.8);
+        else if (m < 2.4) falta(`${c.nome}: bancada de ${formatQuantity(p.unidades ?? defaultUnits(), 'length', m, { decimals: 1 })}`, 0.8);
         else perda += Math.max(0, 3 - m) * 0.5;
       } else if (c.uso === 'servico') {
         if (!arranjarServico(e)) falta(`${c.nome}: máquina e tanque`, 0.6);

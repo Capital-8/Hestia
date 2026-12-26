@@ -194,6 +194,7 @@ export function Chegada({ esquema, chegada, titulo }: { esquema: Esquema; chegad
     <g className="qmj-chegada" data-chegada={chegada.lado}>
       <rect className="qmj-caixa-chegada" x={c.x} y={c.y} width={c.w} height={c.h} rx="6" />
       <text className="qmj-rotulo-faixa" x={nomeX} y={c.y + 20} textAnchor={ancora}>{t(titulo)}</text>
+      {/* units-ok: seção em mm² é unidade fixa de bitola; o separador vem de decimais() */}
       <text className="qmj-sub" x={nomeX} y={c.y + 36} textAnchor={ancora}>{`${t(`qmj_lado_${chegada.lado}` as keyof Dict)} · ${chegada.fases}F+N+T · ${decimais(chegada.secaoFaseMm2, t)} mm²`}</text>
     </g>
   );
