@@ -40,26 +40,6 @@ function normalizar(g: SimboloPlantaGeom, at: Vec2, r: number): SimboloPlantaGeo
   const escalar = (q: Vec2): Vec2 => ({ x: at.x + (q.x - at.x) * k, y: at.y + (q.y - at.y) * k });
   const aneis = g.aneis.map((a) => a.map(escalar));
   const tracos = g.tracos.map((t) => t.map(escalar));
-  // Garante também a extensão cheia da copa nos eixos (o contorno toca os quatro pontos cardeais em r).
-  let idx = -1;
-  let maiorAnel = 0;
-  aneis.forEach((a, i) => {
-    for (const q of a) {
-      const d = Math.hypot(q.x - at.x, q.y - at.y);
-      if (d > maiorAnel) {
-        maiorAnel = d;
-        idx = i;
-      }
-    }
-  });
-  const cardinais: Vec2[] = [{ x: at.x + r, y: at.y }, { x: at.x, y: at.y + r }, { x: at.x - r, y: at.y }, { x: at.x, y: at.y - r }];
-  if (idx >= 0 && maiorAnel > r * 0.98) {
-    const anelAtual = aneis[idx]!;
-    const semDuplicados = anelAtual.filter((q) => !cardinais.some((c) => Math.hypot(q.x - c.x, q.y - c.y) < 1e-9));
-    aneis[idx] = [...semDuplicados, ...cardinais].sort((a, b) => Math.atan2(a.y - at.y, a.x - at.x) - Math.atan2(b.y - at.y, b.x - at.x));
-  } else {
-    aneis.push(anel(at, r, 48, () => 1));
-  }
   return { raio: r, aneis, tracos };
 }
 
