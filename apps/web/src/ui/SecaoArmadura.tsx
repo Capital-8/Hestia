@@ -1243,6 +1243,7 @@ function CartaoRegra({
                       value={regraAtual.estacaAlturaM ?? 0}
                       decimals={2}
                       quantity="length"
+                      fixedDecimals
                       min={0}
                       max={alturaMaxEstaca}
                       disabled={disabled}
@@ -1298,6 +1299,7 @@ function CartaoRegra({
                       value={regraAtual.arranqueDeslocamentoM ?? 0}
                       decimals={2}
                       quantity="length"
+                      fixedDecimals
                       min={-1000}
                       max={1000}
                       disabled={disabled}
@@ -1320,6 +1322,7 @@ function CartaoRegra({
                       value={regraAtual.arranqueAlturaM ?? 1}
                       decimals={2}
                       quantity="length"
+                      fixedDecimals
                       min={0}
                       max={1000}
                       disabled={disabled}

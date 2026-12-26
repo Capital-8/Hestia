@@ -2187,8 +2187,6 @@ impl RenderHighlightSetMsg {
 
 #[cfg(test)]
 mod highlight_tests {
-    use super::*;
-
     #[test]
     fn highlight_roundtrip_e_validacao() {
         let ok = r#"{"t":"render.highlight.set","seq":3,"materialIds":["mat_tinta"],"mode":"pulse"}"#;
