@@ -158,6 +158,10 @@ impl IdleRtPipelines {
     }
 }
 
+/// A linha de compilação terminou sem entregar os pipelines.
+#[derive(Debug)]
+pub struct IdleRtCompileLost;
+
 /// Compilação em andamento (`poll` devolve os pipelines uma vez, quando ficam prontos).
 pub struct IdleRtCompile {
     rx: Option<std::sync::mpsc::Receiver<IdleRtPipelines>>,
@@ -168,9 +172,9 @@ impl IdleRtCompile {
     ///
     /// # Errors
     /// A linha de compilação terminou sem entregar.
-    pub fn poll(&mut self) -> Result<Option<IdleRtPipelines>, ()> {
+    pub fn poll(&mut self) -> Result<Option<IdleRtPipelines>, IdleRtCompileLost> {
         let Some(rx) = self.rx.as_ref() else {
-            return Err(());
+            return Err(IdleRtCompileLost);
         };
         match rx.try_recv() {
             Ok(p) => {
@@ -178,7 +182,7 @@ impl IdleRtCompile {
                 Ok(Some(p))
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => Ok(None),
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(()),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(IdleRtCompileLost),
         }
     }
 }
@@ -243,12 +247,18 @@ impl IdleRtPass {
         let cache = gpu.pipeline_cache().cloned();
         let bindings = PathTraceBindings::new(gpu);
         let (tx, rx) = std::sync::mpsc::channel();
-        let spawned = std::thread::Builder::new().name("hestia-idle-rt-compile".into()).spawn(move || {
-            let _ = tx.send(IdleRtPipelines::compile(&device, bindings, cache));
-        });
-        IdleRtCompile {
-            rx: spawned.is_ok().then_some(rx),
-        }
+        // Na web não há linhas (os recursos da GPU não saem da principal): compila aqui mesmo, em sequência, e o
+        // primeiro `poll` já entrega.
+        #[cfg(target_arch = "wasm32")]
+        let started = tx.send(IdleRtPipelines::compile(&device, bindings, cache)).is_ok();
+        #[cfg(not(target_arch = "wasm32"))]
+        let started = std::thread::Builder::new()
+            .name("hestia-idle-rt-compile".into())
+            .spawn(move || {
+                let _ = tx.send(IdleRtPipelines::compile(&device, bindings, cache));
+            })
+            .is_ok();
+        IdleRtCompile { rx: started.then_some(rx) }
     }
 
     /// Cria o passe com pipelines já compilados (alvos e memória do tamanho pedido).

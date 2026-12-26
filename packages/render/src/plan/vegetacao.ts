@@ -1,5 +1,5 @@
 import { plantasDoProjeto, type PlantaDoProjeto } from '@hestia/engine';
-import { isEspalhamento, isTrepadeira, isWall, type Id, type Project } from '@hestia/model';
+import { isEspalhamento, isTrepadeira, isWall, wallThicknessOf, type Id, type Project } from '@hestia/model';
 import type { StrokeOp } from './types.ts';
 import type { FloorOps } from './floors.ts';
 import type { PlanTheme } from './types.ts';
@@ -136,7 +136,7 @@ export function vegetacaoOps(p: Project, levelId: Id, hidden: ReadonlySet<Id> | 
     const l = Math.hypot(dx, dy) || 1;
     const lado = t.face === 'a' ? 1 : -1;
     const tipo = p.wallTypes[w.typeId];
-    const meia = tipo ? tipo.layers.reduce((s, c) => s + c.thickness, 0) / 2 : 0.1;
+    const meia = tipo ? wallThicknessOf(tipo) / 2 : 0.1;
     const nx = (-dy / l) * lado * (meia + t.espessura / 2);
     const ny = (dx / l) * lado * (meia + t.espessura / 2);
     const a = { x: w.a.x + dx * t.de + nx, y: w.a.y + dy * t.de + ny };

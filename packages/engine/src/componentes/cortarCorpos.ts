@@ -1,12 +1,15 @@
 import { corposCorteWasmCarregado, cortarEProjetarCorposWasm, difference, intersection, ringArea, union, type MultiPolygon, type Ring } from '@hestia/geom';
 import { ehFamiliaPlacaParametrica, isComponent, levelElevation, matrizDoComponente, resolverMaterialVisualPeca, type Component, type Id, type Project } from '@hestia/model';
 import type { CorpoResolvido } from './corposTipos.ts';
-import { malhaDosCorpos } from './corposMalha.ts';
-import type { Malha } from './malha.ts';
 import { gradeDaSilhueta, silhuetaDeAneis } from './silhuetaDeTriangulos.ts';
 import { resolverComponente } from './instancia.ts';
 import { rect, sectionFrame, type SectionLine } from '../sectionGeom.ts';
 import { segmentosDoCorte as segmentosDaLinha } from '../sectionSegmented.ts';
+import { type PlanoDeCorte, type MatrizColuna, EPS_PLANO, GRADE, AREA_MINIMA, type P3, type Triangulo, triangulosPorCorpo, segmentosDoCorte, encadear, semColineares } from './corposCorteLacos.ts';
+import { faixaDaMalha, deslocamentoAoPlano, MARGEM_FAIXA } from './corposCorteFaixa.ts';
+import { solidasDaVista, type VistaCorte } from './corposCorteVista.ts';
+
+export type { PlanoDeCorte, MatrizColuna } from './corposCorteLacos.ts';
 
 /*
  * Corte e elevação dos corpos (ficha B4, CONTRATO §4). MÉTODO do corte: cada triângulo da malha sólida é cortado pelo plano
@@ -17,12 +20,6 @@ import { segmentosDoCorte as segmentosDaLinha } from '../sectionSegmented.ts';
  * Tudo em metros, no sistema da família (ou no mundo, quando se passa `matriz`). Nunca lança: malha com erro devolve vazio.
  */
 
-export interface PlanoDeCorte {
-  origem: [number, number, number];
-  /** Normal do plano (não precisa ser unitária; nula devolve vazio). */
-  normal: [number, number, number];
-}
-
 export interface CorteDosCorpos {
   /** Por corpo da entrada (mesmo índice): laços fechados, cada um uma lista de pontos [x, y, z]. Furos têm orientação oposta à dos externos. */
   cortado: number[][][];
@@ -30,228 +27,8 @@ export interface CorteDosCorpos {
   projetado: number[][];
 }
 
-/** Matriz 4×4 em ordem de coluna (como `matrizDoComponente`), local → destino. */
-export type MatrizColuna = readonly number[];
-
-const EPS_PLANO = 1e-12;
-const GRADE = 1e-7;
-const AREA_MINIMA = 1e-12;
-const MAX_LACOS_POR_CORPO = 4096;
-
-type P3 = [number, number, number];
-type Triangulo = [P3, P3, P3];
-
-const chavePonto = (p: P3): string => `${Math.round(p[0] / GRADE)},${Math.round(p[1] / GRADE)},${Math.round(p[2] / GRADE)}`;
-
-function aplicar(m: MatrizColuna | undefined, x: number, y: number, z: number): P3 {
-  if (!m) return [x, y, z];
-  const g = (i: number): number => m[i] ?? 0;
-  return [g(0) * x + g(4) * y + g(8) * z + g(12), g(1) * x + g(5) * y + g(9) * z + g(13), g(2) * x + g(6) * y + g(10) * z + g(14)];
-}
-
-/** Determinante da parte 3×3: negativo = espelhamento, que inverte o sentido dos triângulos. */
-function espelha(m: MatrizColuna | undefined): boolean {
-  if (!m) return false;
-  const g = (i: number): number => m[i] ?? 0;
-  const det = g(0) * (g(5) * g(10) - g(9) * g(6)) - g(4) * (g(1) * g(10) - g(9) * g(2)) + g(8) * (g(1) * g(6) - g(5) * g(2));
-  return det < 0;
-}
-
-/**
- * Malha local (sólida) dos corpos por vista, memoizada pela lista de corpos da resolução (`resolverComponente` devolve a MESMA lista
- * para a mesma família, tipo e valores). A malha de um tê tem milhares de triângulos e levava dezenas de ms a cada corte, elevação ou
- * silhueta; agora é calculada uma vez por resolução. Quem chama com uma lista nova (testes, editor de famílias) só não aproveita o cache.
- */
-const MALHA_POR_VISTA = new WeakMap<CorpoResolvido[], Map<string, Malha>>();
-
-function solidasDaVista(corpos: CorpoResolvido[], vistas: VistaCorte[]): Malha {
-  const chave = vistas.join('+');
-  let porVista = MALHA_POR_VISTA.get(corpos);
-  if (!porVista) { porVista = new Map(); MALHA_POR_VISTA.set(corpos, porVista); }
-  let m = porVista.get(chave);
-  if (!m) { m = malhaDosCorpos(filtrarPorVista(corpos, vistas)).solidas; porVista.set(chave, m); }
-  return m;
-}
-
-/** Triângulos da malha SÓLIDA agrupados por corpo (índice da entrada), já na matriz, com sentido externo preservado. */
-function triangulosPorCorpo(solidas: Malha, matriz?: MatrizColuna): Map<number, Triangulo[]> {
-  const inverte = espelha(matriz);
-  const porCorpo = new Map<number, Triangulo[]>();
-  const ponto = (i: number): P3 => aplicar(matriz, solidas.positions[i * 3] ?? 0, solidas.positions[i * 3 + 1] ?? 0, solidas.positions[i * 3 + 2] ?? 0);
-  for (let t = 0; t * 3 + 2 < solidas.indices.length; t++) {
-    const a = ponto(solidas.indices[t * 3] ?? 0);
-    const b = ponto(solidas.indices[t * 3 + 1] ?? 0);
-    const c = ponto(solidas.indices[t * 3 + 2] ?? 0);
-    const corpo = solidas.pecaDoTriangulo[t] ?? 0;
-    const lista = porCorpo.get(corpo) ?? [];
-    lista.push(inverte ? [a, c, b] : [a, b, c]);
-    porCorpo.set(corpo, lista);
-  }
-  return porCorpo;
-}
-
 /** Matriz identidade 4×4 em ordem de coluna (instância sem matriz). */
 const IDENTIDADE_4X4: MatrizColuna = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-
-/**
- * O que a malha local de um corpo tem de INDEPENDENTE da posição da instância, para uma direção de plano: `vmin`/`vmax` (distância
- * assinada dos vértices ao plano, sem a translação) e `cmin`/`cmax` (o mesmo para o centro de cada triângulo). Com a translação da
- * instância (um escalar, `deslocamento`) dá para decidir, sem montar um triângulo, se o plano atravessa o corpo e se todos os triângulos
- * caem numa faixa atrás do plano. `contornos0` é a silhueta projetada SEM translação (calculada sob demanda e só quando todos os triângulos
- * entram na faixa): a silhueta de um corpo inteiro só se desloca com a instância, então tubos iguais com a mesma orientação dividem uma
- * única união de triângulos (antes, uma união por instância: minutos num prédio com centenas de tubos e tês de 8 mil triângulos).
- */
-interface FaixaDaMalha {
-  vmin: number;
-  vmax: number;
-  cmin: number;
-  cmax: number;
-  contornos0?: number[][];
-  /** Corpo que o plano atravessa a faixa (parte dos triângulos dentro): silhueta sem translação e distância mínima, por deslocamento (1e-7). */
-  parcial?: Map<number, { contornos0: number[][]; distMin: number }>;
-}
-const FAIXAS = new WeakMap<Malha, Map<string, FaixaDaMalha>>();
-const arred9 = (v: number): number => Math.round(v * 1e9) / 1e9;
-
-/** Parte linear da matriz (as três colunas) e a normal unitária, como chave do cache da faixa. */
-function chaveDaFaixa(m: MatrizColuna, n: readonly number[]): string {
-  return [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => arred9(m[i] ?? 0)).join(',') + '|' + n.map(arred9).join(',');
-}
-
-function faixaDaMalha(malha: Malha, m: MatrizColuna, n: readonly number[]): FaixaDaMalha {
-  const chave = chaveDaFaixa(m, n);
-  let porChave = FAIXAS.get(malha);
-  if (!porChave) { porChave = new Map(); FAIXAS.set(malha, porChave); }
-  const guardada = porChave.get(chave);
-  if (guardada) return guardada;
-  const g = (i: number): number => m[i] ?? 0;
-  // v·(Lᵀ n): distância ao plano sem a translação.
-  const nl0 = g(0) * n[0]! + g(1) * n[1]! + g(2) * n[2]!;
-  const nl1 = g(4) * n[0]! + g(5) * n[1]! + g(6) * n[2]!;
-  const nl2 = g(8) * n[0]! + g(9) * n[1]! + g(10) * n[2]!;
-  const pos = malha.positions;
-  const proj = (i: number): number => (pos[i * 3] ?? 0) * nl0 + (pos[i * 3 + 1] ?? 0) * nl1 + (pos[i * 3 + 2] ?? 0) * nl2;
-  let vmin = Infinity, vmax = -Infinity, cmin = Infinity, cmax = -Infinity;
-  for (let t = 0; t * 3 + 2 < malha.indices.length; t++) {
-    const a = proj(malha.indices[t * 3] ?? 0), b = proj(malha.indices[t * 3 + 1] ?? 0), c = proj(malha.indices[t * 3 + 2] ?? 0);
-    vmin = Math.min(vmin, a, b, c); vmax = Math.max(vmax, a, b, c);
-    const cm = (a + b + c) / 3;
-    cmin = Math.min(cmin, cm); cmax = Math.max(cmax, cm);
-  }
-  const f: FaixaDaMalha = { vmin, vmax, cmin, cmax };
-  porChave.set(chave, f);
-  return f;
-}
-
-/** Deslocamento do plano até a origem da instância: distância assinada da translação da matriz ao plano. */
-const deslocamentoAoPlano = (m: MatrizColuna, plano: PlanoDeCorte, n: readonly number[]): number =>
-  ((m[12] ?? 0) - plano.origem[0]) * n[0]! + ((m[13] ?? 0) - plano.origem[1]) * n[1]! + ((m[14] ?? 0) - plano.origem[2]) * n[2]!;
-
-/** Folga numérica das decisões por faixa: só decide pela faixa quando a margem é segura; o resto cai no cálculo triângulo a triângulo. */
-const MARGEM_FAIXA = 1e-9;
-
-const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cruz = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
-/** Ponto do cruzamento da aresta (a, b) com o plano; a ordem canônica faz as duas faces vizinhas chegarem ao mesmo número. */
-function cruzamento(a: P3, da: number, b: P3, db: number): P3 {
-  if (Math.abs(da) <= EPS_PLANO) return a;
-  if (Math.abs(db) <= EPS_PLANO) return b;
-  const ordem = a[0] !== b[0] ? a[0] - b[0] : a[1] !== b[1] ? a[1] - b[1] : a[2] - b[2];
-  const [p, dp, q, dq] = ordem <= 0 ? [a, da, b, db] : [b, db, a, da];
-  const k = dp / (dp - dq);
-  return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k];
-}
-
-interface Segmento {
-  de: P3;
-  para: P3;
-  deChave: string;
-  paraChave: string;
-}
-
-function segmentosDoCorte(triangulos: Triangulo[], origem: P3, normal: P3): Segmento[] {
-  const segmentos: Segmento[] = [];
-  for (const tri of triangulos) {
-    const d = tri.map((v) => dot(sub(v, origem), normal));
-    const acima = d.map((x) => x > -EPS_PLANO);
-    if (acima[0] === acima[1] && acima[1] === acima[2]) continue;
-    // O vértice isolado (o único de um lado) define as duas arestas que cruzam.
-    const solo = acima[0] !== acima[1] ? (acima[0] === acima[2] ? 1 : 0) : 2;
-    const v0 = tri[solo]!;
-    const v1 = tri[(solo + 1) % 3]!;
-    const v2 = tri[(solo + 2) % 3]!;
-    const d0 = d[solo]!;
-    const p = cruzamento(v0, d0, v1, d[(solo + 1) % 3]!);
-    const q = cruzamento(v0, d0, v2, d[(solo + 2) % 3]!);
-    const chaveP = chavePonto(p);
-    const chaveQ = chavePonto(q);
-    if (chaveP === chaveQ) continue;
-    const nTri = cruz(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
-    const direcao = cruz(normal, nTri);
-    const reto = dot(sub(q, p), direcao) >= 0;
-    segmentos.push(reto ? { de: p, para: q, deChave: chaveP, paraChave: chaveQ } : { de: q, para: p, deChave: chaveQ, paraChave: chaveP });
-  }
-  return segmentos;
-}
-
-/** Encadeia segmentos em laços fechados; cadeias que não fecham (malha aberta) são descartadas. */
-function encadear(segmentos: Segmento[]): P3[][] {
-  const porInicio = new Map<string, Segmento[]>();
-  for (const s of segmentos) {
-    const l = porInicio.get(s.deChave) ?? [];
-    l.push(s);
-    porInicio.set(s.deChave, l);
-  }
-  const usados = new Set<Segmento>();
-  const lacos: P3[][] = [];
-  for (const inicio of segmentos) {
-    if (usados.has(inicio)) continue;
-    usados.add(inicio);
-    const pontos: P3[] = [inicio.de];
-    let atual = inicio;
-    let fechou = false;
-    for (let passo = 0; passo <= segmentos.length; passo++) {
-      if (atual.paraChave === inicio.deChave) { fechou = true; break; }
-      pontos.push(atual.para);
-      const proximo = (porInicio.get(atual.paraChave) ?? []).find((s) => !usados.has(s));
-      if (!proximo) break;
-      usados.add(proximo);
-      atual = proximo;
-    }
-    if (fechou && pontos.length >= 3) lacos.push(pontos);
-    if (lacos.length >= MAX_LACOS_POR_CORPO) break;
-  }
-  return lacos;
-}
-
-/** Tira os pontos colineares (o corte atravessa a diagonal de cada face em quadrilátero e deixa vértices no meio da aresta). */
-function semColineares(laco: P3[]): P3[] {
-  let atual = laco;
-  for (let rodada = 0; rodada < 2; rodada++) {
-    atual = atual.filter((p, i) => {
-      const a = atual[(i + atual.length - 1) % atual.length]!;
-      const b = atual[(i + 1) % atual.length]!;
-      const ab = sub(b, a);
-      const comp = Math.hypot(...ab);
-      if (comp < GRADE) return false;
-      return Math.hypot(...cruz(ab, sub(p, a))) / comp > 1e-9;
-    });
-    if (atual.length < 3) return [];
-  }
-  return atual;
-}
-
-type VistaCorte = 'corte' | 'elevacao';
-
-function corpoNaVista(c: CorpoResolvido, vista: VistaCorte): boolean {
-  return !c.vazio && (c.vistas === null || c.vistas.includes(vista));
-}
-
-/** Os corpos que não entram nas vistas dadas viram "vazios" (a malha sólida os ignora). */
-const filtrarPorVista = (corpos: CorpoResolvido[], vistas: VistaCorte[]): CorpoResolvido[] =>
-  corpos.map((c) => (vistas.some((v) => corpoNaVista(c, v)) ? c : { ...c, vazio: true }));
 
 /** Laços do corte de cada corpo pelo plano (índices da entrada; corpo fora da vista `corte`, vazio ou que não toca fica `[]`). */
 export function lacosDoCorte(corpos: CorpoResolvido[], plano: PlanoDeCorte, matriz?: MatrizColuna, forcarTs = false): number[][][] {

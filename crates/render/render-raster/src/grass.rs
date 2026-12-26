@@ -108,6 +108,9 @@ pub struct GrassFieldCache {
     avg_roughness: f32,
 }
 
+/// Material de grama da cena: material, parâmetros, cor linear, rugosidade e textura de cor.
+type GrassMaterial<'a> = (&'a SceneMaterial, GrassParams, [f32; 3], f32, Option<Arc<CpuImage>>);
+
 impl GrassFieldCache {
     /// Assinatura de tudo o que [`Self::build`] lê. Plantas ficam de fora (não hospedam nem tapam a
     /// grama) e, sem nenhum material com grama, a geometria também: editar não refaz o campo.
@@ -161,7 +164,7 @@ impl GrassFieldCache {
 
     #[must_use]
     pub fn build(scene: &SceneSnapshot, images: &HashMap<String, Arc<CpuImage>>) -> Self {
-        let mut grass_mats: HashMap<&str, (&SceneMaterial, GrassParams, [f32; 3], f32, Option<Arc<CpuImage>>)> = HashMap::new();
+        let mut grass_mats: HashMap<&str, GrassMaterial<'_>> = HashMap::new();
         let mut key = 0xcbf2_9ce4_8422_2325_u64;
         mix_u64(&mut key, scene.entities.len() as u64);
 
@@ -1146,7 +1149,7 @@ mod tests {
             index_count: 6,
             topology: Topology::Triangles,
             positions: vec![-52.0, -52.0, 0.0, 52.0, -52.0, 0.0, 52.0, 52.0, 0.0, -52.0, 52.0, 0.0],
-            normals: vec![0.0, 0.0, 1.0].repeat(4),
+            normals: [0.0, 0.0, 1.0].repeat(4),
             uvs: vec![0.0, 0.0, 20.0, 0.0, 20.0, 20.0, 0.0, 20.0],
             indices: vec![0, 1, 2, 0, 2, 3],
             ..SceneMesh::default()

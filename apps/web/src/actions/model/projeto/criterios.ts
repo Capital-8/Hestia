@@ -114,3 +114,7 @@ export function violacoes(planta: Planta, geometrias: readonly GeometriaPaviment
 }
 
 export const pesoDasViolacoes = (v: readonly Violacao[]): number => v.reduce((s, x) => s + x.peso, 0);
+
+/** A partir deste peso a violação é grave (entrada, escada, suíte); abaixo, é leve (lavabo, closet, varanda). */
+export const PESO_GRAVE = 3;
+export const pesoGrave = (v: readonly Violacao[]): number => pesoDasViolacoes(v.filter((x) => x.peso >= PESO_GRAVE));

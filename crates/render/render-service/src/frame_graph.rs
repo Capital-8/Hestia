@@ -408,7 +408,7 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let cloud_lighting = crate::atmosphere_link::cloud_lighting_from_celestial(settings, &celestial);
 
     let artificial_scale = settings.artificial_light_scale();
-    let max_light = scene_lights.iter().map(|l| l.intensity as f32).fold(0.0_f32, f32::max) * artificial_scale;
+    let max_light = scene_lights.iter().map(|l| l.intensity).fold(0.0_f32, f32::max) * artificial_scale;
     let max_source = max_light.max(settings.lamp_brightness().max(0.0));
     let max_safe_stops = if max_source > 15.0 {
         (60_000.0 / max_source).log2().clamp(0.0, 12.0)
@@ -1744,17 +1744,20 @@ pub struct FrameGraph {
     freeze_preview_cloud_clock: bool,
     /// Cache incremental de upload de cena e `MaterialSet` para evitar realocações por quadro.
     cached_upload_sig: Option<crate::dirty_scene::SceneUploadSignature>,
-    cached_upload: Option<(
-        std::sync::Arc<render_raster::SceneUpload>,
-        std::sync::Arc<render_raster::pipeline::MaterialSet>,
-        u64,
-        Option<[f32; 6]>,
-        Vec<SceneWarning>,
-        u64,
-    )>,
+    cached_upload: Option<CachedUpload>,
     /// Cache conservador de oclusão total do céu `(scene_hash, camera_pos_cm, occluded)`.
     sky_occlusion_cache: Option<(SceneHash, [i32; 3], bool)>,
 }
+
+/// Upload da cena, `MaterialSet`, assinatura dos materiais, caixa estática, avisos de textura e assinatura das texturas.
+type CachedUpload = (
+    std::sync::Arc<render_raster::SceneUpload>,
+    std::sync::Arc<render_raster::pipeline::MaterialSet>,
+    u64,
+    Option<[f32; 6]>,
+    Vec<SceneWarning>,
+    u64,
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ShadowMotionKey {
@@ -2844,7 +2847,7 @@ impl FrameGraph {
         let sun_elev_deg = celestial.sun.elevation_apparent_rad.to_degrees() as f32;
         let night_ramp = night_ramp_for_sun_elev(sun_elev_deg);
         let artificial_scale = settings.artificial_light_scale();
-        let max_light = scene.lights.iter().map(|l| l.intensity as f32).fold(0.0_f32, f32::max) * artificial_scale;
+        let max_light = scene.lights.iter().map(|l| l.intensity).fold(0.0_f32, f32::max) * artificial_scale;
         let max_source = max_light.max(settings.lamp_brightness().max(0.0));
         let max_safe_stops = if max_source > 15.0 {
             (60_000.0 / max_source).log2().clamp(0.0, 12.0)
@@ -4670,7 +4673,7 @@ impl FrameGraph {
                     self.idle_rt_compile = None;
                 }
                 Ok(None) => {}
-                Err(()) => {
+                Err(_) => {
                     self.idle_rt_compile = None;
                     self.idle_rt_failed = Some((self.width, self.height));
                 }
@@ -5019,7 +5022,7 @@ impl FrameGraph {
             });
             // F2.2: um draw por grupo de índices, com o material do grupo (`first_instance`).
             // F2.8: com a máscara ligada o chão do mundo fica de fora e entra no passe seguinte.
-            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &project_draws);
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, material_set, &project_draws);
             self.instanced.draw_gbuffer(&mut pass, &self.frame_bind, &instanced_list);
             if let Some(grass_st) = self.grass_state.as_ref() {
                 self.grass.draw_gbuffer(
@@ -5073,7 +5076,7 @@ impl FrameGraph {
                 multiview_mask: None,
             });
             self.pipelines
-                .draw_gbuffer_ground(&mut pass, &self.frame_bind, &material_set, &project_depth_bind, &ground_draws);
+                .draw_gbuffer_ground(&mut pass, &self.frame_bind, material_set, &project_depth_bind, &ground_draws);
         }
 
         // 1b. W69: chanfro de arestas (bevel estilo Enscape) ainda dentro do nó `gbuffer-culling`,
@@ -5543,9 +5546,11 @@ impl FrameGraph {
                     &self.gpu.queue,
                     &mut encoder,
                     &mut self.sky_seen,
-                    &frame_sky.atm_sky,
-                    sky_scale,
-                    frame_sky.astro.moon_dir_rad,
+                    crate::atmosphere_link::SkySeenSky {
+                        params: &frame_sky.atm_sky,
+                        scale: sky_scale,
+                        astro_key: frame_sky.astro.moon_dir_rad,
+                    },
                 );
             }
         }
@@ -5967,7 +5972,7 @@ impl FrameGraph {
                         &self.gpu.queue,
                         &mut encoder,
                         m,
-                        &material_set,
+                        material_set,
                         ambient_bind,
                         self.lights.bind_group(),
                         &planar_entities,
@@ -6089,7 +6094,7 @@ impl FrameGraph {
                 &self.targets.hdr.view,
                 &self.targets.gbuffer_depth_view,
                 &self.frame_bind,
-                &material_set,
+                material_set,
                 ambient_bind,
                 self.lights.bind_group(),
                 ssr_glass_bind,
@@ -6423,7 +6428,7 @@ impl FrameGraph {
                 &self.targets.ldr.view,
                 (self.display_width, self.display_height),
                 &project_draws,
-                &material_set,
+                material_set,
                 &flags,
                 highlight.fill_alpha,
                 highlight.outline_alpha,
@@ -7417,7 +7422,7 @@ impl FrameGraph {
     }
 
     /// Coleta final da captura: a mesma indireta difusa da prévia parada, com mais amostras, num G-buffer próprio
-    /// de até [`crate::captura_blocos::GATHER_MAX_WIDTH`]. `None` = sem sondas/memória: o traceador resolve sozinho.
+    /// de até [`crate::captura_camadas::GATHER_MAX_WIDTH`]. `None` = sem sondas/memória: o traceador resolve sozinho.
     #[allow(clippy::too_many_arguments)]
     fn gather_for_capture(
         &mut self,
@@ -7431,7 +7436,7 @@ impl FrameGraph {
         depth_ab: (f32, f32),
     ) -> Option<[wgpu::TextureView; 2]> {
         self.ddgi.as_ref()?.cache_for_pt(&scene.scene_hash)?;
-        let (gw, gh) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        let (gw, gh) = crate::captura_camadas::gather_dimensions(target.0, target.1);
         // Névoa volumétrica é de baixa frequência: meia resolução reduz readback/fillrate em 4× e o
         // `FogLayer::sample` recompõe em resolução cheia com interpolação bilinear.
         let (w, h) = ((gw / 2).max(2), (gh / 2).max(2));
@@ -7467,12 +7472,12 @@ impl FrameGraph {
             sky_oct_view: Some(self.ibl.prefiltered_view()),
             ddgi_cache: self.ddgi.as_ref().and_then(|d| d.cache_for_pt(&scene.scene_hash)),
         };
-        pass.gather_still(&self.gpu.queue, &inputs, uniform, crate::captura_blocos::GATHER_SAMPLES, &mut || keep_going())
+        pass.gather_still(&self.gpu.queue, &inputs, uniform, crate::captura_camadas::GATHER_SAMPLES, &mut || keep_going())
     }
 
     /// Névoa da captura: a mesma marcha da prévia (mapa de sombra do sol + G-buffer do projeto) para a imagem
-    /// inteira, até [`crate::captura_blocos::GATHER_MAX_WIDTH`], com a média de
-    /// [`crate::captura_blocos::FOG_FRAMES`] quadros com jitter no lugar do TAA. `None` = sem névoa nesta cena.
+    /// inteira, até [`crate::captura_camadas::GATHER_MAX_WIDTH`], com a média de
+    /// [`crate::captura_camadas::FOG_FRAMES`] quadros com jitter no lugar do TAA. `None` = sem névoa nesta cena.
     fn fog_layer_for_capture(
         &mut self,
         camera: &Camera,
@@ -7481,11 +7486,11 @@ impl FrameGraph {
         material_set: &render_raster::pipeline::MaterialSet,
         instanced_list: &InstancedDrawList,
         grass_cam_wind: ([f32; 3], [f32; 4], [f32; 4]),
-    ) -> Result<Option<crate::captura_blocos::FogLayer>, FrameError> {
+    ) -> Result<Option<crate::captura_camadas::FogLayer>, FrameError> {
         let Some(fog) = self.capture_fog.take() else {
             return Ok(None);
         };
-        let (gw, gh) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        let (gw, gh) = crate::captura_camadas::gather_dimensions(target.0, target.1);
         // Névoa volumétrica é de baixa frequência: meia resolução reduz readback/fillrate em 4× e o
         // `FogLayer::sample` recompõe em resolução cheia com interpolação bilinear.
         let (w, h) = ((gw / 2).max(2), (gh / 2).max(2));
@@ -7502,8 +7507,8 @@ impl FrameGraph {
         self.last_shadow_frame = None;
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let casters: Vec<UploadedEntity> = entities.iter().filter(|entity| crate::ground::casts_shadow(&entity.id)).cloned().collect();
-        let mut layer = crate::captura_blocos::FogLayer::new(w, h);
-        for index in 0..crate::captura_blocos::FOG_FRAMES {
+        let mut layer = crate::captura_camadas::FogLayer::new(w, h);
+        for index in 0..crate::captura_camadas::FOG_FRAMES {
             let Some(vp) = camera.sub_frustum_view_projection(w, h, 0, 0, w, h, tile_aa_jitter_ndc(index, w, h), true) else {
                 break;
             };
@@ -8438,9 +8443,7 @@ impl FrameGraph {
                             );
                             let batch = if use_ai_denoise && orc.max_spp >= 64 && !all_sky {
                                 let rem = orc.max_spp.saturating_sub(samples_done);
-                                if cur_batch_idx == 0 {
-                                    4_u32.min(rem).max(1)
-                                } else if needs_aa && cur_batch_idx < aa_batches {
+                                if cur_batch_idx == 0 || (needs_aa && cur_batch_idx < aa_batches) {
                                     4_u32.min(rem).max(1)
                                 } else if !needs_aa && cur_batch_idx == 1 && samples_done < min_non_sky_spp {
                                     (min_non_sky_spp - samples_done).min(rem).max(1)
@@ -8452,7 +8455,7 @@ impl FrameGraph {
                             } else if !use_ai_denoise && needs_aa && !all_sky && cur_batch_idx < 16 {
                                 // Sem redutor de ruído, mantém peso igual (4 spp) em até 16 posições Halton
                                 // subpixel; antes os lotes 4..6 recebiam 16 spp cada (75% do peso) e geravam degraus.
-                                orc.max_spp.saturating_sub(samples_done).min(4).max(1)
+                                orc.max_spp.saturating_sub(samples_done).clamp(1, 4)
                             } else {
                                 base_batch
                             };
@@ -9799,19 +9802,23 @@ fn cena_minima_aquecimento() -> (SceneSnapshot, Camera) {
     vidro_mat.double_sided = true;
     vidro_mat.ior = Some(1.5);
 
-    let mut opaco_mesh = SceneMesh::default();
-    opaco_mesh.hash = "blake3:warm_opaque_tri".to_owned();
-    opaco_mesh.positions = vec![-1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 0.0, 2.0, 2.0];
-    opaco_mesh.normals = vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0];
-    opaco_mesh.uvs = vec![0.0, 0.0, 1.0, 0.0, 0.5, 1.0];
-    opaco_mesh.indices = vec![0, 1, 2];
+    let opaco_mesh = SceneMesh {
+        hash: "blake3:warm_opaque_tri".to_owned(),
+        positions: vec![-1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 0.0, 2.0, 2.0],
+        normals: vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0],
+        uvs: vec![0.0, 0.0, 1.0, 0.0, 0.5, 1.0],
+        indices: vec![0, 1, 2],
+        ..Default::default()
+    };
 
-    let mut vidro_mesh = SceneMesh::default();
-    vidro_mesh.hash = "blake3:warm_glass_tri".to_owned();
-    vidro_mesh.positions = vec![-0.4, 1.0, 0.3, 0.4, 1.0, 0.3, 0.0, 1.0, 1.3];
-    vidro_mesh.normals = vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0];
-    vidro_mesh.uvs = vec![0.0, 0.0, 1.0, 0.0, 0.5, 1.0];
-    vidro_mesh.indices = vec![0, 1, 2];
+    let vidro_mesh = SceneMesh {
+        hash: "blake3:warm_glass_tri".to_owned(),
+        positions: vec![-0.4, 1.0, 0.3, 0.4, 1.0, 0.3, 0.0, 1.0, 1.3],
+        normals: vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0],
+        uvs: vec![0.0, 0.0, 1.0, 0.0, 0.5, 1.0],
+        indices: vec![0, 1, 2],
+        ..Default::default()
+    };
 
     let mut e_opaco = SceneEntity::new("warm_e_opaque", "wall");
     e_opaco.mesh = Some(opaco_mesh);
@@ -10483,7 +10490,7 @@ mod casa_vitrine_v4_tests {
                 if let Some((ph, p_boost)) = prev_sky_boost {
                     let ratio = cur_boost / p_boost.max(1e-6);
                     assert!(
-                        ratio <= 2.6 && ratio >= 1.0 / 2.6,
+                        (1.0 / 2.6..=2.6).contains(&ratio),
                         "salto abrupto de sky_moon_boost ({date}) entre {ph:.2}h e {h:.2}h: {p_boost} -> {cur_boost}"
                     );
                 }
@@ -10506,7 +10513,7 @@ mod casa_vitrine_v4_tests {
         let ext = ddgi_night_max_radiance(7.74, 1.0);
         let int_room = ddgi_night_max_radiance(7.74, render_raster::interior::INTERIOR_SKY_VISIBILITY);
         assert!(
-            ext >= DDGI_MAX_RADIANCE && ext <= 20.0 + 1e-4,
+            (DDGI_MAX_RADIANCE..=20.0 + 1e-4).contains(&ext),
             "exterior noturno limitado sem estourar 2º piso: {ext}"
         );
         assert!(

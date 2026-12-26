@@ -30,6 +30,8 @@ export interface Planta {
   cotaBase: number;
   /** Altura do vaso (m), quando `hospedeiro === 'vaso'`. */
   vasoAltura?: number;
+  /** A copa esconde o que está atrás dela (planta, corte e elevação). Ausente = sim; só `false` é gravado. */
+  ocultaAtras?: boolean;
   mark: string;
   comments: string;
   order: number;
@@ -80,6 +82,8 @@ export interface Espalhamento {
   /** Permite plantar sobre construção, piscina e piso. Padrão: não. */
   permitirSobreConstrucao: boolean;
   borrachas: BorrachaEspalhamento[];
+  /** As plantas do espalhamento escondem o que está atrás delas. Ausente = sim; só `false` é gravado. */
+  ocultaAtras?: boolean;
   /** Id de uma laje/piso, quando o espalhamento é sobre laje (jardim em cobertura). Ausente = terreno. */
   hospedeiroId?: Id;
   mark: string;

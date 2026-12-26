@@ -471,7 +471,7 @@ mod tests {
 
     fn passo_relogio(indice: u64) -> u64 {
         // 60 Hz realista: 16, 17, 16, 17… ms por observação (média ~16,67 ms).
-        if indice % 2 == 0 {
+        if indice.is_multiple_of(2) {
             16
         } else {
             17
@@ -530,7 +530,7 @@ mod tests {
         let fim = 60_000_u64;
         while agora < fim {
             // Pico de 120 ms a cada 15 quadros (~250 ms), abaixo do teto de pausa de 250 ms.
-            let quadro = if indice % 15 == 0 { 120.0 } else { 16.0 };
+            let quadro = if indice.is_multiple_of(15) { 120.0 } else { 16.0 };
             let nivel = controlador.observar(agora, Some(quadro), true);
             if nivel != anterior {
                 mudancas += 1;

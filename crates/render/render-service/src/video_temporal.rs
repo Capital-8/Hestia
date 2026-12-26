@@ -77,6 +77,8 @@ impl VideoTemporalAccumulator {
     /// `shift_px` permite passar um deslocamento global `(dx, dy)` de reprojeção quando não há
     /// vetor de movimento por pixel; `(0.0, 0.0)` reprojeta na mesma coordenada protegida pelas
     /// travas de normal, albedo e caixa de variância `3×3`.
+    // Mesma assinatura de `accumulate_rgb32_with_motion`, sem os dois parâmetros de movimento.
+    #[allow(clippy::too_many_arguments)]
     pub fn accumulate_rgb32(
         &mut self,
         width: u32,
@@ -387,7 +389,7 @@ mod tests {
                 }
             }
         }
-        let normal = vec![0.0, 0.0, 1.0].repeat(n);
+        let normal = [0.0, 0.0, 1.0].repeat(n);
         // Aquece histórico em 0.20 (4 quadros para sair de 1/(k+1) e entrar em regime estacionário).
         for _ in 0..4 {
             let mut f0 = vec![0.20_f32; n * 3];

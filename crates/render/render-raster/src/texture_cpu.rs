@@ -272,16 +272,18 @@ pub fn mip_chain_owned(base: CpuImage, kind: MipKind) -> Vec<CpuImage> {
     };
     let vazia = base.width == 0 || base.height == 0;
     let mut chain = vec![base];
-    while !vazia {
-        let last = &chain[chain.len() - 1];
-        if last.width <= 1 && last.height <= 1 {
-            break;
+    if !vazia {
+        loop {
+            let last = &chain[chain.len() - 1];
+            if last.width <= 1 && last.height <= 1 {
+                break;
+            }
+            let mut next = downsample(last, kind);
+            if let (MipKind::SrgbAlphaCoverage { cutoff }, Some(target)) = (kind, target_cov) {
+                rescale_alpha_to_coverage(&mut next, cutoff, target);
+            }
+            chain.push(next);
         }
-        let mut next = downsample(last, kind);
-        if let (MipKind::SrgbAlphaCoverage { cutoff }, Some(target)) = (kind, target_cov) {
-            rescale_alpha_to_coverage(&mut next, cutoff, target);
-        }
-        chain.push(next);
     }
     chain
 }

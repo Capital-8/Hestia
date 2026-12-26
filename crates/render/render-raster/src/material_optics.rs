@@ -42,7 +42,7 @@ pub const RIPPLE_WEIGHTS: [f32; 3] = [0.5, 0.3, 0.2];
 // spec: 0.2.9 materiais-pro §3 — razão entre o número de onda de cada senoide e o dominante.
 pub const RIPPLE_K_RATIO: [f32; 3] = [1.0, 1.7, 2.3];
 // spec: 0.2.9 materiais-pro §3 — direções (unitárias, plano XY do mundo) das senoides.
-pub const RIPPLE_DIRS: [[f32; 2]; 3] = [[0.8, 0.6], [-0.5, 0.866_025_4], [0.173_648_18, -0.984_807_75]];
+pub const RIPPLE_DIRS: [[f32; 2]; 3] = [[0.8, 0.6], [-0.5, 0.866_025_4], [0.173_648_18, -0.984_807_7]];
 // spec: 0.2.9 materiais-pro §3 — multiplicador da fase de cada senoide e deslocamento fixo (rad).
 pub const RIPPLE_PHASE_MUL: [f32; 3] = [1.0, 1.3, -0.8];
 // spec: 0.2.9 materiais-pro §3 — deslocamento fixo de fase de cada senoide (rad), para as ondas não alinharem na origem.
@@ -73,7 +73,7 @@ pub struct SheenParams {
 /// Código de sheen (1..=96, `0` = sem sheen) a partir do peso, da rugosidade e do ganho da cor sobre o albedo.
 #[must_use]
 pub fn sheen_code(weight: f32, roughness: f32, gain: f32) -> u32 {
-    if !(weight > 0.0) {
+    if weight.is_nan() || weight <= 0.0 {
         return 0;
     }
     let wi = (weight.clamp(0.0, 1.0) * 6.0 - 1.0).round().clamp(0.0, 5.0) as u32;
@@ -148,7 +148,9 @@ pub fn water_class(ior: f32) -> f32 {
 /// Transmissão difusa lida de `emissive_flags.w` de um tecido (`None` se a classe não é tecido).
 #[must_use]
 pub fn decode_fabric_transmission(class_w: f32) -> Option<f32> {
-    (class_w >= FABRIC_CLASS_BASE - 0.5 && class_w < WATER_CLASS_BASE - 0.5).then(|| (class_w - FABRIC_CLASS_BASE).clamp(0.0, 1.0))
+    (FABRIC_CLASS_BASE - 0.5..WATER_CLASS_BASE - 0.5)
+        .contains(&class_w)
+        .then(|| (class_w - FABRIC_CLASS_BASE).clamp(0.0, 1.0))
 }
 
 /// IOR lido de `emissive_flags.w` da água (`None` se a classe não é água).
@@ -371,7 +373,7 @@ mod tests {
     fn beer_lambert_reproduz_a_cor_na_distancia_declarada() {
         // Transmitância 0,25 em 2 m ⇒ σ = ln(4)/2; em 2 m volta 0,25 e em 4 m 0,0625.
         let sigma = absorption_sigma([0.25, 0.5, 1.0], 2.0);
-        assert!((sigma[0] - 0.693_147_2).abs() < 1e-5);
+        assert!((sigma[0] - std::f32::consts::LN_2).abs() < 1e-5);
         assert!((sigma[1] - 0.346_573_6).abs() < 1e-5);
         assert_eq!(sigma[2], 0.0);
         let t2 = beer_transmittance(sigma, 2.0);
@@ -450,7 +452,7 @@ mod tests {
         assert_eq!(decode_sheen_code(97), None);
         // Veludo do catálogo: peso 0,95, rugosidade 0,35, ganho ~2,9 → níveis 5, 0 (0,30), 3 (3,1).
         let c = sheen_code(0.95, 0.35, 2.9);
-        assert_eq!(c, 1 + 16 * 5 + 0 + 3);
+        assert_eq!(c, 1 + 16 * 5 + 3); // o nível 0 de rugosidade não soma
         let p = decode_sheen_code(c).expect("sheen");
         assert!((p.weight - 1.0).abs() < 1e-6 && (p.roughness - 0.30).abs() < 1e-6 && (p.gain - 3.1).abs() < 1e-5);
         // Todos os códigos 1..=96 decodificam e voltam ao mesmo código.

@@ -28,7 +28,7 @@ fn default_settings() -> RenderSettings {
     s
 }
 
-fn add_box(snapshot: &mut SceneSnapshot, id: &str, mat: &str, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) {
+fn add_box(snapshot: &mut SceneSnapshot, id: &str, mat: &str, [x0, y0, z0]: [f32; 3], [x1, y1, z1]: [f32; 3]) {
     let positions = vec![x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1];
     let indices = vec![
         0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
@@ -65,8 +65,8 @@ fn contratos_e_resolucao_efetiva_captura_nuvens() {
     assert!(capture_texels_per_pixel > preview_texels_per_pixel);
 
     // 2. Orçamento de lotes AA das nuvens na captura (≥ 2 passadas × ≥ 4 amostras sub-pixel = ≥ 8 amostras base).
-    assert!(CLOUD_LAYERED_STILL_TRACES >= 2);
-    assert!(CLOUD_LAYERED_STILL_SAMPLES >= 4);
+    const { assert!(CLOUD_LAYERED_STILL_TRACES >= 2) };
+    const { assert!(CLOUD_LAYERED_STILL_SAMPLES >= 4) };
 
     // 3. Ambos os modos de nuvens (padrão e em camadas) passam por pixel com `0x800` na captura,
     //    HALTON deslocado por lote, detalhe fino de borda, AA em 2..4 lotes e proteção de céu no OIDN.
@@ -220,7 +220,7 @@ fn captura_nuvens_coerente_mais_nitida_deterministica_e_interior_zero_custo() {
 
     let mut outdoor = common::empty_snapshot(1);
     outdoor.materials.push(common::material("mat_concreto"));
-    add_box(&mut outdoor, "plinth", "mat_concreto", -8.0, 8.0, -8.0, 8.0, 0.0, 0.05);
+    add_box(&mut outdoor, "plinth", "mat_concreto", [-8.0, -8.0, 0.0], [8.0, 8.0, 0.05]);
     let cam = Camera {
         position: Vec3::new(0.0, 0.0, 1.7),
         target: Vec3::new(-49.0, -4.5, 8.5),
@@ -270,12 +270,12 @@ fn captura_nuvens_coerente_mais_nitida_deterministica_e_interior_zero_custo() {
     // Cena interna completamente fechada (sem céu visível): `clouds.density = 0.0` vs `0.7` deve produzir resultado idêntico em tempo equivalente.
     let mut closed = common::empty_snapshot(2);
     closed.materials.push(common::material("mat_tinta"));
-    add_box(&mut closed, "sala_f", "mat_tinta", -3.0, 3.0, -3.0, 3.0, 0.0, 0.1);
-    add_box(&mut closed, "sala_t", "mat_tinta", -3.0, 3.0, -3.0, 3.0, 2.8, 2.9);
-    add_box(&mut closed, "sala_n", "mat_tinta", -3.0, 3.0, 2.9, 3.0, 0.0, 2.9);
-    add_box(&mut closed, "sala_s", "mat_tinta", -3.0, 3.0, -3.0, -2.9, 0.0, 2.9);
-    add_box(&mut closed, "sala_o", "mat_tinta", -3.0, -2.9, -3.0, 3.0, 0.0, 2.9);
-    add_box(&mut closed, "sala_l", "mat_tinta", 2.9, 3.0, -3.0, 3.0, 0.0, 2.9);
+    add_box(&mut closed, "sala_f", "mat_tinta", [-3.0, -3.0, 0.0], [3.0, 3.0, 0.1]);
+    add_box(&mut closed, "sala_t", "mat_tinta", [-3.0, -3.0, 2.8], [3.0, 3.0, 2.9]);
+    add_box(&mut closed, "sala_n", "mat_tinta", [-3.0, 2.9, 0.0], [3.0, 3.0, 2.9]);
+    add_box(&mut closed, "sala_s", "mat_tinta", [-3.0, -3.0, 0.0], [3.0, -2.9, 2.9]);
+    add_box(&mut closed, "sala_o", "mat_tinta", [-3.0, -3.0, 0.0], [-2.9, 3.0, 2.9]);
+    add_box(&mut closed, "sala_l", "mat_tinta", [2.9, -3.0, 0.0], [3.0, 3.0, 2.9]);
     let cam_int = Camera {
         position: Vec3::new(0.0, -1.8, 1.5),
         target: Vec3::new(0.0, 1.0, 1.4),

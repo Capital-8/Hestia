@@ -1,9 +1,12 @@
+import { DE_TABELAS031, EN_TABELAS031, ES_TABELAS031, FR_TABELAS031, IT_TABELAS031, PL_TABELAS031, PT_TABELAS031 } from './tabelas031.ts';
+
 /**
  * Shard de dicionário: tabelas de quantitativos — nomes de arquivo do CSV, subtítulo com plural, rótulos de
  * coluna sem unidade fixa e vazio de ambientes. Prefixo `scx_`; `sched_*`/`col_*` existentes ficam no dicionário
  * central. Paridade PT/EN garantida pelo tipo.
  */
 export const PT_SCHEDULES_EXTRA = {
+  ...PT_TABELAS031,
   // Nome do arquivo exportado (o nome do projeto, dado do usuário, vem antes do hífen)
   scx_csv_default_project: 'projeto',
   scx_csv_file_wall: 'paredes',
@@ -61,6 +64,7 @@ export const PT_SCHEDULES_EXTRA = {
 } as const;
 
 export const EN_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string> = {
+  ...EN_TABELAS031,
   scx_csv_default_project: 'project',
   scx_csv_file_wall: 'walls',
   scx_csv_file_floor: 'floors',
@@ -113,6 +117,7 @@ export const EN_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string>
 };
 
 export const ES_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string> = {
+  ...ES_TABELAS031,
   scx_csv_default_project: 'proyecto',
   scx_csv_file_wall: 'muros',
   scx_csv_file_floor: 'suelos',
@@ -165,6 +170,7 @@ export const ES_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string>
 };
 
 export const DE_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string> = {
+  ...DE_TABELAS031,
   scx_csv_default_project: 'projekt',
   scx_csv_file_wall: 'waende',
   scx_csv_file_floor: 'boeden',
@@ -217,6 +223,7 @@ export const DE_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string>
 };
 
 export const FR_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string> = {
+  ...FR_TABELAS031,
   scx_csv_default_project: 'projet',
   scx_csv_file_wall: 'murs',
   scx_csv_file_floor: 'sols',
@@ -269,6 +276,7 @@ export const FR_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string>
 };
 
 export const IT_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string> = {
+  ...IT_TABELAS031,
   scx_csv_default_project: 'progetto',
   scx_csv_file_wall: 'pareti',
   scx_csv_file_floor: 'pavimenti',
@@ -321,6 +329,7 @@ export const IT_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string>
 };
 
 export const PL_SCHEDULES_EXTRA: Record<keyof typeof PT_SCHEDULES_EXTRA, string> = {
+  ...PL_TABELAS031,
   scx_csv_default_project: 'projekt',
   scx_csv_file_wall: 'ściany',
   scx_csv_file_floor: 'podłogi',

@@ -7,14 +7,23 @@ import { useUi } from '../../editor/state.ts';
 import { useUnits } from '../useUnits.ts';
 import { Dialog } from './Dialog.tsx';
 import { Dica, Rodape, Vazio } from '../kit/index.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
+import { ControlesColunas } from './tabela/ControlesColunas.tsx';
+import type { ColunaTela } from './tabela/colunas.ts';
+import { colunasVisiveis } from './tabela/modelo.ts';
+import { TabelaElementos } from './tabela/TabelaElementos.tsx';
+import { useEstadoTabela } from './tabela/useEstadoTabela.ts';
 
 const TXT = {
   pt: { title: 'Tabela de guarda-corpos', cols: ['Tipo', 'Nível', 'Hospedeiro', 'Eixo', 'Desenvolvido', 'Corrimão', 'Trilhos', 'Balaústres', 'Postes', 'Painéis', 'Volume'], total: 'Total', empty: 'Nenhum guarda-corpo no projeto.', wait: 'Calculando no kernel Rust…', close: 'Fechar', host: { escada: 'Escada', rampa: 'Rampa', manual: 'Manual' } },
   en: { title: 'Railing schedule', cols: ['Type', 'Level', 'Host', 'Axis', 'Developed', 'Handrail', 'Rails', 'Balusters', 'Posts', 'Panels', 'Volume'], total: 'Total', empty: 'No railings in the project.', wait: 'Calculating in the Rust kernel…', close: 'Close', host: { escada: 'Stair', rampa: 'Ramp', manual: 'Manual' } },
 } as const;
 
-/** Grandeza de cada coluna da tabela (a unidade vem das unidades do projeto). */
-const COL_Q: ReadonlyArray<Quantity | null> = [null, null, null, 'length', 'length', 'length', 'length', null, null, 'area', 'volume'];
+type Linha = ReturnType<typeof buildGuardaCorpoSchedule>['rows'][number];
+
+const GRUPOS: CamposDeGrupo<Linha> = { tipo: (r) => [r.typeId, r.typeName], nivel: (r) => [r.levelId, r.levelName] };
 
 /** Tabela de guarda-corpos (decisão 0055): linhas e totais vêm de `quant_guarda` (kernel), a mesma fonte do desenho. */
 export function GuardaCorpoScheduleDialog(): ReactElement {
@@ -24,10 +33,26 @@ export function GuardaCorpoScheduleDialog(): ReactElement {
   const f = (n: number, q: Quantity): string => formatQuantity(units, q, n, { withUnit: false, ...(q === 'volume' ? { decimals: 4 } : {}) });
   const t = lang === 'en' ? TXT.en : TXT.pt;
   const sch = useMemo(() => buildGuardaCorpoSchedule(p), [p]);
-  const tot = sch.rows.reduce(
-    (a, r) => ({ eixo: a.eixo + r.comprimentoEixo, dev: a.dev + r.comprimentoDesenvolvido, co: a.co + r.metrosCorrimao, tr: a.tr + r.metrosTrilho, ba: a.ba + r.balaustres, po: a.po + r.postes, ar: a.ar + r.areaPaineis, vo: a.vo + r.volume }),
-    { eixo: 0, dev: 0, co: 0, tr: 0, ba: 0, po: 0, ar: 0, vo: 0 },
-  );
+  const tb = useEstadoTabela('railings');
+  const grupos = useGrupos(sch.rows, tb.agrupar, GRUPOS, p, lang);
+  const texto = (id: string, i: number, celula: (r: Linha) => string): ColunaTela<Linha> => ({ id, titulo: t.cols[i]!, ordenavel: false, celula });
+  const medida = (id: string, i: number, q: Quantity, v: (r: Linha) => number): ColunaTela<Linha> => ({
+    id, titulo: `${t.cols[i]} (${unitSymbol(units, q)})`, num: true, ordenavel: false, celula: (r) => f(v(r), q), soma: v, formatoSoma: (n) => f(n, q),
+  });
+  const contagem = (id: string, i: number, v: (r: Linha) => number): ColunaTela<Linha> => ({ id, titulo: t.cols[i]!, num: true, ordenavel: false, celula: v, soma: v });
+  const colunas: ColunaTela<Linha>[] = [
+    texto('typeName', 0, (r) => r.typeName),
+    texto('levelName', 1, (r) => r.levelName),
+    texto('hospedeiro', 2, (r) => t.host[r.hospedeiro]),
+    medida('comprimentoEixo', 3, 'length', (r) => r.comprimentoEixo),
+    medida('comprimentoDesenvolvido', 4, 'length', (r) => r.comprimentoDesenvolvido),
+    medida('metrosCorrimao', 5, 'length', (r) => r.metrosCorrimao),
+    medida('metrosTrilho', 6, 'length', (r) => r.metrosTrilho),
+    contagem('balaustres', 7, (r) => r.balaustres),
+    contagem('postes', 8, (r) => r.postes),
+    medida('areaPaineis', 9, 'area', (r) => r.areaPaineis),
+    medida('volume', 10, 'volume', (r) => r.volume),
+  ];
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   return (
     <Dialog title={t.title} onClose={close} footer={<Rodape onFechar={close} />}>
@@ -36,43 +61,13 @@ export function GuardaCorpoScheduleDialog(): ReactElement {
       ) : sch.rows.length === 0 ? (
         <Vazio>{t.empty}</Vazio>
       ) : (
-        <div className="wsched-scroll">
-          <table className="layers wsched">
-            <thead>
-              <tr>{t.cols.map((c, i) => { const q = COL_Q[i]; return <th key={c} className={i >= 3 ? 'num' : undefined}>{q ? `${c} (${unitSymbol(units, q)})` : c}</th>; })}</tr>
-            </thead>
-            <tbody>
-              {sch.rows.map((r) => (
-                <tr key={r.guardaId}>
-                  <td>{r.typeName}</td>
-                  <td>{r.levelName}</td>
-                  <td>{t.host[r.hospedeiro]}</td>
-                  <td className="num">{f(r.comprimentoEixo, 'length')}</td>
-                  <td className="num">{f(r.comprimentoDesenvolvido, 'length')}</td>
-                  <td className="num">{f(r.metrosCorrimao, 'length')}</td>
-                  <td className="num">{f(r.metrosTrilho, 'length')}</td>
-                  <td className="num">{r.balaustres}</td>
-                  <td className="num">{r.postes}</td>
-                  <td className="num">{f(r.areaPaineis, 'area')}</td>
-                  <td className="num">{f(r.volume, 'volume')}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th colSpan={3}>{t.total}</th>
-                <td className="num">{f(tot.eixo, 'length')}</td>
-                <td className="num">{f(tot.dev, 'length')}</td>
-                <td className="num">{f(tot.co, 'length')}</td>
-                <td className="num">{f(tot.tr, 'length')}</td>
-                <td className="num">{tot.ba}</td>
-                <td className="num">{tot.po}</td>
-                <td className="num">{f(tot.ar, 'area')}</td>
-                <td className="num">{f(tot.vo, 'volume')}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+        <>
+          <div className="wsched-bar">
+            <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
+            <ControlesColunas colunas={colunas} ocultas={tb.ocultas} onAlternar={tb.alternar} />
+          </div>
+          <TabelaElementos colunas={colunasVisiveis(colunas, tb.ocultas)} linhas={sch.rows} grupos={grupos} chave={(r) => r.guardaId} sort={null} onSort={tb.ordenarPor} total={t.total} />
+        </>
       )}
     </Dialog>
   );

@@ -174,8 +174,8 @@ fn run() -> Result<(), String> {
     } else {
         default_settings(&args.sky, args.time_of_day)
     };
-    if args.time_of_day.is_some() {
-        settings.atmosphere.time_of_day = args.time_of_day.expect("some");
+    if let Some(time_of_day) = args.time_of_day {
+        settings.atmosphere.time_of_day = time_of_day;
     }
 
     let mut camera = if val.get("camera").is_some() && !val["camera"].is_null() {

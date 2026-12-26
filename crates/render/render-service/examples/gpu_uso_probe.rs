@@ -25,6 +25,8 @@ fn gpu_busy_now() -> Option<u32> {
         .and_then(|s| s.trim().parse::<u32>().ok())
 }
 
+// Passo de um roteiro de medição: cada parâmetro é um eixo independente do ensaio.
+#[allow(clippy::too_many_arguments)]
 fn measure_state(
     label: &str,
     secs: f64,

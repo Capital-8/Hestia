@@ -1,44 +1,44 @@
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
-import { formatQuantity, type Quantity, type ResolvedUnits } from '@hestia/model';
+import { useMemo, useState, type ReactElement } from 'react';
+import { formatQuantity } from '@hestia/model';
 import { buildRoomSchedule, filterRoomRows, roomScheduleToCsv, sumRoomRows, type RoomScheduleRow } from '@hestia/engine';
 import { useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { sufixoAtalho } from '../../editor/shortcutConfig.ts';
-import { cmpTexto, resolveText, t as translate, useI18n, dictOf, I18N, type Lang, type TextLike } from '../../editor/i18n.ts';
+import { cmpTexto, resolveText, t as translate, useI18n, dictOf, type Lang, type TextLike } from '../../editor/i18n.ts';
 import { saveText } from '../../editor/saveText.ts';
-import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
 import { Botao, Dica, Lista, Rodape, Vazio } from '../kit/index.ts';
-import { scheduleCell, scheduleHeader } from './scheduleUnits.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
+import { ControlesColunas } from './tabela/ControlesColunas.tsx';
+import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
+import { csvDaTabela } from './tabela/csv.ts';
+import { colunasVisiveis } from './tabela/modelo.ts';
+import { TabelaElementos } from './tabela/TabelaElementos.tsx';
+import { useEstadoTabela, type Ordem } from './tabela/useEstadoTabela.ts';
 import { useUnits } from '../useUnits.ts';
 
-interface Col {
-  key: keyof RoomScheduleRow;
-  /** Chave do rótulo em I18N (PT/EN). */
-  labelKey: keyof typeof I18N.pt;
-  /** Presente nas colunas numéricas: casas decimais e alinhamento à direita. */
-  decimals?: number;
-  /** Grandeza da coluna: converte o valor SI para a unidade do projeto. */
-  quantity?: Quantity;
-}
+type Col = DefColuna<RoomScheduleRow>;
 
 const COLS: Col[] = [
   { key: 'number', labelKey: 'col_number' },
   { key: 'name', labelKey: 'col_name' },
   { key: 'levelName', labelKey: 'col_level' },
-  { key: 'area', labelKey: 'col_area', decimals: 2, quantity: 'area' },
-  { key: 'perimeter', labelKey: 'col_perimeter', decimals: 2, quantity: 'length' },
+  { key: 'area', labelKey: 'col_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'perimeter', labelKey: 'col_perimeter', decimals: 2, quantity: 'length', somavel: true },
   { key: 'ceilingHeight', labelKey: 'col_ceiling_height', decimals: 2, quantity: 'length' },
-  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume' },
+  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume', somavel: true },
   { key: 'floorFinish', labelKey: 'col_floor_finish' },
   { key: 'wallFinish', labelKey: 'col_wall_finish' },
   { key: 'ceilingFinish', labelKey: 'col_ceiling_finish' },
 ];
 
-interface Sort {
-  key: keyof RoomScheduleRow;
-  dir: 1 | -1;
-}
+const GRUPOS: CamposDeGrupo<RoomScheduleRow> = {
+  nivel: (r) => [r.levelId, r.levelName],
+};
+
+type Sort = Ordem<keyof RoomScheduleRow & string>;
 
 const compare = (a: RoomScheduleRow, b: RoomScheduleRow, s: Sort, lang: Lang): number => {
   const x = a[s.key];
@@ -47,10 +47,8 @@ const compare = (a: RoomScheduleRow, b: RoomScheduleRow, s: Sort, lang: Lang): n
   return r * s.dir;
 };
 
-const cellValue = (r: RoomScheduleRow, c: Col, units: ResolvedUnits): ReactNode => {
-  const v = r[c.key];
-  return typeof v === 'number' ? (c.quantity ? scheduleCell(units, c.quantity, v, c.decimals) : String(v)) : v;
-};
+/** O CSV sai com as mesmas colunas, na mesma ordem da tela. */
+export const chavesCsv = (): string[] => COLS.map((c) => c.key);
 
 /** Tabela de ambientes com ordenação, filtro por nível, totais e exportação CSV (padrão da tabela de pisos). */
 export function RoomScheduleDialog(): ReactElement {
@@ -59,8 +57,8 @@ export function RoomScheduleDialog(): ReactElement {
   const t = dictOf(lang);
   const units = useUnits();
   const schedule = useMemo(() => buildRoomSchedule(p), [p]);
-  const [levelId, setLevelId] = useState('');
-  const [sort, setSort] = useState<Sort | null>(null);
+  const tb = useEstadoTabela<keyof RoomScheduleRow & string>('rooms');
+  const { levelId, setLevelId, sort, ocultas } = tb;
   const [msg, setMsg] = useState<TextLike>('');
 
   const visible = useMemo(() => {
@@ -69,16 +67,17 @@ export function RoomScheduleDialog(): ReactElement {
   }, [schedule, levelId, sort, lang]);
 
   const totals = useMemo(() => sumRoomRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
-  const toggleSort = (key: keyof RoomScheduleRow): void =>
-    setSort((s) => (s && s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+  const colunas = useMemo(() => colunasDaTela(COLS, units, t, ''), [units, t]);
+  const visiveis = colunasVisiveis(colunas, ocultas);
 
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
     // i18n: passar `lang` quando o engine aceitar (cabeçalho e separador decimal do CSV).
-    const status = await saveText(`${base}-${t.scx_csv_file_room}.csv`, roomScheduleToCsv(visible, totals, units, lang));
+    const status = await saveText(`${base}-${t.scx_csv_file_room}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => roomScheduleToCsv(l, sumRoomRows(l), units, lang), chaves: chavesCsv, ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -105,39 +104,15 @@ export function RoomScheduleDialog(): ReactElement {
       <div className="wsched-bar">
         <label htmlFor="rsc-level">{t.col_level}</label>
         <Lista id="rsc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
+        <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
       </div>
 
       {visible.length === 0 ? (
         schedule.rows.length === 0 ? <Vazio>{translate(lang, 'scx_empty_room', { key: sufixoAtalho('room') })}</Vazio> : <Dica>{t.sched_none_room}</Dica>
       ) : (
         <>
-          <div className="wsched-scroll">
-            <table className="layers wsched">
-              <thead>
-                <tr>
-                  {COLS.map((c) => (
-                    <th key={c.key} className={c.decimals !== undefined ? 'num' : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                      <button type="button" className="sortbtn" onClick={() => toggleSort(c.key)} title={t.sched_sort_col}>
-                        {c.quantity ? scheduleHeader(units, t[c.labelKey], c.quantity) : t[c.labelKey]}
-                        {sort?.key === c.key ? <Icon name={sort.dir === 1 ? 'up' : 'down'} size={11} /> : null}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((r) => (
-                  <tr key={r.roomId}>
-                    {COLS.map((c) => (
-                      <td key={c.key} className={c.decimals !== undefined ? 'num' : undefined}>
-                        {cellValue(r, c, units)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.roomId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoomScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_room_one : t.sched_noun_room}</span>
             <span>{t.sched_total_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

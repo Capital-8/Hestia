@@ -16,7 +16,7 @@ jobs:
       - run: npm run check
       - run: npm run build
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
 
   # Renderizador (F1): workspace Rust próprio, contratos de cena e fronteiras. Os testes de GPU
   # declaram a ausência de adaptador e passam (o job não depende de runner com GPU).

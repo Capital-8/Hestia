@@ -82,6 +82,7 @@ export function ventoDoProjeto(p: Pick<Project, 'vento'>): Required<VentoCena> {
 }
 
 const finito = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const opcaoValida = (v: unknown): boolean => v === undefined || typeof v === 'boolean';
 
 function misturaIssue(m: ItemMisturaVegetacao[], lang: VegLang): string | null {
   if (m.length === 0) return tv(lang, 'veg_err_mistura_vazia');
@@ -95,12 +96,13 @@ function misturaIssue(m: ItemMisturaVegetacao[], lang: VegLang): string | null {
 }
 
 /** Valida uma planta; devolve a mensagem do primeiro problema ou null. */
-export function plantaIssue(pl: Pick<Planta, 'especieId' | 'at' | 'altura' | 'copa' | 'giro' | 'semente' | 'cotaBase'>, lang: VegLang = 'pt'): string | null {
+export function plantaIssue(pl: Pick<Planta, 'especieId' | 'at' | 'altura' | 'copa' | 'giro' | 'semente' | 'cotaBase' | 'ocultaAtras'>, lang: VegLang = 'pt'): string | null {
   if (!pl.especieId) return tv(lang, 'veg_err_especie');
   if (!finito(pl.at.x) || !finito(pl.at.y)) return tv(lang, 'veg_err_posicao');
   if (!finito(pl.altura) || pl.altura < LIMITES_VEGETACAO.alturaMin || pl.altura > LIMITES_VEGETACAO.alturaMax) return tv(lang, 'veg_err_altura');
   if (!finito(pl.copa) || pl.copa < LIMITES_VEGETACAO.copaMin || pl.copa > LIMITES_VEGETACAO.copaMax) return tv(lang, 'veg_err_copa');
   if (!finito(pl.giro) || !finito(pl.semente) || !finito(pl.cotaBase)) return tv(lang, 'veg_err_numero');
+  if (!opcaoValida(pl.ocultaAtras)) return tv(lang, 'veg_err_ocultar');
   return null;
 }
 
@@ -112,6 +114,7 @@ export function espalhamentoIssue(e: Omit<Espalhamento, 'order' | 'id' | 'levelI
   if (!finito(e.distanciaMinima) || e.distanciaMinima < LIMITES_VEGETACAO.distanciaMinimaMin) return tv(lang, 'veg_err_distancia');
   if (!finito(e.variacaoEscala) || e.variacaoEscala < 0 || e.variacaoEscala > 0.6) return tv(lang, 'veg_err_variacao');
   if (!finito(e.semente)) return tv(lang, 'veg_err_numero');
+  if (!opcaoValida(e.ocultaAtras)) return tv(lang, 'veg_err_ocultar');
   return misturaIssue(e.mistura, lang);
 }
 

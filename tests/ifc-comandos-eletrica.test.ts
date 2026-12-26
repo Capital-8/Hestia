@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { isComponent, migrateProject, ProjectStore, serializeProject, type Component, type Project } from '@hestia/model';
 import { letrasDeComando } from '@hestia/render';
-import { exportIfc } from '../ifc/ifcExport.ts';
-import type { IfcGeometry } from '../ifc/ifcTypes.ts';
-import { importIfc } from './mapping.ts';
-import { ifcBoxes, ref, type TestBox } from './ifcTestKit.ts';
+import { exportIfc } from '../packages/io/src/ifc/ifcExport.ts';
+import type { IfcGeometry } from '../packages/io/src/ifc/ifcTypes.ts';
+import { importIfc } from '../packages/io/src/ifcImport/mapping.ts';
+import { ifcBoxes, ref, type TestBox } from '../packages/io/src/ifcImport/ifcTestKit.ts';
 
 const VAZIO: IfcGeometry = { walls: [], openings: [], floors: [], slabs: [], roofs: [], stairs: [] };
 const PISO = { id: 900, type: 'IFCSLAB', name: 'Piso distante', x: -20, y: -20, z: 0, dx: 1, dy: 1, dz: 0.1 };

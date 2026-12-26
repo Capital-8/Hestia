@@ -12,7 +12,7 @@ import { withoutHestiaProperties } from './hestia.ts';
 import type { Ctx } from './mapping.ts';
 import { guid } from './mappingUtil.ts';
 import { componenteDeLuz } from './luzImport.ts';
-import { propertiesOf } from './psets.ts';
+import { propertiesOf, storedPropertiesOf } from './psets.ts';
 import type { StepEntity } from './step.ts';
 import {
   normalizarTexto,
@@ -117,8 +117,10 @@ function idUnico(ctx: Ctx, base: string): Id {
   return `${base}_${n}`;
 }
 
-function propsIfc(props: IfcProperty[]): { ifcProperties?: IfcProperty[] } {
-  const limpos = withoutHestiaProperties(props);
+/** Grava, dos nomes em `props`, o valor de cada conjunto (o reconhecimento usa um por nome). */
+function propsIfc(ctx: Ctx, e: StepEntity, props: IfcProperty[]): { ifcProperties?: IfcProperty[] } {
+  const nomes = new Set(props.map((p) => p.name));
+  const limpos = withoutHestiaProperties(storedPropertiesOf(ctx.f, e, ctx.typeOf.get(e.id))).filter((p) => nomes.has(p.name));
   return limpos.length ? { ifcProperties: limpos } : {};
 }
 
@@ -243,7 +245,7 @@ export function criarComponenteDispositivo(
     mark: ctx.f.text(e, 7).trim(),
     ...(familia.caixaEmbutida !== undefined ? { caixaEmbutida: true } : {}),
     ...(hospedeiro ? { hospedeiro } : {}),
-    ...propsIfc(props),
+    ...propsIfc(ctx, e, props),
   };
   return comp;
 }
@@ -297,7 +299,7 @@ export function criarComponenteSegmento(
     inclinacao: [inc, 0],
     values: valores,
     mark: ctx.f.text(e, 7).trim(),
-    ...propsIfc(props),
+    ...propsIfc(ctx, e, props),
   };
 }
 
@@ -349,5 +351,5 @@ export function criarComponenteLuz(
     }
   }
   if (lim) ajustarCentroDaLuz(ctx, comp, lim.centro);
-  return { ...comp, ...propsIfc(props) };
+  return { ...comp, ...propsIfc(ctx, e, props) };
 }

@@ -180,11 +180,11 @@ fn nutation_and_obliquity(t: f64) -> (f64, f64, f64) {
     let m_s = rad_norm(357.527_72 + 35_999.050_340 * t - 0.000_160_3 * t * t - t.powi(3) / 300_000.0);
     let mp_s = rad_norm(134.962_98 + 477_198.867_398 * t + 0.008_697_2 * t * t + t.powi(3) / 56_250.0);
     let f_s = rad_norm(93.271_91 + 483_202.017_538 * t - 0.003_682_5 * t * t + t.powi(3) / 327_270.0);
-    let omega = rad_norm(125.044_52 - 1934.136_261 * t + 0.002_070_8 * t * t + t.powi(3) / 450_000.0);
+    let omega = rad_norm(125.044_52 - 1_934.136_261 * t + 0.002_070_8 * t * t + t.powi(3) / 450_000.0);
 
     // Principais termos de nutação (em 0,0001 arcsec → radianos).
-    let ls = rad_norm(280.4665 + 36_000.7698 * t);
-    let lp = rad_norm(218.3165 + 481_267.8813 * t);
+    let ls = rad_norm(280.4665 + 36_000.769_8 * t);
+    let lp = rad_norm(218.3165 + 481_267.881_3 * t);
     let dpsi_as = (-17.1996 - 0.017_42 * t) * omega.sin()
         + (-1.3187 - 0.000_16 * t) * (2.0 * ls).sin()
         + (-0.2274) * (2.0 * lp).sin()

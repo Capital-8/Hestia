@@ -9,6 +9,12 @@ import { useUnits } from '../useUnits.ts';
 import { Dialog } from '../dialogs/Dialog.tsx';
 import { Botao, Rodape, Vazio } from '../kit/index.ts';
 import { nomeDaEspecie } from './nomes.ts';
+import { ControlesColunas } from '../dialogs/tabela/ControlesColunas.tsx';
+import type { ColunaTela } from '../dialogs/tabela/colunas.ts';
+import { csvDaTabela } from '../dialogs/tabela/csv.ts';
+import { colunasVisiveis } from '../dialogs/tabela/modelo.ts';
+import { TabelaElementos } from '../dialogs/tabela/TabelaElementos.tsx';
+import { useEstadoTabela } from '../dialogs/tabela/useEstadoTabela.ts';
 
 /** Tabela do quantitativo de vegetação: quantidade, porte e altura por espécie, áreas de forração e grama e CSV. */
 export function VegetacaoScheduleDialog(): ReactElement {
@@ -22,10 +28,24 @@ export function VegetacaoScheduleDialog(): ReactElement {
   const length = (v: number): string => formatQuantity(units, 'length', v, { decimals: 2, withUnit: false });
   const area = (v: number): string => formatQuantity(units, 'area', v, { decimals: 2 });
 
+  type Linha = (typeof schedule.rows)[number];
+  const tb = useEstadoTabela('vegetation');
+  const colunas: ColunaTela<Linha>[] = [
+    { id: 'especie', titulo: t('veg_col_especie'), ordenavel: false, celula: (r) => nomeDaEspecie(r.especieId) },
+    { id: 'quantidade', titulo: t('veg_col_qtd'), num: true, ordenavel: false, celula: (r) => r.quantidade },
+    { id: 'porte', titulo: t('veg_col_porte'), ordenavel: false, celula: (r) => portes[r.porte] },
+    { id: 'altura', titulo: `${t('veg_col_altura')} (${unitSymbol(units, 'length')})`, num: true, ordenavel: false, celula: (r) => length(r.alturaMedia) },
+    { id: 'copa', titulo: `${t('veg_col_copa')} (${unitSymbol(units, 'length')})`, num: true, ordenavel: false, celula: (r) => length(r.copaMedia) },
+  ];
+
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t('scx_csv_default_project');
-    const csv = vegetacaoScheduleToCsv(
-      schedule,
+    const csv = csvDaTabela({
+      linhas: schedule.rows,
+      chaves: () => colunas.map((c) => c.id),
+      ocultas: tb.ocultas,
+      gerar: (rows) => vegetacaoScheduleToCsv(
+      { ...schedule, rows },
       units,
       {
         especie: t('veg_col_especie'),
@@ -40,7 +60,8 @@ export function VegetacaoScheduleDialog(): ReactElement {
         nomeEspecie: nomeDaEspecie,
       },
       undefined,
-    );
+      ),
+    });
     const status = await saveText(`${base}-${t('veg_menu_schedule')}.csv`, csv);
     setMsg(status);
     useUi.setState({ status });
@@ -67,30 +88,12 @@ export function VegetacaoScheduleDialog(): ReactElement {
       {schedule.rows.length === 0 ? (
         <Vazio>{t('veg_empty')}</Vazio>
       ) : (
-        <div className="wsched-scroll">
-          <table className="layers wsched">
-            <thead>
-              <tr>
-                <th>{t('veg_col_especie')}</th>
-                <th className="num">{t('veg_col_qtd')}</th>
-                <th>{t('veg_col_porte')}</th>
-                <th className="num">{`${t('veg_col_altura')} (${unitSymbol(units, 'length')})`}</th>
-                <th className="num">{`${t('veg_col_copa')} (${unitSymbol(units, 'length')})`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {schedule.rows.map((r) => (
-                <tr key={r.especieId}>
-                  <td>{nomeDaEspecie(r.especieId)}</td>
-                  <td className="num">{r.quantidade}</td>
-                  <td>{portes[r.porte]}</td>
-                  <td className="num">{length(r.alturaMedia)}</td>
-                  <td className="num">{length(r.copaMedia)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="wsched-bar">
+            <ControlesColunas colunas={colunas} ocultas={tb.ocultas} onAlternar={tb.alternar} />
+          </div>
+          <TabelaElementos colunas={colunasVisiveis(colunas, tb.ocultas)} linhas={schedule.rows} chave={(r) => r.especieId} sort={null} onSort={tb.ordenarPor} />
+        </>
       )}
       <div className="total">
         <span>{`${t('veg_total')} ${schedule.total}`}</span>

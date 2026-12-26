@@ -24,7 +24,7 @@ fn cena(mostrar_fundo: bool) -> (SceneSnapshot, Camera, CoreSettings) {
     let raw = std::fs::read_to_string(cena_dir().join("cena.json")).expect("cena.json");
     let envelope: Value = serde_json::from_str(&raw).expect("JSON da cena");
     let snapshot: SceneSnapshot = serde_json::from_value(envelope["snapshot"].clone()).expect("snapshot");
-    let camera: Camera = serde_json::from_value(serde_json::to_value(&snapshot.camera).expect("câmera")).expect("câmera de núcleo");
+    let camera: Camera = serde_json::from_value(serde_json::to_value(snapshot.camera).expect("câmera")).expect("câmera de núcleo");
     let raw = std::fs::read_to_string(cena_dir().join("settings.json")).expect("settings.json");
     let envelope: Value = serde_json::from_str(&raw).expect("settings");
     let mut settings = envelope["settings"].clone();
