@@ -1,5 +1,5 @@
 import { fiacaoDoProjeto } from '@hestia/engine';
-import { createEmptyProject, familiaDaBiblioteca, type Component, type Project } from '@hestia/model';
+import { createEmptyProject, familiaDaBiblioteca, type Component, type Project, conjuntoPadraoDoPrograma } from '@hestia/model';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { componentsPlanOps } from './planComponents.ts';
 import { estatisticasLayoutEletrico, layoutEletrico, MAX_CIRCUITOS_NA_CHAMADA, zerarEstatisticasLayoutEletrico } from './planFiacao.ts';
@@ -143,5 +143,11 @@ describe('fiação na planta elétrica', () => {
     expect(linhas(p, false)).toBeGreaterThan(0);
     expect(linhas(p, true)).toBe(0);
     expect(linhas({ ...p, dimensionamentoEletrico: { fiacao: { linhasDeComandoNaFolha: true } } }, true)).toBeGreaterThan(0);
+  });
+
+  it('o nome do quadro sai uma vez só junto dele', () => {
+    const opc = { escala: 50, eletricaLegivel: true, conjuntoSimbolos: conjuntoPadraoDoPrograma() };
+    const ops = componentsPlanOps(cena(), 'lv_0', tema, undefined, false, 'medium', false, opc);
+    expect(ops.labels.filter((l) => l.text === 'qd')).toHaveLength(1);
   });
 });

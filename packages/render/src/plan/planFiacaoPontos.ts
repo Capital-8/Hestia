@@ -62,7 +62,7 @@ function bordaDosTracos(tracos: readonly { pts: readonly Vec2[]; closed: boolean
   return melhor;
 }
 
-function caixaDoSimbolo(p: Project, c: Component, escala: number, conjunto: ConjuntoSimbolos | undefined): Pick<PontoEletrico, 'caixa' | 'borda'> {
+function caixaDoSimbolo(p: Project, c: Component, escala: number, conjunto: ConjuntoSimbolos | undefined): Pick<PontoEletrico, 'caixa' | 'borda'> & { nomeEscrito: boolean } {
   const pts: Vec2[] = [];
   const simb = simbolosDePlanta(p, c, LIGHT.inkSoft, 'medium', LIGHT.bg, escala, conjunto, LIGHT.ink);
   for (const l of simb.labels) pts.push(l.at);
@@ -79,7 +79,9 @@ function caixaDoSimbolo(p: Project, c: Component, escala: number, conjunto: Conj
   const xs = pts.map((q) => q.x);
   const ys = pts.map((q) => q.y);
   if (tomadaSimples) borda = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
-  return { caixa: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) }, ...(borda ? { borda } : {}) };
+  const nome = p.quadrosEletricos?.[c.id]?.nome || c.mark;
+  const nomeEscrito = Boolean(nome) && simb.labels.some((l) => l.text === nome);
+  return { caixa: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) }, ...(borda ? { borda } : {}), nomeEscrito };
 }
 
 /** Símbolos elétricos visíveis do pavimento (tudo o que não é eletroduto), em ordem de id, com o texto de cada ponto. */
@@ -106,15 +108,19 @@ export function pontosDoNivel(p: Project, levelId: Id, hidden: ReadonlySet<Id> |
     const linhas: string[] = [];
     const d = doPonto.get(c.id);
     const interruptor = /interruptor/.test(c.familyId);
-    if (tipo === 'quadro') linhas.push(p.quadrosEletricos?.[c.id]?.nome ?? c.mark ?? '');
-    else {
+    const desenho = caixaDoSimbolo(p, c, escala, conjunto);
+    if (tipo === 'quadro') {
+      // O símbolo de um conjunto já escreve o nome do quadro junto dele: a fiação só o põe quando falta.
+      if (!desenho.nomeEscrito) linhas.push(p.quadrosEletricos?.[c.id]?.nome ?? c.mark ?? '');
+    }    else {
       if (cfg.circuito && d && !interruptor) linhas.push(d.numeros.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join('; '));
       const letra = letras.get(c.id);
       if (cfg.letra && letra !== undefined) linhas.push(letra);
       // Potência: luminárias e tomadas de uso específico; a tomada comum não repete o mesmo número em cada uma.
       if (cfg.potencia && d && !interruptor && d.va > 0 && (tipo === 'luminaria' || d.especial)) linhas.push(textoEtiquetaPotencia(d.va, lang));
     }
-    out.push({ id: c.id, componente: c, ...caixaDoSimbolo(p, c, escala, conjunto), ...(tipo === 'quadro' ? { quadro: true } : {}), linhas: linhas.filter((l) => l !== '') });
+    const { nomeEscrito: _nome, ...caixas } = desenho;
+    out.push({ id: c.id, componente: c, ...caixas, ...(tipo === 'quadro' ? { quadro: true } : {}), linhas: linhas.filter((l) => l !== '') });
   }
   return out;
 }
