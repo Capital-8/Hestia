@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LevelResolveCache, type ResolvedLevel } from '@hestia/engine';
 import { projetoComPavimentos } from '@hestia/engine/src/worker/fixturePavimentos.ts';
-import type { Id, Project } from '@hestia/model';
+import { createEmptyProject, type Id, type Project } from '@hestia/model';
 import type { Scene3DOptions } from '@hestia/render';
 import { FOLGA_GESTO_MS, definirPreviaFerramenta, interacaoAtiva, marcarInteracao, marcarPonteiro, ocupadoComFerramenta, previaFerramentaAtiva, quandoLivre, quandoParado, reiniciarInteracaoParaTeste } from '../editor/interacaoAtiva.ts';
 import { criarMontagemVista3d } from './montagemVista3d.ts';
@@ -10,7 +10,7 @@ import { criarAgendaPreparo3d } from './preparo3dOcioso.ts';
 
 const OPT: Scene3DOptions = { edges: false, shadows: false, dark: false };
 const nivelFalso = (id: Id): ResolvedLevel => ({ levelId: id }) as unknown as ResolvedLevel;
-const projetoDeIds = (ids: Id[]): Project => ({ levels: ids.map((id, i) => ({ id, name: id, elevation: i * 3 })), elements: {} }) as unknown as Project;
+const projetoDeIds = (ids: Id[]): Project => ({ ...createEmptyProject(), levels: ids.map((id, i) => ({ id, name: id, elevation: i * 3 })), elements: {} }) as unknown as Project;
 
 /** Cena que só conta atualizações (nenhum cálculo de malha no teste de CPU). */
 class CenaContada implements CenaMontagem {
