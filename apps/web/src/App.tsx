@@ -21,7 +21,7 @@ import { IconDefs } from './ui/Icon.tsx';
 import { IfcImportOverlay } from './ui/IfcImportOverlay.tsx';
 import { RenderView } from './ui/render/RenderView.tsx';
 import { aquecerSheetPartsWorker } from './ui/sheet/sheetPartsWorker.ts';
-import { aquecerVista3dWorker } from './ui/sheet/vista3dWorker.ts';
+import { aquecerVista3dWorker } from './ui/sheet/vista3dCliente.ts';
 import { VisualizadorTelaCheiaHost } from './ui/render/galeria/visualizador/index.ts';
 import { fecharIntegracaoRenderViewSeExistir, agendarPreAquecimentoRender } from './render/integracao/sessaoView.ts';
 import { HomeScreen } from './ui/home/HomeScreen.tsx';

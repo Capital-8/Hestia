@@ -104,7 +104,7 @@ import {
   encerrarVista3dWorker,
   limparCacheVista3dWorker,
   useVista3dAsync as executarVista3dAsync,
-} from './vista3dWorker.ts';
+} from './vista3dCliente.ts';
 
 class WorkerFalso {
   static ultimo: WorkerFalso | null = null;

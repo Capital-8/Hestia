@@ -159,6 +159,11 @@ pub mod volume_sobreposicao;
 // Linhas ocultas da vista 3D vetorial na prancha (BVH + qualquer acerto).
 pub mod vista3d_bvh;
 pub mod vista3d_partes;
+mod vista3d_partes_abi;
+mod vista3d_partes_linhas;
+mod vista3d_partes_regioes;
+#[cfg(test)]
+mod vista3d_partes_testes;
 mod vista3d_partes_tlas;
 pub mod vista3d_zbuf;
 // CSG BSP, silhueta por contorno e corte de corpos.

@@ -62,7 +62,7 @@ import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
 import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, liberarCenaVetorial, liberarTexturasDeMoveis, limparCacheComponentes, limparCachePlanView, limparCacheVista3d, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionFrame, sectionItems, sheetCacheStats, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
 import { encerrarSheetPartsWorker } from '../ui/sheet/sheetPartsWorker.ts';
-import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dWorker.ts';
+import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dCliente.ts';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
 import { opcoesDeEncaixeAtuais } from './encaixeComponente.ts';

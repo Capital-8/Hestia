@@ -4,7 +4,7 @@ import { buildSheetLayers, lazyDrawListOfLayers, type Lang, type SheetDrawList, 
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { useSheetPartsAsync } from './sheetPartsWorker.ts';
-import { useVista3dAsync } from './vista3dWorker.ts';
+import { useVista3dAsync } from './vista3dCliente.ts';
 
 /**
  * Orquestra as camadas da prancha na tela: ajusta vistas fora do selo, dispara workers para plantas/cortes e vista 3D,
