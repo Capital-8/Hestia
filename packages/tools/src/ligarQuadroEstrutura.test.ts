@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeBeam, makeColumn, makeWall, migrateProject, type Project } from '@hestia/model';
-import { comandosDoPlano, diagnosticarRede, fiacaoDoProjeto, ligacaoNoMundo, planejarLigacaoDeTodos, planejarPontoNaParede, resolverComponente } from '@hestia/engine';
+import { comandosDoPlano, diagnosticarRede, estatisticasCruzamentos, reiniciarEstatisticasCruzamentos, fiacaoDoProjeto, ligacaoNoMundo, planejarLigacaoDeTodos, planejarPontoNaParede, resolverComponente } from '@hestia/engine';
 import { eletrodutos, montarCenaLaje } from './cenaLajeEletrica.testutil.ts';
 import { gravarLigacoes } from './ligarQuadro.ts';
 import { opcoesEletroduto } from './eletrodutoTool.ts';
@@ -90,5 +90,16 @@ describe('eletroduto em projeto pequeno com vigas e pilares', () => {
     });
     expect(passam.length).toBeGreaterThan(0);
     expect(cruzamentos(store.project)).toEqual([]);
+  });
+
+  it('uma edição fora da rede e da estrutura não refaz a conferência dos trechos', () => {
+    const store = montar();
+    estrutura(store);
+    ligar(store);
+    const avisos = cruzamentos(store.project);
+    reiniciarEstatisticasCruzamentos();
+    store.exec({ type: 'addWall', wall: makeWall({ id: 'outra', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 9, y: 0 }, b: { x: 9, y: 4 } }) });
+    expect(cruzamentos(store.project)).toEqual(avisos);
+    expect(estatisticasCruzamentos().trechos).toBe(0);
   });
 });
