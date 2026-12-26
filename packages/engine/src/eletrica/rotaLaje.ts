@@ -1,5 +1,7 @@
 import { isOpening, isWall, levelElevation, wallThicknessOf, wallType, type Id, type Project } from '@hestia/model';
 import { planejarCaminhoEmbutido } from './eletrodutoEmbutido.ts';
+import { conferirDentroDaConstrucao } from './lajeSobre.ts';
+import { planejarRotaNaLaje } from './rotaNaLaje.ts';
 import { nivelTemParedeObliqua, planejarRotasDoTubo, type OpcoesRotaDoTubo } from './rotaPorTubo.ts';
 import type { PortaDeEletroduto } from './ligarCircuitoAoQuadro.ts';
 
@@ -222,6 +224,11 @@ function limparColineares(pts: readonly V3[]): V3[] {
   return out;
 }
 
+function atravessaVao(p: Project, levelId: Id, pts: readonly V3[]): boolean {
+  const trechos = pts.slice(1).map((b, i) => ({ a: pts[i]!, b }));
+  return conferirDentroDaConstrucao(p, levelId, trechos, 0.01) === 'atravessa_vao';
+}
+
 /**
  * Traça o caminho ortogonal pela laje de `de` até `para` em `cotaM`:
  * sai da porta de origem, sobe até `cotaM`, corre pela laje desviando de portas e janelas do pavimento e desce até `para`.
@@ -238,7 +245,14 @@ export function calcularCaminhoPelaLaje(
   // pontos estão a profundidades diferentes, o desvio entre as paredes internas da caixa e do quadro é curto demais para
   // as conexões; aí a rota sobe à laje em vez de ser recusada na gravação.
   const embutido = planejarCaminhoEmbutido(p, levelId, de, para, { flexivel: tubo.flexivel === true });
-  if (embutido && trechosCabemEmbutido(embutido.pontos)) return embutido.pontos;
+  // Embutido na parede só quando não passa por dentro de porta ou janela.
+  if (embutido && trechosCabemEmbutido(embutido.pontos) && !atravessaVao(p, levelId, embutido.pontos)) return embutido.pontos;
+  // Flexível com laje de concreto acima: corre dentro dela, nunca solto junto à parede.
+  if (tubo.flexivel === true) {
+    // Folgas pelo DN 32 (o maior da linha): o diâmetro pode subir depois pela ocupação e o traçado continua valendo.
+    const naLaje = planejarRotaNaLaje(p, levelId, de, para, 0.016, Math.max(tubo.raioMinimoM ?? 0, 0.192));
+    if (naLaje) return naLaje;
+  }
   // O tubo flexível (e o rígido em pavimento com parede inclinada ou curva) segue as paredes: embutido, margeando ou atravessando.
   if (tubo.flexivel === true || nivelTemParedeObliqua(p, levelId)) {
     const rota = planejarRotasDoTubo(p, levelId, de, para, { ...tubo, flexivel: tubo.flexivel === true })[0];

@@ -1,4 +1,4 @@
-import { comandosDoKit, encaixarComponenteEletrico, origemDaPecaCentradaNoPonto, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
+import { comandosDoKit, cotaDaCaixaNaLaje, encaixarComponenteEletrico, origemDaPecaCentradaNoPonto, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import { KITS, inclinacaoNoTeto, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
 import { ToolBase } from './base.ts';
@@ -149,7 +149,9 @@ export class ComponentTool extends ToolBase {
     const centrada = origemDaPecaCentradaNoPonto(this.env.project(), familia, base, at);
     const baseCentrada = centrada.x === at.x && centrada.y === at.y ? base : { ...base, x: centrada.x, y: centrada.y };
     if (zRelOverride !== undefined) return this.encaixarNoEletrico(familia, this.encaixarNoSoquete(familia, this.comHospedeiro(familia, baseCentrada)));
-    const z = ov?.cota ?? zInicialNoNivel(this.env.project(), familia, baseCentrada.levelId, resolverComponente(this.env.project(), baseCentrada).env);
+    // Caixa de teto com laje de concreto acima vai na laje; o resto segue o forro do nível.
+    const z = ov?.cota ?? cotaDaCaixaNaLaje(this.env.project(), familia, baseCentrada.levelId, at)?.z
+      ?? zInicialNoNivel(this.env.project(), familia, baseCentrada.levelId, resolverComponente(this.env.project(), baseCentrada).env);
     return this.encaixarNoEletrico(familia, this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? baseCentrada : { ...baseCentrada, z })));
   }
 
@@ -288,6 +290,7 @@ export class ComponentTool extends ToolBase {
     } else {
       c = this.draft(familia, at, newId('cm'));
     }
+    let lajeFina = false;
     try {
       const enc = familia.hospedagem === 'parede' ? encaixarComponenteEletrico(this.env.project(), c, familia) : { componente: c };
       c = enc.componente;
@@ -302,13 +305,14 @@ export class ComponentTool extends ToolBase {
         if (this.env.options().caixaNoForro !== false && this.env.options().insercaoComponente?.semCaixaTeto !== true) {
           const plano = planejarCaixaDeTeto(this.env.project(), c);
           if (plano) for (const cmd of plano.comandos) this.env.exec(cmd);
+          lajeFina = plano?.aviso !== undefined;
         }
       });
     } catch (e) {
       this.env.say(e instanceof Error ? e.message : String(e));
       return;
     }
-    const aviso = this.avisoSoquete !== null ? ` ${this.avisoSoquete}` : '';
+    const aviso = `${this.avisoSoquete !== null ? ` ${this.avisoSoquete}` : ''}${lajeFina ? ` ${this.t('tl_msg_caixa_laje_fina')}` : ''}`;
     this.env.say(`${this.t('tl_msg_component_inserted', { nome: familia.nome })}${aviso}`);
   }
 

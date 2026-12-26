@@ -251,6 +251,8 @@ export const FAMILIA_LUZ_PISO: Familia = familia({
     posicaoLocalMm: { x: 175, y: 175, z: 1790 },
     direcaoLocal: { x: 0, y: 0, z: 1 },
   },
+  // Luminária de pé: o eletroduto chega pelo piso, por baixo da base (no topo ficaria solto no ar).
+  ligacoes: ligacaoDeEletroduto('P / 2', '0').map((l) => ({ ...l, nome: l.id === 'eletroduto' ? 'Entrada de eletroduto: base' : 'Ponto de força (bornes na base)', posicao: [l.posicao[0], l.posicao[1], '0'], direcao: ['0', '0', '-1'] })),
 });
 
 // ───────────────────────── 6. painel LED ─────────────────────────

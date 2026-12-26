@@ -19,4 +19,6 @@ export * from './quadroEletrico.ts';
 export * from './moverComCaixa.ts';
 export * from './fiacao.ts';
 export * from './caixaDeTeto.ts';
+export * from './lajeSobre.ts';
+export * from './rotaNaLaje.ts';
 export * from './rotaPorTubo.ts';

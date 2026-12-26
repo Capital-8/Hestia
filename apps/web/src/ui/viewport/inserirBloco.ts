@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- inserção de blocos no viewport reúne transformação, prévia e commit no mesmo fluxo. */
-import {
+import { cotaDaCaixaNaLaje,
   caixaLocalDoComponente,
   corposDoNivel,
   ehFamiliaPlaca,
@@ -407,6 +407,11 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
       };
       if (pose.status) status = pose.status;
     }
+  }
+  // Caixa de teto com laje de concreto acima vai na laje (sem cota apontada).
+  if (opcoes.zRel === undefined || Math.abs(opcoes.zRel) <= 1e-9) {
+    const naLaje = cotaDaCaixaNaLaje(cur.store?.project ?? cur.projetoPrevia, cur.familia, cur.levelId, proximo.rascunho);
+    if (naLaje) proximo.rascunho = { ...proximo.rascunho, z: naLaje.z };
   }
   // Lâmpada avulsa: encaixa no soquete compatível próximo; sem alvo, apoia no forro/superfície (T8 deitada) e avisa.
   // A pose ajustada da prévia não gruda nos movimentos seguintes: cada movimento parte da cota apontada (ou do plano do nível).

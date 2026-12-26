@@ -1,4 +1,4 @@
-import { planejarLigacaoDeTodos, planejarLigacaoDoCircuito, resumoDaLigacao, type PlanoLigacao } from '@hestia/engine';
+import { diagnosticarRede, planejarLigacaoDeTodos, planejarLigacaoDoCircuito, resumoDaLigacao, type Diagnostico, type PlanoLigacao } from '@hestia/engine';
 import { gravarLigacoes } from '@hestia/tools';
 import type { Id, ProjectStore } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
@@ -41,9 +41,10 @@ export function linhasDoResumo(
 ): LinhaResumoLigacao[] {
   const p = store.project;
   return planos.map((plano) => {
+    const motivo = motivosRecusados.get(plano.circuitoId);
     const semCaminho = plano.semLigacao[0]?.componenteId;
     const nome = p.circuitosEletricos?.[plano.circuitoId]?.nome ?? plano.circuitoId;
-    const base = textoDaLinha(nome, resumoDaLigacao(p, plano), motivosRecusados.get(plano.circuitoId), lang);
+    const base = textoDaLinha(nome, resumoDaLigacao(p, plano), motivo === 'fora_da_laje' ? traduzir(lang, 'm54_fora_da_laje') : motivo, lang);
     const avisoLaje = plano.rotas.some((r) => r.motivoLaje === 'parede_nao_comporta')
       ? ` — ${traduzir(lang, 'm54_laje_parede_nao_comporta')}`
       : '';
@@ -54,15 +55,33 @@ export function linhasDoResumo(
 }
 
 /** Primeiro motivo de cada circuito recusado (o motor pode devolver mais de um; a linha mostra o primeiro). */
-function motivosPorCircuito(recusados: readonly { circuitoId: Id; motivo: string }[]): Map<Id, string> {
+function motivosPorCircuito(recusados: readonly { circuitoId: Id; motivo: string; codigo?: string }[]): Map<Id, string> {
   const motivos = new Map<Id, string>();
-  for (const r of recusados) if (!motivos.has(r.circuitoId)) motivos.set(r.circuitoId, r.motivo);
+  for (const r of recusados) if (!motivos.has(r.circuitoId)) motivos.set(r.circuitoId, r.codigo ?? r.motivo);
   return motivos;
 }
 
+const chaveDoCruzamento = (d: Diagnostico): string => `${d.elementId} ${d.outroId}`;
+
+function cruzamentos(store: ProjectStore): Diagnostico[] {
+  return diagnosticarRede(store.project).filter((d) => d.codigo === 'cruza_viga' || d.codigo === 'cruza_pilar');
+}
+
+/** A rota é gravada mesmo cruzando pilar ou viga, mas o resumo avisa quantos cruzamentos novos ela criou. */
+function linhaDosCruzamentos(store: ProjectStore, antes: readonly Diagnostico[], lang: Lang): LinhaResumoLigacao[] {
+  const velhos = new Set(antes.map(chaveDoCruzamento));
+  const novos = cruzamentos(store).filter((d) => !velhos.has(chaveDoCruzamento(d)));
+  const primeiro = novos[0];
+  if (!primeiro) return [];
+  return [{ circuitoId: 'cruzamentos', texto: traduzir(lang, 'm54_cruza_estrutura', { n: novos.length }), irPara: primeiro.elementId }];
+}
+
 function gravar(store: ProjectStore, planos: PlanoLigacao[]): ResultadoLigarQuadro {
+  const antes = cruzamentos(store);
   const r = gravarLigacoes(store, useUi.getState().levelId, planos);
-  return { gravados: r.gravados, linhas: linhasDoResumo(store, planos, motivosPorCircuito(r.recusados), useI18n.getState().lang) };
+  const lang = useI18n.getState().lang;
+  const linhas = linhasDoResumo(store, planos, motivosPorCircuito(r.recusados), lang);
+  return { gravados: r.gravados, linhas: [...linhas, ...linhaDosCruzamentos(store, antes, lang)] };
 }
 
 /** Liga TODOS os circuitos ao quadro numa transação (Ctrl+Z desfaz o conjunto). */

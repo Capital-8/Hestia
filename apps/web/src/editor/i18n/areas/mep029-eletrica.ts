@@ -113,6 +113,10 @@ export const PT_MEP029_ELETRICA = {
   m54_sem_caminho_recusado: '{nome}: sem caminho (o traçado foi recusado)',
   m54_sem_caminho_motivo: '{nome}: sem caminho — {motivo}',
   m54_laje_parede_nao_comporta: 'parede não comporta o eletroduto; rota pela laje',
+  rede_cruza_viga: 'O eletroduto passa por dentro de uma viga: mude o caminho ou preveja o furo na estrutura',
+  rede_cruza_pilar: 'O eletroduto passa por dentro de um pilar: mude o caminho',
+  m54_cruza_estrutura: '{n} passagem(ns) do eletroduto por dentro de viga ou pilar; veja em Verificar rede',
+  m54_fora_da_laje: 'não coube dentro da laje nem da parede, trecho não criado; use o eletroduto flexível',
   // M56: Comandos de iluminação (seção do painel Circuitos).
   m56_titulo: 'Comandos de iluminação',
   m56_ligar: 'Ligar',
@@ -165,6 +169,7 @@ export const PT_MEP029_ELETRICA = {
   s_hosped_status_soltas: '{n} peça(s) hospedada(s) ficaram soltas ao apagar o hospedeiro.',
   mep_lampada_soquete_incompativel: 'Soquete incompatível: use lâmpada {tipo}.',
   mep_lampada_fora_soquete: 'Lâmpada fora de soquete: apoiada na superfície.',
+  mep_caixa_laje_fina: 'A laje é mais fina que a caixa do teto: a caixa sobra por baixo.',
 };
 
 export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -280,6 +285,10 @@ export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m54_sem_caminho_recusado: '{nome}: no path (the route was refused)',
   m54_sem_caminho_motivo: '{nome}: no path — {motivo}',
   m54_laje_parede_nao_comporta: 'the wall cannot hold the conduit; route through the slab',
+  rede_cruza_viga: 'The conduit runs through a beam: change the route or plan the opening in the structure',
+  rede_cruza_pilar: 'The conduit runs through a column: change the route',
+  m54_cruza_estrutura: '{n} conduit passage(s) through a beam or column; see Check Network',
+  m54_fora_da_laje: 'it does not fit inside the slab or the wall, run not created; use flexible conduit',
   // M56
   m56_titulo: 'Lighting controls',
   m56_ligar: 'Connect',
@@ -332,6 +341,7 @@ export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_status_soltas: '{n} hosted piece(s) were left loose when the host was deleted.',
   mep_lampada_soquete_incompativel: 'Incompatible socket: use a {tipo} lamp.',
   mep_lampada_fora_soquete: 'Lamp not in a socket: resting on the surface.',
+  mep_caixa_laje_fina: 'The slab is thinner than the ceiling box: the box sticks out below.',
 };
 
 export const ES_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -444,6 +454,10 @@ export const ES_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m54_sem_caminho_recusado: '{nome}: sin camino (el trazado fue rechazado)',
   m54_sem_caminho_motivo: '{nome}: sin camino — {motivo}',
   m54_laje_parede_nao_comporta: 'la pared no admite el tubo; ruta por la losa',
+  rede_cruza_viga: 'El tubo pasa por dentro de una viga: cambie el recorrido o prevea el hueco en la estructura',
+  rede_cruza_pilar: 'El tubo pasa por dentro de un pilar: cambie el recorrido',
+  m54_cruza_estrutura: '{n} paso(s) del tubo por dentro de viga o pilar; vea Verificar red',
+  m54_fora_da_laje: 'no cabe dentro de la losa ni de la pared, tramo no creado; use conducto flexible',
   m56_titulo: 'Comandos de iluminación',
   m56_ligar: 'Conectar',
   m56_vazio: 'Ningún comando. Use "Conectar" y haga clic en el interruptor y luego en las luminarias.',
@@ -494,6 +508,7 @@ export const ES_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_status_soltas: '{n} pieza(s) anfitrionada(s) quedaron sueltas al borrar el anfitrión.',
   mep_lampada_soquete_incompativel: 'Portalámparas incompatible: use una lámpara {tipo}.',
   mep_lampada_fora_soquete: 'Lámpara fuera de portalámparas: apoyada en la superficie.',
+  mep_caixa_laje_fina: 'La losa es más delgada que la caja de techo: la caja sobresale por debajo.',
 };
 
 export const DE_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -606,6 +621,10 @@ export const DE_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m54_sem_caminho_recusado: '{nome}: kein Weg (die Trasse wurde abgelehnt)',
   m54_sem_caminho_motivo: '{nome}: kein Weg — {motivo}',
   m54_laje_parede_nao_comporta: 'die Wand nimmt das Rohr nicht auf; Weg über die Decke',
+  rede_cruza_viga: 'Das Rohr läuft durch einen Unterzug: Weg ändern oder Durchbruch im Tragwerk vorsehen',
+  rede_cruza_pilar: 'Das Rohr läuft durch eine Stütze: Weg ändern',
+  m54_cruza_estrutura: '{n} Rohrdurchgang/-gänge durch Unterzug oder Stütze; siehe Netzprüfung',
+  m54_fora_da_laje: 'passt weder in die Decke noch in die Wand, Abschnitt nicht erstellt; flexibles Rohr verwenden',
   m56_titulo: 'Lichtsteuerungen',
   m56_ligar: 'Verbinden',
   m56_vazio: 'Keine Steuerung. Verwenden Sie "Verbinden" und klicken Sie zuerst auf den Schalter, dann auf die Leuchten.',
@@ -656,6 +675,7 @@ export const DE_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_status_soltas: '{n} gehostete(s) Bauteil(e) wurden beim Löschen des Wirts lose gelassen.',
   mep_lampada_soquete_incompativel: 'Unpassende Fassung: verwenden Sie eine Lampe {tipo}.',
   mep_lampada_fora_soquete: 'Lampe nicht in einer Fassung: liegt auf der Oberfläche.',
+  mep_caixa_laje_fina: 'Die Decke ist dünner als die Deckendose: die Dose steht unten vor.',
 };
 
 export const FR_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -768,6 +788,10 @@ export const FR_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m54_sem_caminho_recusado: '{nome} : sans chemin (le tracé a été refusé)',
   m54_sem_caminho_motivo: '{nome} : sans chemin — {motivo}',
   m54_laje_parede_nao_comporta: 'le mur ne peut pas recevoir le conduit ; tracé par le plafond',
+  rede_cruza_viga: 'Le conduit traverse une poutre : modifiez le tracé ou prévoyez la réservation dans la structure',
+  rede_cruza_pilar: 'Le conduit traverse un poteau : modifiez le tracé',
+  m54_cruza_estrutura: '{n} passage(s) du conduit à travers une poutre ou un poteau ; voir Vérifier le réseau',
+  m54_fora_da_laje: 'ne tient ni dans la dalle ni dans le mur, tronçon non créé ; utilisez le conduit flexible',
   m56_titulo: 'Commandes d’éclairage',
   m56_ligar: 'Raccorder',
   m56_vazio: 'Aucune commande. Utilisez « Raccorder » et cliquez sur l’interrupteur puis sur les luminaires.',
@@ -818,6 +842,7 @@ export const FR_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_status_soltas: '{n} pièce(s) hébergée(s) ont été laissées libres lors de la suppression de l’hôte.',
   mep_lampada_soquete_incompativel: 'Douille incompatible : utilisez une ampoule {tipo}.',
   mep_lampada_fora_soquete: 'Ampoule hors douille : posée sur la surface.',
+  mep_caixa_laje_fina: 'La dalle est plus mince que la boîte de plafond : la boîte dépasse en dessous.',
 };
 
 export const IT_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -930,6 +955,10 @@ export const IT_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m54_sem_caminho_recusado: '{nome}: senza percorso (il tracciato è stato rifiutato)',
   m54_sem_caminho_motivo: '{nome}: senza percorso — {motivo}',
   m54_laje_parede_nao_comporta: 'la parete non contiene il tubo; percorso dal solaio',
+  rede_cruza_viga: 'Il tubo passa dentro una trave: cambia il percorso o prevedi il foro nella struttura',
+  rede_cruza_pilar: 'Il tubo passa dentro un pilastro: cambia il percorso',
+  m54_cruza_estrutura: '{n} passaggio/i del tubo dentro trave o pilastro; vedi Verifica rete',
+  m54_fora_da_laje: 'non sta nel solaio né nella parete, tratto non creato; usare il tubo flessibile',
   m56_titulo: 'Comandi di illuminazione',
   m56_ligar: 'Collega',
   m56_vazio: 'Nessun comando. Usa "Collega" e clicca sull’interruttore e poi sulle luminarie.',
@@ -980,6 +1009,7 @@ export const IT_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_status_soltas: '{n} pezzi ospitati sono rimasti liberi quando l’ospite è stato eliminato.',
   mep_lampada_soquete_incompativel: 'Portalampade incompatibile: usare una lampadina {tipo}.',
   mep_lampada_fora_soquete: 'Lampadina fuori portalampada: appoggiata sulla superficie.',
+  mep_caixa_laje_fina: 'Il solaio è più sottile della scatola a soffitto: la scatola sporge sotto.',
 };
 
 export const PL_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -1092,6 +1122,10 @@ export const PL_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m54_sem_caminho_recusado: '{nome}: brak drogi (trasa została odrzucona)',
   m54_sem_caminho_motivo: '{nome}: brak drogi — {motivo}',
   m54_laje_parede_nao_comporta: 'ściana nie mieści przewodu; trasa przez strop',
+  rede_cruza_viga: 'Przewód przechodzi przez belkę: zmień trasę lub przewidź otwór w konstrukcji',
+  rede_cruza_pilar: 'Przewód przechodzi przez słup: zmień trasę',
+  m54_cruza_estrutura: '{n} przejść przewodu przez belkę lub słup; zobacz sprawdzanie sieci',
+  m54_fora_da_laje: 'nie mieści się w stropie ani w ścianie, odcinek nie powstał; użyj przewodu elastycznego',
   m56_titulo: 'Sterowania oświetleniem',
   m56_ligar: 'Połącz',
   m56_vazio: 'Brak sterowania. Użyj "Połącz" i kliknij łącznik, a następnie oprawy oświetleniowe.',
@@ -1142,4 +1176,5 @@ export const PL_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_status_soltas: '{n} element(y) hostowane pozostały luźne po usunięciu gospodarza.',
   mep_lampada_soquete_incompativel: 'Nieodpowiednie gniazdo: użyj żarówki {tipo}.',
   mep_lampada_fora_soquete: 'Żarówka poza gniazdem: oparta na powierzchni.',
+  mep_caixa_laje_fina: 'Strop jest cieńszy niż puszka sufitowa: puszka wystaje od dołu.',
 };

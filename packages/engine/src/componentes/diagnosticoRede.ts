@@ -1,3 +1,4 @@
+import { cruzamentosComEstrutura } from './diagnosticoEstrutura.ts';
 import { conexoesIssue, type Component, type DominioLigacao, type Id, type Project } from '@hestia/model';
 import { avaliarPecaNoCatalogo, catalogoDaSerie, familiaAceitaDn, type CodigoMotivoPeca, type PecaDoCatalogo } from './catalogoConexoes.ts';
 import { resolverComponente } from './instancia.ts';
@@ -49,6 +50,9 @@ export type CodigoDiagnostico =
   | 'conexoes_coladas'
   // Eletroduto corrugado: os cantos não cabem no trecho com o raio mínimo de curvatura (ficha F2). `valor` = mm que as tangentes pedem; `limite` = mm do trecho.
   | 'curvatura_fechada'
+  // Eletroduto por dentro de pilar ou viga (`outroId` = a peça estrutural).
+  | 'cruza_viga'
+  | 'cruza_pilar'
   // DN do tubo não coincide com o DN do tipo selecionado (`limite`) ou com o DN da porta ligada (`limite`).
   | 'dn_incoerente'
   // Catálogo (ficha catálogo): o encontro de dois tubos abertos não tem peça na série, ou uma peça gravada não existe na série.
@@ -451,6 +455,7 @@ function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
   }
   // Corrugado: canto fechado demais para o raio mínimo (ficha F2).
   for (const c of curvaturasFechadas(p)) out.push({ codigo: 'curvatura_fechada', elementId: c.elementId, valor: c.necessario, limite: c.disponivel });
+  out.push(...cruzamentosComEstrutura(p, instancias, noMundo));
   // Elétrica: circuitos, pontos e quadros (só traçado).
   out.push(...diagnosticarEletrica(p));
   estatisticas.projetos++;

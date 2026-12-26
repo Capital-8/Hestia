@@ -80,6 +80,10 @@ export function textoDoDiagnostico(d: Diagnostico, t: Tradutor, lang: Lang, nome
       return t('rede_coladas', { mm: numero(d.valor, lang) });
     case 'curvatura_fechada':
       return t('rede_curvatura', { necessario: numero(d.valor, lang), disponivel: numero(d.limite, lang) });
+    case 'cruza_viga':
+      return t('rede_cruza_viga');
+    case 'cruza_pilar':
+      return t('rede_cruza_pilar');
     case 'dn_incoerente':
       return t('rede_dn_incoerente', { tubo: numero(d.valor, lang), porta: numero(d.limite, lang) });
     case 'conexao_sem_peca': {
