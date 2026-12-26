@@ -71,6 +71,7 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   // sem depender de espessura); revisado na mescla da pilha do Gemini.
   'packages/model/src/materialAplicar.ts',
   'packages/model/src/materialUso.ts',
+  'apps/web/src/ui/sheet/vista3dEquivalencia.apoio.ts', // apoio de teste (vista 3D da prancha): muda a espessura da camada 0 de um tipo para conferir o recálculo
   'packages/render/src/model3d/x1Medida.ts', // harness de medição do X1 (só usado por testes)
   // Planta: lê das camadas só o `materialId` e o giro da textura (sem espessura), para girar a hachura.
   'packages/render/src/plan/build.ts',
