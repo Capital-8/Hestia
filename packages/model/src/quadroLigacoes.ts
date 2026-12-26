@@ -369,7 +369,7 @@ export function classeDaCorDoCondutor(c: Pick<Component, 'coresLigacoesQuadro'>,
   return `qm-fio-cor-${corDoCondutorConfigurada(c, tipo)}`;
 }
 
-/** Seções comerciais típicas, em mm² (CONFERIR: valores típicos de mercado, editáveis). */
+/** Seções comerciais típicas, em mm² (CONFERIR: valores típicos de mercado, editáveis). */ // units-ok: comentário do código, não é texto de interface
 export const SECOES_CONDUTOR_MM2 = [0.5, 1, 1.5, 2.5, 4, 6, 10, 16, 25, 35, 50] as const;
 
 /** Capacidade de condução típica por seção, em ampères (CONFERIR: valor típico de mercado). */
@@ -448,7 +448,7 @@ export function correnteDaConexaoQuadro(
 }
 
 /**
- * Maior seção que o borne recebe, em mm² (valores típicos, conferir na peça usada). A ponta solta de um cabo não tem
+ * Maior seção que o borne recebe, em mm² (valores típicos, conferir na peça usada). A ponta solta de um cabo não tem // units-ok: comentário do código, não é texto de interface
  * limite.
  */
 export function secaoMaximaDoBorne(pt: Pick<PontoLigacaoQuadro, 'categoria' | 'funcaoBorne' | 'id' | 'papel'>, m: Pick<ModuloQuadro, 'tipo' | 'corrente'> | undefined): number {
@@ -504,7 +504,7 @@ export function validarLigacoesQuadro(
       out.push({ codigo: 'quadro-ligacao-tipo', severidade: 'erro', mensagem: `A ligação "${rotulo}" tem tipo de condutor inválido.`, ligacaoId: l.id });
     }
     if (typeof l.secaoMm2 !== 'number' || !Number.isFinite(l.secaoMm2) || l.secaoMm2 <= 0) {
-      out.push({ codigo: 'quadro-ligacao-secao', severidade: 'erro', mensagem: `A ligação "${rotulo}" precisa de uma seção de condutor maior que zero (mm²).`, ligacaoId: l.id });
+      out.push({ codigo: 'quadro-ligacao-secao', severidade: 'erro', mensagem: `A ligação "${rotulo}" precisa de uma seção de condutor maior que zero (mm²).`, ligacaoId: l.id }); // units-ok: seção de condutor em mm², unidade fixa de bitola (valores comerciais)
     }
     const chavePar = [l.origem, l.destino].sort().join('|');
     if (pares.has(chavePar)) {
@@ -533,7 +533,7 @@ export function validarLigacoesQuadro(
       out.push({
         codigo: 'quadro-ligacao-secao-baixa',
         severidade: 'erro',
-        mensagem: `A ligação "${rotulo}" usa seção ${l.secaoMm2} mm² abaixo da corrente do módulo (${corrente} A); use ao menos ${secaoSugeridaPorCorrenteA(corrente)} mm².`,
+        mensagem: `A ligação "${rotulo}" usa seção ${l.secaoMm2} mm² abaixo da corrente do módulo (${corrente} A); use ao menos ${secaoSugeridaPorCorrenteA(corrente)} mm².`, // units-ok: seção de condutor em mm², unidade fixa de bitola (valores comerciais)
         ligacaoId: l.id,
       });
     }

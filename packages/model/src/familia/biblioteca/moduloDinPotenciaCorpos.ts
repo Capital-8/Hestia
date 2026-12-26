@@ -32,7 +32,7 @@ const mm = (v: number): string => {
 const pos = (v: number): number => (v > 0.2 ? v : 0.2);
 const textoCorrente = (a: number): string => {
   const r = Math.round(a * 1000) / 1000;
-  return `${Number.isInteger(r) ? String(r) : String(r).replace('.', ',')} A`;
+  return `${Number.isInteger(r) ? String(r) : String(r).replace('.', ',')} A`; // units-ok: marcação de corrente em ampères gravada na peça; a geometria da família não depende do projeto
 };
 const textoCurva = (c: string | undefined): string => (c === 'B' || c === 'D' ? c : 'C');
 

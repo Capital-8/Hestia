@@ -9,7 +9,7 @@ import type { FerragemResolvida, PecaResolvida } from './pecas.ts';
 
 /*
  * Lista de produção (0.3.0, etapa E parte 1): chapas, peças curvas (laminadas/MDF flexível), fita por tipo (com o
- * comprimento REAL do arco e sobra), estofados como peça de serviço (tecido m² e metros lineares; espuma m³) e ferragens.
+ * comprimento REAL do arco e sobra), estofados como peça de serviço (tecido m² e metros lineares; espuma m³) e ferragens. // units-ok: comentário do código, não é texto de interface
  * Tudo é calculado uma vez e fica congelado nas linhas; nenhuma malha é refeita a cada renderização — as medidas dos
  * estofados ficam em cache por malha (WeakMap) e a UI usa memo.
  */
@@ -27,7 +27,7 @@ export interface OpcoesProducao {
   margemTecido?: number;
   /** Largura do rolo de tecido (m); padrão 1,4 m. */
   larguraRoloM?: number;
-  /** Densidade da espuma (kg/m³) informada na lista; padrão 28 kg/m³ (valor típico de mercado, conferir). */
+  /** Densidade da espuma (kg/m³) informada na lista; padrão 28 kg/m³ (valor típico de mercado, conferir). */ // units-ok: comentário do código, não é texto de interface
   densidadeEspumaKgM3?: number;
   /** Espessura da espuma (mm); ausente = altura da malha estofada. */
   espessuraEspumaMm?: number;
@@ -66,13 +66,13 @@ export interface ItemEstofadoProducao {
   larguraMm: number;
   profundidadeMm: number;
   alturaMm: number;
-  /** Área da malha fechada (m²), sem margem. */
+  /** Área da malha fechada (m²), sem margem. */ // units-ok: comentário do código, não é texto de interface
   areaMalhaM2: number;
-  /** Área de tecido com a margem de costura/perda (m²). */
+  /** Área de tecido com a margem de costura/perda (m²). */ // units-ok: comentário do código, não é texto de interface
   tecidoM2: number;
   /** Metros lineares de tecido para a largura de rolo configurada. */
   tecidoLinearM: number;
-  /** Volume da malha fechada (m³). */
+  /** Volume da malha fechada (m³). */ // units-ok: comentário do código, não é texto de interface
   espumaM3: number;
   densidadeKgM3: number;
   espessuraEspumaMm: number;
@@ -453,7 +453,7 @@ export const COLUNAS_PRODUCAO = [
   'Grupo', 'Qtd', 'Peça', 'Papel', 'Chapa', 'Material', 'Comprimento', 'Largura', 'Espessura', 'Veio',
   'Fita C1', 'Fita C2', 'Fita L1', 'Fita L2', 'Furos', 'Rasgos', 'Recortes', 'Área',
   'Raio', 'Ângulo', 'Comp. arco', 'Raio mín.', 'Aviso', 'Fita tipo', 'Metros fita',
-  'Tecido m²', 'Tecido linear m', 'Espuma m³', 'Densidade kg/m³', 'Espessura espuma mm', 'Código',
+  'Tecido m²', 'Tecido linear m', 'Espuma m³', 'Densidade kg/m³', 'Espessura espuma mm', 'Código', // units-ok: cabeçalho do CSV de produção, com valores em SI na unidade escrita
 ] as const;
 
 export const CABECALHO_PRODUCAO = COLUNAS_PRODUCAO.join(';');

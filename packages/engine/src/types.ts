@@ -101,11 +101,11 @@ export interface VaoHospedeiroParede {
   malha: Malha;
   /** Assinatura estável do vão (resolução + corpo + pose): entra na chave de cache da camada de parede. */
   assinatura: string;
-  /** Volume da malha original do vão (m³). */
+  /** Volume da malha original do vão (m³). */ // units-ok: comentário do código, não é texto de interface
   volumeOriginal: number;
-  /** Volume efetivamente removido da parede (m³), limitado à espessura; 0 quando não recortado. */
+  /** Volume efetivamente removido da parede (m³), limitado à espessura; 0 quando não recortado. */ // units-ok: comentário do código, não é texto de interface
   volumeNaParede: number;
-  /** Volume por metro de profundidade na normal da parede (m²); distribui o desconto entre as camadas. */
+  /** Volume por metro de profundidade na normal da parede (m²); distribui o desconto entre as camadas. */ // units-ok: comentário do código, não é texto de interface
   areaPorComprimento: number;
   /** Faixa de profundidade na normal da parede (m, no referencial `toLocal` da parede). */
   sMin: number;

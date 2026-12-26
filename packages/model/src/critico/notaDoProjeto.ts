@@ -4,6 +4,7 @@
  * Só vale para moradias: sem quarto nem sala não há programa residencial a conferir.
  */
 
+import { unitsOf } from '../units.ts';
 import { pointInPolygon } from '@hestia/geom';
 import { levelRoomSeparators } from '../annotations.ts';
 import { isStair, type Id, type Project } from '../types.ts';
@@ -128,5 +129,5 @@ export function notaArquitetonicaDoProjeto(p: Project, planta: PlantaAnalisavel)
   const modelo = modeloDeNotaDaPlanta(p, planta);
   const usos = new Set(modelo.ambientes.map((a) => a.uso));
   if (!usos.has('quarto') && !(usos.has('sala') && usos.has('cozinha'))) return null;
-  return notaArquitetonica(modelo);
+  return notaArquitetonica({ ...modelo, unidades: unitsOf(p) });
 }

@@ -47,4 +47,4 @@ export function escolherGeralAutomatico(
 }
 
 export const avisoDoCaboDeAlimentacao = (correnteA: number, geralA: number, caboA: number): string =>
-  `A corrente do quadro (${correnteA.toFixed(1).replace('.', ',')} A) pede geral de ${geralA} A, acima do que o cabo de alimentação declarado suporta (${caboA} A).`;
+  `A corrente do quadro (${correnteA.toFixed(1).replace('.', ',')} A) pede geral de ${geralA} A, acima do que o cabo de alimentação declarado suporta (${caboA} A).`; // units-ok: corrente em ampères num aviso só em português; não é medida do projeto

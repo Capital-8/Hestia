@@ -4,6 +4,8 @@
  * no plano do nível (planta), além das combinações numeradas da legenda e do quantitativo.
  * Sem nomes de normas, órgãos ou terceiros. Valores típicos de mercado (conferir) quando aplicável.
  */
+import { formatQuantity } from '../../unitsFormat.ts';
+import { defaultUnits, unitsOf, type ResolvedUnits } from '../../units.ts';
 import type { Lang } from '../../i18n.ts';
 import type { Component, Id, Project } from '../../types.ts';
 import type { Familia, Valor } from '../tipos.ts';
@@ -55,6 +57,8 @@ export const BASE_PLACA_QUADRADO_M = 0.5;
 export type FormaSimboloCodigoPlaca = 'circulo' | 'quadrado' | 'losango';
 
 export interface DadosPlacaDesenho {
+  /** Unidades do projeto para a altura anotada; ausente = padrão do idioma. */
+  unidades?: ResolvedUnits;
   familiaId: Id;
   /** Conteúdo da face: os das placas paramétricas e os dois marcadores do plano de emergência. */
   conteudo: ConteudoFace;
@@ -267,7 +271,7 @@ export function caixaLocalDaPlaca(
 }
 
 /** Dados normalizados por instância imutável (família + tipo + valores + idioma): mover a placa reaproveita os mesmos dados. */
-const DADOS_PLACA_COMPONENTE = new WeakMap<Component, { familias: unknown; lang: Lang; dados: DadosPlacaDesenho | null }>();
+const DADOS_PLACA_COMPONENTE = new WeakMap<Component, { familias: unknown; lang: Lang; unidades: ResolvedUnits; dados: DadosPlacaDesenho | null }>();
 
 /** Dados da placa do componente; `null` quando a família do projeto não é placa paramétrica. */
 export function dadosPlacaDoComponente(p: Project, c: Component, langInformado?: Lang): DadosPlacaDesenho | null {
@@ -276,9 +280,11 @@ export function dadosPlacaDoComponente(p: Project, c: Component, langInformado?:
   if (!familia) return null;
   const lang = langInformado ?? p.lang ?? 'pt';
   const guardado = DADOS_PLACA_COMPONENTE.get(c);
-  if (guardado && guardado.familias === familias && guardado.lang === lang) return guardado.dados;
-  const dados = dadosPlacaDesenho(familia, ambientePlaca(familia, c.typeId, c.values), lang);
-  DADOS_PLACA_COMPONENTE.set(c, { familias, lang, dados });
+  const unidades = unitsOf(p, lang);
+  if (guardado && guardado.familias === familias && guardado.lang === lang && guardado.unidades === unidades) return guardado.dados;
+  const base = dadosPlacaDesenho(familia, ambientePlaca(familia, c.typeId, c.values), lang);
+  const dados = base && { ...base, unidades };
+  DADOS_PLACA_COMPONENTE.set(c, { familias, lang, unidades, dados });
   return dados;
 }
 
@@ -287,14 +293,9 @@ export function fmtCompacto(n: number): string {
   return String(Object.is(r, -0) ? 0 : r);
 }
 
-function fmtComLang(n: number, casas: number, lang: Lang): string {
-  const s = n.toFixed(casas);
-  return lang === 'en' ? s : s.replace('.', ',');
-}
-
 function fmtCurtoComLang(n: number, lang: Lang): string {
-  const s = String(Number(n.toFixed(2)));
-  return lang === 'en' ? s : s.replace('.', ',');
+  const s = String(Number(n.toFixed(2))); // units-ok: fluxo (lm) e potência (W): não são medidas do projeto
+  return lang === 'en' ? s : s.replace('.', ','); // units-ok: fluxo (lm) e potência (W): não são medidas do projeto
 }
 
 /** Texto de largura × altura em mm para o símbolo com código. */
@@ -350,10 +351,10 @@ export function simboloSetaPlaca(seta: SetaPlaca): string {
 }
 
 /** Anotação editável da placa iluminada: fluxo (lm), potência (W) e altura (m). */
-export function textoAnotacaoIluminadaPlaca(dados: Pick<DadosPlacaDesenho, 'fluxoLm' | 'potenciaW' | 'alturaAnotacaoM' | 'lang'>): string {
+export function textoAnotacaoIluminadaPlaca(dados: Pick<DadosPlacaDesenho, 'fluxoLm' | 'potenciaW' | 'alturaAnotacaoM' | 'lang' | 'unidades'>): string {
   const fluxo = fmtCurtoComLang(dados.fluxoLm, dados.lang);
   const potencia = fmtCurtoComLang(dados.potenciaW, dados.lang);
-  return `${fluxo} lm · ${potencia} W · ${fmtComLang(dados.alturaAnotacaoM, 2, dados.lang)} m`;
+  return `${fluxo} lm · ${potencia} W · ${formatQuantity(dados.unidades ?? defaultUnits(dados.lang), 'length', dados.alturaAnotacaoM, { decimals: 2 })}`;
 }
 
 /** Ângulo (rad) girado para o texto ficar legível na planta (nunca de cabeça para baixo), na faixa (-π/2, π/2]. */
