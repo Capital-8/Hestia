@@ -4,9 +4,10 @@ import { type Espalhamento, type Id, type Planta, type ProjectStore, type Trepad
 import { obterEspecieVegetacao } from '@hestia/render';
 import { editor, useProject } from '../../editor/controller.ts';
 import { fmtNum, useT } from '../../editor/i18n.ts';
-import { Alternar, Botao, CampoNumero, CampoTexto, LinhaCampo, Lista, Secao } from '../kit/index.ts';
-import { MiniaturaEspecie } from './MiniaturaEspecie.tsx';
-import { nomeDaEspecie } from './nomes.ts';
+import { Check, Group, Row } from '../fields.tsx';
+import { Botao, CampoNumero, CampoTexto, Lista } from '../kit/index.ts';
+import { medidaNoProjeto } from './opcoesEspecie.ts';
+import { MisturaEspecies, SeletorEspecie } from './SeletorEspecie.tsx';
 import './vegetacao.css';
 
 type Chave = 'updatePlanta' | 'updateEspalhamento' | 'updateTrepadeira';
@@ -20,7 +21,7 @@ export function estadoDaCaixaOcultar(itens: ReadonlyArray<{ ocultaAtras?: boolea
 /** Caixa "ocultar o que está atrás" (planta, corte e elevação); a seleção mista marca todas. Um passo de desfazer. */
 function OcultaAtras({ itens, onChange }: { itens: ReadonlyArray<{ ocultaAtras?: boolean }>; onChange: (v: boolean) => void }): ReactElement {
   const { t } = useT();
-  return <Alternar {...estadoDaCaixaOcultar(itens)} onChange={onChange}>{t('veg_prop_ocultar_atras')}</Alternar>;
+  return <Row label={t('veg_prop_ocultar_atras')}><Check {...estadoDaCaixaOcultar(itens)} onChange={onChange} /></Row>;
 }
 
 function patchar(store: ProjectStore, tipo: Chave, ids: Id[], patch: object, rotulo: string): void {
@@ -37,38 +38,37 @@ function RigidezVento({ especieId, misto }: { especieId: string; misto: boolean 
   const { t, lang } = useT();
   const peso = obterEspecieVegetacao(especieId).pesoVento;
   return (
-    <LinhaCampo rotulo={t('veg_wind_rigidity')}>
+    <Row label={t('veg_wind_rigidity')}>
       <span className="veg-vento-rigidez" title={t('veg_wind_rigidity')}>
         {misto ? '—' : fmtNum(peso, 2, lang)}
       </span>
-    </LinhaCampo>
+    </Row>
   );
 }
 
 /** Propriedades de plantas: espécie, medidas, giro, semente, hospedeiro, marca. Edita todas as selecionadas de uma vez. */
 export function PlantaProperties({ plantas }: { plantas: Planta[] }): ReactElement {
   const { t } = useT();
+  const p = useProject();
   const first = plantas[0]!;
   const ids = plantas.map((x) => x.id);
   const patch = (v: Partial<Planta>): void => patchar(editor.store, 'updatePlanta', ids, v, t('veg_undo_edit'));
   const misto = (f: (x: Planta) => unknown): boolean => new Set(plantas.map(f)).size > 1;
   return (
     <div className="veg-quadro">
-      <Secao titulo={plantas.length > 1 ? `${t('veg_sel_plantas')} (${plantas.length})` : t('veg_sel_planta')}>
-        <LinhaCampo rotulo={t('veg_species')}>
-          <span className="veg-grupo"><MiniaturaEspecie especieId={first.especieId} tamanho={28} />{misto((x) => x.especieId) ? '—' : nomeDaEspecie(first.especieId)}</span>
-        </LinhaCampo>
+      <SeletorEspecie especies={plantas.map((x) => x.especieId)} rotulo={t('veg_sel_planta')} onSelect={(especieId) => patch({ especieId, ...medidaNoProjeto(p, especieId) })} />
+      <Group title={plantas.length > 1 ? `${t('veg_sel_plantas')} (${plantas.length})` : t('veg_sel_planta')}>
         <RigidezVento especieId={first.especieId} misto={misto((x) => x.especieId)} />
-        <LinhaCampo rotulo={t('veg_height')}><CampoNumero value={first.altura} mixed={misto((x) => x.altura)} onCommit={(v) => patch({ altura: v })} quantity="length" /></LinhaCampo>
-        <LinhaCampo rotulo={t('veg_crown')}><CampoNumero value={first.copa} mixed={misto((x) => x.copa)} onCommit={(v) => patch({ copa: v })} quantity="length" /></LinhaCampo>
-        <LinhaCampo rotulo={t('veg_prop_giro')}><CampoNumero value={(first.giro * 180) / Math.PI} mixed={misto((x) => x.giro)} onCommit={(v) => patch({ giro: (v * Math.PI) / 180 })} decimals={0} /></LinhaCampo>
+        <Row label={t('veg_height')}><CampoNumero value={first.altura} mixed={misto((x) => x.altura)} onCommit={(v) => patch({ altura: v })} quantity="length" /></Row>
+        <Row label={t('veg_crown')}><CampoNumero value={first.copa} mixed={misto((x) => x.copa)} onCommit={(v) => patch({ copa: v })} quantity="length" /></Row>
+        <Row label={t('veg_prop_giro')}><CampoNumero value={(first.giro * 180) / Math.PI} mixed={misto((x) => x.giro)} onCommit={(v) => patch({ giro: (v * Math.PI) / 180 })} decimals={0} /></Row>
         <OcultaAtras itens={plantas} onChange={(v) => patch({ ocultaAtras: v })} />
-        <LinhaCampo rotulo={t('veg_prop_semente')}>
+        <Row label={t('veg_prop_semente')}>
           <Botao onClick={() => editor.store.transaction(t('veg_undo_edit'), () => ids.forEach((id) => editor.store.exec({ type: 'updatePlanta', id, patch: { semente: sementeNova() } }, t('veg_undo_edit'))))}>{t('veg_prop_nova_semente')}</Botao>
-        </LinhaCampo>
-      </Secao>
-      <Secao titulo={t('veg_prop_hospedeiro')}>
-        <LinhaCampo rotulo={t('veg_prop_hospedeiro')}>
+        </Row>
+      </Group>
+      <Group title={t('veg_prop_hospedeiro')}>
+        <Row label={t('veg_prop_hospedeiro')}>
           <Lista
             value={misto((x) => x.hospedeiro) ? '' : first.hospedeiro}
             opcoes={[
@@ -79,11 +79,11 @@ export function PlantaProperties({ plantas }: { plantas: Planta[] }): ReactEleme
             onChange={(v) => patch({ hospedeiro: v as Planta['hospedeiro'], ...(v === 'terreno' ? { hospedeiroId: undefined } : {}) })}
             ajustar
           />
-        </LinhaCampo>
-        {first.hospedeiro === 'vaso' && <LinhaCampo rotulo={t('veg_prop_vaso_altura')}><CampoNumero value={first.vasoAltura ?? 0.4} onCommit={(v) => patch({ vasoAltura: v })} quantity="length" /></LinhaCampo>}
-        <LinhaCampo rotulo={t('veg_prop_cota')}><CampoNumero value={first.cotaBase} mixed={misto((x) => x.cotaBase)} onCommit={(v) => patch({ cotaBase: v })} quantity="length" /></LinhaCampo>
-        <LinhaCampo rotulo={t('veg_prop_marca')}><CampoTexto value={first.mark} onCommit={(v) => patch({ mark: v })} /></LinhaCampo>
-      </Secao>
+        </Row>
+        {first.hospedeiro === 'vaso' && <Row label={t('veg_prop_vaso_altura')}><CampoNumero value={first.vasoAltura ?? 0.4} onCommit={(v) => patch({ vasoAltura: v })} quantity="length" /></Row>}
+        <Row label={t('veg_prop_cota')}><CampoNumero value={first.cotaBase} mixed={misto((x) => x.cotaBase)} onCommit={(v) => patch({ cotaBase: v })} quantity="length" /></Row>
+        <Row label={t('veg_prop_marca')}><CampoTexto value={first.mark} onCommit={(v) => patch({ mark: v })} /></Row>
+      </Group>
     </div>
   );
 }
@@ -98,33 +98,26 @@ export function EspalhamentoProperties({ itens }: { itens: Espalhamento[] }): Re
   const total = useMemo(() => itens.reduce((s, e) => s + plantasDoEspalhamento(p, e).length, 0), [p, itens]);
   return (
     <div className="veg-quadro">
-      <Secao titulo={itens.length > 1 ? `${t('veg_sel_espalhamento')} (${itens.length})` : t('veg_sel_espalhamento')}>
-        <LinhaCampo rotulo={t('veg_prop_qtd')}><span>{total}</span></LinhaCampo>
-      </Secao>
-      <Secao titulo={t('veg_prop_regra')}>
-        <LinhaCampo rotulo={first.forma === 'cerca' ? t('veg_density_hedge') : t('veg_density')}><CampoNumero value={first.densidade} onCommit={(v) => patch({ densidade: Math.max(0.01, v) })} decimals={2} /></LinhaCampo>
-        <LinhaCampo rotulo={t('veg_min_dist')}><CampoNumero value={first.distanciaMinima} onCommit={(v) => patch({ distanciaMinima: Math.max(0.02, v) })} quantity="length" /></LinhaCampo>
+      <SeletorEspecie especies={itens.flatMap((x) => x.mistura.map((m) => m.especieId))} rotulo={t('veg_sel_espalhamento')} onSelect={(especieId) => patch({ mistura: [{ especieId, peso: 1, ...medidaNoProjeto(p, especieId) }] })} />
+      <Group title={itens.length > 1 ? `${t('veg_sel_espalhamento')} (${itens.length})` : t('veg_sel_espalhamento')}>
+        <Row label={t('veg_prop_qtd')}><span>{total}</span></Row>
+      </Group>
+      <Group title={t('veg_prop_regra')}>
+        <Row label={first.forma === 'cerca' ? t('veg_density_hedge') : t('veg_density')}><CampoNumero value={first.densidade} onCommit={(v) => patch({ densidade: Math.max(0.01, v) })} decimals={2} /></Row>
+        <Row label={t('veg_min_dist')}><CampoNumero value={first.distanciaMinima} onCommit={(v) => patch({ distanciaMinima: Math.max(0.02, v) })} quantity="length" /></Row>
         {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
-        <LinhaCampo rotulo={t('veg_scale_var')}><CampoNumero value={first.variacaoEscala} onCommit={(v) => patch({ variacaoEscala: Math.min(0.6, Math.max(0, v)) })} unit="%" scale={100} decimals={0} /></LinhaCampo>
-        <Alternar checked={first.variacaoGiro > 0} onChange={(v) => patch({ variacaoGiro: v ? 1 : 0 })}>{t('veg_rot_var')}</Alternar>
-        <Alternar checked={first.permitirSobreConstrucao} onChange={(v) => patch({ permitirSobreConstrucao: v })}>{t('veg_allow_build')}</Alternar>
+        <Row label={t('veg_scale_var')}><CampoNumero value={first.variacaoEscala} onCommit={(v) => patch({ variacaoEscala: Math.min(0.6, Math.max(0, v)) })} unit="%" scale={100} decimals={0} /></Row>
+        <Row label={t('veg_rot_var')}><Check checked={first.variacaoGiro > 0} onChange={(v) => patch({ variacaoGiro: v ? 1 : 0 })} /></Row>
+        <Row label={t('veg_allow_build')}><Check checked={first.permitirSobreConstrucao} onChange={(v) => patch({ permitirSobreConstrucao: v })} /></Row>
         <OcultaAtras itens={itens} onChange={(v) => patch({ ocultaAtras: v })} />
-        <LinhaCampo rotulo={t('veg_prop_semente')}>
+        <Row label={t('veg_prop_semente')}>
           <Botao onClick={() => patch({ semente: sementeNova() })}>{t('veg_prop_nova_semente')}</Botao>
-        </LinhaCampo>
-        <LinhaCampo rotulo={t('veg_prop_borrachas')}>
+        </Row>
+        <Row label={t('veg_prop_borrachas')}>
           <span className="veg-grupo">{first.borrachas.length}{first.borrachas.length > 0 && <Botao onClick={() => patch({ borrachas: [] })}>{t('veg_prop_limpar_borrachas')}</Botao>}</span>
-        </LinhaCampo>
-      </Secao>
-      <Secao titulo={t('veg_mix')}>
-        {first.mistura.map((m) => (
-          <LinhaCampo key={m.especieId} rotulo={nomeDaEspecie(m.especieId)}>
-            <span className="veg-grupo"><MiniaturaEspecie especieId={m.especieId} tamanho={24} />
-              <CampoNumero value={m.peso} onCommit={(v) => patch({ mistura: first.mistura.map((x) => (x.especieId === m.especieId ? { ...x, peso: Math.max(0.1, v) } : x)) })} decimals={1} />
-            </span>
-          </LinhaCampo>
-        ))}
-      </Secao>
+        </Row>
+      </Group>
+      <MisturaEspecies mistura={first.mistura} onChange={(mistura) => patch({ mistura })} />
     </div>
   );
 }
@@ -137,23 +130,23 @@ export function TrepadeiraProperties({ itens }: { itens: Trepadeira[] }): ReactE
   const patch = (v: Partial<Trepadeira>): void => patchar(editor.store, 'updateTrepadeira', ids, v, t('veg_undo_edit'));
   return (
     <div className="veg-quadro">
-      <Secao titulo={t('veg_sel_trepadeira')}>
-        <LinhaCampo rotulo={t('veg_species')}><span className="veg-grupo"><MiniaturaEspecie especieId={first.especieId} tamanho={28} />{nomeDaEspecie(first.especieId)}</span></LinhaCampo>
-        <RigidezVento especieId={first.especieId} misto={false} />
-        <LinhaCampo rotulo={t('veg_face')}>
+      <SeletorEspecie especies={itens.map((x) => x.especieId)} rotulo={t('veg_sel_trepadeira')} onSelect={(especieId) => patch({ especieId })} />
+      <Group title={t('veg_sel_trepadeira')}>
+        <RigidezVento especieId={first.especieId} misto={new Set(itens.map((x) => x.especieId)).size > 1} />
+        <Row label={t('veg_face')}>
           <Lista value={first.face} opcoes={[{ valor: 'a', rotulo: t('veg_face_a') }, { valor: 'b', rotulo: t('veg_face_b') }]} onChange={(v) => patch({ face: v as 'a' | 'b' })} ajustar />
-        </LinhaCampo>
+        </Row>
         {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
-        <LinhaCampo rotulo={t('veg_coverage')}><CampoNumero value={first.cobertura} onCommit={(v) => patch({ cobertura: Math.min(1, Math.max(0.05, v)) })} unit="%" scale={100} decimals={0} /></LinhaCampo>
-        <LinhaCampo rotulo={t('veg_thickness')}><CampoNumero value={first.espessura} onCommit={(v) => patch({ espessura: v })} quantity="length" /></LinhaCampo>
-        <LinhaCampo rotulo={t('veg_climb')}><CampoNumero value={first.altura} onCommit={(v) => patch({ altura: v })} quantity="length" /></LinhaCampo>
+        <Row label={t('veg_coverage')}><CampoNumero value={first.cobertura} onCommit={(v) => patch({ cobertura: Math.min(1, Math.max(0.05, v)) })} unit="%" scale={100} decimals={0} /></Row>
+        <Row label={t('veg_thickness')}><CampoNumero value={first.espessura} onCommit={(v) => patch({ espessura: v })} quantity="length" /></Row>
+        <Row label={t('veg_climb')}><CampoNumero value={first.altura} onCommit={(v) => patch({ altura: v })} quantity="length" /></Row>
         {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
-        <LinhaCampo rotulo={t('veg_range_from')}><CampoNumero value={first.de} onCommit={(v) => patch({ de: Math.min(first.ate - 0.01, Math.max(0, v)) })} unit="%" scale={100} decimals={0} /></LinhaCampo>
+        <Row label={t('veg_range_from')}><CampoNumero value={first.de} onCommit={(v) => patch({ de: Math.min(first.ate - 0.01, Math.max(0, v)) })} unit="%" scale={100} decimals={0} /></Row>
         {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
-        <LinhaCampo rotulo={t('veg_range_to')}><CampoNumero value={first.ate} onCommit={(v) => patch({ ate: Math.max(first.de + 0.01, Math.min(1, v)) })} unit="%" scale={100} decimals={0} /></LinhaCampo>
-        <LinhaCampo rotulo={t('veg_opening_gap')}><CampoNumero value={first.folgaAberturas} onCommit={(v) => patch({ folgaAberturas: Math.max(0, v) })} quantity="length" /></LinhaCampo>
-        <LinhaCampo rotulo={t('veg_prop_semente')}><Botao onClick={() => patch({ semente: sementeNova() })}>{t('veg_prop_nova_semente')}</Botao></LinhaCampo>
-      </Secao>
+        <Row label={t('veg_range_to')}><CampoNumero value={first.ate} onCommit={(v) => patch({ ate: Math.max(first.de + 0.01, Math.min(1, v)) })} unit="%" scale={100} decimals={0} /></Row>
+        <Row label={t('veg_opening_gap')}><CampoNumero value={first.folgaAberturas} onCommit={(v) => patch({ folgaAberturas: Math.max(0, v) })} quantity="length" /></Row>
+        <Row label={t('veg_prop_semente')}><Botao onClick={() => patch({ semente: sementeNova() })}>{t('veg_prop_nova_semente')}</Botao></Row>
+      </Group>
     </div>
   );
 }

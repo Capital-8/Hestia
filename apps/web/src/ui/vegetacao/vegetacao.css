@@ -1,30 +1,14 @@
-.veg-mini { display: block; flex: none; }
-.veg-mini .veg-chao { fill: var(--border, #888); opacity: 0.35; }
-.veg-mini .veg-casca { fill: color-mix(in srgb, var(--veg-casca) 45%, #7a5a3a); }
-.veg-mini .veg-folha { fill: #4f8a3a; }
-.veg-mini .veg-folha.claro { fill: #67a24a; }
-.veg-mini .veg-destaque { fill: var(--veg-destaque); }
-.veg-mini .veg-fronde { fill: none; stroke: #4f8a3a; stroke-width: 2.6; stroke-linecap: round; }
-.veg-mini .veg-vaso { fill: #b4a595; }
+.veg-mini { display: block; width: 100%; height: 100%; object-fit: contain; }
 .veg-faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; flex: 1 1 300px; min-width: 0; max-width: 100%; }
-.veg-especies { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; max-width: min(520px, 100%); overflow-x: auto; padding: 2px 0; }
-/* Busca por nome popular (em qualquer idioma) ou científico. */
-.veg-busca { flex: none; width: 118px; max-width: 100%; font: inherit; font-size: 11px; padding: 2px 6px; border: 1px solid var(--border, #8886); border-radius: 6px; background: transparent; color: inherit; }
-.veg-vazio { align-self: center; font-size: 11px; opacity: 0.7; white-space: nowrap; }
-/* Cada espécie mantém a largura: o nome quebra dentro do botão e a fileira rola, em vez de os nomes se encostarem. */
-.veg-esp { display: flex; flex: none; flex-direction: column; align-items: center; gap: 1px; width: 58px; padding: 3px 2px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font-size: 10px; line-height: 1.15; text-align: center; cursor: pointer; }
-.veg-esp .veg-nome { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.veg-esp:hover { background: var(--hover, rgba(128,128,128,0.15)); }
-.veg-esp.ativa { border-color: var(--accent, #3b82f6); background: var(--hover, rgba(128,128,128,0.15)); }
-.veg-esp .peso { font-size: 9px; opacity: 0.7; }
+.veg-dica { margin: 4px 0; font-size: 11px; opacity: 0.75; }
 .veg-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .veg-campo { display: flex; align-items: center; gap: 4px; font-size: 11px; }
 .veg-campo > span { white-space: nowrap; }
-.veg-quadro { display: flex; flex-direction: column; gap: 6px; }
+.veg-quadro { min-width: 0; }
+.veg-mix-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; }
 .veg-tabela { width: 100%; border-collapse: collapse; font-size: 12px; }
 .veg-tabela th, .veg-tabela td { padding: 3px 8px; border-bottom: 1px solid var(--border, #8884); text-align: left; }
 .veg-tabela td.num, .veg-tabela th.num { text-align: right; }
-.veg-vento { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; max-width: 100%; }
 .veg-vento-secao { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
 .veg-vento-faixa { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: 10px; min-width: 0; }
 .veg-vento-nivel { padding: 1px 5px; border-radius: 4px; opacity: 0.55; white-space: nowrap; }

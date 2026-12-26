@@ -38,6 +38,7 @@ import { formatQuantity, type ResolvedUnits } from '@hestia/model';
 import { useUnits } from './useUnits.ts';
 import { SlabSectionPreview } from './dialogs/SlabSectionPreview.tsx';
 import { StairSectionPreview } from './dialogs/StairSectionPreview.tsx';
+import { MiniaturaEspecie } from './vegetacao/MiniaturaEspecie.tsx';
 import { MINIATURA_LG, MINIATURA_SM } from './miniaturas.ts';
 
 /** Tipo a desenhar, com o que cada desenho precisa. Os materiais valem para as camadas (parede, piso, laje, forro, telhado). */
@@ -62,7 +63,9 @@ export type PreviewSubject =
   | { kind: 'brise'; type: TipoBrise }
   | { kind: 'column'; type: ColumnType }
   | { kind: 'beam'; type: BeamType }
-  | { kind: 'footing'; type: FootingType };
+  | { kind: 'footing'; type: FootingType }
+  /** Espécie de vegetação com as medidas iniciais no projeto. */
+  | { kind: 'vegetacao'; type: { id: string; code: string; altura: number; copa: number } };
 
 
 
@@ -102,6 +105,8 @@ function dimsOf(s: PreviewSubject, units: ResolvedUnits): string | null {
       return `${formatQuantity(units, 'length', s.type.defaultWidth, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.defaultLength)}`;
     case 'brise':
       return `${formatQuantity(units, 'smallLength', s.type.secaoRipas.largura, { withUnit: false })} × ${formatQuantity(units, 'smallLength', s.type.secaoRipas.espessura)}`;
+    case 'vegetacao':
+      return `${formatQuantity(units, 'length', s.type.altura, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.copa)}`;
     case 'stair':
     case 'ramp':
     case 'railing':
@@ -151,6 +156,8 @@ function Drawing({ subject, compact = false, thumbSize }: { subject: PreviewSubj
       return <BeamDrawing t={subject.type} />;
     case 'footing':
       return <FootingDrawing t={subject.type} />;
+    case 'vegetacao':
+      return <MiniaturaEspecie especieId={subject.type.id} />;
     case 'door':
     case 'window':
       return <OpeningDrawing t={subject.type} compact={compact} thumbSize={thumbSize} />;

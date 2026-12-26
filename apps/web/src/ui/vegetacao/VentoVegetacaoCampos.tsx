@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { LIMITES_VEGETACAO, ventoDoProjeto, type VentoCena } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
+import { Check, Row } from '../fields.tsx';
 import { Alternar, Botao, CampoNumero, LinhaCampo, Secao } from '../kit/index.ts';
 import { vars } from '../kit/vars.ts';
 import './vegetacao.css';
@@ -45,7 +46,7 @@ export interface VentoVegetacaoCamposProps {
   idPrefixo?: string;
   /** Mostra também rajadas, captura/vídeo, laço e desfoque de movimento. */
   completo?: boolean;
-  variante?: 'barra' | 'secao';
+  variante?: 'painel' | 'secao';
   disabled?: boolean;
 }
 
@@ -68,11 +69,20 @@ export function VentoVegetacaoCampos({
   const faixa = faixaDoVento(vento.velocidadeKmh);
   const loopAtivo = vento.periodoLacoSegundos > 0;
   const campo = (chave: string, rotulo: string, controle: ReactNode): ReactElement =>
-    variante === 'barra' ? (
-      <div key={chave} className="veg-campo"><span>{rotulo}</span>{controle}</div>
-    ) : (
-      <LinhaCampo key={chave} rotulo={rotulo}>{controle}</LinhaCampo>
+    <LinhaCampo key={chave} rotulo={rotulo}>{controle}</LinhaCampo>;
+
+  if (variante === 'painel') {
+    // Painel de propriedades da ferramenta: uma linha por campo, como nos outros elementos.
+    return (
+      <>
+        <Row label={t('veg_wind_on')}><Check checked={vento.ativo} disabled={disabled} onChange={(v) => set({ ativo: v })} /></Row>
+        <Row label={t('veg_wind_speed')} htmlFor={idPrefixo}><CampoNumero id={idPrefixo} value={vento.velocidadeKmh} min={0} max={LIMITES_VEGETACAO.ventoMaxKmh} decimals={0} disabled={disabled} onCommit={(v) => set({ velocidadeKmh: Math.min(LIMITES_VEGETACAO.ventoMaxKmh, Math.max(0, v)) })} /></Row>
+        {/* units-ok: angulo de direcao do vento em graus */}
+        <Row label={t('veg_wind_dir')} htmlFor={`${idPrefixo}-dir`}><CampoNumero id={`${idPrefixo}-dir`} value={vento.direcaoGraus} decimals={0} disabled={disabled || vento.seguirSol} onCommit={(v) => set({ direcaoGraus: v })} /></Row>
+        <Row label={t('veg_wind_sun')}><Check checked={vento.seguirSol} disabled={disabled} onChange={(v) => set({ seguirSol: v })} /></Row>
+      </>
     );
+  }
 
   const velocidade = (
     <>
@@ -133,7 +143,7 @@ export function VentoVegetacaoCampos({
   );
 
   return (
-    <div className={variante === 'barra' ? 'veg-vento veg-vento-barra' : 'veg-vento-secao'}>
+    <div className="veg-vento-secao">
       <Alternar checked={vento.ativo} disabled={disabled} onChange={(v) => set({ ativo: v })}>
         {t('veg_wind_on')}
       </Alternar>

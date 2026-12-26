@@ -169,3 +169,17 @@ export const LIMITES_VEGETACAO = {
 
 /** Porte pela altura: pequeno (forração e arbusto baixo), médio, grande (árvore e palmeira). */
 export type PortePlanta = 'pequeno' | 'medio' | 'grande';
+
+/** Altura total e diâmetro da copa (m) com que uma espécie entra no projeto. */
+export interface MedidaEspecie {
+  altura: number;
+  copa: number;
+}
+
+/** Medida inicial da espécie: a do projeto ("Editar tipo") ou, sem ela, a do catálogo. Valor inválido no arquivo é ignorado. */
+export function medidaDaEspecie(p: { settings: { medidasVegetacao?: Readonly<Record<string, MedidaEspecie>> } }, especieId: string, catalogo: MedidaEspecie): MedidaEspecie {
+  const m = p.settings.medidasVegetacao?.[especieId];
+  const valida = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && v >= min && v <= max;
+  const L = LIMITES_VEGETACAO;
+  return m && valida(m.altura, L.alturaMin, L.alturaMax) && valida(m.copa, L.copaMin, L.copaMax) ? { altura: m.altura, copa: m.copa } : catalogo;
+}

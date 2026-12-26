@@ -20,13 +20,14 @@ import {
 import { DEFAULT_RAMP_OPTIONS, DEFAULT_STAIR_RUN_OPTIONS, stairTypeForShape, stairTypeId, stairTypesForShape, tipoBriseValido, tipoGuardaCorpoValido } from '@hestia/tools';
 import type { ReactElement } from 'react';
 import { TypeSelector } from './TypeSelector.tsx';
+import { SeletorEspecieFerramenta } from './vegetacao/SeletorEspecie.tsx';
 import { LineTypeSelector } from './LineStyleFields.tsx';
 import { beamOptions, briseOptions, ceilingOptions, columnOptions, dimensionOptions, floorOptions, footingOptions, pileOptions, openingOptions, openingOptionsDaCortina, railingOptions, rampOptions, roofOptions, slabOptions, stairOptions, tagOptions, wallOptions } from './typeOptions.ts';
 import { setStairOpt } from './StairOptionsBar.tsx';
 import { registrarTipoLajeEstruturalEscolhido } from '../editor/lajeEstrutural.ts';
 
 /** Ferramentas de colocação com tipo: a paleta mostra o tipo escolhido antes de desenhar (o mesmo valor da barra de opções). */
-export type ToolTypeKind = 'wall' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'roofextrusion' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'brise' | 'column' | 'beam' | 'footing' | 'pile' | 'dimension' | 'text' | 'spotElevation' | 'spotCoordinate' | 'revisionCloud' | 'northArrow' | 'tag' | 'detailLine';
+export type ToolTypeKind = 'wall' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'roofextrusion' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'brise' | 'column' | 'beam' | 'footing' | 'pile' | 'planta' | 'pincel' | 'trepadeira' | 'dimension' | 'text' | 'spotElevation' | 'spotCoordinate' | 'revisionCloud' | 'northArrow' | 'tag' | 'detailLine';
 const TOOL_TYPE_LABEL = {
   wall: 'prb_place_wall',
   door: 'prb_place_door',
@@ -48,6 +49,9 @@ const TOOL_TYPE_LABEL = {
   beam: 'tool_beam',
   footing: 'tool_footing',
   pile: 'str_prop_type_pile',
+  planta: 'veg_place',
+  pincel: 'veg_place',
+  trepadeira: 'veg_place',
   dimension: 'pra_pgrp_placement_dimension',
   text: 'pra_pgrp_placement_text',
   spotElevation: 'pra_pgrp_placement_dimension',
@@ -178,6 +182,10 @@ export function ToolTypeProps({ tool }: { tool: ToolTypeKind }): ReactElement {
         <TypeSelector categoryLabel={categoryLabel} triggerId="prop-piletype" label={t('str_prop_type_pile')} options={pileOptions(p)} selectedId={o.pileTypeId ?? null}
           onSelect={(id) => setOpt({ pileTypeId: id })} onEdit={() => edit('pileType', o.pileTypeId)} />
       );
+    case 'planta':
+    case 'pincel':
+    case 'trepadeira':
+      return <SeletorEspecieFerramenta tool={tool} />;
     case 'dimension': {
       const fams = dimensionFamiliesOf(p.settings, useI18n.getState().lang);
       const id = o.dimensionFamilyId ?? defaultDimensionFamilyIdOf(p.settings);

@@ -10,7 +10,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { Stair, StairType } from './stairTypes.ts';
 import type { Pool, PoolType } from './poolTypes.ts';
 import type { Brise, TipoBrise } from './briseTypes.ts';
-import type { Espalhamento, Planta, Trepadeira, VentoCena } from './vegetacaoTypes.ts';
+import type { Espalhamento, Planta, Trepadeira, VentoCena, MedidaEspecie } from './vegetacaoTypes.ts';
 import type { Ramp, RampType } from './rampTypes.ts';
 import type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 import type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -1369,6 +1369,8 @@ export interface ProjectSettings {
   cortesDeLaje?: boolean;
   /** Tipos de abertura favoritos (ArchiCAD: Favorites), na ordem em que aparecem no seletor. Ausente = nenhum. */
   favoriteOpeningTypes?: Id[];
+  /** Medidas iniciais por espécie de vegetação ("Editar tipo"); ausente = as do catálogo. Vale para as próximas plantas. */
+  medidasVegetacao?: Record<string, MedidaEspecie>;
   /** Convenção da linha de abertura (ausente = vértice no lado do trinco, tracejada ao abrir para o observador). */
   openingLine?: OpeningLineConvention;
   /** Mostra o código do tipo de cada porta e janela na planta (Revit: Tag on Placement). Ausente = não mostra. */

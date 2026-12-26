@@ -13,6 +13,8 @@ export interface TypeChoice {
   shape?: string;
   /** Aberturas: nome da forma no idioma ativo, que entra na busca por texto ("arco", "empena"). */
   shapeLabel?: string;
+  /** Outros nomes que a busca aceita (nome científico, nomes em outros idiomas); comparados sem acento. */
+  busca?: string;
 }
 
 export interface TypeChoiceGroup<T extends TypeChoice> {
@@ -23,11 +25,21 @@ export interface TypeChoiceGroup<T extends TypeChoice> {
 /** Título do grupo dos favoritos (aberturas), sempre no topo da lista. */
 export const FAVORITES_LABEL = '★ Favoritos';
 
+/** Minúsculas, sem acento e com hífen valendo espaço. */
+export const semAcento = (s: string): string =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/[-_]/g, ' ')
+    .toLowerCase();
+
 /** Verdadeiro quando o texto aparece na família, no nome ou no código (sem diferença de maiúsculas). Busca vazia casa tudo. */
 export function matchesTypeQuery(t: TypeChoice, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  return `${t.family} ${t.name} ${t.code} ${t.shapeLabel ?? ''}`.toLowerCase().includes(needle);
+  if (`${t.family} ${t.name} ${t.code} ${t.shapeLabel ?? ''}`.toLowerCase().includes(needle)) return true;
+  return t.busca !== undefined && semAcento(t.busca).includes(semAcento(needle));
 }
 
 /** Valor do filtro de forma que não restringe nada. */

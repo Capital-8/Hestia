@@ -15,6 +15,7 @@ import { PileTypeDialog } from './PileTypeDialog.tsx';
 import { RenumerarMarcasDialog } from './RenumerarMarcasDialog.tsx';
 import { TagAllDialog } from './TagAllDialog.tsx';
 import { TagFamiliesDialog } from './TagFamiliesDialog.tsx';
+import { VegetacaoTypeDialog } from '../vegetacao/VegetacaoTypeDialog.tsx';
 import { RoomLabelFamiliesDialog } from './RoomLabelFamiliesDialog.tsx';
 
 /** Diálogos das famílias de anotação (etiquetas, texto, cotas de nível e de coordenada, nuvem, norte) e da tríade estrutural. */
@@ -60,6 +61,8 @@ export function DialogoExtra({ kind, arg }: { kind: DialogKind; arg: string | nu
       const d = decodificarDialogoDeTipo(arg);
       return <PileTypeDialog typeId={d.typeId || undefined} elementoId={d.elementoId} />;
     }
+    case 'vegetacaoType':
+      return <VegetacaoTypeDialog especieId={arg ?? undefined} />;
     case 'columnSchedule':
       return <ColumnScheduleDialog />;
     case 'beamSchedule':

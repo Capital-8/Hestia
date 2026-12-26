@@ -16,6 +16,7 @@ import { OPENING_OPTIONS, WALL_OPTIONS, sessionChoice } from './dialogs/dimensio
 import { RampLevelsFields, rampLevelsValue } from './RampLevelsFields.tsx';
 import { abrirCaixaDeTexto } from './dialogs/TextDialog.tsx';
 import { stairRunFields, stairShapeOptions } from './stairRunFields.ts';
+import { VegetacaoColocarProps } from './vegetacao/VegetacaoColocarProps.tsx';
 import { TuboProperties } from './TuboProperties.tsx';
 import { BandejaProperties } from './BandejaProperties.tsx';
 import { PecaLinhaProperties } from './PecaLinhaProperties.tsx';
@@ -23,7 +24,7 @@ import { GradeAmbienteProperties } from './GradeAmbienteProperties.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 
-const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'pile', 'tubo', 'duto', 'eletroduto', 'bandeja', 'pecaLinha', 'gradeAmbiente']);
+const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'pile', 'tubo', 'duto', 'eletroduto', 'bandeja', 'pecaLinha', 'gradeAmbiente', 'planta', 'pincel', 'trepadeira']);
 
 /** Linha de localização da parede: mesma lista de `LOCATION_LABEL`, traduzida pelo dicionário. */
 const LOCATION_KEY: Record<LocationLine, keyof Dict> = {
@@ -73,6 +74,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
 
   return (
     <>
+      {(tool === 'planta' || tool === 'pincel' || tool === 'trepadeira') && <VegetacaoColocarProps tool={tool} />}
       {tool === 'tubo' && <TuboProperties />}
       {tool === 'duto' && <TuboProperties duto />}
       {tool === 'eletroduto' && <TuboProperties eletrico />}
@@ -337,7 +339,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           <div className="hint">{t('pra_msg_annotation_target_hint', { target: targetName })}</div>
         </Group>
       )}
-      {!['room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'railing'].includes(tool) && (
+      {!['room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'railing', 'planta', 'pincel', 'trepadeira'].includes(tool) && (
         <Group title={t('pra_pgrp_level_identity')} open={false}>
           <Row label={t('pra_fld_level')} htmlFor="place-level"><Lista id="place-level" ariaLabel={t('pra_fld_level')} value={levelId} onChange={(v) => useUi.setState({ levelId: v, selection: [] })} opcoes={p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))} /></Row>
           <Row label={t('pra_fld_mark')} htmlFor="place-mark"><TextField id="place-mark" value={o.placementMark ?? ''} onCommit={(v) => set({ placementMark: v })} /></Row>
