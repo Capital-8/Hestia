@@ -6,8 +6,8 @@
 
 import { notaArquitetonica, TETO_REPROVADO, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
-import { pesoDasExigenciasDeParede } from './exigencias.ts';
-import { pesoDasViolacoes, violacoes } from './criterios.ts';
+import { exigencias, pesoDasExigencias, pesoDasExigenciasDeParede } from './exigencias.ts';
+import { pesoDasViolacoes, pesoGrave, violacoes } from './criterios.ts';
 import { batizarSuites, nomearSuiteMaster } from './nomes.ts';
 import { comporJanelas, panosCegos, type JanelaPosta } from './janelas.ts';
 import { banhosNaFrente, defeitosDaPlanta, dentes, pesoDoBanhoNaFrente, pesoDosDefeitos, type Defeito } from './medidas.ts';
@@ -29,6 +29,10 @@ export interface Solucao {
   criterio: number;
   /** Peso dos critérios de `criterios.ts` quebrados: vale antes da nota. */
   violacao: number;
+  /** A parte grave de `violacao`. */
+  grave: number;
+  /** Peso das exigências não atendidas (antes de mobiliar, só as que se medem pelas paredes). */
+  exigido: number;
   /** Móveis de cada pavimento e o que não coube (só nas finalistas). */
   moveis?: PlantaMobiliada['moveis'];
   faltas?: PlantaMobiliada['faltas'];
@@ -51,11 +55,13 @@ function alinhar(planta: Planta): void {
   for (const eixo of [['x0', 'x1'], ['y0', 'y1']] as const) {
     const valores = rets.flatMap((r) => [r[eixo[0]], r[eixo[1]]]).sort((a, b) => a - b);
     const mapa = new Map<number, number>();
+    // A caixa da escada é rígida (os lances e o furo têm largura fixa): as paredes vizinhas vêm até ela.
+    const rigidas = planta.escada ? [planta.escada.vao[eixo[0]], planta.escada.vao[eixo[1]]] : [];
     let base = valores[0]!;
     for (const v of valores) {
       // Compara com o início do grupo: uma sequência de pequenos passos não arrasta a parede.
       if (v - base > FRESTA) base = v;
-      mapa.set(v, base);
+      mapa.set(v, rigidas.find((q) => Math.abs(q - v) <= FRESTA) ?? base);
     }
     for (const r of rets as { x0: number; x1: number; y0: number; y1: number }[]) {
       r[eixo[0]] = mapa.get(r[eixo[0]]) ?? r[eixo[0]];
@@ -392,7 +398,8 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   // Piso de área dos cômodos pedidos: quarto e suíte encolhidos não ganham a escolha.
   const abaixoDoPiso = planta.pavimentos.flatMap((pav) => pav.comodos).reduce((s, c) => s + Math.max(0, (c.uso === 'quarto' ? (c.suite ? 12.8 : 10.9) : c.uso === 'cozinha' ? 9.0 : 0) - areaComodo(c)), 0);
   if (abaixoDoPiso > 0) criterio -= abaixoDoPiso * 1.5 + 1.5;
-  return { planta, geometrias, nota, largura, profundidade, areaConstruida, criterio, violacao: planta.pavimentos.length > 1 ? pesoDasViolacoes(violacoes(planta, geometrias)) : 0 };
+  const quebradas = planta.pavimentos.length > 1 ? violacoes(planta, geometrias) : [];
+  return { planta, geometrias, nota, largura, profundidade, areaConstruida, criterio, violacao: pesoDasViolacoes(quebradas), grave: pesoGrave(quebradas), exigido: pesoDasExigenciasDeParede(planta) };
 }
 
 /** Teto de candidatas avaliadas: cada uma custa cerca de meio milissegundo e a ação roda na interface. */
@@ -429,7 +436,9 @@ export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao 
   const defeitos = defeitosDaPlanta(pronta, p);
   // Banho na frente e dente já foram descontados na primeira passada.
   const novos = defeitos.filter((d) => !['banho.na_frente', 'volume.dente', 'circulacao.teto', 'suite.banho_menor'].includes(d.regra));
-  return { ...pronta, defeitos, criterio: criterio - pesoDosDefeitos(novos) };
+  const banhos = banhosNaFrente(s.planta, s.geometrias).reduce((t, c) => t + pesoDoBanhoNaFrente(c), 0);
+  const exigido = pesoDasExigencias(exigencias(pronta, { semServico: !p.lavanderia })) + banhos;
+  return { ...pronta, defeitos, exigido, criterio: criterio - pesoDosDefeitos(novos) };
 }
 
 /** Nota a partir da qual uma composição dispensa as demais tipologias. */
@@ -472,7 +481,8 @@ export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
     // Planta reprovada só entra quando não há outra: nenhuma soma de preferências passa isso.
     // Sobrado largo reprovado não passa à frente de planta aprovada, mesmo quebrando menos critérios.
     const largoReprovado = (s: Solucao): number => Number(s.nota.reprovado === true && s.planta.tipologia === 'composta-sobrado-largo');
-    const melhorPrimeiro = (a: Solucao, b: Solucao): number => largoReprovado(a) - largoReprovado(b) || a.violacao - b.violacao || Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
+    // Por gravidade: violação grave, exigência não atendida, violação leve.
+    const melhorPrimeiro = (a: Solucao, b: Solucao): number => largoReprovado(a) - largoReprovado(b) || a.grave - b.grave || a.exigido - b.exigido || a.violacao - b.violacao || Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
     const ordem = [...porForma.values()].sort(melhorPrimeiro);
     return ordem
       .slice(0, Math.max(quantas, FINALISTAS))

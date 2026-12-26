@@ -144,6 +144,8 @@ export function superiorLargo(
       m.liga('estudo', 'circulacao', hall[1] - hall[0] >= 4 && hall[0] > 0 && hall[1] < W ? 'aberta' : 'interna');
       return { m, xs, W };
     }
+    // Terraço que só um quarto comum alcançaria não vira varanda: a sobra fica como cobertura do térreo.
+    if (!noHall && vizinho.item.tipo === 'quarto') return { m, xs, W };
     const chave = 'varanda_terraco';
     m.add(chave, 'Varanda', 'varanda', ret(a, yc1, b, yc1 + cb));
     m.liga(chave, 'exterior', 'aberta');
