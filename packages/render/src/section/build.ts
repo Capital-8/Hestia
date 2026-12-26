@@ -541,7 +541,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   guardaCorpoCorteOps(p, s, theme, input.dark, hidden, paint.railing, fills, strokes, { revelados: revealed, contorno: (pts) => revealGC.push({ pts, closed: true, widthPx: REVEAL_WIDTH, color: REVEAL_COLOR, alpha: 1 }) }, input.highlight);
   strokes.push(...revealGC);
   // Vegetação no corte/elevação, depois de todo o modelo: esconde o que está atrás e é escondida pela construção da frente.
-  if (paint.vegetacao.visible) desenharVegetacaoNaVista({ project: p, section: s, hidden, paint: paint.vegetacao, papel: paper, semFundo: wire, escala: style.scale, predios, manter: marcas, fills, strokes });
+  if (paint.vegetacao.visible) desenharVegetacaoNaVista({ project: p, section: s, hidden, paint: paint.vegetacao, papel: paper, fundo: theme.bg, semFundo: wire, escala: style.scale, predios, manter: marcas, fills, strokes });
   const realceTN = terrenoCorteRealce(p, s, theme, hidden, paint.site, input.highlight);
   fills.push(...levelFills);
   for (const f of levelFills) marcas.add(f);

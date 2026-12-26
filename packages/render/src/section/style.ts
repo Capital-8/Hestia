@@ -40,6 +40,7 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
     prancha,
     escala: scale,
     color: ov.color ?? (dela ? (tracos?.[penKeysOfCategory(c).cut]?.color ?? null) : null),
+    ...(ov.color ? { corDaVista: ov.color } : {}),
     halftone: ov.halftone,
     clareamento: ov.halftone ? 0.5 : 0,
     opacidade: 1,
@@ -81,8 +82,7 @@ export function sectionStyleOf(p: Project, zoom: number, toneCategories?: Partia
       paint[c] = {
         ...base,
         visible: ap.tone !== 'hidden' && base.visible,
-        ...(ov.color ? { corDaVista: ov.color } : {}),
-    halftone,
+        halftone,
         clareamento: Math.max(ap.clareamento ?? (ap.tone === 'halftone' ? 0.5 : 0), base.halftone ? 0.5 : 0),
         opacidade: ap.opacidade ?? 1,
       };

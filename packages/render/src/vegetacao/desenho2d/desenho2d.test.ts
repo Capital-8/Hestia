@@ -8,6 +8,7 @@ import { frenteDaVegetacao } from '../../plan/vegetacaoFrente.ts';
 import { planStyleOf } from '../../plan/style.ts';
 import { silhuetasPlantaNoCorte } from '../../section/vegetacao.ts';
 import { buildSectionDrawList } from '../../section/build.ts';
+import { CATALOGO_VEGETACAO } from '../catalogo.ts';
 import { gerarMalhaVegetacao, type GeometriaMalhaVegetacao } from '../gerador.ts';
 import { direcaoDaVista, temDesenho, vistaDoDesenho } from './dados.ts';
 import { cobre, oclusor, recortar } from './recorte.ts';
@@ -45,8 +46,8 @@ describe('desenho 2D tirado do modelo 3D', () => {
     }
   });
 
-  it('cada vista tem altura e copa exatas e o nível reduzido é bem mais leve', () => {
-    for (const id of PILOTO) {
+  it('cada vista de todo o catálogo tem altura e copa exatas, e o nível reduzido do piloto é bem mais leve', () => {
+    for (const { id } of CATALOGO_VEGETACAO) {
       expect(temDesenho(id)).toBe(true);
       for (const reduzido of [false, true]) {
         const topo = vistaDoDesenho(id, 'topo', reduzido);
@@ -61,8 +62,18 @@ describe('desenho 2D tirado do modelo 3D', () => {
         }
       }
       const soma = (r: boolean): number => vistaDoDesenho(id, 0, r).l.reduce((s, a) => s + a.length, 0);
-      expect(soma(true), id).toBeLessThan(soma(false) * 0.6);
+      if ((PILOTO as readonly string[]).includes(id)) expect(soma(true), id).toBeLessThan(soma(false) * 0.6);
     }
+  });
+
+  it('nenhuma espécie do catálogo cai no símbolo antigo, nem em planta nem no corte', () => {
+    expect(CATALOGO_VEGETACAO.filter((e) => !temDesenho(e.id)).map((e) => e.id)).toEqual([]);
+    const s = projeto(CATALOGO_VEGETACAO.map((e, i): Planta => [e.id, i * 20, 0, e.alturaPadraoM, e.diametroCopaM]));
+    const secao = computeSection(s.project, { a: { x: -20, y: -15 }, b: { x: CATALOGO_VEGETACAO.length * 20, y: -15 }, depth: 40 });
+    const silhuetas = silhuetasPlantaNoCorte(s.project, secao);
+    expect(silhuetas.length).toBe(CATALOGO_VEGETACAO.length);
+    // o símbolo antigo vem em `aneis`; o desenho tirado do modelo vem com a sua cena de ocultação
+    expect(silhuetas.filter((v) => v.aneis.length > 0 || !v.cena).map((v) => v.especieId)).toEqual([]);
   });
 
   it('a direção lateral é a mais próxima do ângulo entre o olhar e o giro', () => {

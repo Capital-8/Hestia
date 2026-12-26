@@ -180,7 +180,7 @@ export function paintOps(ops: Ops, pt: PlanPaint, paper: string): Ops {
   for (const f of ops.fills) {
     if (wire && !f.contour) continue;
     const k = f.contour ? op : pt.alpha * op;
-    const out: FillOp = { polygons: f.polygons, color: clarear(f.color), alpha: f.alpha * k };
+    const out: FillOp = { polygons: f.polygons, color: f.doPapel ? f.color : clarear(f.color), alpha: f.alpha * k };
     if (f.contour) out.contour = true;
     if (f.faixa) out.faixa = f.faixa;
     if (f.doPapel) out.doPapel = true;

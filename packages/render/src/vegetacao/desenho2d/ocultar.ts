@@ -75,29 +75,56 @@ const CELULA = 0.25;
 class Cobertura {
   private readonly tapadas = new Set<number>();
 
-  private varrer(o: Oclusor, f: (chave: number, x: number, y: number) => boolean): boolean {
+  toda(o: Oclusor): boolean {
     for (let x = Math.floor(o.minX / CELULA); x <= Math.floor(o.maxX / CELULA); x++) {
-      for (let y = Math.floor(o.minY / CELULA); y <= Math.floor(o.maxY / CELULA); y++) if (!f((x + 32768) * 65536 + y + 32768, x * CELULA, y * CELULA)) return false;
+      for (let y = Math.floor(o.minY / CELULA); y <= Math.floor(o.maxY / CELULA); y++) if (!this.tapadas.has(chaveDaCelula(x, y))) return false;
     }
     return true;
-  }
-
-  toda(caixa: Oclusor): boolean {
-    return this.varrer(caixa, (k) => this.tapadas.has(k));
   }
 
   /** Soma um fundo; falso quando ele não tapa nada de novo. */
   somar(o: Oclusor): boolean {
     let novo = false;
-    this.varrer(o, (k, x, y) => {
-      if (!this.tapadas.has(k) && cobre(o, x, y) && cobre(o, x + CELULA, y) && cobre(o, x, y + CELULA) && cobre(o, x + CELULA, y + CELULA)) {
+    for (const k of celulasDe(o)) {
+      if (!this.tapadas.has(k)) {
         this.tapadas.add(k);
         novo = true;
       }
-      return true;
-    });
+    }
     return novo;
   }
+}
+
+const chaveDaCelula = (x: number, y: number): number => (x + 32768) * 65536 + y + 32768;
+
+const CELULAS = new WeakMap<Oclusor, number[]>();
+/** Células inteiras dentro de um fundo; calculadas uma vez por máscara. */
+function celulasDe(o: Oclusor): number[] {
+  let out = CELULAS.get(o);
+  if (out) return out;
+  CELULAS.set(o, (out = []));
+  const x0 = Math.floor(o.minX / CELULA);
+  const x1 = Math.floor(o.maxX / CELULA);
+  const y0 = Math.floor(o.minY / CELULA);
+  const y1 = Math.floor(o.maxY / CELULA);
+  // cada canto é testado uma vez: a linha de baixo serve à célula de cima
+  let abaixo = Array.from({ length: x1 - x0 + 2 }, (_, i) => cobre(o, (x0 + i) * CELULA, y0 * CELULA));
+  for (let y = y0; y <= y1; y++) {
+    const acima = abaixo.map((_, i) => cobre(o, (x0 + i) * CELULA, (y + 1) * CELULA));
+    for (let x = x0; x <= x1; x++) if (abaixo[x - x0] && abaixo[x - x0 + 1] && acima[x - x0] && acima[x - x0 + 1]) out.push(chaveDaCelula(x, y));
+    abaixo = acima;
+  }
+  return out;
+}
+
+/** Só há o que pular quando as copas se amontoam: a soma das caixas passa bem da área que todas ocupam. */
+function amontoadas(itens: readonly ItemDaCena[]): boolean {
+  if (itens.length <= PLANTAS_COM_COBERTURA) return false;
+  const caixas = itens.map((i) => caixaDe(i.geom));
+  const soma = caixas.reduce((s, c) => s + (c.maxX - c.minX) * (c.maxY - c.minY), 0);
+  const largura = caixas.reduce((m, c) => Math.max(m, c.maxX), -Infinity) - caixas.reduce((m, c) => Math.min(m, c.minX), Infinity);
+  const altura = caixas.reduce((m, c) => Math.max(m, c.maxY), -Infinity) - caixas.reduce((m, c) => Math.min(m, c.minY), Infinity);
+  return soma > 2 * largura * altura;
 }
 
 const assinatura = (o: readonly Oclusor[]): string => o.map((c) => `${c.minX},${c.minY},${c.maxX},${c.maxY},${c.aneis[0]?.length}`).join(';');
@@ -116,7 +143,7 @@ const VISIVEIS = new WeakMap<PlantaColocada, Guardado>();
 export function ocultarEmOrdem(itens: readonly ItemDaCena[]): PlantaVisivel[] {
   const grade = new Grade<number>();
   const out = new Array<PlantaVisivel>(itens.length);
-  const cobertura = itens.length > PLANTAS_COM_COBERTURA ? new Cobertura() : null;
+  const cobertura = amontoadas(itens) ? new Cobertura() : null;
   const soma = (geom: PlantaColocada): boolean => !cobertura || mascarasDe(geom).reduce((novo, m) => cobertura.somar(m) || novo, false);
   for (let i = itens.length - 1; i >= 0; i--) {
     const { geom, frente } = itens[i]!;

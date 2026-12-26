@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeSection } from '@hestia/engine';
 import { createEmptyProject, defaultPenTable, graphicsOf, levelGraphicsOf, makePlanta, makeWall, penMm, ProjectStore, sectionGraphicsOf, type CategoryOverride, type PenTable, type Project } from '@hestia/model';
-import { LIGHT, type StrokeOp } from '../../plan/types.ts';
+import { DARK, LIGHT, type StrokeOp } from '../../plan/types.ts';
 import { buildPlanDrawListPapel } from '../../plan/build.ts';
 import { buildSectionDrawList } from '../../section/build.ts';
 import { silhuetasPlantaNoCorte } from '../../section/vegetacao.ts';
@@ -61,7 +61,7 @@ describe('a vegetação obedece à janela de penas', () => {
       const d = desenha(p);
       const fundos = d.fills.filter((f) => f.doPapel);
       expect(fundos.length).toBeGreaterThan(0);
-      expect(new Set(fundos.map((f) => f.color))).toEqual(new Set([desenha === planta ? LIGHT.bg : '#ffffff']));
+      expect(new Set(fundos.map((f) => f.color))).toEqual(new Set([d.background]));
       expect(d.fills.filter((f) => f.color === '#000000')).toEqual([]);
       const tracejada = daVegetacao(comPenas(projeto(), (t) => { t.rows['vegetacao.view'].dash = 'dashed'; }), desenha);
       expect(tracejada.length).toBeGreaterThan(daVegetacao(comPenas(projeto()), desenha).length);
@@ -91,6 +91,23 @@ describe('a vegetação obedece à janela de penas', () => {
       }
     });
   }
+
+  it('o fundo da copa é exatamente a cor da tela em uso, no tema claro, no escuro e com meio-tom', () => {
+    for (const [theme, dark] of [[LIGHT, false], [DARK, true]] as const) {
+      for (const p of [projeto(), naVista(projeto(), { halftone: true })]) {
+        const listas = [
+          buildPlanDrawListPapel({ project: p, levelId: 'lv_0', resolved: resolveLevel(p, 'lv_0'), below: null, preview: [], snap: null, viewport: { cx: 0, cy: 0, zoom: 100, width: 3000, height: 3000 }, theme, dark, showGrid: false, selection: [], hover: null, modelOnly: true } as unknown as Parameters<typeof buildPlanDrawListPapel>[0]),
+          buildSectionDrawList({ project: p, section: computeSection(p, LINHA), viewport: { cx: 10, cy: 4, zoom: 100, width: 3000, height: 3000 }, theme, dark, showGrid: false }),
+        ];
+        for (const d of listas) {
+          expect(d.background).toBe(theme.bg);
+          const fundos = d.fills.filter((f) => f.doPapel);
+          expect(fundos.length).toBeGreaterThan(0);
+          expect(new Set(fundos.map((f) => f.color))).toEqual(new Set([theme.bg]));
+        }
+      }
+    }
+  });
 
   it('a árvore cortada pelo plano não cobre o que está cortado', () => {
     const s = new ProjectStore(projeto([['ipe_amarelo', 0, -0.5]]));

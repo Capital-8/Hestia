@@ -14,6 +14,8 @@ export interface VegetacaoNaVista {
   hidden: ReadonlySet<Id> | undefined;
   paint: PlanPaint;
   papel: string;
+  /** Cor do fundo da vista (a da tela em uso): é a das superfícies que escondem o que está atrás. */
+  fundo: string;
   /** Visual em arame: só traços, sem esconder nada. */
   semFundo: boolean;
   escala: number;
@@ -44,7 +46,7 @@ export function desenharVegetacaoNaVista(o: VegetacaoNaVista): void {
     if (v.cena) {
       // em arame nada esconde nada
       const linhas = o.semFundo ? v.cena.geom : { linhas: v.tracos, internas: v.internas ?? [] };
-      if (opaco) for (const polygons of v.fundo!) fills.push({ polygons, color: o.papel, alpha: 1, doPapel: true });
+      if (opaco) for (const polygons of v.fundo!) fills.push({ polygons, color: o.fundo, alpha: 1, doPapel: true });
       riscar(linhas.linhas, false, 'vegetacao.view');
       riscar(linhas.internas, false, 'vegetacao.inner');
     } else {
