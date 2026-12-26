@@ -29,7 +29,7 @@ export interface ColunaTela<R> {
   celula: (r: R) => ReactNode;
   dica?: (r: R) => string | undefined;
   /** Grandeza somável (subtotais e total). Sem isto a coluna nunca é somada (espessura, altura, inclinação). */
-  soma?: (r: R) => number;
+  soma?: (r: R) => number | null;
   formatoSoma?: (v: number) => ReactNode;
 }
 
@@ -48,6 +48,6 @@ export function colunasDaTela<R>(defs: readonly DefColuna<R>[], units: ResolvedU
       if (typeof v !== 'number') return v as ReactNode;
       return formatar(c, v);
     },
-    ...(c.somavel ? { soma: (r: R): number => Number(r[c.key] ?? 0), formatoSoma: (v: number): ReactNode => formatar(c, v) } : {}),
+    ...(c.somavel ? { soma: (r: R): number | null => (r[c.key] === null || r[c.key] === undefined ? null : Number(r[c.key])), formatoSoma: (v: number): ReactNode => formatar(c, v) } : {}),
   }));
 }

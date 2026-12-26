@@ -72,6 +72,9 @@ function documentoAgrupado<R>(grupos: readonly Grupo<R>[], gerar: (linhas: R[]) 
       });
     linhas.push(...parte.slice(1, 1 + g.linhas.length).map(alinhar));
     const subtotal = alinhar(parte[parte.length - 1]!);
+    // Grupo sem valor nenhum numa coluna (custo não cadastrado): o subtotal fica vazio, não "0,00".
+    const dados = linhas.slice(linhas.length - g.linhas.length);
+    for (let i = 1; i < ids.length; i++) if (dados.every((l) => l[i] === '')) subtotal[i] = '';
     subtotal[0] = csvText(rotulo(g.titulo));
     somas.push(linhas.length);
     linhas.push(subtotal);

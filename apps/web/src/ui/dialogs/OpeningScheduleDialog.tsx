@@ -116,14 +116,14 @@ const chaveDaLinha = (r: OpeningScheduleRow): string => `${r.typeId}|${r.height}
 const GRUPOS: CamposDeGrupo<OpeningScheduleRow> = { tipo: (r) => [r.typeId, r.typeName] };
 
 /** Colunas somáveis do quadro: quantidade, área e custo totais e os totais executivos (nunca medidas de uma peça). */
-const SOMAS: Partial<Record<string, (r: OpeningScheduleRow) => number>> = {
+const SOMAS: Partial<Record<string, (r: OpeningScheduleRow) => number | null>> = {
   count: (r) => r.count,
   totalArea: (r) => r.totalArea,
-  totalCost: (r) => r.totalCost ?? 0,
-  'exec:contourAreaTotal': (r) => r.exec?.contourAreaTotal ?? 0,
-  'exec:glassAreaTotal': (r) => r.exec?.glassAreaTotal ?? 0,
-  'exec:hingesTotal': (r) => r.exec?.hingesTotal ?? 0,
-  'exec:handlesTotal': (r) => r.exec?.handlesTotal ?? 0,
+  totalCost: (r) => r.totalCost,
+  'exec:contourAreaTotal': (r) => r.exec?.contourAreaTotal ?? null,
+  'exec:glassAreaTotal': (r) => r.exec?.glassAreaTotal ?? null,
+  'exec:hingesTotal': (r) => r.exec?.hingesTotal ?? null,
+  'exec:handlesTotal': (r) => r.exec?.handlesTotal ?? null,
 };
 
 const formatoDaSoma = (id: string, units: ResolvedUnits) => (v: number): string => {

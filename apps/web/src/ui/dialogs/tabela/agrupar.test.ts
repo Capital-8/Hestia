@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as engine from '@hestia/engine';
 import { defaultUnits } from '@hestia/model';
 import { chavesCsv as beamKeys } from '../BeamScheduleDialog.tsx';
+import { chavesCsv as openingKeys } from '../OpeningScheduleDialog.tsx';
 import { chavesCsv as roomKeys } from '../RoomScheduleDialog.tsx';
 import { chavesCsv as wallKeys } from '../WallScheduleDialog.tsx';
 import { agruparLinhas, somar, type CamposDeGrupo } from './agrupar.ts';
@@ -37,7 +38,7 @@ describe('agrupar por tipo ou nível', () => {
       const g = agruparLinhas(vigas, por, CAMPOS, opcoes)!;
       const total = engine.sumBeamRows(vigas);
       for (const campo of ['length', 'volume', 'areaFormwork', 'cost'] as const) {
-        expect(somar(g, (x) => somar(x.linhas, (r) => r[campo]))).toBeCloseTo(total[campo], 9);
+        expect(somar(g, (x) => somar(x.linhas, (r) => r[campo]))!).toBeCloseTo(total[campo], 9);
       }
     }
   });
@@ -82,6 +83,40 @@ describe('CSV agrupado', () => {
     const g = agruparLinhas(rows, 'nivel', { nivel: (r) => [r.levelId, r.levelName] }, opcoes)!;
     const doc = lerCsv(csvDaTabela({ linhas: rows, gerar: (l) => engine.roomScheduleToCsv(l, engine.sumRoomRows(l), u), chaves: roomKeys, ocultas: new Set(), grupos: g, rotuloSubtotal: sub }));
     expect(doc).toHaveLength(1 + rows.length + g.length + 1);
+  });
+});
+
+describe('grupo sem valor', () => {
+  const vaos = engine.buildOpeningSchedule(p, 'pt').rows;
+  const semCusto = vaos.map((r) => ({ ...r, unitCost: null, totalCost: null }));
+  const campos = { tipo: (r: (typeof vaos)[number]) => [r.typeId, r.typeName] as const };
+
+  it('a soma é nula, não zero', () => {
+    expect(somar(semCusto, (r) => r.totalCost)).toBeNull();
+    expect(somar([{ v: null }, { v: 2 }], (r) => r.v)).toBe(2);
+  });
+
+  it('na tela, subtotal e total geral ficam vazios como as linhas', () => {
+    type L = { id: string; custo: number | null };
+    const linhas: L[] = [{ id: 'a', custo: null }, { id: 'b', custo: null }];
+    const colunas: ColunaTela<L>[] = [
+      { id: 'id', titulo: 'I', celula: (r) => r.id },
+      { id: 'custo', titulo: 'C', num: true, soma: (r) => r.custo, formatoSoma: (v) => v.toFixed(2), celula: () => '' },
+    ];
+    const grupos = [{ id: 'g', titulo: 'G', linhas }];
+    const html = renderToStaticMarkup(createElement(TabelaElementos<L>, { colunas, linhas, grupos, chave: (r) => r.id, sort: null, onSort: () => undefined }));
+    expect(html).toContain('wsched-total-geral');
+    expect(html).not.toContain('0.00');
+  });
+
+  it('no CSV agrupado, o subtotal de custo não cadastrado fica vazio', () => {
+    const g = agruparLinhas(semCusto, 'tipo', campos, opcoes)!;
+    const chaves = openingKeys(['totalCost'], false);
+    const doc = lerCsv(csvDaTabela({ linhas: semCusto, gerar: (l) => engine.openingScheduleToCsv(l, engine.sumOpeningRows(l), u, 'pt', ['totalCost']), chaves, ocultas: new Set(), grupos: g, rotuloSubtotal: sub }));
+    const col = chaves(semCusto).indexOf('totalCost');
+    const subtotais = doc.filter((l) => l[0]!.startsWith('Subtotal '));
+    expect(subtotais).toHaveLength(g.length);
+    expect(subtotais.map((l) => l[col])).toEqual(g.map(() => ''));
   });
 });
 

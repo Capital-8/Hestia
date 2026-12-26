@@ -93,7 +93,7 @@ export function TabelaElementos<R>({ colunas, linhas, chave, sort, onSort, virtu
   const somas = useMemo(() => {
     const porGrupo = new Map((grupos ?? []).map((g) => [g.id, somasDe(colunas, g.linhas)] as const));
     const geral = grupos
-      ? colunas.map((c, i) => (c.soma ? somar([...porGrupo.values()], (v) => v[i]!) : null))
+      ? colunas.map((c, i) => (c.soma ? somar([...porGrupo.values()], (v) => v[i] ?? null) : null))
       : total !== undefined ? somasDe(colunas, linhas) : null;
     return { porGrupo, geral };
     // eslint-disable-next-line react-hooks/exhaustive-deps
