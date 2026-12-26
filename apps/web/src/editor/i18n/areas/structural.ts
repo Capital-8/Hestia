@@ -376,7 +376,7 @@ export const PT_STRUCTURAL = {
   dph_sheet_name: 'Detalhamento estrutural',
   dph_undo_create: 'Criar prancha de detalhamento',
   dph_btn: 'Criar prancha de detalhamento',
-  dph_hint: 'Monta uma prancha A1 paisagem com as vistas de armadura dos elementos escolhidos, a tabela de ferros de cada um, o resumo de aço por bitola no canto superior direito e o carimbo no inferior direito. Sem cálculo nem verificação de norma.',
+  dph_hint: 'Monta uma prancha A1 paisagem com as vistas de armadura dos elementos escolhidos, a tabela de ferros de cada um, o resumo de aço por bitola no canto superior direito e o selo no inferior direito. Sem cálculo nem verificação de norma.',
   dph_err_none: 'Nenhum elemento estrutural com armadura definida para detalhar.',
   dph_err_no_space: 'Os elementos escolhidos não cabem numa prancha A1; selecione menos elementos.',
   dph_status_created: 'Prancha de detalhamento criada com {n} vista(s).',

@@ -410,7 +410,7 @@ export const PT_PROPS_OPTIONS = {
   pro_sheet_add_view: 'Adicionar vista',
   pro_sheet_add_view_title: 'Adiciona uma planta, corte ou 3D a esta prancha',
   pro_sheet_props: 'Propriedades',
-  pro_sheet_props_title: 'Propriedades da prancha (folha, carimbo, revisões)',
+  pro_sheet_props_title: 'Propriedades da prancha (folha, selo, revisões)',
   pro_sheet_info_title: 'Folha {size} com {n} vistas',
   pro_sheet_views_one: '{n} vista',
   pro_sheet_views_many: '{n} vistas',

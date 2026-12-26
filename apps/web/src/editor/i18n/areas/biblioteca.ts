@@ -173,7 +173,7 @@ export const PT_BIBLIOTECA = {
   home_learn_views_title: 'Vistas',
   home_learn_views_body: 'Na aba Vista, abra a planta de cada nível, cortes e elevações ou a vista 3D. As vistas abertas ficam nas abas acima do desenho.',
   home_learn_sheets_title: 'Pranchas',
-  home_learn_sheets_body: 'Crie pranchas para reunir vistas, textos e carimbo e exportar em PDF. Cada prancha tem número e nome próprios.',
+  home_learn_sheets_body: 'Crie pranchas para reunir vistas, textos e selo e exportar em PDF. Cada prancha tem número e nome próprios.',
 } as const;
 
 export const EN_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
