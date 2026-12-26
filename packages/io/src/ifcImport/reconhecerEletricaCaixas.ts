@@ -1,7 +1,7 @@
 import { familiaDaBiblioteca, type Familia } from '@hestia/model';
 import type { Pt3 } from './ifc.ts';
 import type { EletricoReconhecido } from './reconhecerEletricaDados.ts';
-import type { Limites3D } from './reconhecerEletricaGeometriaLimites.ts';
+import type { Limites3D } from './reconhecerEletricaGeometriaMalha.ts';
 import { distanciaCaixa, TOLERANCIA_LIGACAO_ELETRICA_M, type CaixaAlvo } from './reconhecerEletricaLigacoesPlano.ts';
 import type { ResultadoReconhecimento } from './reconhecerEletricaRegras.ts';
 
