@@ -376,8 +376,11 @@ select option, select optgroup { line-height: 1.4; }
 .stage { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; background: var(--bg); }
 /* Barra de abas superior com agrupador (overflow) quando há muitas abas/pavimentos */
 .viewtabs { display: flex; gap: 2px; padding: 4px 6px 0; background: var(--chrome); border-bottom: 1px solid var(--line-strong); overflow: visible; min-width: 0; flex-shrink: 0; position: relative; }
-.vtab { border: 1px solid transparent; border-bottom: 0; background: transparent; padding: 4px 10px; border-radius: 5px 5px 0 0; color: var(--fg-soft); display: inline-flex; gap: 5px; align-items: center; margin-bottom: -1px; white-space: nowrap; flex-shrink: 0; font-size: 12.5px; cursor: default; }
+/* Uma aba só: a moldura envolve o nome e o botão de fechar. */
+.vtab { border: 1px solid transparent; border-bottom: 0; background: transparent; padding-right: 4px; border-radius: 5px 5px 0 0; color: var(--fg-soft); display: inline-flex; align-items: center; margin-bottom: -1px; white-space: nowrap; flex-shrink: 0; font-size: 12.5px; cursor: default; }
+.vtab:hover { background: var(--hover); color: var(--fg); }
 .vtab.on { background: var(--sheet); border-color: var(--line-strong); color: var(--fg); font-weight: 500; }
+.vtab-nome { border: 0; background: transparent; padding: 4px 4px 4px 10px; display: inline-flex; gap: 5px; align-items: center; cursor: default; }
 .vtab-overflow { position: relative; display: inline-flex; align-items: center; }
 .vtab-overflow-btn { border: 1px solid var(--line); border-bottom: 0; background: var(--panel); padding: 4px 8px; border-radius: 5px 5px 0 0; color: var(--fg-soft); display: inline-flex; gap: 5px; align-items: center; margin-bottom: -1px; white-space: nowrap; flex-shrink: 0; font-size: 12px; font-weight: 500; cursor: default; transition: background 0.15s, color 0.15s; }
 .vtab-overflow-btn:hover { background: var(--sheet); color: var(--fg); }
@@ -388,7 +391,9 @@ select option, select optgroup { line-height: 1.4; }
 .vtab-overflow-item:hover { background: var(--hover); }
 .vtab-overflow-item.on { background: var(--accent-dim, rgba(24, 119, 242, 0.1)); color: var(--accent); font-weight: 600; }
 .vtab-controls { display: flex; align-items: center; gap: 2px; background: var(--chrome); padding-left: 4px; flex-shrink: 0; }
-.vtab-close { width: 20px; height: 20px; padding: 0; font-size: 14px; line-height: 1; justify-content: center; }
+.vtab-close { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--fg-soft); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: default; }
+.vtab-close:hover { background: var(--line-strong); color: var(--fg); }
+@media (hover: hover) { .vtab:not(.on):not(:hover):not(:focus-within) > .vtab-close { opacity: 0; } }
 .views-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 0; padding: 24px 16px; text-align: center; background: var(--bg); color: var(--fg-soft); }
 .views-empty h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--fg); }
 .views-empty p { margin: 0; max-width: 340px; font-size: 12.5px; line-height: 1.5; color: var(--fg-faint); }
@@ -1002,7 +1007,7 @@ select option, select optgroup { line-height: 1.4; }
 
 /* Rótulo da aba de vista com reticências, para a aba ativa não empurrar os controles. */
 .vtab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vtab { min-width: 0; }
+.vtab, .vtab-nome { min-width: 0; }
 
 /* Tamanhos das janelas (P/M/G/XG) ficam em ui/kit/kit.css. */
 
@@ -1067,7 +1072,8 @@ select option, select optgroup { line-height: 1.4; }
 /* ---- abas de vistas no celular ---- */
 @media (max-width: 600px) {
   .viewtabs { padding: 4px 4px 0; gap: 1px; }
-  .vtab { max-width: 45vw; padding: 6px 8px; font-size: 12.5px; }
+  .vtab { max-width: 45vw; font-size: 12.5px; }
+  .vtab-nome { padding: 6px 2px 6px 8px; }
   .vtab-close { width: 24px; height: 24px; }
   .vtab-controls { padding-left: 2px; }
   .vtab-controls .ibtn { width: 30px; height: 30px; padding: 0; justify-content: center; }
@@ -1092,8 +1098,9 @@ select option, select optgroup { line-height: 1.4; }
 
 /* ---- toque em tablet/celular: alvos de 30-44 px, sem mexer no desktop com mouse ---- */
 @media (max-width: 1024px) and (pointer: coarse) {
-  .vtab { padding: 7px 10px; font-size: 13px; }
-  .vtab-close { width: 28px; height: 28px; font-size: 16px; }
+  .vtab { font-size: 13px; }
+  .vtab-nome { padding: 7px 4px 7px 10px; }
+  .vtab-close { width: 28px; height: 28px; }
   .vtab-controls .ibtn { width: 32px; height: 32px; justify-content: center; padding: 0; }
   .vtab-overflow-btn { padding: 7px 10px; }
   .statusbar { min-height: 30px; }
