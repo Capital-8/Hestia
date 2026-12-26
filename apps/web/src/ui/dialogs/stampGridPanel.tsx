@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import {
   GRID_CELL_SIZE_MM,
   GRID_MAX_COLS,
@@ -8,10 +8,8 @@ import {
   customFieldKey,
   gridCellAt,
   isCustomFieldKey,
-  mergeGridCells,
-  setGridCell,
-  setGridShape,
-  splitGridCells,
+  patchGridCells,
+  setGridCount,
   type GridRange,
   type ProjectStampField,
   type StampFieldRef,
@@ -21,6 +19,8 @@ import {
 } from '@hestia/model';
 import { stampFieldLabel } from '@hestia/render';
 import { useT } from '../../editor/i18n.ts';
+import type { GridAction } from '../../editor/stampCellActions.ts';
+import { CELL_FILL_COLOR, CELL_TEXT_COLOR } from '../../editor/stampFieldDrop.ts';
 import { Alternar, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Secao, type OpcaoSeletor } from '../kit/index.ts';
 import { NewStampField } from './StampFields.tsx';
 
@@ -28,57 +28,70 @@ interface Props {
   grid: StampGridEl;
   /** Faixa de células selecionada (já expandida), ou null. */
   range: GridRange | null;
+  actions: readonly GridAction[];
   fieldOptions: readonly OpcaoSeletor[];
   fields: readonly ProjectStampField[];
   onChange: (next: StampGridEl) => void;
-  onRange: (range: GridRange) => void;
+  onAction: (action: GridAction) => void;
 }
 
-/** Painel do quadro selecionado: linhas, colunas e o conteúdo das células. */
-export function StampGridPanel({ grid, range, fieldOptions, fields, onChange, onRange }: Props): ReactElement {
+type Content = 'empty' | 'text' | 'field' | NonNullable<StampGridCell['special']>;
+
+/** Cor da célula: grava quando o seletor fecha (não a cada movimento dentro dele). */
+function ColorField({ id, value, fallback, onCommit }: { id: string; value: string | undefined; fallback: string; onCommit: (v: string) => void }): ReactElement {
+  const ref = useRef<HTMLInputElement>(null);
+  const commit = useRef(onCommit);
+  commit.current = onCommit;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const h = (): void => commit.current(el.value);
+    el.addEventListener('change', h);
+    return () => el.removeEventListener('change', h);
+  }, []);
+  useEffect(() => {
+    if (ref.current) ref.current.value = value ?? fallback;
+  }, [value, fallback]);
+  return <input ref={ref} id={id} type="color" className="pr29-color" defaultValue={value ?? fallback} />;
+}
+
+/** Painel do quadro: ações visíveis, conteúdo e formatação das células selecionadas. */
+export function StampGridPanel({ grid, range, actions, fieldOptions, fields, onChange, onAction }: Props): ReactElement {
   const { t, lang } = useT();
   const inRange = range ? cellsInRange(grid, range) : [];
   const single: StampGridCell | null = range && inRange.length === 1 ? gridCellAt(grid, range.r0, range.c0) : null;
-  const merged = inRange.some((c) => (c.rs ?? 1) > 1 || (c.cs ?? 1) > 1);
+  const head = inRange[0];
   const id = single ? `${grid.id}-${single.r}-${single.c}` : grid.id;
 
-  /** Aplica a mesma mudança a todas as células selecionadas; chave undefined volta ao padrão. */
   const patch = (change: Partial<StampGridCell>): void => {
-    onChange(inRange.reduce((g, cell) => {
-      const next = { ...cell, ...change };
-      for (const k of Object.keys(change) as (keyof StampGridCell)[]) if (change[k] === undefined) delete next[k];
-      return setGridCell(g, next);
-    }, grid));
+    if (range) onChange(patchGridCells(grid, range, change));
   };
-  const content = !single ? '' : single.field !== undefined ? 'field' : single.text ? 'text' : 'empty';
+  const content: Content = !single ? 'empty' : single.special ?? (single.field !== undefined ? 'field' : single.text ? 'text' : 'empty');
   const setContent = (v: string): void => {
-    if (v === 'field') patch({ field: single?.field ?? 'project', text: undefined });
-    else if (v === 'text') patch({ text: single?.text || t('carimbo_text_default'), field: undefined, label: undefined });
-    else patch({ text: undefined, field: undefined, label: undefined });
+    const none = { text: undefined, field: undefined, label: undefined, special: undefined };
+    if (v === 'field') patch({ ...none, field: single?.field ?? 'project', label: single?.label });
+    else if (v === 'text') patch({ ...none, text: single?.text || t('carimbo_text_default') });
+    else if (v === 'empty') patch(none);
+    else patch({ ...none, special: v as NonNullable<StampGridCell['special']> });
   };
   const fieldName = (k: StampFieldRef): string => stampFieldLabel(k, lang, fields) || t('carimbo_field_missing');
   const options = single?.field !== undefined && isCustomFieldKey(single.field) && !fieldOptions.some((o) => o.valor === single.field)
     ? [...fieldOptions, { valor: single.field, rotulo: t('carimbo_field_missing') }]
     : fieldOptions;
+  const contents: OpcaoSeletor[] = [
+    { valor: 'empty', rotulo: t('carimbo_content_empty') },
+    { valor: 'text', rotulo: t('carimbo_content_text') },
+    { valor: 'field', rotulo: t('carimbo_content_field') },
+    ...(['logo', 'signature', 'revisions'] as const).map((s) => ({ valor: s, rotulo: t(`se31_special_${s}` as const) })),
+  ];
 
   return (
     <>
-      <Secao titulo={t('carimbo_grid')}>
-        <LinhaCampo rotulo={t('carimbo_rows')} id="pe-rows">
-          <CampoNumero id="pe-rows" value={grid.rows.length} decimals={0} min={1} max={GRID_MAX_ROWS} onCommit={(v) => onChange(setGridShape(grid, v, grid.cols.length))} />
-        </LinhaCampo>
-        <LinhaCampo rotulo={t('carimbo_cols')} id="pe-cols">
-          <CampoNumero id="pe-cols" value={grid.cols.length} decimals={0} min={1} max={GRID_MAX_COLS} onCommit={(v) => onChange(setGridShape(grid, grid.rows.length, v))} />
-        </LinhaCampo>
-        <LinhaCampo rotulo={t('carimbo_grid_line')} id="pe-gwd">
-          <CampoNumero id="pe-gwd" value={grid.widthMm} decimals={2} unit="mm" min={0} onCommit={(v) => onChange({ ...grid, widthMm: v })} /> {/* units-ok: medida do carimbo em mm de papel */}
-        </LinhaCampo>
-      </Secao>
       {range ? (
         <Secao titulo={single ? `${t('carimbo_cell')} ${single.r + 1} × ${single.c + 1}` : t('carimbo_cells_n', { n: inRange.length })}>
           {single ? (
             <LinhaCampo rotulo={t('carimbo_content')} id="pe-content">
-              <Lista id="pe-content" value={content} opcoes={[{ valor: 'empty', rotulo: t('carimbo_content_empty') }, { valor: 'text', rotulo: t('carimbo_content_text') }, { valor: 'field', rotulo: t('carimbo_content_field') }]} onChange={setContent} />
+              <Lista id="pe-content" value={content} opcoes={contents} onChange={setContent} />
             </LinhaCampo>
           ) : null}
           {single && content === 'text' ? (
@@ -86,7 +99,7 @@ export function StampGridPanel({ grid, range, fieldOptions, fields, onChange, on
               <CampoTexto key={id} id="pe-cell-text" value={single.text ?? ''} onCommit={(v) => patch({ text: v || undefined })} />
             </LinhaCampo>
           ) : null}
-          {single && single.field !== undefined ? (
+          {single && content === 'field' && single.field !== undefined ? (
             <>
               <LinhaCampo rotulo={t('prn29_field')} id="pe-cell-field">
                 <Lista id="pe-cell-field" value={single.field} opcoes={options} onChange={(v) => patch({ field: v as StampFieldRef })} />
@@ -100,19 +113,48 @@ export function StampGridPanel({ grid, range, fieldOptions, fields, onChange, on
               </div>
             </>
           ) : null}
+          <div className="km-row">
+            <Alternar id="pe-cell-bold" checked={inRange.every((c) => c.bold)} mixed={inRange.some((c) => c.bold) && !inRange.every((c) => c.bold)} onChange={(v) => patch({ bold: v || undefined })}>{t('se31_bold')}</Alternar>
+          </div>
           <LinhaCampo rotulo={t('prn29_align')} id="pe-cell-align">
-            <Lista id="pe-cell-align" value={inRange[0]?.align ?? 'left'} opcoes={STAMP_ALIGNS.map((a) => ({ valor: a, rotulo: t(`prn29_align_${a}` as const) }))} onChange={(v) => patch({ align: v === 'left' ? undefined : (v as StampTextAlign) })} />
+            <Lista id="pe-cell-align" value={head?.align ?? 'left'} opcoes={STAMP_ALIGNS.map((a) => ({ valor: a, rotulo: t(`prn29_align_${a}` as const) }))} onChange={(v) => patch({ align: v === 'left' ? undefined : (v as StampTextAlign) })} />
           </LinhaCampo>
           <LinhaCampo rotulo={t('prn29_text_size')} id="pe-cell-size">
-            <CampoNumero key={id} id="pe-cell-size" value={inRange[0]?.sizeMm ?? GRID_CELL_SIZE_MM} decimals={2} unit="mm" min={0.5} onCommit={(v) => patch({ sizeMm: v })} /> {/* units-ok: medida do carimbo em mm de papel */}
+            <CampoNumero key={id} id="pe-cell-size" value={head?.sizeMm ?? GRID_CELL_SIZE_MM} decimals={2} unit="mm" min={0.5} onCommit={(v) => patch({ sizeMm: v })} /> {/* units-ok: medida do carimbo em mm de papel */}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('se31_color')} id="pe-cell-color">
+            <ColorField id="pe-cell-color" value={head?.color} fallback={CELL_TEXT_COLOR} onCommit={(v) => patch({ color: v })} />
+            <Botao variante="small" disabled={!inRange.some((c) => c.color)} onClick={() => patch({ color: undefined })}>{t('se31_default_color')}</Botao>
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('se31_fill')} id="pe-cell-fill">
+            <ColorField id="pe-cell-fill" value={head?.fill} fallback={CELL_FILL_COLOR} onCommit={(v) => patch({ fill: v })} />
+            <Botao variante="small" disabled={!inRange.some((c) => c.fill)} onClick={() => patch({ fill: undefined })}>{t('se31_no_fill')}</Botao>
           </LinhaCampo>
           <div className="km-row">
-            <Botao variante="small" disabled={inRange.length < 2} onClick={() => { onChange(mergeGridCells(grid, range)); onRange(range); }}>{t('carimbo_merge')}</Botao>
-            <Botao variante="small" disabled={!merged} onClick={() => onChange(splitGridCells(grid, range))}>{t('carimbo_split')}</Botao>
-            <Botao variante="small" disabled={!inRange.some((c) => c.field !== undefined || c.text)} onClick={() => patch({ text: undefined, field: undefined, label: undefined })}>{t('carimbo_clear')}</Botao>
+            <Botao variante="small" disabled={!inRange.some((c) => c.field !== undefined || c.text || c.special)} onClick={() => patch({ text: undefined, field: undefined, label: undefined, special: undefined })}>{t('carimbo_clear')}</Botao>
           </div>
         </Secao>
       ) : null}
+      {actions.length > 0 ? (
+        <Secao titulo={t('se31_actions')}>
+          <div className="pr29-actions">
+            {actions.map((a) => (
+              <Botao key={a.key} variante="small" data-action={a.key} disabled={a.disabled} onClick={() => onAction(a)}>{t(a.label)}</Botao>
+            ))}
+          </div>
+        </Secao>
+      ) : null}
+      <Secao titulo={t('carimbo_grid')}>
+        <LinhaCampo rotulo={t('carimbo_rows')} id="pe-rows">
+          <CampoNumero id="pe-rows" value={grid.rows.length} decimals={0} min={1} max={GRID_MAX_ROWS} onCommit={(v) => onChange(setGridCount(grid, v, grid.cols.length))} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('carimbo_cols')} id="pe-cols">
+          <CampoNumero id="pe-cols" value={grid.cols.length} decimals={0} min={1} max={GRID_MAX_COLS} onCommit={(v) => onChange(setGridCount(grid, grid.rows.length, v))} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('carimbo_grid_line')} id="pe-gwd">
+          <CampoNumero id="pe-gwd" value={grid.widthMm} decimals={2} unit="mm" min={0} onCommit={(v) => onChange({ ...grid, widthMm: v })} /> {/* units-ok: medida do carimbo em mm de papel */}
+        </LinhaCampo>
+      </Secao>
       <Dica>{t('carimbo_cell_hint')}</Dica>
     </>
   );
