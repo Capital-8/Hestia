@@ -63,7 +63,7 @@ function folha(id: string, discipline: string, viewports: SheetViewport[]): NonN
 
 export function comElemento(p: Project, e: Omit<Element, 'order'>): Project {
   const anterior = p.elements[e.id];
-  const order = anterior?.order ?? p.nextOrder;
+  const order = (anterior as { order?: number } | undefined)?.order ?? p.nextOrder;
   return { ...p, elements: { ...p.elements, [e.id]: { ...e, order } as Element }, nextOrder: Math.max(p.nextOrder, order + 1) };
 }
 export function semElemento(p: Project, id: Id): Project {
@@ -138,12 +138,12 @@ export async function novoAmbiente(ganchos: Ganchos) {
   vi.resetModules();
   const respostas: RespostaDoServidor[] = [];
   const fila: unknown[] = [];
-  let cliente: WorkerLocal | null = null;
+  const clientes: WorkerLocal[] = [];
   class WorkerLocal {
     onmessage: ((ev: { data: unknown }) => void) | null = null;
     onerror: ((ev: unknown) => void) | null = null;
     constructor() {
-      cliente = this;
+      clientes.push(this);
     }
     postMessage(msg: unknown): void {
       fila.push(structuredClone(msg));
@@ -161,7 +161,7 @@ export async function novoAmbiente(ganchos: Ganchos) {
   g.postMessage = (msg: RespostaDoServidor): void => {
     const copia = structuredClone(msg);
     respostas.push(copia);
-    cliente?.onmessage?.({ data: copia });
+    clientes.at(-1)?.onmessage?.({ data: copia });
   };
   const geom = await import('@hestia/geom');
   const bytes = await lerWasm();

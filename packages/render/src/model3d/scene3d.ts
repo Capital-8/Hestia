@@ -1724,6 +1724,11 @@ export class ModelScene {
     );
   }
 
+  /** A malha montada de cada nível: outro objeto quer dizer que o nível foi refeito. */
+  malhasDosNiveis(): ReadonlyMap<Id, object> {
+    return new Map(this.cenaNiveis.map((e) => [e.levelId, e]));
+  }
+
   /** Exporta os vetores 3D separados por pavimento (`levelId`) mais `'__global__'` (terreno, guarda-corpo, cortina, massa, placas). */
   exportarVetoresPorParte(apenas?: ReadonlySet<string>): Map<string, VetoresDaCena> {
     const out = new Map<string, VetoresDaCena>();

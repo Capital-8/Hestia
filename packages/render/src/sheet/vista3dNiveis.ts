@@ -65,6 +65,7 @@ export class ConstrutorVetoresPorParte {
   private isometrico = false;
   private ultimasChaves = new Map<string, string>();
   private ultimasPartes = new Map<string, VetoresDaCena>();
+  private ultimasMalhas: ReadonlyMap<string, object> = new Map();
 
   /**
    * Atualiza a cena 3D (somente vetores, sem merge GPU) e devolve o mapa de partes.
@@ -97,6 +98,7 @@ export class ConstrutorVetoresPorParte {
       this.isometrico = isometrico;
       this.ultimasChaves.clear();
       this.ultimasPartes.clear();
+      this.ultimasMalhas = new Map();
     }
 
     const chaves = chavesPorParteVista3d(p, isometrico);
@@ -116,6 +118,11 @@ export class ConstrutorVetoresPorParte {
     if (sujasSet.size > 0 || removidas.length > 0) {
       const levels = p.levels.map((l) => resolvidos?.get(l.id) ?? resolveLevel(projetoDeLinhas, l.id));
       this.cena.update(projetoDeLinhas, levels, { dark: false, edges: true, shadows: false });
+      // A cena pode refazer um nível por decisão do projeto inteiro (orçamento de arestas, nível de detalhe), que a chave
+      // da parte não vê: nível com malha nova é exportado de novo.
+      const malhas = this.cena.malhasDosNiveis();
+      for (const [id, malha] of malhas) if (this.ultimasMalhas.get(id) !== malha) sujasSet.add(id);
+      this.ultimasMalhas = malhas;
       const exportadas = this.cena.exportarVetoresPorParte(sujasSet);
       for (const [id, v] of exportadas) {
         this.ultimasPartes.set(id, v);
@@ -154,5 +161,6 @@ export class ConstrutorVetoresPorParte {
     this.cena = null;
     this.ultimasChaves.clear();
     this.ultimasPartes.clear();
+    this.ultimasMalhas = new Map();
   }
 }

@@ -5,6 +5,7 @@
 //! das regiões, qualquer que tenha sido a edição (tipo, material, vizinho, telhado), sem depender de quem editou avisar.
 
 use std::collections::{BTreeMap, HashMap};
+use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::vista3d_bvh::{mul_mat4_point, para_papel, ParamsVista3d, TriBvh};
 
@@ -17,7 +18,28 @@ const MAX_REGIOES: usize = 64;
 /// Três vértices (bits dos `f32`) em ordem canônica: o mesmo triângulo, gerado de novo, dá a mesma chave.
 type ChaveTriangulo = [[u32; 3]; 3];
 
-fn contar(bvh: &TriBvh, sinal: i32, saldo: &mut HashMap<ChaveTriangulo, i32>) {
+/// Mistura por multiplicação: são centenas de milhares de chaves por edição e o dado não vem de adversário.
+#[derive(Default)]
+struct Mistura(u64);
+
+impl Hasher for Mistura {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for parte in bytes.chunks(8) {
+            let mut p = [0u8; 8];
+            p[..parte.len()].copy_from_slice(parte);
+            self.0 = (self.0.rotate_left(5) ^ u64::from_le_bytes(p))
+                .wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+        }
+    }
+}
+
+type Saldo = HashMap<ChaveTriangulo, i32, BuildHasherDefault<Mistura>>;
+
+fn contar(bvh: &TriBvh, sinal: i32, saldo: &mut Saldo) {
     for tri in bvh.indices.chunks_exact(3) {
         let mut chave = [[0u32; 3]; 3];
         for (v, &i) in tri.iter().enumerate() {
@@ -56,7 +78,12 @@ pub(crate) fn triangulos_alterados(
     depois: Option<&TriBvh>,
     regioes: &mut Vec<Caixa>,
 ) {
-    let mut saldo = HashMap::new();
+    let triangulos = [antes, depois]
+        .into_iter()
+        .flatten()
+        .map(|b| b.indices.len() / 3);
+    let mut saldo =
+        Saldo::with_capacity_and_hasher(triangulos.max().unwrap_or(0), Default::default());
     if let Some(b) = antes {
         contar(b, 1, &mut saldo);
     }

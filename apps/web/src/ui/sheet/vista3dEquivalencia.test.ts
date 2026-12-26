@@ -282,7 +282,6 @@ describe('vista 3D incremental: equivalência em sequências sorteadas de ediç�
       const passos: string[] = [];
       const historico: Project[] = [cenaBase()];
       let cursor = 0;
-      let reaproveitadas = 0;
       await conferir(historico[0]!);
 
       for (let passo = 0; passo < PASSOS; passo++) {
@@ -316,14 +315,22 @@ describe('vista 3D incremental: equivalência em sequências sorteadas de ediç�
         const tela = await amb.desenhar(p, vps, obter);
         const trilha = passos.join(' > ');
         expect(amb.respostas.map((r) => r.erro).filter(Boolean), trilha).toEqual([]);
-        for (const r of amb.respostas) reaproveitadas += (r as { diag?: { stats?: { arestasReaproveitadas: number } | null } }).diag?.stats?.arestasReaproveitadas ?? 0;
         vps.forEach((vp, i) => {
           expect(tela[i], trilha).not.toBeNull();
           expect(diferenca(tela[i]!, amb.doZero(p, vp)), `${vp.id}: ${trilha}`).toEqual(IGUAL);
         });
       }
-      await conferir(historico[cursor]!);
-      expect(reaproveitadas, 'o caminho incremental foi exercitado').toBeGreaterThan(0);
+      // Depois de tudo isso, a segunda de duas edições pequenas vistas pela mesma câmera tem de sair do caminho
+      // incremental (no meio da sequência pode não haver o que reaproveitar: câmera alternando ou mudança global).
+      const fim = historico[cursor]!;
+      await conferir(fim);
+      const eco = (p: Project, id: string, x: number): Project =>
+        comElemento(p, makeWall({ id, typeId: 'wt_alv14', levelId: 'lv_0', a: { x, y: 4 }, b: { x: x + 1, y: 4 }, height: 0.5 }));
+      const comEco = eco(fim, 'eco1', 10);
+      await conferir(comEco);
+      await conferir(eco(comEco, 'eco2', 13));
+      const { stats } = (amb.respostas.at(-1) as unknown as { diag: { stats: { arestasReaproveitadas: number } } }).diag;
+      expect(stats.arestasReaproveitadas, passos.join(' > ')).toBeGreaterThan(0);
     });
   }
 });

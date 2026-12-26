@@ -150,8 +150,11 @@ impl CenaPartesVista3d {
         let bvh = construir_bvh(pos, idx);
         let box_3d = calcular_box_3d(&bvh, &edges);
         let n_edges = edges.len() / 6;
-        let antes = self.partes.get(&parte_id).map(|p| &p.bvh);
-        triangulos_alterados(antes, Some(&bvh), &mut self.regioes);
+        // Sem nada calculado ainda (primeira abertura) não há o que invalidar.
+        if self.tem_calculado() {
+            let antes = self.partes.get(&parte_id).map(|p| &p.bvh);
+            triangulos_alterados(antes, Some(&bvh), &mut self.regioes);
+        }
         let prev_data = if let Some(prev) = self.partes.remove(&parte_id) {
             if let Some(lp) = prev.last_params {
                 let n_prev = prev.edges.len() / 6;
@@ -198,6 +201,10 @@ impl CenaPartesVista3d {
             },
         );
         self.dedup_dirty = true;
+    }
+
+    fn tem_calculado(&self) -> bool {
+        self.partes.values().any(|p| p.last_params.is_some() || p.prev_data.is_some())
     }
 
     pub fn remover_parte(&mut self, parte_id: u32) {
