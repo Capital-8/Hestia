@@ -58,6 +58,7 @@ interface Pendente {
 export class ClienteResolucao {
   private proximoId = 1;
   private worker: WorkerLike | null = null;
+  private falhou = false;
   private readonly pendentes = new Map<number, Pendente>();
   /** Id do pedido mais recente de cada chave (tipo + nível). */
   private readonly atuais = new Map<string, number>();
@@ -128,8 +129,42 @@ export class ClienteResolucao {
   encerrar(): void {
     this.cancelarTodos();
     this.enviado = null;
+    this.memoriaLocal.clear();
     const w = this.worker;
     this.worker = null;
+    this.falhou = true;
+    try {
+      w?.terminate();
+    } catch {
+      // Worker já encerrado: nada a fazer.
+    }
+  }
+
+  /**
+   * Esvazia os caches e a referência ao projeto anterior no worker, mantendo a thread e o Wasm compilado vivos
+   * (evita recompilar o módulo Wasm a cada troca/recarga de projeto).
+   */
+  limparCachesWorker(): void {
+    this.cancelarTodos();
+    this.enviado = null;
+    this.memoriaLocal.clear();
+    if (!this.worker) return;
+    const mensagem: MensagemResolucao = { tipo: 'limpar' };
+    try {
+      this.worker.postMessage(mensagem);
+    } catch {
+      // Se o envio falhar, o próximo pedido completo substituirá o estado.
+    }
+  }
+
+  /** Desliga o worker atual para liberar memória Wasm/JS e permite recriação limpa sob demanda no próximo pedido. */
+  reiniciarWorker(): void {
+    this.cancelarTodos();
+    this.enviado = null;
+    this.memoriaLocal.clear();
+    const w = this.worker;
+    this.worker = null;
+    this.falhou = false;
     try {
       w?.terminate();
     } catch {
@@ -158,6 +193,9 @@ export class ClienteResolucao {
   }
 
   private enviar(p: Pendente): void {
+    if (!this.worker && !this.falhou && this.opcoes.usarWorker && this.opcoes.criarWorker) {
+      this.worker = this.tentarCriar(this.opcoes.criarWorker);
+    }
     if (this.worker) {
       const repetido = this.enviado?.projeto === p.projeto && this.enviado.versao === p.versao;
       const mensagem: PedidoResolucao = { id: p.id, tipo: p.tipo, nivel: p.nivel, projeto: repetido ? { versao: p.versao } : { versao: p.versao, estrutura: p.projeto }, base: p.base };
@@ -219,6 +257,7 @@ export class ClienteResolucao {
   private falhaDoWorker(): void {
     const w = this.worker;
     this.worker = null;
+    this.falhou = true;
     this.enviado = null;
     try {
       w?.terminate();

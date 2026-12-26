@@ -66,13 +66,18 @@ interface EstruturaDasJuncoes {
   status(wallId: Id, which: 'a' | 'b'): JoinStatus;
 }
 
+const TETO_ESTRUTURAS = 24;
 const estruturaPorNivel = new Map<Id, { fontes: readonly unknown[]; valor: EstruturaDasJuncoes }>();
 
 export function estruturaDasJuncoes(levelId: Id, frames: WallFrame[], tol: number | undefined): EstruturaDasJuncoes {
   const fontes: unknown[] = [tol, frames.length];
   for (const f of frames) fontes.push(f.wall, f.type, f.z?.z0, f.z?.top);
   const antes = estruturaPorNivel.get(levelId);
-  if (antes && antes.fontes.length === fontes.length && antes.fontes.every((x, i) => x === fontes[i])) return antes.valor;
+  if (antes && antes.fontes.length === fontes.length && antes.fontes.every((x, i) => x === fontes[i])) {
+    estruturaPorNivel.delete(levelId);
+    estruturaPorNivel.set(levelId, antes);
+    return antes.valor;
+  }
   const memo = new Map<string, JoinStatus>();
   const valor: EstruturaDasJuncoes = {
     ends: computeEnds(frames, tol),
@@ -86,7 +91,13 @@ export function estruturaDasJuncoes(levelId: Id, frames: WallFrame[], tol: numbe
       return s;
     },
   };
+  estruturaPorNivel.delete(levelId);
   estruturaPorNivel.set(levelId, { fontes, valor });
+  while (estruturaPorNivel.size > TETO_ESTRUTURAS) {
+    const oldest = estruturaPorNivel.keys().next().value;
+    if (oldest === undefined) break;
+    estruturaPorNivel.delete(oldest);
+  }
   return valor;
 }
 

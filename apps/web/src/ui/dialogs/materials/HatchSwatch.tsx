@@ -9,12 +9,21 @@ const COR_SOLIDO = 'var(--chrome)';
 
 /** Partes já calculadas por padrão/tamanho/cor: a miniatura aparece em vários campos do diálogo. */
 const cache = new Map<string, ViewportParts>();
+const CACHE_MAX = 128;
 
 function partesDe(kind: HatchKind, w: number, h: number, color: string, tamanho?: TamanhoPeca): ViewportParts {
   const chave = `${kind}|${w}|${h}|${color}|${tamanho ? `${tamanho.larguraM}x${tamanho.alturaM}` : ''}`;
   const guardadas = cache.get(chave);
-  if (guardadas) return guardadas;
+  if (guardadas) {
+    cache.delete(chave);
+    cache.set(chave, guardadas);
+    return guardadas;
+  }
   const partes = hatchPartsOf([[[{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]]], kind, color, undefined, 0, tamanho ? { tamanho } : undefined);
+  if (cache.size >= CACHE_MAX) {
+    const primeira = cache.keys().next().value;
+    if (primeira !== undefined) cache.delete(primeira);
+  }
   cache.set(chave, partes);
   return partes;
 }

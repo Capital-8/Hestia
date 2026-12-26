@@ -25,16 +25,25 @@ export function sameSig(a: Sig, b: Sig): boolean {
   return true;
 }
 
-/** Cache LRU por chave de texto; cada entrada só vale para a assinatura do modelo com que foi calculada. */
+/** Cache LRU por chave de texto, com teto opcional em bytes; cada entrada só vale para a assinatura do modelo com que foi calculada. */
 export class SigCache<V> {
-  private readonly items = new Map<string, { sig: Sig; value: V }>();
+  private readonly items = new Map<string, { sig: Sig; value: V; bytes: number }>();
+  private totalBytes = 0;
   hits = 0;
   misses = 0;
 
-  constructor(private readonly max: number) {}
+  constructor(
+    private readonly max: number,
+    private readonly maxBytes = Infinity,
+    private readonly estimarBytes: (v: V) => number = () => 0,
+  ) {}
 
   get size(): number {
     return this.items.size;
+  }
+
+  get bytes(): number {
+    return this.totalBytes;
   }
 
   has(key: string, sig: Sig): boolean {
@@ -56,17 +65,26 @@ export class SigCache<V> {
   }
 
   set(key: string, sig: Sig, value: V): void {
-    this.items.delete(key);
-    this.items.set(key, { sig, value });
-    while (this.items.size > this.max) {
+    const prev = this.items.get(key);
+    if (prev) {
+      this.totalBytes -= prev.bytes;
+      this.items.delete(key);
+    }
+    const bytes = Math.max(0, this.estimarBytes(value));
+    this.items.set(key, { sig, value, bytes });
+    this.totalBytes += bytes;
+    while (this.items.size > this.max || (this.items.size > 1 && this.totalBytes > this.maxBytes)) {
       const oldest = this.items.keys().next().value;
       if (oldest === undefined) break;
+      const rem = this.items.get(oldest);
+      if (rem) this.totalBytes -= rem.bytes;
       this.items.delete(oldest);
     }
   }
 
   clear(): void {
     this.items.clear();
+    this.totalBytes = 0;
     this.hits = 0;
     this.misses = 0;
   }

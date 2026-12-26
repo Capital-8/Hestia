@@ -35,24 +35,35 @@ function reescrever(v: unknown): { valor: unknown; mudou: boolean } {
     return { valor: novo, mudou: novo !== v };
   }
   if (Array.isArray(v)) {
-    let mudou = false;
-    const out = v.map((x) => {
-      const r = reescrever(x);
-      mudou ||= r.mudou;
-      return r.valor;
-    });
-    return { valor: mudou ? out : v, mudou };
+    let out: unknown[] | null = null;
+    for (let i = 0; i < v.length; i++) {
+      const r = reescrever(v[i]);
+      if (r.mudou) {
+        if (!out) out = v.slice();
+        out[i] = r.valor;
+      }
+    }
+    return { valor: out ?? v, mudou: out !== null };
   }
   if (ehObjetoSimples(v)) {
-    let mudou = false;
-    const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v)) {
+    const keys = Object.keys(v);
+    let out: Record<string, unknown> | null = null;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]!;
+      const x = v[k];
       const r = reescrever(x);
       const nk = idHidraulicaGenerico(k);
-      mudou ||= r.mudou || nk !== k;
-      out[nk] = r.valor;
+      if (r.mudou || nk !== k) {
+        if (!out) {
+          out = {};
+          for (let j = 0; j < i; j++) out[keys[j]!] = v[keys[j]!];
+        }
+        out[nk] = r.valor;
+      } else if (out) {
+        out[k] = x;
+      }
     }
-    return { valor: mudou ? out : v, mudou };
+    return { valor: out ?? v, mudou: out !== null };
   }
   return { valor: v, mudou: false };
 }
