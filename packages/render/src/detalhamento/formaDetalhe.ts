@@ -20,8 +20,8 @@ const TRECHO_MIN_MM = 4;
 const TRECHO_ROMPIDO_MM = 90;
 
 const numeroBr = (v: number, lang: Lang, casas = 1): string => {
-  const t = (Math.round(v * 10 ** casas) / 10 ** casas).toFixed(casas).replace(/\.0+$/, '');
-  return lang === 'pt' || lang === 'es' || lang === 'fr' || lang === 'it' || lang === 'de' || lang === 'pl' ? t.replace('.', ',') : t;
+  const t = (Math.round(v * 10 ** casas) / 10 ** casas).toFixed(casas).replace(/\.0+$/, ''); // units-ok: cota de ferragem em cm por convenção; separador do idioma
+  return lang === 'pt' || lang === 'es' || lang === 'fr' || lang === 'it' || lang === 'de' || lang === 'pl' ? t.replace('.', ',') : t; // units-ok: cota de ferragem em cm por convenção; separador do idioma
 };
 
 /**

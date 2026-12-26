@@ -67,7 +67,7 @@ export function PainelSelecionado({ store, projeto, componente, esquema, selecao
         <p className="qmj-destino">{nome(l.origem)}<br />→ {nome(l.destino)}</p>
         <LinhaCampo rotulo={t('qmj_cabo')}>
           {(id) => (
-            <Lista id={id} value={String(l.secaoMm2)} opcoes={SECOES_CONDUTOR_MM2.map((s) => ({ valor: String(s), rotulo: `${decimais(s, t)} mm²` }))}
+            <Lista id={id} value={String(l.secaoMm2)} opcoes={SECOES_CONDUTOR_MM2.map((s) => ({ valor: String(s), rotulo: `${decimais(s, t)} mm²` }))} // units-ok: seção em mm² é unidade fixa de bitola; o separador vem de decimais()
               onChange={(v) => resultado(atualizarLigacaoDoQuadro(store, qid, l.id, { secaoMm2: Number(v) }))} />
           )}
         </LinhaCampo>
@@ -149,7 +149,7 @@ export function PainelSelecionado({ store, projeto, componente, esquema, selecao
           <LinhaCampo rotulo={t('qmj_cabo')}>
             {(id) => (
               <Lista id={id} value={escolhaSecao === undefined ? '' : String(escolhaSecao)}
-                opcoes={[{ valor: '', rotulo: t('qmj_cabo_calculado', { s: decimais(escolhaSecao === undefined ? d?.secaoMm2 ?? '?' : '—', t) }) }, ...tabelasDoProjeto(projeto).correntePorSecao.map((x) => ({ valor: String(x.secaoMm2), rotulo: `${decimais(x.secaoMm2, t)} mm²` }))]}
+                opcoes={[{ valor: '', rotulo: t('qmj_cabo_calculado', { s: decimais(escolhaSecao === undefined ? d?.secaoMm2 ?? '?' : '—', t) }) }, ...tabelasDoProjeto(projeto).correntePorSecao.map((x) => ({ valor: String(x.secaoMm2), rotulo: `${decimais(x.secaoMm2, t)} mm²` }))]} // units-ok: seção em mm² é unidade fixa de bitola; o separador vem de decimais()
                 onChange={(v) => escolherCampo(store, circuito.id, 'secaoMm2', v === '' ? null : Number(v))} />
             )}
           </LinhaCampo>

@@ -32,9 +32,9 @@ function layoutDaVista(p: Project, view: VistaFiacao, lang: Lang): LayoutEletric
   return layoutEletrico(p, levelId, ocultos, vp?.scale ?? 50, LIGHT, { pontos: true, lang, ...(conjunto === undefined ? {} : { conjunto }) });
 }
 
-function linhasDoDesenho(linha: LinhaDaTabela, secaoUsual: number): DesenhoFios[] {
+function linhasDoDesenho(linha: LinhaDaTabela, secaoUsual: number, lang: Lang): DesenhoFios[] {
   const out: DesenhoFios[] = [];
-  for (let i = 0; i < linha.grupos.length; i += CIRCUITOS_POR_LINHA) out.push(desenharGrupos(linha.grupos.slice(i, i + CIRCUITOS_POR_LINHA), secaoUsual));
+  for (let i = 0; i < linha.grupos.length; i += CIRCUITOS_POR_LINHA) out.push(desenharGrupos(linha.grupos.slice(i, i + CIRCUITOS_POR_LINHA), secaoUsual, lang));
   return out;
 }
 
@@ -55,7 +55,7 @@ export function tamanhoDaTabelaDeFiacao(p: Project, view: VistaFiacao, lang: Lan
   let h = TITULO + MARGEM * 2;
   let w = LARGURA_MINIMA;
   for (const linha of layout.tabela) {
-    const desenhos = linhasDoDesenho(linha, layout.secaoUsual);
+    const desenhos = linhasDoDesenho(linha, layout.secaoUsual, lang);
     h += desenhos.reduce((s, d) => s + d.alto - d.baixo + FOLGA_LINHA, 0);
     w = Math.max(w, COLUNA_NUMERO + Math.max(...desenhos.map((d) => d.largura)) + 8 + MARGEM * 2);
   }
@@ -81,7 +81,7 @@ export function desenharTabelaDeFiacao(out: ViewportParts, p: Project, vp: Sheet
   y = topo - MARGEM - TITULO;
   reta([[x0, y], [x1, y]], 0.2);
   for (const linha of layout.tabela) {
-    const desenhos = linhasDoDesenho(linha, layout.secaoUsual);
+    const desenhos = linhasDoDesenho(linha, layout.secaoUsual, lang);
     const altura = desenhos.reduce((s, d) => s + d.alto - d.baixo + FOLGA_LINHA, 0);
     const meio = y - altura / 2;
     const cx = x0 + COLUNA_NUMERO / 2 + 1;

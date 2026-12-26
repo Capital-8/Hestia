@@ -161,7 +161,7 @@ export class PerimeterTool extends ToolBase {
   private assinaturaContorno(): string {
     if (this.d.target !== 'slab' || this.d.editing !== undefined) return '';
     return `${this.env.levelId()}|${this.env.options().slabTypeId}|${this.env.options().slabOffset}|` +
-      this.d.segs.map((s) => `${s.a.x.toFixed(6)},${s.a.y.toFixed(6)},${s.b.x.toFixed(6)},${s.b.y.toFixed(6)},${(s.sag ?? 0).toFixed(6)}`).join(';');
+      this.d.segs.map((s) => `${s.a.x.toFixed(6)},${s.a.y.toFixed(6)},${s.b.x.toFixed(6)},${s.b.y.toFixed(6)},${(s.sag ?? 0).toFixed(6)}`).join(';'); // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
   }
 
   /** Calcula (com cache) os painéis da laje a partir do rascunho fechado; null quando não há o que dividir. */

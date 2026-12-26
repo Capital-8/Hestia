@@ -199,13 +199,7 @@ pub fn planejar_memoria_gpu(orcamento: &OrcamentoCenaGpu, limite_bytes: u64) -> 
 /// declaradas (dimensão ausente assume [`TEXTOURA_PADRAO_LADO`]), triângulos do BVH e buffers de
 /// acumulação na resolução interna informada.
 #[must_use]
-pub fn estimar_cena_gpu(
-    scene: &SceneSnapshot,
-    largura_interna: u32,
-    altura_interna: u32,
-    buffers_acumulacao: u32,
-    lado_bloco: u32,
-) -> OrcamentoCenaGpu {
+pub fn estimar_cena_gpu(scene: &SceneSnapshot, largura_interna: u32, altura_interna: u32, buffers_acumulacao: u32, lado_bloco: u32) -> OrcamentoCenaGpu {
     let mut malhas_por_hash = std::collections::BTreeMap::<&str, u64>::new();
     let mut triangulos = 0_u64;
     for entity in &scene.entities {
@@ -253,10 +247,7 @@ pub fn estimar_cena_gpu(
 #[must_use]
 pub fn limite_adaptador_bytes(vram_mb: Option<u32>) -> u64 {
     let mb = u64::from(vram_mb.filter(|v| *v > 0).unwrap_or(LIMITE_PADRAO_SEM_VRAM_MB as u32).min(u32::MAX));
-    mb.saturating_mul(1024)
-        .saturating_mul(1024)
-        .saturating_mul(FRACAO_VRAM_UTILIZAVEL)
-        / PERCENTUAL
+    mb.saturating_mul(1024).saturating_mul(1024).saturating_mul(FRACAO_VRAM_UTILIZAVEL) / PERCENTUAL
 }
 
 #[cfg(test)]
@@ -334,10 +325,7 @@ mod tests {
         let base = cena_base();
         let plano = planejar_memoria_gpu(&base, 250_000);
         assert!(plano.cabe);
-        assert_eq!(
-            plano.reducoes,
-            vec![ReducaoMemoria::TexturasMip, ReducaoMemoria::ResolucaoInterna]
-        );
+        assert_eq!(plano.reducoes, vec![ReducaoMemoria::TexturasMip, ReducaoMemoria::ResolucaoInterna]);
         assert_eq!(plano.texturas_lado_max, 64);
         assert_eq!(plano.escala_interna_pct, 50);
         assert_eq!(plano.lado_bloco, 128);
@@ -410,7 +398,14 @@ mod tests {
         // BVH: 2 entidades × (6/3 = 2 triângulos) = 4 triângulos.
         assert_eq!(orc.malhas_bytes, 264);
         assert_eq!(orc.triangulos_bvh, 4);
-        assert_eq!(orc.texturas, vec![TexturaGpu { largura: 256, altura: 128, canais: 4 }]);
+        assert_eq!(
+            orc.texturas,
+            vec![TexturaGpu {
+                largura: 256,
+                altura: 128,
+                canais: 4
+            }]
+        );
         assert_eq!(orc.largura_interna, 200);
         assert_eq!(orc.altura_interna, 100);
         assert_eq!(orc.buffers_acumulacao, 2);

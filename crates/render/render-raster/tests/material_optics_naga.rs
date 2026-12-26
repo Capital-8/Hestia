@@ -77,8 +77,14 @@ fn constantes_do_pathtrace_batem_com_o_espelho_cpu() {
     assert_eq!(const_vec3(w, "PT_RIPPLE_K_RATIO"), mo::RIPPLE_K_RATIO);
     assert_eq!(const_vec3(w, "PT_RIPPLE_PHASE_MUL"), mo::RIPPLE_PHASE_MUL);
     assert_eq!(const_vec3(w, "PT_RIPPLE_PHASE_OFFSET"), mo::RIPPLE_PHASE_OFFSET);
-    assert_eq!(const_vec3(w, "PT_RIPPLE_DIR_X"), [mo::RIPPLE_DIRS[0][0], mo::RIPPLE_DIRS[1][0], mo::RIPPLE_DIRS[2][0]]);
-    assert_eq!(const_vec3(w, "PT_RIPPLE_DIR_Y"), [mo::RIPPLE_DIRS[0][1], mo::RIPPLE_DIRS[1][1], mo::RIPPLE_DIRS[2][1]]);
+    assert_eq!(
+        const_vec3(w, "PT_RIPPLE_DIR_X"),
+        [mo::RIPPLE_DIRS[0][0], mo::RIPPLE_DIRS[1][0], mo::RIPPLE_DIRS[2][0]]
+    );
+    assert_eq!(
+        const_vec3(w, "PT_RIPPLE_DIR_Y"),
+        [mo::RIPPLE_DIRS[0][1], mo::RIPPLE_DIRS[1][1], mo::RIPPLE_DIRS[2][1]]
+    );
 }
 
 #[test]
@@ -90,7 +96,10 @@ fn constantes_de_sheen_do_screen_e_do_gbuffer_batem_com_o_espelho_cpu() {
     assert_eq!(const_f32(SCREEN_WGSL, "SHEEN_GAIN_STEP"), mo::SHEEN_GAIN_STEP);
     // O gbuffer grava `código/255` no `ext.a` (sheen 0..96 e folhagem 100..127; commit b7fb19e98).
     // Mantém o valor máximo abaixo de 0,5 (o chão sintético grava 1,0 e o GTAO testa `> 0,5`).
-    assert!(GBUFFER_WGSL.contains("clamp(m.extents.w, 0.0, 127.0) / 255.0"), "fórmula do gbuffer mudou: atualize `sheen_ext_alpha` e o teto de folhagem");
+    assert!(
+        GBUFFER_WGSL.contains("clamp(m.extents.w, 0.0, 127.0) / 255.0"),
+        "fórmula do gbuffer mudou: atualize `sheen_ext_alpha` e o teto de folhagem"
+    );
     assert!((mo::sheen_ext_alpha(96) - 96.0 / 255.0).abs() < 1e-7);
     assert!(127.0_f32 / 255.0 < 0.5);
 }
@@ -141,6 +150,12 @@ fn passe_alfa_da_previa_valida_e_repete_as_constantes_da_optica() {
     assert_eq!(const_vec3(&w, "AL_RIPPLE_K_RATIO"), mo::RIPPLE_K_RATIO);
     assert_eq!(const_vec3(&w, "AL_RIPPLE_PHASE_MUL"), mo::RIPPLE_PHASE_MUL);
     assert_eq!(const_vec3(&w, "AL_RIPPLE_PHASE_OFFSET"), mo::RIPPLE_PHASE_OFFSET);
-    assert_eq!(const_vec3(&w, "AL_RIPPLE_DIR_X"), [mo::RIPPLE_DIRS[0][0], mo::RIPPLE_DIRS[1][0], mo::RIPPLE_DIRS[2][0]]);
-    assert_eq!(const_vec3(&w, "AL_RIPPLE_DIR_Y"), [mo::RIPPLE_DIRS[0][1], mo::RIPPLE_DIRS[1][1], mo::RIPPLE_DIRS[2][1]]);
+    assert_eq!(
+        const_vec3(&w, "AL_RIPPLE_DIR_X"),
+        [mo::RIPPLE_DIRS[0][0], mo::RIPPLE_DIRS[1][0], mo::RIPPLE_DIRS[2][0]]
+    );
+    assert_eq!(
+        const_vec3(&w, "AL_RIPPLE_DIR_Y"),
+        [mo::RIPPLE_DIRS[0][1], mo::RIPPLE_DIRS[1][1], mo::RIPPLE_DIRS[2][1]]
+    );
 }

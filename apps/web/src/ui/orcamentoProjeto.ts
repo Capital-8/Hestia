@@ -45,6 +45,7 @@ export function rotuloNivel(p: Project, nivelId: Id | null): string {
 
 
 const CACHE_ORCAMENTO = new Map<string, { fontes: readonly unknown[]; valor: OrcamentoCalculado }>();
+const CACHE_ORCAMENTO_MAX = 32;
 const estatisticasOrcamento = { calculos: 0, acertos: 0 };
 
 /** Contadores do orçamento do painel: cálculos efetivos e reaproveitamentos por fontes iguais. */
@@ -94,6 +95,10 @@ export function orcamentoDoProjetoMemo(p: Project, nivel: Id | null): OrcamentoC
   }
   estatisticasOrcamento.calculos += 1;
   const valor = orcamentoDoProjeto(p, { nivel: nivel ?? undefined });
+  if (!CACHE_ORCAMENTO.has(chave) && CACHE_ORCAMENTO.size >= CACHE_ORCAMENTO_MAX) {
+    const primeira = CACHE_ORCAMENTO.keys().next().value;
+    if (primeira !== undefined) CACHE_ORCAMENTO.delete(primeira);
+  }
   CACHE_ORCAMENTO.set(chave, { fontes, valor });
   return valor;
 }

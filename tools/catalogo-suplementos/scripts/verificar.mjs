@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* global Buffer, TextDecoder, process */
+/* global Buffer, TextDecoder, URL, process */
 /**
  * Verificador do catálogo de suplementos. Lê o pacote `.zip`/`.hestiapkg` como bytes, com limites, NUNCA executa nem
  * importa o código do pacote e NUNCA usa a rede. Valida o anexo com as mesmas regras do programa, recusa binários e

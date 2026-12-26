@@ -28,7 +28,7 @@ export const PONTOS_FASE_CHEGADA = ['entrada_geral', 'entrada_geral_L2', 'entrad
 
 const GERAIS_COMERCIAIS_A = [40, 50, 63, 80, 100, 125] as const;
 
-/** Terra sugerido: igual à fase até 16 mm²; 16 até 35; acima disso, a bitola comercial da metade para cima. */
+/** Terra sugerido: igual à fase até 16 mm²; 16 até 35; acima disso, a bitola comercial da metade para cima. */ // units-ok: comentário do código, não é texto de interface
 export function secaoDoTerraDaChegada(secaoFaseMm2: number): number {
   if (secaoFaseMm2 <= 16) return secaoFaseMm2;
   if (secaoFaseMm2 <= 35) return 16;

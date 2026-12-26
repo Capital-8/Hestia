@@ -30,9 +30,7 @@ pub enum AcaoRecuperacao {
 #[must_use]
 pub fn recuo_ms(tentativa: u32) -> u64 {
     let exp = tentativa.saturating_sub(1).min(16);
-    RECUO_INICIAL_MS
-        .saturating_mul(1_u64 << exp)
-        .min(RECUO_MAX_MS)
+    RECUO_INICIAL_MS.saturating_mul(1_u64 << exp).min(RECUO_MAX_MS)
 }
 
 /// Máquina pura de recuperação da prévia nativa.

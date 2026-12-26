@@ -69,7 +69,7 @@ export interface Espalhamento {
   tracado: Vec2[];
   /** Raio do pincel (m) na pincelada; metade da largura da cerca. Sem efeito na região. */
   raio: number;
-  /** Plantas por m² (pincelada e região) ou plantas por metro de cerca. */
+  /** Plantas por m² (pincelada e região) ou plantas por metro de cerca. */ // units-ok: comentário do código, não é texto de interface
   densidade: number;
   mistura: ItemMisturaVegetacao[];
   /** Variação de escala sorteada em ±fração (0 a 0,6). */

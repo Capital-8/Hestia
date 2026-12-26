@@ -295,7 +295,10 @@ impl CloudCacheFeatures {
     /// Os dois mapas (comportamento padrão da prévia e da captura completa).
     pub const ALL: Self = Self { radiance: true, shadow: true };
     /// Nenhum mapa necessário.
-    pub const NONE: Self = Self { radiance: false, shadow: false };
+    pub const NONE: Self = Self {
+        radiance: false,
+        shadow: false,
+    };
 
     /// `true` quando ao menos um mapa precisa ser gerado.
     #[must_use]
@@ -435,7 +438,12 @@ mod tests {
         let fundidos = merge_row_blocks(&todos, |i| i != 1);
         assert_eq!(
             fundidos,
-            vec![([0, 0, 64, 64], true), ([64, 0, 64, 64], false), ([128, 0, 128, 64], true), ([0, 64, 256, 64], true)]
+            vec![
+                ([0, 0, 64, 64], true),
+                ([64, 0, 64, 64], false),
+                ([128, 0, 128, 64], true),
+                ([0, 64, 256, 64], true)
+            ]
         );
     }
     use crate::clouds::CLOUD_SHADOW_EXTENT_M;
@@ -642,7 +650,15 @@ mod tests {
         let other = cache_key(&params(0.5), &l, 48, 8, [0.0, 0.0]);
         assert!(cache_is_current(Some(key), 4, CloudCacheFeatures::ALL, false, key, 4, CloudCacheFeatures::ALL));
         assert!(!cache_is_current(None, 4, CloudCacheFeatures::ALL, false, key, 4, CloudCacheFeatures::ALL));
-        assert!(!cache_is_current(Some(other), 4, CloudCacheFeatures::ALL, false, key, 4, CloudCacheFeatures::ALL));
+        assert!(!cache_is_current(
+            Some(other),
+            4,
+            CloudCacheFeatures::ALL,
+            false,
+            key,
+            4,
+            CloudCacheFeatures::ALL
+        ));
         assert!(!cache_is_current(Some(key), 2, CloudCacheFeatures::ALL, false, key, 4, CloudCacheFeatures::ALL));
         assert!(!cache_is_current(Some(key), 4, CloudCacheFeatures::ALL, true, key, 4, CloudCacheFeatures::ALL));
         assert!(!cache_is_current(

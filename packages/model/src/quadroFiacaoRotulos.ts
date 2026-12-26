@@ -84,7 +84,7 @@ const LUGARES_POR_ANILHA = 24;
 const SOMBRA_DA_PECA_MM = 6;
 const CELULA_DOS_FIOS_MM = 8;
 
-/** Quanto da anilha fica tapado por uma peça ou por outro condutor que passa à frente dela (mm², aproximado). */
+/** Quanto da anilha fica tapado por uma peça ou por outro condutor que passa à frente dela (mm², aproximado). */ // units-ok: comentário do código, não é texto de interface
 function tapadorDaFiacao(res: ResultadoFiacaoQuadro): (q: AnilhaDoFio) => number {
   const celulas = new Map<number, Array<{ fioId: string; x: number; y: number; z: number; r: number }>>();
   const chave = (i: number, k: number): number => (i + 4096) * 8192 + k + 4096;
@@ -127,7 +127,7 @@ function tapadorDaFiacao(res: ResultadoFiacaoQuadro): (q: AnilhaDoFio) => number
   };
 }
 
-/** Área comum (mm²) entre duas anilhas vistas de frente. */
+/** Área comum (mm²) entre duas anilhas vistas de frente. */ // units-ok: comentário do código, não é texto de interface
 function areaComum(a: AnilhaDoFio, b: AnilhaDoFio): number {
   const w = (q: AnilhaDoFio): number => (q.emPe ? q.meia : q.comprimento / 2) + FOLGA_ENTRE_ANILHAS_MM / 2;
   const h = (q: AnilhaDoFio): number => (q.emPe ? q.comprimento / 2 : q.meia) + FOLGA_ENTRE_ANILHAS_MM / 2;

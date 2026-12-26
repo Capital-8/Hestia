@@ -20,7 +20,7 @@ import {
 } from '@hestia/model';
 import { nomeDaBarra } from './nomes.ts';
 import type { Dict, useT } from '../../editor/i18n.ts';
-import { decimais } from './numero.ts';
+import { decimais, comprimento } from './numero.ts';
 import { chaveDaChegada } from './UsoDoQuadro.tsx';
 
 /*
@@ -219,14 +219,14 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
     quebrarTexto(circuito?.nome ?? m.rotulo?.trim() ?? t('qmj_reserva'), 108, 11, 3).forEach((l, i) => {
       out += `<text x="${xi}" y="${y + 94 + i * 13}" font-size="11" text-anchor="middle">${escapar(l)}</text>`;
     });
-    if (secao) out += `<text x="${xi}" y="${y + 138}" font-size="11" text-anchor="middle">${decimais(secao, t)} mm²</text>`;
+    if (secao) out += `<text x="${xi}" y="${y + 138}" font-size="11" text-anchor="middle">${decimais(secao, t)} mm²</text>`; // units-ok: seção em mm² é unidade fixa de bitola; o separador vem de decimais()
     if (circuito) out += `<text x="${xi}" y="${y + 152}" font-size="10" fill="#555" text-anchor="middle">${circuito.tensao} V</text>`;
     return out;
   };
 
   const meio = largura / 2;
   let corpo = `<text x="16" y="22" font-size="14" font-weight="700">${escapar(`${t('qmj_diagrama')} ${nomeDoQuadro(p, c)}${usoDoTitulo(p, c, t)}`)}</text>`;
-  corpo += `<text x="${meio}" y="44" font-size="11" text-anchor="middle">${escapar(`${t(chaveDaChegada(p, c.id))} · ${chegada.fases}F+N+T · ${decimais(chegada.secaoFaseMm2, t)} mm² · ${chegada.tensaoFaseNeutro === 220 ? '220/380 V' : '127/220 V'}`)}</text>`;
+  corpo += `<text x="${meio}" y="44" font-size="11" text-anchor="middle">${escapar(`${t(chaveDaChegada(p, c.id))} · ${chegada.fases}F+N+T · ${decimais(chegada.secaoFaseMm2, t)} mm² · ${chegada.tensaoFaseNeutro === 220 ? '220/380 V' : '127/220 V'}`)}</text>`; // units-ok: seção em mm² é unidade fixa de bitola; o separador vem de decimais()
   // Quadro sem peça nenhuma: nada de traço solto, só o aviso de que está vazio.
   if (!geral && dps.length === 0 && grupos.length === 0) {
     corpo += `<text x="${meio}" y="200" font-size="12" fill="#555" text-anchor="middle">${escapar(t('qmj_quadro_vazio'))}</text>`;
@@ -355,7 +355,7 @@ export function listaDeMaterial(p: Project, c: Component, t: Traduzir): ItemDeMa
     const [secao, funcao, cor] = chave.split('|') as [string, string, string];
     const nomeDaCor = t(`qfi_cor_${cor === 'verdeAmarelo' ? 'verde_amarelo' : cor}` as keyof Dict).toLowerCase();
     const papel = funcao === 'neutro' || funcao === 'terra' ? t(`qmj_papel_${funcao}` as keyof Dict) : `${t('qmj_papel_fase')} ${nomeDaFase(funcao.replace('fase', ''))}`;
-    out.push({ descricao: `${t('qmj_condutor')} ${decimais(secao, t)} mm² · ${papel} · ${nomeDaCor}`, quantidade: t(n === 1 ? 'qmj_pedaco_um' : 'qmj_pedacos', { m: decimais(Math.ceil(metros * 2) / 2, t), n }) });
+    out.push({ descricao: `${t('qmj_condutor')} ${decimais(secao, t)} mm² · ${papel} · ${nomeDaCor}`, quantidade: t(n === 1 ? 'qmj_pedaco_um' : 'qmj_pedacos', { m: comprimento(p, Math.ceil(metros * 2) / 2, t), n }) }); // units-ok: seção em mm² (unidade fixa de bitola); o comprimento segue o projeto
   }
   return out;
 }

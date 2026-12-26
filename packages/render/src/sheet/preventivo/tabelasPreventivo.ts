@@ -7,8 +7,9 @@ import {
   type Project,
   type SheetViewport,
   type SheetViewSource,
+  formatQuantity,
 } from '@hestia/model';
-import { fmtNumLang as fmtNum, t, type Lang } from '../../i18n.ts';
+import { t, type Lang } from '../../i18n.ts';
 import { emptyParts, type SheetPoint, type SheetText, type ViewportParts } from '../types.ts';
 import { larguraTexto } from './desenho.ts';
 
@@ -54,9 +55,6 @@ interface ConteudoTabelaPreventivo {
   colunas: ColunaTabela[];
   linhas: LinhaTabela[];
 }
-
-const decimal = (p: Project): ',' | '.' => unitsOf(p).decimalSymbol;
-const numero = (p: Project, n: number, casas: number): string => fmtNum(n, casas, decimal(p));
 
 /** Quebra o texto em linhas que caibam na largura em mm de papel, sem reduzir o corpo da letra. */
 function quebrarEmLinhas(texto: string, tamanho: number, largura: number): string[] {
@@ -112,9 +110,9 @@ function conteudoIncendio(p: Project, lang: Lang, semPlacas: boolean): ConteudoT
         },
         {
           texto: l.unidade === 'm'
-            ? `${numero(p, l.quantidade, 1)} m`
+            ? formatQuantity(unitsOf(p, lang), 'length', l.quantidade, { decimals: 1 })
             : l.unidade === 'm2'
-              ? `${numero(p, l.quantidade, 2)} m² · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}`
+              ? `${formatQuantity(unitsOf(p, lang), 'area', l.quantidade, { decimals: 2 })} · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}`
               : String(l.quantidade),
           direita: true,
         },

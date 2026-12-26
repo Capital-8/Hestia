@@ -453,10 +453,7 @@ mod tests {
             if let Some(p) = prev_lum {
                 assert!(lum <= p + 1e-6, "radiância subiu ao descer o sol em {elev_deg}°: {p} -> {lum}");
                 if p > 1e-4 {
-                    assert!(
-                        lum >= p * 0.25,
-                        "queda abrupta em {elev_deg}°: {p} -> {lum}"
-                    );
+                    assert!(lum >= p * 0.25, "queda abrupta em {elev_deg}°: {p} -> {lum}");
                 }
             }
             prev_lum = Some(lum);

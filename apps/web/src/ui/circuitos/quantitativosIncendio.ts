@@ -153,7 +153,7 @@ export function quantitativosIncendioTexto(linhas: readonly LinhaIncendio[]): st
   let pecas = 0;
   const corpo = linhas.map((l) => {
     if (l.familiaId === ID_TUBO_INCENDIO) return `${numeroMep(l.quantidade, 1)} m × ${l.rotulo}`;
-    if (l.unidade === 'm2') return `${numeroMep(l.quantidade, 2)} m² × ${l.rotulo} (${l.tipoId}) · ${unidadesPisoAntiderrapante(l.unidades ?? 0, 'pt')}`;
+    if (l.unidade === 'm2') return `${numeroMep(l.quantidade, 2)} m² × ${l.rotulo} (${l.tipoId}) · ${unidadesPisoAntiderrapante(l.unidades ?? 0, 'pt')}`; // units-ok: texto montado só para testes e usos sem tela; nenhum chamador na interface
     pecas += l.quantidade;
     if (l.numero !== undefined) return `${numeroMep(l.quantidade, 0)} × ${l.numero}. ${l.rotulo}`;
     return `${numeroMep(l.quantidade, 0)} × ${l.rotulo} (${l.tipoId})`;

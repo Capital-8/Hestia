@@ -58,8 +58,7 @@ fn defeito_1_indireto_em_repouso_acumula_oito_visitas_e_usa_atrous_de_cinco_pass
         "IDLE_DIFFUSE_FULL_SAMPLES deve exigir 8 visitas completas antes de desligar o DDGI"
     );
     assert!(
-        IDLE_RT_WGSL.contains("for (var ri = 0u; ri < 4u; ri = ri + 1u)")
-            && IDLE_RT_WGSL.contains("fn cs_idle_filter_16("),
+        IDLE_RT_WGSL.contains("for (var ri = 0u; ri < 4u; ri = ri + 1u)") && IDLE_RT_WGSL.contains("fn cs_idle_filter_16("),
         "prévia em repouso deve distribuir 4 raios estratificados por visita e incluir 5º passo stride=16"
     );
 }
@@ -71,8 +70,7 @@ fn defeito_2_filtro_especular_em_repouso_usa_criterio_geometrico_em_mundo() {
         "comparação crua de distância à câmera vazava ou rejeitava planos inclinados; o peso geométrico em mundo deve substituir o corte"
     );
     assert!(
-        IDLE_RT_WGSL.contains("let plane = abs(dot(sq.pos - s.pos, s.geom_n));")
-            && IDLE_RT_WGSL.contains("fn cs_idle_spec_filter_8("),
+        IDLE_RT_WGSL.contains("let plane = abs(dot(sq.pos - s.pos, s.geom_n));") && IDLE_RT_WGSL.contains("fn cs_idle_spec_filter_8("),
         "filtro especular em repouso deve pesar distância ao plano tangente com 4 passos à-trous"
     );
     assert!(

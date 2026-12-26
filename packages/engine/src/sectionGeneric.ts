@@ -1,6 +1,13 @@
 import { union, type MultiPolygon, type Polygon } from '@hestia/geom';
-import { isGeneric, type Generic, type Id, type Project } from '@hestia/model';
+import { type Generic, type Id, type Project } from '@hestia/model';
 import type { SectionBeyond, SectionOrigin } from './section.ts';
+import {
+  chaveDaLinhaDeCorte,
+  gravarCacheGenericoSecao,
+  lerCacheGenericoSecao,
+  obterIndiceSecaoDoNivel,
+  registrarGenericoCache,
+} from './sectionCacheElemento.ts';
 import { EPS_T, rect, sectionFrame, type SectionLine } from './sectionGeom.ts';
 
 /**
@@ -34,8 +41,6 @@ interface PerGeneric {
   zMin: number;
   zMax: number;
 }
-
-const cache = new WeakMap<Generic, { key: string; res: PerGeneric | null }>();
 
 /** Material do genérico: o da cor do IFC quando existir (o mesmo id criado na importação); senão o concreto padrão. */
 function materialIdOf(e: Generic): Id {
@@ -203,15 +208,19 @@ export function sectionOfGeneric(p: Project, levelId: Id, line: SectionLine): Ge
   const out: GenericSection = { cut: [], beyond: [], zMin: Infinity, zMax: -Infinity };
   const { length } = sectionFrame(line);
   if (length < 1e-6) return out;
-  const key = `${line.a.x},${line.a.y},${line.b.x},${line.b.y},${line.depth}`;
-  const list = Object.values(p.elements).filter((e): e is Generic => isGeneric(e) && e.levelId === levelId).sort((a, b) => a.order - b.order);
+  const key = chaveDaLinhaDeCorte(line);
+  const list = obterIndiceSecaoDoNivel(p, levelId).generics;
   for (const g of list) {
-    let hit = cache.get(g);
-    if (!hit || hit.key !== key) {
-      hit = { key, res: compute(g, line) };
-      cache.set(g, hit);
+    const hit = lerCacheGenericoSecao<PerGeneric | null>(g, key);
+    let r: PerGeneric | null;
+    if (hit.hit) {
+      registrarGenericoCache(true);
+      r = hit.value;
+    } else {
+      registrarGenericoCache(false);
+      r = compute(g, line);
+      gravarCacheGenericoSecao(g, key, r);
     }
-    const r = hit.res;
     if (!r) continue;
     const origin: SectionOrigin = { genericId: g.id };
     for (const polygon of r.cut) out.cut.push({ materialId: r.materialId, polygon, origin });

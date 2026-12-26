@@ -571,7 +571,7 @@ export function normalizarArmadura(lista: unknown, contexto = 'armadura'): Armad
   }));
 }
 
-/** Peso linear de uma barra de aço (kg/m), densidade 7850 kg/m³: πd²/4 × 7850 / 1000² (d em mm). */
+/** Peso linear de uma barra de aço (kg/m), densidade 7850 kg/m³: πd²/4 × 7850 / 1000² (d em mm). */ // units-ok: comentário do código, não é texto de interface
 export function pesoAcoKgPorMetro(bitolaMm: number): number {
   if (!Number.isFinite(bitolaMm) || bitolaMm <= 0) return 0;
   const d = bitolaMm / 1000;
@@ -3326,7 +3326,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
           continue;
         }
       } else if (!(W > 1e-6 && H > 1e-6 && W >= R - 1e-9 && H >= R - 1e-9)) {
-        sink.avisos.push(`Elemento ${col.id}: seção insuficiente para estribo Ø${regra.bitolaMm}mm com raio de dobra ${(R * 1000).toFixed(1)} mm; regra ignorada.`);
+        sink.avisos.push(`Elemento ${col.id}: seção insuficiente para estribo Ø${regra.bitolaMm}mm com raio de dobra ${(R * 1000).toFixed(1)} mm; regra ignorada.`); // units-ok: raio de dobra da ferragem em mm, unidade fixa como a bitola
         continue;
       }
       const lo = cover + rad;
@@ -3647,7 +3647,7 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
       const W = width / 2 - cover - rad;
       const H = span.depth / 2 - cover - rad;
       if (!(W > R - 1e-9 && H > R - 1e-9 && W > 1e-6 && H > 1e-6)) {
-        sink.avisos.push(`Elemento ${beam.id}: seção insuficiente para estribo Ø${regra.bitolaMm}mm com raio de dobra ${(R * 1000).toFixed(1)} mm; regra ignorada.`);
+        sink.avisos.push(`Elemento ${beam.id}: seção insuficiente para estribo Ø${regra.bitolaMm}mm com raio de dobra ${(R * 1000).toFixed(1)} mm; regra ignorada.`); // units-ok: raio de dobra da ferragem em mm, unidade fixa como a bitola
         continue;
       }
       const margem = cover + rad;

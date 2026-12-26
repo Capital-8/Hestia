@@ -130,20 +130,32 @@ export function applyVegetacaoCommand(p: Project, c: Command, lang: VegLang = 'p
  * Ao apagar paredes, as trepadeiras delas vão junto; ao apagar laje, piso ou vaso, as plantas e espalhamentos
  * apoiados voltam para o terreno, no mesmo lugar. Devolve os ids a acrescentar à lista de apagados.
  */
+import { obterIndiceElementos } from './indiceElementosComando.ts';
+
 export function vegetacaoDependenteDe(p: Project, doomed: ReadonlySet<Id>): Id[] {
+  const idx = obterIndiceElementos(p).trepadeirasPorParede;
+  if (idx.size === 0) return [];
   const out: Id[] = [];
-  for (const e of Object.values(p.elements)) {
-    if (isTrepadeira(e) && doomed.has(e.hostId)) out.push(e.id);
+  for (const hostId of doomed) {
+    const lista = idx.get(hostId);
+    if (lista) for (const id of lista) out.push(id);
   }
   return out;
 }
 
 export function soltarVegetacaoDeHospedeiros(p: Project, doomed: ReadonlySet<Id>): void {
-  for (const e of Object.values(p.elements)) {
-    if (isPlanta(e) && e.hospedeiroId && doomed.has(e.hospedeiroId)) {
-      p.elements[e.id] = { ...e, hospedeiro: 'terreno', hospedeiroId: undefined };
-    } else if (isEspalhamento(e) && e.hospedeiroId && doomed.has(e.hospedeiroId)) {
-      p.elements[e.id] = { ...e, hospedeiroId: undefined };
+  const idx = obterIndiceElementos(p).vegetacaoPorHospedeiro;
+  if (idx.size === 0) return;
+  for (const hostId of doomed) {
+    const lista = idx.get(hostId);
+    if (!lista) continue;
+    for (const id of lista) {
+      const e = p.elements[id];
+      if (isPlanta(e) && e.hospedeiroId === hostId) {
+        p.elements[id] = { ...e, hospedeiro: 'terreno', hospedeiroId: undefined };
+      } else if (isEspalhamento(e) && e.hospedeiroId === hostId) {
+        p.elements[id] = { ...e, hospedeiroId: undefined };
+      }
     }
   }
 }

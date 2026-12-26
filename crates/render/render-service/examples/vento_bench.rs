@@ -20,9 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use render_core::hash::blake3_tagged;
-use render_core::scene::{
-    AlphaMode, MaterialOverride, MeshGroup, SceneEntity, SceneHash, SceneMaterial, SceneMesh, SceneSnapshot, Topology, UvSource,
-};
+use render_core::scene::{AlphaMode, MaterialOverride, MeshGroup, SceneEntity, SceneHash, SceneMaterial, SceneMesh, SceneSnapshot, Topology, UvSource};
 use render_core::settings::RenderSettings;
 use render_core::{Camera, Mat4, Projection, Vec3};
 use render_service::job::video::{interpolate_video_frame, GpuVideoRenderer, VideoFrameRenderer, VideoFrameRequest};
@@ -332,24 +330,7 @@ fn make_mat(id: &str, color: &str, gloss: f32, double_sided: bool, subsurface: f
 
 fn instance_mat4(x: f32, y: f32, z: f32, yaw: f32, sxy: f32, sz: f32) -> Mat4 {
     let (s, c) = yaw.sin_cos();
-    Mat4::from_cols_array([
-        c * sxy,
-        s * sxy,
-        0.0,
-        0.0,
-        -s * sxy,
-        c * sxy,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        sz,
-        0.0,
-        x,
-        y,
-        z,
-        1.0,
-    ])
+    Mat4::from_cols_array([c * sxy, s * sxy, 0.0, 0.0, -s * sxy, c * sxy, 0.0, 0.0, 0.0, 0.0, sz, 0.0, x, y, z, 1.0])
 }
 
 fn wind_override(enabled: bool, speed_kmh: f64, dir_deg: f64, gust: f64, loop_sec: f64) -> MaterialOverride {
@@ -462,13 +443,37 @@ fn build_park_scene(wind: MaterialOverride, hash_tag: &str) -> SceneSnapshot {
         }
         let roll = next_f();
         let (mesh_hash, mats, name_base, s_xy, s_z) = if roll < 0.34 {
-            (&m_tree.hash, vec!["mat_bark", "mat_leaf_tree"], "veg|t=f4fff0|a=0.85|k=tree", 0.85 + 0.35 * next_f(), 0.85 + 0.30 * next_f())
+            (
+                &m_tree.hash,
+                vec!["mat_bark", "mat_leaf_tree"],
+                "veg|t=f4fff0|a=0.85|k=tree",
+                0.85 + 0.35 * next_f(),
+                0.85 + 0.30 * next_f(),
+            )
         } else if roll < 0.58 {
-            (&m_palm.hash, vec!["mat_bark_palm", "mat_leaf_palm"], "veg|t=f7ffef|a=1.15|p=1|k=palm", 0.90 + 0.25 * next_f(), 0.85 + 0.35 * next_f())
+            (
+                &m_palm.hash,
+                vec!["mat_bark_palm", "mat_leaf_palm"],
+                "veg|t=f7ffef|a=1.15|p=1|k=palm",
+                0.90 + 0.25 * next_f(),
+                0.85 + 0.35 * next_f(),
+            )
         } else if roll < 0.82 {
-            (&m_shrub.hash, vec!["mat_bark", "mat_leaf_shrub"], "veg|t=eefbe8|a=0.75|k=shrub", 0.80 + 0.45 * next_f(), 0.80 + 0.35 * next_f())
+            (
+                &m_shrub.hash,
+                vec!["mat_bark", "mat_leaf_shrub"],
+                "veg|t=eefbe8|a=0.75|k=shrub",
+                0.80 + 0.45 * next_f(),
+                0.80 + 0.35 * next_f(),
+            )
         } else {
-            (&m_hedge.hash, vec!["mat_leaf_hedge"], "veg|t=ecf7e6|a=0.30|k=hedge", 0.90 + 0.25 * next_f(), 0.95 + 0.15 * next_f())
+            (
+                &m_hedge.hash,
+                vec!["mat_leaf_hedge"],
+                "veg|t=ecf7e6|a=0.30|k=hedge",
+                0.90 + 0.25 * next_f(),
+                0.95 + 0.15 * next_f(),
+            )
         };
         let yaw = next_f() * TAU;
         let phase = next_f();
@@ -526,9 +531,30 @@ fn build_species_scene(wind: MaterialOverride, hash_tag: &str) -> SceneSnapshot 
     entities.push(wall);
 
     for (id, mesh, mats, x, y, name) in [
-        ("sp_tree", m_tree, vec!["mat_bark", "mat_leaf_tree"], -5.2, 2.0, "veg|t=f4fff0|w=0.10|a=0.85|k=tree"),
-        ("sp_palm", m_palm, vec!["mat_bark_palm", "mat_leaf_palm"], -0.8, 2.4, "veg|t=f7ffef|w=0.22|a=1.15|p=1|k=palm"),
-        ("sp_shrub", m_shrub, vec!["mat_bark", "mat_leaf_shrub"], 2.8, 1.0, "veg|t=eefbe8|w=0.35|a=0.75|k=shrub"),
+        (
+            "sp_tree",
+            m_tree,
+            vec!["mat_bark", "mat_leaf_tree"],
+            -5.2,
+            2.0,
+            "veg|t=f4fff0|w=0.10|a=0.85|k=tree",
+        ),
+        (
+            "sp_palm",
+            m_palm,
+            vec!["mat_bark_palm", "mat_leaf_palm"],
+            -0.8,
+            2.4,
+            "veg|t=f7ffef|w=0.22|a=1.15|p=1|k=palm",
+        ),
+        (
+            "sp_shrub",
+            m_shrub,
+            vec!["mat_bark", "mat_leaf_shrub"],
+            2.8,
+            1.0,
+            "veg|t=eefbe8|w=0.35|a=0.75|k=shrub",
+        ),
         ("sp_hedge", m_hedge, vec!["mat_leaf_hedge"], 5.6, 1.0, "veg|t=ecf7e6|w=0.45|a=0.30|k=hedge"),
     ] {
         let mut e = SceneEntity::new(id, "vegetation");
@@ -576,8 +602,8 @@ fn blake3_hash_u64(s: &str) -> u64 {
 }
 
 fn default_settings() -> RenderSettings {
-    let mut s: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json"))
-        .expect("settings.default.json válido");
+    let mut s: RenderSettings =
+        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings.default.json válido");
     s.atmosphere.time_of_day = 10.5;
     s.atmosphere.grade.night_look = Some(false);
     s.quality.ai_denoise = Some(false);
@@ -866,13 +892,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode == "videos" {
         let casos: Vec<(&str, SceneSnapshot, u32, Option<f64>)> = vec![
-            ("fraco_8kmh", build_park_scene(wind_override(true, 8.0, 20.0, 0.25, 0.0), "fraco_8kmh"), 90, None),
-            ("medio_25kmh", build_park_scene(wind_override(true, 25.0, 20.0, 0.35, 0.0), "medio_25kmh"), 90, None),
-            ("forte_50kmh", build_park_scene(wind_override(true, 50.0, 20.0, 0.55, 0.0), "forte_50kmh"), 90, None),
+            (
+                "fraco_8kmh",
+                build_park_scene(wind_override(true, 8.0, 20.0, 0.25, 0.0), "fraco_8kmh"),
+                90,
+                None,
+            ),
+            (
+                "medio_25kmh",
+                build_park_scene(wind_override(true, 25.0, 20.0, 0.35, 0.0), "medio_25kmh"),
+                90,
+                None,
+            ),
+            (
+                "forte_50kmh",
+                build_park_scene(wind_override(true, 50.0, 20.0, 0.55, 0.0), "forte_50kmh"),
+                90,
+                None,
+            ),
             ("especies", build_species_scene(wind_override(true, 28.0, 0.0, 0.35, 0.0), "especies"), 90, None),
             ("loop", build_park_scene(wind_override(true, 25.0, 20.0, 0.35, 4.0), "loop"), 120, Some(4.0)),
-            ("vento_frente", build_park_scene(wind_override(true, 30.0, -90.0, 0.40, 0.0), "vento_frente"), 90, None),
-            ("vento_lateral", build_park_scene(wind_override(true, 30.0, 0.0, 0.40, 0.0), "vento_lateral"), 90, None),
+            (
+                "vento_frente",
+                build_park_scene(wind_override(true, 30.0, -90.0, 0.40, 0.0), "vento_frente"),
+                90,
+                None,
+            ),
+            (
+                "vento_lateral",
+                build_park_scene(wind_override(true, 30.0, 0.0, 0.40, 0.0), "vento_lateral"),
+                90,
+                None,
+            ),
         ];
         for (nome, scene, n_frames, loop_end) in casos {
             if let Some(ref f) = only {
@@ -883,7 +934,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut renderer = GpuVideoRenderer::new(None, None, None);
             let dir = out_dir.join(format!("frames_{nome}"));
             let (ms, done) = render_sequence(&mut renderer, &scene, &settings, width, height, n_frames, fps, samples, Some(&dir), loop_end)?;
-            println!("video {nome}: {done} quadros ({width}x{height}@{fps}fps) em {ms:.1} ms ({:.2} ms/quadro)", ms / f64::from(done));
+            println!(
+                "video {nome}: {done} quadros ({width}x{height}@{fps}fps) em {ms:.1} ms ({:.2} ms/quadro)",
+                ms / f64::from(done)
+            );
         }
     } else if mode == "bench-parque" {
         let scene_off = build_park_scene(wind_override(false, 0.0, 20.0, 0.0, 0.0), "bench_off");
@@ -946,7 +1000,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut scene_settings = default_settings();
         scene_settings.atmosphere.time_of_day = hour_override.unwrap_or(15.2);
         scene_settings.quality.ai_denoise = Some(is_final && !no_oidn);
-        let eff_samples = if samples_explicit { samples } else if is_final { 4 } else { 2 };
+        let eff_samples = if samples_explicit {
+            samples
+        } else if is_final {
+            4
+        } else {
+            2
+        };
         let loop_end = if extra_loop_frame && wind_loop > 0.0 {
             Some(f64::from(wind_loop))
         } else {
@@ -1068,11 +1128,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "total_tracked_mib": ((veg_bytes + tex_bytes) as f64) / mib,
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
-        let out_name = format!(
-            "estresse_{}.json",
-            path.file_stem().and_then(|s| s.to_str()).unwrap_or("ultimo")
-        );
-        fs::write(out_dir.join(format!("{out_name}_{}", if enabled { "on" } else { "off" })), serde_json::to_string_pretty(&report)?)?;
+        let out_name = format!("estresse_{}.json", path.file_stem().and_then(|s| s.to_str()).unwrap_or("ultimo"));
+        fs::write(
+            out_dir.join(format!("{out_name}_{}", if enabled { "on" } else { "off" })),
+            serde_json::to_string_pretty(&report)?,
+        )?;
     } else if mode == "video-keyframes" {
         let s_path = scene_path.ok_or("faltou --scene <json>")?;
         let p_path = path_json.ok_or("faltou --path <json>")?;
@@ -1099,19 +1159,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let eff_fps = vpath.fps.max(1);
         let total_full = ((vpath.duration_seconds * f64::from(eff_fps)).round() as u32).max(1);
-        let n_out = probe_frames
-            .unwrap_or_else(|| max_frames.map_or(total_full, |m| m.min(total_full)))
-            .max(1);
+        let n_out = probe_frames.unwrap_or_else(|| max_frames.map_or(total_full, |m| m.min(total_full))).max(1);
         let req_fps = if let Some(pn) = probe_frames {
             ((f64::from(pn) / vpath.duration_seconds.max(0.1)).round() as u32).max(1)
         } else {
             eff_fps
         };
-        let eff_samples = if samples_explicit {
-            samples
-        } else {
-            vpath.samples_per_frame.unwrap_or(2)
-        };
+        let eff_samples = if samples_explicit { samples } else { vpath.samples_per_frame.unwrap_or(2) };
         let mut base_settings = default_settings();
         base_settings.atmosphere.wind.strength = 0.08;
         base_settings.shadows.cloud_shadow = false;
@@ -1191,9 +1245,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut diff = 0.0_f64;
                 let mut cnt = 0_u64;
                 for (a, b) in frame.pixels.chunks_exact(4).zip(prev.chunks_exact(4)) {
-                    diff += (f64::from(a[0]) - f64::from(b[0])).abs()
-                        + (f64::from(a[1]) - f64::from(b[1])).abs()
-                        + (f64::from(a[2]) - f64::from(b[2])).abs();
+                    diff += (f64::from(a[0]) - f64::from(b[0])).abs() + (f64::from(a[1]) - f64::from(b[1])).abs() + (f64::from(a[2]) - f64::from(b[2])).abs();
                     cnt += 3;
                 }
                 diff / (cnt.max(1) as f64)

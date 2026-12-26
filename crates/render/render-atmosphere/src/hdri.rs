@@ -126,11 +126,7 @@ impl HdriBaseAnalysis {
         // Contraste alto indica sol visível; mapa nublado entrega sol direcional bem suave para respeitar a iluminação difusa do domo.
         let contrast_t = ((self.sun_contrast - 1.5) / 8.0).clamp(0.0, 1.0);
         let peak_l = luma(self.peak_color).max(1e-6);
-        let peak_tint = [
-            self.peak_color[0] / peak_l,
-            self.peak_color[1] / peak_l,
-            self.peak_color[2] / peak_l,
-        ];
+        let peak_tint = [self.peak_color[0] / peak_l, self.peak_color[1] / peak_l, self.peak_color[2] / peak_l];
         // Em sol forte, entrega intensidade solar na faixa de trabalho do raster (~0,4..2,6) escalada por brilho e contraste.
         let sun_mag = (0.20 + 2.30 * contrast_t.powf(0.75)) * brightness.max(0.0) * sun_intensity.max(0.0);
         let sun_color = [
@@ -245,11 +241,7 @@ pub fn analyze_hdri(image: &HdriImage) -> HdriBaseAnalysis {
         y += step_y;
     }
 
-    let upper_mean_luma = if upper_sum_w > 0.0 {
-        (upper_sum_l / upper_sum_w) as f32
-    } else {
-        0.35
-    };
+    let upper_mean_luma = if upper_sum_w > 0.0 { (upper_sum_l / upper_sum_w) as f32 } else { 0.35 };
     let mut peak_dir = equirect_uv_to_dir(best_uv.0, best_uv.1);
     let mut peak_color = [best_lum.max(upper_mean_luma); 3];
 

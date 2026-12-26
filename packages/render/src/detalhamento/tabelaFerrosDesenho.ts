@@ -1,4 +1,4 @@
-import { barrasDoElemento, chavePosicaoBarra, formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project } from '@hestia/model';
+import { barrasDoElemento, chavePosicaoBarra, formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project, defaultUnits, formatQuantity, unitsOf, type ResolvedUnits } from '@hestia/model';
 import { ehBloco, papelDaPosicao } from './chamadas.ts';
 import { alturaDaForma, desenharFormaNaCelula } from './formaCelula.ts';
 import { type FormaTrechos } from './formaTrechos.ts';
@@ -29,6 +29,8 @@ export interface DadosTabelaElemento {
   posicoes: PosicaoBarra[];
   volumeM3: number | null;
   areaFormaM2: number | null;
+  /** Unidades do projeto para volume e área de forma; ausente = padrão do idioma. */
+  unidades?: ResolvedUnits;
   /** Barra representativa de cada posição (chave), de onde sai a forma desdobrada com os trechos. */
   barras?: ReadonlyMap<string, ArmaduraBarra>;
   /** Posições (chave) que são armadura negativa (vigas e apoios da escada). */
@@ -90,7 +92,7 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
     // Peça sem marca própria: vale a marca exibida (nunca o id interno), com o nível quando a marca se repete.
     const rotuloG = g.rotulo ?? g.marca;
     const exibida = rotuloG && rotuloG !== elementoId ? rotuloG : marca;
-    if (tf.grupos.length === 1) return { marca: exibida, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
+    if (tf.grupos.length === 1) return { unidades: unitsOf(project, lang), marca: exibida, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
     // Peças iguais com marcas diferentes dividem o mesmo desenho: a tabela soma as peças na mesma posição.
     const porChave = new Map<string, PosicaoBarra>();
     const ordem: string[] = [];
@@ -117,6 +119,7 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
       }
     }
     return {
+      unidades: unitsOf(project, lang),
       marca: exibida,
       pecas,
       posicoes: ordem.map((k) => porChave.get(k)!),
@@ -125,7 +128,7 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
       barras,
     };
   }
-  return { marca, pecas: 1, posicoes: posicoesDoElemento(project, elementoId), volumeM3: null, areaFormaM2: null, barras };
+  return { unidades: unitsOf(project, lang), marca, pecas: 1, posicoes: posicoesDoElemento(project, elementoId), volumeM3: null, areaFormaM2: null, barras };
 }
 
 /** Texto do material (classe do aço) como o app o guarda; vazio vira traço. */
@@ -309,12 +312,13 @@ export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: 
   if (d.subtitulo) linhas.splice(1, 0, { alturaMm: 6, celulas: [{ texto: d.subtitulo, col: 0, span: larguras.length, alinhar: 'esq' }] });
   const h = desenharGrade(p, cabemOsTextos(larguras, linhas), linhas, 4.6);
   const volume = d.volumeM3 ?? volumeAlternativoM3 ?? null;
+  const u = d.unidades ?? defaultUnits(lang);
   let yy = -p.m(h + 4);
   if (volume !== null) {
-    p.texto({ x: 0, y: yy }, `${tx(lang, 'volumeConcreto')} = ${fmt(volume, 2)} m³`, { fontMm: nF });
+    p.texto({ x: 0, y: yy }, `${tx(lang, 'volumeConcreto')} = ${formatQuantity(u, 'volume', volume, { decimals: 2 })}`, { fontMm: nF });
     yy -= p.m(nF + 1.5);
   }
-  if (d.areaFormaM2 !== null) p.texto({ x: 0, y: yy }, `${tx(lang, 'areaForma')} = ${fmt(d.areaFormaM2, 2)} m²`, { fontMm: nF });
+  if (d.areaFormaM2 !== null) p.texto({ x: 0, y: yy }, `${tx(lang, 'areaForma')} = ${formatQuantity(u, 'area', d.areaFormaM2, { decimals: 2 })}`, { fontMm: nF });
   return { id: 'resumo', tipo: 'tabela', titulo: t(lang, 'rn_sheet_schedule_tabela_pesos'), escala: 1, textoEscala: '', lista: p.lista(), caixa: p.caixa() };
 }
 

@@ -326,9 +326,7 @@ fn veg_material_plan<'a, 'm>(
             if !seen.insert(material.id.as_str()) {
                 continue;
             }
-            let max_side_cap = is_bark_like_material(material)
-                .then_some(config.veg_bark_max_side)
-                .filter(|&m| m < u32::MAX);
+            let max_side_cap = is_bark_like_material(material).then_some(config.veg_bark_max_side).filter(|&m| m < u32::MAX);
             plan.push(VegMaterialItem {
                 material,
                 extents: world_extents(bounds),
@@ -343,12 +341,7 @@ fn veg_material_plan<'a, 'm>(
 
 /// Assinatura de um material: o material inteiro (`Debug`, nenhum campo fica de fora), os
 /// controles de upload que o alcançam e a revisão de cada textura referenciada.
-fn veg_material_signature(
-    material: &SceneMaterial,
-    config: MaterialUploadConfig,
-    max_side_cap: Option<u32>,
-    image_revision: &impl Fn(&str) -> u64,
-) -> u64 {
+fn veg_material_signature(material: &SceneMaterial, config: MaterialUploadConfig, max_side_cap: Option<u32>, image_revision: &impl Fn(&str) -> u64) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325_u64;
     fnv_str(&mut h, &format!("{material:?}"));
     fnv_bytes(&mut h, &config.texture_max_side.to_le_bytes());
@@ -463,11 +456,7 @@ impl InstancedRenderer {
         });
         let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.shadow.instanced.layout"),
-            bind_group_layouts: &[
-                Some(&pipelines.shadow_pass_layout),
-                Some(&pipelines.material_layout),
-                Some(&wind_layout),
-            ],
+            bind_group_layouts: &[Some(&pipelines.shadow_pass_layout), Some(&pipelines.material_layout), Some(&wind_layout)],
             immediate_size: 0,
         });
         let make_sh = |label: &'static str, fs: &'static str| {
@@ -589,14 +578,7 @@ impl InstancedRenderer {
             let species_kind = meta
                 .species_kind
                 .and_then(WindSpeciesKind::from_code)
-                .unwrap_or_else(|| {
-                    WindSpeciesKind::infer(
-                        meta.is_palm,
-                        meta.wind_amp,
-                        height * entity.transform.0[10].abs().max(0.1),
-                        None,
-                    )
-                });
+                .unwrap_or_else(|| WindSpeciesKind::infer(meta.is_palm, meta.wind_amp, height * entity.transform.0[10].abs().max(0.1), None));
             items.push(CachedVegInstance {
                 id: entity.id.clone(),
                 mesh_hash: mesh.hash.clone(),
@@ -858,7 +840,13 @@ impl InstancedRenderer {
         self.budget_promoted = next_budget_promoted;
         self.lod_state.retain(|id, _| active_ids.contains(id));
 
-        let mut keys: Vec<BatchKey> = grouped.keys().map(|k| BatchKey { mesh_hash: k.mesh_hash.clone(), group_idx: k.group_idx }).collect();
+        let mut keys: Vec<BatchKey> = grouped
+            .keys()
+            .map(|k| BatchKey {
+                mesh_hash: k.mesh_hash.clone(),
+                group_idx: k.group_idx,
+            })
+            .collect();
         keys.sort_by(|a, b| a.mesh_hash.cmp(&b.mesh_hash).then_with(|| a.group_idx.cmp(&b.group_idx)));
 
         let mut instances = Vec::new();
@@ -971,12 +959,7 @@ impl InstancedRenderer {
         draws
     }
 
-    pub fn draw_shadow_cascade(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        shadow_pass_bind: &wgpu::BindGroup,
-        list: &InstancedDrawList,
-    ) -> u32 {
+    pub fn draw_shadow_cascade(&self, pass: &mut wgpu::RenderPass<'_>, shadow_pass_bind: &wgpu::BindGroup, list: &InstancedDrawList) -> u32 {
         let Some(inst_bind) = list.bind_group.as_ref() else {
             return 0;
         };
@@ -1322,28 +1305,15 @@ mod tests {
     fn validacao_naga_dos_shaders_instanciados() {
         for (nome, src) in [("gbuffer_instanced", GBUFFER_INSTANCED_SHADER), ("shadow_instanced", SHADOW_INSTANCED_SHADER)] {
             let module = wgpu::naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{nome}: {}", e.emit_to_string(src)));
-            let mut validator = wgpu::naga::valid::Validator::new(
-                wgpu::naga::valid::ValidationFlags::all(),
-                wgpu::naga::valid::Capabilities::empty(),
-            );
+            let mut validator = wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), wgpu::naga::valid::Capabilities::empty());
             validator.validate(&module).unwrap_or_else(|e| panic!("{nome} valid: {e}"));
         }
     }
 
     fn sample_instance(wx: f32, wy: f32, is_palm: bool, lod2: bool) -> InstanceGpu {
         InstanceGpu {
-            model: [
-                [1.0, 0.0, 0.0, 0.0],
-                [0.0, 1.0, 0.0, 0.0],
-                [0.0, 0.0, 1.0, 0.0],
-                [wx, wy, 0.0, 1.0],
-            ],
-            normal_mat: [
-                [1.0, 0.0, 0.0, 0.0],
-                [0.0, 1.0, 0.0, 0.0],
-                [0.0, 0.0, 1.0, 0.0],
-                [0.0, 0.0, 0.0, 1.0],
-            ],
+            model: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [wx, wy, 0.0, 1.0]],
+            normal_mat: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
             tint_phase: [1.0, 1.0, 1.0, 0.25],
             extra: [1.0, 0.0, 0.1, 0.0],
             wind_flags: [if is_palm { 1.0 } else { 0.0 }, if lod2 { 1.0 } else { 0.0 }, 1.0, 0.0],
@@ -1367,8 +1337,14 @@ mod tests {
         let wind_a = [0.8, 0.6, 1.1, 3.75];
         let wind_b = [0.8, 0.6, 1.1, 3.75];
         let wind_c = [0.8, 0.6, 1.1, 4.40];
-        assert_eq!(eval_wind_local_cpu(pos, weights, &inst, wind_a), eval_wind_local_cpu(pos, weights, &inst, wind_b));
-        assert_ne!(eval_wind_local_cpu(pos, weights, &inst, wind_a), eval_wind_local_cpu(pos, weights, &inst, wind_c));
+        assert_eq!(
+            eval_wind_local_cpu(pos, weights, &inst, wind_a),
+            eval_wind_local_cpu(pos, weights, &inst, wind_b)
+        );
+        assert_ne!(
+            eval_wind_local_cpu(pos, weights, &inst, wind_a),
+            eval_wind_local_cpu(pos, weights, &inst, wind_c)
+        );
     }
 
     #[test]
@@ -1407,9 +1383,33 @@ mod tests {
     #[test]
     fn orcamento_triangulos_proximos_promove_distantes_com_histerese() {
         let mut cands = vec![
-            LodBudgetCandidate { cache_idx: 0, dist: 3.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: false, chosen_lod: 0, now_budget_promoted: false },
-            LodBudgetCandidate { cache_idx: 1, dist: 6.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: false, chosen_lod: 0, now_budget_promoted: false },
-            LodBudgetCandidate { cache_idx: 2, dist: 9.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: false, chosen_lod: 0, now_budget_promoted: false },
+            LodBudgetCandidate {
+                cache_idx: 0,
+                dist: 3.0,
+                lod0_tris: 500,
+                has_lod1: true,
+                was_budget_promoted: false,
+                chosen_lod: 0,
+                now_budget_promoted: false,
+            },
+            LodBudgetCandidate {
+                cache_idx: 1,
+                dist: 6.0,
+                lod0_tris: 500,
+                has_lod1: true,
+                was_budget_promoted: false,
+                chosen_lod: 0,
+                now_budget_promoted: false,
+            },
+            LodBudgetCandidate {
+                cache_idx: 2,
+                dist: 9.0,
+                lod0_tris: 500,
+                has_lod1: true,
+                was_budget_promoted: false,
+                chosen_lod: 0,
+                now_budget_promoted: false,
+            },
         ];
         // Orçamento de 1100 mantém as 2 mais próximas em LOD0 e promove a 3ª para LOD1.
         apply_near_tri_budget(&mut cands, 1100);
@@ -1420,8 +1420,24 @@ mod tests {
 
         // Com histerese (85% de 1100 = 935), mesmo com as 2 primeiras ocupando 1000, a 2ª ainda promove se já estava marcada.
         let mut hyst = vec![
-            LodBudgetCandidate { cache_idx: 0, dist: 3.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: false, chosen_lod: 0, now_budget_promoted: false },
-            LodBudgetCandidate { cache_idx: 1, dist: 6.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: true, chosen_lod: 0, now_budget_promoted: false },
+            LodBudgetCandidate {
+                cache_idx: 0,
+                dist: 3.0,
+                lod0_tris: 500,
+                has_lod1: true,
+                was_budget_promoted: false,
+                chosen_lod: 0,
+                now_budget_promoted: false,
+            },
+            LodBudgetCandidate {
+                cache_idx: 1,
+                dist: 6.0,
+                lod0_tris: 500,
+                has_lod1: true,
+                was_budget_promoted: true,
+                chosen_lod: 0,
+                now_budget_promoted: false,
+            },
         ];
         apply_near_tri_budget(&mut hyst, 1100);
         assert_eq!(hyst[0].chosen_lod, 0);

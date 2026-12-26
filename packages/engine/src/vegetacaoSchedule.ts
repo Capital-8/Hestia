@@ -12,9 +12,9 @@ export interface VegetacaoScheduleRow extends LinhaQuantitativoVegetacao {
 export interface VegetacaoSchedule {
   rows: VegetacaoScheduleRow[];
   total: number;
-  /** Área de forração (m²): espalhamentos de porte pequeno. */
+  /** Área de forração (m²): espalhamentos de porte pequeno. */ // units-ok: comentário do código, não é texto de interface
   areaForracao: number;
-  /** Área de grama (m²): superfícies e regiões de terreno com material de grama. */
+  /** Área de grama (m²): superfícies e regiões de terreno com material de grama. */ // units-ok: comentário do código, não é texto de interface
   areaGrama: number;
 }
 
@@ -39,7 +39,7 @@ export interface RotulosCsvVegetacao {
   nomeEspecie?: (especieId: string) => string;
 }
 
-/** CSV da tabela: cabeçalho, uma linha por espécie, total de plantas e as áreas de forração e grama (m² do projeto). */
+/** CSV da tabela: cabeçalho, uma linha por espécie, total de plantas e as áreas de forração e grama (m² do projeto). */ // units-ok: comentário do código, não é texto de interface
 export function vegetacaoScheduleToCsv(s: VegetacaoSchedule, units: ResolvedUnits, rotulos: RotulosCsvVegetacao, lang: Lang = 'pt'): string {
   const n = (q: 'length' | 'area', v: number, d: number): string => scheduleCsvCell(units, q, v, d, lang);
   const cab = [

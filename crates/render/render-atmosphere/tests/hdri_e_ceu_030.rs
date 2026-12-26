@@ -4,9 +4,7 @@
 //!    brilhante e rotação coerente do sol + IBL (`SkyIblKey::with_extra`).
 
 use render_atmosphere::clouds::CLOUDS_WGSL;
-use render_atmosphere::hdri::{
-    analyze_hdri, decode_hdri_bytes, dir_to_equirect_uv, equirect_uv_to_dir, pack_rgba16f, rotate_dir_z, HdriImage,
-};
+use render_atmosphere::hdri::{analyze_hdri, decode_hdri_bytes, dir_to_equirect_uv, equirect_uv_to_dir, pack_rgba16f, rotate_dir_z, HdriImage};
 use render_atmosphere::hdri_gpu::HDRI_WGSL;
 use render_atmosphere::ibl::SkyIblKey;
 use render_atmosphere::sky_gpu::SKY_WGSL;
@@ -45,12 +43,7 @@ fn shaders_ceu_nuvens_e_hdri_validam_em_naga() {
 
 #[test]
 fn ida_e_volta_equiretangular_e_rotacao_em_z_sao_coerentes() {
-    let dirs = [
-        [1.0_f32, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [-0.4, 0.7, 0.58],
-        [0.2, -0.3, 0.93],
-    ];
+    let dirs = [[1.0_f32, 0.0, 0.0], [0.0, 1.0, 0.0], [-0.4, 0.7, 0.58], [0.2, -0.3, 0.93]];
     for d in dirs {
         let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
         let n = [d[0] / len, d[1] / len, d[2] / len];
@@ -97,12 +90,9 @@ fn pico_mais_brilhante_do_hdri_gira_com_rotacao() {
     let analysis = analyze_hdri(&img);
     let f0 = analysis.for_frame(0.0, 1.0, 1.0, 1.0);
     let f120 = analysis.for_frame(120.0, 1.0, 1.0, 1.0);
-    let dot = f0.sun_direction[0] * f120.sun_direction[0]
-        + f0.sun_direction[1] * f120.sun_direction[1]
-        + f0.sun_direction[2] * f120.sun_direction[2];
+    let dot = f0.sun_direction[0] * f120.sun_direction[0] + f0.sun_direction[1] * f120.sun_direction[1] + f0.sun_direction[2] * f120.sun_direction[2];
     let z_cos_120 = f0.sun_direction[0] * f120.sun_direction[0] + f0.sun_direction[1] * f120.sun_direction[1];
-    let expected = 120.0_f32.to_radians().cos()
-        * (f0.sun_direction[0] * f0.sun_direction[0] + f0.sun_direction[1] * f0.sun_direction[1]);
+    let expected = 120.0_f32.to_radians().cos() * (f0.sun_direction[0] * f0.sun_direction[0] + f0.sun_direction[1] * f0.sun_direction[1]);
     assert!(dot < 0.7 && (z_cos_120 - expected).abs() < 1e-4, "dot={dot} z={z_cos_120} exp={expected}");
 }
 

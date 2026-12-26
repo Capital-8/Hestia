@@ -29,7 +29,7 @@ import {
 function formatarNumero(v: number, lang: Lang = 'pt'): string {
   if (!Number.isFinite(v)) return '0';
   const texto = String(Math.round(v * 100) / 100);
-  return separadorDecimalDetalhamento(lang) === ',' ? texto.replace('.', ',') : texto;
+  return separadorDecimalDetalhamento(lang) === ',' ? texto.replace('.', ',') : texto; // units-ok: número puro da ferragem (cm/mm por convenção); separador do idioma
 }
 
 function textoDaRegra(

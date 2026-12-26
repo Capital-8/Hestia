@@ -168,7 +168,7 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
     const poly = mundo.map(plano);
     const b = caixa(poly);
     const marca = marcas.get(e.id) ?? e.id;
-    const chave = `${marca}|${((b.x0 + b.x1) / 2).toFixed(2)}|${((b.y0 + b.y1) / 2).toFixed(2)}`;
+    const chave = `${marca}|${((b.x0 + b.x1) / 2).toFixed(2)}|${((b.y0 + b.y1) / 2).toFixed(2)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
     if (vistos.has(chave)) continue;
     vistos.add(chave);
     p.linha('contorno-concreto', poly, { closed: true });

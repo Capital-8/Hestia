@@ -57,7 +57,7 @@ export function useSheetCamera(
     if (r0.width > 0 && r0.height > 0) setView({ w: Math.round(r0.width), h: Math.round(r0.height) });
     const ro = new ResizeObserver(([entry]) => {
       const r = entry?.contentRect;
-      if (r) setView({ w: Math.max(1, Math.round(r.width)), h: Math.max(1, Math.round(r.height)) });
+      if (r && r.width >= 1 && r.height >= 1) setView({ w: Math.round(r.width), h: Math.round(r.height) });
     });
     ro.observe(el);
     return () => ro.disconnect();

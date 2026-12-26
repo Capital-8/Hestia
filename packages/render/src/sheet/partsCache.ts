@@ -31,15 +31,53 @@ export interface CachedParts {
   at: SheetPoint;
 }
 
-const partsCache = new SigCache<CachedParts>(48);
+/** Estimativa leve de memória (bytes) das geometrias vetoriais de uma vista da prancha. */
+export function estimarBytesViewportParts(parts: ViewportParts): number {
+  let bytes = 0;
+  for (let i = 0; i < parts.fills.length; i++) {
+    const polys = parts.fills[i]!.polygons;
+    for (let j = 0; j < polys.length; j++) {
+      const rings = polys[j]!;
+      for (let k = 0; k < rings.length; k++) bytes += rings[k]!.length * 16;
+    }
+  }
+  for (let i = 0; i < parts.paths.length; i++) bytes += parts.paths[i]!.pts.length * 16;
+  bytes += parts.texts.length * 128;
+  bytes += (parts.images?.length ?? 0) * 512;
+  return bytes;
+}
+
+function estimarBytesMultiPoly(mp: readonly (readonly (readonly unknown[])[])[]): number {
+  let n = 0;
+  for (let i = 0; i < mp.length; i++) {
+    const poly = mp[i]!;
+    for (let j = 0; j < poly.length; j++) n += poly[j]!.length;
+  }
+  return n * 16;
+}
+
+function estimarBytesSectionResult(res: SectionResult): number {
+  let bytes = 0;
+  for (const c of res.cut ?? []) bytes += estimarBytesMultiPoly(c.polygons);
+  for (const b of res.beyond ?? []) bytes += estimarBytesMultiPoly(b.polygons);
+  for (const o of res.openings ?? []) bytes += estimarBytesMultiPoly(o.polygons);
+  if (res.silhouette) bytes += estimarBytesMultiPoly(res.silhouette);
+  return bytes;
+}
+
+const TETO_PARTS_BYTES = 64 * 1024 * 1024;
+const TETO_SECTIONS_BYTES = 48 * 1024 * 1024;
+const partsCache = new SigCache<CachedParts>(48, TETO_PARTS_BYTES, (c) => estimarBytesViewportParts(c.parts));
 /** Assinatura fixa das vistas que não dependem do modelo. */
 const SEM_MODELO: Sig = [];
-const sectionCache = new SigCache<SectionResult>(24);
+const sectionCache = new SigCache<SectionResult>(24, TETO_SECTIONS_BYTES, estimarBytesSectionResult);
 
 /** Contadores para testes e medição. */
 export const sheetCacheStats = {
   parts: () => ({ hits: partsCache.hits, misses: partsCache.misses, size: partsCache.size }),
   sections: () => ({ hits: sectionCache.hits, misses: sectionCache.misses, size: sectionCache.size }),
+  /** Bytes estimados retidos (desenhos das vistas e cortes). */
+  bytes: () => ({ parts: partsCache.bytes, sections: sectionCache.bytes }),
   clear: (): void => {
     partsCache.clear();
     sectionCache.clear();

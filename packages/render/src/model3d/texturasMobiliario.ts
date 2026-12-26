@@ -111,6 +111,16 @@ const SPECS: Readonly<Record<string, SpecAcabamento>> = {
 };
 
 const cache = new Map<string, TexturasAcabamento>();
+const cacheVeio = new Map<string, TexturasAcabamento | null>();
+const CACHE_MAX = 128;
+const descartarMapas = (t: TexturasAcabamento | null | undefined): void => { t?.map?.dispose(); t?.bumpMap?.dispose(); };
+function buscarComTeto<T extends TexturasAcabamento | null>(mapa: Map<string, T>, chave: string, criar: () => T): T {
+  if (mapa.has(chave)) { const hit = mapa.get(chave)!; mapa.delete(chave); mapa.set(chave, hit); return hit; }
+  const feito = criar();
+  if (mapa.size >= CACHE_MAX) { const velha = mapa.keys().next().value; if (velha !== undefined) { descartarMapas(mapa.get(velha)); mapa.delete(velha); } }
+  mapa.set(chave, feito);
+  return feito;
+}
 
 const clampByte = (v: number): number => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v));
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
@@ -467,15 +477,8 @@ export function obterTexturasAcabamento(materialId: string): TexturasAcabamento 
   if (veio !== null) return texturasComVeio(materialId, veio.base, veio.tipo, veio.variante);
   const spec = SPECS[materialId];
   if (!spec) return null;
-  let hit = cache.get(materialId);
-  if (!hit) {
-    hit = construirTextura(spec);
-    cache.set(materialId, hit);
-  }
-  return hit;
+  return buscarComTeto(cache, materialId, () => construirTextura(spec));
 }
-
-const cacheVeio = new Map<string, TexturasAcabamento | null>();
 
 /**
  * Variante de veio de um acabamento (`<material>~veio<t|x><n>`): as mesmas imagens, com a textura deslocada por variante
@@ -483,10 +486,9 @@ const cacheVeio = new Map<string, TexturasAcabamento | null>();
  * imagem com a textura base; só a matriz de transformação muda.
  */
 function texturasComVeio(id: string, base: string, tipo: 'tabuas' | 'cruzado', variante: number): TexturasAcabamento | null {
-  if (cacheVeio.has(id)) return cacheVeio.get(id)!;
-  const original = obterTexturasAcabamento(base);
-  let feito: TexturasAcabamento | null = null;
-  if (original !== null) {
+  return buscarComTeto(cacheVeio, id, () => {
+    const original = obterTexturasAcabamento(base);
+    if (original === null) return null;
     const frac = (x: number): number => x - Math.floor(x);
     const ajusta = <T extends THREE.Texture>(t: T | undefined): T | undefined => {
       if (t === undefined) return undefined;
@@ -499,10 +501,8 @@ function texturasComVeio(id: string, base: string, tipo: 'tabuas' | 'cruzado', v
     };
     const map = ajusta(original.map);
     const bumpMap = ajusta(original.bumpMap);
-    feito = { ...original, ...(map ? { map } : {}), ...(bumpMap ? { bumpMap } : {}) };
-  }
-  cacheVeio.set(id, feito);
-  return feito;
+    return { ...original, ...(map ? { map } : {}), ...(bumpMap ? { bumpMap } : {}) };
+  });
 }
 
 /** Libera da GPU/memória todas as texturas procedurais em cache. */

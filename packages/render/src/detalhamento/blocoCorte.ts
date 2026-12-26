@@ -54,7 +54,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
   for (const e of c.estacas) {
     if (naLinha.includes(e)) continue;
     const ex = letra === 'A' ? e.u : e.v;
-    const chave = `${ex.toFixed(3)}|${e.raio.toFixed(3)}`;
+    const chave = `${ex.toFixed(3)}|${e.raio.toFixed(3)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
     if (vistas.has(chave)) continue;
     vistas.add(chave);
     const baixo = -Math.min(e.abaixoM, ESTACA_VISIVEL_M);

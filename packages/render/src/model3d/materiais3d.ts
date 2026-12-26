@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { apresentacaoDe, view3dOf, type Apresentacao, type GraphicsCategory, type Material, type View3DSettings } from '@hestia/model';
 import { mix } from '../plan/color.ts';
-import { aplicarTexturaTriplanar, chaveDaTextura, type TexturasProvedor3D } from './texturas3d.ts';
+import { aplicarTexturaTriplanar, chaveDaTextura, type MapasTextura3D, type TexturasProvedor3D } from './texturas3d.ts';
 import { obterTexturasAcabamento } from './texturasMobiliario.ts';
 
 /** Cor do papel nas linhas ocultas: branco no claro e cinza escuro no escuro (a cor do chão escuro). */
@@ -83,6 +83,8 @@ type TexturaPendente =
 
 export class Materiais3D {
   private mats = new Map<string, THREE.Material>();
+  /** Clones leves de texturas compartilhadas (compartilham pixels/source, isolam listeners `dispose` por renderer). */
+  private texturasClonadas = new Map<THREE.Texture, THREE.Texture>();
   private pendentes: TexturaPendente[] = [];
   private aguardandoDownload: TexturaPendente[] = [];
   private pendentesChaves = new Set<string>();
@@ -95,6 +97,26 @@ export class Materiais3D {
   texturas: TexturasProvedor3D | null = null;
   /** Modo progressivo (opt-in para a vista interativa): cria materiais com cor base no 1º quadro e anexa texturas aos poucos. */
   texturasProgressivas = false;
+
+  /** Devolve um clone da textura compartilhada pertencente a esta cena, evitando prender o `WebGLRenderer` no singleton global. */
+  private clonarTextura(tex: THREE.Texture): THREE.Texture {
+    let clone = this.texturasClonadas.get(tex);
+    if (!clone) {
+      clone = tex.clone();
+      clone.needsUpdate = true;
+      this.texturasClonadas.set(tex, clone);
+    }
+    return clone;
+  }
+
+  private clonarMapas(mapas: MapasTextura3D): MapasTextura3D {
+    return {
+      ...mapas,
+      ...(mapas.cor ? { cor: this.clonarTextura(mapas.cor) } : {}),
+      ...(mapas.normal ? { normal: this.clonarTextura(mapas.normal) } : {}),
+      ...(mapas.rugosidade ? { rugosidade: this.clonarTextura(mapas.rugosidade) } : {}),
+    };
+  }
 
   get temTexturasPendentes(): boolean {
     return this.pendentes.length > 0;
@@ -129,9 +151,12 @@ export class Materiais3D {
           feitos++;
           continue;
         }
-        item.mat.map = tex.map;
+        const map = this.clonarTextura(tex.map);
+        item.mat.map = map;
+        let bumpMap: THREE.Texture | undefined;
         if (item.mat instanceof THREE.MeshStandardMaterial && tex.bumpMap) {
-          item.mat.bumpMap = tex.bumpMap;
+          bumpMap = this.clonarTextura(tex.bumpMap);
+          item.mat.bumpMap = bumpMap;
           item.mat.bumpScale = 0.002;
         }
         if (item.mat instanceof THREE.MeshStandardMaterial) {
@@ -144,8 +169,8 @@ export class Materiais3D {
         }
         item.mat.color.setHex(0xffffff);
         aplicarMapeamentoTriplanar(item.mat, item.textura);
-        renderer?.initTexture?.(tex.map);
-        if (tex.bumpMap) renderer?.initTexture?.(tex.bumpMap);
+        renderer?.initTexture?.(map);
+        if (bumpMap) renderer?.initTexture?.(bumpMap);
         item.mat.needsUpdate = true;
         feitos++;
       } else {
@@ -153,11 +178,12 @@ export class Materiais3D {
         const textura = m.aparencia?.textura;
         const escNormal = m.aparencia?.normalEscala ?? 1;
         if (textura && this.texturas) {
-          const mapas = this.texturas.obter(textura.imagemId);
-          if (!mapas) {
+          const mapasOrig = this.texturas.obter(textura.imagemId);
+          if (!mapasOrig) {
             this.aguardandoDownload.push(item);
             continue;
           }
+          const mapas = this.clonarMapas(mapasOrig);
           aplicarTexturaTriplanar(item.mat, mapas, textura, 'mundo', escNormal);
           if (mapas.cor) renderer?.initTexture?.(mapas.cor);
           if (mapas.normal) renderer?.initTexture?.(mapas.normal);
@@ -267,8 +293,8 @@ export class Materiais3D {
         if (usarMapa && tex) {
           return aplicarMapeamentoTriplanar(new THREE.MeshStandardMaterial({
             ...props,
-            ...(tex.map ? { map: tex.map } : {}),
-            ...(tex.bumpMap ? { bumpMap: tex.bumpMap, bumpScale: 0.002 } : {}),
+            ...(tex.map ? { map: this.clonarTextura(tex.map) } : {}),
+            ...(tex.bumpMap ? { bumpMap: this.clonarTextura(tex.bumpMap), bumpScale: 0.002 } : {}),
             roughness: tex.roughness,
             metalness: tex.metalness,
           }), m?.aparencia?.textura);
@@ -289,9 +315,9 @@ export class Materiais3D {
           return mat;
         }
         const textura = m?.aparencia?.textura;
-        const mapas = tx && textura ? this.texturas?.obter(textura.imagemId) : undefined;
+        const mapasOrig = tx && textura ? this.texturas?.obter(textura.imagemId) : undefined;
         const escNormal = m?.aparencia?.normalEscala ?? 1;
-        if (mapas && textura) return aplicarTexturaTriplanar(mat, mapas, textura, 'mundo', escNormal);
+        if (mapasOrig && textura) return aplicarTexturaTriplanar(mat, this.clonarMapas(mapasOrig), textura, 'mundo', escNormal);
         if (tx && this.texturas && (m?.aparencia?.relevoMapa || m?.aparencia?.rugosidadeMapa)) {
           const mn = m.aparencia.relevoMapa ? this.texturas.obter(m.aparencia.relevoMapa) : undefined;
           const mr = m.aparencia.rugosidadeMapa ? this.texturas.obter(m.aparencia.rugosidadeMapa) : undefined;
@@ -299,8 +325,8 @@ export class Materiais3D {
             return aplicarTexturaTriplanar(
               mat,
               {
-                ...(mn?.normal ? { normal: mn.normal, convencaoNormal: mn.convencaoNormal } : {}),
-                ...(mr?.rugosidade ? { rugosidade: mr.rugosidade } : {}),
+                ...(mn?.normal ? { normal: this.clonarTextura(mn.normal), convencaoNormal: mn.convencaoNormal } : {}),
+                ...(mr?.rugosidade ? { rugosidade: this.clonarTextura(mr.rugosidade) } : {}),
               },
               { imagemId: m.aparencia.relevoMapa ?? m.aparencia.rugosidadeMapa!, escalaMetros: 0.6, rotacao: 0, deslocamento: [0, 0], repetir: true },
               'mundo',
@@ -311,7 +337,7 @@ export class Materiais3D {
         return mat;
       }
       if (style === 'shaded' && usarMapa && tex?.map) {
-        return aplicarMapeamentoTriplanar(new THREE.MeshLambertMaterial({ ...props, map: tex.map }), m?.aparencia?.textura);
+        return aplicarMapeamentoTriplanar(new THREE.MeshLambertMaterial({ ...props, map: this.clonarTextura(tex.map) }), m?.aparencia?.textura);
       }
       if (style === 'shaded') {
         const mat = new THREE.MeshLambertMaterial(props);
@@ -347,10 +373,12 @@ export class Materiais3D {
     }
   }
 
-  /** Libera todos os materiais (ao descartar a cena). */
+  /** Libera todos os materiais e clones de textura (ao descartar a cena). */
   dispose(): void {
     for (const m of this.mats.values()) m.dispose();
     this.mats.clear();
+    for (const t of this.texturasClonadas.values()) t.dispose();
+    this.texturasClonadas.clear();
     this.pendentes = [];
     this.aguardandoDownload = [];
     this.pendentesChaves.clear();

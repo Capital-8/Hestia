@@ -155,12 +155,8 @@ impl CloudCacheDiskId {
     /// Tamanhos esperados em bytes para `(radiância, transmitância, sombra)` em `Rgba32Float`.
     #[must_use]
     pub fn expected_sizes(&self) -> (usize, usize, usize) {
-        let rad = (self.cache_width as usize)
-            .saturating_mul(self.cache_height as usize)
-            .saturating_mul(16);
-        let sh = (self.shadow_size as usize)
-            .saturating_mul(self.shadow_size as usize)
-            .saturating_mul(16);
+        let rad = (self.cache_width as usize).saturating_mul(self.cache_height as usize).saturating_mul(16);
+        let sh = (self.shadow_size as usize).saturating_mul(self.shadow_size as usize).saturating_mul(16);
         (rad, rad, sh)
     }
 }
@@ -315,10 +311,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
+        let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_nanos();
         let d = std::env::temp_dir().join(format!("hestia-cloud-cache-test-{tag}-{}-{nanos}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();

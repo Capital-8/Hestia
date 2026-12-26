@@ -303,7 +303,7 @@ export class Espaco {
       });
   }
 
-  /** Área do maior retângulo do cômodo sem nenhum móvel no piso (m²). */
+  /** Área do maior retângulo do cômodo sem nenhum móvel no piso (m²). */ // units-ok: comentário do código, não é texto de interface
   maiorVazio(): number {
     const passo = 0.3;
     const x0 = Math.min(...this.rets.map((r) => r.x0));

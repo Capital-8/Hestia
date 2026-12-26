@@ -565,11 +565,7 @@ pub fn montar_relatorio_quadro_previa(quadros: &[QuadroEconomia]) -> Vec<NivelRe
             });
         }
         for passe in &mut passes {
-            passe.percentual = if soma_medianas > 0.0 {
-                passe.mediana_ms / soma_medianas * 100.0
-            } else {
-                0.0
-            };
+            passe.percentual = if soma_medianas > 0.0 { passe.mediana_ms / soma_medianas * 100.0 } else { 0.0 };
         }
         relatorio.push(NivelResumo {
             nivel,

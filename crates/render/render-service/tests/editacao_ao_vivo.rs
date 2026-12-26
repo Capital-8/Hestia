@@ -82,12 +82,7 @@ fn mover_uma_parede_em_cena_de_300_entidades_suja_so_uma_entidade() {
     state.apply_delta(delta, &BlobSet::new()).expect("delta");
     assert_eq!(state.dirty_elements().iter().map(String::as_str).collect::<Vec<_>>(), vec!["parede_123"]);
     let depois = state.render_snapshot().expect("visão depois");
-    let mudaram = antes
-        .entities
-        .iter()
-        .zip(&depois.entities)
-        .filter(|(a, b)| a != b)
-        .count();
+    let mudaram = antes.entities.iter().zip(&depois.entities).filter(|(a, b)| a != b).count();
     assert_eq!(mudaram, 1, "só a entidade editada mudou, as outras 299 vieram intactas");
     assert_eq!(depois.entities.len(), 300);
     assert_eq!(depois.lights.len(), 300);
@@ -104,12 +99,7 @@ fn mudar_uma_luminaria_na_planta_muda_a_luz_no_render_e_suja_so_ela() {
         .expect("upsert de luz");
     assert_eq!(state.dirty_elements().iter().map(String::as_str).collect::<Vec<_>>(), vec!["luz:l123"]);
     let depois = state.render_snapshot().expect("visão depois");
-    let movidas = antes
-        .lights
-        .iter()
-        .zip(&depois.lights)
-        .filter(|(a, b)| a != b)
-        .count();
+    let movidas = antes.lights.iter().zip(&depois.lights).filter(|(a, b)| a != b).count();
     assert_eq!(movidas, 1, "apenas a luminária editada foi reenviada; as outras 299 ficaram iguais");
     let luz = depois.lights.iter().find(|l| l.id == "luz:l123").expect("luz reenviada");
     assert_eq!(luz.position.z, 1.2);
@@ -128,12 +118,7 @@ fn trocar_um_material_em_cena_grande_nao_mexe_nas_outras_49() {
         .expect("delta de material");
     assert_eq!(state.dirty_elements().iter().map(String::as_str).collect::<Vec<_>>(), vec!["mat_07"]);
     let depois = state.render_snapshot().expect("visão depois");
-    let mudaram = antes
-        .materials
-        .iter()
-        .zip(&depois.materials)
-        .filter(|(a, b)| a != b)
-        .count();
+    let mudaram = antes.materials.iter().zip(&depois.materials).filter(|(a, b)| a != b).count();
     assert_eq!(mudaram, 1);
     assert_eq!(depois.materials.iter().find(|m| m.id == "mat_07").expect("material").color, "#123456");
 }

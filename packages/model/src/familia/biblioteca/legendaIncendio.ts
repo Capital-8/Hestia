@@ -485,12 +485,12 @@ export function textoQuantitativoPreventivo(linhas: readonly LinhaQuantitativoPr
   if (linhas.length === 0) return '';
   let pecas = 0;
   const corpo = linhas.map((l) => {
-    const qtd = String(l.quantidade).replace('.', ',');
+    const qtd = String(l.quantidade).replace('.', ','); // units-ok: texto montado só para testes e usos sem tela; nenhum chamador na interface
     const num = l.numero === undefined ? '' : `${l.numero}. `;
     if (l.unidade === 'm') return `${qtd} m × ${l.rotulo}`;
     if (l.unidade === 'm2') {
       const un = l.unidades === undefined ? '' : ` · ${l.unidades} un`;
-      return `${qtd} m² × ${num}${l.rotulo} (${l.tipoId})${un}`;
+      return `${qtd} m² × ${num}${l.rotulo} (${l.tipoId})${un}`; // units-ok: texto montado só para testes e usos sem tela; nenhum chamador na interface
     }
     pecas += l.quantidade;
     return `${l.quantidade} × ${num}${l.rotulo} (${l.tipoId})`;

@@ -1,5 +1,6 @@
 import { boxOf, boxesOverlap, intersection, multiArea, multiPoints, triangulate, union, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { levelAbove, type Id, type Project } from '@hestia/model';
+import { faixaZConservadoraDoNivel } from './faixaZConservadoraNivel.ts';
 import { bandTopAt } from './profile.ts';
 import { fontesDoCortador } from './junctionIndex.ts';
 import { cacheDeCortadores, type EntradaCortadores } from './cutterCache.ts';
@@ -490,6 +491,8 @@ export function levelCutterSet(p: Project, levelId: Id): LevelCutters {
   const sources: unknown[] = [own];
   for (const other of p.levels) {
     if (other.id === levelId) continue;
+    const [oLo, oHi] = faixaZConservadoraDoNivel(p, other.id);
+    if (oHi <= lo + Z_EPS || oLo >= hi - Z_EPS) continue;
     const c = levelCutters(p, other.id);
     const keep = (solids: CutterSolid[]): CutterSolid[] =>
       solids

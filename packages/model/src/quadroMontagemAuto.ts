@@ -56,7 +56,7 @@ function correnteDoCircuito(p: Project, cir: CircuitoEletrico, tabela: readonly 
 
 export { avaliarCargaDoDr, avaliarCargaDoDrNoQuadro, condutoresDoCircuitoNoDr, type AvaliacaoCargaDr, type CondutorDr } from './quadroDrCarga.ts';
 
-/** Seção do condutor de alimentação do quadro (mm²): ligações/fios de entrada do próprio componente; null sem dado. */
+/** Seção do condutor de alimentação do quadro (mm²): ligações/fios de entrada do próprio componente; null sem dado. */ // units-ok: comentário do código, não é texto de interface
 export function secaoAlimentacaoDoQuadro(_p: Project, componente: Component): number | null {
   let maior = 0;
   const considerar = (valor: unknown): void => {
