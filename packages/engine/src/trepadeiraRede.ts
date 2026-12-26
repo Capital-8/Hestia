@@ -61,8 +61,15 @@ export function ruido(semente: number, x: number, y = 0): number {
 
 /** Altura até onde a folhagem cheia chega em cada ponto: a borda de cima é irregular, nunca uma reta. */
 export function topoIrregular(semente: number, u: number, altura: number): number {
-  const amp = Math.min(0.55, altura * 0.2);
+  const amp = Math.min(0.45, altura * 0.16);
   return altura - amp * (0.7 * ruido(semente ^ 0x51a7, u * 1.4) + 0.3 * ruido(semente ^ 0x9d13, u * 4.5));
+}
+
+/** Quanto a folhagem recua de uma borda lateral (fim da faixa ou quina de vão) numa dada altura: franja irregular. */
+export function recuoLateral(semente: number, lado: number, z: number, largura: number): number {
+  const amp = Math.min(0.26, largura * 0.07);
+  const n = 0.65 * ruido(semente ^ 0x6b21, lado * 17, z * 2.6) + 0.35 * ruido(semente ^ 0x1c4f, lado * 29, z * 8);
+  return amp * Math.max(0, n - 0.2) * 1.5;
 }
 
 export function dentroDoVao(vaos: readonly VaoDaFace[], u: number, z: number, folga: number): boolean {
@@ -210,7 +217,8 @@ export function redeDeRamos(q: PedidoRede, folga: number): TrechoRamo[] {
   const lado = q.quadroDaPonta;
   const pontas = new Map<number, { no: number; p: number }>();
   for (const k of ordem) {
-    if (Z[k]! > topoIrregular(semente, U[k]!, altura)) continue;
+    // As pontas param um pouco acima da borda cheia: o resto da altura fica ao alcance dos cabinhos.
+    if (Z[k]! > (altura + topoIrregular(semente, U[k]!, altura)) / 2) continue;
     const chave = Math.floor((U[k]! - l0) / lado) * 4096 + Math.floor(Z[k]! / lado);
     const p = sorteio(semente, k, 5);
     const atual = pontas.get(chave);

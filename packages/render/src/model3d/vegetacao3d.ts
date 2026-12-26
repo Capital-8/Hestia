@@ -5,7 +5,7 @@ import { obterEspecieVegetacao, type EspecieVegetacao } from '../vegetacao/catal
 import { gerarMalhaVegetacao, type GeometriaMalhaVegetacao, type SlotVegetacao } from '../vegetacao/gerador.ts';
 import { corDoSlot, texturaDoSlot } from '../vegetacao/coresTexturas.ts';
 import { trepadaComEspecie } from '../vegetacao/trepadeiraFolha.ts';
-import { geometriaDoCartao, matrizesDasFolhas, ramosDaTrepada } from './trepadeira3d.ts';
+import { geometriaDoCartao, matrizesDasFolhas, ramosDaTrepada, tonsDasFolhas } from './trepadeira3d.ts';
 import type { TexturasProvedor3D } from './texturas3d.ts';
 
 /**
@@ -209,7 +209,8 @@ export class Vegetacao3d {
       for (const [celula, matrizes] of matrizesDasFolhas(trepada)) {
         const n = matrizes.length / 16;
         const geo = geometriaDoCartao(folha, celula);
-        this.adicionarTrepadeira(e.id, celula === 0 ? `trepadeira:${e.id}` : `trepadeira:${e.id}:${celula}`, geo, mat, matrizes, n);
+        const mesh = this.adicionarTrepadeira(e.id, celula === 0 ? `trepadeira:${e.id}` : `trepadeira:${e.id}:${celula}`, geo, mat, matrizes, n);
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(tonsDasFolhas(trepada).get(celula)!, 3);
       }
       // Ramos e cabinhos: uma malha só por trepadeira, com a casca da espécie.
       const ramos = ramosDaTrepada(trepada);
@@ -218,7 +219,7 @@ export class Vegetacao3d {
     }
   }
 
-  private adicionarTrepadeira(id: Id, nome: string, geo: THREE.BufferGeometry, mat: THREE.Material, matrizes: Float32Array, n: number): void {
+  private adicionarTrepadeira(id: Id, nome: string, geo: THREE.BufferGeometry, mat: THREE.Material, matrizes: Float32Array, n: number): THREE.InstancedMesh {
     const mesh = new THREE.InstancedMesh(geo, mat, n);
     mesh.name = nome;
     mesh.userData = { kind: 'trepadeira', id, naoRender: true, instanciaIds: new Array<Id>(n).fill(id) };
@@ -227,6 +228,7 @@ export class Vegetacao3d {
     mesh.frustumCulled = false;
     this.recursos.push(geo, mesh);
     this.grupo.add(mesh);
+    return mesh;
   }
 
   dispose(): void {

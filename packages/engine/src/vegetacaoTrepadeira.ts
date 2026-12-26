@@ -1,7 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { isWall, wallBaseElevation, wallHeight, type Id, type Project, type Trepadeira } from '@hestia/model';
 import { buildFrame, normalAt, pointAt, tangentAt, type WallFrame } from './frame.ts';
-import { cruzaVao, dentroDoVao, redeDeRamos, ruido, sorteio, topoIrregular, type TrechoRamo, type VaoDaFace } from './trepadeiraRede.ts';
+import { cruzaVao, dentroDoVao, recuoLateral, redeDeRamos, ruido, sorteio, topoIrregular, type TrechoRamo, type VaoDaFace } from './trepadeiraRede.ts';
 import { aleatorio, mesmasReferencias } from './vegetacao.ts';
 
 /**
@@ -211,7 +211,7 @@ function gerar(p: Project, t: Trepadeira, folha: EspecFolhaTrepadeira): Trepada 
   const perto = indiceDeRamos(trechos, 0.35 * passoLod);
 
   // Fila fixa de folhas: posições bem espalhadas (sequência de baixa discrepância), presas ao ramo mais próximo.
-  const n = Math.ceil((cartoes / (escalaLod * escalaLod)) * 3.6);
+  const n = Math.ceil((cartoes / (escalaLod * escalaLod)) * 7);
   const o1 = sorteio(t.semente, 11, 1);
   const o2 = sorteio(t.semente, 11, 2);
   const cabinho = CABINHO_MAXIMO * passoLod;
@@ -219,16 +219,17 @@ function gerar(p: Project, t: Trepadeira, folha: EspecFolhaTrepadeira): Trepada 
   for (let i = 0; i < n; i++) {
     let u = l0 + ((o1 + i * 0.7548776662466927) % 1) * (l1 - l0) + (sorteio(t.semente, i, 21) - 0.5) * lado * 0.5;
     let z = ((o2 + i * 0.5698402909980532) % 1) * altura + (sorteio(t.semente, i, 22) - 0.5) * lado * 0.5;
-    const m = lado * 0.3;
-    u = Math.max(l0 + m, Math.min(l1 - m, u));
-    z = Math.max(Math.min(m, altura / 2), Math.min(altura - Math.min(m, altura / 2), z));
+    z = Math.max(Math.min(lado * 0.3, altura / 2), z);
+    u = Math.max(l0, Math.min(l1, u));
     const r = perto(u, z);
     if (!r) continue;
     if (r.d > cabinho) {
       u = r.u + ((u - r.u) * cabinho) / r.d;
       z = r.z + ((z - r.z) * cabinho) / r.d;
     }
-    if (dentroDoVao(vaos, u, z, Math.max(folga, lado * 0.36))) continue;
+    // Perto das bordas laterais a folhagem recua de forma irregular (nada de borda cortada à régua).
+    if (u - l0 < recuoLateral(t.semente, 0, z, l1 - l0) || l1 - u < recuoLateral(t.semente, 1, z, l1 - l0)) continue;
+    if (vaos.some((v, k) => dentroDoVao([v], u, z, folga + 0.5 * recuoLateral(t.semente, u < (v.u0 + v.u1) / 2 ? 2 + 2 * k : 3 + 2 * k, z, l1 - l0)))) continue;
     if (cruzaVao(vaos, r.u, r.z, u, z, folga)) continue;
     // Mais cheio embaixo; acima da borda irregular só entram folhas soltas.
     const frac = z / altura;
@@ -250,6 +251,11 @@ function gerar(p: Project, t: Trepadeira, folha: EspecFolhaTrepadeira): Trepada 
   for (const c of fila) {
     if (grade.cobertos >= alvo) break;
     const cartao = cartaoDaFolha(f, t, folha, lado, sinal, c);
+    // O cartão inteiro fica na parede e fora do vão; a borda recortada da textura sobra pouco dentro dele.
+    const meiaU = 0.47 * Math.hypot(cartao.plano.xu, cartao.plano.yu);
+    const meiaZ = 0.47 * Math.hypot(cartao.plano.xz, cartao.plano.yz);
+    if (c.u - meiaU < l0 || c.u + meiaU > l1 || c.z + meiaZ > altura) continue;
+    if (vaos.some((v) => c.u + meiaU > v.u0 && c.u - meiaU < v.u1 && c.z + meiaZ > v.z0 && c.z - meiaZ < v.z1)) continue;
     grade.marcar(c.u, c.z, cartao.plano, folha.celulas[cartao.celula]!);
     folhas.push({
       pos: mundo(c.u, c.z, cartao.prof),
@@ -288,8 +294,8 @@ function cartaoDaFolha(f: WallFrame, t: Trepadeira, folha: EspecFolhaTrepadeira,
   const R: P3 = [-tg.x * sinal, -tg.y * sinal, 0];
   const cg = Math.cos(giro);
   const sg = Math.sin(giro);
-  const beta = rnd() * limite * (sg >= 0 ? 1 : -1);
-  const gama = (rnd() - 0.5) * 1.6 * limite;
+  const beta = (0.3 + 0.7 * rnd()) * limite * (sg >= 0 ? 1 : -1);
+  const gama = rnd() * 0.8 * limite * (cg >= 0 ? 1 : -1);
   const Y: P3 = [R[0] * cg, R[1] * cg, sg];
   const X: P3 = [R[0] * sg, R[1] * sg, -cg];
   const gira = (v: P3, ang: number, k: number): P3 => [

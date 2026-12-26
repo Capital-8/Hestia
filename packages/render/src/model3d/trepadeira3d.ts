@@ -43,6 +43,28 @@ export function matrizesDasFolhas(t: Trepada): Map<number, Float32Array> {
   return r;
 }
 
+const TONS = new WeakMap<Trepada, Map<number, Float32Array>>();
+
+/**
+ * Tom de cada folha (fator sobre o material da espécie, em cor linear): um pouco mais claro que a textura, variando
+ * entre folhas do verde fechado ao levemente amarelado, sem saturar.
+ */
+export function tonsDasFolhas(t: Trepada): Map<number, Float32Array> {
+  let r = TONS.get(t);
+  if (r) return r;
+  const listas = new Map<number, number[]>();
+  for (const f of t.folhas) {
+    let l = listas.get(f.celula);
+    if (!l) listas.set(f.celula, (l = []));
+    const claro = 1.12 + ((f.semente % 997) / 997) * 0.55;
+    const amarelo = ((f.semente % 613) / 613) * 0.16;
+    l.push(claro * (1 + amarelo), claro * (1 + amarelo * 0.45), claro * (1 - amarelo * 0.3));
+  }
+  r = new Map([...listas].map(([c, l]) => [c, new Float32Array(l)]));
+  TONS.set(t, r);
+  return r;
+}
+
 const RAMOS = new WeakMap<Trepada, { positions: Float32Array; normals: Float32Array; uvs: Float32Array; indices: Uint32Array; matriz: Float32Array }>();
 
 export function ramosDaTrepada(t: Trepada): { geo: THREE.BufferGeometry; matriz: Float32Array } {
