@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Icon } from './Icon.tsx';
 import { ICONES_MASSA_TERRENO } from './iconesMassaTerreno.ts';
+import { ICONES_VEGETACAO } from './iconesVegetacao.ts';
 import { ACTIONS } from './ribbon/actions.ts';
 import { TABS } from './ribbon/tabs.ts';
 import type { RibbonItem } from './ribbon/model.ts';
@@ -27,8 +28,13 @@ describe('ícones da aba Massa e terreno', () => {
   });
 
   it('todo botão da aba aponta para um ícone dela e nenhum ícone se repete na aba', () => {
-    const usados = itensDaAba('massa').map(iconeDe);
-    for (const nome of usados) expect(ICONES_MASSA_TERRENO[nome ?? ''], String(nome)).toBeDefined();
+    // O painel Vegetação tem conjunto próprio: a ferramenta leva o ícone do seu nome e o quantitativo, o das tabelas.
+    const vegetacao = folhas(TABS.find((tb) => tb.id === 'massa')!.panels.find((pn) => pn.id === 'vegetacao')!.items);
+    const deVegetacao = vegetacao.map((it) => (it.kind === 'tool' ? (it.icon ?? it.tool) : iconeDe(it)));
+    expect(deVegetacao.filter((nome) => ICONES_VEGETACAO[nome ?? ''] === undefined)).toEqual(['schedule']);
+    const deMassa = itensDaAba('massa').filter((it) => !vegetacao.includes(it)).map(iconeDe);
+    for (const nome of deMassa) expect(ICONES_MASSA_TERRENO[nome ?? ''], String(nome)).toBeDefined();
+    const usados = [...deMassa, ...deVegetacao];
     expect(new Set(usados).size).toBe(usados.length);
   });
 
