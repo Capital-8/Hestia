@@ -28,11 +28,19 @@ export interface ItemVista3d {
 
 export type CenaPara = (projeto: Project, isometrico: boolean, sig3d: string, resolvidos?: ReadonlyMap<Id, ResolvedLevel>) => CenaVetorial | null;
 
-export function calcularItemVista3d(p: Project, vp: SheetViewport, cenaPara: CenaPara, resolvidos?: ReadonlyMap<Id, ResolvedLevel>): ItemVista3d {
+/** Linhas pelo motor por pavimento (só vista comum); null manda calcular a cena inteira. */
+export type PorPartes = (projeto: Project, vp: SheetViewport, resolvidos?: ReadonlyMap<Id, ResolvedLevel>) => Float32Array | null;
+
+export function calcularItemVista3d(p: Project, vp: SheetViewport, cenaPara: CenaPara, resolvidos?: ReadonlyMap<Id, ResolvedLevel>, porPartes?: PorPartes): ItemVista3d {
   const iso = emPranchaDeInstalacoes(p, vp.id);
   const q = projetoDaVista3d(p, vp);
   // Os níveis já resolvidos pelo editor incluem o que a vista oculta: com ocultação, resolve de novo.
-  const cena = cenaPara(q, iso, assinaturaCenaVista3d(q, iso), vp.view.kind === '3d' && vp.view.hidden ? undefined : resolvidos);
+  const niveis = vp.view.kind === '3d' && vp.view.hidden ? undefined : resolvidos;
+  // Vista que oculta elementos é outro projeto: passar pelo motor trocaria as partes dele a cada vista.
+  const oculta = vp.view.kind === '3d' && vp.view.hidden !== undefined;
+  const segs = iso || oculta || !porPartes ? null : porPartes(q, vp, niveis);
+  if (segs) return { sig3d: assinaturaCenaVista3d(p, iso), segs, redes: [], enquadrar: true };
+  const cena = cenaPara(q, iso, assinaturaCenaVista3d(q, iso), niveis);
   return {
     sig3d: assinaturaCenaVista3d(p, iso),
     segs: cena ? segmentosDeCenaVista3d(cena, q, vp) : new Float32Array(0),

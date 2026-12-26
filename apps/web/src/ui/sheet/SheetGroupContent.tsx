@@ -34,7 +34,7 @@ export interface StrokeRun {
  * Funde traços CONSECUTIVOS de mesmo estilo num único elemento: a ordem de pintura não muda (só se juntam vizinhos) e o
  * tracejado recomeça a cada subcaminho, como antes. Acumula em array para evitar concatenação quadrática em vistas grandes.
  */
-export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: number, maxSubpaths = Infinity): StrokeRun[] {
+export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: number): StrokeRun[] {
   const out: StrokeRun[] = [];
   let parts: string[] = [];
   let cur: Omit<StrokeRun, 'd'> | null = null;
@@ -48,7 +48,7 @@ export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: num
     const dash = s.dashMm ? `${n(s.dashMm[0])} ${n(s.dashMm[1])}` : undefined;
     const k = `${s.color}|${s.widthMm}|${dash ?? ''}`;
     const d = `M${s.pts.map((q) => at(q, h)).join(' L')}${s.closed ? 'Z' : ''}`;
-    if (cur && k === key && parts.length < maxSubpaths) {
+    if (cur && k === key) {
       parts.push(d);
     } else {
       flush();
@@ -198,7 +198,7 @@ export function criarConstrutorLayerStrings(
 
   const fills: string[] = new Array(g.fills.length);
   const fillBoxes: FillBox[] = new Array(g.fills.length);
-  let fillRunsBase: FillRun[] = [];
+  const fillRunsBase: FillRun[] = [];
   const hatchRuns: StrokeRun[] = [];
   const runs: StrokeRun[] = [];
   const fallbackD: (string | undefined)[] = new Array(hachuras.length);
@@ -228,6 +228,16 @@ export function criarConstrutorLayerStrings(
     }
   };
 
+  // Estado para fillRuns incremental (evita bloquear 1 quadro em vistas com milhares de preenchimentos).
+  let fParts: string[] = [];
+  let fColor = '', fKey = '';
+  let fUniao: FillBox | null = null;
+  let fCaixas: FillBox[] = [];
+  const flushFill = (): void => {
+    if (fParts.length === 0) return;
+    fillRunsBase.push({ key: fKey, d: fParts.join(' '), color: fColor });
+    fParts = []; fCaixas = []; fUniao = null;
+  };
   // Etapas: 0=fills+boxes, 1=fillRunsBase, 2=hatchRuns, 3=runs, 4=fallbackD, 5=fim
   let etapa = 0;
   let idx = 0;
@@ -235,19 +245,14 @@ export function criarConstrutorLayerStrings(
   let res: LayerStrings | null = null;
 
   return {
-    get concluido(): boolean {
-      return done;
-    },
-    get resultado(): LayerStrings | null {
-      return res;
-    },
-    avancar(orcamentoMs = 8): boolean {
+    get concluido(): boolean { return done; },
+    get resultado(): LayerStrings | null { return res; },
+    avancar(orcamentoMs = 6): boolean {
       if (done) return false;
       const t0 = relogio();
       let passos = 0;
       const deveCeder = (): boolean => {
-        passos++;
-        if (passos < 128 && orcamentoMs > 0) return false;
+        if (++passos < 32 && orcamentoMs > 0) return false;
         passos = 0;
         return relogio() - t0 >= orcamentoMs;
       };
@@ -261,10 +266,16 @@ export function criarConstrutorLayerStrings(
           idx++;
           if (deveCeder()) return true;
         } else if (etapa === 1) {
-          fillRunsBase = fillRuns(g.fills, fills, fillBoxes, 'f', (k) => !aposHachura(k), (k) => g.fills[k]!.color);
-          etapa = 2;
-          idx = 0;
-          if (g.fills.length > 0 && deveCeder()) return true;
+          if (idx >= g.fills.length) { flushFill(); etapa = 2; idx = 0; continue; }
+          if (aposHachura(idx)) { flushFill(); idx++; continue; }
+          const c = g.fills[idx]!.color;
+          const b = fillBoxes[idx]!;
+          if (fUniao !== null && c === fColor && (caixasDisjuntas(fUniao, b) || fCaixas.every((x) => caixasDisjuntas(x, b)))) {
+            fParts.push(fills[idx]!); fCaixas.push(b);
+            fUniao = { x0: Math.min(fUniao.x0, b.x0), y0: Math.min(fUniao.y0, b.y0), x1: Math.max(fUniao.x1, b.x1), y1: Math.max(fUniao.y1, b.y1) };
+          } else { flushFill(); fColor = c; fKey = `f${idx}`; fParts.push(fills[idx]!); fCaixas.push(b); fUniao = b; }
+          idx++;
+          if (deveCeder()) return true;
         } else if (etapa === 2) {
           if (idx >= hatchEnd) { flushStroke(hatchRuns); etapa = 3; idx = hatchEnd; continue; }
           pushStroke(hatchRuns, g.paths[idx++]!);

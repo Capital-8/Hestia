@@ -44,6 +44,7 @@ export function ViewportLayer({
   camera,
   view,
   base,
+  ocultarAtePronto = false,
 }: {
   vpId: string;
   parts: ViewportParts;
@@ -57,6 +58,8 @@ export function ViewportLayer({
   camera: SheetCamera;
   view: SheetSize;
   base: number;
+  /** Quando verdadeiro (vista 3D), mantém as fatias ocultas até todas estarem montadas (nada parcial na tela). */
+  ocultarAtePronto?: boolean;
 }): ReactElement {
   const mv = move ?? { x: 0, y: 0 };
   const z = camera.zoom;
@@ -75,7 +78,7 @@ export function ViewportLayer({
     let cancelado = false;
     const passo = (): void => {
       if (cancelado) return;
-      if (construtor.avancar(8)) raf = requestAnimationFrame(passo);
+      if (construtor.avancar(6)) raf = requestAnimationFrame(passo);
       else setProntoRev((r) => r + 1);
     };
     raf = requestAnimationFrame(passo);
@@ -106,7 +109,7 @@ export function ViewportLayer({
   }, [usarEmpilhado, fatias, montadas, parts, H]);
 
   const prontoFinal = stringsProntas && (!usarEmpilhado || (fatias !== null && montadas >= fatias.length));
-  // Mesmo recorte de antes: a caixa da vista; o desenho está na coordenada do cache, então o viewBox absorve o deslocamento.
+  // Mesmo recorte e composição da base ao concluir: mantém paridade pixel a pixel.
   const vb = `${n(box.x - shift.x - offset.x)} ${n(H - box.y - box.h + shift.y + offset.y)} ${n(box.w)} ${n(box.h)}`;
   const estiloSvg = {
     position: 'absolute' as const,
@@ -129,6 +132,7 @@ export function ViewportLayer({
         transform: `translate(${n(sx)}px, ${n(sy)}px) scale(${n(z / base)})`,
         transformOrigin: '0 0',
         willChange: pxW * pxH <= MAX_PROMOTED_PX2 ? 'transform' : 'auto',
+        ...(ocultarAtePronto && !prontoFinal ? { opacity: 0.001 } : {}),
         pointerEvents: 'none',
       }}
     >

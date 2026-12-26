@@ -1,5 +1,6 @@
 import { ehFamiliaPlacaParametrica, type Id, type Project } from '@hestia/model';
 import { assinaturasDasCortinasPorNivel, assinaturasDoProjeto, entradaMassaDoProjeto, hashTexto, massasDoProjeto, nivelDoElemento } from '@hestia/engine';
+import { faixasDosNiveis } from '../plan/viewContext.ts';
 
 export { assinaturasDoProjeto, hashTexto, type AssinaturasProjeto } from '@hestia/engine';
 
@@ -8,7 +9,8 @@ export { assinaturasDoProjeto, hashTexto, type AssinaturasProjeto } from '@hesti
  *   - a marca da vista (tema, arestas, sombras), que muda a cor e o tipo dos materiais e das arestas;
  *   - o resto do projeto (tipos, materiais, cotas, vista 3D, gráficos), que vale para todos os níveis;
  *   - o conteúdo do próprio nível e o dos vizinhos imediatos por cota (o de cima e o de baixo). Os vizinhos entram porque o
- *     corte e a junção de paredes, e a chegada de escada à laje de cima, dependem deles.
+ *     corte e a junção de paredes, e a chegada de escada à laje de cima, dependem deles;
+ *   - o conteúdo dos outros níveis cuja faixa de cota toca a do nível (parede alta que corta piso dois níveis acima).
  * Elemento sem nível (que não é nem da própria camada de nível nem esquadria de parede de nível) entra no bloco global:
  * mudar um deles refaz tudo (conservador). Assim a dependência não precisa ser provada elemento a elemento.
  */
@@ -31,12 +33,19 @@ export function chavesDeNivel(p: Project, marca: string, visibilidade?: Visibili
   const assinatura = semGC ? a.nivelSemGuardaCorpo : a.nivel;
   const conteudo = (id: Id): string => `${assinatura.get(id) ?? '-'}#${vis.nivel.get(id) ?? ''}`;
   const telhados = a.comTelhado.map((id) => conteudo(id)).join('|');
+  const faixas = faixasDosNiveis(p);
+  const alcanca = (x: Id, y: Id): boolean => {
+    const f = faixas.get(x);
+    const g = faixas.get(y);
+    return f !== undefined && g !== undefined && f[1] >= g[0] && f[0] <= g[1];
+  };
   const out = new Map<Id, string>();
   a.ordem.forEach((id, i) => {
+    const afastados = a.ordem.filter((outro, j) => Math.abs(j - i) > 1 && alcanca(id, outro)).map(conteudo).join('|');
     const abaixo = i > 0 ? conteudo(a.ordem[i - 1]!) : '-';
     const acima = i < a.ordem.length - 1 ? conteudo(a.ordem[i + 1]!) : '-';
     const deTelhado = a.anexadosAoTelhado.has(id) ? telhados : '-';
-    out.set(id, hashTexto([marca, a.global, vis.global, abaixo, conteudo(id), acima, deTelhado].join('|')));
+    out.set(id, hashTexto([marca, a.global, vis.global, abaixo, conteudo(id), acima, deTelhado, afastados].join('|')));
   });
   return out;
 }

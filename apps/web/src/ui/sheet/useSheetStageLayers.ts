@@ -4,7 +4,7 @@ import { buildSheetLayers, lazyDrawListOfLayers, type Lang, type SheetDrawList, 
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { useSheetPartsAsync } from './sheetPartsWorker.ts';
-import { useVista3dAsync } from './vista3dWorker.ts';
+import { useVista3dAsync } from './vista3dCliente.ts';
 
 /**
  * Orquestra as camadas da prancha na tela: ajusta vistas fora do selo, dispara workers para plantas/cortes e vista 3D,
@@ -17,7 +17,7 @@ export function useSheetStageLayers(
   lang: Lang,
   ativo = true,
   versao = editor.store.version,
-): { sheetEfetiva: Sheet | null; layers: SheetLayers | null; list: SheetDrawList | null } {
+): { sheetEfetiva: Sheet | null; layers: SheetLayers | null; list: SheetDrawList | null; pending3dIds: ReadonlySet<string> } {
   const sheetEfetiva = useMemo(() => {
     if (!sheet) return null;
     const vps = viewportsForaDoSelo(p, sheet);
@@ -108,6 +108,15 @@ export function useSheetStageLayers(
     return () => cancelAnimationFrame(id);
   }, [ativo, sheetEfetiva, sheetWorkerAtivo, layers, liberarVistas, resolverVista3d, sectionTick, sheetPartsRev]);
 
+  const pending3dIds = useMemo(() => {
+    const out = new Set<string>();
+    if (!sheetEfetiva || !resolverVista3d) return out;
+    for (const v of sheetEfetiva.viewports) {
+      if (v.view.kind === '3d' && resolverVista3d(v) === null) out.add(v.id);
+    }
+    return out;
+  }, [sheetEfetiva, resolverVista3d]);
+
   const list = useMemo(() => (layers ? lazyDrawListOfLayers(layers) : null), [layers]);
-  return { sheetEfetiva, layers, list };
+  return { sheetEfetiva, layers, list, pending3dIds };
 }

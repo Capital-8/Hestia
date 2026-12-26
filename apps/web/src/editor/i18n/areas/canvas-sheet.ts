@@ -4,6 +4,7 @@ export const PT_CANVAS_SHEET = {
   // ---- palco da prancha ----------------------------------------------------------------------------------
   cvs_sheet_missing: 'Prancha inexistente.',
   cvs_empty: 'Folha vazia.',
+  cvs_preparing_3d: 'Preparando vista 3D…',
   cvs_empty_hint: 'Arraste uma vista do Navegador para cá · roda do mouse para zoom · Espaço + arrastar ou botão do meio para pan',
   cvs_add_view: 'Adicionar vista',
   cvs_refused: 'Operação recusada.',
@@ -191,6 +192,7 @@ export const PT_CANVAS_SHEET = {
 export const EN_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_sheet_missing: 'Sheet not found.',
   cvs_empty: 'Empty sheet.',
+  cvs_preparing_3d: 'Preparing 3D view…',
   cvs_empty_hint: 'Drag a view from the Browser here · mouse wheel to zoom · Space + drag or middle button to pan',
   cvs_add_view: 'Add View',
   cvs_refused: 'Operation refused.',
@@ -369,6 +371,7 @@ export const EN_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
 export const ES_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_sheet_missing: 'Plano inexistente.',
   cvs_empty: 'Plano vacío.',
+  cvs_preparing_3d: 'Preparando vista 3D…',
   cvs_empty_hint: 'Arrastre una vista desde el Navegador hasta aquí · rueda del ratón para zoom · Espacio + arrastrar o botón central para pan',
   cvs_add_view: 'Añadir vista',
   cvs_refused: 'Operación rechazada.',
@@ -547,6 +550,7 @@ export const ES_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
 export const DE_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_sheet_missing: 'Plan nicht vorhanden.',
   cvs_empty: 'Leerer Plan.',
+  cvs_preparing_3d: '3D-Ansicht wird vorbereitet…',
   cvs_empty_hint: 'Ziehen Sie eine Ansicht aus dem Browser hierher · Mausrad zum Zoomen · Leertaste + Ziehen oder mittlere Taste zum Verschieben',
   cvs_add_view: 'Ansicht hinzufügen',
   cvs_refused: 'Vorgang abgelehnt.',
@@ -725,6 +729,7 @@ export const DE_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
 export const FR_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_sheet_missing: 'Feuille inexistante.',
   cvs_empty: 'Feuille vide.',
+  cvs_preparing_3d: 'Préparation de la vue 3D…',
   cvs_empty_hint: 'Faites glisser une vue depuis le Navigateur ici · molette pour zoomer · Espace + glisser ou bouton central pour le panoramique',
   cvs_add_view: 'Ajouter une vue',
   cvs_refused: 'Opération refusée.',
@@ -903,6 +908,7 @@ export const FR_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
 export const IT_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_sheet_missing: 'Foglio inesistente.',
   cvs_empty: 'Foglio vuoto.',
+  cvs_preparing_3d: 'Preparazione vista 3D…',
   cvs_empty_hint: 'Trascina una vista dal Browser qui · rotella del mouse per lo zoom · Spazio + trascinare o pulsante centrale per la panoramica',
   cvs_add_view: 'Aggiungi vista',
   cvs_refused: 'Operazione rifiutata.',
@@ -1081,6 +1087,7 @@ export const IT_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
 export const PL_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_sheet_missing: 'Arkusz nie istnieje.',
   cvs_empty: 'Pusty arkusz.',
+  cvs_preparing_3d: 'Przygotowywanie widoku 3D…',
   cvs_empty_hint: 'Przeciągnij widok z Przeglądarki tutaj · kółko myszy do zoomu · Spacja + przeciąganie lub środkowy przycisk do przesuwania',
   cvs_add_view: 'Dodaj widok',
   cvs_refused: 'Operacja odrzucona.',

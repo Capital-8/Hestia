@@ -55,6 +55,17 @@ export {
   type StatsCenaVista3dWasm,
 } from './ponteVista3d.ts';
 export {
+  criarCenaPartesVista3dWasm,
+  definirParteVista3dWasm,
+  destruirCenaPartesVista3dWasm,
+  linhasOcultasPartesVista3dWasm,
+  removerParteVista3dWasm,
+  statsVista3dPartesWasm,
+  vista3dPartesWasmDisponivel,
+  type ExportsVista3dPartes,
+  type StatsVista3dPartesWasm,
+} from './ponteVista3dPartes.ts';
+export {
   carregarCorposCorteWasm,
   corposCorteWasmCarregado,
   cortarEProjetarCorposWasm,
