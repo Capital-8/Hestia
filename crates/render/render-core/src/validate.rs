@@ -9,9 +9,9 @@
 
 use crate::limits::Limits;
 use crate::params::{
-    ABSORPTION_DISTANCE_MAX_M, ANISOTROPY_ROTATION_DEG_MAX, ANISOTROPY_STRENGTH_MAX, EMISSIVE_INTENSITY_MAX, HEIGHT_SCALE_MAX_M, LIGHT_AREA_SIDE_MAX_M, LIGHT_CONE_MAX_DEG,
-    LIGHT_DIRECTION_UNIT_EPSILON, LIGHT_INTENSITY_MAX, LIGHT_RANGE_MAX_M, RIPPLE_AMPLITUDE_MAX_M, RIPPLE_WAVELENGTH_MAX_M, RIPPLE_WAVELENGTH_MIN_M,
-    SCENE_CONTRACT_MAJOR, TRANSFORM_DETERMINANT_EPSILON,
+    ABSORPTION_DISTANCE_MAX_M, ANISOTROPY_ROTATION_DEG_MAX, ANISOTROPY_STRENGTH_MAX, EMISSIVE_INTENSITY_MAX, HEIGHT_SCALE_MAX_M, LIGHT_AREA_SIDE_MAX_M,
+    LIGHT_CONE_MAX_DEG, LIGHT_DIRECTION_UNIT_EPSILON, LIGHT_INTENSITY_MAX, LIGHT_RANGE_MAX_M, RIPPLE_AMPLITUDE_MAX_M, RIPPLE_WAVELENGTH_MAX_M,
+    RIPPLE_WAVELENGTH_MIN_M, SCENE_CONTRACT_MAJOR, TRANSFORM_DETERMINANT_EPSILON,
 };
 use crate::scene::{
     DeltaOp, LightKind, NormalConvention, SceneDelta, SceneEntity, SceneLight, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, TextureSlot, Topology,
@@ -1003,11 +1003,31 @@ fn validate_material(report: &mut ValidationReport, material: &SceneMaterial, li
                     format!("color = {:?} não é #rrggbb", absorption.color),
                 ));
             }
-            check_positive(report, "materials.optics.absorption.distance", absorption.distance, ABSORPTION_DISTANCE_MAX_M, Some(id));
+            check_positive(
+                report,
+                "materials.optics.absorption.distance",
+                absorption.distance,
+                ABSORPTION_DISTANCE_MAX_M,
+                Some(id),
+            );
         }
         if let Some(ripple) = &optics.ripple {
-            check_range(report, "materials.optics.ripple.amplitude", ripple.amplitude, 0.0, RIPPLE_AMPLITUDE_MAX_M, Some(id));
-            check_range(report, "materials.optics.ripple.wavelength", ripple.wavelength, RIPPLE_WAVELENGTH_MIN_M, RIPPLE_WAVELENGTH_MAX_M, Some(id));
+            check_range(
+                report,
+                "materials.optics.ripple.amplitude",
+                ripple.amplitude,
+                0.0,
+                RIPPLE_AMPLITUDE_MAX_M,
+                Some(id),
+            );
+            check_range(
+                report,
+                "materials.optics.ripple.wavelength",
+                ripple.wavelength,
+                RIPPLE_WAVELENGTH_MIN_M,
+                RIPPLE_WAVELENGTH_MAX_M,
+                Some(id),
+            );
             finite_f32(report, "materials.optics.ripple.phase", ripple.phase, Some(id));
         }
     }

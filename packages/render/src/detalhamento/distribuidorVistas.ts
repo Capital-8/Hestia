@@ -131,7 +131,7 @@ export interface FolhaDistribuida {
   /** Numeração sequencial da folha (A-101, A-102, ...). */
   numero: string;
   vistas: VistaDistribuida[];
-  /** Soma das áreas das vistas (mm²). */
+  /** Soma das áreas das vistas (mm²). */ // units-ok: comentário do código, não é texto de interface
   areaVistasMm2: number;
   /** Ocupação da área útil livre (fora do selo e dos obstáculos): área das vistas / área livre. */
   ocupacao: number;

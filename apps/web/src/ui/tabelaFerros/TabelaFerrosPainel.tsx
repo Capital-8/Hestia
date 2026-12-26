@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
-import { csvTabelaFerros, elementosEstruturaisComArmadura, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, type Id } from '@hestia/model';
+import { csvTabelaFerros, elementosEstruturaisComArmadura, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, type Id, formatQuantity, unitsOf } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { entregarArquivo } from '../../editor/entregarArquivo.ts';
 import { useT } from '../../editor/i18n.ts';
@@ -302,8 +302,8 @@ function TabelaFerrosAberta(): ReactElement {
             </tbody>
           </table>
           <div className="tf-rodape-info">
-            <span>{t('tf_volume')}: {numero(tabela.volumeConcretoM3, 3, lang)} m³</span>
-            <span>{t('tf_forma')}: {numero(tabela.areaFormaM2, 2, lang)} m²</span>
+            <span>{t('tf_volume')}: {formatQuantity(unitsOf(project, lang), 'volume', tabela.volumeConcretoM3, { decimals: 3 })}</span>
+            <span>{t('tf_forma')}: {formatQuantity(unitsOf(project, lang), 'area', tabela.areaFormaM2, { decimals: 2 })}</span>
           </div>
         </div>
       )}

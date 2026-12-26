@@ -91,13 +91,26 @@ const dentroDaCaixa = (d: DesenhoDetalhe): string[] => {
 };
 
 describe('folhas estruturais 031: item 1 (texto dentro da caixa do desenho) e itens 7/8/9/10/11', () => {
-  it('nenhum texto de nenhum tipo de peça passa da caixa do próprio desenho', () => {
-    for (const e of Object.values(vitrine.elements)) {
-      if (!e || !(isColumn(e) || isBeam(e) || isFooting(e) || isPile(e) || isSlab(e) || isStair(e))) continue;
-      const d = detalharElemento(vitrine, e.id, PT);
-      if (!d) continue;
-      for (const des of d.desenhos) expect(dentroDaCaixa(des), `${e.id} ${des.id}`).toEqual([]);
-    }
+  // Uma parte por tipo de peça, para cada uma caber folgada no limite de tempo; juntas são as 132 peças detalháveis.
+  const TIPOS_DE_PECA = [
+    ['pilar', isColumn], ['viga', isBeam], ['sapata e bloco', isFooting], ['estaca', isPile], ['laje', isSlab], ['escada', isStair],
+  ] as const;
+  const doTipo = (e: unknown): boolean => TIPOS_DE_PECA.some(([, eh]) => eh(e as never));
+  const conferidas = new Set<string>();
+  for (const [nome, eh] of TIPOS_DE_PECA) {
+    it(`nenhum texto passa da caixa do próprio desenho: ${nome}`, () => {
+      for (const e of Object.values(vitrine.elements)) {
+        if (!e || !eh(e as never)) continue;
+        const d = detalharElemento(vitrine, e.id, PT);
+        if (!d) continue;
+        conferidas.add(e.id);
+        for (const des of d.desenhos) expect(dentroDaCaixa(des), `${e.id} ${des.id}`).toEqual([]);
+      }
+    });
+  }
+  it('as partes por tipo conferiram as 132 peças detalháveis, sem faltar nenhuma', () => {
+    expect(conferidas.size).toBe(132);
+    for (const id of conferidas) expect(doTipo(vitrine.elements[id]), id).toBe(true);
   });
 
   it('B1 corte B, B4 corte A e B5 corte B mantêm as chamadas completas e as cotas de nível com sinal', () => {

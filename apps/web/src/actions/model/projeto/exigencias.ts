@@ -12,7 +12,7 @@ import { dianteDaPeca } from './mobilia/molhados.ts';
 import { areaComodo, type Comodo, type Planta, type Ret } from './tipos.ts';
 import type { Defeito, PlantaMedivel } from './medidas.ts';
 
-/** Teto de um hall ou corredor e da soma deles num pavimento (m²), fora a caixa da escada. */
+/** Teto de um hall ou corredor e da soma deles num pavimento (m²), fora a caixa da escada. */ // units-ok: comentário do código, não é texto de interface
 export const TETO_DO_HALL = 8;
 export const TETO_DA_CIRCULACAO = 11;
 /** Corredor comprido a partir do qual falta luz própria (m). */
@@ -109,12 +109,12 @@ export function exigencias(s: PlantaMedivel, pedido: { semServico?: boolean } = 
     for (const m of moveisNaPorta(g, moveis)) por('movel.na_porta', 2, `${nome.get(m.ambiente)}: ${m.familia}`);
 
     const circ = circulacaoDe(s.planta, i);
-    if (circ.alem > 0.3) por('circulacao.teto', pesoDaCirculacao(circ.alem), `${circ.soma.toFixed(1)} m² de circulação (maior ${circ.maior.toFixed(1)})`);
+    if (circ.alem > 0.3) por('circulacao.teto', pesoDaCirculacao(circ.alem), `${circ.soma.toFixed(1)} m² de circulação (maior ${circ.maior.toFixed(1)})`); // units-ok: detalhe de diagnóstico lido só pelos testes das casas geradas; não vai para o resultado da ação
 
     const frente = frenteDeRua(s.planta, g, i);
     for (const c of pav.comodos) if (c.uso === 'quarto' && frente.comodos.has(c.chave)) por('quarto.na_frente', 0.2, c.nome);
     if (i === 0 && s.moveis && frente.parede > 2 && frente.vaos / frente.parede < ABERTURA_NA_FRENTE) {
-      por('fachada.vazia', 0.8, `${frente.vaos.toFixed(1)} m de vãos em ${frente.parede.toFixed(1)} m de frente`);
+      por('fachada.vazia', 0.8, `${frente.vaos.toFixed(1)} m de vãos em ${frente.parede.toFixed(1)} m de frente`); // units-ok: detalhe de diagnóstico lido só pelos testes das casas geradas; não vai para o resultado da ação
     }
   });
   for (const d of banhoDaSuiteMenor(s.planta)) por('suite.banho_menor', PESO_DO_BANHO_MENOR, d);
@@ -125,7 +125,7 @@ export function exigencias(s: PlantaMedivel, pedido: { semServico?: boolean } = 
 export function banhoDaSuiteMenor(planta: Planta): string[] {
   const banhos = planta.pavimentos.flatMap((pav) => pav.comodos.filter((c) => c.uso === 'banho'));
   const social = Math.max(0, ...banhos.filter((c) => !c.suite).map(areaComodo));
-  return banhos.filter((c) => c.suite && areaComodo(c) < social - 0.15).map((c) => `${c.nome} ${areaComodo(c).toFixed(1)} m² < social ${social.toFixed(1)} m²`);
+  return banhos.filter((c) => c.suite && areaComodo(c) < social - 0.15).map((c) => `${c.nome} ${areaComodo(c).toFixed(1)} m² < social ${social.toFixed(1)} m²`); // units-ok: detalhe de diagnóstico lido só pelos testes das casas geradas; não vai para o resultado da ação
 }
 
 const PESO_DO_BANHO_MENOR = 1.2;
@@ -140,6 +140,9 @@ export function circulacaoDe(planta: Planta, i: number): { soma: number; maior: 
   const escada = vao && circ.some((c) => c.rets.some((r) => cruza(r, vao, 0.05))) ? (vao.x1 - vao.x0) * (vao.y1 - vao.y0) : 0;
   return { soma, maior, alem: Math.max(maior - TETO_DO_HALL, soma - TETO_DA_CIRCULACAO, 0) - escada };
 }
+
+/** Peso das exigências não atendidas na planta pronta (quarto na frente é só preferência). */
+export const pesoDasExigencias = (ds: readonly Defeito[]): number => ds.reduce((t, d) => (d.regra === 'quarto.na_frente' ? t : t + d.peso), 0);
 
 /** As exigências que já se medem só pelas paredes: pesam antes de mobiliar, para as finalistas não as quebrarem. */
 export function pesoDasExigenciasDeParede(planta: Planta): number {

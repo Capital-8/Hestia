@@ -75,6 +75,7 @@ export const PT_VEG030 = {
   veg_host_vaso: 'Vaso',
   veg_prop_vaso_altura: 'Altura do vaso',
   veg_prop_cota: 'Deslocamento vertical',
+  veg_prop_ocultar_atras: 'Ocultar o que está atrás',
   veg_prop_qtd: 'Plantas geradas',
   veg_prop_borrachas: 'Borrachas (exceções)',
   veg_prop_limpar_borrachas: 'Desfazer as borrachas',

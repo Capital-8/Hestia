@@ -2,7 +2,7 @@ import type { IfcProperty } from '@hestia/model';
 import type { Body } from './geometry.ts';
 import type { IfcFile } from './ifc.ts';
 import { withoutHestiaProperties } from './hestia.ts';
-import { propertiesOf } from './psets.ts';
+import { storedPropertiesOf } from './psets.ts';
 import type { Ctx } from './mapping.ts';
 import type { StepEntity } from './step.ts';
 
@@ -10,7 +10,7 @@ export const guid = (f: IfcFile, e: StepEntity | undefined): string => f.text(e,
 
 /** Campo opcional `ifcProperties`: só entra no elemento quando há propriedade lida (instância + tipo). */
 export function psetOf(ctx: Ctx, e: StepEntity): { ifcProperties?: IfcProperty[] } {
-  const props = withoutHestiaProperties(propertiesOf(ctx.f, e, ctx.typeOf.get(e.id)));
+  const props = withoutHestiaProperties(storedPropertiesOf(ctx.f, e, ctx.typeOf.get(e.id)));
   return props.length ? { ifcProperties: props } : {};
 }
 

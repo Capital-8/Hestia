@@ -365,7 +365,10 @@ impl VolumetricPass {
         downscale: u32,
         frame: VolumetricUniform,
     ) -> bool {
-        if self.record_layer(device, queue, encoder, depth_view, shadow_bind, width, height, downscale, frame).is_none() {
+        if self
+            .record_layer(device, queue, encoder, depth_view, shadow_bind, width, height, downscale, frame)
+            .is_none()
+        {
             return false;
         }
         let Some(targets) = self.targets.as_ref() else {

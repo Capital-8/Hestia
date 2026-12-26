@@ -36,7 +36,11 @@ fn plano(id: &str, material: &str, x0: f32) -> SceneEntity {
     e.mesh = Some(SceneMesh {
         positions: vec![x0, 0.0, 0.0, x0 + 1.0, 0.0, 0.0, x0 + 1.0, 1.0, 0.0],
         indices: vec![0, 1, 2],
-        groups: vec![MeshGroup { start: 0, count: 3, material_id: Some(material.into()) }],
+        groups: vec![MeshGroup {
+            start: 0,
+            count: 3,
+            material_id: Some(material.into()),
+        }],
         ..SceneMesh::default()
     });
     e
@@ -56,7 +60,11 @@ fn voil_com_transmissao_difusa_vira_classe_de_tecido_com_albedo_proprio() {
     let mut scene = cena();
     let mut voil = material("voil", "#f0ece4", 0.35);
     voil.double_sided = true;
-    voil.optics = Some(SceneOptics { diffuse_transmission: 0.6, absorption: None, ripple: None });
+    voil.optics = Some(SceneOptics {
+        diffuse_transmission: 0.6,
+        absorption: None,
+        ripple: None,
+    });
     scene.materials.push(voil);
     let mut vidro = material("vidro", "#a9d6e5", 0.35);
     vidro.double_sided = true;
@@ -80,7 +88,11 @@ fn voil_opaco_ou_sem_optics_nao_vira_tecido_translucido() {
     let mut scene = cena();
     let mut linho = material("linho", "#bfb7ab", 1.0);
     linho.alpha_mode = AlphaMode::Opaque;
-    linho.optics = Some(SceneOptics { diffuse_transmission: 0.5, absorption: None, ripple: None });
+    linho.optics = Some(SceneOptics {
+        diffuse_transmission: 0.5,
+        absorption: None,
+        ripple: None,
+    });
     scene.materials.push(linho);
     scene.entities = vec![plano("l", "linho", 0.0)];
     let (_, surfs, has_glass) = scene_pathtrace_triangles_and_surfaces(&scene);
@@ -95,8 +107,15 @@ fn agua_leva_sigma_ior_e_ondulacao_nos_quarenta_e_oito_bytes() {
     agua.ior = Some(1.33);
     agua.optics = Some(SceneOptics {
         diffuse_transmission: 0.0,
-        absorption: Some(SceneAbsorption { color: "#2a7f8f".into(), distance: 2.0 }),
-        ripple: Some(SceneRipple { amplitude: 0.004, wavelength: 0.35, phase: 0.5 }),
+        absorption: Some(SceneAbsorption {
+            color: "#2a7f8f".into(),
+            distance: 2.0,
+        }),
+        ripple: Some(SceneRipple {
+            amplitude: 0.004,
+            wavelength: 0.35,
+            phase: 0.5,
+        }),
     });
     scene.materials.push(agua);
     scene.entities = vec![plano("a", "agua", 0.0)];
@@ -133,7 +152,11 @@ fn mudar_a_optics_muda_a_chave_das_superficies_e_sem_ela_nada_muda() {
     scene.materials.push(voil);
     scene.entities = vec![plano("c", "voil", 0.0)];
     let (_, antes, _) = scene_pathtrace_triangles_and_surfaces(&scene);
-    scene.materials[0].optics = Some(SceneOptics { diffuse_transmission: 0.6, absorption: None, ripple: None });
+    scene.materials[0].optics = Some(SceneOptics {
+        diffuse_transmission: 0.6,
+        absorption: None,
+        ripple: None,
+    });
     let (_, depois, _) = scene_pathtrace_triangles_and_surfaces(&scene);
     assert_ne!(antes.key, depois.key);
     // A cena sem `optics` repete a chave de sempre.
@@ -147,7 +170,11 @@ fn codigo_de_sheen_vem_do_contrato_com_cor_e_rugosidade_do_catalogo() {
     let mut m = SceneMaterial::renderer_default();
     assert_eq!(mo::sheen_code_of_material(&m), 0);
     m.color = "#3f2a4a".into();
-    m.sheen = Some(SceneSheen { color: "#6a4a7a".into(), roughness: 0.35, intensity: 0.95 });
+    m.sheen = Some(SceneSheen {
+        color: "#6a4a7a".into(),
+        roughness: 0.35,
+        intensity: 0.95,
+    });
     let c = mo::sheen_code_of_material(&m);
     let p = mo::decode_sheen_code(c).expect("veludo");
     // Peso 0,95 → nível 5 (1,0); rugosidade 0,35 → 0,30; a cor do sheen é ~2,9× o albedo → ganho alto.

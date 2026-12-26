@@ -111,7 +111,7 @@ export function bordasDaLaje(project: Project, slab: Slab): BordaConcreto[] {
 /** Assinatura das bordas da laje: entra nas dependências do cache de armadura dela. */
 export function assinaturaDasBordas(project: Project, slab: Slab): string {
   return bordasDaLaje(project, slab)
-    .map(({ a, b }) => `${a.x.toFixed(3)},${a.y.toFixed(3)},${b.x.toFixed(3)},${b.y.toFixed(3)}`)
+    .map(({ a, b }) => `${a.x.toFixed(3)},${a.y.toFixed(3)},${b.x.toFixed(3)},${b.y.toFixed(3)}`) // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
     .sort()
     .join(';');
 }

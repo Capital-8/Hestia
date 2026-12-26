@@ -15,9 +15,7 @@ use crate::gbuffer::FrameTargets;
 use crate::gpu::GpuContext;
 use crate::light_tree::GPU_LIGHT_TREE_NODE_BYTES;
 use crate::lights::{LightsCount, GPU_LIGHT_BYTES};
-use crate::pathtrace_cpu::{
-    PtPortal, PtPortalsUniform, PATHTRACE_FLAG_HAS_SKY_OCT, PATHTRACE_MAX_PORTALS, PATHTRACE_WORKGROUP_SIZE,
-};
+use crate::pathtrace_cpu::{PtPortal, PtPortalsUniform, PATHTRACE_FLAG_HAS_SKY_OCT, PATHTRACE_MAX_PORTALS, PATHTRACE_WORKGROUP_SIZE};
 use crate::rt::tlas::{TlasGpu, TlasParamsGpu};
 use crate::rt::GpuBvh;
 
@@ -421,29 +419,19 @@ impl PathTraceBindings {
                 },
                 wgpu::BindGroupEntry {
                     binding: 11,
-                    resource: inputs
-                        .ddgi_cache
-                        .map_or(&self.ddgi_dummy_uniform, |c| c.uniform)
-                        .as_entire_binding(),
+                    resource: inputs.ddgi_cache.map_or(&self.ddgi_dummy_uniform, |c| c.uniform).as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 12,
-                    resource: inputs
-                        .ddgi_cache
-                        .map_or(&self.ddgi_dummy_offsets, |c| c.probe_offsets)
-                        .as_entire_binding(),
+                    resource: inputs.ddgi_cache.map_or(&self.ddgi_dummy_offsets, |c| c.probe_offsets).as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 13,
-                    resource: wgpu::BindingResource::TextureView(
-                        inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.irradiance_view),
-                    ),
+                    resource: wgpu::BindingResource::TextureView(inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.irradiance_view)),
                 },
                 wgpu::BindGroupEntry {
                     binding: 14,
-                    resource: wgpu::BindingResource::TextureView(
-                        inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.depth_view),
-                    ),
+                    resource: wgpu::BindingResource::TextureView(inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.depth_view)),
                 },
                 wgpu::BindGroupEntry {
                     binding: 15,

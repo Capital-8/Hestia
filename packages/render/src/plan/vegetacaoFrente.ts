@@ -1,5 +1,5 @@
 import { resolveRooms } from '@hestia/engine';
-import { isWall, type Id, type Project } from '@hestia/model';
+import { isWall, wallThicknessOf, type Id, type Project } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { cobre, oclusor, type Oclusor } from '../vegetacao/desenho2d/recorte.ts';
 
@@ -20,7 +20,8 @@ export function frenteDaVegetacao(p: Project, levelId: Id, hidden?: ReadonlySet<
         const dy = w.b.y - w.a.y;
         const l = Math.hypot(dx, dy);
         if (l < 1e-9) continue;
-        const meia = (p.wallTypes[w.typeId]?.layers.reduce((s, c) => s + c.thickness, 0) ?? 0.15) / 2;
+        const tipo = p.wallTypes[w.typeId];
+        const meia = (tipo ? wallThicknessOf(tipo) : 0.15) / 2;
         const u = { x: (dx / l) * meia, y: (dy / l) * meia };
         paredes.push(oclusor([[
           { x: w.a.x - u.x + u.y, y: w.a.y - u.y - u.x },

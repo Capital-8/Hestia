@@ -94,7 +94,11 @@ pub fn wind_params_from_scene(scene: &SceneSnapshot) -> WindParams {
         let dx = param_f32(params, "windDirX").unwrap_or(0.94);
         let dy = param_f32(params, "windDirY").unwrap_or(0.34);
         let len = (dx * dx + dy * dy).sqrt();
-        if len > 1e-4 { [dx / len, dy / len] } else { [0.94, 0.34] }
+        if len > 1e-4 {
+            [dx / len, dy / len]
+        } else {
+            [0.94, 0.34]
+        }
     };
     let time_sec = param_f32(params, "windTimeSec").map(|t| t.max(0.0));
     let gust = param_f32(params, "windGust").unwrap_or(crate::wind::WIND_GUST_DEFAULT).clamp(0.0, 1.0);
@@ -220,18 +224,12 @@ pub fn grass_params_from_override(over: Option<&MaterialOverride>) -> Option<Gra
         height_m: param_f32(params, "grassHeightM")
             .unwrap_or(GRASS_HEIGHT_DEFAULT_M)
             .clamp(GRASS_HEIGHT_MIN_M, GRASS_HEIGHT_MAX_M),
-        height_variation: param_f32(params, "grassHeightVariation")
-            .unwrap_or(GRASS_VARIATION_DEFAULT)
-            .clamp(0.0, 1.0),
+        height_variation: param_f32(params, "grassHeightVariation").unwrap_or(GRASS_VARIATION_DEFAULT).clamp(0.0, 1.0),
         density: param_f32(params, "grassDensity")
             .unwrap_or(GRASS_DENSITY_DEFAULT)
             .clamp(0.05, GRASS_DENSITY_MAX),
-        curvature: param_f32(params, "grassCurvature")
-            .unwrap_or(GRASS_CURVATURE_DEFAULT)
-            .clamp(0.0, 1.0),
-        dry_ratio: param_f32(params, "grassDryRatio")
-            .unwrap_or(GRASS_DRY_RATIO_DEFAULT)
-            .clamp(0.0, 1.0),
+        curvature: param_f32(params, "grassCurvature").unwrap_or(GRASS_CURVATURE_DEFAULT).clamp(0.0, 1.0),
+        dry_ratio: param_f32(params, "grassDryRatio").unwrap_or(GRASS_DRY_RATIO_DEFAULT).clamp(0.0, 1.0),
     })
 }
 
@@ -408,7 +406,14 @@ mod tests {
         assert_eq!(w.time_sec, Some(4.25));
 
         // Vento desligado zera intensidade efetiva
-        scene.overrides.get_mut("__hestia_wind").unwrap().params.as_mut().unwrap().insert("windEnabled".to_owned(), Value::Bool(false));
+        scene
+            .overrides
+            .get_mut("__hestia_wind")
+            .unwrap()
+            .params
+            .as_mut()
+            .unwrap()
+            .insert("windEnabled".to_owned(), Value::Bool(false));
         let w_off = wind_params_from_scene(&scene);
         assert!(!w_off.enabled);
         assert_eq!(w_off.intensity, 0.0);

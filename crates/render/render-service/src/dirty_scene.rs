@@ -112,10 +112,7 @@ pub fn geometry_signature(scene: &SceneSnapshot, extra_entities: &[SceneEntity])
     fnv_u64(&mut h, scene.entities.len() as u64);
     fnv_u64(&mut h, extra_entities.len() as u64);
     for e in scene.entities.iter().chain(extra_entities) {
-        if !e.visible
-            || render_core::is_vegetation_entity_kind(&e.kind)
-            || render_core::is_vegetation_asset_kind(&e.kind)
-        {
+        if !e.visible || render_core::is_vegetation_entity_kind(&e.kind) || render_core::is_vegetation_asset_kind(&e.kind) {
             continue;
         }
         hash_entity(&mut h, e);
@@ -465,8 +462,7 @@ mod tests {
 
     #[test]
     fn mudar_so_a_convencao_do_mapa_normal_muda_a_assinatura_das_texturas() {
-        let mut t: SceneTexture =
-            serde_json::from_str(r#"{ "id": "n", "mime": "image/png", "hash": "h", "uri": "n.png" }"#).unwrap();
+        let mut t: SceneTexture = serde_json::from_str(r#"{ "id": "n", "mime": "image/png", "hash": "h", "uri": "n.png" }"#).unwrap();
         let gl = textures_signature(std::slice::from_ref(&t));
         assert_eq!(gl, textures_signature(std::slice::from_ref(&t)));
         t.normal_convention = render_core::scene::NormalConvention::Dx;

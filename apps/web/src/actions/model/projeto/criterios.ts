@@ -13,7 +13,7 @@ export interface Violacao {
 }
 
 /**
- * Pisos de área de eixo a eixo (m²). A principal pede cama de casal com armário e circulação folgada; as demais
+ * Pisos de área de eixo a eixo (m²). A principal pede cama de casal com armário e circulação folgada; as demais // units-ok: comentário do código, não é texto de interface
  * suítes servem de quarto de filho ou hóspede, com cama, armário e passagem.
  */
 export const PISO_DA_SUITE_PRINCIPAL = 12.8;
@@ -21,7 +21,7 @@ export const PISO_DAS_SUITES = 10.5;
 const CLOSET_MINIMO = 2.3;
 const CLOSET_MAXIMO = 6;
 
-const m2 = (v: number): string => `${v.toFixed(1)} m²`;
+const m2 = (v: number): string => `${v.toFixed(1)} m²`; // units-ok: detalhe de diagnóstico lido só pelos testes das casas geradas; não vai para o resultado da ação
 
 /** Sobrado: quem vem da rua chega num hall, nunca direto na sala. */
 function entrada(pav: PavimentoPlano): Violacao[] {
@@ -114,3 +114,7 @@ export function violacoes(planta: Planta, geometrias: readonly GeometriaPaviment
 }
 
 export const pesoDasViolacoes = (v: readonly Violacao[]): number => v.reduce((s, x) => s + x.peso, 0);
+
+/** A partir deste peso a violação é grave (entrada, escada, suíte); abaixo, é leve (lavabo, closet, varanda). */
+export const PESO_GRAVE = 3;
+export const pesoGrave = (v: readonly Violacao[]): number => pesoDasViolacoes(v.filter((x) => x.peso >= PESO_GRAVE));

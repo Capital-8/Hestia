@@ -28,7 +28,10 @@ fn cena_com_uvs(uvs: Vec<f32>) -> SceneSnapshot {
     let mut material = SceneMaterial::renderer_default();
     material.id = "m_face".to_owned();
     material.uv_source = UvSource::Mesh;
-    material.textures = vec![MaterialTexture { slot: TextureSlot::Color, texture_id: "t_face".to_owned() }];
+    material.textures = vec![MaterialTexture {
+        slot: TextureSlot::Color,
+        texture_id: "t_face".to_owned(),
+    }];
     snapshot.materials = vec![material];
     let mesh = SceneMesh {
         hash: format!("blake3:{}", "cd".repeat(32)),
@@ -37,7 +40,11 @@ fn cena_com_uvs(uvs: Vec<f32>) -> SceneSnapshot {
         positions: vec![0.0, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.4, 0.0],
         indices: vec![0, 1, 2],
         uvs,
-        groups: vec![MeshGroup { start: 0, count: 3, material_id: Some("m_face".to_owned()) }],
+        groups: vec![MeshGroup {
+            start: 0,
+            count: 3,
+            material_id: Some("m_face".to_owned()),
+        }],
         ..SceneMesh::default()
     };
     let mut entity = SceneEntity::new("corpo", "furniture");
@@ -52,7 +59,11 @@ fn uvs_de_caixa_em_metros_validam_sem_aviso_de_fallback() {
     let snapshot = cena_com_uvs(vec![0.0, 0.0, 2.4, 0.0, 0.0, 3.6]);
     let relatorio = validate_snapshot(&snapshot, &Limits::desktop(), TexturePolicy::RejectTooLarge);
     assert!(relatorio.is_valid(), "{:?}", relatorio.issues);
-    assert!(!relatorio.warnings.iter().any(|w| w.code == WarningCode::TextureFallback), "{:?}", relatorio.warnings);
+    assert!(
+        !relatorio.warnings.iter().any(|w| w.code == WarningCode::TextureFallback),
+        "{:?}",
+        relatorio.warnings
+    );
 }
 
 #[test]
@@ -60,5 +71,9 @@ fn uvs_com_tamanho_errado_sao_recusados() {
     let snapshot = cena_com_uvs(vec![0.0, 0.0, 1.0]);
     let relatorio = validate_snapshot(&snapshot, &Limits::desktop(), TexturePolicy::RejectTooLarge);
     assert!(!relatorio.is_valid());
-    assert!(relatorio.issues.iter().any(|i| i.field.starts_with("entities.mesh.uvs")), "{:?}", relatorio.issues);
+    assert!(
+        relatorio.issues.iter().any(|i| i.field.starts_with("entities.mesh.uvs")),
+        "{:?}",
+        relatorio.issues
+    );
 }

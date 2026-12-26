@@ -11,6 +11,18 @@ import './vegetacao.css';
 
 type Chave = 'updatePlanta' | 'updateEspalhamento' | 'updateTrepadeira';
 
+/** Marcada quando todas escondem; mista quando a seleção diverge (ausente conta como marcada). */
+export function estadoDaCaixaOcultar(itens: ReadonlyArray<{ ocultaAtras?: boolean }>): { checked: boolean; mixed: boolean } {
+  const valores = new Set(itens.map((x) => x.ocultaAtras !== false));
+  return { checked: valores.size === 1 && valores.has(true), mixed: valores.size > 1 };
+}
+
+/** Caixa "ocultar o que está atrás" (planta, corte e elevação); a seleção mista marca todas. Um passo de desfazer. */
+function OcultaAtras({ itens, onChange }: { itens: ReadonlyArray<{ ocultaAtras?: boolean }>; onChange: (v: boolean) => void }): ReactElement {
+  const { t } = useT();
+  return <Alternar {...estadoDaCaixaOcultar(itens)} onChange={onChange}>{t('veg_prop_ocultar_atras')}</Alternar>;
+}
+
 function patchar(store: ProjectStore, tipo: Chave, ids: Id[], patch: object, rotulo: string): void {
   if (ids.length === 0) return;
   store.transaction(rotulo, () => {
@@ -50,6 +62,7 @@ export function PlantaProperties({ plantas }: { plantas: Planta[] }): ReactEleme
         <LinhaCampo rotulo={t('veg_height')}><CampoNumero value={first.altura} mixed={misto((x) => x.altura)} onCommit={(v) => patch({ altura: v })} quantity="length" /></LinhaCampo>
         <LinhaCampo rotulo={t('veg_crown')}><CampoNumero value={first.copa} mixed={misto((x) => x.copa)} onCommit={(v) => patch({ copa: v })} quantity="length" /></LinhaCampo>
         <LinhaCampo rotulo={t('veg_prop_giro')}><CampoNumero value={(first.giro * 180) / Math.PI} mixed={misto((x) => x.giro)} onCommit={(v) => patch({ giro: (v * Math.PI) / 180 })} decimals={0} /></LinhaCampo>
+        <OcultaAtras itens={plantas} onChange={(v) => patch({ ocultaAtras: v })} />
         <LinhaCampo rotulo={t('veg_prop_semente')}>
           <Botao onClick={() => editor.store.transaction(t('veg_undo_edit'), () => ids.forEach((id) => editor.store.exec({ type: 'updatePlanta', id, patch: { semente: sementeNova() } }, t('veg_undo_edit'))))}>{t('veg_prop_nova_semente')}</Botao>
         </LinhaCampo>
@@ -91,9 +104,11 @@ export function EspalhamentoProperties({ itens }: { itens: Espalhamento[] }): Re
       <Secao titulo={t('veg_prop_regra')}>
         <LinhaCampo rotulo={first.forma === 'cerca' ? t('veg_density_hedge') : t('veg_density')}><CampoNumero value={first.densidade} onCommit={(v) => patch({ densidade: Math.max(0.01, v) })} decimals={2} /></LinhaCampo>
         <LinhaCampo rotulo={t('veg_min_dist')}><CampoNumero value={first.distanciaMinima} onCommit={(v) => patch({ distanciaMinima: Math.max(0.02, v) })} quantity="length" /></LinhaCampo>
+        {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
         <LinhaCampo rotulo={t('veg_scale_var')}><CampoNumero value={first.variacaoEscala} onCommit={(v) => patch({ variacaoEscala: Math.min(0.6, Math.max(0, v)) })} unit="%" scale={100} decimals={0} /></LinhaCampo>
         <Alternar checked={first.variacaoGiro > 0} onChange={(v) => patch({ variacaoGiro: v ? 1 : 0 })}>{t('veg_rot_var')}</Alternar>
         <Alternar checked={first.permitirSobreConstrucao} onChange={(v) => patch({ permitirSobreConstrucao: v })}>{t('veg_allow_build')}</Alternar>
+        <OcultaAtras itens={itens} onChange={(v) => patch({ ocultaAtras: v })} />
         <LinhaCampo rotulo={t('veg_prop_semente')}>
           <Botao onClick={() => patch({ semente: sementeNova() })}>{t('veg_prop_nova_semente')}</Botao>
         </LinhaCampo>
@@ -128,10 +143,13 @@ export function TrepadeiraProperties({ itens }: { itens: Trepadeira[] }): ReactE
         <LinhaCampo rotulo={t('veg_face')}>
           <Lista value={first.face} opcoes={[{ valor: 'a', rotulo: t('veg_face_a') }, { valor: 'b', rotulo: t('veg_face_b') }]} onChange={(v) => patch({ face: v as 'a' | 'b' })} ajustar />
         </LinhaCampo>
+        {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
         <LinhaCampo rotulo={t('veg_coverage')}><CampoNumero value={first.cobertura} onCommit={(v) => patch({ cobertura: Math.min(1, Math.max(0.05, v)) })} unit="%" scale={100} decimals={0} /></LinhaCampo>
         <LinhaCampo rotulo={t('veg_thickness')}><CampoNumero value={first.espessura} onCommit={(v) => patch({ espessura: v })} quantity="length" /></LinhaCampo>
         <LinhaCampo rotulo={t('veg_climb')}><CampoNumero value={first.altura} onCommit={(v) => patch({ altura: v })} quantity="length" /></LinhaCampo>
+        {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
         <LinhaCampo rotulo={t('veg_range_from')}><CampoNumero value={first.de} onCommit={(v) => patch({ de: Math.min(first.ate - 0.01, Math.max(0, v)) })} unit="%" scale={100} decimals={0} /></LinhaCampo>
+        {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
         <LinhaCampo rotulo={t('veg_range_to')}><CampoNumero value={first.ate} onCommit={(v) => patch({ ate: Math.max(first.de + 0.01, Math.min(1, v)) })} unit="%" scale={100} decimals={0} /></LinhaCampo>
         <LinhaCampo rotulo={t('veg_opening_gap')}><CampoNumero value={first.folgaAberturas} onCommit={(v) => patch({ folgaAberturas: Math.max(0, v) })} quantity="length" /></LinhaCampo>
         <LinhaCampo rotulo={t('veg_prop_semente')}><Botao onClick={() => patch({ semente: sementeNova() })}>{t('veg_prop_nova_semente')}</Botao></LinhaCampo>

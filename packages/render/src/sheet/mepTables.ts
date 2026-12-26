@@ -36,6 +36,7 @@ import {
   type Project,
   type SheetViewport,
   type SheetViewSource,
+  formatQuantity,
 } from '@hestia/model';
 import { simboloAtivoParaLegenda } from '@hestia/engine';
 import { desenharSimboloNaCaixa } from './simboloNaLegenda.ts';
@@ -315,9 +316,9 @@ function conteudoMepTable(p: Project, view: Extract<SheetViewSource, { kind: 'me
           { texto: l.unidade === 'm' || l.tipoId === 'combinacao' || /^dn\d+$/i.test(l.tipoId) ? '' : nomeDoTipoPreventivo(p, l.familiaId, l.tipoId, lang) },
           {
             texto: l.unidade === 'm'
-              ? `${numero(p, l.quantidade, 1)} m`
+              ? formatQuantity(unitsOf(p, lang), 'length', l.quantidade, { decimals: 1 })
               : l.unidade === 'm2'
-                ? `${numero(p, l.quantidade, 2)} m² · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}`
+                ? `${formatQuantity(unitsOf(p, lang), 'area', l.quantidade, { decimals: 2 })} · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}`
                 : String(l.quantidade),
             direita: true,
           },

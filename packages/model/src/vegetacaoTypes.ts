@@ -30,6 +30,8 @@ export interface Planta {
   cotaBase: number;
   /** Altura do vaso (m), quando `hospedeiro === 'vaso'`. */
   vasoAltura?: number;
+  /** A copa esconde o que está atrás dela (planta, corte e elevação). Ausente = sim; só `false` é gravado. */
+  ocultaAtras?: boolean;
   mark: string;
   comments: string;
   order: number;
@@ -67,7 +69,7 @@ export interface Espalhamento {
   tracado: Vec2[];
   /** Raio do pincel (m) na pincelada; metade da largura da cerca. Sem efeito na região. */
   raio: number;
-  /** Plantas por m² (pincelada e região) ou plantas por metro de cerca. */
+  /** Plantas por m² (pincelada e região) ou plantas por metro de cerca. */ // units-ok: comentário do código, não é texto de interface
   densidade: number;
   mistura: ItemMisturaVegetacao[];
   /** Variação de escala sorteada em ±fração (0 a 0,6). */
@@ -80,6 +82,8 @@ export interface Espalhamento {
   /** Permite plantar sobre construção, piscina e piso. Padrão: não. */
   permitirSobreConstrucao: boolean;
   borrachas: BorrachaEspalhamento[];
+  /** As plantas do espalhamento escondem o que está atrás delas. Ausente = sim; só `false` é gravado. */
+  ocultaAtras?: boolean;
   /** Id de uma laje/piso, quando o espalhamento é sobre laje (jardim em cobertura). Ausente = terreno. */
   hospedeiroId?: Id;
   mark: string;

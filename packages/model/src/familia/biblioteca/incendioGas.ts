@@ -100,7 +100,7 @@ export const FAMILIA_INC_VENTILACAO_PERMANENTE: Familia = comMep(
     categoria: 'equipamento',
     disciplina: 'hidrossanitario',
     descricao:
-      'Abertura de ventilação permanente em parede, em par (inferior e superior) ou única, com largura, altura e profundidade editáveis e área livre calculada em cm² a partir das aberturas. Símbolo de planta: retângulo com VP. Valores típicos de mercado (conferir).',
+      'Abertura de ventilação permanente em parede, em par (inferior e superior) ou única, com largura, altura e profundidade editáveis e área livre calculada em cm² a partir das aberturas. Símbolo de planta: retângulo com VP. Valores típicos de mercado (conferir).', // units-ok: ficha da família de catálogo: parâmetro calculado em cm², unidade fixa do próprio parâmetro
     hospedagem: 'parede',
     etiqueta: 'equipamento',
     parametros: [
@@ -110,7 +110,7 @@ export const FAMILIA_INC_VENTILACAO_PERMANENTE: Familia = comMep(
       comprimento('P', 'Profundidade da abertura', 30, 5, 500, 5), // CONFERIR: valor típico de mercado (conferir)
       comprimento('hInf', 'Altura da base da abertura inferior', 300, 0, 3000, 10), // CONFERIR: valor típico de mercado (conferir)
       comprimento('hSup', 'Altura da base da abertura superior', 2100, 0, 3000, 10), // CONFERIR: valor típico de mercado (conferir)
-      derivado('areaLivre', 'Área livre (cm²)', '(modo == "par" ? 2 : 1) * L * A / 100'),
+      derivado('areaLivre', 'Área livre (cm²)', '(modo == "par" ? 2 : 1) * L * A / 100'), // units-ok: ficha da família de catálogo: parâmetro calculado em cm², unidade fixa do próprio parâmetro
     ],
     pecas: [
       bloco('inferior', 'Abertura inferior', '0', '0', 'hInf', 'L', 'P', 'A', PR),

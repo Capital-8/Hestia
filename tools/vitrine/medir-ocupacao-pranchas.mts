@@ -7,7 +7,7 @@
  *
  * Com `--gerar`, refaz a estrutura e as pranchas pelo mesmo caminho do gerador (só grava se houver saída).
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import {
   migrateProject,
   projectSheets,

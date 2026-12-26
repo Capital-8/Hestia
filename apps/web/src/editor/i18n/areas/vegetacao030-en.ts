@@ -77,6 +77,7 @@ export const EN_VEG030: Record<ChaveVeg030, string> = {
   veg_host_vaso: 'Planter',
   veg_prop_vaso_altura: 'Planter height',
   veg_prop_cota: 'Vertical offset',
+  veg_prop_ocultar_atras: 'Hide what is behind',
   veg_prop_qtd: 'Plants generated',
   veg_prop_borrachas: 'Erasers (exceptions)',
   veg_prop_limpar_borrachas: 'Undo the erasers',

@@ -99,7 +99,7 @@ function rotuloDaVariante(base: ItemLegendaEletrica, variante: VarianteLegendaEl
 
 /** Texto de altura em metros com duas casas e vírgula (português), para `legendaEletricaTexto`. */
 function alturaTexto(mm: number): string {
-  return `${(mm / 1000).toFixed(2).replace('.', ',')} m`;
+  return `${(mm / 1000).toFixed(2).replace('.', ',')} m`; // units-ok: texto montado só para testes e usos sem tela; nenhum chamador na interface
 }
 
 /** Texto da legenda: uma linha "<símbolo> - <rótulo>" por item; vazio quando não há itens. */

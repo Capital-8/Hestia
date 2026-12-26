@@ -62,10 +62,7 @@ pub fn pasta_do_job(job_id: &str, categoria: &str) -> PathBuf {
         .take(24)
         .collect();
     let resumo = fnv1a(job_id);
-    std::env::temp_dir().join(format!(
-        "hestia-render-{cat}-{}-{resumo:016x}",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("hestia-render-{cat}-{}-{resumo:016x}", std::process::id()))
 }
 
 impl JobCheckpoint {
@@ -136,15 +133,7 @@ impl JobCheckpoint {
 
     /// Salva o bloco concluído (escrita atômica `.tmp` → `rename`).
     #[allow(clippy::too_many_arguments)]
-    pub fn salvar_bloco(
-        &self,
-        tile: BlocoCaptura,
-        samples: u32,
-        accum: &[[f32; 4]],
-        stride: u32,
-        albedo: &[f32],
-        normal: &[f32],
-    ) -> std::io::Result<()> {
+    pub fn salvar_bloco(&self, tile: BlocoCaptura, samples: u32, accum: &[[f32; 4]], stride: u32, albedo: &[f32], normal: &[f32]) -> std::io::Result<()> {
         let w = tile.width as usize;
         let h = tile.height as usize;
         if w == 0 || h == 0 || stride < tile.width {
@@ -261,10 +250,7 @@ impl JobCheckpoint {
         let Ok(text) = fs::read_to_string(self.dir.join(VIDEO_QUADROS_ARQUIVO)) else {
             return Vec::new();
         };
-        let mut indices: Vec<u32> = text
-            .lines()
-            .filter_map(|line| line.trim().parse::<u32>().ok())
-            .collect();
+        let mut indices: Vec<u32> = text.lines().filter_map(|line| line.trim().parse::<u32>().ok()).collect();
         indices.sort_unstable();
         indices.dedup();
         indices

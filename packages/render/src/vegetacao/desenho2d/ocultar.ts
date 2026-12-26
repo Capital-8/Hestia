@@ -9,6 +9,13 @@ const FOLGA = 1e-3;
 export interface ItemDaCena {
   geom: PlantaColocada;
   frente: readonly Oclusor[];
+  /** A planta esconde o que está atrás dela. Sem isso ela é só linhas, e ainda é tapada pelo que está na frente. */
+  oculta: boolean;
+}
+
+/** O único ponto que decide se a planta esconde o que está atrás: vale para planta, corte, elevação e exportações. */
+export function itemDaCena(q: { ocultaAtras?: boolean }, geom: PlantaColocada, frente: readonly Oclusor[]): ItemDaCena {
+  return { geom, frente, oculta: q.ocultaAtras !== false };
 }
 
 export interface PlantaVisivel {
@@ -144,7 +151,8 @@ export function ocultarEmOrdem(itens: readonly ItemDaCena[]): PlantaVisivel[] {
   const grade = new Grade<number>();
   const out = new Array<PlantaVisivel>(itens.length);
   const cobertura = amontoadas(itens) ? new Cobertura() : null;
-  const soma = (geom: PlantaColocada): boolean => !cobertura || mascarasDe(geom).reduce((novo, m) => cobertura.somar(m) || novo, false);
+  /** Falso quando a planta não precisa entrar na conta das de trás: não esconde, ou nada tapa de novo. */
+  const soma = ({ geom, oculta }: ItemDaCena): boolean => oculta && (!cobertura || mascarasDe(geom).reduce((novo, m) => cobertura.somar(m) || novo, false));
   for (let i = itens.length - 1; i >= 0; i--) {
     const { geom, frente } = itens[i]!;
     const caixa = caixaDe(geom);
@@ -158,18 +166,17 @@ export function ocultarEmOrdem(itens: readonly ItemDaCena[]): PlantaVisivel[] {
     const g = VISIVEIS.get(geom);
     if (g && g.predios === chavePredios && g.plantas.length === naFrente.length && g.plantas.every((x, k) => x === naFrente[k])) {
       out[i] = g.visivel;
-      if (soma(geom)) grade.por(caixa, i);
+      if (soma(itens[i]!)) grade.por(caixa, i);
       continue;
     }
     const tapam = [...naFrente.flatMap(mascarasDe), ...predios];
     const escondido = (x: number, y: number): boolean => tapam.some((o) => cobre(o, x, y));
     const visiveis = (ls: Vec2[][]): Vec2[][] => ls.flatMap((l) => (cobertura?.toda(oclusor([l])) ? [] : recortar(l, false, tapam, escondido) ?? [l]));
-    const fundo = geom.fundo.map((a): MultiPolygon => (predios.length ? difference([[a]], ...predios.map((o): MultiPolygon => [o.aneis as Vec2[][]])) : [[a]]));
+    const fundo = (itens[i]!.oculta ? geom.fundo : []).map((a): MultiPolygon => (predios.length ? difference([[a]], ...predios.map((o): MultiPolygon => [o.aneis as Vec2[][]])) : [[a]]));
     const visivel = { linhas: visiveis(geom.linhas), internas: visiveis(geom.internas), fundo: fundo.filter((m) => m.length > 0) };
     VISIVEIS.set(geom, { plantas: naFrente, predios: chavePredios, visivel });
     out[i] = visivel;
-    // quem não tapa nada de novo não precisa entrar na conta das de trás
-    if (soma(geom)) grade.por(caixa, i);
+    if (soma(itens[i]!)) grade.por(caixa, i);
   }
   return out;
 }
@@ -199,7 +206,7 @@ export function esconderAtrasDasPlantas<S extends Traco, F extends Preenchimento
     frente: readonly Oclusor[];
   }
   const grade = new Grade<Mascara>();
-  for (const it of itens) for (const o of mascarasDe(it.geom)) grade.por(o, { o, frente: it.frente });
+  for (const it of itens) if (it.oculta) for (const o of mascarasDe(it.geom)) grade.por(o, { o, frente: it.frente });
   const tapado = (m: Mascara, x: number, y: number): boolean => cobre(m.o, x, y) && !m.frente.some((p) => cobre(p, x, y, FOLGA));
 
   const saida: S[] = [];

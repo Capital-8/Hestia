@@ -302,11 +302,8 @@ pub fn eval_vertex_wind_local(
 
     let leaf_phase = phase + pos[0] * 4.3 + pos[1] * 3.7 + pos[2] * 2.5;
     let leaf_flutter = (time_sec * leaf_w_om + leaf_phase).sin() * prof.leaf_amp * strength * gust * leaf_w;
-    let leaf_lift = (time_sec * quantize_omega(prof.leaf_omega * 0.90, wind.loop_sec) + leaf_phase * 1.17).cos()
-        * (prof.leaf_amp * 0.44)
-        * strength
-        * gust
-        * leaf_w;
+    let leaf_lift =
+        (time_sec * quantize_omega(prof.leaf_omega * 0.90, wind.loop_sec) + leaf_phase * 1.17).cos() * (prof.leaf_amp * 0.44) * strength * gust * leaf_w;
 
     let total_along = trunk_along + branch_osc + palm_fold + 0.35 * lean_mag * branch_w;
     let total_perp = branch_perp + leaf_flutter;
@@ -377,14 +374,7 @@ pub fn eval_instance_sway_matrix(
 
 /// Avalia o deslocamento da lâmina de grama (espelho CPU de `grass.wgsl::grass_wind_disp`).
 #[must_use]
-pub fn eval_grass_blade_wind(
-    root: [f32; 3],
-    t_h: f32,
-    height_m: f32,
-    wind: &WindParams,
-    time_sec: f32,
-    dir: [f32; 2],
-) -> [f32; 3] {
+pub fn eval_grass_blade_wind(root: [f32; 3], t_h: f32, height_m: f32, wind: &WindParams, time_sec: f32, dir: [f32; 2]) -> [f32; 3] {
     if !wind.enabled || wind.intensity <= 1e-4 || t_h <= 0.02 {
         return [0.0, 0.0, 0.0];
     }
@@ -489,10 +479,41 @@ mod tests {
                 WindSpeciesKind::Hedge,
                 WindSpeciesKind::Grass,
             ] {
-                let p0 = eval_vertex_wind_local([0.8, 0.3, 4.5], [0.7, 0.8, 1.0, 0.85], [2.0, -3.0], 0.0, 0.2, 1.0, 0.37, kind, &wind, 0.0, dir, false);
-                let pn = eval_vertex_wind_local([0.8, 0.3, 4.5], [0.7, 0.8, 1.0, 0.85], [2.0, -3.0], 0.0, 0.2, 1.0, 0.37, kind, &wind, loop_sec, dir, false);
+                let p0 = eval_vertex_wind_local(
+                    [0.8, 0.3, 4.5],
+                    [0.7, 0.8, 1.0, 0.85],
+                    [2.0, -3.0],
+                    0.0,
+                    0.2,
+                    1.0,
+                    0.37,
+                    kind,
+                    &wind,
+                    0.0,
+                    dir,
+                    false,
+                );
+                let pn = eval_vertex_wind_local(
+                    [0.8, 0.3, 4.5],
+                    [0.7, 0.8, 1.0, 0.85],
+                    [2.0, -3.0],
+                    0.0,
+                    0.2,
+                    1.0,
+                    0.37,
+                    kind,
+                    &wind,
+                    loop_sec,
+                    dir,
+                    false,
+                );
                 for c in 0..3 {
-                    assert!((p0[c] - pn[c]).abs() < 1e-5, "loop {loop_sec}s {kind:?} canal {c} não fechou: {} vs {}", p0[c], pn[c]);
+                    assert!(
+                        (p0[c] - pn[c]).abs() < 1e-5,
+                        "loop {loop_sec}s {kind:?} canal {c} não fechou: {} vs {}",
+                        p0[c],
+                        pn[c]
+                    );
                 }
                 let base = Mat4::IDENTITY;
                 let m0 = eval_instance_sway_matrix(&base, [2.0, -3.0], 1.0, 0.37, kind, &wind, 0.0, dir, 1.0);
@@ -514,7 +535,20 @@ mod tests {
         let wind = sample_wind(35.0, 0.3, 0.0);
         let dir = wind.dir;
         let eval_mag = |kind: WindSpeciesKind| -> f32 {
-            let p = eval_vertex_wind_local([0.5, 0.0, 4.0], [1.0, 1.0, 1.0, 1.0], [0.0, 0.0], 0.0, 0.25, 1.0, 0.1, kind, &wind, 1.0, dir, false);
+            let p = eval_vertex_wind_local(
+                [0.5, 0.0, 4.0],
+                [1.0, 1.0, 1.0, 1.0],
+                [0.0, 0.0],
+                0.0,
+                0.25,
+                1.0,
+                0.1,
+                kind,
+                &wind,
+                1.0,
+                dir,
+                false,
+            );
             ((p[0] - 0.5).powi(2) + p[1].powi(2) + (p[2] - 4.0).powi(2)).sqrt()
         };
         let d_palm = eval_mag(WindSpeciesKind::Palm);

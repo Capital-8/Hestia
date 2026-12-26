@@ -1,8 +1,6 @@
 //! Testes do módulo `astronomy` em CPU contra tabelas astronômicas públicas.
 
-use render_atmosphere::astronomy::{
-    atmospheric_refraction_rad, civil_to_jd_utc, lunar_phase_brightness, CelestialState,
-};
+use render_atmosphere::astronomy::{atmospheric_refraction_rad, civil_to_jd_utc, lunar_phase_brightness, CelestialState};
 
 fn min_separation_jd(lat: f64, lon: f64, jd_start: f64, jd_end: f64) -> (f64, CelestialState) {
     // Busca em grade de 10 s seguida de seção áurea.
@@ -35,11 +33,7 @@ fn min_separation_jd(lat: f64, lon: f64, jd_start: f64, jd_end: f64) -> (f64, Ce
     (mid, CelestialState::compute_at_jd_utc(lat, lon, mid, 0.0))
 }
 
-fn find_crossing(
-    f: &dyn Fn(f64) -> f64,
-    t0: f64,
-    t1: f64,
-) -> f64 {
+fn find_crossing(f: &dyn Fn(f64) -> f64, t0: f64, t1: f64) -> f64 {
     let mut a = t0;
     let mut b = t1;
     let mut fa = f(a);
@@ -77,7 +71,11 @@ fn eclipse_total_do_sol_2024_04_08_bate_centro_e_horario() {
             st.sun.elevation_apparent_rad.to_degrees(),
         );
         assert!(diff_min.abs() <= 1.0, "{nome}: desvio {diff_min:.3} min > 1 min");
-        assert!(st.eclipse.solar_obscuration >= 0.999, "{nome}: não atingiu totalidade ({:.5})", st.eclipse.solar_obscuration);
+        assert!(
+            st.eclipse.solar_obscuration >= 0.999,
+            "{nome}: não atingiu totalidade ({:.5})",
+            st.eclipse.solar_obscuration
+        );
         assert!(sep_deg < 0.015, "{nome}: separação no máximo = {sep_deg:.5}°");
     }
 }
@@ -90,7 +88,12 @@ fn eclipse_total_da_lua_2025_03_14_contatos_em_um_minuto() {
     let eval = |jd: f64| {
         let s = CelestialState::compute_at_jd_utc(0.0, -45.0, jd, 0.0);
         let rm = s.moon.angular_radius_rad * (s.moon.topo_distance_km / s.moon.distance_km);
-        (s.eclipse.lunar_shadow_separation_rad, s.eclipse.penumbra_radius_rad, s.eclipse.umbra_radius_rad, rm)
+        (
+            s.eclipse.lunar_shadow_separation_rad,
+            s.eclipse.penumbra_radius_rad,
+            s.eclipse.umbra_radius_rad,
+            rm,
+        )
     };
 
     // Máximo do eclipse: mínimo de lunar_shadow_separation_rad.
@@ -112,14 +115,27 @@ fn eclipse_total_da_lua_2025_03_14_contatos_em_um_minuto() {
         for _ in 0..40 {
             let m1 = b - phi * (b - a);
             let m2 = a + phi * (b - a);
-            if eval(m1).0 < eval(m2).0 { b = m2; } else { a = m1; }
+            if eval(m1).0 < eval(m2).0 {
+                b = m2;
+            } else {
+                a = m1;
+            }
         }
         0.5 * (a + b)
     };
 
-    let p_fn = |jd: f64| { let (sep, rp, _, rm) = eval(jd); sep - (rp + rm) };
-    let u_ext = |jd: f64| { let (sep, _, ru, rm) = eval(jd); sep - (ru + rm) };
-    let u_int = |jd: f64| { let (sep, _, ru, rm) = eval(jd); sep - (ru - rm) };
+    let p_fn = |jd: f64| {
+        let (sep, rp, _, rm) = eval(jd);
+        sep - (rp + rm)
+    };
+    let u_ext = |jd: f64| {
+        let (sep, _, ru, rm) = eval(jd);
+        sep - (ru + rm)
+    };
+    let u_int = |jd: f64| {
+        let (sep, _, ru, rm) = eval(jd);
+        sep - (ru - rm)
+    };
 
     let p1 = find_crossing(&p_fn, jd_start, max_jd);
     let u1 = find_crossing(&u_ext, jd_start, max_jd);
@@ -199,7 +215,11 @@ fn diametros_angulares_refracao_e_fotometria_lunar_fisicos() {
     assert!(apo.moon.illuminated_fraction > 0.99);
     let crescent = CelestialState::compute(-23.55, -46.63, "2025-04-02", 19.0, -3.0, 0.0);
     assert!((3.0..=7.0).contains(&crescent.moon.age_days), "idade crescente = {}", crescent.moon.age_days);
-    assert!((0.15..=0.45).contains(&crescent.moon.illuminated_fraction), "fração crescente = {}", crescent.moon.illuminated_fraction);
+    assert!(
+        (0.15..=0.45).contains(&crescent.moon.illuminated_fraction),
+        "fração crescente = {}",
+        crescent.moon.illuminated_fraction
+    );
 
     // Refração perto do horizonte: ~+0,57°.
     let ref_h0 = atmospheric_refraction_rad(0.0).to_degrees();
@@ -207,7 +227,11 @@ fn diametros_angulares_refracao_e_fotometria_lunar_fisicos() {
 
     // Iluminância física da Lua cheia alta em São Paulo (2025-04-12 22:30 UTC-3 -> lua alta) vs quarto.
     let cheia = CelestialState::compute(-23.55, -46.63, "2025-04-12", 22.5, -3.0, 0.0);
-    assert!((0.10..=0.30).contains(&cheia.moon.illuminance_lux), "lua cheia lux = {}", cheia.moon.illuminance_lux);
+    assert!(
+        (0.10..=0.30).contains(&cheia.moon.illuminance_lux),
+        "lua cheia lux = {}",
+        cheia.moon.illuminance_lux
+    );
     let ratio_quarto = lunar_phase_brightness(std::f64::consts::FRAC_PI_2);
     assert!((0.06..=0.12).contains(&ratio_quarto), "brilho relativo quarto = {ratio_quarto}");
 }

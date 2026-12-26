@@ -324,13 +324,13 @@ interface TextosCsvPiso {
 }
 
 const TEXTOS: Record<Lang, TextosCsvPiso> = {
-  pt: { nivel: 'Nível', elemento: 'Elemento', tipo: 'Tipo', classe: 'Classe', area: 'Área (m²)', tipoRoom: 'Ambiente', tipoRamp: 'Rampa', tipoStair: 'Escada', totalPorClasse: 'Total da classe', totalGeral: 'Total geral' },
-  en: { nivel: 'Level', elemento: 'Element', tipo: 'Type', classe: 'Class', area: 'Area (m²)', tipoRoom: 'Room', tipoRamp: 'Ramp', tipoStair: 'Stair', totalPorClasse: 'Class total', totalGeral: 'Overall total' },
-  es: { nivel: 'Nivel', elemento: 'Elemento', tipo: 'Tipo', classe: 'Clase', area: 'Superficie (m²)', tipoRoom: 'Recinto', tipoRamp: 'Rampa', tipoStair: 'Escalera', totalPorClasse: 'Total de la clase', totalGeral: 'Total general' },
-  de: { nivel: 'Ebene', elemento: 'Element', tipo: 'Typ', classe: 'Klasse', area: 'Fläche (m²)', tipoRoom: 'Raum', tipoRamp: 'Rampe', tipoStair: 'Treppe', totalPorClasse: 'Summe der Klasse', totalGeral: 'Gesamtsumme' },
-  fr: { nivel: 'Niveau', elemento: 'Élément', tipo: 'Type', classe: 'Classe', area: 'Surface (m²)', tipoRoom: 'Pièce', tipoRamp: 'Rampe', tipoStair: 'Escalier', totalPorClasse: 'Total de la classe', totalGeral: 'Total général' },
-  it: { nivel: 'Livello', elemento: 'Elemento', tipo: 'Tipo', classe: 'Classe', area: 'Area (m²)', tipoRoom: 'Locale', tipoRamp: 'Rampa', tipoStair: 'Scala', totalPorClasse: 'Totale della classe', totalGeral: 'Totale generale' },
-  pl: { nivel: 'Poziom', elemento: 'Element', tipo: 'Typ', classe: 'Klasa', area: 'Powierzchnia (m²)', tipoRoom: 'Pomieszczenie', tipoRamp: 'Rampa', tipoStair: 'Schody', totalPorClasse: 'Suma klasy', totalGeral: 'Suma ogólna' },
+  pt: { nivel: 'Nível', elemento: 'Elemento', tipo: 'Tipo', classe: 'Classe', area: 'Área (m²)', tipoRoom: 'Ambiente', tipoRamp: 'Rampa', tipoStair: 'Escada', totalPorClasse: 'Total da classe', totalGeral: 'Total geral' }, // units-ok: cabeçalho do CSV de piso, com valores em m² declarados na própria coluna
+  en: { nivel: 'Level', elemento: 'Element', tipo: 'Type', classe: 'Class', area: 'Area (m²)', tipoRoom: 'Room', tipoRamp: 'Ramp', tipoStair: 'Stair', totalPorClasse: 'Class total', totalGeral: 'Overall total' }, // units-ok: cabeçalho do CSV de piso, com valores em m² declarados na própria coluna
+  es: { nivel: 'Nivel', elemento: 'Elemento', tipo: 'Tipo', classe: 'Clase', area: 'Superficie (m²)', tipoRoom: 'Recinto', tipoRamp: 'Rampa', tipoStair: 'Escalera', totalPorClasse: 'Total de la clase', totalGeral: 'Total general' }, // units-ok: cabeçalho do CSV de piso, com valores em m² declarados na própria coluna
+  de: { nivel: 'Ebene', elemento: 'Element', tipo: 'Typ', classe: 'Klasse', area: 'Fläche (m²)', tipoRoom: 'Raum', tipoRamp: 'Rampe', tipoStair: 'Treppe', totalPorClasse: 'Summe der Klasse', totalGeral: 'Gesamtsumme' }, // units-ok: cabeçalho do CSV de piso, com valores em m² declarados na própria coluna
+  fr: { nivel: 'Niveau', elemento: 'Élément', tipo: 'Type', classe: 'Classe', area: 'Surface (m²)', tipoRoom: 'Pièce', tipoRamp: 'Rampe', tipoStair: 'Escalier', totalPorClasse: 'Total de la classe', totalGeral: 'Total général' }, // units-ok: cabeçalho do CSV de piso, com valores em m² declarados na própria coluna
+  it: { nivel: 'Livello', elemento: 'Elemento', tipo: 'Tipo', classe: 'Classe', area: 'Area (m²)', tipoRoom: 'Locale', tipoRamp: 'Rampa', tipoStair: 'Scala', totalPorClasse: 'Totale della classe', totalGeral: 'Totale generale' }, // units-ok: cabeçalho do CSV de piso, com valores em m² declarados na própria coluna
+  pl: { nivel: 'Poziom', elemento: 'Element', tipo: 'Typ', classe: 'Klasa', area: 'Powierzchnia (m²)', tipoRoom: 'Pomieszczenie', tipoRamp: 'Rampa', tipoStair: 'Schody', totalPorClasse: 'Suma klasy', totalGeral: 'Suma ogólna' }, // units-ok: cabeçalho do CSV de piso, com valores em m² declarados na própria coluna
 };
 
 function tipoTexto(tipo: TipoElementoPisoAntiderrapante, x: TextosCsvPiso): string {

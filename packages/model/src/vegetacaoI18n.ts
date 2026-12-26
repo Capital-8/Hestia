@@ -163,6 +163,15 @@ const VEG: Record<string, Record<VegLang, string>> = {
     it: 'Periodo del loop non valido (0 o più secondi).',
     pl: 'Nieprawidłowy okres pętli (0 lub więcej sekund).',
   },
+  veg_err_ocultar: {
+    pt: 'Opção de ocultar inválida.',
+    en: 'Invalid hide option.',
+    es: 'Opción de ocultar no válida.',
+    de: 'Ungültige Verdeckungsoption.',
+    fr: 'Option de masquage invalide.',
+    it: 'Opzione di occultamento non valida.',
+    pl: 'Nieprawidłowa opcja ukrywania.',
+  },
   veg_err_vento_opcao: {
     pt: 'Opção do vento inválida.',
     en: 'Invalid wind option.',

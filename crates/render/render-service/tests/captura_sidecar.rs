@@ -1295,7 +1295,10 @@ fn previa_convergida(s: &mut Sessao) -> Vec<u8> {
             eprintln!("[convergência] {quadros} quadros em {:.1} s", (ultima - inicio).as_secs_f64());
             break;
         }
-        assert!(inicio.elapsed() < TETO_CONVERGENCIA, "a prévia não convergiu em {TETO_CONVERGENCIA:?} ({quadros} quadros)");
+        assert!(
+            inicio.elapsed() < TETO_CONVERGENCIA,
+            "a prévia não convergiu em {TETO_CONVERGENCIA:?} ({quadros} quadros)"
+        );
     }
     previa_em_repouso(s, 0)
 }

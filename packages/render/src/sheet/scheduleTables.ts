@@ -371,8 +371,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
         : t(lang, 'rn_rebar_col_weight');
       const notes = table === 'resumoAco'
         ? [
-            `${tx(lang, 'volumeConcreto')} = ${fmt(tf.resumo.volumeConcretoM3, 2)} m³`,
-            `${tx(lang, 'areaForma')} = ${fmt(tf.resumo.areaFormaM2, 2)} m²`,
+            `${tx(lang, 'volumeConcreto')} = ${formatQuantity(unitsOf(p, lang), 'volume', tf.resumo.volumeConcretoM3, { decimals: 2 })}`,
+            `${tx(lang, 'areaForma')} = ${formatQuantity(unitsOf(p, lang), 'area', tf.resumo.areaFormaM2, { decimals: 2 })}`,
           ]
         : undefined;
       const tituloTabela = tituloComEscopo(p, view, title(table === 'tabelaPesos' ? 'rn_sheet_schedule_tabela_pesos' : 'rn_sheet_schedule_resumo_aco'), lang);

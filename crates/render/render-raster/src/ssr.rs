@@ -9,8 +9,8 @@ use bytemuck::{Pod, Zeroable};
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::texture_bytes_for;
 use crate::params::{
-    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_RADIANCE, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE,
-    SSR_MAX_STEPS_PREVIEW, SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
+    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_RADIANCE, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE, SSR_MAX_STEPS_PREVIEW,
+    SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
 };
 use crate::pipeline::RasterPipelines;
 use crate::ssr_cpu::ssr_trace_dimensions_with_downscale;

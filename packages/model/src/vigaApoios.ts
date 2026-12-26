@@ -549,7 +549,7 @@ export function comEstriboNoVao(regras: readonly ArmaduraDef[], vao: Pick<VaoVig
   return regras.map((r) => (r.papel === 'estribo' && !r.observacao ? { ...r, zonas: zonasComVao(r.zonas, vao.de, vao.ate, espacamentoCm, comprimento) } : r));
 }
 
-const marcaReforco = (vao: Pick<VaoViga, 'de' | 'ate'>): string => `positivaVao:${vao.de.toFixed(2)}-${vao.ate.toFixed(2)}`;
+const marcaReforco = (vao: Pick<VaoViga, 'de' | 'ate'>): string => `positivaVao:${vao.de.toFixed(2)}-${vao.ate.toFixed(2)}`; // units-ok: identificador estável do reforço, nunca exibido
 
 /** Reforço positivo lançado no vão (barras inferiores só entre os apoios do vão), quando existe. */
 export function reforcoPositivoDoVao(regras: readonly ArmaduraDef[], vao: Pick<VaoViga, 'de' | 'ate'>): ArmaduraDef | undefined {

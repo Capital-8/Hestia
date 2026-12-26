@@ -37,14 +37,7 @@ pub struct VideoFrameSignature {
 impl VideoFrameSignature {
     /// Constrói a assinatura a partir da câmera, direção solar e hash da cena.
     #[must_use]
-    pub fn from_camera(
-        width: u32,
-        height: u32,
-        scene_hash: SceneHash,
-        camera: &Camera,
-        sun_dir: [f32; 3],
-        fast_plan: bool,
-    ) -> Self {
+    pub fn from_camera(width: u32, height: u32, scene_hash: SceneHash, camera: &Camera, sun_dir: [f32; 3], fast_plan: bool) -> Self {
         let dx = camera.target.x - camera.position.x;
         let dy = camera.target.y - camera.position.y;
         let dz = camera.target.z - camera.position.z;

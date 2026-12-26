@@ -110,8 +110,8 @@ export function limparCacheAncorasChamadas(p: Project): void {
 
 const fmtCotaForma = (mm: number, lang: Lang = 'pt'): string => {
   const cm = Math.round(mm) / 10;
-  const texto = Number.isInteger(cm) ? String(cm) : cm.toFixed(1);
-  return separadorDecimalDetalhamento(lang) === ',' ? texto.replace('.', ',') : texto;
+  const texto = Number.isInteger(cm) ? String(cm) : cm.toFixed(1); // units-ok: cota de ferragem em cm por convenção; separador do idioma
+  return separadorDecimalDetalhamento(lang) === ',' ? texto.replace('.', ',') : texto; // units-ok: cota de ferragem em cm por convenção; separador do idioma
 };
 
 /** Cache da geometria da forma por objeto `FormaBarra` (o cache da tabela devolve a mesma referência). */

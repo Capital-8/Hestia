@@ -334,7 +334,7 @@ export function componentsPlanOps(
         const caixa = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
         if (caixa) obstaculos.push(caixa);
       }
-      const chaveVertical = `${e.x.toFixed(2)}|${e.y.toFixed(2)}`;
+      const chaveVertical = `${e.x.toFixed(2)}|${e.y.toFixed(2)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
       const rotula = prumada && prumadaLevaRotulo(p, e, familia, (v) => ehPrumadaDoComponente(p, v)) && !(eletroduto && prumadasEletricas.has(chaveVertical));
       if (rotula && eletroduto) prumadasEletricas.add(chaveVertical);
       const rotulo = rotula ? rotuloDaPrumada(p, e, familia, escala, ligadas ? tubo.etiquetas : undefined, sistemas?.get(e.id)) : null;

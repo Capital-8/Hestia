@@ -18,6 +18,7 @@ pub mod banco_previa_medidas;
 pub mod buffer;
 #[cfg(feature = "native")]
 pub mod captura_blocos;
+pub mod captura_camadas;
 #[cfg(feature = "native")]
 pub mod capture_warmup;
 pub mod cloud_occlusion;
@@ -39,13 +40,13 @@ pub mod nativo;
 pub mod orcamento;
 pub mod orcamento_quadro;
 pub mod overrides;
-pub mod perfil_etapas;
 pub mod params;
+pub mod perfil_etapas;
 pub mod pick;
 pub mod post_plan;
 pub mod present;
-pub mod repouso;
 pub mod recuperacao_gpu;
+pub mod repouso;
 pub mod rt_bvh_async;
 pub mod scene_channel;
 pub mod settings;

@@ -52,7 +52,7 @@ function ResumoAcoAberta(): ReactElement {
             <tbody>
               {bitolas.map((b) => (
                 <tr key={b.bitola}>
-                  <td className="num">Ø{Number(b.bitola).toFixed(1)}</td>
+                  <td className="num">Ø{fmtNum(Number(b.bitola), 1, lang)}</td>
                   <td className="num">{fmtNum(b.metros, 3, lang)}</td>
                   <td className="num">{peso(b.pesoKg)}</td>
                 </tr>

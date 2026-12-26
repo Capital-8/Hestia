@@ -265,7 +265,9 @@ impl MeshUploader {
     fn chain_request(&self, id: &str, slot: TextureSlot, alpha_cutoff: Option<f32>, max_side_override: Option<u32>) -> Option<ChainRequest> {
         let kind = match slot {
             TextureSlot::Color => match alpha_cutoff {
-                Some(cutoff) => MipKind::SrgbAlphaCoverage { cutoff: cutoff.clamp(0.0, 1.0) },
+                Some(cutoff) => MipKind::SrgbAlphaCoverage {
+                    cutoff: cutoff.clamp(0.0, 1.0),
+                },
                 None => MipKind::SrgbColor,
             },
             TextureSlot::Emissive => MipKind::SrgbColor,
@@ -286,11 +288,7 @@ impl MeshUploader {
         } else {
             format!("{id}#{kind_key}")
         };
-        Some(ChainRequest {
-            kind,
-            max_side,
-            key,
-        })
+        Some(ChainRequest { kind, max_side, key })
     }
 
     /// Monta em paralelo as cadeias de mips que os `materials` (cada um com o seu teto de lado) pedem e
@@ -304,7 +302,9 @@ impl MeshUploader {
                 let Some(id) = slot_texture_id(material, slot) else { continue };
                 let Some(image) = self.images.get(id) else { continue };
                 let cutoff = if slot == TextureSlot::Color { coverage_cutoff(material) } else { None };
-                let Some(request) = self.chain_request(id, slot, cutoff, max_side) else { continue };
+                let Some(request) = self.chain_request(id, slot, cutoff, max_side) else {
+                    continue;
+                };
                 if self.gpu_textures.contains(&request.key) || self.chains.contains(&request.key) || !seen.insert(request.key.clone()) {
                     continue;
                 }
@@ -439,13 +439,14 @@ impl MeshUploader {
         let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
         let mut material_index: HashMap<u64, u32> = HashMap::new();
         let mut material_ids: Vec<String> = vec![String::new()];
-        self.prepare_chains(static_materials(scene, extra_entities, extra_materials).into_iter().map(|material| (material, None)));
+        self.prepare_chains(
+            static_materials(scene, extra_entities, extra_materials)
+                .into_iter()
+                .map(|material| (material, None)),
+        );
 
         for entity in scene.entities.iter().chain(extra_entities) {
-            if !entity.visible
-                || render_core::is_vegetation_entity_kind(&entity.kind)
-                || render_core::is_vegetation_asset_kind(&entity.kind)
-            {
+            if !entity.visible || render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
                 continue;
             }
             let Some(mesh) = entity.mesh.as_ref() else {

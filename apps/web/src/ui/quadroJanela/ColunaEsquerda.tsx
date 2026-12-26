@@ -81,6 +81,7 @@ export function ColunaEsquerda({ projeto, componente, etapa, situacao, dimension
                   onClick={() => onCircuito(c.id)}
                 >
                   <span className="qmj-cartao-nome">{numeros.has(c.id) && <b>{numeros.get(c.id)} · </b>}{c.nome}</span>
+                  {/* units-ok: seção em mm² é unidade fixa de bitola; o separador vem de decimais() */}
                   <span className="qmj-cartao-meta">{Math.round(totalDoCircuito(c))} VA · {c.tensao} V → {d?.disjuntorA ?? '?'} A · {decimais(d?.secaoMm2 ?? '?', t)} mm²</span>
                   {colocado && <span className="qmj-cartao-selo">{t('qmj_no_trilho')}</span>}
                 </button>

@@ -200,12 +200,12 @@ export const textoCota = (m: number): string => String(cmDe(m));
 export const simboloDecimal = (lang?: Lang): ',' | '.' => (lang === 'en' ? '.' : ',');
 
 /** Cota de trecho em cm: inteiro, ou com meio centímetro no símbolo decimal do idioma. */
-export const textoTrecho = (cm: number, lang?: Lang): string => (Number.isInteger(cm) ? String(cm) : cm.toFixed(1).replace('.', simboloDecimal(lang)));
+export const textoTrecho = (cm: number, lang?: Lang): string => (Number.isInteger(cm) ? String(cm) : cm.toFixed(1).replace('.', simboloDecimal(lang))); // units-ok: cotas e bitolas de ferragem em cm/mm por convenção; separador do idioma
 
 /** Número com `casas` casas fixas e o símbolo decimal do idioma. */
 export const numeroNoIdioma = (v: number, casas: number, lang?: Lang): string => {
-  const t = Number.isFinite(v) ? v.toFixed(casas) : (0).toFixed(casas);
-  return simboloDecimal(lang) === ',' ? t.replace('.', ',') : t;
+  const t = Number.isFinite(v) ? v.toFixed(casas) : (0).toFixed(casas); // units-ok: cotas e bitolas de ferragem em cm/mm por convenção; separador do idioma
+  return simboloDecimal(lang) === ',' ? t.replace('.', ',') : t; // units-ok: cotas e bitolas de ferragem em cm/mm por convenção; separador do idioma
 };
 
 /** Bitola com 1 casa ("ø10.0" ou "ø10,0" conforme o idioma), igual ao da chamada de barra da tabela de ferros. */
@@ -214,7 +214,7 @@ export const textoBitola = (bitolaMm: number, lang?: Lang): string => `ø${numer
 /** Espaçamento em cm: inteiro quando fecha, senão até 2 casas sem zeros à direita. */
 export const textoEspacamento = (cm: number, lang?: Lang): string => {
   const t = Math.abs(cm - Math.round(cm)) < 0.005 ? String(Math.round(cm)) : String(Math.round(cm * 100) / 100);
-  return simboloDecimal(lang) === ',' ? t.replace('.', ',') : t;
+  return simboloDecimal(lang) === ',' ? t.replace('.', ',') : t; // units-ok: cotas e bitolas de ferragem em cm/mm por convenção; separador do idioma
 };
 
 /** Altura x largura da seção em cm inteiros ("15 x 60", largura primeiro, como nas folhas de projeto). */

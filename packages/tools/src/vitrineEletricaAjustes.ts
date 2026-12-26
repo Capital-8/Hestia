@@ -85,7 +85,7 @@ export function religarSoltos(store: ProjectStore, levelId: Id, grupos: Readonly
 }
 
 /**
- * Área de cobre com capa (mm²) por grupo. Fica abaixo dos 385 mm² que o DN 32 admite porque a seção de alguns circuitos cresce
+ * Área de cobre com capa (mm²) por grupo. Fica abaixo dos 385 mm² que o DN 32 admite porque a seção de alguns circuitos cresce // units-ok: comentário do código, não é texto de interface
  * depois que o traçado dá o comprimento real; a conferência no fim confirma o resultado.
  */
 const AREA_DO_GRUPO_MM2 = 220;

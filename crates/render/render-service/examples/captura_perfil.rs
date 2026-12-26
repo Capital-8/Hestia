@@ -173,10 +173,9 @@ fn ler_args() -> Result<Args, String> {
 fn carregar_cena(caminho: &Path) -> Result<SceneSnapshot, String> {
     let raw = std::fs::read_to_string(caminho).map_err(|error| format!("{}: {error}", caminho.display()))?;
     let valor: Value = serde_json::from_str(&raw).map_err(|error| format!("{}: JSON inválido: {error}", caminho.display()))?;
-    let snapshot_valor = valor
-        .get("snapshot")
-        .ok_or_else(|| format!("{}: envelope sem `snapshot`", caminho.display()))?;
-    let snapshot: SceneSnapshot = serde_json::from_value(snapshot_valor.clone()).map_err(|error| format!("{}: snapshot inválido: {error}", caminho.display()))?;
+    let snapshot_valor = valor.get("snapshot").ok_or_else(|| format!("{}: envelope sem `snapshot`", caminho.display()))?;
+    let snapshot: SceneSnapshot =
+        serde_json::from_value(snapshot_valor.clone()).map_err(|error| format!("{}: snapshot inválido: {error}", caminho.display()))?;
     Ok(snapshot)
 }
 
@@ -190,10 +189,8 @@ fn main() {
 fn executar() -> Result<(), String> {
     let args = ler_args()?;
     let snapshot = carregar_cena(&args.cena)?;
-    let camera: WireCamera = serde_json::from_value(
-        serde_json::to_value(snapshot.camera).map_err(|error| format!("câmera da cena: {error}"))?,
-    )
-    .map_err(|error| format!("câmera da cena: {error}"))?;
+    let camera: WireCamera = serde_json::from_value(serde_json::to_value(snapshot.camera).map_err(|error| format!("câmera da cena: {error}"))?)
+        .map_err(|error| format!("câmera da cena: {error}"))?;
     let scene_revision = u32::try_from(snapshot.revision).map_err(|error| format!("revisão da cena: {error}"))?;
 
     let settings: RenderSettings = if let Some(path) = &args.settings_path {
@@ -257,10 +254,8 @@ fn executar() -> Result<(), String> {
     let mut adaptador: Option<(String, String, bool)> = None;
 
     if args.modo == Modo::App {
-        let core_settings: CoreSettings = serde_json::from_value(
-            serde_json::to_value(&request.settings).map_err(|error| format!("settings: {error}"))?,
-        )
-        .map_err(|error| format!("settings canônicos: {error}"))?;
+        let core_settings: CoreSettings = serde_json::from_value(serde_json::to_value(&request.settings).map_err(|error| format!("settings: {error}"))?)
+            .map_err(|error| format!("settings canônicos: {error}"))?;
         let core_camera = camera_to_core(&request.camera)?;
         // Prévia: alguns quadros ao vivo, como a sessão faria antes do clique.
         let mut preview = FrameGraph::new(1_920, 1_080).map_err(|error| format!("grafo da prévia: {error}"))?;
@@ -295,16 +290,7 @@ fn executar() -> Result<(), String> {
         for (indice, rotulo) in ["captura 1 depois do aquecimento", "captura 2"].into_iter().enumerate() {
             let mut pedido = request.clone();
             pedido.output.basename = format!("captura_perfil_app_{}", indice + 1);
-            let outcome = run_still_with(
-                &pedido,
-                &snapshot,
-                &policy,
-                &mut renderer,
-                &cancel,
-                &stop,
-                &live,
-                &mut |_| {},
-            );
+            let outcome = run_still_with(&pedido, &snapshot, &policy, &mut renderer, &cancel, &stop, &live, &mut |_| {});
             match outcome {
                 StillOutcome::Done(done) => {
                     if indice == 1 {
@@ -342,16 +328,7 @@ fn executar() -> Result<(), String> {
             // Cada repetição grava num arquivo próprio: a saída nunca sobrescreve uma existente.
             let mut pedido = request.clone();
             pedido.output.basename = format!("captura_perfil_{execucao}");
-            let outcome = run_still_with(
-                &pedido,
-                &snapshot,
-                &policy,
-                &mut renderer,
-                &cancel,
-                &stop,
-                &live,
-                &mut |_| {},
-            );
+            let outcome = run_still_with(&pedido, &snapshot, &policy, &mut renderer, &cancel, &stop, &live, &mut |_| {});
             let grafo = renderer.take_graph();
             if adaptador.is_none() {
                 if let Some(graph) = grafo.as_ref() {

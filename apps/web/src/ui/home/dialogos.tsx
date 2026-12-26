@@ -93,7 +93,7 @@ export function NovoProjetoDialog({ onFechar, onCriar, onEmBranco, raiz, temBibl
               <label className="home-dialog-medidas-rotulo" htmlFor={idPeDireito}>
                 {t('home_new_ceiling')}
               </label>
-              <CampoNumero id={idPeDireito} value={peDireito} decimals={2} unit="m" min={0.5} max={20} onCommit={setPeDireito} />
+              <CampoNumero id={idPeDireito} value={peDireito} quantity="length" fixedDecimals min={0.5} max={20} onCommit={setPeDireito} />
             </div>
           )}
         </LinhaCampo>

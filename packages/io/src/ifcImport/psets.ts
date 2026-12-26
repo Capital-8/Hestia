@@ -1,3 +1,4 @@
+import { psetDeOrigem } from '../ifc/ifcHestia.ts';
 import type { IfcProperty } from '@hestia/model';
 import type { IfcFile } from './ifc.ts';
 import { listOf, numOf, type StepEntity, type StepValue } from './step.ts';
@@ -8,8 +9,8 @@ import { listOf, numOf, type StepEntity, type StepValue } from './step.ts';
  * - `IfcRelDefinesByProperties` liga um elemento (ou o seu tipo) a `IfcPropertySet`/`IfcElementQuantity`.
  * - `IfcStyledItem` liga um item de representação a `IfcSurfaceStyle` → `IfcSurfaceStyleRendering` → `IfcColourRgb`.
  *
- * Tudo é lido uma vez por arquivo (índices em cache) e devolvido de forma determinística: nomes únicos, ordenados,
- * valores só string/número/booleano (nada de `undefined`, `NaN` ou vazio) e com teto de 200 por elemento.
+ * Tudo é lido uma vez por arquivo (índices em cache) e devolvido de forma determinística: ordenado por nome,
+ * valores só string/número/booleano (nada de `undefined`, `NaN` ou vazio) e com teto por elemento.
  */
 
 type Scalar = string | number | boolean;
@@ -20,8 +21,11 @@ export interface IfcStyle {
   opacity: number;
 }
 
-/** Teto de propriedades gravadas por elemento. */
+/** Teto de nomes distintos por elemento. */
 const MAX_PROPERTIES = 200;
+
+/** Teto do que é gravado no elemento, contando o mesmo nome em outros conjuntos. */
+const MAX_STORED = 400;
 
 /** Profundidade máxima ao seguir itens mapeados/booleanos na representação. */
 const MAX_DEPTH = 8;
@@ -56,18 +60,38 @@ function indexOf(f: IfcFile): PsetIndex {
   return index;
 }
 
-/** Propriedades e quantitativos do elemento e do seu tipo, ordenados por nome. */
-export function propertiesOf(f: IfcFile, product: StepEntity, type?: StepEntity): IfcProperty[] {
+/**
+ * Tudo o que o elemento e o tipo trazem, uma entrada por conjunto e nome, ordenado por nome. Entre iguais fica a ordem das
+ * definições (o elemento antes do tipo), então a primeira de cada nome é a que vale para quem procura só pelo nome.
+ */
+function readAll(f: IfcFile, product: StepEntity, type?: StepEntity): IfcProperty[] {
   const index = indexOf(f);
   const defs = [...(index.byObject.get(product.id) ?? [])];
   // O tipo traz os conjuntos por relação (arquivos antigos e de outros programas) ou em `HasPropertySets`.
   if (type) defs.push(...(index.byObject.get(type.id) ?? []), ...f.list(type, 5));
-  const byName = new Map<string, { value: Scalar; pset: string }>();
-  for (const def of defs) readDefinition(f, def, byName);
-  return [...byName.entries()]
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .slice(0, MAX_PROPERTIES)
-    .map(([name, entry]) => ({ name, value: entry.value, pset: entry.pset }));
+  const found = new Map<string, IfcProperty>();
+  for (const def of defs) readDefinition(f, def, found);
+  return [...found.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+const firstOfEachName = (sorted: readonly IfcProperty[]): IfcProperty[] =>
+  sorted.filter((p, i) => p.name !== sorted[i - 1]?.name).slice(0, MAX_PROPERTIES);
+
+/** Propriedades e quantitativos para consulta por nome: um valor por nome (o primeiro lido). */
+export function propertiesOf(f: IfcFile, product: StepEntity, type?: StepEntity): IfcProperty[] {
+  return firstOfEachName(readAll(f, product, type));
+}
+
+/**
+ * Propriedades a gravar no elemento: as de `propertiesOf` e, do mesmo nome, as dos outros conjuntos. O teto corta só
+ * repetição, nunca o valor que vale para o nome.
+ */
+export function storedPropertiesOf(f: IfcFile, product: StepEntity, type?: StepEntity): IfcProperty[] {
+  const all = readAll(f, product, type);
+  const main = new Set(firstOfEachName(all));
+  const names = new Set([...main].map((p) => p.name));
+  let room = MAX_STORED - main.size;
+  return all.filter((p) => main.has(p) || (names.has(p.name) && room-- > 0));
 }
 
 /**
@@ -114,8 +138,8 @@ export function psetValueOf(f: IfcFile, product: StepEntity, type: StepEntity | 
   return undefined;
 }
 
-function readDefinition(f: IfcFile, def: StepEntity, out: Map<string, { value: Scalar; pset: string }>): void {
-  const pset = f.text(def, 2).trim() || 'Pset';
+function readDefinition(f: IfcFile, def: StepEntity, out: Map<string, IfcProperty>): void {
+  const pset = psetDeOrigem(f.text(def, 2).trim()) || 'Pset';
   if (def.type === 'IFCPROPERTYSET') {
     for (const prop of f.list(def, 4)) addValue(f, prop, 2, out, pset);
     return;
@@ -125,13 +149,14 @@ function readDefinition(f: IfcFile, def: StepEntity, out: Map<string, { value: S
   }
 }
 
-/** Nome + valor de uma propriedade/quantidade; vazio, repetido ou ilegível fica de fora. */
-function addValue(f: IfcFile, e: StepEntity, valueIndex: number, out: Map<string, { value: Scalar; pset: string }>, pset: string): void {
+/** Nome + valor de uma propriedade/quantidade; vazio, repetido no conjunto ou ilegível fica de fora. */
+function addValue(f: IfcFile, e: StepEntity, valueIndex: number, out: Map<string, IfcProperty>, pset: string): void {
   if (!READABLE.test(e.type)) return;
   const name = f.text(e, 0).trim();
-  if (!name || out.has(name)) return;
+  const key = `${pset}\0${name}`;
+  if (!name || out.has(key)) return;
   const value = scalar(e.args[valueIndex]);
-  if (value != null) out.set(name, { value, pset });
+  if (value != null) out.set(key, { name, value, pset });
 }
 
 /** Converte um `StepValue` para o valor gravado no modelo (ou `null` quando vazio/ilegível). */

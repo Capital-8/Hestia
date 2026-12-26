@@ -769,12 +769,12 @@ fn run_parallel_pipeline_loop(
                 };
                 let sample_state = interpolate_video_frame(&request.path, base_camera, time_s);
                 let frame_settings = prepare_frame_settings(
-            base_settings,
-            sample_state.hour,
-            sample_state.date.as_deref(),
-            sample_state.focus_distance_m,
-            sample_state.aperture_f_stop,
-        );
+                    base_settings,
+                    sample_state.hour,
+                    sample_state.date.as_deref(),
+                    sample_state.focus_distance_m,
+                    sample_state.aperture_f_stop,
+                );
                 let sun = render_atmosphere::astronomy::CelestialState::from_settings(&frame_settings).sun.dir_world;
                 let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(
                     request.output.width,
@@ -1575,10 +1575,7 @@ mod tests {
         for esperado in ["traçado", "redução de ruído", "codificação", "gravação"] {
             assert!(nomes.contains(&esperado), "faltou {esperado} em {nomes:?}");
         }
-        let tracado = etapas
-            .iter()
-            .find(|etapa| etapa["nome"] == "traçado")
-            .expect("etapa traçado");
+        let tracado = etapas.iter().find(|etapa| etapa["nome"] == "traçado").expect("etapa traçado");
         assert_eq!(tracado["vezes"], 3);
         let quadros = perfil["quadros"].as_array().expect("quadros");
         assert_eq!(quadros.len(), 3);
@@ -1656,10 +1653,7 @@ mod tests {
 
     #[test]
     fn video_retoma_do_quadro_concluido_sem_repetir_e_sem_parcial_como_final() {
-        for (modo, basename) in [
-            (VideoExecutionMode::Sequential, "retoma_seq"),
-            (VideoExecutionMode::Pipeline, "retoma_pipe"),
-        ] {
+        for (modo, basename) in [(VideoExecutionMode::Sequential, "retoma_seq"), (VideoExecutionMode::Pipeline, "retoma_pipe")] {
             let raiz = std::env::temp_dir().join(format!("hestia_vid_resume_{basename}_{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&raiz);
             std::fs::create_dir_all(&raiz).unwrap();

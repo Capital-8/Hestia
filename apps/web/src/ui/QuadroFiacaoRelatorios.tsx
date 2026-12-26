@@ -1,3 +1,4 @@
+import { formatQuantity, type ResolvedUnits } from '@hestia/model';
 import type { ReactElement } from 'react';
 import type { CorFioQuadro, FuncaoFioQuadro, ProblemaInteriorQuadro, VistaFrontalFiacao } from '@hestia/model';
 import { useT } from '../editor/i18n.ts';
@@ -16,12 +17,14 @@ interface Props {
   rotuloFuncao: (f: FuncaoFioQuadro) => string;
   rotuloCor: (c: CorFioQuadro) => string;
   onExportarCsv: () => void;
+  unidades: ResolvedUnits;
 }
 
 export function QuadroFiacaoRelatorios({
-  vista, selecionadoFio, problemas, erro, rotuloFuncao, rotuloCor, onExportarCsv,
+  vista, selecionadoFio, problemas, erro, rotuloFuncao, rotuloCor, onExportarCsv, unidades,
 }: Props): ReactElement {
   const { t } = useT();
+  const secaoTexto = (s: number): string => String(s).replace('.', unidades.decimalSymbol);
   return (
     <>
 <div className="qp-resumo">{t('qfi_lista_ligacoes')}</div>
@@ -56,9 +59,9 @@ export function QuadroFiacaoRelatorios({
               <td>{l.deNome}</td>
               <td>{l.paraNome}</td>
               <td>{rotuloFuncao(l.funcao)}</td>
-              <td>{l.secaoMm2}</td>
+              <td>{secaoTexto(l.secaoMm2)}</td>
               <td>{rotuloCor(l.cor)}</td>
-              <td>{l.comprimentoAproximadoM.toFixed(2)} m</td>
+              <td>{formatQuantity(unidades, 'length', l.comprimentoAproximadoM, { decimals: 2 })}</td>
               <td>{l.circuitoNome ?? l.circuitoId ?? ''}</td>
             </tr>
           ))}
@@ -75,7 +78,7 @@ export function QuadroFiacaoRelatorios({
   <ul className="qp-lista">
     {vista.materiais.porCorESecao.map((m) => (
       <li className="qp-item qp-material-item" key={`${m.cor}-${m.secaoMm2}`}>
-        <span className="qp-item-nome">{t('qfi_material_fio', { cor: rotuloCor(m.cor), secao: m.secaoMm2, metros: m.metros.toFixed(2), quantidade: m.quantidade })}</span>
+        <span className="qp-item-nome">{t('qfi_material_fio', { cor: rotuloCor(m.cor), secao: secaoTexto(m.secaoMm2), metros: formatQuantity(unidades, 'length', m.metros, { decimals: 2 }), quantidade: m.quantidade })}</span>
       </li>
     ))}
     {vista.materiais.ponteirasPorTipo.map((p) => (

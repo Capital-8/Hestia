@@ -1,3 +1,5 @@
+import { useT } from '../../editor/i18n.ts';
+import { decimalSymbolFor, type Lang } from '@hestia/model';
 import { fitasPorMaterial, type FerragemResolvida, type GrupoProducao, type LinhaLista, type ProducaoLista, type ResumoLista } from '@hestia/engine';
 import type { Catalogo, Material } from '@hestia/model';
 import { memo, type ReactElement } from 'react';
@@ -43,13 +45,15 @@ const GRUPOS_PRODUCAO: ReadonlyArray<{ id: GrupoProducao; rotulo: 'mov_prod_grup
   { id: 'ferragens', rotulo: 'mov_prod_grupo_ferragens' },
 ];
 
-const textoAngulo = (v: number | null): string => (v === null ? '' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
+/** Número curto (até uma casa) com o separador do idioma: ângulo em graus e densidade da espuma. */
+const textoCurto = (v: number | null, lang: Lang): string => (v === null ? '' : String(Math.round(v * 10) / 10).replace('.', decimalSymbolFor(lang)));
 
 function celulaFita(fita: string | null): string {
   return fita === null ? '' : '✔';
 }
 
 function FamiliaListaProducao({ producao, catalogo, materiais }: { producao: ProducaoLista; catalogo: Catalogo; materiais: readonly Material[] }): ReactElement {
+  const { lang } = useT();
   return (
     <div className="fam-lista-aba-conteudo">
       {producao.avisos.length > 0 && (
@@ -130,7 +134,7 @@ function FamiliaListaProducao({ producao, catalogo, materiais }: { producao: Pro
                     <td className="n">{l.recortes}</td>
                     <td className="n">{l.area === null ? '' : textoArea(l.area, 4)}</td>
                     <td className="n">{l.raio === null ? '' : textoMm(l.raio)}</td>
-                    <td className="n">{textoAngulo(l.angulo)}</td>
+                    <td className="n">{textoCurto(l.angulo, lang)}</td>
                     <td className="n">{l.comprimentoArco === null ? '' : textoMm(l.comprimentoArco)}</td>
                     <td className="n">{l.raioMinimo === null ? '' : textoMm(l.raioMinimo)}</td>
                     <td>{l.aviso === '' ? '' : tm('mov_prod_aviso_raio')}</td>
@@ -139,7 +143,7 @@ function FamiliaListaProducao({ producao, catalogo, materiais }: { producao: Pro
                     <td className="n">{l.tecidoM2 === null ? '' : textoArea(l.tecidoM2, 4)}</td>
                     <td className="n">{l.tecidoLinearM === null ? '' : textoMetros(l.tecidoLinearM)}</td>
                     <td className="n">{l.espumaM3 === null ? '' : textoVolume(l.espumaM3, 4)}</td>
-                    <td className="n">{l.densidadeKgM3 === null ? '' : textoAngulo(l.densidadeKgM3)}</td>
+                    <td className="n">{l.densidadeKgM3 === null ? '' : textoCurto(l.densidadeKgM3, lang)}</td>
                     <td className="n">{l.espessuraEspumaMm === null ? '' : textoMm(l.espessuraEspumaMm)}</td>
                     <td className="mono">{l.codigo ?? ''}</td>
                   </tr>

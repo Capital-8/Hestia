@@ -5,8 +5,12 @@
  */
 
 import { tetoNasBarras, type BarraNoCaminho } from './quadroFiacaoBarras.ts';
+import { caminhoNaProfundidade } from './quadroFiacaoSeparacaoCaminho.ts';
 
 type P3 = [number, number, number];
+
+/** Contagem do trabalho feito (para os testes): caminhos procurados e vezes em que a sobreposição foi recalculada. */
+export const diagnosticoSeparacao = { caminhos: 0, varreduras: 0 };
 
 export interface FioParaSeparar {
   pontos: ReadonlyArray<readonly [number, number, number]>;
@@ -25,8 +29,8 @@ const FUNDO_DA_CAPA_MM = 95.5;
 const DIAMETRO_GROSSO_MM = 9;
 const NIVEL_MM = 1;
 const AMOSTRA_MM = 1.25;
-/** Um nível por amostra, mudando de um em um: rampa de uns 30°, sem quina. */
-const RAMPAS = [-1, 0, 1] as const;
+/** Um nível por amostra, mudando de um em um (desce, segue, sobe): rampa de uns 30°, sem quina. */
+const RAMPAS = 3;
 /** Teto de trabalho: um emaranhado sem solução não pode travar a edição. */
 const TETO_DE_CUSTOS = 60e6;
 /** Encontros por condutor acima dos quais o desenho é um emaranhado sem lugar para separar (um quadro lotado fica em ~900). */
@@ -152,20 +156,28 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], barras: readonl
   const mexidos = new Set<number>();
   let trabalho = 0;
   const nivelY = (l: number): number => Y_MINIMO + l * NIVEL_MM;
-  const refazer = (i: number, firmeza: number): void => {
-    const a = am[i]!;
-    const n = a.y.length;
-    const R = RAMPAS.length;
-    const estados = n * NIVEIS * R;
-    const custo = new Float64Array(estados).fill(Infinity);
-    const de = new Int32Array(estados).fill(-1);
-    const local = new Float64Array(NIVEIS);
-    trabalho += estados;
+  // A sobreposição vista por um condutor só muda quando um vizinho muda: a versão de cada um diz quando refazer a conta.
+  const versao = new Int32Array(fios.length);
+  const perto = vizinhas.map((porAmostra) => {
+    const quem = new Set<number>();
+    for (const v of porAmostra) for (let n = 0; n < v.length; n += 5) quem.add(v[n]!);
+    return [...quem];
+  });
+  const carimbo = (i: number): number => perto[i]!.reduce((soma, j) => soma + versao[j]!, 0);
+  const vistas: Array<{ carimbo: number; local: Float64Array } | undefined> = [];
+  const sobreposicao = (i: number): Float64Array => {
+    const agora = carimbo(i);
+    const guardada = vistas[i];
+    if (guardada && guardada.carimbo === agora) return guardada.local;
+    diagnosticoSeparacao.varreduras += 1;
+    const n = am[i]!.y.length;
+    const local = guardada?.local ?? new Float64Array(n * NIVEIS);
+    local.fill(0);
     for (let k = 0; k < n; k++) {
       // Sobreposição em cada profundidade: cada vizinho só marca os níveis que alcança.
-      local.fill(0);
+      const base = k * NIVEIS;
       const teto = tetos[i]![k]!;
-      if (teto < Y_MAXIMO) for (let l = 0; l < NIVEIS; l++) local[l] = naBarra(nivelY(l), teto);
+      if (teto < Y_MAXIMO) for (let l = 0; l < NIVEIS; l++) local[base + l] = naBarra(nivelY(l), teto);
       const v = vizinhas[i]![k]!;
       for (let q = 0; q < v.length; q += 5) {
         const yv = am[v[q]!]!.y[v[q + 1]!]!;
@@ -173,45 +185,27 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], barras: readonl
         const alcance = Math.sqrt(vao * vao - v[q + 2]!);
         const fim = Math.min(NIVEIS - 1, Math.floor((yv + alcance - Y_MINIMO) / NIVEL_MM));
         for (let l = Math.max(0, Math.ceil((yv - alcance - Y_MINIMO) / NIVEL_MM)); l <= fim; l++) {
-          local[l] = local[l]! + v[q + 4]! * (0.25 + (vao - Math.sqrt(v[q + 2]! + (yv - nivelY(l)) ** 2)) / vao);
-        }
-      }
-      // As pontas não saem do terminal.
-      const folga = k === 0 || k === n - 1 ? NIVEL_MM / 2 : Infinity;
-      for (let l = 0; l < NIVEIS; l++) {
-        const desvio = Math.abs(nivelY(l) - a.original[k]!);
-        if (desvio > folga) continue;
-        // Cabo grosso de fase é rígido: não é empurrado para além do fundo da caixa (o terra pode correr rente ao fundo).
-        if (fios[i]!.diametro >= DIAMETRO_GROSSO_MM && !fios[i]!.grupo.endsWith('|terra') && nivelY(l) > Math.max(a.original[k]!, FUNDO_DA_CAPA_MM + 0.4 - fios[i]!.diametro / 2)) continue;
-        // Cabo grosso é rígido: quem sai do lugar é o fino.
-        const aqui = firmeza * local[l]! + 0.004 * desvio * (fios[i]!.diametro / 3.4) ** 3
-          + 1 * Math.max(0, nivelY(l) + fios[i]!.diametro / 2 - FUNDO_DA_CAPA_MM);
-        for (let r = 0; r < R; r++) {
-          const estado = (k * NIVEIS + l) * R + r;
-          if (k === 0) { custo[estado] = aqui; continue; }
-          const m = l - RAMPAS[r]!;
-          if (m < 0 || m >= NIVEIS) continue;
-          let melhor = Infinity;
-          let origem = -1;
-          for (let q = Math.max(0, r - 1); q <= Math.min(R - 1, r + 1); q++) {
-            const anterior = ((k - 1) * NIVEIS + m) * R + q;
-            const t = custo[anterior]! + 0.05 * Math.abs(r - q);
-            if (t < melhor) { melhor = t; origem = anterior; }
-          }
-          if (origem < 0) continue;
-          custo[estado] = melhor + aqui + 0.02 * Math.abs(RAMPAS[r]!);
-          de[estado] = origem;
+          local[base + l] = local[base + l]! + v[q + 4]! * (0.25 + (vao - Math.sqrt(v[q + 2]! + (yv - nivelY(l)) ** 2)) / vao);
         }
       }
     }
-    let estado = -1;
-    let menor = Infinity;
-    for (let q = (n - 1) * NIVEIS * R; q < estados; q++) if (custo[q]! < menor) { menor = custo[q]!; estado = q; }
-    if (estado < 0) return;
-    for (let k = n - 1; k >= 0 && estado >= 0; k--) {
-      a.y[k] = nivelY(Math.floor(estado / R) % NIVEIS);
-      estado = de[estado]!;
-    }
+    vistas[i] = { carimbo: agora, local };
+    return local;
+  };
+  const refazer = (i: number, firmeza: number): void => {
+    const a = am[i]!;
+    const n = a.y.length;
+    trabalho += n * NIVEIS * RAMPAS;
+    diagnosticoSeparacao.caminhos += 1;
+    const niveis = caminhoNaProfundidade({
+      local: sobreposicao(i), original: a.original, niveis: NIVEIS, yMinimo: Y_MINIMO, nivelMm: NIVEL_MM,
+      diametro: fios[i]!.diametro, fundoDaCapa: FUNDO_DA_CAPA_MM, firmeza,
+      // Cabo grosso de fase é rígido: não é empurrado para além do fundo da caixa (o terra pode correr rente ao fundo).
+      rigido: fios[i]!.diametro >= DIAMETRO_GROSSO_MM && !fios[i]!.grupo.endsWith('|terra'),
+    });
+    if (!niveis) return;
+    const anterior = a.y;
+    a.y = Float64Array.from(niveis, nivelY);
     // Alisa só o que foi mudado (quina em tubo fino aparece riscada). Feito já, para os outros verem a forma final.
     let mudanca = a.y.map((v, k) => (k === 0 || k === n - 1 ? 0 : v - a.original[k]!));
     for (let volta = 0; volta < ALISAMENTOS; volta++) {
@@ -219,6 +213,7 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], barras: readonl
       mudanca = antes.map((v, k) => (k === 0 || k === n - 1 ? 0 : (antes[k - 1]! + 2 * v + antes[k + 1]!) / 4));
     }
     a.y = a.original.map((v, k) => v + mudanca[k]!);
+    if (a.y.some((v, k) => v !== anterior[k])) versao[i] = versao[i]! + 1;
     mexidos.add(i);
   };
   // Com barras no vão entre as fileiras (quadro montado pela janela) há encontros sem solução: ver o fim de cada passada.
