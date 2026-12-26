@@ -34,7 +34,7 @@ fn contratos_de_iluminacao_interna_e_noite_estao_ativos() {
     );
     // Luzes locais em todos os rebatimentos para propagar entre cômodos.
     assert!(
-        PATHTRACE_WGSL.contains("pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, sheen, diffuse_bounces == 0u && glass_steps == 0u, true, &rng)"),
+        PATHTRACE_WGSL.contains("pt_eval_direct_nee_foliage(p, n, geom_n, v, albedo, f0, rough, metal, sheen, foliage_trans, diffuse_bounces == 0u && glass_steps == 0u, true, &rng)"),
         "luzes locais devem contribuir em todos os rebatimentos"
     );
 }
