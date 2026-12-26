@@ -11,6 +11,7 @@
 
 import { furnitureTextureBytes, type FurnitureTexture, type Project } from '@hestia/model';
 import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
+import { decodificarImagemNavegador } from '../../editor/decodificarImagem.ts';
 import { URL_CATALOGO, URL_TEXTURAS } from '../../editor/texturasOnline.ts';
 import { nomeTexturaDeBloco } from '../../plugins/sceneBlocos.ts';
 import {
@@ -443,26 +444,6 @@ function nomeHdriSeguro(original: string, forHdrExt: boolean): string {
   const extOriginal = original.toLowerCase().endsWith('.exr') ? '.exr' : '.hdr';
   const ext = forHdrExt ? '.hdr' : extOriginal;
   return `hdri-${slug.slice(0, 48)}${ext}`;
-}
-
-/** Decodifica PNG/JPEG/WebP para pixels RGBA8 usando o ambiente DOM do navegador. */
-async function decodificarImagemNavegador(file: File): Promise<{ width: number; height: number; rgba8: Uint8ClampedArray }> {
-  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
-    throw new Error('conversão de PNG/JPEG para HDRI requer o ambiente gráfico do aplicativo');
-  }
-  const bitmap = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('contexto 2D indisponível para converter imagem HDRI');
-    ctx.drawImage(bitmap, 0, 0);
-    const imgData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
-    return { width: bitmap.width, height: bitmap.height, rgba8: imgData.data };
-  } finally {
-    bitmap.close();
-  }
 }
 
 /**
