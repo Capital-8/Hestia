@@ -25,7 +25,8 @@ import { emendasDeFacetas, tracosSemEmendas } from './sectionEmendas.ts';
 import { highlightOps } from './highlight.ts';
 import { estiloMepNoCorte, halosLigacaoNoCorte } from './sectionMep.ts';
 import { sectionStyleOf } from './style.ts';
-import { silhuetasPlantaNoCorte } from './vegetacao.ts';
+import { desenharVegetacaoNaVista, marcarPredios } from './vegetacaoNaVista.ts';
+import type { PredioNaVista } from './vegetacao.ts';
 import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
 import type { SectionArmadurasOptions } from './armaduras.ts';
 import { aplicarArmadurasNaSecao } from './armadurasAplicar.ts';
@@ -444,9 +445,13 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     }];
   });
   const paintList: Paint[] = [...s.beyond.map((b): Paint => ({ depth: b.depth, cut: false, draw: () => drawBeyond(b) })), ...s.openings.map((o): Paint => ({ depth: o.depth, cut: false, draw: () => drawOpening(o) })), ...cutPaint];
-  paintList.sort((x, y) => y.depth - x.depth || Number(x.cut) - Number(y.cut)); for (const item of paintList) item.draw();
+  paintList.sort((x, y) => y.depth - x.depth || Number(x.cut) - Number(y.cut));
+  // O que cada item pinta é o que tapa a vegetação que está mais longe que ele.
+  const predios: PredioNaVista[] = [], marcarPredio = (de: number, depth: number): void => marcarPredios(predios, fills, de, depth);
+  for (const item of paintList) { const de = fills.length; item.draw(); marcarPredio(de, item.cut || item.depth <= 1e-6 ? -Infinity : item.depth); }
   // Telhado visto de fora (ver `roofDrawingsOf`): preenchimentos, silhueta e uma linha por divisa, no peso por proximidade.
   for (const rd of roofDrawingsOf(roofItems, s.roofEdges)) {
+    const deTelhado = fills.length;
     const sample = rd.fills[0]?.sample ?? roofItems.find((x) => x.roofId === rd.roofId)!;
     const cat = categoryOf(sample, p);
     const pt = paint[cat];
@@ -463,6 +468,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
         fills.push({ polygons: f.polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
       }
     }
+    marcarPredio(deTelhado, Math.min(...rd.fills.map((x) => x.sample.depth), maxDepth));
     if (rd.silhouette.length > 0) silhouetteParts.push(rd.silhouette);
     const width = strokeWidth(byProximity(projWidth(cat), rd.depth));
     for (const ring of ringsOf(rd.silhouette)) strokes.push({ pts: ring, closed: true, ...width, color: line, alpha: linhaOpacidade(pt) });
@@ -483,18 +489,6 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const hiddenAny = GRAPHICS_CATEGORIES.some((c) => !paint[c].visible);
   const silhouette = hiddenAny || hasHidden || comCorpos || s !== sBase || roofItems.length > 0 ? (silhouetteParts.length > 0 ? semFrestas(union(...silhouetteParts)) : []) : s.silhouette;
   for (const ring of ringsOf(silhouette)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth('wall')), color: theme.ink, alpha: 1 });
-
-  // Vegetação no corte/elevação: silhueta simplificada por planta, com altura e copa reais, no peso de projeção da
-  // categoria (da tabela de penas do projeto). A planta oculta pela vista/categoria não sai.
-  if (paint.vegetacao.visible) {
-    const ptVeg = paint.vegetacao;
-    const larguraVeg = strokeWidth(projWidth('vegetacao'));
-    for (const v of silhuetasPlantaNoCorte(p, s, hidden)) {
-      const cor = halftone(ptVeg.color ?? v.cor, ptVeg);
-      for (const ring of v.aneis) strokes.push({ pts: ring, closed: true, ...larguraVeg, color: cor, alpha: linhaOpacidade(ptVeg) });
-      for (const tr of v.tracos) strokes.push({ pts: tr, closed: false, ...larguraVeg, color: cor, alpha: linhaOpacidade(ptVeg) });
-    }
-  }
 
   // Armaduras 2D são montadas em listas próprias para entrarem por último (por cima do desenho e das anotações), mas
   // o perfil de detalhamento só entra quando há armadura visível (ou anotação da vista) — ocultar tudo não muda o desenho.
@@ -546,6 +540,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   massaCorteOps(p, s, theme, input.dark, hidden, paint.mass, fills, strokes, input.highlight);
   guardaCorpoCorteOps(p, s, theme, input.dark, hidden, paint.railing, fills, strokes, { revelados: revealed, contorno: (pts) => revealGC.push({ pts, closed: true, widthPx: REVEAL_WIDTH, color: REVEAL_COLOR, alpha: 1 }) }, input.highlight);
   strokes.push(...revealGC);
+  // Vegetação no corte/elevação, depois de todo o modelo: esconde o que está atrás e é escondida pela construção da frente.
+  if (paint.vegetacao.visible) desenharVegetacaoNaVista({ project: p, section: s, hidden, paint: paint.vegetacao, papel: paper, fundo: theme.bg, semFundo: wire, escala: style.scale, predios, manter: marcas, fills, strokes });
   const realceTN = terrenoCorteRealce(p, s, theme, hidden, paint.site, input.highlight);
   fills.push(...levelFills);
   for (const f of levelFills) marcas.add(f);

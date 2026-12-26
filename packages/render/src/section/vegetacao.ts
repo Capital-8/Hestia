@@ -1,7 +1,11 @@
-import type { Vec2 } from '@hestia/geom';
+import type { MultiPolygon, Vec2 } from '@hestia/geom';
 import { plantasAssentadas, planoDaSecao, segmentosDoCorte, type SectionResult } from '@hestia/engine';
 import type { Id, Project } from '@hestia/model';
 import { obterEspecieVegetacao, type SimboloPlanta2d } from '../vegetacao/catalogo.ts';
+import { colocarEmVista } from '../vegetacao/desenho2d/colocar.ts';
+import { ESCALA_DO_NIVEL_REDUZIDO, temDesenho } from '../vegetacao/desenho2d/dados.ts';
+import { ocultarEmOrdem, type ItemDaCena } from '../vegetacao/desenho2d/ocultar.ts';
+import type { Oclusor } from '../vegetacao/desenho2d/recorte.ts';
 
 /**
  * Silhueta da planta no corte e na elevação: geometria simplificada em coordenadas `(t, z)` do plano da vista, com a
@@ -26,6 +30,25 @@ export interface SilhuetaPlantaCorte {
   aneis: Vec2[][];
   /** Traços abertos em `(t, z)`. */
   tracos: Vec2[][];
+  /**
+   * Só nas espécies com desenho tirado do modelo 3D: o fundo opaco (um multipolígono por anel) e a cena para esconder o
+   * que está atrás. Nelas `aneis` é vazio e `tracos` já vem sem o que outras plantas e a construção da frente cobrem.
+   */
+  fundo?: MultiPolygon[];
+  internas?: Vec2[][];
+  cena?: ItemDaCena;
+}
+
+/** Parte da construção vista na vista, com a distância ao plano de corte (0 = cortada). */
+export interface PredioNaVista {
+  depth: number;
+  oclusor: Oclusor;
+}
+
+export interface OpcoesDaSilhueta {
+  predios?: readonly PredioNaVista[];
+  /** Denominador da escala da vista. */
+  escala?: number;
 }
 
 function elipse(cx: number, cy: number, rx: number, ry: number, n = 32): Vec2[] {
@@ -108,12 +131,18 @@ export function silhuetaPlantaGeom(simbolo: SimboloPlanta2d, t: number, base: nu
   }
 }
 
+/** Acima disto numa mesma vista de corte ou fachada, o nível reduzido. */
+const PLANTAS_NA_VISTA_NO_NIVEL_CHEIO = 150;
+
 /** Plantas visíveis na vista de corte/elevação, já projetadas em `(t, z)` e com a silhueta de cada espécie. */
-export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: ReadonlySet<Id>): SilhuetaPlantaCorte[] {
+export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: ReadonlySet<Id>, opcoes: OpcoesDaSilhueta = {}): SilhuetaPlantaCorte[] {
   const plano = planoDaSecao(s);
   if (!plano) return [];
   const ocultos = hidden ?? new Set<Id>();
   const out: SilhuetaPlantaCorte[] = [];
+  const assentadas = plantasAssentadas(p, ocultos);
+  const reduzido = (opcoes.escala ?? 100) >= ESCALA_DO_NIVEL_REDUZIDO || assentadas.filter((q) => temDesenho(q.especieId)).length > PLANTAS_NA_VISTA_NO_NIVEL_CHEIO;
+  const geometrias = new Map<SilhuetaPlantaCorte, ReturnType<typeof colocarEmVista>>();
   for (const seg of segmentosDoCorte(plano)) {
     const dx = seg.line.b.x - seg.line.a.x;
     const dy = seg.line.b.y - seg.line.a.y;
@@ -121,7 +150,7 @@ export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: Re
     if (len < 1e-9) continue;
     const d = { x: dx / len, y: dy / len };
     const n = { x: -d.y, y: d.x };
-    for (const q of plantasAssentadas(p, ocultos)) {
+    for (const q of assentadas) {
       const donoId = q.origem === 'espalhamento' ? q.id.split('#')[0]! : q.id;
       if (ocultos.has(q.id) || ocultos.has(donoId)) continue;
       const rx = Math.max(0.02, q.copa / 2);
@@ -132,11 +161,23 @@ export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: Re
       if (t < -rx || t > len + rx) continue;
       if (depth < -rx || depth > seg.line.depth + rx) continue;
       const sp = obterEspecieVegetacao(q.especieId);
-      const g = silhuetaPlantaGeom(sp.simbolo2d, seg.offset + t, q.z, q.altura, q.copa);
-      out.push({ id: q.id, donoId, origem: q.origem, especieId: q.especieId, cor: sp.corSimbolo2d, altura: q.altura, copa: q.copa, base: q.z, t: seg.offset + t, depth, ...g });
+      const novo = temDesenho(q.especieId) ? colocarEmVista(q, seg.offset + t, q.z, Math.atan2(n.y, n.x), reduzido) : null;
+      const g = novo ? { aneis: [], tracos: [] } : silhuetaPlantaGeom(sp.simbolo2d, seg.offset + t, q.z, q.altura, q.copa);
+      const item: SilhuetaPlantaCorte = { id: q.id, donoId, origem: q.origem, especieId: q.especieId, cor: sp.corSimbolo2d, altura: q.altura, copa: q.copa, base: q.z, t: seg.offset + t, depth, ...g };
+      if (novo) geometrias.set(item, novo);
+      out.push(item);
     }
   }
   // Do mais longe ao mais perto, para o que está na frente ficar por cima.
   out.sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) || a.t - b.t);
+  const novas = out.filter((v) => geometrias.has(v));
+  const cenas = novas.map((v): ItemDaCena => ({ geom: geometrias.get(v)!, frente: (opcoes.predios ?? []).filter((b) => b.depth < v.depth).map((b) => b.oclusor) }));
+  ocultarEmOrdem(cenas).forEach((visivel, i) => {
+    const v = novas[i]!;
+    v.tracos = visivel.linhas;
+    v.internas = visivel.internas;
+    v.fundo = visivel.fundo;
+    v.cena = cenas[i]!;
+  });
   return out;
 }

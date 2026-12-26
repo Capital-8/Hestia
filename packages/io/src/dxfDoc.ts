@@ -69,6 +69,8 @@ export interface DxfLineEntity {
   b: DxfPoint;
   /** Cor ACI própria da entidade (código 62); ausente = ByLayer. */
   color?: number;
+  /** Espessura própria, em centésimos de mm (código 370); ausente = a da camada. */
+  lineWeight?: number;
 }
 
 /** Texto (TEXT) de uma linha, já na altura da vista (metros). */
@@ -419,6 +421,7 @@ export function writeDxf2000(doc: DxfDoc): string {
     } else if (e.kind === 'line') {
       common(h(), 'LINE');
       if (e.color !== undefined) rec(62, e.color);
+      if (e.lineWeight !== undefined) rec(370, e.lineWeight);
       rec(100, 'AcDbLine');
       rec(10, len(e.a.x));
       rec(20, len(e.a.y));
