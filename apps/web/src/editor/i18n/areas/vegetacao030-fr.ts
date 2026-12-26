@@ -77,6 +77,7 @@ export const FR_VEG030: Record<ChaveVeg030, string> = {
   veg_host_vaso: 'Pot',
   veg_prop_vaso_altura: 'Hauteur du pot',
   veg_prop_cota: 'Décalage vertical',
+  veg_prop_ocultar_atras: 'Masquer ce qui est derrière',
   veg_prop_qtd: 'Plantes générées',
   veg_prop_borrachas: 'Gommes (exceptions)',
   veg_prop_limpar_borrachas: 'Annuler les gommes',

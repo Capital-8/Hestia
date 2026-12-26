@@ -77,6 +77,7 @@ export const ES_VEG030: Record<ChaveVeg030, string> = {
   veg_host_vaso: 'Maceta',
   veg_prop_vaso_altura: 'Altura de la maceta',
   veg_prop_cota: 'Desplazamiento vertical',
+  veg_prop_ocultar_atras: 'Ocultar lo que está detrás',
   veg_prop_qtd: 'Plantas generadas',
   veg_prop_borrachas: 'Borradores (excepciones)',
   veg_prop_limpar_borrachas: 'Deshacer los borradores',

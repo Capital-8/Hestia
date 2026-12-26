@@ -75,8 +75,6 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   // Planta: lê das camadas só o `materialId` e o giro da textura (sem espessura), para girar a hachura.
   'packages/render/src/plan/build.ts',
   'packages/render/src/plan/tags.ts',
-  // Vegetação em planta: lê a soma das camadas do tipo de parede só para o afastamento do centro da parede; não é cortina.
-  'packages/render/src/plan/vegetacao.ts',
   // Falso positivo: gira a textura da camada do material na pintura da planta; não é espessura nem camada-sombra de cortina.
   'packages/render/src/plan/build.ts',
   'tests/ifc-export/canonical.ts',

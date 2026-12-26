@@ -331,6 +331,8 @@ export interface PlantaDoProjeto {
   semente: number;
   /** Cota (m) do pé da planta: nível + deslocamento. A vista 3D e o render podem trocar por uma amostra do terreno. */
   z: number;
+  /** `false` quando a planta não esconde o que está atrás; ausente = esconde. */
+  ocultaAtras?: boolean;
 }
 
 const CACHE_PLANTA = new WeakMap<Planta, { z: number; q: PlantaDoProjeto }>();
@@ -352,7 +354,7 @@ function wrapperDaPlanta(p: Project, e: Planta): PlantaDoProjeto {
   const z = levelElevation(p, e.levelId) + e.cotaBase + (e.hospedeiro === 'vaso' ? (e.vasoAltura ?? 0) : 0);
   const guardado = CACHE_PLANTA.get(e);
   if (guardado && guardado.z === z) return guardado.q;
-  const q: PlantaDoProjeto = { id: e.id, origem: 'planta', levelId: e.levelId, especieId: e.especieId, at: e.at, altura: e.altura, copa: e.copa, giro: e.giro, semente: e.semente, z };
+  const q: PlantaDoProjeto = { id: e.id, origem: 'planta', levelId: e.levelId, especieId: e.especieId, at: e.at, altura: e.altura, copa: e.copa, giro: e.giro, semente: e.semente, z, ...(e.ocultaAtras === false ? { ocultaAtras: false } : {}) };
   CACHE_PLANTA.set(e, { z, q });
   return q;
 }
@@ -363,7 +365,7 @@ function wrappersDoEspalhamento(p: Project, e: Espalhamento): PlantaDoProjeto[] 
   const guardado = CACHE_ESP_PROJ.get(e);
   if (guardado && guardado.lista === lista && guardado.z === z) return guardado.wrappers;
   const wrappers = lista.map((g): PlantaDoProjeto => ({
-    id: g.id, origem: 'espalhamento', levelId: e.levelId, especieId: g.especieId, at: g.at, altura: g.altura, copa: g.copa, giro: g.giro, semente: g.semente, z,
+    id: g.id, origem: 'espalhamento', levelId: e.levelId, especieId: g.especieId, at: g.at, altura: g.altura, copa: g.copa, giro: g.giro, semente: g.semente, z, ...(e.ocultaAtras === false ? { ocultaAtras: false } : {}),
   }));
   CACHE_ESP_PROJ.set(e, { lista, z, wrappers });
   return wrappers;
