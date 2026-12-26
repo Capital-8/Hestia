@@ -53,6 +53,7 @@ import { caixaDoNomeDeAmbiente } from './labelGeometry.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
+import { marcadoresNoPapel } from './marcadoresNoPapel.ts';
 import { projectionStrokes } from './projections.ts';
 import { contornoDoGenerico } from './genericoContorno.ts';
 import { ehFamiliaPreventivoComChamada, ehFamiliaPlacaDePlanta } from '@hestia/model';
@@ -927,8 +928,8 @@ export function buildPlanDrawListPapel(input: PlanInput): PlanDrawList {
     : undefined;
   const gOps = buildPlanGeometry({ ...input, placaCompleta: true, ...(quadroDoPapel ? { quadroDoPapel } : {}) });
   const oOps = buildPlanOverlay(input);
-  const g = resolverZoom({ ...gOps, labels: [] }, zoom);
-  const o = resolverZoom({ ...oOps, labels: [] }, zoom);
+  const g = resolverZoom({ ...gOps, strokes: marcadoresNoPapel(gOps.strokes), labels: [] }, zoom);
+  const o = resolverZoom({ ...oOps, strokes: marcadoresNoPapel(oOps.strokes), labels: [] }, zoom);
   const grid = input.showGrid ? gridStrokes(input.viewport, input.theme) : [];
   return {
     background: input.theme.bg,

@@ -166,6 +166,7 @@ export * from './structural.ts';
 export * from './sectionStructural.ts';
 export * from './structuralSchedule.ts';
 export * from './tagPlacement.ts';
+export * from './labelPoint.ts';
 export { cleanOutlineRing, RING_MICRO_EDGE, RING_STRAIGHT_DEG } from './ringClean.ts';
 export * from './kernelMassa.ts';
 export * from './massaProjeto.ts';

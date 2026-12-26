@@ -83,6 +83,8 @@ export interface StrokeOp {
   dash?: [number, number];
   /** Marcador em pixels de tela: cada ponto sai deslocado de `deslocamentoPx[i] / zoom` (m); mesmo tamanho para qualquer zoom. */
   deslocamentoPx?: Vec2[];
+  /** O marcador também vale na folha: na prancha, seus pixels (a 96 por polegada) viram milímetros de papel. */
+  marcadorNoPapel?: boolean;
   /** Só aparece a partir deste zoom (px/m): o shader esconde o traço abaixo dele; ausente = sempre. */
   zoomMin?: number;
   /** Papel do traço na esquadria (ombreira, folha, arco...), para depuração e testes da prévia. */

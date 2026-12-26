@@ -20,7 +20,7 @@ const VIEW: Viewport = { cx: 0.5, cy: 1.5, zoom: ZOOM, width: 800, height: 600 }
 const PROJECT: Project = createEmptyProject();
 
 const stair = () => straightStair({ risers: N, tread: P, riserH: H, width: 1 });
-const ops = (detail: DetailLevel = 'medium', s = stair()) => resolverZoom(stairFills(PROJECT, [s], LIGHT, false, detail, VIEW), VIEW.zoom);
+const ops = (detail: DetailLevel = 'medium', s = stair()) => resolverZoom(stairFills(PROJECT, [s], LIGHT, false, detail, VIEW, undefined, undefined, 50), VIEW.zoom);
 
 /** Linhas de espelho: abertas, de dois pontos, sem tracejado (o único tipo de traço com 2 pontos). */
 const risersOf = (strokes: ReturnType<typeof ops>['strokes']) => strokes.filter((s) => !s.closed && s.pts.length === 2 && !s.dash && s.widthPx === RISER_PX);
@@ -56,6 +56,14 @@ describe('escada na planta (decisão 0011 §1)', () => {
     expect(sobe).toBeDefined();
     expect(sobe.at.x).toBeCloseTo(0.5, 9);
     expect(sobe.at.y).toBeCloseTo(P, 9);
+  });
+
+  it('números e SOBE só saem quando cabem no papel: a 1:50 saem, a 1:100 não; degraus e seta ficam', () => {
+    const em = (escala: number) => stairFills(PROJECT, [stair()], LIGHT, false, 'medium', VIEW, undefined, undefined, escala);
+    expect(em(50).labels.map((l) => l.text)).toEqual(['SOBE', ...Array.from({ length: N }, (_, i) => String(i + 1))]);
+    expect(em(100).labels).toEqual([]);
+    expect(em(100).strokes).toHaveLength(em(50).strokes.length);
+    expect(em(100).fills).toHaveLength(em(50).fills.length);
   });
 
   it('símbolo de corte: zigue-zague que cruza a caminhada na cota de 1,20 m, na largura do lance', () => {
@@ -165,7 +173,7 @@ function projectWithSlab(): Project {
   return s.project;
 }
 
-const opsIn = (p: Project, detail: DetailLevel = 'medium', s = stair()) => resolverZoom(stairFills(p, [s], LIGHT, false, detail, VIEW), VIEW.zoom);
+const opsIn = (p: Project, detail: DetailLevel = 'medium', s = stair()) => resolverZoom(stairFills(p, [s], LIGHT, false, detail, VIEW, undefined, undefined, 50), VIEW.zoom);
 
 /** Centro da chegada (o degrau nº N): a faixa de N·p a N·p + p, na largura do lance. */
 const arrivalCenter = { x: 0.5, y: N * P + P / 2 };

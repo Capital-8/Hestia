@@ -397,7 +397,7 @@ export class OpeningTool extends ToolBase {
         if (assignments.length > 0) this.env.exec({ type: 'setMarks', assignments });
       }
       // Revit "Tag on Placement": a etiqueta (elemento próprio, arrastável) nasce junto com a esquadria, do lado certo.
-      const at = options.openingTagOnPlace !== false ? openingTagPoint(this.env.project(), o.id) : null;
+      const at = options.openingTagOnPlace !== false ? openingTagPoint(this.env.project(), o.id, { planId: viewPlanId(this.env) }) : null;
       if (at) {
         const item = { id: newId('tag'), hostId: o.id, at, property: 'mark', familyId: openingTagFamilyId(this.env.project().settings), leader: false } as const;
         if (!addSectionTag(this.env, item)) this.env.exec({ type: 'addTag', levelId: this.env.levelId(), planId: viewPlanId(this.env), item });

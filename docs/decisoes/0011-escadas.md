@@ -159,6 +159,9 @@ número do último espelho do lance anterior, então o primeiro degrau depois de
 8 + 8 espelhos, lance 1 = 1 a 7, patamar sem rótulo, lance 2 = 9 a 15. Um lance com erro de croqui não altera a numeração dos seguintes,
 porque a referência é a cota. Sem altura real do espelho, vale o índice do degrau no lance.
 
+**Textos que não cabem na escala.** Os números dos degraus e o "SOBE" só saem quando o piso, em papel, tem pelo menos duas
+alturas de letra (3,2 mm): a 1:50 e 1:75 saem; a 1:100 (piso de 0,28 m = 2,8 mm) ficam só os degraus, o corte e a seta.
+
 **Pegar linhas** (A8, `docs/paridade/escadas.md`). Método de desenho na barra da ferramenta Escada (`StairOptionsBar.tsx`), ao lado de
 Linha e Arco, sobre os sub-modos Limites, Espelhos e Caminhada; no Patamar não vale (`setPick` recusa). O clique pega a linha sob o
 cursor: parede (eixo, faces ou núcleo, conforme a captura), linha de outra escada (a que está em edição fica de fora) ou aresta de laje

@@ -227,8 +227,9 @@ describe('folhas de arquitetura A-00 a A-08 (revisão)', () => {
     const g = list.groups[0]!;
     const hachuras = g.paths.filter((p) => p.role === 'hatch');
     // 1311 depois de a laje de concreto deixar de ter padrão de superfície e as réguas passarem a ter as juntas verticais.
-    // 1334 com a paginação recortada nos móveis e textos: uma linha interrompida vira dois trechos.
-    expect(hachuras.length).toBe(1334);
+    // 1328 com a paginação recortada nos móveis e textos: uma linha interrompida vira dois trechos. Eram 1334 enquanto a
+    // planta tinha cadeias de cotas internas, cujos textos cortavam mais linhas; elas saíram (folhasSeloCotas031 exige).
+    expect(hachuras.length).toBe(1328);
     // A folha desenha a superfície dos pisos do exemplo com o padrão de material e a espessura de papel da escala.
     const plano = planOf(p, 'lv_0');
     const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
