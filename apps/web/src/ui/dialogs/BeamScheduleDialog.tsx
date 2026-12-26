@@ -131,7 +131,7 @@ export function BeamScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_beam}</Vazio> : <Dica>{t.sched_none_beam}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.beamId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof BeamScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.beamId} alvos={(r) => [r.beamId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof BeamScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_beam_one : t.sched_noun_beam}</span>
             <span>{t.egs_csv_col_comprimento} {formatQuantity(units, 'length', totals.length, { decimals: 2 })}</span>

@@ -131,7 +131,7 @@ export function ColumnScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_column}</Vazio> : <Dica>{t.sched_none_column}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.columnId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof ColumnScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.columnId} alvos={(r) => [r.columnId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof ColumnScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_column_one : t.sched_noun_column}</span>
             <span>{t.col_volume} {formatQuantity(units, 'volume', totals.volume, { decimals: 3 })}</span>

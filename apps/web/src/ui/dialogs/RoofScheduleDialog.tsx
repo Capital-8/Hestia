@@ -130,7 +130,7 @@ export function RoofScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_roof}</Vazio> : <Dica>{t.sched_none_roof}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.roofId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoofScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.roofId} alvos={(r) => [r.roofId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoofScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_roof_one : t.sched_noun_roof}</span>
             <span>{t.sched_total_plan_area} {formatQuantity(units, 'area', totals.planArea, { decimals: 2 })}</span>

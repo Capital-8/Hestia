@@ -122,7 +122,7 @@ export function FloorScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_floor}</Vazio> : <Dica>{t.sched_none_floor}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.floorId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof FloorScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.floorId} alvos={(r) => [r.floorId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof FloorScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_floor_one : t.sched_noun_floor}</span>
             <span>{t.sched_total_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

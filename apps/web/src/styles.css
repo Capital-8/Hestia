@@ -817,6 +817,9 @@ select option, select optgroup { line-height: 1.4; }
 .wsched-vspacer td { padding: 0; border: 0; height: calc(var(--h, 0) * 1px); line-height: 0; }
 .wsched { min-width: max(880px, var(--larg, 0px)); }
 .wsched th.num, .wsched td.num { text-align: right; }
+.wsched tbody tr[tabindex] { cursor: pointer; }
+.wsched tbody tr[tabindex]:hover td { background: var(--accent-soft); }
+.wsched tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wsched .wsched-grupo th { color: var(--fg); font-weight: 600; padding-top: 6px; }
 .wsched .wsched-subtotal th, .wsched .wsched-subtotal td { border-bottom: 1px solid var(--line); color: var(--fg-soft); font-weight: 600; }
 .wsched .wsched-total-geral th, .wsched .wsched-total-geral td { border-top: 2px solid var(--line); color: var(--fg); font-weight: 700; }

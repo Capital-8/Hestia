@@ -120,7 +120,7 @@ export function StairScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_stair}</Vazio> : <Dica>{t.sched_none_stair}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.stairId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof StairScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.stairId} alvos={(r) => [r.stairId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof StairScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_stair_one : t.sched_noun_stair}</span>
             <span>{t.sched_total_plan_area} {formatQuantity(units, 'area', totals.planArea, { decimals: 2 })}</span>

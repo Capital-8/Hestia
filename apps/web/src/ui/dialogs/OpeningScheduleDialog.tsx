@@ -168,7 +168,7 @@ export function OpeningScheduleTable(props: {
   grupos?: Grupo<OpeningScheduleRow>[] | null;
 }): ReactElement {
   const { rows, cols, units, lang = 'pt', sort, onSort, t, grupos } = props;
-  return <TabelaElementos colunas={colunasDeVaos(cols, units, lang, t)} linhas={rows} grupos={grupos} chave={chaveDaLinha} sort={sort} onSort={(k) => onSort(k as keyof OpeningScheduleRow)} />;
+  return <TabelaElementos colunas={colunasDeVaos(cols, units, lang, t)} linhas={rows} grupos={grupos} chave={chaveDaLinha} alvos={(r) => r.ids} sort={sort} onSort={(k) => onSort(k as keyof OpeningScheduleRow)} />;
 }
 
 /** Tabela de portas e janelas com ordenação, filtro por categoria, colunas opcionais, totais e exportação CSV (padrão da tabela de escadas). */

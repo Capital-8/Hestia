@@ -112,7 +112,7 @@ export function RoomScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{translate(lang, 'scx_empty_room', { key: sufixoAtalho('room') })}</Vazio> : <Dica>{t.sched_none_room}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.roomId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoomScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.roomId} alvos={(r) => [r.roomId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoomScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_room_one : t.sched_noun_room}</span>
             <span>{t.sched_total_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

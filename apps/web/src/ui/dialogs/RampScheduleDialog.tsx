@@ -122,7 +122,7 @@ export function RampScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_ramp}</Vazio> : <Dica>{t.sched_none_ramp}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.rampId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RampScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.rampId} alvos={(r) => [r.rampId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RampScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_ramp_one : t.sched_noun_ramp}</span>
             <span>{t.sched_total_plan_area} {formatQuantity(units, 'area', totals.planArea, { decimals: 2 })}</span>

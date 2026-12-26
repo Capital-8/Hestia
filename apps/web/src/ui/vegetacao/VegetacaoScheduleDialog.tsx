@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { buildVegetacaoSchedule, vegetacaoScheduleToCsv } from '@hestia/engine';
+import { buildVegetacaoSchedule, donoDaPlantaLista, plantasDoProjeto, vegetacaoScheduleToCsv } from '@hestia/engine';
 import { formatQuantity, unitSymbol, type PortePlanta } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
@@ -92,7 +92,7 @@ export function VegetacaoScheduleDialog(): ReactElement {
           <div className="wsched-bar">
             <ControlesColunas colunas={colunas} tabela={tb} />
           </div>
-          <TabelaElementos colunas={colunasVisiveis(colunas, tb.ocultas)} linhas={schedule.rows} chave={(r) => r.especieId} sort={null} onSort={tb.ordenarPor} />
+          <TabelaElementos colunas={colunasVisiveis(colunas, tb.ocultas)} linhas={schedule.rows} chave={(r) => r.especieId} alvos={(r) => [...new Set(plantasDoProjeto(p).filter((q) => q.especieId === r.especieId).map(donoDaPlantaLista))]} sort={null} onSort={tb.ordenarPor} />
         </>
       )}
       <div className="total">

@@ -4,6 +4,8 @@ import { dictOf, t as translate, useI18n } from '../../../editor/i18n.ts';
 import { Icon } from '../../Icon.tsx';
 import { somar, type Grupo } from './agrupar.ts';
 import { vars } from '../../kit/index.ts';
+import type { Id } from '@hestia/model';
+import { linhaClicavel } from './linhaClicavel.ts';
 import type { ColunaTela } from './colunas.ts';
 import type { Ordem } from './useEstadoTabela.ts';
 
@@ -55,6 +57,8 @@ export interface TabelaElementosProps<R> {
   total?: string;
   /** Grupos com subtotal; o total geral é a soma dos subtotais. */
   grupos?: readonly Grupo<R>[] | null;
+  /** Elementos de uma linha: com isto, clicar na linha (ou Enter nela) os seleciona no desenho. */
+  alvos?: (r: R) => readonly Id[];
 }
 
 /** Somas das colunas somáveis (null nas demais). */
@@ -84,7 +88,7 @@ function LinhaDeSoma<R>({ colunas, somas, rotulo, classe }: { colunas: readonly 
 type Item<R> = { g: Grupo<R> } | { r: R } | { s: Grupo<R> };
 
 /** Cabeçalho ordenável e linhas de uma tabela de elementos. */
-export function TabelaElementos<R>({ colunas, linhas, chave, sort, onSort, virtual, total, grupos }: TabelaElementosProps<R>): ReactElement {
+export function TabelaElementos<R>({ colunas, linhas, chave, sort, onSort, virtual, total, grupos, alvos }: TabelaElementosProps<R>): ReactElement {
   const lang = useI18n((s) => s.lang);
   const t = dictOf(lang);
   const itens = useMemo((): Item<R>[] => (grupos ? grupos.flatMap((g): Item<R>[] => [{ g }, ...g.linhas.map((r) => ({ r })), { s: g }]) : linhas.map((r) => ({ r }))), [grupos, linhas]);
@@ -123,7 +127,7 @@ export function TabelaElementos<R>({ colunas, linhas, chave, sort, onSort, virtu
     }
     const r = item.r;
     return (
-      <tr key={chave(r)} className={virtualizada ? 'wsched-vrow' : undefined}>
+      <tr key={chave(r)} {...linhaClicavel(lang, virtualizada ? 'wsched-vrow' : '', alvos && (() => alvos(r)))}>
         {colunas.map((c) => (
           <td key={c.id} className={c.num ? 'num' : c.classe} title={c.dica?.(r)}>
             {c.celula(r)}

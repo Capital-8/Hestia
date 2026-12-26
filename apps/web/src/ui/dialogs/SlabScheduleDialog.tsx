@@ -120,7 +120,7 @@ export function SlabScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_slab}</Vazio> : <Dica>{t.sched_none_slab}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.slabId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof SlabScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.slabId} alvos={(r) => [r.slabId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof SlabScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_slab_one : t.sched_noun_slab}</span>
             <span>{t.sched_total_plan_area} {formatQuantity(units, 'area', totals.planArea, { decimals: 2 })}</span>

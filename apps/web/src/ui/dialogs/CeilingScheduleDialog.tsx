@@ -120,7 +120,7 @@ export function CeilingScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_ceiling}</Vazio> : <Dica>{t.sched_none_ceiling}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.ceilingId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof CeilingScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.ceilingId} alvos={(r) => [r.ceilingId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof CeilingScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_ceiling_one : t.sched_noun_ceiling}</span>
             <span>{t.sched_total_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

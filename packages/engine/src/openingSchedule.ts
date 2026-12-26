@@ -78,6 +78,8 @@ export interface OpeningScheduleRow {
   sillBeamLength: number;
   /** Quantidade de instâncias desta linha (mesmo tipo e mesma medida efetiva) no projeto. */
   count: number;
+  /** Instâncias somadas nesta linha, para levar o desenho até elas. */
+  ids: Id[];
   /** Área do vão unitária (metros quadrados) = largura × altura. */
   unitArea: number;
   /** Área do vão total (metros quadrados) = unitArea × count. */
@@ -274,6 +276,7 @@ interface MeasureGroup {
   height: number;
   sill: number;
   count: number;
+  ids: Id[];
   senses: Set<string>;
   /** Espelhada: só separa a linha no modo executivo. */
   mirrored: boolean;
@@ -316,6 +319,7 @@ function rowOf(p: Project, g: MeasureGroup, u: ResolvedUnits, lang: Lang, ctxExe
     lintelLength: lintel ? (ot.width + 2 * lintel.over) * g.count : 0,
     sillBeamLength: sillBeam ? (ot.width + 2 * sillBeam.over) * g.count : 0,
     count: g.count,
+    ids: g.ids,
     unitArea,
     totalArea: unitArea * g.count,
     frameMaterial: p.materials[ot.frameMaterialId]?.name ?? '',
@@ -354,8 +358,9 @@ export function buildOpeningSchedule(p: Project, lang: Lang = 'pt', opts: Openin
     const sill = openingSill(span, e);
     const mirrored = executivo && espelhada(e);
     const key = `${e.typeId}|${height}|${sill}${mirrored ? '|espelhada' : ''}`;
-    const g = groups.get(key) ?? { typeId: e.typeId, height, sill, count: 0, senses: new Set<string>(), mirrored };
+    const g = groups.get(key) ?? { typeId: e.typeId, height, sill, count: 0, ids: [], senses: new Set<string>(), mirrored };
     g.count += 1;
+    g.ids.push(e.id);
     g.senses.add(senseText(e, lang));
     groups.set(key, g);
   }

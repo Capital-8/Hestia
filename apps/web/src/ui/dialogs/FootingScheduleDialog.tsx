@@ -135,7 +135,7 @@ export function FootingScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_footing}</Vazio> : <Dica>{t.sched_none_footing}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.footingId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof FootingScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.footingId} alvos={(r) => [r.footingId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof FootingScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_footing_one : t.sched_noun_footing}</span>
             <span>{t.egs_csv_col_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

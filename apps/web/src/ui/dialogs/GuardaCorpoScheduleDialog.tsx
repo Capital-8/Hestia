@@ -66,7 +66,7 @@ export function GuardaCorpoScheduleDialog(): ReactElement {
             <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
             <ControlesColunas colunas={colunas} tabela={tb} />
           </div>
-          <TabelaElementos colunas={colunasVisiveis(colunas, tb.ocultas)} linhas={sch.rows} grupos={grupos} chave={(r) => r.guardaId} sort={null} onSort={tb.ordenarPor} total={t.total} />
+          <TabelaElementos colunas={colunasVisiveis(colunas, tb.ocultas)} linhas={sch.rows} grupos={grupos} chave={(r) => r.guardaId} alvos={(r) => [r.guardaId]} sort={null} onSort={tb.ordenarPor} total={t.total} />
         </>
       )}
     </Dialog>
