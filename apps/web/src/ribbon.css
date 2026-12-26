@@ -15,6 +15,10 @@
 
 .ribbon { display: flex; height: 84px; background: var(--ribbon); border-bottom: 1px solid var(--line-strong); overflow: hidden; position: relative; }
 .ribbon.ctx { background: var(--revit-green-soft); }
+.ribbon.ribbon-soon { align-items: center; justify-content: center; }
+.ribbon-soon p { margin: 0; font-size: 12px; color: var(--fg-faint); }
+.rtab-soon { display: inline-block; margin-left: 4px; vertical-align: -2px; color: var(--warn); }
+.rtab-soon svg { display: block; }
 .fit-measure { position: absolute; left: 0; top: 0; display: flex; width: max-content; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; white-space: nowrap; }
 .fit-more { flex: none; align-self: stretch; display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: 26px; padding: 0 3px; margin-left: auto; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 2px; font-size: 13px; }
 .fit-more:hover, .fit-more.on { background: var(--accent-soft); border-color: var(--line-strong); }

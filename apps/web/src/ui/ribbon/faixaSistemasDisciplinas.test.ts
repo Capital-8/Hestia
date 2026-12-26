@@ -142,9 +142,10 @@ describe('aba Sistemas por disciplina (12/12)', () => {
   });
 });
 
-describe('aba Analisar logo depois de Sistemas', () => {
-  it('fica imediatamente depois de Sistemas na ordem das abas', () => {
-    expect(TAB_ORDER.indexOf('analisar')).toBe(TAB_ORDER.indexOf('sistemas') + 1);
+describe('aba Analisar depois de Sistemas', () => {
+  it('só a Infraestrutura (em breve) fica entre as duas', () => {
+    // premissa atualizada: aba Infraestrutura aprovada pelo dono para a 0.3.0, entre Sistemas e Analisar
+    expect(TAB_ORDER.slice(TAB_ORDER.indexOf('sistemas'), TAB_ORDER.indexOf('analisar') + 1)).toEqual(['sistemas', 'infraestrutura', 'analisar']);
   });
 
   it('reúne verificação, dimensionamento, quadros, diagrama, circuitos, quantitativos, navegador, notas e peças do tipo', () => {

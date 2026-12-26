@@ -200,6 +200,7 @@ const P: Record<string, string> = {
   elevation: 'M3 20h18M5 20V6h14v14M8 20v-6h8v6M8 10h2m4 0h2',
   levels: 'M3 6h18M3 12h18M3 18h18M6 4v4m12-4v4m-9 2v4m6-4v4m-9 4v4m12-4v4',
   moon: 'M20 14a8 8 0 1 1-10-10 7 7 0 0 0 10 10z',
+  clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2',
   undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   redo: 'M15 14l5-5-5-5m5 5H10a6 6 0 0 0 0 12h3',
   save: 'M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-7h8v7',

@@ -3390,5 +3390,6 @@
     "fr": "Piscine par contour (lignes et arcs)",
     "it": "Piscina da contorno (linee e archi)",
     "pl": "Basen według obrysu (linie i łuki)"
-  }
+  },
+  { "pt": "Infraestrutura", "es": "Infraestructura", "de": "Infrastruktur", "fr": "Infrastructure", "it": "Infrastruttura", "pl": "Infrastruktura" }
 ]

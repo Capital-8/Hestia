@@ -73,6 +73,7 @@ export const TABS_SOON: RibbonTab[] = [
     // Grupo Mecânico já existente (Equipamento em breve e Componente); fica depois dos cinco grupos por disciplina.
     painelMecanico(),
   ),
+  { ...tab('infraestrutura', t('Infraestrutura', 'Infrastructure')), emBreve: true },
   tab('analisar', t('Analisar', 'Analyze'), painelAnalisarSistemas(), painelTabelas()),
   tab('massa', t('Massa e terreno', 'Massing & Site'),
     panel('mas-massa', t('Modelo de massa', 'Conceptual Mass'),
