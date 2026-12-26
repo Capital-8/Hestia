@@ -219,10 +219,13 @@ export async function novoAmbiente(ganchos: Ganchos) {
     return vps.map((vp) => r.resolverVista3d?.(vp) ?? null);
   };
 
-  /** Cálculo do zero (cena nova, sem nada guardado), pelo caminho de sempre em uma peça só. */
+  /**
+   * Cálculo do zero (cena nova, sem nada guardado), pelo caminho de sempre em uma peça só. Sobre uma CÓPIA do projeto: o
+   * objeto original já foi resolvido pelo "editor" do teste e levaria junto o que está memorizado por identidade.
+   */
   const doZero = (p: Project, vp: SheetViewport): ViewportParts => {
     render.limparCacheVista3d();
-    const r = render.vista3dParts(p, vp);
+    const r = render.vista3dParts(structuredClone(p), vp);
     render.limparCacheVista3d();
     return r;
   };
