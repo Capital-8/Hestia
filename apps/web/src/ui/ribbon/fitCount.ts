@@ -2,7 +2,7 @@ import type { RibbonTabId } from './model.ts';
 
 /**
  * Prioridade de uma aba na linha da faixa: Modificar, Suplementos e a aba aberta nunca cedem lugar às demais
- * (as últimas saem primeiro, como no Revit). Função pura.
+ * (as últimas saem primeiro). Função pura.
  */
 export function prioridadeDaAba(id: RibbonTabId, ativa: RibbonTabId | null): number {
   return id === 'modificar' || id === 'suplementos' || id === ativa ? 5 : 0;
@@ -10,7 +10,7 @@ export function prioridadeDaAba(id: RibbonTabId, ativa: RibbonTabId | null): num
 
 /**
  * Quantos itens da faixa cabem numa linha de largura `available`. Se algum fica de fora, reserva `moreWidth` para o
- * botão de "mais". Recolhe pelo fim: os últimos saem primeiro, como o Revit recolhe painéis e abas. Função pura.
+ * botão de "mais". Recolhe pelo fim: os últimos saem primeiro. Função pura.
  */
 export function fitCount(widths: readonly number[], available: number, moreWidth: number): number {
   const total = widths.reduce((a, w) => a + w, 0);

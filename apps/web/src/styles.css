@@ -1,4 +1,4 @@
-/* Paleta Canônica Autodesk Revit 2024 */
+/* Paleta canônica do programa: tokens de cor dos temas claro e escuro. */
 :root {
   --bg: #dcdfe3;
   --chrome: #e6eaed;
@@ -45,6 +45,10 @@
   --fam-porta: #e9d6b4;
   --fam-tampo: #8c6a4a;
   --fam-fundo: #b9b2a6;
+}
+/* Tema claro escolhido no programa: os controles nativos não seguem o sistema escuro (o index.html declara os dois). */
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {

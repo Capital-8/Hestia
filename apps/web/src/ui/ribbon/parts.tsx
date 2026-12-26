@@ -161,7 +161,7 @@ function useCliqueEstavel(clique: () => void): () => void {
 
 /**
  * Botão de uma peça só. O grande mostra ícone e rótulo; o pequeno é só ícone (o rótulo vai no tooltip e no aria-label,
- * com o atalho quando há), como no Revit.
+ * com o atalho quando há).
  */
 const Btn = memo(function Btn({ f, size, arrow = false }: { f: Face; size: Size; arrow?: boolean }): ReactElement {
   const large = size === 'large';

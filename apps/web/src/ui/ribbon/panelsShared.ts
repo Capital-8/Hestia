@@ -1,6 +1,6 @@
 import { act, panel, soon, soonS, split, stack, t, tool, type RibbonPanel } from './model.ts';
 
-/** Painéis que se repetem entre a aba Modificar e as abas contextuais (como no Revit). */
+/** Painéis que se repetem entre a aba Modificar e as abas contextuais. */
 
 export const P_SELECT: RibbonPanel = panel('selecionar', t('Selecionar', 'Select'), tool('select'));
 
@@ -37,7 +37,7 @@ export const P_GEOMETRY: RibbonPanel = panel(
 
 export const P_VIEW_MOD: RibbonPanel = panel('vista-mod', t('Vista', 'View'), soon(t('Ocultar em vista', 'Hide in View'), 'hide'), soon(t('Substituir gráficos', 'Override Graphics'), 'layers'));
 
-/** Extra do Hestia: o Revit resolve isto pelo menu de botão direito. Fica visível para não perder o acesso. */
+/** Extra da faixa: a ação também está no menu de botão direito; aqui fica visível para não perder o acesso. */
 export const P_SELECTION_EXTRA: RibbonPanel = panel(
   'selecao-extra',
   t('Seleção e nível', 'Selection & Level'),

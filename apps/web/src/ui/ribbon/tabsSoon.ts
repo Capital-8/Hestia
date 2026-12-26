@@ -14,11 +14,11 @@ import { painelTabelas } from './botaoTabelas.ts';
 import { act, panel, soon, soonS, split, stack, t, tool, type RibbonItem, type RibbonPanel, type RibbonTab, type RibbonTabId, type Txt } from './model.ts';
 
 /**
- * Abas do Revit que o Hestia ainda não tem por inteiro. Existem para manter a sequência e o roteiro: o que ainda não
+ * Abas que o Hestia ainda não tem por inteiro. Existem para manter a sequência e o roteiro: o que ainda não
  * existe é `soon` (esmaecido, tooltip "ainda não disponível"); quando uma ferramenta nascer, troque o `soon` pela
  * ferramenta. Já têm botões reais: Massa e terreno (ferramenta Massa, os quatro modos, "Mostrar massa" e "Pisos da massa"), alguns
  * botões que reaproveitam ferramentas do Arquitetura (parede, laje, nível, grade...) e Suplementos (ferramentas
- * externas). Os nomes de painel destas abas são aproximados; confira com o Revit antes de implementar.
+ * externas). Os nomes de painel destas abas são provisórios; revise antes de implementar.
  */
 
 const tab = (id: RibbonTabId, label: Txt, ...panels: RibbonPanel[]): RibbonTab => ({ id, label, panels });
@@ -73,6 +73,7 @@ export const TABS_SOON: RibbonTab[] = [
     // Grupo Mecânico já existente (Equipamento em breve e Componente); fica depois dos cinco grupos por disciplina.
     painelMecanico(),
   ),
+  { ...tab('infraestrutura', t('Infraestrutura', 'Infrastructure')), emBreve: true },
   tab('analisar', t('Analisar', 'Analyze'), painelAnalisarSistemas(), painelTabelas()),
   tab('massa', t('Massa e terreno', 'Massing & Site'),
     panel('mas-massa', t('Modelo de massa', 'Conceptual Mass'),

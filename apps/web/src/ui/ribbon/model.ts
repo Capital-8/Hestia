@@ -3,7 +3,7 @@ import type { Lang } from '../../editor/i18n.ts';
 import { ribbonTxt } from './i18n-extra.ts';
 
 /**
- * Modelo da faixa de ferramentas (padrão Revit): abas → painéis → itens. A faixa inteira vem destes dados; os
+ * Modelo da faixa de ferramentas: abas → painéis → itens. A faixa inteira vem destes dados; os
  * componentes só desenham. Ferramenta nova = uma linha numa lista, no painel certo (regra em docs/decisoes/0032).
  */
 
@@ -13,7 +13,7 @@ export type Txt = string | { pt: string; en: string };
 export type Size = 'large' | 'small';
 
 export type RibbonTabId =
-  | 'arquitetura' | 'estrutura' | 'aco' | 'premoldado' | 'sistemas' | 'inserir' | 'anotar' | 'analisar'
+  | 'arquitetura' | 'estrutura' | 'aco' | 'premoldado' | 'sistemas' | 'infraestrutura' | 'inserir' | 'anotar' | 'analisar'
   | 'massa' | 'colaborar' | 'vista' | 'gerenciar' | 'suplementos' | 'modificar' | 'ctx';
 
 /** Ações pontuais da faixa (não são ferramenta). A implementação está em `actions.ts`. */
@@ -91,6 +91,8 @@ export interface RibbonTab {
   id: RibbonTabId;
   label: Txt;
   panels: RibbonPanel[];
+  /** Aba anunciada e ainda sem ferramentas: relógio ao lado do nome, dica "Em breve" e faixa só com esse texto. */
+  emBreve?: boolean;
 }
 
 export const t = (pt: string, en: string): Txt => ({ pt, en });

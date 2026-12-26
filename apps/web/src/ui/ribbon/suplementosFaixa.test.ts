@@ -3,8 +3,8 @@ import { fitMask, prioridadeDaAba } from './fitCount.ts';
 import { TAB_ORDER } from './tabs.ts';
 
 describe('aba Suplementos na faixa em 1100 px', () => {
-  // Larguras típicas das 14 abas na ordem real (px) e largura útil em ~1100 px (menos Arquivo e o botão de recolher).
-  const LARGURAS = [84, 72, 36, 84, 66, 66, 60, 54, 108, 72, 48, 72, 84, 72];
+  // Larguras típicas das 15 abas na ordem real (px) e largura útil em ~1100 px (menos Arquivo e o botão de recolher).
+  const LARGURAS = [84, 72, 36, 84, 66, 96, 66, 60, 54, 108, 72, 48, 72, 84, 72];
   const DISPONIVEL = 900;
   const MAIS = 30;
   const iSuplementos = TAB_ORDER.indexOf('suplementos');

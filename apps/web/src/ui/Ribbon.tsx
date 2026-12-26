@@ -8,6 +8,7 @@ import { useUi, setRibbonMin } from '../editor/state.ts';
 import { Icon } from './Icon.tsx';
 import { t as tRibbon, txt, type RibbonPanel, type RibbonTab, type RibbonTabId } from './ribbon/model.ts';
 import { PanelView } from './ribbon/parts.tsx';
+import { FaixaEmBreve, rotuloDaAba } from './ribbon/abaEmBreve.tsx';
 import { FitRow, type FitItem } from './ribbon/FitRow.tsx';
 import { prioridadeDaAba } from './ribbon/fitCount.ts';
 import { contextTab, pasteLevelsTab, perimeterTab } from './ribbon/context.ts';
@@ -229,11 +230,11 @@ export function Ribbon(): ReactElement {
   };
 
   const tabItems: FitItem[] = TABS.map((tb) => {
-    const label = txt(tb.label, lang);
+    const { dica, conteudo } = rotuloDaAba(tb, lang);
     return {
       key: tb.id,
-      node: <button className={`rtab${activeId === tb.id ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
-      menu: <button className={`fit-tab${activeId === tb.id ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
+      node: <button className={`rtab${activeId === tb.id ? ' on' : ''}`} title={dica} onClick={() => select(tb.id)}>{conteudo}</button>,
+      menu: <button className={`fit-tab${activeId === tb.id ? ' on' : ''}`} title={dica} onClick={() => select(tb.id)}>{conteudo}</button>,
       active: activeId === tb.id,
       // Modificar, Suplementos e a aba aberta ficam na linha; as demais saem para o "»" na ordem de sempre.
       priority: prioridadeDaAba(tb.id, activeId),
@@ -269,7 +270,9 @@ export function Ribbon(): ReactElement {
           {ribbonMin ? '▴' : '▾'}
         </button>
       </nav>
-      {ribbonMin ? <div className="ribbon min" aria-hidden="true" /> : (
+      {ribbonMin ? <div className="ribbon min" aria-hidden="true" /> : active?.emBreve ? (
+        <FaixaEmBreve lang={lang} />
+      ) : (
         <FitRow
           className={`ribbon${activeId === 'ctx' ? ' ctx' : ''}`}
           role="toolbar"

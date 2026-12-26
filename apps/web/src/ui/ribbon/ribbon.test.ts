@@ -16,10 +16,10 @@ const leaves = (items: RibbonItem[]): RibbonItem[] =>
 const allPanels = (): RibbonPanel[] => TABS.flatMap((tb) => tb.panels);
 
 describe('faixa guiada por dados', () => {
-  it('abas na ordem do Revit 2024, Modificar por último', () => {
+  it('abas na ordem definida, Modificar por último', () => {
     // premissa atualizada: liberado pelo dono 12/12 (Analisar vem logo depois de Sistemas)
-    expect(TAB_ORDER).toEqual(['arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'analisar', 'inserir', 'anotar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar']);
-    expect(TABS.map((tb) => txt(tb.label, 'pt'))).toEqual(['Arquitetura', 'Estrutura', 'Aço', 'Pré-moldado', 'Sistemas', 'Analisar', 'Inserir', 'Anotar', 'Massa e terreno', 'Colaborar', 'Vista', 'Gerenciar', 'Suplementos', 'Modificar']);
+    expect(TAB_ORDER).toEqual(['arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'infraestrutura', 'analisar', 'inserir', 'anotar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar']);
+    expect(TABS.map((tb) => txt(tb.label, 'pt'))).toEqual(['Arquitetura', 'Estrutura', 'Aço', 'Pré-moldado', 'Sistemas', 'Infraestrutura', 'Analisar', 'Inserir', 'Anotar', 'Massa e terreno', 'Colaborar', 'Vista', 'Gerenciar', 'Suplementos', 'Modificar']);
   });
 
   it('título contextual composto também traduz (não cai em inglês)', () => {
@@ -240,7 +240,7 @@ describe('copiar, recortar, colar e criar semelhante na faixa', () => {
     expect(txt(prancha as Txt, 'pt')).toContain('pranchas');
   });
 
-  it('a seta do Colar abre "Alinhado aos níveis selecionados" com os textos exatos do Revit', () => {
+  it('a seta do Colar abre "Alinhado aos níveis selecionados" com os textos exatos', () => {
     const colar = P_CLIPBOARD.items.find((it) => it.kind === 'split');
     expect(colar?.kind).toBe('split');
     if (colar?.kind !== 'split') return;
