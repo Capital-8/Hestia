@@ -47,6 +47,7 @@ interface CircuitoEmConstrucao {
 
 interface ComandoEmConstrucao {
   circuitoChave: string;
+  codigo: string;
   interruptores: Set<Id>;
   luminarias: Set<Id>;
 }
@@ -143,7 +144,8 @@ export function criarCircuitosEComandos(ctx: Ctx, reconhecidos: readonly Eletric
   const quadros: QuadroReconhecido[] = [];
   const porEntidade = new Map<number, EletricoReconhecido>();
   for (const info of reconhecidos) {
-    porEntidade.set(info.entidadeId, info);
+    // Produto em vários trechos: o circuito do arquivo leva o primeiro, uma vez só.
+    if (!porEntidade.has(info.entidadeId)) porEntidade.set(info.entidadeId, info);
     const comp = p.elements[info.componenteId];
     if (!isComponent(comp) || !ehQuadroEletrico(comp)) continue;
     const nome = info.nomeIfc.trim() || comp.mark.trim() || comp.id;
@@ -211,7 +213,7 @@ export function criarCircuitosEComandos(ctx: Ctx, reconhecidos: readonly Eletric
         const chaveCmd = `${chave}\0${normalizarTexto(entrada.comando)}`;
         let g = comandos.get(chaveCmd);
         if (!g) {
-          g = { circuitoChave: chave, interruptores: new Set(), luminarias: new Set() };
+          g = { circuitoChave: chave, codigo: entrada.comando.trim(), interruptores: new Set(), luminarias: new Set() };
           comandos.set(chaveCmd, g);
         }
         if (ehInterruptor(comp)) g.interruptores.add(comp.id);
@@ -317,6 +319,7 @@ export function criarCircuitosEComandos(ctx: Ctx, reconhecidos: readonly Eletric
       interruptorId: principal,
       luminariaIds: luminarias,
       tipo: tipoDoComando(interruptores.length),
+      ...(g.codigo ? { codigo: g.codigo } : {}),
       ...(extras.length > 0 ? { interruptoresExtras: extras } : {}),
     };
   }

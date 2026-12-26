@@ -162,14 +162,14 @@ export function segmentoRetaDaMalha(body: Body): SegmentoReta | null {
   return { a: pa, b: pb, diametro, comprimento };
 }
 
-interface ExtrusaoReta {
+export interface ExtrusaoReta {
   a: Pt3;
   b: Pt3;
   diametro: number;
 }
 
 /** Percorre os itens da representação do corpo, desdobrando itens mapeados simples. */
-function extrusoesDoItem(f: IfcFile, item: StepEntity, mat: Mat, out: ExtrusaoReta[], depth = 0): boolean {
+export function extrusoesDoItem(f: IfcFile, item: StepEntity, mat: Mat, out: ExtrusaoReta[], depth = 0): boolean {
   if (depth > 6) return false;
   if (item.type === 'IFCEXTRUDEDAREASOLID') {
     const profile = f.ent(item, 0);
