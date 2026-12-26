@@ -61,7 +61,11 @@ async function decodeInBrowser(src: string): Promise<DecodedImage> {
 
 /** Decodifica as imagens das pranchas que ainda não estão prontas. Falha de uma imagem não impede as outras. */
 export async function prepareSheetImages(p: Project, decode: (src: string) => Promise<DecodedImage> = decodeInBrowser): Promise<void> {
-  for (const src of sheetImageSources(p)) {
+  const usadas = sheetImageSources(p);
+  // Solta só o que o projeto não desenha mais: um teto por quantidade tiraria do PDF, sem aviso, imagens em uso.
+  const emUso = new Set(usadas);
+  for (const src of [...decoded.keys()]) if (!emUso.has(src)) decoded.delete(src);
+  for (const src of usadas) {
     if (decoded.has(src)) continue;
     try {
       decoded.set(src, await decode(src));

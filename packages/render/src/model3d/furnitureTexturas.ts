@@ -7,7 +7,29 @@ export const LADO_MAX_TEXTURA_LEVE = 1024;
 /** Orientação da imagem no 3D: `'top-left'` = bitmap como veio; `'legado'` = bitmap espelhado (`flipY`). */
 export type OrientacaoDaTextura = 'top-left' | 'legado';
 
-const cache = new Map<string, THREE.Texture>();
+const CACHE_MAX = 64;
+const CACHE_MAX_BYTES = 64 * 1024 * 1024;
+const cache = new Map<string, { textura: THREE.Texture; bytes: number }>();
+let cacheBytes = 0;
+
+function soltarEntrada(chave: string): void {
+  const entrada = cache.get(chave);
+  if (!entrada) return;
+  cache.delete(chave);
+  cacheBytes = Math.max(0, cacheBytes - entrada.bytes);
+  entrada.textura.dispose();
+}
+
+function guardarEntrada(chave: string, textura: THREE.Texture, bytes: number): void {
+  cache.delete(chave);
+  while (cache.size > 0 && (cache.size >= CACHE_MAX || cacheBytes + bytes > CACHE_MAX_BYTES)) {
+    const primeira = cache.keys().next().value;
+    if (primeira === undefined) break;
+    soltarEntrada(primeira);
+  }
+  cache.set(chave, { textura, bytes });
+  cacheBytes += bytes;
+}
 
 /** A textura cabe na versão leve? Precisa de dimensões conhecidas e lado até `LADO_MAX_TEXTURA_LEVE`. */
 export function texturaServeNaLeve(t: FurnitureTexture): boolean {
@@ -40,15 +62,20 @@ export function texturaDoMovel(t: FurnitureTexture, aoCarregar?: () => void, ori
   // precisa da sua textura decodificada (uma espelhada, outra não).
   const chave = `${orientacao}|${t.sha256}`;
   const velha = cache.get(chave);
-  if (velha) return velha;
+  if (velha) {
+    cache.delete(chave);
+    cache.set(chave, velha);
+    return velha.textura;
+  }
   const tex = new THREE.Texture();
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.flipY = false;
   tex.anisotropy = 4;
-  cache.set(chave, tex);
   const bytes = furnitureTextureBytes(t);
+  const estimativa = Math.max(1, (t.width ?? 512) * (t.height ?? 512) * 4);
+  guardarEntrada(chave, tex, estimativa);
   const blob = new Blob([bytes as BlobPart], { type: t.mime });
   const bitmap = orientacao === 'legado' ? createImageBitmap(blob, { imageOrientation: 'flipY' }) : createImageBitmap(blob);
   bitmap
@@ -58,13 +85,14 @@ export function texturaDoMovel(t: FurnitureTexture, aoCarregar?: () => void, ori
       aoCarregar?.();
     })
     .catch(() => {
-      cache.delete(chave);
+      if (cache.get(chave)?.textura === tex) soltarEntrada(chave);
     });
   return tex;
 }
 
 /** Libera as texturas guardadas (ao descartar a cena ou nos testes). */
 export function liberarTexturasDeMoveis(): void {
-  for (const t of cache.values()) t.dispose();
+  for (const t of cache.values()) t.textura.dispose();
   cache.clear();
+  cacheBytes = 0;
 }

@@ -9,6 +9,7 @@ import { isOpening, isWall, type Id, type Project, type Wall } from './types.ts'
 import { isCurtainType } from './wallType.ts';
 import { openingTypeById } from './openingNominal.ts';
 import { newId } from './ids.ts';
+import { obterIndiceElementos } from './indiceElementosComando.ts';
 import type { ValidationIssue } from './validate.ts';
 import type { CurtainHost } from './wallCurtainTypes.ts';
 
@@ -16,11 +17,7 @@ const EPS = 1e-6;
 
 /** Há alguma cortina embutida no projeto (o caminho de sincronização só roda quando há). */
 export function temCortinaEmbutida(p: Project): boolean {
-  for (const id in p.elements) {
-    const e = p.elements[id];
-    if (e && isWall(e) && !!e.curtain?.host) return true;
-  }
-  return false;
+  return obterIndiceElementos(p).cortinasEmbutidas.length > 0;
 }
 
 /** Comprimento (corda) de uma parede: as cortinas embutidas só existem em parede reta (§8.1). */
@@ -72,7 +69,10 @@ function promover(w: Wall): void {
  * (§8.3). Roda depois de cada comando (com cortina embutida no projeto).
  */
 export function sincronizarCortinasEmbutidas(p: Project): void {
-  for (const w of Object.values(p.elements)) {
+  const cortinas = obterIndiceElementos(p).cortinasEmbutidas;
+  if (cortinas.length === 0) return;
+  for (const cid of cortinas) {
+    const w = p.elements[cid];
     if (!isWall(w) || !w.curtain?.host) continue;
     const h = p.elements[w.curtain.host.wallId];
     if (!isWall(h)) {
@@ -91,10 +91,14 @@ export function sincronizarCortinasEmbutidas(p: Project): void {
  * independente. Sozinha, a cortina embutida não sai do hospedeiro: a sincronização devolve a posição do hospedeiro.
  */
 export function transformarHospedados(p: Project, espelhado: boolean, ids: Id[], idMap?: Record<Id, Id>): void {
+  const cortinas = obterIndiceElementos(p).cortinasEmbutidas;
+  if (cortinas.length === 0 && !idMap) return;
   const movidos = new Set(ids);
   if (!idMap) {
-    for (const w of Object.values(p.elements)) {
-      if (!isWall(w) || !w.curtain?.host || !espelhado || !movidos.has(w.curtain.host.wallId)) continue;
+    if (!espelhado) return;
+    for (const cid of cortinas) {
+      const w = p.elements[cid];
+      if (!isWall(w) || !w.curtain?.host || !movidos.has(w.curtain.host.wallId)) continue;
       const h = p.elements[w.curtain.host.wallId];
       if (isWall(h)) w.curtain = { ...w.curtain, host: { ...w.curtain.host, offset: comprimento(h) - w.curtain.host.offset } };
     }
@@ -114,7 +118,8 @@ export function transformarHospedados(p: Project, espelhado: boolean, ids: Id[],
     }
   }
   // Cortinas embutidas em hospedeiro copiado, que não estavam na cópia: a cópia do hospedeiro leva a sua cortina.
-  for (const w of Object.values(p.elements)) {
+  for (const cid of cortinas) {
+    const w = p.elements[cid];
     if (!isWall(w) || !w.curtain?.host || idMap[w.id] !== undefined) continue;
     const hostNovo = idMap[w.curtain.host.wallId];
     if (!hostNovo || !movidos.has(w.curtain.host.wallId)) continue;

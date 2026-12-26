@@ -192,11 +192,16 @@ function liberarCache(cache: CacheDaGeometria): void {
 // ---- materiais por estilo (não recriados a cada hover) ----
 
 const materiais = new Map<string, { fill: THREE.MeshBasicMaterial; edges: THREE.LineBasicMaterial }>();
+const MATERIAIS_MAX = 128;
 
 function materiaisDoEstilo(style: HighlightStyle): { fill: THREE.MeshBasicMaterial; edges: THREE.LineBasicMaterial } {
   const key = `${style.color}|${style.fill}|${style.edges}`;
   let m = materiais.get(key);
-  if (m) return m;
+  if (m) {
+    materiais.delete(key);
+    materiais.set(key, m);
+    return m;
+  }
   // Sem polygonOffset: a sobreposição tem a mesma geometria da face que cobre, então passa no teste de profundidade sem
   // empurrar a sobreposição para a frente. Com o offset, camadas de baixo (cm abaixo do topo) vazavam pelo topo.
   const fill = new THREE.MeshBasicMaterial({ color: style.color, transparent: true, opacity: style.fill, depthTest: true, depthWrite: false });
@@ -204,6 +209,14 @@ function materiaisDoEstilo(style: HighlightStyle): { fill: THREE.MeshBasicMateri
   fill.userData = { compartilhadaDoRealce: true };
   edges.userData = { compartilhadaDoRealce: true };
   m = { fill, edges };
+  while (materiais.size >= MATERIAIS_MAX) {
+    const primeira = materiais.keys().next().value;
+    if (primeira === undefined) break;
+    const antigo = materiais.get(primeira);
+    materiais.delete(primeira);
+    antigo?.fill.dispose();
+    antigo?.edges.dispose();
+  }
   materiais.set(key, m);
   return m;
 }

@@ -27,6 +27,12 @@ let ultimoProjeto: Project | null = null;
 let ultimo: VersoesPlanta = { resto: 0, global: 0, massa: 0, porNivel: new Map() };
 let contador = 0;
 
+/** Solta o último projeto guardado (troca/fechamento de projeto); o contador continua sem repetir valores. */
+export function limparVersoesPlanta(): void {
+  ultimoProjeto = null;
+  ultimo = { resto: 0, global: 0, massa: 0, porNivel: new Map() };
+}
+
 export function versoesDaPlanta(p: Project): VersoesPlanta {
   if (p === ultimoProjeto) return ultimo;
   const antes = ultimoProjeto;

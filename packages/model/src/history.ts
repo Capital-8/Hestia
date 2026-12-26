@@ -70,6 +70,8 @@ export class ProjectStore {
   private lastSession: { key: object; entry: Entry } | null = null;
   /** Incrementa a cada mudança; serve de chave de cache. */
   version = 0;
+  /** Ids em `elements` tocados pela última mudança quando TODOS os patches dela foram em `elements`; senão `null`. */
+  lastTouchedIds: readonly string[] | null = null;
   /** Versão do último salvamento, para o aviso de alterações não salvas. */
   savedVersion = 0;
   /** Quantas subidas de `version` vieram de `markSaved` (avisam a UI, mas não mudam o projeto). */
@@ -140,8 +142,20 @@ export class ProjectStore {
     return this.version - this.semMudanca;
   }
 
+  private static sóElementos(patches: readonly Patch[]): readonly string[] | null {
+    if (patches.length === 0) return null;
+    const ids = new Set<string>();
+    for (let i = 0; i < patches.length; i++) {
+      const p = patches[i]!.path;
+      if (p[0] !== 'elements' || typeof p[1] !== 'string') return null;
+      ids.add(p[1]);
+    }
+    return ids.size > 0 ? [...ids] : null;
+  }
+
   markSaved(): void {
     this.semMudanca += 1;
+    this.lastTouchedIds = null;
     // Avisa os ouvintes primeiro (o `emit` sobe a versão) e só então grava a versão salva; ao contrário, o projeto salvo continuaria "sujo".
     this.emit();
     this.savedVersion = this.version;
@@ -207,6 +221,7 @@ export class ProjectStore {
     this.authorRedo.clear();
     this.tx = null;
     this.lastSession = null;
+    this.lastTouchedIds = null;
     this.emit();
     this.savedVersion = this.version;
     this.emitChange({ kind: 'open', origin: { type: 'load' }, committed: true });
@@ -231,6 +246,7 @@ export class ProjectStore {
       this.tx.patches.push(...patches);
       this.tx.inverse.unshift(...inverse);
       if (!this.tx.intercepted) {
+        this.lastTouchedIds = ProjectStore.sóElementos(patches);
         this.emit();
         this.emitChange({
           kind: 'change',
@@ -251,6 +267,7 @@ export class ProjectStore {
       });
       this.future = [];
       this.authorRedo.delete(this.authorId);
+      this.lastTouchedIds = ProjectStore.sóElementos(patches);
       this.emit();
       this.emitChange({ kind: 'change', label, touchedIds, committed: false });
       this.emitChange({ kind: 'commit', label, touchedIds, committed: true });
@@ -356,6 +373,7 @@ export class ProjectStore {
     }
     this.future = [];
     this.authorRedo.delete(this.authorId);
+    this.lastTouchedIds = ProjectStore.sóElementos(done.patches);
     this.emit();
     this.emitChange({ kind: 'commit', label: done.label, touchedIds, committed: true });
     this.onDelta?.({
@@ -505,6 +523,7 @@ export class ProjectStore {
     if (!e) return;
     this.present = applyPatches(this.present, e.inverse);
     this.future.push(e);
+    this.lastTouchedIds = ProjectStore.sóElementos(e.inverse);
     this.emit();
     this.emitChange({
       kind: 'undo',
@@ -520,6 +539,7 @@ export class ProjectStore {
     if (!e) return;
     this.present = applyPatches(this.present, e.patches);
     this.past.push(e);
+    this.lastTouchedIds = ProjectStore.sóElementos(e.patches);
     this.emit();
     this.emitChange({
       kind: 'redo',

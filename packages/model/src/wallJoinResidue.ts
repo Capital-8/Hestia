@@ -1,6 +1,7 @@
 import { dist, type Vec2 } from '@hestia/geom';
 import type { Command } from './commands.ts';
 import { changesWallEnds } from './hostedOffset.ts';
+import { lerOriginalElements, obterIndiceElementos } from './indiceElementosComando.ts';
 import { wallBaseElevation, wallTopElevation, wallType } from './queries.ts';
 import { isWall, type Id, type Project, type Wall } from './types.ts';
 import { wallThicknessOf } from './wallType.ts';
@@ -20,9 +21,40 @@ export function movesWallEnds(c: Command): boolean {
   }
 }
 
-export function snapshotEnds(p: Project): EndsSnapshot {
+function coletarIdsParedeAlvo(c: Command, out: Set<Id>): boolean {
+  switch (c.type) {
+    case 'setWallEnds':
+      out.add(c.id);
+      return true;
+    case 'transform':
+      if (c.copy?.idMap) return true;
+      for (const id of c.ids) out.add(id);
+      return true;
+    case 'updateElements':
+      if (changesWallEnds(c.patch as Partial<Wall>)) for (const id of c.ids) out.add(id);
+      return true;
+    case 'batch':
+      for (const sub of c.commands) if (!coletarIdsParedeAlvo(sub, out)) return false;
+      return true;
+    default:
+      return true;
+  }
+}
+
+export function snapshotEnds(p: Project, c?: Command): EndsSnapshot {
   const s: EndsSnapshot = new Map();
-  for (const e of Object.values(p.elements)) if (isWall(e)) s.set(e.id, { a: { ...e.a }, b: { ...e.b }, levelId: e.levelId });
+  const orig = lerOriginalElements(p);
+  if (c) {
+    const alvos = new Set<Id>();
+    if (coletarIdsParedeAlvo(c, alvos)) {
+      for (const id of alvos) {
+        const e = orig[id];
+        if (isWall(e)) s.set(e.id, { a: { ...e.a }, b: { ...e.b }, levelId: e.levelId });
+      }
+      return s;
+    }
+  }
+  for (const e of Object.values(orig)) if (isWall(e)) s.set(e.id, { a: { ...e.a }, b: { ...e.b }, levelId: e.levelId });
   return s;
 }
 
@@ -57,26 +89,74 @@ function isDefault(j: Wall['joinStart']): boolean {
  * arrastado junto) mantêm a esquadria. Roda uma vez por comando externo, depois dos filhos de um lote.
  */
 export function clearJoinResidue(p: Project, before: EndsSnapshot): void {
+  if (before.size === 0) return;
   const tol = p.settings.joinTolerance;
+  const movedIds = new Set<Id>();
   const moved: Wall[] = [];
+  // As paredes alvo do comando valem como estão agora, mesmo as que não saíram do lugar (tipo ou altura podem ter mudado).
+  const movedMap = new Map<Id, Wall>();
   for (const [id, old] of before) {
     const w = p.elements[id];
-    if (isWall(w) && (dist(w.a, old.a) > 1e-9 || dist(w.b, old.b) > 1e-9)) moved.push(w);
-  }
-  if (moved.length === 0) return;
-  const cand = new Set<Wall>(moved);
-  const all = Object.values(p.elements).filter(isWall);
-  for (const w of moved) {
-    const old = before.get(w.id)!;
-    for (const v of all) {
-      if (cand.has(v) || v.id === w.id || !sameBand(p, w, v)) continue;
-      const reach = tol + wallThicknessOf(wallType(p, w)) / 2;
-      if ([old.a, old.b].some((o) => dist(v.a, o) <= reach || dist(v.b, o) <= reach)) cand.add(v);
+    if (!isWall(w)) continue;
+    const atual = { ...w, a: { ...w.a }, b: { ...w.b } };
+    movedMap.set(id, atual);
+    if (dist(w.a, old.a) > 1e-9 || dist(w.b, old.b) > 1e-9) {
+      movedIds.add(id);
+      moved.push(atual);
     }
   }
-  for (const w of cand) {
+  if (moved.length === 0) return;
+  const orig = lerOriginalElements(p);
+  const idx = obterIndiceElementos(p);
+  // Níveis que podem ter paredes sobrepondo a faixa vertical das paredes movidas.
+  const niveisAlvo = new Set<Id>(moved.map((w) => w.levelId));
+  const all: Wall[] = [];
+  const adicionados = new Set<Id>();
+  const incluirNivel = (lid: Id): void => {
+    const ids = idx.paredesPorNivel.get(lid);
+    if (!ids) return;
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]!;
+      if (adicionados.has(id)) continue;
+      adicionados.add(id);
+      const e = orig[id];
+      if (!isWall(e)) continue;
+      all.push(movedMap.get(e.id) ?? e);
+    }
+  };
+  for (const w of moved) {
+    const [wb, wt] = [wallBaseElevation(p, w), wallTopElevation(p, w)];
+    const wMin = Math.min(wb, wt);
+    const wMax = Math.max(wb, wt);
+    for (const l of p.levels) {
+      if (niveisAlvo.has(l.id)) continue;
+      // Verifica de forma conservadora apenas niveis com faixa nominal proxima (ate +-12m).
+      if (l.elevation <= wMax + 12 && l.elevation + 12 >= wMin) niveisAlvo.add(l.id);
+    }
+  }
+  for (const lid of niveisAlvo) incluirNivel(lid);
+  const candIds = new Set<Id>(movedIds);
+  for (const w of moved) {
+    const old = before.get(w.id)!;
+    const reach = tol + wallThicknessOf(wallType(p, w)) / 2;
+    for (const v of all) {
+      if (candIds.has(v.id) || v.id === w.id || !sameBand(p, w, v)) continue;
+      if ([old.a, old.b].some((o) => dist(v.a, o) <= reach || dist(v.b, o) <= reach)) candIds.add(v.id);
+    }
+  }
+  for (const id of candIds) {
+    const w = movedMap.get(id) ?? (orig[id] as Wall | undefined);
+    if (!w || !isWall(w)) continue;
+    const needA = !isDefault(w.joinStart);
+    const needB = !isDefault(w.joinEnd);
+    if (!needA && !needB) continue;
     const walls = all.filter((v) => sameBand(p, w, v));
-    if (!isDefault(w.joinStart) && !hasPartner(p, w, w.a, walls, tol)) w.joinStart = { ...DEFAULT_JOIN };
-    if (!isDefault(w.joinEnd) && !hasPartner(p, w, w.b, walls, tol)) w.joinEnd = { ...DEFAULT_JOIN };
+    const resetA = needA && !hasPartner(p, w, w.a, walls, tol);
+    const resetB = needB && !hasPartner(p, w, w.b, walls, tol);
+    if (!resetA && !resetB) continue;
+    const draftW = p.elements[id];
+    if (!isWall(draftW)) continue;
+    if (resetA) draftW.joinStart = { ...DEFAULT_JOIN };
+    if (resetB) draftW.joinEnd = { ...DEFAULT_JOIN };
   }
 }

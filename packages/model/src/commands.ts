@@ -142,6 +142,7 @@ import type { FilledRegionType } from './filledRegionTypes.ts';
 import { applyRemoveFilledRegionType, applyUpsertFilledRegionType } from './filledRegionCommands.ts';
 
 import { newId } from './ids.ts';
+import { coletarPecasDependentes, marcarRascunhoUsado, marcarRelacoesMudaram, obterIndiceElementos, preservaRelacoes } from './indiceElementosComando.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
 import { applySheetCommand, dropOrphanViewports, type SheetCommand } from './sheetCommands.ts';
 import { applyPluginDataCommand, prunePluginElementData, type PluginDataCommand } from './pluginData.ts';
@@ -468,10 +469,14 @@ function transformWall(w: Wall, t: Transform, copy = false): Wall {
 }
 
 function removeIds(p: Project, ids: Id[]): void {
+  const idx = obterIndiceElementos(p);
   const doomed = new Set(ids);
-  for (const e of Object.values(p.elements)) if (isOpening(e) && doomed.has(e.hostId)) doomed.add(e.id);
-  // Apagar um terreno apaga as suas regiões, na mesma transação (A.3 item 4).
-  for (const e of Object.values(p.elements)) if (isTerrainRegion(e) && doomed.has(e.terrenoId)) doomed.add(e.id);
+  for (const id of ids) {
+    const ab = idx.aberturasPorParede.get(id);
+    if (ab) for (const oid of ab) doomed.add(oid);
+    const regs = idx.regioesPorTerreno.get(id);
+    if (regs) for (const rid of regs) doomed.add(rid);
+  }
   // Peças hospedadas no que está sendo apagado ficam soltas, no lugar, mantendo a geometria e as conexões (0.2.9).
   soltarPecasDeHospedeirosExcluidos(p, [...doomed]);
   // Trepadeira some com a parede; planta e espalhamento apoiados numa laje apagada voltam ao terreno (0.3.0).
@@ -648,25 +653,38 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
     // Espelhar troca a face para onde a folha abre (`flipFacing`); a mão da dobradiça (`flipHand`) fica.
     // Só as aberturas das paredes realmente transformadas mudam.
     if (cmd.transform.kind === 'mirror') {
-      for (const o of Object.values(p.elements).filter(isOpening)) {
-        if (!wallIds.has(o.hostId)) continue;
-        p.elements[o.id] = { ...o, flipFacing: !o.flipFacing };
-      }
-      // Trepadeira não selecionada numa parede espelhada acompanha o lado físico da face; a selecionada já foi virada acima.
-      for (const t of Object.values(p.elements).filter(isTrepadeira)) {
-        if (!wallIds.has(t.hostId) || cmd.ids.includes(t.id)) continue;
-        p.elements[t.id] = { ...t, face: t.face === 'a' ? 'b' : 'a' };
+      const idx = obterIndiceElementos(p);
+      for (const wid of wallIds) {
+        const abs = idx.aberturasPorParede.get(wid);
+        if (abs) {
+          for (const oid of abs) {
+            const o = p.elements[oid];
+            if (isOpening(o)) p.elements[oid] = { ...o, flipFacing: !o.flipFacing };
+          }
+        }
+        const treps = idx.trepadeirasPorParede.get(wid);
+        if (treps) {
+          for (const tid of treps) {
+            if (cmd.ids.includes(tid)) continue;
+            const t = p.elements[tid];
+            if (isTrepadeira(t)) p.elements[tid] = { ...t, face: t.face === 'a' ? 'b' : 'a' };
+          }
+        }
       }
     }
     acompanharTransformacaoVigas(p, cmd.ids, vigasAntesTransform, { espelhado: cmd.transform.kind === 'mirror' });
     return;
   }
   // Cópia: leva as aberturas hospedadas junto, no mesmo deslocamento.
+  const idxCopia = obterIndiceElementos(p);
   for (const w of walls) {
     const nw = idMap[w.id];
     if (!nw) continue;
-    for (const o of Object.values(p.elements).filter(isOpening)) {
-      if (o.hostId !== w.id) continue;
+    const abs = idxCopia.aberturasPorParede.get(w.id);
+    if (!abs) continue;
+    for (const oid of abs) {
+      const o = p.elements[oid];
+      if (!isOpening(o)) continue;
       const nid = idMap[o.id];
       if (!nid) continue;
       p.elements[nid] = { ...o, id: nid, hostId: nw, flipHand: o.flipHand, flipFacing: cmd.transform.kind === 'mirror' ? !o.flipFacing : o.flipFacing };
@@ -706,41 +724,23 @@ const COMANDOS_DE_GEOMETRIA = new Set<Command['type']>([
  */
 export function applyCommand(p: Project, c: Command, lang: Lang = 'pt'): void {
   // Resíduo de junção: só o comando externo (um lote conta como um) limpa, depois de todos os filhos moverem as pontas.
-  if (profundidadeComando === 0 && movesWallEnds(c)) {
-    const antes = snapshotEnds(p);
-    profundidadeComando++;
-    try {
-      applyCommandCortinas(p, c, lang);
-    } finally {
-      profundidadeComando--;
-    }
-    clearJoinResidue(p, antes);
-    return;
-  }
+  const antes = profundidadeComando === 0 && movesWallEnds(c) ? snapshotEnds(p, c) : null;
   profundidadeComando++;
   try {
     applyCommandCortinas(p, c, lang);
   } finally {
     profundidadeComando--;
   }
+  if (antes) clearJoinResidue(p, antes);
+  // O próximo comando do mesmo rascunho (lote, transação) já não pode ler os valores de antes deste.
+  marcarRascunhoUsado(p);
 }
 
 let profundidadeComando = 0;
 
 /** Ids base e as peças hospedadas neles (recursivo, hospedeiro-tipo-componente) que precisam rever a pose. */
 function comPecasDependentes(p: Project, base: Iterable<Id>): Set<Id> {
-  const ids = new Set<Id>(base);
-  let mudou = true;
-  while (mudou) {
-    mudou = false;
-    for (const e of Object.values(p.elements)) {
-      if (e?.kind !== 'component' || !e.hospedeiro || e.hospedeiro.tipo !== 'componente') continue;
-      if (ids.has(e.id) || !ids.has(e.hospedeiro.id)) continue;
-      ids.add(e.id);
-      mudou = true;
-    }
-  }
-  return ids;
+  return coletarPecasDependentes(p, base);
 }
 
 function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
@@ -790,11 +790,45 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
   // hospedadas UMA vez. Passar cada subcomando pelo pipeline completo fazia 500 varreduras do projeto inteiro (O(n²)).
   if (c.type === 'batch' && c.commands.length > 1 && c.commands.every((sub) => sub.type === 'updateComponent')) {
     for (const sub of c.commands) if (sub.type === 'updateComponent') applyComponentCommand(p, sub);
+    if (!c.commands.every(preservaRelacoes)) marcarRelacoesMudaram(p);
     if (temPecaHospedada(p)) sincronizarPecasHospedadas(p);
     return;
   }
   // Elementos apagados por comandos próprios (não `deleteElements`) também levam os dados de plugin junto.
   const removedId = c.type === 'removeCeiling' || c.type === 'removeRoom' || c.type === 'deleteGuardaCorpo' || c.type === 'deleteFurniture' ? c.id : undefined;
+  if (c.type === 'transform' && !c.copy?.idMap) {
+    const idx = obterIndiceElementos(p);
+    const temPeca = idx.pecasHospedadas.length > 0;
+    const temCortina = idx.cortinasEmbutidas.length > 0;
+    applyCommandBase(p, c, lang);
+    if (temCortina) {
+      sincronizarCortinasEmbutidas(p);
+      // A sincronização moveu paredes fora de `ids`: o resíduo de junção tem de ler as posições novas.
+      marcarRascunhoUsado(p);
+    }
+    if (temPeca) {
+      const dep = coletarPecasDependentes(p, c.ids);
+      if (dep.size > c.ids.length || c.ids.some((id) => {
+        const e = p.elements[id];
+        return isComponent(e) && e.hospedeiro !== undefined;
+      })) {
+        sincronizarPecasHospedadas(p, dep);
+      }
+    }
+    return;
+  }
+  if (c.type === 'deleteElements') {
+    const idx = obterIndiceElementos(p);
+    const antes = idx.cortinas.length > 0 ? dimensoesCortinas(p) : null;
+    const temCortina = idx.cortinasEmbutidas.length > 0;
+    // As dependentes saem do índice de antes de apagar; as apagadas são puladas na sincronização.
+    const dep = idx.pecasHospedadas.length > 0 ? coletarPecasDependentes(p, c.ids) : null;
+    applyCommandBase(p, c, lang);
+    if (temCortina) sincronizarCortinasEmbutidas(p);
+    if (antes && antes.size > 0) ajustarCortinasAlteradas(p, antes);
+    if (dep && dep.size > 0) sincronizarPecasHospedadas(p, dep);
+    return;
+  }
   // Cortina embutida (§8.1) e peças hospedadas (0.2.9): depois de qualquer comando, a posição volta a vir do hospedeiro
   // (e as órfãs de hospedeiro apagado ficam soltas). Sem cortina nem peça, o caminho é o de sempre.
   const temPeca = temPecaHospedada(p);
@@ -813,6 +847,11 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
 }
 
 function applyCommandBase(p: Project, c: Command, lang: Lang): void {
+  aplicarNoRascunho(p, c, lang);
+  if (!preservaRelacoes(c)) marcarRelacoesMudaram(p);
+}
+
+function aplicarNoRascunho(p: Project, c: Command, lang: Lang): void {
   if (applyFacePaintCommand(p, c) || (c.type === 'splitSlabByBeams' && applyLajePaineisCommand(p, c, lang)) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyVegetacaoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
   switch (c.type) {
     case 'addWall': {

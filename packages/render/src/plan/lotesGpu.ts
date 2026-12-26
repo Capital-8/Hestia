@@ -281,6 +281,7 @@ export function montarLotesCamada(fills: readonly FillOp[], strokes: readonly St
 
 /** Cores sRGB (#rrggbb/#rgb) convertidas em linear uma vez; qualquer outra notação CSS cai no três. */
 const CACHE_COR_LINEAR = new Map<string, readonly [number, number, number]>();
+const CACHE_COR_LINEAR_MAX = 4096;
 const paraLinear = (c: number): number => (c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4));
 function corLinear(hex: string): readonly [number, number, number] {
   let v = CACHE_COR_LINEAR.get(hex);
@@ -296,6 +297,7 @@ function corLinear(hex: string): readonly [number, number, number] {
     const c = new Color(hex);
     v = [c.r, c.g, c.b];
   }
+  if (CACHE_COR_LINEAR.size >= CACHE_COR_LINEAR_MAX) CACHE_COR_LINEAR.clear();
   CACHE_COR_LINEAR.set(hex, v);
   return v;
 }
