@@ -448,7 +448,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   paintList.sort((x, y) => y.depth - x.depth || Number(x.cut) - Number(y.cut));
   // O que cada item pinta é o que tapa a vegetação que está mais longe que ele.
   const predios: PredioNaVista[] = [], marcarPredio = (de: number, depth: number): void => marcarPredios(predios, fills, de, depth);
-  for (const item of paintList) { const de = fills.length; item.draw(); marcarPredio(de, item.depth); }
+  for (const item of paintList) { const de = fills.length; item.draw(); marcarPredio(de, item.cut || item.depth <= 1e-6 ? -Infinity : item.depth); }
   // Telhado visto de fora (ver `roofDrawingsOf`): preenchimentos, silhueta e uma linha por divisa, no peso por proximidade.
   for (const rd of roofDrawingsOf(roofItems, s.roofEdges)) {
     const deTelhado = fills.length;
@@ -541,7 +541,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   guardaCorpoCorteOps(p, s, theme, input.dark, hidden, paint.railing, fills, strokes, { revelados: revealed, contorno: (pts) => revealGC.push({ pts, closed: true, widthPx: REVEAL_WIDTH, color: REVEAL_COLOR, alpha: 1 }) }, input.highlight);
   strokes.push(...revealGC);
   // Vegetação no corte/elevação, depois de todo o modelo: esconde o que está atrás e é escondida pela construção da frente.
-  if (paint.vegetacao.visible) desenharVegetacaoNaVista({ project: p, section: s, hidden, paint: paint.vegetacao, traco: strokeWidth(projWidth('vegetacao')), papel: paper, semFundo: wire, escala: style.scale, predios, manter: marcas, fills, strokes });
+  if (paint.vegetacao.visible) desenharVegetacaoNaVista({ project: p, section: s, hidden, paint: paint.vegetacao, papel: paper, semFundo: wire, escala: style.scale, predios, manter: marcas, fills, strokes });
   const realceTN = terrenoCorteRealce(p, s, theme, hidden, paint.site, input.highlight);
   fills.push(...levelFills);
   for (const f of levelFills) marcas.add(f);

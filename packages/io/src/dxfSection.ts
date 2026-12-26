@@ -41,7 +41,7 @@ export interface DxfSectionGeometry {
   /** O que está além do plano, visível (peso de projeção). */
   beyond: DxfSectionItem[];
   /** Linhas soltas do que está além do plano (divisas entre águas do telhado: cumeeira, espigão, rincão), no peso de projeção. */
-  lines?: Array<{ category: GraphicsCategory; a: DxfPoint; b: DxfPoint }>;
+  lines?: Array<{ category: GraphicsCategory; a: DxfPoint; b: DxfPoint; color?: number; lineWeight?: number }>;
   /** Vãos visíveis: corte ou projeção, com a categoria porta/janela. */
   openings?: Array<DxfSectionItem & { cut: boolean }>;
   /** Contorno externo do desenho (peso de corte da parede). */
@@ -225,7 +225,7 @@ export function sectionDxfDocOf(geo: DxfSectionGeometry, lang: Lang = 'pt'): Dxf
   });
   const entities: DxfDocEntity[] = [
     ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.bulges === undefined ? {} : { bulges: s.bulges }), ...(s.dashed === true ? { dashed: true } : {}), ...(s.lineWeight === undefined ? {} : { lineWeight: s.lineWeight }) })),
-    ...(geo.lines ?? []).map((l): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(dxfSectionLayerOf(l.category, 'projection'), lang), a: l.a, b: l.b })),
+    ...(geo.lines ?? []).map((l): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(dxfSectionLayerOf(l.category, 'projection'), lang), a: l.a, b: l.b, ...(l.color === undefined ? {} : { color: l.color }), ...(l.lineWeight === undefined ? {} : { lineWeight: l.lineWeight }) })),
     ...noteHatches,
     ...terrainHatches,
     ...noteRegions,

@@ -6,11 +6,13 @@ import { direcaoDaVista, vistaDoDesenho, type VistaDoDesenho } from './dados.ts'
 export interface PlantaColocada {
   fundo: Vec2[][];
   linhas: Vec2[][];
+  internas: Vec2[][];
 }
 
 const transformar = (v: VistaDoDesenho, f: (q: Vec2) => Vec2): PlantaColocada => ({
   fundo: v.m.map((a) => a.map(f)),
   linhas: v.l.map((a) => a.map(f)),
+  internas: v.i.map((a) => a.map(f)),
 });
 
 const EM_PLANTA = new WeakMap<PlantaDoProjeto, [PlantaColocada?, PlantaColocada?]>();

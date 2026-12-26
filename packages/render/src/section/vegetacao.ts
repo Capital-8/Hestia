@@ -4,7 +4,6 @@ import type { Id, Project } from '@hestia/model';
 import { obterEspecieVegetacao, type SimboloPlanta2d } from '../vegetacao/catalogo.ts';
 import { colocarEmVista } from '../vegetacao/desenho2d/colocar.ts';
 import { ESCALA_DO_NIVEL_REDUZIDO, temDesenho } from '../vegetacao/desenho2d/dados.ts';
-import { PLANTAS_NO_NIVEL_CHEIO } from '../plan/vegetacaoDesenhos.ts';
 import { ocultarEmOrdem, type ItemDaCena } from '../vegetacao/desenho2d/ocultar.ts';
 import type { Oclusor } from '../vegetacao/desenho2d/recorte.ts';
 
@@ -36,6 +35,7 @@ export interface SilhuetaPlantaCorte {
    * que está atrás. Nelas `aneis` é vazio e `tracos` já vem sem o que outras plantas e a construção da frente cobrem.
    */
   fundo?: MultiPolygon[];
+  internas?: Vec2[][];
   cena?: ItemDaCena;
 }
 
@@ -131,6 +131,9 @@ export function silhuetaPlantaGeom(simbolo: SimboloPlanta2d, t: number, base: nu
   }
 }
 
+/** Acima disto numa mesma vista de corte ou fachada, o nível reduzido. */
+const PLANTAS_NA_VISTA_NO_NIVEL_CHEIO = 150;
+
 /** Plantas visíveis na vista de corte/elevação, já projetadas em `(t, z)` e com a silhueta de cada espécie. */
 export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: ReadonlySet<Id>, opcoes: OpcoesDaSilhueta = {}): SilhuetaPlantaCorte[] {
   const plano = planoDaSecao(s);
@@ -138,7 +141,7 @@ export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: Re
   const ocultos = hidden ?? new Set<Id>();
   const out: SilhuetaPlantaCorte[] = [];
   const assentadas = plantasAssentadas(p, ocultos);
-  const reduzido = (opcoes.escala ?? 100) >= ESCALA_DO_NIVEL_REDUZIDO || assentadas.filter((q) => temDesenho(q.especieId)).length > PLANTAS_NO_NIVEL_CHEIO;
+  const reduzido = (opcoes.escala ?? 100) >= ESCALA_DO_NIVEL_REDUZIDO || assentadas.filter((q) => temDesenho(q.especieId)).length > PLANTAS_NA_VISTA_NO_NIVEL_CHEIO;
   const geometrias = new Map<SilhuetaPlantaCorte, ReturnType<typeof colocarEmVista>>();
   for (const seg of segmentosDoCorte(plano)) {
     const dx = seg.line.b.x - seg.line.a.x;
@@ -172,6 +175,7 @@ export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: Re
   ocultarEmOrdem(cenas).forEach((visivel, i) => {
     const v = novas[i]!;
     v.tracos = visivel.linhas;
+    v.internas = visivel.internas;
     v.fundo = visivel.fundo;
     v.cena = cenas[i]!;
   });

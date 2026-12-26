@@ -1,8 +1,11 @@
 /** Monta o desenho 2D de uma espécie a partir da malha 3D. Sem escrita em disco: quem grava é `gerar.mts`. */
 import type { Vec2 } from '@hestia/geom';
+import { CATALOGO_VEGETACAO } from '../../packages/render/src/vegetacao/catalogo.ts';
 import type { Desenho } from './camadas.mts';
 import { simplificar } from './contorno.mts';
 import { desenharCopa } from './estiloCopa.mts';
+import { desenharLaminas } from './estiloLaminas.mts';
+import { desenharRosetas } from './estiloRosetas.mts';
 import { desenharPalmeira } from './estiloPalmeira.mts';
 import { desenharVerticilo } from './estiloVerticilo.mts';
 import { carregarPlanta, type Planta3d } from './malha.mts';
@@ -10,16 +13,24 @@ import { lateral, TOPO, type Vista } from './vista.mts';
 
 export const PILOTO = ['ipe_amarelo', 'palmeira_imperial', 'araucaria'];
 
+/** Todo o catálogo, na ordem dele. */
+export const TODAS = CATALOGO_VEGETACAO.map((e) => e.id);
+
 /** O traço é escolhido pelo porte da espécie. */
 function estilo(p: Planta3d): (p: Planta3d, v: Vista, reduzido: boolean) => Desenho {
   if (p.sp.grupo === 'palmeiras') return desenharPalmeira;
+  if (p.sp.id === 'dracena') return desenharRosetas;
   if (p.sp.simbolo2d === 'araucaria') return desenharVerticilo;
+  // vasos e forrações de folha grande: cada folha é uma peça de muitos vértices, e se desenha uma a uma
+  const folhas = p.pecas.filter((q) => q.slot === 'folha');
+  const porFolha = folhas.reduce((s, q) => s + q.ate - q.de + 1, 0) / Math.max(1, folhas.length);
+  if (['vasos', 'forracoes', 'arbustos'].includes(p.sp.grupo) && porFolha > 8) return desenharLaminas;
   return desenharCopa;
 }
 
 /** Inteiros em milésimos: copa de largura 1 centrada em x = 0 e altura 1 (lado), ou raio máximo 0,5 (planta). */
-function normalizar(d: Desenho, topo: boolean): { m: number[][]; l: number[][] } {
-  const todos = [...d.m, ...d.l].flat();
+function normalizar(d: Desenho, topo: boolean): { m: number[][]; l: number[][]; i: number[][] } {
+  const todos = [...d.m, ...d.l, ...d.i].flat();
   let f: (q: Vec2) => Vec2;
   if (topo) {
     const r = Math.max(...todos.map((q) => Math.hypot(q.x, q.y)));
@@ -41,10 +52,10 @@ function normalizar(d: Desenho, topo: boolean): { m: number[][]; l: number[][] }
     }
     return out;
   };
-  return { m: d.m.map(inteiros).filter((a) => a.length >= 6), l: d.l.map(inteiros).filter((a) => a.length >= 4) };
+  return { m: d.m.map(inteiros).filter((a) => a.length >= 6), l: d.l.map(inteiros).filter((a) => a.length >= 4), i: d.i.map(inteiros).filter((a) => a.length >= 4) };
 }
 
-const pontos = (v: { l: number[][] }): number => v.l.reduce((s, a) => s + a.length / 2, 0);
+const pontos = (v: { l: number[][]; i: number[][] }): number => [...v.l, ...v.i].reduce((s, a) => s + a.length / 2, 0);
 
 export function gerarEspecie(id: string): { texto: string; resumo: string } {
   const p = carregarPlanta(id);

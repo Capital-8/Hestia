@@ -33,6 +33,8 @@ export interface FillOp {
   contour?: boolean;
   /** Quadrante cheio de um símbolo de anotação (nível no corte): não é superfície do modelo nem sofre o estilo gráfico dele. */
   simbolo?: boolean;
+  /** Fundo que só repete o papel (esconde o que está embaixo): na folha sai branco, sem tom. */
+  doPapel?: boolean;
   /**
    * Faixa de contorno em papel: `polygons` é a região do elemento, e a faixa (que `contour` marca) é a região menos o
    * recuo dela pela espessura corrente (`larguraEmPx`), calculada com o zoom por quem consome (`resolverZoom`, ou a

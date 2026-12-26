@@ -47,6 +47,41 @@ function frondes(p: Planta3d): Fronde[] {
   return out;
 }
 
+/** Frondes montadas pelos raques (tubos que nascem no alto), com a largura que os folíolos de cada um alcançam. */
+function frondesDeRaques(p: Planta3d): Fronde[] {
+  const H = p.g.boundsMax[2];
+  const raques = p.pecas.filter((q) => q.slot === 'casca').map((q) => eixoDoTubo(p, q).pts).filter((t) => t.length > 2 && t[0]![2] > H * 0.45 && dist(t[0]!, t[t.length - 1]!) > p.sp.diametroCopaM * 0.2);
+  const amostras = raques.map((r) => Array.from({ length: 9 }, (_, i) => em(r, i / 8)));
+  const largura = amostras.map((a) => a.map(() => 0));
+  for (const q of p.pecas) {
+    if (q.slot !== 'folha') continue;
+    for (let v = q.de; v <= q.ate; v++) {
+      const x = p.ponto(v);
+      let k = 0;
+      let j = 0;
+      let perto = Infinity;
+      amostras.forEach((a, n) => a.forEach((s, i) => {
+        const d = dist(s, x);
+        if (d < perto) {
+          perto = d;
+          k = n;
+          j = i;
+        }
+      }));
+      if (perto < Infinity) largura[k]![j] = Math.max(largura[k]![j]!, perto);
+    }
+  }
+  return amostras.map((espinha, n) => ({
+    espinha,
+    lado: espinha.map((s, i): V3 => {
+      const t = soma(espinha[Math.min(8, i + 1)]!, espinha[Math.max(0, i - 1)]!, -1);
+      const l = Math.hypot(t[0], t[1]) || 1;
+      const w = Math.max(largura[n]![i]!, H * 0.004);
+      return [(-t[1] / l) * w, (t[0] / l) * w, 0];
+    }),
+  }));
+}
+
 /** Escolhe as folhas mais espalhadas entre si (pela direção da ponta): o desenho fica cheio sem embolar. */
 function espalhadas(todas: Fronde[], n: number): Fronde[] {
   const dir = (f: Fronde): V3 => {
@@ -89,19 +124,21 @@ export function desenharPalmeira(p: Planta3d, v: Vista, reduzido: boolean): Dese
     const r = v.projetar(q);
     return { x: r.x, y: r.y };
   };
-  const todas = frondes(p);
+  // folha em folíolos soltos (muitas peças miúdas): a fronde sai do raque e do alcance dos folíolos
+  const todas = p.pecas.filter((q) => q.slot === 'folha').length > 100 ? frondesDeRaques(p) : frondes(p);
   const camadas: Camada[] = [];
-  const usar = espalhadas(todas, reduzido ? 6 : v.topo ? 10 : 11);
+  // touceira tem folhas em todos os caules
+  const mais = p.sp.id === 'areca_bambu' ? (reduzido ? 8 : 18) : 0;
+  const usar = espalhadas(todas, (reduzido ? 8 : v.topo ? 10 : 11) + mais);
   for (const f of usar) {
-    const n = reduzido ? 1 : 6;
+    const n = reduzido ? 3 : 6;
     const bordas: Vec2[][] = [[], []];
     for (const [s, sinal] of [[0, 1], [1, -1]] as const) {
       for (let i = 0; i < n; i++) {
         // entalhe junto à nervura e ponta do folíolo mais adiante
         const t = 0.1 + (0.82 * i) / n;
         const meia = (u: number, k: number): V3 => soma(em(f.espinha, u), em(f.lado, u), sinal * k);
-        if (reduzido) bordas[s]!.push(proj(meia(0.2, 0.55)), proj(meia(0.45, 0.85)), proj(meia(0.72, 0.62)));
-        else bordas[s]!.push(proj(meia(t, 0.3)), proj(meia(t + 0.6 / n + 0.04, 0.98)), proj(meia(t + 0.8 / n + 0.05, 0.9)));
+        bordas[s]!.push(proj(meia(t, 0.3)), proj(meia(t + 0.6 / n + 0.04, 0.98)), proj(meia(t + 0.8 / n + 0.05, 0.9)));
       }
     }
     const base = proj(f.espinha[0]!);
@@ -110,7 +147,7 @@ export function desenharPalmeira(p: Planta3d, v: Vista, reduzido: boolean): Dese
     const passos = reduzido ? 2 : 5;
     const nervura = Array.from({ length: passos + 1 }, (_, i) => proj(em(f.espinha, (i / passos) * 0.86)));
     const d = f.espinha.reduce((s, q) => s + v.projetar(q).d / f.espinha.length, 0);
-    camadas.push({ d, mascaras: [anel], linhas: [fechar(anel), nervura] });
+    camadas.push({ d, mascaras: [anel], linhas: [fechar(anel)], internas: [nervura] });
   }
 
   const tubo = (slot: 'casca' | 'capitel') => {
@@ -118,14 +155,24 @@ export function desenharPalmeira(p: Planta3d, v: Vista, reduzido: boolean): Dese
     return q ? eixoDoTubo(p, q) : null;
   };
   const estipe = tubo('casca');
+  // palmeira de touceira: os outros caules que nascem no chão também aparecem
+  const caules = p.pecas.filter((x) => x.slot === 'casca').map((x) => eixoDoTubo(p, x)).filter((t) => t.pts.length > 2 && t.pts[0]![2] < p.g.boundsMax[2] * 0.08 && t.pts[t.pts.length - 1]![2] > p.g.boundsMax[2] * 0.25);
   const palmito = tubo('capitel');
   if (v.topo) {
     const r = p.sp.troncoDiametroM * 0.55;
     const miolo = Array.from({ length: 10 }, (_, i) => ({ x: Math.cos((i / 10) * Math.PI * 2) * r, y: Math.sin((i / 10) * Math.PI * 2) * r }));
     camadas.push({ d: -1e3, mascaras: [miolo], linhas: [fechar(miolo)] });
+    // os caules e o pecíolo de cada folha até o seu caule: nada fica solto
+    const talos = p.pecas.filter((x) => x.slot === 'casca').map((x) => eixoDoTubo(p, x).pts).filter((t) => t.length > 2);
+    const ligacoes = usar.map((f) => {
+      const b = f.espinha[0]!;
+      const de = talos.length > 1 ? talos.reduce((m, t) => (dist(t[t.length - 1]!, b) < dist(m, b) ? t[t.length - 1]! : m), talos[0]![talos[0]!.length - 1]!) : b;
+      return [proj([0, 0, 0]), proj(de), proj(b)];
+    });
+    camadas.push({ d: 1e3, mascaras: [], linhas: [], internas: ligacoes });
     return compor(camadas);
   }
-  for (const [t, aneis] of [[estipe, reduzido ? 0 : 12], [palmito, 0]] as const) {
+  for (const [t, aneis] of [...(caules.length > 1 ? caules.map((c) => [c, reduzido ? 0 : 7] as const) : [[estipe, reduzido ? 0 : 12] as const]), [palmito, 0] as const]) {
     if (!t) continue;
     const borda = (s: number): Vec2[] => t.pts.map((q, i) => {
       const c = proj(q);
@@ -134,15 +181,16 @@ export function desenharPalmeira(p: Planta3d, v: Vista, reduzido: boolean): Dese
     const a = simplificar(borda(-1), D * 0.003);
     const b = simplificar(borda(1), D * 0.003);
     const linhas = [a, b, [a[a.length - 1]!, b[b.length - 1]!]];
+    const cicatrizes: Vec2[][] = [];
     for (let i = 1; i <= aneis; i++) {
       // cicatrizes das folhas: arcos espaçados no estipe
       const q = em(t.pts, i / (aneis + 1));
       const r = t.raios[Math.round((i / (aneis + 1)) * (t.raios.length - 1))]!;
       const c = proj(q);
-      linhas.push(arco({ x: c.x - r, y: c.y }, { x: c.x + r, y: c.y }, -r * 0.3, 3));
+      cicatrizes.push(arco({ x: c.x - r, y: c.y }, { x: c.x + r, y: c.y }, -r * 0.3, 3));
     }
     // o tronco esconde as folhas de trás e é escondido pelas da frente
-    camadas.push({ d: v.projetar(t.pts[t.pts.length - 1]!).d, mascaras: [[...a, ...[...b].reverse()]], linhas });
+    camadas.push({ d: v.projetar(t.pts[t.pts.length - 1]!).d, mascaras: [[...a, ...[...b].reverse()]], linhas, internas: cicatrizes });
   }
   return compor(camadas);
 }

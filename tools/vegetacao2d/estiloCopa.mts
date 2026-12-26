@@ -1,8 +1,81 @@
 import type { Vec2 } from '@hestia/geom';
 import { compor, fechar, type Camada, type Desenho } from './camadas.mts';
-import { arco, areaAnel, contornos, festonar, simplificar, sorte } from './contorno.mts';
+import { arco, areaAnel, contornos, festonar, semLacos, simplificar, sorte } from './contorno.mts';
+import { vaso } from './estiloLaminas.mts';
+import { madeira } from './madeira.mts';
 import { eixoDoTubo, type Planta3d, type V3 } from './malha.mts';
 import { fechamento, gradeVazia, rasterizar, type Vista } from './vista.mts';
+
+function dentroDoAnel(anel: readonly Vec2[], p: Vec2): boolean {
+  let dentro = false;
+  for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+    const a = anel[i]!;
+    const b = anel[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) dentro = !dentro;
+  }
+  return dentro;
+}
+
+function distanciaAoAnel(anel: readonly Vec2[], p: Vec2): number {
+  return Math.min(...anel.map((a, i) => {
+    const b = anel[(i + 1) % anel.length]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+  }));
+}
+
+/** Espécies de madeira torta, de vários troncos ou de forquilha alta: a madeira sai da silhueta real da malha. */
+const MADEIRA_REAL = ['jabuticabeira', 'oiti', 'quaresmeira', 'carvalho', 'mangueira', 'oliveira', 'manaca_da_serra', 'reseda', 'jasmim_manga', 'salgueiro_chorao'];
+
+/** O trecho do tronco que sobe: para onde ele deita ou entra fundo na copa. */
+function subida<T extends { pts: V3[]; raios: number[] }>(t: T, teto: number): { pts: V3[]; raios: number[] } {
+  let n = 1;
+  while (n < t.pts.length) {
+    const a = t.pts[n - 1]!;
+    const b = t.pts[n]!;
+    if (n > 1 && (b[2] - a[2] < 0.7 * Math.hypot(b[0] - a[0], b[1] - a[1]) || b[2] > teto)) break;
+    n++;
+  }
+  return { pts: t.pts.slice(0, n), raios: t.raios.slice(0, n) };
+}
+
+/** Fios pendentes dentro do contorno. */
+function fios(anel: readonly Vec2[], D: number, reduzido: boolean): Vec2[][] {
+  const x0 = Math.min(...anel.map((q) => q.x));
+  const x1 = Math.max(...anel.map((q) => q.x));
+  const y0 = Math.min(...anel.map((q) => q.y));
+  const y1 = Math.max(...anel.map((q) => q.y));
+  const n = reduzido ? 12 : 34;
+  const out: Vec2[][] = [];
+  for (let i = 0; i < n; i++) {
+    const x = x0 + ((i + 0.5) / n) * (x1 - x0);
+    for (let k = 0; k < 2; k++) {
+      const topo = y1 - (y1 - y0) * (0.06 + 0.45 * k + 0.2 * sorte(i + 7 * k));
+      const fio = Array.from({ length: 6 }, (_, j) => ({ x: x + Math.sin(j * 1.3 + i) * D * 0.008, y: topo - ((y1 - y0) * (0.2 + 0.25 * sorte(i + 50 + k)) * j) / 5 }));
+      const dentro = fio.filter((q) => dentroDoAnel(anel, q));
+      if (dentro.length > 2) out.push(dentro);
+    }
+  }
+  return out;
+}
+
+/** Envoltória convexa: a copa inteira, sem buracos. */
+function envoltoria(pts: Vec2[]): Vec2[] {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  const giro = (o: Vec2, a: Vec2, b: Vec2): number => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const meia = (l: Vec2[]): Vec2[] => {
+    const h: Vec2[] = [];
+    for (const q of l) {
+      while (h.length > 1 && giro(h[h.length - 2]!, h[h.length - 1]!, q) <= 0) h.pop();
+      h.push(q);
+    }
+    h.pop();
+    return h;
+  };
+  return [...meia(p), ...meia([...p].reverse())];
+}
 
 /** Galhos principais: o tronco e os tubos mais grossos que ainda têm comprimento de galho. */
 function galhos(p: Planta3d, quantos: number): { pts: V3[]; raios: number[] }[] {
@@ -31,20 +104,20 @@ const entre = (a: Vec2, b: Vec2, t: number): Vec2 => ({ x: a.x + (b.x - a.x) * t
 
 /** Em planta: o tronco (dois círculos) e cinco galhos que partem dele, cada um com uma forquilha, sem se cruzar. */
 function galhosEmPlanta(p: Planta3d, galhosProj: Vec2[][], reduzido: boolean): Camada[] {
-  const r = p.sp.troncoDiametroM * 0.7;
+  const r = Math.min(p.sp.troncoDiametroM * 0.7, p.sp.diametroCopaM * 0.05);
   const circulo = (raio: number): Vec2[] => Array.from({ length: reduzido ? 7 : 11 }, (_, i) => ({ x: Math.cos((i / (reduzido ? 7 : 11)) * Math.PI * 2) * raio, y: Math.sin((i / (reduzido ? 7 : 11)) * Math.PI * 2) * raio }));
-  const linhas: Vec2[][] = reduzido ? [fechar(circulo(r))] : [fechar(circulo(r)), fechar(circulo(r * 0.5))];
-  const usar = espalhados(galhosProj, { x: 0, y: 0 }, reduzido ? 3 : 5);
+  const internas: Vec2[][] = reduzido ? [] : [fechar(circulo(r * 0.5))];
+  const usar = espalhados(galhosProj, { x: 0, y: 0 }, reduzido ? 4 : 5);
   usar.forEach((g, i) => {
     const fim = g[g.length - 1]!;
     const a = Math.atan2(fim.y, fim.x);
     const alc = Math.max(Math.hypot(fim.x, fim.y), p.sp.diametroCopaM * 0.27);
     const em = (f: number, d: number): Vec2 => ({ x: Math.cos(a + d) * alc * f, y: Math.sin(a + d) * alc * f });
     const no = em(0.55, i % 2 ? 0.07 : -0.07);
-    linhas.push([{ x: Math.cos(a) * r, y: Math.sin(a) * r }, no, em(1, 0)]);
-    if (!reduzido) linhas.push([no, em(0.86, i % 2 ? -0.3 : 0.3)]);
+    internas.push([{ x: Math.cos(a) * r, y: Math.sin(a) * r }, no, em(1, 0)]);
+    if (!reduzido) internas.push([no, em(0.86, i % 2 ? -0.3 : 0.3)]);
   });
-  return [{ d: 2, mascaras: [], linhas }];
+  return [{ d: 2, mascaras: [], linhas: [fechar(circulo(r))], internas }];
 }
 
 /**
@@ -75,7 +148,7 @@ function troncoComPernadas(eixo: Vec2[], raios: number[], galhosProj: Vec2[][], 
     }
   });
   contorno.push(...[...dir].reverse());
-  return [{ d: 1, mascaras: [contorno], linhas: [contorno] }, { d: 2, mascaras: [], linhas: gravetos }];
+  return [{ d: 1, mascaras: [contorno], linhas: [contorno] }, { d: 2, mascaras: [], linhas: [], internas: gravetos }];
 }
 
 /** Copa cheia (árvores de folha larga e arbustos): contorno festonado, poucos galhos finos e toques de folhagem. */
@@ -96,28 +169,46 @@ export function desenharCopa(p: Planta3d, v: Vista, reduzido: boolean): Desenho 
   }
   const fechada = fechamento(grade, Math.round(0.028 * D * k));
   const manchas = contornos(fechada, 0.015 * D * D);
-  const gomo = D * (reduzido ? 0.2 : 0.105);
+  if (p.sp.simbolo2d === 'pendente' && v.topo) manchas.splice(1);
+  const gomo = D * (reduzido ? 0.145 : 0.105);
   const aneis = manchas.slice(0, reduzido ? 1 : 3).map((m, i) => {
-    const liso = simplificar(m, D * 0.02);
-    return festonar(liso, gomo, reduzido ? 0.24 : 0.27, reduzido ? 3 : 4, 11 * i + 3);
+    // o chorão visto de cima é uma copa inteira, sem os vãos entre os fios
+    const liso = simplificar(p.sp.simbolo2d === 'pendente' && v.topo ? envoltoria(manchas.flat()) : m, D * 0.02);
+    return semLacos(festonar(liso, gomo, reduzido ? 0.24 : 0.27, reduzido ? 3 : 4, 11 * i + 3));
   });
-  const camadas: Camada[] = [{ d: 10, mascaras: aneis, linhas: aneis.map(fechar) }];
+  const camadas: Camada[] = aneis.map((a, i) => ({ d: 10 + i * 0.001, mascaras: [a], linhas: [fechar(a)] }));
   const proj = (q: V3): Vec2 => {
     const r = v.projetar(q);
     return { x: r.x, y: r.y };
   };
 
-  const principais = galhos(p, 14);
+  // arbustos são massa de folhas até o chão: sem tronco à vista; coníferas levam o tronco e os andares de galhos
+  const massa = p.sp.grupo === 'arbustos';
+  const conica = p.sp.simbolo2d === 'conifera' || p.sp.simbolo2d === 'coluna';
+  const principais = massa ? [] : galhos(p, conica ? 200 : 14);
   const tronco = principais[0];
   const pontas = principais.slice(1).map((g) => g.pts.map(proj));
-  if (tronco) camadas.push(...(v.topo ? galhosEmPlanta(p, pontas, reduzido) : troncoComPernadas(tronco.pts.map(proj), tronco.raios, pontas, D, reduzido)));
+  if (tronco && v.topo) camadas.push(...galhosEmPlanta(p, conica ? [] : pontas, reduzido));
+  else if (tronco && conica) {
+    const basal = Math.min(...p.pecas.filter((q) => q.slot === 'folha').flatMap((q) => [p.ponto(q.de)[2], p.ponto(q.ate)[2]]));
+    const pe = subida(tronco, basal + H * 0.04);
+    camadas.push(...troncoComPernadas(pe.pts.map(proj), pe.raios, [], D, reduzido));
+    // andares: os galhos quase deitados, só o que cabe dentro da copa
+    const andares = pontas.filter((g) => g.length > 1 && Math.abs(g[g.length - 1]!.x - g[0]!.x) > D * 0.12);
+    const passo = Math.max(1, Math.floor(andares.length / (reduzido ? 10 : 22)));
+    const dentro = andares.filter((_, i) => i % passo === 0).filter((g) => aneis[0] && g.every((q) => dentroDoAnel(aneis[0]!, q)));
+    camadas.push({ d: 4, mascaras: [], linhas: [], internas: dentro });
+  } else if (tronco && MADEIRA_REAL.includes(p.sp.id)) {
+    // atrás da copa: só aparece o que está abaixo dela e nos vãos
+    camadas.push(madeira(p, v, 20));
+  } else if (tronco) camadas.push(...troncoComPernadas(tronco.pts.map(proj), tronco.raios, pontas, D, reduzido));
 
   // Folhagem: pequenos festões soltos dentro da copa, mais juntos do lado da sombra (baixo e direita).
-  if (!reduzido && aneis[0]) {
+  if (aneis[0]) {
     const centro = aneis[0].reduce((s, q) => ({ x: s.x + q.x / aneis[0]!.length, y: s.y + q.y / aneis[0]!.length }), { x: 0, y: 0 });
     const raio = Math.sqrt(Math.abs(areaAnel(aneis[0])) / Math.PI);
     const toques: Vec2[][] = [];
-    const total = v.topo ? 20 : 22;
+    const total = reduzido ? 7 : v.topo ? 20 : 22;
     for (let i = 0; i < total; i++) {
       // espiral áurea dentro da copa, puxada para a sombra
       const t = Math.sqrt((i + 0.6) / total);
@@ -134,7 +225,7 @@ export function desenharCopa(p: Planta3d, v: Vista, reduzido: boolean): Desenho 
       toques.push(toque);
     }
     // Espécie que floresce: alguns cachos de flor (rodinhas miúdas) do lado da luz.
-    if (p.sp.texturaFlor) {
+    if (p.sp.texturaFlor && !reduzido) {
       const cachos = v.topo ? 6 : 7;
       for (let i = 0; i < cachos; i++) {
         const a = i * 2.399963 + 1.1;
@@ -147,7 +238,11 @@ export function desenharCopa(p: Planta3d, v: Vista, reduzido: boolean): Desenho 
         }
       }
     }
-    camadas.push({ d: 3, mascaras: [], linhas: toques });
+    // nada de toque saindo da copa nem riscando o tronco visto de cima
+    const miolo = v.topo ? p.sp.troncoDiametroM * 1.3 : 0;
+    const dentro = toques.filter((t) => t.every((q) => dentroDoAnel(aneis[0]!, q) && Math.hypot(q.x, q.y) > miolo && distanciaAoAnel(aneis[0]!, q) > D * 0.02));
+    camadas.push({ d: 3, mascaras: [], linhas: [], internas: p.sp.simbolo2d === 'pendente' && !v.topo ? fios(aneis[0]!, D, reduzido) : dentro });
   }
+  camadas.push(...vaso(p, v));
   return compor(camadas);
 }

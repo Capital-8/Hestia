@@ -149,3 +149,27 @@ export function festonar(anel: readonly Vec2[], gomo: number, flecha: number, pa
   }
   return out;
 }
+
+/** Tira os laços de um anel que se cruza: em cada cruzamento, sai a volta menor. */
+export function semLacos(anel: readonly Vec2[]): Vec2[] {
+  let pts = [...anel];
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 2; j < pts.length; j++) {
+      if (i === 0 && j === pts.length - 1) continue;
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const c = pts[j]!;
+      const d = pts[(j + 1) % pts.length]!;
+      const den = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
+      if (den === 0) continue;
+      const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / den;
+      const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / den;
+      if (t <= 0 || t >= 1 || u <= 0 || u >= 1) continue;
+      const x = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      pts = j - i <= pts.length - (j - i) ? [...pts.slice(0, i + 1), x, ...pts.slice(j + 1)] : [x, ...pts.slice(i + 1, j + 1)];
+      i = -1;
+      break;
+    }
+  }
+  return pts;
+}

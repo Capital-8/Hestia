@@ -13,6 +13,7 @@ export interface ItemDaCena {
 
 export interface PlantaVisivel {
   linhas: Vec2[][];
+  internas: Vec2[][];
   /** Fundo opaco, já sem o que a construção da frente cobre: um multipolígono por anel. */
   fundo: MultiPolygon[];
 }
@@ -27,7 +28,7 @@ export function mascarasDe(g: PlantaColocada): Oclusor[] {
 const CAIXA = new WeakMap<PlantaColocada, Oclusor>();
 function caixaDe(g: PlantaColocada): Oclusor {
   let c = CAIXA.get(g);
-  if (!c) CAIXA.set(g, (c = oclusor([...g.fundo, ...g.linhas])));
+  if (!c) CAIXA.set(g, (c = oclusor([...g.fundo, ...g.linhas, ...g.internas])));
   return c;
 }
 
@@ -65,6 +66,40 @@ export class Grade<T> {
   }
 }
 
+/** Acima disto, o que já está todo tapado nem é calculado (multidão de copas uma atrás da outra). */
+const PLANTAS_COM_COBERTURA = 100;
+/** Lado (m) da célula da cobertura. */
+const CELULA = 0.25;
+
+/** Que pedaços do plano já estão tapados: uma célula conta quando os quatro cantos caem num mesmo fundo. */
+class Cobertura {
+  private readonly tapadas = new Set<number>();
+
+  private varrer(o: Oclusor, f: (chave: number, x: number, y: number) => boolean): boolean {
+    for (let x = Math.floor(o.minX / CELULA); x <= Math.floor(o.maxX / CELULA); x++) {
+      for (let y = Math.floor(o.minY / CELULA); y <= Math.floor(o.maxY / CELULA); y++) if (!f((x + 32768) * 65536 + y + 32768, x * CELULA, y * CELULA)) return false;
+    }
+    return true;
+  }
+
+  toda(caixa: Oclusor): boolean {
+    return this.varrer(caixa, (k) => this.tapadas.has(k));
+  }
+
+  /** Soma um fundo; falso quando ele não tapa nada de novo. */
+  somar(o: Oclusor): boolean {
+    let novo = false;
+    this.varrer(o, (k, x, y) => {
+      if (!this.tapadas.has(k) && cobre(o, x, y) && cobre(o, x + CELULA, y) && cobre(o, x, y + CELULA) && cobre(o, x + CELULA, y + CELULA)) {
+        this.tapadas.add(k);
+        novo = true;
+      }
+      return true;
+    });
+    return novo;
+  }
+}
+
 const assinatura = (o: readonly Oclusor[]): string => o.map((c) => `${c.minX},${c.minY},${c.maxX},${c.maxY},${c.aneis[0]?.length}`).join(';');
 
 interface Guardado {
@@ -81,30 +116,33 @@ const VISIVEIS = new WeakMap<PlantaColocada, Guardado>();
 export function ocultarEmOrdem(itens: readonly ItemDaCena[]): PlantaVisivel[] {
   const grade = new Grade<number>();
   const out = new Array<PlantaVisivel>(itens.length);
+  const cobertura = itens.length > PLANTAS_COM_COBERTURA ? new Cobertura() : null;
+  const soma = (geom: PlantaColocada): boolean => !cobertura || mascarasDe(geom).reduce((novo, m) => cobertura.somar(m) || novo, false);
   for (let i = itens.length - 1; i >= 0; i--) {
     const { geom, frente } = itens[i]!;
     const caixa = caixaDe(geom);
+    if (cobertura?.toda(caixa)) {
+      out[i] = { linhas: [], internas: [], fundo: [] };
+      continue;
+    }
     const naFrente = [...grade.perto(caixa)].filter((j) => caixasSeTocam(caixa, caixaDe(itens[j]!.geom))).sort((a, b) => a - b).map((j) => itens[j]!.geom);
-    grade.por(caixa, i);
     const predios = frente.filter((o) => caixasSeTocam(caixa, o));
     const chavePredios = assinatura(predios);
     const g = VISIVEIS.get(geom);
     if (g && g.predios === chavePredios && g.plantas.length === naFrente.length && g.plantas.every((x, k) => x === naFrente[k])) {
       out[i] = g.visivel;
+      if (soma(geom)) grade.por(caixa, i);
       continue;
     }
     const tapam = [...naFrente.flatMap(mascarasDe), ...predios];
     const escondido = (x: number, y: number): boolean => tapam.some((o) => cobre(o, x, y));
-    const linhas: Vec2[][] = [];
-    for (const l of geom.linhas) {
-      const partes = recortar(l, false, tapam, escondido);
-      if (partes) linhas.push(...partes);
-      else linhas.push(l);
-    }
+    const visiveis = (ls: Vec2[][]): Vec2[][] => ls.flatMap((l) => (cobertura?.toda(oclusor([l])) ? [] : recortar(l, false, tapam, escondido) ?? [l]));
     const fundo = geom.fundo.map((a): MultiPolygon => (predios.length ? difference([[a]], ...predios.map((o): MultiPolygon => [o.aneis as Vec2[][]])) : [[a]]));
-    const visivel = { linhas, fundo: fundo.filter((m) => m.length > 0) };
+    const visivel = { linhas: visiveis(geom.linhas), internas: visiveis(geom.internas), fundo: fundo.filter((m) => m.length > 0) };
     VISIVEIS.set(geom, { plantas: naFrente, predios: chavePredios, visivel });
     out[i] = visivel;
+    // quem não tapa nada de novo não precisa entrar na conta das de trás
+    if (soma(geom)) grade.por(caixa, i);
   }
   return out;
 }

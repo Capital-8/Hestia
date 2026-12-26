@@ -10,6 +10,7 @@ import araucaria from './dados/araucaria.json' with { type: 'json' };
 interface VistaCrua {
   m: number[][];
   l: number[][];
+  i: number[][];
 }
 interface NivelCru {
   topo: VistaCrua;
@@ -23,8 +24,10 @@ interface DesenhoCru {
 export interface VistaDoDesenho {
   /** Anéis do fundo opaco. */
   m: Vec2[][];
-  /** Traços visíveis. */
+  /** Contornos visíveis. */
   l: Vec2[][];
+  /** Linhas de dentro (galhos, folhas, marcas). */
+  i: Vec2[][];
 }
 
 const ESPECIES: Readonly<Record<string, DesenhoCru>> = {
@@ -48,11 +51,11 @@ export function vistaDoDesenho(especieId: string, vista: 'topo' | number, reduzi
   if (!v) {
     const nivel = ESPECIES[especieId]![reduzido ? 'reduzido' : 'cheio'];
     const crua = vista === 'topo' ? nivel.topo : nivel.lados[vista]!;
-    v = { m: crua.m.map(pontos), l: crua.l.map(pontos) };
+    v = { m: crua.m.map(pontos), l: crua.l.map(pontos), i: crua.i.map(pontos) };
     // O arredondamento em milésimos não pode mudar o diâmetro: em planta o ponto mais distante fica exatamente em 0,5.
     if (vista === 'topo') {
-      const k = 0.5 / Math.max(...[...v.m, ...v.l].flatMap((a) => a.map((q) => Math.hypot(q.x, q.y))));
-      for (const a of [...v.m, ...v.l]) for (const q of a) Object.assign(q, { x: q.x * k, y: q.y * k });
+      const k = 0.5 / Math.max(...[...v.m, ...v.l, ...v.i].flatMap((a) => a.map((q) => Math.hypot(q.x, q.y))));
+      for (const a of [...v.m, ...v.l, ...v.i]) for (const q of a) Object.assign(q, { x: q.x * k, y: q.y * k });
     }
     CACHE.set(chave, v);
   }

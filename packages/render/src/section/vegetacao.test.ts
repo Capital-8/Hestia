@@ -13,7 +13,7 @@ import { raioDoSimbolo, simboloPlanta } from '../plan/vegetacaoSimbolo.ts';
 import { vegetacaoOps } from '../plan/vegetacao.ts';
 import { planStyleOf } from '../plan/style.ts';
 import { buildSectionDrawList } from './build.ts';
-import { coresDoDesenho } from '../vegetacao/desenho2d/estilo.ts';
+import { mix } from '../plan/color.ts';
 
 function comPlanta(): Project {
   const s = new ProjectStore(createEmptyProject('Teste'));
@@ -74,7 +74,7 @@ describe('símbolo da planta em planta, corte e elevação', () => {
         dark: false,
         showGrid: false,
       });
-      const cor = coresDoDesenho(null, '#ffffff').traco;
+      const cor = mix('#808080', '#ffffff', 0.1);
       const veg = draw.strokes.filter((s) => s.color === cor && s.papel);
       expect(veg.length).toBeGreaterThanOrEqual(2);
       const pts = veg.flatMap((s) => s.pts);
@@ -99,7 +99,7 @@ describe('símbolo da planta em planta, corte e elevação', () => {
       dark: false,
       showGrid: false,
     });
-    const cor = coresDoDesenho(null, '#ffffff').traco;
+    const cor = mix('#808080', '#ffffff', 0.1);
     const veg = draw.strokes.filter((s) => s.color === cor && s.papel);
     expect(veg.length).toBeGreaterThan(0);
     expect(veg[0]!.papel?.mm).toBeCloseTo(0.55, 9);

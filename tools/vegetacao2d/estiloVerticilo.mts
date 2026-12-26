@@ -51,17 +51,55 @@ function tufo(c: Vec2, rx: number, ry: number, semente: number, lateral: boolean
   const n = pontas * 2;
   const borda = (ate: number, partes: number): Vec2[] => Array.from({ length: partes }, (_, i) => {
     const a = ((i + (sorte(semente + i) - 0.5) * 0.7) / n) * ate;
-    const k = i % 2 === 0 ? 0.98 + 0.2 * sorte(semente * 3 + i) : 0.79 + 0.09 * sorte(semente * 5 + i);
+    const k = i % 2 === 0 ? 1.02 + 0.1 * sorte(semente * 3 + i) : 0.91 + 0.04 * sorte(semente * 5 + i);
     return { x: c.x + Math.cos(a) * rx * k, y: c.y + Math.sin(a) * ry * k };
   });
   if (!lateral) return borda(Math.PI * 2, n);
   const topo = Array.from({ length: pontas * 2 + 1 }, (_, i) => {
     const a = (i / (pontas * 2)) * Math.PI;
-    const k = i % 2 === 0 ? 0.98 + 0.26 * sorte(semente * 3 + i) : 0.76 + 0.12 * sorte(semente * 5 + i);
+    const k = i % 2 === 0 ? 1.03 + 0.12 * sorte(semente * 3 + i) : 0.9 + 0.05 * sorte(semente * 5 + i);
     return { x: c.x + Math.cos(a) * rx * k, y: c.y + Math.sin(a) * ry * k };
   });
   const fundo = [0.2, 0.5, 0.8].map((t) => ({ x: c.x - rx + 2 * rx * t, y: c.y - ry * 0.6 * Math.sin(Math.PI * t) }));
   return [...topo, ...fundo];
+}
+
+/** Em planta: um tufo em cada agrupamento de folhagem do modelo, do mais alto ao mais baixo. */
+function tufosEmPlanta(p: Planta3d, v: Vista, R: number, reduzido: boolean): Camada[] {
+  const raio = R * (reduzido ? 0.16 : 0.105);
+  const centros = p.pecas.filter((q) => q.slot === 'folha').map((q) => {
+    const n = q.ate - q.de + 1;
+    let x = 0;
+    let y = 0;
+    let d = 0;
+    for (let i = q.de; i <= q.ate; i++) {
+      const r = v.projetar(p.ponto(i));
+      x += r.x / n;
+      y += r.y / n;
+      d += r.d / n;
+    }
+    return { x, y, d };
+  });
+  const grupos: { x: number; y: number; d: number; n: number }[] = [];
+  for (const c of centros) {
+    const g = grupos.find((o) => Math.hypot(o.x - c.x, o.y - c.y) < raio);
+    if (!g) grupos.push({ ...c, n: 1 });
+    else {
+      g.d = Math.min(g.d, c.d);
+      g.n++;
+    }
+  }
+  const media = centros.length / grupos.length;
+  // entre o miolo e a borda fica o anel vazio, onde os galhos aparecem
+  const vazio = (g: { x: number; y: number }): boolean => Math.hypot(g.x, g.y) > R * 0.24 && Math.hypot(g.x, g.y) < R * 0.55;
+  return grupos.filter((g) => g.n > media * 0.45 && !vazio(g)).map((g, i) => {
+    const r = raio * (0.8 + 0.4 * sorte(i + 7));
+    const anel = tufo(g, r * (0.9 + 0.3 * sorte(i + 19)), r * (0.9 + 0.3 * sorte(i + 23)), i * 31 + 5, false, reduzido ? 5 : 9).map((q, j) => {
+      const k = 0.84 + 0.32 * sorte(i * 57 + j);
+      return { x: g.x + (q.x - g.x) * k, y: g.y + (q.y - g.y) * k };
+    });
+    return { d: g.d, mascaras: [anel], linhas: [fechar(anel)] };
+  });
 }
 
 /** Araucária e afins: tronco reto, andares de galhos que sobem na ponta e tufos nas pontas, formando a taça. */
@@ -107,27 +145,16 @@ export function desenharVerticilo(p: Planta3d, v: Vista, reduzido: boolean): Des
     const eixo = simplificar(g.pts.map(proj), reduzido ? 0.35 : 0.12);
     const d = v.projetar(fim(g)).d;
     const ponta = proj(fim(g));
-    const antes = proj(g.pts[Math.floor(g.pts.length * 0.7)]!);
     const aneis: Vec2[][] = [];
     const s = i * 31 + 5;
-    if (v.topo) {
-      // um cacho de três tufos na ponta do galho (um só no nível reduzido), sempre presos a ele
-      const a = Math.atan2(ponta.y, ponta.x);
-      const r = R * (reduzido ? 0.15 : 0.105);
-      if (!reduzido) {
-        for (const lado of [-1, 1]) {
-          const c = { x: antes.x - Math.sin(a) * r * 0.9 * lado, y: antes.y + Math.cos(a) * r * 0.9 * lado };
-          aneis.push(tufo(c, r * 0.78, r * 0.78, s + 9 * (lado + 2), false, 9));
-        }
-      }
-      aneis.push(tufo(ponta, r * 1.12, r * 1.12, s, false, reduzido ? 5 : 12));
-    } else {
+    if (!v.topo) {
       const rx = R * (reduzido ? 0.19 : 0.155) * (0.85 + 0.3 * sorte(s));
-      aneis.push(tufo({ x: ponta.x, y: ponta.y + rx * 0.16 }, rx * 0.9, rx * 0.66, s, true, reduzido ? 3 : 8));
+      aneis.push(tufo({ x: ponta.x, y: ponta.y + rx * 0.16 }, rx * 0.88, rx * 0.74, s, true, reduzido ? 3 : 8));
+      camadas.push({ d, mascaras: aneis, linhas: aneis.map(fechar) });
     }
-    camadas.push({ d, mascaras: aneis, linhas: aneis.map(fechar) });
-    camadas.push({ d: d + 0.01, mascaras: [], linhas: [eixo] });
+    camadas.push({ d: 2e3, mascaras: [], linhas: [], internas: [eixo] });
   });
+  if (v.topo) camadas.push(...tufosEmPlanta(p, v, R, reduzido));
   const tronco = eixoDoTubo(p, p.pecas.find((q) => q.slot === 'casca')!);
   if (v.topo) {
     const r = p.sp.troncoDiametroM * 0.6;
@@ -140,7 +167,7 @@ export function desenharVerticilo(p: Planta3d, v: Vista, reduzido: boolean): Des
     });
     const a = simplificar(borda(-1), 0.02);
     const b = simplificar(borda(1), 0.02);
-    camadas.push({ d: 0, mascaras: [[...a, ...[...b].reverse()]], linhas: [a, b, [a[a.length - 1]!, b[b.length - 1]!]] });
+    camadas.push({ d: 1e3, mascaras: [[...a, ...[...b].reverse()]], linhas: [a, b, [a[a.length - 1]!, b[b.length - 1]!]] });
     // tufo do ápice: cobre o topo do tronco
     const topo = proj(tronco.pts[tronco.pts.length - 1]!);
     const apice = [-0.13, 0.13, 0].map((dx, i) => tufo({ x: topo.x + dx * R, y: topo.y + R * (i === 2 ? 0.075 : 0.03) }, R * 0.14, R * 0.075, 400 + i * 17, true, reduzido ? 3 : 8));

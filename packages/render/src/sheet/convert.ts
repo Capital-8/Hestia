@@ -203,7 +203,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     : undefined;
   for (const [i, f] of list.fills.entries()) {
     const polygons = naFolha[i]!;
-    const corBase = f.contour ? contrasteDePapel(inkOf(f.color, f.alpha), theme.ink) : inkOf(f.color, f.alpha);
+    const corBase = f.doPapel ? WHITE : f.contour ? contrasteDePapel(inkOf(f.color, f.alpha), theme.ink) : inkOf(f.color, f.alpha);
     const base = { polygons, color: corBase, ...(f.role ? { role: f.role } : {}) };
     if (!f.hatch) {
       fills.push(base);

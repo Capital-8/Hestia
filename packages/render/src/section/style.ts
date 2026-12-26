@@ -81,7 +81,8 @@ export function sectionStyleOf(p: Project, zoom: number, toneCategories?: Partia
       paint[c] = {
         ...base,
         visible: ap.tone !== 'hidden' && base.visible,
-        halftone,
+        ...(ov.color ? { corDaVista: ov.color } : {}),
+    halftone,
         clareamento: Math.max(ap.clareamento ?? (ap.tone === 'halftone' ? 0.5 : 0), base.halftone ? 0.5 : 0),
         opacidade: ap.opacidade ?? 1,
       };

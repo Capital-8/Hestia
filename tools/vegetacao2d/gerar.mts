@@ -5,12 +5,12 @@
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gerarEspecie, PILOTO } from './gerador.mts';
+import { gerarEspecie, PILOTO, TODAS } from './gerador.mts';
 
-const SAIDA = join(import.meta.dirname, '../../packages/render/src/vegetacao/desenho2d/dados');
+const SAIDA = process.env.SAIDA_VEGETACAO ?? join(import.meta.dirname, '../../packages/render/src/vegetacao/desenho2d/dados');
 const pedidas = process.argv.slice(2).filter((a) => !a.startsWith('-') && !a.includes('/'));
 
-for (const id of pedidas.length ? pedidas : PILOTO) {
+for (const id of pedidas.length ? pedidas : process.argv.includes('--todas') ? TODAS : PILOTO) {
   const { texto, resumo } = gerarEspecie(id);
   writeFileSync(join(SAIDA, `${id}.json`), texto);
   console.log(resumo);

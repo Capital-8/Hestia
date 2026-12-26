@@ -9,7 +9,7 @@ import { simboloPlanta, type SimboloPlantaGeom } from './vegetacaoSimbolo.ts';
 import { desenhosEmPlanta, envoltoria } from './vegetacaoDesenhos.ts';
 import { colocarEmPlanta } from '../vegetacao/desenho2d/colocar.ts';
 import { temDesenho } from '../vegetacao/desenho2d/dados.ts';
-import { coresDoDesenho } from '../vegetacao/desenho2d/estilo.ts';
+import { chaveDasPenas, riscos, type LinhaDaVegetacao } from '../vegetacao/desenho2d/estilo.ts';
 import type { ItemDaCena, PlantaVisivel } from '../vegetacao/desenho2d/ocultar.ts';
 import type { Oclusor } from '../vegetacao/desenho2d/recorte.ts';
 import type { Vec2 } from '@hestia/geom';
@@ -88,33 +88,27 @@ export function vegetacaoOps(p: Project, levelId: Id, hidden: ReadonlySet<Id> | 
   const todas = plantasDoProjeto(p, levelId, hidden);
   const desenhar = todas.length <= LIMITE_SIMBOLOS;
   if (desenhar) {
-    const chaveEstilo = `${paint.color ?? ''}|${paint.alpha}|${corte.widthPx}|${corte.papel?.mm ?? ''}|${corte.papel?.escala ?? ''}|${projecao.widthPx}|${projecao.papel?.mm ?? ''}|${projecao.papel?.escala ?? ''}`;
+    const chave = chaveDasPenas(paint, theme.bg);
+    const arame = paint.visual === 'wireframe';
+    const riscar = (linhas: Vec2[][], closed: boolean, key: LinhaDaVegetacao): StrokeOp[] => riscos(linhas, closed, key, paint, theme.bg, Math.max(0.1, paint.alpha));
     for (const q of todas) {
       if (temDesenho(q.especieId)) continue;
-      const sp = obterEspecieVegetacao(q.especieId);
-      const cor = paint.color ?? sp.corSimbolo2d;
-      const ops = opsDaPlanta(q, `${chaveEstilo}|${cor}`, () => {
+      const ops = opsDaPlanta(q, chave, () => {
         const g = simboloDaPlanta(q);
-        const strokes: StrokeOp[] = [];
-        const fills: FloorOps['fills'] = [];
-        for (const a of g.aneis) strokes.push({ pts: a, closed: true, ...corte, color: cor, alpha: 1 });
-        if (g.aneis[0]) fills.push({ polygons: [[g.aneis[0]]], color: cor, alpha: Math.max(0.12, paint.alpha * 0.22) });
-        for (const t of g.tracos) strokes.push({ pts: t, closed: false, ...projecao, color: cor, alpha: 0.9 });
-        return { strokes, fills };
+        return { strokes: [...riscar(g.aneis, true, 'vegetacao.view'), ...riscar(g.tracos, false, 'vegetacao.inner')], fills: [] };
       });
-      for (const f of ops.fills) out.fills.push(f);
       for (const st of ops.strokes) out.strokes.push(st);
     }
-    // Espécies com o desenho tirado do modelo 3D: fundo opaco, da mais baixa à mais alta.
+    // Espécies com o desenho tirado do modelo 3D, da mais baixa à mais alta. Em arame nada esconde nada.
     for (const d of desenhosEmPlanta(todas, scale, frente)) {
-      const cores = coresDoDesenho(paint.color, theme.bg);
-      const chave = `${cores.traco}|${cores.fundo}|${projecao.widthPx}|${projecao.papel?.mm ?? ''}|${projecao.papel?.escala ?? ''}`;
       let ops = OPS_DO_DESENHO.get(d.visivel);
       if (ops?.chave !== chave) {
+        const linhas = arame ? d.cena.geom : d.visivel;
         ops = {
           chave,
-          strokes: d.visivel.linhas.map((pts) => ({ pts, closed: false, ...projecao, color: cores.traco, alpha: 1 })),
-          fills: d.visivel.fundo.map((polygons) => ({ polygons, color: cores.fundo, alpha: 1 })),
+          strokes: [...riscar(linhas.linhas, false, 'vegetacao.view'), ...riscar(linhas.internas, false, 'vegetacao.inner')],
+          // o fundo só repete o papel; com transparência na vista, a planta deixa ver o que está atrás
+          fills: arame || paint.alpha < 1 ? [] : d.visivel.fundo.map((polygons) => ({ polygons, color: theme.bg, alpha: 1, doPapel: true })),
         };
         OPS_DO_DESENHO.set(d.visivel, ops);
       }
