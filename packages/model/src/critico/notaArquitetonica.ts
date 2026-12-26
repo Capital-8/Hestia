@@ -10,93 +10,36 @@
 import { formatQuantity } from '../unitsFormat.ts';
 import { defaultUnits, type ResolvedUnits } from '../units.ts';
 import type { UsoAmbiente } from './tipos.ts';
+import {
+  type RetNota,
+  type AmbienteNota,
+  type ModeloNota,
+  type ItemNota,
+  type AchadoNota,
+  type NotaArquitetonica,
+} from './notaTipos.ts';
+import {
+  area,
+  areaDe,
+  maiorRetangulo,
+  areaEstreita,
+  dentroComFolga,
+  alcancaveis,
+  cabeQuadrado,
+} from './notaGeometria.ts';
+export { maiorRetangulo, areaEstreita, dentroComFolga, cabeQuadrado } from './notaGeometria.ts';
 
-export interface RetNota {
-  readonly x0: number;
-  readonly y0: number;
-  readonly x1: number;
-  readonly y1: number;
-}
-
-export interface AmbienteNota {
-  readonly id: string;
-  readonly nome: string;
-  readonly uso: UsoAmbiente;
-  readonly pavimento: number;
-  readonly rets: readonly RetNota[];
-  readonly suite?: boolean;
-}
-
-export interface LigacaoNota {
-  readonly a: string;
-  /** Id do outro ambiente, ou `exterior`. */
-  readonly b: string;
-  readonly tipo: 'porta' | 'vao' | 'aberta' | 'escada';
-}
-
-export interface JanelaNota {
-  readonly ambienteId: string;
-  /** Área do vão que ilumina (m²). */ // units-ok: comentário do código, não é texto de interface
-  readonly area: number;
-}
-
-/** O que o cliente pediu; ausente = não se cobra. */
-export interface PedidoNota {
-  readonly quartos?: number;
-  readonly suites?: number;
-  readonly banheiros?: number;
-  readonly garagem?: number;
-  readonly varanda?: boolean;
-  readonly closet?: boolean;
-  readonly escritorio?: boolean;
-  readonly lavabo?: boolean;
-  readonly lavanderia?: boolean;
-}
-
-export interface ModeloNota {
-  /** Unidades dos textos dos achados; ausente = padrão do programa. */
-  unidades?: ResolvedUnits;
-  readonly ambientes: readonly AmbienteNota[];
-  readonly ligacoes: readonly LigacaoNota[];
-  readonly janelas: readonly JanelaNota[];
-  /** Área ocupada por escadas em cada pavimento (não conta como corredor). */
-  readonly escadas?: readonly { readonly pavimento: number; readonly ret: RetNota }[];
-  readonly pedido?: PedidoNota;
-  /** Pilares de cada pavimento, para apontar os que ficam soltos no meio de um ambiente. */
-  readonly pilares?: readonly { readonly pavimento: number; readonly x: number; readonly y: number }[];
-  /** `true` quando os retângulos já são as medidas úteis (face interna), sem descontar paredes. */
-  readonly medidasUteis?: boolean;
-}
-
-export type ItemNota = 'proporcao' | 'circulacao' | 'setorizacao' | 'mobiliario' | 'luz' | 'implantacao' | 'programa';
-
-export interface AchadoNota {
-  readonly item: ItemNota | 'eliminatorio';
-  readonly texto: string;
-  readonly ambienteIds: readonly string[];
-}
-
-export interface NotaArquitetonica {
-  /** 0 a 10. Defeito eliminatório limita a 4; defeito que reprova, a `TETO_REPROVADO`; sem construção é 0. */
-  readonly nota: number;
-  /** A mesma média sem o teto de reprovação: o gerador compara com ela plantas que reprovam no mesmo ponto. */
-  readonly semTeto?: number;
-  /** Há um defeito que reprova, mesmo quando a média já fica abaixo do teto. */
-  readonly reprovado?: boolean;
-  readonly itens: Readonly<Record<ItemNota, number>>;
-  readonly medidas: {
-    readonly ambientes: number;
-    readonly areaInterna: number;
-    readonly areaCirculacao: number;
-    readonly percentualCirculacao: number;
-    readonly maiorCorredor: number;
-    readonly piorProporcao: number;
-    readonly ambientesAlongados: number;
-    readonly moveisNaoCabem: number;
-    readonly semJanela: number;
-  };
-  readonly achados: readonly AchadoNota[];
-}
+export type {
+  RetNota,
+  AmbienteNota,
+  LigacaoNota,
+  JanelaNota,
+  PedidoNota,
+  ModeloNota,
+  ItemNota,
+  AchadoNota,
+  NotaArquitetonica,
+} from './notaTipos.ts';
 
 /** Peso de cada item na nota geral. */
 export const PESOS_NOTA: Readonly<Record<ItemNota, number>> = {
@@ -145,41 +88,6 @@ const AREA_MAXIMA: Partial<Record<UsoAmbiente, number>> = {
 const PERMANENCIA: ReadonlySet<UsoAmbiente> = new Set(['quarto', 'sala', 'jantar', 'cozinha', 'escritorio']);
 const ABERTOS: ReadonlySet<UsoAmbiente> = new Set(['varanda', 'garagem']);
 
-const area = (r: RetNota): number => (r.x1 - r.x0) * (r.y1 - r.y0);
-const areaDe = (a: AmbienteNota): number => a.rets.reduce((s, r) => s + area(r), 0);
-const EPS = 1e-6;
-
-const unicos = (v: number[]): number[] => [...v].sort((a, b) => a - b).filter((n, i, t) => i === 0 || n - t[i - 1]! > 1e-4);
-
-/** Maior retângulo alinhado aos eixos contido na união dos retângulos (planta ortogonal). */
-export function maiorRetangulo(rets: readonly RetNota[]): RetNota {
-  if (rets.length === 1) return rets[0]!;
-  const xs = unicos(rets.flatMap((r) => [r.x0, r.x1]));
-  const ys = unicos(rets.flatMap((r) => [r.y0, r.y1]));
-  const cheia = xs.slice(1).map((x1, i) => {
-    const mx = (xs[i]! + x1) / 2;
-    return ys.slice(1).map((y1, j) => {
-      const my = (ys[j]! + y1) / 2;
-      return rets.some((r) => mx > r.x0 && mx < r.x1 && my > r.y0 && my < r.y1);
-    });
-  });
-  let melhor = rets[0]!;
-  for (let i = 0; i < xs.length - 1; i++) {
-    for (let j = 0; j < ys.length - 1; j++) {
-      let limite = ys.length - 1;
-      for (let k = i; k < xs.length - 1; k++) {
-        let l = j;
-        while (l < limite && cheia[k]![l]) l++;
-        limite = l;
-        if (limite === j) break;
-        const cand = { x0: xs[i]!, y0: ys[j]!, x1: xs[k + 1]!, y1: ys[limite]! };
-        if (area(cand) > area(melhor) + EPS) melhor = cand;
-      }
-    }
-  }
-  return melhor;
-}
-
 /** Largura útil (m) abaixo da qual um pedaço de ambiente não serve para nada. */
 export const LARGURA_APROVEITAVEL = 0.9;
 /** Área estreita (m²) a partir da qual o braço do cômodo é sobra de planta. */ // units-ok: comentário do código, não é texto de interface
@@ -201,65 +109,6 @@ export const CIRCULACAO_COBRADA = 5;
 export const CIRCULACAO_COBRADA_TERREA = 10;
 /** Teto da nota quando há um defeito que um arquiteto reprovaria. */
 export const TETO_REPROVADO = 6.5;
-
-/** Área da união que nenhum retângulo `largura` × `largura` alcança: braços e nichos estreitos demais. */
-export function areaEstreita(rets: readonly RetNota[], largura: number): number {
-  const xs = unicos(rets.flatMap((r) => [r.x0, r.x1]));
-  const ys = unicos(rets.flatMap((r) => [r.y0, r.y1]));
-  const cheia = xs.slice(1).map((x1, i) => {
-    const mx = (xs[i]! + x1) / 2;
-    return ys.slice(1).map((y1, j) => {
-      const my = (ys[j]! + y1) / 2;
-      return rets.some((r) => mx > r.x0 && mx < r.x1 && my > r.y0 && my < r.y1);
-    });
-  });
-  const util = cheia.map((coluna) => coluna.map(() => false));
-  for (let i = 0; i < xs.length - 1; i++) {
-    for (let j = 0; j < ys.length - 1; j++) {
-      let limite = ys.length - 1;
-      for (let k = i; k < xs.length - 1; k++) {
-        let l = j;
-        while (l < limite && cheia[k]![l]) l++;
-        limite = l;
-        if (limite === j) break;
-        if (xs[k + 1]! - xs[i]! < largura - 0.005 || ys[limite]! - ys[j]! < largura - 0.005) continue;
-        for (let a = i; a <= k; a++) for (let b = j; b < limite; b++) util[a]![b] = true;
-      }
-    }
-  }
-  let soma = 0;
-  cheia.forEach((coluna, i) => coluna.forEach((c, j) => {
-    if (c && !util[i]![j]) soma += (xs[i + 1]! - xs[i]!) * (ys[j + 1]! - ys[j]!);
-  }));
-  return soma;
-}
-
-/** O ponto está dentro da união dos retângulos, a pelo menos `folga` das bordas (pelos quatro cantos). */
-export function dentroComFolga(rets: readonly RetNota[], x: number, y: number, folga: number): boolean {
-  return [-1, 1].every((dx) => [-1, 1].every((dy) => rets.some((r) => x + dx * folga > r.x0 && x + dx * folga < r.x1 && y + dy * folga > r.y0 && y + dy * folga < r.y1)));
-}
-
-/** Ambientes alcançáveis a partir de `origem` sem atravessar os ids de `bloqueados` (que podem ser destino). */
-function alcancaveis(ligacoes: readonly LigacaoNota[], origem: string, bloqueados: ReadonlySet<string>): Set<string> {
-  const vizinhos = new Map<string, string[]>();
-  for (const l of ligacoes) {
-    (vizinhos.get(l.a) ?? vizinhos.set(l.a, []).get(l.a)!).push(l.b);
-    (vizinhos.get(l.b) ?? vizinhos.set(l.b, []).get(l.b)!).push(l.a);
-  }
-  const vistos = new Set<string>([origem]);
-  const fila = [origem];
-  while (fila.length > 0) {
-    const atual = fila.shift()!;
-    if (atual !== origem && bloqueados.has(atual)) continue;
-    for (const v of vizinhos.get(atual) ?? []) {
-      if (!vistos.has(v)) {
-        vistos.add(v);
-        fila.push(v);
-      }
-    }
-  }
-  return vistos;
-}
 
 const limitar = (v: number): number => Math.max(0, Math.min(10, v));
 const r1 = (v: number): number => Math.round(v * 10) / 10;
@@ -292,29 +141,6 @@ const NOTA_VAZIA: NotaArquitetonica = {
 
 /** Lado (m, de eixo a eixo) do quadrado que a sala precisa ter fora da projeção da escada. */
 export const SALA_LIVRE = 2.75;
-const PASSO_DA_BUSCA = 0.05;
-
-interface Caixa {
-  readonly x0: number;
-  readonly y0: number;
-  readonly x1: number;
-  readonly y1: number;
-}
-
-/** Há um quadrado de lado `lado` dentro dos retângulos e fora dos obstáculos? */
-export function cabeQuadrado(rets: readonly Caixa[], obstaculos: readonly Caixa[], lado: number): boolean {
-  const comum = (a: Caixa, b: Caixa): number => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
-  // Basta testar os quadrados encostados numa borda de retângulo ou de obstáculo, em x e em y.
-  const xs = [...rets.map((r) => r.x0), ...rets.map((r) => r.x1 - lado), ...obstaculos.map((r) => r.x1), ...obstaculos.map((r) => r.x0 - lado)];
-  const ys = [...rets.map((r) => r.y0), ...rets.map((r) => r.y1 - lado), ...obstaculos.map((r) => r.y1), ...obstaculos.map((r) => r.y0 - lado)];
-  return xs.some((x) =>
-    ys.some((y) => {
-      const q = { x0: x + PASSO_DA_BUSCA, y0: y + PASSO_DA_BUSCA, x1: x + lado - PASSO_DA_BUSCA, y1: y + lado - PASSO_DA_BUSCA };
-      const dentro = rets.reduce((s, r) => s + comum(q, r), 0);
-      return dentro >= (q.x1 - q.x0) * (q.y1 - q.y0) - 0.01 && obstaculos.every((o) => comum(q, o) < 0.01);
-    }),
-  );
-}
 
 export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
   const { num, comp: emMetros, area: emArea } = formatos(m.unidades ?? defaultUnits());
