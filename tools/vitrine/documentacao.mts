@@ -24,18 +24,14 @@ import {
   type OpeningType,
   type Project,
   type SectionView,
-  type Sheet,
   type SheetTemplate,
-  type SheetViewport,
-  type SheetViewSource,
   type StampTemplate,
-  type TitleBlock,
 } from '@hestia/model';
 import { areaTableAllRows, computeSection, openingTagPoint, prepararKernelEmNode, resolveRooms, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
-import { buildSectionDrawList, buildSheetDrawList, computeSectionCached, extensaoDaObra, levelBox, sectionBox } from '@hestia/render';
+import { buildSectionDrawList, buildSheetDrawList, extensaoDaObra } from '@hestia/render';
 import { LIGHT } from '../../packages/render/src/plan/types.ts';
 import { exportSheetsPdf } from '@hestia/io';
-import { pointInPolygon, pointInMulti, type MultiPolygon } from '@hestia/geom';
+import { pointInPolygon } from '@hestia/geom';
 import { sectionLineOf } from '@hestia/model';
 import { pdfSheetOf } from '../../apps/web/src/editor/sheetImages.ts';
 import { docsActions } from '../../apps/web/src/actions/docs/index.ts';
