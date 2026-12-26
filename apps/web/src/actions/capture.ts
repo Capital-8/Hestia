@@ -425,7 +425,7 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
     ctx.save();
     ctx.translate(papelX(p, t.at.x), papelY(p, t.at.y));
     if (t.rotation) ctx.rotate((-t.rotation * Math.PI) / 180);
-    ctx.font = `${t.sizeMm * p.scale}px Helvetica, Arial, sans-serif`;
+    ctx.font = `${t.bold ? 'bold ' : ''}${t.sizeMm * p.scale}px Helvetica, Arial, sans-serif`;
     ctx.fillStyle = t.color;
     ctx.textAlign = t.center ? 'center' : 'left';
     ctx.textBaseline = 'alphabetic';

@@ -89,7 +89,8 @@ describe('selos completos', () => {
     }
     it(`${tpl.id} com campos vazios não quebra`, () => {
       const s = sheet({ stamp: { templateId: tpl.id }, titleBlock: emptyTitleBlock() });
-      expect(texts(project([s]), s)).toContain('Logotipo');
+      // Folha impressa sem logotipo nem escritório: o lugar fica em branco.
+      expect(texts(project([s]), s)).not.toContain('Logotipo');
     });
   }
 });

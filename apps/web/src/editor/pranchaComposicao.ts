@@ -39,7 +39,7 @@ import {
   viewportModelPoint,
 } from '@hestia/render';
 import { t } from './i18n.ts';
-import { newSheet } from './sheetActions.ts';
+import { folhaAutomatica } from './sheetActions.ts';
 import {
   distribuirVistasDaPrancha,
   folhaDaPrancha,
@@ -320,7 +320,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
   }
 
   for (const size of FOLHAS) {
-    const base = newSheet(project, destino.today, 'E');
+    const base = folhaAutomatica(project, destino.today, 'E');
     const molde: Sheet = {
       ...base,
       name: destino.nome,
@@ -345,7 +345,7 @@ export function aplicarColocacao(store: ProjectStore, plano: PlanoDeColocacao, r
   const sheetIds: Id[] = [];
   const viewportIds: Id[] = [];
   for (const [i, { size, orientation, viewports }] of plano.folhas.entries()) {
-    const nova = newSheet(store.project, plano.today, 'E');
+    const nova = folhaAutomatica(store.project, plano.today, 'E');
     const base: Sheet = i === 0 ? { ...plano.molde, number: nova.number } : novaPranchaDoMolde(plano.molde, nova);
     const sheet: Sheet = { ...base, size, orientation, viewports: basesDaEscadaAlinhadas(store.project, viewports) };
     store.exec({ type: 'addSheet', sheet }, rotulo);

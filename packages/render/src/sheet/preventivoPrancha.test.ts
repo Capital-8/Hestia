@@ -55,18 +55,17 @@ describe('prancha do preventivo: carimbo próprio', () => {
     const parts = furnitureParts(projectWith(s), s, 'pt');
     const texts = parts.texts.map((x) => x.text);
     expect(texts).toEqual(expect.arrayContaining([
-      'Título do projeto preventivo: Preventivo da Casa',
-      'Nº da prancha',
-      'A-101',
-      'Situação da análise: Em análise',
-      'Responsável técnico: Responsável A',
-      'Registro do responsável técnico: Registro 1',
-      'Segundo responsável técnico: Responsável B',
-      'Registro do segundo responsável: Registro 2',
-      'Endereço: Rua A, 10',
-      'Escala: 1:100',
-      'Data: 17/12/2026',
-      'Revisão: R1',
+      'Título do projeto preventivo', 'Preventivo da Casa',
+      'Nº da prancha', 'A-101',
+      'Situação da análise', 'Em análise',
+      'Responsável técnico', 'Responsável A',
+      'Registro do responsável técnico', 'Registro 1',
+      'Segundo responsável técnico', 'Responsável B',
+      'Registro do segundo responsável', 'Registro 2',
+      'Endereço', 'Rua A, 10',
+      'Escala', '1:100',
+      'Data', '17/12/2026',
+      'Revisão', 'R1',
       'Rev. R1',
       'Primeira emissão',
     ]));
@@ -78,12 +77,14 @@ describe('prancha do preventivo: carimbo próprio', () => {
   it('campos de pessoas nascem vazios e não aparecem dados de exemplo', () => {
     const s = sheet({ titleBlock: { ...emptyTitleBlock(), project: 'Casa', preventiveTitle: 'Casa', date: '17/12/2026' } });
     const texts = furnitureParts(projectWith(s), s, 'pt').texts.map((x) => x.text);
-    expect(texts).toContain('Título do projeto preventivo: Casa');
-    expect(texts).toContain('Data: 17/12/2026');
+    expect(texts).toEqual(expect.arrayContaining(['Título do projeto preventivo', 'Casa', 'Data', '17/12/2026']));
     // Os rótulos aparecem com o valor vazio; nenhum nome ou registro de exemplo é preenchido.
-    expect(texts.filter((x) => x.startsWith('Responsável técnico'))).toEqual(['Responsável técnico: ']);
-    expect(texts.filter((x) => x.startsWith('Segundo responsável'))).toEqual(['Segundo responsável técnico: ']);
-    expect(texts.filter((x) => x.startsWith('Registro'))).toEqual(['Registro do responsável técnico: ', 'Registro do segundo responsável: ']);
+    expect(texts.filter((x) => x.startsWith('Responsável técnico'))).toEqual(['Responsável técnico']);
+    expect(texts.filter((x) => x.startsWith('Segundo responsável'))).toEqual(['Segundo responsável técnico']);
+    expect(texts.filter((x) => x.startsWith('Registro'))).toEqual(['Registro do responsável técnico', 'Registro do segundo responsável']);
+    // Fora os rótulos, só o que foi preenchido: título, data e número (o nome da prancha vem dela).
+    const labels = ['Título do projeto preventivo', 'Nº da prancha', 'Situação da análise', 'Escala', 'Endereço', 'Responsável técnico', 'Registro do responsável técnico', 'Segundo responsável técnico', 'Registro do segundo responsável', 'Data', 'Revisão', 'Prancha'];
+    expect(texts.filter((x) => !labels.includes(x) && ![s.number, s.name, 'Casa', '17/12/2026'].includes(x) && !/^(sem escala|1:\d+)$/i.test(x))).toEqual([]);
     expect(texts.some((x) => /exemplo|sample/i.test(x))).toBe(false);
   });
 
@@ -112,7 +113,7 @@ describe('prancha do preventivo: carimbo próprio', () => {
     }
     const list = buildSheetDrawList(p, s.id, 'pt')!;
     expect(list.groups.at(-1)!.texts).toEqual(f.texts);
-    expect(PREVENTIVE_STAMP.elements.length).toBeGreaterThan(15);
+    expect(PREVENTIVE_STAMP.elements.flatMap((e) => (e.kind === 'grid' ? e.cells.filter((c) => c.field) : [])).length).toBeGreaterThanOrEqual(12);
   });
 });
 

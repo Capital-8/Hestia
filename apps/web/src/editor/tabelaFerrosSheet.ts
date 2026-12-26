@@ -12,7 +12,7 @@ import {
 } from '@hestia/model';
 import { paginarTabelaComGrupos, paginarTabelaLinhas, scheduleTableContent, scheduleTableSizeMm, TABELA_BLOCO_ESPACO_MM, viewportModelPoint } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
-import { newSheet } from './sheetActions.ts';
+import { folhaAutomatica } from './sheetActions.ts';
 import {
   distribuirVistasDaPrancha,
   folhaDaPrancha,
@@ -82,7 +82,7 @@ export function colocarTabelaFerrosNaPrancha(
   };
   const atual = sheetIdAtual && sheetOf(store.project, sheetIdAtual) ? sheetIdAtual : projectSheets(store.project).at(-1)?.id;
   const criouPrancha = atual === undefined;
-  const modelo = atual ? sheetOf(store.project, atual)! : newSheet(store.project, new Date(), 'E');
+  const modelo = atual ? sheetOf(store.project, atual)! : folhaAutomatica(store.project, new Date(), 'E');
 
   const inner = sheetInnerBox(modelo);
   const stamp = stampBoxOf(store.project, modelo);
@@ -121,7 +121,7 @@ export function colocarTabelaFerrosNaPrancha(
   store.transaction(t(lang, 'tf_undo_colocar'), () => {
     let alvoId: Id | undefined = atual;
     const criarNovaPrancha = (): Id => {
-      const nova = moldeDePrancha(newSheet(store.project, new Date(), 'E'), modelo);
+      const nova = moldeDePrancha(folhaAutomatica(store.project, new Date(), 'E'), modelo);
       store.exec({ type: 'addSheet', sheet: nova }, t(lang, 'cvs_undo_create_sheet'));
       if (!primeiraPranchaId) primeiraPranchaId = nova.id;
       return nova.id;

@@ -210,7 +210,9 @@ function textEntity(t: SheetText, clip: SheetRect | null): DxfDocEntity | null {
     text: t.text,
     rotation: t.rotation,
     centered: t.center,
-    color: aciOf(t.color),
+    ...(t.bold ? { bold: true } : {}),
+    // Texto branco só existe sobre fundo escuro, que não sai no DXF: vai na cor principal para continuar legível.
+    color: /^#f[0-9a-f]f[0-9a-f]f[0-9a-f]$/i.test(t.color) ? 7 : aciOf(t.color),
   };
 }
 

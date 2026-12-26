@@ -1,5 +1,5 @@
-import { SHEET_BINDING_MARGINS, esquemaDeMontagemDoQuadro, newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_W, stampHeightOf, type SheetDrawList, tamanhoDoUnifilarMm } from '@hestia/render';
+import { SHEET_BINDING_MARGINS, esquemaDeMontagemDoQuadro, newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, selosDeFolhaNova, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, type SheetDrawList, tamanhoDoUnifilarMm } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -34,7 +34,7 @@ export function nextSheetNumber(p: Pick<Project, 'sheets'>, prefix = 'A', start 
   return `${prefix}-${n}`;
 }
 
-/** Prancha nova, A3 deitada, com o carimbo preenchido com o nome do projeto e a data de hoje. */
+/** Prancha nova, A3 deitada, com o selo completo do tamanho dela, o nome do projeto e a data de hoje. */
 export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date(), prefix = 'A'): Sheet {
   const lang = useI18n.getState().lang;
   return {
@@ -45,10 +45,20 @@ export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>,
     orientation: 'landscape',
     margin: 10,
     margins: { ...SHEET_BINDING_MARGINS },
+    stamp: { templateId: selosDeFolhaNova({ size: 'A3', orientation: 'landscape', margin: 10, margins: SHEET_BINDING_MARGINS }) },
     titleBlock: { project: p.name, client: '', author: '', date: fmtDate(lang, today), revision: '0' },
     viewports: [],
     ...(p.sheetViewLabel ? { viewLabel: { ...p.sheetViewLabel } } : {}),
   };
+}
+
+/**
+ * Prancha de base das gerações automáticas (folhas de instalações, detalhamento, tabela de ferros, uma por nível): sem
+ * selo gravado, ou seja, o clássico pequeno com que o leiaute delas foi calculado.
+ */
+export function folhaAutomatica(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date(), prefix = 'A'): Sheet {
+  const { stamp: _stamp, ...sheet } = newSheet(p, today, prefix);
+  return sheet;
 }
 
 /** Limita a posição de `at` para a caixa da vista ficar inteira dentro da área de desenho. */
@@ -70,18 +80,15 @@ export function defaultViewSize(s: Pick<Sheet, 'size' | 'orientation' | 'margin'
 type Rect = { x: number; y: number; w: number; h: number };
 const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** Caixa do carimbo na folha (o carimbo cresce com as revisões da prancha). */
-const stampRect = (s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'revisions'> & Partial<Pick<Sheet, 'paperMm'>>): Rect => {
-  const box = sheetInnerBox(s);
-  return { x: box.x1 - STAMP_W, y: box.y0, w: STAMP_W, h: stampHeightOf(s) };
-};
+
+type SpotSheet = Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'> & Partial<Pick<Sheet, 'paperMm' | 'margins' | 'stamp' | 'titleBlock'>>;
 
 /**
  * Lugar para uma vista nova: a primeira posição da grade (passo de 10 mm, de baixo para cima) em que a caixa cabe na
- * área de desenho sem tocar as vistas existentes nem o carimbo (canto inferior direito, por cima da folha). Sem lugar
+ * área de desenho sem tocar as vistas existentes nem o carimbo da folha (o selo embutido escolhido nela). Sem lugar
  * livre, o canto inferior esquerdo.
  */
-export function freeSpot(s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'> & Partial<Pick<Sheet, 'paperMm'>>, size: { w: number; h: number }, stamp: Rect = stampRect(s)): { x: number; y: number } {
+export function freeSpot(s: SpotSheet, size: { w: number; h: number }, stamp: Rect = stampBoxOf({}, s)): { x: number; y: number } {
   const box = sheetInnerBox(s);
   const taken = (r: Rect): boolean => overlaps(r, stamp) || s.viewports.some((v) => overlaps(r, { x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h }));
   for (let y = box.y0; y + size.h <= box.y1 + 1e-6; y += SPOT_STEP) {

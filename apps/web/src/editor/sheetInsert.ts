@@ -35,10 +35,10 @@ import {
   type SheetViewSource,
   esquemaDeMontagemDoQuadro,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, caixaDasChamadasDaPlanta, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, legendaPreventivoSizeMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_H, STAMP_W, tamanhoDoUnifilarMm, extensaoDaObra, levelBox, mepSheetTemLinhas, t as tRender } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, caixaDasChamadasDaPlanta, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, legendaPreventivoSizeMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, tamanhoDoUnifilarMm, extensaoDaObra, levelBox, mepSheetTemLinhas, t as tRender } from '@hestia/render';
 import { dimensionamentoHidraulicoDoProjeto, quantitativosHidraulicosDoProjeto } from '@hestia/engine';
 import { t, useI18n } from './i18n.ts';
-import { addSheetAction, defaultViewSize, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
+import { addSheetAction, defaultViewSize, folhaAutomatica, SCALE_OPTIONS } from './sheetActions.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
 import { viewTitleReserveMm } from './sheetTitle.ts';
 import { freeSpotFor, SPACING_MM } from './sheetFreeSpot.ts';
@@ -234,7 +234,7 @@ function folhaEhDeInstalacoesOuPreventivo(p: Project, sheet: Sheet): boolean {
  */
 export function freeSpotTopLeftFor(sheet: Sheet, planned: readonly SheetViewport[], size: Size, stamp?: Rect): { x: number; y: number } | null {
   const inner = sheetInnerBox(sheet);
-  const stampRect: Rect = stamp ?? { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
+  const stampRect: Rect = stamp ?? stampBoxOf({}, sheet);
   const obstaculos = [...sheet.viewports, ...planned].map((v): Rect => {
     const reserva = KINDS_SEM_TITULO.has(v.view.kind) ? 0 : TITULO_RESERVA_MM;
     return { x: v.at.x, y: v.at.y - reserva, w: v.size.w, h: v.size.h + reserva };
@@ -442,7 +442,7 @@ export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertReq
 /**
  * Cria uma prancha por nível, na ordem física dos níveis, com a planta do nível na área de desenho: a caixa da vista
  * começa no canto inferior esquerdo da área de desenho com 10 mm de folga (o desenho fica centrado dentro dela). Nome
- * `Planta — <nível>`, número automático e carimbo preenchido por `newSheet`. Tudo num único passo de desfazer.
+ * `Planta — <nível>`, número automático e carimbo preenchido por `folhaAutomatica`. Tudo num único passo de desfazer.
  */
 export function sheetsPerLevelAction(store: ProjectStore, scale = 100): Id[] {
   const lang = useI18n.getState().lang;
@@ -451,7 +451,7 @@ export function sheetsPerLevelAction(store: ProjectStore, scale = 100): Id[] {
   const ids: Id[] = [];
   store.transaction(t(lang, 'cvs_undo_create_level_sheets'), () => {
     for (const level of levels) {
-      const sheet: Sheet = { ...newSheet(store.project), name: t(lang, 'cvs_plan_sheet_name', { level: level.name }) };
+      const sheet: Sheet = { ...folhaAutomatica(store.project), name: t(lang, 'cvs_plan_sheet_name', { level: level.name }) };
       const inner = sheetInnerBox(sheet);
       const view: SheetViewSource = { kind: 'plan', levelId: level.id };
       const box = { w: inner.x1 - inner.x0 - 2 * SPACING_MM, h: inner.y1 - inner.y0 - 2 * SPACING_MM };
@@ -504,7 +504,7 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
   const created: Sheet[] = [];
   const nextSheet = (name: string): Sheet => {
     // A numeração enxerga as pranchas já planejadas nesta chamada, sem repetir número.
-    const base = newSheet({ ...p, sheets: [...projectSheets(p), ...created] }, today);
+    const base = folhaAutomatica({ ...p, sheets: [...projectSheets(p), ...created] }, today);
     return {
       ...base,
       name,
@@ -859,7 +859,7 @@ function empacotarItensNoFormato(itens: readonly ItemPacote[], size: Sheet['size
   const inner = sheetInnerBox(temp);
   const innerW = inner.x1 - inner.x0;
   const innerH = inner.y1 - inner.y0;
-  const stamp = { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
+  const stamp = stampBoxOf({}, temp);
   const ordenados = [...itens].sort((a, b) => b.size.h - a.size.h || b.size.w - a.size.w || String(a.view.kind).localeCompare(String(b.view.kind)));
   const rows: Array<{ items: ItemPacote[]; w: number; h: number }> = [];
   let row: ItemPacote[] = [];
@@ -1059,7 +1059,7 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
   const nomePrev = t(lang, 'prevp_discipline');
 
   const novaFolha = (name: string, size: Sheet['size'], discipline?: string, orientation: 'landscape' | 'portrait' = 'landscape'): Sheet => {
-    const base = newSheet({ ...p, sheets: [...projectSheets(p), ...criadas] }, today);
+    const base = folhaAutomatica({ ...p, sheets: [...projectSheets(p), ...criadas] }, today);
     return { ...base, name, size, orientation, ...(discipline !== undefined ? { discipline } : {}) };
   };
   const tamanhoDeVista = (view: SheetViewSource, maxH?: number, escala?: number): Size => {

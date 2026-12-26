@@ -43,6 +43,8 @@ export interface SheetText {
   rotation: number;
   center: boolean;
   color: string;
+  /** Letra em negrito (ausente = normal). */
+  bold?: boolean;
   /** Texto de anotação que precisa ficar inteiro dentro do quadro da vista (empurrado para dentro na montagem). */
   limitarAoQuadro?: boolean;
 }

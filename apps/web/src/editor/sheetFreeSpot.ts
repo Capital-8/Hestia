@@ -1,5 +1,4 @@
-import { sheetInnerBox, type Sheet, type SheetViewport } from '@hestia/model';
-import { STAMP_H, STAMP_W } from '@hestia/render';
+import { sheetInnerBox, stampBoxOf, type Sheet, type SheetViewport } from '@hestia/model';
 import { viewTitleReserveMm } from './sheetTitle.ts';
 
 /** Folga entre a caixa da vista e a área de desenho / as outras vistas (mm de papel). */
@@ -17,7 +16,7 @@ type Rect = { x: number; y: number; w: number; h: number };
  */
 export function freeSpotFor(sheet: Sheet, planned: readonly SheetViewport[], size: Size, stampBox?: Rect): { x: number; y: number } | null {
   const inner = sheetInnerBox(sheet);
-  const stamp: Rect = stampBox ?? { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
+  const stamp: Rect = stampBox ?? stampBoxOf({}, sheet);
   const reserve = viewTitleReserveMm(sheet);
   const selo = { x0: stamp.x, y0: stamp.y, x1: stamp.x + stamp.w, y1: stamp.y + stamp.h };
   const cruza = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }): boolean =>
