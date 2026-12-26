@@ -43,6 +43,8 @@ export interface PdfText {
   rotation: number;
   center: boolean;
   color: string;
+  /** Letra em negrito (ausente = normal). */
+  bold?: boolean;
 }
 
 /**

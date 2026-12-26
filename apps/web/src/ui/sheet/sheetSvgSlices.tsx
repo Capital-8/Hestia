@@ -116,6 +116,7 @@ export const FatiaSvgContent = memo(function FatiaSvgContent({ fatia, h }: { fat
             fill={t.color}
             textAnchor={t.center ? 'middle' : 'start'}
             fontFamily="Helvetica, Arial, sans-serif"
+            fontWeight={t.bold ? 700 : undefined}
           >
             {t.text}
           </text>
