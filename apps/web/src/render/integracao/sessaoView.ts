@@ -62,15 +62,18 @@ import {
 } from './sessaoViewTipos.ts';
 import type { PastaSaidaPreparada } from '../session/storeBase.ts';
 import type { RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
-import { codificarVideoMp4Host, gravarCacheEsferaHost, lerCacheEsferaHost, portaRenderDoDesktop } from '../portaTauri.ts';
+import { portaRenderDoDesktop } from '../portaTauri.ts';
 import { IndicePickCena, pontoSobPonteiro } from '../camera/pick.ts';
-import { FilaEsferasMaterial } from '../materiais/filaEsferas.ts';
+import type { FilaEsferasMaterial } from '../materiais/filaEsferas.ts';
+import { criarFilaDeEsferas } from './esferasDaView.ts';
 import { expandirMateriaisParaScene, prepararTexturasDeMaterial } from '../materiais/paraSceneMaterial.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerSessaoPrimeiroFrame, esquecerUltimoQuadro } from '../present/controlador.ts';
 import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './aberturaQuente.ts';
 import { gravarMetadadosDoResultado, resolverPastaCapturas } from './capturaSessao.ts';
+import { concluirVideo } from './conclusaoVideo.ts';
+import { mostrarFalhaDoRender } from './falhaDoRender.ts';
 import { capturarComPasta } from './capturaPasta.ts';
 import { backendDaCasca, capacidadesDaSessao, motivoSessaoIndisponivel, previaDaSessao } from './capacidadesView.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
@@ -183,23 +186,7 @@ export class IntegracaoRenderView {
       (material) => this.enviarMateriaisRapido([material]),
       opcoes.relogioPrevia,
     );
-    this.esferas = new FilaEsferasMaterial({
-      lerDisco: (hash, size) => (this.perfil === 'desktop' ? lerCacheEsferaHost(hash, size) : Promise.resolve(null)),
-      gravarDisco: (hash, size, data) =>
-        this.perfil === 'desktop' ? gravarCacheEsferaHost(hash, size, data) : Promise.resolve(false),
-      renderizar: async (pedido) => {
-        const res = await this.store?.pedirEsferaMaterial(
-          pedido.hash,
-          pedido.size,
-          pedido.material,
-          pedido.textures,
-          10_000,
-          pedido.studio,
-          { ...(pedido.forma ? { forma: pedido.forma } : {}), ...(pedido.yawDeg ? { yawDeg: pedido.yawDeg } : {}) },
-        );
-        return res?.thumbBase64 ? `data:image/png;base64,${res.thumbBase64}` : null;
-      },
-    });
+    this.esferas = criarFilaDeEsferas(this.perfil, () => this.store);
     this.janela = opcoes.janela === undefined ? janelaPadrao() : opcoes.janela;
     this.sessaoInjetada = opcoes.criarSessao !== undefined;
     this.temWorkerWeb = opcoes.temWorkerWeb === true;
@@ -216,6 +203,32 @@ export class IntegracaoRenderView {
 
   /** Abre a sessão (idempotente). Chamado no efeito de montagem da view. */
   abrir(): void {
+    this.ouFalhar(() => this.abrirSessao());
+  }
+
+  /** "Tentar de novo" depois de uma falha: fecha o que sobrou e abre do zero. */
+  tentarDeNovo(): void {
+    this.fechar();
+    this.abrir();
+    this.abaAtiva();
+  }
+
+  private ouFalhar(passo: () => void): void {
+    try {
+      passo();
+    } catch (erro) {
+      this.falhar(erro);
+    }
+  }
+
+  /** Cena que não monta vira erro visível; a sessão fecha para a próxima abertura partir limpa. */
+  private falhar(erro: unknown): void {
+    this.fechar();
+    this.abertura.esquecerCena();
+    mostrarFalhaDoRender(erro);
+  }
+
+  private abrirSessao(): void {
     if (this.aberto) return;
     if (!this.sessaoInjetada) {
       const motivo = motivoSessaoIndisponivel(this.perfil, this.temWorkerWeb);
@@ -310,12 +323,12 @@ export class IntegracaoRenderView {
     }
     const rascunho = rascunhoDeCaptura(editor.project);
     contarCenaEnviada();
-    void store.abrir({
+    store.abrir({
       cena: cenaEnviavel(cena),
       settings,
       ...(camera ? { camera } : {}),
       captureDraft: { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) },
-    });
+    }).catch((erro: unknown) => this.falhar(erro));
     void this.prepararTexturas(cena);
   }
 
@@ -844,14 +857,14 @@ export class IntegracaoRenderView {
       // Com worker de cena a geometria é extraída fora da thread principal; sem ele (testes, navegador sem suporte) a
       // montagem é a de sempre, síncrona e no mesmo instante.
       if (!cenaEmWorkerDisponivel()) {
-        this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes));
+        this.ouFalhar(() => this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes)));
         return;
       }
       void montarCenaDoProjetoAsync(projeto, opcoes).then(
         (cena) => {
           // Edição mais nova chegou enquanto montava: a cena dela já está a caminho; esta não vale mais.
           if (!this.aberto || !this.store || this.montagemId !== montagem) return;
-          this.publicarCenaMontada(projeto, chave, cena);
+          this.ouFalhar(() => this.publicarCenaMontada(projeto, chave, cena));
         },
         (erro) => {
           if (erro instanceof ResolucaoCancelada) {
@@ -859,7 +872,7 @@ export class IntegracaoRenderView {
             if (this.aberto && this.montagemId === montagem) this.agendarCena();
             return;
           }
-          diag(`cena: montagem falhou (${erro instanceof Error ? erro.message : String(erro)})`);
+          if (this.aberto && this.montagemId === montagem) this.falhar(erro);
         },
       );
     }, this.intervaloCenaMs);
@@ -955,30 +968,7 @@ export class IntegracaoRenderView {
         snap.result.outputs.some((o) => o.kind === 'video' || o.format === 'png-sequence') ||
         snap.result.jobId.startsWith('video-');
       if (ehVideo) {
-        const videoCfg = renderOf(editor.project).video ?? DEFAULT_RENDER_VIDEO;
-        const framesDir = snap.result.outputs[0]?.path;
-        const fps = snap.result.outputs[0]?.fps ?? videoCfg.fps;
-        if (framesDir && this.perfil === 'desktop') {
-          if (videoCfg.outputFormat === 'png') {
-            const lang = useI18n.getState().lang;
-            useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_done_png', { dir: framesDir }) });
-          } else {
-            const cleanDir = framesDir.replace(/[\\/]+$/, '');
-            const mp4Path = `${cleanDir}.mp4`;
-            void codificarVideoMp4Host(framesDir, mp4Path, fps)
-              .then((res) => {
-                const lang = useI18n.getState().lang;
-                if (res.encoded && res.mp4Path) {
-                  useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_done_mp4', { path: res.mp4Path }) });
-                } else if (res.warning === 'ffmpeg_missing') {
-                  useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_no_ffmpeg', { dir: res.framesDir }) });
-                } else {
-                  useRenderView.setState({ videoNotice: res.error ?? traduzirI18n(lang, 'rv_video_done_png', { dir: res.framesDir }) });
-                }
-              })
-              .catch(() => undefined);
-          }
-        }
+        concluirVideo(snap.result.outputs[0], this.perfil);
       } else {
         const jobDoneAt = snap.result.finishedAt;
         const stats = snap.result.stats;

@@ -117,6 +117,12 @@ export class AberturaQuente {
     this.cache.invalidar();
   }
 
+  /** Depois de uma falha: a próxima abertura monta a cena de novo. */
+  esquecerCena(): void {
+    this.preCodificada = null;
+    this.cache.invalidar();
+  }
+
   /** `true` quando a cena do projeto atual já foi montada e pré-codificada antes da abertura. */
   cenaPreAquecida(projeto: Project): boolean {
     const chave = this.chaveAtual();

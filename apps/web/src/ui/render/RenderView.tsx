@@ -32,7 +32,7 @@ import {
   useRenderView,
 } from '../../editor/renderView.ts';
 import { capacidadesDoStage, deveAbrirSessaoDaView, integracaoRenderView } from '../../render/integracao/sessaoView.ts';
-import type { RenderHudBackend, RenderHudTextos } from './RenderHud.tsx';
+import type { RenderHudBackend } from './RenderHud.tsx';
 import { cameraInicial } from '../../render/camera/orbit.ts';
 import { statusFfmpegHost } from '../../render/portaTauri.ts';
 import { RenderCenasDock, montarPanelScenesProps } from './RenderCenasDock.tsx';
@@ -49,6 +49,8 @@ import { resetarSecaoRender, useRenderViewAtalhos, useRenderViewMaterials } from
 import { useRenderViewCenasCeu } from './useRenderViewCenasCeu.ts';
 import { useRenderViewVideoPath } from './useRenderViewVideoPath.ts';
 import './renderView.css';
+import { FalhaNoPalco } from './FalhaNoPalco.tsx';
+import { textosDoHud } from './textosDoHud.ts';
 
 /** O que a composição aceita de fora (teste/override); em produção a integração fornece tudo. */
 export interface RenderViewProps {
@@ -183,19 +185,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     ? t('rv_capture_blocked_backend')
     : s.state === 'rendering-still' ? t('rv_capture_blocked_rendering') : null;
 
-  const textosHud: RenderHudTextos = {
-    modos: { livre: t('rv_nav_livre'), orbit: t('rv_nav_orbit'), fly: t('rv_nav_fly'), caminhada: t('rv_nav_caminhada') },
-    backends: { nativo: t('rv_status_backend_native'), wasm: t('rv_status_backend_wasm'), indisponivel: t('rv_status_backend_absent') },
-    pausar: t('rv_session_pause'),
-    retomar: t('rv_session_resume'),
-    galeria: t('rv_gallery_open'),
-    capturar: t('rv_capture_still'),
-    hud: t('rv_aria_hud'),
-    acoes: t('rv_aria_hud_actions'),
-    norte: t('rv_aria_north'),
-    palco: t('rv_aria_stage'),
-    canvas: t('rv_aria_canvas'),
-  };
+  const textosHud = textosDoHud(t);
 
   const onProject = useCallback((patch: RenderDeepPartial<ProjectRender>, label: string): void => {
     editor.store.exec({ type: 'setRender', patch }, label);
@@ -347,6 +337,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
             capturaBloqueada,
           }}
         />
+        {s.state === 'error' ? <FalhaNoPalco mensagem={mensagem} rotulo={t('rv_gallery_retry')} onTentar={() => integracao.tentarDeNovo()} /> : null}
         {!s.gallery && s.completedCapture ? <ResultadoCaptura capture={s.completedCapture} /> : null}
         <RenderCenasDock
           render={render}

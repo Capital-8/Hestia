@@ -5,12 +5,12 @@
  */
 
 import { blake3Hex } from './renderHash.ts';
+import { packMeshesBlob, projectEntitiesBinary } from './renderSceneBinaryMalha.ts';
 import type { SceneElement } from './renderProtocol.ts';
 import type {
   SceneDelta,
   SceneEntity,
   SceneMesh,
-  SceneMeshBinaryLayout,
   SceneOp,
   SceneSnapshot,
 } from './scene.ts';
@@ -49,8 +49,6 @@ export interface BinaryEncodeResult<M> {
   packedHashes: string[];
   blobBytes: number;
 }
-
-const align16 = (n: number): number => (n + 15) & ~15;
 
 export function encodeBlobHeader(h: BlobHeaderData): Uint8Array {
   const out = new Uint8Array(BLOB_HEADER_LEN);
@@ -168,109 +166,6 @@ export function reassembleBinaryBlob(frames: readonly Uint8Array[], manifest: Re
   const actualHash = `blake3:${blake3Hex(out)}`;
   if (actualHash !== manifest.hash) throw new Error(`hash BLAKE3 divergente: esperado ${manifest.hash}, obtido ${actualHash}`);
   return out;
-}
-
-interface PlannedMesh {
-  mesh: SceneMesh;
-  posOffset: number;
-  normOffset: number | null;
-  uvOffset: number | null;
-  idxOffset: number;
-  start: number;
-  end: number;
-}
-
-function packMeshesBlob(
-  meshes: readonly SceneMesh[],
-  knownHashes: ReadonlySet<string>,
-): { packedByHash: Map<string, PlannedMesh>; blob: Uint8Array | null } {
-  const seen = new Set<string>(knownHashes);
-  const plans: PlannedMesh[] = [];
-  let cursor = 0;
-  for (const mesh of meshes) {
-    if (!mesh.hash || mesh.shared || seen.has(mesh.hash)) continue;
-    if (mesh.positions.length === 0 || mesh.indices.length === 0 || mesh.vertexCount <= 0) continue;
-    seen.add(mesh.hash);
-    const start = align16(cursor);
-    let p = start;
-    const posOffset = p;
-    p = align16(p + mesh.vertexCount * 12);
-    const hasNorm = Boolean(mesh.normals && mesh.normals.length >= mesh.vertexCount * 3);
-    const normOffset = hasNorm ? p : null;
-    if (hasNorm) p = align16(p + mesh.vertexCount * 12);
-    const hasUv = Boolean(mesh.uvs && mesh.uvs.length >= mesh.vertexCount * 2);
-    const uvOffset = hasUv ? p : null;
-    if (hasUv) p = align16(p + mesh.vertexCount * 8);
-    const idxOffset = p;
-    p = align16(p + mesh.indexCount * 4);
-    plans.push({ mesh, posOffset, normOffset, uvOffset, idxOffset, start, end: p });
-    cursor = p;
-  }
-  if (plans.length === 0 || cursor === 0) return { packedByHash: new Map(), blob: null };
-
-  const blob = new Uint8Array(cursor);
-  const view = new DataView(blob.buffer);
-  const packedByHash = new Map<string, PlannedMesh>();
-  for (const plan of plans) {
-    const m = plan.mesh;
-    let off = plan.posOffset;
-    const posLen = m.vertexCount * 3;
-    for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.positions[i]!, true);
-    if (plan.normOffset !== null && m.normals) {
-      off = plan.normOffset;
-      for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.normals[i]!, true);
-    }
-    if (plan.uvOffset !== null && m.uvs) {
-      off = plan.uvOffset;
-      const uvLen = m.vertexCount * 2;
-      for (let i = 0; i < uvLen; i++, off += 4) view.setFloat32(off, m.uvs[i]!, true);
-    }
-    off = plan.idxOffset;
-    for (let i = 0; i < m.indexCount; i++, off += 4) view.setUint32(off, m.indices[i]! >>> 0, true);
-    packedByHash.set(m.hash, plan);
-  }
-  return { packedByHash, blob };
-}
-
-function projectEntitiesBinary(
-  entities: readonly SceneEntity[],
-  knownHashes: ReadonlySet<string>,
-  packedByHash: ReadonlyMap<string, PlannedMesh>,
-  blobLength: number,
-  blobId: number,
-): SceneEntity[] {
-  const emitted = new Set<string>(knownHashes);
-  return entities.map((entity) => {
-    const mesh = entity.mesh;
-    if (!mesh) return entity;
-    if (mesh.shared || emitted.has(mesh.hash)) {
-      return {
-        ...entity,
-        mesh: { vertexCount: mesh.vertexCount, indexCount: mesh.indexCount, positions: [], indices: [], groups: mesh.groups, hash: mesh.hash, shared: true },
-      };
-    }
-    const plan = packedByHash.get(mesh.hash);
-    if (!plan) return entity;
-    emitted.add(mesh.hash);
-    const layout: SceneMeshBinaryLayout = {
-      positions: { offset: plan.posOffset, type: 'f32x3' },
-      ...(plan.normOffset !== null ? { normals: { offset: plan.normOffset, type: 'f32x3' } } : {}),
-      ...(plan.uvOffset !== null ? { uvs: { offset: plan.uvOffset, type: 'f32x2' } } : {}),
-      indices: { offset: plan.idxOffset, type: 'u32' },
-    };
-    return {
-      ...entity,
-      mesh: {
-        vertexCount: mesh.vertexCount,
-        indexCount: mesh.indexCount,
-        positions: [],
-        indices: [],
-        groups: mesh.groups,
-        hash: mesh.hash,
-        binary: { blobId, byteLength: blobLength, layout },
-      },
-    };
-  });
 }
 
 export function encodeSceneSnapshotBinary(
@@ -403,6 +298,7 @@ export function decodeBinaryMeshesFromBlob(entities: readonly SceneEntity[], blo
     const positions = readF32(posDecl.offset, mesh.vertexCount * 3);
     const normals = bin.layout.normals ? readF32(bin.layout.normals.offset, mesh.vertexCount * 3) : undefined;
     const uvs = bin.layout.uvs ? readF32(bin.layout.uvs.offset, mesh.vertexCount * 2) : undefined;
+    const windWeights = bin.layout.windWeights ? readF32(bin.layout.windWeights.offset, mesh.vertexCount * 4) : undefined;
     const indices = new Array<number>(mesh.indexCount);
     for (let i = 0; i < mesh.indexCount; i++) indices[i] = view.getUint32(bin.layout.indices.offset + i * 4, true);
     const decoded: SceneMesh = {
@@ -411,6 +307,7 @@ export function decodeBinaryMeshesFromBlob(entities: readonly SceneEntity[], blo
       positions,
       ...(normals ? { normals } : {}),
       ...(uvs ? { uvs } : {}),
+      ...(windWeights ? { windWeights } : {}),
       indices,
       groups: mesh.groups,
       hash: mesh.hash,

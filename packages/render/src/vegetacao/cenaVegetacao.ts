@@ -1,7 +1,9 @@
 import { folhasDaTrepadeira, plantasAssentadas } from '@hestia/engine';
 import { isTrepadeira, ventoDoProjeto, type Id, type Project } from '@hestia/model';
 import { obterEspecieVegetacao, type EspecieVegetacao } from './catalogo.ts';
-import { gerarMalhaVegetacao, type GeometriaMalhaVegetacao } from './gerador.ts';
+import { gerarMalhaVegetacao } from './gerador.ts';
+import { malhaAglomeradoTrepadeira } from './aglomeradoTrepadeira.ts';
+import { malhaDeAtivo, referenciaDaMalha, type MalhaDeCena } from './malhaDeCena.ts';
 import { registrarMateriaisEspecie, type CenaSnapshotVegetacao } from './exportaEstudio.ts';
 
 /**
@@ -21,90 +23,11 @@ export interface ConteudoVegetacao {
   resumo: { plantas: number; especies: number; aglomeradosTrepadeira: number };
 }
 
-function hex64(seed: string): string {
-  let h1 = 0x811c9dc5;
-  let h2 = 0x12345678;
-  for (let i = 0; i < seed.length; i++) {
-    const c = seed.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
-    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
-  }
-  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.repeat(4);
-}
-const hashTag = (s: string): string => `blake3:${hex64(s)}`;
-
 /** Matriz 4x4 (colunas) de uma instância: giro em Z, escala horizontal e vertical, posição. */
 export function matrizDaInstancia(x: number, y: number, z: number, giro: number, sxy: number, sz: number): number[] {
   const c = Math.cos(giro) * sxy;
   const s = Math.sin(giro) * sxy;
   return [c, s, 0, 0, -s, c, 0, 0, 0, 0, sz, 0, x, y, z, 1];
-}
-
-function malhaEmpacotada(geo: GeometriaMalhaVegetacao, hash: string, mats: Record<string, string>, compartilhada: boolean): Entidade {
-  if (compartilhada) return { hash, shared: true };
-  return {
-    hash,
-    shared: true,
-    vertexCount: geo.vertexCount,
-    indexCount: geo.indexCount,
-    topology: 'triangles',
-    positions: Array.from(geo.positions),
-    normals: Array.from(geo.normals),
-    uvs: Array.from(geo.uvs),
-    windWeights: Array.from(geo.windWeights),
-    indices: Array.from(geo.indices),
-    aabb: [...geo.boundsMin, ...geo.boundsMax],
-    groups: geo.groups.map((g) => ({ start: g.start, count: g.count, materialId: mats[g.slot] })),
-  };
-}
-
-/** Aglomerado de folhas da trepadeira: cartões cruzados, com peso de vento nas pontas. Nasce em +X (a normal da face). */
-export function malhaAglomeradoTrepadeira(lod: 0 | 1 | 2): GeometriaMalhaVegetacao {
-  const cartoes = lod === 0 ? 7 : lod === 1 ? 4 : 2;
-  const L = 0.22;
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const ww: number[] = [];
-  const indices: number[] = [];
-  for (let k = 0; k < cartoes; k++) {
-    const ang = (k / cartoes) * Math.PI;
-    const inc = 0.35 + 0.5 * ((k * 0.618) % 1);
-    // Cartão: base na origem do aglomerado, ponta para fora (+X) e para cima/baixo conforme o ângulo.
-    const ux = Math.cos(inc);
-    const uz = Math.sin(inc) * (k % 2 === 0 ? 1 : -1) * 0.6;
-    const vy = Math.cos(ang) * L * 0.5;
-    const vz = Math.sin(ang) * L * 0.5;
-    const base = positions.length / 3;
-    const pts: Array<[number, number, number, number, number, number]> = [
-      [0 - 0, -vy, -vz, 0, 0, 0],
-      [0, vy, vz, 1, 0, 0],
-      [ux * L, vy, vz + uz * L, 1, 1, 1],
-      [ux * L, -vy, -vz + uz * L, 0, 1, 1],
-    ];
-    for (const [x, y, z, u, v, w] of pts) {
-      positions.push(x, y, z);
-      normals.push(0, 0, 1);
-      uvs.push(u, v);
-      ww.push(w, w, 0, 0);
-    }
-    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  }
-  const n = positions.length / 3;
-  const min: [number, number, number] = [Math.min(...positions.filter((_, i) => i % 3 === 0)), Math.min(...positions.filter((_, i) => i % 3 === 1)), Math.min(...positions.filter((_, i) => i % 3 === 2))];
-  const max: [number, number, number] = [Math.max(...positions.filter((_, i) => i % 3 === 0)), Math.max(...positions.filter((_, i) => i % 3 === 1)), Math.max(...positions.filter((_, i) => i % 3 === 2))];
-  return {
-    positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
-    uvs: new Float32Array(uvs),
-    windWeights: new Float32Array(ww),
-    indices: new Uint32Array(indices),
-    groups: [{ start: 0, count: indices.length, slot: 'folha' }],
-    vertexCount: n,
-    indexCount: indices.length,
-    boundsMin: min,
-    boundsMax: max,
-  };
 }
 
 function classeVentoDaEspecie(sp: EspecieVegetacao): 'palm' | 'tree' | 'shrub' | 'hedge' {
@@ -152,6 +75,15 @@ export function paramsDeVento(p: Project): Record<string, unknown> {
   return out;
 }
 
+/** Os três níveis de um ativo (invisíveis, com a malha completa); o `name` do lod0 aponta os outros pelos hashes reais. */
+function ativosDaEspecie(chave: string, materialIds: string[], a0: MalhaDeCena, a1: MalhaDeCena, a2: MalhaDeCena): Entidade[] {
+  const ativo = (lod: 0 | 1 | 2, mesh: MalhaDeCena, name?: string): Entidade => ({
+    id: `asset_lod${lod}_${chave}`, kind: 'vegetation_asset', ...(name ? { name } : {}), visible: false,
+    transform: matrizDaInstancia(0, 0, 0, 0, 1, 1), materialIds, mesh,
+  });
+  return [ativo(1, a1), ativo(2, a2), ativo(0, a0, `l1=${a1.hash}|l2=${a2.hash}`)];
+}
+
 export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): ConteudoVegetacao {
   const plantas = plantasAssentadas(p, ocultos);
   const trepadeiras = Object.values(p.elements).filter(isTrepadeira).filter((t) => !ocultos?.has(t.id));
@@ -181,18 +113,11 @@ export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): Cont
     const sp = obterEspecieVegetacao(id);
     const mats = matsEspecie(sp);
     const malha = gerarMalhaVegetacao({ especieId: sp.id, variacao: 0, idade: 'adulta' });
-    const h0 = hashTag(`${sp.id}_p_lod0`);
-    const h1 = hashTag(`${sp.id}_p_lod1`);
-    const h2 = hashTag(`${sp.id}_p_lod2`);
-    if (!ativosFeitos.has(sp.id)) {
-      ativosFeitos.add(sp.id);
-      const ids = Object.values(mats);
-      out.entities.push(
-        { id: `asset_lod1_${sp.id}`, kind: 'vegetation_asset', visible: false, transform: matrizDaInstancia(0, 0, 0, 0, 1, 1), materialIds: ids, mesh: malhaEmpacotada(malha.lod1, h1, mats, false) },
-        { id: `asset_lod2_${sp.id}`, kind: 'vegetation_asset', visible: false, transform: matrizDaInstancia(0, 0, 0, 0, 1, 1), materialIds: ids, mesh: malhaEmpacotada(malha.lod2, h2, mats, false) },
-        { id: `asset_lod0_${sp.id}`, kind: 'vegetation_asset', name: `l1=${h1}|l2=${h2}`, visible: false, transform: matrizDaInstancia(0, 0, 0, 0, 1, 1), materialIds: ids, mesh: malhaEmpacotada(malha.lod0, h0, mats, false) },
-      );
-    }
+    const a0 = malhaDeAtivo(`${sp.id}|0`, malha.lod0, mats);
+    const a1 = malhaDeAtivo(`${sp.id}|1`, malha.lod1, mats);
+    const a2 = malhaDeAtivo(`${sp.id}|2`, malha.lod2, mats);
+    out.entities.push(...ativosDaEspecie(sp.id, Object.values(mats), a0, a1, a2));
+    const ref = referenciaDaMalha(a0);
     const ids = Object.values(mats);
     for (const q of lista) {
       const sxy = q.copa / malha.diametroCopaM;
@@ -204,7 +129,7 @@ export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): Cont
         visible: true,
         transform: matrizDaInstancia(q.at.x, q.at.y, q.z, q.giro, sxy, sz),
         materialIds: ids,
-        mesh: { hash: h0, shared: true },
+        mesh: ref,
       });
     }
   }
@@ -215,20 +140,14 @@ export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): Cont
     const mats = matsEspecie(sp);
     const ids = Object.values(mats);
     const base = `vine_${sp.id}`;
-    const a0 = malhaAglomeradoTrepadeira(0);
-    const a1 = malhaAglomeradoTrepadeira(1);
-    const a2 = malhaAglomeradoTrepadeira(2);
-    const hh0 = hashTag(`${base}_lod0`);
-    const hh1 = hashTag(`${base}_lod1`);
-    const hh2 = hashTag(`${base}_lod2`);
+    const a0 = malhaDeAtivo(`${base}|0`, malhaAglomeradoTrepadeira(0), mats);
     if (!ativosFeitos.has(base)) {
       ativosFeitos.add(base);
-      out.entities.push(
-        { id: `asset_lod1_${base}`, kind: 'vegetation_asset', visible: false, transform: matrizDaInstancia(0, 0, 0, 0, 1, 1), materialIds: ids, mesh: malhaEmpacotada(a1, hh1, mats, false) },
-        { id: `asset_lod2_${base}`, kind: 'vegetation_asset', visible: false, transform: matrizDaInstancia(0, 0, 0, 0, 1, 1), materialIds: ids, mesh: malhaEmpacotada(a2, hh2, mats, false) },
-        { id: `asset_lod0_${base}`, kind: 'vegetation_asset', name: `l1=${hh1}|l2=${hh2}`, visible: false, transform: matrizDaInstancia(0, 0, 0, 0, 1, 1), materialIds: ids, mesh: malhaEmpacotada(a0, hh0, mats, false) },
-      );
+      const a1 = malhaDeAtivo(`${base}|1`, malhaAglomeradoTrepadeira(1), mats);
+      const a2 = malhaDeAtivo(`${base}|2`, malhaAglomeradoTrepadeira(2), mats);
+      out.entities.push(...ativosDaEspecie(base, ids, a0, a1, a2));
     }
+    const ref = referenciaDaMalha(a0);
     // Um aglomerado a cada três folhas da 3D de trabalho: a cobertura visual é a mesma, com menos instâncias.
     folhasDaTrepadeira(p, t).forEach((f, i) => {
       if (i % 3 !== 0) return;
@@ -240,7 +159,7 @@ export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): Cont
         visible: true,
         transform: matrizDaInstancia(f.pos[0], f.pos[1], f.pos[2], yaw, f.escala, f.escala),
         materialIds: ids,
-        mesh: { hash: hh0, shared: true },
+        mesh: ref,
       });
       out.resumo.aglomeradosTrepadeira += 1;
     });
