@@ -1,6 +1,6 @@
 [package]
 name = "hestia-desktop"
-version = "0.2.9"
+version = "0.3.0"
 description = "Casca desktop do Hestia (Tauri v2)"
 authors = ["Hestia"]
 license = "AGPL-3.0-or-later"
