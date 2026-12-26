@@ -37,6 +37,7 @@ import {
   type GrupoReconhecimento,
 } from './reconhecerEletricaImportComponentes.ts';
 import type { EletricoReconhecido } from './reconhecerEletricaDados.ts';
+import { caixaPelaMedida, ehCorpoDeCaixa, filtroDeCaixaComEletrodutos } from './reconhecerEletricaCaixas.ts';
 import { cadeiaDoConduto, type CadeiaDeConduto } from './reconhecerEletricaCadeia.ts';
 import { reconhecerLigacoesEletricas } from './reconhecerEletricaLigacoes.ts';
 import { criarCircuitosEComandos } from './reconhecerEletricaCircuitos.ts';
@@ -180,6 +181,9 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
     .map((e) => limitesDaRepresentacao(f, e))
     .filter((l) => l !== null);
 
+  /** Caixas sem identificação pelo texto: decididas depois de todos os eletrodutos existirem. */
+  const caixas: Array<{ e: StepEntity; texto: string; result: ResultadoReconhecimento; limites: Limites3D; props: IfcProperty[]; body: Body | null }> = [];
+
   for (const e of entidades) {
     if (!classeReconhecida(ctx, e)) continue;
     const produto = lerProduto(ctx, e);
@@ -239,6 +243,11 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
         limites = limitesDoCorpo(body);
       }
       alvo = limites?.centro ?? alvo;
+    }
+
+    if (!escolha && (result.confianca === 'duvida' || !result.familyId) && ehCorpoDeCaixa(classe, limites)) {
+      caixas.push({ e, texto: produto.textoPrincipal, result, limites, props: produto.props, body });
+      continue;
     }
 
     if (escolha === 'generico' || (!escolha && (result.confianca === 'duvida' || !result.familyId)) || (classeCabo && !escolha)) {
@@ -334,6 +343,22 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
     ctx.count('eletricos');
     if (body) ctx.bodies.delete(e.id);
     registrarGrupo(grupos, classe, produto.textoPrincipal, comp.id, comp.familyId, comp.typeId, 'certa', result.motivo);
+  }
+
+  const recebeEletrodutos = filtroDeCaixaComEletrodutos(reconhecidos);
+  for (const { e, texto, result, limites, props, body } of caixas) {
+    if (!recebeEletrodutos(limites)) {
+      registrarGrupo(grupos, e.type, texto, `g_${guid(f, e)}`, result.familyId, result.familyId ? result.typeId : null, 'duvida', result.motivo);
+      continue;
+    }
+    const { familia, resultado } = caixaPelaMedida(limites);
+    const comp = criarComponenteDispositivo(ctx, e, familia, resultado.typeId, resultado, limites, paredes, props);
+    ctx.p.elements[comp.id] = comp;
+    registrarReconhecido(e, comp, false, limites, null, props);
+    ctx.handled.add(e.id);
+    ctx.count('eletricos');
+    if (body) ctx.bodies.delete(e.id);
+    registrarGrupo(grupos, e.type, texto, comp.id, comp.familyId, comp.typeId, 'certa', resultado.motivo);
   }
 
   if (temEletrica) {
