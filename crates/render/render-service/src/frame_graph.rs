@@ -7417,7 +7417,7 @@ impl FrameGraph {
     }
 
     /// Coleta final da captura: a mesma indireta difusa da prévia parada, com mais amostras, num G-buffer próprio
-    /// de até [`crate::captura_blocos::GATHER_MAX_WIDTH`]. `None` = sem sondas/memória: o traceador resolve sozinho.
+    /// de até [`crate::captura_camadas::GATHER_MAX_WIDTH`]. `None` = sem sondas/memória: o traceador resolve sozinho.
     #[allow(clippy::too_many_arguments)]
     fn gather_for_capture(
         &mut self,
@@ -7431,7 +7431,7 @@ impl FrameGraph {
         depth_ab: (f32, f32),
     ) -> Option<[wgpu::TextureView; 2]> {
         self.ddgi.as_ref()?.cache_for_pt(&scene.scene_hash)?;
-        let (gw, gh) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        let (gw, gh) = crate::captura_camadas::gather_dimensions(target.0, target.1);
         // Névoa volumétrica é de baixa frequência: meia resolução reduz readback/fillrate em 4× e o
         // `FogLayer::sample` recompõe em resolução cheia com interpolação bilinear.
         let (w, h) = ((gw / 2).max(2), (gh / 2).max(2));
@@ -7467,12 +7467,12 @@ impl FrameGraph {
             sky_oct_view: Some(self.ibl.prefiltered_view()),
             ddgi_cache: self.ddgi.as_ref().and_then(|d| d.cache_for_pt(&scene.scene_hash)),
         };
-        pass.gather_still(&self.gpu.queue, &inputs, uniform, crate::captura_blocos::GATHER_SAMPLES, &mut || keep_going())
+        pass.gather_still(&self.gpu.queue, &inputs, uniform, crate::captura_camadas::GATHER_SAMPLES, &mut || keep_going())
     }
 
     /// Névoa da captura: a mesma marcha da prévia (mapa de sombra do sol + G-buffer do projeto) para a imagem
-    /// inteira, até [`crate::captura_blocos::GATHER_MAX_WIDTH`], com a média de
-    /// [`crate::captura_blocos::FOG_FRAMES`] quadros com jitter no lugar do TAA. `None` = sem névoa nesta cena.
+    /// inteira, até [`crate::captura_camadas::GATHER_MAX_WIDTH`], com a média de
+    /// [`crate::captura_camadas::FOG_FRAMES`] quadros com jitter no lugar do TAA. `None` = sem névoa nesta cena.
     fn fog_layer_for_capture(
         &mut self,
         camera: &Camera,
@@ -7481,11 +7481,11 @@ impl FrameGraph {
         material_set: &render_raster::pipeline::MaterialSet,
         instanced_list: &InstancedDrawList,
         grass_cam_wind: ([f32; 3], [f32; 4], [f32; 4]),
-    ) -> Result<Option<crate::captura_blocos::FogLayer>, FrameError> {
+    ) -> Result<Option<crate::captura_camadas::FogLayer>, FrameError> {
         let Some(fog) = self.capture_fog.take() else {
             return Ok(None);
         };
-        let (gw, gh) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        let (gw, gh) = crate::captura_camadas::gather_dimensions(target.0, target.1);
         // Névoa volumétrica é de baixa frequência: meia resolução reduz readback/fillrate em 4× e o
         // `FogLayer::sample` recompõe em resolução cheia com interpolação bilinear.
         let (w, h) = ((gw / 2).max(2), (gh / 2).max(2));
@@ -7502,8 +7502,8 @@ impl FrameGraph {
         self.last_shadow_frame = None;
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let casters: Vec<UploadedEntity> = entities.iter().filter(|entity| crate::ground::casts_shadow(&entity.id)).cloned().collect();
-        let mut layer = crate::captura_blocos::FogLayer::new(w, h);
-        for index in 0..crate::captura_blocos::FOG_FRAMES {
+        let mut layer = crate::captura_camadas::FogLayer::new(w, h);
+        for index in 0..crate::captura_camadas::FOG_FRAMES {
             let Some(vp) = camera.sub_frustum_view_projection(w, h, 0, 0, w, h, tile_aa_jitter_ndc(index, w, h), true) else {
                 break;
             };
