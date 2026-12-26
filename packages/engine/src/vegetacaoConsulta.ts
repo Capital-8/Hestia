@@ -4,25 +4,19 @@ import {
   isPlanta,
   isTerrain,
   isTerrainRegion,
-  isTrepadeira,
-  isWall,
   MATERIAL_TERRENO_PADRAO,
   materialExplicitoDaRegiao,
   materialExplicitoDoTerreno,
   portePorAltura,
-  wallBaseElevation,
-  wallHeight,
   type Espalhamento,
   type Id,
   type Planta,
   type PortePlanta,
   type Project,
   type Terrain,
-  type Trepadeira,
 } from '@hestia/model';
-import { buildFrame, normalAt, pointAt } from './frame.ts';
 import { ServicoTerreno, servicoTerreno } from './kernelTerrenoServico.ts';
-import { aleatorio, areaDoEspalhamento, areaPoligono, mesmasReferencias, plantasDoProjeto, type PlantaDoProjeto } from './vegetacao.ts';
+import { areaDoEspalhamento, areaPoligono, plantasDoProjeto, type PlantaDoProjeto } from './vegetacao.ts';
 
 /** Linha do quantitativo de vegetação por espécie. */
 export interface LinhaQuantitativoVegetacao {
@@ -95,98 +89,6 @@ export function quantitativoVegetacao(p: Project, levelId?: Id): QuantitativoVeg
   }
   return { linhas, total: linhas.reduce((s, l) => s + l.quantidade, 0), areaForracao, areaGrama: areaGramaDoProjeto(p) };
 }
-
-/** Folha de trepadeira numa face de parede: posição 3D, normal da face e tamanho. */
-export interface FolhaTrepadeira {
-  pos: [number, number, number];
-  normal: Vec2;
-  escala: number;
-  giro: number;
-  semente: number;
-}
-
-const ABERTURAS_POR_PAREDE = new WeakMap<Project, Map<Id, object[]>>();
-function aberturasDaParedeRefs(p: Project, hostId: Id): object[] {
-  let mapa = ABERTURAS_POR_PAREDE.get(p);
-  if (!mapa) {
-    mapa = new Map();
-    for (const e of Object.values(p.elements)) {
-      if ((e.kind !== 'door' && e.kind !== 'window')) continue;
-      const l = mapa.get(e.hostId);
-      if (l) l.push(e);
-      else mapa.set(e.hostId, [e]);
-    }
-    ABERTURAS_POR_PAREDE.set(p, mapa);
-  }
-  return mapa.get(hostId) ?? [];
-}
-
-const CACHE_TREPADEIRA = new WeakMap<Trepadeira, { deps: readonly object[]; lista: FolhaTrepadeira[] }>();
-
-/**
- * Pontos de folhagem de uma trepadeira ou jardim vertical. A cobertura é a fração da face preenchida; portas e
- * janelas da parede viram vazios (com a folga pedida), e a camada de folhas tem a espessura pedida. Memoizada por
- * trepadeira + parede + aberturas + tipos: editar outra coisa no projeto não refaz as folhas.
- */
-export function folhasDaTrepadeira(p: Project, t: Trepadeira): FolhaTrepadeira[] {
-  const deps: object[] = [p.elements[t.hostId] ?? null, p.wallTypes, p.openingTypes, ...aberturasDaParedeRefs(p, t.hostId)].filter(
-    (o): o is object => o !== null,
-  );
-  const cache = CACHE_TREPADEIRA.get(t);
-  if (cache && mesmasReferencias(cache.deps, deps)) return cache.lista;
-  const w = p.elements[t.hostId];
-  if (!isWall(w)) return [];
-  const type = p.wallTypes[w.typeId];
-  if (!type) {
-    CACHE_TREPADEIRA.set(t, { deps, lista: [] });
-    return [];
-  }
-  const f = buildFrame(w, type);
-  if (!f) {
-    CACHE_TREPADEIRA.set(t, { deps, lista: [] });
-    return [];
-  }
-  const base = wallBaseElevation(p, w);
-  const alturaMax = Math.min(t.altura, wallHeight(p, w));
-  const sFace = t.face === 'a' ? f.sHi : f.sLo;
-  const sinal = t.face === 'a' ? 1 : -1;
-  const vaos: { u0: number; u1: number; z0: number; z1: number }[] = [];
-  for (const o of Object.values(p.elements)) {
-    if ((o.kind !== 'door' && o.kind !== 'window') || o.hostId !== w.id) continue;
-    const ot = p.openingTypes[o.typeId];
-    if (!ot) continue;
-    const alt = o.heightOverride ?? ot.height;
-    const sill = o.sillOverride ?? ot.sill;
-    vaos.push({ u0: o.offset - ot.width / 2 - t.folgaAberturas, u1: o.offset + ot.width / 2 + t.folgaAberturas, z0: sill - t.folgaAberturas, z1: sill + alt + t.folgaAberturas });
-  }
-  const rnd = aleatorio(t.semente);
-  const l0 = f.length * t.de;
-  const l1 = f.length * t.ate;
-  const area = (l1 - l0) * alturaMax;
-  // Uma folha a cada ~0,08 m² cheio: 12 por m² na cobertura total. Teto para não explodir em muros longos. // units-ok: comentário do código, não é texto de interface
-  const n = Math.min(40000, Math.round(area * 12 * t.cobertura));
-  const out: FolhaTrepadeira[] = [];
-  for (let i = 0; i < n; i++) {
-    const u = l0 + rnd() * (l1 - l0);
-    // Mais densa embaixo, rala em cima: a trepadeira sobe a partir do solo.
-    const v = Math.pow(rnd(), 1.4) * alturaMax;
-    const esc = 0.7 + rnd() * 0.6;
-    const giro = rnd() * Math.PI * 2;
-    const semente = Math.floor(rnd() * 1e9);
-    const prof = rnd() * t.espessura;
-    if (vaos.some((o) => u >= o.u0 && u <= o.u1 && v >= o.z0 && v <= o.z1)) continue;
-    const nrm = normalAt(f, u);
-    const pos = pointAt(f, u, sFace + sinal * prof);
-    out.push({ pos: [pos.x, pos.y, base + v], normal: { x: nrm.x * sinal, y: nrm.y * sinal }, escala: esc, giro, semente });
-  }
-  CACHE_TREPADEIRA.set(t, { deps, lista: out });
-  return out;
-}
-
-export function trepadeirasDoNivel(p: Project, levelId: Id): Trepadeira[] {
-  return Object.values(p.elements).filter(isTrepadeira).filter((t) => t.levelId === levelId);
-}
-
 
 /**
  * Plantas do projeto já assentadas no terreno: quem está no terreno (planta com hospedeiro 'terreno' e espalhamento sem

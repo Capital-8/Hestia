@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { folhasDaTrepadeira, plantasAssentadas, type PlantaDoProjeto } from '@hestia/engine';
+import { plantasAssentadas, type PlantaDoProjeto } from '@hestia/engine';
 import { isEspalhamento, isPlanta, isTrepadeira, type Id, type Project } from '@hestia/model';
 import { obterEspecieVegetacao, type EspecieVegetacao } from '../vegetacao/catalogo.ts';
 import { gerarMalhaVegetacao, type GeometriaMalhaVegetacao, type SlotVegetacao } from '../vegetacao/gerador.ts';
 import { corDoSlot, texturaDoSlot } from '../vegetacao/coresTexturas.ts';
+import { trepadaComEspecie } from '../vegetacao/trepadeiraFolha.ts';
+import { geometriaDoCartao, matrizesDasFolhas, ramosDaTrepada } from './trepadeira3d.ts';
 import type { TexturasProvedor3D } from './texturas3d.ts';
 
 /**
@@ -198,31 +200,33 @@ export class Vegetacao3d {
   }
 
   private montarTrepadeiras(p: Project, ocultos: ReadonlySet<Id>): void {
-    const m4 = new THREE.Matrix4();
     for (const e of Object.values(p.elements)) {
       if (!isTrepadeira(e) || ocultos.has(e.id)) continue;
-      const folhas = folhasDaTrepadeira(p, e);
-      if (folhas.length === 0) continue;
-      const sp = obterEspecieVegetacao(e.especieId);
-      const geo = new THREE.PlaneGeometry(0.16, 0.16);
-      const mat = this.materialDoSlot(sp, 'folha');
-      const mesh = new THREE.InstancedMesh(geo, mat, folhas.length);
-      mesh.name = `trepadeira:${e.id}`;
-      mesh.userData = { kind: 'trepadeira', id: e.id, naoRender: true, instanciaIds: folhas.map(() => e.id) };
-      const z = new THREE.Vector3(0, 0, 1);
-      folhas.forEach((f, i) => {
-        // O plano nasce em XY (normal Z): vira para a normal da face (horizontal) e gira em torno dela.
-        const alvo = new THREE.Vector3(f.normal.x, f.normal.y, 0.15).normalize();
-        const q = new THREE.Quaternion().setFromUnitVectors(z, alvo).multiply(new THREE.Quaternion().setFromAxisAngle(z, f.giro));
-        m4.compose(new THREE.Vector3(f.pos[0], f.pos[1], f.pos[2]), q, new THREE.Vector3(f.escala, f.escala, f.escala));
-        mesh.setMatrixAt(i, m4);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.frustumCulled = false;
-      this.recursos.push(geo, mesh);
-      this.grupo.add(mesh);
-      this.trepadeiras += folhas.length;
+      const { trepada, folha, especie } = trepadaComEspecie(p, e);
+      if (trepada.folhas.length === 0) continue;
+      const mat = this.materialDoSlot(especie, 'folha');
+      // Uma malha instanciada por variação do recorte: todas com o material da espécie.
+      for (const [celula, matrizes] of matrizesDasFolhas(trepada)) {
+        const n = matrizes.length / 16;
+        const geo = geometriaDoCartao(folha, celula);
+        this.adicionarTrepadeira(e.id, celula === 0 ? `trepadeira:${e.id}` : `trepadeira:${e.id}:${celula}`, geo, mat, matrizes, n);
+      }
+      // Ramos e cabinhos: uma malha só por trepadeira, com a casca da espécie.
+      const ramos = ramosDaTrepada(trepada);
+      this.adicionarTrepadeira(e.id, `trepadeira:${e.id}:ramos`, ramos.geo, this.materialDoSlot(especie, 'casca'), ramos.matriz, 1);
+      this.trepadeiras += trepada.folhas.length;
     }
+  }
+
+  private adicionarTrepadeira(id: Id, nome: string, geo: THREE.BufferGeometry, mat: THREE.Material, matrizes: Float32Array, n: number): void {
+    const mesh = new THREE.InstancedMesh(geo, mat, n);
+    mesh.name = nome;
+    mesh.userData = { kind: 'trepadeira', id, naoRender: true, instanciaIds: new Array<Id>(n).fill(id) };
+    (mesh.instanceMatrix.array as Float32Array).set(matrizes);
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false;
+    this.recursos.push(geo, mesh);
+    this.grupo.add(mesh);
   }
 
   dispose(): void {

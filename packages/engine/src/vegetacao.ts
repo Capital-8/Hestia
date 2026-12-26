@@ -412,5 +412,6 @@ export function plantasDoProjeto(p: Project, levelId?: Id, ocultos?: ReadonlySet
 }
 
 export * from './vegetacaoConsulta.ts';
+export * from './vegetacaoTrepadeira.ts';
 
 export type { Planta };
