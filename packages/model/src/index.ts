@@ -170,6 +170,10 @@ export * from './sheetMargins.ts';
 export * from './detalhesPreventivo.ts';
 export * from './sheetCommands.ts';
 export * from './stamp.ts';
+export * from './stampConvert.ts';
+export * from './stampStyles.ts';
+export * from './stampBlocks.ts';
+export * from './stampDefault.ts';
 export * from './view3dPoints.ts';
 export * from './pluginData.ts';
 export * from './pluginCommands.ts'; // SUPLEMENTOS:

@@ -1,4 +1,5 @@
 import { effectiveTitleBlock, sheetInnerBox, type ProjectTitleData, type Sheet, type SheetViewport } from './sheet.ts';
+import type { StampGridEl } from './stampGrid.ts';
 import { resolveStampTemplate, type StampAnchor, type StampFieldKey, type StampRevisionTable, type StampTemplate } from './stamp.ts';
 
 /** Onde o carimbo cai na folha e como as coordenadas do bloco viram papel. */
@@ -34,6 +35,10 @@ export function stampOptionalRows(t: StampTemplate, s: Partial<Pick<Sheet, 'titl
   return t.optionalRows.rows.filter((r) => r.some((k) => (tb as unknown as Record<string, string | undefined>)[k]?.trim()));
 }
 
+/** Há uma célula de revisões num Quadro? Então a tabela fica dentro dele, e não por fora do selo. */
+export const stampHasRevisionsCell = (t: Pick<StampTemplate, 'elements'>): boolean =>
+  t.elements.some((e) => e.kind === 'grid' && e.cells.some((c) => c.special === 'revisions'));
+
 /** Linhas ocupadas pela tabela de revisões (com cabeçalho há sempre ao menos uma em branco). */
 const revisionRows = (r: StampRevisionTable, n: number): number => (r.header ? Math.max(1, n) + 1 : n);
 
@@ -43,7 +48,7 @@ export function stampPlacement(t: StampTemplate, s: PlacementSheet): StampPlacem
   const innerH = inner.y1 - inner.y0;
   const mainW = t.stretch === 'width' ? innerW : t.shrink ? Math.min(t.w, innerW) : t.w;
   const mainH = t.stretch === 'height' ? innerH : t.h;
-  const revs = t.revisions && !t.revisions.area && t.stretch !== 'height' ? revisionRows(t.revisions, s.revisions?.length ?? 0) * t.revisions.rowMm : 0;
+  const revs = t.revisions && !t.revisions.area && t.stretch !== 'height' && !stampHasRevisionsCell(t) ? revisionRows(t.revisions, s.revisions?.length ?? 0) * t.revisions.rowMm : 0;
   const extra = revs + stampOptionalRows(t, s).length * (t.optionalRows?.rowMm ?? 0);
   const anchor = s.stamp?.anchor ?? 'bottom-right';
   const right = anchor.endsWith('right');
@@ -73,6 +78,47 @@ export function stampMapping(t: StampTemplate, pl: StampPlacement): { x: (v: num
   return {
     x: axis(pl.main.x, pl.sx, t.w, pl.main.w, t.stretch === 'width'),
     y: axis(pl.main.y, pl.sy, t.h, pl.main.h, t.stretch === 'height'),
+  };
+}
+
+/** Menor faixa que sobra quando o Quadro precisa encolher as faixas livres (mm). */
+const TRACK_MIN_SHRINK_MM = 8;
+
+/**
+ * Conversão bloco → papel dos elementos de um Quadro. Num selo que estica, um Quadro que ocupa o eixo inteiro e tem
+ * linhas/colunas travadas mantém as travadas na medida e reparte a diferença entre as livres, na proporção delas.
+ * Sem medida travada no eixo (ou se as livres não dão conta de encolher), vale a conversão do selo (`stampMapping`).
+ */
+export function stampGridMapping(t: StampTemplate, g: StampGridEl, pl: StampPlacement): { x: (v: number) => number; y: (v: number) => number } {
+  const base = stampMapping(t, pl);
+  const axis = (open: boolean, start: number, span: number, design: number, size: number, weights: readonly number[], locked: readonly number[] | undefined, origin: number, fromEnd: boolean): ((v: number) => number) | null => {
+    if (!open || !locked?.length || Math.abs(start) > 0.01 || Math.abs(span - design) > 0.01) return null;
+    const total = weights.reduce((a, b) => a + b, 0) || 1;
+    // Faixas na ordem da coordenada crescente (as linhas são contadas de cima para baixo).
+    const tracks = weights.map((w, i) => ({ mm: (w / total) * span, free: !locked.includes(i) }));
+    if (fromEnd) tracks.reverse();
+    const free = tracks.reduce((a, k) => a + (k.free ? k.mm : 0), 0);
+    const gap = size - design;
+    if (free <= 0 || (gap < 0 && tracks.some((k) => k.free && k.mm * (1 + gap / free) < Math.min(k.mm, TRACK_MIN_SHRINK_MM)))) return null;
+    const stops: [number, number][] = [[0, origin]];
+    let d = 0;
+    let p = origin;
+    for (const k of tracks) {
+      d += k.mm;
+      p += k.mm + (k.free ? (gap * k.mm) / free : 0);
+      stops.push([d, p]);
+    }
+    return (v) => {
+      let i = 1;
+      while (i < stops.length - 1 && v > stops[i]![0]) i++;
+      const [d0, p0] = stops[i - 1]!;
+      const [d1, p1] = stops[i]!;
+      return p0 + ((v - d0) * (p1 - p0)) / (d1 - d0 || 1);
+    };
+  };
+  return {
+    x: axis(t.stretch === 'width', g.x, g.w, t.w, pl.main.w, g.cols, g.lockedCols, pl.main.x, false) ?? base.x,
+    y: axis(t.stretch === 'height', g.y, g.h, t.h, pl.main.h, g.rows, g.lockedRows, pl.main.y, true) ?? base.y,
   };
 }
 

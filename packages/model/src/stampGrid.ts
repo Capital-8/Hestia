@@ -152,8 +152,8 @@ export function rangeBetween(g: StampGridEl, a: StampGridCell, b: StampGridCell)
 
 export const cellsInRange = (g: StampGridEl, range: GridRange): StampGridCell[] => gridCells(g).filter((c) => overlaps(spanOf(c), range));
 
-const hasContent = (c: StampGridCell): boolean => c.field !== undefined || (c.text ?? '') !== '';
-const isPlain = (c: StampGridCell): boolean => (c.rs ?? 1) === 1 && (c.cs ?? 1) === 1 && !hasContent(c) && c.align === undefined && c.sizeMm === undefined && c.label === undefined;
+const hasContent = (c: StampGridCell): boolean => c.field !== undefined || c.special !== undefined || (c.text ?? '') !== '';
+const isPlain = (c: StampGridCell): boolean => (c.rs ?? 1) === 1 && (c.cs ?? 1) === 1 && !hasContent(c) && c.align === undefined && c.sizeMm === undefined && c.label === undefined && !c.bold && c.color === undefined && c.fill === undefined;
 
 /** Grava a célula que começa em (r, c); célula simples sem nada sai da lista. */
 export function setGridCell(g: StampGridEl, cell: StampGridCell): StampGridEl {
@@ -199,7 +199,10 @@ export function setGridShape(g: StampGridEl, rows: number, cols: number): StampG
       if (next.cs !== undefined) next.cs = Math.min(next.cs, nc - c.c);
       return next;
     });
-  return { ...g, rows: resize(g.rows, nr), cols: resize(g.cols, nc), cells };
+  const out: StampGridEl = { ...g, rows: resize(g.rows, nr), cols: resize(g.cols, nc), cells };
+  if (g.lockedRows) out.lockedRows = g.lockedRows.filter((i) => i < nr);
+  if (g.lockedCols) out.lockedCols = g.lockedCols.filter((i) => i < nc);
+  return out;
 }
 
 /**
@@ -220,10 +223,15 @@ export function moveGridDivider(g: StampGridEl, axis: 'col' | 'row', index: numb
   return axis === 'col' ? { ...g, cols: mm } : { ...g, rows: mm };
 }
 
-/** Estrutura válida (contagens, pesos e células sem sobreposição)? */
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+export const GRID_SPECIALS: readonly NonNullable<StampGridCell['special']>[] = ['logo', 'signature', 'revisions'];
+const lockValid = (list: unknown, n: number): boolean => list === undefined || (Array.isArray(list) && list.every((i) => Number.isInteger(i) && i >= 0 && i < n));
+
+/** Estrutura válida (contagens, pesos, células sem sobreposição, cores, conteúdo especial e medidas travadas)? */
 export function gridValid(g: StampGridEl): boolean {
   const weights = (w: unknown, max: number): w is number[] => Array.isArray(w) && w.length >= 1 && w.length <= max && w.every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0);
   if (!weights(g.cols, GRID_MAX_COLS) || !weights(g.rows, GRID_MAX_ROWS) || g.cols.length * g.rows.length > GRID_MAX_CELLS || !Array.isArray(g.cells)) return false;
+  if (!lockValid(g.lockedCols, g.cols.length) || !lockValid(g.lockedRows, g.rows.length)) return false;
   const used = new Set<number>();
   for (const c of g.cells) {
     const s = spanOf(c);
@@ -231,6 +239,9 @@ export function gridValid(g: StampGridEl): boolean {
     if (c.text !== undefined && typeof c.text !== 'string') return false;
     if (c.label !== undefined && typeof c.label !== 'string') return false;
     if (c.sizeMm !== undefined && !(Number.isFinite(c.sizeMm) && c.sizeMm > 0)) return false;
+    if (c.bold !== undefined && typeof c.bold !== 'boolean') return false;
+    if (![c.color, c.fill].every((v) => v === undefined || (typeof v === 'string' && HEX_COLOR.test(v)))) return false;
+    if (c.special !== undefined && !GRID_SPECIALS.includes(c.special)) return false;
     for (let r = s.r0; r <= s.r1; r++) {
       for (let col = s.c0; col <= s.c1; col++) {
         const key = r * GRID_MAX_COLS + col;
