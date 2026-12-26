@@ -179,6 +179,7 @@ fn blob_de_60_bytes_respeita_o_layout_de_16_e_recusa_desalinhado() {
         normals: Vec::new(),
         uvs: Vec::new(),
         indices: vec![0, 1, 2],
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,

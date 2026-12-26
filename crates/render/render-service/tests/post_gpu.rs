@@ -34,6 +34,7 @@ fn quad(corners: [[f32; 3]; 4], material: &str) -> (MeshArrays, Vec<MeshGroup>) 
         normals: [0.0, 0.0, 1.0].repeat(4),
         uvs: Vec::new(),
         indices: vec![0, 1, 2, 0, 2, 3],
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,

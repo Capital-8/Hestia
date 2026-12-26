@@ -125,6 +125,15 @@ pub fn encode_mesh(arrays: &MeshArrays, groups: &[MeshGroup]) -> EncodedMesh {
         Some(offset)
     };
 
+    let wind_offset = if arrays.wind_weights.is_empty() {
+        None
+    } else {
+        let offset = bytes.len() as u64;
+        push_f32(&arrays.wind_weights, &mut bytes);
+        pad_to_16(&mut bytes);
+        Some(offset)
+    };
+
     let indices_offset = if arrays.indices.is_empty() {
         None
     } else {
@@ -152,6 +161,10 @@ pub fn encode_mesh(arrays: &MeshArrays, groups: &[MeshGroup]) -> EncodedMesh {
             offset,
             kind: "u32".to_owned(),
         }),
+        wind_weights: wind_offset.map(|offset| BinaryAttribute {
+            offset,
+            kind: "f32x4".to_owned(),
+        }),
     };
 
     let parts = arrays.parts(groups);
@@ -175,6 +188,7 @@ pub fn quad_arrays() -> (MeshArrays, Vec<MeshGroup>) {
         normals: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
         uvs: vec![0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0],
         indices: vec![0, 1, 2, 0, 2, 3],
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,
@@ -214,6 +228,7 @@ pub fn grid_arrays(width: u32, height: u32) -> (MeshArrays, Vec<MeshGroup>) {
         normals,
         uvs: Vec::new(),
         indices,
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,

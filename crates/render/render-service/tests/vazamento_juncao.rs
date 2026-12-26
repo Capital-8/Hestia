@@ -44,6 +44,7 @@ fn add_box(snapshot: &mut SceneSnapshot, id: &str, kind: &str, mat: &str, [x0, y
         normals: Vec::new(),
         uvs: Vec::new(),
         indices,
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,
