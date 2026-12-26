@@ -2,9 +2,7 @@
 
 use render_atmosphere::astronomy::CelestialState;
 use render_atmosphere::gpu_params::{apparent_disk_radius_rad, AstroUniform};
-use render_atmosphere::moon_textures::{
-    generate_mip_chain_rgba8, MoonMaps, MOON_HD_TEX_HEIGHT, MOON_HD_TEX_WIDTH, MOON_TEX_HEIGHT, MOON_TEX_WIDTH,
-};
+use render_atmosphere::moon_textures::{generate_mip_chain_rgba8, MoonMaps, MOON_HD_TEX_HEIGHT, MOON_HD_TEX_WIDTH, MOON_TEX_HEIGHT, MOON_TEX_WIDTH};
 use render_core::settings::RenderSettings;
 
 fn settings_at(date: &str, hour: f64, moon_size: f64, sun_size: Option<f64>) -> RenderSettings {
@@ -61,18 +59,8 @@ fn raio_angular_escala_linearmente_e_superlua_maior_que_microlua() {
     assert!((apparent_disk_radius_rad(base.sun.angular_radius_rad, 6.0, 1.0, 8.0) / base.sun.angular_radius_rad - 6.0).abs() < 1e-9);
 
     // Superlua (perigeu em 2024-10-17) vs Microlua (apogeu em 2024-02-24) no tamanho real 1× (~14% maior).
-    let superlua = CelestialState::compute_at_jd_utc(
-        0.0,
-        0.0,
-        render_atmosphere::astronomy::civil_to_jd_utc("2024-10-17", 11.4, 0.0).unwrap(),
-        0.0,
-    );
-    let microlua = CelestialState::compute_at_jd_utc(
-        0.0,
-        0.0,
-        render_atmosphere::astronomy::civil_to_jd_utc("2024-02-24", 12.5, 0.0).unwrap(),
-        0.0,
-    );
+    let superlua = CelestialState::compute_at_jd_utc(0.0, 0.0, render_atmosphere::astronomy::civil_to_jd_utc("2024-10-17", 11.4, 0.0).unwrap(), 0.0);
+    let microlua = CelestialState::compute_at_jd_utc(0.0, 0.0, render_atmosphere::astronomy::civil_to_jd_utc("2024-02-24", 12.5, 0.0).unwrap(), 0.0);
     let ratio = superlua.moon.angular_radius_rad / microlua.moon.angular_radius_rad;
     assert!(
         (1.11..=1.17).contains(&ratio),

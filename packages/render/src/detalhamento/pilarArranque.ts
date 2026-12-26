@@ -186,7 +186,7 @@ export function fundacaoDoPilar(project: Project, coluna: Column, zBase: number)
 export function arranquesDoPilar(project: Project, coluna: Column, zBase: number): ArranquePilar[] {
   const proj = quadroPlanta(coluna.at, coluna.rotation, zBase);
   const out: ArranquePilar[] = [];
-  const assinatura = (b: { bitolaMm: number; comprimentoM: number; papel: string }): string => `${b.papel}|${b.bitolaMm}|${b.comprimentoM.toFixed(4)}`;
+  const assinatura = (b: { bitolaMm: number; comprimentoM: number; papel: string }): string => `${b.papel}|${b.bitolaMm}|${b.comprimentoM.toFixed(4)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
   // Fundações ligadas ao pilar e, quando o pilar nasce em viga, as próprias barras de arranque geradas nele.
   const origens: { el: Footing | Column; marca: string }[] = fundacoesDoPilar(project, coluna.id).map((f) => ({ el: f, marca: typeof f.marca === 'string' ? f.marca : '' }));
   const temProprio = barrasDoElemento(project, coluna).some((b) => b.papel === 'arranque');

@@ -4,13 +4,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { obterEspecieVegetacao } from '../../../packages/render/src/vegetacao/catalogo.ts';
 import { gerarMalhaVegetacao } from '../../../packages/render/src/vegetacao/gerador.ts';
 import { registrarMateriaisEspecie } from '../../../packages/render/src/vegetacao/exportaEstudio.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 const defaultOut = '/home/dennylson/hestia-tools/render-vento-031/R6/cena_jardim_real.json';
 const outPath = process.argv[2] ? path.resolve(process.argv[2]) : defaultOut;
 

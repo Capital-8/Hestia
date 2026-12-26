@@ -64,3 +64,31 @@ export function meshProduct(id: number, type: string, name: string, verts: numbe
     `#${el}=${type}('${String(el).padStart(22, '0')}',$,'${name}',$,$,#7,#${n + 3},$${tail ? `,${tail}` : ''});`,
   ];
 }
+
+export type PontoIfc = [number, number, number];
+export interface CilindroIfc { a: PontoIfc; b: PontoIfc; r?: number }
+
+/** Eletroduto do arquivo feito de cilindros extrudados e esferas nos joelhos. */
+export function condutoDeCilindros(id: number, cilindros: CilindroIfc[], esferas: PontoIfc[], nome = 'Eletroduto corrugado amarelo'): string[] {
+  const linhas: string[] = [];
+  let n = 100000 + id * 1000;
+  const itens: string[] = [];
+  const nova = (corpo: string): string => { linhas.push(`#${n}=${corpo};`); return `#${n++}`; };
+  const ponto = (p: number[]): string => nova(`IFCCARTESIANPOINT((${p.map((v) => v.toFixed(9)).join(',')}))`);
+  const direcao = (d: number[]): string => nova(`IFCDIRECTION((${d.map((v) => v.toFixed(9)).join(',')}))`);
+  for (const c of cilindros) {
+    const d = [c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]];
+    const L = Math.hypot(...d);
+    const u = d.map((v) => v / L);
+    const lado = Math.abs(u[2]!) < 0.9 ? [-u[1]!, u[0]!, 0] : [0, -u[2]!, u[1]!];
+    const perfil = nova(`IFCCIRCLEPROFILEDEF(.AREA.,$,$,${(c.r ?? 0.0125).toFixed(6)})`);
+    const eixo = nova(`IFCAXIS2PLACEMENT3D(${ponto(c.a)},${direcao(u)},${direcao(lado)})`);
+    itens.push(nova(`IFCEXTRUDEDAREASOLID(${perfil},${eixo},#9,${L.toFixed(9)})`));
+  }
+  for (const s of esferas) itens.push(nova(`IFCSPHERE(${nova(`IFCAXIS2PLACEMENT3D(${ponto(s)},$,$)`)},0.0125)`));
+  const forma = nova(`IFCSHAPEREPRESENTATION(#2,'Body','SweptSolid',(${itens.join(',')}))`);
+  const def = nova(`IFCPRODUCTDEFINITIONSHAPE($,$,(${forma}))`);
+  const el = 1000 + id * 20 + 10;
+  linhas.push(`#${el}=IFCCABLECARRIERSEGMENT('${String(el).padStart(22, '0')}',$,'${nome}',$,$,#7,${def},'T${id}');`);
+  return linhas;
+}

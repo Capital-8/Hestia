@@ -3,6 +3,13 @@ import { prepararMapa, type MapasTextura3D } from '@hestia/render';
 
 export const TAM = 256;
 const cache = new Map<string, MapasTextura3D>();
+const CACHE_MAX = 64;
+
+function descartarMapas(m: MapasTextura3D): void {
+  m.cor?.dispose();
+  m.normal?.dispose();
+  m.rugosidade?.dispose();
+}
 
 export function desenharTijolo(ctx: CanvasRenderingContext2D, cor1: string, cor2: string): void {
   const rows = 4;
@@ -63,7 +70,11 @@ const DESENHO: Record<string, (ctx: CanvasRenderingContext2D, c1: string, c2: st
 export function obterTexturaProcedural(imagemId: string): MapasTextura3D | undefined {
   if (!imagemId.startsWith('proc:') || typeof document === 'undefined') return undefined;
   const existente = cache.get(imagemId);
-  if (existente) return existente;
+  if (existente) {
+    cache.delete(imagemId);
+    cache.set(imagemId, existente);
+    return existente;
+  }
   const [, tipo = '', cor1 = '#cccccc', cor2 = '#999999'] = imagemId.split(':');
   const fn = Object.hasOwn(DESENHO, tipo) ? DESENHO[tipo] : undefined;
   if (!fn) return undefined;
@@ -75,6 +86,14 @@ export function obterTexturaProcedural(imagemId: string): MapasTextura3D | undef
   fn(ctx, cor1, cor2);
   const tex = new THREE.CanvasTexture(canvas);
   const mapas: MapasTextura3D = { cor: prepararMapa(tex, true) };
+  if (cache.size >= CACHE_MAX) {
+    const primeira = cache.keys().next().value;
+    if (primeira !== undefined) {
+      const antigo = cache.get(primeira);
+      if (antigo) descartarMapas(antigo);
+      cache.delete(primeira);
+    }
+  }
   cache.set(imagemId, mapas);
   return mapas;
 }

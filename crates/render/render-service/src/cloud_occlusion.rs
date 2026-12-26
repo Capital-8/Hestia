@@ -169,13 +169,7 @@ pub fn scene_sky_completely_occluded(scene: &SceneSnapshot, camera: &Camera, asp
         hi[1] = hi[1].max(p[1]);
         hi[2] = hi[2].max(p[2]);
     }
-    if origin[0] <= lo[0]
-        || origin[0] >= hi[0]
-        || origin[1] <= lo[1]
-        || origin[1] >= hi[1]
-        || origin[2] <= lo[2]
-        || origin[2] >= hi[2]
-    {
+    if origin[0] <= lo[0] || origin[0] >= hi[0] || origin[1] <= lo[1] || origin[1] >= hi[1] || origin[2] <= lo[2] || origin[2] >= hi[2] {
         return false;
     }
 
@@ -230,11 +224,7 @@ pub fn scene_sky_completely_occluded(scene: &SceneSnapshot, camera: &Camera, asp
         };
         if hit.t > MIN_PROBE_AXIS_DIST {
             let offset = (0.5 * hit.t).min(MAX_PROBE_OFFSET);
-            let probe = [
-                origin[0] + axis[0] * offset,
-                origin[1] + axis[1] * offset,
-                origin[2] + axis[2] * offset,
-            ];
+            let probe = [origin[0] + axis[0] * offset, origin[1] + axis[1] * offset, origin[2] + axis[2] * offset];
             for &dir in &probe_dirs {
                 if !ray_hits_opaque(&bvh, &positions, &indices, probe, dir) {
                     return false;
@@ -363,10 +353,38 @@ mod tests {
         let mut ents = box_faces(-4.0, 4.0, -4.0, 4.0, 0.0, 3.0, true, "wall");
         ents.retain(|e| e.id != "wy1");
         // Parede +Y dividida com abertura central de 1.2 m × 1.0 m (z=1.2..2.2, x=-0.6..0.6).
-        ents.push(face_entity("wy1_bot", [-4.0, 4.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 1.2], [-4.0, 4.0, 1.2], Some("wall")));
-        ents.push(face_entity("wy1_top", [-4.0, 4.0, 2.2], [4.0, 4.0, 2.2], [4.0, 4.0, 3.0], [-4.0, 4.0, 3.0], Some("wall")));
-        ents.push(face_entity("wy1_l", [-4.0, 4.0, 1.2], [-0.6, 4.0, 1.2], [-0.6, 4.0, 2.2], [-4.0, 4.0, 2.2], Some("wall")));
-        ents.push(face_entity("wy1_r", [0.6, 4.0, 1.2], [4.0, 4.0, 1.2], [4.0, 4.0, 2.2], [0.6, 4.0, 2.2], Some("wall")));
+        ents.push(face_entity(
+            "wy1_bot",
+            [-4.0, 4.0, 0.0],
+            [4.0, 4.0, 0.0],
+            [4.0, 4.0, 1.2],
+            [-4.0, 4.0, 1.2],
+            Some("wall"),
+        ));
+        ents.push(face_entity(
+            "wy1_top",
+            [-4.0, 4.0, 2.2],
+            [4.0, 4.0, 2.2],
+            [4.0, 4.0, 3.0],
+            [-4.0, 4.0, 3.0],
+            Some("wall"),
+        ));
+        ents.push(face_entity(
+            "wy1_l",
+            [-4.0, 4.0, 1.2],
+            [-0.6, 4.0, 1.2],
+            [-0.6, 4.0, 2.2],
+            [-4.0, 4.0, 2.2],
+            Some("wall"),
+        ));
+        ents.push(face_entity(
+            "wy1_r",
+            [0.6, 4.0, 1.2],
+            [4.0, 4.0, 1.2],
+            [4.0, 4.0, 2.2],
+            [0.6, 4.0, 2.2],
+            Some("wall"),
+        ));
         let scene = make_scene(ents, vec![opaque_mat("wall")], cam.clone());
         assert!(!scene_sky_completely_occluded(&scene, &cam, 16.0 / 9.0));
     }
@@ -375,7 +393,14 @@ mod tests {
     fn caixa_com_janela_de_vidro_nao_oculta_ceu() {
         let cam = base_camera([0.0, -2.0, 1.5], [0.0, 2.0, 1.5]);
         let mut ents = box_faces(-4.0, 4.0, -4.0, 4.0, 0.0, 3.0, true, "wall");
-        ents.push(face_entity("glass_pane", [-1.0, 3.9, 1.0], [1.0, 3.9, 1.0], [1.0, 3.9, 2.2], [-1.0, 3.9, 2.2], Some("glass")));
+        ents.push(face_entity(
+            "glass_pane",
+            [-1.0, 3.9, 1.0],
+            [1.0, 3.9, 1.0],
+            [1.0, 3.9, 2.2],
+            [-1.0, 3.9, 2.2],
+            Some("glass"),
+        ));
         let mut glass = opaque_mat("glass");
         glass.color = "#88ccee".to_owned();
         glass.alpha_mode = AlphaMode::Blend;
@@ -411,7 +436,14 @@ mod tests {
             // Face x=6 propositalmente omitida (janela aberta escondida atrás da esquina!).
         ];
         // Garante que nenhuma parede fecha o braço; sonda em +Y/acima vê o vão em x=6.
-        ents.push(face_entity("baffle", [1.9, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.5, 3.0], [1.9, 0.5, 3.0], Some("wall")));
+        ents.push(face_entity(
+            "baffle",
+            [1.9, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.5, 3.0],
+            [1.9, 0.5, 3.0],
+            Some("wall"),
+        ));
         let scene = make_scene(ents, vec![opaque_mat("wall")], cam.clone());
         assert!(!scene_sky_completely_occluded(&scene, &cam, 16.0 / 9.0));
     }
@@ -419,7 +451,14 @@ mod tests {
     #[test]
     fn cena_externa_nao_oculta_ceu() {
         let cam = base_camera([0.0, -6.0, 1.7], [0.0, 0.0, 1.5]);
-        let ents = vec![face_entity("ground", [-50.0, -50.0, 0.0], [50.0, -50.0, 0.0], [50.0, 50.0, 0.0], [-50.0, 50.0, 0.0], Some("wall"))];
+        let ents = vec![face_entity(
+            "ground",
+            [-50.0, -50.0, 0.0],
+            [50.0, -50.0, 0.0],
+            [50.0, 50.0, 0.0],
+            [-50.0, 50.0, 0.0],
+            Some("wall"),
+        )];
         let scene = make_scene(ents, vec![opaque_mat("wall")], cam.clone());
         assert!(!scene_sky_completely_occluded(&scene, &cam, 16.0 / 9.0));
     }

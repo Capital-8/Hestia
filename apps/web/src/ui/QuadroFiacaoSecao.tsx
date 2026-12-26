@@ -18,6 +18,8 @@ import {
   type FioQuadro,
   type FuncaoFioQuadro,
   type Project,
+  formatQuantity,
+  unitsOf,
 } from '@hestia/model';
 import { editor } from '../editor/controller.ts';
 import { destacarNoQuadro } from '../editor/destaqueFiacao.ts';
@@ -84,7 +86,9 @@ function baixarTexto(nome: string, conteudo: string, tipo: string): void {
 }
 
 export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = null }: Props): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const unidades = unitsOf(projeto, lang);
+  const secaoTexto = (s: number): string => String(s).replace('.', unidades.decimalSymbol);
   const [erro, setErro] = useState<string | null>(null);
   const [selecionadoFio, setSelecionadoFio] = useState<string | null>(null);
   const [filtroCircuito, setFiltroCircuito] = useState('');
@@ -231,9 +235,9 @@ export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = n
             return (
               <li className={`qp-item qtr-item qf-item${selecionadoFio === f.id ? ' sel' : ''}`} key={f.id} data-fio-id={f.id}>
                 <div className="qp-item-txt">
-                  <span className="qp-item-nome">{t('qfi_fio_linha', { etiqueta: f.etiqueta ?? f.id, funcao: rotuloFuncao(f.funcao), secao: f.secaoMm2, cor: rotuloCor(cor) })}</span>
+                  <span className="qp-item-nome">{t('qfi_fio_linha', { etiqueta: f.etiqueta ?? f.id, funcao: rotuloFuncao(f.funcao), secao: secaoTexto(f.secaoMm2), cor: rotuloCor(cor) })}</span>
                   <span className="qp-item-meta">
-                    {t('qfi_fio_pontas', { de: f.de, para: f.para, comprimento: rota ? (rota.comprimentoMm / 1000).toFixed(2) : '—', camada: rota?.camada ?? 0 })}
+                    {t('qfi_fio_pontas', { de: f.de, para: f.para, comprimento: rota ? formatQuantity(unidades, 'length', rota.comprimentoMm / 1000, { decimals: 2 }) : '—', camada: rota?.camada ?? 0 })}
                     {f.circuitoId ? ` · ${rotuloCircuito(f.circuitoId)}` : ''}
                   </span>
                 </div>
@@ -263,7 +267,7 @@ export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = n
                       <Lista
                         id={id}
                         value={String(f.secaoMm2)}
-                        opcoes={SECOES_FIO_QUADRO.map((s) => ({ valor: String(s), rotulo: `${s} mm²` }))}
+                        opcoes={SECOES_FIO_QUADRO.map((s) => ({ valor: String(s), rotulo: `${secaoTexto(s)} mm²` }))} // units-ok: seção do condutor em mm² (unidade fixa de bitola); separador do projeto
                         onChange={(v) => {
                           const s = Number(v);
                           if (Number.isFinite(s) && s > 0) editar(f.id, { secaoMm2: s });
@@ -347,7 +351,7 @@ export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = n
           {config.ponteiras.map((faixa) => (
             <li className="qp-item qf-faixa-ponteira" key={faixa.id} data-faixa-ponteira={faixa.id}>
               <div className="qp-item-txt">
-                <span className="qp-item-nome">{`${faixa.secaoMinMm2}–${faixa.secaoMaxMm2} mm²`}</span>
+                <span className="qp-item-nome">{`${secaoTexto(faixa.secaoMinMm2)}–${secaoTexto(faixa.secaoMaxMm2)} mm²` /* units-ok: seção em mm² (unidade fixa de bitola); separador do projeto */}</span>
               </div>
               <div className="qtr-campos">
                 <LinhaCampo rotulo={t('qfi_ponteira_tipo')}>
@@ -392,6 +396,7 @@ export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = n
       </Secao>
 
       <QuadroFiacaoRelatorios
+        unidades={unidades}
         vista={vista}
         selecionadoFio={selecionadoFio}
         problemas={problemasFiacao}

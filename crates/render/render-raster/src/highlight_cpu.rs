@@ -75,7 +75,11 @@ pub fn animating(mode: Mode, elapsed_ms: u64) -> bool {
 /// ao entrar no contorno, para a prévia desenhar um quadro novo sem reiniciar nada além disso.
 #[must_use]
 pub fn key_tick(revision: u32, mode: Mode, elapsed_ms: u64) -> u16 {
-    let fase: u32 = if animating(mode, elapsed_ms) { 1 + (elapsed_ms / PULSE_TICK_MS) as u32 } else { 0xFF };
+    let fase: u32 = if animating(mode, elapsed_ms) {
+        1 + (elapsed_ms / PULSE_TICK_MS) as u32
+    } else {
+        0xFF
+    };
     (((revision & 0x7F) << 8) | fase.min(0xFF)) as u16 | 0x8000
 }
 

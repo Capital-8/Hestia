@@ -449,7 +449,7 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, 
       props.push(
         ['NivelIluminacao', dadosEmerg.nivelLx],
         ['Potencia', dadosEmerg.potenciaW],
-        ['AlturaAnotacao', Number(dadosEmerg.alturaM.toFixed(3))],
+        ['AlturaAnotacao', Number(dadosEmerg.alturaM.toFixed(3))], // units-ok: valor numérico do arquivo IFC, em metros
         ['MostrarAnotacao', dadosEmerg.mostrar],
         ['Anotacao', textoAnotacaoEmergencia(dadosEmerg, langOf(c))],
       );

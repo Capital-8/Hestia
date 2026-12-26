@@ -107,16 +107,8 @@ impl RegistrarEtapas {
         self.etapas
             .iter()
             .map(|etapa| {
-                let media_ms = if etapa.vezes == 0 {
-                    0.0
-                } else {
-                    etapa.total_ms / f64::from(etapa.vezes)
-                };
-                let percentual = if total > 0.0 {
-                    etapa.total_ms / total * 100.0
-                } else {
-                    0.0
-                };
+                let media_ms = if etapa.vezes == 0 { 0.0 } else { etapa.total_ms / f64::from(etapa.vezes) };
+                let percentual = if total > 0.0 { etapa.total_ms / total * 100.0 } else { 0.0 };
                 LinhaPerfil {
                     nome: etapa.nome.clone(),
                     total_ms: etapa.total_ms,

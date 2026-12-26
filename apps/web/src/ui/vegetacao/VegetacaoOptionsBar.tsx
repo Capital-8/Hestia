@@ -68,6 +68,7 @@ export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactEle
 
       {tool === 'trepadeira' && (
         <>
+          {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
           <label className="veg-campo"><span>{t('veg_coverage')}</span><CampoNumero id="opt-veg-cobertura" value={o.trepadeiraCobertura ?? 0.8} onCommit={(v) => set({ trepadeiraCobertura: Math.min(1, Math.max(0.05, v)) })} unit="%" scale={100} decimals={0} /></label>
           <label className="veg-campo"><span>{t('veg_thickness')}</span><CampoNumero id="opt-veg-espessura" value={o.trepadeiraEspessura ?? 0.15} onCommit={(v) => set({ trepadeiraEspessura: v })} quantity="length" /></label>
           <label className="veg-campo"><span>{t('veg_climb')}</span><CampoNumero id="opt-veg-trep-altura" value={o.trepadeiraAltura ?? 3} onCommit={(v) => set({ trepadeiraAltura: v })} quantity="length" /></label>
@@ -92,6 +93,7 @@ export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactEle
             <>
               <label className="veg-campo"><span>{modo === 'cerca' ? t('veg_density_hedge') : t('veg_density')}</span><CampoNumero id="opt-veg-dens" value={o.pincelDensidade ?? (modo === 'cerca' ? 1.5 : 0.5)} onCommit={(v) => set({ pincelDensidade: Math.max(0.01, v) })} decimals={2} /></label>
               <label className="veg-campo"><span>{t('veg_min_dist')}</span><CampoNumero id="opt-veg-dmin" value={o.pincelDistanciaMinima ?? 0.4} onCommit={(v) => set({ pincelDistanciaMinima: Math.max(0.02, v) })} quantity="length" /></label>
+              {/* units-ok: fração (cobertura, variação, faixa, rajada) mostrada em percentual; não é medida do projeto */}
               <label className="veg-campo"><span>{t('veg_scale_var')}</span><CampoNumero id="opt-veg-esc" value={o.pincelVariacaoEscala ?? 0.2} onCommit={(v) => set({ pincelVariacaoEscala: Math.min(0.6, Math.max(0, v)) })} unit="%" scale={100} decimals={0} /></label>
               <Alternar checked={(o.pincelVariacaoGiro ?? 1) > 0} onChange={(v) => set({ pincelVariacaoGiro: v ? 1 : 0 })}>{t('veg_rot_var')}</Alternar>
               <Alternar checked={o.pincelPermitirConstrucao === true} onChange={(v) => set({ pincelPermitirConstrucao: v })}>{t('veg_allow_build')}</Alternar>

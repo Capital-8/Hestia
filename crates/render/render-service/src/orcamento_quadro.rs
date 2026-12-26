@@ -471,7 +471,11 @@ mod tests {
 
     fn passo_relogio(indice: u64) -> u64 {
         // 60 Hz realista: 16, 17, 16, 17… ms por observação (média ~16,67 ms).
-        if indice % 2 == 0 { 16 } else { 17 }
+        if indice % 2 == 0 {
+            16
+        } else {
+            17
+        }
     }
 
     #[test]
@@ -548,11 +552,7 @@ mod tests {
         // 10 s de quadro piorando de 60 ms até 12 ms (cena aliviando devagar) + 50 s estáveis.
         let fim = 60_000_u64;
         while agora < fim {
-            let quadro = if agora < 10_000 {
-                60.0 - 48.0 * (agora as f64 / 10_000.0)
-            } else {
-                12.0
-            };
+            let quadro = if agora < 10_000 { 60.0 - 48.0 * (agora as f64 / 10_000.0) } else { 12.0 };
             let nivel = controlador.observar(agora, Some(quadro), true);
             if nivel != anterior {
                 mudancas += 1;

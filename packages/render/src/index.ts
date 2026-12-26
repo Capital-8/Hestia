@@ -172,7 +172,9 @@ export { sectionStyleOf, type SectionStyle } from './section/style.ts';
 export { contextoDaVista } from './plan/viewContext.ts';
 export { planViewVisivel } from './plan/planContext.ts';
 export { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho, type TonsDaDisciplinaNoDesenho } from './plan/disciplinaNoDesenho.ts';
-export { planViewOf, hiddenSelectionOps, type PlanView } from './plan/view.ts';
+export { planViewOf, hiddenSelectionOps, limparCachePlanView, estatisticasPlanView, zerarEstatisticasPlanView, type PlanView } from './plan/view.ts';
+export { limparVersoesPlanta } from './plan/versoesPlanta.ts';
+export { liberarTexturasDeMoveis } from './model3d/furnitureTexturas.ts';
 export { revisionCloudOps, spotAnnotationOps } from './plan/extraAnnotations.ts';
 export { openingPlanWorldPaths, openingPlanDetail, openingDetailByZoom, type OpeningPlanWorldPath, type OpeningSymbolDetail, type OpeningSymbolOptions } from './plan/symbols.ts';
 // Gráficos da vista (decisão 0015): estilo resolvido por nível, com o zoom corrente, e o padrão de uma categoria.
@@ -203,7 +205,7 @@ export { esquemaQuadroPartsOf, tamanhoDoEsquemaDoQuadro } from './sheet/esquemaQ
 export { LABEL_MM, SHEET_PX_PER_MM, partsOf, toPaper, viewMappingOf } from './sheet/convert.ts';
 export { defaultViewportModelPoint, viewportModelPoint, viewportModelPointOfView } from './sheet/anchor.ts';
 export { assinaturaDoKernelDoDesenho } from './kernelPronto.ts';
-export { sheetCacheStats, computeSectionCached, viewportPartsKey, temViewportPartsCached, semearSectionCache, semearViewportParts } from './sheet/partsCache.ts';
+export { sheetCacheStats, computeSectionCached, viewportPartsKey, temViewportPartsCached, semearSectionCache, semearViewportParts, estimarBytesViewportParts } from './sheet/partsCache.ts';
 export { chaveDoContexto, contextoDaFolha, ehFolhaPreventiva, planDaFolha, type ContextoDaFolha } from './sheet/contextoDaFolha.ts';
 export * from './sheet/vista3d.ts';
 export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDetail.ts';

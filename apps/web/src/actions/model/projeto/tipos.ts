@@ -1,5 +1,6 @@
 /** Tipos do gerador de plantas: programa de necessidades e planta abstrata (ambientes como união de retângulos). */
 
+import { type ResolvedUnits } from '@hestia/model';
 import type { RetNota, UsoAmbiente } from '@hestia/model';
 
 export type Ret = RetNota;
@@ -43,6 +44,8 @@ export interface Planta {
 }
 
 export interface Programa {
+  /** Unidades do projeto para os textos das faltas e dos achados; não muda a geometria. */
+  unidades?: ResolvedUnits;
   pavimentos: 1 | 2;
   /** Térrea: todos os quartos. Sobrado: quartos do superior. */
   quartos: number;

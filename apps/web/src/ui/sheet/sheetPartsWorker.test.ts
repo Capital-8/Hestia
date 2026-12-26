@@ -18,7 +18,7 @@ import { calcularViewportNoWorker, ControleDoWorkerDePrancha } from './sheetPart
 function cenarioComTerreno(): { p: Project; vpPlanta: SheetViewport; vpCorte: SheetViewport; vpFachada: SheetViewport } {
   const s = new ProjectStore(projetoTerreno('T2'));
   const levelId = s.project.levels[0]!.id;
-  // Edificação pequena sobre o terreno T2 (0..20 x 0..20).
+  // Edificação pequena apoiada acima do terreno T2 (0..20 x 0..20; cotas 10,25 a 12,25): enterrada, a elevação a esconderia.
   const pts = [
     { x: 6, y: 6 },
     { x: 14, y: 6 },
@@ -27,7 +27,8 @@ function cenarioComTerreno(): { p: Project; vpPlanta: SheetViewport; vpCorte: Sh
   ];
   pts.forEach((a, i) => {
     const b = pts[(i + 1) % pts.length]!;
-    s.exec({ type: 'addWall', wall: makeWall({ id: `w${i}`, typeId: 'wt_alv14', levelId, a, b, locationLine: 'finishInterior' }) });
+    const wall = makeWall({ id: `w${i}`, typeId: 'wt_alv14', levelId, a, b, locationLine: 'finishInterior' });
+    s.exec({ type: 'addWall', wall: { ...wall, baseOffset: 12.5 } });
   });
   s.exec({
     type: 'addView',
@@ -179,8 +180,9 @@ describe('sheetPartsWorker — terreno e paridade com/sem worker', () => {
     // Garante que o cenário realmente tem terreno desenhável em fachada, corte e planta.
     const semWorkerFachada = sectionPartsOf(p, 'fachada_t2', vpFachada, 'pt');
     const semTerrenoFachada = sectionPartsOf(semTerreno, 'fachada_t2', vpFachada, 'pt');
-    expect(semWorkerFachada.fills.length).toBeGreaterThan(semTerrenoFachada.fills.length);
-    expect(semWorkerFachada.paths.length).toBeGreaterThan(semTerrenoFachada.paths.length);
+    // Na elevação o terreno é só a linha junto à fachada: um caminho a mais e nenhum preenchimento de solo.
+    expect(semWorkerFachada.fills.length).toBe(semTerrenoFachada.fills.length);
+    expect(semWorkerFachada.paths.length).toBe(semTerrenoFachada.paths.length + 1);
 
     const semWorkerCorte = sectionPartsOf(p, 'corte_t2', vpCorte, 'pt');
     const semTerrenoCorte = sectionPartsOf(semTerreno, 'corte_t2', vpCorte, 'pt');
@@ -268,7 +270,7 @@ describe('sheetPartsWorker — terreno e paridade com/sem worker', () => {
     expect(temViewportPartsCached(p, vpFachada, 'pt')).toBe(true);
     const camada = buildSheetLayers(p, 'sh_t2', 'pt')!.layers[2]!.parts;
     compararPartes(camada, semWorkerFachada);
-    expect(camada.fills.length).toBeGreaterThan(sectionPartsOf(semTerreno, 'fachada_t2', vpFachada, 'pt').fills.length);
+    expect(camada.paths.length).toBe(sectionPartsOf(semTerreno, 'fachada_t2', vpFachada, 'pt').paths.length + 1);
   });
 
   it('(b) tela pronta antes do worker: descarta o resultado sem terreno, repete e desenha com terreno', () => {

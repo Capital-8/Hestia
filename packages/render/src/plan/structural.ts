@@ -55,7 +55,7 @@ function pilaresQueChegam(p: Project, levelId: Id): Column[] {
   const nivel = p.levels.find((l) => l.id === levelId);
   if (!nivel) return [];
   const proprios = columnsOnLevel(p, levelId);
-  const lugar = (c: Column): string => `${c.at.x.toFixed(2)};${c.at.y.toFixed(2)}`;
+  const lugar = (c: Column): string => `${c.at.x.toFixed(2)};${c.at.y.toFixed(2)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
   const ocupados = new Set(proprios.map(lugar));
   return Object.values(p.elements).filter((e): e is Column => {
     if (!isColumn(e) || e.levelId === levelId || ocupados.has(lugar(e))) return false;

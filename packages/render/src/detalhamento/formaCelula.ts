@@ -1,7 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { arredondar } from './geometriaBarra.ts';
 import type { Lang } from '../i18n.ts';
-import { larguraTextoMm, textoTrecho, type PapelTraco } from './estilo.ts';
+import { larguraTextoMm, textoTrecho, type PapelTraco, simboloDecimal } from './estilo.ts';
 import type { FormaTrechos } from './formaTrechos.ts';
 import type { Pincel } from './pincel.ts';
 import { anelEsquematico, estriboEsquematico, ladosNaFormaEstribo } from './formaEstribo.ts';
@@ -29,7 +29,7 @@ export function alturaDaForma(f: FormaTrechos | null): number {
   return f.trechos.length > 2 || f.dobras.some((d) => !d.desvio) ? 11.5 : 8;
 }
 
-const fmtGraus = (g: number): string => `${Math.abs(g - Math.round(g)) < 0.05 ? Math.round(g) : Math.round(g * 10) / 10}°`.replace('.', ',');
+const fmtGraus = (g: number, lang?: Lang): string => `${Math.abs(g - Math.round(g)) < 0.05 ? Math.round(g) : Math.round(g * 10) / 10}°`.replace('.', simboloDecimal(lang));
 
 /** Caixa do texto (mm, y para baixo) a partir do centro horizontal e da linha de base usada no desenho da célula. */
 function caixaDoRotulo(cx: number, cyBase: number, texto: string, fontMm: number): { x0: number; y0: number; x1: number; y1: number } {
@@ -101,7 +101,7 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
     const e = anelEsquematico(r, 0, 0, 1.1, 2.6, f.anelGanchoGraus ?? 0);
     p.linha(papel, e.pts.map((q) => ({ x: X(c.x + q.x), y: Y(c.y - q.y) })));
     const diametroMm = (f.anelDiametroExternoM ?? f.anelRaioM * 2) * 1000;
-    p.texto({ x: X(c.x + r + 2), y: Y(c.y + FONTE_MM * 0.37) }, `ø${Math.round(diametroMm) / 10}`.replace('.', ','), { fontMm: FONTE_MM });
+    p.texto({ x: X(c.x + r + 2), y: Y(c.y + FONTE_MM * 0.37) }, `ø${Math.round(diametroMm) / 10}`.replace('.', simboloDecimal(lang)), { fontMm: FONTE_MM });
     return;
   }
   const n = f.trechos.length;
@@ -178,7 +178,7 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
     const ux = (a.x - v.x) / la + (b.x - v.x) / lb;
     const uy = (a.y - v.y) / la + (b.y - v.y) / lb;
     const ul = Math.hypot(ux, uy);
-    const txt = fmtGraus(d.anguloGraus);
+    const txt = fmtGraus(d.anguloGraus, lang);
     const f2 = fonte * 0.85;
     const tw = larguraTextoMm(txt, f2);
     let bx: number;

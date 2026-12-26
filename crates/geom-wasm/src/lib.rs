@@ -165,6 +165,7 @@ mod massa_testes_r2_fuzz;
 pub mod volume_sobreposicao;
 // Linhas ocultas da vista 3D vetorial na prancha (BVH + qualquer acerto).
 pub mod vista3d_bvh;
+pub mod vista3d_zbuf;
 // subtração de sólidos, silhueta por contorno e corte de corpos.
 pub mod corpos_corte;
 mod solido;

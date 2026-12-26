@@ -5,7 +5,7 @@ import { CamadaGpu } from './camadaGpu.ts';
 import { FINA_LINHA_PX, FINA_PONTO_PX, PISO_LINHA_PX, PISO_PONTO_PX } from './hatch.ts';
 import { hatchDensity, hatchMinPitch } from '@hestia/model';
 import { hatchIsDense } from './hatchGen.ts';
-import { hatchTexture } from './hatchTexture.ts';
+import { criarTexturaHachura, hatchTexture } from './hatchTexture.ts';
 import { CODIGO_HACHURA, HACHURA_GPU, montarLotesAgrupados, SEM_TETO, type LoteGpu } from './lotesGpu.ts';
 
 export { PlanFrame, planFrameUpdateOf, sameView } from './planFrame.ts';
@@ -293,6 +293,8 @@ export class PlanScene {
   private readonly uZoom = { value: 1 };
   private camadas = new Map<PlanSlot, CamadaGpu>();
   private mats = new Map<string, THREE.Material>();
+  /** Uma textura por padrão dentro desta cena; sai em `dispose()` junto com os materiais. */
+  private texturasHachura = new Map<object, THREE.DataTexture>();
 
   constructor() {
     PLAN_SLOTS.forEach((s, i) => {
@@ -378,7 +380,13 @@ export class PlanScene {
     const h = lote.hatch!;
     const papel = h.papel;
     const real = h.tamanho && Number.isFinite(h.tamanho.larguraM) && Number.isFinite(h.tamanho.alturaM) && h.tamanho.larguraM > 0 && h.tamanho.alturaM > 0 ? h.tamanho : undefined;
-    const { textura, familias } = hatchTexture(h.kind, real);
+    const dados = hatchTexture(h.kind, real);
+    let textura = this.texturasHachura.get(dados);
+    if (!textura) {
+      textura = criarTexturaHachura(dados);
+      this.texturasHachura.set(dados, textura);
+    }
+    const familias = dados.familias;
     const densidade = hatchDensity(h.kind, real);
     return new THREE.ShaderMaterial({
       uniforms: {
@@ -447,5 +455,8 @@ export class PlanScene {
   dispose(): void {
     for (const c of this.camadas.values()) c.dispose();
     for (const m of this.mats.values()) m.dispose();
+    this.mats.clear();
+    for (const t of this.texturasHachura.values()) t.dispose();
+    this.texturasHachura.clear();
   }
 }

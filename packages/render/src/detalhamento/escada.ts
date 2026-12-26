@@ -15,6 +15,7 @@ import {
   stairTopZ,
   type ArmaduraBarra,
   type Project,
+  unitsOf,
 } from '@hestia/model';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { desenharCorteEscada } from './escadaCorte.ts';
@@ -55,6 +56,7 @@ function tabelasDaEscada(
     posicoes,
     volumeM3: volume > 0 ? volume : null,
     areaFormaM2: null,
+    unidades: unitsOf(project, l),
     barras,
     negativas,
   };

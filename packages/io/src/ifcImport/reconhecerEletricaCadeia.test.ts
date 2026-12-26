@@ -1,38 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { isComponent, isGeneric, type Component, type Project } from '@hestia/model';
 import { importIfc } from './mapping.ts';
-import { ifcBoxes, ref } from './ifcTestKit.ts';
+import { condutoDeCilindros as produto, ifcBoxes, ref, type CilindroIfc, type PontoIfc } from './ifcTestKit.ts';
 import { DESVIO_MAXIMO_CURVA_M } from './reconhecerEletricaCadeia.ts';
 
-type P = [number, number, number];
-interface Cilindro { a: P; b: P; r?: number }
+type P = PontoIfc;
+type Cilindro = CilindroIfc;
 
 const PISO = { id: 900, type: 'IFCSLAB', name: 'Piso distante', x: -20, y: -20, z: 0, dx: 1, dy: 1, dz: 0.1 };
-
-/** Eletroduto do arquivo feito de cilindros extrudados e esferas nos joelhos. */
-function produto(id: number, cilindros: Cilindro[], esferas: P[], nome = 'Eletroduto corrugado amarelo'): string[] {
-  const linhas: string[] = [];
-  let n = 100000 + id * 1000;
-  const itens: string[] = [];
-  const nova = (corpo: string): string => { linhas.push(`#${n}=${corpo};`); return `#${n++}`; };
-  const ponto = (p: number[]): string => nova(`IFCCARTESIANPOINT((${p.map((v) => v.toFixed(9)).join(',')}))`);
-  const direcao = (d: number[]): string => nova(`IFCDIRECTION((${d.map((v) => v.toFixed(9)).join(',')}))`);
-  for (const c of cilindros) {
-    const d = [c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]];
-    const L = Math.hypot(...d);
-    const u = d.map((v) => v / L);
-    const lado = Math.abs(u[2]!) < 0.9 ? [-u[1]!, u[0]!, 0] : [0, -u[2]!, u[1]!];
-    const perfil = nova(`IFCCIRCLEPROFILEDEF(.AREA.,$,$,${(c.r ?? 0.0125).toFixed(6)})`);
-    const eixo = nova(`IFCAXIS2PLACEMENT3D(${ponto(c.a)},${direcao(u)},${direcao(lado)})`);
-    itens.push(nova(`IFCEXTRUDEDAREASOLID(${perfil},${eixo},#9,${L.toFixed(9)})`));
-  }
-  for (const s of esferas) itens.push(nova(`IFCSPHERE(${nova(`IFCAXIS2PLACEMENT3D(${ponto(s)},$,$)`)},0.0125)`));
-  const forma = nova(`IFCSHAPEREPRESENTATION(#2,'Body','SweptSolid',(${itens.join(',')}))`);
-  const def = nova(`IFCPRODUCTDEFINITIONSHAPE($,$,(${forma}))`);
-  const el = 1000 + id * 20 + 10;
-  linhas.push(`#${el}=IFCCABLECARRIERSEGMENT('${String(el).padStart(22, '0')}',$,'${nome}',$,$,#7,${def},'T${id}');`);
-  return linhas;
-}
 
 function propriedades(id: number, base: number, itens: Array<[string, string]>): string[] {
   return [

@@ -179,7 +179,7 @@ const ULTIMO_POSTO = new WeakMap<Project, EtiquetasPosicionadas & { chave: strin
 export function posicionarRotulosDePrumada(p: Project, levelId: string, escala: number, rotulos: EtiquetaMep[], obstaculos: readonly CaixaRotulo[], saida: { labels: LabelOp[]; strokes: StrokeOp[] }, cor: string, linhas: readonly LinhaDeChamada[] = []): void {
   if (rotulos.length === 0) return;
   // Dois tubos no mesmo ponto não repetem o mesmo texto.
-  const unicos = [...new Map(rotulos.map((r) => [`${r.label.text}|${r.label.at.x.toFixed(2)}|${r.label.at.y.toFixed(2)}`, r])).values()];
+  const unicos = [...new Map(rotulos.map((r) => [`${r.label.text}|${r.label.at.x.toFixed(2)}|${r.label.at.y.toFixed(2)}`, r])).values()]; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
   // Folga de 2 mm de papel: o texto não encosta no traço.
   const folga = (2 * escala) / 1000;
   const ocupado = [...obstaculos, ...caixasDeParedesETubos(p, levelId)].map((c) => ({ minX: c.minX - folga, minY: c.minY - folga, maxX: c.maxX + folga, maxY: c.maxY + folga }));

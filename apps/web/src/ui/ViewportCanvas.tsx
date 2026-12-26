@@ -16,8 +16,8 @@ import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
 import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/sectionPick.ts';
 import { iniciarTuboDaLigacao } from '../editor/tuboAqui.ts';
-import { alcaLigacao3dSob, alcaVerticalTubo3dSob, ligacaoPuxavel, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
-import { dicaSnap3dEmTela, montarPointer3d, pontoDeInsercao3d, previaDoPlano3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
+import { alcaLigacao3dSob, alcaVerticalTubo3dSob, ligacaoPuxavel, limparLigacoes3dDaCena, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
+import { dicaSnap3dEmTela, limparPrevia3dDaCena, montarPointer3d, pontoDeInsercao3d, previaDoPlano3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
 import { configPlano3d, definirNivelDoPlano3d } from '../editor/plano3d.ts';
 import { ponteiroDaCotaEditada, publicarCotas3d } from '../editor/cotas3d.ts';
 import { Cotas3DOverlay } from './Cotas3DOverlay.tsx';
@@ -61,7 +61,7 @@ import { PlanLabels, type PlanLabelsHandle } from './PlanLabels';
 import { ViewportOverlays } from './ViewportOverlays.tsx';
 import { ContaGotas3D } from './materiais/ContaGotas3D.tsx';
 import { acharMaterialSob } from './materiais/destaque3d.ts';
-import { clicarNaFiacao3d, sincronizarDestaqueFiacao3d } from '../editor/destaqueFiacao3d.ts';
+import { clicarNaFiacao3d, limparDestaqueFiacao3dDaCena, sincronizarDestaqueFiacao3d } from '../editor/destaqueFiacao3d.ts';
 import { useContaGotas3d } from './materiais/contaGotas3dStore.ts';
 import { abrirMenuDeContexto, viewDoMenu } from './useCanvasContextMenu.ts';
 import { useDark } from './useDark.ts';
@@ -1159,14 +1159,50 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const offArmaduras = useArmadurasVisiveis.subscribe(sched);
     return () => { off(); offPanes(); offPreventivo(); offOverlay(); offArmaduras(); agendarQuadroDiretoRef.current = () => {}; cancelAnimationFrame(frame.current); };
   }, [render, visible]);
-  // Desmontou a vista: tira a camada de sobreposições de plugins do ModelScene e libera a cena 3D (geometrias, malhas,
-  // materiais e cache). Sem isso, abrir a prancha com vista 3D mantinha duas cópias da cena até o coletor de lixo agir.
+  // Desmontou a vista: tira a camada de sobreposições de plugins do ModelScene e libera a cena 3D e a planta (geometrias,
+  // malhas, materiais, caches e vínculos em WeakMaps). Sem isso, ir e voltar da prancha acumulava cenas e buffers WebGL.
   useEffect(() => {
     const m = model.current;
+    const pl = plan.current;
     return () => {
       if (texturaRafRef.current !== null) { cancelAnimationFrame(texturaRafRef.current); texturaRafRef.current = null; }
+      limparLigacoes3dDaCena(m.scene);
+      limparDestaqueFiacao3dDaCena(m.scene);
+      limparPrevia3dDaCena(m.scene);
       m.clearPluginOverlays(); m.clearArmaduras(); m.dispose(); overlayKey.current = ''; armaduraKey.current = '';
+      m.scene.onBeforeRender = () => undefined;
+      planFrame.current?.reset();
+      ownSectionFrame.current?.reset();
+      pl.dispose();
+      const win = window as unknown as { __hestia3d?: unknown; __hestia3dModel?: unknown; __hestia3dMontagem?: unknown };
+      if (win.__hestia3dModel === m) {
+        delete win.__hestia3dModel;
+        delete win.__hestia3d;
+      }
+      if (win.__hestia3dMontagem === montagem.current) delete win.__hestia3dMontagem;
     };
+  }, []);
+  // Troca ou recarga de projeto: libera o cache 3D e os quadros 2D mesmo quando o usuário só está na planta.
+  useEffect(() => {
+    let geracaoVista = editor.geracaoDoProjeto;
+    return editor.assinarIdentidade(() => {
+      if (editor.geracaoDoProjeto === geracaoVista) return;
+      geracaoVista = editor.geracaoDoProjeto;
+      montagem.current?.cancelar();
+      montagem.current = null;
+      limparLigacoes3dDaCena(model.current.scene);
+      limparDestaqueFiacao3dDaCena(model.current.scene);
+      limparPrevia3dDaCena(model.current.scene);
+      model.current.clearPluginOverlays();
+      model.current.clearArmaduras();
+      model.current.dispose();
+      modelKey.current = '';
+      overlayKey.current = '';
+      armaduraKey.current = '';
+      planFrame.current?.reset();
+      ownSectionFrame.current?.reset();
+      plan.current.dispose();
+    });
   }, []);
 
   // Entrou na prévia do Colar alinhado: o realce do cursor não fica preso ao elemento de antes.

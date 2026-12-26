@@ -36,9 +36,9 @@ export interface LinhaQuantitativoVegetacao {
 export interface QuantitativoVegetacao {
   linhas: LinhaQuantitativoVegetacao[];
   total: number;
-  /** Área (m²) coberta por forração (espalhamento de plantas de porte pequeno): soma das áreas das regiões e faixas. */
+  /** Área (m²) coberta por forração (espalhamento de plantas de porte pequeno): soma das áreas das regiões e faixas. */ // units-ok: comentário do código, não é texto de interface
   areaForracao: number;
-  /** Área (m²) de grama da superfície do terreno e das regiões de terreno com material de grama (`mat_grama`). */
+  /** Área (m²) de grama da superfície do terreno e das regiões de terreno com material de grama (`mat_grama`). */ // units-ok: comentário do código, não é texto de interface
   areaGrama: number;
 }
 
@@ -163,7 +163,7 @@ export function folhasDaTrepadeira(p: Project, t: Trepadeira): FolhaTrepadeira[]
   const l0 = f.length * t.de;
   const l1 = f.length * t.ate;
   const area = (l1 - l0) * alturaMax;
-  // Uma folha a cada ~0,08 m² cheio: 12 por m² na cobertura total. Teto para não explodir em muros longos.
+  // Uma folha a cada ~0,08 m² cheio: 12 por m² na cobertura total. Teto para não explodir em muros longos. // units-ok: comentário do código, não é texto de interface
   const n = Math.min(40000, Math.round(area * 12 * t.cobertura));
   const out: FolhaTrepadeira[] = [];
   for (let i = 0; i < n; i++) {

@@ -11,15 +11,15 @@ use std::time::{Duration, Instant};
 
 use render_core::blake3_tagged;
 use render_core::hash::mesh_hash;
-use render_service::textures::texture_roots_from_env;
 use render_core::scene::SceneMesh;
 use render_core::Camera as CoreCamera;
 use render_protocol::{Message, RenderSettings as WireSettings};
-use render_service::preview::shm::{ShmReader, ShmWriter};
 use render_service::preview::header::Geometry;
+use render_service::preview::shm::{ShmReader, ShmWriter};
 use render_service::preview_render::{PreviewInput, PreviewRenderer};
 use render_service::scene_channel::SceneChannel;
 use render_service::state::SceneState;
+use render_service::textures::texture_roots_from_env;
 use serde_json::{json, Value};
 
 fn arg(nome: &str) -> Option<String> {
@@ -39,7 +39,13 @@ fn pct(v: &[f64], q: f64) -> f64 {
 /// (RSS atual, pico de RSS) em MiB.
 fn rss() -> (f64, f64) {
     let s = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let ler = |k: &str| s.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok()).unwrap_or(0.0) / 1024.0;
+    let ler = |k: &str| {
+        s.lines()
+            .find(|l| l.starts_with(k))
+            .and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok())
+            .unwrap_or(0.0)
+            / 1024.0
+    };
     (ler("VmRSS"), ler("VmHWM"))
 }
 
@@ -50,7 +56,9 @@ fn gpu_mem() -> (f64, f64) {
     let Ok(rd) = std::fs::read_dir("/proc/self/fd") else { return (0.0, 0.0) };
     for f in rd.flatten() {
         let n = f.file_name().to_string_lossy().to_string();
-        let Ok(txt) = std::fs::read_to_string(format!("/proc/self/fdinfo/{n}")) else { continue };
+        let Ok(txt) = std::fs::read_to_string(format!("/proc/self/fdinfo/{n}")) else {
+            continue;
+        };
         if !txt.contains("drm-driver") {
             continue;
         }
@@ -89,7 +97,10 @@ fn pose(base: &CoreCamera, t: f32) -> (CoreCamera, Aresta) {
     c.target.x = px + dx / n * 10.0;
     c.target.y = py + dy / n * 10.0;
     c.target.z = 1.9;
-    let frente = Aresta { x: px + dx / n * 9.0, y: py + dy / n * 9.0 };
+    let frente = Aresta {
+        x: px + dx / n * 9.0,
+        y: py + dy / n * 9.0,
+    };
     (c, frente)
 }
 
@@ -186,7 +197,9 @@ fn salvar_png(leitor: &ShmReader, caminho: &std::path::Path) {
 fn parede(material: &str) -> Value {
     let (x, y, z) = (3.0, 0.1, 3.0);
     let positions = [-x, -y, 0.0, x, -y, 0.0, x, y, 0.0, -x, y, 0.0, -x, -y, z, x, -y, z, x, y, z, -x, y, z];
-    let indices = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+    let indices = [
+        0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
+    ];
     json!({
         "id": "parede_estresse", "kind": "wall", "visible": true, "materialIds": [material],
         "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
@@ -216,10 +229,16 @@ fn hashes_reais(snapshot: Value) -> Value {
     }
     // Como o app: materializa cada textura do catálogo (arquivo dentro de uma raiz + BLAKE3 real).
     let raizes = texture_roots_from_env();
-    assert!(!raizes.is_empty(), "defina HESTIA_TEXTURE_ROOTS=<repo>/apps/web/public (sem isso a cena fica sem textura)");
+    assert!(
+        !raizes.is_empty(),
+        "defina HESTIA_TEXTURE_ROOTS=<repo>/apps/web/public (sem isso a cena fica sem textura)"
+    );
     for t in saida["textures"].as_array_mut().expect("texturas") {
         let uri = t["uri"].as_str().expect("uri").to_owned();
-        let bytes = raizes.iter().find_map(|r| std::fs::read(r.join(&uri)).ok()).unwrap_or_else(|| panic!("textura ausente: {uri}"));
+        let bytes = raizes
+            .iter()
+            .find_map(|r| std::fs::read(r.join(&uri)).ok())
+            .unwrap_or_else(|| panic!("textura ausente: {uri}"));
         t["hash"] = json!(blake3_tagged(&bytes));
     }
     // O terreno do contrato é uma entidade `kind = terrain` com `meshHash` igual ao da malha.
@@ -245,7 +264,11 @@ pub fn main() -> i32 {
 
     let t_abrir = Instant::now();
     let texto = std::fs::read_to_string(&cena).expect("cena");
-    println!("carga: ler arquivo {:.0} ms ({:.1} MiB)", t_abrir.elapsed().as_secs_f64() * 1e3, texto.len() as f64 / 1048576.0);
+    println!(
+        "carga: ler arquivo {:.0} ms ({:.1} MiB)",
+        t_abrir.elapsed().as_secs_f64() * 1e3,
+        texto.len() as f64 / 1048576.0
+    );
     let t = Instant::now();
     let mut snapshot: Value = serde_json::from_str(&texto).expect("JSON");
     drop(texto);
@@ -259,14 +282,21 @@ pub fn main() -> i32 {
     // O gerador grava hashes de rótulo; o caminho do app confere o BLAKE3 do conteúdo (`§5.1`).
     let t_h = Instant::now();
     snapshot = hashes_reais(snapshot);
-    println!("preparo do roteiro (não conta como carga): hashes de malha {:.0} ms", t_h.elapsed().as_secs_f64() * 1e3);
+    println!(
+        "preparo do roteiro (não conta como carga): hashes de malha {:.0} ms",
+        t_h.elapsed().as_secs_f64() * 1e3
+    );
     // `--especie-nova <material>`: conferência por imagem. A espécie que usa o material fica fora do
     // snapshot, entra por `scene.delta` e o quadro incremental é comparado com o de um grafo novo.
     let especie_nova = arg("--especie-nova");
     let mut retidas: Vec<Value> = Vec::new();
     if let Some(termo) = &especie_nova {
         let entidades = snapshot["entities"].as_array_mut().expect("entidades");
-        let usa = |e: &Value| e["materialIds"].as_array().is_some_and(|m| m.iter().any(|id| id.as_str().is_some_and(|id| id.contains(termo.as_str()))));
+        let usa = |e: &Value| {
+            e["materialIds"]
+                .as_array()
+                .is_some_and(|m| m.iter().any(|id| id.as_str().is_some_and(|id| id.contains(termo.as_str()))))
+        };
         retidas = entidades.iter().filter(|e| usa(e)).cloned().collect();
         entidades.retain(|e| !usa(e));
         assert!(!retidas.is_empty(), "nenhuma planta usa {termo}");
@@ -275,10 +305,21 @@ pub fn main() -> i32 {
     snapshot["overrides"]["__hestia_wind"]["params"]["windPreviewLive"] = json!(especie_nova.is_none());
     let camera: CoreCamera = serde_json::from_value(snapshot["camera"].clone()).expect("camera");
     let mut plantas = Plantas {
-        lista: snapshot["entities"].as_array().expect("entidades").iter().filter(|e| e["kind"] == "vegetation").cloned().collect(),
+        lista: snapshot["entities"]
+            .as_array()
+            .expect("entidades")
+            .iter()
+            .filter(|e| e["kind"] == "vegetation")
+            .cloned()
+            .collect(),
         novas: 0,
         vez: 0,
-        parede: snapshot["entities"].as_array().expect("entidades").iter().find(|e| e["id"] == "parede_estresse").cloned(),
+        parede: snapshot["entities"]
+            .as_array()
+            .expect("entidades")
+            .iter()
+            .find(|e| e["id"] == "parede_estresse")
+            .cloned(),
     };
     let n_inicial = plantas.lista.len();
 
@@ -299,7 +340,11 @@ pub fn main() -> i32 {
     let t_carga = Instant::now();
     let t = Instant::now();
     let mut r = PreviewRenderer::open().expect("abrir prévia (GPU)");
-    println!("carga: abrir prévia (dispositivo + grafo) {:.0} ms · canal {:?}", t.elapsed().as_secs_f64() * 1e3, r.channel());
+    println!(
+        "carga: abrir prévia (dispositivo + grafo) {:.0} ms · canal {:?}",
+        t.elapsed().as_secs_f64() * 1e3,
+        r.channel()
+    );
     let mut leitor = ShmReader::attach(&nome).expect("leitor shm");
     let mut estado = SceneState::default();
     let mut canal = SceneChannel::desktop();
@@ -328,7 +373,13 @@ pub fn main() -> i32 {
     let mut seq = 2_u32;
     let mut erros: Vec<String> = Vec::new();
     let mut reinicios = 0_u32;
-    let tick = |r: &mut PreviewRenderer, estado: &SceneState, cam: &CoreCamera, rev_cam: u32, s: &WireSettings, srev: u32, sclass: Option<&render_service::settings_class::SettingsClass>| {
+    let tick = |r: &mut PreviewRenderer,
+                estado: &SceneState,
+                cam: &CoreCamera,
+                rev_cam: u32,
+                s: &WireSettings,
+                srev: u32,
+                sclass: Option<&render_service::settings_class::SettingsClass>| {
         r.tick(PreviewInput {
             now_ms: t0.elapsed().as_millis() as u64,
             timestamp_ns: t0.elapsed().as_nanos() as u64,
@@ -345,7 +396,10 @@ pub fn main() -> i32 {
     if !retidas.is_empty() {
         // Câmera parada a 7 m de uma planta da espécie que ainda vai entrar.
         let alvo = retidas.iter().find(|e| e["kind"] == "vegetation").expect("instância retida");
-        let (x, y) = (alvo["transform"][12].as_f64().expect("x") as f32, alvo["transform"][13].as_f64().expect("y") as f32);
+        let (x, y) = (
+            alvo["transform"][12].as_f64().expect("x") as f32,
+            alvo["transform"][13].as_f64().expect("y") as f32,
+        );
         let mut cam = camera;
         (cam.position.x, cam.position.y, cam.position.z) = (x - 7.0, y - 2.0, 2.2);
         (cam.target.x, cam.target.y, cam.target.z) = (x, y, 2.0);
@@ -389,14 +443,21 @@ pub fn main() -> i32 {
         if submetido_em.is_none() {
             if let Some(p) = r.take_profile() {
                 submetido_em = Some(t.elapsed().as_secs_f64() * 1e3);
-                println!("carga: 1º tique com quadro (CPU) {:.0} ms · dentro de run_preview_frame {:.0} ms", t.elapsed().as_secs_f64() * 1e3, p.render_ms);
+                println!(
+                    "carga: 1º tique com quadro (CPU) {:.0} ms · dentro de run_preview_frame {:.0} ms",
+                    t.elapsed().as_secs_f64() * 1e3,
+                    p.render_ms
+                );
             }
         }
         std::thread::sleep(Duration::from_millis(1));
         assert!(t.elapsed() < Duration::from_secs(120), "sem primeiro quadro");
     }
     println!("carga: 1º quadro publicado {:.0} ms após o 1º tique", t.elapsed().as_secs_f64() * 1e3);
-    println!("PRIMEIRO QUADRO: {:.0} ms desde abrir a prévia (sem leitura/parse do arquivo)", t_carga.elapsed().as_secs_f64() * 1e3);
+    println!(
+        "PRIMEIRO QUADRO: {:.0} ms desde abrir a prévia (sem leitura/parse do arquivo)",
+        t_carga.elapsed().as_secs_f64() * 1e3
+    );
 
     if modo_aquecimento {
         let fases: [(&str, Option<(&str, Value)>); 4] = [
@@ -429,7 +490,10 @@ pub fn main() -> i32 {
                 settings_class = Some(render_service::settings_class::classificar_settings(&antes_core, &depois_core));
                 settings_rev += 1;
                 warmup_pendente = true;
-                println!("=== FASE {nome_fase} (settings_rev={settings_rev}, class={:?}) ===", settings_class.as_ref().map(|c| c.resumo()));
+                println!(
+                    "=== FASE {nome_fase} (settings_rev={settings_rev}, class={:?}) ===",
+                    settings_class.as_ref().map(|c| c.resumo())
+                );
             } else {
                 println!("=== FASE {nome_fase} ===");
             }
@@ -519,14 +583,26 @@ pub fn main() -> i32 {
             }
             println!(
                 "RESUMO {nome_fase}: durante_aq n={} p50={:.0} p95={:.0} pior={:.0} ms · fora_aq n={} p50={:.0} p95={:.0} pior={:.0} ms",
-                lat_durante.len(), pct(&lat_durante, 0.5), pct(&lat_durante, 0.95), pct(&lat_durante, 1.0),
-                lat_fora.len(), pct(&lat_fora, 0.5), pct(&lat_fora, 0.95), pct(&lat_fora, 1.0),
+                lat_durante.len(),
+                pct(&lat_durante, 0.5),
+                pct(&lat_durante, 0.95),
+                pct(&lat_durante, 1.0),
+                lat_fora.len(),
+                pct(&lat_fora, 0.5),
+                pct(&lat_fora, 0.95),
+                pct(&lat_fora, 1.0),
             );
         }
         println!(
             "TOTAL AQUECIMENTO: durante_aq n={} p50={:.0} p95={:.0} pior={:.0} ms · fora_aq n={} p50={:.0} p95={:.0} pior={:.0} ms",
-            lat_durante_todos.len(), pct(&lat_durante_todos, 0.5), pct(&lat_durante_todos, 0.95), pct(&lat_durante_todos, 1.0),
-            lat_fora_todos.len(), pct(&lat_fora_todos, 0.5), pct(&lat_fora_todos, 0.95), pct(&lat_fora_todos, 1.0),
+            lat_durante_todos.len(),
+            pct(&lat_durante_todos, 0.5),
+            pct(&lat_durante_todos, 0.95),
+            pct(&lat_durante_todos, 1.0),
+            lat_fora_todos.len(),
+            pct(&lat_fora_todos, 0.5),
+            pct(&lat_fora_todos, 0.95),
+            pct(&lat_fora_todos, 1.0),
         );
         drop(r);
         drop(escritor);
@@ -562,7 +638,9 @@ pub fn main() -> i32 {
     let mut aquec = Vec::new();
     let (mut cam, mut frente) = pose(&camera, 0.0);
     let _ = r.take_profile();
-    println!("| t (s) | quadros | fps | intervalo p50 | p95 | pior | envio→pronto p50 | p95 | tique p95 | pior | edições p50 | pior | VRAM MiB | RSS MiB | erros |");
+    println!(
+        "| t (s) | quadros | fps | intervalo p50 | p95 | pior | envio→pronto p50 | p95 | tique p95 | pior | edições p50 | pior | VRAM MiB | RSS MiB | erros |"
+    );
     while ini.elapsed().as_secs_f64() < total {
         let agora_s = ini.elapsed().as_secs_f64();
         if agora_s >= prox_pose {
@@ -577,7 +655,9 @@ pub fn main() -> i32 {
             seq += 1;
             let rev = estado.revision() + 1;
             let msg = json!({ "t": "scene.delta", "seq": seq, "sceneRevision": rev, "upserts": upserts, "removes": removes });
-            let res = serde_json::from_value::<Message>(msg).map_err(|e| e.to_string()).and_then(|m| canal.on_json(m, &mut estado, 0).map_err(|e| format!("{e:?}")));
+            let res = serde_json::from_value::<Message>(msg)
+                .map_err(|e| e.to_string())
+                .and_then(|m| canal.on_json(m, &mut estado, 0).map_err(|e| format!("{e:?}")));
             apply_ms.push(inicio.elapsed().as_secs_f64() * 1e3);
             if let Err(e) = res {
                 erros.push(format!("t={agora_s:.0}s delta {tipo}: {e}"));
@@ -688,7 +768,10 @@ pub fn main() -> i32 {
     tudo.edicoes.extend(janela.edicoes);
     let mem_fim = mem("fim");
     pico = (pico.0.max(mem_fim.0), pico.1.max(mem_fim.1), pico.2.max(mem_fim.2), pico.3.max(mem_fim.3));
-    println!("memória pico: VRAM {:.0} MiB · GTT {:.0} MiB · RSS {:.0} MiB (VmHWM {:.0})", pico.0, pico.1, pico.2, pico.3);
+    println!(
+        "memória pico: VRAM {:.0} MiB · GTT {:.0} MiB · RSS {:.0} MiB (VmHWM {:.0})",
+        pico.0, pico.1, pico.2, pico.3
+    );
     println!(
         "TOTAL: {} quadros em {:.0} s · intervalo p50 {:.1} p95 {:.1} p99 {:.1} pior {:.0} ms · envio→pronto p50 {:.1} p95 {:.1} pior {:.0} · tique p50 {:.2} p95 {:.1} pior {:.0} ms · > 100 ms: {} intervalos",
         tudo.intervalos.len(),
@@ -718,13 +801,25 @@ pub fn main() -> i32 {
         let v: Vec<f64> = lat_tipo.iter().filter(|(t, _)| *t == tipo).map(|(_, m)| *m).collect();
         println!("  {tipo}: n {} · p50 {:.0} · pior {:.0} ms", v.len(), pct(&v, 0.5), pct(&v, 1.0));
     }
-    println!("plantas: {n_inicial} no início, {} no fim · entidades no espelho {}", plantas.lista.len(), estado.mirror().entities.len());
-    println!("aquecimento da captura em segundo plano (grafo de captura preparado pela prévia): {} eventos", aquec.len());
+    println!(
+        "plantas: {n_inicial} no início, {} no fim · entidades no espelho {}",
+        plantas.lista.len(),
+        estado.mirror().entities.len()
+    );
+    println!(
+        "aquecimento da captura em segundo plano (grafo de captura preparado pela prévia): {} eventos",
+        aquec.len()
+    );
     for (t, estado, ms) in aquec.iter().take(12) {
         println!("  t={t:.1}s {estado} ({ms} ms)");
     }
     println!("textura lado máx. do plano de memória: {:?}", r.memoria_plano().map(|p| p.texturas_lado_max));
-    println!("submetidos {submetidos} · publicados {} · falhas {} · reinícios {reinicios} · erros {}", r.rendered(), r.failed(), erros.len());
+    println!(
+        "submetidos {submetidos} · publicados {} · falhas {} · reinícios {reinicios} · erros {}",
+        r.rendered(),
+        r.failed(),
+        erros.len()
+    );
     for e in erros.iter().take(20) {
         println!("  {e}");
     }

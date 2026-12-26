@@ -202,7 +202,7 @@ export function corposModuloDados(op: OpcoesSlot): Corpo[] {
   const alt = op.altura ?? '40';
   const contatos: Corpo[] = [];
   for (let k = 0; k < 4; k++) {
-    const x = `(${op.x}) + (${larg}) * ${(-0.09 + k * 0.06).toFixed(2)}`;
+    const x = `(${op.x}) + (${larg}) * ${(-0.09 + k * 0.06).toFixed(2)}`; // units-ok: número dentro de fórmula paramétrica da família
     contatos.push(retalho(`${op.prefixo}_contato${k + 1}`, `Contato ${k + 1}`, 'generico', x, ySobre(op, 0.35), `(${op.z}) - (${alt}) * 0.10`, `(${larg}) * 0.04`, `(${alt}) * 0.16`, '0.15', MAT_CONTATO, '0', FACE, opDetalhe(op)));
   }
   return [

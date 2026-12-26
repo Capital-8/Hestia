@@ -41,6 +41,12 @@ export default tseslint.config(
   { files: ['**/*.test.{ts,tsx}'], rules: { 'max-lines': 'off' } },
   // Ferramental de benchmark do render roda em Node (Buffer/process/console).
   { files: ['tests/render/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
+  // Ferramental de apoio: roda em Node e, dentro do navegador de captura, usa os globais da página.
+  {
+    files: ['tools/vitrine/**/*.{mjs,mts}'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }] },
+  },
   { files: ['scripts/render-benchmark/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   { files: ['scripts/render-blender/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   // Gerado a partir de crates/geom-wasm/schema/cena-v*.json (scripts/gerar-esquema-kernel.mjs): cresce com o esquema.

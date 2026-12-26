@@ -80,7 +80,7 @@ export function projetoComRampas(project: Project): Project {
       porRampa.set(project.rampTypes, tipos);
     }
     const elements: Record<Id, Project['elements'][string]> = { ...project.elements };
-    for (const r of retas) elements[r.id] = escadaVirtual(r, r.mark.trim() || `R${rampas.indexOf(r) + 1}`);
+    for (const r of retas) elements[r.id] = escadaVirtual(r, r.mark.trim() || `R${rampas.indexOf(r) + 1}`); // units-ok: número do identificador da rampa (R1, R2), não é moeda
     out = { ...project, elements, stairTypes: tipos };
     PROJETOS.set(out, out);
   }

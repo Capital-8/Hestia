@@ -193,7 +193,7 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
       for (const b of grupo) {
         const ss = b.pts.map((p) => p.s);
         const h = b.pts.reduce((a, p) => a + p.h, 0) / Math.max(1, b.pts.length);
-        const k = `${posicao.papel === 'pele' ? 'pele' : h >= q.altura / 2 ? 'sup' : 'inf'}|${Math.min(...ss).toFixed(2)}|${Math.max(...ss).toFixed(2)}`;
+        const k = `${posicao.papel === 'pele' ? 'pele' : h >= q.altura / 2 ? 'sup' : 'inf'}|${Math.min(...ss).toFixed(2)}|${Math.max(...ss).toFixed(2)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
         const l = partes.get(k);
         if (l) l.push(b);
         else partes.set(k, [b]);

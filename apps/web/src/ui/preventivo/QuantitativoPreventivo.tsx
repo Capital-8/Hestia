@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { nomeDoTipoPreventivo, unidadesPisoAntiderrapante } from '@hestia/model';
+import { nomeDoTipoPreventivo, unidadesPisoAntiderrapante, formatQuantity, unitSymbol, unitsOf } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { entregarArquivo } from '../../editor/entregarArquivo.ts';
@@ -23,6 +23,7 @@ export function QuantitativoPreventivo(): ReactElement | null {
 function QuantitativoPreventivoAberto(): ReactElement {
   const project = useProject();
   const { t, lang } = useT();
+  const unidades = unitsOf(project, lang);
   const [mensagem, setMensagem] = useState<string | null>(null);
   const linhas = useMemo(() => linhasDoPreventivo(project, lang), [project, lang]);
   const fechar = (): void => { fecharQuantitativoPreventivo(); };
@@ -71,10 +72,13 @@ function QuantitativoPreventivoAberto(): ReactElement {
                 <tr key={`${l.familiaId}-${l.tipoId}-${l.chave ?? i}`}>
                   <td>{l.numero === undefined ? '' : l.numero}</td>
                   <td>{l.rotulo}</td>
-                  <td>{l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : nomeDoTipoPreventivo(project, l.familiaId, l.tipoId, lang)}</td>
+                  <td>{l.unidade === 'm' ? unitSymbol(unidades, 'length') : l.tipoId === 'combinacao' ? '' : nomeDoTipoPreventivo(project, l.familiaId, l.tipoId, lang)}</td>
                   <td className="num">
-                    {String(l.quantidade).replace('.', ',')}
-                    {l.unidade === 'm' ? ' m' : l.unidade === 'm2' ? ` m² · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}` : ''}
+                    {l.unidade === 'm'
+                      ? formatQuantity(unidades, 'length', l.quantidade, { trim: true })
+                      : l.unidade === 'm2'
+                        ? `${formatQuantity(unidades, 'area', l.quantidade, { trim: true })} · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}`
+                        : l.quantidade}
                   </td>
                 </tr>
               ))}

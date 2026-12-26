@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { formatQuantity, fromDisplay, unitSymbol, type Quantity, type ResolvedUnits } from '@hestia/model';
 import { parseNumber, parseQuantityText } from '@hestia/tools';
+import { editor } from '../editor/controller.ts';
 import { fmtNum, useT } from '../editor/i18n.ts';
 import { safeGet, safeSet } from '../editor/storage.ts';
 import { useUnits } from './useUnits.ts';
@@ -32,6 +33,8 @@ interface NumProps {
   suffix?: string;
   /** Grandeza: exibe e lê na unidade configurada do projeto (SI por dentro). */
   quantity?: Quantity;
+  /** Com `quantity`: mostra sempre `decimals` casas (zeros à direita), com o separador do projeto ou do idioma. */
+  fixedDecimals?: boolean;
   /** Unidade fixa (ex.: `%`, `m`) para campos que não usam grandeza do projeto. */
   unit?: string;
   /** Multiplicador de exibição (ex.: 100 para metros → cm). */
@@ -63,7 +66,7 @@ interface NumProps {
 }
 
 /** Campo numérico que aceita expressões (`3,50+0,15`); confirma com Enter ou ao sair. */
-export function NumField({ id, value, onCommit, decimals = 2, suffix, quantity, unit, scale = 1, min, max, disabled, mixed, mixedPlaceholder, width, readOnly, placeholder, onClear, onInvalid, onValid, strictRange, invalid, describedBy, title }: NumProps): ReactElement {
+export function NumField({ id, value, onCommit, decimals = 2, suffix, quantity, unit, scale = 1, min, max, disabled, mixed, mixedPlaceholder, width, readOnly, placeholder, onClear, onInvalid, onValid, strictRange, invalid, describedBy, title, fixedDecimals }: NumProps): ReactElement {
   const { t, lang } = useT();
   const units = useUnits();
   const ref = useRef<HTMLInputElement>(null);
@@ -71,7 +74,9 @@ export function NumField({ id, value, onCommit, decimals = 2, suffix, quantity, 
   const fmt = (v: number, casas: number): string => fmtNum(v, casas, lang);
   const show = (v: number | null): string =>
     quantity
-      ? formatQuantityField(units, quantity, v, !!mixed)
+      ? fixedDecimals && v !== null && !mixed
+        ? formatQuantity(units, quantity, v, { withUnit: false, decimals, decimalSymbol: editor.project.settings.units?.decimalSymbol ?? (lang === 'en' ? '.' : ',') })
+        : formatQuantityField(units, quantity, v, !!mixed)
       : v === null || mixed
         ? ''
         : unit

@@ -1,5 +1,5 @@
 import type { Id, Project, ValidationIssue, ViewRange } from '@hestia/model';
-import { viewRangeWarnings, type ViewRangeWarning } from '@hestia/engine';
+import { limparCacheMalhasMundo, limparCachesDeConteudo, viewRangeWarnings, type ViewRangeWarning } from '@hestia/engine';
 import { contextoDaVista } from '@hestia/render';
 import { avisosDoProjeto } from './avisosCalculo.ts';
 import { useI18n, type Lang } from './i18n.ts';
@@ -171,7 +171,13 @@ export function instalarServidorAvisos(escopo: { postMessage(m: unknown): void; 
   escopo.onmessage = (ev) => {
     const pedido = ev.data as PedidoAviso;
     try {
-      if (pedido.projeto) ultimo = { chave: pedido.chave, projeto: pedido.projeto };
+      if (pedido.projeto) {
+        if (ultimo && ultimo.chave !== pedido.chave) {
+          limparCachesDeConteudo();
+          limparCacheMalhasMundo();
+        }
+        ultimo = { chave: pedido.chave, projeto: pedido.projeto };
+      }
       if (!ultimo || ultimo.chave !== pedido.chave) {
         escopo.postMessage({ id: pedido.id, resultado: null, erro: 'projeto-ausente' } satisfies RespostaAviso);
         return;

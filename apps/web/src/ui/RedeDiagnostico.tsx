@@ -51,7 +51,7 @@ const FORMATADORES = new Map<Lang, Intl.NumberFormat>();
 const numero = (v: number | undefined, lang: Lang): string => {
   let f = FORMATADORES.get(lang);
   if (!f) {
-    f = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+    f = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }); // units-ok: diagnóstico em mm e % fixos; o número sai no idioma e a unidade está no texto traduzido
     FORMATADORES.set(lang, f);
   }
   return f.format(v ?? 0);

@@ -222,22 +222,18 @@ fn main() {
     }
     let cfg = parse_args();
     let resumo = executar(&cfg);
-    println!("estresse_previa: {} minutos simulados ({} quadros, {}×{})", cfg.minutos, resumo.quadros, cfg.largura, cfg.altura);
     println!(
-        "aquecimento pré-laço: {:.2} ms · quadro 0: {:.2} ms",
-        resumo.aquecimento_ms, resumo.quadro0_ms
+        "estresse_previa: {} minutos simulados ({} quadros, {}×{})",
+        cfg.minutos, resumo.quadros, cfg.largura, cfg.altura
     );
+    println!("aquecimento pré-laço: {:.2} ms · quadro 0: {:.2} ms", resumo.aquecimento_ms, resumo.quadro0_ms);
     println!(
         "quadro: p50 {:.2} ms · p95 {:.2} ms · p99 {:.2} ms · pior {:.2} ms · pior após q0 {:.2} ms (limite {:.0} ms)",
         resumo.tempo_p50_ms, resumo.tempo_p95_ms, resumo.tempo_p99_ms, resumo.tempo_max_ms, resumo.tempo_max_pos_q0_ms, LIMITE_QUADRO_MS
     );
     println!(
         "memória de GPU: início {:.1} MiB · fim {:.1} MiB · pico {:.1} MiB · crescimento {:.1} % (limite {:.0} %)",
-        resumo.memoria_inicio_mib,
-        resumo.memoria_fim_mib,
-        resumo.memoria_pico_mib,
-        resumo.crescimento_memoria_pct,
-        LIMITE_CRESCIMENTO_MEMORIA_PCT
+        resumo.memoria_inicio_mib, resumo.memoria_fim_mib, resumo.memoria_pico_mib, resumo.crescimento_memoria_pct, LIMITE_CRESCIMENTO_MEMORIA_PCT
     );
     println!("reinícios: {} (limite {})", resumo.reinicios, LIMITE_REINICIOS);
 
@@ -246,7 +242,10 @@ fn main() {
         falhas.push(format!("quadro de {:.1} ms acima de {:.0} ms", resumo.tempo_max_ms, LIMITE_QUADRO_MS));
     }
     if resumo.crescimento_memoria_pct > LIMITE_CRESCIMENTO_MEMORIA_PCT {
-        falhas.push(format!("memória cresceu {:.1} % acima de {:.0} %", resumo.crescimento_memoria_pct, LIMITE_CRESCIMENTO_MEMORIA_PCT));
+        falhas.push(format!(
+            "memória cresceu {:.1} % acima de {:.0} %",
+            resumo.crescimento_memoria_pct, LIMITE_CRESCIMENTO_MEMORIA_PCT
+        ));
     }
     if resumo.reinicios > LIMITE_REINICIOS {
         falhas.push(format!("{} reinício(s) de GPU", resumo.reinicios));

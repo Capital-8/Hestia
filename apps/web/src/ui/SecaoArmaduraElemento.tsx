@@ -402,9 +402,11 @@ export function SecaoArmaduraApoioLajeElemento({ elemento, idPrefix }: SecaoArma
             <div key={`${apoio.borda}-${apoio.vigaId ?? ''}-${vizinhoId ?? ''}`}>
               <LinhaCampo rotulo={t('prd_fld_slab_edge', { n: apoio.borda + 1 })}><span>{apoioTexto(apoio)}</span></LinhaCampo>
               <LinhaCampo rotulo={t('prd_fld_slab_rebar_diameter')} id={`${fieldBase}-bitola`}>
+                {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
                 {(id) => <CampoNumero id={id} value={item.bitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraApoioLaje(editor.store, elemento.id, apoioRef, { bitolaMm: v }, rotuloUndoApoio)} />}
               </LinhaCampo>
               <LinhaCampo rotulo={t('prd_fld_slab_rebar_spacing')} id={`${fieldBase}-esp`}>
+                {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
                 {(id) => <CampoNumero id={id} value={item.espacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraApoioLaje(editor.store, elemento.id, apoioRef, { espacamentoCm: v }, rotuloUndoApoio)} />}
               </LinhaCampo>
               <LinhaCampo rotulo={rotuloDono} id={`${fieldBase}-esq`}>
@@ -426,9 +428,11 @@ export function SecaoArmaduraApoioLajeElemento({ elemento, idPrefix }: SecaoArma
         <Secao titulo={t('prd_pgrp_slab_cantilever_rebar')} recolhivel aberta estadoId={`${baseId}-balanco`}>
           <Dica>{t('prd_msg_slab_rebar_starting_point')}</Dica>
           <LinhaCampo rotulo={t('prd_fld_slab_rebar_diameter')} id="p-slab-bal-bitola">
+            {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
             {(id) => <CampoNumero id={id} value={balancoArmadura.bitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { bitolaMm: v }, rotuloUndoBalanco)} />}
           </LinhaCampo>
           <LinhaCampo rotulo={t('prd_fld_slab_rebar_spacing')} id="p-slab-bal-esp">
+            {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
             {(id) => <CampoNumero id={id} value={balancoArmadura.espacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { espacamentoCm: v }, rotuloUndoBalanco)} />}
           </LinhaCampo>
           <LinhaCampo rotulo={rotuloBalancoDentro} id="p-slab-bal-dentro">
@@ -441,9 +445,11 @@ export function SecaoArmaduraApoioLajeElemento({ elemento, idPrefix }: SecaoArma
             {(id) => <CampoNumero id={id} value={balancoArmadura.pernaM ?? PERNA_APOIO_LAJE_M} quantity="length" min={0} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { pernaM: v }, rotuloUndoBalanco)} />}
           </LinhaCampo>
           <LinhaCampo rotulo={t('prd_fld_slab_balanco_dist_diameter')} id="p-slab-bal-dist-bitola">
+            {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
             {(id) => <CampoNumero id={id} value={balancoArmadura.distBitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { distBitolaMm: v }, rotuloUndoBalanco)} />}
           </LinhaCampo>
           <LinhaCampo rotulo={t('prd_fld_slab_balanco_dist_spacing')} id="p-slab-bal-dist-esp">
+            {/* units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas */}
             {(id) => <CampoNumero id={id} value={balancoArmadura.distEspacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, elemento.id, { distEspacamentoCm: v }, rotuloUndoBalanco)} />}
           </LinhaCampo>
         </Secao>
@@ -617,7 +623,7 @@ export function SecaoExcecaoElemento({ elemento, projeto, idPrefix }: SecaoExcec
                 id={id}
                 value={recProprio}
                 decimals={0}
-                unit="mm"
+                unit="mm" // units-ok: ferragem em mm (bitola, cobrimento) e cm (espaçamento) por convenção, como nas folhas
                 min={10}
                 max={100}
                 placeholder={String(recTipoNum ?? ARMADURA_PADROES.recobrimentoMm)}

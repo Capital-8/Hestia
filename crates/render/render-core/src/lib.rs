@@ -67,6 +67,6 @@ pub use validate::{
 };
 pub use vegetation::{
     collect_lod_map, foliage_params_from_override, grass_params_from_override, is_vegetation_asset_kind, is_vegetation_entity_kind,
-    parse_vegetation_instance_meta, parse_vegetation_lod_refs, wind_params_from_scene, FoliageParams, GrassParams, VegetationInstanceMeta,
-    VegetationLodRefs, WindParams, GRASS_HEIGHT_MAX_M, GRASS_HEIGHT_MIN_M, GRASS_MAX_SLOPE_COS,
+    parse_vegetation_instance_meta, parse_vegetation_lod_refs, wind_params_from_scene, FoliageParams, GrassParams, VegetationInstanceMeta, VegetationLodRefs,
+    WindParams, GRASS_HEIGHT_MAX_M, GRASS_HEIGHT_MIN_M, GRASS_MAX_SLOPE_COS,
 };

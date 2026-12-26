@@ -533,7 +533,9 @@ pub fn executar_aquecimento(pedido: &PedidoAquecimento, cancelar: &dyn Fn() -> b
         return None;
     }
     let t = std::time::Instant::now();
-    graph.aquecer_pipelines_da_captura(&pedido.cena, &pedido.camera, &pedido.settings, cancelar).ok()?;
+    graph
+        .aquecer_pipelines_da_captura(&pedido.cena, &pedido.camera, &pedido.settings, cancelar)
+        .ok()?;
     let ms_pipe = t.elapsed().as_secs_f64() * 1e3;
     if profile {
         eprintln!(
@@ -825,7 +827,11 @@ mod tests {
         aquecimento.observar(&k1, 0);
         assert!(aquecimento.iniciar_se_devido(1_500, move |cancelar| {
             let _ = bloqueio.recv_timeout(Duration::from_secs(2));
-            if cancelar.load(Ordering::Relaxed) { None } else { Some(7) }
+            if cancelar.load(Ordering::Relaxed) {
+                None
+            } else {
+                Some(7)
+            }
         }));
         assert!(aquecimento.observar(&k2, 1_600), "cancelou o trabalho anterior");
         liberar.send(()).expect("libera o gerador antigo");

@@ -51,7 +51,7 @@ function itensDoSuperior(p: Programa): Item[] {
   return itens;
 }
 
-/** Área de eixo a eixo que deixa perto de 9 m² úteis num quarto. */
+/** Área de eixo a eixo que deixa perto de 9 m² úteis num quarto. */ // units-ok: comentário do código, não é texto de interface
 const AREA_MIN_QUARTO = 9.9;
 
 /** Numa faixa rasa o quarto precisa de mais largura para ter área. */

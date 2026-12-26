@@ -20,7 +20,7 @@ export interface TrechoNo {
   direcao: V3;
   /** Diâmetro nominal (mm). */
   dn: number;
-  /** Sistema/domínio do trecho (m³? não: ex.: agua_fria, esgoto, eletroduto). Dois trechos de domínios diferentes não formam nó. */
+  /** Sistema/domínio do trecho (m³? não: ex.: agua_fria, esgoto, eletroduto). Dois trechos de domínios diferentes não formam nó. */ // units-ok: comentário do código, não é texto de interface
   dominio?: string;
   /** Cota do nó neste trecho (m). Informativa por ora (reservada para prumadas, B4); não altera a decisão. */
   cota?: number;

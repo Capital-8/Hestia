@@ -140,7 +140,7 @@ function cacheDe<T>(mapa: WeakMap<object, Map<string, T>>, chaveObj: object, cha
 /** Pegada do vão na planta cortada na cota absoluta `cutZ` (vazia quando o corte não atravessa o vão). */
 export function pegadaDoVaoNoCorte(vao: VaoHospedeiroParede, cutZ: number): MultiPolygon {
   if (vao.naoRecortado || cutZ < vao.zMin - EPS || cutZ > vao.zMax + EPS) return [];
-  const chave = cutZ.toFixed(6);
+  const chave = cutZ.toFixed(6); // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
   return cacheDe(SECOES_PLANTA, vao, chave, () => {
     const loops = lacosDaMalhaNoPlano(vao.malha, [0, 0, cutZ], [0, 0, 1]);
     return loopsParaMulti(loops, (q) => ({ x: q[0], y: q[1] }));
@@ -158,7 +158,7 @@ export function secaoDoVaoNaVista(vao: VaoHospedeiroParede, line: { a: Vec2; b: 
   if (vao.naoRecortado) return [];
   const { d } = quadroDaLinha(line);
   const n: P3 = [-d.y, d.x, 0];
-  const chave = `${line.a.x.toFixed(5)},${line.a.y.toFixed(5)},${line.b.x.toFixed(5)},${line.b.y.toFixed(5)}`;
+  const chave = `${line.a.x.toFixed(5)},${line.a.y.toFixed(5)},${line.b.x.toFixed(5)},${line.b.y.toFixed(5)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
   return cacheDe(SECOES_VISTA, vao, chave, () => {
     const loops = lacosDaMalhaNoPlano(vao.malha, [line.a.x, line.a.y, 0], n);
     return loopsParaMulti(loops, (q) => ({ x: (q[0] - line.a.x) * d.x + (q[1] - line.a.y) * d.y, y: q[2] }));
@@ -169,7 +169,7 @@ export function secaoDoVaoNaVista(vao: VaoHospedeiroParede, line: { a: Vec2; b: 
 export function projecaoDoVaoNaVista(vao: VaoHospedeiroParede, line: { a: Vec2; b: Vec2 }): MultiPolygon {
   if (vao.naoRecortado) return [];
   const { d } = quadroDaLinha(line);
-  const chave = `${line.a.x.toFixed(5)},${line.a.y.toFixed(5)},${line.b.x.toFixed(5)},${line.b.y.toFixed(5)}`;
+  const chave = `${line.a.x.toFixed(5)},${line.a.y.toFixed(5)},${line.b.x.toFixed(5)},${line.b.y.toFixed(5)}`; // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
   return cacheDe(PROJECOES_VISTA, vao, chave, () => {
     const pos = vao.malha.positions, ind = vao.malha.indices;
     const tri: Ring[] = [];
@@ -228,7 +228,7 @@ export function vaoAfetaCamada(rw: ResolvedWallLike, poly: MultiPolygon, vao: Va
   return Math.min(hi, vao.sMax) - Math.max(lo, vao.sMin) > EPS;
 }
 
-/** Volume (m³) que o vão remove de uma camada de parede cuja planta ocupa `poly` (faixa de s da camada). */
+/** Volume (m³) que o vão remove de uma camada de parede cuja planta ocupa `poly` (faixa de s da camada). */ // units-ok: comentário do código, não é texto de interface
 export function vaosRemovidoNaCamada(rw: ResolvedWallLike, poly: MultiPolygon, vaos: readonly VaoHospedeiroParede[]): number {
   if (vaos.length === 0) return 0;
   const [lo, hi] = faixaSDaParede(rw, poly);

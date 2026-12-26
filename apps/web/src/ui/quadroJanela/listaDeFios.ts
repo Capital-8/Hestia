@@ -22,7 +22,7 @@ export function listaDeFios(p: Project, c: Component, esquema: Esquema, t: Tradu
   const nome = (id: string): string => esquema.terminais.get(id)?.nome ?? id;
   const linha = (id: string) => {
     const l = porId.get(id)!;
-    return { ligacaoId: id, texto: `${numero.get(id)} · ${nome(l.origem)} → ${nome(l.destino)} · ${decimais(l.secaoMm2, t)} mm²` };
+    return { ligacaoId: id, texto: `${numero.get(id)} · ${nome(l.origem)} → ${nome(l.destino)} · ${decimais(l.secaoMm2, t)} mm²` }; // units-ok: seção em mm² é unidade fixa de bitola; o separador vem de decimais()
   };
   const grupos: GrupoDaLista[] = gruposDeFios(p, c).map((g) => ({
     chave: g.circuitoId ?? g.tipo,

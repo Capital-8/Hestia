@@ -199,8 +199,8 @@ export function mascaraCirculo(cx: string, cy: string, r: string, lados = 16, bo
   const pontos: [string, string][] = [];
   for (let i = 0; i < lados; i++) {
     const a = (2 * Math.PI * i) / lados;
-    const c = Math.cos(a).toFixed(4);
-    const s = Math.sin(a).toFixed(4);
+    const c = Math.cos(a).toFixed(4); // units-ok: número dentro de fórmula paramétrica da família
+    const s = Math.sin(a).toFixed(4); // units-ok: número dentro de fórmula paramétrica da família
     pontos.push([`(${cx}) + (${r}) * ${c}`, `(${cy}) + (${r}) * ${s}`]);
   }
   return { tipo: 'mascara', pontos, borda };
@@ -209,8 +209,8 @@ export function mascaraCirculo(cx: string, cy: string, r: string, lados = 16, bo
 export function linhasRadiais(cx: string, cy: string, r0: string, r1: string, graus: readonly number[]): Primitivo2D[] {
   return graus.map((g) => {
     const a = (g * Math.PI) / 180;
-    const c = Math.cos(a).toFixed(4);
-    const s = Math.sin(a).toFixed(4);
+    const c = Math.cos(a).toFixed(4); // units-ok: número dentro de fórmula paramétrica da família
+    const s = Math.sin(a).toFixed(4); // units-ok: número dentro de fórmula paramétrica da família
     return {
       tipo: 'linha',
       de: [`(${cx}) + (${r0}) * ${c}`, `(${cy}) + (${r0}) * ${s}`],
