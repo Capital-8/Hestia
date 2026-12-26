@@ -1,4 +1,5 @@
 import type { Id, Project, Sheet, SheetViewport, SheetViewSource } from '@hestia/model';
+import { tituloDasFundacoes } from './scheduleTablesEstrutura.ts';
 import { tituloDaTabelaDeFiacao } from './tabelaFiacao.ts';
 import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo, kindDoSeletorDetalheArmadura, partesDoDetalheArmadura, estiloDetalhamentoDaPrancha, textoEscalaDetalhamento, viewportsForaDoSelo } from '@hestia/model';
 import { nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './armaduraDetail.ts';
@@ -79,10 +80,14 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
       stairs: 'rn_sheet_schedule_stairs',
       ramps: 'rn_sheet_schedule_ramps',
       railings: 'rn_sheet_schedule_railings',
+      columns: 'rn_sheet_schedule_columns',
+      beams: 'rn_sheet_schedule_beams',
+      footings: 'rn_sheet_schedule_footings',
       ferros: 'rn_sheet_schedule_rebar',
       resumoAco: 'rn_sheet_schedule_resumo_aco',
       tabelaPesos: 'rn_sheet_schedule_tabela_pesos',
     } as const;
+    if (view.table === 'footings') return tituloDasFundacoes(p, lang);
     return translate(lang, key[view.table]);
   }
   if (view.kind === 'armaduraDetail') {
