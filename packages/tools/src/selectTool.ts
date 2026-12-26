@@ -14,7 +14,7 @@ import { ghostBands, ghostViews, moveWalls, selectedMovables, selectedOpenings, 
 import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickAt, cadAt, cadIdsInBox, pickColumnAt, pickBeamAt, pickFootingAt, pickPileAt, columnIdsInBox, beamIdsInBox, footingIdsInBox, pileIdsInBox } from './pick.ts';
 import { pickRailingAt, railingPolylines } from './railingPick.ts';
 import { pickBriseAt, briseIdsInBox } from './brisePick.ts';
-import { pickVegetacaoAt, vegetacaoIdsInBox } from './vegetacaoPick.ts';
+import { pickTrepadeiraNaFace, pickVegetacaoAt, vegetacaoIdsInBox } from './vegetacaoPick.ts';
 import { pickTerrenoAt, pickTerrenosInBox } from './terrainPick.ts';
 import { registrarAlcasDaRegiao, removerVerticeDaRegiao } from './terrainRegionHandles.ts';
 import { registrarAlcasDaPiscina } from './poolHandles.ts';
@@ -320,9 +320,8 @@ export class SelectTool extends ToolBase {
     // Cota de ponto e linha de rótulo de curva do terreno (planta de piso): anotações do terreno, por cima do modelo.
     const itemTn = this.areaPlanId() ? null : itemDeTerrenoNoPonto(pr, lv, at, mpp, hidden);
     if (itemTn && sel(itemTn)) return { id: itemTn, kind: 'annotation' };
-    // Na planta de área as anotações são o alvo da vista e ficam por cima do modelo desenhado (paredes claras, piso,
-    // ambiente): elas vêm antes do modelo para não ficarem inalcançáveis sob um ambiente. Na planta de piso a ordem
-    // continua a de sempre (o elemento ganha da anotação).
+    // Na planta de área as anotações ficam por cima do modelo (paredes claras, piso, ambiente) e vêm antes dele, para não
+    // ficarem inalcançáveis sob um ambiente. Na planta de piso o elemento continua ganhando da anotação.
     const areaId = this.areaPlanId();
     if (areaId) {
       const an = annotationAt(pr, lv, at, mpp, areaId);
@@ -330,10 +329,11 @@ export class SelectTool extends ToolBase {
       const rt = roomTagAt(pr, at, mpp, areaId);
       if (rt && sel(rt)) return { id: rt, kind: 'annotation' };
     }
+    const trep = pickTrepadeiraNaFace(vp, lv, at, mpp, hidden);
+    if (trep && sel(trep)) return { id: trep, kind: 'vegetacao' };
     const hit = pickAt(this.wallPickProject(semBloqueio), lv, at, mpp, vista);
     if (hit && !(ly?.walls === 'hidden' && hit.kind === 'wall')) return hit;
-    // Linha de separação de ambiente (guardada no nível, fora de project.elements): tem prioridade sobre piso, laje, forro,
-    // telhado e escada que estejam embaixo dela, como no Revit. Parede e abertura continuam ganhando o clique.
+    // Separador de ambiente (no nível, fora de project.elements): ganha de piso, laje, forro, telhado e escada; perde para parede.
     const rs = pickRoomSeparatorAt(pr, lv, at, mpp);
     if (rs && sel(rs.id)) return { id: rs.id, kind: 'roomSeparator' };
     // Grade (do projeto, fora de project.elements): acima de escada, piso e demais áreas; abaixo de parede e abertura.

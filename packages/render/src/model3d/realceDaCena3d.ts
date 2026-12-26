@@ -3,6 +3,7 @@ import type { Id } from '@hestia/model';
 import type { ElementRange } from './solids.ts';
 import { disposeHighlight, highlightOf, type HighlightStyle } from './highlight3d.ts';
 import { mapaDaMalha } from './indiceDeElementos3d.ts';
+import { RealceDaVegetacao } from './realceVegetacao3d.ts';
 import {
   aplicarEstiloAoMaterial,
   criarMaterialDoRealce,
@@ -61,6 +62,7 @@ export class RealcesDaCena {
   private slots: Record<RanhuraDoRealce, Realce | null> = { sel: null, hov: null, aviso: null };
   private gpu: Record<RanhuraDoRealce, RanhuraGpu> = { sel: new RanhuraGpu(), hov: new RanhuraGpu(), aviso: new RanhuraGpu() };
   private tabela = new TabelaDeCodigos();
+  private vegetacao = new RealceDaVegetacao();
   /** id → malhas do modelo com faixas dele. Montado na primeira necessidade; descartado quando o modelo é refeito. */
   private malhasDoId: Map<Id, THREE.Mesh[]> | null = null;
 
@@ -72,6 +74,7 @@ export class RealcesDaCena {
     const cur = this.slots[slot];
     if (cur && this.mesmo(cur, ids, style)) return;
     this.soltarArestas(cur);
+    this.vegetacao.definir(this.raiz, this.camada, slot, ids, style);
     if (!ids.length) {
       this.limparGpu(slot);
       this.slots[slot] = null;
@@ -89,6 +92,7 @@ export class RealcesDaCena {
 
   soltar(slot: RanhuraDoRealce): void {
     this.soltarArestas(this.slots[slot]);
+    this.vegetacao.soltar(slot);
     this.limparGpu(slot);
     this.slots[slot] = null;
   }

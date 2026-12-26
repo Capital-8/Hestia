@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { GraphicsCategory, Id } from '@hestia/model';
 import type { ElementRange } from './solids.ts';
 import { buildBlocosBvh, raycastBlocosBvh, type BlocosBvh } from './triBvhBlocos.ts';
+import { escalaMaxima, metrosPorPixels } from './pickEscala3d.ts';
+import { comVegetacao } from './pickVegetacao3d.ts';
 
 // Objetos reaproveitados entre chamadas: o picking roda a cada quadro de hover e a cada roda do zoom. A cena é de um
 // thread só e as funções não se chamam de dentro uma da outra, então um só conjunto basta.
@@ -196,7 +198,12 @@ const tmpCentro = new THREE.Vector3();
  * malha MEP. Se o raio exato achar parede/laje e houver peça MEP a poucos pixels (ou embutida até `folgaMepEmbutidaM`),
  * a peça MEP ganha. Nada disso varre as peças: continua sendo um raio contra os BVHs existentes.
  */
-export function pickElement(
+export function pickElement(root: THREE.Object3D, camera: THREE.Camera, ndc: { x: number; y: number }, gpuOuOpcoes?: LeitorDeIdsGpu | PickElementOpcoes | null, opcoes?: PickElementOpcoes): ElementHit | null {
+  // A vegetação é instanciada (fora das faixas e do ID por GPU): ganha quando está à frente do que o resto achou.
+  return comVegetacao(pickElementConstruido(root, camera, ndc, gpuOuOpcoes, opcoes), root, camera, ndc);
+}
+
+function pickElementConstruido(
   root: THREE.Object3D,
   camera: THREE.Camera,
   ndc: { x: number; y: number },
@@ -317,23 +324,6 @@ function distanciaDoAlvo(camera: THREE.Camera, mesh: THREE.Mesh): number {
   if (g.boundingSphere) tmpCentro.copy(g.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
   else mesh.getWorldPosition(tmpCentro);
   return Math.max(0.05, camera.position.distanceTo(tmpCentro));
-}
-
-/** Metros por pixel da tela na profundidade `d` (perspectiva ou ortográfica). */
-function metrosPorPixels(camera: THREE.Camera, d: number, alturaPx: number): number {
-  const h = Math.max(1, alturaPx);
-  const ortografica = camera as THREE.OrthographicCamera;
-  if (ortografica.isOrthographicCamera) return ((ortografica.top - ortografica.bottom) / ortografica.zoom) / h;
-  const perspectiva = camera as THREE.PerspectiveCamera;
-  if (perspectiva.isPerspectiveCamera) return (2 * Math.max(0.05, d) * Math.tan(THREE.MathUtils.degToRad(perspectiva.fov) / 2)) / h;
-  return 0;
-}
-
-/** Maior escala das colunas da matriz do mundo (as malhas do modelo são rígidas; a conta cobre importados escalados). */
-function escalaMaxima(matrix: THREE.Matrix4): number {
-  const e = matrix.elements;
-  const escala = Math.max(Math.hypot(e[0]!, e[1]!, e[2]!), Math.hypot(e[4]!, e[5]!, e[6]!), Math.hypot(e[8]!, e[9]!, e[10]!));
-  return escala > 1e-9 ? escala : 1;
 }
 
 /**

@@ -2564,8 +2564,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     }
     // Caixa do 3D e do corte: arrasto solta a caixa; sem arrasto, cai no clique abaixo (seleciona o elemento ou limpa o vazio).
     if (d.mode === 'marquee') {
-      ocultarCaixa();
-      if (d.moved) {
+      ocultarCaixa(); // Soltou longe do início sem `move` entre os dois: foi caixa, nunca clique.
+      if ((d.moved ||= passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y)))) {
         if (paneState().view === '3d') aplicarCaixaDa3d(d.start, s, e.shiftKey || e.ctrlKey);
         else aplicarCaixaDoCorte(d.start, s, e.shiftKey || e.ctrlKey);
       }

@@ -2,18 +2,17 @@ import * as THREE from 'three';
 import { idDoProjetoDoPick } from '@hestia/engine';
 import type { Id } from '@hestia/model';
 import type { ElementRange } from './solids.ts';
+import { pecaPassa, type PecaDeElemento } from './geometriaNaCaixa3d.ts';
+import { donosDasInstancias } from './pickVegetacao3d.ts';
 
 /**
  * Seleção por caixa na vista 3D (arrasto com Selecionar e Ctrl+A). Função pura: lê a cena e a câmera, não muda nada.
  *
- * Cada elemento tem a caixa 3D no mundo: a caixa local de cada malha (num `Float32Array`, em cache por versão da geometria)
- * levada ao mundo pela matriz da malha e unida entre as malhas do elemento. Os 8 cantos da caixa vão para NDC com a câmera,
- * tudo em arrays tipados, sem alocar objeto por elemento; o elemento entra se a caixa projetada está TODA dentro do
- * retângulo (janela, arrasto da esquerda para a direita) ou se INTERSECTA o retângulo (cruzamento, da direita para a esquerda).
- *
- * Limites deliberados: a caixa projetada é o retângulo envolvente dos cantos (não a silhueta exata); um elemento que
- * cruza o plano próximo da câmera (alguns cantos atrás dela) não tem projeção confiável, então entra no cruzamento e
- * fica de fora da janela; um elemento com todos os cantos atrás da câmera fica de fora.
+ * Vale a GEOMETRIA projetada: janela (arrasto da esquerda para a direita) só pega o que está inteiro dentro do retângulo;
+ * cruzamento (da direita para a esquerda) pega o que está dentro ou cujos triângulos, recortados no plano próximo, tocam o
+ * retângulo. A caixa 3D de cada elemento (caixa local em cache por versão da geometria, levada ao mundo) serve só de
+ * atalho: fora do retângulo, o elemento sai; inteira dentro, entra; só o que fica na borda passa pelos triângulos.
+ * Um elemento que cruza o plano próximo da câmera fica de fora da janela. A vegetação instanciada entra por instância.
  */
 
 /** Janela (dentro do retângulo) ou cruzamento (toca o retângulo), como na planta e no corte. */
@@ -36,6 +35,7 @@ const W_MINIMO = 1e-9;
 export interface CaixasDaMalha {
   ids: Id[];
   caixas: Float32Array;
+  faixas: ElementRange[][];
 }
 
 /**
@@ -46,11 +46,16 @@ export interface CaixasDaMalha {
 export function caixasPorElemento(faixas: readonly ElementRange[], indice: ArrayLike<number>, posicao: ArrayLike<number>, passo = 3, deslocamento = 0): CaixasDaMalha {
   const slot = new Map<Id, number>();
   const ids: Id[] = [];
+  const porElemento: ElementRange[][] = [];
   for (const r of faixas) {
-    if (!slot.has(r.id)) {
-      slot.set(r.id, ids.length);
+    let s = slot.get(r.id);
+    if (s === undefined) {
+      s = ids.length;
+      slot.set(r.id, s);
       ids.push(r.id);
+      porElemento.push([]);
     }
+    porElemento[s]!.push(r);
   }
   const caixas = new Float32Array(ids.length * 6);
   for (let i = 0; i < ids.length; i++) {
@@ -85,7 +90,7 @@ export function caixasPorElemento(faixas: readonly ElementRange[], indice: Array
     caixas[b + 4] = y1;
     caixas[b + 5] = z1;
   }
-  return { ids, caixas };
+  return { ids, caixas, faixas: porElemento };
 }
 
 interface CacheDasCaixas {
@@ -119,6 +124,13 @@ class CaixasNoMundo {
   ids: Id[] = [];
   mundo = new Float64Array(6 * 256);
   private slot = new Map<Id, number>();
+  /** Peças (geometria + matriz) de cada elemento, para o teste exato dos que ficam na borda. */
+  pecas: PecaDeElemento[][] = [];
+
+  peca(id: Id, p: PecaDeElemento): void {
+    const s = this.slot.get(id)!;
+    (this.pecas[s] ??= []).push(p);
+  }
 
   /** Une a caixa (min, max) ao elemento `id`. */
   unir(id: Id, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void {
@@ -218,19 +230,23 @@ export function indicesNaCaixaDaTela(mundo: ArrayLike<number>, quantidade: numbe
     // Todos os cantos atrás da câmera: fora. Cantos atrás não têm projeção: o envolvente é o dos da frente e a caixa não
     // está inteira na frente (entra no cruzamento, não na janela).
     if (frente === 0) continue;
+    if (frente < 8) {
+      // Com cantos atrás, o envolvente dos da frente não limita a projeção: no cruzamento é candidato (a geometria decide).
+      if (modo === 'cruzamento') out.push(i);
+      continue;
+    }
     const toca = x1 >= r.x0 && x0 <= r.x1 && y1 >= r.y0 && y0 <= r.y1;
     const dentro = x0 >= r.x0 && x1 <= r.x1 && y0 >= r.y0 && y1 <= r.y1;
-    const passa = frente === 8 ? (modo === 'janela' ? dentro : toca) : modo === 'cruzamento' && toca;
-    if (passa) out.push(i);
+    if (modo === 'janela' ? dentro : toca) out.push(i);
   }
   return out;
 }
 
 /**
- * Ids dos elementos da cena cuja caixa projetada passa no retângulo, conforme o modo. Só entram elementos visíveis:
+ * Ids dos elementos da cena cuja geometria projetada passa no retângulo, conforme o modo. Só entram elementos visíveis:
  * a malha e os ancestrais têm de estar `visible`, exceto as malhas de picking das caixas instanciadas (`userData.caixasPick`),
  * que ficam invisíveis de propósito e valem como visíveis quando o grupo do nível está visível. Malhas sem `userData.ranges`
- * são ignoradas. Ordem: a da primeira aparição na cena.
+ * (e sem instâncias de vegetação) são ignoradas. Ordem: a da primeira aparição na cena.
  */
 export function idsNaCaixaDaTela(
   scene: THREE.Object3D,
@@ -244,10 +260,16 @@ export function idsNaCaixaDaTela(
   const caixa = new Float64Array(6);
   scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const donos = donosDasInstancias(mesh);
+    if (donos) {
+      if (visivelNaCena(mesh)) unirInstancias(mesh as THREE.InstancedMesh, donos, acumulado, caixa);
+      return;
+    }
     const faixas = mesh.userData.ranges as ElementRange[] | undefined;
     const geo = mesh.geometry as THREE.BufferGeometry | undefined;
     const index = geo?.index;
-    if (!mesh.isMesh || !faixas || !index || !geo || !faixas.length) return;
+    if (!faixas || !index || !geo || !faixas.length) return;
     if (!visivelNaCena(mesh)) return;
     const locais = caixasDaMalha(geo, index, faixas);
     if (!locais) return;
@@ -257,18 +279,45 @@ export function idsNaCaixaDaTela(
     for (let i = 0; i < locais.ids.length; i++) {
       const b = 6 * i;
       if (c[b]! > c[b + 3]!) continue;
-      if (identidade) acumulado.unir(locais.ids[i]!, c[b]!, c[b + 1]!, c[b + 2]!, c[b + 3]!, c[b + 4]!, c[b + 5]!);
+      const id = locais.ids[i]!;
+      if (identidade) acumulado.unir(id, c[b]!, c[b + 1]!, c[b + 2]!, c[b + 3]!, c[b + 4]!, c[b + 5]!);
       else {
         caixaNoMundo(e, c, i, caixa);
-        acumulado.unir(locais.ids[i]!, caixa[0]!, caixa[1]!, caixa[2]!, caixa[3]!, caixa[4]!, caixa[5]!);
+        acumulado.unir(id, caixa[0]!, caixa[1]!, caixa[2]!, caixa[3]!, caixa[4]!, caixa[5]!);
       }
+      acumulado.peca(id, { geometria: geo, matriz: e, faixas: locais.faixas[i]! });
     }
   });
 
   const pv = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
-  const dentroDe = indicesNaCaixaDaTela(acumulado.mundo, acumulado.quantidade, pv, normalizado(retanguloNdc), modo);
+  const r = normalizado(retanguloNdc);
+  const inteiros = new Set(indicesNaCaixaDaTela(acumulado.mundo, acumulado.quantidade, pv, r, 'janela'));
+  const candidatos = indicesNaCaixaDaTela(acumulado.mundo, acumulado.quantidade, pv, r, 'cruzamento');
+  const dentroDe = candidatos.filter((i) => {
+    if (inteiros.has(i)) return true;
+    const pecas = acumulado.pecas[i]!;
+    return modo === 'janela' ? pecas.every((p) => pecaPassa(p, pv, r, modo)) : pecas.some((p) => pecaPassa(p, pv, r, modo));
+  });
   // A esquadria virtual da cortina (ADR 0056 §7.6) conta como a parede dela: a seleção só guarda ids do projeto.
   return [...new Set(dentroDe.map((i) => idDoProjetoDoPick(acumulado.ids[i]!)))];
+}
+
+/** Cada instância da vegetação é uma peça do dono dela (planta, espalhamento ou trepadeira). */
+function unirInstancias(mesh: THREE.InstancedMesh, donos: readonly Id[], acumulado: CaixasNoMundo, caixa: Float64Array): void {
+  const geo = mesh.geometry;
+  if (!geo.index) return;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox!;
+  const local = new Float32Array([min.x, min.y, min.z, max.x, max.y, max.z]);
+  const faixas: ElementRange[] = [{ id: '' as Id, start: 0, count: geo.index.count }];
+  const instancia = new THREE.Matrix4();
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, instancia);
+    const m = new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, instancia).elements;
+    caixaNoMundo(m, local, 0, caixa);
+    acumulado.unir(donos[i]!, caixa[0]!, caixa[1]!, caixa[2]!, caixa[3]!, caixa[4]!, caixa[5]!);
+    acumulado.peca(donos[i]!, { geometria: geo, matriz: m, faixas });
+  }
 }
 
 function ehIdentidade(e: ArrayLike<number>): boolean {
