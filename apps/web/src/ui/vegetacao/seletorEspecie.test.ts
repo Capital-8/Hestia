@@ -4,7 +4,8 @@ import { CATALOGO_VEGETACAO } from '@hestia/render';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { filterTypeChoices } from '../typeSelectorModel.ts';
-import { especieOptions, medidaDoCatalogo, medidaNoProjeto } from './opcoesEspecie.ts';
+import { ESPECIE_INICIAL } from '@hestia/tools';
+import { ESPECIE_PADRAO, especieOptions, medidaDoCatalogo, medidaNoProjeto } from './opcoesEspecie.ts';
 import { misturaDasOpcoes } from './SeletorEspecie.tsx';
 import { gravarMedidaEspecie } from './VegetacaoTypeDialog.tsx';
 
@@ -62,7 +63,14 @@ describe('editar tipo de vegetação', () => {
     gravarMedidaEspecie('clusia', nova, false, 'x');
     const o = useUi.getState().options;
     expect(o).toMatchObject({ plantaAltura: nova.altura, plantaCopa: nova.copa });
-    expect(misturaDasOpcoes(o)).toEqual([{ especieId: 'clusia', peso: 2, ...nova }]);
+    expect(misturaDasOpcoes(editor.project, o)).toEqual([{ especieId: 'clusia', peso: 2, ...nova }]);
+  });
+
+  it('sem nada escolhido, a ferramenta planta com a medida que o painel mostra', () => {
+    expect(ESPECIE_INICIAL).toEqual({ especieId: ESPECIE_PADRAO, ...medidaDoCatalogo(ESPECIE_PADRAO) });
+    expect(misturaDasOpcoes(editor.project, {} as never)).toEqual([{ especieId: ESPECIE_PADRAO, peso: 1, ...medidaDoCatalogo(ESPECIE_PADRAO) }]);
+    gravarMedidaEspecie(ESPECIE_PADRAO, nova, false, 'x');
+    expect(misturaDasOpcoes(editor.project, {} as never)[0]).toMatchObject(nova);
   });
 
   it('medida inválida no arquivo cai na do catálogo', () => {

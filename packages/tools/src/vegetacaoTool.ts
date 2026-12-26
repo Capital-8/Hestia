@@ -3,10 +3,12 @@ import {
   isEspalhamento,
   makeEspalhamento,
   makePlanta,
+  medidaDaEspecie,
   levelElevation,
   type BorrachaEspalhamento,
   type Id,
   type ItemMisturaVegetacao,
+  type Project,
 } from '@hestia/model';
 import { plantasDoEspalhamento } from '@hestia/engine';
 import { ToolBase, makeId } from './base.ts';
@@ -25,11 +27,21 @@ export function novaSemente(): number {
   return Math.floor(Math.random() * 1e9);
 }
 
+/** Espécie com que as ferramentas começam quando nada foi escolhido, com as medidas dela na biblioteca. */
+export const ESPECIE_INICIAL = { especieId: 'clusia', altura: 1.8, copa: 1.75 } as const;
+
+/** Espécie e medidas das opções; o que falta vem da medida da espécie inicial neste projeto (a mesma que o painel mostra). */
+export function especieDasOpcoes(p: Pick<Project, 'settings'>, o: ReturnType<ToolEnv['options']>): { especieId: string; altura: number; copa: number } {
+  const especieId = o.plantaEspecieId ?? ESPECIE_INICIAL.especieId;
+  const m = medidaDaEspecie(p, especieId, ESPECIE_INICIAL);
+  return { especieId, altura: o.plantaAltura ?? m.altura, copa: o.plantaCopa ?? m.copa };
+}
+
 /** Mistura de espécies do pincel com os padrões quando a barra ainda não escolheu nada. */
-function misturaDaBarra(o: ReturnType<ToolEnv['options']>): ItemMisturaVegetacao[] {
+function misturaDaBarra(p: Pick<Project, 'settings'>, o: ReturnType<ToolEnv['options']>): ItemMisturaVegetacao[] {
   const m = o.pincelMistura;
   if (m && m.length > 0) return m;
-  return [{ especieId: o.plantaEspecieId ?? 'clusia', peso: 1, altura: o.plantaAltura ?? 2, copa: o.plantaCopa ?? 1.5 }];
+  return [{ ...especieDasOpcoes(p, o), peso: 1 }];
 }
 
 /**
@@ -72,7 +84,8 @@ export class PlantaTool extends ToolBase {
     const variar = o.plantaVariar !== false;
     const giro = variar ? (this.semente % 6283) / 1000 : (o.plantaGiro ?? 0);
     const esc = variar ? 0.9 + ((this.semente >> 4) % 200) / 1000 : 1;
-    return { especieId: o.plantaEspecieId ?? 'clusia', altura: (o.plantaAltura ?? 2) * esc, copa: (o.plantaCopa ?? 1.5) * esc, giro };
+    const e = especieDasOpcoes(this.env.project(), o);
+    return { especieId: e.especieId, altura: e.altura * esc, copa: e.copa * esc, giro };
   }
   override move(p: PointerInfo): void {
     const m = this.medidas();
@@ -306,7 +319,7 @@ export class PincelTool extends ToolBase {
       ...(this.hospedeiro ? { hospedeiroId: this.hospedeiro.id } : {}),
       forma,
       tracado,
-      mistura: misturaDaBarra(o),
+      mistura: misturaDaBarra(this.env.project(), o),
       raio: Math.max(0.05, raio),
       densidade: o.pincelDensidade ?? (forma === 'cerca' ? 1.5 : 0.5),
       variacaoEscala: o.pincelVariacaoEscala ?? 0.2,

@@ -1,12 +1,13 @@
 import { medidaDaEspecie, type MedidaEspecie, type Project } from '@hestia/model';
 import { CATALOGO_VEGETACAO, ESPECIES_NOVAS, ESPECIES_PILOTO, obterEspecieVegetacao, type EspecieVegetacao } from '@hestia/render';
+import { ESPECIE_INICIAL } from '@hestia/tools';
 import { t, type Dict, type Lang } from '../../editor/i18n.ts';
 import type { TypeOption } from '../TypeSelector.tsx';
 import { textoDe } from './buscaEspecies.ts';
 import { nomeDaEspecie } from './nomes.ts';
 
 /** Espécie com que as ferramentas começam quando nada foi escolhido. */
-export const ESPECIE_PADRAO = 'clusia';
+export const ESPECIE_PADRAO = ESPECIE_INICIAL.especieId;
 
 const GRUPOS = ['arvores', 'palmeiras', 'arbustos', 'forracoes', 'vasos'] as const satisfies readonly EspecieVegetacao['grupo'][];
 

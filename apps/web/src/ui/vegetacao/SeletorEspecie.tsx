@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
-import type { ItemMisturaVegetacao } from '@hestia/model';
+import type { ItemMisturaVegetacao, Project } from '@hestia/model';
+import { especieDasOpcoes } from '@hestia/tools';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
@@ -27,9 +28,9 @@ export function SeletorEspecie({ especies, rotulo, onSelect }: { especies: reado
 }
 
 /** Mistura das opções do pincel; sem escolha ainda, a espécie ativa sozinha (o mesmo que a ferramenta pinta). */
-export function misturaDasOpcoes(o: ReturnType<typeof useUi.getState>['options']): ItemMisturaVegetacao[] {
+export function misturaDasOpcoes(p: Pick<Project, 'settings'>, o: ReturnType<typeof useUi.getState>['options']): ItemMisturaVegetacao[] {
   if (o.pincelMistura && o.pincelMistura.length > 0) return o.pincelMistura;
-  return [{ especieId: o.plantaEspecieId ?? ESPECIE_PADRAO, peso: 1, altura: o.plantaAltura ?? 2, copa: o.plantaCopa ?? 1.5 }];
+  return [{ ...especieDasOpcoes(p, o), peso: 1 }];
 }
 
 /** Espécie da ferramenta ativa: grava espécie e medidas nas opções, que a ferramenta e a prévia leem. */
@@ -37,7 +38,7 @@ export function SeletorEspecieFerramenta({ tool }: { tool: FerramentaVeg }): Rea
   const p = useProject();
   const { t } = useT();
   const o = useUi((s) => s.options);
-  const especies = tool === 'pincel' ? misturaDasOpcoes(o).map((m) => m.especieId) : [o.plantaEspecieId ?? ESPECIE_PADRAO];
+  const especies = tool === 'pincel' ? misturaDasOpcoes(p, o).map((m) => m.especieId) : [o.plantaEspecieId ?? ESPECIE_PADRAO];
   const escolher = (id: string): void => {
     const m = medidaNoProjeto(p, id);
     useUi.setState((s) => ({

@@ -9,7 +9,7 @@ import {
 import { ToolBase, makeId } from './base.ts';
 import type { PointerInfo, SegmentoPrevia3D } from './types.ts';
 import { contornoDaFaixa, faixaDaTrepadeira, type FantasmaVegetacao } from './vegetacaoPrevia3d.ts';
-import { novaSemente } from './vegetacaoTool.ts';
+import { ESPECIE_INICIAL, novaSemente } from './vegetacaoTool.ts';
 
 /**
  * Trepadeira: clique numa parede ou muro (planta ou 3D). A face é a do lado do clique. Cobertura, espessura, altura e
@@ -100,7 +100,7 @@ export class TrepadeiraTool extends ToolBase {
       levelId: w && isWall(w) ? w.levelId : this.env.levelId(),
       hostId: h.id,
       face: h.face,
-      especieId: o.plantaEspecieId ?? 'clusia',
+      especieId: o.plantaEspecieId ?? ESPECIE_INICIAL.especieId,
       cobertura: o.trepadeiraCobertura ?? 0.8,
       espessura: o.trepadeiraEspessura ?? 0.15,
       altura: o.trepadeiraAltura ?? 3,

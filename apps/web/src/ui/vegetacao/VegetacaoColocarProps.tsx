@@ -45,7 +45,7 @@ export function VegetacaoColocarProps({ tool }: { tool: FerramentaVeg }): ReactE
             <Row label={t('veg_rot_var')}><Check checked={(o.pincelVariacaoGiro ?? 1) > 0} onChange={(v) => set({ pincelVariacaoGiro: v ? 1 : 0 })} /></Row>
             <Row label={t('veg_allow_build')}><Check checked={o.pincelPermitirConstrucao === true} onChange={(v) => set({ pincelPermitirConstrucao: v })} /></Row>
           </Group>
-          <MisturaEspecies mistura={misturaDasOpcoes(o)} onChange={(m) => set({ pincelMistura: m })} />
+          <MisturaEspecies mistura={misturaDasOpcoes(p, o)} onChange={(m) => set({ pincelMistura: m })} />
         </>
       )}
       <Group title={t('veg_wind_section')} open={false}>
