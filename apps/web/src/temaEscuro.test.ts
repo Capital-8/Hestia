@@ -42,4 +42,11 @@ describe('tema do programa acima do tema do sistema', () => {
     }
     expect(regras).toBeGreaterThanOrEqual(5);
   });
+
+  it('a cota aberta para edição no 3D mantém o texto legível com o mouse em cima', () => {
+    const css = ler('styles.css');
+    const regra = css.match(/\.cota3d-edita,\s*\.cota3d-edita:hover\s*\{[^}]*\}/);
+    expect(regra?.[0]).toMatch(/background:\s*transparent;[^}]*color:\s*var\(--fg\);/);
+    expect(regra!.index!).toBeGreaterThan(css.indexOf('.cota3d:hover'));
+  });
 });
