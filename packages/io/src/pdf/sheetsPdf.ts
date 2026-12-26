@@ -36,11 +36,11 @@ function strokeOps(s: PdfPath): string {
 }
 
 /** `π` não existe na codificação da fonte de texto: o trecho sai na fonte de símbolos, no mesmo corpo. */
-function showText(text: string, size: string): string {
+function showText(text: string, size: string, font: string): string {
   return text
     .split('π')
     .map((parte) => (parte === '' ? '' : `${pdfString(parte)} Tj`))
-    .join(` /F2 ${size} Tf (p) Tj /F1 ${size} Tf `)
+    .join(` /F2 ${size} Tf (p) Tj ${font} ${size} Tf `)
     .trim();
 }
 
@@ -76,6 +76,9 @@ function setaOps(ch: string, x: number, y: number, cos: number, sin: number, siz
 
 function textOps(t: PdfText): string {
   if (t.text === '') return '';
+  // F1 é a fonte normal; F3, a negrito (F2 é a de símbolos).
+  const font = t.bold ? '/F3' : '/F1';
+  const width = (s: string): number => textWidthMm(s, t.sizeMm, t.bold);
   const lines = t.text.split('\n');
   if (lines.length > 1) {
     const lineH = t.sizeMm * 1.15;
@@ -85,11 +88,11 @@ function textOps(t: PdfText): string {
   const cos = Math.cos(theta);
   const sin = Math.sin(theta);
   // Centralizado: recua meia largura ao longo da direção do texto.
-  const half = t.center ? textWidthMm(t.text, t.sizeMm) / 2 : 0;
+  const half = t.center ? width(t.text) / 2 : 0;
   const x = t.at.x - half * cos;
   const y = t.at.y - half * sin;
   if (![...t.text].some(ehSeta)) {
-    return `BT /F1 ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(x)} ${toPt(y)} Tm ${showText(t.text, toPt(t.sizeMm))} ET`;
+    return `BT ${font} ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(x)} ${toPt(y)} Tm ${showText(t.text, toPt(t.sizeMm), font)} ET`;
   }
   const saida: string[] = [];
   let pen = 0;
@@ -99,18 +102,18 @@ function textOps(t: PdfText): string {
     if (run === '') return;
     const rx = x + runStart * cos;
     const ry = y + runStart * sin;
-    saida.push(`BT /F1 ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(rx)} ${toPt(ry)} Tm ${showText(run, toPt(t.sizeMm))} ET`);
+    saida.push(`BT ${font} ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(rx)} ${toPt(ry)} Tm ${showText(run, toPt(t.sizeMm), font)} ET`);
     run = '';
   };
   for (const ch of t.text) {
     if (ehSeta(ch)) {
       flush();
       saida.push(setaOps(ch, x + pen * cos, y + pen * sin, cos, sin, t.sizeMm, t.color));
-      pen += textWidthMm(ch, t.sizeMm);
+      pen += width(ch);
     } else {
       if (run === '') runStart = pen;
       run += ch;
-      pen += textWidthMm(ch, t.sizeMm);
+      pen += width(ch);
     }
   }
   flush();

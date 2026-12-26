@@ -35,20 +35,22 @@ const GRIDS: Record<string, () => StampGridEl> = {
       f(2, 4, 'revision', { sizeMm: 2.4 }),
     ], { lockedCols: [0, 2, 3, 4] }),
   [STAMP_SIDE_ID]: () =>
-    blockGrid([31, 31], [44, 20, 20, 20, 16, 16, 22, 16, 16, 10], [
+    // A linha 4 é o espaço livre (vazia): recebe a sobra, e o autor fica embaixo, como no desenho original.
+    blockGrid([31, 31], [44, 20, 20, 18, 4, 14, 16, 22, 16, 16, 10], [
       sp(0, 0, 'logo', { cs: 2 }),
       f(1, 0, 'project', { cs: 2, sizeMm: 3.2 }),
       f(2, 0, 'client', { cs: 2, sizeMm: 3 }),
       f(3, 0, 'address', { cs: 2, sizeMm: 2.6 }),
-      f(4, 0, 'author', { cs: 2, sizeMm: 2.6 }),
-      f(5, 0, 'responsible', { cs: 2, sizeMm: 2.6 }),
-      f(6, 0, 'sheetName', { cs: 2, sizeMm: 3.2 }),
-      f(7, 0, 'scale', { sizeMm: 2.8 }),
-      f(7, 1, 'date', { sizeMm: 2.8 }),
-      f(8, 0, 'revision', { sizeMm: 2.8 }),
-      f(8, 1, 'discipline', { sizeMm: 2.8 }),
-      f(9, 0, 'sheetNumber', { cs: 2, ...C, sizeMm: 6 }),
-    ], { lockedRows: allBut(10, 4) }),
+      { r: 4, c: 0, cs: 2 },
+      f(5, 0, 'author', { cs: 2, sizeMm: 2.6 }),
+      f(6, 0, 'responsible', { cs: 2, sizeMm: 2.6 }),
+      f(7, 0, 'sheetName', { cs: 2, sizeMm: 3.2 }),
+      f(8, 0, 'scale', { sizeMm: 2.8 }),
+      f(8, 1, 'date', { sizeMm: 2.8 }),
+      f(9, 0, 'revision', { sizeMm: 2.8 }),
+      f(9, 1, 'discipline', { sizeMm: 2.8 }),
+      f(10, 0, 'sheetNumber', { cs: 2, ...C, sizeMm: 6 }),
+    ], { lockedRows: allBut(11, 4) }),
   [STAMP_COMPACT_ID]: () =>
     blockGrid([62, 28], [12, 6, 6], [
       f(0, 0, 'project', { ...V, sizeMm: 3 }),

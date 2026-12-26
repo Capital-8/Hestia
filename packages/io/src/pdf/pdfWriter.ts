@@ -57,6 +57,10 @@ export function buildPdf(pages: PdfPageSpec[], title = 'Hestia', lang: Lang = 'p
   const imagens = pages.reduce((n, pg) => n + (pg.images?.length ?? 0), 0);
   const simbolo = 5 + 2 * pages.length + imagens;
   objects[simbolo] = '<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>';
+  // Negrito só entra quando alguma página usa, depois de tudo: quem não usa sai byte a byte como antes.
+  const negrito = pages.some((pg) => pg.content.includes('/F3 ')) ? simbolo + 1 : 0;
+  if (negrito) objects[negrito] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  const fontes = `/F1 3 0 R /F2 ${simbolo} 0 R` + (negrito ? ` /F3 ${negrito} 0 R` : '');
   objects[4] = `<< /Title ${pdfString(title)} /Producer (Hestia) >>`;
   // Imagens ficam depois de todas as páginas: ids 5 + 2 × páginas em diante.
   let nextImageId = 5 + 2 * pages.length;
@@ -70,7 +74,7 @@ export function buildPdf(pages: PdfPageSpec[], title = 'Hestia', lang: Lang = 'p
       return `/Im${k} ${id} 0 R`;
     });
     const xobjects = refs.length ? ` /XObject << ${refs.join(' ')} >>` : '';
-    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(pg.widthPt)} ${num(pg.heightPt)}] /Resources << /Font << /F1 3 0 R /F2 ${simbolo} 0 R >>${xobjects} >> /Contents ${streamId} 0 R >>`;
+    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(pg.widthPt)} ${num(pg.heightPt)}] /Resources << /Font << ${fontes} >>${xobjects} >> /Contents ${streamId} 0 R >>`;
     objects[streamId] = `<< /Length ${pg.content.length} >>\nstream\n${pg.content}\nendstream`;
   });
   const size = objects.length;

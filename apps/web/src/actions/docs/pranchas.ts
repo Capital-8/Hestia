@@ -8,7 +8,7 @@
 import { ActionError, type ActionDef, type ActionResult, type JsonValue } from '@hestia/action-api';
 import {
   SHEET_DEFAULT_MARGIN,
-  SHEET_BINDING_MARGINS,
+  SHEET_BINDING_MARGINS, selosDeFolhaNova,
   SHEET_ORIENTATIONS,
   SHEET_SIZES,
   projectSheets,
@@ -179,6 +179,7 @@ export const pranchaActions: readonly ActionDef[] = [
         orientation,
         margin,
         ...(params.margin === undefined ? { margins: { ...SHEET_BINDING_MARGINS } } : {}),
+        stamp: { templateId: selosDeFolhaNova({ size, orientation, margin, ...(params.margin === undefined ? { margins: SHEET_BINDING_MARGINS } : {}) }) },
         titleBlock,
         viewports: [],
         ...(p.sheetViewLabel ? { viewLabel: { ...p.sheetViewLabel } } : {}),

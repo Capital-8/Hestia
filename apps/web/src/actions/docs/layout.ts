@@ -16,9 +16,6 @@ import {
 } from '@hestia/model';
 
 const PASSO_GRADE = 10;
-export const STAMP_W = 120;
-const STAMP_H = 44;
-const STAMP_ROW = 8;
 
 type Folha = Pick<Sheet, 'size' | 'orientation' | 'margin'>;
 type Tamanho = { w: number; h: number };
@@ -56,18 +53,8 @@ export function proximoNumeroPrancha(p: Pick<Project, 'sheets'>): string {
   return `A-${n}`;
 }
 
-/** Altura do carimbo: cabeçalho e quatro linhas, mais uma linha por revisão. */
-export const alturaCarimbo = (s: Pick<Sheet, 'revisions'>): number =>
-  STAMP_H + (s.revisions?.length ?? 0) * STAMP_ROW;
-
 function sobrepoe(a: Caixa, b: Caixa): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-}
-
-/** Caixa do carimbo na folha (canto inferior direito, crescendo com as revisões). */
-function caixaCarimbo(s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'revisions'> & Partial<Pick<Sheet, 'paperMm'>>): Caixa {
-  const box = sheetInnerBox(s);
-  return { x: box.x1 - STAMP_W, y: box.y0, w: STAMP_W, h: alturaCarimbo(s) };
 }
 
 /** Tamanho padrão de uma vista, reduzido para caber na área de desenho. */
@@ -91,12 +78,12 @@ export function encaixarNaFolha(s: Folha, size: Tamanho, at: { x: number; y: num
  * existentes nem o carimbo. Sem lugar livre, o canto inferior esquerdo.
  */
 export function pontoLivre(
-  s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'> & Partial<Pick<Sheet, 'paperMm' | 'stamp'>>,
+  s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'> & Partial<Pick<Sheet, 'paperMm' | 'margins' | 'stamp'>>,
   size: Tamanho,
   p?: Pick<Project, 'stampTemplates'>,
 ): { x: number; y: number } {
   const box = sheetInnerBox(s);
-  const carimbo = p && s.stamp ? stampBoxOf(p, { ...s, stamp: s.stamp }) : caixaCarimbo(s);
+  const carimbo = stampBoxOf(p ?? {}, s);
   const ocupado = (r: Caixa): boolean =>
     sobrepoe(r, carimbo) || s.viewports.some((v) => sobrepoe(r, { x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h }));
   for (let y = box.y0; y + size.h <= box.y1 + 1e-6; y += PASSO_GRADE) {

@@ -38,14 +38,16 @@ describe('carimbo e modelo de folha do preventivo', () => {
     expect(PREVENTIVE_STAMP.revisions).toEqual({ rowMm: 6, sizeMm: 2.2, cols: [3, 24, 52] });
     expect(stampTemplateIssue(PREVENTIVE_STAMP)).toBeNull();
 
-    const fields = PREVENTIVE_STAMP.elements.flatMap((e) => (e.kind === 'field' ? [e.field] : []));
+    // O selo é um Quadro: os campos ficam nas células.
+    const cells = PREVENTIVE_STAMP.elements.flatMap((e) => (e.kind === 'grid' ? e.cells : []));
+    const fields = cells.flatMap((c) => (c.field ? [c.field] : []));
     for (const field of ['preventiveTitle', 'sheetNumber', 'analysisStatus', 'responsible', 'responsibleRegistration', 'responsible2', 'responsible2Registration', 'address', 'scale', 'date'] as const) {
       expect(fields, field).toContain(field);
     }
     // Nenhum texto fixo ou rótulo embutido traz nome/registro de pessoa de exemplo.
-    for (const e of PREVENTIVE_STAMP.elements) {
-      if (e.kind === 'text') expect(e.text).toBe('');
-      if (e.kind === 'field' && e.label !== undefined) expect(e.label).toBe('');
+    for (const c of cells) {
+      expect(c.text).toBeUndefined();
+      expect(c.label).toBeUndefined();
     }
   });
 
