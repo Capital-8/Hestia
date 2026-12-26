@@ -388,7 +388,7 @@ export function criarCenaEstudioEspecie(
       {
         id: `planta_principal_${sp.id}`,
         kind: 'vegetation',
-        name: `veg|t=${(opts?.tintHex ?? '#ffffff').replace('#', '')}|w=0.17|a=${sp.pesoVento.toFixed(2)}${sp.grupo === 'palmeiras' ? '|p=1' : ''}`,
+        name: `veg|t=${(opts?.tintHex ?? '#ffffff').replace('#', '')}|w=0.17|a=${sp.pesoVento.toFixed(2)}${sp.grupo === 'palmeiras' ? '|p=1' : ''}`, // units-ok: nome interno do material de vento na cena, não é texto de tela
         visible: true,
         transform: identidade4x4(0, 0, 0),
         materialIds: Object.values(mats),

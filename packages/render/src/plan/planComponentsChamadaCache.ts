@@ -1,6 +1,6 @@
 /* Chamada numerada do preventivo na planta, com cache por instância. */
 import { caixaDoComponente, resolverComponente } from '@hestia/engine';
-import { levelElevation, type Component, type Lang, type Project } from '@hestia/model';
+import { levelElevation, type Component, type Lang, type Project, unitsOf } from '@hestia/model';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
 import { chamadaPreventivoEmPlanta } from './planChamadasPreventivo.ts';
@@ -36,7 +36,8 @@ export function chamadaPreventivaEmCache(
 ): ResultadoChamadaPlanta {
   const familias = p.componentFamilies;
   const cota = levelElevation(p, e.levelId);
-  const chave = `${lang}|${escala}|${numero}|${theme.ink}`;
+  const unidades = unitsOf(p, lang);
+  const chave = `${lang}|${escala}|${numero}|${theme.ink}|${JSON.stringify(unidades.length)}|${unidades.decimalSymbol}`;
   const guardado = CACHE_CHAMADA_PLANTA.get(e);
   if (guardado && guardado.familias === familias && guardado.cota === cota) {
     const entrada = guardado.porChave.get(chave);
@@ -53,7 +54,7 @@ export function chamadaPreventivaEmCache(
     : [e.x, e.y];
   const familia = familias?.[e.familyId];
   const dadosEmerg = familia ? dadosAnotacaoEmergencia(familia, res.env, lang) : null;
-  const anotacao = dadosEmerg && dadosEmerg.mostrar ? textoAnotacaoEmergencia(dadosEmerg, lang) : null;
+  const anotacao = dadosEmerg && dadosEmerg.mostrar ? textoAnotacaoEmergencia(dadosEmerg, lang, unidades) : null;
   const chamada = desenharChamadaPreventivo(e, {
     ancora,
     escala,

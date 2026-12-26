@@ -114,7 +114,7 @@ export function usuaisDoProjeto(p: Project): { secaoMm2: number; dn: string | nu
     const dn = dnDoComponente(e, p.componentFamilies?.[e.familyId]);
     if (dn !== '?') dns.push(dn);
   }
-  // 2,5 mm² é o padrão que a obra presume: havendo condutor dessa seção, é ela que a planta omite (vale para todas as folhas).
+  // 2,5 mm² é o padrão que a obra presume: havendo condutor dessa seção, é ela que a planta omite (vale para todas as folhas). // units-ok: comentário do código, não é texto de interface
   return { secaoMm2: secoes.includes(2.5) ? 2.5 : moda(secoes, 2.5), dn: moda<string | null>(dns, null) };
 }
 
@@ -196,7 +196,7 @@ function calcular(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined, 
   const numerados: { chamada: ChamadaDeFiacao; centro: [number, number] }[] = [];
   for (const { r, grupos } of itens) {
     const cheio = grupos.length > MAX_CIRCUITOS_NA_CHAMADA;
-    if (!cheio && colocarGrupo(ctx, r, desenharGrupos(grupos, usuais.secaoMm2))) {
+    if (!cheio && colocarGrupo(ctx, r, desenharGrupos(grupos, usuais.secaoMm2, opc.lang))) {
       out.chamadas.push({ trechoIds: r.trechoIds, modo: 'grupo', grupos });
       continue;
     }

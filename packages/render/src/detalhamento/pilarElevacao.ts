@@ -79,7 +79,7 @@ export function desenharElevacaoPilha(
       let xBarra = 0;
       for (const bl of g.barras) {
         const linha: Vec2[] = bl.pts.map((q) => ({ x: q[eixo], y: z0 + q.z }));
-        const chave = linha.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';');
+        const chave = linha.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';'); // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
         if (vistas.has(chave)) continue;
         vistas.add(chave);
         // Parte da barra do lance (âmbar) e o que passa do topo do lance, o transpasse (verde-azulado).

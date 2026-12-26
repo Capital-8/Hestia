@@ -1,4 +1,4 @@
-import { familiaDaBiblioteca, type Component, type Familia, type Id, type IfcProperty } from '@hestia/model';
+import { familiaDaBiblioteca, type Component, type Familia, type Id, type IfcProperty, formatQuantity, unitsOf } from '@hestia/model';
 import { t } from '../i18n.ts';
 import { bodyFor, levelAt } from './genericImport.ts';
 import type { Body } from './geometry.ts';
@@ -184,8 +184,8 @@ export function reconhecerEletricaImport(ctx: Ctx, escolhas?: EscolhasReconhecim
     const nivelAltura = levelAt(ctx, body ? limites?.min.z ?? alvo.z : alvo.z);
     if (result.familyId && alturaDescrita !== null && Math.abs(alvo.z - nivelAltura.elevation - alturaDescrita) > 0.1) {
       ctx.warn(t(ctx.lang, 'io_ifc_warn_altura_divergente', {
-        descrita: alturaDescrita.toFixed(2),
-        geometria: (alvo.z - nivelAltura.elevation).toFixed(2),
+        descrita: formatQuantity(unitsOf(ctx.p, ctx.lang), 'length', alturaDescrita, { decimals: 2 }),
+        geometria: formatQuantity(unitsOf(ctx.p, ctx.lang), 'length', alvo.z - nivelAltura.elevation, { decimals: 2 }),
       }));
     }
 
