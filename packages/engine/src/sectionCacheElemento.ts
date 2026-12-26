@@ -124,6 +124,12 @@ export interface ResultadoClassificacaoFaixa {
 }
 
 /**
+ * Mesma grade de 1e-7 m das operações booleanas (`intersection`). Sem ela a profundidade do atalho "dentro" difere da do
+ * recorte em 1e-15 e a oclusão desempata em outra ordem.
+ */
+const naGrade = (n: number): number => Math.round(n * 1e7) / 1e7;
+
+/**
  * Classifica um anel em planta em relação à faixa convexa `[0, length] × [0, depth]`
  * do plano de corte `(a, d, n)`:
  * - `'fora'`: caixa `(t, w)` disjunta da faixa e do plano `w = 0`.
@@ -144,8 +150,8 @@ export function classificarAnelNaFaixa(
   let wMax = -Infinity;
   for (let i = 0; i < ring.length; i++) {
     const v = ring[i]!;
-    const dx = v.x - a.x;
-    const dy = v.y - a.y;
+    const dx = naGrade(v.x) - a.x;
+    const dy = naGrade(v.y) - a.y;
     const t = dx * d.x + dy * d.y;
     const w = dx * n.x + dy * n.y;
     if (t < tMin) tMin = t;
@@ -181,8 +187,8 @@ export function classificarMultiPoligonoNaFaixa(
       const ring = poly[r]!;
       for (let i = 0; i < ring.length; i++) {
         const v = ring[i]!;
-        const dx = v.x - a.x;
-        const dy = v.y - a.y;
+        const dx = naGrade(v.x) - a.x;
+        const dy = naGrade(v.y) - a.y;
         const t = dx * d.x + dy * d.y;
         const w = dx * n.x + dy * n.y;
         if (t < tMin) tMin = t;

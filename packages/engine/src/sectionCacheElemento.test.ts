@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyProject, familiaDaBiblioteca, makeSlab, type Component, type Project } from '@hestia/model';
 import { sectionOfComponents } from './sectionComponents.ts';
 import { computeSection } from './section.ts';
-import { limparCacheSecaoElementos } from './sectionCacheElemento.ts';
+import { classificarAnelNaFaixa, limparCacheSecaoElementos } from './sectionCacheElemento.ts';
 
 /* Os caches do corte por elemento têm de dar o mesmo resultado do cálculo a frio depois de uma edição. */
 
@@ -45,5 +45,13 @@ describe('cache do corte por elemento', () => {
     }));
     expect(larguras.length).toBeGreaterThan(0);
     expect(Math.max(...larguras)).toBeLessThan(5);
+  });
+
+  it('o atalho "dentro" dá a mesma profundidade do recorte booleano (grade de 1e-7 m)', () => {
+    // 3.1 - (-5.8) = 8.899999999999999 em ponto flutuante; o recorte devolve 8.9 e a oclusão desempata por igualdade.
+    const anel = [{ x: 1, y: 3.1 }, { x: 2, y: 3.1 }, { x: 2, y: 4 }, { x: 1, y: 4 }];
+    const c = classificarAnelNaFaixa(anel, { x: 0, y: -5.8 }, { x: 1, y: 0 }, { x: 0, y: 1 }, 10, 20);
+    expect(c.classe).toBe('dentro');
+    expect(c.wMin).toBe(Math.round((3.1 + 5.8) * 1e7) / 1e7);
   });
 });
