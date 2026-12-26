@@ -11,7 +11,7 @@
 .pr29-sheet { --pr29-rw: 0px; --pr29-rh: 0px; display: grid; grid-template-columns: var(--pr29-rw) calc(var(--pr29-zoom, 1) * min(100cqw - var(--pr29-rw), (100cqh - var(--pr29-rh)) * var(--pr29-aspect, 3))); grid-template-rows: var(--pr29-rh) auto; width: max-content; margin: 0 auto; }
 .pr29-sheet.ruled { --pr29-rw: 72px; --pr29-rh: 38px; }
 .pr29-stage { grid-column: 2; grid-row: 2; position: relative; }
-.pr29-canvas { display: block; width: 100%; height: auto; background: var(--bg); touch-action: none; user-select: none; }
+.pr29-canvas { overflow: visible; display: block; width: 100%; height: auto; background: var(--bg); touch-action: none; user-select: none; }
 .pr29-corner { grid-column: 1; grid-row: 1; position: sticky; top: 0; left: 0; z-index: 4; background: var(--bg); }
 .pr29-ruler { position: relative; background: var(--bg); user-select: none; touch-action: none; }
 .pr29-ruler.col { grid-column: 2; grid-row: 1; position: sticky; top: 0; z-index: 3; }

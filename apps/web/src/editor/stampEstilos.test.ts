@@ -19,7 +19,7 @@ describe('estilos do selo em todo selo pronto', () => {
     expect(cellsOf(of('highlight')).some((c) => c.fill === '#d6e0ec' && c.color === '#0b2545')).toBe(true);
     expect(cellsOf(of('dark')).some((c) => c.fill === '#1f2933' && c.color === '#ffffff')).toBe(true);
     expect(cellsOf(of('light')).some((c) => c.fill)).toBe(false);
-    expect(of('light').frameMm).toBeLessThan(of('technical').frameMm);
+    expect(of('light').frameMm ?? 0).toBeLessThan(of('technical').frameMm ?? 0);
     for (const id of ['highlight', 'dark'] as const) expect(drawn(of(id))).toContain(id === 'highlight' ? '#d6e0ec' : '#1f2933');
   });
 });
