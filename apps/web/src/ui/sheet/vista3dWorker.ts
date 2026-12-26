@@ -3,7 +3,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aguardarKernel, iniciarDespachoKernel, type ResolvedLevel } from '@hestia/engine';
-import { baixarAssetDoWasm, garantirVista3dWasmUrl, vista3dPartesWasmDisponivel, vista3dWasmCarregado } from '@hestia/geom';
+import { baixarAssetDoWasm, garantirVista3dWasmUrl, vista3dPartesWasmDisponivel, vista3dWasmCarregado, type StatsVista3dPartesWasm } from '@hestia/geom';
 import type { Id, Project, SheetViewport } from '@hestia/model';
 import {
   acrescentarRedes,
@@ -33,7 +33,7 @@ const ehEscopoDeWorker = (): boolean => {
 
 interface DiagVista3d {
   recvMs: number; wasmMs: number; atualizarMs: number; hlrMs: number; postMs: number; caixasLen: number;
-  stats: { partes: number; partesReap: number; arestasReap: number; arestasRecalc: number } | null;
+  stats: StatsVista3dPartesWasm | null;
 }
 
 interface MensagemCalcular {
