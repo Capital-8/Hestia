@@ -724,7 +724,9 @@ impl InstancedRenderer {
             mesh_hash: String,
             group_idx: usize,
         }
-        let mut grouped: HashMap<BatchKey, (Arc<GpuMesh>, u32, u32, u32, bool, bool, Vec<InstanceGpu>)> = HashMap::new();
+        // Malha, faixa de índices (início e quantidade), material, dupla face, máscara alfa e instâncias.
+        type BatchData = (Arc<GpuMesh>, u32, u32, u32, bool, bool, Vec<InstanceGpu>);
+        let mut grouped: HashMap<BatchKey, BatchData> = HashMap::new();
         let mut active_ids = HashSet::new();
         let mut candidates: Vec<LodBudgetCandidate> = Vec::new();
 

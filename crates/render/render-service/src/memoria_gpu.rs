@@ -246,7 +246,7 @@ pub fn estimar_cena_gpu(scene: &SceneSnapshot, largura_interna: u32, altura_inte
 /// teto conservador [`LIMITE_PADRAO_SEM_VRAM_MB`].
 #[must_use]
 pub fn limite_adaptador_bytes(vram_mb: Option<u32>) -> u64 {
-    let mb = u64::from(vram_mb.filter(|v| *v > 0).unwrap_or(LIMITE_PADRAO_SEM_VRAM_MB as u32).min(u32::MAX));
+    let mb = u64::from(vram_mb.filter(|v| *v > 0).unwrap_or(LIMITE_PADRAO_SEM_VRAM_MB as u32));
     mb.saturating_mul(1024).saturating_mul(1024).saturating_mul(FRACAO_VRAM_UTILIZAVEL) / PERCENTUAL
 }
 

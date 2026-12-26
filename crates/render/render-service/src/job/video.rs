@@ -317,8 +317,8 @@ fn interpolate_date_and_hour_track(keys: &[VideoKeyframe], idx: usize, time_s: f
         if let Some(h) = k.hour {
             last_hour = h;
         }
-        if (k.date.is_some() || k.hour.is_some()) && last_days.is_some() {
-            prev = Some((k.timestamp_seconds, last_days.unwrap(), last_hour));
+        if let Some(days) = last_days.filter(|_| k.date.is_some() || k.hour.is_some()) {
+            prev = Some((k.timestamp_seconds, days, last_hour));
         }
     }
     let mut next: Option<(f64, i64, f64)> = None;
@@ -331,8 +331,8 @@ fn interpolate_date_and_hour_track(keys: &[VideoKeyframe], idx: usize, time_s: f
         if let Some(h) = k.hour {
             next_hour = h;
         }
-        if (k.date.is_some() || k.hour.is_some()) && next_days.is_some() {
-            next = Some((k.timestamp_seconds, next_days.unwrap(), next_hour));
+        if let Some(days) = next_days.filter(|_| k.date.is_some() || k.hour.is_some()) {
+            next = Some((k.timestamp_seconds, days, next_hour));
             break;
         }
     }

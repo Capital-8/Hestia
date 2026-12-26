@@ -32,8 +32,8 @@ use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
 use render_atmosphere::cloud_noise_cpu::CloudNoiseFields;
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, LiveCloudsUniform, CLOUD_SHADOW_EXTENT_M};
 use render_atmosphere::clouds_cache::{
-    cache_key, cache_key_with_features_and_wispiness, shadow_center, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES,
-    CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE,
+    cache_key_with_features_and_wispiness, shadow_center, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCKS_PER_FRAME,
+    CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE,
 };
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
@@ -532,6 +532,13 @@ pub struct AtmospherePlan {
 /// sombra é um mapa 2D de 256² sobre ±2 km (`screen.wgsl`), não mais um escalar de um ponto. A
 /// translação da câmera não invalida o cache; densidade 0 continua desligando tudo (imagem igual).
 pub const CLOUDS_IN_PRODUCTION: bool = true;
+
+/// Céu exibido que alimenta [`AtmosphereLink::encode_sky_seen`]: parâmetros, escala e chave dos astros.
+pub struct SkySeenSky<'a> {
+    pub params: &'a SkyParams,
+    pub scale: f32,
+    pub astro_key: [f32; 4],
+}
 
 impl AtmospherePlan {
     /// Aplica os interruptores de produção ao plano decidido pelos settings.
@@ -1970,10 +1977,13 @@ impl AtmosphereLink {
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         map: &mut crate::sky_seen::SkySeenMap,
-        sky_params: &SkyParams,
-        sky_scale: f32,
-        astro_key: [f32; 4],
+        sky: SkySeenSky<'_>,
     ) {
+        let SkySeenSky {
+            params: sky_params,
+            scale: sky_scale,
+            astro_key,
+        } = sky;
         let scale = SKY_RADIANCE_TO_WORKING * sky_scale * self.pre_exp_scale;
         let clouds = self.ibl_cloud_inputs().map(|c| crate::sky_seen::SkySeenClouds {
             radiance: c.radiance,
@@ -3130,6 +3140,7 @@ impl AtmosphereLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use render_atmosphere::clouds_cache::cache_key;
     use render_atmosphere::clouds_cpu::CloudsParams;
 
     fn settings() -> RenderSettings {

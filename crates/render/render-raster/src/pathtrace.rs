@@ -455,6 +455,9 @@ impl PathTraceBindings {
     }
 }
 
+/// Acumulador linear HDR e as guias `albedo_rgb` e `normal_rgb` de um bloco.
+pub type AccumAndGuides = (Vec<[f32; 4]>, Vec<f32>, Vec<f32>);
+
 impl PathTracerPass {
     /// Cria pipeline e buffer linear de acumulação `vec4<f32>` no tamanho `(width, height)`.
     pub fn new(gpu: &mut GpuContext, width: u32, height: u32) -> Result<Self, String> {
@@ -649,7 +652,7 @@ impl PathTracerPass {
     }
 
     /// Lê o acumulador linear HDR + guias auxiliares AA/vidro (`albedo_rgb`, `normal_rgb`) numa única cópia GPU→CPU.
-    pub fn read_accum_and_guides(&mut self, queue: &wgpu::Queue) -> Result<(Vec<[f32; 4]>, Vec<f32>, Vec<f32>), String> {
+    pub fn read_accum_and_guides(&mut self, queue: &wgpu::Queue) -> Result<AccumAndGuides, String> {
         let bytes = self.accum_bytes.max(48);
         let staging = match &self.readback {
             Some((buf, cap)) if *cap >= bytes => buf,

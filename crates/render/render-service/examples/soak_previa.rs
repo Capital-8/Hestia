@@ -312,6 +312,8 @@ impl Sessao {
 }
 
 /// Roda `secs` segundos de `mov` com a pose enviada a cada 16 ms; acumula em `m`.
+// Passo de um roteiro de medição: cada parâmetro é um eixo independente do ensaio.
+#[allow(clippy::too_many_arguments)]
 fn trecho(s: &mut Sessao, caso: &Caso, set: &WireSettings, mov: Mov, secs: f64, m: &mut Metricas, am: &mut Amostrador, cada: Duration) {
     let ini = Instant::now();
     let mut prox_pose = Instant::now();

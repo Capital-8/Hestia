@@ -101,8 +101,11 @@ fn constantes_de_sheen_do_screen_e_do_gbuffer_batem_com_o_espelho_cpu() {
         "fórmula do gbuffer mudou: atualize `sheen_ext_alpha` e o teto de folhagem"
     );
     assert!((mo::sheen_ext_alpha(96) - 96.0 / 255.0).abs() < 1e-7);
-    assert!(127.0_f32 / 255.0 < 0.5);
 }
+
+// Teto documentado na fórmula do `gbuffer.wgsl`; a comparação fica registrada mesmo sendo entre literais.
+#[allow(clippy::assertions_on_constants)]
+const _: () = assert!(127.0_f32 / 255.0 < 0.5, "teto de folhagem abaixo de 0,5");
 
 #[test]
 fn classes_de_superficie_do_wgsl_separam_vidro_tecido_e_agua() {
