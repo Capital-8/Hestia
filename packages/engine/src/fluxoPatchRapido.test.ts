@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject, makeLevel, makeWall, ProjectStore, type Project } from '@hestia/model';
-import { calcularAlteracao } from './fluxoPatch.ts';
-import type { VersaoProjeto } from './worker/protocolo.ts';
+import { calcularAlteracao, type VersaoProjeto } from './fluxoPatch.ts';
 import { niveisAfetados } from './resolveLevels.ts';
 
 /* O atalho por ids tocados não pode refazer menos níveis que a comparação completa. */
 
-const v = 1 as unknown as VersaoProjeto;
+const v: VersaoProjeto = 1;
 
 describe('atalho do patch por ids tocados', () => {
   it('parede alta unida a uma parede três níveis acima refaz esse nível', () => {
