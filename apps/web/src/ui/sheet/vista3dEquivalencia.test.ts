@@ -140,11 +140,16 @@ function umaEdicao(p: Project, acaso: () => number, um: Um, entre: (a: number, b
     ['mover piso', () => mudarElemento(p, 'piso', () => ({ boundary: retangulo(entre(0, 20), -2, 28, entre(0, 1)) }) as never)],
     ['altura do guarda-corpo', () => mudarElemento(p, 'gc', () => ({ altura: entre(0.8, 2.5) }) as never)],
     ['terreno', () => mudarElemento(p, 'terreno', () => ({ pontos: [-4, -6, entre(-1, 1.5), 34, -6, entre(-1, 1.5), 34, 14, -1, -4, 14, -1] }) as never)],
+    ['mover guarda-corpo', () => {
+      const y = entre(-3, 1);
+      return mudarElemento(p, 'gc', () => ({ hospedeiro: { tipo: 'manual', uso: 'livre', caminho: [{ x: 12, y, dz: 0 }, { x: entre(14, 19), y, dz: 0 }], fechado: false, ladoDeslocamento: 'centro' } }) as never);
+    }],
+    ['planta do terreno', () => mudarElemento(p, 'terreno', () => ({ pontos: [entre(-9, -2), -6, -1, entre(31, 40), -6, -1, 34, entre(11, 18), -1, -4, 14, -1] }) as never)],
     ['mover janela', () => mudarElemento(p, 'j1', () => ({ offset: entre(2, 27) }) as never)],
     ['pilar', () => comElemento(p, makeColumn({ id: 'pilar', typeId: 'ct_conc_30x30', levelId: 'lv_0', at: { x: entre(1, 28), y: entre(-2, 7) }, height: entre(2, 8) }))],
     ['cota do nível', () => ({ ...p, levels: p.levels.map((l) => (l.id === 'lv_1' ? { ...l, elevation: um([2.6, 3, 4]) } : l)) })],
     ['criar ou tirar nível', () => (p.levels.length > 2 ? { ...p, levels: p.levels.slice(0, 2), elements: Object.fromEntries(Object.entries(p.elements).filter(([, e]) => (e as { levelId?: string }).levelId !== 'lv_2')) } : { ...p, levels: [...p.levels, makeLevel({ id: 'lv_2', name: 'Nível 3', elevation: 6 })] })],
-    ['esconder categoria', () => esconder(p, um(['wall', 'floor', 'roof', 'window', 'railing'] as const))],
+    ['esconder categoria', () => esconder(p, um(['wall', 'floor', 'roof', 'window', 'railing', 'site'] as const))],
     ['cor do material', () => ({ ...p, materials: { ...p.materials, mat_tinta: { ...p.materials.mat_tinta!, color: um(['#112233', '#445566']) } } })],
     ['desfazer', () => p],
     ['desfazer', () => p],
@@ -154,7 +159,7 @@ function umaEdicao(p: Project, acaso: () => number, um: Um, entre: (a: number, b
   return [nome, acaso() < 0.25 && nome !== 'desfazer' && nome !== 'refazer' ? moverParede(f(), 'fundo', 0, um([-0.5, 0.5])) : f()];
 }
 
-function esconder(p: Project, categoria: 'wall' | 'floor' | 'roof' | 'window' | 'railing'): Project {
+function esconder(p: Project, categoria: 'wall' | 'floor' | 'roof' | 'window' | 'railing' | 'site'): Project {
   const v = view3dOf(p);
   const visivel = v.overrides[categoria]?.visible !== false;
   return { ...p, view3d: { ...v, overrides: { ...v.overrides, [categoria]: { visible: !visivel, transparency: 0, halftone: false } } } };
@@ -175,7 +180,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('vista 3D incremental: nunca fica desatualizada', { timeout: 60_000 }, () => {
+describe('vista 3D: nunca fica desatualizada', { timeout: 60_000 }, () => {
   it('a referência do zero bate na primeira abertura', async () => {
     amb = await novoAmbiente(harness);
     await conferir(cenaBase(), [VP_FRENTE, VP_CANTO]);
@@ -259,6 +264,12 @@ describe('vista 3D incremental: nunca fica desatualizada', { timeout: 60_000 }, 
     await conferir(moverParede(p1, 'a2', -2, 0), [VP_OCULTA]);
   });
 
+  it('7: a vista que oculta a parede que recorta o piso não deixa o recorte dela para a vista seguinte', async () => {
+    amb = await novoAmbiente(harness);
+    await conferir(cenaBase());
+    await conferir(espessura(cenaBase(), 'floorTypes', 'ft_ceram', 1.2), [VP_OCULTA, VP_FRENTE]);
+  });
+
   it('6b: terreno editado é redesenhado', async () => {
     amb = await novoAmbiente(harness);
     const p0 = cenaBase();
@@ -281,11 +292,40 @@ function sorteio(semente: number): () => number {
 // `HESTIA_EQUIVALENCIA=semente_inicial:quantidade` roda muitas sequências (busca de falhas); na suíte, poucas.
 const [PRIMEIRA, QUANTAS] = (process.env.HESTIA_EQUIVALENCIA ?? '1:4').split(':').map(Number) as [number, number];
 const PASSOS = 14;
+// Por omissão, o caminho que o programa usa. `HESTIA_INCREMENTAL=1` liga o incremental, para investigá-lo.
+const INCREMENTAL = process.env.HESTIA_INCREMENTAL === '1';
 
-describe('vista 3D incremental: equivalência em sequências sorteadas de edições', { timeout: 120_000 }, () => {
+describe('vista 3D: chave do cálculo incremental', { timeout: 60_000 }, () => {
+  const parede = (p: Project, id: string, x: number): Project =>
+    comElemento(p, makeWall({ id, typeId: 'wt_alv14', levelId: 'lv_0', a: { x, y: 4 }, b: { x: x + 1, y: 4 }, height: 0.5 }));
+  const diag = (): { stats: { arestasReaproveitadas: number } | null } => (amb.respostas.at(-1) as unknown as { diag: { stats: { arestasReaproveitadas: number } | null } }).diag;
+
+  it('o programa recalcula a cena inteira: o motor por partes não é chamado', async () => {
+    amb = await novoAmbiente(harness);
+    expect(amb.chave.incremental).toBe(false);
+    const motor = vi.spyOn(amb.render.MotorPartesVista3d.prototype, 'atualizarProjeto');
+    const p0 = cenaBase();
+    await conferir(p0, [VP_FRENTE, VP_CANTO]);
+    await conferir(parede(p0, 'eco1', 10), [VP_FRENTE, VP_CANTO]);
+    expect(motor).not.toHaveBeenCalled();
+    expect(diag().stats).toBeNull();
+    motor.mockRestore();
+  });
+
+  it('ligada, a segunda de duas edições pequenas sai do caminho incremental', async () => {
+    amb = await novoAmbiente(harness, true);
+    const p0 = parede(cenaBase(), 'eco1', 10);
+    await conferir(cenaBase());
+    await conferir(p0);
+    await conferir(parede(p0, 'eco2', 13));
+    expect(diag().stats!.arestasReaproveitadas).toBeGreaterThan(0);
+  });
+});
+
+describe('vista 3D: equivalência em sequências sorteadas de edições', { timeout: 120_000 }, () => {
   for (let semente = PRIMEIRA; semente < PRIMEIRA + QUANTAS; semente++) {
     it(`semente ${semente}`, async () => {
-      amb = await novoAmbiente(harness);
+      amb = await novoAmbiente(harness, INCREMENTAL);
       const acaso = sorteio(semente);
       const um = <T,>(lista: readonly T[]): T => lista[Math.floor(acaso() * lista.length)]!;
       const entre = (a: number, b: number): number => Math.round((a + acaso() * (b - a)) * 10) / 10;
@@ -330,17 +370,7 @@ describe('vista 3D incremental: equivalência em sequências sorteadas de ediç�
           expect(diferenca(tela[i]!, amb.doZero(p, vp)), `${vp.id}: ${trilha}`).toEqual(IGUAL);
         });
       }
-      // Depois de tudo isso, a segunda de duas edições pequenas vistas pela mesma câmera tem de sair do caminho
-      // incremental (no meio da sequência pode não haver o que reaproveitar: câmera alternando ou mudança global).
-      const fim = historico[cursor]!;
-      await conferir(fim);
-      const eco = (p: Project, id: string, x: number): Project =>
-        comElemento(p, makeWall({ id, typeId: 'wt_alv14', levelId: 'lv_0', a: { x, y: 4 }, b: { x: x + 1, y: 4 }, height: 0.5 }));
-      const comEco = eco(fim, 'eco1', 10);
-      await conferir(comEco);
-      await conferir(eco(comEco, 'eco2', 13));
-      const { stats } = (amb.respostas.at(-1) as unknown as { diag: { stats: { arestasReaproveitadas: number } } }).diag;
-      expect(stats.arestasReaproveitadas, passos.join(' > ')).toBeGreaterThan(0);
+      await conferir(historico[cursor]!);
     });
   }
 });

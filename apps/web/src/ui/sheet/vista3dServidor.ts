@@ -14,6 +14,7 @@ import {
 import * as THREE from 'three';
 import { calcularItemVista3d, type PorPartes } from './vista3dItem.ts';
 import {
+  CHAVE_VISTA3D,
   chaveViewport3d,
   type DiagVista3d,
   type ItemRespostaVista3d,
@@ -98,9 +99,9 @@ export function instalarServidorVista3d(): void {
       let atualizarMs = 0;
       let hlrMs = 0;
       let stats: DiagVista3d['stats'] = null;
-      // Motor por pavimento; se o Wasm não o tiver ou recusar, a cena inteira (`cenaPara`).
+      // Motor por pavimento (atrás de `CHAVE_VISTA3D`); desligado, ou se o Wasm recusar, a cena inteira (`cenaPara`).
       const porPartes: PorPartes = (projeto, vp, niveis) => {
-        if (!vista3dPartesWasmDisponivel()) return null;
+        if (!CHAVE_VISTA3D.incremental || !vista3dPartesWasmDisponivel()) return null;
         const t0 = relogio();
         const ok = motorPartes.atualizarProjeto(projeto, niveis);
         const t1 = relogio();

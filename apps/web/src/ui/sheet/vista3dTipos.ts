@@ -6,6 +6,12 @@ import type { StatsVista3dPartesWasm } from '@hestia/geom';
 import type { Id, Project, SheetViewport } from '@hestia/model';
 import type { ItemVista3d } from './vista3dItem.ts';
 
+/**
+ * Chave interna do cálculo incremental por pavimento no worker. DESLIGADA: o programa recalcula a cena inteira a cada
+ * edição, porque as sequências sorteadas ainda acham diferença sem causa identificada com ele ligado. Só teste a liga.
+ */
+export const CHAVE_VISTA3D = { incremental: false };
+
 export interface KernelV2Vista3d {
   fatiaA: boolean;
   fatiaB: boolean;

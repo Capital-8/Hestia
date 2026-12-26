@@ -140,7 +140,7 @@ interface RespostaDoServidor {
 }
 
 /** Sobe um cliente e um servidor novos (módulos reiniciados), como ao abrir o programa. */
-export async function novoAmbiente(ganchos: Ganchos) {
+export async function novoAmbiente(ganchos: Ganchos, incremental = false) {
   vi.resetModules();
   const respostas: RespostaDoServidor[] = [];
   const fila: unknown[] = [];
@@ -178,6 +178,8 @@ export async function novoAmbiente(ganchos: Ganchos) {
   const render = await import('@hestia/render');
   await import('./vista3dWorker.ts');
   const worker = await import('./vista3dCliente.ts');
+  const tipos = await import('./vista3dTipos.ts');
+  if (incremental) tipos.CHAVE_VISTA3D.incremental = true;
 
   const { useVista3dAsync: executarGancho } = worker;
 
@@ -231,6 +233,8 @@ export async function novoAmbiente(ganchos: Ganchos) {
   };
 
   return {
+    render,
+    chave: tipos.CHAVE_VISTA3D,
     pedir,
     drenar,
     desenhar,
