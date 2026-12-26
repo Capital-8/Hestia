@@ -817,6 +817,12 @@ select option, select optgroup { line-height: 1.4; }
 .wsched-vspacer td { padding: 0; border: 0; height: calc(var(--h, 0) * 1px); line-height: 0; }
 .wsched { min-width: max(880px, var(--larg, 0px)); }
 .wsched th.num, .wsched td.num { text-align: right; }
+/* Colunas de texto não se espremem a ponto de a linha passar de duas: a tabela já rola para o lado. */
+.wsched th:is([data-col="typeName"], [data-col="familyName"], [data-col="sense"], [data-col="hardware"])::after { content: ''; display: block; width: var(--col-min); }
+.wsched th[data-col="typeName"] { --col-min: 220px; }
+.wsched th[data-col="familyName"] { --col-min: 110px; }
+.wsched th[data-col="sense"] { --col-min: 150px; }
+.wsched th[data-col="hardware"] { --col-min: 260px; }
 .wsched tbody tr[tabindex] { cursor: pointer; }
 .wsched tbody tr[tabindex]:hover td { background: var(--accent-soft); }
 .wsched tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

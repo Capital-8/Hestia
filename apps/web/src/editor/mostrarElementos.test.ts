@@ -69,6 +69,13 @@ describe('clicar na linha de uma tabela', () => {
     expect(useUi.getState().status).toBe('2 selecionadas, 1 em outros níveis');
   });
 
+  it('a caixa de comando acompanha a seleção: a dica da parede não fica com portas selecionadas', () => {
+    mostrarElementos([paredeDe(terreo!.id).id]);
+    expect(useUi.getState().prompt).toContain('Num nó');
+    mostrarElementos(buildOpeningSchedule(p).rows.find((r) => r.count > 1)!.ids);
+    expect(useUi.getState().prompt).toBeNull();
+  });
+
   it('elemento que não existe mais só avisa e mantém a janela', () => {
     expect(mostrarElementos(['nao_existe'])).toBe(false);
     expect(useUi.getState()).toMatchObject({ dialog: 'schedule', selection: [] });

@@ -24,7 +24,6 @@ import {
   type CellNode,
   type CompositionNode,
   type Id,
-  type Opening,
   type OpeningComposition,
   type OpeningLeaves,
   type OpeningLintel,
@@ -140,14 +139,20 @@ export interface OpeningScheduleFilter {
 }
 
 /**
- * Sentido de uma instância: dobradiça (flipHand) e lado para onde a folha gira em relação ao eixo a→b da parede
- * (flipFacing; `true` gira para a direita de a→b, como em templateCasaAltoPadrao.ts).
+ * Mão das portas de uma folha que gira (ou pivota), contada por linha: vista do lado para onde abre, dobradiça à direita é
+ * "à direita". Com a parede de a para b, isso dá flipHand igual a flipFacing; célula espelhada na composição inverte.
+ * Janelas, portas de correr, camarão e de duas folhas não têm mão: a célula fica vazia.
  */
-const senseText = (o: Opening, lang: Lang): string =>
-  t(lang, 'egs_opening_sense', {
-    hinge: t(lang, o.flipHand ? 'egs_opening_hinge_reverse' : 'egs_opening_hinge_standard'),
-    side: t(lang, o.flipFacing ? 'egs_opening_side_right' : 'egs_opening_side_left'),
-  });
+function handSummary(raw: OpeningType, cells: CellNode[], count: number, right: number, lang: Lang): string {
+  const doors = cells.flatMap((x) => (x.content.kind === 'leaf' && x.content.family.startsWith('door_') ? [x.content] : []));
+  const door = doors.length === 1 ? doors[0]! : null;
+  if (raw.kind !== 'door' || !door || door.leaves !== 1 || (door.plan && door.plan !== 'swing' && door.plan !== 'pivot')) return '';
+  const rights = door.mirror ? count - right : right;
+  return [
+    ...(rights > 0 ? [t(lang, 'egs_opening_hand_right', { n: rights })] : []),
+    ...(count - rights > 0 ? [t(lang, 'egs_opening_hand_left', { n: count - rights })] : []),
+  ].join(', ');
+}
 
 /**
  * Ferragens do tipo, só as que a família oferece (openingSupport): maçaneta com a altura, dobradiças, folga inferior e
@@ -277,7 +282,7 @@ interface MeasureGroup {
   sill: number;
   count: number;
   ids: Id[];
-  senses: Set<string>;
+  rightHanded: number;
   /** Espelhada: só separa a linha no modo executivo. */
   mirrored: boolean;
 }
@@ -323,7 +328,7 @@ function rowOf(p: Project, g: MeasureGroup, u: ResolvedUnits, lang: Lang, ctxExe
     unitArea,
     totalArea: unitArea * g.count,
     frameMaterial: p.materials[ot.frameMaterialId]?.name ?? '',
-    sense: ot.leaves === 0 ? '' : [...g.senses].join('; '),
+    sense: handSummary(raw, cells, g.count, g.rightHanded, lang),
     leafMaterial: (ot.leafMaterialId && p.materials[ot.leafMaterialId]?.name) || '',
     hardware,
     composition,
@@ -358,10 +363,10 @@ export function buildOpeningSchedule(p: Project, lang: Lang = 'pt', opts: Openin
     const sill = openingSill(span, e);
     const mirrored = executivo && espelhada(e);
     const key = `${e.typeId}|${height}|${sill}${mirrored ? '|espelhada' : ''}`;
-    const g = groups.get(key) ?? { typeId: e.typeId, height, sill, count: 0, ids: [], senses: new Set<string>(), mirrored };
+    const g = groups.get(key) ?? { typeId: e.typeId, height, sill, count: 0, ids: [], rightHanded: 0, mirrored };
     g.count += 1;
     g.ids.push(e.id);
-    g.senses.add(senseText(e, lang));
+    if (!!e.flipHand === !!e.flipFacing) g.rightHanded += 1;
     groups.set(key, g);
   }
   // Quadro de peças: uma medida por tipo, na medida efetiva (a peça não depende do sentido, então vale para as espelhadas).

@@ -82,6 +82,8 @@ export function mostrarElementos(ids: readonly Id[]): boolean {
     dialogArg: null,
     ...(fora > 0 ? { status: translate(useI18n.getState().lang, 'tab31_selected_levels', { n: existentes.length, m: fora }) } : {}),
   });
+  // A caixa de comando é da seleção: sem isto fica a dica da peça selecionada antes.
+  editor.bump();
   const box = caixaEmPlanta(p, existentes.filter((_, i) => niveis[i] === nivel || niveis[i] === null));
   if (box) enquadrar(box);
   return true;

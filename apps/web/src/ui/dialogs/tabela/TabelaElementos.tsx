@@ -147,7 +147,7 @@ export function TabelaElementos<R>({ colunas, linhas, chave, sort, onSort, virtu
         <thead>
           <tr>
             {colunas.map((c) => (
-              <th key={c.id} className={c.num ? 'num wsched-th-sticky' : 'wsched-th-sticky'} aria-sort={sort?.key === c.id ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
+              <th key={c.id} data-col={c.id} className={c.num ? 'num wsched-th-sticky' : 'wsched-th-sticky'} aria-sort={sort?.key === c.id ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
                 {c.ordenavel === false ? (
                   c.titulo
                 ) : (
