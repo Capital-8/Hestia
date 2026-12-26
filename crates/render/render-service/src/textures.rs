@@ -204,10 +204,10 @@ fn load_shared_texture(roots: &[PathBuf], texture: &SceneTexture) -> Result<Arc<
         let hex = texture.hash.strip_prefix("blake3:").unwrap_or(&texture.hash);
         (hex.to_ascii_lowercase(), texture.normal_convention)
     });
+    let declared = |image: &CpuImage| texture.width.zip(texture.height).is_none_or(|size| size == (image.width, image.height));
+    let live_in = |shared: &BTreeMap<SharedKey, Weak<CpuImage>>, key: &SharedKey| shared.get(key).and_then(Weak::upgrade).filter(|image| declared(image));
     if let Some(key) = &key {
-        let live = SHARED_IMAGES.lock().unwrap_or_else(PoisonError::into_inner).get(key).and_then(Weak::upgrade);
-        let declared = |image: &CpuImage| texture.width.zip(texture.height).is_none_or(|size| size == (image.width, image.height));
-        if let Some(image) = live.filter(|image| declared(image)) {
+        if let Some(image) = live_in(&SHARED_IMAGES.lock().unwrap_or_else(PoisonError::into_inner), key) {
             return Ok(image);
         }
     }
@@ -218,6 +218,10 @@ fn load_shared_texture(roots: &[PathBuf], texture: &SceneTexture) -> Result<Arc<
     if let Some(key) = key {
         let mut shared = SHARED_IMAGES.lock().unwrap_or_else(PoisonError::into_inner);
         shared.retain(|_, live| live.strong_count() > 0);
+        // Outra linha de execução pode ter carregado o mesmo arquivo enquanto este era lido: vale a primeira.
+        if let Some(first) = live_in(&shared, &key) {
+            return Ok(first);
+        }
         shared.insert(key, Arc::downgrade(&image));
     }
     Ok(image)
