@@ -4,7 +4,7 @@ import type { Id, Project } from '@hestia/model';
 import { obterEspecieVegetacao, type SimboloPlanta2d } from '../vegetacao/catalogo.ts';
 import { colocarEmVista } from '../vegetacao/desenho2d/colocar.ts';
 import { ESCALA_DO_NIVEL_REDUZIDO, temDesenho } from '../vegetacao/desenho2d/dados.ts';
-import { ocultarEmOrdem, type ItemDaCena } from '../vegetacao/desenho2d/ocultar.ts';
+import { itemDaCena, ocultarEmOrdem, type ItemDaCena } from '../vegetacao/desenho2d/ocultar.ts';
 import type { Oclusor } from '../vegetacao/desenho2d/recorte.ts';
 
 /**
@@ -143,6 +143,7 @@ export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: Re
   const assentadas = plantasAssentadas(p, ocultos);
   const reduzido = (opcoes.escala ?? 100) >= ESCALA_DO_NIVEL_REDUZIDO || assentadas.filter((q) => temDesenho(q.especieId)).length > PLANTAS_NA_VISTA_NO_NIVEL_CHEIO;
   const geometrias = new Map<SilhuetaPlantaCorte, ReturnType<typeof colocarEmVista>>();
+  const origens = new Map<SilhuetaPlantaCorte, (typeof assentadas)[number]>();
   for (const seg of segmentosDoCorte(plano)) {
     const dx = seg.line.b.x - seg.line.a.x;
     const dy = seg.line.b.y - seg.line.a.y;
@@ -164,14 +165,17 @@ export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: Re
       const novo = temDesenho(q.especieId) ? colocarEmVista(q, seg.offset + t, q.z, Math.atan2(n.y, n.x), reduzido) : null;
       const g = novo ? { aneis: [], tracos: [] } : silhuetaPlantaGeom(sp.simbolo2d, seg.offset + t, q.z, q.altura, q.copa);
       const item: SilhuetaPlantaCorte = { id: q.id, donoId, origem: q.origem, especieId: q.especieId, cor: sp.corSimbolo2d, altura: q.altura, copa: q.copa, base: q.z, t: seg.offset + t, depth, ...g };
-      if (novo) geometrias.set(item, novo);
+      if (novo) {
+        geometrias.set(item, novo);
+        origens.set(item, q);
+      }
       out.push(item);
     }
   }
   // Do mais longe ao mais perto, para o que está na frente ficar por cima.
   out.sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) || a.t - b.t);
   const novas = out.filter((v) => geometrias.has(v));
-  const cenas = novas.map((v): ItemDaCena => ({ geom: geometrias.get(v)!, frente: (opcoes.predios ?? []).filter((b) => b.depth < v.depth).map((b) => b.oclusor) }));
+  const cenas = novas.map((v): ItemDaCena => itemDaCena(origens.get(v)!, geometrias.get(v)!, (opcoes.predios ?? []).filter((b) => b.depth < v.depth).map((b) => b.oclusor)));
   ocultarEmOrdem(cenas).forEach((visivel, i) => {
     const v = novas[i]!;
     v.tracos = visivel.linhas;

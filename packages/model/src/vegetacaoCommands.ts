@@ -22,6 +22,12 @@ function nivelExiste(p: Project, id: Id, lang: VegLang): void {
   if (!p.levels.some((l) => l.id === id)) throw new Error(tv(lang, 'veg_cmd_nivel_inexistente'));
 }
 
+/** Marcada é o padrão e não é gravada: o projeto volta a ser igual ao de antes. */
+function semPadrao<T extends { ocultaAtras?: boolean }>(e: T): T {
+  if (e.ocultaAtras !== false) delete e.ocultaAtras;
+  return e;
+}
+
 function limparEtiquetas(p: Project, id: Id): void {
   for (const level of p.levels) if (level.tags?.length) level.tags = level.tags.filter((tag) => tag.hostId !== id);
   prunePlanElementTags(p);
@@ -40,7 +46,7 @@ export function applyVegetacaoCommand(p: Project, c: Command, lang: VegLang = 'p
       if (c.planta.hospedeiro !== 'terreno' && c.planta.hospedeiroId && !hospedeiroExiste(p, c.planta.hospedeiroId)) {
         throw new Error(tv(lang, 'veg_cmd_hospedeiro_inexistente'));
       }
-      p.elements[c.planta.id] = { ...c.planta, kind: 'planta', order: p.nextOrder++ };
+      p.elements[c.planta.id] = semPadrao<Planta>({ ...c.planta, kind: 'planta', order: p.nextOrder++ });
       return true;
     }
     case 'updatePlanta': {
@@ -52,7 +58,7 @@ export function applyVegetacaoCommand(p: Project, c: Command, lang: VegLang = 'p
       if (next.hospedeiro !== 'terreno' && next.hospedeiroId && !hospedeiroExiste(p, next.hospedeiroId)) {
         throw new Error(tv(lang, 'veg_cmd_hospedeiro_inexistente'));
       }
-      p.elements[c.id] = next;
+      p.elements[c.id] = semPadrao(next);
       return true;
     }
     case 'deletePlanta': {
@@ -66,7 +72,7 @@ export function applyVegetacaoCommand(p: Project, c: Command, lang: VegLang = 'p
       const issue = espalhamentoIssue(c.espalhamento, lang);
       if (issue) throw new Error(issue);
       if (c.espalhamento.hospedeiroId && !hospedeiroExiste(p, c.espalhamento.hospedeiroId)) throw new Error(tv(lang, 'veg_cmd_hospedeiro_inexistente'));
-      p.elements[c.espalhamento.id] = { ...c.espalhamento, kind: 'espalhamento', order: p.nextOrder++ };
+      p.elements[c.espalhamento.id] = semPadrao<Espalhamento>({ ...c.espalhamento, kind: 'espalhamento', order: p.nextOrder++ });
       return true;
     }
     case 'updateEspalhamento': {
@@ -75,7 +81,7 @@ export function applyVegetacaoCommand(p: Project, c: Command, lang: VegLang = 'p
       const next: Espalhamento = { ...e, ...c.patch };
       const issue = espalhamentoIssue(next, lang);
       if (issue) throw new Error(issue);
-      p.elements[c.id] = next;
+      p.elements[c.id] = semPadrao(next);
       return true;
     }
     case 'deleteEspalhamento': {

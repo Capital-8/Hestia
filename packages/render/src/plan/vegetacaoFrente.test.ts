@@ -43,7 +43,7 @@ describe('árvore junto de parede', () => {
       expect(tapa(meia + 0.01)).toBe(false);
 
       const copa = buildPlanDrawListPapel({
-        project: s.project, levelId: 'lv_0', resolved: resolveLevel(s.project, 'lv_0'), below: null, preview: [], snap: null,
+        project: s.project, levelId: 'lv_0', resolved: resolveLevel(s.project, 'lv_0'), below: null, preview: [], inference: null,
         viewport: { cx: 3, cy: 0, zoom: 100, width: 1200, height: 900 }, theme: LIGHT, dark: false, showGrid: false, selection: [], hover: null, modelOnly: true,
       }).fills.filter((f) => f.doPapel);
       expect(copa.length).toBeGreaterThan(0);

@@ -2,7 +2,7 @@ import type { PlantaDoProjeto } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import { colocarEmPlanta } from '../vegetacao/desenho2d/colocar.ts';
 import { ESCALA_DO_NIVEL_REDUZIDO, temDesenho } from '../vegetacao/desenho2d/dados.ts';
-import { ocultarEmOrdem, type ItemDaCena, type PlantaVisivel } from '../vegetacao/desenho2d/ocultar.ts';
+import { itemDaCena, ocultarEmOrdem, type ItemDaCena, type PlantaVisivel } from '../vegetacao/desenho2d/ocultar.ts';
 import type { Oclusor } from '../vegetacao/desenho2d/recorte.ts';
 
 /** Acima disto, o nível reduzido em qualquer escala: centenas de copas juntas não se leem traço a traço. */
@@ -23,7 +23,7 @@ export function desenhosEmPlanta(plantas: readonly PlantaDoProjeto[], escala: nu
   const reduzido = escala >= ESCALA_DO_NIVEL_REDUZIDO || comDesenho.length > PLANTAS_NO_NIVEL_CHEIO;
   const ordem = comDesenho
     .sort((a, b) => a.z + a.altura - b.z - b.altura || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const cenas = ordem.map((q): ItemDaCena => ({ geom: colocarEmPlanta(q, reduzido), frente: frente?.(q.at) ?? [] }));
+  const cenas = ordem.map((q) => itemDaCena(q, colocarEmPlanta(q, reduzido), frente?.(q.at) ?? []));
   return ocultarEmOrdem(cenas).map((visivel, i) => ({ planta: ordem[i]!, cena: cenas[i]!, visivel }));
 }
 

@@ -77,6 +77,7 @@ export const DE_VEG030: Record<ChaveVeg030, string> = {
   veg_host_vaso: 'Topf',
   veg_prop_vaso_altura: 'Topfhöhe',
   veg_prop_cota: 'Vertikaler Versatz',
+  veg_prop_ocultar_atras: 'Dahinterliegendes verdecken',
   veg_prop_qtd: 'Erzeugte Pflanzen',
   veg_prop_borrachas: 'Radierer (Ausnahmen)',
   veg_prop_limpar_borrachas: 'Radierer zurücksetzen',
