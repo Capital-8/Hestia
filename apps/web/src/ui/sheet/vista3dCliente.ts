@@ -7,7 +7,6 @@ import type { Id, Project, SheetViewport } from '@hestia/model';
 import {
   acrescentarRedes,
   assinaturaCenaVista3d,
-  caixasAlteradasVista3d,
   emPranchaDeInstalacoes,
   estimarBytesViewportParts,
   guardarPartesVista3dCache,
@@ -173,31 +172,33 @@ export function useVista3dAsync(
     const id = proximoPedidoId++;
     const prevProj = projetoEnviado?.deref() ?? null;
     const precisaProjeto = (sigPrincipal !== '' ? sigEnviada !== sigPrincipal : versaoEnviada !== versao) || prevProj !== p;
-    const caixas = precisaProjeto && prevProj ? (caixasAlteradasVista3d(prevProj, p) ?? null) : null;
-    const resetResolvidos = precisaProjeto && caixas === null;
+    // Sem o projeto anterior (primeiro envio, ou já coletado) o worker esquece os níveis resolvidos que tinha.
+    const resetResolvidos = precisaProjeto && !prevProj;
     const resolvedPorNivel: Record<Id, ResolvedLevel> = {};
     const limparResolvidos: Id[] = [];
     let temResolvido = false;
-    if (precisaProjeto && obterNivelResolvido) {
+    if (precisaProjeto) {
+      // A presença no mapa diz o que o worker guarda; o `deref` pode já ter sido coletado aqui e continuar em uso lá.
+      const noWorker = new Set(resetResolvidos ? [] : ultimosResolvidosEnviados.keys());
       for (const l of p.levels) {
-        const rn = obterNivelResolvido(l.id);
-        const anterior = resetResolvidos ? undefined : ultimosResolvidosEnviados.get(l.id)?.deref();
-        if (rn) {
-          if (anterior !== rn) {
-            resolvedPorNivel[l.id] = rn;
-            temResolvido = true;
-          }
-        } else if (anterior) {
-          limparResolvidos.push(l.id);
+        const rn = obterNivelResolvido?.(l.id) ?? null;
+        if (!rn) continue;
+        const jaTem = !resetResolvidos && ultimosResolvidosEnviados.get(l.id)?.deref() === rn;
+        noWorker.delete(l.id);
+        if (!jaTem) {
+          resolvedPorNivel[l.id] = rn;
+          temResolvido = true;
         }
       }
+      // Sobraram os níveis sem resolução pronta agora e os que saíram do projeto.
+      limparResolvidos.push(...noWorker);
     }
     const pedido: MensagemVista3d = {
       tipo: 'calcular',
       id,
       versao,
       sig3d: sigPrincipal,
-      ...(precisaProjeto ? { projeto: p, caixasAlteradas: caixas } : {}),
+      ...(precisaProjeto ? { projeto: p } : {}),
       ...(resetResolvidos ? { resetResolvidos: true } : {}),
       ...(limparResolvidos.length > 0 ? { limparResolvidos } : {}),
       ...(temResolvido ? { resolvedPorNivel } : {}),

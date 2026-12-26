@@ -8,28 +8,25 @@ use crate::vista3d_partes_regioes::{caixa_afetada, projetar_aabb_2d};
 use crate::vista3d_partes_tlas::calcular_aresta;
 use crate::vista3d_zbuf::ZBufConservador;
 
-pub fn linhas_ocultas_partes(
-    cena: &mut CenaPartesVista3d,
-    params: &ParamsVista3d,
-    caixas_3d: &[[f32; 6]],
-) -> Vec<f32> {
+/// Traços visíveis de todas as partes. Reaproveita o calculado com os mesmos parâmetros fora das regiões onde os
+/// triângulos mudaram desde o último cálculo (guardadas na própria cena).
+pub fn linhas_ocultas_partes(cena: &mut CenaPartesVista3d, params: &ParamsVista3d) -> Vec<f32> {
     cena.garantir_dedup_cruzada();
     let ordem = cena.ordem.clone();
     if ordem.is_empty() {
+        cena.regioes.clear();
         cena.last_stats = [0; 4];
         return Vec::new();
     }
-    let mut caixas_2d: Vec<[f64; 5]> = Vec::new();
-    let mut tudo_invalido = caixas_3d.is_empty();
-    if !tudo_invalido {
-        let margem_mm = 1.5;
-        for bb in caixas_3d {
-            if let Some(c) = projetar_aabb_2d(bb, params, margem_mm) {
-                caixas_2d.push(c);
-            } else {
-                tudo_invalido = true;
-                break;
-            }
+    let mut caixas_2d: Vec<[f64; 5]> = Vec::with_capacity(cena.regioes.len());
+    let mut tudo_invalido = false;
+    let margem_mm = 1.5;
+    for bb in &cena.regioes {
+        if let Some(c) = projetar_aabb_2d(bb, params, margem_mm) {
+            caixas_2d.push(c);
+        } else {
+            tudo_invalido = true;
+            break;
         }
     }
     let alguma_full = tudo_invalido
@@ -163,6 +160,7 @@ pub fn linhas_ocultas_partes(
     for &pid in &ordem {
         out.extend_from_slice(&cena.partes[&pid].cached_segs);
     }
+    cena.regioes.clear();
     cena.last_stats = [
         ordem.len() as u32,
         partes_reap,

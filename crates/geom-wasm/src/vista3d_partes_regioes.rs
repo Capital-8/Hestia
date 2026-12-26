@@ -1,6 +1,98 @@
-//! Regiões alteradas: projeção no papel e teste de quais arestas elas podem afetar.
+//! Regiões alteradas: o que mudou nos triângulos entre duas versões de uma parte, a projeção disso no papel e o teste de
+//! quais arestas pode afetar.
+//!
+//! Só os triângulos escondem arestas. Comparando os triângulos antigos com os novos, toda mudança de visibilidade cai dentro
+//! das regiões, qualquer que tenha sido a edição (tipo, material, vizinho, telhado), sem depender de quem editou avisar.
 
-use crate::vista3d_bvh::{mul_mat4_point, para_papel, ParamsVista3d};
+use std::collections::{BTreeMap, HashMap};
+
+use crate::vista3d_bvh::{mul_mat4_point, para_papel, ParamsVista3d, TriBvh};
+
+/// `[min_x, min_y, min_z, max_x, max_y, max_z]` em metros.
+pub(crate) type Caixa = [f32; 6];
+
+/// Teto de regiões testadas por aresta.
+const MAX_REGIOES: usize = 64;
+
+/// Três vértices (bits dos `f32`) em ordem canônica: o mesmo triângulo, gerado de novo, dá a mesma chave.
+type ChaveTriangulo = [[u32; 3]; 3];
+
+fn contar(bvh: &TriBvh, sinal: i32, saldo: &mut HashMap<ChaveTriangulo, i32>) {
+    for tri in bvh.indices.chunks_exact(3) {
+        let mut chave = [[0u32; 3]; 3];
+        for (v, &i) in tri.iter().enumerate() {
+            for eixo in 0..3 {
+                // `+ 0.0` junta `-0.0` com `0.0`.
+                chave[v][eixo] = (bvh.positions[i as usize * 3 + eixo] + 0.0).to_bits();
+            }
+        }
+        chave.sort_unstable();
+        *saldo.entry(chave).or_insert(0) += sinal;
+    }
+}
+
+fn caixa_do_triangulo(t: &ChaveTriangulo) -> Caixa {
+    let mut c = [
+        f32::INFINITY,
+        f32::INFINITY,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+    ];
+    for v in t {
+        for eixo in 0..3 {
+            let x = f32::from_bits(v[eixo]);
+            c[eixo] = c[eixo].min(x);
+            c[eixo + 3] = c[eixo + 3].max(x);
+        }
+    }
+    c
+}
+
+/// Acrescenta em `regioes` a caixa de cada triângulo que só existe em um dos lados (contando repetidos).
+pub(crate) fn triangulos_alterados(
+    antes: Option<&TriBvh>,
+    depois: Option<&TriBvh>,
+    regioes: &mut Vec<Caixa>,
+) {
+    let mut saldo = HashMap::new();
+    if let Some(b) = antes {
+        contar(b, 1, &mut saldo);
+    }
+    if let Some(b) = depois {
+        contar(b, -1, &mut saldo);
+    }
+    regioes.extend(
+        saldo
+            .iter()
+            .filter(|(_, &n)| n != 0)
+            .map(|(t, _)| caixa_do_triangulo(t)),
+    );
+    agrupar(regioes);
+}
+
+/// Junta caixas próximas até caberem em `MAX_REGIOES` (só cresce a área coberta, nunca perde).
+fn agrupar(regioes: &mut Vec<Caixa>) {
+    let mut celula = 1.0f32;
+    while regioes.len() > MAX_REGIOES {
+        let mut grupos: BTreeMap<[i32; 3], Caixa> = BTreeMap::new();
+        for c in regioes.iter() {
+            let chave = [0, 1, 2].map(|e| ((c[e] + c[e + 3]) * 0.5 / celula).floor() as i32);
+            grupos
+                .entry(chave)
+                .and_modify(|g| {
+                    for e in 0..3 {
+                        g[e] = g[e].min(c[e]);
+                        g[e + 3] = g[e + 3].max(c[e + 3]);
+                    }
+                })
+                .or_insert(*c);
+        }
+        *regioes = grupos.into_values().collect();
+        celula *= 2.0;
+    }
+}
 
 /// Projeção conservadora de uma AABB 3D em `[min_x, min_y, max_x, max_y, d_min]`.
 /// Retorna `None` se qualquer canto cruzar ou ficar atrás do plano próximo (`eps_perto`).

@@ -210,7 +210,7 @@ export { chaveDoContexto, contextoDaFolha, ehFolhaPreventiva, planDaFolha, type 
 export * from './sheet/vista3d.ts';
 export { guardarPartesVista3dCache } from './sheet/vista3dCache.ts';
 export { CHAVE_PARTE_GLOBAL, ConstrutorVetoresPorParte, chavesPorParteVista3d, type ConjuntoPartesVetores } from './sheet/vista3dNiveis.ts';
-export { MotorPartesVista3d, caixasAlteradasVista3d } from './sheet/vista3dIncremental.ts';
+export { MotorPartesVista3d } from './sheet/vista3dIncremental.ts';
 export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDetail.ts';
 export { desenhoDoDetalhe, detalhePreventivoContentMm, detalhePreventivoPartsOf, escalaDoDetalhePreventivo, type DetalhePreventivoSource } from './sheet/preventivo/detalhes.ts';
 export { planoEmergenciaPartsOf, planoEmergenciaContentMm, LEGENDA_LARGURA as PLANO_EMERGENCIA_LEGENDA_MM } from './sheet/preventivo/planoEmergencia.ts';

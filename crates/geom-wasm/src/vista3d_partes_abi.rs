@@ -77,12 +77,7 @@ pub extern "C" fn vista3d_partes_remover(handle: u32, parte_id: u32) {
 }
 
 #[no_mangle]
-pub extern "C" fn vista3d_partes_linhas_ocultas(
-    handle: u32,
-    params_ptr: *const f64,
-    caixas_ptr: *const f32,
-    n_caixas: usize,
-) -> usize {
+pub extern "C" fn vista3d_partes_linhas_ocultas(handle: u32, params_ptr: *const f64) -> usize {
     if params_ptr.is_null() {
         return 0;
     }
@@ -105,24 +100,9 @@ pub extern "C" fn vista3d_partes_linhas_ocultas(
         vp_w: p[44],
         vp_h: p[45],
     };
-    let mut caixas = Vec::with_capacity(n_caixas);
-    if !caixas_ptr.is_null() && n_caixas > 0 {
-        let raw = unsafe { std::slice::from_raw_parts(caixas_ptr, n_caixas * 6) };
-        for i in 0..n_caixas {
-            let o = i * 6;
-            caixas.push([
-                raw[o],
-                raw[o + 1],
-                raw[o + 2],
-                raw[o + 3],
-                raw[o + 4],
-                raw[o + 5],
-            ]);
-        }
-    }
     let segs = CENAS_PARTES.with(|m| {
         if let Some(c) = m.borrow_mut().get_mut(&handle) {
-            linhas_ocultas_partes(c, &params, &caixas)
+            linhas_ocultas_partes(c, &params)
         } else {
             Vec::new()
         }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { assinaturasDoProjeto, hashTexto, resolveLevel, type ResolvedLevel } from '@hestia/engine';
 import { view3dOf, type Id, type Project } from '@hestia/model';
 import { ModelScene, type VetoresDaCena } from '../model3d/scene3d.ts';
+import { assinaturaDoSitio } from './vista3dCache.ts';
 import { CATEGORIAS_DO_EDIFICIO, eixosDasRedes, ehDeRede, temInstalacoes } from './vista3dRedes.ts';
 
 /**
@@ -49,9 +50,12 @@ export function chavesPorParteVista3d(p: Project, isometrico: boolean): Map<stri
     const deTelhado = a.anexadosAoTelhado.has(id) ? telhados : '-';
     out.set(id, hashTexto([isometrico ? 'iso' : '3d', unifilar ? 'uni' : 'full', ocultas, a.global, abaixo, atual, acima, deTelhado].join('\u0001')));
   });
+  // A parte global leva o que não é grupo de nível (guarda-corpo, cortina, massa, placas, terreno, divisas), e isso vem
+  // de elementos de qualquer nível: ela segue todos. Redefinir sem mudar a geometria não custa recálculo no Wasm.
+  const niveis = a.ordem.map((id) => a.nivel.get(id) ?? '-').join('|');
   out.set(
     CHAVE_PARTE_GLOBAL,
-    hashTexto([isometrico ? 'iso' : '3d', unifilar ? 'uni' : 'full', ocultas, a.global, a.horizontais].join('\u0001')),
+    hashTexto([isometrico ? 'iso' : '3d', unifilar ? 'uni' : 'full', ocultas, a.global, a.horizontais, niveis, assinaturaDoSitio(p)].join('\u0001')),
   );
   return out;
 }

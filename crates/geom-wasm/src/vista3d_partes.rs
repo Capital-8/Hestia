@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::vista3d_bvh::{construir_bvh, deduplicar_arestas, ParamsVista3d, TriBvh};
+use crate::vista3d_partes_regioes::{triangulos_alterados, Caixa};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ChaveAresta([i32; 6]);
@@ -72,6 +73,8 @@ pub struct CenaPartesVista3d {
     pub ordem: Vec<u32>,
     pub dedup_dirty: bool,
     pub last_stats: [u32; 4],
+    /// Onde os triângulos mudaram desde o último cálculo; só o cálculo esvazia.
+    pub(crate) regioes: Vec<Caixa>,
 }
 
 impl Default for CenaPartesVista3d {
@@ -81,6 +84,7 @@ impl Default for CenaPartesVista3d {
             ordem: Vec::new(),
             dedup_dirty: false,
             last_stats: [0; 4],
+            regioes: Vec::new(),
         }
     }
 }
@@ -137,9 +141,17 @@ fn calcular_box_3d(bvh: &TriBvh, edges: &[f32]) -> [f32; 6] {
 impl CenaPartesVista3d {
     pub fn definir_parte(&mut self, parte_id: u32, pos: Vec<f32>, idx: Vec<u32>, edges_in: &[f32]) {
         let (edges, _, _) = deduplicar_arestas(edges_in);
+        // Redefinir com a mesma geometria (vizinho por cota, parte global) mantém tudo o que já estava calculado.
+        if let Some(p) = self.partes.get(&parte_id) {
+            if p.bvh.positions == pos && p.bvh.indices == idx && p.edges == edges {
+                return;
+            }
+        }
         let bvh = construir_bvh(pos, idx);
         let box_3d = calcular_box_3d(&bvh, &edges);
         let n_edges = edges.len() / 6;
+        let antes = self.partes.get(&parte_id).map(|p| &p.bvh);
+        triangulos_alterados(antes, Some(&bvh), &mut self.regioes);
         let prev_data = if let Some(prev) = self.partes.remove(&parte_id) {
             if let Some(lp) = prev.last_params {
                 let n_prev = prev.edges.len() / 6;
@@ -189,7 +201,8 @@ impl CenaPartesVista3d {
     }
 
     pub fn remover_parte(&mut self, parte_id: u32) {
-        if self.partes.remove(&parte_id).is_some() {
+        if let Some(parte) = self.partes.remove(&parte_id) {
+            triangulos_alterados(Some(&parte.bvh), None, &mut self.regioes);
             self.ordem.retain(|&id| id != parte_id);
             self.dedup_dirty = true;
         }

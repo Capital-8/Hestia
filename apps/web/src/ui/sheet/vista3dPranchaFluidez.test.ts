@@ -310,7 +310,7 @@ describe('fluidez e segurança da vista 3D na prancha', () => {
     expect(res.pendente).toBe(true);
   });
 
-  it('envia caixasAlteradas e apenas ResolvedLevel alterado apos edicao no worker quente', () => {
+  it('envia o projeto e apenas o ResolvedLevel alterado apos edicao no worker quente', () => {
     const pBase = projetoSimples(0);
     const p1Dois: Project = { ...pBase, levels: [...pBase.levels, { ...pBase.levels[0]!, id: 'lv_1', elevation: 3 }] };
     const st = new ProjectStore(p1Dois);
@@ -339,8 +339,8 @@ describe('fluidez e segurança da vista 3D na prancha', () => {
     expect(w.mensagens.length).toBe(2);
     const ped2 = w.mensagens[1]!;
     expect(ped2.resetResolvidos).toBeUndefined();
-    expect(ped2.caixasAlteradas).toBeInstanceOf(Float32Array);
-    expect((ped2.caixasAlteradas as Float32Array).length).toBe(6);
+    expect(ped2.projeto).toBeDefined();
+    expect(ped2.limparResolvidos).toBeUndefined();
     expect(Object.keys((ped2.resolvedPorNivel as Record<string, unknown>) ?? {})).toEqual(['lv_0']);
   });
 });

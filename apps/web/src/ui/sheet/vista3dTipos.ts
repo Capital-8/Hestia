@@ -18,7 +18,6 @@ export interface DiagVista3d {
   atualizarMs: number;
   hlrMs: number;
   postMs: number;
-  caixasLen: number;
   stats: StatsVista3dPartesWasm | null;
 }
 
@@ -28,7 +27,6 @@ export interface MensagemCalcular {
   versao: number;
   sig3d?: string;
   projeto?: Project;
-  caixasAlteradas?: Float32Array | null;
   resetResolvidos?: boolean;
   limparResolvidos?: Id[];
   viewports: SheetViewport[];

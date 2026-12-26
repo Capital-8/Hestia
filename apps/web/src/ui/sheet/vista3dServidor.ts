@@ -46,6 +46,8 @@ export function instalarServidorVista3d(): void {
   const cenaPara = (projeto: Project, isometrico: boolean, sig3d: string, resolvidos?: ReadonlyMap<Id, ResolvedLevel>): CenaVetorial | null => {
     if (cenaAtual && cenaIsometrica === isometrico && cenaSig3d === sig3d) return cenaAtual;
     if (cenaAtual) liberarCenaVetorial(cenaAtual);
+    // Se a montagem abaixo falhar, a cena já liberada não pode ser reaproveitada.
+    cenaAtual = null;
     const vetores = construirVetoresVista3d(projeto, isometrico, resolvidos) ?? {
       trianglePositions: new Float32Array(0),
       triangleIndices: new Uint32Array(0),
@@ -72,7 +74,6 @@ export function instalarServidorVista3d(): void {
     }
   };
 
-  let pendenteCaixas: Float32Array | null | undefined = undefined;
   const ingerirPedido = (pedido: MensagemCalcular): void => {
     if (pedido.projeto) {
       ultimoProjeto = pedido.projeto;
@@ -82,10 +83,6 @@ export function instalarServidorVista3d(): void {
     if (pedido.resetResolvidos) resolvidosCache.clear();
     if (pedido.limparResolvidos) for (const id of pedido.limparResolvidos) resolvidosCache.delete(id);
     if (pedido.resolvedPorNivel) for (const [id, rn] of Object.entries(pedido.resolvedPorNivel)) resolvidosCache.set(id, rn);
-    if (pedido.caixasAlteradas === null) pendenteCaixas = null;
-    else if (pedido.caixasAlteradas && pendenteCaixas !== null) {
-      pendenteCaixas = pendenteCaixas ? Float32Array.of(...pendenteCaixas, ...pedido.caixasAlteradas) : pedido.caixasAlteradas;
-    }
   };
 
   const processar = async (pedido: Extract<MensagemVista3d, { id: number }>): Promise<void> => {
@@ -105,8 +102,6 @@ export function instalarServidorVista3d(): void {
       let atualizarMs = 0;
       let hlrMs = 0;
       let stats: DiagVista3d['stats'] = null;
-      const caixasExt = pendenteCaixas;
-      pendenteCaixas = undefined;
       for (const vp of pedido.viewports) {
         if (pedido.id < ultimoId) return;
         const iso = emPranchaDeInstalacoes(ultimoProjeto, vp.id);
@@ -116,7 +111,7 @@ export function instalarServidorVista3d(): void {
         const usarPartes = !iso && vista3dPartesWasmDisponivel();
         if (usarPartes) {
           const tA0 = relogio();
-          const ok = motorPartes.atualizarProjeto(ultimoProjeto, resolvidos, caixasExt);
+          const ok = motorPartes.atualizarProjeto(ultimoProjeto, resolvidos);
           const tA1 = relogio();
           atualizarMs += tA1 - tA0;
           if (ok) {
@@ -142,11 +137,12 @@ export function instalarServidorVista3d(): void {
         atualizarMs: round1(atualizarMs),
         hlrMs: round1(hlrMs),
         postMs: round1(relogio()),
-        caixasLen: caixasExt ? caixasExt.length : caixasExt === null ? -1 : -2,
         stats,
       };
       escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens, erro: null, diag } satisfies RespostaVista3d, transfer);
     } catch (e) {
+      // Falha no meio de uma atualização: nada do que o motor guarda é confiável.
+      motorPartes.limpar();
       escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens: [], erro: e instanceof Error ? e.message : String(e) } satisfies RespostaVista3d);
     }
   };

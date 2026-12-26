@@ -41,11 +41,10 @@ fn incremental_reaproveita_partes_e_mantem_paridade() {
     let mut cp = CenaPartesVista3d::default();
     cp.definir_parte(0, pos0.clone(), idx0.clone(), &ed0);
     cp.definir_parte(1, pos1.clone(), idx0.clone(), &ed1);
-    let segs1 = linhas_ocultas_partes(&mut cp, &p, &[]);
+    let segs1 = linhas_ocultas_partes(&mut cp, &p);
 
     cp.definir_parte(0, pos0.clone(), idx0.clone(), &ed0);
-    let caixa = [[0.0f32, 0.0, 0.0, 4.0, 2.0, 6.0]];
-    let segs2 = linhas_ocultas_partes(&mut cp, &p, &caixa);
+    let segs2 = linhas_ocultas_partes(&mut cp, &p);
     assert_eq!(segs1, segs2);
     assert!(cp.last_stats[1] >= 1, "parte 1 deve ser reaproveitada");
     assert!(
@@ -75,13 +74,12 @@ fn parte_suja_reaproveita_arestas_intactas_com_paridade() {
     let ed0 = vec![0.5, 0.0, 1.5, 3.5, 0.0, 1.5, 20.5, 0.0, 5.0, 23.5, 0.0, 5.0];
     let mut cp = CenaPartesVista3d::default();
     cp.definir_parte(0, pos0.clone(), idx0.clone(), &ed0);
-    let _ = linhas_ocultas_partes(&mut cp, &p, &[]);
+    let _ = linhas_ocultas_partes(&mut cp, &p);
 
     // Move somente a aresta esquerda em x=[0, 4] -> parte 0 fica suja, mas a aresta direita e intacta.
     let ed0_novo = vec![0.5, 0.0, 4.0, 3.5, 0.0, 4.0, 20.5, 0.0, 5.0, 23.5, 0.0, 5.0];
     cp.definir_parte(0, pos0.clone(), idx0.clone(), &ed0_novo);
-    let caixa = [[0.0f32, -0.5, 1.0, 4.0, 2.0, 4.5]];
-    let segs_inc = linhas_ocultas_partes(&mut cp, &p, &caixa);
+    let segs_inc = linhas_ocultas_partes(&mut cp, &p);
     assert!(
         cp.last_stats[2] >= 1,
         "aresta intacta dentro da parte suja deve ser reaproveitada"
@@ -115,4 +113,28 @@ fn hiz_conservador_equivale_a_sem_hiz() {
             || !zb.definitivamente_ocluido([2.0, 0.0, 5.0], &p)
     );
     assert!(!zb.definitivamente_ocluido([2.0, 0.0, 5.0], &p));
+}
+
+#[test]
+fn triangulo_que_muda_invalida_o_que_ficava_atras_dele() {
+    // O reaproveitamento compara profundidades: a matriz de vista tem de concordar com o lado da câmera (em +y).
+    let mut p = params_teste();
+    p.view[6] = 1.0;
+    let fundo = vec![0.5, 0.0, 1.5, 3.5, 0.0, 1.5];
+    let longe = vec![4.5, 0.0, 1.5, 5.5, 0.0, 1.5];
+    let anteparo = vec![0.0, 1.0, 0.0, 4.0, 1.0, 0.0, 4.0, 1.0, 3.0, 0.0, 1.0, 3.0];
+    let idx = vec![0, 1, 2, 0, 2, 3];
+
+    let mut cp = CenaPartesVista3d::default();
+    cp.definir_parte(0, Vec::new(), Vec::new(), &fundo);
+    cp.definir_parte(1, Vec::new(), Vec::new(), &longe);
+    assert_eq!(linhas_ocultas_partes(&mut cp, &p).len(), 8);
+
+    // Surge um anteparo na frente da primeira aresta, redefinido de novo antes do próximo cálculo.
+    cp.definir_parte(2, anteparo.clone(), idx.clone(), &[]);
+    cp.definir_parte(2, anteparo, idx, &[]);
+    assert_eq!(linhas_ocultas_partes(&mut cp, &p).len(), 4);
+
+    cp.remover_parte(2);
+    assert_eq!(linhas_ocultas_partes(&mut cp, &p).len(), 8);
 }

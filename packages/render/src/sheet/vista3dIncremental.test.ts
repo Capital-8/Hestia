@@ -13,7 +13,7 @@ import {
   type SheetView3DCamera,
 } from '@hestia/model';
 import { buildSheetDrawList } from './build.ts';
-import { MotorPartesVista3d, caixasAlteradasVista3d } from './vista3dIncremental.ts';
+import { MotorPartesVista3d } from './vista3dIncremental.ts';
 import { limparCacheVista3d, segmentosParaParts, vista3dParts } from './vista3d.ts';
 
 const CAM: SheetView3DCamera = {
@@ -133,10 +133,6 @@ describe('vista 3D incremental por parte + exportação completa', () => {
       store.exec({ type: 'transform', ids: ['w0L_2'], transform: { kind: 'translate', d: { x: 0, y: -0.4 } } });
       const p2 = store.project;
 
-      const caixas = caixasAlteradasVista3d(p1, p2);
-      expect(caixas).toBeDefined();
-      expect(caixas!.length).toBe(6);
-
       expect(motor.atualizarProjeto(p2)).toBe(true);
       const segs2 = motor.linhasOcultas(p2, VP)!;
       const st = motor.stats()!;
@@ -157,20 +153,26 @@ describe('vista 3D incremental por parte + exportação completa', () => {
     }
   });
 
-  it('caixasAlteradasVista3d cai para recalculo completo em mudanca estrutural global', () => {
+  it('nivel novo e categoria escondida: o motor quente desenha igual ao calculo do zero', () => {
     const p1 = projetoDoisPavimentos();
-    expect(caixasAlteradasVista3d(null, p1)).toBeUndefined();
-    const comOutroNivel: Project = {
-      ...p1,
-      levels: [...p1.levels, makeLevel({ id: 'lv_2', name: 'Nível 3', elevation: 6.0 })],
-    };
-    expect(caixasAlteradasVista3d(p1, comOutroNivel)).toBeUndefined();
     const v3 = view3dOf(p1);
-    const comOverride: Project = {
+    const comOutroNivel: Project = { ...p1, levels: [...p1.levels, makeLevel({ id: 'lv_2', name: 'Nível 3', elevation: 6.0 })] };
+    const semParedes: Project = {
       ...p1,
       view3d: { ...v3, overrides: { ...v3.overrides, wall: { visible: false, transparency: 0, halftone: false } } },
     };
-    expect(caixasAlteradasVista3d(p1, comOverride)).toBeUndefined();
+    const motor = new MotorPartesVista3d();
+    try {
+      for (const p of [p1, comOutroNivel, semParedes, p1]) {
+        expect(motor.atualizarProjeto(p)).toBe(true);
+        const segs = motor.linhasOcultas(p, VP)!;
+        limparCacheVista3d();
+        expect(canonSegs(segs)).toEqual(canonParts(vista3dParts(p, VP)));
+      }
+    } finally {
+      motor.limpar();
+      limparCacheVista3d();
+    }
   });
 
   it('buildSheetDrawList com cache frio aguarda a vista 3D completa e igual a vista3dParts', () => {

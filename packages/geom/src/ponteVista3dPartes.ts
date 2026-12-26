@@ -20,12 +20,7 @@ export interface ExportsVista3dPartes {
     edgesLen: number,
   ): number;
   vista3d_partes_remover(handle: number, parteId: number): void;
-  vista3d_partes_linhas_ocultas(
-    handle: number,
-    paramsPtr: number,
-    caixasPtr: number,
-    nCaixas: number,
-  ): number;
+  vista3d_partes_linhas_ocultas(handle: number, paramsPtr: number): number;
   vista3d_partes_stats(handle: number, outPtr: number): number;
   vista3d_saida_ptr(): number;
   vista3d_saida_liberar(): void;
@@ -143,14 +138,12 @@ export function removerParteVista3dWasm(handle: number, parteId: number): void {
 }
 
 /**
- * Calcula linhas ocultas incrementais. Se `caixasAlteradas` for fornecido e não-vazio
- * (`6 * n` floats: `minx,miny,minz,maxx,maxy,maxz`), partes/arestas fora das caixas
- * são reaproveitadas da última chamada com os mesmos parâmetros.
+ * Calcula as linhas ocultas incrementais. O módulo compara os triângulos de cada parte redefinida com os anteriores e
+ * reaproveita, com os mesmos parâmetros, tudo o que está fora de onde eles mudaram.
  */
 export function linhasOcultasPartesVista3dWasm(
   handle: number,
   params: ParamsVista3dWasm,
-  caixasAlteradas?: Float32Array,
 ): Float32Array | null {
   const inst = obterInstancia();
   if (!inst || handle === 0) return null;
@@ -175,9 +168,7 @@ export function linhasOcultasPartesVista3dWasm(
   const reservas: Reserva[] = [];
   try {
     const pPtr = alocarCopiar(inst, buf, reservas);
-    const nCaixas = caixasAlteradas ? Math.floor(caixasAlteradas.length / 6) : 0;
-    const cPtr = nCaixas > 0 && caixasAlteradas ? alocarCopiar(inst, caixasAlteradas, reservas) : 0;
-    const len = inst.exports.vista3d_partes_linhas_ocultas(handle, pPtr, cPtr, nCaixas);
+    const len = inst.exports.vista3d_partes_linhas_ocultas(handle, pPtr);
     if (len === 0) return new Float32Array(0);
     const outPtr = inst.exports.vista3d_saida_ptr();
     const out = new Float32Array(len);
