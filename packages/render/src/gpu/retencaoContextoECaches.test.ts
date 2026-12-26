@@ -119,9 +119,9 @@ describe('retencao de contexto WebGL e limites por bytes nos caches', () => {
       scale: 50,
     };
     cachedViewportParts(p, vp, 'pt', () => grande);
-    const st = sheetCacheStats.parts() as { hits: number; misses: number; size: number; bytes?: number };
-    expect(typeof st.bytes).toBe('number');
-    expect(st.bytes!).toBeGreaterThan(0);
+    const bytes = sheetCacheStats.bytes().parts;
+    expect(typeof bytes).toBe('number');
+    expect(bytes).toBeGreaterThan(0);
     sheetCacheStats.clear();
   });
 

@@ -1,4 +1,4 @@
-import { view3dOf, type Id, type Project } from '@hestia/model';
+import type { Id, Project } from '@hestia/model';
 
 /**
  * Assinaturas de conteúdo do projeto por nível (hash do JSON dos elementos). Servem de chave de cache para quem só
@@ -74,6 +74,8 @@ export function nivelDoElemento(elementos: Project['elements'], e: object): Id |
 /** Assinaturas do projeto: o bloco global, o conteúdo de cada nível e a ordem dos níveis por cota. */
 export interface AssinaturasProjeto {
   global: string;
+  /** Como `global`, sem o que só muda a aparência. */
+  geometria: string;
   /** Hash dos pisos, lajes, escadas, rampas e telhados do projeto inteiro: os cortadores de qualquer nível os leem. */
   horizontais: string;
   nivel: Map<Id, string>;
@@ -131,18 +133,12 @@ function calcularAssinaturasDoProjeto(p: Project): AssinaturasProjeto {
     name: _name,
     thumbnail: _thumbnail,
     furniture,
-    view3d: _view3d,
+    view3d,
+    disciplineProfiles,
     settings,
     ...resto
   } = p;
-  // Normaliza view3d para incluir apenas o que muda geometria (independe de style/shadows/sun/background/ausencia).
-  const v3 = view3dOf(p);
-  const view3dGeo = {
-    overrides: v3.overrides,
-    edges: v3.edges,
-    openOpenings: v3.openOpenings,
-    partialStructure: v3.partialStructure,
-  };
+  // `geometria` (usada pela planta) ignora a aparência: vista 3D, perfil de disciplina e jogos de penas.
   const settingsGeo = settings
     ? { ...settings, disciplineProfile: undefined, penSets: undefined }
     : settings;
@@ -196,7 +192,8 @@ function calcularAssinaturasDoProjeto(p: Project): AssinaturasProjeto {
     .map((l) => l.id);
   return {
     horizontais: hashTexto(horizontais.join('\n')),
-    global: hashTexto(`${JSON.stringify({ ...resto, view3d: view3dGeo, settings: settingsGeo })}\u0002${globais.join('\n')}\u0002${moveis}`),
+    global: hashTexto(`${JSON.stringify({ ...resto, view3d, disciplineProfiles, settings })}\u0002${globais.join('\n')}\u0002${moveis}`),
+    geometria: hashTexto(`${JSON.stringify({ ...resto, settings: settingsGeo })}\u0002${globais.join('\n')}\u0002${moveis}`),
     nivel,
     nivelSemGuardaCorpo,
     guardaCorpo,

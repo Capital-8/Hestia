@@ -14,7 +14,6 @@ import { arestasDaSilhuetaDeCaixas } from './silhuetaCaixas3d.ts';
 import { arestasDosLotes, genericosAcimaDoOrcamento, geometriaDoLote, juntarLotes, loteDeGeometria } from './lotesMalha3d.ts';
 import { SombrasDaCena, SOMBRA_MAX_TRIANGULOS, prepararSombraDoQuadro, SOMBRA_INTENSIDADE, SOMBRA_OPACIDADE_CHAO, type FaixaDeSombra } from './sombras3d.ts';
 import { LotesPorFaixa, type Faixa3D } from './faixas3d.ts';
-import { assinaturaOcultasDeAparencia, estiloExigeReconstrucao3d } from './aparenciaRapida3d.ts';
 import { BITS_PROFUNDIDADE, diagnosticarOrigem, diagnosticarProfundidade, type DiagnosticoOrigem, type DiagnosticoProfundidade } from './precisao3d.ts';
 import { buildEaveSolids } from './eaveSolids.ts';
 import { buildStairSolids } from './stairSolids.ts';
@@ -892,14 +891,17 @@ export class ModelScene {
     const chaves = chavesDeNivel(
       p,
       JSON.stringify([
+        opt.dark,
         this.frame.edges,
-        estiloExigeReconstrucao3d(view.style),
+        this.frame.shadows,
+        view.style,
         // Decisão do projeto sobre as arestas dos genéricos: mudá-la refaz todos os níveis (senão um nível cacheado manteria as arestas).
         genericosAcimaDoOrcamento(p.elements),
         // Com `instanciar: true`, `LotesPorFaixa` reaplica materiais em todo `update()` via `aplicarMaterial`, sem reconstruir geometria ao chegarem texturas.
         this.instanciar ? 0 : (this.texturas?.versaoArquitetura ?? this.versaoTexturas()),
-        // Só categorias efetivamente ocultas (`hidden`) mudam a geometria; meio-tom/opacidade/clareamento atualizam materiais in-place.
-        assinaturaOcultasDeAparencia(opt.toneCategories, opt.apresentacoes),
+        // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
+        JSON.stringify(opt.toneCategories ?? {}),
+        JSON.stringify(opt.apresentacoes ?? {}),
       ]),
       // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
       { ocultos: this.ocultos, revelados: this.revelados },
@@ -1705,17 +1707,8 @@ export class ModelScene {
     const m = new THREE.Matrix4();
     const combinada = new THREE.Matrix4();
     const objetos: Array<THREE.LineSegments | THREE.Mesh> = [];
-    let nVerts = 0;
-    let nIndices = 0;
+    let nTri = 0;
     let nPontosAresta = 0;
-    const faixaDe = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null) => {
-      const dr = o.geometry.drawRange;
-      const total = indice ? indice.count : pos.count;
-      const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
-      const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
-      const qtdTri = contar - inicio >= 3 ? Math.floor((contar - inicio) / 3) : 0;
-      return { inicio, fim: inicio + qtdTri * 3, qtdIdx: qtdTri * 3 };
-    };
     const arestasDesenhadas = (o: THREE.LineSegments, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): { inicio: number; fim: number } => {
       // O lote de linhas da GPU guarda capacidade sobrando depois de uma troca: só vale o `drawRange`.
       const dr = o.geometry.drawRange;
@@ -1739,48 +1732,32 @@ export class ModelScene {
       const pos = o.geometry.getAttribute('position');
       if (!pos || pos.count === 0) return;
       const indice = o.geometry.index;
-      const { qtdIdx } = faixaDe(o, pos, indice);
-      if (qtdIdx > 0) {
-        const reps = o instanceof THREE.InstancedMesh ? o.count : 1;
-        nIndices += qtdIdx * reps;
-        nVerts += (indice ? pos.count : qtdIdx) * reps;
-      }
+      const dr = o.geometry.drawRange;
+      const total = indice ? indice.count : pos.count;
+      const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
+      const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
+      const tris = contar - inicio >= 3 ? Math.floor((contar - inicio) / 3) : 0;
+      if (tris > 0) nTri += tris * (o instanceof THREE.InstancedMesh ? o.count : 1);
       objetos.push(o);
     });
-    const trianglePositions = new Float32Array(nVerts * 3);
-    const triangleIndices = new Uint32Array(nIndices);
+    const trianglePositions = new Float32Array(nTri * 9);
+    const triangleIndices = new Uint32Array(nTri * 3);
+    for (let i = 0; i < triangleIndices.length; i++) triangleIndices[i] = i;
     const edges = new Float32Array(nPontosAresta * 3);
-    let pVert = 0;
-    let pIdx = 0;
+    let pTri = 0;
     let pEdge = 0;
     const emitirMalha = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null, matriz: THREE.Matrix4, doTerreno: boolean): void => {
-      const { inicio, fim, qtdIdx } = faixaDe(o, pos, indice);
-      if (qtdIdx === 0) return;
-      const base = pVert;
-      if (indice) {
-        const qtdV = pos.count;
-        for (let i = 0; i < qtdV; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(matriz);
-          const off = pVert * 3;
-          trianglePositions[off] = v.x;
-          trianglePositions[off + 1] = v.y;
-          trianglePositions[off + 2] = v.z;
-          pVert++;
-          box.expandByPoint(v);
-          if (!doTerreno) boxEdificacao.expandByPoint(v);
-        }
-        for (let i = inicio; i < fim; i++) {
-          triangleIndices[pIdx++] = base + indice.getX(i);
-        }
-      } else {
-        for (let i = inicio; i < fim; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(matriz);
-          const off = pVert * 3;
-          trianglePositions[off] = v.x;
-          trianglePositions[off + 1] = v.y;
-          trianglePositions[off + 2] = v.z;
-          triangleIndices[pIdx++] = pVert;
-          pVert++;
+      const dr = o.geometry.drawRange;
+      const total = indice ? indice.count : pos.count;
+      const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
+      const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
+      for (let i = inicio; i + 2 < contar; i += 3) {
+        for (let k = 0; k < 3; k++) {
+          const n = indice ? indice.getX(i + k) : i + k;
+          v.fromBufferAttribute(pos, n).applyMatrix4(matriz);
+          trianglePositions[pTri++] = v.x;
+          trianglePositions[pTri++] = v.y;
+          trianglePositions[pTri++] = v.z;
           box.expandByPoint(v);
           if (!doTerreno) boxEdificacao.expandByPoint(v);
         }

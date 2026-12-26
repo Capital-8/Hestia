@@ -74,8 +74,10 @@ const sectionCache = new SigCache<SectionResult>(24, TETO_SECTIONS_BYTES, estima
 
 /** Contadores para testes e medição. */
 export const sheetCacheStats = {
-  parts: () => ({ hits: partsCache.hits, misses: partsCache.misses, size: partsCache.size, bytes: partsCache.bytes }),
-  sections: () => ({ hits: sectionCache.hits, misses: sectionCache.misses, size: sectionCache.size, bytes: sectionCache.bytes }),
+  parts: () => ({ hits: partsCache.hits, misses: partsCache.misses, size: partsCache.size }),
+  sections: () => ({ hits: sectionCache.hits, misses: sectionCache.misses, size: sectionCache.size }),
+  /** Bytes estimados retidos (desenhos das vistas e cortes). */
+  bytes: () => ({ parts: partsCache.bytes, sections: sectionCache.bytes }),
   clear: (): void => {
     partsCache.clear();
     sectionCache.clear();
