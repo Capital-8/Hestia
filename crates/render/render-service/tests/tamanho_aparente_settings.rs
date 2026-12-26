@@ -51,6 +51,7 @@ fn add_ground_slab(snapshot: &mut render_core::scene::SceneSnapshot) {
             normals: Vec::new(),
             uvs: Vec::new(),
             indices,
+            wind_weights: Vec::new(),
         },
         vec![MeshGroup {
             start: 0,

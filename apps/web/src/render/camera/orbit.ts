@@ -10,6 +10,7 @@
 
 import type { SceneCamera, SceneEntity, SceneSnapshot, Vec3 } from '@hestia/plugin-api';
 import { deslocarComPiso, elevarAoPiso, type OpcoesPiso } from './piso.ts';
+import { cantosDaPlanta } from './geometriaPick.ts';
 
 export interface Caixa3 {
   min: Vec3;
@@ -84,12 +85,15 @@ function transformar(matriz: readonly number[], x: number, y: number, z: number)
 
 function caixaDaEntidade(entidade: SceneEntity): Caixa3 | null {
   const malha = entidade.mesh;
-  if (!malha || malha.positions.length < 3) return null;
+  // O ativo de vegetação fica na origem e não é desenhado; a planta só traz a caixa da espécie (8 cantos bastam).
+  if (!malha || entidade.kind === 'vegetation_asset') return null;
+  const locais = malha.positions.length >= 3 ? malha.positions : cantosDaPlanta(entidade);
+  if (!locais) return null;
   const matriz = entidade.transform.length === 16 ? entidade.transform : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   const min = { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY, z: Number.POSITIVE_INFINITY };
   const max = { x: Number.NEGATIVE_INFINITY, y: Number.NEGATIVE_INFINITY, z: Number.NEGATIVE_INFINITY };
-  for (let i = 0; i + 2 < malha.positions.length; i += 3) {
-    const ponto = transformar(matriz, malha.positions[i]!, malha.positions[i + 1]!, malha.positions[i + 2]!);
+  for (let i = 0; i + 2 < locais.length; i += 3) {
+    const ponto = transformar(matriz, locais[i]!, locais[i + 1]!, locais[i + 2]!);
     min.x = Math.min(min.x, ponto.x);
     min.y = Math.min(min.y, ponto.y);
     min.z = Math.min(min.z, ponto.z);
@@ -120,6 +124,8 @@ export class CacheCaixas {
   constructor(private readonly limite = 512) {}
 
   obter(entidade: SceneEntity): Caixa3 | null {
+    // Planta e ativo saem sem cache: custam 8 pontos e milhares delas expulsariam as caixas caras do limite.
+    if (entidade.kind === 'vegetation_asset' || cantosDaPlanta(entidade)) return caixaDaEntidade(entidade);
     const chave = chaveDaMalha(entidade);
     if (chave === null) return null;
     if (this.entradas.has(chave)) {

@@ -36,6 +36,7 @@ fn triangle_arrays(uvs: Vec<f32>) -> MeshArrays {
         normals: Vec::new(),
         uvs,
         indices: vec![0, 1, 2],
+        wind_weights: Vec::new(),
     }
 }
 

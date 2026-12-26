@@ -21,6 +21,7 @@ import { diag } from './diagRender.ts';
 import { PreAquecimento, type FasePreAquecimento, type JanelaDeSaida, type SupervisorAquecivel } from './preAquecimento.ts';
 import { prepararTexturasParaSidecar, temTexturaDeVegetacaoPendente, temTexturaProceduralPendente } from './texturasLocais.ts';
 import { prepararTexturasDeBlocos, temTexturaDeBlocoPendente } from './texturasBlocos.ts';
+import { prepararTexturasDaVegetacao } from './texturasVegetacao.ts';
 
 /** `projectId` do contrato: pasta da biblioteca ou `projeto:<nome>` (o mesmo que `montarCenaDoProjeto` usa). */
 export function projectIdDoProjeto(p: Project): string {
@@ -28,11 +29,16 @@ export function projectIdDoProjeto(p: Project): string {
   return id && id !== '' ? id : `projeto:${p.name}`;
 }
 
+const PRAZO_DO_ENVIO_PARCIAL_MS = 300;
+
 /**
  * Grava as texturas ainda provisórias (blocos/procedurais antes do catálogo) e devolve a cena pronta para o envio.
  * Nunca publica na sessão: quem decide reenviar é `prepararTexturas`. Sem pendência devolve o próprio objeto.
+ *
+ * `parcial` recebe a cena só com as plantas resolvidas quando o resto ainda vai demorar: sem o mapa, o cartão de folha
+ * sai como um quadrado inteiro, e as texturas procedurais/remotas podem levar muito mais que os arquivos das plantas.
  */
-export async function prepararTexturasDaCena(cena: SceneSnapshot, projeto: Project): Promise<SceneSnapshot> {
+export async function prepararTexturasDaCena(cena: SceneSnapshot, projeto: Project, parcial?: (cena: SceneSnapshot) => void): Promise<SceneSnapshot> {
   const remotas = cena.textures.some((texture) => /^https:\/\//i.test(texture.uri));
   const blocos = temTexturaDeBlocoPendente(cena);
   const procedurais = temTexturaProceduralPendente(cena);
@@ -43,9 +49,33 @@ export async function prepararTexturasDaCena(cena: SceneSnapshot, projeto: Proje
   // W9: as texturas embutidas dos blocos (bytes no projeto) são gravadas antes das do catálogo (rede).
   // B3.5: as procedurais são geradas/gravadas pelo armazém antes das do catálogo (rede). A vegetação local segue o mesmo
   // caminho (arquivo empacotado no app -> cache do render com BLAKE3).
-  let pronta = blocos || procedurais || vegetacao ? await prepararTexturasDeBlocos(cena, projeto, { aviso }) : cena;
-  if (remotas) pronta = await prepararTexturasParaSidecar(pronta, { aviso });
-  return pronta;
+  const resto = async (base: SceneSnapshot): Promise<SceneSnapshot> => {
+    const pronta = blocos || procedurais || vegetacao ? await prepararTexturasDeBlocos(base, projeto, { aviso }) : base;
+    return remotas ? prepararTexturasParaSidecar(pronta, { aviso }) : pronta;
+  };
+  if (!parcial || !vegetacao || !(blocos || procedurais || remotas)) return resto(cena);
+  const plantas = await prepararTexturasDaVegetacao(cena, { aviso });
+  const definitiva = resto(plantas);
+  // Com o resto já em cache não há o que antecipar: um envio a menos.
+  const prazo = new Promise<null>((r) => setTimeout(r, PRAZO_DO_ENVIO_PARCIAL_MS, null));
+  if ((await Promise.race([definitiva, prazo])) === null) parcial(plantas);
+  return definitiva;
+}
+
+/**
+ * Reenvia a cena à medida que as texturas ficam prontas, enquanto ela ainda for a vigente (`revisaoAtual` devolve
+ * `null` com a view fechada). Devolve a cena definitiva quando ela foi enviada.
+ */
+export async function republicarComTexturas(cena: SceneSnapshot, projeto: Project, revisaoAtual: () => number | null, enviar: (cena: SceneSnapshot) => void): Promise<SceneSnapshot | null> {
+  let revisao: number | null = cena.revision;
+  const reenviar = (texturizada: SceneSnapshot): boolean => {
+    if (revisaoAtual() !== revisao) return false;
+    enviar(texturizada);
+    revisao = revisaoAtual();
+    return true;
+  };
+  const pronta = await prepararTexturasDaCena(cena, projeto, reenviar);
+  return pronta !== cena && reenviar(pronta) ? pronta : null;
 }
 
 export interface OpcoesAberturaQuente {
@@ -113,6 +143,12 @@ export class AberturaQuente {
   descartar(): void {
     this.preaquecimento?.encerrar();
     this.preaquecimento = null;
+    this.preCodificada = null;
+    this.cache.invalidar();
+  }
+
+  /** Depois de uma falha: a próxima abertura monta a cena de novo. */
+  esquecerCena(): void {
     this.preCodificada = null;
     this.cache.invalidar();
   }

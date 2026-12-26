@@ -31,6 +31,7 @@ fn scene() -> SceneSnapshot {
         normals: [0.0, 0.0, 1.0].repeat(4),
         uvs: Vec::new(),
         indices: vec![0, 1, 2, 0, 2, 3],
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,
@@ -174,6 +175,7 @@ fn box_arrays(min: [f32; 3], max: [f32; 3]) -> MeshArrays {
         normals: Vec::new(),
         uvs: Vec::new(),
         indices: Vec::new(),
+        wind_weights: Vec::new(),
     };
     for (normal, corners) in faces {
         let base = (arrays.positions.len() / 3) as u32;
@@ -217,6 +219,7 @@ fn big_floor_scene(half: f32) -> SceneSnapshot {
         normals: [0.0, 0.0, 1.0].repeat(4),
         uvs: Vec::new(),
         indices: vec![0, 1, 2, 0, 2, 3],
+        wind_weights: Vec::new(),
     };
     let mut snapshot = common::inline_snapshot(1, vec![common::inline_mesh_entity("piso", arrays, single_group(6, "piso"))]);
     snapshot.materials.push(colored_material("piso", "#c04030"));
@@ -236,6 +239,7 @@ fn ramp_terrain_scene() -> SceneSnapshot {
         normals: slope_normal.repeat(4),
         uvs: Vec::new(),
         indices: vec![0, 1, 2, 0, 2, 3],
+        wind_weights: Vec::new(),
     };
     let mut entity = common::inline_mesh_entity("terreno", arrays, single_group(6, "terra"));
     entity.kind = "terrain".to_owned();
@@ -463,6 +467,7 @@ fn piso_a_poucos_milimetros_do_chao_aparece_estavel_com_taa() {
             normals: [0.0, 0.0, 1.0].repeat(4),
             uvs: Vec::new(),
             indices: vec![0, 1, 2, 0, 2, 3],
+            wind_weights: Vec::new(),
         };
         let mut snapshot = common::inline_snapshot(1, vec![common::inline_mesh_entity("piso", arrays, single_group(6, "piso"))]);
         snapshot.materials.push(colored_material("piso", "#c04030"));

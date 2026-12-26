@@ -358,6 +358,8 @@ export class CanalCena {
     forcarJson: boolean,
   ): void {
     const usarBinario = !forcarJson && this.binarioAtivo && Boolean(this.acoes.enviarBinario);
+    // O motor solta a malha sem nenhuma entidade (última planta apagada): só segue conhecida a que a cena publicada usa.
+    if (this.cenaPublicada) esquecerHashesSoltos(this.hashesNoBackend, this.cenaPublicada);
     const pacote = codificarEnvioCena(decisao, usarBinario, this.hashesNoBackend);
     if (pacote.fallbackJson) {
       this.binarioAtivo = false;
@@ -398,4 +400,9 @@ export class CanalCena {
   private enviarResync(): void {
     this.acoes.enviar({ t: 'scene.resync', reason: 'base_revision_mismatch' });
   }
+}
+
+function esquecerHashesSoltos(conhecidos: Set<string>, publicada: SceneSnapshot): void {
+  const emUso = new Set(publicada.entities.map((entidade) => entidade.mesh?.hash));
+  for (const hash of conhecidos) if (!emUso.has(hash)) conhecidos.delete(hash);
 }

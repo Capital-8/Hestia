@@ -34,6 +34,7 @@ pub mod paralelo;
 pub mod params;
 pub mod quality;
 pub mod scene;
+mod scene_binario;
 pub mod settings;
 pub mod validate;
 pub mod vegetation;

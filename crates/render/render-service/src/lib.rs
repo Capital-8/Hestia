@@ -54,6 +54,7 @@ pub mod settings_class;
 pub mod shadow_denoise_link;
 pub mod sky_seen;
 pub mod state;
+mod state_malha;
 pub mod video_reuse;
 pub mod video_temporal;
 

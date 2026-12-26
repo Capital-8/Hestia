@@ -26,6 +26,7 @@ fn scene() -> SceneSnapshot {
         normals: [0.0, 0.0, 1.0].repeat(8),
         uvs: Vec::new(),
         indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
+        wind_weights: Vec::new(),
     };
     let groups = vec![
         MeshGroup {
