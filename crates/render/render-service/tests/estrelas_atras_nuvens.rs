@@ -146,12 +146,13 @@ fn nuvem_densa_bloqueia_estrelas_e_disco_lunar() {
     let luma = |c: [f32; 4]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     let local_bg = |img: &[[f32; 4]], x: u32, y: u32| -> f32 {
         let mut nb = [0.0_f32; 8];
-        let mut k = 0usize;
-        for (dx, dy) in [(-3_i32, -3_i32), (0, -3), (3, -3), (-3, 0), (3, 0), (-3, 3), (0, 3), (3, 3)] {
+        for (k, (dx, dy)) in [(-3_i32, -3_i32), (0, -3), (3, -3), (-3, 0), (3, 0), (-3, 3), (0, 3), (3, 3)]
+            .into_iter()
+            .enumerate()
+        {
             let nx = (x as i32 + dx).clamp(0, WIDTH as i32 - 1) as u32;
             let ny = (y as i32 + dy).clamp(0, HEIGHT as i32 - 1) as u32;
             nb[k] = luma(img[(ny * WIDTH + nx) as usize]);
-            k += 1;
         }
         nb.sort_by(f32::total_cmp);
         0.5 * (nb[3] + nb[4])

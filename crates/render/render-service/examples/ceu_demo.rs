@@ -45,10 +45,10 @@ fn main() {
         let _ = graph.run_frame(&scene, &scene.camera, &settings).unwrap();
     }
     let orbit: f64 = s("--orbit").map(|v| v.parse().unwrap()).unwrap_or(0.0);
-    let cam0 = scene.camera.clone();
+    let cam0 = scene.camera;
     for i in 0..frames {
         let t = Instant::now();
-        let mut cam = cam0.clone();
+        let mut cam = cam0;
         if orbit != 0.0 {
             let a = ((i as f64) * orbit.to_radians()) as f32;
             let (dx, dy) = (cam.target.x - cam.position.x, cam.target.y - cam.position.y);

@@ -124,7 +124,7 @@ pub fn capture_batch_spp(max_spp: u32, min_sky_spp: u32, min_spp: u32, samples_d
     if !needs_aa && samples_done < min_spp {
         return (min_spp - samples_done).min(rem).max(1);
     }
-    rem.min(16).max(1)
+    rem.clamp(1, 16)
 }
 
 /// Extrai até [`PATHTRACE_MAX_PORTALS`] retângulos de abertura agrupando triângulos de vidro/transparência

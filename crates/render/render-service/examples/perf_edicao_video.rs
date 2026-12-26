@@ -338,6 +338,8 @@ fn criar_caminho_video(cam: &WireCamera, brusco: bool, modo: VideoQualityMode, s
     }
 }
 
+// Passo de um roteiro de medição: cada parâmetro é um eixo independente do ensaio.
+#[allow(clippy::too_many_arguments)]
 fn executar_video(
     rotulo: &str,
     brusco: bool,
@@ -543,8 +545,7 @@ fn executar() -> Result<(), String> {
     let ang0 = (cam0.position.y - alvo.y).atan2(cam0.position.x - alvo.x);
 
     if so_video && rodar_video {
-        let mut videos = Vec::new();
-        videos.push(executar_video(
+        let videos = vec![executar_video(
             "suave-120",
             false,
             samples_video,
@@ -556,7 +557,7 @@ fn executar() -> Result<(), String> {
             &scene,
             &wire_settings,
             &out_dir,
-        )?);
+        )?];
         let report = json!({
             "schema": "hestia.perf-edicao-video/1",
             "cena": scene_path.display().to_string(),

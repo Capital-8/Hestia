@@ -127,7 +127,7 @@ struct Resumo {
 fn executar(cfg: &Config) -> Resumo {
     let (mut snapshot, settings) = carregar_cena(cfg);
     let duracao_ms = cfg.minutos.saturating_mul(60_000);
-    let passos = (duracao_ms / cfg.passo_ms).max(1) as u64;
+    let passos = (duracao_ms / cfg.passo_ms).max(1);
     let base_camera = snapshot.camera;
     let mut graph = FrameGraph::new(cfg.largura, cfg.altura).expect("grafo da prévia");
     let adaptador = graph.adapter().clone();

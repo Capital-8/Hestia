@@ -112,8 +112,28 @@ fn union_max(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])]
 }
 
-/// Combina dois cones de orientação `(axis_a, theta_o_a, theta_e_a)` e `(axis_b, theta_o_b, theta_e_b)`.
-fn merge_cones(a_axis: [f32; 3], a_to: f32, a_te: f32, b_axis: [f32; 3], b_to: f32, b_te: f32, a_pow: f32, b_pow: f32) -> ([f32; 3], f32, f32) {
+/// Cone de orientação de um filho e a potência que ele pesa na união.
+struct Cone {
+    axis: [f32; 3],
+    theta_o: f32,
+    theta_e: f32,
+    power: f32,
+}
+
+/// Combina dois cones de orientação em `(eixo, theta_o, theta_e)`.
+fn merge_cones(a: Cone, b: Cone) -> ([f32; 3], f32, f32) {
+    let Cone {
+        axis: a_axis,
+        theta_o: a_to,
+        theta_e: a_te,
+        power: a_pow,
+    } = a;
+    let Cone {
+        axis: b_axis,
+        theta_o: b_to,
+        theta_e: b_te,
+        power: b_pow,
+    } = b;
     let te = a_te.max(b_te).min(PI);
     let wa = a_pow.max(1e-6);
     let wb = b_pow.max(1e-6);
@@ -291,14 +311,18 @@ fn build_recursive(slice: &mut [BuildEntry], nodes: &mut Vec<GpuLightTreeNode>) 
     let l_pow = l.bounds_min_power[3];
     let r_pow = r.bounds_min_power[3];
     let (ax, to, te) = merge_cones(
-        [l.axis_coso[0], l.axis_coso[1], l.axis_coso[2]],
-        l.axis_coso[3].clamp(-1.0, 1.0).acos(),
-        l.bounds_max_cose[3].clamp(-1.0, 1.0).acos(),
-        [r.axis_coso[0], r.axis_coso[1], r.axis_coso[2]],
-        r.axis_coso[3].clamp(-1.0, 1.0).acos(),
-        r.bounds_max_cose[3].clamp(-1.0, 1.0).acos(),
-        l_pow,
-        r_pow,
+        Cone {
+            axis: [l.axis_coso[0], l.axis_coso[1], l.axis_coso[2]],
+            theta_o: l.axis_coso[3].clamp(-1.0, 1.0).acos(),
+            theta_e: l.bounds_max_cose[3].clamp(-1.0, 1.0).acos(),
+            power: l_pow,
+        },
+        Cone {
+            axis: [r.axis_coso[0], r.axis_coso[1], r.axis_coso[2]],
+            theta_o: r.axis_coso[3].clamp(-1.0, 1.0).acos(),
+            theta_e: r.bounds_max_cose[3].clamp(-1.0, 1.0).acos(),
+            power: r_pow,
+        },
     );
     nodes[my_idx as usize] = GpuLightTreeNode {
         bounds_min_power: [min_b[0], min_b[1], min_b[2], l_pow + r_pow],
