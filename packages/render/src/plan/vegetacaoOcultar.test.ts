@@ -116,37 +116,44 @@ describe('ocultar o que está atrás', () => {
     expect(dentro(s.project)).toBeLessThan(0.3 * dentro(soAsArvores));
   });
 
-  it('mudar a caixa redesenha na hora: quadro da planta, quadro do corte e prancha (com os caches cheios)', () => {
-    const s = cena();
-    s.exec({ type: 'addView', view: { id: 'fach', name: 'Fachada', kind: 'elevation', a: { x: -2, y: -5 }, b: { x: 12, y: -5 }, depth: 20 } });
-    s.exec({ type: 'addSheet', sheet: { id: 'sh', number: 'A-101', name: 'Folha', size: 'A3', orientation: 'landscape', margin: 10, titleBlock: emptyTitleBlock(), viewports: [
-      { id: 'v1', view: { kind: 'plan', levelId: 'lv_0' }, at: { x: 15, y: 40 }, size: { w: 180, h: 200 }, scale: 100 },
-      { id: 'v2', view: { kind: 'section', sectionId: 'fach' }, at: { x: 200, y: 40 }, size: { w: 190, h: 150 }, scale: 100 },
-    ] } });
-    const quadro = new PlanFrame({ setSlot: () => {}, setBackground: () => {} });
-    const corte = new SectionFrame();
-    const vp = { cx: 7, cy: 3, zoom: 100, width: 1600, height: 1200 };
-    const ler = (version: number) => {
-      const p = s.project;
-      quadro.update(planFrameUpdateOf({
-        project: p, version, levelId: 'lv_0', v: vp, theme: LIGHT, dark: false, gpu: false, showGrid: false, showUnderlay: false,
-        showRoofProjection: false, thinLines: false, selection: [], hover: null, preview: [], inference: null, resolve: (id) => resolveLevel(p, id, new Map()),
-      }));
-      return {
-        planta: copas(quadro.drawList(LIGHT)).length,
-        corte: copas(corte.drawList({ project: p, version, sectionId: 'fach', section: computeSection(p, { a: { x: -2, y: -5 }, b: { x: 12, y: -5 }, depth: 20 }), theme: LIGHT, dark: false, showGrid: false }, vp, false)).length,
-        prancha: JSON.stringify(buildSheetDrawList(p, 'sh')),
+  for (const kind of ['section', 'elevation'] as const) {
+    it(`mudar a caixa redesenha na hora, com os caches cheios: planta, ${kind === 'section' ? 'corte' : 'fachada'} e cada um na prancha`, () => {
+      const s = cena();
+      s.exec({ type: 'addView', view: { id: 'vista', name: 'Vista', kind, a: { x: -2, y: -5 }, b: { x: 12, y: -5 }, depth: 20 } });
+      const folha = (id: string, numero: string, view: { kind: 'plan'; levelId: string } | { kind: 'section'; sectionId: string }): void => s.exec({
+        type: 'addSheet', sheet: { id, number: numero, name: id, size: 'A3', orientation: 'landscape', margin: 10, titleBlock: emptyTitleBlock(), viewports: [
+          { id: `${id}-v`, view, at: { x: 15, y: 40 }, size: { w: 190, h: 200 }, scale: 100 },
+        ] },
+      });
+      folha('sp', 'A-101', { kind: 'plan', levelId: 'lv_0' });
+      folha('sv', 'A-102', { kind: 'section', sectionId: 'vista' });
+      const quadro = new PlanFrame({ setSlot: () => {}, setBackground: () => {} });
+      const corte = new SectionFrame();
+      const vp = { cx: 7, cy: 3, zoom: 100, width: 1600, height: 1200 };
+      const ler = (version: number) => {
+        const p = s.project;
+        quadro.update(planFrameUpdateOf({
+          project: p, version, levelId: 'lv_0', v: vp, theme: LIGHT, dark: false, gpu: false, showGrid: false, showUnderlay: false,
+          showRoofProjection: false, thinLines: false, selection: [], hover: null, preview: [], inference: null, resolve: (id) => resolveLevel(p, id, new Map()),
+        }));
+        return {
+          planta: copas(quadro.drawList(LIGHT)).length,
+          vista: copas(corte.drawList({ project: p, version, sectionId: 'vista', section: computeSection(p, { a: { x: -2, y: -5 }, b: { x: 12, y: -5 }, depth: 20 }), theme: LIGHT, dark: false, showGrid: false }, vp, false)).length,
+          pranchaPlanta: JSON.stringify(buildSheetDrawList(p, 'sp')),
+          pranchaVista: JSON.stringify(buildSheetDrawList(p, 'sv')),
+        };
       };
-    };
-    const antes = ler(1);
-    expect(antes.planta).toBeGreaterThan(0);
-    expect(antes.corte).toBeGreaterThan(0);
-    marcar(s, 'p', false);
-    const depois = ler(2);
-    expect(depois.planta).toBe(0);
-    expect(depois.corte).toBe(0);
-    expect(depois.prancha).not.toBe(antes.prancha);
-    marcar(s, 'p', true);
-    expect(ler(3)).toEqual(antes);
-  });
+      const antes = ler(1);
+      expect(antes.planta).toBeGreaterThan(0);
+      expect(antes.vista).toBeGreaterThan(0);
+      marcar(s, 'p', false);
+      const depois = ler(2);
+      expect(depois.planta).toBe(0);
+      expect(depois.vista).toBe(0);
+      expect(depois.pranchaPlanta).not.toBe(antes.pranchaPlanta);
+      expect(depois.pranchaVista).not.toBe(antes.pranchaVista);
+      marcar(s, 'p', true);
+      expect(ler(3)).toEqual(antes);
+    });
+  }
 });
