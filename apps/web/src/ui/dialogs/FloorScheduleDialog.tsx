@@ -7,6 +7,9 @@ import { cmpTexto, resolveText, t as translate, useI18n, dictOf, type Lang, type
 import { saveText } from '../../editor/saveText.ts';
 import { Dialog } from './Dialog.tsx';
 import { Botao, Dica, Lista, Rodape, Vazio } from '../kit/index.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
 import { ControlesColunas } from './tabela/ControlesColunas.tsx';
 import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
 import { csvDaTabela } from './tabela/csv.ts';
@@ -22,12 +25,17 @@ const COLS: Col[] = [
   { key: 'typeName', labelKey: 'col_type' },
   { key: 'typeCode', labelKey: 'col_code' },
   { key: 'levelName', labelKey: 'col_level' },
-  { key: 'area', labelKey: 'col_area', decimals: 2, quantity: 'area' },
-  { key: 'perimeter', labelKey: 'col_perimeter', decimals: 2, quantity: 'length' },
+  { key: 'area', labelKey: 'col_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'perimeter', labelKey: 'col_perimeter', decimals: 2, quantity: 'length', somavel: true },
   { key: 'thickness', labelKey: 'col_thickness', decimals: 3, quantity: 'smallLength' },
-  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume' },
+  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume', somavel: true },
   { key: 'heightOffset', labelKey: 'col_offset', decimals: 3, quantity: 'length' },
 ];
+
+const GRUPOS: CamposDeGrupo<FloorScheduleRow> = {
+  tipo: (r) => [r.typeId, r.typeName],
+  nivel: (r) => [r.levelId, r.levelName],
+};
 
 type Sort = Ordem<keyof FloorScheduleRow & string>;
 
@@ -67,6 +75,7 @@ export function FloorScheduleDialog(): ReactElement {
   }, [schedule, levelId, typeId, sort, lang]);
 
   const totals = useMemo(() => sumFloorRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
   const colunas = useMemo(() => colunasDaTela(COLS, units, t, ''), [units, t]);
   const visiveis = colunasVisiveis(colunas, ocultas);
@@ -76,7 +85,7 @@ export function FloorScheduleDialog(): ReactElement {
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
     // i18n: passar `lang` quando o engine aceitar (cabeçalho e separador decimal do CSV).
-    const status = await saveText(`${base}-${t.scx_csv_file_floor}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => floorScheduleToCsv(l, sumFloorRows(l), units, lang), chaves: chavesCsv, ocultas }));
+    const status = await saveText(`${base}-${t.scx_csv_file_floor}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => floorScheduleToCsv(l, sumFloorRows(l), units, lang), chaves: chavesCsv, ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -105,6 +114,7 @@ export function FloorScheduleDialog(): ReactElement {
         <Lista id="fsc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
         <label htmlFor="fsc-type">{t.col_type}</label>
         <Lista id="fsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
         <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
       </div>
 
@@ -112,7 +122,7 @@ export function FloorScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_floor}</Vazio> : <Dica>{t.sched_none_floor}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} chave={(r) => r.floorId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof FloorScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.floorId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof FloorScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_floor_one : t.sched_noun_floor}</span>
             <span>{t.sched_total_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

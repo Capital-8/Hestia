@@ -8,6 +8,9 @@ import { saveText } from '../../editor/saveText.ts';
 import { Dialog } from './Dialog.tsx';
 import { Alternar, Botao, Dica, Lista, Rodape, Secao, Vazio } from '../kit/index.ts';
 import { scheduleCell, scheduleHeader, scheduleNumber } from './scheduleUnits.ts';
+import type { CamposDeGrupo, Grupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
 import { ControlesColunas } from './tabela/ControlesColunas.tsx';
 import type { ColunaTela } from './tabela/colunas.ts';
 import { csvDaTabela } from './tabela/csv.ts';
@@ -110,16 +113,36 @@ type Dict = ReturnType<typeof dictOf>;
 const idDaColuna = (c: TableCol): string => (isExec(c) ? `exec:${c.execKey}` : c.key);
 const chaveDaLinha = (r: OpeningScheduleRow): string => `${r.typeId}|${r.height}|${r.sill}|${r.exec?.mirrored ? 'espelhada' : ''}`;
 
+const GRUPOS: CamposDeGrupo<OpeningScheduleRow> = { tipo: (r) => [r.typeId, r.typeName] };
+
+/** Colunas somáveis do quadro: quantidade, área e custo totais e os totais executivos (nunca medidas de uma peça). */
+const SOMAS: Partial<Record<string, (r: OpeningScheduleRow) => number>> = {
+  count: (r) => r.count,
+  totalArea: (r) => r.totalArea,
+  totalCost: (r) => r.totalCost ?? 0,
+  'exec:contourAreaTotal': (r) => r.exec?.contourAreaTotal ?? 0,
+  'exec:glassAreaTotal': (r) => r.exec?.glassAreaTotal ?? 0,
+  'exec:hingesTotal': (r) => r.exec?.hingesTotal ?? 0,
+  'exec:handlesTotal': (r) => r.exec?.handlesTotal ?? 0,
+};
+
+const formatoDaSoma = (id: string, units: ResolvedUnits) => (v: number): string => {
+  if (id === 'totalCost') return scheduleCell(units, 'currency', v, 2);
+  return /area/i.test(id) ? scheduleCell(units, 'area', v, 2) : String(v);
+};
+
 /** Colunas do quadro no formato da tabela comum. */
 function colunasDeVaos(cols: readonly TableCol[], units: ResolvedUnits, lang: Lang, t: Dict): ColunaTela<OpeningScheduleRow>[] {
+  const somavel = (id: string): Pick<ColunaTela<OpeningScheduleRow>, 'soma' | 'formatoSoma'> => (SOMAS[id] ? { soma: SOMAS[id], formatoSoma: formatoDaSoma(id, units) } : {});
   return cols.map((c): ColunaTela<OpeningScheduleRow> =>
     isExec(c)
-      ? { id: idDaColuna(c), titulo: c.label, num: c.numeric, ordenavel: false, celula: (r) => openingExecValue(r, c.execKey, units, lang) || '—' }
+      ? { id: idDaColuna(c), titulo: c.label, num: c.numeric, ordenavel: false, celula: (r) => openingExecValue(r, c.execKey, units, lang) || '—', ...somavel(idDaColuna(c)) }
       : {
           id: idDaColuna(c),
           titulo: c.quantity ? scheduleHeader(units, t[c.labelKey], c.quantity) : t[c.labelKey],
           num: c.decimals !== undefined,
           celula: (r) => cellValue(r, c, (k) => (k === 'door' ? t.sched_kind_door : t.sched_kind_window), units),
+          ...somavel(c.key),
         },
   );
 }
@@ -142,9 +165,10 @@ export function OpeningScheduleTable(props: {
   sort: Sort | null;
   onSort: (key: keyof OpeningScheduleRow) => void;
   t: Dict;
+  grupos?: Grupo<OpeningScheduleRow>[] | null;
 }): ReactElement {
-  const { rows, cols, units, lang = 'pt', sort, onSort, t } = props;
-  return <TabelaElementos colunas={colunasDeVaos(cols, units, lang, t)} linhas={rows} chave={chaveDaLinha} sort={sort} onSort={(k) => onSort(k as keyof OpeningScheduleRow)} />;
+  const { rows, cols, units, lang = 'pt', sort, onSort, t, grupos } = props;
+  return <TabelaElementos colunas={colunasDeVaos(cols, units, lang, t)} linhas={rows} grupos={grupos} chave={chaveDaLinha} sort={sort} onSort={(k) => onSort(k as keyof OpeningScheduleRow)} />;
 }
 
 /** Tabela de portas e janelas com ordenação, filtro por categoria, colunas opcionais, totais e exportação CSV (padrão da tabela de escadas). */
@@ -170,6 +194,7 @@ export function OpeningScheduleDialog(): ReactElement {
   }, [schedule, kind, sort, lang]);
 
   const totals = useMemo(() => sumOpeningRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
   const escolhiveis = colunasDeVaos(cols.filter((c) => isExec(c) || !OPTIONAL_COLS.some((o) => o.key === c.key)), units, lang, t);
   const colsVisiveis = colunasVisiveis(cols.map((c) => ({ id: idDaColuna(c), c })), ocultas).map((x) => x.c);
@@ -187,7 +212,7 @@ export function OpeningScheduleDialog(): ReactElement {
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
     // i18n: passar `lang` e os nomes de categoria quando o engine aceitar (cabeçalho, células e separador decimal do CSV).
-    const status = await saveText(`${base}-${t.scx_csv_file_opening}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => openingScheduleToCsv(l, sumOpeningRows(l), units, lang, extraKeys, executivo), chaves: chavesCsv(extraKeys, executivo), ocultas }));
+    const status = await saveText(`${base}-${t.scx_csv_file_opening}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => openingScheduleToCsv(l, sumOpeningRows(l), units, lang, extraKeys, executivo), chaves: chavesCsv(extraKeys, executivo), ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -217,6 +242,7 @@ export function OpeningScheduleDialog(): ReactElement {
         <Botao ligado={executivo} onClick={() => setExecutivo((v) => !v)}>
           {t.sched_exec_toggle}
         </Botao>
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
         <ControlesColunas colunas={escolhiveis} ocultas={ocultas} onAlternar={tb.alternar} />
       </div>
       <Secao titulo={t.sched_optional_cols}>
@@ -231,7 +257,7 @@ export function OpeningScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_opening}</Vazio> : <Dica>{t.sched_none_opening}</Dica>
       ) : (
         <>
-          <OpeningScheduleTable rows={visible} cols={colsVisiveis} units={units} lang={lang} sort={sort} onSort={tb.ordenarPor} t={t} />
+          <OpeningScheduleTable grupos={grupos} rows={visible} cols={colsVisiveis} units={units} lang={lang} sort={sort} onSort={tb.ordenarPor} t={t} />
           <div className="total">
             <span>{totals.count} {t[totals.count === 1 ? 'scx_total_opening_one' : 'scx_total_opening_many']}</span>
             <span>{t.sched_total_doors} {totals.doorCount}</span>

@@ -15,6 +15,8 @@ export interface DefColuna<R> {
   factor?: number;
   sortable?: boolean;
   classe?: string;
+  /** Grandeza somável (mesmas colunas que o engine totaliza). Nunca espessura, altura, largura ou inclinação. */
+  somavel?: boolean;
 }
 
 /** Coluna pronta para a tela. */
@@ -33,6 +35,7 @@ export interface ColunaTela<R> {
 
 /** Converte as definições em colunas de tela, com cabeçalho na unidade do projeto. */
 export function colunasDaTela<R>(defs: readonly DefColuna<R>[], units: ResolvedUnits, t: Record<string, string>, vazio = ''): ColunaTela<R>[] {
+  const formatar = (c: DefColuna<R>, v: number): ReactNode => (c.quantity ? scheduleCell(units, c.quantity, v * (c.factor ?? 1), c.decimals) : String(v));
   return defs.map((c) => ({
     id: c.key,
     titulo: c.quantity ? scheduleHeader(units, t[c.labelKey]!, c.quantity) : t[c.labelKey]!,
@@ -43,7 +46,8 @@ export function colunasDaTela<R>(defs: readonly DefColuna<R>[], units: ResolvedU
       const v: unknown = r[c.key];
       if (v === null || v === undefined || v === '') return vazio;
       if (typeof v !== 'number') return v as ReactNode;
-      return c.quantity ? scheduleCell(units, c.quantity, v * (c.factor ?? 1), c.decimals) : String(v);
+      return formatar(c, v);
     },
+    ...(c.somavel ? { soma: (r: R): number => Number(r[c.key] ?? 0), formatoSoma: (v: number): ReactNode => formatar(c, v) } : {}),
   }));
 }

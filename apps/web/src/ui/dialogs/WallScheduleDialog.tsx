@@ -7,6 +7,9 @@ import { cmpTexto, resolveText, t as translate, useI18n, dictOf, I18N, type Lang
 import { saveText } from '../../editor/saveText.ts';
 import { Dialog } from './Dialog.tsx';
 import { Botao, Dica, Lista, Rodape, Secao, Vazio } from '../kit/index.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
 import { ControlesColunas } from './tabela/ControlesColunas.tsx';
 import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
 import { csvDaTabela } from './tabela/csv.ts';
@@ -22,14 +25,19 @@ const COLS: Col[] = [
   { key: 'typeName', labelKey: 'col_type' },
   { key: 'levelName', labelKey: 'col_level' },
   { key: 'thickness', labelKey: 'col_thickness', decimals: 3, quantity: 'smallLength' },
-  { key: 'length', labelKey: 'col_length', decimals: 2, quantity: 'length' },
+  { key: 'length', labelKey: 'col_length', decimals: 2, quantity: 'length', somavel: true },
   { key: 'height', labelKey: 'col_height', decimals: 2, quantity: 'length' },
-  { key: 'grossFaceArea', labelKey: 'col_gross_area', decimals: 2, quantity: 'area' },
-  { key: 'openingsArea', labelKey: 'col_openings_area', decimals: 2, quantity: 'area' },
-  { key: 'netFaceArea', labelKey: 'col_net_area', decimals: 2, quantity: 'area' },
-  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume' },
+  { key: 'grossFaceArea', labelKey: 'col_gross_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'openingsArea', labelKey: 'col_openings_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'netFaceArea', labelKey: 'col_net_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume', somavel: true },
   { key: 'layersSummary', labelKey: 'scx_col_layers', sortable: false, classe: 'layers-cell' },
 ];
+
+const GRUPOS: CamposDeGrupo<WallScheduleRow> = {
+  tipo: (r) => [r.typeId, r.typeName],
+  nivel: (r) => [r.levelId, r.levelName],
+};
 
 type Sort = Ordem<keyof WallScheduleRow & string>;
 
@@ -66,6 +74,7 @@ export function WallScheduleDialog(): ReactElement {
   }, [schedule, levelId, typeId, sort, lang]);
 
   const totals = useMemo(() => sumWallRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
   const colunas = useMemo(() => colunasDaTela(COLS, units, t).map((c) => (c.id === 'layersSummary' ? { ...c, dica: (r: WallScheduleRow) => r.layersSummary } : c)), [units, t]);
   const visiveis = colunasVisiveis(colunas, ocultas);
@@ -75,7 +84,7 @@ export function WallScheduleDialog(): ReactElement {
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
     // i18n: passar `lang` quando o engine aceitar (cabeçalho e separador decimal do CSV).
-    const status = await saveText(`${base}-${t.scx_csv_file_wall}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => scheduleToCsv(l, sumWallRows(l), units, lang), chaves: chavesCsv, ocultas }));
+    const status = await saveText(`${base}-${t.scx_csv_file_wall}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => scheduleToCsv(l, sumWallRows(l), units, lang), chaves: chavesCsv, ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -104,6 +113,7 @@ export function WallScheduleDialog(): ReactElement {
         <Lista id="wsc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
         <label htmlFor="wsc-type">{t.col_type}</label>
         <Lista id="wsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
         <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
       </div>
 
@@ -111,7 +121,7 @@ export function WallScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_wall}</Vazio> : <Dica>{t.sched_none_wall}</Dica>
       ) : (
         <>
-          <TabelaElementos virtual colunas={visiveis} linhas={visible} chave={(r) => r.wallId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof WallScheduleRow & string)} />
+          <TabelaElementos virtual colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.wallId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof WallScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_wall_one : t.sched_noun_wall}</span>
             <span>{t.sched_total_length} {formatQuantity(units, 'length', totals.length, { decimals: 2 })}</span>

@@ -1,4 +1,5 @@
 export * from './frame.ts';
+export { csvText } from './csv.ts';
 export * from './joins.ts';
 export * from './types.ts';
 export * from './openingModelTypes.ts';

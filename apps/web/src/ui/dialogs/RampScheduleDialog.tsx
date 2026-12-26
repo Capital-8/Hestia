@@ -7,6 +7,9 @@ import { cmpTexto, resolveText, t as translate, useI18n, dictOf, type Lang, type
 import { saveText } from '../../editor/saveText.ts';
 import { Dialog } from './Dialog.tsx';
 import { Botao, Dica, Lista, Rodape, Vazio } from '../kit/index.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
 import { ControlesColunas } from './tabela/ControlesColunas.tsx';
 import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
 import { csvDaTabela } from './tabela/csv.ts';
@@ -29,9 +32,14 @@ const COLS: Col[] = [
   { key: 'rise', labelKey: 'scx_col_rise', decimals: 2, quantity: 'length' },
   { key: 'pathLength', labelKey: 'scx_col_path_length', decimals: 2, quantity: 'length' },
   { key: 'width', labelKey: 'col_width', decimals: 2, quantity: 'length' },
-  { key: 'planArea', labelKey: 'col_plan_area', decimals: 2, quantity: 'area' },
-  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume' },
+  { key: 'planArea', labelKey: 'col_plan_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume', somavel: true },
 ];
+
+const GRUPOS: CamposDeGrupo<RampScheduleRow> = {
+  tipo: (r) => [r.typeId, r.typeName],
+  nivel: (r) => [r.baseLevelId, r.baseLevelName],
+};
 
 type Sort = Ordem<keyof RampScheduleRow & string>;
 
@@ -67,6 +75,7 @@ export function RampScheduleDialog(): ReactElement {
   }, [schedule, levelId, typeId, sort, lang]);
 
   const totals = useMemo(() => sumRampRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
   const colunas = useMemo(() => colunasDaTela(COLS, units, t, '—'), [units, t]);
   const visiveis = colunasVisiveis(colunas, ocultas);
@@ -76,7 +85,7 @@ export function RampScheduleDialog(): ReactElement {
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
     // i18n: passar `units` e `lang` quando o engine aceitar (unidades, cabeçalho e separador decimal do CSV).
-    const status = await saveText(`${base}-${t.scx_csv_file_ramp}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => rampScheduleToCsv(l, sumRampRows(l), units, lang), chaves: chavesCsv, ocultas }));
+    const status = await saveText(`${base}-${t.scx_csv_file_ramp}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => rampScheduleToCsv(l, sumRampRows(l), units, lang), chaves: chavesCsv, ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -105,6 +114,7 @@ export function RampScheduleDialog(): ReactElement {
         <Lista id="rsc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
         <label htmlFor="rsc-type">{t.col_type}</label>
         <Lista id="rsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
         <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
       </div>
 
@@ -112,7 +122,7 @@ export function RampScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_ramp}</Vazio> : <Dica>{t.sched_none_ramp}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} chave={(r) => r.rampId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RampScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.rampId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RampScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_ramp_one : t.sched_noun_ramp}</span>
             <span>{t.sched_total_plan_area} {formatQuantity(units, 'area', totals.planArea, { decimals: 2 })}</span>

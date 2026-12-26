@@ -7,6 +7,9 @@ import { cmpTexto, resolveText, t as translate, useI18n, dictOf, type Lang, type
 import { saveText } from '../../editor/saveText.ts';
 import { Dialog } from './Dialog.tsx';
 import { Botao, Dica, Lista, Rodape, Vazio } from '../kit/index.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
 import { ControlesColunas } from './tabela/ControlesColunas.tsx';
 import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
 import { csvDaTabela } from './tabela/csv.ts';
@@ -22,14 +25,19 @@ const COLS: Col[] = [
   { key: 'typeName', labelKey: 'col_type' },
   { key: 'typeCode', labelKey: 'col_code' },
   { key: 'levelName', labelKey: 'col_level' },
-  { key: 'planArea', labelKey: 'col_plan_area', decimals: 2, quantity: 'area' },
-  { key: 'faceArea', labelKey: 'col_real_area', decimals: 2, quantity: 'area' },
+  { key: 'planArea', labelKey: 'col_plan_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'faceArea', labelKey: 'col_real_area', decimals: 2, quantity: 'area', somavel: true },
   { key: 'slopePercent', labelKey: 'col_slope', decimals: 1, quantity: 'slope', factor: 0.01 },
-  { key: 'perimeter', labelKey: 'col_perimeter', decimals: 2, quantity: 'length' },
+  { key: 'perimeter', labelKey: 'col_perimeter', decimals: 2, quantity: 'length', somavel: true },
   { key: 'thickness', labelKey: 'col_thickness', decimals: 3, quantity: 'smallLength' },
-  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume' },
+  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume', somavel: true },
   { key: 'heightOffset', labelKey: 'col_offset', decimals: 3, quantity: 'length' },
 ];
+
+const GRUPOS: CamposDeGrupo<SlabScheduleRow> = {
+  tipo: (r) => [r.typeId, r.typeName],
+  nivel: (r) => [r.levelId, r.levelName],
+};
 
 type Sort = Ordem<keyof SlabScheduleRow & string>;
 
@@ -65,6 +73,7 @@ export function SlabScheduleDialog(): ReactElement {
   }, [schedule, levelId, typeId, sort, lang]);
 
   const totals = useMemo(() => sumSlabRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
   const colunas = useMemo(() => colunasDaTela(COLS, units, t, ''), [units, t]);
   const visiveis = colunasVisiveis(colunas, ocultas);
@@ -74,7 +83,7 @@ export function SlabScheduleDialog(): ReactElement {
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
     // i18n: passar `lang` quando o engine aceitar (cabeçalho e separador decimal do CSV).
-    const status = await saveText(`${base}-${t.scx_csv_file_slab}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => slabScheduleToCsv(l, sumSlabRows(l), units, lang), chaves: chavesCsv, ocultas }));
+    const status = await saveText(`${base}-${t.scx_csv_file_slab}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => slabScheduleToCsv(l, sumSlabRows(l), units, lang), chaves: chavesCsv, ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -103,6 +112,7 @@ export function SlabScheduleDialog(): ReactElement {
         <Lista id="ssc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
         <label htmlFor="ssc-type">{t.col_type}</label>
         <Lista id="ssc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
         <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
       </div>
 
@@ -110,7 +120,7 @@ export function SlabScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_slab}</Vazio> : <Dica>{t.sched_none_slab}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} chave={(r) => r.slabId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof SlabScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.slabId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof SlabScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_slab_one : t.sched_noun_slab}</span>
             <span>{t.sched_total_plan_area} {formatQuantity(units, 'area', totals.planArea, { decimals: 2 })}</span>

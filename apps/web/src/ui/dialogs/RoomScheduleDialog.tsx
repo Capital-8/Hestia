@@ -8,6 +8,9 @@ import { cmpTexto, resolveText, t as translate, useI18n, dictOf, type Lang, type
 import { saveText } from '../../editor/saveText.ts';
 import { Dialog } from './Dialog.tsx';
 import { Botao, Dica, Lista, Rodape, Vazio } from '../kit/index.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
 import { ControlesColunas } from './tabela/ControlesColunas.tsx';
 import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
 import { csvDaTabela } from './tabela/csv.ts';
@@ -22,14 +25,18 @@ const COLS: Col[] = [
   { key: 'number', labelKey: 'col_number' },
   { key: 'name', labelKey: 'col_name' },
   { key: 'levelName', labelKey: 'col_level' },
-  { key: 'area', labelKey: 'col_area', decimals: 2, quantity: 'area' },
-  { key: 'perimeter', labelKey: 'col_perimeter', decimals: 2, quantity: 'length' },
+  { key: 'area', labelKey: 'col_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'perimeter', labelKey: 'col_perimeter', decimals: 2, quantity: 'length', somavel: true },
   { key: 'ceilingHeight', labelKey: 'col_ceiling_height', decimals: 2, quantity: 'length' },
-  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume' },
+  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume', somavel: true },
   { key: 'floorFinish', labelKey: 'col_floor_finish' },
   { key: 'wallFinish', labelKey: 'col_wall_finish' },
   { key: 'ceilingFinish', labelKey: 'col_ceiling_finish' },
 ];
+
+const GRUPOS: CamposDeGrupo<RoomScheduleRow> = {
+  nivel: (r) => [r.levelId, r.levelName],
+};
 
 type Sort = Ordem<keyof RoomScheduleRow & string>;
 
@@ -60,6 +67,7 @@ export function RoomScheduleDialog(): ReactElement {
   }, [schedule, levelId, sort, lang]);
 
   const totals = useMemo(() => sumRoomRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
   const colunas = useMemo(() => colunasDaTela(COLS, units, t, ''), [units, t]);
   const visiveis = colunasVisiveis(colunas, ocultas);
@@ -69,7 +77,7 @@ export function RoomScheduleDialog(): ReactElement {
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
     // i18n: passar `lang` quando o engine aceitar (cabeçalho e separador decimal do CSV).
-    const status = await saveText(`${base}-${t.scx_csv_file_room}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => roomScheduleToCsv(l, sumRoomRows(l), units, lang), chaves: chavesCsv, ocultas }));
+    const status = await saveText(`${base}-${t.scx_csv_file_room}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => roomScheduleToCsv(l, sumRoomRows(l), units, lang), chaves: chavesCsv, ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -96,6 +104,7 @@ export function RoomScheduleDialog(): ReactElement {
       <div className="wsched-bar">
         <label htmlFor="rsc-level">{t.col_level}</label>
         <Lista id="rsc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
         <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
       </div>
 
@@ -103,7 +112,7 @@ export function RoomScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{translate(lang, 'scx_empty_room', { key: sufixoAtalho('room') })}</Vazio> : <Dica>{t.sched_none_room}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} chave={(r) => r.roomId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoomScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.roomId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoomScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_room_one : t.sched_noun_room}</span>
             <span>{t.sched_total_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

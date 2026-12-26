@@ -22,6 +22,9 @@ import { useUi } from '../../editor/state.ts';
 import { useUnits } from '../useUnits.ts';
 import { Dialog } from './Dialog.tsx';
 import { Botao, Dica, Lista, Rodape, Vazio } from '../kit/index.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
 import { ControlesColunas } from './tabela/ControlesColunas.tsx';
 import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
 import { csvDaTabela } from './tabela/csv.ts';
@@ -39,10 +42,15 @@ const COLS: Col[] = [
   { key: 'topLevelName', labelKey: 'egs_csv_col_nivel_topo' },
   { key: 'height', labelKey: 'egs_csv_col_altura', decimals: 2, quantity: 'length' },
   { key: 'sectionArea', labelKey: 'str_fld_section_area', decimals: 3, quantity: 'area' },
-  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume' },
-  { key: 'areaFormwork', labelKey: 'col_formwork', decimals: 2, quantity: 'area' },
-  { key: 'cost', labelKey: 'col_cost', decimals: 2, quantity: 'currency' },
+  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume', somavel: true },
+  { key: 'areaFormwork', labelKey: 'col_formwork', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'cost', labelKey: 'col_cost', decimals: 2, quantity: 'currency', somavel: true },
 ];
+
+const GRUPOS: CamposDeGrupo<ColumnScheduleRow> = {
+  tipo: (r) => [r.typeId, r.typeName],
+  nivel: (r) => [r.baseLevelId, r.baseLevelName],
+};
 
 type Sort = Ordem<keyof ColumnScheduleRow & string>;
 
@@ -77,6 +85,7 @@ export function ColumnScheduleDialog(): ReactElement {
   }, [schedule, levelId, typeId, sort, lang]);
 
   const totals = useMemo(() => sumColumnRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
   const colunas = useMemo(() => colunasDaTela(COLS, units, t, ''), [units, t]);
   const visiveis = colunasVisiveis(colunas, ocultas);
@@ -85,7 +94,7 @@ export function ColumnScheduleDialog(): ReactElement {
 
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
-    const status = await saveText(`${base}-${t.scx_csv_file_column}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => columnScheduleToCsv(l, sumColumnRows(l), units, lang), chaves: chavesCsv, ocultas }));
+    const status = await saveText(`${base}-${t.scx_csv_file_column}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => columnScheduleToCsv(l, sumColumnRows(l), units, lang), chaves: chavesCsv, ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -114,6 +123,7 @@ export function ColumnScheduleDialog(): ReactElement {
         <Lista id="csc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
         <label htmlFor="csc-type">{t.col_type}</label>
         <Lista id="csc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
         <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
       </div>
 
@@ -121,7 +131,7 @@ export function ColumnScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_column}</Vazio> : <Dica>{t.sched_none_column}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} chave={(r) => r.columnId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof ColumnScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.columnId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof ColumnScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_column_one : t.sched_noun_column}</span>
             <span>{t.col_volume} {formatQuantity(units, 'volume', totals.volume, { decimals: 3 })}</span>
