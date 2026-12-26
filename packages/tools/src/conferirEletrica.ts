@@ -8,7 +8,7 @@ import { isComponent, levelElevation, type Component, type Id, type Project } fr
  */
 
 export type MotivoDeFalha =
-  | 'no_ar' | 'em_vao' | 'em_revestimento' | 'fora_da_face' | 'em_pilar' | 'em_viga' | 'viga_na_altura_da_laje'
+  | 'no_ar' | 'em_vao' | 'em_revestimento' | 'fora_da_face' | 'junto_do_vao' | 'em_pilar' | 'em_viga' | 'viga_na_altura_da_laje' | 'viga_ao_longo'
   | 'sem_caminho' | 'ponta_solta' | 'pontas_afastadas' | 'sem_fio' | 'trecho_repetido'
   | 'ocupacao' | 'curvatura' | 'bitola'
   | 'atravessa_peca';
@@ -48,35 +48,6 @@ export function pecasDeConduto(p: Project): PecaEletrica[] {
   });
 }
 
-interface Prisma { id: Id; dentro: (q: V3) => boolean }
-
-/** Pilares e vigas (do próprio projeto ou do estrutural dado como referência). */
-function estrutura(p: Project): { pilares: Prisma[]; vigas: Prisma[] } {
-  const pilares: Prisma[] = [];
-  const vigas: Prisma[] = [];
-  for (const e of Object.values(p.elements)) {
-    if (e.kind === 'column') {
-      const t = p.columnTypes?.[e.typeId] as { width?: number; depth?: number } | undefined;
-      const [w, d] = [t?.width ?? 0.3, t?.depth ?? 0.3];
-      const z0 = levelElevation(p, e.levelId) + (e.baseOffset ?? 0);
-      const z1 = e.topLevelId ? levelElevation(p, e.topLevelId) + (e.topOffset ?? 0) : z0 + (e.height ?? 2.8);
-      const [c, s] = [Math.cos(e.rotation ?? 0), Math.sin(e.rotation ?? 0)];
-      pilares.push({ id: e.id, dentro: (q) => q[2] > z0 && q[2] < z1 && Math.abs((q[0] - e.at.x) * c + (q[1] - e.at.y) * s) < w / 2 && Math.abs(-(q[0] - e.at.x) * s + (q[1] - e.at.y) * c) < d / 2 });
-    } else if (e.kind === 'beam') {
-      const t = p.beamTypes?.[e.typeId] as { width?: number; depth?: number } | undefined;
-      const [w, h] = [t?.width ?? 0.2, t?.depth ?? 0.4];
-      const topo = levelElevation(p, e.levelId) + (e.zOffset ?? 0);
-      const l = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) || 1;
-      const [ux, uy] = [(e.b.x - e.a.x) / l, (e.b.y - e.a.y) / l];
-      vigas.push({ id: e.id, dentro: (q) => {
-        const t2 = (q[0] - e.a.x) * ux + (q[1] - e.a.y) * uy;
-        return q[2] > topo - h && q[2] < topo && t2 > 0 && t2 < l && Math.abs(-(q[0] - e.a.x) * uy + (q[1] - e.a.y) * ux) < w / 2;
-      } });
-    }
-  }
-  return { pilares, vigas };
-}
-
 /** Onde está um ponto da superfície do tubo: `null` = dentro de laje (estrutura), parede ou piso. */
 export function lugarDoPonto(p: Project, q: V3): Extract<MotivoDeFalha, 'no_ar' | 'em_vao' | 'em_revestimento'> | null {
   const lajes = E.lajesEstruturais(p);
@@ -96,6 +67,12 @@ export function lugarDoPonto(p: Project, q: V3): Extract<MotivoDeFalha, 'no_ar' 
   return sobre.some((f) => q[2] > f.fundo && q[2] < f.topo) ? 'em_revestimento' : 'no_ar';
 }
 
+const distanciaAoVao = (q: V3, anel: readonly { x: number; y: number }[]): number =>
+  Math.min(...anel.map((u, i) => {
+    const v = anel[(i + 1) % anel.length]!;
+    return distanciaEntreSegmentos([q[0], q[1], 0], [q[0], q[1], 0], [u.x, u.y, 0], [v.x, v.y, 0]);
+  }));
+
 /** Eixo e quatro pontos da superfície em cada passo do trecho. */
 function* amostras(x: PecaEletrica): Generator<{ eixo: V3; aro: V3[] }> {
   const d: V3 = [x.b[0] - x.a[0], x.b[1] - x.a[1], x.b[2] - x.a[2]];
@@ -112,7 +89,7 @@ function* amostras(x: PecaEletrica): Generator<{ eixo: V3; aro: V3[] }> {
 }
 
 function conferirLugar(p: Project, ref: Project, pecas: readonly PecaEletrica[]): Falha[] {
-  const { pilares, vigas } = estrutura(ref);
+  const { pilares, vigas } = E.pilaresEVigas(ref);
   const lajes = E.lajesEstruturais(p);
   const falhas: Falha[] = [];
   for (const x of pecas) {
@@ -129,9 +106,14 @@ function conferirLugar(p: Project, ref: Project, pecas: readonly PecaEletrica[])
       const centro = lugarDoPonto(p, eixo);
       if (centro) anotar(centro, eixo);
       else if (aro.some((q) => lugarDoPonto(p, q) !== null)) anotar('fora_da_face', eixo);
-      for (const c of pilares) if (c.dentro(eixo)) anotar('em_pilar', eixo, c.id);
+      for (const c of pilares) if (E.noPrisma(c, ...eixo)) anotar('em_pilar', eixo, c.id);
+      for (const f of lajes) {
+        if (eixo[2] < f.estruturaFundo || eixo[2] > f.estruturaTopo || !E.pontoNaLaje(f.slab, { x: eixo[0], y: eixo[1] })) continue;
+        if (aro.some((q) => f.slab.holes.some((h) => distanciaAoVao(q, h) < E.DISTANCIA_DO_VAO_M - FOLGA_M))) anotar('junto_do_vao', eixo);
+      }
       for (const v of vigas) {
-        if (!v.dentro(eixo)) continue;
+        if (!E.noPrisma(v, ...eixo)) continue;
+        if (!E.atravessaDeTraves(v, x.a, x.b)) anotar('viga_ao_longo', eixo, v.id);
         const naLaje = lajes.some((f) => eixo[2] >= f.estruturaFundo - FOLGA_M && eixo[2] <= f.estruturaTopo + FOLGA_M && E.pontoNaLaje(f.slab, { x: eixo[0], y: eixo[1] }));
         anotar(naLaje ? 'viga_na_altura_da_laje' : 'em_viga', eixo, v.id);
       }

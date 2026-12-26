@@ -8,7 +8,7 @@ import { parDiretoPermitido, trechoMinimoDe } from './conformidadeConexoes.ts';
 import { trechosAcimaDoLimite } from './curvasEntreCaixas.ts';
 import { curvaturasFechadas } from './curvaturaFlexivel.ts';
 import { diagnosticarEletrica } from '../eletrica/diagnosticoEletrico.ts';
-import { afastamentoDoPar, ligacoesCompativeis, ligacoesDoComponenteNoMundo, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
+import { afastamentoDoPar, ligacoesCompativeis, ligacoesDoComponenteNoMundo, type LigacaoNoMundo, dnMaximoDaEntrada } from './ligacoesEncaixe.ts';
 import { geracaoDosTiposDeTubulacao } from './tiposTubulacao.ts';
 import { usarEdicoesDoProjeto } from './tiposTubulacaoEdicao.ts';
 import { contextoDoProjeto, type ContextoDoProjeto } from './contextoCache.ts';
@@ -155,6 +155,8 @@ function diagnosticarDnIncoerente(p: Project, c: Component, noMundo: Map<Id, Lig
     if (!ehPontaCanonica(c.id, lig.id, outro.id, cx.ligacaoId)) continue;
     const alvo = noMundo.get(outro.id)?.find((l) => l.id === cx.ligacaoId);
     if (!alvo) continue;
+    const maximo = dnMaximoDaEntrada(outro.familyId);
+    if (maximo !== undefined && dnTubo <= maximo + TOLERANCIA_DN_MM) continue;
     const dnPorta = dnDaPortaConectada(p, outro, alvo);
     if (dnPorta !== null && Math.abs(dnTubo - dnPorta) > TOLERANCIA_DN_MM) {
       out.push({ codigo: 'dn_incoerente', elementId: c.id, ligacaoId: lig.id, outroId: outro.id, valor: dnTubo, limite: dnPorta });

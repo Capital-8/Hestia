@@ -18,6 +18,8 @@ export type LigacaoNoMundo = LigacaoResolvida & {
    * conexão é feita pelo DN. Ausente = compare a medida resolvida (seção sem DN, peça de bitola ambígua).
    */
   dnNominal?: number;
+  /** Entrada de nocaute escalonado (caixa e quadro elétricos): recebe eletroduto de qualquer DN até este (mm). */
+  dnMaximo?: number;
 };
 
 /** Resultado de `ligacoesCompativeis`: `ok` ou o motivo fixo da primeira regra que recusa (ordem do CONTRATO §3). */
@@ -49,6 +51,7 @@ function mesmaMedida(x: number, y: number): boolean {
  */
 function mesmasBitolas(a: LigacaoNoMundo, b: LigacaoNoMundo): boolean {
   if (a.secao === 'redonda') {
+    if (cabeNaEntrada(a, b) || cabeNaEntrada(b, a)) return true;
     if (typeof a.dnNominal === 'number' && typeof b.dnNominal === 'number') {
       return Math.abs(a.dnNominal - b.dnNominal) <= TOLERANCIA_DN_MM;
     }
@@ -56,6 +59,23 @@ function mesmasBitolas(a: LigacaoNoMundo, b: LigacaoNoMundo): boolean {
   }
   return mesmaMedida(a.largura, b.largura) && mesmaMedida(a.altura, b.altura);
 }
+
+const cabeNaEntrada = (entrada: LigacaoNoMundo, tubo: LigacaoNoMundo): boolean =>
+  entrada.dnMaximo !== undefined && tubo.dnMaximo === undefined && (tubo.dnNominal ?? tubo.diametro * 1000) <= entrada.dnMaximo + TOLERANCIA_DN_MM;
+
+/**
+ * Maior eletroduto (DN, mm) que as entradas da caixa ou do quadro recebem: os nocautes são escalonados, um mesmo furo serve a mais
+ * de uma bitola, e cada entrada de uma mesma caixa pode levar um DN diferente.
+ */
+const DN_MAXIMO_DA_ENTRADA: Readonly<Record<string, number>> = {
+  fam_caixa_4x2: 32,
+  fam_caixa_4x4: 32,
+  fam_caixa_octogonal: 32,
+  fam_caixa_passagem: 50,
+  fam_quadro_distribuicao_eletrico: 32,
+};
+
+export const dnMaximoDaEntrada = (familyId: string): number | undefined => DN_MAXIMO_DA_ENTRADA[familyId];
 
 /** Valor numérico do ambiente resolvido (mm ou número), ou `null`. */
 function numeroDoEnv(env: Record<string, unknown>, chave: string): number | null {
@@ -252,7 +272,8 @@ export function encaixarLigacoes(
   return { candidata: melhor, deslocamento };
 }
 
-function transformarLigacao(lig: LigacaoResolvida, m: readonly number[], dnNominal?: number): LigacaoNoMundo {
+function transformarLigacao(lig: LigacaoResolvida, m: readonly number[], familyId: string, dnNominal?: number): LigacaoNoMundo {
+  const dnMaximo = lig.dominio === 'eletroduto' ? dnMaximoDaEntrada(familyId) : undefined;
   const px = lig.posicao[0], py = lig.posicao[1], pz = lig.posicao[2];
   // Ligação interna marcada como `corpoParaDentro` (ex.: soquete dentro do bojo/corpo): a direção da família aponta para
   // fora da caixa (auditoria geométrica) e a direção efetiva no mundo é a oposta, que é por onde a lâmpada entra.
@@ -262,6 +283,7 @@ function transformarLigacao(lig: LigacaoResolvida, m: readonly number[], dnNomin
   return {
     ...lig,
     ...(dnNominal !== undefined ? { dnNominal } : {}),
+    ...(dnMaximo !== undefined ? { dnMaximo } : {}),
     posicaoMundo: [g(0) * px + g(4) * py + g(8) * pz + g(12), g(1) * px + g(5) * py + g(9) * pz + g(13), g(2) * px + g(6) * py + g(10) * pz + g(14)],
     direcaoMundo: [g(0) * dx + g(4) * dy + g(8) * dz, g(1) * dx + g(5) * dy + g(9) * dz, g(2) * dx + g(6) * dy + g(10) * dz],
   };
@@ -272,7 +294,7 @@ function transformarLigacao(lig: LigacaoResolvida, m: readonly number[], dnNomin
  * chama já resolveu o DN da porta (ver `dnNominalDaPorta`); sem ele, a compatibilidade cai na medida externa.
  */
 export function ligacaoNoMundo(lig: LigacaoResolvida, componente: Component, dnNominal?: number): LigacaoNoMundo {
-  return transformarLigacao(lig, matrizDoComponente(componente), dnNominal);
+  return transformarLigacao(lig, matrizDoComponente(componente), componente.familyId, dnNominal);
 }
 
 const LIGACOES_CACHE = new WeakMap<ResolucaoFamilia, WeakMap<Component, LigacaoNoMundo[]>>();
@@ -296,7 +318,7 @@ export function ligacoesDoComponenteNoMundo(res: ResolucaoFamilia, componente: C
     return vazio;
   }
   const m = matrizDoComponente(componente);
-  const saida = bruto.map((l) => transformarLigacao(l, m, dnNominalDaPorta(res, l)));
+  const saida = bruto.map((l) => transformarLigacao(l, m, componente.familyId, dnNominalDaPorta(res, l)));
   porComp.set(componente, saida);
   return saida;
 }

@@ -3,6 +3,7 @@ import { familiaDaBiblioteca, isComponent, levelElevation, type Id, type Project
 import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
 import { planejarLigacao, type AlternativaLigacao } from './ligarRota.ts';
 import { planejarLigacaoPorCaminho } from './ligarRotaCaminho.ts';
+import { planejarFlexivel } from './ligarRotaBusca.ts';
 import { dnNominalDaPonta, ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
 import { aplicarPlanoTrecho } from './tuboPegadoresPlano.ts';
 import type { ToolEnv, ToolOptions } from './types.ts';
@@ -22,6 +23,15 @@ export interface ResultadoGravacaoLigacao {
   gravados: number;
   /** Trechos que o motor do eletroduto recusou (a fala traz o motivo). */
   recusados: { circuitoId: Id; de: string; para: string; motivo: string; codigo?: 'fora_da_laje' }[];
+  /** Trechos flexíveis sem caminho livre pela busca, gravados pela rota simples (a conferir). */
+  semBusca?: { circuitoId: Id; de: string; para: string }[];
+}
+
+export interface OpcoesGravacao {
+  /** Modelo com os pilares e vigas, quando não estão no próprio projeto. */
+  estrutura?: Project;
+  /** DN do trecho flexível quando difere do nominal da entrada. */
+  dnDaRota?: (de: PortaDeEletroduto, para: PortaDeEletroduto) => number | undefined;
 }
 
 const MOTIVO_FORA_DA_LAJE = 'O eletroduto não coube dentro da laje nem da parede: trecho não criado. Use o eletroduto flexível.';
@@ -103,7 +113,7 @@ function rotaDentroDaLaje(
  * Grava as rotas dos planos (um por circuito) numa única transação via M12.
  * Cada rota sobe pela laje na cota `plano.cotaM` desviando de aberturas e desce até o quadro/caixa ligado.
  */
-export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonly PlanoLigacao[]): ResultadoGravacaoLigacao {
+export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonly PlanoLigacao[], opcoes: OpcoesGravacao = {}): ResultadoGravacaoLigacao {
   const resultado: ResultadoGravacaoLigacao = { gravados: 0, recusados: [] };
   const rotasParaGravar = planos.filter((pl) => pl.rotas.length > 0);
   if (rotasParaGravar.length === 0) return resultado;
@@ -150,6 +160,24 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
         }
         const famTubo = store.project.componentFamilies?.[familiaTubo] ?? familiaDaBiblioteca(familiaTubo);
         const raioM = flexivel && tipoTubo && famTubo ? (raioMinimoMm(tipoTubo, famTubo, dnDe) ?? 120) / 1000 : 0.12;
+        if (flexivel && tipoTubo && famTubo) {
+          const dn = opcoes.dnDaRota?.(r.de, r.para) ?? dnDe;
+          const antes = new Set(Object.keys(store.project.elements));
+          const achada = planejarFlexivel(store.project, {
+            nivel, de: r.de, para: r.para, abertas, dn, curvaM: (raioMinimoMm(tipoTubo, famTubo, dn) ?? 120) / 1000, familiaId: familiaTubo,
+            ...(opcoes.estrutura ? { estrutura: opcoes.estrutura } : {}),
+          });
+          const feita = achada ? aplicarPlanoTrecho(envRota, achada, 'Ligar circuitos ao quadro') : null;
+          if (process.env.ROTA_LOG && feita && !feita.ok) console.error('recusa ao gravar', r.de.componentId, r.para.componentId, feita.motivo);
+          if (achada && feita?.ok) {
+            for (const e of Object.values(store.project.elements)) {
+              if (!antes.has(e.id) && isComponent(e) && e.values?.DN !== dn) store.exec({ type: 'updateComponent', id: e.id, patch: { values: { ...e.values, DN: dn } } });
+            }
+            resultado.gravados += Math.max(1, achada.fantasmas.length);
+            continue;
+          }
+          (resultado.semBusca ??= []).push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para) });
+        }
         const caminho = flexivel
           ? calcularCaminhoPelaLaje(store.project, nivel, r.de, r.para, plano.cotaM, { flexivel: true, raioMinimoM: raioM })
           : (r.pontos ?? calcularCaminhoPelaLaje(store.project, nivel, r.de, r.para, plano.cotaM));
