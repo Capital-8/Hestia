@@ -137,16 +137,16 @@ describe('conjunto assistido de pranchas do preventivo', () => {
     });
     const texts = buildSheetDrawList(s.project, floorId!, 'pt')!.groups.flatMap((g) => g.texts.map((x) => x.text));
     expect(texts).toEqual(expect.arrayContaining([
-      'Título do projeto preventivo: Preventivo revisado',
-      'Situação da análise: Em análise',
-      'Responsável técnico: Responsável A',
-      'Registro do responsável técnico: Registro 1',
-      'Segundo responsável técnico: Responsável B',
-      'Registro do segundo responsável: Registro 2',
-      'Endereço: Rua A, 10',
-      'Data: ' + sheet.titleBlock.date,
+      'Título do projeto preventivo', 'Preventivo revisado',
+      'Situação da análise', 'Em análise',
+      'Responsável técnico', 'Responsável A',
+      'Registro do responsável técnico', 'Registro 1',
+      'Segundo responsável técnico', 'Responsável B',
+      'Registro do segundo responsável', 'Registro 2',
+      'Endereço', 'Rua A, 10',
+      'Data', sheet.titleBlock.date,
     ]));
-    expect(texts).toContain('Escala: 1:100');
+    expect(texts).toEqual(expect.arrayContaining(['Escala', '1:100']));
   });
 
   it('o quadro de áreas por pavimento aparece como fonte manual quando o projeto tem preventivo', () => {

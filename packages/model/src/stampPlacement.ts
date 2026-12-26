@@ -39,8 +39,8 @@ export function stampOptionalRows(t: StampTemplate, s: Partial<Pick<Sheet, 'titl
 export const stampHasRevisionsCell = (t: Pick<StampTemplate, 'elements'>): boolean =>
   t.elements.some((e) => e.kind === 'grid' && e.cells.some((c) => c.special === 'revisions'));
 
-/** Linhas ocupadas pela tabela de revisões (com cabeçalho há sempre ao menos uma em branco). */
-const revisionRows = (r: StampRevisionTable, n: number): number => (r.header ? Math.max(1, n) + 1 : n);
+/** Linhas ocupadas pela tabela de revisões (o cabeçalho só aparece quando há revisão). */
+const revisionRows = (r: StampRevisionTable, n: number): number => (r.header && n > 0 ? n + 1 : n);
 
 export function stampPlacement(t: StampTemplate, s: PlacementSheet): StampPlacement {
   const inner = sheetInnerBox(s);
