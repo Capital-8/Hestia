@@ -11,7 +11,8 @@ import type { Vista } from './vista.mts';
  */
 export function madeira(p: Planta3d, v: Vista, d: number): Camada {
   const H = p.g.boundsMax[2];
-  const tubos = p.pecas.filter((q) => q.slot === 'casca').map((q) => eixoDoTubo(p, q)).filter((t) => t.pts.length > 1);
+  // raízes rentes ao chão ficam de fora: viravam riscos soltos ao pé do tronco
+  const tubos = p.pecas.filter((q) => q.slot === 'casca').map((q) => eixoDoTubo(p, q)).filter((t) => t.pts.length > 1 && Math.max(...t.pts.map((q) => q[2])) > H * 0.06);
   const grosso = Math.max(...tubos.map((t) => t.raios[0]!), 0);
   const comp = (t: { pts: V3[] }): number => t.pts.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - t.pts[i]![0], q[1] - t.pts[i]![1], q[2] - t.pts[i]![2]), 0);
   const pecas = tubos.filter((t) => t.raios[0]! > grosso * 0.22 && comp(t) > H * 0.08).map((t) => {

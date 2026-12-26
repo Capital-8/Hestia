@@ -1,7 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import ipeAmarelo from './dados/ipe_amarelo.json' with { type: 'json' };
-import palmeiraImperial from './dados/palmeira_imperial.json' with { type: 'json' };
-import araucaria from './dados/araucaria.json' with { type: 'json' };
+import { DESENHOS } from './dados/indice.ts';
 
 /**
  * Desenho 2D das espécies, gerado a partir do modelo 3D (`tools/vegetacao2d`). Em milésimos: de lado, a copa tem
@@ -30,11 +28,7 @@ export interface VistaDoDesenho {
   i: Vec2[][];
 }
 
-const ESPECIES: Readonly<Record<string, DesenhoCru>> = {
-  ipe_amarelo: ipeAmarelo,
-  palmeira_imperial: palmeiraImperial,
-  araucaria,
-};
+const ESPECIES: Readonly<Record<string, DesenhoCru>> = DESENHOS;
 
 /** A partir deste denominador de escala (1:200 ou menor) usa o nível reduzido. */
 export const ESCALA_DO_NIVEL_REDUZIDO = 200;

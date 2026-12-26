@@ -73,7 +73,7 @@ function frondesDeRaques(p: Planta3d): Fronde[] {
   }
   return amostras.map((espinha, n) => ({
     espinha,
-    lado: espinha.map((s, i): V3 => {
+    lado: espinha.map((_, i): V3 => {
       const t = soma(espinha[Math.min(8, i + 1)]!, espinha[Math.max(0, i - 1)]!, -1);
       const l = Math.hypot(t[0], t[1]) || 1;
       const w = Math.max(largura[n]![i]!, H * 0.004);

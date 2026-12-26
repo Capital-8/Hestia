@@ -184,7 +184,7 @@ export function desenharCopa(p: Planta3d, v: Vista, reduzido: boolean): Desenho 
 
   // arbustos são massa de folhas até o chão: sem tronco à vista; coníferas levam o tronco e os andares de galhos
   const massa = p.sp.grupo === 'arbustos';
-  const conica = p.sp.simbolo2d === 'conifera' || p.sp.simbolo2d === 'coluna';
+  const conica = p.sp.simbolo2d === 'conifera';
   const principais = massa ? [] : galhos(p, conica ? 200 : 14);
   const tronco = principais[0];
   const pontas = principais.slice(1).map((g) => g.pts.map(proj));

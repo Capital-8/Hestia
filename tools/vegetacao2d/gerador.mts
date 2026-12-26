@@ -3,6 +3,7 @@ import type { Vec2 } from '@hestia/geom';
 import { CATALOGO_VEGETACAO } from '../../packages/render/src/vegetacao/catalogo.ts';
 import type { Desenho } from './camadas.mts';
 import { simplificar } from './contorno.mts';
+import { desenharContorno } from './estiloContorno.mts';
 import { desenharCopa } from './estiloCopa.mts';
 import { desenharLaminas } from './estiloLaminas.mts';
 import { desenharRosetas } from './estiloRosetas.mts';
@@ -11,10 +12,16 @@ import { desenharVerticilo } from './estiloVerticilo.mts';
 import { carregarPlanta, type Planta3d } from './malha.mts';
 import { lateral, TOPO, type Vista } from './vista.mts';
 
-export const PILOTO = ['ipe_amarelo', 'palmeira_imperial', 'araucaria'];
-
 /** Todo o catálogo, na ordem dele. */
 export const TODAS = CATALOGO_VEGETACAO.map((e) => e.id);
+
+/** Vistas que saem só com o contorno simples da copa; o traço próprio fica para depois. */
+export const SO_CONTORNO: Readonly<Record<string, { planta: boolean; lados: boolean }>> = {
+  coqueiro: { planta: true, lados: true },
+  araucaria: { planta: true, lados: false },
+  barba_de_serpente: { planta: true, lados: false },
+  espada_de_sao_jorge: { planta: true, lados: false },
+};
 
 /** O traço é escolhido pelo porte da espécie. */
 function estilo(p: Planta3d): (p: Planta3d, v: Vista, reduzido: boolean) => Desenho {
@@ -39,7 +46,10 @@ function normalizar(d: Desenho, topo: boolean): { m: number[][]; l: number[][]; 
     const x0 = Math.min(...todos.map((q) => q.x));
     const x1 = Math.max(...todos.map((q) => q.x));
     const h = Math.max(...todos.map((q) => q.y));
-    f = (q) => ({ x: (q.x - (x0 + x1) / 2) / (x1 - x0), y: Math.max(0, q.y) / h });
+    // o traço que quase toca o chão encosta nele: a altura desenhada é a altura toda
+    const pe = Math.min(...todos.map((q) => q.y));
+    const chao = pe < h * 0.02 ? pe : 0;
+    f = (q) => ({ x: (q.x - (x0 + x1) / 2) / (x1 - x0), y: Math.max(0, q.y - chao) / (h - chao) });
   }
   const inteiros = (l: Vec2[]): number[] => {
     const out: number[] = [];
@@ -59,7 +69,9 @@ const pontos = (v: { l: number[][]; i: number[][] }): number => [...v.l, ...v.i]
 
 export function gerarEspecie(id: string): { texto: string; resumo: string } {
   const p = carregarPlanta(id);
-  const desenhar = estilo(p);
+  const proprio = estilo(p);
+  const simples = SO_CONTORNO[id];
+  const desenhar = (q: Planta3d, v: Vista, reduzido: boolean): Desenho => ((v.topo ? simples?.planta : simples?.lados) ? desenharContorno : proprio)(q, v, reduzido);
   const nivel = (reduzido: boolean) => ({
     topo: normalizar(desenhar(p, TOPO, reduzido), true),
     lados: [0, 1, 2, 3].map((k) => normalizar(desenhar(p, lateral((k * Math.PI) / 2), reduzido), false)),
