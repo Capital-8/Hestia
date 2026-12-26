@@ -104,7 +104,7 @@ export interface SheetView3DCamera {
 }
 
 /** Tabela/quadro do programa que pode ir para a prancha (quantitativos e materiais). */
-export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings' | 'ferros' | 'resumoAco' | 'tabelaPesos';
+export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings' | 'columns' | 'beams' | 'footings' | 'ferros' | 'resumoAco' | 'tabelaPesos';
 
 /** Faixa de linhas (índices do quadro completo, fim exclusivo) de um bloco lado a lado da tabela na prancha. */
 export interface SheetTableBlock {

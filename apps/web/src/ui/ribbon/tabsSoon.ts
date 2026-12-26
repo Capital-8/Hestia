@@ -10,6 +10,7 @@ import { painelPlantasDisciplina } from './sistemas/plantas.ts';
 import { painelLigacoes } from './sistemas/ligacoes.ts';
 import { painelMecanico } from './sistemas/mecanico.ts';
 import { painelAnalisarSistemas } from './sistemas/analisar.ts';
+import { painelTabelas } from './botaoTabelas.ts';
 import { act, panel, soon, soonS, split, stack, t, tool, type RibbonItem, type RibbonPanel, type RibbonTab, type RibbonTabId, type Txt } from './model.ts';
 
 /**
@@ -72,7 +73,7 @@ export const TABS_SOON: RibbonTab[] = [
     // Grupo Mecânico já existente (Equipamento em breve e Componente); fica depois dos cinco grupos por disciplina.
     painelMecanico(),
   ),
-  tab('analisar', t('Analisar', 'Analyze'), painelAnalisarSistemas()),
+  tab('analisar', t('Analisar', 'Analyze'), painelAnalisarSistemas(), painelTabelas()),
   tab('massa', t('Massa e terreno', 'Massing & Site'),
     panel('mas-massa', t('Modelo de massa', 'Conceptual Mass'),
       ...(MASSA_NA_FAIXA

@@ -226,7 +226,7 @@ describe('importIfc — reconhecimento de elétrica', () => {
     expect(comp.hospedeiro).toMatchObject({ tipo: 'parede', lado: 'esquerda', aoLongo: 1.04, profundidadeMm: 0 });
     expect(comp.rotation).toBeCloseTo(3.14159265, 5);
     expect(report.warnings.length).toBeGreaterThan(0);
-    expect(report.warnings.some((w) => w.includes('1.24') && w.includes('0.30'))).toBe(true);
+    expect(report.warnings.some((w) => w.includes('1,24 m') && w.includes('0,30 m'))).toBe(true);
     const centro = centroDoComponente(project, comp);
     expect(Math.abs(centro[0] - 1.04)).toBeLessThan(0.05);
     expect(Math.abs(centro[1] - 0.225)).toBeLessThan(0.05);

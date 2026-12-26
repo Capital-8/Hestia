@@ -156,10 +156,22 @@ export function intervalosDaLinha(c: ContextoLaje, eixo: EixoCorte, pos: number)
   return out;
 }
 
-/** O plano do corte coincide com o eixo de uma viga paralela a ele? */
-export function posicaoEmVigaParalela(c: ContextoLaje, eixo: EixoCorte, s: number, intervalos: readonly [number, number][]): boolean {
-  const alongMin = Math.min(...intervalos.map(([a]) => a));
-  const alongMax = Math.max(...intervalos.map(([, b]) => b));
+/** O que cada pano tem de medir uma vez só por direção de corte, e não a cada posição candidata. */
+interface MedidasDoCorte {
+  /** Vigas paralelas ao plano: faixa através (lo, hi) e ao longo (aLo, aHi). */
+  vigas: { lo: number; hi: number; aLo: number; aHi: number }[];
+  /** Malhas com a direção e a extensão de cada barra ao longo do corte e através dele. */
+  malhas: { dir: 'u' | 'v'; barras: { along: { min: number; max: number }; cruz: { min: number; max: number } }[] }[];
+}
+
+const MEDIDAS = new WeakMap<ContextoLaje, Partial<Record<EixoCorte, MedidasDoCorte>>>();
+
+function medidasDoCorte(c: ContextoLaje, eixo: EixoCorte): MedidasDoCorte {
+  let porEixo = MEDIDAS.get(c);
+  if (!porEixo) MEDIDAS.set(c, (porEixo = {}));
+  const pronta = porEixo[eixo];
+  if (pronta) return pronta;
+  const vigas: MedidasDoCorte['vigas'] = [];
   for (const e of Object.values(c.project.elements)) {
     if (!e || !isBeam(e) || e.levelId !== c.slab.levelId) continue;
     const dx = e.b.x - e.a.x;
@@ -173,14 +185,21 @@ export function posicaoEmVigaParalela(c: ContextoLaje, eixo: EixoCorte, s: numbe
     const poly = beamPolygon(e, tipo).map((q) => c.local(q));
     const cru = poly.map((q) => (eixo === 'u' ? q.y : q.x));
     const alo = poly.map((q) => (eixo === 'u' ? q.x : q.y));
-    const lo = Math.min(...cru);
-    const hi = Math.max(...cru);
-    if (s < lo - 1e-5 || s > hi + 1e-5) continue;
-    const aLo = Math.min(...alo);
-    const aHi = Math.max(...alo);
-    if (aHi > alongMin + 1e-4 && aLo < alongMax - 1e-4) return true;
+    vigas.push({ lo: Math.min(...cru), hi: Math.max(...cru), aLo: Math.min(...alo), aHi: Math.max(...alo) });
   }
-  return false;
+  const cruz = outroEixo(eixo);
+  const malhas = malhasPorDirecao(c.base.grupos).map((g) => ({
+    dir: direcaoDoGrupo(g),
+    barras: g.barras.map((b) => ({ along: extensao(b, eixo), cruz: extensao(b, cruz) })),
+  }));
+  return (porEixo[eixo] = { vigas, malhas });
+}
+
+/** O plano do corte coincide com o eixo de uma viga paralela a ele? */
+export function posicaoEmVigaParalela(c: ContextoLaje, eixo: EixoCorte, s: number, intervalos: readonly [number, number][]): boolean {
+  const alongMin = Math.min(...intervalos.map(([a]) => a));
+  const alongMax = Math.max(...intervalos.map(([, b]) => b));
+  return medidasDoCorte(c, eixo).vigas.some((v) => s >= v.lo - 1e-5 && s <= v.hi + 1e-5 && v.aHi > alongMin + 1e-4 && v.aLo < alongMax - 1e-4);
 }
 
 function candidatosDeCorte(c: ContextoLaje, eixo: EixoCorte): number[] {
@@ -212,17 +231,13 @@ function avaliarCorte(c: ContextoLaje, eixo: EixoCorte, s: number, centroCruz: n
   if (intervalos.length === 0) return null;
   const comprimento = intervalos.reduce((a, [lo, hi]) => a + hi - lo, 0);
   if (!(comprimento > 1e-6)) return null;
-  const cruz = outroEixo(eixo);
   let cruzando = 0;
   let grupos = 0;
-  for (const g of malhasPorDirecao(c.base.grupos)) {
-    const dir = direcaoDoGrupo(g);
+  for (const { dir, barras } of medidasDoCorte(c, eixo).malhas) {
     const estacoes = new Set<number>();
     let presente = false;
-    for (const b of g.barras) {
-      const eAlong = extensao(b, eixo);
+    for (const { along: eAlong, cruz: eCruz } of barras) {
       if (!intervalos.some(([lo, hi]) => eAlong.max >= lo - TOL_CORTE_M && eAlong.min <= hi + TOL_CORTE_M)) continue;
-      const eCruz = extensao(b, cruz);
       if (dir === eixo) {
         if (eCruz.max - eCruz.min <= 5e-3 && Math.abs((eCruz.min + eCruz.max) / 2 - s) <= TOL_CORTE_M) presente = true;
       } else if (eCruz.min <= s + TOL_CORTE_M && eCruz.max >= s - TOL_CORTE_M) {

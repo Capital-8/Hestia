@@ -141,6 +141,9 @@ export function circulacaoDe(planta: Planta, i: number): { soma: number; maior: 
   return { soma, maior, alem: Math.max(maior - TETO_DO_HALL, soma - TETO_DA_CIRCULACAO, 0) - escada };
 }
 
+/** Peso das exigências não atendidas na planta pronta (quarto na frente é só preferência). */
+export const pesoDasExigencias = (ds: readonly Defeito[]): number => ds.reduce((t, d) => (d.regra === 'quarto.na_frente' ? t : t + d.peso), 0);
+
 /** As exigências que já se medem só pelas paredes: pesam antes de mobiliar, para as finalistas não as quebrarem. */
 export function pesoDasExigenciasDeParede(planta: Planta): number {
   const circ = planta.pavimentos.reduce((t, _, i) => {

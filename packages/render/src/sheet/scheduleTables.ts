@@ -18,6 +18,7 @@ import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from '../detalhamento/est
 import { larguraTextoMm as larguraTextoPapelMm, paperTableHeightMm, paperTablePartsOf, type PaperTableContent, type PaperTableRow } from './paperTable.ts';
 import { TABELA_BLOCO_ESPACO_MM } from './tabelaPaginacao.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
+import { conteudoDaTabelaEstrutura } from './scheduleTablesEstrutura.ts';
 
 /** Quadros/quantitativos do programa desenhados em mm de papel na prancha (mesmo desenho na tela, PDF e DXF). */
 const num = (p: Project, q: Quantity, v: number, decimals = 2): string =>
@@ -295,6 +296,10 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
         rows,
       };
     }
+    case 'columns':
+    case 'beams':
+    case 'footings':
+      return conteudoDaTabelaEstrutura(p, table, lang);
     case 'ferros': {
       const escopo = idsComEscopo(p, view);
       const tf = tabelaFerrosDoProjeto(p, { lang, ...(escopo ? { elementoIds: escopo } : {}) });

@@ -77,6 +77,7 @@ export const PL_VEG030: Record<ChaveVeg030, string> = {
   veg_host_vaso: 'Donica',
   veg_prop_vaso_altura: 'Wysokość donicy',
   veg_prop_cota: 'Przesunięcie pionowe',
+  veg_prop_ocultar_atras: 'Ukrywaj to, co z tyłu',
   veg_prop_qtd: 'Wygenerowane rośliny',
   veg_prop_borrachas: 'Gumki (wyjątki)',
   veg_prop_limpar_borrachas: 'Cofnij gumki',

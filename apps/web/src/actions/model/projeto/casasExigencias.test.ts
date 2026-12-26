@@ -8,6 +8,7 @@ import { applyCommand, createEmptyProject, type Command, type Project } from '@h
 import { describe, expect, it } from 'vitest';
 import { PROGRAMAS_DE_ESTUDO } from '../../../../../../tools/arquiteto/programas-estudo.ts';
 import { modelActions } from '../index.ts';
+import { LARGURA_VAO_ESCADA } from './bloco.ts';
 import { exigencias } from './exigencias.ts';
 import { comprimentoEscadaU, escolherSolucao } from './programa.ts';
 import { banhosNaFrente } from './medidas.ts';
@@ -21,7 +22,7 @@ const PENDENTES: Readonly<Record<string, readonly string[]>> = {
   // S3 e S6 deixaram de ter o defeito (banho na frente; corredor sem luz) com o sobrado largo e o escritório aberto.
   S3: [],
   S4: ['circulacao.teto'],
-  S5: ['banho.na_frente'],
+  S5: [],
   S6: [],
   pedido2: ['circulacao.teto'],
 };
@@ -62,6 +63,9 @@ describe('exigências das casas geradas', () => {
       const vazio = createEmptyProject('exigencias', 'pt');
       const escolha = escolherSolucao(vazio, { ...caso.params, telhado: true }, { levelId: 'lv_0', pavimentos, comprimentoEscada: pavimentos === 2 ? comprimentoEscadaU(vazio, 3) : 3.19 });
       const s = escolha.solucao;
+      // A caixa da escada é rígida: parede vizinha alinhada nunca a estreita (o furo passaria por baixo dela).
+      const vao = s.planta.escada?.vao;
+      if (vao) expect(Math.min(vao.x1 - vao.x0, vao.y1 - vao.y0)).toBeGreaterThanOrEqual(LARGURA_VAO_ESCADA - 1e-6);
       const quebradas = exigencias({ planta: s.planta, geometrias: s.geometrias, moveis: s.moveis! }, { semServico: caso.params.lavanderia === false }).filter((d) => d.regra !== 'quarto.na_frente');
       if (banhosNaFrente(s.planta, s.geometrias).length > 0) quebradas.push({ regra: 'banho.na_frente', peso: 1, detalhe: '' });
       expect([...new Set(quebradas.map((d) => d.regra))].sort(), quebradas.map((d) => `${d.regra}: ${d.detalhe}`).join('\n')).toEqual([...(PENDENTES[caso.id] ?? [])].sort());
