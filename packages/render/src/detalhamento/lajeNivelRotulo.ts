@@ -23,10 +23,23 @@ export function lugarForaDaPlanta(
     for (let x = planta.x0 + r; x <= planta.x1 - r; x += r) pontas.push({ x, y: planta.y0 - d }, { x, y: planta.y1 + d });
   }
   const dist = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
-  const emOrdem = (qs: readonly Vec2[]): { q: Vec2; ancora: Vec2 }[] =>
-    qs.map((q) => ({ q, ancora: naLaje.reduce((m, a) => (dist(a, q) < dist(m, q) ? a : m)) })).sort((a, b) => dist(a.q, a.ancora) - dist(b.q, b.ancora));
+  // A distância de cada candidato sai uma vez: refazê-la a cada comparação da ordenação era o grosso do desenho da laje.
+  const emOrdem = (qs: readonly Vec2[]): { q: Vec2; ancora: Vec2; d: number }[] =>
+    qs.map((q) => {
+      let ancora = naLaje[0]!;
+      let d = dist(ancora, q);
+      for (let i = 1; i < naLaje.length; i++) {
+        const outra = dist(naLaje[i]!, q);
+        if (outra < d) {
+          ancora = naLaje[i]!;
+          d = outra;
+        }
+      }
+      return { q, ancora, d };
+    }).sort((a, b) => a.d - b.d);
   const todos = [...emOrdem(lados), ...emOrdem(pontas)];
-  return todos.find((c) => passa(c.q, c.ancora) && !evita(c.q, c.ancora)) ?? todos.find((c) => passa(c.q, c.ancora)) ?? todos[0]!;
+  const { q, ancora } = todos.find((c) => passa(c.q, c.ancora) && !evita(c.q, c.ancora)) ?? todos.find((c) => passa(c.q, c.ancora)) ?? todos[0]!;
+  return { q, ancora };
 }
 
 /** Nível do topo estrutural da laje (m): nível do pavimento, desnível da peça e camadas acima da estrutura. */
