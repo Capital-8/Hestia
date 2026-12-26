@@ -7,7 +7,7 @@ import type { EletricoReconhecido } from './reconhecerEletricaDados.ts';
 import type { Pt3 } from './ifc.ts';
 import type { StepEntity } from './step.ts';
 import {
-  CELL, TOLERANCIA_LIGACAO_ELETRICA_M, chavePonta, distancia, distanciaCaixa, escolherAlvo, escolherPortaAlvo, ordenarPontas,
+  CELL, TOLERANCIA_LIGACAO_ELETRICA_M, chavePonta, distancia, distanciaCaixa, escolherAlvo, infoDaPorta, escolherPortaAlvo, ordenarPontas,
   type AlvoCandidato, type CaixaAlvo, type Ponta, type PortaResolvida,
 } from './reconhecerEletricaLigacoesPlano.ts';
 
@@ -28,7 +28,7 @@ function chaveCelula(ix: number, iy: number, iz: number): string {
   return `${ix},${iy},${iz}`;
 }
 
-function adicionarCelula<T>(mapa: Map<string, T[]>, chave: string, valor: T): void {
+function adicionar<K, T>(mapa: Map<K, T[]>, chave: K, valor: T): void {
   const lista = mapa.get(chave);
   if (lista) lista.push(valor);
   else mapa.set(chave, [valor]);
@@ -114,7 +114,7 @@ function inserirCaixa(grade: Map<string, CaixaAlvo[]>, caixa: CaixaAlvo): void {
   for (let ix = minX; ix <= maxX; ix++) {
     for (let iy = minY; iy <= maxY; iy++) {
       for (let iz = minZ; iz <= maxZ; iz++) {
-        adicionarCelula(grade, chaveCelula(ix, iy, iz), caixa);
+        adicionar(grade, chaveCelula(ix, iy, iz), caixa);
       }
     }
   }
@@ -208,7 +208,7 @@ function resolverLigacaoDePortaIfc(ctx: Ctx, info: EletricoReconhecido, port: St
 
 function ligarPortasDoArquivo(
   ctx: Ctx,
-  reconhecidosPorEntidade: ReadonlyMap<number, EletricoReconhecido>,
+  reconhecidosPorEntidade: ReadonlyMap<number, readonly EletricoReconhecido[]>,
   pontas: Ponta[],
   sistemas: SistemaMapa,
 ): number {
@@ -224,8 +224,8 @@ function ligarPortasDoArquivo(
     const pa = ctx.f.entity(portaA), pb = ctx.f.entity(portaB);
     if (!pa || !pb) continue;
     const prodA = portToProduct.get(portaA), prodB = portToProduct.get(portaB);
-    const infoA = prodA !== undefined ? reconhecidosPorEntidade.get(prodA) : undefined;
-    const infoB = prodB !== undefined ? reconhecidosPorEntidade.get(prodB) : undefined;
+    const infoA = prodA !== undefined ? infoDaPorta(ctx, reconhecidosPorEntidade.get(prodA), pa) : undefined;
+    const infoB = prodB !== undefined ? infoDaPorta(ctx, reconhecidosPorEntidade.get(prodB), pb) : undefined;
     if (!infoA || !infoB) continue;
     const ligA = resolverLigacaoDePortaIfc(ctx, infoA, pa);
     const ligB = resolverLigacaoDePortaIfc(ctx, infoB, pb);
@@ -248,10 +248,17 @@ export function reconhecerLigacoesEletricas(
 ): { feitas: number; ambiguas: number; soltas: number } {
   const sistemas: SistemaMapa = { sistemas: { ...(ctx.p.sistemasMep ?? {}) } };
   const pontas = pontasDosEletrodutos(ctx, reconhecidos);
-  const porEntidade = new Map<number, EletricoReconhecido>();
-  for (const r of reconhecidos) porEntidade.set(r.entidadeId, r);
+  const porEntidade = new Map<number, EletricoReconhecido[]>();
+  for (const r of reconhecidos) adicionar(porEntidade, r.entidadeId, r);
 
-  let feitas = ligarPortasDoArquivo(ctx, porEntidade, pontas, sistemas);
+  // Trechos do mesmo produto se ligam primeiro: o vértice comum veio do arquivo.
+  let feitas = 0;
+  for (const trechos of porEntidade.values()) {
+    for (let i = 1; i < trechos.length; i++) {
+      if (conectar(ctx, trechos[i - 1]!.componenteId, 'b', trechos[i]!.componenteId, 'a', sistemas)) feitas++;
+    }
+  }
+  feitas += ligarPortasDoArquivo(ctx, porEntidade, pontas, sistemas);
   for (const p of pontas) {
     const comp = ctx.p.elements[p.compId];
     if (isComponent(comp) && comp.ligacoes?.[p.portaId]) p.ligada = true;
@@ -260,7 +267,7 @@ export function reconhecerLigacoesEletricas(
   const gradePontas = new Map<string, Ponta[]>();
   const gradeAlvos = new Map<string, CaixaAlvo[]>();
   for (const p of pontas) {
-    adicionarCelula(gradePontas, chaveCelula(Math.floor(p.pos.x / CELL), Math.floor(p.pos.y / CELL), Math.floor(p.pos.z / CELL)), p);
+    adicionar(gradePontas, chaveCelula(Math.floor(p.pos.x / CELL), Math.floor(p.pos.y / CELL), Math.floor(p.pos.z / CELL)), p);
   }
   for (const info of reconhecidos) {
     if (info.conduto) continue;

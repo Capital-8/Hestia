@@ -16,7 +16,8 @@ import { tipoDoNoEletrico } from './redeEletrica.ts';
  * do circuito (escolha manual, senão a sugestão) e os diâmetros externos do cabo são valores típicos (conferir).
  *
  * Roteamento: o condutor de um papel é a UNIÃO dos caminhos mais curtos da rede entre os pontos que ele liga (uma peça de
- * eletroduto leva um condutor de cada papel por circuito, mesmo que o ramo se divida numa caixa).
+ * eletroduto leva um condutor de cada papel por circuito, mesmo que o ramo se divida numa caixa). Sem caminho até o QUADRO
+ * não há condutor nenhum (nem retorno ou viajante), e o ponto vai para `semCaminho`.
  *  - tomadas e demais pontos: fase, neutro e terra do quadro até cada ponto.
  *  - iluminação: neutro e terra do quadro até cada luminária; fase do quadro até o primeiro interruptor do comando (ou direto até a
  *    luminária sem comando); retorno do último interruptor até as luminárias; no paralelo e no intermediário, 2 viajantes
@@ -305,14 +306,14 @@ function derivar(p: Project): FiacaoDoProjeto {
       const ateChave = naRede(primeira);
       if (ateChave !== null) acumularFases(ateChave);
       for (let i = 0; i + 1 < chaves.length; i++) {
-        const trecho = caminho(chaves[i]!, chaves[i + 1]!);
+        const trecho = caminho(quadro.id, chaves[i]!) === null ? null : caminho(chaves[i]!, chaves[i + 1]!);
         if (trecho === null) continue;
         acumular(circuito, secao, 'viajante', trecho, { comandoId: cmd.id, indice: 1 });
         acumular(circuito, secao, 'viajante', trecho, { comandoId: cmd.id, indice: 2 });
       }
       const ultima = chaves[chaves.length - 1]!;
       for (const l of minhas) {
-        const trecho = caminho(ultima, l);
+        const trecho = caminho(quadro.id, ultima) === null || caminho(quadro.id, l) === null ? null : caminho(ultima, l);
         if (trecho === null) {
           if (!naoLigados.has(l)) semCaminho.push({ circuitoId: circuito.id, componenteId: l });
           continue;

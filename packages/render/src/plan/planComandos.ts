@@ -1,5 +1,5 @@
 import { ligacoesDeComando } from '@hestia/engine';
-import { coresPorComponente, type Id, type Project } from '@hestia/model';
+import { coresPorComponente, type ComandoEletrico, type Id, type Project } from '@hestia/model';
 import { FONTE_ETIQUETA_MM, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
 import type { LabelOp, StrokeOp } from './types.ts';
 
@@ -90,6 +90,19 @@ function letrasAindaValem(p: Project, entrada: EntradaLetras): boolean {
   return true;
 }
 
+/** Próximo texto de cada comando: o código do arquivo quando há; senão a próxima letra que nenhum código já usa. */
+function nomeadorDeComandos(comandos: readonly ComandoEletrico[]): (cmd: ComandoEletrico) => string {
+  const usados = new Set(comandos.map((c) => c.codigo?.trim().toLowerCase()).filter(Boolean));
+  let indice = 0;
+  return (cmd) => {
+    const codigo = cmd.codigo?.trim();
+    if (codigo) return codigo;
+    let letra = letraDoIndice(indice++);
+    while (usados.has(letra)) letra = letraDoIndice(indice++);
+    return letra;
+  };
+}
+
 /** Letra de cada comando com interruptor e luminária no pavimento (ordem estável pelo id do comando). */
 export function letrasPorComando(p: Project, levelId: Id): Map<Id, string> {
   const out = new Map<Id, string>();
@@ -97,10 +110,11 @@ export function letrasPorComando(p: Project, levelId: Id): Map<Id, string> {
     const e = p.elements[id];
     return e?.kind === 'component' && e.levelId === levelId;
   };
-  let indice = 0;
-  for (const cmd of Object.values(p.comandosEletricos ?? {}).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  const comandos = Object.values(p.comandosEletricos ?? {}).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const nomear = nomeadorDeComandos(comandos);
+  for (const cmd of comandos) {
     const temInterruptor = [cmd.interruptorId, ...(cmd.interruptoresExtras ?? [])].some(noNivel);
-    if (temInterruptor && cmd.luminariaIds.some(noNivel)) out.set(cmd.id, letraDoIndice(indice++));
+    if (temInterruptor && cmd.luminariaIds.some(noNivel)) out.set(cmd.id, nomear(cmd));
   }
   return out;
 }
@@ -108,7 +122,7 @@ export function letrasPorComando(p: Project, levelId: Id): Map<Id, string> {
 function calcularLetras(p: Project, levelId: Id): Map<Id, string> {
   const comandos = Object.values(p.comandosEletricos ?? {}).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const porElemento = new Map<Id, Set<string>>();
-  let indice = 0;
+  const nomear = nomeadorDeComandos(comandos);
   for (const cmd of comandos) {
     const noNivel = (id: Id): boolean => {
       const e = p.elements[id];
@@ -117,7 +131,7 @@ function calcularLetras(p: Project, levelId: Id): Map<Id, string> {
     const interruptores = [cmd.interruptorId, ...(cmd.interruptoresExtras ?? [])].filter(noNivel);
     const luminarias = cmd.luminariaIds.filter(noNivel);
     if (interruptores.length === 0 || luminarias.length === 0) continue;
-    const letra = letraDoIndice(indice++);
+    const letra = nomear(cmd);
     for (const id of [...interruptores, ...luminarias]) {
       let conjunto = porElemento.get(id);
       if (!conjunto) {
@@ -128,7 +142,7 @@ function calcularLetras(p: Project, levelId: Id): Map<Id, string> {
     }
   }
   const out = new Map<Id, string>();
-  for (const id of [...porElemento.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) out.set(id, [...porElemento.get(id)!].join(', '));
+  for (const id of [...porElemento.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) out.set(id, [...porElemento.get(id)!].sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).join(', '));
   return out;
 }
 
