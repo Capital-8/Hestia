@@ -173,7 +173,8 @@ export class Vegetacao3d {
       const mesh = new THREE.InstancedMesh(geo, mats, lista.length);
       mesh.name = `vegetacao:${sp.id}`;
       // `naoRender`: o exportador de cena pula esta malha; a vegetação vai ao render por instâncias (`conteudoDeVegetacao`).
-      mesh.userData = { kind: 'planta', especieId: sp.id, naoRender: true };
+      // `instanciaIds`: dono de cada instância (a planta ou o espalhamento) para o clique, a caixa e o realce.
+      mesh.userData = { kind: 'planta', especieId: sp.id, naoRender: true, instanciaIds: lista.map((q) => (q.origem === 'espalhamento' ? q.id.split('#')[0]! : q.id)) };
       lista.forEach((q, i) => {
         rot.setFromAxisAngle(eixoZ, q.giro);
         m4.compose(
@@ -202,7 +203,7 @@ export class Vegetacao3d {
       const mat = this.materialDoSlot(sp, 'folha');
       const mesh = new THREE.InstancedMesh(geo, mat, folhas.length);
       mesh.name = `trepadeira:${e.id}`;
-      mesh.userData = { kind: 'trepadeira', id: e.id, naoRender: true };
+      mesh.userData = { kind: 'trepadeira', id: e.id, naoRender: true, instanciaIds: folhas.map(() => e.id) };
       const z = new THREE.Vector3(0, 0, 1);
       folhas.forEach((f, i) => {
         // O plano nasce em XY (normal Z): vira para a normal da face (horizontal) e gira em torno dela.

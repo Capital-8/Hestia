@@ -1,5 +1,5 @@
 import { dist, type Vec2 } from '@hestia/geom';
-import { isEspalhamento, isPlanta, isTrepadeira, isWall, type Id, type Project } from '@hestia/model';
+import { isEspalhamento, isPlanta, isTrepadeira, isWall, wallThicknessOf, type Id, type Project } from '@hestia/model';
 import { plantasDoEspalhamento } from '@hestia/engine';
 
 /** Chamada de geração do espalhamento (o próprio engine memoiza; aqui só se pede a lista pronta). */
@@ -189,6 +189,32 @@ export function pickVegetacaoAt(p: Project, levelId: Id, at: Vec2, mpp: number, 
     }
   }
   return melhorDono;
+}
+
+/**
+ * Trepadeira pela faixa desenhada na face da parede (fora do corpo dela, no trecho coberto). Vem antes da parede no
+ * clique: sem isto a parede hospedeira, que pega o clique com folga, deixava a trepadeira inalcançável na planta.
+ */
+export function pickTrepadeiraNaFace(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?: ReadonlySet<Id>): Id | null {
+  let melhor: Id | null = null;
+  let melhorOrdem = -Infinity;
+  for (const t of Object.values(p.elements)) {
+    if (!isTrepadeira(t) || t.levelId !== levelId || hidden?.has(t.id) || t.order <= melhorOrdem) continue;
+    const w = p.elements[t.hostId];
+    if (!isWall(w)) continue;
+    const dx = w.b.x - w.a.x;
+    const dy = w.b.y - w.a.y;
+    const l = Math.hypot(dx, dy) || 1;
+    const s = ((at.x - w.a.x) * dx + (at.y - w.a.y) * dy) / (l * l);
+    if (s < t.de || s > t.ate) continue;
+    const fora = (((at.y - w.a.y) * dx - (at.x - w.a.x) * dy) / l) * (t.face === 'a' ? 1 : -1);
+    const tipo = p.wallTypes[w.typeId];
+    const meia = tipo ? wallThicknessOf(tipo) / 2 : 0.1;
+    if (fora <= meia || fora > meia + t.espessura + 4 * mpp) continue;
+    melhor = t.id;
+    melhorOrdem = t.order;
+  }
+  return melhor;
 }
 
 /** Vegetação dentro da janela de seleção: plantas pelo centro; espalhamento se alguma planta dele cai na janela. */
