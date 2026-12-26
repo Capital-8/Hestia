@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react';
 import { STAMP_FIELD_KEYS, customFieldKey, type ProjectStampField, type StampFieldKey } from '@hestia/model';
-import { stampFieldLabel } from '@hestia/render';
+import { stampFieldChoice } from '../../editor/stampFieldNames.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { PALETTE_MIME, type PaletteItem } from '../../editor/stampFieldDrop.ts';
 import { CampoTexto, Dica, Vazio } from '../kit/index.ts';
@@ -28,7 +28,7 @@ export function StampFieldPalette({ fields, onPick }: { fields: readonly Project
   const { t, lang } = useT();
   const [search, setSearch] = useState('');
   const groups: { title: string; entries: Entry[] }[] = [
-    ...GROUPS.map((g) => ({ title: t(g.title), entries: g.keys.map((k): Entry => ({ key: k, label: stampFieldLabel(k, lang), item: { field: k } })) })),
+    ...GROUPS.map((g) => ({ title: t(g.title), entries: g.keys.map((k): Entry => ({ key: k, label: stampFieldChoice(k, lang), item: { field: k } })) })),
     { title: t('se31_group_custom'), entries: fields.map((f): Entry => ({ key: customFieldKey(f.id), label: f.name, item: { field: customFieldKey(f.id) } })) },
     { title: t('se31_group_special'), entries: SPECIALS.map((s): Entry => ({ key: s, label: t(`se31_special_${s}` as const), item: { special: s } })) },
   ];

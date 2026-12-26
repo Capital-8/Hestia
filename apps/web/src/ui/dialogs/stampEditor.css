@@ -10,11 +10,11 @@
 .pr29-sheet.ruled { --pr29-rw: 72px; --pr29-rh: 38px; }
 .pr29-stage { grid-column: 2; grid-row: 2; position: relative; }
 .pr29-canvas { display: block; width: 100%; height: auto; background: var(--bg); touch-action: none; user-select: none; }
-.pr29-corner { grid-column: 1; grid-row: 1; position: sticky; top: 0; left: 0; z-index: 4; background: var(--panel); }
-.pr29-ruler { position: relative; background: var(--panel); user-select: none; touch-action: none; }
+.pr29-corner { grid-column: 1; grid-row: 1; position: sticky; top: 0; left: 0; z-index: 4; background: var(--bg); }
+.pr29-ruler { position: relative; background: var(--bg); user-select: none; touch-action: none; }
 .pr29-ruler.col { grid-column: 2; grid-row: 1; position: sticky; top: 0; z-index: 3; }
 .pr29-ruler.row { grid-column: 1; grid-row: 2; position: sticky; left: 0; z-index: 3; }
-.pr29-track { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 1px solid var(--line); font-size: 10px; line-height: 1.2; color: var(--fg-soft); cursor: pointer; }
+.pr29-track { background: var(--panel); position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 1px solid var(--line); font-size: 10px; line-height: 1.2; color: var(--fg-soft); cursor: pointer; }
 .pr29-ruler.col .pr29-track { left: var(--a); width: var(--l); top: 0; bottom: 0; flex-direction: column; }
 .pr29-ruler.row .pr29-track { top: var(--a); height: var(--l); left: 0; right: 0; gap: 4px; justify-content: space-between; padding: 0 4px; }
 .pr29-track.on { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
@@ -35,8 +35,10 @@
 .pr29-menu button.first { border-top: 1px solid var(--line); margin-top: 2px; padding-top: 4px; }
 .pr29-menu button:hover:not(:disabled), .pr29-menu button:focus-visible { background: var(--accent-soft); }
 .pr29-menu button:disabled { color: var(--fg-faint); cursor: default; }
-.pr29-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.pr29-color { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--bg); }
+.pr29-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pr29-actions .btn { min-width: 0; height: 100%; white-space: normal; line-height: 1.2; justify-content: center; text-align: center; }
+.pr29-group { margin: 4px 0 3px; font-size: 11px; color: var(--fg-soft); }
+.pr29-color { flex: 0 0 34px; width: 34px; height: 24px; padding: 0; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--bg); }
 .pr29-palette { display: flex; flex-direction: column; gap: 6px; }
 .pr29-palette h4 { margin: 4px 0 3px; font-size: 11px; color: var(--fg-soft); }
 .pr29-chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -88,6 +90,10 @@
 .pr29-card:hover { border-color: var(--line-strong); }
 .pr29-card.on { border-color: var(--accent); background: var(--accent-soft); }
 .pr29-card > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr29-card-format { font-size: 11px; color: var(--fg-soft); }
 .pr29-mini { display: flex; align-items: center; justify-content: center; height: 110px; background: var(--bg); border-radius: 3px; overflow: hidden; }
 .pr29-mini svg { width: 100%; height: 100%; }
 .pr29-mini.plus { font-size: 34px; color: var(--accent); border: 1px dashed var(--line-strong); }
+.pr29-styles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pr29-styles .pr29-mini { height: 62px; }
+.pr29-insert { stroke: var(--accent); stroke-width: 1; }

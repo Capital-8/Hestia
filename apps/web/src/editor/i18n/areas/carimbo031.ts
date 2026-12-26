@@ -29,7 +29,7 @@ export const PT_CARIMBO031 = {
   carimbo_field_missing: 'campo excluído',
   carimbo_fields_hint: 'Preenchido nos dados da obra e impresso em todas as folhas cujo selo usa o campo.',
   carimbo_fields_added: 'Modelo importado. Campos criados no projeto: {names}.',
-  carimbo_undo_fields: 'Editar campos do carimbo',
+  carimbo_undo_fields: 'Editar campos do selo',
 };
 
 export const EN_CARIMBO031: Record<keyof typeof PT_CARIMBO031, string> = {

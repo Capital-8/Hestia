@@ -137,11 +137,16 @@ export function StampGridPanel({ grid, range, actions, fieldOptions, fields, onC
       ) : null}
       {actions.length > 0 ? (
         <Secao titulo={t('se31_actions')}>
-          <div className="pr29-actions">
-            {actions.map((a) => (
-              <Botao key={a.key} variante="small" data-action={a.key} disabled={a.disabled} onClick={() => onAction(a)}>{t(a.label)}</Botao>
-            ))}
-          </div>
+          {([['row', 'carimbo_rows'], ['col', 'carimbo_cols'], ['cells', 'se31_cells']] as const).map(([group, title]) => (
+            <div key={group} role="group" aria-label={t(title)}>
+              <h4 className="pr29-group">{t(title)}</h4>
+              <div className="pr29-actions">
+                {actions.filter((a) => a.group === group).map((a) => (
+                  <Botao key={a.key} variante="small" data-action={a.key} disabled={a.disabled} onClick={() => onAction(a)}>{t(a.label)}</Botao>
+                ))}
+              </div>
+            </div>
+          ))}
         </Secao>
       ) : null}
       <Secao titulo={t('carimbo_grid')}>

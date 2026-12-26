@@ -67,13 +67,13 @@ describe('janelas de pranchas personalizáveis', () => {
     const en = render(casos[2]![1], 'en');
     expect(en).toContain('Title block editor');
     expect(en).toContain('data-el="project"');
-    expect(render(casos[2]![1], 'pt')).toContain('Editor de carimbo');
+    expect(render(casos[2]![1], 'pt')).toContain('Editor de selo');
     expect(render(casos[2]![1], 'es')).toContain('Editor de cajetín');
   });
 
   it('modelos de prancha listam os embutidos e o rodapé segue o padrão', () => {
     const html = render(casos[4]![1], 'pt');
-    for (const nome of ['A3 · carimbo clássico', 'A2 · faixa inferior', 'A1 · lateral direita', 'A4 retrato · compacto']) expect(html).toContain(nome);
+    for (const nome of ['A3 · selo clássico', 'A2 · faixa inferior', 'A1 · lateral direita', 'A4 retrato · compacto']) expect(html).toContain(nome);
     expect(html).toContain('data-acao="fechar"');
   });
 });

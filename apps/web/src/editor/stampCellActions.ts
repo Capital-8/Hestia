@@ -24,7 +24,8 @@ import { cellSel, trackSel, type CellSel } from './stampSelection.ts';
 export interface GridAction {
   key: string;
   label: keyof Dict;
-  group: 'insert' | 'tracks' | 'size' | 'cells';
+  /** Grupo fixo: as ações não mudam de lugar; as sem uso na seleção ficam esmaecidas. */
+  group: 'row' | 'col' | 'cells';
   disabled: boolean;
   /** Quadro novo e a seleção que passa a valer. */
   run: () => { grid: StampGridEl; sel: CellSel | null; limit?: boolean };
@@ -34,30 +35,30 @@ export function gridActions(g: StampGridEl, sel: CellSel, range: GridRange): Gri
   const rows = rangeTracks(range, 'row');
   const cols = rangeTracks(range, 'col');
   const same = (grid: StampGridEl): { grid: StampGridEl; sel: CellSel; limit: boolean } => ({ grid, sel, limit: grid === g });
-  const insert = (key: string, label: keyof Dict, axis: GridAxis, at: number): GridAction => ({
-    key, label, group: 'insert', disabled: false,
-    run: () => {
-      const grid = insertTracks(g, axis, at);
-      return { grid, sel: grid === g ? sel : trackSel(g.id, axis, at), limit: grid === g };
-    },
-  });
-  const out: GridAction[] = [
-    insert('ins-above', 'se31_ins_above', 'row', range.r0),
-    insert('ins-below', 'se31_ins_below', 'row', range.r1 + 1),
-    insert('ins-left', 'se31_ins_left', 'col', range.c0),
-    insert('ins-right', 'se31_ins_right', 'col', range.c1 + 1),
-  ];
+  const out: GridAction[] = [];
   for (const axis of ['row', 'col'] as const) {
-    if (sel.kind !== 'cells' && sel.kind !== axis) continue;
     const list = axis === 'row' ? rows : cols;
     const count = axis === 'row' ? g.rows.length : g.cols.length;
     const locked = list.every((i) => lockedTracks(g, axis).includes(i));
     const sfx = axis === 'row' ? 'rows' : 'cols';
+    /** Coluna inteira marcada não oferece ações de linha, e vice-versa. */
+    const off = sel.kind !== 'cells' && sel.kind !== axis;
+    const insert = (key: string, label: keyof Dict, at: number): GridAction => ({
+      key, label, group: axis, disabled: off,
+      run: () => {
+        const grid = insertTracks(g, axis, at);
+        return { grid, sel: grid === g ? sel : trackSel(g.id, axis, at), limit: grid === g };
+      },
+    });
+    const first = axis === 'row' ? range.r0 : range.c0;
+    const last = axis === 'row' ? range.r1 : range.c1;
     out.push(
-      { key: `del-${axis}`, label: `se31_del_${sfx}`, group: 'tracks', disabled: list.length >= count, run: () => ({ grid: deleteTracks(g, axis, list), sel: cellSel(g.id, Math.min(range.r0, g.rows.length - 1 - (axis === 'row' ? list.length : 0)), Math.min(range.c0, g.cols.length - 1 - (axis === 'col' ? list.length : 0))) }) },
-      { key: `dup-${axis}`, label: `se31_dup_${sfx}`, group: 'tracks', disabled: false, run: () => same(duplicateTracks(g, axis, list[0]!, list[list.length - 1]!)) },
-      { key: `equal-${axis}`, label: `se31_equal_${sfx}`, group: 'size', disabled: list.filter((i) => !lockedTracks(g, axis).includes(i)).length < 2, run: () => ({ grid: equalizeTracks(g, axis, list), sel }) },
-      { key: `lock-${axis}`, label: locked ? `se31_unlock_${sfx}` : `se31_lock_${sfx}`, group: 'size', disabled: false, run: () => ({ grid: toggleTrackLock(g, axis, list, !locked), sel }) },
+      insert(axis === 'row' ? 'ins-above' : 'ins-left', axis === 'row' ? 'se31_ins_above' : 'se31_ins_left', first),
+      insert(axis === 'row' ? 'ins-below' : 'ins-right', axis === 'row' ? 'se31_ins_below' : 'se31_ins_right', last + 1),
+      { key: `del-${axis}`, label: `se31_del_${sfx}`, group: axis, disabled: off || list.length >= count, run: () => ({ grid: deleteTracks(g, axis, list), sel: cellSel(g.id, Math.min(range.r0, g.rows.length - 1 - (axis === 'row' ? list.length : 0)), Math.min(range.c0, g.cols.length - 1 - (axis === 'col' ? list.length : 0))) }) },
+      { key: `dup-${axis}`, label: `se31_dup_${sfx}`, group: axis, disabled: off, run: () => same(duplicateTracks(g, axis, list[0]!, list[list.length - 1]!)) },
+      { key: `equal-${axis}`, label: `se31_equal_${sfx}`, group: axis, disabled: off || list.filter((i) => !lockedTracks(g, axis).includes(i)).length < 2, run: () => ({ grid: equalizeTracks(g, axis, list), sel }) },
+      { key: `lock-${axis}`, label: locked ? `se31_unlock_${sfx}` : `se31_lock_${sfx}`, group: axis, disabled: off, run: () => ({ grid: toggleTrackLock(g, axis, list, !locked), sel }) },
     );
   }
   const anchor = gridCellAt(g, range.r0, range.c0);

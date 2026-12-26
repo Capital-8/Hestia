@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { BUILTIN_STAMPS, type StampTemplate } from '@hestia/model';
+import { BUILTIN_SHEET_TEMPLATES, BUILTIN_STAMPS, PRO_STAMPS, type StampTemplate } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
-import { useT, type Dict } from '../../editor/i18n.ts';
+import { useT, type Dict, type Lang } from '../../editor/i18n.ts';
+import { formatMm } from '../../editor/stampResize.ts';
 import { stampTemplateLabel } from '../../editor/stampNames.ts';
 import { browserStorage, readKeptStamps, removeKeptStamp, renameKeptStamp, type KeepResult, type KeptStamp } from '../../editor/stampLocal.ts';
 import { applyStamp, type StampSource } from '../../editor/stampUse.ts';
@@ -27,6 +28,16 @@ interface Props {
   onEditKept: (stamp: KeptStamp) => void;
 }
 
+/** Os completos primeiro. */
+const READY: readonly StampTemplate[] = [...PRO_STAMPS, ...BUILTIN_STAMPS.filter((t) => !PRO_STAMPS.includes(t))];
+
+/** Formato do cartão: a folha pronta que usa o selo (se houver) e a medida do selo. */
+function formatOf(tpl: StampTemplate, lang: Lang): string {
+  const own = BUILTIN_SHEET_TEMPLATES.find((s) => s.stampId === tpl.id);
+  const size = `${formatMm(tpl.w, lang)} × ${formatMm(tpl.h, lang)} mm`;
+  return own ? `${own.size} · ${size}` : size;
+}
+
 /** Galeria de selos: prontos, deste projeto e deste computador, com miniaturas. */
 export function StampGallery({ onClose, onEdit, onEditKept }: Props): ReactElement {
   const { t, lang } = useT();
@@ -35,13 +46,13 @@ export function StampGallery({ onClose, onEdit, onEditKept }: Props): ReactEleme
   const current = (p.sheets ?? []).find((s) => s.id === sheetId);
   const sheet = useMemo(() => sampleSheet(p, (k) => t(k)), [p, t]);
   const [kept, setKept] = useState<KeptStamp[]>(() => readKeptStamps(browserStorage()));
-  const [picked, setPicked] = useState<string>(`builtin:${BUILTIN_STAMPS[0]!.id}`);
+  const [picked, setPicked] = useState<string>(`builtin:${READY[0]!.id}`);
   const [msg, setMsg] = useState<{ level: 'erro' | 'ok'; text: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const groups: { title: keyof Dict; empty?: keyof Dict; cards: Card[] }[] = [
-    { title: 'se31_gal_ready', cards: BUILTIN_STAMPS.map((tpl) => ({ key: `builtin:${tpl.id}`, name: stampTemplateLabel(tpl, lang), tpl, source: { kind: 'project', id: tpl.id } })) },
+    { title: 'se31_gal_ready', cards: READY.map((tpl) => ({ key: `builtin:${tpl.id}`, name: stampTemplateLabel(tpl, lang), tpl, source: { kind: 'project', id: tpl.id } })) },
     { title: 'se31_gal_project', empty: 'se31_empty_project', cards: (p.stampTemplates ?? []).map((tpl) => ({ key: `project:${tpl.id}`, name: tpl.name, tpl, source: { kind: 'project', id: tpl.id } })) },
     { title: 'se31_gal_computer', empty: 'se31_empty_computer', cards: kept.map((k) => ({ key: `kept:${k.id}`, name: k.name, tpl: k.template, source: { kind: 'kept', stamp: k } })) },
   ];
@@ -108,6 +119,7 @@ export function StampGallery({ onClose, onEdit, onEditKept }: Props): ReactEleme
               {g.cards.map((c) => (
                 <button key={c.key} type="button" data-card={c.key} className={`pr29-card${picked === c.key ? ' on' : ''}`} aria-pressed={picked === c.key} title={c.name} onClick={() => pick(c.key)} onDoubleClick={() => edit(c)}>
                   <StampThumb p={p} tpl={c.tpl} sheet={sheet} lang={lang} />
+                  <span className="pr29-card-format">{formatOf(c.tpl, lang)}</span>
                   <span>{c.name}</span>
                 </button>
               ))}

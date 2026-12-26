@@ -8,6 +8,7 @@ import {
   newGrid,
   newStampTemplateId,
   replaceStampGrid,
+  seloComoQuadro,
   type Project,
   type StampElement,
   type StampGridEl,
@@ -46,7 +47,7 @@ export function useStampDraft(templateId: string) {
     if (id === BLANK_ID) return starterTemplate(newStampTemplateId(), t('se31_new_name'));
     const found = id ? allStampTemplates(p).find((x) => x.id === id) : undefined;
     if (!found) return blankTemplate(newStampTemplateId(), t('prn29_new_template_name'));
-    if (isBuiltinId(found.id)) return cloneStampTemplate(found, newStampTemplateId(), `${stampTemplateLabel(found, lang)} ${t('prn29_copy_suffix')}`);
+    if (isBuiltinId(found.id)) return cloneStampTemplate(seloComoQuadro(found), newStampTemplateId(), `${stampTemplateLabel(found, lang)} ${t('prn29_copy_suffix')}`);
     return copyOf(found);
   };
   const [hist, setHist] = useState<EditHistory<StampTemplate>>(() => newHistory(load(templateId)));

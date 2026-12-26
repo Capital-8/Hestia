@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gridCellAt, gridConsistent, newGrid, putGridCell, toggleTrackLock, trackSizes, type StampGridEl } from '@hestia/model';
+import { STAMP_BLOCKS, STAMP_STYLES, aplicarEstiloDoSelo, inserirBloco, gridCellAt, gridConsistent, newGrid, putGridCell, toggleTrackLock, trackSizes, type StampGridEl, type StampTemplate } from '@hestia/model';
+import { t, type Dict, type Lang } from './i18n.ts';
 import { gridActions } from './stampCellActions.ts';
 import { copyCells, pasteCells } from './stampClipboard.ts';
 import { fillCell } from './stampFieldDrop.ts';
@@ -23,6 +24,14 @@ describe('medida digitada e arraste', () => {
     expect(dragTrackLine(g, 'col', 1, 0.3, 1)).toBe(g);
     expect(trackSizes(dragTrackLine(g, 'col', 1, 5.4, 1), 'col')).toEqual([45, 35, 40]);
     expect(dragTrackLine(g, 'row', 4, 3, 1).h).toBeCloseTo(43);
+  });
+
+  it('com Shift muda só a coluna e o total acompanha; travada não muda', () => {
+    const g = base();
+    const one = dragTrackLine(g, 'col', 1, 10, 1, true);
+    expect([trackSizes(one, 'col'), one.w]).toEqual([[50, 40, 40], 130]);
+    const locked = toggleTrackLock(g, 'col', [0], true);
+    expect(dragTrackLine(locked, 'col', 1, 10, 1, true)).toBe(locked);
   });
 });
 
@@ -59,11 +68,13 @@ describe('ações do quadro', () => {
     }
   });
 
-  it('pela coluna só oferece ações de coluna; travar vira destravar', () => {
+  it('pela coluna as ações de linha ficam esmaecidas no mesmo lugar; travar vira destravar', () => {
     const g = base();
-    const keys = gridActions(g, trackSel('g', 'col', 1), rangeOf(g, trackSel('g', 'col', 1))!).map((a) => a.key);
-    expect(keys).toContain('lock-col');
-    expect(keys).not.toContain('lock-row');
+    const byCol = gridActions(g, trackSel('g', 'col', 1), rangeOf(g, trackSel('g', 'col', 1))!);
+    const byCell = gridActions(g, cellSel('g', 0, 0), rangeOf(g, cellSel('g', 0, 0))!);
+    expect(byCol.map((a) => a.key)).toEqual(byCell.map((a) => a.key));
+    expect(byCol.find((a) => a.key === 'lock-col')!.disabled).toBe(false);
+    expect(byCol.find((a) => a.key === 'lock-row')!.disabled).toBe(true);
     const locked = toggleTrackLock(g, 'col', [1], true);
     expect(gridActions(locked, trackSel('g', 'col', 1), rangeOf(locked, trackSel('g', 'col', 1))!).find((a) => a.key === 'lock-col')!.label).toBe('se31_unlock_cols');
   });
@@ -95,5 +106,28 @@ describe('copiar, colar, campos e ajuste ao conteúdo', () => {
     expect(fitTrack(g, 'row', 1, textOf)!).toBeGreaterThan(5);
     expect(fitTrack(g, 'col', 2, textOf)).toBeNull();
     expect(fitTrack(putGridCell(base(), { r: 0, c: 0, special: 'logo' }), 'row', 0, textOf)).toBe(14);
+  });
+});
+
+describe('estilos e blocos no editor', () => {
+  const tpl: StampTemplate = { id: 's', name: 's', w: 120, h: 40, elements: [putGridCell(base(), { r: 0, c: 0, field: 'sheetNumber' })] };
+
+  it('todo estilo e bloco tem nome nos sete idiomas', () => {
+    for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as Lang[]) {
+      for (const k of [...STAMP_STYLES, ...STAMP_BLOCKS].map((x) => x.textKey)) expect(t(lang, k as keyof Dict), `${lang} ${k}`).not.toBe(k);
+    }
+  });
+
+  it('o selo continua íntegro para as operações do editor', () => {
+    let cur = tpl;
+    for (const s of STAMP_STYLES) cur = aplicarEstiloDoSelo(cur, s.id);
+    for (const b of STAMP_BLOCKS) {
+      const next = inserirBloco(cur, b.id, 1);
+      expect(next, b.id).not.toBe(cur);
+      cur = next;
+      const g = cur.elements.find((e): e is StampGridEl => e.kind === 'grid')!;
+      expect(gridConsistent(g), b.id).toBe(true);
+      expect(g.h).toBeCloseTo(cur.h);
+    }
   });
 });

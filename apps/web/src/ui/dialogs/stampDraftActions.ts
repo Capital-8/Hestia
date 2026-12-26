@@ -64,7 +64,7 @@ export function stampDraftActions({ ed, lang, t, setMsg, close, openEditor }: Co
     close();
   };
   const exportFile = async (): Promise<void> => {
-    const status = await saveText(`${tpl.name.trim() || 'carimbo'}.hestia-stamp.json`, exportStampTemplate(ed.present(), fields));
+    const status = await saveText(`${tpl.name.trim() || 'selo'}.hestia-stamp.json`, exportStampTemplate(ed.present(), fields));
     useUi.setState({ status });
   };
   const importFile = async (file: File | undefined): Promise<void> => {

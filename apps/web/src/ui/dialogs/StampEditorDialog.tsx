@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   STAMP_FIELD_KEYS,
   allStampTemplates,
+  aplicarEstiloDoSelo,
+  inserirBloco,
+  type StampBlockId,
+  type StampBlockPosition,
   cellsInRange,
   customFieldKey,
   gridCellAt,
@@ -24,6 +28,7 @@ import { gridActions, type GridAction } from '../../editor/stampCellActions.ts';
 import { copyCells, pasteCells, type CellClip } from '../../editor/stampClipboard.ts';
 import { fillCell, type PaletteItem } from '../../editor/stampFieldDrop.ts';
 import { fitTrack } from '../../editor/stampFit.ts';
+import { stampFieldChoice } from '../../editor/stampFieldNames.ts';
 import { cellSel, neighbourCell, nextCell } from '../../editor/stampSelection.ts';
 import { stampTemplateLabel } from '../../editor/stampNames.ts';
 import { useUi } from '../../editor/state.ts';
@@ -43,6 +48,7 @@ import { stampKeyDown } from './stampKeys.ts';
 import { stampDraftActions } from './stampDraftActions.ts';
 import { StampFieldList } from './StampFields.tsx';
 import { StampGallery } from './stampGallery.tsx';
+import { StampStylePanel } from './stampStylePanel.tsx';
 import { Dialog } from './Dialog.tsx';
 import './kitMigrados.css';
 import './stampEditor.css';
@@ -63,7 +69,7 @@ export function StampEditorDialog({ templateId }: { templateId: string }): React
   const [snapOn, setSnapOn] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [msg, setMsg] = useState<{ level: 'erro' | 'ok'; text: string } | null>(null);
-  const [tab, setTab] = useState<'fields' | 'stamp'>('fields');
+  const [tab, setTab] = useState<'fields' | 'style' | 'stamp'>('fields');
   const [obra, setObra] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [editingTrack, setEditingTrack] = useState<{ axis: GridAxis; index: number } | null>(null);
@@ -77,7 +83,7 @@ export function StampEditorDialog({ templateId }: { templateId: string }): React
   const focusArea = (): void => wrapRef.current?.focus({ preventScroll: true });
   const fields = p.stampFields ?? [];
   const error = (text: string): void => setMsg({ level: 'erro', text });
-  const fieldOptions = [...STAMP_FIELD_KEYS.map((k) => ({ valor: k as string, rotulo: stampFieldLabel(k, lang) })), ...fields.map((f) => ({ valor: customFieldKey(f.id) as string, rotulo: f.name }))];
+  const fieldOptions = [...STAMP_FIELD_KEYS.map((k) => ({ valor: k as string, rotulo: stampFieldChoice(k, lang) })), ...fields.map((f) => ({ valor: customFieldKey(f.id) as string, rotulo: f.name }))];
 
   // ---- quadro ------------------------------------------------------------------------------------------------------
   const actions = grid && range && cells ? gridActions(grid, cells, range) : [];
@@ -136,6 +142,17 @@ export function StampEditorDialog({ templateId }: { templateId: string }): React
     if (move === 'none') return;
     const to = move === 'down' ? neighbourCell(target, at, 'down') : nextCell(target, at, move === 'back');
     ed.selectCells(cellSel(target.id, to.r, to.c));
+    focusArea();
+  };
+
+  const addBlock = (block: StampBlockId, position: StampBlockPosition): void => {
+    const current = ed.present();
+    const next = inserirBloco(current, block, position);
+    if (next === current) return error(t('se31_block_full'));
+    setMsg(null);
+    ed.commit(next);
+    ed.setCells(null);
+    ed.setSel([]);
     focusArea();
   };
 
@@ -270,7 +287,7 @@ export function StampEditorDialog({ templateId }: { templateId: string }): React
         onKeyDown={(e) => stampKeyDown(e, { ed, step: gridStep, clip, openCell, removeSelected })}
       >
         <div className="pr29-side">
-          <Abas ariaLabel={t('prn29_template')} ativa={tab} onChange={(v) => setTab(v as 'fields' | 'stamp')} abas={[{ id: 'fields', rotulo: t('se31_tab_fields') }, { id: 'stamp', rotulo: t('se31_tab_stamp') }]} />
+          <Abas ariaLabel={t('prn29_template')} ativa={tab} onChange={(v) => setTab(v as 'fields' | 'style' | 'stamp')} abas={[{ id: 'fields', rotulo: t('se31_tab_fields') }, { id: 'style', rotulo: t('se31_styles') }, { id: 'stamp', rotulo: t('se31_tab_stamp') }]} />
           {tab === 'fields' ? (
             <>
               <StampFieldPalette fields={fields} onPick={pickItem} />
@@ -279,6 +296,7 @@ export function StampEditorDialog({ templateId }: { templateId: string }): React
               </Secao>
             </>
           ) : null}
+          {tab === 'style' ? <StampStylePanel p={p} tpl={tpl} sheet={ed.sheet} onStyle={(id) => ed.commit(aplicarEstiloDoSelo(ed.present(), id))} onBlock={(id) => addBlock(id, 'bottom')} /> : null}
           {/* A aba fica montada escondida: o modelo e os elementos continuam ao alcance do teclado e da busca da página. */}
           <div className="pr29-tabbody" hidden={tab !== 'stamp'}>
             <Secao titulo={t('prn29_template')}>
@@ -350,6 +368,7 @@ export function StampEditorDialog({ templateId }: { templateId: string }): React
               onFit={fit}
               onMenu={(x, y) => setMenu({ x, y })}
               onDropItem={dropItem}
+              onDropBlock={addBlock}
               onCellOpen={openCell}
               onFocusArea={focusArea}
               editingTrack={editingTrack}

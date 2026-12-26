@@ -273,7 +273,7 @@ export const PT_DIALOGS_CAD = {
   dlc_sheet_size: 'Tamanho',
   dlc_orientation: 'Orientação',
   dlc_margin: 'Margem',
-  dlc_title_block: 'Carimbo',
+  dlc_title_block: 'Selo',
   dlc_project: 'Projeto',
   dlc_client: 'Cliente',
   dlc_author: 'Autor',
@@ -314,7 +314,7 @@ export const PT_DIALOGS_CAD = {
   dlc_ph_revision_desc: 'O que mudou nesta revisão',
   dlc_ph_revision_author: 'Em branco: sem autor',
   dlc_revision_hint:
-    'A revisão entra no histórico da prancha e a tag vai para o carimbo. Ctrl+Z desfaz.',
+    'A revisão entra no histórico da prancha e a tag vai para o selo. Ctrl+Z desfaz.',
 
   // Publicar pranchas
   dlc_fallback_project_name: 'projeto',

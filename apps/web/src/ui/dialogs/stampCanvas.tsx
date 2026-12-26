@@ -1,5 +1,5 @@
-import { useMemo, useRef, type DragEvent, type PointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
-import { gridCellBox, gridCellAt, gridHit, gridLines, replaceStampGrid, resizeGridTracks, type GridAxis, type StampElement, type StampGridEl } from '@hestia/model';
+import { useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { gridCellBox, gridCellAt, gridHit, gridLines, replaceStampGrid, resizeGridTracks, type GridAxis, type StampBlockId, type StampBlockPosition, type StampElement, type StampGridEl } from '@hestia/model';
 import { stampPreviewParts } from '@hestia/render';
 import { useT } from '../../editor/i18n.ts';
 import { dragBox, elementBox, handlePoint, handlesOf, moveElement, resizeElement, snapElement, snapMm, snapMoveToTargets, snapTargets, type StampHandle } from '../../editor/stampEditorModel.ts';
@@ -10,6 +10,7 @@ import { GroupContent } from '../sheet/SheetGroupContent.tsx';
 import { vars } from '../kit/vars.ts';
 import { GridDividers, GridMm, SNAP_PX, unionBox } from './stampEditorParts.tsx';
 import { StampRuler, type StampView } from './stampRulers.tsx';
+import { BLOCK_MIME } from './stampStylePanel.tsx';
 import type { StampDraft } from './stampDraft.ts';
 
 type Gesture =
@@ -32,6 +33,7 @@ export interface CanvasProps {
   onFit: (axis: GridAxis, index: number) => void;
   onMenu: (x: number, y: number) => void;
   onDropItem: (grid: StampGridEl, r: number, c: number, item: PaletteItem) => void;
+  onDropBlock: (block: StampBlockId, position: StampBlockPosition) => void;
   onCellOpen: (grid: StampGridEl, r: number, c: number) => void;
   onFocusArea: () => void;
   editingTrack: { axis: GridAxis; index: number } | null;
@@ -42,7 +44,7 @@ export interface CanvasProps {
 }
 
 /** Folha do selo: desenho, gestos, réguas do quadro e a caixa de edição sobre a célula. */
-export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem, onCellOpen, onFocusArea, editingTrack, onEditingTrack, cellEditor, svgRef }: CanvasProps): ReactElement {
+export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem, onDropBlock, onCellOpen, onFocusArea, editingTrack, onEditingTrack, cellEditor, svgRef }: CanvasProps): ReactElement {
   const { t, lang } = useT();
   const { tpl, grid, range, one, sel, pending, drawing } = ed;
   const gesture = useRef<Gesture | null>(null);
@@ -159,7 +161,7 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
       const target = from.elements.find((x): x is StampGridEl => x.id === g.id && x.kind === 'grid');
       if (!target) return;
       // Linhas contam de cima para baixo e o y do bloco sobe.
-      ed.setLive(replaceStampGrid(from, dragTrackLine(target, g.axis, g.index, g.axis === 'col' ? rawX : -rawY, grain)));
+      ed.setLive(replaceStampGrid(from, dragTrackLine(target, g.axis, g.index, g.axis === 'col' ? rawX : -rawY, grain, e.shiftKey)));
     }
   };
 
@@ -185,7 +187,24 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
     }
     return null;
   };
+  /** Onde o bloco entra: antes ou depois da linha sob o ponteiro; fora do quadro, em cima ou embaixo. */
+  const blockAt = (e: { clientY: number; clientX: number }): { position: StampBlockPosition; y: number; x: number; w: number } | null => {
+    const target = tpl.elements.find((x): x is StampGridEl => x.kind === 'grid');
+    if (!target) return { position: 'bottom', y: tpl.h, x: 0, w: tpl.w };
+    const { ys } = gridLines(target);
+    const y = toMm(e).y;
+    const rows = target.rows.length;
+    let index = ys.findIndex((v, i) => i < rows && y >= (v + ys[i + 1]!) / 2);
+    if (index < 0) index = rows;
+    return { position: index === 0 ? 'top' : index === rows ? 'bottom' : index, y: tpl.h - ys[index]!, x: target.x, w: target.w };
+  };
+  const [mark, setMark] = useState<{ y: number; x: number; w: number } | null>(null);
   const over = (e: DragEvent<SVGSVGElement>): void => {
+    if (e.dataTransfer.types.includes(BLOCK_MIME)) {
+      e.preventDefault();
+      setMark(blockAt(e));
+      return;
+    }
     if (!e.dataTransfer.types.includes(PALETTE_MIME)) return;
     const at = cellUnder(e);
     if (!at) return;
@@ -193,6 +212,14 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
     if (!range || grid?.id !== at.grid.id || range.r0 !== at.r || range.c0 !== at.c) ed.selectCells(cellSel(at.grid.id, at.r, at.c));
   };
   const drop = (e: DragEvent<SVGSVGElement>): void => {
+    setMark(null);
+    const block = e.dataTransfer.getData(BLOCK_MIME) as StampBlockId | '';
+    if (block) {
+      e.preventDefault();
+      const to = blockAt(e);
+      if (to) onDropBlock(block, to.position);
+      return;
+    }
     const raw = e.dataTransfer.getData(PALETTE_MIME);
     const at = cellUnder(e);
     if (!raw || !at) return;
@@ -233,6 +260,7 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
           onContextMenu={(e) => { e.preventDefault(); if (cellUnder(e)) onMenu(e.clientX, e.clientY); }}
           onDragOver={over}
           onDrop={drop}
+          onDragLeave={() => setMark(null)}
           role="application"
           aria-label={t('prn29_canvas_aria')}
         >
@@ -256,6 +284,7 @@ export function StampCanvas({ ed, zoom, step, snapOn, onFit, onMenu, onDropItem,
           })}
           {selBox ? <rect className="pr29-cellsel" pointerEvents="none" x={selBox.x} y={selBox.y} width={selBox.w} height={selBox.h} /> : null}
           {grid ? <GridDividers grid={grid} blockH={tpl.h} t={Math.min(1.6, mmPerPx() * 8)} /> : null}
+          {mark ? <line className="pr29-insert" pointerEvents="none" x1={mark.x} y1={mark.y} x2={mark.x + mark.w} y2={mark.y} /> : null}
           {pending ? <rect className="pr29-pending" pointerEvents="none" x={pending.x} y={tpl.h - pending.y - pending.h} width={pending.w} height={pending.h} /> : null}
           {handled
             ? handles.map((hd) => {

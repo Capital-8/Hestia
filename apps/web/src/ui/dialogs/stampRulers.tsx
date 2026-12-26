@@ -72,7 +72,7 @@ export function StampRuler({ ed, grid, axis, view, step, onFit, onMenu, editing,
   const moved = (e: PointerEvent<HTMLDivElement>): StampGridEl | null => {
     const d = drag.current;
     if (!d) return null;
-    return dragTrackLine(d.grid, axis, d.index, ((col ? e.clientX : e.clientY) - d.start) * d.mmPerPx, step);
+    return dragTrackLine(d.grid, axis, d.index, ((col ? e.clientX : e.clientY) - d.start) * d.mmPerPx, step, e.shiftKey);
   };
   const move = (e: PointerEvent<HTMLDivElement>): void => {
     const next = moved(e);
@@ -121,6 +121,8 @@ export function StampRuler({ ed, grid, axis, view, step, onFit, onMenu, editing,
         const i = k + 1;
         const edge = i === sizes.length;
         const free = edge ? !locks.includes(k) : dividerFree(grid, axis, i);
+        /** Com Shift basta a faixa antes da divisa estar livre. */
+        const grab = (e: PointerEvent<HTMLDivElement>): void => (free || (e.shiftKey && !locks.includes(k)) ? down(i)(e) : e.stopPropagation());
         return (
           <div
             key={`d${i}`}
@@ -128,7 +130,7 @@ export function StampRuler({ ed, grid, axis, view, step, onFit, onMenu, editing,
             className={`pr29-handle-line${free ? '' : ' blocked'}${edge ? ' edge' : ''}`}
             style={vars({ '--a': pct(at(i)) })}
             title={t(!free ? 'se31_divider_locked' : edge ? 'se31_edge' : 'se31_divider')}
-            onPointerDown={free ? down(i) : (e) => e.stopPropagation()}
+            onPointerDown={grab}
             onPointerMove={move}
             onPointerUp={up}
             onPointerCancel={up}
