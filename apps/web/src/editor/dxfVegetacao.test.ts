@@ -26,17 +26,13 @@ const bounds = (pts: Array<{ x: number; y: number }>) => ({
 });
 
 describe('DXF da vegetação: planta e corte/elevação', () => {
-  it('em planta os anéis saem na camada da categoria com o diâmetro real da copa e a marca do tronco', () => {
+  it('em planta o desenho sai na camada da categoria com o diâmetro real da copa', () => {
     const p = projeto();
     const ents = dxfVegetacaoEntidades(p, 'lv_0');
-    expect(ents.length).toBeGreaterThan(2);
+    expect(ents.length).toBeGreaterThan(10);
     expect(ents.every((e) => e.layer === DXF_LAYER_VEGETACAO)).toBe(true);
-    const aneis = ents.filter((e) => e.kind === 'polyline' && e.closed);
-    expect(aneis.length).toBeGreaterThan(0);
-    const pts = aneis.flatMap((e) => (e.kind === 'polyline' ? e.points : []));
-    const raio = Math.max(...pts.map((q) => Math.hypot(q.x - 2, q.y - 1)));
-    expect(raio).toBeCloseTo(3, 6);
-    expect(ents.some((e) => e.kind === 'polyline' && !e.closed)).toBe(true);
+    const pts = ents.flatMap((e) => (e.kind === 'polyline' ? e.points : []));
+    expect(Math.max(...pts.map((q) => Math.hypot(q.x - 2, q.y - 1)))).toBeCloseTo(3, 6);
     expect(planDxf(p, 'lv_0')).toContain(DXF_LAYER_VEGETACAO);
   });
 
@@ -54,9 +50,9 @@ describe('DXF da vegetação: planta e corte/elevação', () => {
     const geo = sectionDxfGeometryOf(p, 'v1');
     const layer = dxfSectionLayerOf('vegetacao', 'projection');
     expect(layer).toBe('CORTE_VEGETACAO_PROJECAO');
-    const itens = geo.beyond.filter((b) => b.category === 'vegetacao');
-    expect(itens.length).toBe(1);
-    const pts = itens[0]!.polygons.flat(2);
+    const linhas = (geo.lines ?? []).filter((l) => l.category === 'vegetacao');
+    expect(linhas.length).toBeGreaterThan(10);
+    const pts = linhas.flatMap((l) => [l.a, l.b]);
     const b = bounds(pts);
     expect(b.y1 - b.y0).toBeCloseTo(8, 6);
     expect(b.x1 - b.x0).toBeCloseTo(6, 6);

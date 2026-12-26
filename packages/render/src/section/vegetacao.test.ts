@@ -12,8 +12,8 @@ import { LIGHT } from '../plan/types.ts';
 import { raioDoSimbolo, simboloPlanta } from '../plan/vegetacaoSimbolo.ts';
 import { vegetacaoOps } from '../plan/vegetacao.ts';
 import { planStyleOf } from '../plan/style.ts';
-import { obterEspecieVegetacao } from '../vegetacao/catalogo.ts';
 import { buildSectionDrawList } from './build.ts';
+import { coresDoDesenho } from '../vegetacao/desenho2d/estilo.ts';
 
 function comPlanta(): Project {
   const s = new ProjectStore(createEmptyProject('Teste'));
@@ -42,20 +42,21 @@ describe('símbolo da planta em planta, corte e elevação', () => {
     const p = comPlanta();
     const paint = planStyleOf(p, 'lv_0', 100).paint.vegetacao;
     const ops = vegetacaoOps(p, 'lv_0', undefined, LIGHT, false, paint, 100);
-    const anel = ops.strokes.find((s) => s.closed && s.pts.length > 20);
-    expect(anel).toBeDefined();
-    const raio = Math.max(...anel!.pts.map((q) => Math.hypot(q.x - 2, q.y - 1)));
-    expect(raio).toBeCloseTo(3, 6);
-    expect(anel!.papel?.mm).toBeCloseTo(0.1, 9);
-    expect(anel!.papel?.escala).toBe(100);
+    expect(ops.strokes.length).toBeGreaterThan(10);
+    const pts = ops.strokes.flatMap((s) => s.pts);
+    expect(Math.max(...pts.map((q) => Math.hypot(q.x - 2, q.y - 1)))).toBeCloseTo(3, 6);
+    for (const s of ops.strokes) {
+      expect(s.papel?.mm).toBeCloseTo(0.1, 9);
+      expect(s.papel?.escala).toBe(100);
+    }
   });
 
   it('a espessura vem da tabela de penas do projeto quando ela muda', () => {
     const p = comTabelaDePenas(comPlanta(), 0.55);
     const paint = planStyleOf(p, 'lv_0', 100).paint.vegetacao;
     const ops = vegetacaoOps(p, 'lv_0', undefined, LIGHT, false, paint, 100);
-    const anel = ops.strokes.find((s) => s.closed && s.pts.length > 20);
-    expect(anel!.papel?.mm).toBeCloseTo(0.55, 9);
+    expect(ops.strokes.length).toBeGreaterThan(10);
+    for (const s of ops.strokes) expect(s.papel?.mm).toBeCloseTo(0.55, 9);
   });
 
   it('no corte e na elevação a silhueta tem a altura real e a copa real, na espessura da categoria', () => {
@@ -73,7 +74,7 @@ describe('símbolo da planta em planta, corte e elevação', () => {
         dark: false,
         showGrid: false,
       });
-      const cor = obterEspecieVegetacao('ipe_amarelo').corSimbolo2d;
+      const cor = coresDoDesenho(null, '#ffffff').traco;
       const veg = draw.strokes.filter((s) => s.color === cor && s.papel);
       expect(veg.length).toBeGreaterThanOrEqual(2);
       const pts = veg.flatMap((s) => s.pts);
@@ -98,7 +99,7 @@ describe('símbolo da planta em planta, corte e elevação', () => {
       dark: false,
       showGrid: false,
     });
-    const cor = obterEspecieVegetacao('ipe_amarelo').corSimbolo2d;
+    const cor = coresDoDesenho(null, '#ffffff').traco;
     const veg = draw.strokes.filter((s) => s.color === cor && s.papel);
     expect(veg.length).toBeGreaterThan(0);
     expect(veg[0]!.papel?.mm).toBeCloseTo(0.55, 9);
