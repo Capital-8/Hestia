@@ -808,16 +808,28 @@ select option, select optgroup { line-height: 1.4; }
 .wsched-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 10px; }
 .wsched-bar label { color: var(--fg-soft); }
 .wsched-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 10px; padding: 4px 8px; border: 1px solid var(--line, #0002); border-radius: 4px; }
+.wsched-bar > .wsched-opt { flex: 1 0 100%; min-width: 0; margin: 0; }
 .wsched-opt legend { color: var(--fg-soft); padding: 0 4px; }
 .wsched-opt label { display: inline-flex; align-items: center; gap: 4px; color: var(--fg-soft); }
-.wsched-scroll { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); }
-.wsched-virtual { max-height: min(52vh, 420px); }
+.wsched-scroll { overflow: auto; max-width: 100%; max-height: min(52vh, 420px); border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); scrollbar-color: var(--fg-faint) var(--line); }
+/* A janela com tabela de elementos cresce com as colunas; filtros, opções e totais quebram linha sem alargá-la. */
+.dialog.kit-janela.t-G:not(.livre):has(table.wsched) { width: max-content; min-width: min(900px, 100%); max-width: 95%; }
+.kit-janela:has(table.wsched) :is(.wsched-bar, .wsched-opt, .total) { contain: inline-size; }
 .wsched-th-sticky { position: sticky; top: 0; z-index: 1; background: var(--sheet); }
 .wsched-vrow { height: 26px; }
 .wsched-vrow td { padding-top: 2px; padding-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
 .wsched-vspacer td { padding: 0; border: 0; height: calc(var(--h, 0) * 1px); line-height: 0; }
-.wsched { min-width: 880px; }
+.wsched { min-width: max(880px, var(--larg, 0px)); }
 .wsched th.num, .wsched td.num { text-align: right; }
+/* Colunas de texto não se espremem a ponto de a linha passar de duas: a tabela já rola para o lado. */
+.wsched th:is([data-col="typeName"], [data-col="familyName"], [data-col="sense"], [data-col="hardware"])::after { content: ''; display: block; width: var(--col-min); }
+.wsched th[data-col="typeName"] { --col-min: 220px; }
+.wsched th[data-col="familyName"] { --col-min: 110px; }
+.wsched th[data-col="sense"] { --col-min: 150px; }
+.wsched th[data-col="hardware"] { --col-min: 260px; }
+.wsched tbody tr[tabindex] { cursor: pointer; }
+.wsched tbody tr[tabindex]:hover td { background: var(--accent-soft); }
+.wsched tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wsched .wsched-grupo th { color: var(--fg); font-weight: 600; padding-top: 6px; }
 .wsched .wsched-subtotal th, .wsched .wsched-subtotal td { border-bottom: 1px solid var(--line); color: var(--fg-soft); font-weight: 600; }
 .wsched .wsched-total-geral th, .wsched .wsched-total-geral td { border-top: 2px solid var(--line); color: var(--fg); font-weight: 700; }

@@ -70,7 +70,7 @@ export function ColumnScheduleDialog(): ReactElement {
   const t = dictOf(lang);
   const units = useUnits();
   const schedule = useMemo(() => buildColumnSchedule(p), [p]);
-  const tb = useEstadoTabela<keyof ColumnScheduleRow & string>('columns');
+  const tb = useEstadoTabela<keyof ColumnScheduleRow & string>('columns', { niveis: p.levels.map((l) => l.id), tipos: schedule.rows.map((r) => r.typeId), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
   const { levelId, setLevelId, typeId, setTypeId, sort, ocultas } = tb;
   const [msg, setMsg] = useState<TextLike>('');
 
@@ -124,14 +124,14 @@ export function ColumnScheduleDialog(): ReactElement {
         <label htmlFor="csc-type">{t.col_type}</label>
         <Lista id="csc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
         <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-        <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_column}</Vazio> : <Dica>{t.sched_none_column}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.columnId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof ColumnScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.columnId} alvos={(r) => [r.columnId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof ColumnScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_column_one : t.sched_noun_column}</span>
             <span>{t.col_volume} {formatQuantity(units, 'volume', totals.volume, { decimals: 3 })}</span>

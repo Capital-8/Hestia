@@ -94,11 +94,8 @@ const PT = {
   egs_roof_shape_extrusion: 'Por extrusão',
 
   // ---- portas e janelas: sentido -------------------------------------------------------------------------
-  egs_opening_hinge_reverse: 'dobradiça invertida',
-  egs_opening_hinge_standard: 'dobradiça padrão',
-  egs_opening_side_right: 'direita',
-  egs_opening_side_left: 'esquerda',
-  egs_opening_sense: '{hinge}, abre à {side} de a→b',
+  egs_opening_hand_right: '{n} à direita',
+  egs_opening_hand_left: '{n} à esquerda',
 
   // ---- portas e janelas: ferragens -----------------------------------------------------------------------
   egs_opening_handle_at: 'maçaneta a {height}',
@@ -239,11 +236,8 @@ const EN: Record<EngineScheduleKey, string> = {
   egs_roof_shape_edges: 'By Edges',
   egs_roof_shape_extrusion: 'By Extrusion',
 
-  egs_opening_hinge_reverse: 'reverse hinge',
-  egs_opening_hinge_standard: 'standard hinge',
-  egs_opening_side_right: 'right',
-  egs_opening_side_left: 'left',
-  egs_opening_sense: '{hinge}, opens to the {side} of a→b',
+  egs_opening_hand_right: '{n} right-hand',
+  egs_opening_hand_left: '{n} left-hand',
 
   egs_opening_handle_at: 'handle at {height}',
   egs_opening_hinges_one: '{n} hinge',
@@ -404,11 +398,8 @@ const ES: Record<EngineScheduleKey, string> = {
   egs_roof_shape_edges: 'Por aristas',
   egs_roof_shape_extrusion: 'Por extrusión',
 
-  egs_opening_hinge_reverse: 'bisagra invertida',
-  egs_opening_hinge_standard: 'bisagra estándar',
-  egs_opening_side_right: 'derecha',
-  egs_opening_side_left: 'izquierda',
-  egs_opening_sense: '{hinge}, abre hacia la {side} de a→b',
+  egs_opening_hand_right: '{n} a la derecha',
+  egs_opening_hand_left: '{n} a la izquierda',
 
   egs_opening_handle_at: 'manilla a {height}',
   egs_opening_hinges_one: '{n} bisagra',
@@ -544,11 +535,8 @@ const DE: Record<EngineScheduleKey, string> = {
   egs_roof_shape_edges: 'Nach Kanten',
   egs_roof_shape_extrusion: 'Durch Extrusion',
 
-  egs_opening_hinge_reverse: 'umgekehrtes Scharnier',
-  egs_opening_hinge_standard: 'Standard-Scharnier',
-  egs_opening_side_right: 'rechts',
-  egs_opening_side_left: 'links',
-  egs_opening_sense: '{hinge}, öffnet nach {side} von a→b',
+  egs_opening_hand_right: '{n} rechts',
+  egs_opening_hand_left: '{n} links',
 
   egs_opening_handle_at: 'Griff bei {height}',
   egs_opening_hinges_one: '{n} Scharnier',
@@ -684,11 +672,8 @@ const FR: Record<EngineScheduleKey, string> = {
   egs_roof_shape_edges: 'Par arêtes',
   egs_roof_shape_extrusion: 'Par extrusion',
 
-  egs_opening_hinge_reverse: 'charnière inversée',
-  egs_opening_hinge_standard: 'charnière standard',
-  egs_opening_side_right: 'droite',
-  egs_opening_side_left: 'gauche',
-  egs_opening_sense: '{hinge}, ouvre à {side} de a→b',
+  egs_opening_hand_right: '{n} à droite',
+  egs_opening_hand_left: '{n} à gauche',
 
   egs_opening_handle_at: 'poignée à {height}',
   egs_opening_hinges_one: '{n} charnière',
@@ -824,11 +809,8 @@ const IT: Record<EngineScheduleKey, string> = {
   egs_roof_shape_edges: 'Per spigoli',
   egs_roof_shape_extrusion: 'Per estrusione',
 
-  egs_opening_hinge_reverse: 'cerniera inversa',
-  egs_opening_hinge_standard: 'cerniera standard',
-  egs_opening_side_right: 'destra',
-  egs_opening_side_left: 'sinistra',
-  egs_opening_sense: '{hinge}, apre verso {side} da a→b',
+  egs_opening_hand_right: '{n} a destra',
+  egs_opening_hand_left: '{n} a sinistra',
 
   egs_opening_handle_at: 'maniglia a {height}',
   egs_opening_hinges_one: '{n} cerniera',
@@ -964,11 +946,8 @@ const PL: Record<EngineScheduleKey, string> = {
   egs_roof_shape_edges: 'Według krawędzi',
   egs_roof_shape_extrusion: 'Przez wyciągnięcie',
 
-  egs_opening_hinge_reverse: 'zawias odwrócony',
-  egs_opening_hinge_standard: 'zawias standardowy',
-  egs_opening_side_right: 'prawa',
-  egs_opening_side_left: 'lewa',
-  egs_opening_sense: '{hinge}, otwiera się na {side} od a→b',
+  egs_opening_hand_right: '{n} prawe',
+  egs_opening_hand_left: '{n} lewe',
 
   egs_opening_handle_at: 'klamka na {height}',
   egs_opening_hinges_one: '{n} zawias',

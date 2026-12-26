@@ -57,7 +57,7 @@ export function RoomScheduleDialog(): ReactElement {
   const t = dictOf(lang);
   const units = useUnits();
   const schedule = useMemo(() => buildRoomSchedule(p), [p]);
-  const tb = useEstadoTabela<keyof RoomScheduleRow & string>('rooms');
+  const tb = useEstadoTabela<keyof RoomScheduleRow & string>('rooms', { niveis: p.levels.map((l) => l.id), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
   const { levelId, setLevelId, sort, ocultas } = tb;
   const [msg, setMsg] = useState<TextLike>('');
 
@@ -105,14 +105,14 @@ export function RoomScheduleDialog(): ReactElement {
         <label htmlFor="rsc-level">{t.col_level}</label>
         <Lista id="rsc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
         <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-        <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (
         schedule.rows.length === 0 ? <Vazio>{translate(lang, 'scx_empty_room', { key: sufixoAtalho('room') })}</Vazio> : <Dica>{t.sched_none_room}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.roomId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoomScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.roomId} alvos={(r) => [r.roomId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoomScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_room_one : t.sched_noun_room}</span>
             <span>{t.sched_total_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

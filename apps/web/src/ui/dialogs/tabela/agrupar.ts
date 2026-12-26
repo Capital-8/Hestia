@@ -39,4 +39,9 @@ export function agruparLinhas<R>(linhas: readonly R[], agrupar: Agrupamento, cam
   );
 }
 
-export const somar = <R>(linhas: readonly R[], valor: (r: R) => number): number => linhas.reduce((a, r) => a + valor(r), 0);
+/** Soma das linhas que têm o valor; null quando nenhuma tem (a célula fica vazia, como as das linhas). */
+export const somar = <R>(linhas: readonly R[], valor: (r: R) => number | null): number | null =>
+  linhas.reduce<number | null>((a, r) => {
+    const v = valor(r);
+    return v === null ? a : (a ?? 0) + v;
+  }, null);

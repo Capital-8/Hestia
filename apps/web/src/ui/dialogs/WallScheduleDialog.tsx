@@ -13,6 +13,7 @@ import { useGrupos } from './tabela/useGrupos.ts';
 import { ControlesColunas } from './tabela/ControlesColunas.tsx';
 import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
 import { csvDaTabela } from './tabela/csv.ts';
+import { linhaClicavel } from './tabela/linhaClicavel.ts';
 import { colunasVisiveis } from './tabela/modelo.ts';
 import { TabelaElementos } from './tabela/TabelaElementos.tsx';
 import { useEstadoTabela, type Ordem } from './tabela/useEstadoTabela.ts';
@@ -59,7 +60,7 @@ export function WallScheduleDialog(): ReactElement {
   const units = useUnits();
   const schedule = useMemo(() => buildWallSchedule(p), [p]);
   const curtain = useMemo(() => buildCurtainSchedule(p), [p]);
-  const tb = useEstadoTabela<keyof WallScheduleRow & string>('walls');
+  const tb = useEstadoTabela<keyof WallScheduleRow & string>('walls', { niveis: p.levels.map((l) => l.id), tipos: schedule.rows.map((r) => r.typeId), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
   const { levelId, setLevelId, typeId, setTypeId, sort, ocultas } = tb;
   const [msg, setMsg] = useState<TextLike>('');
 
@@ -114,14 +115,14 @@ export function WallScheduleDialog(): ReactElement {
         <label htmlFor="wsc-type">{t.col_type}</label>
         <Lista id="wsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
         <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-        <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_wall}</Vazio> : <Dica>{t.sched_none_wall}</Dica>
       ) : (
         <>
-          <TabelaElementos virtual colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.wallId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof WallScheduleRow & string)} />
+          <TabelaElementos virtual colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.wallId} alvos={(r) => [r.wallId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof WallScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_wall_one : t.sched_noun_wall}</span>
             <span>{t.sched_total_length} {formatQuantity(units, 'length', totals.length, { decimals: 2 })}</span>
@@ -191,7 +192,7 @@ function CurtainSection({ rows, pronto, totals, lang, units }: { rows: CurtainSc
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.wallId}>
+                <tr key={r.wallId} {...linhaClicavel(lang, '', () => [r.wallId])}>
                   <td>{r.mark}</td>
                   <td>{r.typeName}</td>
                   <td>{r.levelName}</td>

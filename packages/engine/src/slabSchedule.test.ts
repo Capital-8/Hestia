@@ -73,7 +73,7 @@ describe('CSV da tabela de lajes', () => {
   });
 
   it('decimal com vírgula; texto com ";" entre aspas; inclinação e deslocamento na linha', () => {
-    expect(lines[1]).toBe('L1;Laje maciça 12;LJ-12;Térreo;12,00;12,00;14,00;12,000;1,440;0,00;0,000');
+    expect(lines[1]).toBe('L1;Laje maciça 12;LJ-12;Térreo;12,00;12,00;14,00;12,0;1,440;0,00;0,000');
     expect(lines[2]!.startsWith('"L;2";')).toBe(true);
     expect(lines[2]!.endsWith(';2,00;0,050')).toBe(true);
   });

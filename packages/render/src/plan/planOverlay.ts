@@ -1,9 +1,7 @@
-import { union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
-import { simbolosDePlanta } from './planComponentsSimbolos.ts';
-import { frameOfWall, openingBandRing, openingGeometry, pegadaDoComponente, resolveAngularDimension, resolveCeilings, wallEndCorners, type ResolvedLevel } from '@hestia/engine';
-import { dimensionStyleOf, dimensionStyleFor, dimensionFormatStyle, angularDimensionGeometry, dimensionGeometry, dimensionPoints, dimensionText, DIM_TEXT_MM, isCad, isComponent, isGeneric, isOpening, isWall, levelRoomSeparators, unitsOf, type Id, type Project, detailLinePoints, conjuntoSimbolosAtivo, ID_QUADRO_ELETRICO, type Component } from '@hestia/model';
+import { type MultiPolygon, type Vec2 } from '@hestia/geom';
+import { frameOfWall, openingBandRing, openingGeometry, resolveAngularDimension, resolveCeilings, type ResolvedLevel } from '@hestia/engine';
+import { dimensionStyleOf, dimensionStyleFor, dimensionFormatStyle, angularDimensionGeometry, dimensionGeometry, dimensionPoints, dimensionText, DIM_TEXT_MM, isCad, isGeneric, isOpening, isWall, levelRoomSeparators, unitsOf, type Id, type Project, detailLinePoints } from '@hestia/model';
 import { floorSelectionOps } from './floors.ts';
-import { ALCA_PX, quadradoEm } from './marcadores.ts';
 import { slabSelectionOps } from './slabs.ts';
 import { roomSelectionOps } from './rooms.ts';
 import { ceilingSelectionOps } from './ceilings.ts';
@@ -20,48 +18,18 @@ import { ambientesDoNivel, lajesDoNivel, pisosDoNivel, telhadosDoNivel } from '.
 import { labelGhostOps } from './areaPlan.ts';
 import { annotationHighlightOps, blocoEm, drawnAnnotations, textBlockModel } from './notes.ts';
 import type { PlanInput } from './build.ts';
+import { contornosDaSelecao, elementHighlight, wallUnion } from './planDestaque.ts';
 import { linhasGuardaCorpoPlanta } from './guardaCorpo.ts';
 import { loteSelectionOps } from './lote.ts';
 import { ocultosDoLote } from './loteCamada.ts';
 import { terrenoSelecaoDaPlanta } from './terrenoCamada.ts';
 import { terrenoEdicaoOps } from './terrenoEdicaoOverlay.ts';
 import { massaSelectionOps } from './massa.ts';
-import { contornoDaCortina, destaqueSubelementoPlanta } from './cortina.ts';
+import { destaqueSubelementoPlanta } from './cortina.ts';
 import { AVISO, AVISO_ALPHA } from '../aviso.ts';
 import { destaquesDoFluxoSelecionado } from './planCircuitos.ts';
-import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type PlanOps } from './types.ts';
+import { areaPlanProfile, FLOOR_PLAN_PROFILE, type PlanOps } from './types.ts';
 
-const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
-
-/**
- * Forma da parede na planta: as camadas cortadas (`cut`) ou, para parede só de contorno, os fragmentos inteiros
- * (`fragment`, sem as aberturas).
- */
-function wallUnion(geo: ResolvedLevel, id: Id, outline = false, p?: Project, cutZ?: number): MultiPolygon {
-  const rw = geo.walls[id];
-  // Parede cortina não tem camadas: o contorno vem do kernel (`cortina_planta`, detalhe grosso).
-  if (!rw) return p ? contornoDaCortina(p, geo.levelId, id, cutZ) : [];
-  return outline ? union(...rw.layers.map((l) => l.fragment)) : union(...rw.layers.map((l) => l.cut));
-}
-
-function elementHighlight(p: Project, geo: ResolvedLevel, ids: Id[], color: string, alpha: number, view: PlanView | null): FillOp[] {
-  const out: FillOp[] = [];
-  for (const id of ids) {
-    if (view?.hidden.has(id)) continue;
-    const e = p.elements[id];
-    if (isWall(e)) {
-      // Parede fora da geometria (oculta ou fora do intervalo): nada a destacar.
-      const m = wallUnion(geo, id, view?.outlineWalls.has(id) === true, p, view?.cutZ);
-      if (m.length > 0) out.push({ polygons: m, color, alpha });
-    } else if (isOpening(e)) {
-      const f = frameOfWall(p, e.hostId);
-      if (!f) continue;
-      const g = openingGeometry(p, e, f);
-      out.push({ polygons: [[openingBandRing(g)]], color, alpha });
-    }
-  }
-  return out;
-}
 
 /** Azul do contorno do modo Reveal: o elemento oculto volta ao desenho normal e ganha esta borda. */
 const REVEAL = '#2563eb';
@@ -209,19 +177,6 @@ function comAnotacoes(out: PlanOps, input: PlanInput, escala: number, target: { 
 }
 
 /**
- * Contorno do componente selecionado: a pegada. No quadro, a planta mostra o símbolo (tamanho de papel) no lugar da
- * geometria, e a pegada incluiria a porta aberta que não aparece; ali o contorno é o do próprio símbolo.
- */
-function contornoDaSelecao(input: PlanInput, c: Component, escala: number): Vec2[][] {
-  const p = input.project;
-  if (c.familyId === ID_QUADRO_ELETRICO) {
-    const simbolo = simbolosDePlanta(p, c, input.theme.select, 'medium', input.theme.bg, escala, conjuntoSimbolosAtivo(p, { planId: input.planId }));
-    if (simbolo.substituiGeometria && simbolo.fills.length > 0) return simbolo.fills.flatMap((f) => f.polygons.flat());
-  }
-  return pegadaDoComponente(p, c).flat();
-}
-
-/**
  * Sobreposição de seleção e hover. Não depende do cursor, da pré-visualização nem da captura: mudar o cursor refaz só a
  * camada viva (`buildPlanLiveOverlay`), e mudar o hover refaz só a camada de hover (`buildPlanHoverOverlay`), sem tocar
  * nos destaques da seleção nem na geometria do nível.
@@ -258,24 +213,7 @@ export function buildPlanSelectionOverlay(input: PlanInput): PlanOps {
   if (selection.length) out.strokes.push(...massaSelectionOps(p, input.levelId, selection.filter((id) => !hidden?.has(id)), theme, view?.cutZ));
   if (selection.length) {
     out.fills.push(...elementHighlight(p, geo, selection, theme.select, 0.26, view));
-    for (const id of selection) {
-      const e = p.elements[id];
-      // Componentes: contorno da pegada, como o genérico, um pouco mais grosso que o desenho normal.
-      if (isComponent(e) && !hidden?.has(id)) {
-        for (const ring of contornoDaSelecao(input, e, style.scale)) out.strokes.push({ pts: ring, closed: true, widthPx: 2, color: theme.select, alpha: 1 });
-        continue;
-      }
-      if (!isWall(e) || hidden?.has(id)) continue;
-      for (const ring of ringsOf(wallUnion(geo, id, view?.outlineWalls.has(id) === true, p, view?.cutZ))) out.strokes.push({ pts: ring, closed: true, widthPx: 2, color: theme.select, alpha: 1 });
-      // Alças nas pontas do eixo e nos cantos visíveis (a ponta que se vê): é lá que o arrasto pega a parede.
-      if (!alcasDeModelo) continue;
-      const corners = wallEndCorners(p, e);
-      for (const pt of [e.a, e.b, ...corners.a, ...corners.b] as Vec2[]) {
-        const q = quadradoEm(pt, ALCA_PX);
-        out.fills.push({ ...q.fill, color: '#ffffff', alpha: 1 });
-        out.strokes.push({ ...q.traco, widthPx: 1.6, color: theme.select, alpha: 1 });
-      }
-    }
+    contornosDaSelecao(out, input, ctx);
   }
   // Fluxo selecionado (disjuntor/circuito): realce do circuito inteiro na planta.
   if (input.circuitoDestaque || input.moduloDestaque) {
@@ -401,23 +339,7 @@ export function buildPlanOverlay(input: PlanInput): PlanOps {
   if (hover && !selection.includes(hover)) out.fills.push(...elementHighlight(p, geo, [hover], theme.select, 0.16, view));
   if (selection.length) {
     out.fills.push(...elementHighlight(p, geo, selection, theme.select, 0.26, view));
-    for (const id of selection) {
-      const e = p.elements[id];
-      // Componentes: contorno da pegada, como o genérico, um pouco mais grosso que o desenho normal.
-      if (isComponent(e) && !hidden?.has(id)) {
-        for (const ring of contornoDaSelecao(input, e, style.scale)) out.strokes.push({ pts: ring, closed: true, widthPx: 2, color: theme.select, alpha: 1 });
-        continue;
-      }
-      if (!isWall(e) || hidden?.has(id)) continue;
-      for (const ring of ringsOf(wallUnion(geo, id, view?.outlineWalls.has(id) === true, p, view?.cutZ))) out.strokes.push({ pts: ring, closed: true, widthPx: 2, color: theme.select, alpha: 1 });
-      if (!alcasDeModelo) continue;
-      const corners = wallEndCorners(p, e);
-      for (const pt of [e.a, e.b, ...corners.a, ...corners.b] as Vec2[]) {
-        const q = quadradoEm(pt, ALCA_PX);
-        out.fills.push({ ...q.fill, color: '#ffffff', alpha: 1 });
-        out.strokes.push({ ...q.traco, widthPx: 1.6, color: theme.select, alpha: 1 });
-      }
-    }
+    contornosDaSelecao(out, input, ctx);
   }
 
   if (input.circuitoDestaque || input.moduloDestaque) {

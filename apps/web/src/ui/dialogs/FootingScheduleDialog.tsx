@@ -70,7 +70,7 @@ export function FootingScheduleDialog(): ReactElement {
   const t = dictOf(lang);
   const units = useUnits();
   const schedule = useMemo(() => buildFootingSchedule(p), [p]);
-  const tb = useEstadoTabela<keyof FootingScheduleRow & string>('footings');
+  const tb = useEstadoTabela<keyof FootingScheduleRow & string>('footings', { niveis: p.levels.map((l) => l.id), tipos: schedule.rows.map((r) => r.typeId), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
   const { levelId, setLevelId, typeId, setTypeId, sort, ocultas } = tb;
   const [msg, setMsg] = useState<TextLike>('');
 
@@ -128,14 +128,14 @@ export function FootingScheduleDialog(): ReactElement {
         <label htmlFor="fsc-type">{t.col_type}</label>
         <Lista id="fsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
         <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
-        <ControlesColunas colunas={colunas} ocultas={ocultas} onAlternar={tb.alternar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_footing}</Vazio> : <Dica>{t.sched_none_footing}</Dica>
       ) : (
         <>
-          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.footingId} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof FootingScheduleRow & string)} />
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.footingId} alvos={(r) => [r.footingId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof FootingScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_footing_one : t.sched_noun_footing}</span>
             <span>{t.egs_csv_col_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

@@ -378,7 +378,7 @@ interface CacheListaVegetacao {
 
 const CACHE_LISTA = new WeakMap<Project, Map<string, CacheListaVegetacao>>();
 
-const donoDaPlantaLista = (q: PlantaDoProjeto): Id => {
+export const donoDaPlantaLista = (q: PlantaDoProjeto): Id => {
   if (q.origem !== 'espalhamento') return q.id;
   const i = q.id.lastIndexOf('#');
   return i >= 0 ? q.id.slice(0, i) : q.id;
