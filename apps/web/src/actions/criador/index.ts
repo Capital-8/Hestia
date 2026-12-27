@@ -6,5 +6,6 @@ import { conferirActions } from './acoesConferir.ts';
 import { corpoActions } from './acoesCorpo.ts';
 import { criarActions } from './acoesCriar.ts';
 import { guiaActions } from './guia.ts';
+import { loteActions } from './acoesLote.ts';
 
-export const criadorActions: readonly ActionDef[] = [...criarActions, ...corpoActions, ...caixaActions, ...conferirActions, ...guiaActions];
+export const criadorActions: readonly ActionDef[] = [...criarActions, ...corpoActions, ...caixaActions, ...conferirActions, ...loteActions, ...guiaActions];

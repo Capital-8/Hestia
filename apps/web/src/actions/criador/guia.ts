@@ -24,6 +24,7 @@ REFINO POR CONTA PRÓPRIA (não espere o usuário apontar defeitos). Depois de c
 CRIAR: criador.criar {tipo:"mesa",nome:"Mesa",largura:1600,altura:750,profundidade:900}
 CAIXA DE MADEIRA (armários): criador.dividir {vaoId:"raiz",eixo:"x",partes:2}; criador.preencher {vaoId:"<id>",tipo:"gavetas",quantidade:4}; criador.caixa {rodape:{tipo:"sapata",altura:80,sapataLados:["frente","fundo","esquerda","direita"]}}
   Acabamento da caixa: criador.material {material:"comp_carvalho"} (corpo), mais {funcao:"frente",material:"comp_branco"} e {funcao:"fundo",material:"comp_branco"}; sem isso fica a chapa crua.
+LOTE: com mais de 3 corpos use criador.lote {corpos:[{id,forma,material,posicao,...}],remover:[ids],materiais:[{corpo,material}]} — uma chamada, tudo ou nada.
 FORMAS: criador.corpo {id,forma,material,posicao} (um exemplo por forma abaixo; "forma" aceita os campos mostrados)
 ${EXEMPLOS_FORMA.map((e) => `  ${e.nome}: ${JSON.stringify(e.chamada)}`).join('\n')}
 EIXO: x -> contorno/seção em [y,z]; y -> [x,z] (comprimento e posições de seção crescem para a frente, y menor); z -> [x,y]. "rotacao":[rx,ry,rz] em graus gira o resto.
