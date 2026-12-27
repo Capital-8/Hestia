@@ -225,10 +225,15 @@ function erroDeApply(resultado: Extract<ApplyResult, { ok: false }>): ActionErro
   return new ActionError(codigo, resultado.message, { rev: resultado.rev });
 }
 
+/** Imagem em base64 nunca vai como texto ao modelo (estouraria a conversa). */
+function semBase64(valor: JsonValue): JsonValue {
+  return isRecord(valor) && typeof valor.imagemBase64 === 'string' ? ({ ...valor, imagemBase64: 'imagem omitida nesta conversa' } as unknown as JsonValue) : valor;
+}
+
 async function consultar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
   const kind = textoObrigatorio(args, 'kind', 160);
   const resultado = (await portas.query(kind, parametros(args))) ?? null;
-  return saida(resumoConsulta(kind, resultado), { kind, result: resultado });
+  return saida(resumoConsulta(kind, resultado), { kind, result: semBase64(resultado) });
 }
 
 async function descrever(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
@@ -272,7 +277,8 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     ...(saidaAcao.result !== undefined ? { result: saidaAcao.result } : {}),
   };
   if (commands.length === 0) {
-    const semGravar = { ...base, applied: false } as unknown as JsonValue;
+    const semImagem = 'result' in base ? { ...base, result: semBase64(base.result as JsonValue) } : base;
+    const semGravar = { ...semImagem, applied: false } as unknown as JsonValue;
     // O fluxograma vai inteiro para o painel desenhar (ao modelo segue só o resumo, ver `turn.ts`).
     if (id === 'fluxo.propor') return { detail: 'fluxograma proposto', result: semGravar };
     return saida('sem alterações', semGravar);

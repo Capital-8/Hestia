@@ -14,6 +14,7 @@ import {
 import { numero, numeroOpcional, objeto, texto, textoOpcional, textos, type JsonObject } from '../content/common.ts';
 import { exigir, gravar, lerFamilia, materialValido } from './apoio.ts';
 import { gravarCorpo } from './corpo.ts';
+import { comCurvas } from './forma/comCurvas.ts';
 import { montarForma, type FormaMontada } from './formas.ts';
 
 const ID: ParamSchema = { type: 'string', minLength: 1, maxLength: 64 };
@@ -109,7 +110,7 @@ export const corpoActions: readonly ActionDef[] = [
     mutates: true,
     run(ctx, params): ActionResult {
       const f = lerFamilia(ctx, params.familiaId);
-      const montada = montarForma(params.forma);
+      const montada = montarForma(comCurvas(params.forma));
       const r = gravarCorpo(ctx, f, params, { montada, papel: 'corpo' });
       return gravar(f, r);
     },

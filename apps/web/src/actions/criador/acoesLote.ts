@@ -9,6 +9,7 @@ import { objeto, textos, type JsonObject } from '../content/common.ts';
 import { estofado, LUGAR } from './acoesCorpo.ts';
 import { exigir, gravar, lerFamilia, materialValido } from './apoio.ts';
 import { gravarCorpo } from './corpo.ts';
+import { comCurvas } from './forma/comCurvas.ts';
 import { montarForma } from './formas.ts';
 
 const CAMPOS: Record<string, ParamSchema> = { ...LUGAR, forma: { type: 'object' }, tamanho: { type: 'array' }, opcoes: { type: 'object' } };
@@ -20,7 +21,7 @@ function umCorpo(ctx: Parameters<ActionDef['run']>[0], f: Familia, item: JsonObj
   const problemas = validateParams(ITEM, item);
   if (problemas.length > 0) throw new ActionError('invalid_params', problemas.map((p) => p.message).join('; '));
   if (item.tamanho !== undefined && item.forma === undefined) gravarCorpo(ctx, f, item, { montada: estofado(item), papel: 'estofado' });
-  else gravarCorpo(ctx, f, item, { montada: montarForma(item.forma), papel: 'corpo' });
+  else gravarCorpo(ctx, f, item, { montada: montarForma(comCurvas(item.forma)), papel: 'corpo' });
 }
 
 function listaDe(valor: JsonValue | undefined, campo: string): JsonValue[] {

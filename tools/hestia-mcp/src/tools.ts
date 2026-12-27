@@ -11,6 +11,7 @@ import { ActionError, type JsonValue, type ParamSchema } from '../../../packages
 import { exclusaoEmMassa } from '../../../packages/action-api/src/chatCore/util.ts';
 import { detalharPedido } from '../../../packages/action-api/src/chatCore/pedido.ts';
 import type { ConsultaPedido } from '../../../packages/action-api/src/chatCore/pedido.ts';
+import { comImagem, comImagemLocal } from './anexos.ts';
 import type { McpBridge } from './bridge.ts';
 import type { ApplyResult, HostConnection } from './host.ts';
 import {
@@ -181,12 +182,12 @@ const TOOLS: readonly ToolDef[] = [
     run: async ({ conn, args }) => {
       const kind = args.kind === undefined ? 'projeto.resumo' : texto(args, 'kind').trim();
       if (!kind || kind.length > 200) throw new ActionError('invalid_params', '"kind" deve ter 1..200 caracteres');
-      const params = objetoOpcional(args, 'params');
+      const params = await comImagemLocal(kind, objetoOpcional(args, 'params'));
       const info = await conn.transport.info(conn.sessionId);
       const summary = conn.transport.query
         ? await conn.transport.query(kind, params)
         : (await conn.transport.runAction(conn.sessionId, kind, params)).result;
-      return textResult({ kind, rev: info.rev, summary: summary ?? null });
+      return comImagem({ kind, rev: info.rev, summary: summary ?? null }, 'summary');
     },
   },
   {
@@ -205,11 +206,11 @@ const TOOLS: readonly ToolDef[] = [
     ),
     run: async ({ bridge, conn, args }) => {
       const id = texto(args, 'id');
-      const params = objetoOpcional(args, 'params');
+      const params = await comImagemLocal(id, objetoOpcional(args, 'params'));
       const dryRun = boolOpcional(args, 'dryRun', true);
       const saida = await conn.transport.runAction(conn.sessionId, id, params);
       const commands = [...saida.commands];
-      if (commands.length === 0) return textResult({ id, rev: saida.rev, applied: false, result: saida.result ?? null });
+      if (commands.length === 0) return comImagem({ id, rev: saida.rev, applied: false, result: saida.result ?? null }, 'result');
       const ensaio = await conn.transport.apply(conn.sessionId, `${id} (ensaio)`, commands, {
         dryRun: true,
         baseRev: saida.rev,
