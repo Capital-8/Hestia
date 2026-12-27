@@ -122,6 +122,17 @@ describe('recortes do caso real', () => {
     expect(depois).toBeLessThan(0.01);
   });
 
+  it('moldura segue o corte já aparado: os dois vidros que disputam o canto não têm molduras cruzadas', () => {
+    abrir('vigia');
+    abrir('vid_t_cruzado');
+    const spec = so('vigia', 'vidro_tras') as unknown as { recortes: { id: string; curva: string }[] };
+    const r = montar({ ...spec, recortes: spec.recortes.map((x) => ({ ...x, moldura: 12 })) } as never);
+    const pontos = (id: string) => (r.corpos.find((c) => c.id === id)!.montada.forma as unknown as { caminho: { pontos: string[][] } }).caminho.pontos.map((p) => p.map(Number));
+    const [a, b] = [pontos('carroceria_vigia_moldura'), pontos('carroceria_vidro_tras_moldura')];
+    expect(a.length).toBeLessThanOrEqual(62);
+    expect(b.length).toBeGreaterThan(8);
+  });
+
   it('friso que sai do corpo é interrompido, sem corda atravessando o vazio', () => {
     const friso = { id: 'f', tipo: 'friso', eixo: 'x', lado: '+', fechado: false, pontos: [[200, 450], [900, 450], [1500, 450]] };
     const r = montar({ ...caso.receita, recortes: [friso] } as never);

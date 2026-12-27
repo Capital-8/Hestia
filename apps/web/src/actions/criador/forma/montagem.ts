@@ -9,7 +9,7 @@ import type { No } from './interpolar.ts';
 import { escalar, menos, type V2, type V3 } from './linear.ts';
 import { comQuinas, normalDaFace, normaisDosVertices, type Triangulos } from './malha3d.ts';
 import { doEspaco } from './planos.ts';
-import { bordaDaFace, distanciaEntre, espelharNoCorpo, trechos } from './simetria.ts';
+import { bordaDaFace, distanciaEntre, espelharNoCorpo, trechos, voltaDe } from './simetria.ts';
 import { casca, comAba, faces, preparar, projecaoDoEixo, type Projecao } from './recorte.ts';
 import { lerCurva, lerReferencia, type Curva } from './sessao.ts';
 
@@ -248,7 +248,8 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
       }
       // Friso e fresta: tubo fino assentado na superfície, ao longo do contorno.
       const denso = reamostrar(r.contorno, Math.max(8, Math.min(600, Math.round((comprimento(r.contorno, fechado) * l.pr.mmPorUnidade) / 8))), fechado) as V2[];
-      const partes = trechos(base, denso, l.pr, num(o.saliencia, 'saliencia', 0), fechado);
+      // Um quarto para fora: assentado no eixo do tubo, o alisamento o afundava nas curvas e a linha saía tracejada.
+      const partes = trechos(base, denso, l.pr, num(o.saliencia, 'saliencia', num(o.diametro, 'diametro', 10) * 0.25), fechado);
       if (partes.length === 0) faltou(corpoId, 'o contorno não caiu no corpo');
       partes.forEach(({ pontos, inteiro }, k) => {
         const n = Math.max(2, Math.min(inteiro ? 62 : 64, Math.ceil(comprimento(pontos, inteiro) / 30)));
@@ -299,6 +300,20 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
       vaos.push({ id: r.id, faces: dentro });
     }
     if (vaza) for (const i of dentro) vazadas.add(i);
+    if (r.o.moldura !== undefined) {
+      const volta = voltaDe(m, dentro);
+      if (volta.length) {
+        const passos = reamostrar(volta, Math.max(8, Math.min(62, Math.ceil(comprimento(volta, true) / 30))), true);
+        corpos.push({
+          id: `${r.id}_moldura`,
+          material: typeof r.o.materialMoldura === 'string' ? r.o.materialMoldura : 'comp_preto_fosco',
+          montada: {
+            forma: { tipo: 'varredura', perfil: { tipo: 'circulo', diametro: t(num(r.o.moldura, 'moldura')), segmentos: '8' }, caminho: { pontos: passos.map((p) => [t(p[0]!), t(p[1]!), t(p[2]!)]), fechado: true } },
+            origem: [0, 0, 0],
+          },
+        });
+      }
+    }
     if (r.tipo === 'vao') continue;
     // Sobre a superfície: sobressai e afunda nela. Num vão: atravessa a pele (ou fica no fundo dele), com aba presa em volta.
     const saliencia = vaza ? (recuo > 0 ? -recuo : -0.5) : num(r.o.saliencia, 'saliencia', 1.5);

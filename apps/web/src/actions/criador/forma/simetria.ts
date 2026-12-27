@@ -3,7 +3,7 @@
 import { alisar, reamostrar, comprimento } from './curva.ts';
 import { menos, soma, vezes, type V2, type V3 } from './linear.ts';
 import { cruzamentos, type Triangulos } from './malha3d.ts';
-import { indiceProjetado, projecaoDoEixo, type Projecao } from './recorte.ts';
+import { bordas, indiceProjetado, projecaoDoEixo, type Projecao } from './recorte.ts';
 
 /** Ponto do corpo sob cada ponto do contorno (null onde o contorno sai dele). */
 function assentados(base: Triangulos, linha: readonly V2[], pr: Projecao, saliencia: number): ({ p: V3; n: V3 } | null)[] {
@@ -99,6 +99,28 @@ export function bordaDaFace(
   const zs = anel.map((p) => p[2]);
   const corte = Math.min(...zs) + (Math.max(...zs) - Math.min(...zs)) * 0.06;
   return { pontos: anel.filter((p) => p[2] > corte), fechada: false };
+}
+
+/** A maior volta da borda de um conjunto de faces, alisada: a moldura segue o corte de verdade, já aparado. */
+export function voltaDe(m: Triangulos, faces: ReadonlySet<number>): V3[] {
+  const proximo = new Map<number, number>(bordas(m, faces));
+  const voltas: V3[][] = [];
+  while (proximo.size) {
+    let v = proximo.keys().next().value!;
+    const volta: V3[] = [];
+    while (proximo.has(v)) {
+      volta.push(m.p[v]!);
+      const seguinte = proximo.get(v)!;
+      proximo.delete(v);
+      v = seguinte;
+    }
+    voltas.push(volta);
+  }
+  const maior = voltas.sort((a, b) => comprimento(b, true) - comprimento(a, true))[0];
+  if (!maior || maior.length < 3) return [];
+  // Passo constante antes de alisar: a borda tem trechos curtíssimos e longos misturados.
+  const denso = reamostrar(maior, Math.max(32, Math.min(400, Math.round(comprimento(maior, true) / 10))), true);
+  return alisar(denso, 3, new Set(), true) as V3[];
 }
 
 /** Menor distância (mm) entre os vértices de dois conjuntos de faces. */
