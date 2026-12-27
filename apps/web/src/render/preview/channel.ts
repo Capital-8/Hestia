@@ -16,6 +16,8 @@
  * `aoMudancaCanal` e o motivo fica em `stats().previewFallback`.
  */
 
+import { MEDICAO_ATIVA } from '../medicao/flag.ts';
+import { anexarMedida, type TemposMotor } from '../medicao/fio.ts';
 import { geometriaDoPayload } from './resolucao.ts';
 
 /** Canal escolhido/negociado (`PROTOCOLO §2.1`). */
@@ -70,6 +72,10 @@ export interface QuadroPrevia extends CabecalhoPrevia {
    * externo/web, que não tem esse contador).
    */
   geracao?: number;
+  /** Revisão de câmera desenhada neste quadro (`ws`); só lida no app de teste (medição). */
+  cameraRev?: number;
+  /** Durações medidas pelo motor (medição de atraso). */
+  motor?: TemposMotor;
 }
 
 /** `stride = ceil(width × 4 / 256) × 256`: o mesmo cálculo do Rust. */
@@ -186,7 +192,7 @@ export function lerQuadroWs(bytes: Uint8Array, largura: number, altura: number):
   const geometria = geometriaDoPayload(cabecalho.payloadLen, { largura, altura });
   if (!geometria) return null;
   const pixels = bytes.subarray(WS_HEADER_BYTES, WS_HEADER_BYTES + cabecalho.payloadLen);
-  return {
+  const quadro: QuadroPrevia = {
     frameId: cabecalho.frameId,
     timestampNs: 0,
     width: geometria.largura,
@@ -198,6 +204,8 @@ export function lerQuadroWs(bytes: Uint8Array, largura: number, altura: number):
     writeSeq: 0,
     pixels,
   };
+  if (MEDICAO_ATIVA) anexarMedida(quadro, bytes, WS_HEADER_BYTES + cabecalho.payloadLen);
+  return quadro;
 }
 
 interface CabecalhoWs {
