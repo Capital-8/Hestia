@@ -37,8 +37,9 @@ struct VolFrame {
 const VOL_PI: f32 = 3.14159265;
 // fonte: W58 (2026-11-27) — passos da marcha por pixel (com jitter IGN e TAA).
 const VOL_STEPS: u32 = 16u;
-// fonte: W58 (2026-11-27) — ganho do contraste luz/sombra (1 = feixe só onde ≥ metade do raio é sombra).
-const VOL_CONTRAST_GAIN: f32 = 2.0;
+// Fração do raio na sombra em que o feixe começa a aparecer e em que fica inteiro.
+const VOL_SHADOW_MIN: f32 = 0.35;
+const VOL_SHADOW_FULL: f32 = 0.75;
 // fonte: W58 (2026-11-27) — fração da extinção física aplicada ao fundo.
 const VOL_EXTINCTION_SHARE: f32 = 0.25;
 
@@ -141,7 +142,8 @@ fn fs_volumetric(in: VolVsOut) -> @location(0) vec4<f32> {
     // Feixe = contraste de luz e sombra ao longo do raio. Caminho todo ao sol (ar livre) vira névoa
     // uniforme — a névoa de altitude já cuida disso —, então o peso cai com a fração iluminada.
     let lit_fraction = lit_sum / f32(VOL_STEPS);
-    let contrast = clamp((1.0 - lit_fraction) * VOL_CONTRAST_GAIN, 0.0, 1.0);
+    // Só há feixe com boa parte do raio na sombra: cruzar a sombra de uma copa não pode virar fumaça sobre ela.
+    let contrast = smoothstep(VOL_SHADOW_MIN, VOL_SHADOW_FULL, 1.0 - lit_fraction);
     let radiance = vol.sun_color.rgb * (inscatter * phase * 4.0 * VOL_PI * contrast);
     // A atenuação do fundo é só uma fração da física (o ar de interior não "apaga" a parede ao fundo).
     let tr_out = mix(1.0, transmittance, VOL_EXTINCTION_SHARE * contrast);
