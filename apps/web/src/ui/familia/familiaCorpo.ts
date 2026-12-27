@@ -28,7 +28,7 @@ export type ChaveI18n = Parameters<ReturnType<typeof useT>['t']>[0];
 export type Receita = (rascunho: Familia) => string | null;
 type Registro = Record<string, unknown>;
 
-export const TIPOS_FORMA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha', 'malhaEditavel'];
+export const TIPOS_FORMA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'secoes', 'grelha', 'malha', 'malhaEditavel'];
 
 /** Formas que saem da faixa do editor de móveis no grupo "Formas" (as cinco da ficha, sem a mesclada). */
 export const FORMAS_FAIXA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'transicao', 'malha'];
@@ -39,6 +39,8 @@ export const ICONE_FORMA: Readonly<Record<TipoForma, string>> = {
   varredura: 'rebar',
   varreduraMesclada: 'rebar',
   transicao: 'ramp',
+  secoes: 'ramp',
+  grelha: 'cube',
   malha: 'cube',
   malhaEditavel: 'cube',
 };
@@ -49,6 +51,8 @@ export const ROTULO_FORMA: Readonly<Record<TipoForma, ChaveI18n>> = {
   varredura: 'fam_corpo_varredura',
   varreduraMesclada: 'fam_corpo_varredura_mesclada',
   transicao: 'fam_corpo_transicao',
+  secoes: 'fam_corpo_secoes',
+  grelha: 'fam_corpo_grelha',
   malha: 'fam_corpo_malha',
   malhaEditavel: 'fam_me_titulo',
 };
@@ -79,6 +83,7 @@ export const NIVEIS_CORPO: readonly NivelDetalhe[] = ['grosso', 'medio', 'fino']
 
 export const TIPOS_PERFIL: readonly TipoPerfil[] = [
   'circulo',
+  'contorno',
   'anel',
   'retangulo',
   'retanguloOco',
@@ -91,6 +96,7 @@ export const TIPOS_PERFIL: readonly TipoPerfil[] = [
 
 export const ROTULO_PERFIL: Readonly<Record<TipoPerfil, ChaveI18n>> = {
   circulo: 'fam_corpo_perfil_circulo',
+  contorno: 'fam_corpo_perfil_contorno',
   anel: 'fam_corpo_perfil_anel',
   retangulo: 'fam_corpo_perfil_retangulo',
   retanguloOco: 'fam_corpo_perfil_retanguloOco',
@@ -109,6 +115,7 @@ const CANTOS_CAMPOS = ['raioCanto', 'chanfroCanto'] as const;
 
 export const CAMPOS_PERFIL: Readonly<Record<TipoPerfil, readonly string[]>> = {
   circulo: ['diametro', 'segmentos'],
+  contorno: [],
   anel: ['diametroExterno', 'diametroInterno', 'segmentos'],
   retangulo: ['largura', 'altura', 'raio', ...CANTOS_CAMPOS],
   retanguloOco: ['largura', 'altura', 'espessura', ...CANTOS_CAMPOS],
@@ -144,6 +151,8 @@ export function comCampo<T extends object>(objeto: T, campo: string, texto: stri
 /** Perfil com forma padrão sensata (cada chamada devolve um objeto novo). */
 export function criarPerfilPadrao(tipo: TipoPerfil): Perfil {
   switch (tipo) {
+    case 'contorno':
+      return { tipo, externo: { tipo: 'pontos', pontos: [['-50', '-40'], ['50', '-40'], ['0', '50']] } };
     case 'circulo':
       return { tipo, diametro: '50' };
     case 'anel':
