@@ -14,6 +14,7 @@
 import { agoraMs, diag } from './diagRender.ts';
 import { projetoIgualSemRender } from './cacheCena.ts';
 import { contarCenaMontada } from './metricasRender.ts';
+import { comGramado } from './cenaGramado.ts';
 import {
   RENDER_CONTRACT,
   SCENE_AXES,
@@ -253,7 +254,7 @@ function montarCena(p: Project, opcoes: OpcoesCena, visibilidade: EstadoDaVista,
       ...(terrainEntityId ? { entityId: terrainEntityId } : {}),
       planeFallback: { color: '#9d9c96', roughness: 0.95 },
     },
-    overrides: comVegetacao ? (vegetacao.overrides as SceneSnapshot['overrides']) : {},
+    overrides: comGramado(p, materiais, comVegetacao ? (vegetacao.overrides as SceneSnapshot['overrides']) : {}),
   };
 }
 

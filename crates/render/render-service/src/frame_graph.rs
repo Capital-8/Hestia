@@ -4495,6 +4495,7 @@ impl FrameGraph {
                         append_grass_capture_geometry(
                             cache,
                             [camera.position.x, camera.position.y, camera.position.z],
+                            Some(&frustum),
                             &mut world.positions,
                             &mut world.indices,
                             &mut surfs.surfaces,
@@ -4506,6 +4507,7 @@ impl FrameGraph {
                         append_grass_capture_geometry_with_wind(
                             cache,
                             [camera.position.x, camera.position.y, camera.position.z],
+                            Some(&frustum),
                             Some((&wind_cfg, t_cur, wind_dir)),
                             &mut world.positions,
                             &mut world.indices,
@@ -4518,6 +4520,7 @@ impl FrameGraph {
                         append_grass_capture_geometry(
                             cache,
                             [camera.position.x, camera.position.y, camera.position.z],
+                            Some(&frustum),
                             &mut world.positions,
                             &mut world.indices,
                             &mut surfs.surfaces,
@@ -5031,6 +5034,7 @@ impl FrameGraph {
                     &self.frame_bind,
                     grass_st,
                     [camera.position.x, camera.position.y, camera.position.z],
+                    Some(&frustum),
                     inst_wind.wind,
                     inst_wind.prev_wind,
                     inst_wind.params,
@@ -6366,7 +6370,10 @@ impl FrameGraph {
             } else {
                 repouso.congelar_exposicao && self.idle_frozen_ev.is_some() && self.awb_has_result
             };
-            if !freeze_awb {
+            // O quadro de preparo da captura (sem amostra, ainda sem luz indireta) não mede o balanço de branco:
+            // ele sobrescrevia o da prévia, que a imagem final reaproveita, e a captura saía com outra cor.
+            let preparo = still && sample.is_none();
+            if !freeze_awb && !preparo {
                 let fresh = still || !self.awb_has_result;
                 self.awb.encode(
                     &self.gpu.device,
@@ -7613,7 +7620,7 @@ impl FrameGraph {
             }
             if let (Some(grass_st), Some((cam_pos, wind, wind_extra))) = (self.grass_state.as_ref(), grass_cam_wind) {
                 self.grass
-                    .draw_gbuffer(&self.gpu.queue, &mut pass, &self.frame_bind, grass_st, cam_pos, wind, wind, wind_extra);
+                    .draw_gbuffer(&self.gpu.queue, &mut pass, &self.frame_bind, grass_st, cam_pos, None, wind, wind, wind_extra);
             }
         }
         if !ground_draws.is_empty() {
@@ -8010,6 +8017,7 @@ impl FrameGraph {
             append_grass_capture_geometry_with_wind(
                 cache,
                 [camera.position.x, camera.position.y, camera.position.z],
+                Some(&full_frustum),
                 grass_wind,
                 &mut pt_world.positions,
                 &mut pt_world.indices,

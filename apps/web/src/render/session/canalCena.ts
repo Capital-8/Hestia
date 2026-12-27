@@ -11,6 +11,7 @@ import { CacheCaixas, caixaDaCena, type Caixa3 } from '../camera/orbit.ts';
 import { codificarEnvioCena, decidirEnvioCena, type DecisaoEnvioCena } from './envioCenaBinario.ts';
 import { snapshotParaOFio } from './malhasCompartilhadas.ts';
 import type { RenderSessionState } from './types.ts';
+import { mensagensDeOverrides } from './overridesCena.ts';
 
 export interface AcoesCanalCena {
   estado(): RenderSessionState;
@@ -337,6 +338,7 @@ export class CanalCena {
   }
 
   private publicarEntre(anterior: SceneSnapshot | null, cena: SceneSnapshot): void {
+    if (anterior) for (const m of mensagensDeOverrides(anterior, cena)) this.acoes.enviar(m);
     const decisao = decidirEnvioCena(anterior, cena);
     // `noop`: conteúdo idêntico ao que o backend já tem. Nada vai ao fio (delta vazio é proibido) e a revisão aplicada
     // continua a do backend — antes `cenaPublicada` avançava aqui e o still pinava uma revisão que o backend nunca viu.

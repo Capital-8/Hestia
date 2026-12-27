@@ -453,7 +453,12 @@ impl MeshUploader {
                 skipped_meshless += 1;
                 continue;
             };
-            let key = mesh_cache_key(&mesh.hash, &entity.transform.0);
+            // Faixas da malha sob grama: elas ganham a normal suavizada do solo.
+            let gramado = grass_ranges(scene, extra_materials, entity, mesh);
+            let mut key = mesh_cache_key(&mesh.hash, &entity.transform.0);
+            for (start, count) in &gramado {
+                key.push_str(&format!("|g{start}+{count}"));
+            }
             let (gpu_mesh, mesh_has_uvs) = if let Some(cached) = self.cache.get(&key) {
                 cache_hits += 1;
                 active_keys.insert(key);
@@ -463,7 +468,7 @@ impl MeshUploader {
                     skipped_binary += 1;
                     continue;
                 }
-                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform);
+                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform, &gramado);
                 let created = Arc::new(created);
                 let has_uvs = mesh.uvs.len() >= (mesh.positions.len() / 3) * 2;
                 self.cache.insert(
@@ -542,6 +547,12 @@ impl MeshUploader {
                         Some(material) => self.material_entry(gpu, material, config, extents),
                         None => MaterialEntry::plain(MaterialGpu::neutral(), false),
                     };
+                    // O chão sob a grama fica na sombra das folhas.
+                    let sombra = material.map_or([1.0; 3], |m| crate::grass::grass_ground_shade(scene, &m.id));
+                    let mut entry = entry;
+                    for (c, f) in entry.gpu.color.iter_mut().zip(sombra) {
+                        *c *= f;
+                    }
                     let index = materials.len() as u32;
                     materials.push(entry);
                     material_ids.push(material.map(|m| m.id.clone()).unwrap_or_default());
@@ -699,7 +710,26 @@ fn expanded_flat_mesh(mesh: &render_core::scene::SceneMesh, model: &Mat4) -> Opt
     Some((vertices, indices))
 }
 
-fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4) -> (GpuMesh, u64) {
+/// Faixas de índices `(início, quantidade)` da entidade cujo material hospeda grama.
+fn grass_ranges(scene: &SceneSnapshot, extra_materials: &[SceneMaterial], entity: &SceneEntity, mesh: &render_core::scene::SceneMesh) -> Vec<(u32, u32)> {
+    let grama = |m: Option<&SceneMaterial>| m.is_some_and(|m| render_core::grass_params_from_override(scene.overrides.get(&m.id)).is_some());
+    let fallback = effective_material(scene, extra_materials, entity);
+    let total = if mesh.indices.is_empty() {
+        mesh.positions.len() / 3
+    } else {
+        mesh.indices.len()
+    } as u32;
+    if mesh.groups.is_empty() {
+        return if grama(fallback) { vec![(0, total)] } else { Vec::new() };
+    }
+    mesh.groups
+        .iter()
+        .filter(|g| grama(g.material_id.as_deref().and_then(|id| material_by_id(scene, extra_materials, id)).or(fallback)))
+        .map(|g| (g.start.min(total), g.count.min(total - g.start.min(total))))
+        .collect()
+}
+
+fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4, gramado: &[(u32, u32)]) -> (GpuMesh, u64) {
     let vertex_count = mesh.positions.len() / 3;
     // Malha sem `normals` (ou com a contagem incompleta): normais planas do enrolamento. É o caso
     // dos blocos/cobertura exportados só com posições; o `+Z` fixo anterior deixava o teto com
@@ -752,6 +782,8 @@ fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Ma
             (vertices, indices)
         }
     };
+    let (mut vertices, mut indices) = (vertices, indices);
+    crate::grass::smooth_ground(&mut vertices, &mut indices, gramado);
     let index_count = indices.len() as u32;
     let vertex_bytes = bytemuck::cast_slice(&vertices);
     let index_bytes = bytemuck::cast_slice(&indices);

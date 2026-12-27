@@ -153,6 +153,12 @@ function regraDe(m: Material): RegraSuperficie {
   return regraPorId(m.id);
 }
 
+/** Material de gramado (o do programa, os de categoria grama e as cópias, que guardam a hachura de grama). */
+export function materialDeGrama(m: Pick<Material, 'id' | 'category' | 'hatch'>): boolean {
+  if (m.hatch === 'grass') return true;
+  return (regraPorCategoria(m.category) ?? regraPorId(m.id)) === GRAMA;
+}
+
 /** Hachuras que representam solo (terra, areia, brita e pedra): as únicas que podem preencher a massa cortada. */
 const HACHURAS_DE_SOLO: ReadonlySet<HatchKind> = new Set(['earth', 'sand', 'gravel', 'stone']);
 
