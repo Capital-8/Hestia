@@ -81,8 +81,39 @@ describe('revisao separada e controlador de refino autonomo', () => {
     expect(r2.reverterPara?.snapshot).toEqual({ versao: 'v1' });
     expect(r2.round.revertidoPara).toBe(1);
     expect(r2.continuar).toBe(false);
-    expect(r2.motivoParada).toContain('sem melhora');
+    expect(r2.motivoParada).toBe('1 rodada sem melhora');
     expect(ctrl.melhorVersao?.snapshot).toEqual({ versao: 'v1' });
+  });
+
+  it('aviso tipo medida com notas 9 NAO aprova e tolerancia informada e respeitada', () => {
+    const reprovado = criterioAprovacaoMovel({
+      medidas: [],
+      avisosConferir: [{ tipo: 'medida', mensagem: 'altura do conjunto é 520 mm, mas o móvel pede 780 mm. Ajuste as peças.' }],
+      notas: { silhueta: 9, vaosApoios: 9, volumes: 9, pecas: 9, materiais: 9 },
+      defeitos: [],
+    });
+    expect(reprovado.aprovado).toBe(false);
+    expect(reprovado.medidasOk).toBe(false);
+
+    const comTolAceita = criterioAprovacaoMovel({
+      medidas: [{ nome: 'altura', fichaMm: 1000, modeloMm: 1030, diferencaMm: 30, diferencaPct: 3 }],
+      avisosConferir: [{ tipo: 'medida', mensagem: 'altura do conjunto é 1030 mm, mas o móvel pede 1000 mm.' }],
+      notas: { silhueta: 9, vaosApoios: 9, volumes: 9, pecas: 9, materiais: 9 },
+      defeitos: [],
+      toleranciaPct: 5,
+    });
+    expect(comTolAceita.medidasOk).toBe(true);
+    expect(comTolAceita.aprovado).toBe(true);
+
+    const comTolRejeita = criterioAprovacaoMovel({
+      medidas: [{ nome: 'altura', fichaMm: 1000, modeloMm: 1060, diferencaMm: 60, diferencaPct: 6 }],
+      avisosConferir: [],
+      notas: { silhueta: 9, vaosApoios: 9, volumes: 9, pecas: 9, materiais: 9 },
+      defeitos: [],
+      toleranciaPct: 5,
+    });
+    expect(comTolRejeita.medidasOk).toBe(false);
+    expect(comTolRejeita.aprovado).toBe(false);
   });
 
   it('aplica limites de rapidez (2/3/3), decorridoMs, priorizarSilhueta e dispensa busca/revisao em mesa/estante comum', () => {
