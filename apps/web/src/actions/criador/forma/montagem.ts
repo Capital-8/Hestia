@@ -295,6 +295,7 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
       }
       for (const outro of vaos) {
         const folga = distanciaEntre(m, dentro, outro.faces);
+        // units-ok: aviso da ação para a IA, sempre em mm
         if (folga < FOLGA_ENTRE_VAOS) avisos.push(`"${r.id}" e "${outro.id}" ficam a ${Math.round(folga)} mm um do outro (sobra um fiapo de parede): confira os contornos; na peça real costuma haver uma coluna`);
       }
       vaos.push({ id: r.id, faces: dentro });
@@ -333,7 +334,7 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
   return { corpos, avisos, naoCriados, triangulos: pele.t.length };
 }
 
-/** Volume assinado (mm³): positivo quando as faces olham para fora. */
+/** Volume assinado (mm cúbicos): positivo quando as faces olham para fora. */
 export function volume(m: Triangulos): number {
   return m.t.reduce((s, f) => {
     const [a, b, c] = f.map((i) => m.p[i]!) as [V3, V3, V3];

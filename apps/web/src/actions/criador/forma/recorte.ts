@@ -4,7 +4,7 @@
  */
 
 import { ActionError } from '@hestia/action-api';
-import { escalar, menos, soma, unitario, vetorial, vezes, type V2, type V3 } from './linear.ts';
+import { escalar, soma, unitario, vetorial, vezes, type V2, type V3 } from './linear.ts';
 import { inserirContorno } from './inserir.ts';
 import { cruzamentos, normalDaFace, normaisDosVertices, type Triangulos } from './malha3d.ts';
 

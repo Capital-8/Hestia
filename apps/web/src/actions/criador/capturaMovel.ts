@@ -11,7 +11,7 @@ export async function capturarMovel(projeto: Project, n: NormalizedCapture): Pro
   const familia = projeto.componentFamilies?.[n.familiaId!];
   if (!familia) throw new ActionError('not_found', `móvel inexistente: "${n.familiaId}". Use o id devolvido por criador.criar.`);
   if (solidosDe(familia).solidos.length === 0) {
-    throw new ActionError('not_found', `nada para fotografar: o móvel "${familia.name}" (${familia.id}) não tem nenhum corpo (a criação falhou ou nada foi gravado). Confira o erro da última ação.`);
+    throw new ActionError('not_found', `nada para fotografar: o móvel "${familia.nome}" (${familia.id}) não tem nenhum corpo (a criação falhou ou nada foi gravado). Confira o erro da última ação.`);
   }
   // Carregado só quando pedido: o visualizador 3D não entra nas outras capturas.
   const { fotografar } = await import('./foto.ts');

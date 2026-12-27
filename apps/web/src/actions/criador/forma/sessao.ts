@@ -8,7 +8,7 @@ import type { JsonObject } from '../../content/common.ts';
 import type { Rotulo } from './desenho.ts';
 import { gradiente, type Gradiente, type Raster } from './imagem.ts';
 import type { V2, V3 } from './linear.ts';
-import type { Vista } from './vista.ts';
+import type { CameraFoto, Vista } from './vista.ts';
 
 export interface Plano {
   eixo: 'x' | 'y' | 'z';
@@ -32,6 +32,8 @@ export interface Referencia {
   id: string;
   raster: Raster;
   vista?: Vista;
+  /** Câmera recuperada da foto (desenho ortogonal não tem). */
+  camera?: CameraFoto;
   /** Borda calculada na primeira vez que se traça. */
   borda?: Gradiente;
 }

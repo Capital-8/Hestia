@@ -58,7 +58,8 @@ export function espelharNoCorpo(base: Triangulos, contorno: readonly V2[], pr: P
   const dentro = s.map((h) => deste * (h.p[0] - cx) > 0);
   if (!dentro.includes(true)) return null;
   // Maior sequência (em roda) do lado escolhido.
-  let [melhor, onde, n] = [0, 0, s.length];
+  const n = s.length;
+  let [melhor, onde] = [0, 0];
   for (let i = 0; i < n; i++) {
     if (!dentro[i] || (dentro[(i - 1 + n) % n] && i !== 0)) continue;
     let k = 0;

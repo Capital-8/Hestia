@@ -21,7 +21,7 @@ export function conferirEnquadramento(p: Project, camera: THREE.Camera | null): 
     }
     const caixa = uniao(solidosDe(familia).solidos);
     if (!caixa) {
-      vazios.push(`"${familia.name}" (${familia.id})`);
+      vazios.push(`"${familia.nome}" (${familia.id})`);
       continue;
     }
     // Folga de giro: o raio em planta vale para qualquer rotação.
@@ -41,6 +41,7 @@ export function conferirEnquadramento(p: Project, camera: THREE.Camera | null): 
   const visao = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (caixas.some((c) => visao.intersectsBox(c))) return;
   const tudo = caixas.reduce((a, b) => a.union(b), new THREE.Box3());
+  // units-ok: mensagem de erro para a IA, em metros como o parâmetro da câmera
   const n = (v: number): string => v.toFixed(2);
   throw new ActionError('invalid_params', `o modelo não aparece neste enquadramento: ele ocupa x ${n(tudo.min.x)} a ${n(tudo.max.x)} m e y ${n(tudo.min.y)} a ${n(tudo.max.y)} m. Aponte "camera.target" para lá.`);
 }

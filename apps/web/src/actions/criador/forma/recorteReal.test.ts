@@ -25,7 +25,7 @@ function triangulos(c: CorpoPronto): Triangulos {
   const f = c.montada.forma as unknown as { posicoes: number[]; indices: number[] };
   const o = c.montada.origem;
   const p: V3[] = [];
-  for (let i = 0; i < f.posicoes.length; i += 3) p.push([0, 1, 2].map((d) => f.posicoes[i + d]! * 1000 + o[d]!) as V3);
+  for (let i = 0; i < f.posicoes.length; i += 3) p.push([0, 1, 2].map((d) => f.posicoes[i + d]! * 1000 + o![d]!) as V3);
   const t: Triangulos['t'] = [];
   for (let i = 0; i < f.indices.length; i += 3) t.push([f.indices[i]!, f.indices[i + 1]!, f.indices[i + 2]!]);
   return { p, t };

@@ -47,6 +47,7 @@ function calibrarFoto(ref: Referencia, pontos: Marca[]): Record<string, unknown>
     );
   }
   ref.vista = vistaDaCamera(a.camera, largura, altura);
+  ref.camera = a.camera;
   return {
     camera: { olho: a.camera.olho.map((v) => Math.round(v * 1000) / 1000), alvo: a.camera.alvo.map((v) => Math.round(v * 1000) / 1000), fov: r1(a.camera.fov), giro: r1(a.camera.giro) },
     erroMedioPx: r1(a.erroMedioPx),

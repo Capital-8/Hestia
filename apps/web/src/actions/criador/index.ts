@@ -8,6 +8,7 @@ import { criarActions } from './acoesCriar.ts';
 import { guiaActions } from './guia.ts';
 import { loteActions } from './acoesLote.ts';
 import { corpoContornosActions } from './forma/acoesCorpoContornos.ts';
+import { conferenciaActions } from './forma/conferencia/acao.ts';
 import { referenciaActions } from './forma/acoesReferencia.ts';
 
-export const criadorActions: readonly ActionDef[] = [...criarActions, ...corpoActions, ...caixaActions, ...conferirActions, ...loteActions, ...referenciaActions, ...corpoContornosActions, ...guiaActions];
+export const criadorActions: readonly ActionDef[] = [...criarActions, ...corpoActions, ...caixaActions, ...conferirActions, ...loteActions, ...referenciaActions, ...corpoContornosActions, ...conferenciaActions, ...guiaActions];
