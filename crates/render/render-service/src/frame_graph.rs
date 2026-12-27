@@ -6370,7 +6370,10 @@ impl FrameGraph {
             } else {
                 repouso.congelar_exposicao && self.idle_frozen_ev.is_some() && self.awb_has_result
             };
-            if !freeze_awb {
+            // O quadro de preparo da captura (sem amostra, ainda sem luz indireta) não mede o balanço de branco:
+            // ele sobrescrevia o da prévia, que a imagem final reaproveita, e a captura saía com outra cor.
+            let preparo = still && sample.is_none();
+            if !freeze_awb && !preparo {
                 let fresh = still || !self.awb_has_result;
                 self.awb.encode(
                     &self.gpu.device,
