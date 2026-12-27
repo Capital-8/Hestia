@@ -15,8 +15,10 @@ use render_core::wind::{eval_instance_sway_matrix, eval_vertex_wind_local, quant
 use render_core::{collect_lod_map, is_vegetation_asset_kind, is_vegetation_entity_kind, parse_vegetation_instance_meta, Mat4, Vec3, WindParams};
 use wgpu::util::DeviceExt;
 
+use crate::instanced::is_bark_like_material;
 use crate::params::ALPHA_MASK_CUTOFF_DEFAULT;
 use crate::rt::bvh_gpu::{pack_nodes, pack_tris, GpuNode, GpuTri};
+use crate::rt::veg_ray_mesh;
 use crate::rt::world::{resolve_tri_surface_pub, GpuTriSurface};
 use crate::texture_cpu::CpuImage;
 use crate::upload::srgb_to_linear;
@@ -417,7 +419,7 @@ fn build_tlas_cpu_internal(
     // Mapeia triângulos estáticos opacos/masked na mesma ordem de `scene_pathtrace_triangles_and_surfaces`.
     let static_alpha_uvs = collect_static_alpha_uvs(scene, &mat_alpha);
 
-    // Coleta malhas únicas de vegetação (preferindo LOD1 para RT/sombras se disponível ou LOD0).
+    // Coleta malhas únicas de vegetação.
     let lod_map = collect_lod_map(scene);
     let mut mesh_by_hash: BTreeMap<String, &SceneMesh> = BTreeMap::new();
     for entity in &scene.entities {
@@ -427,6 +429,28 @@ fn build_tlas_cpu_internal(
         if let Some(mesh) = entity.mesh.as_ref().filter(|m| !m.positions.is_empty() && !m.indices.is_empty()) {
             mesh_by_hash.entry(mesh.hash.clone()).or_insert(mesh);
         }
+    }
+
+    // Onde há madeira, a malha de raios leva o tronco do desenho próximo (ver `veg_ray_mesh`).
+    let wood = |id: Option<&str>| id.and_then(|id| scene.materials.iter().find(|m| m.id == id)).is_some_and(is_bark_like_material);
+    let compostas: Vec<(String, SceneMesh)> = lod_map
+        .iter()
+        .filter_map(|(lod0, refs)| {
+            let lod1 = mesh_by_hash.get(refs.lod1_hash.as_deref()?)?;
+            Some((lod0.clone(), veg_ray_mesh::ray_mesh(mesh_by_hash.get(lod0)?, lod1, wood)?))
+        })
+        .collect();
+    let mut ray_hash: HashMap<&str, &str> = lod_map
+        .iter()
+        .filter_map(|(lod0, refs)| Some((lod0.as_str(), refs.lod1_hash.as_deref().filter(|h| mesh_by_hash.contains_key(*h))?)))
+        .collect();
+    for (lod0, malha) in &compostas {
+        ray_hash.insert(lod0.as_str(), malha.hash.as_str());
+        // A simplificada deixa de ser usada sozinha: não ocupa memória à parte.
+        if let Some(l1) = lod_map[lod0].lod1_hash.as_deref() {
+            mesh_by_hash.remove(l1);
+        }
+        mesh_by_hash.insert(malha.hash.clone(), malha);
     }
 
     // Identifica hashes de malha usados por instâncias de palmeira para calibrar o banco de poses.
@@ -439,7 +463,7 @@ fn build_tlas_cpu_internal(
             let Some(mesh) = &entity.mesh else { continue };
             let meta = parse_vegetation_instance_meta(entity.name.as_deref());
             if meta.is_palm || meta.species_kind == Some(WindSpeciesKind::Palm.code()) {
-                let chosen = lod_map.get(&mesh.hash).and_then(|r| r.lod1_hash.as_deref()).unwrap_or(&mesh.hash);
+                let chosen = ray_hash.get(mesh.hash.as_str()).copied().unwrap_or(&mesh.hash);
                 palm_hashes.insert(chosen.to_owned());
                 palm_hashes.insert(mesh.hash.clone());
             }
@@ -637,10 +661,10 @@ fn build_tlas_cpu_internal(
             continue;
         }
         let Some(mesh) = &entity.mesh else { continue };
-        // Para RT/sombras, usa LOD1 se disponível (mantém silhueta e economiza raios) ou LOD0.
-        let chosen_hash = lod_map
-            .get(&mesh.hash)
-            .and_then(|r| r.lod1_hash.as_deref())
+        // Para RT/sombras, a malha de raios da espécie (folhagem simplificada economiza raios) ou a própria.
+        let chosen_hash = ray_hash
+            .get(mesh.hash.as_str())
+            .copied()
             .filter(|h| blas_map.contains_key(*h))
             .unwrap_or(&mesh.hash);
         let Some(blas) = blas_map.get(chosen_hash) else {

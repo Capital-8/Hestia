@@ -11,6 +11,9 @@ pub mod light_shadow;
 pub mod scene_gen;
 pub mod shadow_pass;
 pub mod tlas;
+mod veg_ray_mesh;
+#[cfg(test)]
+mod veg_ray_mesh_tests;
 pub mod world;
 
 pub use area_shadow::{
