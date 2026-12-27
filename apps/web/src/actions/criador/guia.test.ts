@@ -11,6 +11,15 @@ async function livre() {
 const por = (b: Awaited<ReturnType<typeof livre>>, id: string, chamada: object) => b.chamar('criador.corpo', { id, material: 'comp_carvalho', ...chamada });
 
 describe('guia do móvel', () => {
+  it('com modelo informado, manda buscar o fabricante antes de criar e não inventar medida sem busca', () => {
+    const regra = GUIA_MOVEL.indexOf('REFERÊNCIA PRIMEIRO');
+    expect(regra).toBeGreaterThan(-1);
+    expect(regra).toBeLessThan(GUIA_MOVEL.indexOf('Ordem: criador.criar'));
+    expect(GUIA_MOVEL).toContain('do próprio FABRICANTE');
+    expect(GUIA_MOVEL).toMatch(/SEM BUSCA[^\n]*peça ao usuário foto ou ficha/);
+    expect(GUIA_MOVEL).toMatch(/Nunca apresente medida de memória/);
+  });
+
   it.each(EXEMPLOS_FORMA.map((e) => [e.nome, e] as const))('exemplo executa: %s', async (_nome, exemplo) => {
     const b = await livre();
     await por(b, 'amostra', exemplo.chamada);
