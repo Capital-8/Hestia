@@ -23,7 +23,10 @@ export function corposVistos(f: Familia, cores: (id: string) => { cor?: string; 
     const mat = s.material ? cores(s.material) : undefined;
     const forma = corpo?.forma as { tipo?: string; perfil?: { diametro?: string }; caminho?: { pontos: string[][]; fechado?: boolean } } | undefined;
     const pontos = forma?.caminho?.pontos.map((q) => q.map(Number) as V3);
-    const friso = forma?.tipo === 'varredura' && pontos && pontos.every((q) => q.every(Number.isFinite)) && Number(forma.perfil?.diametro) <= 40;
+    // Os pontos do caminho são relativos à origem do corpo; com giro, o friso fica só como malha.
+    const origem = (corpo?.quadro?.origem ?? ['0', '0', '0']).map(Number);
+    const reto = !corpo?.quadro?.rotacao && origem.every(Number.isFinite);
+    const friso = forma?.tipo === 'varredura' && reto && pontos && pontos.every((q) => q.every(Number.isFinite)) && Number(forma.perfil?.diametro) <= 40;
     return {
       id: s.id,
       // Os vértices são os do conjunto inteiro: fica só o que este corpo usa.
@@ -32,7 +35,7 @@ export function corposVistos(f: Familia, cores: (id: string) => { cor?: string; 
       ...(mat?.cor ? { cor: [1, 3, 5].map((i) => parseInt(mat.cor!.slice(i, i + 2), 16)) as [number, number, number] } : {}),
       vidro: mat?.categoria === 'glass',
       forma: forma?.tipo ?? 'peca',
-      ...(friso ? { friso: { pontos, diametro: Number(forma.perfil!.diametro), fechado: forma.caminho!.fechado === true } } : {}),
+      ...(friso ? { friso: { pontos: pontos.map((q) => q.map((v, d) => v + origem[d]!) as V3), diametro: Number(forma.perfil!.diametro), fechado: forma.caminho!.fechado === true } } : {}),
     };
   });
 }
@@ -50,7 +53,7 @@ function compactar(p: V3[], t: [number, number, number][]): CorpoVisto['malha'] 
   return { p: vertices, t: faces };
 }
 
-function entradaDe(bruto: JsonValue, i: number, corpos: readonly CorpoVisto[]): EntradaFoto {
+export function entradaDe(bruto: JsonValue, i: number, corpos: readonly CorpoVisto[]): EntradaFoto {
   const o: JsonObject = objeto(bruto, `fotos[${i}]`);
   const ref = lerReferencia(texto(o.refId, `fotos[${i}].refId`));
   if (!ref.vista) throw new ActionError('invalid_params', `a referência "${ref.id}" não tem câmera: sem ela não há medida contra a foto`);
@@ -90,7 +93,7 @@ function juntar(defeitos: readonly Defeito[]): Defeito[] {
   return [...unicos.values()].sort((a, b) => b.gravidade - a.gravidade);
 }
 
-function conferirComCache(corpos: readonly CorpoVisto[], f: EntradaFoto): ReturnType<typeof conferirFoto> {
+export function conferirComCache(corpos: readonly CorpoVisto[], f: EntradaFoto): ReturnType<typeof conferirFoto> {
   const chave = `${f.nome}|${JSON.stringify(f.silhueta ?? null)}|${JSON.stringify(f.camera ?? null)}`;
   const inicio = cameras.get(chave);
   const r = conferirFoto(corpos, { ...f, ...(inicio ? { inicio } : {}) });
