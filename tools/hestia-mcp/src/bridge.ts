@@ -196,6 +196,29 @@ export class McpBridge {
       this.chat.definirConferirVisual(valor);
       return { conferirVisualmente: this.chat.conferirVisualmenteAtivo };
     }
+    if (method === 'chat.movelPrefs') {
+      const patch: Record<string, boolean | number> = {};
+      if (typeof params.confirmStages === 'boolean') patch.confirmStages = params.confirmStages;
+      if (typeof params.webSearchEnabled === 'boolean') patch.webSearchEnabled = params.webSearchEnabled;
+      if (typeof params.webSearchConsentAccepted === 'boolean') patch.webSearchConsentAccepted = params.webSearchConsentAccepted;
+      if (typeof params.separateReviewEnabled === 'boolean') patch.separateReviewEnabled = params.separateReviewEnabled;
+      if (typeof params.maxRounds === 'number' && Number.isFinite(params.maxRounds)) patch.maxRounds = Math.max(1, Math.min(8, Math.floor(params.maxRounds)));
+      if (typeof params.maxCostUsd === 'number' && Number.isFinite(params.maxCostUsd) && params.maxCostUsd >= 0.01) patch.maxCostUsd = params.maxCostUsd;
+      return this.chat.definirMovelPrefs(patch);
+    }
+    if (method === 'chat.stageDecide') {
+      const stageId = params.stageId;
+      if (typeof stageId !== 'string' || !stageId.trim()) throw new ActionError('invalid_params', '"stageId" obrigatório');
+      if (typeof params.confirmado !== 'boolean') throw new ActionError('invalid_params', '"confirmado" deve ser booleano');
+      const correcao = typeof params.correcao === 'string' && params.correcao.trim() ? params.correcao.trim().slice(0, 500) : undefined;
+      return { decided: this.chat.etapas.decidir(stageId, { confirmado: params.confirmado, ...(correcao ? { correcao } : {}) }) };
+    }
+    if (method === 'chat.searchConsentDecide') {
+      const consentId = params.consentId;
+      if (typeof consentId !== 'string' || !consentId.trim()) throw new ActionError('invalid_params', '"consentId" obrigatório');
+      if (typeof params.aceitar !== 'boolean') throw new ActionError('invalid_params', '"aceitar" deve ser booleano');
+      return { decided: this.chat.consentimentoBusca.decidir(consentId, params.aceitar) };
+    }
     if (method === 'chat.decide') {
       const proposalId = params.proposalId;
       if (typeof proposalId !== 'string' || proposalId.length === 0 || proposalId.length > 64) {

@@ -14,6 +14,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   CHAT_LIMITS,
+  CHAT_MOVEL_PREFS_DEFAULT,
   fitChatHistory,
   type ChatConfigureRequest,
   type ChatConfigureResult,
@@ -22,8 +23,13 @@ import {
   type ChatInfo,
   type ChatModelsRequest,
   type ChatModelsResult,
+  type ChatMovelPrefs,
   type ChatSendRequest,
+  type ChatVisualCapture,
 } from '../../../packages/action-api/src/chat.ts';
+import { ControladorEtapasMovel } from '../../../packages/action-api/src/chatCore/etapasMovel.ts';
+import { ControladorConsentimentoBusca, suporteBuscaDoProvedor } from '../../../packages/action-api/src/chatCore/buscaProvedor.ts';
+import { executarBuscaReferenciaNoProvedor, mensagemDeCapturasVisuais, prepararMensagensParaProvedor } from '../../../packages/action-api/src/chatCore/movelLoop.ts';
 import { aplicacaoEfetiva, avaliarPosRespostaFiscal } from '../../../packages/action-api/src/chatCore/criticoFiscal.ts';
 import {
   ESTADO_CONSTRUCAO_VISUAL_INICIAL,
@@ -135,6 +141,11 @@ export class ChatService {
   private readonly memoria = new MemoriaDeIds();
   /** "Confirmar antes de aplicar" e o agrupamento do pedido em um passo de desfazer. */
   readonly politica = new PoliticaDeGravacao();
+  /** Confirmação das etapas (a) e (b) do fluxo de móveis. */
+  readonly etapas = new ControladorEtapasMovel();
+  /** Consentimento e preferência de busca na internet pelo provedor. */
+  readonly consentimentoBusca = new ControladorConsentimentoBusca();
+  private movelPrefs: ChatMovelPrefs = CHAT_MOVEL_PREFS_DEFAULT;
   /** Id de sessão exigido pelo OpenCode Go (`x-opencode-session`); estável durante o processo. */
   private readonly sessao = randomBytes(16).toString('hex');
   /** Configuração aplicada pelo painel; sobrepõe o ambiente e vive só na memória do bridge. */
@@ -162,6 +173,7 @@ export class ChatService {
   info(): ChatInfo {
     const config = this.configEfetiva();
     const provedor = provedorDaBase(config.base);
+    const busca = suporteBuscaDoProvedor(config.base, config.model);
     return {
       configured: this.configurada ? Boolean(config.model) : Boolean(config.key && config.model),
       model: config.model,
@@ -169,8 +181,59 @@ export class ChatService {
       baseUrl: config.base,
       keyOnBridge: chaveParaEnvio(config) !== '',
       confirmBeforeApply: this.politica.confirmarAntes,
+      webSearchSupported: busca.suporta,
+      ...(busca.docUrl ? { webSearchDocUrl: busca.docUrl } : {}),
+      confirmStages: this.movelPrefs.confirmStages,
+      webSearchEnabled: this.movelPrefs.webSearchEnabled,
+      separateReviewEnabled: this.movelPrefs.separateReviewEnabled,
       ...(provedor ? { provider: provedor.label } : {}),
     };
+  }
+
+  definirMovelPrefs(patch: Partial<ChatMovelPrefs>): ChatMovelPrefs {
+    this.movelPrefs = { ...this.movelPrefs, ...patch };
+    if (typeof patch.confirmStages === 'boolean') this.etapas.definirConfirmarNasEtapas(patch.confirmStages);
+    if (typeof patch.webSearchEnabled === 'boolean') this.consentimentoBusca.definirAtiva(patch.webSearchEnabled);
+    if (typeof patch.webSearchConsentAccepted === 'boolean') {
+      this.consentimentoBusca.definirAvisoAceito(patch.webSearchConsentAccepted);
+    }
+    return this.movelPrefs;
+  }
+
+  /** Executa busca de referência usando apenas fabricante/modelo/ano/tipoPeca no provedor configurado. */
+  async buscarReferencia(
+    threadId: string,
+    pedido: { readonly fabricante?: string; readonly modelo?: string; readonly ano?: string; readonly tipoPeca: string },
+    signal: AbortSignal,
+    emit: (event: ChatEvent) => void,
+  ): Promise<JsonValue> {
+    const config = this.configEfetiva();
+    const providerLabel = provedorDaBase(config.base)?.label ?? config.host ?? 'provedor';
+    return (await executarBuscaReferenciaNoProvedor({
+      pedido,
+      baseUrl: config.base,
+      model: config.model,
+      providerLabel,
+      threadId,
+      consentimento: this.consentimentoBusca,
+      emit,
+      signal,
+      chamarJson: async (body) => {
+        const res = await this.fetchImpl(`${config.base}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json',
+            ...(chaveParaEnvio(config) ? { authorization: `Bearer ${chaveParaEnvio(config)}` } : {}),
+            ...(ehOpenCodeGo(config.base) ? { 'x-opencode-session': this.sessao } : {}),
+          },
+          body: JSON.stringify(body),
+          signal,
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      },
+    })) as JsonValue;
   }
 
   get conferirVisualmenteAtivo(): boolean {
@@ -232,6 +295,8 @@ export class ChatService {
   }
 
   cancel(threadId: string): void {
+    this.etapas.cancelar(threadId);
+    this.consentimentoBusca.cancelar(threadId);
     const controller = this.ativos.get(threadId);
     if (!controller) return;
     this.ativos.delete(threadId);
@@ -303,10 +368,27 @@ export class ChatService {
       emit: onEvent,
       total: { chars: 0 },
     };
-    const turno: SessaoTurno = { threadId, controller, emit: onEvent, total: sessao.total };
+    const temVisao = this.visaoDoModelo ? this.visaoDoModelo(config.model) : modeloTemVisao(config.model);
+    const capturasDoTurno: ChatVisualCapture[] = [];
+    const turno: SessaoTurno = {
+      threadId,
+      controller,
+      emit: onEvent,
+      total: sessao.total,
+      aoCapturarVisual: (caps) => {
+        if (temVisao) capturasDoTurno.push(...caps);
+      },
+    };
     const parado = (): boolean => controller.signal.aborted || this.ativos.get(threadId) !== controller;
     const executeTool = this.executeTool;
-    const contexto = this.politica.contexto(threadId, onEvent, controller.signal);
+    const baseContexto = this.politica.contexto(threadId, onEvent, controller.signal);
+    const contexto = {
+      ...baseContexto,
+      buscarReferencia: (pedido: { readonly fabricante?: string; readonly modelo?: string; readonly ano?: string; readonly tipoPeca: string }) =>
+        this.buscarReferencia(threadId, pedido, controller.signal, onEvent),
+      registrarEtapa: (dados: { readonly stage: 'referencias' | 'volume' | 'pecas' | 'final'; readonly title: string; readonly summary?: string; readonly diffsMm?: readonly import('../../../packages/action-api/src/chatMovel.ts').ChatDiffMedida[] }) =>
+        this.etapas.registrarEtapa(threadId, dados, onEvent, controller.signal),
+    };
     let aplicouDesdeCritico = false;
     let rodadaCritico = 0;
     let podeConstruir = this.guardaFluxograma.iniciarTurno(threadId);
@@ -411,6 +493,10 @@ export class ChatService {
             return;
           }
         }
+        if (capturasDoTurno.length > 0) {
+          const msgVisual = mensagemDeCapturasVisuais(capturasDoTurno.splice(0));
+          if (msgVisual) mensagens = [...mensagens, msgVisual];
+        }
       }
       onEvent({
         type: 'error',
@@ -433,7 +519,7 @@ export class ChatService {
   ): Promise<RodadaTurno> {
     const corpo = (comParalelo: boolean): WireBody => ({
       model: sessao.config.model,
-      messages: mensagens,
+      messages: prepararMensagensParaProvedor(mensagens),
       stream: true,
       ...(sessao.ferramentas
         ? {

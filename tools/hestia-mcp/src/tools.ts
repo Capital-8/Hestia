@@ -186,6 +186,18 @@ const TOOLS: readonly ToolDef[] = [
       const summary = conn.transport.query
         ? await conn.transport.query(kind, params)
         : (await conn.transport.runAction(conn.sessionId, kind, params)).result;
+      if (isRecord(summary) && typeof summary.imagemBase64 === 'string' && summary.imagemBase64.length > 0) {
+        const b64 = summary.imagemBase64;
+        const meta: Record<string, unknown> = { kind, rev: info.rev, summary: { ...summary } };
+        delete (meta.summary as Record<string, unknown>).imagemBase64;
+        return {
+          content: [
+            { type: 'text', text: JSON.stringify(meta) },
+            { type: 'image', data: b64, mimeType: 'image/png' },
+          ],
+          structuredContent: meta,
+        };
+      }
       return textResult({ kind, rev: info.rev, summary: summary ?? null });
     },
   },
@@ -209,7 +221,22 @@ const TOOLS: readonly ToolDef[] = [
       const dryRun = boolOpcional(args, 'dryRun', true);
       const saida = await conn.transport.runAction(conn.sessionId, id, params);
       const commands = [...saida.commands];
-      if (commands.length === 0) return textResult({ id, rev: saida.rev, applied: false, result: saida.result ?? null });
+      if (commands.length === 0) {
+        if (isRecord(saida.result) && typeof saida.result.imagemBase64 === 'string' && saida.result.imagemBase64.length > 0) {
+          const b64 = saida.result.imagemBase64;
+          const limpo = { ...saida.result };
+          delete limpo.imagemBase64;
+          const meta = { id, rev: saida.rev, applied: false, result: limpo };
+          return {
+            content: [
+              { type: 'text', text: JSON.stringify(meta) },
+              { type: 'image', data: b64, mimeType: 'image/png' },
+            ],
+            structuredContent: meta,
+          };
+        }
+        return textResult({ id, rev: saida.rev, applied: false, result: saida.result ?? null });
+      }
       const ensaio = await conn.transport.apply(conn.sessionId, `${id} (ensaio)`, commands, {
         dryRun: true,
         baseRev: saida.rev,

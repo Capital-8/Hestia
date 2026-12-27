@@ -54,6 +54,7 @@ function parseImages(valor: unknown, indice: number): readonly ChatImage[] | und
       base64: imagem.base64,
       ...(typeof imagem.width === 'number' ? { width: imagem.width } : {}),
       ...(typeof imagem.height === 'number' ? { height: imagem.height } : {}),
+      ...(typeof imagem.caption === 'string' && imagem.caption.trim() ? { caption: imagem.caption.trim().slice(0, 200) } : {}),
     };
   });
 }
