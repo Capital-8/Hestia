@@ -246,7 +246,8 @@ function gerar(p: Project, t: Trepadeira, folha: EspecFolhaTrepadeira): Trepada 
     const q = pointAt(f, u, sFace + sinal * prof);
     return [q.x, q.y, base + z];
   };
-  const alvo = Math.min(1, t.cobertura) * grade.uteis;
+  // Em 100% basta fechar a parede: perseguir os últimos furinhos custaria o dobro de folhas.
+  const alvo = Math.min(0.955, t.cobertura) * grade.uteis;
   const folhas: FolhaTrepadeira[] = [];
   for (const c of fila) {
     if (grade.cobertos >= alvo) break;
