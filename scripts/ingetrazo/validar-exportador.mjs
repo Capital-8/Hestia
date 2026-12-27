@@ -3,12 +3,12 @@
 // Gera um cenário mock realista (casa térrea com paredes, laje, telhado, porta, janela, componente e
 // um tubo genérico IFC) e chama o harness do IngeTrazo 0.6.6 headless para validar o `.igz` gerado.
 //
-// Uso: node plugins-exemplo/exportar-ingetrazo/validar.mjs [saida.igz] [--sem-textura]
+// Uso: node scripts/ingetrazo/validar-exportador.mjs [saida.igz] [--sem-textura]
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exportarIgz } from './main.js';
+import { exportarIgz } from '../../plugins-exemplo/exportar-ingetrazo/main.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.resolve(AQUI, '..', '..');

@@ -28,6 +28,8 @@ do arquivo.
     só aquele componente recua para **triângulos**;
   - triângulos degenerados, malhas vazias/ausentes e malhas com coordenadas não finitas são ignorados;
     nunca são gravados `NaN`/`Infinity`.
+- **Superfícies contínuas**: arestas entre duas faces do mesmo material com ângulo de até ~32° saem com `soft`, sem linha
+  visível (terreno e peças curvas); quinas reais continuam desenhadas.
 - **Grupos**: **um grupo clássico por elemento, todos na raiz** (`scene.groups` sem aninhamento).
   Assim cada parede/porta/janela/bloco já é selecionável, editável e explodível no IngeTrazo sem
   precisar dissolver contêineres de nível/categoria. Cada grupo leva `uid` de 16 hex determinístico
@@ -75,16 +77,9 @@ de uma pasta** em desenvolvimento), confira o `README.md`, conceda `model.read`,
 
 ```bash
 npx vitest run tests/plugins/ingetrazo-exporter.test.ts
-node plugins-exemplo/exportar-ingetrazo/validar.mjs   # gera casa mock e roda o harness do IngeTrazo
-node plugins-exemplo/exportar-ingetrazo/validar.mjs /tmp/casa.igz --sem-textura
+# no repositório do Hestia: gera uma casa de teste e abre no IngeTrazo sem janela (ver scripts/ingetrazo/README.md)
+node scripts/ingetrazo/validar-exportador.mjs casa.igz --sem-textura
 ```
-
-O script `validar.mjs` gera um `.igz` realista (casa com paredes, laje, telhado, porta, janela,
-componente e tubo `IfcPipeSegment`) e chama `scripts/ingetrazo/harness.mjs` (binário do IngeTrazo
-0.6.6 headless instalado fora do repositório em `/tmp/opencode/ingetrazo/...`). A validação no 0.6.6
-abriu tanto o formato 2 (com textura) quanto o formato 1: bounds `[0,0,-0.2]`–`[6,4,3.25]`, 8
-elementos no takeoff (`IfcWall`×2, `IfcSlab`, `IfcDoor`, `IfcWindow`, `IfcFurniture`, `IfcPipeSegment`,
-`IfcRoof`).
 
 ## Limitações
 

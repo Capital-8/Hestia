@@ -599,3 +599,37 @@ describe('exportar-ingetrazo: texturas e ZIP (formato 2)', () => {
     expect(g.faces[0].mat).toBe('Tijolo Aparente');
   });
 });
+
+describe('exportar-ingetrazo: superfície contínua e materiais', () => {
+  /** Duas águas que se encontram em x = 1, com a inclinação pedida. */
+  const dobra = (dz: number) => ({
+    positions: new Float32Array([0, 0, 0, 1, 0, dz, 1, 1, dz, 0, 1, 0, 2, 0, 0, 2, 1, 0]),
+    indices: new Uint32Array([0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2]),
+  });
+  const exportar = async (dz: number) => {
+    const scene = { projectId: 'p', projectName: 'P', entities: [entity('t', 'terrain', dobra(dz))], materials: [], textures: [] };
+    return decodeJson(await exportarIgz(IDENTITY_CTX, { project: baseProject(), scene, fileName: 'x.igz' })).scene.groups[0];
+  };
+
+  it('dobra suave perde a linha interna e quina real mantém', async () => {
+    const suave = await exportar(0.1);
+    expect(suave.faces).toHaveLength(2);
+    const macias = suave.edges.filter((e: { soft?: boolean }) => e.soft);
+    expect(macias).toHaveLength(1);
+    expect([macias[0].a[0], macias[0].b[0]]).toEqual([1, 1]);
+    expect((await exportar(1)).edges.some((e: { soft?: boolean }) => e.soft)).toBe(false);
+  });
+
+  it('materiais de mesma cor e nomes diferentes continuam separados', async () => {
+    const mat = (id: string, name: string) => ({ id, name, color: '#ffffff', gloss: 0, opacity: 1 });
+    const scene = {
+      projectId: 'p', projectName: 'P', textures: [], materials: [mat('m1', 'Reboco'), mat('m2', 'Gesso')],
+      entities: [
+        entity('a', 'wall', boxMesh(0, 0, 0, 1, 1, 1), { materialIds: ['m1'] }),
+        entity('b', 'ceiling', boxMesh(2, 0, 0, 3, 1, 1), { materialIds: ['m2'] }),
+      ],
+    };
+    const doc = decodeJson(await exportarIgz(IDENTITY_CTX, { project: baseProject(), scene, fileName: 'x.igz' }));
+    expect(doc.scene.materials.map((m: { name: string }) => m.name).sort()).toEqual(['Gesso', 'Reboco']);
+  });
+});

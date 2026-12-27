@@ -7,7 +7,8 @@
 // - solda de vértices por entidade em grade de 0,1 mm (4 casas decimais);
 // - fusão de triângulos coplanares em polígonos (1 contorno externo + furos), com recuo seguro para
 //   triângulos quando o contorno falha, a face não é plana ou há múltiplos contornos externos;
-// - hierarquia de grupos clássicos (geometria inline): nível → categoria → elemento;
+// - um grupo clássico por elemento na raiz (geometria inline); o nível vira camada;
+// - arestas internas de superfície contínua (terreno, peças curvas) saem com `soft`, sem linha visível;
 // - tags IFC em grupos e faces para o takeoff; uid 16 hex determinístico;
 // - texturas de cor embutidas em formato 2 (ZIP stored com CRC32 próprio e SHA-1 próprio); sem textura
 //   disponível, o documento sai em formato 1 sem quebrar.
@@ -17,6 +18,7 @@
 const DEFAULT_COLOR = [0.8, 0.8, 0.8];
 const DEFAULT_LAYER = 'Layer 0';
 const COORD_QUANT = 10000; // 0,1 mm
+const SOFT_COS = 0.85; // cosseno do maior ângulo (~32°) entre faces tratadas como superfície contínua
 
 const CATEGORY_ORDER = [
   'Paredes',
@@ -820,22 +822,25 @@ function buildEntityGeometry(entity, element, resolvedStyles) {
 
   // Converte buckets em faces + arestas.
   const faces = [];
-  const edgeKeys = new Set();
-  const edges = [];
+  const edgeByKey = new Map(); // chave -> { edge, n, styleKey, uses, smooth }
   const nV = pts.length;
   const useNumericEdge = nV > 0 && nV <= 90000000;
-  const addEdge = (u, v) => {
+  const addEdge = (u, v, bucket) => {
     if (u === v) return;
     const lo = u < v ? u : v;
     const hi = u < v ? v : u;
     const key = useNumericEdge ? lo * nV + hi : `${lo},${hi}`;
-    if (edgeKeys.has(key)) return;
-    edgeKeys.add(key);
-    edges.push({ a: pts[lo].slice(), b: pts[hi].slice() });
+    const seen = edgeByKey.get(key);
+    if (seen) {
+      seen.uses++;
+      seen.smooth = seen.styleKey === bucket.styleKey && dot3(seen.n, bucket.n) >= SOFT_COS;
+      return;
+    }
+    edgeByKey.set(key, { edge: { a: pts[lo].slice(), b: pts[hi].slice() }, n: bucket.n, styleKey: bucket.styleKey, uses: 1, smooth: false });
   };
 
   for (const bucket of buckets) {
-      const polygons = mergeBucket(bucket.tris, pts, bucket.n, bucket.planeD);
+      const polygons = mergeBucket(bucket.tris, pts, bucket.n, bucket.d);
       const facePolys = [];
       if (polygons && polygons.length > 0) {
         for (const poly of polygons) facePolys.push(poly);
@@ -845,11 +850,11 @@ function buildEntityGeometry(entity, element, resolvedStyles) {
       for (const poly of facePolys) {
         const style = bucket.style;
         // Arestas (contorno externo + furos) antes de converter em coordenadas.
-        addEdge(poly.outer[0], poly.outer[poly.outer.length - 1]);
-        for (let i = 0; i + 1 < poly.outer.length; i++) addEdge(poly.outer[i], poly.outer[i + 1]);
+        addEdge(poly.outer[0], poly.outer[poly.outer.length - 1], bucket);
+        for (let i = 0; i + 1 < poly.outer.length; i++) addEdge(poly.outer[i], poly.outer[i + 1], bucket);
         for (const hole of poly.holes) {
-          addEdge(hole[0], hole[hole.length - 1]);
-          for (let i = 0; i + 1 < hole.length; i++) addEdge(hole[i], hole[i + 1]);
+          addEdge(hole[0], hole[hole.length - 1], bucket);
+          for (let i = 0; i + 1 < hole.length; i++) addEdge(hole[i], hole[i + 1], bucket);
         }
         const face = {
           vertices: poly.outer.map((id) => pts[id].slice()),
@@ -868,6 +873,12 @@ function buildEntityGeometry(entity, element, resolvedStyles) {
   }
 
   if (faces.length === 0) return null;
+  // Só é contínua a aresta com exatamente duas faces do mesmo material e ângulo pequeno; quina real continua com linha.
+  const edges = [];
+  for (const { edge, uses, smooth } of edgeByKey.values()) {
+    if (uses === 2 && smooth) edge.soft = true;
+    edges.push(edge);
+  }
   return { faces, edges, pts };
 }
 
@@ -981,7 +992,7 @@ export async function exportarIgz(ctx, input = {}) {
   const resolvedStyles = new Map(); // materialId -> style
   const materialsOut = [];
   const recipeByName = new Map(); // nome final -> assinatura
-  const styleBySignature = new Map(); // assinatura -> style
+  const styleBySignature = new Map(); // nome + assinatura -> style
   const usedIds = [...usedMaterialIds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
   for (const id of usedIds) {
@@ -996,13 +1007,15 @@ export async function exportarIgz(ctx, input = {}) {
       ? m.textureMapping.scaleMeters
       : 1;
     const signature = `${color.join(',')}|${opacityVal < 1 ? opacityVal : 1}|${colorTex ? colorTex.textureId : ''}|${scale}`;
-    const existingStyle = styleBySignature.get(signature);
+    const baseName = typeof m.name === 'string' && m.name.trim() ? m.name.trim() : id;
+    // O nome entra na chave: materiais diferentes de mesma cor não podem virar um só (o nome aparece no levantamento).
+    const styleKey = `${baseName}|${signature}`;
+    const existingStyle = styleBySignature.get(styleKey);
     if (existingStyle) {
       resolvedStyles.set(id, existingStyle);
       continue;
     }
 
-    const baseName = typeof m.name === 'string' && m.name.trim() ? m.name.trim() : id;
     let name = baseName;
     let suffix = 2;
     while (recipeByName.has(name) && recipeByName.get(name) !== signature) {
@@ -1027,7 +1040,7 @@ export async function exportarIgz(ctx, input = {}) {
         style.texture = { embed: member, sw: scale, sh: scale };
       }
     }
-    styleBySignature.set(signature, style);
+    styleBySignature.set(styleKey, style);
     resolvedStyles.set(id, style);
 
     const entry = { name, color: color.slice() };
