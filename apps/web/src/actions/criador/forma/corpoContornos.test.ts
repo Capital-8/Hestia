@@ -5,6 +5,8 @@ import { solidosDe } from '../geometria.ts';
 import { gerarSuperficie } from './corpoContornos.ts';
 import { lerContornos, montar, volume } from './montagem.ts';
 import type { Triangulos } from './malha3d.ts';
+import type { V2, V3 } from './linear.ts';
+import { bordas, casca, faces, preparar, projecaoDe, projecaoDoEixo } from './recorte.ts';
 
 /** Elipsoide de semieixos 400 × 1000 × 300 descrito só pelos três contornos. */
 const ys = Array.from({ length: 21 }, (_, i) => -1000 * Math.cos((Math.PI * i) / 20));
@@ -23,6 +25,28 @@ function fechada(m: Triangulos): boolean {
   const usos = new Map<string, number>();
   for (const f of m.t) for (let k = 0; k < 3; k++) usos.set(`${f[k]}>${f[(k + 1) % 3]}`, (usos.get(`${f[k]}>${f[(k + 1) % 3]}`) ?? 0) + 1);
   return [...usos].every(([k, n]) => n === 1 && usos.get(k.split('>').reverse().join('>')) === 1);
+}
+
+type Malha = { posicoes: number[]; indices: number[] };
+
+/** A malha gravada (com vértices repetidos nas quinas) fecha quando se juntam os de mesma posição. */
+function soldada(f: Malha): boolean {
+  const ids = new Map<string, number>();
+  const v = f.indices.map((i) => {
+    const k = f.posicoes.slice(i * 3, i * 3 + 3).join();
+    return ids.get(k) ?? (ids.set(k, ids.size), ids.size - 1);
+  });
+  const usos = new Map<string, number>();
+  for (let t = 0; t < v.length; t += 3) {
+    const f3 = [v[t]!, v[t + 1]!, v[t + 2]!];
+    if (new Set(f3).size < 3) continue;
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [f3[k]!, f3[(k + 1) % 3]!];
+      const e = a < b ? `${a}-${b}` : `${b}-${a}`;
+      usos.set(e, (usos.get(e) ?? 0) + (a < b ? 1 : -1));
+    }
+  }
+  return [...usos.values()].every((n) => n === 0);
 }
 
 describe('corpo pelos contornos', () => {
@@ -56,6 +80,8 @@ describe('corpo pelos contornos', () => {
     });
     expect(r.corpos.map((c) => c.id).sort()).toEqual(['corpo', 'corpo_fresta', 'corpo_janela', 'corpo_janela_m']);
     expect(r.avisos.join()).toContain('corpo_fora');
+    // O corpo com vãos é uma casca fechada: nenhuma aresta solta.
+    for (const c of r.corpos.filter((x) => x.montada.forma.tipo === 'malha')) expect(soldada(c.montada.forma as Malha), c.id).toBe(true);
     const vidro = r.corpos.find((c) => c.id === 'corpo_janela')!.montada;
     const outro = r.corpos.find((c) => c.id === 'corpo_janela_m')!.montada;
     expect(vidro.origem![0]).toBeGreaterThan(600);
@@ -66,6 +92,49 @@ describe('corpo pelos contornos', () => {
     expect(Number(f.profundidade)).toBeLessThan(700);
     expect(Number(f.altura)).toBeGreaterThan(165);
     expect(Number(f.altura)).toBeLessThan(260);
+  });
+
+  /** Distância 2D de um ponto à linha fechada pedida. */
+  const ateALinha = (q: V2, l: readonly V2[]): number =>
+    Math.min(...l.map((a, i) => {
+      const b = l[(i + 1) % l.length]!;
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+      return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy);
+    }));
+  const janela: V2[] = [[-310, 330], [-40, 300], [290, 345], [215, 500], [60, 455], [-190, 505]];
+  const curvo = gerarSuperficie(lerContornos(elipsoide));
+  // Caixa reta (faces planas) e a mesma com quinas vivas na seção, para o recorte passar de uma face à outra.
+  const reta = gerarSuperficie(lerContornos({ topo: [[-1000, 600], [1000, 600]], base: [[-1000, 0], [1000, 0]], meiaLargura: [[-1000, 400], [1000, 400]], secoes: [{ pontos: [[0, 0], [1, 0, 1], [1, 1, 1], [0, 1]] }], centroX: 400 }));
+  it.each([
+    ['plano (lado de uma caixa)', reta, projecaoDoEixo('x', 1), janela],
+    ['curvo (elipsoide)', curvo, projecaoDoEixo('x', 1), janela],
+    ['passando pela quina de cima', reta, projecaoDe([-1, 0, -1]), [[-300, -260], [300, -280], [260, -30], [-280, -50]] as V2[]],
+  ])('corta a malha na linha pedida (a menos de 1 mm), fechada e sem retalho: %s', (_n, original, pr, linha) => {
+    const m: Triangulos = { p: original.p.map((p): V3 => [...p]), t: original.t.map((f) => [...f]) };
+    preparar(m, original, linha, pr);
+    const escolhidas = faces(m, original, linha, pr);
+    expect(escolhidas.size).toBeGreaterThan(2);
+    expect(fechada(m)).toBe(true);
+    expect(Math.abs(volume(m) - volume(original)) / volume(original)).toBeLessThan(1e-6);
+    const borda = bordas(m, escolhidas);
+    for (const [a, b] of borda) {
+      for (const k of [0, 0.5]) {
+        const p = [0, 1, 2].map((d) => m.p[a]![d]! + (m.p[b]![d]! - m.p[a]![d]!) * k) as V3;
+        expect(ateALinha(pr.projetar(p)!, linha) * pr.mmPorUnidade).toBeLessThan(1);
+      }
+    }
+    // Uma região só: a borda é um laço único.
+    const proximo = new Map(borda);
+    let v = borda[0]![0];
+    let passos = 0;
+    do {
+      v = proximo.get(v)!;
+      passos++;
+    } while (v !== borda[0]![0] && passos <= borda.length);
+    expect(passos).toBe(borda.length);
+    // E a casca que sobra com o vão, mais a peça, não têm face solta: cada uma fecha sozinha.
+    expect(fechada(casca(m, escolhidas, -0.5, 4))).toBe(true);
   });
 
   it('pela ação: grava no móvel, recorta depois e troca o recorte pelo id', async () => {

@@ -4,8 +4,9 @@
  */
 
 import { ActionError } from '@hestia/action-api';
-import { escalar, menos, soma, unitario, vezes, type V2, type V3 } from './linear.ts';
-import { cruzamentos, normalDaFace, normaisDosVertices, refinar, type Triangulos } from './malha3d.ts';
+import { escalar, menos, soma, unitario, vetorial, vezes, type V2, type V3 } from './linear.ts';
+import { inserirContorno } from './inserir.ts';
+import { cruzamentos, normalDaFace, normaisDosVertices, type Triangulos } from './malha3d.ts';
 
 /** Projeção usada pelo recorte: ponto 3D → 2D da vista, raio de volta e direção até quem olha. */
 export interface Projecao {
@@ -35,6 +36,21 @@ export function projecaoDoEixo(eixo: 'x' | 'y' | 'z', lado: 1 | -1): Projecao {
   };
 }
 
+/** Projeção paralela numa direção qualquer (`direcao` = para onde se olha); 2D = [direita, cima] da vista. */
+export function projecaoDe(direcao: V3): Projecao {
+  const d = unitario(direcao);
+  const olho = vezes(d, -1);
+  const lado = vetorial(d, [0, 0, 1]);
+  const direita: V3 = Math.hypot(...lado) < 1e-9 ? [1, 0, 0] : unitario(lado);
+  const cima = vetorial(direita, d);
+  return {
+    projetar: (p) => [escalar(p, direita), escalar(p, cima)],
+    raio: (q) => ({ origem: soma(soma(vezes(direita, q[0]), vezes(cima, q[1])), vezes(olho, 1e6)), direcao: d }),
+    paraOlho: () => olho,
+    mmPorUnidade: 1,
+  };
+}
+
 export function dentro(q: V2, poligono: readonly V2[]): boolean {
   let d = false;
   for (let i = 0, j = poligono.length - 1; i < poligono.length; j = i++) {
@@ -42,20 +58,6 @@ export function dentro(q: V2, poligono: readonly V2[]): boolean {
     if (a[1] > q[1] !== b[1] > q[1] && q[0] < ((b[0] - a[0]) * (q[1] - a[1])) / (b[1] - a[1]) + a[0]) d = !d;
   }
   return d;
-}
-
-function maisPertoNaBorda(q: V2, poligono: readonly V2[]): V2 {
-  let melhor: V2 = poligono[0]!;
-  let dist = Infinity;
-  for (let i = 0; i < poligono.length; i++) {
-    const [a, b] = [poligono[i]!, poligono[(i + 1) % poligono.length]!];
-    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-    const c: V2 = [a[0] + t * dx, a[1] + t * dy];
-    const d = Math.hypot(q[0] - c[0], q[1] - c[1]);
-    if (d < dist) [dist, melhor] = [d, c];
-  }
-  return melhor;
 }
 
 /**
@@ -100,48 +102,10 @@ function naRegiao(m: Triangulos, sob: (q: V2) => Triangulos, f: readonly number[
   return cruzamentos(sob(q), soma(c, vezes(olho, 2)), olho).every((h) => h.t > 1e5);
 }
 
-/** Divide a malha até a borda do contorno e encosta nela os vértices da fronteira. Depois, `faces` diz quem está dentro. */
+/** Insere o contorno na malha. Depois, `faces` diz quem está dentro. */
 export function preparar(m: Triangulos, base: Triangulos, poligono: readonly V2[], pr: Projecao): void {
   if (poligono.length < 3) throw new ActionError('invalid_params', 'o contorno do recorte precisa de ao menos 3 pontos');
-  const us = poligono.map((q) => q[0]);
-  const vs = poligono.map((q) => q[1]);
-  const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
-  const h = Math.max(16, Math.min(60, (Math.max(u1 - u0, v1 - v0) * pr.mmPorUnidade) / 18));
-  const folga = h / pr.mmPorUnidade;
-  // Só o que cruza a borda (ou está perto dela) é dividido.
-  refinar(
-    m,
-    (f) => {
-      const q = f.map((i) => pr.projetar(m.p[i]!));
-      if (q.some((x) => !x)) return false;
-      const p = q as V2[];
-      // A face de trás projeta no mesmo lugar, mas não é recortada: não se divide.
-      if (escalar(unitario(normalDaFace(m, f)), pr.paraOlho(m.p[f[0]!]!)) < -0.1) return false;
-      if (Math.max(...p.map((x) => x[0])) < u0 - folga || Math.min(...p.map((x) => x[0])) > u1 + folga) return false;
-      if (Math.max(...p.map((x) => x[1])) < v0 - folga || Math.min(...p.map((x) => x[1])) > v1 + folga) return false;
-      const meio: V2 = [(p[0]![0] + p[1]![0] + p[2]![0]) / 3, (p[0]![1] + p[1]![1] + p[2]![1]) / 3];
-      const d = dentro(meio, poligono);
-      // Cruza a borda, ou o contorno (fino) passa por dentro do triângulo sem pegar vértice nenhum.
-      return p.some((x) => dentro(x, poligono) !== d) || poligono.some((c) => dentro(c, p));
-    },
-    h,
-  );
-  const escolhidas = faces(m, base, poligono, pr);
-  const sob = indiceProjetado(base, pr);
-  const deDentro = new Set<number>();
-  const deFora = new Set<number>();
-  m.t.forEach((f, i) => f.forEach((v) => (escolhidas.has(i) ? deDentro : deFora).add(v)));
-  for (const v of deDentro) {
-    if (!deFora.has(v)) continue;
-    const q = pr.projetar(m.p[v]!);
-    if (!q) continue;
-    const alvo = maisPertoNaBorda(q, poligono);
-    if (Math.hypot(alvo[0] - q[0], alvo[1] - q[1]) * pr.mmPorUnidade > h) continue;
-    const r = pr.raio(alvo);
-    const onde = m.p[v]!;
-    const hit = cruzamentos(sob(alvo), r.origem, r.direcao).sort((a, b) => Math.hypot(...menos(a.ponto, onde)) - Math.hypot(...menos(b.ponto, onde)))[0];
-    if (hit && Math.hypot(...menos(hit.ponto, onde)) < h * 3) m.p[v] = hit.ponto;
-  }
+  inserirContorno(m, poligono, pr, indiceProjetado(base, pr));
 }
 
 /** Faces dentro do contorno, do lado que a projeção vê. */
@@ -151,14 +115,44 @@ export function faces(m: Triangulos, base: Triangulos, poligono: readonly V2[], 
   m.t.forEach((f, i) => {
     if (naRegiao(m, sob, f, poligono, pr)) escolhidas.add(i);
   });
-  return escolhidas;
+  return semSoltas(m, escolhidas);
 }
 
-/** As faces dadas mais as que encostam nelas: a aba que fica presa dentro da parede do corpo. */
+/** Tira os retalhos soltos (face rasante que caiu dentro do contorno longe do resto): fica o que tem área que conte. */
+function semSoltas(m: Triangulos, escolhidas: Set<number>): Set<number> {
+  const porVertice = new Map<number, number[]>();
+  for (const i of escolhidas) for (const v of m.t[i]!) (porVertice.get(v) ?? porVertice.set(v, []).get(v)!).push(i);
+  const vistas = new Set<number>();
+  const grupos: { faces: number[]; area: number }[] = [];
+  for (const inicio of escolhidas) {
+    if (vistas.has(inicio)) continue;
+    const grupo = { faces: [] as number[], area: 0 };
+    const fila = [inicio];
+    vistas.add(inicio);
+    while (fila.length) {
+      const i = fila.pop()!;
+      grupo.faces.push(i);
+      grupo.area += Math.hypot(...normalDaFace(m, m.t[i]!)) / 2;
+      for (const v of m.t[i]!) {
+        for (const j of porVertice.get(v)!) {
+          if (!vistas.has(j)) {
+            vistas.add(j);
+            fila.push(j);
+          }
+        }
+      }
+    }
+    grupos.push(grupo);
+  }
+  const maior = Math.max(0, ...grupos.map((g) => g.area));
+  return new Set(grupos.filter((g) => g.area >= maior * 0.08).flatMap((g) => g.faces));
+}
+
+/** As faces que encostam nas dadas, sem serem delas: a aba que fica presa por baixo da parede do corpo. */
 export function comAba(m: Triangulos, escolhidas: ReadonlySet<number>): Set<number> {
   const vertices = new Set<number>();
   for (const i of escolhidas) for (const v of m.t[i]!) vertices.add(v);
-  return new Set(m.t.flatMap((f, i) => (f.some((v) => vertices.has(v)) ? [i] : [])));
+  return new Set(m.t.flatMap((f, i) => (!escolhidas.has(i) && f.some((v) => vertices.has(v)) ? [i] : [])));
 }
 
 /** Pontos do contorno assentados na superfície e afastados `saliencia` mm pela normal. */
@@ -185,14 +179,19 @@ export function bordas(m: Triangulos, conjunto: ReadonlySet<number>): [number, n
   return [...arestas.values()].filter((e): e is [number, number] => e !== null);
 }
 
+/** A aba entra por baixo da pele a esta profundidade (mm), dentro da parede do corpo. */
+export const PROFUNDIDADE_DA_ABA = 3;
+
 /** Peça fechada: as faces dadas em `saliencia`, a cópia `espessura` mm para dentro e a borda ligando as duas. */
-export function casca(m: Triangulos, conjunto: ReadonlySet<number>, saliencia: number, espessura: number, normais = normaisDosVertices(m)): Triangulos {
+export function casca(m: Triangulos, conjunto: ReadonlySet<number>, saliencia: number, espessura: number, normais = normaisDosVertices(m), aba?: ReadonlySet<number>): Triangulos {
   const fora = new Map<number, number>();
   const dentro_ = new Map<number, number>();
   const p: V3[] = [];
+  // Vértice só da aba fica por baixo da pele: prende a peça sem aparecer em volta do vão.
+  const visiveis = new Set([...conjunto].filter((i) => !aba?.has(i)).flatMap((i) => m.t[i]!));
   const em = (mapa: Map<number, number>, v: number, d: number): number => {
     let i = mapa.get(v);
-    if (i === undefined) mapa.set(v, (i = p.push(soma(m.p[v]!, vezes(normais[v]!, d))) - 1));
+    if (i === undefined) mapa.set(v, (i = p.push(soma(m.p[v]!, vezes(normais[v]!, aba && !visiveis.has(v) ? d - saliencia - PROFUNDIDADE_DA_ABA : d))) - 1));
     return i;
   };
   const t: Triangulos['t'] = [];
@@ -208,27 +207,3 @@ export function casca(m: Triangulos, conjunto: ReadonlySet<number>, saliencia: n
   return { p, t };
 }
 
-/** A casca sem as faces vazadas, com a parede de cada vão descendo `fundo(face)` mm: onde a peça embutida se prende. */
-export function vazar(m: Triangulos, vazadas: ReadonlyMap<number, number>, normais = normaisDosVertices(m)): Triangulos {
-  const restam = new Set(m.t.map((_, i) => i).filter((i) => !vazadas.has(i)));
-  const p = m.p.slice();
-  const t: Triangulos['t'] = [...restam].map((i) => m.t[i]!);
-  const fundos = new Map<number, number>();
-  for (const [i, d] of vazadas) for (const v of m.t[i]!) fundos.set(v, Math.max(d, fundos.get(v) ?? 0));
-  const baixo = new Map<number, number>();
-  const em = (v: number): number => {
-    let i = baixo.get(v);
-    if (i === undefined) baixo.set(v, (i = p.push(soma(m.p[v]!, vezes(normais[v]!, -fundos.get(v)!))) - 1));
-    return i;
-  };
-  for (const [a, b] of bordas(m, restam)) {
-    if (!fundos.has(a) || !fundos.has(b)) continue;
-    const [ad, bd] = [em(a), em(b)];
-    t.push([b, a, ad], [b, ad, bd]);
-  }
-  // Tira os vértices que só os vãos usavam.
-  const novo = new Map<number, number>();
-  const usados: V3[] = [];
-  const faces_ = t.map((f) => f.map((v) => novo.get(v) ?? (novo.set(v, usados.push(p[v]!) - 1), usados.length - 1)) as [number, number, number]);
-  return { p: usados, t: faces_ };
-}

@@ -9,7 +9,7 @@ import type { No } from './interpolar.ts';
 import { escalar, menos, type V2, type V3 } from './linear.ts';
 import { comQuinas, normaisDosVertices, type Triangulos } from './malha3d.ts';
 import { doEspaco } from './planos.ts';
-import { casca, comAba, faces, preparar, projecaoDoEixo, sobreSuperficie, vazar, type Projecao } from './recorte.ts';
+import { casca, comAba, faces, preparar, projecaoDoEixo, sobreSuperficie, type Projecao } from './recorte.ts';
 import { lerCurva, lerReferencia, type Curva } from './sessao.ts';
 
 const erro = (m: string): never => {
@@ -216,7 +216,7 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
   }
   for (const r of regioes) preparar(m, base, r.contorno, r.pr);
   const normais = normaisDosVertices(m);
-  const vazadas = new Map<number, number>();
+  const vazadas = new Set<number>();
   for (const r of regioes) {
     const dentro = faces(m, base, r.contorno, r.pr);
     if (dentro.size === 0) {
@@ -227,18 +227,20 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
     const vidro = r.tipo === 'vidro';
     const recuo = num(r.o.recuo, 'recuo', 0);
     const espessura = num(r.o.espessura, 'espessura', 5);
-    if (vaza) for (const i of dentro) vazadas.set(i, Math.max(vazadas.get(i) ?? 0, recuo + num(spec.espessura, 'espessura', 10)));
+    if (vaza) for (const i of dentro) vazadas.add(i);
     if (r.tipo === 'vao') continue;
     // Sobre a superfície: sobressai e afunda nela. Num vão: atravessa a pele (ou fica no fundo dele), com aba presa em volta.
-    const saliencia = vaza ? (recuo > 0 ? -recuo : 0.5) : num(r.o.saliencia, 'saliencia', 1.5);
-    const area = vaza ? comAba(m, dentro) : dentro;
+    const saliencia = vaza ? (recuo > 0 ? -recuo : -0.5) : num(r.o.saliencia, 'saliencia', 1.5);
+    const aba = vaza ? comAba(m, dentro) : undefined;
+    const area = aba ? new Set([...dentro, ...aba]) : dentro;
     corpos.push({
       id: r.id,
       material: typeof r.o.material === 'string' ? r.o.material : vidro ? 'comp_vidro_fume' : material,
-      montada: formaDeMalha(casca(m, area, saliencia, espessura, normais)),
+      montada: formaDeMalha(casca(m, area, saliencia, espessura, normais, aba)),
     });
   }
-  const pele = vazadas.size ? vazar(m, vazadas, normais) : m;
+  // Com vãos, o corpo vira casca com parede: fechado, e é nela que os vidros e as peças embutidas se prendem.
+  const pele = vazadas.size ? casca(m, new Set(m.t.map((_, i) => i).filter((i) => !vazadas.has(i))), 0, num(spec.espessura, 'espessura', 12), normais) : m;
   corpos.unshift({ id, material, montada: formaDeMalha(pele) });
   return { corpos, avisos, triangulos: pele.t.length };
 }
