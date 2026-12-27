@@ -169,7 +169,7 @@ fn idle_radiance(origin0: vec3<f32>, dir0: vec3<f32>, specular: bool, lod: f32, 
     var thr = vec3<f32>(1.0);
     var rad = vec3<f32>(0.0);
     var sigma = vec3<f32>(0.0);
-    var seen = specular;
+    var seen = specular && lod < 1.5;
     var bounces = 0u;
     for (var step = 0u; step < IDLE_MAX_STEPS; step = step + 1u) {
         let tr = traverse(origin, dir, 1e-4, PT_MAX_DIST, false);
@@ -410,9 +410,9 @@ fn idle_specular_lobe(s: IdleSurface, rough: f32, seed: u32, first: u32, rays: u
         let ur = pt_lds2(seed, first + ri, 1u);
         let qs = select(ur, vec2<f32>((f32(ri & 1u) + ur.x) * 0.5, (f32(ri >> 1u) + ur.y) * 0.5), rays == 4u);
         let hk = pt_ggx_sample_vndf(qs.x, qs.y, rough * rough, s.n, s.view);
-        var dk = reflect(-s.view, hk);
-        if (dot(dk, s.geom_n) <= 0.0) {
-            dk = reflect(-s.view, s.geom_n);
+        let dk = reflect(-s.view, hk);
+        if (dot(dk, s.geom_n) <= 0.0 || dot(dk, s.n) <= 0.0) {
+            continue;
         }
         sum = sum + pt_clamp_firefly(idle_radiance(origin, dk, true, rough * 5.0, false, rng), clamp_spec);
     }
