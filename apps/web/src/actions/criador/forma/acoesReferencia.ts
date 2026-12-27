@@ -148,7 +148,7 @@ export const referenciaActions: readonly ActionDef[] = [
     group: 'query',
     title: { pt: 'Traçar linhas sobre a referência', en: 'Trace lines over the reference' },
     description: {
-      pt: 'Marque poucos pontos grosseiros em px ao longo de cada linha (8 a 20; 1 no terceiro número = quina) e o programa prende o traçado na borda. "linhas": [{id, pontos, plano:{eixo:"x"|"y"|"z", valor:mm}, fechada, faixa (px), livre}]. Devolve a curva limpa em mm no plano (x→[y,z], y→[x,z], z→[x,y]) e o "apoio" (quanto caiu sobre borda). Use a curva pelo nome: forma {tipo:"contorno"|"barra", curva:"id"} ou em criador.corpo_contornos. "mostrar": true devolve o traçado sobre a imagem: confira.',
+      pt: 'Marque poucos pontos grosseiros em px ao longo de cada linha (8 a 20; 1 no terceiro número = quina) e o programa prende o traçado na borda. "linhas": [{id, pontos, plano:{eixo:"x"|"y"|"z", valor:mm}, fechada, faixa (px), livre}]. Devolve a curva limpa em mm no plano (x→[y,z], y→[x,z], z→[x,y]) e o "apoio" (quanto caiu sobre borda). Use a curva pelo nome: forma {tipo:"contorno"|"barra", curva:"id"} ou em criador.contornos. "mostrar": true devolve o traçado sobre a imagem: confira.',
       en: 'Traces lines from a few rough pixel points, snapping to edges; returns clean curves in mm on the given plane.',
     },
     params: { type: 'object', properties: { refId: ID, linhas: { type: 'array', minItems: 1, maxItems: 24 }, mostrar: { type: 'boolean' } }, required: ['refId', 'linhas'], additionalProperties: false },
@@ -169,7 +169,7 @@ export const referenciaActions: readonly ActionDef[] = [
               min: [0, 1, 2].map((d) => r1(Math.min(...c.mm!.map((q) => q[d]!)))),
               max: [0, 1, 2].map((d) => r1(Math.max(...c.mm!.map((q) => q[d]!)))),
             }
-          : { semPlano: 'curva guardada só em pixels (serve a criador.ajustar_forma e criador.recorte)' }),
+          : { semPlano: 'curva guardada só em pixels (serve a criador.ajustar e criador.recorte)' }),
       }));
       const saida: Record<string, unknown> = { linhas };
       if (params.mostrar === true) {

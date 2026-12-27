@@ -4,6 +4,7 @@
  */
 
 import { ActionError } from '@hestia/action-api';
+import type { JsonObject } from '../../content/common.ts';
 import type { Rotulo } from './desenho.ts';
 import { gradiente, type Gradiente, type Raster } from './imagem.ts';
 import type { V2, V3 } from './linear.ts';
@@ -44,6 +45,16 @@ export interface ImagemPng {
 
 const MAX_BASE64 = 8_000_000;
 const MAX_REFERENCIAS = 12;
+
+/** Receita de um corpo gerado pelos contornos, para recortar e ajustar sem repetir tudo. */
+export interface CorpoGuardado {
+  spec: JsonObject;
+  ids: string[];
+}
+
+const corposGerados = new Map<string, CorpoGuardado>();
+export const guardarCorpo = (familiaId: string, id: string, c: CorpoGuardado): void => void corposGerados.set(`${familiaId}/${id}`, c);
+export const lerCorpo = (familiaId: string, id: string): CorpoGuardado | undefined => corposGerados.get(`${familiaId}/${id}`);
 
 const referencias = new Map<string, Referencia>();
 const curvas = new Map<string, Curva>();
@@ -110,6 +121,7 @@ export function limparReferencias(): void {
   referencias.clear();
   curvas.clear();
   anexos.clear();
+  corposGerados.clear();
 }
 
 /** PNG ou JPEG em base64 (pelos primeiros bytes, não pela extensão). */

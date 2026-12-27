@@ -44,7 +44,7 @@ export function acharQuinas(p: readonly number[][], k: number, graus: number, fe
     return (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
   });
   const achadas: number[] = [];
-  const ordem = virada.map((v, i) => i).filter((i) => virada[i]! > graus).sort((a, b) => virada[b]! - virada[a]!);
+  const ordem = virada.map((_, i) => i).filter((i) => virada[i]! > graus).sort((a, b) => virada[b]! - virada[a]!);
   for (const i of ordem) if (achadas.every((j) => Math.min(Math.abs(i - j), fechado ? n - Math.abs(i - j) : n) > k * 2)) achadas.push(i);
   return achadas.sort((a, b) => a - b);
 }

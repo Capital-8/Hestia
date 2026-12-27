@@ -1,0 +1,257 @@
+/** Do pedido (contornos + recortes) aos corpos prontos: a casca e cada vidro, lente, peça ou friso que ela recebe. */
+
+import { ActionError, type JsonValue } from '@hestia/action-api';
+import { objeto, type JsonObject } from '../../content/common.ts';
+import { suavizar, type FormaMontada } from '../formas.ts';
+import { gerarSuperficie, type Arco, type Contornos, type Secao } from './corpoContornos.ts';
+import { comprimento, reamostrar } from './curva.ts';
+import type { No } from './interpolar.ts';
+import { escalar, menos, type V2, type V3 } from './linear.ts';
+import { comQuinas, normaisDosVertices, type Triangulos } from './malha3d.ts';
+import { doEspaco } from './planos.ts';
+import { casca, comAba, faces, preparar, projecaoDoEixo, sobreSuperficie, type Projecao } from './recorte.ts';
+import { lerCurva, lerReferencia, type Curva } from './sessao.ts';
+
+const erro = (m: string): never => {
+  throw new ActionError('invalid_params', m);
+};
+const num = (v: JsonValue | undefined, campo: string, padrao?: number): number =>
+  v === undefined && padrao !== undefined ? padrao : typeof v === 'number' && Number.isFinite(v) ? v : erro(`"${campo}" deve ser número (mm)`);
+
+function pontos2(v: JsonValue | undefined, campo: string): number[][] {
+  if (!Array.isArray(v) || !v.every((p) => Array.isArray(p) && p.length >= 2 && p.every((n) => typeof n === 'number' && Number.isFinite(n)))) erro(`"${campo}" deve ser uma lista de pontos [a, b] (mm) ou o nome de uma curva traçada`);
+  return v as number[][];
+}
+
+const curvasDoNome = (v: JsonValue): Curva[] => (Array.isArray(v) ? v : [v]).map((id) => lerCurva(String(id)));
+const ehCurva = (v: JsonValue | undefined): v is JsonValue => typeof v === 'string' || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
+
+/** Nós de um contorno: pares [y, valor] dados, ou curvas traçadas (envoltória quando o traço dá voltas em y). */
+function nos(v: JsonValue | undefined, campo: string, escolher: 'max' | 'min', centroX: number | null): No[] {
+  let lista: No[];
+  if (ehCurva(v)) {
+    lista = curvasDoNome(v).flatMap((c) => {
+      if (!c.controle || !c.plano) erro(`a curva "${c.id}" não tem plano: trace de novo com "plano"`);
+      const eixo = c.plano!.eixo;
+      if (campo === 'meiaLargura') {
+        if (eixo !== 'z') erro('"meiaLargura" por curva precisa de um traçado em plano z (vista de cima)');
+        if (centroX === null) erro('informe "centroX" (mm) para medir a meia largura da curva');
+        return c.controle!.map((k) => ({ y: k.p[1], v: Math.abs(k.p[0] - centroX!), quina: k.quina }));
+      }
+      if (eixo !== 'x') erro(`"${campo}" por curva precisa de um traçado em plano x (vista de lado)`);
+      return c.controle!.map((k) => ({ y: k.p[0], v: k.p[1], quina: k.quina }));
+    });
+  } else lista = pontos2(v, campo).map((p) => ({ y: p[0]!, v: p[1]!, ...(p[2] === 1 ? { quina: true } : {}) }));
+  lista.sort((a, b) => a.y - b.y);
+  return lista.reduce<No[]>((l, q) => {
+    const u = l[l.length - 1];
+    if (u && q.y - u.y < 3) l[l.length - 1] = { y: u.y, v: escolher === 'max' ? Math.max(u.v, q.v) : Math.min(u.v, q.v), ...(u.quina || q.quina ? { quina: true } : {}) };
+    else l.push(q);
+    return l;
+  }, []);
+}
+
+export function lerContornos(spec: JsonObject): Contornos {
+  const centro = spec.centroX === undefined ? null : num(spec.centroX, 'centroX');
+  const meia = nos(spec.meiaLargura, 'meiaLargura', 'max', centro);
+  const secoes: Secao[] = (Array.isArray(spec.secoes) ? spec.secoes : []).map((bruto, i) => {
+    const s = objeto(bruto, `secoes[${i}]`);
+    const lista = typeof s.curva === 'string' ? (lerCurva(s.curva).controle ?? erro(`a curva "${s.curva}" não tem plano`)).map((k) => [...k.p, k.quina ? 1 : 0]) : pontos2(s.pontos, `secoes[${i}].pontos`);
+    return { ...(s.y === undefined ? {} : { y: num(s.y, `secoes[${i}].y`) }), pontos: lista };
+  });
+  const arcos: Arco[] = (Array.isArray(spec.arcos) ? spec.arcos : []).map((bruto, i) => {
+    const a = objeto(bruto, `arcos[${i}]`);
+    return { y: num(a.y, `arcos[${i}].y`), z: num(a.z, `arcos[${i}].z`), raio: num(a.raio, `arcos[${i}].raio`), desde: num(a.desde, `arcos[${i}].desde`, 0) };
+  });
+  return {
+    topo: nos(spec.topo, 'topo', 'max', centro),
+    base: nos(spec.base, 'base', 'min', centro),
+    meiaLargura: meia,
+    secoes,
+    arcos,
+    arredondamento: num(spec.arredondamento, 'arredondamento', 0.6),
+    centroX: centro ?? Math.max(...meia.map((q) => q.v)),
+    arredondarFrente: num(spec.arredondarFrente, 'arredondarFrente', 0),
+    arredondarFundo: num(spec.arredondarFundo, 'arredondarFundo', 0),
+    ...(spec.passo === undefined ? {} : { passo: Math.max(10, num(spec.passo, 'passo')) }),
+    pontosSecao: num(spec.pontosSecao, 'pontosSecao', 22),
+  };
+}
+
+const TIPOS = ['vidro', 'peca', 'vao', 'friso'] as const;
+type Tipo = (typeof TIPOS)[number];
+
+interface Regiao {
+  id: string;
+  o: JsonObject;
+  tipo: Tipo;
+  contorno: V2[];
+  pr: Projecao;
+}
+
+/** Espelha a projeção no plano x = cx: o mesmo contorno recorta o outro lado. */
+function espelhada(pr: Projecao, cx: number): Projecao {
+  const m = (p: V3): V3 => [2 * cx - p[0], p[1], p[2]];
+  const d = (v: V3): V3 => [-v[0], v[1], v[2]];
+  return {
+    mmPorUnidade: pr.mmPorUnidade,
+    projetar: (p) => pr.projetar(m(p)),
+    raio(q) {
+      const r = pr.raio(q);
+      return { origem: m(r.origem), direcao: d(r.direcao) };
+    },
+    paraOlho: (p) => d(pr.paraOlho(m(p))),
+  };
+}
+
+/** Contorno 2D e a projeção em que ele vale: pontos num eixo, curva num plano ou curva traçada direto na foto. */
+function contornoDe(o: JsonObject, onde: string, centro: V3, fechado: boolean): { contorno: V2[]; pr: Projecao } {
+  const lado = (eixo: 'x' | 'y' | 'z', valor?: number): 1 | -1 => {
+    if (o.lado === '+' || o.lado === '-') return o.lado === '+' ? 1 : -1;
+    const d = valor === undefined ? 0 : valor - centro['xyz'.indexOf(eixo)]!;
+    return Math.abs(d) > 1 ? (d > 0 ? 1 : -1) : eixo === 'z' ? 1 : -1;
+  };
+  if (o.curva !== undefined) {
+    const curvas = curvasDoNome(o.curva);
+    const c = curvas[0]!;
+    if (c.mm && c.plano) {
+      const eixo = c.plano.eixo;
+      return { contorno: curvas.flatMap((x) => (x.mm ?? []).map((q) => doEspaco(q, eixo))), pr: projecaoDoEixo(eixo, lado(eixo, c.plano.valor)) };
+    }
+    const vista = lerReferencia(c.refId).vista ?? erro(`a referência "${c.refId}" não tem câmera`);
+    const olho = vista.raio([vista.largura / 2, vista.altura / 2]).origem;
+    const distancia = Math.hypot(...menos(centro, olho));
+    const a = vista.projetar(centro);
+    const b = vista.projetar([centro[0], centro[1], centro[2] + 100]);
+    const mmPorUnidade = a && b ? 100 / Math.max(0.01, Math.hypot(a[0] - b[0], a[1] - b[1])) : distancia / vista.largura;
+    return {
+      contorno: curvas.flatMap((x) => x.px),
+      pr: { mmPorUnidade, projetar: (p) => vista.projetar(p), raio: (q) => vista.raio(q), paraOlho: vista.paraOlho },
+    };
+  }
+  const eixo = o.eixo === 'x' || o.eixo === 'y' || o.eixo === 'z' ? o.eixo : erro(`${onde}: dê "curva" (traçada) ou "pontos" com "eixo" x, y ou z`);
+  let lista = pontos2(o.pontos, `${onde}.pontos`);
+  if (o.suave === true) lista = suavizar(lista, fechado, 8, 2);
+  return { contorno: lista.map((p): V2 => [p[0]!, p[1]!]), pr: projecaoDoEixo(eixo, lado(eixo)) };
+}
+
+export interface CorpoPronto {
+  id: string;
+  material: string | undefined;
+  montada: FormaMontada;
+}
+
+const t = (n: number): string => String(Math.round(n * 1000) / 1000);
+
+/** Forma `malha` (normais lisas, quinas preservadas) a partir de triângulos em mm. */
+export function formaDeMalha(m: Triangulos): FormaMontada {
+  const q = comQuinas(m);
+  const min = [0, 1, 2].map((d) => Math.min(...q.p.map((p) => p[d]!))) as V3;
+  const dim = [0, 1, 2].map((d) => Math.max(1, Math.max(...q.p.map((p) => p[d]!)) - min[d]!)) as V3;
+  return {
+    forma: {
+      tipo: 'malha',
+      largura: t(dim[0]),
+      profundidade: t(dim[1]),
+      altura: t(dim[2]),
+      posicoes: q.p.flatMap((p) => [0, 1, 2].map((d) => Math.round((p[d]! - min[d]!) * 10) / 1e4)),
+      normais: q.n.flatMap((n) => n.map((v) => Math.round(v * 1000) / 1000)),
+      indices: q.t,
+      dimensaoBase: [dim[0] / 1000, dim[1] / 1000, dim[2] / 1000],
+    },
+    origem: min,
+  };
+}
+
+export interface Montagem {
+  corpos: CorpoPronto[];
+  avisos: string[];
+  triangulos: number;
+}
+
+const copia = (m: Triangulos): Triangulos => ({ p: m.p.map((p): V3 => [...p]), t: m.t.map((f) => [...f]) });
+
+export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
+  const c = lerContornos(spec);
+  const base = superficie ?? gerarSuperficie(c);
+  const m = copia(base);
+  const id = String(spec.id);
+  const material = typeof spec.material === 'string' ? spec.material : undefined;
+  const centro = [0, 1, 2].map((d) => (Math.min(...base.p.map((p) => p[d]!)) + Math.max(...base.p.map((p) => p[d]!))) / 2) as V3;
+  const regioes: Regiao[] = [];
+  const corpos: CorpoPronto[] = [];
+  const avisos: string[] = [];
+  for (const [i, bruto] of (Array.isArray(spec.recortes) ? spec.recortes : []).entries()) {
+    const o = objeto(bruto, `recortes[${i}]`);
+    const tipo = TIPOS.includes(o.tipo as Tipo) ? (o.tipo as Tipo) : erro(`"recortes[${i}].tipo" deve ser ${TIPOS.join(', ')}`);
+    const nome = typeof o.id === 'string' ? o.id : erro(`"recortes[${i}].id" é obrigatório`);
+    const fechado = o.fechado !== false;
+    const r = contornoDe(o, `recortes[${i}]`, centro, fechado);
+    const lados = [{ sufixo: '', pr: r.pr }, ...(o.espelhar === true ? [{ sufixo: '_m', pr: espelhada(r.pr, c.centroX) }] : [])];
+    for (const l of lados) {
+      const corpoId = `${id}_${nome}${l.sufixo}`;
+      if (tipo !== 'friso') {
+        regioes.push({ id: corpoId, o, tipo, contorno: r.contorno, pr: l.pr });
+        continue;
+      }
+      // Friso e fresta: tubo fino assentado na superfície, ao longo do contorno.
+      const denso = reamostrar(r.contorno, Math.max(8, Math.min(600, Math.round((comprimento(r.contorno, fechado) * l.pr.mmPorUnidade) / 8))), fechado) as V2[];
+      const linha = sobreSuperficie(base, denso, l.pr, num(o.saliencia, 'saliencia', 0));
+      if (linha.length < 2) {
+        avisos.push(`${corpoId}: o contorno não caiu no corpo`);
+        continue;
+      }
+      const inteira = linha.length === denso.length;
+      const n = Math.max(2, Math.min(64, Math.ceil(comprimento(linha, fechado && inteira) / 30)));
+      const passos = reamostrar(linha, n, fechado && inteira);
+      corpos.push({
+        id: corpoId,
+        material: typeof o.material === 'string' ? o.material : 'comp_preto_fosco',
+        montada: {
+          forma: { tipo: 'varredura', perfil: { tipo: 'circulo', diametro: t(num(o.diametro, 'diametro', 10)), segmentos: '8' }, caminho: { pontos: passos.map((p) => [t(p[0]!), t(p[1]!), t(p[2]!)]), ...(fechado && inteira ? { fechado: true } : {}) } },
+          origem: [0, 0, 0],
+        },
+      });
+    }
+  }
+  for (const r of regioes) preparar(m, base, r.contorno, r.pr);
+  const normais = normaisDosVertices(m);
+  const vazadas = new Set<number>();
+  for (const r of regioes) {
+    const dentro = faces(m, base, r.contorno, r.pr);
+    if (dentro.size === 0) {
+      avisos.push(`${r.id}: o contorno não caiu no corpo (confira o eixo, o lado e as medidas)`);
+      continue;
+    }
+    const vaza = r.tipo === 'vao' || r.tipo === 'vidro' || r.o.vazar === true;
+    if (vaza) for (const i of dentro) vazadas.add(i);
+    if (r.tipo === 'vao') continue;
+    const vidro = r.tipo === 'vidro';
+    const recuo = num(r.o.recuo, 'recuo', vidro ? 3 : 0);
+    const espessura = num(r.o.espessura, 'espessura', vidro ? 4 : 5);
+    // Sobre a superfície: sobressai e afunda nela. Num vão: recuada, com aba presa na parede do corpo.
+    const saliencia = vaza ? -recuo : num(r.o.saliencia, 'saliencia', 1.5);
+    const area = vaza ? comAba(m, dentro) : dentro;
+    corpos.push({
+      id: r.id,
+      material: typeof r.o.material === 'string' ? r.o.material : vidro ? 'comp_vidro_fume' : material,
+      montada: formaDeMalha(casca(m, area, saliencia, espessura, normais)),
+    });
+  }
+  let pele: Triangulos = m;
+  if (vazadas.size) {
+    const espessura = num(spec.espessura, 'espessura', 20);
+    const restam = new Set(m.t.map((_, i) => i).filter((i) => !vazadas.has(i)));
+    pele = casca(m, restam, 0, espessura, normais);
+  }
+  corpos.unshift({ id, material, montada: formaDeMalha(pele) });
+  return { corpos, avisos, triangulos: pele.t.length };
+}
+
+/** Volume assinado (mm³): positivo quando as faces olham para fora. */
+export function volume(m: Triangulos): number {
+  return m.t.reduce((s, f) => {
+    const [a, b, c] = f.map((i) => m.p[i]!) as [V3, V3, V3];
+    return s + escalar(a, [b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]]) / 6;
+  }, 0);
+}

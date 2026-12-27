@@ -24,6 +24,12 @@ REFINO POR CONTA PRÓPRIA (não espere o usuário apontar defeitos). Depois de c
 CRIAR: criador.criar {tipo:"mesa",nome:"Mesa",largura:1600,altura:750,profundidade:900}
 CAIXA DE MADEIRA (armários): criador.dividir {vaoId:"raiz",eixo:"x",partes:2}; criador.preencher {vaoId:"<id>",tipo:"gavetas",quantidade:4}; criador.caixa {rodape:{tipo:"sapata",altura:80,sapataLados:["frente","fundo","esquerda","direita"]}}
   Acabamento da caixa: criador.material {material:"comp_carvalho"} (corpo), mais {funcao:"frente",material:"comp_branco"} e {funcao:"fundo",material:"comp_branco"}; sem isso fica a chapa crua.
+COM FOTO OU DESENHO, TRACE ANTES DE MODELAR (não estime curva de cabeça; móvel reto não precisa):
+  criador.referencia {refId:"lado", caminho|anexo, pontos:[{px:[u,v],mm:[x,y,z],nome}]} (foto: 6 a 12 pontos conhecidos, em profundidades diferentes) ou orto:{vista:"lado_direito"|"frente"|"topo"..., pontos:[2 {px,mm}]} (desenho);
+  criador.tracar {refId, linhas:[{id, pontos:[[u,v]...8 a 20], plano:{eixo:"x",valor:mm}}], mostrar:true} e CONFIRA a imagem;
+  use pelo nome: forma {tipo:"contorno",curva:"id",comprimento} | {tipo:"barra",curva:"id",diametro}.
+  CORPO CURVO (carroceria, casco, concha, poltrona moldada): UMA chamada criador.contornos {id, material, topo, base, meiaLargura, secoes?, arcos?, recortes} em vez de placas soltas.
+  Vidro, farol, porta, fresta e friso vão em "recortes" (seguem a superfície): {id, tipo:"vidro"|"peca"|"vao"|"friso", curva:"traçada na foto" ou eixo+lado+pontos, espelhar:true}.
 LOTE: com mais de 3 corpos use criador.lote {corpos:[{id,forma,material,posicao,...}],remover:[ids],materiais:[{corpo,material}]} — uma chamada, tudo ou nada.
 FORMAS: criador.corpo {id,forma,material,posicao} (um exemplo por forma abaixo; "forma" aceita os campos mostrados)
 ${EXEMPLOS_FORMA.map((e) => `  ${e.nome}: ${JSON.stringify(e.chamada)}`).join('\n')}
