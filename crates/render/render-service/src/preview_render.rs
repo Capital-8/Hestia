@@ -607,7 +607,7 @@ impl PreviewRenderer {
             memoria: None,
             memoria_limite_bytes,
             chaves,
-            fila: FilaQuadro::new(),
+            fila: FilaQuadro::com_modo(chaves.modo_em_voo),
         })
     }
 
@@ -689,7 +689,7 @@ impl PreviewRenderer {
             memoria: None,
             memoria_limite_bytes,
             chaves,
-            fila: FilaQuadro::new(),
+            fila: FilaQuadro::com_modo(chaves.modo_em_voo),
         })
     }
 
@@ -1192,6 +1192,9 @@ impl PreviewRenderer {
             return Ok(self.sink.take_ws_frame());
         }
         let amostra_movel = amostra.and_then(|(ms, em_repouso, _, _)| (!em_repouso).then_some(ms));
+        if let Some(ms) = amostra_movel {
+            self.fila.ajustar_limite_por_tempo(ms);
+        }
         let nivel_anterior = self.orcamento.nivel();
         let nivel = self.orcamento.observar(input.now_ms, amostra_movel, camera_movel);
         let economia = if plano_repouso.forca_resolucao_cheia {
@@ -1250,7 +1253,7 @@ impl PreviewRenderer {
                 camera_rev: input.camera_revision,
                 now_ms: input.now_ms,
             };
-            if self.fila.em_voo().is_some() {
+            if !self.fila.tem_vaga_em_voo(plano_repouso.em_repouso()) {
                 if camera_movel || mudanca_chave || plano_repouso.em_repouso() {
                     let _ = self.fila.oferecer(pedido);
                 }
