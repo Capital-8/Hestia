@@ -154,4 +154,16 @@ describe('corpo pelos contornos', () => {
     expect(b.familia().corpos!.map((c) => c.id)).toEqual(['corpo']);
     expect(solidosDe(b.familia()).erros).toEqual([]);
   });
+
+  it('a resposta diz o que ficou de fora; o erro diz que a peça principal não foi criada', async () => {
+    const b = bancada();
+    await b.chamar('criador.criar', { tipo: 'livre', nome: 'Concha', largura: 800, altura: 600, profundidade: 2000 });
+    const spec = { ...elipsoide, topo: elipsoide.topo.map(([y, z]) => [y! + 1000, z!]), base: elipsoide.base.map(([y, z]) => [y! + 1000, z!]), meiaLargura: elipsoide.meiaLargura.map(([y, x]) => [y! + 1000, x!]) };
+    const fora = { id: 'longe', tipo: 'peca', eixo: 'z', pontos: [[3000, 3000], [3200, 3000], [3200, 3200]] };
+    const r = await b.chamar<{ atencao: string; naoCriados: { id: string; motivo: string }[] }>('criador.contornos', { ...spec, recortes: [fora] });
+    expect(r.naoCriados).toEqual([{ id: 'corpo_longe', motivo: expect.stringContaining('não caiu no corpo') }]);
+    expect(r.atencao).toMatch(/NÃO foram criados/);
+    await expect(b.chamar('criador.contornos', { ...spec, id: 'outro', recortes: [{ id: 'x', tipo: 'errado' }] })).rejects.toThrow(/nada foi gravado, o corpo "outro" NÃO foi criado/);
+    expect(b.familia().corpos!.map((c) => c.id)).not.toContain('outro');
+  });
 });

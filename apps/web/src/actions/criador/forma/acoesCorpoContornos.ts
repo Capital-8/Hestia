@@ -26,7 +26,18 @@ export function gravarMontagem(ctx: ActionContext, f: Familia, spec: JsonObject,
   return { ids, caixa };
 }
 
+/** O erro tem de deixar claro que NADA entrou, nem a peça principal: senão a IA segue como se o corpo existisse. */
 function aplicar(ctx: ActionContext, f: Familia, spec: JsonObject, antes: readonly string[]): ActionResult {
+  try {
+    return gerar(ctx, f, spec, antes);
+  } catch (e) {
+    if (!(e instanceof ActionError)) throw e;
+    const situacao = antes.length ? `o corpo "${String(spec.id)}" continua como estava` : `o corpo "${String(spec.id)}" NÃO foi criado`;
+    throw new ActionError(e.code, `nada foi gravado, ${situacao}. Motivo: ${e.message}`, e.details);
+  }
+}
+
+function gerar(ctx: ActionContext, f: Familia, spec: JsonObject, antes: readonly string[]): ActionResult {
   const m = montar(spec);
   // A família inteira viaja em cada gravação: acima do que o canal aguenta, a conexão cairia.
   const tamanho = JSON.stringify({ ...f, corpos: (f.corpos ?? []).filter((c) => !antes.includes(c.id)) }).length + m.corpos.reduce((s, c) => s + JSON.stringify(c.montada.forma).length, 0);
@@ -34,7 +45,7 @@ function aplicar(ctx: ActionContext, f: Familia, spec: JsonObject, antes: readon
     throw new ActionError('invalid_params', `o móvel passaria de ${Math.round(tamanho / 1e5) / 10} MB (máximo ${MAX_FAMILIA / 1e6} MB): use "pontosSecao" ou "passo" mais grossos, ou menos recortes`);
   }
   const r = gravarMontagem(ctx, f, spec, antes, m);
-  const saida = gravar(f, { corpo: spec.id, caixa: r.caixa, pecas: r.ids.slice(1), triangulos: m.triangulos, ...(m.avisos.length ? { avisos: m.avisos } : {}) });
+  const saida = gravar(f, { corpo: spec.id, caixa: r.caixa, pecas: r.ids.slice(1), triangulos: m.triangulos, ...(m.naoCriados.length ? { atencao: `${m.naoCriados.length} recorte(s) pedido(s) NÃO foram criados: veja naoCriados`, naoCriados: m.naoCriados } : {}), ...(m.avisos.length ? { avisos: m.avisos } : {}) });
   guardarCorpo(f.id, String(spec.id), { spec, ids: r.ids });
   return saida;
 }
@@ -70,7 +81,7 @@ export const corpoContornosActions: readonly ActionDef[] = [
     group: 'content',
     title: { pt: 'Recortes que seguem a superfície', en: 'Cut-outs that follow the surface' },
     description: {
-      pt: 'Sobre um corpo de criador.contornos: "recortes": [{id, tipo:"vidro"|"peca"|"vao"|"friso", curva:"nome traçado (na foto ou num plano)" OU pontos:[[a,b]] + eixo:"x"|"y"|"z" + lado:"+"|"-" (+ suave), espelhar:true, material}]. vidro = vão com vidro rente; peca = relevo ("saliencia") ou, com "vazar" e "recuo", peça embutida (refletor recuado + lente); vao = só o buraco; friso = filete ou fresta ("diametro", "fechado"). Mesmo id troca; "remover": [ids de recorte].',
+      pt: 'Sobre um corpo de criador.contornos: "recortes": [{id, tipo:"vidro"|"peca"|"vao"|"friso", curva:"nome traçado (na foto ou num plano)" OU pontos:[[a,b]] + eixo:"x"|"y"|"z" + lado:"+"|"-" (+ suave), espelhar:true (repete do outro lado), simetrico:true (peça no meio do corpo: espelha a metade mais visível; para-brisa, grade, placa), material}]. vidro = vão com vidro rente; peca = relevo ("saliencia") ou, com "vazar" e "recuo", peça embutida (refletor recuado + lente); vao = só o buraco; friso = filete ou fresta ("diametro", "fechado"). Mesmo id troca; "remover": [ids de recorte].',
       en: 'Glass, inset parts, holes and trim lines projected onto a lofted body (from a traced curve or points on an axis).',
     },
     params: { type: 'object', properties: { familiaId: ID, corpo: ID, recortes: { type: 'array' }, remover: { type: 'array' } }, required: ['familiaId', 'corpo'], additionalProperties: false },

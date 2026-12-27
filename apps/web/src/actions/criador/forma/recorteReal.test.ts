@@ -101,4 +101,36 @@ describe('recortes do caso real', () => {
     expect(montar(corpo(2240)).avisos.join()).toMatch(/"carroceria_b" cruza o "carroceria_a" em \d+% da área/);
     expect(() => montar(corpo(2000))).toThrow(/"carroceria_b" cruza o "carroceria_a"/);
   });
+
+  it('simétrico: o vidro traseiro sai igual dos dois lados do corpo', () => {
+    abrir('vigia');
+    const lados = (simetrico: boolean): number => {
+      const r = montar({ ...caso.receita, recortes: [{ ...caso.receita.recortes.find((x) => x.id === 'vigia')!, simetrico }] } as never);
+      const m = triangulos(r.corpos.find((c) => c.id === 'carroceria_vigia')!);
+      const area = [0, 0];
+      for (const f of m.t) {
+        const [a, b, c] = f.map((i) => m.p[i]!) as [V3, V3, V3];
+        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const s = Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
+        area[(a[0] + b[0] + c[0]) / 3 < caso.receita.centroX ? 0 : 1]! += s;
+      }
+      return Math.abs(area[0]! - area[1]!) / (area[0]! + area[1]!);
+    };
+    const [antes, depois] = [lados(false), lados(true)];
+    console.log(`diferença entre os lados: ${(antes * 100).toFixed(2)}% → ${(depois * 100).toFixed(2)}%`);
+    expect(depois).toBeLessThan(0.01);
+  });
+
+  it('friso que sai do corpo é interrompido, sem corda atravessando o vazio', () => {
+    const friso = { id: 'f', tipo: 'friso', eixo: 'x', lado: '+', fechado: false, pontos: [[200, 450], [900, 450], [1500, 450]] };
+    const r = montar({ ...caso.receita, recortes: [friso] } as never);
+    const tubos = r.corpos.filter((c) => c.id.startsWith('carroceria_f'));
+    expect(tubos.length).toBeGreaterThan(1);
+    // Moldura fechada e comprida cabe no limite do caminho (o motor acrescenta 2 pontos ao fechar).
+    const moldura = montar({ ...caso.receita, recortes: [{ id: 'm', tipo: 'friso', eixo: 'z', lado: '+', pontos: [[300, 900], [1400, 900], [1400, 2900], [300, 2900]] }] } as never);
+    const caminho = moldura.corpos.find((c) => c.id === 'carroceria_m')!.montada.forma as unknown as { caminho: { pontos: unknown[]; fechado?: boolean } };
+    expect(caminho.caminho.fechado).toBe(true);
+    expect(caminho.caminho.pontos.length).toBeLessThanOrEqual(62);
+  });
 });

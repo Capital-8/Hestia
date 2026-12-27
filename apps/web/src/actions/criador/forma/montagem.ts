@@ -9,7 +9,8 @@ import type { No } from './interpolar.ts';
 import { escalar, menos, type V2, type V3 } from './linear.ts';
 import { comQuinas, normalDaFace, normaisDosVertices, type Triangulos } from './malha3d.ts';
 import { doEspaco } from './planos.ts';
-import { casca, comAba, faces, preparar, projecaoDoEixo, sobreSuperficie, type Projecao } from './recorte.ts';
+import { distanciaEntre, espelharNoCorpo, trechos } from './simetria.ts';
+import { casca, comAba, faces, preparar, projecaoDoEixo, type Projecao } from './recorte.ts';
 import { lerCurva, lerReferencia, type Curva } from './sessao.ts';
 
 const erro = (m: string): never => {
@@ -80,6 +81,9 @@ export function lerContornos(spec: JsonObject): Contornos {
 
 /** Fração da área do menor vão acima da qual o cruzamento é recusado. */
 const CRUZAMENTO_MAXIMO = 0.25;
+
+/** Dois vãos mais perto que isto (mm) geram aviso. */
+const FOLGA_ENTRE_VAOS = 30;
 
 const TIPOS = ['vidro', 'peca', 'vao', 'friso'] as const;
 type Tipo = (typeof TIPOS)[number];
@@ -169,6 +173,8 @@ export function formaDeMalha(m: Triangulos): FormaMontada {
 export interface Montagem {
   corpos: CorpoPronto[];
   avisos: string[];
+  /** Recortes pedidos que não geraram corpo, com o motivo. */
+  naoCriados: { id: string; motivo: string }[];
   triangulos: number;
 }
 
@@ -184,12 +190,18 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
   const regioes: Regiao[] = [];
   const corpos: CorpoPronto[] = [];
   const avisos: string[] = [];
+  const naoCriados: Montagem['naoCriados'] = [];
+  const faltou = (idFalta: string, motivo: string): void => {
+    naoCriados.push({ id: idFalta, motivo });
+    avisos.push(`${idFalta}: ${motivo}`);
+  };
   for (const [i, bruto] of (Array.isArray(spec.recortes) ? spec.recortes : []).entries()) {
     const o = objeto(bruto, `recortes[${i}]`);
     const tipo = TIPOS.includes(o.tipo as Tipo) ? (o.tipo as Tipo) : erro(`"recortes[${i}].tipo" deve ser ${TIPOS.join(', ')}`);
     const nome = typeof o.id === 'string' ? o.id : erro(`"recortes[${i}].id" é obrigatório`);
     const fechado = o.fechado !== false;
-    const r = contornoDe(o, `recortes[${i}]`, centro, fechado);
+    let r = contornoDe(o, `recortes[${i}]`, centro, fechado);
+    if (o.simetrico === true) r = espelharNoCorpo(base, r.contorno, r.pr, c.centroX, centro) ?? erro(`"recortes[${i}]": o contorno não caiu no corpo para espelhar`);
     const lados = [{ sufixo: '', pr: r.pr }, ...(o.espelhar === true ? [{ sufixo: '_m', pr: espelhada(r.pr, c.centroX) }] : [])];
     for (const l of lados) {
       const corpoId = `${id}_${nome}${l.sufixo}`;
@@ -199,21 +211,19 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
       }
       // Friso e fresta: tubo fino assentado na superfície, ao longo do contorno.
       const denso = reamostrar(r.contorno, Math.max(8, Math.min(600, Math.round((comprimento(r.contorno, fechado) * l.pr.mmPorUnidade) / 8))), fechado) as V2[];
-      const linha = sobreSuperficie(base, denso, l.pr, num(o.saliencia, 'saliencia', 0));
-      if (linha.length < 2) {
-        avisos.push(`${corpoId}: o contorno não caiu no corpo`);
-        continue;
-      }
-      const inteira = linha.length === denso.length;
-      const n = Math.max(2, Math.min(64, Math.ceil(comprimento(linha, fechado && inteira) / 30)));
-      const passos = reamostrar(linha, n, fechado && inteira);
-      corpos.push({
-        id: corpoId,
-        material: typeof o.material === 'string' ? o.material : 'comp_preto_fosco',
-        montada: {
-          forma: { tipo: 'varredura', perfil: { tipo: 'circulo', diametro: t(num(o.diametro, 'diametro', 10)), segmentos: '8' }, caminho: { pontos: passos.map((p) => [t(p[0]!), t(p[1]!), t(p[2]!)]), ...(fechado && inteira ? { fechado: true } : {}) } },
-          origem: [0, 0, 0],
-        },
+      const partes = trechos(base, denso, l.pr, num(o.saliencia, 'saliencia', 0), fechado);
+      if (partes.length === 0) faltou(corpoId, 'o contorno não caiu no corpo');
+      partes.forEach(({ pontos, inteiro }, k) => {
+        const n = Math.max(2, Math.min(inteiro ? 62 : 64, Math.ceil(comprimento(pontos, inteiro) / 30)));
+        const passos = reamostrar(pontos, n, inteiro);
+        corpos.push({
+          id: k ? `${corpoId}_${k + 1}` : corpoId,
+          material: typeof o.material === 'string' ? o.material : 'comp_preto_fosco',
+          montada: {
+            forma: { tipo: 'varredura', perfil: { tipo: 'circulo', diametro: t(num(o.diametro, 'diametro', 10)), segmentos: '8' }, caminho: { pontos: passos.map((p) => [t(p[0]!), t(p[1]!), t(p[2]!)]), ...(inteiro ? { fechado: true } : {}) } },
+            origem: [0, 0, 0],
+          },
+        });
       });
     }
   }
@@ -225,7 +235,7 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
   for (const r of regioes) {
     const dentro = faces(m, base, r.contorno, r.pr);
     if (dentro.size === 0) {
-      avisos.push(`${r.id}: o contorno não caiu no corpo (confira o eixo, o lado e as medidas)`);
+      faltou(r.id, 'o contorno não caiu no corpo (confira o eixo, o lado e as medidas)');
       continue;
     }
     const vaza = r.tipo === 'vao' || r.tipo === 'vidro' || r.o.vazar === true;
@@ -244,6 +254,10 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
         if (parte > CRUZAMENTO_MAXIMO) erro(`o recorte "${r.id}" cruza o "${outro.id}" em ${pct}: ajuste um dos contornos (confira o traçado) ou junte os dois num só`);
         if (parte > 0.02) avisos.push(`"${r.id}" cruza o "${outro.id}" em ${pct}: o trecho comum ficou com "${outro.id}"`);
         for (const i of comuns) dentro.delete(i);
+      }
+      for (const outro of vaos) {
+        const folga = distanciaEntre(m, dentro, outro.faces);
+        if (folga < FOLGA_ENTRE_VAOS) avisos.push(`"${r.id}" e "${outro.id}" ficam a ${Math.round(folga)} mm um do outro (sobra um fiapo de parede): confira os contornos; na peça real costuma haver uma coluna`);
       }
       vaos.push({ id: r.id, faces: dentro });
     }
@@ -264,7 +278,7 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
   // Com vãos, o corpo vira casca com parede: fechado, e é nela que os vidros e as peças embutidas se prendem.
   const pele = vazadas.size ? casca(m, new Set(m.t.map((_, i) => i).filter((i) => !vazadas.has(i))), 0, num(spec.espessura, 'espessura', 12), normais) : m;
   corpos.unshift({ id, material, montada: formaDeMalha(pele) });
-  return { corpos, avisos, triangulos: pele.t.length };
+  return { corpos, avisos, naoCriados, triangulos: pele.t.length };
 }
 
 /** Volume assinado (mm³): positivo quando as faces olham para fora. */
