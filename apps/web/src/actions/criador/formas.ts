@@ -149,10 +149,13 @@ function torneado(o: JsonObject): FormaMontada {
   let pontos = listaDePontos(o.pontos, 'forma.pontos', 2, 2);
   if (o.suave === true) pontos = suavizar(pontos, false, numeroOpcional(o.passos, 'forma.passos') ?? 6, 2);
   pontos = pontos.map((p) => [Math.max(0, p[0]!), p[1]!]);
-  // Fecha o perfil no eixo quando as pontas não encostam nele.
+  // Anel (perfil que volta ao primeiro ponto, ou "fechado"): gira como está. Aberto: fecha no eixo nas pontas que não encostam nele.
   const primeiro = pontos[0]!;
   const ultimo = pontos[pontos.length - 1]!;
-  const fechado = [...(primeiro[0]! > 0 ? [[0, primeiro[1]!]] : []), ...pontos, ...(ultimo[0]! > 0 ? [[0, ultimo[1]!]] : [])];
+  const repetido = pontos.length > 3 && Math.hypot(ultimo[0]! - primeiro[0]!, ultimo[1]! - primeiro[1]!) < 0.5;
+  const fechado = repetido || o.fechado === true
+    ? pontos.slice(0, repetido ? -1 : undefined)
+    : [...(primeiro[0]! > 0 ? [[0, primeiro[1]!]] : []), ...pontos, ...(ultimo[0]! > 0 ? [[0, ultimo[1]!]] : [])];
   if (fechado.length > 256) erro('o perfil torneado passou de 256 pontos: use menos pontos ou "passos" menor');
   return {
     forma: { tipo: 'revolucao', perfil: poligono(fechado), angulo: '360', segmentos: t(numeroOpcional(o.segmentos, 'forma.segmentos') ?? 48) },
@@ -244,7 +247,8 @@ function casca(o: JsonObject): FormaMontada {
     const b = borda[(k + 1) % borda.length]!;
     faces.push(virar([b, a, a + base, b + base]));
   });
-  return poligonos([...frente, ...verso], faces, undefined, numeroOpcional(o.subdivisao, 'forma.subdivisao') ?? 2);
+  // Grade 2x2 não tem curvatura a alisar: subdividir arredondava as quatro bordas e a placa virava uma bolha.
+  return poligonos([...frente, ...verso], faces, undefined, numeroOpcional(o.subdivisao, 'forma.subdivisao') ?? (L === 2 && C === 2 ? 0 : 2));
 }
 
 function malha(o: JsonObject): FormaMontada {
