@@ -148,6 +148,34 @@ pub fn fill_depth_texture(gpu: &GpuContext, texture: &wgpu::Texture, values: &[f
     gpu.queue.submit(Some(encoder.finish()));
 }
 
+/// Preenche `texture` (alvo de cor 2D, mip 0, `RENDER_ATTACHMENT`) com uma cor constante via
+/// `LoadOp::Clear`. Evita exigir `COPY_DST` nos alvos do G-buffer em produção só para testes.
+pub fn fill_color_texture_clear(gpu: &GpuContext, texture: &wgpu::Texture, color: wgpu::Color) {
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("hestia.debug.color_fill"),
+    });
+    {
+        let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("hestia.debug.color_fill"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(color),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+    }
+    gpu.queue.submit(Some(encoder.finish()));
+}
+
 /// Copia `texture` (2D, mip 0) para a CPU e devolve os bytes **sem padding de linha**
 /// (`largura × bytes_por_texel` por linha). `None` se o formato não tiver tamanho de bloco ou o
 /// mapeamento falhar.
