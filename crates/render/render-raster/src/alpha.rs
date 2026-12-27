@@ -6,7 +6,7 @@
 //! - Compõe transmissão colorida (`Zero, Src`) seguida de reflexo (IBL ou SSR Hi-Z + IBL quando o
 //!   SSR da cena está ativo) + sol/luzes/emissivo (`One, One`).
 
-use crate::alpha_cpu::{sort_transparent_draws, TransparentDrawRef};
+use crate::alpha_cpu::{camadas_transparentes, retangulo_em_tela, sort_transparent_draws, TransparentDrawRef};
 use crate::gbuffer::{GBUFFER_DEPTH_FORMAT, HDR_FORMAT};
 use crate::pipeline::{MaterialSet, RasterPipelines};
 use crate::upload::{UploadedEntity, Vertex};
@@ -221,7 +221,7 @@ impl AlphaPipelines {
     }
 
     /// Ordena os draws transparentes de trás para frente e os compõe no alvo `hdr_view` usando
-    /// `depth_view` como leitura-only. Se `ssr_glass_bind` existir, o vidro recebe reflexo SSR da cena.
+    /// `depth_view` como leitura-only. `refazer_fundo` atualiza a imagem que o vidro lê como fundo, entre camadas. Se `ssr_glass_bind` existir, o vidro recebe reflexo SSR da cena.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &self,
@@ -235,13 +235,63 @@ impl AlphaPipelines {
         ssr_glass_bind: Option<&wgpu::BindGroup>,
         entities: &[UploadedEntity],
         camera_pos: [f32; 3],
+        view_proj: &[[f32; 4]; 4],
+        refazer_fundo: &dyn Fn(&mut wgpu::CommandEncoder),
     ) -> u32 {
         let mut sorted = collect_transparent_draws(entities, materials, camera_pos);
         if sorted.is_empty() {
             return 0;
         }
         sort_transparent_draws(&mut sorted);
+        if ssr_glass_bind.is_none() {
+            return self.render_camada(encoder, hdr_view, depth_view, frame_bind, materials, ambient_bind, lights_bind, None, entities, &sorted);
+        }
+        let rects: Vec<_> = sorted
+            .iter()
+            .map(|item| retangulo_em_tela(&entities[item.entity_index].bounds_world, view_proj))
+            .collect();
+        let camadas = camadas_transparentes(&rects);
+        let mut draw_calls = 0;
+        for camada in 0..=camadas.iter().copied().max().unwrap_or(0) {
+            if camada > 0 {
+                refazer_fundo(encoder);
+            }
+            let desta: Vec<TransparentDrawRef> = sorted
+                .iter()
+                .zip(&camadas)
+                .filter(|(_, c)| **c == camada)
+                .map(|(item, _)| *item)
+                .collect();
+            draw_calls += self.render_camada(
+                encoder,
+                hdr_view,
+                depth_view,
+                frame_bind,
+                materials,
+                ambient_bind,
+                lights_bind,
+                ssr_glass_bind,
+                entities,
+                &desta,
+            );
+        }
+        draw_calls
+    }
 
+    #[allow(clippy::too_many_arguments)]
+    fn render_camada(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        hdr_view: &wgpu::TextureView,
+        depth_view: &wgpu::TextureView,
+        frame_bind: &wgpu::BindGroup,
+        materials: &MaterialSet,
+        ambient_bind: &wgpu::BindGroup,
+        lights_bind: &wgpu::BindGroup,
+        ssr_glass_bind: Option<&wgpu::BindGroup>,
+        entities: &[UploadedEntity],
+        sorted: &[TransparentDrawRef],
+    ) -> u32 {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("alpha-pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {

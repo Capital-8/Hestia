@@ -1755,6 +1755,55 @@ fn pt_gather_target() -> vec2<f32> {
     return vec2<f32>(pt_portals.counts.zw);
 }
 
+// Material completo do ponto opaco do pixel, como o G-buffer o desenhou (texturas, relevo, arestas).
+struct PtPixelMaterial {
+    albedo_ao: vec4<f32>,
+    n: vec3<f32>,
+    rough: f32,
+    geom_n: vec3<f32>,
+    metal: f32,
+    emissive: vec3<f32>,
+    spec: f32,
+    sheen: vec3<f32>,
+    foliage: f32,
+    coat: f32,
+    coat_rough: f32,
+};
+
+fn pt_pixel_material(coord: vec2<i32>) -> PtPixelMaterial {
+    var m: PtPixelMaterial;
+    m.albedo_ao = textureLoad(gbuffer_albedo, coord, 0);
+    let normal_s = textureLoad(gbuffer_normal_rough, coord, 0);
+    m.n = pt_safe_normalize(normal_s.xyz, vec3<f32>(0.0, 0.0, 1.0));
+    let edges = textureLoad(gbuffer_bent_normal, coord, 0);
+    if (edges.w > 0.0) {
+        m.n = pt_safe_normalize(edges.xyz, m.n);
+    }
+    m.rough = clamp(normal_s.w, PT_ROUGHNESS_FLOOR, 1.0);
+    let mat = textureLoad(gbuffer_material, coord, 0);
+    m.metal = mat.r;
+    let alpha_bits = u32(round(mat.a * 255.0));
+    m.spec = select(PT_GBUFFER_SPECULAR_UNORM, 0.0, (alpha_bits & 1u) != 0u);
+    let emissive_enc = vec3<f32>(mat.g, mat.b, f32(alpha_bits >> 1u) / 127.0);
+    if (any(emissive_enc > vec3<f32>(0.0))) {
+        m.emissive = vec3<f32>(pt_emissive_decode(emissive_enc.r), pt_emissive_decode(emissive_enc.g), pt_emissive_decode(emissive_enc.b));
+    }
+    m.geom_n = pt_oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+    let ext = textureLoad(gbuffer_ext, coord, 0);
+    m.coat = clamp(ext.r, 0.0, 1.0);
+    m.coat_rough = ext.g;
+    m.sheen = pt_sheen_from_ext_alpha(ext.a);
+    m.foliage = pt_ext_foliage_transmission(ext);
+    return m;
+}
+
+// O raio que atravessou o vidro chegou ao ponto opaco `p0` do próprio pixel? A folga cobre o desvio de uma chapa
+// comum (milímetros) e cresce com a distância à câmera, como o tamanho do pixel.
+fn pt_is_pixel_point(p: vec3<f32>, p0: vec3<f32>, face_n: vec3<f32>, pixel_geom_n: vec3<f32>) -> bool {
+    let folga = 0.012 + 0.002 * length(p0 - pt.camera_pos.xyz);
+    return length(p - p0) < folga && abs(dot(face_n, pixel_geom_n)) > 0.9;
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let w = pt.counts.x;
@@ -1857,35 +1906,24 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     var foliage0 = 0.0;
     var material_ao0 = 1.0;
     if (primary_glass_prim == MISS) {
-        let albedo_s = textureLoad(gbuffer_albedo, coord, 0);
+        let m0 = pt_pixel_material(coord);
+        let albedo_s = m0.albedo_ao;
         albedo0 = albedo_s.rgb;
         material_ao0 = clamp(albedo_s.a, 0.0, 1.0);
-        let normal_s = textureLoad(gbuffer_normal_rough, coord, 0);
-        n0 = pt_safe_normalize(normal_s.xyz, vec3<f32>(0.0, 0.0, 1.0));
-        let edges = textureLoad(gbuffer_bent_normal, coord, 0);
-        if (edges.w > 0.0) {
-            n0 = pt_safe_normalize(edges.xyz, n0);
-        }
-        rough0 = clamp(normal_s.w, PT_ROUGHNESS_FLOOR, 1.0);
-        let mat0 = textureLoad(gbuffer_material, coord, 0);
-        metal0 = mat0.r;
-        let mat_alpha_bits = u32(round(mat0.a * 255.0));
-        spec0 = select(PT_GBUFFER_SPECULAR_UNORM, 0.0, (mat_alpha_bits & 1u) != 0u);
-        let emissive_enc = vec3<f32>(mat0.g, mat0.b, f32(mat_alpha_bits >> 1u) / 127.0);
-        if (any(emissive_enc > vec3<f32>(0.0))) {
-            emissive0 = vec3<f32>(pt_emissive_decode(emissive_enc.r), pt_emissive_decode(emissive_enc.g), pt_emissive_decode(emissive_enc.b));
-        }
-        geom_n0 = pt_oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+        rough0 = m0.rough;
+        metal0 = m0.metal;
+        spec0 = m0.spec;
+        emissive0 = m0.emissive;
+        geom_n0 = m0.geom_n;
         view0 = pt_safe_normalize(pt.camera_pos.xyz - p0, -ray_d0);
         if (dot(geom_n0, view0) < 0.0) {
             geom_n0 = -geom_n0;
         }
-        n0 = pt_orient_and_clamp_normal(n0, geom_n0, view0);
-        let ext0 = textureLoad(gbuffer_ext, coord, 0);
-        coat0 = clamp(ext0.r, 0.0, 1.0);
-        coat_rough0 = ext0.g;
-        sheen0 = pt_sheen_from_ext_alpha(ext0.a);
-        foliage0 = pt_ext_foliage_transmission(ext0);
+        n0 = pt_orient_and_clamp_normal(m0.n, geom_n0, view0);
+        coat0 = m0.coat;
+        coat_rough0 = m0.coat_rough;
+        sheen0 = m0.sheen;
+        foliage0 = m0.foliage;
         material_ao0 = material_ao0 * pt_micro_crevice_ao(coord, vec2<i32>(i32(w), i32(h)), p0, geom_n0);
     }
 
@@ -1947,6 +1985,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         var metal = metal0;
         var spec_v = spec0;
         var coat = coat0;
+        var coat_rough = coat_rough0;
         var sheen = sheen0;
         var foliage_trans = foliage0;
         // Água: coeficiente de absorção do meio em que o raio está (zero no ar); aplicado ao trecho até o próximo hit.
@@ -2162,10 +2201,25 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     metal = next_surf.albedo_metal.a;
                     rough = clamp(next_surf.normal_pad.w, PT_ROUGHNESS_FLOOR, 1.0);
                     spec_v = PT_GBUFFER_SPECULAR_UNORM;
+                    // Visto através do vidro, o ponto é o mesmo que o G-buffer já desenhou com textura e relevo.
+                    if (depth > 0.0 && diffuse_bounces == 0u) {
+                        let pm = pt_pixel_material(coord);
+                        if (pt_is_pixel_point(p, p0, face_hit_n, pm.geom_n)) {
+                            albedo = pm.albedo_ao.rgb;
+                            metal = pm.metal;
+                            rough = pm.rough;
+                            spec_v = pm.spec;
+                            n = pt_orient_and_clamp_normal(pm.n, geom_n, v);
+                            coat = pm.coat;
+                            coat_rough = pm.coat_rough;
+                            sheen = pm.sheen;
+                            foliage_trans = pm.foliage;
+                        }
+                    }
                     if (!aux_set) {
                         aux_set = true;
                         aux_alb = clamp(albedo, vec3<f32>(0.0), vec3<f32>(1.0));
-                        aux_nrm = geom_n;
+                        aux_nrm = n;
                     }
                     let is_opaque_or_leaf_em = next_surf.emissive_flags.w >= -0.5 || pt_foliage_transmission(next_surf) > 0.0;
                     if (is_opaque_or_leaf_em || specular_path) {
@@ -2269,7 +2323,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             var bounce_side = geom_n;
 
             if (p_spec > 0.0 && pt_rand(&rng) < p_spec) {
-                let r_eff = mix(rough, max(coat_rough0 * coat_rough0, PT_ROUGHNESS_FLOOR), coat * 0.65);
+                let r_eff = mix(rough, max(coat_rough * coat_rough, PT_ROUGHNESS_FLOOR), coat * 0.65);
                 let alpha = r_eff * r_eff;
                 if (r_eff >= 0.30) {
                     specular_path = false;

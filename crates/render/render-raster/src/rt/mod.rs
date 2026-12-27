@@ -26,5 +26,5 @@ pub use shadow_pass::{cone_cos_for_light_tan, sun_cone_directions, sun_cos_max, 
 pub use tlas::{build_tlas_cpu, build_tlas_cpu_cached, tlas_intersect_cpu, TlasBlasCache, TlasCpuData, TlasGpu, TlasInstanceGpu, TlasParamsGpu, TriAlphaUv};
 pub use world::{
     scene_opaque_tri_surfaces, scene_opaque_triangles, scene_pathtrace_triangles_and_surfaces, scene_tri_surfaces, scene_triangles, GpuTriSurface,
-    WorldSurfaces, WorldTriCache, WorldTriangles,
+    MediaTextura, MediasTexturas, WorldSurfaces, WorldTriCache, WorldTriangles,
 };

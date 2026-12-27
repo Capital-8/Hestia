@@ -203,7 +203,10 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let dist = length(bias_to_probe);
         let dir_bias = select(-dir_unbias, -bias_to_probe / dist, dist > 1e-4);
 
-        let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
+        // Sonda nova ou movida, com poucas passadas, pesa menos que as vizinhas assentadas (não aparece crua).
+        let confidence = clamp(po.w / 4.0, 0.1, 1.0);
+        let trilinear = confidence
+            * select(1.0 - alpha.x, alpha.x, off.x == 1)
             * select(1.0 - alpha.y, alpha.y, off.y == 1)
             * select(1.0 - alpha.z, alpha.z, off.z == 1);
         let side_t = clamp((dot(dir_unbias, geom_n) + DDGI_PROBE_SIDE_EPS) / (2.0 * DDGI_PROBE_SIDE_EPS), 0.0, 1.0);

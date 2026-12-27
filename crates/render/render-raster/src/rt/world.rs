@@ -7,10 +7,11 @@ use std::collections::{HashMap, HashSet};
 
 use bytemuck::{Pod, Zeroable};
 use render_core::math::Vec3;
-use render_core::scene::{SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot};
+use render_core::scene::{SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot, TextureSlot};
 
 use crate::material::{is_transparent_material, MaterialGpu};
-use crate::upload::srgb_hex_to_linear;
+use crate::texture_cpu::CpuImage;
+use crate::upload::{slot_texture_id, srgb_hex_to_linear, srgb_to_linear};
 
 /// Propriedades de superfície por triângulo do BVH (`GpuTriSurface`, 48 bytes, `std430`).
 ///
@@ -40,6 +41,55 @@ impl GpuTriSurface {
         }
     }
 }
+
+/// Médias lineares de uma textura: o que um raio enxerga onde não há amostragem por texel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MediaTextura {
+    /// Média do RGB decodificado de sRGB, ponderada pelo alfa (cor e emissivo).
+    pub srgb: [f32; 3],
+    /// Média do RGB lido como dado linear (rugosidade em G, metalicidade em B).
+    pub linear: [f32; 3],
+}
+
+impl MediaTextura {
+    /// Amostras por eixo: o erro da média fica abaixo de 1 % mesmo em textura de rejunte fino.
+    const LADO_MAX_AMOSTRAS: u32 = 256;
+
+    #[must_use]
+    pub fn de_imagem(image: &CpuImage) -> Self {
+        let mut tabela = [0.0_f32; 256];
+        for (i, v) in tabela.iter_mut().enumerate() {
+            *v = srgb_to_linear(i as f32 / 255.0);
+        }
+        let (mut srgb, mut linear) = ([0.0_f64; 3], [0.0_f64; 3]);
+        let (mut peso, mut n) = (0.0_f64, 0.0_f64);
+        let passos = |lado: u32| lado.clamp(1, Self::LADO_MAX_AMOSTRAS);
+        let (nx, ny) = (passos(image.width), passos(image.height));
+        for j in 0..ny {
+            let y = (u64::from(2 * j + 1) * u64::from(image.height) / u64::from(2 * ny)) as usize;
+            for i in 0..nx {
+                let x = (u64::from(2 * i + 1) * u64::from(image.width) / u64::from(2 * nx)) as usize;
+                let at = (y * image.width as usize + x) * 4;
+                let Some(px) = image.rgba.get(at..at + 4) else { continue };
+                let a = f64::from(px[3]) / 255.0;
+                for c in 0..3 {
+                    srgb[c] += f64::from(tabela[px[c] as usize]) * a;
+                    linear[c] += f64::from(px[c]) / 255.0;
+                }
+                peso += a;
+                n += 1.0;
+            }
+        }
+        let (peso, n) = (peso.max(1e-6), n.max(1.0));
+        Self {
+            srgb: srgb.map(|v| (v / peso) as f32),
+            linear: linear.map(|v| (v / n) as f32),
+        }
+    }
+}
+
+/// Médias por id de textura do contrato.
+pub type MediasTexturas = HashMap<String, MediaTextura>;
 
 /// Tabela por triângulo alinhada à ordem de [`scene_triangles`] e sua chave FNV-1a.
 #[derive(Debug, Clone, PartialEq)]
@@ -123,7 +173,7 @@ fn fnv_key(positions: &[[f32; 3]], indices: &[u32]) -> u64 {
     hash
 }
 
-fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -> GpuTriSurface {
+fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>, medias: &MediasTexturas) -> GpuTriSurface {
     let Some(mat) = material else {
         return GpuTriSurface::neutral();
     };
@@ -148,14 +198,31 @@ fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) 
     } else {
         0.0
     };
-    // Materiais com textura de cor geralmente usam tint `#ffffff`: reduz o albedo médio de rebote no BVH
-    // para evitar que paredes/pisos texturizados espelhem 100 % da luz nos rebotes secundários.
-    if mat.textures.iter().any(|t| t.slot == render_core::scene::TextureSlot::Color) {
-        let sum = gpu.color[0] + gpu.color[1] + gpu.color[2];
-        if sum > 1.5 {
+    // O raio não amostra texels: leva a média da textura (cor × tinta), como o raster veria de longe.
+    let media = |slot| slot_texture_id(mat, slot).map(|id| medias.get(id));
+    match media(TextureSlot::Color) {
+        Some(Some(m)) => {
+            for (c, f) in gpu.color.iter_mut().zip(m.srgb) {
+                *c *= f;
+            }
+        }
+        // Textura ainda sem pixels: com tinta branca, o rebote de 100 % clarearia o ambiente até ela chegar.
+        Some(None) if gpu.color[0] + gpu.color[1] + gpu.color[2] > 1.5 => {
             for c in &mut gpu.color[..3] {
                 *c *= 0.28;
             }
+        }
+        _ => {}
+    }
+    if let Some(Some(m)) = media(TextureSlot::Roughness) {
+        gpu.params[0] *= m.linear[1];
+    }
+    if let Some(Some(m)) = media(TextureSlot::Metalness) {
+        gpu.params[1] = m.linear[2];
+    }
+    if let Some(Some(m)) = media(TextureSlot::Emissive) {
+        for (c, f) in gpu.emissive.iter_mut().zip(m.srgb) {
+            *c *= f;
         }
     }
     let e_scale = gpu.emissive[3];
@@ -173,11 +240,12 @@ fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) 
 
 /// Versão pública de [`resolve_tri_surface`] para construção de BLASes de vegetação.
 #[must_use]
-pub fn resolve_tri_surface_pub(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -> GpuTriSurface {
-    resolve_tri_surface(scene, material)
+pub fn resolve_tri_surface_pub(scene: &SceneSnapshot, material: Option<&SceneMaterial>, medias: &MediasTexturas) -> GpuTriSurface {
+    resolve_tri_surface(scene, material, medias)
 }
 
-fn tri_face_normal(positions: &[[f32; 3]], indices: &[u32], tri: usize, flip: bool) -> [f32; 4] {
+/// Normal da face; `roughness` segue em `w` (o campo é partilhado: sem ela tudo o que o raio atinge viraria espelho).
+fn tri_face_normal(positions: &[[f32; 3]], indices: &[u32], tri: usize, flip: bool, roughness: f32) -> [f32; 4] {
     let base = tri * 3;
     let a = positions[indices[base] as usize];
     let b = positions[indices[base + 1] as usize];
@@ -194,9 +262,9 @@ fn tri_face_normal(positions: &[[f32; 3]], indices: &[u32], tri: usize, flip: bo
     }
     let len = (nx * nx + ny * ny + nz * nz).sqrt();
     if len > 1e-12 {
-        [nx / len, ny / len, nz / len, 0.0]
+        [nx / len, ny / len, nz / len, roughness]
     } else {
-        [0.0, 0.0, 1.0, 0.0]
+        [0.0, 0.0, 1.0, roughness]
     }
 }
 
@@ -233,7 +301,8 @@ fn append_mesh_surfaces(scene: &SceneSnapshot, entity: &SceneEntity, mesh: &Scen
         mesh.indices.iter().copied().filter(|&i| (i as usize) < vertex_count).collect()
     };
     let idx_count = local_indices.len();
-    let fallback = resolve_tri_surface(scene, entity_fallback_material(scene, entity));
+    let medias = MediasTexturas::new();
+    let fallback = resolve_tri_surface(scene, entity_fallback_material(scene, entity), &medias);
     let start_tri = raw_idx_start / 3;
     let end_tri = (raw_idx_start + idx_count) / 3;
     let added = end_tri.saturating_sub(start_tri);
@@ -252,7 +321,7 @@ fn append_mesh_surfaces(scene: &SceneSnapshot, entity: &SceneEntity, mesh: &Scen
                 .material_id
                 .as_deref()
                 .and_then(|id| scene.materials.iter().find(|m| m.id == *id))
-                .map_or(fallback, |m| resolve_tri_surface(scene, Some(m)));
+                .map_or(fallback, |m| resolve_tri_surface(scene, Some(m), &medias));
             let g_start_tri = (start as usize) / 3;
             let g_end_tri = ((start + count) as usize) / 3;
             for t in g_start_tri..g_end_tri.min(added) {
@@ -263,7 +332,8 @@ fn append_mesh_surfaces(scene: &SceneSnapshot, entity: &SceneEntity, mesh: &Scen
     let carryover = raw_idx_start % 3;
     if carryover == 0 {
         for t in 0..added {
-            out[base_out + t].normal_pad = tri_face_normal(&world_pos, &local_indices, t, flip);
+            let roughness = out[base_out + t].normal_pad[3];
+            out[base_out + t].normal_pad = tri_face_normal(&world_pos, &local_indices, t, flip, roughness);
         }
     }
     raw_idx_start + idx_count
@@ -480,11 +550,11 @@ pub fn scene_opaque_tri_surfaces(scene: &SceneSnapshot) -> WorldSurfaces {
             if !is_pool_liner_opaque(entity, mat) && !is_material_opaque_with_override(scene, mat) {
                 continue;
             }
-            let mut surf = resolve_tri_surface(scene, mat);
+            let mut surf = resolve_tri_surface(scene, mat, &MediasTexturas::new());
             let tri_start = start / 3;
             let tri_end = end / 3;
             for tri in tri_start..tri_end {
-                surf.normal_pad = tri_face_normal(&world_pos, &raw_indices, tri, flip);
+                surf.normal_pad = tri_face_normal(&world_pos, &raw_indices, tri, flip, surf.normal_pad[3]);
                 shade_grass_ground(scene, mat, &mut surf.normal_pad);
                 surfaces.push(surf);
             }
@@ -510,7 +580,7 @@ fn mix_bytes(hash: &mut u64, bytes: &[u8]) {
     }
 }
 
-fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str) {
+fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str, medias: &MediasTexturas) {
     mix_bytes(hash, mat_id.as_bytes());
     if let Some(m) = scene.materials.iter().find(|m| m.id == mat_id) {
         mix_bytes(hash, m.color.as_bytes());
@@ -521,6 +591,15 @@ fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str) {
         mix_bytes(hash, &[u8::from(m.double_sided), m.alpha_mode as u8]);
         if let Some(ior) = m.ior {
             mix_bytes(hash, &ior.to_bits().to_le_bytes());
+        }
+        for t in &m.textures {
+            mix_bytes(hash, t.texture_id.as_bytes());
+            mix_bytes(hash, &[t.slot as u8]);
+            if let Some(media) = medias.get(&t.texture_id) {
+                for v in media.srgb.iter().chain(&media.linear) {
+                    mix_bytes(hash, &v.to_bits().to_le_bytes());
+                }
+            }
         }
         // 0.2.9: a óptica de meio muda a superfície do caminho (tecido translúcido, água); só entra quando presente.
         if let Some(op) = &m.optics {
@@ -554,7 +633,7 @@ fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str) {
     }
 }
 
-fn entity_opaque_signature(scene: &SceneSnapshot, entity: &SceneEntity) -> u64 {
+fn entity_opaque_signature(scene: &SceneSnapshot, entity: &SceneEntity, medias: &MediasTexturas) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     mix_bytes(&mut hash, &[u8::from(entity.visible)]);
     mix_bytes(&mut hash, entity.kind.as_bytes());
@@ -576,13 +655,13 @@ fn entity_opaque_signature(scene: &SceneSnapshot, entity: &SceneEntity) -> u64 {
         mix_bytes(&mut hash, mesh.hash.as_bytes());
     }
     for id in &entity.material_ids {
-        mix_mat_state(&mut hash, scene, id);
+        mix_mat_state(&mut hash, scene, id, medias);
     }
     for g in &mesh.groups {
         mix_bytes(&mut hash, &g.start.to_le_bytes());
         mix_bytes(&mut hash, &g.count.to_le_bytes());
         if let Some(id) = g.material_id.as_deref() {
-            mix_mat_state(&mut hash, scene, id);
+            mix_mat_state(&mut hash, scene, id, medias);
         }
     }
     hash
@@ -596,8 +675,8 @@ struct CachedEntityOpaque {
     surfaces: Vec<GpuTriSurface>,
 }
 
-fn resolve_pt_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -> (GpuTriSurface, bool) {
-    let mut surf = resolve_tri_surface(scene, material);
+fn resolve_pt_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>, medias: &MediasTexturas) -> (GpuTriSurface, bool) {
+    let mut surf = resolve_tri_surface(scene, material, medias);
     let Some(mat) = material else {
         return (surf, false);
     };
@@ -627,8 +706,8 @@ fn resolve_pt_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -
     (surf, false)
 }
 
-fn extract_entity_triangles(scene: &SceneSnapshot, entity: &SceneEntity, include_transparent: bool) -> Option<(CachedEntityOpaque, bool)> {
-    extract_entity_triangles_with_extras(scene, &[], entity, include_transparent, 1.0)
+fn extract_entity_triangles(scene: &SceneSnapshot, entity: &SceneEntity, include_transparent: bool, medias: &MediasTexturas) -> Option<(CachedEntityOpaque, bool)> {
+    extract_entity_triangles_with_extras(scene, &[], entity, include_transparent, 1.0, medias)
 }
 
 fn extract_entity_triangles_with_extras(
@@ -637,6 +716,7 @@ fn extract_entity_triangles_with_extras(
     entity: &SceneEntity,
     include_transparent: bool,
     lamp_emissive_scale: f32,
+    medias: &MediasTexturas,
 ) -> Option<(CachedEntityOpaque, bool)> {
     if !entity.visible || render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
         return None;
@@ -669,9 +749,9 @@ fn extract_entity_triangles_with_extras(
             continue;
         }
         let (mut surf, glass) = if include_transparent && !pool_opaque {
-            resolve_pt_surface(scene, mat)
+            resolve_pt_surface(scene, mat, medias)
         } else {
-            (resolve_tri_surface(scene, mat), false)
+            (resolve_tri_surface(scene, mat, medias), false)
         };
         if is_lamp_diffuser {
             // Marca difusor sintético com w = -2.0: visível por transmissão em vidro, mas ignorado por raios de sombra e emissivo indireto.
@@ -705,7 +785,7 @@ fn extract_entity_triangles_with_extras(
                 local_indices.push(mapped);
             }
             let base = (local_indices.len() / 3) - 1;
-            surf.normal_pad = tri_face_normal(&positions, &local_indices, base, flip);
+            surf.normal_pad = tri_face_normal(&positions, &local_indices, base, flip, surf.normal_pad[3]);
             shade_grass_ground(scene, mat, &mut surf.normal_pad);
             surfaces.push(surf);
         }
@@ -731,6 +811,8 @@ pub struct WorldTriCache {
     pt_entries: HashMap<String, (CachedEntityOpaque, bool)>,
     pub cache_hits: usize,
     pub cache_misses: usize,
+    /// Médias das texturas da cena (cor, rugosidade…) usadas nas superfícies atingidas por raio.
+    medias: MediasTexturas,
     /// Assinatura da última montagem (ordem, ids e assinaturas das entidades; com ou sem superfícies) e a chave
     /// resultante. Permite saber, sem remontar 100 mil+ triângulos, que a geometria de mundo não mudou.
     ultima_montagem: Option<UltimaMontagem>,
@@ -747,6 +829,13 @@ impl WorldTriCache {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Atualiza as médias das texturas; a entidade cuja textura mudou é remontada na próxima chamada.
+    pub fn definir_medias(&mut self, medias: &MediasTexturas) {
+        if self.medias != *medias {
+            self.medias.clone_from(medias);
+        }
     }
 
     #[must_use]
@@ -769,12 +858,12 @@ impl WorldTriCache {
 
     /// Assinatura barata (uma passada pelas entidades, sem tocar nos vértices) de tudo que decide a
     /// geometria opaca de mundo: ordem, ids e a assinatura de cada entidade.
-    fn assinatura_da_cena(scene: &SceneSnapshot) -> u64 {
+    fn assinatura_da_cena(&self, scene: &SceneSnapshot) -> u64 {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         mix_bytes(&mut hash, &(scene.entities.len() as u64).to_le_bytes());
         for entity in &scene.entities {
             mix_bytes(&mut hash, entity.id.as_bytes());
-            mix_bytes(&mut hash, &entity_opaque_signature(scene, entity).to_le_bytes());
+            mix_bytes(&mut hash, &entity_opaque_signature(scene, entity, &self.medias).to_le_bytes());
         }
         hash
     }
@@ -790,7 +879,7 @@ impl WorldTriCache {
         if need_surfaces && !ultima.com_superficies {
             return None;
         }
-        (ultima.assinatura == Self::assinatura_da_cena(scene)).then_some(ultima.key)
+        (ultima.assinatura == self.assinatura_da_cena(scene)).then_some(ultima.key)
     }
 
     /// Monta os triângulos opacos (e superfícies quando `need_surfaces = true`) reaproveitando
@@ -803,13 +892,13 @@ impl WorldTriCache {
 
         for entity in &scene.entities {
             active_ids.insert(entity.id.clone());
-            let sig = entity_opaque_signature(scene, entity);
+            let sig = entity_opaque_signature(scene, entity, &self.medias);
             let cached = if let Some(existing) = self.entries.get(&entity.id).filter(|entry| entry.sig == sig) {
                 self.cache_hits += 1;
                 existing
             } else {
                 self.cache_misses += 1;
-                let (mut rebuilt, _) = extract_entity_triangles(scene, entity, false).unwrap_or_else(|| {
+                let (mut rebuilt, _) = extract_entity_triangles(scene, entity, false, &self.medias).unwrap_or_else(|| {
                     (
                         CachedEntityOpaque {
                             sig,
@@ -848,7 +937,7 @@ impl WorldTriCache {
         });
         let key = fnv_key(&positions, &indices);
         self.ultima_montagem = Some(UltimaMontagem {
-            assinatura: Self::assinatura_da_cena(scene),
+            assinatura: self.assinatura_da_cena(scene),
             com_superficies: need_surfaces,
             key,
         });
@@ -886,11 +975,11 @@ impl WorldTriCache {
 
         for entity in &scene.entities {
             active_ids.insert(entity.id.clone());
-            let sig = entity_opaque_signature(scene, entity);
+            let sig = entity_opaque_signature(scene, entity, &self.medias);
             let (cached, entity_glass) = if let Some(existing) = self.pt_entries.get(&entity.id).filter(|entry| entry.0.sig == sig) {
                 existing
             } else {
-                let (mut rebuilt, glass) = extract_entity_triangles(scene, entity, true).unwrap_or_else(|| {
+                let (mut rebuilt, glass) = extract_entity_triangles(scene, entity, true, &self.medias).unwrap_or_else(|| {
                     (
                         CachedEntityOpaque {
                             sig,
@@ -963,7 +1052,7 @@ impl WorldTriCache {
         let mut added_any = false;
         let mut bounds_set = !world.positions.is_empty();
         for entity in lamp_entities {
-            let Some((cached, _)) = extract_entity_triangles_with_extras(scene, lamp_materials, entity, true, lamp_emissive_scale) else {
+            let Some((cached, _)) = extract_entity_triangles_with_extras(scene, lamp_materials, entity, true, lamp_emissive_scale, &self.medias) else {
                 continue;
             };
             if cached.positions.is_empty() || cached.local_indices.is_empty() {
@@ -1034,6 +1123,59 @@ mod tests {
             visibility: Visibility::default(),
             overrides: BTreeMap::new(),
         }
+    }
+
+    fn cena_com_madeira() -> SceneSnapshot {
+        let mut scene = empty_scene();
+        let mut m = SceneMaterial::renderer_default();
+        m.id = "madeira".into();
+        m.color = "#ffffff".into();
+        m.gloss = 0.0;
+        m.textures.push(render_core::scene::MaterialTexture {
+            slot: TextureSlot::Color,
+            texture_id: "tx".into(),
+        });
+        scene.materials.push(m);
+        let mut e = SceneEntity::new("deck", "slab");
+        e.material_ids = vec!["madeira".into()];
+        e.mesh = Some(SceneMesh {
+            positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0],
+            indices: vec![0, 1, 2],
+            ..SceneMesh::default()
+        });
+        scene.entities.push(e);
+        scene
+    }
+
+    #[test]
+    fn superficie_atingida_por_raio_guarda_a_rugosidade_do_material() {
+        let scene = cena_com_madeira();
+        let esperada = MaterialGpu::from_material(&scene.materials[0]).params[0];
+        assert!(esperada > 0.5, "material fosco de teste: {esperada}");
+        let (_, opacas) = WorldTriCache::new().opaque_triangles_and_surfaces(&scene, true);
+        let (_, tracado, _) = scene_pathtrace_triangles_and_surfaces(&scene);
+        for surfs in [scene_tri_surfaces(&scene), scene_opaque_tri_surfaces(&scene), opacas.unwrap(), tracado] {
+            assert_eq!(surfs.surfaces[0].normal_pad[3], esperada);
+        }
+    }
+
+    #[test]
+    fn superficie_com_textura_leva_a_cor_media_dela_e_muda_quando_a_textura_chega() {
+        let scene = cena_com_madeira();
+        let mut cache = WorldTriCache::new();
+        let (antes, s_antes, _) = cache.pathtrace_triangles_and_surfaces(&scene);
+        // Metade vermelha pura, metade preta: média linear 0,5 só no vermelho.
+        let img = CpuImage {
+            width: 2,
+            height: 1,
+            rgba: vec![255, 0, 0, 255, 0, 0, 0, 255],
+        };
+        cache.definir_medias(&MediasTexturas::from([("tx".to_owned(), MediaTextura::de_imagem(&img))]));
+        let (depois, s_depois, _) = cache.pathtrace_triangles_and_surfaces(&scene);
+        let c = s_depois.surfaces[0].albedo_metal;
+        assert!((c[0] - 0.5).abs() < 1e-5 && c[1] == 0.0 && c[2] == 0.0, "{c:?}");
+        assert_eq!(antes.key, depois.key, "a geometria não mudou");
+        assert_ne!(s_antes.key, s_depois.key, "a chave das superfícies tem de mudar");
     }
 
     #[test]

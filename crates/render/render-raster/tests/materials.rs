@@ -1195,8 +1195,10 @@ fn vidro_tingido_mostra_a_cor_literal_e_o_alfa_do_albedo_fica_um() {
         let scene = checker_scene(scene_mesh("vidro", positions.clone(), normals.clone(), indices.clone(), Vec::new()), glass);
         let upload = rig.upload(&scene);
         let set = rig.pipelines.material_set(&rig.gpu, &upload.materials);
-        assert_eq!(set.transparent.first().copied(), Some(true), "{hex}: vidro deve ir para o passe transparente");
-        let base = upload.materials[0].gpu.color;
+        // O índice 0 é o material neutro de fallback: o vidro é achado pelo id.
+        let vidro = upload.material_ids.iter().position(|id| id == "mVidro").expect("vidro na tabela de materiais");
+        assert_eq!(set.transparent.get(vidro).copied(), Some(true), "{hex}: vidro deve ir para o passe transparente");
+        let base = upload.materials[vidro].gpu.color;
         for c in 0..3 {
             let esp = srgb_to_lin(expected[c]);
             assert!((base[c] - esp).abs() < 1e-3, "{hex}: canal {c} linear = {:.5}, esperado {esp:.5}", base[c]);

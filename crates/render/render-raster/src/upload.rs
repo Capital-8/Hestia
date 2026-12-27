@@ -24,6 +24,7 @@ use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
 use crate::material::{create_gpu_texture, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig};
+use crate::rt::{MediaTextura, MediasTexturas};
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
 use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain_owned, CpuImage, MipKind, TextureCache, TextureError};
 
@@ -140,6 +141,8 @@ pub struct MeshUploader {
     /// Contador de registros: identifica a versão dos pixels de cada `id` para caches de materiais.
     image_revisions: HashMap<String, u64>,
     next_image_revision: u64,
+    /// Médias dos pixels registrados: o material visto por um raio (reflexo, vidro, luz indireta).
+    image_means: MediasTexturas,
     /// Cadeias de mips por `id#slot` (LRU por bytes, `TEXTURE_CPU_BUDGET_BYTES`).
     chains: TextureCache,
     /// Texturas da GPU por `id#slot` (LRU por bytes, `TEXTURE_GPU_BUDGET_BYTES`).
@@ -173,6 +176,7 @@ impl MeshUploader {
             images: HashMap::new(),
             image_revisions: HashMap::new(),
             next_image_revision: 0,
+            image_means: MediasTexturas::new(),
             chains: TextureCache::new(cpu_bytes),
             gpu_textures: ByteLru::new(gpu_bytes),
             prepared: HashMap::new(),
@@ -215,6 +219,12 @@ impl MeshUploader {
         &self.images
     }
 
+    /// Médias por textura registrada (superfícies atingidas por raio).
+    #[must_use]
+    pub fn image_means(&self) -> &MediasTexturas {
+        &self.image_means
+    }
+
     /// Versão dos pixels registrados em `id` (`0` = sem imagem). Muda a cada novo registro.
     #[must_use]
     pub fn image_revision(&self, id: &str) -> u64 {
@@ -229,6 +239,7 @@ impl MeshUploader {
 
     /// Como [`Self::register_image`], com pixels compartilhados com outro uploader do processo.
     pub fn register_shared_image(&mut self, id: &str, image: Arc<CpuImage>) {
+        self.image_means.insert(id.to_owned(), MediaTextura::de_imagem(&image));
         self.images.insert(id.to_owned(), image);
         self.next_image_revision += 1;
         self.image_revisions.insert(id.to_owned(), self.next_image_revision);
@@ -240,6 +251,7 @@ impl MeshUploader {
     pub fn unregister_image(&mut self, id: &str) -> bool {
         let existed = self.images.remove(id).is_some();
         self.image_revisions.remove(id);
+        self.image_means.remove(id);
         self.drop_derived(id);
         existed
     }
@@ -609,7 +621,7 @@ const MATERIAL_ENTRY_SLOTS: [TextureSlot; 6] = [
     TextureSlot::Emissive,
 ];
 
-fn slot_texture_id(material: &SceneMaterial, slot: TextureSlot) -> Option<&str> {
+pub(crate) fn slot_texture_id(material: &SceneMaterial, slot: TextureSlot) -> Option<&str> {
     material
         .textures
         .iter()

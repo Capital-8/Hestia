@@ -96,3 +96,19 @@ fn constantes_ddgi_batem_entre_rust_e_wgsl() {
     // W73 (rodada 2): limiar de sonda externa do composite igual ao espelho de CPU.
     assert_eq!(wgsl_f32(DDGI_COMPOSITE_WGSL, "DDGI_EXTERNAL_PROBE_SKY_MIN"), DDGI_EXTERNAL_PROBE_SKY_MIN);
 }
+
+#[test]
+fn raio_de_sonda_nao_soma_de_novo_a_luminaria_que_ja_e_luz_analitica() {
+    let trace = include_str!("../src/shaders/ddgi_trace.wgsl");
+    assert!(
+        trace.contains("if (surf.emissive_flags.w >= -0.5) {\n            emissive = surf.emissive_flags.rgb;"),
+        "o difusor de luminária (w < -0,5) não pode entrar como emissivo nos raios das sondas"
+    );
+}
+
+#[test]
+fn sonda_so_e_realocada_antes_de_a_irradiancia_contar() {
+    let update = include_str!("../src/shaders/ddgi_update.wgsl");
+    assert!(update.contains("let settling = floor(abs(probe_offsets[probe_idx].w)) < DDGI_BOUNCE_WARMUP;"));
+    assert!(update.contains("if (!settling) {\n            offset = prev_offset;"));
+}

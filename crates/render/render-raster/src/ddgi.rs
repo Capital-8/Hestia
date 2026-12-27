@@ -12,10 +12,13 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::ddgi_cpu::{atlas_dimensions, random_rotation_quat, DdgiGrid};
-use crate::frame_lights::FrameLights;
+use crate::area_lights::{resolve_area_lights, GpuAreaLight};
+use crate::lights::{resolve_lights, GpuLight};
+use render_core::scene::SceneLight;
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::texture_bytes_for;
 use crate::params::{
+    DDGI_MAX_AREA_LIGHTS, DDGI_MAX_POINT_LIGHTS,
     DDGI_ATLAS_COLS, DDGI_ATLAS_ROWS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_SHARPNESS, DDGI_DEPTH_TILE, DDGI_GAMMA, DDGI_IRRAD_TILE, DDGI_LOCAL_SIZE,
     DDGI_MAX_RADIANCE, DDGI_MULTIBOUNCE_GAIN, DDGI_NORMAL_BIAS, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DDGI_RELOCATE_MAX_FRAC, DDGI_VIEW_BIAS, HDR_F16_MAX,
 };
@@ -126,7 +129,6 @@ impl DdgiUniform {
 pub struct DdgiTraceInputs<'a> {
     pub bvh: &'a GpuBvh,
     pub tri_surfaces: &'a wgpu::Buffer,
-    pub lights: &'a FrameLights,
 }
 
 /// Entradas da composição em tela cheia (`hdr`).
@@ -152,6 +154,11 @@ pub struct DdgiPass {
     uniform: wgpu::Buffer,
     probe_offsets: wgpu::Buffer,
     ray_hits: wgpu::Buffer,
+    /// Luzes das sondas (contagem e registros, pontuais e de área), independentes da câmera.
+    light_count: wgpu::Buffer,
+    light_storage: wgpu::Buffer,
+    area_count: wgpu::Buffer,
+    area_storage: wgpu::Buffer,
     total_probes: u32,
     texture_bytes: u64,
     buffer_bytes: u64,
@@ -234,6 +241,22 @@ impl DdgiPass {
             mapped_at_creation: false,
         });
         let buffer_bytes = std::mem::size_of::<DdgiUniform>() as u64 + offsets_bytes + ray_hits_bytes;
+
+        let light_buffer = |label, size, usage: wgpu::BufferUsages| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage: usage | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let light_count = light_buffer("hestia.ddgi.lights.count", 16, wgpu::BufferUsages::UNIFORM);
+        let area_count = light_buffer("hestia.ddgi.area.count", 16, wgpu::BufferUsages::UNIFORM);
+        let light_bytes = u64::from(DDGI_MAX_POINT_LIGHTS) * std::mem::size_of::<GpuLight>() as u64;
+        let area_bytes = u64::from(DDGI_MAX_AREA_LIGHTS) * std::mem::size_of::<GpuAreaLight>() as u64;
+        let light_storage = light_buffer("hestia.ddgi.lights", light_bytes, wgpu::BufferUsages::STORAGE);
+        let area_storage = light_buffer("hestia.ddgi.area", area_bytes, wgpu::BufferUsages::STORAGE);
+        let buffer_bytes = buffer_bytes + 32 + light_bytes + area_bytes;
 
         let zeros = vec![0_u8; offsets_bytes as usize];
         queue.write_buffer(&probe_offsets, 0, &zeros);
@@ -525,6 +548,10 @@ impl DdgiPass {
             uniform,
             probe_offsets,
             ray_hits,
+            light_count,
+            light_storage,
+            area_count,
+            area_storage,
             total_probes,
             texture_bytes,
             buffer_bytes,
@@ -598,6 +625,20 @@ impl DdgiPass {
         queue.write_buffer(&self.probe_offsets, 0, &zeros);
     }
 
+    /// Envia às sondas todas as luzes do projeto (a lista não depende de para onde a câmera olha).
+    pub fn upload_probe_lights(&self, queue: &wgpu::Queue, lights: &[SceneLight]) {
+        let point = resolve_lights(lights, DDGI_MAX_POINT_LIGHTS);
+        if !point.lights.is_empty() {
+            queue.write_buffer(&self.light_storage, 0, bytemuck::cast_slice(&point.lights));
+        }
+        queue.write_buffer(&self.light_count, 0, bytemuck::bytes_of(&point.counts()));
+        let area = resolve_area_lights(lights, DDGI_MAX_AREA_LIGHTS);
+        if !area.lights.is_empty() {
+            queue.write_buffer(&self.area_storage, 0, bytemuck::cast_slice(&area.lights));
+        }
+        queue.write_buffer(&self.area_count, 0, bytemuck::bytes_of(&area.counts()));
+    }
+
     /// Grava o traço das sondas atualizadas neste despacho (`gi-trace`).
     pub fn encode_trace(&self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, desc: &DdgiFrameDesc, inputs: &DdgiTraceInputs) {
         let mut uniform = DdgiUniform::from_desc_with_pre_exp_scale(desc, self.pre_exp_scale);
@@ -642,19 +683,19 @@ impl DdgiPass {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: inputs.lights.point_count_buffer().as_entire_binding(),
+                    resource: self.light_count.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: inputs.lights.point_storage_buffer().as_entire_binding(),
+                    resource: self.light_storage.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: inputs.lights.area_count_buffer().as_entire_binding(),
+                    resource: self.area_count.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: inputs.lights.area_storage_buffer().as_entire_binding(),
+                    resource: self.area_storage.as_entire_binding(),
                 },
             ],
         });

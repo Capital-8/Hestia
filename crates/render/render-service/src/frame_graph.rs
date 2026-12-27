@@ -1708,6 +1708,8 @@ pub struct FrameGraph {
     /// Névoa/raios de sol do último quadro de captura traçado: a Pass 0 a descreve e os blocos a aplicam.
     capture_fog: Option<CaptureFog>,
     last_interior_day: bool,
+    /// Câmera dentro de um volume fechado no último quadro (de dia ou de noite): concentra as sondas ao redor dela.
+    last_enclosed: bool,
     last_enclosure_sky_vis: f32,
     last_depth_ab: [f32; 2],
     last_pre_exp_stops: f32,
@@ -2051,6 +2053,8 @@ struct RtScene {
     bvh: GpuBvh,
     bounds: ([f32; 3], [f32; 3]),
     tri_surfaces: Option<(wgpu::Buffer, u64)>,
+    /// Chave das superfícies em `tri_surfaces`: cor ou textura pode mudar sem a geometria mudar.
+    surf_key: u64,
     has_glass: bool,
     portals: Option<Vec<PtPortal>>,
 }
@@ -2372,6 +2376,7 @@ impl FrameGraph {
             still_last_pt_ready: false,
             capture_fog: None,
             last_interior_day: false,
+            last_enclosed: false,
             last_enclosure_sky_vis: 1.0,
             last_depth_ab: [0.0, 1.0],
             last_pre_exp_stops: 0.0,
@@ -2756,16 +2761,16 @@ impl FrameGraph {
         self.idle_rt_compile.is_some()
     }
 
-    fn idle_scene_key(opaque_key: u64, lamp_cache_key: u64, lamp_emissive_scale: f32) -> u64 {
-        opaque_key ^ lamp_cache_key.rotate_left(13) ^ u64::from(lamp_emissive_scale.to_bits())
+    fn idle_scene_key(opaque_key: u64, surf_key: u64, lamp_cache_key: u64, lamp_emissive_scale: f32) -> u64 {
+        opaque_key ^ surf_key.rotate_left(29) ^ lamp_cache_key.rotate_left(13) ^ u64::from(lamp_emissive_scale.to_bits())
     }
 
     /// Mantém o BVH completo do repouso em dia com a cena: em segundo plano na prévia ao vivo, na hora no modo síncrono.
     fn update_idle_scene(&mut self, scene: &SceneSnapshot, lamp_emissive_scale: f32, in_background: bool) {
-        let Some(opaque_key) = self.rt_scene.as_ref().map(|rt_scene| rt_scene.key) else {
+        let Some((opaque_key, surf_key)) = self.rt_scene.as_ref().map(|rt_scene| (rt_scene.key, rt_scene.surf_key)) else {
             return;
         };
-        let idle_key = Self::idle_scene_key(opaque_key, self.lamp_cache_key, lamp_emissive_scale);
+        let idle_key = Self::idle_scene_key(opaque_key, surf_key, self.lamp_cache_key, lamp_emissive_scale);
         if self.idle_scene.as_ref().is_some_and(|(key, _)| *key == idle_key) {
             return;
         }
@@ -2800,6 +2805,7 @@ impl FrameGraph {
                     bvh,
                     bounds: finished.world.bounds,
                     tri_surfaces: finished.surfaces.as_ref().map(|s| upload_tri_surfaces(&self.gpu, &s.surfaces)),
+                    surf_key: finished.surfaces.as_ref().map_or(0, |s| s.key),
                     has_glass: self.idle_scene_glass,
                     portals: None,
                 },
@@ -3012,6 +3018,7 @@ impl FrameGraph {
                     scene_hash: &scene.scene_hash,
                     scene_bounds: rt_scene.bounds,
                     camera_pos: camera.position,
+                    enclosed: self.last_enclosed,
                     sky: &ddgi_sky,
                     night,
                     light_night_boost: frame_sky.light_night_boost,
@@ -3075,6 +3082,7 @@ impl FrameGraph {
             scene_hash: &scene.scene_hash,
             scene_bounds: rt_scene.bounds,
             camera_pos: camera.position,
+            enclosed: self.last_enclosed,
             sky: &ddgi_sky,
             night,
             light_night_boost: frame_sky.light_night_boost,
@@ -3110,7 +3118,6 @@ impl FrameGraph {
                     &DdgiTraceInputs {
                         bvh: &rt_scene.bvh,
                         tri_surfaces,
-                        lights: &self.lights,
                     },
                 );
                 self.gpu.queue.submit(Some(encoder.finish()));
@@ -3181,6 +3188,7 @@ impl FrameGraph {
             scene_hash: &scene.scene_hash,
             scene_bounds: rt_scene.bounds,
             camera_pos: camera.position,
+            enclosed: self.last_enclosed,
             sky: &ddgi_sky,
             night,
             light_night_boost: frame_sky.light_night_boost,
@@ -3212,7 +3220,6 @@ impl FrameGraph {
                     &DdgiTraceInputs {
                         bvh: &rt_scene.bvh,
                         tri_surfaces,
-                        lights: &self.lights,
                     },
                 );
                 self.gpu.queue.submit(Some(encoder.finish()));
@@ -4366,6 +4373,9 @@ impl FrameGraph {
             self.lights.stamp_ies(&self.gpu.queue, &mut light_packs, &self.ies_pack);
         }
         let point_light_count = light_packs.point.lights.len() as u32;
+        if let Some(ddgi) = self.ddgi.as_ref() {
+            ddgi.upload_probe_lights(&self.gpu.queue, scene_lights);
+        }
         let shadow_light_count = light_packs.shadow.len() as u32;
 
         // Ficha W66: a câmera está dentro de um volume fechado? Seis raios de eixo contra as caixas
@@ -4384,6 +4394,7 @@ impl FrameGraph {
         // de céu aberto e não recebe o teto de EV.
         let interior_day = enclosure_faces >= render_raster::interior::INTERIOR_MIN_FACES && daylight >= INTERIOR_DAYLIGHT_MIN;
         self.last_interior_day = interior_day;
+        self.last_enclosed = enclosure_faces >= render_raster::interior::INTERIOR_MIN_FACES;
         self.last_enclosure_sky_vis = render_raster::interior::sky_visibility_factor(enclosure_faces);
         let ddgi_sky = ddgi_sky_params(&sky, frame_sky.atm_sky.sun_direction, frame_sky.pre_exp_scale, settings, daylight, interior_day);
         self.last_depth_ab = [depth_a, depth_b];
@@ -4464,6 +4475,7 @@ impl FrameGraph {
         let light_shadow_wanted = shadows_enabled && shadow_light_count > 0 && !pt_wanted;
         let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted || gi_plan.enabled || pt_wanted;
         let need_surfaces = gi_plan.enabled || pt_wanted;
+        self.world_cache.definir_medias(self.uploader.image_means());
         let async_bvh = !still && matches!(readback, Readback::Async | Readback::Present | Readback::ExposureOnly);
         // Prévia: se nenhuma entidade mudou desde o BVH em uso, não remonta nem faz hash de centenas de milhares
         // de triângulos a cada quadro (custava ~120 ms por quadro numa cena de 300 mil triângulos).
@@ -4549,6 +4561,7 @@ impl FrameGraph {
                             bvh,
                             bounds: finished.world.bounds,
                             tri_surfaces,
+                            surf_key: finished.surfaces.as_ref().map_or(0, |s| s.key),
                             has_glass: false,
                             portals: None,
                         });
@@ -4569,9 +4582,10 @@ impl FrameGraph {
                 } else {
                     if need_surfaces {
                         if let (Some(rt_scene), Some(surfaces)) = (self.rt_scene.as_mut(), surfaces_opt.as_ref()) {
-                            if rt_scene.tri_surfaces.is_none() {
+                            if rt_scene.tri_surfaces.is_none() || rt_scene.surf_key != surfaces.key {
                                 let (buf, bytes) = upload_tri_surfaces(&self.gpu, &surfaces.surfaces);
                                 rt_scene.tri_surfaces = Some((buf, bytes));
+                                rt_scene.surf_key = surfaces.key;
                             }
                         }
                     }
@@ -4592,15 +4606,17 @@ impl FrameGraph {
                         bvh,
                         bounds: world.bounds,
                         tri_surfaces: None,
+                        surf_key: 0,
                         has_glass: tri_has_glass,
                         portals: None,
                     });
                 }
                 if need_surfaces {
                     if let (Some(rt_scene), Some(surfaces)) = (self.rt_scene.as_mut(), surfaces_opt.as_ref()) {
-                        if rt_scene.tri_surfaces.is_none() {
+                        if rt_scene.tri_surfaces.is_none() || rt_scene.surf_key != surfaces.key {
                             let (buf, bytes) = upload_tri_surfaces(&self.gpu, &surfaces.surfaces);
                             rt_scene.tri_surfaces = Some((buf, bytes));
+                                rt_scene.surf_key = surfaces.key;
                         }
                     }
                 }
@@ -4721,6 +4737,7 @@ impl FrameGraph {
                     scene_hash: &scene.scene_hash,
                     scene_bounds: rt_scene.bounds,
                     camera_pos: camera.position,
+                    enclosed: self.last_enclosed,
                     sky: &ddgi_sky,
                     night: 1.0 - daylight,
                     light_night_boost: frame_sky.light_night_boost,
@@ -5798,6 +5815,7 @@ impl FrameGraph {
                         scene_hash: &scene.scene_hash,
                         scene_bounds: rt_scene.bounds,
                         camera_pos: camera.position,
+                        enclosed: self.last_enclosed,
                         sky: &ddgi_sky,
                         night: 1.0 - daylight,
                         light_night_boost: frame_sky.light_night_boost,
@@ -5839,7 +5857,6 @@ impl FrameGraph {
                         &DdgiTraceInputs {
                             bvh: &rt_scene.bvh,
                             tri_surfaces,
-                            lights: &self.lights,
                         },
                     );
                 }
@@ -5878,7 +5895,7 @@ impl FrameGraph {
             let idle_key_expected = self
                 .rt_scene
                 .as_ref()
-                .map(|rt_scene| Self::idle_scene_key(rt_scene.key, self.lamp_cache_key, lamp_emissive_scale));
+                .map(|rt_scene| Self::idle_scene_key(rt_scene.key, rt_scene.surf_key, self.lamp_cache_key, lamp_emissive_scale));
             let idle_scene_current = idle_key_expected == self.idle_scene.as_ref().map(|(key, _)| *key);
             if let (Some(idle), Some((_, rt_scene))) = (self.idle_rt.as_mut(), self.idle_scene.as_ref()) {
                 if let Some((tri_surfaces, _)) = rt_scene.tri_surfaces.as_ref() {
@@ -6104,6 +6121,8 @@ impl FrameGraph {
                 ssr_glass_bind,
                 &project_draws,
                 [camera.position.x, camera.position.y, camera.position.z],
+                &mat4_to_uniform(&jittered_vp),
+                &|encoder| self.ssr.refresh_color_pyramid(encoder, &self.targets),
             );
             passes.push(PassRun::new("alpha-pass", PassStatus::Executed));
             calls
@@ -8008,6 +8027,7 @@ impl FrameGraph {
         self.perfil.registrar("texturas e malhas", malhas_t0.elapsed().as_secs_f64() * 1000.0);
 
         let bvh_t0 = Instant::now();
+        self.world_cache.definir_medias(self.uploader.image_means());
         let (mut pt_world, mut pt_surfs, hg) =
             self.world_cache
                 .pathtrace_triangles_and_surfaces_with_lamps(scene, &self.lamp_entities, &self.lamp_materials, lamp_emissive_scale);
@@ -8035,7 +8055,7 @@ impl FrameGraph {
         let rt_scene_present = self
             .rt_scene
             .as_ref()
-            .is_some_and(|rt| rt.tri_surfaces.is_some() && rt.key == pt_world.key && rt.has_glass == hg);
+            .is_some_and(|rt| rt.tri_surfaces.is_some() && rt.key == pt_world.key && rt.surf_key == pt_surfs.key && rt.has_glass == hg);
         if !rt_scene_present && !pt_world.indices.is_empty() {
             let built = Bvh::build(&pt_world.positions, &pt_world.indices).ok();
             let uploaded = built.and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &pt_world.positions, &pt_world.indices).ok());
@@ -8047,6 +8067,7 @@ impl FrameGraph {
                     bvh,
                     bounds: pt_world.bounds,
                     tri_surfaces: Some((buf, bytes)),
+                    surf_key: pt_surfs.key,
                     has_glass: hg,
                     portals,
                 }

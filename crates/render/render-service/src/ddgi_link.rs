@@ -10,7 +10,8 @@ use render_core::{Tier, Vec3};
 use render_raster::ddgi::{DdgiCompositeInputs, DdgiFrameDesc, DdgiPass, DdgiTraceInputs};
 use render_raster::ddgi_cpu::DdgiGrid;
 use render_raster::params::{
-    DDGI_CAPTURE_PASSES, DDGI_HYSTERESIS_FAST, DDGI_HYSTERESIS_STEADY, DDGI_PROBES_CAPTURE, DDGI_PROBES_HIGH, DDGI_PROBES_MOVING, DDGI_PROBES_STILL,
+    DDGI_BOUNCE_WARMUP_PASSES, DDGI_CAPTURE_PASSES, DDGI_HYSTERESIS_FAST, DDGI_HYSTERESIS_STEADY, DDGI_INTERIOR_RECENTER_STEPS, DDGI_PROBES_CAPTURE, DDGI_PROBES_HIGH,
+    DDGI_PROBES_MOVING, DDGI_PROBES_STILL,
     DDGI_RAYS_CAPTURE, DDGI_RAYS_HIGH, DDGI_RAYS_MOVING, DDGI_RAYS_STILL,
 };
 use render_raster::{FrameTargets, GpuContext};
@@ -54,6 +55,8 @@ pub struct DdgiSceneLighting<'a> {
     pub scene_hash: &'a SceneHash,
     pub scene_bounds: ([f32; 3], [f32; 3]),
     pub camera_pos: Vec3,
+    /// Câmera dentro de um volume fechado (de dia ou de noite): as sondas se concentram ao redor dela.
+    pub enclosed: bool,
     pub sky: &'a SkyParams,
     pub night: f32,
     pub light_night_boost: f32,
@@ -96,6 +99,11 @@ impl DdgiLink {
             fast_adapt_probes: 0,
             frame_counter: 0,
         })
+    }
+
+    /// Todas as luzes do projeto para os raios das sondas (ver `DdgiPass::upload_probe_lights`).
+    pub fn upload_probe_lights(&self, queue: &wgpu::Queue, lights: &[render_core::scene::SceneLight]) {
+        self.pass.upload_probe_lights(queue, lights);
     }
 
     /// Bytes em texturas GPU (para `gpu.texture_bytes`).
@@ -168,8 +176,7 @@ impl DdgiLink {
         if self.scene_hash.as_ref() != Some(info.scene_hash) {
             return false;
         }
-        let target_grid = DdgiGrid::from_scene(info.scene_bounds, [info.camera_pos.x, info.camera_pos.y, info.camera_pos.z]);
-        if self.grid.is_none_or(|cur| grid_needs_recenter(cur, target_grid)) {
+        if self.grid.is_none_or(|cur| needs_new_grid(cur, info)) {
             return false;
         }
         let sig = lighting_signature(info.sky, info.night, info.point_light_count);
@@ -229,9 +236,9 @@ impl DdgiLink {
         let moving = self.camera_moving(info.camera_pos);
         self.last_camera_pos = Some(info.camera_pos);
 
-        let target_grid = DdgiGrid::from_scene(info.scene_bounds, [info.camera_pos.x, info.camera_pos.y, info.camera_pos.z]);
+        let target_grid = grid_for(info);
         let scene_changed = self.scene_hash.as_ref() != Some(info.scene_hash);
-        let grid_shifted = self.grid.is_none_or(|cur| grid_needs_recenter(cur, target_grid));
+        let grid_shifted = self.grid.is_none_or(|cur| needs_new_grid(cur, info));
         if grid_shifted {
             self.grid = Some(target_grid);
             self.scene_hash = Some(info.scene_hash.clone());
@@ -253,7 +260,14 @@ impl DdgiLink {
         self.last_lighting_sig = Some(sig);
 
         let (probe_count, rays_per_probe) = budget_override.unwrap_or_else(|| ddgi_step_budget(tier, moving));
-        let probe_count = probe_count.clamp(1, DDGI_PROBES_CAPTURE.min(total).max(1));
+        // Volume recém-zerado: converge depressa mesmo andando. Com 32 sondas por quadro cada sonda era revista a cada
+        // 64 quadros e o cômodo ficava manchado (ou escuro) por dezenas de segundos depois de cada recentragem.
+        let (probe_count, rays_per_probe) = if info.enclosed && self.full_passes_done < DDGI_CAPTURE_PASSES {
+            (probe_count.max(DDGI_PROBES_STILL), rays_per_probe.max(DDGI_RAYS_STILL))
+        } else {
+            (probe_count, rays_per_probe)
+        };
+        let probe_count = probe_count.clamp(1, DDGI_PROBES_STILL.max(DDGI_PROBES_CAPTURE).min(total).max(1));
         // W60: nível 2 do orçamento reduz os raios por sonda (¼); 0/1 não mexem no preset.
         let rays_per_probe = ddgi_rays_with_divisor(rays_per_probe, rays_divisor);
         let start_probe = self.cursor % total.max(1);
@@ -288,7 +302,8 @@ impl DdgiLink {
             start_probe,
             probe_count,
             rays_per_probe,
-            seed: self.frame_counter,
+            // Enquanto as sondas se realocam os raios são sempre os mesmos: o lugar final não depende do caminho.
+            seed: if self.full_passes_done < DDGI_BOUNCE_WARMUP_PASSES as u32 { 0 } else { self.frame_counter },
             hysteresis,
             ambient_strength: info.ambient_strength,
             sun_dir,
@@ -341,6 +356,31 @@ impl DdgiLink {
 
 fn total_probes_of(grid: DdgiGrid) -> u32 {
     grid.total_probes()
+}
+
+fn grid_for(info: &DdgiSceneLighting<'_>) -> DdgiGrid {
+    let camera = [info.camera_pos.x, info.camera_pos.y, info.camera_pos.z];
+    DdgiGrid::for_camera(info.scene_bounds, camera, info.enclosed)
+}
+
+/// A grade atual ainda serve à câmera? Na grade fina de interior a janela só anda quando a câmera sai do miolo dela.
+fn needs_new_grid(cur: DdgiGrid, info: &DdgiSceneLighting<'_>) -> bool {
+    let target = grid_for(info);
+    let camera = [info.camera_pos.x, info.camera_pos.y, info.camera_pos.z];
+    let anchored = target != DdgiGrid::for_camera(info.scene_bounds, camera, false);
+    if anchored && cur.counts == target.counts && cur.spacing == target.spacing {
+        return interior_needs_recenter(cur, target, camera);
+    }
+    grid_needs_recenter(cur, target)
+}
+
+fn interior_needs_recenter(cur: DdgiGrid, target: DdgiGrid, camera: [f32; 3]) -> bool {
+    let off_center = (0..2).any(|axis| {
+        let center = cur.origin[axis] + 0.5 * (cur.counts[axis] - 1) as f32 * cur.spacing[axis];
+        // Eixo que já cobre a cena inteira não anda com a câmera.
+        (cur.origin[axis] - target.origin[axis]).abs() > 1e-3 && (camera[axis] - center).abs() > DDGI_INTERIOR_RECENTER_STEPS * cur.spacing[axis]
+    });
+    off_center || (cur.origin[2] - target.origin[2]).abs() > 1.5 * cur.spacing[2]
 }
 
 fn grid_needs_recenter(cur: DdgiGrid, target: DdgiGrid) -> bool {
@@ -403,6 +443,21 @@ mod tests {
         assert!(!grid_needs_recenter(a, b));
         b.origin[0] += a.spacing[0] * 1.1;
         assert!(grid_needs_recenter(a, b));
+    }
+
+    #[test]
+    fn grade_de_interior_nao_vai_e_volta_quando_a_camera_oscila() {
+        let lote = ([-4.9, -12.5, -2.2], [24.9, 42.0, 7.25]);
+        let grade = |p: [f32; 3]| DdgiGrid::for_camera(lote, p, true);
+        let atual = grade([9.9, 16.9, 1.6]);
+        for passo in [-2.0_f32, -1.0, 0.0, 1.0, 2.0] {
+            let p = [9.9 + passo, 16.9 - passo, 1.6 + 0.2 * passo];
+            assert!(!interior_needs_recenter(atual, grade(p), p), "{p:?}");
+        }
+        let longe = [9.9, 23.0, 1.6];
+        assert!(interior_needs_recenter(atual, grade(longe), longe));
+        let outro_piso = [9.9, 16.9, 4.8];
+        assert!(interior_needs_recenter(atual, grade(outro_piso), outro_piso));
     }
 
     #[test]

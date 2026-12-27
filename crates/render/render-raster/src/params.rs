@@ -393,6 +393,15 @@ pub const DDGI_DEPTH_TILE: u32 = 16;
 pub const DDGI_MIN_SPACING_M: f32 = 0.45;
 // fonte: calibre de interiores/exteriores W37 — espaçamento máximo entre sondas (3,5 m) em sítios amplos.
 pub const DDGI_MAX_SPACING_M: f32 = 3.5;
+// fonte: medição na casa-exemplo (lote de 30 × 55 m): a grade do terreno inteiro dava 2,2 × 3,5 × 1,9 m entre sondas, sem
+// nenhuma sonda dentro de boa parte dos cômodos (paredes pretas e azuladas, diferentes a cada rodada).
+pub const DDGI_INTERIOR_SPACING_XY_M: f32 = 1.0;
+// fonte: mesma medição — 8 camadas de 0,8 m cobrem do piso ao teto de um pé-direito duplo (5,6 m).
+pub const DDGI_INTERIOR_SPACING_Z_M: f32 = 0.8;
+// fonte: altura dos olhos (m) usada para assentar a camada de sondas mais baixa logo abaixo do piso.
+pub const DDGI_INTERIOR_EYE_HEIGHT_M: f32 = 1.6;
+// fonte: folga de recentragem — a câmera pode se afastar até 3 passos do centro antes de a grade mudar (sem vai e vem).
+pub const DDGI_INTERIOR_RECENTER_STEPS: f32 = 3.0;
 // fonte: calibre W37 — folga horizontal (m) ao redor do AABB da cena para cobrir cantos e tetos.
 pub const DDGI_VOLUME_PAD_XY_M: f32 = 1.5;
 // fonte: calibre W37 — folga vertical (m) acima/abaixo do AABB da cena.
@@ -414,6 +423,9 @@ pub const DDGI_PROBE_SIDE_EPS: f32 = 0.005;
 pub const DDGI_EXTERNAL_PROBE_SKY_MIN: f32 = 0.1;
 // fonte: Majercik et al. (JCGT 2019, DDGI) — histerese temporal estável (96 % histórico, convergência lisa sem manchas nem cintilar).
 pub const DDGI_HYSTERESIS_STEADY: f32 = 0.96;
+/// Passadas iniciais da sonda que não entram na média corrida: cada uma acrescenta um rebatimento ao volume.
+// fonte: albedo médio ~0,5 dá 1 − 0,5³ ≈ 88 % do valor final na 3ª passada; dali em diante a média só tira ruído.
+pub const DDGI_BOUNCE_WARMUP_PASSES: f32 = 3.0;
 // fonte: calibre W37 — histerese rápida (25 % histórico) na troca brusca de horário/luz para adaptar sem apagar o brilho.
 pub const DDGI_HYSTERESIS_FAST: f32 = 0.25;
 // fonte: conservação física de energia (< 1) — ganho do re-rebote múltiplo sobre irradiância do quadro anterior (0.2.9: 0,90 → 0,93; teto pelo teste `multibounce_conserva_energia_abaixo_de_um`, albedo 0,8 × ganho < 0,75).
@@ -446,10 +458,12 @@ pub const DDGI_PROBES_CAPTURE: u32 = 256;
 pub const DDGI_RAYS_CAPTURE: u32 = 128;
 // fonte: captura still W37 — 8 passadas completas multi-rebote (1 024 raios estratificados/sonda) antes das amostras jitteradas.
 pub const DDGI_CAPTURE_PASSES: u32 = 8;
-// fonte: custo limitado por raio no DDGI — até 16 luzes pontuais/spot mais importantes avaliadas por rebote.
-pub const DDGI_MAX_POINT_LIGHTS: u32 = 16;
-// fonte: custo limitado por raio no DDGI — até 8 luzes de área avaliadas por rebote.
-pub const DDGI_MAX_AREA_LIGHTS: u32 = 8;
+// fonte: capacidade da lista própria das sondas (todas as luzes do projeto, sem recorte pela câmera; casa-vitrine: 80).
+pub const DDGI_MAX_POINT_LIGHTS: u32 = 512;
+pub const DDGI_MAX_AREA_LIGHTS: u32 = 64;
+/// Raios de sombra por ponto atingido: as luzes são escolhidas por sorteio proporcional à contribuição.
+// fonte: 4 amostras estratificadas — menos raios de sombra que o laço anterior (até 16 + 8), com todas as luzes.
+pub const DDGI_LIGHT_SAMPLES: u32 = 4;
 // fonte: estrutural (wavefront GCN 64) — tamanho do grupo de trabalho do compute de traço do DDGI.
 pub const DDGI_LOCAL_SIZE: u32 = 64;
 

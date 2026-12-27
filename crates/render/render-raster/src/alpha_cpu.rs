@@ -30,6 +30,52 @@ pub fn sort_transparent_draws(draws: &mut [TransparentDrawRef]) {
     });
 }
 
+/// Camadas de composição do passe transparente: entre elas a imagem lida como fundo do vidro é refeita.
+pub const CAMADAS_TRANSPARENTES_MAX: u8 = 3;
+
+/// Retângulo em tela (NDC `[x0, y0, x1, y1]`) do AABB de mundo `[min xyz, max xyz]`; `view_proj` por colunas.
+/// Caixa que cruza o plano da câmera cobre a tela toda; `None` = fora da tela.
+#[must_use]
+pub fn retangulo_em_tela(bounds: &[f32; 6], view_proj: &[[f32; 4]; 4]) -> Option<[f32; 4]> {
+    let mut r = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    let mut atras = 0;
+    for canto in 0..8_usize {
+        let p = [bounds[(canto & 1) * 3], bounds[1 + ((canto >> 1) & 1) * 3], bounds[2 + ((canto >> 2) & 1) * 3]];
+        let clip = |l: usize| view_proj[0][l] * p[0] + view_proj[1][l] * p[1] + view_proj[2][l] * p[2] + view_proj[3][l];
+        let w = clip(3);
+        if w <= 1e-3 {
+            atras += 1;
+            continue;
+        }
+        let (x, y) = (clip(0) / w, clip(1) / w);
+        r = [r[0].min(x), r[1].min(y), r[2].max(x), r[3].max(y)];
+    }
+    match atras {
+        8 => return None,
+        0 => {}
+        _ => return Some([-1.0, -1.0, 1.0, 1.0]),
+    }
+    let r = [r[0].max(-1.0), r[1].max(-1.0), r[2].min(1.0), r[3].min(1.0)];
+    (r[0] < r[2] && r[1] < r[3]).then_some(r)
+}
+
+/// Camada de cada draw já ordenado de trás para frente: fica acima de todo draw mais distante que ele cobre na
+/// tela. O vidro substitui o pixel pelo fundo que lê; sem as camadas, apagaria a água e os vidros atrás dele.
+#[must_use]
+pub fn camadas_transparentes(rects: &[Option<[f32; 4]>]) -> Vec<u8> {
+    let mut camadas = vec![0_u8; rects.len()];
+    for i in 1..rects.len() {
+        let Some(a) = rects[i] else { continue };
+        for j in 0..i {
+            let Some(b) = rects[j] else { continue };
+            if a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3] {
+                camadas[i] = camadas[i].max((camadas[j] + 1).min(CAMADAS_TRANSPARENTES_MAX - 1));
+            }
+        }
+    }
+    camadas
+}
+
 /// Refletância dielétrica normal (`F0 = ((ior - 1)/(ior + 1))^2`; `ior = 1.5` -> `0.04`).
 #[must_use]
 pub fn dielectric_f0_from_ior(ior: f32) -> f32 {
@@ -195,6 +241,25 @@ pub fn glass_refr_validity(depths: &[f32], w: usize, h: usize, uv: [f32; 2], gla
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vidro_na_frente_da_agua_fica_na_camada_de_cima_e_vizinho_sem_sobreposicao_nao() {
+        let agua = Some([-0.5, -0.5, 0.5, 0.0]);
+        let vidro = Some([0.0, -1.0, 1.0, 1.0]);
+        let ao_lado = Some([-1.0, 0.2, -0.6, 1.0]);
+        assert_eq!(camadas_transparentes(&[agua, vidro, ao_lado, None]), vec![0, 1, 0, 0]);
+        assert_eq!(camadas_transparentes(&[vidro; 5]), vec![0, 1, 2, 2, 2]);
+    }
+
+    #[test]
+    fn retangulo_em_tela_projeta_cruza_a_camera_e_descarta_o_que_esta_atras() {
+        // w = z: perspectiva mínima olhando para +z.
+        let vp = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0]];
+        assert_eq!(retangulo_em_tela(&[-1.0, -1.0, 2.0, 1.0, 1.0, 4.0], &vp), Some([-0.5, -0.5, 0.5, 0.5]));
+        assert_eq!(retangulo_em_tela(&[-1.0, -1.0, -1.0, 1.0, 1.0, 4.0], &vp), Some([-1.0, -1.0, 1.0, 1.0]));
+        assert_eq!(retangulo_em_tela(&[-1.0, -1.0, -4.0, 1.0, 1.0, -2.0], &vp), None);
+        assert_eq!(retangulo_em_tela(&[9.0, 9.0, 1.0, 10.0, 10.0, 1.0], &vp), None);
+    }
 
     #[test]
     fn fresnel_lamina_fina_respeita_incidencia_normal_e_rasante() {

@@ -19,7 +19,7 @@ use crate::instanced::is_bark_like_material;
 use crate::params::ALPHA_MASK_CUTOFF_DEFAULT;
 use crate::rt::bvh_gpu::{pack_nodes, pack_tris, GpuNode, GpuTri};
 use crate::rt::veg_ray_mesh;
-use crate::rt::world::{resolve_tri_surface_pub, GpuTriSurface};
+use crate::rt::world::{resolve_tri_surface_pub, GpuTriSurface, MediaTextura, MediasTexturas};
 use crate::texture_cpu::CpuImage;
 use crate::upload::srgb_to_linear;
 use crate::GpuContext;
@@ -96,6 +96,8 @@ pub struct TlasBlasCache {
     meshes: HashMap<String, (u64, CachedBlas)>,
     /// Camada do atlas por textura; o `Arc` da imagem é guardado para comparar por identidade.
     layers: HashMap<String, (Arc<CpuImage>, Vec<u8>)>,
+    /// Média por textura, válida enquanto o `Arc` da imagem for o mesmo.
+    medias: HashMap<String, (Arc<CpuImage>, MediaTextura)>,
     built: u32,
 }
 
@@ -104,6 +106,17 @@ impl TlasBlasCache {
     #[must_use]
     pub fn built_count(&self) -> u32 {
         self.built
+    }
+
+    fn media(&mut self, id: &str, image: &Arc<CpuImage>) -> MediaTextura {
+        match self.medias.get(id) {
+            Some((source, media)) if Arc::ptr_eq(source, image) => *media,
+            _ => {
+                let media = MediaTextura::de_imagem(image);
+                self.medias.insert(id.to_owned(), (Arc::clone(image), media));
+                media
+            }
+        }
     }
 
     fn alpha_layer(&mut self, id: &str, image: &Arc<CpuImage>) -> Vec<u8> {
@@ -470,6 +483,20 @@ fn build_tlas_cpu_internal(
         }
     }
 
+    // Só as texturas das malhas instanciadas: a folha e o tronco levam a cor média da própria textura.
+    let materiais_das_malhas: std::collections::HashSet<&str> = mesh_by_hash
+        .values()
+        .flat_map(|mesh| mesh.groups.iter().filter_map(|g| g.material_id.as_deref()))
+        .collect();
+    let mut medias = MediasTexturas::new();
+    for mat in scene.materials.iter().filter(|m| materiais_das_malhas.contains(m.id.as_str())) {
+        for t in &mat.textures {
+            if let Some(img) = images.get(&t.texture_id) {
+                medias.insert(t.texture_id.clone(), cache.media(&t.texture_id, img));
+            }
+        }
+    }
+
     let mut blas_map: HashMap<String, BuiltBlas> = HashMap::new();
     let mut mesh_poses: HashMap<String, Vec<BuiltBlas>> = HashMap::new();
     let mut blas_nodes: Vec<GpuNode> = Vec::new();
@@ -499,7 +526,7 @@ fn build_tlas_cpu_internal(
         let resolve = |mat_id: Option<&str>| {
             let mat = mat_id.and_then(|id| scene.materials.iter().find(|m| m.id == id));
             let lc = mat.and_then(|m| mat_alpha.get(m.id.as_str()).copied()).unwrap_or((-1.0, 0.5));
-            (resolve_tri_surface_pub(scene, mat), lc)
+            (resolve_tri_surface_pub(scene, mat, &medias), lc)
         };
         let groups: Vec<(usize, usize, GpuTriSurface, (f32, f32))> = if mesh.groups.is_empty() {
             let (surf, lc) = resolve(fallback_mat);
@@ -602,7 +629,9 @@ fn build_tlas_cpu_internal(
                 let i0 = indices[tri * 3] as usize;
                 let i1 = indices[tri * 3 + 1] as usize;
                 let i2 = indices[tri * 3 + 2] as usize;
+                let roughness = local_surfs[tri].normal_pad[3];
                 local_surfs[tri].normal_pad = face_normal(positions[i0], positions[i1], positions[i2]);
+                local_surfs[tri].normal_pad[3] = roughness;
             }
             blas_surfaces.extend(local_surfs);
             alpha_uvs.extend_from_slice(&base_uvs);
@@ -653,6 +682,7 @@ fn build_tlas_cpu_internal(
 
     cache.meshes.retain(|hash, _| mesh_by_hash.contains_key(hash));
     cache.layers.retain(|id, _| images.contains_key(id));
+    cache.medias.retain(|id, _| images.contains_key(id));
 
     let mut raw_instances: Vec<(Aabb, TlasInstanceGpu)> = Vec::new();
     let mut dynamic_instances: Vec<TlasDynamicInstance> = Vec::new();

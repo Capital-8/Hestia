@@ -535,6 +535,13 @@ impl SsrPass {
         }
     }
 
+    /// Refaz a pirâmide com o HDR corrente: o vidro da próxima camada enxerga a água e os vidros já compostos.
+    pub fn refresh_color_pyramid(&self, encoder: &mut wgpu::CommandEncoder, targets: &FrameTargets) {
+        if let Some(t) = &self.targets {
+            self.encode_color_pyramid(encoder, targets, t);
+        }
+    }
+
     /// Bind group `@group(3)` para o passe de vidro (`alpha-pass`) amostrar o SSR da cena opaca.
     #[must_use]
     pub fn glass_bind_group(&self) -> Option<&wgpu::BindGroup> {

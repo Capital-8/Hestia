@@ -1493,6 +1493,8 @@ pub struct AtmosphereLink {
     /// o traço após preencher todos os 16/16 blocos na resolução atual.
     idle_refining: bool,
     live_idle_frames: u32,
+    /// As nuvens vivas recomeçaram e o cache direcional (reflexos e IBL) ainda não recebeu a chave nova.
+    idle_cache_stale: bool,
     /// F6b: quantos blocos da sombra das nuvens vivas já foram preenchidos desde a montagem.
     shadow_live_seeded: u32,
     /// W41: quadros de prévia já codificados (o passe de nuvens só é instalado a partir do 2º,
@@ -1796,6 +1798,7 @@ impl AtmosphereLink {
             freeze_preview_cloud_clock: false,
             idle_refining: false,
             live_idle_frames: 0,
+            idle_cache_stale: false,
             shadow_live_seeded: 0,
             preview_frames: 0,
             pre_exp_scale: 1.0,
@@ -2066,7 +2069,7 @@ impl AtmosphereLink {
     #[must_use]
     pub fn cloud_settling(&self) -> bool {
         let enabled = self.clouds_enabled_frame;
-        let live_idle_pending = CLOUD_LIVE_PREVIEW && self.idle_refining && self.live_idle_frames < 16;
+        let live_idle_pending = CLOUD_LIVE_PREVIEW && self.idle_refining && (self.live_idle_frames < 16 || self.idle_cache_stale);
         let pending_resync = live_idle_pending || self.cloud_transition.is_some_and(|transition| transition.pending_resync);
         let fade_active = enabled && !self.freeze_preview_cloud_clock && self.cloud_open_fade.is_active();
         clouds_settling(enabled, self.cloud_cache_ready(), pending_resync) || fade_active
@@ -2489,6 +2492,7 @@ impl AtmosphereLink {
                         .filter(|prev| !recreated && prev.sig == sig && !sun_direction_jumped(prev.sun_dir, lighting.sun_direction));
                     let reset = prev.is_none();
                     if reset {
+                        self.idle_cache_stale = true;
                         self.shadow_live_seeded = 0;
                     }
                     let skip_idle_live = self.idle_refining && !reset && self.live_idle_frames >= 16;
@@ -2569,6 +2573,8 @@ impl AtmosphereLink {
                             CLOUD_IDLE_CACHE_ACCUM,
                             work.features(),
                         );
+                        // Daqui em diante quem segura o assentamento é o próprio cache (`cloud_cache_ready`).
+                        self.idle_cache_stale = false;
                     }
                     cloud_layer_m = layer;
                     self.last_preview_cloud = Some(CloudPreviewSnapshot {

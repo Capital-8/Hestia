@@ -47,8 +47,11 @@ struct DdgiFrame {
 const DDGI_TAU: f32 = 6.283185307179586;
 const DDGI_PHI_GOLDEN: f32 = 0.6180339887498949;
 const DDGI_MAX_DIST: f32 = 200.0;
-const DDGI_MAX_POINT_LIGHTS: u32 = 16u;
-const DDGI_MAX_AREA_LIGHTS: u32 = 8u;
+// spec: espelho de `params.rs::DDGI_LIGHT_SAMPLES`.
+const DDGI_LIGHT_SAMPLES: u32 = 4u;
+// Capacidade da lista própria de luzes das sondas (todas as do projeto).
+const DDGI_MAX_POINT_LIGHTS: u32 = 512u;
+const DDGI_MAX_AREA_LIGHTS: u32 = 64u;
 const DDGI_IRRAD_INNER: u32 = 6u;
 const DDGI_DEPTH_INNER: u32 = 14u;
 const DDGI_GROUND_Z_M: f32 = -0.01;
@@ -238,6 +241,44 @@ fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, view: vec3<f32>) ->
     return sum_irr / sum_w;
 }
 
+fn ddgi_luma(c: vec3<f32>) -> f32 {
+    return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+}
+
+// Contribuição difusa da luz local `i` (pontuais primeiro, depois as de área), sem o teste de sombra.
+fn ddgi_light_unshadowed(i: u32, n_pts: u32, p_hit: vec3<f32>, n_hit: vec3<f32>, dir: vec3<f32>, diffuse: vec3<f32>) -> vec3<f32> {
+    if (i < n_pts) {
+        let s = light_incident(p_hit, lights[i]);
+        let nl = max(dot(n_hit, s.l), 0.0);
+        if (!s.visible || nl <= 0.0) {
+            return vec3<f32>(0.0);
+        }
+        return diffuse * s.radiance * (nl / AREA_LIGHT_PI);
+    }
+    let a = area_light_sample(p_hit, n_hit, -dir, diffuse, vec3<f32>(0.04), 1.0, area_lights[i - n_pts]);
+    if (!a.visible) {
+        return vec3<f32>(0.0);
+    }
+    return a.diffuse;
+}
+
+fn ddgi_light_visible(i: u32, n_pts: u32, p_hit: vec3<f32>, p_shadow: vec3<f32>) -> bool {
+    if (i < n_pts) {
+        if ((lights[i].info.x & LIGHT_FLAG_CAST_SHADOW) == 0u) {
+            return true;
+        }
+        let to = lights[i].pos_range.xyz - p_hit;
+        let d = length(to);
+        return d <= 0.02 || traverse(p_shadow, to / d, 1e-4, d - 0.008, true).hit.prim == MISS;
+    }
+    if ((area_lights[i - n_pts].info.y & 1u) == 0u) {
+        return true;
+    }
+    let to = area_lights[i - n_pts].pos_halfw.xyz - p_hit;
+    let d = length(to);
+    return d <= 0.04 || traverse(p_shadow, to / d, 1e-3, d - 0.03, true).hit.prim == MISS;
+}
+
 @compute @workgroup_size(64, 1, 1)
 fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.x;
@@ -299,7 +340,11 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         n_hit = select(face_n, -face_n, from_back);
         albedo = surf.albedo_metal.rgb;
         metalness = surf.albedo_metal.a;
-        emissive = surf.emissive_flags.rgb;
+        // Difusor de luminária com fonte própria (`w < -0,5`) já entra como luz analítica no ponto atingido, como na
+        // captura: somar o emissivo aqui contava a lâmpada duas vezes e o raio que a acertava por acaso manchava a sonda.
+        if (surf.emissive_flags.w >= -0.5) {
+            emissive = surf.emissive_flags.rgb;
+        }
     }
 
     let p_hit = probe_pos + dir * hit_dist;
@@ -317,45 +362,45 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    // 2. Luzes pontuais e spot (limitadas ao orçamento por raio).
-    let n_pts = min(lights_count.count.x, DDGI_MAX_POINT_LIGHTS);
+    // 2. Luzes locais (pontuais, spot e de área): todas as do projeto entram no sorteio, proporcional à
+    // contribuição sem sombra; só as escolhidas pagam o raio de sombra. Espelho de `ddgi_cpu::select_probe_lights`.
     let light_scale = LIGHT_TO_RASTER_SCALE * ddgi.ground_color.w;
-    for (var i = 0u; i < n_pts; i = i + 1u) {
-        let s = light_incident(p_hit, lights[i]);
-        if (s.visible) {
-            let nl = max(dot(n_hit, s.l), 0.0);
-            if (nl > 0.0) {
-                var vis = true;
-                if ((lights[i].info.x & LIGHT_FLAG_CAST_SHADOW) != 0u) {
-                    let dist_l = length(lights[i].pos_range.xyz - p_hit);
-                    if (dist_l > 0.02) {
-                        let sh = traverse(p_shadow, s.l, 1e-4, dist_l - 0.008, true);
-                        vis = sh.hit.prim == MISS;
-                    }
-                }
-                if (vis) {
-                    rad = rad + diffuse * s.radiance * (nl / AREA_LIGHT_PI * light_scale);
-                }
-            }
+    let n_pts = min(lights_count.count.x, DDGI_MAX_POINT_LIGHTS);
+    let n_all = n_pts + min(area_lights_count.count.x, DDGI_MAX_AREA_LIGHTS);
+    var total_w = 0.0;
+    var lit = 0u;
+    for (var i = 0u; i < n_all; i = i + 1u) {
+        let w = ddgi_luma(ddgi_light_unshadowed(i, n_pts, p_hit, n_hit, dir, diffuse));
+        if (w > 0.0) {
+            total_w = total_w + w;
+            lit = lit + 1u;
         }
     }
-
-    // 3. Luzes de área.
-    let n_area = min(area_lights_count.count.x, DDGI_MAX_AREA_LIGHTS);
-    for (var i = 0u; i < n_area; i = i + 1u) {
-        let s = area_light_sample(p_hit, n_hit, -dir, diffuse, vec3<f32>(0.04), 1.0, area_lights[i]);
-        if (s.visible) {
-            var vis = true;
-            if ((area_lights[i].info.y & 1u) != 0u) {
-                let to_area = area_lights[i].pos_halfw.xyz - p_hit;
-                let dist_a = length(to_area);
-                if (dist_a > 0.04) {
-                    let sh = traverse(p_shadow, to_area / dist_a, 1e-3, dist_a - 0.03, true);
-                    vis = sh.hit.prim == MISS;
-                }
+    if (total_w > 0.0) {
+        let all = lit <= DDGI_LIGHT_SAMPLES;
+        let stride = total_w / f32(DDGI_LIGHT_SAMPLES);
+        var next = fract(f32(idx) * DDGI_PHI_GOLDEN + f32(ddgi.dispatch.w) * 0.7548776662) * stride;
+        var taken = 0u;
+        var acc = 0.0;
+        for (var i = 0u; i < n_all; i = i + 1u) {
+            let c = ddgi_light_unshadowed(i, n_pts, p_hit, n_hit, dir, diffuse);
+            let w = ddgi_luma(c);
+            if (w <= 0.0) {
+                continue;
             }
-            if (vis) {
-                rad = rad + s.diffuse * light_scale;
+            acc = acc + w;
+            var factor = 1.0;
+            if (!all) {
+                var hits = 0u;
+                while (taken < DDGI_LIGHT_SAMPLES && next < acc) {
+                    hits = hits + 1u;
+                    taken = taken + 1u;
+                    next = next + stride;
+                }
+                factor = f32(hits) * stride / w;
+            }
+            if (factor > 0.0 && ddgi_light_visible(i, n_pts, p_hit, p_shadow)) {
+                rad = rad + c * (factor * light_scale);
             }
         }
     }
