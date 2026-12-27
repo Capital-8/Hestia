@@ -849,8 +849,13 @@ export class ModelScene {
       }
       const u = this.ultimaAtualizacao;
       if (!u) return;
-      if (this.assinaturaDosPlanosLod(u.p, u.levels) === this.lodAssinatura) return;
-      this.update(u.p, u.levels, u.opt);
+      const plantas = this.vegetacao.ajustarDetalhe(this.cameraLod());
+      if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.update(u.p, u.levels, u.opt);
+      else if (plantas) {
+        // O realce copia instâncias: com as plantas redistribuídas, refaz-se.
+        this.realces.soltarTodos();
+        this.sombra.marcar();
+      } else return;
       this.aoRevisarLod?.();
     }, atrasoMs);
   }
@@ -962,6 +967,7 @@ export class ModelScene {
       const adiarVeg = this.mats.texturasProgressivas && levels.length < p.levels.length && this.vegetacao.instancias === 0;
       if (!adiarVeg) {
         this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
+        this.vegetacao.ajustarDetalhe(this.cameraLod());
         this.model.add(this.vegetacao.grupo);
       }
     }
