@@ -6,7 +6,7 @@
   "hestiaApi": "1.0",
   "runtime": "script",
   "entry": "main.js",
-  "description": "Exporta a cena tesselada do Hestia para o formato nativo .igz do IngeTrazo, com grupos por nível/categoria/elemento, camadas, materiais, tags IFC para takeoff e texturas embutidas quando disponíveis.",
+  "description": "Exporta o modelo 3D para o IngeTrazo (.igz) com camadas, cores e classes IFC. Vegetação não é exportada. / Exports the 3D model to IngeTrazo (.igz) with layers, colors and IFC classes. No vegetation.",
   "author": "Equipe Hestia",
   "license": "MIT",
   "capabilities": ["model.read", "scene.read", "io.export"],

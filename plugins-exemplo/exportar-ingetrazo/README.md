@@ -53,6 +53,11 @@ do arquivo.
 - `scene.ifc_namespace` de 32 hex determinístico (hash de `scene.projectId`/projeto), `app_version:
   "0.6.6"`.
 
+## O que não é exportado
+
+- **Vegetação** (plantas, espalhamentos e trepadeiras): não faz parte da cena entregue aos suplementos.
+- **Texturas procedurais** (geradas pelo Hestia, sem arquivo de imagem): no IngeTrazo o material aparece só com a cor.
+
 ## Empacotar e instalar
 
 ```bash
