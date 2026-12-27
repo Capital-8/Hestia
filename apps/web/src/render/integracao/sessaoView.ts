@@ -132,6 +132,8 @@ export class IntegracaoRenderView {
   private capturaPendente = false;
   /** W71: um pedido de captura prepara a pasta no host; evita duplicar com duplo clique. */
   private capturaEmPreparo = false;
+  /** Preparação de texturas em andamento: a captura espera por ela (sem isto sairia só com as cores dos materiais). */
+  private texturasEmPreparo: Promise<void> | null = null;
   /** W71: aba Render ativa? Usado para pausar a prévia que volta após cancelar um still. */
   private viewAtiva = true;
   private readonly prepararPastaSaida: (dir: string | null) => Promise<PastaSaidaPreparada | null>;
@@ -329,7 +331,7 @@ export class IntegracaoRenderView {
       ...(camera ? { camera } : {}),
       captureDraft: { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) },
     }).catch((erro: unknown) => this.falhar(erro));
-    void this.prepararTexturas(cena);
+    this.iniciarTexturas(cena);
   }
 
   /** Fecha a view: mantém o sidecar vivo por alguns minutos (W10) e persiste a casca/câmera para a próxima abertura. */
@@ -776,6 +778,8 @@ export class IntegracaoRenderView {
         avisar: (captureError) => useRenderView.setState({ captureError }),
         rascunho,
         formats: formatosDaCaptura(rascunho.formats ?? [], announcedFormats({ limits: limites })),
+        texturasPendentes: () => this.texturasEmPreparo,
+        avisoDeTexturas: traduzirI18n(useI18n.getState().lang, 'rv_capture_waiting_textures'),
       });
     } finally {
       this.capturaEmPreparo = false;
@@ -882,7 +886,14 @@ export class IntegracaoRenderView {
     // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
     this.abertura.guardar(projeto, chave, cena);
     this.publicarCena(cenaEnviavel(cena));
-    void this.prepararTexturas(cena);
+    this.iniciarTexturas(cena);
+  }
+
+  private iniciarTexturas(cena: SceneSnapshot): void {
+    const preparo = this.prepararTexturas(cena)
+      .catch((erro: unknown) => diag(`texturas: preparo falhou (${String(erro)})`))
+      .finally(() => { if (this.texturasEmPreparo === preparo) this.texturasEmPreparo = null; });
+    this.texturasEmPreparo = preparo;
   }
 
   /**
