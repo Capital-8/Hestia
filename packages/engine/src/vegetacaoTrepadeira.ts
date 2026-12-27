@@ -174,7 +174,6 @@ function indiceDeRamos(trechos: readonly TrechoRamo[], lado: number): (u: number
 }
 
 interface Candidata {
-  chave: number;
   u: number;
   z: number;
   au: number;
@@ -215,30 +214,41 @@ function gerar(p: Project, t: Trepadeira, folha: EspecFolhaTrepadeira): Trepada 
   const o1 = sorteio(t.semente, 11, 1);
   const o2 = sorteio(t.semente, 11, 2);
   const cabinho = CABINHO_MAXIMO * passoLod;
-  const fila: Candidata[] = [];
+  // Só a ordem de entrada é decidida para todas; a ligação ao ramo é feita quando a folha é de fato usada.
+  const us = new Float64Array(n);
+  const zs = new Float64Array(n);
+  const chaves = new Float64Array(n);
+  const fila = new Int32Array(n);
   for (let i = 0; i < n; i++) {
-    let u = l0 + ((o1 + i * 0.7548776662466927) % 1) * (l1 - l0) + (sorteio(t.semente, i, 21) - 0.5) * lado * 0.5;
-    let z = ((o2 + i * 0.5698402909980532) % 1) * altura + (sorteio(t.semente, i, 22) - 0.5) * lado * 0.5;
-    z = Math.max(Math.min(lado * 0.3, altura / 2), z);
-    u = Math.max(l0, Math.min(l1, u));
+    const u = l0 + ((o1 + i * 0.7548776662466927) % 1) * (l1 - l0) + (sorteio(t.semente, i, 21) - 0.5) * lado * 0.5;
+    const z = ((o2 + i * 0.5698402909980532) % 1) * altura + (sorteio(t.semente, i, 22) - 0.5) * lado * 0.5;
+    us[i] = Math.max(l0, Math.min(l1, u));
+    zs[i] = Math.max(Math.min(lado * 0.3, altura / 2), z);
+    // Mais cheio embaixo; acima da borda irregular só entram folhas soltas.
+    const frac = zs[i]! / altura;
+    let peso = 1 - 0.62 * frac * frac;
+    if (zs[i]! > topoIrregular(t.semente, us[i]!, altura)) peso *= 0.22;
+    peso *= 0.55 + 0.9 * ruido(t.semente ^ 0x33, us[i]! * 2.2, zs[i]! * 2.2);
+    chaves[i] = -Math.log(1 - sorteio(t.semente, i, 23)) / peso;
+    fila[i] = i;
+  }
+  fila.sort((a, b) => chaves[a]! - chaves[b]! || a - b);
+
+  const candidata = (i: number): Candidata | null => {
+    let u = us[i]!;
+    let z = zs[i]!;
     const r = perto(u, z);
-    if (!r) continue;
+    if (!r) return null;
     if (r.d > cabinho) {
       u = r.u + ((u - r.u) * cabinho) / r.d;
       z = r.z + ((z - r.z) * cabinho) / r.d;
     }
     // Perto das bordas laterais a folhagem recua de forma irregular (nada de borda cortada à régua).
-    if (u - l0 < recuoLateral(t.semente, 0, z, l1 - l0) || l1 - u < recuoLateral(t.semente, 1, z, l1 - l0)) continue;
-    if (vaos.some((v, k) => dentroDoVao([v], u, z, folga + 0.5 * recuoLateral(t.semente, u < (v.u0 + v.u1) / 2 ? 2 + 2 * k : 3 + 2 * k, z, l1 - l0)))) continue;
-    if (cruzaVao(vaos, r.u, r.z, u, z, folga)) continue;
-    // Mais cheio embaixo; acima da borda irregular só entram folhas soltas.
-    const frac = z / altura;
-    let peso = 1 - 0.62 * frac * frac;
-    if (z > topoIrregular(t.semente, u, altura)) peso *= 0.22;
-    peso *= 0.55 + 0.9 * ruido(t.semente ^ 0x33, u * 2.2, z * 2.2);
-    fila.push({ chave: -Math.log(1 - sorteio(t.semente, i, 23)) / peso, u, z, au: r.u, az: r.z, indice: i });
-  }
-  fila.sort((a, b) => a.chave - b.chave || a.indice - b.indice);
+    if (u - l0 < recuoLateral(t.semente, 0, z, l1 - l0) || l1 - u < recuoLateral(t.semente, 1, z, l1 - l0)) return null;
+    if (vaos.some((v, k) => dentroDoVao([v], u, z, folga + 0.5 * recuoLateral(t.semente, u < (v.u0 + v.u1) / 2 ? 2 + 2 * k : 3 + 2 * k, z, l1 - l0)))) return null;
+    if (cruzaVao(vaos, r.u, r.z, u, z, folga)) return null;
+    return { u, z, au: r.u, az: r.z, indice: i };
+  };
 
   const sFace = t.face === 'a' ? f.sHi : f.sLo;
   const sinal = t.face === 'a' ? 1 : -1;
@@ -249,8 +259,10 @@ function gerar(p: Project, t: Trepadeira, folha: EspecFolhaTrepadeira): Trepada 
   // Em 100% basta fechar a parede: perseguir os últimos furinhos custaria o dobro de folhas.
   const alvo = Math.min(0.955, t.cobertura) * grade.uteis;
   const folhas: FolhaTrepadeira[] = [];
-  for (const c of fila) {
+  for (const i of fila) {
     if (grade.cobertos >= alvo) break;
+    const c = candidata(i);
+    if (!c) continue;
     const cartao = cartaoDaFolha(f, t, folha, lado, sinal, c);
     // O cartão inteiro fica na parede e fora do vão; a borda recortada da textura sobra pouco dentro dele.
     const meiaU = 0.47 * Math.hypot(cartao.plano.xu, cartao.plano.yu);
