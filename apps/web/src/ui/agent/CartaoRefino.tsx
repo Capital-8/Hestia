@@ -34,12 +34,22 @@ export function CartaoRefino(): ReactElement | null {
             {t('ia_refino_tempo', { tempo: formatarDuracao(atual.decorridoMs) })}
           </span>
         ) : null}
-        {atual.aprovado ? (
+        {atual.naoConferido ? (
+          <span className="chat-ref-selo selo-estimado">{t('ia_refino_nao_conferido')}</span>
+        ) : atual.aprovado ? (
           <span className="chat-ref-selo selo-fabricante">{t('ia_refino_aprovado')}</span>
         ) : !atual.motivoParada ? (
           <span className="chat-ref-selo selo-estimado">{t('ia_refino_em_andamento')}</span>
         ) : null}
       </header>
+
+      {atual.naoConferido && atual.motivoNaoConferido ? (
+        <div className="chat-movel-aviso">{t('ia_refino_nao_conferido')}: {atual.motivoNaoConferido}</div>
+      ) : null}
+
+      {atual.erroReversao ? (
+        <div className="chat-movel-aviso">{t('ia_refino_erro_reversao')}: {atual.erroReversao}</div>
+      ) : null}
 
       {atual.priorizarSilhueta ? (
         <div className="chat-movel-aviso">{t('ia_refino_priorizar_silhueta')}</div>

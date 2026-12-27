@@ -145,27 +145,60 @@ export interface AvaliacaoAprovacao {
   readonly motivos: readonly string[];
 }
 
+function erroPctDeAvisoMedida(mensagem: string | undefined): number | null {
+  if (!mensagem) return null;
+  const m = mensagem.match(/(\d+(?:[.,]\d+)?)\s*mm\b.*?(\d+(?:[.,]\d+)?)\s*mm\b/i);
+  if (!m) return null;
+  const real = Number(m[1]!.replace(',', '.'));
+  const pedido = Number(m[2]!.replace(',', '.'));
+  if (!Number.isFinite(real) || !Number.isFinite(pedido) || pedido <= 0) return null;
+  return (Math.abs(real - pedido) / pedido) * 100;
+}
+
 /**
  * Critério de aprovação do móvel:
- * 1) medidas gerais a até 1% das pedidas;
- * 2) zero avisos estruturais (`solta`, `atravessa`, `erro`, `apoio`);
- * 3) notas de todos os 5 grupos >= 8 E zero defeitos graves.
+ * 1) medidas gerais a até 1% (ou `toleranciaPct` informada pela pessoa) das pedidas, sem aviso `tipo: 'medida'` fora da tolerância;
+ * 2) conferência e comparação concluídas sem erro (`!naoConferido`);
+ * 3) zero avisos estruturais (`solta`, `atravessa`, `erro`, `apoio`);
+ * 4) notas de todos os 5 grupos >= 8 E zero defeitos graves.
  * Medidas certas SOZINHAS nunca aprovam!
  */
 export function criterioAprovacaoMovel(entrada: {
   readonly medidas: readonly ChatDiffMedida[];
-  readonly avisosConferir: readonly { readonly tipo: string }[];
+  readonly avisosConferir: readonly { readonly tipo: string; readonly mensagem?: string }[];
   readonly notas?: ChatReviewScores;
   readonly defeitos: readonly ChatReviewDefect[];
+  readonly toleranciaPct?: number;
+  readonly naoConferido?: boolean;
+  readonly motivoNaoConferido?: string;
 }): AvaliacaoAprovacao {
   const motivos: string[] = [];
-  const foraMedida = entrada.medidas.filter((m) => Math.abs(m.diferencaPct) > ERRO_MEDIDA_MAX_PCT);
-  const medidasOk = foraMedida.length === 0;
-  if (!medidasOk) motivos.push(`medidas fora de 1%: ${foraMedida.map((m) => m.nome).join(', ')}`);
+  const tol =
+    typeof entrada.toleranciaPct === 'number' && Number.isFinite(entrada.toleranciaPct) && entrada.toleranciaPct >= 0
+      ? entrada.toleranciaPct
+      : ERRO_MEDIDA_MAX_PCT;
+  const foraMedida = entrada.medidas.filter((m) => Math.abs(m.diferencaPct) > tol);
+  const avisosMedidaFora = entrada.avisosConferir.filter((a) => {
+    if (a.tipo !== 'medida') return false;
+    if (tol <= ERRO_MEDIDA_MAX_PCT) return true;
+    const pct = erroPctDeAvisoMedida(a.mensagem);
+    return pct === null || pct > tol;
+  });
+  const naoConferido = entrada.naoConferido === true;
+  if (naoConferido) {
+    motivos.push(`não conferido: ${entrada.motivoNaoConferido ?? 'falha na conferência'}`);
+  }
+  const medidasOk = foraMedida.length === 0 && avisosMedidaFora.length === 0 && !naoConferido;
+  if (foraMedida.length > 0) {
+    motivos.push(`medidas fora de ${tol}%: ${foraMedida.map((m) => m.nome).join(', ')}`);
+  }
+  if (avisosMedidaFora.length > 0) {
+    motivos.push(`aviso de medida na conferência: ${avisosMedidaFora[0]!.mensagem ?? 'fora da tolerância'}`);
+  }
 
   const estruturais = entrada.avisosConferir.filter((a) => AVISOS_ESTRUTURAIS.has(a.tipo));
-  const estruturalOk = estruturais.length === 0;
-  if (!estruturalOk) motivos.push(`${estruturais.length} aviso(s) estrutural(is) na conferência`);
+  const estruturalOk = estruturais.length === 0 && !naoConferido;
+  if (estruturais.length > 0) motivos.push(`${estruturais.length} aviso(s) estrutural(is) na conferência`);
 
   const graves = entrada.defeitos.filter((d) => d.gravidade === 'grave');
   const semDefeitoGrave = graves.length === 0;
@@ -192,7 +225,7 @@ export function criterioAprovacaoMovel(entrada: {
   if (!notasOk) motivos.push(`nota mínima ${menorNota}/10 abaixo de ${NOTA_MINIMA_APROVACAO}/10`);
 
   return {
-    aprovado: medidasOk && estruturalOk && notasOk && semDefeitoGrave,
+    aprovado: !naoConferido && medidasOk && estruturalOk && notasOk && semDefeitoGrave,
     medidasOk,
     estruturalOk,
     notasOk,

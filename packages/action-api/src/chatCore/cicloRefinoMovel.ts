@@ -23,6 +23,14 @@ import type {
 } from '../chat.ts';
 import type { CaptureRequest, CaptureResult } from '../capture.ts';
 import type { JsonValue } from '../types.ts';
+import {
+  extrairAvisosConferir,
+  extrairMedidas,
+  extrairMedidasDoSnapshot,
+  extrairToleranciaPctPedido,
+  medidasPedidasFaltantes,
+  mensagemDeErro,
+} from './cicloRefinoApoio.ts';
 import { ControladorRefinoMovel, precisaBuscaOuRevisaoMovel } from './refinoMovel.ts';
 import {
   estimarCustoChamada,
@@ -202,31 +210,6 @@ export class RegistroRefinosAtivos {
   }
 }
 
-function extrairAvisosConferir(bruto: unknown): { tipo: string; mensagem: string }[] {
-  if (!isRecord(bruto) || !Array.isArray(bruto.avisos)) return [];
-  return bruto.avisos
-    .filter(isRecord)
-    .map((a) => ({
-      tipo: typeof a.tipo === 'string' ? a.tipo : 'erro',
-      mensagem: typeof a.mensagem === 'string' ? a.mensagem : 'aviso de conferência',
-    }));
-}
-
-function extrairMedidas(bruto: unknown): ChatDiffMedida[] {
-  if (!isRecord(bruto) || !Array.isArray(bruto.medidas)) return [];
-  const out: ChatDiffMedida[] = [];
-  for (const m of bruto.medidas) {
-    if (!isRecord(m) || typeof m.nome !== 'string') continue;
-    const fichaMm = typeof m.fichaMm === 'number' ? m.fichaMm : null;
-    const modeloMm = typeof m.modeloMm === 'number' ? m.modeloMm : null;
-    const diferencaMm = typeof m.diferencaMm === 'number' ? m.diferencaMm : null;
-    const diferencaPct = typeof m.diferencaPct === 'number' ? m.diferencaPct : null;
-    if (fichaMm === null || modeloMm === null || diferencaMm === null || diferencaPct === null) continue;
-    out.push({ nome: m.nome, fichaMm, modeloMm, diferencaMm, diferencaPct });
-  }
-  return out;
-}
-
 function referenciaAtivaImagem(estado: EstadoMovelTurno): ChatRefThumbnail | null {
   const doCartao = estado.referencias?.itens.find((i) => i.thumbnail?.base64)?.thumbnail;
   if (doCartao) return doCartao;
@@ -269,23 +252,29 @@ export async function avaliarRefinoMovel(opts: {
 
   // 1) Conferência numérica real
   let avisos: { tipo: string; mensagem: string }[] = [];
+  const errosConferencia: string[] = [];
   try {
     const conf = await opts.executarAcaoLeitura('criador.conferir', { familiaId });
     avisos = extrairAvisosConferir(conf);
-  } catch {
-    avisos = [];
+  } catch (erro) {
+    errosConferencia.push(`conferência falhou: ${mensagemDeErro(erro)}`);
   }
   if (opts.stopped() || estado.decisaoPessoa) return { acao: 'parado' };
 
   const refImg = referenciaAtivaImagem(estado);
-  const fichaMm = estado.referencias?.medidasUsadas ?? {};
-  const temRef = Boolean(refImg) || Object.keys(fichaMm).length > 0;
-  const precisaRevisar = precisaBuscaOuRevisaoMovel(estado.pedidoUsuario) || temRef || avisos.length > 0;
+  const fichaEfetiva: Record<string, number> = {
+    ...extrairMedidasDoSnapshot(estado.ultimoSnapshot),
+    ...(estado.referencias?.medidasUsadas ?? {}),
+  };
+  const temRef = Boolean(refImg) || Object.keys(fichaEfetiva).length > 0;
+  const precisaRevisar =
+    errosConferencia.length > 0 || precisaBuscaOuRevisaoMovel(estado.pedidoUsuario) || temRef || avisos.length > 0;
   if (!precisaRevisar) return { acao: 'nenhuma' };
 
   // 2) Captura e comparação real
   const capturasEmitidas: ChatVisualCapture[] = [];
   let medidas: ChatDiffMedida[] = [];
+  let comparacaoFalhou = false;
   try {
     const cmp = await opts.executarAcaoLeitura('criador.comparar', {
       familiaId,
@@ -293,7 +282,7 @@ export async function avaliarRefinoMovel(opts: {
       largura: 360,
       altura: 240,
       ...(refImg ? { referenciaBase64: refImg.base64 } : {}),
-      ...(Object.keys(fichaMm).length > 0 ? { fichaMm } : {}),
+      ...(Object.keys(fichaEfetiva).length > 0 ? { fichaMm: fichaEfetiva } : {}),
     });
     medidas = extrairMedidas(cmp);
     if (isRecord(cmp) && typeof cmp.imagemBase64 === 'string' && cmp.imagemBase64.length > 0) {
@@ -307,8 +296,15 @@ export async function avaliarRefinoMovel(opts: {
       estado.ultimaComparacao = imgCmp;
       capturasEmitidas.push({ kind: 'comparacao', label: imgCmp.caption!, image: imgCmp });
     }
-  } catch {
-    // Fallback para captura simples do móvel.
+  } catch (erro) {
+    comparacaoFalhou = true;
+    errosConferencia.push(`comparação falhou: ${mensagemDeErro(erro)}`);
+  }
+  if (!comparacaoFalhou && Object.keys(fichaEfetiva).length > 0) {
+    const faltantes = medidasPedidasFaltantes(fichaEfetiva, medidas);
+    if (faltantes.length > 0) {
+      errosConferencia.push(`medida pedida não conferida: ${faltantes.join(', ')}`);
+    }
   }
   if (opts.capturar && estado.ultimaComparacao === null) {
     try {
@@ -377,15 +373,19 @@ export async function avaliarRefinoMovel(opts: {
   }
   if (opts.stopped() || estado.decisaoPessoa) return { acao: 'parado' };
 
-  // 4) Controlador de rodadas (respeita `maxRounds`, `maxCostUsd`, rollback e parada na 1ª sem melhora)
+  // 4) Controlador de rodadas (respeita `maxRounds`, `maxCostUsd`, tolerância, rollback e parada na 1ª sem melhora)
+  const toleranciaPct = extrairToleranciaPctPedido(estado.pedidoUsuario);
   estado.controlador ??= new ControladorRefinoMovel<unknown>({
     maxRodadas: prefs.maxRounds,
     maxCustoUsd: prefs.maxCostUsd,
+    ...(toleranciaPct !== undefined ? { toleranciaPct } : {}),
   });
   if (estado.decisaoPessoa === 'aceitar') estado.controlador.aceitar();
   if (estado.decisaoPessoa === 'parar') estado.controlador.parar();
 
   const imgRodada = estado.ultimaComparacao ?? estado.ultimaFotoMovel ?? undefined;
+  const naoConferido = errosConferencia.length > 0;
+  const motivoNaoConferido = naoConferido ? errosConferencia.join('; ') : undefined;
   const saida = estado.controlador.registrarRodada({
     familiaId,
     snapshot: estado.ultimoSnapshot ? structuredClone(estado.ultimoSnapshot) : null,
@@ -395,26 +395,37 @@ export async function avaliarRefinoMovel(opts: {
     defeitos,
     custoRodadaUsd,
     custoEstimado,
+    ...(naoConferido ? { naoConferido: true, motivoNaoConferido } : {}),
     ...(imgRodada ? { imagem: imgRodada } : {}),
   });
-  estado.ultimaRodadaEmitida = saida.round;
-  opts.emit({ type: 'refinement', threadId, round: saida.round });
 
-  // 5) Rollback REAL do projeto para a melhor versão em caso de piora (1 passo de desfazer)
+  // 5) Rollback REAL antes de emitir o evento (falha nunca fica silenciosa)
+  let roundFinal: ChatRefinementRound = saida.round;
   if (saida.reverterPara?.snapshot) {
     try {
       await opts.reverterFamilia(structuredClone(saida.reverterPara.snapshot));
       estado.ultimoSnapshot = structuredClone(saida.reverterPara.snapshot);
-    } catch {
-      // Se o host recusar, mantém registro no evento.
+    } catch (erro) {
+      const { revertidoPara: _rv, ...semReversao } = saida.round;
+      const erroReversao = `não foi possível voltar à versão ${saida.reverterPara.rodada}: ${mensagemDeErro(erro)}`;
+      roundFinal = { ...semReversao, aprovado: false, erroReversao };
     }
   }
+  estado.ultimaRodadaEmitida = roundFinal;
+  opts.emit({ type: 'refinement', threadId, round: roundFinal });
 
   if (!saida.continuar) {
     if (opts.registrarEtapaFinal) {
+      const tituloFinal = roundFinal.erroReversao
+        ? `Refino encerrado: ${roundFinal.erroReversao}`
+        : roundFinal.naoConferido
+          ? 'Refino encerrado: não conferido'
+          : roundFinal.aprovado
+            ? 'Modelo aprovado nos critérios de qualidade'
+            : `Refino encerrado: ${saida.motivoParada ?? 'melhor versão entregue'}`;
       await opts.registrarEtapaFinal({
         stage: 'final',
-        title: saida.round.aprovado ? 'Modelo aprovado nos critérios de qualidade' : `Refino encerrado: ${saida.motivoParada ?? 'melhor versão entregue'}`,
+        title: tituloFinal,
         ...(medidas.length > 0 ? { diffsMm: medidas } : {}),
         ...(imgRodada ? { image: imgRodada } : {}),
       });

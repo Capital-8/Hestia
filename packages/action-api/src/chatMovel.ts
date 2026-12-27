@@ -74,7 +74,10 @@ export interface ChatRefinementRound {
   readonly defeitos: readonly ChatReviewDefect[];
   readonly medidas: readonly ChatDiffMedida[];
   readonly aprovado: boolean;
+  readonly naoConferido?: boolean;
+  readonly motivoNaoConferido?: string;
   readonly revertidoPara?: number;
+  readonly erroReversao?: string;
   readonly motivoParada?: string;
   readonly custoRodadaUsd?: number;
   readonly custoAcumuladoUsd?: number;

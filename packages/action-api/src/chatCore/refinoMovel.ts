@@ -35,6 +35,7 @@ export interface OpcoesRefinoMovel {
   readonly maxRodadas?: number;
   readonly maxCustoUsd?: number;
   readonly maxSemMelhora?: number;
+  readonly toleranciaPct?: number;
   readonly agora?: () => number;
 }
 
@@ -46,6 +47,7 @@ export interface VersaoRefinoMovel<TSnapshot = unknown> {
   readonly menorNota: number;
   readonly graves: number;
   readonly estruturais: number;
+  readonly medidasOk: boolean;
   readonly round: ChatRefinementRound;
 }
 
@@ -53,11 +55,13 @@ export interface EntradaRodadaRefino<TSnapshot = unknown> {
   readonly familiaId: string;
   readonly snapshot: TSnapshot;
   readonly medidas: readonly ChatDiffMedida[];
-  readonly avisosConferir: readonly { readonly tipo: string }[];
+  readonly avisosConferir: readonly { readonly tipo: string; readonly mensagem?: string }[];
   readonly notas?: ChatReviewScores;
   readonly defeitos: readonly ChatReviewDefect[];
   readonly custoRodadaUsd?: number;
   readonly custoEstimado?: boolean;
+  readonly naoConferido?: boolean;
+  readonly motivoNaoConferido?: string;
   readonly imagem?: ChatImage;
 }
 
@@ -75,19 +79,21 @@ function pontuacaoDaVersao(
   avaliacao: ReturnType<typeof criterioAprovacaoMovel>,
   defeitos: readonly ChatReviewDefect[],
   avisosEstruturais: number,
+  avisosMedida: number,
   medidas: readonly ChatDiffMedida[],
 ): number {
   const graves = defeitos.filter((d) => d.gravidade === 'grave').length;
   const importantes = defeitos.filter((d) => d.gravidade === 'importante').length;
   const erroMedioMedida =
     medidas.length === 0 ? 0 : medidas.reduce((s, m) => s + Math.min(20, Math.abs(m.diferencaPct)), 0) / medidas.length;
-  return Math.round((avaliacao.mediaNotas * 10 - graves * 30 - importantes * 6 - avisosEstruturais * 12 - erroMedioMedida * 2) * 100) / 100;
+  return Math.round((avaliacao.mediaNotas * 10 - graves * 30 - importantes * 6 - avisosEstruturais * 12 - avisosMedida * 10 - erroMedioMedida * 2) * 100) / 100;
 }
 
 export class ControladorRefinoMovel<TSnapshot = unknown> {
   private readonly maxRodadas: number;
   private readonly maxCustoUsd: number;
   private readonly maxSemMelhora: number;
+  private readonly toleranciaPct: number | undefined;
   private readonly agora: () => number;
   private readonly iniciadoEm: number;
   private readonly versoes: VersaoRefinoMovel<TSnapshot>[] = [];
@@ -102,6 +108,7 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
     this.maxRodadas = Math.max(1, Math.min(8, Math.floor(opcoes.maxRodadas ?? limitePadrao)));
     this.maxCustoUsd = Math.max(0.01, opcoes.maxCustoUsd ?? 1.0);
     this.maxSemMelhora = Math.max(1, opcoes.maxSemMelhora ?? 1);
+    this.toleranciaPct = opcoes.toleranciaPct;
     this.agora = opcoes.agora ?? Date.now;
     this.iniciadoEm = this.agora();
   }
@@ -136,10 +143,14 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
       avisosConferir: entrada.avisosConferir,
       ...(entrada.notas ? { notas: entrada.notas } : {}),
       defeitos: entrada.defeitos,
+      ...(this.toleranciaPct !== undefined ? { toleranciaPct: this.toleranciaPct } : {}),
+      ...(entrada.naoConferido !== undefined ? { naoConferido: entrada.naoConferido } : {}),
+      ...(entrada.motivoNaoConferido !== undefined ? { motivoNaoConferido: entrada.motivoNaoConferido } : {}),
     });
     const graves = entrada.defeitos.filter((d) => d.gravidade === 'grave').length;
     const estruturais = entrada.avisosConferir.filter((a) => AVISOS_GRAVES.has(a.tipo)).length;
-    const pontuacao = pontuacaoDaVersao(avaliacao, entrada.defeitos, estruturais, entrada.medidas);
+    const avisosMedida = entrada.avisosConferir.filter((a) => a.tipo === 'medida').length;
+    const pontuacao = pontuacaoDaVersao(avaliacao, entrada.defeitos, estruturais, avisosMedida, entrada.medidas);
 
     let reverterPara: VersaoRefinoMovel<TSnapshot> | undefined;
     const anteriorMelhor = this.melhor;
@@ -149,10 +160,12 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
       const melhorou =
         pontuacao > anteriorMelhor.pontuacao + 0.05 &&
         graves <= anteriorMelhor.graves &&
-        estruturais <= anteriorMelhor.estruturais;
+        estruturais <= anteriorMelhor.estruturais &&
+        (!anteriorMelhor.medidasOk || avaliacao.medidasOk);
       const piorou =
         graves > anteriorMelhor.graves ||
         estruturais > anteriorMelhor.estruturais ||
+        (anteriorMelhor.medidasOk && !avaliacao.medidasOk) ||
         pontuacao < anteriorMelhor.pontuacao - 0.05;
       if (melhorou) {
         this.semMelhora = 0;
@@ -167,8 +180,11 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
     else if (this.paradoPelaPessoa) motivoParada = 'parado pela pessoa';
     else if (avaliacao.aprovado) motivoParada = 'aprovado nos critérios de qualidade e medidas';
     else if (this.custoAcumulado >= this.maxCustoUsd) motivoParada = `limite de custo atingido ($${this.custoAcumulado.toFixed(2)})`; // units-ok: custo em USD
-    else if (this.semMelhora >= this.maxSemMelhora) motivoParada = `${this.semMelhora} rodadas consecutivas sem melhora`;
-    else if (rodada >= this.maxRodadas) motivoParada = `limite de ${this.maxRodadas} rodadas atingido`;
+    else if (this.semMelhora >= this.maxSemMelhora) {
+      motivoParada = this.semMelhora === 1 ? '1 rodada sem melhora' : `${this.semMelhora} rodadas consecutivas sem melhora`;
+    } else if (rodada >= this.maxRodadas) {
+      motivoParada = this.maxRodadas === 1 ? 'limite de 1 rodada atingido' : `limite de ${this.maxRodadas} rodadas atingido`;
+    }
 
     const round: ChatRefinementRound = {
       rodada,
@@ -178,6 +194,8 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
       defeitos: entrada.defeitos,
       medidas: entrada.medidas,
       aprovado: avaliacao.aprovado,
+      ...(entrada.naoConferido ? { naoConferido: true } : {}),
+      ...(entrada.naoConferido && entrada.motivoNaoConferido ? { motivoNaoConferido: entrada.motivoNaoConferido } : {}),
       ...(reverterPara ? { revertidoPara: reverterPara.rodada } : {}),
       ...(motivoParada ? { motivoParada } : {}),
       custoRodadaUsd: Math.round(custoRodada * 10000) / 10000,
@@ -196,6 +214,7 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
       menorNota: avaliacao.menorNota,
       graves,
       estruturais,
+      medidasOk: avaliacao.medidasOk,
       round,
     };
     this.versoes.push(versao);
