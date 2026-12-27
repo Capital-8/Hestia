@@ -1016,17 +1016,9 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         let emissive = vec3<f32>(emissive_decode(emissive_encoded.r), emissive_decode(emissive_encoded.g), emissive_decode(emissive_encoded.b));
         direct = min(direct + emissive, vec3<f32>(HDR_F16_MAX));
     }
-    // Atenuação atmosférica mínima por distância, para o horizonte não ficar chapado.
-    // Ficha W66: num interior fechado a visibilidade do céu (`lighting.y`) é < 1; a névoa de
-    // distância mistura a cor do horizonte em TODO pixel e, com a auto-exposição clareando, virava
-    // véu. Ela só entra na proporção do céu que o pixel realmente vê.
-    let distance = linear_depth(depth);
-    let far_d = max(distance - 25.0, 0.0);
-    let haze = 1.0 - exp(-far_d * 0.0045);
-    // `frame.sky_horizon.w` carrega `daylight` solar real (0 à noite, evitando faixa clara quando a Lua está alta).
-    let haze_day = clamp(frame.sky_horizon.w, 0.0, 1.0);
-    let color = mix(direct, frame.sky_horizon.rgb, clamp(haze, 0.0, 0.88) * 0.72 * sky_visibility * haze_day);
-    return vec4<f32>(color, 1.0);
+    // A névoa vem só da cena (`encode_fog`, com a densidade do projeto): com densidade 0 a prévia tem de
+    // sair limpa a qualquer distância, como a captura.
+    return vec4<f32>(direct, 1.0);
 }
 
 // F2.5: base real SH até banda 2 (espelho de `ao_cpu::sh9_basis`), na ordem dos coeficientes.
