@@ -93,12 +93,25 @@ describe('esquecimento por namespace', () => {
   });
 });
 
+describe('preparações simultâneas', () => {
+  it('a mesma chave é gravada uma vez só, e uma falha não fica guardada', async () => {
+    const gravar = vi.fn(async (nome: string) => { await new Promise((r) => setTimeout(r, 5)); return { caminho: nome, blake3: 'blake3:sim' }; });
+    const pedir = (): Promise<unknown> => gravarNoArmazem('veg:sim', 'sim.png', Uint8Array.from([1]), gravar);
+    const [a, b, c] = await Promise.all([pedir(), pedir(), pedir()]);
+    expect(gravar).toHaveBeenCalledTimes(1);
+    expect([b, c]).toEqual([a, a]);
+    const falha = vi.fn(async () => { throw new Error('disco'); });
+    await expect(gravarNoArmazem('veg:nao', 'n.png', Uint8Array.from([1]), falha)).rejects.toThrow('disco');
+    await expect(gravarNoArmazem('veg:nao', 'n.png', Uint8Array.from([1]), gravar)).resolves.toBeTruthy();
+  });
+});
+
 describe('gravarTexturaNoDesktop (único gravador)', () => {
   it('usa render_gravar_textura e devolve caminho + BLAKE3', async () => {
     const invoke = vi.fn(async () => ({ caminho: '/cache/texturas/a.jpg', blake3: BLAKE3_A }));
     (globalThis as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } };
     await expect(gravarTexturaNoDesktop('a.jpg', Uint8Array.from([7, 8]))).resolves.toEqual({ caminho: '/cache/texturas/a.jpg', blake3: BLAKE3_A });
-    expect(invoke).toHaveBeenCalledWith('render_gravar_textura', { nome: 'a.jpg', bytes: [7, 8] });
+    expect(invoke).toHaveBeenCalledWith('render_gravar_textura', { nome: 'a.jpg', dados: 'Bwg=' });
   });
 
   it('sem o app desktop lança; resposta sem caminho/blake3 também', async () => {

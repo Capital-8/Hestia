@@ -21,7 +21,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { migrateProject } from '@hestia/model';
+import { base64ToBytes, migrateProject } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useRenderView } from '../../editor/renderView.ts';
 import { IntegracaoRenderView } from './sessaoView.ts';
@@ -112,7 +112,7 @@ function prepararCenario(): Cenario {
       case 'render_pasta_saida_padrao':
         return base;
       case 'render_gravar_textura': {
-        const bytes = Uint8Array.from(args.bytes as number[]);
+        const bytes = base64ToBytes(String(args.dados));
         writeFileSync(path.join(texturas, String(args.nome)), bytes);
         return { caminho: String(args.nome), blake3: createHash('sha256').update(bytes).digest('hex') };
       }

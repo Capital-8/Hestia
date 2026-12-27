@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { createEmptyProject, makePlanta, makeTrepadeira, makeWall } from '@hestia/model';
+import { base64ToBytes, createEmptyProject, makePlanta, makeTrepadeira, makeWall } from '@hestia/model';
 import { blake3Hex, type SceneSnapshot } from '@hestia/plugin-api';
 import { CATALOGO_VEGETACAO } from '@hestia/render';
 import { editor } from '../../editor/controller.ts';
@@ -113,7 +113,7 @@ describe('materiais de vegetação que chegam ao motor', () => {
       return { ok: true, status: 200, arrayBuffer: async () => bytes };
     });
     (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
-      invoke: async (_c: string, a: { nome: string; bytes: number[] }) => ({ caminho: a.nome, blake3: blake3Hex(Uint8Array.from(a.bytes)) }),
+      invoke: async (_c: string, a: { nome: string; dados: string }) => ({ caminho: a.nome, blake3: blake3Hex(base64ToBytes(a.dados)) }),
     };
     CATALOGO_VEGETACAO.forEach((especie, i) => plantar(`p${i}`, especie.id, i * 8, especie.alturaPadraoM));
     editor.store.exec({ type: 'addTrepadeira', trepadeira: makeTrepadeira({ id: 't1', levelId: 'lv_0', hostId: 'w1', especieId: 'clusia' }) });
@@ -146,7 +146,7 @@ const ligarDesktop = (): void => {
     return Promise.resolve({ ok: true, status: 200, arrayBuffer: async () => bytes });
   });
   (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
-    invoke: async (_c: string, a: { nome: string; bytes: number[] }) => ({ caminho: a.nome, blake3: blake3Hex(Uint8Array.from(a.bytes)) }),
+    invoke: async (_c: string, a: { nome: string; dados: string }) => ({ caminho: a.nome, blake3: blake3Hex(base64ToBytes(a.dados)) }),
   };
 };
 

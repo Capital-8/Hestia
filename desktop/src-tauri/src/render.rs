@@ -1442,6 +1442,19 @@ fn caminho_utf8(caminho: &std::path::Path) -> Result<String, String> {
         .ok_or_else(|| format!("o caminho {} não é UTF-8", caminho.display()))
 }
 
+/// Bytes de uma textura vinda da interface em base64, com o teto conferido antes de decodificar.
+fn bytes_da_textura(dados: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine as _;
+    if dados.len() / 4 * 3 > TEXTURE_BYTES_MAX + 2 {
+        return Err(format!(
+            "textura acima do limite de {TEXTURE_BYTES_MAX} bytes"
+        ));
+    }
+    base64::engine::general_purpose::STANDARD
+        .decode(dados)
+        .map_err(|e| format!("textura com base64 inválido: {e}"))
+}
+
 /// Grava uma textura baixada pelo front no cache do app e devolve o BLAKE3 dos **bytes do arquivo**
 /// (o `hash` de `CONTRATO-CENA §3.5`). O comando não lê arquivos arbitrários: só escreve em
 /// `<app_cache_dir>/texturas` e nunca devolve o conteúdo de outro caminho.
@@ -1449,9 +1462,10 @@ fn caminho_utf8(caminho: &std::path::Path) -> Result<String, String> {
 pub async fn render_gravar_textura(
     app: AppHandle,
     nome: String,
-    bytes: Vec<u8>,
+    dados: String,
 ) -> Result<TexturaGravada, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let bytes = bytes_da_textura(&dados)?;
         let dir = pasta_texturas(&app)?;
         gravar_textura_em(&dir, &nome, &bytes)
     })
@@ -1474,7 +1488,10 @@ fn pasta_galeria_hdri(app: &AppHandle) -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("HESTIA_HDRI_GALERIA_DIR") {
         return Some(PathBuf::from(dir));
     }
-    app.path().resource_dir().ok().map(|dir| dir.join("hdri-galeria"))
+    app.path()
+        .resource_dir()
+        .ok()
+        .map(|dir| dir.join("hdri-galeria"))
 }
 
 /// Nomes da galeria presentes na pasta de recursos (lista vazia quando a pasta não existe).
@@ -1503,7 +1520,8 @@ pub async fn render_hdri_galeria_ler(app: AppHandle, nome: String) -> Result<Res
         }
         let dir = pasta_galeria_hdri(&app)
             .ok_or_else(|| "pasta de recursos da galeria de HDRI indisponível".to_owned())?;
-        std::fs::read(dir.join(&nome)).map_err(|e| format!("arquivo da galeria ausente: {nome} ({e})"))
+        std::fs::read(dir.join(&nome))
+            .map_err(|e| format!("arquivo da galeria ausente: {nome} ({e})"))
     })
     .await
     .map_err(|e| format!("falha interna ao ler a galeria de HDRI: {e}"))?
@@ -2644,6 +2662,19 @@ mod tests {
             b"abd".to_vec()
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn textura_em_base64_volta_aos_mesmos_bytes_e_recusa_lixo_e_excesso() {
+        assert_eq!(
+            super::bytes_da_textura("AAECA/8=").unwrap(),
+            [0, 1, 2, 3, 255]
+        );
+        assert!(super::bytes_da_textura("não é base64").is_err());
+        let excesso = "A".repeat((super::TEXTURE_BYTES_MAX / 3 + 2) * 4);
+        assert!(super::bytes_da_textura(&excesso)
+            .unwrap_err()
+            .contains("limite"));
     }
 
     #[test]

@@ -31,6 +31,7 @@ import {
   hashDoContrato,
   mensagemDoErro,
   texturaNoArmazem,
+  umaPorVez,
   type ConteudoComTexturas,
   type DependenciasTexturas,
   type GravadorDeTextura,
@@ -319,7 +320,7 @@ async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteu
       trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3) });
       continue;
     }
-    const gerada = await gerarPngProcedural(info.receita, deps.decodificarWebp ? { decodificarWebp: deps.decodificarWebp } : {});
+    const gerada = await umaPorVez(`gerar:${chave}`, () => gerarPngProcedural(info.receita, deps.decodificarWebp ? { decodificarWebp: deps.decodificarWebp } : {}));
     if (!gerada.ok) {
       emitirAviso(conteudo, resolvidas, gerada.codigo, textura.id, gerada.detalhe);
       falharam.add(textura.id);

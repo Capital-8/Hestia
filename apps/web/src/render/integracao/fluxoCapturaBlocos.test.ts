@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyProject, makeWall } from '@hestia/model';
+import { base64ToBytes, createEmptyProject, makeWall } from '@hestia/model';
 import { cleanRenderSettings, renderSettingsHash } from '@hestia/plugin-api';
 import { editor } from '../../editor/controller.ts';
 import { useOptionalComponents } from '../../editor/optionalComponents.ts';
@@ -203,7 +203,7 @@ function instalarAmbiente(autoConcluirStill = true): { reg: RegistroFluxo; limpa
       case 'render_gravar_metadados':
         return null;
       case 'render_gravar_textura': {
-        const bytes = Uint8Array.from(args.bytes as number[]);
+        const bytes = base64ToBytes(String(args.dados));
         return { caminho: String(args.nome), blake3: createHash('sha256').update(bytes).digest('hex') };
       }
       case 'optional_components_list':

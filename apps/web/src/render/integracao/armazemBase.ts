@@ -3,6 +3,7 @@
  * tipos das dependências e avisos estruturados uma vez por sessão.
  */
 
+import { bytesToBase64 } from '@hestia/model';
 import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
 import { avisarUmaVez, type AvisoTextura } from './avisosTextura.ts';
 import type { DecodificadorWebp } from './proceduraisParaPng.ts';
@@ -81,6 +82,7 @@ export function lembrarTextura(chave: ChaveDeArmazem, valor: TexturaNoArmazem): 
 /** Esquece o armazém inteiro (sessão/projeto novo). */
 export function esquecerArmazemTexturas(): void {
   armazem.clear();
+  emAndamento.clear();
   porBlake3.clear();
 }
 
@@ -106,13 +108,13 @@ function invokeDoTauri(): Invoke | null {
 }
 
 /**
- * Grava no cache do app pelo comando Tauri. Os bytes vão como `number[]` porque o IPC do Tauri 2 serializa os argumentos
- * em JSON; nenhum byte de imagem volta pelo comando (só caminho + BLAKE3). É o único gravador do render.
+ * Grava no cache do app pelo comando Tauri. Os argumentos viajam em JSON: em base64 a imagem ocupa cerca de um terço do que
+ * ocuparia como `number[]`, e a interface não para montando uma lista de milhões de números; nenhum byte de imagem volta pelo comando (só caminho + BLAKE3). É o único gravador do render.
  */
 export async function gravarTexturaNoDesktop(nome: string, bytes: Uint8Array): Promise<TexturaGravada> {
   const invoke = invokeDoTauri();
   if (!invoke) throw new Error('gravar textura exige o app desktop');
-  const resposta = await invoke('render_gravar_textura', { nome, bytes: Array.from(bytes) });
+  const resposta = await invoke('render_gravar_textura', { nome, dados: bytesToBase64(bytes) });
   if (!resposta || typeof resposta !== 'object') throw new Error('render_gravar_textura sem resposta');
   const gravada = resposta as Partial<TexturaGravada>;
   if (typeof gravada.caminho !== 'string' || typeof gravada.blake3 !== 'string' || gravada.blake3 === '') {
@@ -136,6 +138,21 @@ export async function gravarNoArmazem(
 ): Promise<TexturaNoArmazem> {
   const jaGravada = armazem.get(chave);
   if (jaGravada) return jaGravada;
+  return umaPorVez(chave, () => gravarChaveNova(chave, nome, bytes, gravar));
+}
+
+/** Produções em andamento por chave: preparações simultâneas (pré-aquecimento, abertura, edição) dividem o mesmo trabalho. */
+const emAndamento = new Map<string, Promise<unknown>>();
+
+export function umaPorVez<T>(chave: string, produzir: () => Promise<T>): Promise<T> {
+  const atual = emAndamento.get(chave) as Promise<T> | undefined;
+  if (atual) return atual;
+  const nova = produzir().finally(() => { if (emAndamento.get(chave) === nova) emAndamento.delete(chave); });
+  emAndamento.set(chave, nova);
+  return nova;
+}
+
+async function gravarChaveNova(chave: ChaveDeArmazem, nome: string, bytes: Uint8Array, gravar: GravadorDeTextura): Promise<TexturaNoArmazem> {
   const resposta = await gravar(nome, bytes);
   const existente = porBlake3.get(resposta.blake3);
   const final = { nome: existente ?? nome, blake3: resposta.blake3 };

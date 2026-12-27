@@ -34,7 +34,7 @@ export interface ContextoCaptura {
 }
 
 /** Limite da espera: uma textura remota sem rede não pode prender a captura. */
-export const PRAZO_DAS_TEXTURAS_MS = 30_000;
+export const PRAZO_DAS_TEXTURAS_MS = 60_000;
 
 /** Espera a preparação vigente, e a que a substituir no caminho; falha ou prazo esgotado seguem com a cena que houver. */
 async function esperarTexturas(ctx: ContextoCaptura): Promise<void> {
