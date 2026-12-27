@@ -80,6 +80,8 @@ fn destaque_pinta_so_o_material_marcado_e_desliga_sem_resto() {
             return;
         }
     };
+    graph.set_gi_override(Some(false));
+    graph.set_ssr_override(Some(false));
     let snapshot = scene();
     let camera = Camera {
         fov_y: 50.0_f32.to_radians(),
@@ -91,6 +93,8 @@ fn destaque_pinta_so_o_material_marcado_e_desliga_sem_resto() {
     settings.atmosphere.exposure.auto = false;
     settings.quality.temporal_aa = false;
     settings.atmosphere.grade.bloom = 0.0;
+    settings.atmosphere.clouds.density = 0.0;
+    settings.atmosphere.clouds.cirrus = 0.0;
 
     let base = quadro(&mut graph, &snapshot, &camera, &settings);
     let (esq, dir) = (px(&base, W / 4, H / 2), px(&base, 3 * W / 4, H / 2));

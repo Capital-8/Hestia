@@ -81,6 +81,8 @@ fn neutral_settings() -> RenderSettings {
     settings.quality.temporal_aa = false;
     settings.atmosphere.exposure.auto = false;
     settings.atmosphere.exposure.ev = 0.0;
+    settings.atmosphere.clouds.density = 0.0;
+    settings.atmosphere.clouds.cirrus = 0.0;
     settings.atmosphere.grade.bloom = 0.0;
     settings.atmosphere.grade.vignette = 0.0;
     settings.atmosphere.grade.saturation = 1.0;
@@ -154,6 +156,8 @@ fn neutro_nao_executa_pos_e_bloom_acende_ao_redor_da_luz() {
             return;
         }
     };
+    graph.set_gi_override(Some(false));
+    graph.set_ssr_override(Some(false));
     let scene = bright_scene();
     let camera = camera();
 
