@@ -14,6 +14,13 @@ Ordem: criador.criar, montar, criador.conferir (corrija os avisos), olhar com a 
 criador.criar devolve "familiaId": TODAS as outras ações, consultas e a captura exigem "familiaId" (omitido abaixo para encurtar).
 "posicao" é sempre o canto MÍNIMO da caixa do corpo. Materiais: ids de material.listar. O veio da madeira segue o maior comprimento.
 
+REFINO POR CONTA PRÓPRIA (não espere o usuário apontar defeitos). Depois de cada versão:
+  1. fotografe as mesmas vistas da referência; sem referência, frente, lado, costas e perspectiva;
+  2. compare como quem não fez a peça, de fora para dentro: silhueta e proporções; vãos e apoios; volumes; peças; materiais. Liste as diferenças da que mais impede reconhecer o objeto para a menor;
+  3. corrija as 3 a 5 maiores, fotografe de novo e confira que nada piorou; se piorou, desfaça;
+  4. dê nota de 0 a 10 a cada grupo. Pare com todos em 8 ou mais e as medidas gerais a até 1 % das pedidas, ou após duas rodadas sem melhora. Máximo de 8 rodadas.
+  Entregue dizendo o que ainda difere e o que a ferramenta não permitiu. Nunca chame de pronto o que não olhou em imagem.
+
 CRIAR: criador.criar {tipo:"mesa",nome:"Mesa",largura:1600,altura:750,profundidade:900}
 CAIXA DE MADEIRA (armários): criador.dividir {vaoId:"raiz",eixo:"x",partes:2}; criador.preencher {vaoId:"<id>",tipo:"gavetas",quantidade:4}; criador.caixa {rodape:{tipo:"sapata",altura:80,sapataLados:["frente","fundo","esquerda","direita"]}}
   Acabamento da caixa: criador.material {material:"comp_carvalho"} (corpo), mais {funcao:"frente",material:"comp_branco"} e {funcao:"fundo",material:"comp_branco"}; sem isso fica a chapa crua.

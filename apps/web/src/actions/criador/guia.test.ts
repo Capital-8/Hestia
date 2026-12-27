@@ -20,6 +20,13 @@ describe('guia do móvel', () => {
     expect(GUIA_MOVEL).toMatch(/Nunca apresente medida de memória/);
   });
 
+  it('manda a IA comparar e refinar sozinha, com critério de parada', () => {
+    const ciclo = GUIA_MOVEL.slice(GUIA_MOVEL.indexOf('REFINO POR CONTA PRÓPRIA'), GUIA_MOVEL.indexOf('CRIAR: criador.criar'));
+    expect(ciclo).toMatch(/fotografe[\s\S]*compare[\s\S]*corrija[\s\S]*nota de 0 a 10/);
+    expect(ciclo).toContain('duas rodadas sem melhora');
+    expect(ciclo).toContain('Máximo de 8 rodadas');
+  });
+
   it.each(EXEMPLOS_FORMA.map((e) => [e.nome, e] as const))('exemplo executa: %s', async (_nome, exemplo) => {
     const b = await livre();
     await por(b, 'amostra', exemplo.chamada);
