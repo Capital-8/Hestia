@@ -5,7 +5,7 @@
  * `DataTexture` mostra. Os de `proc:brick|tile` vêm do desenho de `texturasProcedurais3d.ts` (juntas de 6 px), calculados
  * à mão a partir das constantes. Os hashes são o retrato do PNG (regressão se os bytes mudarem).
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blake3Hex } from '@hestia/model';
 import { TEXTURA_LADO_MAX, TEXTURA_LIMITE_BYTES } from './limitesTextura.ts';
 import {
@@ -14,6 +14,7 @@ import {
   gerarPngProcedural,
   gerarRgbaProcedural,
   TAMANHO_PROCEDURAL_PROC,
+  decodificadorWebpDoWebview,
   type DecodificadorWebp,
   type RgbaDecodificado,
 } from './proceduraisParaPng.ts';
@@ -178,5 +179,34 @@ describe('B3.5 — procedurais em PNG determinístico', () => {
     expect(await gerarRgbaProcedural('proc:brick:#a84e38:#d6cfc4')).toMatchObject({ largura: 256, altura: 256 });
     expect(await gerarRgbaProcedural('proc:wood:#b68452:#8c5f32')).toBeNull();
     expect(await gerarRgbaProcedural('proc:brick:vermelho:#d6cfc4')).toBeNull();
+  });
+});
+
+describe('decodificador do webview sem WebCodecs de imagem', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('decodifica pelo createImageBitmap, pedindo os bytes do arquivo (a textura não vira cor lisa)', async () => {
+    const pixels = new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 255]);
+    const opcoes: unknown[] = [];
+    vi.stubGlobal('ImageDecoder', undefined);
+    vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }));
+    vi.stubGlobal('createImageBitmap', async (_b: Blob, o: unknown) => {
+      opcoes.push(o);
+      return { width: 2, height: 1, close: () => undefined };
+    });
+    const contexto = { drawImage: () => undefined, getImageData: () => ({ data: pixels }) };
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => contexto }) });
+
+    const r = await decodificadorWebpDoWebview('basica:Wood022');
+    expect(r).toMatchObject({ largura: 2, altura: 1 });
+    expect(Array.from(r!.rgba)).toEqual(Array.from(pixels));
+    expect(opcoes).toEqual([{ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }]);
+  });
+
+  it('sem createImageBitmap (node, web/WASM) continua devolvendo null', async () => {
+    vi.stubGlobal('ImageDecoder', undefined);
+    vi.stubGlobal('createImageBitmap', undefined);
+    vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
+    expect(await decodificadorWebpDoWebview('basica:Wood022')).toBeNull();
   });
 });

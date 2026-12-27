@@ -9,13 +9,14 @@
  *  - `proc:<tipo>:<cor1>:<cor2>`: retângulos sem suavização, 256×256, com o MESMO desenho de
  *    `texturasProcedurais3d.ts` (`desenharTijolo`/`desenharAzulejo`), recalculado em RGBA puro.
  *  - `basica:<id>`: `.webp` empacotado no app; só decodifica no webview, por um decodificador INJETÁVEL (padrão:
- *    `ImageDecoder` do WebCodecs, sem canvas; fora do navegador ele não existe). Sem ele (node, web/WASM), a geração falha
- *    com `procedural_falhou` e o material cai na cor — nada lança.
+ *    `ImageDecoder` do WebCodecs; o webview do Linux não o tem, e então o arquivo passa por `decodificarImagemNavegador`).
+ *    Sem nenhum dos dois (node, web/WASM), a geração falha com `procedural_falhou` e o material cai na cor — nada lança.
  *
  * Limites: lado máximo `TEXTURA_LADO_MAX` (8192 px) e arquivo até `TEXTURA_LIMITE_BYTES` (32 MiB), os mesmos do contrato.
  */
 
 import { codificarPngRgba, gerarRgbaAcabamento } from '@hestia/render';
+import { decodificarImagemNavegador } from '../../editor/decodificarImagem.ts';
 import { TEXTURA_LADO_MAX, TEXTURA_LIMITE_BYTES } from './limitesTextura.ts';
 
 /** Lado da textura `proc:` (o mesmo `TAM` de `texturasProcedurais3d.ts`). */
@@ -135,22 +136,34 @@ type GlobaisWebCodecs = {
   ImageDecoder?: new (init: { data: BufferSource; type: string }) => DecodificadorImagemWebCodecs;
 };
 
+/** Decodificação pelo `createImageBitmap` (webview sem WebCodecs de imagem): os bytes do arquivo, sem conversão. */
+async function decodificarPorBitmap(bytes: Uint8Array<ArrayBuffer>): Promise<RgbaDecodificado | null> {
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
+  const { width, height, rgba8 } = await decodificarImagemNavegador(new Blob([bytes], { type: 'image/webp' }), {
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none',
+  });
+  return { largura: width, altura: height, rgba: new Uint8Array(rgba8.buffer, rgba8.byteOffset, rgba8.byteLength) };
+}
+
 /**
  * Decodificador do webview: baixa `/texturas-basicas/<id>.webp` e decodifica com `ImageDecoder` (WebCodecs), lendo o RGBA
- * por `VideoFrame.copyTo` — sem canvas, então o caminho de render não faz cópia de pixels de canvas. Fora do navegador
- * (node, web/WASM) o global não existe e devolve `null` (o material fica na cor, com aviso).
+ * por `VideoFrame.copyTo`; onde o WebCodecs de imagem não existe (WebKitGTK), por `decodificarPorBitmap`. Fora do
+ * navegador (node, web/WASM) nenhum dos dois existe e devolve `null` (o material fica na cor, com aviso).
  */
 export const decodificadorWebpDoWebview: DecodificadorWebp = async (receita) => {
   const id = receita.startsWith('basica:') ? receita.slice('basica:'.length) : '';
   if (!id) return null;
   const g = globalThis as unknown as GlobaisWebCodecs;
-  if (typeof fetch !== 'function' || typeof g.ImageDecoder !== 'function') return null;
+  if (typeof fetch !== 'function') return null;
   const base = typeof import.meta.env?.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/';
   const uri = `${base.replace(/\/+$/, '')}/texturas-basicas/${id}.webp`;
   try {
     const resposta = await fetch(uri);
     if (!resposta.ok) return null;
-    const decodificador = new g.ImageDecoder({ data: new Uint8Array(await resposta.arrayBuffer()), type: 'image/webp' });
+    const bytes = new Uint8Array(await resposta.arrayBuffer());
+    if (typeof g.ImageDecoder !== 'function') return await decodificarPorBitmap(bytes);
+    const decodificador = new g.ImageDecoder({ data: bytes, type: 'image/webp' });
     try {
       await decodificador.tracks.ready;
       const { image } = await decodificador.decode({ frameIndex: 0 });
