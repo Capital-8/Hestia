@@ -542,6 +542,12 @@ impl MeshUploader {
                         Some(material) => self.material_entry(gpu, material, config, extents),
                         None => MaterialEntry::plain(MaterialGpu::neutral(), false),
                     };
+                    // O chão sob a grama fica na sombra das folhas.
+                    let sombra = material.map_or(1.0, |m| crate::grass::grass_ground_shade(scene, &m.id));
+                    let mut entry = entry;
+                    for c in &mut entry.gpu.color[..3] {
+                        *c *= sombra;
+                    }
                     let index = materials.len() as u32;
                     materials.push(entry);
                     material_ids.push(material.map(|m| m.id.clone()).unwrap_or_default());

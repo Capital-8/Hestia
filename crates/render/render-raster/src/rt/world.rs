@@ -136,6 +136,10 @@ fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) 
             gpu.color[2] = linear[2];
         }
     }
+    let sombra = crate::grass::grass_ground_shade(scene, &mat.id);
+    for c in &mut gpu.color[..3] {
+        *c *= sombra;
+    }
     let foliage_trans = if !is_transparent_material(mat.alpha_mode, mat.opacity) {
         mat.optics
             .as_ref()
@@ -527,6 +531,7 @@ fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str) {
             mix_bytes(hash, &em.intensity.to_bits().to_le_bytes());
         }
     }
+    mix_bytes(hash, &crate::grass::grass_ground_shade(scene, mat_id).to_bits().to_le_bytes());
     if let Some(ov) = scene.overrides.get(mat_id) {
         if let Some(color) = ov.color.as_deref() {
             mix_bytes(hash, &[1]);
