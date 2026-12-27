@@ -2066,8 +2066,10 @@ impl AtmosphereLink {
     #[must_use]
     pub fn cloud_settling(&self) -> bool {
         let enabled = self.clouds_enabled_frame;
-        let pending_resync = self.cloud_transition.is_some_and(|transition| transition.pending_resync);
-        clouds_settling(enabled, self.cloud_cache_ready(), pending_resync) || (enabled && self.cloud_open_fade.is_active())
+        let live_idle_pending = CLOUD_LIVE_PREVIEW && self.idle_refining && self.live_idle_frames < 16;
+        let pending_resync = live_idle_pending || self.cloud_transition.is_some_and(|transition| transition.pending_resync);
+        let fade_active = enabled && !self.freeze_preview_cloud_clock && self.cloud_open_fade.is_active();
+        clouds_settling(enabled, self.cloud_cache_ready(), pending_resync) || fade_active
     }
 
     fn ensure_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, plan: &AtmospherePlan, still: bool) {
