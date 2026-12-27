@@ -5565,8 +5565,9 @@ impl FrameGraph {
                 self.sky_seen.encode(&self.gpu.device, &self.gpu.queue, &mut encoder, None);
             }
         }
-        if ddgi_ready && self.ddgi.as_ref().is_some_and(|ddgi| ddgi.full_passes_done() >= 1) {
-            // Desliga SH9 difuso plano e sky_fill não ocluído só depois da 1ª passada completa do volume DDGI.
+        if ddgi_ready {
+            // Desliga SH9 difuso plano e sky_fill não ocluído: o volume DDGI substitui o ambiente difuso indireto
+            // (e já aplica `sh9_fallback` por pixel nas sondas ainda inativas durante a 1ª passada).
             uniforms.lighting[0] = 0.0;
         }
         uniforms.lighting[2] = if ibl_on { 1.0 } else { 0.0 };
