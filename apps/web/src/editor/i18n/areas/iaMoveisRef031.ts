@@ -61,6 +61,15 @@ export const PT_IA_MOVEIS_REF_031 = {
   ia_refino_sev_grave: 'Grave',
   ia_refino_sev_importante: 'Importante',
   ia_refino_sev_menor: 'Menor',
+  ia_refino_sec_medida: 'Medida contra a foto',
+  ia_refino_sec_ia: 'Nota da IA',
+  ia_refino_forma_aprovada: 'Forma aprovada',
+  ia_refino_forma_reprovada: 'Forma reprovada',
+  ia_refino_forma_nao_conferida: 'Forma não conferida',
+  ia_refino_contorno_resumo: 'Foto {foto}: erro médio {medio} mm ({medioPct}%), maior {max} mm ({maxPct}%)',
+  ia_refino_contorno_limite: 'Limite aceito: médio até {limMedio}%, maior até {limMax}% do tamanho',
+  ia_refino_defeito_medido: '{peca} ({onde}): {medida}',
+  ia_refino_sugestao: 'Sugestão: {texto}',
 } as const;
 
 export type ChaveIaMoveisRef031 = keyof typeof PT_IA_MOVEIS_REF_031;
@@ -127,6 +136,15 @@ export const EN_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_refino_sev_grave: 'Severe',
   ia_refino_sev_importante: 'Important',
   ia_refino_sev_menor: 'Minor',
+  ia_refino_sec_medida: 'Measurement against photo',
+  ia_refino_sec_ia: 'AI score',
+  ia_refino_forma_aprovada: 'Shape approved',
+  ia_refino_forma_reprovada: 'Shape rejected',
+  ia_refino_forma_nao_conferida: 'Shape not verified',
+  ia_refino_contorno_resumo: 'Photo {foto}: avg error {medio} mm ({medioPct}%), max {max} mm ({maxPct}%)',
+  ia_refino_contorno_limite: 'Accepted limit: avg up to {limMedio}%, max up to {limMax}% of size',
+  ia_refino_defeito_medido: '{peca} ({onde}): {medida}',
+  ia_refino_sugestao: 'Suggestion: {texto}',
 };
 
 export const ES_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
@@ -191,6 +209,15 @@ export const ES_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_refino_sev_grave: 'Grave',
   ia_refino_sev_importante: 'Importante',
   ia_refino_sev_menor: 'Menor',
+  ia_refino_sec_medida: 'Medida contra la foto',
+  ia_refino_sec_ia: 'Nota de la IA',
+  ia_refino_forma_aprovada: 'Forma aprobada',
+  ia_refino_forma_reprovada: 'Forma rechazada',
+  ia_refino_forma_nao_conferida: 'Forma no verificada',
+  ia_refino_contorno_resumo: 'Foto {foto}: error medio {medio} mm ({medioPct}%), máximo {max} mm ({maxPct}%)',
+  ia_refino_contorno_limite: 'Límite aceptado: medio hasta {limMedio}%, máximo hasta {limMax}% del tamaño',
+  ia_refino_defeito_medido: '{peca} ({onde}): {medida}',
+  ia_refino_sugestao: 'Sugerencia: {texto}',
 };
 
 export const DE_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
@@ -255,4 +282,13 @@ export const DE_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_refino_sev_grave: 'Schwer',
   ia_refino_sev_importante: 'Wichtig',
   ia_refino_sev_menor: 'Gering',
+  ia_refino_sec_medida: 'Messung gegen Foto',
+  ia_refino_sec_ia: 'KI-Bewertung',
+  ia_refino_forma_aprovada: 'Form genehmigt',
+  ia_refino_forma_reprovada: 'Form abgelehnt',
+  ia_refino_forma_nao_conferida: 'Form nicht geprüft',
+  ia_refino_contorno_resumo: 'Foto {foto}: mittlere Abweichung {medio} mm ({medioPct}%), max. {max} mm ({maxPct}%)',
+  ia_refino_contorno_limite: 'Zulässig: Mittel bis {limMedio}%, Max. bis {limMax}% der Größe',
+  ia_refino_defeito_medido: '{peca} ({onde}): {medida}',
+  ia_refino_sugestao: 'Vorschlag: {texto}',
 };

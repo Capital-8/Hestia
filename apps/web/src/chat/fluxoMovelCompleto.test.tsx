@@ -150,4 +150,87 @@ describe('fluxo completo de moveis com referencias, etapas, refino e i18n', () =
     expect(htmlOpcoes).toContain('Busca na internet pelo provedor');
     expect(htmlOpcoes).toContain('Revisão visual em chamada separada');
   });
+
+  it('separa Medida contra a foto e Nota da IA nos três estados (reprovada, aprovada, não conferida)', () => {
+    const baseRound = {
+      rodada: 1,
+      maxRodadas: 3,
+      familiaId: 'fam_1',
+      notas: { silhueta: 9, vaosApoios: 9, volumes: 9, pecas: 9, materiais: 9 },
+      defeitos: [],
+      medidas: [],
+      custoRodadaUsd: 0.01,
+      custoAcumuladoUsd: 0.01,
+      custoEstimado: false,
+    };
+
+    // Reprovada por forma
+    useChat.setState({
+      rodadasRefino: [{
+        ...baseRound,
+        aprovado: false,
+        formaMedida: {
+          status: 'reprovada',
+          tamanhoMm: 820,
+          limiteMedioPct: 2,
+          limiteMaxPct: 4.5,
+          errosFotos: [{ foto: 'frente', cameraConfiavel: true, medioMm: 60, maxMm: 140, tamanhoMm: 820, medioPct: 7.3, maxPct: 17.1 }],
+          defeitosMedidos: [{ tipo: 'contorno', gravidade: 0.8, corpo: 'encosto', onde: 'em cima, foto "frente"', medida: 'até 140 mm', sugestao: 'ajuste a altura do encosto' }],
+          motivo: 'foto "frente": contorno fora do limite',
+        },
+      }],
+    });
+    const htmlRep = renderToStaticMarkup(<ChatPanel />);
+    expect(htmlRep).toContain('Medida contra a foto');
+    expect(htmlRep).toContain('Nota da IA');
+    expect(htmlRep).toContain('Forma reprovada');
+    expect(htmlRep).toContain('encosto');
+    expect(htmlRep).toContain('ajuste a altura do encosto');
+    expect(htmlRep).not.toContain('>Aprovado<');
+
+    // Aprovada
+    useChat.setState({
+      rodadasRefino: [{
+        ...baseRound,
+        aprovado: true,
+        motivoParada: 'aprovado nos critérios de qualidade e medidas',
+        formaMedida: {
+          status: 'aprovada',
+          tamanhoMm: 820,
+          limiteMedioPct: 2,
+          limiteMaxPct: 4.5,
+          errosFotos: [{ foto: 'frente', cameraConfiavel: true, medioMm: 8, maxMm: 16, tamanhoMm: 820, medioPct: 1.0, maxPct: 2.0 }],
+          defeitosMedidos: [],
+        },
+      }],
+    });
+    const htmlApr = renderToStaticMarkup(<ChatPanel />);
+    expect(htmlApr).toContain('Medida contra a foto');
+    expect(htmlApr).toContain('Nota da IA');
+    expect(htmlApr).toContain('Forma aprovada');
+    expect(htmlApr).toContain('>Aprovado<');
+
+    // Não conferida
+    useChat.setState({
+      rodadasRefino: [{
+        ...baseRound,
+        aprovado: false,
+        formaMedida: {
+          status: 'nao_conferida',
+          tamanhoMm: 820,
+          limiteMedioPct: 2,
+          limiteMaxPct: 4.5,
+          errosFotos: [{ foto: 'frente', cameraConfiavel: false, medioMm: null, maxMm: null, motivo: 'silhueta não traçada na foto de referência' }],
+          defeitosMedidos: [],
+          motivo: 'silhueta não traçada na foto de referência',
+        },
+      }],
+    });
+    const htmlNao = renderToStaticMarkup(<ChatPanel />);
+    expect(htmlNao).toContain('Medida contra a foto');
+    expect(htmlNao).toContain('Nota da IA');
+    expect(htmlNao).toContain('Forma não conferida');
+    expect(htmlNao).toContain('silhueta não traçada na foto de referência');
+    expect(htmlNao).not.toContain('>Aprovado<');
+  });
 });

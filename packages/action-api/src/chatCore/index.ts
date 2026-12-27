@@ -11,6 +11,7 @@ export * from './etapasMovel.ts';
 export * from './buscaProvedor.ts';
 export * from './revisaoMovel.ts';
 export * from './refinoMovel.ts';
+export * from './cicloRefinoApoio.ts';
 export * from './cicloRefinoMovel.ts';
 export * from './movelLoop.ts';
 export * from './tools.ts';

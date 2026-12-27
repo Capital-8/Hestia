@@ -7,7 +7,10 @@
 
 import {
   CHAT_REVIEW_GROUPS,
+  type ChatDefeitoMedido,
   type ChatDiffMedida,
+  type ChatErroFotoMedida,
+  type ChatFormaMedida,
   type ChatImage,
   type ChatRefThumbnail,
   type ChatReviewDefect,
@@ -21,6 +24,20 @@ import type { ChatContentPart, WireMessage } from './wire.ts';
 
 export const NOTA_MINIMA_APROVACAO = 8;
 export const ERRO_MEDIDA_MAX_PCT = 1.0;
+
+/**
+ * Limites proporcionais do erro do contorno contra a foto (fração da maior dimensão do objeto).
+ * Justificativa pelos casos reais da conferência (`g1-tabela.md`):
+ * - Poltrona (~820 mm): 2,0% = 16,4 mm (médio) e 4,5% = 36,9 mm (máx p95).
+ *   `poltrona-e` antes do acerto tinha 36/102 mm (4,4%/12,4% — reprovada); após acerto 24/75 mm (2,9%/9,1% — ainda com desvio real).
+ * - Carro sedã (~4530 mm lado, ~1705 mm traseira):
+ *   lado: 2,0%/4,5% = 91/204 mm (`carro-h` pós-acerto: 33/76 mm = 0,73%/1,68% passa no contorno externo);
+ *   traseira: 2,0%/4,5% = 34/77 mm (`carro-h` pré-acerto: 45/87 mm = 2,64%/5,10% reprovada; pós-acerto: 24/58 mm = 1,41%/3,40% passa).
+ * Um limite fixo em mm quebraria uma das duas escalas; 2,0% / 4,5% coincide com o limiar 0.045 de `forma/conferencia/foto.ts`.
+ */
+export const LIMITE_CONTORNO_MEDIO_PCT = 2.0;
+export const LIMITE_CONTORNO_MAX_PCT = 4.5;
+export const GRAVIDADE_DEFEITO_FORMA_BLOQUEANTE = 0.5;
 
 const ORDEM_GRAVIDADE: Readonly<Record<ChatReviewSeverity, number>> = {
   grave: 0,
@@ -134,11 +151,97 @@ export function parseRespostaRevisao(texto: string): ResultadoRevisaoMovel | nul
   return { notas, defeitos, resumo };
 }
 
+/**
+ * Avalia a forma exclusivamente pelas medidas do contorno (proporcionais ao tamanho do móvel)
+ * e pelos defeitos medidos em `criador.confrontar`. Nunca aprova sem câmera confiável quando há foto.
+ */
+export function avaliarFormaMedida(entrada: {
+  readonly temFoto: boolean;
+  readonly tamanhoMm: number;
+  readonly errosFotos: readonly ChatErroFotoMedida[];
+  readonly defeitosMedidos: readonly ChatDefeitoMedido[];
+  readonly duracaoMs?: number;
+  readonly limiteMedioPct?: number;
+  readonly limiteMaxPct?: number;
+}): ChatFormaMedida | undefined {
+  const limMedio = entrada.limiteMedioPct ?? LIMITE_CONTORNO_MEDIO_PCT;
+  const limMax = entrada.limiteMaxPct ?? LIMITE_CONTORNO_MAX_PCT;
+  const defeitosOrdenados = [...entrada.defeitosMedidos].sort((a, b) => b.gravidade - a.gravidade).slice(0, 5);
+  const errosComPct: ChatErroFotoMedida[] = entrada.errosFotos.map((ef) => {
+    const refMm = typeof ef.tamanhoMm === 'number' && ef.tamanhoMm > 0 ? ef.tamanhoMm : entrada.tamanhoMm;
+    if (refMm <= 0 || ef.medioMm === null || ef.maxMm === null) return ef;
+    return {
+      ...ef,
+      tamanhoMm: refMm,
+      medioPct: Math.round((ef.medioMm / refMm) * 1000) / 10,
+      maxPct: Math.round((ef.maxMm / refMm) * 1000) / 10,
+    };
+  });
+  const base = {
+    tamanhoMm: entrada.tamanhoMm,
+    limiteMedioPct: limMedio,
+    limiteMaxPct: limMax,
+    errosFotos: errosComPct,
+    defeitosMedidos: defeitosOrdenados,
+    ...(entrada.duracaoMs !== undefined ? { duracaoMs: entrada.duracaoMs } : {}),
+  };
+  const graveMedido = defeitosOrdenados.find((d) => d.gravidade >= GRAVIDADE_DEFEITO_FORMA_BLOQUEANTE);
+
+  if (!entrada.temFoto) {
+    if (!graveMedido) return undefined;
+    return {
+      ...base,
+      status: 'reprovada',
+      motivo: `${graveMedido.corpo ?? 'móvel inteiro'} (${graveMedido.onde}): ${graveMedido.medida}`,
+    };
+  }
+
+  if (errosComPct.length === 0) {
+    return {
+      ...base,
+      status: 'nao_conferida',
+      motivo: 'foto de referência sem câmera confiável (calibre a referência e trace a silhueta)',
+    };
+  }
+
+  const semCamera = errosComPct.find((e) => !e.cameraConfiavel || e.medioMm === null || e.maxMm === null);
+  if (semCamera) {
+    return {
+      ...base,
+      status: 'nao_conferida',
+      motivo: semCamera.motivo ?? `foto "${semCamera.foto}" sem câmera confiável para conferir o contorno`,
+    };
+  }
+
+  for (const ef of errosComPct) {
+    const medioPct = ef.medioPct ?? 0;
+    const maxPct = ef.maxPct ?? 0;
+    if (medioPct > limMedio || maxPct > limMax) {
+      return {
+        ...base,
+        status: 'reprovada',
+        motivo: `foto "${ef.foto}": contorno fora do limite (médio ${ef.medioMm} mm / ${medioPct}% > ${limMedio}%, maior ${ef.maxMm} mm / ${maxPct}% > ${limMax}%)`, // units-ok: percentual relativo
+      };
+    }
+  }
+
+  if (graveMedido) {
+    return {
+      ...base,
+      status: 'reprovada',
+      motivo: `${graveMedido.corpo ?? 'móvel inteiro'} (${graveMedido.onde}): ${graveMedido.medida}`,
+    };
+  }
+
+  return { ...base, status: 'aprovada' };
+}
+
 export interface AvaliacaoAprovacao {
   readonly aprovado: boolean;
   readonly medidasOk: boolean;
   readonly estruturalOk: boolean;
   readonly notasOk: boolean;
+  readonly formaOk: boolean;
   readonly semDefeitoGrave: boolean;
   readonly menorNota: number;
   readonly mediaNotas: number;
@@ -160,13 +263,15 @@ function erroPctDeAvisoMedida(mensagem: string | undefined): number | null {
  * 1) medidas gerais a até 1% (ou `toleranciaPct` informada pela pessoa) das pedidas, sem aviso `tipo: 'medida'` fora da tolerância;
  * 2) conferência e comparação concluídas sem erro (`!naoConferido`);
  * 3) zero avisos estruturais (`solta`, `atravessa`, `erro`, `apoio`);
- * 4) notas de todos os 5 grupos >= 8 E zero defeitos graves.
- * Medidas certas SOZINHAS nunca aprovam!
+ * 4) quando há `formaMedida`, a MEDIDA manda na forma (nota da IA nunca aprova contorno errado nem câmera não conferida);
+ *    quando `formaMedida` está aprovada, contorno certo + medidas certas + sem defeito grave aprovam mesmo sem nota da IA;
+ * 5) sem `formaMedida` (fluxo sem foto e sem defeito de geometria medido), exige notas >= 8 em todos os grupos e zero defeitos graves.
  */
 export function criterioAprovacaoMovel(entrada: {
   readonly medidas: readonly ChatDiffMedida[];
   readonly avisosConferir: readonly { readonly tipo: string; readonly mensagem?: string }[];
   readonly notas?: ChatReviewScores;
+  readonly formaMedida?: ChatFormaMedida;
   readonly defeitos: readonly ChatReviewDefect[];
   readonly toleranciaPct?: number;
   readonly naoConferido?: boolean;
@@ -204,6 +309,33 @@ export function criterioAprovacaoMovel(entrada: {
   const semDefeitoGrave = graves.length === 0;
   if (!semDefeitoGrave) motivos.push(`${graves.length} defeito(s) grave(s): ${graves[0]!.descricao}`);
 
+  const forma = entrada.formaMedida;
+  const formaOk = forma ? forma.status === 'aprovada' : true;
+  if (forma?.status === 'nao_conferida') {
+    motivos.push(`forma não conferida: ${forma.motivo ?? 'sem câmera confiável'}`);
+  } else if (forma?.status === 'reprovada') {
+    motivos.push(`forma reprovada pela medida: ${forma.motivo ?? 'contorno fora do limite'}`);
+  }
+
+  const valores = entrada.notas ? CHAT_REVIEW_GROUPS.map((g) => entrada.notas![g]) : [];
+  const menorNota = valores.length > 0 ? Math.min(...valores) : 0;
+  const mediaNotas = valores.length > 0 ? Math.round((valores.reduce((a, b) => a + b, 0) / valores.length) * 100) / 100 : 0;
+  const notasOk = valores.length > 0 && menorNota >= NOTA_MINIMA_APROVACAO;
+
+  if (forma) {
+    return {
+      aprovado: !naoConferido && medidasOk && estruturalOk && formaOk && semDefeitoGrave,
+      medidasOk,
+      estruturalOk,
+      notasOk: entrada.notas ? notasOk : true,
+      formaOk,
+      semDefeitoGrave,
+      menorNota,
+      mediaNotas,
+      motivos,
+    };
+  }
+
   if (!entrada.notas) {
     motivos.push('revisão visual ainda não realizada');
     return {
@@ -211,6 +343,7 @@ export function criterioAprovacaoMovel(entrada: {
       medidasOk,
       estruturalOk,
       notasOk: false,
+      formaOk,
       semDefeitoGrave,
       menorNota: 0,
       mediaNotas: 0,
@@ -218,17 +351,14 @@ export function criterioAprovacaoMovel(entrada: {
     };
   }
 
-  const valores = CHAT_REVIEW_GROUPS.map((g) => entrada.notas![g]);
-  const menorNota = Math.min(...valores);
-  const mediaNotas = Math.round((valores.reduce((a, b) => a + b, 0) / valores.length) * 100) / 100;
-  const notasOk = menorNota >= NOTA_MINIMA_APROVACAO;
   if (!notasOk) motivos.push(`nota mínima ${menorNota}/10 abaixo de ${NOTA_MINIMA_APROVACAO}/10`);
 
   return {
-    aprovado: !naoConferido && medidasOk && estruturalOk && notasOk && semDefeitoGrave,
+    aprovado: !naoConferido && medidasOk && estruturalOk && formaOk && notasOk && semDefeitoGrave,
     medidasOk,
     estruturalOk,
     notasOk,
+    formaOk,
     semDefeitoGrave,
     menorNota,
     mediaNotas,

@@ -10,13 +10,16 @@ import { criarActions } from '../../actions/criador/acoesCriar.ts';
 import { corpoActions } from '../../actions/criador/acoesCorpo.ts';
 import { conferirActions } from '../../actions/criador/acoesConferir.ts';
 import { compararActions } from '../../actions/criador/acoesComparar.ts';
+import { conferenciaActions } from '../../actions/criador/forma/conferencia/acao.ts';
+import { referenciaActions } from '../../actions/criador/forma/acoesReferencia.ts';
+import { definirCodecs, limparReferencias } from '../../actions/criador/forma/sessao.ts';
 import { createChatStore } from '../store.ts';
 import type { ChatInfo } from '../types.ts';
 import type { EventoStreamTauri, PortaTauriIa } from './portaTauri.ts';
 import { criarTransporteNativo } from './transporteNativo.ts';
 
 const PNG_1X1_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-const ACOES_CRIADOR = [...criarActions, ...corpoActions, ...conferirActions, ...compararActions];
+const ACOES_CRIADOR = [...criarActions, ...corpoActions, ...conferirActions, ...compararActions, ...referenciaActions, ...conferenciaActions];
 
 function criarProjetoComUndo() {
   let projeto: Project = createEmptyProject('movel_e2e');
@@ -365,6 +368,62 @@ describe('E2E transporte nativo — ciclo real de moveis e referencias', () => {
     await esperarFim(store);
     expect(evs.some((e) => e.type === 'searchConsent')).toBe(false);
     expect(store.getState().referencias?.semBusca).toBe(true);
+  });
+
+  it('defeitos medidos chegam à IA no transporte nativo e notas 9 com contorno errado não aprovam', async () => {
+    limparReferencias();
+    definirCodecs(
+      async () => ({ largura: 600, altura: 500, rgb: new Uint8ClampedArray(600 * 500 * 3).fill(245) }),
+      async (r) => ({ imagemBase64: PNG_1X1_B64, width: r.largura, height: r.altura }),
+    );
+    const { portas, projeto } = criarProjetoComUndo();
+    const marcas = [{ px: [50, 450], mm: [0, 0, 0] }, { px: [450, 450], mm: [800, 0, 0] }];
+    const sim = criarPortaSimulada({
+      chamarJson: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              notas: { silhueta: 9, vaosApoios: 9, volumes: 9, pecas: 9, materiais: 9 },
+              defeitos: [],
+              resumo: 'Nota 9 subjetiva',
+            }),
+          },
+        }],
+        usage: { cost: 0.01 },
+      }),
+      streams: (idx, _body, sid, emit) => {
+        if (idx === 0) return sseTool(sid, 'r1', 'hestia_action', { id: 'criador.referencia', apply: false, params: { refId: 'frente', dados: 'iVBORw0KGgo=', orto: { vista: 'frente', pontos: marcas } } }, emit);
+        if (idx === 1) return sseTool(sid, 'r2', 'hestia_action', { id: 'criador.tracar', apply: false, params: { refId: 'frente', linhas: [{ id: 'silhueta', livre: true, fechada: true, pontos: [[50, 450, 1], [450, 450, 1], [450, 150, 1], [50, 150, 1]] }] } }, emit);
+        if (idx === 2) return sseTool(sid, 'r3', 'hestia_action', { id: 'criador.criar', apply: true, params: { tipo: 'livre', nome: 'Poltrona Forma', largura: 800, altura: 600, profundidade: 400 } }, emit);
+        if (idx === 3) {
+          const fid = Object.keys(projeto().componentFamilies ?? {})[0]!;
+          return sseTool(sid, 'r4', 'hestia_action', { id: 'criador.corpo', apply: true, params: { familiaId: fid, id: 'bloco', material: 'comp_carvalho', forma: { tipo: 'caixa', tamanho: [800, 400, 300] }, posicao: [0, 0, 0] } }, emit);
+        }
+        return sseTexto(sid, 'concluído', emit, 0.01);
+      },
+    });
+    const transporte = criarTransporteNativo({ porta: sim.porta, portasLocais: portas, conferirVisualmente: false });
+    const store = createChatStore({ transport: transporte });
+    await store.getState().load('proj_forma_nativo');
+    store.getState().definirConfirmar(false);
+    store.getState().definirMovelPrefs({ maxRounds: 2, separateReviewEnabled: true });
+
+    await store.getState().send('Modele a poltrona pela foto', undefined);
+    await esperarFim(store);
+
+    const rodadas = store.getState().rodadasRefino;
+    expect(rodadas.length).toBeGreaterThanOrEqual(1);
+    expect(rodadas[0]?.aprovado).toBe(false);
+    expect(rodadas[0]?.formaMedida?.status).toBe('reprovada');
+    expect(rodadas[0]?.formaMedida?.defeitosMedidos.length).toBeGreaterThan(0);
+
+    // O prompt da rodada seguinte enviada à IA contém o defeito medido (peça, lugar, erro e sugestão)
+    const msgRefino = JSON.stringify(sim.corposStream[sim.corposStream.length - 1] ?? {});
+    expect(msgRefino).toContain('Defeitos medidos (mais graves primeiro)');
+    expect(msgRefino).toContain('Peça:');
+    expect(msgRefino).toContain('Lugar:');
+    expect(msgRefino).toContain('Erro:');
+    expect(msgRefino).toContain('Sugestão:');
   });
 });
 

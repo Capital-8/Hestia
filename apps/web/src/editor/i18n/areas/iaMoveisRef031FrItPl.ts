@@ -63,6 +63,15 @@ export const FR_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_refino_sev_grave: 'Grave',
   ia_refino_sev_importante: 'Important',
   ia_refino_sev_menor: 'Mineur',
+  ia_refino_sec_medida: 'Mesure par rapport à la photo',
+  ia_refino_sec_ia: 'Note de l’IA',
+  ia_refino_forma_aprovada: 'Forme approuvée',
+  ia_refino_forma_reprovada: 'Forme refusée',
+  ia_refino_forma_nao_conferida: 'Forme non vérifiée',
+  ia_refino_contorno_resumo: 'Photo {foto} : écart moyen {medio} mm ({medioPct}%), max {max} mm ({maxPct}%)',
+  ia_refino_contorno_limite: 'Limite acceptée : moyen jusqu’à {limMedio}%, max jusqu’à {limMax}% de la taille',
+  ia_refino_defeito_medido: '{peca} ({onde}) : {medida}',
+  ia_refino_sugestao: 'Suggestion : {texto}',
 };
 
 export const IT_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
@@ -127,6 +136,15 @@ export const IT_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_refino_sev_grave: 'Grave',
   ia_refino_sev_importante: 'Importante',
   ia_refino_sev_menor: 'Minore',
+  ia_refino_sec_medida: 'Misura rispetto alla foto',
+  ia_refino_sec_ia: 'Voto dell’IA',
+  ia_refino_forma_aprovada: 'Forma approvata',
+  ia_refino_forma_reprovada: 'Forma respinta',
+  ia_refino_forma_nao_conferida: 'Forma non verificata',
+  ia_refino_contorno_resumo: 'Foto {foto}: scarto medio {medio} mm ({medioPct}%), max {max} mm ({maxPct}%)',
+  ia_refino_contorno_limite: 'Limite accettato: medio fino a {limMedio}%, max fino a {limMax}% della misura',
+  ia_refino_defeito_medido: '{peca} ({onde}): {medida}',
+  ia_refino_sugestao: 'Suggerimento: {texto}',
 };
 
 export const PL_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
@@ -191,4 +209,13 @@ export const PL_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_refino_sev_grave: 'Poważny',
   ia_refino_sev_importante: 'Ważny',
   ia_refino_sev_menor: 'Drobny',
+  ia_refino_sec_medida: 'Pomiar względem zdjęcia',
+  ia_refino_sec_ia: 'Ocena AI',
+  ia_refino_forma_aprovada: 'Kształt zatwierdzony',
+  ia_refino_forma_reprovada: 'Kształt odrzucony',
+  ia_refino_forma_nao_conferida: 'Kształt niesprawdzony',
+  ia_refino_contorno_resumo: 'Zdjęcie {foto}: średni błąd {medio} mm ({medioPct}%), maks. {max} mm ({maxPct}%)',
+  ia_refino_contorno_limite: 'Limit: średnio do {limMedio}%, maks. do {limMax}% rozmiaru',
+  ia_refino_defeito_medido: '{peca} ({onde}): {medida}',
+  ia_refino_sugestao: 'Sugestia: {texto}',
 };

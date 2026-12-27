@@ -155,6 +155,8 @@ export function lerReferencia(id: string): Referencia {
   return r;
 }
 
+export const referenciasAbertas = (): Referencia[] => [...referencias.values()];
+
 export const bordaDe = (r: Referencia): Gradiente => (r.borda ??= gradiente(r.raster));
 
 export function guardarCurva(c: Curva): void {

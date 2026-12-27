@@ -15,11 +15,14 @@ import {
   VISTAS_COMPARACAO,
   compararMedidas,
   estimarCameraDaVista,
+  type CameraComparacao,
   type EntradaCameraComparacao,
   type PosicaoChavePedido,
   type VistaComparacao,
 } from './comparacao.ts';
 import { montarComparacaoImagem } from './comparacaoImagem.ts';
+import { cameraAjustadaDaReferencia } from './forma/conferencia/acao.ts';
+import { lerReferencia } from './forma/sessao.ts';
 import { solidosDe } from './geometria.ts';
 
 const ID: ParamSchema = { type: 'string', minLength: 1, maxLength: 64 };
@@ -114,6 +117,8 @@ export const compararActions: readonly ActionDef[] = [
       type: 'object',
       properties: {
         familiaId: ID,
+        refId: { type: 'string' },
+        silhueta: { type: 'string' },
         vista: { type: 'string', enum: [...VISTAS_COMPARACAO] },
         camera: { type: 'object' },
         referenciaBase64: { type: 'string' },
@@ -135,23 +140,51 @@ export const compararActions: readonly ActionDef[] = [
         throw new ActionError('invalid_params', `vista inválida: use ${VISTAS_COMPARACAO.join(', ')}`);
       }
       const vista = vistaRaw as VistaComparacao;
-      let referenciaBytes: Uint8Array | undefined;
-      let referenciaMime: 'image/png' | 'image/jpeg' | 'image/webp' | undefined;
-      if (typeof params.referenciaBase64 === 'string' && params.referenciaBase64.trim()) {
-        const dec = base64ParaBytes(params.referenciaBase64);
-        if (!dec) throw new ActionError('invalid_params', 'referenciaBase64 inválido');
-        const val = validarAssinaturaImagem(dec, undefined, 10 * 1024 * 1024);
-        if (!val.ok) throw new ActionError('invalid_params', val.motivo);
-        referenciaBytes = dec;
-        referenciaMime = val.mime;
-      }
       const fichaMm = lerFichaMm(params.fichaMm);
       const posicoesPedido = lerPosicoes(params.posicoesChave);
-      const contornoReferencia = lerContorno(params.contornoReferencia);
       const { solidos } = solidosDe(familia);
       const medidas = compararMedidas(familia, fichaMm, posicoesPedido, solidos);
-      const camera = estimarCameraDaVista(vista, medidas.caixaModelo, lerCameraOpcional(params.camera));
-      const posicaoAproximada = camera.posicaoAproximada === true;
+
+      let referenciaBytes: Uint8Array | undefined;
+      let referenciaMime: 'image/png' | 'image/jpeg' | 'image/webp' | undefined;
+      let refRaster: { largura: number; altura: number; rgb: Uint8ClampedArray } | undefined;
+      let camera: CameraComparacao;
+      let contornoReferencia = lerContorno(params.contornoReferencia);
+      let contornoPreCalculado: { medido: boolean; cameraConfiavel: boolean; medioMm: number | null; maxMm: number | null; motivo?: string } | undefined;
+      const refId = textoOpcional(params.refId, 'refId');
+      const silhuetaId = textoOpcional(params.silhueta, 'silhueta');
+
+      if (refId) {
+        const ref = lerReferencia(refId);
+        refRaster = ref.raster;
+        const daConf = cameraAjustadaDaReferencia(familia, refId, silhuetaId);
+        if (daConf.silhuetaPx && !contornoReferencia) contornoReferencia = daConf.silhuetaPx;
+        camera = daConf.cameraAjustada
+          ? estimarCameraDaVista(vista, medidas.caixaModelo, {
+              olho: daConf.cameraAjustada.olho,
+              alvo: daConf.cameraAjustada.alvo,
+              fov: daConf.cameraAjustada.fov,
+            })
+          : estimarCameraDaVista(vista, medidas.caixaModelo, lerCameraOpcional(params.camera));
+        contornoPreCalculado = {
+          medido: daConf.erroFoto.cameraConfiavel,
+          cameraConfiavel: daConf.erroFoto.cameraConfiavel,
+          medioMm: daConf.erroFoto.medioMm,
+          maxMm: daConf.erroFoto.maxMm,
+          ...(daConf.motivoCamera ? { motivo: daConf.motivoCamera } : {}),
+        };
+      } else {
+        if (typeof params.referenciaBase64 === 'string' && params.referenciaBase64.trim()) {
+          const dec = base64ParaBytes(params.referenciaBase64);
+          if (!dec) throw new ActionError('invalid_params', 'referenciaBase64 inválido');
+          const val = validarAssinaturaImagem(dec, undefined, 10 * 1024 * 1024);
+          if (!val.ok) throw new ActionError('invalid_params', val.motivo);
+          referenciaBytes = dec;
+          referenciaMime = val.mime;
+        }
+        camera = estimarCameraDaVista(vista, medidas.caixaModelo, lerCameraOpcional(params.camera));
+      }
+      const posicaoAproximada = refId ? !contornoPreCalculado?.cameraConfiavel : camera.posicaoAproximada === true;
       const larguraPainel = typeof params.largura === 'number' ? Math.max(120, Math.min(1024, Math.floor(params.largura))) : 360;
       const alturaPainel = typeof params.altura === 'number' ? Math.max(90, Math.min(768, Math.floor(params.altura))) : 240;
 
@@ -164,10 +197,17 @@ export const compararActions: readonly ActionDef[] = [
         alturaPainel,
         ...(referenciaBytes ? { referenciaBytes } : {}),
         ...(referenciaMime ? { referenciaMime } : {}),
+        ...(refRaster ? { referenciaRaster: refRaster } : {}),
         ...(contornoReferencia ? { contornoReferencia } : {}),
+        ...(contornoPreCalculado ? { omitirMedicaoContorno: true } : {}),
         medidas: [...medidas.gerais, ...medidas.posicoesChave],
         materiais: Object.values(lerProjeto(ctx).materials ?? {}),
       });
+
+      const contornoSaida = contornoPreCalculado ?? {
+        ...img.contorno,
+        cameraConfiavel: camera.posicaoAproximada === false,
+      };
 
       return {
         result: JSON.parse(JSON.stringify({
@@ -175,11 +215,11 @@ export const compararActions: readonly ActionDef[] = [
           vista,
           camera,
           posicaoAproximada,
-          ...(posicaoAproximada ? { avisoCamera: 'posição aproximada (câmera não informada)' } : {}),
+          ...(posicaoAproximada ? { avisoCamera: contornoPreCalculado?.motivo ?? 'posição aproximada (câmera não informada)' } : {}),
           medidas: medidas.gerais,
           posicoesChave: medidas.posicoesChave,
           todasDentro1Pct: medidas.todasDentro1Pct,
-          contorno: img.contorno,
+          contorno: contornoSaida,
           width: img.width,
           height: img.height,
           imagemBase64: img.imagemBase64,

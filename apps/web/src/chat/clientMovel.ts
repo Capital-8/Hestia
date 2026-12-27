@@ -6,8 +6,12 @@ import {
   CHAT_REFERENCE_BADGES,
   CHAT_REVIEW_GROUPS,
   validarUrlExternaSegura,
+  type ChatDefeitoMedido,
   type ChatDiffMedida,
+  type ChatErroFotoMedida,
   type ChatEvent,
+  type ChatFormaMedida,
+  type ChatFormaStatus,
   type ChatImage,
   type ChatMovelStage,
   type ChatReferenceBadge,
@@ -147,6 +151,45 @@ function lerDefeitos(valor: unknown): ChatReviewDefect[] {
   return out;
 }
 
+function lerFormaMedida(valor: unknown): ChatFormaMedida | undefined {
+  if (!isRecord(valor)) return undefined;
+  const st = valor.status;
+  if (st !== 'aprovada' && st !== 'reprovada' && st !== 'nao_conferida') return undefined;
+  const status: ChatFormaStatus = st;
+  const errosFotos: ChatErroFotoMedida[] = Array.isArray(valor.errosFotos)
+    ? valor.errosFotos.slice(0, 12).filter(isRecord).filter((e) => typeof e.foto === 'string').map((e) => ({
+        foto: String(e.foto).slice(0, 80),
+        cameraConfiavel: e.cameraConfiavel === true,
+        medioMm: typeof e.medioMm === 'number' && Number.isFinite(e.medioMm) ? e.medioMm : null,
+        maxMm: typeof e.maxMm === 'number' && Number.isFinite(e.maxMm) ? e.maxMm : null,
+        ...(typeof e.tamanhoMm === 'number' && Number.isFinite(e.tamanhoMm) ? { tamanhoMm: e.tamanhoMm } : {}),
+        ...(typeof e.medioPct === 'number' && Number.isFinite(e.medioPct) ? { medioPct: e.medioPct } : {}),
+        ...(typeof e.maxPct === 'number' && Number.isFinite(e.maxPct) ? { maxPct: e.maxPct } : {}),
+        ...(typeof e.motivo === 'string' && e.motivo.trim() ? { motivo: e.motivo.slice(0, 300) } : {}),
+      }))
+    : [];
+  const defeitosMedidos: ChatDefeitoMedido[] = Array.isArray(valor.defeitosMedidos)
+    ? valor.defeitosMedidos.slice(0, 5).filter(isRecord).map((d) => ({
+        tipo: typeof d.tipo === 'string' ? d.tipo.slice(0, 80) : 'forma',
+        gravidade: typeof d.gravidade === 'number' && Number.isFinite(d.gravidade) ? d.gravidade : 0.5,
+        ...(typeof d.corpo === 'string' && d.corpo.trim() ? { corpo: d.corpo.slice(0, 80) } : {}),
+        onde: typeof d.onde === 'string' ? d.onde.slice(0, 180) : 'móvel',
+        medida: typeof d.medida === 'string' ? d.medida.slice(0, 180) : '',
+        sugestao: typeof d.sugestao === 'string' ? d.sugestao.slice(0, 240) : '',
+      }))
+    : [];
+  return {
+    status,
+    tamanhoMm: typeof valor.tamanhoMm === 'number' && Number.isFinite(valor.tamanhoMm) ? valor.tamanhoMm : 0,
+    limiteMedioPct: typeof valor.limiteMedioPct === 'number' && Number.isFinite(valor.limiteMedioPct) ? valor.limiteMedioPct : 2.0,
+    limiteMaxPct: typeof valor.limiteMaxPct === 'number' && Number.isFinite(valor.limiteMaxPct) ? valor.limiteMaxPct : 4.5,
+    errosFotos,
+    defeitosMedidos,
+    ...(typeof valor.motivo === 'string' && valor.motivo.trim() ? { motivo: valor.motivo.slice(0, 300) } : {}),
+    ...(typeof valor.duracaoMs === 'number' && Number.isFinite(valor.duracaoMs) && valor.duracaoMs >= 0 ? { duracaoMs: Math.floor(valor.duracaoMs) } : {}),
+  };
+}
+
 export function parseEventoMovel(data: Record<string, unknown>, threadId: string): ChatEvent | null {
   if (data.type === 'stage') {
     const stage: ChatMovelStage | undefined = CHAT_MOVEL_STAGES.find((s) => s === data.stage);
@@ -173,12 +216,14 @@ export function parseEventoMovel(data: Record<string, unknown>, threadId: string
     const r = data.round;
     if (typeof r.rodada !== 'number' || typeof r.maxRodadas !== 'number' || typeof r.familiaId !== 'string') return null;
     const notas = lerNotas(r.notas);
+    const formaMedida = lerFormaMedida(r.formaMedida);
     const imagem = r.imagem ? lerImagemChat(r.imagem) : null;
     const round: ChatRefinementRound = {
       rodada: Math.max(1, Math.floor(r.rodada)),
       maxRodadas: Math.max(1, Math.floor(r.maxRodadas)),
       familiaId: r.familiaId.slice(0, 80),
       ...(notas ? { notas } : {}),
+      ...(formaMedida ? { formaMedida } : {}),
       defeitos: lerDefeitos(r.defeitos),
       medidas: lerDiffsMm(r.medidas),
       aprovado: r.aprovado === true,

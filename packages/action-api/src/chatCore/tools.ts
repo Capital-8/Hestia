@@ -8,7 +8,7 @@ import type { ChatCriticReport, ChatDiffMedida, ChatImage, ChatMovelStage, ChatP
 import { CHAT_LIMITS } from '../chat.ts';
 import { detalharPedido } from './pedido.ts';
 import { normalizeCapture, VISTAS_MOVEL, type CaptureBBox, type CaptureCamera, type CaptureKind, type CaptureRequest, type CaptureResult, type VistaMovel } from '../capture.ts';
-import { executarBuscaRef, executarEtapaMovel, extrairComparacaoVisual, legendaDaCaptura } from './toolsMovel.ts';
+import { executarBuscaRef, executarEtapaMovel, extrairComparacaoVisual, extrairImagemVisualGenerica, legendaDaCaptura } from './toolsMovel.ts';
 import { ActionError, type DescribedAction, type JsonValue } from '../types.ts';
 import {
   diffOf,
@@ -250,24 +250,6 @@ function erroDeApply(resultado: Extract<ApplyResult, { ok: false }>): ActionErro
 /** Imagem em base64 nunca vai como texto ao modelo (estouraria a conversa). */
 function semBase64(valor: JsonValue): JsonValue {
   return isRecord(valor) && typeof valor.imagemBase64 === 'string' ? ({ ...valor, imagemBase64: 'imagem omitida nesta conversa' } as unknown as JsonValue) : valor;
-}
-
-function extrairImagemVisualGenerica(id: string, valor: unknown): readonly ChatVisualCapture[] {
-  if (!isRecord(valor) || typeof valor.imagemBase64 !== 'string') return [];
-  const b64 = valor.imagemBase64;
-  if (b64.length === 0 || b64.length > CHAT_LIMITS.maxImageBase64) return [];
-  const label = id === 'criador.tracar' ? 'Traçado na referência' : id === 'criador.referencia' ? 'Referência aberta' : `Imagem (${id})`;
-  return [{
-    kind: 'movel',
-    label,
-    image: {
-      mime: 'image/png',
-      base64: b64,
-      ...(typeof valor.width === 'number' ? { width: valor.width } : {}),
-      ...(typeof valor.height === 'number' ? { height: valor.height } : {}),
-      caption: label,
-    },
-  }];
 }
 
 async function consultar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {

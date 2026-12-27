@@ -151,7 +151,7 @@ function medirForma(corpos: readonly CorpoVisto[], e: EntradaFoto, m: Medida): D
     const pior = falta.max > sobra.max ? falta : sobra;
     const tam = caixa2(alvo);
     const medio = (falta.medio + sobra.medio) / 2;
-    medidas.contorno = { medioMm: Math.round(medio * mmPorPx), maxMm: Math.round(pior.max * mmPorPx) };
+    medidas.contorno = { medioMm: Math.round(medio * mmPorPx), maxMm: Math.round(pior.max * mmPorPx), tamanhoMm: Math.round(tamanhoFoto * mmPorPx) };
     if (pior.max > Math.max(0.045 * tamanhoFoto, folgaPx * 1.5)) {
       defeitos.push({ tipo: 'contorno', gravidade: Math.min(0.8, (pior.max / tamanhoFoto) * 6), onde: `${lugar(pior.onde, tam)}, foto "${e.nome}"`, medida: `até ${Math.round(pior.max * mmPorPx)} mm (médio ${Math.round(medio * mmPorPx)} mm)`, sugestao: 'ajuste o contorno ou a seção do corpo nesse lugar' });
     }
@@ -232,7 +232,13 @@ export function conferirFoto(corpos: readonly CorpoVisto[], e: EntradaFoto): { d
   const confiavel = residuo <= RESIDUO_MAXIMO;
   // Sem contorno traçado não há com que acertar a câmera nem conferi-la.
   medidas.cameraConfiavel = !!alvo && confiavel;
-  if (!confiavel) naoVerificado.push(`contorno e forma das partes (o encaixe da câmera ficou ruim: ${Math.round(residuo * 1000) / 10}% de desencontro; refaça os pontos da referência)`);
+  if (!alvo) {
+    medidas.motivoCamera = 'silhueta não traçada na foto de referência';
+  } else if (!confiavel) {
+    const motivo = `o encaixe da câmera ficou ruim: ${Math.round(residuo * 1000) / 10}% de desencontro (limite ${Math.round(RESIDUO_MAXIMO * 100)}%)`;
+    medidas.motivoCamera = motivo;
+    naoVerificado.push(`contorno e forma das partes (${motivo}; refaça os pontos da referência)`);
+  }
   if (!q.dono.some((d) => d >= 0)) {
     defeitos.push({ tipo: 'peça que falta', gravidade: 1, onde: 'foto inteira', medida: 'o modelo não aparece pela câmera da foto', sugestao: 'confira se os corpos foram criados e a câmera da referência' });
     return { defeitos, medidas, naoVerificado: ['contorno', 'partes', 'cor'], camera: achada };

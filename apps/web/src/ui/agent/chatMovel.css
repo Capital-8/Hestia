@@ -148,6 +148,31 @@
   color: var(--fg);
 }
 
+.chat-ref-selo.selo-reprovado {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 16%, var(--sheet));
+  color: var(--fg);
+}
+
+.chat-refino-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+}
+
+.chat-refino-bloco-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+}
+
 .chat-ref-link {
   font-size: 10px;
   color: var(--accent);

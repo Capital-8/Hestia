@@ -5,7 +5,7 @@
  * - para pelos critérios do guia (aprovado, 2 rodadas sem melhora, limite de rodadas ou de custo) ou pela pessoa.
  */
 
-import type { ChatDiffMedida, ChatImage, ChatRefinementRound, ChatReviewDefect, ChatReviewScores } from '../chat.ts';
+import type { ChatDiffMedida, ChatFormaMedida, ChatImage, ChatRefinementRound, ChatReviewDefect, ChatReviewScores } from '../chat.ts';
 import { LIMITES_RAPIDEZ_MOVEL } from './etapasMovel.ts';
 import { criterioAprovacaoMovel } from './revisaoMovel.ts';
 
@@ -48,6 +48,7 @@ export interface VersaoRefinoMovel<TSnapshot = unknown> {
   readonly graves: number;
   readonly estruturais: number;
   readonly medidasOk: boolean;
+  readonly formaOk: boolean;
   readonly round: ChatRefinementRound;
 }
 
@@ -57,6 +58,7 @@ export interface EntradaRodadaRefino<TSnapshot = unknown> {
   readonly medidas: readonly ChatDiffMedida[];
   readonly avisosConferir: readonly { readonly tipo: string; readonly mensagem?: string }[];
   readonly notas?: ChatReviewScores;
+  readonly formaMedida?: ChatFormaMedida;
   readonly defeitos: readonly ChatReviewDefect[];
   readonly custoRodadaUsd?: number;
   readonly custoEstimado?: boolean;
@@ -81,12 +83,20 @@ function pontuacaoDaVersao(
   avisosEstruturais: number,
   avisosMedida: number,
   medidas: readonly ChatDiffMedida[],
+  formaMedida?: ChatFormaMedida,
 ): number {
   const graves = defeitos.filter((d) => d.gravidade === 'grave').length;
   const importantes = defeitos.filter((d) => d.gravidade === 'importante').length;
   const erroMedioMedida =
     medidas.length === 0 ? 0 : medidas.reduce((s, m) => s + Math.min(20, Math.abs(m.diferencaPct)), 0) / medidas.length;
-  return Math.round((avaliacao.mediaNotas * 10 - graves * 30 - importantes * 6 - avisosEstruturais * 12 - avisosMedida * 10 - erroMedioMedida * 2) * 100) / 100;
+  const penalidadeForma = !formaMedida
+    ? 0
+    : formaMedida.status === 'aprovada'
+      ? 0
+      : formaMedida.status === 'nao_conferida'
+        ? 25
+        : 40 + formaMedida.errosFotos.reduce((s, ef) => s + Math.min(30, (ef.maxPct ?? 0) * 2), 0);
+  return Math.round((avaliacao.mediaNotas * 10 - graves * 30 - importantes * 6 - avisosEstruturais * 12 - avisosMedida * 10 - erroMedioMedida * 2 - penalidadeForma) * 100) / 100;
 }
 
 export class ControladorRefinoMovel<TSnapshot = unknown> {
@@ -142,6 +152,7 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
       medidas: entrada.medidas,
       avisosConferir: entrada.avisosConferir,
       ...(entrada.notas ? { notas: entrada.notas } : {}),
+      ...(entrada.formaMedida ? { formaMedida: entrada.formaMedida } : {}),
       defeitos: entrada.defeitos,
       ...(this.toleranciaPct !== undefined ? { toleranciaPct: this.toleranciaPct } : {}),
       ...(entrada.naoConferido !== undefined ? { naoConferido: entrada.naoConferido } : {}),
@@ -150,7 +161,7 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
     const graves = entrada.defeitos.filter((d) => d.gravidade === 'grave').length;
     const estruturais = entrada.avisosConferir.filter((a) => AVISOS_GRAVES.has(a.tipo)).length;
     const avisosMedida = entrada.avisosConferir.filter((a) => a.tipo === 'medida').length;
-    const pontuacao = pontuacaoDaVersao(avaliacao, entrada.defeitos, estruturais, avisosMedida, entrada.medidas);
+    const pontuacao = pontuacaoDaVersao(avaliacao, entrada.defeitos, estruturais, avisosMedida, entrada.medidas, entrada.formaMedida);
 
     let reverterPara: VersaoRefinoMovel<TSnapshot> | undefined;
     const anteriorMelhor = this.melhor;
@@ -161,11 +172,13 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
         pontuacao > anteriorMelhor.pontuacao + 0.05 &&
         graves <= anteriorMelhor.graves &&
         estruturais <= anteriorMelhor.estruturais &&
-        (!anteriorMelhor.medidasOk || avaliacao.medidasOk);
+        (!anteriorMelhor.medidasOk || avaliacao.medidasOk) &&
+        (!anteriorMelhor.formaOk || avaliacao.formaOk);
       const piorou =
         graves > anteriorMelhor.graves ||
         estruturais > anteriorMelhor.estruturais ||
         (anteriorMelhor.medidasOk && !avaliacao.medidasOk) ||
+        (anteriorMelhor.formaOk && !avaliacao.formaOk) ||
         pontuacao < anteriorMelhor.pontuacao - 0.05;
       if (melhorou) {
         this.semMelhora = 0;
@@ -191,6 +204,7 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
       maxRodadas: this.maxRodadas,
       familiaId: entrada.familiaId,
       ...(entrada.notas ? { notas: entrada.notas } : {}),
+      ...(entrada.formaMedida ? { formaMedida: entrada.formaMedida } : {}),
       defeitos: entrada.defeitos,
       medidas: entrada.medidas,
       aprovado: avaliacao.aprovado,
@@ -215,6 +229,7 @@ export class ControladorRefinoMovel<TSnapshot = unknown> {
       graves,
       estruturais,
       medidasOk: avaliacao.medidasOk,
+      formaOk: avaliacao.formaOk,
       round,
     };
     this.versoes.push(versao);

@@ -195,6 +195,17 @@ function avaliarContornoComAlinhamento(
   return { contorno: compararMascarasPixel(mascAlinhada.mascara, fundoMod.mascara), pts: alinhados };
 }
 
+function rasterRgbParaRgba(r: { largura: number; altura: number; rgb: Uint8ClampedArray }): RgbaBuffer {
+  const data = new Uint8Array(r.largura * r.altura * 4);
+  for (let i = 0; i < r.largura * r.altura; i++) {
+    data[i * 4] = r.rgb[i * 3]!;
+    data[i * 4 + 1] = r.rgb[i * 3 + 1]!;
+    data[i * 4 + 2] = r.rgb[i * 3 + 2]!;
+    data[i * 4 + 3] = 255;
+  }
+  return { width: r.largura, height: r.altura, data };
+}
+
 export async function montarComparacaoImagem(opts: {
   readonly familia: Familia;
   readonly solidos?: readonly Solido[];
@@ -204,7 +215,9 @@ export async function montarComparacaoImagem(opts: {
   readonly alturaPainel: number;
   readonly referenciaBytes?: Uint8Array;
   readonly referenciaMime?: 'image/png' | 'image/jpeg' | 'image/webp';
+  readonly referenciaRaster?: { largura: number; altura: number; rgb: Uint8ClampedArray };
   readonly contornoReferencia?: readonly (readonly [number, number])[];
+  readonly omitirMedicaoContorno?: boolean;
   readonly medidas?: readonly ChatDiffMedida[];
   readonly materiais?: readonly Material[];
 }): Promise<ResultadoImagemComparacao> {
@@ -227,7 +240,16 @@ export async function montarComparacaoImagem(opts: {
     let blobUrl: string | null = null;
     let enc: EncaixeProporcional = { scale: 1, drawW: pw, drawH: ph, offX: 0, offY: 0 };
     try {
-      if (opts.referenciaBytes) {
+      if (opts.referenciaRaster) {
+        const rr = opts.referenciaRaster;
+        const cRef = document.createElement('canvas');
+        cRef.width = rr.largura;
+        cRef.height = rr.altura;
+        const buf = rasterRgbParaRgba(rr);
+        cRef.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(buf.data), rr.largura, rr.altura), 0, 0);
+        imgRef = await carregarImg(cRef.toDataURL('image/png'));
+        enc = calcularEncaixe(rr.largura, rr.altura, pw, ph, 8);
+      } else if (opts.referenciaBytes) {
         const copiado = new Uint8Array(opts.referenciaBytes);
         blobUrl = URL.createObjectURL(new Blob([copiado], { type: mimeRef }));
         imgRef = await carregarImg(blobUrl);
@@ -259,7 +281,14 @@ export async function montarComparacaoImagem(opts: {
       ctxModBruto.drawImage(imgMod, 0, 0, modW, modH);
       const fundoBruto = analisarFundoEContorno(new Uint8Array(ctxModBruto.getImageData(0, 0, modW, modH).data), modW, modH, 42);
       const fundoMod = expandirFundoAoPainel(fundoBruto, modW, modH, pw, ph, encMod);
-      const av = avaliarContornoComAlinhamento(opts.contornoReferencia, fundoMod, enc, pw, ph, cameraExplicita);
+      const av = opts.omitirMedicaoContorno
+        ? {
+            contorno: { medido: true } as ResultadoContorno,
+            ...(opts.contornoReferencia && opts.contornoReferencia.length >= 3
+              ? { pts: transformarPoligono(opts.contornoReferencia, enc.offX, enc.offY, enc.scale) }
+              : {}),
+          }
+        : avaliarContornoComAlinhamento(opts.contornoReferencia, fundoMod, enc, pw, ph, cameraExplicita);
       const paineis = imgRef ? (av.pts ? 3 : 2) : 1;
       const rodape = opts.medidas && opts.medidas.length > 0 ? 48 : 0;
       const totalW = paineis * pw;
@@ -299,35 +328,53 @@ export async function montarComparacaoImagem(opts: {
   // Fallback CPU puro em Node (testes headless)
   let refBuf: RgbaBuffer | null = null;
   let enc: EncaixeProporcional = { scale: 1, drawW: pw, drawH: ph, offX: 0, offY: 0 };
-  if (opts.referenciaBytes && mimeRef === 'image/png') {
+  if (opts.referenciaRaster) {
+    const dec = rasterRgbParaRgba(opts.referenciaRaster);
+    enc = calcularEncaixe(dec.width, dec.height, pw, ph, 8);
+    refBuf = redimensionarComProporcao(dec, pw, ph, enc);
+  } else if (opts.referenciaBytes && mimeRef === 'image/png') {
     const dec = await decodificarPngNode(opts.referenciaBytes);
     if (dec) {
       enc = calcularEncaixe(dec.width, dec.height, pw, ph, 8);
       refBuf = redimensionarComProporcao(dec, pw, ph, enc);
     }
   }
+  const temRef = Boolean(opts.referenciaRaster || opts.referenciaBytes);
   const encModCpu = refBuf ? enc : calcularEncaixe(pw, ph, pw, ph, 8);
   const modW = Math.max(60, encModCpu.drawW);
   const modH = Math.max(60, encModCpu.drawH);
   const modBruto = projetarSilhuetaCpu(solidos, opts.camera, modW, modH);
   const modBuf = redimensionarComProporcao(modBruto, pw, ph, { ...encModCpu, drawW: modW, drawH: modH });
-  const fundoMod = expandirFundoAoPainel(
-    analisarFundoEContorno(modBruto.data, modW, modH, 25),
-    modW,
-    modH,
-    pw,
-    ph,
-    { ...encModCpu, drawW: modW, drawH: modH },
-  );
-  const av = avaliarContornoComAlinhamento(opts.contornoReferencia, fundoMod, enc, pw, ph, cameraExplicita);
-  const paineis = opts.referenciaBytes ? (av.pts ? 3 : 2) : 1;
+  const av = opts.omitirMedicaoContorno
+    ? {
+        contorno: { medido: true } as ResultadoContorno,
+        ...(opts.contornoReferencia && opts.contornoReferencia.length >= 3
+          ? { pts: transformarPoligono(opts.contornoReferencia, enc.offX, enc.offY, enc.scale) }
+          : {}),
+      }
+    : avaliarContornoComAlinhamento(
+        opts.contornoReferencia,
+        expandirFundoAoPainel(
+          analisarFundoEContorno(modBruto.data, modW, modH, 25),
+          modW,
+          modH,
+          pw,
+          ph,
+          { ...encModCpu, drawW: modW, drawH: modH },
+        ),
+        enc,
+        pw,
+        ph,
+        cameraExplicita,
+      );
+  const paineis = temRef ? (av.pts ? 3 : 2) : 1;
   const totalW = paineis * pw;
   const totalH = ph;
   const data = new Uint8Array(totalW * totalH * 4);
   for (let i = 0; i < totalW * totalH; i++) {
     data[i * 4] = 248; data[i * 4 + 1] = 249; data[i * 4 + 2] = 250; data[i * 4 + 3] = 255;
   }
-  if (opts.referenciaBytes) {
+  if (temRef) {
     if (refBuf) colarPainel(data, totalW, refBuf, 0, 0);
     colarPainel(data, totalW, modBuf, pw, 0);
     if (av.pts) {

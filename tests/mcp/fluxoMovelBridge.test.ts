@@ -7,6 +7,9 @@ import { criarActions } from '../../apps/web/src/actions/criador/acoesCriar.ts';
 import { corpoActions } from '../../apps/web/src/actions/criador/acoesCorpo.ts';
 import { conferirActions } from '../../apps/web/src/actions/criador/acoesConferir.ts';
 import { compararActions } from '../../apps/web/src/actions/criador/acoesComparar.ts';
+import { conferenciaActions } from '../../apps/web/src/actions/criador/forma/conferencia/acao.ts';
+import { referenciaActions } from '../../apps/web/src/actions/criador/forma/acoesReferencia.ts';
+import { definirCodecs, limparReferencias } from '../../apps/web/src/actions/criador/forma/sessao.ts';
 import { McpBridge } from '../../tools/hestia-mcp/src/bridge.ts';
 import { ChatService } from '../../tools/hestia-mcp/src/chat.ts';
 import type { HostTransport } from '../../tools/hestia-mcp/src/host.ts';
@@ -15,7 +18,7 @@ import { createChatStore } from '../../apps/web/src/chat/store.ts';
 
 const PNG_1X1_BYTES = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const PNG_1X1_B64 = PNG_1X1_BYTES.toString('base64');
-const ACOES = [...criarActions, ...corpoActions, ...conferirActions, ...compararActions];
+const ACOES = [...criarActions, ...corpoActions, ...conferirActions, ...compararActions, ...referenciaActions, ...conferenciaActions];
 
 function criarHostCriador() {
   let projeto: Project = createEmptyProject('bridge_e2e');
@@ -348,6 +351,95 @@ describe('E2E bridge MCP — ciclo real de moveis, busca com imagem e rollback',
       await bLocal.dispose();
     }
 
+    await bridge.dispose();
+  });
+
+  it('defeitos medidos chegam à IA no transporte MCP e notas 9 com contorno errado não aprovam', async () => {
+    limparReferencias();
+    definirCodecs(
+      async () => ({ largura: 600, altura: 500, rgb: new Uint8ClampedArray(600 * 500 * 3).fill(245) }),
+      async (r) => ({ imagemBase64: PNG_1X1_B64, width: r.largura, height: r.altura }),
+    );
+    const { transport, projeto } = criarHostCriador();
+    const marcas = [{ px: [50, 450], mm: [0, 0, 0] }, { px: [450, 450], mm: [800, 0, 0] }];
+    let idx = 0;
+    const corposStream: string[] = [];
+
+    const bridge = new McpBridge(transport, {}, {
+      chat: new ChatService({
+        env: { HESTIA_CHAT_API_KEY: 'simulada', HESTIA_CHAT_MODEL: 'openai/gpt-4o-mini', HESTIA_CHAT_BASE_URL: 'https://openrouter.ai/api/v1' },
+        fetch: async (_inp, init) => {
+          const raw = String(init?.body ?? '{}');
+          const body = JSON.parse(raw) as Record<string, unknown>;
+          if (body.stream === false) {
+            return new Response(JSON.stringify({
+              choices: [{
+                message: {
+                  content: JSON.stringify({
+                    notas: { silhueta: 9, vaosApoios: 9, volumes: 9, pecas: 9, materiais: 9 },
+                    defeitos: [],
+                    resumo: 'Nota 9 subjetiva',
+                  }),
+                },
+              }],
+              usage: { cost: 0.01 },
+            }), { status: 200, headers: { 'content-type': 'application/json' } });
+          }
+          corposStream.push(raw);
+          const n = idx++;
+          if (n === 0) return sseResponse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'm1', function: { name: 'hestia_action', arguments: JSON.stringify({ id: 'criador.referencia', apply: false, params: { refId: 'frente', dados: 'iVBORw0KGgo=', orto: { vista: 'frente', pontos: marcas } } }) } }] } }] }]);
+          if (n === 1) return sseResponse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'm2', function: { name: 'hestia_action', arguments: JSON.stringify({ id: 'criador.tracar', apply: false, params: { refId: 'frente', linhas: [{ id: 'silhueta', livre: true, fechada: true, pontos: [[50, 450, 1], [450, 450, 1], [450, 150, 1], [50, 150, 1]] }] } }) } }] } }] }]);
+          if (n === 2) return sseResponse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'm3', function: { name: 'hestia_action', arguments: JSON.stringify({ id: 'criador.criar', apply: true, params: { tipo: 'livre', nome: 'Poltrona MCP', largura: 800, altura: 600, profundidade: 400 } }) } }] } }] }]);
+          if (n === 3) {
+            const fid = Object.keys(projeto().componentFamilies ?? {})[0]!;
+            return sseResponse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'm4', function: { name: 'hestia_action', arguments: JSON.stringify({ id: 'criador.corpo', apply: true, params: { familiaId: fid, id: 'bloco', material: 'comp_carvalho', forma: { tipo: 'caixa', tamanho: [800, 400, 300] }, posicao: [0, 0, 0] } }) } }] } }] }]);
+          }
+          return sseResponse([{ choices: [{ delta: { content: 'concluído' } }] }, { usage: { cost: 0.01 } }]);
+        },
+        resolverDns: async () => ['93.184.216.34'],
+        visaoDoModelo: () => true,
+        conferirVisualmente: false,
+        executeTool: async (name, args, contexto) => {
+          const { executeChatTool } = await import('../../packages/action-api/src/chatCore/tools.ts');
+          return executeChatTool(name, args, {
+            query: async () => undefined,
+            listActions: () => transport.listActions(),
+            describeAction: (id) => transport.describeAction(id),
+            runAction: (id, p) => transport.runAction('ses_1', id, p),
+            apply: (id, cmds, o) => transport.apply('ses_1', id, cmds, o),
+            capture: (r) => transport.capture(r),
+            undo: () => transport.undo('ses_1'),
+            ...(contexto ? { contexto } : {}),
+          });
+        },
+        capturar: (r) => transport.capture(r),
+        executarAcaoLeitura: async (id, p) => (await transport.runAction('ses_1', id, p)).result,
+        reverterFamilia: async (snapshot, group) => {
+          await transport.apply('ses_1', 'criador.reverter', [{ type: 'upsertFamily', family: snapshot }], { group });
+        },
+      }),
+    });
+
+    const store = createChatStore({ transport: createChatTransport(criarAgenteBridge(bridge)) });
+    await store.getState().load('proj_forma_mcp');
+    store.getState().definirConfirmar(false);
+    store.getState().definirMovelPrefs({ maxRounds: 2, separateReviewEnabled: true });
+
+    await store.getState().send('Modele a poltrona pela foto', undefined);
+    await esperarFim(store);
+
+    const rodadas = store.getState().rodadasRefino;
+    expect(rodadas.length).toBeGreaterThanOrEqual(1);
+    expect(rodadas[0]?.aprovado).toBe(false);
+    expect(rodadas[0]?.formaMedida?.status).toBe('reprovada');
+    expect(rodadas[0]?.formaMedida?.defeitosMedidos.length).toBeGreaterThan(0);
+
+    const msgRefino = corposStream[corposStream.length - 1] ?? '';
+    expect(msgRefino).toContain('Defeitos medidos (mais graves primeiro)');
+    expect(msgRefino).toContain('Peça:');
+    expect(msgRefino).toContain('Lugar:');
+    expect(msgRefino).toContain('Erro:');
+    expect(msgRefino).toContain('Sugestão:');
     await bridge.dispose();
   });
 });

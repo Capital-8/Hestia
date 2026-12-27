@@ -3,6 +3,7 @@
  * Separado de `store.ts` para manter os arquivos enxutos (< 420 linhas).
  */
 
+import { registrarImagemReferencia } from '../actions/criador/forma/sessao.ts';
 import type { ChatTransport } from './client.ts';
 import type { ChatPrefsStorage } from './prefs.ts';
 import { salvarMovelPrefs } from './prefs.ts';
@@ -174,5 +175,9 @@ export function criarAcoesMovel(deps: {
 
 export function normalizarImagensEnvio(images?: readonly ChatImage[]): ChatImage[] | undefined {
   if (!images || images.length === 0) return undefined;
-  return images.filter((i) => i.mime === 'image/png' && i.base64.length > 0).slice(0, 8);
+  const validas = images.filter((i) => i.mime === 'image/png' && i.base64.length > 0).slice(0, 8);
+  validas.forEach((img, idx) => {
+    registrarImagemReferencia(img.caption?.trim() || `anexo_${idx + 1}`, img.base64);
+  });
+  return validas;
 }

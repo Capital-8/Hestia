@@ -14,6 +14,24 @@ export function legendaDaCaptura(kind: CaptureKind, request: CaptureRequest): st
   return 'Perspectiva 3D';
 }
 
+export function extrairImagemVisualGenerica(id: string, valor: unknown): readonly ChatVisualCapture[] {
+  if (!isRecord(valor) || typeof valor.imagemBase64 !== 'string') return [];
+  const b64 = valor.imagemBase64;
+  if (b64.length === 0 || b64.length > CHAT_LIMITS.maxImageBase64) return [];
+  const label = id === 'criador.tracar' ? 'Traçado na referência' : id === 'criador.referencia' ? 'Referência aberta' : `Imagem (${id})`;
+  return [{
+    kind: 'movel',
+    label,
+    image: {
+      mime: 'image/png',
+      base64: b64,
+      ...(typeof valor.width === 'number' ? { width: valor.width } : {}),
+      ...(typeof valor.height === 'number' ? { height: valor.height } : {}),
+      caption: label,
+    },
+  }];
+}
+
 export function extrairComparacaoVisual(
   id: string,
   base: Record<string, unknown>,

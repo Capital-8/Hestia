@@ -30,8 +30,9 @@ export interface Firme {
   corpos: readonly CorpoVisto[];
 }
 
-export function vistaAjustada(c: CameraFoto, centro: V3, a: Ajuste, largura: number, altura: number): Vista {
-  const [az, el, distancia, escala, giro, dx, dy] = a;
+/** Aplica o ajuste achado sobre a câmera da foto (mesma conta usada por `vistaAjustada` e `criador.comparar`). */
+export function cameraFotoAjustada(c: CameraFoto, centro: V3, a: Ajuste): CameraFoto {
+  const [az, el, distancia, escala, giro] = a;
   const g = Math.PI / 180;
   const k = Math.exp(distancia);
   const meio: V3 = [centro[0] / 1000, centro[1] / 1000, centro[2] / 1000];
@@ -51,7 +52,14 @@ export function vistaAjustada(c: CameraFoto, centro: V3, a: Ajuste, largura: num
   const olho = orbitar(c.olho, k);
   const fov = (2 * Math.atan(Math.tan((c.fov * g) / 2) / k / Math.exp(escala))) / g;
   const alvo = orbitar(c.alvo, 1);
-  const ajustada = { olho, alvo, giro: c.giro + giro, fov };
+  return { olho, alvo, giro: c.giro + giro, fov };
+}
+
+export function vistaAjustada(c: CameraFoto, centro: V3, a: Ajuste, largura: number, altura: number): Vista {
+  const [, , , , , dx, dy] = a;
+  const g = Math.PI / 180;
+  const ajustada = cameraFotoAjustada(c, centro, a);
+  const { olho, fov } = ajustada;
   const base = vistaDaCamera(ajustada, largura, altura);
   const { frente, direita, cima } = baseDaCamera(ajustada);
   const [ex, ey, ez] = [olho[0] * 1000, olho[1] * 1000, olho[2] * 1000];

@@ -10,11 +10,12 @@
  */
 
 import type {
+  ChatDefeitoMedido,
   ChatDiffMedida,
   ChatEvent,
+  ChatFormaMedida,
   ChatImage,
   ChatMovelPrefs,
-  ChatMovelStage,
   ChatReferenceCard,
   ChatRefinementRound,
   ChatRefThumbnail,
@@ -22,24 +23,28 @@ import type {
   ChatVisualCapture,
 } from '../chat.ts';
 import type { CaptureRequest, CaptureResult } from '../capture.ts';
-import type { JsonValue } from '../types.ts';
+import { ActionError, type JsonValue } from '../types.ts';
 import {
   extrairAvisosConferir,
+  extrairConfrontar,
   extrairMedidas,
   extrairMedidasDoSnapshot,
   extrairToleranciaPctPedido,
   medidasPedidasFaltantes,
   mensagemDeErro,
+  montarMensagensCorrecaoRefino,
+  tituloEtapaFinalRefino,
 } from './cicloRefinoApoio.ts';
 import { ControladorRefinoMovel, precisaBuscaOuRevisaoMovel } from './refinoMovel.ts';
 import {
+  avaliarFormaMedida,
   estimarCustoChamada,
   montarMensagensRevisao,
   parseRespostaRevisao,
   type UsageTokens,
 } from './revisaoMovel.ts';
 import { isRecord } from './util.ts';
-import type { ChatContentPart, WireMessage } from './wire.ts';
+import type { WireMessage } from './wire.ts';
 
 export interface EstadoMovelTurno {
   readonly pedidoUsuario: string;
@@ -127,46 +132,7 @@ export function registrarSaidaFerramentaMovel(estado: EstadoMovelTurno, nome: st
   }
 }
 
-/** Obtém a imagem apropriada para anexar ao cartão de cada etapa (a..d). */
-export async function obterImagemParaEtapa(
-  estado: EstadoMovelTurno,
-  stage: ChatMovelStage,
-  capturar?: (req: CaptureRequest) => Promise<CaptureResult>,
-): Promise<ChatImage | undefined> {
-  if (stage === 'referencias') {
-    const thumb = estado.referencias?.itens.find((i) => i.thumbnail?.mime === 'image/png')?.thumbnail;
-    if (thumb && thumb.mime === 'image/png') {
-      return { mime: 'image/png', base64: thumb.base64, caption: thumb.caption ?? 'Referência' };
-    }
-    return estado.imagensUsuario[0];
-  }
-  if (stage === 'final') {
-    if (estado.ultimaComparacao) return estado.ultimaComparacao;
-    if (estado.ultimaFotoMovel) return estado.ultimaFotoMovel;
-  }
-  if (stage === 'volume' || stage === 'pecas') {
-    if (estado.ultimaFotoMovel) return estado.ultimaFotoMovel;
-  }
-  if (estado.familiaId && capturar) {
-    try {
-      const cap = await capturar({ kind: 'movel', familiaId: estado.familiaId, vista: 'perspectiva' });
-      if (cap.mime === 'image/png' && cap.base64) {
-        const img: ChatImage = {
-          mime: 'image/png',
-          base64: cap.base64,
-          width: cap.width,
-          height: cap.height,
-          caption: `Etapa (${stage}): prévia do modelo`,
-        };
-        estado.ultimaFotoMovel = img;
-        return img;
-      }
-    } catch {
-      // Sem render disponível neste ambiente.
-    }
-  }
-  return undefined;
-}
+export { obterImagemParaEtapa } from './cicloRefinoApoio.ts';
 
 interface RefinoAtivo {
   readonly estado: EstadoMovelTurno;
@@ -222,6 +188,14 @@ export type DecisaoRefinoTurno =
   | { readonly acao: 'finalizar' }
   | { readonly acao: 'corrigir'; readonly extraMessages: readonly WireMessage[] };
 
+export interface ContextoAntesDePedirCorrecao {
+  readonly familiaId: string;
+  readonly rodada: ChatRefinementRound;
+  readonly defeitosMedidos: readonly ChatDefeitoMedido[];
+  readonly formaMedida?: ChatFormaMedida;
+  readonly medidas: readonly ChatDiffMedida[];
+}
+
 export async function avaliarRefinoMovel(opts: {
   readonly threadId: string;
   readonly estado: EstadoMovelTurno;
@@ -235,6 +209,8 @@ export async function avaliarRefinoMovel(opts: {
   readonly capturar?: (req: CaptureRequest) => Promise<CaptureResult>;
   readonly reverterFamilia: (snapshot: unknown) => Promise<void>;
   readonly chamarJson?: ((body: Record<string, unknown>) => Promise<unknown>) | null;
+  /** Ponto único para encaixar ajuste automático entre "conferir" e "pedir correção à IA". */
+  readonly antesDePedirCorrecao?: (ctx: ContextoAntesDePedirCorrecao) => Promise<DecisaoRefinoTurno | null | undefined>;
   readonly registrarEtapaFinal?: (dados: {
     readonly stage: 'final';
     readonly title: string;
@@ -249,8 +225,9 @@ export async function avaliarRefinoMovel(opts: {
 
   const familiaId = estado.familiaId;
   estado.alterouDesdeUltimaRodada = false;
+  const inicioConferencia = Date.now();
 
-  // 1) Conferência numérica real
+  // 1) Conferência numérica real + conferência da forma contra fotos abertas (uma única passagem)
   let avisos: { tipo: string; mensagem: string }[] = [];
   const errosConferencia: string[] = [];
   try {
@@ -261,27 +238,49 @@ export async function avaliarRefinoMovel(opts: {
   }
   if (opts.stopped() || estado.decisaoPessoa) return { acao: 'parado' };
 
+  let confrontarRes: ReturnType<typeof extrairConfrontar> = { defeitos: [], errosFotos: [], tamanhoMm: 0 };
+  try {
+    const confrontado = await opts.executarAcaoLeitura('criador.confrontar', { familiaId, usarAbertas: true });
+    confrontarRes = extrairConfrontar(confrontado);
+  } catch (erro) {
+    const naoExiste = erro instanceof ActionError && erro.code === 'not_found' && /inexistente|desconhecid/i.test(erro.message);
+    if (!naoExiste) {
+      errosConferencia.push(`conferência de forma falhou: ${mensagemDeErro(erro)}`);
+    }
+  }
+  if (opts.stopped() || estado.decisaoPessoa) return { acao: 'parado' };
+
   const refImg = referenciaAtivaImagem(estado);
   const fichaEfetiva: Record<string, number> = {
     ...extrairMedidasDoSnapshot(estado.ultimoSnapshot),
     ...(estado.referencias?.medidasUsadas ?? {}),
   };
-  const temRef = Boolean(refImg) || Object.keys(fichaEfetiva).length > 0;
+  const temFoto = Boolean(refImg) || confrontarRes.errosFotos.length > 0;
+  const temRef = temFoto || Object.keys(fichaEfetiva).length > 0;
   const precisaRevisar =
-    errosConferencia.length > 0 || precisaBuscaOuRevisaoMovel(estado.pedidoUsuario) || temRef || avisos.length > 0;
+    errosConferencia.length > 0 ||
+    confrontarRes.defeitos.length > 0 ||
+    precisaBuscaOuRevisaoMovel(estado.pedidoUsuario) ||
+    temRef ||
+    avisos.length > 0;
   if (!precisaRevisar) return { acao: 'nenhuma' };
 
-  // 2) Captura e comparação real
+  // 2) Captura e comparação real (reusa câmera/contorno de `criador.confrontar` quando há referência aberta)
   const capturasEmitidas: ChatVisualCapture[] = [];
   let medidas: ChatDiffMedida[] = [];
   let comparacaoFalhou = false;
   try {
+    const refPrinc = confrontarRes.refPrincipal;
     const cmp = await opts.executarAcaoLeitura('criador.comparar', {
       familiaId,
       vista: 'lado',
       largura: 360,
       altura: 240,
-      ...(refImg ? { referenciaBase64: refImg.base64 } : {}),
+      ...(refPrinc
+        ? { refId: refPrinc.refId, ...(refPrinc.silhueta ? { silhueta: refPrinc.silhueta } : {}) }
+        : refImg
+          ? { referenciaBase64: refImg.base64 }
+          : {}),
       ...(Object.keys(fichaEfetiva).length > 0 ? { fichaMm: fichaEfetiva } : {}),
     });
     medidas = extrairMedidas(cmp);
@@ -373,7 +372,16 @@ export async function avaliarRefinoMovel(opts: {
   }
   if (opts.stopped() || estado.decisaoPessoa) return { acao: 'parado' };
 
-  // 4) Controlador de rodadas (respeita `maxRounds`, `maxCostUsd`, tolerância, rollback e parada na 1ª sem melhora)
+  const duracaoConferenciaMs = Math.max(0, Date.now() - inicioConferencia);
+  const formaMedida = avaliarFormaMedida({
+    temFoto,
+    tamanhoMm: confrontarRes.tamanhoMm,
+    errosFotos: confrontarRes.errosFotos,
+    defeitosMedidos: confrontarRes.defeitos,
+    duracaoMs: duracaoConferenciaMs,
+  });
+
+  // 4) Controlador de rodadas (respeita `maxRounds`, `maxCostUsd`, tolerância, forma medida, rollback e parada na 1ª sem melhora)
   const toleranciaPct = extrairToleranciaPctPedido(estado.pedidoUsuario);
   estado.controlador ??= new ControladorRefinoMovel<unknown>({
     maxRodadas: prefs.maxRounds,
@@ -392,6 +400,7 @@ export async function avaliarRefinoMovel(opts: {
     medidas,
     avisosConferir: avisos,
     ...(notas ? { notas } : {}),
+    ...(formaMedida ? { formaMedida } : {}),
     defeitos,
     custoRodadaUsd,
     custoEstimado,
@@ -416,16 +425,9 @@ export async function avaliarRefinoMovel(opts: {
 
   if (!saida.continuar) {
     if (opts.registrarEtapaFinal) {
-      const tituloFinal = roundFinal.erroReversao
-        ? `Refino encerrado: ${roundFinal.erroReversao}`
-        : roundFinal.naoConferido
-          ? 'Refino encerrado: não conferido'
-          : roundFinal.aprovado
-            ? 'Modelo aprovado nos critérios de qualidade'
-            : `Refino encerrado: ${saida.motivoParada ?? 'melhor versão entregue'}`;
       await opts.registrarEtapaFinal({
         stage: 'final',
-        title: tituloFinal,
+        title: tituloEtapaFinalRefino(roundFinal, saida.motivoParada),
         ...(medidas.length > 0 ? { diffsMm: medidas } : {}),
         ...(imgRodada ? { image: imgRodada } : {}),
       });
@@ -433,23 +435,28 @@ export async function avaliarRefinoMovel(opts: {
     return { acao: 'finalizar' };
   }
 
-  const listaDefeitos = defeitos
-    .slice(0, 5)
-    .map((d, i) => `${i + 1}. [${d.gravidade}] (${d.grupo}) ${d.descricao}${d.correcao ? ` — ${d.correcao}` : ''}`)
-    .join('\n');
-  const foco = saida.round.priorizarSilhueta ? 'PRIORIDADE: silhueta abaixo de 8 — corrija forma e proporções antes de detalhes.\n' : '';
-  const partes: ChatContentPart[] = [
-    {
-      type: 'text',
-      text: `REFINO AUTÔNOMO (rodada ${saida.round.rodada}/${saida.round.maxRodadas}):\n${foco}${listaDefeitos || 'Ajuste os desvios de medida e acabamento encontrados.'}`,
-    },
-  ];
-  if (opts.temVisao && imgRodada) {
-    partes.push({ type: 'image_url', image_url: { url: `data:${imgRodada.mime};base64,${imgRodada.base64}` } });
+  // Ponto único para encaixar ajuste automático entre "conferir" e "pedir correção à IA".
+  if (opts.antesDePedirCorrecao) {
+    const ajuste = await opts.antesDePedirCorrecao({
+      familiaId,
+      rodada: roundFinal,
+      defeitosMedidos: confrontarRes.defeitos,
+      ...(formaMedida ? { formaMedida } : {}),
+      medidas,
+    });
+    if (ajuste) return ajuste;
   }
-  const extraMessages: WireMessage[] = [
-    ...(opts.assistantText ? [{ role: 'assistant' as const, content: opts.assistantText }] : []),
-    { role: 'user', content: partes },
-  ];
-  return { acao: 'corrigir', extraMessages };
+
+  return {
+    acao: 'corrigir',
+    extraMessages: montarMensagensCorrecaoRefino({
+      round: saida.round,
+      ...(formaMedida ? { formaMedida } : {}),
+      defeitosMedidos: confrontarRes.defeitos,
+      defeitos,
+      temVisao: opts.temVisao,
+      ...(imgRodada ? { imgRodada } : {}),
+      assistantText: opts.assistantText,
+    }),
+  };
 }

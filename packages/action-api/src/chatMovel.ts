@@ -66,11 +66,45 @@ export interface ChatReviewDefect {
 
 export type ChatReviewScores = Readonly<Record<ChatReviewGroup, number>>;
 
+export type ChatFormaStatus = 'aprovada' | 'reprovada' | 'nao_conferida';
+
+export interface ChatErroFotoMedida {
+  readonly foto: string;
+  readonly cameraConfiavel: boolean;
+  readonly medioMm: number | null;
+  readonly maxMm: number | null;
+  readonly tamanhoMm?: number;
+  readonly medioPct?: number;
+  readonly maxPct?: number;
+  readonly motivo?: string;
+}
+
+export interface ChatDefeitoMedido {
+  readonly tipo: string;
+  readonly gravidade: number;
+  readonly corpo?: string;
+  readonly onde: string;
+  readonly medida: string;
+  readonly sugestao: string;
+}
+
+export interface ChatFormaMedida {
+  readonly status: ChatFormaStatus;
+  readonly tamanhoMm: number;
+  readonly limiteMedioPct: number;
+  readonly limiteMaxPct: number;
+  readonly errosFotos: readonly ChatErroFotoMedida[];
+  readonly defeitosMedidos: readonly ChatDefeitoMedido[];
+  readonly motivo?: string;
+  readonly duracaoMs?: number;
+}
+
 export interface ChatRefinementRound {
   readonly rodada: number;
   readonly maxRodadas: number;
   readonly familiaId: string;
   readonly notas?: ChatReviewScores;
+  readonly formaMedida?: ChatFormaMedida;
   readonly defeitos: readonly ChatReviewDefect[];
   readonly medidas: readonly ChatDiffMedida[];
   readonly aprovado: boolean;
