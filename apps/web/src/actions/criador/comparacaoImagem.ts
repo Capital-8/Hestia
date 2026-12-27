@@ -58,7 +58,15 @@ export function projetarSilhuetaCpu(
   const rX = Math.cos(az), rY = Math.sin(az);
   const uX = -Math.sin(az) * Math.sin(el), uY = Math.cos(az) * Math.sin(el), uZ = Math.cos(el);
   const raio = Math.max(100, Math.hypot(caixa.max[0] - caixa.min[0], caixa.max[1] - caixa.min[1], caixa.max[2] - caixa.min[2]) / 2);
-  const escala = (Math.min(width, height) * 0.4) / raio;
+  let maxProjX = 1; let maxProjY = 1;
+  for (let c = 0; c < 8; c++) {
+    const dx = (c & 1 ? caixa.max[0] : caixa.min[0]) - cx;
+    const dy = (c & 2 ? caixa.max[1] : caixa.min[1]) - cy;
+    const dz = (c & 4 ? caixa.max[2] : caixa.min[2]) - cz;
+    maxProjX = Math.max(maxProjX, Math.abs(dx * rX + dy * rY));
+    maxProjY = Math.max(maxProjY, Math.abs(dx * uX + dy * uY + dz * uZ));
+  }
+  const escala = Math.min((width * 0.42) / maxProjX, (height * 0.42) / maxProjY);
 
   const pintar = (px: number, py: number, lum: number): void => {
     const ix = Math.round(px); const iy = Math.round(py);
@@ -124,6 +132,37 @@ function colarPainel(dst: Uint8Array, dstW: number, src: RgbaBuffer, offX: numbe
     const di = ((offY + y) * dstW + offX) * 4;
     dst.set(src.data.subarray(si, si + src.width * 4), di);
   }
+}
+
+function expandirFundoAoPainel(
+  fundo: ResultadoFundo,
+  srcW: number,
+  srcH: number,
+  pw: number,
+  ph: number,
+  enc: EncaixeProporcional,
+): ResultadoFundo {
+  if (!fundo.fundoSeparavel || !fundo.mascara || !fundo.caixa) return fundo;
+  const mascara = new Uint8Array(pw * ph);
+  for (let y = 0; y < srcH; y++) {
+    const dy = enc.offY + y;
+    if (dy < 0 || dy >= ph) continue;
+    for (let x = 0; x < srcW; x++) {
+      const dx = enc.offX + x;
+      if (dx < 0 || dx >= pw) continue;
+      if (fundo.mascara[y * srcW + x]) mascara[dy * pw + dx] = 1;
+    }
+  }
+  return {
+    ...fundo,
+    mascara,
+    caixa: {
+      minX: fundo.caixa.minX + enc.offX,
+      minY: fundo.caixa.minY + enc.offY,
+      maxX: fundo.caixa.maxX + enc.offX,
+      maxY: fundo.caixa.maxY + enc.offY,
+    },
+  };
 }
 
 function avaliarContornoComAlinhamento(
@@ -194,8 +233,9 @@ export async function montarComparacaoImagem(opts: {
         imgRef = await carregarImg(blobUrl);
         enc = calcularEncaixe(imgRef.naturalWidth || pw, imgRef.naturalHeight || ph, pw, ph, 8);
       }
-      const modW = cameraExplicita && imgRef ? Math.max(60, enc.drawW) : pw;
-      const modH = cameraExplicita && imgRef ? Math.max(60, enc.drawH) : ph;
+      const encMod = imgRef ? enc : calcularEncaixe(pw, ph, pw, ph, 8);
+      const modW = Math.max(60, encMod.drawW);
+      const modH = Math.max(60, encMod.drawH);
       const { fotografar } = await import('./foto.ts');
       const camFoto =
         opts.camera.olho && opts.camera.alvo
@@ -211,10 +251,14 @@ export async function montarComparacaoImagem(opts: {
       cMod.width = pw; cMod.height = ph;
       const ctxMod = cMod.getContext('2d')!;
       ctxMod.fillStyle = '#f8f9fa'; ctxMod.fillRect(0, 0, pw, ph);
-      if (cameraExplicita && imgRef) ctxMod.drawImage(imgMod, enc.offX, enc.offY, modW, modH);
-      else ctxMod.drawImage(imgMod, 0, 0, pw, ph);
+      ctxMod.drawImage(imgMod, encMod.offX, encMod.offY, modW, modH);
       const dataMod = new Uint8Array(ctxMod.getImageData(0, 0, pw, ph).data);
-      const fundoMod = analisarFundoEContorno(dataMod, pw, ph, 42);
+      const cModBruto = document.createElement('canvas');
+      cModBruto.width = modW; cModBruto.height = modH;
+      const ctxModBruto = cModBruto.getContext('2d')!;
+      ctxModBruto.drawImage(imgMod, 0, 0, modW, modH);
+      const fundoBruto = analisarFundoEContorno(new Uint8Array(ctxModBruto.getImageData(0, 0, modW, modH).data), modW, modH, 42);
+      const fundoMod = expandirFundoAoPainel(fundoBruto, modW, modH, pw, ph, encMod);
       const av = avaliarContornoComAlinhamento(opts.contornoReferencia, fundoMod, enc, pw, ph, cameraExplicita);
       const paineis = imgRef ? (av.pts ? 3 : 2) : 1;
       const rodape = opts.medidas && opts.medidas.length > 0 ? 48 : 0;
@@ -262,8 +306,19 @@ export async function montarComparacaoImagem(opts: {
       refBuf = redimensionarComProporcao(dec, pw, ph, enc);
     }
   }
-  const modBuf = projetarSilhuetaCpu(solidos, opts.camera, pw, ph);
-  const fundoMod = analisarFundoEContorno(modBuf.data, pw, ph, 25);
+  const encModCpu = refBuf ? enc : calcularEncaixe(pw, ph, pw, ph, 8);
+  const modW = Math.max(60, encModCpu.drawW);
+  const modH = Math.max(60, encModCpu.drawH);
+  const modBruto = projetarSilhuetaCpu(solidos, opts.camera, modW, modH);
+  const modBuf = redimensionarComProporcao(modBruto, pw, ph, { ...encModCpu, drawW: modW, drawH: modH });
+  const fundoMod = expandirFundoAoPainel(
+    analisarFundoEContorno(modBruto.data, modW, modH, 25),
+    modW,
+    modH,
+    pw,
+    ph,
+    { ...encModCpu, drawW: modW, drawH: modH },
+  );
   const av = avaliarContornoComAlinhamento(opts.contornoReferencia, fundoMod, enc, pw, ph, cameraExplicita);
   const paineis = opts.referenciaBytes ? (av.pts ? 3 : 2) : 1;
   const totalW = paineis * pw;

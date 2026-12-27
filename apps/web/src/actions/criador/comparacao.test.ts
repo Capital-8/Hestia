@@ -203,4 +203,59 @@ describe('criador.comparar e contorno', () => {
     expect(res.contorno.iouPct).toBeUndefined();
     expect(res.contorno.motivo).toContain('alinhar');
   });
+
+  it('foto de movel em retrato mantem o movel inteiro (com pes) sem corte e alinha contorno', async () => {
+    const b = bancada();
+    await b.chamar('criador.criar', { tipo: 'livre', nome: 'Poltrona Retrato', largura: 820, altura: 780, profundidade: 760 });
+    await b.chamar('criador.corpo', { id: 'assento', forma: { tipo: 'caixa', tamanho: [780, 720, 180] }, material: 'comp_sage', posicao: [20, 20, 260] });
+    await b.chamar('criador.corpo', { id: 'encosto', forma: { tipo: 'caixa', tamanho: [780, 140, 340] }, material: 'comp_sage', posicao: [20, 600, 440] });
+    for (const [i, x, y] of [[1, 60, 60], [2, 720, 60], [3, 60, 660], [4, 720, 660]] as const) {
+      await b.chamar('criador.corpo', { id: `pe_${i}`, forma: { tipo: 'cilindro', diametro: 42, altura: 265 }, material: 'comp_carvalho', posicao: [x, y, 0] });
+    }
+    // Foto sintética em retrato (160x280) de uma poltrona lateral (encosto, assento e pés).
+    const rw = 160; const rh = 280;
+    const data = new Uint8Array(rw * rh * 4);
+    for (let i = 0; i < rw * rh; i++) {
+      data[i * 4] = 248; data[i * 4 + 1] = 249; data[i * 4 + 2] = 250; data[i * 4 + 3] = 255;
+    }
+    const pintar = (x0: number, y0: number, x1: number, y1: number, cor: [number, number, number]) => {
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * rw + x) * 4;
+          data[i] = cor[0]; data[i + 1] = cor[1]; data[i + 2] = cor[2]; data[i + 3] = 255;
+        }
+      }
+    };
+    pintar(104, 60, 132, 175, [90, 112, 96]); // encosto (lado direito, coerente com vista='lado')
+    pintar(28, 140, 132, 175, [139, 104, 76]); // assento
+    pintar(34, 175, 44, 232, [139, 104, 76]); // pé dianteiro
+    pintar(116, 175, 126, 232, [139, 104, 76]); // pé traseiro
+    const refB64 = await codificarPngNode({ width: rw, height: rh, data });
+    const contorno: [number, number][] = [[104, 60], [132, 60], [132, 175], [126, 232], [116, 232], [116, 175], [44, 175], [44, 232], [34, 232], [34, 175], [28, 175], [28, 140], [104, 140]];
+
+    const pw = 240; const ph = 180;
+    const res = await b.chamar<{ width: number; height: number; imagemBase64: string; contorno: { medido: boolean; iouPct?: number } }>('criador.comparar', {
+      vista: 'lado', largura: pw, altura: ph, referenciaBase64: refB64, contornoReferencia: contorno,
+      fichaMm: { largura: 820, profundidade: 760, altura: 780 },
+    });
+    expect(res.width).toBe(pw * 3);
+    expect(res.contorno.medido).toBe(true);
+    expect(res.contorno.iouPct).toBeGreaterThan(30);
+
+    // Verifica que o móvel inteiro cabe no painel do meio sem encostar nas bordas superior/inferior.
+    const out = await decodificarPngNode(new Uint8Array(Buffer.from(res.imagemBase64, 'base64')));
+    expect(out).not.toBeNull();
+    let minY = ph; let maxY = -1;
+    for (let y = 0; y < ph; y++) {
+      for (let x = pw; x < pw * 2; x++) {
+        const i = (y * out!.width + x) * 4;
+        if (out!.data[i]! < 210 || out!.data[i + 1]! < 210 || out!.data[i + 2]! < 210) {
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    expect(minY).toBeGreaterThanOrEqual(4);
+    expect(maxY).toBeLessThanOrEqual(ph - 5);
+  });
 });
