@@ -3,13 +3,13 @@
 //! `~/hestia-tools/pesado.sh cargo test -p render-service --test atmosphere_gpu -- --ignored --test-threads=1`.
 //! Sem adaptador, sai sem falhar (`GpuError::NoAdapter`).
 //!
-//! - céu: composição do `SkyGpu` (escala do raster) contra `bruneton_cpu::sky_radiance_cpu`;
+//! - céu: composição do `SkyGpu` (escala do raster) contra `nishita_cpu::nishita_radiance_raster`;
 //! - nuvens: `céu·T + L` da GPU contra `clouds_cpu::march` (preset `high`, 96 passos, semente 0);
-//! - névoa: `cena·T + L` contra `fog_cpu::fog_sample` numa profundidade sintética (1×1).
+//! - névoa: `cena·T + L` contra `fog_cpu::fog_sample_physical` numa profundidade sintética (1×1).
 
 use render_atmosphere::clouds_cpu::{march as cloud_march, CloudLighting, CloudsParams};
-use render_atmosphere::fog_cpu::{fog_sample, FogLighting, FogParams};
-use render_atmosphere::{bruneton_cpu, SkyParams};
+use render_atmosphere::fog_cpu::{fog_sample_physical, FogLighting, FogParams, FogPhysicalStyle};
+use render_atmosphere::{bruneton_cpu, nishita_cpu, SkyParams};
 use render_core::settings::RenderSettings;
 use render_core::Tier;
 use render_raster::readback::{fill_depth_texture, read_texture};
@@ -118,8 +118,16 @@ fn ligacao_do_ceu_bate_com_a_referencia_em_cpu() {
             gpu.queue.submit(Some(encoder.finish()));
         }
         let pixel = read_rgba16(&gpu, &targets.sky_color.texture, 1, 1)[0];
-        let cpu = bruneton_cpu::sky_radiance_cpu(50.0, direction, sun);
-        let expected = cpu.map(|value| value * SKY_RADIANCE_TO_WORKING);
+        let sun_elev = sun[2].clamp(-1.0, 1.0).asin();
+        let view_elev = direction[2].clamp(-1.0, 1.0).asin();
+        let dir_h = direction[0].hypot(direction[1]);
+        let sun_h = sun[0].hypot(sun[1]);
+        let delta_az = if dir_h < 1e-6 || sun_h < 1e-6 {
+            0.0
+        } else {
+            ((direction[0] * sun[0] + direction[1] * sun[1]) / (dir_h * sun_h)).clamp(-1.0, 1.0).acos()
+        };
+        let expected = nishita_cpu::nishita_radiance_raster(sun_elev, view_elev, delta_az).map(|value| value * settings.sky_intensity());
         assert_same_color(name, [pixel[0], pixel[1], pixel[2]], expected, tolerance);
     }
     assert!(!link.clouds_active(), "densidade 0 não pode rodar nuvens");
@@ -184,15 +192,24 @@ fn ligacao_da_nevoa_bate_com_a_referencia_em_cpu() {
     let Some(mut gpu) = try_gpu() else {
         return;
     };
+    const FOG_UI_TO_EXTINCTION: f32 = 0.0025;
+    const FOG_PHYSICAL_ANISOTROPY: f32 = 0.35;
+    const FOG_SCATTER_ALBEDO: [f32; 3] = [0.72, 0.80, 0.90];
+    const INV_VP_100M: [[f32; 4]; 4] = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 200.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
     let mut settings = sky_settings();
-    settings.atmosphere.fog.density = 0.01;
+    settings.atmosphere.fog.density = 1.0;
     settings.atmosphere.fog.height = 50.0;
     let sky_params = SkyParams::from_settings(&settings);
     let plan = AtmospherePlan::from_settings(&settings, Tier::Medium, false);
     assert!(plan.fog);
     let targets = FrameTargets::new(&mut gpu, 1, 1);
     let mut link = AtmosphereLink::new(&gpu.device, &gpu.queue, 1, 1).expect("preflight do céu GPU");
-    // Profundidade reverse-Z 0,5 (identidade na inversa ⇒ 0,5 m à frente).
+    // Profundidade reverse-Z 0,5 com escala Z = 200 na inversa ⇒ 100 m à frente (tau ≈ 0,11).
     fill_depth_texture(&gpu, &targets.gbuffer_depth, &[0.5]);
     let mut encoder = gpu
         .device
@@ -227,7 +244,7 @@ fn ligacao_da_nevoa_bate_com_a_referencia_em_cpu() {
         &mut encoder,
         &targets,
         &targets.gbuffer_depth_view,
-        IDENTITY,
+        INV_VP_100M,
         [0.0, 0.0, 0.0],
         &sky_params,
         &settings,
@@ -237,17 +254,28 @@ fn ligacao_da_nevoa_bate_com_a_referencia_em_cpu() {
     let pixel = read_rgba16(&gpu, &targets.hdr.texture, 1, 1)[0];
 
     let params = FogParams {
-        density: 0.01,
+        density: 1.0 * FOG_UI_TO_EXTINCTION,
         height: 50.0,
         steps: plan.steps.fog,
     };
     let sun = render_atmosphere::fog_cpu::normalize3(sky_params.sun_direction);
+    let intensity = settings.atmosphere.sun.intensity * f64::from(settings.sun_intensity());
     let direct = bruneton_cpu::direct_irradiance(0.0, f64::from(sun[2]));
     let lighting = FogLighting {
         sun_direction: sun,
-        sun_irradiance: [0, 1, 2].map(|channel| (direct[channel] * settings.atmosphere.sun.intensity) as f32),
+        sun_irradiance: [0, 1, 2].map(|channel| (direct[channel] * intensity) as f32),
     };
-    let sample = fog_sample([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5, &params, &lighting);
+    let sky_summary = nishita_cpu::nishita_sky_summary(sun[2].clamp(-1.0, 1.0).asin());
+    let l_avg_raster = (0.35 * (sky_summary.zenith[0] + sky_summary.zenith[1] + sky_summary.zenith[2])
+        + 0.65 * (sky_summary.horizon[0] + sky_summary.horizon[1] + sky_summary.horizon[2]))
+        / 3.0;
+    let sky_flux_cd_m2 = (2.0 * std::f32::consts::PI * l_avg_raster * settings.sky_intensity()) / SKY_RADIANCE_TO_WORKING;
+    let style = FogPhysicalStyle {
+        phase_g: FOG_PHYSICAL_ANISOTROPY,
+        scatter_albedo: FOG_SCATTER_ALBEDO,
+        sky_flux_cd_m2,
+    };
+    let sample = fog_sample_physical([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 100.0, &params, &lighting, style);
     for (channel, value) in pixel.iter().take(3).enumerate() {
         let expected = 0.5 * sample.transmittance + sample.radiance[channel] * SKY_RADIANCE_TO_WORKING;
         assert!((*value - expected).abs() <= 2e-3, "névoa canal {channel}: GPU {} vs CPU {expected}", value);
