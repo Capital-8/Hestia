@@ -773,6 +773,19 @@ export class VisualizadorFamilia {
     this.agendarDesenho();
   }
 
+  /** Câmera livre (metros, z para cima): usada pela foto do móvel isolado, por ângulo escolhido. */
+  olharDe(olho: readonly [number, number, number], alvo: readonly [number, number, number], fov: number): void {
+    if (this.destruido) return;
+    // Foto: sem o indicador de frente e os guias de edição.
+    this.vaosOverlay.grupo.visible = false;
+    this.cameraVista.fov = fov;
+    this.cameraVista.position.set(...olho);
+    this.controles.target.set(...alvo);
+    this.cameraVista.updateProjectionMatrix();
+    this.controles.update();
+    this.agendarDesenho();
+  }
+
   redimensionar(largura: number, altura: number): void {
     if (this.destruido) return;
     const l = Math.max(1, Math.floor(largura));
