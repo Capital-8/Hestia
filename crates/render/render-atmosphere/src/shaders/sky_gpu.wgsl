@@ -627,9 +627,11 @@ fn sky_seen_radiance(dir: vec3<f32>, sun: vec3<f32>) -> SkySeen {
     }
     sky_rgb = sunset_warmth(layered_zenith(sky_rgb, eval_dir, sun), eval_dir, sun);
     sky_rgb = sky_boost(sky_rgb, sun);
-    let hor_soft = 1.0 - smoothstep(0.0, 0.11, max(eval_dir.z, 0.0));
-    let hor_l = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    sky_rgb = mix(sky_rgb, vec3<f32>(hor_l) * vec3<f32>(1.01, 0.99, 0.96), 0.58 * hor_soft);
+    if (sky.sun_dir.w > 0.5 || sky_look().z > 0.5) {
+        let hor_soft = 1.0 - smoothstep(0.0, 0.11, max(eval_dir.z, 0.0));
+        let hor_l = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+        sky_rgb = mix(sky_rgb, vec3<f32>(hor_l) * vec3<f32>(1.01, 0.99, 0.96), 0.58 * hor_soft);
+    }
     if (below_day) {
         let down_t = smoothstep(0.0, -0.06, dir.z);
         let l_haze = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
