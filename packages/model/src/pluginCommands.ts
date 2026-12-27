@@ -108,6 +108,17 @@ export class PluginIdIssuer {
     return id;
   }
 
+  /**
+   * Reconhece um id que o PRÓPRIO host gerou para o plugin fora de `newId` (ex.: cotas automáticas, cujo id fixo permite
+   * substituir a geração anterior). Só o host chama; nunca com id vindo do plugin.
+   */
+  adopt(pluginId: string, id: Id): void {
+    const set = this.issued.get(pluginId) ?? new Set<Id>();
+    if (!set.has(id) && set.size >= PLUGIN_BATCH_LIMITS.maxIssuedIds) throw new Error('Ids demais pedidos sem uso.');
+    set.add(id);
+    this.issued.set(pluginId, set);
+  }
+
   has(pluginId: string, id: Id): boolean {
     return this.issued.get(pluginId)?.has(id) ?? false;
   }

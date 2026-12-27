@@ -137,7 +137,7 @@ Cada exemplo abaixo existe em `plugins-exemplo/` e passa no teste que valida e e
 | `schedules` | quantitativo em tabela, com totais e CSV | `verificacoes-quantitativos/` |
 | `materials` | materiais carregáveis no projeto | `materiais-exemplo/` (declarativo) |
 | `families` | tipos de parede, abertura etc. carregáveis | `familias-exemplo/` (declarativo) |
-| `actions` | ações headless publicadas no catálogo do host (`actions.contribute`) | `cotas-nbr/` |
+| `actions` | ações headless publicadas no catálogo do host (`actions.contribute`) | `cotas-por-lado/` |
 
 Receitas prontas (exportador com cena, leitura de cena + arquivo, painel webview, verificação reativa, tarefa em segundo plano e plugin com `.wasm`) estão em [13 §10](13-guia-plataforma.md#10-receitas-prontas) e [18 §5](18-autoria-com-ia.md#5-receitas-curtas-copiáveis). Exemplos novos: `cena-resumo/` (lê `ctx.scene`) e `relatorio-html/` (salva HTML com `ctx.fs.save`).
 

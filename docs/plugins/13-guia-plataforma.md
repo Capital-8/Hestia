@@ -834,7 +834,7 @@ Valide com `npm run suplementos:empacotar -- --validar <pasta>`; limites e erros
 5. **Exemplos do repositório** (`plugins-exemplo/`): `contador-portas` (model.read + commands/ribbon),
    `grade-de-paredes` (dialogs/tools/panels), `csv-paredes` (exporters/importers), `verificacoes-quantitativos`
    (declarative checks/schedules), `materiais-exemplo`, `familias-exemplo`, `assistente-ia` e `assistente-ambientes`
-   (ações e proposta com prévia), `cotas-nbr` (actions.contribute), `exportar-ingetrazo` (scene.read + exporter),
+   (ações e proposta com prévia), `cotas-por-lado` (actions.contribute), `exportar-ingetrazo` (scene.read + exporter),
    **`cena-resumo`** (novo: lê `ctx.scene` e reporta contagens) e **`relatorio-html`** (novo: gera HTML com
    `ctx.fs.save`).
 

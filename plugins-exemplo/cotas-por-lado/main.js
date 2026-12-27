@@ -1,15 +1,15 @@
-// Suplemento de exemplo "Cotas NBR" (runtime script; permissões model.read, actions.docs, actions.contribute e ui.*).
+// Suplemento de exemplo "Cotas por lado" (runtime script; permissões model.read, actions.docs, actions.contribute e ui.*).
 //
 // O QUE ESTE EXEMPLO PROVA: um suplemento pode (a) PUBLICAR uma ação headless no catálogo do host com
-// `contributes.actions[]` (aqui `com.exemplo:cotas.nbr`, permissão `actions.contribute`) e (b) CHAMAR uma ação do
+// `contributes.actions[]` (aqui `com.exemplo:cotas.lado`, permissão `actions.contribute`) e (b) CHAMAR uma ação do
 // host pelo `ctx.actions.run` (aqui `cotas.automaticas`, grupo `docs` → `actions.docs`). O lote nunca é aplicado pelo
 // suplemento: ele devolve `{ commands }` (ação) ou `{ proposal: { label, commands } }` (comando da faixa) e o Hestia
 // ensaia, mostra a prévia e só grava depois do clique em Aplicar, como UM passo de Desfazer.
 //
 // DOIS CAMINHOS, MESMO LOTE:
-//   - a ação contribuída `cotas.nbr` é chamada por outro agente/suplemento com parâmetros explícitos e devolve só os
+//   - a ação contribuída `cotas.lado` é chamada por outro agente/suplemento com parâmetros explícitos e devolve só os
 //     comandos (o CHAMADOR segue o fluxo de prévia);
-//   - o comando da faixa abre um diálogo simples (lado + afastamento) e o handler `aplicar` chama o MESMO `cotasNbr` e
+//   - o comando da faixa abre um diálogo simples (lado + afastamento) e o handler `aplicar` chama o MESMO `cotasPorLado` e
 //     embrulha o resultado em `proposal`, para o usuário ver a prévia antes de aplicar.
 //
 // O host revalida tudo: nível existente, lados aceitos e o JSON Schema declarado em `contributes.actions[].params`.
@@ -37,10 +37,10 @@ async function nivelDe(ctx, params) {
 }
 
 /**
- * Handler da ação contribuída `cotas.nbr`: chama a ação do host e devolve os comandos, sem aplicar nada.
+ * Handler da ação contribuída `cotas.lado`: chama a ação do host e devolve os comandos, sem aplicar nada.
  * Parâmetros: `levelId` (opcional; ausente = primeiro nível), `lados`, `offset` e `espacamento`.
  */
-export async function cotasNbr(ctx, params) {
+export async function cotasPorLado(ctx, params) {
   if (!ctx.actions?.run) throw new Error('este Hestia não oferece ctx.actions.run; atualize o Hestia');
   const levelId = await nivelDe(ctx, params);
   const lados = ladoValido(params?.lados);
@@ -52,7 +52,7 @@ export async function cotasNbr(ctx, params) {
 
   const resultado = await ctx.actions.run('cotas.automaticas', pedido);
   const commands = Array.isArray(resultado?.commands) ? resultado.commands : [];
-  ctx.log?.info?.(`cotas.nbr: ${commands.length} cota(s) no nível ${levelId} (lados: ${lados})`);
+  ctx.log?.info?.(`cotas.lado: ${commands.length} cota(s) no nível ${levelId} (lados: ${lados})`);
   return { commands };
 }
 
@@ -66,10 +66,10 @@ export async function aplicar(ctx, valores) {
   const offset = medidaOpcional(valores?.offset);
   if (offset !== undefined) params.offset = offset;
 
-  const { commands } = await cotasNbr(ctx, params);
+  const { commands } = await cotasPorLado(ctx, params);
   if (commands.length === 0) {
     return {
-      title: { pt: 'Cotas NBR', en: 'NBR dimensions' },
+      title: { pt: 'Cotas por lado', en: 'Dimensions by side' },
       message: {
         pt: 'Nenhuma cota encontrada neste nível. Confira se há paredes ou aberturas na planta.',
         en: 'No dimensions found on this level. Check whether the plan has walls or openings.',

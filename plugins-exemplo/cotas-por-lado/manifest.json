@@ -1,12 +1,12 @@
 {
   "manifestVersion": 2,
   "id": "com.exemplo",
-  "name": "Cotas NBR (exemplo)",
+  "name": "Cotas por lado (exemplo)",
   "version": "1.0.0",
   "hestiaApi": "1.0",
   "runtime": "script",
   "entry": "main.js",
-  "description": "Exemplo de ação contribuída: publica cotas.nbr no catálogo do host, chama a ação cotas.automaticas do host e oferece um comando de faixa que mostra o mesmo lote na prévia antes de aplicar.",
+  "description": "Exemplo de ação contribuída: publica cotas.lado no catálogo do host, chama a ação cotas.automaticas do host e oferece um comando de faixa que mostra o mesmo lote na prévia antes de aplicar.",
   "author": "Equipe Hestia",
   "license": "MIT",
   "capabilities": ["model.read", "model.write", "actions.docs", "actions.contribute", "ui.commands", "ui.ribbon", "ui.dialogs"],
@@ -15,16 +15,16 @@
     "commands": [
       {
         "id": "abrir",
-        "title": { "pt": "Cotas NBR...", "en": "NBR dimensions..." },
-        "keywords": ["cotas", "nbr", "dimensões", "dimensions", "planta", "plan"],
+        "title": { "pt": "Cotas por lado...", "en": "Dimensions by side..." },
+        "keywords": ["cotas", "lado", "side", "dimensões", "dimensions", "planta", "plan"],
         "run": { "type": "dialog", "ref": "parametros" }
       }
     ],
     "ribbon": {
       "panels": [
         {
-          "id": "cotas-nbr",
-          "title": { "pt": "Cotas NBR", "en": "NBR dimensions" },
+          "id": "cotas-por-lado",
+          "title": { "pt": "Cotas por lado", "en": "Dimensions by side" },
           "items": [{ "command": "abrir", "size": "large", "icon": "dimension" }]
         }
       ]
@@ -32,7 +32,7 @@
     "dialogs": [
       {
         "id": "parametros",
-        "title": { "pt": "Cotas NBR (exemplo)", "en": "NBR dimensions (example)" },
+        "title": { "pt": "Cotas por lado (exemplo)", "en": "Dimensions by side (example)" },
         "fields": [
           {
             "key": "lado",
@@ -61,11 +61,11 @@
     ],
     "actions": [
       {
-        "id": "cotas.nbr",
-        "title": { "pt": "Cotas NBR", "en": "NBR dimensions" },
+        "id": "cotas.lado",
+        "title": { "pt": "Cotas por lado", "en": "Dimensions by side" },
         "group": "docs",
         "mutates": true,
-        "handler": "cotasNbr",
+        "handler": "cotasPorLado",
         "params": {
           "type": "object",
           "properties": {
