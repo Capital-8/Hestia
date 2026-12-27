@@ -211,6 +211,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const previaBlocoRef = useRef<PreviaComponente3D | null>(null);
   // Móveis (texturas e malhas leves chegam aos poucos): pede um quadro quando a cena de móveis termina de atualizar.
   useEffect(() => { const m = model.current; m.moveis.aoAtualizar = () => useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); return () => { m.moveis.aoAtualizar = null; }; }, []);
+  // O detalhe das peças (LOD) revisto depois que a câmera para também precisa de um quadro.
+  useEffect(() => { const m = model.current; m.aoRevisarLod = () => useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); return () => { m.aoRevisarLod = null; }; }, []);
   // Prévia do Colar alinhado: camada de fantasmas, rascunho em cache e a câmera de antes do comando.
   const fantasmas = useRef<CamadaFantasmas | null>(null);
   const faceHighlightRef = useRef<THREE.Mesh | null>(null);
