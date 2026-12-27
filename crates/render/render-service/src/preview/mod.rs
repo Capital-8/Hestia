@@ -523,6 +523,11 @@ impl Sink {
         }
     }
 
+    /// Anota o quadro `ws` pendente; no `shm` não há o que anotar.
+    pub fn anotar_ws(&self, medida: &crate::medida_quadro::MedidaQuadro) {
+        self.ws.anotar_pendente(medida);
+    }
+
     /// Retira o quadro de fallback pendente (o laço de controle envia e chama [`Self::note_ws_sent`]).
     #[must_use]
     pub fn take_ws_frame(&self) -> Option<Vec<u8>> {

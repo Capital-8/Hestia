@@ -409,6 +409,9 @@ pub struct PreviewRenderer {
     perf_override: Option<(Option<EscolhaNivelMaquina>, Option<u32>)>,
     /// Destaque de material do conta-gotas (overlay do motor; fora da cena, dos materiais e do hash).
     highlight: Option<crate::dispatch::HighlightState>,
+    /// Medição de atraso: chegada da câmera corrente e submissões por sequência.
+    chegada_camera: Option<std::time::Instant>,
+    medidas: crate::medida_quadro::MedidasQuadro,
     /// Nível efetivo da máquina (`Basico..=Referencia`), atualizado na abertura/settings/override.
     nivel_maquina: NivelQualidade,
     /// Orçamento estático da máquina selecionado via `render_core::niveis`.
@@ -557,6 +560,8 @@ impl PreviewRenderer {
             nivel_detectado,
             perf_override: None,
             highlight: None,
+            chegada_camera: None,
+            medidas: Default::default(),
             nivel_maquina: nivel_detectado,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
@@ -632,6 +637,8 @@ impl PreviewRenderer {
             nivel_detectado,
             perf_override: None,
             highlight: None,
+            chegada_camera: None,
+            medidas: Default::default(),
             nivel_maquina: nivel_detectado,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
@@ -857,6 +864,11 @@ impl PreviewRenderer {
         self.highlight = highlight;
     }
 
+    /// Quando o `camera.update` da pose deste tique chegou (medição de atraso).
+    pub fn set_chegada_camera(&mut self, chegada: Option<std::time::Instant>) {
+        self.chegada_camera = chegada;
+    }
+
     /// Opacidades do destaque neste instante (`None` = desligado).
     fn highlight_frame(&self, now_ms: u64) -> Option<crate::frame_graph::HighlightFrame> {
         let hl = self.highlight.as_ref()?;
@@ -970,6 +982,7 @@ impl PreviewRenderer {
         let mut pronto: Option<(u64, u32, u32, Vec<u8>)> = None;
         if let Some(ready) = graph_poll.poll_preview_readback().map_err(|error| error.to_string())? {
             let seq = ready.seq;
+            let lido = std::time::Instant::now();
             if seq >= self.descartar_antes_seq {
                 let captured = (seq, ready.width, ready.height, ready.pixels.clone());
                 if self.native.is_some() {
@@ -977,6 +990,9 @@ impl PreviewRenderer {
                     self.rendered = self.rendered.saturating_add(1);
                 } else {
                     self.publish_ready(&ready, input.timestamp_ns)?;
+                    if let Some(medida) = self.medidas.concluir(seq, lido, std::time::Instant::now()) {
+                        self.sink.anotar_ws(&medida);
+                    }
                 }
                 // Último quadro mostrado: vira o fundo da captura em blocos (as áreas ainda não refinadas mostram a prévia).
                 self.ultimo_quadro = Some(QuadroBase {
@@ -1240,6 +1256,14 @@ impl PreviewRenderer {
             .run_preview_frame_com_repouso(scene, input.camera, settings, economia, &plano_repouso)
             .map_err(|error| error.to_string())?;
         self.repouso.registrar_quadro_submetido();
+        self.medidas.submeteu(
+            seq,
+            input.camera_revision,
+            self.chegada_camera,
+            render_started,
+            economia.nivel(),
+            u8::try_from(render_scale_pct).unwrap_or(u8::MAX),
+        );
         self.proxima_seq = self.proxima_seq.wrapping_add(1);
         let amostras_submetidas = plano_repouso.amostra_indice.saturating_add(1);
         self.submissoes.push_back((seq, input.now_ms, plano_repouso.estagio, amostras_submetidas));

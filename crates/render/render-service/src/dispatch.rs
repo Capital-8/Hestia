@@ -544,6 +544,8 @@ pub struct Dispatch {
     preview_paused: bool,
     resync_id: u64,
     stats: DispatchStats,
+    /// Chegada das revisões de câmera (medição de atraso).
+    pub chegadas_camera: crate::medida_quadro::ChegadasCamera,
 }
 
 impl Dispatch {
@@ -565,6 +567,7 @@ impl Dispatch {
             preview_paused: false,
             resync_id: 0,
             stats: DispatchStats::default(),
+            chegadas_camera: Default::default(),
         }
     }
 
@@ -813,6 +816,7 @@ impl Dispatch {
             self.stats.camera_ignored = self.stats.camera_ignored.saturating_add(1);
             return CameraDecision::RejectedOrigin;
         }
+        self.chegadas_camera.anotar(update.camera_rev, std::time::Instant::now());
         let decision = self.camera.offer(update.camera_rev, update.camera, now_ms);
         match &decision {
             CameraDecision::Applied { .. } => self.stats.camera_applied = self.stats.camera_applied.saturating_add(1),
