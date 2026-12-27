@@ -85,4 +85,23 @@ describe('criador.conferir na caixaria padrão', () => {
     expect(dos(c, 'material')).toEqual([]);
     expect(dos(c, 'medida')).toEqual([]);
   });
+
+  it('detecta defeitos em um movel com cerca de 95 corpos em tempo baixo', async () => {
+    const m = await movel(2000, 1000, 1000);
+    await m.caixa('chassi', [2000, 1000, 20], [0, 0, 0]);
+    for (let i = 0; i < 91; i++) {
+      const col = i % 13;
+      const row = Math.floor(i / 13);
+      await m.caixa(`bloco_${i}`, [100, 80, 40], [col * 150 + 10, row * 130 + 10, 20]);
+    }
+    await m.caixa('peca_solta', [50, 50, 50], [1800, 800, 500]);
+    await m.caixa('lamina_corte', [200, 200, 6], [100, 100, 200]);
+    await m.caixa('pino_atravessa', [10, 10, 120], [195, 195, 140]);
+    const t0 = performance.now();
+    const c = await m.conferir();
+    const ms = performance.now() - t0;
+    expect(dos(c, 'solta').flat()).toContain('peca_solta');
+    expect(dos(c, 'atravessa').some((p) => p.includes('pino_atravessa') && p.includes('lamina_corte'))).toBe(true);
+    expect(ms).toBeLessThan(10_000);
+  });
 });

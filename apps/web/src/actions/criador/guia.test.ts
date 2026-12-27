@@ -23,8 +23,9 @@ describe('guia do móvel', () => {
   it('manda a IA comparar e refinar sozinha, com critério de parada', () => {
     const ciclo = GUIA_MOVEL.slice(GUIA_MOVEL.indexOf('REFINO POR CONTA PRÓPRIA'), GUIA_MOVEL.indexOf('CRIAR: criador.criar'));
     expect(ciclo).toMatch(/fotografe[\s\S]*compare[\s\S]*corrija[\s\S]*nota de 0 a 10/);
-    expect(ciclo).toContain('duas rodadas sem melhora');
-    expect(ciclo).toContain('Máximo de 8 rodadas');
+    expect(ciclo).toContain('primeira rodada que não melhorar');
+    expect(ciclo).toContain('até 2 rodadas');
+    expect(ciclo).toContain('até 3');
   });
 
   it.each(EXEMPLOS_FORMA.map((e) => [e.nome, e] as const))('exemplo executa: %s', async (_nome, exemplo) => {
