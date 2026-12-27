@@ -89,7 +89,7 @@ export interface Superficie extends Triangulos {
 /** Onde pôr as seções: pontas adensadas, mais cada quina dos contornos e as bordas dos arcos. */
 function estacoes(c: Contornos, y0: number, y1: number): number[] {
   const L = y1 - y0;
-  const n = Math.max(8, Math.min(160, Math.round(L / (c.passo ?? L / 56))));
+  const n = Math.max(8, Math.min(160, Math.round(L / (c.passo ?? L / 50))));
   const base = Array.from({ length: n + 1 }, (_, i) => y0 + L * (0.6 * (i / n) + 0.4 * (0.5 - 0.5 * Math.cos((Math.PI * i) / n))));
   const fixas = [
     ...[c.topo, c.base, c.meiaLargura].flatMap((l) => l.filter((q) => q.quina).map((q) => q.y)),

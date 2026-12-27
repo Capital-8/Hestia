@@ -9,7 +9,7 @@ import type { No } from './interpolar.ts';
 import { escalar, menos, type V2, type V3 } from './linear.ts';
 import { comQuinas, normaisDosVertices, type Triangulos } from './malha3d.ts';
 import { doEspaco } from './planos.ts';
-import { casca, comAba, faces, preparar, projecaoDoEixo, sobreSuperficie, type Projecao } from './recorte.ts';
+import { casca, comAba, faces, preparar, projecaoDoEixo, sobreSuperficie, vazar, type Projecao } from './recorte.ts';
 import { lerCurva, lerReferencia, type Curva } from './sessao.ts';
 
 const erro = (m: string): never => {
@@ -74,7 +74,7 @@ export function lerContornos(spec: JsonObject): Contornos {
     arredondarFrente: num(spec.arredondarFrente, 'arredondarFrente', 0),
     arredondarFundo: num(spec.arredondarFundo, 'arredondarFundo', 0),
     ...(spec.passo === undefined ? {} : { passo: Math.max(10, num(spec.passo, 'passo')) }),
-    pontosSecao: num(spec.pontosSecao, 'pontosSecao', 22),
+    pontosSecao: num(spec.pontosSecao, 'pontosSecao', 20),
   };
 }
 
@@ -155,7 +155,7 @@ export function formaDeMalha(m: Triangulos): FormaMontada {
       profundidade: t(dim[1]),
       altura: t(dim[2]),
       posicoes: q.p.flatMap((p) => [0, 1, 2].map((d) => Math.round((p[d]! - min[d]!) * 10) / 1e4)),
-      normais: q.n.flatMap((n) => n.map((v) => Math.round(v * 1000) / 1000)),
+      normais: q.n.flatMap((n) => n.map((v) => Math.round(v * 100) / 100)),
       indices: q.t,
       dimensaoBase: [dim[0] / 1000, dim[1] / 1000, dim[2] / 1000],
     },
@@ -216,7 +216,7 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
   }
   for (const r of regioes) preparar(m, base, r.contorno, r.pr);
   const normais = normaisDosVertices(m);
-  const vazadas = new Set<number>();
+  const vazadas = new Map<number, number>();
   for (const r of regioes) {
     const dentro = faces(m, base, r.contorno, r.pr);
     if (dentro.size === 0) {
@@ -224,13 +224,13 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
       continue;
     }
     const vaza = r.tipo === 'vao' || r.tipo === 'vidro' || r.o.vazar === true;
-    if (vaza) for (const i of dentro) vazadas.add(i);
-    if (r.tipo === 'vao') continue;
     const vidro = r.tipo === 'vidro';
-    const recuo = num(r.o.recuo, 'recuo', vidro ? 3 : 0);
-    const espessura = num(r.o.espessura, 'espessura', vidro ? 4 : 5);
-    // Sobre a superfície: sobressai e afunda nela. Num vão: recuada, com aba presa na parede do corpo.
-    const saliencia = vaza ? -recuo : num(r.o.saliencia, 'saliencia', 1.5);
+    const recuo = num(r.o.recuo, 'recuo', 0);
+    const espessura = num(r.o.espessura, 'espessura', 5);
+    if (vaza) for (const i of dentro) vazadas.set(i, Math.max(vazadas.get(i) ?? 0, recuo + num(spec.espessura, 'espessura', 10)));
+    if (r.tipo === 'vao') continue;
+    // Sobre a superfície: sobressai e afunda nela. Num vão: atravessa a pele (ou fica no fundo dele), com aba presa em volta.
+    const saliencia = vaza ? (recuo > 0 ? -recuo : 0.5) : num(r.o.saliencia, 'saliencia', 1.5);
     const area = vaza ? comAba(m, dentro) : dentro;
     corpos.push({
       id: r.id,
@@ -238,12 +238,7 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
       montada: formaDeMalha(casca(m, area, saliencia, espessura, normais)),
     });
   }
-  let pele: Triangulos = m;
-  if (vazadas.size) {
-    const espessura = num(spec.espessura, 'espessura', 20);
-    const restam = new Set(m.t.map((_, i) => i).filter((i) => !vazadas.has(i)));
-    pele = casca(m, restam, 0, espessura, normais);
-  }
+  const pele = vazadas.size ? vazar(m, vazadas, normais) : m;
   corpos.unshift({ id, material, montada: formaDeMalha(pele) });
   return { corpos, avisos, triangulos: pele.t.length };
 }

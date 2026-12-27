@@ -11,6 +11,7 @@ import { guardarCorpo, lerCorpo } from './sessao.ts';
 const ID: ParamSchema = { type: 'string', minLength: 1, maxLength: 48 };
 const QUALQUER: ParamSchema = {};
 const N: ParamSchema = { type: 'number' };
+const MAX_FAMILIA = 3_000_000;
 
 /** Grava a casca e as peças; o que este corpo tinha gerado antes e não saiu agora é apagado. */
 export function gravarMontagem(ctx: ActionContext, f: Familia, spec: JsonObject, antes: readonly string[], m: Montagem): { ids: string[]; caixa: unknown } {
@@ -27,6 +28,11 @@ export function gravarMontagem(ctx: ActionContext, f: Familia, spec: JsonObject,
 
 function aplicar(ctx: ActionContext, f: Familia, spec: JsonObject, antes: readonly string[]): ActionResult {
   const m = montar(spec);
+  // A família inteira viaja em cada gravação: acima do que o canal aguenta, a conexão cairia.
+  const tamanho = JSON.stringify({ ...f, corpos: (f.corpos ?? []).filter((c) => !antes.includes(c.id)) }).length + m.corpos.reduce((s, c) => s + JSON.stringify(c.montada.forma).length, 0);
+  if (tamanho > MAX_FAMILIA) {
+    throw new ActionError('invalid_params', `o móvel passaria de ${Math.round(tamanho / 1e5) / 10} MB (máximo ${MAX_FAMILIA / 1e6} MB): use "pontosSecao" ou "passo" mais grossos, ou menos recortes`);
+  }
   const r = gravarMontagem(ctx, f, spec, antes, m);
   const saida = gravar(f, { corpo: spec.id, caixa: r.caixa, pecas: r.ids.slice(1), triangulos: m.triangulos, ...(m.avisos.length ? { avisos: m.avisos } : {}) });
   guardarCorpo(f.id, String(spec.id), { spec, ids: r.ids });
