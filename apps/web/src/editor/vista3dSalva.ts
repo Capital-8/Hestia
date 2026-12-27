@@ -22,6 +22,14 @@ export function view3dViewIdAtivo(st: Vista3dFields): Id | null {
   return st.view === '3d' && st.view3dViewId ? st.view3dViewId : null;
 }
 
+/**
+ * Estado com que a cena 3D é montada. Miniatura, captura e plugins pedem a cena com qualquer aba aberta: fora do 3D vale o
+ * 3D padrão, nunca o filtro da planta ou do corte na tela (que esconderia luminárias, louças, lajes e terreno).
+ */
+export function estadoDaCena3d<T extends Vista3dFields>(st: T): T {
+  return st.view === '3d' ? st : { ...st, view: '3d', view3dViewId: null };
+}
+
 /** Settings efetivos da vista 3D ativa: os da vista salva, quando existe; senão os do 3D padrão. */
 export function view3dSettingsOf(p: Partial<Pick<Project, 'view3d' | 'view3dViews'>>, view3dViewId?: Id | null): View3DSettings {
   const view = view3dViewId ? view3dViewOf(p, view3dViewId) : undefined;

@@ -49,7 +49,7 @@ import type { PaneId } from '../editor/panes.ts';
 /** Tolerância (m) para escolher a linha de cortina sob o cursor na 3D (metade de um montante, com folga). */
 const TOLERANCIA_SUB_3D = 0.08;
 import { consumirCameraPendente, registrarCena3D, registrarOrbita3D, registrarPreparoCena3D } from '../editor/vista3dAoVivo.ts';
-import { cameraOrbitaDaSalva, cameraSalvaDaOrbita, view3dViewIdAtivo } from '../editor/vista3dSalva.ts';
+import { cameraOrbitaDaSalva, cameraSalvaDaOrbita, estadoDaCena3d, view3dViewIdAtivo } from '../editor/vista3dSalva.ts';
 import { gravarCameraDaVista3dAction } from '../editor/vista3dSalvaAcoes.ts';
 import { thinLinesOn } from '../editor/graphicsActions.ts';
 import { planViewIdDe } from '../editor/viewIdentity.ts';
@@ -495,7 +495,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // do projeto em segundo plano, que a adianta com a planta na tela (ver `preparo3d.ts`). Devolve true se (re)começou.
   const darkRef = useRef(dark);
   darkRef.current = dark;
-  const iniciarMontagem3d = useCallback((darkAgora: boolean, st: ReturnType<typeof useUi.getState>): boolean => {
+  const iniciarMontagem3d = useCallback((darkAgora: boolean, estado: ReturnType<typeof useUi.getState>): boolean => {
+    const st = estadoDaCena3d(estado);
     const p = projetoDoPainel(editor.project, estiloDoPainelAgora(paneId), { kind: '3d', viewId: view3dViewIdAtivo(st) ?? undefined });
     const vis = visibilidadeDaVista(p, st);
     // Sombras e arestas são da vista 3D ativa (padrão ou salva; decisão 0015 §1): a chave inclui a versão do projeto.
