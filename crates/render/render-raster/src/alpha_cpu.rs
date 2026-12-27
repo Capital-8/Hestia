@@ -132,6 +132,66 @@ pub fn glass_ibl_sky_scale(sky_visibility: f32) -> f32 {
     GLASS_INTERIOR_IBL_FLOOR + (1.0 - GLASS_INTERIOR_IBL_FLOOR) * vis
 }
 
+fn smoothstep_cpu(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let span = (edge1 - edge0).max(1e-6);
+    let t = ((x - edge0) / span).clamp(0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+/// Atenuação gradual de refração junto às quatro bordas da tela (`alpha_ssr.wgsl`).
+/// Evita o degrau vertical interno quando a coordenada refratada cruza a margem útil.
+#[must_use]
+pub fn glass_refr_edge_fade(cand_raw: [f32; 2]) -> f32 {
+    let mx = cand_raw[0].min(1.0 - cand_raw[0]);
+    let my = cand_raw[1].min(1.0 - cand_raw[1]);
+    smoothstep_cpu(0.005, 0.05, mx) * smoothstep_cpu(0.005, 0.05, my)
+}
+
+/// Validade conservadora e contínua da refração em vidro (`alpha_ssr.wgsl::al_glass_refr_validity`).
+/// Calcula o mínimo 3×3 em cada canto bilinear da grade de profundidade e interpola bilinearmente
+/// as validades, evitando vazamento e tracejado junto a esquadrias à frente ou coladas à lâmina.
+#[must_use]
+pub fn glass_refr_validity(depths: &[f32], w: usize, h: usize, uv: [f32; 2], glass_linear: f32) -> f32 {
+    if w == 0 || h == 0 || depths.len() < w * h {
+        return 0.0;
+    }
+    let max_x = (w - 1) as i32;
+    let max_y = (h - 1) as i32;
+    let tx = uv[0] * w as f32 - 0.5;
+    let ty = uv[1] * h as f32 - 0.5;
+    let bx = tx.floor() as i32;
+    let by = ty.floor() as i32;
+    let fx = (tx - bx as f32).clamp(0.0, 1.0);
+    let fy = (ty - by as f32).clamp(0.0, 1.0);
+
+    let mut d = [0.0_f32; 16];
+    for j in 0..4_i32 {
+        for i in 0..4_i32 {
+            let cx = (bx + i - 1).clamp(0, max_x) as usize;
+            let cy = (by + j - 1).clamp(0, max_y) as usize;
+            d[(j as usize) * 4 + (i as usize)] = depths[cy * w + cx];
+        }
+    }
+    let (mut m00, mut m10, mut m01, mut m11) = (d[0], d[1], d[4], d[5]);
+    for j in 0..3_usize {
+        for i in 0..3_usize {
+            m00 = m00.min(d[j * 4 + i]);
+            m10 = m10.min(d[j * 4 + i + 1]);
+            m01 = m01.min(d[(j + 1) * 4 + i]);
+            m11 = m11.min(d[(j + 1) * 4 + i + 1]);
+        }
+    }
+    let lo = glass_linear + 0.04_f32.max(0.005 * glass_linear);
+    let hi = glass_linear + 0.18_f32.max(0.02 * glass_linear);
+    let v00 = smoothstep_cpu(lo, hi, m00);
+    let v10 = smoothstep_cpu(lo, hi, m10);
+    let v01 = smoothstep_cpu(lo, hi, m01);
+    let v11 = smoothstep_cpu(lo, hi, m11);
+    let top = v00 + (v10 - v00) * fx;
+    let bot = v01 + (v11 - v01) * fx;
+    top + (bot - top) * fy
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,5 +300,69 @@ mod tests {
         // Exterior (sky_visibility = 1) mantém 1,0; interior (0,12) reduz para evitar salto binário SSR × céu.
         assert!((glass_ibl_sky_scale(1.0) - 1.0).abs() < 1e-6);
         assert!((glass_ibl_sky_scale(0.12) - 0.428).abs() < 1e-4);
+    }
+
+    #[test]
+    fn refracao_de_vidro_atenua_suave_na_borda_esquerda_sem_degrau() {
+        let delta_u = -0.03_f32;
+        let dx = 1.0 / 1920.0;
+        let mut prev_u = None;
+        for step in 2..288 {
+            let sx = step as f32 * dx;
+            let cand_raw = [sx + delta_u, 0.5];
+            let fade = glass_refr_edge_fade(cand_raw);
+            let cand_clamped = cand_raw[0].clamp(0.005, 0.995);
+            let refr_u = sx + (cand_clamped - sx) * fade;
+            if let Some(p) = prev_u {
+                assert!(
+                    (refr_u - p).abs() <= 4.0 * dx,
+                    "salto na borda esquerda em x={sx:.5}: {p:.6} -> {refr_u:.6}"
+                );
+            }
+            prev_u = Some(refr_u);
+        }
+        assert_eq!(glass_refr_edge_fade([0.004, 0.5]), 0.0);
+        assert_eq!(glass_refr_edge_fade([0.06, 0.5]), 1.0);
+    }
+
+    #[test]
+    fn refracao_de_vidro_rejeita_esquadria_inclinada_sem_tracejado() {
+        let (w, h) = (64_usize, 64_usize);
+        let glass_z = 2.0_f32;
+        let bg_z = 7.0_f32;
+        let mullion_z = 1.98_f32; // 2 cm à frente do vidro
+        let mut depths = vec![bg_z; w * h];
+        for y in 0..h {
+            // Montante levemente inclinado em perspectiva (salta 1 coluna a cada ~8 linhas).
+            let mx = 30 + (y / 8);
+            for x in mx..(mx + 2).min(w) {
+                depths[y * w + x] = mullion_z;
+            }
+        }
+        // Perto do montante (até 1 texel Hi-Z de distância), a validade é exatamente 0 (sem vazamento escuro).
+        for y in 8..(h - 8) {
+            let mx = 30 + (y / 8);
+            let u_junto = (mx as f32 + 0.5) / w as f32;
+            let v_junto = glass_refr_validity(&depths, w, h, [u_junto, (y as f32 + 0.5) / h as f32], glass_z);
+            assert_eq!(v_junto, 0.0, "esquadria deveria ser totalmente rejeitada na linha {y}: {v_junto}");
+        }
+        // Ao longo de uma coluna próxima, variação entre linhas vizinhas é suave (sem liga/desliga).
+        for col in [27.0_f32, 28.0, 29.0, 34.0, 35.0] {
+            let u = (col + 0.5) / w as f32;
+            let mut prev = None;
+            for y in 16..48 {
+                let v = glass_refr_validity(&depths, w, h, [u, (y as f32 + 0.5) / h as f32], glass_z);
+                if let Some(p) = prev {
+                    assert!(
+                        (v - p).abs() <= 0.35,
+                        "variação brusca entre linhas na coluna {col} linha {y}: {p:.3} -> {v:.3}"
+                    );
+                }
+                prev = Some(v);
+            }
+        }
+        // Longe do montante, a validade volta a 1,0.
+        let v_longe = glass_refr_validity(&depths, w, h, [0.1, 0.5], glass_z);
+        assert_eq!(v_longe, 1.0);
     }
 }

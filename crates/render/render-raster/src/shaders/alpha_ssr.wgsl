@@ -533,6 +533,43 @@ fn al_sample_hiz_depth_min(uv: vec2<f32>) -> f32 {
     return dmin;
 }
 
+// Validade conservadora e contínua para refração em vidro: calcula o mínimo 3×3 ao redor
+// de cada canto bilinear do Hi-Z (rejeitando esquadrias/montantes à frente ou colados à lâmina)
+// e interpola bilinearmente as validades para evitar degrau ou tracejado de meia resolução.
+fn al_glass_refr_validity(uv: vec2<f32>, glass_linear: f32) -> f32 {
+    let dims = vec2<i32>(textureDimensions(ssr_hiz, 0));
+    let max_c = dims - vec2<i32>(1);
+    let texel = uv * vec2<f32>(dims) - vec2<f32>(0.5);
+    let b = vec2<i32>(floor(texel));
+    let f = clamp(texel - vec2<f32>(b), vec2<f32>(0.0), vec2<f32>(1.0));
+    var d: array<f32, 16>;
+    for (var j = 0; j < 4; j = j + 1) {
+        for (var i = 0; i < 4; i = i + 1) {
+            let c = clamp(b + vec2<i32>(i - 1, j - 1), vec2<i32>(0), max_c);
+            d[j * 4 + i] = textureLoad(ssr_hiz, c, 0).r;
+        }
+    }
+    var m00 = d[0];
+    var m10 = d[1];
+    var m01 = d[4];
+    var m11 = d[5];
+    for (var j = 0; j < 3; j = j + 1) {
+        for (var i = 0; i < 3; i = i + 1) {
+            m00 = min(m00, d[j * 4 + i]);
+            m10 = min(m10, d[j * 4 + (i + 1)]);
+            m01 = min(m01, d[(j + 1) * 4 + i]);
+            m11 = min(m11, d[(j + 1) * 4 + (i + 1)]);
+        }
+    }
+    let lo = glass_linear + max(0.04, 0.005 * glass_linear);
+    let hi = glass_linear + max(0.18, 0.02 * glass_linear);
+    let v00 = smoothstep(lo, hi, m00);
+    let v10 = smoothstep(lo, hi, m10);
+    let v01 = smoothstep(lo, hi, m01);
+    let v11 = smoothstep(lo, hi, m11);
+    return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
+}
+
 @fragment
 fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let m = materials[in.material];
@@ -631,15 +668,25 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         let refr_raw = refract(-view, n, 1.0 / ior);
         let refr_dir = select(-view, normalize(refr_raw), dot(refr_raw, refr_raw) > 1e-6);
         let thick = clamp(min(m.extents.x, min(m.extents.y, m.extents.z)), 0.08, 1.2);
-        let p_refr = in.world + refr_dir * clamp(thick * 0.22, 0.03, 0.20);
+        let reach_m = clamp(thick * 0.22, 0.03, 0.20);
+        let p_refr = in.world + refr_dir * reach_m;
         let clip_refr = frame.view_proj * vec4<f32>(p_refr, 1.0);
-        if (clip_refr.w > 1e-3) {
+        let base_clip = frame.view_proj * vec4<f32>(in.world + (-view) * reach_m, 1.0);
+        if (clip_refr.w > 1e-3 && base_clip.w > 1e-3) {
             let ndc_refr = clip_refr.xy / clip_refr.w;
             let cand_uv = vec2<f32>(ndc_refr.x * 0.5 + 0.5, 0.5 - ndc_refr.y * 0.5);
-            if (all(cand_uv >= vec2<f32>(0.005)) && all(cand_uv <= vec2<f32>(0.995))) {
-                let bg_depth = al_sample_hiz_depth_bilinear(cand_uv, glass_linear - 0.03);
-                let w_g = smoothstep(glass_linear - 0.03, glass_linear + 0.06, bg_depth);
-                refr_uv = mix(screen_uv, cand_uv, w_g);
+            let straight_ndc = base_clip.xy / base_clip.w;
+            let straight_uv = vec2<f32>(straight_ndc.x * 0.5 + 0.5, 0.5 - straight_ndc.y * 0.5);
+            let cand_raw = screen_uv + (cand_uv - straight_uv);
+            let edge_fade = smoothstep(0.005, 0.05, min(cand_raw.x, 1.0 - cand_raw.x))
+                * smoothstep(0.005, 0.05, min(cand_raw.y, 1.0 - cand_raw.y));
+            if (edge_fade > 1e-4) {
+                let cand_clamped = clamp(cand_raw, vec2<f32>(0.005), vec2<f32>(0.995));
+                let mid_uv = mix(screen_uv, cand_clamped, 0.5);
+                let w_cand = al_glass_refr_validity(cand_clamped, glass_linear);
+                let w_mid = al_glass_refr_validity(mid_uv, glass_linear);
+                let w_g = w_cand * w_mid * edge_fade;
+                refr_uv = mix(screen_uv, cand_clamped, w_g);
             }
         }
     }
