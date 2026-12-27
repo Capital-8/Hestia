@@ -81,6 +81,9 @@ import { CaptureProgressBar, type CaptureProgressState } from './CaptureProgress
 import { CameraPathOverlay } from './CameraPathOverlay.tsx';
 import type { KeyframeVideo, Vec3 } from '../../render/video/interpolacao.ts';
 import { DicasRender } from './dicas/DicasRender.tsx';
+import { MEDICAO_ATIVA } from '../../render/medicao/flag.ts';
+import { sonda } from '../../render/medicao/sonda.ts';
+import { PainelMedicao } from './medicao/PainelMedicao.tsx';
 
 /**
  * O que o palco consome da sessão F1.12. É estrutural: `RenderSessionStore` já satisfaz sem
@@ -708,7 +711,10 @@ export function RenderStage({
       modo: () => modoRef.current,
       cameraInicial: () => sessaoRef.current.cameraInicialDaSessao(),
       caixa: () => sessaoRef.current.caixaDaCenaAtual(),
-      aoCamera: (camera) => ganchos.definirCamera(camera),
+      aoCamera: (camera) => {
+        if (MEDICAO_ATIVA) sonda.atual?.mudouCamera();
+        ganchos.definirCamera(camera);
+      },
       aoModo: (novo) => {
         modoRef.current = novo;
         setModo(novo);
@@ -1027,6 +1033,7 @@ export function RenderStage({
       </span>
       {/* W17a: cartão de dicas do modo Render (botão "i" no canto superior esquerdo). */}
       <DicasRender />
+      {MEDICAO_ATIVA ? <PainelMedicao canvas={canvasRef} sessao={sessaoRef} /> : null}
       {nativo ? (
         // r12/FP-08: no nativo não há `.rv-hud` sobre a área — botões e indicadores (estado,
         // amostras, fps, ms, escala, nível) vivem na barra, abaixo do retângulo reservado.

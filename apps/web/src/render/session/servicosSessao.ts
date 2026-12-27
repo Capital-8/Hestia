@@ -6,6 +6,8 @@
  */
 
 import type { RenderCamera, RenderSettings } from '@hestia/plugin-api';
+import { MEDICAO_ATIVA } from '../medicao/flag.ts';
+import { sonda } from '../medicao/sonda.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { backendDoSupervisor, type RelogioSessao } from './boot.ts';
 import { CanalCena } from './canalCena.ts';
@@ -75,7 +77,9 @@ export function criarServicosDaSessao(ctx: ContextoServicosSessao): ServicosSess
     notificar: ctx.notificar,
   });
   const enviarPoseAtual = (): void => {
-    transporte.enviar({ t: 'camera.update', camera: ctx.camera(), cameraRev: ctx.novaCameraRev(), origin: 'hestia' });
+    const cameraRev = ctx.novaCameraRev();
+    transporte.enviar({ t: 'camera.update', camera: ctx.camera(), cameraRev, origin: 'hestia' });
+    if (MEDICAO_ATIVA) sonda.atual?.enviada(cameraRev);
   };
   const envioCamera = new EnvioCamera(ctx.relogio, ctx.cameraEnviavel, enviarPoseAtual, undefined, ctx.camera);
   const pausas = new ControlePausas(ctx.relogio, {

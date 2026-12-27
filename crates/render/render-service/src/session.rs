@@ -616,6 +616,9 @@ fn render_preview(
     };
     renderer.set_perf_override(dispatch.perf_override());
     renderer.set_highlight(dispatch.highlight().cloned());
+    if crate::medida_quadro::ATIVA {
+        renderer.set_chegada_camera(dispatch.chegadas_camera.de(camera_revision));
+    }
     renderer.set_paused(dispatch.preview_paused());
     let tick_started = Instant::now();
     let result = renderer.tick(input);

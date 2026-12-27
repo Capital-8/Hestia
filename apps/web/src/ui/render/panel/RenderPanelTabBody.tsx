@@ -28,6 +28,8 @@ import { ScenesPanelSection, type RenderPanelScenesProps } from './ScenesPanelSe
 import type { RenderPanelLuminarias, RenderPanelRender, RenderPanelUiState } from './RenderPanel.tsx';
 import type { RenderPanelTabId } from './panelTabs.ts';
 import { VentoVegetacaoCampos } from '../../vegetacao/VentoVegetacaoCampos.tsx';
+import { MEDICAO_ATIVA } from '../../../render/medicao/flag.ts';
+import { OpcaoMedicao } from '../medicao/OpcaoMedicao.tsx';
 
 const noop = (): void => undefined;
 const EMPTY_MATERIALS: RenderPanelMaterialsProps = {
@@ -125,6 +127,7 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
     <div className="rp-sections">
       {activeTab === 'quality' ? (
         <>
+          {MEDICAO_ATIVA ? <OpcaoMedicao /> : null}
           <TabSubSection id="quality" title={t('render.section.quality')}>
             <QualitySection
               session={session}
