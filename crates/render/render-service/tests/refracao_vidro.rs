@@ -3,7 +3,7 @@
 
 mod common;
 
-use render_core::scene::{AlphaMode, Entity, MeshArrays, MeshGroup, SceneHash, SceneSnapshot};
+use render_core::scene::{AlphaMode, MeshArrays, MeshGroup, SceneEntity, SceneHash, SceneSnapshot};
 use render_core::settings::RenderSettings;
 use render_core::{Camera, Vec3};
 use render_service::frame_graph::FrameGraph;
@@ -13,7 +13,7 @@ static GPU_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const W: u32 = 640;
 const H: u32 = 360;
 
-fn quad_entity(id: &str, mat_id: &str, corners: [[f32; 3]; 4], normal: [f32; 3]) -> Entity {
+fn quad_entity(id: &str, mat_id: &str, corners: [[f32; 3]; 4], normal: [f32; 3]) -> SceneEntity {
     let mut positions = Vec::with_capacity(12);
     for c in corners {
         positions.extend_from_slice(&c);
@@ -61,7 +61,7 @@ fn cena_vidro_esquadria() -> SceneSnapshot {
     let mut m_vidro = common::material("m_vidro");
     m_vidro.color = "#d6e2e4".to_owned();
     m_vidro.opacity = 0.25;
-    m_vidro.ior = 1.5;
+    m_vidro.ior = Some(1.5);
     m_vidro.gloss = 0.95;
     m_vidro.alpha_mode = AlphaMode::Blend;
     let mut m_montante = common::material("m_montante");
