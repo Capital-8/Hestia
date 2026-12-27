@@ -107,11 +107,11 @@ const CACHE = new WeakMap<Trepadeira, { deps: readonly object[]; por: Map<string
 const CARTOES_CHEIOS = 12000;
 
 /**
- * Ramos e folhas da trepadeira. Memoizada por trepadeira + parede + aberturas + tipos + espécie de folha: editar outra
+ * Ramos e folhas da trepadeira. Memoizada por trepadeira + parede + aberturas + tipos + níveis + espécie de folha: editar outra
  * coisa no projeto não refaz nada.
  */
 export function trepadaDaTrepadeira(p: Project, t: Trepadeira, folha: EspecFolhaTrepadeira = FOLHA_PADRAO): Trepada {
-  const deps: object[] = [p.elements[t.hostId] ?? null, p.wallTypes, p.openingTypes, ...aberturasDaParedeRefs(p, t.hostId)].filter(
+  const deps: object[] = [p.elements[t.hostId] ?? null, p.wallTypes, p.openingTypes, p.levels, ...aberturasDaParedeRefs(p, t.hostId)].filter(
     (o): o is object => o !== null,
   );
   let cache = CACHE.get(t);

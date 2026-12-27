@@ -98,6 +98,16 @@ describe('trepadeira: rede de ramos', () => {
     expect(folhasDaTrepadeira(s.project, t)).toBe(antes);
   });
 
+  it('mudar a cota do nível leva a trepadeira junto com a parede', () => {
+    const s = parede();
+    const t = trep();
+    const antes = trepadaDaTrepadeira(s.project, t);
+    const levels = s.project.levels.map((l) => (l.id === 'lv_0' ? { ...l, elevation: l.elevation + 1 } : l));
+    const depois = trepadaDaTrepadeira({ ...s.project, levels }, t);
+    expect(depois.base).toBeCloseTo(antes.base + 1, 6);
+    expect(depois.folhas[0]!.pos[2]).toBeCloseTo(antes.folhas[0]!.pos[2] + 1, 6);
+  });
+
   it('parede curva: folhas e ramos acompanham a face', () => {
     const s = new ProjectStore(createEmptyProject('C'));
     s.exec({ type: 'addWall', wall: makeWall({ id: 'w', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, sag: 1.5, height: 3 }) });
