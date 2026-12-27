@@ -1,9 +1,10 @@
-import { folhasDaTrepadeira, plantasAssentadas } from '@hestia/engine';
+import { plantasAssentadas, type Trepada } from '@hestia/engine';
 import { isTrepadeira, ventoDoProjeto, type Id, type Project } from '@hestia/model';
 import { obterEspecieVegetacao, type EspecieVegetacao } from './catalogo.ts';
 import { gerarMalhaVegetacao } from './gerador.ts';
-import { malhaAglomeradoTrepadeira } from './aglomeradoTrepadeira.ts';
-import { malhaDeAtivo, referenciaDaMalha, type MalhaDeCena } from './malhaDeCena.ts';
+import { trepadaComEspecie, type FolhaDaEspecie } from './trepadeiraFolha.ts';
+import { malhaDoTrecho, trechosDaTrepada } from './trepadeiraMalha.ts';
+import { converterMalha, malhaDeAtivo, referenciaDaMalha, type MalhaDeCena } from './malhaDeCena.ts';
 import { registrarMateriaisEspecie, type CenaSnapshotVegetacao } from './exportaEstudio.ts';
 
 /**
@@ -20,7 +21,7 @@ export interface ConteudoVegetacao {
   textures: Array<Record<string, unknown>>;
   overrides: Record<string, { params: Record<string, unknown> }>;
   /** Contagens para diagnóstico e testes. */
-  resumo: { plantas: number; especies: number; aglomeradosTrepadeira: number };
+  resumo: { plantas: number; especies: number; folhasTrepadeira: number };
 }
 
 /** Matriz 4x4 (colunas) de uma instância: giro em Z, escala horizontal e vertical, posição. */
@@ -84,15 +85,34 @@ function ativosDaEspecie(chave: string, materialIds: string[], a0: MalhaDeCena, 
   return [ativo(1, a1), ativo(2, a2), ativo(0, a0, `l1=${a1.hash}|l2=${a2.hash}`)];
 }
 
+interface TrechoDeCena {
+  origem: [number, number, number];
+  lods: [MalhaDeCena, MalhaDeCena, MalhaDeCena];
+}
+
+/** A malha de uma trepadeira é única: guardada pela própria geração (editar outra coisa não a refaz nem refaz o hash). */
+const TRECHOS = new WeakMap<Trepada, TrechoDeCena[]>();
+
+function trechosDaCena(t: Trepada, folha: FolhaDaEspecie, mats: Record<string, string>): TrechoDeCena[] {
+  let r = TRECHOS.get(t);
+  if (!r) {
+    r = trechosDaTrepada(t).map(({ parte, origem }) => {
+      const lod = (n: 0 | 1 | 2): MalhaDeCena => converterMalha(malhaDoTrecho(parte, folha, origem, n), mats);
+      return { origem, lods: [lod(0), lod(1), lod(2)] };
+    });
+    TRECHOS.set(t, r);
+  }
+  return r;
+}
+
 export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): ConteudoVegetacao {
   const plantas = plantasAssentadas(p, ocultos);
   const trepadeiras = Object.values(p.elements).filter(isTrepadeira).filter((t) => !ocultos?.has(t.id));
-  const out: ConteudoVegetacao = { entities: [], materials: [], textures: [], overrides: {}, resumo: { plantas: plantas.length, especies: 0, aglomeradosTrepadeira: 0 } };
+  const out: ConteudoVegetacao = { entities: [], materials: [], textures: [], overrides: {}, resumo: { plantas: plantas.length, especies: 0, folhasTrepadeira: 0 } };
   if (plantas.length === 0 && trepadeiras.length === 0) return out;
   const texVistas = new Set<string>();
   const matVistas = new Set<string>();
   const materiaisDa = new Map<string, Record<string, string>>();
-  const ativosFeitos = new Set<string>();
 
   const matsEspecie = (sp: EspecieVegetacao): Record<string, string> => {
     let m = materiaisDa.get(sp.id);
@@ -136,33 +156,24 @@ export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): Cont
   out.resumo.especies = porEspecie.size;
 
   for (const t of trepadeiras) {
-    const sp = obterEspecieVegetacao(t.especieId);
+    const { trepada, folha, especie: sp } = trepadaComEspecie(p, t);
+    if (trepada.folhas.length === 0) continue;
     const mats = matsEspecie(sp);
     const ids = Object.values(mats);
-    const base = `vine_${sp.id}`;
-    const a0 = malhaDeAtivo(`${base}|0`, malhaAglomeradoTrepadeira(0), mats);
-    if (!ativosFeitos.has(base)) {
-      ativosFeitos.add(base);
-      const a1 = malhaDeAtivo(`${base}|1`, malhaAglomeradoTrepadeira(1), mats);
-      const a2 = malhaDeAtivo(`${base}|2`, malhaAglomeradoTrepadeira(2), mats);
-      out.entities.push(...ativosDaEspecie(base, ids, a0, a1, a2));
-    }
-    const ref = referenciaDaMalha(a0);
-    // Um aglomerado a cada três folhas da 3D de trabalho: a cobertura visual é a mesma, com menos instâncias.
-    folhasDaTrepadeira(p, t).forEach((f, i) => {
-      if (i % 3 !== 0) return;
-      const yaw = Math.atan2(f.normal.y, f.normal.x);
+    trechosDaCena(trepada, folha, mats).forEach((trecho, k) => {
+      const chave = `vine_${t.id}_${k}`;
+      out.entities.push(...ativosDaEspecie(chave, ids, ...trecho.lods));
       out.entities.push({
-        id: `vine:${t.id}:${i}`,
+        id: `vine:${t.id}:${k}`,
         kind: 'vine',
-        name: nomeInstancia(sp, `${t.id}:${i}`),
+        name: nomeInstancia(sp, `${t.id}:${k}`),
         visible: true,
-        transform: matrizDaInstancia(f.pos[0], f.pos[1], f.pos[2], yaw, f.escala, f.escala),
+        transform: matrizDaInstancia(trecho.origem[0], trecho.origem[1], trecho.origem[2], 0, 1, 1),
         materialIds: ids,
-        mesh: ref,
+        mesh: referenciaDaMalha(trecho.lods[0]),
       });
-      out.resumo.aglomeradosTrepadeira += 1;
     });
+    out.resumo.folhasTrepadeira += trepada.folhas.length;
   }
   out.overrides['__hestia_wind'] = { params: paramsDeVento(p) };
   return out;
