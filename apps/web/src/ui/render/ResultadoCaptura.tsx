@@ -4,7 +4,7 @@
  * Fecha automaticamente ao mover a câmera ou pressionar Escape.
  */
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import {
   abrirGaleriaRender,
   limparCapturaConcluidaRender,
@@ -12,7 +12,7 @@ import {
 } from '../../editor/renderView.ts';
 import { useT } from '../../editor/i18n.ts';
 import { Botao, Dica } from '../kit/index.ts';
-import { criarHostGaleria } from './galeria/host.ts';
+import { hostDaGaleria } from './galeria/host.ts';
 
 export interface ResultadoCapturaProps {
   capture: RenderViewCompletedCapture;
@@ -20,7 +20,7 @@ export interface ResultadoCapturaProps {
 
 export function ResultadoCaptura({ capture }: ResultadoCapturaProps): ReactElement {
   const { t } = useT();
-  const host = useMemo(() => criarHostGaleria(), []);
+  const host = hostDaGaleria();
   const barRef = useRef<HTMLDivElement | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

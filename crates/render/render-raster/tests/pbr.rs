@@ -494,7 +494,7 @@ fn plano_ao_sol_a_pino_bate_o_espelho_de_ggx() {
     };
     // Plano +Z, #808080, r = 0,8, metal 0; câmera a 60 m logo acima e sol a pino (L = V = N).
     // α = 0,64; D = 1/(π·α²) = 0,777077; V = 0,25 (λV = λH = 1); F = 0,04.
-    // Lo = sun·NdotL·(difusa + π·D·V·F) = 0,2158 + π·0,0077708 = 0,2402134; × névoa 0,988143 = 0,23737.
+    // Lo = sun·NdotL·(difusa + π·D·V·F) = 0,2158 + π·0,0077708 = 0,2402134. Sem névoa na cena, a distância não muda a cor.
     let plane = rig.upload(plane(
         30.0,
         Material {
@@ -511,9 +511,40 @@ fn plano_ao_sol_a_pino_bate_o_espelho_de_ggx() {
     };
     let hdr = rig.render(&scene);
     let centre = channel_at(&hdr, SIDE, SIDE / 2, SIDE / 2, 0);
-    let spec = 0.23737_f32;
+    let spec = 0.240213_f32;
     let error = (centre - spec).abs() / spec;
     assert!(error <= 0.03, "centro {centre} vs previsto {spec}: erro {:.2} % > 3 %", error * 100.0);
+}
+
+#[test]
+fn cor_nao_muda_com_a_distancia_quando_a_cena_nao_tem_nevoa() {
+    let Some(mut rig) = Rig::new(SIDE, SIDE) else {
+        eprintln!("sem adaptador wgpu: teste PBR pulado");
+        return;
+    };
+    // Mesmo plano, mesma direção de vista e mesmo recorte de 20 m, a 20 m e a 75 m, com horizonte claro.
+    let mut centro = |altura: f32| {
+        let plane = rig.upload(plane(
+            30.0,
+            Material {
+                albedo: GREY,
+                roughness: 1.0,
+                metalness: 0.0,
+            },
+        ));
+        let hdr = rig.render(&Scene {
+            camera: camera_at([0.0, 0.0, altura], [0.0, 0.0, 0.0], 2.0 * (20.0_f32 / altura).atan()),
+            sun: [0.0, 0.0, 1.0],
+            sky: Some(([0.20, 0.42, 0.80, 1.0], [0.62, 0.72, 0.85, 1.0])),
+            entities: vec![plane],
+        });
+        [0, 1, 2].map(|canal| channel_at(&hdr, SIDE, SIDE / 2, SIDE / 2, canal))
+    };
+    let (perto, longe) = (centro(20.0), centro(75.0));
+    for canal in 0..3 {
+        let erro = (longe[canal] - perto[canal]).abs() / perto[canal];
+        assert!(erro <= 0.01, "canal {canal}: perto {perto:?}, longe {longe:?}");
+    }
 }
 
 #[test]
@@ -523,8 +554,7 @@ fn difusa_sem_brilho_residual_fica_dentro_de_mais_8_por_cento_da_f1() {
         return;
     };
     // Mesma geometria do teste anterior, com r = 1 (α = 1): D = 1/π, V = 0,25, F = 0,04.
-    // Névoa a 60 m (far_d = 20 m): fator 1 − 0,5·(1 − e^(−20·0,0012)) = 0,988143.
-    // Lambert da F1 = 0,2158 × 0,988143 = 0,213241; PBR = (0,2158 + π·(1/π)·0,25·0,04) × 0,988143 = 0,223123.
+    // Lambert da F1 = 0,2158; PBR = 0,2158 + π·(1/π)·0,25·0,04 = 0,2258.
     let plane = rig.upload(plane(
         30.0,
         Material {
@@ -541,7 +571,7 @@ fn difusa_sem_brilho_residual_fica_dentro_de_mais_8_por_cento_da_f1() {
     };
     let hdr = rig.render(&scene);
     let centre = channel_at(&hdr, SIDE, SIDE / 2, SIDE / 2, 0);
-    let lambert_f1 = 0.213241_f32;
+    let lambert_f1 = 0.2158_f32;
     let ratio = centre / lambert_f1;
     assert!((1.0..=1.08).contains(&ratio), "razão PBR/F1 {ratio} fora de [1,00; 1,08] (centro {centre})");
 }
