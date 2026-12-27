@@ -6,7 +6,7 @@
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as servidorTcp, type AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -19,8 +19,20 @@ const pasta = path.resolve(process.argv.slice(2).filter((a) => a !== '--')[0]!);
 const imagens = path.join(pasta, 'imagens');
 mkdirSync(imagens, { recursive: true });
 const registro = path.join(pasta, 'chamadas.jsonl');
+const arquivoLog = path.join(pasta, 'sessao.log');
+const arquivoProjeto = path.join(pasta, 'projeto-salvo.json');
+const inicioSessaoMs = Date.now();
+rmSync(path.join(pasta, 'controle'), { force: true });
 writeFileSync(path.join(pasta, 'pid'), `${process.pid}\n`);
-const log = (m: string): void => console.log(`[sessao] ${new Date().toISOString().slice(11, 19)} ${m}`);
+const log = (m: string): void => {
+  const linha = `[sessao] ${new Date().toISOString()} pid=${process.pid} ppid=${process.ppid} uptime=${Math.round((Date.now() - inicioSessaoMs) / 1000)}s ${m}`;
+  console.log(linha);
+  try {
+    appendFileSync(arquivoLog, `${linha}\n`);
+  } catch {
+    // Log em arquivo é melhor esforço.
+  }
+};
 
 const portaLivre = (): Promise<number> =>
   new Promise((ok) => {
@@ -110,6 +122,24 @@ async function abrirApp(): Promise<void> {
     if (tentativa >= 4) throw new Error('o app não parou de recarregar');
   }
   await no(`window.__hestia.useUi.setState({ tela: 'editor' })`);
+  if (existsSync(arquivoProjeto)) {
+    try {
+      const conteudo = readFileSync(arquivoProjeto, 'utf8');
+      const recuperadas = await no<number>(`(async () => {
+        const dados = ${JSON.stringify(conteudo)};
+        if (window.__hestia.abrirPorFases) {
+          await window.__hestia.abrirPorFases(dados, 'projeto-salvo.hestia');
+        } else {
+          const p = window.__hestia.model.migrateProject(JSON.parse(dados));
+          window.__hestia.editor.loadProject(p);
+        }
+        return Object.keys(window.__hestia.editor.project.componentFamilies ?? {}).length;
+      })()`);
+      log(`projeto recuperado de ${arquivoProjeto} (${recuperadas} família(s))`);
+    } catch (e) {
+      log(`falha ao recuperar projeto de ${arquivoProjeto}: ${(e as Error).message.slice(0, 240)}`);
+    }
+  }
 }
 await abrirApp();
 log('app carregado');
@@ -182,20 +212,49 @@ async function folha(destino: string, id: string): Promise<string> {
   return destino;
 }
 
+async function salvarProjeto(motivo: string): Promise<boolean> {
+  try {
+    const json = await Promise.race([
+      no<string>(`window.__hestia.model.serializeProject(window.__hestia.editor.project)`),
+      new Promise<string>((_, falha) => setTimeout(() => falha(new Error('timeout ao serializar')), 3000)),
+    ]);
+    if (typeof json === 'string' && json.trim().length > 2) {
+      const tmp = `${arquivoProjeto}.tmp`;
+      writeFileSync(tmp, json, 'utf8');
+      renameSync(tmp, arquivoProjeto);
+      log(`projeto salvo (${motivo}, ${json.length} bytes)`);
+      return true;
+    }
+  } catch (e) {
+    log(`falha ao salvar projeto (${motivo}): ${(e as Error).message.slice(0, 240)}`);
+  }
+  return false;
+}
+
 let encerrando = false;
-async function encerrar(): Promise<void> {
+async function encerrar(motivo: string): Promise<void> {
   if (encerrando) return;
   encerrando = true;
-  log('encerrando');
+  log(`encerrando — motivo: ${motivo}`);
+  rmSync(path.join(pasta, 'controle'), { force: true });
+  await salvarProjeto(`antes-de-fechar:${motivo}`);
   ponte.encerrar();
   await navegador.close().catch(() => undefined);
   await vite.close().catch(() => undefined);
   rmSync(path.join(pasta, 'vite-cache'), { recursive: true, force: true });
-  rmSync(path.join(pasta, 'controle'), { force: true });
   process.exit(0);
 }
-process.on('SIGTERM', () => void encerrar());
-process.on('SIGINT', () => void encerrar());
+process.on('SIGTERM', () => void encerrar('sinal SIGTERM'));
+process.on('SIGINT', () => void encerrar('sinal SIGINT'));
+process.on('SIGHUP', () => void encerrar('sinal SIGHUP'));
+process.on('uncaughtException', (e) => {
+  log(`uncaughtException: ${e.message}`);
+  void encerrar(`uncaughtException:${e.message.slice(0, 120)}`);
+});
+process.on('unhandledRejection', (e) => {
+  const msg = e instanceof Error ? e.message : String(e);
+  log(`unhandledRejection: ${msg}`);
+});
 
 async function atender(rota: string, corpo: string, q: URLSearchParams): Promise<{ texto: string; erro: boolean }> {
   if (rota === '/listar') {
@@ -215,8 +274,16 @@ async function atender(rota: string, corpo: string, q: URLSearchParams): Promise
     }
     const id = /"familiaId": ?"([^"]+)"/.exec(saida.texto)?.[1] ?? (args as { familiaId?: string }).familiaId;
     if (id && !saida.erro) ultimaFamilia = id;
+    if (!saida.erro && (ferramenta === 'action' || ferramenta === 'apply' || ferramenta === 'mutate')) {
+      const dryRun = (args as { dryRun?: boolean }).dryRun;
+      if (dryRun === false || ferramenta === 'apply') await salvarProjeto(`pos-${ferramenta}`);
+    }
     appendFileSync(registro, `${JSON.stringify({ quando: new Date().toISOString(), ferramenta, args, ms: Date.now() - inicio, erro: saida.erro ? saida.texto.slice(0, 800) : null })}\n`);
     return saida;
+  }
+  if (rota === '/salvar') {
+    const ok = await salvarProjeto('rota /salvar');
+    return { texto: ok ? arquivoProjeto : 'falha ao salvar', erro: !ok };
   }
   if (rota === '/exportar') {
     const familia = await familiaDe(q.get('familia') ?? '');
@@ -237,7 +304,11 @@ const controle = createServer((req, res) => {
   req.on('end', () => {
     if (!url.pathname.startsWith(`/${segredo}/`)) return void res.writeHead(403).end();
     const rota = url.pathname.slice(segredo.length + 1);
-    if (rota === '/fechar') return void res.writeHead(200).end('fechando\n', () => void encerrar());
+    if (rota === '/fechar') {
+      const origem = req.socket.remoteAddress ?? 'desconhecida';
+      const agente = String(req.headers['user-agent'] ?? 'sem-agente').slice(0, 80);
+      return void res.writeHead(200).end('fechando\n', () => void encerrar(`rota /fechar (origem=${origem}, ua=${agente})`));
+    }
     fila = fila.then(async () => {
       try {
         const r = await atender(rota, Buffer.concat(pedacos).toString('utf8'), url.searchParams);
