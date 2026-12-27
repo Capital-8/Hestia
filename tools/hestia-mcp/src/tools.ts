@@ -397,10 +397,12 @@ const TOOLS: readonly ToolDef[] = [
   },
   {
     name: 'capture',
-    description: 'Captura PNG determinística de planta, 3D, corte ou prancha, com câmera (3D) e região (planta) opcionais.',
+    description: 'Captura PNG determinística de planta, 3D, corte, prancha ou móvel isolado (familiaId e vista), com câmera (3D) e região (planta) opcionais.',
     inputSchema: objeto(
       {
-        kind: { type: 'string', enum: ['plan', '3d', 'section', 'sheet'], description: 'tipo de vista' },
+        kind: { type: 'string', enum: ['plan', '3d', 'section', 'sheet', 'movel'], description: 'tipo de vista' },
+        familiaId: textoParam('móvel (obrigatório em movel)'),
+        vista: { type: 'string', enum: ['perspectiva', 'frente', 'lado', 'costas', 'baixo'], description: 'lado da foto em movel' },
         levelId: textoParam('nível (obrigatório em plan)'),
         sectionId: textoParam('seção (obrigatório em section)'),
         sheetId: textoParam('prancha (obrigatório em sheet)'),
@@ -427,7 +429,7 @@ const TOOLS: readonly ToolDef[] = [
     ),
     run: async ({ conn, args }) => {
       const kind = texto(args, 'kind');
-      if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet') {
+      if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet' && kind !== 'movel') {
         throw new ActionError('invalid_params', `captura inválida: "${kind}"`);
       }
       const camera = cameraDoArg(args.camera);
@@ -437,6 +439,8 @@ const TOOLS: readonly ToolDef[] = [
         ...(args.levelId !== undefined ? { levelId: texto(args, 'levelId') } : {}),
         ...(args.sectionId !== undefined ? { sectionId: texto(args, 'sectionId') } : {}),
         ...(args.sheetId !== undefined ? { sheetId: texto(args, 'sheetId') } : {}),
+        ...(args.familiaId !== undefined ? { familiaId: texto(args, 'familiaId') } : {}),
+        ...(args.vista !== undefined ? { vista: texto(args, 'vista') as NonNullable<CaptureRequest['vista']> } : {}),
         ...(args.width !== undefined ? { width: inteiro(args, 'width') } : {}),
         ...(args.height !== undefined ? { height: inteiro(args, 'height') } : {}),
         ...(camera ? { camera } : {}),

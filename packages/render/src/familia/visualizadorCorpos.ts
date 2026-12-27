@@ -2,7 +2,9 @@ import { malhaDosCorpos, uvProjecaoCaixa, type CorpoResolvido, type Malha } from
 import { materialComVeio, type Material } from '@hestia/model';
 import * as THREE from 'three';
 import { corDoCorpo, corpoVisivel3d, esferaDaMalhaDosCorpos } from './corposVisual.ts';
+import type { EixoVeio } from '../model3d/texturas3d.ts';
 import { geometriaDaMalha, type NivelDetalhe3d } from './logica.ts';
+import { eixoDoVeio } from './veio3d.ts';
 import { aplicarAparenciaEditor, malhaDaPeca, type ContextoAparenciaPecas } from './visualizadorPecas.ts';
 
 /*
@@ -33,6 +35,7 @@ function criarMaterialCorpo(
   materiais: Readonly<Record<string, string>>,
   opacidadePadrao: number,
   contexto?: ContextoAparenciaPecas,
+  eixoVeio: EixoVeio = 0,
 ): THREE.MeshStandardMaterial {
   const vazio = corpo.vazio;
   const opacidade = vazio ? OPACIDADE_VAZIO : opacidadePadrao;
@@ -47,7 +50,7 @@ function criarMaterialCorpo(
     opacity: opacidade,
     depthWrite: !vazio,
   });
-  return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto);
+  return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto, corpo.variarVeio === undefined ? eixoVeio : 0);
 }
 
 export class CorposNaCena {
@@ -70,7 +73,7 @@ export class CorposNaCena {
       if (malha.indices.length === 0) return;
       // Corpos não trazem UV: projeção de caixa em metros, para o material com textura ficar na escala real.
       const geometria = geometriaDaMalha(malha.uvs === undefined ? { ...malha, uvs: uvProjecaoCaixa(malha.positions, malha.normals) } : malha);
-      const material = criarMaterialCorpo(corpo, materiais, opacidade, contexto);
+      const material = criarMaterialCorpo(corpo, materiais, opacidade, contexto, eixoDoVeio(geometria));
       const visualMat = corpo.material === null || corpo.vazio ? undefined : contexto?.materiaisVisuais?.[corpo.material];
       this.opacidadeMaterial.set(material, visualMat?.opacity ?? 1);
       const mesh = new THREE.Mesh(geometria, material);

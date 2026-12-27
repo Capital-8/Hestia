@@ -2,7 +2,11 @@
 
 import { ActionError } from './types.ts';
 
-export type CaptureKind = 'plan' | '3d' | 'section' | 'sheet';
+export type CaptureKind = 'plan' | '3d' | 'section' | 'sheet' | 'movel';
+
+/** Lados de onde a captura `movel` (móvel isolado) pode ser tirada. */
+export const VISTAS_MOVEL = ['perspectiva', 'frente', 'lado', 'costas', 'baixo'] as const;
+export type VistaMovel = (typeof VISTAS_MOVEL)[number];
 
 /** Ponto 3D em metros (mundo do host). */
 export interface CaptureVec3 {
@@ -39,6 +43,9 @@ export interface CaptureRequest {
   readonly camera?: CaptureCamera;
   /** Só a captura `plan` (planta/área) enquadra a região; outros tipos recusam. */
   readonly bbox?: CaptureBBox;
+  /** Só a captura `movel`: a família do projeto e o lado de onde olhar. */
+  readonly familiaId?: string;
+  readonly vista?: VistaMovel;
 }
 
 export interface CaptureResult {
@@ -65,6 +72,7 @@ export const CAPTURE_LIMITS = {
   padrao3d: { width: 1600, height: 1200 },
   padraoCorte: { width: 1600, height: 1200 },
   padraoPrancha: { width: 2400, height: 1697 },
+  padraoMovel: { width: 900, height: 700 },
 } as const;
 
 export interface NormalizedCapture {
@@ -76,6 +84,8 @@ export interface NormalizedCapture {
   readonly sheetId?: string;
   readonly camera?: CaptureCamera;
   readonly bbox?: CaptureBBox;
+  readonly familiaId?: string;
+  readonly vista?: VistaMovel;
 }
 
 function lado(valor: number | undefined, padrao: number, rotulo: string): number {
@@ -155,7 +165,9 @@ function normalizarBBox(bbox: CaptureBBox): CaptureBBox {
 /** Normaliza e confere a fonte da vista. O host usa isto antes de desenhar. */
 export function normalizeCapture(request: CaptureRequest): NormalizedCapture {
   const padrao =
-    request.kind === 'sheet'
+    request.kind === 'movel'
+      ? CAPTURE_LIMITS.padraoMovel
+      : request.kind === 'sheet'
       ? CAPTURE_LIMITS.padraoPrancha
       : request.kind === 'section'
         ? CAPTURE_LIMITS.padraoCorte
@@ -173,6 +185,12 @@ export function normalizeCapture(request: CaptureRequest): NormalizedCapture {
   if (request.kind === 'sheet' && !request.sheetId) {
     throw new ActionError('invalid_params', 'captura de prancha exige sheetId');
   }
+  if (request.kind === 'movel' && !request.familiaId) {
+    throw new ActionError('invalid_params', 'captura de móvel exige familiaId');
+  }
+  if (request.vista !== undefined && !VISTAS_MOVEL.includes(request.vista)) {
+    throw new ActionError('invalid_params', `vista inválida: use ${VISTAS_MOVEL.join(', ')}`);
+  }
   if (request.bbox !== undefined && request.kind !== 'plan') {
     throw new ActionError('invalid_params', 'bbox só vale para captura de planta (plan)');
   }
@@ -185,5 +203,7 @@ export function normalizeCapture(request: CaptureRequest): NormalizedCapture {
     ...(request.sheetId ? { sheetId: request.sheetId } : {}),
     ...(request.camera ? { camera: normalizarCamera(request.camera) } : {}),
     ...(request.bbox ? { bbox: normalizarBBox(request.bbox) } : {}),
+    ...(request.familiaId ? { familiaId: request.familiaId } : {}),
+    ...(request.vista ? { vista: request.vista } : {}),
   };
 }

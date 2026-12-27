@@ -41,7 +41,7 @@ export async function fotografar(
     visor.definirSubstituirPecasPorCorpos(familia.corposSubstituemPecas3d === true);
     visor.desenharAgora();
     // Texturas chegam depois do primeiro desenho.
-    await espera(1200);
+    await espera(3000);
     visor.atualizarAparencia();
     for (const tomada of tomadas) {
       // Portas ocultas: a peça sai da lista, junto com o puxador e a dobradiça desenhados nela.

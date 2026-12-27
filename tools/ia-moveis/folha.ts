@@ -8,18 +8,19 @@ export interface PedidoFolha {
   recorte: Tomada;
   frente: Partial<Tomada>;
   perspectiva: Partial<Tomada>;
+  extras?: { rotulo: string; tomada: Tomada }[];
 }
 
 const carregar = (src: string): Promise<HTMLImageElement> =>
   new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = falha; i.src = src; });
 
 export async function folhaDe(familia: Familia, pedido: PedidoFolha): Promise<string> {
-  const tomadas: Tomada[] = [{ ...TOMADAS.perspectiva, ...pedido.perspectiva }, { ...TOMADAS.frente, ...pedido.frente }, TOMADAS.lado, pedido.recorte];
-  const rotulos = ['3/4 com materiais', pedido.frente.semPortas ? 'Frente (portas ocultas)' : 'Frente', 'Lado', 'Recorte próximo'];
+  const tomadas: Tomada[] = [{ ...TOMADAS.perspectiva, ...pedido.perspectiva }, { ...TOMADAS.frente, ...pedido.frente }, TOMADAS.lado, pedido.recorte, ...(pedido.extras ?? []).map((e) => e.tomada)];
+  const rotulos = ['3/4 com materiais', pedido.frente.semPortas ? 'Frente (portas ocultas)' : 'Frente', 'Lado', 'Recorte próximo', ...(pedido.extras ?? []).map((e) => e.rotulo)];
   const fotos = await Promise.all((await fotografar(familia, tomadas, { largura: 900, altura: 700 })).map(carregar));
   const folha = document.createElement('canvas');
   folha.width = 1800;
-  folha.height = 1460;
+  folha.height = 60 + Math.ceil(tomadas.length / 2) * 700;
   const c = folha.getContext('2d')!;
   c.fillStyle = '#fff';
   c.fillRect(0, 0, folha.width, folha.height);

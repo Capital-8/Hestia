@@ -38,6 +38,8 @@ async function montar(peca: Peca): Promise<{ familia: Familia; chamadas: unknown
   };
   await peca.montar(chamar);
   const lido = (await chamar('criador.ler', {})) as unknown as { triangulos: number; erros: string[] };
+  const conferencia = (await chamar('criador.conferir', peca.intencionais ? { intencionais: peca.intencionais } : {})) as unknown as { avisos: { mensagem: string }[] };
+  console.log(conferencia.avisos.map((a) => `  aviso: ${a.mensagem}`).join('\n') || '  conferência sem avisos');
   console.log(peca.arquivo, `chamadas=${chamadas.length}`, `triangulos=${lido.triangulos}`, lido.erros.join(';'));
   return { familia: projeto.componentFamilies![familiaId]!, chamadas };
 }
@@ -55,14 +57,14 @@ try {
   navegador = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const pagina = await navegador.newPage({ viewport: { width: 1600, height: 1200 } });
   pagina.on('pageerror', (e) => console.error('pagina', e.message));
-  await pagina.goto(`http://127.0.0.1:${PORTA}/@vite/client`);
+  await pagina.goto(`http://127.0.0.1:${PORTA}/@vite/client`, { timeout: 180000 });
   for (const peca of PECAS.filter((p) => so.length === 0 || so.some((s) => p.arquivo.includes(s)))) {
     const { familia, chamadas } = await montar(peca);
     writeFileSync(path.join(rascunho, `${peca.arquivo}.chamadas.json`), JSON.stringify(chamadas, null, 1));
     let folha: string | null = null;
     for (let tentativa = 0; folha === null; tentativa++) {
       try {
-        const pedido = { titulo: peca.titulo, recorte: peca.recorte, frente: peca.frente ?? {}, perspectiva: peca.perspectiva ?? {} };
+        const pedido = { titulo: peca.titulo, recorte: peca.recorte, frente: peca.frente ?? {}, perspectiva: peca.perspectiva ?? {}, extras: peca.extras ?? [] };
         const modulo = `/@fs${path.join(raiz, 'tools/ia-moveis/folha.ts')}`;
         // Texto, para o vite-node não reescrever o import dinâmico que roda no navegador.
         folha = (await pagina.evaluate(`import(${JSON.stringify(modulo)}).then((m) => m.folhaDe(${JSON.stringify(familia)}, ${JSON.stringify(pedido)}))`)) as string;
@@ -70,7 +72,7 @@ try {
         // O servidor de desenvolvimento recarrega a página uma vez ao otimizar dependências.
         if (tentativa >= 2) throw e;
         await pagina.waitForTimeout(3000);
-        await pagina.goto(`http://127.0.0.1:${PORTA}/@vite/client`);
+        await pagina.goto(`http://127.0.0.1:${PORTA}/@vite/client`, { timeout: 180000 });
       }
     }
     writeFileSync(path.join(pasta, `${peca.arquivo}.png`), Buffer.from(folha.split(',')[1]!, 'base64'));

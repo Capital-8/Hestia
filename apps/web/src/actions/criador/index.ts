@@ -2,7 +2,9 @@
 
 import type { ActionDef } from '@hestia/action-api';
 import { caixaActions } from './acoesCaixa.ts';
+import { conferirActions } from './acoesConferir.ts';
 import { corpoActions } from './acoesCorpo.ts';
 import { criarActions } from './acoesCriar.ts';
+import { guiaActions } from './guia.ts';
 
-export const criadorActions: readonly ActionDef[] = [...criarActions, ...corpoActions, ...caixaActions];
+export const criadorActions: readonly ActionDef[] = [...criarActions, ...corpoActions, ...caixaActions, ...conferirActions, ...guiaActions];

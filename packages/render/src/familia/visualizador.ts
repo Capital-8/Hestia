@@ -53,6 +53,7 @@ export interface CortePlano {
 }
 
 import { aplicarSelecaoNasVisuais, assinaturaGeometriaPecas, criarMateriaisPeca, malhaDaPeca, materiaisDaPeca, montarFitasPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, posicionarVistaAjustada, resolverAparenciaPeca, visivelComOcultas, type PecaNaCena } from './visualizadorPecas.ts';
+import { eixoDoVeio } from './veio3d.ts';
 import type { FitaVisual } from './fitasVisual.ts';
 import { pecaSobRaycaster, prepararRaycasterCanvas, tratarPointerMoveVisualizador, tratarPointerUpVisualizador } from './visualizadorPonteiro.ts';
 
@@ -206,7 +207,7 @@ export class VisualizadorFamilia {
         materiaisVisuais: this.materiaisVisuais,
         texturas: this.texturas,
         materiaisProjeto: this.materiaisProjeto,
-      });
+      }, eixoDoVeio(geometria, peca));
       const material = materiais[0]!;
       const mesh = new THREE.Mesh(geometria, geometria.groups.length > 0 ? materiais : material);
       mesh.name = `${peca.nome} #${peca.indice}`;
@@ -366,7 +367,7 @@ export class VisualizadorFamilia {
       materiaisVisuais: this.materiaisVisuais,
       texturas: this.texturas,
       materiaisProjeto: this.materiaisProjeto,
-    });
+    }, eixoDoVeio(visual.geometria, visual.peca));
     visual.material = novos[0]!;
     visual.materiais = novos;
     visual.mesh.material = visual.geometria.groups.length > 0 ? novos : visual.material;

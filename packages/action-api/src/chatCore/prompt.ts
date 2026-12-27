@@ -34,6 +34,7 @@ export const CHAT_SYSTEM_PROMPT =
   'A casa criada vem COMPLETA (terreno e recuos respeitados, ambientes, portas, janelas, varanda, garagem, laje, ' +
   'pisos, forros, telhado, escada e guarda-corpo): NÃO consulte, apague nem refaça nada dela. Termine dizendo medidas, ' +
   'área, premissas e alertas do resultado. ' +
+  'MÓVEL OU EQUIPAMENTO (criar ou alterar peça): antes, hestia_query {"kind":"criador.guia"} e siga o guia. ' +
   'PEDIDOS DE ALTERAÇÃO no que já existe: ajuste pequeno (mover porta, trocar tipo, editar propriedade) não exige ' +
   'fluxograma; leia os ids com hestia_query (elementos.listar, elemento.ler) e não os adivinhe. ' +
   'Ações úteis: ambiente.completo {levelId,nome,origem?,largura,profundidade} (também exige fluxo.propor antes); ' +

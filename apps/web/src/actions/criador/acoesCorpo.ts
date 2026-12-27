@@ -101,8 +101,8 @@ export const corpoActions: readonly ActionDef[] = [
     group: 'content',
     title: { pt: 'Pôr ou trocar um corpo', en: 'Add or replace a body' },
     description: {
-      pt: 'Acrescenta um corpo (ou troca o de mesmo id). forma.tipo: caixa, cilindro, contorno, torneado, barra, casca, poligonos. "posicao" é o canto mínimo da caixa do corpo, em mm; x = largura, y = profundidade (frente em y=0), z = altura.',
-      en: 'Adds a body (or replaces the one with the same id). forma.tipo: caixa, cilindro, contorno, torneado, barra, casca, poligonos. "posicao" is the minimum corner in mm.',
+      pt: 'Acrescenta um corpo (ou troca o de mesmo id). forma.tipo: caixa, macia (cantos redondos e abaulamento), cilindro, contorno, torneado, barra, casca, poligonos. "posicao" é o canto mínimo da caixa do corpo, em mm; x = largura, y = profundidade (frente em y=0), z = altura.',
+      en: 'Adds a body (or replaces the one with the same id). forma.tipo: caixa, macia, cilindro, contorno, torneado, barra, casca, poligonos. "posicao" is the minimum corner in mm.',
     },
     params: { type: 'object', properties: { ...LUGAR, forma: LIVRE }, required: ['familiaId', 'id', 'forma'], additionalProperties: false },
     headless: true,

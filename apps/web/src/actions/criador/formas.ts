@@ -236,7 +236,46 @@ function malha(o: JsonObject): FormaMontada {
   return poligonos(vertices, o.faces as number[][], o.vincos as Record<string, number> | undefined, numeroOpcional(o.subdivisao, 'forma.subdivisao'));
 }
 
-const MONTADORES: Record<string, (o: JsonObject) => FormaMontada> = { caixa, cilindro, contorno, torneado, barra, casca, poligonos: malha };
+/**
+ * Caixa macia: gaiola com um anel de apoio a `raio` mm de cada aresta, alisada por subdivisão. Sai com cantos redondos
+ * de sombra contínua e, com `abaulamento`, o topo levemente cheio (braços, almofadas, carcaças moldadas).
+ */
+function macia(o: JsonObject): FormaMontada {
+  const [l, p, a] = listaDePontos([o.tamanho ?? null], 'forma.tamanho', 3, 1)[0]! as Vec;
+  const raio = numeroOpcional(o.raio, 'forma.raio') ?? Math.min(l, p, a) * 0.2;
+  const bojo = numeroOpcional(o.abaulamento, 'forma.abaulamento') ?? 0;
+  const eixo = (m: number): number[] => {
+    const r = Math.min(raio, m * 0.3);
+    return [0, r, m / 2, m - r, m];
+  };
+  const [xs, ys, zs] = [eixo(l), eixo(p), eixo(a)];
+  const vertices: number[][] = [];
+  const ids = new Map<string, number>();
+  const v = (i: number, j: number, k: number): number => {
+    const chave = `${i},${j},${k}`;
+    let n = ids.get(chave);
+    if (n === undefined) {
+      ids.set(chave, (n = vertices.length));
+      const cheio = k === 4 && i > 0 && i < 4 && j > 0 && j < 4 ? (i === 2 ? bojo : bojo * 0.5) : 0;
+      vertices.push([xs[i]!, ys[j]!, zs[k]! + cheio]);
+    }
+    return n;
+  };
+  const faces: number[][] = [];
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      faces.push([v(i, j, 0), v(i, j + 1, 0), v(i + 1, j + 1, 0), v(i + 1, j, 0)]);
+      faces.push([v(i, j, 4), v(i + 1, j, 4), v(i + 1, j + 1, 4), v(i, j + 1, 4)]);
+      faces.push([v(i, 0, j), v(i + 1, 0, j), v(i + 1, 0, j + 1), v(i, 0, j + 1)]);
+      faces.push([v(i, 4, j), v(i, 4, j + 1), v(i + 1, 4, j + 1), v(i + 1, 4, j)]);
+      faces.push([v(0, i, j), v(0, i, j + 1), v(0, i + 1, j + 1), v(0, i + 1, j)]);
+      faces.push([v(4, i, j), v(4, i + 1, j), v(4, i + 1, j + 1), v(4, i, j + 1)]);
+    }
+  }
+  return { ...poligonos(vertices, faces, undefined, numeroOpcional(o.subdivisao, 'forma.subdivisao') ?? 3), exigePosicao: true, origem: [0, 0, 0] };
+}
+
+const MONTADORES: Record<string, (o: JsonObject) => FormaMontada> = { macia, caixa, cilindro, contorno, torneado, barra, casca, poligonos: malha };
 
 /** Traduz `forma`; um tipo que já é do criador passa direto (números viram texto). */
 export function montarForma(valor: JsonValue | undefined): FormaMontada {
