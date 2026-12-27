@@ -1,11 +1,14 @@
 /* eslint-disable max-lines -- desenho do terreno no corte com a geometria/cache da faixa de solo no mesmo módulo (ficha solo-corte). */
-import { difference, differenceClipper, intersection, offsetMulti, pointInMulti, unionClipper, type MultiPolygon, type Ring } from '@hestia/geom';
+import { difference, pointInMulti, unionClipper, type MultiPolygon, type Ring } from '@hestia/geom';
 import { emSegmentosDoCorte, guardaCorpoNoPonto, mapaCorteAterroLigado, guardaCorposNaCaixa, linhasVisiveisGC, planoDaSecao, recortarLinhaTerrenoAoLance, servicoTerreno, ServicoTerreno, type LinhaCorteTN, type LinhaVistaGC, type SectionLine, type SectionResult } from '@hestia/engine';
 import { materialDeSolo, materialDoCatalogoUnico, soloDoTerreno, wallThicknessOf, type HatchKind, type Id, type Material, type Project, type SectionView, type Terrain } from '@hestia/model';
 import { mix } from '../plan/color.ts';
 import { ALFA_MAPA, COR_ATERRO, COR_CORTE } from '../plan/terrenoMapa.ts';
 import type { PlanPaint } from '../plan/style.ts';
 import type { FillOp, PlanTheme, StrokeOp } from '../plan/types.ts';
+import { abrirSoloNosRotulos, fundoDoSolo, pecasCortadas, soloDoCorte, type CaixaDeRotulo } from './terrenoSolo.ts';
+
+export { FAIXA_PECA_MM, FAIXA_TERRENO_MM } from './terrenoSolo.ts';
 
 type Pt = { x: number; y: number };
 
@@ -13,11 +16,6 @@ type Pt = { x: number; y: number };
 export const COR_PADRAO_TERRENO = '#b5a27a';
 /** [traço, vão] do perfil do terreno existente (papel 1), em px. */
 export const TRACO_PERFIL_EXISTENTE: [number, number] = [6, 4];
-/** Altura da faixa de solo abaixo da linha do terreno, em mm de papel. */
-export const FAIXA_TERRENO_MM = 8;
-/** Largura da faixa de solo em volta das peças enterradas cortadas, em mm de papel. */
-export const FAIXA_PECA_MM = 5;
-
 /**
  * Terreno no corte e na elevação (ficha V3): as linhas vêm do kernel (`terreno_corte`) em `(s, z)` do plano da vista, as mesmas coordenadas do resto
  * do desenho, e o mecanismo é o do guarda-corpo (`section/guardaCorpo.ts`): camada própria fora do `SectionResult`, visibilidade pelo `hidden` e
@@ -40,10 +38,12 @@ export interface OpcoesTerrenoCorte {
   hatchColor?: (color: string, paint: PlanPaint) => string;
   /** Cor do contorno do solo cortado; padrão `halftone` (estilo de prancha devolve a tinta cheia). */
   cutLineColor?: (color: string, paint: PlanPaint) => string;
-  /** Região em (s, z) que o solo cortado não ocupa (a caixa da piscina cortada): o preenchimento e o contorno do solo saem recortados por ela. */
+  /** Região em (s, z) da piscina cortada: a linha do terreno não passa por dentro dela (o preenchimento já a exclui). */
   recorte?: MultiPolygon;
   /** Denominador da escala da vista (100 = 1:100); ausente usa `paint.escala` ou 100. */
   escala?: number;
+  /** Caixas dos rótulos de nível atrás das quais a hachura abre (`caixasDosRotulosDeNivel`). */
+  rotulos?: readonly CaixaDeRotulo[];
 }
 
 export interface OpsTerrenoCorte {
@@ -85,59 +85,26 @@ export function linhasDoTerrenoNoCorte(p: Project, s: SectionResult, hidden: Rea
 
 const emPlano = (l: LinhaCorteTN): Pt[] => l.pontos.map((q) => ({ x: q.s, y: q.z }));
 
+/**
+ * O corpo cortado desce no mínimo até o fundo do solo desenhado: com a base do terreno rasa, o contorno de realce e revelar não passa
+ * pelo meio da hachura, e a seleção pega o solo inteiro.
+ */
+function corpoAteOFundo(l: LinhaCorteTN, fundo: number | null | undefined): LinhaCorteTN {
+  if (l.papel !== 'cortado' || fundo === null || fundo === undefined || l.pontos.length < 4) return l;
+  const n = l.pontos.length;
+  return { ...l, pontos: l.pontos.map((q, i) => (i >= n - 2 && q.z > fundo ? { s: q.s, z: fundo } : q)) };
+}
+
+/** Linhas visíveis com o corpo cortado no fundo que o desenho desta seção usou. */
+const linhasDesenhadas = (p: Project, s: SectionResult, hidden: ReadonlySet<Id> | undefined): LinhaCorteTN[] =>
+  linhasDoTerrenoNoCorte(p, s, hidden).map((l) => corpoAteOFundo(l, cacheGeometriaTerreno.get(s)?.fundo));
+
 /** Linhas de corte do kernel antes do filtro de visibilidade (identidade da resposta do serviço é a chave do cache). */
 function linhasBrutasDoTerreno(p: Project, s: SectionResult): LinhaCorteTN[] | null {
   if (!ServicoTerreno.temTerreno(p)) return null;
   const plano = planoDaSecao(s);
   if (!plano) return null;
   return corteTerrenoNoPlano(p, plano);
-}
-
-type OrigemGeometrica = { footingId?: Id; pileId?: Id; beamId?: Id; poolId?: Id; wallId?: Id };
-
-/** Peças enterradas cortadas que ganham a faixa de 5 mm: sapata/bloco, baldrame/viga, estaca, piscina e muro de arrimo. */
-const origemEnterrada = (o: OrigemGeometrica): boolean =>
-  o.footingId !== undefined || o.pileId !== undefined || o.beamId !== undefined || o.poolId !== undefined || o.wallId !== undefined;
-
-/** Polígonos das peças enterradas cortadas (já visíveis no resultado do corte). */
-function poligonosEnterrados(s: SectionResult): MultiPolygon[] {
-  const out: MultiPolygon[] = [];
-  for (const r of s.cut) {
-    if (r.parts) {
-      for (const part of r.parts) if (origemEnterrada(part.origin as OrigemGeometrica)) out.push(part.polygons);
-    } else if (r.sources.some((o) => origemEnterrada(o as OrigemGeometrica))) out.push(r.polygons);
-  }
-  return out;
-}
-
-/** Faixa de solo de `altura` abaixo do perfil do terreno, limitada à base do corpo cortado. Degraus verticais separam trechos. */
-function faixasDaSuperficie(perfil: readonly Pt[], baseZ: number, altura: number): MultiPolygon {
-  const out: MultiPolygon = [];
-  let trecho: Pt[] = [];
-  const fechar = (): void => {
-    if (trecho.length >= 2) {
-      const anel: Ring = [];
-      for (const q of trecho) anel.push({ x: q.x, y: q.y });
-      for (let i = trecho.length - 1; i >= 0; i--) {
-        const q = trecho[i]!;
-        anel.push({ x: q.x, y: Math.max(baseZ, q.y - altura) });
-      }
-      if (anel.length >= 3) out.push([anel]);
-    }
-    trecho = [];
-  };
-  for (let i = 0; i + 1 < perfil.length; i++) {
-    const a = perfil[i]!, b = perfil[i + 1]!;
-    if (Math.abs(b.x - a.x) < 1e-12) { fechar(); continue; }
-    if (trecho.length === 0) trecho.push(a);
-    else {
-      const ultimo = trecho[trecho.length - 1]!;
-      if (Math.abs(ultimo.x - a.x) > 1e-12 || Math.abs(ultimo.y - a.y) > 1e-12) trecho.push(a);
-    }
-    trecho.push(b);
-  }
-  fechar();
-  return out;
 }
 
 /** Parâmetros (0..1) em que o segmento a→b cruza as arestas do recorte, mais os toques colineares das pontas. */
@@ -204,59 +171,20 @@ function recortarPolilinha(pts: readonly Pt[], recorte: MultiPolygon | undefined
   return out;
 }
 
-type Caixa = { minX: number; minY: number; maxX: number; maxY: number };
-
-function caixaDe(m: MultiPolygon): Caixa {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const poly of m) for (const ring of poly) for (const q of ring) {
-    if (q.x < minX) minX = q.x;
-    if (q.x > maxX) maxX = q.x;
-    if (q.y < minY) minY = q.y;
-    if (q.y > maxY) maxY = q.y;
-  }
-  return { minX, minY, maxX, maxY };
-}
-
-const caixasTocam = (a: Caixa, b: Caixa, eps = 1e-9): boolean =>
-  a.minX <= b.maxX + eps && b.minX <= a.maxX + eps && a.minY <= b.maxY + eps && b.minY <= a.maxY + eps;
-
-/** As peças só precisam de união booleana se alguma caixa se toca; peças separadas já são um multipolígono válido. */
-function separarPecas(list: MultiPolygon[]): MultiPolygon {
-  const boxes = list.map(caixaDe);
-  for (let i = 0; i < boxes.length; i++) for (let j = 0; j < i; j++) if (caixasTocam(boxes[i]!, boxes[j]!)) return unionClipper(...list);
-  return list.flatMap((m) => m);
-}
-
-/** Um polígono (com furos) está inteiramente dentro do solo abaixo do perfil e acima da base? */
-function dentroDoSolo(poly: MultiPolygon, topo: readonly Pt[], baseZ: number): boolean {
-  const b = caixaDe(poly);
-  if (!Number.isFinite(b.minX) || b.minY < baseZ - 1e-9) return false;
-  const primeiro = topo[0]!, ultimo = topo[topo.length - 1]!;
-  const x0 = Math.min(primeiro.x, ultimo.x), x1 = Math.max(primeiro.x, ultimo.x);
-  if (b.minX < x0 - 1e-9 || b.maxX > x1 + 1e-9) return false;
-  let menorTopo = Infinity;
-  for (let i = 0; i + 1 < topo.length; i++) {
-    const a = topo[i]!, c = topo[i + 1]!;
-    const lo = Math.max(b.minX, Math.min(a.x, c.x));
-    const hi = Math.min(b.maxX, Math.max(a.x, c.x));
-    if (hi < lo - 1e-9) continue;
-    if (Math.abs(c.x - a.x) < 1e-12) {
-      menorTopo = Math.min(menorTopo, a.y, c.y);
-      continue;
-    }
-    const za = (x: number): number => a.y + ((c.y - a.y) * (x - a.x)) / (c.x - a.x);
-    menorTopo = Math.min(menorTopo, za(lo), za(hi));
-  }
-  return b.maxY <= menorTopo + 1e-9;
-}
-
 interface FaixaDaLinha {
   /** Perfil do terreno cortado, sem os dois pontos da base. */
   topo: Pt[];
-  /** Massa inteira do solo cortado, fechada (polígono do kernel). */
-  inteiro: MultiPolygon;
-  /** Faixa de solo (terreno + peças enterradas unidas), sem o recorte da piscina. */
+  /** Solo cortado: do perfil até a linha reta do fundo, sem as peças cortadas e sem os vazios que elas cercam. */
   faixa: MultiPolygon;
+  /** `faixa` aberta atrás dos rótulos de nível, guardada enquanto as caixas forem as mesmas. */
+  aberta?: { chave: string; solo: MultiPolygon };
+}
+
+/** O solo que se desenha e se exporta: a faixa aberta atrás dos rótulos de nível. */
+function soloAberto(dados: FaixaDaLinha, rotulos: readonly CaixaDeRotulo[]): MultiPolygon {
+  const chave = JSON.stringify(rotulos);
+  if (dados.aberta?.chave !== chave) dados.aberta = { chave, solo: abrirSoloNosRotulos(dados.faixa, rotulos) };
+  return dados.aberta.solo;
 }
 
 interface GeometriaTerrenoCache {
@@ -269,6 +197,8 @@ interface GeometriaTerrenoCache {
   scale: number;
   linhas: LinhaCorteTN[];
   porLinha: Map<LinhaCorteTN, FaixaDaLinha>;
+  /** Cota única do fundo do solo no corte; `null` sem terreno cortado. */
+  fundo: number | null;
 }
 
 const cacheGeometriaTerreno = new WeakMap<SectionResult, GeometriaTerrenoCache>();
@@ -303,37 +233,12 @@ function geometriaDoTerrenoNoCorte(p: Project, s: SectionResult, scale: number):
   statsFaixa.builds++;
   const brutas = brutasRaw ?? [];
   const linhas = brutas.filter((l) => l.pontos.length >= 2).sort((a, b) => ORDEM_PAPEL[a.papel] - ORDEM_PAPEL[b.papel]);
-  const pecasBrutas = poligonosEnterrados(s);
-  const pecas = pecasBrutas.length > 0 ? separarPecas(pecasBrutas) : [];
-  const anelPecas = pecas.length > 0 ? differenceClipper(offsetMulti(pecas, (FAIXA_PECA_MM * scale) / 1000), pecas) : [];
-  const caixaPecas = pecas.length > 0 ? caixaDe(pecas) : null;
-  const altura = (FAIXA_TERRENO_MM * scale) / 1000;
+  const cortadas = linhas.filter((l) => l.papel === 'cortado').map((l) => ({ l, topo: perfilDeCortado(l) }));
+  const fundo = fundoDoSolo(cortadas.map((c) => c.topo), s, scale);
+  const pecas = cortadas.length > 0 ? pecasCortadas(s) : [];
   const porLinha = new Map<LinhaCorteTN, FaixaDaLinha>();
-  for (const l of linhas) {
-    if (l.papel !== 'cortado') continue;
-    const pts = emPlano(l);
-    const topo = l.pontos.slice(0, Math.max(0, l.pontos.length - 2)).map((q) => ({ x: q.s, y: q.z }));
-    const baseZ = l.pontos.length >= 2 ? l.pontos[l.pontos.length - 1]!.z : Math.min(...topo.map((q) => q.y));
-    const inteiro: MultiPolygon = [[pts]];
-    let faixa = faixasDaSuperficie(topo, baseZ, altura);
-    if (anelPecas.length > 0) {
-      let anel: MultiPolygon = [];
-      const dentro: MultiPolygon = [];
-      const cruzando: MultiPolygon = [];
-      for (const poly of anelPecas) (dentroDoSolo([poly], topo, baseZ) ? dentro : cruzando).push(poly);
-      if (cruzando.length > 0) {
-        const cruz = intersection(cruzando, inteiro);
-        anel = dentro.length > 0 ? unionClipper(dentro, cruz) : cruz;
-      } else anel = dentro;
-      if (anel.length > 0) {
-        if (faixa.length === 0) faixa = anel;
-        else faixa = caixasTocam(caixaDe(faixa), caixaDe(anel)) ? unionClipper(faixa, anel) : [...faixa, ...anel];
-      }
-    }
-    if (pecas.length > 0 && faixa.length > 0 && caixaPecas && caixasTocam(caixaDe(faixa), caixaPecas)) faixa = differenceClipper(faixa, pecas);
-    porLinha.set(l, { topo, inteiro, faixa });
-  }
-  const entry: GeometriaTerrenoCache = { p, settings: p.settings, materials: p.materials, elements: p.elements, brutas: brutasRaw, scale, linhas, porLinha };
+  for (const { l, topo } of cortadas) porLinha.set(l, { topo, faixa: fundo === null ? [] : soloDoCorte(topo, fundo, pecas) });
+  const entry: GeometriaTerrenoCache = { p, settings: p.settings, materials: p.materials, elements: p.elements, brutas: brutasRaw, scale, linhas, porLinha, fundo };
   cacheGeometriaTerreno.set(s, entry);
   return entry;
 }
@@ -354,21 +259,18 @@ export interface FaixaSoloDxf {
 }
 
 /** Faixa de solo do corte já com aparência, para o DXF (mesma geometria em cache da tela, prancha e PDF). */
-export function faixasDoSoloNoCorte(p: Project, s: SectionResult, scale: number): FaixaSoloDxf[] {
+export function faixasDoSoloNoCorte(p: Project, s: SectionResult, scale: number, rotulos: readonly CaixaDeRotulo[] = []): FaixaSoloDxf[] {
   const esc = escalaValida(scale);
   const geo = geometriaDoTerrenoNoCorte(p, s, esc);
-  const recorte = recorteDasPiscinasNoCorte(s);
   const paint = { color: null } as unknown as PlanPaint;
   const out: FaixaSoloDxf[] = [];
   for (const l of geo.linhas) {
     if (l.papel !== 'cortado') continue;
     const dados = geo.porLinha.get(l);
     if (!dados || dados.faixa.length === 0) continue;
-    const faixa = recorte ? difference(dados.faixa, recorte) : dados.faixa;
-    if (faixa.length === 0) continue;
     const bruto = p.elements[l.terrenoId] as Terrain | undefined;
     const ap = aparenciaDoSoloCorte(p, bruto, paint);
-    out.push({ terrenoId: l.terrenoId, hatch: ap.hatch, color: ap.base, faixa });
+    out.push({ terrenoId: l.terrenoId, hatch: ap.hatch, color: ap.base, faixa: soloAberto(dados, rotulos) });
   }
   return out;
 }
@@ -704,7 +606,7 @@ export function terrenoCorteOps(
       const dados = geo.porLinha.get(l);
       if (!dados) continue;
       const { base, hatch } = aparenciaDoSoloCorte(p, bruto, paint);
-      const faixa = recorte ? difference(dados.faixa, recorte) : dados.faixa;
+      const faixa = soloAberto(dados, opcoes.rotulos ?? []);
       if (!noFill && faixa.length > 0 && dados.topo.length >= 2) {
         const cor = paint.visual === 'shaded' ? base : mix(base, papel, dark ? 0.5 : 0.58);
         const padrao = hatchFor(hatch, hatchColor(mix(base, dark ? '#ffffff' : '#000000', 0.45), paint), paint);
@@ -714,7 +616,7 @@ export function terrenoCorteOps(
       const cor = cutLineColor(paint.color ?? mix(theme.ink, papel, 0.35), paint);
       const trechos = recortarPolilinha(dados.topo, recorte);
       for (const trecho of trechos) if (trecho.length >= 2) out.strokes.push({ pts: trecho, closed: false, ...contorno, color: cor, alpha: 1 });
-      if (revelados?.has(l.terrenoId)) out.reveal.push({ pts, closed: true, widthPx: 2, color: '#2563eb', alpha: 1 });
+      if (revelados?.has(l.terrenoId)) out.reveal.push({ pts: emPlano(corpoAteOFundo(l, geo.fundo)), closed: true, widthPx: 2, color: '#2563eb', alpha: 1 });
     } else if (l.papel === 'perfilExistente' || l.papel === 'silhuetaExistente') {
       out.strokes.push({ pts, closed: false, ...paint.proj, color: halftone(mix(paint.color ?? theme.ink, papel, 0.45), paint), alpha: 1, dash: TRACO_PERFIL_EXISTENTE });
       if (revelados?.has(l.terrenoId)) out.reveal.push({ pts, closed: false, widthPx: 2, color: '#2563eb', alpha: 1 });
@@ -844,7 +746,7 @@ export function terrenoCorteRealce(
   const out = { fills: [] as FillOp[], strokes: [] as StrokeOp[] };
   if (!paint.visible || !highlight || (highlight.selection.length === 0 && highlight.hover === null)) return out;
   const selecionados = new Set<Id>(highlight.selection);
-  for (const l of linhasDoTerrenoNoCorte(p, s, hidden)) {
+  for (const l of linhasDesenhadas(p, s, hidden)) {
     const pts = emPlano(l);
     const fechada = l.papel === 'cortado';
     if (selecionados.has(l.terrenoId)) {
@@ -868,13 +770,13 @@ function comoLinhasVista(ls: readonly LinhaCorteTN[]): LinhaVistaGC[] {
  */
 export function pickTerrenoNoCorte(p: Project, s: SectionResult, hidden: ReadonlySet<Id> | undefined, paint: PlanPaint, point: Pt, tolerance: number): Id | null {
   if (!paint.visible) return null;
-  return guardaCorpoNoPonto(comoLinhasVista(linhasDoTerrenoNoCorte(p, s, hidden)), new Set<Id>(), point, tolerance);
+  return guardaCorpoNoPonto(comoLinhasVista(linhasDesenhadas(p, s, hidden)), new Set<Id>(), point, tolerance);
 }
 
 /** Terrenos visíveis no desenho do corte ou da elevação (sem repetição). */
 export function terrenosVisiveisNoCorte(p: Project, s: SectionResult, hidden: ReadonlySet<Id> | undefined, paint: PlanPaint): Id[] {
   if (!paint.visible) return [];
-  return [...new Set(linhasVisiveisGC(comoLinhasVista(linhasDoTerrenoNoCorte(p, s, hidden)), new Set<Id>()).map((l) => l.guardaId))];
+  return [...new Set(linhasVisiveisGC(comoLinhasVista(linhasDesenhadas(p, s, hidden)), new Set<Id>()).map((l) => l.guardaId))];
 }
 
 /**
@@ -884,6 +786,6 @@ export function terrenosVisiveisNoCorte(p: Project, s: SectionResult, hidden: Re
  */
 export function terrenosNaCaixaDoCorte(p: Project, s: SectionResult, hidden: ReadonlySet<Id> | undefined, paint: PlanPaint, a: Pt, b: Pt): Id[] {
   if (!paint.visible) return [];
-  const linhas = comoLinhasVista(linhasDoTerrenoNoCorte(p, s, hidden)).map((l): LinhaVistaGC => (l.papel === 0 ? l : { ...l, papel: 0, pontos: [...l.pontos, ...l.pontos.slice(1, -1).reverse()] }));
+  const linhas = comoLinhasVista(linhasDesenhadas(p, s, hidden)).map((l): LinhaVistaGC => (l.papel === 0 ? l : { ...l, papel: 0, pontos: [...l.pontos, ...l.pontos.slice(1, -1).reverse()] }));
   return guardaCorposNaCaixa(linhas, new Set<Id>(), a, b);
 }

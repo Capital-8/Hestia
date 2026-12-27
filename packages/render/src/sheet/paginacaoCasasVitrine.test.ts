@@ -8,7 +8,9 @@ import { sheetCacheStats } from './partsCache.ts';
 const casos = [
   { numero: 'A-02', modelo: 'casa-vitrine.hestia.json', hash: '739436840bf06dc8cf06d8c9974f8c31edd8c44da4291db471fcc041cf7e9630', paths: 2758, fills: 740, texts: 154, hatch: 1328 },
   { numero: 'A-03', modelo: 'casa-vitrine.hestia.json', hash: 'f3236cd4f8a81702a9b77d19e9c5713e162b55f502e11f2fe9b4b9133e7c3fb8', paths: 4851, fills: 691, texts: 171, hatch: 3255 },
-  { numero: 'A-05', modelo: 'casa-vitrine.hestia.json', hash: 'eb2c07791a861c4b4a97bcb5b92c3a7d187164521f25fff972f8aa3e8f2592d1', paths: 12890, fills: 300, texts: 81, hatch: 12217 },
+  // A-05 (cortes): o solo cortado passou a descer até a linha reta do fundo; só mudam os polígonos do solo e os traços da hachura dele.
+  // Com a implantação (rua e terreno mais largo na casa vitrine) a A-05 corta mais solo: mais traços de hachura.
+  { numero: 'A-05', modelo: 'casa-vitrine.hestia.json', hash: '5855e2a6ef28d72d06c7e63e2b46f335cacfed6446d363c2e14cca07241e0c50', paths: 20024, fills: 300, texts: 81, hatch: 19351 },
   { numero: 'E-101', modelo: 'casa-vitrine-estrutural.hestia.json', hash: 'acf7440df6e4885e000b9d1e76f828c52281cb1c8f909013042788358b677f3d', paths: 182, fills: 96, texts: 86, hatch: 0 },
 ] as const;
 

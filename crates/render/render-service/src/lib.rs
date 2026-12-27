@@ -77,6 +77,7 @@ pub mod lifecycle;
 pub mod log;
 #[cfg(feature = "native")]
 pub mod material_preview;
+pub mod medida_quadro;
 pub mod memoria_gpu;
 #[cfg(feature = "native")]
 pub mod preview;
