@@ -54,10 +54,6 @@ export function chaveVistaMovel(
   return `${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}_${base.length}`;
 }
 
-export function limparCacheVistasMovel(): void {
-  cacheVistas.clear();
-}
-
 export async function fotografar(
   familia: Familia,
   tomadas: readonly Tomada[],

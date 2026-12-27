@@ -158,77 +158,6 @@ export function analisarFundoEContorno(
   };
 }
 
-/** Compara duas máscaras normalizando pelas respectivas caixas envolventes (IoU e erro médio de contorno). */
-export function compararContornos(
-  ref: ResultadoFundo,
-  modelo: ResultadoFundo,
-  width: number,
-  height: number,
-  grade = 64,
-): ResultadoContorno {
-  if (!ref.fundoSeparavel || !ref.mascara || !ref.caixa) {
-    return { medido: false, motivo: ref.motivo ?? 'fundo da foto não separável; contorno não foi medido' };
-  }
-  if (!modelo.fundoSeparavel || !modelo.mascara || !modelo.caixa) {
-    return { medido: false, motivo: 'silhueta do modelo indisponível; contorno não foi medido' };
-  }
-  const amostrar = (mask: Uint8Array, box: CaixaMascara, u: number, v: number): number => {
-    const x = Math.min(width - 1, Math.max(0, Math.round(box.minX + u * (box.maxX - box.minX))));
-    const y = Math.min(height - 1, Math.max(0, Math.round(box.minY + v * (box.maxY - box.minY))));
-    return mask[y * width + x]!;
-  };
-  let inter = 0;
-  let uniao = 0;
-  for (let gy = 0; gy < grade; gy++) {
-    const v = gy / (grade - 1);
-    for (let gx = 0; gx < grade; gx++) {
-      const u = gx / (grade - 1);
-      const a = amostrar(ref.mascara, ref.caixa, u, v);
-      const b = amostrar(modelo.mascara, modelo.caixa, u, v);
-      if (a && b) inter += 1;
-      if (a || b) uniao += 1;
-    }
-  }
-  const iou = uniao > 0 ? inter / uniao : 0;
-  return {
-    medido: true,
-    iouPct: Math.round(iou * 1000) / 10,
-    erroMedioPct: Math.round((1 - iou) * 1000) / 10,
-  };
-}
-
-/** Desenha o contorno da máscara do modelo em laranja nítido sobre uma cópia da imagem de referência. */
-export function desenharContornoSobreposto(
-  rgbaRef: Uint8Array,
-  maskModelo: Uint8Array,
-  width: number,
-  height: number,
-): Uint8Array {
-  const out = new Uint8Array(rgbaRef);
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      const idx = y * width + x;
-      if (!maskModelo[idx]) continue;
-      const borda =
-        !maskModelo[idx - 1] ||
-        !maskModelo[idx + 1] ||
-        !maskModelo[idx - width] ||
-        !maskModelo[idx + width];
-      if (!borda) continue;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const i = ((y + dy) * width + (x + dx)) * 4;
-          out[i] = 245;
-          out[i + 1] = 130;
-          out[i + 2] = 32;
-          out[i + 3] = 255;
-        }
-      }
-    }
-  }
-  return out;
-}
-
 /** Rasteriza um polígono de contorno de referência (em pixels) via varredura par-ímpar. */
 export function rasterizarContornoPoligono(
   pontos: readonly (readonly [number, number])[],
@@ -315,4 +244,72 @@ export function desenharPoligonoContorno(
     }
   }
   return out;
+}
+
+export interface EncaixeProporcional {
+  readonly scale: number;
+  readonly drawW: number;
+  readonly drawH: number;
+  readonly offX: number;
+  readonly offY: number;
+}
+
+/** Encaixa `srcW × srcH` em `dstW × dstH` preservando proporção (sem esticar) com margem uniforme. */
+export function calcularEncaixe(srcW: number, srcH: number, dstW: number, dstH: number, margem = 8): EncaixeProporcional {
+  const dispW = Math.max(1, dstW - margem * 2);
+  const dispH = Math.max(1, dstH - margem * 2);
+  const scale = Math.min(dispW / Math.max(1, srcW), dispH / Math.max(1, srcH));
+  const drawW = Math.max(1, Math.round(srcW * scale));
+  const drawH = Math.max(1, Math.round(srcH * scale));
+  const offX = Math.round((dstW - drawW) / 2);
+  const offY = Math.round((dstH - drawH) / 2);
+  return { scale, drawW, drawH, offX, offY };
+}
+
+/** Aplica a mesma escala uniforme e deslocamento do encaixe ao polígono de contorno. */
+export function transformarPoligono(
+  pts: readonly (readonly [number, number])[],
+  offX: number,
+  offY: number,
+  scale: number,
+): readonly (readonly [number, number])[] {
+  return pts.map(([x, y]) => [offX + x * scale, offY + y * scale] as const);
+}
+
+/** Alinha o polígono à caixa da silhueta do modelo usando escala uniforme (preserva proporções e círculos). */
+export function alinharPoligonoACaixa(
+  pts: readonly (readonly [number, number])[],
+  refBox: CaixaMascara,
+  modBox: CaixaMascara,
+): readonly (readonly [number, number])[] {
+  const refW = Math.max(1, refBox.maxX - refBox.minX);
+  const refH = Math.max(1, refBox.maxY - refBox.minY);
+  const modW = Math.max(1, modBox.maxX - modBox.minX);
+  const modH = Math.max(1, modBox.maxY - modBox.minY);
+  const s = Math.min(modW / refW, modH / refH);
+  const refCx = (refBox.minX + refBox.maxX) * 0.5;
+  const refCy = (refBox.minY + refBox.maxY) * 0.5;
+  const modCx = (modBox.minX + modBox.maxX) * 0.5;
+  const modCy = (modBox.minY + modBox.maxY) * 0.5;
+  return pts.map(([x, y]) => [modCx + (x - refCx) * s, modCy + (y - refCy) * s] as const);
+}
+
+/** Comparação pixel a pixel direta (IoU e erro médio %) sem esticar máscaras. */
+export function compararMascarasPixel(maskA: Uint8Array, maskB: Uint8Array): ResultadoContorno {
+  const len = Math.min(maskA.length, maskB.length);
+  let inter = 0;
+  let uniao = 0;
+  for (let i = 0; i < len; i++) {
+    const a = maskA[i]! !== 0;
+    const b = maskB[i]! !== 0;
+    if (a && b) inter += 1;
+    if (a || b) uniao += 1;
+  }
+  if (uniao === 0) return { medido: false, motivo: 'não foi possível alinhar a silhueta do modelo ao contorno da referência' };
+  const iou = inter / uniao;
+  return {
+    medido: true,
+    iouPct: Math.round(iou * 1000) / 10,
+    erroMedioPct: Math.round((1 - iou) * 1000) / 10,
+  };
 }

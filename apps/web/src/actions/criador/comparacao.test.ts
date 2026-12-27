@@ -1,8 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { bancada } from './apoioTeste.ts';
-import { analisarFundoEContorno, compararContornos, rasterizarContornoPoligono } from './contorno.ts';
-import { codificarPngNode } from './comparacaoImagem.ts';
+import { analisarFundoEContorno, compararMascarasPixel, rasterizarContornoPoligono } from './contorno.ts';
+import { bytesParaBase64, codificarPngNode, decodificarPngNode } from './comparacaoImagem.ts';
 import { chaveVistaMovel } from './foto.ts';
+
+function rgbaComCirculo(w: number, h: number): Uint8Array {
+  const data = new Uint8Array(w * h * 4);
+  const cx = w / 2;
+  const cy = h / 2;
+  const r = Math.floor(Math.min(w, h) * 0.3);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dentro = Math.hypot(x - cx, y - cy) <= r;
+      const i = (y * w + x) * 4;
+      data[i] = dentro ? 40 : 255;
+      data[i + 1] = dentro ? 60 : 255;
+      data[i + 2] = dentro ? 90 : 255;
+      data[i + 3] = 255;
+    }
+  }
+  return data;
+}
+
+function medirCaixaEscura(data: Uint8Array, w: number, h: number, maxW: number): { dx: number; dy: number } {
+  let minX = maxW; let maxX = -1; let minY = h; let maxY = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < maxW; x++) {
+      const i = (y * w + x) * 4;
+      if (data[i]! < 150) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  }
+  return { dx: maxX - minX, dy: maxY - minY };
+}
 
 function rgbaComRetangulo(w: number, h: number, bg: [number, number, number], fg: [number, number, number]): Uint8Array {
   const data = new Uint8Array(w * h * 4);
@@ -25,7 +57,7 @@ describe('criador.comparar e contorno', () => {
     const limpa = rgbaComRetangulo(64, 48, [255, 255, 255], [40, 40, 60]);
     const fundoLimpo = analisarFundoEContorno(limpa, 64, 48);
     expect(fundoLimpo.fundoSeparavel).toBe(true);
-    const cmp = compararContornos(fundoLimpo, fundoLimpo, 64, 48);
+    const cmp = compararMascarasPixel(fundoLimpo.mascara!, fundoLimpo.mascara!);
     expect(cmp.medido).toBe(true);
     expect(cmp.iouPct).toBe(100);
 
@@ -38,9 +70,7 @@ describe('criador.comparar e contorno', () => {
     }
     const fundoRuido = analisarFundoEContorno(ruido, 64, 48);
     expect(fundoRuido.fundoSeparavel).toBe(false);
-    const cmpNao = compararContornos(fundoRuido, fundoLimpo, 64, 48);
-    expect(cmpNao.medido).toBe(false);
-    expect(cmpNao.motivo).toContain('não foi medido');
+    expect(fundoRuido.motivo).toContain('não separável');
   });
 
   it('rasteriza poligono de contorno informado sem extrair automaticamente da foto', () => {
@@ -130,5 +160,47 @@ describe('criador.comparar e contorno', () => {
     await b.chamar('criador.corpo', { id: 'pe', forma: { tipo: 'caixa', tamanho: [60, 60, 710] }, material: 'comp_carvalho', posicao: [20, 20, 0] });
     const f2 = Object.values(b.projeto.componentFamilies ?? {})[0]!;
     expect(chaveVistaMovel(f2, { azimute: 90, elevacao: 0, fov: 12 }, 400, 300)).not.toBe(k1a);
+  });
+
+  it('aceita foto real de 5 MB (JPEG) sem RangeError e preserva circulo em retrato e paisagem', async () => {
+    const b = bancada();
+    await b.chamar('criador.criar', { tipo: 'livre', nome: 'Poltrona Proporcao', largura: 800, altura: 900, profundidade: 750 });
+    await b.chamar('criador.corpo', { id: 'assento', forma: { tipo: 'caixa', tamanho: [800, 750, 420] }, material: 'comp_carvalho', posicao: [0, 0, 0] });
+
+    // Foto de 5 MB com cabeçalho JPEG válido (zero RangeError em conversão de blocos).
+    const grande = new Uint8Array(5 * 1024 * 1024);
+    grande[0] = 0xff; grande[1] = 0xd8; grande[2] = 0xff; grande[3] = 0xe0;
+    const grandeB64 = bytesParaBase64(grande);
+    const resGrande = await b.chamar<{ imagemBase64: string; contorno: { medido: boolean } }>('criador.comparar', {
+      vista: 'lado', largura: 160, altura: 120, referenciaBase64: grandeB64,
+    });
+    expect(resGrande.imagemBase64.startsWith('iVBOR')).toBe(true);
+    expect(resGrande.contorno.medido).toBe(false);
+
+    // Círculo em retrato (120x240) e paisagem (240x120) continua círculo após encaixe no painel 160x120.
+    for (const [rw, rh] of [[120, 240], [240, 120]] as const) {
+      const refB64 = await codificarPngNode({ width: rw, height: rh, data: rgbaComCirculo(rw, rh) });
+      const res = await b.chamar<{ width: number; height: number; imagemBase64: string }>('criador.comparar', {
+        vista: 'lado', largura: 160, altura: 120, referenciaBase64: refB64,
+      });
+      const out = await decodificarPngNode(new Uint8Array(Buffer.from(res.imagemBase64, 'base64')));
+      expect(out).not.toBeNull();
+      const caixa = medirCaixaEscura(out!.data, out!.width, out!.height, 160);
+      expect(Math.abs(caixa.dx - caixa.dy)).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('quando nao consegue alinhar contorno (modelo vazio), omite contorno e nao devolve porcentagem', async () => {
+    const b = bancada();
+    await b.chamar('criador.criar', { tipo: 'livre', nome: 'Vazio', largura: 800, altura: 900, profundidade: 750 });
+    const refB64 = await codificarPngNode({ width: 120, height: 90, data: rgbaComCirculo(120, 90) });
+    const res = await b.chamar<{ width: number; contorno: { medido: boolean; iouPct?: number; motivo?: string } }>('criador.comparar', {
+      vista: 'lado', largura: 160, altura: 120, referenciaBase64: refB64,
+      contornoReferencia: [[20, 20], [100, 20], [100, 70], [20, 70]],
+    });
+    expect(res.width).toBe(320); // 2 painéis (não desenhou contorno)
+    expect(res.contorno.medido).toBe(false);
+    expect(res.contorno.iouPct).toBeUndefined();
+    expect(res.contorno.motivo).toContain('alinhar');
   });
 });

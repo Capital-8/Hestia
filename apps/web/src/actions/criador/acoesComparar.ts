@@ -136,12 +136,14 @@ export const compararActions: readonly ActionDef[] = [
       }
       const vista = vistaRaw as VistaComparacao;
       let referenciaBytes: Uint8Array | undefined;
+      let referenciaMime: 'image/png' | 'image/jpeg' | 'image/webp' | undefined;
       if (typeof params.referenciaBase64 === 'string' && params.referenciaBase64.trim()) {
         const dec = base64ParaBytes(params.referenciaBase64);
         if (!dec) throw new ActionError('invalid_params', 'referenciaBase64 inválido');
-        const val = validarAssinaturaImagem(dec);
+        const val = validarAssinaturaImagem(dec, undefined, 10 * 1024 * 1024);
         if (!val.ok) throw new ActionError('invalid_params', val.motivo);
         referenciaBytes = dec;
+        referenciaMime = val.mime;
       }
       const fichaMm = lerFichaMm(params.fichaMm);
       const posicoesPedido = lerPosicoes(params.posicoesChave);
@@ -161,6 +163,7 @@ export const compararActions: readonly ActionDef[] = [
         larguraPainel,
         alturaPainel,
         ...(referenciaBytes ? { referenciaBytes } : {}),
+        ...(referenciaMime ? { referenciaMime } : {}),
         ...(contornoReferencia ? { contornoReferencia } : {}),
         medidas: [...medidas.gerais, ...medidas.posicoesChave],
         materiais: Object.values(lerProjeto(ctx).materials ?? {}),
