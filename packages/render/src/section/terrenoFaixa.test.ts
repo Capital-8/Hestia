@@ -73,7 +73,7 @@ describe('faixa de solo do terreno no corte', () => {
     expect(r.fills[0]!.hatch).toMatchObject({ kind: 'sand' });
   });
 
-  it('altura da faixa é 8 mm de papel em 1:50 e em 1:100', () => {
+  it('sem peça, o fundo fica 8 mm de papel abaixo do terreno em 1:50 e em 1:100', () => {
     vi.spyOn(servicoTerreno(), 'corte').mockReturnValue(RETA);
     const p = projetoComTerreno({ materialId: 'mat_grama' });
     const altura = (scale: number): { h: number; mm: number } => {
@@ -89,7 +89,7 @@ describe('faixa de solo do terreno no corte', () => {
     expect(a100.mm).toBeCloseTo(8, 6);
   });
 
-  it('sem hachura no meio da massa funda: a faixa fica só abaixo da linha do terreno', () => {
+  it('sem peça, não há hachura na massa funda: o solo para na linha do fundo', () => {
     vi.spyOn(servicoTerreno(), 'corte').mockReturnValue(RETA);
     const p = comEscala(projetoComTerreno({ materialId: 'mat_grama' }), 100);
     const r = buildSectionDrawList(entrada(p, secao()));
@@ -100,7 +100,7 @@ describe('faixa de solo do terreno no corte', () => {
     expect(multiArea(f.polygons)).toBeCloseTo(16, 6);
   });
 
-  it('faixa de 5 mm em volta da sapata enterrada, unida ao terreno, sem cobrir o interior da peça', () => {
+  it('sapata enterrada: solo do perfil à linha reta 5 mm abaixo dela, encostado na peça e sem cobrir o interior', () => {
     vi.spyOn(servicoTerreno(), 'corte').mockReturnValue(RETA);
     const peca = retangulo(8, 4, 12, 6);
     const cut: SectionRegion[] = [{
@@ -113,12 +113,12 @@ describe('faixa de solo do terreno no corte', () => {
     const r = buildSectionDrawList(entrada(p, secao(cut)));
     const f = preenchimentoSolo(r)!;
     expect(f).toBeDefined();
-    expect(pointInMulti(v(7.75, 5), f.polygons)).toBe(true);
-    expect(pointInMulti(v(10, 6.25), f.polygons)).toBe(true);
-    expect(pointInMulti(v(7.4, 5), f.polygons)).toBe(false);
-    expect(pointInMulti(v(10, 6.75), f.polygons)).toBe(false);
-    expect(pointInMulti(v(10, 5), f.polygons)).toBe(false);
-    expect(pointInMulti(v(10, 8), f.polygons)).toBe(false);
+    // Fundo = 4 (base da sapata) - 5 mm em 1:100 = 3,5, o mesmo longe e debaixo da peça.
+    for (const q of [v(7.75, 5), v(10, 6.25), v(7.4, 5), v(10, 6.75), v(10, 8), v(10, 3.75), v(0.1, 3.6), v(19.9, 3.6)]) expect(pointInMulti(q, f.polygons)).toBe(true);
+    for (const q of [v(10, 5), v(10, 3.4), v(0.1, 3.4), v(19.9, 3.4), v(10, 10.1)]) expect(pointInMulti(q, f.polygons)).toBe(false);
+    expect(Math.min(...f.polygons.flat(2).map((q) => q.y))).toBeCloseTo(3.5, 9);
+    // Área exata: 20 × (10 - 3,5) menos a sapata (4 × 2).
+    expect(multiArea(f.polygons)).toBeCloseTo(122, 6);
   });
 
   it('sem linha na base do solo cortado; a linha do terreno em cima continua forte e aberta', () => {

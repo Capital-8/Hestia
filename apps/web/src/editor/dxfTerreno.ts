@@ -100,8 +100,8 @@ export function terrenoCorteDxfOf(p: Project, s: SectionResult, visivel: boolean
 }
 
 /**
- * Hachuras da faixa de solo no corte para o DXF: a mesma geometria da tela (terreno + peças enterradas, 8 mm e 5 mm de
- * papel, recorte da piscina), com o padrão do solo e passo em mm de papel da escala da vista.
+ * Hachuras do solo no corte para o DXF: a mesma geometria da tela (do perfil até a linha reta do fundo, sem as peças cortadas e sem os
+ * vazios cercados), com o padrão do solo e passo em mm de papel da escala da vista.
  */
 export function terrenoCorteDxfHatchesOf(
   p: Project,

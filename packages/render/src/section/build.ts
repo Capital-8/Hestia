@@ -186,7 +186,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     : null;
   const terreno = elevacao
     ? { fills: [] as FillOp[], strokes: [] as StrokeOp[], reveal: [] as StrokeOp[] }
-    : terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: recorteDasPiscinasNoCorte(s), escala: style.scale }, revealed);
+    : terrenoCorteOps(p, input.section, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: recorteDasPiscinasNoCorte(s), escala: style.scale }, revealed);
   fills.push(...terreno.fills); strokes.push(...terreno.strokes); revealStrokes.push(...terreno.reveal);
 
   // Solo e níveis: linhas finas tracejadas ao longo de todo o comprimento. O nome/cota do nível sai como texto de papel
@@ -542,7 +542,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   strokes.push(...revealGC);
   // Vegetação no corte/elevação, depois de todo o modelo: esconde o que está atrás e é escondida pela construção da frente.
   if (paint.vegetacao.visible) desenharVegetacaoNaVista({ project: p, section: s, hidden, paint: paint.vegetacao, papel: paper, fundo: theme.bg, semFundo: wire, escala: style.scale, predios, manter: marcas, fills, strokes });
-  const realceTN = terrenoCorteRealce(p, s, theme, hidden, paint.site, input.highlight);
+  const realceTN = terrenoCorteRealce(p, input.section, theme, hidden, paint.site, input.highlight);
   fills.push(...levelFills);
   for (const f of levelFills) marcas.add(f);
   fills.push(...realceTN.fills); strokes.push(...realceTN.strokes);
