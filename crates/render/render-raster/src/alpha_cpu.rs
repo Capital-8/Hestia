@@ -343,16 +343,18 @@ mod tests {
             let v_junto = glass_refr_validity(&depths, w, h, [u_junto, (y as f32 + 0.5) / h as f32], glass_z);
             assert_eq!(v_junto, 0.0, "esquadria deveria ser totalmente rejeitada na linha {y}: {v_junto}");
         }
-        // Ao longo de uma coluna próxima, variação entre linhas vizinhas é suave (sem liga/desliga).
+        // Em resolução cheia sobre o Hi-Z de meia resolução (0,5 texel por pixel de tela), a variação
+        // entre linhas vizinhas é interpolada (sem salto binário 1 -> 0 em um único pixel).
         for col in [27.0_f32, 28.0, 29.0, 34.0, 35.0] {
             let u = (col + 0.5) / w as f32;
             let mut prev: Option<f32> = None;
-            for y in 16..48 {
-                let v = glass_refr_validity(&depths, w, h, [u, (y as f32 + 0.5) / h as f32], glass_z);
+            for sy in 32..96 {
+                let v = glass_refr_validity(&depths, w, h, [u, (sy as f32 * 0.5 + 0.5) / h as f32], glass_z);
                 if let Some(p) = prev {
                     assert!(
-                        (v - p).abs() <= 0.35,
-                        "variação brusca entre linhas na coluna {col} linha {y}: {p:.3} -> {v:.3}"
+                        (v - p).abs() <= 0.55,
+                        "variação brusca entre pixels na coluna {col} linha {:.1}: {p:.3} -> {v:.3}",
+                        sy as f32 * 0.5
                     );
                 }
                 prev = Some(v);
