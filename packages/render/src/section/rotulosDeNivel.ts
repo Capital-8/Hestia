@@ -23,7 +23,7 @@ export function layoutDoNivel(p: Project, s: SectionResult, l: SectionResult['le
   return { edge, tip, at: { x: tip.x, y: tip.y + apoio + subida }, text: `${l.name} ${fmt(unitsOf(p), cotaExibida(p, l.z))}` };
 }
 
-/** Caixas (s, z) dos símbolos e textos de nível, atrás das quais a hachura de terra abre (tela, PDF e DXF). */
+/** Caixas (s, z) dos símbolos e textos de nível, atrás das quais a hachura de terra abre (tela e PDF; o DXF não leva o texto de nível, então a hachura segue inteira). */
 export function caixasDosRotulosDeNivel(p: Project, s: SectionResult, scale: number, a: AjustesDeNivel): CaixaDeRotulo[] {
   return s.levels.flatMap((l) => {
     const { tip, at, text } = layoutDoNivel(p, s, l, scale, a);

@@ -1,5 +1,5 @@
 import { areaEdificavel, emSegmentosDoCorte, planoDaSecao, recortarLinhaTerrenoAoLance, servicoTerreno, type SectionResult, type ServicoTerreno } from '@hestia/engine';
-import { caixasDosRotulosDeNivel, faixasDoSoloNoCorte } from '@hestia/render';
+import { faixasDoSoloNoCorte } from '@hestia/render';
 import {
   dxfHatchPatterns,
   type DxfHatchEntity,
@@ -13,7 +13,7 @@ import {
   type DxfSectionPath,
   type DxfTerrenoPath,
 } from '@hestia/io';
-import { cotaExibida, isLot, isTerrainRegion, type Id, type Project, type SectionView } from '@hestia/model';
+import { cotaExibida, isLot, isTerrainRegion, type Id, type Project } from '@hestia/model';
 
 /**
  * Terreno e lote no DXF (ficha X1, A.7). As curvas de nível, a borda e o perfil do corte vêm do kernel (`servicoTerreno().curvas`, `.planta`, `.corte`,
@@ -101,7 +101,7 @@ export function terrenoCorteDxfOf(p: Project, s: SectionResult, visivel: boolean
 
 /**
  * Hachuras do solo no corte para o DXF: a mesma geometria da tela (do perfil até a linha reta do fundo, sem as peças cortadas e sem os
- * vazios cercados, aberta atrás dos rótulos de nível da vista), com o padrão do solo e passo em mm de papel da escala da vista.
+ * vazios cercados), com o padrão do solo e passo em mm de papel da escala da vista.
  */
 export function terrenoCorteDxfHatchesOf(
   p: Project,
@@ -109,11 +109,9 @@ export function terrenoCorteDxfHatchesOf(
   scale: number,
   visivel: boolean,
   hidden: ReadonlySet<Id> = new Set(),
-  view?: SectionView,
 ): Array<Omit<DxfHatchEntity, 'layer'>> | undefined {
   if (!visivel || !(scale > 0)) return undefined;
-  const rotulos = view ? caixasDosRotulosDeNivel(p, s, scale, { view, levelExtents: view.levelExtents, levelHeads: view.levelHeads }) : [];
-  const faixas = faixasDoSoloNoCorte(p, s, scale, rotulos);
+  const faixas = faixasDoSoloNoCorte(p, s, scale);
   const passoM = (1.5 * scale) / 1000;
   const out: Array<Omit<DxfHatchEntity, 'layer'>> = [];
   for (const f of faixas) {
