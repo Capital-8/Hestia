@@ -121,13 +121,13 @@ function property(sink: HestiaSink, name: string, value: string): string {
 }
 
 /** `Hestia_Element` do produto, ligado a ele por `IfcRelDefinesByProperties` (GlobalId `hestia:<id>`). */
-function elementPset(sink: HestiaSink, el: Element, product: number): void {
+function elementPset(sink: HestiaSink, el: Element, products: readonly number[]): void {
   const props = [property(sink, 'HestiaId', label(el.id)), property(sink, 'HestiaKind', label(el.kind))];
   const typeId = (el as { typeId?: Id }).typeId;
   if (typeId) props.push(property(sink, 'HestiaType', label(typeId)));
   props.push(property(sink, 'HestiaJSON', longText(JSON.stringify(hestiaRecordOf(el)))));
   const pset = sink.add('IFCPROPERTYSET', [gid(`hestia:${el.id}`), OMIT, stepString(HESTIA_ELEMENT_PSET), OMIT, list(props)]);
-  sink.add('IFCRELDEFINESBYPROPERTIES', [gid(`hestiarel:${el.id}`), OMIT, OMIT, OMIT, list([ref(product)]), ref(pset)]);
+  sink.add('IFCRELDEFINESBYPROPERTIES', [gid(`hestiarel:${el.id}`), OMIT, OMIT, OMIT, list(products.map(ref)), ref(pset)]);
 }
 
 /** `Hestia_Project`: versão do formato e o esqueleto do projeto pela tabela única (sem elementos). */
@@ -152,11 +152,12 @@ const orderOf = (el: Element): number => {
 const byOrderAndId = (a: Element, b: Element): number => orderOf(a) - orderOf(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Escreve os psets de todos os elementos nativos e o do projeto (quando há produto do projeto). */
-function writeHestia(sink: HestiaSink, p: Project, products: ReadonlyMap<Id, number>, project?: number): void {
+function writeHestia(sink: HestiaSink, p: Project, products: ReadonlyMap<Id, number>, project?: number, groups?: ReadonlyMap<Id, number[]>): void {
   for (const el of Object.values(p.elements).sort(byOrderAndId)) {
     if (!elementoNativo(el.kind)) continue;
     const product = products.get(el.id) ?? project;
-    if (product !== undefined) elementPset(sink, el, product);
+    const todos = groups?.get(el.id) ?? (product !== undefined ? [product] : null);
+    if (todos) elementPset(sink, el, todos);
   }
   if (project !== undefined) projectPset(sink, p, project);
 }
@@ -169,7 +170,7 @@ function writeHestia(sink: HestiaSink, p: Project, products: ReadonlyMap<Id, num
 export function addHestiaPsets(c: IfcCtx, project?: number): void {
   const index = globalIds(c.w.written);
   const target = project ?? c.project ?? index.get(ifcGuid('project'));
-  writeHestia(c.w, c.p, productsOfCtx(c, index), target);
+  writeHestia(c.w, c.p, productsOfCtx(c, index), target, c.productGroups);
 }
 
 /**

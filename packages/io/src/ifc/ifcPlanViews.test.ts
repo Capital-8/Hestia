@@ -78,7 +78,9 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     const semVersao = texto.replace(`'${SISTEMA_DE_ORIGEM}'`, "'Hestia'");
     // Re-medido ao encurtar a nota de 16 tipos com forma do catálogo: 307 caracteres a menos, só nesses textos.
     // Re-medido na junção das classes: o tipo de laje de cobertura declara a função (+21 bytes; sem o trecho dá o valor anterior).
-    expect([semVersao.length, fnv(semVersao)]).toEqual([217178, '4700d337']);
+    // Re-medido com os materiais Asfalto e Piso de Passeio em Concreto no catálogo (+1022 bytes no MaterialsJSON; sem os
+    // dois o arquivo é exatamente o anterior, [217178, '4700d337']).
+    expect([semVersao.length, fnv(semVersao)]).toEqual([218200, '7552833f']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

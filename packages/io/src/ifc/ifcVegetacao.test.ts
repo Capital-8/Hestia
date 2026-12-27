@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, makeEspalhamento, makePlanta } from '@hestia/model';
 import { exportIfc } from './ifcExport.ts';
+import { importIfc } from '../ifcImport/index.ts';
 import type { IfcGeometry } from './ifcTypes.ts';
 
 const TS = '2026-01-01T00:00:00';
@@ -58,5 +59,24 @@ describe('exportIfc: vegetação', () => {
     expect(exportIfc(p, geo, { timestamp: TS })).toBe(exportIfc(p, geo, { timestamp: TS }));
     const vazio = exportIfc(createEmptyProject('Vazio'), geo, { timestamp: TS });
     expect(count(vazio, 'IFCGEOGRAPHICELEMENT')).toBe(0);
+  });
+});
+
+describe('ida e volta: vegetação', () => {
+  it('planta e espalhamento voltam como eram, sem um objeto genérico por planta gerada', () => {
+    const s = new ProjectStore(projeto());
+    s.exec({
+      type: 'addEspalhamento',
+      espalhamento: makeEspalhamento({
+        id: 'e2', levelId: 'lv_0', forma: 'regiao', densidade: 4, distanciaMinima: 0.28, semente: 7,
+        tracado: [{ x: 4, y: 0 }, { x: 7, y: 0 }, { x: 7, y: 2 }, { x: 4, y: 2 }],
+        mistura: [{ especieId: 'ixora', peso: 1, altura: 0.6, copa: 0.6 }],
+      }),
+    });
+    const texto = exportIfc(s.project, geo, { timestamp: TS });
+    expect(count(texto, 'IFCGEOGRAPHICELEMENT')).toBeGreaterThan(5);
+    const volta = importIfc(texto).project;
+    expect(Object.keys(volta.elements).sort()).toEqual(['e1', 'e2', 'p1']);
+    for (const id of ['e1', 'e2', 'p1']) expect(volta.elements[id]).toEqual(s.project.elements[id]);
   });
 });

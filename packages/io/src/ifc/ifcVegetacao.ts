@@ -45,7 +45,13 @@ export function addVegetacao(c: IfcCtx, site: { id: number; place: number }): vo
       // O IFC4 não tem `VEGETATION` no enum: `USERDEFINED`, com o nome no `ObjectType`.
       en('USERDEFINED'),
     ]);
-    c.products?.set(q.id, product);
+    if (q.origem === 'espalhamento') {
+      const dono = q.id.split('#')[0]!;
+      c.productGroups ??= new Map();
+      const grupo = c.productGroups.get(dono);
+      if (grupo) grupo.push(product);
+      else c.productGroups.set(dono, [product]);
+    } else c.products?.set(q.id, product);
     escritos.push(product);
     const props: Array<readonly [string, PropValue]> = [
       ['Especie', q.especieId],
