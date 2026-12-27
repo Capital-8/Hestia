@@ -40,17 +40,18 @@ function banco() {
 }
 
 describe('roteiro', () => {
-  it('gira, anda pelas quatro teclas e devolve a câmera ao ponto de partida', () => {
+  it('orbita, anda para a frente e volta e devolve a câmera ao ponto de partida', () => {
     const b = banco();
     b.roteiro.iniciar();
     b.avancar(2 * FASE_MS + ESCOAMENTO_MS + 100, 50);
     expect(b.eventos).toEqual([
       'foco', 'pointerdown', 'pointerup',
-      'keydown w', 'keyup w', 'keydown s', 'keyup s', 'keydown a', 'keyup a', 'keydown d', 'keyup d',
+      'keydown w', 'keyup w', 'keydown s', 'keyup s', 'keydown w', 'keyup w', 'keydown s', 'keyup s',
     ]);
-    expect(Math.max(...b.posicoes)).toBeCloseTo(700);
-    expect(Math.min(...b.posicoes)).toBeCloseTo(300);
-    expect(b.cameras).toEqual([partida]);
+    expect(Math.max(...b.posicoes)).toBeCloseTo(700, 0);
+    expect(Math.min(...b.posicoes)).toBeCloseTo(300, 0);
+    // Repõe a pose antes de andar e de novo no fim.
+    expect(b.cameras).toEqual([partida, partida]);
     expect(b.fins).toEqual([true]);
     expect(b.roteiro.rodando()).toBe(false);
   });
@@ -73,6 +74,7 @@ describe('roteiro', () => {
     b.avancar(3 * FASE_MS);
     expect(b.eventos.slice(-2)).toEqual(['keydown w', 'keyup w']);
     expect(b.fins).toEqual([false]);
-    expect(b.cameras).toEqual([]);
+    // Só a reposição do começo da caminhada; a interrupção não mexe na câmera.
+    expect(b.cameras).toEqual([partida]);
   });
 });

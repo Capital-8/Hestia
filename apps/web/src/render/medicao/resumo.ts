@@ -20,6 +20,8 @@ export function distribuicao(valores: readonly number[]): Distribuicao {
 
 export interface ResumoFase {
   total: Distribuicao;
+  /** Total só das amostras em que as etapas se separam (a comparar com elas). */
+  totalExatas: Distribuicao;
   etapas: Record<Etapa, Distribuicao>;
   qps: number;
   resolucoes: string[];
@@ -35,6 +37,7 @@ export function resumirFase(medidor: Pick<MedidorAtraso, 'amostrasEntre' | 'quad
   const amostras = medidor.amostrasEntre(de, ate);
   return {
     total: distribuicao(amostras.map((a) => a.total)),
+    totalExatas: distribuicao(amostras.map((a) => (Number.isNaN(a.desenho) ? Number.NaN : a.total))),
     etapas: Object.fromEntries(ETAPAS.map((e) => [e, distribuicao(amostras.map((a) => a[e]))])) as Record<Etapa, Distribuicao>,
     qps: (medidor.quadrosEntre(de, ate) * 1000) / (ate - de),
     resolucoes: unicos(amostras.map((a) => `${a.largura}×${a.altura}`)),
@@ -51,12 +54,13 @@ export function textoDoResumo(t: TextosMedicao, fases: { girar: ResumoFase; anda
   const linhas: string[] = [t.titulo];
   for (const [nome, f] of [[t.girar, fases.girar], [t.andar, fases.andar]] as const) {
     linhas.push('', `${nome} (${f.total.n} ${t.amostras})`);
-    linhas.push(`  ${t.total}: ${t.mediana} ${ms(f.total.mediana)} · p95 ${ms(f.total.p95)} · ${t.piorCaso} ${ms(f.total.pior)}`);
+    linhas.push(`  ${t.total}: ${t.mediana} ${ms(f.total.mediana)} · ${t.p95} ${ms(f.total.p95)} · ${t.piorCaso} ${ms(f.total.pior)}`);
     // units-ok: quadros por segundo, não é medida do projeto
     linhas.push(`  ${t.qps}: ${f.qps.toFixed(1)}`);
+    linhas.push(`  ${t.totalExatas}: ${t.mediana} ${ms(f.totalExatas.mediana)} (${f.totalExatas.n})`);
     for (const e of ETAPAS) {
       const d = f.etapas[e];
-      linhas.push(`  ${t.etapa[e]}: ${t.mediana} ${ms(d.mediana)} · p95 ${ms(d.p95)} (${d.n})`);
+      linhas.push(`  ${t.etapa[e]}: ${t.mediana} ${ms(d.mediana)} · ${t.p95} ${ms(d.p95)} (${d.n})`);
     }
     linhas.push(`  ${t.resolucao}: ${lista(f.resolucoes)}`);
     linhas.push(`  ${t.qualidade}: ${preset} · ${t.economia} ${lista(f.niveis)} · ${t.escala} ${lista(f.escalas)} %`);

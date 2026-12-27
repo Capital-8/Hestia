@@ -1,16 +1,20 @@
 /**
- * Roteiro de 20 s: gira a câmera (arrasto) e depois anda (W/S/A/D), **por eventos no canvas**, o
- * mesmo caminho do mouse e do teclado. No fim devolve a câmera ao ponto de partida.
+ * Roteiro de 20 s, **por eventos no canvas** (o mesmo caminho do mouse e do teclado): orbita em
+ * torno do que está enquadrado e depois anda para a frente e volta. O projeto fica na vista o tempo
+ * todo (câmera olhando para o vazio daria um número otimista). No fim devolve a câmera ao início.
  */
 import type { SceneCamera } from '@hestia/plugin-api';
-import { OLHAR } from '../camera/navegacao.ts';
+import { ORBITAR } from '../camera/navegacao.ts';
 
 export const FASE_MS = 10_000;
 export const PASSO_MS = 16;
 /** Depois do último comando, tempo para os quadros em voo chegarem. */
 export const ESCOAMENTO_MS = 1_000;
-const CICLO_MS = 5_000;
-const TECLAS_DO_PERCURSO = ['w', 's', 'a', 'd'] as const;
+/** O arrasto solta antes do fim da fase para a inércia acabar antes de a pose ser reposta. */
+export const ASSENTAR_MS = 500;
+/** Dois vaivéns completos: o arrasto termina no pixel onde começou. */
+const CICLO_MS = (FASE_MS - ASSENTAR_MS) / 2;
+const TECLAS_DO_PERCURSO = ['w', 's', 'w', 's'] as const;
 
 export interface AlvoRoteiro {
   focar(): void;
@@ -36,6 +40,7 @@ export class Roteiro {
   private inicio = 0;
   private partida: SceneCamera | null = null;
   private arrastando = false;
+  private andando = false;
   private tecla: string | null = null;
   private x = 0;
   private y = 0;
@@ -49,6 +54,7 @@ export class Roteiro {
   iniciar(): void {
     if (this.rodando()) return;
     this.partida = this.op.camera();
+    this.andando = false;
     this.op.alvo.focar();
     this.inicio = this.op.agora();
     this.passo();
@@ -62,7 +68,8 @@ export class Roteiro {
 
   private readonly passo = (): void => {
     const t = this.op.agora() - this.inicio;
-    if (t < FASE_MS) this.girar(t);
+    if (t < FASE_MS - ASSENTAR_MS) this.girar(t);
+    else if (t < FASE_MS) this.soltarPonteiro();
     else if (t < 2 * FASE_MS) this.andar(t - FASE_MS);
     else {
       this.soltar();
@@ -92,6 +99,11 @@ export class Roteiro {
 
   private andar(t: number): void {
     this.soltarPonteiro();
+    // Anda a partir da mesma pose em toda execução: o que sobrou do giro é desfeito.
+    if (!this.andando) {
+      this.andando = true;
+      this.op.definirCamera(this.partida!);
+    }
     const tecla = TECLAS_DO_PERCURSO[Math.min(3, Math.floor(t / (FASE_MS / 4)))]!;
     if (tecla === this.tecla) return;
     this.soltarTecla();
@@ -137,8 +149,8 @@ export function alvoNoCanvas(canvas: HTMLCanvasElement): AlvoRoteiro {
           bubbles: true,
           cancelable: true,
           pointerId: -1,
-          button: OLHAR.botao,
-          buttons: tipo === 'pointerup' ? 0 : 1,
+          button: ORBITAR.botao,
+          buttons: tipo === 'pointerup' ? 0 : 2,
           clientX: x,
           clientY: y,
         }),

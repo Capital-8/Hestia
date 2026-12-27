@@ -8,6 +8,7 @@ import type { SceneCamera } from '@hestia/plugin-api';
 import { useRenderView } from '../../../editor/renderView.ts';
 import { medidorDaPrevia, useMedicao } from '../../../render/medicao/estado.ts';
 import { useTextosMedicao, type TextosMedicao } from '../../../render/medicao/textos.ts';
+import { previewQualityOptions } from '../panel/QualitySection.tsx';
 
 const ESTILO: CSSProperties = {
   position: 'absolute',
@@ -45,7 +46,10 @@ export function PainelMedicao({ canvas, sessao }: PainelMedicaoProps): ReactElem
       canvas: () => canvas.current,
       camera: () => sessao.current!.cameraAtual(),
       definirCamera: (camera) => sessao.current!.definirCamera(camera),
-      preset: () => useRenderView.getState().panelSession.preview,
+      preset: () => {
+        const atual = useRenderView.getState().panelSession.preview;
+        return previewQualityOptions().find((o) => o.value === atual)?.label ?? atual;
+      },
     });
     return () => useMedicao.getState().definirPalco(null);
   }, [canvas, sessao]);
