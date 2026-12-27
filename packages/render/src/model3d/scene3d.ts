@@ -393,7 +393,10 @@ export class ModelScene {
   private lodAssinatura = '';
   private selecionadosLod: ReadonlySet<Id> = NADA;
   private lodTimer: ReturnType<typeof setTimeout> | null = null;
-  private lodDistancia = 14;
+  /** Pose da câmera no último quadro visto: o LOD é revisto quando ela muda (pan, órbita, zoom, vista salva, enquadrar). */
+  private lodPose = '';
+  /** A revisão do LOD trocou malhas: quem desenha sob demanda pede um quadro. */
+  aoRevisarLod: (() => void) | null = null;
   private lodCameraAtiva = false;
   /** Níveis que a cena mostra agora, e o cache de malhas por nível (ver `update`). */
   private cenaNiveis: EntradaNivel[] = [];
@@ -846,9 +849,14 @@ export class ModelScene {
       }
       const u = this.ultimaAtualizacao;
       if (!u) return;
-      this.lodDistancia = this.orbit.distance;
-      if (this.assinaturaDosPlanosLod(u.p, u.levels) === this.lodAssinatura) return;
-      this.update(u.p, u.levels, u.opt);
+      const plantas = this.vegetacao.ajustarDetalhe(this.cameraLod());
+      if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.update(u.p, u.levels, u.opt);
+      else if (plantas) {
+        // O realce copia instâncias: com as plantas redistribuídas, refaz-se.
+        this.realces.soltarTodos();
+        this.sombra.marcar();
+      } else return;
+      this.aoRevisarLod?.();
     }, atrasoMs);
   }
 
@@ -888,7 +896,6 @@ export class ModelScene {
     this.semOcultos = this.ocultos.size ? projetoComElementos(p, (id) => !this.ocultos.has(id)) : p;
     this.soRevelados = this.revelados.size ? projetoComElementos(p, (id) => this.revelados.has(id) && !this.ocultos.has(id)) : p;
     this.recalcularPlanosLod(p, levels);
-    this.lodDistancia = this.orbit.distance;
     const chaves = chavesDeNivel(
       p,
       JSON.stringify([
@@ -960,6 +967,7 @@ export class ModelScene {
       const adiarVeg = this.mats.texturasProgressivas && levels.length < p.levels.length && this.vegetacao.instancias === 0;
       if (!adiarVeg) {
         this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
+        this.vegetacao.ajustarDetalhe(this.cameraLod());
         this.model.add(this.vegetacao.grupo);
       }
     }
@@ -1801,14 +1809,16 @@ export class ModelScene {
     this.layoutNiveis();
     this.atualizarNevoa();
     this.eixosOrigem.atualizar(this.orbit.camera, renderer.getSize?.(this.tamanhoTela).y ?? 800);
-    // A viewport configurou a câmera depois da última montagem (headless nasceu detalhado): refaz o LOD uma vez.
-    const u = this.ultimaAtualizacao;
-    if (u && this.orbit.configurada && !this.lodCameraAtiva) {
-      this.lodCameraAtiva = true;
-      if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.agendarRevisaoLod(0);
-    } else if (!this.cameraEmMovimento?.() && u && Math.abs(this.orbit.distance - this.lodDistancia) > Math.max(0.05, this.lodDistancia * 0.12)) {
-      // Zoom mudou a escala o bastante para o LOD simples/detalhado mudar? Só revisa depois que a câmera para.
-      if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.agendarRevisaoLod(400);
+    // Só compara a pose: o plano de LOD é recalculado uma vez, depois que a câmera para. A primeira câmera configurada
+    // depois de uma montagem sem câmera (headless nasceu detalhado) é revista sem espera.
+    const camera3d = this.ultimaAtualizacao ? this.cameraLod() : null;
+    if (camera3d) {
+      const pose = `${camera3d.x},${camera3d.y},${camera3d.z},${camera3d.fovGraus},${camera3d.alturaTelaPx}`;
+      if (pose !== this.lodPose) {
+        this.lodPose = pose;
+        this.agendarRevisaoLod(this.lodCameraAtiva ? 400 : 0);
+        this.lodCameraAtiva = true;
+      }
     }
     if (!this.frame.shadows) return;
     prepararSombraDoQuadro({
@@ -2324,7 +2334,6 @@ export class ModelScene {
       new THREE.Vector3(b.maxX + MARGEM_ENQUADRAMENTO_NIVEIS, b.maxY + MARGEM_ENQUADRAMENTO_NIVEIS, Math.max(...cotas)),
     );
     this.orbit.fit(caixa);
-    this.lodDistancia = this.orbit.distance;
   }
 
   fit(): void {

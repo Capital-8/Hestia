@@ -2,15 +2,18 @@ import * as THREE from 'three';
 import { plantasAssentadas, type PlantaDoProjeto } from '@hestia/engine';
 import { isEspalhamento, isPlanta, isTrepadeira, type Id, type Project } from '@hestia/model';
 import { obterEspecieVegetacao, type EspecieVegetacao } from '../vegetacao/catalogo.ts';
+import { malhaDeLonge } from '../vegetacao/malhaLonge.ts';
 import { gerarMalhaVegetacao, type GeometriaMalhaVegetacao, type SlotVegetacao } from '../vegetacao/gerador.ts';
 import { corDoSlot, texturaDoSlot } from '../vegetacao/coresTexturas.ts';
 import { trepadaComEspecie } from '../vegetacao/trepadeiraFolha.ts';
 import { geometriaDoCartao, matrizesDasFolhas, ramosDaTrepada, tonsDasFolhas } from './trepadeira3d.ts';
+import type { CameraLod } from './componentSolidsLod.ts';
+import { DetalheDaEspecie } from './detalheVegetacao3d.ts';
 import type { TexturasProvedor3D } from './texturas3d.ts';
 
 /**
- * Vegetação na vista 3D de trabalho (0.3.0): UMA malha instanciada por espécie (muitas posições, uma geometria), com
- * o nível de detalhe médio ou baixo conforme a quantidade. Cada parte usa o mapa de cor de `texturas-vegetacao`
+ * Vegetação na vista 3D de trabalho (0.3.0): malhas instanciadas por espécie (muitas posições, uma geometria), com
+ * o nível de detalhe médio ou baixo conforme a quantidade; plantas pequenas na tela usam uma malha reduzida. Cada parte usa o mapa de cor de `texturas-vegetacao`
  * (com a cor média da textura como reserva enquanto carrega), compartilhado por espécie; a vista de trabalho tem de
  * ficar fluida com milhares de plantas. Só refaz quando a vegetação do projeto, a visibilidade ou as texturas mudam:
  * a assinatura é calculada sem gerar as plantas.
@@ -106,6 +109,8 @@ export class Vegetacao3d {
   /** Contagem do último desenho: diagnóstico e testes. */
   instancias = 0;
   trepadeiras = 0;
+  private detalhes: DetalheDaEspecie[] = [];
+  private camera: CameraLod | null = null;
 
   constructor() {
     this.grupo.name = 'vegetacao';
@@ -126,7 +131,16 @@ export class Vegetacao3d {
     if (!base) return true;
     this.montarPlantas(p, ocultos);
     this.montarTrepadeiras(p, ocultos);
+    for (const d of this.detalhes) d.ajustar(this.camera);
     return true;
+  }
+
+  /** Troca cada planta entre a malha de perto e a de longe conforme a câmera; `true` quando alguma trocou. */
+  ajustarDetalhe(camera: CameraLod | null): boolean {
+    this.camera = camera;
+    let mudou = false;
+    for (const d of this.detalhes) mudou = d.ajustar(camera) || mudou;
+    return mudou;
   }
 
   private aplicarTexturasNoLugar(): boolean {
@@ -158,6 +172,7 @@ export class Vegetacao3d {
     this.recursos = [];
     this.instancias = 0;
     this.trepadeiras = 0;
+    this.detalhes = [];
   }
 
   private montarPlantas(p: Project, ocultos: ReadonlySet<Id>): void {
@@ -181,8 +196,13 @@ export class Vegetacao3d {
       mesh.name = `vegetacao:${sp.id}`;
       // `naoRender`: o exportador de cena pula esta malha; a vegetação vai ao render por instâncias (`conteudoDeVegetacao`).
       // `instanciaIds`: dono de cada instância (a planta ou o espalhamento) para o clique, a caixa e o realce.
-      mesh.userData = { kind: 'planta', especieId: sp.id, naoRender: true, instanciaIds: lista.map((q) => (q.origem === 'espalhamento' ? q.id.split('#')[0]! : q.id)) };
+      const donos = lista.map((q) => (q.origem === 'espalhamento' ? q.id.split('#')[0]! : q.id));
+      mesh.userData = { kind: 'planta', especieId: sp.id, naoRender: true, instanciaIds: [...donos] };
+      const centros = new Float32Array(lista.length * 3);
+      const tamanhos = new Float32Array(lista.length);
       lista.forEach((q, i) => {
+        centros.set([q.at.x, q.at.y, q.z + q.altura / 2], i * 3);
+        tamanhos[i] = Math.max(q.altura, q.copa);
         rot.setFromAxisAngle(eixoZ, q.giro);
         m4.compose(
           new THREE.Vector3(q.at.x, q.at.y, q.z),
@@ -196,6 +216,18 @@ export class Vegetacao3d {
       this.recursos.push(geo, mesh);
       this.grupo.add(mesh);
       this.instancias += lista.length;
+      const criarLonge = (): THREE.InstancedMesh => {
+        const geoLonge = geometriaThree(malhaDeLonge(malha.lod2));
+        const longe = new THREE.InstancedMesh(geoLonge, mats, lista.length);
+        longe.name = `vegetacao:${sp.id}:longe`;
+        longe.userData = { ...mesh.userData, instanciaIds: [] };
+        longe.frustumCulled = false;
+        this.recursos.push(geoLonge, longe);
+        this.grupo.add(longe);
+        return longe;
+      };
+      const matrizes = (mesh.instanceMatrix.array as Float32Array).slice();
+      this.detalhes.push(new DetalheDaEspecie(mesh, criarLonge, matrizes, donos, centros, tamanhos));
     }
   }
 
