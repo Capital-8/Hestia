@@ -23,6 +23,7 @@ use crate::ia_cofre::{
 
 const TIMEOUT_CHAVE: Duration = Duration::from_secs(8);
 const TIMEOUT_MODELOS: Duration = Duration::from_secs(15);
+const TIMEOUT_CHAMADA_JSON: Duration = Duration::from_secs(60);
 const TIMEOUT_STREAM_CONNECT: Duration = Duration::from_secs(30);
 const CHAT_MODELS_MAX: usize = 500;
 const STREAM_EVENT: &str = "ia:stream";
@@ -748,6 +749,47 @@ async fn executar_stream(
         },
     );
     limpar_stream_se_mesma_geracao(&stream_id, geracao);
+}
+
+#[tauri::command]
+pub async fn ia_chamada_json(app: AppHandle, body: Value) -> Result<Value, String> {
+    let dir = pasta_config_app(&app)?;
+    let cfg = ler_config_em(&dir);
+    let (base, _) = validar_base(&cfg.base_url).map_err(|_| {
+        "provedor não configurado; abra a configuração para informar a chave e o modelo".to_owned()
+    })?;
+    let segredo = ler_cofre_async().await.ok().flatten();
+    let chave = chave_para_envio(segredo.as_ref(), &base);
+    let chave_str = chave.as_deref().unwrap_or("");
+    let client = http_client()?;
+    let url = format!("{}/chat/completions", base.trim_end_matches('/'));
+    let mut req = client
+        .post(url)
+        .timeout(TIMEOUT_CHAMADA_JSON)
+        .header("content-type", "application/json")
+        .header("accept", "application/json");
+    if let Some(ref k) = chave {
+        req = req.bearer_auth(k);
+    }
+    if eh_opencode_go(&base) {
+        req = req.header("x-opencode-session", sessao_opencode());
+    }
+    let resp = req
+        .json(&body)
+        .send()
+        .await
+        .map_err(|erro| mensagem_rede(&base, erro.is_timeout()))?;
+    let status = resp.status();
+    let texto = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let detalhe = extrair_erro_http(status.as_u16(), &texto, chave_str);
+        return Err(format!(
+            "o provedor recusou (HTTP {}): {detalhe}",
+            status.as_u16()
+        ));
+    }
+    serde_json::from_str::<Value>(&texto)
+        .map_err(|_| "resposta inválida do provedor: JSON malformado".to_owned())
 }
 
 #[tauri::command]

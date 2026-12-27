@@ -47,6 +47,27 @@ describe('fetchSeguro', () => {
     });
     expect(grande.ok).toBe(false);
   });
+
+  it('encerra por timeout quando o corpo trava apos os cabecalhos e fixa o IP validado', async () => {
+    const fixados: Array<{ host: string; ip: string }> = [];
+    const travado = await buscarImagemExternaSegura('https://externo.example/lento.png', {
+      timeoutMs: 60,
+      resolverDns: async () => ['93.184.216.34'],
+      aoFixarIp: (host, ip) => fixados.push({ host, ip }),
+      fetchImpl: async () => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(PNG_MIN.slice(0, 4));
+            // Nunca encerra o stream para simular corpo travado após os cabeçalhos.
+          },
+        });
+        return new Response(body, { status: 200, headers: { 'content-type': 'image/png' } });
+      },
+    });
+    expect(fixados).toEqual([{ host: 'externo.example', ip: '93.184.216.34' }]);
+    expect(travado.ok).toBe(false);
+    if (!travado.ok) expect(travado.motivo).toContain('tempo esgotado');
+  });
 });
 
 describe('MCP action criador.comparar', () => {

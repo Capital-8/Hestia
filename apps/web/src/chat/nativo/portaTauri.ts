@@ -19,11 +19,17 @@ export type EventoStreamTauri =
   | { readonly kind: 'http_error'; readonly streamId: string; readonly status: number; readonly message: string }
   | { readonly kind: 'error'; readonly streamId: string; readonly message: string };
 
+export type ResultadoImagemSeguraTauri =
+  | { readonly ok: true; readonly mime: 'image/png' | 'image/jpeg' | 'image/webp'; readonly base64: string; readonly urlFinal: string }
+  | { readonly ok: false; readonly motivo: string };
+
 export interface PortaTauriIa {
   info(): Promise<ChatInfo>;
   listarModelos(req: ChatModelsRequest): Promise<ChatModelsResult>;
   salvarConfig(req: ChatConfigureRequest): Promise<ChatConfigureResult>;
   esquecerChave(): Promise<ChatInfo>;
+  chamarJson?(body: Record<string, unknown>): Promise<unknown>;
+  buscarImagemSegura?(url: string): Promise<ResultadoImagemSeguraTauri>;
   iniciarStream(streamId: string, body: unknown): Promise<void>;
   cancelarStream(streamId: string): Promise<void>;
   ouvirStream(listener: (evento: EventoStreamTauri) => void): Promise<() => void>;
@@ -107,6 +113,8 @@ export function criarPortaTauriIa(): PortaTauriIa | null {
     listarModelos: (req) => invoke('ia_listar_modelos', { req }) as Promise<ChatModelsResult>,
     salvarConfig: (req) => invoke('ia_salvar_config', { req }) as Promise<ChatConfigureResult>,
     esquecerChave: () => invoke('ia_esquecer_chave') as Promise<ChatInfo>,
+    chamarJson: (body) => invoke('ia_chamada_json', { body }),
+    buscarImagemSegura: (url) => invoke('ia_buscar_imagem_segura', { url }) as Promise<ResultadoImagemSeguraTauri>,
     iniciarStream: async (streamId, body) => {
       await invoke('ia_stream_iniciar', { req: { streamId, body } });
     },
