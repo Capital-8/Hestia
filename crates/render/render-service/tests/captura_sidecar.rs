@@ -1110,7 +1110,9 @@ fn capturar_acompanhando_ao_vivo(nome: &str, sala: &CenaSala, largura: u32, altu
     let sidecar = Sidecar::iniciar_com(nome, &[], true);
     let mut s = Sessao::nova(&sidecar);
     abrir_sessao(&mut s, sala, &format!("s_{nome}"));
-    s.drenar(Duration::from_secs(2));
+    // Aguarda o refino em repouso fechar (DDGI convergido) em vez de 2 s fixos, para o quadro 0
+    // (0 % dos blocos, inicializado com a prévia atual) já refletir o rebote quente do ambiente.
+    let _ = previa_convergida(&mut s);
     let job = format!("job_{nome}");
     iniciar_still(&mut s, &job, sala, 1, largura, altura, amostras);
     let mut fracao = 0.0_f64;
