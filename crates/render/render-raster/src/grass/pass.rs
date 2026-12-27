@@ -7,10 +7,7 @@ use wgpu::util::DeviceExt;
 
 use super::cache::GrassFieldCache;
 use super::field::{assemble, Block, Field, Range};
-use super::{
-    GRASS_FADE_START_M, GRASS_FOLIAGE_SUBSURFACE, GRASS_GROUND_SHADE, GRASS_MAX_RADIUS_M, GRASS_REBUILD_MOVE_M, GRASS_SHADER,
-    MAX_GRASS_BLADES_GPU,
-};
+use super::{GRASS_FADE_START_M, GRASS_FOLIAGE_SUBSURFACE, GRASS_GROUND_SHADE, GRASS_MAX_RADIUS_M, GRASS_REBUILD_MOVE_M, GRASS_SHADER, MAX_GRASS_BLADES_GPU};
 use crate::culling::Frustum;
 use crate::gbuffer::{GBUFFER_COLOR_FORMATS, GBUFFER_DEPTH_FORMAT};
 use crate::gpu::GpuContext;
@@ -216,16 +213,16 @@ impl GrassPass {
         pass.set_bind_group(0, frame_bind, &[]);
         pass.set_bind_group(1, &state.bind_group, &[]);
         // Blocos vizinhos na memória e à vista viram um desenho só.
-        let desenhar = |pass: &mut wgpu::RenderPass<'_>, (folhas, a, b): (u32, u32, u32)| pass.draw(0..folhas * 9, a..b);
+        let desenhar = |pass: &mut wgpu::RenderPass<'_>, (vertices, a, b): (u32, u32, u32)| pass.draw(0..vertices, a..b);
         let mut aberto: Option<(u32, u32, u32)> = None;
-        for &(folhas, first, count, caixa) in &state.ranges {
+        for &(vertices, first, count, caixa) in &state.ranges {
             if frustum.is_some_and(|f| !f.intersects_aabb(caixa)) {
                 continue;
             }
             match aberto {
-                Some((t, a, b)) if t == folhas && b == first => aberto = Some((t, a, first + count)),
+                Some((t, a, b)) if t == vertices && b == first => aberto = Some((t, a, first + count)),
                 _ => {
-                    if let Some(anterior) = aberto.replace((folhas, first, first + count)) {
+                    if let Some(anterior) = aberto.replace((vertices, first, first + count)) {
                         desenhar(pass, anterior);
                     }
                 }

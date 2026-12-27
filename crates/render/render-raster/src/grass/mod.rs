@@ -9,6 +9,7 @@
 mod cache;
 mod field;
 mod math;
+mod normals;
 mod pass;
 mod tuft;
 
@@ -19,6 +20,7 @@ mod tests_cobertura;
 
 pub use cache::GrassFieldCache;
 pub use field::{generate_grass_blades, GrassBladeGpu};
+pub use normals::{canopy_normal, smooth_ground};
 pub use pass::{GrassGpuState, GrassPass, GrassUniformGpu};
 pub use tuft::{append_grass_capture_geometry, append_grass_capture_geometry_with_wind, tuft_triangles};
 
@@ -28,8 +30,10 @@ pub const GRASS_MAX_RADIUS_M: f32 = 32.0;
 pub const GRASS_FADE_START_M: f32 = 16.0;
 /// Teto de tufos vivos na GPU.
 pub const MAX_GRASS_BLADES_GPU: usize = 240_000;
-/// Cor do chão sob a grama (fração da cor do material): a sombra entre as folhas; ao longe os tufos chegam nela.
-pub const GRASS_GROUND_SHADE: f32 = 0.72;
+/// Tom do gramado sobre a cor do material (menos lavado e mais saturado), aplicado às folhas e ao chão.
+pub const GRASS_TONE: [f32; 3] = [0.62, 0.70, 0.48];
+/// Cor do chão sob a grama (fração do tom): a sombra entre as folhas; ao longe os tufos chegam nela.
+pub const GRASS_GROUND_SHADE: f32 = 0.60;
 /// Espaçamento dos tufos mais próximos com `density = 1.0` (m).
 const GRASS_SPACING_M: f32 = 0.06;
 /// Lado do bloco de geração e de corte por visibilidade (m).
@@ -40,18 +44,18 @@ const OBSTACLE_CELL_M: f32 = 0.25;
 const OBSTACLE_WALL_MARGIN_M: f32 = 0.02;
 const OBSTACLE_JITTER_M: f32 = 0.01;
 /// Translucidez foliar das folhas no GBuffer e no BVH.
-const GRASS_FOLIAGE_SUBSURFACE: f32 = 0.58;
+const GRASS_FOLIAGE_SUBSURFACE: f32 = 0.35;
 /// Deslocamento da câmera antes de remontar o campo (m).
 const GRASS_REBUILD_MOVE_M: f32 = 2.0;
 
 pub const GRASS_SHADER: &str = include_str!("../shaders/grass.wgsl");
 
-/// Fator da cor do chão de um material: [`GRASS_GROUND_SHADE`] quando ele hospeda grama, senão 1.
+/// Fator RGB da cor do chão de um material: tom e sombra do gramado quando ele hospeda grama, senão 1.
 #[must_use]
-pub fn grass_ground_shade(scene: &render_core::scene::SceneSnapshot, material_id: &str) -> f32 {
+pub fn grass_ground_shade(scene: &render_core::scene::SceneSnapshot, material_id: &str) -> [f32; 3] {
     if render_core::grass_params_from_override(scene.overrides.get(material_id)).is_some() {
-        GRASS_GROUND_SHADE
+        GRASS_TONE.map(|c| c * GRASS_GROUND_SHADE)
     } else {
-        1.0
+        [1.0; 3]
     }
 }

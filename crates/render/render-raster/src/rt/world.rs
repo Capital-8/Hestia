@@ -137,8 +137,8 @@ fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) 
         }
     }
     let sombra = crate::grass::grass_ground_shade(scene, &mat.id);
-    for c in &mut gpu.color[..3] {
-        *c *= sombra;
+    for (c, f) in gpu.color.iter_mut().zip(sombra) {
+        *c *= f;
     }
     let foliage_trans = if !is_transparent_material(mat.alpha_mode, mat.opacity) {
         mat.optics
@@ -197,6 +197,15 @@ fn tri_face_normal(positions: &[[f32; 3]], indices: &[u32], tri: usize, flip: bo
         [nx / len, ny / len, nz / len, 0.0]
     } else {
         [0.0, 0.0, 1.0, 0.0]
+    }
+}
+
+/// O chão sob a grama é sombreado como na prévia, sem degrau entre as faces do terreno.
+fn shade_grass_ground(scene: &SceneSnapshot, material: Option<&SceneMaterial>, normal: &mut [f32; 4]) {
+    let grama = material.is_some_and(|m| render_core::grass_params_from_override(scene.overrides.get(&m.id)).is_some());
+    if grama && normal[2] > 0.35 {
+        let [x, y, z] = crate::grass::canopy_normal([normal[0], normal[1], normal[2]]);
+        *normal = [x, y, z, normal[3]];
     }
 }
 
@@ -476,6 +485,7 @@ pub fn scene_opaque_tri_surfaces(scene: &SceneSnapshot) -> WorldSurfaces {
             let tri_end = end / 3;
             for tri in tri_start..tri_end {
                 surf.normal_pad = tri_face_normal(&world_pos, &raw_indices, tri, flip);
+                shade_grass_ground(scene, mat, &mut surf.normal_pad);
                 surfaces.push(surf);
             }
         }
@@ -531,7 +541,7 @@ fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str) {
             mix_bytes(hash, &em.intensity.to_bits().to_le_bytes());
         }
     }
-    mix_bytes(hash, &crate::grass::grass_ground_shade(scene, mat_id).to_bits().to_le_bytes());
+    mix_bytes(hash, &crate::grass::grass_ground_shade(scene, mat_id)[1].to_bits().to_le_bytes());
     if let Some(ov) = scene.overrides.get(mat_id) {
         if let Some(color) = ov.color.as_deref() {
             mix_bytes(hash, &[1]);
@@ -696,6 +706,7 @@ fn extract_entity_triangles_with_extras(
             }
             let base = (local_indices.len() / 3) - 1;
             surf.normal_pad = tri_face_normal(&positions, &local_indices, base, flip);
+            shade_grass_ground(scene, mat, &mut surf.normal_pad);
             surfaces.push(surf);
         }
     }

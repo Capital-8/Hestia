@@ -19,11 +19,13 @@ pub struct GrassBladeGpu {
     pub pos_h: [f32; 4],
     /// `yaw` (rad), raio do tufo (m), curvatura `0..1`, meia largura da folha (m).
     pub geom: [f32; 4],
-    /// Cor linear e fração seca.
+    /// Cor linear do tufo e fração de folhas secas.
     pub color_dry: [f32; 4],
-    /// Borda vizinha: direção `xy` até ela, distância (m; grande quando não há) e reservado.
+    /// Borda vizinha: direção `xy` até ela, distância (m; grande quando não há); `w` = subida do solo por metro em x.
     pub edge: [f32; 4],
-    /// `x` = sorteio do tufo (some quando a densidade da distância fica abaixo dele), `y` = claridade da mancha.
+    /// `x` = sorteio do tufo (some quando a densidade da distância fica abaixo dele), `y` = claridade da mancha,
+    /// `z` = `1` quando o tufo está longe e cada folha é um triângulo só,
+    /// `w` = subida do solo por metro em y.
     pub extra: [f32; 4],
 }
 
@@ -37,13 +39,16 @@ pub(super) fn density_at(d: f32) -> f32 {
 
 /// Folhas por tufo a `d` metros (fracionário: a última encolhe).
 pub(super) fn leaves_at(d: f32) -> f32 {
-    (9.0 - (d - 5.0) * 0.45).clamp(5.0, 9.0)
+    (13.0 - (d - 5.0) * 0.7).clamp(7.0, 13.0)
 }
 
 /// Bloco: posição na grade e faixa de distância (passos de [`BAND_M`]).
 pub(super) type ChunkKey = (i32, i32, u8);
 
 const BAND_M: f32 = 2.0;
+
+/// A partir desta distância a curva da folha não se distingue e ela vira um triângulo só (m).
+pub(super) const SIMPLE_LEAF_M: f32 = 8.0;
 
 /// Distância mais curta que um bloco da faixa pode estar da câmera até o campo ser remontado.
 pub(super) fn band_distance(banda: u8) -> f32 {
@@ -139,10 +144,7 @@ pub(super) fn chunk_tufts(cache: &GrassFieldCache, (cx, cy, banda): ChunkKey) ->
     let mut out = Vec::new();
     for j in 0..n {
         for i in 0..n {
-            let h0 = hash_u32(
-                (cx.wrapping_mul(n).wrapping_add(i) as u32).wrapping_mul(747_796_405)
-                    ^ hash_u32(cy.wrapping_mul(n).wrapping_add(j) as u32),
-            );
+            let h0 = hash_u32((cx.wrapping_mul(n).wrapping_add(i) as u32).wrapping_mul(747_796_405) ^ hash_u32(cy.wrapping_mul(n).wrapping_add(j) as u32));
             let sorteio = hash01(h0 ^ 0x5be0_cd19);
             if sorteio >= teto {
                 continue;
@@ -161,29 +163,43 @@ pub(super) fn chunk_tufts(cache: &GrassFieldCache, (cx, cy, banda): ChunkKey) ->
 fn tuft(cache: &GrassFieldCache, s: &GrassHostSurface, p: [f32; 3], [w, u, v]: [f32; 3], h0: u32, sorteio: f32) -> GrassBladeGpu {
     let h_var = s.params.height_variation.clamp(0.0, 0.9);
     // Manchas suaves de grama mais alta e mais baixa, mais a variação de tufo a tufo.
-    let mancha = 1.0 + h_var * (value_noise_2d(p[0] * 0.55, p[1] * 0.55, 0x3b91_07d1) - 0.5) * 1.6;
+    let mancha = 1.0 + h_var * (value_noise_2d(p[0] * 0.55, p[1] * 0.55, 0x3b91_07d1) - 0.5) * 1.1;
     let jitter = 1.0 + (hash01(h0 ^ 0x85a3_08d3) * 2.0 - 1.0) * h_var * 0.6;
     let h = (s.params.height_m * mancha * jitter).clamp(GRASS_HEIGHT_MIN_M, GRASS_HEIGHT_MAX_M * 1.15);
     let radius = GRASS_SPACING_M * 0.6;
-    let half_w = (0.0055 + 0.018 * s.params.height_m).clamp(0.0045, 0.013);
+    let half_w = (0.0028 + 0.016 * s.params.height_m).clamp(0.003, 0.008);
     let amostra = sample_host_color(s, p[0], p[1], w, u, v);
     let patch = grass_patch_tint(p[0], p[1], h0);
-    let cor: [f32; 3] = std::array::from_fn(|k| (0.65 * s.tex_mean[k] + 0.35 * amostra[k]) * s.base_color_lin[k] * patch[k]);
-    let dry = if hash01(h0 ^ 0x0370_7344) < s.params.dry_ratio {
-        0.35 + 0.35 * hash01(h0 ^ 0xa409_3822)
-    } else {
-        0.0
-    };
+    let cor: [f32; 3] = std::array::from_fn(|k| (0.65 * s.tex_mean[k] + 0.35 * amostra[k]) * s.base_color_lin[k] * super::GRASS_TONE[k] * patch[k]);
+    let [gx, gy] = slope(s);
+    let mut edge = edge_near(cache, p, radius + h * 1.2, h0);
+    edge[3] = gx;
     GrassBladeGpu {
         pos_h: [p[0], p[1], p[2], h],
-        geom: [hash01(h0 ^ 0x243f_6a88) * std::f32::consts::TAU, radius, s.params.curvature.clamp(0.0, 1.0), half_w],
-        color_dry: [cor[0], cor[1], cor[2], dry],
-        edge: edge_near(cache, p, radius + h * 1.2, h0),
-        extra: [sorteio, (patch[0] + patch[1] + patch[2]) / 3.0, 0.0, 0.0],
+        geom: [
+            hash01(h0 ^ 0x243f_6a88) * std::f32::consts::TAU,
+            radius,
+            s.params.curvature.clamp(0.0, 1.0),
+            half_w,
+        ],
+        color_dry: [cor[0], cor[1], cor[2], s.params.dry_ratio.clamp(0.0, 1.0)],
+        edge,
+        extra: [sorteio, (patch[0] + patch[1] + patch[2]) / 3.0, 0.0, gy],
     }
 }
 
-/// Faixa de instâncias de um bloco: `(folhas por tufo, primeiro, quantidade, caixa)`.
+/// Subida do solo por metro em x e y: as folhas acompanham a encosta em vez de afundar nela.
+fn slope(s: &GrassHostSurface) -> [f32; 2] {
+    let (ax, ay, az) = (s.p1[0] - s.p0[0], s.p1[1] - s.p0[1], s.p1[2] - s.p0[2]);
+    let (bx, by, bz) = (s.p2[0] - s.p0[0], s.p2[1] - s.p0[1], s.p2[2] - s.p0[2]);
+    let det = ax * by - ay * bx;
+    if det.abs() < 1e-8 {
+        return [0.0; 2];
+    }
+    [(az * by - ay * bz) / det, (ax * bz - az * bx) / det]
+}
+
+/// Faixa de instâncias de um bloco: `(vértices por tufo, primeiro, quantidade, caixa)`.
 pub(super) type Range = (u32, u32, u32, [f32; 6]);
 
 /// Campo remontado: instâncias ordenadas pelas folhas do bloco e, dentro disso, por bloco.
@@ -219,12 +235,17 @@ pub(super) fn assemble(cache: &GrassFieldCache, camera: [f32; 3], blocos: &mut H
         let n = bloco.tufts.partition_point(|t| t.extra[0] < teto);
         total += n;
         if n > 0 && total <= max_tufts {
-            usados.push((leaves_at(band_distance(banda)).ceil() as u32, cy, cx, n));
+            let d = band_distance(banda);
+            let por_folha = if d >= SIMPLE_LEAF_M { 3 } else { 9 };
+            usados.push((leaves_at(d).ceil() as u32 * por_folha, por_folha, cy, cx, n));
         }
     }
     usados.sort_unstable();
-    let mut field = Field { tufts: Vec::with_capacity(total.min(max_tufts)), ranges: Vec::with_capacity(usados.len()) };
-    for (folhas, cy, cx, n) in usados {
+    let mut field = Field {
+        tufts: Vec::with_capacity(total.min(max_tufts)),
+        ranges: Vec::with_capacity(usados.len()),
+    };
+    for (vertices, por_folha, cy, cx, n) in usados {
         let t = &blocos[&(cx, cy)].tufts[..n];
         let mut caixa = [f32::MAX, f32::MAX, f32::MAX, f32::MIN, f32::MIN, f32::MIN];
         for b in t {
@@ -233,8 +254,12 @@ pub(super) fn assemble(cache: &GrassFieldCache, camera: [f32; 3], blocos: &mut H
                 caixa[e + 3] = caixa[e + 3].max(b.pos_h[e] + 0.35);
             }
         }
-        field.ranges.push((folhas, field.tufts.len() as u32, t.len() as u32, caixa));
-        field.tufts.extend_from_slice(t);
+        field.ranges.push((vertices, field.tufts.len() as u32, t.len() as u32, caixa));
+        let simples = f32::from(u8::from(por_folha == 3));
+        field.tufts.extend(t.iter().map(|b| GrassBladeGpu {
+            extra: [b.extra[0], b.extra[1], simples, b.extra[3]],
+            ..*b
+        }));
     }
     field
 }

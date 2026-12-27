@@ -12,7 +12,7 @@ use crate::params::ROUGHNESS_FLOOR;
 use crate::texture_cpu::CpuImage;
 
 /// Componente vertical mínima da normal para a face receber grama (taludes inclusive; paredes não).
-const HOST_MIN_NZ: f32 = 0.35;
+pub(super) const HOST_MIN_NZ: f32 = 0.35;
 
 #[derive(Clone)]
 pub(super) struct GrassHostSurface {

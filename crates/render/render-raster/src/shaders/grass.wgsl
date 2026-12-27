@@ -36,9 +36,9 @@ struct GrassBladeGpu {
     geom: vec4<f32>,
     // rgb: linear base color from host material + texture, a: dry factor 0..1
     color_dry: vec4<f32>,
-    // xy: direção até a borda vizinha, z: distância livre
+    // xy: direção até a borda vizinha, z: distância livre, w: subida do solo em x
     edge: vec4<f32>,
-    // x: sorteio do tufo, y: claridade da mancha
+    // x: sorteio do tufo, y: claridade da mancha, z: folha simples, w: subida do solo em y
     extra: vec4<f32>,
 };
 
@@ -55,8 +55,8 @@ const GRASS_WIND_FREQ_GUST: f32 = 3.4;
 const GRASS_WIND_SPATIAL_K1: f32 = 1.15;
 const GRASS_WIND_SPATIAL_K2: f32 = 2.1;
 const GRASS_WIND_SWAY_SCALE: f32 = 0.36;
-const GRASS_DRY_TINT: vec3<f32> = vec3<f32>(0.58, 0.44, 0.19);
-const GRASS_BACK_TINT: vec3<f32> = vec3<f32>(1.08, 1.12, 0.94);
+const GRASS_DRY_TINT: vec3<f32> = vec3<f32>(1.55, 1.05, 0.45);
+const GRASS_BACK_TINT: vec3<f32> = vec3<f32>(1.0, 1.04, 0.95);
 
 fn sign_not_zero(v: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
@@ -83,10 +83,10 @@ fn hash01(x: u32) -> f32 {
 // (lado em meias larguras, altura `t`) dos 9 vértices de uma folha.
 fn leaf_vertex(vid: u32) -> vec2<f32> {
     switch (vid) {
-        case 0u: { return vec2<f32>(-0.8, 0.0); }
-        case 1u, 3u: { return vec2<f32>(0.8, 0.0); }
-        case 2u, 5u, 6u: { return vec2<f32>(-1.0, 0.55); }
-        case 4u, 7u: { return vec2<f32>(1.0, 0.55); }
+        case 0u: { return vec2<f32>(-1.0, 0.0); }
+        case 1u, 3u: { return vec2<f32>(1.0, 0.0); }
+        case 2u, 5u, 6u: { return vec2<f32>(-0.7, 0.55); }
+        case 4u, 7u: { return vec2<f32>(0.7, 0.55); }
         default: { return vec2<f32>(0.0, 1.0); }
     }
 }
@@ -149,13 +149,19 @@ fn vs_grass(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
     let b = blades[iid];
     let d = length(b.pos_h.xyz - grass_u.fade.xyz);
     let longe = smoothstep(grass_u.fade.w, grass_u.misc.x, d);
-    let j = vid / 9u;
-    let uv = leaf_vertex(vid % 9u);
+    // Tufo distante: um triângulo por folha, com a mesma área dos três.
+    var j = vid / 9u;
+    var uv = leaf_vertex(vid % 9u);
+    if (b.extra.z > 0.5) {
+        j = vid / 3u;
+        let k = vid % 3u;
+        uv = vec2<f32>(select(select(1.25, -1.25, k == 0u), 0.0, k == 2u), select(0.0, 1.0, k == 2u));
+    }
     let t_h = uv.y;
 
     // Mesmas contas de `grass/field.rs` e `grass/tuft.rs`: densidade, folhas e largura contínuas na distância.
     let densidade = pow(4.0 / max(d, 4.0), 1.8);
-    let folhas = clamp(9.0 - (d - 5.0) * 0.45, 5.0, 9.0);
+    let folhas = clamp(13.0 - (d - 5.0) * 0.7, 7.0, 13.0);
     let vivo = clamp((1.25 * densidade - b.extra.x) / (0.25 * densidade), 0.0, 1.0);
     let tamanho = vivo * clamp(folhas - f32(j), 0.0, 1.0);
     let alarga = min(pow(densidade, -0.5), 3.5);
@@ -178,12 +184,12 @@ fn vs_grass(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
     var largura: f32;
     if (low) {
         height = h * (0.18 + 0.2 * r4);
-        lean = h * (0.65 + 0.4 * r1);
-        largura = 1.7;
+        lean = h * (0.7 + 0.45 * r1);
+        largura = 2.0 + 1.0 * smoothstep(5.0, 11.0, d);
     } else {
         let comp = h * (0.65 + 0.45 * r4);
-        height = comp * (1.0 - 0.2 * bend);
-        lean = comp * (0.3 + 0.55 * bend) * (0.6 + 0.8 * r1);
+        height = comp * (1.0 - 0.25 * bend);
+        lean = comp * (0.45 + 0.65 * bend) * (0.6 + 0.8 * r1);
         largura = 1.0;
     }
     lean = lean * estica;
@@ -202,14 +208,17 @@ fn vs_grass(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
     if (para_borda > folga) {
         lean = lean * clamp(folga / para_borda, 0.0, 1.0);
     }
-    let root = b.pos_h.xyz + vec3<f32>(off, 0.0);
+    // As folhas acompanham a encosta.
+    let subida = vec2<f32>(b.edge.w, b.extra.w);
+    let root = b.pos_h.xyz + vec3<f32>(off, dot(off, subida));
     var along = lean * t_h * t_h;
     var z = height * t_h;
     if (low) {
         along = lean * t_h;
         z = height * t_h * (2.0 - t_h);
     }
-    let base_local = vec3<f32>(dir_xy * along + side_xy * (uv.x * half_w), z);
+    let plano = dir_xy * along + side_xy * (uv.x * half_w);
+    let base_local = vec3<f32>(plano, z + dot(plano, subida));
 
     let w_cur = grass_wind_disp(root, t_h, height, grass_u.wind, grass_u.wind_extra);
     var w_prev = w_cur;
@@ -219,7 +228,7 @@ fn vs_grass(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
     let world = root + base_local + w_cur;
     let prev_world = root + base_local + w_prev;
 
-    // Normal inclinada ao longo da curva, com leve arredondamento transversal; ao longe vira a do chão.
+    // Normal quase vertical (folhas vizinhas recebem luz parecida); ao longe vira a do chão.
     var tilt = -dir_xy * (0.3 + bend * t_h * 0.6) + side_xy * (uv.x * 0.22);
     if (low) {
         tilt = tilt * 0.4;
@@ -228,11 +237,11 @@ fn vs_grass(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
     var out: VsOut;
     out.clip = frame.view_proj * vec4<f32>(world, 1.0);
     out.world = world;
-    out.normal = normalize(vec3<f32>(tilt * (1.0 - longe), 0.92));
+    out.normal = normalize(vec3<f32>(tilt * 0.5 * (1.0 - longe), 0.95));
     // Ao longe o tufo perde a mancha clara/escura e chega na cor do solo.
     out.color = b.color_dry.rgb / mix(1.0, b.extra.y, longe);
     out.shade = vec3<f32>(t_h, select(0.0, 1.0, low), longe);
-    out.dry = b.color_dry.a * (1.0 - longe);
+    out.dry = select(0.0, 0.45 * (1.0 - longe), hash01(seed ^ 0x03707344u) < b.color_dry.a);
     out.cur_clip = out.clip;
     out.prev_clip = frame.prev_view_proj * vec4<f32>(prev_world, 1.0);
     return out;
@@ -250,10 +259,12 @@ struct GBufferOut {
 @fragment
 fn fs_grass(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
     let t = clamp(in.shade.x, 0.0, 1.0);
-    let folha = select(0.55 + 0.75 * t, 0.6 + 0.35 * t, in.shade.y > 0.5);
+    let folha = select(0.4 + 0.78 * t, 0.45 + 0.4 * t, in.shade.y > 0.5);
     let longe = clamp(in.shade.z, 0.0, 1.0);
     let grad = mix(folha, grass_u.misc.w, longe);
-    let dry_col = mix(in.color, in.color * 0.35 + GRASS_DRY_TINT * 0.65, clamp(in.dry, 0.0, 1.0));
+    // Palha na mesma claridade da folha: seca muda o matiz, não o contraste.
+    let luz = dot(in.color, vec3<f32>(0.3, 0.6, 0.1));
+    let dry_col = mix(in.color, GRASS_DRY_TINT * luz, clamp(in.dry, 0.0, 1.0));
     let back_tint = select(vec3<f32>(1.0), GRASS_BACK_TINT, !front);
     let albedo = clamp(dry_col * grad * back_tint, vec3<f32>(0.0), vec3<f32>(1.0));
 
@@ -269,7 +280,7 @@ fn fs_grass(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
     }
 
     let rough_base = clamp(grass_u.misc.y, GRASS_ROUGHNESS_FLOOR, 1.0);
-    let rough_tip = mix(rough_base + 0.10, rough_base, t);
+    let rough_tip = clamp(rough_base + 0.10 * (1.0 - t), 0.85, 1.0);
     let r_out = select(rough_tip, clamp(rough_tip + 0.12, GRASS_ROUGHNESS_FLOOR, 1.0), !front);
 
     var out: GBufferOut;
