@@ -8,6 +8,7 @@ import type { JsonObject } from '../../content/common.ts';
 import type { Rotulo } from './desenho.ts';
 import { gradiente, type Gradiente, type Raster } from './imagem.ts';
 import type { V2, V3 } from './linear.ts';
+import type { Mapa } from './partes/mapa.ts';
 import type { CameraFoto, Vista } from './vista.ts';
 
 export interface Plano {
@@ -59,6 +60,8 @@ export const guardarCorpo = (familiaId: string, id: string, c: CorpoGuardado): v
 export const lerCorpo = (familiaId: string, id: string): CorpoGuardado | undefined => corposGerados.get(`${familiaId}/${id}`);
 
 const referencias = new Map<string, Referencia>();
+/** Mapa de partes de cada referência (criador.mapear). */
+export const mapas = new Map<string, Mapa>();
 const curvas = new Map<string, Curva>();
 const anexos = new Map<string, string>();
 
@@ -124,6 +127,7 @@ export function limparReferencias(): void {
   curvas.clear();
   anexos.clear();
   corposGerados.clear();
+  mapas.clear();
 }
 
 /** PNG ou JPEG em base64 (pelos primeiros bytes, não pela extensão). */
