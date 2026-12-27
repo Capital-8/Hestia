@@ -94,9 +94,14 @@ export function indiceProjetado(base: Triangulos, pr: Projecao): (q: V2) => Tria
 /** Abaixo deste cosseno a face está de perfil para a vista: não se corta nem se escolhe. */
 export const RASANTE = 0.05;
 
-/** Cruzamento a menos de 25 mm é o próprio corpo fazendo uma dobra, não outra parte dele tapando. */
+/**
+ * Cruzamento a menos disto (mm) é o próprio corpo fazendo uma dobra ou um lábio, não outra parte dele tapando: a face
+ * meio escondida por ele continua no recorte (tirada, deixava dentes).
+ */
+const DOBRA = 150;
+
 export function semNadaNaFrente(m: Triangulos, c: V3, olho: V3): boolean {
-  return cruzamentos(m, soma(c, vezes(olho, 2)), olho).every((h) => h.t < 25);
+  return cruzamentos(m, soma(c, vezes(olho, 2)), olho).every((h) => h.t < DOBRA);
 }
 
 /** A face está na região: centro dentro do contorno, virada para quem olha e sem nada na frente. */

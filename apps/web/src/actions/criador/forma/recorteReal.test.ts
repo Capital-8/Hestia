@@ -1,0 +1,104 @@
+/**
+ * Casos isolados de um sedã traçado sobre fotos (só números: corpo, câmera e contorno em px). O que se mede é o que
+ * aparece na imagem: pela câmera da foto, cada pixel dentro do contorno tem de mostrar a peça, e nenhum de fora.
+ */
+import { describe, expect, it } from 'vitest';
+import caso from './casoSedaTeste.json';
+import { indiceProjetado, dentro as noPoligono, type Projecao } from './recorte.ts';
+import { cruzamentos, type Triangulos } from './malha3d.ts';
+import { montar, type CorpoPronto } from './montagem.ts';
+import { guardarCurva, guardarReferencia } from './sessao.ts';
+import { vistaDaCamera, type CameraFoto } from './vista.ts';
+import type { V2, V3 } from './linear.ts';
+
+type NomeCurva = keyof typeof caso.curvas;
+
+function abrir(nome: NomeCurva): Projecao {
+  const c = caso.curvas[nome];
+  const vista = vistaDaCamera(c.camera as unknown as CameraFoto, c.largura, c.altura);
+  guardarReferencia({ id: nome, raster: { largura: c.largura, altura: c.altura, rgb: new Uint8ClampedArray(0) }, vista });
+  guardarCurva({ id: nome, refId: nome, px: c.px as V2[], fechada: true });
+  return { projetar: vista.projetar, raio: vista.raio, paraOlho: vista.paraOlho, mmPorUnidade: 1 };
+}
+
+function triangulos(c: CorpoPronto): Triangulos {
+  const f = c.montada.forma as unknown as { posicoes: number[]; indices: number[] };
+  const o = c.montada.origem;
+  const p: V3[] = [];
+  for (let i = 0; i < f.posicoes.length; i += 3) p.push([0, 1, 2].map((d) => f.posicoes[i + d]! * 1000 + o[d]!) as V3);
+  const t: Triangulos['t'] = [];
+  for (let i = 0; i < f.indices.length; i += 3) t.push([f.indices[i]!, f.indices[i + 1]!, f.indices[i + 2]!]);
+  return { p, t };
+}
+
+function distanciaAoContorno(q: V2, c: readonly V2[]): number {
+  let menor = Infinity;
+  for (let i = 0; i < c.length; i++) {
+    const [a, b] = [c[i]!, c[(i + 1) % c.length]!];
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    menor = Math.min(menor, Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy));
+  }
+  return menor;
+}
+
+/** Fração de pixels errados: dentro (a mais de `folga` px) sem a peça na frente, fora (até 6 px) com ela. */
+function defeitos(corpos: CorpoPronto[], peca: string, curva: NomeCurva, pr: Projecao, vizinha = peca, folga = 1.5): { falta: number; sobra: number } {
+  const contorno = caso.curvas[curva].px as V2[];
+  const malhas = corpos.map((c) => ({ id: c.id, sob: indiceProjetado(triangulos(c), pr) }));
+  const xs = contorno.map((p) => p[0]);
+  const ys = contorno.map((p) => p[1]);
+  let [falta, sobra, nDentro] = [0, 0, 0];
+  for (let y = Math.floor(Math.min(...ys)) - 6; y <= Math.max(...ys) + 6; y += 2) {
+    for (let x = Math.floor(Math.min(...xs)) - 6; x <= Math.max(...xs) + 6; x += 2) {
+      const q: V2 = [x + 0.5, y + 0.5];
+      const d = distanciaAoContorno(q, contorno);
+      const interno = noPoligono(q, contorno);
+      if (d < folga || (!interno && d > 6)) continue;
+      const r = pr.raio(q);
+      let primeiro = { id: '', t: Infinity };
+      for (const m of malhas) {
+        const h = cruzamentos(m.sob(q), r.origem, r.direcao)[0];
+        if (h && h.t < primeiro.t) primeiro = { id: m.id, t: h.t };
+      }
+      if (interno) {
+        nDentro++;
+        if (primeiro.id !== peca && primeiro.id !== vizinha) falta++;
+      } else if (primeiro.id === peca) sobra++;
+    }
+  }
+  return { falta: falta / nDentro, sobra: sobra / nDentro };
+}
+
+const so = (...ids: string[]) => ({ ...caso.receita, recortes: caso.receita.recortes.filter((r) => ids.includes(r.id)) }) as never;
+
+describe('recortes do caso real', () => {
+  it('corpo + grade: a peça cobre o contorno sem dentes', () => {
+    const pr = abrir('grade');
+    const r = montar(so('grade'));
+    const d = defeitos(r.corpos, 'carroceria_grade', 'grade', pr);
+    expect(d.falta, `falta ${d.falta} sobra ${d.sobra}`).toBeLessThan(0.005);
+    expect(d.sobra).toBeLessThan(0.005);
+  });
+
+  it('corpo + vidro lateral traseiro + vidro traseiro: cada vidro inteiro, sem retalho na quina', () => {
+    const tras = abrir('vigia');
+    const lado = abrir('vid_t');
+    const r = montar(so('vigia', 'vidro_tras'));
+    const a = defeitos(r.corpos, 'carroceria_vigia', 'vigia', tras, 'carroceria_vidro_tras');
+    const b = defeitos(r.corpos, 'carroceria_vidro_tras', 'vid_t', lado, 'carroceria_vigia');
+    // O canto que os dois contornos disputam fica com o primeiro, sem face repetida.
+    expect(r.avisos.join()).not.toMatch(/não caiu/);
+    expect(a.falta, `vigia: falta ${a.falta} sobra ${a.sobra}`).toBeLessThan(0.005);
+    expect(a.sobra).toBeLessThan(0.005);
+    expect(b.falta, `lateral: falta ${b.falta} sobra ${b.sobra}`).toBeLessThan(0.005);
+    expect(b.sobra).toBeLessThan(0.005);
+  });
+
+  it('cruzamento pequeno fica com o primeiro e avisa; grande é recusado dizendo quais', () => {
+    const vao = (id: string, y: number) => ({ id, tipo: 'vidro', eixo: 'x', lado: '+', pontos: [[y, 850], [y + 500, 850], [y + 500, 1150], [y, 1150]] });
+    const corpo = (y: number) => ({ ...caso.receita, recortes: [vao('a', 1800), vao('b', y)] }) as never;
+    expect(montar(corpo(2240)).avisos.join()).toMatch(/"carroceria_b" cruza o "carroceria_a" em \d+% da área/);
+    expect(() => montar(corpo(2000))).toThrow(/"carroceria_b" cruza o "carroceria_a"/);
+  });
+});

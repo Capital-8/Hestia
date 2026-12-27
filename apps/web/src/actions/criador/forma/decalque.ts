@@ -31,7 +31,8 @@ export function decalcar(ref: Referencia, pedido: PedidoLinha): Curva & { apoio:
   }
   const dentro = marcados.map((p): V2 => [Math.max(0, Math.min(raster.largura - 1, p[0])), Math.max(0, Math.min(raster.altura - 1, p[1]))]);
   const faixa = pedido.faixa ?? Math.max(8, raster.largura * 0.009);
-  const t = tracar(bordaDe(ref), dentro, { faixa, fechado: fechada, livre: pedido.livre === true });
+  const marcadas = new Set(pedido.pontos.flatMap((p, i) => (p[2] === 1 ? [i] : [])));
+  const t = tracar(bordaDe(ref), dentro, { faixa, fechado: fechada, livre: pedido.livre === true, quinas: marcadas });
 
   // Passo constante, para as quinas e o alisamento não dependerem do caminho em escada.
   const n = Math.max(8, Math.min(1500, Math.round(comprimento(t.pontos, fechada) / PASSO)));

@@ -7,7 +7,7 @@ import { gerarSuperficie, type Arco, type Contornos, type Secao } from './corpoC
 import { comprimento, reamostrar } from './curva.ts';
 import type { No } from './interpolar.ts';
 import { escalar, menos, type V2, type V3 } from './linear.ts';
-import { comQuinas, normaisDosVertices, type Triangulos } from './malha3d.ts';
+import { comQuinas, normalDaFace, normaisDosVertices, type Triangulos } from './malha3d.ts';
 import { doEspaco } from './planos.ts';
 import { casca, comAba, faces, preparar, projecaoDoEixo, sobreSuperficie, type Projecao } from './recorte.ts';
 import { lerCurva, lerReferencia, type Curva } from './sessao.ts';
@@ -77,6 +77,9 @@ export function lerContornos(spec: JsonObject): Contornos {
     pontosSecao: num(spec.pontosSecao, 'pontosSecao', 20),
   };
 }
+
+/** Fração da área do menor vão acima da qual o cruzamento é recusado. */
+const CRUZAMENTO_MAXIMO = 0.25;
 
 const TIPOS = ['vidro', 'peca', 'vao', 'friso'] as const;
 type Tipo = (typeof TIPOS)[number];
@@ -217,6 +220,8 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
   for (const r of regioes) preparar(m, base, r.contorno, r.pr);
   const normais = normaisDosVertices(m);
   const vazadas = new Set<number>();
+  const vaos: { id: string; faces: Set<number> }[] = [];
+  const area = (conjunto: Iterable<number>): number => [...conjunto].reduce((s, i) => s + Math.hypot(...normalDaFace(m, m.t[i]!)) / 2, 0);
   for (const r of regioes) {
     const dentro = faces(m, base, r.contorno, r.pr);
     if (dentro.size === 0) {
@@ -227,16 +232,33 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
     const vidro = r.tipo === 'vidro';
     const recuo = num(r.o.recuo, 'recuo', 0);
     const espessura = num(r.o.espessura, 'espessura', 5);
+    if (r.tipo === 'vao' || vidro) {
+      // Dois vidros no mesmo lugar brigam na imagem. O trecho comum fica com o primeiro, cuja linha já está na malha e
+      // vira a divisa limpa; cruzamento grande é erro do pedido.
+      for (const outro of vaos) {
+        const comuns = [...dentro].filter((i) => outro.faces.has(i));
+        const parte = area(comuns) / Math.max(1, Math.min(area(dentro), area(outro.faces)));
+        // Lente e vão com o MESMO contorno são de propósito.
+        if (parte >= 0.98) continue;
+        const pct = `${Math.round(parte * 100)}% da área`;
+        if (parte > CRUZAMENTO_MAXIMO) erro(`o recorte "${r.id}" cruza o "${outro.id}" em ${pct}: ajuste um dos contornos (confira o traçado) ou junte os dois num só`);
+        if (parte > 0.02) avisos.push(`"${r.id}" cruza o "${outro.id}" em ${pct}: o trecho comum ficou com "${outro.id}"`);
+        for (const i of comuns) dentro.delete(i);
+      }
+      vaos.push({ id: r.id, faces: dentro });
+    }
     if (vaza) for (const i of dentro) vazadas.add(i);
     if (r.tipo === 'vao') continue;
     // Sobre a superfície: sobressai e afunda nela. Num vão: atravessa a pele (ou fica no fundo dele), com aba presa em volta.
     const saliencia = vaza ? (recuo > 0 ? -recuo : -0.5) : num(r.o.saliencia, 'saliencia', 1.5);
     const aba = vaza ? comAba(m, dentro) : undefined;
-    const area = aba ? new Set([...dentro, ...aba]) : dentro;
+    // A aba não entra no vão vizinho.
+    if (aba) for (const outro of vaos) if (outro.faces !== dentro) for (const i of outro.faces) aba.delete(i);
+    const peca = aba ? new Set([...dentro, ...aba]) : dentro;
     corpos.push({
       id: r.id,
       material: typeof r.o.material === 'string' ? r.o.material : vidro ? 'comp_vidro_fume' : material,
-      montada: formaDeMalha(casca(m, area, saliencia, espessura, normais, aba)),
+      montada: formaDeMalha(casca(m, peca, saliencia, espessura, normais, aba)),
     });
   }
   // Com vãos, o corpo vira casca com parede: fechado, e é nela que os vidros e as peças embutidas se prendem.

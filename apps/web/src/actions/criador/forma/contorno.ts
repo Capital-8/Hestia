@@ -1,6 +1,6 @@
 /**
- * Traçado preso à borda: entre os pontos grosseiros que a IA marca, acha o caminho de menor custo sobre o gradiente,
- * dentro de uma faixa em volta deles. Não depende de separar o fundo.
+ * Traçado preso à borda: uma guia lisa passa pelos pontos grosseiros que a IA marca e, dentro de uma faixa em volta
+ * dela, o traçado segue a borda sem saltos. Não depende de separar o fundo.
  */
 
 import type { Gradiente } from './imagem.ts';
@@ -20,6 +20,8 @@ export interface OpcoesTracado {
   fechado?: boolean;
   /** Liga os pontos sem procurar borda (linha que não se vê na foto). */
   livre?: boolean;
+  /** Índices das marcas que são quina. */
+  quinas?: ReadonlySet<number>;
 }
 
 const BORDA_FRACA = 6;
@@ -33,121 +35,6 @@ function amostra(g: Gradiente, x: number, y: number, dx: number, dy: number): nu
   const xi = Math.round(x);
   const yi = Math.round(y);
   return xi < 0 || yi < 0 || xi >= g.largura || yi >= g.altura ? 0 : forca(g, yi * g.largura + xi, dx, dy);
-}
-
-/** Puxa o ponto marcado para a borda mais forte na direção normal à linha. */
-function assentar(g: Gradiente, p: V2, dir: V2, alcance: number): V2 {
-  const m = Math.hypot(...dir) || 1;
-  const n: V2 = [-dir[1] / m, dir[0] / m];
-  let melhor = BORDA_FRACA;
-  let onde = p;
-  for (let t = -alcance; t <= alcance; t++) {
-    const x = p[0] + n[0] * t;
-    const y = p[1] + n[1] * t;
-    const v = amostra(g, x, y, dir[0], dir[1]) * (1 - 0.5 * (t / alcance) ** 2);
-    if (v > melhor) {
-      melhor = v;
-      onde = [Math.round(x), Math.round(y)];
-    }
-  }
-  return onde;
-}
-
-class Fila {
-  private readonly itens: [number, number][] = [];
-  push(custo: number, id: number): void {
-    const a = this.itens;
-    a.push([custo, id]);
-    for (let i = a.length - 1; i > 0; ) {
-      const p = (i - 1) >> 1;
-      if (a[p]![0] <= a[i]![0]) break;
-      [a[p], a[i]] = [a[i]!, a[p]!];
-      i = p;
-    }
-  }
-  pop(): [number, number] | undefined {
-    const a = this.itens;
-    const topo = a[0];
-    const ultimo = a.pop();
-    if (a.length && ultimo) {
-      a[0] = ultimo;
-      for (let i = 0; ; ) {
-        let m = i;
-        for (const f of [2 * i + 1, 2 * i + 2]) if (f < a.length && a[f]![0] < a[m]![0]) m = f;
-        if (m === i) break;
-        [a[m], a[i]] = [a[i]!, a[m]!];
-        i = m;
-      }
-    }
-    return topo;
-  }
-}
-
-function reta(a: V2, b: V2): V2[] {
-  const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1])));
-  return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
-}
-
-function distancia(p: V2, a: V2, b: V2): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
-}
-
-/** Caminho de menor custo de `a` até `b` dentro da faixa em torno da reta. */
-function caminho(g: Gradiente, a: V2, b: V2, faixa: number): V2[] {
-  const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - faixa));
-  const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - faixa));
-  const x1 = Math.min(g.largura - 1, Math.ceil(Math.max(a[0], b[0]) + faixa));
-  const y1 = Math.min(g.altura - 1, Math.ceil(Math.max(a[1], b[1]) + faixa));
-  const w = x1 - x0 + 1;
-  const h = y1 - y0 + 1;
-  const desvio = new Float32Array(w * h).fill(-1);
-  const forcas: number[] = [];
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const d = distancia([x + x0, y + y0], a, b);
-      if (d > faixa) continue;
-      desvio[y * w + x] = d / faixa;
-      forcas.push(Math.hypot(g.gx[(y + y0) * g.largura + x + x0]!, g.gy[(y + y0) * g.largura + x + x0]!));
-    }
-  }
-  // A régua do contraste é local: borda fraca numa região lisa também vale.
-  forcas.sort((p, q) => p - q);
-  const teto = Math.max(BORDA_FRACA * 3, forcas[Math.floor(forcas.length * 0.95)] ?? 0);
-  const id = (p: V2): number => (Math.max(y0, Math.min(y1, Math.round(p[1]))) - y0) * w + Math.max(x0, Math.min(x1, Math.round(p[0]))) - x0;
-  const inicio = id(a);
-  const fim = id(b);
-  const custo = new Float64Array(w * h).fill(Infinity);
-  const veio = new Int32Array(w * h).fill(-1);
-  const fila = new Fila();
-  custo[inicio] = 0;
-  fila.push(0, inicio);
-  for (let item = fila.pop(); item; item = fila.pop()) {
-    const [c, i] = item;
-    if (i === fim) break;
-    if (c > custo[i]!) continue;
-    const x = i % w;
-    const y = (i - x) / w;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if ((dx === 0 && dy === 0) || x + dx < 0 || y + dy < 0 || x + dx >= w || y + dy >= h) continue;
-        const j = (y + dy) * w + x + dx;
-        if (desvio[j]! < 0 && j !== fim) continue;
-        const borda = Math.min(1, forca(g, (y + dy + y0) * g.largura + x + dx + x0, dx, dy) / teto);
-        const novo = c + Math.hypot(dx, dy) * (0.04 + (1 - borda) ** 2 + 0.12 * Math.max(0, desvio[j]!) ** 2);
-        if (novo < custo[j]!) {
-          custo[j] = novo;
-          veio[j] = i;
-          fila.push(novo, j);
-        }
-      }
-    }
-  }
-  const saida: V2[] = [];
-  for (let i = fim; i >= 0; i = veio[i]!) saida.push([(i % w) + x0, Math.floor(i / w) + y0]);
-  return saida.length > 1 ? saida.reverse() : reta(a, b);
 }
 
 /** Ajuste de fração de pixel: parábola do contraste na direção normal ao caminho. */
@@ -165,26 +52,115 @@ function refinar(g: Gradiente, pontos: V2[]): V2[] {
   });
 }
 
-export function tracar(g: Gradiente, marcados: readonly V2[], opcoes: OpcoesTracado): Tracado {
+const PASSO_GUIA = 1.5;
+/** Quanto o caminho pode mudar de afastamento entre duas amostras da guia (px). */
+const SALTO = 2;
+
+interface Amostra {
+  p: V2;
+  n: V2;
+  dir: V2;
+  /** Aqui o afastamento pode mudar de uma vez (quina marcada). */
+  solta: boolean;
+}
+
+/** Guia lisa pelos pontos marcados (Catmull-Rom; na quina a tangente é a do próprio trecho). */
+function guia(marcados: readonly V2[], fechado: boolean, quinas: ReadonlySet<number>): { amostras: Amostra[]; marcas: number[] } {
   const n = marcados.length;
-  const viz = (i: number): V2 => marcados[opcoes.fechado ? (i + n) % n : Math.max(0, Math.min(n - 1, i))]!;
-  const base = marcados.map((p, i): V2 => {
-    if (opcoes.livre) return p;
-    const dir: V2 = [viz(i + 1)[0] - viz(i - 1)[0], viz(i + 1)[1] - viz(i - 1)[1]];
-    return assentar(g, p, dir, opcoes.faixa * 0.75);
-  });
-  const pontos: V2[] = [];
+  const em = (i: number): V2 => marcados[fechado ? (i + n) % n : Math.max(0, Math.min(n - 1, i))]!;
+  const amostras: Amostra[] = [];
   const marcas: number[] = [];
-  const trechos = opcoes.fechado ? n : n - 1;
+  const trechos = fechado ? n : n - 1;
   for (let i = 0; i < trechos; i++) {
-    const a = base[i]!;
-    const b = base[(i + 1) % n]!;
-    const trecho = opcoes.livre ? reta(a, b) : caminho(g, a, b, opcoes.faixa);
-    marcas.push(pontos.length);
-    pontos.push(...(i + 1 < trechos || opcoes.fechado ? trecho.slice(0, -1) : trecho));
+    const [a, b] = [em(i), em(i + 1)];
+    const corda: V2 = [b[0] - a[0], b[1] - a[1]];
+    const len = Math.hypot(...corda);
+    // Tangente limitada à corda, para marcas desiguais não fazerem laço.
+    const tangente = (k: number): V2 => {
+      if (quinas.has((k + n) % n) || (!fechado && (k <= 0 || k >= n - 1))) return corda;
+      const t: V2 = [(em(k + 1)[0] - em(k - 1)[0]) / 2, (em(k + 1)[1] - em(k - 1)[1]) / 2];
+      const escala = Math.min(1, len / (Math.hypot(...t) || 1));
+      return [t[0] * escala, t[1] * escala];
+    };
+    const [ma, mb] = [tangente(i), tangente(i + 1)];
+    const passos = Math.max(1, Math.round(len / PASSO_GUIA));
+    marcas.push(amostras.length);
+    for (let k = 0; k < passos + (i === trechos - 1 && !fechado ? 1 : 0); k++) {
+      const t = k / passos;
+      const [t2, t3] = [t * t, t * t * t];
+      const h = [2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, -2 * t3 + 3 * t2, t3 - t2];
+      const d = [6 * t2 - 6 * t, 3 * t2 - 4 * t + 1, -6 * t2 + 6 * t, 3 * t2 - 2 * t];
+      const soma = (w: number[], c: 0 | 1): number => w[0]! * a[c] + w[1]! * ma[c] + w[2]! * b[c] + w[3]! * mb[c];
+      const m = Math.hypot(soma(d, 0), soma(d, 1)) || 1;
+      const dir: V2 = [soma(d, 0) / m, soma(d, 1) / m];
+      amostras.push({ p: [soma(h, 0), soma(h, 1)], n: [-dir[1], dir[0]], dir, solta: k === 0 && quinas.has(i) });
+    }
   }
-  if (!opcoes.fechado) marcas.push(pontos.length - 1);
+  if (!fechado) marcas.push(amostras.length - 1);
+  return { amostras, marcas };
+}
+
+/**
+ * Afastamento de cada amostra em relação à guia: o caminho contínuo de maior contraste (programação dinâmica). Como o
+ * afastamento só varia aos poucos, um reflexo ou uma borda vizinha mais forte não puxa o traçado em degraus.
+ */
+function afastamentos(g: Gradiente, amostras: readonly Amostra[], faixa: number): number[] {
+  const alcance = Math.max(1, Math.round(faixa));
+  const largura = 2 * alcance + 1;
+  const forcas = amostras.map((a) =>
+    Array.from({ length: largura }, (_, j) => amostra(g, a.p[0] + a.n[0] * (j - alcance), a.p[1] + a.n[1] * (j - alcance), a.dir[0], a.dir[1])),
+  );
+  // Régua local: o contraste que vale "borda" é o típico do melhor candidato da vizinhança, não o do reflexo mais claro.
+  const melhores = forcas.map((f) => Math.max(...f));
+  const veio = amostras.map(() => new Int16Array(largura));
+  let custo = new Float64Array(largura);
+  for (let i = 0; i < amostras.length; i++) {
+    const vizinhos = melhores.slice(Math.max(0, i - 20), i + 21).sort((x, y) => x - y);
+    // Satura cedo: toda borda nítida vale o mesmo e quem decide entre duas é a distância à guia.
+    const teto = Math.max(BORDA_FRACA * 2, Math.min(BORDA_FRACA * 6, vizinhos[Math.floor(vizinhos.length / 2)]! * 0.5));
+    const novo = new Float64Array(largura);
+    for (let j = 0; j < largura; j++) {
+      const desvio = (j - alcance) / alcance;
+      const local = (1 - Math.min(1, forcas[i]![j]! / teto)) ** 2 + 0.4 * desvio * desvio;
+      let [melhor, de] = [0, j];
+      if (i > 0) {
+        melhor = Infinity;
+        const salto = amostras[i]!.solta ? largura : SALTO;
+        for (let k = Math.max(0, j - salto); k <= Math.min(largura - 1, j + salto); k++) {
+          const c = custo[k]! + (amostras[i]!.solta ? 0 : 0.2 * (k - j) ** 2);
+          if (c < melhor) [melhor, de] = [c, k];
+        }
+      }
+      veio[i]![j] = de;
+      novo[j] = melhor + local;
+    }
+    custo = novo;
+  }
+  let j = custo.reduce((m, c, k) => (c < custo[m]! ? k : m), 0);
+  const saida = new Array<number>(amostras.length);
+  for (let i = amostras.length - 1; i >= 0; i--) {
+    saida[i] = j - alcance;
+    j = veio[i]![j]!;
+  }
+  return saida;
+}
+
+export function tracar(g: Gradiente, marcados: readonly V2[], opcoes: OpcoesTracado): Tracado {
+  const fechado = opcoes.fechado === true;
+  const { amostras, marcas } = guia(marcados, fechado, opcoes.quinas ?? new Set());
+  let desvios = amostras.map(() => 0);
+  if (!opcoes.livre) {
+    // No fechado, as pontas se emendam: repete um pedaço antes e depois e fica com o miolo.
+    const k = fechado ? Math.min(40, amostras.length) : 0;
+    const volta = k ? [...amostras.slice(-k), ...amostras, ...amostras.slice(0, k)] : amostras;
+    desvios = afastamentos(g, volta, opcoes.faixa).slice(k, k + amostras.length);
+  }
+  const preso = (v: number, max: number): number => Math.max(0, Math.min(max - 1, v));
+  const pontos = amostras.map((a, i): V2 => [preso(a.p[0] + a.n[0] * desvios[i]!, g.largura), preso(a.p[1] + a.n[1] * desvios[i]!, g.altura)]);
   const finos = opcoes.livre ? pontos : refinar(g, pontos);
-  const sobre = pontos.filter((p) => Math.hypot(g.gx[Math.round(p[1]) * g.largura + Math.round(p[0])] ?? 0, g.gy[Math.round(p[1]) * g.largura + Math.round(p[0])] ?? 0) > BORDA_FRACA * 1.5);
+  const sobre = pontos.filter((p) => {
+    const i = Math.round(p[1]) * g.largura + Math.round(p[0]);
+    return Math.hypot(g.gx[i] ?? 0, g.gy[i] ?? 0) > BORDA_FRACA * 1.5;
+  });
   return { pontos: finos, marcas, apoio: opcoes.livre ? 0 : sobre.length / Math.max(1, pontos.length) };
 }
