@@ -8462,9 +8462,7 @@ impl FrameGraph {
                                     base_batch
                                 }
                             } else if !use_ai_denoise && needs_aa && !all_sky && cur_batch_idx < 16 {
-                                // Sem redutor de ruído, mantém peso igual (4 spp) em até 16 posições Halton
-                                // subpixel; antes os lotes 4..6 recebiam 16 spp cada (75% do peso) e geravam degraus.
-                                orc.max_spp.saturating_sub(samples_done).clamp(1, 4)
+                                tile_aa_no_denoise_batch_spp(orc.max_spp, samples_done, base_batch)
                             } else {
                                 base_batch
                             };
@@ -8476,8 +8474,7 @@ impl FrameGraph {
                                 break 'tiles;
                             }
                             let mut sky_encoded_this_batch = false;
-                            let max_aa_gb = if !use_ai_denoise { 16 } else { 8 };
-                            let need_gbuffer = cur_batch_idx == 0 || (needs_aa && cur_batch_idx < max_aa_gb);
+                            let need_gbuffer = tile_needs_gbuffer(cur_batch_idx, needs_aa, all_sky);
                             if need_gbuffer {
                                 let jitter = if cur_batch_idx == 0 {
                                     [0.0, 0.0]
@@ -9491,6 +9488,25 @@ fn tile_aa_jitter_ndc(batch: u32, full_w: u32, full_h: u32) -> [f32; 2] {
     let jx = halton(batch + 1, 2) - 0.5;
     let jy = halton(batch + 1, 3) - 0.5;
     [jx * 2.0 / full_w.max(1) as f32, jy * 2.0 / full_h.max(1) as f32]
+}
+
+/// Número de lotes subpixel distribuídos com peso igual na captura em blocos sem redutor de ruído.
+const TILE_AA_UNIFORM_BATCHES: u32 = 16;
+
+/// Amostras por lote para distribuir `max_spp` igualmente pelas 16 posições subpixel sem redutor de ruído.
+fn tile_aa_no_denoise_batch_spp(max_spp: u32, samples_done: u32, fallback_batch: u32) -> u32 {
+    let rem = max_spp.saturating_sub(samples_done);
+    if rem == 0 {
+        return fallback_batch;
+    }
+    let aa_spp = max_spp.div_ceil(TILE_AA_UNIFORM_BATCHES).clamp(4, 16);
+    rem.clamp(1, aa_spp)
+}
+
+/// Indica se o lote atual precisa rasterizar o G-buffer com deslocamento subpixel próprio.
+/// Evita congelar vários lotes finais em uma única posição subpixel de borda extrema.
+fn tile_needs_gbuffer(cur_batch_idx: u32, needs_aa: bool, all_sky: bool) -> bool {
+    cur_batch_idx == 0 || (needs_aa && !all_sky)
 }
 
 /// Ganho da visibilidade de céu de um interior fechado de dia enquanto o GI (DDGI) ainda não está pronto.
@@ -10587,5 +10603,26 @@ mod casa_vitrine_v4_tests {
         assert_eq!(ring.take_oldest_ready(), None);
         assert_eq!(ring.dropped(), 0);
         assert_eq!(ring.last_published(), Some(f2.seq));
+    }
+
+    #[test]
+    fn lotes_aa_em_blocos_distribuem_peso_uniforme_sem_congelar_subpixel() {
+        for (max_spp, esperado_por_lote) in [(64_u32, 4_u32), (128_u32, 8_u32)] {
+            let mut done = 0_u32;
+            let mut lotes = Vec::new();
+            let mut idx = 0_u32;
+            while done < max_spp {
+                let spp = tile_aa_no_denoise_batch_spp(max_spp, done, 16);
+                assert!(tile_needs_gbuffer(idx, true, false), "todo lote AA com geometria precisa de G-buffer");
+                lotes.push(spp);
+                done += spp;
+                idx += 1;
+            }
+            assert_eq!(lotes.len(), 16);
+            assert!(lotes.iter().all(|&s| s == esperado_por_lote), "lotes={lotes:?}");
+        }
+        assert!(tile_needs_gbuffer(0, false, true));
+        assert!(!tile_needs_gbuffer(1, true, true), "bloco só de céu não precisa rerasterizar G-buffer");
+        assert!(tile_needs_gbuffer(16, true, false), "lote extra além de 16 não pode reusar G-buffer congelado");
     }
 }
