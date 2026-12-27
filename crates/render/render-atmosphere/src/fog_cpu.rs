@@ -372,6 +372,6 @@ mod tests {
         assert!(sample.transmittance > 0.8 && sample.transmittance < 0.95, "T={}", sample.transmittance);
         assert!(sample.radiance[0] > 0.0);
         assert!(sample.radiance[0] < sample.radiance[1] && sample.radiance[1] < sample.radiance[2]);
-        assert_eq!(sample.radiance[2] / sample.radiance[0] > 1.2, true);
+        assert!(sample.radiance[2] / sample.radiance[0] > 1.2);
     }
 }

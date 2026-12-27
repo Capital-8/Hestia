@@ -195,12 +195,7 @@ fn ligacao_da_nevoa_bate_com_a_referencia_em_cpu() {
     const FOG_UI_TO_EXTINCTION: f32 = 0.0025;
     const FOG_PHYSICAL_ANISOTROPY: f32 = 0.35;
     const FOG_SCATTER_ALBEDO: [f32; 3] = [0.72, 0.80, 0.90];
-    const INV_VP_100M: [[f32; 4]; 4] = [
-        [1.0, 0.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0, 0.0],
-        [0.0, 0.0, 200.0, 0.0],
-        [0.0, 0.0, 0.0, 1.0],
-    ];
+    const INV_VP_100M: [[f32; 4]; 4] = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 200.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
     let mut settings = sky_settings();
     settings.atmosphere.fog.density = 1.0;
     settings.atmosphere.fog.height = 50.0;

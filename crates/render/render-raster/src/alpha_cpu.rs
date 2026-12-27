@@ -135,7 +135,7 @@ pub fn glass_ibl_sky_scale(sky_visibility: f32) -> f32 {
 fn smoothstep_cpu(edge0: f32, edge1: f32, x: f32) -> f32 {
     let span = (edge1 - edge0).max(1e-6);
     let t = ((x - edge0) / span).clamp(0.0, 1.0);
-    return t * t * (3.0 - 2.0 * t);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// Atenuação gradual de refração junto às quatro bordas da tela (`alpha_ssr.wgsl`).
@@ -306,7 +306,7 @@ mod tests {
     fn refracao_de_vidro_atenua_suave_na_borda_esquerda_sem_degrau() {
         let delta_u = -0.03_f32;
         let dx = 1.0 / 1920.0;
-        let mut prev_u = None;
+        let mut prev_u: Option<f32> = None;
         for step in 2..288 {
             let sx = step as f32 * dx;
             let cand_raw = [sx + delta_u, 0.5];
@@ -314,10 +314,7 @@ mod tests {
             let cand_clamped = cand_raw[0].clamp(0.005, 0.995);
             let refr_u = sx + (cand_clamped - sx) * fade;
             if let Some(p) = prev_u {
-                assert!(
-                    (refr_u - p).abs() <= 4.0 * dx,
-                    "salto na borda esquerda em x={sx:.5}: {p:.6} -> {refr_u:.6}"
-                );
+                assert!((refr_u - p).abs() <= 4.0 * dx, "salto na borda esquerda em x={sx:.5}: {p:.6} -> {refr_u:.6}");
             }
             prev_u = Some(refr_u);
         }
@@ -349,7 +346,7 @@ mod tests {
         // Ao longo de uma coluna próxima, variação entre linhas vizinhas é suave (sem liga/desliga).
         for col in [27.0_f32, 28.0, 29.0, 34.0, 35.0] {
             let u = (col + 0.5) / w as f32;
-            let mut prev = None;
+            let mut prev: Option<f32> = None;
             for y in 16..48 {
                 let v = glass_refr_validity(&depths, w, h, [u, (y as f32 + 0.5) / h as f32], glass_z);
                 if let Some(p) = prev {

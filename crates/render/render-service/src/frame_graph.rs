@@ -4194,8 +4194,7 @@ impl FrameGraph {
                 texture_warnings
             }
         };
-        let (upload_arc, material_set_arc, materials_fold, static_bounds, _) =
-            self.cached_upload.as_ref().expect("cached_upload preenchido acima");
+        let (upload_arc, material_set_arc, materials_fold, static_bounds, _) = self.cached_upload.as_ref().expect("cached_upload preenchido acima");
         let upload_arc = std::sync::Arc::clone(upload_arc);
         let material_set_arc = std::sync::Arc::clone(material_set_arc);
         let upload = upload_arc.as_ref();

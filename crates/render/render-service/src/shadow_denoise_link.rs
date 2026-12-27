@@ -379,6 +379,7 @@ mod tests {
     #[test]
     #[ignore = "gpu: roda só na validação de qualidade"]
     fn denoise_da_sombra_ligado_bate_com_a_referencia_em_cpu() {
+        use bytemuck::cast_slice;
         use render_raster::readback::{fill_color_texture_clear, fill_depth_texture, read_texture};
         use render_raster::shadow_denoise_cpu::{denoise_frame, ShadowDenoiseFrame};
 
@@ -400,7 +401,12 @@ mod tests {
         fill_color_texture_clear(
             &gpu,
             &targets.gbuffer_normal_rough.texture,
-            wgpu::Color { r: 0.0, g: 0.0, b: 1.0, a: 0.0 },
+            wgpu::Color {
+                r: 0.0,
+                g: 0.0,
+                b: 1.0,
+                a: 0.0,
+            },
         );
         fill_color_texture_clear(&gpu, &targets.gbuffer_velocity.texture, wgpu::Color::TRANSPARENT);
 

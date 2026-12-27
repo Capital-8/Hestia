@@ -1047,7 +1047,12 @@ mod tests {
         fill_color_texture_clear(
             &gpu,
             &targets.gbuffer_normal_rough.texture,
-            wgpu::Color { r: 0.0, g: 0.0, b: 1.0, a: 0.0 },
+            wgpu::Color {
+                r: 0.0,
+                g: 0.0,
+                b: 1.0,
+                a: 0.0,
+            },
         );
         // Material: metalness 128/255, specular 64/255, shading 0, flags 255/255.
         fill_color_texture_clear(
