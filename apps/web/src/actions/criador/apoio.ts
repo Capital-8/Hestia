@@ -5,7 +5,7 @@
 
 import { ActionError, type ActionContext, type ActionResult, type JsonValue } from '@hestia/action-api';
 import {
-  definicaoMaterialUnico,
+  definicaoMaterialUnico, materiaisParecidos,
   validarFamilia,
   type Familia,
 } from '@hestia/model';
@@ -39,9 +39,10 @@ export function exigir(erro: string | null, dica = ''): void {
 export function materialValido(ctx: ActionContext, f: Familia, valor: JsonValue | undefined, campo = 'material'): string {
   const id = texto(valor, campo);
   if (f.parametros.some((p) => p.id === id) || lerProjeto(ctx).materials?.[id] || definicaoMaterialUnico(id)) return id;
+  const perto = materiaisParecidos(id);
   throw new ActionError(
     'invalid_params',
-    `material inexistente: "${id}". Consulte material.listar e use um id de lá (ex.: comp_carvalho, comp_nogueira, comp_branco, comp_grafite, comp_aco_preto_fosco, comp_vidro_incolor, comp_tecido_linho, comp_tecido_couro).`,
+    `material inexistente: "${id}".${perto.length ? ` Os mais próximos: ${perto.join(', ')}.` : ''} Consulte material.listar e use um id de lá (ex.: comp_carvalho, comp_nogueira, comp_branco, comp_grafite, comp_aco_preto_fosco, comp_vidro_incolor, comp_tecido_linho, comp_tecido_couro).`,
     { [campo]: id },
   );
 }

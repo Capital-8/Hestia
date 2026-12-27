@@ -14,6 +14,7 @@ import {
 import { numero, numeroOpcional, objeto, texto, textoOpcional, textos, type JsonObject } from '../content/common.ts';
 import { exigir, gravar, lerFamilia, materialValido } from './apoio.ts';
 import { gravarCorpo } from './corpo.ts';
+import { comCurvas } from './forma/comCurvas.ts';
 import { montarForma, type FormaMontada } from './formas.ts';
 
 const ID: ParamSchema = { type: 'string', minLength: 1, maxLength: 64 };
@@ -21,7 +22,7 @@ const LIVRE: ParamSchema = { type: 'object' };
 const TRIO: ParamSchema = { type: 'array' };
 
 /** Campos de lugar e de transformação, comuns a todos os corpos. */
-const LUGAR: Record<string, ParamSchema> = {
+export const LUGAR: Record<string, ParamSchema> = {
   familiaId: ID,
   id: ID,
   nome: { type: 'string', maxLength: 120 },
@@ -59,7 +60,7 @@ function estufar(forma: FormaCorpo, alturaM: number, topo: number, base: number)
   return { ...forma, altura: String(Math.round(total * 1e6) / 1e3), vertices };
 }
 
-function estofado(params: JsonObject): FormaMontada {
+export function estofado(params: JsonObject): FormaMontada {
   if (!Array.isArray(params.tamanho) || params.tamanho.length !== 3) {
     throw new ActionError('invalid_params', '"tamanho" deve ser [largura, profundidade, altura] em mm');
   }
@@ -109,7 +110,7 @@ export const corpoActions: readonly ActionDef[] = [
     mutates: true,
     run(ctx, params): ActionResult {
       const f = lerFamilia(ctx, params.familiaId);
-      const montada = montarForma(params.forma);
+      const montada = montarForma(comCurvas(params.forma));
       const r = gravarCorpo(ctx, f, params, { montada, papel: 'corpo' });
       return gravar(f, r);
     },

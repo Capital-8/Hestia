@@ -15,7 +15,7 @@ export const EXEMPLOS_FORMA: readonly ExemploForma[] = [
   { nome: 'caixa', chamada: { forma: { tipo: 'caixa', tamanho: [600, 400, 30], raio: 40, boleado: 6 }, posicao: lugar } },
   { nome: 'macia (cantos redondos, topo cheio)', chamada: { forma: { tipo: 'macia', tamanho: [300, 400, 200], raio: 45, abaulamento: 15 }, posicao: lugar } },
   { nome: 'cilindro (eixo x, y ou z)', chamada: { forma: { tipo: 'cilindro', diametro: 80, altura: 200, eixo: 'x' }, posicao: lugar } },
-  { nome: 'torneado, pontos [raio, altura no eixo]', chamada: { forma: { tipo: 'torneado', eixo: 'z', pontos: [[60, 0], [90, 100], [40, 220]], suave: true }, posicao: lugar } },
+  { nome: 'torneado, pontos [raio, altura no eixo]; anel (pneu, aro): repita o 1º ponto no fim', chamada: { forma: { tipo: 'torneado', eixo: 'z', pontos: [[60, 0], [90, 100], [40, 220]], suave: true }, posicao: lugar } },
   { nome: 'contorno extrudado; 1 no ponto = quina', chamada: { forma: { tipo: 'contorno', eixo: 'x', pontos: [[0, 0, 1], [300, 0, 1], [260, 120], [120, 200], [0, 160]], comprimento: 400, suave: true } } },
   {
     nome: 'contorno com furos',

@@ -2,6 +2,7 @@
 
 import { ActionError, type CaptureCamera, type CaptureResult, type NormalizedCapture } from '@hestia/action-api';
 import type { Project } from '@hestia/model';
+import { solidosDe } from './geometria.ts';
 import { TOMADAS, type Tomada, type V3 } from './camera.ts';
 
 const VISTAS: Record<NonNullable<NormalizedCapture['vista']>, Tomada> = { ...TOMADAS, baixo: { azimute: 0, elevacao: -78, fov: 18 } };
@@ -19,6 +20,9 @@ function tomadaDeCamera(camera: CaptureCamera): Tomada {
 export async function capturarMovel(projeto: Project, n: NormalizedCapture): Promise<CaptureResult> {
   const familia = projeto.componentFamilies?.[n.familiaId!];
   if (!familia) throw new ActionError('not_found', `móvel inexistente: "${n.familiaId}". Use o id devolvido por criador.criar.`);
+  if (solidosDe(familia).solidos.length === 0) {
+    throw new ActionError('not_found', `nada para fotografar: o móvel "${familia.nome}" (${familia.id}) não tem nenhum corpo (a criação falhou ou nada foi gravado). Confira o erro da última ação.`);
+  }
   // Carregado só quando pedido: o visualizador 3D não entra nas outras capturas.
   const { fotografar } = await import('./foto.ts');
   const tomada: Tomada = n.camera ? tomadaDeCamera(n.camera) : VISTAS[n.vista ?? 'perspectiva'];

@@ -247,10 +247,37 @@ function erroDeApply(resultado: Extract<ApplyResult, { ok: false }>): ActionErro
   return new ActionError(codigo, resultado.message, { rev: resultado.rev });
 }
 
+/** Imagem em base64 nunca vai como texto ao modelo (estouraria a conversa). */
+function semBase64(valor: JsonValue): JsonValue {
+  return isRecord(valor) && typeof valor.imagemBase64 === 'string' ? ({ ...valor, imagemBase64: 'imagem omitida nesta conversa' } as unknown as JsonValue) : valor;
+}
+
+function extrairImagemVisualGenerica(id: string, valor: unknown): readonly ChatVisualCapture[] {
+  if (!isRecord(valor) || typeof valor.imagemBase64 !== 'string') return [];
+  const b64 = valor.imagemBase64;
+  if (b64.length === 0 || b64.length > CHAT_LIMITS.maxImageBase64) return [];
+  const label = id === 'criador.tracar' ? 'Traçado na referência' : id === 'criador.referencia' ? 'Referência aberta' : `Imagem (${id})`;
+  return [{
+    kind: 'movel',
+    label,
+    image: {
+      mime: 'image/png',
+      base64: b64,
+      ...(typeof valor.width === 'number' ? { width: valor.width } : {}),
+      ...(typeof valor.height === 'number' ? { height: valor.height } : {}),
+      caption: label,
+    },
+  }];
+}
+
 async function consultar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
   const kind = textoObrigatorio(args, 'kind', 160);
   const resultado = (await portas.query(kind, parametros(args))) ?? null;
-  return saida(resumoConsulta(kind, resultado), { kind, result: resultado });
+  const visualCaptures = extrairImagemVisualGenerica(kind, resultado);
+  return {
+    ...saida(resumoConsulta(kind, resultado), { kind, result: semBase64(resultado) }),
+    ...(visualCaptures.length > 0 ? { visualCaptures } : {}),
+  };
 }
 
 async function descrever(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
@@ -296,10 +323,15 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
   if (commands.length === 0) {
     const cmp = extrairComparacaoVisual(id, base, saidaAcao.result, saida);
     if (cmp) return cmp;
-    const semGravar = { ...base, applied: false } as unknown as JsonValue;
+    const visualCaptures = extrairImagemVisualGenerica(id, saidaAcao.result);
+    const semImagem = 'result' in base ? { ...base, result: semBase64(base.result as JsonValue) } : base;
+    const semGravar = { ...semImagem, applied: false } as unknown as JsonValue;
     // O fluxograma vai inteiro para o painel desenhar (ao modelo segue só o resumo, ver `turn.ts`).
     if (id === 'fluxo.propor') return { detail: 'fluxograma proposto', result: semGravar };
-    return saida('sem alterações', semGravar);
+    return {
+      ...saida('sem alterações', semGravar),
+      ...(visualCaptures.length > 0 ? { visualCaptures } : {}),
+    };
   }
   const ensaio = await portas.apply(id, commands, { baseRev: saidaAcao.rev, dryRun: true });
   if (!ensaio.ok) throw erroDeApply(ensaio);

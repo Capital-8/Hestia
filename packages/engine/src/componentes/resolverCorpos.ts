@@ -296,6 +296,7 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
         indices: forma.indices,
         dimensaoBase: forma.dimensaoBase,
         ...(forma.ancoras ? { ancoras: forma.ancoras } : {}),
+        ...(forma.origemArquivo === 'contornos' ? { uvCaixa: true } : {}),
       };
     }
   }
