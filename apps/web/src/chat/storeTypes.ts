@@ -7,12 +7,37 @@ import type { ChatSessaoResumo } from './sessoes.ts';
 import type {
   ChatConfigureRequest,
   ChatCriticReport,
+  ChatDiffMedida,
   ChatEvent,
+  ChatImage,
   ChatInfo,
   ChatModel,
   ChatModelsRequest,
+  ChatMovelPrefs,
+  ChatMovelStage,
+  ChatReferenceCard,
+  ChatReferenceItem,
+  ChatRefinementRound,
+  ChatStageDecision,
   ChatThread,
 } from './types.ts';
+
+export interface EtapaAtivaChat {
+  readonly stageId: string;
+  readonly stage: ChatMovelStage;
+  readonly title: string;
+  readonly summary?: string;
+  readonly awaitingConfirm: boolean;
+  readonly diffsMm?: readonly ChatDiffMedida[];
+  readonly image?: ChatImage;
+}
+
+export interface ConsentimentoBuscaPendente {
+  readonly consentId: string;
+  readonly provider: string;
+  readonly model: string;
+  readonly query: string;
+}
 
 export interface CartaoPendente {
   readonly proposalId: string;
@@ -66,6 +91,16 @@ export interface ChatState {
   readonly confirmarAntes: boolean;
   /** "Conferir visualmente ao terminar": captura plantas/3D/corte após construção grande (ligado por padrão). */
   readonly conferirVisual: boolean;
+  /** Preferências do fluxo de móveis (confirmar etapas, busca, revisão separada, limites). */
+  readonly movelPrefs: ChatMovelPrefs;
+  /** Cartão atual de referências (busca + imagens/links do usuário). */
+  readonly referencias: ChatReferenceCard | null;
+  /** Etapa atual do fluxo de móveis (a..d). */
+  readonly etapaAtual: EtapaAtivaChat | null;
+  /** Rodadas do controlador de refino autônomo do móvel. */
+  readonly rodadasRefino: readonly ChatRefinementRound[];
+  /** Pedido de confirmação de custo antes da primeira busca na internet. */
+  readonly consentimentoBusca: ConsentimentoBuscaPendente | null;
   /** Cartão pendente (Aplicar/Descartar). */
   readonly proposta: CartaoPendente | null;
   /** Cartão pendente de um assistente externo (app instalado, onde o chat usa outro canal). */
@@ -84,6 +119,12 @@ export interface ChatState {
   readonly fluxograma: { readonly proposta: Extract<ChatEvent, { type: 'fluxograma' }>['proposta'] } | null;
   definirConfirmar(valor: boolean): void;
   definirConferirVisual(valor: boolean): void;
+  definirMovelPrefs(patch: Partial<ChatMovelPrefs>): void;
+  removerReferencia(itemId: string): void;
+  adicionarReferencia(item: ChatReferenceItem): void;
+  decidirEtapa(stageId: string, decisao: ChatStageDecision): Promise<void>;
+  decidirConsentimentoBusca(consentId: string, aceitar: boolean): Promise<void>;
+  decidirRefino(acao: 'parar' | 'aceitar'): Promise<void>;
   decidir(aplicar: boolean): Promise<void>;
   aprovarFluxograma(mensagem: string): Promise<void>;
   ajustarFluxograma(mensagem: string): Promise<void>;
@@ -108,7 +149,7 @@ export interface ChatState {
   apagarSessao(threadId: string): Promise<void>;
   renomearProjeto(novoId: string): void;
   refreshInfo(): Promise<void>;
-  send(text: string): Promise<void>;
+  send(text: string, images?: readonly ChatImage[]): Promise<void>;
   stop(): Promise<void>;
   clear(): Promise<void>;
   exportar(): void;

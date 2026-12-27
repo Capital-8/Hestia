@@ -1,6 +1,6 @@
 /** Uma rodada do loop de ferramentas do chat: lê linhas SSE, acumula `tool_calls` e executa cada chamada. */
 
-import { CHAT_LIMITS, type ChatEvent } from '../chat.ts';
+import { CHAT_LIMITS, type ChatEvent, type ChatVisualCapture } from '../chat.ts';
 import { ActionError } from '../types.ts';
 import { CHAT_TOOL_RESULT_MAX, type ChatToolExecutor } from './tools.ts';
 import { propostaDeFluxograma, resumoDaPropostaParaModelo } from './fluxograma.ts';
@@ -20,6 +20,7 @@ export interface SessaoTurno {
   readonly controller: AbortController;
   readonly emit: (event: ChatEvent) => void;
   readonly total: { chars: number; emitiuTexto?: boolean };
+  readonly aoCapturarVisual?: (captures: readonly ChatVisualCapture[]) => void;
 }
 
 export type RodadaTurno =
@@ -159,8 +160,16 @@ export async function executarFerramenta(
     const args = argsDaChamada(chamada.argumentos);
     const resultado = await executor(chamada.nome, args);
     const detalhe = detalheDe(resultado);
-    const proposta = propostaDeFluxograma(chamada.nome, args, resultado);
-    const conteudo = limitarTexto(serializar(proposta ? resumoDaPropostaParaModelo(proposta) : resultado), CHAT_TOOL_RESULT_MAX);
+    const capturas =
+      typeof resultado === 'object' && resultado !== null && !Array.isArray(resultado)
+        ? ((resultado as Record<string, unknown>).visualCaptures as readonly ChatVisualCapture[] | undefined)
+        : undefined;
+    const resultadoSemBinario =
+      capturas && typeof resultado === 'object' && resultado !== null
+        ? { ...(resultado as Record<string, unknown>), visualCaptures: undefined }
+        : resultado;
+    const proposta = propostaDeFluxograma(chamada.nome, args, resultadoSemBinario);
+    const conteudo = limitarTexto(serializar(proposta ? resumoDaPropostaParaModelo(proposta) : resultadoSemBinario), CHAT_TOOL_RESULT_MAX);
     sessao.total.chars += conteudo.length;
     sessao.emit({
       type: 'tool',
@@ -170,6 +179,10 @@ export async function executarFerramenta(
       status: 'done',
       ...(detalhe === undefined ? {} : { detail: detalhe }),
     });
+    if (capturas && capturas.length > 0) {
+      sessao.emit({ type: 'visual', threadId: sessao.threadId, captures: capturas });
+      sessao.aoCapturarVisual?.(capturas);
+    }
     if (proposta) sessao.emit({ type: 'fluxograma', threadId: sessao.threadId, proposta });
     return conteudo;
   } catch (erro) {

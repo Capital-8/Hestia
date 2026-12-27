@@ -17,11 +17,14 @@ import {
   type ChatInfo,
   type ChatModelsRequest,
   type ChatModelsResult,
+  type ChatMovelPrefs,
   type ChatSendRequest,
+  type ChatStageDecision,
   type ChatUndoResult,
   type ChatVisualCapture,
 } from '@hestia/action-api';
 import { normalizarModelos } from './modelos.ts';
+import { lerImagemChat, parseEventoMovel } from './clientMovel.ts';
 
 /** O mínimo do `AgentClient` que o chat usa (um dublê nos testes basta). */
 export interface ChatAgent {
@@ -48,6 +51,14 @@ export interface ChatTransport {
   policy(confirmBeforeApply: boolean): Promise<ChatInfo>;
   /** Liga/desliga "Conferir visualmente ao terminar" no transporte. */
   visual?(conferirVisualmente: boolean): Promise<void>;
+  /** Sincroniza preferências do fluxo de móveis/referências/refino. */
+  movelPrefs?(prefs: Partial<ChatMovelPrefs>): Promise<void>;
+  /** Responde à confirmação das etapas (a) e (b) do móvel. */
+  stageDecide?(stageId: string, decisao: ChatStageDecision): Promise<void>;
+  /** Responde ao aviso de custo antes da primeira busca na internet. */
+  searchConsentDecide?(consentId: string, aceitar: boolean): Promise<void>;
+  /** Solicita parada ou aceite da versão atual no refino autônomo. */
+  refinoDecide?(threadId: string, acao: 'parar' | 'aceitar'): Promise<void>;
   /** Resposta ao cartão do pedido (Aplicar/Descartar). */
   decide(proposalId: string, apply: boolean): Promise<void>;
   /** Desfaz o último passo gravado pelo assistente (o pedido inteiro); recusa vem como resultado. */
@@ -73,22 +84,15 @@ function lerFerramenta(data: Record<string, unknown>): Omit<Extract<ChatEvent, {
 
 function lerCapturaVisual(valor: unknown): ChatVisualCapture | null {
   if (!isRecord(valor)) return null;
-  const kind = valor.kind === 'plan' || valor.kind === '3d' || valor.kind === 'section' ? valor.kind : null;
+  const kind =
+    valor.kind === 'plan' || valor.kind === '3d' || valor.kind === 'section' || valor.kind === 'movel' || valor.kind === 'comparacao'
+      ? valor.kind
+      : null;
   if (!kind) return null;
   const label = typeof valor.label === 'string' ? valor.label.trim().slice(0, 200) : '';
-  const imagem = isRecord(valor.image) ? valor.image : null;
-  if (!imagem || imagem.mime !== 'image/png' || typeof imagem.base64 !== 'string') return null;
-  if (imagem.base64.length === 0 || imagem.base64.length > CHAT_LIMITS.maxImageBase64) return null;
-  return {
-    kind,
-    label,
-    image: {
-      mime: 'image/png',
-      base64: imagem.base64,
-      ...(typeof imagem.width === 'number' && Number.isFinite(imagem.width) ? { width: imagem.width } : {}),
-      ...(typeof imagem.height === 'number' && Number.isFinite(imagem.height) ? { height: imagem.height } : {}),
-    },
-  };
+  const image = lerImagemChat(valor.image);
+  if (!image) return null;
+  return { kind, label, image };
 }
 
 const RESULTADOS = ['aplicado', 'recusado', 'vencido', 'falhou', 'desfeito'] as const;
@@ -225,7 +229,7 @@ export function parseChatEvent(data: unknown): ChatEvent | null {
       .filter((c): c is ChatVisualCapture => c !== null);
     return captures.length > 0 ? { type: 'visual', threadId, captures } : null;
   }
-  return null;
+  return parseEventoMovel(data, threadId);
 }
 
 function lerProvedor(v: unknown, metodo: string): ChatConfigureResult {
@@ -241,6 +245,11 @@ function lerProvedor(v: unknown, metodo: string): ChatConfigureResult {
     ...(typeof v.provider === 'string' ? { provider: v.provider.slice(0, 80) } : {}),
     ...(typeof v.confirmBeforeApply === 'boolean' ? { confirmBeforeApply: v.confirmBeforeApply } : {}),
     ...(typeof v.vision === 'boolean' ? { vision: v.vision } : {}),
+    ...(typeof v.webSearchSupported === 'boolean' ? { webSearchSupported: v.webSearchSupported } : {}),
+    ...(typeof v.webSearchDocUrl === 'string' ? { webSearchDocUrl: v.webSearchDocUrl.slice(0, 300) } : {}),
+    ...(typeof v.confirmStages === 'boolean' ? { confirmStages: v.confirmStages } : {}),
+    ...(typeof v.webSearchEnabled === 'boolean' ? { webSearchEnabled: v.webSearchEnabled } : {}),
+    ...(typeof v.separateReviewEnabled === 'boolean' ? { separateReviewEnabled: v.separateReviewEnabled } : {}),
   };
 }
 
@@ -313,6 +322,18 @@ export function createChatTransport(agent: ChatAgent): ChatTransport {
     },
     async visual(conferirVisualmente) {
       await agent.request('chat.visual', { conferirVisualmente });
+    },
+    async movelPrefs(prefs) {
+      await agent.request('chat.movelPrefs', prefs as Record<string, unknown>);
+    },
+    async stageDecide(stageId, decisao) {
+      await agent.request('chat.stageDecide', { stageId, ...decisao });
+    },
+    async searchConsentDecide(consentId, aceitar) {
+      await agent.request('chat.searchConsentDecide', { consentId, aceitar });
+    },
+    async refinoDecide(threadId, acao) {
+      await agent.request('chat.refinoDecide', { threadId, acao });
     },
     async decide(proposalId, apply) {
       const id = proposalId.trim();

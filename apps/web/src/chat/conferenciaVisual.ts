@@ -11,7 +11,12 @@ export function anexarCapturasVisuais(
   evento: EventoVisual,
   messages: readonly ChatMessage[],
 ): readonly ChatMessage[] | null {
-  const imagens = evento.captures.map((captura) => captura.image).slice(0, CHAT_LIMITS.maxImages);
+  const imagens = evento.captures
+    .map((captura) => ({
+      ...captura.image,
+      ...(captura.image.caption ?? captura.label ? { caption: (captura.image.caption ?? captura.label).slice(0, 160) } : {}),
+    }))
+    .slice(0, CHAT_LIMITS.maxImages);
   if (imagens.length === 0) return null;
   let indice = -1;
   for (let i = messages.length - 1; i >= 0; i--) {

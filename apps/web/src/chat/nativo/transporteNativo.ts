@@ -8,8 +8,11 @@
 import {
   ActionError,
   CHAT_LIMITS,
+  CHAT_MOVEL_PREFS_DEFAULT,
   CHAT_SYSTEM_PROMPT,
   CHAT_TOOLS,
+  ControladorConsentimentoBusca,
+  ControladorEtapasMovel,
   MemoriaDeIds,
   PoliticaDeGravacao,
   ESTADO_CONSTRUCAO_VISUAL_INICIAL,
@@ -19,20 +22,27 @@ import {
   construcaoVisualGrande,
   consumirLinhasSse,
   criarGuardaFluxograma,
-  encurtarResultadosAntigos,
+  executarBuscaReferenciaNoProvedor,
   executarFerramenta,
   executeChatTool,
   fitChatHistory,
+  mensagemDeCapturasVisuais,
   montarMensagens,
+  prepararMensagensParaProvedor,
   propostaDeFluxograma,
   modeloTemVisao,
   randomHex,
   registrarConstrucaoVisual,
   saidaDoGerador,
+  suporteBuscaDoProvedor,
+  type ChatMovelPrefs,
+  type ChatStageDecision,
   type ChatToolContext,
   type ChatToolOutcome,
   type ChatToolPorts,
+  type ChatVisualCapture,
   type EstadoConstrucaoVisual,
+  type JsonValue,
   type RodadaTurno,
   type SessaoTurno,
   type WireBody,
@@ -42,98 +52,11 @@ import {
 import type { ChatTransport } from '../client.ts';
 import { normalizarModelos } from '../modelos.ts';
 import type { ChatEvent, ChatInfo, ChatSendRequest, ChatUndoResult } from '../types.ts';
-import { criarPortaTauriIa, type EventoStreamTauri, type PortaTauriIa } from './portaTauri.ts';
+import { abrirCanalStream } from './canalStreamTauri.ts';
+import { criarPortaTauriIa, type PortaTauriIa } from './portaTauri.ts';
 import { criarPortasLocais } from './portasLocais.ts';
 
 export const NATIVO_MAX_TOOL_ROUNDS = 24;
-
-interface StreamCanal {
-  readonly linhas: AsyncIterable<string>;
-  readonly esperarInicio: Promise<{ readonly tipo: 'ok' } | { readonly tipo: 'http_error'; readonly status: number; readonly message: string } | { readonly tipo: 'error'; readonly message: string }>;
-  fechar(): void;
-}
-
-function abrirCanalStream(
-  porta: PortaTauriIa,
-  streamId: string,
-  signal: AbortSignal,
-): Promise<StreamCanal> {
-  const fila: string[] = [];
-  let acordarLinha: (() => void) | null = null;
-  let encerrado = false;
-  let inicioResolvido = false;
-  let resolverInicio!: (res: { readonly tipo: 'ok' } | { readonly tipo: 'http_error'; readonly status: number; readonly message: string } | { readonly tipo: 'error'; readonly message: string }) => void;
-  const esperarInicio = new Promise<{ readonly tipo: 'ok' } | { readonly tipo: 'http_error'; readonly status: number; readonly message: string } | { readonly tipo: 'error'; readonly message: string }>((r) => {
-    resolverInicio = r;
-  });
-
-  const empurrar = (ev: EventoStreamTauri): void => {
-    if (ev.streamId !== streamId || encerrado) return;
-    if (ev.kind === 'line') {
-      if (!inicioResolvido) {
-        inicioResolvido = true;
-        resolverInicio({ tipo: 'ok' });
-      }
-      fila.push(ev.line);
-      acordarLinha?.();
-      acordarLinha = null;
-      return;
-    }
-    encerrado = true;
-    if (!inicioResolvido) {
-      inicioResolvido = true;
-      if (ev.kind === 'http_error') resolverInicio({ tipo: 'http_error', status: ev.status, message: ev.message });
-      else if (ev.kind === 'error') resolverInicio({ tipo: 'error', message: ev.message });
-      else resolverInicio({ tipo: 'ok' });
-    }
-    acordarLinha?.();
-    acordarLinha = null;
-  };
-
-  let unlisten: (() => void) | null = null;
-  const aoAbortar = (): void => {
-    encerrado = true;
-    if (!inicioResolvido) {
-      inicioResolvido = true;
-      resolverInicio({ tipo: 'ok' });
-    }
-    acordarLinha?.();
-    acordarLinha = null;
-  };
-  signal.addEventListener('abort', aoAbortar, { once: true });
-
-  return porta.ouvirStream(empurrar).then((off) => {
-    unlisten = off;
-    const fechar = (): void => {
-      encerrado = true;
-      signal.removeEventListener('abort', aoAbortar);
-      unlisten?.();
-      unlisten = null;
-      acordarLinha?.();
-      acordarLinha = null;
-    };
-    const linhas: AsyncIterable<string> = {
-      async *[Symbol.asyncIterator]() {
-        try {
-          while (!signal.aborted) {
-            if (fila.length > 0) {
-              const linha = fila.shift();
-              if (linha !== undefined) yield linha;
-              continue;
-            }
-            if (encerrado) break;
-            await new Promise<void>((r) => {
-              acordarLinha = r;
-            });
-          }
-        } finally {
-          fechar();
-        }
-      },
-    };
-    return { linhas, esperarInicio, fechar };
-  });
-}
 
 export interface TransporteNativoOpcoes {
   readonly porta?: PortaTauriIa;
@@ -147,20 +70,31 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
   if (!porta) throw new Error('transporte nativo indisponível fora do app desktop');
   const locais = opcoes.portasLocais ?? criarPortasLocais();
   const politica = new PoliticaDeGravacao();
+  const etapas = new ControladorEtapasMovel();
+  const consentimentoBusca = new ControladorConsentimentoBusca();
   const memoria = new MemoriaDeIds();
   const ouvintes = new Set<(event: ChatEvent) => void>();
   const ativos = new Map<string, { readonly controller: AbortController; streamId?: string }>();
   const guardaFluxograma = criarGuardaFluxograma();
   let conferirVisualmente = opcoes.conferirVisualmente ?? true;
+  let movelPrefs: ChatMovelPrefs = CHAT_MOVEL_PREFS_DEFAULT;
 
   const emitir = (event: ChatEvent): void => {
     for (const ouvinte of ouvintes) ouvinte(event);
   };
 
-  const comPolitica = (info: ChatInfo): ChatInfo => ({
-    ...info,
-    confirmBeforeApply: politica.confirmarAntes,
-  });
+  const comPolitica = (info: ChatInfo): ChatInfo => {
+    const busca = suporteBuscaDoProvedor(info.baseUrl, info.model);
+    return {
+      ...info,
+      confirmBeforeApply: politica.confirmarAntes,
+      webSearchSupported: busca.suporta,
+      ...(busca.docUrl ? { webSearchDocUrl: busca.docUrl } : {}),
+      confirmStages: movelPrefs.confirmStages,
+      webSearchEnabled: movelPrefs.webSearchEnabled,
+      separateReviewEnabled: movelPrefs.separateReviewEnabled,
+    };
+  };
 
   async function pedirRodada(
     threadId: string,
@@ -174,7 +108,7 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
   ): Promise<RodadaTurno> {
     const corpo = (comParalelo: boolean): WireBody => ({
       model,
-      messages: encurtarResultadosAntigos(mensagens),
+      messages: prepararMensagensParaProvedor(mensagens),
       stream: true,
       tools: CHAT_TOOLS,
       tool_choice: 'auto',
@@ -253,7 +187,16 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     }
 
     const total: { chars: number; emitiuTexto?: boolean } = { chars: 0 };
-    const turno: SessaoTurno = { threadId, controller, emit: emitir, total };
+    const capturasDoTurno: ChatVisualCapture[] = [];
+    const turno: SessaoTurno = {
+      threadId,
+      controller,
+      emit: emitir,
+      total,
+      aoCapturarVisual: (caps) => {
+        if (temVisao) capturasDoTurno.push(...caps);
+      },
+    };
     const contexto: ChatToolContext = politica.contexto(threadId, emitir, controller.signal);
     const comImagem = montado.messages.some((m) => typeof m.content !== 'string');
     let aplicouDesdeCritico = false;
@@ -262,10 +205,26 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     let podeConstruir = guardaFluxograma.iniciarTurno(threadId);
     let rodadaVisual = 0;
     let estadoConstrucao: EstadoConstrucaoVisual = ESTADO_CONSTRUCAO_VISUAL_INICIAL;
+    const registrarEtapa = (dados: { readonly stage: 'referencias' | 'volume' | 'pecas' | 'final'; readonly title: string; readonly summary?: string; readonly diffsMm?: readonly import('@hestia/action-api').ChatDiffMedida[] }) =>
+      etapas.registrarEtapa(threadId, dados, emitir, controller.signal);
+    const buscarReferencia = async (pedido: { readonly fabricante?: string; readonly modelo?: string; readonly ano?: string; readonly tipoPeca: string }): Promise<JsonValue> =>
+      (await executarBuscaReferenciaNoProvedor({
+        pedido,
+        baseUrl: info.baseUrl ?? '',
+        model: info.model,
+        providerLabel: info.provider ?? info.host ?? 'provedor',
+        threadId,
+        consentimento: consentimentoBusca,
+        emit: emitir,
+        signal: controller.signal,
+        chamarJson: async () => {
+          throw new Error('busca web direta indisponível no transporte nativo sem resposta JSON dedicada; use o bridge ou forneça referência manual');
+        },
+      })) as JsonValue;
     const executor = async (nome: string, args: unknown): Promise<ChatToolOutcome> => {
       const bloqueio = guardaFluxograma.validar(nome, args, podeConstruir);
       if (bloqueio) throw new ActionError('invalid_params', bloqueio);
-      const saida = await executeChatTool(nome, args, { ...locais, contexto });
+      const saida = await executeChatTool(nome, args, { ...locais, contexto, registrarEtapa, buscarReferencia });
       if (propostaDeFluxograma(nome, args, saida)) {
         guardaFluxograma.registrarProposta(threadId);
         podeConstruir = false;
@@ -352,6 +311,10 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
             return;
           }
         }
+        if (capturasDoTurno.length > 0) {
+          const msgVisual = mensagemDeCapturasVisuais(capturasDoTurno.splice(0));
+          if (msgVisual) mensagens = [...mensagens, msgVisual];
+        }
       }
     } catch (erro) {
       if (parado()) return;
@@ -399,6 +362,8 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     },
     async cancel(threadId) {
       politica.cancelar(threadId);
+      etapas.cancelar(threadId);
+      consentimentoBusca.cancelar(threadId);
       const entry = ativos.get(threadId);
       if (!entry) return;
       ativos.delete(threadId);
@@ -411,6 +376,18 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     },
     async visual(valor) {
       conferirVisualmente = valor;
+    },
+    async movelPrefs(patch) {
+      movelPrefs = { ...movelPrefs, ...patch };
+      if (typeof patch.confirmStages === 'boolean') etapas.definirConfirmarNasEtapas(patch.confirmStages);
+      if (typeof patch.webSearchEnabled === 'boolean') consentimentoBusca.definirAtiva(patch.webSearchEnabled);
+      if (typeof patch.webSearchConsentAccepted === 'boolean') consentimentoBusca.definirAvisoAceito(patch.webSearchConsentAccepted);
+    },
+    async stageDecide(stageId: string, decisao: ChatStageDecision) {
+      etapas.decidir(stageId, decisao);
+    },
+    async searchConsentDecide(consentId: string, aceitar: boolean) {
+      consentimentoBusca.decidir(consentId, aceitar);
     },
     async decide(proposalId, apply) {
       politica.decidir(proposalId, apply);
