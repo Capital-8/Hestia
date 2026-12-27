@@ -1749,13 +1749,12 @@ pub struct FrameGraph {
     sky_occlusion_cache: Option<(SceneHash, [i32; 3], bool)>,
 }
 
-/// Upload da cena, `MaterialSet`, assinatura dos materiais, caixa estática, avisos de textura e assinatura das texturas.
+/// Upload da cena, `MaterialSet`, assinatura dos materiais, caixa estática e assinatura das texturas.
 type CachedUpload = (
     std::sync::Arc<render_raster::SceneUpload>,
     std::sync::Arc<render_raster::pipeline::MaterialSet>,
     u64,
     Option<[f32; 6]>,
-    Vec<SceneWarning>,
     u64,
 );
 
@@ -4131,20 +4130,20 @@ impl FrameGraph {
         let textures_sig = crate::dirty_scene::textures_signature(&scene.textures);
         let upload_sig = crate::dirty_scene::compute_upload_signature(scene, extra_entities, extra_materials, scene_lights, upload_cfg);
         let mut upload_change = upload_sig.diff_from(self.cached_upload_sig);
-        if self.cached_upload.as_ref().is_none_or(|(_, _, _, _, _, ts)| *ts != textures_sig) {
+        if self.cached_upload.as_ref().is_none_or(|(_, _, _, _, ts)| *ts != textures_sig) {
             upload_change = crate::dirty_scene::UploadChange::Full;
         }
         let mut materials_changed = false;
         let mut shadow_mask_changed = false;
-        match upload_change {
-            crate::dirty_scene::UploadChange::None => {}
+        let texture_warnings = match upload_change {
+            crate::dirty_scene::UploadChange::None => Vec::new(),
             crate::dirty_scene::UploadChange::MaterialFactorsOnly => {
                 let texture_warnings = self.sync_textures(scene);
                 let new_upload = self
                     .uploader
                     .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
                 let new_fold = materials_table_fold(&new_upload.materials);
-                let reused_set = self.cached_upload.as_ref().and_then(|(_, mat_set, prev_fold, prev_bounds, _, _)| {
+                let reused_set = self.cached_upload.as_ref().and_then(|(_, mat_set, prev_fold, prev_bounds, _)| {
                     if self.pipelines.update_material_buffer(&self.gpu.queue, mat_set, &new_upload.materials) {
                         Some((std::sync::Arc::clone(mat_set), *prev_fold, *prev_bounds))
                     } else {
@@ -4153,7 +4152,7 @@ impl FrameGraph {
                 });
                 if let Some((mat_set, prev_fold, prev_bounds)) = reused_set {
                     materials_changed = prev_fold != new_fold;
-                    self.cached_upload = Some((std::sync::Arc::new(new_upload), mat_set, new_fold, prev_bounds, texture_warnings, textures_sig));
+                    self.cached_upload = Some((std::sync::Arc::new(new_upload), mat_set, new_fold, prev_bounds, textures_sig));
                 } else {
                     let new_set = std::sync::Arc::new(self.pipelines.material_set(&self.gpu, &new_upload.materials));
                     let new_bounds = new_upload
@@ -4163,13 +4162,14 @@ impl FrameGraph {
                         .map(|entity| entity.bounds_world)
                         .reduce(union_bounds);
                     shadow_mask_changed = match self.cached_upload.as_ref() {
-                        Some((_, prev_set, _, _, _, _)) => prev_set.transparent != new_set.transparent || prev_set.alpha_mask != new_set.alpha_mask,
+                        Some((_, prev_set, _, _, _)) => prev_set.transparent != new_set.transparent || prev_set.alpha_mask != new_set.alpha_mask,
                         None => true,
                     };
                     materials_changed = self.last_materials_fold.is_some_and(|prev| prev != new_fold);
-                    self.cached_upload = Some((std::sync::Arc::new(new_upload), new_set, new_fold, new_bounds, texture_warnings, textures_sig));
+                    self.cached_upload = Some((std::sync::Arc::new(new_upload), new_set, new_fold, new_bounds, textures_sig));
                 }
                 self.cached_upload_sig = Some(upload_sig);
+                texture_warnings
             }
             crate::dirty_scene::UploadChange::Full => {
                 let texture_warnings = self.sync_textures(scene);
@@ -4186,14 +4186,15 @@ impl FrameGraph {
                     .reduce(union_bounds);
                 materials_changed = self.last_materials_fold.is_some_and(|prev| prev != new_fold);
                 shadow_mask_changed = match self.cached_upload.as_ref() {
-                    Some((_, prev_set, _, _, _, _)) => prev_set.transparent != new_set.transparent || prev_set.alpha_mask != new_set.alpha_mask,
+                    Some((_, prev_set, _, _, _)) => prev_set.transparent != new_set.transparent || prev_set.alpha_mask != new_set.alpha_mask,
                     None => true,
                 };
-                self.cached_upload = Some((std::sync::Arc::new(new_upload), new_set, new_fold, new_bounds, texture_warnings, textures_sig));
+                self.cached_upload = Some((std::sync::Arc::new(new_upload), new_set, new_fold, new_bounds, textures_sig));
                 self.cached_upload_sig = Some(upload_sig);
+                texture_warnings
             }
-        }
-        let (upload_arc, material_set_arc, materials_fold, static_bounds, texture_warnings_ref, _) =
+        };
+        let (upload_arc, material_set_arc, materials_fold, static_bounds, _) =
             self.cached_upload.as_ref().expect("cached_upload preenchido acima");
         let upload_arc = std::sync::Arc::clone(upload_arc);
         let material_set_arc = std::sync::Arc::clone(material_set_arc);
@@ -4201,7 +4202,6 @@ impl FrameGraph {
         let material_set = material_set_arc.as_ref();
         let materials_fold = *materials_fold;
         let static_bounds = *static_bounds;
-        let texture_warnings = texture_warnings_ref.clone();
         self.last_materials_fold = Some(materials_fold);
         if shadow_mask_changed {
             self.shadow_cache_key = None;
