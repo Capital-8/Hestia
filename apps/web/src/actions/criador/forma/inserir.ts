@@ -6,7 +6,7 @@
 
 import { escalar, menos, soma, unitario, vezes, type V2, type V3 } from './linear.ts';
 import { cruzamentos, normalDaFace, type Triangulos } from './malha3d.ts';
-import type { Projecao } from './recorte.ts';
+import { RASANTE, semNadaNaFrente, type Projecao } from './recorte.ts';
 
 /** Folga (mm): vértice a menos disto da linha conta como estando nela. */
 const EPS = 0.6;
@@ -92,13 +92,12 @@ export function simplificar(p: readonly V2[], tol: number): V2[] {
 export function inserirContorno(m: Triangulos, contorno: readonly V2[], pr: Projecao, sob: (q: V2) => Triangulos): void {
   const tol = EPS / pr.mmPorUnidade;
   const olhando = m.t.map((f) => {
-    if (escalar(unitario(normalDaFace(m, f)), pr.paraOlho(m.p[f[0]!]!)) < 0.02) return false;
+    if (escalar(unitario(normalDaFace(m, f)), pr.paraOlho(m.p[f[0]!]!)) < RASANTE) return false;
     // Escondida atrás de outra parte do corpo não se corta.
     const c = vezes(soma(soma(m.p[f[0]]!, m.p[f[1]]!), m.p[f[2]]!), 1 / 3);
     const q = pr.projetar(c);
     if (!q) return false;
-    const olho = pr.paraOlho(c);
-    return cruzamentos(sob(q), soma(c, vezes(olho, 2)), olho).every((h) => h.t > 1e5);
+    return semNadaNaFrente(sob(q), c, pr.paraOlho(c));
   });
   const malha = new Malha(m, olhando);
   const P = m.p.map((p) => pr.projetar(p));

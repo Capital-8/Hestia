@@ -91,6 +91,14 @@ export function indiceProjetado(base: Triangulos, pr: Projecao): (q: V2) => Tria
   return (q) => ({ p: base.p, t: [...(casas.get(`${celula(q[0], u0)},${celula(q[1], v0)}`) ?? []), ...sempre] });
 }
 
+/** Abaixo deste cosseno a face está de perfil para a vista: não se corta nem se escolhe. */
+export const RASANTE = 0.05;
+
+/** Cruzamento a menos de 25 mm é o próprio corpo fazendo uma dobra, não outra parte dele tapando. */
+export function semNadaNaFrente(m: Triangulos, c: V3, olho: V3): boolean {
+  return cruzamentos(m, soma(c, vezes(olho, 2)), olho).every((h) => h.t < 25);
+}
+
 /** A face está na região: centro dentro do contorno, virada para quem olha e sem nada na frente. */
 function naRegiao(m: Triangulos, sob: (q: V2) => Triangulos, f: readonly number[], poligono: readonly V2[], pr: Projecao): boolean {
   const c = vezes(soma(soma(m.p[f[0]!]!, m.p[f[1]!]!), m.p[f[2]!]!), 1 / 3);
@@ -98,8 +106,7 @@ function naRegiao(m: Triangulos, sob: (q: V2) => Triangulos, f: readonly number[
   if (!q || !dentro(q, poligono)) return false;
   const n = unitario(normalDaFace(m, f));
   const olho = pr.paraOlho(c);
-  if (escalar(n, olho) < 0.08) return false;
-  return cruzamentos(sob(q), soma(c, vezes(olho, 2)), olho).every((h) => h.t > 1e5);
+  return escalar(n, olho) >= RASANTE && semNadaNaFrente(sob(q), c, olho);
 }
 
 /** Insere o contorno na malha. Depois, `faces` diz quem está dentro. */

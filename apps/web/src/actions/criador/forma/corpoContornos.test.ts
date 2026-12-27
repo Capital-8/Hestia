@@ -106,7 +106,10 @@ describe('corpo pelos contornos', () => {
   const curvo = gerarSuperficie(lerContornos(elipsoide));
   // Caixa reta (faces planas) e a mesma com quinas vivas na seção, para o recorte passar de uma face à outra.
   const reta = gerarSuperficie(lerContornos({ topo: [[-1000, 600], [1000, 600]], base: [[-1000, 0], [1000, 0]], meiaLargura: [[-1000, 400], [1000, 400]], secoes: [{ pontos: [[0, 0], [1, 0, 1], [1, 1, 1], [0, 1]] }], centroX: 400 }));
+  // Topo com um vale: a superfície dobra para dentro bem no meio do recorte.
+  const vale = gerarSuperficie(lerContornos({ topo: [[-1000, 500], [-250, 480], [0, 380, 1], [250, 480], [1000, 500]], base: [[-1000, 0], [1000, 0]], meiaLargura: [[-1000, 400], [1000, 400]], arredondamento: 0.2, centroX: 400 }));
   it.each([
+    ['sobre uma dobra para dentro', vale, projecaoDe([0, 0.35, -1]), [[150, -200], [650, -180], [620, 190], [180, 210]] as V2[]],
     ['plano (lado de uma caixa)', reta, projecaoDoEixo('x', 1), janela],
     ['curvo (elipsoide)', curvo, projecaoDoEixo('x', 1), janela],
     ['passando pela quina de cima', reta, projecaoDe([-1, 0, -1]), [[-300, -260], [300, -280], [260, -30], [-280, -50]] as V2[]],
