@@ -82,3 +82,40 @@ export function soloDoCorte(topo: readonly Pt[], fundo: number, pecas: MultiPoly
   const vazios = differenceClipper(regiao, offsetMulti(pecas, FRESTA_M)).filter((poly) => !chegaAoFundo(poly[0]!, fundo));
   return vazios.length > 0 ? differenceClipper(solo, offsetMulti(vazios, FRESTA_M * 1.1)) : solo;
 }
+
+/** Folga do papel em volta do símbolo e do texto de nível, em mm de papel. */
+const FOLGA_ROTULO_MM = 0.4;
+
+export type CaixaDeRotulo = [minX: number, minY: number, maxX: number, maxY: number];
+
+/** Caixas (s, z) do símbolo de nível centrado em `tip` e do texto à direita dele, com a linha de base em `base`. */
+export function caixasDoRotuloDeNivel(tip: Pt, base: number, m: { raioMm: number; vaoMm: number; fonteMm: number; textoMm: number; scale: number }): CaixaDeRotulo[] {
+  const k = m.scale / 1000;
+  // A cruz do símbolo passa 35% do raio do círculo.
+  const r = (m.raioMm * 1.35 + FOLGA_ROTULO_MM) * k;
+  const alto = (m.fonteMm + FOLGA_ROTULO_MM) * k;
+  const baixo = (m.fonteMm * 0.4 + FOLGA_ROTULO_MM) * k;
+  return [
+    [tip.x - r, tip.y - r, tip.x + r, tip.y + r],
+    [tip.x, base - baixo, tip.x + (m.raioMm + m.vaoMm + m.textoMm + FOLGA_ROTULO_MM) * k, base + alto],
+  ];
+}
+
+/**
+ * Abre o preenchimento do solo atrás dos rótulos de nível, para o texto se ler sobre o papel. Devolve o próprio multipolígono quando
+ * nenhuma caixa o toca.
+ */
+export function abrirSoloNosRotulos(solo: MultiPolygon, caixas: readonly CaixaDeRotulo[]): MultiPolygon {
+  if (caixas.length === 0 || solo.length === 0) return solo;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const poly of solo) for (const q of poly[0]!) {
+    x0 = Math.min(x0, q.x);
+    y0 = Math.min(y0, q.y);
+    x1 = Math.max(x1, q.x);
+    y1 = Math.max(y1, q.y);
+  }
+  const tocam = caixas.filter(([a, b, c, d]) => a < x1 - EPS && c > x0 + EPS && b < y1 - EPS && d > y0 + EPS);
+  if (tocam.length === 0) return solo;
+  const furos: MultiPolygon[] = tocam.map(([a, b, c, d]) => [[[{ x: a, y: b }, { x: c, y: b }, { x: c, y: d }, { x: a, y: d }]]]);
+  return differenceClipper(solo, unionClipper(...furos));
+}

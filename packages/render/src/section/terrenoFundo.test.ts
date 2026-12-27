@@ -6,6 +6,7 @@ import { LIGHT } from '../plan/types.ts';
 import { buildSectionDrawList, type SectionInput } from './build.ts';
 import { estatisticasFaixaTerreno, faixasDoSoloNoCorte, pickTerrenoNoCorte, zerarEstatisticasFaixaTerreno } from './terreno.ts';
 import { sectionStyleOf } from './style.ts';
+import { caixasDosRotulosDeNivel } from './rotulosDeNivel.ts';
 
 /** Fundo reto do solo no corte: uma só cota para o corte inteiro, peças e vazios fora da hachura. Escala 1:100: 8 mm = 0,8 m e 5 mm = 0,5 m. */
 
@@ -152,5 +153,64 @@ describe('solo do corte com fundo reto', () => {
     const dxf = faixasDoSoloNoCorte(p, s, 100);
     expect(estatisticasFaixaTerreno()).toEqual({ builds: 1, reuses: 3 });
     expect(dxf[0]!.faixa).toBe(tela.polygons);
+  });
+});
+
+describe('rótulo de nível sobre o solo', () => {
+  const comNivel = (z: number): SectionResult => ({ ...secao(), levels: [{ levelId: 'lv_0', name: 'Subsolo', z }] }) as unknown as SectionResult;
+  const soloDaTela = (s: SectionResult) => buildSectionDrawList(entrada(projeto(), s, { levelExtents: { lv_0: { a: 0, b: 16 } } })).fills.find((f) => f.hatch?.kind === 'earth')!.polygons;
+
+  it('a hachura abre atrás do símbolo e do texto, e só ali', () => {
+    vi.spyOn(servicoTerreno(), 'corte').mockReturnValue([linha(PLANO)]);
+    const m = soloDaTela(comNivel(9.6));
+    // Símbolo em (16; 9,6), raio 2 mm = 0,2 m; texto à direita dele, sobre a linha do nível.
+    for (const [x, z] of [[16, 9.6], [15.75, 9.6], [17, 9.7], [18, 9.65]] as const) expect(tem(m, x, z)).toBe(false);
+    for (const [x, z] of [[15.5, 9.6], [17, 9.3], [10, 9.6]] as const) expect(tem(m, x, z)).toBe(true);
+    expect(multiArea(m)).toBeLessThan(16);
+    expect(multiArea(m)).toBeGreaterThan(16 - 1.5);
+  });
+
+  it('nível longe da terra não mexe no solo', () => {
+    vi.spyOn(servicoTerreno(), 'corte').mockReturnValue([linha(PLANO)]);
+    const s = comNivel(13);
+    expect(multiArea(soloDaTela(s))).toBeCloseTo(16, 6);
+  });
+});
+
+describe('abertura do nível: tela, prancha, DXF e cache', () => {
+  const comNivel = (z: number, name = 'Subsolo'): SectionResult => ({ ...secao(), levels: [{ levelId: 'lv_0', name, z }] }) as unknown as SectionResult;
+  const extents = { lv_0: { a: 0, b: 16 } };
+  const tela = (p: Project, s: SectionResult) => buildSectionDrawList(entrada(p, s, { levelExtents: extents })).fills.find((f) => f.hatch?.kind === 'earth')!.polygons;
+  const exportado = (p: Project, s: SectionResult) => faixasDoSoloNoCorte(p, s, 100, caixasDosRotulosDeNivel(p, s, 100, { levelExtents: extents }))[0]!.faixa;
+
+  it('o que se exporta é o mesmo objeto da tela, e refazer a lista não recalcula a abertura', () => {
+    vi.spyOn(servicoTerreno(), 'corte').mockReturnValue([linha(PLANO)]);
+    const p = projeto();
+    const s = comNivel(9.6);
+    const primeira = tela(p, s);
+    expect(multiArea(primeira)).toBeLessThan(16);
+    expect(tela(p, s)).toBe(primeira);
+    expect(exportado(p, s)).toBe(primeira);
+    expect(estatisticasFaixaTerreno().builds).toBe(1);
+  });
+
+  it('refaz a abertura quando mudam a cota, o nome do nível, o terreno ou a peça enterrada', () => {
+    const corte = vi.spyOn(servicoTerreno(), 'corte').mockReturnValue([linha(PLANO)]);
+    const p = projeto();
+    const base = tela(p, comNivel(9.6));
+    const outraCota = tela(p, comNivel(9.4));
+    expect(tem(base, 17, 9.3)).toBe(true);
+    expect(tem(outraCota, 17, 9.45)).toBe(false);
+    const nomeLongo = tela(p, comNivel(9.6, 'Subsolo da garagem de serviço'));
+    expect(multiArea(nomeLongo)).toBeLessThan(multiArea(base));
+    // Peça enterrada nova: o motor do corte devolve outra seção.
+    const comPeca = { ...comNivel(9.6), cut: [peca({ footingId: 'f' }, ret(8, 7, 9, 8))] } as SectionResult;
+    expect(fundoDe(tela(p, comPeca))).toBeCloseTo(6.5, 9);
+    // Terreno editado: outro projeto e outra resposta do kernel.
+    corte.mockReturnValue([linha([[0, 11], [20, 11]])]);
+    const terrenoNovo = tela(projeto(), comNivel(9.6));
+    expect(fundoDe(terrenoNovo)).toBeCloseTo(10.2, 9);
+    // A terra subiu acima do rótulo: a abertura some.
+    expect(multiArea(terrenoNovo)).toBeCloseTo(16, 6);
   });
 });

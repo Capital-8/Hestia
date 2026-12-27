@@ -6,7 +6,7 @@ import { mix } from '../plan/color.ts';
 import { ALFA_MAPA, COR_ATERRO, COR_CORTE } from '../plan/terrenoMapa.ts';
 import type { PlanPaint } from '../plan/style.ts';
 import type { FillOp, PlanTheme, StrokeOp } from '../plan/types.ts';
-import { fundoDoSolo, pecasCortadas, soloDoCorte } from './terrenoSolo.ts';
+import { abrirSoloNosRotulos, fundoDoSolo, pecasCortadas, soloDoCorte, type CaixaDeRotulo } from './terrenoSolo.ts';
 
 export { FAIXA_PECA_MM, FAIXA_TERRENO_MM } from './terrenoSolo.ts';
 
@@ -42,6 +42,8 @@ export interface OpcoesTerrenoCorte {
   recorte?: MultiPolygon;
   /** Denominador da escala da vista (100 = 1:100); ausente usa `paint.escala` ou 100. */
   escala?: number;
+  /** Caixas dos rótulos de nível atrás das quais a hachura abre (`caixasDosRotulosDeNivel`). */
+  rotulos?: readonly CaixaDeRotulo[];
 }
 
 export interface OpsTerrenoCorte {
@@ -174,6 +176,15 @@ interface FaixaDaLinha {
   topo: Pt[];
   /** Solo cortado: do perfil até a linha reta do fundo, sem as peças cortadas e sem os vazios que elas cercam. */
   faixa: MultiPolygon;
+  /** `faixa` aberta atrás dos rótulos de nível, guardada enquanto as caixas forem as mesmas. */
+  aberta?: { chave: string; solo: MultiPolygon };
+}
+
+/** O solo que se desenha e se exporta: a faixa aberta atrás dos rótulos de nível. */
+function soloAberto(dados: FaixaDaLinha, rotulos: readonly CaixaDeRotulo[]): MultiPolygon {
+  const chave = JSON.stringify(rotulos);
+  if (dados.aberta?.chave !== chave) dados.aberta = { chave, solo: abrirSoloNosRotulos(dados.faixa, rotulos) };
+  return dados.aberta.solo;
 }
 
 interface GeometriaTerrenoCache {
@@ -248,7 +259,7 @@ export interface FaixaSoloDxf {
 }
 
 /** Faixa de solo do corte já com aparência, para o DXF (mesma geometria em cache da tela, prancha e PDF). */
-export function faixasDoSoloNoCorte(p: Project, s: SectionResult, scale: number): FaixaSoloDxf[] {
+export function faixasDoSoloNoCorte(p: Project, s: SectionResult, scale: number, rotulos: readonly CaixaDeRotulo[] = []): FaixaSoloDxf[] {
   const esc = escalaValida(scale);
   const geo = geometriaDoTerrenoNoCorte(p, s, esc);
   const paint = { color: null } as unknown as PlanPaint;
@@ -259,7 +270,7 @@ export function faixasDoSoloNoCorte(p: Project, s: SectionResult, scale: number)
     if (!dados || dados.faixa.length === 0) continue;
     const bruto = p.elements[l.terrenoId] as Terrain | undefined;
     const ap = aparenciaDoSoloCorte(p, bruto, paint);
-    out.push({ terrenoId: l.terrenoId, hatch: ap.hatch, color: ap.base, faixa: dados.faixa });
+    out.push({ terrenoId: l.terrenoId, hatch: ap.hatch, color: ap.base, faixa: soloAberto(dados, rotulos) });
   }
   return out;
 }
@@ -595,7 +606,7 @@ export function terrenoCorteOps(
       const dados = geo.porLinha.get(l);
       if (!dados) continue;
       const { base, hatch } = aparenciaDoSoloCorte(p, bruto, paint);
-      const faixa = dados.faixa;
+      const faixa = soloAberto(dados, opcoes.rotulos ?? []);
       if (!noFill && faixa.length > 0 && dados.topo.length >= 2) {
         const cor = paint.visual === 'shaded' ? base : mix(base, papel, dark ? 0.5 : 0.58);
         const padrao = hatchFor(hatch, hatchColor(mix(base, dark ? '#ffffff' : '#000000', 0.45), paint), paint);

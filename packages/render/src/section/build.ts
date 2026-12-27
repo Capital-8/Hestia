@@ -5,7 +5,7 @@ import { recortarVistaDoCorte } from './recorteVista.ts';
 import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, GRAPHICS_CATEGORIES, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
+import { categoriaDoElemento, conjuntoSimbolosAtivo, dimensionStyleOf, GRAPHICS_CATEGORIES, SECTION_TEXT_MM, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada } from '../plan/materialPlan.ts';
@@ -16,6 +16,7 @@ import type { Espessura, FillOp, LabelOp, PlanDrawList, PlanTheme, StrokeOp } fr
 import type { Viewport } from '../viewport.ts';
 import { hasSectionAnnotations, sectionAnnotationOps } from './annotations.ts';
 import { projetarComPerfis } from './perfis.ts';
+import { caixasDosRotulosDeNivel, layoutDoNivel } from './rotulosDeNivel.ts';
 import { pontaDaPeca, vistaInclinada } from './referencialInclinadoVista.ts';
 import { simbolosDoCorte } from './sectionComponentsSimbolos.ts';
 import { desenhoPlacaNoCorte } from './sectionPlacas.ts';
@@ -27,12 +28,12 @@ import { estiloMepNoCorte, halosLigacaoNoCorte } from './sectionMep.ts';
 import { sectionStyleOf } from './style.ts';
 import { desenharVegetacaoNaVista, marcarPredios } from './vegetacaoNaVista.ts';
 import type { PredioNaVista } from './vegetacao.ts';
-import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
+import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadShape } from './levelSelection.ts';
 import type { SectionArmadurasOptions } from './armaduras.ts';
 import { aplicarArmadurasNaSecao } from './armadurasAplicar.ts';
 import { detectorDeArmadura, hatchDeCorte } from './hachuraArmada.ts';
 import { buildColumnSectionDrawList } from './columnSection.ts';
-import { fmt, HATCH_ZOOM_EPS, materialComponente, ringsOf, rotacaoDaCamadaDaOrigem } from './sectionHelpers.ts';
+import { HATCH_ZOOM_EPS, materialComponente, ringsOf, rotacaoDaCamadaDaOrigem } from './sectionHelpers.ts';
 export { HACHURA_ARMADA_ALPHA, HACHURA_ARMADA_CLAREAR, HACHURA_ARMADA_LINHA_FATOR, HACHURA_ARMADA_PITCH_FATOR } from './hachuraArmada.ts';
 export { buildColumnSectionDrawList } from './columnSection.ts';
 
@@ -186,7 +187,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     : null;
   const terreno = elevacao
     ? { fills: [] as FillOp[], strokes: [] as StrokeOp[], reveal: [] as StrokeOp[] }
-    : terrenoCorteOps(p, input.section, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: recorteDasPiscinasNoCorte(s), escala: style.scale }, revealed);
+    : terrenoCorteOps(p, input.section, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: recorteDasPiscinasNoCorte(s), escala: style.scale, rotulos: caixasDosRotulosDeNivel(p, s, style.scale, input) }, revealed);
   fills.push(...terreno.fills); strokes.push(...terreno.strokes); revealStrokes.push(...terreno.reveal);
 
   // Solo e níveis: linhas finas tracejadas ao longo de todo o comprimento. O nome/cota do nível sai como texto de papel
@@ -196,9 +197,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   /** Marcadores de nível: o recorte do fim da lista não os corta. */
   const marcas = new Set<FillOp | StrokeOp>();
   for (const l of s.levels) {
-    const { x0, x1 } = sectionLevelLine(s.length, input.levelExtents, l.levelId);
-    // Linha (reta, ou quebrada até a cabeça deslocada da vista) e cabeça: a geometria é a de `levelSelection.ts`, a mesma do pick e do realce.
-    const { line: edge, tip } = sectionLevelHeadLayout(x0, x1, l.z, input.levelHeads?.[l.levelId]);
+    const { edge, tip, at, text } = layoutDoNivel(p, s, l, style.scale, input);
     const antes = strokes.length;
     strokes.push({ pts: edge, closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9, dash: [10, 5] });
     // Símbolo de nível no corte/elevação: o mesmo alvo P&B da cota de elevação da planta (círculo com dois quadrantes
@@ -211,8 +210,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     strokes.push({ pts: [...head.circle, head.circle[0]!], closed: false, ...strokeWidth(projWidth('annotation')), ...ink }, { pts: head.cross, closed: false, ...strokeWidth(projWidth('annotation')), ...ink });
     for (const st of strokes.slice(antes)) marcas.add(st);
     labels.push({
-      at: { x: tip.x, y: tip.y + (input.view?.kind === 'elevation' ? (LEVEL_HEAD_RADIUS_MM * style.scale) / 1000 : 0) + (Number.isFinite(input.view?.levelLabelLiftMm?.[l.levelId]) ? ((input.view?.levelLabelLiftMm?.[l.levelId] ?? 0) * style.scale) / 1000 : 0) },
-      text: `${l.name} ${fmt(unitsOf(input.project), cotaExibida(input.project, l.z))}`,
+      at,
+      text,
       papel: { escala: style.scale, fontMm: SECTION_TEXT_MM, desvio: { mm: LEVEL_HEAD_RADIUS_MM + LEVEL_TEXT_GAP_MM, ux: 1, uy: 0 } },
       // Alinhado à esquerda: o texto começa depois do símbolo e cresce para fora da linha (na altura dela).
       align: 'left',

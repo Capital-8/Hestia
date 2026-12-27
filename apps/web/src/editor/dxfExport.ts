@@ -506,7 +506,7 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
   // Anotações da vista (cotas, textos, detalhes e etiquetas) nas camadas da planta: a categoria oculta não sai, como na tela.
   const notes = shown('annotation') ? sectionNotesDxfOf(p, sectionId, vg.scale) : undefined;
   const terrain = terrenoCorteDxfOf(p, section, shown('site'), hidden);
-  const terrainHatches = terrenoCorteDxfHatchesOf(p, section, vg.scale, shown('site'), hidden);
+  const terrainHatches = terrenoCorteDxfHatchesOf(p, section, vg.scale, shown('site'), hidden, view);
   // Vegetação no corte/elevação: a mesma silhueta da tela (altura e copa reais), na categoria própria; fica fora da
   // união que desenha o contorno externo do edifício.
   const veg = dxfVegetacaoNoCorte(p, section, shown('vegetacao'), hidden, cut, vg.scale, penaDxfDaVegetacao(p, vg.overrides.vegetacao, vg.scale));

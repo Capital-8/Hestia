@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, makeLot, ladosPadrao, makeTerrain, makeTerrainRegion } from '@hestia/model';
+import { ProjectStore, createEmptyProject, makeLot, ladosPadrao, makeTerrain, makeTerrainRegion, type SectionView } from '@hestia/model';
 import { computeSection, prepararKernelEmNode, projetoTerreno, type CurvaNivelTN, type LinhaCorteTN, type LinhaPlantaTN, type SectionResult } from '@hestia/engine';
+import { caixasDosRotulosDeNivel, faixasDoSoloNoCorte } from '@hestia/render';
 import { sectionDxfDocOf } from '@hestia/io';
 import { dxfGeometryOf } from './dxfExport.ts';
 import { terrenoCorteDxfHatchesOf, terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
@@ -108,5 +109,18 @@ describe('faixa de solo no DXF', () => {
     expect(terrain!.every((t) => t.closed === false)).toBe(true);
     const doc = sectionDxfDocOf({ cut: [], beyond: [], terrain: terrain!, terrainHatches: hatches! });
     expect(doc.entities.some((e) => e.kind === 'hatch' && e.layer === 'CORTE_TERRENO')).toBe(true);
+  });
+
+  it('a HATCH abre atrás do rótulo de nível da vista, como na tela e na prancha', () => {
+    expect(prepararKernelEmNode()).toBe(true);
+    const p = projetoTerreno('T2');
+    const bruto = computeSection(p, { a: { x: -1, y: 10 }, b: { x: 21, y: 10 }, depth: 12 });
+    const cortado = terrenoCorteDxfOf(p, bruto, true)![0]!.pts;
+    const meio = cortado[Math.floor(cortado.length / 2)]!;
+    const s = { ...bruto, levels: [{ levelId: 'lv_0', name: 'Subsolo', z: meio.y - 0.4 }] };
+    const view = { levelExtents: { lv_0: { a: 0, b: meio.x } } } as unknown as SectionView;
+    const laços = (v?: SectionView) => terrenoCorteDxfHatchesOf(p, s, 100, true, new Set(), v)!.map((h) => h.loops);
+    expect(laços(view)).toEqual(faixasDoSoloNoCorte(p, s, 100, caixasDosRotulosDeNivel(p, s, 100, { view, levelExtents: view.levelExtents })).flatMap((f) => f.faixa));
+    expect(laços(view)).not.toEqual(laços());
   });
 });
