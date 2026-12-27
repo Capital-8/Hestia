@@ -32,7 +32,7 @@ describe('pranchas dos modelos da casa vitrine', () => {
     for (const s of folhas) expect(s.viewports.length, s.number).toBeGreaterThan(0);
   });
 
-  it('as folhas A dos dois modelos têm a mesma escala, posição e tamanho', () => {
+  it('as folhas A dos dois modelos têm a mesma escala, posição e tamanho, fora a altura da implantação com a rua', () => {
     const arq = ler('casa-vitrine.hestia.json');
     const est = ler('casa-vitrine-estrutural.hestia.json');
     for (const numero of FOLHAS_A) {
@@ -46,8 +46,16 @@ describe('pranchas dos modelos da casa vitrine', () => {
         const vb = b.viewports[i]!;
         expect(va.scale, `${numero} vista ${i} escala`).toBe(vb.scale);
         expect(va.at.x, `${numero} vista ${i} x`).toBeCloseTo(vb.at.x, 6);
-        expect(va.at.y, `${numero} vista ${i} y`).toBeCloseTo(vb.at.y, 6);
         expect(va.size.w, `${numero} vista ${i} largura`).toBeCloseTo(vb.size.w, 6);
+        // Só o modelo de arquitetura tem a rua: a janela da implantação é mais alta e contém a do estrutural.
+        if (va.view.kind === 'plan' && va.view.planId === 'pv_implantacao') {
+          expect(numero).toBe('A-01');
+          expect(vb.view).toMatchObject({ kind: 'plan', planId: 'pv_implantacao' });
+          expect(va.at.y, 'implantação: base').toBeLessThan(vb.at.y);
+          expect(va.at.y + va.size.h, 'implantação: topo').toBeGreaterThan(vb.at.y + vb.size.h);
+          continue;
+        }
+        expect(va.at.y, `${numero} vista ${i} y`).toBeCloseTo(vb.at.y, 6);
         expect(va.size.h, `${numero} vista ${i} altura`).toBeCloseTo(vb.size.h, 6);
       }
     }
