@@ -42,13 +42,21 @@ function caixaDe(positions: ArrayLike<number>): MalhaDeCena['aabb'] {
 
 export function malhaDeAtivo(chave: string, geo: GeometriaMalhaVegetacao, mats: Record<string, string>): MalhaDeCena {
   let malha = ATIVOS.get(chave);
-  if (malha) return malha;
+  if (!malha) {
+    malha = converterMalha(geo, mats);
+    ATIVOS.set(chave, malha);
+  }
+  return malha;
+}
+
+/** A conversão sem guardar: para malhas que são de um só elemento (quem chama guarda junto do elemento). */
+export function converterMalha(geo: GeometriaMalhaVegetacao, mats: Record<string, string>): MalhaDeCena {
   const positions = Array.from(geo.positions);
   const normals = Array.from(geo.normals);
   const uvs = Array.from(geo.uvs);
   const indices = Array.from(geo.indices);
   const groups = geo.groups.map((g) => ({ start: g.start, count: g.count, materialId: mats[g.slot] ?? null }));
-  malha = {
+  return {
     hash: meshHashOf({ positions, normals, uvs, indices, groups }),
     vertexCount: geo.vertexCount,
     indexCount: geo.indexCount,
@@ -60,8 +68,6 @@ export function malhaDeAtivo(chave: string, geo: GeometriaMalhaVegetacao, mats: 
     groups,
     aabb: caixaDe(geo.positions),
   };
-  ATIVOS.set(chave, malha);
-  return malha;
 }
 
 export function referenciaDaMalha(malha: MalhaDeCena): ReferenciaDeMalha {
