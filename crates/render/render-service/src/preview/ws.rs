@@ -70,7 +70,8 @@ pub fn encode(frame_id: u32, geometry: Geometry, pixels: &[u8]) -> Result<Vec<u8
     if payload > MAX_BINARY_FRAME_BYTES {
         return Err(WsError::TooLarge);
     }
-    let mut bytes = Vec::with_capacity(PROTOCOL_HEADER_BYTES + payload + crate::medida_quadro::BYTES_SUFIXO);
+    let folga = if crate::medida_quadro::ATIVA { crate::medida_quadro::BYTES_SUFIXO } else { 0 };
+    let mut bytes = Vec::with_capacity(PROTOCOL_HEADER_BYTES + payload + folga);
     bytes.extend_from_slice(&MAGIC);
     bytes.push(VERSION);
     bytes.push(KIND_PREVIEW);

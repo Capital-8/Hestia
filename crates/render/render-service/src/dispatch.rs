@@ -816,7 +816,9 @@ impl Dispatch {
             self.stats.camera_ignored = self.stats.camera_ignored.saturating_add(1);
             return CameraDecision::RejectedOrigin;
         }
-        self.chegadas_camera.anotar(update.camera_rev, std::time::Instant::now());
+        if crate::medida_quadro::ATIVA {
+            self.chegadas_camera.anotar(update.camera_rev, std::time::Instant::now());
+        }
         let decision = self.camera.offer(update.camera_rev, update.camera, now_ms);
         match &decision {
             CameraDecision::Applied { .. } => self.stats.camera_applied = self.stats.camera_applied.saturating_add(1),

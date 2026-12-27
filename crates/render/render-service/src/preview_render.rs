@@ -990,8 +990,10 @@ impl PreviewRenderer {
                     self.rendered = self.rendered.saturating_add(1);
                 } else {
                     self.publish_ready(&ready, input.timestamp_ns)?;
-                    if let Some(medida) = self.medidas.concluir(seq, lido, std::time::Instant::now()) {
-                        self.sink.anotar_ws(&medida);
+                    if crate::medida_quadro::ATIVA {
+                        if let Some(medida) = self.medidas.concluir(seq, lido, std::time::Instant::now()) {
+                            self.sink.anotar_ws(&medida);
+                        }
                     }
                 }
                 // Último quadro mostrado: vira o fundo da captura em blocos (as áreas ainda não refinadas mostram a prévia).
@@ -1256,14 +1258,16 @@ impl PreviewRenderer {
             .run_preview_frame_com_repouso(scene, input.camera, settings, economia, &plano_repouso)
             .map_err(|error| error.to_string())?;
         self.repouso.registrar_quadro_submetido();
-        self.medidas.submeteu(
-            seq,
-            input.camera_revision,
-            self.chegada_camera,
-            render_started,
-            economia.nivel(),
-            u8::try_from(render_scale_pct).unwrap_or(u8::MAX),
-        );
+        if crate::medida_quadro::ATIVA {
+            self.medidas.submeteu(
+                seq,
+                input.camera_revision,
+                self.chegada_camera,
+                render_started,
+                economia.nivel(),
+                u8::try_from(render_scale_pct).unwrap_or(u8::MAX),
+            );
+        }
         self.proxima_seq = self.proxima_seq.wrapping_add(1);
         let amostras_submetidas = plano_repouso.amostra_indice.saturating_add(1);
         self.submissoes.push_back((seq, input.now_ms, plano_repouso.estagio, amostras_submetidas));

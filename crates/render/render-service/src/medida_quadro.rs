@@ -4,8 +4,15 @@
 //! cabeçalho e, depois dos pixels, um sufixo de 20 bytes. Quem lê só `payloadLen` bytes ignora os
 //! dois. Do motor saem **durações** (nunca instantes): os relógios dos processos não se comparam.
 //! Tudo em anéis de tamanho fixo, sem alocação por quadro.
+//!
+//! Existe **só no app de teste**: os chamadores se protegem com [`ATIVA`].
 
 use std::time::{Duration, Instant};
+
+/// Ligada só quando o programa é compilado com `VITE_HESTIA_MEDICAO=1` (a mesma chave da
+/// interface). Sem ela o motor não anota instantes nem acrescenta nada ao quadro.
+// Comparação por bytes: texto não se compara em constante.
+pub const ATIVA: bool = matches!(option_env!("VITE_HESTIA_MEDICAO"), Some(v) if matches!(v.as_bytes(), b"1"));
 
 /// Magia do sufixo.
 pub const MAGIA_SUFIXO: [u8; 4] = *b"HMD1";
@@ -126,6 +133,23 @@ mod tests {
         assert_eq!(&quadro[36..40], b"HMD1");
         assert_eq!(u32::from_le_bytes(quadro[40..44].try_into().unwrap()), 5);
         assert_eq!(&quadro[52..56], &[2, 67, 0, 0]);
+    }
+
+    #[test]
+    fn so_liga_com_a_chave_de_compilacao() {
+        assert_eq!(ATIVA, option_env!("VITE_HESTIA_MEDICAO") == Some("1"));
+        let chamadores = [include_str!("dispatch.rs"), include_str!("session.rs"), include_str!("preview_render.rs")];
+        // Todo ponto de coleta fica logo abaixo da guarda.
+        for (fonte, chamada) in [
+            (chamadores[0], "chegadas_camera.anotar("),
+            (chamadores[1], "set_chegada_camera("),
+            (chamadores[2], "medidas.submeteu("),
+            (chamadores[2], "medidas.concluir("),
+        ] {
+            let linhas: Vec<&str> = fonte.lines().collect();
+            let i = linhas.iter().position(|l| l.contains(chamada)).expect(chamada);
+            assert!(linhas[i.saturating_sub(2)..=i].iter().any(|l| l.contains("medida_quadro::ATIVA")), "{chamada}");
+        }
     }
 
     #[test]
