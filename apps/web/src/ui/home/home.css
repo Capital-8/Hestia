@@ -198,6 +198,10 @@
   margin-bottom: 8px;
 }
 
+.home-avisos:not(:empty) + .home-lead {
+  margin-top: 14px;
+}
+
 .home-avisos .kit-aviso {
   display: flex;
   align-items: center;
@@ -485,6 +489,11 @@
   font-weight: 700;
   line-height: 1;
   cursor: default;
+}
+
+/* Sem a linha do cliente o texto é mais baixo: o botão acompanha o nome do projeto. */
+.home-card:not(:has(.home-card-cliente)) .home-card-menu {
+  bottom: 29px;
 }
 
 .home-card-menu:hover,
@@ -914,7 +923,25 @@
   background: var(--panel);
 }
 
+.home-example-compacto {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  max-width: 1132px;
+  margin-top: 24px;
+}
+
+.home-example-compacto .home-example-art {
+  height: auto;
+  min-height: 124px;
+  border-bottom: 0;
+  border-right: 1px solid var(--line);
+}
+
 @media (max-width: 760px) {
+  .home-example-compacto {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .home {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);

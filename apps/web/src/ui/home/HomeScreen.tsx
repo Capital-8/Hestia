@@ -13,7 +13,9 @@ import { HomeCollabJoin } from './HomeCollabJoin.tsx';
 import { AjudaHome } from './Ajuda.tsx';
 import { ConfirmarLixeiraDialog, NovoProjetoDialog, RenomearDialog } from './dialogos.tsx';
 import { MenuProjeto, NavHome, type AcaoMenuProjeto } from './partes.tsx';
-import { AvisosHome, TelaAprender, TelaInicio, TelaPrimeiroUso, TelaProjetos } from './telas.tsx';
+import { useGuardaNaoSalvo } from './guardaNaoSalvo.tsx';
+import { CartaoCasaExemplo, TelaPrimeiroUso } from './primeiroUso.tsx';
+import { AvisosHome, TelaAprender, TelaInicio, TelaProjetos } from './telas.tsx';
 import {
   filtrarProjetos,
   gravarOrdemHome,
@@ -76,7 +78,7 @@ export function HomeScreen(): ReactElement {
   const [arquivoCarregando, setArquivoCarregando] = useState(false);
   const arquivoRef = useRef<HTMLInputElement | null>(null);
   const collabAtivo = useCollabExperimental((s) => s.ativo);
-  const temNaoSalvo = useMemo(() => editor.temProjetoNaoSalvo(), []);
+  const { temNaoSalvo, comGuarda, janela: janelaNaoSalvo } = useGuardaNaoSalvo();
 
   useEffect(() => {
     let vivo = true;
@@ -297,7 +299,7 @@ export function HomeScreen(): ReactElement {
     const p = menu?.projeto;
     if (!p) return;
     setMenu(null);
-    if (acao === 'abrir') void abrirProjeto(p.pasta);
+    if (acao === 'abrir') comGuarda(() => void abrirProjeto(p.pasta));
     else if (acao === 'fixar') void fixar(p, p.fixado !== true);
     else if (acao === 'renomear') setDialogo({ tipo: 'renomear', projeto: p });
     else if (acao === 'duplicar') void duplicar(p);
@@ -305,7 +307,7 @@ export function HomeScreen(): ReactElement {
     else setDialogo({ tipo: 'lixeira', projeto: p });
   };
 
-  const primeiroUso = secao === 'inicio' && !carregando && !estado?.raiz && !temNaoSalvo;
+  const primeiroUso = secao === 'inicio' && !carregando && !estado?.raiz;
 
   const avisos = (
     <AvisosHome
@@ -346,10 +348,10 @@ export function HomeScreen(): ReactElement {
               temBiblioteca={biblioteca !== null}
               raiz={estado?.raiz ?? null}
               onEscolherPasta={() => void escolherPasta()}
-              onNovoProjeto={novoProjeto}
-              onAbrirArquivo={() => arquivoRef.current?.click()}
+              onNovoProjeto={() => comGuarda(novoProjeto)}
+              onAbrirArquivo={() => comGuarda(() => arquivoRef.current?.click())}
               onAprender={() => setSecao('aprender')}
-              onAbrirCasaExemplo={() => void abrirCasaExemplo()}
+              onAbrirCasaExemplo={() => comGuarda(() => void abrirCasaExemplo())}
               casaCarregando={casaCarregando}
               erroCasaExemplo={erroCasa}
               avisos={avisos}
@@ -365,11 +367,14 @@ export function HomeScreen(): ReactElement {
               onBusca={setBusca}
               onVista={mudarVista}
               onOrdem={mudarOrdem}
-              onAbrir={(p, view3d) => void abrirProjeto(p.pasta, view3d)}
+              onAbrir={(p, view3d) => comGuarda(() => void abrirProjeto(p.pasta, view3d))}
               onMenu={abrirMenu}
-              onAbrirArquivo={() => arquivoRef.current?.click()}
-              onNovoProjeto={novoProjeto}
+              onAbrirArquivo={() => comGuarda(() => arquivoRef.current?.click())}
+              onNovoProjeto={() => comGuarda(novoProjeto)}
               avisos={avisos}
+              casaExemplo={
+                <CartaoCasaExemplo compacto carregando={casaCarregando} erro={erroCasa} onAbrir={() => comGuarda(() => void abrirCasaExemplo())} />
+              }
             />
           )
         ) : secao === 'projetos' ? (
@@ -384,16 +389,16 @@ export function HomeScreen(): ReactElement {
             onBusca={setBusca}
             onVista={mudarVista}
             onOrdem={mudarOrdem}
-            onAbrir={(p) => void abrirProjeto(p.pasta)}
+            onAbrir={(p) => comGuarda(() => void abrirProjeto(p.pasta))}
             onMenu={abrirMenu}
-            onAbrirArquivo={() => arquivoRef.current?.click()}
-            onNovoProjeto={novoProjeto}
+            onAbrirArquivo={() => comGuarda(() => arquivoRef.current?.click())}
+            onNovoProjeto={() => comGuarda(novoProjeto)}
             avisos={avisos}
           />
         ) : (
           <TelaAprender
-            onAbrirArquivo={() => arquivoRef.current?.click()}
-            onNovoProjeto={novoProjeto}
+            onAbrirArquivo={() => comGuarda(() => arquivoRef.current?.click())}
+            onNovoProjeto={() => comGuarda(novoProjeto)}
             avisos={avisos}
           />
         )}
@@ -422,6 +427,8 @@ export function HomeScreen(): ReactElement {
           onAcao={executarAcaoMenu}
         />
       ) : null}
+
+      {janelaNaoSalvo(continuar)}
 
       {dialogo?.tipo === 'novo' ? (
         <NovoProjetoDialog

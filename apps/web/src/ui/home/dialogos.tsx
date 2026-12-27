@@ -179,3 +179,31 @@ export function ConfirmarLixeiraDialog({ projeto, onFechar, onConfirmar }: Confi
     </Dialog>
   );
 }
+
+export interface NaoSalvoDialogProps {
+  onFechar: () => void;
+  onRecuperar: () => void;
+  onAbrirMesmoAssim: () => void;
+}
+
+/** Há projeto não salvo da última sessão: abrir outro substitui a cópia de recuperação, então a escolha é da pessoa. */
+export function NaoSalvoDialog({ onFechar, onRecuperar, onAbrirMesmoAssim }: NaoSalvoDialogProps): ReactElement {
+  const { t } = useT();
+  return (
+    <Dialog
+      title={t('home_unsaved_title')}
+      size="mid"
+      onClose={onFechar}
+      footer={
+        <Rodape
+          esquerda={<Botao onClick={onAbrirMesmoAssim}>{t('home_unsaved_open')}</Botao>}
+          onCancelar={onFechar}
+          onOk={onRecuperar}
+          rotuloOk={t('bib_recover_autosave')}
+        />
+      }
+    >
+      <p>{t('home_unsaved_text')}</p>
+    </Dialog>
+  );
+}

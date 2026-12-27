@@ -231,6 +231,8 @@ export class Editor {
   /** Caixa pedida antes de a vista ter viewport (ex.: enquadrar um CAD ao abrir a planta dele): aplicada na criação. */
   private pendingBox: PlanBox | null = null;
   private autosaveAvisado = false;
+  /** Casa-exemplo recém-aberta e sem edição: não vira "projeto não salvo" nem ocupa a cópia de recuperação de outro. */
+  private exemploIntacto: Project | null = null;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   fileName = 'projeto.hestia.json';
 
@@ -1825,6 +1827,7 @@ export class Editor {
   /** Abre a casa-exemplo como cópia independente (carrega só ao pedir; nunca grava sobre o original). */
   async abrirCasaExemplo(): Promise<void> {
     this.load(await abrirCopiaCasaExemplo(), 'casa-exemplo.hestia.json');
+    this.exemploIntacto = this.project;
   }
 
   /** Apaga o cache persistente de geometria (níveis resolvidos). Falha silenciosa. */
@@ -2085,6 +2088,8 @@ export class Editor {
 
   /** Projeto grande não é serializado para o autosave (a cota do localStorage o recusaria): um aviso único e sem recuperação por F5. */
   private gravarAutosaveDoProjeto(p: Project): void {
+    if (p === this.exemploIntacto) return;
+    this.exemploIntacto = null;
     const g = this.geracaoDoProjeto;
     const r = gravarAutosave(p, () => this.geracaoDoProjeto === g);
     if (r === 'pulado' && !this.autosaveAvisado) {

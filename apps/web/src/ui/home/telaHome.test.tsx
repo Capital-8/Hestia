@@ -3,9 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { t as traduzir, useI18n, type Lang } from '../../editor/i18n.ts';
 import type { ProjetoDaBiblioteca } from '../../editor/biblioteca/tipos.ts';
-import { ConfirmarLixeiraDialog, NovoProjetoDialog } from './dialogos.tsx';
+import { ConfirmarLixeiraDialog, NaoSalvoDialog, NovoProjetoDialog } from './dialogos.tsx';
 import { MenuProjeto, NavHome, metaDoProjeto, textoContagem } from './partes.tsx';
-import { TelaAprender, TelaInicio, TelaPrimeiroUso, TelaProjetos } from './telas.tsx';
+import { CartaoCasaExemplo, TelaPrimeiroUso } from './primeiroUso.tsx';
+import { TelaAprender, TelaInicio, TelaProjetos } from './telas.tsx';
 
 const idioma = (lang: Lang): void => useI18n.setState({ lang });
 afterEach(() => idioma('pt'));
@@ -76,6 +77,54 @@ describe('2. Início', () => {
     expect(html).toContain('Abrir no 3D');
     // recentes omite o destaque (o mais recente já está no cartão de continuar)
     expect(html.match(/class="home-card-open"/g)).toHaveLength(1);
+  });
+});
+
+describe('2b. casa-exemplo sempre no Início', () => {
+  const inicio = (busca: string): string =>
+    renderToStaticMarkup(
+      createElement(TelaInicio, {
+        lang: 'pt',
+        projetos: [projeto('Nova')],
+        busca,
+        vista: 'grade',
+        ordem: 'data-desc',
+        menuAbertoPasta: null,
+        onBusca: semAcao,
+        onVista: semAcao,
+        onOrdem: semAcao,
+        onAbrir: semAcao,
+        onMenu: semAcao,
+        onAbrirArquivo: semAcao,
+        onNovoProjeto: semAcao,
+        casaExemplo: createElement(CartaoCasaExemplo, { compacto: true, carregando: false, erro: null, onAbrir: semAcao }),
+      }),
+    );
+
+  it('aparece depois dos projetos e sai só durante a busca', () => {
+    const html = inicio('');
+    expect(html).toContain('home-example-compacto');
+    expect(html.indexOf('home-example-compacto')).toBeGreaterThan(html.indexOf('Nova'));
+    expect(inicio('Nova')).not.toContain('home-example-compacto');
+  });
+
+  it('a pergunta do projeto não salvo oferece recuperar, abrir mesmo assim e cancelar', () => {
+    const html = renderToStaticMarkup(createElement(NaoSalvoDialog, { onFechar: semAcao, onRecuperar: semAcao, onAbrirMesmoAssim: semAcao }));
+    expect(html).toContain('data-acao="ok"');
+    expect(html).toContain('data-acao="cancelar"');
+    for (const chave of ['home_unsaved_title', 'home_unsaved_text', 'home_unsaved_open', 'bib_recover_autosave'] as const) {
+      expect(html).toContain(traduzir('pt', chave));
+    }
+  });
+
+  it('os textos da pergunta estão traduzidos nos outros seis idiomas', () => {
+    // A renderização estática usa sempre o idioma inicial: a tradução é conferida no dicionário.
+    for (const lang of ['en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
+      for (const chave of ['home_unsaved_title', 'home_unsaved_text', 'home_unsaved_open'] as const) {
+        expect(traduzir(lang, chave).length).toBeGreaterThan(5);
+        expect(traduzir(lang, chave)).not.toBe(traduzir('pt', chave));
+      }
+    }
   });
 });
 
