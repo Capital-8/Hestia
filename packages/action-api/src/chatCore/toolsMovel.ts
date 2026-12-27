@@ -60,7 +60,22 @@ export async function executarBuscaRef(
     });
   }
   const resultado = await buscarReferencia(params);
-  return saidaFn(`busca: ${[params.fabricante, params.modelo, params.ano, params.tipoPeca].filter(Boolean).join(' ')}`, resultado);
+  const visualCaptures =
+    isRecord(resultado) && Array.isArray(resultado.visualCaptures)
+      ? (resultado.visualCaptures as unknown as readonly ChatVisualCapture[])
+      : undefined;
+  let limpo: JsonValue = resultado;
+  if (isRecord(resultado) && 'visualCaptures' in resultado) {
+    const copia: Record<string, JsonValue> = {};
+    for (const [k, v] of Object.entries(resultado)) {
+      if (k !== 'visualCaptures') copia[k] = v;
+    }
+    limpo = copia;
+  }
+  return {
+    ...saidaFn(`busca: ${[params.fabricante, params.modelo, params.ano, params.tipoPeca].filter(Boolean).join(' ')}`, limpo),
+    ...(visualCaptures && visualCaptures.length > 0 ? { visualCaptures } : {}),
+  };
 }
 
 export async function executarEtapaMovel(
@@ -80,11 +95,14 @@ export async function executarEtapaMovel(
   if (!registrarEtapa) {
     return saidaFn(`etapa ${dados.stage}`, { stage: dados.stage, title: dados.title, confirmado: true });
   }
+  const obterImagem = portas.obterImagemEtapa ?? portas.contexto?.obterImagemEtapa;
+  const image = obterImagem ? await obterImagem(dados.stage as ChatMovelStage) : undefined;
   const res = await registrarEtapa({
     stage: dados.stage as ChatMovelStage,
     title: dados.title,
     ...(dados.summary === undefined ? {} : { summary: dados.summary }),
     ...(dados.diffsMm === undefined ? {} : { diffsMm: dados.diffsMm }),
+    ...(image === undefined ? {} : { image }),
   });
   return saidaFn(`etapa ${dados.stage}: ${res.decisao.confirmado ? 'confirmada' : 'correção'}`, {
     stageId: res.stageId,

@@ -35,7 +35,7 @@ interface EtapaPendente {
 }
 
 export class ControladorEtapasMovel {
-  private confirmarEtapas = true;
+  private confirmarEtapas = false;
   private readonly pendentes = new Map<string, EtapaPendente>();
   private seq = 0;
   private readonly instancia = randomHex(4);

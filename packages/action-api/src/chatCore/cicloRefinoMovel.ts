@@ -1,0 +1,444 @@
+/**
+ * Ciclo compartilhado de refino autônomo de móveis (usado pelo transporte nativo E pelo bridge MCP).
+ *
+ * Liga em um único lugar:
+ * - rastreamento de `familiaId`, snapshot real (`upsertFamily`), fotos e medidas;
+ * - imagem real em cada etapa (`a..d`);
+ * - chamada real de `criador.conferir`, `criador.comparar` e revisão visual em chamada separada;
+ * - controle de rodadas, limite de custo, parada/aceite pela pessoa (`RegistroRefinosAtivos`);
+ * - rollback REAL do projeto para a melhor versão em um único passo de Desfazer.
+ */
+
+import type {
+  ChatDiffMedida,
+  ChatEvent,
+  ChatImage,
+  ChatMovelPrefs,
+  ChatMovelStage,
+  ChatReferenceCard,
+  ChatRefinementRound,
+  ChatRefThumbnail,
+  ChatReviewDefect,
+  ChatVisualCapture,
+} from '../chat.ts';
+import type { CaptureRequest, CaptureResult } from '../capture.ts';
+import type { JsonValue } from '../types.ts';
+import { ControladorRefinoMovel, precisaBuscaOuRevisaoMovel } from './refinoMovel.ts';
+import {
+  estimarCustoChamada,
+  montarMensagensRevisao,
+  parseRespostaRevisao,
+  type UsageTokens,
+} from './revisaoMovel.ts';
+import { isRecord } from './util.ts';
+import type { ChatContentPart, WireMessage } from './wire.ts';
+
+export interface EstadoMovelTurno {
+  readonly pedidoUsuario: string;
+  readonly imagensUsuario: readonly ChatImage[];
+  referencias: ChatReferenceCard | null;
+  familiaId: string | null;
+  ultimoSnapshot: unknown;
+  ultimaFotoMovel: ChatImage | null;
+  ultimaComparacao: ChatImage | null;
+  alterouDesdeUltimaRodada: boolean;
+  custoPendenteUsd: number;
+  custoPendenteEstimado: boolean;
+  controlador: ControladorRefinoMovel<unknown> | null;
+  ultimaRodadaEmitida: ChatRefinementRound | null;
+  decisaoPessoa: 'parar' | 'aceitar' | null;
+}
+
+export function criarEstadoMovelTurno(
+  pedidoUsuario: string,
+  imagensUsuario: readonly ChatImage[],
+  referenciasIniciais: ChatReferenceCard | null | undefined,
+): EstadoMovelTurno {
+  return {
+    pedidoUsuario,
+    imagensUsuario,
+    referencias: referenciasIniciais ?? null,
+    familiaId: null,
+    ultimoSnapshot: null,
+    ultimaFotoMovel: null,
+    ultimaComparacao: null,
+    alterouDesdeUltimaRodada: false,
+    custoPendenteUsd: 0,
+    custoPendenteEstimado: false,
+    controlador: null,
+    ultimaRodadaEmitida: null,
+    decisaoPessoa: null,
+  };
+}
+
+export function acumularCustoTurno(
+  estado: EstadoMovelTurno,
+  usage: UsageTokens | undefined,
+  promptChars: number,
+  outputChars: number,
+): void {
+  const est = estimarCustoChamada(usage, promptChars, outputChars);
+  estado.custoPendenteUsd += est.usd;
+  if (est.estimado) estado.custoPendenteEstimado = true;
+}
+
+function extrairFamiliaId(valor: unknown): string | null {
+  if (!isRecord(valor)) return null;
+  if (typeof valor.familiaId === 'string' && valor.familiaId.trim()) return valor.familiaId.trim();
+  if (isRecord(valor.result) && typeof valor.result.familiaId === 'string' && valor.result.familiaId.trim()) {
+    return valor.result.familiaId.trim();
+  }
+  return null;
+}
+
+/** Registra efeitos de cada ferramenta do criador (id, snapshot real, fotos e alterações). */
+export function registrarSaidaFerramentaMovel(estado: EstadoMovelTurno, nome: string, saida: unknown): void {
+  if (!isRecord(saida)) return;
+  const fid = extrairFamiliaId(saida.result);
+  if (fid) estado.familiaId = fid;
+
+  const appliedCmds = Array.isArray(saida.appliedCommands) ? saida.appliedCommands : [];
+  for (const cmd of appliedCmds) {
+    if (isRecord(cmd) && cmd.type === 'upsertFamily' && isRecord(cmd.family)) {
+      const idFam = typeof cmd.family.id === 'string' ? cmd.family.id : null;
+      if (idFam) estado.familiaId = idFam;
+      estado.ultimoSnapshot = structuredClone(cmd.family);
+      estado.alterouDesdeUltimaRodada = true;
+    }
+  }
+
+  const caps = Array.isArray(saida.visualCaptures) ? (saida.visualCaptures as readonly ChatVisualCapture[]) : [];
+  for (const cap of caps) {
+    if (cap.kind === 'comparacao') estado.ultimaComparacao = cap.image;
+    else if (cap.kind === 'movel' && !cap.label.startsWith('Referência:')) estado.ultimaFotoMovel = cap.image;
+  }
+
+  if (nome === 'hestia_action' && isRecord(saida.result) && saida.result.applied === true) {
+    const idAcao = typeof saida.result.id === 'string' ? saida.result.id : '';
+    if (idAcao.startsWith('criador.')) estado.alterouDesdeUltimaRodada = true;
+  }
+}
+
+/** Obtém a imagem apropriada para anexar ao cartão de cada etapa (a..d). */
+export async function obterImagemParaEtapa(
+  estado: EstadoMovelTurno,
+  stage: ChatMovelStage,
+  capturar?: (req: CaptureRequest) => Promise<CaptureResult>,
+): Promise<ChatImage | undefined> {
+  if (stage === 'referencias') {
+    const thumb = estado.referencias?.itens.find((i) => i.thumbnail?.mime === 'image/png')?.thumbnail;
+    if (thumb && thumb.mime === 'image/png') {
+      return { mime: 'image/png', base64: thumb.base64, caption: thumb.caption ?? 'Referência' };
+    }
+    return estado.imagensUsuario[0];
+  }
+  if (stage === 'final') {
+    if (estado.ultimaComparacao) return estado.ultimaComparacao;
+    if (estado.ultimaFotoMovel) return estado.ultimaFotoMovel;
+  }
+  if (stage === 'volume' || stage === 'pecas') {
+    if (estado.ultimaFotoMovel) return estado.ultimaFotoMovel;
+  }
+  if (estado.familiaId && capturar) {
+    try {
+      const cap = await capturar({ kind: 'movel', familiaId: estado.familiaId, vista: 'perspectiva' });
+      if (cap.mime === 'image/png' && cap.base64) {
+        const img: ChatImage = {
+          mime: 'image/png',
+          base64: cap.base64,
+          width: cap.width,
+          height: cap.height,
+          caption: `Etapa (${stage}): prévia do modelo`,
+        };
+        estado.ultimaFotoMovel = img;
+        return img;
+      }
+    } catch {
+      // Sem render disponível neste ambiente.
+    }
+  }
+  return undefined;
+}
+
+interface RefinoAtivo {
+  readonly estado: EstadoMovelTurno;
+  readonly emit: (event: ChatEvent) => void;
+  readonly abortar: () => void;
+}
+
+/** Registro compartilhado por `threadId` para ligar `chat.refinoDecide` nos dois transportes. */
+export class RegistroRefinosAtivos {
+  private readonly ativos = new Map<string, RefinoAtivo>();
+
+  registrar(threadId: string, estado: EstadoMovelTurno, emit: (event: ChatEvent) => void, abortar: () => void): void {
+    this.ativos.set(threadId, { estado, emit, abortar });
+  }
+
+  remover(threadId: string, estado?: EstadoMovelTurno): void {
+    const atual = this.ativos.get(threadId);
+    if (!atual) return;
+    if (estado && atual.estado !== estado) return;
+    this.ativos.delete(threadId);
+  }
+
+  decidir(threadId: string, acao: 'parar' | 'aceitar'): boolean {
+    const ativo = this.ativos.get(threadId);
+    if (!ativo) return false;
+    ativo.estado.decisaoPessoa = acao;
+    if (ativo.estado.controlador) {
+      if (acao === 'aceitar') ativo.estado.controlador.aceitar();
+      else ativo.estado.controlador.parar();
+    }
+    const anterior = ativo.estado.ultimaRodadaEmitida;
+    if (anterior) {
+      const motivoParada = acao === 'aceitar' ? 'aceito pela pessoa' : 'parado pela pessoa';
+      const round: ChatRefinementRound = { ...anterior, motivoParada };
+      ativo.estado.ultimaRodadaEmitida = round;
+      ativo.emit({ type: 'refinement', threadId, round });
+    }
+    ativo.abortar();
+    ativo.emit({ type: 'done', threadId });
+    return true;
+  }
+}
+
+function extrairAvisosConferir(bruto: unknown): { tipo: string; mensagem: string }[] {
+  if (!isRecord(bruto) || !Array.isArray(bruto.avisos)) return [];
+  return bruto.avisos
+    .filter(isRecord)
+    .map((a) => ({
+      tipo: typeof a.tipo === 'string' ? a.tipo : 'erro',
+      mensagem: typeof a.mensagem === 'string' ? a.mensagem : 'aviso de conferência',
+    }));
+}
+
+function extrairMedidas(bruto: unknown): ChatDiffMedida[] {
+  if (!isRecord(bruto) || !Array.isArray(bruto.medidas)) return [];
+  const out: ChatDiffMedida[] = [];
+  for (const m of bruto.medidas) {
+    if (!isRecord(m) || typeof m.nome !== 'string') continue;
+    const fichaMm = typeof m.fichaMm === 'number' ? m.fichaMm : null;
+    const modeloMm = typeof m.modeloMm === 'number' ? m.modeloMm : null;
+    const diferencaMm = typeof m.diferencaMm === 'number' ? m.diferencaMm : null;
+    const diferencaPct = typeof m.diferencaPct === 'number' ? m.diferencaPct : null;
+    if (fichaMm === null || modeloMm === null || diferencaMm === null || diferencaPct === null) continue;
+    out.push({ nome: m.nome, fichaMm, modeloMm, diferencaMm, diferencaPct });
+  }
+  return out;
+}
+
+function referenciaAtivaImagem(estado: EstadoMovelTurno): ChatRefThumbnail | null {
+  const doCartao = estado.referencias?.itens.find((i) => i.thumbnail?.base64)?.thumbnail;
+  if (doCartao) return doCartao;
+  return estado.imagensUsuario[0] ?? null;
+}
+
+export type DecisaoRefinoTurno =
+  | { readonly acao: 'nenhuma' }
+  | { readonly acao: 'parado' }
+  | { readonly acao: 'finalizar' }
+  | { readonly acao: 'corrigir'; readonly extraMessages: readonly WireMessage[] };
+
+export async function avaliarRefinoMovel(opts: {
+  readonly threadId: string;
+  readonly estado: EstadoMovelTurno;
+  readonly prefs: ChatMovelPrefs;
+  readonly temVisao: boolean;
+  readonly model: string;
+  readonly assistantText: string;
+  readonly stopped: () => boolean;
+  readonly emit: (event: ChatEvent) => void;
+  readonly executarAcaoLeitura: (id: string, params: Readonly<Record<string, JsonValue>>) => Promise<unknown>;
+  readonly capturar?: (req: CaptureRequest) => Promise<CaptureResult>;
+  readonly reverterFamilia: (snapshot: unknown) => Promise<void>;
+  readonly chamarJson?: ((body: Record<string, unknown>) => Promise<unknown>) | null;
+  readonly registrarEtapaFinal?: (dados: {
+    readonly stage: 'final';
+    readonly title: string;
+    readonly summary?: string;
+    readonly diffsMm?: readonly ChatDiffMedida[];
+    readonly image?: ChatImage;
+  }) => Promise<unknown>;
+}): Promise<DecisaoRefinoTurno> {
+  const { estado, prefs, threadId } = opts;
+  if (!estado.familiaId || !estado.alterouDesdeUltimaRodada) return { acao: 'nenhuma' };
+  if (opts.stopped() || estado.decisaoPessoa) return { acao: 'parado' };
+
+  const familiaId = estado.familiaId;
+  estado.alterouDesdeUltimaRodada = false;
+
+  // 1) Conferência numérica real
+  let avisos: { tipo: string; mensagem: string }[] = [];
+  try {
+    const conf = await opts.executarAcaoLeitura('criador.conferir', { familiaId });
+    avisos = extrairAvisosConferir(conf);
+  } catch {
+    avisos = [];
+  }
+  if (opts.stopped() || estado.decisaoPessoa) return { acao: 'parado' };
+
+  const refImg = referenciaAtivaImagem(estado);
+  const fichaMm = estado.referencias?.medidasUsadas ?? {};
+  const temRef = Boolean(refImg) || Object.keys(fichaMm).length > 0;
+  const precisaRevisar = precisaBuscaOuRevisaoMovel(estado.pedidoUsuario) || temRef || avisos.length > 0;
+  if (!precisaRevisar) return { acao: 'nenhuma' };
+
+  // 2) Captura e comparação real
+  const capturasEmitidas: ChatVisualCapture[] = [];
+  let medidas: ChatDiffMedida[] = [];
+  try {
+    const cmp = await opts.executarAcaoLeitura('criador.comparar', {
+      familiaId,
+      vista: 'lado',
+      largura: 360,
+      altura: 240,
+      ...(refImg ? { referenciaBase64: refImg.base64 } : {}),
+      ...(Object.keys(fichaMm).length > 0 ? { fichaMm } : {}),
+    });
+    medidas = extrairMedidas(cmp);
+    if (isRecord(cmp) && typeof cmp.imagemBase64 === 'string' && cmp.imagemBase64.length > 0) {
+      const imgCmp: ChatImage = {
+        mime: 'image/png',
+        base64: cmp.imagemBase64,
+        ...(typeof cmp.width === 'number' ? { width: cmp.width } : {}),
+        ...(typeof cmp.height === 'number' ? { height: cmp.height } : {}),
+        caption: 'Comparação lado a lado — lado',
+      };
+      estado.ultimaComparacao = imgCmp;
+      capturasEmitidas.push({ kind: 'comparacao', label: imgCmp.caption!, image: imgCmp });
+    }
+  } catch {
+    // Fallback para captura simples do móvel.
+  }
+  if (opts.capturar && estado.ultimaComparacao === null) {
+    try {
+      const cap = await opts.capturar({ kind: 'movel', familiaId, vista: 'perspectiva' });
+      if (cap.mime === 'image/png' && cap.base64) {
+        const img: ChatImage = {
+          mime: 'image/png',
+          base64: cap.base64,
+          width: cap.width,
+          height: cap.height,
+          caption: `Móvel (${familiaId}) — perspectiva`,
+        };
+        estado.ultimaFotoMovel = img;
+        capturasEmitidas.push({ kind: 'movel', label: img.caption!, image: img });
+      }
+    } catch {
+      // Sem captura disponível.
+    }
+  }
+  if (capturasEmitidas.length > 0) {
+    opts.emit({ type: 'visual', threadId, captures: capturasEmitidas });
+  }
+  if (opts.stopped() || estado.decisaoPessoa) return { acao: 'parado' };
+
+  // 3) Revisão visual em chamada separada (respeita opção `separateReviewEnabled`)
+  let notas: import('../chat.ts').ChatReviewScores | undefined;
+  let defeitos: ChatReviewDefect[] = avisos.map((a) => ({
+    gravidade: a.tipo === 'solta' || a.tipo === 'atravessa' || a.tipo === 'erro' ? 'grave' : 'importante',
+    grupo: 'vaosApoios',
+    descricao: a.mensagem,
+  }));
+  let custoRodadaUsd = estado.custoPendenteUsd;
+  let custoEstimado = estado.custoPendenteEstimado;
+  estado.custoPendenteUsd = 0;
+  estado.custoPendenteEstimado = false;
+
+  if (prefs.separateReviewEnabled && opts.temVisao && opts.chamarJson) {
+    const imagensRevisao: (ChatImage | ChatRefThumbnail)[] = [];
+    if (refImg) imagensRevisao.push(refImg);
+    if (estado.ultimaComparacao) imagensRevisao.push(estado.ultimaComparacao);
+    else if (estado.ultimaFotoMovel) imagensRevisao.push(estado.ultimaFotoMovel);
+    const msgsRev = montarMensagensRevisao({ pedido: estado.pedidoUsuario, medidas, imagens: imagensRevisao });
+    const promptChars = JSON.stringify(msgsRev).length;
+    try {
+      const jsonRev = await opts.chamarJson({ model: opts.model, messages: msgsRev, stream: false });
+      const u = isRecord(jsonRev) && isRecord(jsonRev.usage) ? (jsonRev.usage as UsageTokens) : undefined;
+      const content =
+        isRecord(jsonRev) &&
+        Array.isArray(jsonRev.choices) &&
+        isRecord(jsonRev.choices[0]) &&
+        isRecord(jsonRev.choices[0].message) &&
+        typeof jsonRev.choices[0].message.content === 'string'
+          ? jsonRev.choices[0].message.content
+          : '';
+      const custoRev = estimarCustoChamada(u, promptChars, content.length);
+      custoRodadaUsd += custoRev.usd;
+      if (custoRev.estimado) custoEstimado = true;
+      const parsed = parseRespostaRevisao(content);
+      if (parsed) {
+        notas = parsed.notas;
+        defeitos = [...defeitos, ...parsed.defeitos];
+      }
+    } catch {
+      // Se a revisão falhar, segue apenas com conferência numérica sem derrubar o turno.
+    }
+  }
+  if (opts.stopped() || estado.decisaoPessoa) return { acao: 'parado' };
+
+  // 4) Controlador de rodadas (respeita `maxRounds`, `maxCostUsd`, rollback e parada na 1ª sem melhora)
+  estado.controlador ??= new ControladorRefinoMovel<unknown>({
+    maxRodadas: prefs.maxRounds,
+    maxCustoUsd: prefs.maxCostUsd,
+  });
+  if (estado.decisaoPessoa === 'aceitar') estado.controlador.aceitar();
+  if (estado.decisaoPessoa === 'parar') estado.controlador.parar();
+
+  const imgRodada = estado.ultimaComparacao ?? estado.ultimaFotoMovel ?? undefined;
+  const saida = estado.controlador.registrarRodada({
+    familiaId,
+    snapshot: estado.ultimoSnapshot ? structuredClone(estado.ultimoSnapshot) : null,
+    medidas,
+    avisosConferir: avisos,
+    ...(notas ? { notas } : {}),
+    defeitos,
+    custoRodadaUsd,
+    custoEstimado,
+    ...(imgRodada ? { imagem: imgRodada } : {}),
+  });
+  estado.ultimaRodadaEmitida = saida.round;
+  opts.emit({ type: 'refinement', threadId, round: saida.round });
+
+  // 5) Rollback REAL do projeto para a melhor versão em caso de piora (1 passo de desfazer)
+  if (saida.reverterPara?.snapshot) {
+    try {
+      await opts.reverterFamilia(structuredClone(saida.reverterPara.snapshot));
+      estado.ultimoSnapshot = structuredClone(saida.reverterPara.snapshot);
+    } catch {
+      // Se o host recusar, mantém registro no evento.
+    }
+  }
+
+  if (!saida.continuar) {
+    if (opts.registrarEtapaFinal) {
+      await opts.registrarEtapaFinal({
+        stage: 'final',
+        title: saida.round.aprovado ? 'Modelo aprovado nos critérios de qualidade' : `Refino encerrado: ${saida.motivoParada ?? 'melhor versão entregue'}`,
+        ...(medidas.length > 0 ? { diffsMm: medidas } : {}),
+        ...(imgRodada ? { image: imgRodada } : {}),
+      });
+    }
+    return { acao: 'finalizar' };
+  }
+
+  const listaDefeitos = defeitos
+    .slice(0, 5)
+    .map((d, i) => `${i + 1}. [${d.gravidade}] (${d.grupo}) ${d.descricao}${d.correcao ? ` — ${d.correcao}` : ''}`)
+    .join('\n');
+  const foco = saida.round.priorizarSilhueta ? 'PRIORIDADE: silhueta abaixo de 8 — corrija forma e proporções antes de detalhes.\n' : '';
+  const partes: ChatContentPart[] = [
+    {
+      type: 'text',
+      text: `REFINO AUTÔNOMO (rodada ${saida.round.rodada}/${saida.round.maxRodadas}):\n${foco}${listaDefeitos || 'Ajuste os desvios de medida e acabamento encontrados.'}`,
+    },
+  ];
+  if (opts.temVisao && imgRodada) {
+    partes.push({ type: 'image_url', image_url: { url: `data:${imgRodada.mime};base64,${imgRodada.base64}` } });
+  }
+  const extraMessages: WireMessage[] = [
+    ...(opts.assistantText ? [{ role: 'assistant' as const, content: opts.assistantText }] : []),
+    { role: 'user', content: partes },
+  ];
+  return { acao: 'corrigir', extraMessages };
+}

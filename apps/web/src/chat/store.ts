@@ -379,7 +379,12 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         set({ thread: comMensagens, sessoes: juntarSessoes(get().sessoes, comMensagens), streaming: true, error: null, tools: [], proposta: null, fluxograma: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
         void persistencia.save({ ...comMensagens, messages: [...thread.messages, usuario] }).catch(() => undefined);
         try {
-          const resposta = await transporte.send({ threadId: thread.id, projectId, messages: historico });
+          const resposta = await transporte.send({
+            threadId: thread.id,
+            projectId,
+            messages: historico,
+            ...(get().referencias ? { referencias: get().referencias } : {}),
+          });
           if (get().thread?.id === thread.id) remoto = resposta.threadId;
         } catch (erro) {
           const atual = get().thread;

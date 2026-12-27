@@ -29,6 +29,7 @@ export function CartaoReferencias(): ReactElement | null {
   const { t } = useT();
   const card = useChat((st) => st.referencias);
   const [adicionando, setAdicionando] = useState(false);
+  const [editandoId, setEditandoId] = useState<string | null>(null);
   const [titulo, setTitulo] = useState('');
   const [url, setUrl] = useState('');
   const [medidaTxt, setMedidaTxt] = useState('');
@@ -36,6 +37,20 @@ export function CartaoReferencias(): ReactElement | null {
   const [erro, setErro] = useState<string | null>(null);
 
   if (!card) return null;
+
+  const abrirEdicao = (item: ChatReferenceItem): void => {
+    setEditandoId(item.id);
+    setTitulo(item.title);
+    setUrl(item.url ?? '');
+    setMedidaTxt(
+      item.medidasMm
+        ? Object.entries(item.medidasMm).map(([k, v]) => `${k}=${v}`).join(', ')
+        : '',
+    );
+    setThumb(undefined);
+    setErro(null);
+    setAdicionando(true);
+  };
 
   const incluir = (): void => {
     const nome = titulo.trim();
@@ -50,16 +65,25 @@ export function CartaoReferencias(): ReactElement | null {
       urlSegura = val.url;
     }
     const medidasMm = parseMedidas(medidaTxt);
-    const novo: ChatReferenceItem = {
-      id: `user_ref_${Date.now()}`,
-      title: nome.slice(0, 120),
-      ...(urlSegura ? { url: urlSegura } : {}),
-      selo: urlSegura ? 'outra_fonte' : 'estimado',
-      ...(thumb ? { thumbnail: thumb } : { semImagem: true }),
-      ...(Object.keys(medidasMm).length > 0 ? { medidasMm } : {}),
-      origem: 'usuario',
-    };
-    useChat.getState().adicionarReferencia(novo);
+    if (editandoId) {
+      useChat.getState().editarReferencia(editandoId, {
+        title: nome.slice(0, 120),
+        ...(urlSegura ? { url: urlSegura } : { url: undefined }),
+        medidasMm,
+      });
+    } else {
+      const novo: ChatReferenceItem = {
+        id: `user_ref_${Date.now()}`,
+        title: nome.slice(0, 120),
+        ...(urlSegura ? { url: urlSegura } : {}),
+        selo: urlSegura ? 'outra_fonte' : 'estimado',
+        ...(thumb ? { thumbnail: thumb } : { semImagem: true }),
+        ...(Object.keys(medidasMm).length > 0 ? { medidasMm } : {}),
+        origem: 'usuario',
+      };
+      useChat.getState().adicionarReferencia(novo);
+    }
+    setEditandoId(null);
     setTitulo('');
     setUrl('');
     setMedidaTxt('');
@@ -125,13 +149,22 @@ export function CartaoReferencias(): ReactElement | null {
                     </a>
                   ) : null}
                 </div>
-                <Botao
-                  variante="small"
-                  aria-label={t('ia_ref_remover')}
-                  onClick={() => useChat.getState().removerReferencia(item.id)}
-                >
-                  ×
-                </Botao>
+                <div className="chat-row">
+                  <Botao
+                    variante="small"
+                    aria-label={t('ia_ref_editar')}
+                    onClick={() => abrirEdicao(item)}
+                  >
+                    ✎
+                  </Botao>
+                  <Botao
+                    variante="small"
+                    aria-label={t('ia_ref_remover')}
+                    onClick={() => useChat.getState().removerReferencia(item.id)}
+                  >
+                    ×
+                  </Botao>
+                </div>
               </li>
             );
           })}

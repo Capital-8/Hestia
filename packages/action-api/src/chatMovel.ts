@@ -19,6 +19,14 @@ export interface ChatDiffMedida {
 export const CHAT_REFERENCE_BADGES = ['fabricante', 'outra_fonte', 'estimado'] as const;
 export type ChatReferenceBadge = (typeof CHAT_REFERENCE_BADGES)[number];
 
+export interface ChatRefThumbnail {
+  readonly mime: 'image/png' | 'image/jpeg' | 'image/webp';
+  readonly base64: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly caption?: string;
+}
+
 export interface ChatReferenceItem {
   readonly id: string;
   readonly title: string;
@@ -27,8 +35,9 @@ export interface ChatReferenceItem {
   readonly ano?: string;
   readonly tipoPeca?: string;
   readonly url?: string;
+  readonly imageUrl?: string;
   readonly selo: ChatReferenceBadge;
-  readonly thumbnail?: ChatImage;
+  readonly thumbnail?: ChatImage | ChatRefThumbnail;
   readonly semImagem?: boolean;
   readonly medidasMm?: Readonly<Record<string, number>>;
   readonly origem: 'busca' | 'usuario';
@@ -90,7 +99,7 @@ export interface ChatMovelPrefs {
 }
 
 export const CHAT_MOVEL_PREFS_DEFAULT: ChatMovelPrefs = {
-  confirmStages: true,
+  confirmStages: false,
   webSearchEnabled: true,
   webSearchConsentAccepted: false,
   separateReviewEnabled: true,

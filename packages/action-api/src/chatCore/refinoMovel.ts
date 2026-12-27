@@ -23,7 +23,7 @@ export function precisaBuscaOuRevisaoMovel(pedido: string): boolean {
   const txt = pedido.toLowerCase();
   const simples = /\b(mesa|escrivaninha|bancada|estante|prateleira|nicho|rack)\b/.test(txt);
   if (!simples) return true;
-  if (/\b(busca|pesquis|refer[eê]ncia|ficha|revis[aã]o|marca|fabricante|modelo|linha|c[oó]digo|curv|esculpid|estofad)\b/.test(txt)) {
+  if (/\b(busca\w*|pesquis\w*|refer[eê]ncia\w*|ficha\w*|revis[aã]o|marca\w*|fabricante\w*|modelo\w*|linha\w*|c[oó]digo\w*|curv\w*|esculpid\w*|estofad\w*)\b/.test(txt)) {
     return true;
   }
   if (/\b(19|20)\d{2}\b/.test(txt)) return true;

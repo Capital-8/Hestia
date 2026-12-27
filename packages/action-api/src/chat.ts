@@ -81,7 +81,7 @@ export interface ChatInfo {
   readonly webSearchSupported?: boolean;
   /** Endereço da documentação oficial consultada para o suporte de busca do provedor. */
   readonly webSearchDocUrl?: string;
-  /** Preferência "pedir confirmação nas etapas" do fluxo de móveis (ligada por padrão). */
+  /** Preferência "pedir confirmação nas etapas" do fluxo de móveis (desligada por padrão). */
   readonly confirmStages?: boolean;
   /** Preferência de permitir busca na internet pelo provedor. */
   readonly webSearchEnabled?: boolean;
@@ -101,6 +101,8 @@ export interface ChatSendRequest {
   readonly projectId: string;
   /** Histórico já truncado pelo app (limites acima). */
   readonly messages: readonly ChatMessage[];
+  /** Cartão de referências editado pela pessoa (itens removidos não vão à IA). */
+  readonly referencias?: ChatReferenceCard | null;
 }
 
 /**

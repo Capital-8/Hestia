@@ -9,6 +9,7 @@ import {
   CHAT_REVIEW_GROUPS,
   type ChatDiffMedida,
   type ChatImage,
+  type ChatRefThumbnail,
   type ChatReviewDefect,
   type ChatReviewGroup,
   type ChatReviewScores,
@@ -32,7 +33,7 @@ const AVISOS_ESTRUTURAIS: ReadonlySet<string> = new Set(['solta', 'atravessa', '
 export interface PedidoRevisaoMovel {
   readonly pedido: string;
   readonly medidas: readonly ChatDiffMedida[];
-  readonly imagens: readonly ChatImage[];
+  readonly imagens: readonly (ChatImage | ChatRefThumbnail)[];
 }
 
 export interface ResultadoRevisaoMovel {
@@ -74,9 +75,10 @@ export function montarMensagensRevisao(entrada: PedidoRevisaoMovel): readonly Wi
     },
   ];
   for (const img of entrada.imagens.slice(0, 8)) {
-    if (img.mime !== 'image/png' || !img.base64) continue;
+    if (!img.base64) continue;
+    const mime = img.mime === 'image/jpeg' || img.mime === 'image/webp' ? img.mime : 'image/png';
     if (img.caption) partes.push({ type: 'text', text: `[Imagem: ${img.caption}]` });
-    partes.push({ type: 'image_url', image_url: { url: `data:image/png;base64,${img.base64}` } });
+    partes.push({ type: 'image_url', image_url: { url: `data:${mime};base64,${img.base64}` } });
   }
   return [
     { role: 'system', content: sistema },

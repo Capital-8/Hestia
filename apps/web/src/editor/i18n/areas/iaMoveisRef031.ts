@@ -1,7 +1,7 @@
 /* Textos de referências, etapas com imagem, busca e refino de móveis no chat (7 idiomas). */
 export const PT_IA_MOVEIS_REF_031 = {
   ia_opcoes_confirmar_etapas: 'Pedir confirmação nas etapas',
-  ia_opcoes_confirmar_etapas_dica: 'Em móveis e equipamentos, aguarda confirmação após as referências (a) e o volume básico (b). Ligado por padrão.',
+  ia_opcoes_confirmar_etapas_dica: 'Em móveis e equipamentos, aguarda confirmação após as referências (a) e o volume básico (b). Desligado por padrão.',
   ia_opcoes_busca_web: 'Busca na internet pelo provedor',
   ia_opcoes_busca_web_dica: 'Usa o próprio provedor de IA configurado; pode ter custo adicional. Envia só fabricante, modelo, ano e tipo de peça.',
   ia_opcoes_busca_suporte_sim: 'Busca disponível neste provedor e modelo.',
@@ -21,6 +21,7 @@ export const PT_IA_MOVEIS_REF_031 = {
   ia_ref_sem_imagem: 'Sem imagem',
   ia_ref_medidas: 'Medidas usadas (mm)',
   ia_ref_remover: 'Retirar referência',
+  ia_ref_editar: 'Editar referência',
   ia_ref_adicionar: 'Adicionar referência',
   ia_ref_adicionar_titulo: 'Título da referência',
   ia_ref_adicionar_url: 'Endereço (opcional)',
@@ -64,7 +65,7 @@ export type ChaveIaMoveisRef031 = keyof typeof PT_IA_MOVEIS_REF_031;
 
 export const EN_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_opcoes_confirmar_etapas: 'Ask for confirmation at stages',
-  ia_opcoes_confirmar_etapas_dica: 'For furniture and appliances, pauses for confirmation after references (a) and basic volume (b). On by default.',
+  ia_opcoes_confirmar_etapas_dica: 'For furniture and appliances, pauses for confirmation after references (a) and basic volume (b). Off by default.',
   ia_opcoes_busca_web: 'Web search via provider',
   ia_opcoes_busca_web_dica: 'Uses the configured AI provider; may incur extra cost. Sends only maker, model, year, and part type.',
   ia_opcoes_busca_suporte_sim: 'Search available on this provider and model.',
@@ -84,6 +85,7 @@ export const EN_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_ref_sem_imagem: 'No image',
   ia_ref_medidas: 'Measurements used (mm)',
   ia_ref_remover: 'Remove reference',
+  ia_ref_editar: 'Edit reference',
   ia_ref_adicionar: 'Add reference',
   ia_ref_adicionar_titulo: 'Reference title',
   ia_ref_adicionar_url: 'URL (optional)',
@@ -125,7 +127,7 @@ export const EN_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
 
 export const ES_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_opcoes_confirmar_etapas: 'Pedir confirmación en las etapas',
-  ia_opcoes_confirmar_etapas_dica: 'En muebles y equipos, espera confirmación tras las referencias (a) y el volumen básico (b). Activado por defecto.',
+  ia_opcoes_confirmar_etapas_dica: 'En muebles y equipos, espera confirmación tras las referencias (a) y el volumen básico (b). Desactivado por defecto.',
   ia_opcoes_busca_web: 'Búsqueda en internet por proveedor',
   ia_opcoes_busca_web_dica: 'Usa el proveedor de IA configurado; puede tener coste extra. Solo envía fabricante, modelo, año y tipo de pieza.',
   ia_opcoes_busca_suporte_sim: 'Búsqueda disponible en este proveedor y modelo.',
@@ -145,6 +147,7 @@ export const ES_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_ref_sem_imagem: 'Sin imagen',
   ia_ref_medidas: 'Medidas usadas (mm)',
   ia_ref_remover: 'Quitar referencia',
+  ia_ref_editar: 'Editar referencia',
   ia_ref_adicionar: 'Añadir referencia',
   ia_ref_adicionar_titulo: 'Título de referencia',
   ia_ref_adicionar_url: 'Dirección (opcional)',
@@ -186,7 +189,7 @@ export const ES_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
 
 export const DE_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_opcoes_confirmar_etapas: 'Bestätigung in den Phasen anfordern',
-  ia_opcoes_confirmar_etapas_dica: 'Bei Möbeln und Geräten wird nach Referenzen (a) und Grundvolumen (b) gewartet. Standardmäßig aktiv.',
+  ia_opcoes_confirmar_etapas_dica: 'Bei Möbeln und Geräten wird nach Referenzen (a) und Grundvolumen (b) gewartet. Standardmäßig aus.',
   ia_opcoes_busca_web: 'Websuche über den Anbieter',
   ia_opcoes_busca_web_dica: 'Nutzt den konfigurierten KI-Anbieter; kann zusätzliche Kosten verursachen. Sendet nur Hersteller, Modell, Jahr und Teiletyp.',
   ia_opcoes_busca_suporte_sim: 'Suche für diesen Anbieter und dieses Modell verfügbar.',
@@ -206,6 +209,7 @@ export const DE_IA_MOVEIS_REF_031: Record<ChaveIaMoveisRef031, string> = {
   ia_ref_sem_imagem: 'Kein Bild',
   ia_ref_medidas: 'Verwendete Maße (mm)',
   ia_ref_remover: 'Referenz entfernen',
+  ia_ref_editar: 'Referenz bearbeiten',
   ia_ref_adicionar: 'Referenz hinzufügen',
   ia_ref_adicionar_titulo: 'Referenztitel',
   ia_ref_adicionar_url: 'URL (optional)',

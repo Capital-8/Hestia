@@ -18,6 +18,7 @@ import {
   type ChatModelsRequest,
   type ChatModelsResult,
   type ChatMovelPrefs,
+  type ChatReferenceCard,
   type ChatSendRequest,
   type ChatStageDecision,
   type ChatUndoResult,
@@ -59,6 +60,8 @@ export interface ChatTransport {
   searchConsentDecide?(consentId: string, aceitar: boolean): Promise<void>;
   /** Solicita parada ou aceite da versão atual no refino autônomo. */
   refinoDecide?(threadId: string, acao: 'parar' | 'aceitar'): Promise<void>;
+  /** Sincroniza edições/remoções do cartão de referências antes ou durante a conversa. */
+  setReferencias?(threadId: string, card: ChatReferenceCard | null): Promise<void>;
   /** Resposta ao cartão do pedido (Aplicar/Descartar). */
   decide(proposalId: string, apply: boolean): Promise<void>;
   /** Desfaz o último passo gravado pelo assistente (o pedido inteiro); recusa vem como resultado. */
@@ -306,6 +309,7 @@ export function createChatTransport(agent: ChatAgent): ChatTransport {
         threadId,
         projectId,
         messages: fitChatHistory(request.messages),
+        ...(request.referencias ? { referencias: request.referencias } : {}),
       });
       if (!isRecord(resposta) || typeof resposta.threadId !== 'string' || !resposta.threadId) {
         throw new Error('O bridge aceitou "chat.send" mas não devolveu o threadId.');
@@ -334,6 +338,9 @@ export function createChatTransport(agent: ChatAgent): ChatTransport {
     },
     async refinoDecide(threadId, acao) {
       await agent.request('chat.refinoDecide', { threadId, acao });
+    },
+    async setReferencias(threadId, card) {
+      await agent.request('chat.referencias', { threadId, card });
     },
     async decide(proposalId, apply) {
       const id = proposalId.trim();

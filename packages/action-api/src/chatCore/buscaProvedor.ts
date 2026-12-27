@@ -222,10 +222,14 @@ export function extrairFontesBusca(respostaJson: unknown, pedido: PedidoConsulta
   const itens: ChatReferenceItem[] = [];
   let textoBruto = '';
 
-  const adicionar = (urlBruta: string, titulo?: string): void => {
+  const adicionar = (urlBruta: string, titulo?: string, imagemBruta?: string): void => {
     const validada = validarUrlExternaSegura(urlBruta);
     if (!validada.ok || vistos.has(validada.url)) return;
     vistos.add(validada.url);
+    const imgCand =
+      imagemBruta ??
+      (/\.(png|jpe?g|webp)(\?.*)?$/i.test(validada.url) ? validada.url : undefined);
+    const imgValida = imgCand ? validarUrlExternaSegura(imgCand) : null;
     itens.push({
       id: `ref_${randomHex(4)}`,
       title: (titulo?.trim() || validada.hostname).slice(0, 140),
@@ -234,6 +238,7 @@ export function extrairFontesBusca(respostaJson: unknown, pedido: PedidoConsulta
       ...(pedido.ano ? { ano: pedido.ano } : {}),
       tipoPeca: pedido.tipoPeca,
       url: validada.url,
+      ...(imgValida?.ok ? { imageUrl: imgValida.url } : {}),
       selo: classificarSeloUrl(validada.url, pedido.fabricante),
       semImagem: true,
       origem: 'busca',
@@ -250,7 +255,13 @@ export function extrairFontesBusca(respostaJson: unknown, pedido: PedidoConsulta
         if (!isRecord(ann) || ann.type !== 'url_citation' || !isRecord(ann.url_citation)) continue;
         const url = typeof ann.url_citation.url === 'string' ? ann.url_citation.url : '';
         const title = typeof ann.url_citation.title === 'string' ? ann.url_citation.title : undefined;
-        if (url) adicionar(url, title);
+        const imgUrl =
+          typeof ann.url_citation.image_url === 'string'
+            ? ann.url_citation.image_url
+            : typeof ann.url_citation.thumbnail === 'string'
+              ? ann.url_citation.thumbnail
+              : undefined;
+        if (url) adicionar(url, title, imgUrl);
       }
       const executed = Array.isArray(msg?.executed_tools) ? msg.executed_tools : [];
       for (const tool of executed) {
@@ -259,7 +270,15 @@ export function extrairFontesBusca(respostaJson: unknown, pedido: PedidoConsulta
           if (!isRecord(r)) continue;
           const url = typeof r.url === 'string' ? r.url : '';
           const title = typeof r.title === 'string' ? r.title : undefined;
-          if (url) adicionar(url, title);
+          const imgUrl =
+            typeof r.image_url === 'string'
+              ? r.image_url
+              : typeof r.thumbnail === 'string'
+                ? r.thumbnail
+                : typeof r.image === 'string'
+                  ? r.image
+                  : undefined;
+          if (url) adicionar(url, title, imgUrl);
         }
       }
     }

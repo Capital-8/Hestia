@@ -4,7 +4,7 @@
  * Compartilhado entre o transporte nativo no app (E1) e o bridge MCP externo (`tools/hestia-mcp`).
  */
 
-import type { ChatCriticReport, ChatDiffMedida, ChatMovelStage, ChatPedidoDetalhe, ChatStageDecision, ChatVisualCapture } from '../chat.ts';
+import type { ChatCriticReport, ChatDiffMedida, ChatImage, ChatMovelStage, ChatPedidoDetalhe, ChatStageDecision, ChatVisualCapture } from '../chat.ts';
 import { CHAT_LIMITS } from '../chat.ts';
 import { detalharPedido } from './pedido.ts';
 import { normalizeCapture, VISTAS_MOVEL, type CaptureBBox, type CaptureCamera, type CaptureKind, type CaptureRequest, type CaptureResult, type VistaMovel } from '../capture.ts';
@@ -47,6 +47,7 @@ export interface ChatToolContext {
   readonly aoAplicar: () => void;
   readonly buscarReferencia?: ChatToolPorts['buscarReferencia'];
   readonly registrarEtapa?: ChatToolPorts['registrarEtapa'];
+  readonly obterImagemEtapa?: ChatToolPorts['obterImagemEtapa'];
 }
 
 /** Executor injetável (o transporte liga nas portas do host; os testes usam um spy). */
@@ -72,7 +73,9 @@ export interface ChatToolPorts {
     readonly title: string;
     readonly summary?: string;
     readonly diffsMm?: readonly ChatDiffMedida[];
+    readonly image?: ChatImage;
   }) => Promise<{ readonly stageId: string; readonly decisao: ChatStageDecision }>;
+  readonly obterImagemEtapa?: (stage: ChatMovelStage) => Promise<ChatImage | undefined>;
   readonly contexto?: ChatToolContext;
 }
 
@@ -82,6 +85,8 @@ export interface ChatToolOutcome {
   readonly result: JsonValue;
   /** Imagens geradas pela ferramenta (enviadas à IA com visão e exibidas no chat com legenda). */
   readonly visualCaptures?: readonly ChatVisualCapture[];
+  /** Comandos aplicados (uso interno do ciclo de refino/rollback; removido antes de enviar à IA). */
+  readonly appliedCommands?: readonly unknown[];
 }
 
 type Args = Readonly<Record<string, JsonValue>>;
@@ -323,14 +328,17 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
   });
   if (!aplicado.ok) throw erroDeApply(aplicado);
   contexto?.aoAplicar();
-  return saida(`aplicado: ${aplicado.applied} (rev ${aplicado.rev})`, {
-    ...base,
-    dryRun: false,
-    applied: true,
-    appliedCommands: aplicado.applied,
-    rev: aplicado.rev,
-    diff,
-  } as unknown as JsonValue);
+  return {
+    ...saida(`aplicado: ${aplicado.applied} (rev ${aplicado.rev})`, {
+      ...base,
+      dryRun: false,
+      applied: true,
+      appliedCommands: aplicado.applied,
+      rev: aplicado.rev,
+      diff,
+    } as unknown as JsonValue),
+    appliedCommands: commands,
+  };
 }
 
 async function desfazer(portas: ChatToolPorts): Promise<ChatToolOutcome> {

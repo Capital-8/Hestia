@@ -69,11 +69,26 @@ export function criarAcoesMovel(deps: {
   | 'definirMovelPrefs'
   | 'removerReferencia'
   | 'adicionarReferencia'
+  | 'editarReferencia'
   | 'decidirEtapa'
   | 'decidirConsentimentoBusca'
   | 'decidirRefino'
 > {
   const { get, set, prefs, transporte, mensagemDe } = deps;
+
+  const recalcularMedidas = (itens: readonly ChatReferenceItem[]): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const i of itens) {
+      if (i.medidasMm) Object.assign(out, i.medidasMm);
+    }
+    return out;
+  };
+
+  const sincronizarReferencias = (card: ChatState['referencias']): void => {
+    const threadId = get().thread?.id;
+    if (!threadId) return;
+    void transporte()?.setReferencias?.(threadId, card).catch(() => undefined);
+  };
 
   return {
     definirMovelPrefs(patch: Partial<ChatMovelPrefs>) {
@@ -85,7 +100,10 @@ export function criarAcoesMovel(deps: {
     removerReferencia(itemId: string) {
       const atual = get().referencias;
       if (!atual) return;
-      set({ referencias: { ...atual, itens: atual.itens.filter((i) => i.id !== itemId) } });
+      const itens = atual.itens.filter((i) => i.id !== itemId);
+      const proximo = { ...atual, itens, medidasUsadas: recalcularMedidas(itens) };
+      set({ referencias: proximo });
+      sincronizarReferencias(proximo);
     },
     adicionarReferencia(item: ChatReferenceItem) {
       const atual = get().referencias;
@@ -95,17 +113,23 @@ export function criarAcoesMovel(deps: {
         itens: [],
         medidasUsadas: {},
       };
-      const medidasUsadas = item.medidasMm
-        ? { ...base.medidasUsadas, ...item.medidasMm }
-        : base.medidasUsadas;
-      set({
-        referencias: {
-          ...base,
-          itens: [...base.itens, item].slice(0, 12),
-          medidasUsadas,
-          semBusca: false,
-        },
-      });
+      const itens = [...base.itens, item].slice(0, 12);
+      const proximo = {
+        ...base,
+        itens,
+        medidasUsadas: { ...base.medidasUsadas, ...recalcularMedidas(itens) },
+        semBusca: false,
+      };
+      set({ referencias: proximo });
+      sincronizarReferencias(proximo);
+    },
+    editarReferencia(itemId: string, patch) {
+      const atual = get().referencias;
+      if (!atual) return;
+      const itens = atual.itens.map((i) => (i.id === itemId ? { ...i, ...patch } : i));
+      const proximo = { ...atual, itens, medidasUsadas: recalcularMedidas(itens) };
+      set({ referencias: proximo });
+      sincronizarReferencias(proximo);
     },
     async decidirEtapa(stageId: string, decisao: ChatStageDecision) {
       const atual = get().etapaAtual;

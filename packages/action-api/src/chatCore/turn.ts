@@ -23,12 +23,19 @@ export interface SessaoTurno {
   readonly aoCapturarVisual?: (captures: readonly ChatVisualCapture[]) => void;
 }
 
+export interface UsoTokensTurno {
+  readonly prompt_tokens?: number;
+  readonly completion_tokens?: number;
+  readonly cost?: number;
+}
+
 export type RodadaTurno =
   | {
       readonly tipo: 'ok';
       readonly texto: string;
       readonly chamadas: readonly FerramentaAcumulada[];
       readonly paralelo: boolean;
+      readonly usage?: UsoTokensTurno;
     }
   | { readonly tipo: 'parado' }
   | { readonly tipo: 'erro'; readonly mensagem: string };
@@ -93,6 +100,7 @@ export async function consumirLinhasSse(
     return { tipo: 'parado' };
   };
   let abriuTexto = false;
+  let usageAcumulado: UsoTokensTurno | undefined;
   try {
     for await (const linha of linhas) {
       if (sessao.controller.signal.aborted) return { tipo: 'parado' };
@@ -102,6 +110,16 @@ export async function consumirLinhasSse(
       if (dados === '[DONE]') break;
       const evento = lerEventoSse(dados);
       if (evento.error !== undefined) return { tipo: 'erro', mensagem: evento.error };
+      if (evento.usage) {
+        usageAcumulado = {
+          ...(usageAcumulado?.prompt_tokens !== undefined ? { prompt_tokens: usageAcumulado.prompt_tokens } : {}),
+          ...(usageAcumulado?.completion_tokens !== undefined ? { completion_tokens: usageAcumulado.completion_tokens } : {}),
+          ...(usageAcumulado?.cost !== undefined ? { cost: usageAcumulado.cost } : {}),
+          ...(evento.usage.prompt_tokens !== undefined ? { prompt_tokens: evento.usage.prompt_tokens } : {}),
+          ...(evento.usage.completion_tokens !== undefined ? { completion_tokens: evento.usage.completion_tokens } : {}),
+          ...(evento.usage.cost !== undefined ? { cost: evento.usage.cost } : {}),
+        };
+      }
       if (evento.text !== undefined) {
         const restante = CHAT_LIMITS.maxReplyChars - sessao.total.chars;
         if (restante <= 0) return encerrarNoTeto();
@@ -129,7 +147,7 @@ export async function consumirLinhasSse(
         nome: item.nome || 'desconhecida',
         argumentos: item.argumentos,
       }));
-    return { tipo: 'ok', texto, chamadas, paralelo };
+    return { tipo: 'ok', texto, chamadas, paralelo, ...(usageAcumulado ? { usage: usageAcumulado } : {}) };
   } catch (erro) {
     if (sessao.controller.signal.aborted) return { tipo: 'parado' };
     return { tipo: 'erro', mensagem: erro instanceof Error ? erro.message : String(erro) };
@@ -165,8 +183,8 @@ export async function executarFerramenta(
         ? ((resultado as Record<string, unknown>).visualCaptures as readonly ChatVisualCapture[] | undefined)
         : undefined;
     const resultadoSemBinario =
-      capturas && typeof resultado === 'object' && resultado !== null
-        ? { ...(resultado as Record<string, unknown>), visualCaptures: undefined }
+      typeof resultado === 'object' && resultado !== null && !Array.isArray(resultado)
+        ? { ...(resultado as Record<string, unknown>), visualCaptures: undefined, appliedCommands: undefined }
         : resultado;
     const proposta = propostaDeFluxograma(chamada.nome, args, resultadoSemBinario);
     const conteudo = limitarTexto(serializar(proposta ? resumoDaPropostaParaModelo(proposta) : resultadoSemBinario), CHAT_TOOL_RESULT_MAX);

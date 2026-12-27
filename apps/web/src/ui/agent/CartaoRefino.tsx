@@ -34,9 +34,11 @@ export function CartaoRefino(): ReactElement | null {
             {t('ia_refino_tempo', { tempo: formatarDuracao(atual.decorridoMs) })}
           </span>
         ) : null}
-        <span className={`chat-ref-selo ${atual.aprovado ? 'selo-fabricante' : 'selo-estimado'}`}>
-          {atual.aprovado ? t('ia_refino_aprovado') : t('ia_refino_em_andamento')}
-        </span>
+        {atual.aprovado ? (
+          <span className="chat-ref-selo selo-fabricante">{t('ia_refino_aprovado')}</span>
+        ) : !atual.motivoParada ? (
+          <span className="chat-ref-selo selo-estimado">{t('ia_refino_em_andamento')}</span>
+        ) : null}
       </header>
 
       {atual.priorizarSilhueta ? (

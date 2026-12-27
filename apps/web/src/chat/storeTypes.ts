@@ -122,6 +122,7 @@ export interface ChatState {
   definirMovelPrefs(patch: Partial<ChatMovelPrefs>): void;
   removerReferencia(itemId: string): void;
   adicionarReferencia(item: ChatReferenceItem): void;
+  editarReferencia(itemId: string, patch: Partial<Pick<ChatReferenceItem, 'title' | 'url' | 'medidasMm' | 'selo'>>): void;
   decidirEtapa(stageId: string, decisao: ChatStageDecision): Promise<void>;
   decidirConsentimentoBusca(consentId: string, aceitar: boolean): Promise<void>;
   decidirRefino(acao: 'parar' | 'aceitar'): Promise<void>;

@@ -13,6 +13,7 @@ import {
   type ChatReferenceBadge,
   type ChatReferenceCard,
   type ChatReferenceItem,
+  type ChatRefThumbnail,
   type ChatRefinementRound,
   type ChatReviewDefect,
   type ChatReviewGroup,
@@ -59,13 +60,42 @@ function lerDiffsMm(valor: unknown): ChatDiffMedida[] {
   return out;
 }
 
+export function lerThumbRef(valor: unknown): ChatRefThumbnail | null {
+  if (!isRecord(valor) || typeof valor.base64 !== 'string') return null;
+  if (valor.mime !== 'image/png' && valor.mime !== 'image/jpeg' && valor.mime !== 'image/webp') return null;
+  if (valor.base64.length === 0 || valor.base64.length > 6_000_000) return null;
+  const caption = typeof valor.caption === 'string' && valor.caption.trim() ? valor.caption.trim().slice(0, 200) : undefined;
+  return {
+    mime: valor.mime,
+    base64: valor.base64,
+    ...(typeof valor.width === 'number' && Number.isFinite(valor.width) ? { width: valor.width } : {}),
+    ...(typeof valor.height === 'number' && Number.isFinite(valor.height) ? { height: valor.height } : {}),
+    ...(caption ? { caption } : {}),
+  };
+}
+
+export function lerCardReferencias(valor: unknown): ChatReferenceCard | null {
+  if (!isRecord(valor) || typeof valor.cardId !== 'string' || typeof valor.titulo !== 'string') return null;
+  const itens = Array.isArray(valor.itens)
+    ? valor.itens.slice(0, 20).map(lerItemRef).filter((x): x is ChatReferenceItem => x !== null)
+    : [];
+  return {
+    cardId: valor.cardId.slice(0, 80),
+    titulo: valor.titulo.slice(0, 160),
+    itens,
+    medidasUsadas: lerMedidasRecord(valor.medidasUsadas),
+    ...(typeof valor.semBusca === 'boolean' ? { semBusca: valor.semBusca } : {}),
+    ...(typeof valor.motivoSemBusca === 'string' ? { motivoSemBusca: valor.motivoSemBusca.slice(0, 300) } : {}),
+  };
+}
+
 function lerItemRef(valor: unknown): ChatReferenceItem | null {
   if (!isRecord(valor) || typeof valor.id !== 'string' || typeof valor.title !== 'string') return null;
   const selo: ChatReferenceBadge = CHAT_REFERENCE_BADGES.find((b) => b === valor.selo) ?? 'estimado';
   const origem = valor.origem === 'usuario' ? 'usuario' : 'busca';
   const urlRaw = typeof valor.url === 'string' ? valor.url : undefined;
   const urlSegura = urlRaw && validarUrlExternaSegura(urlRaw).ok ? urlRaw : undefined;
-  const thumbnail = valor.thumbnail ? lerImagemChat(valor.thumbnail) : null;
+  const thumbnail = valor.thumbnail ? lerThumbRef(valor.thumbnail) : null;
   const medidasMm = lerMedidasRecord(valor.medidasMm);
   return {
     id: valor.id.slice(0, 80),
@@ -136,20 +166,8 @@ export function parseEventoMovel(data: Record<string, unknown>, threadId: string
     };
   }
   if (data.type === 'references' && isRecord(data.card)) {
-    const c = data.card;
-    if (typeof c.cardId !== 'string' || typeof c.titulo !== 'string') return null;
-    const itens = Array.isArray(c.itens)
-      ? c.itens.slice(0, 20).map(lerItemRef).filter((x): x is ChatReferenceItem => x !== null)
-      : [];
-    const card: ChatReferenceCard = {
-      cardId: c.cardId.slice(0, 80),
-      titulo: c.titulo.slice(0, 160),
-      itens,
-      medidasUsadas: lerMedidasRecord(c.medidasUsadas),
-      ...(typeof c.semBusca === 'boolean' ? { semBusca: c.semBusca } : {}),
-      ...(typeof c.motivoSemBusca === 'string' ? { motivoSemBusca: c.motivoSemBusca.slice(0, 300) } : {}),
-    };
-    return { type: 'references', threadId, card };
+    const card = lerCardReferencias(data.card);
+    return card ? { type: 'references', threadId, card } : null;
   }
   if (data.type === 'refinement' && isRecord(data.round)) {
     const r = data.round;
