@@ -75,3 +75,14 @@ describe('criador.superficie', () => {
     expect(frente.pontos).toEqual([[50, 0, 80]]);
   });
 });
+
+describe('criador.conferir na caixaria padrão', () => {
+  it('não acusa a chapa padrão como material inexistente, nem a frente de gaveta sobreposta como profundidade a mais', async () => {
+    const b = bancada();
+    await b.chamar('criador.criar', { tipo: 'armario', nome: 'Gaveteiro', largura: 600, altura: 750, profundidade: 450 });
+    await b.chamar('criador.preencher', { vaoId: 'raiz', tipo: 'gavetas', quantidade: 3 });
+    const c = await b.chamar<Conferencia>('criador.conferir', {});
+    expect(dos(c, 'material')).toEqual([]);
+    expect(dos(c, 'medida')).toEqual([]);
+  });
+});

@@ -43,6 +43,8 @@ export interface OpcoesVisualizador {
   texturas?: TexturasProvedor3D | null;
   /** Fitas do catálogo por id (cor e espessura) para desenhar a faixa de borda no 3D (opcional). */
   fitas?: Readonly<Record<string, FitaVisual>>;
+  /** Não desenha o fantasma dos vazios (foto do móvel pronto); eles continuam recortando os sólidos. */
+  semFantasmas?: boolean;
 }
 
 export interface CortePlano {
@@ -140,6 +142,7 @@ export class VisualizadorFamilia {
     this.materiaisVisuais = opcoes.materiaisVisuais ?? {};
     this.texturas = opcoes.texturas ?? null;
     this.fitas = opcoes.fitas ?? {};
+    this.corposCena.semFantasmas = opcoes.semFantasmas === true;
     this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.editorMalha = new EditorMalhaNaCena(() => this.agendarDesenho());
     this.alcasPeca = new AlcasPeca(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
@@ -712,6 +715,7 @@ export class VisualizadorFamilia {
   }
 
   private pecaVisivelNaTela(peca: PecaResolvida): boolean {
+    if (this.corposCena.semFantasmas && peca.vazio) return false;
     if (this.substituirPecasPorCorpos && this.detalhe !== 'grosso' && this.corposCena.temMalha()) return false;
     return visivelComOcultas(pecaVisivel(peca, this.detalhe, this.portas), peca.id, this.isolada, this.pecasOcultas);
   }

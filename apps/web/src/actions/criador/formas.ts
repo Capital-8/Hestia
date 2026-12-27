@@ -4,7 +4,7 @@
  */
 
 import { ActionError, type JsonValue } from '@hestia/action-api';
-import type { FormaCorpo, Perfil, Ponto3 } from '@hestia/model';
+import type { FormaCorpo, Laco, Perfil, Ponto3 } from '@hestia/model';
 import { numero, numeroOpcional, objeto, type JsonObject } from '../content/common.ts';
 
 export type Vec = [number, number, number];
@@ -80,6 +80,7 @@ const boleado = (b: number | undefined): { arredondarArestas?: string } => (b ? 
 
 function secaoDe(valor: JsonValue | undefined, campo: string): Perfil {
   if (typeof valor === 'number') return circulo(valor, 32);
+  if (valor !== null && typeof valor === 'object' && !Array.isArray(valor)) return comoTexto(valor) as unknown as Perfil;
   const [l, a] = listaDePontos([valor ?? null], campo, 2, 1)[0]! as [number, number];
   const raio = (valor as number[])[2];
   return { tipo: 'retangulo', largura: t(l), altura: t(a), ...(raio ? { raioCanto: t(Math.min(raio, l / 2 - 0.1, a / 2 - 0.1)) } : {}) };
@@ -116,7 +117,12 @@ function cilindro(o: JsonObject): FormaMontada {
 function contorno(o: JsonObject): FormaMontada {
   const eixo = eixoDe(o.eixo, 'z');
   let pontos = listaDePontos(o.pontos, 'forma.pontos', 2, 3);
-  if (o.suave === true) pontos = suavizar(pontos, true, numeroOpcional(o.passos, 'forma.passos') ?? 8, 2);
+  const comFuros = o.furos !== undefined;
+  if (comFuros && !Array.isArray(o.furos)) erro('"forma.furos" deve ser uma lista de contornos {tipo:"circulo"|"retangulo"|"pontos"}');
+  if (comFuros && o.raioCanto !== undefined) erro('com "furos", "raioCanto" não vale: use "suave": true (com 1 nos pontos que ficam em quina) ou "raio" nos furos retangulares');
+  // Com furos o perfil é o contorno livre do criador, que faz a própria curva; sem furos, o polígono de sempre.
+  const vivos = pontos.flatMap((p, i) => (p[2] === 1 ? [i] : []));
+  if (!comFuros && o.suave === true) pontos = suavizar(pontos, true, numeroOpcional(o.passos, 'forma.passos') ?? 8, 2);
   if (pontos.length > 256) erro(`o contorno ficou com ${pontos.length} pontos (máximo 256): use menos pontos ou "passos" menor`);
   const comprimento = numero(o.comprimento, 'forma.comprimento');
   const inicio = numeroOpcional(o.inicio, 'forma.inicio') ?? 0;
@@ -124,7 +130,13 @@ function contorno(o: JsonObject): FormaMontada {
   return {
     forma: {
       tipo: 'extrusao',
-      perfil: poligono(pontos, numeroOpcional(o.raioCanto, 'forma.raioCanto')),
+      perfil: comFuros
+        ? {
+            tipo: 'contorno',
+            externo: { tipo: 'pontos', pontos: pontos.map((p): [string, string] => [t(p[0]!), t(p[1]!)]), curva: o.suave === true, cantos: vivos },
+            furos: comoTexto(o.furos!) as unknown as Laco[],
+          }
+        : poligono(pontos, numeroOpcional(o.raioCanto, 'forma.raioCanto')),
       comprimento: t(comprimento),
       ...boleado(numeroOpcional(o.boleado, 'forma.boleado')),
     },
@@ -144,18 +156,25 @@ function torneado(o: JsonObject): FormaMontada {
   if (fechado.length > 256) erro('o perfil torneado passou de 256 pontos: use menos pontos ou "passos" menor');
   return {
     forma: { tipo: 'revolucao', perfil: poligono(fechado), angulo: '360', segmentos: t(numeroOpcional(o.segmentos, 'forma.segmentos') ?? 48) },
+    rotacao: EIXO_ROTACAO[eixoDe(o.eixo, 'z')]!,
     exigePosicao: true,
   };
 }
 
 function barra(o: JsonObject): FormaMontada {
-  let pontos = listaDePontos(o.pontos, 'forma.pontos', 3, 2);
-  if (o.suave === true) pontos = suavizar(pontos, false, numeroOpcional(o.passos, 'forma.passos') ?? 8, 3);
+  const fechado = o.fechado === true;
+  let pontos = listaDePontos(o.pontos, 'forma.pontos', 3, fechado ? 3 : 2);
+  // Percurso fechado (friso em volta): a curva suave é a do próprio criador, que emenda as pontas.
+  if (o.suave === true && !fechado) pontos = suavizar(pontos, false, numeroOpcional(o.passos, 'forma.passos') ?? 8, 3);
   if (pontos.length > 64) erro(`a barra ficou com ${pontos.length} pontos (máximo 64): use menos pontos ou "passos" menor`);
   const raios = Array.isArray(o.raios) ? o.raios.map((r, i) => t(numero(r, `forma.raios[${i}]`))) : undefined;
-  const caminho = { pontos: pontos.map((p): Ponto3 => [t(p[0]!), t(p[1]!), t(p[2]!)]), ...(raios ? { raios } : {}) };
+  const caminho = {
+    pontos: pontos.map((p): Ponto3 => [t(p[0]!), t(p[1]!), t(p[2]!)]),
+    ...(raios ? { raios } : {}),
+    ...(fechado ? { fechado, ...(o.suave === true ? { suave: true } : {}) } : {}),
+  };
   const secao = o.diametro ?? o.secao;
-  if (secao === undefined) erro('a barra precisa de "diametro" (redonda) ou "secao": [largura, altura, raio]');
+  if (secao === undefined) erro('a barra precisa de "diametro" (redonda) ou "secao": [largura, altura, raio] ou um perfil {tipo,...}');
   const perfil = secaoDe(secao, 'forma.secao');
   const fim = o.diametroFim ?? o.secaoFim;
   return {
@@ -275,7 +294,28 @@ function macia(o: JsonObject): FormaMontada {
   return { ...poligonos(vertices, faces, undefined, numeroOpcional(o.subdivisao, 'forma.subdivisao') ?? 3), exigePosicao: true, origem: [0, 0, 0] };
 }
 
-const MONTADORES: Record<string, (o: JsonObject) => FormaMontada> = { macia, caixa, cilindro, contorno, torneado, barra, casca, poligonos: malha };
+/** Seções ligadas ao longo de um eixo (ou de um caminho, em coordenadas do móvel). */
+function secoes(o: JsonObject): FormaMontada {
+  const { eixo, ...resto } = o;
+  if (!Array.isArray(o.secoes) || o.secoes.length < 2) erro('"forma.secoes" precisa de 2 a 24 itens {perfil:{tipo,...}, posicao: mm}');
+  (o.secoes as JsonValue[]).forEach((s, i) => {
+    const item = objeto(s, `forma.secoes[${i}]`);
+    if (item.perfil === undefined || item.posicao === undefined) erro(`"forma.secoes[${i}]" precisa de "perfil" {tipo,...} e "posicao" (mm)`);
+  });
+  const forma = comoTexto(resto) as unknown as FormaCorpo;
+  if (o.caminho !== undefined) return { forma, origem: [0, 0, 0] };
+  return { forma, rotacao: EIXO_ROTACAO[eixoDe(eixo, 'z')]!, exigePosicao: true };
+}
+
+/** Placa com aberturas repetidas; `eixo` é a direção da espessura. */
+function grelha(o: JsonObject): FormaMontada {
+  const { eixo, ...resto } = o;
+  const faltam = ['contorno', 'espessura', 'margem', 'padrao', 'passo', 'abertura'].filter((k) => o[k] === undefined);
+  if (faltam.length > 0) erro(`a grelha precisa de: ${faltam.join(', ')} (padrao: rasgos, aletas, furos ou furosAlongados)`);
+  return { forma: comoTexto(resto) as unknown as FormaCorpo, rotacao: EIXO_ROTACAO[eixoDe(eixo, 'z')]!, exigePosicao: true };
+}
+
+const MONTADORES: Record<string, (o: JsonObject) => FormaMontada> = { macia, caixa, cilindro, contorno, torneado, barra, casca, secoes, grelha, poligonos: malha };
 
 /** Traduz `forma`; um tipo que já é do criador passa direto (números viram texto). */
 export function montarForma(valor: JsonValue | undefined): FormaMontada {
@@ -287,7 +327,8 @@ export function montarForma(valor: JsonValue | undefined): FormaMontada {
   return { forma: comoTexto(o) as unknown as FormaCorpo, origem: [0, 0, 0] };
 }
 
-const NUMERICOS = new Set(['vertices', 'faces', 'vincos', 'subdivisao', 'posicoes', 'normais', 'indices', 'dimensaoBase', 'ancoras', 'divisoes']);
+// `posicoes` é lista de vértices na malha importada; `posicao` (das seções) é medida e vira texto.
+const NUMERICOS = new Set(['vertices', 'faces', 'vincos', 'subdivisao', 'posicoes', 'normais', 'indices', 'dimensaoBase', 'ancoras', 'divisoes', 'cantos']);
 
 /** Medidas do contrato da família são texto (fórmulas): converte os números de um objeto, menos os dados de malha. */
 export function comoTexto(v: JsonValue, chave = ''): JsonValue {

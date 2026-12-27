@@ -8,6 +8,7 @@ import {
   adicionarCorpo,
   criarEspelhoPadrao,
   editarCorpo,
+  validarFamilia,
   type Corpo,
   type Familia,
   type PapelCorpo,
@@ -56,6 +57,13 @@ export function gravarCorpo(ctx: ActionContext, f: Familia, params: JsonObject, 
   if (params.vazio === true) corpo.vazio = true;
   if (params.furar !== undefined) corpo.furar = textos(params.furar, 'furar');
   if (typeof params.quando === 'string') corpo.quando = params.quando;
+
+  // Erro de formato antes de medir: a mensagem diz o campo.
+  const formato = validarFamilia({ ...f, pecas: [], aninhados: [], ferragens: [], corpos: [{ ...corpo, furar: undefined }] as Corpo[] })
+    .filter((p) => p.nivel === 'erro' && p.onde.startsWith('corpos'));
+  if (formato.length > 0) {
+    throw new ActionError('invalid_params', `"${id}" tem erro: ${formato.slice(0, 5).map((p) => `${p.mensagem} (${p.onde.replace(/^corpos\[[^\]]*\]\./, '')})`).join('; ')}. Veja um exemplo válido em criador.guia.`);
+  }
 
   // Posição: o número é o canto MÍNIMO da caixa do corpo (não o centro do perfil), para a IA pensar em caixas.
   const medido = limitesDoCorpo(f, corpo);

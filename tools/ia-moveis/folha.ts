@@ -1,5 +1,5 @@
 /** Roda no navegador: monta a folha (3/4, frente, lado e recorte) com a foto do móvel isolado. */
-import type { Familia } from '@hestia/model';
+import type { Familia, Material } from '@hestia/model';
 import { fotografar } from '../../apps/web/src/actions/criador/foto.ts';
 import { TOMADAS, type Tomada } from '../../apps/web/src/actions/criador/camera.ts';
 
@@ -9,6 +9,7 @@ export interface PedidoFolha {
   frente: Partial<Tomada>;
   perspectiva: Partial<Tomada>;
   extras?: { rotulo: string; tomada: Tomada }[];
+  materiais?: Material[];
 }
 
 const carregar = (src: string): Promise<HTMLImageElement> =>
@@ -17,7 +18,7 @@ const carregar = (src: string): Promise<HTMLImageElement> =>
 export async function folhaDe(familia: Familia, pedido: PedidoFolha): Promise<string> {
   const tomadas: Tomada[] = [{ ...TOMADAS.perspectiva, ...pedido.perspectiva }, { ...TOMADAS.frente, ...pedido.frente }, TOMADAS.lado, pedido.recorte, ...(pedido.extras ?? []).map((e) => e.tomada)];
   const rotulos = ['3/4 com materiais', pedido.frente.semPortas ? 'Frente (portas ocultas)' : 'Frente', 'Lado', 'Recorte próximo', ...(pedido.extras ?? []).map((e) => e.rotulo)];
-  const fotos = await Promise.all((await fotografar(familia, tomadas, { largura: 900, altura: 700 })).map(carregar));
+  const fotos = await Promise.all((await fotografar(familia, tomadas, { largura: 900, altura: 700, materiais: pedido.materiais ?? [] })).map(carregar));
   const folha = document.createElement('canvas');
   folha.width = 1800;
   folha.height = 60 + Math.ceil(tomadas.length / 2) * 700;

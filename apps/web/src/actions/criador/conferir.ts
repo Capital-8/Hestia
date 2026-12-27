@@ -192,8 +192,8 @@ export function conferir(f: Familia, opcoes: OpcoesConferir = {}): { avisos: Avi
     }
   });
 
-  // Portas e puxadores sobrepostos ficam à frente da medida da caixa: não contam na medida pedida.
-  const caixa = uniao(solidos.filter((s) => !/^cx_(porta|pux)_/.test(s.id)));
+  // Portas, frentes de gaveta e puxadores sobrepostos ficam à frente da medida da caixa: não contam na medida pedida.
+  const caixa = uniao(solidos.filter((s) => !/^cx_(porta|pux|gav_frente)_/.test(s.id)));
   if (caixa) {
     (['largura', 'profundidade', 'altura'] as const).forEach((nome, d) => {
       const pedido = medidaDoMovel(f, (['L', 'P', 'A'] as const)[d]!);
@@ -205,9 +205,11 @@ export function conferir(f: Familia, opcoes: OpcoesConferir = {}): { avisos: Avi
   }
   const limite = opcoes.maxTriangulos ?? 200000;
   if (triangulos > limite) avisos.push({ tipo: 'triangulos', partes: [], mensagem: `${triangulos} triângulos (limite ${limite}): reduza "segmentos", "passos" ou "subdivisao".` });
+  // Chapas da caixaria (ex.: a padrão de cada parâmetro) valem como material, mesmo fora da biblioteca única.
+  const chapas = new Set(f.parametros.filter((x) => x.tipo === 'chapa' || x.tipo === 'material').flatMap((x) => [String(x.padrao), ...(x.opcoes ?? []).map((o) => String(o.valor))]));
   for (const p of partes) {
     const id = p.s.material;
-    if (id !== null && !f.parametros.some((x) => x.id === id) && !opcoes.materiaisProjeto?.[id] && !definicaoMaterialUnico(id)) {
+    if (id !== null && !chapas.has(id) && !f.parametros.some((x) => x.id === id) && !opcoes.materiaisProjeto?.[id] && !definicaoMaterialUnico(id)) {
       avisos.push({ tipo: 'material', partes: [p.nome], mensagem: `material inexistente "${id}" em "${p.nome}": consulte material.listar e troque com criador.material.` });
     }
   }

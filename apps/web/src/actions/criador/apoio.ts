@@ -41,7 +41,7 @@ export function materialValido(ctx: ActionContext, f: Familia, valor: JsonValue 
   if (f.parametros.some((p) => p.id === id) || lerProjeto(ctx).materials?.[id] || definicaoMaterialUnico(id)) return id;
   throw new ActionError(
     'invalid_params',
-    `material inexistente: "${id}". Consulte material.listar e use um id de lá (ex.: comp_carvalho, comp_nogueira, comp_branco, comp_grafite, comp_aco_preto_fosco, comp_tecido_linho, comp_tecido_couro).`,
+    `material inexistente: "${id}". Consulte material.listar e use um id de lá (ex.: comp_carvalho, comp_nogueira, comp_branco, comp_grafite, comp_aco_preto_fosco, comp_vidro_incolor, comp_tecido_linho, comp_tecido_couro).`,
     { [campo]: id },
   );
 }

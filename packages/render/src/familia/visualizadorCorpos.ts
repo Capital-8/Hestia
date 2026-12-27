@@ -55,6 +55,7 @@ function criarMaterialCorpo(
 
 export class CorposNaCena {
   readonly grupo = new THREE.Group();
+  semFantasmas = false;
   private visuais: CorpoNaCena[] = [];
   private malhas: Malha[] = [];
   private readonly indiceDoObjeto = new WeakMap<THREE.Object3D, number>();
@@ -78,13 +79,17 @@ export class CorposNaCena {
       this.opacidadeMaterial.set(material, visualMat?.opacity ?? 1);
       const mesh = new THREE.Mesh(geometria, material);
       mesh.name = `${corpo.nome} #${corpo.indice}`;
-      mesh.visible = corpoVisivel3d(corpo, detalhe);
+      mesh.visible = this.mostra(corpo, detalhe);
       this.grupo.add(mesh);
       this.visuais.push({ corpo, indice, mesh, material, geometria });
       this.indiceDoObjeto.set(mesh, indice);
       this.malhas.push(malha);
     });
     this.aplicarRealce();
+  }
+
+  private mostra(corpo: CorpoResolvido, detalhe: NivelDetalhe3d): boolean {
+    return corpoVisivel3d(corpo, detalhe) && !(this.semFantasmas && corpo.vazio);
   }
 
   /** Corpo visível mais próximo sob o raio já preparado (índice da lista de `definir` e distância em metros), ou `null`. */
@@ -143,7 +148,7 @@ export class CorposNaCena {
   }
 
   definirDetalhe(detalhe: NivelDetalhe3d): void {
-    for (const visual of this.visuais) visual.mesh.visible = corpoVisivel3d(visual.corpo, detalhe);
+    for (const visual of this.visuais) visual.mesh.visible = this.mostra(visual.corpo, detalhe);
   }
 
   /** Remove e libera as malhas atuais. */

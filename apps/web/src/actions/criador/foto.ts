@@ -30,7 +30,7 @@ export async function fotografar(
   const r = resolverFamilia(familia, { biblioteca: (id: string) => familiaDaBiblioteca(id) });
   const caixa = uniao(solidosDe(familia).solidos) ?? { min: [0, 0, 0] as V3, max: [1000, 1000, 1000] as V3 };
   const canvas = document.createElement('canvas');
-  const visor = new VisualizadorFamilia(canvas, { materiais: mats.cores, materiaisVisuais: mats.porId, texturas: texturas3d });
+  const visor = new VisualizadorFamilia(canvas, { materiais: mats.cores, materiaisVisuais: mats.porId, texturas: texturas3d, semFantasmas: true });
   const saida: string[] = [];
   try {
     visor.redimensionar(largura * 2, altura * 2);
