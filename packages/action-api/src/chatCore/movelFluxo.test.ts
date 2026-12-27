@@ -83,9 +83,14 @@ describe('captura movel, etapas e compactacao de imagens', () => {
     expect(mantidas).toHaveLength(8);
   });
 
-  it('etapas com confirmacao aguardam decisao em referencias e volume e passam direto em pecas', async () => {
+  it('etapas vem sem pausa por padrao e aguardam decisao quando ligadas em referencias e volume', async () => {
     const ctrl = new ControladorEtapasMovel();
     const ac = new AbortController();
+    expect(ctrl.confirmarNasEtapas).toBe(false);
+    const direto = await ctrl.registrarEtapa('t0', { stage: 'referencias', title: 'Refs' }, () => undefined, ac.signal);
+    expect(direto.decisao.confirmado).toBe(true);
+
+    ctrl.definirConfirmarNasEtapas(true);
     const eventos: string[] = [];
     const p = ctrl.registrarEtapa(
       't1',

@@ -169,7 +169,7 @@ describe('revisao separada e controlador de refino autonomo', () => {
       signal: ac.signal,
       chamarJson: async () => ({}),
     });
-    expect(semBusca.motivo).toBe('sem_busca');
+    expect(semBusca.resultado.motivo).toBe('sem_busca');
 
     const erro = await executarBuscaReferenciaNoProvedor({
       pedido: { fabricante: 'Alfa', modelo: 'X1', tipoPeca: 'seda' },
@@ -182,7 +182,7 @@ describe('revisao separada e controlador de refino autonomo', () => {
       signal: ac.signal,
       chamarJson: async () => { throw new Error('HTTP 503'); },
     });
-    expect(erro.motivo).toBe('erro');
+    expect(erro.resultado.motivo).toBe('erro');
 
     const semFonte = await executarBuscaReferenciaNoProvedor({
       pedido: { fabricante: 'Alfa', modelo: 'X1', tipoPeca: 'seda' },
@@ -195,7 +195,7 @@ describe('revisao separada e controlador de refino autonomo', () => {
       signal: ac.signal,
       chamarJson: async () => ({ choices: [{ message: { content: 'Sem link encontrado.' } }] }),
     });
-    expect(semFonte.semFontes).toBe(true);
+    expect(semFonte.resultado.semFontes).toBe(true);
 
     const comBusca = await executarBuscaReferenciaNoProvedor({
       pedido: { fabricante: 'Fabricante Alfa', modelo: 'X1', ano: '2024', tipoPeca: 'seda' },
@@ -210,7 +210,7 @@ describe('revisao separada e controlador de refino autonomo', () => {
         choices: [{ message: { content: 'ok', annotations: [{ type: 'url_citation', url_citation: { url: 'https://fabricantealfa.example/x1', title: 'Ficha X1' } }] } }],
       }),
     });
-    expect(comBusca.disponivel).toBe(true);
-    expect(comBusca.semFontes).toBe(false);
+    expect(comBusca.resultado.disponivel).toBe(true);
+    expect(comBusca.resultado.semFontes).toBe(false);
   });
 });
