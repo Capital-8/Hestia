@@ -6,6 +6,7 @@ import { comoArray, criarProblema, ehObjeto, texto } from './validarComum.ts';
 import { camposDeTransformacoes } from './validarTransformacoes.ts';
 import { camposDoPerfil, exigirPositivo, literal, temFuros, validarPerfil } from './validarPerfil.ts';
 import type { Problema } from './validar.ts';
+import { camposDaGrelha, validarGrelha, validarSecoes } from './validarFormas.ts';
 import { problemaDaMalha } from './malhaEditavel.ts';
 
 /*
@@ -17,7 +18,7 @@ import { problemaDaMalha } from './malhaEditavel.ts';
  * estouro de triângulos. Nunca lança.
  */
 
-const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha', 'malhaEditavel']);
+const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha', 'malhaEditavel', 'secoes', 'grelha']);
 
 /** Todos os campos de fórmula de um corpo, com o `onde` de cada um (inclui o perfil e o caminho). */
 export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
@@ -89,6 +90,27 @@ export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
         add('forma.desvio[0]', desvio[0], true, permiteIN);
         add('forma.desvio[1]', desvio[1], true, permiteIN);
       }
+      break;
+    case 'secoes': {
+      comoArray<unknown>(forma.secoes).forEach((s, k) => {
+        if (!ehObjeto(s)) return;
+        add(`forma.secoes[${k}].posicao`, s.posicao, true, permiteIN);
+        const desvio = comoArray<unknown>(s.desvio);
+        if (s.desvio !== undefined) for (let j = 0; j < 2; j++) add(`forma.secoes[${k}].desvio[${j}]`, desvio[j], true, permiteIN);
+        out.push(...camposDoPerfil(s.perfil, `${onde}.forma.secoes[${k}].perfil`, permiteIN));
+      });
+      const caminho = ehObjeto(forma.caminho) ? forma.caminho : undefined;
+      comoArray<unknown>(caminho?.pontos).forEach((ponto, k) => {
+        const par = comoArray<unknown>(ponto);
+        for (let j = 0; j < 3; j++) add(`forma.caminho.pontos[${k}][${j}]`, par[j], true, permiteIN);
+      });
+      comoArray<unknown>(caminho?.raios).forEach((raio, k) => add(`forma.caminho.raios[${k}]`, raio, false, permiteIN));
+      if (forma.arredondarInicio !== undefined) add('forma.arredondarInicio', forma.arredondarInicio, false, permiteIN);
+      if (forma.arredondarFim !== undefined) add('forma.arredondarFim', forma.arredondarFim, false, permiteIN);
+      break;
+    }
+    case 'grelha':
+      out.push(...camposDaGrelha(forma, `${onde}.forma`, permiteIN));
       break;
     case 'malha':
     case 'malhaEditavel':
@@ -188,6 +210,13 @@ function validarForma(forma: Record<string, unknown>, onde: string, out: Problem
       if (temFuros(forma.perfilA)) out.push(criarProblema('tipo', 'a transição não aceita furos (perfil oco)', `${base}.perfilA`));
       if (temFuros(forma.perfilB)) out.push(criarProblema('tipo', 'a transição não aceita furos (perfil oco)', `${base}.perfilB`));
       exigirPositivo(forma.comprimento, `${base}.comprimento`, out);
+      break;
+    case 'secoes':
+      validarSecoes(forma, base, out, validarPerfil, temFuros);
+      if (forma.caminho !== undefined) validarCaminho(forma.caminho, `${base}.caminho`, out);
+      break;
+    case 'grelha':
+      validarGrelha(forma, base, out);
       break;
     case 'malha':
       validarMalha(forma, base, out);
@@ -308,7 +337,8 @@ function validarCaminho(caminho: unknown, onde: string, out: Problema[]): void {
       if (!Array.isArray(caminho.raios)) {
         out.push(criarProblema('tipo', 'os raios precisam ser uma lista', `${onde}.raios`));
       } else {
-        const maximo = Math.max(0, lista.length - 2);
+        // Percurso fechado arredonda todos os vértices; o aberto, só os de dentro.
+        const maximo = caminho.fechado === true ? lista.length : Math.max(0, lista.length - 2);
         const quantos = comoArray<unknown>(caminho.raios).length;
         if (quantos > maximo) {
           out.push(criarProblema('faixa', `há ${quantos} raios para ${lista.length} pontos (máximo ${maximo})`, `${onde}.raios`));

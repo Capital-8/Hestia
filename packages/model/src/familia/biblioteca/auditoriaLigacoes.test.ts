@@ -188,6 +188,8 @@ function pontosDoPerfil(perfil: Perfil, env: Env, onde: string): P2[] {
       const b = d(perfil.abaB) / 2;
       return [[-b, -a], [b, -a], [b, a], [-b, a]];
     }
+    case 'contorno':
+      throw new Error(`${onde}: a auditoria de ligações não mede contorno livre`);
   }
 }
 
