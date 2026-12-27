@@ -166,4 +166,48 @@ describe('corpo pelos contornos', () => {
     await expect(b.chamar('criador.contornos', { ...spec, id: 'outro', recortes: [{ id: 'x', tipo: 'errado' }] })).rejects.toThrow(/nada foi gravado, o corpo "outro" NÃO foi criado/);
     expect(b.familia().corpos!.map((c) => c.id)).not.toContain('outro');
   });
+
+  it('seção côncava dada como contorno inteiro (concha em U) continua côncava', () => {
+    const u = [[-450, 0], [450, 0], [450, 400], [380, 420], [330, 150], [-330, 150], [-380, 420], [-450, 400]];
+    const caixa = { id: 'c', topo: [[0, 420], [800, 420]], base: [[0, 0], [800, 0]], meiaLargura: [[0, 450], [800, 450]], centroX: 450, secoes: [{ pontos: u.map(([x, z]) => [x! + 450, z!]) }], pontosSecao: 32 };
+    const s = gerarSuperficie(lerContornos(caixa as never));
+    const meio = s.p.filter((p) => Math.abs(p[1] - 400) < 30 && Math.abs(p[0] - 450) < 1).map((p) => p[2]);
+    expect(Math.max(...meio)).toBeGreaterThan(140);
+    expect(Math.max(...meio)).toBeLessThan(160);
+    const borda = s.p.filter((p) => Math.abs(p[1] - 400) < 30 && Math.abs(p[0] - 450) > 250 && Math.abs(p[0] - 450) < 300).map((p) => p[2]);
+    expect(Math.max(...borda)).toBeLessThan(165);
+    // A tampa da ponta não atravessa o vão entre os braços.
+    const tampa = s.t.map((f) => [0, 1, 2].map((d) => f.reduce((v, i) => v + s.p[i]![d]!, 0) / 3)).filter((c) => c[1]! < 0.5 && Math.abs(c[0]! - 450) < 250);
+    expect(Math.max(...tampa.map((c) => c[2]!))).toBeLessThan(165);
+    expect(volume(s)).toBeGreaterThan(0);
+  });
+
+  it('arco traçado fora do eixo do corpo sai com um pico só, sem vale no meio; vivo segue a borda da face', () => {
+    const arco = Array.from({ length: 25 }, (_, i) => [616 - 370 * Math.cos((Math.PI * i) / 24), 340 + 520 * Math.sin((Math.PI * i) / 24)]);
+    const spec = { id: 'e', centroX: 490, topo: [[600, 860], [800, 860]], base: [[600, 340], [800, 340]], meiaLargura: [[600, 370], [800, 370]], secoes: [{ pontos: arco, suave: true }], pontosSecao: 40 };
+    const s = gerarSuperficie(lerContornos(spec as never));
+    const anel = s.p.slice(0, 80).filter((p) => p[2] > 600).sort((a, b) => a[0] - b[0]);
+    const eixo = anel.filter((p) => Math.abs(p[0] - 490) < 40).map((p) => p[2]);
+    expect(Math.min(...eixo)).toBeGreaterThan(Math.max(...anel.map((p) => p[2])) - 8);
+    // Sobe até o meio e desce: nenhum mínimo local.
+    const z = anel.map((p) => p[2]);
+    const topo = z.indexOf(Math.max(...z));
+    for (let i = 1; i <= topo; i++) expect(z[i]!).toBeGreaterThan(z[i - 1]! - 1);
+    for (let i = topo + 1; i < z.length; i++) expect(z[i]!).toBeLessThan(z[i - 1]! + 1);
+    // Meia seção suave: no eixo o topo sai horizontal, sem bico.
+    const meia = { ...spec, centroX: 0, secoes: [{ suave: true, pontos: [[0, 0], [0.9, 0], [1, 0.6], [0.7, 0.95], [0.4, 0.99], [0, 1]] }] };
+    const alto = gerarSuperficie(lerContornos(meia as never)).p.slice(0, 80).filter((p) => p[2] > 600).sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]));
+    expect(alto[0]![2] - alto.find((p) => Math.abs(p[0]) > 20)![2]).toBeLessThan(2);
+    const vivo = montar({ ...spec, recortes: [{ id: 'vivo', tipo: 'friso', face: 'frente', diametro: 12 }] } as never).corpos.find((c) => c.id === 'e_vivo')!;
+    const caminho = (vivo.montada.forma as unknown as { caminho: { pontos: string[][]; fechado: boolean } }).caminho;
+    expect(caminho.fechado).toBe(true);
+    for (const p of caminho.pontos) expect(Math.abs(Number(p[1]) - 600)).toBeLessThan(0.01);
+    const u = montar({ ...spec, arredondarFrente: 50, recortes: [{ id: 'u', tipo: 'friso', face: 'frente', aberto: true, diametro: 12 }] } as never).corpos.find((c) => c.id === 'e_u')!;
+    const aberto = (u.montada.forma as unknown as { caminho: { pontos: string[][]; fechado?: boolean } }).caminho;
+    expect(aberto.fechado).toBeUndefined();
+    const [ini, fim] = [aberto.pontos[0]!, aberto.pontos[aberto.pontos.length - 1]!];
+    expect(Math.max(Number(ini[2]), Number(fim[2]))).toBeLessThan(400);
+    expect(Math.abs(Number(ini[0]) - Number(fim[0]))).toBeGreaterThan(200);
+    expect(Math.min(...caminho.pontos.map((p) => Number(p[2])))).toBeLessThan(345);
+  });
 });

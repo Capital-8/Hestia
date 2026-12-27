@@ -1,6 +1,6 @@
 /** Simetria e continuidade dos recortes: contorno espelhado sobre o corpo, trechos de friso e vãos quase encostados. */
 
-import { reamostrar, comprimento } from './curva.ts';
+import { alisar, reamostrar, comprimento } from './curva.ts';
 import { menos, soma, vezes, type V2, type V3 } from './linear.ts';
 import { cruzamentos, type Triangulos } from './malha3d.ts';
 import { indiceProjetado, projecaoDoEixo, type Projecao } from './recorte.ts';
@@ -38,7 +38,8 @@ export function trechos(base: Triangulos, linha: readonly V2[], pr: Projecao, sa
   if (fechado && !inteiro && saida.length > 1 && s[0] && s[s.length - 1] && !corta(s[0].p, s[s.length - 1]!.p)) {
     saida[0] = [...saida.pop()!, ...saida[0]!];
   }
-  return saida.filter((t) => t.length > 2).map((pontos) => ({ pontos, inteiro }));
+  // O friso assenta em faces planas e segue o ruído do traçado: alisado, vira uma linha contínua.
+  return saida.filter((t) => t.length > 2).map((pontos) => ({ pontos: alisar(pontos, 4, new Set(), inteiro) as V3[], inteiro }));
 }
 
 /**
@@ -72,6 +73,32 @@ export function espelharNoCorpo(base: Triangulos, contorno: readonly V2[], pr: P
   const ponta = (a: V2): V2 => [cx, a[1]];
   const volta = [...meia].reverse().map((q): V2 => [2 * cx - q[0], q[1]]);
   return { contorno: [ponta(meia[0]!), ...meia, ponta(meia[meia.length - 1]!), ...volta], pr: projecaoDoEixo(eixo, lado) };
+}
+
+/**
+ * Caminho de um vivo junto à ponta do corpo: a seção onde o arredondamento já abriu até `recuo` mm da borda de fora
+ * (por padrão 40% do raio). `aberto` tira o trecho de baixo, deixando um U invertido que desce até o pé.
+ */
+export function bordaDaFace(
+  c: { arredondarFrente: number; arredondarFundo: number; pontosSecao: number },
+  base: Triangulos & { estacoes?: number[] },
+  face: 'frente' | 'tras',
+  recuo: number | undefined,
+  aberto: boolean,
+): { pontos: V3[]; fechada: boolean } {
+  const volta = 2 * Math.max(8, Math.min(48, Math.round(c.pontosSecao)));
+  const ys = base.estacoes!;
+  const raio = face === 'frente' ? c.arredondarFrente : c.arredondarFundo;
+  const falta = Math.max(0, Math.min(raio, recuo ?? raio * 0.4));
+  const fundo = raio > 0 ? raio - Math.sqrt(raio * raio - (raio - falta) ** 2) : 0;
+  const alvo = face === 'frente' ? ys[0]! + fundo : ys[ys.length - 1]! - fundo;
+  const j = ys.reduce((m, y, i) => (Math.abs(y - alvo) < Math.abs(ys[m]! - alvo) ? i : m), 0);
+  // O anel começa no meio de baixo, sobe por um lado e desce pelo outro: sem as pontas rentes ao chão, vira o U.
+  const anel = base.p.slice(j * volta, (j + 1) * volta);
+  if (!aberto) return { pontos: anel, fechada: true };
+  const zs = anel.map((p) => p[2]);
+  const corte = Math.min(...zs) + (Math.max(...zs) - Math.min(...zs)) * 0.06;
+  return { pontos: anel.filter((p) => p[2] > corte), fechada: false };
 }
 
 /** Menor distância (mm) entre os vértices de dois conjuntos de faces. */

@@ -342,7 +342,7 @@ export function malhaDosCorpos(corpos: CorpoResolvido[], opcoes: OpcoesMalhaDosC
       return;
     }
     // Malha editável: UV de caixa no quadro do corpo (em metros), presa à peça e não ao mundo; vale para materiais em `uv-da-malha`.
-    if (corpo.forma.tipo === 'malha' && corpo.forma.normaisProntas === true && r.malha.uvs === undefined) {
+    if (corpo.forma.tipo === 'malha' && (corpo.forma.normaisProntas === true || corpo.forma.uvCaixa === true) && r.malha.uvs === undefined) {
       r.malha.uvs = uvProjecaoCaixa(r.malha.positions, r.malha.normals);
     }
     const quadro = noQuadro(r.malha, corpo);

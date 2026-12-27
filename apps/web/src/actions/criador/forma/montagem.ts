@@ -9,7 +9,7 @@ import type { No } from './interpolar.ts';
 import { escalar, menos, type V2, type V3 } from './linear.ts';
 import { comQuinas, normalDaFace, normaisDosVertices, type Triangulos } from './malha3d.ts';
 import { doEspaco } from './planos.ts';
-import { distanciaEntre, espelharNoCorpo, trechos } from './simetria.ts';
+import { bordaDaFace, distanciaEntre, espelharNoCorpo, trechos } from './simetria.ts';
 import { casca, comAba, faces, preparar, projecaoDoEixo, type Projecao } from './recorte.ts';
 import { lerCurva, lerReferencia, type Curva } from './sessao.ts';
 
@@ -26,6 +26,28 @@ function pontos2(v: JsonValue | undefined, campo: string): number[][] {
 
 const curvasDoNome = (v: JsonValue): Curva[] => (Array.isArray(v) ? v : [v]).map((id) => lerCurva(String(id)));
 const ehCurva = (v: JsonValue | undefined): v is JsonValue => typeof v === 'string' || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
+
+/** Meia seção (começa e acaba no eixo x = 0) alisada junto com o espelho: no eixo a tangente sai horizontal, sem bico. */
+function alisadaNoEixo(meia: number[][]): number[][] {
+  const eixo = (p: number[]): boolean => Math.abs(p[0]!) < 1e-6;
+  if (meia.length < 3 || !eixo(meia[0]!) || !eixo(meia[meia.length - 1]!) || meia.some((p) => p[0]! < -1e-6)) return alisada(meia);
+  const espelho = meia.slice(1, -1).reverse().map((p) => [-p[0]!, p[1]!, p[2] ?? 0]);
+  return alisada([...meia, ...espelho]).slice(0, (meia.length - 1) * 6 + 1);
+}
+
+/** Pontos de controle [a, b, quina] de um contorno fechado → polilinha densa e lisa; as quinas continuam marcadas. */
+function alisada(controle: number[][]): number[][] {
+  const n = controle.length;
+  const em = (i: number): number[] => controle[(i + n) % n]!;
+  return controle.flatMap((p, i) => {
+    const [a, b, c, d] = [p[2] === 1 ? p : em(i - 1), p, em(i + 1), em(i + 1)[2] === 1 ? em(i + 1) : em(i + 2)];
+    return Array.from({ length: 6 }, (_, k) => {
+      const t = k / 6;
+      const v = [0, 1].map((e) => 0.5 * (2 * b[e]! + (c[e]! - a[e]!) * t + (2 * a[e]! - 5 * b[e]! + 4 * c[e]! - d[e]!) * t * t + (3 * b[e]! - a[e]! - 3 * c[e]! + d[e]!) * t * t * t));
+      return [v[0]!, v[1]!, k === 0 ? (p[2] ?? 0) : 0];
+    });
+  });
+}
 
 /** Nós de um contorno: pares [y, valor] dados, ou curvas traçadas (envoltória quando o traço dá voltas em y). */
 function nos(v: JsonValue | undefined, campo: string, escolher: 'max' | 'min', centroX: number | null): No[] {
@@ -57,7 +79,8 @@ export function lerContornos(spec: JsonObject): Contornos {
   const meia = nos(spec.meiaLargura, 'meiaLargura', 'max', centro);
   const secoes: Secao[] = (Array.isArray(spec.secoes) ? spec.secoes : []).map((bruto, i) => {
     const s = objeto(bruto, `secoes[${i}]`);
-    const lista = typeof s.curva === 'string' ? (lerCurva(s.curva).controle ?? erro(`a curva "${s.curva}" não tem plano`)).map((k) => [...k.p, k.quina ? 1 : 0]) : pontos2(s.pontos, `secoes[${i}].pontos`);
+    // Curva traçada é lisa entre as quinas: sem isto os poucos pontos de controle apareciam como facetas na silhueta.
+    const lista = typeof s.curva === 'string' ? alisada((lerCurva(s.curva).controle ?? erro(`a curva "${s.curva}" não tem plano`)).map((k) => [...k.p, k.quina ? 1 : 0])) : s.suave === true ? alisadaNoEixo(pontos2(s.pontos, `secoes[${i}].pontos`)) : pontos2(s.pontos, `secoes[${i}].pontos`);
     return { ...(s.y === undefined ? {} : { y: num(s.y, `secoes[${i}].y`) }), pontos: lista };
   });
   const arcos: Arco[] = (Array.isArray(spec.arcos) ? spec.arcos : []).map((bruto, i) => {
@@ -75,7 +98,7 @@ export function lerContornos(spec: JsonObject): Contornos {
     arredondarFrente: num(spec.arredondarFrente, 'arredondarFrente', 0),
     arredondarFundo: num(spec.arredondarFundo, 'arredondarFundo', 0),
     ...(spec.passo === undefined ? {} : { passo: Math.max(10, num(spec.passo, 'passo')) }),
-    pontosSecao: num(spec.pontosSecao, 'pontosSecao', 20),
+    pontosSecao: num(spec.pontosSecao, 'pontosSecao', (Array.isArray(spec.secoes) ? spec.secoes : []).some((s) => typeof (s as JsonObject).curva === 'string') ? 32 : 20),
   };
 }
 
@@ -165,6 +188,7 @@ export function formaDeMalha(m: Triangulos): FormaMontada {
       normais: q.n.flatMap((n) => n.map((v) => Math.round(v * 100) / 100)),
       indices: q.t,
       dimensaoBase: [dim[0] / 1000, dim[1] / 1000, dim[2] / 1000],
+      origemArquivo: 'contornos',
     },
     origem: min,
   };
@@ -182,7 +206,7 @@ const copia = (m: Triangulos): Triangulos => ({ p: m.p.map((p): V3 => [...p]), t
 
 export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
   const c = lerContornos(spec);
-  const base = superficie ?? gerarSuperficie(c);
+  const base: Triangulos & { estacoes?: number[] } = superficie ?? gerarSuperficie(c);
   const m = copia(base);
   const id = String(spec.id);
   const material = typeof spec.material === 'string' ? spec.material : undefined;
@@ -200,6 +224,19 @@ export function montar(spec: JsonObject, superficie?: Triangulos): Montagem {
     const tipo = TIPOS.includes(o.tipo as Tipo) ? (o.tipo as Tipo) : erro(`"recortes[${i}].tipo" deve ser ${TIPOS.join(', ')}`);
     const nome = typeof o.id === 'string' ? o.id : erro(`"recortes[${i}].id" é obrigatório`);
     const fechado = o.fechado !== false;
+    if (tipo === 'friso' && (o.face === 'frente' || o.face === 'tras')) {
+      const { pontos, fechada } = bordaDaFace(c, base, o.face, o.recuo === undefined ? undefined : num(o.recuo, 'recuo'), o.aberto === true);
+      const passos = reamostrar(pontos, Math.max(8, Math.min(62, Math.ceil(comprimento(pontos, fechada) / 30))), fechada);
+      corpos.push({
+        id: `${id}_${nome}`,
+        material: typeof o.material === 'string' ? o.material : material,
+        montada: {
+          forma: { tipo: 'varredura', perfil: { tipo: 'circulo', diametro: t(num(o.diametro, 'diametro', 10)), segmentos: '8' }, caminho: { pontos: passos.map((p) => [t(p[0]!), t(p[1]!), t(p[2]!)]), ...(fechada ? { fechado: true } : {}) } },
+          origem: [0, 0, 0],
+        },
+      });
+      continue;
+    }
     let r = contornoDe(o, `recortes[${i}]`, centro, fechado);
     if (o.simetrico === true) r = espelharNoCorpo(base, r.contorno, r.pr, c.centroX, centro) ?? erro(`"recortes[${i}]": o contorno não caiu no corpo para espelhar`);
     const lados = [{ sufixo: '', pr: r.pr }, ...(o.espelhar === true ? [{ sufixo: '_m', pr: espelhada(r.pr, c.centroX) }] : [])];

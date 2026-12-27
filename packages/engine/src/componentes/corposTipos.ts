@@ -73,6 +73,8 @@ export type FormaCorpoResolvida =
       ancoras?: AncoraMalha;
       /** Verdadeiro: `normais` já vêm prontas (malha editável) e não são recalculadas por vértice compartilhado. */
       normaisProntas?: boolean;
+      /** Malha gerada no programa (sem UV própria): recebe UV de caixa, para a textura do material aparecer. */
+      uvCaixa?: boolean;
       /** Malha editável com material por face: triângulos (índices em `indices`) de cada material; o resolvedor separa em corpos. */
       porMaterial?: Array<{ material: string; indices: number[] }>;
     };

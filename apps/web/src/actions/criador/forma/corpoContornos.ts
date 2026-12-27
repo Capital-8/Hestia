@@ -51,19 +51,72 @@ export function secaoPadrao(arredondamento: number, n = 48): number[][] {
   });
 }
 
+/**
+ * Contorno inteiro que cada linha horizontal atravessa só duas vezes (braço, almofada de encosto): a meia seção é a
+ * metade da largura em cada altura. Um traçado torto ou inclinado na foto não vira ponta nem perde largura na base.
+ */
+function porLarguras(volta: number[][]): number[][] | null {
+  const n = volta.length;
+  const alturas = volta.map((p) => p[1]!);
+  const [z0, z1] = [Math.min(...alturas), Math.max(...alturas)];
+  const meias: number[][] = [];
+  for (let k = 0; k <= 40; k++) {
+    const z = z0 + (z1 - z0) * (0.004 + 0.992 * (0.5 - 0.5 * Math.cos((Math.PI * k) / 40)));
+    const xs = volta.flatMap((a, i) => {
+      const b = volta[(i + 1) % n]!;
+      return a[1]! > z !== b[1]! > z ? [a[0]! + ((b[0]! - a[0]!) * (z - a[1]!)) / (b[1]! - a[1]!)] : [];
+    });
+    if (xs.length !== 2) return null;
+    meias.push([Math.abs(xs[0]! - xs[1]!) / 2, z, 0]);
+  }
+  const maior = Math.max(...meias.map((p) => p[0]!));
+  if (!(maior > 0)) return null;
+  const meia = meias.map((p) => [p[0]! / maior, p[1]!, 0]);
+  return [[0, z0, 0], [meia[0]![0]!, z0, 1], ...meia, [meia[meia.length - 1]![0]!, z1, 1], [0, z1, 0]];
+}
+
+/**
+ * Metade direita de um contorno inteiro, na ordem em que ele anda (ordenar por ângulo desmontava seção côncava, como a
+ * de uma concha com assento entre dois braços). Corta em x = 0 e fica com o maior trecho.
+ */
+function metadeDireita(volta: number[][]): number[][] {
+  const trechos: number[][][] = [];
+  let atual: number[][] = [];
+  const n = volta.length;
+  const inicio = Math.max(0, volta.findIndex((p) => p[0]! < 0));
+  for (let k = 0; k <= n; k++) {
+    const [a, b] = [volta[(inicio + k) % n]!, volta[(inicio + k + 1) % n]!];
+    if (k === n) break;
+    if (a[0]! >= 0) atual.push(a);
+    if (a[0]! >= 0 !== b[0]! >= 0) {
+      const t = a[0]! / (a[0]! - b[0]!);
+      atual.push([0, a[1]! + (b[1]! - a[1]!) * t, 0]);
+      if (a[0]! >= 0) {
+        trechos.push(atual);
+        atual = [];
+      }
+    }
+  }
+  const limpo = (l: number[][]): number[][] => l.filter((p, i) => i === 0 || Math.hypot(p[0]! - l[i - 1]![0]!, p[1]! - l[i - 1]![1]!) > 1e-6);
+  return limpo(trechos.sort((a, b) => comprimento(b.map((p) => p.slice(0, 2))) - comprimento(a.map((p) => p.slice(0, 2))))[0] ?? volta);
+}
+
 /** Normaliza a seção dada (aceita contorno inteiro ou só a metade direita) e a divide em `m` trechos, guardando as quinas. */
-function normalizar(pontos: number[][], m: number, quinas: number[] | null): { p: V2[]; quinas: number[] } {
+function normalizar(pontos: number[][], m: number, quinas: number[] | null, centroX: number): { p: V2[]; quinas: number[] } {
   if (pontos.length < 3) throw new ActionError('invalid_params', 'cada seção precisa de ao menos 3 pontos [x, z]');
   const xs = pontos.map((p) => p[0]!);
   const zs = pontos.map((p) => p[1]!);
-  const meio = Math.min(...xs) < -1e-6 || pontos.length > 3 ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0;
-  const inteiro = Math.min(...xs) < -1e-6 && Math.max(...xs) > 1e-6;
-  const cx = inteiro ? meio : Math.min(0, Math.min(...xs));
+  // Contorno inteiro: passa dos dois lados do zero (medidas relativas) ou do plano médio do corpo (curva traçada).
+  const cruza = (v: number): boolean => Math.min(...xs) < v - 1 && Math.max(...xs) > v + 1;
+  const sobreZero = Math.min(...xs) < -1e-6 && Math.max(...xs) > 1e-6;
+  const inteiro = sobreZero || cruza(centroX);
+  // Contorno inteiro espelha no PRÓPRIO meio: no eixo do corpo, um traçado deslocado virava dois picos (coração).
+  const cx = inteiro ? (Math.min(...xs) + Math.max(...xs)) / 2 : Math.min(0, Math.min(...xs));
   const [z0, z1] = [Math.min(...zs), Math.max(...zs)];
   const w = Math.max(...xs) - cx;
   if (!(w > 0 && z1 > z0)) throw new ActionError('invalid_params', 'seção sem largura ou sem altura');
   let lado = pontos.map((p) => [(p[0]! - cx) / w, (p[1]! - z0) / (z1 - z0), p[2] ?? 0]);
-  if (inteiro) lado = lado.filter((p) => p[0]! >= -0.02).sort((a, b) => Math.atan2(a[1]! - 0.5, a[0]!) - Math.atan2(b[1]! - 0.5, b[0]!));
+  if (inteiro) lado = porLarguras(lado) ?? metadeDireita(lado);
   if (lado[0]![1]! > lado[lado.length - 1]![1]!) lado.reverse();
   if (lado[0]![0]! > 0.02) lado.unshift([0, lado[0]![1]!, 0]);
   if (lado[lado.length - 1]![0]! > 0.02) lado.push([0, lado[lado.length - 1]![1]!, 0]);
@@ -116,7 +169,7 @@ export function gerarSuperficie(c: Contornos): Superficie {
   const dadas = c.secoes.length ? c.secoes : [{ pontos: secaoPadrao(c.arredondamento) }];
   let quinas: number[] | null = null;
   const secoes = [...dadas].sort((a, b) => (a.y ?? 0) - (b.y ?? 0)).map((s) => {
-    const r = normalizar(s.pontos, M, quinas);
+    const r = normalizar(s.pontos, M, quinas, c.centroX);
     quinas ??= r.quinas;
     return { y: s.y ?? y0, p: r.p };
   });
@@ -164,12 +217,22 @@ export function gerarSuperficie(c: Contornos): Superficie {
       else t.push([a, b, e], [b, d, e]);
     }
   }
-  // Tampas em anéis concêntricos (o contorno pode não ser convexo).
-  for (const [j, inverter] of [[0, false], [ys.length - 1, true]] as const) {
-    const borda = aneis[j]!;
-    const centro = [0, 1, 2].map((d) => borda.reduce((s, q) => s + q[d]!, 0) / N) as V3;
-    let fora = Array.from({ length: N }, (_, k) => j * N + k);
-    const tri = (a: number, b: number, d: number): void => void t.push(inverter ? [a, d, b] : [a, b, d]);
+  for (const [j, inverter] of [[0, false], [ys.length - 1, true]] as const) tampar(p, t, j * N, aneis[j]!, inverter);
+  return { p, t, estacoes: ys };
+}
+
+/**
+ * Fecha uma ponta. Seção que o centro "enxerga" inteira: anéis concêntricos (malha regular para os recortes). Côncava
+ * (assento entre braços): recorte de orelhas, senão a tampa atravessaria o vão.
+ */
+function tampar(p: V3[], t: [number, number, number][], inicio: number, borda: V3[], inverter: boolean): void {
+  const N = borda.length;
+  const centro = [0, 1, 2].map((d) => borda.reduce((s, q) => s + q[d]!, 0) / N) as V3;
+  const giro = (a: V3, b: V3, c: V3): number => (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
+  const sentido = Math.sign(borda.reduce((s, q, k) => s + giro(centro, q, borda[(k + 1) % N]!), 0)) || 1;
+  const tri = (a: number, b: number, d: number): void => void t.push(inverter ? [a, d, b] : [a, b, d]);
+  let fora = Array.from({ length: N }, (_, k) => inicio + k);
+  if (borda.every((q, k) => giro(centro, q, borda[(k + 1) % N]!) * sentido > -1e-6)) {
     for (const f of [0.75, 0.5, 0.25]) {
       const dentro = borda.map((q) => p.push([0, 1, 2].map((d) => centro[d]! + (q[d]! - centro[d]!) * f) as V3) - 1);
       for (let k = 0; k < N; k++) {
@@ -181,6 +244,18 @@ export function gerarSuperficie(c: Contornos): Superficie {
     }
     const meio = p.push(centro) - 1;
     for (let k = 0; k < N; k++) tri(fora[k]!, fora[(k + 1) % N]!, meio);
+    return;
   }
-  return { p, t, estacoes: ys };
+  const orelha = (i: number): boolean => {
+    const [a, b, c] = [fora[(i - 1 + fora.length) % fora.length]!, fora[i]!, fora[(i + 1) % fora.length]!];
+    if (giro(p[a]!, p[b]!, p[c]!) * sentido <= 1e-6) return false;
+    return !fora.some((v) => v !== a && v !== b && v !== c && [[a, b], [b, c], [c, a]].every(([x, y]) => giro(p[x!]!, p[y!]!, p[v]!) * sentido > 1e-6));
+  };
+  while (fora.length > 3) {
+    let i = fora.findIndex((_, k) => orelha(k));
+    if (i < 0) i = 0;
+    tri(fora[(i - 1 + fora.length) % fora.length]!, fora[i]!, fora[(i + 1) % fora.length]!);
+    fora = fora.filter((_, k) => k !== i);
+  }
+  tri(fora[0]!, fora[1]!, fora[2]!);
 }

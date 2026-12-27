@@ -56,7 +56,7 @@ export const corpoContornosActions: readonly ActionDef[] = [
     group: 'content',
     title: { pt: 'Corpo curvo pelos contornos', en: 'Curved body from outlines' },
     description: {
-      pt: 'Corpo simétrico montado por seções ao longo do comprimento (y). "topo" e "base": [[y, z, 1?]] vistos de lado (ou nome de curva traçada em plano x); "meiaLargura": [[y, x]] visto de cima (ou curva em plano z, com "centroX"); "secoes": [{y, pontos:[[x,z]]}] formas vistas de frente (metade ou inteira; 1 = quina), senão "arredondamento" 0..1. "arredondarFrente"/"arredondarFundo" (mm), "arcos": [{y,z,raio,desde}] recortes de baixo. "recortes": como em criador.recorte. Para carroceria, casco, concha, luminária, sofá moldado.',
+      pt: 'Corpo simétrico montado por seções ao longo do comprimento (y). "topo" e "base": [[y, z, 1?]] vistos de lado (ou nome de curva traçada em plano x); "meiaLargura": [[y, x]] visto de cima (ou curva em plano z, com "centroX"); "secoes": [{y, pontos:[[x,z]], suave}] ou [{y, curva}] formas vistas de frente (metade ou inteira; 1 = quina; "suave" arredonda entre os pontos), senão "arredondamento" 0..1. "arredondarFrente"/"arredondarFundo" (mm), "arcos": [{y,z,raio,desde}] recortes de baixo. "recortes": como em criador.recorte. Para carroceria, casco, concha, luminária, sofá moldado.',
       en: 'Symmetric lofted body from side top/base outlines, plan half-width and front sections, with surface cut-outs.',
     },
     params: {
@@ -81,7 +81,7 @@ export const corpoContornosActions: readonly ActionDef[] = [
     group: 'content',
     title: { pt: 'Recortes que seguem a superfície', en: 'Cut-outs that follow the surface' },
     description: {
-      pt: 'Sobre um corpo de criador.contornos: "recortes": [{id, tipo:"vidro"|"peca"|"vao"|"friso", curva:"nome traçado (na foto ou num plano)" OU pontos:[[a,b]] + eixo:"x"|"y"|"z" + lado:"+"|"-" (+ suave), espelhar:true (repete do outro lado), simetrico:true (peça no meio do corpo: espelha a metade mais visível; para-brisa, grade, placa), material}]. vidro = vão com vidro rente; peca = relevo ("saliencia") ou, com "vazar" e "recuo", peça embutida (refletor recuado + lente); vao = só o buraco; friso = filete ou fresta ("diametro", "fechado"). Mesmo id troca; "remover": [ids de recorte].',
+      pt: 'Sobre um corpo de criador.contornos: "recortes": [{id, tipo:"vidro"|"peca"|"vao"|"friso", curva:"nome traçado (na foto ou num plano)" OU pontos:[[a,b]] + eixo:"x"|"y"|"z" + lado:"+"|"-" (+ suave), espelhar:true (repete do outro lado), simetrico:true (peça no meio do corpo: espelha a metade mais visível; para-brisa, grade, placa), material}]. vidro = vão com vidro rente; peca = relevo ("saliencia") ou, com "vazar" e "recuo", peça embutida (refletor recuado + lente); vao = só o buraco; friso = filete, vivo ou fresta ("diametro", "fechado"; "face":"frente"|"tras" põe o vivo na borda da ponta do corpo, sem contorno; "recuo" mm da borda, "aberto": true deixa um U sem o trecho de baixo). Mesmo id troca; "remover": [ids de recorte].',
       en: 'Glass, inset parts, holes and trim lines projected onto a lofted body (from a traced curve or points on an axis).',
     },
     params: { type: 'object', properties: { familiaId: ID, corpo: ID, recortes: { type: 'array' }, remover: { type: 'array' } }, required: ['familiaId', 'corpo'], additionalProperties: false },
