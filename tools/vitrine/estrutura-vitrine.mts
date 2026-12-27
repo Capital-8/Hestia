@@ -54,6 +54,7 @@ import { colocarTabelaFerrosNaPrancha } from '../../apps/web/src/editor/tabelaFe
 import { levelBox, pilhaDoPilar } from '@hestia/render';
 import { newSheet } from '../../apps/web/src/editor/sheetActions.ts';
 import { insertViewsWithMode } from '../../apps/web/src/editor/sheetInsertPreview.ts';
+import { desfazerImplantacao } from './lib/implantacaoDesfazer.ts';
 import { atualizarListaDesenhos, gerarFolhasArquitetura } from './folhas-arquitetura.mts';
 
 export const T = 'lv_0';
@@ -715,8 +716,9 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
   return { project: store.project, pranchas, falhas };
 }
 
+/** A casa sem a implantação: a variante estrutural não leva rua, jardim nem vasos. */
 export function carregarVitrineBase(raiz = process.cwd()): Project {
-  return migrateProject(JSON.parse(readFileSync(`${raiz}/modelos/casa-vitrine.hestia.json`, 'utf8')));
+  return desfazerImplantacao(migrateProject(JSON.parse(readFileSync(`${raiz}/modelos/casa-vitrine.hestia.json`, 'utf8'))));
 }
 
 /** O mesmo arquivo a cada geração: os ids sorteados (folhas, vistas, peças novas) viram uma sequência fixa. */

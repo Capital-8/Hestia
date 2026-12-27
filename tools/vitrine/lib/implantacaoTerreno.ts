@@ -16,9 +16,12 @@ const TERRENO = 'TER-01';
 const X0 = -4.9;
 const X1 = 24.9;
 
+/** Terreno do lote como `terreno.mts` o deixa, antes da implantação. */
+export const PONTOS_DO_LOTE: readonly number[] = [-2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5];
+
 /** Perfil natural: o do lote como estava, prolongado para os lados, para a rua e para o fundo. */
 const PONTOS: number[] = [
-  -2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5,
+  ...PONTOS_DO_LOTE,
   X0, -12.5, 0.45, X1, -12.5, 0.45, X0, -2, 0.45, X1, -2, 0.45,
   X0, 20, -0.5, X1, 20, -0.5,
   X0, 42, -1.4, X1, 42, -1.4,

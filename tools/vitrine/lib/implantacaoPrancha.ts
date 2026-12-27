@@ -4,9 +4,10 @@
  */
 import type { Command, Project } from '@hestia/model';
 import { PREFIXO_MEIO_FIO } from './implantacaoTerreno.ts';
+import { textoDaArea } from './areaUtil.ts';
 import { IDS_EXTERNOS } from './implantacaoVerde.ts';
 
-const PV = 'pv_implantacao';
+export const PV = 'pv_implantacao';
 const PREFIXO = 'rua-';
 
 /** Tira as anotações que este módulo cria (antes de recriar). */
@@ -73,6 +74,14 @@ export function comandosPrancha(p: Project): Command[] {
   // A linha (e o marcador) da fachada sul passa para o meio da pista, longe do rebaixo e dos textos.
   const sul = p.views.find((v) => v.kind === 'elevation' && v.role === 'south');
   if (sul) out.push({ type: 'updateView', id: sul.id, patch: { a: { x: sul.a.x, y: -6.9 }, b: { x: sul.b.x, y: -6.9 }, depth: 42.3 } } as unknown as Command);
+
+  // A capa já gravada no modelo passa a citar a área calculada dos ambientes.
+  const capa = p.sheets?.find((s) => s.number === 'A-00');
+  for (const v of capa?.viewports ?? []) {
+    if (v.view.kind !== 'freeText' || !/cerca de \d+ m² de área útil/.test(v.view.text)) continue;
+    const view = { ...v.view, text: v.view.text.replace(/cerca de \d+ m² de área útil/, textoDaArea(p)) };
+    out.push({ type: 'updateViewport', sheetId: capa!.id, id: v.id, patch: { view } } as unknown as Command);
+  }
 
   const prancha = p.sheets?.find((s) => s.number === 'A-01');
   const vp = prancha?.viewports.find((v) => v.view.kind === 'plan' && v.view.planId === PV);

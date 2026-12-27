@@ -14,6 +14,7 @@ import {
   type ViewportParts,
 } from '@hestia/render';
 import type { ProjectStore } from '@hestia/model';
+import { textoDaArea } from './lib/areaUtil.ts';
 import { prepararKernelEmNode } from '@hestia/engine';
 
 export const NUMEROS_FOLHAS_A = ['A-00', 'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07', 'A-08'] as const;
@@ -348,7 +349,7 @@ export function gerarFolhasArquitetura(store: ProjectStore, _opts: { estrutura?:
   const topoTexto = yCapa + 10;
   const hTitulo = 1 + 8 + 3 * 8 * 1.25 + 2;
   const hLista = 210;
-  texto(store, capa, { x: capaX0, y: topoTexto - hTitulo }, { w: 470, h: hTitulo }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia 0.3.0', 8);
+  texto(store, capa, { x: capaX0, y: topoTexto - hTitulo }, { w: 470, h: hTitulo }, `CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · ${textoDaArea(store.project)} · lote 20 × 40 m\nProjeto exemplo do Hestia 0.3.0`, 8);
   // O texto da lista é preenchido no fim, lido das pranchas que existirem no modelo.
   texto(store, capa, { x: capaX1 - 220, y: topoTexto - hLista }, { w: 220, h: hLista }, 'LISTA DE DESENHOS', 4);
 
