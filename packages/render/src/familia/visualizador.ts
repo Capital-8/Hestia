@@ -69,6 +69,10 @@ export class VisualizadorFamilia {
   private readonly materiaisDeFita = new Map<number, THREE.MeshStandardMaterial>();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly cena = new THREE.Scene();
+  private readonly hemisferica: THREE.HemisphereLight;
+  private readonly direcional: THREE.DirectionalLight;
+  private readonly luzPreenchimento: THREE.DirectionalLight;
+  private readonly luzRecorte: THREE.DirectionalLight;
   private readonly cameraVista = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
   private readonly controles: OrbitControls;
   private readonly gizmoAninhado: GizmoAninhado;
@@ -158,11 +162,13 @@ export class VisualizadorFamilia {
     this.controles.enableDamping = false;
     this.controles.addEventListener('change', this.aoMudarControles);
 
-    const hemisferica = new THREE.HemisphereLight(0xffffff, 0x5a5a5a, 2.2);
-    const direcional = new THREE.DirectionalLight(0xffffff, 2.4);
-    direcional.position.set(3, -4, 6);
+    this.hemisferica = new THREE.HemisphereLight(0xffffff, 0x5a5a5a, 2.2);
+    this.direcional = new THREE.DirectionalLight(0xffffff, 2.4);
+    this.direcional.position.set(3, -4, 6);
+    this.luzPreenchimento = new THREE.DirectionalLight(0xffffff, 0);
+    this.luzRecorte = new THREE.DirectionalLight(0xffffff, 0);
     this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo, this.planosCena.grupo, this.editorMalha.grupo);
-    this.cena.add(hemisferica, direcional, this.raiz);
+    this.cena.add(this.hemisferica, this.direcional, this.luzPreenchimento, this.luzRecorte, this.raiz);
 
     canvas.addEventListener('pointerdown', this.aoPointerDown);
     canvas.addEventListener('pointermove', this.aoPointerMove);
@@ -778,14 +784,34 @@ export class VisualizadorFamilia {
     this.agendarDesenho();
   }
 
-  /** Câmera livre (metros, z para cima): usada pela foto do móvel isolado, por ângulo escolhido. */
+  /** Câmera livre (metros, z para cima): usada pela foto do móvel isolado, limpa e com luz de estúdio. */
   olharDe(olho: readonly [number, number, number], alvo: readonly [number, number, number], fov: number): void {
     if (this.destruido) return;
-    // Foto: sem o indicador de frente e os guias de edição.
+    // Foto limpa: sem indicador de frente, planos, ligações nem guias de edição.
     this.vaosOverlay.grupo.visible = false;
+    this.planosCena.grupo.visible = false;
+    this.ligacoesCena.grupo.visible = false;
+    this.editorMalha.grupo.visible = false;
+    const alvoV = new THREE.Vector3(alvo[0], alvo[1], alvo[2]);
+    const olhoV = new THREE.Vector3(olho[0], olho[1], olho[2]);
+    const dir = olhoV.clone().sub(alvoV);
+    if (dir.lengthSq() < 1e-8) dir.set(0, -1, 0);
+    else dir.normalize();
+    const up = new THREE.Vector3(0, 0, 1);
+    const direita = new THREE.Vector3().crossVectors(up, dir);
+    if (direita.lengthSq() < 1e-6) direita.set(1, 0, 0);
+    else direita.normalize();
+    this.hemisferica.groundColor.setHex(0xb0b0b0);
+    this.hemisferica.intensity = 2.6;
+    this.direcional.position.copy(alvoV).addScaledVector(dir, 4).addScaledVector(direita, 2.5).addScaledVector(up, 3.5);
+    this.direcional.intensity = 2.0;
+    this.luzPreenchimento.position.copy(alvoV).addScaledVector(dir, 2).addScaledVector(direita, -3).addScaledVector(up, 1.5);
+    this.luzPreenchimento.intensity = 1.3;
+    this.luzRecorte.position.copy(alvoV).addScaledVector(dir, -3).addScaledVector(up, 3);
+    this.luzRecorte.intensity = 0.8;
     this.cameraVista.fov = fov;
-    this.cameraVista.position.set(...olho);
-    this.controles.target.set(...alvo);
+    this.cameraVista.position.copy(olhoV);
+    this.controles.target.copy(alvoV);
     this.cameraVista.updateProjectionMatrix();
     this.controles.update();
     this.agendarDesenho();
