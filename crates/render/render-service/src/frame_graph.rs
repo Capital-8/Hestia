@@ -1130,6 +1130,8 @@ struct PreviewReadback {
     /// Quadros já lidos da GPU quando o anel saturou em `submit`, entregues em ordem FIFO em `poll_ready`
     /// para evitar saltos `dseq = 3` em órbitas contínuas sem atrasar quadros isolados/edições.
     pending_delivered: std::collections::VecDeque<ReadbackFrame>,
+    /// Quando `true`, descarta quadros prontos mais velhos (mais novo vence) em vez de empilhar FIFO.
+    latest_wins_readback: bool,
 }
 
 impl PreviewReadback {
@@ -1150,6 +1152,7 @@ impl PreviewReadback {
             exposure_receivers: (0..PREVIEW_READBACK_BUFFERS).map(|_| None).collect(),
             exposure_last: None,
             pending_delivered: std::collections::VecDeque::new(),
+            latest_wins_readback: false,
         }
     }
 
@@ -1271,9 +1274,40 @@ impl PreviewReadback {
         Ok(())
     }
 
-    /// Entrega o próximo quadro `ldr` pronto em ordem FIFO (preservando suavidade em órbitas contínuas).
-    /// `None` enquanto a GPU não terminou o próximo — o laço de prévia segue sem esperar.
+    /// Entrega o próximo quadro `ldr` pronto. Com `latest_wins_readback` ligado entrega sempre o
+    /// mais novo e descarta qualquer quadro antigo; desligado mantém a ordem FIFO anterior.
     fn poll_ready(&mut self, device: &wgpu::Device) -> Result<Option<ReadbackFrame>, FrameError> {
+        if self.latest_wins_readback {
+            let mut ultimo_pendente: Option<ReadbackFrame> = None;
+            while let Some(frame) = self.pending_delivered.pop_front() {
+                ultimo_pendente = Some(frame);
+            }
+            self.poll(device)?;
+            let Some((frame, dropped)) = self.ring.take_latest_ready() else {
+                return Ok(ultimo_pendente);
+            };
+            for slot in dropped {
+                self.buffers[slot].unmap();
+            }
+            let (width, height) = self.sizes[frame.slot];
+            return match copy_rows(&self.buffers[frame.slot], width, height) {
+                Ok(pixels) => {
+                    self.buffers[frame.slot].unmap();
+                    self.ring.release(frame.slot);
+                    Ok(Some(ReadbackFrame {
+                        seq: frame.seq,
+                        width,
+                        height,
+                        pixels,
+                    }))
+                }
+                Err(error) => {
+                    self.buffers[frame.slot].unmap();
+                    self.ring.discard(frame.slot);
+                    Err(error)
+                }
+            };
+        }
         if let Some(frame) = self.pending_delivered.pop_front() {
             return Ok(Some(frame));
         }
@@ -1387,7 +1421,11 @@ impl PreviewReadback {
         height: u32,
         exposure: Option<&wgpu::Buffer>,
     ) -> Result<(), FrameError> {
-        let ldr = self.acquire_ldr_preserving_fifo(device)?;
+        let ldr = if self.latest_wins_readback {
+            acquire_blocking(&mut self.ring, device, &self.buffers, &mut self.receivers)
+        } else {
+            self.acquire_ldr_preserving_fifo(device)?
+        };
         self.sizes[ldr.slot] = (width, height);
         let exposure_slot = exposure.map(|_| acquire_blocking(&mut self.exposure_ring, device, &self.exposure_buffers, &mut self.exposure_receivers));
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -2725,6 +2763,11 @@ impl FrameGraph {
     #[must_use]
     pub const fn height(&self) -> u32 {
         self.height
+    }
+
+    /// Liga/desliga a política "mais novo vence" no anel de leitura da prévia.
+    pub fn set_preview_latest_wins(&mut self, enabled: bool) {
+        self.preview_readback.latest_wins_readback = enabled;
     }
 
     /// Leitura assíncrona da prévia: devolve o quadro `ldr` já pronto (o mais novo) sem esperar o

@@ -40,6 +40,8 @@ use render_raster::GpuInfo;
 
 use crate::captura_blocos::QuadroBase;
 use crate::capture_warmup::{Aquecimento, AquecimentoCaptura, ChaveAquecimento, EventoAquecimento, PedidoAquecimento};
+use crate::fila_quadro::{FilaQuadro, PedidoQuadro};
+use crate::fluidez_chaves::ChavesFluidez;
 use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
 use crate::job::{CaptureHandoff, CaptureSeed};
@@ -305,6 +307,19 @@ impl PreviewGate {
         }
     }
 
+    /// Registra uma admissão feita fora do temporizador do portão (ex.: pedido pendente liberado
+    /// imediatamente após o término do único quadro em voo) para evitar redesenho duplicado.
+    pub fn mark_admitted(&mut self, now_ms: u64, key: PreviewKey) {
+        if self.last == Some(key) {
+            self.settle_frames = self.settle_frames.saturating_add(1);
+        } else {
+            self.settle_frames = 0;
+        }
+        self.settling = false;
+        self.next_ms = now_ms.saturating_add(self.interval_ms);
+        self.last = Some(key);
+    }
+
     /// Força um novo frame mesmo com a mesma chave (ex.: depois de uma falha transitória).
     pub fn rearm(&mut self) {
         self.last = None;
@@ -451,6 +466,10 @@ pub struct PreviewRenderer {
     memoria: Option<PlanoMemoriaGpu>,
     /// Limite de memória estimado do adaptador (bytes).
     memoria_limite_bytes: u64,
+    /// Chaves de ambiente de fluidez (lidas uma única vez na abertura).
+    chaves: ChavesFluidez,
+    /// Fila limitada (1 em voo + 1 esperando, mais novo vence) quando `chaves.sem_fila` está ligada.
+    fila: FilaQuadro,
 }
 
 impl PreviewRenderer {
@@ -544,6 +563,9 @@ impl PreviewRenderer {
         };
         // W38: a chave de A/B é lida uma vez, na abertura — trocar o ambiente não muda a sessão viva.
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
+        let chaves = ChavesFluidez::from_env();
+        let mut graph = graph;
+        graph.set_preview_latest_wins(chaves.sem_fila);
         let (nivel_detectado, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
         let memoria_limite_bytes = limite_adaptador_bytes(vram_dedicada_sistema_mb(graph.adapter()));
         Ok(Self {
@@ -584,6 +606,8 @@ impl PreviewRenderer {
             paused: false,
             memoria: None,
             memoria_limite_bytes,
+            chaves,
+            fila: FilaQuadro::new(),
         })
     }
 
@@ -606,6 +630,9 @@ impl PreviewRenderer {
         let base = Geometry::preview_1080p();
         let sink = Sink::init(true, None, base);
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
+        let chaves = ChavesFluidez::from_env();
+        let mut graph = graph;
+        graph.set_preview_latest_wins(chaves.sem_fila);
         let (nivel_detectado, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
         let memoria_limite_bytes = limite_adaptador_bytes(vram_dedicada_sistema_mb(graph.adapter()));
         Ok(Self {
@@ -661,6 +688,8 @@ impl PreviewRenderer {
             paused: false,
             memoria: None,
             memoria_limite_bytes,
+            chaves,
+            fila: FilaQuadro::new(),
         })
     }
 
@@ -690,6 +719,7 @@ impl PreviewRenderer {
         self.repouso.reiniciar();
         self.submissoes.clear();
         self.descartar_antes_seq = self.proxima_seq;
+        self.fila.reiniciar(self.proxima_seq);
         self.idle_capture_seed = None;
         self.ultima_chave = None;
         self.ultima_pose = None;
@@ -809,11 +839,17 @@ impl PreviewRenderer {
         self.rebuilds
     }
 
+    /// `true` quando a política sem fila (1 em voo + 1 esperando, mais novo vence) está ativa.
+    #[must_use]
+    pub const fn sem_fila_ativo(&self) -> bool {
+        self.chaves.sem_fila
+    }
+
     /// Há quadro submetido aguardando leitura pronta. O laço deve acordar em 1 ms para medir o
     /// tempo de GPU do orçamento W60 sem a quantização do timeout ocioso de 30 ms.
     #[must_use]
     pub fn aguardando_leitura(&self) -> bool {
-        !self.submissoes.is_empty()
+        self.fila.em_voo().is_some() || !self.submissoes.is_empty()
     }
 
     /// Pausa ou retoma o despacho de quadros GPU sem descartar o `FrameGraph` nem o último quadro.
@@ -960,6 +996,7 @@ impl PreviewRenderer {
             self.repouso.reiniciar();
             self.submissoes.clear();
             self.descartar_antes_seq = self.proxima_seq;
+            self.fila.reiniciar(self.proxima_seq);
             self.idle_capture_seed = None;
             self.gate.rearm();
         }
@@ -979,12 +1016,20 @@ impl PreviewRenderer {
         };
         // W33c: o quadro anterior já lido sai antes de qualquer espera/troca de resolução. Ele
         // viaja com a própria geometria (no `ws` o `payloadLen` carrega a escala).
-        let mut pronto: Option<(u64, u32, u32, Vec<u8>)> = None;
+        let mut pronto: Option<(u64, u32, u32, Option<Vec<u8>>)> = None;
         if let Some(ready) = graph_poll.poll_preview_readback().map_err(|error| error.to_string())? {
             let seq = ready.seq;
             let lido = std::time::Instant::now();
-            if seq >= self.descartar_antes_seq {
-                let captured = (seq, ready.width, ready.height, ready.pixels.clone());
+            let info_fila = if self.chaves.sem_fila { self.fila.ao_concluir(seq) } else { None };
+            let aceito = if self.chaves.sem_fila {
+                info_fila.is_some() && seq >= self.descartar_antes_seq
+            } else {
+                seq >= self.descartar_antes_seq
+            };
+            if aceito {
+                let quer_seed = self.repouso.estagio() == EstagioRepouso::RefinoCaptura;
+                let seed_pixels = quer_seed.then(|| ready.pixels.clone());
+                let captured = (seq, ready.width, ready.height, seed_pixels);
                 if self.native.is_some() {
                     // Sem pixels para publicar: o quadro já está na janela.
                     self.rendered = self.rendered.saturating_add(1);
@@ -1114,12 +1159,13 @@ impl PreviewRenderer {
         }
         if acao_repouso.saiu_do_repouso {
             self.descartar_antes_seq = self.proxima_seq;
+            self.fila.invalidar_em_voo(self.proxima_seq);
             self.gate.rearm();
         } else if acao_repouso.estagio_mudou {
             self.gate.rearm();
         }
         let pathtrace_mode = self.settings_cache.as_ref().is_some_and(|(_, s)| s.quality.pathtrace_enabled());
-        if let (Some((_, rw, rh, pixels)), Some((_, _, EstagioRepouso::RefinoCaptura, amostras))) = (pronto, amostra) {
+        if let (Some((_, rw, rh, Some(pixels))), Some((_, _, EstagioRepouso::RefinoCaptura, amostras))) = (pronto, amostra) {
             if !pathtrace_mode
                 && !(camera_movel || mudanca_chave)
                 && self.repouso.estagio() == EstagioRepouso::RefinoCaptura
@@ -1198,16 +1244,40 @@ impl PreviewRenderer {
             self.geometry_dims = alvo_dims;
             self.gate.rearm();
         }
-        // Durante refino em repouso mantém no máximo 1 quadro caro em voo: sobram ≥ 2 slots livres
-        // no anel para que retomar movimento nunca bloqueie esperando GPU.
-        if plano_repouso.em_repouso() && !self.submissoes.is_empty() {
-            if !self.converged && !self.paused && !self.native.as_ref().is_some_and(|native| native.converged) {
-                self.gate.rearm();
+        if self.chaves.sem_fila {
+            let pedido = PedidoQuadro {
+                key,
+                camera_rev: input.camera_revision,
+                now_ms: input.now_ms,
+            };
+            if self.fila.em_voo().is_some() {
+                if camera_movel || mudanca_chave || plano_repouso.em_repouso() {
+                    let _ = self.fila.oferecer(pedido);
+                }
+                return Ok(self.sink.take_ws_frame());
             }
-            return Ok(self.sink.take_ws_frame());
-        }
-        if !self.gate.admit(input.now_ms, key) {
-            return Ok(self.sink.take_ws_frame());
+            let tem_pendente = self.fila.pendente().is_some();
+            if !tem_pendente {
+                if !self.gate.admit(input.now_ms, key) {
+                    return Ok(self.sink.take_ws_frame());
+                }
+                let _ = self.fila.oferecer(pedido);
+            } else {
+                let _ = self.fila.oferecer(pedido);
+                self.gate.mark_admitted(input.now_ms, key);
+            }
+        } else {
+            // Durante refino em repouso mantém no máximo 1 quadro caro em voo: sobram ≥ 2 slots livres
+            // no anel para que retomar movimento nunca bloqueie esperando GPU.
+            if plano_repouso.em_repouso() && !self.submissoes.is_empty() {
+                if !self.converged && !self.paused && !self.native.as_ref().is_some_and(|native| native.converged) {
+                    self.gate.rearm();
+                }
+                return Ok(self.sink.take_ws_frame());
+            }
+            if !self.gate.admit(input.now_ms, key) {
+                return Ok(self.sink.take_ws_frame());
+            }
         }
 
         let scene_key = (input.scene.revision(), input.overrides, input.scene.material_revision());
@@ -1270,6 +1340,9 @@ impl PreviewRenderer {
         }
         self.proxima_seq = self.proxima_seq.wrapping_add(1);
         let amostras_submetidas = plano_repouso.amostra_indice.saturating_add(1);
+        if self.chaves.sem_fila {
+            let _ = self.fila.tomar_para_submeter(seq, plano_repouso.em_repouso(), amostras_submetidas);
+        }
         self.submissoes.push_back((seq, input.now_ms, plano_repouso.estagio, amostras_submetidas));
         // Perfil (banco de prova W38): tempo de CPU para gravar/submeter o quadro e os passes que rodaram.
         self.last_profile = Some(PreviewProfile {
@@ -1365,6 +1438,7 @@ impl PreviewRenderer {
         self.submissoes.clear();
         self.idle_capture_seed = None;
         self.descartar_antes_seq = self.proxima_seq;
+        self.fila.reiniciar(self.proxima_seq);
         self.ultima_chave = None;
         self.ultima_pose = None;
         self.gate.settle(false);

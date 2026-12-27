@@ -590,7 +590,12 @@ fn render_preview(
     let era_primeiro_quadro = renderer.rendered() == 0;
     // A pose aplicada da câmera vence; sem `camera.update` ainda, o snapshot é a câmera da cena
     // (`CONTRATO-CENA §3.7`) e o primeiro frame não espera o host.
-    let (camera, camera_revision) = match dispatch.camera.pose() {
+    let pose_ativa = if renderer.sem_fila_ativo() {
+        dispatch.camera.latest_pose()
+    } else {
+        dispatch.camera.pose()
+    };
+    let (camera, camera_revision) = match pose_ativa {
         Some(pose) => match camera_to_core(&pose.camera) {
             Ok(camera) => (camera, pose.revision),
             Err(reason) => {

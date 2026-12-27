@@ -304,6 +304,13 @@ impl CameraGate {
         self.last.as_ref()
     }
 
+    /// Pose mais recente já recebida (pendente coalescida ou última aplicada). Usada pela política
+    /// sem fila para evitar esperar um ciclo extra do portão quando o renderizador já está livre.
+    #[must_use]
+    pub fn latest_pose(&self) -> Option<&CameraPose> {
+        self.pending.as_ref().or(self.last.as_ref())
+    }
+
     #[must_use]
     pub fn pending(&self) -> Option<&CameraPose> {
         self.pending.as_ref()
