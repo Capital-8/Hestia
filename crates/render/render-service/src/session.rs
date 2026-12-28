@@ -415,9 +415,11 @@ fn run_connection_inner(
             }
         }
         if let Some(response) = tick.scene {
+            let t_leitura = crate::perfil_edicao::iniciar();
             if let Err(end) = emit_scene_response(&mut peer, scene, dispatch, logger, response, "scene") {
                 return end;
             }
+            crate::perfil_edicao::comecar_revisao(scene.revision(), crate::perfil_edicao::decorrido_ms(t_leitura));
         }
         if let Some(pose) = tick.camera {
             logger.debug("camera", &format!("cameraRev {} aplicado (30 Hz)", pose.revision));
@@ -645,6 +647,7 @@ fn render_preview(
                 return Some(End::Closed(format!("prévia: {error}")));
             }
             let send_ms = send_started.elapsed().as_secs_f64() * 1_000.0;
+            crate::perfil_edicao::finalizar_quadro(tick_ms, send_ms);
             if perfil && tick_ms + send_ms > 40.0 {
                 let p = renderer.take_profile();
                 logger.info(
@@ -666,6 +669,9 @@ fn render_preview(
         Ok(None) => {
             if renderer.is_native() {
                 // Sem pixels no fio: o "primeiro quadro" é o primeiro apresentado na janela.
+                if renderer.rendered() > 0 {
+                    crate::perfil_edicao::finalizar_quadro(tick_ms, 0.0);
+                }
                 if era_primeiro_quadro && renderer.rendered() > 0 {
                     emit_prepare_stage(peer, PrepareStage::Pronto, Some(renderer.warmup_hit()), Some(tick_ms));
                 }

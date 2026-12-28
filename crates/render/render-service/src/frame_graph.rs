@@ -4221,6 +4221,12 @@ impl FrameGraph {
         }
         let mut materials_changed = false;
         let mut shadow_mask_changed = false;
+        let perfil_upload_t0 = crate::perfil_edicao::iniciar();
+        let perfil_upload_modo = match upload_change {
+            crate::dirty_scene::UploadChange::None => "nenhum",
+            crate::dirty_scene::UploadChange::MaterialFactorsOnly => "material_factors_only",
+            crate::dirty_scene::UploadChange::Full => "full",
+        };
         let texture_warnings = match upload_change {
             crate::dirty_scene::UploadChange::None => Vec::new(),
             crate::dirty_scene::UploadChange::MaterialFactorsOnly => {
@@ -4280,6 +4286,9 @@ impl FrameGraph {
                 texture_warnings
             }
         };
+        if !matches!(upload_change, crate::dirty_scene::UploadChange::None) {
+            crate::perfil_edicao::registrar_upload(perfil_upload_modo, crate::perfil_edicao::decorrido_ms(perfil_upload_t0));
+        }
         let (upload_arc, material_set_arc, materials_fold, static_bounds, _) = self.cached_upload.as_ref().expect("cached_upload preenchido acima");
         let upload_arc = std::sync::Arc::clone(upload_arc);
         let material_set_arc = std::sync::Arc::clone(material_set_arc);
@@ -4571,6 +4580,7 @@ impl FrameGraph {
         let rt_skip = if !rt_bvh_needed || rt_inalterado {
             None
         } else {
+            let perfil_peca_t0 = crate::perfil_edicao::iniciar();
             let (mut world, mut surfaces_opt, tri_has_glass) = if pt_wanted && still {
                 let (w, s, hg) =
                     self.world_cache
@@ -4580,6 +4590,7 @@ impl FrameGraph {
                 let (w, s) = self.world_cache.opaque_triangles_and_surfaces(scene, need_surfaces);
                 (w, s, false)
             };
+            crate::perfil_edicao::registrar_raios_peca(crate::perfil_edicao::decorrido_ms(perfil_peca_t0));
             if pt_wanted && still {
                 if let (Some(cache), Some(surfs)) = (self.grass_cache.as_ref().filter(|c| c.any_enabled), surfaces_opt.as_mut()) {
                     let prev_tris = world.indices.len();
@@ -4632,6 +4643,7 @@ impl FrameGraph {
                 let mut upload_failed = false;
                 if let Some(finished) = self.rt_async.poll() {
                     if finished.key == world.key {
+                        let perfil_conj_t0 = crate::perfil_edicao::iniciar();
                         let uploaded = finished
                             .bvh
                             .and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &finished.world.positions, &finished.world.indices).ok());
@@ -4648,6 +4660,7 @@ impl FrameGraph {
                             has_glass: false,
                             portals: None,
                         });
+                        crate::perfil_edicao::registrar_raios_conjunto(crate::perfil_edicao::decorrido_ms(perfil_conj_t0));
                     }
                 }
                 if self
@@ -5975,6 +5988,7 @@ impl FrameGraph {
                         ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, budget_override, gi_divisor)
                     };
                     ddgi.sequencia_previa = false;
+                    let perfil_ddgi_t0 = crate::perfil_edicao::iniciar();
                     ddgi.encode_update(
                         &self.gpu.device,
                         &self.gpu.queue,
@@ -5985,6 +5999,7 @@ impl FrameGraph {
                             tri_surfaces,
                         },
                     );
+                    crate::perfil_edicao::registrar_luz_indireta(crate::perfil_edicao::decorrido_ms(perfil_ddgi_t0));
                 }
                 (PassStatus::Executed, PassStatus::Executed)
             } else {

@@ -898,7 +898,10 @@ export class IntegracaoRenderView {
     this.timerCena = setTimeout(() => {
       this.timerCena = null;
       if (!this.aberto || !this.store) return;
-      this.ultimoDespachoCenaMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const perfilAtivo = (globalThis as { __HESTIA_PERFIL_EDICAO__?: boolean }).__HESTIA_PERFIL_EDICAO__ === true;
+      const tDespacho0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const esperaFixaMs = Math.max(0, tDespacho0 - agora);
+      this.ultimoDespachoCenaMs = tDespacho0;
       this.revisao += 1;
       const montagem = ++this.montagemId;
       const projeto = editor.project;
@@ -923,19 +926,35 @@ export class IntegracaoRenderView {
         this.ultimaCenaEnviada = incremental;
         this.abertura.guardar(projeto, chave, incremental);
         this.publicarCena(cenaEnviavel(incremental));
+        if (perfilAtivo) {
+          const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+          diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"incremental","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
+        }
         return;
       }
       // Com worker de cena a geometria é extraída fora da thread principal; sem ele (testes, navegador sem suporte) a
       // montagem é a de sempre, síncrona e no mesmo instante.
       if (!cenaEmWorkerDisponivel()) {
-        this.ouFalhar(() => this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes)));
+        this.ouFalhar(() => {
+          this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes));
+          if (perfilAtivo) {
+            const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+            diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"sincrono","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
+          }
+        });
         return;
       }
       void montarCenaDoProjetoAsync(projeto, opcoes).then(
         (cena) => {
           // Edição mais nova chegou enquanto montava: a cena dela já está a caminho; esta não vale mais.
           if (!this.aberto || !this.store || this.montagemId !== montagem) return;
-          this.ouFalhar(() => this.publicarCenaMontada(projeto, chave, cena));
+          this.ouFalhar(() => {
+            this.publicarCenaMontada(projeto, chave, cena);
+            if (perfilAtivo) {
+              const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+              diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"worker","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
+            }
+          });
         },
         (erro) => {
           if (erro instanceof ResolucaoCancelada) {
