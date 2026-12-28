@@ -32,14 +32,18 @@ O Hestia é um programa de BIM open source feito do zero para o projeto de resid
 
 A interface está disponível em **7 idiomas**: português, inglês, espanhol, alemão, francês, italiano e polonês.
 
-## Novidades da 0.2.9
+## Novidades da 0.3.0
 
-- **Render, lua real e céu em camadas:** posições astronômicas do sol e da lua, nuvens volumétricas em camadas, render noturno físico, água com ondulações e cáusticas, voil e tecidos translúcidos, conta-gotas de materiais, reflexos do céu em vidros e espelhos, iluminação global por traçado de raios na prévia ociosa e captura com convergência adaptativa.
-- **Desenho direto no 3D, corte e elevação:** capturas unificadas, plano de trabalho em três modos (nível ativo, face sob o cursor ou outro nível), cotas temporárias editáveis no 3D, cortes segmentados e cadeias automáticas de cotas.
-- **Piscina completa, terreno e fachadas:** piscina com prainha, spa encostado com transbordo, plataformas de corte e aterro com taludes configuráveis e texturas no terreno, paredes cortina com portas e janelas ajustadas à célula e opção de vidro estrutural, portas de correr de até 6 folhas, brises ripados e guarda-corpos de vidro sem corrimão.
-- **MEP por disciplina:** organização em Hidráulica, Elétrico, Incêndio e HVAC, planejador único de rota para eletroduto rígido e flexível, caixas de passagem, luminárias em cadeia, dimensionamento elétrico residencial básico (valores editáveis marcados "conferir") e prevenção de incêndio com cobertura.
-- **Móveis paramétricos e catálogo ampliado:** variações construtivas de mesas (pedestal, borboleta, pés torneados, afunilados e em sabre), estofamento e dobras de tecido realistas, lista de corte separando chapas e ferragens, além de banheiras, box de vidro, churrasqueira do piso ao teto, espreguiçadeiras, organizadores de closet e adegas climatizadas.
-- **Pranchas personalizáveis e crítico arquitetônico:** editor visual de carimbo, modelos de prancha A0–A4 ou personalizados, cotas sem unidade opcionais, marcas de corte menores, estilos de disciplina na exportação vetorial e PDF e crítico arquitetônico com 18 regras.
+- **Detalhamento estrutural:** armadura modelada com barras reais em pilares, vigas, lajes, sapatas, blocos, escadas e rampas, com desenhos, tabelas de ferros e pranchas. O programa não dimensiona a estrutura.
+- **Edição 3D mais clara:** contorno de seleção que segue o elemento, mover e copiar por pontos de ancoragem, caixa de corte e zoom que atravessa paredes.
+- **Plantas e terreno:** árvores, palmeiras, arbustos, trepadeiras e gramado 3D, desenhados no 3D, em planta, corte, fachada e render.
+- **Render:** prévia mais próxima da imagem final, abertura mais rápida, luz mais estável ao editar e céus a partir de imagens 360°.
+- **Elétrica e preventivo:** quadros montados peça a peça, dispositivos realistas, saídas visíveis no 3D, placas de segurança e plano de emergência.
+- **Penas por função de camada:** uma grade define a espessura de cada função, igual em qualquer escala na tela, no PDF e no DXF.
+- **Assistente e plugins:** móveis modelados a partir de fotos e medidas (primeira versão, precisa da sua revisão) e um catálogo de plugins revisados dentro do programa.
+- **Licença:** a partir desta versão, o Hestia é distribuído sob a GNU AGPL v3. Continua gratuito.
+
+Lista completa nas [notas de versão](docs/releases/v0.3.0.md).
 
 ## Galeria (0.2.9)
 
@@ -67,6 +71,7 @@ A interface está disponível em **7 idiomas**: português, inglês, espanhol, a
 - **Modelagem residencial e terreno:** paredes por camadas (inclusive curvas anexadas ao telhado), pisos, lajes, forros, telhados, pilares, vigas, sapatas, escadas, rampas, guarda-corpos, piscinas, plataformas com taludes e linha do lote.
 - **Tipo e instância:** alterar o tipo da família atualiza todas as instâncias nas vistas e quantitativos.
 - **Documentação automática:** plantas de piso, cobertura e área, cortes segmentados, elevações, cotas automáticas e temporárias, identificadores de ambiente, tabelas e pranchas personalizáveis.
+- **Detalhamento estrutural e de instalações:** desenhos de armadura e tabelas de ferros, quadros e rotas elétricas, hidráulica, climatização e preventivo.
 - **Formatos abertos:** exporta IFC4, DXF, PDF vetorial e CSV para manter os dados do projeto livres.
 - **Interface por abas de ferramentas:** navegador de projeto, paleta de propriedades, ferramentas contextuais de desenho/edição e atalhos configuráveis.
 

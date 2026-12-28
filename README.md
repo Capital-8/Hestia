@@ -32,14 +32,18 @@ Hestia is open source BIM software built from scratch for residential design. A 
 
 The interface is available in **7 languages**: Portuguese, English, Spanish, German, French, Italian and Polish.
 
-## What's new in 0.2.9
+## What's new in 0.3.0
 
-- **Render, real moon and layered sky:** astronomical sun and moon positions, layered volumetric clouds, physical night rendering, water with ripples and caustics, translucent voil and fabrics, material eyedropper, sky reflections in glass and mirrors, ray-traced idle preview GI and adaptive-convergence captures.
-- **Direct 3D, section and elevation drawing:** unified snaps, 3-mode work plane (active level, face under cursor or another level), editable 3D temporary dimensions, segmented section cuts and automatic dimension chains.
-- **Complete pools, terrain and facade elements:** pools with beach entry, attached overflowing spa, terrain cut/fill platforms with slopes and textures, curtain walls with cell-fitted doors/windows and structural glass, sliding doors up to 6 leaves, brise slat panels and handrail-free glass railings.
-- **MEP systems by discipline:** Hydraulic, Electrical, Fire prevention and HVAC organization, unified rigid/flexible conduit routing, junction boxes, chained luminaires, basic residential electrical sizing (editable "check" values) and fire coverage tools.
-- **Parametric furniture and updated catalog:** table construction variants (pedestal, butterfly, turned/tapered/sabre legs), realistic upholstery and cloth folds, separated hardware cut lists, plus bathtubs, shower enclosures, floor-to-ceiling barbecue volumes, sun loungers, closet organizers and wine coolers.
-- **Customizable sheets and architectural critic:** visual title-block stamp editor, A0–A4/custom sheet templates, optional unitless dimensions, smaller section marks, discipline styles in PDF/vector export, and an 18-rule architectural plan critic.
+- **Structural detailing:** reinforcement modeled as real bars in columns, beams, slabs, footings, pile caps, stairs and ramps, with drawings, bar schedules and sheets. The program does not size the structure.
+- **Clearer 3D editing:** a selection outline that follows the element, move and copy by anchor points, a section box, and zoom that goes through walls.
+- **Plants and terrain:** trees, palms, shrubs, climbers and 3D grass, drawn in 3D, plan, section, elevation and render.
+- **Render:** a preview closer to the final image, faster opening, steadier light while you edit, and skies from 360° images.
+- **Electrical and fire safety:** panels assembled part by part, realistic devices, connection points in 3D, safety signs and the emergency plan.
+- **Pens by layer function:** one grid sets the line width of each layer function, with the same width at every scale on screen, in PDF and in DXF.
+- **Assistant and plugins:** furniture modeled from photos and dimensions (first version, needs your review) and a reviewed plugin catalog inside the program.
+- **License:** from this version on, Hestia is released under the GNU AGPL v3. It remains free.
+
+Full list in the [release notes](docs/releases/v0.3.0.md).
 
 ## Gallery (0.2.9)
 
@@ -67,6 +71,7 @@ The interface is available in **7 languages**: Portuguese, English, Spanish, Ger
 - **Residential & site modeling:** multi-layer walls (including curved walls attached to roofs), floors, slabs, ceilings, roofs, columns, beams, footings, stairs, ramps, railings, pools, terrain platforms with slopes and lot boundary lines.
 - **Type and instance parametrization:** editing a family type updates every instance cleanly across all views and schedules.
 - **Automated documentation:** floor, roof and area plans, segmented sections, elevations, automatic and temporary dimensions, room labels, schedules and customizable sheets.
+- **Structural and building systems detailing:** reinforcement drawings and bar schedules, electrical panels and routing, plumbing, HVAC and fire safety.
 - **Open exchange:** exports IFC4, DXF, vector PDF and CSV so projects remain portable.
 - **Tabbed ribbon workspace:** project browser, property inspector, contextual draw/edit tools, and configurable keyboard shortcuts.
 
