@@ -24,21 +24,14 @@ const TABELA_CRC = (() => {
   return tabela;
 })();
 
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) c = TABELA_CRC[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
+/** Adler-32 NMAX: maior número de bytes antes de aplicar módulo 65521 sem overflow de uint32. */
+const ADLER_NMAX = 5552;
+const ADLER_MOD = 65_521;
 
-/** Adler-32 (o trailer do zlib). */
-function adler32(bytes: Uint8Array): number {
-  let a = 1;
-  let b = 0;
-  for (let i = 0; i < bytes.length; i++) {
-    a = (a + bytes[i]!) % 65_521;
-    b = (b + a) % 65_521;
-  }
-  return ((b << 16) | a) >>> 0;
+function crc32Trecho(bytes: Uint8Array, inicio: number, fim: number): number {
+  let c = 0xffffffff;
+  for (let i = inicio; i < fim; i++) c = TABELA_CRC[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
 }
 
 function escreverU32(destino: Uint8Array, posicao: number, valor: number): void {
@@ -48,62 +41,10 @@ function escreverU32(destino: Uint8Array, posicao: number, valor: number): void 
   destino[posicao + 3] = valor & 0xff;
 }
 
-function concatenar(partes: Uint8Array[]): Uint8Array {
-  const total = partes.reduce((soma, p) => soma + p.length, 0);
-  const saida = new Uint8Array(total);
-  let p = 0;
-  for (const parte of partes) {
-    saida.set(parte, p);
-    p += parte.length;
-  }
-  return saida;
-}
-
-/** Um chunk PNG: tamanho (BE) + tipo + dados + CRC-32 de (tipo + dados). */
-function bloco(tipo: string, dados: Uint8Array): Uint8Array {
-  const corpo = new Uint8Array(4 + dados.length);
-  for (let i = 0; i < 4; i++) corpo[i] = tipo.charCodeAt(i);
-  corpo.set(dados, 4);
-  const saida = new Uint8Array(12 + dados.length);
-  escreverU32(saida, 0, dados.length);
-  saida.set(corpo, 4);
-  escreverU32(saida, 8 + dados.length, crc32(corpo));
-  return saida;
-}
-
-/**
- * zlib com blocos armazenados: cabeçalho `78 01`, cada bloco `BFINAL/BTYPE=00` + LEN/NLEN (little-endian) + bytes, e o
- * Adler-32 dos dados crus. Sem compressão: o resultado não depende da implementação de zlib do motor.
- */
-function zlibArmazenado(dados: Uint8Array): Uint8Array {
-  const quantidade = Math.max(1, Math.ceil(dados.length / MAX_BLOCO_ARMAZENADO));
-  const saida = new Uint8Array(2 + dados.length + quantidade * 5 + 4);
-  saida[0] = 0x78;
-  saida[1] = 0x01;
-  let p = 2;
-  let lido = 0;
-  while (lido < dados.length || lido === 0) {
-    const n = Math.min(MAX_BLOCO_ARMAZENADO, dados.length - lido);
-    const ultimo = lido + n >= dados.length;
-    saida[p++] = ultimo ? 0x01 : 0x00; // BFINAL, BTYPE=00 (armazenado, alinhado ao byte)
-    saida[p++] = n & 0xff;
-    saida[p++] = (n >>> 8) & 0xff;
-    const complemento = ~n & 0xffff;
-    saida[p++] = complemento & 0xff;
-    saida[p++] = (complemento >>> 8) & 0xff;
-    saida.set(dados.subarray(lido, lido + n), p);
-    p += n;
-    lido += n;
-    if (ultimo) break;
-  }
-  escreverU32(saida, p, adler32(dados));
-  p += 4;
-  return saida.subarray(0, p);
-}
-
 /**
  * Codifica RGBA (8 bits por canal, `largura × altura × 4` bytes, linha a linha) em PNG determinístico:
  * assinatura, IHDR (8 bits, RGBA), UM IDAT com zlib sem compressão e IEND. Cada linha leva o filtro 0 (None).
+ * Alocação única e Adler-32 em blocos de 5552 bytes — saída **bit a bit idêntica** ao formato original.
  * Lança `Error` para dimensões inválidas ou tamanho de `rgba` diferente de `largura × altura × 4`.
  */
 export function codificarPngRgba(largura: number, altura: number, rgba: Uint8Array | readonly number[]): Uint8Array {
@@ -115,23 +56,123 @@ export function codificarPngRgba(largura: number, altura: number, rgba: Uint8Arr
   const esperado = largura * altura * 4;
   if (pixels.length !== esperado) throw new Error(`PNG: ${pixels.length} bytes de RGBA para ${largura}×${altura} (esperado ${esperado})`);
 
-  // Filtro 0 por linha + a linha de pixels: o dado cru do IDAT antes do zlib.
-  const linhas = new Uint8Array(altura * (1 + largura * 4));
-  for (let y = 0; y < altura; y++) {
-    const origem = y * largura * 4;
-    const destino = y * (1 + largura * 4);
-    linhas[destino] = 0;
-    linhas.set(pixels.subarray(origem, origem + largura * 4), destino + 1);
+  const stride = largura * 4;
+  const rawStride = 1 + stride;
+  const rawLen = altura * rawStride;
+  const numBlocks = Math.max(1, Math.ceil(rawLen / MAX_BLOCO_ARMAZENADO));
+  const zlibLen = 2 + rawLen + numBlocks * 5 + 4;
+  // 8 (assinatura) + 25 (IHDR) + 12 + zlibLen (IDAT) + 12 (IEND)
+  const out = new Uint8Array(8 + 25 + 12 + zlibLen + 12);
+
+  // Assinatura PNG
+  out.set(ASSINATURA, 0);
+
+  // IHDR
+  let p = 8;
+  escreverU32(out, p, 13);
+  out[p + 4] = 0x49; out[p + 5] = 0x48; out[p + 6] = 0x44; out[p + 7] = 0x52; // IHDR
+  escreverU32(out, p + 8, largura);
+  escreverU32(out, p + 12, altura);
+  out[p + 16] = 8; // profundidade de bits
+  out[p + 17] = 6; // tipo de cor: RGBA
+  out[p + 18] = 0; // compressão: deflate
+  out[p + 19] = 0; // filtro: adaptativo
+  out[p + 20] = 0; // entrelaçamento: nenhum
+  escreverU32(out, p + 21, crc32Trecho(out, p + 4, p + 21));
+  p += 25;
+
+  // IDAT (cabeçalho)
+  const idatTipoInicio = p + 4;
+  escreverU32(out, p, zlibLen);
+  out[p + 4] = 0x49; out[p + 5] = 0x44; out[p + 6] = 0x41; out[p + 7] = 0x54; // IDAT
+  p += 8;
+
+  // zlib cabeçalho sem compressão (78 01)
+  out[p++] = 0x78;
+  out[p++] = 0x01;
+
+  // Escreve os blocos armazenados (<= 65535 bytes) direto no buffer final enquanto acumula Adler-32
+  let a = 1;
+  let b = 0;
+  let adlerRest = ADLER_NMAX;
+  let rawPos = 0;
+  let blockLeft = 0;
+  let y = 0;
+  let xOff = 0; // 0 = byte de filtro da linha, 1..stride = offset nos pixels da linha + 1
+
+  while (rawPos < rawLen) {
+    if (blockLeft === 0) {
+      const n = Math.min(MAX_BLOCO_ARMAZENADO, rawLen - rawPos);
+      const ultimo = rawPos + n >= rawLen;
+      out[p++] = ultimo ? 0x01 : 0x00;
+      out[p++] = n & 0xff;
+      out[p++] = (n >>> 8) & 0xff;
+      const comp = ~n & 0xffff;
+      out[p++] = comp & 0xff;
+      out[p++] = (comp >>> 8) & 0xff;
+      blockLeft = n;
+    }
+
+    if (xOff === 0) {
+      // Byte de filtro 0 (None)
+      out[p++] = 0;
+      b += a;
+      adlerRest -= 1;
+      if (adlerRest === 0) {
+        a %= ADLER_MOD;
+        b %= ADLER_MOD;
+        adlerRest = ADLER_NMAX;
+      }
+      rawPos += 1;
+      blockLeft -= 1;
+      xOff = 1;
+      continue;
+    }
+
+    const rowRem = stride - (xOff - 1);
+    const take = Math.min(rowRem, blockLeft);
+    const srcStart = y * stride + (xOff - 1);
+    const srcEnd = srcStart + take;
+    out.set(pixels.subarray(srcStart, srcEnd), p);
+
+    // Adler-32 em lotes de até ADLER_NMAX bytes sem módulo por byte
+    let i = srcStart;
+    while (i < srcEnd) {
+      const lim = Math.min(srcEnd, i + adlerRest);
+      adlerRest -= lim - i;
+      for (; i < lim; i++) {
+        a += pixels[i]!;
+        b += a;
+      }
+      if (adlerRest === 0) {
+        a %= ADLER_MOD;
+        b %= ADLER_MOD;
+        adlerRest = ADLER_NMAX;
+      }
+    }
+
+    p += take;
+    rawPos += take;
+    blockLeft -= take;
+    xOff += take;
+    if (xOff > stride) {
+      xOff = 0;
+      y += 1;
+    }
   }
 
-  const ihdr = new Uint8Array(13);
-  escreverU32(ihdr, 0, largura);
-  escreverU32(ihdr, 4, altura);
-  ihdr[8] = 8; // profundidade de bits
-  ihdr[9] = 6; // tipo de cor: RGBA
-  ihdr[10] = 0; // compressão: deflate
-  ihdr[11] = 0; // filtro: adaptativo
-  ihdr[12] = 0; // entrelaçamento: nenhum
+  a %= ADLER_MOD;
+  b %= ADLER_MOD;
+  escreverU32(out, p, ((b << 16) | a) >>> 0);
+  p += 4;
 
-  return concatenar([ASSINATURA, bloco('IHDR', ihdr), bloco('IDAT', zlibArmazenado(linhas)), bloco('IEND', new Uint8Array(0))]);
+  // CRC-32 do IDAT (tipo + dados zlib)
+  escreverU32(out, p, crc32Trecho(out, idatTipoInicio, p));
+  p += 4;
+
+  // IEND
+  escreverU32(out, p, 0);
+  out[p + 4] = 0x49; out[p + 5] = 0x45; out[p + 6] = 0x4e; out[p + 7] = 0x44; // IEND
+  escreverU32(out, p + 8, 0xae426082);
+  return out;
 }

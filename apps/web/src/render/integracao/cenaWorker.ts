@@ -28,7 +28,7 @@ import { colherBuffers, ResolucaoCancelada, type MotivoCancelamento } from '@hes
 import type { WorkerLike } from '@hestia/engine/src/worker/cliente.ts';
 import { configDoDespacho } from '../../editor/preferenciasKernel.ts';
 import { projetoIgualSemRender } from './cacheCena.ts';
-import { ExtratorDeGeometria } from './geometriaCena.ts';
+import { ExtratorDeGeometria, type VegetacaoDaCena } from './geometriaCena.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Protocolo
@@ -73,6 +73,8 @@ export interface RespostaCena {
   entidades?: Array<[string, MalhaDaResposta]>;
   /** Só as malhas cujo hash não estava em `conhecidos`; os buffers vão na lista de transferência. */
   buffers?: BuffersDaMalha[];
+  /** Vegetação já extraída dentro do worker (0.3.0), opcional para manter compatibilidade com executores de teste. */
+  vegetacao?: VegetacaoDaCena;
   /** Tempo de extração dentro do worker (ms). */
   ms?: number;
 }
@@ -122,6 +124,7 @@ export interface EscopoServidorCena {
 /** Quem extrai: no worker é o `ExtratorDeGeometria`; nos testes pode ser outro. */
 export interface ExecutorCena {
   extrair(p: Project, ocultos: readonly string[]): Map<string, SceneMesh>;
+  extrairVegetacao?(p: Project, ocultos: readonly string[]): VegetacaoDaCena;
 }
 
 const agora = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -137,7 +140,8 @@ export function instalarServidorCena(escopo: EscopoServidorCena, executor: Execu
       const ini = agora();
       const malhas = executor.extrair(pedido.projeto, pedido.ocultos);
       const pacote = empacotarMalhas(malhas, new Set(pedido.conhecidos));
-      const resposta: RespostaCena = { id: pedido.id, erro: null, ...pacote, ms: agora() - ini };
+      const vegetacao = executor.extrairVegetacao ? executor.extrairVegetacao(pedido.projeto, pedido.ocultos) : undefined;
+      const resposta: RespostaCena = { id: pedido.id, erro: null, ...pacote, ...(vegetacao ? { vegetacao } : {}), ms: agora() - ini };
       escopo.postMessage(resposta, colherBuffers(pacote.buffers));
     } catch (e) {
       // Kernel pendente (wasm ainda carregando): o pedido espera o wasm e roda de novo (uma vez), como na resolução de níveis.
@@ -245,6 +249,9 @@ export class ClienteCena {
     return this.malhas.size;
   }
 
+  /** Última vegetação recebida do worker (quando fornecida). */
+  ultimaVegetacao: VegetacaoDaCena | null = null;
+
   extrair(projeto: Project, ocultos: readonly string[]): Promise<Map<string, SceneMesh>> {
     if (!this.worker) return Promise.reject(new Error('worker de cena indisponível'));
     if (this.pendente) this.encerrar(this.pendente, 'substituido');
@@ -331,33 +338,48 @@ export class ClienteCena {
       return;
     }
     this.ultimaExtracaoMs = r.ms ?? 0;
+    this.ultimaVegetacao = r.vegetacao ?? null;
     const porHash = new Map((r.buffers ?? []).map((b) => [b.hash, b] as const));
     const saida = new Map<string, SceneMesh>();
-    for (const [id, meta] of r.entidades ?? []) {
-      let m = this.malhas.get(meta.hash);
-      if (!m) {
-        const b = porHash.get(meta.hash);
-        if (!b) {
-          // O worker achou que o cliente tinha esta malha (ex.: foi podada com outro pedido em voo): refaz sem `conhecidos`.
-          if (!p.refeito) {
-            p.refeito = true;
-            this.enviar(p, true);
-          } else {
-            this.pendente = null;
-            p.rejeitar(new Error('malha sem buffers na resposta'));
+    const entidadesResp = r.entidades ?? [];
+    const agoraMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const finalizar = (mapa: Map<string, SceneMesh>): void => {
+      if (this.pendente !== p) return;
+      this.pendente = null;
+      const usados = new Set([...mapa.values()].map((m) => m.hash));
+      for (const h of [...this.malhas.keys()]) if (!usados.has(h)) this.malhas.delete(h);
+      p.resolver(mapa);
+    };
+    const processarFatia = (inicio: number): void => {
+      if (this.pendente !== p) return;
+      const t0 = agoraMs();
+      for (let i = inicio; i < entidadesResp.length; i++) {
+        const [id, meta] = entidadesResp[i]!;
+        let m = this.malhas.get(meta.hash);
+        if (!m) {
+          const b = porHash.get(meta.hash);
+          if (!b) {
+            if (!p.refeito) {
+              p.refeito = true;
+              this.enviar(p, true);
+            } else {
+              this.pendente = null;
+              p.rejeitar(new Error('malha sem buffers na resposta'));
+            }
+            return;
           }
+          m = reidratarMalha(meta, b);
+          this.malhas.set(meta.hash, m);
+        }
+        saida.set(id, m);
+        if (i + 1 < entidadesResp.length && agoraMs() - t0 >= 8) {
+          setTimeout(() => processarFatia(i + 1), 0);
           return;
         }
-        m = reidratarMalha(meta, b);
-        this.malhas.set(meta.hash, m);
       }
-      saida.set(id, m);
-    }
-    this.pendente = null;
-    // Sem pedido em voo, esquece as malhas que a cena atual não usa (a memória acompanha o projeto, não o histórico).
-    const usados = new Set([...saida.values()].map((m) => m.hash));
-    for (const h of [...this.malhas.keys()]) if (!usados.has(h)) this.malhas.delete(h);
-    p.resolver(saida);
+      finalizar(saida);
+    };
+    processarFatia(0);
   }
 }
 

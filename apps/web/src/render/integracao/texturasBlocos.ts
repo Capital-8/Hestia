@@ -20,6 +20,12 @@ export interface DependenciasTexturasDeBlocos {
   aviso?: (mensagem: string) => void;
   /** O mesmo aviso, estruturado (código, textura, material): para a UI/telemetria. Chamado junto com `aviso`. */
   avisoEstruturado?: (aviso: AvisoTexturaBloco) => void;
+  /** Sinal de cancelamento (fechar view / trocar projeto). */
+  signal?: AbortSignal;
+  /** Quantidade máxima de texturas por lote incremental. */
+  tamanhoLote?: number;
+  /** Callback incremental chamado a cada pequeno grupo de texturas prontas. */
+  aoLote?: (conteudo: ConteudoComTexturas) => void;
 }
 
 /**

@@ -61,9 +61,15 @@ export const VERSAO_GERADOR_PROCEDURAL = 1;
  */
 export const SIZE_M_ACABAMENTO_PROCEDURAL = 1 / 1.35;
 
+const cacheIdProcedural = new Map<string, string>();
+
 /** Id determinístico da textura procedural de uma receita (`proc:<tipo>…` ou id de acabamento `comp_*`). */
 export function idTexturaProcedural(receita: string): string {
-  return `${PREFIXO_ID_PROCEDURAL}${blake3OfText(`${receita}@${VERSAO_GERADOR_PROCEDURAL}`).slice(0, 16)}`;
+  const cached = cacheIdProcedural.get(receita);
+  if (cached !== undefined) return cached;
+  const id = `${PREFIXO_ID_PROCEDURAL}${blake3OfText(`${receita}@${VERSAO_GERADOR_PROCEDURAL}`).slice(0, 16)}`;
+  cacheIdProcedural.set(receita, id);
+  return id;
 }
 
 /** Nome do arquivo no cache de texturas: `<id>.png` (as procedurais sempre viram PNG determinístico). */

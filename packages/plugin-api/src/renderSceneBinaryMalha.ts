@@ -18,10 +18,60 @@ export interface PlannedMesh {
   end: number;
 }
 
-export function packMeshesBlob(
+const MAX_CACHE_MALHAS = 512;
+const MAX_CACHE_BYTES = 64 * 1024 * 1024;
+const cacheBytesMalha = new Map<string, Uint8Array>();
+let cacheBytesTotal = 0;
+
+function empacotarMalhaUnica(m: SceneMesh, plan: PlannedMesh): Uint8Array {
+  const cached = cacheBytesMalha.get(m.hash);
+  if (cached && cached.byteLength === plan.end - plan.start) {
+    // LRU: move para o fim
+    cacheBytesMalha.delete(m.hash);
+    cacheBytesMalha.set(m.hash, cached);
+    return cached;
+  }
+  const size = plan.end - plan.start;
+  const local = new Uint8Array(size);
+  const view = new DataView(local.buffer);
+  let off = plan.posOffset - plan.start;
+  const posLen = m.vertexCount * 3;
+  for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.positions[i]!, true);
+  if (plan.normOffset !== null && m.normals) {
+    off = plan.normOffset - plan.start;
+    for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.normals[i]!, true);
+  }
+  if (plan.uvOffset !== null && m.uvs) {
+    off = plan.uvOffset - plan.start;
+    const uvLen = m.vertexCount * 2;
+    for (let i = 0; i < uvLen; i++, off += 4) view.setFloat32(off, m.uvs[i]!, true);
+  }
+  if (plan.windOffset !== null && m.windWeights) {
+    off = plan.windOffset - plan.start;
+    const windLen = m.vertexCount * 4;
+    for (let i = 0; i < windLen; i++, off += 4) view.setFloat32(off, m.windWeights[i]!, true);
+  }
+  off = plan.idxOffset - plan.start;
+  for (let i = 0; i < m.indexCount; i++, off += 4) view.setUint32(off, m.indices[i]! >>> 0, true);
+
+  if (size <= MAX_CACHE_BYTES / 4) {
+    while ((cacheBytesMalha.size >= MAX_CACHE_MALHAS || cacheBytesTotal + size > MAX_CACHE_BYTES) && cacheBytesMalha.size > 0) {
+      const oldestKey = cacheBytesMalha.keys().next().value;
+      if (oldestKey === undefined) break;
+      const old = cacheBytesMalha.get(oldestKey)!;
+      cacheBytesMalha.delete(oldestKey);
+      cacheBytesTotal -= old.byteLength;
+    }
+    cacheBytesMalha.set(m.hash, local);
+    cacheBytesTotal += size;
+  }
+  return local;
+}
+
+export function planejarMeshesBlob(
   meshes: readonly SceneMesh[],
   knownHashes: ReadonlySet<string>,
-): { packedByHash: Map<string, PlannedMesh>; blob: Uint8Array | null } {
+): { plans: PlannedMesh[]; cursor: number } {
   const seen = new Set<string>(knownHashes);
   const plans: PlannedMesh[] = [];
   let cursor = 0;
@@ -47,34 +97,33 @@ export function packMeshesBlob(
     plans.push({ mesh, posOffset, normOffset, uvOffset, windOffset, idxOffset, start, end: p });
     cursor = p;
   }
-  if (plans.length === 0 || cursor === 0) return { packedByHash: new Map(), blob: null };
+  return { plans, cursor };
+}
 
-  const blob = new Uint8Array(cursor);
-  const view = new DataView(blob.buffer);
-  const packedByHash = new Map<string, PlannedMesh>();
-  for (const plan of plans) {
-    const m = plan.mesh;
-    let off = plan.posOffset;
-    const posLen = m.vertexCount * 3;
-    for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.positions[i]!, true);
-    if (plan.normOffset !== null && m.normals) {
-      off = plan.normOffset;
-      for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.normals[i]!, true);
-    }
-    if (plan.uvOffset !== null && m.uvs) {
-      off = plan.uvOffset;
-      const uvLen = m.vertexCount * 2;
-      for (let i = 0; i < uvLen; i++, off += 4) view.setFloat32(off, m.uvs[i]!, true);
-    }
-    if (plan.windOffset !== null && m.windWeights) {
-      off = plan.windOffset;
-      const windLen = m.vertexCount * 4;
-      for (let i = 0; i < windLen; i++, off += 4) view.setFloat32(off, m.windWeights[i]!, true);
-    }
-    off = plan.idxOffset;
-    for (let i = 0; i < m.indexCount; i++, off += 4) view.setUint32(off, m.indices[i]! >>> 0, true);
-    packedByHash.set(m.hash, plan);
+export function escreverPlanosNoBlob(
+  plans: readonly PlannedMesh[],
+  blob: Uint8Array,
+  packedByHash: Map<string, PlannedMesh>,
+  inicio = 0,
+  fim = plans.length,
+): void {
+  for (let idx = inicio; idx < fim; idx++) {
+    const plan = plans[idx]!;
+    const bytes = empacotarMalhaUnica(plan.mesh, plan);
+    blob.set(bytes, plan.start);
+    packedByHash.set(plan.mesh.hash, plan);
   }
+}
+
+export function packMeshesBlob(
+  meshes: readonly SceneMesh[],
+  knownHashes: ReadonlySet<string>,
+): { packedByHash: Map<string, PlannedMesh>; blob: Uint8Array | null } {
+  const { plans, cursor } = planejarMeshesBlob(meshes, knownHashes);
+  if (plans.length === 0 || cursor === 0) return { packedByHash: new Map(), blob: null };
+  const blob = new Uint8Array(cursor);
+  const packedByHash = new Map<string, PlannedMesh>();
+  escreverPlanosNoBlob(plans, blob, packedByHash);
   return { packedByHash, blob };
 }
 
