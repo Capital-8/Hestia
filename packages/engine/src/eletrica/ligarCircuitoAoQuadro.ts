@@ -81,6 +81,8 @@ export interface OpcoesLigacao {
 }
 
 const PENALIDADE_DE_COSTAS_M = 8;
+/** Folga (m) do comprimento mínimo de um par de portas: a rota pode começar um pouco fora da porta. */
+const FOLGA_DO_MINIMO_M = 0.1;
 const UNIDADE: readonly [number, number, number] = [0, 0, 0];
 
 function portasLivres(p: Project, c: Component): PortaDeEletroduto[] {
@@ -168,46 +170,50 @@ function escolherMelhorRota(
     }
   }
 
-  const embutidas: CandidatoDeRota[] = [];
-  for (const { de, para } of pares) {
-    const pontos = caminhoEmbutidoViavel(p, levelId, de, para);
-    if (!pontos) continue;
-    embutidas.push({ de, para, pontos, comprimento: comprimentoPolilinha(pontos), curvas: curvasDaPolilinha(pontos), embutida: true });
-  }
-  const candidatas = embutidas.length > 0
-    ? embutidas
-    : (() => {
-      const mesmaParede = pares.some(({ de, para }) => {
-        const a = paredeDoPontoEletrico(p, levelId, de.xyz);
-        const b = paredeDoPontoEletrico(p, levelId, para.xyz);
-        return a !== null && b !== null && a.paredeId === b.paredeId;
-      });
-      return pares.map(({ de, para }): CandidatoDeRota => {
-        const pontos = calcularCaminhoPelaLaje(p, levelId, de, para, cotaM);
-        return {
-          de, para, pontos, comprimento: comprimentoPolilinha(pontos), curvas: curvasDaPolilinha(pontos), embutida: false,
-          ...(mesmaParede ? { motivoLaje: 'parede_nao_comporta' as const } : {}),
-        };
-      });
-    })();
   // Porta virada para o lado oposto ao da outra ponta obriga o eletroduto a sair e voltar em U: só vence sem outra opção.
   const deCostas = (a: PortaDeEletroduto, b: PortaDeEletroduto): number => {
     const [dx, dy] = [b.xyz[0] - a.xyz[0], b.xyz[1] - a.xyz[1]];
     return a.direcao[0] * dx + a.direcao[1] * dy < -0.05 ? PENALIDADE_DE_COSTAS_M : 0;
   };
-  const notas = new Map(candidatas.map((c) => [
-    c,
-    c.comprimento + 0.2 * c.curvas + deCostas(c.de, c.para) + deCostas(c.para, c.de)
-      + penalidadeDeSobreposicao(p, levelId, c.pontos, tracados, [c.de.componentId, c.para.componentId]),
-  ]));
-  candidatas.sort((x, y) => {
-    const nx = notas.get(x)!;
-    const ny = notas.get(y)!;
-    if (Math.abs(nx - ny) > 1e-9) return nx - ny;
-    if (Math.abs(x.comprimento - y.comprimento) > 1e-9) return x.comprimento - y.comprimento;
-    return x.curvas - y.curvas;
+  const ordenados = pares
+    .map(({ de, para }, ordem) => {
+      const costas = deCostas(de, para) + deCostas(para, de);
+      const reta = Math.hypot(para.xyz[0] - de.xyz[0], para.xyz[1] - de.xyz[1], para.xyz[2] - de.xyz[2]);
+      return { de, para, ordem, costas, minimo: reta + costas - FOLGA_DO_MINIMO_M };
+    })
+    .sort((x, y) => x.minimo - y.minimo || x.ordem - y.ordem);
+
+  /** Nenhum caminho é mais curto que a reta: quando o mínimo do par passa da melhor nota, ele e os seguintes não podem vencer. */
+  const melhorDos = (caminho: (de: PortaDeEletroduto, para: PortaDeEletroduto) => CandidatoDeRota | null): CandidatoDeRota | null => {
+    let melhor: { c: CandidatoDeRota; nota: number; ordem: number } | null = null;
+    for (const { de, para, ordem, costas, minimo } of ordenados) {
+      if (melhor && minimo > melhor.nota) break;
+      const c = caminho(de, para);
+      if (!c) continue;
+      const nota = c.comprimento + 0.2 * c.curvas + costas + penalidadeDeSobreposicao(p, levelId, c.pontos, tracados, [de.componentId, para.componentId]);
+      const dif = melhor ? [nota - melhor.nota, c.comprimento - melhor.c.comprimento].find((d) => Math.abs(d) > 1e-9) ?? (c.curvas - melhor.c.curvas || ordem - melhor.ordem) : -1;
+      if (dif < 0) melhor = { c, nota, ordem };
+    }
+    return melhor?.c ?? null;
+  };
+
+  const embutida = melhorDos((de, para) => {
+    const pontos = caminhoEmbutidoViavel(p, levelId, de, para);
+    return pontos ? { de, para, pontos, comprimento: comprimentoPolilinha(pontos), curvas: curvasDaPolilinha(pontos), embutida: true } : null;
   });
-  return candidatas[0] ?? null;
+  if (embutida) return embutida;
+  const mesmaParede = pares.some(({ de, para }) => {
+    const a = paredeDoPontoEletrico(p, levelId, de.xyz);
+    const b = paredeDoPontoEletrico(p, levelId, para.xyz);
+    return a !== null && b !== null && a.paredeId === b.paredeId;
+  });
+  return melhorDos((de, para) => {
+    const pontos = calcularCaminhoPelaLaje(p, levelId, de, para, cotaM);
+    return {
+      de, para, pontos, comprimento: comprimentoPolilinha(pontos), curvas: curvasDaPolilinha(pontos), embutida: false,
+      ...(mesmaParede ? { motivoLaje: 'parede_nao_comporta' as const } : {}),
+    };
+  });
 }
 
 function quadroDoProjeto(p: Project, preferido?: Id): Component | null {
