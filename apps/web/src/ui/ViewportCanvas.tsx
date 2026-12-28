@@ -70,6 +70,7 @@ import { abrirMenuDeContexto, viewDoMenu } from './useCanvasContextMenu.ts';
 import { useDark } from './useDark.ts';
 import { emMovimento, encerrarGesto, iniciarGesto, marcarInteracao, marcarPonteiro, msAteParar, ocupadoComFerramenta, quandoParado } from '../editor/interacaoAtiva.ts';
 import { agendarPadrao, criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
+import { publicarProgresso3d } from './progresso3d.ts';
 import { QuadroPlanta } from './quadroPlanta.ts';
 import { medirQuadro, useContarCommitPerf, usePerfDaUrl } from '../debug/perf/index.ts';
 import { iniciarBenchOrbita, type ControleBenchOrbita } from '../debug/perf/bench.ts';
@@ -167,10 +168,14 @@ export interface ViewportCanvasProps {
   onActivate?: (paneId: PaneId) => void;
   /** Falso: o painel está oculto (maximizado outro, aba escondida) e não renderiza quadros. Padrão: true. */
   visible?: boolean;
+  /** Chamado se o contexto WebGL/WebGPU cair enquanto este canvas está oculto (keep-alive descarta). */
+  onContextLostHidden?: () => void;
+  /** Informa geometrias e texturas vivas na GPU ao pausar/ocultar (política de memória do keep-alive). */
+  onReportGpuMemory?: (mem: { geometries: number; textures: number }) => void;
 }
 
 /** Desenha o plano (GPU ou CPU) e o 3D, e traduz o ponteiro em chamadas ao editor. */
-export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = true }: ViewportCanvasProps = {}): ReactElement {
+export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = true, onContextLostHidden, onReportGpuMemory }: ViewportCanvasProps = {}): ReactElement {
   const { t, lang } = useT();
   const pane = usePaneCanvas(paneId);
   const { state: paneState, isActiveRef, ownCamera, saved2d } = pane;
@@ -178,6 +183,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const ownSectionFrame = useRef<SectionFrame | null>(null);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const onContextLostHiddenRef = useRef(onContextLostHidden);
+  onContextLostHiddenRef.current = onContextLostHidden;
+  const onReportGpuMemoryRef = useRef(onReportGpuMemory);
+  onReportGpuMemoryRef.current = onReportGpuMemory;
   const host = useRef<HTMLDivElement>(null);
   const labelLayer = useRef<PlanLabelsHandle>(null);
   const gpuRef = useRef<{ gpu: GpuContext; canvas: HTMLCanvasElement } | null>(null);
@@ -194,9 +203,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const texturaRafRef = useRef<number | null>(null);
   const previaBlocoRef = useRef<PreviaComponente3D | null>(null);
   // Móveis (texturas e malhas leves chegam aos poucos): pede um quadro quando a cena de móveis termina de atualizar.
-  useEffect(() => { const m = model.current; m.moveis.aoAtualizar = () => useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); return () => { m.moveis.aoAtualizar = null; }; }, []);
+  useEffect(() => { const m = model.current; m.moveis.aoAtualizar = () => { if (visibleRef.current) useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); }; return () => { m.moveis.aoAtualizar = null; }; }, []);
   // O detalhe das peças (LOD) revisto depois que a câmera para também precisa de um quadro.
-  useEffect(() => { const m = model.current; m.aoRevisarLod = () => { ultimaHl3dRef.current = ''; useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); }; return () => { m.aoRevisarLod = null; }; }, []);
+  useEffect(() => { const m = model.current; m.aoRevisarLod = () => { ultimaHl3dRef.current = ''; if (visibleRef.current) useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); }; return () => { m.aoRevisarLod = null; }; }, []);
   // Prévia do Colar alinhado: camada de fantasmas, rascunho em cache e a câmera de antes do comando.
   const fantasmas = useRef<CamadaFantasmas | null>(null);
   const faceHighlightRef = useRef<THREE.Mesh | null>(null);
@@ -409,27 +418,35 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       preferencia,
       lang,
       aoLimpar: limpar,
-      aoStatus: (status) => useUi.setState({ status }),
+      aoStatus: (status) => { if (visibleRef.current) useUi.setState({ status }); },
+      aoPerder: () => {
+        if (!visibleRef.current && onContextLostHiddenRef.current) {
+          onContextLostHiddenRef.current();
+          return false;
+        }
+      },
       aoMontar: ({ gpu, canvas }) => {
         if (gpu) {
           gpu.gpu.renderer.shadowMap.enabled = true;
           gpuRef.current = gpu;
-          useUi.setState({ gpu: gpu.gpu.backend });
+          if (visibleRef.current) useUi.setState({ gpu: gpu.gpu.backend });
         } else {
           cpuRef.current = canvas;
-          useUi.setState({ gpu: 'cpu' });
+          if (visibleRef.current) useUi.setState({ gpu: 'cpu' });
         }
         const medido = { w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) };
         sizeRef.current = medido;
         setSize(medido);
         setReady(true);
-        useUi.setState((s) => ({ previewTick: s.previewTick + 1 }));
+        if (visibleRef.current) useUi.setState((s) => ({ previewTick: s.previewTick + 1 }));
       },
     });
     controlador.current = c;
     void c.iniciar();
     const ro = new ResizeObserver(() => {
+      if (!visibleRef.current) return;
       const r = el.getBoundingClientRect();
+      if (r.width < 10 || r.height < 10) return;
       // Variação de 1 a 2 px (a barra de opções da ferramenta cresce 1 px) não refaz o buffer da GPU: `setSize` do three.js realoca
       // os buffers e custava ~200 ms a cada troca de ferramenta. A diferença de 1 px no canvas esticado é invisível.
       const atual = sizeRef.current;
@@ -563,7 +580,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     }
     // Os níveis entram em fatias (ver montagem3dProgressiva.ts): a tela não espera o projeto inteiro. Depois da
     // primeira montagem, `atualizar` só re-resolve os níveis que a edição alcançou — e nada no tema/visibilidade.
-    montagem.current ??= criarMontagemVista3d(m, (id) => editor.resolved(id), (id) => editor.resolucaoPronta(id));
+    montagem.current ??= criarMontagemVista3d(m, (id) => editor.resolved(id), (id) => editor.resolucaoPronta(id), () => visibleRef.current);
     if (montagem.current.montados === 0) {
       shadersAquecidos.current = false;
       shadersAgendados.current = false;
@@ -584,7 +601,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         modelKey.current = '';
         planFrame.current?.reset();
         quadroRef.current?.invalidar();
-        useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
+        if (visibleRef.current) useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
       }),
     [],
   );
@@ -594,6 +611,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const desligar = texturas3d.aoMudar(() => {
       const aplicar = (): void => {
         cancelar = null;
+        if (!visibleRef.current) { modelKey.current = ''; return; }
         model.current.acordarTexturas();
         modelKey.current = '';
         quadroRef.current?.invalidar();
@@ -618,7 +636,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         modelKey.current = '';
         planFrame.current?.reset();
         quadroRef.current?.invalidar();
-        useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
+        if (visibleRef.current) useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
       }),
     [],
   );
@@ -629,7 +647,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         modelKey.current = '';
         planFrame.current?.reset();
         quadroRef.current?.invalidar();
-        useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
+        if (visibleRef.current) useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
       }),
     [],
   );
@@ -640,7 +658,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         zerarChaveDoModelo: () => { modelKey.current = ''; },
         reiniciarPlanta: () => planFrame.current?.reset(),
         invalidarQuadro: () => quadroRef.current?.invalidar(),
-        pedirDesenho: () => useUi.setState((x) => ({ previewTick: x.previewTick + 1 })),
+        pedirDesenho: () => { if (visibleRef.current) useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); },
       }),
     [],
   );
@@ -656,6 +674,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   useEffect(() => {
     const agenda = criarAgendaPreparo3d({
       pode: () => {
+        if (!visibleRef.current) return false;
         const st = useUi.getState();
         return podePreaquecer3d(st.seen3d, st.view, Object.keys(editor.project.elements).length);
       },
@@ -1208,7 +1227,31 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   renderRef.current = render;
 
   // Qualquer mudança do estado agenda um quadro; o quadro decide o que refazer (ver PlanFrame).
+  // Escondido (`visible === false`): desinscreve todas as stores, cancela rAFs/timers e informa o uso de GPU ao keep-alive.
   useEffect(() => {
+    if (!visible) {
+      cancelAnimationFrame(frame.current);
+      if (texturaRafRef.current !== null) { cancelAnimationFrame(texturaRafRef.current); texturaRafRef.current = null; }
+      if (sombraAdiada.current !== null) { clearTimeout(sombraAdiada.current); sombraAdiada.current = null; }
+      if (roda3dPendente.current.timer !== null) { cancelAnimationFrame(roda3dPendente.current.timer); roda3dPendente.current.timer = null; }
+      if (roda2dPendente.current.raf !== null) { cancelAnimationFrame(roda2dPendente.current.raf); roda2dPendente.current.raf = null; }
+      spaceDown.current = false;
+      agendarQuadroDiretoRef.current = () => {};
+      if (montagem.current && montagem.current.montados < montagem.current.total) publicarProgresso3d(0, 0);
+      const info = (gpuRef.current?.gpu.renderer as { info?: { memory?: { geometries?: number; textures?: number } } } | undefined)?.info?.memory;
+      if (info && onReportGpuMemoryRef.current) {
+        onReportGpuMemoryRef.current({ geometries: info.geometries ?? 0, textures: info.textures ?? 0 });
+      }
+      return;
+    }
+    const el = host.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      if (r.width >= 10 && r.height >= 10) {
+        const novo = tamanhoDoQuadro(sizeRef.current, { w: Math.round(r.width), h: Math.round(r.height) });
+        if (novo !== sizeRef.current) { sizeRef.current = novo; setSize(novo); }
+      }
+    }
     const sched = (): void => { cancelAnimationFrame(frame.current); frame.current = requestAnimationFrame(render); };
     agendarQuadroDiretoRef.current = sched;
     sched();
@@ -1386,6 +1429,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const downAdiado = useRef<DownAdiado | null>(null);
 
   useEffect(() => {
+    if (!visible) return;
     const down = (e: KeyboardEvent): void => {
       if (e.code === 'Space') {
         spaceDown.current = true;
@@ -1448,7 +1492,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       window.removeEventListener('blur', soltar);
       document.removeEventListener('visibilitychange', visibilidade);
     };
-  }, []);
+  }, [visible]);
 
   // Desmontou com um `down` adiado (D1): cancela o quadro pendente para não entregar ponteiro a um canvas que sumiu.
   useEffect(() => () => {
@@ -1461,6 +1505,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // num <select> ou quando a caixa de texto está aberta, e isso deixava HH/HR/EH sem efeito justamente depois de usar
   // a barra de controle da vista. Só as primeiras teclas das sequências são interceptadas; o restante segue normal.
   useEffect(() => {
+    if (!visible) return;
     const atalhoDeVisibilidade = (e: KeyboardEvent): void => {
       if (!isActiveRef.current) return;
       const st = paneState();
@@ -1517,7 +1562,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     };
     window.addEventListener('keydown', atalhoDeVisibilidade, true);
     return () => window.removeEventListener('keydown', atalhoDeVisibilidade, true);
-  }, [isActiveRef, paneState]);
+  }, [visible, isActiveRef, paneState]);
 
   const local = (e: { clientX: number; clientY: number }): Pt => {
     const r = host.current!.getBoundingClientRect();
@@ -1730,7 +1775,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   };
 
   const onDown = (e: RPointerEvent): void => {
-    if (ponteiroEmControle(e.target)) return;
+    if (!visibleRef.current || ponteiroEmControle(e.target)) return;
     // Painel inativo: o clique só o ativa; a ferramenta não roda neste mesmo clique.
     if (!isActiveRef.current) { if (pane.paneId !== undefined) onActivate?.(pane.paneId); return; }
     soltarPreviaPonteiro();
@@ -1991,7 +2036,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   };
 
   const onMove = (e: RPointerEvent): void => {
-    if (!isActiveRef.current) return;
+    if (!visibleRef.current || !isActiveRef.current) return;
     marcarPonteiro();
     const s = local(e);
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, s);
@@ -2225,7 +2270,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   };
 
   const onUp = (e: RPointerEvent): void => {
-    if (ponteiroEmControle(e.target)) return;
+    if (!visibleRef.current || ponteiroEmControle(e.target)) return;
     if (!isActiveRef.current) return;
     soltarPreviaPonteiro();
     encerrarGesto();
@@ -2609,7 +2654,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
    * `down` já havia saído — com down adiado (D1) ou Shift pendente a ferramenta nem começou, não há estado a desfazer.
    */
   const onCancel = (e: RPointerEvent): void => {
-    if (!isActiveRef.current) return;
+    if (!visibleRef.current || !isActiveRef.current) return;
     cancelarPreviaPonteiro();
     encerrarGesto();
     soltarGestoCoalescido();
@@ -2633,6 +2678,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   };
 
   const onWheel = (e: WheelEvent): void => {
+    if (!visibleRef.current) return;
     e.preventDefault();
     if (!isActiveRef.current) return;
     marcarInteracao();
@@ -2685,12 +2731,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
 
   /** Retira o foco de menus `<select>`/`<button>` ao entrar no canvas para que Espaço não os reabra. */
   const blurFocusedControl = (): void => {
+    if (!visibleRef.current) return;
     const el = document.activeElement;
     if (el instanceof HTMLElement && (el.tagName === 'SELECT' || el.tagName === 'BUTTON')) el.blur();
   };
 
   /** Saiu do canvas: o realce do 3D e o do corte somem (o da planta não é tocado). */
   const onLeave = (): void => {
+    if (!visibleRef.current) return;
     soltarPreviaPonteiro();
     const stNow = paneState();
     if (isActiveRef.current && ['3d', 'section'].includes(stNow.view)) {
@@ -2721,6 +2769,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
 
   /** Solta a família no ponto do mundo da vista ativa; fora da planta/3D o ponto é nulo e nada acontece. */
   const onDrop = (e: RDragEvent<HTMLDivElement>): void => {
+    if (!visibleRef.current) return;
     const familiaId = idDaFamiliaArrastada(e.dataTransfer);
     if (!familiaId) return;
     soltarPreviaPonteiro();
@@ -2775,22 +2824,22 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       onDrop={onDrop}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <PlanLabels ref={labelLayer} labels={ui.view !== '3d' && labelView ? labels : NO_LABELS} v={labelView} />
-      <ViewportOverlays host={host} model={model.current} selection={selection} ui={ui} paneId={pane.paneId} />
-      <NivelCotaEditor ref={cotaRef} />
-      {(ui.view === '3d' || ui.view === 'section') && <ArmadurasHud />}
-      {ui.view === '3d' && !temFantasma3d(editor.activeTool) && <PlanoBarra niveis={editor.project.levels} />}
-      {ui.view === '3d' && <ContaGotas3D scene={model.current.scene} />}
-      {ui.view === '3d' && (
+      <PlanLabels ref={labelLayer} labels={visible && ui.view !== '3d' && labelView ? labels : NO_LABELS} v={labelView} />
+      {visible && <ViewportOverlays host={host} model={model.current} selection={selection} ui={ui} paneId={pane.paneId} />}
+      {visible && <NivelCotaEditor ref={cotaRef} />}
+      {visible && (ui.view === '3d' || ui.view === 'section') && <ArmadurasHud />}
+      {visible && ui.view === '3d' && !temFantasma3d(editor.activeTool) && <PlanoBarra niveis={editor.project.levels} />}
+      {visible && ui.view === '3d' && <ContaGotas3D scene={model.current.scene} />}
+      {visible && ui.view === '3d' && (
         <Cotas3DOverlay
           vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }}
           aoDigitar={aoDigitarCota3d}
         />
       )}
-      {ui.view === '3d' && (
+      {visible && ui.view === '3d' && (
         <Saidas3DOverlay selecao={selection} sobCursor={() => hover3d.current.alca} vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }} />
       )}
-      {ui.view === '3d' && (
+      {visible && ui.view === '3d' && (
         <CotasEsquadria3DOverlay vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }} />
       )}
       <div ref={caixaRef} style={CAIXA_DE_SELECAO_STYLE} />
@@ -2798,8 +2847,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         <span ref={levelChipRef} className="dim-label" style={{ left: 0, top: 0, display: 'none' }} />
         <span ref={snap3dTipRef} data-testid="snap-3d-tip" className="dim-label" style={{ left: 0, top: 0, display: 'none' }} />
       </div>
-      {ui.view === '3d' && <Progresso3D />}
-      <ProgressoAbertura />
+      {visible && ui.view === '3d' && <Progresso3D />}
+      {visible && <ProgressoAbertura />}
     </div>
   );
 }

@@ -21,6 +21,8 @@
 .pane-head .ibtn:disabled { opacity: 0.4; cursor: default; }
 
 .pane-body { display: grid; flex: 1; position: relative; min-width: 0; min-height: 0; }
+.pane-viewport-slot { display: contents; }
+.pane-viewport-slot.is-hidden { display: none; }
 
 .pane-style { min-width: 0; max-width: 150px; min-height: 24px; padding: 0 4px; font-size: 12px; }
 .pane-toggle { width: auto; padding: 0 6px; font-size: 11px; }
