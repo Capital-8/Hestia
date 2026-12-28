@@ -206,10 +206,13 @@ function converterMalha(m: Malha): { pos: VetorPreciso; nor: VetorPreciso; idx: 
   return { pos, nor, idx, peca, ...(uv ? { uv } : {}), bytes: pos.byteLength + nor.byteLength + idx.byteLength + peca.byteLength + (uv?.byteLength ?? 0) };
 }
 
-function criarBase(res: ResolucaoFamilia): MalhasBase {
-  const bruta = malhaDasPecas(res.pecas);
-  const temVazio = res.corpos !== undefined && res.corpos.some((x) => x.vazio);
-  const local = temVazio ? recortarMalhaPorVazios(bruta.solidas, res.corpos!) : bruta.solidas;
+function criarBase(res: ResolucaoFamilia, solidasLocais?: Malha): MalhasBase {
+  let local = solidasLocais;
+  if (!local) {
+    const bruta = malhaDasPecas(res.pecas);
+    const temVazio = res.corpos !== undefined && res.corpos.some((x) => x.vazio);
+    local = temVazio ? recortarMalhaPorVazios(bruta.solidas, res.corpos!) : bruta.solidas;
+  }
   const p = converterMalha(local);
   const pecaFace = new Uint8Array(p.peca.length);
   if (local.faceDoTriangulo) {
@@ -251,7 +254,7 @@ function criarBase(res: ResolucaoFamilia): MalhasBase {
   return base;
 }
 
-function obterBase(res: ResolucaoFamilia): MalhasBase {
+function obterBase(res: ResolucaoFamilia, solidasLocais?: Malha): MalhasBase {
   let base = CACHE_BASES.get(res);
   if (base) {
     CACHE_BASES.delete(res);
@@ -259,7 +262,7 @@ function obterBase(res: ResolucaoFamilia): MalhasBase {
     base.ordem = ++relogio;
     return base;
   }
-  base = criarBase(res);
+  base = criarBase(res, solidasLocais);
   totalBytes += base.bytesBase;
   basesFixadas?.add(base);
   enforcarTeto();
@@ -426,9 +429,9 @@ export function obterRegistro(p: Project, c: Component, res: ResolucaoFamilia, c
     basesFixadas?.add(guardado.base);
     return guardado;
   }
-  // Mesma chamada da cena de antes: a malha da instância só é refeita quando o componente (ou o nível/materiais) muda.
-  malhaDoComponente(p, c, res);
-  const base = obterBase(res);
+  // Reaproveita apenas a malha local: evita transformar cada instância em mundo e evita recalcular malhaDasPecas em criarBase.
+  const local = malhaDoComponente(p, c, res, true);
+  const base = obterBase(res, local.solidas);
   basesFixadas?.add(base);
   const layout = obterLayout(base, res, p, c);
   if (guardado) removerRegistro(c.id);

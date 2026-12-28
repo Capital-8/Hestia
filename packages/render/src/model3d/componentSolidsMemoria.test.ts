@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject, familiaDaBiblioteca, type Component, type Project } from '@hestia/model';
 
-const espiao = vi.hoisted(() => ({ malhas: 0 }));
+const espiao = vi.hoisted(() => ({ malhas: 0, apenasLocal: 0, malhaPecas: 0 }));
 vi.mock('@hestia/engine', async (orig) => {
   const m = await orig<typeof import('@hestia/engine')>();
   return {
     ...m,
+    malhaDasPecas: (...a: Parameters<typeof m.malhaDasPecas>) => {
+      espiao.malhaPecas++;
+      return m.malhaDasPecas(...a);
+    },
     malhaDoComponente: (...a: Parameters<typeof m.malhaDoComponente>) => {
       espiao.malhas++;
+      if (a[3] === true) espiao.apenasLocal++;
       return m.malhaDoComponente(...a);
     },
   };
@@ -99,5 +104,19 @@ describe('componentes 3D em memória: geometria base compartilhada, buffers comp
     espiao.malhas = 0;
     buildComponentSolids(pA, 'lv_0');
     expect(espiao.malhas).toBe(1);
+  }, 30_000);
+
+  it('pede somente a malha local ao @hestia/engine sem recalcular malhaDasPecas em duplicidade', () => {
+    limparCacheComponentes();
+    espiao.malhas = 0;
+    espiao.apenasLocal = 0;
+    espiao.malhaPecas = 0;
+    const p = projeto(['c0', 'c1', 'c2']);
+    const lotes = buildComponentSolids(p, 'lv_0');
+    expect(lotes.length).toBeGreaterThan(0);
+    expect(espiao.malhas).toBe(3);
+    expect(espiao.apenasLocal).toBe(3);
+    // Com o reaproveitamento da malha local vinda de malhaDoComponente(..., true), criarBase não chama malhaDasPecas de novo.
+    expect(espiao.malhaPecas).toBe(0);
   }, 30_000);
 });
