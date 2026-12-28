@@ -119,8 +119,9 @@ export class CanalCena {
   definir(cena: SceneSnapshot): void {
     const estado = this.acoes.estado();
     if (estado === 'idle') {
+      const mesmasEntidades = this.cena !== null && this.cena.entities === cena.entities;
       this.cena = cena;
-      this.caixa = caixaDaCena(cena, this.caixas);
+      if (!mesmasEntidades) this.caixa = caixaDaCena(cena, this.caixas);
       this.acoes.notificar();
       return;
     }
@@ -130,8 +131,9 @@ export class CanalCena {
       return;
     }
     const anterior = this.cenaPublicada;
+    const mesmasEntidades = this.cena !== null && this.cena.entities === cena.entities;
     this.cena = cena;
-    this.caixa = caixaDaCena(cena, this.caixas);
+    if (!mesmasEntidades) this.caixa = caixaDaCena(cena, this.caixas);
     if (this.seqEmVoo !== null) {
       // `PROTOCOLO §1.5`: outra mensagem de cena com blobs aguarda ack — coalescer até liberar.
       this.cenaAguardandoAck = cena;

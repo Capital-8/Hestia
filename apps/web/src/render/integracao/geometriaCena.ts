@@ -10,11 +10,13 @@
 
 import type { Project } from '@hestia/model';
 import { resolveLevelTs } from '@hestia/engine';
-import { ModelScene } from '@hestia/render';
+import { ModelScene, conteudoDeVegetacao } from '@hestia/render';
 import type { SceneMesh } from '@hestia/plugin-api';
 import { CacheExtracaoCena } from '../../plugins/cacheExtracaoCena.ts';
 import { contextoDeExtracao, extractElementMeshes } from '../../plugins/sceneExport.ts';
 import { projetoIgualSemRender } from './cacheCena.ts';
+
+export type VegetacaoDaCena = ReturnType<typeof conteudoDeVegetacao>;
 
 export class ExtratorDeGeometria {
   private cena: ModelScene | null = null;
@@ -47,6 +49,11 @@ export class ExtratorDeGeometria {
     }
     const { materialPrincipal, materiaisValidos } = contextoDeExtracao(p);
     return extractElementMeshes(this.cena!.scene, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, this.cache);
+  }
+
+  /** Extrai também a vegetação por instâncias dentro do worker (0.3.0), tirando `meshHashOf` das árvores da thread principal. */
+  extrairVegetacao(p: Project, ocultos: readonly string[] = []): VegetacaoDaCena {
+    return conteudoDeVegetacao(p, ocultos.length > 0 ? new Set(ocultos) : undefined);
   }
 
   limpar(): void {

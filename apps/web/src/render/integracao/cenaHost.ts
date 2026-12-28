@@ -50,6 +50,7 @@ import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { criarClienteCena, type ClienteCena } from './cenaWorker.ts';
 import { emDesktopComRender } from '../portaTauri.ts';
 import { avisoDeTexturaDeBloco, texturaLocalDeBloco } from './texturasBlocos.ts';
+import { resolverTexturasJaEmCache } from './armazemTexturas.ts';
 import { completarMapasDaBiblioteca, imagemUsaCatalogo } from './complementosTextura.ts';
 import { categoriasOcultasDe, type EstadoDaVista } from './sceneVisibilidade.ts';
 import type { RenderCaptureDraft } from '../session/types.ts';
@@ -176,7 +177,9 @@ export async function montarCenaDoProjetoAsync(p: Project, opcoes: OpcoesCena, c
     diag(`montarCena: worker de cena falhou (${e instanceof Error ? e.message : String(e)}); montando na thread principal`);
     return montarCena(p, opcoes, visibilidade, null);
   }
-  return montarCena(p, opcoes, visibilidade, malhas);
+  // Cede um tick após reidratação das malhas antes de juntar materiais/blocos/texturas.
+  await new Promise<void>((r) => setTimeout(r, 0));
+  return montarCena(p, opcoes, visibilidade, malhas, cliente.ultimaVegetacao);
 }
 
 /** O cliente do worker de cena do app (criado na primeira vez; indisponível sem `Worker`). */
@@ -202,7 +205,13 @@ export function cenaEmWorkerDisponivel(): boolean {
   return clienteDaCena().disponivel;
 }
 
-function montarCena(p: Project, opcoes: OpcoesCena, visibilidade: EstadoDaVista, malhas: ReadonlyMap<string, SceneMesh> | null): SceneSnapshot {
+function montarCena(
+  p: Project,
+  opcoes: OpcoesCena,
+  visibilidade: EstadoDaVista,
+  malhas: ReadonlyMap<string, SceneMesh> | null,
+  vegetacaoPronta?: ReturnType<typeof conteudoDeVegetacao> | null,
+): SceneSnapshot {
   contarCenaMontada();
   const t0 = agoraMs();
   // DV-72: o render não depende de a Vista 3D ter sido aberta; na abertura fria monta a cena headless.
@@ -227,13 +236,13 @@ function montarCena(p: Project, opcoes: OpcoesCena, visibilidade: EstadoDaVista,
   const luzes = conteudo.lights ?? [];
   diag(`montarCena: visibilidade+cenaFonte ${Math.round(t1 - t0)} ms, buildSceneContent ${Math.round(agoraMs() - t1)} ms: entidades=${conteudo.entities.length} materiais=${conteudo.materials.length} texturas=${conteudo.textures.length} luzes=${luzes.length}`);
   // Vegetação por instâncias (0.3.0): ativos por espécie, uma entidade por planta e o vento da cena.
-  const vegetacao = conteudoDeVegetacao(p, visibilidade.ocultos);
+  const vegetacao = vegetacaoPronta ?? conteudoDeVegetacao(p, visibilidade.ocultos);
   const comVegetacao = vegetacao.entities.length > 0;
   const entidades = comVegetacao ? [...conteudo.entities, ...(vegetacao.entities as unknown as SceneEntity[])] : conteudo.entities;
   const materiais = comVegetacao ? [...conteudo.materials, ...(vegetacao.materials as unknown as typeof conteudo.materials)] : conteudo.materials;
   const texturasCena = comVegetacao ? [...conteudo.textures, ...(vegetacao.textures as unknown as typeof conteudo.textures)] : conteudo.textures;
   const terrainEntityId = terrenoDaCena(entidades);
-  return {
+  const cena = {
     contract: RENDER_CONTRACT,
     projectId,
     projectName: p.name,
@@ -256,6 +265,7 @@ function montarCena(p: Project, opcoes: OpcoesCena, visibilidade: EstadoDaVista,
     },
     overrides: comGramado(p, materiais, comVegetacao ? (vegetacao.overrides as SceneSnapshot['overrides']) : {}),
   };
+  return resolverTexturasJaEmCache(cena);
 }
 
 /** Settings do fio a partir do projeto + preferências de sessão do painel. Pode lançar em bloco `newer`. */

@@ -1473,6 +1473,44 @@ pub async fn render_gravar_textura(
     .map_err(|e| format!("falha interna ao gravar a textura: {e}"))?
 }
 
+/// Verifica quais arquivos de textura ainda existem no cache do app e devolve o mapa `nome -> blake3`.
+/// Usado para reaproveitar o índice persistente do front sem reenviar megabytes de base64 por IPC.
+fn verificar_texturas_em(
+    dir: &std::path::Path,
+    nomes: &[String],
+) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::new();
+    for nome in nomes {
+        if validar_nome_textura(nome).is_err() {
+            continue;
+        }
+        let caminho = dir.join(nome);
+        let Ok(meta) = std::fs::metadata(&caminho) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() as usize > TEXTURE_BYTES_MAX {
+            continue;
+        }
+        if let Ok(bytes) = std::fs::read(&caminho) {
+            out.insert(nome.clone(), blake3::hash(&bytes).to_hex().to_string());
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub async fn render_verificar_texturas(
+    app: AppHandle,
+    nomes: Vec<String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = pasta_texturas(&app)?;
+        Ok(verificar_texturas_em(&dir, &nomes))
+    })
+    .await
+    .map_err(|e| format!("falha interna ao verificar texturas: {e}"))?
+}
+
 /// Arquivos da galeria padrão de HDRI (0.3.0): lista fechada; o comando nunca lê outro nome.
 const HDRI_GALERIA_ARQUIVOS: &[&str] = &[
     "ceu-limpo.hdr",

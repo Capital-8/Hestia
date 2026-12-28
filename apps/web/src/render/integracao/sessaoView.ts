@@ -134,6 +134,8 @@ export class IntegracaoRenderView {
   private capturaEmPreparo = false;
   /** Preparação de texturas em andamento: a captura espera por ela (sem isto sairia só com as cores dos materiais). */
   private texturasEmPreparo: Promise<void> | null = null;
+  /** Cancelamento das texturas em preparo ao fechar/trocar cena. */
+  private abortarTexturas: AbortController | null = null;
   /** W71: aba Render ativa? Usado para pausar a prévia que volta após cancelar um still. */
   private viewAtiva = true;
   private readonly prepararPastaSaida: (dir: string | null) => Promise<PastaSaidaPreparada | null>;
@@ -288,13 +290,15 @@ export class IntegracaoRenderView {
     this.cenaPreAquecidaNaAbertura = preAquecida;
     this.preparoInicioMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.preparoEtapas = [];
-    const cena = this.abertura.cenaDaAbertura(editor.project, {
+    const opcoesCena = {
       camera: camera ?? cameraInicial(null),
       revision: this.revisao,
       projectId: projectIdDoProjeto(editor.project),
-    });
-    useRenderView.setState({ elements: cena.entities.length });
-    this.ultimoVentoEnviado = JSON.stringify(paramsDeVento(editor.project));
+    };
+    const projetoAbertura = editor.project;
+    const chaveAbertura = this.abertura.chaveAtual();
+    const temCache = this.abertura.cenaPreAquecida(projetoAbertura);
+    this.ultimoVentoEnviado = JSON.stringify(paramsDeVento(projetoAbertura));
     this.assinaturaProjeto = assinarProjetoDoRender(
       editor.store,
       () => editor.project,
@@ -315,23 +319,48 @@ export class IntegracaoRenderView {
       this.agendarCena();
     });
     this.jaAbriu = true;
-    // W35b: capturas na pasta do projeto (`<projeto>/Renders`); sem projeto salvo, o rascunho do
-    // projeto (ou o fallback de Documentos) decide. A criação/canonicalização é do host: dispara
-    // já, e o primeiro still só acontece depois do handshake e do primeiro frame.
     const projetoPasta = editor.pastaDoProjetoParaRender();
     const dirProjeto = pastaDeRendersDoProjeto(projetoPasta);
     if (dirProjeto && !this.sessaoInjetada && this.perfil === 'desktop') {
       void portaRenderDoDesktop().pastaCapturas?.(projetoPasta).catch(() => undefined);
     }
-    const rascunho = rascunhoDeCaptura(editor.project);
-    contarCenaEnviada();
-    store.abrir({
-      cena: cenaEnviavel(cena),
-      settings,
-      ...(camera ? { camera } : {}),
-      captureDraft: { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) },
-    }).catch((erro: unknown) => this.falhar(erro));
-    this.iniciarTexturas(cena);
+    const rascunho = rascunhoDeCaptura(projetoAbertura);
+    const iniciarComCena = (cena: SceneSnapshot): void => {
+      useRenderView.setState({ elements: cena.entities.length });
+      contarCenaEnviada();
+      store.abrir({
+        cena: cenaEnviavel(cena),
+        settings,
+        ...(camera ? { camera } : {}),
+        captureDraft: { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) },
+      }).catch((erro: unknown) => this.falhar(erro));
+      this.iniciarTexturas(cena);
+    };
+
+    if (temCache || !cenaEmWorkerDisponivel()) {
+      const cena = this.abertura.cenaDaAbertura(projetoAbertura, opcoesCena);
+      iniciarComCena(cena);
+      return;
+    }
+    // Com worker de cena disponível, a abertura fria não bloqueia a thread principal montando ModelScene.
+    const montagem = ++this.montagemId;
+    useRenderView.setState({ state: 'preparing', prepareStep: 'cena', message: 'Preparando: cena' });
+    void montarCenaDoProjetoAsync(projetoAbertura, opcoesCena).then(
+      (cena) => {
+        if (!this.aberto || this.store !== store || montagem !== this.montagemId) return;
+        if (editor.project === projetoAbertura) this.abertura.guardar(projetoAbertura, chaveAbertura, cena);
+        // Cede um tick antes de calcular a caixa da cena e empacotar o snapshot binário (evita somar com montarCena).
+        setTimeout(() => {
+          if (!this.aberto || this.store !== store || montagem !== this.montagemId) return;
+          iniciarComCena(cena);
+        }, 0);
+      },
+      (erro: unknown) => {
+        if (erro instanceof ResolucaoCancelada) return;
+        if (!this.aberto || this.store !== store || montagem !== this.montagemId) return;
+        this.falhar(erro);
+      },
+    );
   }
 
   /** Fecha a view: mantém o sidecar vivo por alguns minutos (W10) e persiste a casca/câmera para a próxima abertura. */
@@ -354,6 +383,8 @@ export class IntegracaoRenderView {
     }
     this.montagemId += 1;
     cancelarCenaEmVoo();
+    this.abortarTexturas?.abort();
+    this.abortarTexturas = null;
     this.assinaturaProjeto?.();
     this.assinaturaProjeto = null;
     this.assinaturaCatalogo?.();
@@ -890,24 +921,39 @@ export class IntegracaoRenderView {
   }
 
   private iniciarTexturas(cena: SceneSnapshot): void {
-    const preparo = this.prepararTexturas(cena)
-      .catch((erro: unknown) => diag(`texturas: preparo falhou (${String(erro)})`))
-      .finally(() => { if (this.texturasEmPreparo === preparo) this.texturasEmPreparo = null; });
+    this.abortarTexturas?.abort();
+    const ac = new AbortController();
+    this.abortarTexturas = ac;
+    const preparo = this.prepararTexturas(cena, ac.signal)
+      .catch((erro: unknown) => {
+        if (ac.signal.aborted || (erro instanceof Error && erro.name === 'AbortError')) return;
+        diag(`texturas: preparo falhou (${String(erro)})`);
+      })
+      .finally(() => {
+        if (this.abortarTexturas === ac) this.abortarTexturas = null;
+        if (this.texturasEmPreparo === preparo) this.texturasEmPreparo = null;
+      });
     this.texturasEmPreparo = preparo;
   }
 
   /**
-   * W8: o 1º envio vai com as `uri` `https://` (o sidecar cai no fator e avisa uma vez); quando os
-   * downloads/gravações terminam, um 2º envio com `revision + 1` leva `uri` relativa + BLAKE3. A UI
-   * não espera rede: nada aqui bloqueia o snapshot corrente. Só o desktop prepara (web congelado).
+   * W8: o 1º envio vai imediatamente com as texturas já em cache (e `uri` provisória nas pendentes);
+   * quando cada pequeno lote fica pronto (no worker), publica deltas incrementais com `revision + 1`.
+   * Fechar/trocar projeto aborta `signal` e não publica mais nada.
    */
-  private async prepararTexturas(cena: SceneSnapshot): Promise<void> {
+  private async prepararTexturas(cena: SceneSnapshot, signal: AbortSignal): Promise<void> {
     if (this.perfil !== 'desktop') return;
     const projeto = editor.project;
     const chave = this.abertura.chaveAtual();
-    const pronta = await republicarComTexturas(cena, projeto, () => (this.aberto && this.store ? this.revisao : null), (c) => this.publicarCena(cenaEnviavel({ ...c, revision: ++this.revisao })));
+    const pronta = await republicarComTexturas(
+      cena,
+      projeto,
+      () => (this.aberto && this.store && !signal.aborted ? this.revisao : null),
+      (c) => this.publicarCena(cenaEnviavel({ ...c, revision: ++this.revisao })),
+      { signal, tamanhoLote: 6 },
+    );
     // W10: o cache também passa a ter a cena com as texturas definitivas (a próxima abertura envia direto).
-    if (pronta && editor.project === projeto) this.abertura.guardar(projeto, chave, pronta);
+    if (pronta && !signal.aborted && editor.project === projeto) this.abertura.guardar(projeto, chave, pronta);
   }
 
   /** Publica a cena na sessão contando o envio (W72: mede reenvios por mudança de só `render`). */

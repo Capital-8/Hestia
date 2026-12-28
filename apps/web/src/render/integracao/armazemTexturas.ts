@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- armazém único de texturas (catálogo, embutidas, procedurais, cache imediato e ordenação por prioridade). */
 /**
  * Armazém único de texturas do render (MATERIAL-UNICO §3, B3.2).
  *
@@ -23,6 +24,7 @@ import {
 import {
   chaveDaEmbutida,
   chaveDaProcedural,
+  chaveDaVegetacao,
   chaveDoCatalogo,
   emitirAviso,
   esquecerTexturasEmbutidas,
@@ -41,7 +43,8 @@ import {
 import { avisarUmaVez, esquecerAvisosDeTextura, type AvisoTextura } from './avisosTextura.ts';
 import { TEXTURA_LIMITE_BYTES, TEXTURA_TIMEOUT_MS } from './limitesTextura.ts';
 import { gerarPngProcedural } from './proceduraisParaPng.ts';
-import { prepararTexturasDaVegetacao } from './texturasVegetacao.ts';
+import { poolDeTexturas } from './texturaWorker.ts';
+import { pendenteDeVegetacao, prepararTexturasDaVegetacao } from './texturasVegetacao.ts';
 
 export * from './armazemBase.ts';
 export { temTexturaDeVegetacaoPendente } from './texturasVegetacao.ts';
@@ -74,6 +77,115 @@ function pendenteDeProcedural(texture: SceneTexture): boolean {
 /** A cena tem textura procedural ainda sem materialização (B3.5)? */
 export function temTexturaProceduralPendente(conteudo: ConteudoComTexturas): boolean {
   return conteudo.textures.some(pendenteDeProcedural);
+}
+
+/**
+ * Resolve imediatamente (síncrono, sem decodificar nem gravar) qualquer textura que já esteja no armazém em memória.
+ * Na 2ª abertura do mesmo projeto ou num 2º projeto com os mesmos materiais, a cena inicial já sai completa!
+ */
+export function resolverTexturasJaEmCache<T extends ConteudoComTexturas>(conteudo: T): T {
+  const trocas = new Map<string, { uri: string; hash: string }>();
+  const neutralizarCor = new Set<string>();
+  for (const textura of conteudo.textures) {
+    if (pendenteDeProcedural(textura)) {
+      const info = receitaDoHashProvisorio(textura.hash);
+      if (!info) continue;
+      const emCache = texturaNoArmazem(chaveDaProcedural(info.receita, info.versao));
+      if (emCache) {
+        trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3) });
+        neutralizarCor.add(textura.id);
+      }
+      continue;
+    }
+    if (pendenteDeVegetacao(textura)) {
+      const emCache = texturaNoArmazem(chaveDaVegetacao(textura.uri));
+      if (emCache) {
+        trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3) });
+        neutralizarCor.add(textura.id);
+      }
+      continue;
+    }
+    if (pendenteDeBloco(textura)) {
+      const sha = textura.hash.slice(PREFIXO_HASH_BLOCO.length).toLowerCase();
+      const pronta = texturaLocalDeBloco(sha);
+      if (pronta) trocas.set(textura.id, pronta);
+      continue;
+    }
+    if (remota(textura)) {
+      const emCache = texturaNoArmazem(chaveDoCatalogo(textura.id, textura.hash));
+      if (emCache) trocas.set(textura.id, { uri: emCache.nome, hash: emCache.blake3 });
+    }
+  }
+  if (trocas.size === 0) return conteudo;
+  const textures = conteudo.textures.map((t) => {
+    const troca = trocas.get(t.id);
+    return troca ? { ...t, uri: troca.uri, hash: troca.hash } : t;
+  });
+  const materials = conteudo.materials.map((material): SceneMaterial => {
+    if (!material.textures?.some((t) => neutralizarCor.has(t.textureId))) return material;
+    const ehCor = material.textures.some((t) => t.slot === 'color' && neutralizarCor.has(t.textureId));
+    if (!ehCor || material.color === '#ffffff') return material;
+    return { ...material, color: '#ffffff' };
+  });
+  return { ...conteudo, textures, materials };
+}
+
+/**
+ * Ordena texturas por prioridade visual de chegada:
+ * 1. mapas de cor de entidades visíveis (mais próximas da câmera/origem primeiro);
+ * 2. mapas secundários (normal, roughness, ao, metallic) de entidades visíveis;
+ * 3. texturas de entidades ocultas ou sem referência.
+ */
+export function ordenarTexturasPorPrioridade(
+  conteudo: ConteudoComTexturas & {
+    entities?: ReadonlyArray<{
+      visible?: boolean;
+      materialId?: string | null;
+      mesh?: { groups?: ReadonlyArray<{ materialId?: string | null }> } | null;
+      transform?: readonly number[];
+    }>;
+  },
+  cameraPos?: { x: number; y: number; z: number },
+): SceneTexture[] {
+  const matVisivel = new Set<string>();
+  const matDist = new Map<string, number>();
+  const registrarMat = (matId: string | null | undefined, visivel: boolean, dist: number): void => {
+    if (!matId) return;
+    if (visivel) matVisivel.add(matId);
+    const prev = matDist.get(matId);
+    if (prev === undefined || dist < prev) matDist.set(matId, dist);
+  };
+  const cx = cameraPos?.x ?? 0;
+  const cy = cameraPos?.y ?? 0;
+  const cz = cameraPos?.z ?? 0;
+  for (const e of conteudo.entities ?? []) {
+    const vis = e.visible !== false;
+    const m = e.transform;
+    const dx = (m?.[12] ?? 0) - cx;
+    const dy = (m?.[13] ?? 0) - cy;
+    const dz = (m?.[14] ?? 0) - cz;
+    const dist = dx * dx + dy * dy + dz * dz;
+    registrarMat(e.materialId, vis, dist);
+    for (const g of e.mesh?.groups ?? []) registrarMat(g.materialId, vis, dist);
+  }
+  const hasEntities = (conteudo.entities?.length ?? 0) > 0;
+  const pesoPorTex = new Map<string, { tier: number; dist: number }>();
+  for (const mat of conteudo.materials) {
+    const vis = !hasEntities || matVisivel.has(mat.id) || matVisivel.has(mat.id.split('#')[0] ?? '');
+    const dist = matDist.get(mat.id) ?? matDist.get(mat.id.split('#')[0] ?? '') ?? Number.MAX_SAFE_INTEGER;
+    for (const ref of mat.textures ?? []) {
+      const ehCor = ref.slot === 'color';
+      const tier = vis ? (ehCor ? 0 : 1) : 2;
+      const atual = pesoPorTex.get(ref.textureId);
+      if (!atual || tier < atual.tier || (tier === atual.tier && dist < atual.dist)) {
+        pesoPorTex.set(ref.textureId, { tier, dist });
+      }
+    }
+  }
+  return conteudo.textures
+    .map((t, idx) => ({ t, idx, p: pesoPorTex.get(t.id) ?? { tier: 2, dist: Number.MAX_SAFE_INTEGER } }))
+    .sort((a, b) => a.p.tier - b.p.tier || a.p.dist - b.p.dist || a.idx - b.idx)
+    .map((x) => x.t);
 }
 
 /** Nome antigo do hash de bloco (mesma regra). */
@@ -291,68 +403,143 @@ async function prepararTexturasEmbutidas<T extends ConteudoComTexturas>(conteudo
 }
 
 /**
- * Passo das procedurais (B3.5): gera o PNG determinístico da receita (`comp_*`, `proc:`, `basica:`), grava uma vez por
- * receita + versão do gerador e reescreve `uri`/`hash`. Sucesso neutraliza o tint (`#ffffff`, como o 3D faz com o mapa de
- * cor); falha remove a textura e o material fica com a cor — com aviso estruturado, sem lançar.
+ * Passo das procedurais (B3.5): gera o PNG determinístico da receita (`comp_*`, `proc:`, `basica:`) no pool de workers
+ * quando disponível (sem `decodificarWebp` customizado), grava uma vez por receita + versão do gerador e reescreve
+ * `uri`/`hash`. Publica lotes pequenos via `aoLote` e cancela limpo via `signal`.
  */
 async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteudo: T, deps: DependenciasTexturas): Promise<T> {
-  const pendentes = conteudo.textures.filter(pendenteDeProcedural);
+  const ordenadas = ordenarTexturasPorPrioridade(conteudo);
+  const pendentes = ordenadas.filter(pendenteDeProcedural);
   if (pendentes.length === 0) return conteudo;
+  const signal = deps.signal;
+  if (signal?.aborted) return conteudo;
   const gravar = deps.gravarTextura ?? gravarTexturaNoDesktop;
   const resolvidas = {
     aviso: deps.aviso ?? ((mensagem: string) => globalThis.console?.warn?.(`[render] ${mensagem}`)),
     ...(deps.avisoEstruturado ? { avisoEstruturado: deps.avisoEstruturado } : {}),
   };
+  const usarWorker = !deps.decodificarWebp && poolDeTexturas().disponivel;
   const ids = new Set(pendentes.map((t) => t.id));
   const trocas = new Map<string, { uri: string; hash: string }>();
   const falharam = new Set<string>();
+  const tamanhoLote = Math.max(1, deps.tamanhoLote ?? 6);
+  let pendentesNoLote = 0;
 
-  for (const textura of pendentes) {
+  const aplicar = (): T => {
+    const textures = conteudo.textures
+      .filter((t) => !falharam.has(t.id))
+      .map((t) => {
+        const troca = trocas.get(t.id);
+        return troca ? { ...t, uri: troca.uri, hash: troca.hash } : t;
+      });
+    const materials = conteudo.materials.map((material): SceneMaterial => {
+      if (!material.textures?.some((t) => ids.has(t.textureId))) return material;
+      const restantes = material.textures.filter((t) => !falharam.has(t.textureId));
+      if (restantes.length === material.textures.length) {
+        const todasCorProntas = material.textures.every((t) => t.slot !== 'color' || !ids.has(t.textureId) || trocas.has(t.textureId));
+        if (!todasCorProntas) return material;
+        return material.color === '#ffffff' ? material : { ...material, color: '#ffffff' };
+      }
+      if (restantes.length > 0) return { ...material, textures: restantes };
+      const { textures: _textures, textureMapping: _mapping, ...semTextura } = material;
+      return semTextura;
+    });
+    return { ...conteudo, textures, materials };
+  };
+
+  const emitirLote = (forcar = false): void => {
+    if (!deps.aoLote || signal?.aborted) return;
+    if (!forcar && pendentesNoLote < tamanhoLote) return;
+    if (pendentesNoLote === 0) return;
+    pendentesNoLote = 0;
+    deps.aoLote(aplicar());
+  };
+
+  const processarUma = async (textura: SceneTexture): Promise<void> => {
+    if (signal?.aborted) return;
     const info = receitaDoHashProvisorio(textura.hash);
     if (!info) {
       emitirAviso(conteudo, resolvidas, 'procedural_falhou', textura.id, `textura procedural ${textura.id}: hash provisório inválido (${textura.hash})`);
       falharam.add(textura.id);
-      continue;
+      return;
     }
     const chave = chaveDaProcedural(info.receita, info.versao);
     const emCache = texturaNoArmazem(chave);
     if (emCache) {
       trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3) });
-      continue;
+      pendentesNoLote += 1;
+      emitirLote();
+      return;
+    }
+    if (usarWorker) {
+      try {
+        const desktop = gravar === gravarTexturaNoDesktop;
+        const gerada = await umaPorVez(`gerar:${chave}`, () =>
+          poolDeTexturas().prepararProcedural(info.receita, {
+            incluirBase64: desktop,
+            incluirBytes: !desktop,
+            signal,
+          }),
+        );
+        if (signal?.aborted) return;
+        if (!gerada.ok) {
+          const cod = gerada.codigo === 'procedural_falhou' || gerada.codigo === 'acima_do_limite' || gerada.codigo === 'dimensao_acima_do_limite'
+            ? gerada.codigo
+            : 'procedural_falhou';
+          emitirAviso(conteudo, resolvidas, cod, textura.id, gerada.detalhe);
+          falharam.add(textura.id);
+          return;
+        }
+        const gravada = await gravarNoArmazem(chave, nomeTexturaProcedural(info.receita), gerada.bytes, gravar, gerada.blake3, gerada.base64);
+        trocas.set(textura.id, { uri: gravada.nome, hash: hashDoContrato(gravada.blake3) });
+        pendentesNoLote += 1;
+        emitirLote();
+      } catch (erro) {
+        if (signal?.aborted || (erro instanceof Error && erro.name === 'AbortError')) return;
+        emitirAviso(conteudo, resolvidas, 'gravacao_falhou', textura.id, `textura procedural ${textura.id} indisponível: ${mensagemDoErro(erro)}`);
+        falharam.add(textura.id);
+      }
+      return;
     }
     const gerada = await umaPorVez(`gerar:${chave}`, () => gerarPngProcedural(info.receita, deps.decodificarWebp ? { decodificarWebp: deps.decodificarWebp } : {}));
+    if (signal?.aborted) return;
     if (!gerada.ok) {
       emitirAviso(conteudo, resolvidas, gerada.codigo, textura.id, gerada.detalhe);
       falharam.add(textura.id);
-      continue;
+      return;
     }
     try {
       const gravada = await gravarNoArmazem(chave, nomeTexturaProcedural(info.receita), gerada.bytes, gravar);
       trocas.set(textura.id, { uri: gravada.nome, hash: hashDoContrato(gravada.blake3) });
+      pendentesNoLote += 1;
+      emitirLote();
     } catch (erro) {
+      if (signal?.aborted) return;
       emitirAviso(conteudo, resolvidas, 'gravacao_falhou', textura.id, `textura procedural ${textura.id} indisponível: ${mensagemDoErro(erro)}`);
       falharam.add(textura.id);
     }
-  }
+  };
 
-  const textures = conteudo.textures
-    .filter((t) => !falharam.has(t.id))
-    .map((t) => {
-      const troca = trocas.get(t.id);
-      return troca ? { ...t, uri: troca.uri, hash: troca.hash } : t;
-    });
-  const materials = conteudo.materials.map((material): SceneMaterial => {
-    if (!material.textures?.some((t) => ids.has(t.textureId))) return material;
-    const restantes = material.textures.filter((t) => !falharam.has(t.textureId));
-    if (restantes.length === material.textures.length) {
-      // O PNG já traz a cor do acabamento: tint neutro, como `usarMapa ? 0xffffff` no 3D.
-      return material.color === '#ffffff' ? material : { ...material, color: '#ffffff' };
+  if (usarWorker) {
+    const concorrencia = Math.min(4, pendentes.length);
+    let cursor = 0;
+    const executar = async (): Promise<void> => {
+      while (!signal?.aborted) {
+        const i = cursor++;
+        if (i >= pendentes.length) break;
+        await processarUma(pendentes[i]!);
+      }
+    };
+    await Promise.all(Array.from({ length: concorrencia }, executar));
+  } else {
+    for (const textura of pendentes) {
+      if (signal?.aborted) break;
+      await processarUma(textura);
     }
-    if (restantes.length > 0) return { ...material, textures: restantes };
-    const { textures: _textures, textureMapping: _mapping, ...semTextura } = material;
-    return semTextura;
-  });
-  return { ...conteudo, textures, materials };
+  }
+  emitirLote(true);
+  if (signal?.aborted && trocas.size === 0 && falharam.size === 0) return conteudo;
+  return aplicar();
 }
 
 /**
@@ -365,10 +552,30 @@ export async function prepararTexturas<T extends ConteudoComTexturas>(
   project: Project | null,
   deps: DependenciasTexturas = {},
 ): Promise<T> {
-  const comVegetacao = await prepararTexturasDaVegetacao(conteudo, deps);
-  const comProcedurais = await prepararTexturasProcedurais(comVegetacao, deps);
-  const comBlocos = project ? await prepararTexturasEmbutidas(comProcedurais, project, deps) : comProcedurais;
-  return prepararTexturasDoCatalogo(comBlocos, deps);
+  const signal = deps.signal;
+  if (signal?.aborted) return conteudo;
+  const tamanhoLote = Math.max(1, deps.tamanhoLote ?? 6);
+  let atual = conteudo;
+  const depsEtapa: DependenciasTexturas = {
+    ...deps,
+    tamanhoLote,
+    ...(deps.aoLote
+      ? {
+          aoLote: (parcial) => {
+            if (signal?.aborted) return;
+            atual = parcial as T;
+            deps.aoLote!(atual);
+          },
+        }
+      : {}),
+  };
+  const comVegetacao = await prepararTexturasDaVegetacao(atual, depsEtapa);
+  if (signal?.aborted) return comVegetacao;
+  const comProcedurais = await prepararTexturasProcedurais(comVegetacao, depsEtapa);
+  if (signal?.aborted) return comProcedurais;
+  const comBlocos = project ? await prepararTexturasEmbutidas(comProcedurais, project, depsEtapa) : comProcedurais;
+  if (signal?.aborted) return comBlocos;
+  return prepararTexturasDoCatalogo(comBlocos, depsEtapa);
 }
 
 /** Converte canal sRGB de 8 bits (0..255) para luminância linear (0..1). */
