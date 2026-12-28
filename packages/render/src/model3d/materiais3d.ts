@@ -1,5 +1,15 @@
 import * as THREE from 'three';
-import { apresentacaoDe, view3dOf, type Apresentacao, type GraphicsCategory, type Material, type View3DSettings } from '@hestia/model';
+import {
+  apresentacaoDe,
+  emissivoCanonico,
+  metalDoMaterial,
+  rugosidadeDoContratoCanonica,
+  view3dOf,
+  type Apresentacao,
+  type GraphicsCategory,
+  type Material,
+  type View3DSettings,
+} from '@hestia/model';
 import { mix } from '../plan/color.ts';
 import { aplicarTexturaTriplanar, chaveDaTextura, type MapasTextura3D, type TexturasProvedor3D } from './texturas3d.ts';
 import { obterTexturasAcabamento } from './texturasMobiliario.ts';
@@ -299,11 +309,16 @@ export class Materiais3D {
             metalness: tex.metalness,
           }), m?.aparencia?.textura);
         }
-        const metalPadrao = m && (m.category === 'metal' || m.id.startsWith('mat_aluminio') || m.id === 'mat_aco' || m.id === 'mat_inox') ? 0.5 : 0;
-        const emissivoProps = emissivo && emissivo.forca > 0
-          ? { emissive: new THREE.Color(emissivo.cor), emissiveIntensity: Math.min(1000, emissivo.forca) }
+        const emissivoCan = emissivoCanonico(emissivo);
+        const emissivoProps = emissivoCan && emissivoCan.forca > 0
+          ? { emissive: new THREE.Color(emissivoCan.cor), emissiveIntensity: emissivoCan.forca }
           : {};
-        const mat = new THREE.MeshStandardMaterial({ ...props, ...emissivoProps, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? metalPadrao });
+        const mat = new THREE.MeshStandardMaterial({
+          ...props,
+          ...emissivoProps,
+          roughness: rugosidadeDoContratoCanonica(gloss, m?.aparencia?.rugosidade),
+          metalness: m ? metalDoMaterial(m) : 0,
+        });
         if (adiarAcabamento && idAcabamento && !this.pendentesChaves.has(key)) {
           this.pendentesChaves.add(key);
           this.pendentes.push({ kind: 'acabamento', key, mat, receita: idAcabamento, textura: m?.aparencia?.textura, temBaseCor: true });

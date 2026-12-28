@@ -1215,4 +1215,33 @@ mod tests {
         assert_eq!(normal_texture_flag(Some(false)), 1);
         assert_eq!(normal_texture_flag(Some(true)), 2);
     }
+
+    #[test]
+    fn material_gpu_paridade_com_regras_canonicas_da_biblioteca() {
+        // Valores produzidos por `glossDoContratoCanonico` / `metalDoMaterial` / `opacity`.
+        let casos: &[(&str, &str, f32, f32, f32, AlphaMode)] = &[
+            ("tinta_fosca", "#eae8e2", 0.075, 0.0, 1.0, AlphaMode::Opaque),
+            ("metal_aluminio", "#edeff2", 0.525, 1.0, 1.0, AlphaMode::Opaque),
+            ("vidro_incolor", "#cfe3ee", 0.9, 0.0, 0.25, AlphaMode::Blend),
+            ("espelho_polido", "#f4f6f8", 0.98, 1.0, 1.0, AlphaMode::Opaque),
+            ("laca_brilhante", "#f0f1f3", 0.6, 0.0, 1.0, AlphaMode::Opaque),
+        ];
+        for &(id, hex, gloss, metal, opacity, alpha_mode) in casos {
+            let mat = SceneMaterial {
+                id: id.to_owned(),
+                name: Some(id.to_owned()),
+                color: hex.to_owned(),
+                gloss,
+                opacity,
+                metalness: metal,
+                alpha_mode,
+                ..SceneMaterial::renderer_default()
+            };
+            let gpu = MaterialGpu::from_material(&mat);
+            let expected_rough = (1.0 - gloss.clamp(0.0, 1.0)).max(ROUGHNESS_FLOOR);
+            assert!((gpu.params[0] - expected_rough).abs() < 1e-6, "{id}: roughness");
+            assert!((gpu.params[1] - metal).abs() < 1e-6, "{id}: metalness");
+            assert!((gpu.color[3] - opacity).abs() < 1e-6, "{id}: opacity");
+        }
+    }
 }

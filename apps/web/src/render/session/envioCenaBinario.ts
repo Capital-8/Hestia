@@ -83,11 +83,6 @@ function hashElemento(elemento: SceneElement): string {
   return hash;
 }
 
-interface ElementoComHash {
-  elemento: SceneElement;
-  hash: string;
-}
-
 function contarElementos(cena: SceneSnapshot): number {
   return cena.entities.length + cena.materials.length + cena.textures.length + (cena.lights?.length ?? 0);
 }
@@ -102,17 +97,19 @@ export function diffCenaV2(anterior: SceneSnapshot, cena: SceneSnapshot): DeltaC
   const removes: string[] = [];
   const compararLista = <T extends SceneElement>(a: readonly T[], b: readonly T[]): void => {
     if (a === b) return;
-    const antes = new Map<string, ElementoComHash>();
-    for (const el of a) antes.set(el.id, { elemento: el, hash: hashElemento(el) });
+    const antes = new Map<string, T>();
+    for (const el of a) antes.set(el.id, el);
     const idsDepois = new Set<string>();
     for (const el of b) {
       idsDepois.add(el.id);
       const antigo = antes.get(el.id);
-      if (!antigo || antigo.elemento === el) {
-        if (!antigo) upserts.push(el);
+      if (!antigo) {
+        upserts.push(el);
         continue;
       }
-      if (antigo.hash !== hashElemento(el)) upserts.push(el);
+      // Identidade de objeto: pula JSON canônico + BLAKE3 em O(1).
+      if (antigo === el) continue;
+      if (hashElemento(antigo) !== hashElemento(el)) upserts.push(el);
     }
     for (const id of antes.keys()) {
       if (!idsDepois.has(id)) removes.push(id);
