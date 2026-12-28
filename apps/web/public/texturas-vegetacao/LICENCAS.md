@@ -41,12 +41,12 @@ Todas as texturas deste diretório são assets botânicos procedurais gerados es
 | `folha_costela_adao.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_costela_adao_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_costela_adao_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
-| `folha_dracena.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
-| `folha_dracena_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
-| `folha_dracena_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
-| `folha_espada_barba.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
-| `folha_espada_barba_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
-| `folha_espada_barba_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_dracena.png` | Albedo+Alpha Cutout (16px dilated) | 512×512 | `PNG` | CC0 1.0 Universal |
+| `folha_dracena_normal.png` | NormalGL | 512×512 | `PNG` | CC0 1.0 Universal |
+| `folha_dracena_roughness.png` | Roughness | 512×512 | `PNG` | CC0 1.0 Universal |
+| `folha_espada_barba.png` | Albedo+Alpha Cutout (16px dilated) | 512×512 | `PNG` | CC0 1.0 Universal |
+| `folha_espada_barba_normal.png` | NormalGL | 512×512 | `PNG` | CC0 1.0 Universal |
+| `folha_espada_barba_roughness.png` | Roughness | 512×512 | `PNG` | CC0 1.0 Universal |
 | `folha_forracao_amendoim.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_forracao_amendoim_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_forracao_amendoim_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |

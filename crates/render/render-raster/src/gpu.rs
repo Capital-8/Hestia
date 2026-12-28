@@ -177,6 +177,8 @@ pub struct GpuContext {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub info: GpuInfo,
+    /// `true` quando o dispositivo aceita compressão em blocos (`BC7`/`BC5`).
+    pub supports_bc: bool,
     /// Bytes de textura alocados por nós do frame graph.
     pub texture_bytes: u64,
     /// Bytes de buffer alocados por uploads desta sessão.
@@ -278,11 +280,14 @@ impl GpuContext {
         let info = GpuInfo::from_adapter(&adapter.get_info());
         // W43: pede o cache de pipelines só quando o adaptador oferece (Vulkan). Sem a feature o
         // dispositivo é exatamente o de antes.
-        let required_features = if adapter.features().contains(wgpu::Features::PIPELINE_CACHE) {
-            wgpu::Features::PIPELINE_CACHE
-        } else {
-            wgpu::Features::empty()
-        };
+        let mut required_features = wgpu::Features::empty();
+        if adapter.features().contains(wgpu::Features::PIPELINE_CACHE) {
+            required_features |= wgpu::Features::PIPELINE_CACHE;
+        }
+        let supports_bc = adapter.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
+        if supports_bc {
+            required_features |= wgpu::Features::TEXTURE_COMPRESSION_BC;
+        }
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("hestia-raster"),
@@ -306,6 +311,7 @@ impl GpuContext {
             device,
             queue,
             info,
+            supports_bc,
             texture_bytes: 0,
             buffer_bytes: 0,
         })

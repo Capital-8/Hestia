@@ -325,7 +325,12 @@ fn run_connection_inner(
         // pronta; o timeout ocioso de 30 ms quantizaria o tempo e degradaria a prévia sem motivo.
         // Pose coalescida pelo portão de 60 Hz também acorda em 1 ms: sem isto a última pose de um gesto esperava até
         // 30 ms (o timeout ocioso) para ser aplicada.
-        let wait = if preview_busy || dispatch.camera.pending().is_some() || preview.as_ref().is_some_and(PreviewRenderer::aguardando_leitura) {
+        let nativo_cam_pendente = crate::nativo::link().is_some_and(|l| l.shared.has_pending_camera());
+        let wait = if preview_busy
+            || nativo_cam_pendente
+            || dispatch.camera.pending().is_some()
+            || preview.as_ref().is_some_and(PreviewRenderer::aguardando_leitura)
+        {
             SESSION_BUSY_READ_MS
         } else {
             SESSION_IDLE_READ_MS
@@ -415,12 +420,22 @@ fn run_connection_inner(
             }
         }
         if let Some(response) = tick.scene {
+            let t_leitura = crate::perfil_edicao::iniciar();
             if let Err(end) = emit_scene_response(&mut peer, scene, dispatch, logger, response, "scene") {
                 return end;
             }
+            crate::perfil_edicao::comecar_revisao(scene.revision(), crate::perfil_edicao::decorrido_ms(t_leitura));
         }
         if let Some(pose) = tick.camera {
             logger.debug("camera", &format!("cameraRev {} aplicado (30 Hz)", pose.revision));
+        }
+        // Canal nativo de câmera (Bloco A): prioridade sobre WebSocket, sempre a pose mais recente.
+        if let Some(link) = crate::nativo::link() {
+            if let Some(nativa) = link.shared.take_latest_camera() {
+                if dispatch.camera.apply_priority(nativa.revision, nativa.camera, now) && crate::medida_quadro::ATIVA {
+                    dispatch.chegadas_camera.anotar(nativa.revision, nativa.published_at);
+                }
+            }
         }
         // Prévia: só depois da primeira cena **e** do primeiro settings (`SessionPhase::Preview`).
         // O frame atualiza cena/câmera/settings mais recentes; mudanças na janela de 33 ms colapsam
@@ -645,6 +660,7 @@ fn render_preview(
                 return Some(End::Closed(format!("prévia: {error}")));
             }
             let send_ms = send_started.elapsed().as_secs_f64() * 1_000.0;
+            crate::perfil_edicao::finalizar_quadro(tick_ms, send_ms);
             if perfil && tick_ms + send_ms > 40.0 {
                 let p = renderer.take_profile();
                 logger.info(
@@ -666,6 +682,9 @@ fn render_preview(
         Ok(None) => {
             if renderer.is_native() {
                 // Sem pixels no fio: o "primeiro quadro" é o primeiro apresentado na janela.
+                if renderer.rendered() > 0 {
+                    crate::perfil_edicao::finalizar_quadro(tick_ms, 0.0);
+                }
                 if era_primeiro_quadro && renderer.rendered() > 0 {
                     emit_prepare_stage(peer, PrepareStage::Pronto, Some(renderer.warmup_hit()), Some(tick_ms));
                 }
@@ -1968,10 +1987,14 @@ fn on_scene(
     let is_snapshot = matches!(message, Message::SceneSnapshot(_));
     let label = if is_snapshot { "scene.snapshot" } else { "scene.delta" };
     let seq = message.envelope().seq;
+    let t_leitura = crate::perfil_edicao::iniciar();
     match channel.on_json(message, scene, now) {
         Ok(response) => {
             if is_snapshot {
                 dispatch.set_preview_paused(false);
+            }
+            if response.ack.is_some() {
+                crate::perfil_edicao::comecar_revisao(scene.revision(), crate::perfil_edicao::decorrido_ms(t_leitura));
             }
             emit_scene_response(peer, scene, dispatch, logger, response, label)
         }
@@ -2014,8 +2037,14 @@ fn on_binary(
         let _ = peer.send_value(json!({ "t": "error", "error": error }));
         return Ok(());
     }
+    let t_leitura = crate::perfil_edicao::iniciar();
     match channel.on_binary(frame, scene) {
-        Ok(response) => emit_scene_response(peer, scene, dispatch, logger, response, "scene"),
+        Ok(response) => {
+            if response.ack.is_some() {
+                crate::perfil_edicao::comecar_revisao(scene.revision(), crate::perfil_edicao::decorrido_ms(t_leitura));
+            }
+            emit_scene_response(peer, scene, dispatch, logger, response, "scene")
+        }
         Err(error) => {
             logger.warn("scene", &format!("blob de cena recusado: {} ({})", error.code, error.message));
             let fatal = error.fatal;

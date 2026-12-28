@@ -349,6 +349,8 @@ export function buildSceneContent(
   cacheExtracao?: CacheExtracaoCena,
   /** Malhas já extraídas (em outro lugar, p.ex. o worker): dispensa `root`. Não é alterado. */
   meshesProntas?: ReadonlyMap<string, SceneMesh>,
+  /** Matrizes local→mundo por entidade (ex.: componentes deduplicados em espaço local). */
+  transformsProntos?: ReadonlyMap<string, number[]>,
 ): SceneContentComLuzes {
   const { materialPrincipal, materiaisCena, materiaisValidos, virtuais } = contextoDeExtracao(project);
   const meshes = meshesProntas
@@ -514,13 +516,14 @@ export function buildSceneContent(
     const mesh = meshes.get(e.id) ?? null;
     if (!mesh && e.kind === 'room') continue; // ambientes são anotação, não sólido
     const mats = materialIdsOf(project, e);
+    const transform = transformsProntos?.get(e.id);
     entities.push({
       id: e.id,
       kind: e.kind,
       ...(e.name ? { name: e.name } : {}),
       ...(e.levelId ? { levelId: e.levelId } : {}),
       ...(mats.length ? { materialIds: mats } : {}),
-      transform: [...IDENTITY_MATRIX],
+      transform: transform ? [...transform] : [...IDENTITY_MATRIX],
       mesh,
       visible: true,
     });

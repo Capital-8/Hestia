@@ -646,9 +646,9 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     {
         comando.env(chave, valor);
     }
-    // W8: as texturas do catálogo são baixadas pelo front para `<app_cache_dir>/texturas`; o sidecar
-    // só lê arquivos sob as raízes desta variável. Só ambiente: nunca `argv` (visível em `ps`).
-    comando.env(TEXTURE_ROOTS_ENV, pasta_texturas(app)?);
+    // W8 + rust2-render: texturas do cache do app e assets locais empacotados (texturas-basicas,
+    // texturas-vegetacao); o sidecar só lê arquivos sob as raízes desta variável (nunca `argv`).
+    comando.env(TEXTURE_ROOTS_ENV, pastas_texturas_permitidas(app)?);
     // Pilar 3: pré-compila pipelines GPU em segundo plano enquanto o usuário ainda navega no editor.
     comando.env(PREWARM_GPU_ENV, "1");
     // G-ia-denoise: quando o componente opcional Intel OIDN estiver instalado, entrega o caminho ao sidecar.
@@ -876,7 +876,7 @@ fn iniciar_nativo(app: &AppHandle) -> Result<ProntoSidecar, String> {
     }
     let token_file = caminho_token_padrao(app);
     // O host embutido lê o ambiente do próprio processo (o sidecar recebia por `Command::env`).
-    std::env::set_var(TEXTURE_ROOTS_ENV, pasta_texturas(app)?);
+    std::env::set_var(TEXTURE_ROOTS_ENV, pastas_texturas_permitidas(app)?);
     if let Some(oidn_dir) = crate::oidn_component::installed_lib_dir(app) {
         std::env::set_var(crate::oidn_component::OIDN_DIR_ENV, oidn_dir);
     }
@@ -1352,6 +1352,421 @@ fn pasta_texturas(app: &AppHandle) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&pasta)
         .map_err(|e| format!("não foi possível criar {}: {e}", pasta.display()))?;
     Ok(pasta)
+}
+
+/// Raízes somente-leitura com os assets locais do app (`texturas-basicas`, `texturas-vegetacao`).
+fn pastas_assets_texturas(app: &AppHandle) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let mut push_if_dir = |p: PathBuf| {
+        if p.is_dir() && !dirs.iter().any(|existing: &PathBuf| existing == &p) {
+            dirs.push(p);
+        }
+    };
+    if let Some(dir) = std::env::var_os("HESTIA_ASSETS_DIR") {
+        if !dir.is_empty() {
+            push_if_dir(PathBuf::from(dir));
+        }
+    }
+    if let Ok(res_dir) = app.path().resource_dir() {
+        push_if_dir(res_dir);
+    }
+    if cfg!(debug_assertions) {
+        push_if_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/public"));
+    }
+    dirs
+}
+
+/// Raízes de `HESTIA_TEXTURE_ROOTS` unidas com o separador portátil da plataforma (`:`/`;`).
+fn pastas_texturas_permitidas(app: &AppHandle) -> Result<std::ffi::OsString, String> {
+    let mut roots = vec![pasta_texturas(app)?];
+    roots.extend(pastas_assets_texturas(app));
+    std::env::join_paths(&roots)
+        .map_err(|e| format!("não foi possível montar HESTIA_TEXTURE_ROOTS: {e}"))
+}
+
+/// Hosts remotos permitidos para download nativo do catálogo de texturas.
+const CATALOGO_HOSTS_PERMITIDOS: &[&str] = &[
+    "pub-8902f5770d27459b9c9a712765874108.r2.dev",
+    "engdennylsonsantos-cloud.github.io",
+];
+
+type CacheHashEntrada = (u64, std::time::SystemTime, String);
+
+fn cache_hashes_locais() -> &'static Mutex<HashMap<PathBuf, CacheHashEntrada>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, CacheHashEntrada>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn validar_uri_asset_relativa(uri: &str) -> Result<(), String> {
+    if uri.is_empty() || uri.len() > 260 {
+        return Err("uri relativa vazia ou longa demais".to_owned());
+    }
+    if uri.starts_with('/') || uri.starts_with('\\') || uri.contains("..") || uri.contains('\\') || uri.contains(':') {
+        return Err("uri relativa inválida".to_owned());
+    }
+    let ext = Path::new(uri)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if !matches!(ext.as_str(), "webp" | "png" | "jpg" | "jpeg") {
+        return Err(format!("extensão de textura não suportada: {ext}"));
+    }
+    if !uri.starts_with("texturas-basicas/") && !uri.starts_with("texturas-vegetacao/") {
+        return Err("prefixo de asset não permitido".to_owned());
+    }
+    Ok(())
+}
+
+fn mime_da_extensao(uri: &str, fallback: Option<&str>) -> String {
+    let lower = uri.to_ascii_lowercase();
+    if lower.ends_with(".webp") {
+        "image/webp".to_owned()
+    } else if lower.ends_with(".png") {
+        "image/png".to_owned()
+    } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        "image/jpeg".to_owned()
+    } else {
+        fallback.unwrap_or("image/png").to_owned()
+    }
+}
+
+fn blake3_arquivo_com_cache(caminho: &Path) -> Result<String, String> {
+    let meta = std::fs::metadata(caminho)
+        .map_err(|e| format!("falha ao inspecionar {}: {e}", caminho.display()))?;
+    if !meta.is_file() {
+        return Err(format!("{} não é arquivo", caminho.display()));
+    }
+    if meta.len() as usize > TEXTURE_BYTES_MAX {
+        return Err(format!(
+            "textura de {} bytes acima do limite de {TEXTURE_BYTES_MAX} bytes",
+            meta.len()
+        ));
+    }
+    let len = meta.len();
+    let mtime = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+    if let Some((cached_len, cached_mtime, cached_hash)) = cache_hashes_locais()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(caminho)
+    {
+        if *cached_len == len && *cached_mtime == mtime {
+            return Ok(cached_hash.clone());
+        }
+    }
+    let bytes = std::fs::read(caminho)
+        .map_err(|e| format!("falha ao ler {}: {e}", caminho.display()))?;
+    let hash = blake3::hash(&bytes).to_hex().to_string();
+    cache_hashes_locais()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(caminho.to_path_buf(), (len, mtime, hash.clone()));
+    Ok(hash)
+}
+
+fn resolver_asset_local_em(roots: &[PathBuf], uri_relativa: &str) -> Result<Option<(PathBuf, String)>, String> {
+    validar_uri_asset_relativa(uri_relativa)?;
+    let canonical_roots: Vec<PathBuf> = roots.iter().filter_map(|r| r.canonicalize().ok()).collect();
+    for root in roots {
+        let cand = root.join(uri_relativa);
+        let Ok(real) = cand.canonicalize() else {
+            continue;
+        };
+        if !canonical_roots.iter().any(|allowed| real.starts_with(allowed)) {
+            return Err("asset fora das raízes permitidas".to_owned());
+        }
+        let hash = blake3_arquivo_com_cache(&real)?;
+        return Ok(Some((real, hash)));
+    }
+    Ok(None)
+}
+
+fn nome_cache_para_asset(uri_relativa: &str) -> Result<String, String> {
+    let base = uri_relativa.replace('/', "_");
+    let sanitizado: String = base
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' })
+        .collect();
+    let trimmed = if sanitizado.chars().count() > TEXTURE_NOME_MAX_CHARS {
+        let hash_prefix = &blake3::hash(uri_relativa.as_bytes()).to_hex().to_string()[..12];
+        let ext = Path::new(&sanitizado).extension().and_then(|e| e.to_str()).unwrap_or("bin");
+        format!("ast_{hash_prefix}.{ext}")
+    } else {
+        sanitizado
+    };
+    validar_nome_textura(&trimmed)?;
+    Ok(trimmed)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PedidoTexturaNativa {
+    pub id: String,
+    pub origem: String,
+    pub uri_relativa: Option<String>,
+    pub url: Option<String>,
+    pub nome_cache: Option<String>,
+    pub mime: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoTexturaNativa {
+    pub id: String,
+    pub ok: bool,
+    pub uri: Option<String>,
+    pub mime: Option<String>,
+    pub hash: Option<String>,
+    pub erro: Option<String>,
+}
+
+fn host_catalogo_permitido(url: &str) -> Result<(), String> {
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or_else(|| "url de catálogo precisa ser https://".to_owned())?;
+    let host_port = rest.split('/').next().unwrap_or("");
+    let host = host_port.split('?').next().unwrap_or("").split('#').next().unwrap_or("");
+    if CATALOGO_HOSTS_PERMITIDOS.iter().any(|allowed| *allowed == host) {
+        Ok(())
+    } else {
+        Err(format!("host {host} fora da lista do catálogo"))
+    }
+}
+
+async fn preparar_catalogo_nativo(
+    client: &reqwest::Client,
+    cache_dir: &Path,
+    pedido: PedidoTexturaNativa,
+) -> ResultadoTexturaNativa {
+    let fail = |msg: String| ResultadoTexturaNativa {
+        id: pedido.id.clone(),
+        ok: false,
+        uri: None,
+        mime: None,
+        hash: None,
+        erro: Some(msg),
+    };
+    let Some(url) = pedido.url.as_deref() else {
+        return fail("pedido de catálogo sem url".to_owned());
+    };
+    if let Err(err) = host_catalogo_permitido(url) {
+        return fail(err);
+    }
+    let Some(nome_cache) = pedido.nome_cache.as_deref() else {
+        return fail("pedido de catálogo sem nomeCache".to_owned());
+    };
+    if let Err(err) = validar_nome_textura(nome_cache) {
+        return fail(err);
+    }
+    let mut resp = match client.get(url).send().await {
+        Ok(r) => r,
+        Err(e) => return fail(format!("download falhou: {e}")),
+    };
+    if !resp.status().is_success() {
+        return fail(format!("HTTP {}", resp.status()));
+    }
+    if let Some(cl) = resp.content_length() {
+        if cl as usize > TEXTURE_BYTES_MAX {
+            return fail(format!("textura de {cl} bytes acima do limite de {TEXTURE_BYTES_MAX} bytes"));
+        }
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = match resp.chunk().await {
+        Ok(c) => c,
+        Err(e) => return fail(format!("erro lendo stream: {e}")),
+    } {
+        if bytes.len().saturating_add(chunk.len()) > TEXTURE_BYTES_MAX {
+            return fail(format!("textura acima do limite de {TEXTURE_BYTES_MAX} bytes"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    match gravar_textura_em(cache_dir, nome_cache, &bytes) {
+        Ok(gravada) => ResultadoTexturaNativa {
+            id: pedido.id,
+            ok: true,
+            uri: Some(nome_cache.to_owned()),
+            mime: Some(mime_da_extensao(nome_cache, pedido.mime.as_deref())),
+            hash: Some(format!("blake3:{}", gravada.blake3)),
+            erro: None,
+        },
+        Err(err) => fail(err),
+    }
+}
+
+/// Prepara em lote texturas locais (`basica:`, `vegetacao`) e do catálogo (`https://`) direto no
+/// lado nativo, sem base64 e sem reencodificar `.webp` em `.png`. Falha individual não derruba o lote.
+#[tauri::command]
+pub async fn render_preparar_texturas_nativas(
+    app: AppHandle,
+    pedidos: Vec<PedidoTexturaNativa>,
+) -> Result<Vec<ResultadoTexturaNativa>, String> {
+    if pedidos.is_empty() {
+        return Ok(Vec::new());
+    }
+    let cache_dir = pasta_texturas(&app)?;
+    let asset_roots = pastas_assets_texturas(&app);
+
+    let mut locais = Vec::new();
+    let mut remotos = Vec::new();
+    let mut resultados_imediatos = Vec::new();
+    for pedido in pedidos {
+        match pedido.origem.as_str() {
+            "basica" | "vegetacao" => locais.push(pedido),
+            "catalogo" => remotos.push(pedido),
+            other => resultados_imediatos.push(ResultadoTexturaNativa {
+                id: pedido.id,
+                ok: false,
+                uri: None,
+                mime: None,
+                hash: None,
+                erro: Some(format!("origem não suportada: {other}")),
+            }),
+        }
+    }
+
+    let app_local = app.clone();
+    let cache_dir_local = cache_dir.clone();
+    let locais_res = tauri::async_runtime::spawn_blocking(move || {
+        let mut out: Vec<Option<ResultadoTexturaNativa>> = vec![None; locais.len()];
+        let workers = locais.len().clamp(1, 6);
+        let chunk_size = locais.len().div_ceil(workers);
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for (slice, out_slice) in locais.chunks(chunk_size).zip(out.chunks_mut(chunk_size)) {
+                let app_ref = &app_local;
+                let roots_ref = &asset_roots;
+                let cache_ref = &cache_dir_local;
+                handles.push(scope.spawn(move || {
+                    for (pedido, slot) in slice.iter().zip(out_slice.iter_mut()) {
+                        let fail = |msg: String| ResultadoTexturaNativa {
+                            id: pedido.id.clone(),
+                            ok: false,
+                            uri: None,
+                            mime: None,
+                            hash: None,
+                            erro: Some(msg),
+                        };
+                        let Some(uri_rel) = pedido.uri_relativa.as_deref() else {
+                            *slot = Some(fail("uriRelativa ausente".to_owned()));
+                            continue;
+                        };
+                        match resolver_asset_local_em(roots_ref, uri_rel) {
+                            Ok(Some((_real, hash))) => {
+                                *slot = Some(ResultadoTexturaNativa {
+                                    id: pedido.id.clone(),
+                                    ok: true,
+                                    uri: Some(uri_rel.to_owned()),
+                                    mime: Some(mime_da_extensao(uri_rel, pedido.mime.as_deref())),
+                                    hash: Some(format!("blake3:{hash}")),
+                                    erro: None,
+                                });
+                            }
+                            Ok(None) => {
+                                // Build empacotado sem arquivos soltos em disco: lê do bundle embutido.
+                                let asset_key = format!("/{uri_rel}");
+                                let resolved = app_ref
+                                    .asset_resolver()
+                                    .get(asset_key)
+                                    .or_else(|| app_ref.asset_resolver().get(uri_rel.to_owned()));
+                                if let Some(asset) = resolved {
+                                    match nome_cache_para_asset(uri_rel)
+                                        .and_then(|nome| gravar_textura_em(cache_ref, &nome, &asset.bytes).map(|g| (nome, g)))
+                                    {
+                                        Ok((nome, gravada)) => {
+                                            *slot = Some(ResultadoTexturaNativa {
+                                                id: pedido.id.clone(),
+                                                ok: true,
+                                                uri: Some(nome),
+                                                mime: Some(mime_da_extensao(uri_rel, pedido.mime.as_deref())),
+                                                hash: Some(format!("blake3:{}", gravada.blake3)),
+                                                erro: None,
+                                            });
+                                        }
+                                        Err(err) => *slot = Some(fail(err)),
+                                    }
+                                } else {
+                                    *slot = Some(fail(format!("asset local ausente: {uri_rel}")));
+                                }
+                            }
+                            Err(err) => *slot = Some(fail(err)),
+                        }
+                    }
+                }));
+            }
+            for h in handles {
+                let _ = h.join();
+            }
+        });
+        out.into_iter().flatten().collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|e| format!("falha interna ao preparar texturas locais: {e}"))?;
+
+    resultados_imediatos.extend(locais_res);
+
+    if !remotos.is_empty() {
+        let client = reqwest::Client::builder()
+            .user_agent("Hestia/0.3.1")
+            .timeout(Duration::from_secs(20))
+            .build()
+            .map_err(|e| format!("erro ao iniciar cliente HTTP: {e}"))?;
+        let mut iter = remotos.into_iter();
+        loop {
+            let batch: Vec<_> = iter.by_ref().take(4).collect();
+            if batch.is_empty() {
+                break;
+            }
+            let mut handles = Vec::with_capacity(batch.len());
+            for pedido in batch {
+                let client_c = client.clone();
+                let dir_c = cache_dir.clone();
+                handles.push(tauri::async_runtime::spawn(async move {
+                    preparar_catalogo_nativo(&client_c, &dir_c, pedido).await
+                }));
+            }
+            for h in handles {
+                match h.await {
+                    Ok(res) => resultados_imediatos.push(res),
+                    Err(e) => resultados_imediatos.push(ResultadoTexturaNativa {
+                        id: String::new(),
+                        ok: false,
+                        uri: None,
+                        mime: None,
+                        hash: None,
+                        erro: Some(format!("falha de tarefa HTTP: {e}")),
+                    }),
+                }
+            }
+        }
+    }
+
+    Ok(resultados_imediatos)
+}
+
+/// Grava bytes crus (`InvokeBody::Raw`) no cache do app sem passar por base64/JSON.
+#[tauri::command]
+pub async fn render_gravar_textura_binario(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<TexturaGravada, String> {
+    let nome = request
+        .headers()
+        .get("x-tex-name")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
+        .ok_or_else(|| "header x-tex-name ausente".to_owned())?;
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(data) => data.clone(),
+        tauri::ipc::InvokeBody::Json(_) => {
+            return Err("render_gravar_textura_binario exige corpo binário bruto".to_owned())
+        }
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = pasta_texturas(&app)?;
+        gravar_textura_em(&dir, &nome, &bytes)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao gravar textura binária: {e}"))?
 }
 
 /// Nome de arquivo de textura aceito pelo comando: `[A-Za-z0-9._-]{1,120}`, sem `..`.
@@ -2725,6 +3140,68 @@ mod tests {
         assert!(error.contains("limite"), "{error}");
         assert!(!dir.join("grande.jpg").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verificar_texturas_em_devolve_hashes_validos_e_ignora_ausentes_invalidos_e_grandes() {
+        let dir = std::env::temp_dir().join(format!("hestia-verificar-texturas-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta de teste");
+        std::fs::create_dir_all(dir.join("sub")).expect("subpasta");
+        std::fs::write(dir.join("sub").join("aninhada.png"), b"xyz").expect("arquivo em subpasta");
+
+        let bytes = b"abc";
+        let esperada = gravar_textura_em(&dir, "valida.png", bytes).expect("grava valida");
+        let grande = std::fs::File::create(dir.join("grande.png")).expect("cria grande");
+        grande
+            .set_len(TEXTURE_BYTES_MAX as u64 + 1)
+            .expect("define tamanho acima do limite");
+
+        let nomes = vec![
+            "valida.png".to_owned(),
+            "ausente.png".to_owned(),
+            "sub".to_owned(),
+            "sub/aninhada.png".to_owned(),
+            "".to_owned(),
+            "../fora.png".to_owned(),
+            "grande.png".to_owned(),
+        ];
+        let mapa = verificar_texturas_em(&dir, &nomes);
+        assert_eq!(mapa.len(), 1, "{mapa:?}");
+        assert_eq!(mapa.get("valida.png"), Some(&esperada.blake3));
+        assert!(!mapa.contains_key("ausente.png"));
+        assert!(!mapa.contains_key("sub"));
+        assert!(!mapa.contains_key("sub/aninhada.png"));
+        assert!(!mapa.contains_key(""));
+        assert!(!mapa.contains_key("../fora.png"));
+        assert!(!mapa.contains_key("grande.png"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolver_asset_local_aceita_segunda_raiz_e_recusa_escape() {
+        let r1 = std::env::temp_dir().join(format!("hestia-nat-r1-{}", std::process::id()));
+        let r2 = std::env::temp_dir().join(format!("hestia-nat-r2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r1);
+        let _ = std::fs::remove_dir_all(&r2);
+        std::fs::create_dir_all(r1.join("texturas-basicas")).expect("r1");
+        std::fs::create_dir_all(r2.join("texturas-basicas")).expect("r2");
+        std::fs::write(r2.join("texturas-basicas").join("Wood022.webp"), b"RIFF1234WEBP").expect("webp");
+
+        let hit = resolver_asset_local_em(&[r1.clone(), r2.clone()], "texturas-basicas/Wood022.webp")
+            .expect("sem erro")
+            .expect("encontrado na 2a raiz");
+        assert_eq!(hit.1, blake3::hash(b"RIFF1234WEBP").to_hex().to_string());
+        assert!(resolver_asset_local_em(&[r1.clone(), r2.clone()], "texturas-basicas/ausente.webp").unwrap().is_none());
+        assert!(resolver_asset_local_em(&[r1.clone(), r2.clone()], "../fora.webp").is_err());
+        assert!(resolver_asset_local_em(&[r1.clone(), r2.clone()], "outra/Wood022.webp").is_err());
+        assert!(host_catalogo_permitido("https://pub-8902f5770d27459b9c9a712765874108.r2.dev/a.png").is_ok());
+        assert!(host_catalogo_permitido("https://evil.example/a.png").is_err());
+        assert!(host_catalogo_permitido("http://pub-8902f5770d27459b9c9a712765874108.r2.dev/a.png").is_err());
+
+        let _ = std::fs::remove_dir_all(&r1);
+        let _ = std::fs::remove_dir_all(&r2);
     }
 
     // ── W10c: galeria de capturas ────────────────────────────────────────────

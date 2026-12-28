@@ -263,6 +263,17 @@ impl CameraGate {
         CameraDecision::Coalesced { revision }
     }
 
+    /// Aplica imediatamente uma pose de prioridade (canal nativo direto), descartando qualquer
+    /// pendente anterior. Retorna `false` se a revisão não superar a já aceita.
+    pub fn apply_priority(&mut self, revision: u32, camera: Camera, now_ms: u64) -> bool {
+        if revision <= self.accepted_revision() {
+            self.ignored = self.ignored.saturating_add(1);
+            return false;
+        }
+        self.apply(CameraPose { revision, camera }, now_ms.saturating_mul(1_000));
+        true
+    }
+
     /// Aplica a pose pendente quando a janela de 30 Hz vence. Chamado a cada tique do controle.
     pub fn poll(&mut self, now_ms: u64) -> Option<CameraPose> {
         let now_us = now_ms.saturating_mul(1_000);

@@ -360,11 +360,13 @@ fn eval_glass_surface(in: VsOut, front: bool) -> GlassSurface {
     let inv_det = select(0.0, 1.0 / det, abs(det) > 1e-20);
     let tangent = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
     let bitangent = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
-    let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
+    let nt_xy = normal_s.xy * 2.0 - vec2<f32>(1.0);
+    let nt_z = select(normal_s.z * 2.0 - 1.0, sqrt(max(0.0, 1.0 - dot(nt_xy, nt_xy))), m.flags.y == 2u);
+    let nt = vec3<f32>(nt_xy, nt_z);
     let ts = vec3<f32>(nt.xy * m.params.w, nt.z);
     let raw_n = tangent * ts.x + bitangent * ts.y + n_base * ts.z;
     let mapped_n = select(n_base, normalize(raw_n), dot(raw_n, raw_n) > 1e-20);
-    var n = select(n_base, mapped_n, m.flags.y == 1u);
+    var n = select(n_base, mapped_n, m.flags.y != 0u);
     let water = al_is_water(m);
     if (water) {
         // Água: a normal vem da ondulação (a superfície é horizontal); o lado de quem olha é ajustado logo abaixo.

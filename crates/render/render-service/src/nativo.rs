@@ -31,6 +31,14 @@ pub const STATS_WINDOW_MS: u64 = 500;
 /// Intervalo mínimo entre dois `render.state` que só mudam a contagem de amostras.
 pub const STATE_MIN_INTERVAL_MS: u64 = 100;
 
+/// Pose de câmera entregue pelo lado nativo do app sem passar pelo WebSocket (Bloco A).
+#[derive(Debug, Clone)]
+pub struct NativeCameraPose {
+    pub revision: u32,
+    pub camera: render_protocol::Camera,
+    pub published_at: std::time::Instant,
+}
+
 /// Estado compartilhado entre a thread da janela e a de renderização.
 #[derive(Debug, Default)]
 pub struct NativeShared {
@@ -39,12 +47,63 @@ pub struct NativeShared {
     visible: AtomicBool,
     redraw: AtomicBool,
     closed: AtomicBool,
+    /// Slot único *latest-wins* da câmera nativa (nunca enfileira poses velhas).
+    camera_dirty: AtomicBool,
+    camera_last_rev: AtomicU64,
+    camera_slot: Mutex<Option<NativeCameraPose>>,
 }
 
 impl NativeShared {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Publica a pose mais recente da câmera por canal nativo (prioridade sobre WS, sem fila).
+    /// Devolve `false` se `revision` não for estritamente maior que a última aceita.
+    pub fn publish_camera(&self, revision: u32, camera: render_protocol::Camera) -> bool {
+        let rev_u64 = u64::from(revision);
+        let mut slot = self.camera_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let prev = self.camera_last_rev.load(Ordering::Acquire);
+        if rev_u64 == 0 || rev_u64 <= prev {
+            return false;
+        }
+        self.camera_last_rev.store(rev_u64, Ordering::Release);
+        *slot = Some(NativeCameraPose {
+            revision,
+            camera,
+            published_at: std::time::Instant::now(),
+        });
+        self.camera_dirty.store(true, Ordering::Release);
+        true
+    }
+
+    /// Versão JSON para comandos do app desktop sem expor `render-protocol` diretamente.
+    pub fn publish_camera_json(&self, revision: u32, value: Value) -> Result<bool, String> {
+        let camera: render_protocol::Camera = serde_json::from_value(value).map_err(|e| format!("câmera nativa inválida: {e}"))?;
+        Ok(self.publish_camera(revision, camera))
+    }
+
+    /// Checagem sem lock para o laço de sessão acordar imediatamente ao chegar pose nativa.
+    #[must_use]
+    pub fn has_pending_camera(&self) -> bool {
+        self.camera_dirty.load(Ordering::Acquire)
+    }
+
+    /// Retira a pose nativa mais recente (sem fila). Retorna `None` sem pegar lock se não há nova.
+    #[must_use]
+    pub fn take_latest_camera(&self) -> Option<NativeCameraPose> {
+        if !self.camera_dirty.swap(false, Ordering::AcqRel) {
+            return None;
+        }
+        let mut slot = self.camera_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.take()
+    }
+
+    /// Última revisão de câmera nativa aceita.
+    #[must_use]
+    pub fn camera_rev(&self) -> u32 {
+        self.camera_last_rev.load(Ordering::Acquire) as u32
     }
 
     /// Define o tamanho da janela filha em pixels físicos (a thread da janela chama ao aplicar o rect).
@@ -418,6 +477,41 @@ mod tests {
         assert!(!shared.is_closed());
         shared.close();
         assert!(shared.is_closed());
+    }
+
+    #[test]
+    fn camera_nativa_usa_ultimo_vence_sem_fila_e_rejeita_revisao_velha() {
+        let shared = NativeShared::new();
+        let cam = |x: f64| -> render_protocol::Camera {
+            serde_json::from_value(json!({
+                "projection": "perspective",
+                "position": { "x": x, "y": -5.0, "z": 2.0 },
+                "target": { "x": 0.0, "y": 0.0, "z": 1.0 },
+                "up": { "x": 0.0, "y": 0.0, "z": 1.0 },
+                "fovY": 1.0,
+                "near": 0.1,
+                "far": 1000.0
+            }))
+            .expect("câmera válida")
+        };
+
+        assert!(!shared.has_pending_camera());
+        assert!(shared.take_latest_camera().is_none());
+        assert!(!shared.publish_camera(0, cam(1.0)), "revisão 0 deve ser recusada");
+
+        assert!(shared.publish_camera(1, cam(1.0)));
+        assert!(shared.publish_camera(2, cam(2.0)));
+        assert!(shared.publish_camera(3, cam(3.0)));
+        assert!(!shared.publish_camera(2, cam(9.0)), "revisão menor deve ser descartada");
+        assert!(!shared.publish_camera(3, cam(9.0)), "revisão igual deve ser descartada");
+
+        assert!(shared.has_pending_camera());
+        assert_eq!(shared.camera_rev(), 3);
+        let latest = shared.take_latest_camera().expect("pose mais recente disponível");
+        assert_eq!(latest.revision, 3);
+        assert_eq!(latest.camera.position.x, 3.0);
+        assert!(!shared.has_pending_camera());
+        assert!(shared.take_latest_camera().is_none(), "nunca pode enfileirar poses antigas");
     }
 
     #[test]
