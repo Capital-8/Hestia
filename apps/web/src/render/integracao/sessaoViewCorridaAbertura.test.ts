@@ -10,6 +10,7 @@ import type { SceneSnapshot } from '@hestia/plugin-api';
 
 const estadoMock = vi.hoisted(() => {
   let resolverPrimeira: ((c: SceneSnapshot) => void) | null = null;
+  let recusarPrimeira: ((e: unknown) => void) | null = null;
   let resolverSegunda: ((c: SceneSnapshot) => void) | null = null;
   let chamadas = 0;
   let avisoCatalogo: (() => void) | null = null;
@@ -25,11 +26,12 @@ const estadoMock = vi.hoisted(() => {
     registrarCatalogo(cb: () => void) { avisoCatalogo = cb; return () => { avisoCatalogo = null; }; },
     montarAsync(cenaBase: SceneSnapshot): Promise<SceneSnapshot> {
       chamadas += 1;
-      if (chamadas === 1) return new Promise((r) => { resolverPrimeira = r; });
+      if (chamadas === 1) return new Promise((r, x) => { resolverPrimeira = r; recusarPrimeira = x; });
       if (chamadas === 2) return new Promise((r) => { resolverSegunda = r; });
       return Promise.resolve(cenaBase);
     },
     resolver1(c: SceneSnapshot) { resolverPrimeira?.(c); },
+    recusar1(e: unknown) { recusarPrimeira?.(e); },
     resolver2(c: SceneSnapshot) { resolverSegunda?.(c); },
   };
 });
@@ -39,7 +41,7 @@ vi.mock('./cenaHost.ts', async (orig) => {
   return {
     ...real,
     cenaEmWorkerDisponivel: () => true,
-    montarCenaDoProjetoAsync: (p: unknown, o: { revision: number }) =>
+    montarCenaDoProjetoAsync: (_p: unknown, o: { revision: number }) =>
       estadoMock.montarAsync({ revision: o.revision, entities: [], materials: [], textures: [], lights: [] } as unknown as SceneSnapshot),
   };
 });
@@ -52,6 +54,7 @@ vi.mock('../../editor/texturasOnline.ts', async (orig) => {
   };
 });
 
+import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { editor } from '../../editor/controller.ts';
 import { IntegracaoRenderView } from './sessaoView.ts';
 import type { RenderSessionStore } from '../session/store.ts';
@@ -100,6 +103,30 @@ describe('sessaoView — corrida entre abertura fria e agendarCena', () => {
     expect(abrir).toHaveBeenCalledTimes(1);
     expect(definirCena).toHaveBeenCalledTimes(0);
 
+    integracao.fechar();
+  });
+
+  it('montagem fria cancelada por outro pedido ao worker é refeita e o render abre', async () => {
+    const abrir = vi.fn().mockResolvedValue(undefined);
+    const storeFake = {
+      assinar: () => () => {},
+      definirModo: () => {},
+      cameraAtual: () => null,
+      estado: () => 'idle',
+      abrir,
+      definirCena: vi.fn(),
+      fechar: () => Promise.resolve(),
+      pausar: () => {},
+      retomar: () => {},
+    } as unknown as RenderSessionStore;
+    const integracao = new IntegracaoRenderView({ criarSessao: () => storeFake, perfil: 'desktop', intervaloCenaMs: 0 });
+    integracao.abrir();
+    estadoMock.recusar1(new ResolucaoCancelada('cancelado'));
+    await new Promise((r) => setTimeout(r, 80));
+    expect(estadoMock.chamadas).toBe(2);
+    estadoMock.resolver2({ revision: 2, entities: [], materials: [], textures: [], lights: [] } as unknown as SceneSnapshot);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(abrir).toHaveBeenCalledTimes(1);
     integracao.fechar();
   });
 });

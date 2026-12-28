@@ -81,8 +81,17 @@ const janela: JanelaEventos = { addEventListener() {}, removeEventListener() {} 
 /** Sessão real que guarda as cenas publicadas, na ordem. */
 class SessaoRegistrada extends RenderSessionStore {
   publicadas: SceneSnapshot[] = [];
+  /** Toda cena que chegou ao render: a que abriu a sessão e as que vieram depois. */
+  recebidas: SceneSnapshot[] = [];
+  aberturas = 0;
+  override abrir(opcoes: Parameters<RenderSessionStore['abrir']>[0]): Promise<void> {
+    this.aberturas += 1;
+    this.recebidas.push(opcoes.cena);
+    return super.abrir(opcoes);
+  }
   override definirCena(cena: SceneSnapshot): void {
     this.publicadas.push(cena);
+    this.recebidas.push(cena);
     super.definirCena(cena);
   }
 }
@@ -173,18 +182,22 @@ describe('render com worker de cena: a última cena publicada é a do último es
     outro.name = 'outro-projeto';
     editor.load(outro, 'outro.hestia.json');
     const sessaoVelha = sessao!;
-    const aoTrocar = sessaoVelha.publicadas.length;
+    const aoTrocar = sessaoVelha.recebidas.length;
     // O pedido velho ainda estava no worker: depois de um tempo de sobra nada novo pode ter sido publicado por ele.
     await esperar(5000);
-    expect(sessaoVelha.publicadas.length).toBe(aoTrocar);
+    expect(sessaoVelha.recebidas.length).toBe(aoTrocar);
+    const aberturasAntes = sessaoVelha.aberturas;
     // A view reaberta com o projeto novo, e uma edição nele, publicam a cena do projeto novo.
     integracao!.abrir();
-    const aoReabrir = sessao!.publicadas.length;
+    const aoReabrir = sessao!.recebidas.length;
     editor.store.exec({ type: 'addWall', wall: makeWall({ id: 'wn', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }) });
     const final = editor.project;
-    await esperarAte(() => sessao!.publicadas.length > aoReabrir);
+    await esperarAte(() => sessao!.recebidas.length > aoReabrir);
     await esperar(2000);
-    const ultima = sessao!.publicadas[sessao!.publicadas.length - 1]!;
+    const ultima = sessao!.recebidas[sessao!.recebidas.length - 1]!;
+    // Editar logo ao reabrir não pode deixar o render sem abrir (cena entregue a uma sessão fechada).
+    expect(sessao).toBe(sessaoVelha);
+    expect(sessao!.aberturas).toBe(aberturasAntes + 1);
     const doZero = montarCenaDoProjeto(final, { camera: cameraInicial(null), revision: 1 });
     expect(ultima.entities.map((e) => e.id).sort()).toEqual(doZero.entities.map((e) => e.id).sort());
     expect(ultima.entities.length).toBeLessThan(20);

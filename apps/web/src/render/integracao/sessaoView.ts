@@ -367,8 +367,12 @@ export class IntegracaoRenderView {
         }, 0);
       },
       (erro: unknown) => {
-        if (erro instanceof ResolucaoCancelada) return;
         if (!this.aberto || this.store !== store || montagem !== this.montagemId) return;
+        if (erro instanceof ResolucaoCancelada) {
+          // Cancelada por outro pedido ao worker (p.ex. o pré-aquecimento) e ainda é a vigente: refaz, senão o render não abre.
+          this.agendarCena();
+          return;
+        }
         this.falhar(erro);
       },
     );
@@ -928,7 +932,8 @@ export class IntegracaoRenderView {
         projectId: projectIdDoProjeto(projeto),
       };
       // Atalho incremental (ex.: mover/girar componente): patcha só o transform sem worker nem remontagem.
-      const incremental = tentarAtualizarCenaIncremental(
+      // Sessão ainda não aberta: remendo não tem sobre o que se aplicar, só a cena inteira abre o render.
+      const incremental = this.abrirStorePendente ? null : tentarAtualizarCenaIncremental(
         this.ultimoProjetoEnviado,
         this.ultimaCenaEnviada,
         projeto,
@@ -992,6 +997,8 @@ export class IntegracaoRenderView {
       this.abrirStorePendente = null;
       this.abertura.guardar(projeto, chave, cena);
       iniciar(cena);
+      // A cena é do projeto de agora, não do que estava aberto no clique: a próxima edição se compara com este.
+      this.ultimoProjetoEnviado = projeto;
       return;
     }
     // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
