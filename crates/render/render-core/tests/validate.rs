@@ -200,8 +200,15 @@ fn t_v1_001_material_textura_e_transform() {
         mime: "image/webp".to_owned(),
         ..texture("t_webp")
     });
-    assert!(codes(&webp).contains(&IssueCode::Unsupported), "mime fora da allowlist é `unsupported` (§7.3)");
-    assert!(!codes(&webp).contains(&IssueCode::UnsupportedFeature));
+    assert!(!codes(&webp).contains(&IssueCode::Unsupported), "webp é lido direto pelo motor");
+
+    let mut gif = snapshot();
+    gif.textures.push(SceneTexture {
+        mime: "image/gif".to_owned(),
+        ..texture("t_gif")
+    });
+    assert!(codes(&gif).contains(&IssueCode::Unsupported), "mime fora da allowlist é `unsupported` (§7.3)");
+    assert!(!codes(&gif).contains(&IssueCode::UnsupportedFeature));
 
     let mut unknown_topology = snapshot();
     unknown_topology.entities[0].mesh.as_mut().expect("malha").topology = Topology::Unsupported;
