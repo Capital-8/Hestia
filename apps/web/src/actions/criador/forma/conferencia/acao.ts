@@ -125,7 +125,10 @@ export function conferirComCache(corpos: readonly CorpoVisto[], f: EntradaFoto):
   if (cameras.size === 0 && cacheConferencias.size > 0) cacheConferencias.clear();
   const inicio = cameras.get(chaveCam);
   // A câmera pode ser acertada em conjunto e as partes remarcadas: as duas entram na chave para não devolver conta velha.
-  const chaveResultado = `${chaveCam}|${JSON.stringify(inicio ?? null)}|${JSON.stringify(f.partes)}|${f.modelo ? 'm' : 'n'}|${assinaturaCorpos(corpos)}`;
+  const partes = JSON.stringify(f.partes.map((p) => ({ ...p, corpos: p.corpos.map((c) => c.id) })));
+  const resto = `${partes}|${f.modelo ? 'm' : 'n'}|${assinaturaCorpos(corpos)}`;
+  const chaveDe = (camera: Achada | undefined): string => `${chaveCam}|${JSON.stringify(camera ?? null)}|${resto}`;
+  const chaveResultado = chaveDe(inicio);
   const guardado = cacheConferencias.get(chaveResultado);
   if (guardado) {
     cacheConferencias.delete(chaveResultado);
@@ -138,7 +141,8 @@ export function conferirComCache(corpos: readonly CorpoVisto[], f: EntradaFoto):
     const antigo = cacheConferencias.keys().next().value;
     if (antigo !== undefined) cacheConferencias.delete(antigo);
   }
-  cacheConferencias.set(chaveResultado, r);
+  // Guarda já com a câmera achada, que é a que a próxima volta vai procurar.
+  cacheConferencias.set(chaveDe(cameras.get(chaveCam)), r);
   return r;
 }
 
