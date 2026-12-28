@@ -629,10 +629,10 @@ export function isDefaultLevelGraphics(g: ViewGraphics): boolean {
 }
 
 /**
- * Projeto novo: grava a tabela única de penas padrão (por escala) junto com os gráficos completos. Projeto aberto de arquivo NÃO
+ * Projeto novo: grava a tabela única de penas padrão (igual em todas as escalas) junto com os gráficos completos. Projeto aberto de arquivo NÃO
  * passa por aqui: sem tabela salva ele continua desenhando com a tabela de 16 pesos, exatamente como antes.
  */
 export function comTabelaDePenas<P extends Pick<Project, 'graphics'>>(p: P): P {
   if (p.graphics?.penTable) return p;
-  return { ...p, graphics: { ...graphicsOf(p), penTable: defaultPenTable('byScale') } };
+  return { ...p, graphics: { ...graphicsOf(p), penTable: defaultPenTable('fixed') } };
 }

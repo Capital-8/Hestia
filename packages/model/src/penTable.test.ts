@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject } from './index.ts';
 import {
   PEN_KEYS, defaultPenTable, divisaCabeNoPapel, penKeysOfCategory, penMm, penScaled, penTableIssues, penTableOf, penTablePreset,
-  samePenTable, espessuraDoPoligono, materiaisDeEstrutura,
+  samePenTable, espessuraDoPoligono, materiaisDeEstrutura, PEN_FUNCTIONS, PEN_LAYERED, penDaCamada, penSegueTodos, valoresAoMudarTodos,
 } from './penTable.ts';
 import { GRAPHICS_CATEGORIES, comTabelaDePenas, graphicsOf } from './graphics.ts';
 
@@ -10,7 +10,8 @@ describe('tabela única de penas', () => {
   it('traz os valores iniciais da especificação, em mm de papel em 1:100', () => {
     const t = defaultPenTable();
     const mm = (k: (typeof PEN_KEYS)[number]): number => t.rows[k].mm;
-    expect([mm('wall.cut'), mm('wall.structure'), mm('wall.finish'), mm('wall.view')]).toEqual([0.5, 0.25, 0.13, 0.25]);
+    expect([mm('wall.cut'), mm('wall.view'), mm('wall.elev')]).toEqual([0.5, 0.25, 0.25]);
+    for (const e of PEN_LAYERED) expect(PEN_FUNCTIONS.map((f) => mm(`${e}.layer.${f}`))).toEqual([0.35, 0.18, 0.13, 0.13, 0.25, 0.13]);
     expect([mm('slab.cut'), mm('slab.inner'), mm('slab.view')]).toEqual([0.5, 0.13, 0.13]);
     expect([mm('roof.view'), mm('stair.view'), mm('column.view')]).toEqual([0.25, 0.25, 0.25]);
     expect([mm('door.cut'), mm('window.cut'), mm('door.view')]).toEqual([0.25, 0.25, 0.13]);
@@ -21,13 +22,13 @@ describe('tabela única de penas', () => {
     expect(t.rows.axis.dash).toBe('dash-dot');
     expect(t.rows.projection.dash).toBe('dash-dot-dot');
     expect(t.rows.hidden.dash).toBe('dashed');
-    expect(t.mode).toBe('byScale');
+    expect(t.mode).toBe('fixed');
   });
 
   it('toda categoria gráfica aponta para linhas que existem na tabela', () => {
     for (const c of GRAPHICS_CATEGORIES) {
       const k = penKeysOfCategory(c);
-      for (const key of [k.cut, k.view, ...(k.inner ? [k.inner] : [])]) expect(PEN_KEYS).toContain(key);
+      for (const key of [k.cut, k.view, k.elev, ...(k.inner ? [k.inner] : [])]) expect(PEN_KEYS).toContain(key);
     }
   });
 
@@ -45,7 +46,7 @@ describe('tabela única de penas', () => {
   });
 
   it('cotas e textos não mudam com a escala; modo fixo nunca muda', () => {
-    const t = defaultPenTable();
+    const t = defaultPenTable('byScale');
     expect(penMm(t, 'dim', 25)).toBe(0.18);
     expect(penMm(t, 'wall.cut', 50)).toBe(0.7);
     expect(penMm(defaultPenTable('fixed'), 'wall.cut', 25)).toBe(0.5);
@@ -81,6 +82,35 @@ describe('tabela única de penas', () => {
     expect(penTablePreset('light').rows['wall.cut'].mm).toBe(0.35);
     expect(penTablePreset('heavy').rows['wall.cut'].mm).toBe(0.7);
     expect(penTablePreset('heavy').rows.dim.mm).toBe(0.18);
+  });
+});
+
+describe('penas por função de camada', () => {
+  it('mudar Todos leva quem seguia e preserva a exceção', () => {
+    const t = defaultPenTable();
+    t.rows['slab.layer.structure'].mm = 0.5;
+    expect(penSegueTodos(t, 'slab', 'all.layer.structure')).toBe(false);
+    const v = valoresAoMudarTodos(t, 'all.layer.structure', 0.7);
+    expect([...v.keys()].sort()).toEqual(['all.layer.structure', 'ceiling.layer.structure', 'floor.layer.structure', 'roof.layer.structure', 'wall.layer.structure']);
+    expect(new Set(v.values())).toEqual(new Set([0.7]));
+    // O forro nasce com contorno mais leve que Todos: é exceção e não muda junto.
+    expect(valoresAoMudarTodos(t, 'all.cut', 0.7).has('ceiling.cut')).toBe(false);
+  });
+
+  it('a mesma região com duas funções fica com a pena mais grossa', () => {
+    expect(penDaCamada(defaultPenTable(), 'wall', ['finish2', 'finish1'])).toBe('wall.layer.finish1');
+    expect(penDaCamada(defaultPenTable(), 'wall', [])).toBeUndefined();
+  });
+
+  it('tabela gravada antes das funções mantém o desenho: parede por dois grupos, os outros com a pena de cortado', () => {
+    const rows = { 'wall.cut': { mm: 0.6 }, 'wall.structure': { mm: 0.3 }, 'wall.finish': { mm: 0.15 }, 'wall.view': { mm: 0.2 }, 'slab.cut': { mm: 0.45 }, 'slab.view': { mm: 0.17 }, 'site.major': { mm: 0.4 } };
+    const t = penTableOf({ graphics: { penTable: { mode: 'byScale', rows } } as never })!;
+    const mm = (k: (typeof PEN_KEYS)[number]): number => t.rows[k].mm;
+    expect([mm('wall.layer.structure'), mm('wall.layer.substrate'), mm('wall.layer.finish2')]).toEqual([0.3, 0.15, 0.15]);
+    expect([mm('slab.layer.structure'), mm('slab.layer.finish1')]).toEqual([0.45, 0.45]);
+    expect([mm('wall.elev'), mm('slab.elev'), mm('site.elev')]).toEqual([0.2, 0.17, 0.4]);
+    expect(t.mode).toBe('byScale');
+    expect(penTableIssues(t)).toEqual([]);
   });
 });
 

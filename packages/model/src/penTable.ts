@@ -1,5 +1,6 @@
 import type { GraphicsCategory } from './graphics.ts';
 import { t, type Lang } from './i18n.ts';
+import type { LayerFunction } from './types.ts';
 
 export { materiaisDeEstrutura } from './wallType.ts';
 
@@ -19,10 +20,24 @@ export const PEN_GROUPS = [
 ] as const;
 export type PenGroup = (typeof PEN_GROUPS)[number];
 
+/** Elementos compostos por camadas com função: a linha de cada camada cortada tem pena própria. */
+export const PEN_LAYERED = ['wall', 'floor', 'slab', 'roof', 'ceiling'] as const;
+export type PenLayered = (typeof PEN_LAYERED)[number];
+
+/** Funções de camada, na ordem da janela. */
+export const PEN_FUNCTIONS: readonly LayerFunction[] = ['structure', 'substrate', 'thermal', 'membrane', 'finish1', 'finish2'];
+
+/** Pena da divisa de uma camada cortada: elemento e função. */
+export type PenLayerKey = `${PenLayered}.layer.${LayerFunction}`;
+
 export type PenKey =
-  | 'wall.cut' | 'wall.structure' | 'wall.finish' | 'wall.view'
-  | `${PenGroup}.cut` | `${PenGroup}.inner` | `${PenGroup}.view`
-  | 'site.cut' | 'site.major' | 'site.minor'
+  // Coluna "Todos" da janela: o valor que os elementos em camadas seguem enquanto não tiverem o próprio.
+  | 'all.cut' | `all.layer.${LayerFunction}`
+  | PenLayerKey
+  | 'wall.cut' | 'wall.view' | 'wall.elev'
+  // `view` é o contorno visto em planta; `elev`, o visto em elevação e ao fundo do corte.
+  | `${PenGroup}.cut` | `${PenGroup}.inner` | `${PenGroup}.view` | `${PenGroup}.elev`
+  | 'site.cut' | 'site.major' | 'site.minor' | 'site.elev'
   | 'lot.view'
   | 'dim' | 'hatch' | 'axis' | 'projection' | 'hidden'
   | 'cutMark.ends' | 'cutMark.mid'
@@ -50,9 +65,11 @@ export interface PenTable {
 
 /** Todas as chaves da tabela, na ordem em que a janela as mostra. */
 export const PEN_KEYS: readonly PenKey[] = [
-  'wall.cut', 'wall.structure', 'wall.finish', 'wall.view',
-  ...PEN_GROUPS.flatMap((g): PenKey[] => [`${g}.cut`, `${g}.inner`, `${g}.view`]),
-  'site.cut', 'site.major', 'site.minor',
+  'all.cut', ...PEN_FUNCTIONS.map((f): PenKey => `all.layer.${f}`),
+  ...PEN_LAYERED.flatMap((e) => PEN_FUNCTIONS.map((f): PenKey => `${e}.layer.${f}`)),
+  'wall.cut', 'wall.view', 'wall.elev',
+  ...PEN_GROUPS.flatMap((g): PenKey[] => [`${g}.cut`, `${g}.inner`, `${g}.view`, `${g}.elev`]),
+  'site.cut', 'site.major', 'site.minor', 'site.elev',
   'lot.view',
   'dim', 'hatch', 'axis', 'projection', 'hidden',
   'cutMark.ends', 'cutMark.mid',
@@ -68,16 +85,21 @@ const r2 = (x: number): number => Math.round(x * 100) / 100;
 /** Valores iniciais (1:100): cortado | linhas de dentro | em vista. */
 function defaultMm(): Record<PenKey, number> {
   const out = {} as Record<PenKey, number>;
-  out['wall.cut'] = 0.5; out['wall.structure'] = 0.25; out['wall.finish'] = 0.13; out['wall.view'] = 0.25;
+  out['all.cut'] = 0.5; out['wall.cut'] = 0.5; out['wall.view'] = 0.25; out['wall.elev'] = 0.25;
+  const camada: Record<LayerFunction, number> = { structure: 0.35, substrate: 0.18, thermal: 0.13, membrane: 0.13, finish1: 0.25, finish2: 0.13 };
+  for (const f of PEN_FUNCTIONS) {
+    out[`all.layer.${f}`] = camada[f];
+    for (const e of PEN_LAYERED) out[`${e}.layer.${f}`] = camada[f];
+  }
   const set = (g: PenGroup, cut: number, inner: number, view: number): void => {
-    out[`${g}.cut`] = cut; out[`${g}.inner`] = inner; out[`${g}.view`] = view;
+    out[`${g}.cut`] = cut; out[`${g}.inner`] = inner; out[`${g}.view`] = view; out[`${g}.elev`] = view;
   };
   for (const g of ['column', 'beam', 'footing', 'slab', 'floor'] as const) set(g, 0.5, 0.13, g === 'column' || g === 'beam' || g === 'footing' ? 0.25 : 0.13);
   for (const g of ['roof', 'stair', 'ramp'] as const) set(g, 0.5, 0.13, 0.25);
   for (const g of ['door', 'window'] as const) set(g, 0.25, 0.13, 0.13);
   for (const g of ['ceiling', 'railing', 'brise', 'vegetacao', 'component', 'mass', 'pool', 'generic'] as const) set(g, 0.25, 0.13, 0.13);
   set('room', 0.13, 0.13, 0.13);
-  out['site.cut'] = 0.5; out['site.major'] = 0.25; out['site.minor'] = 0.13;
+  out['site.cut'] = 0.5; out['site.major'] = 0.25; out['site.minor'] = 0.13; out['site.elev'] = 0.25;
   out['lot.view'] = 0.5;
   out.dim = 0.18; out.hatch = 0.13; out.axis = 0.13; out.projection = 0.13; out.hidden = 0.13;
   out['cutMark.ends'] = 0.5; out['cutMark.mid'] = 0.13;
@@ -90,7 +112,7 @@ function defaultMm(): Record<PenKey, number> {
 const DEFAULT_DASH: Partial<Record<PenKey, PenDash>> = { axis: 'dash-dot', projection: 'dash-dot-dot', hidden: 'dashed' };
 
 /** Tabela padrão (cópia nova a cada chamada). */
-export function defaultPenTable(mode: PenMode = 'byScale'): PenTable {
+export function defaultPenTable(mode: PenMode = 'fixed'): PenTable {
   const mm = defaultMm();
   const rows = {} as Record<PenKey, PenEntry>;
   for (const k of PEN_KEYS) rows[k] = { mm: mm[k], ...(DEFAULT_DASH[k] ? { dash: DEFAULT_DASH[k] } : {}) };
@@ -135,21 +157,21 @@ export function penResolved(table: PenTable, scale: number): Record<PenKey, numb
 }
 
 /** Chaves de uma categoria gráfica: o que cada uma usa no corte e na vista (e as linhas de dentro). */
-export interface PenCategoryKeys { cut: PenKey; view: PenKey; inner?: PenKey }
+export interface PenCategoryKeys { cut: PenKey; view: PenKey; elev: PenKey; inner?: PenKey }
 
 export function penKeysOfCategory(c: GraphicsCategory): PenCategoryKeys {
   switch (c) {
-    case 'wall': return { cut: 'wall.cut', view: 'wall.view', inner: 'wall.structure' };
-    case 'site': return { cut: 'site.cut', view: 'site.major', inner: 'site.minor' };
-    case 'lot': return { cut: 'lot.view', view: 'lot.view' };
-    case 'annotation': return { cut: 'dim', view: 'dim' };
+    case 'wall': return { cut: 'wall.cut', view: 'wall.view', elev: 'wall.elev' };
+    case 'site': return { cut: 'site.cut', view: 'site.major', elev: 'site.elev', inner: 'site.minor' };
+    case 'lot': return { cut: 'lot.view', view: 'lot.view', elev: 'lot.view' };
+    case 'annotation': return { cut: 'dim', view: 'dim', elev: 'dim' };
     case 'plumbingFixture':
     case 'electricalFixture':
     case 'mechanicalEquipment':
-    case 'component': return { cut: 'component.cut', view: 'component.view', inner: 'component.inner' };
+    case 'component': return { cut: 'component.cut', view: 'component.view', elev: 'component.elev', inner: 'component.inner' };
     default: {
       const g = c as PenGroup;
-      return { cut: `${g}.cut`, view: `${g}.view`, inner: `${g}.inner` };
+      return { cut: `${g}.cut`, view: `${g}.view`, elev: `${g}.elev`, inner: `${g}.inner` };
     }
   }
 }
@@ -164,7 +186,51 @@ export function penTableOf(p: { graphics?: { penTable?: PenTable } | undefined }
     const e = s.rows?.[k];
     if (e && typeof e.mm === 'number') rows[k] = { ...base.rows[k], ...e };
   }
+  completarDaTabelaAnterior(s.rows as Partial<Record<string, PenEntry>> | undefined, rows);
   return { mode: base.mode, rows };
+}
+
+/**
+ * Tabela gravada antes das penas por função: a parede traz `wall.structure` e `wall.finish`, os demais elementos desenhavam as
+ * camadas com a pena de cortado, e a elevação usava a mesma linha da planta. O que faltar sai daí, para o desenho não mudar.
+ */
+function completarDaTabelaAnterior(salvas: Partial<Record<string, PenEntry>> | undefined, rows: Record<PenKey, PenEntry>): void {
+  if (!salvas) return;
+  const falta = (k: PenKey): boolean => typeof salvas[k]?.mm !== 'number';
+  for (const g of ['wall', ...PEN_GROUPS] as const) if (falta(`${g}.elev`) && !falta(`${g}.view`)) rows[`${g}.elev`] = { ...rows[`${g}.view`] };
+  if (falta('site.elev') && !falta('site.major')) rows['site.elev'] = { ...rows['site.major'] };
+  if (salvas['all.cut']) return;
+  if (salvas['wall.cut']) rows['all.cut'] = { mm: rows['wall.cut'].mm };
+  for (const f of PEN_FUNCTIONS) {
+    const antiga = salvas[f === 'structure' ? 'wall.structure' : 'wall.finish'];
+    if (typeof antiga?.mm === 'number' && falta(`wall.layer.${f}`)) {
+      rows[`wall.layer.${f}`] = { ...antiga };
+      rows[`all.layer.${f}`] = { mm: antiga.mm };
+    }
+    for (const e of PEN_LAYERED) if (e !== 'wall' && falta(`${e}.layer.${f}`) && !falta(`${e}.cut`)) rows[`${e}.layer.${f}`] = { mm: rows[`${e}.cut`].mm };
+  }
+}
+
+/** Linhas da coluna "Todos" e quem as segue: a pena do elemento segue enquanto tiver o mesmo valor. */
+export type PenAllKey = 'all.cut' | `all.layer.${LayerFunction}`;
+export const penDoElemento = (e: PenLayered, all: PenAllKey): PenKey => (all === 'all.cut' ? `${e}.cut` : `${e}.layer.${all.slice(10) as LayerFunction}`);
+export const penSegueTodos = (table: PenTable, e: PenLayered, all: PenAllKey): boolean => Math.abs(table.rows[penDoElemento(e, all)].mm - table.rows[all].mm) < 0.0005;
+
+/** O que gravar ao mudar "Todos": a própria linha e a de cada elemento que a seguia. As exceções ficam como estão. */
+export function valoresAoMudarTodos(table: PenTable, all: PenAllKey, mm: number): Map<PenKey, number> {
+  const out = new Map<PenKey, number>([[all, mm]]);
+  for (const e of PEN_LAYERED) if (penSegueTodos(table, e, all)) out.set(penDoElemento(e, all), mm);
+  return out;
+}
+
+/** Pena da divisa de uma camada pelas funções que ela junta (várias = a mais grossa). */
+export function penDaCamada(table: { rows: Record<PenKey, PenEntry> }, e: PenLayered, funcoes: Iterable<LayerFunction>): PenLayerKey | undefined {
+  let melhor: PenLayerKey | undefined;
+  for (const f of funcoes) {
+    const k: PenLayerKey = `${e}.layer.${f}`;
+    if (!melhor || table.rows[k].mm > table.rows[melhor].mm) melhor = k;
+  }
+  return melhor;
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -195,7 +261,7 @@ function deslocada(table: PenTable, passo: number): PenTable {
   return { mode: table.mode, rows };
 }
 
-export function penTablePreset(id: PenTablePresetId, mode: PenMode = 'byScale'): PenTable {
+export function penTablePreset(id: PenTablePresetId, mode: PenMode = 'fixed'): PenTable {
   const base = defaultPenTable(mode);
   return id === 'light' ? deslocada(base, -1) : id === 'heavy' ? deslocada(base, 1) : base;
 }

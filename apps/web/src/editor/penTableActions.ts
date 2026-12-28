@@ -81,10 +81,10 @@ export function restorePenRows(store: ProjectStore, keys: readonly PenKey[]): Gr
 export const restoreAllPens = (store: ProjectStore): GraphicsEdit => restorePenRows(store, PEN_KEYS);
 
 /**
- * Projeto antigo: passa a usar a tabela nova (padrão, por escala). É a única ação que muda o desenho de um projeto que não
+ * Projeto antigo: passa a usar a tabela nova (padrão, igual em todas as escalas). É a única ação que muda o desenho de um projeto que não
  * tinha a tabela; antes dela, nada muda.
  */
-export function applyNewPenTable(store: ProjectStore, mode: PenMode = 'byScale'): GraphicsEdit {
+export function applyNewPenTable(store: ProjectStore, mode: PenMode = 'fixed'): GraphicsEdit {
   if (tabelaDoProjeto(store)) return OK;
   return gravar(store, undefined, defaultPenTable(mode), 'pen_undo_apply_table');
 }
@@ -92,7 +92,7 @@ export function applyNewPenTable(store: ProjectStore, mode: PenMode = 'byScale')
 /** Conjunto pronto (padrão, leve ou forte) na tabela do projeto, mantendo o modo de escala. */
 export function applyPenPreset(store: ProjectStore, id: PenTablePresetId): GraphicsEdit {
   const atual = tabelaDoProjeto(store);
-  return gravar(store, atual, penTablePreset(id, atual?.mode ?? 'byScale'), 'pen_undo_preset');
+  return gravar(store, atual, penTablePreset(id, atual?.mode ?? 'fixed'), 'pen_undo_preset');
 }
 
 /** Substitui a tabela inteira (conjunto do usuário). */
