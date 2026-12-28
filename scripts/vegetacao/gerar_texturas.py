@@ -16,7 +16,10 @@ import struct
 import sys
 import zlib
 
-import numpy as np
+try:
+    import numpy as np
+except ModuleNotFoundError:  # geradores puros (ex.: casca_areca_bambu_roughness) funcionam só com stdlib + Pillow
+    np = None  # type: ignore[assignment]
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "apps", "web", "public", "texturas-vegetacao")
 TAU = math.tau
@@ -506,8 +509,70 @@ def casca_dracena():
     print(f"  'casca_dracena.png': '#{m[0]:02x}{m[1]:02x}{m[2]:02x}'")
 
 
+def casca_areca_bambu_roughness():
+    """Mapa de rugosidade 2048x2048 (anéis de entrenó + estrias verticais) para casca_areca_bambu.jpg."""
+    import random
+    from PIL import Image
+
+    res = 2048
+    rng = random.Random(20261228)
+    aneis = 9
+    # Estrias verticais periódicas suaves (variação por coluna, estilo fibra de bambu).
+    fases_col = [rng.random() * TAU for _ in range(4)]
+    estrias_col = []
+    for x in range(res):
+        u = x / res
+        fib = (
+            0.45 * math.sin(TAU * (u * 24.0) + fases_col[0])
+            + 0.30 * math.sin(TAU * (u * 67.0) + fases_col[1])
+            + 0.15 * math.sin(TAU * (u * 149.0) + fases_col[2])
+            + 0.10 * math.sin(TAU * (u * 313.0) + fases_col[3])
+        )
+        estrias_col.append(fib * 0.045)
+
+    # Perfil vertical: internódio mais liso (cera, ~0.48) e anel nodal mais fosco/áspero (~0.76).
+    fases_lin = [rng.random() * TAU for _ in range(2)]
+    base_row = []
+    for y in range(res):
+        v = y / res
+        pos = (v * aneis) % 1.0
+        dist_no = min(pos, 1.0 - pos)
+        anel = math.exp(-((dist_no / 0.055) ** 2))
+        sombra_borda = math.exp(-(((dist_no - 0.065) / 0.025) ** 2))
+        ond = 0.022 * math.sin(TAU * v * 18.0 + fases_lin[0]) + 0.012 * math.sin(TAU * v * 54.0 + fases_lin[1])
+        r = 0.49 + 0.27 * anel + 0.05 * sombra_borda + ond
+        base_row.append(r)
+
+    # Monta bytes RGB em tons de cinza com variação determinística por célula.
+    linhas = []
+    for y in range(res):
+        ry = base_row[y]
+        row_bytes = bytearray(res * 3)
+        ruido_y = math.sin(y * 0.1731) * 0.012
+        for x in range(res):
+            micro = 0.018 * math.sin((x * 0.0913 + y * 0.0271) + 0.6 * math.sin(x * 0.0157))
+            val = ry + estrias_col[x] + ruido_y + micro
+            if val < 0.35:
+                val = 0.35
+            elif val > 0.90:
+                val = 0.90
+            b = int(round(val * 255.0))
+            idx = x * 3
+            row_bytes[idx] = b
+            row_bytes[idx + 1] = b
+            row_bytes[idx + 2] = b
+        linhas.append(bytes(row_bytes))
+
+    raw = b"".join(linhas)
+    img = Image.frombytes("RGB", (res, res), raw)
+    destino = os.path.join(OUT_DIR, "casca_areca_bambu_roughness.jpg")
+    img.save(destino, format="JPEG", quality=92, optimize=True)
+    print(f"  'casca_areca_bambu_roughness.jpg': {res}x{res} salvo em {destino}")
+
+
 # jabuticabeira e oiti: folhas miúdas em tools/vegetacao/gerar_texturas_copa_densa.py
 GERADORES = {
+    "casca_areca_bambu_roughness": casca_areca_bambu_roughness,
     "folha_ipe": folha_ipe,
     "folha_quaresmeira": lambda: atlas_ramo("folha_quaresmeira", 330, 100, 0.160, 0.082, [(62, 100, 40), (78, 116, 46), (52, 86, 36)], 0.58, forma="ovada", nervuras=3, nervura=(128, 156, 86)),
     "folha_arbusto_buxinho": lambda: atlas_ramo("folha_arbusto_buxinho", 340, 190, 0.100, 0.066, [(70, 116, 38), (90, 136, 46), (58, 100, 34)], 0.4, forma="obovada", nervuras=2),
