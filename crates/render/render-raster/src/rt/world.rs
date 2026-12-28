@@ -706,7 +706,12 @@ fn resolve_pt_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>, m
     (surf, false)
 }
 
-fn extract_entity_triangles(scene: &SceneSnapshot, entity: &SceneEntity, include_transparent: bool, medias: &MediasTexturas) -> Option<(CachedEntityOpaque, bool)> {
+fn extract_entity_triangles(
+    scene: &SceneSnapshot,
+    entity: &SceneEntity,
+    include_transparent: bool,
+    medias: &MediasTexturas,
+) -> Option<(CachedEntityOpaque, bool)> {
     extract_entity_triangles_with_extras(scene, &[], entity, include_transparent, 1.0, medias)
 }
 

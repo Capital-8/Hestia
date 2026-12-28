@@ -88,3 +88,10 @@ describe('faixas de fita no 3D (0.2.9)', () => {
     expect(fitasDaPeca({ ...pecaZ, tamanho: [0, 0.4] })).toEqual([]);
   });
 });
+
+describe('fita padrão das famílias', () => {
+  it('segue a cor da chapa: não desenha faixa, e as outras fitas da mesma peça continuam', () => {
+    const peca = { ...pecaZ, fita: { n: 'fita_pvc', s: 'fita_pvc', l: 'f_l', o: 'fita_pvc' } };
+    expect(fitasDaPeca(peca, { ...fitas, fita_pvc: { cor: '#e8e1d2' } }).map((f) => f.lado)).toEqual(['l']);
+  });
+});

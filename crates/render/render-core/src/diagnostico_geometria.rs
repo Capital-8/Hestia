@@ -72,11 +72,7 @@ type QPos = [i64; 3];
 
 #[inline]
 fn quantizar_pos(p: Vec3) -> QPos {
-    [
-        (p.x / QUANT_M).round() as i64,
-        (p.y / QUANT_M).round() as i64,
-        (p.z / QUANT_M).round() as i64,
-    ]
+    [(p.x / QUANT_M).round() as i64, (p.y / QUANT_M).round() as i64, (p.z / QUANT_M).round() as i64]
 }
 
 #[inline]
@@ -135,13 +131,7 @@ pub fn diagnosticar_entidade(entity: &SceneEntity) -> Option<DiagnosticoEntidade
             report.degenerados += 1;
             continue;
         }
-        let load = |idx: usize| -> Vec3 {
-            model.transform_point(Vec3::new(
-                mesh.positions[idx * 3],
-                mesh.positions[idx * 3 + 1],
-                mesh.positions[idx * 3 + 2],
-            ))
-        };
+        let load = |idx: usize| -> Vec3 { model.transform_point(Vec3::new(mesh.positions[idx * 3], mesh.positions[idx * 3 + 1], mesh.positions[idx * 3 + 2])) };
         let p0 = load(i0);
         let p1 = load(i1);
         let p2 = load(i2);
@@ -184,11 +174,7 @@ pub fn diagnosticar_entidade(entity: &SceneEntity) -> Option<DiagnosticoEntidade
         }
 
         let centroid = Vec3::new((p0.x + p1.x + p2.x) / 3.0, (p0.y + p1.y + p2.y) / 3.0, (p0.z + p1.z + p2.z) / 3.0);
-        let face_key = (
-            quantizar_pos(centroid),
-            quantizar_normal_abs(face_n),
-            (area / 1e-4).round() as i64,
-        );
+        let face_key = (quantizar_pos(centroid), quantizar_normal_abs(face_n), (area / 1e-4).round() as i64);
         let count = faces_seen.entry(face_key).or_insert(0);
         if *count >= 1 {
             report.faces_sobrepostas += 1;
@@ -234,11 +220,8 @@ pub fn diagnosticar_cena(snapshot: &SceneSnapshot) -> DiagnosticoGeometria {
             out.entidades.push(rep);
         }
     }
-    out.entidades.sort_by(|a, b| {
-        b.total_problemas()
-            .cmp(&a.total_problemas())
-            .then_with(|| a.id.cmp(&b.id))
-    });
+    out.entidades
+        .sort_by(|a, b| b.total_problemas().cmp(&a.total_problemas()).then_with(|| a.id.cmp(&b.id)));
     out
 }
 
@@ -303,17 +286,9 @@ mod tests {
         // Triângulo 0 normal +Z, triângulo 1 degenerado (colinear), triângulo 2 sobreposto ao 0,
         // e normais explícitas apontando para -Z (invertidas).
         let pos = vec![
-            0.0, 0.0, 0.0,
-            1.0, 0.0, 0.0,
-            0.0, 1.0, 0.0,
-            2.0, 0.0, 0.0, // colinear com 0 e 1
+            0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0, 0.0, 0.0, // colinear com 0 e 1
         ];
-        let normals = vec![
-            0.0, 0.0, -1.0,
-            0.0, 0.0, -1.0,
-            0.0, 0.0, -1.0,
-            0.0, 0.0, -1.0,
-        ];
+        let normals = vec![0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0];
         let idx = vec![
             0, 1, 2, // ok mas normal invertida
             0, 1, 3, // degenerado (área zero)

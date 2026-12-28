@@ -3,7 +3,7 @@ import { familiaDaBiblioteca, type Familia } from '@hestia/model';
 import { VisualizadorFamilia } from '@hestia/render';
 import { texturas3d } from '../../editor/texturas3d.ts';
 import { useUi } from '../../editor/state.ts';
-import { montarMateriaisFamilia } from './familiaMateriais3d.ts';
+import { montarMateriaisFamilia } from './materiaisFamilia.ts';
 
 /*
  * Miniatura 3D da galeria "Novo componente": o MESMO visualizador do editor de móveis, com os mesmos materiais da

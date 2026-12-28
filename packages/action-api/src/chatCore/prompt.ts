@@ -34,6 +34,9 @@ export const CHAT_SYSTEM_PROMPT =
   'A casa criada vem COMPLETA (terreno e recuos respeitados, ambientes, portas, janelas, varanda, garagem, laje, ' +
   'pisos, forros, telhado, escada e guarda-corpo): NÃO consulte, apague nem refaça nada dela. Termine dizendo medidas, ' +
   'área, premissas e alertas do resultado. ' +
+  'MÓVEL OU EQUIPAMENTO (criar ou alterar peça): antes, hestia_query {"kind":"criador.guia"} e siga o guia. ' +
+  'Use hestia_busca_referencia para buscar ficha/medidas, hestia_etapa_movel nas etapas (referencias, volume, pecas, final) ' +
+  'e hestia_capture {"kind":"movel","familiaId":"...","vista":"perspectiva|frente|lado|costas|baixo"} para ver o móvel (a imagem chega a você e ao chat). ' +
   'PEDIDOS DE ALTERAÇÃO no que já existe: ajuste pequeno (mover porta, trocar tipo, editar propriedade) não exige ' +
   'fluxograma; leia os ids com hestia_query (elementos.listar, elemento.ler) e não os adivinhe. ' +
   'Ações úteis: ambiente.completo {levelId,nome,origem?,largura,profundidade} (também exige fluxo.propor antes); ' +
@@ -145,11 +148,13 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
     function: {
       name: 'hestia_capture',
       description:
-        'Captura da vista (devolve só metadados). "plan" pede levelId; "section", sectionId; "sheet", sheetId.',
+        'Captura da vista; a imagem chega a você e aparece na conversa com legenda. "plan" pede levelId; "section", sectionId; "sheet", sheetId; "movel", familiaId (e vista opcional).',
       parameters: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['plan', '3d', 'section', 'sheet'] },
+          kind: { type: 'string', enum: ['plan', '3d', 'section', 'sheet', 'movel'] },
+          familiaId: { type: 'string', description: 'id da família do móvel (movel)' },
+          vista: { type: 'string', enum: ['perspectiva', 'frente', 'lado', 'costas', 'baixo'], description: 'ângulo da foto (movel)' },
           levelId: { type: 'string', description: 'nível (plan)' },
           sectionId: { type: 'string', description: 'seção (section)' },
           sheetId: { type: 'string', description: 'prancha (sheet)' },
@@ -163,6 +168,58 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
           bbox: { type: 'object', description: 'região da planta (m)', properties: { min: XY, max: XY } },
         },
         required: ['kind'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_busca_referencia',
+      description:
+        'Busca ficha técnica e medidas reais usando o provedor de IA configurado. Envia apenas fabricante, modelo, ano e tipo de peça.',
+      parameters: {
+        type: 'object',
+        properties: {
+          fabricante: { type: 'string', description: 'fabricante do item (opcional)' },
+          modelo: { type: 'string', description: 'nome ou código do modelo (opcional)' },
+          ano: { type: 'string', description: 'ano ou geração (opcional)' },
+          tipoPeca: { type: 'string', description: 'ex.: sofá, cadeira, carro sedã, armário' },
+        },
+        required: ['tipoPeca'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_etapa_movel',
+      description:
+        'Registra uma etapa do móvel no chat (referencias, volume, pecas, final). Nas etapas "referencias" e "volume" aguarda confirmação da pessoa se a opção estiver ligada.',
+      parameters: {
+        type: 'object',
+        properties: {
+          stage: { type: 'string', enum: ['referencias', 'volume', 'pecas', 'final'] },
+          title: { type: 'string', description: 'título curto da etapa' },
+          summary: { type: 'string', description: 'resumo das medidas ou mudanças' },
+          diffsMm: {
+            type: 'array',
+            description: 'diferenças em mm entre ficha e modelo',
+            items: {
+              type: 'object',
+              properties: {
+                nome: { type: 'string' },
+                fichaMm: { type: 'number' },
+                modeloMm: { type: 'number' },
+                diferencaMm: { type: 'number' },
+                diferencaPct: { type: 'number' },
+              },
+              required: ['nome', 'fichaMm', 'modeloMm', 'diferencaMm', 'diferencaPct'],
+            },
+          },
+        },
+        required: ['stage', 'title'],
         additionalProperties: false,
       },
     },

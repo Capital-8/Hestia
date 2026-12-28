@@ -13,11 +13,12 @@ import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { agentClient, connectAgent, disconnectAgent, useAgentUi } from '../../session/store.ts';
 import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
-import { Alternar, Aviso, Botao, Dica } from '../kit/index.ts';
+import { Alternar, Aviso, Botao, CampoNumero, Dica } from '../kit/index.ts';
 import { ChatConfigForm } from './ChatConfigForm.tsx';
 import { ChatConnect } from './ChatConnect.tsx';
 import { ConectarAssistente } from './ConectarAssistente.tsx';
 import './chatPanel.css';
+import './chatMovel.css';
 import './opcoesIA.css';
 
 export { ConectarAssistente } from './ConectarAssistente.tsx';
@@ -53,6 +54,7 @@ export function OpcoesIA(): ReactElement {
   const buscando = useChat((st) => st.buscandoModelos);
   const confirmarAntes = useChat((st) => st.confirmarAntes);
   const conferirVisual = useChat((st) => st.conferirVisual);
+  const movelPrefs = useChat((st) => st.movelPrefs);
   const [iniciais] = useState(conexoesIniciaisDaUrl);
   const [porta, setPorta] = useState(iniciais.port);
   const [token, setToken] = useState(iniciais.token);
@@ -159,12 +161,65 @@ export function OpcoesIA(): ReactElement {
         <Dica>{t('ia_opcoes_confirmar_dica')}</Dica>
       </div>
       {conectado ? (
-        <div className="ia-opcoes-confirmar">
-          <Alternar checked={conferirVisual} onChange={(v) => useChat.getState().definirConferirVisual(v)}>
-            {t('ia_opcoes_conferir_visual')}
-          </Alternar>
-          <Dica>{t('ia_opcoes_conferir_visual_dica')}</Dica>
-        </div>
+        <>
+          <div className="ia-opcoes-confirmar">
+            <Alternar checked={conferirVisual} onChange={(v) => useChat.getState().definirConferirVisual(v)}>
+              {t('ia_opcoes_conferir_visual')}
+            </Alternar>
+            <Dica>{t('ia_opcoes_conferir_visual_dica')}</Dica>
+          </div>
+          <div className="ia-opcoes-confirmar">
+            <Alternar
+              checked={movelPrefs.confirmStages}
+              onChange={(v) => useChat.getState().definirMovelPrefs({ confirmStages: v })}
+            >
+              {t('ia_opcoes_confirmar_etapas')}
+            </Alternar>
+            <Dica>{t('ia_opcoes_confirmar_etapas_dica')}</Dica>
+          </div>
+          <div className="ia-opcoes-confirmar">
+            <Alternar
+              checked={movelPrefs.webSearchEnabled}
+              onChange={(v) => useChat.getState().definirMovelPrefs({ webSearchEnabled: v })}
+            >
+              {t('ia_opcoes_busca_web')}
+            </Alternar>
+            <Dica>
+              {t('ia_opcoes_busca_web_dica')}{' '}
+              {info?.webSearchSupported ? t('ia_opcoes_busca_suporte_sim') : t('ia_opcoes_busca_suporte_nao')}
+            </Dica>
+          </div>
+          <div className="ia-opcoes-confirmar">
+            <Alternar
+              checked={movelPrefs.separateReviewEnabled}
+              onChange={(v) => useChat.getState().definirMovelPrefs({ separateReviewEnabled: v })}
+            >
+              {t('ia_opcoes_revisao_separada')}
+            </Alternar>
+            <Dica>{t('ia_opcoes_revisao_separada_dica')}</Dica>
+          </div>
+          <div className="ia-opcoes-movel-limites">
+            <label className="chat-legenda">
+              {t('ia_opcoes_limite_rodadas')}
+              <CampoNumero
+                decimals={0}
+                min={1}
+                max={8}
+                value={movelPrefs.maxRounds}
+                onCommit={(v) => useChat.getState().definirMovelPrefs({ maxRounds: Math.max(1, Math.min(8, Math.round(v))) })}
+              />
+            </label>
+            <label className="chat-legenda">
+              {t('ia_opcoes_limite_custo')}
+              <CampoNumero
+                decimals={2}
+                min={0.05}
+                value={movelPrefs.maxCostUsd}
+                onCommit={(v) => useChat.getState().definirMovelPrefs({ maxCostUsd: Math.max(0.05, Math.round(v * 100) / 100) })}
+              />
+            </label>
+          </div>
+        </>
       ) : null}
     </section>
   );

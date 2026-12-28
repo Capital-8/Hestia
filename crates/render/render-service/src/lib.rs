@@ -16,6 +16,7 @@ pub mod atmosphere_link;
 pub mod banco_fluidez_medidas;
 pub mod banco_previa_medidas;
 pub mod buffer;
+pub mod caixas_mudanca;
 #[cfg(feature = "native")]
 pub mod captura_blocos;
 pub mod captura_camadas;
@@ -25,7 +26,9 @@ pub mod cloud_occlusion;
 pub mod ddgi_link;
 pub mod dirty_scene;
 pub mod dispatch;
+#[cfg(feature = "native")]
 pub mod fila_quadro;
+#[cfg(feature = "native")]
 pub mod fluidez_chaves;
 pub mod frame_graph;
 #[cfg(test)]

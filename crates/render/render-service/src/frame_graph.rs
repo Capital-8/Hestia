@@ -67,12 +67,15 @@ use render_raster::params::{
 };
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 #[cfg(feature = "native")]
-use render_raster::pathtrace_cpu::{capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_PORTALS};
 use render_raster::pathtrace_cpu::{
-    pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_DDGI_CACHE, PATHTRACE_MAX_BOUNCES,
-    PATHTRACE_SUN_ANGULAR_TAN,
+    capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_DDGI_CACHE, PATHTRACE_FLAG_HAS_PORTALS,
 };
-use render_raster::rt::tlas::{build_tlas_cpu_cached, build_tlas_cpu_with_dynamic, build_tlas_cpu_with_wind, TlasBlasCache, TlasDynamicState, TlasGpu};
+use render_raster::pathtrace_cpu::{
+    pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN,
+};
+#[cfg(feature = "native")]
+use render_raster::rt::tlas::build_tlas_cpu_with_wind;
+use render_raster::rt::tlas::{build_tlas_cpu_cached, build_tlas_cpu_with_dynamic, TlasBlasCache, TlasDynamicState, TlasGpu};
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
     RtShadowPass, WorldTriCache,
@@ -888,6 +891,12 @@ impl ReadbackRing {
     #[must_use]
     pub fn capacity(&self) -> usize {
         self.slots.len()
+    }
+
+    /// Sequência do próximo quadro reservado.
+    #[must_use]
+    pub const fn proxima_seq(&self) -> u64 {
+        self.next_seq
     }
 
     /// Reserva um buffer livre. `None` significa que **todos** estão ocupados: só então o
@@ -1727,6 +1736,10 @@ pub struct FrameGraph {
     wind_shadow_frame: u64,
     /// Estágio 4 (`use_capture_plan`) já travou o DDGI convergido sem misturar amostras antigas.
     idle_ddgi_frozen: bool,
+    /// O último quadro deixou o volume de luz do interior por fechar.
+    luz_interior_pendente: bool,
+    /// Chave da última geometria comparada com a do BVH em uso.
+    mudanca_vista: u64,
     /// F6: índice de amostra em que o DDGI convergiu e travou durante o refino atual.
     idle_ddgi_lock_frame: Option<u32>,
     /// F6: máscara `shadow.rt` já contém amostra válida da pose estática corrente (reuso ímpar).
@@ -2091,6 +2104,8 @@ struct RtScene {
     bvh: GpuBvh,
     bounds: ([f32; 3], [f32; 3]),
     tri_surfaces: Option<(wgpu::Buffer, u64)>,
+    /// Triângulos deste BVH, para saber onde a geometria seguinte difere.
+    triangulos: Vec<crate::caixas_mudanca::Triangulo>,
     /// Chave das superfícies em `tri_surfaces`: cor ou textura pode mudar sem a geometria mudar.
     surf_key: u64,
     has_glass: bool,
@@ -2402,6 +2417,8 @@ impl FrameGraph {
             last_shadow_frame: None,
             wind_shadow_frame: 0,
             idle_ddgi_frozen: false,
+            luz_interior_pendente: false,
+            mudanca_vista: 0,
             idle_ddgi_lock_frame: None,
             idle_rt_valid: false,
             idle_ao_valid: false,
@@ -2765,6 +2782,24 @@ impl FrameGraph {
         self.height
     }
 
+    /// Sequência que o anel de leitura dará ao próximo quadro da prévia. O anel vive no grafo e
+    /// sobrevive à troca de sessão/renderer: quem casa quadro lido com quadro submetido parte daqui.
+    #[must_use]
+    pub fn preview_proxima_seq(&self) -> u64 {
+        self.preview_readback.ring.proxima_seq()
+    }
+
+    /// A luz do interior ainda não fechou: a prévia parada não pode dar a imagem por concluída.
+    #[must_use]
+    pub const fn luz_interior_pendente(&self) -> bool {
+        self.luz_interior_pendente
+    }
+
+    /// Verdadeiro uma vez quando a luz do interior fecha: a acumulação parada deve recomeçar.
+    pub fn tomar_luz_interior_fechada(&mut self) -> bool {
+        self.ddgi.as_mut().is_some_and(DdgiLink::tomar_fechamento)
+    }
+
     /// Liga/desliga a política "mais novo vence" no anel de leitura da prévia.
     pub fn set_preview_latest_wins(&mut self, enabled: bool) {
         self.preview_readback.latest_wins_readback = enabled;
@@ -2847,6 +2882,7 @@ impl FrameGraph {
                     key: finished.world.key,
                     bvh,
                     bounds: finished.world.bounds,
+                    triangulos: crate::caixas_mudanca::resumo(&finished.world.positions, &finished.world.indices),
                     tri_surfaces: finished.surfaces.as_ref().map(|s| upload_tri_surfaces(&self.gpu, &s.surfaces)),
                     surf_key: finished.surfaces.as_ref().map_or(0, |s| s.key),
                     has_glass: self.idle_scene_glass,
@@ -4529,6 +4565,9 @@ impl FrameGraph {
                     && (!need_surfaces || rt_scene.tri_surfaces.is_some())
                     && self.world_cache.chave_se_inalterada(scene, need_surfaces) == Some(rt_scene.key)
             });
+        // Prévia com o BVH novo ainda em construção: o anterior segue em uso. Sem ele, a indireta e as sombras das luzes
+        // apagavam por instantes a cada edição e a sala inteira clareava de azul.
+        let mut bvh_anterior = false;
         let rt_skip = if !rt_bvh_needed || rt_inalterado {
             None
         } else {
@@ -4603,6 +4642,7 @@ impl FrameGraph {
                             key: world.key,
                             bvh,
                             bounds: finished.world.bounds,
+                            triangulos: crate::caixas_mudanca::resumo(&finished.world.positions, &finished.world.indices),
                             tri_surfaces,
                             surf_key: finished.surfaces.as_ref().map_or(0, |s| s.key),
                             has_glass: false,
@@ -4615,12 +4655,26 @@ impl FrameGraph {
                     .as_ref()
                     .is_none_or(|rt_scene| rt_scene.key != world.key || rt_scene.has_glass != tri_has_glass)
                 {
-                    self.rt_scene = None;
                     if upload_failed {
+                        self.rt_scene = None;
                         Some("BVH da sombra RT não coube (pilha ou limite de compute)")
                     } else {
+                        // Já no primeiro quadro, antes de o BVH novo existir, a composição sabe onde a luz antiga não vale.
+                        if let (Some(rt_scene), Some(ddgi)) = (self.rt_scene.as_ref(), self.ddgi.as_mut()) {
+                            if rt_scene.key != world.key && self.mudanca_vista != world.key {
+                                self.mudanca_vista = world.key;
+                                let novos = crate::caixas_mudanca::resumo(&world.positions, &world.indices);
+                                ddgi.notar_mudanca(crate::caixas_mudanca::diferenca(&rt_scene.triangulos, &novos));
+                            }
+                        }
                         self.rt_async.submit(world, surfaces_opt);
-                        Some("BVH da sombra RT em construção em segundo plano")
+                        bvh_anterior = self.rt_scene.as_ref().is_some_and(|rt_scene| !need_surfaces || rt_scene.tri_surfaces.is_some());
+                        if bvh_anterior {
+                            None
+                        } else {
+                            self.rt_scene = None;
+                            Some("BVH da sombra RT em construção em segundo plano")
+                        }
                     }
                 } else {
                     if need_surfaces {
@@ -4648,6 +4702,7 @@ impl FrameGraph {
                         key: world.key,
                         bvh,
                         bounds: world.bounds,
+                        triangulos: crate::caixas_mudanca::resumo(&world.positions, &world.indices),
                         tri_surfaces: None,
                         surf_key: 0,
                         has_glass: tri_has_glass,
@@ -4659,7 +4714,7 @@ impl FrameGraph {
                         if rt_scene.tri_surfaces.is_none() || rt_scene.surf_key != surfaces.key {
                             let (buf, bytes) = upload_tri_surfaces(&self.gpu, &surfaces.surfaces);
                             rt_scene.tri_surfaces = Some((buf, bytes));
-                                rt_scene.surf_key = surfaces.key;
+                            rt_scene.surf_key = surfaces.key;
                         }
                     }
                 }
@@ -4772,6 +4827,8 @@ impl FrameGraph {
         // Jitter (F4.5) desloca a projeção em NDC; o GBuffer remove esse deslocamento na velocidade.
         // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
         let ddgi_ready = !pt_ready && self.ddgi.is_some() && gi_plan.enabled && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
+        // O volume já montado continua valendo na imagem mesmo sem o BVH do quadro.
+        let ddgi_compoe = ddgi_ready || (!still && !pt_ready && gi_plan.enabled && self.ddgi.as_ref().is_some_and(DdgiLink::tem_luz));
         if !still && repouso.em_repouso() {
             if !self.idle_ddgi_frozen && ddgi_ready {
                 let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
@@ -4790,7 +4847,7 @@ impl FrameGraph {
                     ground_enabled: ground.entity.is_some(),
                     ground_color,
                 };
-                if ddgi.warm_for_capture(&info) {
+                if ddgi.warm_for_capture(&info) && !(info.enclosed && ddgi.interior_incompleto()) {
                     self.idle_ddgi_frozen = true;
                     self.idle_ddgi_lock_frame = Some(repouso.amostra_indice);
                 }
@@ -4822,7 +4879,7 @@ impl FrameGraph {
                 interior_sky_visibility_without_gi(
                     sky_visibility_for_frame,
                     interior_day,
-                    ddgi_ready && self.ddgi.as_ref().is_some_and(|ddgi| ddgi.full_passes_done() >= 1),
+                    ddgi_compoe && self.ddgi.as_ref().is_some_and(DdgiLink::tem_luz),
                 ),
                 0.0,
                 frame_sky.light_night_boost,
@@ -5624,7 +5681,7 @@ impl FrameGraph {
                 self.sky_seen.encode(&self.gpu.device, &self.gpu.queue, &mut encoder, None);
             }
         }
-        if ddgi_ready {
+        if ddgi_compoe {
             // Desliga SH9 difuso plano e sky_fill não ocluído: o volume DDGI substitui o ambiente difuso indireto
             // (e já aplica `sh9_fallback` por pixel nas sondas ainda inativas durante a 1ª passada).
             uniforms.lighting[0] = 0.0;
@@ -5850,7 +5907,31 @@ impl FrameGraph {
                     && camera_moving
                     && self.ddgi.as_ref().expect("ddgi validado").ready_for_motion_cadence()
                     && (self.jitter_frame & 1) == 1;
-                if !gi_capture_freeze && !skip_motion_ddgi {
+                if !still && self.last_enclosed {
+                    let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
+                    let chaves = (rt_scene.key, rt_scene.surf_key);
+                    self.ddgi.as_mut().expect("ddgi validado").notar_superficies(chaves);
+                }
+                // Interior já fechado: nada a recalcular até a cena, a grade ou a luz mudarem (também andando).
+                let interior_pronto = !still && self.last_enclosed && {
+                    let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
+                    !self.ddgi.as_ref().expect("ddgi validado").precisa_atualizar(&DdgiSceneLighting {
+                        scene_hash: &scene.scene_hash,
+                        scene_bounds: rt_scene.bounds,
+                        camera_pos: camera.position,
+                        enclosed: true,
+                        sky: &ddgi_sky,
+                        night: 1.0 - daylight,
+                        light_night_boost: frame_sky.light_night_boost,
+                        ambient_strength: AMBIENT_STRENGTH,
+                        gi_scale: settings.gi_intensity(),
+                        point_light_count: scene.lights.len() as u32,
+                        ground_enabled: ground.entity.is_some(),
+                        ground_color,
+                    })
+                };
+                // Com o BVH anterior as sondas esperam: a conta nova só começa com a geometria nova.
+                if !gi_capture_freeze && !skip_motion_ddgi && !interior_pronto && !bvh_anterior {
                     let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
                     let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref().expect("tri_surfaces validado");
                     let ddgi = self.ddgi.as_mut().expect("ddgi validado");
@@ -5883,6 +5964,7 @@ impl FrameGraph {
                     let budget_override = repouso
                         .ddgi_budget
                         .or_else(|| (!camera_moving && ddgi.full_passes_done() < 6).then_some(preview_stationary_ddgi_budget(scene.lights.len())));
+                    ddgi.sequencia_previa = !still;
                     let desc = {
                         ddgi.set_pre_exp_scale(frame_sky.pre_exp_scale);
                         ddgi.set_max_radiance_override(if frame_sky.pre_exp_scale > 1.01 {
@@ -5892,6 +5974,7 @@ impl FrameGraph {
                         });
                         ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, budget_override, gi_divisor)
                     };
+                    ddgi.sequencia_previa = false;
                     ddgi.encode_update(
                         &self.gpu.device,
                         &self.gpu.queue,
@@ -5982,8 +6065,11 @@ impl FrameGraph {
                     }
                 }
             }
+            if let Some(ddgi) = self.ddgi.as_mut() {
+                ddgi.atualizar_defasagem(&self.gpu.queue, bvh_anterior);
+            }
             // W37: soma a irradiância difusa indireta das sondas DDGI em resolução cheia no `hdr`.
-            if ddgi_ready {
+            if ddgi_compoe {
                 if let (Some(ddgi), Some(ao_view)) = (self.ddgi.as_ref(), self.ao.ao_full_view()) {
                     ddgi.encode_composite(
                         &self.gpu.device,
@@ -6608,7 +6694,11 @@ impl FrameGraph {
                     exposure_ev_cap,
                 )
             });
-        let gi_settling = (ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling)) || self.idle_rt.as_ref().is_some_and(IdleRtPass::settling);
+        self.luz_interior_pendente =
+            !still && ddgi_ready && self.last_enclosed && (bvh_anterior || self.ddgi.as_ref().is_some_and(DdgiLink::interior_incompleto));
+        let gi_settling = self.luz_interior_pendente
+            || (ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling))
+            || self.idle_rt.as_ref().is_some_and(IdleRtPass::settling);
         let bvh_settling = self.rt_async.is_pending();
         let settling = frame_settling(cloud_settling || gi_settling || bvh_settling, exposure_settling, self.taa_warmup);
 
@@ -8109,6 +8199,7 @@ impl FrameGraph {
                     key: pt_world.key,
                     bvh,
                     bounds: pt_world.bounds,
+                    triangulos: crate::caixas_mudanca::resumo(&pt_world.positions, &pt_world.indices),
                     tri_surfaces: Some((buf, bytes)),
                     surf_key: pt_surfs.key,
                     has_glass: hg,

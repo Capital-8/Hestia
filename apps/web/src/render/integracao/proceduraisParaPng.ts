@@ -151,12 +151,15 @@ async function decodificarPorBitmap(bytes: Uint8Array<ArrayBuffer>): Promise<Rgb
  * por `VideoFrame.copyTo`; onde o WebCodecs de imagem não existe (WebKitGTK), por `decodificarPorBitmap`. Fora do
  * navegador (node, web/WASM) nenhum dos dois existe e devolve `null` (o material fica na cor, com aviso).
  */
-export const decodificadorWebpDoWebview: DecodificadorWebp = async (receita) => {
+export const decodificadorWebpDoWebview: DecodificadorWebp = (receita) =>
+  decodificarBasicaWebp(receita, typeof import.meta.env?.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/');
+
+/** O mesmo leitor com o endereço base dado por quem chama (o worker de texturas recebe o da página). */
+export async function decodificarBasicaWebp(receita: string, base: string): ReturnType<DecodificadorWebp> {
   const id = receita.startsWith('basica:') ? receita.slice('basica:'.length) : '';
   if (!id) return null;
   const g = globalThis as unknown as GlobaisWebCodecs;
   if (typeof fetch !== 'function') return null;
-  const base = typeof import.meta.env?.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/';
   const uri = `${base.replace(/\/+$/, '')}/texturas-basicas/${id}.webp`;
   try {
     const resposta = await fetch(uri);
@@ -192,7 +195,7 @@ export const decodificadorWebpDoWebview: DecodificadorWebp = async (receita) => 
   } catch {
     return null;
   }
-};
+}
 
 /** Divide `proc:<tipo>:<cor1>:<cor2>` e desenha o tipo conhecido; `null` para tipo/cores inválidos. */
 function rgbaDaReceitaProc(receita: string): RgbaDecodificado | null {

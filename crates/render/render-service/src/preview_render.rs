@@ -435,6 +435,8 @@ pub struct PreviewRenderer {
     repouso: RefinoRepouso,
     /// `(seq, now_ms, estagio, amostras_estagio)` das submissões ainda não publicadas.
     submissoes: VecDeque<(u64, u64, EstagioRepouso, u32)>,
+    /// Término do último quadro lido: com 2 em voo, a espera atrás dele não conta no tempo do seguinte.
+    ultimo_termino_ms: Option<u64>,
     /// Sequência que o anel de leitura vai atribuir à próxima submissão.
     proxima_seq: u64,
     /// Quadros de repouso com `seq < descartar_antes_seq` serão descartados se uma interação já começou.
@@ -470,6 +472,12 @@ pub struct PreviewRenderer {
     chaves: ChavesFluidez,
     /// Fila limitada (1 em voo + 1 esperando, mais novo vence) quando `chaves.sem_fila` está ligada.
     fila: FilaQuadro,
+}
+
+/// Tempo próprio do quadro: `término − max(submissão, término do anterior)`.
+fn tempo_proprio_ms(submissao_ms: u64, termino_anterior_ms: Option<u64>, termino_ms: u64) -> f64 {
+    let inicio = termino_anterior_ms.map_or(submissao_ms, |anterior| submissao_ms.max(anterior));
+    termino_ms.saturating_sub(inicio) as f64
 }
 
 impl PreviewRenderer {
@@ -566,6 +574,9 @@ impl PreviewRenderer {
         let chaves = ChavesFluidez::from_env();
         let mut graph = graph;
         graph.set_preview_latest_wins(chaves.sem_fila);
+        let seq_inicial = graph.preview_proxima_seq();
+        let mut fila = FilaQuadro::com_modo(chaves.modo_em_voo);
+        fila.reiniciar(seq_inicial);
         let (nivel_detectado, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
         let memoria_limite_bytes = limite_adaptador_bytes(vram_dedicada_sistema_mb(graph.adapter()));
         Ok(Self {
@@ -588,8 +599,9 @@ impl PreviewRenderer {
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
-            proxima_seq: 0,
-            descartar_antes_seq: 0,
+            ultimo_termino_ms: None,
+            proxima_seq: seq_inicial,
+            descartar_antes_seq: seq_inicial,
             idle_capture_seed: None,
             ultimo_quadro: None,
             ultima_chave: None,
@@ -607,7 +619,7 @@ impl PreviewRenderer {
             memoria: None,
             memoria_limite_bytes,
             chaves,
-            fila: FilaQuadro::com_modo(chaves.modo_em_voo),
+            fila,
         })
     }
 
@@ -670,6 +682,7 @@ impl PreviewRenderer {
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
+            ultimo_termino_ms: None,
             proxima_seq: 0,
             descartar_antes_seq: 0,
             idle_capture_seed: None,
@@ -718,6 +731,7 @@ impl PreviewRenderer {
         self.orcamento.reiniciar();
         self.repouso.reiniciar();
         self.submissoes.clear();
+        self.ultimo_termino_ms = None;
         self.descartar_antes_seq = self.proxima_seq;
         self.fila.reiniciar(self.proxima_seq);
         self.idle_capture_seed = None;
@@ -995,6 +1009,7 @@ impl PreviewRenderer {
             // em repouso recomeça, como numa mudança de câmera.
             self.repouso.reiniciar();
             self.submissoes.clear();
+            self.ultimo_termino_ms = None;
             self.descartar_antes_seq = self.proxima_seq;
             self.fila.reiniciar(self.proxima_seq);
             self.idle_capture_seed = None;
@@ -1324,7 +1339,12 @@ impl PreviewRenderer {
         };
 
         let render_started = std::time::Instant::now();
-        let seq = self.proxima_seq;
+        // Com canal de pixels quem numera é o anel do grafo; na janela nativa não há leitura.
+        let seq = if self.native.is_some() {
+            self.proxima_seq
+        } else {
+            graph.preview_proxima_seq()
+        };
         graph.set_preview_orcamento_nivel(Some(self.orcamento_nivel));
         graph.set_highlight(highlight_frame);
         let frame: Frame = graph
@@ -1341,7 +1361,7 @@ impl PreviewRenderer {
                 u8::try_from(render_scale_pct).unwrap_or(u8::MAX),
             );
         }
-        self.proxima_seq = self.proxima_seq.wrapping_add(1);
+        self.proxima_seq = seq.wrapping_add(1);
         let amostras_submetidas = plano_repouso.amostra_indice.saturating_add(1);
         if self.chaves.sem_fila {
             let _ = self.fila.tomar_para_submeter(seq, plano_repouso.em_repouso(), amostras_submetidas);
@@ -1364,9 +1384,17 @@ impl PreviewRenderer {
         // Ao fechar a escada de refino (nativo, shm ou ws), para de despachar trabalho até haver mudança.
         let concluido_agora = self.repouso.concluido(&config_repouso);
         let convergido_agora = concluido_agora && plano_repouso.estagio != EstagioRepouso::Movendo;
+        // A luz nova acabou de entrar (ou a primeira fechou): como num movimento de câmera, a imagem parada recomeça,
+        // senão a média guarda por cima o que foi acumulado com a luz anterior.
+        let luz_fechou = graph.tomar_luz_interior_fechada();
+        if luz_fechou {
+            self.repouso.reiniciar();
+            self.idle_capture_seed = None;
+        }
+        let convergido_agora = convergido_agora && !luz_fechou && !graph.luz_interior_pendente();
         self.converged = convergido_agora;
         self.gate
-            .settle((frame.stats.settling || (plano_repouso.em_repouso() && !concluido_agora)) && !convergido_agora);
+            .settle(luz_fechou || (frame.stats.settling || (plano_repouso.em_repouso() && !concluido_agora)) && !convergido_agora);
         if let Some(native) = self.native.as_mut() {
             native.last_settling = frame.stats.settling && !convergido_agora;
             native.converged = convergido_agora;
@@ -1395,7 +1423,7 @@ impl PreviewRenderer {
         moved
     }
 
-    /// Tempo de GPU do quadro `seq` (submissão → leitura pronta). Descarta submissões que o anel
+    /// Tempo de GPU do quadro `seq` (submissão, ou término do anterior se depois, → leitura pronta). Descarta submissões que o anel
     /// já jogou fora (latest-wins) e não inventa amostra quando a sequência não casa.
     fn amostra_quadro(&mut self, seq: u64, agora_ms: u64) -> Option<(f64, bool, EstagioRepouso, u32)> {
         while self.submissoes.front().is_some_and(|(submetida, _, _, _)| *submetida < seq) {
@@ -1406,7 +1434,9 @@ impl PreviewRenderer {
             return None;
         }
         self.submissoes.pop_front();
-        Some((agora_ms.saturating_sub(inicio_ms) as f64, estagio.em_repouso(), estagio, amostras))
+        let tempo_ms = tempo_proprio_ms(inicio_ms, self.ultimo_termino_ms, agora_ms);
+        self.ultimo_termino_ms = Some(agora_ms);
+        Some((tempo_ms, estagio.em_repouso(), estagio, amostras))
     }
 
     /// Publica um quadro do anel já lido, na geometria em que ele foi renderizado. No `ws` o
@@ -1439,6 +1469,7 @@ impl PreviewRenderer {
         self.orcamento.reiniciar();
         self.repouso.reiniciar();
         self.submissoes.clear();
+        self.ultimo_termino_ms = None;
         self.idle_capture_seed = None;
         self.descartar_antes_seq = self.proxima_seq;
         self.fila.reiniciar(self.proxima_seq);
@@ -1600,6 +1631,13 @@ pub fn camera_to_core(camera: &render_protocol::Camera) -> Result<CoreCamera, St
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tempo_proprio_desconta_a_espera_atras_do_quadro_anterior() {
+        assert_eq!(super::tempo_proprio_ms(100, None, 130), 30.0);
+        assert_eq!(super::tempo_proprio_ms(100, Some(130), 160), 30.0);
+        assert_eq!(super::tempo_proprio_ms(100, Some(90), 130), 30.0);
+    }
+
     /// Janela fixa dos testes do portão (os literais abaixo foram escritos para 33 ms); a constante
     /// de produção tem o próprio teste.
     const JANELA_DOS_TESTES_MS: u64 = 33;

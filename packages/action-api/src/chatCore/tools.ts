@@ -4,10 +4,11 @@
  * Compartilhado entre o transporte nativo no app (E1) e o bridge MCP externo (`tools/hestia-mcp`).
  */
 
-import type { ChatPedidoDetalhe } from '../chat.ts';
+import type { ChatCriticReport, ChatDiffMedida, ChatImage, ChatMovelStage, ChatPedidoDetalhe, ChatStageDecision, ChatVisualCapture } from '../chat.ts';
+import { CHAT_LIMITS } from '../chat.ts';
 import { detalharPedido } from './pedido.ts';
-import { normalizeCapture, type CaptureBBox, type CaptureCamera, type CaptureKind, type CaptureRequest, type CaptureResult } from '../capture.ts';
-import type { ChatCriticReport } from '../chat.ts';
+import { normalizeCapture, VISTAS_MOVEL, type CaptureBBox, type CaptureCamera, type CaptureKind, type CaptureRequest, type CaptureResult, type VistaMovel } from '../capture.ts';
+import { executarBuscaRef, executarEtapaMovel, extrairComparacaoVisual, extrairImagemVisualGenerica, legendaDaCaptura } from './toolsMovel.ts';
 import { ActionError, type DescribedAction, type JsonValue } from '../types.ts';
 import {
   diffOf,
@@ -44,6 +45,9 @@ export interface ChatToolContext {
   readonly group: string;
   readonly permitir: (proposta: ChatProposta) => Promise<boolean>;
   readonly aoAplicar: () => void;
+  readonly buscarReferencia?: ChatToolPorts['buscarReferencia'];
+  readonly registrarEtapa?: ChatToolPorts['registrarEtapa'];
+  readonly obterImagemEtapa?: ChatToolPorts['obterImagemEtapa'];
 }
 
 /** Executor injetável (o transporte liga nas portas do host; os testes usam um spy). */
@@ -58,6 +62,20 @@ export interface ChatToolPorts {
   readonly capture: (request: CaptureRequest) => Promise<CaptureResult>;
   readonly undo?: () => Promise<UndoResult>;
   readonly criticar?: () => Promise<ChatCriticReport | null>;
+  readonly buscarReferencia?: (pedido: {
+    readonly fabricante?: string;
+    readonly modelo?: string;
+    readonly ano?: string;
+    readonly tipoPeca: string;
+  }) => Promise<JsonValue>;
+  readonly registrarEtapa?: (dados: {
+    readonly stage: ChatMovelStage;
+    readonly title: string;
+    readonly summary?: string;
+    readonly diffsMm?: readonly ChatDiffMedida[];
+    readonly image?: ChatImage;
+  }) => Promise<{ readonly stageId: string; readonly decisao: ChatStageDecision }>;
+  readonly obterImagemEtapa?: (stage: ChatMovelStage) => Promise<ChatImage | undefined>;
   readonly contexto?: ChatToolContext;
 }
 
@@ -65,6 +83,10 @@ export interface ChatToolPorts {
 export interface ChatToolOutcome {
   readonly detail: string;
   readonly result: JsonValue;
+  /** Imagens geradas pela ferramenta (enviadas à IA com visão e exibidas no chat com legenda). */
+  readonly visualCaptures?: readonly ChatVisualCapture[];
+  /** Comandos aplicados (uso interno do ciclo de refino/rollback; removido antes de enviar à IA). */
+  readonly appliedCommands?: readonly unknown[];
 }
 
 type Args = Readonly<Record<string, JsonValue>>;
@@ -225,10 +247,19 @@ function erroDeApply(resultado: Extract<ApplyResult, { ok: false }>): ActionErro
   return new ActionError(codigo, resultado.message, { rev: resultado.rev });
 }
 
+/** Imagem em base64 nunca vai como texto ao modelo (estouraria a conversa). */
+function semBase64(valor: JsonValue): JsonValue {
+  return isRecord(valor) && typeof valor.imagemBase64 === 'string' ? ({ ...valor, imagemBase64: 'imagem omitida nesta conversa' } as unknown as JsonValue) : valor;
+}
+
 async function consultar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
   const kind = textoObrigatorio(args, 'kind', 160);
   const resultado = (await portas.query(kind, parametros(args))) ?? null;
-  return saida(resumoConsulta(kind, resultado), { kind, result: resultado });
+  const visualCaptures = extrairImagemVisualGenerica(kind, resultado);
+  return {
+    ...saida(resumoConsulta(kind, resultado), { kind, result: semBase64(resultado) }),
+    ...(visualCaptures.length > 0 ? { visualCaptures } : {}),
+  };
 }
 
 async function descrever(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
@@ -272,10 +303,17 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     ...(saidaAcao.result !== undefined ? { result: saidaAcao.result } : {}),
   };
   if (commands.length === 0) {
-    const semGravar = { ...base, applied: false } as unknown as JsonValue;
+    const cmp = extrairComparacaoVisual(id, base, saidaAcao.result, saida);
+    if (cmp) return cmp;
+    const visualCaptures = extrairImagemVisualGenerica(id, saidaAcao.result);
+    const semImagem = 'result' in base ? { ...base, result: semBase64(base.result as JsonValue) } : base;
+    const semGravar = { ...semImagem, applied: false } as unknown as JsonValue;
     // O fluxograma vai inteiro para o painel desenhar (ao modelo segue só o resumo, ver `turn.ts`).
     if (id === 'fluxo.propor') return { detail: 'fluxograma proposto', result: semGravar };
-    return saida('sem alterações', semGravar);
+    return {
+      ...saida('sem alterações', semGravar),
+      ...(visualCaptures.length > 0 ? { visualCaptures } : {}),
+    };
   }
   const ensaio = await portas.apply(id, commands, { baseRev: saidaAcao.rev, dryRun: true });
   if (!ensaio.ok) throw erroDeApply(ensaio);
@@ -304,14 +342,17 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
   });
   if (!aplicado.ok) throw erroDeApply(aplicado);
   contexto?.aoAplicar();
-  return saida(`aplicado: ${aplicado.applied} (rev ${aplicado.rev})`, {
-    ...base,
-    dryRun: false,
-    applied: true,
-    appliedCommands: aplicado.applied,
-    rev: aplicado.rev,
-    diff,
-  } as unknown as JsonValue);
+  return {
+    ...saida(`aplicado: ${aplicado.applied} (rev ${aplicado.rev})`, {
+      ...base,
+      dryRun: false,
+      applied: true,
+      appliedCommands: aplicado.applied,
+      rev: aplicado.rev,
+      diff,
+    } as unknown as JsonValue),
+    appliedCommands: commands,
+  };
 }
 
 async function desfazer(portas: ChatToolPorts): Promise<ChatToolOutcome> {
@@ -331,12 +372,18 @@ function normalizarBBox(bbox: CaptureBBox): CaptureBBox {
 
 async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
   const kind = textoObrigatorio(args, 'kind', 20);
-  if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet') {
+  if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet' && kind !== 'movel') {
     throw new ActionError('invalid_params', `captura inválida: "${kind}"`);
   }
   const levelId = textoOpcional(args, 'levelId', 160);
   const sectionId = textoOpcional(args, 'sectionId', 160);
   const sheetId = textoOpcional(args, 'sheetId', 160);
+  const familiaId = textoOpcional(args, 'familiaId', 160);
+  const vistaBruta = textoOpcional(args, 'vista', 32);
+  if (vistaBruta !== undefined && !(VISTAS_MOVEL as readonly string[]).includes(vistaBruta)) {
+    throw new ActionError('invalid_params', `vista inválida: "${vistaBruta}"`);
+  }
+  const vista = vistaBruta as VistaMovel | undefined;
   const width = lado(args, 'width');
   const height = lado(args, 'height');
   const camera = args.camera === undefined || args.camera === null ? undefined : normalizarCamera(args.camera as unknown as CaptureCamera);
@@ -346,18 +393,62 @@ async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     ...(levelId === undefined ? {} : { levelId }),
     ...(sectionId === undefined ? {} : { sectionId }),
     ...(sheetId === undefined ? {} : { sheetId }),
+    ...(familiaId === undefined ? {} : { familiaId }),
+    ...(vista === undefined ? {} : { vista }),
     ...(width === undefined ? {} : { width }),
     ...(height === undefined ? {} : { height }),
     ...(camera === undefined ? {} : { camera }),
     ...(bbox === undefined ? {} : { bbox }),
   };
+  normalizeCapture(request);
   const png = await portas.capture(request);
-  return saida(`png ${png.width}x${png.height}`, {
-    kind: png.kind,
-    mime: png.mime,
-    width: png.width,
-    height: png.height,
-  });
+  const legenda = legendaDaCaptura(png.kind, request);
+  const visualKind: ChatVisualCapture['kind'] = png.kind === 'sheet' ? 'plan' : png.kind;
+  const visualCaptures: ChatVisualCapture[] =
+    png.mime === 'image/png' && png.base64.length > 0 && png.base64.length <= CHAT_LIMITS.maxImageBase64
+      ? [{
+          kind: visualKind,
+          label: legenda,
+          image: { mime: 'image/png', base64: png.base64, width: png.width, height: png.height, caption: legenda },
+        }]
+      : [];
+  const detalhe = png.kind === 'movel' ? `${legenda} (${png.width}x${png.height})` : `png ${png.width}x${png.height}`;
+  return {
+    ...saida(detalhe, {
+      kind: png.kind,
+      mime: png.mime,
+      width: png.width,
+      height: png.height,
+      ...(png.kind === 'movel' ? { legenda } : {}),
+      ...(familiaId === undefined ? {} : { familiaId }),
+      ...(vista === undefined ? {} : { vista }),
+    }),
+    ...(visualCaptures.length > 0 ? { visualCaptures } : {}),
+  };
+}
+
+async function buscarRef(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const tipoPeca = textoObrigatorio(args, 'tipoPeca', 80);
+  const fabricante = textoOpcional(args, 'fabricante', 80);
+  const modelo = textoOpcional(args, 'modelo', 100);
+  const ano = textoOpcional(args, 'ano', 32);
+  return executarBuscaRef(
+    { ...(fabricante ? { fabricante } : {}), ...(modelo ? { modelo } : {}), ...(ano ? { ano } : {}), tipoPeca },
+    portas,
+    saida,
+  );
+}
+
+async function etapaMovel(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const stage = textoObrigatorio(args, 'stage', 32);
+  const title = textoObrigatorio(args, 'title', 160);
+  const summary = textoOpcional(args, 'summary', 800);
+  const diffsMm = Array.isArray(args.diffsMm) ? (args.diffsMm as unknown as readonly ChatDiffMedida[]) : undefined;
+  return executarEtapaMovel(
+    { stage, title, ...(summary === undefined ? {} : { summary }), ...(diffsMm === undefined ? {} : { diffsMm }) },
+    portas,
+    saida,
+  );
 }
 
 export async function executeChatTool(
@@ -370,6 +461,8 @@ export async function executeChatTool(
   if (name === 'hestia_schema') return descrever(reg, portas);
   if (name === 'hestia_action') return executar(reg, portas);
   if (name === 'hestia_capture') return capturar(reg, portas);
+  if (name === 'hestia_busca_referencia') return buscarRef(reg, portas);
+  if (name === 'hestia_etapa_movel') return etapaMovel(reg, portas);
   if (name === 'hestia_undo') return desfazer(portas);
   throw new ActionError('invalid_params', `ferramenta de chat desconhecida: "${name}"`);
 }

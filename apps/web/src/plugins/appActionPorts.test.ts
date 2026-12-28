@@ -14,7 +14,7 @@ function abrirCasa(): string {
   const cantos = [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 4 }, { x: 0, y: 4 }];
   cantos.forEach((a, i) => {
     const w = makeWall({ id: `w${i}`, typeId, levelId, a, b: cantos[(i + 1) % 4]!, height: 2.8 });
-    p.elements[w.id] = w;
+    p.elements[w.id] = { ...w, order: i };
   });
   editor.openFromText(JSON.stringify(p), 'casa.json');
   return levelId;
@@ -31,7 +31,7 @@ describe('cotas automáticas por suplemento', () => {
     const r = await appActionDeps.actions.run('cotas.automaticas', { levelId }, { pluginId: PID });
     const total = idsFixosDoHost(r.commands).length;
     expect(total).toBeGreaterThan(0);
-    expect(appModelPort.rehearse(PID, r.commands as unknown[]).errors ?? []).toEqual([]);
+    expect(appModelPort.rehearse!(PID, r.commands as unknown[]).errors ?? []).toEqual([]);
     expect(appModelPort.apply(PID, 'cotas', r.commands as unknown[]).ok).toBe(true);
     expect(cotasDoNivel(levelId)).toBe(total);
     const r2 = await appActionDeps.actions.run('cotas.automaticas', { levelId }, { pluginId: PID });

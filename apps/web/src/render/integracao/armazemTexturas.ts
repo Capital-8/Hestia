@@ -439,13 +439,12 @@ async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteu
     const materials = conteudo.materials.map((material): SceneMaterial => {
       if (!material.textures?.some((t) => ids.has(t.textureId))) return material;
       const restantes = material.textures.filter((t) => !falharam.has(t.textureId));
-      if (restantes.length === material.textures.length) {
-        const temCor = material.textures.some((t) => t.slot === 'color' && ids.has(t.textureId));
-        const todasCorProntas = temCor && material.textures.every((t) => t.slot !== 'color' || !ids.has(t.textureId) || trocas.has(t.textureId));
-        if (!todasCorProntas) return material;
-        return material.color === '#ffffff' ? material : { ...material, color: '#ffffff' };
-      }
-      if (restantes.length > 0) return { ...material, textures: restantes };
+      // Só o mapa de COR traz a cor no PNG e pede tinta neutra; com apenas relevo/rugosidade a cor do material fica.
+      const mapasDeCor = restantes.filter((t) => t.slot === 'color' && ids.has(t.textureId));
+      const neutralizar = mapasDeCor.length > 0 && mapasDeCor.every((t) => trocas.has(t.textureId));
+      const color = neutralizar ? '#ffffff' : material.color;
+      if (restantes.length === material.textures.length) return color === material.color ? material : { ...material, color };
+      if (restantes.length > 0) return { ...material, color, textures: restantes };
       const { textures: _textures, textureMapping: _mapping, ...semTextura } = material;
       return semTextura;
     });

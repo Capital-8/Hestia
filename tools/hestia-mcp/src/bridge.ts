@@ -12,7 +12,7 @@ import { MCP_INSTRUCTIONS, getPrompt, listPrompts, listResources, mcpCapabilitie
 import { ChatService } from './chat.ts';
 import { parseChatConfigureRequest } from './chatConfig.ts';
 import { parseChatModelsRequest } from './chatModels.ts';
-import { parseChatSendRequest } from './chatRequest.ts';
+import { parseChatSendRequest, parseReferenceCard } from './chatRequest.ts';
 import { executeChatTool, type ChatProposta, type ChatToolContext, type ChatToolPorts } from './chatTools.ts';
 import { HostConnection, type ConnectOptions, type HostKind, type HostTransport } from './host.ts';
 import { isRecord, toolError } from './support.ts';
@@ -118,6 +118,8 @@ export class McpBridge {
         criticar: () => this.criticarProjeto(),
         capturar: (request) => this.capturarProjeto(request),
         consultar: (kind, params) => this.consultarProjeto(kind, params),
+        executarAcaoLeitura: (id, params) => this.executarAcaoLeituraProjeto(id, params),
+        reverterFamilia: (snapshot, group) => this.reverterFamiliaProjeto(snapshot, group),
       });
   }
 
@@ -195,6 +197,43 @@ export class McpBridge {
       if (typeof valor !== 'boolean') throw new ActionError('invalid_params', '"conferirVisualmente" deve ser booleano');
       this.chat.definirConferirVisual(valor);
       return { conferirVisualmente: this.chat.conferirVisualmenteAtivo };
+    }
+    if (method === 'chat.movelPrefs') {
+      const patch: Record<string, boolean | number> = {};
+      if (typeof params.confirmStages === 'boolean') patch.confirmStages = params.confirmStages;
+      if (typeof params.webSearchEnabled === 'boolean') patch.webSearchEnabled = params.webSearchEnabled;
+      if (typeof params.webSearchConsentAccepted === 'boolean') patch.webSearchConsentAccepted = params.webSearchConsentAccepted;
+      if (typeof params.separateReviewEnabled === 'boolean') patch.separateReviewEnabled = params.separateReviewEnabled;
+      if (typeof params.maxRounds === 'number' && Number.isFinite(params.maxRounds)) patch.maxRounds = Math.max(1, Math.min(8, Math.floor(params.maxRounds)));
+      if (typeof params.maxCostUsd === 'number' && Number.isFinite(params.maxCostUsd) && params.maxCostUsd >= 0.01) patch.maxCostUsd = params.maxCostUsd;
+      return this.chat.definirMovelPrefs(patch);
+    }
+    if (method === 'chat.stageDecide') {
+      const stageId = params.stageId;
+      if (typeof stageId !== 'string' || !stageId.trim()) throw new ActionError('invalid_params', '"stageId" obrigatório');
+      if (typeof params.confirmado !== 'boolean') throw new ActionError('invalid_params', '"confirmado" deve ser booleano');
+      const correcao = typeof params.correcao === 'string' && params.correcao.trim() ? params.correcao.trim().slice(0, 500) : undefined;
+      return { decided: this.chat.etapas.decidir(stageId, { confirmado: params.confirmado, ...(correcao ? { correcao } : {}) }) };
+    }
+    if (method === 'chat.searchConsentDecide') {
+      const consentId = params.consentId;
+      if (typeof consentId !== 'string' || !consentId.trim()) throw new ActionError('invalid_params', '"consentId" obrigatório');
+      if (typeof params.aceitar !== 'boolean') throw new ActionError('invalid_params', '"aceitar" deve ser booleano');
+      return { decided: this.chat.consentimentoBusca.decidir(consentId, params.aceitar) };
+    }
+    if (method === 'chat.refinoDecide') {
+      const threadId = params.threadId;
+      if (typeof threadId !== 'string' || !threadId.trim()) throw new ActionError('invalid_params', '"threadId" obrigatório');
+      const acao = params.acao === 'aceitar' || params.acao === 'parar' ? params.acao : null;
+      if (!acao) throw new ActionError('invalid_params', '"acao" deve ser "aceitar" ou "parar"');
+      return { decided: this.chat.decidirRefino(threadId, acao) };
+    }
+    if (method === 'chat.referencias') {
+      const threadId = params.threadId;
+      if (typeof threadId !== 'string' || !threadId.trim()) throw new ActionError('invalid_params', '"threadId" obrigatório');
+      const card = params.card === null ? null : parseReferenceCard(params.card);
+      this.chat.definirReferencias(threadId, card);
+      return { ok: true };
     }
     if (method === 'chat.decide') {
       const proposalId = params.proposalId;
@@ -316,6 +355,21 @@ export class McpBridge {
     return transport.query
       ? transport.query(kind, params)
       : (await transport.runAction(conn.sessionId, kind, params)).result;
+  }
+
+  private async executarAcaoLeituraProjeto(id: string, params: Readonly<Record<string, JsonValue>>): Promise<unknown> {
+    const conn = await this.garantirConexao();
+    return (await conn.transport.runAction(conn.sessionId, id, params)).result;
+  }
+
+  private async reverterFamiliaProjeto(snapshot: unknown, group: string): Promise<void> {
+    const conn = await this.garantirConexao();
+    await conn.transport.apply(
+      conn.sessionId,
+      'criador.reverter',
+      [{ type: 'upsertFamily', family: snapshot }],
+      { group },
+    );
   }
 
   private async criticarProjeto(): Promise<ChatCriticReport | null> {

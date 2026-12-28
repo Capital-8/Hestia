@@ -38,6 +38,8 @@ describe('CHAT_TOOLS', () => {
       'hestia_action',
       'hestia_undo',
       'hestia_capture',
+      'hestia_busca_referencia',
+      'hestia_etapa_movel',
     ]);
     for (const tool of CHAT_TOOLS) {
       expect(tool.type).toBe('function');

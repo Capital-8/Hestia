@@ -91,7 +91,7 @@ describe('componentesLocais (Bloco 2)', () => {
     expect(c1.mesh!.hash).toBe(c2.mesh!.hash);
     expect(c1.mesh!.hash).toBe(c3.mesh!.hash);
     expect(c1.transform).not.toEqual(c2.transform);
-    expect(c3.transform[0] * c3.transform[5] - c3.transform[1] * c3.transform[4]).toBeLessThan(0);
+    expect(c3.transform[0]! * c3.transform[5]! - c3.transform[1]! * c3.transform[4]!).toBeLessThan(0);
 
     for (const id of ['c1', 'c2', 'c3']) {
       const a = oldContent.entities.find((e) => e.id === id)!;

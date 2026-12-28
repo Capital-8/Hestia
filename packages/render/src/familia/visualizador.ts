@@ -43,6 +43,8 @@ export interface OpcoesVisualizador {
   texturas?: TexturasProvedor3D | null;
   /** Fitas do catálogo por id (cor e espessura) para desenhar a faixa de borda no 3D (opcional). */
   fitas?: Readonly<Record<string, FitaVisual>>;
+  /** Não desenha o fantasma dos vazios (foto do móvel pronto); eles continuam recortando os sólidos. */
+  semFantasmas?: boolean;
 }
 
 export interface CortePlano {
@@ -53,6 +55,7 @@ export interface CortePlano {
 }
 
 import { aplicarSelecaoNasVisuais, assinaturaGeometriaPecas, criarMateriaisPeca, malhaDaPeca, materiaisDaPeca, montarFitasPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, posicionarVistaAjustada, resolverAparenciaPeca, visivelComOcultas, type PecaNaCena } from './visualizadorPecas.ts';
+import { eixoDoVeio } from './veio3d.ts';
 import type { FitaVisual } from './fitasVisual.ts';
 import { pecaSobRaycaster, prepararRaycasterCanvas, tratarPointerMoveVisualizador, tratarPointerUpVisualizador } from './visualizadorPonteiro.ts';
 
@@ -66,6 +69,10 @@ export class VisualizadorFamilia {
   private readonly materiaisDeFita = new Map<number, THREE.MeshStandardMaterial>();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly cena = new THREE.Scene();
+  private readonly hemisferica: THREE.HemisphereLight;
+  private readonly direcional: THREE.DirectionalLight;
+  private readonly luzPreenchimento: THREE.DirectionalLight;
+  private readonly luzRecorte: THREE.DirectionalLight;
   private readonly cameraVista = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
   private readonly controles: OrbitControls;
   private readonly gizmoAninhado: GizmoAninhado;
@@ -139,6 +146,7 @@ export class VisualizadorFamilia {
     this.materiaisVisuais = opcoes.materiaisVisuais ?? {};
     this.texturas = opcoes.texturas ?? null;
     this.fitas = opcoes.fitas ?? {};
+    this.corposCena.semFantasmas = opcoes.semFantasmas === true;
     this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.editorMalha = new EditorMalhaNaCena(() => this.agendarDesenho());
     this.alcasPeca = new AlcasPeca(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
@@ -154,11 +162,13 @@ export class VisualizadorFamilia {
     this.controles.enableDamping = false;
     this.controles.addEventListener('change', this.aoMudarControles);
 
-    const hemisferica = new THREE.HemisphereLight(0xffffff, 0x5a5a5a, 2.2);
-    const direcional = new THREE.DirectionalLight(0xffffff, 2.4);
-    direcional.position.set(3, -4, 6);
+    this.hemisferica = new THREE.HemisphereLight(0xffffff, 0x5a5a5a, 2.2);
+    this.direcional = new THREE.DirectionalLight(0xffffff, 2.4);
+    this.direcional.position.set(3, -4, 6);
+    this.luzPreenchimento = new THREE.DirectionalLight(0xffffff, 0);
+    this.luzRecorte = new THREE.DirectionalLight(0xffffff, 0);
     this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo, this.planosCena.grupo, this.editorMalha.grupo);
-    this.cena.add(hemisferica, direcional, this.raiz);
+    this.cena.add(this.hemisferica, this.direcional, this.luzPreenchimento, this.luzRecorte, this.raiz);
 
     canvas.addEventListener('pointerdown', this.aoPointerDown);
     canvas.addEventListener('pointermove', this.aoPointerMove);
@@ -206,7 +216,7 @@ export class VisualizadorFamilia {
         materiaisVisuais: this.materiaisVisuais,
         texturas: this.texturas,
         materiaisProjeto: this.materiaisProjeto,
-      });
+      }, eixoDoVeio(geometria, peca));
       const material = materiais[0]!;
       const mesh = new THREE.Mesh(geometria, geometria.groups.length > 0 ? materiais : material);
       mesh.name = `${peca.nome} #${peca.indice}`;
@@ -366,7 +376,7 @@ export class VisualizadorFamilia {
       materiaisVisuais: this.materiaisVisuais,
       texturas: this.texturas,
       materiaisProjeto: this.materiaisProjeto,
-    });
+    }, eixoDoVeio(visual.geometria, visual.peca));
     visual.material = novos[0]!;
     visual.materiais = novos;
     visual.mesh.material = visual.geometria.groups.length > 0 ? novos : visual.material;
@@ -711,6 +721,7 @@ export class VisualizadorFamilia {
   }
 
   private pecaVisivelNaTela(peca: PecaResolvida): boolean {
+    if (this.corposCena.semFantasmas && peca.vazio) return false;
     if (this.substituirPecasPorCorpos && this.detalhe !== 'grosso' && this.corposCena.temMalha()) return false;
     return visivelComOcultas(pecaVisivel(peca, this.detalhe, this.portas), peca.id, this.isolada, this.pecasOcultas);
   }
@@ -769,6 +780,39 @@ export class VisualizadorFamilia {
     const centro = posicionarVistaAjustada(this.cameraVista, caixa, nome);
     if (!centro) return;
     this.controles.target.copy(centro);
+    this.controles.update();
+    this.agendarDesenho();
+  }
+
+  /** Câmera livre (metros, z para cima): usada pela foto do móvel isolado, limpa e com luz de estúdio. */
+  olharDe(olho: readonly [number, number, number], alvo: readonly [number, number, number], fov: number): void {
+    if (this.destruido) return;
+    // Foto limpa: sem indicador de frente, planos, ligações nem guias de edição.
+    this.vaosOverlay.grupo.visible = false;
+    this.planosCena.grupo.visible = false;
+    this.ligacoesCena.grupo.visible = false;
+    this.editorMalha.grupo.visible = false;
+    const alvoV = new THREE.Vector3(alvo[0], alvo[1], alvo[2]);
+    const olhoV = new THREE.Vector3(olho[0], olho[1], olho[2]);
+    const dir = olhoV.clone().sub(alvoV);
+    if (dir.lengthSq() < 1e-8) dir.set(0, -1, 0);
+    else dir.normalize();
+    const up = new THREE.Vector3(0, 0, 1);
+    const direita = new THREE.Vector3().crossVectors(up, dir);
+    if (direita.lengthSq() < 1e-6) direita.set(1, 0, 0);
+    else direita.normalize();
+    this.hemisferica.groundColor.setHex(0xb0b0b0);
+    this.hemisferica.intensity = 2.6;
+    this.direcional.position.copy(alvoV).addScaledVector(dir, 4).addScaledVector(direita, 2.5).addScaledVector(up, 3.5);
+    this.direcional.intensity = 2.0;
+    this.luzPreenchimento.position.copy(alvoV).addScaledVector(dir, 2).addScaledVector(direita, -3).addScaledVector(up, 1.5);
+    this.luzPreenchimento.intensity = 1.3;
+    this.luzRecorte.position.copy(alvoV).addScaledVector(dir, -3).addScaledVector(up, 3);
+    this.luzRecorte.intensity = 0.8;
+    this.cameraVista.fov = fov;
+    this.cameraVista.position.copy(olhoV);
+    this.controles.target.copy(alvoV);
+    this.cameraVista.updateProjectionMatrix();
     this.controles.update();
     this.agendarDesenho();
   }

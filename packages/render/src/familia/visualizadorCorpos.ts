@@ -2,7 +2,9 @@ import { malhaDosCorpos, uvProjecaoCaixa, type CorpoResolvido, type Malha } from
 import { materialComVeio, type Material } from '@hestia/model';
 import * as THREE from 'three';
 import { corDoCorpo, corpoVisivel3d, esferaDaMalhaDosCorpos } from './corposVisual.ts';
+import type { EixoVeio } from '../model3d/texturas3d.ts';
 import { geometriaDaMalha, type NivelDetalhe3d } from './logica.ts';
+import { eixoDoVeio } from './veio3d.ts';
 import { aplicarAparenciaEditor, malhaDaPeca, type ContextoAparenciaPecas } from './visualizadorPecas.ts';
 
 /*
@@ -33,6 +35,7 @@ function criarMaterialCorpo(
   materiais: Readonly<Record<string, string>>,
   opacidadePadrao: number,
   contexto?: ContextoAparenciaPecas,
+  eixoVeio: EixoVeio = 0,
 ): THREE.MeshStandardMaterial {
   const vazio = corpo.vazio;
   const opacidade = vazio ? OPACIDADE_VAZIO : opacidadePadrao;
@@ -47,11 +50,12 @@ function criarMaterialCorpo(
     opacity: opacidade,
     depthWrite: !vazio,
   });
-  return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto);
+  return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto, corpo.variarVeio === undefined ? eixoVeio : 0);
 }
 
 export class CorposNaCena {
   readonly grupo = new THREE.Group();
+  semFantasmas = false;
   private visuais: CorpoNaCena[] = [];
   private malhas: Malha[] = [];
   private readonly indiceDoObjeto = new WeakMap<THREE.Object3D, number>();
@@ -70,18 +74,22 @@ export class CorposNaCena {
       if (malha.indices.length === 0) return;
       // Corpos não trazem UV: projeção de caixa em metros, para o material com textura ficar na escala real.
       const geometria = geometriaDaMalha(malha.uvs === undefined ? { ...malha, uvs: uvProjecaoCaixa(malha.positions, malha.normals) } : malha);
-      const material = criarMaterialCorpo(corpo, materiais, opacidade, contexto);
+      const material = criarMaterialCorpo(corpo, materiais, opacidade, contexto, eixoDoVeio(geometria));
       const visualMat = corpo.material === null || corpo.vazio ? undefined : contexto?.materiaisVisuais?.[corpo.material];
       this.opacidadeMaterial.set(material, visualMat?.opacity ?? 1);
       const mesh = new THREE.Mesh(geometria, material);
       mesh.name = `${corpo.nome} #${corpo.indice}`;
-      mesh.visible = corpoVisivel3d(corpo, detalhe);
+      mesh.visible = this.mostra(corpo, detalhe);
       this.grupo.add(mesh);
       this.visuais.push({ corpo, indice, mesh, material, geometria });
       this.indiceDoObjeto.set(mesh, indice);
       this.malhas.push(malha);
     });
     this.aplicarRealce();
+  }
+
+  private mostra(corpo: CorpoResolvido, detalhe: NivelDetalhe3d): boolean {
+    return corpoVisivel3d(corpo, detalhe) && !(this.semFantasmas && corpo.vazio);
   }
 
   /** Corpo visível mais próximo sob o raio já preparado (índice da lista de `definir` e distância em metros), ou `null`. */
@@ -140,7 +148,7 @@ export class CorposNaCena {
   }
 
   definirDetalhe(detalhe: NivelDetalhe3d): void {
-    for (const visual of this.visuais) visual.mesh.visible = corpoVisivel3d(visual.corpo, detalhe);
+    for (const visual of this.visuais) visual.mesh.visible = this.mostra(visual.corpo, detalhe);
   }
 
   /** Remove e libera as malhas atuais. */

@@ -12,7 +12,7 @@ import {
   type Material,
 } from '@hestia/model';
 import type { SceneMaterial } from '@hestia/plugin-api';
-import { montarMateriaisFamilia } from './familiaMateriais3d.ts';
+import { montarMateriaisFamilia } from './materiaisFamilia.ts';
 
 /*
  * Extração pura do móvel para exportação: lê a MESMA malha resolvida do 3D (`res.pecas`, `res.corpos`), com as mesmas

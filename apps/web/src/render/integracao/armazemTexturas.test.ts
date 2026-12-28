@@ -271,6 +271,24 @@ describe('prepararTexturas (único)', () => {
     expect(deNovo.textures).toEqual(pronto.textures);
   });
 
+  it('só relevo e rugosidade: a cor do material fica (asfalto não vira branco)', async () => {
+    const mapa = (receita: string) => ({ id: idTexturaProcedural(receita), mime: 'image/png' as const, hash: hashProvisorioDeProcedural(receita), uri: nomeTexturaProcedural(receita), colorSpace: 'linear' as const });
+    const cor = mapa('comp_carvalho');
+    const relevo = mapa('comp_nogueira');
+    const base = { gloss: 0.1, opacity: 1, textureMapping: { scaleMeters: 0.6, rotationDeg: 0, offsetMeters: [0, 0] as [number, number], repeat: true } };
+    const conteudo = {
+      textures: [cor, relevo],
+      materials: [
+        { ...base, id: 'asfalto', name: 'Asfalto', color: '#4a4b4e', textures: [{ slot: 'normal' as const, textureId: relevo.id }, { slot: 'roughness' as const, textureId: relevo.id }] },
+        { ...base, id: 'madeira', name: 'Madeira', color: '#c9a176', textures: [{ slot: 'color' as const, textureId: cor.id }, { slot: 'normal' as const, textureId: relevo.id }] },
+      ],
+    };
+    const gravar = vi.fn(async (n: string) => ({ caminho: `/cache/${n}`, blake3: `blake3:${'e'.repeat(64)}` }));
+    const pronto = await prepararTexturas(conteudo, null, { gravarTextura: gravar, aviso: () => undefined });
+    expect(gravar).toHaveBeenCalledTimes(2);
+    expect(pronto.materials.map((m) => m.color)).toEqual(['#4a4b4e', '#ffffff']);
+  });
+
   it('acabamento sem procedural continua na cor (nada a preparar)', async () => {
     const conteudo = { textures: [], materials: [material('comp_cimento', [])] };
     expect(await prepararTexturas(conteudo, null)).toBe(conteudo);

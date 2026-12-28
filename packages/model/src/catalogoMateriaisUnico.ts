@@ -254,6 +254,19 @@ export function definicaoMaterialUnico(id: string | undefined | null): Definicao
   return id ? POR_ID.get(id) : undefined;
 }
 
+/** Ids da biblioteca mais parecidos com um id que não existe (palavras em comum no id e nos nomes). */
+export function materiaisParecidos(id: string, n = 4): string[] {
+  const palavras = (t: string): string[] => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((p) => p.length > 2 && p !== 'comp' && p !== 'mat');
+  const pedidas = palavras(id);
+  const nota = (d: DefinicaoMaterialUnico): number => {
+    const doId = palavras(d.id);
+    const todas = [...doId, ...palavras(`${d.nomes.pt} ${d.nomes.en}`)];
+    // A primeira palavra pedida é a que diz o que é (couro, vidro, aço); as outras refinam.
+    return pedidas.reduce((s, p, i) => s + (todas.some((t) => t === p || (p.length > 3 && t.startsWith(p.slice(0, 4)))) ? (i === 0 ? 3 : 1) + (doId.includes(p) ? 0.5 : 0) : 0), 0);
+  };
+  return COMP.map((d) => ({ id: d.id, s: nota(d) })).filter((c) => c.s > 0).sort((a, b) => b.s - a.s || a.id.length - b.id.length).slice(0, n).map((c) => c.id);
+}
+
 /** Id canônico do material (`mat_*`/`comp_*` antigos resolvem para o mesmo registro). */
 export function idCanonicoDeMaterial(id: string | undefined | null): string | undefined {
   return definicaoMaterialUnico(id)?.id;

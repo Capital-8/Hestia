@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { arquivoParaChatImage, imagensDoDataTransfer } from '../../chat/anexoImagem.ts';
 import { FerramentasStatus } from '../../chat/FerramentasStatus.tsx';
 import { formatarData } from '../../chat/exportar.ts';
-import { useChatI18n, type ChatStrings } from '../../chat/i18n.ts';
+import { useChatI18n } from '../../chat/i18n.ts';
 import { emAppDesktop } from '../../chat/nativo/portaTauri.ts';
 import { bindChatAgent, useChat } from '../../chat/store.ts';
-import type { ChatMessage, ChatRole } from '../../chat/types.ts';
+import { CHAT_LIMITS, type ChatImage } from '../../chat/types.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { disconnectAgent, useAgentUi } from '../../session/store.ts';
-import { Botao, Janela, vars } from '../kit/index.ts';
+import { Botao, vars } from '../kit/index.ts';
+import { CartaoEtapaMovel } from './CartaoEtapaMovel.tsx';
+import { CartaoReferencias } from './CartaoReferencias.tsx';
+import { CartaoRefino } from './CartaoRefino.tsx';
 import { ChatCritico } from './ChatCritico.tsx';
+import { Mensagem } from './ChatMensagem.tsx';
 import { FluxogramaChat } from './FluxogramaChat.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
@@ -20,70 +25,6 @@ import { useAssistenteLocal } from '../../session/assistenteLocal.ts';
 import { ChatSessoes } from './ChatSessoes.tsx';
 import { abrirOpcoesIA } from './OpcoesIA.tsx';
 import './chatPanel.css';
-
-function rotuloRole(role: ChatRole, s: ChatStrings): string {
-  if (role === 'system') return s.roleSystem;
-  if (role === 'user') return s.roleUser;
-  return s.roleAssistant;
-}
-
-function Mensagem({
-  mensagem,
-  ativo,
-  s,
-}: {
-  readonly mensagem: ChatMessage;
-  readonly ativo: boolean;
-  readonly s: ChatStrings;
-}): ReactElement {
-  const { t } = useT();
-  const [ampliada, setAmpliada] = useState<number | null>(null);
-  const minha = mensagem.role === 'user';
-  const papel = rotuloRole(mensagem.role, s);
-  const imagens = mensagem.images ?? [];
-  const imagemAmpliada = ampliada === null ? undefined : imagens[ampliada];
-  return (
-    <article
-      aria-label={s.messageAt(papel, formatarData(mensagem.at))}
-      className={`chat-msg ${minha ? 'chat-msg-user' : 'chat-msg-outro'}`}
-    >
-      <div className="chat-legenda">
-        {papel} · {formatarData(mensagem.at)}
-      </div>
-      <div className="chat-msg-texto">{mensagem.text || (mensagem.role === 'assistant' && ativo ? '…' : ' ')}</div>
-      {imagens.length > 0 ? (
-        <div className="chat-msg-imagens">
-          {imagens.map((imagem, indice) => (
-            <Botao
-              key={indice}
-              variante="small"
-              aria-label={t('ia_conferencia_abrir', { n: indice + 1 })}
-              onClick={() => setAmpliada(indice)}
-            >
-              <img
-                className="chat-msg-mini"
-                src={`data:${imagem.mime};base64,${imagem.base64}`}
-                alt={t('ia_conferencia_miniatura', { n: indice + 1 })}
-                loading="lazy"
-                decoding="async"
-              />
-            </Botao>
-          ))}
-        </div>
-      ) : null}
-      {imagemAmpliada ? (
-        <Janela titulo={t('ia_conferencia_ampliada')} onFechar={() => setAmpliada(null)} tamanho="M">
-          <img
-            className="chat-msg-ampliada-img"
-            src={`data:${imagemAmpliada.mime};base64,${imagemAmpliada.base64}`}
-            alt={t('ia_conferencia_ampliada')}
-            decoding="async"
-          />
-        </Janela>
-      ) : null}
-    </article>
-  );
-}
 
 /** Painel único do assistente, docado na lateral direita da área de trabalho. */
 export function ChatPanel(): ReactElement {
@@ -106,9 +47,13 @@ export function ChatPanel(): ReactElement {
   const temPedidoExterno = useChat((st) => st.propostaExterna !== null || st.avisoVencido !== null);
   const alturaCartao = useVagaPedido((st) => st.altura);
   const [texto, setTexto] = useState('');
+  const [anexos, setAnexos] = useState<ChatImage[]>([]);
+  const [erroAnexo, setErroAnexo] = useState<string | null>(null);
+  const [arrastando, setArrastando] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const listaRef = useRef<HTMLDivElement | null>(null);
   const entradaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const menuAberto = useUi((u) => u.fileMenu);
   const desktop = emAppDesktop();
@@ -123,13 +68,34 @@ export function ChatPanel(): ReactElement {
     if (lista) lista.scrollTop = lista.scrollHeight;
   }, [thread, streaming]);
 
+  const incluirArquivos = (arquivos: readonly File[]): void => {
+    if (arquivos.length === 0) return;
+    setErroAnexo(null);
+    const vagas = Math.max(0, CHAT_LIMITS.maxImages - anexos.length);
+    if (vagas === 0) {
+      setErroAnexo(t('ia_anexo_limite', { n: CHAT_LIMITS.maxImages }));
+      return;
+    }
+    void Promise.all(arquivos.slice(0, vagas).map((f) => arquivoParaChatImage(f, f.name))).then((res) => {
+      const ok: ChatImage[] = [];
+      for (const r of res) {
+        if (r.ok) ok.push(r.image);
+        else setErroAnexo(r.motivo);
+      }
+      if (ok.length > 0) setAnexos((prev) => [...prev, ...ok].slice(0, CHAT_LIMITS.maxImages));
+    });
+  };
+
   const enviar = (): void => {
-    if (!thread || streaming || !conectado || !texto.trim()) return;
+    if (!thread || streaming || !conectado || (!texto.trim() && anexos.length === 0)) return;
     const mensagem = texto;
+    const imgs = anexos;
     setTexto('');
+    setAnexos([]);
+    setErroAnexo(null);
     const id = fixarIdentidade();
     if (id !== useChat.getState().projectId) useChat.getState().renomearProjeto(id);
-    void useChat.getState().send(mensagem);
+    void useChat.getState().send(mensagem, imgs.length > 0 ? imgs : undefined);
   };
 
   const redimensionar = (e: ReactPointerEvent): void => {
@@ -280,6 +246,9 @@ export function ChatPanel(): ReactElement {
           </article>
         ))}
         <FluxogramaChat />
+        <CartaoReferencias />
+        <CartaoEtapaMovel />
+        <CartaoRefino />
         <FerramentasStatus ferramentas={ferramentas} />
         {streaming && ferramentas.length === 0 ? <div className="chat-legenda-italico">{s.assistantTyping}</div> : null}
       </div>
@@ -290,15 +259,67 @@ export function ChatPanel(): ReactElement {
 
       {temPedidoExterno ? <div ref={definirVaga} className="chat-vaga" style={vars({ '--altura-vaga': `${alturaCartao}px` })} /> : null}
 
-      <footer className="chat-foot">
+      <footer
+        className={`chat-foot${arrastando ? ' chat-drop-ativo' : ''}`}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) {
+            e.preventDefault();
+            setArrastando(true);
+          }
+        }}
+        onDragLeave={() => setArrastando(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setArrastando(false);
+          incluirArquivos(imagensDoDataTransfer(e.dataTransfer));
+        }}
+      >
         <div className="chat-legenda">{s.undoNotice}</div>
         <ControlesDeGravacao conectado={conectado} />
+        {anexos.length > 0 ? (
+          <div className="chat-anexos-barra" data-testid="chat-anexos-previa">
+            <div className="chat-anexos-lista">
+              {anexos.map((img, i) => (
+                <div key={i} className="chat-anexo-chip">
+                  <img className="chat-anexo-mini" src={`data:${img.mime};base64,${img.base64}`} alt={img.caption ?? ''} />
+                  <Botao
+                    variante="small"
+                    aria-label={t('ia_anexo_remover', { n: i + 1 })}
+                    onClick={() => setAnexos((prev) => prev.filter((_, idx) => idx !== i))}
+                  >
+                    ×
+                  </Botao>
+                </div>
+              ))}
+            </div>
+            <div className="chat-anexo-aviso" role="note">{t('ia_anexo_aviso_envio')}</div>
+          </div>
+        ) : null}
+        {erroAnexo ? <div className="chat-falha-inline" role="alert">{erroAnexo}</div> : null}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+          hidden
+          onChange={(e) => {
+            incluirArquivos(Array.from(e.target.files ?? []));
+            e.target.value = '';
+          }}
+        />
         <textarea
           ref={entradaRef}
           aria-label={s.inputLabel}
           rows={2}
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
+          onPaste={(e) => {
+            const imgs = imagensDoDataTransfer(e.clipboardData);
+            if (imgs.length > 0) {
+              e.preventDefault();
+              incluirArquivos(imgs);
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
             e.preventDefault();
@@ -314,10 +335,13 @@ export function ChatPanel(): ReactElement {
               {s.stop}
             </Botao>
           ) : (
-            <Botao variante="primary" onClick={enviar} disabled={!conectado || !thread || !texto.trim()}>
+            <Botao variante="primary" onClick={enviar} disabled={!conectado || !thread || (!texto.trim() && anexos.length === 0)}>
               {s.send}
             </Botao>
           )}
+          <Botao variante="small" disabled={!conectado || anexos.length >= CHAT_LIMITS.maxImages} onClick={() => fileRef.current?.click()}>
+            {t('ia_anexo_botao')}
+          </Botao>
           {confirmando ? (
             <>
               <span className="chat-legenda">{s.deleteSessionConfirm}</span>

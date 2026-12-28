@@ -23,9 +23,11 @@ use render_core::scene::{AlphaMode, MeshGroup, SceneEntity, SceneMaterial, Scene
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
-use crate::material::{create_gpu_texture, create_gpu_texture_compressed, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig};
-use crate::rt::{MediaTextura, MediasTexturas};
+use crate::material::{
+    create_gpu_texture, create_gpu_texture_compressed, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig,
+};
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
+use crate::rt::{MediaTextura, MediasTexturas};
 use crate::texture_bc::{bc_compress_enabled, compress_mip_chain, is_bc_compatible_size};
 use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain_owned, CpuImage, MipKind, TextureCache, TextureError};
 use crate::texture_disk_cache::{texture_cache_key, CachedMipChain, CachedTexFormat, TextureDiskCache};
@@ -346,9 +348,7 @@ impl MeshUploader {
             format!("{id}#{kind_key}")
         };
         let (disk_format, bc_format) = match kind {
-            MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. } => {
-                (CachedTexFormat::Rgba8Srgb, CachedTexFormat::Bc7Srgb)
-            }
+            MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. } => (CachedTexFormat::Rgba8Srgb, CachedTexFormat::Bc7Srgb),
             MipKind::Normal => (CachedTexFormat::Rgba8Unorm, CachedTexFormat::Bc5RgUnorm),
             MipKind::LinearData => (CachedTexFormat::Rgba8Unorm, CachedTexFormat::Bc7Unorm),
         };
@@ -357,9 +357,7 @@ impl MeshUploader {
             .get(id)
             .map(|ck| texture_cache_key(ck, &kind_key, max_side, disk_format));
         let bc_disk_key = if bc_compress_enabled() {
-            self.image_content_keys
-                .get(id)
-                .map(|ck| texture_cache_key(ck, &kind_key, max_side, bc_format))
+            self.image_content_keys.get(id).map(|ck| texture_cache_key(ck, &kind_key, max_side, bc_format))
         } else {
             None
         };
@@ -383,14 +381,12 @@ impl MeshUploader {
         }
         if self.bc_tx.is_none() {
             let (tx, rx) = std::sync::mpsc::sync_channel::<BcCompressJob>(256);
-            let spawned = std::thread::Builder::new()
-                .name("hestia-bc-compress".to_owned())
-                .spawn(move || {
-                    while let Ok(job) = rx.recv() {
-                        let compressed = compress_mip_chain(&job.chain, job.format);
-                        let _ = job.cache.store(&job.disk_key, &compressed);
-                    }
-                });
+            let spawned = std::thread::Builder::new().name("hestia-bc-compress".to_owned()).spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    let compressed = compress_mip_chain(&job.chain, job.format);
+                    let _ = job.cache.store(&job.disk_key, &compressed);
+                }
+            });
             if spawned.is_ok() {
                 self.bc_tx = Some(tx);
             } else {
@@ -437,12 +433,7 @@ impl MeshUploader {
         let built = render_core::paralelo::mapear(&missing, |(request, image)| {
             if let (Some(cache), Some(bc_dk)) = (&disk_cache, &request.bc_disk_key) {
                 if let Some(bc_chain) = cache.load(bc_dk) {
-                    if bc_chain.format == request.bc_format
-                        && bc_chain
-                            .levels
-                            .first()
-                            .is_some_and(|l| is_bc_compatible_size(l.width, l.height))
-                    {
+                    if bc_chain.format == request.bc_format && bc_chain.levels.first().is_some_and(|l| is_bc_compatible_size(l.width, l.height)) {
                         return (None, Some(bc_chain));
                     }
                 }

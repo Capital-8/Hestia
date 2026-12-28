@@ -86,11 +86,7 @@ impl CachedMipChain {
     /// Converte uma cadeia RGBA8 de CPU para o formato serializável.
     #[must_use]
     pub fn from_rgba_chain(chain: &[CpuImage], srgb: bool) -> Self {
-        let format = if srgb {
-            CachedTexFormat::Rgba8Srgb
-        } else {
-            CachedTexFormat::Rgba8Unorm
-        };
+        let format = if srgb { CachedTexFormat::Rgba8Srgb } else { CachedTexFormat::Rgba8Unorm };
         let levels = chain
             .iter()
             .map(|img| CachedMipLevel {
@@ -110,9 +106,7 @@ impl CachedMipChain {
         }
         let mut out = Vec::with_capacity(self.levels.len());
         for level in self.levels {
-            let expected = (level.width as usize)
-                .checked_mul(level.height as usize)
-                .and_then(|n| n.checked_mul(4))?;
+            let expected = (level.width as usize).checked_mul(level.height as usize).and_then(|n| n.checked_mul(4))?;
             if level.data.len() != expected {
                 return None;
             }
@@ -163,16 +157,8 @@ pub fn default_texture_cache_max_bytes() -> u64 {
 
 /// Chave determinística de cache: conteúdo + versão do formato + parâmetros de geração/compressão.
 #[must_use]
-pub fn texture_cache_key(
-    content_key: &str,
-    mip_kind_tag: &str,
-    max_side: u32,
-    format: CachedTexFormat,
-) -> String {
-    let input = format!(
-        "v{TEXTURE_CACHE_VERSION}|{content_key}|{mip_kind_tag}|max={max_side}|fmt={}",
-        format.as_tag()
-    );
+pub fn texture_cache_key(content_key: &str, mip_kind_tag: &str, max_side: u32, format: CachedTexFormat) -> String {
+    let input = format!("v{TEXTURE_CACHE_VERSION}|{content_key}|{mip_kind_tag}|max={max_side}|fmt={}", format.as_tag());
     let hash = blake3_bytes(input.as_bytes());
     let mut hex = String::with_capacity(32);
     for byte in &hash[..16] {
@@ -220,9 +206,7 @@ pub fn decode_cached_chain(bytes: &[u8]) -> Option<CachedMipChain> {
     if bytes[0..4] != TEXTURE_CACHE_MAGIC {
         return None;
     }
-    let read_u32 = |off: usize| -> u32 {
-        u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
-    };
+    let read_u32 = |off: usize| -> u32 { u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]]) };
     let version = read_u32(4);
     if version != TEXTURE_CACHE_VERSION {
         return None;

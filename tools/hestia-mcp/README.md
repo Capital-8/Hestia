@@ -115,7 +115,9 @@ A tabela abaixo liga cada ferramenta do chat interno (`CHAT_TOOLS`) à ferrament
 | `hestia_schema` | `schema` | catálogo compacto com filtro/paginação ou descrição de uma ação |
 | `hestia_action` | `action`, `apply` | `action` ensaia com `dryRun:true` ou grava com `dryRun:false`; `apply` aplica a proposta |
 | `hestia_undo` | `undo` | desfaz o lote da própria sessão |
-| `hestia_capture` | `capture` | PNG de planta, 3D, corte ou prancha |
+| `hestia_capture` | `capture` | PNG de planta, 3D, corte, prancha ou móvel isolado (`movel`) |
+| `hestia_busca_referencia` | `action` | busca ficha/medidas pelo provedor (cliente MCP pode usar busca própria e passar para `criador.comparar`) |
+| `hestia_etapa_movel` | `action` | registra etapas do móvel (referências, volume, peças, final) |
 
 Recursos do jeito de trabalhar do Arquiteto:
 

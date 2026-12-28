@@ -46,12 +46,7 @@ fn sample_block_4x4(image: &CpuImage, bx: u32, by: u32) -> [[u8; 4]; 16] {
         for tx in 0..4_u32 {
             let x = (bx * 4 + tx).min(max_x) as usize;
             let off = (y * image.width as usize + x) * 4;
-            block[(ty * 4 + tx) as usize] = [
-                image.rgba[off],
-                image.rgba[off + 1],
-                image.rgba[off + 2],
-                image.rgba[off + 3],
-            ];
+            block[(ty * 4 + tx) as usize] = [image.rgba[off], image.rgba[off + 1], image.rgba[off + 2], image.rgba[off + 3]];
         }
     }
     block
@@ -363,18 +358,8 @@ fn quantize_7bit_with_p(v: f32, p: u8) -> u8 {
 }
 
 fn eval_mode6_candidate(pixels: &[[u8; 4]; 16], q0: [u8; 4], q1: [u8; 4], p0: u8, p1: u8) -> (u64, [u8; 16]) {
-    let e0 = [
-        (q0[0] << 1) | p0,
-        (q0[1] << 1) | p0,
-        (q0[2] << 1) | p0,
-        (q0[3] << 1) | p0,
-    ];
-    let e1 = [
-        (q1[0] << 1) | p1,
-        (q1[1] << 1) | p1,
-        (q1[2] << 1) | p1,
-        (q1[3] << 1) | p1,
-    ];
+    let e0 = [(q0[0] << 1) | p0, (q0[1] << 1) | p0, (q0[2] << 1) | p0, (q0[3] << 1) | p0];
+    let e1 = [(q1[0] << 1) | p1, (q1[1] << 1) | p1, (q1[2] << 1) | p1, (q1[3] << 1) | p1];
     let mut palette = [[0_u8; 4]; 16];
     for (wi, &w) in BC7_WEIGHTS4.iter().enumerate() {
         for c in 0..4 {
@@ -587,11 +572,7 @@ mod tests {
                 rgba.extend_from_slice(&[t as u8, (255 - t) as u8, (t / 2 + 64) as u8, (180 + t * 75 / 255) as u8]);
             }
         }
-        let smooth = CpuImage {
-            width: 32,
-            height: 32,
-            rgba,
-        };
+        let smooth = CpuImage { width: 32, height: 32, rgba };
         let encoded_smooth = encode_bc7_rgba(&smooth);
         assert_eq!(encoded_smooth.len(), bc_level_byte_len(32, 32));
         assert_eq!(encoded_smooth.len() * 4, smooth.rgba.len());
@@ -637,11 +618,7 @@ mod tests {
                 rgba.extend_from_slice(&[enc(nx), enc(ny), enc(nz), 255]);
             }
         }
-        let img = CpuImage {
-            width: 16,
-            height: 16,
-            rgba,
-        };
+        let img = CpuImage { width: 16, height: 16, rgba };
         let enc = encode_bc5_rg_unorm(&img);
         let dec = decode_bc5_rg_unorm_to_rgba(16, 16, &enc);
         let mut sum_deg = 0.0_f64;

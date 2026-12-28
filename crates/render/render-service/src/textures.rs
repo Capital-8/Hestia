@@ -250,9 +250,7 @@ fn load_shared_texture(
             limit: TEXTURE_FILE_MAX_BYTES,
         });
     }
-    let lvl0_disk_key = content_key
-        .as_deref()
-        .map(|ck| texture_cache_key(ck, "lvl0", 0, CachedTexFormat::Rgba8Unorm));
+    let lvl0_disk_key = content_key.as_deref().map(|ck| texture_cache_key(ck, "lvl0", 0, CachedTexFormat::Rgba8Unorm));
     if let (Some(cache), Some(dk), Some(shared_key)) = (disk_cache, &lvl0_disk_key, &key) {
         if let Some(mut levels) = cache.load(dk).and_then(CachedMipChain::into_rgba_chain) {
             if levels.len() == 1 && declared(&levels[0]) {

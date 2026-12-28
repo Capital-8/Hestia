@@ -10,6 +10,8 @@ import type { DeformadorResolvido, TransformacaoResolvida } from './transformaco
 export interface PerfilResolvido {
   externo: number[];
   furos: number[][];
+  /** Arredondamento das arestas alarga os furos na tampa (contorno livre e grelha). */
+  furosArredondados?: boolean;
 }
 
 /** Caminho resolvido: pontos já com as curvas discretizadas (m) e o raio de curva aplicado em cada ponto (0 em reta). */
@@ -17,6 +19,8 @@ export interface CaminhoResolvido {
   pontos: number[];
   /** Índice, em `pontos` (trio x,y,z), dos pontos que são vértices originais (para cotas e conexões). */
   vertices: number[];
+  /** Percurso fechado (o último ponto repete o primeiro). */
+  fechado?: boolean;
 }
 
 export type FormaCorpoResolvida =
@@ -33,6 +37,29 @@ export type FormaCorpoResolvida =
     }
   | { tipo: 'varredura'; perfil: PerfilResolvido; caminho: CaminhoResolvido }
   | { tipo: 'varreduraMesclada'; perfilA: PerfilResolvido; perfilB: PerfilResolvido; caminho: CaminhoResolvido }
+  | {
+      tipo: 'secoes';
+      perfis: PerfilResolvido[];
+      /** Posição de cada seção (m), crescente: z, ou distância ao longo do caminho. */
+      posicoes: number[];
+      desvios: [number, number][];
+      caminho?: CaminhoResolvido;
+      suave: boolean;
+      domoInicio: number;
+      domoFim: number;
+    }
+  /** Grelha de aletas inclinadas (os demais padrões resolvem para extrusão com furos). */
+  | {
+      tipo: 'aletas';
+      moldura: PerfilResolvido;
+      /** Pegada de cada lâmina no fundo, mais longa que o contorno: o recorte fica em `limite`. */
+      laminas: number[][];
+      /** Área onde as lâminas terminam (um pouco dentro da moldura, seguindo o contorno). */
+      limite: number[][];
+      montantes: number[][];
+      espessura: number;
+      deslocamento: [number, number];
+    }
   | { tipo: 'transicao'; perfilA: PerfilResolvido; perfilB: PerfilResolvido; comprimento: number; desvio: [number, number] }
   | {
       tipo: 'malha';
@@ -46,6 +73,8 @@ export type FormaCorpoResolvida =
       ancoras?: AncoraMalha;
       /** Verdadeiro: `normais` já vêm prontas (malha editável) e não são recalculadas por vértice compartilhado. */
       normaisProntas?: boolean;
+      /** Malha gerada no programa (sem UV própria): recebe UV de caixa, para a textura do material aparecer. */
+      uvCaixa?: boolean;
       /** Malha editável com material por face: triângulos (índices em `indices`) de cada material; o resolvedor separa em corpos. */
       porMaterial?: Array<{ material: string; indices: number[] }>;
     };

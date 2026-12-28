@@ -11,6 +11,7 @@
 
 import type { ActionDef } from '@hestia/action-api';
 import { acabamentoActions } from './acabamentos.ts';
+import { criadorActions } from '../criador/index.ts';
 import { cortinaActions } from './cortina.ts';
 import { estruturaActions } from './estrutura.ts';
 import { familiaActions } from './familias.ts';
@@ -32,4 +33,5 @@ export const contentActions: readonly ActionDef[] = [
   ...gradeActions,
   ...acabamentoActions,
   ...cortinaActions,
+  ...criadorActions,
 ];

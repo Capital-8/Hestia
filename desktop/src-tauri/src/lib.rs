@@ -32,6 +32,7 @@ mod arquivos;
 // 0.2.9 (E1): chat nativo de IA no app + cofre de senhas do sistema.
 mod ia_cofre;
 mod ia_chat;
+mod ia_imagem_segura;
 
 
 const URL_FORMULARIO_CATALOGO: &str =
@@ -246,8 +247,10 @@ pub fn run() {
             ia_chat::ia_listar_modelos,
             ia_chat::ia_salvar_config,
             ia_chat::ia_esquecer_chave,
+            ia_chat::ia_chamada_json,
             ia_chat::ia_stream_iniciar,
             ia_chat::ia_stream_cancelar,
+            ia_imagem_segura::ia_buscar_imagem_segura,
             // Plataforma (`io.file` / `ctx.fs`): gravação mediada pelo usuário em `.part` + rename atômico.
             arquivos::fs_salvar_iniciar,
             arquivos::fs_salvar_bloco,
