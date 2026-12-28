@@ -79,6 +79,8 @@ export interface StrokeOp {
   widthPx: number;
   /** Peso de papel do traço (categorias de desenho): a GPU aplica o zoom no shader, sem refazer a geometria. */
   papel?: PesoPapel;
+  /** Traço afinado para caber no papel: a largura que ele teria pela pena definida. */
+  afinadaDe?: Espessura;
   color: string;
   alpha: number;
   /** [traço, vão] em pixels. */

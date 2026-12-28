@@ -28,6 +28,8 @@ export interface SheetPath {
   pts: SheetPoint[];
   closed: boolean;
   widthMm: number;
+  /** Traço afinado para caber no papel: a largura (mm) da pena definida; `widthMm` é a que sai. */
+  afinadaDeMm?: number;
   color: string;
   /** [traço, vão] em mm. */
   dashMm?: [number, number];

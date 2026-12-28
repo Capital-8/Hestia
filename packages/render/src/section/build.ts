@@ -10,7 +10,7 @@ import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/
 import { mix } from '../plan/color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura } from '../plan/materialPlan.ts';
 import { penasDoCorte } from './penasNoCorte.ts';
-import { largurasDoCorte } from './largurasDoCorte.ts';
+import { afinada, dentroDoVao, eixoDaPeca, largurasDoCorte, linhaQueCabe, PISO_AFINADA_MM, type LinhaAfinada } from './largurasDoCorte.ts';
 import { comPena } from '../plan/penas.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
@@ -355,7 +355,12 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       const hatch = cortada ? hatchOf(cortada) : undefined;
       if (!noFill) fills.push({ polygons, color: fillColor(colorOf(primeira), pt), alpha: pt.alpha * pt.opacidade, ...(hatch ? { hatch } : {}) });
       const dash = primeira.dashed ? { dash: [6, 3] as [number, number] } : {};
-      for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(edge), color: halftone(theme.ink, pt), alpha: linhaOpacidade(pt), ...dash });
+      const traco = cut && !faceOn && dentroDoVao(polygons, o.polygons) ? linhaQueCabe(edge, polygons, style.scale) : edge;
+      const linha = (pts: Vec2[], closed: boolean, e: LinhaAfinada): void => {
+        strokes.push({ pts, closed, ...strokeWidth(e), ...(e.afinadaDe ? { afinadaDe: e.afinadaDe } : {}), color: halftone(theme.ink, pt), alpha: linhaOpacidade(pt), ...dash });
+      };
+      if (traco) for (const ring of ringsOf(polygons)) linha(ring, true, traco);
+      else if (primeira.material === 'glass' && edge.papel) linha(eixoDaPeca(polygons), false, afinada({ ...edge, papel: edge.papel }, Math.min(edge.papel.mm, PISO_AFINADA_MM)));
     }
     // Linha central só na janela de correr (2 ou 3 folhas), como antes (C6).
     const slides = model.openings.filter((x) => x.kind === 'slide').length;
