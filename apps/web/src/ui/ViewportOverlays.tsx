@@ -14,6 +14,8 @@ import { NavBar } from './NavBar.tsx';
 import { CanvasContextMenu } from './CanvasContextMenu.tsx';
 import { FurniturePlanOverlay } from './FurniturePlanOverlay.tsx';
 import { AgentLayer } from './agent/AgentLayer.tsx';
+import { CaixaDeValor } from './selecao/CaixaDeValor.tsx';
+import { SelecaoOverlay } from './selecao/SelecaoOverlay.tsx';
 
 /** Sobreposições HTML do canvas, na mesma ordem em que entram na árvore da vista. */
 export function ViewportOverlays({
@@ -49,18 +51,13 @@ export function ViewportOverlays({
           {t('cvv_no_webgl')}
         </div>
       )}
+      {ui.view === 'plan' || ui.view === '3d' ? <SelecaoOverlay host={host} model={model} paneId={paneId} /> : null}
       <NavBar model={model} center={center} view={ui.view} paneId={paneId} />
       <CanvasContextMenu model={model} host={host} />
       {ui.view === '3d' && ui.gpu !== 'cpu' ? <ViewCube model={model} /> : null}
       {ui.view === 'section' ? <SectionBadge /> : null}
       <AgentLayer />
-      {(ui.view === 'plan' || ui.view === 'section') && ui.prompt ? (
-        <div className="typebox" role="status">
-          <span className="cap">{ui.prompt}</span>
-          <span className="buf" aria-live="polite">{ui.typed}</span>
-          <span className="cap">{t('cvv_enter_confirms')}</span>
-        </div>
-      ) : null}
+      {(ui.view === 'plan' || ui.view === 'section') && ui.prompt ? <CaixaDeValor prompt={ui.prompt} typed={ui.typed} host={host} model={model} /> : null}
     </>
   );
 }

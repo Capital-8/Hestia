@@ -212,7 +212,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // Móveis (texturas e malhas leves chegam aos poucos): pede um quadro quando a cena de móveis termina de atualizar.
   useEffect(() => { const m = model.current; m.moveis.aoAtualizar = () => useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); return () => { m.moveis.aoAtualizar = null; }; }, []);
   // O detalhe das peças (LOD) revisto depois que a câmera para também precisa de um quadro.
-  useEffect(() => { const m = model.current; m.aoRevisarLod = () => useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); return () => { m.aoRevisarLod = null; }; }, []);
+  useEffect(() => { const m = model.current; m.aoRevisarLod = () => { ultimaHl3dRef.current = ''; useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); }; return () => { m.aoRevisarLod = null; }; }, []);
   // Prévia do Colar alinhado: camada de fantasmas, rascunho em cache e a câmera de antes do comando.
   const fantasmas = useRef<CamadaFantasmas | null>(null);
   const faceHighlightRef = useRef<THREE.Mesh | null>(null);
@@ -769,7 +769,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           sincronizarLigacoes3d(m.scene, p, st.selection, st.ligacaoSelecionada, hover3d.current.alca);
           sincronizarDestaqueFiacao3d(m.scene, p, st.moduloDestaque ?? null, st.circuitoDestaque ?? null);
         }
-        const desenhaNo3d = useInsercaoBloco.getState().ativo !== null || editor.activeTool.pick3d === true;
+        const desenhaNo3d = useInsercaoBloco.getState().ativo !== null || (editor.activeTool.pick3d === true && editor.activeTool.id !== 'move' && editor.activeTool.id !== 'copy');
         const segs3d = sincronizarPrevia3d(m.scene, editor.activeTool, true, desenhaNo3d && editor.activeTool.id !== 'select' || useInsercaoBloco.getState().ativo !== null ? planoSegs.current : []);
         const snapTipEl = snap3dTipRef.current;
         if (snapTipEl) {
@@ -850,7 +850,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         agendarSombra();
       }
       const alvoGizmo = !st.pastePreview && st.selection.length === 1 ? alvoComponente3D(p, st.selection[0]!) : null;
-      gizmoComp.current?.atualizar(alvoGizmo, m.orbit.camera.position, sincronizarModoGizmo(alvoGizmo?.id ?? null));
+      sincronizarModoGizmo(alvoGizmo?.id ?? null); gizmoComp.current?.atualizar(null, m.orbit.camera.position, 'redimensionar'); // alças: camada da seleção
       const blocoAtivo = useInsercaoBloco.getState().ativo;
       previaBlocoRef.current?.atualizar(
         blocoAtivo ? blocoAtivo.projetoPrevia : null,
