@@ -573,7 +573,7 @@ pub const fn atlas_dimensions() -> ([u32; 2], [u32; 2]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::params::{DDGI_DEPTH_INNER, DDGI_HYSTERESIS_STEADY, DDGI_IRRAD_INNER};
+    use crate::params::{DDGI_DEPTH_INNER, DDGI_IRRAD_INNER};
 
     #[test]
     fn camera_dentro_de_casa_num_lote_grande_ganha_sondas_finas_em_malha_fixa() {

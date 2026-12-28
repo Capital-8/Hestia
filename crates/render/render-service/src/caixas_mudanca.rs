@@ -20,10 +20,10 @@ pub fn resumo(posicoes: &[[f32; 3]], indices: &[u32]) -> Vec<Triangulo> {
             let mut caixa = ([f32::MAX; 3], [f32::MIN; 3]);
             for &i in tri {
                 let p = posicoes.get(i as usize)?;
-                for eixo in 0..3 {
-                    chave = (chave ^ u64::from(p[eixo].to_bits())).wrapping_mul(0x0000_0100_0000_01b3);
-                    caixa.0[eixo] = caixa.0[eixo].min(p[eixo]);
-                    caixa.1[eixo] = caixa.1[eixo].max(p[eixo]);
+                for (eixo, valor) in p.iter().enumerate() {
+                    chave = (chave ^ u64::from(valor.to_bits())).wrapping_mul(0x0000_0100_0000_01b3);
+                    caixa.0[eixo] = caixa.0[eixo].min(*valor);
+                    caixa.1[eixo] = caixa.1[eixo].max(*valor);
                 }
             }
             Some(Triangulo { chave, caixa })
