@@ -282,7 +282,7 @@ export function Vista3dNode({ view }: { view: View3DView }): ReactElement {
     { label: t('cvn_br_rename'), run: start },
     { label: t('cvn_br_delete'), run: excluir, danger: true, sep: true },
   ];
-  return <Node id={`v3dv:${view.id}`} label={label} icon="cube" bold={active} mark={marcaDaDisciplina(editor.project, view.discipline ?? DEFAULT_DISCIPLINE)} title={t('cvn_br_3d_saved_title')} onOpen={open} menu={menu} drag={dragView({ kind: '3d', camera: cameraOrbitaDaSalva(view.camera) }, view.name)} />;
+  return <Node id={`v3dv:${view.id}`} label={label} icon="cube" bold={active} mark={marcaDaDisciplina(editor.project, view.discipline ?? DEFAULT_DISCIPLINE)} title={t('cvn_br_3d_saved_title')} onOpen={open} menu={menu} drag={dragView({ kind: '3d', camera: cameraOrbitaDaSalva(view.camera), viewId: view.id }, view.name)} />;
 }
 
 /** Nova vista 3D salva com a câmera atual; abre a cópia. */

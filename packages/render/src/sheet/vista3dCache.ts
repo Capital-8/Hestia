@@ -5,6 +5,7 @@ import { ModelScene, type VetoresDaCena } from '../model3d/scene3d.ts';
 import type { CenaVetorial } from './vista3d.ts';
 import { estimarBytesViewportParts } from './partsCache.ts';
 import type { ViewportParts } from './types.ts';
+import { assinaturaDasCaixas, cortarEixos, vetoresCortados } from '../caixaCorte/prancha.ts';
 import { CATEGORIAS_DO_EDIFICIO, eixosDasRedes, ehDeRede, temInstalacoes } from './vista3dRedes.ts';
 
 /**
@@ -100,6 +101,7 @@ export function assinaturaCenaVista3d(p: Project, isometrico: boolean): string {
       a.horizontais,
       niveis,
       assinaturaDoSitio(p),
+      assinaturaDasCaixas(p),
     ].join('\u0001'),
   );
 
@@ -221,6 +223,13 @@ export function construirVetoresPorNivel(
     elements: elementos,
     view3d: { ...vista, style: 'hiddenLine', edges: true, overrides },
   };
+  const resolver = (): ResolvedLevel[] => p.levels.map((l) => resolvidos?.get(l.id) ?? resolveLevel(projetoDeLinhas, l.id));
+  const caixa = vista.caixaCorte?.ativa ? vista.caixaCorte : null;
+  if (caixa) {
+    const cortados = vetoresCortados(projetoDeLinhas, resolver(), caixa);
+    if (unifilar) cortados.eixos = cortarEixos(eixosDasRedes(p), caixa);
+    return cortados;
+  }
 
   const chaves = chavesPorNivelVista3d(p, isometrico);
   for (const l of p.levels) {
@@ -233,7 +242,7 @@ export function construirVetoresPorNivel(
     cenaPersistente = { isometrico, cena: new ModelScene({ semVegetacao: true, somenteVetores: true }) };
     chavesUltimas.clear();
   }
-  const levels = p.levels.map((l) => resolvidos?.get(l.id) ?? resolveLevel(projetoDeLinhas, l.id));
+  const levels = resolver();
   cenaPersistente.cena.update(projetoDeLinhas, levels, { dark: false, edges: true, shadows: false });
   chavesUltimas.clear();
   for (const l of p.levels) chavesUltimas.set(l.id, chaves.get(l.id) ?? l.id);

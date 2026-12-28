@@ -184,6 +184,7 @@ attribute float aElem;
 uniform sampler2D uMascara;
 uniform int uLargura;
 flat varying float vMarcado;
+#include <clipping_planes_pars_vertex>
 void main() {
   float m = 0.0;
   if (aElem >= 0.0) {
@@ -201,7 +202,10 @@ void main() {
   #ifdef USE_INSTANCING
   posicao = instanceMatrix * posicao;
   #endif
-  gl_Position = projectionMatrix * modelViewMatrix * posicao;
+  vec4 mvPosition = modelViewMatrix * posicao;
+  gl_Position = projectionMatrix * mvPosition;
+  // Caixa de corte: o realce é recortado junto com o modelo.
+  #include <clipping_planes_vertex>
   // Viés de profundidade (ver VIES_DE_PROFUNDIDADE): a sobreposição vence as faces coplanares que ela cobre.
   gl_Position.z -= gl_Position.w * ${VIES_DE_PROFUNDIDADE.toExponential()};
 }
@@ -211,7 +215,9 @@ const FRAGMENT = /* glsl */ `
 uniform vec3 diffuse;
 uniform float uOpacidade;
 flat varying float vMarcado;
+#include <clipping_planes_pars_fragment>
 void main() {
+  #include <clipping_planes_fragment>
   if (vMarcado < 0.001) discard;
   gl_FragColor = vec4(diffuse, uOpacidade);
   #include <tonemapping_fragment>
@@ -236,6 +242,7 @@ export function criarMaterialDoRealce(): MaterialDoRealce {
     transparent: true,
     depthWrite: false,
     depthTest: true,
+    clipping: true,
   }) as MaterialDoRealce;
   m.color = diffuse;
   return m;

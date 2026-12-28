@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- catálogo total de categorias, pesos, overrides, rótulos e do mapeamento por kind num só registro (ADR 0060); dividir perderia a leitura única que mantém as tabelas totais em sincronia. */
+import { caixaCorteValida, type CaixaCorte } from './caixaCorte.ts';
 import { disciplinaBaseDoElemento } from './discipline.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Discipline } from './planView.ts';
@@ -208,6 +209,8 @@ export interface View3DSettings {
   hidden?: ViewHidden;
   /** Filtro de sistemas desta vista 3D (ficha M60); ausente = todos os sistemas normais. */
   sistemas?: FiltroSistemasVista;
+  /** Caixa de corte desta vista 3D; ausente = sem caixa. */
+  caixaCorte?: CaixaCorte;
 }
 
 /** Tabela do template padrão do Revit (mm de papel, 1:50 | 1:100 | 1:200). Fonte: docs/visualizacao/C-relatorio-pesquisa.md (c) [SECUNDÁRIO]. */
@@ -596,6 +599,7 @@ function view3dIssues(g: View3DSettings, lang: Lang): string[] {
   if (g.openOpenings !== undefined && typeof g.openOpenings !== 'boolean') out.push(t(lang, 'md_gfx_open_openings'));
   if (g.showLevels !== undefined && typeof g.showLevels !== 'boolean') out.push(t(lang, 'md_gfx_show_levels'));
   out.push(...viewHiddenIssues(g.hidden, lang));
+  if (g.caixaCorte !== undefined && !caixaCorteValida(g.caixaCorte)) out.push(t(lang, 'md_gfx_section_box'));
   return out;
 }
 

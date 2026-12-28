@@ -258,3 +258,8 @@ export * from './section/vegetacao.ts';
 export { Vegetacao3d, assinaturaVegetacao } from './model3d/vegetacao3d.ts';
 export { PisoAntiderrapante3d } from './model3d/pisoAntiderrapante3d.ts';
 export * from './detalhamento/index.ts';
+export * from './caixaCorte/cena.ts';
+export * from './caixaCorte/corpos.ts';
+export * from './caixaCorte/pick.ts';
+export * from './caixaCorte/vetores.ts';
+export * from './caixaCorte/prancha.ts';

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recortarRaio } from '../caixaCorte/pick.ts';
 import { dist, v2, type Vec2 } from '@hestia/geom';
 import {
   frameOfWall,
@@ -288,7 +289,9 @@ export function pickFace(
   if (targets.length === 0) return null;
 
   rc.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
-  let best: { id: Id; point: THREE.Vector3; normal: THREE.Vector3; distance: number } | null = null;
+  const corte = recortarRaio(root, rc.ray);
+  if (!corte) return null;
+  let best: { id: Id; point: THREE.Vector3; normal: THREE.Vector3; distance: number; cortada: boolean } | null = null;
 
   for (const m of targets) {
     const ranges = m.userData.ranges as ElementRange[];
@@ -304,7 +307,7 @@ export function pickFace(
       const point = hit.point.applyMatrix4(m.matrixWorld);
       const distance = rc.ray.origin.distanceTo(point);
       if (!best || distance < best.distance) {
-        best = { id: r.id, point, normal: triWorldNormal(m, hit.faceIndex), distance };
+        best = { id: r.id, point, normal: triWorldNormal(m, hit.faceIndex), distance, cortada: m.userData.capDoCorte === true };
       }
       continue;
     }
@@ -314,12 +317,13 @@ export function pickFace(
       if (!r) continue;
       if (!best || h.distance < best.distance) {
         const n = h.face ? h.face.normal.clone().applyMatrix3(normMat.getNormalMatrix(m.matrixWorld)).normalize() : new THREE.Vector3(0, 0, 1);
-        best = { id: r.id, point: h.point.clone(), normal: n, distance: h.distance };
+        best = { id: r.id, point: h.point.clone(), normal: n, distance: h.distance, cortada: m.userData.capDoCorte === true };
       }
     }
   }
 
-  if (!best) return null;
+  // Face cortada não se pinta; o que está fora da caixa não se alcança.
+  if (!best || best.cortada || !corte.visivel(best.point)) return null;
   const el = p.elements[best.id];
   if (!el || (!isWall(el) && !isFloor(el) && !isSlab(el))) return null;
 

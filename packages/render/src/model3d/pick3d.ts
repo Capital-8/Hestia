@@ -4,6 +4,7 @@ import type { ElementRange } from './solids.ts';
 import { buildBlocosBvh, raycastBlocosBvh, type BlocosBvh } from './triBvhBlocos.ts';
 import { escalaMaxima, metrosPorPixels } from './pickEscala3d.ts';
 import { comVegetacao } from './pickVegetacao3d.ts';
+import { recorteDoPick, recortarRaio } from '../caixaCorte/pick.ts';
 
 // Objetos reaproveitados entre chamadas: o picking roda a cada quadro de hover e a cada roda do zoom. A cena é de um
 // thread só e as funções não se chamam de dentro uma da outra, então um só conjunto basta.
@@ -86,9 +87,10 @@ export function pickModelPoint(
   ndc: { x: number; y: number },
   gpu?: LeitorDeIdsGpu | null,
 ): { x: number; y: number } | null {
+  if (recorteDoPick(root)) gpu = null;
   const naGpu = gpu?.ler(ndc, camera);
   if (naGpu) return { x: naGpu.point.x, y: naGpu.point.y };
-  gpu?.pedir(ndc, camera);
+  else gpu?.pedir(ndc, camera);
   rc.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
   const hit = firstSurface(root, rc);
   return hit ? { x: hit.point.x, y: hit.point.y } : null;
@@ -111,6 +113,8 @@ export function firstSurfaceDistance(root: THREE.Object3D, origin: THREE.Vector3
  */
 function firstSurface(root: THREE.Object3D, ray: THREE.Raycaster): SurfaceHit | null {
   root.updateMatrixWorld(true);
+  const corte = recortarRaio(root, ray.ray);
+  if (!corte) return null;
   let best: SurfaceHit | null = null;
   root.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -131,7 +135,8 @@ function firstSurface(root: THREE.Object3D, ray: THREE.Raycaster): SurfaceHit | 
     const distance = ray.ray.origin.distanceTo(point);
     if (!best || distance < best.distance) best = { point, distance };
   });
-  return best;
+  const h = best as SurfaceHit | null;
+  return h && corte.visivel(h.point) ? { point: h.point, distance: h.distance + corte.avanco } : null;
 }
 
 /** Tolerância mínima de clique (px de tela) para peças MEP finas/pequenas: tubos DN20, caixas, tomadas e detectores. */
@@ -215,6 +220,7 @@ function pickElementConstruido(
   else if (gpuOuOpcoes) ajustes = gpuOuOpcoes as PickElementOpcoes;
   const o = opcoesDePick(ajustes);
 
+  if (recorteDoPick(root)) gpu = null;
   if (gpu) {
     const naGpu = gpu.ler(ndc, camera);
     if (naGpu) {
@@ -244,11 +250,12 @@ function pickElementCpu(root: THREE.Object3D, camera: THREE.Camera, ndc: { x: nu
   const alvos = alvosDePick(root, false);
   if (!alvos.length) return null;
   rc.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
-  const direto = pickExatoEm(alvos);
-  if (direto && CATEGORIAS_MEP.has(direto.kind)) return direto;
-  const mep = pickMepEm(alvos, camera, o, direto?.distance ?? null);
-  if (mep && prefereMep(mep, direto, o.folgaM)) return mep;
-  return direto;
+  const corte = recortarRaio(root, rc.ray);
+  if (!corte) return null;
+  const visivel = (h: HitComDistancia | null): HitComDistancia | null => (h && corte.visivel(h.point) ? h : null), direto = pickExatoEm(alvos);
+  if (direto && CATEGORIAS_MEP.has(direto.kind)) return visivel(direto);
+  const mep = visivel(pickMepEm(alvos, camera, o, direto?.distance ?? null));
+  return mep && prefereMep(mep, direto, o.folgaM) ? mep : visivel(direto);
 }
 
 /** Malhas com faixas de elemento e BVH. `somenteMep` evita montar BVH de parede/laje no caminho já respondido pela GPU. */
@@ -453,6 +460,8 @@ export function pickSuperficies3d(
   if (!targets.length) return [];
 
   rc.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
+  const corte = recortarRaio(root, rc.ray);
+  if (!corte) return [];
   const hits: Superficie3dHit[] = [];
   for (const m of targets) {
     const bvh = bvhOf(m);
@@ -484,7 +493,7 @@ export function pickSuperficies3d(
     hits.push({ elementId: normalizarId(r.id), ponto: [point.x, point.y, point.z], distancia: rc.ray.origin.distanceTo(point) });
   }
   hits.sort((a, b) => a.distancia - b.distancia);
-  return hits;
+  return hits.filter((h) => corte.visivel({ x: h.ponto[0], y: h.ponto[1], z: h.ponto[2] })).map((h) => ({ ...h, distancia: h.distancia + corte.avanco }));
 }
 
 const bvhs = new WeakMap<THREE.BufferGeometry, { bvh: BlocosBvh | null; versao: number }>();

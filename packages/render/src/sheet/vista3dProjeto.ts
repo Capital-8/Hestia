@@ -1,5 +1,6 @@
 import { hiddenElementIdsOf, type Project, type SheetViewport, type Terrain, type TerrainRegion } from '@hestia/model';
 import type { ViewportParts } from './types.ts';
+import { projetoComCaixaDaVista } from '../caixaCorte/prancha.ts';
 
 /* Recorte do projeto de cada vista 3D da prancha (terreno perto da obra, ocultação da vista) e encaixe na janela. */
 
@@ -95,7 +96,7 @@ function projetoTerrenoPerto(p: Project): Project {
 /** Projeto da vista 3D com o terreno próximo à casa e a ocultação permanente da própria vista (sem tocar no padrão do projeto). */
 export function projetoDaVista3d(p: Project, vp: SheetViewport): Project {
   if (vp.view.kind !== '3d') return p;
-  const base = projetoTerrenoPerto(p);
+  const base = projetoComCaixaDaVista(projetoTerrenoPerto(p), vp);
   if (!vp.view.hidden) return base;
   const chave = JSON.stringify([vp.view.hidden.categories ? [...vp.view.hidden.categories].sort() : null, vp.view.hidden.elements ? [...vp.view.hidden.elements].sort() : null]);
   let porChave = projetosFiltrados.get(base);

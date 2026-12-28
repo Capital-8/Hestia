@@ -176,6 +176,7 @@ export * from './stampStyles.ts';
 export * from './stampBlocks.ts';
 export * from './stampDefault.ts';
 export * from './view3dPoints.ts';
+export * from './caixaCorte.ts';
 export * from './pluginData.ts';
 export * from './pluginCommands.ts'; // SUPLEMENTOS:
 export * from './pluginContent.ts'; // SUPLEMENTOS:
