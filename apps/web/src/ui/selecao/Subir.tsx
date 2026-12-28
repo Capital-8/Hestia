@@ -55,10 +55,12 @@ export function Subir({ projetor, id, contorno }: { projetor: Projetor; id: Id; 
             if (e.button !== 0) return;
             arrasto.current = { y: { x: e.clientX, y: e.clientY }, z: comp.z, porMetro, sessao: {} };
             e.currentTarget.setPointerCapture(e.pointerId);
+            useUi.setState({ hover: null });
           }}
           onPointerMove={(e) => {
             const g = arrasto.current;
             if (!g) return;
+            e.stopPropagation();
             const m = g.porMetro;
             const dz = ((e.clientX - g.y.x) * m.x + (e.clientY - g.y.y) * m.y) / (m.x * m.x + m.y * m.y);
             const passo = e.shiftKey ? 0.001 : 0.01;

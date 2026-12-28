@@ -619,7 +619,7 @@ export class ModelScene {
 
   /**
    * Realce na vista 3D (decisão 0016 §4): a seleção (preenchimento 0,1, arestas firmes) e o elemento sob o cursor
-   * (0,15, se não for da seleção). Só refaz a sobreposição que mudou; a malha do modelo não é reconstruída.
+   * (só contorno leve, se não for da seleção). Só refaz a sobreposição que mudou; a malha do modelo não é reconstruída.
    * `aviso` (decisão 0044) é a parede em conflito, em amarelo, por cima dos dois.
    */
   highlight(selection: readonly Id[], hover: Id | null, aviso: readonly Id[] = []): void {
@@ -633,7 +633,7 @@ export class ModelScene {
     const color = this.frame.dark ? DARK.select : LIGHT.select;
     const hovIds = hover && !this.naSelecao(selection, hover) ? [hover] : [];
     const sel = { color, fill: 0.1, edges: 1 };
-    const hovEstilo = { color, fill: 0.15, edges: 0.6 };
+    const hovEstilo = { color, fill: 0, edges: 0.5 }; // só contorno: não parece seleção
     const avisoEstilo = { color: AVISO, fill: 0.4, edges: 1 };
     this.realces.definir('sel', selection, sel);
     this.realces.definir('hov', hovIds, hovEstilo);
@@ -853,7 +853,7 @@ export class ModelScene {
       if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.update(u.p, u.levels, u.opt);
       else if (plantas) {
         // O realce copia instâncias: com as plantas redistribuídas, refaz-se.
-        this.realces.soltarTodos();
+        this.realces.soltarTodos(); this.realces.restaurar();
         this.sombra.marcar();
       } else return;
       this.aoRevisarLod?.();
@@ -1075,7 +1075,7 @@ export class ModelScene {
       this.definirTranslucidezDoModelo(true);
     } else if (this.translucidezArmadurasAtiva) {
       this.definirTranslucidezDoModelo(false);
-    }
+    } this.realces.restaurar();
   }
 
   /**
@@ -1273,7 +1273,7 @@ export class ModelScene {
     for (const l of res.arestas) this.model.add(l);
     this.faixasDeSombra = res.faixas.map((f) => ({ caixa: f.caixa.isEmpty() ? null : f.caixa.clone(), triangulos: f.triangulos, alvos: [...f.solidas, ...f.instanciadas] }));
     this.buildPickLayer();
-    this.atualizarNiveis(p);
+    this.atualizarNiveis(p); this.realces.restaurar();
     if (this.fonteSobreposicoes) {
       this.sobreposicoesPlugin.atualizar(this.fonteSobreposicoes, this.projeto, this.scene, { forcar: true });
     }

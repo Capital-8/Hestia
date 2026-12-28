@@ -80,6 +80,7 @@ export function Tamanho({ projetor, alvo, contorno, host, lang, aoGesto }: {
     const g = arrasto.current;
     const comp = g ? editor.project.elements[g.alvo.id] : undefined;
     if (!g || !isComponent(comp)) return;
+    e.stopPropagation(); // o arrasto não acende o realce do que está por baixo
     const agora = naTela(e);
     let de = { x: 0, y: 0, z: 0 };
     let ate = { x: 0, y: 0, z: 0 };
@@ -130,6 +131,7 @@ export function Tamanho({ projetor, alvo, contorno, host, lang, aoGesto }: {
                   if (!inicio || e.button !== 0) return;
                   arrasto.current = { alvo, param: f.param, inicio, tela: naTela(e), sessao: {} };
                   e.currentTarget.setPointerCapture(e.pointerId);
+                  useUi.setState({ hover: null });
                   aoGesto(true);
                 }}
                 onPointerMove={mover}
@@ -141,13 +143,14 @@ export function Tamanho({ projetor, alvo, contorno, host, lang, aoGesto }: {
         })}
       </svg>
       {faces.map((f) => {
-        const alem = f.puxavel ? COMPRIMENTO + 14 + Math.abs(f.u.x) * 40 : 26 + Math.abs(f.u.x) * 62;
+        const alem = f.puxavel ? COMPRIMENTO + 8 : 16;
         const nome = t(f.param === 'L' ? 'ui_sel_largura' : f.param === 'P' ? 'ui_sel_profundidade' : 'ui_sel_altura');
         const valor = formatQuantity(unitsOf(editor.project), 'length', f.mm / 1000, { lang });
         return (
           <Valor
             key={f.param}
             em={{ x: f.em.x + f.u.x * alem, y: f.em.y + f.u.y * alem }}
+            fuga={f.u}
             texto={`${nome} ${valor}`}
             inicial={valor.replace(/[^\d.,-]/g, '')}
             titulo={nome}
