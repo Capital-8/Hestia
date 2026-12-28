@@ -55,4 +55,19 @@ describe('P5a — corpos MEP em corte e elevação', () => {
     expect(corposElev.beyond.some((b) => b.componentId === 't1')).toBe(true);
     expect(corposElev.beyond.some((b) => b.componentId === 'j1')).toBe(true);
   });
+
+  // Além do plano, o corpo sai na mesma coordenada t do resto do corte: a distância ao começo da linha, não a posição no mundo.
+  it.each([
+    ['linha começando antes da origem', { x: -3, y: 0 }, { x: 5, y: 0 }, 3, 5],
+    ['linha começando depois da origem', { x: 1, y: 0 }, { x: 5, y: 0 }, 0, 1],
+    ['linha no sentido contrário', { x: 5, y: 6 }, { x: -1, y: 6 }, 3, 5],
+  ])('o corpo além do plano acompanha o começo da linha: %s', (_nome, a, b, t0, t1) => {
+    const p = createEmptyProject('p5a-t');
+    const f = familiaDaBiblioteca('fam_pvc_esgoto_tubo_corte')!;
+    p.componentFamilies = { [f.id]: structuredClone(f) };
+    p.elements.t1 = { ...trechoDeTubo([0, 2, 0.5], [2, 2, 0.5], f, 100, { id: 't1', levelId: p.levels[0]!.id })!, order: 1 };
+    const xs = corposNoCorte(p, { a, b, depth: 5 }).beyond.flatMap((c) => c.polygons.flat(2).map((q) => q.x));
+    expect(Math.min(...xs)).toBeCloseTo(t0, 2);
+    expect(Math.max(...xs)).toBeCloseTo(t1, 2);
+  });
 });
