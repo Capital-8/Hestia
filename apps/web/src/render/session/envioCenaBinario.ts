@@ -54,10 +54,19 @@ function podeEnviarDelta(anterior: SceneSnapshot, cena: SceneSnapshot): boolean 
 }
 
 /**
+ * Cache de hash por identidade do objeto do elemento: entidades, materiais, texturas e luzes inalterados entre deltas
+ * incrementais (ex.: lotes de texturas) custam O(1) em vez de re-serializar JSON canônico e recalcular BLAKE3.
+ */
+const cacheHashElemento = new WeakMap<object, string>();
+
+/**
  * Hash de conteúdo do elemento (`CONTRATO-CENA §5.4`). A malha entra pelo `mesh.hash` (o conteúdo da geometria já está
  * coberto por ele); arrays inline gigantes não são re-serializados a cada diff. Sem hash, o elemento inteiro é usado.
  */
 function hashElemento(elemento: SceneElement): string {
+  const cached = cacheHashElemento.get(elemento);
+  if (cached !== undefined) return cached;
+  let hash: string;
   if ('transform' in elemento && 'kind' in elemento) {
     const mesh = elemento.mesh;
     const normalizado = mesh
@@ -66,26 +75,17 @@ function hashElemento(elemento: SceneElement): string {
           mesh: { hash: mesh.hash, vertexCount: mesh.vertexCount, indexCount: mesh.indexCount, groups: mesh.groups },
         }
       : elemento;
-    return blake3OfText(canonicalJson(normalizado));
+    hash = blake3OfText(canonicalJson(normalizado));
+  } else {
+    hash = blake3OfText(canonicalJson(elemento));
   }
-  return blake3OfText(canonicalJson(elemento));
+  cacheHashElemento.set(elemento, hash);
+  return hash;
 }
 
 interface ElementoComHash {
   elemento: SceneElement;
   hash: string;
-}
-
-function elementosDaCena(cena: SceneSnapshot): Map<string, ElementoComHash> {
-  const mapa = new Map<string, ElementoComHash>();
-  const adicionar = (elemento: SceneElement): void => {
-    mapa.set(elemento.id, { elemento, hash: hashElemento(elemento) });
-  };
-  for (const entidade of cena.entities) adicionar(entidade);
-  for (const material of cena.materials) adicionar(material);
-  for (const textura of cena.textures) adicionar(textura);
-  for (const luz of cena.lights ?? []) adicionar(luz);
-  return mapa;
 }
 
 function contarElementos(cena: SceneSnapshot): number {
@@ -95,16 +95,37 @@ function contarElementos(cena: SceneSnapshot): number {
 /**
  * Diff por id + hash de conteúdo: `upserts` traz os elementos novos/alterados e `removes` os ids que sumiram.
  * A revisão é a do fio (`anterior.revision + 1`), não a revisão local.
+ * Coleções com a mesma referência (`anterior.entities === cena.entities` etc.) são ignoradas em O(1).
  */
 export function diffCenaV2(anterior: SceneSnapshot, cena: SceneSnapshot): DeltaCenaV2 {
-  const antes = elementosDaCena(anterior);
-  const depois = elementosDaCena(cena);
   const upserts: SceneElement[] = [];
-  for (const [id, atual] of depois) {
-    const antigo = antes.get(id);
-    if (!antigo || antigo.hash !== atual.hash) upserts.push(atual.elemento);
+  const removes: string[] = [];
+  const compararLista = <T extends SceneElement>(a: readonly T[], b: readonly T[]): void => {
+    if (a === b) return;
+    const antes = new Map<string, ElementoComHash>();
+    for (const el of a) antes.set(el.id, { elemento: el, hash: hashElemento(el) });
+    const idsDepois = new Set<string>();
+    for (const el of b) {
+      idsDepois.add(el.id);
+      const antigo = antes.get(el.id);
+      if (!antigo || antigo.elemento === el) {
+        if (!antigo) upserts.push(el);
+        continue;
+      }
+      if (antigo.hash !== hashElemento(el)) upserts.push(el);
+    }
+    for (const id of antes.keys()) {
+      if (!idsDepois.has(id)) removes.push(id);
+    }
+  };
+  compararLista(anterior.entities, cena.entities);
+  compararLista(anterior.materials, cena.materials);
+  compararLista(anterior.textures, cena.textures);
+  const luzesAntes = anterior.lights ?? [];
+  const luzesDepois = cena.lights ?? [];
+  if (luzesAntes !== luzesDepois && (luzesAntes.length > 0 || luzesDepois.length > 0)) {
+    compararLista(luzesAntes, luzesDepois);
   }
-  const removes = [...antes.keys()].filter((id) => !depois.has(id));
   upserts.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   removes.sort();
   return { sceneRevision: anterior.revision + 1, upserts, removes };

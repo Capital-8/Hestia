@@ -6,6 +6,12 @@
 import { bytesToBase64 } from '@hestia/model';
 import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
 import { avisarUmaVez, type AvisoTextura } from './avisosTextura.ts';
+import {
+  carregarCacheTexturasPersistente,
+  limparCacheTexturasPersistente,
+  podarCacheTexturasPersistente,
+  salvarRegistroCacheTextura,
+} from './cacheTexturasPersistente.ts';
 import type { DecodificadorWebp } from './proceduraisParaPng.ts';
 
 /** Resposta mínima do `fetch` usada pelo catálogo (injetável no teste; o `fetch` do navegador atende). */
@@ -74,9 +80,12 @@ export function nomePorBlake3(blake3: string): string | undefined {
 }
 
 /** Registra uma textura já gravada sem passar pelo gravador (teste/procedural já em memória). */
-export function lembrarTextura(chave: ChaveDeArmazem, valor: TexturaNoArmazem): void {
+export function lembrarTextura(chave: ChaveDeArmazem, valor: TexturaNoArmazem, persistir = false): void {
   armazem.set(chave, valor);
   if (!porBlake3.has(valor.blake3)) porBlake3.set(valor.blake3, valor.nome);
+  if (persistir) {
+    void salvarRegistroCacheTextura(chave, valor.nome, valor.blake3);
+  }
 }
 
 /** Esquece o armazém inteiro (sessão/projeto novo). */
@@ -84,6 +93,13 @@ export function esquecerArmazemTexturas(): void {
   armazem.clear();
   emAndamento.clear();
   porBlake3.clear();
+  hidratacaoPromessa = null;
+}
+
+/** Limpa também o cache persistente (IndexedDB). */
+export async function esquecerCachePersistenteTexturas(): Promise<void> {
+  await limparCacheTexturasPersistente();
+  hidratacaoPromessa = null;
 }
 
 /** Esquece só o catálogo (base do catálogo trocada) e os procedurais: o que a ponte do catálogo guarda. */
@@ -107,20 +123,89 @@ function invokeDoTauri(): Invoke | null {
   return typeof invoke === 'function' ? invoke : null;
 }
 
+let filaIpcTextura: Promise<void> = Promise.resolve();
+
 /**
  * Grava no cache do app pelo comando Tauri. Os argumentos viajam em JSON: em base64 a imagem ocupa cerca de um terço do que
  * ocuparia como `number[]`, e a interface não para montando uma lista de milhões de números; nenhum byte de imagem volta pelo comando (só caminho + BLAKE3). É o único gravador do render.
+ * Enfileira 1 envio grande por vez com pequeno yield para evitar picos simultâneos de dezenas de MB no heap/GC do webview.
  */
-export async function gravarTexturaNoDesktop(nome: string, bytes: Uint8Array): Promise<TexturaGravada> {
+export async function gravarTexturaBase64NoDesktop(nome: string, dadosBase64: string): Promise<TexturaGravada> {
   const invoke = invokeDoTauri();
   if (!invoke) throw new Error('gravar textura exige o app desktop');
-  const resposta = await invoke('render_gravar_textura', { nome, dados: bytesToBase64(bytes) });
-  if (!resposta || typeof resposta !== 'object') throw new Error('render_gravar_textura sem resposta');
-  const gravada = resposta as Partial<TexturaGravada>;
-  if (typeof gravada.caminho !== 'string' || typeof gravada.blake3 !== 'string' || gravada.blake3 === '') {
-    throw new Error('render_gravar_textura não devolveu caminho/blake3');
+  const executar = async (): Promise<TexturaGravada> => {
+    const resposta = await invoke('render_gravar_textura', { nome, dados: dadosBase64 });
+    if (!resposta || typeof resposta !== 'object') throw new Error('render_gravar_textura sem resposta');
+    const gravada = resposta as Partial<TexturaGravada>;
+    if (typeof gravada.caminho !== 'string' || typeof gravada.blake3 !== 'string' || gravada.blake3 === '') {
+      throw new Error('render_gravar_textura não devolveu caminho/blake3');
+    }
+    if (dadosBase64.length > 512 * 1024) {
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
+    return { caminho: gravada.caminho, blake3: gravada.blake3 };
+  };
+  const anterior = filaIpcTextura;
+  let liberar!: () => void;
+  filaIpcTextura = new Promise<void>((r) => {
+    liberar = r;
+  });
+  await anterior;
+  try {
+    return await executar();
+  } finally {
+    liberar();
   }
-  return { caminho: gravada.caminho, blake3: gravada.blake3 };
+}
+
+export async function gravarTexturaNoDesktop(nome: string, bytes: Uint8Array): Promise<TexturaGravada> {
+  return gravarTexturaBase64NoDesktop(nome, bytesToBase64(bytes));
+}
+
+/** Verifica em lote quais nomes ainda existem no disco do cache de texturas do app desktop (mapa nome -> blake3). */
+export async function verificarTexturasNoDesktop(nomes: readonly string[]): Promise<Record<string, string>> {
+  const invoke = invokeDoTauri();
+  if (!invoke || nomes.length === 0) return {};
+  try {
+    const resp = await invoke('render_verificar_texturas', { nomes: [...nomes] });
+    if (!resp || typeof resp !== 'object') return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(resp as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.length > 0) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+let hidratacaoPromessa: Promise<number> | null = null;
+
+/**
+ * Restaura metadados do IndexedDB para a memória, aceitando apenas entradas confirmadas no disco pelo desktop.
+ * Seguro de chamar várias vezes: roda uma vez por sessão.
+ */
+export function hidratarArmazemPersistente(): Promise<number> {
+  if (hidratacaoPromessa) return hidratacaoPromessa;
+  hidratacaoPromessa = (async () => {
+    if (!invokeDoTauri()) return 0;
+    const registros = await carregarCacheTexturasPersistente();
+    if (registros.length === 0) return 0;
+    const nomes = [...new Set(registros.map((r) => r.nome))];
+    const emDisco = await verificarTexturasNoDesktop(nomes);
+    let restauradas = 0;
+    for (const r of registros) {
+      const hashDisco = emDisco[r.nome];
+      if (!hashDisco || hashDisco !== r.blake3) continue;
+      if (!armazem.has(r.chave)) {
+        armazem.set(r.chave, { nome: r.nome, blake3: r.blake3 });
+        if (!porBlake3.has(r.blake3)) porBlake3.set(r.blake3, r.nome);
+        restauradas += 1;
+      }
+    }
+    return restauradas;
+  })();
+  return hidratacaoPromessa;
 }
 
 /** Gravador injetável (teste ou comando do desktop). */
@@ -135,10 +220,23 @@ export async function gravarNoArmazem(
   nome: string,
   bytes: Uint8Array,
   gravar: GravadorDeTextura = gravarTexturaNoDesktop,
+  blake3Conhecido?: string,
+  base64Conhecido?: string,
 ): Promise<TexturaNoArmazem> {
   const jaGravada = armazem.get(chave);
   if (jaGravada) return jaGravada;
-  return umaPorVez(chave, () => gravarChaveNova(chave, nome, bytes, gravar));
+  // Deduplicação instantânea por conteúdo: se o worker já calculou o BLAKE3 e esse arquivo já está gravado,
+  // evita completamente reenviar base64 por IPC!
+  if (blake3Conhecido) {
+    const existenteNome = porBlake3.get(blake3Conhecido);
+    if (existenteNome) {
+      const final = { nome: existenteNome, blake3: blake3Conhecido };
+      armazem.set(chave, final);
+      if (gravar === gravarTexturaNoDesktop) void salvarRegistroCacheTextura(chave, final.nome, final.blake3);
+      return final;
+    }
+  }
+  return umaPorVez(chave, () => gravarChaveNova(chave, nome, bytes, gravar, base64Conhecido));
 }
 
 /** Produções em andamento por chave: preparações simultâneas (pré-aquecimento, abertura, edição) dividem o mesmo trabalho. */
@@ -152,12 +250,24 @@ export function umaPorVez<T>(chave: string, produzir: () => Promise<T>): Promise
   return nova;
 }
 
-async function gravarChaveNova(chave: ChaveDeArmazem, nome: string, bytes: Uint8Array, gravar: GravadorDeTextura): Promise<TexturaNoArmazem> {
-  const resposta = await gravar(nome, bytes);
+async function gravarChaveNova(
+  chave: ChaveDeArmazem,
+  nome: string,
+  bytes: Uint8Array,
+  gravar: GravadorDeTextura,
+  base64Conhecido?: string,
+): Promise<TexturaNoArmazem> {
+  const resposta =
+    gravar === gravarTexturaNoDesktop && base64Conhecido
+      ? await gravarTexturaBase64NoDesktop(nome, base64Conhecido)
+      : await gravar(nome, bytes);
   const existente = porBlake3.get(resposta.blake3);
   const final = { nome: existente ?? nome, blake3: resposta.blake3 };
   if (!existente) porBlake3.set(resposta.blake3, nome);
   armazem.set(chave, final);
+  if (gravar === gravarTexturaNoDesktop) {
+    void salvarRegistroCacheTextura(chave, final.nome, final.blake3).then(() => podarCacheTexturasPersistente());
+  }
   return final;
 }
 
@@ -178,6 +288,12 @@ export interface DependenciasTexturas {
    * material fica na cor, com aviso estruturado.
    */
   decodificarWebp?: DecodificadorWebp;
+  /** Sinal de cancelamento (fechar view / trocar projeto). */
+  signal?: AbortSignal;
+  /** Quantidade máxima de texturas por lote incremental publicado via `aoLote` / `parcial`. */
+  tamanhoLote?: number;
+  /** Callback incremental chamado a cada pequeno grupo de texturas prontas. */
+  aoLote?: (conteudo: ConteudoComTexturas) => void;
 }
 
 /** Textura embutida já gravada no cache do app (o que `buildSceneContent` consome). */

@@ -153,8 +153,14 @@ export class CacheCaixas {
   }
 }
 
+const cacheCaixaCena = new WeakMap<readonly SceneEntity[], Caixa3 | null>();
+
 /** Caixa do modelo construído (mesma cena do render, sem a vista 3D). `null` = sem geometria. */
 export function caixaDaCena(cena: Pick<SceneSnapshot, 'entities'>, cache?: CacheCaixas): Caixa3 | null {
+  if (cacheCaixaCena.has(cena.entities)) {
+    const cached = cacheCaixaCena.get(cena.entities) ?? null;
+    return cached ? { min: { ...cached.min }, max: { ...cached.max } } : null;
+  }
   let caixa: Caixa3 | null = null;
   for (const entidade of cena.entities) {
     const atual = cache ? cache.obter(entidade) : caixaDaEntidade(entidade);
@@ -170,6 +176,7 @@ export function caixaDaCena(cena: Pick<SceneSnapshot, 'entities'>, cache?: Cache
     caixa.max.y = Math.max(caixa.max.y, atual.max.y);
     caixa.max.z = Math.max(caixa.max.z, atual.max.z);
   }
+  cacheCaixaCena.set(cena.entities, caixa ? { min: { ...caixa.min }, max: { ...caixa.max } } : null);
   return caixa;
 }
 

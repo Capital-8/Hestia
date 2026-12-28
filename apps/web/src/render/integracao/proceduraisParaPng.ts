@@ -136,9 +136,9 @@ type GlobaisWebCodecs = {
   ImageDecoder?: new (init: { data: BufferSource; type: string }) => DecodificadorImagemWebCodecs;
 };
 
-/** Decodificação pelo `createImageBitmap` (webview sem WebCodecs de imagem): os bytes do arquivo, sem conversão. */
+/** Decodificação pelo `createImageBitmap` (webview sem WebCodecs de imagem; funciona em Worker via `OffscreenCanvas`). */
 async function decodificarPorBitmap(bytes: Uint8Array<ArrayBuffer>): Promise<RgbaDecodificado | null> {
-  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
+  if (typeof createImageBitmap !== 'function' || (typeof OffscreenCanvas !== 'function' && typeof document === 'undefined')) return null;
   const { width, height, rgba8 } = await decodificarImagemNavegador(new Blob([bytes], { type: 'image/webp' }), {
     premultiplyAlpha: 'none',
     colorSpaceConversion: 'none',

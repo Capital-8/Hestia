@@ -19,6 +19,7 @@ import { AberturaQuente, prepararTexturasDaCena } from './aberturaQuente.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
 import { montarCenaDoProjeto } from './cenaHost.ts';
 import { IntegracaoRenderView } from './sessaoView.ts';
+import { esquecerArmazemTexturas } from './armazemBase.ts';
 import { esquecerCacheTexturasLocais } from './texturasLocais.ts';
 
 const plantar = (id: string, especieId: string, x: number, altura = 6): void => {
@@ -175,6 +176,7 @@ describe('textura demorada no resto da cena', () => {
 
   it('as plantas vão ao motor com mapa e recorte sem esperar pelo resto', async () => {
     esquecerCacheTexturasLocais();
+    esquecerArmazemTexturas();
     ligarDesktop();
     plantar('p1', 'ipe_amarelo', 8);
     vi.spyOn(AberturaQuente.prototype, 'cenaDaAbertura').mockImplementationOnce((_p, o) => {
