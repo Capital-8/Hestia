@@ -16,7 +16,7 @@
 
 import { bytesToBase64 } from '@hestia/model';
 import { blake3Hex } from '@hestia/plugin-api';
-import { gerarPngProcedural, type CodigoFalhaProcedural } from './proceduraisParaPng.ts';
+import { decodificarBasicaWebp, gerarPngProcedural, type CodigoFalhaProcedural } from './proceduraisParaPng.ts';
 
 export interface WorkerTexturaLike {
   postMessage(mensagem: unknown, transferencia?: Transferable[]): void;
@@ -91,78 +91,7 @@ async function executarProceduralNoServidor(
   incluirBase64: boolean,
   incluirBytes = true,
 ): Promise<{ resposta: RespostaTexturaWorker; transfer: Transferable[] }> {
-  const decodificarWebp =
-    receita.startsWith('basica:') && typeof fetch === 'function'
-      ? async (rec: string) => {
-          const id = rec.slice('basica:'.length);
-          if (!id) return null;
-          const uri = `${baseUrl.replace(/\/+$/, '')}/texturas-basicas/${id}.webp`;
-          const resp = await fetch(uri);
-          if (!resp.ok) return null;
-          const bytes = new Uint8Array(await resp.arrayBuffer());
-          const g = globalThis as unknown as {
-            ImageDecoder?: new (init: { data: BufferSource; type: string }) => {
-              tracks: { ready: Promise<void> };
-              decode(o?: { frameIndex?: number }): Promise<{
-                image: {
-                  displayWidth: number;
-                  displayHeight: number;
-                  codedWidth: number;
-                  codedHeight: number;
-                  copyTo(d: BufferSource, o?: { format?: string }): Promise<Array<{ offset: number; stride: number }> | undefined>;
-                  close(): void;
-                };
-              }>;
-              close(): void;
-            };
-          };
-          if (typeof g.ImageDecoder === 'function') {
-            const dec = new g.ImageDecoder({ data: bytes, type: 'image/webp' });
-            try {
-              await dec.tracks.ready;
-              const { image } = await dec.decode({ frameIndex: 0 });
-              try {
-                const largura = image.displayWidth || image.codedWidth;
-                const altura = image.displayHeight || image.codedHeight;
-                if (!largura || !altura) return null;
-                const rgba = new Uint8Array(largura * altura * 4);
-                const planos = await image.copyTo(rgba, { format: 'RGBA' });
-                const passo = planos?.[0]?.stride ?? largura * 4;
-                const desloc = planos?.[0]?.offset ?? 0;
-                if (passo === largura * 4 && desloc === 0) return { largura, altura, rgba };
-                const compacto = new Uint8Array(largura * altura * 4);
-                for (let y = 0; y < altura; y++) {
-                  compacto.set(rgba.subarray(desloc + y * passo, desloc + y * passo + largura * 4), y * largura * 4);
-                }
-                return { largura, altura, rgba: compacto };
-              } finally {
-                image.close();
-              }
-            } finally {
-              dec.close();
-            }
-          }
-          if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return null;
-          const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }), {
-            premultiplyAlpha: 'none',
-            colorSpaceConversion: 'none',
-          });
-          try {
-            const canvas = new OffscreenCanvas(bmp.width, bmp.height);
-            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            if (!ctx) return null;
-            ctx.drawImage(bmp, 0, 0);
-            const img = ctx.getImageData(0, 0, bmp.width, bmp.height);
-            return {
-              largura: bmp.width,
-              altura: bmp.height,
-              rgba: new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.byteLength),
-            };
-          } finally {
-            bmp.close();
-          }
-        }
-      : undefined;
+  const decodificarWebp = receita.startsWith('basica:') ? (rec: string) => decodificarBasicaWebp(rec, baseUrl) : undefined;
 
   const gerada = await gerarPngProcedural(receita, decodificarWebp ? { decodificarWebp } : {});
   if (!gerada.ok) {
