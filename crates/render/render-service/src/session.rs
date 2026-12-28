@@ -451,7 +451,9 @@ fn run_connection_inner(
             }
             capture_was_active = false;
         }
-        if dispatch.phase() == SessionPhase::Preview && !dispatch.job_active() {
+        // A fase sobrevive à queda (o `resume` reaproveita a cena), mas nada de prévia sai antes do `welcome`: durante a
+        // identificação o host só aceita a resposta dela, e um aviso de preparo no meio derrubava toda reconexão.
+        if peer.granted.is_some() && dispatch.phase() == SessionPhase::Preview && !dispatch.job_active() {
             if let Some(end) = render_preview(
                 &mut preview_busy,
                 &mut peer,

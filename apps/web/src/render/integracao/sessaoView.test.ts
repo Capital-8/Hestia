@@ -463,6 +463,42 @@ describe('ciclo de vida da aba (B1/A1/A3/M2/M4/M5/M6)', () => {
     integracao.destruir();
   });
 
+  it('queda por silêncio com a vista aberta: o quadro da conexão nova tira a tela de "Preparando…"', async () => {
+    const a = montar();
+    atual = a.integracao;
+    let reconectar: (ok: boolean) => void = () => undefined;
+    (a.backend as BackendRender).aguardarReconexao = () => new Promise((r) => (reconectar = r));
+    const ctrl = (): ControladorApresentacao => new ControladorApresentacao({
+      canal: 'none',
+      apresentador: { descricao: 'duble-test', desenhar: () => true, redimensionar: () => {}, destruir: () => {} },
+      sessao: a.integracao.sessao(),
+      aoFps: () => undefined,
+      agora: () => 0,
+    });
+    const quadro = (frameId: number) => ({
+      frameId, timestampNs: frameId, width: 8, height: 2, stride: 256, format: 'rgba8' as const, colorSpace: 'srgb' as const,
+      flags: 0, writeSeq: 2, pixels: new Uint8Array(8 * 2 * 4),
+    });
+    a.integracao.abrir();
+    await assentar();
+    const palco = ctrl();
+    palco.iniciar();
+    palco.apresentar(quadro(1));
+    await assentar();
+    expect(useRenderView.getState().state).toBe('preview');
+
+    a.backend.emitir({ t: 'error', error: { code: 'heartbeat_timeout', message: 'sem sinal do host', fatal: true } });
+    palco.apresentar(quadro(2)); // atrasado, da conexão que caiu
+    await assentar();
+    expect(useRenderView.getState().state).toBe('preparing');
+    reconectar(true);
+    await assentar();
+    palco.apresentar(quadro(3));
+    await assentar();
+    expect(useRenderView.getState()).toMatchObject({ state: 'preview', message: null });
+    palco.parar();
+  });
+
   it('reabrir a view Render 20 vezes seguidas pelo ControladorApresentacao chega a preview em todas', async () => {
     const a = montar();
     atual = a.integracao;

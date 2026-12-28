@@ -1059,6 +1059,10 @@ export class IntegracaoRenderView {
     const s = useRenderView.getState();
     const agora = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (snap.state === 'preparing') {
+      // Preparação refeita com a vista aberta (retomada depois de uma queda): o palco avisa o primeiro quadro uma vez por
+      // sessão e, sem liberar o aviso, a tela ficava em "Preparando…" com os quadros chegando. Vale a cada etapa: um
+      // quadro atrasado da conexão antiga pode gastar o aviso antes de a preparação nova esperar por ele.
+      if (this.adaptador) esquecerSessaoPrimeiroFrame(this.adaptador);
       this.preparoInicioMs ??= agora;
       const etapaAtual = snap.etapa ?? 'backend';
       if (this.preparoEtapas[this.preparoEtapas.length - 1] !== etapaAtual) {

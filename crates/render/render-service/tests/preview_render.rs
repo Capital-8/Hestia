@@ -96,6 +96,11 @@ impl Sidecar {
 
     fn connect(&mut self) -> Ws {
         let port = self.port();
+        self.connect_em(port)
+    }
+
+    /// Conexão numa porta já lida (o `ready` só sai uma vez).
+    fn connect_em(&self, port: u16) -> Ws {
         let mut request = format!("ws://127.0.0.1:{port}/").into_client_request().expect("pedido ws");
         request.headers_mut().insert("Origin", HeaderValue::from_static("tauri://localhost"));
         let (ws, _) = tungstenite::connect(request).expect("handshake aceito");
@@ -287,5 +292,64 @@ fn sem_snapshot_nao_sai_frame() {
     }
     assert!(sidecar.log_text().contains("fase awaiting_scene"), "sem cena a fase não antecipa a prévia");
 
+    let _ = ws.close(None);
+}
+
+/// Conexão que caiu no meio da prévia: na seguinte o sidecar ainda guarda a cena, mas não pode mandar quadro nem aviso
+/// de preparo antes do `welcome`. O host espera a resposta da identificação e trata qualquer outra mensagem como erro;
+/// com isto as cinco tentativas de reconexão falhavam.
+#[test]
+fn reconexao_nao_recebe_previa_antes_do_welcome() {
+    if !gpu_available() {
+        return;
+    }
+
+    let abrir_previa = |ws: &mut Ws, sessao: &str| {
+        send(ws, welcome(1, sessao));
+        let snapshot = common::empty_snapshot(7);
+        send(
+            ws,
+            serde_json::to_value(common::snapshot_without_blobs(&snapshot, 2)).expect("snapshot serializa"),
+        );
+        send(
+            ws,
+            json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_value()}),
+        );
+        send(
+            ws,
+            json!({"t": "camera.update", "seq": 4, "cameraRev": 1, "origin": "hestia", "camera": camera_value()}),
+        );
+        recv_preview_frame(ws, Duration::from_secs(20));
+    };
+
+    let mut sidecar = Sidecar::start("reconexao");
+    let porta = sidecar.port();
+    let mut ws = sidecar.connect_em(porta);
+    assert_eq!(recv_json(&mut ws)["t"], "hello");
+    abrir_previa(&mut ws, "s_antes");
+    drop(ws); // cai sem `bye`, como na perda do sinal de vida
+
+    let mut ws = sidecar.connect_em(porta);
+    let hello = recv_json(&mut ws);
+    assert_eq!(hello["t"], "hello");
+    send(&mut ws, json!({"t": "ack", "ack": hello["seq"]}));
+    if let MaybeTlsStream::Plain(stream) = ws.get_ref() {
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
+    }
+    let fim = Instant::now() + Duration::from_millis(1_500);
+    while Instant::now() < fim {
+        match ws.read() {
+            Ok(WsMessage::Binary(_)) => panic!("quadro de prévia antes do welcome"),
+            Ok(WsMessage::Text(texto)) => {
+                let v: Value = serde_json::from_str(&texto).expect("JSON no fio");
+                assert!(matches!(v["t"].as_str(), Some("ping" | "ack")), "mensagem antes do welcome: {v}");
+            }
+            Ok(_) => {}
+            Err(WsError::Io(error)) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(error) => panic!("erro no fio: {error}"),
+        }
+    }
+    // Depois do `welcome` a prévia volta normalmente.
+    abrir_previa(&mut ws, "s_depois");
     let _ = ws.close(None);
 }
