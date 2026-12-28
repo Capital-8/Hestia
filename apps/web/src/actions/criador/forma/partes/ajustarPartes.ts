@@ -11,11 +11,12 @@ import { corposVistos } from '../conferencia/acao.ts';
 import { vistaAjustada } from '../conferencia/camera.ts';
 import { corpoContornosActions } from '../acoesCorpoContornos.ts';
 import { guardarCorpo, guardarCurva, guardarReferencia, lerCorpo, lerCurva, lerReferencia, mapas, type CorpoGuardado } from '../sessao.ts';
+import { pioraDeForma, type Forma } from './forma.ts';
 import { casa, medirVista, prepararVista, type VistaPronta } from './conferirPartes.ts';
 import { contar, preencher } from './mapa.ts';
 
-/** Coincidência por vista e parte (só o que se mede: vista confiável, parte inteira na foto). */
-type Placar = Map<string, number>;
+/** Coincidência e forma por vista e parte (só o que se mede: vista confiável). */
+type Placar = Map<string, { coincidencia: number; forma?: Forma }>;
 
 function placar(f: Familia, vistas: readonly VistaPronta[]): Placar {
   const corpos = corposVistos(f);
@@ -23,27 +24,36 @@ function placar(f: Familia, vistas: readonly VistaPronta[]): Placar {
   for (const v of vistas) {
     const m = medirVista(corpos, v);
     if (!m.confiavel) continue;
-    for (const parte of m.partes) p.set(`${v.ref.id}|${parte.parte}`, parte.coincidencia);
+    for (const parte of m.partes) p.set(`${v.ref.id}|${parte.parte}`, { coincidencia: parte.coincidencia, ...(parte.forma ? { forma: parte.forma } : {}) });
   }
   return p;
 }
 
-const daParte = (p: Placar, nome: string): number[] => [...p].filter(([k]) => k.endsWith(`|${nome}`)).map(([, v]) => v);
+const daParte = (p: Placar, nome: string): number[] => [...p].filter(([k]) => k.endsWith(`|${nome}`)).map(([, v]) => v.coincidencia);
 const media = (v: readonly number[]): number => v.reduce((s, x) => s + x, 0) / (v.length || 1);
 
 /** A média de cada parte nas vistas que a medem. */
 const porParte = (p: Placar): Map<string, number> => new Map([...new Set([...p.keys()].map((k) => k.split('|')[1]!))].map((n) => [n, media(daParte(p, n))]));
 
 /**
- * Vale a soma das vistas: a parte sobe ao menos 2 pontos na média e nenhuma outra cai mais de 1. Devolve o motivo da
- * recusa (nulo = aceita).
+ * Vale a soma das vistas (a parte sobe ao menos 2 pontos na média e nenhuma outra cai mais de 1), mas a soma não esconde
+ * o que piora numa vista só: nenhuma parte perde mais de 3 pontos em vista alguma, nem fica serrilhada, fora do lugar
+ * ou encoberta. `inicio` é o móvel antes de qualquer troca, para as perdas não se somarem. Nulo = aceita.
  */
-function recusa(antes: Placar, depois: Placar, nome: string): string | null {
+function recusa(inicio: Placar, antes: Placar, depois: Placar, nome: string): string | null {
   const [a, d] = [porParte(antes), porParte(depois)];
   const ganho = (d.get(nome) ?? 0) - (a.get(nome) ?? 0);
   if (ganho < 2) return `o traçado desta vista não melhora a soma das vistas (${ganho >= 0 ? '+' : ''}${Math.round(ganho)} pontos)`;
-  const piores = [...a].filter(([n, v]) => n !== nome && (d.get(n) ?? 0) < v - 1).map(([n, v]) => `${n} ${Math.round(v)}→${Math.round(d.get(n) ?? 0)}`);
-  return piores.length ? `melhora ${Math.round(ganho)} pontos, mas piora ${piores.slice(0, 4).join(', ')}` : null;
+  const ruins: string[] = [];
+  for (const [chave, v] of inicio) {
+    const [vista, parte] = chave.split('|') as [string, string];
+    const n = depois.get(chave);
+    const forma = v.forma && n?.forma ? pioraDeForma(v.forma, n.forma) : null;
+    if ((n?.coincidencia ?? 0) < v.coincidencia - 3) ruins.push(`${parte} em ${vista} ${Math.round(v.coincidencia)}→${Math.round(n?.coincidencia ?? 0)}`);
+    else if (forma) ruins.push(`${parte} em ${vista}: ${forma}`);
+  }
+  ruins.push(...[...a].filter(([n, v]) => n !== nome && (d.get(n) ?? 0) < v - 1).map(([n, v]) => `${n} ${Math.round(v)}→${Math.round(d.get(n) ?? 0)}`));
+  return ruins.length ? `melhora ${Math.round(ganho)} pontos, mas piora ${ruins.slice(0, 3).join(', ')}` : null;
 }
 
 interface Alvo {
@@ -137,7 +147,7 @@ export async function ajustarPartes(ctx: ActionContext, familiaId: string, refId
         const r = await recorte.run({ ...ctx, read: () => comFamilia(ctx, familia) }, { familiaId: familia.id, corpo: alvos[0]!.corpo, recortes: novos });
         familia = familiaDe(r, familia);
         const depois = placar(familia, vistas);
-        const porque = recusa(atual, depois, nome);
+        const porque = recusa(inicio, atual, depois, nome);
         if (porque) motivos.push(`${v.ref.id}: ${porque}`);
         else {
           atual = depois;

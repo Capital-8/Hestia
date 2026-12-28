@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bancada } from '../../apoioTeste.ts';
 import { definirCodecs, limparReferencias } from '../sessao.ts';
+import { formaDe, irregular, pioraDeForma } from './forma.ts';
 
 interface Saida {
   avisos: { parte?: string; aviso: string }[];
@@ -100,5 +101,29 @@ describe('ajuste das partes', () => {
     expect(r.partes[0]!.depois).toBeGreaterThan(85);
     const depois = await b.chamar<{ partes: { situacao: string }[] }>('criador.ajustarpartes', {});
     expect(depois.partes[0]!.situacao).toBe('já conferia');
+  });
+});
+
+describe('forma da peça', () => {
+  const N = 80;
+  const desenho = (dentro: (x: number, y: number) => boolean): Uint8Array => Uint8Array.from({ length: N * N }, (_, k) => (dentro(k % N, Math.floor(k / N)) ? 1 : 0));
+  const lisa = desenho((x, y) => x >= 20 && x < 60 && y >= 20 && y < 60);
+  const vazio = desenho(() => false);
+  const base = formaDe(lisa, lisa, lisa, vazio, N);
+
+  it('recusa borda serrilhada, peça afundada e peça sobre a vizinha; aceita a lisa maior', () => {
+    const serra = desenho((x, y) => x >= 20 && x < 60 && y >= 20 + (Math.floor(x / 3) % 2) * 4 && y < 60);
+    expect(pioraDeForma(base, formaDe(serra, serra, lisa, vazio, N))).toMatch(/serrilhada/);
+    const mancha = desenho((x, y) => lisa[y * N + x] === 1 && !(x >= 30 && x < 45 && y >= 30 && y < 45));
+    expect(pioraDeForma(base, formaDe(mancha, lisa, lisa, vazio, N))).toMatch(/encoberta/);
+    const vizinha = desenho((_, y) => y < 20);
+    const subiu = desenho((x, y) => x >= 20 && x < 60 && y >= 10 && y < 60);
+    expect(pioraDeForma(base, formaDe(subiu, subiu, lisa, vizinha, N))).toMatch(/vizinhas/);
+    const entalhada = desenho((x, y) => lisa[y * N + x] === 1 && !(x >= 34 && x < 46 && y < 34));
+    expect(pioraDeForma(base, formaDe(entalhada, entalhada, lisa, vazio, N))).toMatch(/entalhes/);
+    const comAletas = desenho((x, y) => lisa[y * N + x] === 1 && !(y % 10 === 5 && x > 24 && x < 56));
+    expect(irregular(comAletas, N)).toBeCloseTo(irregular(lisa, N), 1);
+    const maior = desenho((x, y) => x >= 18 && x < 62 && y >= 18 && y < 62);
+    expect(pioraDeForma(base, formaDe(maior, maior, maior, vizinha, N))).toBeNull();
   });
 });

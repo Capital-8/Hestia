@@ -7,6 +7,7 @@ import type { EntradaFoto } from '../conferencia/foto.ts';
 import { rasterizar, type Quadro } from '../conferencia/mascara.ts';
 import { caixaDe, type CorpoVisto } from '../conferencia/tipos.ts';
 import type { Referencia } from '../sessao.ts';
+import { formaDe, type Forma } from './forma.ts';
 import { contar, preencher, regioes, semAsDeDentro, type Mapa, type Regiao } from './mapa.ts';
 
 export interface MedidaDaParte {
@@ -27,6 +28,8 @@ export interface MedidaDaParte {
   linhaP95Mm: number;
   linhaMaxMm: number;
   texto: string;
+  /** Só quando a parte tem o que mostrar. */
+  forma?: Forma;
 }
 
 /** A envoltória convexa dos pontos (região de uma parte que no modelo é só linha de junção). */
@@ -188,6 +191,9 @@ export function medirVista(corpos: readonly CorpoVisto[], pronta: VistaPronta): 
   const deLado = Math.abs(hy) > Math.abs(hx);
 
   const daFoto = semAsDeDentro(partes.map((p) => preencher(emQuadro(p.linha), largura, altura)));
+  const cheioDe = (dono: Int16Array): Uint8Array => Uint8Array.from(dono, (d) => (d >= 0 ? 1 : 0));
+  const objeto = preencher(emQuadro(contorno.linha), largura, altura);
+  const alheioA = (i: number): Uint8Array => objeto.map((v, k) => (!v || daFoto.some((m, j) => j !== i && m[k]) ? 1 : 0));
   const lista = partes.map((p, i): MedidaDaParte => {
     const nome = p.marca.nome;
     const meus = new Set(corpos.flatMap((c, k) => (casa(c.id, p.marca.corpos) ? [k] : [])));
@@ -228,8 +234,11 @@ export function medirVista(corpos: readonly CorpoVisto[], pronta: VistaPronta): 
       const linha95 = Math.round(perto[Math.floor((perto.length - 1) * 0.95)]! * mmPorPx);
       return { parte: nome, situacao: 'cortada na foto', coincidencia: coberto, largura: 0, altura: 0, larguraNoTodo: 0, alturaNoTodo: 0, deslocamentoMm: 0, direitaMm: 0, baixoMm: 0, linhaP95Mm: linha95, linhaMaxMm: Math.round(perto[perto.length - 1]! * mmPorPx), texto: `${nome}: cortada na foto, tamanho não se compara; o modelo cobre ${coberto}% do que aparece` };
     }
+    const proprios = corpos.filter((c, k) => meus.has(k) && !c.friso);
+    const forma = proprios.length ? formaDe(modelo, correspondentes(cheioDe(rasterizar(proprios, vista).dono), alvo, largura), alvo, alheioA(i), largura) : undefined;
     return {
       parte: nome,
+      ...(forma ? { forma } : {}),
       situacao: confere ? 'confere' : 'difere',
       coincidencia: pct(coincide),
       largura: pct(dw),
