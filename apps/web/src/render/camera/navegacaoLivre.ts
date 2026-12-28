@@ -359,6 +359,25 @@ export class NavegacaoLivre {
     return acerto?.ponto ?? null;
   }
 
+  /**
+   * Distância (m) até a primeira superfície visível sob o pixel (BVH da cena).
+   * `null` sem cena ou sem acerto. Usado também pela órbita para aproximar/atravessar paredes.
+   */
+  distanciaSob(xPx: number, yPx: number): number | null {
+    const cena = this.ctx.cena();
+    if (!cena) return null;
+    const acerto = pontoSobPonteiro(
+      this.ctx.camera(),
+      cena,
+      this.indice,
+      xPx,
+      yPx,
+      this.ctx.largura(),
+      this.ctx.altura(),
+    );
+    return acerto?.distancia ?? null;
+  }
+
   /** Ponto sob o pixel: raio da câmera + BVH da versão; sem acerto, 10 m à frente. */
   private alvoDoRato(xPx: number, yPx: number): AlvoRato {
     const camera = this.ctx.camera();

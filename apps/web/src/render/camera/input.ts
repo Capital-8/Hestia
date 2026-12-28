@@ -411,7 +411,9 @@ export class EntradaCamera {
       this.velocidade = ajustarVelocidadeRoda(this.velocidade, evento.deltaY);
       return;
     }
-    this.acoes.aoCamera(zoomOrbita(this.acoes.camera(), evento.deltaY, this.piso));
+    const ponto = coordenadaDaRoda(evento, this.retangulo, this.larguraViewport, this.alturaViewport);
+    const distanciaObstaculo = this.livre.distanciaSob(ponto.x, ponto.y);
+    this.acoes.aoCamera(zoomOrbita(this.acoes.camera(), evento.deltaY, { ...this.piso, distanciaObstaculo }));
   }
 
   /**
