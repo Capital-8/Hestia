@@ -24,6 +24,7 @@ import {
 } from '@hestia/plugin-api';
 import type { SupervisorRender } from '../supervisor.ts';
 import { snapshotParaOFio } from './malhasCompartilhadas.ts';
+import { esperarReconexao } from './retomadaSilencio.ts';
 import { ErroSessaoRender, falhaFatalDeMensagem, type RenderHelloResumo, type RenderPrepareStep } from './types.ts';
 
 /** Relógio injetável (testes usam um relógio manual; o store compartilha o mesmo). */
@@ -53,6 +54,8 @@ export interface BackendRender {
   pingar?(ms: number): Promise<boolean>;
   /** Salvaguarda: derruba o renderizador travado e sobe outro (a sessão reenvia a cena). */
   reiniciarProcesso?(motivo: string): Promise<void>;
+  /** Queda por silêncio: resolve `true` quando a conexão for refeita; `false` se o renderizador não voltou. */
+  aguardarReconexao?(): Promise<boolean>;
 }
 
 /**
@@ -123,6 +126,7 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
     },
     hello,
     pingar: (ms) => supervisor.pingar(ms),
+    aguardarReconexao: () => esperarReconexao(supervisor),
     reiniciarProcesso: async (motivo) => {
       sequencia = 0;
       await supervisor.reiniciarProcesso(motivo);

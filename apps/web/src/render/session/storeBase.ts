@@ -32,6 +32,7 @@ import {
 } from './pastaCaptura.ts';
 import { etapaDoPreparoDeMensagem, prepararDaSessao } from './preparo.ts';
 import { RecuperadorDePins } from './pinsVelhos.ts';
+import { RetomadaPorSilencio } from './retomadaSilencio.ts';
 import {
   criarServicosDaSessao,
   criarSinalPrimeiroFrame,
@@ -88,6 +89,7 @@ export class RenderSessionBase {
   protected videoDraft: import('./types.ts').VideoDraftSpec | null = null;
   private videoEmCurso: import('./types.ts').VideoDraftSpec | null = null; // o rascunho é consumido no pedido
   private readonly recuperadorPins: RecuperadorDePins;
+  private readonly retomada: RetomadaPorSilencio;
   /** Raízes canonicalizadas do `welcome.render.outputRoots` (R1); a troca de pasta confere aqui. */
   protected outputRoots: string[] = [];
   protected frames = 0;
@@ -109,6 +111,7 @@ export class RenderSessionBase {
 
   constructor(opcoes: OpcoesSessaoRender = {}) {
     this.relogio = opcoes.relogio ?? relogioSessaoPadrao;
+    this.retomada = new RetomadaPorSilencio(this.relogio);
     this.perfil = opcoes.perfil ?? 'desktop';
     this.timeoutPreparoMs = opcoes.timeoutPreparoMs ?? 60_000;
     this.viewId = opcoes.viewId ?? 'render';
@@ -214,7 +217,32 @@ export class RenderSessionBase {
     if (this.canal.consumirMensagem(mensagem)) return;
     if (mensagem.t !== 'error') return;
     const falha = falhaFatalDeMensagem(mensagem);
-    if (falha) this.definirFalha(falha);
+    if (!falha) return;
+    const aguardar = this.transporte.obter().aguardarReconexao;
+    if (aguardar && this.retomada.pode(falha, this.estadoAtual)) void this.retomarDepoisDoSilencio(falha, aguardar);
+    else this.definirFalha(falha);
+  }
+
+  /** O renderizador fechou a conexão por falta de sinal: espera a nova e refaz a preparação, com a mesma câmera e pausa. */
+  private async retomarDepoisDoSilencio(falha: RenderFailure, aguardar: () => Promise<boolean>): Promise<void> {
+    const pausaDoUsuario = this.estadoAtual === 'paused' && this.pausa === 'user';
+    const geracao = ++this.geracao;
+    this.estadoAtual = 'preparing';
+    this.pausa = null;
+    this.etapa = 'backend';
+    this.erro = null;
+    this.backendInfo = { ...this.backendInfo, estado: 'iniciando' };
+    this.limparPendenciasRpc();
+    this.notificar();
+    const voltou = await this.retomada.esperar(aguardar);
+    if (geracao !== this.geracao || this.estadoAtual !== 'preparing') return;
+    if (!voltou) {
+      this.backendInfo = { ...this.backendInfo, estado: 'falha' };
+      this.definirFalha(falha);
+      return;
+    }
+    await this.iniciarPreparo();
+    if (pausaDoUsuario && this.estado() === 'preview') await this.aplicarEvento({ tipo: 'pausar', motivo: 'user' });
   }
 
   private aoFecharBackend(motivo: string): void {
