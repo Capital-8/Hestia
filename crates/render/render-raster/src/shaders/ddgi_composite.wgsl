@@ -43,6 +43,12 @@ struct DdgiFrame {
 @group(1) @binding(6) var<uniform> ambient_sh: array<vec4<f32>, 9>;
 // Coleta por raio do repouso, resolução cheia (alfa = amostras + 16 × peso do reflexo traçado; 1×1 = desligado).
 @group(1) @binding(7) var idle_diffuse: texture_2d<f32>;
+// Onde a geometria mudou enquanto a luz mostrada ainda é a anterior: duas caixas (o que saiu e o que entrou).
+struct Defasado {
+    caixas: vec4<u32>,
+    limites: array<vec4<f32>, 4>,
+};
+@group(1) @binding(8) var<uniform> defasado: Defasado;
 
 @group(2) @binding(0) var<uniform> ddgi: DdgiFrame;
 @group(2) @binding(1) var ddgi_irradiance: texture_2d<f32>;
@@ -137,6 +143,9 @@ fn sh9_fallback(bent: vec3<f32>, sky_visibility: f32) -> vec3<f32> {
     }
     return (max(out, vec3<f32>(0.0)) / PI) * ddgi.params.w * clamp(sky_visibility, 0.0, 1.0);
 }
+
+// Folga em volta das caixas do que mudou: cobre a superfície encostada no objeto.
+const DDGI_DEFASADO_FOLGA: f32 = 0.05;
 
 fn volume_fade(rel: vec3<f32>) -> f32 {
     let max_coord = vec3<f32>(ddgi.grid_counts.xyz) - vec3<f32>(1.0);
@@ -315,6 +324,48 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
     return mix(sh9_fallback(bent, pixel_sky), ddgi_irr, fade);
 }
 
+// A luz guardada num ponto dentro do que mudou não vale (era a do vão escuro atrás do móvel, por exemplo).
+// Devolve a distância, na direção dada, até sair de todas as caixas; zero para quem já está fora delas.
+fn saida_das_caixas(world: vec3<f32>, dir: vec3<f32>) -> f32 {
+    var percorrido = 0.0;
+    for (var volta = 0u; volta < 2u; volta = volta + 1u) {
+        for (var i = 0u; i < defasado.caixas.x; i = i + 1u) {
+            let lo = defasado.limites[2u * i].xyz - vec3<f32>(DDGI_DEFASADO_FOLGA);
+            let hi = defasado.limites[2u * i + 1u].xyz + vec3<f32>(DDGI_DEFASADO_FOLGA);
+            let p = world + dir * percorrido;
+            if (any(p < lo) || any(p > hi)) {
+                continue;
+            }
+            let alvo = select(lo, hi, dir > vec3<f32>(0.0));
+            let t = select(vec3<f32>(1e6), (alvo - p) / dir, abs(dir) > vec3<f32>(1e-3));
+            percorrido = percorrido + max(min(t.x, min(t.y, t.z)), 0.0) + 1e-3;
+        }
+    }
+    return percorrido;
+}
+
+// Luz do volume anterior para um ponto descoberto: interpolada a partir dos pontos da mesma superfície logo fora do
+// que mudou (quatro direções no plano, a mais próxima pesa mais, então não há borda na divisa) e do primeiro ponto
+// livre à frente dela. São todos lugares onde o volume ainda descreve a cena; nada é inventado.
+fn luz_descoberta(world: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: vec3<f32>, bent: vec3<f32>) -> vec3<f32> {
+    let apoio = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(geom_n.x) > 0.7);
+    let t1 = normalize(cross(geom_n, apoio));
+    let t2 = cross(geom_n, t1);
+    var dirs = array<vec3<f32>, 5>(t1, -t1, t2, -t2, geom_n);
+    var soma = vec3<f32>(0.0);
+    var peso = 0.0;
+    for (var k = 0u; k < 5u; k = k + 1u) {
+        let d = saida_das_caixas(world, dirs[k]);
+        if (d <= 0.0) {
+            return eval_ddgi(world, normal, geom_n, view, bent);
+        }
+        let w = 1.0 / ((d + 0.02) * (d + 0.02));
+        soma = soma + eval_ddgi(world + dirs[k] * d, normal, geom_n, view, bent) * w;
+        peso = peso + w;
+    }
+    return soma / peso;
+}
+
 // Amostras por célula a partir das quais a coleta por raio substitui de todo as sondas.
 const IDLE_DIFFUSE_FULL_SAMPLES: f32 = 8.0;
 
@@ -370,7 +421,7 @@ fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec
     let idle = idle_diffuse_at(coord);
     var irradiance = idle.irradiance;
     if (idle.confidence < 0.999) {
-        irradiance = mix(eval_ddgi(world, normal, geom_n, view, bent), idle.irradiance, idle.confidence);
+        irradiance = mix(luz_descoberta(world, normal, geom_n, view, bent), idle.irradiance, idle.confidence);
     }
     // A coleta por raio já enxerga a oclusão do ambiente; sobra só a do próprio material.
     let ao_eff = mix(ao, material_ao, idle.confidence);
