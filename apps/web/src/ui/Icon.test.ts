@@ -46,7 +46,7 @@ describe('ícone de pena (Conjuntos de penas)', () => {
     expect(txt(ACTIONS.lineWeights.label, 'pt')).toBe('Penas');
     const gerenciar = TABS.find((tb) => tb.id === 'gerenciar');
     const itens = leaves(gerenciar!.panels.flatMap((p) => p.items));
-    expect(itens.find((it) => it.kind === 'action' && it.action === 'lineWeights')?.size).toBe('large');
+    expect(itens.find((it) => it.kind === 'action' && it.action === 'lineWeights')).toMatchObject({ size: 'large' });
     expect(itens.some((it) => it.kind === 'action' && (it.action === 'penSets' || it.action === 'lineStyles'))).toBe(false);
     expect(renderToStaticMarkup(createElement(Icon, { name: 'feather' }))).toContain('class="ic-ac"');
   });
