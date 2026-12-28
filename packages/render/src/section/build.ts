@@ -4,8 +4,8 @@ import { recortarSecaoAcimaDoTerreno, recorteDasPiscinasNoCorte, terrenoCorteOps
 import { recortarVistaDoCorte } from './recorteVista.ts';
 import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
-import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { categoriaDoElemento, conjuntoSimbolosAtivo, dimensionStyleOf, GRAPHICS_CATEGORIES, SECTION_TEXT_MM, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
+import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
+import { categoriaDoElemento, conjuntoSimbolosAtivo, dimensionStyleOf, ehFamiliaPlacaParametrica, estiloDetalhamentoDaVista, GRAPHICS_CATEGORIES, SECTION_TEXT_MM, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura } from '../plan/materialPlan.ts';
@@ -23,7 +23,6 @@ import { caixasDosRotulosDeNivel, layoutDoNivel } from './rotulosDeNivel.ts';
 import { pontaDaPeca, vistaInclinada } from './referencialInclinadoVista.ts';
 import { simbolosDoCorte } from './sectionComponentsSimbolos.ts';
 import { desenhoPlacaNoCorte } from './sectionPlacas.ts';
-import { ehFamiliaPlacaParametrica, estiloDetalhamentoDaVista } from '@hestia/model';
 import { ownerOf } from './pick.ts';
 import { emendasDeFacetas, tracosSemEmendas } from './sectionEmendas.ts';
 import { highlightOps } from './highlight.ts';
@@ -37,6 +36,7 @@ import { aplicarArmadurasNaSecao } from './armadurasAplicar.ts';
 import { detectorDeArmadura, hatchDeCorte } from './hachuraArmada.ts';
 import { buildColumnSectionDrawList } from './columnSection.ts';
 import { HATCH_ZOOM_EPS, materialComponente, ringsOf, rotacaoDaCamadaDaOrigem } from './sectionHelpers.ts';
+import { silhuetaDe } from './silhuetaGuardada.ts';
 export { HACHURA_ARMADA_ALPHA, HACHURA_ARMADA_CLAREAR, HACHURA_ARMADA_LINHA_FATOR, HACHURA_ARMADA_PITCH_FATOR } from './hachuraArmada.ts';
 export { buildColumnSectionDrawList } from './columnSection.ts';
 
@@ -480,7 +480,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // Contorno externo: a união das regiões visíveis (o que está atrás de um sólido não entra). Com categoria oculta (ou
   // elemento oculto nesta vista), a silhueta do motor (que une tudo) é refeita só com os itens que ficaram.
   const hiddenAny = GRAPHICS_CATEGORIES.some((c) => !paint[c].visible);
-  const silhouette = hiddenAny || hasHidden || comCorpos || s !== sBase || roofItems.length > 0 ? (silhouetteParts.length > 0 ? semFrestas(union(...silhouetteParts)) : []) : s.silhouette;
+  const silhouette = hiddenAny || hasHidden || comCorpos || s !== sBase || roofItems.length > 0 ? silhuetaDe(silhouetteParts) : s.silhouette;
   // Com a tabela de penas, no corte o contorno já é o de cada elemento cortado e o do que se vê; na elevação, a linha vista.
   if (!tabela || s.cut.length === 0) for (const ring of ringsOf(silhouette)) strokes.push({ pts: ring, closed: true, ...strokeWidth(tabela ? paint.wall.proj : cutWidth('wall')), color: theme.ink, alpha: 1 });
 

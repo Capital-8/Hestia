@@ -269,6 +269,9 @@ export function sameLabels(a: readonly LabelOp[], b: readonly LabelOp[]): boolea
   return true;
 }
 
+/** Faixas de zoom guardadas por chave de geometria (a mais antiga sai primeiro). */
+const TETO_FAIXAS_DE_ZOOM = 8;
+
 /**
  * Quadro da planta: decide, a cada atualização, quais camadas da cena refazer. A geometria do nível só é refeita quando
  * a sua chave muda; a seleção, o hover e a camada viva têm chaves próprias (cursor e prévia não tocam os destaques da
@@ -300,6 +303,8 @@ export class PlanFrame {
   /** Limiares de detalhe da geometria atual e a assinatura do zoom em que ela foi feita. */
   private limiares: number[] = [];
   private assinatura = 0;
+  /** Geometrias já montadas para a chave atual, uma por faixa de zoom: voltar a uma faixa não refaz o desenho. */
+  private faixas: { geom: PlanOps; limiares: number[]; assinatura: number }[] = [];
   /** Zoom do último quadro e o dos rótulos resolvidos. */
   private zoom = Number.NaN;
   private zoomRotulos = Number.NaN;
@@ -333,6 +338,7 @@ export class PlanFrame {
     this.labelsLivres = [];
     this.limiares = [];
     this.assinatura = 0;
+    this.faixas = [];
     this.zoom = Number.NaN;
     this.zoomRotulos = Number.NaN;
     this.resolvidas = null;
@@ -391,13 +397,26 @@ export class PlanFrame {
     let labelsChanged = false;
     // A geometria é refeita quando a chave muda ou quando o zoom passa de um limiar de detalhe (interface entre materiais).
     if (u.geometryKey !== this.geomKey || assinaturaDeZoom(this.limiares, v.zoom) !== this.assinatura) {
+      if (u.geometryKey !== this.geomKey) this.faixas = [];
       this.geomKey = u.geometryKey;
-      this.geom = u.geometry();
-      this.limiares = this.geom.limiares ?? [];
-      this.assinatura = assinaturaDeZoom(this.limiares, v.zoom);
+      // Entre dois limiares a geometria é a mesma, então a faixa já montada vale enquanto a chave não muda.
+      const pronta = this.faixas.findIndex((f) => assinaturaDeZoom(f.limiares, v.zoom) === f.assinatura);
+      if (pronta >= 0) {
+        const faixa = this.faixas.splice(pronta, 1)[0]!;
+        this.faixas.push(faixa);
+        this.geom = faixa.geom;
+        this.limiares = faixa.limiares;
+        this.assinatura = faixa.assinatura;
+      } else {
+        this.geom = u.geometry();
+        this.limiares = this.geom.limiares ?? [];
+        this.assinatura = assinaturaDeZoom(this.limiares, v.zoom);
+        this.faixas.push({ geom: this.geom, limiares: this.limiares, assinatura: this.assinatura });
+        if (this.faixas.length > TETO_FAIXAS_DE_ZOOM) this.faixas.shift();
+        contadores.contarRebuild('geometria');
+      }
       this.setSlot(sink, 'fillsBase', this.geom.fills, [], v);
       this.setSlot(sink, 'strokesBase', [], this.geom.strokes, v);
-      contadores.contarRebuild('geometria');
       labelsChanged = true;
     }
     // Guarda-corpos e massas: camadas e chaves próprias, só linhas (sem rótulos). Dividem o slot de linhas acima da geometria; `this.guard` é a

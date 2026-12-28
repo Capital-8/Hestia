@@ -13,7 +13,7 @@ import {
 } from '@hestia/model';
 import { espessuraDeCorte, type PlanPaint } from './style.ts';
 import type { Espessura, FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
-import { findMarkerShift, movingMarkOf, obstacleOf, type MarkObstacle } from './markAvoidance.ts';
+import { findMarkerShift, movingMarkOf, obstacleOf, type MarkObstacle, type MovingMark } from './markAvoidance.ts';
 
 /** Marca de corte ou elevação. `dashed` é a pré-visualização da ferramenta. */
 export interface MarkSpec {
@@ -129,6 +129,24 @@ function pathLengthOf(a: Vec2, b: Vec2, vertices?: readonly Vec2[]): number {
   return total;
 }
 
+/** Desvios guardados (o mais antigo sai primeiro): uma casa tem quatro elevações; sobra para várias plantas. */
+const TETO_DESVIOS = 64;
+const desvios = new Map<string, number>();
+
+/**
+ * `findMarkerShift` testa a colisão a cada passo ao longo da linha e só depende do que está na chave. As marcas quase
+ * nunca mudam, mas a planta é remontada a cada edição e a cada faixa de zoom: o resultado fica guardado.
+ */
+function desvioGuardado(mark: MovingMark, obstacles: readonly MarkObstacle[], assinaturaDosObstaculos: string, u: Vec2, maxShift: number, mPerMm: number): number {
+  const chave = `${JSON.stringify(mark)}|${assinaturaDosObstaculos}|${u.x}|${u.y}|${maxShift}|${mPerMm}`;
+  const pronto = desvios.get(chave);
+  if (pronto !== undefined) return pronto;
+  const desvio = findMarkerShift(mark, obstacles, u, maxShift, mPerMm);
+  desvios.set(chave, desvio);
+  if (desvios.size > TETO_DESVIOS) desvios.delete(desvios.keys().next().value!);
+  return desvio;
+}
+
 interface MarkItem {
   view: SectionView;
   spec: MarkSpec;
@@ -194,6 +212,7 @@ export function sectionMarksOf(
     }
     obstacles.push(obs);
   }
+  const assinaturaDosObstaculos = JSON.stringify(obstacles);
   for (const item of items) {
     if (item.view.kind !== 'elevation') continue;
     const look = item.spec.mark;
@@ -202,7 +221,7 @@ export function sectionMarksOf(
     if (marker.circles.length === 0 && marker.polygons.length === 0) continue;
     const len = pathLengthOf(item.spec.a, item.spec.b, item.spec.vertices);
     const u = norm(sub(item.spec.b, item.spec.a));
-    const shift = findMarkerShift(marker, obstacles, u, len / 2, mPerMm);
+    const shift = desvioGuardado(marker, obstacles, assinaturaDosObstaculos, u, len / 2, mPerMm);
     if (shift !== 0) {
       item.spec = { ...item.spec, markerShift: shift };
       item.geometry = geometryOf(item.spec, mPerMm);
