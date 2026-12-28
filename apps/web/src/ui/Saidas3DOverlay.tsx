@@ -40,6 +40,20 @@ function Rotulo({ x, y, texto, esquerda }: { x: number; y: number; texto: string
   );
 }
 
+interface Legenda { chave: string; x: number; y: number; texto: string; esquerda: boolean }
+
+/** Desce o nome que cairia em cima de outro (saídas vizinhas na tela). Largura estimada pelo número de letras. */
+function semSobrepor(nomes: Legenda[]): Legenda[] {
+  const faixa = (n: Legenda): [number, number] => (n.esquerda ? [n.x - 10 - n.texto.length * 6, n.x - 10] : [n.x + 10, n.x + 10 + n.texto.length * 6]);
+  const postos: Legenda[] = [];
+  for (const n of [...nomes].sort((a, b) => a.y - b.y)) {
+    let y = n.y;
+    for (const o of postos) if (faixa(o)[0] < faixa(n)[1] && faixa(n)[0] < faixa(o)[1] && Math.abs(o.y - y) < 13) y = o.y + 13;
+    postos.push({ ...n, y });
+  }
+  return postos;
+}
+
 export function Saidas3DOverlay({ vista, selecao, sobCursor }: Props): ReactElement | null {
   const lang = useI18n((s) => s.lang);
   useUi((s) => s.previewTick); // a câmera e a alça sob o cursor mudam sem redesenhar a vista inteira
@@ -80,6 +94,11 @@ export function Saidas3DOverlay({ vista, selecao, sobCursor }: Props): ReactElem
   if (alcas.length === 0) return null;
   const todas = alcas.filter((q) => !q.saida.ocupada).length <= 3;
   const centro = pontoNaTela(v.camera, v.rect, alcas[0]!.saida.pos)?.x ?? 0;
+  const nomes = semSobrepor(alcas.flatMap((q) => {
+    const aqui = sob?.componentId === q.saida.componentId && sob.ligacaoId === q.saida.ligacaoId;
+    if (q.saida.ocupada || !(todas || aqui) || (sob && !aqui)) return [];
+    return [{ chave: `${q.saida.componentId}:${q.saida.ligacaoId}`, x: q.ponta.x, y: q.ponta.y, texto: rotuloDaSaida(q.saida.dominio, q.saida.dn, lang), esquerda: q.ponta.x < centro - 1 }];
+  }));
   return (
     <svg className="saidas3d" data-testid="saidas-3d">
       {alcas.map((q) => {
@@ -96,11 +115,7 @@ export function Saidas3DOverlay({ vista, selecao, sobCursor }: Props): ReactElem
           </g>
         );
       })}
-      {alcas.map((q) => {
-        const aqui = sob?.componentId === q.saida.componentId && sob.ligacaoId === q.saida.ligacaoId;
-        if (q.saida.ocupada || !(todas || aqui) || (sob && !aqui)) return null;
-        return <Rotulo key={`${q.saida.componentId}:${q.saida.ligacaoId}`} x={q.ponta.x} y={q.ponta.y} texto={rotuloDaSaida(q.saida.dominio, q.saida.dn, lang)} esquerda={q.ponta.x < centro - 1} />;
-      })}
+      {nomes.map(({ chave, ...n }) => <Rotulo key={chave} {...n} />)}
     </svg>
   );
 }
