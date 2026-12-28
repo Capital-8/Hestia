@@ -22,7 +22,7 @@ import { COMPONENT_MOVE_MSG, componentUnderCursor } from './componentTarget.ts';
 import { MovimentoComponentes } from './moverComponentes.ts';
 import { MoveToolAncorado } from './moverAncorado.ts';
 import { SelectionTool } from './selectionTool.ts';
-import { copiarAberturas } from './copiarAberturas.ts';
+import { copiarAberturas, fantasmaAberturas } from './copiarAberturas.ts';
 import { prepararMep, previaMep } from './mepTransformTools.ts';
 import { cotaDoDeslocamento, deslocamentoDigitado, fmtDisplacement, fmtM, SessaoDeCopias } from './gestoDeslocamento.ts';
 import type { DimRef, TempDim } from './dims/types.ts';
@@ -246,7 +246,7 @@ export class MoveTool extends MoveToolAncorado {
     this.items.push(...ghostBands(this.env.project(), els, t), ...ghostOpenings(this.env.project(), els, t), ...ghostViews(this.env.project(), this.env.selection(), t), ...gridGhosts(this.env.project(), selectedGrids(this.env.project(), this.env.selection()), d));
     if (!this.copy) this.items.push(...separatorGhostItems(this.env.project(), this.env.levelId(), movableSeparatorIds(this.env, this.copy), d));
     if (comps.length) this.items.push(...this.compMov().previa(d, p.alt, this.exato));
-    if (this.copy) this.items.push(...previaMep(this.env, [t], { copiar: true }));
+    if (this.copy) this.items.push(...previaMep(this.env, [t], { copiar: true }), ...(els.length ? [] : fantasmaAberturas(this.env.project(), this.openings(), d)));
     this.items.push({ kind: 'label', at, text: fmtDisplacement(unitsOf(this.env.project()), d) });
   }
 
@@ -287,13 +287,14 @@ export class MoveTool extends MoveToolAncorado {
     // Desconectar (opção ou Alt na confirmação): a parede se solta das vizinhas em vez de esticá-las.
     const disjoin = (this.env.options().moveDisjoin ?? DEFAULT_DISJOIN.move) !== this.alt;
     // Copiar: a sessão junta as cópias num só passo de desfazer; Mover segue num passo próprio.
+    let criadas = 0;
     this.env.transaction(this.copy ? 'Copiar' : 'Mover', () => {
       // Componentes de família primeiro: o encaixe é lido da planta antes de as paredes se moverem (mesma ordem do Selecionar).
       if (this.componentesSel().length) this.compMov().aplicar(this.env, d, this.alt, this.exato);
       mep?.gravar();
       if (this.copy) {
         if (els.length) copyWalls(this.env, els, t);
-        else copiarAberturas(this.env, this.openings(), d);
+        else criadas = copiarAberturas(this.env, this.openings(), d);
         if (views.length) transformViews(this.env, views, t, true);
       } else {
         if (els.length) moveWalls(this.env, els, d, !disjoin);
@@ -305,7 +306,7 @@ export class MoveTool extends MoveToolAncorado {
       // Grades são do projeto: movem ou copiam (nome automático novo) junto.
       moveGrids(this.env, selectedGrids(this.env.project(), this.env.selection()), d, this.copy);
     }, this.copy ? this.sessao.chave : undefined);
-    if (this.copy && (els.length || views.length || mep || this.openings().length)) this.sessao.registra();
+    if (this.copy && (els.length || views.length || mep || criadas)) this.sessao.registra();
   }
 
   override click(p: PointerInfo): void {
