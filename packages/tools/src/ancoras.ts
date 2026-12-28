@@ -184,6 +184,31 @@ export function ancorasDoNivel(p: Project, levelId: Id): Ancora[] {
   return lista;
 }
 
+// Com milhares de pontos, varrer todos a cada movimento do cursor pesa: grade por lista, montada uma vez.
+const CELULA_M = 1;
+const grades = new WeakMap<readonly Ancora[], Map<string, number[]>>();
+
+/** Os pontos das células em volta de `q`, na ordem da lista (o desempate não muda). */
+function vizinhas(lista: readonly Ancora[], q: Vec2, tol: number): readonly Ancora[] {
+  const de = (v: number): number => Math.floor(v / CELULA_M);
+  const x0 = de(q.x - tol), x1 = de(q.x + tol), y0 = de(q.y - tol), y1 = de(q.y + tol);
+  if (lista.length < 200 || (x1 - x0 + 1) * (y1 - y0 + 1) > 64) return lista;
+  let grade = grades.get(lista);
+  if (!grade) {
+    const nova = new Map<string, number[]>();
+    lista.forEach((a, i) => {
+      const k = `${de(a.x)},${de(a.y)}`;
+      const celula = nova.get(k);
+      if (celula) celula.push(i);
+      else nova.set(k, [i]);
+    });
+    grades.set(lista, (grade = nova));
+  }
+  const achadas: number[] = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) achadas.push(...(grade.get(`${x},${y}`) ?? []));
+  return achadas.sort((a, b) => a - b).map((i) => lista[i]!);
+}
+
 /**
  * Âncora mais próxima do ponto em planta, dentro de `tol` (m). Em parede vale a face do lado do cursor; no empate,
  * ligações e cantos ganham do meio.
@@ -192,7 +217,7 @@ export function ancoraMaisProxima(lista: readonly Ancora[], q: Vec2, tol: number
   let melhor: Ancora | null = null;
   let d2 = tol * tol;
   let lado = Infinity;
-  for (const a of lista) {
+  for (const a of vizinhas(lista, q, tol)) {
     const d = (a.x - q.x) ** 2 + (a.y - q.y) ** 2;
     if (d > tol * tol) continue;
     const n = penalidadeDeLado(a, q);
