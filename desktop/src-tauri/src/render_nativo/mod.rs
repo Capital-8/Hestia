@@ -398,6 +398,14 @@ pub fn render_camera_nativa(camera: Value, rev: u32) -> Result<bool, String> {
     ativo::publicar_camera(rev, camera)
 }
 
+/// Geração em lote de malhas de parede reta em Rust (Bloco 2): devolve apenas metadados
+/// (`id`, `hash`, contagens) sem trafegar arrays de floats pelo JavaScript. Sem o apresentador
+/// nativo, devolve `ativo: false` para fallback automático no TS.
+#[tauri::command]
+pub fn render_gerar_parede_rust(paredes: Vec<Value>) -> Result<Value, String> {
+    ativo::gerar_paredes_rust(paredes)
+}
+
 /// O que este build/ambiente faz com a prévia nativa.
 #[tauri::command]
 pub fn render_nativo_status() -> StatusNativo {

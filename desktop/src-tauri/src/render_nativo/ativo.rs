@@ -71,6 +71,38 @@ pub fn publicar_camera(rev: u32, camera: serde_json::Value) -> Result<bool, Stri
     e.apresentador.shared.publish_camera_json(rev, camera)
 }
 
+/// Gera malhas de parede reta direto no lado nativo, devolvendo apenas metadados leves.
+pub fn gerar_paredes_rust(paredes: Vec<serde_json::Value>) -> Result<serde_json::Value, String> {
+    if !esta_ativo() {
+        return Ok(serde_json::json!({ "ativo": false, "paredes": [] }));
+    }
+    let mut specs = Vec::with_capacity(paredes.len());
+    for p in paredes {
+        let spec: render_service::parede_malha::ParedeRetaSpec =
+            serde_json::from_value(p).map_err(|e| format!("parede inválida: {e}"))?;
+        specs.push(spec);
+    }
+    let resultados = render_service::parede_malha::gerar_paredes_retas(&specs);
+    let mut resumo = Vec::with_capacity(resultados.len());
+    for (spec, res) in specs.iter().zip(resultados) {
+        match res {
+            Ok(malha) => resumo.push(serde_json::json!({
+                "id": malha.id,
+                "ok": true,
+                "hash": malha.hash,
+                "vertexCount": malha.vertex_count(),
+                "indexCount": malha.index_count(),
+            })),
+            Err(motivo) => resumo.push(serde_json::json!({
+                "id": spec.id,
+                "ok": false,
+                "motivo": motivo,
+            })),
+        }
+    }
+    Ok(serde_json::json!({ "ativo": true, "paredes": resumo }))
+}
+
 /// Ponteiro sobre a imagem (px CSS da área), se a prévia nativa está de pé e o ponteiro está nela.
 /// Não segura o estado global enquanto espera a thread da janela responder.
 #[must_use]

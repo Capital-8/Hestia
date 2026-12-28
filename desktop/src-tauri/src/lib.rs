@@ -220,6 +220,7 @@ pub fn run() {
             // 0.2.8 (F1) — `viewport.rect` da interface e estado da prévia nativa (no-op sem a feature).
             render_nativo::render_viewport_rect,
             render_nativo::render_camera_nativa,
+            render_nativo::render_gerar_parede_rust,
             render_nativo::render_nativo_status,
             // 0.2.8 (r14) — ponteiro sobre a imagem (soltar material) e miniatura da vista nativa.
             render_nativo::render_ponteiro_na_area,

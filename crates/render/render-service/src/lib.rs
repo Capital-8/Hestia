@@ -48,6 +48,7 @@ pub mod overrides;
 pub mod params;
 pub mod perfil_edicao;
 pub mod perfil_etapas;
+pub use render_core::parede_malha;
 pub mod pick;
 pub mod post_plan;
 pub mod present;

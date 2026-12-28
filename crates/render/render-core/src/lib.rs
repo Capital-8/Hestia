@@ -33,6 +33,7 @@ pub mod math;
 pub mod niveis;
 pub mod paralelo;
 pub mod params;
+pub mod parede_malha;
 pub mod quality;
 pub mod scene;
 mod scene_binario;
@@ -55,6 +56,7 @@ pub use math::{Mat4, Vec3};
 pub use niveis::{
     escolher_nivel, orcamento, perfil_de_info, resolver_nivel, EscolhaNivelMaquina, ModoGi, NivelQualidade, OrcamentoNivel, PerfilMaquina, TipoGpu,
 };
+pub use parede_malha::{gerar_parede_reta, gerar_paredes_retas, MalhaParede, ParedeRetaSpec, VaoRetangular};
 pub use quality::{AoPlan, QualityPlan, ShadowPlan, Tier};
 pub use scene::{
     AlphaMode, BinaryAttribute, BinaryLayout, ColorSpace, DeltaOp, LightKind, MaterialOverride, MaterialTexture, MeshArrays, MeshBinary, MeshGroup, MeshParts,
