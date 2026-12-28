@@ -325,7 +325,9 @@ fn run_connection_inner(
         // pronta; o timeout ocioso de 30 ms quantizaria o tempo e degradaria a prévia sem motivo.
         // Pose coalescida pelo portão de 60 Hz também acorda em 1 ms: sem isto a última pose de um gesto esperava até
         // 30 ms (o timeout ocioso) para ser aplicada.
-        let wait = if preview_busy || dispatch.camera.pending().is_some() || preview.as_ref().is_some_and(PreviewRenderer::aguardando_leitura) {
+        let nativo_cam_pendente = crate::nativo::link().is_some_and(|l| l.shared.has_pending_camera());
+        let wait = if preview_busy || nativo_cam_pendente || dispatch.camera.pending().is_some() || preview.as_ref().is_some_and(PreviewRenderer::aguardando_leitura)
+        {
             SESSION_BUSY_READ_MS
         } else {
             SESSION_IDLE_READ_MS
@@ -423,6 +425,14 @@ fn run_connection_inner(
         }
         if let Some(pose) = tick.camera {
             logger.debug("camera", &format!("cameraRev {} aplicado (30 Hz)", pose.revision));
+        }
+        // Canal nativo de câmera (Bloco A): prioridade sobre WebSocket, sempre a pose mais recente.
+        if let Some(link) = crate::nativo::link() {
+            if let Some(nativa) = link.shared.take_latest_camera() {
+                if dispatch.camera.apply_priority(nativa.revision, nativa.camera, now) && crate::medida_quadro::ATIVA {
+                    dispatch.chegadas_camera.anotar(nativa.revision, nativa.published_at);
+                }
+            }
         }
         // Prévia: só depois da primeira cena **e** do primeiro settings (`SessionPhase::Preview`).
         // O frame atualiza cena/câmera/settings mais recentes; mudanças na janela de 33 ms colapsam

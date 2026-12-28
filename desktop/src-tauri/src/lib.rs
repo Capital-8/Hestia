@@ -30,10 +30,9 @@ mod suplementos;
 // Plataforma de plugins: gravação de arquivos escolhidos pelo usuário (`ctx.fs`, `.part` + rename atômico).
 mod arquivos;
 // 0.2.9 (E1): chat nativo de IA no app + cofre de senhas do sistema.
-mod ia_cofre;
 mod ia_chat;
+mod ia_cofre;
 mod ia_imagem_segura;
-
 
 const URL_FORMULARIO_CATALOGO: &str =
     "https://github.com/engdennylsonsantos-cloud/Hestia-suplementos/issues/new";
@@ -42,7 +41,8 @@ const URL_FORMULARIO_ERRO_HESTIA: &str =
 const URL_GUIA_CONTRIBUICAO_HESTIA: &str =
     "https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/CONTRIBUTING.md";
 const URL_REPOSITORIO_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia";
-const URL_LICENCA_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/LICENSE";
+const URL_LICENCA_HESTIA: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/LICENSE";
 const URL_CODIGO_FONTE_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia/tree/v";
 
 fn url_externa_permitida(url: &str) -> bool {
@@ -52,18 +52,25 @@ fn url_externa_permitida(url: &str) -> bool {
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return false;
     }
-    let com_query = |base: &str| url == base || url.strip_prefix(base).is_some_and(|resto| resto.starts_with('?'));
+    let com_query = |base: &str| {
+        url == base
+            || url
+                .strip_prefix(base)
+                .is_some_and(|resto| resto.starts_with('?'))
+    };
     com_query(URL_FORMULARIO_CATALOGO)
         || com_query(URL_FORMULARIO_ERRO_HESTIA)
         || url == URL_GUIA_CONTRIBUICAO_HESTIA
         || url == URL_REPOSITORIO_HESTIA
         || url == URL_LICENCA_HESTIA
-        || url.strip_prefix(URL_CODIGO_FONTE_HESTIA).is_some_and(|versao| {
-            !versao.is_empty()
-                && versao
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
-        })
+        || url
+            .strip_prefix(URL_CODIGO_FONTE_HESTIA)
+            .is_some_and(|versao| {
+                !versao.is_empty()
+                    && versao
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+            })
 }
 
 /// Abre uma URL no navegador padrão usando o mesmo abridor do sistema das pastas (sem shell do webview).
@@ -212,6 +219,7 @@ pub fn run() {
             render::render_diag,
             // 0.2.8 (F1) — `viewport.rect` da interface e estado da prévia nativa (no-op sem a feature).
             render_nativo::render_viewport_rect,
+            render_nativo::render_camera_nativa,
             render_nativo::render_nativo_status,
             // 0.2.8 (r14) — ponteiro sobre a imagem (soltar material) e miniatura da vista nativa.
             render_nativo::render_ponteiro_na_area,
@@ -289,24 +297,40 @@ mod testes_url_externa {
     #[test]
     fn aceita_somente_o_formulario_do_catalogo() {
         assert!(url_externa_permitida(URL_FORMULARIO_CATALOGO));
-        assert!(url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}?template=enviar.yml")));
+        assert!(url_externa_permitida(&format!(
+            "{URL_FORMULARIO_CATALOGO}?template=enviar.yml"
+        )));
         assert!(url_externa_permitida(URL_FORMULARIO_ERRO_HESTIA));
-        assert!(url_externa_permitida(&format!("{URL_FORMULARIO_ERRO_HESTIA}?template=bug.yml")));
+        assert!(url_externa_permitida(&format!(
+            "{URL_FORMULARIO_ERRO_HESTIA}?template=bug.yml"
+        )));
         assert!(url_externa_permitida(URL_GUIA_CONTRIBUICAO_HESTIA));
-        assert!(!url_externa_permitida(&format!("{URL_GUIA_CONTRIBUICAO_HESTIA}?x=1")));
+        assert!(!url_externa_permitida(&format!(
+            "{URL_GUIA_CONTRIBUICAO_HESTIA}?x=1"
+        )));
         assert!(!url_externa_permitida("https://exemplo.invalid/"));
-        assert!(!url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}/extra")));
-        assert!(!url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}?x=1 2")));
+        assert!(!url_externa_permitida(&format!(
+            "{URL_FORMULARIO_CATALOGO}/extra"
+        )));
+        assert!(!url_externa_permitida(&format!(
+            "{URL_FORMULARIO_CATALOGO}?x=1 2"
+        )));
     }
 
     #[test]
     fn aceita_repositorio_licenca_e_etiqueta_de_versao() {
         assert!(url_externa_permitida(URL_REPOSITORIO_HESTIA));
         assert!(url_externa_permitida(URL_LICENCA_HESTIA));
-        assert!(url_externa_permitida(&format!("{URL_CODIGO_FONTE_HESTIA}0.3.0")));
-        assert!(url_externa_permitida(&format!("{URL_CODIGO_FONTE_HESTIA}0.3.0-rc.1+build")));
+        assert!(url_externa_permitida(&format!(
+            "{URL_CODIGO_FONTE_HESTIA}0.3.0"
+        )));
+        assert!(url_externa_permitida(&format!(
+            "{URL_CODIGO_FONTE_HESTIA}0.3.0-rc.1+build"
+        )));
         assert!(!url_externa_permitida(URL_CODIGO_FONTE_HESTIA));
-        assert!(!url_externa_permitida(&format!("{URL_CODIGO_FONTE_HESTIA}0.3.0/extra")));
+        assert!(!url_externa_permitida(&format!(
+            "{URL_CODIGO_FONTE_HESTIA}0.3.0/extra"
+        )));
         assert!(!url_externa_permitida(&format!("{URL_LICENCA_HESTIA}?x=1")));
         assert!(!url_externa_permitida("https://exemplo.invalid/Hestia"));
     }

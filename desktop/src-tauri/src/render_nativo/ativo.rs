@@ -62,6 +62,15 @@ pub fn aplicar_rect(mut rect: RectCss) -> bool {
     }
 }
 
+/// Publica a pose mais recente da câmera direto no `NativeShared` (sem fila, prioridade sobre WS).
+pub fn publicar_camera(rev: u32, camera: serde_json::Value) -> Result<bool, String> {
+    let guarda = estado();
+    let Some(e) = guarda.as_ref() else {
+        return Ok(false);
+    };
+    e.apresentador.shared.publish_camera_json(rev, camera)
+}
+
 /// Ponteiro sobre a imagem (px CSS da área), se a prévia nativa está de pé e o ponteiro está nela.
 /// Não segura o estado global enquanto espera a thread da janela responder.
 #[must_use]

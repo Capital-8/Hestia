@@ -10,6 +10,11 @@ pub fn aplicar_rect(_rect: RectCss) -> bool {
     false
 }
 
+/// Sem apresentador nativo: pede fallback para o WebSocket.
+pub fn publicar_camera(_rev: u32, _camera: serde_json::Value) -> Result<bool, String> {
+    Ok(false)
+}
+
 pub fn definir_foco_janela(_focado: bool) {}
 
 #[must_use]

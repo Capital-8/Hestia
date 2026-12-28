@@ -37,7 +37,9 @@ mod x11;
 #[path = "stub.rs"]
 mod ativo;
 
-pub use ativo::{definir_foco_janela, encerrar, esta_ativo, iniciar_em_processo, parar_host, porta_embutida};
+pub use ativo::{
+    definir_foco_janela, encerrar, esta_ativo, iniciar_em_processo, parar_host, porta_embutida,
+};
 
 /// Bancada manual (`HESTIA_NATIVO_BANCO`): só existe com a feature `render-nativo` no Linux.
 pub fn banco_se_pedido(app: tauri::AppHandle) {
@@ -383,6 +385,17 @@ pub fn render_viewport_rect(rect: RectCss) -> Result<bool, String> {
         return Err("viewport.rect com número não finito".to_owned());
     }
     Ok(ativo::aplicar_rect(rect))
+}
+
+/// Canal nativo direto de câmera (Bloco A): grava a pose mais recente direto no slot
+/// compartilhado do host embutido, sem passar pelo WebSocket. Devolve `false` se o apresentador
+/// nativo não estiver ativo (Windows, macOS ou fallback WS), sinalizando à interface usar WS.
+#[tauri::command]
+pub fn render_camera_nativa(camera: Value, rev: u32) -> Result<bool, String> {
+    if rev == 0 {
+        return Ok(false);
+    }
+    ativo::publicar_camera(rev, camera)
 }
 
 /// O que este build/ambiente faz com a prévia nativa.
