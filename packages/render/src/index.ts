@@ -22,6 +22,7 @@ export * from './model3d/facePaintExtrusions.ts';
 export * from './model3d/facePick3d.ts';
 export * from './model3d/faceHighlight.ts';
 export * from './model3d/orbit.ts';
+export { FOLGA_DO_ZOOM, passoDoZoom } from './model3d/passoDoZoom.ts';
 export * from './model3d/pivoOrbita.ts';
 export * from './model3d/scene3d.ts';
 export * from './model3d/armaduraOverlay.ts';

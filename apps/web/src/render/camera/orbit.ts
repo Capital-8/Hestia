@@ -9,6 +9,7 @@
  */
 
 import type { SceneCamera, SceneEntity, SceneSnapshot, Vec3 } from '@hestia/plugin-api';
+import { passoDoZoom } from '@hestia/render';
 import { deslocarComPiso, elevarAoPiso, type OpcoesPiso } from './piso.ts';
 import { cantosDaPlanta } from './geometriaPick.ts';
 
@@ -23,6 +24,8 @@ export interface OpcoesOrbita extends OpcoesPiso {
   /** Limite da distância ao pivô (m). */
   distanciaMin?: number;
   distanciaMax?: number;
+  /** Distância (m) até a primeira superfície à frente para paridade de atravessar paredes (`passoDoZoom`). */
+  distanciaObstaculo?: number | null;
 }
 
 export const SENSIBILIDADE_ORBITA = 0.006;
@@ -245,10 +248,24 @@ export function panOrbita(camera: SceneCamera, dxPx: number, dyPx: number, altur
   return movida;
 }
 
-/** Roda/pinça: `deltaY` positivo aproxima. Preserva a direção e o alvo. */
+/** Roda/pinça: `deltaY` negativo aproxima (mesma convenção de `passoDoZoom`). Com `distanciaObstaculo`, atravessa paredes. */
 export function zoomOrbita(camera: SceneCamera, deltaY: number, opcoes: OpcoesOrbita = {}): SceneCamera {
   const minimo = Math.max(opcoes.distanciaMin ?? camera.near * 2, 0.05);
   const maximo = opcoes.distanciaMax ?? DISTANCIA_MAX;
+  const obst = opcoes.distanciaObstaculo;
+  if (typeof obst === 'number' && Number.isFinite(obst) && obst > 0 && deltaY !== 0) {
+    const dirCam = direcaoDaCamera(camera);
+    const frente = escalar(dirCam, -1);
+    const { passo, atravessou } = passoDoZoom(obst, deltaY);
+    const pos = somar(camera.position, escalar(frente, passo));
+    if (atravessou) {
+      const target = somar(pos, escalar(frente, 2));
+      return comPisoOrbita(camera, { ...camera, position: pos, target }, opcoes);
+    }
+    const dist = Math.max(minimo, Math.min(maximo, distanciaOrbita(camera) - passo));
+    const nova = { ...camera, position: somar(camera.target, escalar(dirCam, dist)) };
+    return comPisoOrbita(camera, nova, opcoes);
+  }
   const distancia = Math.max(minimo, Math.min(maximo, distanciaOrbita(camera) * Math.exp(deltaY * 0.0015)));
   const nova = { ...camera, position: somar(camera.target, escalar(direcaoDaCamera(camera), distancia)) };
   return comPisoOrbita(camera, nova, opcoes);
