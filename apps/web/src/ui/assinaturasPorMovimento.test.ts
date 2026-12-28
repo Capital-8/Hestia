@@ -59,6 +59,7 @@ describe('assinantes por movimento do mouse (cursor / previewTick)', () => {
       ['ui/dims/DimValueEditor.tsx', /s\.dimEditId \? s\.previewTick : 0/],
       ['ui/FurniturePlanOverlay.tsx', /items\.length > 0 \? s\.previewTick : 0/],
       ['ui/agent/AgentCursors.tsx', /lista\.length > 0 \? s\.previewTick : 0/],
+      ['ui/Saidas3DOverlay.tsx', /selecao\.length === 1 \|\| estadoDaPuxada\(\) \? s\.previewTick : 0/],
     ];
     for (const [arq, re] of casos) expect(readFileSync(path.join(RAIZ, arq), 'utf8'), arq).toMatch(re);
   });
