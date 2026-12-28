@@ -13,7 +13,7 @@ import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { agentClient, connectAgent, disconnectAgent, useAgentUi } from '../../session/store.ts';
 import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
-import { Alternar, Aviso, Botao, Dica } from '../kit/index.ts';
+import { Alternar, Aviso, Botao, CampoNumero, Dica } from '../kit/index.ts';
 import { ChatConfigForm } from './ChatConfigForm.tsx';
 import { ChatConnect } from './ChatConnect.tsx';
 import { ConectarAssistente } from './ConectarAssistente.tsx';
@@ -201,30 +201,21 @@ export function OpcoesIA(): ReactElement {
           <div className="ia-opcoes-movel-limites">
             <label className="chat-legenda">
               {t('ia_opcoes_limite_rodadas')}
-              <input
-                className="chat-input chat-input-porta"
-                type="number"
+              <CampoNumero
+                decimals={0}
                 min={1}
                 max={8}
                 value={movelPrefs.maxRounds}
-                onChange={(e) => {
-                  const n = Math.max(1, Math.min(8, Math.floor(Number(e.target.value) || 3)));
-                  useChat.getState().definirMovelPrefs({ maxRounds: n });
-                }}
+                onCommit={(v) => useChat.getState().definirMovelPrefs({ maxRounds: Math.max(1, Math.min(8, Math.round(v))) })}
               />
             </label>
             <label className="chat-legenda">
               {t('ia_opcoes_limite_custo')}
-              <input
-                className="chat-input chat-input-porta"
-                type="number"
+              <CampoNumero
+                decimals={2}
                 min={0.05}
-                step={0.05}
                 value={movelPrefs.maxCostUsd}
-                onChange={(e) => {
-                  const n = Math.max(0.05, Number(e.target.value) || 1.0);
-                  useChat.getState().definirMovelPrefs({ maxCostUsd: Math.round(n * 100) / 100 });
-                }}
+                onCommit={(v) => useChat.getState().definirMovelPrefs({ maxCostUsd: Math.max(0.05, Math.round(v * 100) / 100) })}
               />
             </label>
           </div>
