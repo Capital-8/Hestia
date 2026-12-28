@@ -23,8 +23,11 @@ const el = (p: Project): Mapa => p.elements as unknown as Mapa;
 const comElemento = (p: Project, id: string, patch: Record<string, unknown>): Project =>
   ({ ...p, elements: { ...p.elements, [id]: { ...el(p)[id], ...patch } } }) as unknown as Project;
 
-const conteudo = (p: Project, ex: ExtratorDeGeometria): string =>
-  JSON.stringify(buildSceneContent(p, null, { catalogo: null, base: '' }, false, {}, { ocultos: new Set() }, undefined, ex.extrair(p, [])).entities);
+/** Malha e posição, como o app envia ao motor: o componente sai em malha local e a posição vai na matriz (`ultimosTransforms`). */
+const conteudo = (p: Project, ex: ExtratorDeGeometria): string => {
+  const malhas = ex.extrair(p, []);
+  return JSON.stringify(buildSceneContent(p, null, { catalogo: null, base: '' }, false, {}, { ocultos: new Set() }, undefined, malhas, ex.ultimosTransforms).entities);
+};
 
 describe('componente hospedado: nada de cache velho', () => {
   it('mover, girar, hospedeiro (espessura/altura/forro), tipo, valores, material e família', () => {
