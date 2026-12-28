@@ -236,14 +236,15 @@ export const ICONES_MEP: Record<string, string> = {
     p('bl', 'M17 22H21.5V24H17Z') +
     p('s2', 'M22 4H29V12H22Z') +
     '<circle class="ic-gl" cx="25" cy="23" r="3.5"/>',
-  // Quadro de distribuição (Elétrica): caixa com porta aberta à direita e, na cavidade, uma fileira de 4 disjuntores (barras verticais).
+  // Quadro de distribuição (Elétrica): caixa em perspectiva com porta aberta à direita e fileiras de disjuntores (o primeiro, azul, é o geral).
   mepQuadro:
-    p('s1', 'M3 5L6 2H24L21 5Z') +
-    p('s2', 'M3 5H21V27H3Z') +
-    p('s3', 'M6 8H18V24H6Z') +
-    p('s1', 'M6.5 10H8.5V21H6.5ZM9.5 10H11.5V21H9.5ZM12.5 10H14.5V21H12.5ZM15.5 10H17.5V21H15.5Z') +
-    p('s1', 'M21 5L27 7V25L21 27Z') +
-    '<path class="ic-ln" d="M23.5 14V18"/>',
+    p('s1', 'M4 7L7 4H24L21 7Z') +
+    p('s2', 'M4 7H21V27H4Z') +
+    p('s3', 'M6.5 9H18.5V25H6.5Z') +
+    p('bl', 'M8 11H17V13H8Z') +
+    p('s1', 'M8 14.5H17V16.5H8ZM8 18H17V20H8ZM8 21.5H17V23.5H8Z') +
+    p('s1', 'M21 7L28 4.5V25.5L21 27Z') +
+    '<path class="ic-ln" d="M21 7V27"/>',
   // Espelho de tomada (Elétrica): placa com bisel (direita e base escuras), dois furos redondos e o furo de terra com pino.
   mepTomada:
     p('s1', 'M5 5H25V25H5Z') +

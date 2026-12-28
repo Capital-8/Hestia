@@ -46,7 +46,7 @@ describe('aba Sistemas por disciplina (12/12)', () => {
     ]);
   });
 
-  it('cada grupo começa com ferramenta grande e tem pilha de três pequenas ao lado', () => {
+  it('cada grupo começa com ferramenta grande e tem pilha de três pequenas ao lado (Elétrico: duas)', () => {
     for (const id of ['sis-hidraulica', 'sis-eletrico', 'sis-incendio', 'sis-hvac', 'sis-ligacoes']) {
       const p = painel(id);
       const primeiro = p.items[0]!;
@@ -55,7 +55,8 @@ describe('aba Sistemas por disciplina (12/12)', () => {
       const primeiraPilha = p.items.find((it) => it.kind === 'stack');
       expect(primeiraPilha, id).toBeDefined();
       if (primeiraPilha?.kind !== 'stack') continue;
-      expect(primeiraPilha.items, id).toHaveLength(3);
+      // Elétrico: o Quadro de distribuição saiu da pilha e virou botão grande (0.3.0), por isso são duas pequenas
+      expect(primeiraPilha.items, id).toHaveLength(id === 'sis-eletrico' ? 2 : 3);
       for (const pequeno of primeiraPilha.items) {
         expect(pequeno.kind === 'tool' || pequeno.kind === 'action' || pequeno.kind === 'soon' || pequeno.kind === 'option', id).toBe(true);
         expect('size' in pequeno ? pequeno.size : null, id).toBe('small');
