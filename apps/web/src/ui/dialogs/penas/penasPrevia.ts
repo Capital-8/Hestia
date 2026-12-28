@@ -65,8 +65,8 @@ export function previaDeLinhas(table: PenTable, escala: number): { linhas: Previ
   // cabe no papel (camada mais fina que as duas linhas) não desenha, como na planta e no corte
   const divisoes = [y0 + mmDe(CAMADAS[0]!.m), y0 + mmDe(CAMADAS[0]!.m) + mmDe(CAMADAS[1]!.m)];
   let omitidas = 0;
-  for (const chave of ['wall.structure', 'wall.finish'] as const) {
-    const camada = CAMADAS.find((c) => c.estrutura === (chave === 'wall.structure'))!;
+  for (const chave of ['wall.layer.structure', 'wall.layer.finish1'] as const) {
+    const camada = CAMADAS.find((c) => c.estrutura === (chave === 'wall.layer.structure'))!;
     if (divisaCabeNoPapel(camada.m, escala, penMm(table, chave, escala))) for (const yy of divisoes) add(chave, `M${x0},${yy}H${x0 + L}`);
     else omitidas += divisoes.length;
   }
@@ -96,10 +96,12 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
  */
 export function folhaDeTesteSvg(table: PenTable, escala: number, nomes: Readonly<Record<PenKey, string>>, titulo: string, fmt: (n: number) => string): string {
   const passo = 6;
-  const altura = 14 + PEN_KEYS.length * passo + 8;
+  // A coluna "Todos" não desenha nada: só preenche as dos elementos.
+  const chaves = PEN_KEYS.filter((k) => !k.startsWith('all.'));
+  const altura = 14 + chaves.length * passo + 8;
   const partes: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" width="190mm" height="${altura}mm" viewBox="0 0 190 ${altura}">`];
   partes.push(`<text x="5" y="8" font-size="4" font-family="sans-serif">${esc(titulo)} (1:${escala})</text>`);
-  PEN_KEYS.forEach((k, i) => {
+  chaves.forEach((k, i) => {
     const y = 14 + i * passo;
     const mm = penMm(table, k, escala);
     const e = table.rows[k];

@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { PEN_KEYS, type PenKey, type PenTable } from '@hestia/model';
+import { PEN_FUNCTIONS, PEN_KEYS, PEN_LAYERED, functionLabels, type PenKey, type PenTable } from '@hestia/model';
 import { fmtNum, useT, type Dict } from '../../../editor/i18n.ts';
 import { Botao, Dica, Segmentado } from '../../kit/index.ts';
-import { PEN_ALL_ROWS, PEN_PREVIEW_SCALES } from './penasModel.ts';
+import { PEN_ALL_ROWS, PEN_PREVIEW_SCALES, type PenCol } from './penasModel.ts';
 import { PREVIA_PX_POR_MM, folhaDeTesteSvg, previaDeLinhas } from './penasPrevia.ts';
 import { categoryLabel } from '../../graphicsLabels.ts';
 
@@ -34,8 +34,10 @@ export function PenasPreviaView({ table, escalaInicial }: { table: PenTable; esc
     const out = {} as Record<PenKey, string>;
     for (const r of PEN_ALL_ROWS) {
       const base = r.categoria ? categoryLabel(r.categoria, lang) : t(r.rotulo!);
-      for (const [col, k] of Object.entries(r.cells) as Array<[string, PenKey]>) out[k] = r.categoria ? `${base}, ${t(COL_KEY[col as keyof typeof COL_KEY])}` : base;
+      for (const [col, k] of Object.entries(r.cells) as Array<[string, PenKey]>) out[k] = r.categoria ? `${base}, ${t(COL_KEY[col as PenCol])}` : base;
     }
+    const funcoes = functionLabels(lang);
+    for (const e of PEN_LAYERED) for (const f of PEN_FUNCTIONS) out[`${e}.layer.${f}`] = `${categoryLabel(e, lang)}, ${funcoes[f]}`;
     for (const k of PEN_KEYS) out[k] ??= k;
     return out;
   }, [lang, t]);
@@ -85,4 +87,4 @@ export function PenasPreviaView({ table, escalaInicial }: { table: PenTable; esc
   );
 }
 
-const COL_KEY: Record<'cut' | 'inner' | 'view' | 'value', keyof Dict> = { cut: 'pen_col_cut', inner: 'pen_col_inner', view: 'pen_col_view', value: 'pen_col_value' };
+const COL_KEY: Record<PenCol, keyof Dict> = { cut: 'pen_col_cut', inner: 'pen_col_inner', view: 'pen_col_view', elev: 'pen_col_elev', value: 'pen_col_value' };

@@ -782,5 +782,21 @@
     "fr": "Palette des appareils et équipements sanitaires (WC, lavabo, évier, bac, douche, réservoir, pompe) : cliquez sur le plan pour placer, avec les points d’eau et d’évacuation aux hauteurs des notes de projet.",
     "it": "Tavolozza di apparecchi e apparecchiature idrauliche (water, lavabo, lavello, lavatoio, doccia, serbatoio, pompa): clicca sulla pianta per posizionare, con i punti dell’acqua e dello scarico alle altezze delle note di progetto.",
     "pl": "Paleta przyborów i urządzeń hydraulicznych (miska ustępowa, umywalka, zlew, zlew gospodarczy, prysznic, zbiornik, pompa): kliknij w rzucie, aby umieścić, z punktami wody i kanalizacji na wysokościach z uwag projektowych."
+  },
+  {
+    "pt": "Penas",
+    "es": "Plumas",
+    "de": "Stifte",
+    "fr": "Plumes",
+    "it": "Penne",
+    "pl": "Pióra"
+  },
+  {
+    "pt": "Espessuras, estilos de linha e conjuntos de penas, para a tela, o PDF e o DXF.",
+    "es": "Grosores, estilos de línea y conjuntos de plumas, para la pantalla, el PDF y el DXF.",
+    "de": "Linienstärken, Linienstile und Stiftsätze für Bildschirm, PDF und DXF.",
+    "fr": "Épaisseurs, styles de ligne et jeux de plumes, pour l’écran, le PDF et le DXF.",
+    "it": "Spessori, stili di linea e set di penne, per schermo, PDF e DXF.",
+    "pl": "Grubości, style linii i zestawy piór dla ekranu, PDF i DXF."
   }
 ]

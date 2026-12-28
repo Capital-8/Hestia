@@ -86,7 +86,8 @@ const r2 = (x: number): number => Math.round(x * 100) / 100;
 function defaultMm(): Record<PenKey, number> {
   const out = {} as Record<PenKey, number>;
   out['all.cut'] = 0.5; out['wall.cut'] = 0.5; out['wall.view'] = 0.25; out['wall.elev'] = 0.25;
-  const camada: Record<LayerFunction, number> = { structure: 0.35, substrate: 0.18, thermal: 0.13, membrane: 0.13, finish1: 0.25, finish2: 0.13 };
+  // Um reboco de 2 cm mede 0,4 mm em 1:50: com estes valores a linha da estrutura não encosta no contorno (0,50).
+  const camada: Record<LayerFunction, number> = { structure: 0.25, substrate: 0.18, thermal: 0.13, membrane: 0.13, finish1: 0.18, finish2: 0.13 };
   for (const f of PEN_FUNCTIONS) {
     out[`all.layer.${f}`] = camada[f];
     for (const e of PEN_LAYERED) out[`${e}.layer.${f}`] = camada[f];
