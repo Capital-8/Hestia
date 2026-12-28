@@ -2,6 +2,8 @@ import type { Vec2 } from '@hestia/geom';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { opcoesEletroduto } from './eletrodutoTool.ts';
+import { embutidasPrimeiro, origemPelaAlca, pontoDoDestino, portaPelaCaixa, saidaVoltadaPara, type PortaNaCaixa } from './ligarCaixaLuminaria.ts';
+import { meioDeTuboSobCursor } from './ligarMeioSobCursor.ts';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
 import { componentAt } from './pick.ts';
 import { alvoLigar3d, marcadoresPortas3d } from './planoTresD.ts';
@@ -10,8 +12,7 @@ import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { pickRoomAt } from './roomPick.ts';
 import { dnDaPortaNoMundo, ligacoesAbertas, semOrigem, type LigacaoAberta } from './tuboApoio.ts';
 import { itensPlanoNaVista, itensPortasNaVista, meioDeTuboNaVista, portaNaVistaEm, quadroAtivo } from './tuboCorteHelper.ts';
-import { extremosDoTubo } from './tuboGeometria.ts';
-import { meioDeTubo, type MeioDeTubo } from './tuboMeio.ts';
+import type { MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import { aplicarPlanoTrecho, itensDoPlanoTrecho } from './tuboPegadoresPlano.ts';
 import { planejarPecaEmLinha } from './pecaLinhaPlano.ts';
@@ -89,26 +90,6 @@ export function portaSobCursor(
   return melhor;
 }
 
-function meioDeTuboSobCursor(p: Project, at: Vec2, levelId: Id, tol: number, excluirCompId?: Id): MeioDeTubo | null {
-  const fams = new Set<string>();
-  for (const e of Object.values(p.elements)) {
-    const cat = isComponent(e) ? p.componentFamilies?.[e.familyId]?.categoria : undefined;
-    if (isComponent(e) && e.levelId === levelId && e.id !== excluirCompId && (cat === 'tubulacao' || cat === 'eletroduto') && extremosDoTubo(p, e)) fams.add(e.familyId);
-  }
-  let melhor: MeioDeTubo | null = null;
-  let dMin = Infinity;
-  for (const famId of fams) {
-    const m = meioDeTubo(p, famId, at, 0, tol, tol, Infinity, excluirCompId);
-    if (!m) continue;
-    const d = Math.hypot(m.xyz[0] - at.x, m.xyz[1] - at.y);
-    if (d < dMin) {
-      dMin = d;
-      melhor = m;
-    }
-  }
-  return melhor;
-}
-
 function halo(at: Vec2, r: number): PreviewItem {
   const pts: Vec2[] = [];
   for (let i = 0; i < 16; i++) {
@@ -135,6 +116,8 @@ export class LigarTool extends ToolBase {
   readonly hover3d = true;
 
   private origem: LigacaoAberta | null = null;
+  /** Origem escolhida pela luminária: a saída da caixa acompanha o destino. `null` = porta clicada pela pessoa. */
+  private origemNaCaixa: Id | null = null;
   private alternativas: AlternativaLigacao[] = [];
   private indice = 0;
   private chaveAlvo = '';
@@ -148,6 +131,7 @@ export class LigarTool extends ToolBase {
 
   protected reset(): void {
     this.origem = null;
+    this.origemNaCaixa = null;
     this.alternativas = [];
     this.indice = 0;
     this.chaveAlvo = '';
@@ -223,7 +207,17 @@ export class LigarTool extends ToolBase {
     this.items = itens;
   }
 
+  /** Porta sob o cursor. Numa luminária de teto com caixa, vale a saída livre da caixa voltada para a outra ponta. */
   private buscarPorta(p: Project, at: Vec2, excluirCompId?: Id, ptr?: PointerInfo): LigacaoAberta | null {
+    return this.portaDaCaixa(p, at, excluirCompId, this.buscarPortaDireta(p, at, excluirCompId, ptr)).porta;
+  }
+
+  private portaDaCaixa(p: Project, at: Vec2, excluirCompId: Id | undefined, direta: LigacaoAberta | null): PortaNaCaixa {
+    const sob = this.quadroVista() ? null : componentAt(p, this.env.levelId(), at, this.env.metersPerPixel());
+    return portaPelaCaixa(p, { at, sob, direta, excluirCompId, origem: this.origem });
+  }
+
+  private buscarPortaDireta(p: Project, at: Vec2, excluirCompId?: Id, ptr?: PointerInfo): LigacaoAberta | null {
     const q = this.quadroVista();
     if (q) {
       return portaNaVistaEm(p, q, at, this.tolerancia(), null, true, {
@@ -251,7 +245,8 @@ export class LigarTool extends ToolBase {
     const q = this.quadroVista();
     if (!q && (ptr.ray3d || ptr.hitZ !== undefined)) {
       const a3d = alvoLigar3d(this.env, ptr, tol, this.origem.componentId, this.origem.lig.dominio);
-      if (a3d.porta) return { tipo: 'porta', alvo: a3d.porta };
+      const naCaixa = a3d.porta ? this.portaDaCaixa(p, at, this.origem.componentId, a3d.porta).porta : null;
+      if (naCaixa) return { tipo: 'porta', alvo: naCaixa };
       if (a3d.meio) return { tipo: 'meio', meio: a3d.meio };
       return null;
     }
@@ -282,7 +277,9 @@ export class LigarTool extends ToolBase {
     if (chave === this.chaveAlvo && this.alternativas.length > 0) return;
     this.chaveAlvo = chave;
     this.destinoAtual = dest;
-    this.alternativas = planejarLigacao(this.env.project(), this.origem, dest, { lang: this.uiLang(), ...(familiaId ? { familiaId } : {}) });
+    const proj = this.env.project();
+    if (this.origemNaCaixa !== null) this.origem = saidaVoltadaPara(proj, this.origemNaCaixa, pontoDoDestino(dest)) ?? this.origem;
+    this.alternativas = embutidasPrimeiro(proj, this.origem, planejarLigacao(proj, this.origem, dest, { lang: this.uiLang(), ...(familiaId ? { familiaId } : {}) }));
     this.indice = 0;
     // Derivar do meio do eletroduto é proibido: o aviso oferece a caixa de passagem no ponto (D3).
     this.meioBloqueado = dest.tipo === 'meio' && this.alternativas.length > 0 && this.alternativas.every((a) => a.bloqueado !== undefined) && this.eletroduto(dest.meio) ? dest.meio : null;
@@ -403,8 +400,9 @@ export class LigarTool extends ToolBase {
   }
 
   /** Fixa a porta de origem e reinicia as alternativas (mesmo caminho do 1º clique no plano/3D). */
-  private definirOrigem(orig: LigacaoAberta): void {
+  private definirOrigem(orig: LigacaoAberta, caixaId: Id | null = null): void {
     this.origem = orig;
+    this.origemNaCaixa = caixaId;
     this.travado = false;
     this.alternativas = [];
     this.indice = 0;
@@ -420,7 +418,8 @@ export class LigarTool extends ToolBase {
   iniciarNaLigacao(componentId: Id, ligacaoId: string): boolean {
     const aberta = ligacoesAbertas(this.env.project()).find((l) => l.componentId === componentId && l.lig.id === ligacaoId);
     if (!aberta || !DOMINIOS_DE_TUBO.has(aberta.lig.dominio)) return false;
-    this.definirOrigem(aberta);
+    const { porta, caixaId } = origemPelaAlca(this.env.project(), aberta);
+    this.definirOrigem(porta ?? aberta, caixaId);
     return true;
   }
 
@@ -428,12 +427,12 @@ export class LigarTool extends ToolBase {
     this.raw = p.raw;
     const proj = this.env.project();
     if (!this.origem) {
-      const orig = this.buscarPorta(proj, p.raw, undefined, p);
+      const { porta: orig, caixaId } = this.portaDaCaixa(proj, p.raw, undefined, this.buscarPortaDireta(proj, p.raw, undefined, p));
       if (!orig) {
         this.env.say('Ligar: clique numa ponta aberta de tubo ou porta livre compatível.');
         return;
       }
-      this.definirOrigem(orig);
+      this.definirOrigem(orig, caixaId);
       return;
     }
     if (this.travado) {
