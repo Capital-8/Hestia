@@ -256,13 +256,17 @@ export function zoomOrbita(camera: SceneCamera, deltaY: number, opcoes: OpcoesOr
   if (typeof obst === 'number' && Number.isFinite(obst) && obst > 0 && deltaY !== 0) {
     const dirCam = direcaoDaCamera(camera);
     const frente = escalar(dirCam, -1);
-    const { passo, atravessou } = passoDoZoom(obst, deltaY);
+    const distAtual = distanciaOrbita(camera);
+    // Ao afastar (`deltaY > 0`), limita a distância de referência à distância da órbita para não dar um salto
+    // desproporcional quando o raio atinge a parede oposta de um cômodo logo após atravessar a parede de entrada.
+    const distRef = deltaY > 0 ? Math.min(obst, distAtual) : obst;
+    const { passo, atravessou } = passoDoZoom(distRef, deltaY);
     const pos = somar(camera.position, escalar(frente, passo));
     if (atravessou) {
       const target = somar(pos, escalar(frente, 2));
       return comPisoOrbita(camera, { ...camera, position: pos, target }, opcoes);
     }
-    const distPedida = distanciaOrbita(camera) - passo;
+    const distPedida = distAtual - passo;
     if (distPedida < minimo) {
       const target = somar(pos, escalar(frente, minimo));
       return comPisoOrbita(camera, { ...camera, position: pos, target }, opcoes);

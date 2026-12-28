@@ -16,12 +16,19 @@ export function aplicarZoomOrbita(
     (typeof location !== 'undefined' && new URLSearchParams(location.search).get('zoomDiag') === '1');
   if (ativo) {
     const temObst = typeof distanciaObstaculo === 'number' && Number.isFinite(distanciaObstaculo) && distanciaObstaculo > 0;
-    const diag = temObst && deltaY !== 0 ? passoDoZoom(distanciaObstaculo, deltaY) : null;
+    const distAtual = Math.hypot(
+      antes.target.x - antes.position.x,
+      antes.target.y - antes.position.y,
+      antes.target.z - antes.position.z,
+    );
+    const distRef = temObst ? (deltaY > 0 ? Math.min(distanciaObstaculo, distAtual) : distanciaObstaculo) : null;
+    const diag = distRef !== null && deltaY !== 0 ? passoDoZoom(distRef, deltaY) : null;
     console.info(
       '[render:zoom-orbita]',
       JSON.stringify({
         deltaY,
         distanciaObstaculo,
+        distRef,
         passo: diag?.passo ?? null,
         atravessou: diag?.atravessou ?? false,
         posAntes: antes.position,

@@ -154,6 +154,7 @@ describe('zoomOrbita', () => {
       cam = zoomOrbita(cam, 120, { distanciaObstaculo: obstaculoEm(cam.position.x), distanciaMin: 0.2 });
     }
     expect(cam.position.x).toBeLessThan(paredeExternaX);
+    expect(Math.abs(cam.position.x - -2.0)).toBeLessThan(1.0);
   });
 });
 
