@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SheetView3DCamera } from '@hestia/model';
 import { clipPlanes, zoomedDistance } from './cameraClip.ts';
+import { FOLGA_DO_ZOOM, passoDoZoom } from './passoDoZoom.ts';
 
 /**
  * Vista padrão do app (botão Início e abertura da vista 3D): azimute −45° (câmera a sudeste, x leste, y norte) e
@@ -13,6 +14,8 @@ const DRAG_ELEVATION = { min: -0.05, max: 1.5 };
 /** Elevação das vistas de topo e de base (cubo): quase 90°, sem degenerar a orientação da câmera. */
 export const POLE_ELEVATION = Math.PI / 2 - 0.02;
 const DISTANCE = { min: 0.5, max: 600 };
+/** Distância do alvo (m) logo depois de atravessar uma superfície: dá a escala do pan até o próximo gesto. */
+const DISTANCIA_APOS_ATRAVESSAR = 2;
 
 /** Vista destino de uma animação. `target` e `distance` são opcionais: sem eles, o alvo e a distância ficam como estão. */
 export interface OrbitView {
@@ -285,34 +288,55 @@ export class OrbitCamera {
   }
 
   /**
-   * Roda: aproxima (delta < 0) ou afasta. Ao aproximar, para antes da primeira superfície do modelo sobre o eixo de visão
-   * (`obstacle`), para a câmera não atravessar a parede; afastar não tem esse limite.
+   * Roda sem ponto sob o cursor: aproxima (delta < 0) ou afasta pelo eixo de visão. Com uma superfície nesse eixo
+   * (`obstacle`), vale a regra de `zoomNoPonto`: chega perto e o passo seguinte atravessa.
    */
   zoom(delta: number): void {
     this.cancelAnimation();
-    const requested = this.distance * Math.pow(1.0016, delta);
-    let next = requested;
-    if (delta < 0 && this.obstacle) {
-      const dir = this.target.clone().sub(this.eye()).normalize();
-      next = zoomedDistance(this.distance, requested, this.obstacle(this.eye(), dir));
+    const dir = this.target.clone().sub(this.eye()).normalize();
+    const livre = delta < 0 && this.obstacle ? this.obstacle(this.eye(), dir) : null;
+    const pedida = this.distance * Math.pow(1.0016, delta);
+    if (this.ortho) {
+      const nova = livre === null ? pedida : zoomedDistance(this.distance, pedida, livre);
+      this.distance = Math.max(DISTANCE.min, Math.min(DISTANCE.max, nova));
+    } else if (livre !== null && pedida < this.distance - livre + FOLGA_DO_ZOOM) {
+      this.zoomNoPonto(delta, this.eye().addScaledVector(dir, livre));
+      return;
+    } else {
+      // No limite de aproximação do alvo, a câmera segue em frente levando o alvo junto.
+      if (pedida < DISTANCE.min) this.target.addScaledVector(dir, passoDoZoom(this.distance, delta).passo);
+      this.distance = Math.max(DISTANCE.min, Math.min(DISTANCE.max, pedida));
     }
-    this.distance = Math.max(DISTANCE.min, Math.min(DISTANCE.max, next));
     this.apply();
   }
 
   /**
-   * Roda sobre o ponto `p` do modelo: aproxima ou afasta com ele parado na tela. A câmera anda na reta até `p` (a primeira
-   * superfície sob o cursor) e para à distância mínima, então não atravessa nada no caminho.
+   * Roda sobre o ponto `p` do modelo: aproxima ou afasta com ele parado na tela. A câmera anda na reta até `p` e, depois
+   * de chegar perto, o passo seguinte passa para o outro lado: parede e porta não prendem a navegação. Devolve `true`
+   * quando atravessou (o ponto ficou para trás e não serve mais de âncora).
    */
-  zoomNoPonto(delta: number, p: THREE.Vector3): void {
+  zoomNoPonto(delta: number, p: THREE.Vector3): boolean {
     this.iniciarOrbita(p);
-    const nova = Math.max(DISTANCE.min, Math.min(DISTANCE.max, this.distance * Math.pow(1.0016, delta)));
-    const k = nova / this.distance;
-    // Já mais perto do ponto que o mínimo: aproximar para aqui; afastar segue livre.
-    if (delta < 0 && k >= 1) return;
-    this.target.sub(p).multiplyScalar(k).add(p);
-    this.distance = nova;
+    if (this.ortho) {
+      const nova = Math.max(DISTANCE.min, Math.min(DISTANCE.max, this.distance * Math.pow(1.0016, delta)));
+      this.target.sub(p).multiplyScalar(nova / this.distance).add(p);
+      this.distance = nova;
+      this.apply();
+      return false;
+    }
+    const olho = this.eye();
+    const reta = p.clone().sub(olho);
+    const d = reta.length();
+    if (d < 1e-6) return true;
+    const { passo, atravessou } = passoDoZoom(d, delta);
+    olho.addScaledVector(reta, passo / d);
+    const { toCamera } = cameraBasis(this.azimuth, this.elevation);
+    const profundidade = atravessou ? DISTANCIA_APOS_ATRAVESSAR : olho.clone().sub(p).dot(toCamera);
+    this.distance = Math.max(DISTANCE.min, Math.min(DISTANCE.max, profundidade));
+    this.target.copy(olho).addScaledVector(toCamera, -this.distance);
+    if (atravessou) this.pivo = null;
     this.apply();
+    return atravessou;
   }
 
   /** Alvo e distância que enquadram a caixa. Caixa vazia: a vista do modelo vazio (alvo na origem a 1 m do chão, 14 m). */

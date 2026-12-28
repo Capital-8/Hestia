@@ -107,16 +107,28 @@ describe('roda do mouse sobre um ponto do modelo', () => {
     });
   }
 
-  it('aproximar sem parar nunca atravessa a superfície', () => {
+  it('aproximar sem parar: chega perto da superfície na reta do cursor, atravessa e segue; afastar volta', () => {
     const c = cena(null);
     const ndc = { x: 0.05, y: 0 };
     const alvo = pivoDaOrbita(c, [], ndc)!;
     const lado = c.orbit.camera.position.clone().sub(alvo).normalize();
     const roda = new AncoraDoZoom();
-    for (let i = 0; i < 60; i++) roda.passo(c, ndc, -400);
-    const d = c.orbit.camera.position.clone().sub(alvo);
-    expect(d.dot(lado)).toBeGreaterThan(0.4);
-    expect(d.normalize().dot(lado)).toBeCloseTo(1, 6);
+    const altura = (): number => c.orbit.camera.position.clone().sub(alvo).dot(lado);
+    let antes = altura();
+    let atravessou = false;
+    for (let i = 0; i < 60 && !atravessou; i++) {
+      roda.passo(c, ndc, -100);
+      expect(altura()).toBeLessThan(antes);
+      antes = altura();
+      atravessou = antes < 0;
+      // Até atravessar, a câmera não sai da reta entre ela e o ponto sob o cursor.
+      const d = c.orbit.camera.position.clone().sub(alvo).normalize();
+      expect(Math.abs(d.dot(lado))).toBeCloseTo(1, 6);
+      if (!atravessou) expect(antes).toBeGreaterThan(0.5 - 1e-6);
+    }
+    expect(atravessou).toBe(true);
+    for (let i = 0; i < 30; i++) roda.passo(c, ndc, 100);
+    expect(altura()).toBeGreaterThan(3);
   });
 
   it('com o cursor no vazio, usa o centro da tela', () => {

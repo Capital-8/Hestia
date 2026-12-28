@@ -59,8 +59,10 @@ export class AncoraDoZoom {
   passo(cena: CenaDaOrbita, ndc: { x: number; y: number }, delta: number, gpu?: LeitorDeIdsGpu | null): void {
     const o = cena.orbit;
     if (this.chave !== AncoraDoZoom.chaveDe(o, ndc)) this.ponto = superficieSob(cena.scene, o.camera, ndc, gpu);
-    if (this.ponto) o.zoomNoPonto(delta, this.ponto);
+    let atravessou = false;
+    if (this.ponto) atravessou = o.zoomNoPonto(delta, this.ponto);
     else o.zoom(delta);
-    this.chave = AncoraDoZoom.chaveDe(o, ndc);
+    // Depois de atravessar, o ponto ficou para trás: o próximo passo procura o que está à frente.
+    this.chave = atravessou ? '' : AncoraDoZoom.chaveDe(o, ndc);
   }
 }
