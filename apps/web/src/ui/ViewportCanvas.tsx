@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { vperf } from '../editor/vperf.ts';
 import { alvoDoPickDaMalha, idDoProjetoDoPick, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoMassa, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { texturas3d } from '../editor/texturas3d.ts';
 import { DARK, LIGHT, AncoraDoZoom, CamadaFantasmas, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, pivoDaOrbita, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type ControladorGpu, type GpuContext, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
 import { cotaExibida, findExactFacePaint, formatQuantity, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Id, type Project, type SectionLevelExtent, type SectionLevelHead } from '@hestia/model';
@@ -182,6 +182,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // Cache da lista do corte deste painel quando inativo (o ativo usa o global): dois cortes não disputam o mesmo cache.
   const ownSectionFrame = useRef<SectionFrame | null>(null);
   const visibleRef = useRef(visible);
+  const wasVisibleRef = useRef(visible);
   visibleRef.current = visible;
   const onContextLostHiddenRef = useRef(onContextLostHidden);
   onContextLostHiddenRef.current = onContextLostHidden;
@@ -1244,12 +1245,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
       return;
     }
-    const el = host.current;
-    if (el) {
-      const r = el.getBoundingClientRect();
-      if (r.width >= 10 && r.height >= 10) {
-        const novo = tamanhoDoQuadro(sizeRef.current, { w: Math.round(r.width), h: Math.round(r.height) });
-        if (novo !== sizeRef.current) { sizeRef.current = novo; setSize(novo); }
+    if (sizeRef.current.w < 10 || sizeRef.current.h < 10) {
+      const el = host.current;
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width >= 10 && r.height >= 10) {
+          const novo = tamanhoDoQuadro(sizeRef.current, { w: Math.round(r.width), h: Math.round(r.height) });
+          if (novo !== sizeRef.current) { sizeRef.current = novo; setSize(novo); }
+        }
       }
     }
     const sched = (): void => { cancelAnimationFrame(frame.current); frame.current = requestAnimationFrame(render); };
@@ -1262,6 +1265,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const offArmaduras = useArmadurasVisiveis.subscribe(sched);
     return () => { off(); offPanes(); offPreventivo(); offOverlay(); offArmaduras(); agendarQuadroDiretoRef.current = () => {}; cancelAnimationFrame(frame.current); };
   }, [render, visible]);
+  // Ao voltar de uma vista oculta (prancha, detalhe, face), desenha o 1º quadro antes da pintura (sem esperar um rAF extra).
+  useLayoutEffect(() => {
+    const antes = wasVisibleRef.current;
+    wasVisibleRef.current = visible;
+    if (!antes && visible && ready && sizeRef.current.w >= 10 && sizeRef.current.h >= 10) {
+      renderRef.current();
+    }
+  }, [visible, ready]);
   // Desmontou a vista: tira a camada de sobreposições de plugins do ModelScene e libera a cena 3D e a planta (geometrias,
   // malhas, materiais, caches e vínculos em WeakMaps). Sem isso, ir e voltar da prancha acumulava cenas e buffers WebGL.
   useEffect(() => {
@@ -2825,8 +2836,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       onContextMenu={(e) => e.preventDefault()}
     >
       <PlanLabels ref={labelLayer} labels={visible && ui.view !== '3d' && labelView ? labels : NO_LABELS} v={labelView} />
-      {visible && <ViewportOverlays host={host} model={model.current} selection={selection} ui={ui} paneId={pane.paneId} />}
-      {visible && <NivelCotaEditor ref={cotaRef} />}
+      <ViewportOverlays host={host} model={model.current} selection={selection} ui={ui} paneId={pane.paneId} />
+      <NivelCotaEditor ref={cotaRef} />
       {visible && (ui.view === '3d' || ui.view === 'section') && <ArmadurasHud />}
       {visible && ui.view === '3d' && !temFantasma3d(editor.activeTool) && <PlanoBarra niveis={editor.project.levels} />}
       {visible && ui.view === '3d' && <ContaGotas3D scene={model.current.scene} />}
@@ -2848,7 +2859,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         <span ref={snap3dTipRef} data-testid="snap-3d-tip" className="dim-label" style={{ left: 0, top: 0, display: 'none' }} />
       </div>
       {visible && ui.view === '3d' && <Progresso3D />}
-      {visible && <ProgressoAbertura />}
+      <ProgressoAbertura />
     </div>
   );
 }
