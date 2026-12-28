@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_JOIN, familiaDaBiblioteca, isComponent, type Component } from '@hestia/model';
+import { DEFAULT_JOIN, familiaDaBiblioteca, isComponent, makeWall, type Component } from '@hestia/model';
 import { frameOfWall } from '@hestia/engine';
 import { contornoDoElemento } from './ancoras.ts';
 import { ancoraDoPonteiro } from './ancoragemGesto.ts';
@@ -19,7 +19,7 @@ const apontar = (t: MoveTool, env: ReturnType<typeof makeEnv>['env'], p: Pointer
 function cena(rotation: number) {
   const ctx = makeEnv();
   const parede = (id: string, a: { x: number; y: number }, b: { x: number; y: number }): void => {
-    ctx.store.exec({ type: 'addWall', wall: { id, kind: 'wall', levelId: 'lv_0', typeId: 'wt_alv14', a, b, sag: 0, joinStart: { ...DEFAULT_JOIN }, joinEnd: { ...DEFAULT_JOIN }, baseOffset: 0, height: 2.8, topLevelId: null, topOffset: 0, locationLine: 'wallCenter', flipped: false, mark: '' } });
+    ctx.store.exec({ type: 'addWall', wall: makeWall({ id, levelId: 'lv_0', typeId: 'wt_alv14', a, b, sag: 0, joinStart: { ...DEFAULT_JOIN }, joinEnd: { ...DEFAULT_JOIN }, baseOffset: 0, height: 2.8, topLevelId: null, topOffset: 0, locationLine: 'wallCenter', flipped: false, mark: '' }) });
   };
   parede('w1', { x: 0, y: 4 }, { x: 6, y: 4 });
   parede('w2', { x: 0, y: 0 }, { x: 0, y: 4 });

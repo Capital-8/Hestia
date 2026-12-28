@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_JOIN, familiaDaBiblioteca, type Component } from '@hestia/model';
+import { DEFAULT_JOIN, familiaDaBiblioteca, makeWall, type Component } from '@hestia/model';
 import { caixaDaMalha } from './caixaDaMalha.ts';
 import { caixaDaSelecao, pontosDaSelecao } from './caixaAncoras.ts';
 import { makeEnv } from './testEnv.ts';
@@ -15,7 +15,7 @@ function cena() {
     ctx.store.exec({ type: 'addComponent', component: { id, kind: 'component', familyId: familia, typeId: f.tipoPadrao ?? f.tipos[0]?.id ?? null, levelId: 'lv_0', x, y, z: 0, rotation, mirrored: false, values: {}, mark: id } as unknown as Component });
   };
   const parede = (id: string, y: number, sag: number): void => {
-    ctx.store.exec({ type: 'addWall', wall: { id, kind: 'wall', levelId: 'lv_0', typeId: 'wt_alv14', a: { x: 0, y }, b: { x: 4, y }, sag, joinStart: { ...DEFAULT_JOIN }, joinEnd: { ...DEFAULT_JOIN }, baseOffset: 0, height: 2.8, topLevelId: null, topOffset: 0, locationLine: 'wallCenter', flipped: false, mark: '' } });
+    ctx.store.exec({ type: 'addWall', wall: makeWall({ id, levelId: 'lv_0', typeId: 'wt_alv14', a: { x: 0, y }, b: { x: 4, y }, sag, joinStart: { ...DEFAULT_JOIN }, joinEnd: { ...DEFAULT_JOIN }, baseOffset: 0, height: 2.8, topLevelId: null, topOffset: 0, locationLine: 'wallCenter', flipped: false, mark: '' }) });
   };
   peca('vaso', 'fam_vaso_sanitario', 1, 1);
   peca('lavatorio', 'fam_lavatorio', 3, 1);
