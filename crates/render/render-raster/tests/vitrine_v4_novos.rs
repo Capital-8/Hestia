@@ -163,6 +163,7 @@ fn ddgi_uniform_escala_radiancia_noturna_e_limita_probe_count() {
         ground_color: [0.2, 0.2, 0.2],
         night_boost: 100.0,
         gi_scale: 1.0,
+        interior: false,
     };
 
     let day_u = DdgiUniform::from_desc_with_pre_exp_scale(&desc, 1.0);

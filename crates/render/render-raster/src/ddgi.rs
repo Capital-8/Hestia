@@ -90,6 +90,8 @@ pub struct DdgiFrameDesc {
     /// Multiplicador da luz rebatida na composição (W68); `1` = comportamento anterior.
     // spec: ficha W68 §"Campos novos" — `lighting.giIntensity` (0..2).
     pub gi_scale: f32,
+    /// Câmera em volume fechado: além da borda da grade vale a luz das sondas da borda que o ponto enxerga, não a do céu.
+    pub interior: bool,
 }
 
 impl DdgiUniform {
@@ -111,7 +113,12 @@ impl DdgiUniform {
         let max_radiance = (DDGI_MAX_RADIANCE * scale).clamp(DDGI_MAX_RADIANCE, HDR_F16_MAX * 0.5);
         Self {
             grid_origin: [desc.grid.origin[0], desc.grid.origin[1], desc.grid.origin[2], 0.0],
-            grid_spacing: [desc.grid.spacing[0], desc.grid.spacing[1], desc.grid.spacing[2], 0.0],
+            grid_spacing: [
+                desc.grid.spacing[0],
+                desc.grid.spacing[1],
+                desc.grid.spacing[2],
+                f32::from(u8::from(desc.interior)),
+            ],
             grid_counts: [desc.grid.counts[0], desc.grid.counts[1], desc.grid.counts[2], total],
             dispatch: [
                 desc.start_probe % total.max(1),
@@ -1020,6 +1027,7 @@ mod tests {
             ground_color: [0.5, 0.5, 0.5],
             night_boost: 0.0,
             gi_scale,
+            interior: false,
         }
     }
 

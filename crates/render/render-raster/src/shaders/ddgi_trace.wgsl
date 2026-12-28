@@ -125,7 +125,9 @@ fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, view: vec3<f32>) ->
     let sample_pos = world_pos + (normal * ddgi.bias.x + view * ddgi.bias.y) * bias_step;
     let rel = (sample_pos - ddgi.grid_origin.xyz) / ddgi.grid_spacing.xyz;
     let max_idx = vec3<f32>(ddgi.grid_counts.xyz) - vec3<f32>(1.0);
-    if (any(rel < vec3<f32>(0.0)) || any(rel > max_idx)) {
+    let fora = any(rel < vec3<f32>(0.0)) || any(rel > max_idx);
+    // Interior (`grid_spacing.w`): fora da grade valem as sondas da borda que o ponto enxerga, como na composição.
+    if (fora && ddgi.grid_spacing.w < 0.5) {
         return ddgi_sky_miss(normal);
     }
     let base = clamp(vec3<i32>(floor(rel)), vec3<i32>(0), vec3<i32>(ddgi.grid_counts.xyz) - vec3<i32>(2));
@@ -236,7 +238,7 @@ fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, view: vec3<f32>) ->
         sum_w = sum_w + w;
     }
     if (sum_w <= 1e-6) {
-        return vec3<f32>(0.0);
+        return select(vec3<f32>(0.0), ddgi_sky_miss(normal), fora);
     }
     return sum_irr / sum_w;
 }

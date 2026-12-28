@@ -422,6 +422,7 @@ impl DdgiLink {
             ground_color: info.ground_color,
             night_boost: info.light_night_boost,
             gi_scale: info.gi_scale,
+            interior: info.enclosed,
         }
     }
 

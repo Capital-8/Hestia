@@ -161,7 +161,9 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
     let bias_vec = (geom_n * ddgi.bias.x + view * ddgi.bias.y) * bias_step;
     let sample_pos = world_pos + bias_vec;
     let rel = (sample_pos - ddgi.grid_origin.xyz) / ddgi.grid_spacing.xyz;
-    let fade = volume_fade(rel);
+    // Interior (`grid_spacing.w`): a grade fina acaba a poucos metros da câmera, no meio do cômodo. Dali em diante valem as
+    // sondas da borda que o ponto enxerga; só sem nenhuma delas entra o preenchimento do céu (fim desta função).
+    let fade = select(volume_fade(rel), 1.0, ddgi.grid_spacing.w > 0.5);
     if (fade <= 0.0) {
         return sh9_fallback(bent, frame_sky);
     }
@@ -177,6 +179,9 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
     // profundidade rejeita todas as sondas; a janela de frente continua barrando vazamento pela laje.
     var front_irr = vec3<f32>(0.0);
     var front_w = 0.0;
+    // Interior: média das sondas de dentro voltadas para a face, mesmo sem visão direta (batente, vão atrás de móvel).
+    var dentro_irr = vec3<f32>(0.0);
+    var dentro_w = 0.0;
     // Ficha W70: visibilidade do céu por pixel, interpolada das oito sondas com o peso trilinear.
     var sky_sum = 0.0;
     var sky_weight = 0.0;
@@ -268,6 +273,11 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let irr_enc = max(textureSampleLevel(ddgi_irradiance, atlas_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
         let irr = irr_enc * irr_enc;
 
+        if (probe_sky <= DDGI_EXTERNAL_PROBE_SKY_MIN) {
+            let w_dentro = gate * (trilinear + 0.02);
+            dentro_irr = dentro_irr + irr * w_dentro;
+            dentro_w = dentro_w + w_dentro;
+        }
         if (front_weight > 1e-6 && (!blocked || dist <= moments.x + 0.05)) {
             front_irr = front_irr + irr * front_weight;
             front_w = front_w + front_weight;
@@ -314,6 +324,9 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         // recebe luz. O AO do G-buffer continua multiplicando este valor no fim do passe.
         if (front_w > 1e-6) {
             return front_irr / front_w;
+        }
+        if (ddgi.grid_spacing.w > 0.5 && dentro_w > 1e-6) {
+            return dentro_irr / dentro_w;
         }
         return sh9_fallback(bent, pixel_sky);
     }

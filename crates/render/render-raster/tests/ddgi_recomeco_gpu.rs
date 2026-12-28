@@ -65,6 +65,7 @@ fn atualizar(gpu: &GpuContext, pass: &mut DdgiPass, entradas: &DdgiTraceInputs<'
             ground_color: [0.2, 0.2, 0.2],
             night_boost: 1.0,
             gi_scale: 1.0,
+            interior: false,
         };
         let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         pass.encode_trace(&gpu.device, &gpu.queue, &mut encoder, &desc, entradas);
