@@ -11,7 +11,7 @@ import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, papelDaHachura, rotacaoDaTexturaCamada } from './materialPlan.ts';
 import { comPena, penOuMm } from './penas.ts';
-import { camadasDaRegiao, linhaDaCamada } from './camadasPena.ts';
+import { camadasDaRegiao, linhaDaCamada, pesoDaLinha } from './camadasPena.ts';
 import { thinHatches, thinStrokes } from './thin.ts';
 import { gridStrokes } from './grid.ts';
 import { gridOps } from './grids.ts';
@@ -655,7 +655,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
         }
         if (!paint.wall.pen) contornar(c);
       }
-      wallOps.strokes.push(...divisas.sort((a, b) => (a.papel?.mm ?? 0) - (b.papel?.mm ?? 0)));
+      wallOps.strokes.push(...divisas.sort((a, b) => pesoDaLinha(a) - pesoDaLinha(b)));
       // Com a tabela de penas o contorno de cortado vem depois de todas as divisas.
       if (paint.wall.pen) for (const c of geo.clusters) contornar(c);
       // Paredes fora do corte (decisão 0013 §4): contorno; projeção acima tracejada, abaixo e "além" em linha clara.

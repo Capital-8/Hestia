@@ -1,7 +1,7 @@
 import { semFrestas, type CamadaNoCorte, type SectionOrigin, type SectionPart } from '@hestia/engine';
 import { union, type MultiPolygon } from '@hestia/geom';
 import { divisaCabeNoPapel, espessuraDoPoligono, PEN_LAYERED, type GraphicsCategory, type PenLayered } from '@hestia/model';
-import { linhaDaCamada, pecasPorPoligono, type PecaDeCamada } from '../plan/camadasPena.ts';
+import { linhaDaCamada, pecasPorPoligono, pesoDaLinha, type PecaDeCamada } from '../plan/camadasPena.ts';
 import { comPena } from '../plan/penas.ts';
 import type { PlanPaint } from '../plan/style.ts';
 import type { StrokeOp } from '../plan/types.ts';
@@ -30,7 +30,7 @@ export function penasDoCorte({ paint, scale, categoria, visivel }: Opcoes): {
 } {
   const divisas: StrokeOp[] = [];
   const contornos = new Map<PenLayered, { polys: MultiPolygon[]; color: string; alpha: number }>();
-  const porEspessura = (a: StrokeOp, b: StrokeOp): number => (a.papel?.mm ?? 0) - (b.papel?.mm ?? 0);
+  const porEspessura = (a: StrokeOp, b: StrokeOp): number => pesoDaLinha(a) - pesoDaLinha(b);
   return {
     regiao(r, color, alpha) {
       const pen = paint.wall.pen;
