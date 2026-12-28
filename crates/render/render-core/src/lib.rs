@@ -45,7 +45,8 @@ pub use cache::MeshCache;
 pub use camera::{taa_grid_jitter, taa_grid_jitter_ndc, Camera, CameraBasis, Projection};
 pub use delta::{apply_delta_atomic, apply_delta_atomic_with_warnings, DeltaError};
 pub use hash::{
-    blake3_hex, blake3_tagged, canonical_json, canonical_number, file_hash, mesh_hash, scene_hash, scene_manifest, settings_hash, sha256_hex, texture_hash,
+    blake3_bytes, blake3_hex, blake3_tagged, canonical_json, canonical_number, file_hash, mesh_hash, scene_hash, scene_manifest, settings_hash, sha256_hex,
+    texture_hash,
 };
 pub use limits::{Backend, Limits};
 pub use math::{Mat4, Vec3};

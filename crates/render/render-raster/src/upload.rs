@@ -27,6 +27,7 @@ use crate::material::{create_gpu_texture, is_transparent_material, ByteLru, GpuT
 use crate::rt::{MediaTextura, MediasTexturas};
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
 use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain_owned, CpuImage, MipKind, TextureCache, TextureError};
+use crate::texture_disk_cache::{texture_cache_key, CachedMipChain, CachedTexFormat, TextureDiskCache};
 
 /// Vértice do GBuffer: posição, normal e UV, 32 bytes, `repr(C)`, sem padding.
 #[repr(C)]
@@ -119,6 +120,7 @@ struct ChainRequest {
     kind: MipKind,
     max_side: u32,
     key: String,
+    disk_key: Option<String>,
 }
 
 struct CachedMesh {
@@ -138,6 +140,10 @@ pub struct MeshUploader {
     bytes: u64,
     /// Bytes decodificados das texturas registradas (fonte; não é evictada).
     images: HashMap<String, Arc<CpuImage>>,
+    /// Chave de conteúdo (BLAKE3 + convenção de normal) para cache em disco das cadeias.
+    image_content_keys: HashMap<String, String>,
+    /// Cache em disco opcional de cadeias de mips prontas para a GPU.
+    disk_cache: Option<TextureDiskCache>,
     /// Contador de registros: identifica a versão dos pixels de cada `id` para caches de materiais.
     image_revisions: HashMap<String, u64>,
     next_image_revision: u64,
@@ -174,6 +180,8 @@ impl MeshUploader {
             cache: HashMap::new(),
             bytes: 0,
             images: HashMap::new(),
+            image_content_keys: HashMap::new(),
+            disk_cache: TextureDiskCache::default_location(),
             image_revisions: HashMap::new(),
             next_image_revision: 0,
             image_means: MediasTexturas::new(),
@@ -239,8 +247,22 @@ impl MeshUploader {
 
     /// Como [`Self::register_image`], com pixels compartilhados com outro uploader do processo.
     pub fn register_shared_image(&mut self, id: &str, image: Arc<CpuImage>) {
+        self.register_shared_image_with_key(id, None, image);
+    }
+
+    /// Como [`Self::register_shared_image`], registrando também a chave de conteúdo verificada
+    /// (BLAKE3 + convenção) para reaproveitar a cadeia de mips em disco entre sessões.
+    pub fn register_shared_image_with_key(&mut self, id: &str, content_key: Option<String>, image: Arc<CpuImage>) {
         self.image_means.insert(id.to_owned(), MediaTextura::de_imagem(&image));
         self.images.insert(id.to_owned(), image);
+        match content_key {
+            Some(key) => {
+                self.image_content_keys.insert(id.to_owned(), key);
+            }
+            None => {
+                self.image_content_keys.remove(id);
+            }
+        }
         self.next_image_revision += 1;
         self.image_revisions.insert(id.to_owned(), self.next_image_revision);
         self.drop_derived(id);
@@ -250,6 +272,7 @@ impl MeshUploader {
     /// volta a usar o fator. Devolve `true` se o id estava registrado.
     pub fn unregister_image(&mut self, id: &str) -> bool {
         let existed = self.images.remove(id).is_some();
+        self.image_content_keys.remove(id);
         self.image_revisions.remove(id);
         self.image_means.remove(id);
         self.drop_derived(id);
@@ -300,7 +323,22 @@ impl MeshUploader {
         } else {
             format!("{id}#{kind_key}")
         };
-        Some(ChainRequest { kind, max_side, key })
+        let is_srgb = matches!(kind, MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. });
+        let disk_format = if is_srgb {
+            CachedTexFormat::Rgba8Srgb
+        } else {
+            CachedTexFormat::Rgba8Unorm
+        };
+        let disk_key = self
+            .image_content_keys
+            .get(id)
+            .map(|ck| texture_cache_key(ck, &kind_key, max_side, disk_format));
+        Some(ChainRequest {
+            kind,
+            max_side,
+            key,
+            disk_key,
+        })
     }
 
     /// Monta em paralelo as cadeias de mips que os `materials` (cada um com o seu teto de lado) pedem e
@@ -325,7 +363,21 @@ impl MeshUploader {
         }
         // As maiores primeiro: uma imagem grande no fim deixaria as outras threads paradas.
         missing.sort_by_key(|(_, image)| std::cmp::Reverse(image.rgba.len()));
-        let built = render_core::paralelo::mapear(&missing, |(request, image)| Arc::new(build_chain(image, request)));
+        let disk_cache = self.disk_cache.clone();
+        let built = render_core::paralelo::mapear(&missing, |(request, image)| {
+            if let (Some(cache), Some(dk)) = (&disk_cache, &request.disk_key) {
+                if let Some(chain) = cache.load(dk).and_then(CachedMipChain::into_rgba_chain) {
+                    return Arc::new(chain);
+                }
+            }
+            let chain = build_chain(image, request);
+            if let (Some(cache), Some(dk)) = (&disk_cache, &request.disk_key) {
+                let is_srgb = matches!(request.kind, MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. });
+                let cached = CachedMipChain::from_rgba_chain(&chain, is_srgb);
+                let _ = cache.store(dk, &cached);
+            }
+            Arc::new(chain)
+        });
         self.prepared = missing.into_iter().map(|(request, _)| request.key).zip(built).collect();
     }
 

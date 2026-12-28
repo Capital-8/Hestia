@@ -31,12 +31,16 @@ import {
   gravarNoArmazem,
   gravarTexturaNoDesktop,
   hashDoContrato,
+  lembrarTextura,
   mensagemDoErro,
+  prepararTexturasNativasNoDesktop,
   texturaNoArmazem,
   umaPorVez,
+  usarTexturaNativa,
   type ConteudoComTexturas,
   type DependenciasTexturas,
   type GravadorDeTextura,
+  type PedidoTexturaNativa,
   type RespostaTextura,
   type TexturaLocalDeBloco,
 } from './armazemBase.ts';
@@ -84,7 +88,7 @@ export function temTexturaProceduralPendente(conteudo: ConteudoComTexturas): boo
  * Na 2ª abertura do mesmo projeto ou num 2º projeto com os mesmos materiais, a cena inicial já sai completa!
  */
 export function resolverTexturasJaEmCache<T extends ConteudoComTexturas>(conteudo: T): T {
-  const trocas = new Map<string, { uri: string; hash: string }>();
+  const trocas = new Map<string, { uri: string; hash: string; mime?: string }>();
   const neutralizarCor = new Set<string>();
   for (const textura of conteudo.textures) {
     if (pendenteDeProcedural(textura)) {
@@ -92,7 +96,7 @@ export function resolverTexturasJaEmCache<T extends ConteudoComTexturas>(conteud
       if (!info) continue;
       const emCache = texturaNoArmazem(chaveDaProcedural(info.receita, info.versao));
       if (emCache) {
-        trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3) });
+        trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3), ...(emCache.mime ? { mime: emCache.mime } : {}) });
         neutralizarCor.add(textura.id);
       }
       continue;
@@ -100,7 +104,7 @@ export function resolverTexturasJaEmCache<T extends ConteudoComTexturas>(conteud
     if (pendenteDeVegetacao(textura)) {
       const emCache = texturaNoArmazem(chaveDaVegetacao(textura.uri));
       if (emCache) {
-        trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3) });
+        trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3), ...(emCache.mime ? { mime: emCache.mime } : {}) });
         neutralizarCor.add(textura.id);
       }
       continue;
@@ -113,13 +117,13 @@ export function resolverTexturasJaEmCache<T extends ConteudoComTexturas>(conteud
     }
     if (remota(textura)) {
       const emCache = texturaNoArmazem(chaveDoCatalogo(textura.id, textura.hash));
-      if (emCache) trocas.set(textura.id, { uri: emCache.nome, hash: emCache.blake3 });
+      if (emCache) trocas.set(textura.id, { uri: emCache.nome, hash: emCache.blake3, ...(emCache.mime ? { mime: emCache.mime } : {}) });
     }
   }
   if (trocas.size === 0) return conteudo;
   const textures = conteudo.textures.map((t) => {
     const troca = trocas.get(t.id);
-    return troca ? { ...t, uri: troca.uri, hash: troca.hash } : t;
+    return troca ? { ...t, uri: troca.uri, hash: troca.hash, ...(troca.mime ? { mime: troca.mime } : {}) } : t;
   });
   const materials = conteudo.materials.map((material): SceneMaterial => {
     if (!material.textures?.some((t) => neutralizarCor.has(t.textureId))) return material;
@@ -436,7 +440,8 @@ async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteu
       if (!material.textures?.some((t) => ids.has(t.textureId))) return material;
       const restantes = material.textures.filter((t) => !falharam.has(t.textureId));
       if (restantes.length === material.textures.length) {
-        const todasCorProntas = material.textures.every((t) => t.slot !== 'color' || !ids.has(t.textureId) || trocas.has(t.textureId));
+        const temCor = material.textures.some((t) => t.slot === 'color' && ids.has(t.textureId));
+        const todasCorProntas = temCor && material.textures.every((t) => t.slot !== 'color' || !ids.has(t.textureId) || trocas.has(t.textureId));
         if (!todasCorProntas) return material;
         return material.color === '#ffffff' ? material : { ...material, color: '#ffffff' };
       }
@@ -543,6 +548,104 @@ async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteu
 }
 
 /**
+ * Tenta resolver em lote todas as texturas locais (`veg_`, `basica:`) e do catálogo (`https://`) pelo comando nativo,
+ * sem decodificar nem reencodar `.webp` em `.png` na interface. Qualquer item que falhar — ou uma falha no meio do
+ * lote — permanece pendente para o caminho TS/worker concluir automaticamente.
+ */
+async function tentarPrepararTexturasNativas<T extends ConteudoComTexturas>(conteudo: T, deps: DependenciasTexturas): Promise<T> {
+  const podeUsarNativo =
+    Boolean(deps.prepararNativas) ||
+    (!deps.fetch && !deps.gravarTextura && !deps.decodificarWebp && usarTexturaNativa());
+  if (!podeUsarNativo || deps.signal?.aborted) return conteudo;
+
+  const pedidos: PedidoTexturaNativa[] = [];
+  const chavesPorId = new Map<string, string>();
+  const neutralizarIds = new Set<string>();
+  const tipoPorId = new Map<string, 'basica' | 'vegetacao' | 'catalogo'>();
+
+  for (const t of conteudo.textures) {
+    if (pendenteDeVegetacao(t)) {
+      pedidos.push({ id: t.id, origem: 'vegetacao', uriRelativa: t.uri, mime: t.mime });
+      chavesPorId.set(t.id, chaveDaVegetacao(t.uri));
+      neutralizarIds.add(t.id);
+      tipoPorId.set(t.id, 'vegetacao');
+      continue;
+    }
+    if (pendenteDeProcedural(t)) {
+      const info = receitaDoHashProvisorio(t.hash);
+      if (info && info.receita.startsWith('basica:')) {
+        const assetId = info.receita.slice('basica:'.length);
+        pedidos.push({
+          id: t.id,
+          origem: 'basica',
+          uriRelativa: `texturas-basicas/${assetId}.webp`,
+          mime: 'image/webp',
+        });
+        chavesPorId.set(t.id, chaveDaProcedural(info.receita, info.versao));
+        neutralizarIds.add(t.id);
+        tipoPorId.set(t.id, 'basica');
+      }
+      continue;
+    }
+    if (remota(t)) {
+      try {
+        const u = new URL(t.uri);
+        if (u.protocol === 'https:' && HOSTS_PERMITIDOS.has(u.host)) {
+          pedidos.push({
+            id: t.id,
+            origem: 'catalogo',
+            url: t.uri,
+            nomeCache: nomeDaTexturaLocal(t),
+            mime: t.mime,
+          });
+          chavesPorId.set(t.id, chaveDoCatalogo(t.id, t.hash));
+          tipoPorId.set(t.id, 'catalogo');
+        }
+      } catch {
+        // URL inválida segue para o caminho TS emitir aviso estruturado.
+      }
+    }
+  }
+
+  if (pedidos.length === 0) return conteudo;
+  const preparador = deps.prepararNativas ?? prepararTexturasNativasNoDesktop;
+  let resultados: Awaited<ReturnType<typeof preparador>>;
+  try {
+    resultados = await preparador(pedidos);
+  } catch (erro) {
+    deps.aviso?.(`preparação nativa falhou (${mensagemDoErro(erro)}); usando caminho alternativo`);
+    return conteudo;
+  }
+  if (deps.signal?.aborted) return conteudo;
+
+  const trocas = new Map<string, { uri: string; hash: string; mime?: string }>();
+  const corResolvida = new Set<string>();
+  for (const res of resultados) {
+    if (!res || !res.ok || !res.uri || !res.hash) continue;
+    const chave = chavesPorId.get(res.id);
+    if (!chave) continue;
+    const mime = res.mime ?? undefined;
+    const blakeHex = res.hash.replace(/^blake3:/, '');
+    const tipo = tipoPorId.get(res.id);
+    const hashFinal = tipo === 'catalogo' ? blakeHex : hashDoContrato(blakeHex);
+    lembrarTextura(chave, { nome: res.uri, blake3: blakeHex, ...(mime ? { mime } : {}) }, false);
+    trocas.set(res.id, { uri: res.uri, hash: hashFinal, ...(mime ? { mime } : {}) });
+    if (neutralizarIds.has(res.id)) corResolvida.add(res.id);
+  }
+  if (trocas.size === 0) return conteudo;
+
+  const textures = conteudo.textures.map((t) => {
+    const troca = trocas.get(t.id);
+    return troca ? { ...t, uri: troca.uri, hash: troca.hash, ...(troca.mime ? { mime: troca.mime } : {}) } : t;
+  });
+  const materials = conteudo.materials.map((material): SceneMaterial => {
+    if (!material.textures?.some((t) => t.slot === 'color' && corResolvida.has(t.textureId))) return material;
+    return material.color === '#ffffff' ? material : { ...material, color: '#ffffff' };
+  });
+  return { ...conteudo, textures, materials };
+}
+
+/**
  * API única das pontes (B3.3/B3.5): vegetação local (`texturas-vegetacao/...`), procedurais (`comp_*`, `proc:`, `basica:`),
  * embutidas dos blocos (`bloco-…`, `sha256:` provisório) e catálogo (`https://` de host permitido). Idempotente: o que já está no armazém não gera, baixa
  * nem grava de novo; sem nada a preparar devolve o próprio objeto.
@@ -569,6 +672,12 @@ export async function prepararTexturas<T extends ConteudoComTexturas>(
         }
       : {}),
   };
+  const comNativas = await tentarPrepararTexturasNativas(atual, depsEtapa);
+  if (comNativas !== atual) {
+    atual = comNativas;
+    depsEtapa.aoLote?.(atual);
+  }
+  if (signal?.aborted) return atual;
   const comVegetacao = await prepararTexturasDaVegetacao(atual, depsEtapa);
   if (signal?.aborted) return comVegetacao;
   const comProcedurais = await prepararTexturasProcedurais(comVegetacao, depsEtapa);

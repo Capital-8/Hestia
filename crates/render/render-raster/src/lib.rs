@@ -81,6 +81,7 @@ pub mod shadow_receiver_cpu;
 pub mod ssr;
 pub mod ssr_cpu;
 pub mod texture_cpu;
+pub mod texture_disk_cache;
 pub mod upload;
 pub mod volumetric;
 
@@ -144,7 +145,8 @@ pub use ssr::{SsrFrameParams, SsrPass, SsrUniform, SSR_COMPOSITE_SHADER, SSR_SHA
 pub use ssr_cpu::{
     scene_has_reflective_materials, ssr_back_fade, ssr_cone_mip, ssr_edge_fade, ssr_roughness_weight, ssr_trace_dimensions, ssr_trace_dimensions_with_downscale,
 };
-pub use texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
+pub use texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, decode_webp_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
+pub use texture_disk_cache::{CachedMipChain, CachedMipLevel, CachedTexFormat, TextureDiskCache};
 pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MaterialDraw, MeshUploader, SceneUpload, UploadedEntity, Vertex};
 
 /// Especificação declarada de um nó: identificador e texturas lidas/escritas.

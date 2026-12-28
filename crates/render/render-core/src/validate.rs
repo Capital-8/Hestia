@@ -1101,12 +1101,12 @@ fn validate_texture(report: &mut ValidationReport, texture: &SceneTexture, limit
             "id vazio ou longo demais",
         ));
     }
-    if !matches!(texture.mime.as_str(), "image/png" | "image/jpeg") {
+    if !matches!(texture.mime.as_str(), "image/png" | "image/jpeg" | "image/webp") {
         report.push(Issue::new(
             IssueCode::Unsupported,
             "textures.mime",
             Some(id.to_owned()),
-            format!("mime {:?} fora da allowlist v1 (png/jpeg); formato desconhecido = unsupported", texture.mime),
+            format!("mime {:?} fora da allowlist (png/jpeg/webp); formato desconhecido = unsupported", texture.mime),
         ));
     }
     if !has_valid_blake3(&texture.hash) {
