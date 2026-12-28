@@ -503,8 +503,12 @@ export class RenderSessionBase {
 
   // ── encerramento ─────────────────────────────────────────────────────────
 
+  /**
+   * Em `done` a imagem pronta cobre o palco e a prévia não desenha (`DESENHA_PREVIA`). Sem a pausa, o motor refinava por
+   * trás dela, e trocar de aba ou abrir a galeria não o parava: a placa ficava em 100 % fora do render.
+   */
   protected sincronizarPausaBackend(): void {
-    const querPausar = this.estadoAtual === 'paused' || this.gpuPausadaPorJanela;
+    const querPausar = this.estadoAtual === 'paused' || this.estadoAtual === 'done' || this.gpuPausadaPorJanela;
     if (this.backendInfo.estado !== 'pronta') return;
     if (querPausar === this.pausaBackendEnviada) return;
     this.pausaBackendEnviada = querPausar;

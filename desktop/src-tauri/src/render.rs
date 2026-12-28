@@ -1593,6 +1593,11 @@ async fn preparar_catalogo_nativo(
     }
 }
 
+/// Texturas por fio, em até 6 fios. Nunca 0: `chunks(0)` derrubava o pedido inteiro quando só havia textura do catálogo.
+fn tamanho_da_fatia(texturas: usize) -> usize {
+    texturas.div_ceil(texturas.clamp(1, 6)).max(1)
+}
+
 /// Prepara em lote texturas locais (`basica:`, `vegetacao`) e do catálogo (`https://`) direto no
 /// lado nativo, sem base64 e sem reencodificar `.webp` em `.png`. Falha individual não derruba o lote.
 #[tauri::command]
@@ -1628,8 +1633,7 @@ pub async fn render_preparar_texturas_nativas(
     let cache_dir_local = cache_dir.clone();
     let locais_res = tauri::async_runtime::spawn_blocking(move || {
         let mut out: Vec<Option<ResultadoTexturaNativa>> = vec![None; locais.len()];
-        let workers = locais.len().clamp(1, 6);
-        let chunk_size = locais.len().div_ceil(workers);
+        let chunk_size = tamanho_da_fatia(locais.len());
         std::thread::scope(|scope| {
             let mut handles = Vec::new();
             for (slice, out_slice) in locais.chunks(chunk_size).zip(out.chunks_mut(chunk_size)) {
@@ -1706,7 +1710,7 @@ pub async fn render_preparar_texturas_nativas(
 
     if !remotos.is_empty() {
         let client = reqwest::Client::builder()
-            .user_agent("Hestia/0.3.1")
+            .user_agent(concat!("Hestia/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(20))
             .build()
             .map_err(|e| format!("erro ao iniciar cliente HTTP: {e}"))?;
@@ -2986,6 +2990,14 @@ pub async fn render_excluir_captura(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fatia_de_texturas_nunca_e_zero() {
+        assert_eq!(tamanho_da_fatia(0), 1);
+        assert_eq!(tamanho_da_fatia(1), 1);
+        assert_eq!(tamanho_da_fatia(6), 1);
+        assert_eq!(tamanho_da_fatia(13), 3);
+    }
 
     #[test]
     fn pasta_padrao_e_criada_sob_hestia_renderizacoes_e_e_absoluta() {
