@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeSection, resolveLevel } from '@hestia/engine';
-import { ProjectStore, buildTemplate, createEmptyProject, defaultPenTable, makeCeiling, makeFloor, makeRoof, makeSlab, makeWall, type PenKey, type Project } from '@hestia/model';
+import { ProjectStore, buildTemplate, createEmptyProject, defaultPenTable, makeCeiling, makeFloor, makeRoof, makeSlab, makeWall, PEN_KEYS, penMm, type PenKey, type Project } from '@hestia/model';
 import { buildPlanDrawList, buildSectionDrawList, LIGHT, partsOf, type StrokeOp } from '@hestia/render';
 import { sectionDxf, sectionDxfGeometryOf } from './dxfExport.ts';
 
@@ -101,5 +101,20 @@ describe('reboco de 2 cm em 1:50 com o conjunto padrão', () => {
       expect(l.strokes.some((st) => st.closed && mm(st) === linha)).toBe(true);
       expect(l.strokes.some((st) => mm(st) === corte)).toBe(true);
     }
+  });
+});
+
+/** A conferência na folha marca cada linha da tabela com milionésimos de mm: isso não pode mudar a ordem de desenho. */
+describe('penas iguais não trocam a ordem dos traços', () => {
+  const base = projeto(50);
+  const com = (menos: number): Project => {
+    const table = defaultPenTable('fixed');
+    const rows = Object.fromEntries(PEN_KEYS.map((k, i) => [k, { ...table.rows[k], mm: penMm(table, k, 50) - (i + 1) * menos }]));
+    return { ...base, graphics: { ...base.graphics, penTable: { mode: 'fixed', rows } } } as Project;
+  };
+  const ordem = (p: Project): string[] => desenho(p).strokes.map((s) => `${s.pts.map((q) => `${q.x.toFixed(4)},${q.y.toFixed(4)}`).join(' ')}`);
+
+  it('no corte', () => {
+    expect(ordem(com(1e-6))).toEqual(ordem(com(0)));
   });
 });

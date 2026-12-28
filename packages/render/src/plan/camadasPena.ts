@@ -48,6 +48,12 @@ export function pecasPorPoligono(polygons: MultiPolygon, pecas: readonly PecaDeC
   });
 }
 
+/**
+ * Peso de uma linha para comparar e ordenar, em milésimos de mm. Penas iguais têm de empatar (a ordem de desenho não muda
+ * com diferenças de milionésimos, com que a conferência na folha marca cada linha da tabela).
+ */
+export const pesoDaLinha = (s: { papel?: { mm: number } | undefined }): number => Math.round((s.papel?.mm ?? 0) * 1000);
+
 /** A linha mais grossa entre as camadas presentes (polígono que junta duas funções). Sem tabela ou sem peça, `undefined`. */
 export function linhaDaCamada(pen: PenEspessuras | undefined, pecas: readonly PecaDeCamada[]): { key: `${PenLayered}.layer.${LayerFunction}`; linha: Espessura } | undefined {
   if (!pen) return undefined;
@@ -55,7 +61,7 @@ export function linhaDaCamada(pen: PenEspessuras | undefined, pecas: readonly Pe
   for (const q of pecas) {
     const key = `${q.el}.layer.${q.funcao}` as const;
     const linha = pen[key];
-    if (!melhor || (linha.papel?.mm ?? 0) > (melhor.linha.papel?.mm ?? 0)) melhor = { key, linha };
+    if (!melhor || pesoDaLinha(linha) > pesoDaLinha(melhor.linha)) melhor = { key, linha };
   }
   return melhor;
 }

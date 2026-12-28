@@ -10,11 +10,12 @@ import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/
 import { mix } from '../plan/color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura } from '../plan/materialPlan.ts';
 import { penasDoCorte } from './penasNoCorte.ts';
+import { largurasDoCorte } from './largurasDoCorte.ts';
 import { comPena } from '../plan/penas.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
 import type { Lang } from '../i18n.ts';
-import type { Espessura, FillOp, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
+import type { FillOp, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
 import { hasSectionAnnotations, sectionAnnotationOps } from './annotations.ts';
 import { projetarComPerfis } from './perfis.ts';
@@ -119,28 +120,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // Arame e grosso não têm superfícies: no arame só contornos; no grosso, só os contornos do modelo.
   const wire = visual === 'wireframe';
   const noFill = wire || detail === 'coarse';
-  const cutWidth = (c: GraphicsCategory): Espessura => (saved ? paint[c].cut : { widthPx: 1 });
-  const projWidth = (c: GraphicsCategory): Espessura => (saved ? paint[c].proj : { widthPx: 1 });
-  const openingEdge = (c: GraphicsCategory, cut: boolean): Espessura => (saved ? (cut ? paint[c].cut : paint[c].proj) : { widthPx: cut ? 1.6 : 1.2 });
-  const symbolWidth = (c: GraphicsCategory): Espessura => (saved ? paint[c].proj : { widthPx: 1 });
-  /**
-   * Espessura de um traço já com o peso de papel: `widthPx` é o valor do zoom de montagem (prancha, prévia, CPU) e `papel`
-   * deixa a GPU (e o `larguraEmPx` do Canvas2D) aplicar o zoom corrente. Sem `papel`, o `zoomMin`/a largura antigos valem.
-   */
-  const strokeWidth = (e: Espessura): Pick<StrokeOp, 'widthPx' | 'papel'> => (e.papel ? { widthPx: e.widthPx, papel: e.papel } : { widthPx: e.widthPx });
-  /**
-   * Peso de linha por proximidade (hierarquia clássica de elevação): o que está junto ao plano leva a linha mais forte e o que está
-   * no fundo a mais fraca; o contorno externo da obra (2,2 px) continua o mais pesado. `depth` é a distância ao plano de corte.
-   */
-  const NEAR_K = 1.6;
-  const FAR_K = 0.55;
-  // Com a tabela de penas o valor digitado é o que sai: a proximidade não engrossa nem afina a linha.
-  const tabela = paint.wall.pen !== undefined;
-  const byProximity = (e: Espessura, depth: number): Espessura => {
-    if (tabela) return e;
-    const k = NEAR_K - (NEAR_K - FAR_K) * Math.min(1, Math.max(0, depth / maxDepth));
-    return e.papel ? { widthPx: e.widthPx * k, papel: { ...e.papel, mm: e.papel.mm * k } } : { widthPx: e.widthPx * k };
-  };
+  const { cutWidth, projWidth, openingEdge, symbolWidth, strokeWidth, byProximity, tabela } = largurasDoCorte(paint, saved, () => maxDepth);
   /** Hachura do corte/elevação: a decisão do zoom virou `zoomMin` (o shader esconde abaixo dele, sem refazer a lista). */
   const hatchZoomMin = detail === 'fine' ? 0 : SECTION_HATCH_ZOOM_MIN - HATCH_ZOOM_EPS;
   const hatchFor = (kind: HatchKind | undefined, color: string, pt?: PlanPaint, reforco = false, tamanho?: TamanhoPeca, angulo?: number): ReturnType<typeof hatchDeCorte> =>

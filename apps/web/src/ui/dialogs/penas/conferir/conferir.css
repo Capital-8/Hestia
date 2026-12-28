@@ -1,0 +1,15 @@
+.pen-conf { font-size: 13px; overflow: auto; }
+.pen-conf-barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.pen-conf h3 { font-size: 13.5px; margin: 14px 0 2px; }
+.pen-conf-aviso, .pen-conf-resumo { margin: 8px 0; }
+.pen-conf-resumo { font-weight: 600; }
+.pen-conf-previa { margin-top: 14px; }
+.pen-conf-tabela { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.pen-conf-tabela th { text-align: center; font-size: 12px; padding: 4px 8px; border-bottom: 1px solid var(--line-strong); }
+.pen-conf-tabela th:first-child, .pen-conf-tabela td.nome { text-align: left; }
+.pen-conf-tabela td { text-align: center; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.pen-conf-tabela .def { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.pen-conf-tabela td.fora { color: var(--danger); font-weight: 600; }
+.pen-conf-tabela td.res.igual { color: #1d8a3a; font-weight: 600; }
+.pen-conf-tabela td.res.diferente { color: var(--danger); font-weight: 600; }
+.pen-conf-tabela td.res.arredondado, .pen-conf-tabela td.res.excecao { color: #b4530f; font-weight: 600; }
