@@ -11,6 +11,7 @@ import {
   registrarTentativaRestauracao,
   restaurarContexto,
 } from './backend.ts';
+import { registrarRecursosGl, type RegistroRecursosGl } from './recursosGl.ts';
 import { t, type Lang } from '../i18n.ts';
 
 export type Backend = 'webgpu' | 'webgl2' | 'none';
@@ -57,6 +58,8 @@ interface RecursosContexto {
   /** `WEBGL_lose_context`: `restoreContext()` mora na extensão, não no contexto. */
   lose?: { loseContext(): void; restoreContext(): void } | null;
   device?: DeviceGpu;
+  /** Objetos de placa vivos no contexto, apagados no descarte. */
+  objetos?: RegistroRecursosGl;
 }
 
 const lostCbs = new WeakMap<GpuContext, (reason: string) => void>();
@@ -242,6 +245,7 @@ function instalarRestauracao(ctx: GpuContext, r: THREE.WebGLRenderer): void {
     e.preventDefault();
     if (recuperando) return;
     recuperando = true;
+    recursos.get(ctx)?.objetos?.esquecer();
     const motivo = 'contexto WebGL2 perdido';
     registrarPerdaGpu(motivo);
     guarda.registrarPerda();
@@ -327,6 +331,12 @@ export function wrap(r: THREE.WebGLRenderer, backend: Backend, lang: Lang = 'pt'
         // contexto já perdido: nada a liberar pelo three
       }
       try {
+        // Antes do `loseContext()`: depois dele o navegador já não aceita apagar nada e a memória da placa fica presa.
+        rec?.objetos?.liberar();
+      } catch {
+        // contexto já perdido ou indisponível
+      }
+      try {
         if (rec?.lose) rec.lose.loseContext();
         else if (backend === 'webgl2') r.forceContextLoss?.();
       } catch {
@@ -339,9 +349,11 @@ export function wrap(r: THREE.WebGLRenderer, backend: Backend, lang: Lang = 'pt'
       }
     },
   };
+  const gl = backend === 'webgl2' ? safeGetContext(r) : null;
   recursos.set(ctx, {
-    gl: backend === 'webgl2' ? (safeGetContext(r) ?? undefined) : undefined,
-    lose: backend === 'webgl2' ? (safeGetLoseContext(safeGetContext(r)) ?? null) : null,
+    gl: gl ?? undefined,
+    lose: safeGetLoseContext(gl) ?? null,
+    objetos: gl ? registrarRecursosGl(gl, r.domElement) : undefined,
   });
   return ctx;
 }
