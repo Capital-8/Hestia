@@ -7,6 +7,7 @@ import { rotuloDaDisciplina } from '../editor/planViewActions.ts';
 import { planDialogTarget } from '../editor/viewIdentity.ts';
 import { useUi } from '../editor/state.ts';
 import { view3dSettingsOf } from '../editor/vista3dSalva.ts';
+import { CaixaCorteProps } from './CaixaCorteProps.tsx';
 import { Check, Group, NumField, Row } from './fields.tsx';
 import { Alternar, LinhaCampo, Lista, Segmentado } from './kit/index.ts';
 import { categoriesInGroups, categoryLabel, detailLabel, partialLabel, PLAN_SCALES, visualStyleLabel } from './graphicsLabels.ts';
@@ -176,6 +177,7 @@ export function View3DGroup(): ReactElement {
       <Row label={t('prd_fld_shadows')}><Check id="v3-shadows" checked={v.shadows} onChange={(x) => edit({ shadows: x })} /></Row>
       <Row label={t('prd_fld_edges')}><Check id="v3-edges" checked={v.edges} onChange={(x) => edit({ edges: x })} /></Row>
       <Row label={t('prd_fld_show_levels')}><Check id="v3-levels" checked={v.showLevels !== false} onChange={(x) => edit({ showLevels: x })} /></Row>
+      <CaixaCorteProps viewId={view3dViewId} />
       <Row label={t('prd_fld_sun_azimuth')} htmlFor="v3-az"><NumField id="v3-az" value={(v.sunAzimuth * Math.PI) / 180} quantity="angle" min={0} max={2 * Math.PI} onCommit={(x) => edit({ sunAzimuth: (x * 180) / Math.PI })} /></Row>
       <Row label={t('prd_fld_sun_elevation')} htmlFor="v3-el"><NumField id="v3-el" value={(v.sunElevation * Math.PI) / 180} quantity="angle" min={0} max={Math.PI / 2} onCommit={(x) => edit({ sunElevation: (x * 180) / Math.PI })} /></Row>
       <Row label={t('prd_fld_background')}>

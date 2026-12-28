@@ -52,6 +52,7 @@ import { consumirCameraPendente, registrarCena3D, registrarOrbita3D, registrarPr
 import { cameraOrbitaDaSalva, cameraSalvaDaOrbita, estadoDaCena3d, view3dViewIdAtivo } from '../editor/vista3dSalva.ts';
 import { gravarCameraDaVista3dAction } from '../editor/vista3dSalvaAcoes.ts';
 import { thinLinesOn } from '../editor/graphicsActions.ts';
+import { quadroDaCaixa } from '../editor/caixaCorte3d.ts';
 import { planViewIdDe } from '../editor/viewIdentity.ts';
 import { buildSectionFrame } from './SectionCanvas.tsx';
 import { cursorForView } from './cursor.ts';
@@ -856,6 +857,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         blocoAtivo ? blocoAtivo.projetoPrevia : null,
         blocoAtivo && blocoAtivo.ultimoPonto ? blocoAtivo.rascunho : null,
       );
+      quadroDaCaixa(m, g.gpu.renderer, pEstilo, view3dViewIdAtivo(st));
       m.renderizarComArmaduras(() => safeRender(g, m.scene, m.orbit.camera));
       if (m.temTexturasPendentes && texturaRafRef.current === null) {
         const avancar = (): void => {

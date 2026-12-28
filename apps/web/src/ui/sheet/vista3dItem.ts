@@ -38,7 +38,8 @@ export function calcularItemVista3d(p: Project, vp: SheetViewport, cenaPara: Cen
   const niveis = vp.view.kind === '3d' && vp.view.hidden ? undefined : resolvidos;
   // Vista que oculta elementos é outro projeto: passar pelo motor trocaria as partes dele a cada vista.
   const oculta = vp.view.kind === '3d' && vp.view.hidden !== undefined;
-  const segs = iso || oculta || !porPartes ? null : porPartes(q, vp, niveis);
+  // Com caixa de corte a cena é a cortada: o motor por pavimento não se aplica.
+  const segs = iso || oculta || q.view3d?.caixaCorte?.ativa || !porPartes ? null : porPartes(q, vp, niveis);
   if (segs) return { sig3d: assinaturaCenaVista3d(p, iso), segs, redes: [], enquadrar: true };
   const cena = cenaPara(q, iso, assinaturaCenaVista3d(q, iso), niveis);
   return {

@@ -14,6 +14,7 @@ import { NavBar } from './NavBar.tsx';
 import { CanvasContextMenu } from './CanvasContextMenu.tsx';
 import { FurniturePlanOverlay } from './FurniturePlanOverlay.tsx';
 import { AgentLayer } from './agent/AgentLayer.tsx';
+import { CaixaCorteOverlay } from './CaixaCorteOverlay.tsx';
 
 /** Sobreposições HTML do canvas, na mesma ordem em que entram na árvore da vista. */
 export function ViewportOverlays({
@@ -49,6 +50,7 @@ export function ViewportOverlays({
           {t('cvv_no_webgl')}
         </div>
       )}
+      {ui.view === '3d' && ui.gpu !== 'cpu' ? <CaixaCorteOverlay host={host} model={model} /> : null}
       <NavBar model={model} center={center} view={ui.view} paneId={paneId} />
       <CanvasContextMenu model={model} host={host} />
       {ui.view === '3d' && ui.gpu !== 'cpu' ? <ViewCube model={model} /> : null}

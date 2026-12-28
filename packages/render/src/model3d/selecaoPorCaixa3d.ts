@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { PlanoDaCaixa } from '@hestia/model';
+import { recorteDoPick } from '../caixaCorte/pick.ts';
 import { idDoProjetoDoPick } from '@hestia/engine';
 import type { Id } from '@hestia/model';
 import type { ElementRange } from './solids.ts';
@@ -293,13 +295,21 @@ export function idsNaCaixaDaTela(
   const r = normalizado(retanguloNdc);
   const inteiros = new Set(indicesNaCaixaDaTela(acumulado.mundo, acumulado.quantidade, pv, r, 'janela'));
   const candidatos = indicesNaCaixaDaTela(acumulado.mundo, acumulado.quantidade, pv, r, 'cruzamento');
+  // Com a caixa de corte, o que está inteiro fora dela não se vê: não entra.
+  const corte = recorteDoPick(scene);
   const dentroDe = candidatos.filter((i) => {
+    if (corte && !caixaAlcanca(corte, acumulado.mundo, 6 * i)) return false;
     if (inteiros.has(i)) return true;
     const pecas = acumulado.pecas[i]!;
     return modo === 'janela' ? pecas.every((p) => pecaPassa(p, pv, r, modo)) : pecas.some((p) => pecaPassa(p, pv, r, modo));
   });
   // A esquadria virtual da cortina (ADR 0056 §7.6) conta como a parede dela: a seleção só guarda ids do projeto.
   return [...new Set(dentroDe.map((i) => idDoProjetoDoPick(acumulado.ids[i]!)))];
+}
+
+/** A caixa do elemento (6 números a partir de `b`) alcança o lado de dentro de todos os planos? */
+function caixaAlcanca(planos: readonly PlanoDaCaixa[], m: Float64Array, b: number): boolean {
+  return planos.every((q) => q.nx * m[b + (q.nx > 0 ? 3 : 0)]! + q.ny * m[b + (q.ny > 0 ? 4 : 1)]! + q.nz * m[b + (q.nz > 0 ? 5 : 2)]! + q.c >= 0);
 }
 
 /** Cada instância da vegetação é uma peça do dono dela (planta, espalhamento ou trepadeira). */

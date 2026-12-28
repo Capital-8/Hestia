@@ -49,6 +49,7 @@ import { resetarSecaoRender, useRenderViewAtalhos, useRenderViewMaterials } from
 import { useRenderViewCenasCeu } from './useRenderViewCenasCeu.ts';
 import { useRenderViewVideoPath } from './useRenderViewVideoPath.ts';
 import './renderView.css';
+import { AvisoCaixaCorte } from './AvisoCaixaCorte.tsx';
 import { FalhaNoPalco } from './FalhaNoPalco.tsx';
 import { textosDoHud } from './textosDoHud.ts';
 
@@ -337,6 +338,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
             capturaBloqueada,
           }}
         />
+        <AvisoCaixaCorte />
         {s.state === 'error' ? <FalhaNoPalco mensagem={mensagem} rotulo={t('rv_gallery_retry')} onTentar={() => integracao.tentarDeNovo()} /> : null}
         {!s.gallery && s.completedCapture ? <ResultadoCaptura capture={s.completedCapture} /> : null}
         <RenderCenasDock

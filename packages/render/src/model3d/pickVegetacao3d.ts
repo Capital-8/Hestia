@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recortarRaio } from '../caixaCorte/pick.ts';
 import type { Id } from '@hestia/model';
 import type { ElementHit } from './pick3d.ts';
 import { buildBlocosBvh, raycastBlocosBvh, type BlocosBvh } from './triBvhBlocos.ts';
@@ -68,8 +69,9 @@ const raio = new THREE.Raycaster();
 /** O mais próximo entre o acerto da construção e a vegetação sob o cursor. */
 export function comVegetacao(hit: ElementHit | null, root: THREE.Object3D, camera: THREE.Camera, ndc: { x: number; y: number }): ElementHit | null {
   raio.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
-  const veg = pickVegetacao3d(root, raio.ray);
-  if (!veg) return hit;
+  const corte = recortarRaio(root, raio.ray);
+  const veg = corte ? pickVegetacao3d(root, raio.ray) : null;
+  if (!corte || !veg || !corte.visivel(veg.point)) return hit;
   if (hit && raio.ray.origin.distanceTo(new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z)) <= veg.distance) return hit;
   return { id: veg.id, point: veg.point, kind: 'vegetacao' };
 }

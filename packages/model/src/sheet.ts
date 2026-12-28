@@ -176,7 +176,7 @@ export type SheetViewSource =
   | { kind: 'section'; sectionId: Id }
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }
-  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera; hidden?: import('./graphics.ts').ViewHidden }
+  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera; hidden?: import('./graphics.ts').ViewHidden; viewId?: Id }
   /** Detalhe construtivo do preventivo (altura de placas, extintor, abrigo de mangueira, recalque, gás, acionador): desenho próprio na escala da vista; `valores` (mm) trocam os valores típicos. */
   | { kind: 'detalhePreventivo'; detalhe: DetalhePreventivoId; valores?: Record<string, number> }
   /** Plano de emergência de um nível: a planta com "você está aqui", ponto de encontro, rotas de saída tracejadas, equipamentos e legenda própria. `planId` = planta de disciplina; `aquiId` = o "você está aqui" (componente) a mostrar, ausente = todos do nível. */
