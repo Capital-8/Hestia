@@ -79,6 +79,9 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   // Falso positivo: gira a textura da camada do material na pintura da planta; não é espessura nem camada-sombra de cortina.
   'packages/render/src/plan/build.ts',
   'tests/ifc-export/canonical.ts',
+  // Penas por função: leem das camadas só a função (nunca a espessura) e deixam a cortina de fora por `isCurtainType`.
+  'apps/web/src/ui/dialogs/penas/penasGrade.ts',
+  'packages/engine/src/camadaFuncao.ts',
 ]);
 
 describe('guarda da parede cortina', () => {
