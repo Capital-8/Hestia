@@ -13,7 +13,7 @@ import { SheetViewKeepAlive } from './sheet/SheetViewKeepAlive.tsx';
 import { DetalheView } from './detalhe/DetalheView.tsx';
 import { FaceStudioView } from './faceStudio/FaceStudioView.tsx';
 import { PaneStyleSelect } from './PaneStyleSelect.tsx';
-import { ViewportCanvas } from './ViewportCanvas.tsx';
+import { ViewportKeepAlive } from './ViewportKeepAlive.tsx';
 import { fracaoDoPonteiro, passoDaTecla } from './paneGridMath.ts';
 import './paneGrid.css';
 
@@ -208,13 +208,18 @@ function PaneFrame({ pane, ctx, oculto }: { pane: Pane; ctx: GridCtx; oculto: bo
           geracao={editor.geracaoDoProjeto}
           activeSheetId={pane.view.kind === 'sheet' ? pane.view.sheetId : null}
         />
-        {pane.view.kind === 'sheet' ? null : pane.view.kind === 'detalhe' ? (
+        <ViewportKeepAlive
+          paneId={pane.id}
+          viewKind={pane.view.kind}
+          geracao={editor.geracaoDoProjeto}
+          oculto={oculto}
+          onActivate={activatePane}
+        />
+        {pane.view.kind === 'detalhe' ? (
           <DetalheView key={pane.view.elementId} elementId={pane.view.elementId} />
         ) : pane.view.kind === 'face' ? (
           <FaceStudioView elementId={pane.view.elementId} face={pane.view.face} layer={pane.view.layer} />
-        ) : (
-          <ViewportCanvas paneId={pane.id} onActivate={activatePane} visible={!oculto} />
-        )}
+        ) : null}
       </div>
     </section>
   );

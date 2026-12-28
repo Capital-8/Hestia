@@ -121,6 +121,11 @@ export interface OpcoesControladorGpu {
   /** Depois do boot: o app guarda o resultado, liga sombras e redesenha. */
   aoMontar(resultado: ResultadoMontagemGpu): void;
   aoStatus(status: string): void;
+  /**
+   * Chamado quando o contexto WebGL/WebGPU é perdido. Se devolver `false`, o controlador não agenda
+   * recriação em segundo plano nem publica status (ex.: cena 3D escondida descartada pelo keep-alive).
+   */
+  aoPerder?(motivo: string): boolean | void;
   /** Idioma das mensagens de status e do `aria-label` do canvas (padrão `'pt'`). */
   lang?: Lang;
   novoCanvas?(): HTMLCanvasElement;
@@ -179,6 +184,7 @@ export function criarControladorGpu(opcoes: OpcoesControladorGpu): ControladorGp
       atual = res;
       res.gpu.onLost((motivo) => {
         if (!ativo || meu !== seq) return;
+        if (opcoes.aoPerder?.(motivo) === false) return;
         const plano = planejarRecuperacao(res.gpu.backend === 'webgpu' ? 'webgpu' : 'webgl2', motivo, guarda, lang);
         opcoes.aoStatus(plano.status);
         // Recuo exponencial antes de recriar o dispositivo/contexto; a câmera e o projeto vivem
