@@ -23,6 +23,9 @@ function imprimir(svg: string): void {
   setTimeout(() => quadro.remove(), 2000);
 }
 
+/** Destaque do valor lido que não é o esperado (PDF e DXF). */
+export const fora = (lidos: readonly number[], esperado: number): string => (lidos.some((v) => Math.abs(v - esperado) >= 0.002) ? 'fora' : '');
+
 /** A primeira folha com planta, corte ou 3D (a capa e a lista de desenhos não têm linhas a conferir). */
 export function folhaInicial(sheets: readonly Sheet[]): string {
   const comDesenho = sheets.find((s) => s.viewports.some((v) => v.view.kind === 'plan' || v.view.kind === 'section'));
@@ -38,7 +41,9 @@ export function ConferirPenas(): ReactElement {
   const [resultado, setResultado] = useState<Conferencia | null>(null);
   const [aviso, setAviso] = useState('');
   const [ocupado, setOcupado] = useState(false);
-  const sheetId = p.sheets.some((s) => s.id === escolhida) ? escolhida : folhaInicial(p.sheets);
+  // Projeto novo ainda não tem a lista de pranchas.
+  const folhas = p.sheets ?? [];
+  const sheetId = folhas.some((s) => s.id === escolhida) ? escolhida : folhaInicial(folhas);
   const table = penTableOf(p);
 
   const conferir = async (): Promise<void> => {
@@ -55,7 +60,8 @@ export function ConferirPenas(): ReactElement {
       setResultado(await conferirPrancha(projeto, id, lang, (n, total) => setAviso(tr('checking', { n: n + 1, total }))));
       setAviso('');
     } catch (e) {
-      setAviso(tr('failed', { erro: e instanceof Error ? e.message : String(e) }));
+      console.error('[conferir penas]', e);
+      setAviso(tr('failed'));
     } finally {
       setOcupado(false);
     }
@@ -84,8 +90,8 @@ export function ConferirPenas(): ReactElement {
           <tr key={l.key} data-pen={l.key} data-situacao={l.situacao}>
             <td className="nome">{nomeDaLinha(l.key, lang)}</td>
             <td className="def">{mm(l.definido, lang)}</td>
-            {l.celulas.map((c) => <td key={`p${c.escala}`}>{lista(c.pdf, lang)}</td>)}
-            {l.celulas.map((c) => <td key={`d${c.escala}`} className={c.dxf.some((v) => Math.abs(v - c.esperado) >= 0.002) ? 'fora' : ''}>{lista(c.dxf, lang)}</td>)}
+            {l.celulas.map((c) => <td key={`p${c.escala}`} className={fora(c.pdf, c.esperado)}>{lista(c.pdf, lang)}</td>)}
+            {l.celulas.map((c) => <td key={`d${c.escala}`} className={fora(c.dxf, c.esperado)}>{lista(c.dxf, lang)}</td>)}
             <td className={`res ${l.situacao}`}>{resultadoDaLinha(l, lang)}</td>
           </tr>
         ))}
@@ -96,19 +102,19 @@ export function ConferirPenas(): ReactElement {
   return (
     <div className="pen-conf">
       <div className="pen-conf-barra">
-        {p.sheets.length > 0 ? (
+        {folhas.length > 0 ? (
           <>
             <span>{tr('sheet')}</span>
             <Lista
               ariaLabel={tr('sheet')} ajustar value={sheetId}
-              opcoes={p.sheets.map((s) => ({ valor: s.id, rotulo: `${s.number} ${s.name}` }))}
+              opcoes={folhas.map((s) => ({ valor: s.id, rotulo: `${s.number} ${s.name}` }))}
               onChange={(v) => { setEscolhida(v); setResultado(null); }}
             />
           </>
         ) : (
           <span>{tr('noSheet')}</span>
         )}
-        <Botao variante="primary" disabled={!table || ocupado} onClick={() => void conferir()}>{tr(p.sheets.length ? 'check' : 'checkPlan')}</Botao>
+        <Botao variante="primary" disabled={!table || ocupado} onClick={() => void conferir()}>{tr(folhas.length ? 'check' : 'checkPlan')}</Botao>
         <Botao disabled={!table} onClick={regua}>{tr('ruler')}</Botao>
         <Botao disabled={!resultado} onClick={() => resultado && baixarPorAncora({ nome: 'penas.txt', conteudo: relatorioEmTexto(resultado, lang) })}>{tr('save')}</Botao>
       </div>
@@ -122,6 +128,7 @@ export function ConferirPenas(): ReactElement {
             {tr('summary', { n: presentes.length, d: presentes.filter((l) => l.situacao === 'diferente').length })}
             {presentes.some((l) => l.situacao === 'arredondado') && ` ${tr('summaryRounded', { n: presentes.filter((l) => l.situacao === 'arredondado').length })}`}
           </div>
+          {resultado.semNome > 0 && <div className="pen-conf-aviso">{tr('unnamed', { n: resultado.semNome })}</div>}
           {tabela(presentes)}
           {ausentes.length > 0 && (
             <details>

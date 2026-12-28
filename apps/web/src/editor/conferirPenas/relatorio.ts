@@ -34,5 +34,6 @@ export function relatorioEmTexto(c: Conferencia, lang: Lang): string {
   const linhas = [...c.linhas]
     .sort((a, b) => Number(a.situacao === 'ausente') - Number(b.situacao === 'ausente'))
     .map((l) => [nomeDaLinha(l.key, lang), mm(l.definido, lang), ...l.celulas.map((x) => lista(x.pdf, lang)), ...l.celulas.map((x) => lista(x.dxf, lang)), resultadoDaLinha(l, lang)].join('\t'));
-  return [`${texto(lang, 'sheet')}: ${c.prancha}`, texto(lang, 'heading'), cab.join('\t'), ...linhas, ''].join('\n');
+  const semNome = c.semNome > 0 ? [texto(lang, 'unnamed', { n: c.semNome })] : [];
+  return [`${texto(lang, 'sheet')}: ${c.prancha}`, texto(lang, 'heading'), cab.join('\t'), ...linhas, ...semNome, ''].join('\n');
 }

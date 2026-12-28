@@ -3,12 +3,8 @@
 export interface TracoLido {
   /** Espessura em mm de papel. */
   mm: number;
-  /** Primeiro ponto, em mm. */
-  x: number;
-  y: number;
-  /** Segundo ponto, em mm. */
-  x2: number;
-  y2: number;
+  /** Pontos do traço, em mm. */
+  pontos: { x: number; y: number }[];
 }
 
 const PT_POR_MM = 72 / 25.4;
@@ -30,17 +26,16 @@ export function tracosDoPdf(bytes: Uint8Array): TracoLido[] {
     const pilha: { w: number; ponta: number }[] = [];
     let estado = { w: 1, ponta: 0 };
     let args: string[] = [];
-    let pontos: number[] = [];
+    let pontos: { x: number; y: number }[] = [];
     for (const m of fluxo.matchAll(/\((?:\\.|[^\\)])*\)|\S+/g)) {
       const t = m[0];
       if (t === 'q') pilha.push({ ...estado });
       else if (t === 'Q') estado = pilha.pop() ?? estado;
       else if (t === 'w') estado.w = Number(args.at(-1));
       else if (t === 'J') estado.ponta = Number(args.at(-1));
-      else if ((t === 'm' || t === 'l') && pontos.length < 4) pontos.push(Number(args.at(-2)) / PT_POR_MM, Number(args.at(-1)) / PT_POR_MM);
+      else if (t === 'm' || t === 'l') pontos.push({ x: Number(args.at(-2)) / PT_POR_MM, y: Number(args.at(-1)) / PT_POR_MM });
       else if (t === 'S') {
-        const [x, y, x2, y2] = pontos;
-        if (estado.ponta !== 1 && x2 !== undefined) out.push({ mm: estado.w / PT_POR_MM, x: x!, y: y!, x2, y2: y2! });
+        if (estado.ponta !== 1 && pontos.length >= 2) out.push({ mm: estado.w / PT_POR_MM, pontos });
         pontos = [];
       } else if (t === 'f*' || t === 'n') pontos = [];
       if (/^[A-Za-z*]+$/.test(t)) args = [];
@@ -55,6 +50,8 @@ export interface LinhaDxf {
   mm: number;
   /** A entidade não tinha 370 próprio. */
   daCamada: boolean;
+  /** Largura desenhada (grupo 40), nas unidades do arquivo; 0 quando a entidade não a tem. */
+  largura: number;
   pontos: { x: number; y: number }[];
 }
 
@@ -83,7 +80,8 @@ export function linhasDoDxf(dxf: string): LinhaDxf[] {
     const proprio = campo(r, 370);
     const mm = emMm(Number(proprio ?? camadas.get(campo(r, 8) ?? '') ?? -3));
     const daCamada = proprio === undefined;
-    if (r.tipo === 'POLYLINE') aberta = { mm, daCamada, pontos: [] };
+    const largura = Number(campo(r, r.tipo === 'LWPOLYLINE' ? 43 : 40) ?? 0);
+    if (r.tipo === 'POLYLINE') aberta = { mm, daCamada, largura, pontos: [] };
     else if (r.tipo === 'VERTEX') aberta?.pontos.push({ x: Number(campo(r, 10)), y: Number(campo(r, 20)) });
     else if (r.tipo === 'SEQEND') {
       if (aberta) out.push(aberta);
@@ -91,9 +89,9 @@ export function linhasDoDxf(dxf: string): LinhaDxf[] {
     } else if (r.tipo === 'LWPOLYLINE') {
       const xs = r.campos.filter((x) => x[0] === 10);
       const ys = r.campos.filter((x) => x[0] === 20);
-      out.push({ mm, daCamada, pontos: xs.map((x, i) => ({ x: Number(x[1]), y: Number(ys[i]?.[1]) })) });
+      out.push({ mm, daCamada, largura, pontos: xs.map((x, i) => ({ x: Number(x[1]), y: Number(ys[i]?.[1]) })) });
     } else if (r.tipo === 'LINE') {
-      out.push({ mm, daCamada, pontos: [{ x: Number(campo(r, 10)), y: Number(campo(r, 20)) }, { x: Number(campo(r, 11)), y: Number(campo(r, 21)) }] });
+      out.push({ mm, daCamada, largura: 0, pontos: [{ x: Number(campo(r, 10)), y: Number(campo(r, 20)) }, { x: Number(campo(r, 11)), y: Number(campo(r, 21)) }] });
     }
   }
   return out;

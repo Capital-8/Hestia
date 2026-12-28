@@ -1,6 +1,5 @@
 import { PEN_KEYS, penMm, type PenKey, type PenTable } from '@hestia/model';
 import type { PdfSheet } from '@hestia/io';
-import type { SheetDrawList } from '@hestia/render';
 import type { LinhaDxf, TracoLido } from './lerArquivos.ts';
 
 /**
@@ -30,67 +29,93 @@ export interface Medida {
   mm: number;
 }
 
-/** Quantos traços lidos se olha à frente: a largura muda detalhes do desenho (um tique, uma divisa repetida). */
-const JANELA = 200;
+/** Traço reduzido à sua geometria (todos os pontos, em mm) e à espessura. */
+interface Traco {
+  pontos: readonly { x: number; y: number }[];
+  mm: number;
+}
 
-const perto = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
+export interface Casamento {
+  medidas: Medida[];
+  /** Traços do arquivo que ficaram sem nome (a geometria não permite dizer de que linha são). */
+  semNome: number;
+}
+
+/** O PDF grava com três casas de ponto: a comparação é por tolerância, não por texto arredondado. */
+const TOLERANCIA = 0.01;
+
+const mesma = (a: Traco['pontos'], b: Traco['pontos']): boolean => a.length === b.length && a.every((p, i) => Math.abs(p.x - b[i]!.x) < TOLERANCIA && Math.abs(p.y - b[i]!.y) < TOLERANCIA);
+
+interface Grupo {
+  pontos: Traco['pontos'];
+  chaves: (PenKey | null)[];
+  larguras: number[];
+}
 
 /**
- * PDF: um `S` por traço, na ordem em que a folha é escrita (hachuras primeiro em cada grupo). O traço só é nomeado quando os
- * dois primeiros pontos batem; o que não casar fica sem nome e não entra na conta.
+ * Casa pela geometria inteira de cada traço: arestas coincidentes (camada sobre contorno) são traços diferentes com a mesma
+ * geometria, casados na ordem em que foram escritos. Quando a quantidade de traços numa geometria não bate e as linhas
+ * candidatas são diferentes, nenhum deles recebe nome: nome chutado acusaria a linha errada.
  */
-export function casarPdf(sonda: PdfSheet, lidos: readonly TracoLido[], chave: (mm: number) => PenKey | null): Medida[] {
+function casar(sonda: readonly (Traco & { key: PenKey | null })[], lidos: readonly Traco[]): Casamento {
+  const celulas = new Map<string, Grupo[]>();
+  const grupos: Grupo[] = [];
+  const achar = (pts: Traco['pontos']): Grupo | undefined => {
+    const x = Math.floor(pts[0]!.x);
+    const y = Math.floor(pts[0]!.y);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const g = celulas.get(`${x + dx},${y + dy}`)?.find((c) => mesma(c.pontos, pts));
+        if (g) return g;
+      }
+    }
+    return undefined;
+  };
+  for (const s of sonda) {
+    if (!s.pontos.length) continue;
+    let g = achar(s.pontos);
+    if (!g) {
+      g = { pontos: s.pontos, chaves: [], larguras: [] };
+      grupos.push(g);
+      const c = `${Math.floor(s.pontos[0]!.x)},${Math.floor(s.pontos[0]!.y)}`;
+      const lista = celulas.get(c);
+      if (lista) lista.push(g);
+      else celulas.set(c, [g]);
+    }
+    g.chaves.push(s.key);
+  }
+  const out: Casamento = { medidas: [], semNome: 0 };
+  for (const l of lidos) {
+    const g = l.pontos.length ? achar(l.pontos) : undefined;
+    if (g) g.larguras.push(l.mm);
+    else out.semNome++;
+  }
+  for (const { chaves, larguras } of grupos) {
+    const umaSo = chaves.every((k) => k === chaves[0]);
+    if (chaves.length !== larguras.length && !umaSo) {
+      out.semNome += larguras.length;
+      continue;
+    }
+    larguras.forEach((mm, i) => {
+      const key = umaSo ? chaves[0]! : chaves[i]!;
+      if (key) out.medidas.push({ key, mm });
+    });
+  }
+  return out;
+}
+
+export function casarPdf(sonda: PdfSheet, lidos: readonly TracoLido[], chave: (mm: number) => PenKey | null): Casamento {
   const ordem = sonda.groups.flatMap((g) => [...g.paths.filter((s) => s.role === 'hatch'), ...g.paths.filter((s) => s.role !== 'hatch')]).filter((s) => s.pts.length >= 2);
-  const out: Medida[] = [];
-  let de = 0;
-  for (const s of ordem) {
-    const [a, b] = s.pts as [P, P];
-    for (let i = de; i < Math.min(lidos.length, de + JANELA); i++) {
-      const l = lidos[i]!;
-      if (!perto(a.x, l.x) || !perto(a.y, l.y) || !perto(b.x, l.x2) || !perto(b.y, l.y2)) continue;
-      const key = chave(s.widthMm);
-      if (key) out.push({ key, mm: l.mm });
-      de = i + 1;
-      break;
-    }
-  }
-  return out;
+  return casar(
+    ordem.map((s) => ({ pontos: s.pts, mm: s.widthMm, key: chave(s.widthMm) })),
+    lidos,
+  );
 }
 
-type P = { x: number; y: number };
-
-function sobre(p: P, pts: readonly P[], fechado: boolean): boolean {
-  const n = fechado ? pts.length : pts.length - 1;
-  for (let i = 0; i < n; i++) {
-    const a = pts[i]!;
-    const b = pts[(i + 1) % pts.length]!;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-    if (Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) < 0.01) return true;
-  }
-  return false;
-}
-
-/** DXF: as entidades saem na ordem dos traços; o recorte da vista pode sumir com um traço ou parti-lo em vários. */
-export function casarDxf(sonda: SheetDrawList, lidas: readonly LinhaDxf[], chave: (mm: number) => PenKey | null): Medida[] {
-  const ordem = sonda.groups.flatMap((g) => g.paths.map((s) => ({ s, clip: g.clip })));
-  const out: Medida[] = [];
-  let de = 0;
-  for (const l of lidas) {
-    for (let j = de; j < ordem.length; j++) {
-      const { s, clip } = ordem[j]!;
-      const casa = l.pontos.some((a, i) => {
-        const b = l.pontos[i + 1];
-        return b !== undefined && sobre(a, s.pts, s.closed) && sobre(b, s.pts, s.closed) && sobre({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, s.pts, s.closed);
-      });
-      if (!casa) continue;
-      const inteiro = !clip || s.pts.every((p) => p.x >= clip.x && p.x <= clip.x + clip.w && p.y >= clip.y && p.y <= clip.y + clip.h);
-      de = inteiro ? j + 1 : j;
-      const key = chave(s.widthMm);
-      if (key) out.push({ key, mm: l.mm });
-      break;
-    }
-  }
-  return out;
+/** DXF: a sonda passa pela mesma exportação (recorte da vista incluído); o nome vem da largura desenhada de cada entidade. */
+export function casarDxf(sonda: readonly LinhaDxf[], lidas: readonly LinhaDxf[], chave: (mm: number) => PenKey | null): Casamento {
+  return casar(
+    sonda.map((s) => ({ pontos: s.pontos, mm: s.largura, key: chave(s.largura) })),
+    lidas,
+  );
 }

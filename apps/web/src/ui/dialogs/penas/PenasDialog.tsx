@@ -9,7 +9,7 @@ import { Dialog } from '../Dialog.tsx';
 import { PenasAvancado } from './PenasAvancado.tsx';
 import { PenasCamadas } from './PenasCamadas.tsx';
 import { PenasConjuntos } from './PenasConjuntos.tsx';
-import { PenasPreviaView } from './PenasPreviaView.tsx';
+import { ConferirPenas } from './conferir/ConferirPenas.tsx';
 import { PenasTabela } from './PenasTabela.tsx';
 import { PEN_DETAIL_ROWS, PEN_NOTE_ROWS, PEN_OUTLINE_GROUPS } from './penasModel.ts';
 import './penas.css';
@@ -70,7 +70,7 @@ export function PenasDialog({ abaInicial = 'camadas' }: { abaInicial?: AbaDePena
           : aba === 'contornos' ? <PenasTabela key={aba} {...comum} titulo={t('pen_tab_outlines')} cols={['cut', 'view', 'elev', 'inner']} grupos={PEN_OUTLINE_GROUPS} />
           : aba === 'anotacao' ? <PenasTabela key={aba} {...comum} titulo={t('pen_tab_notes')} cols={['value']} grupos={[{ id: 'notes', linhas: PEN_NOTE_ROWS }]} />
           : aba === 'detalhamento' ? <PenasTabela key={aba} {...comum} titulo={t('pen_tab_detail')} cols={['value']} grupos={[{ id: 'detail', linhas: PEN_DETAIL_ROWS }]} />
-          : aba === 'conferir' ? <PenasPreviaView table={comum.tabela} escalaInicial={escala} />
+          : aba === 'conferir' ? <ConferirPenas />
           : <><PenasConjuntos {...comum} /><PenasAvancado /></>}
         </div>
       </Abas>

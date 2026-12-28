@@ -62,7 +62,7 @@ describe('conferir penas na folha', () => {
 
   it('um 370 adulterado no DXF é o valor lido (da entidade, ou da camada)', () => {
     const { p, sheetId } = projeto();
-    const sheet = p.sheets.find((s) => s.id === sheetId)!;
+    const sheet = p.sheets!.find((s) => s.id === sheetId)!;
     const g = gerarArquivos(p, sheet, p.graphics!.penTable!, 50, 'pt');
     const parede = (dxf: string): number[] => g.medir(g.pdf, dxf).dxf.filter((m) => m.key === 'wall.cut').map((m) => m.mm);
     const antes = parede(g.dxf);

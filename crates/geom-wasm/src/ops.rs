@@ -560,8 +560,13 @@ fn corta_de_verdade(minuendo: &MultiPoligono, sub: &MultiPoligono) -> Result<boo
     if b[0] >= a[2] || b[2] <= a[0] || b[1] >= a[3] || b[3] <= a[1] {
         return Ok(false);
     }
-    let comum = interseccao_com_escala(minuendo, sub, ESCALA_DE_RELEVANCIA)?;
-    Ok(!comum.is_empty())
+    match interseccao_com_escala(minuendo, sub, ESCALA_DE_RELEVANCIA) {
+        Ok(comum) => Ok(!comum.is_empty()),
+        // A grade de 1 pm só alcança 9 km (ver `LIMITE_ESCALADO`), e a máscara do solo do corte desce muito além disso. Sem como decidir
+        // nela, o subtraendo entra; a diferença a 1 µm continua recusando o que for inválido de verdade (NaN, infinito).
+        Err(ERRO_ENTRADA) => Ok(true),
+        Err(e) => Err(e),
+    }
 }
 
 /// `diferenca` só com os subtraendos que cortam de verdade o minuendo. Quantizados a 1 µm cada um por si, um vizinho que só encosta entra alguns
@@ -1129,6 +1134,15 @@ mod testes {
 
     fn erro(r: Result<MultiPoligono, u32>) -> Option<u32> {
         r.err()
+    }
+
+    #[test]
+    fn diferenca_relevante_aceita_mascara_alem_do_alcance_da_grade_fina() {
+        let peca = quadrado(0.0, 0.0, 2.0);
+        let mascara = quadrado(-1.0e6, -1.0e6, 1.0e6 + 1.0);
+        let r = diferenca_relevante(&[peca.clone(), mascara.clone()]).expect("coordenadas de 1000 km são válidas");
+        assert_eq!(r, diferenca(&[peca, mascara]).expect("diferença de sempre"));
+        assert!(!r.is_empty());
     }
 
     /// Quadrado de 10 m com um furo de 2 x 3 m que ultrapassa a borda de cima em 1 m (o furo de escada que sai do contorno, como no fixture de

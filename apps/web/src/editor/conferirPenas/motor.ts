@@ -45,10 +45,19 @@ export interface Conferencia {
   prancha: string;
   escalas: number[];
   linhas: LinhaConferida[];
+  /** Traços dos arquivos (PDF e DXF somados) que a conferência não conseguiu atribuir a uma linha. */
+  semNome: number;
+}
+
+export interface Medidas {
+  pdf: Medida[];
+  dxf: Medida[];
+  /** Traços dos arquivos a que não se pôde dar nome. */
+  semNome: { pdf: number; dxf: number };
 }
 
 /** Arquivos exportados de uma prancha numa escala, mais a sonda que dá nome aos traços. */
-export function gerarArquivos(p: Project, sheet: Sheet, table: PenTable, escala: number, lang: Lang): { pdf: Uint8Array; dxf: string; medir: (pdf: Uint8Array, dxf: string) => { pdf: Medida[]; dxf: Medida[] } } {
+export function gerarArquivos(p: Project, sheet: Sheet, table: PenTable, escala: number, lang: Lang): { pdf: Uint8Array; dxf: string; medir: (pdf: Uint8Array, dxf: string) => Medidas } {
   const so: Project = { ...p, sheets: [{ ...sheet, viewports: sheet.viewports.filter((v) => v.scale === escala) }] };
   const pdf = sheetsPdfOf(so, lang);
   if (!pdf) throw new Error('prancha vazia');
@@ -58,10 +67,11 @@ export function gerarArquivos(p: Project, sheet: Sheet, table: PenTable, escala:
   return {
     pdf,
     dxf,
-    medir: (bytesPdf, textoDxf) => ({
-      pdf: casarPdf(pdfSheetOf(sheetDrawLists(sonda, lang)[0]!), tracosDoPdf(bytesPdf), chave),
-      dxf: casarDxf(sheetDrawLists(sonda, lang)[0]!, linhasDoDxf(textoDxf), chave),
-    }),
+    medir: (bytesPdf, textoDxf) => {
+      const noPdf = casarPdf(pdfSheetOf(sheetDrawLists(sonda, lang)[0]!), tracosDoPdf(bytesPdf), chave);
+      const noDxf = casarDxf(linhasDoDxf(sheetDxf(sonda, sheet.id, { units: 'mm', lang })), linhasDoDxf(textoDxf), chave);
+      return { pdf: noPdf.medidas, dxf: noDxf.medidas, semNome: { pdf: noPdf.semNome, dxf: noDxf.semNome } };
+    },
   };
 }
 
@@ -104,10 +114,10 @@ const folego = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 /** Confere a prancha; devolve o passo ao navegador entre as etapas para a tela não travar. */
 export async function conferirPrancha(p: Project, sheetId: Id, lang: Lang, andamento?: (feito: number, total: number) => void): Promise<Conferencia> {
   const table = penTableOf(p);
-  const sheet = p.sheets.find((s) => s.id === sheetId);
+  const sheet = p.sheets?.find((s) => s.id === sheetId);
   if (!table || !sheet) throw new Error('sem tabela ou prancha');
   const escalas = [...new Set(sheet.viewports.map((v) => v.scale ?? 100))].sort((a, b) => b - a);
-  const medidas: { pdf: Medida[]; dxf: Medida[] }[] = [];
+  const medidas: Medidas[] = [];
   for (const [i, escala] of escalas.entries()) {
     andamento?.(i, escalas.length);
     await folego();
@@ -125,5 +135,6 @@ export async function conferirPrancha(p: Project, sheetId: Id, lang: Lang, andam
     });
     return { key, definido: table.rows[key].mm, celulas, situacao: celulas.reduce<Situacao>((a, c) => pior(a, c.situacao), 'ausente') };
   });
-  return { prancha: `${sheet.number} ${sheet.name}`, escalas, linhas };
+  const semNome = medidas.reduce((n, m) => n + m.semNome.pdf + m.semNome.dxf, 0);
+  return { prancha: `${sheet.number} ${sheet.name}`, escalas, linhas, semNome };
 }
