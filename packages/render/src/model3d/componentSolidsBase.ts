@@ -501,7 +501,9 @@ export function baseDeArestasDoGrupo(base: MalhasBase, grupo: GrupoLayout): Base
             posicoes[nv * 3] = pos[i * 3]!;
             posicoes[nv * 3 + 1] = pos[i * 3 + 1]!;
             posicoes[nv * 3 + 2] = pos[i * 3 + 2]!;
-            normais.set([nor[i * 3]!, nor[i * 3 + 1]!, nor[i * 3 + 2]!], nv * 3);
+            normais[nv * 3] = nor[i * 3]!;
+            normais[nv * 3 + 1] = nor[i * 3 + 1]!;
+            normais[nv * 3 + 2] = nor[i * 3 + 2]!;
             indices[ni++] = nv++;
           }
         }
