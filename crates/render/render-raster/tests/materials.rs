@@ -1197,7 +1197,11 @@ fn vidro_tingido_mostra_a_cor_literal_e_o_alfa_do_albedo_fica_um() {
         let set = rig.pipelines.material_set(&rig.gpu, &upload.materials);
         // O índice 0 é o material neutro de fallback: o vidro é achado pelo id.
         let vidro = upload.material_ids.iter().position(|id| id == "mVidro").expect("vidro na tabela de materiais");
-        assert_eq!(set.transparent.get(vidro).copied(), Some(true), "{hex}: vidro deve ir para o passe transparente");
+        assert_eq!(
+            set.transparent.get(vidro).copied(),
+            Some(true),
+            "{hex}: vidro deve ir para o passe transparente"
+        );
         let base = upload.materials[vidro].gpu.color;
         for c in 0..3 {
             let esp = srgb_to_lin(expected[c]);

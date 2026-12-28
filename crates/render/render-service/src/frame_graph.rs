@@ -4711,7 +4711,7 @@ impl FrameGraph {
                         if rt_scene.tri_surfaces.is_none() || rt_scene.surf_key != surfaces.key {
                             let (buf, bytes) = upload_tri_surfaces(&self.gpu, &surfaces.surfaces);
                             rt_scene.tri_surfaces = Some((buf, bytes));
-                                rt_scene.surf_key = surfaces.key;
+                            rt_scene.surf_key = surfaces.key;
                         }
                     }
                 }
@@ -6693,7 +6693,9 @@ impl FrameGraph {
             });
         self.luz_interior_pendente =
             !still && ddgi_ready && self.last_enclosed && (bvh_anterior || self.ddgi.as_ref().is_some_and(DdgiLink::interior_incompleto));
-        let gi_settling = self.luz_interior_pendente || (ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling)) || self.idle_rt.as_ref().is_some_and(IdleRtPass::settling);
+        let gi_settling = self.luz_interior_pendente
+            || (ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling))
+            || self.idle_rt.as_ref().is_some_and(IdleRtPass::settling);
         let bvh_settling = self.rt_async.is_pending();
         let settling = frame_settling(cloud_settling || gi_settling || bvh_settling, exposure_settling, self.taa_warmup);
 

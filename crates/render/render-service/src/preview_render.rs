@@ -1340,7 +1340,11 @@ impl PreviewRenderer {
 
         let render_started = std::time::Instant::now();
         // Com canal de pixels quem numera é o anel do grafo; na janela nativa não há leitura.
-        let seq = if self.native.is_some() { self.proxima_seq } else { graph.preview_proxima_seq() };
+        let seq = if self.native.is_some() {
+            self.proxima_seq
+        } else {
+            graph.preview_proxima_seq()
+        };
         graph.set_preview_orcamento_nivel(Some(self.orcamento_nivel));
         graph.set_highlight(highlight_frame);
         let frame: Frame = graph

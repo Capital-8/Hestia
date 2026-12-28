@@ -244,7 +244,18 @@ impl AlphaPipelines {
         }
         sort_transparent_draws(&mut sorted);
         if ssr_glass_bind.is_none() {
-            return self.render_camada(encoder, hdr_view, depth_view, frame_bind, materials, ambient_bind, lights_bind, None, entities, &sorted);
+            return self.render_camada(
+                encoder,
+                hdr_view,
+                depth_view,
+                frame_bind,
+                materials,
+                ambient_bind,
+                lights_bind,
+                None,
+                entities,
+                &sorted,
+            );
         }
         let rects: Vec<_> = sorted
             .iter()
@@ -256,12 +267,7 @@ impl AlphaPipelines {
             if camada > 0 {
                 refazer_fundo(encoder);
             }
-            let desta: Vec<TransparentDrawRef> = sorted
-                .iter()
-                .zip(&camadas)
-                .filter(|(_, c)| **c == camada)
-                .map(|(item, _)| *item)
-                .collect();
+            let desta: Vec<TransparentDrawRef> = sorted.iter().zip(&camadas).filter(|(_, c)| **c == camada).map(|(item, _)| *item).collect();
             draw_calls += self.render_camada(
                 encoder,
                 hdr_view,

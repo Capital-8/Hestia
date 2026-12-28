@@ -7,8 +7,9 @@
 use std::f32::consts::TAU;
 
 use crate::params::{
-    DDGI_ATLAS_COLS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_TILE, DDGI_EXTERNAL_PROBE_SKY_MIN, DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z, DDGI_IRRAD_TILE,
-    DDGI_BOUNCE_WARMUP_PASSES, DDGI_INTERIOR_EYE_HEIGHT_M, DDGI_INTERIOR_SPACING_XY_M, DDGI_INTERIOR_SPACING_Z_M, DDGI_MAX_SPACING_M, DDGI_MIN_SPACING_M, DDGI_MULTIBOUNCE_GAIN, DDGI_PROBE_SIDE_EPS, DDGI_RELOCATE_MAX_FRAC, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
+    DDGI_ATLAS_COLS, DDGI_BACKFACE_THRESHOLD, DDGI_BOUNCE_WARMUP_PASSES, DDGI_DEPTH_TILE, DDGI_EXTERNAL_PROBE_SKY_MIN, DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z,
+    DDGI_INTERIOR_EYE_HEIGHT_M, DDGI_INTERIOR_SPACING_XY_M, DDGI_INTERIOR_SPACING_Z_M, DDGI_IRRAD_TILE, DDGI_MAX_SPACING_M, DDGI_MIN_SPACING_M,
+    DDGI_MULTIBOUNCE_GAIN, DDGI_PROBE_SIDE_EPS, DDGI_RELOCATE_MAX_FRAC, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
 };
 
 /// Grade cartesiana 3D de sondas em espaço de mundo (Z-up).
@@ -89,11 +90,7 @@ impl DdgiGrid {
             return grid;
         }
         for axis in 0..3 {
-            let fine = if axis == 2 {
-                DDGI_INTERIOR_SPACING_Z_M
-            } else {
-                DDGI_INTERIOR_SPACING_XY_M
-            };
+            let fine = if axis == 2 { DDGI_INTERIOR_SPACING_Z_M } else { DDGI_INTERIOR_SPACING_XY_M };
             if grid.spacing[axis] <= fine {
                 continue;
             }
@@ -995,7 +992,15 @@ mod tests {
     /// 80 luzes com contribuições muito diferentes: a média dos sorteios converge para a soma completa.
     #[test]
     fn sorteio_de_80_luzes_converge_para_a_soma_completa() {
-        let values: Vec<f32> = (0..80).map(|i| if i % 9 == 0 { 0.0 } else { 0.05 + ((i * 37) % 17) as f32 * if i == 41 { 8.0 } else { 0.1 } }).collect();
+        let values: Vec<f32> = (0..80)
+            .map(|i| {
+                if i % 9 == 0 {
+                    0.0
+                } else {
+                    0.05 + ((i * 37) % 17) as f32 * if i == 41 { 8.0 } else { 0.1 }
+                }
+            })
+            .collect();
         let full: f32 = values.iter().sum();
         let runs = 4000;
         let mean: f32 = (0..runs)

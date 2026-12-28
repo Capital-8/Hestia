@@ -24,8 +24,8 @@ use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
 use crate::material::{create_gpu_texture, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig};
-use crate::rt::{MediaTextura, MediasTexturas};
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
+use crate::rt::{MediaTextura, MediasTexturas};
 use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain_owned, CpuImage, MipKind, TextureCache, TextureError};
 
 /// Vértice do GBuffer: posição, normal e UV, 32 bytes, `repr(C)`, sem padding.

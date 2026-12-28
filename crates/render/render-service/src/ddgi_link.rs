@@ -11,9 +11,8 @@ use render_core::{Tier, Vec3};
 use render_raster::ddgi::{DdgiCompositeInputs, DdgiFrameDesc, DdgiPass, DdgiTraceInputs};
 use render_raster::ddgi_cpu::DdgiGrid;
 use render_raster::params::{
-    DDGI_BOUNCE_WARMUP_PASSES, DDGI_CAPTURE_PASSES, DDGI_HYSTERESIS_FAST, DDGI_HYSTERESIS_STEADY, DDGI_INTERIOR_RECENTER_STEPS, DDGI_PROBES_CAPTURE, DDGI_PROBES_HIGH,
-    DDGI_PROBES_MOVING, DDGI_PROBES_STILL,
-    DDGI_RAYS_CAPTURE, DDGI_RAYS_HIGH, DDGI_RAYS_MOVING, DDGI_RAYS_STILL,
+    DDGI_BOUNCE_WARMUP_PASSES, DDGI_CAPTURE_PASSES, DDGI_HYSTERESIS_FAST, DDGI_HYSTERESIS_STEADY, DDGI_INTERIOR_RECENTER_STEPS, DDGI_PROBES_CAPTURE,
+    DDGI_PROBES_HIGH, DDGI_PROBES_MOVING, DDGI_PROBES_STILL, DDGI_RAYS_CAPTURE, DDGI_RAYS_HIGH, DDGI_RAYS_MOVING, DDGI_RAYS_STILL,
 };
 use render_raster::{FrameTargets, GpuContext};
 
@@ -237,7 +236,12 @@ impl DdgiLink {
     /// completa e nenhuma adaptação pendente para o mesmo hash de cena.
     #[must_use]
     pub fn cache_for_pt(&self, scene_hash: &SceneHash) -> Option<render_raster::PathTracerDdgiCache<'_>> {
-        if self.grid.is_none() || self.full_passes_done < 1 || self.fast_adapt_probes > 0 || self.pass.exibindo_copia() || self.scene_hash.as_ref() != Some(scene_hash) {
+        if self.grid.is_none()
+            || self.full_passes_done < 1
+            || self.fast_adapt_probes > 0
+            || self.pass.exibindo_copia()
+            || self.scene_hash.as_ref() != Some(scene_hash)
+        {
             return None;
         }
         Some(render_raster::PathTracerDdgiCache {
@@ -402,7 +406,11 @@ impl DdgiLink {
             probe_count,
             rays_per_probe,
             // Enquanto as sondas se realocam os raios são sempre os mesmos: o lugar final não depende do caminho.
-            seed: if self.full_passes_done < DDGI_BOUNCE_WARMUP_PASSES as u32 { 0 } else { self.frame_counter },
+            seed: if self.full_passes_done < DDGI_BOUNCE_WARMUP_PASSES as u32 {
+                0
+            } else {
+                self.frame_counter
+            },
             hysteresis,
             ambient_strength: info.ambient_strength,
             sun_dir,

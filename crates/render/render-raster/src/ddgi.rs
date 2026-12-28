@@ -11,18 +11,18 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::ddgi_cpu::{atlas_dimensions, random_rotation_quat, DdgiGrid};
 use crate::area_lights::{resolve_area_lights, GpuAreaLight};
-use crate::lights::{resolve_lights, GpuLight};
-use render_core::scene::SceneLight;
+use crate::ddgi_cpu::{atlas_dimensions, random_rotation_quat, DdgiGrid};
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::texture_bytes_for;
+use crate::lights::{resolve_lights, GpuLight};
 use crate::params::{
-    DDGI_MAX_AREA_LIGHTS, DDGI_MAX_POINT_LIGHTS,
     DDGI_ATLAS_COLS, DDGI_ATLAS_ROWS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_SHARPNESS, DDGI_DEPTH_TILE, DDGI_GAMMA, DDGI_IRRAD_TILE, DDGI_LOCAL_SIZE,
-    DDGI_MAX_RADIANCE, DDGI_MULTIBOUNCE_GAIN, DDGI_NORMAL_BIAS, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DDGI_RELOCATE_MAX_FRAC, DDGI_VIEW_BIAS, HDR_F16_MAX,
+    DDGI_MAX_AREA_LIGHTS, DDGI_MAX_POINT_LIGHTS, DDGI_MAX_RADIANCE, DDGI_MULTIBOUNCE_GAIN, DDGI_NORMAL_BIAS, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE,
+    DDGI_RELOCATE_MAX_FRAC, DDGI_VIEW_BIAS, HDR_F16_MAX,
 };
 use crate::rt::GpuBvh;
+use render_core::scene::SceneLight;
 
 /// Fonte concatenado de traço (`rt_core + lights + area_lights + ddgi_trace.wgsl`).
 pub const DDGI_TRACE_WGSL: &str = concat!(
@@ -744,7 +744,14 @@ impl DdgiPass {
     }
 
     /// Grava o traço das sondas atualizadas neste despacho (`gi-trace`).
-    pub fn encode_trace(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, desc: &DdgiFrameDesc, inputs: &DdgiTraceInputs) {
+    pub fn encode_trace(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        desc: &DdgiFrameDesc,
+        inputs: &DdgiTraceInputs,
+    ) {
         let mut uniform = DdgiUniform::from_desc_with_pre_exp_scale(desc, self.pre_exp_scale);
         if let Some(cap) = self.max_radiance_override {
             uniform.params[2] = cap.clamp(1.0, HDR_F16_MAX * 0.5);

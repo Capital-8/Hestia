@@ -48,10 +48,7 @@ pub fn diferenca(antes: &[Triangulo], depois: &[Triangulo]) -> [Option<Caixa>; 2
 #[must_use]
 pub fn uniao(a: Option<Caixa>, b: Caixa) -> Caixa {
     a.map_or(b, |a| {
-        (
-            std::array::from_fn(|i| a.0[i].min(b.0[i])),
-            std::array::from_fn(|i| a.1[i].max(b.1[i])),
-        )
+        (std::array::from_fn(|i| a.0[i].min(b.0[i])), std::array::from_fn(|i| a.1[i].max(b.1[i])))
     })
 }
 

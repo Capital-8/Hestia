@@ -1403,7 +1403,10 @@ fn previa_chega_perto_do_final_logo_depois_do_primeiro_quadro() {
     }
     let final_ = serie.last().unwrap().1;
     for (ms, lum) in &serie {
-        eprintln!("[abertura] t={ms} ms depois do 1º quadro: {:.0}% do valor final ({lum:.5})", 100.0 * lum / final_);
+        eprintln!(
+            "[abertura] t={ms} ms depois do 1º quadro: {:.0}% do valor final ({lum:.5})",
+            100.0 * lum / final_
+        );
         assert!(
             *lum >= final_ * 0.75,
             "aos {ms} ms a prévia estava a {:.0}% do brilho final (mínimo 75%)",
