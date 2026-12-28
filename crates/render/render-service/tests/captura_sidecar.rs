@@ -578,9 +578,9 @@ fn cancelar_no_preparo_e_no_denoise_global_tambem_leva_menos_de_1s() {
 
     // Denoise global (só existe com o OIDN carregado).
     if dir_oidn.is_some() {
-        iniciar_still(&mut s, "job_p2", &sala, 1, 1920, 1080, 32);
+        // O filtro de uma imagem de 1080p termina em ~40 ms: em 4K o cancelamento chega com ele ainda rodando.
+        iniciar_still(&mut s, "job_p2", &sala, 1, 3840, 2160, 4);
         esperar_fase(&mut s, "job_p2", "denoising", Duration::from_secs(180));
-        s.drenar(Duration::from_millis(150));
         let (tempo, terminal) = cancelar(&mut s, "job_p2");
         eprintln!("[fases] cancelamento no denoise global: {tempo:?}");
         assert_eq!(terminal["code"], "cancelled");
@@ -1403,7 +1403,7 @@ fn previa_chega_perto_do_final_logo_depois_do_primeiro_quadro() {
     }
     let final_ = serie.last().unwrap().1;
     for (ms, lum) in &serie {
-        eprintln!("[abertura] t={ms} ms depois do 1º quadro: {:.0}% do valor final", 100.0 * lum / final_);
+        eprintln!("[abertura] t={ms} ms depois do 1º quadro: {:.0}% do valor final ({lum:.5})", 100.0 * lum / final_);
         assert!(
             *lum >= final_ * 0.75,
             "aos {ms} ms a prévia estava a {:.0}% do brilho final (mínimo 75%)",
