@@ -1,5 +1,5 @@
 import { arcFromSagitta, arcLocal, arcPointAt, type Arc, type Vec2 } from '@hestia/geom';
-import { isWall, wallThicknessOf, wallType, wallsOnLevel, type Id, type Project, type Wall } from '@hestia/model';
+import { isCurtainType, isWall, wallThicknessOf, wallType, wallsOnLevel, type Id, type Project, type Wall } from '@hestia/model';
 import { tangenteDoCanto } from '../componentes/curvaturaFlexivel.ts';
 
 /*
@@ -32,8 +32,11 @@ export interface ModeloParede {
   arc: Arc | null;
 }
 
+/** Modelo da parede para embutir tubo. Pele de vidro não embute nada: fica de fora do traçado e da conferência. */
 export function modeloDaParede(p: Project, w: Wall): ModeloParede | null {
-  const meia = wallThicknessOf(wallType(p, w)) / 2;
+  const tipo = wallType(p, w);
+  if (isCurtainType(tipo)) return null;
+  const meia = wallThicknessOf(tipo) / 2;
   if (!(meia > 0)) return null;
   const arc = w.sag !== 0 ? arcFromSagitta(w.a, w.b, w.sag) : null;
   if (arc) {

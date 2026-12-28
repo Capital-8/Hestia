@@ -463,10 +463,13 @@ export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
       alem = alemDoPlano(corpos, plano, line.depth, matriz);
     }
     const materialAlem = material(corpos.find((x) => !x.vazio) ?? corpos[0]!);
-    const polygons: MultiPolygon = alem.contornos.map((flat) => {
+    // A silhueta vem com t medido da origem do mundo; no corte, t conta do começo da linha.
+    const t0 = line.a.x * d.x + line.a.y * d.y;
+    const polygons: MultiPolygon = alem.contornos.flatMap((flat) => {
       const anel: Ring = [];
-      for (let k = 0; k + 1 < flat.length; k += 2) anel.push({ x: flat[k]!, y: flat[k + 1]! });
-      return [anel];
+      for (let k = 0; k + 1 < flat.length; k += 2) anel.push({ x: flat[k]! - t0, y: flat[k + 1]! });
+      // Como no cortado, o que passa das pontas da linha não entra (a interseção só roda no corpo que passa).
+      return anel.every((q) => q.x >= 0 && q.x <= length) ? [[anel]] : intersection([[anel]], [[rect(0, length, -1e4, 1e4)]]);
     });
     const beyond = polygons.length > 0 ? { materialId: materialAlem, depth: alem.distMin, polygons } : undefined;
     const matIds = [
