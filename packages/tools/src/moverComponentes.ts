@@ -28,7 +28,7 @@ export class MovimentoComponentes {
   constructor(private readonly env: Pick<ToolEnv, 'project' | 'levelId' | 'opcoesEncaixe' | 'say' | 'options' | 'lang'>, private readonly ids: readonly Id[]) {}
 
   /** Poses finais de todos os membros para o deslocamento `d` (o líder é o primeiro da seleção). */
-  calcular(d: Vec2, alt: boolean): ResultadoArrastoComponentes {
+  calcular(d: Vec2, alt: boolean, exato = false): ResultadoArrastoComponentes {
     const pr = this.env.project();
     if (this.arrasto === null) {
       const lider = this.ids[0]!;
@@ -36,13 +36,14 @@ export class MovimentoComponentes {
       this.arrasto = new ArrastoComponentes(pr, isComponent(c) ? c.levelId : this.env.levelId(), [...this.ids], lider);
     }
     const enc = this.env.opcoesEncaixe?.(alt) ?? { semEncaixe: alt, encaixeVizinho: true };
-    this.poses = this.arrasto.mover(d, enc.semEncaixe, enc.encaixeVizinho);
+    // Destino numa âncora ou distância digitada: sem encaixe, a peça vai exatamente para lá.
+    this.poses = this.arrasto.mover(d, enc.semEncaixe || exato, enc.encaixeVizinho && !exato);
     return this.poses;
   }
 
   /** Plano das ligações para o gesto `d`: `null` com "Desconectar" ligado (opção invertida pelo Alt), com giro ou sem nada a mover. */
-  plano(d: Vec2, alt: boolean): PlanoMovimento | null {
-    return this.planoDe(this.calcular(d, alt), alt);
+  plano(d: Vec2, alt: boolean, exato = false): PlanoMovimento | null {
+    return this.planoDe(this.calcular(d, alt, exato), alt);
   }
 
   private planoDe(r: ResultadoArrastoComponentes, alt: boolean): PlanoMovimento | null {
@@ -51,13 +52,13 @@ export class MovimentoComponentes {
   }
 
   /** Motivo do bloqueio do gesto (trecho acima do comprimento máximo), ou `null`. */
-  bloqueado(d: Vec2, alt: boolean): string | null {
-    return this.plano(d, alt)?.bloqueado ?? null;
+  bloqueado(d: Vec2, alt: boolean, exato = false): string | null {
+    return this.plano(d, alt, exato)?.bloqueado ?? null;
   }
 
   /** Prévia dos componentes no deslocamento `d` e dos tubos esticados; a barra mostra o encaixe, a colisão ou o bloqueio. */
-  previa(d: Vec2, alt: boolean): PreviewItem[] {
-    const r = this.calcular(d, alt);
+  previa(d: Vec2, alt: boolean, exato = false): PreviewItem[] {
+    const r = this.calcular(d, alt, exato);
     const plano = this.planoDe(r, alt);
     const st = r.saiuDaParede && !alt
       ? translate(langOf(this.env), 'tl_msg_mep_parede_fora')
@@ -69,8 +70,8 @@ export class MovimentoComponentes {
   }
 
   /** Grava as poses de `d` e o plano das ligações num único passo (dentro da transação do Mover). */
-  aplicar(env: AmbienteMovimento, d: Vec2, alt: boolean): void {
-    const r = this.calcular(d, alt);
+  aplicar(env: AmbienteMovimento, d: Vec2, alt: boolean, exato = false): void {
+    const r = this.calcular(d, alt, exato);
     if (r.saiuDaParede && !alt) {
       env.say(translate(langOf(this.env), 'tl_msg_mep_parede_fora'));
       return;

@@ -8,21 +8,24 @@ import { useUi } from './state.ts';
  * volta a Mover sempre que a seleção passa a ser outro componente. Tab alterna na vista 3D (ver `tabTrocaModoGizmo`).
  */
 
+/** `mover`: só contorno, barrinha e medidas; `redimensionar`: alças de tamanho; `girar`: o anel. */
+export type ModoSelecao = ModoGizmoComponente | 'girar';
+
 interface EstadoModoGizmo {
-  modo: ModoGizmoComponente;
+  modo: ModoSelecao;
   /** Componente a que o modo se refere; outro id (ou nenhum) reinicia o modo. */
   id: Id | null;
 }
 
 export const useModoGizmo = create<EstadoModoGizmo>(() => ({ modo: 'mover', id: null }));
 
-export function outroModoGizmo(m: ModoGizmoComponente): ModoGizmoComponente {
-  return m === 'mover' ? 'redimensionar' : 'mover';
+export function outroModoGizmo(m: ModoSelecao): ModoGizmoComponente {
+  return m === 'redimensionar' ? 'mover' : 'redimensionar';
 }
 
 /** Chave da dica da barra de status para o modo. */
-export function chaveDicaGizmo(m: ModoGizmoComponente): 'ui_gz_dica_mover' | 'ui_gz_dica_redim' {
-  return m === 'mover' ? 'ui_gz_dica_mover' : 'ui_gz_dica_redim';
+export function chaveDicaGizmo(m: ModoSelecao): 'ui_gz_dica_mover' | 'ui_gz_dica_redim' | 'ui_sel_dica_girar' {
+  return m === 'mover' ? 'ui_gz_dica_mover' : m === 'girar' ? 'ui_sel_dica_girar' : 'ui_gz_dica_redim';
 }
 
 /** Modo para a seleção atual: mantém o modo se for o mesmo componente; senão volta a Mover. */
@@ -31,7 +34,7 @@ export function modoParaSelecao(atual: EstadoModoGizmo, id: Id | null): EstadoMo
 }
 
 /** Informa ao estado qual é o único componente selecionado (ou null). Devolve o modo vigente. */
-export function sincronizarModoGizmo(id: Id | null): ModoGizmoComponente {
+export function sincronizarModoGizmo(id: Id | null): ModoSelecao {
   const atual = useModoGizmo.getState();
   const prox = modoParaSelecao(atual, id);
   if (prox !== atual) {
@@ -63,6 +66,12 @@ export function tabTrocaModoGizmo(c: ContextoTab): boolean {
   if (c.view !== '3d' || c.ferramenta !== 'select' || !c.umComponente || c.dialogoAberto || c.alvoEditavel) return false;
   const tag = c.alvoTag?.toUpperCase();
   return tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && tag !== 'BUTTON';
+}
+
+/** Escolhe o modo pela barrinha (`id`: o componente único selecionado, ou null). */
+export function definirModoSelecao(modo: ModoSelecao, id: Id | null): void {
+  useModoGizmo.setState({ modo, id });
+  useUi.setState((s) => ({ status: { key: chaveDicaGizmo(modo) }, previewTick: s.previewTick + 1 }));
 }
 
 /** Alterna o modo e escreve a dica na barra de status. */
