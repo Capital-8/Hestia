@@ -7,7 +7,7 @@ import { familiaDaBiblioteca, type Familia, type Material } from '@hestia/model'
 import { resolverFamilia, type CorpoResolvido, type PecaResolvida } from '@hestia/engine';
 import { VisualizadorFamilia } from '@hestia/render';
 import { texturas3d } from '../../editor/texturas3d.ts';
-import { montarMateriaisFamilia } from '../../ui/familia/familiaMateriais3d.ts';
+import { montarMateriaisFamilia } from '../../ui/familia/materiaisFamilia.ts';
 import { enquadrar, type Tomada, type V3 } from './camera.ts';
 import { solidosDe, uniao } from './geometria.ts';
 
