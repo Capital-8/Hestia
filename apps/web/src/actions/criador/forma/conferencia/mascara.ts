@@ -9,13 +9,16 @@ export interface Quadro {
   altura: number;
   /** Índice do corpo visível em cada pixel (-1 = fundo). */
   dono: Int16Array;
+  /** Triângulo (índice na malha do dono) visível em cada pixel; só com `comFaces`. */
+  face?: Int32Array;
 }
 
 /** Desenha os corpos pela vista, com profundidade: cada pixel fica com o corpo da frente. */
-export function rasterizar(corpos: readonly CorpoVisto[], vista: Vista): Quadro {
+export function rasterizar(corpos: readonly CorpoVisto[], vista: Vista, comFaces = false): Quadro {
   const { largura, altura } = vista;
   const dono = new Int16Array(largura * altura).fill(-1);
   const fundo = new Float32Array(largura * altura).fill(Infinity);
+  const face = comFaces ? new Int32Array(largura * altura) : undefined;
   const olho = vista.raio([largura / 2, altura / 2]).origem;
   corpos.forEach((c, id) => {
     const n = c.malha.p.length;
@@ -23,11 +26,22 @@ export function rasterizar(corpos: readonly CorpoVisto[], vista: Vista): Quadro 
     c.malha.p.forEach((p, i) => {
       const q = vista.projetar(p);
       if (!q) return;
-      [U[i], V[i], D[i], ok[i]] = [q[0], q[1], Math.hypot(p[0] - olho[0], p[1] - olho[1], p[2] - olho[2]), 1];
+      const [x, y, z] = [p[0] - olho[0], p[1] - olho[1], p[2] - olho[2]];
+      U[i] = q[0];
+      V[i] = q[1];
+      D[i] = Math.sqrt(x * x + y * y + z * z);
+      ok[i] = 1;
     });
-    for (const [i, j, k] of c.malha.t) {
+    const faces = c.malha.t;
+    for (let n = 0; n < faces.length; n++) {
+      const [i, j, k] = faces[n]!;
       if (!ok[i] || !ok[j] || !ok[k]) continue;
-      const [ax, ay, bx, by, dx, dy] = [U[i]!, V[i]!, U[j]!, V[j]!, U[k]!, V[k]!];
+      const ax = U[i]!;
+      const ay = V[i]!;
+      const bx = U[j]!;
+      const by = V[j]!;
+      const dx = U[k]!;
+      const dy = V[k]!;
       const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, dx)));
       const x1 = Math.min(largura - 1, Math.floor(Math.max(ax, bx, dx)));
       const y0 = Math.max(0, Math.ceil(Math.min(ay, by, dy)));
@@ -46,12 +60,13 @@ export function rasterizar(corpos: readonly CorpoVisto[], vista: Vista): Quadro 
           if (z < fundo[q]!) {
             fundo[q] = z;
             dono[q] = id;
+            if (face) face[q] = n;
           }
         }
       }
     }
   });
-  return { largura, altura, dono };
+  return { largura, altura, dono, ...(face ? { face } : {}) };
 }
 
 /** Pixels da máscara que tocam o lado de fora. */
@@ -117,4 +132,42 @@ export function mapaDeDistancias(pontos: readonly V2[], largura: number, altura:
       return Math.sqrt(g[cy * largura + cx]!) + Math.hypot(Math.max(0, -x, x - largura + 1), Math.max(0, -y, y - altura + 1));
     },
   };
+}
+
+/** Só o contorno de fora: os furos por dentro da máscara não contam (o traçado de uma silhueta não os tem). */
+export function bordaExterna(q: Quadro, tem: (dono: number) => boolean): V2[] {
+  const { largura, altura, dono } = q;
+  const cheio = (i: number): boolean => dono[i]! >= 0 && tem(dono[i]!);
+  const fora = new Uint8Array(largura * altura);
+  const fila = new Int32Array(largura * altura);
+  let fim = 0;
+  const entra = (i: number): void => {
+    if (fora[i] || cheio(i)) return;
+    fora[i] = 1;
+    fila[fim++] = i;
+  };
+  for (let x = 0; x < largura; x++) {
+    entra(x);
+    entra((altura - 1) * largura + x);
+  }
+  for (let y = 0; y < altura; y++) {
+    entra(y * largura);
+    entra(y * largura + largura - 1);
+  }
+  for (let k = 0; k < fim; k++) {
+    const i = fila[k]!;
+    const x = i % largura;
+    if (x > 0) entra(i - 1);
+    if (x < largura - 1) entra(i + 1);
+    if (i >= largura) entra(i - largura);
+    if (i < largura * (altura - 1)) entra(i + largura);
+  }
+  const saida: V2[] = [];
+  for (let y = 1; y < altura - 1; y++) {
+    for (let x = 1; x < largura - 1; x++) {
+      const i = y * largura + x;
+      if (cheio(i) && (fora[i - 1] || fora[i + 1] || fora[i - largura] || fora[i + largura])) saida.push([x, y]);
+    }
+  }
+  return saida;
 }

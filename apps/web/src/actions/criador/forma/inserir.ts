@@ -91,7 +91,14 @@ export function simplificar(p: readonly V2[], tol: number): V2[] {
 
 export function inserirContorno(m: Triangulos, contorno: readonly V2[], pr: Projecao, sob: (q: V2) => Triangulos): void {
   const tol = EPS / pr.mmPorUnidade;
+  // Só a face que a caixa do contorno alcança pode ser cortada: as outras nem precisam do teste de visibilidade,
+  // que lança um raio por face e era o que mais custava.
+  const P = m.p.map((p) => pr.projetar(p));
+  let [u0, v0, u1, v1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [u, v] of contorno) [u0, v0, u1, v1] = [Math.min(u0, u - tol), Math.min(v0, v - tol), Math.max(u1, u + tol), Math.max(v1, v + tol)];
   const olhando = m.t.map((f) => {
+    const [a, b, d] = [P[f[0]], P[f[1]], P[f[2]]];
+    if (a && b && d && (Math.min(a[0], b[0], d[0]) > u1 || Math.max(a[0], b[0], d[0]) < u0 || Math.min(a[1], b[1], d[1]) > v1 || Math.max(a[1], b[1], d[1]) < v0)) return false;
     if (escalar(unitario(normalDaFace(m, f)), pr.paraOlho(m.p[f[0]!]!)) < RASANTE) return false;
     // Escondida atrás de outra parte do corpo não se corta.
     const c = vezes(soma(soma(m.p[f[0]]!, m.p[f[1]]!), m.p[f[2]]!), 1 / 3);
@@ -100,7 +107,6 @@ export function inserirContorno(m: Triangulos, contorno: readonly V2[], pr: Proj
     return semNadaNaFrente(sob(q), c, pr.paraOlho(c));
   });
   const malha = new Malha(m, olhando);
-  const P = m.p.map((p) => pr.projetar(p));
   const ponto = (p: V3): number => {
     P.push(pr.projetar(p));
     return m.p.push(p) - 1;

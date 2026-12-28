@@ -4,7 +4,7 @@ import { ActionError, type ActionDef, type ActionResult, type JsonValue, type Pa
 import { numero, numeroOpcional, objeto, texto, textoOpcional, type JsonObject } from '../../content/common.ts';
 import { ajustarCamera, type Marca } from './camera.ts';
 import { decalcar, type PedidoLinha } from './decalque.ts';
-import { anel, copiar, CORES, cruz, linha, type Rotulo } from './desenho.ts';
+import { anel, copiar, CORES, cruz, grade, linha, type Rotulo } from './desenho.ts';
 import type { V2, V3 } from './linear.ts';
 import { codificar, curvasDe, guardarCurva, guardarReferencia, lerImagem, lerReferencia, type Plano, type Referencia } from './sessao.ts';
 import { VISTAS_ORTO, vistaDaCamera, vistaOrto, type VistaOrto } from './vista.ts';
@@ -71,10 +71,11 @@ function calibrarDesenho(ref: Referencia, valor: JsonValue): Record<string, unkn
 }
 
 /** Foto com tudo que foi traçado; anéis = pontos marcados pela IA, cruzes = onde a câmera os recoloca. */
-export async function verTracado(ref: Referencia, marcados: Marca[] = []): Promise<{ imagem: Awaited<ReturnType<typeof codificar>>; legenda: Record<string, string> }> {
+export async function verTracado(ref: Referencia, marcados: Marca[] = [], comGrade = false): Promise<{ imagem: Awaited<ReturnType<typeof codificar>>; legenda: Record<string, string> }> {
   const r = copiar(ref.raster);
   const rotulos: Rotulo[] = [];
   const legenda: Record<string, string> = {};
+  if (comGrade) grade(r, rotulos);
   curvasDe(ref.id).forEach((c, i) => {
     const cor = CORES[i % CORES.length]!;
     linha(r, c.px, cor.rgb, 2.5, c.fechada);
@@ -119,12 +120,12 @@ export const referenciaActions: readonly ActionDef[] = [
     group: 'query',
     title: { pt: 'Abrir foto ou desenho de referência', en: 'Open a reference photo or drawing' },
     description: {
-      pt: 'Abre uma referência ("caminho" do arquivo no MCP, ou "anexo" da conversa) só na memória, sem gravar no projeto. FOTO: "pontos" [{px:[u,v], mm:[x,y,z], nome}] (6 a 12, espalhados em profundidade) recupera a câmera; ajuste ruim é recusado. DESENHO ortogonal: "orto" {vista, pontos:[{px,mm},{px,mm}]}. Chame de novo sem a imagem para corrigir pontos. "mostrar": true devolve a imagem com os pontos.',
+      pt: 'Abre uma referência ("caminho" do arquivo no MCP, ou "anexo" da conversa) só na memória, sem gravar no projeto. FOTO: "pontos" [{px:[u,v], mm:[x,y,z], nome}] (6 a 12, espalhados em profundidade) recupera a câmera; ajuste ruim é recusado. DESENHO ortogonal: "orto" {vista, pontos:[{px,mm},{px,mm}]}. Chame de novo sem a imagem para corrigir pontos. "mostrar": true devolve a imagem com os pontos; "grade": true devolve a imagem com linhas de coordenadas em pixels (olhe-a ANTES de marcar pontos ou partes).',
       en: 'Opens a reference photo (camera recovered from "pontos") or orthographic drawing ("orto"). Kept in memory only.',
     },
     params: {
       type: 'object',
-      properties: { refId: ID, dados: { type: 'string' }, caminho: { type: 'string' }, anexo: { type: 'string' }, pontos: { type: 'array' }, orto: { type: 'object' }, mostrar: { type: 'boolean' } },
+      properties: { refId: ID, dados: { type: 'string' }, caminho: { type: 'string' }, anexo: { type: 'string' }, pontos: { type: 'array' }, orto: { type: 'object' }, mostrar: { type: 'boolean' }, grade: { type: 'boolean' } },
       required: ['refId'],
       additionalProperties: false,
     },
@@ -140,7 +141,7 @@ export const referenciaActions: readonly ActionDef[] = [
       const calibre = pontos ? calibrarFoto(ref, pontos) : params.orto === undefined ? {} : calibrarDesenho(ref, params.orto);
       guardarReferencia(ref);
       const saida: Record<string, unknown> = { refId: id, imagem: [ref.raster.largura, ref.raster.altura], ...calibre };
-      if (params.mostrar === true) Object.assign(saida, (await verTracado(ref, pontos ?? [])).imagem);
+      if (params.mostrar === true || params.grade === true) Object.assign(saida, (await verTracado(ref, pontos ?? [], params.grade === true)).imagem);
       return { result: saida as JsonValue };
     },
   },
