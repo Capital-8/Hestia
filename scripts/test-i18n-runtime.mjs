@@ -102,20 +102,36 @@ await page.waitForTimeout(1500);
 if ((await page.locator('.rtab.file').count()) === 0) {
   const novo = botaoPorTexto(/Novo projeto|New project|Nuevo proyecto|Neues Projekt|Nouveau projet|Nuovo progetto|Nowy projekt/);
   if (await novo.count()) await novo.click();
+  // "Novo projeto" abre a janela de criação: começar em branco leva direto ao editor.
+  const branco = botaoPorTexto(/Começar em branco|Start blank|Start from blank|Empezar en blanco/);
+  await branco.waitFor({ state: 'visible', timeout: 30000 });
+  await branco.click();
   await page.waitForSelector('.rtab.file', { timeout: 30000 });
 }
 
+/** Abre os grupos recolhidos da árvore até o tipo de parede aparecer. */
+const TIPO_PAREDE = '[data-node="type:wall:wt_alv14"]';
+const expandirAteParede = async () => {
+  for (const no of ['g:families', 'cat:wall', 'fam:wall']) {
+    if (await page.locator(TIPO_PAREDE).count()) return true;
+    const linha = page.locator(`[data-node="${no}"][aria-expanded="false"]`);
+    if (await linha.count()) {
+      await linha.locator('.bbox').click();
+      await page.waitForTimeout(300);
+    }
+  }
+  return (await page.locator(TIPO_PAREDE).count()) > 0;
+};
+
 const abrirNavegador = async () => {
-  if (await page.locator('[data-node="type:wall:wt_alv14"]').count()) return true;
-  const alternar = page.locator('button[title]').filter({ hasText: '' });
-  const alvos = await alternar.evaluateAll((bs) =>
-    bs.map((b, i) => ({ i, title: b.getAttribute('title') ?? '' }))
-      .filter((b) => /naveg|browser|navigat|przegl|explor/i.test(b.title)),
-  );
-  if (!alvos.length) return false;
-  await alternar.nth(alvos[0].i).click();
+  if (await expandirAteParede()) return true;
+  const alvo = page.locator('button[title]').filter({ hasText: '' });
+  const titulos = await alvo.evaluateAll((bs) => bs.map((b) => b.getAttribute('title') ?? ''));
+  const i = titulos.findIndex((t) => /naveg|browser|navigat|przegl|explor/i.test(t));
+  if (i < 0) return false;
+  await alvo.nth(i).click();
   await page.waitForTimeout(700);
-  return (await page.locator('[data-node="type:wall:wt_alv14"]').count()) > 0;
+  return expandirAteParede();
 };
 
 const selecionarIdioma = async (lang) => {
@@ -124,11 +140,11 @@ const selecionarIdioma = async (lang) => {
   const opcoes = page.locator('[role="dialog"] button').filter({
     hasText: /^(Opções|Opciones|Options|Optionen|Opzioni|Opcje)/,
   });
-  if ((await page.locator('select.fm-lang').count()) === 0 && (await opcoes.count())) {
+  if ((await page.locator('select:has(option[value="pl"])').count()) === 0 && (await opcoes.count())) {
     await opcoes.first().click();
     await page.waitForTimeout(300);
   }
-  await page.locator('select.fm-lang').selectOption(lang);
+  await page.locator('select:has(option[value="pl"])').selectOption(lang);
   await page.waitForTimeout(700);
   const fechar = page.locator('[role="dialog"] button').filter({
     hasText: /Cerrar menú|Fechar menu|Close menu|Menü schließen|Fermer le menu|Chiudi menu|Zamknij menu/,
