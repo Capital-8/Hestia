@@ -1,4 +1,12 @@
 import type { JsonValue } from './types.ts';
+import type {
+  ChatDiffMedida,
+  ChatMovelStage,
+  ChatReferenceCard,
+  ChatRefinementRound,
+} from './chatMovel.ts';
+
+export * from './chatMovel.ts';
 
 /**
  * Contrato do chat nativo do Hestia (fase 2, docs/ia/PLANO.md).
@@ -31,6 +39,8 @@ export interface ChatImage {
   readonly base64: string;
   readonly width?: number;
   readonly height?: number;
+  /** Legenda curta exibida junto da imagem na conversa (aditivo; ausente em conversas antigas). */
+  readonly caption?: string;
 }
 
 export interface ChatMessage {
@@ -67,11 +77,21 @@ export interface ChatInfo {
   readonly confirmBeforeApply?: boolean;
   /** O modelo configurado aceita imagens? Ausente = o host decide pelo identificador. */
   readonly vision?: boolean;
+  /** O provedor + modelo atual suporta busca na internet confirmada por documentação oficial? */
+  readonly webSearchSupported?: boolean;
+  /** Endereço da documentação oficial consultada para o suporte de busca do provedor. */
+  readonly webSearchDocUrl?: string;
+  /** Preferência "pedir confirmação nas etapas" do fluxo de móveis (desligada por padrão). */
+  readonly confirmStages?: boolean;
+  /** Preferência de permitir busca na internet pelo provedor. */
+  readonly webSearchEnabled?: boolean;
+  /** Preferência de revisão visual em chamada separada. */
+  readonly separateReviewEnabled?: boolean;
 }
 
-/** Captura da conferência visual automática devolvida ao modelo e ao histórico. */
+/** Captura da conferência visual automática ou do móvel devolvida ao modelo e ao histórico. */
 export interface ChatVisualCapture {
-  readonly kind: 'plan' | '3d' | 'section';
+  readonly kind: 'plan' | '3d' | 'section' | 'movel' | 'comparacao';
   readonly label: string;
   readonly image: ChatImage;
 }
@@ -81,6 +101,8 @@ export interface ChatSendRequest {
   readonly projectId: string;
   /** Histórico já truncado pelo app (limites acima). */
   readonly messages: readonly ChatMessage[];
+  /** Cartão de referências editado pela pessoa (itens removidos não vão à IA). */
+  readonly referencias?: ChatReferenceCard | null;
 }
 
 /**
@@ -242,8 +264,33 @@ export type ChatEvent =
   | { readonly type: 'critic'; readonly threadId: string; readonly report: ChatCriticReport }
   /** Resultado de `fluxo.propor` para o painel desenhar a mensagem do Arquiteto e pedir aprovação. */
   | { readonly type: 'fluxograma'; readonly threadId: string; readonly proposta: JsonValue }
-  /** Capturas da conferência visual automática (miniaturas ficam no histórico). */
-  | { readonly type: 'visual'; readonly threadId: string; readonly captures: readonly ChatVisualCapture[] };
+  /** Capturas da conferência visual automática ou do móvel (miniaturas ficam no histórico). */
+  | { readonly type: 'visual'; readonly threadId: string; readonly captures: readonly ChatVisualCapture[] }
+  /** Etapa do fluxo de móveis (referências, volume, peças, final) com confirmação opcional em (a) e (b). */
+  | {
+      readonly type: 'stage';
+      readonly threadId: string;
+      readonly stageId: string;
+      readonly stage: ChatMovelStage;
+      readonly title: string;
+      readonly summary?: string;
+      readonly awaitingConfirm?: boolean;
+      readonly diffsMm?: readonly ChatDiffMedida[];
+      readonly image?: ChatImage;
+    }
+  /** Cartão de referências coletadas na busca ou enviadas pela pessoa. */
+  | { readonly type: 'references'; readonly threadId: string; readonly card: ChatReferenceCard }
+  /** Registro de uma rodada do controlador de refino autônomo do móvel. */
+  | { readonly type: 'refinement'; readonly threadId: string; readonly round: ChatRefinementRound }
+  /** Aviso de custo antes do primeiro uso da busca na internet pelo provedor. */
+  | {
+      readonly type: 'searchConsent';
+      readonly threadId: string;
+      readonly consentId: string;
+      readonly provider: string;
+      readonly model: string;
+      readonly query: string;
+    };
 
 /** Resultado de `chat.undo` (desfazer o pedido) — recusa vem como resultado, não como erro de RPC. */
 export type ChatUndoResult =

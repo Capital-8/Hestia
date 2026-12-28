@@ -14,6 +14,7 @@
  * lista de desenho ao canvas e se codifica o PNG. Sem React e sem dependência nova.
  */
 
+import { conferirEnquadramento } from './capturaEnquadramento.ts';
 import {
   ActionError, normalizeCapture,
   type CaptureBBox, type CaptureCamera, type CaptureKind, type CapturePort,
@@ -28,6 +29,7 @@ import {
 } from '@hestia/render';
 import { computeSection } from '@hestia/engine';
 import * as THREE from 'three';
+import { capturarMovel } from './criador/capturaMovel.ts';
 
 /** Canvas mínimo que a captura usa (o `HTMLCanvasElement` do DOM satisfaz). */
 export interface CaptureCanvas {
@@ -57,7 +59,7 @@ export interface CaptureDeps {
   createCanvas?(): CaptureCanvas;
 }
 
-const KINDS: readonly CaptureKind[] = ['plan', '3d', 'section', 'sheet'];
+const KINDS: readonly CaptureKind[] = ['plan', '3d', 'section', 'sheet', 'movel'];
 const THEME = LIGHT;
 const MARGEM_PX = 40;
 
@@ -308,6 +310,7 @@ function capturar3d(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
   if (!(viva.scene instanceof THREE.Scene)) {
     throw new ActionError('internal', 'a cena 3D viva não é uma cena Three.js');
   }
+  conferirEnquadramento(deps.read(), n.camera ? cameraDaCaptura(viva.camera, n.camera, n.width, n.height) : null);
   const canvas = (deps.createCanvas ?? canvasPadrao)();
   const renderizador = new THREE.WebGLRenderer({
     canvas: canvas as unknown as HTMLCanvasElement,
@@ -484,11 +487,12 @@ function capturarPrancha(deps: CaptureDeps, n: NormalizedCapture): CaptureResult
   return { kind: 'sheet', mime: 'image/png', base64, width: n.width, height: n.height };
 }
 
-function capturar(deps: CaptureDeps, request: CaptureRequest): CaptureResult {
+function capturar(deps: CaptureDeps, request: CaptureRequest): CaptureResult | Promise<CaptureResult> { // `movel` é assíncrona
   if (!KINDS.includes(request.kind)) {
     throw new ActionError('invalid_params', `tipo de captura inválido: "${String(request.kind)}"`);
   }
   const n = normalizeCapture(request);
+  if (n.kind === 'movel') return capturarMovel(deps.read(), n);
   if (n.kind === 'sheet') return capturarPrancha(deps, n);
   if (n.kind === 'plan') return capturarPlanta(deps, n);
   if (n.kind === 'section') return capturarCorte(deps, n);
@@ -498,15 +502,11 @@ function capturar(deps: CaptureDeps, request: CaptureRequest): CaptureResult {
 /** Porta de captura do host. A promessa só rejeita com `ActionError` do contrato. */
 export function createCapturePort(deps: CaptureDeps): CapturePort {
   return {
-    capture(request: CaptureRequest): Promise<CaptureResult> {
+    async capture(request: CaptureRequest): Promise<CaptureResult> {
       try {
-        return Promise.resolve(capturar(deps, request));
+        return await capturar(deps, request);
       } catch (e) {
-        const erro =
-          e instanceof ActionError
-            ? e
-            : new ActionError('internal', `falha na captura: ${e instanceof Error ? e.message : String(e)}`);
-        return Promise.reject(erro);
+        throw e instanceof ActionError ? e : new ActionError('internal', `falha na captura: ${e instanceof Error ? e.message : String(e)}`);
       }
     },
   };

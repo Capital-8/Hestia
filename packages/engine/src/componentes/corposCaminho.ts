@@ -1,6 +1,7 @@
 import { LIMITES_CORPO } from '@hestia/model';
 import type { Caminho, Expr } from '@hestia/model';
 import type { CaminhoResolvido } from './corposTipos.ts';
+import { bracosDoTrecho, parametrosDaBezier } from './corposCurvas.ts';
 
 /*
  * Caminho 3D com curvas tangentes (cotovelo de tubo), CONTRATO.md §2.3 "Caminho com curvas". Puro e determinístico:
@@ -141,6 +142,40 @@ function limparTrechos(brutos: V3[], verticesBrutos: number[]): ResultadoCaminho
   return { ok: true, caminho: { pontos: saida, vertices } };
 }
 
+/** Curva suave por todos os pontos (Bézier com tangente pela corda dos vizinhos); nas pontas abertas, a corda do trecho. */
+function caminhoSuave(pontos: V3[], fechado: boolean, segmentos: number | null): ResultadoCaminho {
+  const n = pontos.length;
+  if (n < 2) return { ok: false, erro: 'o caminho precisa de ao menos 2 pontos' };
+  if (segmentos !== null && (segmentos < 2 || segmentos > LIMITES_CORPO.segmentosCurva)) {
+    return { ok: false, erro: `segmentos por curva fora de 2..${LIMITES_CORPO.segmentosCurva}` };
+  }
+  const em = (i: number): V3 => pontos[fechado ? (i + n) % n : Math.max(0, Math.min(n - 1, i))]!;
+  const brutos: V3[] = [];
+  const vertices: number[] = [];
+  const unitario = (v: V3): V3 => mul(v, 1 / (Math.hypot(...v) || 1));
+  const trechos = fechado ? n : n - 1;
+  for (let i = 0; i < trechos; i++) {
+    const p = em(i);
+    const q = em(i + 1);
+    const t0 = unitario(sub(q, em(i - 1)));
+    const t1 = unitario(sub(em(i + 2), p));
+    const [a0, a1] = bracosDoTrecho(p, q, t0, t1);
+    const h1 = soma(p, mul(t0, a0));
+    const h2 = sub(q, mul(t1, a1));
+    vertices.push(brutos.length);
+    // Sem `segmentosPorCurva`, o número de trechos sai do giro da curva.
+    const ts = segmentos === null ? parametrosDaBezier([p, h1, h2, q]) : Array.from({ length: segmentos }, (_, k) => k / segmentos);
+    for (const t of ts) {
+      const u = 1 - t;
+      brutos.push(soma(soma(mul(p, u * u * u), mul(h1, 3 * u * u * t)), soma(mul(h2, 3 * u * t * t), mul(q, t * t * t))));
+    }
+  }
+  vertices.push(brutos.length);
+  brutos.push(em(trechos));
+  const r = limparTrechos(brutos, vertices);
+  return r.ok && fechado ? { ok: true, caminho: { ...r.caminho, fechado: true } } : r;
+}
+
 /** Avalia uma fórmula em mm; `null` quando inválida. */
 export type AvaliadorMm = (e: Expr) => number | null;
 
@@ -176,5 +211,13 @@ export function resolverCaminho(caminho: Caminho, avaliar: AvaliadorMm): Resulta
     if (v === null || !Number.isFinite(v)) return { ok: false, erro: 'fórmula inválida em segmentosPorCurva' };
     segmentos = Math.round(v);
   }
-  return filetarCaminho(pontos, raios, segmentos);
+  const fechado = caminho.fechado === true;
+  if (fechado && pontos.length < 3) return { ok: false, erro: 'um percurso fechado precisa de ao menos 3 pontos' };
+  if (caminho.suave === true) return caminhoSuave(pontos, fechado, caminho.segmentosPorCurva === undefined ? null : segmentos);
+  if (!fechado) return filetarCaminho(pontos, raios, segmentos);
+  // Fechado: começa no meio do último trecho, para TODOS os vértices poderem ter curva (`raios[n-2]` = o último, `raios[n-1]` = o primeiro).
+  const n = pontos.length;
+  const meio = mul(soma(pontos[n - 1]!, pontos[0]!), 0.5);
+  const r = filetarCaminho([meio, ...pontos, meio], Array.from({ length: n }, (_, i) => raios[(i + n - 1) % n] ?? 0), segmentos);
+  return r.ok ? { ok: true, caminho: { ...r.caminho, fechado: true } } : r;
 }

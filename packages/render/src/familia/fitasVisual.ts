@@ -91,6 +91,13 @@ function corDaFita(fita: FitaVisual | undefined): number {
   return corDoTexto(fita.cor) ?? COR_FITA_PADRAO;
 }
 
+/**
+ * Fita padrão das famílias (a que a caixaria põe sozinha): é a fita "na cor da chapa", então não ganha faixa própria —
+ * a aresta aparece com o material da peça. Desenhada em creme, parecia fresta clara nos cantos de gavetas e prateleiras.
+ * As fitas escolhidas no catálogo (0,45, 1 e 2 mm) continuam com a cor delas.
+ */
+export const FITA_DA_COR_DA_CHAPA = 'fita_pvc';
+
 /** Faixas de fita de uma peça, na ordem n, s, l, o. Peça vazia, sem fita ou com medida inválida devolve lista vazia. */
 export function fitasDaPeca(
   peca: PecaParaFita,
@@ -102,7 +109,7 @@ export function fitasDaPeca(
   const faixas: FitaFaixa[] = [];
   for (const lado of ['n', 's', 'l', 'o'] as const) {
     const id = peca.fita?.[lado];
-    if (id === undefined) continue;
+    if (id === undefined || id === FITA_DA_COR_DA_CHAPA) continue;
     const fita = fitas[id];
     const t = espessuraDaFita(fita);
     const caixa = caixaDaFaixa(peca, intervalosDoLado(lado, a, b, t));

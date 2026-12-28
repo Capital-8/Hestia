@@ -52,9 +52,10 @@ const PAPEIS: readonly ChatRole[] = ['system', 'user', 'assistant'];
 function normalizarImagem(v: unknown): ChatImage | null {
   if (!isRecord(v) || v.mime !== 'image/png' || typeof v.base64 !== 'string') return null;
   if (v.base64.length === 0 || v.base64.length > CHAT_LIMITS.maxImageBase64) return null;
-  const imagem: { mime: 'image/png'; base64: string; width?: number; height?: number } = { mime: 'image/png', base64: v.base64 };
+  const imagem: { mime: 'image/png'; base64: string; width?: number; height?: number; caption?: string } = { mime: 'image/png', base64: v.base64 };
   if (typeof v.width === 'number' && Number.isFinite(v.width)) imagem.width = v.width;
   if (typeof v.height === 'number' && Number.isFinite(v.height)) imagem.height = v.height;
+  if (typeof v.caption === 'string' && v.caption.trim()) imagem.caption = v.caption.trim().slice(0, 200);
   return imagem;
 }
 

@@ -7,6 +7,8 @@ import { malhaRevolucao, posicionarPerfilRevolucao } from './corposMalhaRevoluca
 import { malhaTransicao } from './corposMalhaTransicao.ts';
 import { malhaVarredura } from './corposMalhaVarredura.ts';
 import { malhaVarreduraMesclada } from './corposMalhaVarreduraMesclada.ts';
+import { malhaSecoes } from './corposMalhaSecoes.ts';
+import { malhaAletas } from './corposMalhaAletas.ts';
 import { malhaImportada } from './corposMalhaImportada.ts';
 import { caixasSobrepoem, subtrairMalha } from './corposCsg.ts';
 import { uvProjecaoCaixa } from './uvCaixa.ts';
@@ -82,6 +84,10 @@ function malhaDoCorpo(corpo: CorpoResolvido, reduzirPequenos: boolean): Resultad
       return { ok: true, malha: malhaTransicao(f.perfilA, f.perfilB, f.comprimento, f.desvio) };
     case 'malha':
       return { ok: true, malha: malhaImportada(f) };
+    case 'secoes':
+      return { ok: true, malha: malhaSecoes(f) };
+    case 'aletas':
+      return { ok: true, malha: malhaAletas(f) };
   }
 }
 
@@ -128,7 +134,7 @@ function perfilPequenoReduzido(perfil: { externo: number[]; furos: number[][] })
     return reduzir(f);
   });
   if (furos.some((f, i) => f !== perfil.furos[i] && f.length !== alvo * 2)) return perfil;
-  return { externo: reduzir(externo), furos };
+  return { ...perfil, externo: reduzir(externo), furos };
 }
 
 /** Peças de revolução pequenas (diâmetro até 80 mm) não precisam de mais de 12–16 passos: lâmpadas, pinos e roscas mantêm a forma. */
@@ -336,7 +342,7 @@ export function malhaDosCorpos(corpos: CorpoResolvido[], opcoes: OpcoesMalhaDosC
       return;
     }
     // Malha editável: UV de caixa no quadro do corpo (em metros), presa à peça e não ao mundo; vale para materiais em `uv-da-malha`.
-    if (corpo.forma.tipo === 'malha' && corpo.forma.normaisProntas === true && r.malha.uvs === undefined) {
+    if (corpo.forma.tipo === 'malha' && (corpo.forma.normaisProntas === true || corpo.forma.uvCaixa === true) && r.malha.uvs === undefined) {
       r.malha.uvs = uvProjecaoCaixa(r.malha.positions, r.malha.normals);
     }
     const quadro = noQuadro(r.malha, corpo);

@@ -1,5 +1,7 @@
 import { LIMITES, LIMITES_CORPO, ID_QUADRO_ELETRICO, corposDosModulosDoQuadro, corposDoInteriorQuadroConfiguravel, disporModulosQuadro, filtrarCorposInteriorLegado, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type InteriorInstanciaQuadro, type ModuloQuadro, type OpcoesModulosDin, type Perfil } from '@hestia/model';
 import { resolverCaminho } from './corposCaminho.ts';
+import { resolverFormaNova } from './resolverFormas.ts';
+import { caixaDaMalha, type CaixaCorpos } from './corposCaixa.ts';
 import { corposDaPlaca, type OpcoesPlacaCorpos } from './placaCorpos.ts';
 import { resolverLigacoesOrientadas } from './orientarCaixa.ts';
 import { malhaDosCorpos, marcarDetalhePequenoReduzido } from './corposMalha.ts';
@@ -20,11 +22,7 @@ import type { ErroResolucao } from './pecas.ts';
  * desenho fino ainda o faz em `malhaDosCorpos`. Corpos vazios (fantasmas) não entram na caixa.
  */
 
-/** Caixa envolvente dos corpos sólidos, em metros, no sistema da família. */
-export interface CaixaCorpos {
-  min: [number, number, number];
-  max: [number, number, number];
-}
+export type { CaixaCorpos };
 
 export interface ResultadoCorposDaFamilia {
   corpos: CorpoResolvido[];
@@ -69,9 +67,9 @@ function reduzirDetalhePequenoDaFamilia(f: Pick<Familia, 'id' | 'categoria'>): b
  * Resultado com erro de fórmula já registrado em `erros` não gera uma segunda mensagem genérica: o gerador só acrescenta
  * a sua quando nenhuma fórmula falhou durante a chamada.
  */
-function perfilDoCorpo(perfil: Perfil, env: Env, onde: string, erros: ErroResolucao[], reduzirPequenos: boolean): PerfilResolvido | null {
+function perfilDoCorpo(perfil: Perfil, env: Env, onde: string, erros: ErroResolucao[], reduzirPequenos: boolean, curvasPeloRaio = false): PerfilResolvido | null {
   const antes = erros.length;
-  const r = resolverPerfil(perfil, (expr) => numero(expr, env, onde, erros) ?? Number.NaN, { reduzirPequenos });
+  const r = resolverPerfil(perfil, (expr) => numero(expr, env, onde, erros) ?? Number.NaN, { reduzirPequenos, curvasPeloRaio });
   if (r.ok) return r.perfil;
   if (erros.length === antes) erros.push({ onde, mensagem: r.erro });
   return null;
@@ -200,6 +198,18 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
       }
       return { tipo: 'transicao', perfilA, perfilB, comprimento: metros(comprimento), desvio };
     }
+    case 'secoes':
+    case 'grelha': {
+      const antes = erros.length;
+      const r = resolverFormaNova(
+        forma,
+        (e, campo) => numero(e, env, onde(campo), erros) ?? Number.NaN,
+        (perfil, campo) => perfilDoCorpo(perfil, env, onde(campo), erros, reduzirPequenos, true),
+      );
+      if (r.ok && erros.length === antes) return r.forma;
+      if (!r.ok && erros.length === antes) erros.push({ onde: onde(r.campo), mensagem: r.erro });
+      return null;
+    }
     case 'malhaEditavel': {
       const largura = positivo(forma.largura, env, onde('largura'), erros);
       const profundidade = positivo(forma.profundidade, env, onde('profundidade'), erros);
@@ -286,6 +296,7 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
         indices: forma.indices,
         dimensaoBase: forma.dimensaoBase,
         ...(forma.ancoras ? { ancoras: forma.ancoras } : {}),
+        ...(forma.origemArquivo === 'contornos' ? { uvCaixa: true } : {}),
       };
     }
   }
@@ -389,22 +400,6 @@ function corposDoItem(c: Corpo, env: Env, erros: ErroResolucao[], reduzirPequeno
     }
   }
   return saida;
-}
-
-/** Caixa envolvente dos vértices da malha (x, y, z por vértice, em m). */
-function caixaDaMalha(posicoes: readonly number[]): CaixaCorpos | null {
-  if (posicoes.length < 3) return null;
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i + 2 < posicoes.length; i += 3) {
-    for (let k = 0; k < 3; k++) {
-      const v = posicoes[i + k];
-      if (v === undefined) continue;
-      min[k] = Math.min(min[k]!, v);
-      max[k] = Math.max(max[k]!, v);
-    }
-  }
-  return { min, max };
 }
 
 /** Corpos dos módulos DIN da instância (um por módulo), só com o interior visível (porta aberta) e a família do quadro. */

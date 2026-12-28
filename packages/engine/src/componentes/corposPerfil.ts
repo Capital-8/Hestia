@@ -1,6 +1,8 @@
 import { LIMITES_CORPO, type Perfil } from '@hestia/model';
 import { aplicarCantosNoPoligono } from './corposCanto.ts';
 import type { PerfilResolvido } from './corposTipos.ts';
+import { dentroDoLaco, resolverLaco } from './corposLaco.ts';
+import { ladosDoCirculo, trechosDoArco } from './corposCurvas.ts';
 
 /*
  * Perfis de seção resolvidos (CONTRATO.md §2.2): cada perfil vira um polígono (u, v) em METROS, com contorno externo
@@ -49,10 +51,23 @@ export interface OpcoesPerfil {
    * mobiliário e nas demais que preservam a malha exata; ligado nas elétricas/preventivo/quadro e por padrão em chamadas diretas.
    */
   reduzirPequenos?: boolean;
+  /** Formas novas: círculos e cantos sem número explícito ganham trechos conforme o raio. */
+  curvasPeloRaio?: boolean;
 }
 
 /** Resolve um perfil. `avaliar` devolve o valor em mm de uma fórmula (ou a contagem, para `segmentos`). */
 export function resolverPerfil(perfil: Perfil, avaliar: Avaliar, opcoes: OpcoesPerfil = {}): ResultadoPerfil {
+  if (perfil.tipo === 'contorno') return resolverContorno(perfil, avaliar);
+  const fino = opcoes.curvasPeloRaio === true;
+  if (fino && perfil.tipo === 'circulo' && perfil.segmentos === undefined) {
+    const d = positiva(avaliar, perfil.diametro);
+    if (!d.ok) return d;
+    return { ok: true, perfil: { externo: plano(ccw(circuloPts(d.v / 2, ladosDoCirculo(d.v / 2)))), furos: [] } };
+  }
+  if (fino && perfil.tipo === 'retangulo' && perfil.raio !== undefined) {
+    const r = resolverLaco({ tipo: 'retangulo', largura: perfil.largura, altura: perfil.altura, raio: perfil.raio }, avaliar, 'perfil');
+    return r.ok ? { ok: true, perfil: { externo: plano(r.pts), furos: [] } } : r;
+  }
   const r = secao(perfil, avaliar);
   if (!r.ok) return { ok: false, erro: r.erro };
   let { externo, furos } = r.v;
@@ -64,7 +79,8 @@ export function resolverPerfil(perfil: Perfil, avaliar: Avaliar, opcoes: OpcoesP
     if (rc.v > 0 || ch.v > 0) {
       // Cantos de peças pequenas (até 200 mm) usam 3 trechos; peças de porte (móveis, esquadrias, bancadas) mantêm os 6.
       let segsCanto = SEGMENTOS_CANTO;
-      if (opcoes.reduzirPequenos !== false) {
+      if (fino) segsCanto = trechosDoArco(Math.max(rc.v, ch.v), Math.PI / 2);
+      else if (opcoes.reduzirPequenos !== false) {
         let maxDim = 0;
         for (const [x, y] of externo) maxDim = Math.max(maxDim, Math.abs(x), Math.abs(y));
         if (maxDim * 2 <= 0.2 && Math.max(rc.v, ch.v) >= 0.0008) segsCanto = SEGMENTOS_CANTO_PEQUENO;
@@ -76,7 +92,24 @@ export function resolverPerfil(perfil: Perfil, avaliar: Avaliar, opcoes: OpcoesP
   return { ok: true, perfil: { externo: plano(externo), furos: furos.map(plano) } };
 }
 
-function secao(perfil: Perfil, avaliar: Avaliar): Res<Secao> {
+function resolverContorno(perfil: Extract<Perfil, { tipo: 'contorno' }>, avaliar: Avaliar): ResultadoPerfil {
+  const externo = resolverLaco(perfil.externo, avaliar, 'perfil: contorno');
+  if (!externo.ok) return externo;
+  if ((perfil.furos?.length ?? 0) > LIMITES_CORPO.furosContorno) return falha(`perfil: o contorno aceita no máximo ${LIMITES_CORPO.furosContorno} furos`);
+  const furos: Pt[][] = [];
+  for (const [k, laco] of (perfil.furos ?? []).entries()) {
+    const r = resolverLaco(laco, avaliar, `perfil: furo ${k + 1}`);
+    if (!r.ok) return r;
+    if (!r.pts.every((p) => dentroDoLaco(p, externo.pts))) return falha(`perfil: o furo ${k + 1} sai do contorno`);
+    for (const [j, outro] of furos.entries()) {
+      if (r.pts.some((p) => dentroDoLaco(p, outro)) || outro.some((p) => dentroDoLaco(p, r.pts))) return falha(`perfil: os furos ${j + 1} e ${k + 1} se sobrepõem`);
+    }
+    furos.push(r.pts);
+  }
+  return { ok: true, perfil: { externo: plano(externo.pts), furos: furos.map((f) => plano(cw(f))), furosArredondados: true } };
+}
+
+function secao(perfil: Exclude<Perfil, { tipo: 'contorno' }>, avaliar: Avaliar): Res<Secao> {
   switch (perfil.tipo) {
     case 'circulo': {
       const d = positiva(avaliar, perfil.diametro);

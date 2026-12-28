@@ -41,6 +41,7 @@ export interface SseDelta {
   readonly text?: string;
   readonly toolCalls?: readonly RawToolCallDelta[];
   readonly error?: string;
+  readonly usage?: { readonly prompt_tokens?: number; readonly completion_tokens?: number; readonly cost?: number };
 }
 
 export type BuildResult =
@@ -111,16 +112,24 @@ export function lerEventoSse(dados: string): SseDelta {
   }
   if (!isRecord(json)) return {};
   if (isRecord(json.error) && typeof json.error.message === 'string') return { error: json.error.message };
+  const usage = isRecord(json.usage)
+    ? {
+        ...(typeof json.usage.prompt_tokens === 'number' ? { prompt_tokens: json.usage.prompt_tokens } : {}),
+        ...(typeof json.usage.completion_tokens === 'number' ? { completion_tokens: json.usage.completion_tokens } : {}),
+        ...(typeof json.usage.cost === 'number' ? { cost: json.usage.cost } : {}),
+      }
+    : undefined;
   const escolhas = json.choices;
-  if (!Array.isArray(escolhas)) return {};
+  if (!Array.isArray(escolhas)) return usage ? { usage } : {};
   const primeira = escolhas[0];
-  if (!isRecord(primeira)) return {};
+  if (!isRecord(primeira)) return usage ? { usage } : {};
   const delta = isRecord(primeira.delta) ? primeira.delta : undefined;
   const texto = delta?.content ?? primeira.text;
   const toolCalls = lerToolCalls(delta?.tool_calls);
   return {
     ...(typeof texto === 'string' && texto ? { text: texto } : {}),
     ...(toolCalls.length > 0 ? { toolCalls } : {}),
+    ...(usage ? { usage } : {}),
   };
 }
 

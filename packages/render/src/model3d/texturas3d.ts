@@ -225,8 +225,25 @@ function atualizarUniformes(u: UniformesTriplanar, mapas: MapasTextura3D, map: M
   if (u.tpRough && mapas.rugosidade) u.tpRough.value = mapas.rugosidade;
 }
 
+/**
+ * Eixo do MUNDO (Z para cima) ao longo do qual o veio deve correr: 0 = X (o padrão da projeção), 1 = Y, 2 = Z.
+ * O veio da imagem corre em u; para os eixos 1 e 2 as coordenadas das projeções que têm o eixo em v são trocadas.
+ */
+export type EixoVeio = 0 | 1 | 2;
+
+function orientarTrechos(src: string, eixo: EixoVeio): string {
+  if (eixo === 0) return src;
+  const trocas: [string, string][] = eixo === 2
+    ? [['tpUv(vTpPos.yz)', 'tpUv(vTpPos.zy)'], ['tpUv(vTpPos.xz)', 'tpUv(vTpPos.zx)']]
+    : [['tpUv(vTpPos.xy)', 'tpUv(vTpPos.yx)']];
+  const planos = eixo === 2 ? 'tx.xy = tx.yx;\n  ty.xy = ty.yx;' : 'tz.xy = tz.yx;';
+  let out = src.replace('// Mistura UDN', `${planos}\n  // Mistura UDN`);
+  for (const [de, por] of trocas) out = out.split(de).join(por);
+  return out;
+}
+
 /** Injeta a projeção triplanar nos trechos do shader padrão do three. Puro sobre o texto; devolve o que foi trocado. */
-export function injetarTriplanar(shader: ShaderLike, mapas: MapasTextura3D, map: MapeamentoTextura, uniformes: UniformesTriplanar = criarUniformes(mapas, map), espaco: EspacoTextura = 'mundo'): InjecaoTriplanar {
+export function injetarTriplanar(shader: ShaderLike, mapas: MapasTextura3D, map: MapeamentoTextura, uniformes: UniformesTriplanar = criarUniformes(mapas, map), espaco: EspacoTextura = 'mundo', eixoVeio: EixoVeio = 0): InjecaoTriplanar {
   Object.assign(shader.uniforms, uniformes);
 
   let v = trocar(shader.vertexShader, '#include <common>', `#include <common>\n${GLSL_VERTEX_DECL}`);
@@ -244,7 +261,7 @@ export function injetarTriplanar(shader: ShaderLike, mapas: MapasTextura3D, map:
   f = trocar(f.src, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${GLSL_NORMAL}`);
   const normal = f.ok;
   const defs = `${mapas.cor ? '#define USE_TP_COLOR\n' : ''}${mapas.normal ? '#define USE_TP_NORMAL\n' : ''}${mapas.rugosidade ? '#define USE_TP_ROUGH\n' : ''}`;
-  shader.fragmentShader = local + defs + f.src;
+  shader.fragmentShader = local + defs + orientarTrechos(f.src, eixoVeio);
   return { vertex: vA && v.ok && fA, cor, rugosidade, normal };
 }
 
@@ -276,10 +293,10 @@ const geracaoDe = (mat: THREE.Material): number => (mat.userData.triplanarGeraca
  * a chave é nova para ele. Por isso: com os mesmos mapas, só os uniforms mudam (sem recompilar); quando o material troca
  * de programa e volta (com textura, sem ela, outros mapas), a chave leva a geração, para os uniforms serem refeitos.
  */
-export function aplicarTexturaTriplanar<T extends THREE.MeshStandardMaterial>(mat: T, mapas: MapasTextura3D, textura: MaterialTextura, espaco: EspacoTextura = 'mundo', escalaNormal = 1): T {
+export function aplicarTexturaTriplanar<T extends THREE.MeshStandardMaterial>(mat: T, mapas: MapasTextura3D, textura: MaterialTextura, espaco: EspacoTextura = 'mundo', escalaNormal = 1, eixoVeio: EixoVeio = 0): T {
   const map = mapeamentoDaTextura(textura);
   if (mapas.cor) mat.color.set(0xffffff);
-  const assinatura = `${mapas.cor ? 'c' : ''}${mapas.normal ? 'n' : ''}${mapas.rugosidade ? 'r' : ''}${espaco === 'objeto' ? 'o' : ''}`;
+  const assinatura = `${mapas.cor ? 'c' : ''}${mapas.normal ? 'n' : ''}${mapas.rugosidade ? 'r' : ''}${espaco === 'objeto' ? 'o' : ''}${eixoVeio === 0 ? '' : `v${eixoVeio}`}`;
   const atual = estadoDe(mat);
   if (atual && atual.assinatura === assinatura) {
     atualizarUniformes(atual.uniformes, mapas, map, escalaNormal);
@@ -289,7 +306,7 @@ export function aplicarTexturaTriplanar<T extends THREE.MeshStandardMaterial>(ma
   const geracao = geracaoDe(mat);
   const uniformes = criarUniformes(mapas, map, escalaNormal);
   mat.userData.triplanar = { assinatura, geracao, uniformes } satisfies EstadoTriplanar;
-  mat.onBeforeCompile = (shader) => { injetarTriplanar(shader, mapas, map, uniformes, espaco); };
+  mat.onBeforeCompile = (shader) => { injetarTriplanar(shader, mapas, map, uniformes, espaco, eixoVeio); };
   mat.customProgramCacheKey = () => `tp:${assinatura}:${geracao}`;
   mat.needsUpdate = true;
   return mat;

@@ -63,7 +63,7 @@ export type UndoRefusal = { readonly ok: false; readonly code: 'empty' | 'undo_n
 
 export type UndoOutcome = { readonly ok: true; readonly rev: number } | UndoRefusal;
 
-const TIPOS_CAPTURA: readonly CaptureKind[] = ['plan', '3d', 'section', 'sheet'];
+const TIPOS_CAPTURA: readonly CaptureKind[] = ['plan', '3d', 'section', 'sheet', 'movel'];
 const MODOS_SELECAO = ['set', 'add', 'remove'] as const;
 type ModoSelecao = (typeof MODOS_SELECAO)[number];
 
@@ -330,7 +330,7 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
   if (typeof kind !== 'string' || !TIPOS_CAPTURA.includes(kind as CaptureKind)) {
     throw new ActionError('invalid_params', `tipo de captura inválido: "${String(kind).slice(0, 16)}"`);
   }
-  const idOpcional = (chave: 'levelId' | 'sectionId' | 'sheetId'): string | undefined => {
+  const idOpcional = (chave: 'levelId' | 'sectionId' | 'sheetId' | 'familiaId' | 'vista'): string | undefined => {
     const valor = params[chave];
     if (valor === undefined) return undefined;
     if (typeof valor !== 'string' || !valor.trim() || valor.length > 200) {
@@ -341,6 +341,8 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
   const levelId = idOpcional('levelId');
   const sectionId = idOpcional('sectionId');
   const sheetId = idOpcional('sheetId');
+  const familiaId = idOpcional('familiaId');
+  const vista = idOpcional('vista') as CaptureRequest['vista'];
   const lado = (chave: 'width' | 'height'): number | undefined => {
     if (params[chave] === undefined) return undefined;
     const n = numerico(params[chave], chave);
@@ -360,6 +362,8 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
     ...(height === undefined ? {} : { height }),
     ...(camera === undefined ? {} : { camera }),
     ...(bbox === undefined ? {} : { bbox }),
+    ...(familiaId === undefined ? {} : { familiaId }),
+    ...(vista === undefined ? {} : { vista }),
   };
 }
 

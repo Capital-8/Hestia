@@ -1,7 +1,7 @@
 import { idComMapeamento, mapeamentoDaPeca, materialComMapeamento, resolverMaterialVisualPeca, type FacePeca, type Material } from '@hestia/model';
 import type { Malha, PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
-import { aplicarTexturaTriplanar, type TexturasProvedor3D } from '../model3d/texturas3d.ts';
+import { aplicarTexturaTriplanar, type EixoVeio, type TexturasProvedor3D } from '../model3d/texturas3d.ts';
 import { corDaFace, corDaPeca, distanciaDeEnquadramento, ORDEM_FACES, type NivelDetalhe3d } from './logica.ts';
 import { fitasDaPeca, type FitaVisual } from './fitasVisual.ts';
 import { marcadoresDaPeca, marcadoresVisiveis } from './usinagensMarcadores.ts';
@@ -60,6 +60,7 @@ export function aplicarAparenciaEditor(
   visual: Material | undefined,
   opacidade: number,
   contexto: ContextoAparenciaPecas | undefined,
+  eixoVeio: EixoVeio = 0,
 ): THREE.MeshStandardMaterial {
   if (visual === undefined) return mat;
   mat.color.set(visual.color);
@@ -72,7 +73,7 @@ export function aplicarAparenciaEditor(
   const textura = visual.aparencia?.textura;
   if (textura !== undefined && contexto?.texturas) {
     const mapas = contexto.texturas.obter(textura.imagemId);
-    if (mapas?.cor) aplicarTexturaTriplanar(mat, mapas, textura);
+    if (mapas?.cor) aplicarTexturaTriplanar(mat, mapas, textura, 'mundo', 1, visual.category === 'wood' ? eixoVeio : 0);
   }
   return mat;
 }
@@ -247,6 +248,7 @@ export function criarMateriaisPeca(
   opacidadePadrao: number,
   raioX = false,
   contexto?: ContextoAparenciaPecas,
+  eixoVeio: EixoVeio = 0,
 ): THREE.MeshStandardMaterial[] {
   const vazio = peca.vazio;
   const opacidade = vazio ? 0.35 : opacidadeDaPeca(peca, opacidadePadrao, raioX);
@@ -266,7 +268,9 @@ export function criarMateriaisPeca(
       opacity: opacidade,
       depthWrite: !vazio && opacidade >= 1,
     });
-    return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto);
+    // Giro escolhido na peça ou na face vale sobre o padrão antigo: o projeto salvo continua igual.
+    const eixo = mapeamentoDaPeca(peca, face)?.rotacaoGraus === undefined ? eixoVeio : 0;
+    return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto, eixo);
   });
 }
 

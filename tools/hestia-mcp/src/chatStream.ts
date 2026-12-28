@@ -126,5 +126,13 @@ export async function consumirRespostaJson(
     sessao.total.chars += id.length + nome.length + argumentos.length;
     chamadas.push({ id, nome, argumentos });
   }
-  return { tipo: 'ok', texto, chamadas, paralelo };
+  const u = isRecord(json.usage) ? json.usage : undefined;
+  const usage = u
+    ? {
+        ...(typeof u.prompt_tokens === 'number' ? { prompt_tokens: u.prompt_tokens } : {}),
+        ...(typeof u.completion_tokens === 'number' ? { completion_tokens: u.completion_tokens } : {}),
+        ...(typeof u.cost === 'number' ? { cost: u.cost } : {}),
+      }
+    : undefined;
+  return { tipo: 'ok', texto, chamadas, paralelo, ...(usage ? { usage } : {}) };
 }
