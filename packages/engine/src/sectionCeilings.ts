@@ -9,6 +9,7 @@ export interface CeilingCut {
   materialId: Id;
   polygon: Polygon;
   origin: SectionOrigin;
+  layerIndex: number;
   /** Hachura do tipo de forro (D3); sem valor, vale a do material. */
   hatch?: HatchKind;
 }
@@ -38,7 +39,7 @@ export function sectionOfCeilings(p: Project, levelId: Id, line: SectionLine): C
           const lo = Math.max(0, t0);
           const hi = Math.min(length, t1);
           if (hi - lo < EPS_T) continue;
-          out.cut.push({ materialId: layer.materialId, polygon: [rect(lo, hi, layer.z0, layer.z1)], origin: { ceilingId: c.ceilingId }, hatch });
+          out.cut.push({ materialId: layer.materialId, polygon: [rect(lo, hi, layer.z0, layer.z1)], origin: { ceilingId: c.ceilingId }, hatch, layerIndex: layer.layerIndex });
           out.zMin = Math.min(out.zMin, layer.z0);
           out.zMax = Math.max(out.zMax, layer.z1);
         }

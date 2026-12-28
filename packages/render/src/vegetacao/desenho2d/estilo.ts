@@ -4,7 +4,7 @@ import { mix } from '../../plan/color.ts';
 import type { Espessura, StrokeOp } from '../../plan/types.ts';
 
 const CINZA = '#808080';
-export type LinhaDaVegetacao = 'vegetacao.view' | 'vegetacao.inner';
+export type LinhaDaVegetacao = 'vegetacao.view' | 'vegetacao.elev' | 'vegetacao.inner';
 type Pontos = StrokeOp['pts'];
 
 /** Cor do traço: a pedida na vista, senão a da linha na tabela de penas, senão cinza (mais leve que a construção). */
@@ -29,4 +29,4 @@ export function riscos(linhas: ReadonlyArray<Pontos>, closed: boolean, key: Linh
 
 /** Chave do que muda o desenho já montado: outra pena, outro estilo, outras operações. */
 export const chaveDasPenas = (pt: PlanPaint, papel: string): string =>
-  JSON.stringify([papel, pt.visual, pt.alpha, pt.corDaVista, pt.color, pt.proj, pt.projPx, pt.inner, pt.penTraco?.['vegetacao.view'], pt.penTraco?.['vegetacao.inner']]);
+  JSON.stringify([papel, pt.visual, pt.alpha, pt.corDaVista, pt.color, pt.proj, pt.projPx, pt.inner, pt.penTraco?.['vegetacao.view'], pt.penTraco?.['vegetacao.elev'], pt.penTraco?.['vegetacao.inner']]);

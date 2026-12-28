@@ -143,4 +143,3 @@ export function corDaPaginacao(color: string, pt: Pick<PlanPaint, 'visual' | 'pr
   return pt?.visual === 'hiddenLine' && pt.prancha === true ? mix(ink, paper, 0.35) : color;
 }
 
-export { divisasDeCamada } from './penas.ts';

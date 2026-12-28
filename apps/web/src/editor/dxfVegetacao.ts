@@ -26,12 +26,12 @@ function indiceDaCor(cor: string): number {
 
 export function penaDxfDaVegetacao(p: Project, vista: CategoryOverride | undefined, escala: number): PenaDxfDaVegetacao {
   const tabela = graphicsOf(p).penTable;
-  const cor = (key: 'vegetacao.view' | 'vegetacao.inner'): { color?: number } => {
+  const cor = (key: 'vegetacao.elev' | 'vegetacao.inner'): { color?: number } => {
     const c = vista?.color ?? tabela?.rows[key].color;
     return c ? { color: indiceDaCor(c) } : {};
   };
   return {
-    contorno: cor('vegetacao.view'),
+    contorno: cor('vegetacao.elev'),
     interna: { ...cor('vegetacao.inner'), ...(tabela ? { lineWeight: dxfLineWeight(penMm(tabela, 'vegetacao.inner', escala) * 100) } : {}) },
   };
 }

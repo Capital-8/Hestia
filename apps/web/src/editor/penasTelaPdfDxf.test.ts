@@ -11,7 +11,7 @@ import { dxfGeometryOf, lineWeightsOf, planDxf } from './dxfExport.ts';
  * hachura. Valores distintos por linha mostram de qual linha da tabela cada traço veio.
  */
 const VALORES = {
-  'wall.cut': 0.7, 'wall.structure': 0.35, 'wall.finish': 0.18,
+  'wall.cut': 0.7, 'wall.layer.structure': 0.35, 'wall.layer.substrate': 0.18,
   'door.cut': 0.25, 'window.cut': 0.25, dim: 0.5, hatch: 0.09,
 } as const;
 

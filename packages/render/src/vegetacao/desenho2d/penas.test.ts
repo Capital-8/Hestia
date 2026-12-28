@@ -43,32 +43,34 @@ const DESENHOS = [['planta', planta], ['corte', corte]] as const;
 
 describe('a vegetação obedece à janela de penas', () => {
   for (const [nome, desenha] of DESENHOS) {
+    // A planta usa a linha "em vista"; o corte e a elevação, a "em elevação".
+    const contorno = nome === 'corte' ? 'vegetacao.elev' : 'vegetacao.view';
     it(`${nome}: contorno na linha em vista, marcas na linha de dentro, e mudar a pena refaz o desenho`, () => {
       const p = comPenas(projeto());
       const antes = daVegetacao(p, desenha);
       expect(antes.length).toBeGreaterThan(20);
-      const grosso = daVegetacao(comPenas(p, (t) => { t.rows['vegetacao.view'].mm = 0.5; t.rows['vegetacao.inner'].mm = 0.09; }), desenha);
+      const grosso = daVegetacao(comPenas(p, (t) => { t.rows[contorno].mm = 0.5; t.rows['vegetacao.inner'].mm = 0.09; }), desenha);
       const escala = grosso[0]!.papel!.escala;
-      const tabela = comPenas(p, (t) => { t.rows['vegetacao.view'].mm = 0.5; t.rows['vegetacao.inner'].mm = 0.09; }).graphics!.penTable!;
-      expect(mms(grosso)).toEqual([penMm(tabela, 'vegetacao.inner', escala!), penMm(tabela, 'vegetacao.view', escala!)].sort((a, b) => a - b));
+      const tabela = comPenas(p, (t) => { t.rows[contorno].mm = 0.5; t.rows['vegetacao.inner'].mm = 0.09; }).graphics!.penTable!;
+      expect(mms(grosso)).toEqual([penMm(tabela, 'vegetacao.inner', escala!), penMm(tabela, contorno, escala!)].sort((a, b) => a - b));
       expect(mms(grosso)).not.toEqual(mms(antes));
     });
 
     it(`${nome}: cor e tipo de traço da pena; sem cor, cinza; o fundo é sempre o papel`, () => {
       expect(cores(daVegetacao(projeto(), desenha))).toEqual([desenha === planta ? expect.stringMatching(/^#8[cd]8[cd]8[cd]$/) : '#8d8d8d']);
-      const p = comPenas(projeto(), (t) => { t.rows['vegetacao.view'].color = '#000000'; t.rows['vegetacao.inner'].color = '#c00000'; });
+      const p = comPenas(projeto(), (t) => { t.rows[contorno].color = '#000000'; t.rows['vegetacao.inner'].color = '#c00000'; });
       expect(cores(daVegetacao(p, desenha))).toEqual(['#000000', '#c00000']);
       const d = desenha(p);
       const fundos = d.fills.filter((f) => f.doPapel);
       expect(fundos.length).toBeGreaterThan(0);
       expect(new Set(fundos.map((f) => f.color))).toEqual(new Set([d.background]));
       expect(d.fills.filter((f) => f.color === '#000000')).toEqual([]);
-      const tracejada = daVegetacao(comPenas(projeto(), (t) => { t.rows['vegetacao.view'].dash = 'dashed'; }), desenha);
+      const tracejada = daVegetacao(comPenas(projeto(), (t) => { t.rows[contorno].dash = 'dashed'; }), desenha);
       expect(tracejada.length).toBeGreaterThan(daVegetacao(comPenas(projeto()), desenha).length);
     });
 
     it(`${nome}: sobrescrita da vista (cor, peso, transparência, meio-tom, ocultar)`, () => {
-      const p = comPenas(projeto(), (t) => { t.rows['vegetacao.view'].color = '#000000'; });
+      const p = comPenas(projeto(), (t) => { t.rows[contorno].color = '#000000'; });
       expect(cores(daVegetacao(naVista(p, { color: '#1040c0' }), desenha))).toEqual(['#1040c0']);
       expect(Math.max(...mms(daVegetacao(naVista(p, { projectionWeight: 12 }), desenha)))).toBeGreaterThan(Math.max(...mms(daVegetacao(p, desenha))));
       const meio = daVegetacao(naVista(p, { halftone: true }), desenha);

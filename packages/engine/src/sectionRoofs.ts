@@ -7,7 +7,7 @@ import type { SectionBeyond } from './section.ts';
 /** Telhado no corte (D3): quadriláteros da linha de corte por material e, além do plano, as faixas por camada. */
 export interface RoofSection {
   /** Corte por água e camada, com o telhado de origem (`roofId`). */
-  cut: Array<{ materialId: Id; polygon: Polygon; roofId: Id }>;
+  cut: Array<{ materialId: Id; polygon: Polygon; roofId: Id; layerIndex: number }>;
   beyond: SectionBeyond[];
   /** Arestas 3D do telhado (cumeeira, espigão, rincão, beiral, empena) projetadas, com os trechos visíveis entre as águas do próprio telhado. */
   edges: RoofEdgeCandidate[];
@@ -104,7 +104,7 @@ export function sectionOfRoofs(roofs: ResolvedRoof[], line: SectionLine): RoofSe
             if (c > 0 && lo + k < hi && onEave(at(lo))) bl = { x: lo + k, y: top(at(lo + k)) - l.thickness };
             if (c < 0 && hi + k > lo && onEave(at(hi))) br = { x: hi + k, y: top(at(hi + k)) - l.thickness };
           }
-          out.cut.push({ materialId: l.materialId, polygon: [[bl, br, { x: hi, y: u1 }, { x: lo, y: u0 }]], roofId: r.roofId });
+          out.cut.push({ materialId: l.materialId, polygon: [[bl, br, { x: hi, y: u1 }, { x: lo, y: u0 }]], roofId: r.roofId, layerIndex: l.layerIndex });
           out.zMin = Math.min(out.zMin, u0 - l.thickness, u1 - l.thickness);
           out.zMax = Math.max(out.zMax, u0, u1);
         }

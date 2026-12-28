@@ -1,5 +1,5 @@
 import { boxOf, multiPoints, union, type MultiPolygon, type Polygon } from '@hestia/geom';
-import type { HatchKind, Id } from '@hestia/model';
+import type { HatchKind, Id, LayerFunction } from '@hestia/model';
 import type { SectionOrigin, SectionRegion } from './section.ts';
 import { OCCLUSION_RANK, type OcclusionItem } from './sectionOcclusion.ts';
 import { originKey, partsByOrigin, type SectionPart } from './sectionParts.ts';
@@ -8,7 +8,7 @@ import { originKey, partsByOrigin, type SectionPart } from './sectionParts.ts';
 export interface CutEntry {
   materialId: Id;
   hatch?: HatchKind;
-  items: Array<{ polygon: Polygon; origin: SectionOrigin }>;
+  items: Array<{ polygon: Polygon; origin: SectionOrigin; funcao?: LayerFunction }>;
 }
 
 /** Peça do corte (uma por origem em cada material) com o item de oclusão dela. `entry` é o índice do material. */
@@ -44,7 +44,9 @@ export function cutRegions(entries: CutEntry[], sources: SectionOrigin[][], visi
   entries.forEach((entry, e) => {
     const pieces = visible[e]!;
     if (pieces.length === 0) return;
+    const camadas = entry.items.flatMap((i) => (i.funcao ? [{ funcao: i.funcao, origin: i.origin, polygon: i.polygon }] : []));
     out.push({
+      ...(camadas.length > 0 ? { camadas } : {}),
       materialId: entry.materialId,
       hatch: entry.hatch,
       polygons: union(...pieces.map((q): MultiPolygon => q.polygons)),
