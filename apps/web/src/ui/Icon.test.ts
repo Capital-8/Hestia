@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Icon } from './Icon.tsx';
 import { ACTIONS } from './ribbon/actions.ts';
+import { allCommands } from './ribbon/commandSearch.ts';
 import { TABS } from './ribbon/tabs.ts';
 import { txt, type RibbonItem } from './ribbon/model.ts';
 
@@ -39,14 +40,21 @@ describe('ícone de pena (Conjuntos de penas)', () => {
     expect(html).toContain('class="ic-ac"');
   });
 
-  it('a ação Conjuntos de penas usa o ícone de pena e aparece na aba Gerenciar', () => {
-    expect(ACTIONS.penSets).toBeDefined();
-    expect(ACTIONS.penSets.icon).toBe('pen');
-    expect(txt(ACTIONS.penSets.label, 'pt')).toBe('Conjuntos de penas');
+  // Regra nova (28/12): um botão grande "Penas", com pena de escrever, no lugar dos três pequenos.
+  it('a aba Gerenciar tem o botão grande Penas com a pena de escrever, sem os três pequenos', () => {
+    expect(ACTIONS.lineWeights.icon).toBe('feather');
+    expect(txt(ACTIONS.lineWeights.label, 'pt')).toBe('Penas');
     const gerenciar = TABS.find((tb) => tb.id === 'gerenciar');
     const itens = leaves(gerenciar!.panels.flatMap((p) => p.items));
-    const penSets = itens.find((it) => it.kind === 'action' && it.action === 'penSets');
-    expect(penSets).toBeDefined();
+    expect(itens.find((it) => it.kind === 'action' && it.action === 'lineWeights')?.size).toBe('large');
+    expect(itens.some((it) => it.kind === 'action' && (it.action === 'penSets' || it.action === 'lineStyles'))).toBe(false);
+    expect(renderToStaticMarkup(createElement(Icon, { name: 'feather' }))).toContain('class="ic-ac"');
+  });
+
+  it('a busca acha Penas por "penas", "espessura" e "linha"', () => {
+    for (const q of ['penas', 'espessura', 'linha']) {
+      const achados = allCommands('pt').filter((c) => c.label === 'Penas' && c.aliases?.some((a) => a.includes(q)));
+      expect(achados, q).toHaveLength(1);
+    }
   });
 });
-

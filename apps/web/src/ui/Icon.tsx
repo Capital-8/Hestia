@@ -176,6 +176,11 @@ const R: Record<string, string> = {
   detail: p('ln2', 'M5 6H27M5 12H27M5 18H21M5 24H15'),
   // Pena/caneta técnica em diagonal (Conjuntos de penas, no menu Gerenciar).
   pen: p('s1', 'M22 4L28 10L12 26L5 27L6 20Z') + p('ln', 'M19 7L25 13') + p('ac', 'M6 20L12 26L5 27Z'),
+  // Pena de escrever (Penas, na aba Gerenciar); o lápis `pen` fica para editar.
+  feather:
+    p('s1', 'M28 3C16 4 9 11 8 23C19 23 27 16 28 3Z') +
+    p('ln', 'M24 8L5 29M14 18.5L13.5 12.5M18 14.5V8M15.5 17H22M19 13L25 12.5') +
+    p('ac', 'M8.5 22L4 30L11 25Z'),
   tl: '<text class="ic-tx" x="16" y="21" text-anchor="middle" style="font-size:15px">TL</text>',
   scale: '<text class="ic-tx" x="16" y="21" text-anchor="middle" style="font-size:12px">1:n</text>',
   style: p('s1', 'M16 3L28 10L16 17L4 10Z') + p('s2', 'M4 10L16 17V30L4 23Z') + p('s3', 'M16 17L28 10V23L16 30Z'),
