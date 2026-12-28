@@ -50,7 +50,7 @@ function construcao(p: Project): (q: P, z: number) => boolean {
   for (const e of Object.values(p.elements) as unknown as Plano[]) {
     if (e.kind !== 'ceiling') continue;
     const z0 = nivel(e.levelId) + e.heightOffset;
-    const acima = placas.filter((s) => s.z0 >= z0 && s.z0 - z0 < 0.6 && dentroDe(e.boundary[0], s.anel)).map((s) => s.z0);
+    const acima = placas.filter((s) => s.z0 >= z0 && s.z0 - z0 < 0.6 && dentroDe(e.boundary[0]!, s.anel)).map((s) => s.z0);
     const tipo = p.ceilingTypes[e.typeId]!;
     placas.push({ anel: e.boundary, furos: [], z0, z1: acima.length ? Math.min(...acima) : z0 + tipo.layers.reduce((s, l) => s + l.thickness, 0) });
   }
@@ -81,7 +81,7 @@ function construcao(p: Project): (q: P, z: number) => boolean {
 }
 
 const componentes = Object.values(projeto.elements).filter(isComponent) as Component[];
-const categoria = (c: Component): string => String(projeto.componentFamilies[c.familyId]?.categoria);
+const categoria = (c: Component): string => String(projeto.componentFamilies?.[c.familyId]?.categoria);
 const eletrodutos = componentes.filter((c) => categoria(c) === 'eletroduto');
 
 describe('casa-vitrine com elétrica', () => {
