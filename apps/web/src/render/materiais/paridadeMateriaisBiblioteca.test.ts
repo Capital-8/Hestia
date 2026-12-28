@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  definicoesPorFonte,
   glossDoContratoCanonico,
   metalDoMaterial,
   migrateProject,
@@ -79,6 +80,21 @@ describe('paridade de materiais da biblioteca (Bloco 3)', () => {
           expect(bundle!.material.metalness ?? 0, `${origem}:${mat.id} bundle metalness`).toBeCloseTo(metalEsp, 4);
         }
       }
+    }
+  });
+
+  it('todos os materiais comp_placa_* constam em MATERIAIS_DE_COMPONENTE com aparência canônica (Bloco 4.3)', () => {
+    const placas = definicoesPorFonte('placa');
+    expect(placas.length).toBe(7);
+    const esperados = [
+      ...placas.map((d) => d.id),
+      'comp_placa_branca_fosca',
+    ];
+    for (const id of esperados) {
+      const mat = MATERIAIS_DE_COMPONENTE[id];
+      expect(mat, `${id} ausente em MATERIAIS_DE_COMPONENTE`).toBeDefined();
+      expect(mat!.color).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(mat!.opacity).toBeGreaterThan(0);
     }
   });
 });

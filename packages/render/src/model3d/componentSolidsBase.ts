@@ -10,6 +10,7 @@ import {
 import {
   ACABAMENTOS_MOVEIS,
   aparenciaDoCatalogoUnico,
+  definicoesPorFonte,
   familiaDoComponente,
   idComMapeamento,
   idComVeio,
@@ -43,6 +44,7 @@ import type { BaseDeArestasLote, SolidBatch } from './solids.ts';
 export const MATERIAIS_DE_COMPONENTE: Readonly<Record<Id, Material>> = {
   ...Object.fromEntries(ACABAMENTOS_MOVEIS.map((a) => [a.id, materialDoAcabamento(a)])),
   ...Object.fromEntries(MATERIAIS_INSTALACOES.map((m) => [m.id, materialDaInstalacao(m)])),
+  ...Object.fromEntries(definicoesPorFonte('placa').map((d) => [d.id, materialDoCatalogoUnico(d.id)!])),
   ...Object.fromEntries(
     (['comp_corpo', 'comp_porta', 'comp_tampo', 'comp_fundo', 'comp_rodape'] as const).map((id) => [id, materialDoCatalogoUnico(id)!]),
   ),
