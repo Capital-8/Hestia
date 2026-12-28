@@ -48,7 +48,7 @@ describe('conferir penas na folha', () => {
 
   it('um `w` adulterado no PDF é acusado', () => {
     const { p, sheetId } = projeto();
-    const sheet = p.sheets.find((s) => s.id === sheetId)!;
+    const sheet = p.sheets!.find((s) => s.id === sheetId)!;
     const g = gerarArquivos(p, sheet, p.graphics!.penTable!, 50, 'pt');
     const w = ((0.7 * 72) / 25.4).toFixed(3);
     const texto = Buffer.from(g.pdf).toString('latin1');
