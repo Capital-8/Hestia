@@ -137,7 +137,7 @@ export function conferirDentroDaConstrucao(p: Project, levelId: Id, trechos: rea
       for (const w of paredes) {
         if (za < w.z0 - 0.15 || za > w.z1 + SOBRE_A_PAREDE_M || !dentroDoCorpo(w.m, { x, y }, 1e-3)) continue;
         const s = w.m.proj({ x, y }).t;
-        if (w.vaos.some((v) => Math.abs(s - v.s) < v.meia - 0.01 && za > v.z0 + 0.01 && za < v.z1 - 0.01)) return 'atravessa_vao';
+        if (w.vaos.some((v) => Math.abs(s - v.s) < v.meia - 0.01 && za > v.z0 - 0.01 && za < v.z1 + 0.01)) return 'atravessa_vao';
         naParede = true;
       }
       const naPonta = pontas.some((q) => Math.hypot(x - q[0]!, y - q[1]!, z - q[2]!) < PONTA_M);
