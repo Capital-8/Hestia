@@ -84,6 +84,7 @@ pub mod texture_bc;
 pub mod texture_cpu;
 pub mod texture_disk_cache;
 pub mod upload;
+pub mod veg_disk_cache;
 pub mod volumetric;
 
 pub use alpha::{has_transparent_draws, AlphaPipelines, ALPHA_SHADER, ALPHA_SSR_SHADER};
@@ -150,6 +151,7 @@ pub use texture_bc::{bc_compress_enabled, compress_mip_chain, is_bc_compatible_s
 pub use texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, decode_webp_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
 pub use texture_disk_cache::{CachedMipChain, CachedMipLevel, CachedTexFormat, TextureDiskCache};
 pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MaterialDraw, MeshUploader, SceneUpload, UploadedEntity, Vertex};
+pub use veg_disk_cache::{decode_veg_mesh, encode_veg_mesh, veg_cache_key, CachedVegMesh, VegDiskCache, VEG_CACHE_MAGIC, VEG_CACHE_VERSION};
 
 /// Especificação declarada de um nó: identificador e texturas lidas/escritas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

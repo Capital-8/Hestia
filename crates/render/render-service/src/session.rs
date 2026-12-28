@@ -326,7 +326,10 @@ fn run_connection_inner(
         // Pose coalescida pelo portão de 60 Hz também acorda em 1 ms: sem isto a última pose de um gesto esperava até
         // 30 ms (o timeout ocioso) para ser aplicada.
         let nativo_cam_pendente = crate::nativo::link().is_some_and(|l| l.shared.has_pending_camera());
-        let wait = if preview_busy || nativo_cam_pendente || dispatch.camera.pending().is_some() || preview.as_ref().is_some_and(PreviewRenderer::aguardando_leitura)
+        let wait = if preview_busy
+            || nativo_cam_pendente
+            || dispatch.camera.pending().is_some()
+            || preview.as_ref().is_some_and(PreviewRenderer::aguardando_leitura)
         {
             SESSION_BUSY_READ_MS
         } else {

@@ -88,7 +88,10 @@ export function empacotarMalhas(malhas: ReadonlyMap<string, SceneMesh>, conhecid
   const entidades: Array<[string, MalhaDaResposta]> = [];
   const buffers: BuffersDaMalha[] = [];
   const enviados = new Set<string>();
-  for (const [id, m] of malhas) {
+  // Ordem canônica por ID: saída determinística independente da ordem de extração ou número de núcleos.
+  const idsOrdenados = [...malhas.keys()].sort();
+  for (const id of idsOrdenados) {
+    const m = malhas.get(id)!;
     entidades.push([id, { vertexCount: m.vertexCount, indexCount: m.indexCount, groups: m.groups, hash: m.hash, temUv: m.uvs !== undefined }]);
     if (conhecidos.has(m.hash) || enviados.has(m.hash)) continue;
     enviados.add(m.hash);
@@ -99,6 +102,7 @@ export function empacotarMalhas(malhas: ReadonlyMap<string, SceneMesh>, conhecid
       indices: Uint32Array.from(m.indices),
     });
   }
+  buffers.sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
   return { entidades, buffers };
 }
 

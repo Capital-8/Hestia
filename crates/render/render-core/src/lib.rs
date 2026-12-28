@@ -30,6 +30,7 @@ pub mod hash;
 pub mod ies;
 pub mod limits;
 pub mod math;
+pub mod montagem_paralela;
 pub mod niveis;
 pub mod paralelo;
 pub mod params;
@@ -53,6 +54,7 @@ pub use hash::{
 };
 pub use limits::{Backend, Limits};
 pub use math::{Mat4, Vec3};
+pub use montagem_paralela::{preparar_entidades_paralelo, preparar_entidades_particionado, EntidadePreparada};
 pub use niveis::{
     escolher_nivel, orcamento, perfil_de_info, resolver_nivel, EscolhaNivelMaquina, ModoGi, NivelQualidade, OrcamentoNivel, PerfilMaquina, TipoGpu,
 };
