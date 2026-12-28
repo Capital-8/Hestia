@@ -125,4 +125,48 @@ describe('edicaoIncremental — 200 edições + undo/redo iguais ao zero (Bloco 
     const doZeroUndo = montarCenaDoProjeto(pAtual, { camera: CAM, revision: rev, projectId: 't200' });
     expect(cenaAtual.entities.map(assinaturaEntidade)).toEqual(doZeroUndo.entities.map(assinaturaEntidade));
   }, 180_000);
+
+  it('mantém incremental após sincronização de material e na remoção de componente', () => {
+    definirInstanciasComponentes(true);
+    definirEdicaoIncremental(true);
+    limparCacheCenaHost();
+
+    const base = migrateProject(
+      JSON.parse(readFileSync(resolve(RAIZ, 'modelos/casa-vitrine.hestia.json'), 'utf8')) as never,
+    );
+    const comps = Object.values(base.elements).filter((e): e is Component => e.kind === 'component');
+    const cMove = comps[0]!;
+    const cDel = comps[1]!;
+    const mid = Object.keys(base.materials)[0]!;
+    const cenaBase = montarCenaDoProjeto(base, { camera: CAM, revision: 1, projectId: 't-inc-del' });
+
+    // 1) Simula edição rápida de material (mantendo `materials` alinhado no snapshot de referência).
+    const pMat: Project = {
+      ...base,
+      materials: { ...base.materials, [mid]: { ...base.materials[mid]!, color: '#5588aa' } },
+    };
+    const pRefMat: Project = { ...base, materials: pMat.materials };
+    const pMove: Project = {
+      ...pMat,
+      elements: { ...pMat.elements, [cMove.id]: { ...cMove, x: cMove.x + 0.25 } },
+    };
+    const incMove = tentarAtualizarCenaIncremental(pRefMat, cenaBase, pMove, 2, CAM);
+    expect(incMove).not.toBeNull();
+    const dMove = diffCenaV2(cenaBase, incMove!);
+    expect(dMove.upserts.map((u) => u.id)).toEqual([cMove.id]);
+    expect(dMove.removes).toHaveLength(0);
+
+    // 2) Remoção de componente não-placa fica incremental e bate com montagem limpa.
+    const rest = { ...pMove.elements };
+    delete rest[cDel.id];
+    const pDel: Project = { ...pMove, elements: rest };
+    const incDel = tentarAtualizarCenaIncremental(pMove, incMove!, pDel, 3, CAM);
+    expect(incDel).not.toBeNull();
+    const dDel = diffCenaV2(incMove!, incDel!);
+    expect(dDel.removes).toEqual([cDel.id]);
+
+    limparCacheCenaHost();
+    const doZeroDel = montarCenaDoProjeto(pDel, { camera: CAM, revision: 3, projectId: 't-inc-del' });
+    expect(incDel!.entities.map(assinaturaEntidade)).toEqual(doZeroDel.entities.map(assinaturaEntidade));
+  }, 180_000);
 });

@@ -644,6 +644,15 @@ export class IntegracaoRenderView {
       matList as unknown as Array<Record<string, unknown>>,
       texList as unknown as Array<Record<string, unknown>>,
     );
+    if (texList.length === 0 && this.ultimoProjetoEnviado && this.ultimaCenaEnviada) {
+      // Mantém referência de materiais alinhada para que a próxima edição incremental de posição/remoção
+      // não caia em reconstrução completa de cena apenas por `materials` ter mudado de referência.
+      this.ultimoProjetoEnviado = { ...this.ultimoProjetoEnviado, materials: projeto.materials };
+      this.ultimaCenaEnviada = {
+        ...this.ultimaCenaEnviada,
+        materials: this.ultimaCenaEnviada.materials.map((m) => (cenaMats.get(m.id) as SceneMaterial | undefined) ?? m),
+      };
+    }
     if (desktop && texList.length > 0) {
       void prepararTexturasDeMaterial(projeto, matList, texList, (mReady, tReady) => {
         if (!this.aberto || this.store !== store) return;

@@ -93,13 +93,33 @@ export function tentarAtualizarCenaIncremental(
     const elemsAgora = projetoAgora.elements;
     const idsAntes = Object.keys(elemsAntes);
     const idsAgora = Object.keys(elemsAgora);
-    if (idsAntes.length !== idsAgora.length) return null;
+    if (idsAgora.length > idsAntes.length) return null;
+
+    const removidosIds = new Set<string>();
+    const removidosVisiveis = new Set<string>();
+    if (idsAgora.length < idsAntes.length) {
+      for (const id of idsAntes) {
+        if (elemsAgora[id] !== undefined) continue;
+        const prev = elemsAntes[id];
+        if (!prev || !isComponent(prev)) return null;
+        if (ehFamiliaPlacaParametrica(projetoAntes.componentFamilies?.[prev.familyId])) return null;
+        removidosIds.add(id);
+        if (blocoVisivel(prev, visibilidade)) removidosVisiveis.add(id);
+      }
+      if (removidosIds.size === 0) return null;
+    }
 
     const alterados: Component[] = [];
     for (const id of idsAgora) {
       const prev = elemsAntes[id];
       const next = elemsAgora[id];
-      if (prev === next) continue;
+      if (prev === next) {
+        if (removidosIds.size > 0 && next) {
+          const hostId = (next as unknown as { hostId?: string }).hostId;
+          if (hostId && removidosIds.has(hostId)) return null;
+        }
+        continue;
+      }
       if (!prev || !next) return null;
       if (!isComponent(prev) || !isComponent(next)) return null;
       if (ehFamiliaPlacaParametrica(projetoAgora.componentFamilies?.[next.familyId])) return null;
@@ -109,7 +129,7 @@ export function tentarAtualizarCenaIncremental(
       alterados.push(next);
     }
 
-    if (alterados.length === 0) return null;
+    if (alterados.length === 0 && removidosIds.size === 0) return null;
 
     // Monta mapa rápido só dos ids alterados; entidades não alteradas mantêm a mesma referência.
     const novosTransforms = new Map<string, number[]>();
@@ -119,9 +139,18 @@ export function tentarAtualizarCenaIncremental(
     }
 
     let atualizados = 0;
-    const entities: SceneEntity[] = cenaAntes.entities.map((ent) => {
+    let removidosNaCena = 0;
+    const entities: SceneEntity[] = [];
+    for (const ent of cenaAntes.entities) {
+      if (removidosVisiveis.has(ent.id)) {
+        removidosNaCena += 1;
+        continue;
+      }
       const novoXf = novosTransforms.get(ent.id);
-      if (!novoXf) return ent;
+      if (!novoXf) {
+        entities.push(ent);
+        continue;
+      }
       atualizados += 1;
       // Garante que não estamos patchando uma malha que foi assada em coordenadas de mundo.
       const eraIdentidade =
@@ -138,10 +167,11 @@ export function tentarAtualizarCenaIncremental(
           throw new Error('malha em espaço de mundo detectada');
         }
       }
-      return { ...ent, transform: novoXf };
-    });
+      entities.push({ ...ent, transform: novoXf });
+    }
 
     if (atualizados !== alterados.length) return null;
+    if (removidosNaCena !== removidosVisiveis.size) return null;
 
     return {
       ...cenaAntes,

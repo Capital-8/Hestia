@@ -1987,10 +1987,14 @@ fn on_scene(
     let is_snapshot = matches!(message, Message::SceneSnapshot(_));
     let label = if is_snapshot { "scene.snapshot" } else { "scene.delta" };
     let seq = message.envelope().seq;
+    let t_leitura = crate::perfil_edicao::iniciar();
     match channel.on_json(message, scene, now) {
         Ok(response) => {
             if is_snapshot {
                 dispatch.set_preview_paused(false);
+            }
+            if response.ack.is_some() {
+                crate::perfil_edicao::comecar_revisao(scene.revision(), crate::perfil_edicao::decorrido_ms(t_leitura));
             }
             emit_scene_response(peer, scene, dispatch, logger, response, label)
         }
@@ -2033,8 +2037,14 @@ fn on_binary(
         let _ = peer.send_value(json!({ "t": "error", "error": error }));
         return Ok(());
     }
+    let t_leitura = crate::perfil_edicao::iniciar();
     match channel.on_binary(frame, scene) {
-        Ok(response) => emit_scene_response(peer, scene, dispatch, logger, response, "scene"),
+        Ok(response) => {
+            if response.ack.is_some() {
+                crate::perfil_edicao::comecar_revisao(scene.revision(), crate::perfil_edicao::decorrido_ms(t_leitura));
+            }
+            emit_scene_response(peer, scene, dispatch, logger, response, "scene")
+        }
         Err(error) => {
             logger.warn("scene", &format!("blob de cena recusado: {} ({})", error.code, error.message));
             let fatal = error.fatal;
