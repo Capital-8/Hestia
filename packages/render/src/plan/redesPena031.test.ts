@@ -82,7 +82,7 @@ describe('redes na planta: tinta cheia e pena própria mep.rede', () => {
   });
 
   it('a tabela de penas traz mep.rede a 0,18 mm em 1:100, sobe para 0,25 mm em 1:50 e completa projeto antigo', () => {
-    const tabela = defaultPenTable();
+    const tabela = defaultPenTable('byScale');
     expect(tabela.rows['mep.rede'].mm).toBe(0.18);
     expect(penMm(tabela, 'mep.rede', 100)).toBe(0.18);
     expect(penMm(tabela, 'mep.rede', 50)).toBe(0.25);
