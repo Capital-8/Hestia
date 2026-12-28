@@ -1,11 +1,11 @@
-import { useState, type ReactElement } from 'react';
+import { Fragment, useState, type ReactElement } from 'react';
 import { PEN_KEYS, penTableOf, type PenKey, type Sheet } from '@hestia/model';
 import { useProject } from '../../../../editor/controller.ts';
 import { useT } from '../../../../editor/i18n.ts';
 import { useUi } from '../../../../editor/state.ts';
 import { baixarPorAncora } from '../../../../editor/entregarArquivo.ts';
 import { texto, type ChaveConferir } from '../../../../editor/conferirPenas/i18n.ts';
-import { conferirPrancha, pranchaProvisoria, type Conferencia, type LinhaConferida } from '../../../../editor/conferirPenas/motor.ts';
+import { conferirPrancha, pranchaProvisoria, temAfinada, type Conferencia, type LinhaConferida } from '../../../../editor/conferirPenas/motor.ts';
 import { lista, mm, nomeDaLinha, relatorioEmTexto, resultadoDaLinha } from '../../../../editor/conferirPenas/relatorio.ts';
 import { Botao, Dica, Lista } from '../../../kit/index.ts';
 import { PenasPreviaView } from '../PenasPreviaView.tsx';
@@ -71,8 +71,10 @@ export function ConferirPenas(): ReactElement {
     const nomes = Object.fromEntries(PEN_KEYS.map((k) => [k, k.startsWith('all.') ? k : nomeDaLinha(k, lang)])) as Record<PenKey, string>;
     imprimir(folhaDeTesteSvg(table, resultado?.escalas[0] ?? 100, nomes, tr('rulerTitle'), (n) => mm(n, lang)));
   };
-  const presentes = resultado?.linhas.filter((l) => l.situacao !== 'ausente') ?? [];
-  const ausentes = resultado?.linhas.filter((l) => l.situacao === 'ausente') ?? [];
+  const conferidas = resultado?.linhas.filter((l) => l.situacao !== 'ausente') ?? [];
+  const presentes = resultado?.linhas.filter((l) => l.situacao !== 'ausente' || temAfinada(l)) ?? [];
+  const ausentes = resultado?.linhas.filter((l) => l.situacao === 'ausente' && !temAfinada(l)) ?? [];
+  const afinadas = presentes.filter(temAfinada).length;
 
   const tabela = (linhas: LinhaConferida[]): ReactElement => (
     <table className="pen-conf-tabela">
@@ -87,13 +89,26 @@ export function ConferirPenas(): ReactElement {
       </thead>
       <tbody>
         {linhas.map((l) => (
-          <tr key={l.key} data-pen={l.key} data-situacao={l.situacao}>
-            <td className="nome">{nomeDaLinha(l.key, lang)}</td>
-            <td className="def">{mm(l.definido, lang)}</td>
-            {l.celulas.map((c) => <td key={`p${c.escala}`} className={fora(c.pdf, c.esperado)}>{lista(c.pdf, lang)}</td>)}
-            {l.celulas.map((c) => <td key={`d${c.escala}`} className={fora(c.dxf, c.esperado)}>{lista(c.dxf, lang)}</td>)}
-            <td className={`res ${l.situacao}`}>{resultadoDaLinha(l, lang)}</td>
-          </tr>
+          <Fragment key={l.key}>
+            {(l.situacao !== 'ausente' || !temAfinada(l)) && (
+              <tr data-pen={l.key} data-situacao={l.situacao}>
+                <td className="nome">{nomeDaLinha(l.key, lang)}</td>
+                <td className="def">{mm(l.definido, lang)}</td>
+                {l.celulas.map((c) => <td key={`p${c.escala}`} className={fora(c.pdf, c.esperado)}>{lista(c.pdf, lang)}</td>)}
+                {l.celulas.map((c) => <td key={`d${c.escala}`} className={fora(c.dxf, c.esperado)}>{lista(c.dxf, lang)}</td>)}
+                <td className={`res ${l.situacao}`}>{resultadoDaLinha(l, lang)}</td>
+              </tr>
+            )}
+            {temAfinada(l) && (
+              <tr data-pen={l.key} data-situacao="afinada">
+                <td className="nome">{nomeDaLinha(l.key, lang)}</td>
+                <td className="def">{mm(l.definido, lang)}</td>
+                {l.celulas.map((c) => <td key={`p${c.escala}`}>{lista(c.afinadas.pdf, lang)}</td>)}
+                {l.celulas.map((c) => <td key={`d${c.escala}`}>{lista(c.afinadas.dxf, lang)}</td>)}
+                <td className="res afinada">{tr('fitted')}</td>
+              </tr>
+            )}
+          </Fragment>
         ))}
       </tbody>
     </table>
@@ -125,8 +140,9 @@ export function ConferirPenas(): ReactElement {
       {resultado && presentes.length > 0 && (
         <>
           <div className="pen-conf-resumo" role="status">
-            {tr('summary', { n: presentes.length, d: presentes.filter((l) => l.situacao === 'diferente').length })}
+            {tr('summary', { n: conferidas.length, d: conferidas.filter((l) => l.situacao === 'diferente').length })}
             {presentes.some((l) => l.situacao === 'arredondado') && ` ${tr('summaryRounded', { n: presentes.filter((l) => l.situacao === 'arredondado').length })}`}
+            {afinadas > 0 && ` ${tr('summaryFitted', { n: afinadas })}`}
           </div>
           {resultado.semNome > 0 && <div className="pen-conf-aviso">{tr('unnamed', { n: resultado.semNome })}</div>}
           {tabela(presentes)}

@@ -32,6 +32,8 @@ export interface Celula {
   pdf: number[];
   dxf: number[];
   situacao: Situacao;
+  /** Espessuras gravadas dos traços afinados para caber: mostradas à parte, fora de igual e de diferente. */
+  afinadas: { pdf: number[]; dxf: number[] };
 }
 
 export interface LinhaConferida {
@@ -68,12 +70,17 @@ export function gerarArquivos(p: Project, sheet: Sheet, table: PenTable, escala:
     pdf,
     dxf,
     medir: (bytesPdf, textoDxf) => {
-      const noPdf = casarPdf(pdfSheetOf(sheetDrawLists(sonda, lang)[0]!), tracosDoPdf(bytesPdf), chave);
-      const noDxf = casarDxf(linhasDoDxf(sheetDxf(sonda, sheet.id, { units: 'mm', lang })), linhasDoDxf(textoDxf), chave);
+      const desenho = sheetDrawLists(sonda, lang)[0]!;
+      const afinados = desenho.groups.flatMap((g) => g.paths.filter((t) => t.afinadaDeMm !== undefined));
+      const noPdf = casarPdf(pdfSheetOf(desenho), tracosDoPdf(bytesPdf), chave);
+      const noDxf = casarDxf(linhasDoDxf(sheetDxf(sonda, sheet.id, { units: 'mm', lang })), linhasDoDxf(textoDxf), chave, afinados);
       return { pdf: noPdf.medidas, dxf: noDxf.medidas, semNome: { pdf: noPdf.semNome, dxf: noDxf.semNome } };
     },
   };
 }
+
+/** A linha tem traço afinado para caber em alguma escala. */
+export const temAfinada = (l: LinhaConferida): boolean => l.celulas.some((c) => c.afinadas.pdf.length > 0 || c.afinadas.dxf.length > 0);
 
 const PESO: Record<Situacao, number> = { diferente: 4, arredondado: 3, excecao: 2, igual: 1, ausente: 0 };
 const pior = (a: Situacao, b: Situacao): Situacao => (PESO[b] > PESO[a] ? b : a);
@@ -85,7 +92,7 @@ export function celula(escala: number, esperado: number, pdf: number[], dxf: num
   let situacao: Situacao = pdf.length || dxf.length ? 'igual' : excecao ? 'excecao' : 'ausente';
   for (const v of pdf) if (!igual(v)) situacao = pior(situacao, 'diferente');
   for (const v of dxf) if (!igual(v)) situacao = pior(situacao, Math.abs(v - permitido) < 0.002 ? 'arredondado' : 'diferente');
-  return { escala, esperado, pdf: distintos(pdf), dxf: distintos(dxf), situacao };
+  return { escala, esperado, pdf: distintos(pdf), dxf: distintos(dxf), situacao, afinadas: { pdf: [], dxf: [] } };
 }
 
 /** Alguma vista desta escala troca o peso da categoria da linha? */
@@ -130,8 +137,9 @@ export async function conferirPrancha(p: Project, sheetId: Id, lang: Lang, andam
   const usadas = new Set(medidas.flatMap((m) => [...m.pdf, ...m.dxf].map((x) => x.key)));
   const linhas = PEN_KEYS.filter((k) => !k.startsWith('all.') && (daJanela.has(k) || usadas.has(k))).map((key): LinhaConferida => {
     const celulas = escalas.map((escala, i) => {
-      const de = (m: Medida[]): number[] => m.filter((x) => x.key === key).map((x) => x.mm);
-      return celula(escala, penMm(table, key, escala), de(medidas[i]!.pdf), de(medidas[i]!.dxf), temExcecao(p, sheet, escala, key));
+      const de = (m: Medida[], afinada: boolean): number[] => m.filter((x) => x.key === key && !!x.afinada === afinada).map((x) => x.mm);
+      const c = celula(escala, penMm(table, key, escala), de(medidas[i]!.pdf, false), de(medidas[i]!.dxf, false), temExcecao(p, sheet, escala, key));
+      return { ...c, afinadas: { pdf: distintos(de(medidas[i]!.pdf, true)), dxf: distintos(de(medidas[i]!.dxf, true)) } };
     });
     return { key, definido: table.rows[key].mm, celulas, situacao: celulas.reduce<Situacao>((a, c) => pior(a, c.situacao), 'ausente') };
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PenKey } from '@hestia/model';
-import { casarDxf } from './casar.ts';
+import { casarDxf, casarPdf } from './casar.ts';
 import type { LinhaDxf } from './lerArquivos.ts';
 
 /** A largura da sonda é o nome: 1 = contorno, 2 = camada. */
@@ -35,5 +35,14 @@ describe('casar traços com as linhas da tabela', () => {
   it('pena de fato errada no arquivo continua atribuída à sua linha, para ser acusada', () => {
     const r = casarDxf([traco(0, 2)], [traco(0.5, 0)], chave);
     expect(r).toEqual({ medidas: [{ key: 'wall.view', mm: 0.5 }], semNome: 0 });
+  });
+
+  it('traço afinado para caber leva o nome da pena definida e sai marcado, no PDF e no DXF', () => {
+    const fino = { pts: [{ x: 0, y: 0 }, { x: 100, y: 0 }], closed: false, widthMm: 0.09, afinadaDeMm: 1, color: '#000000' };
+    const lido = traco(0.09, 0);
+    const pdf = casarPdf({ widthMm: 200, heightMm: 100, groups: [{ clip: null, fills: [], texts: [], paths: [fino] }] }, [{ mm: 0.09, pontos: fino.pts }], chave);
+    expect(pdf.medidas).toEqual([{ key: 'wall.cut', mm: 0.09, afinada: true }]);
+    const dxf = casarDxf([traco(0.09, 0.09)], [lido], chave, [fino]);
+    expect(dxf).toEqual({ medidas: [{ key: 'wall.cut', mm: 0.09, afinada: true }], semNome: 0 });
   });
 });
