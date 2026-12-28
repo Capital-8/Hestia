@@ -1,17 +1,17 @@
 import { act, mais, panel, split, stack, t, tool, type RibbonPanel } from '../model.ts';
 
 /**
- * Painel Elétrico da aba Sistemas (decisão do dono, 12/12: faixa por disciplina). Eletroduto e Luminária são as
- * ferramentas grandes; caixa, fiação, quadro, tomada e interruptor ficam pequenos ao lado. "Dispositivo ▾" é o único
+ * Painel Elétrico da aba Sistemas (decisão do dono, 12/12: faixa por disciplina). Eletroduto, Quadro de distribuição e
+ * Luminária são as ferramentas grandes; caixa, fiação, tomada e interruptor ficam pequenos ao lado. "Dispositivo ▾" é o único
  * agrupador fora do "Mais ▾" do grupo e guarda os demais pontos elétricos.
  */
 export function painelEletrico(): RibbonPanel {
   return panel('sis-eletrico', t('Elétrico', 'Electrical'),
     tool('eletroduto', 'large', { label: t('Eletroduto', 'Conduit'), icon: 'mepEletroduto' }),
+    act('pontoQuadro', 'large', t('Quadro de distribuição', 'Distribution board')),
     stack(
       act('familiasEletrico', 'small', t('Caixa', 'Box')),
       act('circuitos', 'small', t('Fiação', 'Wiring')),
-      act('pontoQuadro', 'small', t('Quadro', 'Panel')),
     ),
     act('lightFixture', 'large', t('Luminária', 'Lighting')),
     stack(
