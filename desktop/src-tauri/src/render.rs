@@ -2727,6 +2727,43 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn verificar_texturas_em_devolve_hashes_validos_e_ignora_ausentes_invalidos_e_grandes() {
+        let dir = std::env::temp_dir().join(format!("hestia-verificar-texturas-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta de teste");
+        std::fs::create_dir_all(dir.join("sub")).expect("subpasta");
+        std::fs::write(dir.join("sub").join("aninhada.png"), b"xyz").expect("arquivo em subpasta");
+
+        let bytes = b"abc";
+        let esperada = gravar_textura_em(&dir, "valida.png", bytes).expect("grava valida");
+        let grande = std::fs::File::create(dir.join("grande.png")).expect("cria grande");
+        grande
+            .set_len(TEXTURE_BYTES_MAX as u64 + 1)
+            .expect("define tamanho acima do limite");
+
+        let nomes = vec![
+            "valida.png".to_owned(),
+            "ausente.png".to_owned(),
+            "sub".to_owned(),
+            "sub/aninhada.png".to_owned(),
+            "".to_owned(),
+            "../fora.png".to_owned(),
+            "grande.png".to_owned(),
+        ];
+        let mapa = verificar_texturas_em(&dir, &nomes);
+        assert_eq!(mapa.len(), 1, "{mapa:?}");
+        assert_eq!(mapa.get("valida.png"), Some(&esperada.blake3));
+        assert!(!mapa.contains_key("ausente.png"));
+        assert!(!mapa.contains_key("sub"));
+        assert!(!mapa.contains_key("sub/aninhada.png"));
+        assert!(!mapa.contains_key(""));
+        assert!(!mapa.contains_key("../fora.png"));
+        assert!(!mapa.contains_key("grande.png"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     // ── W10c: galeria de capturas ────────────────────────────────────────────
 
     fn pasta_temporaria(sufixo: &str) -> PathBuf {
