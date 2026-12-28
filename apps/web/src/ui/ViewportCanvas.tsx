@@ -1,11 +1,11 @@
 /* eslint-disable max-lines -- a vista reúne planta, 3D, corte e o editor da cota; extrair depois. */
 import * as THREE from 'three';
 import { vperf } from '../editor/vperf.ts';
-import { alvoDoPickDaMalha, corposDoNivel, idDoProjetoDoPick, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoMassa, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
+import { alvoDoPickDaMalha, idDoProjetoDoPick, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoMassa, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { texturas3d } from '../editor/texturas3d.ts';
-import { DARK, LIGHT, AncoraDoZoom, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, pivoDaOrbita, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
-import { cotaExibida, findExactFacePaint, formatQuantity, isComponent, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Component, type Id, type Project, type SectionLevelExtent, type SectionLevelHead } from '@hestia/model';
+import { DARK, LIGHT, AncoraDoZoom, CamadaFantasmas, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, pivoDaOrbita, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type ControladorGpu, type GpuContext, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
+import { cotaExibida, findExactFacePaint, formatQuantity, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Id, type Project, type SectionLevelExtent, type SectionLevelHead } from '@hestia/model';
 import { useShallow } from 'zustand/react/shallow';
 import { editor } from '../editor/controller.ts';
 import { toolLabel, useI18n, useT } from '../editor/i18n.ts';
@@ -79,13 +79,10 @@ import { criarAgendaPreparo3d, podePreaquecer3d } from './preparo3dOcioso.ts';
 import { cliqueAdiadoInicial, decidirCliqueAdiado, type EstadoCliqueAdiado } from './cliqueAdiado.ts';
 import { criarCoalescedorDeDeltas, criarCoalescedorDeValor, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type CoalescedorDeValor, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
 import { armarArrastoNoPonto, cancelarArrasto3d, cancelarArrastoComEsc, girarArrasto3d, girarComponentesSelecionados, moverArrastoNoPonto, ndcDoPonto, type ArrastoComponente3D } from './viewport/arrastoComponente3d.ts';
-import { chaveDicaGizmo, sincronizarModoGizmo, useModoGizmo } from '../editor/modoGizmo.ts';
+import { sincronizarModoGizmo } from '../editor/modoGizmo.ts';
 import { abrirMontagemSeForQuadro } from './quadroJanela/abrir.ts';
-import { alvoComponente3D, calcularNovaMedidaGizmoMm, calcularRotacaoGizmo, centroComponenteMundo, compensarPosicaoAoAlterarMedida, deslocamentoGizmoNoEixoM, eixoDoGizmo, limitesParametroComponente, snapProfundidadeNoVizinho } from './viewport/gizmoComponenteOps.ts';
-import { GizmoInput3D, type GizmoInput3DHandle } from './viewport/gizmoInput3d.tsx';
-import { pontoNoPlanoHorizontal } from './viewport/planoHorizontal.ts';
-import { conectorLigaNoClique, ferramentaDeTracadoMep, permiteArrastoDeCorpo3d } from './viewport/clique3dMep.ts';
-import { pontoNoMelhorPlanoDoEixo } from './viewport/planoEixo.ts';
+import { alvoComponente3D } from './viewport/gizmoComponenteOps.ts';
+import { conectorLigaNoClique, permiteArrastoDeCorpo3d } from './viewport/clique3dMep.ts';
 import { idDaFamiliaArrastada, prepararArrastoDeFamilia, soltarDaPaleta } from '../editor/soltarFamilia.ts';
 import {
   cancelarInsercaoBloco,
@@ -154,21 +151,6 @@ function baseLabelsAtZoom(labels: readonly LabelOp[], zoom: number, cache: { cur
 const CAIXA_DE_SELECAO_STYLE: CSSProperties = {position: 'absolute', display: 'none', pointerEvents: 'none', zIndex: 2, border: '1.5px solid var(--accent)', background: 'color-mix(in srgb, var(--accent) 14%, transparent)', boxSizing: 'border-box' };
 const DRAG_STATUS_COMPONENTE = 'Arraste no 3D · R gira 90° · Alt solta encaixe · Esc cancela';
 
-type AlcaGizmoAtiva = Exclude<AlcaGizmoComponente, 'mover_xy'>;
-
-interface ArrastoGizmo3D {
-  alvo: AlvoComponente3D;
-  alca: AlcaGizmoAtiva;
-  eixo: { x: number; y: number; z: number };
-  posInicial: { x: number; y: number };
-  pontoInicio: { x: number; y: number; z: number };
-  rotacaoInicial: number;
-  medidaInicialMm: number;
-  sessao: object;
-  aplicou: boolean;
-  hitGizmo: HitGizmoComponente;
-}
-
 /** Ganchos da vista 3D para a prévia do Colar alinhado. */
 export interface ViewportCanvasProps {
   /**
@@ -207,7 +189,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   model.current.texturasProgressivas = true;
   model.current.cameraEmMovimento = emMovimento;
   const texturaRafRef = useRef<number | null>(null);
-  const gizmoComp = useRef<GizmoComponente3D | null>(null);
   const previaBlocoRef = useRef<PreviaComponente3D | null>(null);
   // Móveis (texturas e malhas leves chegam aos poucos): pede um quadro quando a cena de móveis termina de atualizar.
   useEffect(() => { const m = model.current; m.moveis.aoAtualizar = () => useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); return () => { m.moveis.aoAtualizar = null; }; }, []);
@@ -263,18 +244,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     if (!pane.isActive) return;
     registrarOrbita3D(m.orbit);
     registrarCena3D({ scene: m.scene, camera: m.orbit.camera });
-    const gizmo = new GizmoComponente3D();
-    gizmoComp.current = gizmo;
-    m.scene.add(gizmo.group);
     const previaBloco = new PreviaComponente3D();
     previaBlocoRef.current = previaBloco;
     m.scene.add(previaBloco.grupo);
     return () => {
       registrarOrbita3D(null);
       registrarCena3D(null);
-      gizmo.group.removeFromParent();
-      gizmo.destruir();
-      if (gizmoComp.current === gizmo) gizmoComp.current = null;
       previaBloco.grupo.removeFromParent();
       previaBloco.destruir();
       if (previaBlocoRef.current === previaBloco) previaBlocoRef.current = null;
@@ -323,7 +298,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const [alcaHover, setAlcaHover] = useState(false);
   const [ready, setReady] = useState(false);
   const cotaRef = useRef<NivelCotaEditorHandle>(null);
-  const gizmoInputRef = useRef<GizmoInput3DHandle>(null);
   const dark = useDark();
   // Esboço do perímetro em edição: só a planta o desenha; o quadro refaz a sobreposição quando ele muda.
   const perim = usePerimeter();
@@ -850,7 +824,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         agendarSombra();
       }
       const alvoGizmo = !st.pastePreview && st.selection.length === 1 ? alvoComponente3D(p, st.selection[0]!) : null;
-      sincronizarModoGizmo(alvoGizmo?.id ?? null); gizmoComp.current?.atualizar(null, m.orbit.camera.position, 'redimensionar'); // alças: camada da seleção
+      sincronizarModoGizmo(alvoGizmo?.id ?? null); // alças: camada da seleção
       const blocoAtivo = useInsercaoBloco.getState().ativo;
       previaBlocoRef.current?.atualizar(
         blocoAtivo ? blocoAtivo.projetoPrevia : null,
@@ -1217,7 +1191,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const pointers = useRef(new Map<number, Pt>());
   /** `pick`: o ponteiro foi o botão esquerdo sem Espaço, então um clique sem arrasto na vista 3D escolhe um elemento (Shift pode ser pan). */
   /** `shiftPending`: Shift com ferramenta de desenho na planta; sem arrasto é clique com shift (trava ortogonal), com arrasto vira pan. */
-  const drag = useRef<{ mode: 'tool' | 'pan' | 'orbit' | 'marquee' | 'componente' | 'gizmo' | 'chamada' | 'alca' | 'none'; start: Pt; last: Pt; moved: boolean; pick: boolean; shiftPending?: boolean }>({ mode: 'none', start: { x: 0, y: 0 }, last: { x: 0, y: 0 }, moved: false, pick: false });
+  const drag = useRef<{ mode: 'tool' | 'pan' | 'orbit' | 'marquee' | 'componente' | 'chamada' | 'alca' | 'none'; start: Pt; last: Pt; moved: boolean; pick: boolean; shiftPending?: boolean }>({ mode: 'none', start: { x: 0, y: 0 }, last: { x: 0, y: 0 }, moved: false, pick: false });
   /** Chamada numerada do preventivo em arrasto: componente, sessão única de desfazer e ponto de partida. */
   const chamadaDrag = useRef<{ id: Id; sessao: object; start: Pt } | null>(null);
   // ---- gesto coalescido (WP-A1): os deltas do ponteiro viram UM orbit/pan e UM `previewTick` por quadro ----
@@ -1225,7 +1199,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const orbitaRaf = useRef<CoalescedorDeDeltas | null>(null);
   /** Pan da 3D: idem, com o `pan()` da órbita. */
   const pan3dRaf = useRef<CoalescedorDeDeltas | null>(null);
-  /** Pedido de redesenho adiado: arrasto de componente/gizmo e pinça já aplicam a geometria por evento. */
+  /** Pedido de redesenho adiado: arrasto de componente e pinça já aplicam a geometria por evento. */
   const pedidoDoGesto = useRef<PedidoDeQuadro | null>(null);
   /** Último ponteiro da prévia de ferramenta na planta, entregue no máximo uma vez por quadro. */
   const previaPonteiro = useRef<CoalescedorDeValor<{ s: Pt; mods: Mods; tool: string }> | null>(null);
@@ -1250,8 +1224,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const arrastoComp = useRef<ArrastoComponente3D | null>(null);
   /** Alça "+" da peça selecionada pressionada no 3D: só vira traçado depois do limiar de arrasto. */
   const alcaArrasto = useRef<{ componentId: Id; ligacaoId: string; iniciada: boolean; vertical?: boolean } | null>(null);
-  /** Arrasto de alça do gizmo 3D do componente selecionado. */
-  const gizmoDrag = useRef<ArrastoGizmo3D | null>(null);
   /** Retângulo da caixa de seleção do corte (DOM, atualizado sem re-render enquanto o botão está preso). */
   const caixaRef = useRef<HTMLDivElement>(null);
   const mostrarCaixa = (a: Pt, b: Pt): void => {
@@ -1362,17 +1334,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         const p = drag.current.last;
         drag.current = { mode: 'none', start: p, last: p, moved: false, pick: false };
         useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
-      }
-      // Esc durante o arrasto de alça do gizmo desfaz a sessão.
-      if (e.key === 'Escape' && gizmoDrag.current) {
-        if (gizmoDrag.current.aplicou) editor.store.undo();
-        gizmoDrag.current = null;
-        const p = drag.current.last;
-        drag.current = { mode: 'none', start: p, last: p, moved: false, pick: false };
-        useUi.setState((st) => ({ previewTick: st.previewTick + 1, status: '' }));
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
@@ -1551,16 +1512,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /**
    * Realce ao passar o cursor sobre o 3D. Um raio por quadro (não por evento de ponteiro): o último ponto ganha.
    */
-  const hover3d = useRef<{ at: Pt | null; mods: Mods; frame: number; gizmo: AlcaGizmoComponente | null; alca: { componentId: Id; ligacaoId: string; vertical?: boolean } | null }>({ at: null, mods: { shift: false, ctrl: false, alt: false }, frame: 0, gizmo: null, alca: null });
-  const DICA_GIZMO: Record<AlcaGizmoComponente, string> = {
-    mover_xy: 'Mover livre no piso/parede · R gira · Alt livre',
-    mover_x: 'Deslizar lateralmente (Shift precisão 1 mm)',
-    mover_y: 'Deslizar frente/trás (Shift precisão 1 mm)',
-    girar: 'Arraste no anel para girar (15° · Alt livre · clique gira 90°)',
-    dim_L: 'Largura (L): arraste para ajustar ou clique para digitar mm',
-    dim_P: 'Profundidade (P): arraste para ajustar ou clique para digitar mm',
-    dim_A: 'Altura (A): arraste para ajustar ou clique para digitar mm',
-  };
+  const hover3d = useRef<{ at: Pt | null; mods: Mods; frame: number; alca: { componentId: Id; ligacaoId: string; vertical?: boolean } | null }>({ at: null, mods: { shift: false, ctrl: false, alt: false }, frame: 0, alca: null });
   const pickHover3d = (s: Pt, mods: Mods): void => {
     hover3d.current.at = s;
     hover3d.current.mods = mods;
@@ -1606,10 +1558,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
         }
         if (alca) {
-          if (hover3d.current.gizmo) {
-            gizmoComp.current?.definirHover(null);
-            hover3d.current.gizmo = null;
-          }
           if (stNow.hover !== null) useUi.setState({ hover: null });
           return;
         }
@@ -1620,21 +1568,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
       if (editor.activeTool.hover3d && editor.activeTool.preview3d) {
         editor.pointer('move', infoDe(at, hover3d.current.mods));
-        return;
-      }
-      const r = host.current?.getBoundingClientRect();
-      const hitGizmo = r ? (gizmoComp.current?.pick(model.current.orbit.camera, ndcDoPonto(at, r)) ?? null) : null;
-      const alca = hitGizmo?.alca ?? null;
-      const mudouGizmo = gizmoComp.current?.definirHover(alca) ?? false;
-      if (hover3d.current.gizmo !== alca) {
-        hover3d.current.gizmo = alca;
-        if (alca) useUi.setState((st) => ({ status: DICA_GIZMO[alca], previewTick: st.previewTick + 1 }));
-        else useUi.setState((st) => ({ status: useModoGizmo.getState().id !== null ? { key: chaveDicaGizmo(useModoGizmo.getState().modo) } : '', previewTick: st.previewTick + 1 }));
-      } else if (mudouGizmo) {
-        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
-      }
-      if (alca) {
-        if (useUi.getState().hover !== null) useUi.setState({ hover: null });
         return;
       }
       const id = elementoSelecionavel3d(at)?.id ?? null;
@@ -1725,9 +1658,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const view = paneState().view;
     // Prévia do Colar alinhado: os cliques de edição são ignorados; orbitar, pan e zoom continuam.
     const emPrevia = paneState().pastePreview !== null;
-    // Com a cota ou o input do gizmo aberto, um clique fora do input aplica e fecha (o input não propaga o pointerdown).
+    // Com a cota aberta, um clique fora do input aplica e fecha (o input não propaga o pointerdown).
     if (cotaRef.current?.fecharSeAberto()) return;
-    if (gizmoInputRef.current?.fecharSeAberto()) return;
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()] as [Pt, Pt];
       gesture.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
@@ -1794,57 +1726,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
               drag.current = { mode: 'alca', start: s, last: s, moved: false, pick: true };
               useUi.setState({ hover: null, ligacaoSelecionada: null });
               return;
-            }
-          }
-        }
-        // Alças do gizmo 3D do componente selecionado (mover, rotação ou dimensões L/A/P) têm prioridade sobre o arrasto no piso.
-        const hitGizmo = ferramentaDeTracadoMep(editor.activeTool.id) ? null : (gizmoComp.current?.pick(model.current.orbit.camera, ndc) ?? null);
-        if (hitGizmo) {
-          const stNow = useUi.getState();
-          const alvo = stNow.selection.length === 1 ? alvoComponente3D(editor.project, stNow.selection[0]!) : null;
-          if (alvo) {
-            if (hitGizmo.alca === 'mover_xy') {
-              const armado = armarArrastoNoPonto(editor.project, alvo.id, model.current.orbit.camera, s, r, stNow.selection, hitGizmo.pontoMundo.z);
-              if (armado) {
-                arrastoComp.current = armado;
-                drag.current = { mode: 'componente', start: s, last: s, moved: false, pick: false };
-                if (stNow.hover) useUi.setState({ hover: null });
-                useUi.setState({ status: DRAG_STATUS_COMPONENTE });
-                return;
-              }
-            } else {
-              const alca = hitGizmo.alca;
-              const eixo = alca === 'girar' ? { x: 0, y: 0, z: 1 } : eixoDoGizmo(alvo, alca);
-              let pontoInicio: { x: number; y: number; z: number } = hitGizmo.pontoMundo;
-              if (alca === 'girar') {
-                const pt = pontoNoPlanoHorizontal(model.current.orbit.camera, ndc, alvo.z);
-                pontoInicio = pt ? { x: pt.x, y: pt.y, z: alvo.z } : { ...hitGizmo.pontoMundo, z: alvo.z };
-              } else {
-                const pt = pontoNoMelhorPlanoDoEixo(model.current.orbit.camera, ndc, hitGizmo.pontoMundo, eixo);
-                if (pt) pontoInicio = pt;
-              }
-              const paramKey = alca === 'dim_L' ? 'L' : alca === 'dim_A' ? 'A' : alca === 'dim_P' ? 'P' : null;
-              const medidaInicialMm =
-                paramKey === null
-                  ? 0
-                  : (hitGizmo.valorAtualMm ?? (paramKey === 'L' ? alvo.Lmm : paramKey === 'A' ? alvo.Amm : alvo.Pmm));
-              if (medidaInicialMm !== undefined) {
-                gizmoDrag.current = {
-                  alvo,
-                  alca,
-                  eixo,
-                  posInicial: { x: alvo.x, y: alvo.y },
-                  pontoInicio,
-                  rotacaoInicial: alvo.rotation,
-                  medidaInicialMm,
-                  sessao: {},
-                  aplicou: false,
-                  hitGizmo,
-                };
-                drag.current = { mode: 'gizmo', start: s, last: s, moved: false, pick: false };
-                if (stNow.hover) useUi.setState({ hover: null });
-                return;
-              }
             }
           }
         }
@@ -2078,113 +1959,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           if (useUi.getState().hover) useUi.setState({ hover: null });
         }
         d.last = s;
-        return;
-      }
-      if (d.mode === 'gizmo') {
-        const g = gizmoDrag.current;
-        if (g) {
-          if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
-          if (d.moved) {
-            const rect = host.current!.getBoundingClientRect();
-            const ndc = ndcDoPonto(s, rect);
-            const cam = model.current.orbit.camera;
-            if (g.alca === 'girar') {
-              const pt = pontoNoPlanoHorizontal(cam, ndc, g.alvo.z);
-              if (pt) {
-                const rotacao = calcularRotacaoGizmo(centroComponenteMundo(g.alvo), g.pontoInicio, pt, g.rotacaoInicial, !e.altKey);
-                const versao = editor.store.version;
-                editor.store.transaction(
-                  'Girar componente',
-                  () => {
-                    editor.store.exec({ type: 'updateComponent', id: g.alvo.id, patch: { rotation: rotacao } });
-                  },
-                  g.sessao,
-                );
-                if (editor.store.version !== versao) g.aplicou = true;
-                const graus = Math.round((rotacao * 180) / Math.PI);
-                useUi.setState({ status: `Rotação: ${graus}° · Alt rotação livre · Esc cancela` });
-              }
-            } else if (g.alca === 'mover_x' || g.alca === 'mover_y') {
-              const pontoAtual = pontoNoMelhorPlanoDoEixo(cam, ndc, g.pontoInicio, g.eixo);
-              if (pontoAtual) {
-                const deslocM = deslocamentoGizmoNoEixoM(g.eixo, g.pontoInicio, pontoAtual, e.shiftKey ? 1 : 10);
-                const versao = editor.store.version;
-                editor.store.transaction(
-                  'Mover componente',
-                  () => {
-                    editor.store.exec({
-                      type: 'updateComponent',
-                      id: g.alvo.id,
-                      patch: { x: g.posInicial.x + g.eixo.x * deslocM, y: g.posInicial.y + g.eixo.y * deslocM },
-                    });
-                  },
-                  g.sessao,
-                );
-                if (editor.store.version !== versao) g.aplicou = true;
-                useUi.setState({ status: `Deslocamento: ${Math.round(deslocM * 1000)} mm · Shift precisão 1 mm · Esc cancela` });
-              }
-            } else {
-              const pontoAtual = pontoNoMelhorPlanoDoEixo(cam, ndc, g.pontoInicio, g.eixo);
-              if (pontoAtual) {
-                const paramKey = g.alca === 'dim_L' ? 'L' : g.alca === 'dim_A' ? 'A' : 'P';
-                const limites = limitesParametroComponente(editor.project, g.alvo.id, paramKey);
-                let novaMm = calcularNovaMedidaGizmoMm(
-                  g.alvo,
-                  g.alca,
-                  g.pontoInicio,
-                  pontoAtual,
-                  g.medidaInicialMm,
-                  limites.min,
-                  limites.max,
-                  e.shiftKey ? 1 : 10,
-                );
-                const c = editor.project.elements[g.alvo.id];
-                if (isComponent(c)) {
-                  let snappou = false;
-                  let patch: Partial<Omit<Component, 'id' | 'kind' | 'order'>> = {
-                    values: { ...(c.values ?? {}), [paramKey]: novaMm },
-                  };
-                  if (g.alca === 'dim_P') {
-                    if (!e.altKey) {
-                      const vizinhos = corposDoNivel(editor.project, c.levelId, new Set([c.id]));
-                      const snapped = snapProfundidadeNoVizinho(g.alvo, g.medidaInicialMm, novaMm, vizinhos);
-                      const minLim = limites.min ?? 100;
-                      const maxLim = limites.max !== undefined ? Math.max(minLim, limites.max) : Infinity;
-                      const limitado = Math.min(maxLim, Math.max(minLim, snapped));
-                      if (limitado !== novaMm) {
-                        novaMm = limitado;
-                        snappou = true;
-                      }
-                    }
-                    const pos = compensarPosicaoAoAlterarMedida(g.alvo, g.alca, g.medidaInicialMm, novaMm);
-                    patch = {
-                      x: pos.x,
-                      y: pos.y,
-                      values: { ...(c.values ?? {}), P: novaMm },
-                    };
-                  }
-                  const versao = editor.store.version;
-                  editor.store.transaction(
-                    'Redimensionar componente',
-                    () => {
-                      editor.store.exec({
-                        type: 'updateComponent',
-                        id: c.id,
-                        patch,
-                      });
-                    },
-                    g.sessao,
-                  );
-                  if (editor.store.version !== versao) g.aplicou = true;
-                  const sufixoSnap = snappou ? ' (alinhado ao vizinho)' : '';
-                  useUi.setState({ status: `${paramKey}: ${Math.round(novaMm)} mm${sufixoSnap} · Shift precisão 1 mm · Alt solta encaixe · Esc cancela` });
-                }
-              }
-            }
-          }
-          d.last = s;
-          pedirQuadroDoGesto();
-        }
         return;
       }
       if (d.mode === 'componente') {
@@ -2520,30 +2294,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       return;
     }
     const d = drag.current;
-    if (d.mode === 'gizmo') {
-      const g = gizmoDrag.current;
-      gizmoDrag.current = null;
-      if (g && !d.moved) {
-        if (g.alca === 'girar') {
-          girarComponentesSelecionados(editor.project, [g.alvo.id], e.shiftKey ? Math.PI / 2 : -Math.PI / 2);
-        } else if (g.alca === 'dim_L' || g.alca === 'dim_A' || g.alca === 'dim_P') {
-          const rect = host.current!.getBoundingClientRect();
-          gizmoInputRef.current?.abrir(
-            {
-              id: g.alvo.id,
-              alca: g.alca,
-              valorAtualMm: g.medidaInicialMm,
-              ndc: g.hitGizmo.ndc,
-            },
-            { width: rect.width, height: rect.height },
-          );
-        }
-      }
-      if (d.moved && document.activeElement?.tagName === 'SELECT') (document.activeElement as HTMLElement).blur();
-      drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
-      useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
-      return;
-    }
     if (d.mode === 'alca') {
       const a = alcaArrasto.current;
       alcaArrasto.current = null;
@@ -2777,10 +2527,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (alcaArrasto.current?.iniciada) editor.activeTool.cancel?.();
       alcaArrasto.current = null;
     }
-    if (d.mode === 'gizmo') {
-      if (gizmoDrag.current?.aplicou) editor.store.undo();
-      gizmoDrag.current = null;
-    }
     if (d.mode === 'componente') { cancelarArrasto3d(arrastoComp.current); arrastoComp.current = null; }
     if (d.mode === 'chamada') { chamadaDrag.current = null; }
     if (d.mode === 'tool' && !downAdiado.current && !d.shiftPending) editor.activeTool.cancel?.();
@@ -2892,14 +2638,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const handleKind = sectionHandleDrag.current?.handle.kind;
   const handleAxis = sectionLevelDrag.current ? 'vertical' : sectionLevelGripDrag.current ? 'horizontal' : handleKind ? (handleKind === 'sill' || handleKind === 'head' ? 'vertical' : 'horizontal') : null;
   const cursorCss =
-    ui.view === '3d' && drag.current.mode === 'none' && hover3d.current.gizmo !== null
-      ? 'grab'
-      : ui.view === '3d' && drag.current.mode === 'none' && alcaHover
+    ui.view === '3d' && drag.current.mode === 'none' && alcaHover
         ? 'pointer'
         : cursorForView({
           view: ui.view,
           tool: ui.tool,
-          // A caixa usa a seta (Selecionar), como a planta; só pan/orbit (e o arrasto de componente/gizmo já pegado) pedem a mão.
+          // A caixa usa a seta (Selecionar), como a planta; só pan/orbit (e o arrasto de componente já pegado) pedem a mão.
           drag:
             drag.current.mode === 'marquee' || drag.current.mode === 'alca'
               ? 'none'
@@ -2907,7 +2651,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
                 ? drag.current.moved
                   ? 'pan'
                   : 'none'
-                : drag.current.mode === 'componente' || drag.current.mode === 'gizmo'
+                : drag.current.mode === 'componente'
                   ? drag.current.moved
                     ? 'pan'
                     : 'none'
@@ -2948,7 +2692,6 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       {ui.view === '3d' && (
         <CotasEsquadria3DOverlay vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }} />
       )}
-      <GizmoInput3D ref={gizmoInputRef} />
       <div ref={caixaRef} style={CAIXA_DE_SELECAO_STYLE} />
       <div className="labels" aria-hidden="true">
         <span ref={levelChipRef} className="dim-label" style={{ left: 0, top: 0, display: 'none' }} />
