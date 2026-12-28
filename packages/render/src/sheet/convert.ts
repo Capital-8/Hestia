@@ -1,7 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { hatchMinPitch, meiaAlturaLetraMm } from '@hestia/model';
 import { mix } from '../plan/color.ts';
-import type { LabelOp, PlanDrawList, PlanTheme } from '../plan/types.ts';
+import type { LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
 import { ALFA_QUE_ESCONDE, entradaDoIndice, indiceDeOclusores, oclusorDe, oclusorDoTexto, recortarPaginacao } from './recorteHachura.ts';
 import { coberturaMediaHachura, HATCH_PITCH_MM, hatchPartsOf } from './hatch.ts';
 import type { HachuraDeTela, SheetFill, SheetPath, SheetPoint, SheetText, ViewportParts } from './types.ts';
@@ -240,6 +240,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
       });
     }
   }
+  const larguraMm = (s: Pick<StrokeOp, 'widthPx' | 'papel'>): number => (s.papel ? Math.max(s.widthPx / SHEET_PX_PER_MM, s.papel.mm * (s.papel.fator ?? 1)) : s.widthPx * SCREEN_PX_MM);
   const strokePaths: SheetPath[] = list.strokes.map((s) => ({
     pts: s.pts.map(to),
     closed: s.closed,
@@ -249,7 +250,8 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     // tracejado de 0,01 mm, que saía contínuo no PDF).
     // Alguns traços (viga, contorno de sapata) trazem `widthPx: 1` fixo com `papel`: o piso é o peso de papel, senão
     // saem com 0,001 mm e somem da prancha (issue #70).
-    widthMm: s.papel ? Math.max(s.widthPx / SHEET_PX_PER_MM, s.papel.mm * (s.papel.fator ?? 1)) : s.widthPx * SCREEN_PX_MM,
+    widthMm: larguraMm(s),
+    ...(s.afinadaDe ? { afinadaDeMm: larguraMm(s.afinadaDe) } : {}),
     color: s.tenue ? inkOf(s.color, s.alpha) : contrasteDePapel(inkOf(s.color, s.alpha), theme.ink),
     ...(s.dash ? { dashMm: [s.dash[0] * SCREEN_PX_MM, s.dash[1] * SCREEN_PX_MM] as [number, number] } : {}),
   }));
