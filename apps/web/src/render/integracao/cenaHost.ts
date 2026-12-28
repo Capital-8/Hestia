@@ -44,10 +44,11 @@ import { useUi } from '../../editor/state.ts';
 import { texturas3d } from '../../editor/texturas3d.ts';
 import { visibilityOf } from '../../editor/viewVisibility.ts';
 import { baseAtual, carregarCatalogo, catalogoEmCache } from '../../editor/texturasOnline.ts';
-import { buildSceneContent } from '../../plugins/sceneExport.ts';
+import { buildSceneContent, contextoDeExtracao, extractElementMeshes } from '../../plugins/sceneExport.ts';
 import { CacheExtracaoCena } from '../../plugins/cacheExtracaoCena.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { criarClienteCena, type ClienteCena } from './cenaWorker.ts';
+import { extrairComponentesLocais, usarInstanciasComponentes } from './componentesLocais.ts';
 import { emDesktopComRender } from '../portaTauri.ts';
 import { avisoDeTexturaDeBloco, texturaLocalDeBloco } from './texturasBlocos.ts';
 import { resolverTexturasJaEmCache } from './armazemTexturas.ts';
@@ -70,7 +71,7 @@ export interface OpcoesCena {
  * (W72: `render` não conta — mexer num controle do painel não refaz a cena) E pelo estado de visibilidade (A5):
  * a visibilidade não muda o projeto, mas muda o que a cena desenha.
  */
-let headless: { projectId: string; projeto: Project; visibilidade: string; cena: ModelScene } | null = null;
+let headless: { projectId: string; projeto: Project; visibilidade: string; semComponentes: boolean; cena: ModelScene } | null = null;
 const cacheExtracao = new CacheExtracaoCena();
 
 /** Estatísticas do cache incremental de extração por entidade (diagnóstico/benchmark). */
@@ -92,7 +93,7 @@ export function chaveDeVisibilidade(visibilidade?: EstadoDaVista): string {
   return `${ocultos && ocultos.size > 0 ? [...ocultos].sort().join(',') : ''}|${categorias && categorias.size > 0 ? [...categorias].sort().join(',') : ''}`;
 }
 
-function cenaFonte(p: Project, visibilidade: EstadoDaVista | undefined, projectId: string): Object3D | null {
+function cenaFonte(p: Project, visibilidade: EstadoDaVista | undefined, projectId: string, semComponentes = false): Object3D | null {
   // A cena da vista 3D NÃO é usada: ela só é montada quando a vista aparece e fica vazia/desatualizada
   // enquanto o usuário edita na planta — o render recebia "23 entidades, 0 com malha" e a construção
   // sumia (teste no app, 2026-11-27). Reaproveitamos a `ModelScene` headless no mesmo projeto para
@@ -101,7 +102,13 @@ function cenaFonte(p: Project, visibilidade: EstadoDaVista | undefined, projectI
   const ocultos = visibilidade?.ocultos;
   const mesmoProjeto = headless !== null && headless.projectId === projectId;
   try {
-    if (!headless || !mesmoProjeto || !projetoIgualSemRender(headless.projeto, p, ['render', 'vento']) || headless.visibilidade !== chave) {
+    if (
+      !headless ||
+      !mesmoProjeto ||
+      !projetoIgualSemRender(headless.projeto, p, ['render', 'vento']) ||
+      headless.visibilidade !== chave ||
+      headless.semComponentes !== semComponentes
+    ) {
       const cena = mesmoProjeto ? headless!.cena : new ModelScene({ moveis: { sincrono: true } });
       if (!mesmoProjeto && headless) {
         headless.cena.dispose();
@@ -110,8 +117,15 @@ function cenaFonte(p: Project, visibilidade: EstadoDaVista | undefined, projectI
       cena.texturas = texturas3d;
       const doEditor = editor.project === p;
       const niveis = p.levels.map((l) => (doEditor ? editor.resolved(l.id) : resolveLevelTs(p, l.id)));
-      cena.update(p, niveis, { edges: false, shadows: true, dark: false, semArestas: true, ...(ocultos && ocultos.size > 0 ? { hidden: ocultos } : {}) });
-      headless = { projectId, projeto: p, visibilidade: chave, cena };
+      cena.update(p, niveis, {
+        edges: false,
+        shadows: true,
+        dark: false,
+        semArestas: true,
+        semComponentes,
+        ...(ocultos && ocultos.size > 0 ? { hidden: ocultos } : {}),
+      });
+      headless = { projectId, projeto: p, visibilidade: chave, semComponentes, cena };
     }
     return headless.cena.scene;
   } catch {
@@ -179,7 +193,7 @@ export async function montarCenaDoProjetoAsync(p: Project, opcoes: OpcoesCena, c
   }
   // Cede um tick após reidratação das malhas antes de juntar materiais/blocos/texturas.
   await new Promise<void>((r) => setTimeout(r, 0));
-  return montarCena(p, opcoes, visibilidade, malhas, cliente.ultimaVegetacao);
+  return montarCena(p, opcoes, visibilidade, malhas, cliente.ultimaVegetacao, cliente.ultimosTransforms);
 }
 
 /** O cliente do worker de cena do app (criado na primeira vez; indisponível sem `Worker`). */
@@ -211,6 +225,7 @@ function montarCena(
   visibilidade: EstadoDaVista,
   malhas: ReadonlyMap<string, SceneMesh> | null,
   vegetacaoPronta?: ReturnType<typeof conteudoDeVegetacao> | null,
+  transformsProntos?: ReadonlyMap<string, number[]> | null,
 ): SceneSnapshot {
   contarCenaMontada();
   const t0 = agoraMs();
@@ -218,7 +233,28 @@ function montarCena(
   // W9: os blocos levam a textura embutida só no desktop (o cache de texturas é do app nativo); web/WASM fica congelado.
   // A5: a visibilidade da vista 3D (ocultos, categorias desligadas) vale para blocos e componentes da biblioteca.
   const projectId = opcoes.projectId && opcoes.projectId !== '' ? opcoes.projectId : `projeto:${p.name}`;
-  const fonte = malhas ? null : cenaFonte(p, visibilidade, projectId);
+  let malhasEfetivas = malhas;
+  let transformsEfetivos = transformsProntos ?? undefined;
+  let fonte: Object3D | null = null;
+  if (!malhas) {
+    const { materialPrincipal, materiaisValidos } = contextoDeExtracao(p);
+    let comp: { meshes: Map<string, SceneMesh>; transforms: Map<string, number[]> } | null = null;
+    if (usarInstanciasComponentes()) {
+      try {
+        comp = extrairComponentesLocais(p, visibilidade?.ocultos, visibilidade?.categoriasOcultas, materiaisValidos);
+      } catch {
+        comp = null;
+      }
+    }
+    fonte = cenaFonte(p, visibilidade, projectId, comp !== null);
+    if (comp && fonte) {
+      const extraidas = extractElementMeshes(fonte, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao);
+      for (const [id, mesh] of comp.meshes) extraidas.set(id, mesh);
+      malhasEfetivas = extraidas;
+      transformsEfetivos = comp.transforms;
+      fonte = null;
+    }
+  }
   const t1 = agoraMs();
   const texturas = texturasDaCena(p);
   const bruto = buildSceneContent(
@@ -229,7 +265,8 @@ function montarCena(
     {},
     visibilidade,
     cacheExtracao,
-    malhas ?? undefined,
+    malhasEfetivas ?? undefined,
+    transformsEfetivos,
   );
   // W56: `basica:` ganha normal/rugosidade do catálogo homônimo e dos `.webp` locais empacotados (só no desktop).
   const conteudo = completarMapasDaBiblioteca(bruto, p, { ...texturas, locais: emDesktopComRender() });

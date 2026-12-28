@@ -30,6 +30,7 @@ export interface MeshHashInput {
 }
 
 const encoder = new TextEncoder();
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 /** `blake3:<64 hex>` do fluxo `HSM1` da malha. */
 export function meshHashOf(mesh: MeshHashInput): string {
@@ -87,10 +88,27 @@ export function meshHashOf(mesh: MeshHashInput): string {
   u32(0); // indexType = u32
   u32(0); // reservado
 
-  for (let i = 0; i < positions.length; i += 1) f32(positions[i]!);
-  if (hasNormals) for (let i = 0; i < normals.length; i += 1) f32(normals[i]!);
-  if (hasUvs) for (let i = 0; i < uvs.length; i += 1) f32(uvs[i]!);
-  for (let i = 0; i < indices.length; i += 1) u32(indices[i]!);
+  const escreverF32 = (src: ArrayLike<number>): void => {
+    if (LITTLE_ENDIAN && (offset & 3) === 0 && src.length > 0) {
+      new Float32Array(buffer.buffer, buffer.byteOffset + offset, src.length).set(src);
+      offset += src.length * 4;
+      return;
+    }
+    for (let i = 0; i < src.length; i += 1) f32(src[i]!);
+  };
+  const escreverU32 = (src: ArrayLike<number>): void => {
+    if (LITTLE_ENDIAN && (offset & 3) === 0 && src.length > 0) {
+      new Uint32Array(buffer.buffer, buffer.byteOffset + offset, src.length).set(src);
+      offset += src.length * 4;
+      return;
+    }
+    for (let i = 0; i < src.length; i += 1) u32(src[i]!);
+  };
+
+  escreverF32(positions);
+  if (hasNormals) escreverF32(normals);
+  if (hasUvs) escreverF32(uvs);
+  escreverU32(indices);
 
   for (const { group, id, pad } of groupEntries) {
     u32(group.start);

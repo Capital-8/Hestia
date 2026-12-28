@@ -134,6 +134,11 @@ export interface Scene3DOptions {
    * ângulo custam a quinta parte da montagem de um nível e nunca chegam ao contrato de cena.
    */
   semArestas?: boolean;
+  /**
+   * Não inclui componentes da biblioteca nos lotes do nível (`buildComponentSolids`). Usado pela
+   * extração de render quando os componentes saem deduplicados em espaço local + `transform`.
+   */
+  semComponentes?: boolean;
 }
 
 /** Ângulo (graus) acima do qual uma aresta da malha é desenhada. */
@@ -359,6 +364,7 @@ export class ModelScene {
   private halftoneCats: ReadonlySet<GraphicsCategory> = new Set();
   /** Projeto sem os elementos ocultos: genéricos e CAD não têm construtor por id (ver `montarNivel`). */
   private semOcultos: Project | null = null;
+  private semComponentes = false;
   /** Projeto só com os elementos revelados: os genéricos do Reveal saem daqui (idem). */
   private soRevelados: Project | null = null;
   /** Materiais por chave (ver `Materiais3D`). */
@@ -893,6 +899,7 @@ export class ModelScene {
     // Hide in View/Reveal: guardados para `montarNivel` (o filtro por id acontece antes dos builders) e na chave do nível.
     this.ocultos = opt.hidden ?? NADA;
     this.revelados = opt.revealed ?? NADA;
+    this.semComponentes = opt.semComponentes === true;
     this.semOcultos = this.ocultos.size ? projetoComElementos(p, (id) => !this.ocultos.has(id)) : p;
     this.soRevelados = this.revelados.size ? projetoComElementos(p, (id) => this.revelados.has(id) && !this.ocultos.has(id)) : p;
     this.recalcularPlanosLod(p, levels);
@@ -910,6 +917,7 @@ export class ModelScene {
         // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
         JSON.stringify(opt.toneCategories ?? {}),
         JSON.stringify(opt.apresentacoes ?? {}),
+        this.semComponentes,
       ]),
       // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
       { ocultos: this.ocultos, revelados: this.revelados },
@@ -2036,7 +2044,9 @@ export class ModelScene {
     // As placas têm camada própria (`placas3d.ts`) e não entram no lote do nível.
     const pComponentes = semComponentesPlaca(pGen);
     const planoLod = this.lodPlanos.get(lv.levelId);
-    const componentes = buildComponentSolids(pComponentes, lv.levelId, planoLod && planoLod.simples.size > 0 ? { lodSimples: planoLod.simples } : undefined).filter((b) => shown(b.category));
+    const componentes = this.semComponentes
+      ? []
+      : buildComponentSolids(pComponentes, lv.levelId, planoLod && planoLod.simples.size > 0 ? { lodSimples: planoLod.simples } : undefined).filter((b) => shown(b.category));
     if (shown('component')) this.moveis.montar(grupo, this.mats, p, lv.levelId, this.frame.shadows, this.ocultos);
     const batches: LoteSolido[] = [
       ...paredes.batches,

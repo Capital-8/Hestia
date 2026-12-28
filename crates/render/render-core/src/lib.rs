@@ -24,6 +24,7 @@ pub mod bvh;
 pub mod cache;
 pub mod camera;
 pub mod delta;
+pub mod diagnostico_geometria;
 pub mod exr;
 pub mod hash;
 pub mod ies;
@@ -44,6 +45,7 @@ pub use bvh::{Aabb, Bvh, BvhError, BvhNode, Hit, LEAF_MAX_TRIANGLES, SAH_BINS};
 pub use cache::MeshCache;
 pub use camera::{taa_grid_jitter, taa_grid_jitter_ndc, Camera, CameraBasis, Projection};
 pub use delta::{apply_delta_atomic, apply_delta_atomic_with_warnings, DeltaError};
+pub use diagnostico_geometria::{diagnosticar_cena, diagnosticar_entidade, DiagnosticoEntidade, DiagnosticoGeometria};
 pub use hash::{
     blake3_bytes, blake3_hex, blake3_tagged, canonical_json, canonical_number, file_hash, mesh_hash, scene_hash, scene_manifest, settings_hash, sha256_hex,
     texture_hash,
