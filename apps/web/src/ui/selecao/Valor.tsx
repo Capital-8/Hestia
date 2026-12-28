@@ -15,8 +15,14 @@ export function dentro(centro: number, lado: number, vista: number): number {
   return Math.max(lado / 2 + BORDA, Math.min(vista - lado / 2 - BORDA, centro));
 }
 
+/** Centro de uma etiqueta cuja borda começa em `em` e segue na direção unitária `u`. */
+export function aoLongo(em: Pt, u: Pt, w: number, h: number): Pt {
+  const meia = (Math.abs(u.x) * w + Math.abs(u.y) * h) / 2;
+  return { x: em.x + u.x * meia, y: em.y + u.y * meia };
+}
+
 /** Etiqueta de medida: clicar abre o campo; Enter aplica e Esc desiste. */
-export function Valor({ em, texto, inicial, aplicar, titulo }: { em: Pt; texto: string; inicial?: string; aplicar?: (digitado: string) => void; titulo?: string }): ReactElement {
+export function Valor({ em, texto, inicial, aplicar, titulo, fuga }: { em: Pt; fuga?: Pt; texto: string; inicial?: string; aplicar?: (digitado: string) => void; titulo?: string }): ReactElement {
   const [campo, setCampo] = useState<string | null>(null);
   const estilo = { left: em.x, top: em.y };
   const ref = useRef<HTMLElement | null>(null);
@@ -25,8 +31,10 @@ export function Valor({ em, texto, inicial, aplicar, titulo }: { em: Pt; texto: 
     const el = ref.current;
     const camada = el?.parentElement;
     if (!el || !camada) return;
-    el.style.left = `${dentro(em.x, el.offsetWidth, camada.clientWidth)}px`;
-    el.style.top = `${dentro(em.y, el.offsetHeight, camada.clientHeight)}px`;
+    // `fuga`: a etiqueta fica inteira além de `em` (fim da seta), sem cobrir a ponta.
+    const c = fuga ? aoLongo(em, fuga, el.offsetWidth, el.offsetHeight) : em;
+    el.style.left = `${dentro(c.x, el.offsetWidth, camada.clientWidth)}px`;
+    el.style.top = `${dentro(c.y, el.offsetHeight, camada.clientHeight)}px`;
   });
   const guardar = (el: HTMLElement | null): void => {
     ref.current = el;
