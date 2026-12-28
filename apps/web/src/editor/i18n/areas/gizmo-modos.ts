@@ -1,4 +1,4 @@
-/* Modos do gizmo do componente (Mover/Redimensionar) e seletor de encaixe do arrasto. Chaves ui_gz_* e ui_en_*. Sete idiomas; a paridade é garantida pelo tipo. */
+/* Barrinha e modos da seleção (ui_sel_*, ui_gz_*) e seletor de encaixe do arrasto (ui_en_*). Sete idiomas; a paridade é garantida pelo tipo. */
 export const PT_GIZMO_MODOS = {
   ui_gz_dica_mover: 'Mover · Tab: redimensionar · R gira 90° · Alt solta o encaixe',
   ui_gz_dica_redim: 'Redimensionar · Tab: mover · arraste uma seta (L, P ou A) ou clique para digitar · Alt solta o encaixe',
@@ -14,6 +14,20 @@ export const PT_GIZMO_MODOS = {
   ui_en_status_parede_vizinho: 'Encaixe: parede + vizinho.',
   ui_en_status_livre: 'Encaixe: livre (sem encaixe).',
   ui_en_status_alt: 'Encaixe solto com Alt.',
+  ui_sel_dica_girar: 'Girar · arraste o anel (de 15 em 15°; Alt solta) ou clique no ângulo para digitar',
+  ui_sel_mover: 'Mover',
+  ui_sel_girar: 'Girar',
+  ui_sel_tamanho: 'Tamanho',
+  ui_sel_copiar: 'Copiar',
+  ui_sel_excluir: 'Excluir',
+  ui_sel_sem_tamanho: 'Esta seleção não tem medida que se altere',
+  ui_sel_sem_giro: 'Portas e janelas não giram',
+  ui_sel_angulo: 'Ângulo',
+  ui_sel_largura: 'Largura',
+  ui_sel_profundidade: 'Profundidade',
+  ui_sel_altura: 'Altura',
+  ui_sel_distancia: 'Distância',
+  ui_sel_elevacao: 'Elevação',
 };
 
 export const EN_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
@@ -31,6 +45,20 @@ export const EN_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
   ui_en_status_parede_vizinho: 'Snap: wall + neighbor.',
   ui_en_status_livre: 'Snap: free (no snapping).',
   ui_en_status_alt: 'Snapping released with Alt.',
+  ui_sel_dica_girar: 'Rotate · drag the ring (15° steps; Alt releases) or click the angle to type',
+  ui_sel_mover: 'Move',
+  ui_sel_girar: 'Rotate',
+  ui_sel_tamanho: 'Size',
+  ui_sel_copiar: 'Copy',
+  ui_sel_excluir: 'Delete',
+  ui_sel_sem_tamanho: 'This selection has no adjustable measure',
+  ui_sel_sem_giro: 'Doors and windows do not rotate',
+  ui_sel_angulo: 'Angle',
+  ui_sel_largura: 'Width',
+  ui_sel_profundidade: 'Depth',
+  ui_sel_altura: 'Height',
+  ui_sel_distancia: 'Distance',
+  ui_sel_elevacao: 'Elevation',
 };
 
 export const ES_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
@@ -48,6 +76,20 @@ export const ES_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
   ui_en_status_parede_vizinho: 'Encaje: muro + vecino.',
   ui_en_status_livre: 'Encaje: libre (sin encaje).',
   ui_en_status_alt: 'Encaje suelto con Alt.',
+  ui_sel_dica_girar: 'Girar · arrastra el anillo (de 15 en 15°; Alt libera) o haz clic en el ángulo para escribir',
+  ui_sel_mover: 'Mover',
+  ui_sel_girar: 'Girar',
+  ui_sel_tamanho: 'Tamaño',
+  ui_sel_copiar: 'Copiar',
+  ui_sel_excluir: 'Eliminar',
+  ui_sel_sem_tamanho: 'Esta selección no tiene medidas modificables',
+  ui_sel_sem_giro: 'Puertas y ventanas no giran',
+  ui_sel_angulo: 'Ángulo',
+  ui_sel_largura: 'Ancho',
+  ui_sel_profundidade: 'Fondo',
+  ui_sel_altura: 'Altura',
+  ui_sel_distancia: 'Distancia',
+  ui_sel_elevacao: 'Elevación',
 };
 
 export const DE_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
@@ -65,6 +107,20 @@ export const DE_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
   ui_en_status_parede_vizinho: 'Einrasten: Wand + Nachbar.',
   ui_en_status_livre: 'Einrasten: frei (ohne Einrasten).',
   ui_en_status_alt: 'Einrasten mit Alt gelöst.',
+  ui_sel_dica_girar: 'Drehen · Ring ziehen (15°-Schritte; Alt löst) oder auf den Winkel klicken und eintippen',
+  ui_sel_mover: 'Verschieben',
+  ui_sel_girar: 'Drehen',
+  ui_sel_tamanho: 'Größe',
+  ui_sel_copiar: 'Kopieren',
+  ui_sel_excluir: 'Löschen',
+  ui_sel_sem_tamanho: 'Diese Auswahl hat kein änderbares Maß',
+  ui_sel_sem_giro: 'Türen und Fenster drehen sich nicht',
+  ui_sel_angulo: 'Winkel',
+  ui_sel_largura: 'Breite',
+  ui_sel_profundidade: 'Tiefe',
+  ui_sel_altura: 'Höhe',
+  ui_sel_distancia: 'Abstand',
+  ui_sel_elevacao: 'Höhenlage',
 };
 
 export const FR_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
@@ -82,6 +138,20 @@ export const FR_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
   ui_en_status_parede_vizinho: 'Accrochage : mur + voisin.',
   ui_en_status_livre: 'Accrochage : libre (sans accrochage).',
   ui_en_status_alt: 'Accrochage désactivé avec Alt.',
+  ui_sel_dica_girar: "Pivoter · faites glisser l'anneau (pas de 15° ; Alt libère) ou cliquez sur l'angle pour saisir",
+  ui_sel_mover: 'Déplacer',
+  ui_sel_girar: 'Pivoter',
+  ui_sel_tamanho: 'Taille',
+  ui_sel_copiar: 'Copier',
+  ui_sel_excluir: 'Supprimer',
+  ui_sel_sem_tamanho: "Cette sélection n'a aucune mesure modifiable",
+  ui_sel_sem_giro: 'Les portes et fenêtres ne pivotent pas',
+  ui_sel_angulo: 'Angle',
+  ui_sel_largura: 'Largeur',
+  ui_sel_profundidade: 'Profondeur',
+  ui_sel_altura: 'Hauteur',
+  ui_sel_distancia: 'Distance',
+  ui_sel_elevacao: 'Élévation',
 };
 
 export const IT_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
@@ -99,6 +169,20 @@ export const IT_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
   ui_en_status_parede_vizinho: 'Aggancio: parete + vicino.',
   ui_en_status_livre: 'Aggancio: libero (senza aggancio).',
   ui_en_status_alt: 'Aggancio disattivato con Alt.',
+  ui_sel_dica_girar: "Ruota · trascina l'anello (passi di 15°; Alt libera) o fai clic sull'angolo per digitare",
+  ui_sel_mover: 'Sposta',
+  ui_sel_girar: 'Ruota',
+  ui_sel_tamanho: 'Misure',
+  ui_sel_copiar: 'Copia',
+  ui_sel_excluir: 'Elimina',
+  ui_sel_sem_tamanho: 'Questa selezione non ha misure modificabili',
+  ui_sel_sem_giro: 'Porte e finestre non ruotano',
+  ui_sel_angulo: 'Angolo',
+  ui_sel_largura: 'Larghezza',
+  ui_sel_profundidade: 'Profondità',
+  ui_sel_altura: 'Altezza',
+  ui_sel_distancia: 'Distanza',
+  ui_sel_elevacao: 'Quota',
 };
 
 export const PL_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
@@ -116,4 +200,18 @@ export const PL_GIZMO_MODOS: Record<keyof typeof PT_GIZMO_MODOS, string> = {
   ui_en_status_parede_vizinho: 'Przyciąganie: ściana + sąsiad.',
   ui_en_status_livre: 'Przyciąganie: swobodne (bez przyciągania).',
   ui_en_status_alt: 'Przyciąganie wyłączone klawiszem Alt.',
+  ui_sel_dica_girar: 'Obróć · przeciągnij pierścień (co 15°; Alt zwalnia) albo kliknij kąt, by wpisać',
+  ui_sel_mover: 'Przesuń',
+  ui_sel_girar: 'Obróć',
+  ui_sel_tamanho: 'Rozmiar',
+  ui_sel_copiar: 'Kopiuj',
+  ui_sel_excluir: 'Usuń',
+  ui_sel_sem_tamanho: 'Ten wybór nie ma wymiarów do zmiany',
+  ui_sel_sem_giro: 'Drzwi i okna się nie obracają',
+  ui_sel_angulo: 'Kąt',
+  ui_sel_largura: 'Szerokość',
+  ui_sel_profundidade: 'Głębokość',
+  ui_sel_altura: 'Wysokość',
+  ui_sel_distancia: 'Odległość',
+  ui_sel_elevacao: 'Rzędna',
 };

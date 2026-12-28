@@ -1,0 +1,26 @@
+/* Camada da seleção: linhas de 1,5 px, marcas abertas, cores suaves. Violeta para não se confundir com a água fria. */
+.sel-camada { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; --sel: #7c4ddb; }
+.sel-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--sel); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sel-guia { stroke-width: 1.5; opacity: 0.85; }
+.sel-anel { opacity: 0.85; }
+.sel-novo { stroke-width: 1.5; }
+.sel-antigo { stroke: var(--fg-soft); stroke-width: 1; opacity: 0.55; stroke-dasharray: 4 3; }
+.sel-velado { fill: var(--sheet); fill-opacity: 0.65; stroke: var(--fg-faint); stroke-width: 1; stroke-dasharray: 4 3; }
+.sel-ponta { fill: var(--sel); stroke: none; }
+.sel-marca { fill: var(--sheet); fill-opacity: 0.55; stroke-width: 1.25; }
+.sel-marca--sob { stroke-width: 2; fill-opacity: 0.2; }
+.sel-marca--oculta { opacity: 0.4; }
+.sel-caixa { stroke-width: 0.75; opacity: 0.45; }
+.sel-base { stroke-width: 2; }
+.sel-alca { fill: var(--sheet); }
+.sel-seta { stroke-width: 1.5; }
+.sel-toque { pointer-events: all; cursor: grab; }
+.sel-pega { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: grab; }
+.sel-barra { position: absolute; display: flex; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); pointer-events: auto; white-space: nowrap; }
+.sel-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 52px; padding: 3px 6px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--fg); font: 11px var(--font-ui); cursor: pointer; }
+.sel-btn:hover { background: var(--sheet); border-color: var(--line); }
+.sel-btn--ativo { background: var(--sheet); border-color: var(--sel); }
+.sel-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+.sel-valor { position: absolute; transform: translate(-50%, -50%); padding: 1px 7px; background: var(--sheet); border: 1px solid var(--sel); border-radius: 4px; color: var(--fg); font: 12px var(--font-mono); white-space: nowrap; pointer-events: auto; cursor: text; }
+.sel-valor--campo { width: 84px; text-align: center; outline: none; }
+.sel-valor--fixo { pointer-events: none; }

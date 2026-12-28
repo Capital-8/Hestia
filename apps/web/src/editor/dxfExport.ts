@@ -42,8 +42,8 @@ import {
   type DxfUnit,
   type DxfViewState,
 } from '@hestia/io';
-import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, planGraphicsOf, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, roomLabelFamilyFor, roomLabelSizesFor, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
-import { clustersSemDivisaFina, larguraDaEntidade, lineWeightsOf, paredeNoCorte, sectionLineWeightsOf } from './dxfPenas.ts';
+import { graphicsOf, DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, planGraphicsOf, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, roomLabelFamilyFor, roomLabelSizesFor, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { clustersComPenas, larguraDaEntidade, lineWeightsOf, penasDoCorteDxf, sectionLineWeightsOf } from './dxfPenas.ts';
 export { lineWeightsOf, sectionLineWeightsOf } from './dxfPenas.ts';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
 import { cadDxfOf } from './dxfCad.ts';
@@ -224,7 +224,7 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
       const family = roomLabelFamilyFor(p.settings, room?.kind === 'room' ? room.labelFamilyId : undefined), height = roomLabelSizesFor(family, vg.scale).nameMm * vg.scale / 1000;
       return text ? [{ at, text, height, rotation, layer: DXF_LAYER_ROOM_TEXT }] : [];
     }),
-    clusters: shown('wall') ? clustersSemDivisaFina(p, vg.scale, view.geo.clusters.filter((c) => !(c.wallIds.length > 0 && c.wallIds.every((w) => ocultosPlanta.has(w))))) : [],
+    clusters: shown('wall') ? clustersComPenas(p, vg.scale, view.geo.clusters.filter((c) => !(c.wallIds.length > 0 && c.wallIds.every((w) => ocultosPlanta.has(w)))), view.geo.walls) : [],
     openings,
     wallOutlines: shown('wall') ? view.outlines.map((o) => ({ state: o.cls, polygons: o.shape })) : [],
     roofProjections: shown('roof') && showRoofProjection ? roofs.filter((r) => view.hidden.has(r.roofId)).flatMap((r) => roofFootprint(r)) : [],
@@ -460,6 +460,7 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
   const hidden = new Set<Id>(hiddenElementIdsOf(p, view.hidden));
   const originHidden = (o: SectionOrigin): boolean => hidden.has(ownerOf(o)?.id ?? '') || hidden.has(o.openingId ?? '');
   const cut: DxfSectionItem[] = [];
+  const penas = penasDoCorteDxf(p, vg.overrides, vg.scale, (o) => sectionCategoryOf(p, o), (o) => !originHidden(o) && shown(sectionCategoryOf(p, o)));
   for (const r of section.cut) {
     // Com Hide in View, some só a peça da origem oculta, como na tela (`section/build.ts`): usa `parts` quando existe.
     let polygons = r.polygons;
@@ -479,10 +480,7 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
     const cats = [...new Set(sources.map((o) => sectionCategoryOf(p, o)))];
     const cat = cats.find(shown);
     if (!cat) continue;
-    // Tabela de penas: divisa de camada da parede com a espessura própria (estrutura ou revestimento), sem as que não cabem.
-    const parede = cat === 'wall' && r.materialId ? paredeNoCorte(p, r.materialId, polygons, vg.scale) : undefined;
-    if (parede && parede.polygons.length === 0) continue;
-    cut.push({ category: cat, polygons: parede?.polygons ?? polygons, ...(parede?.lineWeight === undefined ? {} : { lineWeight: parede.lineWeight }) });
+    cut.push(...penas.regiao(r, cat, polygons));
   }
   const beyond: DxfSectionItem[] = section.beyond.flatMap((b) => {
     if (b.roofId !== undefined) return [];
@@ -500,8 +498,10 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
   const massa = massaDoCorte(p, section, shown('mass'));
   cut.push(...massa.cut);
   beyond.push(...massa.beyond);
+  // Contorno de fora de cada elemento composto cortado: por cima das divisas.
+  cut.push(...penas.fechar());
   // Vão com contorno: os anéis saem com arcos (bulge) na polilinha, em vez dos polígonos em cordas.
-  const openings = section.openings.flatMap((o) => (shown(o.kind) && !hidden.has(o.openingId) ? [{ category: o.kind, polygons: o.polygons, cut: o.cut, ...(larguraDaEntidade(p, vg.overrides, o.kind, o.cut ? 'cut' : 'projection', vg.scale) === undefined ? {} : { lineWeight: larguraDaEntidade(p, vg.overrides, o.kind, o.cut ? 'cut' : 'projection', vg.scale) }), ...(o.contorno ? { arcos: o.contorno.aneis.map((ring) => ({ pts: ring.map((s) => s.a), bulges: ring.map((s) => s.bulge) })) } : {}) }] : []));
+  const openings = section.openings.flatMap((o) => (shown(o.kind) && !hidden.has(o.openingId) ? [{ category: o.kind, polygons: o.polygons, cut: o.cut, ...(larguraDaEntidade(p, vg.overrides, o.kind, o.cut ? 'cut' : 'projection', vg.scale, 'elev') === undefined ? {} : { lineWeight: larguraDaEntidade(p, vg.overrides, o.kind, o.cut ? 'cut' : 'projection', vg.scale, 'elev') }), ...(o.contorno ? { arcos: o.contorno.aneis.map((ring) => ({ pts: ring.map((s) => s.a), bulges: ring.map((s) => s.bulge) })) } : {}) }] : []));
   const allShown = GRAPHICS_CATEGORIES.every(shown);
   // Anotações da vista (cotas, textos, detalhes e etiquetas) nas camadas da planta: a categoria oculta não sai, como na tela.
   const notes = shown('annotation') ? sectionNotesDxfOf(p, sectionId, vg.scale) : undefined;
@@ -512,7 +512,7 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
   const veg = dxfVegetacaoNoCorte(p, section, shown('vegetacao'), hidden, cut, vg.scale, penaDxfDaVegetacao(p, vg.overrides.vegetacao, vg.scale));
   lines.push(...veg.linhas);
   const beyondComVegetacao = [...beyond, ...veg.itens];
-  const geo: DxfSectionGeometry = { cut, beyond: beyondComVegetacao, ...(lines.length > 0 ? { lines } : {}), openings, ...(allShown ? { silhouette: semFrestas(union(...section.cut.map((r) => r.polygons), ...beyond.map((b) => b.polygons))) } : {}), ...(notes === undefined ? {} : { notes }), ...(terrain === undefined ? {} : { terrain }), ...(terrainHatches === undefined ? {} : { terrainHatches }) };
+  const geo: DxfSectionGeometry = { cut, beyond: beyondComVegetacao, ...(lines.length > 0 ? { lines } : {}), openings, ...(allShown && !(graphicsOf(p).penTable && section.cut.length > 0) ? { silhouette: semFrestas(union(...section.cut.map((r) => r.polygons), ...beyond.map((b) => b.polygons))) } : {}), ...(notes === undefined ? {} : { notes }), ...(terrain === undefined ? {} : { terrain }), ...(terrainHatches === undefined ? {} : { terrainHatches }) };
   const lineWeights = sectionLineWeightsOf(p, geo);
   const layerStyles = Object.fromEntries(dxfSectionLayersOf(geo).map((layer): [string, DxfLayerStyle] => [layer, p.dxfLayers?.[layer] ?? dxfSectionLayerStyleOf(layer, lineWeights[layer] ?? DXF_LINE_WEIGHT_DEFAULT)]));
   return { ...geo, lineWeights, layerStyles, ...(units === undefined ? {} : { units }) };

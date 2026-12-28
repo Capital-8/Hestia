@@ -22,5 +22,6 @@ export function conectorLigaNoClique(id: string): boolean {
 
 /** Com Tubo/Eletroduto/Ligar o corpo da peça não é arrastado: o clique é do traçado. Nas demais ferramentas, mantém o arrasto. */
 export function permiteArrastoDeCorpo3d(id: string): boolean {
-  return !ferramentaDeTracadoMep(id);
+  // Mover e Copiar usam o clique nos pontos de ancoragem, não o arrasto do corpo.
+  return !ferramentaDeTracadoMep(id) && id !== 'move' && id !== 'copy';
 }

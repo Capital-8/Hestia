@@ -71,7 +71,7 @@ describe('clicar na linha de uma tabela', () => {
 
   it('a caixa de comando acompanha a seleção: a dica da parede não fica com portas selecionadas', () => {
     mostrarElementos([paredeDe(terreo!.id).id]);
-    expect(useUi.getState().prompt).toContain('Num nó');
+    expect(useUi.getState().prompt).toBe('Comprimento');
     mostrarElementos(buildOpeningSchedule(p).rows.find((r) => r.count > 1)!.ids);
     expect(useUi.getState().prompt).toBeNull();
   });

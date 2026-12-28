@@ -22,7 +22,8 @@ export type DxfPolygons = DxfPoint[][][];
 
 /** Subconjunto de ResolvedCluster (engine): regiões por material e contorno externo. */
 export interface DxfCluster {
-  regions: Array<{ materialId: Id; polygons: DxfPolygons }>;
+  /** `lineWeight` (código 370): a pena da função da camada, quando o projeto tem tabela de penas. */
+  regions: Array<{ materialId: Id; polygons: DxfPolygons; lineWeight?: number }>;
   silhouette: DxfPolygons;
 }
 
@@ -485,18 +486,18 @@ function linesOf(geo: DxfLevelGeometry): Line[] {
  */
 function shapesOf(project: Project, geo: DxfLevelGeometry, levelId?: Id): Shape[] {
   const out: Shape[] = [];
-  const push = (layer: string, polygons: DxfPolygons): void => {
+  const push = (layer: string, polygons: DxfPolygons, lineWeight?: number): void => {
     for (const poly of polygons) {
       for (const ring of poly) {
         const pts = openRing(ring);
-        if (pts) out.push({ layer, pts });
+        if (pts) out.push({ layer, pts, ...(lineWeight === undefined ? {} : { lineWeight }) });
       }
     }
   };
   for (const c of geo.clusters) {
     for (const r of c.regions) {
       const name = project.materials[r.materialId]?.name ?? r.materialId;
-      push(dxfLayerOfMaterial(name), r.polygons);
+      push(dxfLayerOfMaterial(name), r.polygons, r.lineWeight);
     }
     push(DXF_LAYER_CONTOUR, c.silhouette);
   }

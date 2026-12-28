@@ -10,7 +10,7 @@ import {
 import { resolveAngularDimension } from '@hestia/engine';
 import { contornoDoVaoNaPlanta, cotaDeCorteCortina, esquadriaNoPontoDaPlanta, esquadriasDentroDaCaixa, proximoSubelemento, sNaParede, subelementoEmPonto, vaoDaEsquadria, type ParedeSubelementos } from '@hestia/engine';
 import { ToolBase, viewPlanId } from './base.ts';
-import { ghostBands, ghostViews, moveWalls, selectedMovables, selectedOpenings, selectedViews, slideOpenings, transformViews } from './edit.ts';
+import { ghostBands, ghostViews, selectedMovables, selectedOpenings, slideOpenings, } from './edit.ts';
 import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickAt, cadAt, cadIdsInBox, pickColumnAt, pickBeamAt, pickFootingAt, pickPileAt, columnIdsInBox, beamIdsInBox, footingIdsInBox, pileIdsInBox } from './pick.ts';
 import { pickRailingAt, railingPolylines } from './railingPick.ts';
 import { pickBriseAt, briseIdsInBox } from './brisePick.ts';
@@ -37,9 +37,9 @@ import { roofRingPatch } from './roofEdges.ts';
 import { commitRoofPatch } from './roofCheck.ts';
 import { commitCeilingBoundary, commitOutlineBoundary } from './outlineEdit.ts';
 import { lengthUnitName, parseQuantityText } from './numeric.ts';
+import { concluirArrastoDireto, deltaDigitado, paredeUnica, rotuloDoArrasto, vigaUnica } from './arrastoDireto.ts';
 import { resizeWallCommands } from './lengthEdit.ts';
 import { execWithHostedLoss } from './hostedGuard.ts';
-import { refuseMoveOverlap } from './wallOverlapGuard.ts';
 import { gripHoldAt, annotationGripHoldAt, previasDeAlcas, ringHandlePreview, type GripFocus, type GripHold } from './selectGrips.ts';
 import { pickStairAt, stairEndpoints, stairIdsInBox } from './stairPick.ts';
 import { pickRampAt, rampEndpoints, rampIdsInBox } from './rampPick.ts';
@@ -49,7 +49,7 @@ import { anguloDaSetaGraus, symbolRotationGripAt, symbolRotationHandlePoint, sym
 import { sectionMarkAt, sectionMarkIdsInBox } from './sectionMarkPick.ts';
 import { removeSectionMarkVertex, sectionMarkGripAt } from './sectionMarkGrips.ts';
 import { DIM_MIN_LENGTH, dimensionGeometry, dimensionPoints, sectionPoints } from '@hestia/model';
-import { gridGhosts, gridHandlePreview, gridIdsInBox, moveGrids, pickGridAt, selectedGrids } from './gridGeom.ts';
+import { gridGhosts, gridHandlePreview, gridIdsInBox, pickGridAt, selectedGrids } from './gridGeom.ts';
 import { stairHandlePreview } from './stairGrips.ts';
 import { stairFreeHandlePreview } from './stairFreeGrips.ts';
 import { spiralHandlePreview } from './stairSpiralGrips.ts';
@@ -456,24 +456,15 @@ export class SelectTool extends ToolBase {
     if (dgHover) this.items.push({ kind: 'highlight', ids: [dgHover] });
   }
 
-  /** A única seleção é uma parede (aberturas e pluralidades não entram na cota temporária). */
-  private singleWall() {
-    const sel = this.env.selection();
-    if (sel.length !== 1) return null;
-    const w = this.env.project().elements[sel[0]!];
-    return isWall(w) ? w : null;
-  }
-
-  private singleBeam() {
-    const sel = this.env.selection();
-    if (sel.length !== 1) return null;
-    const b = this.env.project().elements[sel[0]!];
-    return isBeam(b) ? b : null;
-  }
+  /** Parede ou viga só selecionada: a caixa de comprimento espera a pessoa começar a digitar. */
+  promptSoAoDigitar = (): boolean => this.mode === 'idle' && !!(this.singleWall() || this.singleBeam());
+  private singleWall = () => paredeUnica(this.env);
+  private singleBeam = () => vigaUnica(this.env);
 
   override inputPrompt(): string | null {
     // Alça de linha de corte arrastada: o número digitado é a distância (como nas paredes e polilinhas).
     if (this.mode === 'grip' && this.hold?.type) return this.t('tl_inp_length');
+    if (this.mode === 'moving') return this.t('tl_inp_distance');
     if (this.mode !== 'idle') return null;
     if (this.singleWall()) return this.t('tl_inp_wall_length');
     if (this.singleBeam()) return this.t('tl_inp_beam_length');
@@ -492,6 +483,7 @@ export class SelectTool extends ToolBase {
   /** Digitar o comprimento: mantém a extremidade `a` e move `b` ao longo do eixo; para paredes, vizinhas em `b` acompanham. */
   override type(text: string): boolean {
     if (this.mode === 'grip' && this.hold?.type) return this.hold.type(text);
+    if (this.mode === 'moving') return this.digitarDistancia(text);
     const w = this.singleWall();
     const beam = w ? null : this.singleBeam();
     if (!w && !beam) return false;
@@ -656,6 +648,7 @@ export class SelectTool extends ToolBase {
     if (hold) {
       this.hold = hold;
       this.mode = 'grip';
+      if (this.singleWall()) this.env.say(this.t('tl_dica_no_parede'));
       return;
     }
     const de = dimElbowGripAt(pr, this.env.levelId(), sel, p.raw, mpp, planId);
@@ -821,6 +814,7 @@ export class SelectTool extends ToolBase {
         this.delta = sub(inf.point, this.moveBase);
         const t = { kind: 'translate' as const, d: this.delta };
         this.items.push(...ghostBands(pr, els, t), ...ghostViews(pr, sel, t), ...gridGhosts(pr, grids, this.delta));
+        this.items.push(rotuloDoArrasto(this.env, p.raw, this.delta));
         if (comps.length) {
           const resultado = this.calcularArrastoComponentes(pr, comps, p.alt);
           // F4: as ligações acompanham no arrasto (Alt solta): tubos esticados em fantasma, ou o trecho bloqueado em vermelho.
@@ -951,22 +945,9 @@ export class SelectTool extends ToolBase {
         this.tagAt = null;
         break;
       }
-      case 'moving': {
-        const sel = this.env.selection();
-        const els = selectedMovables(pr, sel);
-        const views = selectedViews(pr, sel);
-        const grids = selectedGrids(pr, sel);
-        const comps = sel.filter((id) => isComponent(pr.elements[id]));
-        if ((els.length || views.length || grids.length || comps.length) && (this.delta.x || this.delta.y)) {
-          // Decisão 0044: as setas também não deixam uma parede em cima de outra.
-          if (els.length && refuseMoveOverlap(this.env, els, { kind: 'translate', d: this.delta })) break;
-          if (els.length) moveWalls(this.env, els, this.delta, true, p.alt);
-          if (views.length) transformViews(this.env, views, { kind: 'translate', d: this.delta });
-          if (grids.length) this.env.transaction('Mover grade', () => moveGrids(this.env, grids, this.delta, false));
-          if (comps.length && this.compPoses && this.compArrasto) this.soltarComponentes(pr, p.alt);
-        }
+      case 'moving':
+        this.concluirArrasto(p.alt);
         break;
-      }
       case 'opening': {
         if (this.openingId && (this.delta.x || this.delta.y)) slideOpenings(this.env, selectedOpenings(pr, [this.openingId]), this.delta);
         break;
@@ -1038,6 +1019,24 @@ export class SelectTool extends ToolBase {
       }
     }
     this.reset();
+  }
+
+  /** Há um arrasto direto de peças em andamento (a vista apaga o lugar antigo). */
+  emArrasto = (): boolean => this.mode === 'moving';
+
+  private concluirArrasto(alt: boolean): void {
+    concluirArrastoDireto(this.env, this.delta, alt, this.compPoses && this.compArrasto ? () => this.soltarComponentes(this.env.project(), alt) : null);
+  }
+
+  /** Distância digitada durante o arrasto: comprimento exato (sem encaixe), e o gesto termina. */
+  private digitarDistancia(text: string): boolean {
+    const d = deltaDigitado(this.env, text, this.delta);
+    if (!d) return false;
+    this.delta = d;
+    if (this.compArrasto) this.compPoses = this.compArrasto.mover(d, true, false);
+    this.concluirArrasto(false);
+    this.reset();
+    return true;
   }
 
   /**

@@ -50,5 +50,6 @@ export function useSelectionDims(): TempDim[] {
 /** Cotas da prévia da ferramenta ativa (vazio para Selecionar ou ferramenta sem `tempDims`). */
 export function toolDims(overrides: DimContext['overrides']): TempDim[] {
   const tool = editor.activeTool;
-  return tool.id === 'select' || !tool.tempDims ? [] : tool.tempDims(overrides);
+  // Mover e Copiar já mostram a distância no rótulo do cursor: a cota repetiria o número.
+  return tool.id === 'select' || tool.id === 'move' || tool.id === 'copy' || !tool.tempDims ? [] : tool.tempDims(overrides);
 }

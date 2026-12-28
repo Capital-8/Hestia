@@ -618,7 +618,7 @@ export class ModelScene {
   }
 
   /**
-   * Realce na vista 3D (decisão 0016 §4): a seleção (preenchimento 0,35, arestas firmes) e o elemento sob o cursor
+   * Realce na vista 3D (decisão 0016 §4): a seleção (preenchimento 0,1, arestas firmes) e o elemento sob o cursor
    * (0,15, se não for da seleção). Só refaz a sobreposição que mudou; a malha do modelo não é reconstruída.
    * `aviso` (decisão 0044) é a parede em conflito, em amarelo, por cima dos dois.
    */
@@ -632,7 +632,7 @@ export class ModelScene {
     }
     const color = this.frame.dark ? DARK.select : LIGHT.select;
     const hovIds = hover && !this.naSelecao(selection, hover) ? [hover] : [];
-    const sel = { color, fill: 0.35, edges: 1 };
+    const sel = { color, fill: 0.1, edges: 1 };
     const hovEstilo = { color, fill: 0.15, edges: 0.6 };
     const avisoEstilo = { color: AVISO, fill: 0.4, edges: 1 };
     this.realces.definir('sel', selection, sel);

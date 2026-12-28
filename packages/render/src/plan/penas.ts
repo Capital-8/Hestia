@@ -14,40 +14,15 @@ export function penEspessuras(table: PenTable, zoom: number, scale: number): Pen
   return out;
 }
 
-/** Espessuras de corte, vista e "de dentro" de uma categoria gráfica, pela tabela. */
-export function penDaCategoria(pen: PenEspessuras, c: GraphicsCategory): { cut: Espessura; proj: Espessura; inner?: Espessura } {
+/** Espessuras de corte, vista e "de dentro" de uma categoria gráfica, pela tabela: `view` na planta, `elev` no corte e na elevação. */
+export function penDaCategoria(pen: PenEspessuras, c: GraphicsCategory, vista: 'view' | 'elev' = 'view'): { cut: Espessura; proj: Espessura; inner?: Espessura } {
   const k = penKeysOfCategory(c);
-  return { cut: pen[k.cut], proj: pen[k.view], ...(k.inner ? { inner: pen[k.inner] } : {}) };
+  return { cut: pen[k.cut], proj: pen[k[vista]], ...(k.inner ? { inner: pen[k.inner] } : {}) };
 }
 
 /** mm de papel de uma linha da tabela no estilo da categoria, ou `fallback` quando o projeto ainda usa a tabela antiga. */
 export function penOuMm(pt: { pen?: PenEspessuras } | undefined, key: PenKey, fallback: number): number {
   return pt?.pen?.[key]?.papel?.mm ?? fallback;
-}
-
-import { divisaCabeNoPapel, espessuraDoPoligono, materiaisDeEstrutura, type Project } from '@hestia/model';
-
-export { espessuraDoPoligono, materiaisDeEstrutura };
-
-/**
- * Anéis das regiões de um material de parede com a linha da divisa que cada um leva na tabela de penas: a de estrutura ou a
- * de revestimento. A região que não cabe no papel (mais fina que as duas linhas) não entra. Sem tabela no projeto (`pt.pen`
- * ausente) ou fora da parede, devolve todos os anéis com `divisa` indefinida (vale a linha de sempre).
- */
-export function divisasDeCamada(
-  pt: PenaDoTraco | undefined,
-  p: Pick<Project, 'wallTypes'>,
-  materialId: string,
-  polygons: ReadonlyArray<ReadonlyArray<ReadonlyArray<{ x: number; y: number }>>>,
-  escala: number,
-): Array<{ ring: ReadonlyArray<{ x: number; y: number }>; divisa: Espessura | undefined }> {
-  const linha = pt?.pen ? pt.pen[materiaisDeEstrutura(p).has(materialId) ? 'wall.structure' : 'wall.finish'] : undefined;
-  const out: Array<{ ring: ReadonlyArray<{ x: number; y: number }>; divisa: Espessura | undefined }> = [];
-  for (const poly of polygons) {
-    if (linha?.papel && !divisaCabeNoPapel(espessuraDoPoligono(poly), escala, linha.papel.mm)) continue;
-    for (const ring of poly) out.push({ ring, divisa: linha });
-  }
-  return out;
 }
 
 /** Cor e traço próprios de uma linha da tabela (só as linhas em que o usuário, ou o padrão, definiu um dos dois). */

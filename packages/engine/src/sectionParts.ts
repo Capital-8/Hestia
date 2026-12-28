@@ -1,4 +1,5 @@
 import { union, type MultiPolygon, type Polygon } from '@hestia/geom';
+import type { LayerFunction } from '@hestia/model';
 import type { SectionOrigin } from './section.ts';
 
 /**
@@ -8,6 +9,13 @@ import type { SectionOrigin } from './section.ts';
 export interface SectionPart {
   origin: SectionOrigin;
   polygons: MultiPolygon;
+}
+
+/** Um corte de origem de elemento composto, com a função da camada (dado ao lado da geometria unida). */
+export interface CamadaNoCorte {
+  funcao: LayerFunction;
+  origin: SectionOrigin;
+  polygon: Polygon;
 }
 
 /** Chave estável de uma origem (por valor), para agrupar e distinguir origens. */

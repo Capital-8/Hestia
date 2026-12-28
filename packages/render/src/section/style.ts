@@ -31,7 +31,7 @@ const isPlanVisual = (v: VisualStyle): v is PlanVisual => (PLAN_VISUAL_STYLES as
 function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride, zoom: number, scale: number, visual: PlanVisual, prancha: boolean, pen?: PenEspessuras, tracos?: PenTracos): PlanPaint {
   const base = gp.categories[c];
   const espessura = (weight: number): Espessura => espessuraDePapel(lineWeightMm(gp.lineWeights, weight, scale), zoom, scale);
-  const dela = pen ? penDaCategoria(pen, c) : undefined;
+  const dela = pen ? penDaCategoria(pen, c, 'elev') : undefined;
   const cut = ov.cutWeight !== undefined || !dela ? espessura(ov.cutWeight ?? base.cutWeight) : dela.cut;
   const proj = ov.projectionWeight !== undefined || !dela ? espessura(ov.projectionWeight ?? base.projectionWeight) : dela.proj;
   return {
