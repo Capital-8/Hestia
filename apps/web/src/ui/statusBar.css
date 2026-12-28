@@ -1,0 +1,15 @@
+/* A instrução tem prioridade sobre os controles: usa até duas linhas sem mudar a altura da barra e, em telas até
+   1700 px, os vizinhos se compactam (só rótulos sem clique). Abaixo de 761 px valem as regras de tela estreita. */
+@media (min-width: 761px) {
+  .statusbar:not(.statusbar-render) .msg { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; font-size: 11.5px; line-height: 13px; }
+}
+@media (min-width: 761px) and (max-width: 1700px) {
+  .statusbar:not(.statusbar-render) { column-gap: 6px; }
+  .statusbar .angle-group-title { display: none; }
+  .statusbar .sb-snap { min-width: 8ch; }
+  .statusbar .angle-group .angle-custom { width: 44px; }
+}
+/* Em notebook (até 1500 px) o "sem avisos", que não é clicável, sai; o botão de avisos continua quando há o que ver. */
+@media (min-width: 761px) and (max-width: 1500px) {
+  .statusbar:not(.statusbar-render) .issues-ok { display: none; }
+}

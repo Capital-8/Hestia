@@ -19,6 +19,7 @@ import { useUnits } from './useUnits.ts';
 import { useCotaDoTerreno } from './useCotaDoTerreno.ts';
 import { editor } from '../editor/controller.ts';
 import { textoDaCotaDoTerreno } from '../editor/terrenoVista.ts';
+import './statusBar.css';
 
 const SNAP: Record<string, keyof Dict> = {
   endpoint: 'shc_snap_endpoint',

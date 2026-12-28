@@ -56,7 +56,8 @@ function semSobrepor(nomes: Legenda[]): Legenda[] {
 
 export function Saidas3DOverlay({ vista, selecao, sobCursor }: Props): ReactElement | null {
   const lang = useI18n((s) => s.lang);
-  useUi((s) => s.previewTick); // a câmera e a alça sob o cursor mudam sem redesenhar a vista inteira
+  // A câmera e a alça sob o cursor mudam sem redesenhar a vista inteira; sem peça escolhida nem saída puxada não há o que seguir.
+  useUi((s) => (selecao.length === 1 || estadoDaPuxada() ? s.previewTick : 0));
   const sob = sobCursor();
   const v = vista();
   const puxada = estadoDaPuxada();
