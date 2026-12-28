@@ -168,10 +168,20 @@ fn sample_slot(
     return s0 * bw.x + s1 * bw.y + s2 * bw.z;
 }
 
+fn decode_normal_sample(s: vec4<f32>, flag: u32) -> vec3<f32> {
+    let xy = s.xy * 2.0 - vec2<f32>(1.0);
+    if (flag == 2u) {
+        let z = sqrt(max(0.0, 1.0 - dot(xy, xy)));
+        return vec3<f32>(xy, z);
+    }
+    return vec3<f32>(xy, s.z * 2.0 - 1.0);
+}
+
 // Perturba a normal `n` usando T/B resolvidos de derivadas de tela (sistema 2×2 independente do sinal de `dpdy`).
 fn perturb_normal(
     n: vec3<f32>,
     normal_s: vec4<f32>,
+    normal_flag: u32,
     dpx: vec3<f32>,
     dpy: vec3<f32>,
     duv_x: vec2<f32>,
@@ -194,7 +204,7 @@ fn perturb_normal(
         return n;
     }
     let b = ortho_b * inverseSqrt(len_b2);
-    let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
+    let nt = decode_normal_sample(normal_s, normal_flag);
     let ts = vec3<f32>(nt.xy * strength, max(nt.z, 1e-4));
     let raw = t * ts.x + b * ts.y + n * ts.z;
     return select(n, normalize(raw), dot(raw, raw) > 1e-20);
@@ -293,7 +303,7 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
         metal_s = sample_slot(metal_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
         ao_s = sample_slot(ao_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
         emissive_s = sample_slot(emissive_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
-        mapped = perturb_normal(n, normal_s, dpx, dpy, ddx_s, ddy_s, m.params.w);
+        mapped = perturb_normal(n, normal_s, m.flags.y, dpx, dpy, ddx_s, ddy_s, m.params.w);
     } else {
         let w3 = pow(an, vec3<f32>(4.0));
         let w = w3 / max(w3.x + w3.y + w3.z, 1e-6);
@@ -305,7 +315,7 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
             metal_s += sample_slot(metal_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
             ao_s += sample_slot(ao_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
             emissive_s += sample_slot(emissive_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
-            n_acc += perturb_normal(n, ns, dpx, dpy, ddx_x, ddy_x, m.params.w) * w.x;
+            n_acc += perturb_normal(n, ns, m.flags.y, dpx, dpy, ddx_x, ddy_x, m.params.w) * w.x;
         }
         if (w.y > 0.01) {
             color_s += sample_slot(color_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
@@ -314,7 +324,7 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
             metal_s += sample_slot(metal_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
             ao_s += sample_slot(ao_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
             emissive_s += sample_slot(emissive_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
-            n_acc += perturb_normal(n, ns, dpx, dpy, ddx_y, ddy_y, m.params.w) * w.y;
+            n_acc += perturb_normal(n, ns, m.flags.y, dpx, dpy, ddx_y, ddy_y, m.params.w) * w.y;
         }
         if (w.z > 0.01) {
             color_s += sample_slot(color_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
@@ -323,11 +333,11 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
             metal_s += sample_slot(metal_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
             ao_s += sample_slot(ao_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
             emissive_s += sample_slot(emissive_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
-            n_acc += perturb_normal(n, ns, dpx, dpy, ddx_z, ddy_z, m.params.w) * w.z;
+            n_acc += perturb_normal(n, ns, m.flags.y, dpx, dpy, ddx_z, ddy_z, m.params.w) * w.z;
         }
         mapped = select(n, normalize(n_acc), dot(n_acc, n_acc) > 1e-20);
     }
-    let nf = select(n, mapped, m.flags.y == 1u);
+    let nf = select(n, mapped, m.flags.y != 0u);
 
     // Roughness: fator × canal G da textura (se houver); piso; filtragem pela variância da normal
     // (α'² = α² + min(2σ², κ)), contra o aliasing especular em superfícies curvas e texturadas.

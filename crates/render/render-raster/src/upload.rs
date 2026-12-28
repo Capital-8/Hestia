@@ -23,9 +23,10 @@ use render_core::scene::{AlphaMode, MeshGroup, SceneEntity, SceneMaterial, Scene
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
-use crate::material::{create_gpu_texture, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig};
+use crate::material::{create_gpu_texture, create_gpu_texture_compressed, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig};
 use crate::rt::{MediaTextura, MediasTexturas};
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
+use crate::texture_bc::{bc_compress_enabled, compress_mip_chain, is_bc_compatible_size};
 use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain_owned, CpuImage, MipKind, TextureCache, TextureError};
 use crate::texture_disk_cache::{texture_cache_key, CachedMipChain, CachedTexFormat, TextureDiskCache};
 
@@ -121,6 +122,16 @@ struct ChainRequest {
     max_side: u32,
     key: String,
     disk_key: Option<String>,
+    bc_format: CachedTexFormat,
+    bc_disk_key: Option<String>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct BcCompressJob {
+    cache: TextureDiskCache,
+    disk_key: String,
+    format: CachedTexFormat,
+    chain: Arc<Vec<CpuImage>>,
 }
 
 struct CachedMesh {
@@ -156,6 +167,13 @@ pub struct MeshUploader {
     /// Cadeias montadas em paralelo por [`Self::prepare_chains`] para o upload em curso. Ficam fora do
     /// LRU: o conjunto de uma cena grande passa do orçamento dele e se expulsaria antes de ser usado.
     prepared: HashMap<String, Arc<Vec<CpuImage>>>,
+    /// Cadeias comprimidas (BC7/BC5) lidas do cache em disco para o upload em curso.
+    prepared_bc: HashMap<String, CachedMipChain>,
+    /// Chaves BC já enfileiradas para compressão em segundo plano nesta sessão.
+    bc_queued: HashSet<String>,
+    /// Fila limitada do worker de compressão BC em segundo plano (criada sob demanda).
+    #[cfg(not(target_arch = "wasm32"))]
+    bc_tx: Option<std::sync::mpsc::SyncSender<BcCompressJob>>,
     /// Último teto de resolução aplicado às texturas; mudar força reupload na nova escala.
     last_texture_max_side: u32,
 }
@@ -188,6 +206,10 @@ impl MeshUploader {
             chains: TextureCache::new(cpu_bytes),
             gpu_textures: ByteLru::new(gpu_bytes),
             prepared: HashMap::new(),
+            prepared_bc: HashMap::new(),
+            bc_queued: HashSet::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            bc_tx: None,
             last_texture_max_side: u32::MAX,
         }
     }
@@ -323,23 +345,71 @@ impl MeshUploader {
         } else {
             format!("{id}#{kind_key}")
         };
-        let is_srgb = matches!(kind, MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. });
-        let disk_format = if is_srgb {
-            CachedTexFormat::Rgba8Srgb
-        } else {
-            CachedTexFormat::Rgba8Unorm
+        let (disk_format, bc_format) = match kind {
+            MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. } => {
+                (CachedTexFormat::Rgba8Srgb, CachedTexFormat::Bc7Srgb)
+            }
+            MipKind::Normal => (CachedTexFormat::Rgba8Unorm, CachedTexFormat::Bc5RgUnorm),
+            MipKind::LinearData => (CachedTexFormat::Rgba8Unorm, CachedTexFormat::Bc7Unorm),
         };
         let disk_key = self
             .image_content_keys
             .get(id)
             .map(|ck| texture_cache_key(ck, &kind_key, max_side, disk_format));
+        let bc_disk_key = if bc_compress_enabled() {
+            self.image_content_keys
+                .get(id)
+                .map(|ck| texture_cache_key(ck, &kind_key, max_side, bc_format))
+        } else {
+            None
+        };
         Some(ChainRequest {
             kind,
             max_side,
             key,
             disk_key,
+            bc_format,
+            bc_disk_key,
         })
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn enqueue_bc_compress(&mut self, cache: TextureDiskCache, disk_key: String, format: CachedTexFormat, chain: Arc<Vec<CpuImage>>) {
+        if chain.is_empty() || !is_bc_compatible_size(chain[0].width, chain[0].height) {
+            return;
+        }
+        if !self.bc_queued.insert(disk_key.clone()) {
+            return;
+        }
+        if self.bc_tx.is_none() {
+            let (tx, rx) = std::sync::mpsc::sync_channel::<BcCompressJob>(256);
+            let spawned = std::thread::Builder::new()
+                .name("hestia-bc-compress".to_owned())
+                .spawn(move || {
+                    while let Ok(job) = rx.recv() {
+                        let compressed = compress_mip_chain(&job.chain, job.format);
+                        let _ = job.cache.store(&job.disk_key, &compressed);
+                    }
+                });
+            if spawned.is_ok() {
+                self.bc_tx = Some(tx);
+            } else {
+                self.bc_queued.remove(&disk_key);
+                return;
+            }
+        }
+        if let Some(tx) = &self.bc_tx {
+            let _ = tx.try_send(BcCompressJob {
+                cache,
+                disk_key,
+                format,
+                chain,
+            });
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn enqueue_bc_compress(&mut self, _cache: TextureDiskCache, _disk_key: String, _format: CachedTexFormat, _chain: Arc<Vec<CpuImage>>) {}
 
     /// Monta em paralelo as cadeias de mips que os `materials` (cada um com o seu teto de lado) pedem e
     /// que ainda não estão em cache. Quem chama consome-as em seguida por `material_entry*` e termina
@@ -365,9 +435,21 @@ impl MeshUploader {
         missing.sort_by_key(|(_, image)| std::cmp::Reverse(image.rgba.len()));
         let disk_cache = self.disk_cache.clone();
         let built = render_core::paralelo::mapear(&missing, |(request, image)| {
+            if let (Some(cache), Some(bc_dk)) = (&disk_cache, &request.bc_disk_key) {
+                if let Some(bc_chain) = cache.load(bc_dk) {
+                    if bc_chain.format == request.bc_format
+                        && bc_chain
+                            .levels
+                            .first()
+                            .is_some_and(|l| is_bc_compatible_size(l.width, l.height))
+                    {
+                        return (None, Some(bc_chain));
+                    }
+                }
+            }
             if let (Some(cache), Some(dk)) = (&disk_cache, &request.disk_key) {
                 if let Some(chain) = cache.load(dk).and_then(CachedMipChain::into_rgba_chain) {
-                    return Arc::new(chain);
+                    return (Some(Arc::new(chain)), None);
                 }
             }
             let chain = build_chain(image, request);
@@ -376,14 +458,25 @@ impl MeshUploader {
                 let cached = CachedMipChain::from_rgba_chain(&chain, is_srgb);
                 let _ = cache.store(dk, &cached);
             }
-            Arc::new(chain)
+            (Some(Arc::new(chain)), None)
         });
-        self.prepared = missing.into_iter().map(|(request, _)| request.key).zip(built).collect();
+        let mut prepared = HashMap::new();
+        let mut prepared_bc = HashMap::new();
+        for ((request, _), (rgba, bc)) in missing.into_iter().zip(built) {
+            if let Some(chain) = rgba {
+                prepared.insert(request.key, chain);
+            } else if let Some(bc_chain) = bc {
+                prepared_bc.insert(request.key, bc_chain);
+            }
+        }
+        self.prepared = prepared;
+        self.prepared_bc = prepared_bc;
     }
 
     /// Solta as cadeias de [`Self::prepare_chains`] que ninguém consumiu.
     pub(crate) fn finish_chains(&mut self) {
         self.prepared = HashMap::new();
+        self.prepared_bc = HashMap::new();
     }
 
     /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache), permitindo limitar o lado máximo de uma classe (ex.: casca na prévia).
@@ -400,6 +493,21 @@ impl MeshUploader {
         if let Some(texture) = self.gpu_textures.get(key) {
             return Some(texture);
         }
+        if gpu.supports_bc && bc_compress_enabled() {
+            let bc_chain = self.prepared_bc.remove(key).or_else(|| {
+                let cache = self.disk_cache.as_ref()?;
+                let bc_dk = request.bc_disk_key.as_ref()?;
+                let loaded = cache.load(bc_dk)?;
+                (loaded.format == request.bc_format).then_some(loaded)
+            });
+            if let Some(bc) = bc_chain {
+                if let Some(gpu_tex) = create_gpu_texture_compressed(gpu, key, &bc) {
+                    let texture = Arc::new(gpu_tex);
+                    self.gpu_textures.insert(key, Arc::clone(&texture), texture.bytes);
+                    return Some(texture);
+                }
+            }
+        }
         let image = self.images.get(id)?;
         let chain = match self.chains.get(key) {
             Some(chain) => chain,
@@ -412,6 +520,11 @@ impl MeshUploader {
         };
         let is_srgb = matches!(request.kind, MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. });
         let texture = Arc::new(create_gpu_texture(gpu, key, &chain, is_srgb));
+        if gpu.supports_bc && bc_compress_enabled() {
+            if let (Some(cache), Some(bc_dk)) = (self.disk_cache.clone(), request.bc_disk_key.clone()) {
+                self.enqueue_bc_compress(cache, bc_dk, request.bc_format, Arc::clone(&chain));
+            }
+        }
         self.gpu_textures.insert(key, Arc::clone(&texture), texture.bytes);
         Some(texture)
     }

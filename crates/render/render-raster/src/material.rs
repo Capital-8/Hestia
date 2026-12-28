@@ -79,6 +79,7 @@ pub fn effective_anti_tiling(repeat: bool, uv_source: UvSource, material_variati
     repeat && uv_source == UvSource::World && (material_variation || global_anti_tiling)
 }
 use crate::texture_cpu::CpuImage;
+use crate::texture_disk_cache::{CachedMipChain, CachedTexFormat};
 use crate::upload::{srgb_hex_to_linear, srgb_to_linear};
 
 /// Material na GPU: 128 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
@@ -505,6 +506,8 @@ pub struct GpuTexture {
     pub view: wgpu::TextureView,
     /// Bytes de todos os níveis (orçamento do cache LRU).
     pub bytes: u64,
+    /// `true` quando o normal map está em `BC5_RG_UNORM` (shader reconstrói o Z unitário).
+    pub normal_bc5: bool,
     /// Mantida viva junto da `view`.
     pub texture: wgpu::Texture,
 }
@@ -555,7 +558,85 @@ pub fn create_gpu_texture(gpu: &GpuContext, label: &str, chain: &[CpuImage], srg
     }
     let bytes = chain.iter().map(|image| image.rgba.len() as u64).sum();
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    GpuTexture { view, bytes, texture }
+    GpuTexture {
+        view,
+        bytes,
+        normal_bc5: false,
+        texture,
+    }
+}
+
+/// Sobe uma cadeia já comprimida em blocos (`BC7` ou `BC5`) para a GPU.
+/// Devolve `None` se o dispositivo não aceitar compressão BC ou se a cadeia for inválida.
+#[must_use]
+pub fn create_gpu_texture_compressed(gpu: &GpuContext, label: &str, chain: &CachedMipChain) -> Option<GpuTexture> {
+    if !gpu.supports_bc || chain.levels.is_empty() {
+        return None;
+    }
+    let format = match chain.format {
+        CachedTexFormat::Bc7Srgb => wgpu::TextureFormat::Bc7RgbaUnormSrgb,
+        CachedTexFormat::Bc7Unorm => wgpu::TextureFormat::Bc7RgbaUnorm,
+        CachedTexFormat::Bc5RgUnorm => wgpu::TextureFormat::Bc5RgUnorm,
+        CachedTexFormat::Rgba8Srgb | CachedTexFormat::Rgba8Unorm => return None,
+    };
+    let base = &chain.levels[0];
+    if !crate::texture_bc::is_bc_compatible_size(base.width, base.height) {
+        return None;
+    }
+    for level in &chain.levels {
+        if level.data.len() != crate::texture_bc::bc_level_byte_len(level.width, level.height) {
+            return None;
+        }
+    }
+    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width: base.width,
+            height: base.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: chain.levels.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    for (level_idx, level) in chain.levels.iter().enumerate() {
+        let blocks_x = level.width.div_ceil(4);
+        let blocks_y = level.height.div_ceil(4);
+        // No wgpu, a cópia em textura comprimida precisa de extensão múltipla de bloco (4×4).
+        let copy_w = blocks_x * 4;
+        let copy_h = blocks_y * 4;
+        gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: level_idx as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &level.data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(blocks_x * 16),
+                rows_per_image: Some(blocks_y),
+            },
+            wgpu::Extent3d {
+                width: copy_w,
+                height: copy_h,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+    let bytes = chain.total_bytes();
+    let normal_bc5 = chain.format == CachedTexFormat::Bc5RgUnorm;
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    Some(GpuTexture {
+        view,
+        bytes,
+        normal_bc5,
+        texture,
+    })
 }
 
 /// Classifica um material para o passe forward transparente (`alpha-pass`, W47).
@@ -586,6 +667,16 @@ pub struct MaterialEntry {
     pub metal: Option<Arc<GpuTexture>>,
     pub ao: Option<Arc<GpuTexture>>,
     pub emissive: Option<Arc<GpuTexture>>,
+}
+
+/// Código do campo `MaterialGpu::flags[1]` para o normal map: `0` ausente, `1` RGBA8, `2` BC5 (reconstrói Z).
+#[must_use]
+pub(crate) const fn normal_texture_flag(normal_bc5: Option<bool>) -> u32 {
+    match normal_bc5 {
+        Some(true) => 2,
+        Some(false) => 1,
+        None => 0,
+    }
 }
 
 impl MaterialEntry {
@@ -626,7 +717,7 @@ impl MaterialEntry {
         let repeat = self.gpu.flags[3] & MATERIAL_FLAG_REPEAT != 0;
         let anti_tiling = self.gpu.flags[3] & MATERIAL_FLAG_ANTI_TILING != 0;
         let foliage = self.gpu.flags[3] & MATERIAL_FLAG_FOLIAGE;
-        self.gpu.flags[1] = u32::from(normal.is_some());
+        self.gpu.flags[1] = normal_texture_flag(normal.as_deref().map(|tex| tex.normal_bc5));
         self.gpu.flags[2] = u32::from(rough.is_some());
         self.gpu.flags[3] = gbuffer_texture_flags_ext(repeat, metal.is_some(), ao.is_some(), emissive.is_some(), anti_tiling) | foliage;
         // Texturas planares (uvSource = world, mapping.w == 0) carregam a cor de amostra do material
@@ -1116,5 +1207,12 @@ mod tests {
         assert!((sum - 1.0).abs() < 1e-5);
         assert!(weights_a.iter().all(|w| *w >= 0.0 && *w <= 1.0));
         assert!(taps_a[0] != taps_a[1] || taps_a[1] != taps_a[2]);
+    }
+
+    #[test]
+    fn normal_texture_flag_diferencia_ausente_rgba8_e_bc5() {
+        assert_eq!(normal_texture_flag(None), 0);
+        assert_eq!(normal_texture_flag(Some(false)), 1);
+        assert_eq!(normal_texture_flag(Some(true)), 2);
     }
 }
