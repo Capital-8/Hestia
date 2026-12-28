@@ -67,12 +67,15 @@ use render_raster::params::{
 };
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 #[cfg(feature = "native")]
-use render_raster::pathtrace_cpu::{capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_PORTALS};
 use render_raster::pathtrace_cpu::{
-    pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_DDGI_CACHE, PATHTRACE_MAX_BOUNCES,
-    PATHTRACE_SUN_ANGULAR_TAN,
+    capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_DDGI_CACHE, PATHTRACE_FLAG_HAS_PORTALS,
 };
-use render_raster::rt::tlas::{build_tlas_cpu_cached, build_tlas_cpu_with_dynamic, build_tlas_cpu_with_wind, TlasBlasCache, TlasDynamicState, TlasGpu};
+use render_raster::pathtrace_cpu::{
+    pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN,
+};
+#[cfg(feature = "native")]
+use render_raster::rt::tlas::build_tlas_cpu_with_wind;
+use render_raster::rt::tlas::{build_tlas_cpu_cached, build_tlas_cpu_with_dynamic, TlasBlasCache, TlasDynamicState, TlasGpu};
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
     RtShadowPass, WorldTriCache,

@@ -26,7 +26,9 @@ pub mod cloud_occlusion;
 pub mod ddgi_link;
 pub mod dirty_scene;
 pub mod dispatch;
+#[cfg(feature = "native")]
 pub mod fila_quadro;
+#[cfg(feature = "native")]
 pub mod fluidez_chaves;
 pub mod frame_graph;
 #[cfg(test)]
