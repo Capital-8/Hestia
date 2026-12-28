@@ -224,6 +224,25 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const ultimaHl3dRef = useRef('');
   const ultimoPlanoNaoCameraRef = useRef('');
   const visKeyMemo = useRef<{ hidden: unknown; revealed: unknown; halftone: unknown; apresentacoes: unknown; key: string } | null>(null);
+  const modelKeyMemo = useRef<{
+    version: number;
+    view3dId: string;
+    dark: boolean;
+    shadows: boolean;
+    edges: boolean;
+    style: string;
+    background: string;
+    openOpenings: boolean;
+    showLevels: boolean;
+    hidden: unknown;
+    revealed: unknown;
+    toneCategories: unknown;
+    apresentacoes: unknown;
+    texturasVersao: number;
+    visKey: string;
+    key: string;
+  } | null>(null);
+  const previa3dAtivaRef = useRef(false);
   const estiloKeyMemo = useRef<{ ref: unknown; key: string } | null>(null);
   const agendarQuadroDiretoRef = useRef<() => void>(() => {});
   const roda3dPendente = useRef<{ deltaY: number; screen: Pt; timer: number | null }>({ deltaY: 0, screen: { x: 0, y: 0 }, timer: null });
@@ -478,13 +497,62 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const vis = visibilidadeDaVista(p, st);
     // Sombras e arestas são da vista 3D ativa (padrão ou salva; decisão 0015 §1): a chave inclui a versão do projeto.
     const v3 = view3dOf(p);
+    const view3dId = view3dViewIdAtivo(st) ?? '';
+    const openOpenings = v3.openOpenings === true;
+    const showLevels = v3.showLevels !== false;
+    const background = v3.background ?? '';
+    const texturasVersao = texturas3d.versao;
+    const prev = modelKeyMemo.current;
+    // Memo por referência: evita sort/JSON.stringify das coleções de visibilidade a cada quadro da órbita 3D.
+    if (
+      prev
+      && prev.key === modelKey.current
+      && prev.version === editor.store.version
+      && prev.view3dId === view3dId
+      && prev.dark === darkAgora
+      && prev.shadows === v3.shadows
+      && prev.edges === v3.edges
+      && prev.style === v3.style
+      && prev.background === background
+      && prev.openOpenings === openOpenings
+      && prev.showLevels === showLevels
+      && prev.hidden === vis.hidden
+      && prev.revealed === vis.revealed
+      && prev.toneCategories === vis.toneCategories
+      && prev.apresentacoes === vis.apresentacoes
+      && prev.texturasVersao === texturasVersao
+    ) return false;
+    const mesmaVis =
+      prev !== null
+      && prev.hidden === vis.hidden
+      && prev.revealed === vis.revealed
+      && prev.toneCategories === vis.toneCategories
+      && prev.apresentacoes === vis.apresentacoes;
     // A visibilidade temporária/Reveal não muda a versão do projeto: ela precisa entrar na chave para a cena
     // receber `hidden`/`revealed` (sem isto HH/RH mudavam o estado, mas o modelo continuava na tela).
     // O tom por categoria (disciplina de trabalho) também muda a cena: entra na chave para o mapa novo chegar à montagem.
-    const tonsKey = Object.entries(vis.toneCategories).sort(([a], [b]) => a.localeCompare(b)).map(([c, tom]) => `${c}:${tom}`).join(',');
-    const apsKey = JSON.stringify(vis.apresentacoes);
-    const visKey = `${[...vis.hidden].sort().join(',')}|${[...vis.revealed].sort().join(',')}|${tonsKey}|${apsKey}`;
-    const key = `${editor.store.version}|${view3dViewIdAtivo(st) ?? ''}|${darkAgora}|${v3.shadows}|${v3.edges}|${v3.style}|${v3.background ?? ''}|${v3.openOpenings === true}|${v3.showLevels !== false}|${visKey}|${texturas3d.versao}`;
+    const visKey = mesmaVis
+      ? prev.visKey
+      : `${[...vis.hidden].sort().join(',')}|${[...vis.revealed].sort().join(',')}|${Object.entries(vis.toneCategories).sort(([a], [b]) => a.localeCompare(b)).map(([c, tom]) => `${c}:${tom}`).join(',')}|${JSON.stringify(vis.apresentacoes)}`;
+    const key = `${editor.store.version}|${view3dId}|${darkAgora}|${v3.shadows}|${v3.edges}|${v3.style}|${background}|${openOpenings}|${showLevels}|${visKey}|${texturasVersao}`;
+    modelKeyMemo.current = {
+      version: editor.store.version,
+      view3dId,
+      dark: darkAgora,
+      shadows: v3.shadows,
+      edges: v3.edges,
+      style: v3.style,
+      background,
+      openOpenings,
+      showLevels,
+      hidden: vis.hidden,
+      revealed: vis.revealed,
+      toneCategories: vis.toneCategories,
+      apresentacoes: vis.apresentacoes,
+      texturasVersao,
+      visKey,
+      key,
+    };
     if (key === modelKey.current) return false;
     modelKey.current = key;
     const m = model.current;
@@ -746,11 +814,22 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           sincronizarLigacoes3d(m.scene, p, st.selection, st.ligacaoSelecionada, hover3d.current.alca);
           sincronizarDestaqueFiacao3d(m.scene, p, st.moduloDestaque ?? null, st.circuitoDestaque ?? null);
         }
-        const desenhaNo3d = useInsercaoBloco.getState().ativo !== null || (editor.activeTool.pick3d === true && editor.activeTool.id !== 'move' && editor.activeTool.id !== 'copy');
-        const segs3d = sincronizarPrevia3d(m.scene, ferramentaDaPrevia(editor.activeTool), true, segmentosDaPuxada() ?? (desenhaNo3d && editor.activeTool.id !== 'select' || useInsercaoBloco.getState().ativo !== null ? planoSegs.current : []));
+        const insercaoBlocoAtivo = useInsercaoBloco.getState().ativo !== null;
+        const segsPuxada = segmentosDaPuxada();
+        const desenhaNo3d = insercaoBlocoAtivo || (editor.activeTool.pick3d === true && editor.activeTool.id !== 'move' && editor.activeTool.id !== 'copy');
+        const precisaPrevia3d =
+          editor.activeTool.id !== 'select'
+          || insercaoBlocoAtivo
+          || segsPuxada !== null
+          || editor.activeTool.preview3d !== undefined
+          || previa3dAtivaRef.current;
+        const segs3d = precisaPrevia3d
+          ? sincronizarPrevia3d(m.scene, ferramentaDaPrevia(editor.activeTool), true, segsPuxada ?? (desenhaNo3d && editor.activeTool.id !== 'select' || insercaoBlocoAtivo ? planoSegs.current : []))
+          : [];
+        previa3dAtivaRef.current = segs3d.length > 0 || editor.activeTool.id !== 'select' || insercaoBlocoAtivo || segsPuxada !== null;
         const snapTipEl = snap3dTipRef.current;
         if (snapTipEl) {
-          const tip = dicaSnap3dEmTela(m.orbit.camera, { width: w, height: h }, segs3d);
+          const tip = segs3d.length > 0 ? dicaSnap3dEmTela(m.orbit.camera, { width: w, height: h }, segs3d) : null;
           if (tip) {
             if (snapTipEl.textContent !== tip.text) snapTipEl.textContent = tip.text;
             snapTipEl.style.transform = `translate(${Math.round(tip.x)}px, ${Math.round(tip.y)}px) translate(8px, -100%)`;

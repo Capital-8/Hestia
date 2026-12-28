@@ -399,8 +399,8 @@ export class ModelScene {
   private lodAssinatura = '';
   private selecionadosLod: ReadonlySet<Id> = NADA;
   private lodTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Pose da câmera no último quadro visto: o LOD é revisto quando ela muda (pan, órbita, zoom, vista salva, enquadrar). */
-  private lodPose = '';
+  /** Pose da câmera no último quadro visto (x, y, z, fovGraus, alturaTelaPx): comparação numérica sem alocação de string. */
+  private lodPose: [number, number, number, number, number] | null = null;
   /** A revisão do LOD trocou malhas: quem desenha sob demanda pede um quadro. */
   aoRevisarLod: (() => void) | null = null;
   private lodCameraAtiva = false;
@@ -1205,7 +1205,14 @@ export class ModelScene {
         else mapa.delete(rw.wallId);
       }
       arestasParedes = mapa;
-      arestasCaixas = Float32Array.from([...mapa.values()].flat());
+      let totalCaixas = 0;
+      for (const arr of mapa.values()) totalCaixas += arr.length;
+      arestasCaixas = new Float32Array(totalCaixas);
+      let offCaixas = 0;
+      for (const arr of mapa.values()) {
+        arestasCaixas.set(arr, offCaixas);
+        offCaixas += arr.length;
+      }
       const solidas = entrada.arestasSolidas;
       const total = (solidas?.length ?? 0) + arestasCaixas.length;
       arestas = undefined;
@@ -1806,9 +1813,24 @@ export class ModelScene {
     // depois de uma montagem sem câmera (headless nasceu detalhado) é revista sem espera.
     const camera3d = this.ultimaAtualizacao ? this.cameraLod() : null;
     if (camera3d) {
-      const pose = `${camera3d.x},${camera3d.y},${camera3d.z},${camera3d.fovGraus},${camera3d.alturaTelaPx}`;
-      if (pose !== this.lodPose) {
-        this.lodPose = pose;
+      const lp = this.lodPose;
+      if (
+        !lp
+        || lp[0] !== camera3d.x
+        || lp[1] !== camera3d.y
+        || lp[2] !== camera3d.z
+        || lp[3] !== camera3d.fovGraus
+        || lp[4] !== camera3d.alturaTelaPx
+      ) {
+        if (lp) {
+          lp[0] = camera3d.x;
+          lp[1] = camera3d.y;
+          lp[2] = camera3d.z;
+          lp[3] = camera3d.fovGraus;
+          lp[4] = camera3d.alturaTelaPx;
+        } else {
+          this.lodPose = [camera3d.x, camera3d.y, camera3d.z, camera3d.fovGraus, camera3d.alturaTelaPx];
+        }
         this.agendarRevisaoLod(this.lodCameraAtiva ? 400 : 0);
         this.lodCameraAtiva = true;
       }
@@ -2197,7 +2219,8 @@ export class ModelScene {
         if (lotes.length) {
           const g = arestasDosLotes(prismasSemArestas.size ? lotes.filter((l) => !prismasSemArestas.has(l)) : lotes, EDGE_ANGLE, semGenericos);
           if (g) {
-            arestasSolidas = Float32Array.from(g.getAttribute('position').array);
+            const arrPos = g.getAttribute('position').array;
+            arestasSolidas = arrPos instanceof Float32Array ? arrPos : Float32Array.from(arrPos);
             g.dispose();
           }
         }

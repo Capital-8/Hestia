@@ -169,45 +169,133 @@ export function arestasDeParede(posicoes: ArrayLike<number>, indices: ArrayLike<
   const limiarDot = Math.cos((Math.PI / 180) * limiarGraus);
   const n = indices ? indices.length : Math.floor(posicoes.length / 3);
   const nTri = Math.floor(n / 3);
-  const idVert = new Map<string, number>();
+  if (nTri === 0) return [];
+
+  // Identificação de vértices por posição arredondada em tabelas tipadas (zero strings por canto).
+  const nVert = Math.floor(posicoes.length / 3);
+  let capV = 1024;
+  while (capV < nVert * 2) capV *= 2;
+  const mascV = capV - 1;
+  const tabV = new Int32Array(capV).fill(-1);
+  const rx = new Float64Array(nVert);
+  const ry = new Float64Array(nVert);
+  const rz = new Float64Array(nVert);
+  const idVert = new Int32Array(nVert).fill(-1);
+  let nIds = 0;
   const idDe = (v: number): number => {
-    const k = `${Math.round(posicoes[3 * v]! * PRECISAO)},${Math.round(posicoes[3 * v + 1]! * PRECISAO)},${Math.round(posicoes[3 * v + 2]! * PRECISAO)}`;
-    let id = idVert.get(k);
-    if (id === undefined) { id = idVert.size; idVert.set(k, id); }
-    return id;
+    const memo = idVert[v]!;
+    if (memo >= 0) return memo;
+    const ax = Math.round(posicoes[3 * v]! * PRECISAO);
+    const ay = Math.round(posicoes[3 * v + 1]! * PRECISAO);
+    const az = Math.round(posicoes[3 * v + 2]! * PRECISAO);
+    let h = (Math.imul(ax | 0, 73856093) ^ Math.imul(ay | 0, 19349663) ^ Math.imul(az | 0, 83492791)) & mascV;
+    for (;;) {
+      const id = tabV[h]!;
+      if (id === -1) break;
+      if (rx[id] === ax && ry[id] === ay && rz[id] === az) return (idVert[v] = id);
+      h = (h + 1) & mascV;
+    }
+    rx[nIds] = ax;
+    ry[nIds] = ay;
+    rz[nIds] = az;
+    tabV[h] = nIds;
+    return (idVert[v] = nIds++);
   };
-  const normais: number[][] = [];
-  const porAresta = new Map<number, { tris: number[]; a: number; b: number; va: number; vb: number }>();
-  const N = 1 << 21;
+
+  // Arestas não orientadas (lo, hi) com lista encadeada de triângulos incidentes em arrays planos.
+  const maxInc = nTri * 3;
+  let capE = 1024;
+  while (capE < maxInc * 2) capE *= 2;
+  const mascE = capE - 1;
+  const tabE = new Int32Array(capE).fill(-1);
+  const eLo = new Int32Array(maxInc);
+  const eHi = new Int32Array(maxInc);
+  const eVa = new Int32Array(maxInc);
+  const eVb = new Int32Array(maxInc);
+  const eHead = new Int32Array(maxInc).fill(-1);
+  const eCount = new Int32Array(maxInc);
+  const nodeTri = new Int32Array(maxInc);
+  const nodeNext = new Int32Array(maxInc);
+  const normais = new Float64Array(nTri * 3);
+  let nEdges = 0;
+  let nNodes = 0;
+
   for (let t = 0; t < nTri; t++) {
-    const v = [0, 1, 2].map((k) => (indices ? indices[3 * t + k]! : 3 * t + k));
-    const P = v.map((i) => [posicoes[3 * i]!, posicoes[3 * i + 1]!, posicoes[3 * i + 2]!]);
-    const u = [P[1]![0]! - P[0]![0]!, P[1]![1]! - P[0]![1]!, P[1]![2]! - P[0]![2]!];
-    const w = [P[2]![0]! - P[0]![0]!, P[2]![1]! - P[0]![1]!, P[2]![2]! - P[0]![2]!];
-    const nn = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!];
-    const l = Math.hypot(nn[0]!, nn[1]!, nn[2]!);
-    const ids = v.map(idDe);
-    if (l < 1e-12 || ids[0] === ids[1] || ids[1] === ids[2] || ids[0] === ids[2]) { normais.push([0, 0, 0]); continue; }
-    normais.push([nn[0]! / l, nn[1]! / l, nn[2]! / l]);
+    const base = 3 * t;
+    const v0 = indices ? indices[base]! : base;
+    const v1 = indices ? indices[base + 1]! : base + 1;
+    const v2 = indices ? indices[base + 2]! : base + 2;
+    const p0x = posicoes[3 * v0]!, p0y = posicoes[3 * v0 + 1]!, p0z = posicoes[3 * v0 + 2]!;
+    const ux = posicoes[3 * v1]! - p0x, uy = posicoes[3 * v1 + 1]! - p0y, uz = posicoes[3 * v1 + 2]! - p0z;
+    const wx = posicoes[3 * v2]! - p0x, wy = posicoes[3 * v2 + 1]! - p0y, wz = posicoes[3 * v2 + 2]! - p0z;
+    const nx = uy * wz - uz * wy;
+    const ny = uz * wx - ux * wz;
+    const nz = ux * wy - uy * wx;
+    const l = Math.hypot(nx, ny, nz);
+    const id0 = idDe(v0);
+    const id1 = idDe(v1);
+    const id2 = idDe(v2);
+    if (l < 1e-12 || id0 === id1 || id1 === id2 || id0 === id2) continue;
+    const inv = 1 / l;
+    normais[base] = nx * inv;
+    normais[base + 1] = ny * inv;
+    normais[base + 2] = nz * inv;
+
     for (let k = 0; k < 3; k++) {
-      const a = ids[k]!, b = ids[(k + 1) % 3]!;
-      const lo = Math.min(a, b), hi = Math.max(a, b);
-      const chave = lo * N + hi;
-      let e = porAresta.get(chave);
-      if (!e) { e = { tris: [], a: lo, b: hi, va: a === lo ? v[k]! : v[(k + 1) % 3]!, vb: a === lo ? v[(k + 1) % 3]! : v[k]! }; porAresta.set(chave, e); }
-      e.tris.push(t);
+      const a = k === 0 ? id0 : k === 1 ? id1 : id2;
+      const b = k === 0 ? id1 : k === 1 ? id2 : id0;
+      const vaRaw = k === 0 ? v0 : k === 1 ? v1 : v2;
+      const vbRaw = k === 0 ? v1 : k === 1 ? v2 : v0;
+      const lo = a < b ? a : b;
+      const hi = a < b ? b : a;
+      let h = (Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi + 0x7f4a7c15, 0x85ebca6b)) >>> 0;
+      h = (h ^ (h >>> 15)) & mascE;
+      let reg = tabE[h]!;
+      while (reg !== -1 && (eLo[reg] !== lo || eHi[reg] !== hi)) {
+        h = (h + 1) & mascE;
+        reg = tabE[h]!;
+      }
+      if (reg === -1) {
+        reg = nEdges++;
+        tabE[h] = reg;
+        eLo[reg] = lo;
+        eHi[reg] = hi;
+        eVa[reg] = a === lo ? vaRaw : vbRaw;
+        eVb[reg] = a === lo ? vbRaw : vaRaw;
+      }
+      const node = nNodes++;
+      nodeTri[node] = t;
+      nodeNext[node] = eHead[reg]!;
+      eHead[reg] = node;
+      eCount[reg] = eCount[reg]! + 1;
     }
   }
+
   const out: number[] = [];
-  for (const e of porAresta.values()) {
-    let sai = e.tris.length === 1;
-    for (let i = 0; !sai && i < e.tris.length; i++) {
-      for (let j = i + 1; j < e.tris.length; j++) {
-        const x = normais[e.tris[i]!]!, y = normais[e.tris[j]!]!;
-        if (Math.abs(x[0]! * y[0]! + x[1]! * y[1]! + x[2]! * y[2]!) <= limiarDot) { sai = true; break; }
+  for (let reg = 0; reg < nEdges; reg++) {
+    let sai = eCount[reg] === 1;
+    if (!sai) {
+      let ni = eHead[reg]!;
+      while (!sai && ni !== -1) {
+        const ti = nodeTri[ni]! * 3;
+        const xi = normais[ti]!, yi = normais[ti + 1]!, zi = normais[ti + 2]!;
+        let nj = nodeNext[ni]!;
+        while (nj !== -1) {
+          const tj = nodeTri[nj]! * 3;
+          if (Math.abs(xi * normais[tj]! + yi * normais[tj + 1]! + zi * normais[tj + 2]!) <= limiarDot) {
+            sai = true;
+            break;
+          }
+          nj = nodeNext[nj]!;
+        }
+        ni = nodeNext[ni]!;
       }
     }
-    if (sai) out.push(posicoes[3 * e.va]!, posicoes[3 * e.va + 1]!, posicoes[3 * e.va + 2]!, posicoes[3 * e.vb]!, posicoes[3 * e.vb + 1]!, posicoes[3 * e.vb + 2]!);
+    if (sai) {
+      const va = eVa[reg]! * 3;
+      const vb = eVb[reg]! * 3;
+      out.push(posicoes[va]!, posicoes[va + 1]!, posicoes[va + 2]!, posicoes[vb]!, posicoes[vb + 1]!, posicoes[vb + 2]!);
+    }
   }
   return out;
 }

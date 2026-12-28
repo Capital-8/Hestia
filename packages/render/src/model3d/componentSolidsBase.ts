@@ -189,19 +189,30 @@ const LIMITE_TRIANGULOS_PRECISAO_DUPLA = 200;
 
 function converterMalha(m: Malha): { pos: VetorPreciso; nor: VetorPreciso; idx: Uint32Array; peca: Uint32Array; uv?: VetorPreciso; bytes: number } {
   const compacto = m.indices.length / 3 > LIMITE_TRIANGULOS_PRECISAO_DUPLA;
-  const pos = compacto ? Float32Array.from(m.positions) : Float64Array.from(m.positions);
-  const nor = compacto ? Float32Array.from(m.normals) : Float64Array.from(m.normals);
-  const idx = Uint32Array.from(m.indices);
-  const peca = Uint32Array.from(m.pecaDoTriangulo);
+  const pos: VetorPreciso = compacto
+    ? (m.positions instanceof Float32Array ? m.positions : Float32Array.from(m.positions))
+    : (m.positions instanceof Float64Array ? m.positions : Float64Array.from(m.positions));
+  const nor: VetorPreciso = compacto
+    ? (m.normals instanceof Float32Array ? m.normals : Float32Array.from(m.normals))
+    : (m.normals instanceof Float64Array ? m.normals : Float64Array.from(m.normals));
+  const idx = m.indices instanceof Uint32Array ? m.indices : Uint32Array.from(m.indices);
+  const peca = m.pecaDoTriangulo instanceof Uint32Array ? m.pecaDoTriangulo : Uint32Array.from(m.pecaDoTriangulo);
   const uvValido = m.uvs !== undefined && m.uvs.length === (m.positions.length / 3) * 2;
-  const uv = uvValido ? (compacto ? Float32Array.from(m.uvs!) : Float64Array.from(m.uvs!)) : undefined;
+  const uv: VetorPreciso | undefined = uvValido
+    ? (compacto
+        ? (m.uvs! instanceof Float32Array ? m.uvs! : Float32Array.from(m.uvs!))
+        : (m.uvs! instanceof Float64Array ? m.uvs! : Float64Array.from(m.uvs!)))
+    : undefined;
   return { pos, nor, idx, peca, ...(uv ? { uv } : {}), bytes: pos.byteLength + nor.byteLength + idx.byteLength + peca.byteLength + (uv?.byteLength ?? 0) };
 }
 
-function criarBase(res: ResolucaoFamilia): MalhasBase {
-  const bruta = malhaDasPecas(res.pecas);
-  const temVazio = res.corpos !== undefined && res.corpos.some((x) => x.vazio);
-  const local = temVazio ? recortarMalhaPorVazios(bruta.solidas, res.corpos!) : bruta.solidas;
+function criarBase(res: ResolucaoFamilia, solidasLocais?: Malha): MalhasBase {
+  let local = solidasLocais;
+  if (!local) {
+    const bruta = malhaDasPecas(res.pecas);
+    const temVazio = res.corpos !== undefined && res.corpos.some((x) => x.vazio);
+    local = temVazio ? recortarMalhaPorVazios(bruta.solidas, res.corpos!) : bruta.solidas;
+  }
   const p = converterMalha(local);
   const pecaFace = new Uint8Array(p.peca.length);
   if (local.faceDoTriangulo) {
@@ -243,7 +254,7 @@ function criarBase(res: ResolucaoFamilia): MalhasBase {
   return base;
 }
 
-function obterBase(res: ResolucaoFamilia): MalhasBase {
+function obterBase(res: ResolucaoFamilia, solidasLocais?: Malha): MalhasBase {
   let base = CACHE_BASES.get(res);
   if (base) {
     CACHE_BASES.delete(res);
@@ -251,7 +262,7 @@ function obterBase(res: ResolucaoFamilia): MalhasBase {
     base.ordem = ++relogio;
     return base;
   }
-  base = criarBase(res);
+  base = criarBase(res, solidasLocais);
   totalBytes += base.bytesBase;
   basesFixadas?.add(base);
   enforcarTeto();
@@ -418,9 +429,9 @@ export function obterRegistro(p: Project, c: Component, res: ResolucaoFamilia, c
     basesFixadas?.add(guardado.base);
     return guardado;
   }
-  // Mesma chamada da cena de antes: a malha da instância só é refeita quando o componente (ou o nível/materiais) muda.
-  malhaDoComponente(p, c, res);
-  const base = obterBase(res);
+  // Reaproveita apenas a malha local: evita transformar cada instância em mundo e evita recalcular malhaDasPecas em criarBase.
+  const local = malhaDoComponente(p, c, res, true);
+  const base = obterBase(res, local.solidas);
   basesFixadas?.add(base);
   const layout = obterLayout(base, res, p, c);
   if (guardado) removerRegistro(c.id);
@@ -493,7 +504,9 @@ export function baseDeArestasDoGrupo(base: MalhasBase, grupo: GrupoLayout): Base
             posicoes[nv * 3] = pos[i * 3]!;
             posicoes[nv * 3 + 1] = pos[i * 3 + 1]!;
             posicoes[nv * 3 + 2] = pos[i * 3 + 2]!;
-            normais.set([nor[i * 3]!, nor[i * 3 + 1]!, nor[i * 3 + 2]!], nv * 3);
+            normais[nv * 3] = nor[i * 3]!;
+            normais[nv * 3 + 1] = nor[i * 3 + 1]!;
+            normais[nv * 3 + 2] = nor[i * 3 + 2]!;
             indices[ni++] = nv++;
           }
         }

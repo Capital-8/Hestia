@@ -173,22 +173,35 @@ export const ANGULO_ARESTA_TELHADO = 8;
 /** Contador de diagnóstico (testes): quantas vezes as arestas de uma malha base foram calculadas de fato. */
 export const estatisticasArestasBase = { calculos: 0 };
 
-/** Arestas da malha base local para o ângulo pedido, calculadas uma vez e guardadas na própria base. */
-function arestasDaBase(base: BaseDeArestasLote, limiar: number): number[] {
-  let a = base.cache.get(limiar);
-  if (!a) {
-    a = arestasPorAngulo(base.posicoes, base.indices ?? null, limiar, base.normais);
-    base.cache.set(limiar, a);
-    estatisticasArestasBase.calculos++;
+/** Cache interno de arestas em Float32Array por base e limiar (evita leitura/cópia de number[] gigante). */
+const cacheArestasBaseF32 = new WeakMap<BaseDeArestasLote, Map<number, Float32Array>>();
+
+/** Arestas da malha base local para o ângulo pedido, calculadas uma vez e guardadas em Float32Array. */
+function arestasDaBase(base: BaseDeArestasLote, limiar: number): Float32Array {
+  let porLimiar = cacheArestasBaseF32.get(base);
+  if (!porLimiar) {
+    porLimiar = new Map();
+    cacheArestasBaseF32.set(base, porLimiar);
   }
-  return a;
+  let f32 = porLimiar.get(limiar);
+  if (!f32) {
+    let a = base.cache.get(limiar);
+    if (!a) {
+      a = arestasPorAngulo(base.posicoes, base.indices ?? null, limiar, base.normais);
+      base.cache.set(limiar, a);
+      estatisticasArestasBase.calculos++;
+    }
+    f32 = Float32Array.from(a);
+    porLimiar.set(limiar, f32);
+  }
+  return f32;
 }
 
 class BufferFloat32 {
-  private buf = new Float32Array(1024);
+  buf = new Float32Array(1024);
   len = 0;
 
-  private garantir(extra: number): void {
+  garantir(extra: number): void {
     const nec = this.len + extra;
     if (nec <= this.buf.length) return;
     let cap = this.buf.length;
@@ -198,18 +211,12 @@ class BufferFloat32 {
     this.buf = novo;
   }
 
-  push3(x: number, y: number, z: number): void {
-    this.garantir(3);
-    this.buf[this.len++] = x;
-    this.buf[this.len++] = y;
-    this.buf[this.len++] = z;
-  }
-
-  pushArray(arr: readonly number[]): void {
-    if (arr.length === 0) return;
-    this.garantir(arr.length);
+  pushArray(arr: ArrayLike<number>): void {
+    const n = arr.length;
+    if (n === 0) return;
+    this.garantir(n);
     this.buf.set(arr, this.len);
-    this.len += arr.length;
+    this.len += n;
   }
 
   finish(): Float32Array {
@@ -217,18 +224,26 @@ class BufferFloat32 {
   }
 }
 
-/** Empilha as arestas locais transformadas pela matriz 4×4 coluna-maior da instância (sem recalcular as arestas). */
-function empilharArestasTransformadas(pos: BufferFloat32, a: readonly number[], m: ArrayLike<number>): void {
+/** Empilha as arestas locais transformadas pela matriz 4×4 coluna-maior da instância (uma reserva por chamada). */
+function empilharArestasTransformadas(pos: BufferFloat32, a: Float32Array, m: ArrayLike<number>): void {
+  const n = a.length - (a.length % 3);
+  if (n <= 0) return;
+  pos.garantir(n);
+  const buf = pos.buf;
+  let len = pos.len;
   const m0 = m[0] ?? 1, m1 = m[1] ?? 0, m2 = m[2] ?? 0;
   const m4 = m[4] ?? 0, m5 = m[5] ?? 1, m6 = m[6] ?? 0;
   const m8 = m[8] ?? 0, m9 = m[9] ?? 0, m10 = m[10] ?? 1;
   const m12 = m[12] ?? 0, m13 = m[13] ?? 0, m14 = m[14] ?? 0;
-  for (let i = 0; i + 2 < a.length; i += 3) {
+  for (let i = 0; i < n; i += 3) {
     const x = a[i]!;
     const y = a[i + 1]!;
     const z = a[i + 2]!;
-    pos.push3(m0 * x + m4 * y + m8 * z + m12, m1 * x + m5 * y + m9 * z + m13, m2 * x + m6 * y + m10 * z + m14);
+    buf[len++] = m0 * x + m4 * y + m8 * z + m12;
+    buf[len++] = m1 * x + m5 * y + m9 * z + m13;
+    buf[len++] = m2 * x + m6 * y + m10 * z + m14;
   }
+  pos.len = len;
 }
 
 export function arestasDosLotes(lotes: readonly LoteSolido[], angulo: number, semGenericos?: boolean): THREE.BufferGeometry | null {
@@ -271,7 +286,15 @@ export function loteDeGeometria(g: THREE.BufferGeometry, materialId: Id, categor
   const norArr = normal.array instanceof Float32Array ? new Float32Array(normal.array) : Float32Array.from(normal.array);
   // `indices` fica como array comum: `BufferGeometry.setIndex` só reconhece `Array` (um `Uint32Array` solto é tratado
   // como atributo pronto e quebra quem lê `geometry.index.array`, como os conferidores de volume do perfil).
-  const idxArr: number[] = g.index ? Array.from(g.index.array) : Array.from({ length: posicao.count }, (_, i) => i);
+  let idxArr: number[];
+  if (g.index) {
+    const src = g.index.array;
+    idxArr = new Array<number>(src.length);
+    for (let i = 0; i < src.length; i++) idxArr[i] = src[i]!;
+  } else {
+    idxArr = new Array<number>(posicao.count);
+    for (let i = 0; i < posicao.count; i++) idxArr[i] = i;
+  }
   return {
     materialId,
     category,

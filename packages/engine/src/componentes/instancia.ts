@@ -301,7 +301,8 @@ export function malhaLocalDoComponente(res: ResolucaoFamilia): MalhasDasPecas {
   return local;
 }
 
-export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MalhasDasPecas {
+export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c), apenasLocal = false): MalhasDasPecas {
+  if (apenasLocal) return malhaLocalDoComponente(res);
   const base = levelElevation(p, c.levelId) + c.z;
   const guardada = MALHAS_NO_MUNDO.get(c);
   if (guardada && guardada.res === res && guardada.base === base) {
