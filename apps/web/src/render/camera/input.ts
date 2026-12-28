@@ -21,10 +21,10 @@ import type { RenderNavMode } from '../session/types.ts';
 import {
   panOrbita,
   orbitar,
-  zoomOrbita,
   enquadrarCaixa,
   SENSIBILIDADE_ORBITA,
 } from './orbit.ts';
+import { aplicarZoomOrbita } from './zoomDiag.ts';
 import {
   ajustarVelocidadeRoda,
   olhar,
@@ -412,8 +412,7 @@ export class EntradaCamera {
       return;
     }
     const ponto = coordenadaDaRoda(evento, this.retangulo, this.larguraViewport, this.alturaViewport);
-    const distanciaObstaculo = this.livre.distanciaSob(ponto.x, ponto.y);
-    this.acoes.aoCamera(zoomOrbita(this.acoes.camera(), evento.deltaY, { ...this.piso, distanciaObstaculo }));
+    this.acoes.aoCamera(aplicarZoomOrbita(this.acoes.camera(), evento.deltaY, this.livre.distanciaSob(ponto.x, ponto.y), this.piso));
   }
 
   /**

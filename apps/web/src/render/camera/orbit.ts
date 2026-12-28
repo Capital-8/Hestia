@@ -262,7 +262,12 @@ export function zoomOrbita(camera: SceneCamera, deltaY: number, opcoes: OpcoesOr
       const target = somar(pos, escalar(frente, 2));
       return comPisoOrbita(camera, { ...camera, position: pos, target }, opcoes);
     }
-    const dist = Math.max(minimo, Math.min(maximo, distanciaOrbita(camera) - passo));
+    const distPedida = distanciaOrbita(camera) - passo;
+    if (distPedida < minimo) {
+      const target = somar(pos, escalar(frente, minimo));
+      return comPisoOrbita(camera, { ...camera, position: pos, target }, opcoes);
+    }
+    const dist = Math.min(maximo, distPedida);
     const nova = { ...camera, position: somar(camera.target, escalar(dirCam, dist)) };
     return comPisoOrbita(camera, nova, opcoes);
   }
