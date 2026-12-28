@@ -76,6 +76,24 @@ describe('LOD reavaliado quando a câmera para', () => {
     ms.dispose();
   });
 
+  it('pose de LOD é comparada como tupla numérica estável e não re-aloca string em quadros parados', () => {
+    const { ms, pedidos } = cenaLonge();
+    const antes = pedidos();
+    const lodInterno = ms as unknown as { lodPose: [number, number, number, number, number] | null };
+    expect(Array.isArray(lodInterno.lodPose)).toBe(true);
+    const refInicial = lodInterno.lodPose;
+    for (let i = 0; i < 10; i++) quadro(ms);
+    expect(lodInterno.lodPose).toBe(refInicial);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(pedidos()).toBe(antes);
+    ms.orbit.target.set(0, 0, 0);
+    ms.orbit.apply();
+    quadro(ms);
+    // Mesmo ao mudar a pose, a tupla é reaproveitada no lugar (zero realocação).
+    expect(lodInterno.lodPose).toBe(refInicial);
+    ms.dispose();
+  });
+
   it('enquanto a câmera se move a revisão espera', () => {
     const { ms } = cenaLonge();
     const caixa = triangulos(ms);
