@@ -1,6 +1,6 @@
 import type { Id, Project } from '@hestia/model';
 import { buildSheetDrawList, type SheetPath, type SheetPoint, type SheetRect, type SheetText } from '@hestia/render';
-import { writeDxf2000, type DxfDoc, type DxfDocEntity, type DxfDocLayer, type DxfPoint, type DxfUnit } from '@hestia/io';
+import { dxfLineWeight, writeDxf2000, type DxfDoc, type DxfDocEntity, type DxfDocLayer, type DxfPoint, type DxfUnit } from '@hestia/io';
 import { t as tr, useI18n, type Lang } from './i18n.ts';
 
 /**
@@ -10,7 +10,7 @@ import { t as tr, useI18n, type Lang } from './i18n.ts';
  * `units` converte na saída, como manda o escritor R2000.
  *
  * O que entra:
- * - `paths` viram POLYLINE (aberta ou fechada, com `width` em metros quando o traço tem `widthMm > 0`); traço com
+ * - `paths` viram POLYLINE (aberta ou fechada, com `width` em metros e a espessura 370 quando o traço tem `widthMm > 0`); traço com
  *   `dashMm` sai com `dashed: true`, isto é, LTYPE DASHED na própria entidade.
  * - `texts` viram TEXT na altura `sizeMm / 1000`, com rotação em graus e `centered` quando o texto é centrado.
  * - `fills` são IGNORADOS: o escritor R2000 daqui não tem HATCH/SOLID, então os preenchimentos da prancha (fundo do
@@ -184,7 +184,8 @@ function polylineOf(pts: readonly SheetPoint[], closed: boolean, path: SheetPath
     closed,
     ...(path.dashMm !== undefined ? { dashed: true } : {}),
     color: aciOf(path.color),
-    ...(path.widthMm > 0 ? { width: path.widthMm / 1000 } : {}),
+    // `width` é a largura desenhada; o 370 é a espessura de plotagem, no valor do formato mais próximo do traço.
+    ...(path.widthMm > 0 ? { width: path.widthMm / 1000, lineWeight: dxfLineWeight(path.widthMm * 100) } : {}),
   };
 }
 

@@ -45,7 +45,8 @@ export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   component: P('sim', true), tubo: P('sim', true), duto: P('sim'), eletroduto: P('sim', true), bandeja: P('sim', true), ligar: P('sim', true), pecaLinha: P('sim', true),
   furniture: P('sim'), curtainDoor: P('sim'), curtainWindow: P('sim'), curtainGridLine: P('sim'), attachroof: P('sim'), detachroof: P('sim'), detachall: P('sim'),
   // Edição e anotação: seguem como estavam (no corte, só as da lista histórica).
-  move: P('comoSelecao', true), copy: P('comoSelecao', true), align: P('comoSelecao', true), measure: P('comoSelecao', true), level: P('comoSelecao', true),
+  // Mover e Copiar trabalham na 3D pelos pontos de ancoragem.
+  move: P('sim', true), copy: P('sim', true), align: P('comoSelecao', true), measure: P('comoSelecao', true), level: P('comoSelecao', true),
   dimension: P('comoSelecao', true), angularDimension: P('comoSelecao', true), spotElevation: P('comoSelecao', true), spotCoordinate: P('comoSelecao', true),
   text: P('comoSelecao', true), detailLine: P('comoSelecao', true), filledRegion: P('comoSelecao', true), revisionCloud: P('comoSelecao', true),
   northArrow: P('comoSelecao', true), tag: P('comoSelecao', true),
