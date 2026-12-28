@@ -256,15 +256,15 @@ describe('realce na vista 3D (decisão 0016 §4)', () => {
     expect(pickElement(ms.scene, deCima(3, 0), { x: 0, y: 0 })?.id).toBe('a');
   });
 
-  it('seleção: opacidade 0,35; cursor: 0,15; quem está nos dois ganha só a da seleção', () => {
+  it('seleção: véu leve de 0,1; cursor: só contorno (véu 0); quem está nos dois ganha só o da seleção', () => {
     const ms = cena(casa());
     const opacidades = (): number[] => [...new Set(realces(ms).map((m) => (m.material as THREE.MeshBasicMaterial).opacity))].sort();
     ms.highlight(['a'], null);
-    expect(opacidades()).toEqual([0.35]);
+    expect(opacidades()).toEqual([0.1]);
     ms.highlight(['a'], 'b');
-    expect(opacidades()).toEqual([0.15, 0.35]);
+    expect(opacidades()).toEqual([0, 0.1]);
     ms.highlight(['a'], 'a');
-    expect(opacidades()).toEqual([0.35]);
+    expect(opacidades()).toEqual([0.1]);
   });
 
   it('o realce cobre o elemento: a caixa da sobreposição é a da parede (e a da porta, a da porta)', () => {
@@ -296,15 +296,18 @@ describe('realce na vista 3D (decisão 0016 §4)', () => {
     expect(realces(ms)).toEqual(expect.arrayContaining(sel));
   });
 
-  it('refazer o modelo apaga o realce (ele guardava a geometria antiga)', () => {
+  it('refazer o modelo mantém a seleção acesa, com sobreposições novas (nunca a geometria antiga)', () => {
     const p = casa();
     const ms = cena(p);
     ms.highlight(['a'], null);
-    expect(realces(ms).length).toBeGreaterThan(0);
+    const antes = realces(ms);
+    expect(antes.length).toBeGreaterThan(0);
     ms.update(p, niveis(p), { edges: false, shadows: false, dark: false });
+    const depois = realces(ms);
+    expect(depois).toHaveLength(antes.length);
+    for (const m of depois) expect(antes).not.toContain(m);
+    ms.highlight([], null);
     expect(realces(ms)).toHaveLength(0);
-    ms.highlight(['a'], null);
-    expect(realces(ms).length).toBeGreaterThan(0);
   });
 
   it('no wireframe, o realce usa as faixas da camada de picking e também aparece', () => {
@@ -314,11 +317,15 @@ describe('realce na vista 3D (decisão 0016 §4)', () => {
     expect(pickElement(ms.scene, deCima(3, 0), { x: 0, y: 0 })?.id).toBe('a');
   });
 
-  it('a cor do realce segue o tema: o azul claro no tema claro e o escuro no tema escuro', () => {
+  it('a cor do realce segue o tema: o violeta de cada tema, diferente no claro e no escuro', () => {
     const p = casa();
     const ms = new ModelScene();
     ms.update(p, niveis(p), { edges: false, shadows: false, dark: true });
     ms.highlight(['a'], null);
-    expect((realces(ms)[0]!.material as THREE.MeshBasicMaterial).color.getHexString()).toBe(new THREE.Color('#5aa2ff').getHexString());
+    const cor = (): string => (realces(ms)[0]!.material as THREE.MeshBasicMaterial).color.getHexString();
+    expect(cor()).toBe(new THREE.Color('#a78bfa').getHexString());
+    ms.update(p, niveis(p), { edges: false, shadows: false, dark: false });
+    ms.highlight(['a'], null);
+    expect(cor()).toBe(new THREE.Color('#7c4ddb').getHexString());
   });
 });
