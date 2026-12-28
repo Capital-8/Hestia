@@ -36,7 +36,9 @@ impl Default for ChavesFluidez {
     fn default() -> Self {
         Self {
             sem_fila: true,
-            modo_em_voo: ModoEmVoo::Auto,
+            // fonte: A/B de 27/12 na casa-vitrine (placa a ~40 ms por quadro): com 1 em voo a placa ficava parada
+            // enquanto o quadro era copiado e enviado, e os quadros por segundo caíam ~30 % (`Auto` só sobe a 2 abaixo de 18 ms).
+            modo_em_voo: ModoEmVoo::Dois,
             orcamento_movimento: true,
             refino_suave: true,
         }
@@ -128,7 +130,7 @@ mod tests {
     fn padrao_liga_todas_as_chaves_e_desligadas_zera_todas() {
         let p = ChavesFluidez::default();
         assert!(p.sem_fila && p.orcamento_movimento && p.refino_suave);
-        assert_eq!(p.modo_em_voo, ModoEmVoo::Auto);
+        assert_eq!(p.modo_em_voo, ModoEmVoo::Dois);
         let d = ChavesFluidez::todas_desligadas();
         assert!(!d.sem_fila && !d.orcamento_movimento && !d.refino_suave);
         assert_eq!(d.modo_em_voo, ModoEmVoo::Um);
