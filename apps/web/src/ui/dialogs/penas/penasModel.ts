@@ -1,9 +1,11 @@
 import {
-  PEN_GROUPS,
+  PEN_FUNCTIONS,
+  PEN_LAYERED,
   penMm,
   samePenTable,
   penTablePreset,
   type GraphicsCategory,
+  type PenGroup,
   type PenKey,
   type PenTable,
   type PenTablePresetId,
@@ -12,7 +14,7 @@ import {
 import type { Dict } from '../../../editor/i18n.ts';
 
 /** Coluna de valores de uma linha da janela. */
-export type PenCol = 'cut' | 'inner' | 'view' | 'value';
+export type PenCol = 'cut' | 'view' | 'elev' | 'inner' | 'value';
 
 /**
  * Uma linha da janela de penas: o elemento e as chaves da tabela que cada coluna edita. `categoria` dá o nome do elemento
@@ -25,22 +27,35 @@ export interface PenRow {
   cells: Partial<Record<PenCol, PenKey>>;
 }
 
-/** Linhas de elemento (três colunas: cortado, linhas de dentro, em vista), na ordem da janela. */
-export const PEN_ELEMENT_ROWS: readonly PenRow[] = [
-  { id: 'wall', categoria: 'wall', cells: { cut: 'wall.cut', view: 'wall.view' } },
-  { id: 'wall.structure', rotulo: 'pen_row_wall_structure', cells: { inner: 'wall.structure' } },
-  { id: 'wall.finish', rotulo: 'pen_row_wall_finish', cells: { inner: 'wall.finish' } },
-  ...PEN_GROUPS.map((g): PenRow => ({
-    id: g,
-    categoria: g as GraphicsCategory,
-    cells: { cut: `${g}.cut`, inner: `${g}.inner`, view: `${g}.view` } as PenRow['cells'],
-  })),
-  { id: 'site', rotulo: 'pen_row_site', cells: { cut: 'site.cut', inner: 'site.minor', view: 'site.major' } },
-  { id: 'lot', rotulo: 'pen_row_lot', cells: { view: 'lot.view' } },
+const daCategoria = (g: PenGroup): PenRow => ({ id: g, categoria: g as GraphicsCategory, cells: { cut: `${g}.cut`, view: `${g}.view`, elev: `${g}.elev`, inner: `${g}.inner` } });
+
+/** Aba "Contornos": elementos agrupados pelo papel na obra; quatro colunas (cortado, planta, elevação, linhas de dentro). */
+export const PEN_OUTLINE_GROUPS: ReadonlyArray<{ id: string; rotulo: keyof Dict; linhas: readonly PenRow[] }> = [
+  {
+    id: 'envelope',
+    rotulo: 'pen_grp_envelope',
+    linhas: [
+      { id: 'wall', categoria: 'wall', cells: { cut: 'wall.cut', view: 'wall.view', elev: 'wall.elev' } },
+      ...(['floor', 'roof', 'ceiling'] as const).map(daCategoria),
+    ],
+  },
+  { id: 'structure', rotulo: 'pen_grp_structure', linhas: (['slab', 'column', 'beam', 'footing'] as const).map(daCategoria) },
+  { id: 'openings', rotulo: 'pen_grp_openings', linhas: (['door', 'window', 'stair', 'ramp', 'railing', 'brise'] as const).map(daCategoria) },
+  {
+    id: 'site',
+    rotulo: 'pen_grp_site',
+    linhas: [
+      { id: 'site', rotulo: 'pen_row_site', cells: { cut: 'site.cut', view: 'site.major', elev: 'site.elev', inner: 'site.minor' } },
+      { id: 'lot', rotulo: 'pen_row_lot', cells: { view: 'lot.view' } },
+      ...(['pool', 'vegetacao', 'component', 'room', 'mass', 'generic'] as const).map(daCategoria),
+    ],
+  },
 ];
 
-/** Linhas de um valor só: anotação e linhas auxiliares. */
-export const PEN_SINGLE_ROWS: readonly PenRow[] = [
+export const PEN_ELEMENT_ROWS: readonly PenRow[] = PEN_OUTLINE_GROUPS.flatMap((g) => g.linhas);
+
+/** Aba "Anotação e símbolos": um valor por linha. */
+export const PEN_NOTE_ROWS: readonly PenRow[] = [
   { id: 'dim', rotulo: 'pen_row_dim', cells: { value: 'dim' } },
   { id: 'hatch', rotulo: 'pen_row_hatch', cells: { value: 'hatch' } },
   { id: 'axis', rotulo: 'pen_row_axis', cells: { value: 'axis' } },
@@ -49,6 +64,10 @@ export const PEN_SINGLE_ROWS: readonly PenRow[] = [
   { id: 'cutMark.ends', rotulo: 'pen_row_cutmark_ends', cells: { value: 'cutMark.ends' } },
   { id: 'cutMark.mid', rotulo: 'pen_row_cutmark_mid', cells: { value: 'cutMark.mid' } },
   { id: 'mep.rede', rotulo: 'pen_row_mep_rede', cells: { value: 'mep.rede' } },
+];
+
+/** Aba "Detalhamento": os papéis de traço da ferragem. */
+export const PEN_DETAIL_ROWS: readonly PenRow[] = [
   { id: 'det.concreto', rotulo: 'pen_row_det_concreto', cells: { value: 'det.concreto' } },
   { id: 'det.barra', rotulo: 'pen_row_det_barra', cells: { value: 'det.barra' } },
   { id: 'det.arranque', rotulo: 'pen_row_det_arranque', cells: { value: 'det.arranque' } },
@@ -58,7 +77,13 @@ export const PEN_SINGLE_ROWS: readonly PenRow[] = [
   { id: 'det.tabela', rotulo: 'pen_row_det_tabela', cells: { value: 'det.tabela' } },
 ];
 
-export const PEN_ALL_ROWS: readonly PenRow[] = [...PEN_ELEMENT_ROWS, ...PEN_SINGLE_ROWS];
+export const PEN_ALL_ROWS: readonly PenRow[] = [...PEN_ELEMENT_ROWS, ...PEN_NOTE_ROWS, ...PEN_DETAIL_ROWS];
+
+/** Chaves da aba "Camadas por função": a coluna Todos e as camadas de cada elemento. */
+export const PEN_LAYER_KEYS: readonly PenKey[] = [
+  'all.cut',
+  ...PEN_FUNCTIONS.flatMap((f): PenKey[] => [`all.layer.${f}`, ...PEN_LAYERED.map((e): PenKey => `${e}.layer.${f}`)]),
+];
 
 /** Chaves de uma linha, na ordem das colunas. */
 export const chavesDaLinha = (r: PenRow): PenKey[] => Object.values(r.cells) as PenKey[];

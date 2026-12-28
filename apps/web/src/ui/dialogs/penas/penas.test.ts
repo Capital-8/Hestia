@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { PEN_KEYS, defaultPenTable, graphicsOf, penTablePreset, ProjectStore, createEmptyProject, comTabelaDePenas, type PenKey } from '@hestia/model';
-import { PEN_ALL_ROWS, PEN_ELEMENT_ROWS, PEN_SINGLE_ROWS, conjuntoEmUso, escolherLinha, saiNaEscala, valoresAoDigitar, chavesDaLinha } from './penasModel.ts';
+import { PEN_ALL_ROWS, PEN_LAYER_KEYS, PEN_ELEMENT_ROWS, PEN_NOTE_ROWS, conjuntoEmUso, escolherLinha, saiNaEscala, valoresAoDigitar, chavesDaLinha } from './penasModel.ts';
 import { folhaDeTesteSvg, previaDeLinhas, tracoEmMm } from './penasPrevia.ts';
 import { applyNewPenTable, applyPenPreset, restoreAllPens, restorePenRows, setPenMode, setPenStyle, setPenValues, savePenTableSet } from '../../../editor/penTableActions.ts';
+import { PT_PENAS_CAMADAS, EN_PENAS_CAMADAS, ES_PENAS_CAMADAS, DE_PENAS_CAMADAS, FR_PENAS_CAMADAS, IT_PENAS_CAMADAS, PL_PENAS_CAMADAS } from '../../../editor/i18n/areas/penas-camadas.ts';
 import { PT_PENAS_JANELA, EN_PENAS_JANELA, ES_PENAS_JANELA, DE_PENAS_JANELA, FR_PENAS_JANELA, IT_PENAS_JANELA, PL_PENAS_JANELA } from '../../../editor/i18n/areas/penas-janela.ts';
 
 describe('linhas da janela de penas', () => {
   it('toda linha da tabela aparece em exatamente uma linha da janela', () => {
-    const vistas = PEN_ALL_ROWS.flatMap(chavesDaLinha);
+    const vistas = [...PEN_LAYER_KEYS, ...PEN_ALL_ROWS.flatMap(chavesDaLinha)];
     expect(new Set(vistas).size).toBe(vistas.length);
     expect([...vistas].sort()).toEqual([...PEN_KEYS].sort());
   });
 
   it('digitar numa célula vale para a mesma coluna de todas as linhas escolhidas', () => {
-    const v = valoresAoDigitar('slab', 'cut', 0.35, new Set(['slab', 'roof', 'wall.finish']));
+    const v = valoresAoDigitar('slab', 'cut', 0.35, new Set(['slab', 'roof', 'dim']));
     expect([...v.entries()].sort()).toEqual([['roof.cut', 0.35], ['slab.cut', 0.35]]);
     const so = valoresAoDigitar('slab', 'cut', 0.35, new Set(['roof']));
     expect([...so.keys()]).toEqual(['slab.cut']);
@@ -29,15 +30,15 @@ describe('linhas da janela de penas', () => {
     r = escolherLinha(r.escolhidas, r.ancora, 'door', { ctrl: true, shift: false });
     expect([...r.escolhidas]).toEqual(['slab']);
     const faixa = escolherLinha(new Set(['slab']), 'slab', 'stair', { ctrl: false, shift: true });
-    expect([...faixa.escolhidas]).toEqual(['slab', 'floor', 'roof', 'stair']);
+    expect([...faixa.escolhidas]).toEqual(['slab', 'column', 'beam', 'footing', 'door', 'window', 'stair']);
   });
 
   it('a coluna "sai em 1:N" mostra o valor da escala da vista', () => {
     const t = defaultPenTable('byScale');
     const parede = PEN_ELEMENT_ROWS[0]!;
-    expect(saiNaEscala(t, parede, 100)).toEqual([0.5, 0.25]);
-    expect(saiNaEscala(t, parede, 50)).toEqual([0.7, 0.35]);
-    const cota = PEN_SINGLE_ROWS[0]!;
+    expect(saiNaEscala(t, parede, 100)).toEqual([0.5, 0.25, 0.25]);
+    expect(saiNaEscala(t, parede, 50)).toEqual([0.7, 0.35, 0.35]);
+    const cota = PEN_NOTE_ROWS[0]!;
     expect(saiNaEscala(t, cota, 25)).toEqual([0.18]);
   });
 
@@ -63,10 +64,10 @@ describe('prévia e folha de teste', () => {
 
   it('a divisa do revestimento (2 cm) não aparece em 1:100 e aparece em 1:25', () => {
     const p100 = previaDeLinhas(t, 100);
-    expect(p100.linhas.some((l) => l.key === 'wall.finish')).toBe(false);
+    expect(p100.linhas.some((l) => l.key === 'wall.layer.finish1')).toBe(false);
     expect(p100.divisasOmitidas).toBeGreaterThan(0);
-    expect(previaDeLinhas(t, 25).linhas.some((l) => l.key === 'wall.finish')).toBe(true);
-    expect(p100.linhas.some((l) => l.key === 'wall.structure')).toBe(true);
+    expect(previaDeLinhas(t, 25).linhas.some((l) => l.key === 'wall.layer.finish1')).toBe(true);
+    expect(p100.linhas.some((l) => l.key === 'wall.layer.structure')).toBe(true);
   });
 
   it('o traço da linha vira padrão de pontos e traços', () => {
@@ -80,7 +81,7 @@ describe('prévia e folha de teste', () => {
     const nomes = Object.fromEntries(PEN_KEYS.map((k) => [k, k])) as Record<PenKey, string>;
     const svg = folhaDeTesteSvg(t, 50, nomes, 'Folha <de> teste', (n) => n.toFixed(2));
     expect(svg).toContain('width="190mm"');
-    expect((svg.match(/<line /g) ?? []).length).toBe(PEN_KEYS.length);
+    expect((svg.match(/<line /g) ?? []).length).toBe(PEN_KEYS.filter((k) => !k.startsWith('all.')).length);
     expect(svg).toContain('stroke-width="0.7"');
     expect(svg).toContain('Folha &lt;de&gt; teste');
   });
@@ -143,9 +144,14 @@ describe('edições da tabela: um passo de desfazer por edição', () => {
 });
 
 describe('textos da janela de penas nos sete idiomas', () => {
-  const langs = { PT_PENAS_JANELA, EN_PENAS_JANELA, ES_PENAS_JANELA, DE_PENAS_JANELA, FR_PENAS_JANELA, IT_PENAS_JANELA, PL_PENAS_JANELA };
+const juntos = { PT: { ...PT_PENAS_JANELA, ...PT_PENAS_CAMADAS } };
+  const langs = {
+    EN: { ...EN_PENAS_JANELA, ...EN_PENAS_CAMADAS }, ES: { ...ES_PENAS_JANELA, ...ES_PENAS_CAMADAS }, DE: { ...DE_PENAS_JANELA, ...DE_PENAS_CAMADAS },
+    FR: { ...FR_PENAS_JANELA, ...FR_PENAS_CAMADAS }, IT: { ...IT_PENAS_JANELA, ...IT_PENAS_CAMADAS }, PL: { ...PL_PENAS_JANELA, ...PL_PENAS_CAMADAS },
+    ...juntos,
+  };
   it('todas as chaves existem e têm texto em todos os idiomas', () => {
-    const chaves = Object.keys(PT_PENAS_JANELA);
+    const chaves = Object.keys(juntos.PT);
     expect(chaves.length).toBeGreaterThan(60);
     for (const [nome, d] of Object.entries(langs)) {
       expect(Object.keys(d).sort(), nome).toEqual([...chaves].sort());
@@ -153,9 +159,9 @@ describe('textos da janela de penas nos sete idiomas', () => {
     }
   });
   it('os espaços reservados {n} coincidem entre os idiomas', () => {
-    for (const k of Object.keys(PT_PENAS_JANELA)) {
+    for (const k of Object.keys(juntos.PT)) {
       const ph = (s: string): string => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
-      for (const d of Object.values(langs)) expect(ph((d as Record<string, string>)[k]!), k).toBe(ph((PT_PENAS_JANELA as Record<string, string>)[k]!));
+      for (const d of Object.values(langs)) expect(ph((d as Record<string, string>)[k]!), k).toBe(ph((juntos.PT as Record<string, string>)[k]!));
     }
   });
 });

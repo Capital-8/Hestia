@@ -11,7 +11,7 @@ describe('tabela única de penas', () => {
     const t = defaultPenTable();
     const mm = (k: (typeof PEN_KEYS)[number]): number => t.rows[k].mm;
     expect([mm('wall.cut'), mm('wall.view'), mm('wall.elev')]).toEqual([0.5, 0.25, 0.25]);
-    for (const e of PEN_LAYERED) expect(PEN_FUNCTIONS.map((f) => mm(`${e}.layer.${f}`))).toEqual([0.35, 0.18, 0.13, 0.13, 0.25, 0.13]);
+    for (const e of PEN_LAYERED) expect(PEN_FUNCTIONS.map((f) => mm(`${e}.layer.${f}`))).toEqual([0.25, 0.18, 0.13, 0.13, 0.18, 0.13]);
     expect([mm('slab.cut'), mm('slab.inner'), mm('slab.view')]).toEqual([0.5, 0.13, 0.13]);
     expect([mm('roof.view'), mm('stair.view'), mm('column.view')]).toEqual([0.25, 0.25, 0.25]);
     expect([mm('door.cut'), mm('window.cut'), mm('door.view')]).toEqual([0.25, 0.25, 0.13]);

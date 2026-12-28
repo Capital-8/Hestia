@@ -135,6 +135,8 @@ export function Janela({
     const h = (e: KeyboardEvent): void => {
       const itens = e.key === 'Tab' && box ? focaveis(box) : [];
       const ativo = document.activeElement;
+      // Uma grade com valor em digitação (`data-digitando`) usa o Esc para cancelar o valor, não para fechar a janela.
+      if (e.key === 'Escape' && ativo instanceof HTMLElement && ativo.dataset.digitando !== undefined) return;
       const acao = decidirTecla(e, {
         emSelect: e.target instanceof HTMLSelectElement,
         gerenciar: manage,

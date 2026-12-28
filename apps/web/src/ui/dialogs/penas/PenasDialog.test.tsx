@@ -11,11 +11,13 @@ vi.mock('../../../editor/controller.ts', async (importOriginal) => {
 import { comTabelaDePenas, createEmptyProject, graphicsOf, PEN_KEYS } from '@hestia/model';
 import { editor } from '../../../editor/controller.ts';
 import { useI18n, type Lang } from '../../../editor/i18n.ts';
+import { setPenMode } from '../../../editor/penTableActions.ts';
 import { useUi } from '../../../editor/state.ts';
-import { PenasDialog } from './PenasDialog.tsx';
-import { PEN_ALL_ROWS } from './penasModel.ts';
+import { PenasDialog, type AbaDePenas } from './PenasDialog.tsx';
+import { PEN_ALL_ROWS, chavesDaLinha } from './penasModel.ts';
 
-const html = (): string => renderToStaticMarkup(createElement(PenasDialog));
+const ABAS: AbaDePenas[] = ['camadas', 'contornos', 'anotacao', 'detalhamento', 'conferir', 'avancado'];
+const html = (abaInicial: AbaDePenas = 'camadas'): string => renderToStaticMarkup(createElement(PenasDialog, { abaInicial }));
 const LANGS: Lang[] = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'];
 
 describe('janela única de penas', () => {
@@ -24,16 +26,25 @@ describe('janela única de penas', () => {
     useUi.setState({ dialog: 'lineWeights', dialogArg: null });
   });
 
-  it('projeto novo: uma célula numérica por linha da tabela, nenhuma desligada, e nada de aviso de tabela antiga', () => {
+  it('projeto novo: toda pena tem onde ser digitada, e nada de aviso de tabela antiga', () => {
     editor.load(comTabelaDePenas(createEmptyProject()), 'teste.hestia.json');
     expect(graphicsOf(editor.store.project).penTable).toBeDefined();
-    const out = html();
-    for (const r of PEN_ALL_ROWS) for (const [col] of Object.entries(r.cells)) expect(out).toContain(`id="pen-${r.id}-${col}"`);
-    expect(out.match(/id="pen-[\w.]+-(cut|inner|view|value)"/g)).toHaveLength(PEN_KEYS.length);
-    expect(out).not.toContain('tabela antiga');
-    expect(out).toContain('Igual em todas as escalas');
-    expect(out).toContain('Ajustar pela escala');
-    expect(out).toContain('Folha de teste');
+    const tabelas = html('contornos') + html('anotacao') + html('detalhamento');
+    for (const r of PEN_ALL_ROWS) for (const col of Object.keys(r.cells)) expect(tabelas).toContain(`id="pen-${r.id}-${col}"`);
+    expect(tabelas.match(/id="pen-[\w.]+-(cut|inner|view|elev|value)"/g)).toHaveLength(PEN_ALL_ROWS.flatMap(chavesDaLinha).length);
+    const grade = html();
+    for (const k of PEN_KEYS.filter((x) => x.startsWith('all.'))) expect(grade).toContain(`data-pen="${k}"`);
+    for (const k of ['wall.cut', 'floor.cut', 'slab.cut', 'roof.cut', 'ceiling.cut', 'wall.layer.structure']) expect(grade).toContain(`data-pen="${k}"`);
+    expect(grade).not.toContain('tabela antiga');
+    expect(html('avancado')).toContain('Igual em todas as escalas');
+    expect(html('conferir')).toContain('Folha de teste');
+  });
+
+  it('a coluna da escala só aparece quando a pena muda com a escala', () => {
+    editor.load(comTabelaDePenas(createEmptyProject()), 'teste.hestia.json');
+    expect(html('contornos')).not.toContain('Sai em 1:100');
+    setPenMode(editor.store, 'byScale');
+    expect(html('contornos')).toContain('Sai em 1:100');
   });
 
   it('projeto antigo: avisa que o desenho não muda até aplicar a tabela nova e deixa as células desligadas', () => {
@@ -52,13 +63,11 @@ describe('janela única de penas', () => {
     expect(out).toContain('id="lw-fine"');
   });
 
-  it('desenha nos sete idiomas, com a coluna da escala da vista e sem chave de tradução solta', () => {
+  it('desenha nos sete idiomas, todas as abas, sem chave de tradução solta', () => {
     editor.load(comTabelaDePenas(createEmptyProject()), 'teste.hestia.json');
     for (const lang of LANGS) {
       useI18n.setState({ lang });
-      const out = html();
-      expect(out, lang).toContain('1:100');
-      expect(out, lang).not.toMatch(/\bpen_[a-z_]+\b/);
+      for (const aba of ABAS) expect(html(aba), `${lang} ${aba}`).not.toMatch(/\bpen_[a-z_]+\b/);
     }
   });
 });
