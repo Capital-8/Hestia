@@ -1,5 +1,6 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import type { Contorno, RotateTool } from '@hestia/tools';
+import { useUi } from '../../editor/state.ts';
 import { editor } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { caminho, Fantasma } from './fantasma.tsx';
@@ -70,9 +71,11 @@ export function AnelGiro({ projetor, contornos, host, aoGesto }: {
       if (e.button !== 0) return;
       inicio.current = anguloEm(e);
       e.currentTarget.setPointerCapture(e.pointerId);
+      useUi.setState({ hover: null });
       aoGesto(true);
     },
     onPointerMove: (e: ReactPointerEvent): void => {
+      if (inicio.current !== null) e.stopPropagation();
       const a = anguloEm(e);
       if (inicio.current !== null && a !== null) setGiro(anguloDoGiro(inicio.current, a, e.altKey));
     },

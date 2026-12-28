@@ -69,8 +69,12 @@ export class RealcesDaCena {
   /** `raiz` é de onde as sobreposições leem as malhas (a cena inteira). */
   constructor(private readonly raiz: THREE.Object3D) {}
 
+  /** O que estava realçado quando o modelo foi refeito, até `restaurar`. */
+  private guardado: Partial<Record<RanhuraDoRealce, Realce>> = {};
+
   /** Troca o realce da ranhura pelos elementos `ids`, se a cor ou os ids mudaram. */
   definir(slot: RanhuraDoRealce, ids: readonly Id[], style: HighlightStyle): void {
+    delete this.guardado[slot];
     const cur = this.slots[slot];
     if (cur && this.mesmo(cur, ids, style)) return;
     this.soltarArestas(cur);
@@ -99,12 +103,26 @@ export class RealcesDaCena {
 
   /** Tira as três ranhuras (o modelo foi refeito, ou a cena será descartada). */
   soltarTodos(): void {
+    for (const slot of ['sel', 'hov', 'aviso'] as const) {
+      const r = this.slots[slot];
+      if (r) this.guardado[slot] = r;
+    }
     this.soltar('sel');
     this.soltar('hov');
     this.soltar('aviso');
     // As sobreposições apontam para as malhas do modelo antigo.
     for (const g of Object.values(this.gpu)) g.sobreposicoes.clear();
     this.malhasDoId = null;
+  }
+
+  /** Refaz sobre as malhas novas o que estava realçado antes de `soltarTodos` (a seleção não mudou, o modelo sim). */
+  restaurar(): void {
+    const antes = this.guardado;
+    this.guardado = {};
+    for (const slot of ['sel', 'hov', 'aviso'] as const) {
+      const r = antes[slot];
+      if (r) this.definir(slot, r.ids, { color: r.color, fill: r.fill, edges: r.edges });
+    }
   }
 
   /** Sobreposições de GPU hoje na camada (diagnóstico e teste). */
