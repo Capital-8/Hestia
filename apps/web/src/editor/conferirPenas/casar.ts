@@ -1,5 +1,6 @@
 import { PEN_KEYS, penMm, type PenKey, type PenTable } from '@hestia/model';
 import type { PdfSheet } from '@hestia/io';
+import type { SheetPath } from '@hestia/render';
 import type { LinhaDxf, TracoLido } from './lerArquivos.ts';
 
 /**
@@ -27,6 +28,14 @@ export function chaveDaLargura(table: PenTable, escala: number): (mm: number) =>
 export interface Medida {
   key: PenKey;
   mm: number;
+  /** Traço afinado para caber no papel: o desenho usa menos que a pena definida de propósito. */
+  afinada?: true;
+}
+
+/** Nome de um traço da sonda: a linha da tabela e se ele é um traço afinado. */
+interface Nome {
+  key: PenKey;
+  afinada?: true;
 }
 
 /** Traço reduzido à sua geometria (todos os pontos, em mm) e à espessura. */
@@ -48,7 +57,7 @@ const mesma = (a: Traco['pontos'], b: Traco['pontos']): boolean => a.length === 
 
 interface Grupo {
   pontos: Traco['pontos'];
-  chaves: (PenKey | null)[];
+  chaves: (Nome | null)[];
   larguras: number[];
 }
 
@@ -57,7 +66,9 @@ interface Grupo {
  * geometria, casados na ordem em que foram escritos. Quando a quantidade de traços numa geometria não bate e as linhas
  * candidatas são diferentes, nenhum deles recebe nome: nome chutado acusaria a linha errada.
  */
-function casar(sonda: readonly (Traco & { key: PenKey | null })[], lidos: readonly Traco[]): Casamento {
+const igual = (a: Nome | null, b: Nome | null): boolean => a?.key === b?.key && a?.afinada === b?.afinada;
+
+function casar(sonda: readonly (Traco & { nome: Nome | null })[], lidos: readonly Traco[]): Casamento {
   const celulas = new Map<string, Grupo[]>();
   const grupos: Grupo[] = [];
   const achar = (pts: Traco['pontos']): Grupo | undefined => {
@@ -82,7 +93,7 @@ function casar(sonda: readonly (Traco & { key: PenKey | null })[], lidos: readon
       if (lista) lista.push(g);
       else celulas.set(c, [g]);
     }
-    g.chaves.push(s.key);
+    g.chaves.push(s.nome);
   }
   const out: Casamento = { medidas: [], semNome: 0 };
   for (const l of lidos) {
@@ -91,14 +102,14 @@ function casar(sonda: readonly (Traco & { key: PenKey | null })[], lidos: readon
     else out.semNome++;
   }
   for (const { chaves, larguras } of grupos) {
-    const umaSo = chaves.every((k) => k === chaves[0]);
+    const umaSo = chaves.every((k) => igual(k, chaves[0]!));
     if (chaves.length !== larguras.length && !umaSo) {
       out.semNome += larguras.length;
       continue;
     }
     larguras.forEach((mm, i) => {
-      const key = umaSo ? chaves[0]! : chaves[i]!;
-      if (key) out.medidas.push({ key, mm });
+      const nome = umaSo ? chaves[0]! : chaves[i]!;
+      if (nome) out.medidas.push({ ...nome, mm });
     });
   }
   return out;
@@ -107,15 +118,29 @@ function casar(sonda: readonly (Traco & { key: PenKey | null })[], lidos: readon
 export function casarPdf(sonda: PdfSheet, lidos: readonly TracoLido[], chave: (mm: number) => PenKey | null): Casamento {
   const ordem = sonda.groups.flatMap((g) => [...g.paths.filter((s) => s.role === 'hatch'), ...g.paths.filter((s) => s.role !== 'hatch')]).filter((s) => s.pts.length >= 2);
   return casar(
-    ordem.map((s) => ({ pontos: s.pts, mm: s.widthMm, key: chave(s.widthMm) })),
+    ordem.map((s: SheetPath) => ({ pontos: s.pts, mm: s.widthMm, nome: nomeDe(chave, s.widthMm, s.afinadaDeMm) })),
     lidos,
   );
 }
 
-/** DXF: a sonda passa pela mesma exportação (recorte da vista incluído); o nome vem da largura desenhada de cada entidade. */
-export function casarDxf(sonda: readonly LinhaDxf[], lidas: readonly LinhaDxf[], chave: (mm: number) => PenKey | null): Casamento {
+/** No traço afinado a assinatura está na pena definida (`afinadaDeMm`); a largura que sai não diz de que linha é. */
+function nomeDe(chave: (mm: number) => PenKey | null, largura: number, afinadaDe: number | undefined): Nome | null {
+  const key = chave(afinadaDe ?? largura);
+  if (!key) return null;
+  return afinadaDe === undefined ? { key } : { key, afinada: true };
+}
+
+/**
+ * DXF: a sonda passa pela mesma exportação (recorte da vista incluído); o nome vem da largura desenhada de cada entidade.
+ * A entidade afinada não leva o nome na largura: ele vem do traço afinado da lista de desenho, pela geometria e largura.
+ */
+export function casarDxf(sonda: readonly LinhaDxf[], lidas: readonly LinhaDxf[], chave: (mm: number) => PenKey | null, afinados: readonly SheetPath[] = []): Casamento {
+  const nomeAfinado = (s: LinhaDxf): Nome | null => {
+    const t = afinados.find((a) => Math.abs(a.widthMm - s.largura) < 1e-5 && mesma(a.pts, s.pontos));
+    return t ? nomeDe(chave, t.widthMm, t.afinadaDeMm) : null;
+  };
   return casar(
-    sonda.map((s) => ({ pontos: s.pontos, mm: s.largura, key: chave(s.largura) })),
+    sonda.map((s) => ({ pontos: s.pontos, mm: s.largura, nome: nomeAfinado(s) ?? nomeDe(chave, s.largura, undefined) })),
     lidas,
   );
 }

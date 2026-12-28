@@ -59,6 +59,16 @@ const T = {
     '{n} tratti non collegabili a una riga della tabella sono esclusi dal confronto.',
     'Liczba kresek bez przypisania do wiersza tabeli, pominiętych w porównaniu: {n}.',
   ],
+  fitted: ['afinada para caber', 'thinned to fit', 'afinada para que quepa', 'verjüngt, damit sie passt', 'affinée pour tenir', 'assottigliata per stare', 'pocieniona, aby się zmieściła'],
+  summaryFitted: [
+    'Com traços afinados para caber no papel, mostrados à parte: {n}.',
+    'Lines with strokes thinned to fit the paper, shown separately: {n}.',
+    'Líneas con trazos afinados para que quepan en el papel, aparte: {n}.',
+    'Zeilen mit verjüngten Strichen, damit sie aufs Blatt passen, separat gezeigt: {n}.',
+    'Lignes avec des traits affinés pour tenir sur le papier, à part : {n}.',
+    'Righe con tratti assottigliati per stare sul foglio, a parte: {n}.',
+    'Wiersze z kreskami pocienionymi, aby zmieściły się na papierze, pokazane osobno: {n}.',
+  ],
   failed: [
     'Não foi possível conferir esta folha. O detalhe ficou no registro do programa.',
     'This sheet could not be checked. The detail was written to the program log.',

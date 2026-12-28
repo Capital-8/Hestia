@@ -4,6 +4,7 @@ import { addSheetAction, addViewAction, changeSheetAction } from '../sheetAction
 import { celula, conferirPrancha, gerarArquivos, type LinhaConferida } from './motor.ts';
 import { linhasDoDxf, tracosDoPdf } from './lerArquivos.ts';
 import { relatorioEmTexto } from './relatorio.ts';
+import { texto } from './i18n.ts';
 
 /** Prancha com a mesma planta em 1:20 e 1:50 e valores próprios em três linhas. */
 function projeto(): { p: Project; sheetId: string } {
@@ -88,4 +89,37 @@ describe('conferir penas na folha', () => {
     expect(celula(50, 0.25, [], [], true).situacao).toBe('excecao');
     expect(celula(50, 0.25, [], [], false).situacao).toBe('ausente');
   });
+});
+
+describe('conferir penas em corte com janela estreita', () => {
+  it('mostra o traço afinado com o valor gravado, fora de igual e de diferente, nos sete idiomas', async () => {
+    const s = new ProjectStore(buildTemplate('house2'));
+    const table = defaultPenTable('fixed');
+    table.rows['window.cut'] = { mm: 0.7 };
+    s.exec({ type: 'setProjectGraphics', patch: { penTable: table } as never });
+    const janela = Object.values(s.project.elements).find((x) => x.kind === 'window') as { hostId: string; offset: number };
+    const w = s.project.elements[janela.hostId] as unknown as { a: { x: number; y: number }; b: { x: number; y: number } };
+    const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    const u = { x: (w.b.x - w.a.x) / len, y: (w.b.y - w.a.y) / len };
+    const c = { x: w.a.x + u.x * janela.offset, y: w.a.y + u.y * janela.offset };
+    const viewId = 'corte_janela';
+    s.exec({ type: 'addView', view: { id: viewId, name: 'Corte', kind: 'section', a: { x: c.x + u.y, y: c.y - u.x }, b: { x: c.x - u.y, y: c.y + u.x }, depth: 0.05 } });
+    const sheetId = addSheetAction(s);
+    changeSheetAction(s, sheetId, { size: 'A0' });
+    addViewAction(s, sheetId, { kind: 'section', sectionId: viewId }, 100);
+    const conferencia = await conferirPrancha(s.project, sheetId, 'pt');
+    const linhaJanela = linha(conferencia.linhas, 'window.cut');
+    const [celulaJanela] = linhaJanela.celulas;
+    expect(celulaJanela!.afinadas.pdf.length).toBeGreaterThan(0);
+    expect(celulaJanela!.afinadas.dxf.length).toBeGreaterThan(0);
+    for (const v of celulaJanela!.afinadas.pdf) expect(v).toBeLessThan(0.7);
+    expect(linhaJanela.situacao).not.toBe('diferente');
+    expect(celulaJanela!.pdf.every((v) => Math.abs(v - 0.7) < 0.002)).toBe(true);
+    expect(conferencia.semNome).toBe(0);
+    for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
+      expect(relatorioEmTexto(conferencia, lang)).toContain(texto(lang, 'fitted'));
+      expect(texto(lang, 'summaryFitted', { n: 2 })).toContain('2');
+    }
+    expect(new Set(['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'].map((l) => texto(l as 'pt', 'fitted'))).size).toBe(7);
+  }, 60000);
 });

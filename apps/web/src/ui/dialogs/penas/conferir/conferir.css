@@ -12,4 +12,5 @@
 .pen-conf-tabela td.fora { color: var(--danger); font-weight: 600; }
 .pen-conf-tabela td.res.igual { color: #1d8a3a; font-weight: 600; }
 .pen-conf-tabela td.res.diferente { color: var(--danger); font-weight: 600; }
+.pen-conf-tabela td.res.afinada { color: var(--text-2, #5a6470); font-style: italic; }
 .pen-conf-tabela td.res.arredondado, .pen-conf-tabela td.res.excecao { color: #b4530f; font-weight: 600; }
