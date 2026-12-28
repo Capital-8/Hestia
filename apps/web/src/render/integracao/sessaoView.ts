@@ -937,6 +937,7 @@ export class IntegracaoRenderView {
         this.publicarCena(cenaEnviavel(incremental));
         if (perfilAtivo) {
           const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+          // units-ok: linha de diagnóstico em JSON, lida por script; não é texto de interface
           diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"incremental","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
         }
         return;
@@ -948,6 +949,7 @@ export class IntegracaoRenderView {
           this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes));
           if (perfilAtivo) {
             const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+            // units-ok: linha de diagnóstico em JSON, lida por script; não é texto de interface
             diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"sincrono","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
           }
         });
@@ -961,6 +963,7 @@ export class IntegracaoRenderView {
             this.publicarCenaMontada(projeto, chave, cena);
             if (perfilAtivo) {
               const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+              // units-ok: linha de diagnóstico em JSON, lida por script; não é texto de interface
               diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"worker","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
             }
           });

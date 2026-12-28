@@ -141,6 +141,7 @@ export function teclar(t: PenTable, s: EstadoGrade, u: FuncoesUsadas, e: TeclaGr
     const g = valoresNaGrade(t, s, u, PENAS_RAPIDAS[Number(e.key) - 1]!);
     return { estado: s.linha === s.ate ? andar(s, u, 1, 0) : s, gravar: g };
   }
+  // units-ok: tecla digitada no campo (ponto vira vírgula); o valor é lido por `lerValor`
   if (/^[0-9.,]$/.test(e.key)) return { estado: s.texto.length < 5 ? { ...s, texto: s.texto + e.key.replace('.', ',') } : s };
   switch (e.key) {
     case 'Escape': return s.texto === '' ? null : { estado: { ...s, texto: '' } };
