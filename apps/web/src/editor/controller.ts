@@ -800,6 +800,8 @@ export class Editor {
 
   // ---------- ferramentas ----------
   get activeTool(): Tool { return this.tool; }
+  /** Ambiente das ferramentas, para gestos da vista que aplicam um plano pronto. */
+  get ambiente(): ToolEnv { return this.env; }
 
   /** Aplica comandos pela mesma regra das aberturas hospedadas usada pelas ferramentas (cotas temporárias). */
   applyCommands(label: string, commands: readonly Command[]): HostedApplyResult { return execWithHostedLoss(this.env, label, commands); }

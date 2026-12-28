@@ -7,6 +7,7 @@ import { publicarCotas3d, segurarCotas3d, useCotas3d } from '../editor/cotas3d.t
 import { editor } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
+import { estadoDaPuxada } from '../editor/puxarSaida3d.ts';
 import { CampoNumero, vars } from './kit/index.ts';
 import { useDesenhandoNo3d } from './PlanoTrabalho3DBarra.tsx';
 
@@ -80,7 +81,8 @@ export function Cotas3DOverlay({ vista, aoDigitar }: { vista: () => VistaDasCota
   // Terminou a ferramenta/inserção: as cotas e o congelamento somem (não valem para a próxima).
   useEffect(() => { if (!desenhando) publicarCotas3d(null); }, [desenhando]);
   const v = vista();
-  if (!desenhando || !v || !plano || cotas.length === 0) return null;
+  // Puxando uma alça de saída, as cotas cobririam as saídas e o aviso.
+  if (!desenhando || !v || !plano || cotas.length === 0 || estadoDaPuxada()) return null;
   const units = unitsOf(editor.project);
   return (
     <div className="cotas3d" role="group" aria-label={t('eds_cota3d_aria')} data-testid="cotas3d">

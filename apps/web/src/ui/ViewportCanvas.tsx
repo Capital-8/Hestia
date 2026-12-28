@@ -21,6 +21,8 @@ import { dicaSnap3dEmTela, limparPrevia3dDaCena, montarPointer3d, pontoDeInserca
 import { configPlano3d, definirNivelDoPlano3d } from '../editor/plano3d.ts';
 import { ponteiroDaCotaEditada, publicarCotas3d } from '../editor/cotas3d.ts';
 import { Cotas3DOverlay } from './Cotas3DOverlay.tsx';
+import { Saidas3DOverlay } from './Saidas3DOverlay.tsx';
+import { cancelarPuxada, comecarPuxada, dicaDeArrasto, moverPuxada, ferramentaDaPrevia, segmentosDaPuxada, soltarPuxada } from '../editor/puxarSaida3d.ts';
 import { CotasEsquadria3DOverlay } from './CotasEsquadria3DOverlay.tsx';
 import { PlanoBarra } from './PlanoTrabalho3DBarra.tsx';
 import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, resolveSectionLevelHover, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
@@ -770,7 +772,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           sincronizarDestaqueFiacao3d(m.scene, p, st.moduloDestaque ?? null, st.circuitoDestaque ?? null);
         }
         const desenhaNo3d = useInsercaoBloco.getState().ativo !== null || editor.activeTool.pick3d === true;
-        const segs3d = sincronizarPrevia3d(m.scene, editor.activeTool, true, desenhaNo3d && editor.activeTool.id !== 'select' || useInsercaoBloco.getState().ativo !== null ? planoSegs.current : []);
+        const segs3d = sincronizarPrevia3d(m.scene, ferramentaDaPrevia(editor.activeTool), true, segmentosDaPuxada() ?? (desenhaNo3d && editor.activeTool.id !== 'select' || useInsercaoBloco.getState().ativo !== null ? planoSegs.current : []));
         const snapTipEl = snap3dTipRef.current;
         if (snapTipEl) {
           const tip = dicaSnap3dEmTela(m.orbit.camera, { width: w, height: h }, segs3d);
@@ -1358,6 +1360,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       // Esc durante o arrasto da alça "+" cancela o traçado que ela tiver iniciado.
       if (e.key === 'Escape' && drag.current.mode === 'alca') {
         if (alcaArrasto.current?.iniciada) editor.activeTool.cancel?.();
+        cancelarPuxada();
         alcaArrasto.current = null;
         const p = drag.current.last;
         drag.current = { mode: 'none', start: p, last: p, moved: false, pick: false };
@@ -2067,14 +2070,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) {
           d.moved = true;
           if (a && !a.iniciada) {
-            if (iniciarTuboDaLigacao(editor, a.componentId, a.ligacaoId) === null) {
+            if (a.vertical ? iniciarTuboDaLigacao(editor, a.componentId, a.ligacaoId) === null : comecarPuxada(a.componentId, a.ligacaoId)) {
               a.iniciada = true;
               if (a.vertical) (editor.activeTool as unknown as { alternarVertical?: (ativo?: boolean) => boolean }).alternarVertical?.(true);
             } else alcaArrasto.current = null;
           }
         }
         if (d.moved && a?.iniciada) {
-          editor.pointer('move', infoDe(s, modsDe(e)));
+          if (a.vertical) editor.pointer('move', infoDe(s, modsDe(e)));
+          else moverPuxada(s, infoDe(s, modsDe(e)), elementoSelecionavel3d(s)?.id ?? null, model.current.orbit.camera, host.current!.getBoundingClientRect());
           if (useUi.getState().hover) useUi.setState({ hover: null });
         }
         d.last = s;
@@ -2549,11 +2553,23 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       alcaArrasto.current = null;
       if (d.moved && a?.iniciada) {
         const inf = infoDe(s, modsDe(e));
+        if (!a.vertical) {
+          moverPuxada(s, inf, elementoSelecionavel3d(s)?.id ?? null, model.current.orbit.camera, host.current!.getBoundingClientRect());
+          soltarPuxada(inf);
+          drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+          return;
+        }
         editor.pointer('move', inf);
         editor.pointer('click', inf);
         if (a.vertical) (editor.activeTool as unknown as { alternarVertical?: (ativo?: boolean) => boolean }).alternarVertical?.(false);
         drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
         useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        return;
+      }
+      // Clique na ponta de uma alça, fora de qualquer peça: a seleção fica, com a dica de arrastar.
+      if (a && !a.vertical && !d.moved && elementoSelecionavel3d(s) === null) {
+        useUi.setState({ status: dicaDeArrasto() });
+        drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
         return;
       }
       // Sem arrasto, o gesto cai no clique normal abaixo e seleciona a peça.
@@ -2775,6 +2791,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     if (d.mode === 'marquee') ocultarCaixa();
     if (d.mode === 'alca') {
       if (alcaArrasto.current?.iniciada) editor.activeTool.cancel?.();
+      cancelarPuxada();
       alcaArrasto.current = null;
     }
     if (d.mode === 'gizmo') {
@@ -2944,6 +2961,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }}
           aoDigitar={aoDigitarCota3d}
         />
+      )}
+      {ui.view === '3d' && (
+        <Saidas3DOverlay selecao={selection} sobCursor={() => hover3d.current.alca} vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }} />
       )}
       {ui.view === '3d' && (
         <CotasEsquadria3DOverlay vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }} />

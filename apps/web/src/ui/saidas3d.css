@@ -1,0 +1,10 @@
+/* Alças das saídas no 3D: linha fina, sem captar o ponteiro. */
+.saidas3d { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.saidas3d path, .saidas3d circle { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+.saidas3d .saidas3d-fundo { stroke: rgb(255 255 255 / 75%); stroke-width: 4px; }
+.saidas3d .saidas3d-aqui path:not(.saidas3d-fundo), .saidas3d .saidas3d-aqui circle:not(.saidas3d-fundo) { stroke-width: 2.5px; }
+.saidas3d .saidas3d-ocupada { fill: #9aa0a6; stroke: #fff; stroke-width: 1px; }
+.saidas3d .saidas3d-alvo { opacity: 0.65; }
+.saidas3d circle.saidas3d-aqui { opacity: 1; stroke-width: 2px; }
+.saidas3d-rotulo { font-size: 11px; fill: #1f2933; paint-order: stroke; stroke: rgb(255 255 255 / 92%); stroke-width: 3px; stroke-linejoin: round; }
+.saidas3d-aviso { fill: #b45309; }

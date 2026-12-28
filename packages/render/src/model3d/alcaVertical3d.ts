@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Id } from '@hestia/model';
 
 /*
- * Alça vertical no 3D: uma seta azul no eixo Z sobre cada ponta livre de um trecho de tubo/eletroduto selecionado.
+ * Alça vertical no 3D: uma linha azul de ponta aberta no eixo Z sobre cada ponta livre de um trecho de tubo/eletroduto selecionado.
  * Arrastar a seta estende a ponta na vertical pelo motor do Tubo. A camada só desenha (sem picking, `semPick`).
  */
 
@@ -57,19 +57,16 @@ export class AlcasVerticais3d {
       const grupo = new THREE.Group();
       grupo.name = `alca vertical ${p.componentId}:${p.ligacaoId}`;
       grupo.position.set(p.ponto[0], p.ponto[1], p.ponto[2]);
-      const seta = new THREE.ArrowHelper(
-        new THREE.Vector3(0, 0, 1),
-        new THREE.Vector3(0, 0, 0),
-        COMPRIMENTO_ALCA_VERTICAL_3D,
-        COR_ALCA_VERTICAL,
-        COMPRIMENTO_ALCA_VERTICAL_3D * 0.32,
-        COMPRIMENTO_ALCA_VERTICAL_3D * 0.16,
-      );
+      // Linha fina de ponta aberta e um anel vazado na saída.
+      const c = COMPRIMENTO_ALCA_VERTICAL_3D;
+      const a = c * 0.14;
+      const material = (): THREE.LineBasicMaterial => new THREE.LineBasicMaterial({ color: COR_ALCA_VERTICAL, depthTest: false, depthWrite: false, toneMapped: false });
+      const linhas = (pts: number[]): THREE.BufferGeometry => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const seta = new THREE.LineSegments(linhas([0, 0, 0, 0, 0, c, 0, 0, c, a, 0, c - a, 0, 0, c, -a, 0, c - a, 0, 0, c, 0, a, c - a, 0, 0, c, 0, -a, c - a]), material());
       seta.name = 'seta z';
-      const base = new THREE.Mesh(
-        new THREE.SphereGeometry(RAIO_ALCA_VERTICAL_3D, 10, 8),
-        new THREE.MeshBasicMaterial({ color: COR_ALCA_VERTICAL, depthTest: false, depthWrite: false, toneMapped: false }),
-      );
+      const anel: number[] = [];
+      for (let k = 0; k < 16; k++) for (const t of [k, k + 1]) anel.push(RAIO_ALCA_VERTICAL_3D * Math.cos((t * Math.PI) / 8), RAIO_ALCA_VERTICAL_3D * Math.sin((t * Math.PI) / 8), 0);
+      const base = new THREE.LineSegments(linhas(anel), material());
       base.name = 'base';
       grupo.add(base, seta);
       grupo.traverse((o) => {
