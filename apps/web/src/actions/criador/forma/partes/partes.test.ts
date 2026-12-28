@@ -77,3 +77,28 @@ describe('mapa de partes', () => {
     expect(r.texto[0]).toMatch(/porta direita: 2\d% baixo/);
   });
 });
+
+describe('ajuste das partes', () => {
+  it('refaz o recorte pelo traçado da foto e não mexe no que já confere', async () => {
+    const b = await armario();
+    await b.chamar('criador.mapear', { refId: 'frente', contorno, partes: [{ nome: 'janela', pontos: ret(200, 200, 400, 400), corpo: 'casco_janela', livre: true }] });
+    await b.chamar('criador.criar', { tipo: 'livre', nome: 'Casco', largura: 800, altura: 800, profundidade: 400 });
+    await b.chamar('criador.contornos', {
+      id: 'casco',
+      material: 'comp_carvalho',
+      centroX: 400,
+      topo: [[0, 800, 1], [400, 800, 1]],
+      base: [[0, 0, 1], [400, 0, 1]],
+      meiaLargura: [[0, 400], [400, 400]],
+      secoes: [{ y: 0, pontos: [[0, 0], [1, 0, 1], [1, 1, 1], [0, 1]] }],
+      // Janela com a metade da altura da foto.
+      recortes: [{ id: 'janela', tipo: 'vidro', eixo: 'y', lado: '-', pontos: [[200, 300], [600, 300], [600, 500], [200, 500]], material: 'comp_vidro_fume' }],
+    });
+    const r = await b.chamar<{ partes: { parte: string; antes: number; depois: number; situacao: string }[] }>('criador.ajustarpartes', {});
+    expect(r.partes[0]).toMatchObject({ parte: 'janela', situacao: 'ajustada' });
+    expect(r.partes[0]!.antes).toBeLessThan(65);
+    expect(r.partes[0]!.depois).toBeGreaterThan(85);
+    const depois = await b.chamar<{ partes: { situacao: string }[] }>('criador.ajustarpartes', {});
+    expect(depois.partes[0]!.situacao).toBe('já conferia');
+  });
+});

@@ -1,7 +1,7 @@
 /** Cada parte do móvel contra a região dela na foto, pela mesma câmera: área, largura, altura, posição e linha. */
 
 import type { V2, V3 } from '../linear.ts';
-import { maisPerto, preparar, reduzir } from '../conferencia/ajusteMedida.ts';
+import { maisPerto, preparar, reduzir, type Foto } from '../conferencia/ajusteMedida.ts';
 import { conferirComCache } from '../conferencia/acao.ts';
 import type { EntradaFoto } from '../conferencia/foto.ts';
 import { rasterizar, type Quadro } from '../conferencia/mascara.ts';
@@ -21,6 +21,9 @@ export interface MedidaDaParte {
   larguraNoTodo: number;
   alturaNoTodo: number;
   deslocamentoMm: number;
+  /** Do centro da foto ao do modelo, na imagem: direita e baixo positivos. */
+  direitaMm: number;
+  baixoMm: number;
   linhaP95Mm: number;
   linhaMaxMm: number;
   texto: string;
@@ -121,7 +124,21 @@ function borda(m: Uint8Array, largura: number): V2[] {
 const ralear = (l: V2[]): V2[] => (l.length <= 500 ? l : l.filter((_, i) => i % Math.ceil(l.length / 500) === 0));
 const pct = (v: number): number => Math.round(v * 100);
 
-export function conferirVista(corpos: readonly CorpoVisto[], ref: Referencia, mapa: Mapa): VistaConferida & { desenho: Desenho } {
+/** O que não muda quando o móvel muda: o traçado do mapa e a câmera da foto. Calculado uma vez por vista. */
+export interface VistaPronta {
+  ref: Referencia;
+  contorno: Regiao;
+  partes: Regiao[];
+  foto: Foto;
+  centro: V3;
+}
+
+/** Uma vez acertada para um mapa, a câmera não muda: antes e depois de mexer no móvel se medem com a mesma régua. */
+const fixadas = new WeakMap<Mapa, VistaPronta>();
+
+export function prepararVista(corpos: readonly CorpoVisto[], ref: Referencia, mapa: Mapa): VistaPronta {
+  const feita = fixadas.get(mapa);
+  if (feita && feita.ref.raster === ref.raster) return feita;
   if (!ref.vista) throw new Error(`a referência "${ref.id}" não tem câmera`);
   const { contorno, partes } = regioes(ref, mapa);
   const todos = caixaDe(corpos.flatMap((c) => Object.values(caixaDe(c.malha.p))));
@@ -142,6 +159,13 @@ export function conferirVista(corpos: readonly CorpoVisto[], ref: Referencia, ma
   };
   const achada = ref.camera ? conferirComCache(corpos, entrada).camera : undefined;
   const foto = preparar(corpos, { ...entrada, ...(achada ? { inicio: achada } : {}) }, centro)!;
+  const pronta = { ref, contorno, partes, foto, centro };
+  fixadas.set(mapa, pronta);
+  return pronta;
+}
+
+export function medirVista(corpos: readonly CorpoVisto[], pronta: VistaPronta): VistaConferida & { desenho: Desenho } {
+  const { ref, contorno, partes, foto, centro } = pronta;
   const f = Math.min(1, LARGURA / ref.raster.largura);
   const vista = reduzir(foto.vista, f);
   const q = rasterizar(corpos, vista);
@@ -177,7 +201,7 @@ export function conferirVista(corpos: readonly CorpoVisto[], ref: Referencia, ma
       if (pontos.length > 2) modelo = preencher(envoltoria(pontos), largura, altura);
     } else modelo = correspondentes(modelo, alvo, largura);
     if (contar(modelo) < Math.max(20, contar(alvo) * 0.05)) {
-      return { parte: nome, situacao: 'falta no modelo', coincidencia: 0, largura: -100, altura: -100, larguraNoTodo: -100, alturaNoTodo: -100, deslocamentoMm: 0, linhaP95Mm: 0, linhaMaxMm: 0, texto: `${nome}: ${meus.size ? 'o corpo não aparece por esta câmera' : 'sem corpo no modelo'}` };
+      return { parte: nome, situacao: 'falta no modelo', coincidencia: 0, largura: -100, altura: -100, larguraNoTodo: -100, alturaNoTodo: -100, deslocamentoMm: 0, direitaMm: 0, baixoMm: 0, linhaP95Mm: 0, linhaMaxMm: 0, texto: `${nome}: ${meus.size ? 'o corpo não aparece por esta câmera' : 'sem peça correspondente no modelo'}` };
     }
     let [comum, junta] = [0, 0];
     for (let k = 0; k < alvo.length; k++) {
@@ -202,7 +226,7 @@ export function conferirVista(corpos: readonly CorpoVisto[], ref: Referencia, ma
       const coberto = pct(comum / (contar(alvo) || 1));
       const perto = bf.map((x) => maisPerto(x, bm).d).sort((x, y) => x - y);
       const linha95 = Math.round(perto[Math.floor((perto.length - 1) * 0.95)]! * mmPorPx);
-      return { parte: nome, situacao: 'cortada na foto', coincidencia: coberto, largura: 0, altura: 0, larguraNoTodo: 0, alturaNoTodo: 0, deslocamentoMm: 0, linhaP95Mm: linha95, linhaMaxMm: Math.round(perto[perto.length - 1]! * mmPorPx), texto: `${nome}: cortada na foto, tamanho não se compara; o modelo cobre ${coberto}% do que aparece` };
+      return { parte: nome, situacao: 'cortada na foto', coincidencia: coberto, largura: 0, altura: 0, larguraNoTodo: 0, alturaNoTodo: 0, deslocamentoMm: 0, direitaMm: 0, baixoMm: 0, linhaP95Mm: linha95, linhaMaxMm: Math.round(perto[perto.length - 1]! * mmPorPx), texto: `${nome}: cortada na foto, tamanho não se compara; o modelo cobre ${coberto}% do que aparece` };
     }
     return {
       parte: nome,
@@ -213,6 +237,8 @@ export function conferirVista(corpos: readonly CorpoVisto[], ref: Referencia, ma
       larguraNoTodo: pct(m.w / todoModelo.w / (a.w / todoFoto.w) - 1),
       alturaNoTodo: pct(m.h / todoModelo.h / (a.h / todoFoto.h) - 1),
       deslocamentoMm: Math.round(Math.hypot(dx, dy)),
+      direitaMm: Math.round(dx),
+      baixoMm: Math.round(dy),
       linhaP95Mm: Math.round(longe[Math.floor((longe.length - 1) * 0.95)]! * mmPorPx),
       linhaMaxMm: Math.round(longe[longe.length - 1]! * mmPorPx),
       texto: `${nome}: ${ditos.join(', ') || (confere ? 'confere' : 'o desenho da borda difere')} (coincide ${pct(coincide)}%${soLinha ? '; no modelo é só linha de junção, sem peça própria' : ''})`,
@@ -228,3 +254,5 @@ export function conferirVista(corpos: readonly CorpoVisto[], ref: Referencia, ma
   const emEscala = (r: Regiao): Regiao => ({ ...r, linha: emQuadro(r.linha) });
   return { refId: ref.id, confiavel: foto.achada.residuo <= 0.03, partes: lista, semParte, desenho: { quadro: q, contorno: emEscala(contorno), partes: partes.map(emEscala), escala: f } };
 }
+
+export const conferirVista = (corpos: readonly CorpoVisto[], ref: Referencia, mapa: Mapa): VistaConferida & { desenho: Desenho } => medirVista(corpos, prepararVista(corpos, ref, mapa));

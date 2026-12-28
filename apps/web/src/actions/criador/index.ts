@@ -11,6 +11,7 @@ import { corpoContornosActions } from './forma/acoesCorpoContornos.ts';
 import { conferenciaActions } from './forma/conferencia/acao.ts';
 import { ajusteActions } from './forma/conferencia/ajusteAcao.ts';
 import { partesActions } from './forma/partes/acoes.ts';
+import { ajustarPartesActions } from './forma/partes/ajustarPartes.ts';
 import { referenciaActions } from './forma/acoesReferencia.ts';
 
-export const criadorActions: readonly ActionDef[] = [...criarActions, ...corpoActions, ...caixaActions, ...conferirActions, ...loteActions, ...referenciaActions, ...corpoContornosActions, ...conferenciaActions, ...ajusteActions, ...partesActions, ...guiaActions];
+export const criadorActions: readonly ActionDef[] = [...criarActions, ...corpoActions, ...caixaActions, ...conferirActions, ...loteActions, ...referenciaActions, ...corpoContornosActions, ...conferenciaActions, ...ajusteActions, ...partesActions, ...ajustarPartesActions, ...guiaActions];

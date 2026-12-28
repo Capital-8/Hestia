@@ -47,7 +47,7 @@ export interface ImagemPng {
 }
 
 const MAX_BASE64 = 8_000_000;
-const MAX_REFERENCIAS = 12;
+const MAX_REFERENCIAS = 24;
 
 /** Receita de um corpo gerado pelos contornos, para recortar e ajustar sem repetir tudo. */
 export interface CorpoGuardado {
