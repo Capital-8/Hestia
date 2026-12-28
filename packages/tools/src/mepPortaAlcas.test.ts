@@ -61,14 +61,14 @@ describe('alça "+" nas portas livres da peça MEP', () => {
     ctx.env.iniciarTracadoEm = (o) => { origem = o; };
   });
 
-  it('a peça selecionada desenha um ponto e um "+" em cada porta livre', () => {
+  it('a peça selecionada desenha um círculo vazado e uma alça de ponta aberta em cada porta livre', () => {
     quadro(ctx);
     ctx.env.setSelection(['qd1']);
     const livres = portasComAlca(ctx.store.project, ['qd1'], 'lv_0');
     // O quadro genérico tem uma entrada de eletroduto por posição de disjuntor (12 no tipo padrão, `a` a `l`).
     expect(livres).toHaveLength(12);
     const itens = previaDasAlcasDePortas(ctx.env);
-    expect(itens.filter((i) => i.kind === 'point')).toHaveLength(livres.length);
+    expect(itens.filter((i) => i.kind === 'polygon')).toHaveLength(livres.length);
     expect(itens.filter((i) => i.kind === 'line')).toHaveLength(3 * livres.length);
   });
 

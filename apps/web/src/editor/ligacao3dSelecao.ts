@@ -2,7 +2,8 @@ import { Vector3, type Camera, type Object3D } from 'three';
 import { ligacoesDoComponenteNoMundo, resolverComponente } from '@hestia/engine';
 import { isComponent, levelElevation, type Id, type Project } from '@hestia/model';
 import { AlcasVerticais3d, COMPRIMENTO_ALCA_VERTICAL_3D, LigacoesNaCena, pickLigacao3d, type Ligacao3dHit } from '@hestia/render';
-import { DOMINIOS_DE_TUBO, ehFamiliaDeTrechoDeTubo, ligacoesAbertas, origemDaLigacao, pontasLivresDoTrecho3d } from '@hestia/tools';
+import { DOMINIOS_DE_TUBO, donoDasSaidas, ehFamiliaDeTrechoDeTubo, ligacoesAbertas, origemDaLigacao, pegarAlca, pontasLivresDoTrecho3d } from '@hestia/tools';
+import { alcas3dNaTela } from './saidas3dTela.ts';
 import { useUi } from './state.ts';
 
 /*
@@ -90,7 +91,7 @@ export function sincronizarLigacoes3d(
   est.chave = chave;
 
   const elev = levelElevation(p, comp.levelId);
-  const noMundo = ligacoesDoComponenteNoMundo(ligsBrutas, comp).map((l) => ({
+  const noMundo = ligacoesDoComponenteNoMundo(ligsBrutas, comp).filter((l) => !DOMINIOS_DE_TUBO.has(l.dominio)).map((l) => ({
     ...l,
     posicao: [l.posicaoMundo[0], l.posicaoMundo[1], l.posicaoMundo[2] + elev] as [number, number, number],
     direcao: [l.direcaoMundo[0], l.direcaoMundo[1], l.direcaoMundo[2]] as [number, number, number],
@@ -116,7 +117,7 @@ export function ligacaoPuxavel(
   ligacaoId: string,
   permitirPontaDeTubo = false,
 ): boolean {
-  if (selection.length !== 1 || selection[0] !== componentId) return false;
+  if (selection.length !== 1 || (selection[0] !== componentId && donoDasSaidas(p, selection[0]!) !== componentId)) return false;
   const c = p.elements[componentId];
   const fam = isComponent(c) ? p.componentFamilies?.[c.familyId] : undefined;
   // Trecho de tubo/eletroduto tem os pegadores próprios; no 3D, porém, a seta da ponta livre inicia a polilinha
@@ -132,17 +133,6 @@ export interface OpcoesAlcaLigacao3d {
   bloqueados?: ReadonlySet<Id>;
 }
 
-/** Portas livres de tubulação do componente indicado, sem varrer o projeto inteiro. */
-function portasDeTuboAbertas(p: Project, componentId: Id): string[] {
-  const c = p.elements[componentId];
-  if (!isComponent(c) || !p.componentFamilies?.[c.familyId]?.ligacoes?.length) return [];
-  const saida: string[] = [];
-  for (const lig of ligacoesDoComponenteNoMundo(resolverComponente(p, c), c)) {
-    if (c.ligacoes?.[lig.id] === undefined && DOMINIOS_DE_TUBO.has(lig.dominio)) saida.push(`${componentId}:${lig.id}`);
-  }
-  return saida;
-}
-
 /**
  * Porta livre de tubo/eletroduto sob o cursor 3D, dentro de `TOLERANCIA_ALCA_3D_PX`: é o alvo do clique/arrasto na alça "+".
  * Com `selection`, só valem as portas que a alça desenha (um componente selecionado, livre e que não é trecho de tubo).
@@ -154,13 +144,15 @@ export function alcaLigacao3dSob(
   pt: { x: number; y: number },
   opts: OpcoesAlcaLigacao3d = {},
 ): Ligacao3dHit | null {
-  const alvo = opts.selection?.length === 1 ? opts.selection[0]! : undefined;
-  // Com peça selecionada, só as portas dela entram no pick: nada de varrer todas as peças a cada movimento do mouse.
-  const livres = new Set(
-    alvo !== undefined
-      ? portasDeTuboAbertas(p, alvo)
-      : ligacoesAbertas(p).filter((l) => DOMINIOS_DE_TUBO.has(l.lig.dominio)).map((l) => `${l.componentId}:${l.lig.id}`),
-  );
+  if (opts.selection !== undefined) {
+    // Com seleção, vale o que está desenhado: as alças da peça (na luminária de teto, as da caixa dela).
+    if (opts.selection.length !== 1) return null;
+    const alcas = alcas3dNaTela(p, camera, rect, opts.selection[0]!, opts).filter((q) => !q.saida.ocupada);
+    const q = alcas[pegarAlca(alcas, pt)];
+    if (!q) return null;
+    return { componentId: q.saida.componentId, ligacaoId: q.saida.ligacaoId, posicao: q.saida.pos, distancePx: Math.hypot(pt.x - q.porta.x, pt.y - q.porta.y), ndcZ: 0 };
+  }
+  const livres = new Set(ligacoesAbertas(p).filter((l) => DOMINIOS_DE_TUBO.has(l.lig.dominio)).map((l) => `${l.componentId}:${l.lig.id}`));
   const ndc = { x: (pt.x / Math.max(rect.width, 1)) * 2 - 1, y: 1 - (pt.y / Math.max(rect.height, 1)) * 2 };
   return pickLigacao3d(p, camera, ndc, {
     tolerancePx: TOLERANCIA_ALCA_3D_PX,
@@ -168,11 +160,7 @@ export function alcaLigacao3dSob(
     viewportHeight: rect.height,
     ...(opts.hidden ? { hidden: opts.hidden } : {}),
     ...(opts.bloqueados ? { bloqueados: opts.bloqueados } : {}),
-    ...(alvo !== undefined ? { componentId: alvo } : {}),
-    aceitar: (componentId, ligacaoId) => {
-      if (!livres.has(`${componentId}:${ligacaoId}`)) return false;
-      return opts.selection === undefined || ligacaoPuxavel(p, opts.selection, componentId, ligacaoId);
-    },
+    aceitar: (componentId, ligacaoId) => livres.has(`${componentId}:${ligacaoId}`),
   });
 }
 

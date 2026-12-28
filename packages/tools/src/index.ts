@@ -227,3 +227,8 @@ export * from './dimensionamentoHidraulicoAplicar.ts';
 export * from './vegetacaoTool.ts';
 export * from './vegetacaoPrevia3d.ts';
 export * from './trepadeiraTool.ts';
+export * from './saidasDaPeca.ts';
+export * from './ligarQueda.ts';
+export { embutidasPrimeiro } from './ligarCaixaLuminaria.ts';
+export { t as textoDaFerramenta } from './i18n.ts';
+export { aplicarPlanoTrecho } from './tuboPegadoresPlano.ts';
