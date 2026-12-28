@@ -7,20 +7,20 @@
 use render_core::scene::{SceneAnisotropy, SceneEntity, SceneLight, SceneMaterial, SceneOptics, SceneSnapshot, SceneTexture};
 use render_raster::MaterialUploadConfig;
 
-/// Chave de ambiente para desligar atualização parcial e forçar upload completo (reserva).
+/// Chave de ambiente para ligar atualização parcial (opt-in até reduzir o gargalo de raios).
 pub const ENV_PARTIAL_UPDATE: &str = "HESTIA_RENDER_PARTIAL_UPDATE";
 
-/// Retorna `false` apenas quando `HESTIA_RENDER_PARTIAL_UPDATE=0` (permite fallback imediato).
+/// Retorna `true` apenas quando `HESTIA_RENDER_PARTIAL_UPDATE=1` (opt-in; padrão seguro é upload completo).
 #[must_use]
 pub fn partial_update_enabled() -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     {
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ENABLED.get_or_init(|| !matches!(std::env::var(ENV_PARTIAL_UPDATE).ok().as_deref().map(str::trim), Some("0" | "false" | "FALSE")))
+        *ENABLED.get_or_init(|| matches!(std::env::var(ENV_PARTIAL_UPDATE).ok().as_deref().map(str::trim), Some("1" | "true" | "TRUE")))
     }
     #[cfg(target_arch = "wasm32")]
     {
-        true
+        false
     }
 }
 
