@@ -81,14 +81,31 @@ export function irregular(m: Uint8Array, largura: number): number {
   return borda / (2 * Math.sqrt(Math.PI * (contar(s) || 1)));
 }
 
+/** A máscara só na caixa do que está marcado, com folga para o alisamento. */
+function recortar(m: Uint8Array, largura: number): { m: Uint8Array; largura: number } {
+  let [x0, y0, x1, y1] = [largura, m.length, 0, 0];
+  for (let k = 0; k < m.length; k++) {
+    if (!m[k]) continue;
+    const [x, y] = [k % largura, Math.floor(k / largura)];
+    [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  }
+  const folga = RAIO * 2 + 2;
+  const [w, h] = [Math.max(0, x1 - x0) + 1 + folga * 2, Math.max(0, y1 - y0) + 1 + folga * 2];
+  const r = new Uint8Array(w * h);
+  for (let y = y0; y <= y1; y++) r.set(m.subarray(y * largura + x0, y * largura + x1 + 1), (y - y0 + folga) * w + folga);
+  return { m: r, largura: w };
+}
+
 /** `visto`: a peça como aparece; `sozinha`: a peça sem nada na frente; `alvo`: a região dela na foto; `alheio`: as das outras partes e o que é fora do objeto. */
 export function formaDe(visto: Uint8Array, sozinha: Uint8Array, alvo: Uint8Array, alheio: Uint8Array, largura: number): Forma {
+  // A borda se olha só na janela da peça: a imagem inteira, peça por peça, custava quase todo o tempo.
+  const janela = recortar(visto, largura);
   let [invade, coberto] = [0, 0];
   for (let k = 0; k < visto.length; k++) {
     invade += visto[k]! & alheio[k]! & (1 - alvo[k]!);
     coberto += sozinha[k]! & (1 - visto[k]!);
   }
-  return { serrilhado: Math.round(serrilhado(visto, largura) * 100) / 100, irregular: Math.round(irregular(visto, largura) * 100) / 100, invade: Math.round((invade / (contar(visto) || 1)) * 100), encoberta: Math.round((coberto / (contar(sozinha) || 1)) * 100) };
+  return { serrilhado: Math.round(serrilhado(janela.m, janela.largura) * 100) / 100, irregular: Math.round(irregular(janela.m, janela.largura) * 100) / 100, invade: Math.round((invade / (contar(visto) || 1)) * 100), encoberta: Math.round((coberto / (contar(sozinha) || 1)) * 100) };
 }
 
 /** O que piorou na forma de uma peça, em palavras; nulo se nada. */

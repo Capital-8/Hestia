@@ -65,30 +65,51 @@ export function dentro(q: V2, poligono: readonly V2[]): boolean {
  * Sem isso, cada face testada percorria a superfície inteira.
  */
 export function indiceProjetado(base: Triangulos, pr: Projecao): (q: V2) => Triangulos {
+  // Inserir o contorno e escolher as faces usam o mesmo índice; a superfície de base não muda entre um e outro.
+  let daProjecao = indices.get(base);
+  if (!daProjecao) indices.set(base, (daProjecao = new WeakMap()));
+  let pronto = daProjecao.get(pr);
+  if (!pronto) daProjecao.set(pr, (pronto = montarIndice(base, pr)));
+  return pronto;
+}
+
+const indices = new WeakMap<Triangulos, WeakMap<Projecao, (q: V2) => Triangulos>>();
+
+function montarIndice(base: Triangulos, pr: Projecao): (q: V2) => Triangulos {
   const P = base.p.map((v) => pr.projetar(v));
   const pontos = P.filter((v): v is V2 => v !== null);
-  const [u0, v0] = [Math.min(...pontos.map((q) => q[0])), Math.min(...pontos.map((q) => q[1]))];
-  const passo = Math.max(Math.max(...pontos.map((q) => q[0])) - u0, Math.max(...pontos.map((q) => q[1])) - v0, 1) / 64;
+  // Sem espalhar a lista nos argumentos: uma superfície de muitos corpos estoura a pilha.
+  let [u0, v0, u1, v1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [u, v] of pontos) [u0, v0, u1, v1] = [Math.min(u0, u), Math.min(v0, v), Math.max(u1, u), Math.max(v1, v)];
+  const passo = Math.max(u1 - u0, v1 - v0, 1) / 64;
   const celula = (u: number, o: number): number => Math.floor((u - o) / passo);
-  const casas = new Map<string, Triangulos['t']>();
+  // Chave numérica e a lista de cada casa montada uma vez: este índice é refeito a cada recorte.
+  const casas = new Map<number, Triangulos['t']>();
   const sempre: Triangulos['t'] = [];
   for (const f of base.t) {
-    const q = f.map((i) => P[i]);
-    if (q.some((x) => !x)) {
+    const [a, b, c] = [P[f[0]], P[f[1]], P[f[2]]];
+    if (!a || !b || !c) {
       sempre.push(f);
       continue;
     }
-    const c = q as V2[];
-    for (let i = celula(Math.min(...c.map((x) => x[0])), u0); i <= celula(Math.max(...c.map((x) => x[0])), u0); i++) {
-      for (let j = celula(Math.min(...c.map((x) => x[1])), v0); j <= celula(Math.max(...c.map((x) => x[1])), v0); j++) {
-        const k = `${i},${j}`;
+    const i1 = celula(Math.max(a[0], b[0], c[0]), u0);
+    const [j0, j1] = [celula(Math.min(a[1], b[1], c[1]), v0), celula(Math.max(a[1], b[1], c[1]), v0)];
+    for (let i = celula(Math.min(a[0], b[0], c[0]), u0); i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const k = i * 100_000 + j;
         const l = casas.get(k);
         if (l) l.push(f);
         else casas.set(k, [f]);
       }
     }
   }
-  return (q) => ({ p: base.p, t: [...(casas.get(`${celula(q[0], u0)},${celula(q[1], v0)}`) ?? []), ...sempre] });
+  const prontas = new Map<number, Triangulos>();
+  return (q) => {
+    const k = celula(q[0], u0) * 100_000 + celula(q[1], v0);
+    let m = prontas.get(k);
+    if (!m) prontas.set(k, (m = { p: base.p, t: [...(casas.get(k) ?? []), ...sempre] }));
+    return m;
+  };
 }
 
 /** Abaixo deste cosseno a face está de perfil para a vista: não se corta nem se escolhe. */

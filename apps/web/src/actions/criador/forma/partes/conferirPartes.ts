@@ -7,12 +7,13 @@ import type { EntradaFoto } from '../conferencia/foto.ts';
 import { rasterizar, type Quadro } from '../conferencia/mascara.ts';
 import { caixaDe, type CorpoVisto } from '../conferencia/tipos.ts';
 import type { Referencia } from '../sessao.ts';
+import { foraNaFoto } from './versao.ts';
 import { formaDe, type Forma } from './forma.ts';
 import { contar, preencher, regioes, semAsDeDentro, type Mapa, type Regiao } from './mapa.ts';
 
 export interface MedidaDaParte {
   parte: string;
-  situacao: 'confere' | 'difere' | 'falta no modelo' | 'cortada na foto';
+  situacao: 'confere' | 'difere' | 'falta no modelo' | 'cortada na foto' | 'outra versão';
   /** Áreas em comum sobre a área das duas juntas, em %. */
   coincidencia: number;
   /** Modelo em relação à foto, em % (+ = maior). */
@@ -50,7 +51,7 @@ function envoltoria(p: V2[]): V2[] {
  * Do que o modelo mostra, só os pedaços que correspondem à parte traçada (tocam a região dela; se nenhum toca, o
  * maior): a roda do outro lado, aparecendo por baixo, não é a roda desta parte.
  */
-function correspondentes(m: Uint8Array, alvo: Uint8Array, largura: number): Uint8Array {
+export function correspondentes(m: Uint8Array, alvo: Uint8Array, largura: number): Uint8Array {
   const visto = new Uint8Array(m.length);
   const pedacos: number[][] = [];
   for (let s = 0; s < m.length; s++) {
@@ -93,7 +94,7 @@ export interface Desenho {
 
 export const casa = (id: string, padroes: readonly string[]): boolean => padroes.some((p) => id === p || (p.endsWith('*') && id.startsWith(p.slice(0, -1))));
 
-const LARGURA = 1000;
+export const LARGURA = 1000;
 
 interface Caixa2 {
   x: number;
@@ -105,7 +106,7 @@ interface Caixa2 {
   area: number;
 }
 
-function medidas(m: Uint8Array, largura: number): Caixa2 {
+export function medidas(m: Uint8Array, largura: number): Caixa2 {
   let [x0, y0, x1, y1, sx, sy, n] = [Infinity, Infinity, -Infinity, -Infinity, 0, 0, 0];
   for (let k = 0; k < m.length; k++) {
     if (!m[k]) continue;
@@ -129,6 +130,8 @@ const pct = (v: number): number => Math.round(v * 100);
 
 /** O que não muda quando o móvel muda: o traçado do mapa e a câmera da foto. Calculado uma vez por vista. */
 export interface VistaPronta {
+  /** Partes que nesta foto são de outra versão (fora da nota e da recusa). */
+  fora: ReadonlySet<string>;
   ref: Referencia;
   contorno: Regiao;
   partes: Regiao[];
@@ -150,7 +153,7 @@ export function prepararVista(corpos: readonly CorpoVisto[], ref: Referencia, ma
   // câmera contra muitas partes, então ela tira o desvio comum a todas e não consegue esconder o erro de uma.
   const usadas = partes.flatMap((p) => {
     const meus = corpos.filter((c) => !c.friso && casa(c.id, p.marca.corpos));
-    return meus.length ? [{ nome: p.marca.nome, linha: p.linha, fechada: true, firme: p.marca.firme === true, corpos: meus }] : [];
+    return meus.length && !foraNaFoto(mapa, p.marca.nome) ? [{ nome: p.marca.nome, linha: p.linha, fechada: true, firme: p.marca.firme === true, corpos: meus }] : [];
   });
   const entrada: EntradaFoto = {
     nome: `${ref.id}#mapa`,
@@ -162,13 +165,14 @@ export function prepararVista(corpos: readonly CorpoVisto[], ref: Referencia, ma
   };
   const achada = ref.camera ? conferirComCache(corpos, entrada).camera : undefined;
   const foto = preparar(corpos, { ...entrada, ...(achada ? { inicio: achada } : {}) }, centro)!;
-  const pronta = { ref, contorno, partes, foto, centro };
+  const fora = new Set(partes.map((p) => p.marca.nome).filter((n) => foraNaFoto(mapa, n)));
+  const pronta = { fora, ref, contorno, partes, foto, centro };
   fixadas.set(mapa, pronta);
   return pronta;
 }
 
 export function medirVista(corpos: readonly CorpoVisto[], pronta: VistaPronta): VistaConferida & { desenho: Desenho } {
-  const { ref, contorno, partes, foto, centro } = pronta;
+  const { fora, ref, contorno, partes, foto, centro } = pronta;
   const f = Math.min(1, LARGURA / ref.raster.largura);
   const vista = reduzir(foto.vista, f);
   const q = rasterizar(corpos, vista);
@@ -191,7 +195,11 @@ export function medirVista(corpos: readonly CorpoVisto[], pronta: VistaPronta): 
   const deLado = Math.abs(hy) > Math.abs(hx);
 
   const daFoto = semAsDeDentro(partes.map((p) => preencher(emQuadro(p.linha), largura, altura)));
-  const cheioDe = (dono: Int16Array): Uint8Array => Uint8Array.from(dono, (d) => (d >= 0 ? 1 : 0));
+  const cheioDe = (dono: Int16Array): Uint8Array => {
+    const r = new Uint8Array(dono.length);
+    for (let k = 0; k < dono.length; k++) if (dono[k]! >= 0) r[k] = 1;
+    return r;
+  };
   const objeto = preencher(emQuadro(contorno.linha), largura, altura);
   const alheioA = (i: number): Uint8Array => objeto.map((v, k) => (!v || daFoto.some((m, j) => j !== i && m[k]) ? 1 : 0));
   const lista = partes.map((p, i): MedidaDaParte => {
@@ -253,7 +261,12 @@ export function medirVista(corpos: readonly CorpoVisto[], pronta: VistaPronta): 
       texto: `${nome}: ${ditos.join(', ') || (confere ? 'confere' : 'o desenho da borda difere')} (coincide ${pct(coincide)}%${soLinha ? '; no modelo é só linha de junção, sem peça própria' : ''})`,
     };
   });
-  const gravidade = (m: MedidaDaParte): number => (m.situacao === 'falta no modelo' ? 10 : m.situacao === 'cortada na foto' ? (100 - m.coincidencia) / 200 : (100 - m.coincidencia + Math.abs(m.largura) + Math.abs(m.altura)) / 100);
+  const gravidade = (m: MedidaDaParte): number => (m.situacao === 'outra versão' ? -1 : m.situacao === 'falta no modelo' ? 10 : m.situacao === 'cortada na foto' ? (100 - m.coincidencia) / 200 : (100 - m.coincidencia + Math.abs(m.largura) + Math.abs(m.altura)) / 100);
+  for (const m of lista) {
+    if (!fora.has(m.parte)) continue;
+    m.situacao = 'outra versão';
+    m.texto = `${m.parte}: nesta foto é de outra versão, fora da conta (coincidiria ${m.coincidencia}%)`;
+  }
   lista.sort((a, b) => gravidade(b) - gravidade(a));
 
   const citados = partes.flatMap((p) => p.marca.corpos);

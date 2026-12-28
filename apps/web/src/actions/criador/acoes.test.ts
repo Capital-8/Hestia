@@ -71,7 +71,7 @@ describe('ações do criador de móveis', () => {
   it('o guia é uma consulta e cita só ações que existem', async () => {
     const b = bancada();
     const { guia } = await b.chamar<{ guia: string }>('criador.guia', {});
-    for (const acao of new Set(guia.match(/criador\.\w+/g))) expect(['criar', 'dividir', 'preencher', 'caixa', 'corpo', 'estofado', 'superficie', 'conferir', 'material', 'lote', 'referencia', 'tracar', 'contornos'].map((a) => `criador.${a}`)).toContain(acao);
+    for (const acao of new Set(guia.match(/criador\.\w+/g))) expect(['criar', 'dividir', 'preencher', 'caixa', 'corpo', 'estofado', 'superficie', 'conferir', 'material', 'lote', 'referencia', 'tracar', 'contornos', 'mapear', 'partes', 'ajustarpartes'].map((a) => `criador.${a}`)).toContain(acao);
     expect(guia).toContain('criador.superficie');
   });
 

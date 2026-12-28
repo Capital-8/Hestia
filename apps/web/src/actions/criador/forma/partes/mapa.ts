@@ -27,6 +27,10 @@ export interface Marcacao {
 export interface Mapa {
   contorno: Marcacao;
   partes: Map<string, Marcacao>;
+  /** Ano, mercado e acabamento do objeto desta foto. */
+  versao?: string;
+  /** Partes que nesta foto são de outra versão: não contam nela. */
+  divergem?: string[];
 }
 
 export interface Regiao {
@@ -105,7 +109,11 @@ export function preencher(linha: readonly V2[], largura: number, altura: number)
   return m;
 }
 
-export const contar = (m: Uint8Array): number => m.reduce((s, v) => s + v, 0);
+export function contar(m: Uint8Array): number {
+  let n = 0;
+  for (let k = 0; k < m.length; k++) n += m[k]!;
+  return n;
+}
 
 /** Área de cada parte sem as partes que estão dentro dela (a lanterna não é área da tampa). */
 export function semAsDeDentro(mascaras: readonly Uint8Array[]): Uint8Array[] {

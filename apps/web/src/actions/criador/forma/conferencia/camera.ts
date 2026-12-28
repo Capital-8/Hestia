@@ -59,6 +59,8 @@ export function vistaAjustada(c: CameraFoto, centro: V3, a: Ajuste, largura: num
   const [cx, cy] = [largura / 2 + dx * largura, altura / 2 + dy * largura];
   return {
     ...base,
+    // O raio de um pixel desfaz o mesmo deslocamento que a projeção aplica: senão o que se decalca sai do lugar.
+    raio: ([u, v]) => base.raio([u - dx * largura, v - dy * largura]),
     // Sem alocar vetores: o encaixe projeta milhões de pontos.
     projetar(p) {
       const [x, y, z] = [p[0] - ex, p[1] - ey, p[2] - ez];

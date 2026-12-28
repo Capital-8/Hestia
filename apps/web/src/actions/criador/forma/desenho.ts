@@ -57,3 +57,18 @@ export function cruz(r: Raster, em: V2, cor: Cor, raio = 6): void {
   linha(r, [[em[0] - raio, em[1] - raio], [em[0] + raio, em[1] + raio]], cor, 2);
   linha(r, [[em[0] - raio, em[1] + raio], [em[0] + raio, em[1] - raio]], cor, 2);
 }
+
+/** Grade de coordenadas, nos pixels da própria imagem, para quem marca saber onde está cada ponto. */
+export function grade(r: Raster, rotulos: Rotulo[]): void {
+  const bruto = r.largura / 10;
+  const base = 10 ** Math.floor(Math.log10(bruto));
+  const passo = [1, 2, 5, 10].map((k) => k * base).find((v) => v >= bruto)!;
+  for (let x = passo; x < r.largura; x += passo) {
+    linha(r, [[x, 0], [x, r.altura - 1]], [150, 150, 150], 1);
+    rotulos.push({ texto: String(x), em: [x - 8, 20], cor: [255, 255, 255] });
+  }
+  for (let y = passo; y < r.altura; y += passo) {
+    linha(r, [[0, y], [r.largura - 1, y]], [150, 150, 150], 1);
+    rotulos.push({ texto: String(y), em: [0, y + 4], cor: [255, 255, 255] });
+  }
+}

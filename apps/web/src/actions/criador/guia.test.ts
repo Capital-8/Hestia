@@ -27,6 +27,12 @@ describe('guia do móvel', () => {
     expect(ciclo).toContain('Máximo de 8 rodadas');
   });
 
+  it('ensina a proporção pelas fotos: mesma versão, mapa, conferência, ajuste e quando parar', () => {
+    const trecho = GUIA_MOVEL.slice(GUIA_MOVEL.indexOf('PROPORÇÃO PELAS FOTOS'), GUIA_MOVEL.indexOf('LOTE: com mais de 3'));
+    expect(trecho).toMatch(/MESMA versão[\s\S]*criador\.mapear[\s\S]*criador\.partes[\s\S]*criador\.ajustarpartes[\s\S]*PARE/);
+    expect(trecho).toContain('divergem');
+  });
+
   it.each(EXEMPLOS_FORMA.map((e) => [e.nome, e] as const))('exemplo executa: %s', async (_nome, exemplo) => {
     const b = await livre();
     await por(b, 'amostra', exemplo.chamada);

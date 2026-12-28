@@ -30,6 +30,14 @@ COM FOTO OU DESENHO, TRACE ANTES DE MODELAR (não estime curva de cabeça; móve
   use pelo nome: forma {tipo:"contorno",curva:"id",comprimento} | {tipo:"barra",curva:"id",diametro}.
   CORPO CURVO (carroceria, casco, concha, poltrona moldada): UMA chamada criador.contornos {id, material, topo, base, meiaLargura, secoes?, arcos?, recortes} em vez de placas soltas.
   Vidro, farol, porta, fresta e friso vão em "recortes" (seguem a superfície): {id, tipo:"vidro"|"peca"|"vao"|"friso", curva:"traçada na foto" ou eixo+lado+pontos, espelhar:true}.
+PROPORÇÃO PELAS FOTOS (objeto real com 1 a 3 fotos; faça depois da primeira versão montada):
+  1. FOTOS: procure primeiro um conjunto da MESMA versão (ano, mercado, acabamento), de ângulos bem diferentes (lado, frente ou traseira, três quartos). Só misture versões se não houver.
+  2. criador.referencia em cada foto, com pontos conhecidos (dá a câmera).
+  3. criador.mapear {refId, versao:"ano, mercado, acabamento", contorno, partes:[{nome, pontos, corpo}]}. Nomes seus; o MESMO nome para a mesma peça em todas as fotos. Peça que muda entre versões: ponha em "divergem" nas fotos que não são a principal dela. Peça escondida em parte: cortada:true. OLHE a imagem devolvida e os avisos; corrija só a parte errada.
+  4. criador.partes {familiaId, mostrar:refId}: do pior para o melhor. Meta por parte: coincidência ≥ 85 % e medidas a até 5 %.
+  5. criador.ajustarpartes {familiaId}: refaz sozinho os recortes (vidro, lente, peça embutida) pelo traçado. Leia "partes": cada recusa diz o motivo; "não ajustável" diz o que mudar.
+     O que não é recorte (porta só de linha, roda, pé, braço) você corrige com criador.corpo ou criador.recorte pelos números de criador.partes.
+  6. PARE quando todas as partes principais estiverem na meta, ou após duas rodadas sem melhora; diga as que sobraram. Se a ferramenta disser que falta uma vista para a largura, peça a foto ao usuário ou diga que a largura é estimada: não chute.
 LOTE: com mais de 3 corpos use criador.lote {corpos:[{id,forma,material,posicao,...}],remover:[ids],materiais:[{corpo,material}]} — uma chamada, tudo ou nada.
 FORMAS: criador.corpo {id,forma,material,posicao} (um exemplo por forma abaixo; "forma" aceita os campos mostrados)
 ${EXEMPLOS_FORMA.map((e) => `  ${e.nome}: ${JSON.stringify(e.chamada)}`).join('\n')}
