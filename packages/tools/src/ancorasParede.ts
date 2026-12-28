@@ -103,14 +103,18 @@ export function ancoraNaFace(p: Project, levelId: Id, q: Vec2, tol: number, fora
   let melhor: Ancora | null = null;
   let nota = Infinity;
   for (const f of doNivel(p, levelId).faces) {
+    // Longe em x ou y já não alcança: a maioria das faces sai aqui, sem conta nem objeto.
+    if ((f.a.x < q.x - tol && f.b.x < q.x - tol) || (f.a.x > q.x + tol && f.b.x > q.x + tol)) continue;
+    if ((f.a.y < q.y - tol && f.b.y < q.y - tol) || (f.a.y > q.y + tol && f.b.y > q.y + tol)) continue;
     if (fora.has(f.id)) continue;
     const dx = f.b.x - f.a.x;
     const dy = f.b.y - f.a.y;
     const t = Math.max(0, Math.min(1, ((q.x - f.a.x) * dx + (q.y - f.a.y) * dy) / (dx * dx + dy * dy || 1)));
     const ponto = { x: f.a.x + dx * t, y: f.a.y + dy * t };
     const d = Math.hypot(q.x - ponto.x, q.y - ponto.y);
+    if (d > tol) continue;
     const n = penalidadeDeLado({ lados: [f.lado] }, q) * 1000 + d;
-    if (d <= tol && n < nota) {
+    if (n < nota) {
       nota = n;
       melhor = { id: f.id, tipo: 'face', x: ponto.x, y: ponto.y, z: f.z0, lados: [f.lado] };
     }
