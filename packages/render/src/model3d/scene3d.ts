@@ -1230,7 +1230,14 @@ export class ModelScene {
         else mapa.delete(rw.wallId);
       }
       arestasParedes = mapa;
-      arestasCaixas = Float32Array.from([...mapa.values()].flat());
+      let totalCaixas = 0;
+      for (const arr of mapa.values()) totalCaixas += arr.length;
+      arestasCaixas = new Float32Array(totalCaixas);
+      let offCaixas = 0;
+      for (const arr of mapa.values()) {
+        arestasCaixas.set(arr, offCaixas);
+        offCaixas += arr.length;
+      }
       const solidas = entrada.arestasSolidas;
       const total = (solidas?.length ?? 0) + arestasCaixas.length;
       arestas = undefined;
@@ -2212,7 +2219,8 @@ export class ModelScene {
         if (lotes.length) {
           const g = arestasDosLotes(prismasSemArestas.size ? lotes.filter((l) => !prismasSemArestas.has(l)) : lotes, EDGE_ANGLE, semGenericos);
           if (g) {
-            arestasSolidas = Float32Array.from(g.getAttribute('position').array);
+            const arrPos = g.getAttribute('position').array;
+            arestasSolidas = arrPos instanceof Float32Array ? arrPos : Float32Array.from(arrPos);
             g.dispose();
           }
         }

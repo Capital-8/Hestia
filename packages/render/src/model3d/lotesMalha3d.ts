@@ -271,7 +271,15 @@ export function loteDeGeometria(g: THREE.BufferGeometry, materialId: Id, categor
   const norArr = normal.array instanceof Float32Array ? new Float32Array(normal.array) : Float32Array.from(normal.array);
   // `indices` fica como array comum: `BufferGeometry.setIndex` só reconhece `Array` (um `Uint32Array` solto é tratado
   // como atributo pronto e quebra quem lê `geometry.index.array`, como os conferidores de volume do perfil).
-  const idxArr: number[] = g.index ? Array.from(g.index.array) : Array.from({ length: posicao.count }, (_, i) => i);
+  let idxArr: number[];
+  if (g.index) {
+    const src = g.index.array;
+    idxArr = new Array<number>(src.length);
+    for (let i = 0; i < src.length; i++) idxArr[i] = src[i]!;
+  } else {
+    idxArr = new Array<number>(posicao.count);
+    for (let i = 0; i < posicao.count; i++) idxArr[i] = i;
+  }
   return {
     materialId,
     category,
