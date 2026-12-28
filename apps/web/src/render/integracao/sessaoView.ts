@@ -129,6 +129,7 @@ export class IntegracaoRenderView {
    * pedido velho que ainda estava no worker.
    */
   private montagemId = 0;
+  private abrirStorePendente: ((cena: SceneSnapshot) => void) | null = null;
   /** A4: geração do projeto da sessão aberta; mudou = o projeto anterior deixou de valer. */
   private geracaoDoProjeto = -1;
   private aberto = false;
@@ -330,6 +331,7 @@ export class IntegracaoRenderView {
     }
     const rascunho = rascunhoDeCaptura(projetoAbertura);
     const iniciarComCena = (cena: SceneSnapshot): void => {
+      if (this.abrirStorePendente) this.abrirStorePendente = null;
       this.ultimoProjetoEnviado = projetoAbertura;
       this.ultimaCenaEnviada = cena;
       useRenderView.setState({ elements: cena.entities.length });
@@ -344,11 +346,14 @@ export class IntegracaoRenderView {
     };
 
     if (temCache || !cenaEmWorkerDisponivel()) {
+      this.abrirStorePendente = null;
       const cena = this.abertura.cenaDaAbertura(projetoAbertura, opcoesCena);
       iniciarComCena(cena);
       return;
     }
     // Com worker de cena disponível, a abertura fria não bloqueia a thread principal montando ModelScene.
+    // Se `agendarCena` (ex.: chegada do catálogo) cancelar esta montagem antes de `store.abrir`, `publicarCenaMontada` dispara `abrirStorePendente`.
+    this.abrirStorePendente = iniciarComCena;
     const montagem = ++this.montagemId;
     useRenderView.setState({ state: 'preparing', prepareStep: 'cena', message: 'Preparando: cena' });
     void montarCenaDoProjetoAsync(projetoAbertura, opcoesCena).then(
@@ -373,6 +378,7 @@ export class IntegracaoRenderView {
   fechar(): void {
     if (!this.aberto) return;
     this.aberto = false;
+    this.abrirStorePendente = null;
     this.capturaPendente = false;
     // W72: nenhum envio de prévia pode sair depois do `bye`.
     this.limitadorPrevia.descartar();
@@ -981,6 +987,13 @@ export class IntegracaoRenderView {
   }
 
   private publicarCenaMontada(projeto: Project, chave: string, cena: SceneSnapshot): void {
+    if (this.abrirStorePendente) {
+      const iniciar = this.abrirStorePendente;
+      this.abrirStorePendente = null;
+      this.abertura.guardar(projeto, chave, cena);
+      iniciar(cena);
+      return;
+    }
     // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
     this.ultimoProjetoEnviado = projeto;
     this.ultimaCenaEnviada = cena;
