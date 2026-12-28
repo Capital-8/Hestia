@@ -73,6 +73,8 @@ export interface RespostaCena {
   entidades?: Array<[string, MalhaDaResposta]>;
   /** Só as malhas cujo hash não estava em `conhecidos`; os buffers vão na lista de transferência. */
   buffers?: BuffersDaMalha[];
+  /** Matrizes local→mundo dos componentes deduplicados em espaço local. */
+  transforms?: Array<[string, number[]]>;
   /** Vegetação já extraída dentro do worker (0.3.0), opcional para manter compatibilidade com executores de teste. */
   vegetacao?: VegetacaoDaCena;
   /** Tempo de extração dentro do worker (ms). */
@@ -86,7 +88,10 @@ export function empacotarMalhas(malhas: ReadonlyMap<string, SceneMesh>, conhecid
   const entidades: Array<[string, MalhaDaResposta]> = [];
   const buffers: BuffersDaMalha[] = [];
   const enviados = new Set<string>();
-  for (const [id, m] of malhas) {
+  // Ordem canônica por ID: saída determinística independente da ordem de extração ou número de núcleos.
+  const idsOrdenados = [...malhas.keys()].sort();
+  for (const id of idsOrdenados) {
+    const m = malhas.get(id)!;
     entidades.push([id, { vertexCount: m.vertexCount, indexCount: m.indexCount, groups: m.groups, hash: m.hash, temUv: m.uvs !== undefined }]);
     if (conhecidos.has(m.hash) || enviados.has(m.hash)) continue;
     enviados.add(m.hash);
@@ -97,6 +102,7 @@ export function empacotarMalhas(malhas: ReadonlyMap<string, SceneMesh>, conhecid
       indices: Uint32Array.from(m.indices),
     });
   }
+  buffers.sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
   return { entidades, buffers };
 }
 
@@ -125,6 +131,7 @@ export interface EscopoServidorCena {
 export interface ExecutorCena {
   extrair(p: Project, ocultos: readonly string[]): Map<string, SceneMesh>;
   extrairVegetacao?(p: Project, ocultos: readonly string[]): VegetacaoDaCena;
+  readonly ultimosTransforms?: ReadonlyMap<string, number[]>;
 }
 
 const agora = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -140,8 +147,18 @@ export function instalarServidorCena(escopo: EscopoServidorCena, executor: Execu
       const ini = agora();
       const malhas = executor.extrair(pedido.projeto, pedido.ocultos);
       const pacote = empacotarMalhas(malhas, new Set(pedido.conhecidos));
+      const transforms = executor.ultimosTransforms && executor.ultimosTransforms.size > 0
+        ? [...executor.ultimosTransforms.entries()]
+        : undefined;
       const vegetacao = executor.extrairVegetacao ? executor.extrairVegetacao(pedido.projeto, pedido.ocultos) : undefined;
-      const resposta: RespostaCena = { id: pedido.id, erro: null, ...pacote, ...(vegetacao ? { vegetacao } : {}), ms: agora() - ini };
+      const resposta: RespostaCena = {
+        id: pedido.id,
+        erro: null,
+        ...pacote,
+        ...(transforms ? { transforms } : {}),
+        ...(vegetacao ? { vegetacao } : {}),
+        ms: agora() - ini,
+      };
       escopo.postMessage(resposta, colherBuffers(pacote.buffers));
     } catch (e) {
       // Kernel pendente (wasm ainda carregando): o pedido espera o wasm e roda de novo (uma vez), como na resolução de níveis.
@@ -251,6 +268,8 @@ export class ClienteCena {
 
   /** Última vegetação recebida do worker (quando fornecida). */
   ultimaVegetacao: VegetacaoDaCena | null = null;
+  /** Últimas matrizes local→mundo dos componentes recebidas do worker. */
+  ultimosTransforms: Map<string, number[]> | null = null;
 
   extrair(projeto: Project, ocultos: readonly string[]): Promise<Map<string, SceneMesh>> {
     if (!this.worker) return Promise.reject(new Error('worker de cena indisponível'));
@@ -339,6 +358,7 @@ export class ClienteCena {
     }
     this.ultimaExtracaoMs = r.ms ?? 0;
     this.ultimaVegetacao = r.vegetacao ?? null;
+    this.ultimosTransforms = r.transforms ? new Map(r.transforms) : null;
     const porHash = new Map((r.buffers ?? []).map((b) => [b.hash, b] as const));
     const saida = new Map<string, SceneMesh>();
     const entidadesResp = r.entidades ?? [];

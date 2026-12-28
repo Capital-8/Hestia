@@ -205,6 +205,49 @@ pub fn decode_jpeg_rgba8(bytes: &[u8]) -> Result<CpuImage, TextureError> {
     Ok(CpuImage { width, height, rgba })
 }
 
+/// Decodifica um WebP (com ou sem perdas, RGB ou RGBA) para RGBA8 em Rust puro.
+///
+/// Sem alfa, expande RGB para RGBA com alfa 255. Arquivo inválido ou vazio vira erro tratado,
+/// nunca panic.
+pub fn decode_webp_rgba8(bytes: &[u8]) -> Result<CpuImage, TextureError> {
+    let cursor = std::io::Cursor::new(bytes);
+    let mut decoder = image_webp::WebPDecoder::new(cursor).map_err(|error| TextureError::Decode(error.to_string()))?;
+    let (width, height) = decoder.dimensions();
+    if width == 0 || height == 0 {
+        return Err(TextureError::Empty);
+    }
+    let has_alpha = decoder.has_alpha();
+    let buffer_size = decoder
+        .output_buffer_size()
+        .ok_or_else(|| TextureError::Decode("WebP com dimensões acima do limite".to_owned()))?;
+    let mut pixels = vec![0_u8; buffer_size];
+    decoder.read_image(&mut pixels).map_err(|error| TextureError::Decode(error.to_string()))?;
+    let rgba = if has_alpha {
+        let expected = width as usize * height as usize * 4;
+        if pixels.len() != expected {
+            return Err(TextureError::Decode(format!(
+                "WebP RGBA decodificou {} bytes, esperava {expected} para {width}x{height}",
+                pixels.len()
+            )));
+        }
+        pixels
+    } else {
+        let expected = width as usize * height as usize * 3;
+        if pixels.len() != expected {
+            return Err(TextureError::Decode(format!(
+                "WebP RGB decodificou {} bytes, esperava {expected} para {width}x{height}",
+                pixels.len()
+            )));
+        }
+        let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+        for pixel in pixels.chunks_exact(3) {
+            rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], u8::MAX]);
+        }
+        rgba
+    };
+    Ok(CpuImage { width, height, rgba })
+}
+
 /// Limita a textura a `max_side` px por eixo (proporcional), usando reduções 2× e reamostragem
 /// respeitando `kind` (sRGB linearizado, dado linear ou normal renormalizada). `0` ou imagem já
 /// menor devolve uma cópia inalterada.
@@ -670,6 +713,43 @@ mod tests {
     fn decode_png_de_16_bits_e_unsupported() {
         let png = png_bytes(1, 1, png::ColorType::Grayscale, png::BitDepth::Sixteen, &[0, 255]);
         assert_eq!(decode_png_rgba8(&png), Err(TextureError::Unsupported("png de 16 bits".to_owned())));
+    }
+
+    #[test]
+    fn decode_webp_rgb_e_rgba_preservam_pixels() {
+        let mut rgb_bytes = Vec::new();
+        image_webp::WebPEncoder::new(&mut rgb_bytes)
+            .encode(&[10, 20, 30, 40, 50, 60], 2, 1, image_webp::ColorType::Rgb8)
+            .expect("encode WebP RGB");
+        let rgb = decode_webp_rgba8(&rgb_bytes).expect("decode WebP RGB");
+        assert_eq!(
+            rgb,
+            CpuImage {
+                width: 2,
+                height: 1,
+                rgba: vec![10, 20, 30, 255, 40, 50, 60, 255],
+            }
+        );
+
+        let mut rgba_bytes = Vec::new();
+        image_webp::WebPEncoder::new(&mut rgba_bytes)
+            .encode(&[1, 2, 3, 128, 250, 200, 100, 64], 2, 1, image_webp::ColorType::Rgba8)
+            .expect("encode WebP RGBA");
+        let rgba = decode_webp_rgba8(&rgba_bytes).expect("decode WebP RGBA");
+        assert_eq!(
+            rgba,
+            CpuImage {
+                width: 2,
+                height: 1,
+                rgba: vec![1, 2, 3, 128, 250, 200, 100, 64],
+            }
+        );
+    }
+
+    #[test]
+    fn decode_webp_invalido_vira_erro_de_decode() {
+        assert!(matches!(decode_webp_rgba8(&[]), Err(TextureError::Decode(_))));
+        assert!(matches!(decode_webp_rgba8(b"RIFF\x00\x00\x00\x00WEBPVP8 "), Err(TextureError::Decode(_))));
     }
 
     #[test]

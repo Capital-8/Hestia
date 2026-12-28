@@ -134,6 +134,11 @@ export interface Scene3DOptions {
    * ângulo custam a quinta parte da montagem de um nível e nunca chegam ao contrato de cena.
    */
   semArestas?: boolean;
+  /**
+   * Não inclui componentes da biblioteca nos lotes do nível (`buildComponentSolids`). Usado pela
+   * extração de render quando os componentes saem deduplicados em espaço local + `transform`.
+   */
+  semComponentes?: boolean;
 }
 
 /** Ângulo (graus) acima do qual uma aresta da malha é desenhada. */
@@ -359,6 +364,7 @@ export class ModelScene {
   private halftoneCats: ReadonlySet<GraphicsCategory> = new Set();
   /** Projeto sem os elementos ocultos: genéricos e CAD não têm construtor por id (ver `montarNivel`). */
   private semOcultos: Project | null = null;
+  private semComponentes = false;
   /** Projeto só com os elementos revelados: os genéricos do Reveal saem daqui (idem). */
   private soRevelados: Project | null = null;
   /** Materiais por chave (ver `Materiais3D`). */
@@ -893,35 +899,12 @@ export class ModelScene {
     // Hide in View/Reveal: guardados para `montarNivel` (o filtro por id acontece antes dos builders) e na chave do nível.
     this.ocultos = opt.hidden ?? NADA;
     this.revelados = opt.revealed ?? NADA;
+    this.semComponentes = opt.semComponentes === true;
     this.semOcultos = this.ocultos.size ? projetoComElementos(p, (id) => !this.ocultos.has(id)) : p;
     this.soRevelados = this.revelados.size ? projetoComElementos(p, (id) => this.revelados.has(id) && !this.ocultos.has(id)) : p;
     this.recalcularPlanosLod(p, levels);
-    const chaves = chavesDeNivel(
-      p,
-      JSON.stringify([
-        opt.dark,
-        this.frame.edges,
-        this.frame.shadows,
-        view.style,
-        // Decisão do projeto sobre as arestas dos genéricos: mudá-la refaz todos os níveis (senão um nível cacheado manteria as arestas).
-        genericosAcimaDoOrcamento(p.elements),
-        // Com `instanciar: true`, `LotesPorFaixa` reaplica materiais em todo `update()` via `aplicarMaterial`, sem reconstruir geometria ao chegarem texturas.
-        this.instanciar ? 0 : (this.texturas?.versaoArquitetura ?? this.versaoTexturas()),
-        // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
-        JSON.stringify(opt.toneCategories ?? {}),
-        JSON.stringify(opt.apresentacoes ?? {}),
-      ]),
-      // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
-      { ocultos: this.ocultos, revelados: this.revelados },
-      // Guarda-corpo e massa têm lote e chave próprios (`atualizarGuardaCorpo`, `atualizarMassa`): mudar um não remonta o outro.
-      { semGuardaCorpo: true, semMassa: true },
-    );
-    // Cada nível recebe só o próprio plano de LOD (evita invalidar todos os níveis quando um novo entra na montagem progressiva).
-    for (const [id, plano] of this.lodPlanos) {
-      const k = chaves.get(id);
-      if (k !== undefined && plano.assinatura) chaves.set(id, `${k}|lod:${plano.assinatura}`);
-    }
-    this.moveis.chaves(p, chaves, this.ocultos);
+    // Mesma chave do caminho rápido (`atualizarAberturas`): se as duas divergissem, a edição seguinte remontaria o nível à toa.
+    const chaves = this.chavesPara(p, opt);
     const antes = this.cenaNiveis;
     // Níveis ainda vivos na cena podem ter sido expulsos do LRU do cache acima de 128 MB: reaproveitar sem remontar.
     const emCena = new Map(antes.map((e) => [e.levelId, e] as const));
@@ -1675,25 +1658,35 @@ export class ModelScene {
     return this.mats.texturas?.versao ?? 0;
   }
 
+  /** Opções da vista que entram na chave de todo nível: a remontagem completa e o caminho rápido usam a MESMA marca. */
+  private marcaDaVista(p: Project, opt: Scene3DOptions): string {
+    return JSON.stringify([
+      opt.dark,
+      this.frame.edges,
+      this.frame.shadows,
+      this.frame.view.style,
+      // Decisão do projeto sobre as arestas dos genéricos: mudá-la refaz todos os níveis (senão um nível cacheado manteria as arestas).
+      genericosAcimaDoOrcamento(p.elements),
+      // Com `instanciar: true`, `LotesPorFaixa` reaplica materiais em todo `update()` via `aplicarMaterial`, sem reconstruir geometria ao chegarem texturas.
+      this.instanciar ? 0 : (this.texturas?.versaoArquitetura ?? this.versaoTexturas()),
+      // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
+      JSON.stringify(opt.toneCategories ?? {}),
+      JSON.stringify(opt.apresentacoes ?? {}),
+      this.semComponentes,
+    ]);
+  }
+
   /** Chaves de conteúdo dos níveis do projeto, com a marca da vista e a visibilidade desta atualização. */
   private chavesPara(p: Project, opt: Scene3DOptions): Map<Id, string> {
-    // A vista efetiva já traz o tom e a opacidade por categoria, que mudam o material e o picking: entram na chave do nível.
-    const view = this.frame.view;
     const chaves = chavesDeNivel(
       p,
-      JSON.stringify([
-        opt.dark,
-        this.frame.edges,
-        this.frame.shadows,
-        view.style,
-        genericosAcimaDoOrcamento(p.elements),
-        this.instanciar ? 0 : (this.texturas?.versaoArquitetura ?? this.versaoTexturas()),
-        JSON.stringify(opt.toneCategories ?? {}),
-        JSON.stringify(opt.apresentacoes ?? {}),
-      ]),
+      this.marcaDaVista(p, opt),
+      // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
       { ocultos: this.ocultos, revelados: this.revelados },
+      // Guarda-corpo, massa e placas têm lote e chave próprios: mudar um não remonta o outro.
       { semGuardaCorpo: true, semMassa: true, semPlacas: true },
     );
+    // Cada nível recebe só o próprio plano de LOD (evita invalidar todos os níveis quando um novo entra na montagem progressiva).
     for (const [id, plano] of this.lodPlanos) {
       const k = chaves.get(id);
       if (k !== undefined && plano.assinatura) chaves.set(id, `${k}|lod:${plano.assinatura}`);
@@ -2036,7 +2029,9 @@ export class ModelScene {
     // As placas têm camada própria (`placas3d.ts`) e não entram no lote do nível.
     const pComponentes = semComponentesPlaca(pGen);
     const planoLod = this.lodPlanos.get(lv.levelId);
-    const componentes = buildComponentSolids(pComponentes, lv.levelId, planoLod && planoLod.simples.size > 0 ? { lodSimples: planoLod.simples } : undefined).filter((b) => shown(b.category));
+    const componentes = this.semComponentes
+      ? []
+      : buildComponentSolids(pComponentes, lv.levelId, planoLod && planoLod.simples.size > 0 ? { lodSimples: planoLod.simples } : undefined).filter((b) => shown(b.category));
     if (shown('component')) this.moveis.montar(grupo, this.mats, p, lv.levelId, this.frame.shadows, this.ocultos);
     const batches: LoteSolido[] = [
       ...paredes.batches,

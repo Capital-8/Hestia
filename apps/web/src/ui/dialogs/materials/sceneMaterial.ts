@@ -1,4 +1,4 @@
-import { materialEfetivo, type Material } from '@hestia/model';
+import { materialEfetivo, metalDoMaterial, rugosidadeDoContratoCanonica, type Material } from '@hestia/model';
 
 /** Partes puras da prévia de material (sem three.js): ladrilhos soltos e parâmetros do material físico. */
 
@@ -59,21 +59,23 @@ export interface ParametrosMaterial {
   depthWrite: boolean;
 }
 
-/** `materialEfetivo` → parâmetros do MeshPhysicalMaterial. Textura é TODO(etapa futura): hoje só cor e escalares. */
+/** `materialEfetivo` → parâmetros do MeshPhysicalMaterial usando as regras canônicas de `@hestia/model`. */
 export function parametrosMaterial(m: Material): ParametrosMaterial {
   const a = materialEfetivo(m).aparencia;
-  const liso = 1 - a.rugosidade;
+  const roughness = rugosidadeDoContratoCanonica(m.gloss, m.aparencia?.rugosidade);
+  const metalness = metalDoMaterial(m);
+  const liso = 1 - roughness;
   const opaco = a.opacidade >= 0.999;
   return {
     color: a.cor,
-    roughness: a.rugosidade,
-    metalness: a.metal,
+    roughness,
+    metalness,
     opacity: a.opacidade,
     transparent: !opaco,
     // Verniz só em superfícies lisas e não metálicas (cerâmica, vidro, laca).
-    clearcoat: a.metal < 0.5 ? Math.max(0, liso - 0.5) * 0.8 : 0,
+    clearcoat: metalness < 0.5 ? Math.max(0, liso - 0.5) * 0.8 : 0,
     clearcoatRoughness: 0.1,
-    envMapIntensity: 0.6 + 0.8 * a.metal,
+    envMapIntensity: 0.6 + 0.8 * metalness,
     depthWrite: opaco,
   };
 }

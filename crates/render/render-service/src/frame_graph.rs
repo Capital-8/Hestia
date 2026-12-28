@@ -1798,6 +1798,10 @@ pub struct FrameGraph {
     /// Cache incremental de upload de cena e `MaterialSet` para evitar realocações por quadro.
     cached_upload_sig: Option<crate::dirty_scene::SceneUploadSignature>,
     cached_upload: Option<CachedUpload>,
+    /// Cache incremental BLAS (por `mesh.hash`) + TLAS das entidades estáticas (Bloco 1).
+    scene_tlas: render_raster::rt::SceneTlasCache,
+    /// Últimas caixas de mudança de geometria calculadas em O(alteradas) para DDGI (`caixas_mudanca`).
+    last_partial_bounds: [Option<crate::caixas_mudanca::Caixa>; 2],
     /// Cache conservador de oclusão total do céu `(scene_hash, camera_pos_cm, occluded)`.
     sky_occlusion_cache: Option<(SceneHash, [i32; 3], bool)>,
 }
@@ -2460,6 +2464,8 @@ impl FrameGraph {
             freeze_preview_cloud_clock: false,
             cached_upload_sig: None,
             cached_upload: None,
+            scene_tlas: render_raster::rt::SceneTlasCache::new(),
+            last_partial_bounds: [None, None],
             sky_occlusion_cache: None,
         }
     }
@@ -4221,8 +4227,62 @@ impl FrameGraph {
         }
         let mut materials_changed = false;
         let mut shadow_mask_changed = false;
+        let perfil_upload_t0 = crate::perfil_edicao::iniciar();
+        let perfil_upload_modo = match upload_change {
+            crate::dirty_scene::UploadChange::None => "nenhum",
+            crate::dirty_scene::UploadChange::MaterialFactorsOnly => "material_factors_only",
+            crate::dirty_scene::UploadChange::TransformsOnly => "transforms_only",
+            crate::dirty_scene::UploadChange::GeometryPartial => "geometry_partial",
+            crate::dirty_scene::UploadChange::Full => "full",
+        };
         let texture_warnings = match upload_change {
             crate::dirty_scene::UploadChange::None => Vec::new(),
+            crate::dirty_scene::UploadChange::TransformsOnly | crate::dirty_scene::UploadChange::GeometryPartial => {
+                let stats = self.scene_tlas.sync_scene(scene);
+                let changed_ids: std::collections::HashSet<String> = stats.moved_or_changed_ids.into_iter().collect();
+                self.last_partial_bounds = [stats.removed_bounds, stats.added_bounds];
+                let partial_ok = self.cached_upload.as_ref().and_then(|(prev_up, prev_set, prev_fold, _, _)| {
+                    let new_up =
+                        self.uploader
+                            .upload_scene_partial(&mut self.gpu, scene, extra_entities, extra_materials, prev_up, &changed_ids, upload_cfg)?;
+                    let new_bounds = new_up
+                        .entities
+                        .iter()
+                        .filter(|entity| crate::ground::casts_shadow(&entity.id))
+                        .map(|entity| entity.bounds_world)
+                        .reduce(union_bounds);
+                    Some((std::sync::Arc::new(new_up), std::sync::Arc::clone(prev_set), *prev_fold, new_bounds))
+                });
+                if let Some((new_up, mat_set, fold, new_bounds)) = partial_ok {
+                    self.cached_upload = Some((new_up, mat_set, fold, new_bounds, textures_sig));
+                    self.cached_upload_sig = Some(upload_sig);
+                    Vec::new()
+                } else {
+                    // Fallback automático no meio da edição: se o caminho parcial falhar, sobe cena completa.
+                    let texture_warnings = self.sync_textures(scene);
+                    let new_upload = self
+                        .uploader
+                        .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
+                    let new_fold = materials_table_fold(&new_upload.materials);
+                    let new_set = std::sync::Arc::new(self.pipelines.material_set(&self.gpu, &new_upload.materials));
+                    let new_bounds = new_upload
+                        .entities
+                        .iter()
+                        .filter(|entity| crate::ground::casts_shadow(&entity.id))
+                        .map(|entity| entity.bounds_world)
+                        .reduce(union_bounds);
+                    materials_changed = self.last_materials_fold.is_some_and(|prev| prev != new_fold);
+                    shadow_mask_changed = match self.cached_upload.as_ref() {
+                        Some((_, prev_set, _, _, _)) => prev_set.transparent != new_set.transparent || prev_set.alpha_mask != new_set.alpha_mask,
+                        None => true,
+                    };
+                    self.cached_upload = Some((std::sync::Arc::new(new_upload), new_set, new_fold, new_bounds, textures_sig));
+                    self.cached_upload_sig = Some(upload_sig);
+                    let _ = self.scene_tlas.sync_scene(scene);
+                    self.last_partial_bounds = [None, None];
+                    texture_warnings
+                }
+            }
             crate::dirty_scene::UploadChange::MaterialFactorsOnly => {
                 let texture_warnings = self.sync_textures(scene);
                 let new_upload = self
@@ -4277,9 +4337,14 @@ impl FrameGraph {
                 };
                 self.cached_upload = Some((std::sync::Arc::new(new_upload), new_set, new_fold, new_bounds, textures_sig));
                 self.cached_upload_sig = Some(upload_sig);
+                let _ = self.scene_tlas.sync_scene(scene);
+                self.last_partial_bounds = [None, None];
                 texture_warnings
             }
         };
+        if !matches!(upload_change, crate::dirty_scene::UploadChange::None) {
+            crate::perfil_edicao::registrar_upload(perfil_upload_modo, crate::perfil_edicao::decorrido_ms(perfil_upload_t0));
+        }
         let (upload_arc, material_set_arc, materials_fold, static_bounds, _) = self.cached_upload.as_ref().expect("cached_upload preenchido acima");
         let upload_arc = std::sync::Arc::clone(upload_arc);
         let material_set_arc = std::sync::Arc::clone(material_set_arc);
@@ -4571,6 +4636,7 @@ impl FrameGraph {
         let rt_skip = if !rt_bvh_needed || rt_inalterado {
             None
         } else {
+            let perfil_peca_t0 = crate::perfil_edicao::iniciar();
             let (mut world, mut surfaces_opt, tri_has_glass) = if pt_wanted && still {
                 let (w, s, hg) =
                     self.world_cache
@@ -4580,6 +4646,7 @@ impl FrameGraph {
                 let (w, s) = self.world_cache.opaque_triangles_and_surfaces(scene, need_surfaces);
                 (w, s, false)
             };
+            crate::perfil_edicao::registrar_raios_peca(crate::perfil_edicao::decorrido_ms(perfil_peca_t0));
             if pt_wanted && still {
                 if let (Some(cache), Some(surfs)) = (self.grass_cache.as_ref().filter(|c| c.any_enabled), surfaces_opt.as_mut()) {
                     let prev_tris = world.indices.len();
@@ -4632,6 +4699,7 @@ impl FrameGraph {
                 let mut upload_failed = false;
                 if let Some(finished) = self.rt_async.poll() {
                     if finished.key == world.key {
+                        let perfil_conj_t0 = crate::perfil_edicao::iniciar();
                         let uploaded = finished
                             .bvh
                             .and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &finished.world.positions, &finished.world.indices).ok());
@@ -4648,6 +4716,7 @@ impl FrameGraph {
                             has_glass: false,
                             portals: None,
                         });
+                        crate::perfil_edicao::registrar_raios_conjunto(crate::perfil_edicao::decorrido_ms(perfil_conj_t0));
                     }
                 }
                 if self
@@ -4663,8 +4732,16 @@ impl FrameGraph {
                         if let (Some(rt_scene), Some(ddgi)) = (self.rt_scene.as_ref(), self.ddgi.as_mut()) {
                             if rt_scene.key != world.key && self.mudanca_vista != world.key {
                                 self.mudanca_vista = world.key;
-                                let novos = crate::caixas_mudanca::resumo(&world.positions, &world.indices);
-                                ddgi.notar_mudanca(crate::caixas_mudanca::diferenca(&rt_scene.triangulos, &novos));
+                                // Caminho rápido (Bloco 1): se a mudança veio de atualização parcial, usa as AABBs
+                                // exatas das entidades alteradas (evita ordenar milhões de triângulos no fio principal).
+                                let caixas = if self.last_partial_bounds[0].is_some() || self.last_partial_bounds[1].is_some() {
+                                    self.last_partial_bounds
+                                } else {
+                                    let novos = crate::caixas_mudanca::resumo(&world.positions, &world.indices);
+                                    crate::caixas_mudanca::diferenca(&rt_scene.triangulos, &novos)
+                                };
+                                self.last_partial_bounds = [None, None];
+                                ddgi.notar_mudanca(caixas);
                             }
                         }
                         self.rt_async.submit(world, surfaces_opt);
@@ -5975,6 +6052,7 @@ impl FrameGraph {
                         ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, budget_override, gi_divisor)
                     };
                     ddgi.sequencia_previa = false;
+                    let perfil_ddgi_t0 = crate::perfil_edicao::iniciar();
                     ddgi.encode_update(
                         &self.gpu.device,
                         &self.gpu.queue,
@@ -5985,6 +6063,7 @@ impl FrameGraph {
                             tri_surfaces,
                         },
                     );
+                    crate::perfil_edicao::registrar_luz_indireta(crate::perfil_edicao::decorrido_ms(perfil_ddgi_t0));
                 }
                 (PassStatus::Executed, PassStatus::Executed)
             } else {

@@ -23,6 +23,28 @@ const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 const cacheBytesMalha = new Map<string, Uint8Array>();
 let cacheBytesTotal = 0;
 
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
+function copiarF32(local: Uint8Array, view: DataView, off: number, src: ArrayLike<number>, count: number): void {
+  if (LITTLE_ENDIAN && (off & 3) === 0 && count > 0) {
+    new Float32Array(local.buffer, local.byteOffset + off, count).set(
+      src.length === count ? src : Array.prototype.slice.call(src, 0, count),
+    );
+    return;
+  }
+  for (let i = 0; i < count; i++, off += 4) view.setFloat32(off, src[i]!, true);
+}
+
+function copiarU32(local: Uint8Array, view: DataView, off: number, src: ArrayLike<number>, count: number): void {
+  if (LITTLE_ENDIAN && (off & 3) === 0 && count > 0) {
+    new Uint32Array(local.buffer, local.byteOffset + off, count).set(
+      src.length === count ? src : Array.prototype.slice.call(src, 0, count),
+    );
+    return;
+  }
+  for (let i = 0; i < count; i++, off += 4) view.setUint32(off, src[i]! >>> 0, true);
+}
+
 function empacotarMalhaUnica(m: SceneMesh, plan: PlannedMesh): Uint8Array {
   const cached = cacheBytesMalha.get(m.hash);
   if (cached && cached.byteLength === plan.end - plan.start) {
@@ -34,25 +56,18 @@ function empacotarMalhaUnica(m: SceneMesh, plan: PlannedMesh): Uint8Array {
   const size = plan.end - plan.start;
   const local = new Uint8Array(size);
   const view = new DataView(local.buffer);
-  let off = plan.posOffset - plan.start;
   const posLen = m.vertexCount * 3;
-  for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.positions[i]!, true);
+  copiarF32(local, view, plan.posOffset - plan.start, m.positions, posLen);
   if (plan.normOffset !== null && m.normals) {
-    off = plan.normOffset - plan.start;
-    for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.normals[i]!, true);
+    copiarF32(local, view, plan.normOffset - plan.start, m.normals, posLen);
   }
   if (plan.uvOffset !== null && m.uvs) {
-    off = plan.uvOffset - plan.start;
-    const uvLen = m.vertexCount * 2;
-    for (let i = 0; i < uvLen; i++, off += 4) view.setFloat32(off, m.uvs[i]!, true);
+    copiarF32(local, view, plan.uvOffset - plan.start, m.uvs, m.vertexCount * 2);
   }
   if (plan.windOffset !== null && m.windWeights) {
-    off = plan.windOffset - plan.start;
-    const windLen = m.vertexCount * 4;
-    for (let i = 0; i < windLen; i++, off += 4) view.setFloat32(off, m.windWeights[i]!, true);
+    copiarF32(local, view, plan.windOffset - plan.start, m.windWeights, m.vertexCount * 4);
   }
-  off = plan.idxOffset - plan.start;
-  for (let i = 0; i < m.indexCount; i++, off += 4) view.setUint32(off, m.indices[i]! >>> 0, true);
+  copiarU32(local, view, plan.idxOffset - plan.start, m.indices, m.indexCount);
 
   if (size <= MAX_CACHE_BYTES / 4) {
     while ((cacheBytesMalha.size >= MAX_CACHE_MALHAS || cacheBytesTotal + size > MAX_CACHE_BYTES) && cacheBytesMalha.size > 0) {

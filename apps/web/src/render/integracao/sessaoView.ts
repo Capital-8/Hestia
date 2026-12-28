@@ -88,7 +88,8 @@ import {
   registrarFimCaptura,
   registrarPreparoRender,
 } from './metricasRender.ts';
-import { cancelarCenaEmVoo, cenaEmWorkerDisponivel, formatosDaCaptura, montarCenaDoProjeto, montarCenaDoProjetoAsync, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { cancelarCenaEmVoo, cenaEmWorkerDisponivel, estadoDaVistaDeRender, formatosDaCaptura, montarCenaDoProjeto, montarCenaDoProjetoAsync, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { tentarAtualizarCenaIncremental } from './edicaoIncremental.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import type { FasePreAquecimento } from './preAquecimento.ts';
 
@@ -118,6 +119,9 @@ export class IntegracaoRenderView {
   private assinaturaVista: (() => void) | null = null;
   private timerCena: ReturnType<typeof setTimeout> | null = null;
   private timerPersistencia: ReturnType<typeof setTimeout> | null = null;
+  private ultimoDespachoCenaMs = -Infinity;
+  private ultimoProjetoEnviado: Project | null = null;
+  private ultimaCenaEnviada: SceneSnapshot | null = null;
   private revisao = 1;
   /**
    * Número da montagem de cena em curso. Sobe a cada montagem nova e ao fechar a view; a resposta do worker só vale se ainda
@@ -326,6 +330,8 @@ export class IntegracaoRenderView {
     }
     const rascunho = rascunhoDeCaptura(projetoAbertura);
     const iniciarComCena = (cena: SceneSnapshot): void => {
+      this.ultimoProjetoEnviado = projetoAbertura;
+      this.ultimaCenaEnviada = cena;
       useRenderView.setState({ elements: cena.entities.length });
       contarCenaEnviada();
       store.abrir({
@@ -381,6 +387,9 @@ export class IntegracaoRenderView {
       clearTimeout(this.timerCena);
       this.timerCena = null;
     }
+    this.ultimoProjetoEnviado = null;
+    this.ultimaCenaEnviada = null;
+    this.ultimoDespachoCenaMs = -Infinity;
     this.montagemId += 1;
     cancelarCenaEmVoo();
     this.abortarTexturas?.abort();
@@ -635,6 +644,15 @@ export class IntegracaoRenderView {
       matList as unknown as Array<Record<string, unknown>>,
       texList as unknown as Array<Record<string, unknown>>,
     );
+    if (texList.length === 0 && this.ultimoProjetoEnviado && this.ultimaCenaEnviada) {
+      // Mantém referência de materiais alinhada para que a próxima edição incremental de posição/remoção
+      // não caia em reconstrução completa de cena apenas por `materials` ter mudado de referência.
+      this.ultimoProjetoEnviado = { ...this.ultimoProjetoEnviado, materials: projeto.materials };
+      this.ultimaCenaEnviada = {
+        ...this.ultimaCenaEnviada,
+        materials: this.ultimaCenaEnviada.materials.map((m) => (cenaMats.get(m.id) as SceneMaterial | undefined) ?? m),
+      };
+    }
     if (desktop && texList.length > 0) {
       void prepararTexturasDeMaterial(projeto, matList, texList, (mReady, tReady) => {
         if (!this.aberto || this.store !== store) return;
@@ -877,29 +895,75 @@ export class IntegracaoRenderView {
       return;
     }
     if (this.timerCena !== null) return;
+    const agora = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // Borda de subida (Bloco 3): a 1ª edição após período calmo sai imediatamente (0 ms),
+    // eliminando o atraso fixo de 400 ms; rajadas rápidas são coalescidas em até 80 ms.
+    const atrasoMs =
+      this.intervaloCenaMs <= 0
+        ? 0
+        : agora - this.ultimoDespachoCenaMs >= this.intervaloCenaMs
+          ? 0
+          : Math.min(this.intervaloCenaMs, 80);
     this.timerCena = setTimeout(() => {
       this.timerCena = null;
       if (!this.aberto || !this.store) return;
+      const perfilAtivo = (globalThis as { __HESTIA_PERFIL_EDICAO__?: boolean }).__HESTIA_PERFIL_EDICAO__ === true;
+      const tDespacho0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const esperaFixaMs = Math.max(0, tDespacho0 - agora);
+      this.ultimoDespachoCenaMs = tDespacho0;
       this.revisao += 1;
       const montagem = ++this.montagemId;
       const projeto = editor.project;
       const chave = this.abertura.chaveAtual();
+      const camera = this.store.cameraAtual();
       const opcoes = {
-        camera: this.store.cameraAtual(),
+        camera,
         revision: this.revisao,
         projectId: projectIdDoProjeto(projeto),
       };
+      // Atalho incremental (ex.: mover/girar componente): patcha só o transform sem worker nem remontagem.
+      const incremental = tentarAtualizarCenaIncremental(
+        this.ultimoProjetoEnviado,
+        this.ultimaCenaEnviada,
+        projeto,
+        this.revisao,
+        camera,
+        estadoDaVistaDeRender(projeto),
+      );
+      if (incremental) {
+        this.ultimoProjetoEnviado = projeto;
+        this.ultimaCenaEnviada = incremental;
+        this.abertura.guardar(projeto, chave, incremental);
+        this.publicarCena(cenaEnviavel(incremental));
+        if (perfilAtivo) {
+          const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+          diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"incremental","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
+        }
+        return;
+      }
       // Com worker de cena a geometria é extraída fora da thread principal; sem ele (testes, navegador sem suporte) a
       // montagem é a de sempre, síncrona e no mesmo instante.
       if (!cenaEmWorkerDisponivel()) {
-        this.ouFalhar(() => this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes)));
+        this.ouFalhar(() => {
+          this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes));
+          if (perfilAtivo) {
+            const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+            diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"sincrono","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
+          }
+        });
         return;
       }
       void montarCenaDoProjetoAsync(projeto, opcoes).then(
         (cena) => {
           // Edição mais nova chegou enquanto montava: a cena dela já está a caminho; esta não vale mais.
           if (!this.aberto || !this.store || this.montagemId !== montagem) return;
-          this.ouFalhar(() => this.publicarCenaMontada(projeto, chave, cena));
+          this.ouFalhar(() => {
+            this.publicarCenaMontada(projeto, chave, cena);
+            if (perfilAtivo) {
+              const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+              diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"worker","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
+            }
+          });
         },
         (erro) => {
           if (erro instanceof ResolucaoCancelada) {
@@ -910,11 +974,13 @@ export class IntegracaoRenderView {
           if (this.aberto && this.montagemId === montagem) this.falhar(erro);
         },
       );
-    }, this.intervaloCenaMs);
+    }, atrasoMs);
   }
 
   private publicarCenaMontada(projeto: Project, chave: string, cena: SceneSnapshot): void {
     // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
+    this.ultimoProjetoEnviado = projeto;
+    this.ultimaCenaEnviada = cena;
     this.abertura.guardar(projeto, chave, cena);
     this.publicarCena(cenaEnviavel(cena));
     this.iniciarTexturas(cena);
@@ -949,7 +1015,10 @@ export class IntegracaoRenderView {
       cena,
       projeto,
       () => (this.aberto && this.store && !signal.aborted ? this.revisao : null),
-      (c) => this.publicarCena(cenaEnviavel({ ...c, revision: ++this.revisao })),
+      (c) => {
+        if (this.ultimoProjetoEnviado === projeto) this.ultimaCenaEnviada = c;
+        this.publicarCena(cenaEnviavel({ ...c, revision: ++this.revisao }));
+      },
       { signal, tamanhoLote: 6 },
     );
     // W10: o cache também passa a ter a cena com as texturas definitivas (a próxima abertura envia direto).

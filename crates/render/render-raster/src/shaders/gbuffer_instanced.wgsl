@@ -231,9 +231,19 @@ fn vs_gbuffer_instanced(in: VsIn, @builtin(instance_index) inst_idx: u32) -> VsO
     return out;
 }
 
+fn decode_normal_sample(s: vec4<f32>, flag: u32) -> vec3<f32> {
+    let xy = s.xy * 2.0 - vec2<f32>(1.0);
+    if (flag == 2u) {
+        let z = sqrt(max(0.0, 1.0 - dot(xy, xy)));
+        return vec3<f32>(xy, z);
+    }
+    return vec3<f32>(xy, s.z * 2.0 - 1.0);
+}
+
 fn perturb_normal(
     n: vec3<f32>,
     normal_s: vec4<f32>,
+    normal_flag: u32,
     dpx: vec3<f32>,
     dpy: vec3<f32>,
     duv_x: vec2<f32>,
@@ -256,7 +266,7 @@ fn perturb_normal(
         return n;
     }
     let b = ortho_b * inverseSqrt(len_b2);
-    let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
+    let nt = decode_normal_sample(normal_s, normal_flag);
     let ts = vec3<f32>(nt.xy * strength, max(nt.z, 1e-4));
     let raw = t * ts.x + b * ts.y + n * ts.z;
     return select(n, normalize(raw), dot(raw, raw) > 1e-20);
@@ -293,8 +303,8 @@ fn fs_gbuffer_instanced(in: VsOut, @builtin(front_facing) front: bool) -> GBuffe
     let ao_s = textureSampleGrad(ao_tex, material_sampler, uv_s, ddx_s, ddy_s);
     let emissive_s = textureSampleGrad(emissive_tex, material_sampler, uv_s, ddx_s, ddy_s);
 
-    let mapped = perturb_normal(n, normal_s, dpx, dpy, ddx_s, ddy_s, m.params.w);
-    let nf = select(n, mapped, m.flags.y == 1u);
+    let mapped = perturb_normal(n, normal_s, m.flags.y, dpx, dpy, ddx_s, ddy_s, m.params.w);
+    let nf = select(n, mapped, m.flags.y != 0u);
 
     let rough_tex_value = mix(1.0, rough_s.g, f32(m.flags.z));
     let r = max(m.params.x * rough_tex_value, ROUGHNESS_FLOOR);

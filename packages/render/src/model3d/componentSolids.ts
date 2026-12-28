@@ -1,9 +1,12 @@
 import { resolverComponente } from '@hestia/engine';
 import {
   categoriaDoElemento,
+  ehFamiliaPlacaParametrica,
   isComponent,
   levelElevation,
   matrizDoComponente,
+  meshHashOf,
+  type Component,
   type GraphicsCategory,
   type Id,
   type Project,
@@ -16,6 +19,7 @@ import {
   obterRegistro,
   primeiroTemUv,
   proxyLocal,
+  type Layout,
   type MalhasBase,
   type RegistroComponente,
 } from './componentSolidsBase.ts';
@@ -252,6 +256,98 @@ function escreverFonte(
     }
   }
   lote.cursor = v;
+}
+
+/** Malha local deduplicada de um componente (compartilhada entre instâncias de mesmo layout). */
+export interface ComponentLocalMesh {
+  vertexCount: number;
+  indexCount: number;
+  positions: number[];
+  uvs?: number[];
+  indices: number[];
+  groups: Array<{ start: number; count: number; materialId: Id | null }>;
+  hash: string;
+}
+
+const CACHE_MALHA_LOCAL = new WeakMap<Layout, ComponentLocalMesh>();
+
+function montarMalhaLocal(base: MalhasBase, layout: Layout): ComponentLocalMesh {
+  const cached = CACHE_MALHA_LOCAL.get(layout);
+  if (cached) return cached;
+  const gruposOrd = [...layout.grupos].sort((a, b) => (a.materialId < b.materialId ? -1 : a.materialId > b.materialId ? 1 : 0));
+  const temUv = gruposOrd.length > 0 && gruposOrd.every((g) => primeiroTemUv(base, g));
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const groups: Array<{ start: number; count: number; materialId: Id | null }> = [];
+  const remap = new Map<string, number>();
+
+  const adicionarTris = (tris: Uint32Array, corpo: boolean): void => {
+    const pos = corpo ? base.corpoPos! : base.pecaPos;
+    const idx = corpo ? base.corpoIdx! : base.pecaIdx;
+    const uv = !corpo && temUv ? base.pecaUv : undefined;
+    const pref = corpo ? 'b' : 'p';
+    for (let q = 0; q < tris.length; q++) {
+      const tri = tris[q]!;
+      for (let k = 0; k < 3; k++) {
+        const vi = idx[tri * 3 + k]!;
+        const key = `${pref}:${vi}`;
+        let to = remap.get(key);
+        if (to === undefined) {
+          to = positions.length / 3;
+          positions.push(pos[vi * 3]!, pos[vi * 3 + 1]!, pos[vi * 3 + 2]!);
+          if (temUv) uvs.push(uv ? (uv[vi * 2] ?? 0) : 0, uv ? (uv[vi * 2 + 1] ?? 0) : 0);
+          remap.set(key, to);
+        }
+        indices.push(to);
+      }
+    }
+  };
+
+  for (const g of gruposOrd) {
+    const start = indices.length;
+    if (g.pieceTris.length > 0) adicionarTris(g.pieceTris, false);
+    if (g.bodyTris.length > 0) adicionarTris(g.bodyTris, true);
+    const count = indices.length - start;
+    if (count > 0) groups.push({ start, count, materialId: g.materialId });
+  }
+
+  const mesh: ComponentLocalMesh = {
+    vertexCount: positions.length / 3,
+    indexCount: indices.length,
+    positions,
+    ...(temUv ? { uvs } : {}),
+    indices,
+    groups,
+    hash: meshHashOf({ positions, indices, groups, ...(temUv ? { uvs } : {}) }),
+  };
+  CACHE_MALHA_LOCAL.set(layout, mesh);
+  return mesh;
+}
+
+/**
+ * Extrai a malha local compartilhada e a matriz mundo (`Float64Array` 4×4 em ordem de colunas)
+ * de um componente não-placa. Instâncias com a mesma resolução e layout compartilham exatamente
+ * o mesmo objeto `ComponentLocalMesh` e `hash`.
+ */
+export function obterMalhaLocalComponente(
+  p: Project,
+  c: Component,
+): { mesh: ComponentLocalMesh; transform: number[]; category: GraphicsCategory } | null {
+  if (ehFamiliaPlacaParametrica(p.componentFamilies?.[c.familyId])) return null;
+  const cat = categoriaDoElemento(c, p);
+  if (!cat) return null;
+  return executarComBasesFixadas(() => {
+    const res = resolverComponente(p, c);
+    const registro = obterRegistro(p, c, res, cat);
+    const mesh = montarMalhaLocal(registro.base, registro.layout);
+    if (mesh.indexCount === 0) return null;
+    return {
+      mesh,
+      transform: Array.from(registro.matriz),
+      category: cat,
+    };
+  });
 }
 
 function escreverProxy(

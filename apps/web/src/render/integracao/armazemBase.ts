@@ -58,10 +58,11 @@ export function chaveDaVegetacao(uri: string): ChaveDeArmazem {
   return `veg:${uri}`;
 }
 
-/** Textura já gravada: o nome do arquivo no cache e o BLAKE3 dos bytes. */
+/** Textura já gravada: o nome do arquivo no cache (ou uri relativa do asset), o BLAKE3 e o mime efetivo. */
 export interface TexturaNoArmazem {
   nome: string;
   blake3: string;
+  mime?: string;
 }
 
 /** Armazém da sessão, por chave de conteúdo. */
@@ -112,7 +113,7 @@ export function esquecerTexturasEmbutidas(): void {
   for (const chave of [...armazem.keys()]) if (chave.startsWith('emb:')) armazem.delete(chave);
 }
 
-type Invoke = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
+type Invoke = (comando: string, args?: Record<string, unknown> | Uint8Array, options?: { headers?: Record<string, string> }) => Promise<unknown>;
 
 function invokeDoTauri(): Invoke | null {
   const janela = globalThis as {
@@ -123,12 +124,59 @@ function invokeDoTauri(): Invoke | null {
   return typeof invoke === 'function' ? invoke : null;
 }
 
+/** Pedido de textura enviado em lote para o comando nativo `render_preparar_texturas_nativas`. */
+export interface PedidoTexturaNativa {
+  id: string;
+  origem: 'basica' | 'vegetacao' | 'catalogo';
+  uriRelativa?: string;
+  url?: string;
+  nomeCache?: string;
+  mime?: string;
+}
+
+/** Resultado por textura devolvido pelo comando nativo (falha individual não derruba o lote). */
+export interface ResultadoTexturaNativa {
+  id: string;
+  ok: boolean;
+  uri?: string | null;
+  mime?: string | null;
+  hash?: string | null;
+  erro?: string | null;
+}
+
+export type PreparadorTexturasNativas = (pedidos: PedidoTexturaNativa[]) => Promise<ResultadoTexturaNativa[]>;
+
+/** Chave de liga/desliga do caminho nativo de texturas (padrão: ligado no desktop). */
+export function usarTexturaNativa(): boolean {
+  const g = globalThis as { __HESTIA_TEXTURA_NATIVA__?: unknown; localStorage?: { getItem?(k: string): string | null } };
+  if (typeof g.__HESTIA_TEXTURA_NATIVA__ === 'boolean') return g.__HESTIA_TEXTURA_NATIVA__;
+  try {
+    const ls = g.localStorage?.getItem?.('hestia.render.texturaNativa');
+    if (ls === '0' || ls === 'false') return false;
+    if (ls === '1' || ls === 'true') return true;
+  } catch { /* sem localStorage */ }
+  return invokeDoTauri() !== null;
+}
+
+export async function prepararTexturasNativasNoDesktop(pedidos: PedidoTexturaNativa[]): Promise<ResultadoTexturaNativa[]> {
+  const invoke = invokeDoTauri();
+  if (!invoke) throw new Error('preparar texturas nativas exige o app desktop');
+  const resposta = await invoke('render_preparar_texturas_nativas', { pedidos });
+  if (!Array.isArray(resposta)) throw new Error('render_preparar_texturas_nativas sem lista de resultados');
+  return resposta as ResultadoTexturaNativa[];
+}
+
 let filaIpcTextura: Promise<void> = Promise.resolve();
+let binarioIpcIndisponivel = false;
+
+/** Só teste: reabilita tentativa de IPC binário entre casos. */
+export function resetarIpcTexturaBinario(): void {
+  binarioIpcIndisponivel = false;
+}
 
 /**
- * Grava no cache do app pelo comando Tauri. Os argumentos viajam em JSON: em base64 a imagem ocupa cerca de um terço do que
- * ocuparia como `number[]`, e a interface não para montando uma lista de milhões de números; nenhum byte de imagem volta pelo comando (só caminho + BLAKE3). É o único gravador do render.
- * Enfileira 1 envio grande por vez com pequeno yield para evitar picos simultâneos de dezenas de MB no heap/GC do webview.
+ * Grava no cache do app pelo comando Tauri. Prefere bytes crus (`render_gravar_textura_binario`, sem base64) e cai
+ * automaticamente para `render_gravar_textura` (base64) se o comando binário não existir.
  */
 export async function gravarTexturaBase64NoDesktop(nome: string, dadosBase64: string): Promise<TexturaGravada> {
   const invoke = invokeDoTauri();
@@ -159,6 +207,21 @@ export async function gravarTexturaBase64NoDesktop(nome: string, dadosBase64: st
 }
 
 export async function gravarTexturaNoDesktop(nome: string, bytes: Uint8Array): Promise<TexturaGravada> {
+  const invoke = invokeDoTauri();
+  if (!invoke) throw new Error('gravar textura exige o app desktop');
+  if (!binarioIpcIndisponivel) {
+    try {
+      const resposta = await invoke('render_gravar_textura_binario', bytes, { headers: { 'x-tex-name': nome } });
+      if (resposta && typeof resposta === 'object') {
+        const gravada = resposta as Partial<TexturaGravada>;
+        if (typeof gravada.caminho === 'string' && typeof gravada.blake3 === 'string' && gravada.blake3 !== '') {
+          return { caminho: gravada.caminho, blake3: gravada.blake3 };
+        }
+      }
+    } catch {
+      binarioIpcIndisponivel = true;
+    }
+  }
   return gravarTexturaBase64NoDesktop(nome, bytesToBase64(bytes));
 }
 
@@ -294,6 +357,8 @@ export interface DependenciasTexturas {
   tamanhoLote?: number;
   /** Callback incremental chamado a cada pequeno grupo de texturas prontas. */
   aoLote?: (conteudo: ConteudoComTexturas) => void;
+  /** Preparador nativo em lote injetável (teste/desktop); ausente = comando Tauri quando `usarTexturaNativa()`. */
+  prepararNativas?: PreparadorTexturasNativas;
 }
 
 /** Textura embutida já gravada no cache do app (o que `buildSceneContent` consome). */

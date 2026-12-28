@@ -52,6 +52,25 @@ function identidade4x4(tx = 0, ty = 0, tz = 0, yaw = 0, scale = 1): number[] {
   return [c, s, 0, 0, -s, c, 0, 0, 0, 0, scale, 0, tx, ty, tz, 1];
 }
 
+/** Dimensão real (px) das texturas empacotadas em `public/texturas-vegetacao/`. */
+export function dimensaoTexturaVegetacao(uri: string): { width: number; height: number } {
+  const nome = uri.split('/').pop() ?? uri;
+  if (
+    nome.startsWith('casca_dracena')
+    || nome.startsWith('folha_dracena')
+    || nome.startsWith('folha_espada_barba')
+  ) {
+    return { width: 512, height: 512 };
+  }
+  if (nome.startsWith('manga_casca')) {
+    return { width: 1024, height: 1024 };
+  }
+  if (nome.includes('casca_') || nome.includes('capitel_')) {
+    return { width: 2048, height: 2048 };
+  }
+  return { width: 1024, height: 1024 };
+}
+
 function registraTextura(
   textures: Array<Record<string, unknown>>,
   vistas: Set<string>,
@@ -62,14 +81,15 @@ function registraTextura(
   if (!vistas.has(id)) {
     vistas.add(id);
     const mime = uri.endsWith('.jpg') || uri.endsWith('.jpeg') ? 'image/jpeg' : 'image/png';
+    const { width, height } = dimensaoTexturaVegetacao(uri);
     textures.push({
       id,
       mime,
       uri,
       hash: `estudio:${uri}`,
       colorSpace,
-      width: uri.includes('casca_dracena') ? 512 : uri.includes('casca_') || uri.includes('capitel_') ? 2048 : 1024,
-      height: uri.includes('casca_dracena') ? 512 : uri.includes('casca_') || uri.includes('capitel_') ? 2048 : 1024,
+      width,
+      height,
     });
   }
   return id;
