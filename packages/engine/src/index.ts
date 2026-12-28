@@ -17,6 +17,7 @@ export * from './quantities.ts';
 export * from './genericQuantities.ts';
 export * from './schedule.ts';
 export * from './wrap.ts';
+export * from './camadaFuncao.ts';
 export * from './section.ts';
 export * from './sectionComponents.ts';
 export * from './sectionCacheElemento.ts';

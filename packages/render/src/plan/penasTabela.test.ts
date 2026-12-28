@@ -10,7 +10,7 @@ import { LIGHT, type PlanDrawList, type StrokeOp } from './types.ts';
 
 /** Valores bem distintos por linha: cada espessura que aparece no desenho aponta a linha da tabela de onde veio. */
 const LINHAS: Partial<Record<PenKey, number>> = {
-  'wall.cut': 0.71, 'wall.structure': 0.37, 'wall.finish': 0.11, 'wall.view': 0.23,
+  'wall.cut': 0.71, 'wall.layer.structure': 0.37, 'wall.layer.substrate': 0.11, 'wall.view': 0.23,
   'door.cut': 0.29, 'door.view': 0.17, 'window.cut': 0.31, dim: 0.19, hatch: 0.09,
   'cutMark.ends': 0.61, 'cutMark.mid': 0.07,
 };
@@ -103,7 +103,7 @@ describe('corte pela tabela única de penas', () => {
   });
 
   it('sectionStyleOf traz a tabela resolvida', () => {
-    expect(sectionStyleOf(projeto('fixed', 100), 100).paint.wall.pen!['wall.structure'].papel!.mm).toBe(0.37);
+    expect(sectionStyleOf(projeto('fixed', 100), 100).paint.wall.pen!['wall.layer.structure'].papel!.mm).toBe(0.37);
   });
 });
 

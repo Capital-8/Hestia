@@ -47,10 +47,10 @@ export function desenharVegetacaoNaVista(o: VegetacaoNaVista): void {
       // em arame nada esconde nada
       const linhas = o.semFundo ? v.cena.geom : { linhas: v.tracos, internas: v.internas ?? [] };
       if (opaco) for (const polygons of v.fundo!) fills.push({ polygons, color: o.fundo, alpha: 1, doPapel: true });
-      riscar(linhas.linhas, false, 'vegetacao.view');
+      riscar(linhas.linhas, false, 'vegetacao.elev');
       riscar(linhas.internas, false, 'vegetacao.inner');
     } else {
-      riscar(v.aneis, true, 'vegetacao.view');
+      riscar(v.aneis, true, 'vegetacao.elev');
       riscar(v.tracos, false, 'vegetacao.inner');
     }
   }

@@ -8,7 +8,9 @@ import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, ty
 import { categoriaDoElemento, conjuntoSimbolosAtivo, dimensionStyleOf, GRAPHICS_CATEGORIES, SECTION_TEXT_MM, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
-import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada } from '../plan/materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura } from '../plan/materialPlan.ts';
+import { penasDoCorte } from './penasNoCorte.ts';
+import { comPena } from '../plan/penas.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
 import type { Lang } from '../i18n.ts';
@@ -132,7 +134,10 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
    */
   const NEAR_K = 1.6;
   const FAR_K = 0.55;
+  // Com a tabela de penas o valor digitado é o que sai: a proximidade não engrossa nem afina a linha.
+  const tabela = paint.wall.pen !== undefined;
   const byProximity = (e: Espessura, depth: number): Espessura => {
+    if (tabela) return e;
     const k = NEAR_K - (NEAR_K - FAR_K) * Math.min(1, Math.max(0, depth / maxDepth));
     return e.papel ? { widthPx: e.widthPx * k, papel: { ...e.papel, mm: e.papel.mm * k } } : { widthPx: e.widthPx * k };
   };
@@ -391,6 +396,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     }
   };
 
+  // Linhas dos elementos compostos cortados (penas por função): saem depois de tudo, ver `penasNoCorte.ts`.
+  const penas = penasDoCorte({ paint, scale: style.scale, categoria: (o) => categoryOf(o, p), visivel: (o) => !originHidden(o) && paint[categoryOf(o, p)].visible });
   // Pintura do mais longe ao mais perto: além e vãos pela profundidade; o corte (profundidade 0) por último.
   type Paint = { depth: number; cut: boolean; draw: () => void };
   const cutPaint = s.cut.flatMap((r): Paint[] => {
@@ -433,9 +440,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
           fills.push({ polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
         }
         const line = cutLineColor(estC.borda, pt);
-        // Tabela única de penas: na parede, a divisa de estrutura e a de revestimento têm cada uma a sua linha, e a que não cabe
-        // no papel (camada mais fina que as duas linhas) não se desenha. O contorno externo da parede é a silhueta (corte).
-        for (const { ring, divisa } of divisasDeCamada(cat === 'wall' ? pt : undefined, p, r.materialId, polygons, style.scale)) strokes.push({ pts: [...ring], closed: true, ...strokeWidth(divisa ?? cutWidth(cat)), color: line, alpha: linhaOpacidade(pt) });
+        // Tabela de penas: camadas e contornos dos elementos compostos vão para o fim; o resto é contornado aqui.
+        for (const poly of penas.regiao({ polygons, camadas: r.camadas, parts }, line, linhaOpacidade(pt))) for (const ring of poly) strokes.push({ pts: [...ring], closed: true, ...strokeWidth(cutWidth(cat)), color: line, alpha: linhaOpacidade(pt) });
         // Reveal do corte unido: contorna só as peças reveladas (sem `parts`, a região inteira, se alguma origem foi revelada).
         const revealParts = parts?.filter((part) => isRevealed(ownerOf(part.origin)?.id));
         if (revealParts && revealParts.length > 0) for (const part of revealParts) revealOutline(part.polygons);
@@ -474,11 +480,14 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     for (const [a, b] of rd.segments) strokes.push({ pts: [a, b], closed: false, ...width, color: line, alpha: linhaOpacidade(pt) });
   }
   // Membranas de piso e laje: linha tracejada na cota da face (decisão 0023 §5), na espessura do corte do dono.
+  strokes.push(...penas.fechar());
   if (s.membranes.length) {
     for (const m of s.membranes) {
       const owner = ownerOf(m, p); if (owner && isHidden(owner.id)) continue;
       const cat = categoryOf(m, p); if (!paint[cat].visible) continue;
-      strokes.push({ pts: [...m.pts], closed: false, ...strokeWidth(cutWidth(cat)), color: theme.inkSoft, alpha: 0.9, dash: [6, 3] });
+      // Membrana: a linha de membrana do elemento (tabela de penas), com o tracejado de sempre.
+      const linha: StrokeOp = { pts: [...m.pts], closed: false, ...strokeWidth(cutWidth(cat)), color: theme.inkSoft, alpha: 0.9, dash: [6, 3] };
+      strokes.push(...(tabela && (cat === 'wall' || cat === 'floor' || cat === 'slab' || cat === 'roof' || cat === 'ceiling') ? comPena(linha, `${cat}.layer.membrane`, paint[cat]) : [linha]));
       if (owner && isRevealed(owner.id)) revealStrokes.push({ pts: [...m.pts], closed: false, widthPx: REVEAL_WIDTH, color: REVEAL_COLOR, alpha: 1 });
     }
   }
@@ -487,7 +496,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // elemento oculto nesta vista), a silhueta do motor (que une tudo) é refeita só com os itens que ficaram.
   const hiddenAny = GRAPHICS_CATEGORIES.some((c) => !paint[c].visible);
   const silhouette = hiddenAny || hasHidden || comCorpos || s !== sBase || roofItems.length > 0 ? (silhouetteParts.length > 0 ? semFrestas(union(...silhouetteParts)) : []) : s.silhouette;
-  for (const ring of ringsOf(silhouette)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth('wall')), color: theme.ink, alpha: 1 });
+  // Com a tabela de penas, no corte o contorno já é o de cada elemento cortado e o do que se vê; na elevação, a linha vista.
+  if (!tabela || s.cut.length === 0) for (const ring of ringsOf(silhouette)) strokes.push({ pts: ring, closed: true, ...strokeWidth(tabela ? paint.wall.proj : cutWidth('wall')), color: theme.ink, alpha: 1 });
 
   // Armaduras 2D são montadas em listas próprias para entrarem por último (por cima do desenho e das anotações), mas
   // o perfil de detalhamento só entra quando há armadura visível (ou anotação da vista) — ocultar tudo não muda o desenho.
