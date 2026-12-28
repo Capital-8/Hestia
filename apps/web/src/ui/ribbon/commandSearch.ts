@@ -1,3 +1,4 @@
+import { BUSCA_PENAS } from '../../editor/conferirPenas/busca.ts';
 import { t as traduzir, toolLabel, type Lang } from '../../editor/i18n.ts';
 import { editor } from '../../editor/controller.ts';
 import { ACTIONS, type RibbonCtx } from './actions.ts';
@@ -53,7 +54,8 @@ export function allCommands(lang: Lang): Command[] {
           const def = ACTIONS[it.action];
           const label = txt(it.label ?? def.label, lang);
           const chaveBusca = BUSCA_EXTRA[it.action];
-          const aliases = chaveBusca ? traduzir(lang, chaveBusca).split('|') : undefined;
+          const extra = it.action === 'lineWeights' ? BUSCA_PENAS[lang] : chaveBusca ? traduzir(lang, chaveBusca) : undefined;
+          const aliases = extra?.split('|');
           add(id, label, where, def.run, aliases);
           const padrao = txt(def.label, lang);
           if (it.label && padrao !== label) add(id, padrao, where, def.run, aliases);
