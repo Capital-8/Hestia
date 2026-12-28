@@ -9,6 +9,7 @@ pub mod area_shadow;
 pub mod bvh_gpu;
 pub mod light_shadow;
 pub mod scene_gen;
+pub mod scene_tlas;
 pub mod shadow_pass;
 pub mod tlas;
 mod veg_ray_mesh;
@@ -22,6 +23,7 @@ pub use area_shadow::{
 };
 pub use bvh_gpu::{upload_tri_surfaces, GpuBvh, GpuHit, GpuNode, GpuRay, GpuTri, RayBatch, RtError, RtTraverser, TraceMode, MISS_PRIM};
 pub use light_shadow::{RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RT_LIGHT_SHADOW_FORMAT};
+pub use scene_tlas::{SceneTlasCache, SceneTlasHit, SceneTlasUpdateStats};
 pub use shadow_pass::{cone_cos_for_light_tan, sun_cone_directions, sun_cos_max, RtShadowInputs, RtShadowParams, RtShadowPass, RT_SHADOW_FORMAT};
 pub use tlas::{build_tlas_cpu, build_tlas_cpu_cached, tlas_intersect_cpu, TlasBlasCache, TlasCpuData, TlasGpu, TlasInstanceGpu, TlasParamsGpu, TriAlphaUv};
 pub use world::{

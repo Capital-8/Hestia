@@ -7,6 +7,23 @@
 use render_core::scene::{SceneAnisotropy, SceneEntity, SceneLight, SceneMaterial, SceneOptics, SceneSnapshot, SceneTexture};
 use render_raster::MaterialUploadConfig;
 
+/// Chave de ambiente para desligar atualização parcial e forçar upload completo (reserva).
+pub const ENV_PARTIAL_UPDATE: &str = "HESTIA_RENDER_PARTIAL_UPDATE";
+
+/// Retorna `false` apenas quando `HESTIA_RENDER_PARTIAL_UPDATE=0` (permite fallback imediato).
+#[must_use]
+pub fn partial_update_enabled() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ENABLED.get_or_init(|| !matches!(std::env::var(ENV_PARTIAL_UPDATE).ok().as_deref().map(str::trim), Some("0" | "false" | "FALSE")))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        true
+    }
+}
+
 /// Classificação do que mudou entre dois quadros consecutivos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UploadChange {
@@ -14,6 +31,10 @@ pub enum UploadChange {
     None,
     /// Mesmo conjunto de entidades/texturas/quantidade de materiais: só fatores escalares do buffer mudaram.
     MaterialFactorsOnly,
+    /// Mesmo conjunto de entidades, malhas e materiais: só matrizes `transform` mudaram (0 rebuild de BLAS).
+    TransformsOnly,
+    /// Subconjunto de entidades mudou forma/visibilidade/adição/remoção com materiais e texturas iguais.
+    GeometryPartial,
     /// Geometria, visibilidade, extras, texturas ou conjunto de materiais mudaram: exige novo `SceneUpload`.
     Full,
 }
@@ -22,6 +43,8 @@ pub enum UploadChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SceneUploadSignature {
     pub geometry_sig: u64,
+    /// Assinatura de geometria ignorando `transform`: igual significa que só matrizes mudaram.
+    pub geometry_structure_sig: u64,
     pub material_ids_textures_sig: u64,
     pub material_factors_sig: u64,
     pub lights_sig: u64,
@@ -32,14 +55,27 @@ impl SceneUploadSignature {
     /// Compara esta assinatura com a anterior para escolher o caminho mínimo de atualização.
     #[must_use]
     pub fn diff_from(self, prev: Option<Self>) -> UploadChange {
+        self.diff_from_with_partial(prev, partial_update_enabled())
+    }
+
+    /// Variante explícita (testável sem depender de variável de ambiente).
+    #[must_use]
+    pub fn diff_from_with_partial(self, prev: Option<Self>, allow_partial: bool) -> UploadChange {
         let Some(prev) = prev else {
             return UploadChange::Full;
         };
-        if self.geometry_sig != prev.geometry_sig
-            || self.material_ids_textures_sig != prev.material_ids_textures_sig
-            || self.upload_cfg_sig != prev.upload_cfg_sig
-        {
+        if self.material_ids_textures_sig != prev.material_ids_textures_sig || self.upload_cfg_sig != prev.upload_cfg_sig {
             return UploadChange::Full;
+        }
+        if self.geometry_sig != prev.geometry_sig {
+            if !allow_partial || self.material_factors_sig != prev.material_factors_sig {
+                return UploadChange::Full;
+            }
+            return if self.geometry_structure_sig == prev.geometry_structure_sig {
+                UploadChange::TransformsOnly
+            } else {
+                UploadChange::GeometryPartial
+            };
         }
         if self.material_factors_sig != prev.material_factors_sig {
             return UploadChange::MaterialFactorsOnly;
@@ -72,12 +108,14 @@ fn fnv_str(h: &mut u64, s: &str) {
     fnv_bytes(h, s.as_bytes());
 }
 
-fn hash_entity(h: &mut u64, e: &SceneEntity) {
+fn hash_entity(h: &mut u64, e: &SceneEntity, include_transform: bool) {
     fnv_str(h, &e.id);
     fnv_str(h, &e.kind);
     fnv_bytes(h, &[u8::from(e.visible)]);
-    for m in &e.transform.0 {
-        fnv_f32(h, *m);
+    if include_transform {
+        for m in &e.transform.0 {
+            fnv_f32(h, *m);
+        }
     }
     fnv_u64(h, e.material_ids.len() as u64);
     for id in &e.material_ids {
@@ -115,7 +153,22 @@ pub fn geometry_signature(scene: &SceneSnapshot, extra_entities: &[SceneEntity])
         if !e.visible || render_core::is_vegetation_entity_kind(&e.kind) || render_core::is_vegetation_asset_kind(&e.kind) {
             continue;
         }
-        hash_entity(&mut h, e);
+        hash_entity(&mut h, e, true);
+    }
+    h
+}
+
+/// Assinatura de geometria ignorando matrizes `transform` (detecta `TransformsOnly`).
+#[must_use]
+pub fn geometry_structure_signature(scene: &SceneSnapshot, extra_entities: &[SceneEntity]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    fnv_u64(&mut h, scene.entities.len() as u64);
+    fnv_u64(&mut h, extra_entities.len() as u64);
+    for e in scene.entities.iter().chain(extra_entities) {
+        if !e.visible || render_core::is_vegetation_entity_kind(&e.kind) || render_core::is_vegetation_asset_kind(&e.kind) {
+            continue;
+        }
+        hash_entity(&mut h, e, false);
     }
     h
 }
@@ -307,6 +360,7 @@ pub fn compute_upload_signature(
     let (material_ids_textures_sig, material_factors_sig) = materials_signatures(scene, extra_materials);
     SceneUploadSignature {
         geometry_sig: geometry_signature(scene, extra_entities),
+        geometry_structure_sig: geometry_structure_signature(scene, extra_entities),
         material_ids_textures_sig,
         material_factors_sig,
         lights_sig: lights_signature(lights),
@@ -382,19 +436,26 @@ mod tests {
     }
 
     #[test]
-    fn trocar_opacidade_para_transparente_ou_mover_entidade_exige_full() {
+    fn trocar_opacidade_para_transparente_ou_mover_entidade_classifica_parcial_ou_full() {
         let mut scene = base_scene();
         let cfg = MaterialUploadConfig::default();
         let sig0 = compute_upload_signature(&scene, &[], &[], &scene.lights, cfg);
         scene.materials[0].opacity = 0.5;
         let sig1 = compute_upload_signature(&scene, &[], &[], &scene.lights, cfg);
-        assert_eq!(sig1.diff_from(Some(sig0)), UploadChange::Full);
+        assert_eq!(sig1.diff_from_with_partial(Some(sig0), true), UploadChange::Full);
 
         let mut scene2 = base_scene();
         scene2.entities[0].transform.0[12] = 2.0;
         let sig2 = compute_upload_signature(&scene2, &[], &[], &scene2.lights, cfg);
-        assert_eq!(sig2.diff_from(Some(sig0)), UploadChange::Full);
+        assert_eq!(sig2.diff_from_with_partial(Some(sig0), true), UploadChange::TransformsOnly);
+        assert_eq!(sig2.diff_from_with_partial(Some(sig0), false), UploadChange::Full, "fallback desliga parcial");
         assert_eq!(scene2.lights[0].kind, LightKind::Point);
+
+        let mut scene3 = base_scene();
+        scene3.entities[0].mesh = Some(SceneMesh::shared("h2"));
+        let sig3 = compute_upload_signature(&scene3, &[], &[], &scene3.lights, cfg);
+        assert_eq!(sig3.diff_from_with_partial(Some(sig0), true), UploadChange::GeometryPartial);
+        assert_eq!(sig3.diff_from_with_partial(Some(sig0), false), UploadChange::Full);
     }
 
     #[test]

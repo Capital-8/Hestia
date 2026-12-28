@@ -28,7 +28,9 @@ use crate::material::{
 };
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
 use crate::rt::{MediaTextura, MediasTexturas};
-use crate::texture_bc::{bc_compress_enabled, compress_mip_chain, is_bc_compatible_size};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::texture_bc::compress_mip_chain;
+use crate::texture_bc::{bc_compress_enabled, is_bc_compatible_size};
 use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain_owned, CpuImage, MipKind, TextureCache, TextureError};
 use crate::texture_disk_cache::{texture_cache_key, CachedMipChain, CachedTexFormat, TextureDiskCache};
 
@@ -172,6 +174,7 @@ pub struct MeshUploader {
     /// Cadeias comprimidas (BC7/BC5) lidas do cache em disco para o upload em curso.
     prepared_bc: HashMap<String, CachedMipChain>,
     /// Chaves BC já enfileiradas para compressão em segundo plano nesta sessão.
+    #[cfg(not(target_arch = "wasm32"))]
     bc_queued: HashSet<String>,
     /// Fila limitada do worker de compressão BC em segundo plano (criada sob demanda).
     #[cfg(not(target_arch = "wasm32"))]
@@ -209,6 +212,7 @@ impl MeshUploader {
             gpu_textures: ByteLru::new(gpu_bytes),
             prepared: HashMap::new(),
             prepared_bc: HashMap::new(),
+            #[cfg(not(target_arch = "wasm32"))]
             bc_queued: HashSet::new(),
             #[cfg(not(target_arch = "wasm32"))]
             bc_tx: None,
@@ -756,6 +760,158 @@ impl MeshUploader {
             materials,
             material_ids,
         }
+    }
+
+    /// Atualização parcial da cena (Bloco 1): reaproveita `prev.materials`, `prev.material_ids`
+    /// e todos os `UploadedEntity` fora de `changed_ids`, sem sincronizar texturas nem recriar o
+    /// `MaterialSet`. Devolve `None` se alguma entidade alterada precisar de material novo ou
+    /// mudança incompatível, acionando fallback automático para [`Self::upload_scene_with_config`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn upload_scene_partial(
+        &mut self,
+        gpu: &mut GpuContext,
+        scene: &SceneSnapshot,
+        extra_entities: &[SceneEntity],
+        extra_materials: &[SceneMaterial],
+        prev: &SceneUpload,
+        changed_ids: &HashSet<String>,
+        config: MaterialUploadConfig,
+    ) -> Option<SceneUpload> {
+        if config.texture_max_side != self.last_texture_max_side {
+            return None;
+        }
+        // Índice id -> índice de material já existente (evita recriar `BindGroup`).
+        let mut mat_idx_by_id: HashMap<&str, u32> = HashMap::with_capacity(prev.material_ids.len());
+        for (idx, id) in prev.material_ids.iter().enumerate() {
+            if !id.is_empty() {
+                mat_idx_by_id.entry(id.as_str()).or_insert(idx as u32);
+            }
+        }
+        let prev_by_id: HashMap<&str, &UploadedEntity> = prev.entities.iter().map(|e| (e.id.as_str(), e)).collect();
+
+        let mut entities = Vec::with_capacity(scene.entities.len() + extra_entities.len());
+        let mut active_keys: HashSet<String> = HashSet::new();
+        let mut cache_hits = 0_usize;
+        let mut uploaded_meshes = 0_usize;
+        let mut upload_bytes = 0_u64;
+        let mut skipped_binary = 0_usize;
+        let mut skipped_meshless = 0_usize;
+
+        for entity in scene.entities.iter().chain(extra_entities) {
+            if !entity.visible || render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
+                continue;
+            }
+            let Some(mesh) = entity.mesh.as_ref() else {
+                skipped_meshless += 1;
+                continue;
+            };
+            let gramado = grass_ranges(scene, extra_materials, entity, mesh);
+            let mut key = mesh_cache_key(&mesh.hash, &entity.transform.0);
+            for (start, count) in &gramado {
+                key.push_str(&format!("|g{start}+{count}"));
+            }
+            active_keys.insert(key.clone());
+
+            // Entidade inalterada: reaproveita diretamente os buffers e `draws` existentes.
+            if !changed_ids.contains(&entity.id) {
+                if let Some(prev_ent) = prev_by_id.get(entity.id.as_str()) {
+                    entities.push((*prev_ent).clone());
+                    cache_hits += 1;
+                    continue;
+                }
+            }
+
+            let (gpu_mesh, mesh_has_uvs) = if let Some(cached) = self.cache.get(&key) {
+                cache_hits += 1;
+                (Arc::clone(&cached.gpu), cached.has_uvs)
+            } else {
+                if mesh.positions.is_empty() || mesh.indices.is_empty() {
+                    skipped_binary += 1;
+                    continue;
+                }
+                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform, &gramado);
+                let created = Arc::new(created);
+                let has_uvs = mesh.uvs.len() >= (mesh.positions.len() / 3) * 2;
+                self.cache.insert(
+                    key.clone(),
+                    CachedMesh {
+                        gpu: Arc::clone(&created),
+                        has_uvs,
+                    },
+                );
+                self.bytes += bytes;
+                upload_bytes += bytes;
+                uploaded_meshes += 1;
+                (created, has_uvs)
+            };
+
+            let fallback = effective_material(scene, extra_materials, entity);
+            let index_total = gpu_mesh.index_count;
+            let mut ranges: Vec<(u32, u32, Option<&SceneMaterial>)> = Vec::new();
+            if mesh.groups.is_empty() {
+                ranges.push((0, index_total, fallback));
+            } else {
+                for group in &mesh.groups {
+                    let start = group.start.min(index_total);
+                    let count = group.count.min(index_total - start);
+                    if count == 0 {
+                        continue;
+                    }
+                    let material = group
+                        .material_id
+                        .as_deref()
+                        .and_then(|id| material_by_id(scene, extra_materials, id))
+                        .or(fallback);
+                    ranges.push((start, count, material));
+                }
+            }
+
+            let mut draws = Vec::with_capacity(ranges.len());
+            for (first_index, index_count, material) in ranges {
+                let Some(mat) = material else {
+                    draws.push(MaterialDraw {
+                        first_index,
+                        index_count,
+                        material: 0,
+                    });
+                    continue;
+                };
+                if mat.uv_source == UvSource::Mesh && !mat.textures.is_empty() && !mesh_has_uvs {
+                    return None;
+                }
+                // Reaproveita o slot existente do material; se não existir, cai para upload completo.
+                let idx = *mat_idx_by_id.get(mat.id.as_str())?;
+                draws.push(MaterialDraw {
+                    first_index,
+                    index_count,
+                    material: idx,
+                });
+            }
+
+            entities.push(UploadedEntity {
+                id: entity.id.clone(),
+                mesh: gpu_mesh,
+                bounds_world: prev_by_id
+                    .get(entity.id.as_str())
+                    .filter(|_| !changed_ids.contains(&entity.id))
+                    .map_or_else(|| self.cache.get(&key).map_or([0.0; 6], |c| c.gpu.bounds), |e| e.bounds_world),
+                draws,
+            });
+        }
+
+        self.prune_unused_meshes(&active_keys);
+
+        Some(SceneUpload {
+            entities,
+            skipped_binary,
+            skipped_meshless,
+            cache_hits,
+            uploaded_meshes,
+            uv_fallback_groups: prev.uv_fallback_groups,
+            upload_bytes,
+            materials: prev.materials.clone(),
+            material_ids: prev.material_ids.clone(),
+        })
     }
 
     fn prune_unused_meshes(&mut self, active_keys: &HashSet<String>) {
