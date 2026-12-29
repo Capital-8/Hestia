@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ativarKernelExperimental } from '@hestia/geom';
 import { migrateProject, ProjectStore, sectionLineOf, type Id, type Project } from '@hestia/model';
@@ -16,7 +17,7 @@ import {
 } from './sectionCacheElemento.ts';
 
 function carregarCena(nome: 'pequena' | 'media' | 'muito-grande'): Project {
-  const raw = JSON.parse(readFileSync(`/mnt/dev/tmp/auditoria-031/cenas/${nome}.hestia.json`, 'utf8'));
+  const raw = JSON.parse(gunzipSync(readFileSync(`tests/fixtures/cenas/${nome}.hestia.json.gz`)).toString('utf8'));
   return migrateProject(raw);
 }
 

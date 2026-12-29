@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   BIBLIOTECA_MEP,
@@ -136,13 +136,12 @@ function conferirFolha(p: Project, sheet: Sheet): void {
 }
 
 describe('item 6: prova do leiaute nos modelos reais, sem as folhas gravadas', () => {
-  const home = process.env.HOME ?? '';
-  const modeloHidro = join(home, 'hestia-tools/julg-hidro-031/s2/modelo-hidro.hestia.json');
-  const modeloElet = join(home, 'hestia-tools/julg-eletrica-031/ferr2/com-folhas.hestia.json');
+  const modeloHidro = 'tests/fixtures/cenas/casa-hidro.hestia.json.gz';
+  const modeloElet = 'tests/fixtures/cenas/casa-eletrica-folhas.hestia.json.gz';
   const temModelos = existsSync(modeloHidro) && existsSync(modeloElet);
 
   it.skipIf(!temModelos)('modelo hidráulico: folhas novas, caixas com título dentro da folha e sem cruzar', () => {
-    const base = migrateProject(JSON.parse(readFileSync(modeloHidro, 'utf8'))) as Project;
+    const base = migrateProject(JSON.parse(gunzipSync(readFileSync(modeloHidro)).toString('utf8'))) as Project;
     const p = regerarFolhasDeInstalacoes({ ...base, sheets: [] }, { lang: 'pt' });
     const folhas = projectSheets(p);
     expect(folhas.length).toBe(2);
@@ -157,7 +156,7 @@ describe('item 6: prova do leiaute nos modelos reais, sem as folhas gravadas', (
   }, 120_000);
 
   it.skipIf(!temModelos)('modelo elétrico: folhas de instalações regeneradas, QD2 com altura nova e retângulos sem sobreposição', () => {
-    const base = migrateProject(JSON.parse(readFileSync(modeloElet, 'utf8'))) as Project;
+    const base = migrateProject(JSON.parse(gunzipSync(readFileSync(modeloElet)).toString('utf8'))) as Project;
     const p = regerarFolhasDeInstalacoes({ ...base, sheets: [] }, { prefixo: 'A-1', lang: 'pt' });
     const folhas = projectSheets(p);
     expect(folhas).toHaveLength(9);

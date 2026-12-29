@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { resolveLevel } from '@hestia/engine';
 import { migrateProject, planOf, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
@@ -11,12 +10,12 @@ import { LIGHT } from './types.ts';
 
 /* Os balões das chamadas desviam do nome de ambiente como ele é desenhado: também quando está girado (modelo do julgamento). */
 
-const CAMINHO = join(homedir(), 'hestia-tools', 'julg-eletrica-031', 'ferr2', 'com-folhas.hestia.json');
+const CAMINHO = 'tests/fixtures/cenas/casa-eletrica-folhas.hestia.json.gz';
 const ESCALA = 75;
 
 describe.skipIf(!existsSync(CAMINHO))('balão do preventivo × nome de ambiente girado', () => {
   it.each([['lv_0', 'pv_d908c9695'], ['lv_1', 'pv_4004ba107']])('nenhum balão cai sobre nome de ambiente (%s)', (levelId, planId) => {
-    const bruto = JSON.parse(readFileSync(CAMINHO, 'utf8')) as { project?: Project };
+    const bruto = JSON.parse(gunzipSync(readFileSync(CAMINHO)).toString('utf8')) as { project?: Project };
     const p = migrateProject(bruto.project ?? bruto) as Project;
     const plano = planOf(p, levelId, planId);
     const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline!, { discipline: plano.discipline!, tones: plano.tones ?? {} });

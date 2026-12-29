@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { BIBLIOTECA_MEP, createEmptyProject, familiaDaBiblioteca, migrateProject, type CircuitoEletrico, type Component, type Familia, type ModuloQuadro, type Project, type SheetViewport } from '@hestia/model';
 import { mepSheetPartsOf, mepSheetSizeMm } from './mepTables.ts';
 import { tamanhoDoUnifilarMm, unifilarPartsOf } from './unifilar.ts';
@@ -350,9 +350,9 @@ describe('item 4: legenda sem desenho repetido e arandela própria', () => {
 });
 
 describe('item 4: legenda do modelo real também sem desenho repetido', () => {
-  const modelo = join(process.env.HOME ?? '', 'hestia-tools/julg-eletrica-031/ferr2/com-folhas.hestia.json');
+  const modelo = 'tests/fixtures/cenas/casa-eletrica-folhas.hestia.json.gz';
   it.skipIf(!existsSync(modelo))('nenhum par de itens elétricos do modelo elétrico tem o mesmo desenho', () => {
-    const p = migrateProject(JSON.parse(readFileSync(modelo, 'utf8'))) as Project;
+    const p = migrateProject(JSON.parse(gunzipSync(readFileSync(modelo)).toString('utf8'))) as Project;
     const view = { kind: 'mepLegend' as const, part: 'electrical' as const };
     const size = mepSheetSizeMm(p, view, 'pt')!;
     const partes = mepSheetPartsOf(p, { id: 'vp', view, at: { x: 20, y: 20 }, size, scale: 100 }, view, 'pt');

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { applyCommand, migrateProject, ProjectStore, type Id, type Project } from './index.ts';
 import { obterIndiceElementos } from './indiceElementosComando.ts';
 
 function carregarCena(nome: 'pequena' | 'media' | 'muito-grande'): Project {
-  const raw = JSON.parse(readFileSync(`/mnt/dev/tmp/auditoria-031/cenas/${nome}.hestia.json`, 'utf8'));
+  const raw = JSON.parse(gunzipSync(readFileSync(`tests/fixtures/cenas/${nome}.hestia.json.gz`)).toString('utf8'));
   return migrateProject(raw);
 }
 

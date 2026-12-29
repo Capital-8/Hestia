@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildComponentSolids } from '../model3d/componentSolids.ts';
 import type { Project, SheetViewport } from '@hestia/model';
@@ -13,8 +12,8 @@ import { vista3dParts } from './vista3d.ts';
  * tabela e sem trechos de 2 a 5 cm) e título hidráulico da legenda. Usa o modelo do julgamento quando presente.
  */
 
-const CAMINHO_MODELO = join(homedir(), 'hestia-tools', 'julg-hidro-031', 's2', 'modelo-hidro.hestia.json');
-const modelo = (): Project => JSON.parse(readFileSync(CAMINHO_MODELO, 'utf8')) as Project;
+const CAMINHO_MODELO = 'tests/fixtures/cenas/casa-hidro.hestia.json.gz';
+const modelo = (): Project => JSON.parse(gunzipSync(readFileSync(CAMINHO_MODELO)).toString('utf8')) as Project;
 
 const vp = (view: SheetViewport['view'], size = { w: 180, h: 120 }): SheetViewport => ({ id: 'v', view, at: { x: 20, y: 20 }, size, scale: 100 });
 

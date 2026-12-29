@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ativarKernelExperimental } from '@hestia/geom';
 import { migrateProject, ProjectStore, type Project } from '@hestia/model';
 import { buildSheetLayers } from './build.ts';
 
 function carregarMedia(): Project {
-  const raw = JSON.parse(readFileSync('/mnt/dev/tmp/auditoria-031/cenas/media.hestia.json', 'utf8'));
+  const raw = JSON.parse(gunzipSync(readFileSync('tests/fixtures/cenas/media.hestia.json.gz')).toString('utf8'));
   return migrateProject(raw);
 }
 

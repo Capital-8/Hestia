@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { resolveLevel } from '@hestia/engine';
 import { BIBLIOTECA_MEP, createEmptyProject, dnPredominanteDoEletroduto, makeLevel, migrateProject, planOf, type Component, type Project, type SheetViewport } from '@hestia/model';
 import { t } from '../i18n.ts';
@@ -15,7 +14,7 @@ import { LIGHT, type LabelOp } from './types.ts';
 
 /* Planta elétrica do modelo do julgamento (quando presente): a descida até o aparelho não leva etiqueta de prumada nem de DN. */
 
-const CAMINHO = join(homedir(), 'hestia-tools', 'julg-eletrica-031', 'ferr2', 'com-folhas.hestia.json');
+const CAMINHO = 'tests/fixtures/cenas/casa-eletrica-folhas.hestia.json.gz';
 
 function etiquetas(p: Project, levelId: string, planId: string): LabelOp[] {
   const plano = planOf(p, levelId, planId);
@@ -74,7 +73,7 @@ describe('rótulo de prumada no eletroduto', () => {
 });
 
 describe.skipIf(!existsSync(CAMINHO))('eletroduto na planta: só etiquetas necessárias', () => {
-  const bruto = () => JSON.parse(readFileSync(CAMINHO, 'utf8')) as { project?: Project };
+  const bruto = () => JSON.parse(gunzipSync(readFileSync(CAMINHO)).toString('utf8')) as { project?: Project };
   const p = migrateProject(bruto().project ?? bruto()) as Project;
   const plantas = [['lv_0', 'pv_088897e34'], ['lv_1', 'pv_b694046e6']] as const;
 

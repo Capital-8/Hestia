@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   createEmptyProject,
@@ -19,12 +19,10 @@ import {
 import { buildSheetDrawList, idsVisiveisNaPlanta, type SheetDrawList } from '@hestia/render';
 import { linhasQuantitativoPreventivoCompleto } from '@hestia/engine';
 import { regerarFolhasDeInstalacoes, contentSizeMm } from './sheetInsert.ts';
-
-const HOME = process.env.HOME ?? '';
-const MODELO_ELET = join(HOME, 'hestia-tools/julg-eletrica-031/ferr2/com-folhas.hestia.json');
-const MODELO_HIDRO = join(HOME, 'hestia-tools/julg-hidro-031/s2/modelo-hidro.hestia.json');
+const MODELO_ELET = 'tests/fixtures/cenas/casa-eletrica-folhas.hestia.json.gz';
+const MODELO_HIDRO = 'tests/fixtures/cenas/casa-hidro.hestia.json.gz';
 const TEM = existsSync(MODELO_ELET) && existsSync(MODELO_HIDRO);
-const carregar = (a: string): Project => migrateProject(JSON.parse(readFileSync(a, 'utf8'))) as Project;
+const carregar = (a: string): Project => migrateProject(JSON.parse(gunzipSync(readFileSync(a)).toString('utf8'))) as Project;
 const gerar = (a: string): Project => regerarFolhasDeInstalacoes({ ...carregar(a), sheets: [] }, { lang: 'pt' });
 
 type SheetDrawGroup = SheetDrawList['groups'][number];

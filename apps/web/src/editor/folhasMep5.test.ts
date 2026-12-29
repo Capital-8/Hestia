@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   BIBLIOTECA_MEP,
@@ -246,13 +246,12 @@ describe('item 9: cotas e chamadas dos detalhes do preventivo', () => {
 });
 
 describe('itens 4, 5, 6 e 8: folhas automáticas dos modelos reais', () => {
-  const home = process.env.HOME ?? '';
-  const eleModelo = join(home, 'hestia-tools/julg-eletrica-031/ferr2/com-folhas.hestia.json');
-  const hidModelo = join(home, 'hestia-tools/julg-hidro-031/s2/modelo-hidro.hestia.json');
+  const eleModelo = 'tests/fixtures/cenas/casa-eletrica-folhas.hestia.json.gz';
+  const hidModelo = 'tests/fixtures/cenas/casa-hidro.hestia.json.gz';
   const temModelos = existsSync(eleModelo) && existsSync(hidModelo);
 
   it.skipIf(!temModelos)('detalhes juntos, formatos menores, centralizados e com >=55% de ocupação', () => {
-    const base = migrateProject(JSON.parse(readFileSync(eleModelo, 'utf8'))) as Project;
+    const base = migrateProject(JSON.parse(gunzipSync(readFileSync(eleModelo)).toString('utf8'))) as Project;
     const p = regerarFolhasDeInstalacoes({ ...base, sheets: [] }, { lang: 'pt' });
     const folhas = projectSheets(p);
     const detalhes = folhas.filter((s) => s.viewports.some((v) => v.view.kind === 'detalhePreventivo'));
@@ -273,7 +272,7 @@ describe('itens 4, 5, 6 e 8: folhas automáticas dos modelos reais', () => {
   }, 30000);
 
   it.skipIf(!temModelos)('nomes pelo conteúdo, sem MEP, unifilar e quadro de cargas juntos; plantas sem marcas/moldura e enquadradas pela obra', () => {
-    const base = migrateProject(JSON.parse(readFileSync(eleModelo, 'utf8'))) as Project;
+    const base = migrateProject(JSON.parse(gunzipSync(readFileSync(eleModelo)).toString('utf8'))) as Project;
     const p = regerarFolhasDeInstalacoes({ ...base, sheets: [] }, { lang: 'pt' });
     const folhas = projectSheets(p);
     for (const s of folhas) {
@@ -298,7 +297,7 @@ describe('itens 4, 5, 6 e 8: folhas automáticas dos modelos reais', () => {
   });
 
   it.skipIf(!temModelos)('modelo hidráulico: legenda/quantitativo ao lado da planta, legenda sem elétrica, 3D com tubos', () => {
-    const base = migrateProject(JSON.parse(readFileSync(hidModelo, 'utf8'))) as Project;
+    const base = migrateProject(JSON.parse(gunzipSync(readFileSync(hidModelo)).toString('utf8'))) as Project;
     const p = regerarFolhasDeInstalacoes({ ...base, sheets: [] }, { lang: 'pt' });
     const folhas = projectSheets(p);
     expect(folhas).toHaveLength(2);

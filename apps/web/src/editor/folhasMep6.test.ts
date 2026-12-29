@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   BIBLIOTECA_MEP,
@@ -28,13 +28,11 @@ import { t, useI18n, type Lang } from './i18n.ts';
 import { addSheetAction } from './sheetActions.ts';
 import { regerarFolhasDeInstalacoes } from './sheetInsert.ts';
 import { aplicarAutoMontagem } from '../ui/quadroMontagemAcoes.ts';
-
-const HOME = process.env.HOME ?? '';
-const MODELO_ELET = join(HOME, 'hestia-tools/julg-eletrica-031/ferr2/com-folhas.hestia.json');
-const MODELO_HIDRO = join(HOME, 'hestia-tools/julg-hidro-031/s2/modelo-hidro.hestia.json');
+const MODELO_ELET = 'tests/fixtures/cenas/casa-eletrica-folhas.hestia.json.gz';
+const MODELO_HIDRO = 'tests/fixtures/cenas/casa-hidro.hestia.json.gz';
 const TEM_MODELOS = existsSync(MODELO_ELET) && existsSync(MODELO_HIDRO);
 
-const carregar = (arquivo: string): Project => migrateProject(JSON.parse(readFileSync(arquivo, 'utf8'))) as Project;
+const carregar = (arquivo: string): Project => migrateProject(JSON.parse(gunzipSync(readFileSync(arquivo)).toString('utf8'))) as Project;
 const gerar = (arquivo: string, lang: Lang = 'pt'): Project =>
   regerarFolhasDeInstalacoes({ ...carregar(arquivo), sheets: [] }, { lang });
 

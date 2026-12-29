@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { migrateProject, projectSheets, viewportAnchor, type Project, type SheetViewport } from '@hestia/model';
 import { buildSheetDrawList, detalharEscada, larguraTextoMm } from '@hestia/render';
@@ -38,7 +38,7 @@ const igualCaixa = (a: SheetViewport, b: SheetViewport): boolean =>
   Math.abs(a.at.x - b.at.x) < 1e-9 && Math.abs(a.at.y - b.at.y) < 1e-9 && Math.abs(a.size.w - b.size.w) < 1e-9 && Math.abs(a.size.h - b.size.h) < 1e-9;
 
 describe('folhas estruturais: recorte de desenhos desdobrados em projeto salvo', () => {
-  const antigo = migrateProject(JSON.parse(execFileSync('git', ['show', '74b31598d:modelos/casa-vitrine-estrutural.hestia.json'], { maxBuffer: 64 * 1024 * 1024 }).toString())) as Project;
+  const antigo = migrateProject(JSON.parse(gunzipSync(readFileSync('tests/fixtures/cenas/casa-estrutural-antiga.hestia.json.gz')).toString('utf8'))) as Project;
   const regerado = migrateProject(JSON.parse(readFileSync(new URL('../../../../modelos/casa-vitrine-estrutural.hestia.json', import.meta.url), 'utf8'))) as Project;
 
   it('nenhum texto ou barra fora da janela nas folhas estruturais do modelo salvo antigo, ajustando só as janelas cortadas', () => {

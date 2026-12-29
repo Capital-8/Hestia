@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   createEmptyProject,
@@ -17,9 +17,7 @@ import {
 } from '@hestia/model';
 import { buildSheetDrawList, idsOcultosNaPlanta, idsVisiveisNaPlanta, planPartsOf } from '@hestia/render';
 import { regerarFolhasDeInstalacoes } from './sheetInsert.ts';
-
-const HOME = process.env.HOME ?? '';
-const MODELO = join(HOME, 'hestia-tools/julg-eletrica-031/ferr2/com-folhas.hestia.json');
+const MODELO = 'tests/fixtures/cenas/casa-eletrica-folhas.hestia.json.gz';
 const TEM_MODELO = existsSync(MODELO);
 const ABRIGO_ID = 'cm_f12b41be465';
 
@@ -30,7 +28,7 @@ function numerosDeTexto(g: SheetDrawGroup): number[] {
 }
 
 function carregarModelo(): Project {
-  const p = migrateProject(JSON.parse(readFileSync(MODELO, 'utf8'))) as Project;
+  const p = migrateProject(JSON.parse(gunzipSync(readFileSync(MODELO)).toString('utf8'))) as Project;
   return regerarFolhasDeInstalacoes({ ...p, sheets: [] }, { lang: 'pt' });
 }
 

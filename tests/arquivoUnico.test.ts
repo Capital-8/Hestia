@@ -170,11 +170,15 @@ describe('arquivos e pacote .hestiapkg', () => {
 });
 
 describe('CLI scripts/suplementos-unico.mts', () => {
-  const rodar = (args: string[]) => spawnSync(
-    process.execPath,
-    [path.join(RAIZ, 'node_modules', 'vite-node', 'vite-node.mjs'), path.join(RAIZ, 'scripts', 'suplementos-unico.mts'), '--', ...args],
-    { cwd: RAIZ, encoding: 'utf8', timeout: 60000 },
-  );
+  // Cada chamada sobe um processo; devolver o controle entre elas deixa o vitest responder em máquina lenta.
+  const rodar = async (args: string[]) => {
+    await new Promise((r) => setTimeout(r, 0));
+    return spawnSync(
+      process.execPath,
+      [path.join(RAIZ, 'node_modules', 'vite-node', 'vite-node.mjs'), path.join(RAIZ, 'scripts', 'suplementos-unico.mts'), '--', ...args],
+      { cwd: RAIZ, encoding: 'utf8', timeout: 60000 },
+    );
+  };
 
   it('valida sem gravar, gera <dir>/dist/<id>.hestiapkg e respeita --saida; erro sai com código 1', async () => {
     const fonte = fonteMinima(JSON.stringify({
@@ -186,14 +190,14 @@ describe('CLI scripts/suplementos-unico.mts', () => {
     const arquivo = path.join(tmp, 'plugin-unico.js');
     writeFileSync(arquivo, fonte);
 
-    const validar = rodar([arquivo, '--validar']);
+    const validar = await rodar([arquivo, '--validar']);
     expect(validar.status, `${validar.stdout}\n${validar.stderr}`).toBe(0);
     expect(validar.stdout).toContain('id: com.exemplo.cli');
     expect(validar.stdout).toContain('capabilities: model.read');
     expect(validar.stdout).toContain('arquivos: manifest.json, main.js');
     expect(existsSync(path.join(tmp, 'dist', 'com.exemplo.cli.hestiapkg'))).toBe(false);
 
-    const gerar = rodar([arquivo]);
+    const gerar = await rodar([arquivo]);
     expect(gerar.status, `${gerar.stdout}\n${gerar.stderr}`).toBe(0);
     const destinoPadrao = path.join(tmp, 'dist', 'com.exemplo.cli.hestiapkg');
     expect(existsSync(destinoPadrao)).toBe(true);
@@ -201,13 +205,13 @@ describe('CLI scripts/suplementos-unico.mts', () => {
     expect(aberto.manifest.id).toBe('com.exemplo.cli');
 
     const saida = path.join(tmp, 'saida-personalizada', 'meu.hestiapkg');
-    const comSaida = rodar([arquivo, '--saida', saida]);
+    const comSaida = await rodar([arquivo, '--saida', saida]);
     expect(comSaida.status, `${comSaida.stdout}\n${comSaida.stderr}`).toBe(0);
     expect(existsSync(saida)).toBe(true);
 
     const ruins = path.join(tmp, 'ruim.js');
     writeFileSync(ruins, 'export async function ola() {}');
-    const erro = rodar([ruins]);
+    const erro = await rodar([ruins]);
     expect(erro.status).toBe(1);
     expect(erro.stderr).toContain('@hestia-plugin');
   }, 120000);
