@@ -141,7 +141,7 @@ export async function exportar(ctx, { project, scene, fileName }) { ... }
 - O handler devolve texto, `Uint8Array`/`ArrayBuffer` ou `{ data, name? }`; o resultado do exportador é limitado a
   **64 MiB** e o nome/extensão são conferidos pelo host.
 
-Exemplo mínimo real (baseado em `plugins-exemplo/exportar-ingetrazo/`, que recebe `scene` com malhas e texturas,
+Exemplo mínimo real (baseado em `plugins-exemplo/exportar-ingetrazo/`, que lê `scene` com malhas e texturas,
 gera `.igz` JSON ou ZIP e é validado contra o IngeTrazo 0.6.6):
 
 ```js
@@ -834,7 +834,7 @@ Valide com `npm run suplementos:empacotar -- --validar <pasta>`; limites e erros
 5. **Exemplos do repositório** (`plugins-exemplo/`): `contador-portas` (model.read + commands/ribbon),
    `grade-de-paredes` (dialogs/tools/panels), `csv-paredes` (exporters/importers), `verificacoes-quantitativos`
    (declarative checks/schedules), `materiais-exemplo`, `familias-exemplo`, `assistente-ia` e `assistente-ambientes`
-   (ações e proposta com prévia), `cotas-por-lado` (actions.contribute), `exportar-ingetrazo` (scene.read + exporter),
+   (ações e proposta com prévia), `cotas-por-lado` (actions.contribute), `exportar-ingetrazo` (scene.read + io.file + jobs.run + janela),
    **`cena-resumo`** (novo: lê `ctx.scene` e reporta contagens) e **`relatorio-html`** (novo: gera HTML com
    `ctx.fs.save`).
 

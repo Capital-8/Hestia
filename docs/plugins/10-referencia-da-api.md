@@ -170,7 +170,7 @@ Operadores: `var`, `+`, `-`, `*`, `/`, `==`, `!=`, `===`, `!==` (todos **estrito
 | Guia da plataforma | [13-guia-plataforma.md](13-guia-plataforma.md) | capabilities, `ctx.scene/fs/events/jobs/assets/data.element`, webview, receitas e fluxo de autoria com IA |
 | Autoria com IA | [18-autoria-com-ia.md](18-autoria-com-ia.md) | system prompt/skill, tabela porta × capability, receitas copiáveis, erros comuns e prompts prontos |
 
-Exemplos novos da plataforma: `plugins-exemplo/cena-resumo/` (`ctx.scene`) e `plugins-exemplo/relatorio-html/` (`ctx.fs.save`); o exportador completo de referência é `plugins-exemplo/exportar-ingetrazo/`.
+Exemplos novos da plataforma: `plugins-exemplo/cena-resumo/` (`ctx.scene`) e `plugins-exemplo/relatorio-html/` (`ctx.fs.save`); o exportador completo de referência, com janela, escolha do destino (`ctx.fs`) e tarefa longa (`ctx.jobs`), é `plugins-exemplo/exportar-ingetrazo/`.
 
 ## 10. Manifesto 2.x e limites relevantes
 
