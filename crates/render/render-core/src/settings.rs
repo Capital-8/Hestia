@@ -1394,8 +1394,8 @@ pub const MOVING_RENDER_SCALE_MIN: u32 = 50;
 // spec: ficha G-upscale (2026-11-28) — 100 % = resolução nativa sem upscale.
 pub const MOVING_RENDER_SCALE_MAX: u32 = 100;
 /// Escala padrão de renderização em movimento (% por eixo).
-// spec: ficha G-upscale (2026-11-28) — padrão de 67 % (estilo Enscape).
-pub const MOVING_RENDER_SCALE_DEFAULT: u32 = 67;
+// fonte: medição de 2026-12-28 na RX 580 — 50 % leva o atraso do gesto de 142 para 59 ms (transporte do quadro até a tela).
+pub const MOVING_RENDER_SCALE_DEFAULT: u32 = 50;
 impl SharpnessSettings {
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("quality.sharpness.strength", self.strength, 0.0, SHARPNESS_STRENGTH_MAX, push);
@@ -1423,7 +1423,7 @@ pub struct Quality {
     /// Refino em repouso (ficha G-repouso): aditivo, ausente = ligado até `capture` e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_refinement: Option<IdleRefinementSettings>,
-    /// Escala interna de renderização em movimento (`50..=100 %`, padrão `67 %`; aditivo `G-upscale`).
+    /// Escala interna de renderização em movimento (`50..=100 %`, padrão `50 %`; aditivo `G-upscale`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving_render_scale: Option<u32>,
     /// Nitidez adaptativa depois do TAA (ficha W76): aditiva, ausente = ligada com força 0,4 e
@@ -1528,7 +1528,7 @@ impl Quality {
         self.idle_refinement_enabled() && self.idle_refinement_max_level() == IdleRefinementLevel::Pathtrace
     }
 
-    /// Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`).
+    /// Escala interna de renderização em movimento (`50..=100 %`; ausente = `50 %`).
     #[must_use]
     pub fn moving_render_scale_pct(&self) -> u32 {
         self.moving_render_scale
@@ -2293,7 +2293,7 @@ mod tests {
     fn moving_render_scale_e_aditivo_e_valida_faixa_50_100() {
         let mut s = legacy();
         assert_eq!(s.quality.moving_render_scale, None);
-        assert_eq!(s.quality.moving_render_scale_pct(), 67);
+        assert_eq!(s.quality.moving_render_scale_pct(), 50);
         assert_eq!(s.settings_hash(), LEGACY_HASH);
 
         s.quality.moving_render_scale = Some(80);

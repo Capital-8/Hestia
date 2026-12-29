@@ -46,6 +46,7 @@ use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
 use crate::job::{CaptureHandoff, CaptureSeed};
 use crate::memoria_gpu::{estimar_cena_gpu, limite_adaptador_bytes, planejar_memoria_gpu, PlanoMemoriaGpu};
+use crate::movimento_leve::{CortesMovimento, ENV_MOVIMENTO_LEVE, VOLTA_APOS_PARAR_MS};
 use crate::nativo::{mode_for, LoopInput, LoopMachine, NativeLink, RenderStateMsg, StateTracker, StatsMeter};
 use crate::orcamento_quadro::ControladorOrcamento;
 use crate::preview::header::Geometry;
@@ -227,6 +228,14 @@ pub fn published_geometry(channel: PreviewChannel, base: Geometry, adaptive: Geo
     } else {
         base
     }
+}
+
+/// Tamanho do quadro com a câmera andando: `pct` por eixo, a mesma conta que a interface usa para reconhecê-lo pelo
+/// número de bytes (`geometriaDoPayload`).
+#[must_use]
+pub fn geometria_em_movimento(base: Geometry, pct: u32) -> Geometry {
+    let escala = f64::from(pct.clamp(50, 100)) / 100.0;
+    Geometry::with_format(scaled_side(base.width, escala), scaled_side(base.height, escala), base.format, base.color_space).unwrap_or(base)
 }
 
 /// Identidade do estado já renderizado. Qualquer campo diferente significa frame novo.
@@ -420,6 +429,13 @@ pub struct PreviewRenderer {
     orcamento: ControladorOrcamento,
     /// Nível detectado automaticamente pela GPU/RAM na abertura.
     nivel_detectado: NivelQualidade,
+    /// Imagem leve com a câmera andando (`crate::movimento_leve`).
+    movimento_leve: bool,
+    /// A última mudança foi da câmera, e o refino ainda não recomeçou por outra coisa.
+    camera_andou: bool,
+    so_a_camera_mudou: bool,
+    /// Troca a cada cena ou ajuste novo entregue ao grafo.
+    cena_marca: u64,
     /// Escolha manual via `render.perf.set` `(level, min_scale_pct)` quando enviada pela interface.
     perf_override: Option<(Option<EscolhaNivelMaquina>, Option<u32>)>,
     /// Destaque de material do conta-gotas (overlay do motor; fora da cena, dos materiais e do hash).
@@ -591,6 +607,10 @@ impl PreviewRenderer {
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::com_alvo_ms(f64::from(orcamento_nivel.ms_alvo_gpu)),
             nivel_detectado,
+            movimento_leve: crate::fluidez_chaves::parse_flag(std::env::var(ENV_MOVIMENTO_LEVE).ok().as_deref(), true),
+            camera_andou: false,
+            so_a_camera_mudou: false,
+            cena_marca: 0,
             perf_override: None,
             highlight: None,
             chegada_camera: None,
@@ -674,6 +694,10 @@ impl PreviewRenderer {
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::com_alvo_ms(f64::from(orcamento_nivel.ms_alvo_gpu)),
             nivel_detectado,
+            movimento_leve: crate::fluidez_chaves::parse_flag(std::env::var(ENV_MOVIMENTO_LEVE).ok().as_deref(), true),
+            camera_andou: false,
+            so_a_camera_mudou: false,
+            cena_marca: 0,
             perf_override: None,
             highlight: None,
             chegada_camera: None,
@@ -1086,6 +1110,7 @@ impl PreviewRenderer {
         if self.settings_cache.as_ref().map(|(revision, _)| *revision) != Some(input.settings_revision) {
             let core = to_core_settings(input.settings)?;
             self.settings_cache = Some((input.settings_revision, core));
+            self.cena_marca = self.cena_marca.wrapping_add(1);
             // W72: mudança "rebuild" é contada, mas não vira trabalho síncrono aqui: tabelas do céu
             // (thread), nuvens (job em thread) e DDGI (fatias por quadro) continuam amortizados e o
             // quadro anterior segue publicado até o próximo. Mudança uniforme só troca uniformes.
@@ -1145,6 +1170,13 @@ impl PreviewRenderer {
                 native.converged = false;
             }
         }
+        self.so_a_camera_mudou = self.ultima_chave.is_some_and(|anterior| {
+            anterior != key
+                && PreviewKey {
+                    camera_revision: key.camera_revision,
+                    ..anterior
+                } == key
+        });
         self.ultima_chave = Some(key);
         let pronto_seq = pronto.as_ref().map(|(seq, _, _, _)| *seq);
         let amostra = pronto_seq.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
@@ -1152,6 +1184,17 @@ impl PreviewRenderer {
             self.repouso.registrar_tempo_quadro(ms, f64::from(self.orcamento_nivel.ms_alvo_gpu));
             self.adaptive.observe_frame_time_ms(ms);
         }
+        // Só a câmera deixa a imagem leve; trocar material, hora ou editar a cena mantém a volta rápida.
+        if camera_movel {
+            self.camera_andou = true;
+        } else if mudanca_chave && !self.so_a_camera_mudou {
+            self.camera_andou = false;
+        }
+        let leve = self.movimento_leve && self.camera_andou;
+        let config_repouso = RefinoConfig {
+            atraso_inicial_ms: if leve { VOLTA_APOS_PARAR_MS } else { config_repouso.atraso_inicial_ms },
+            ..config_repouso
+        };
         let acao_repouso = self.repouso.observar(input.now_ms, camera_movel || mudanca_chave, &config_repouso);
         let plano_repouso = acao_repouso.plano;
         let alvo_amostras = self.repouso.alvo_amostras(&config_repouso);
@@ -1231,8 +1274,15 @@ impl PreviewRenderer {
         let _ = self.adaptive.observe(input.now_ms, PreviewKey { settings_revision: 0, ..key });
         let alvo = published_geometry(self.sink.channel(), self.base, self.base);
         // No modo nativo o alvo é o tamanho da janela (pode passar do teto de 1920×1080 do canal).
-        let alvo_dims = self.native.as_ref().map_or((alvo.width, alvo.height), |native| native.size);
+        // Andando, o quadro sai no tamanho em que é desenhado: ampliá-lo aqui só aumentava o que viaja até a tela.
         let quality = &self.settings_cache.as_ref().expect("settings cacheados").1.quality;
+        let alvo = if leve && self.adaptativa && !plano_repouso.em_repouso() && self.native.is_none() && self.sink.channel() == PreviewChannel::Ws {
+            geometria_em_movimento(self.base, quality.moving_render_scale_pct())
+        } else {
+            alvo
+        };
+        let envio_reduzido = alvo != published_geometry(self.sink.channel(), self.base, self.base);
+        let alvo_dims = self.native.as_ref().map_or((alvo.width, alvo.height), |native| native.size);
         let render_scale_pct = resolver_escala_preview_pct(
             orc_nivel,
             quality.moving_render_scale_pct(),
@@ -1244,6 +1294,7 @@ impl PreviewRenderer {
             quality.temporal_aa,
             quality.preview,
         );
+        let render_scale_pct = if envio_reduzido { 100 } else { render_scale_pct };
         let render_scale_pct = self
             .memoria
             .as_ref()
@@ -1314,6 +1365,7 @@ impl PreviewRenderer {
             let plano = planejar_memoria_gpu(&orcamento, self.memoria_limite_bytes);
             self.memoria = Some(plano);
             self.scene_cache = Some((scene_key.0, scene_key.1, scene_key.2, Arc::new(snapshot)));
+            self.cena_marca = self.cena_marca.wrapping_add(1);
         }
 
         let highlight_frame = self.highlight_frame(input.now_ms);
@@ -1347,6 +1399,8 @@ impl PreviewRenderer {
         };
         graph.set_preview_orcamento_nivel(Some(self.orcamento_nivel));
         graph.set_highlight(highlight_frame);
+        graph.set_cortes_movimento(if leve { CortesMovimento::LEVE } else { CortesMovimento::NENHUM });
+        graph.set_cena_marca(self.movimento_leve.then_some(self.cena_marca));
         let frame: Frame = graph
             .run_preview_frame_com_repouso(scene, input.camera, settings, economia, &plano_repouso)
             .map_err(|error| error.to_string())?;
@@ -1475,6 +1529,7 @@ impl PreviewRenderer {
         self.fila.reiniciar(self.proxima_seq);
         self.ultima_chave = None;
         self.ultima_pose = None;
+        self.camera_andou = false;
         self.gate.settle(false);
         self.gate.rearm();
         self.converged = false;
@@ -1755,6 +1810,14 @@ mod tests {
         }
         assert_eq!(resizes, 2, "antes da W72: ½ em 16 ms e 1,0 em 1 050 ms");
         assert_eq!(voltou, base);
+    }
+
+    #[test]
+    fn quadro_em_movimento_tem_o_tamanho_que_a_interface_reconhece() {
+        let base = Geometry::new(1_920, 1_080).unwrap();
+        for (pct, largura, altura) in [(50, 960, 540), (67, 1_286, 724), (75, 1_440, 810), (100, 1_920, 1_080), (10, 960, 540)] {
+            assert_eq!(geometria_em_movimento(base, pct), Geometry::new(largura, altura).unwrap(), "{pct} %");
+        }
     }
 
     #[test]

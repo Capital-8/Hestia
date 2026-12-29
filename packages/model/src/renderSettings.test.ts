@@ -601,13 +601,13 @@ describe('Project.render.quality.movingRenderScale — escala em movimento (G-up
     return p;
   };
 
-  it('ausente ou padrão (67 %) fica fora do fio e preserva o hash antigo', () => {
+  it('ausente ou padrão (50 %) fica fora do fio e preserva o hash antigo', () => {
     const base = renderSettingsOf(createEmptyProject(), {}, HOST);
     expect(base.quality).not.toHaveProperty('movingRenderScale');
     expect(canonicalJson(base)).not.toContain('"movingRenderScale"');
 
-    const explicitDefault = withScale(67);
-    expect(renderOf(explicitDefault, HOST).quality.movingRenderScale).toBe(67);
+    const explicitDefault = withScale(50);
+    expect(renderOf(explicitDefault, HOST).quality.movingRenderScale).toBe(50);
     const settingsDefault = renderSettingsOf(explicitDefault, {}, HOST);
     expect(settingsDefault.quality).not.toHaveProperty('movingRenderScale');
     expect(renderSettingsHash(settingsDefault)).toBe(renderSettingsHash(base));
@@ -621,10 +621,10 @@ describe('Project.render.quality.movingRenderScale — escala em movimento (G-up
     expect(renderSettingsHash(settings)).not.toBe(renderSettingsHash(base));
   });
 
-  it('fora da faixa cai no padrão (67 %) com aviso', () => {
+  it('fora da faixa cai no padrão (50 %) com aviso', () => {
     const msgs = renderIssues(withScale(40), HOST).map((i) => i.message);
     expect(msgs.some((m) => m.includes('render.quality.movingRenderScale'))).toBe(true);
-    expect(renderOf(withScale(40), HOST).quality.movingRenderScale).toBe(67);
+    expect(renderOf(withScale(40), HOST).quality.movingRenderScale).toBe(50);
   });
 });
 

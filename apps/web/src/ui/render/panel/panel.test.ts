@@ -282,11 +282,11 @@ describe('Qualidade — subgrupo Refino em repouso (G-repouso / G-pathtrace)', (
     expect(select.slice(0, select.indexOf('</select>')).includes('disabled')).toBe(true);
   });
 
-  it('mostra o controle de resolução de render em movimento (50–100 %, padrão 67 %)', () => {
+  it('mostra o controle de resolução de render em movimento (50–100 %, padrão 50 %)', () => {
     const chunk = sectionOf(html(), 'quality');
     expect(chunk).toContain('id="rp-moving-render-scale"');
     expect(chunk).toContain('Resolução de render em movimento');
-    expect(chunk).toContain('value="67"');
+    expect(chunk).toContain('value="50"');
   });
 });
 

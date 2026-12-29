@@ -93,6 +93,7 @@ use crate::atmosphere_link::{sky_backend, AtmosphereLink, AtmospherePlan, Atmosp
 use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
 use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
+use crate::movimento_leve::CortesMovimento;
 use crate::orcamento_quadro::Economia;
 use crate::perfil_etapas::RegistrarEtapas;
 use crate::post_plan::{bloom_plan_for_hdr, dof_params, grade_params, motion_blur_settings, passes_de_pos, sharpen_params};
@@ -1535,6 +1536,16 @@ fn materials_table_fold(materials: &[render_raster::material::MaterialEntry]) ->
     h
 }
 
+/// O que, além da cena marcada pelo chamador, entra na assinatura do envio à placa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ChaveCenaIgual {
+    marca: u64,
+    longe: u32,
+    luzes: u32,
+    lampadas: u64,
+    envio: u64,
+}
+
 /// Grafo persistente: device, alvos, pipelines, cache de malhas e readback.
 pub struct FrameGraph {
     gpu: GpuContext,
@@ -1710,6 +1721,14 @@ pub struct FrameGraph {
     planar_bytes: u64,
     /// Orçamento W60 do quadro de prévia (nível 0..3); a captura força [`Economia::CHEIO`].
     economia: Economia,
+    /// Etapas dispensadas enquanto a câmera anda (`crate::movimento_leve`).
+    cortes_movimento: CortesMovimento,
+    /// Número que o chamador só troca quando a cena ou os ajustes mudam (`None`: conferir a cena a cada quadro).
+    cena_marca: Option<u64>,
+    /// Assinaturas do último quadro, reaproveitadas enquanto a chave barata (marca e escalas de luz) for a mesma.
+    assinatura_guardada: Option<(ChaveCenaIgual, crate::dirty_scene::SceneUploadSignature, u64)>,
+    /// Marca e BVH em que a geometria dos raios já foi conferida.
+    raios_conferidos: Option<(u64, u64, bool)>,
     /// Ficha G-repouso: plano do estágio estacionário para o quadro de prévia corrente.
     repouso: PlanoRepouso,
     /// F6b (FP-30): orçamento efetivo da máquina na prévia (captura still nunca lê isto).
@@ -2409,6 +2428,10 @@ impl FrameGraph {
             planar: None,
             planar_bytes: 0,
             economia: Economia::CHEIO,
+            cortes_movimento: CortesMovimento::NENHUM,
+            cena_marca: None,
+            assinatura_guardada: None,
+            raios_conferidos: None,
             repouso: PlanoRepouso::inativo(),
             preview_orcamento_nivel: None,
             memoria_texture_max_side: None,
@@ -4008,6 +4031,17 @@ impl FrameGraph {
         result
     }
 
+    /// Etapas que o próximo quadro da prévia dispensa se a câmera estiver andando.
+    pub fn set_cortes_movimento(&mut self, cortes: CortesMovimento) {
+        self.cortes_movimento = cortes;
+    }
+
+    /// Diz que cena e ajustes são os mesmos enquanto `marca` não mudar: com a câmera andando, poupa a conferência de
+    /// todas as entidades a cada quadro.
+    pub fn set_cena_marca(&mut self, marca: Option<u64>) {
+        self.cena_marca = marca;
+    }
+
     /// Aguarda a conclusão do trabalho submetido na fila da GPU sem ler pixels.
     pub fn aguardar_gpu(&self) -> Result<(), FrameError> {
         self.gpu
@@ -4140,6 +4174,7 @@ impl FrameGraph {
         self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
         let still = matches!(exposure, ExposureFrame::Still { .. });
         let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
+        let cortes = if still || repouso.em_repouso() { CortesMovimento::NENHUM } else { self.cortes_movimento };
         // Apenas a captura still muda para o cache estático de direções de nuvens (`clouds.encode`);
         // na prévia (em movimento ou repouso) as nuvens vivas (`CLOUD_LIVE_PREVIEW`) mantêm o quadro
         // em ~2–3 ms sem picos de 200 ms nem troca brusca de exposição/luminância ao parar.
@@ -4151,7 +4186,10 @@ impl FrameGraph {
         } else {
             plan.tier
         };
-        let atmosphere_plan = AtmospherePlan::from_settings(settings, atmosphere_tier, cloud_capture_mode).for_production();
+        let mut atmosphere_plan = AtmospherePlan::from_settings(settings, atmosphere_tier, cloud_capture_mode).for_production();
+        if cortes.tem(CortesMovimento::NEVOA) {
+            atmosphere_plan.fog = false;
+        }
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
@@ -4219,8 +4257,24 @@ impl FrameGraph {
             veg_near_tri_budget: if still { u32::MAX } else { 1_200_000 },
             veg_lod_dist_scale: self.veg_lod_dist_scale_override.unwrap_or(if still { 2.5 } else { 1.0 }),
         };
-        let textures_sig = crate::dirty_scene::textures_signature(&scene.textures);
-        let upload_sig = crate::dirty_scene::compute_upload_signature(scene, extra_entities, extra_materials, scene_lights, upload_cfg);
+        let chave_igual = self.cena_marca.filter(|_| !still).map(|marca| ChaveCenaIgual {
+            marca,
+            longe: camera.far.to_bits(),
+            luzes: artificial_scale.to_bits(),
+            lampadas: lamp_key,
+            envio: crate::dirty_scene::upload_config_signature(upload_cfg),
+        });
+        let guardada = self.assinatura_guardada.filter(|(chave, _, _)| Some(*chave) == chave_igual);
+        let (upload_sig, textures_sig) = guardada.map_or_else(
+            || {
+                (
+                    crate::dirty_scene::compute_upload_signature(scene, extra_entities, extra_materials, scene_lights, upload_cfg),
+                    crate::dirty_scene::textures_signature(&scene.textures),
+                )
+            },
+            |(_, envio, texturas)| (envio, texturas),
+        );
+        self.assinatura_guardada = chave_igual.map(|chave| (chave, upload_sig, textures_sig));
         let mut upload_change = upload_sig.diff_from(self.cached_upload_sig);
         if self.cached_upload.as_ref().is_none_or(|(_, _, _, _, ts)| *ts != textures_sig) {
             upload_change = crate::dirty_scene::UploadChange::Full;
@@ -4628,8 +4682,13 @@ impl FrameGraph {
             && self.rt_scene.as_ref().is_some_and(|rt_scene| {
                 !rt_scene.has_glass
                     && (!need_surfaces || rt_scene.tri_surfaces.is_some())
-                    && self.world_cache.chave_se_inalterada(scene, need_surfaces) == Some(rt_scene.key)
+                    && (self.cena_marca.is_some_and(|marca| self.raios_conferidos == Some((marca, rt_scene.key, need_surfaces)))
+                        || self.world_cache.chave_se_inalterada(scene, need_surfaces) == Some(rt_scene.key))
             });
+        self.raios_conferidos = match (rt_inalterado, self.cena_marca, self.rt_scene.as_ref()) {
+            (true, Some(marca), Some(rt_scene)) => Some((marca, rt_scene.key, need_surfaces)),
+            _ => None,
+        };
         // Prévia com o BVH novo ainda em construção: o anterior segue em uso. Sem ele, a indireta e as sombras das luzes
         // apagavam por instantes a cada edição e a sala inteira clareava de azul.
         let mut bvh_anterior = false;
@@ -5037,6 +5096,9 @@ impl FrameGraph {
         if !still && self.preview_orcamento_nivel.is_some_and(|orc| !orc.bloom) {
             pos.bloom_down = false;
         }
+        if cortes.tem(CortesMovimento::BRILHO) {
+            pos.bloom_down = false;
+        }
         // Still com EV congelado: o uniform já leva o EV medido no primeiro quadro da captura; sem
         // isso, prévia e primeiro quadro do still usam o EV manual (a auto-exposição o sobrescreve).
         let manual_ev_hdr = settings.atmosphere.exposure.ev as f32 + frame_sky.pre_exp_stops;
@@ -5331,6 +5393,9 @@ impl FrameGraph {
             } else if !still && repouso.acumulando && repouso.pcss_blocker_min > 0 && shadow_plan.cascades > 0 {
                 shadow_plan.pcss_blocker_taps = repouso.pcss_blocker_min;
                 shadow_plan.pcss_filter_taps = repouso.pcss_filter_min;
+            } else if cortes.tem(CortesMovimento::FILTRO_SOMBRA) && shadow_plan.cascades > 0 {
+                shadow_plan.pcss_blocker_taps = 4;
+                shadow_plan.pcss_filter_taps = 4;
             } else if !still && !repouso.em_repouso() && camera_moving && !upscaling_hdr && shadow_plan.cascades > 0 {
                 shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.min(4);
                 shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.min(4);
@@ -5359,6 +5424,11 @@ impl FrameGraph {
                         {
                             let stagger_idx = if wind_stagger { self.wind_shadow_frame } else { u64::from(self.jitter_frame) };
                             let base_mask = staggered_cascade_mask(fresh.cascades.len(), stagger_idx);
+                            let base_mask = if cortes.tem(CortesMovimento::SOMBRA_SOL) && u64::from(self.jitter_frame) % 4 != 0 {
+                                1
+                            } else {
+                                base_mask
+                            };
                             let mask = staggered_cascade_mask_guarded(fresh, prev_frame, base_mask);
                             let effective = merge_staggered_shadow_frame(fresh, prev_frame, mask);
                             Some((mk, mask, effective, wind_stagger))
@@ -5477,7 +5547,7 @@ impl FrameGraph {
                 light_shadow_samples_for(plan.tier, still)
             };
             let light_filter_radius = light_shadow_filter_radius(light_samples, still || repouso.use_capture_plan, effective_taa_on);
-            let light_shadow_layers = match (light_shadow_wanted, rt_skip) {
+            let light_shadow_layers = match (light_shadow_wanted && !cortes.tem(CortesMovimento::SOMBRA_LAMPADAS), rt_skip) {
                 (true, None) => {
                     let rt_scene = self.rt_scene.as_ref().expect("BVH das luzes construído antes do passe");
                     let layers = shadow_light_count.min(RT_LIGHT_SHADOW_MAX);
@@ -5583,7 +5653,7 @@ impl FrameGraph {
                 } else if repouso.em_repouso() && repouso.economia_refino >= 1 {
                     2
                 } else {
-                    economia.nuvens_passos_divisor()
+                    economia.nuvens_passos_divisor().max(if cortes.tem(CortesMovimento::NUVENS) { 2 } else { 1 })
                 },
             );
             {
@@ -5923,6 +5993,10 @@ impl FrameGraph {
             // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
             self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
             let mut ao_plan = plan.ao;
+            if cortes.tem(CortesMovimento::OCLUSAO) {
+                ao_plan.directions = ao_plan.directions.min(2);
+                ao_plan.steps = ao_plan.steps.min(2);
+            }
             if !still && !repouso.em_repouso() && camera_moving && !upscaling_hdr {
                 ao_plan.directions = ao_plan.directions.min(4);
             }
@@ -6008,7 +6082,8 @@ impl FrameGraph {
                     })
                 };
                 // Com o BVH anterior as sondas esperam: a conta nova só começa com a geometria nova.
-                if !gi_capture_freeze && !skip_motion_ddgi && !interior_pronto && !bvh_anterior {
+                let luz_guardada = cortes.tem(CortesMovimento::LUZ_INDIRETA) && self.jitter_frame & 3 != 0 && self.ddgi.as_ref().is_some_and(DdgiLink::tem_luz);
+                if !gi_capture_freeze && !skip_motion_ddgi && !interior_pronto && !bvh_anterior && !luz_guardada {
                     let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
                     let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref().expect("tri_surfaces validado");
                     let ddgi = self.ddgi.as_mut().expect("ddgi validado");
@@ -6181,7 +6256,7 @@ impl FrameGraph {
             let visible_ids: Vec<&str> = project_draws.iter().map(|entity| entity.id.as_str()).collect();
             let reflective = scene_has_reflective_materials(scene, &visible_ids);
             let ssr_orc = still || self.preview_orcamento_nivel.is_none_or(|orc| orc.ssr);
-            let ssr_allowed = still || (repouso.ssr_habilitado.unwrap_or(true) && ssr_orc);
+            let ssr_allowed = still || (repouso.ssr_habilitado.unwrap_or(true) && ssr_orc && !cortes.tem(CortesMovimento::REFLEXOS));
             // O reflexo traçado da prévia parada também entra por esta composição, inclusive em materiais foscos.
             let idle_resolved = idle_rt_wanted && idle_scene_current && self.idle_rt.as_ref().is_some_and(|idle| idle.frames() > 0);
             let ssr_active = self
@@ -6370,6 +6445,7 @@ impl FrameGraph {
             // "Névoa na prévia" desligada poupa a placa só no quadro interativo; a captura segue a cena.
             let preview_gain = if fog_in_frame(still, settings) { 1.0 } else { 0.0 };
             let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade * hdri_gain * preview_gain;
+            let density = if cortes.tem(CortesMovimento::NEVOA) { 0.0 } else { density };
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
             let vol_frame = if still && self.video_wind_time.is_some() && wind_cfg.loop_sec > 1e-4 {
                 (rt_frame % 64) as f32

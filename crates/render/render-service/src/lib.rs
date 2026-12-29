@@ -86,6 +86,7 @@ pub mod log;
 pub mod material_preview;
 pub mod medida_quadro;
 pub mod memoria_gpu;
+pub mod movimento_leve;
 #[cfg(feature = "native")]
 pub mod preview;
 #[cfg(feature = "native")]

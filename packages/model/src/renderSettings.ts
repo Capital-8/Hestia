@@ -847,7 +847,7 @@ export const RENDER_IDLE_REFINEMENT_LEVELS: readonly RenderIdleRefinementLevel[]
 /** Refino em repouso (`G-repouso`): ligado por padrão até `capture`. */
 export const DEFAULT_RENDER_IDLE_REFINEMENT: RenderIdleRefinementSettings = { enabled: true, maxLevel: 'capture' };
 /** Escala interna de renderização em movimento (`G-upscale`): 50..=100 %, padrão 67 %. */
-export const RENDER_MOVING_SCALE_LIMITS = { min: 50, max: 100, defaultPct: 67 } as const;
+export const RENDER_MOVING_SCALE_LIMITS = { min: 50, max: 100, defaultPct: 50 } as const;
 /**
  * Nitidez adaptativa (ficha W76): padrão **ligado** com força 0,4. Ausente no projeto continua
  * ligada com este valor; o bloco só é materializado quando o usuário muda algo.

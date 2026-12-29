@@ -20,8 +20,9 @@ export const HISTERESE_MS = 250;
 /** Teto da prévia (`ARQUITETURA-RUST §3.8`). */
 export const PREVIA_MAX_LARGURA = 1920;
 export const PREVIA_MAX_ALTURA = 1080;
-/** Escalas aceitas no fallback WS (a mesma lista do Rust). */
-export const ESCALAS_PREVIA: readonly number[] = [ESCALA_CHEIA, ESCALA_INTERACAO];
+/** Porcentagens por eixo aceitas no canal WS: a cheia e as do ajuste "Resolução de render em movimento" (50–100 %). */
+const PCT_MIN = 50;
+const PCT_CHEIA = 100;
 
 export interface Dimensoes {
   largura: number;
@@ -71,13 +72,13 @@ export function geometriaDaEscala(base: Dimensoes, escala: number): Dimensoes {
 
 /**
  * Identifica a geometria de um quadro do fallback WS pelo `payloadLen` (bytes compactos RGBA) e
- * pela geometria base anunciada no `hello`. Aceita apenas as escalas da ficha; qualquer outro
+ * pela geometria base anunciada no `hello`. Aceita só porcentagens inteiras de 50 a 100; qualquer outro
  * tamanho é recusado (não se "conserta" um quadro desconhecido).
  */
 export function geometriaDoPayload(payloadLen: number, base: Dimensoes): Dimensoes | null {
   if (!positivoInteiro(payloadLen) || !positivoInteiro(base.largura) || !positivoInteiro(base.altura)) return null;
-  for (const escala of ESCALAS_PREVIA) {
-    const candidata = geometriaDaEscala(base, escala);
+  for (let pct = PCT_CHEIA; pct >= PCT_MIN; pct -= 1) {
+    const candidata = geometriaDaEscala(base, pct / 100);
     if (candidata.largura * candidata.altura * 4 === payloadLen) return candidata;
   }
   return null;
