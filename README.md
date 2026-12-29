@@ -81,7 +81,7 @@ Full list in the [release notes](docs/releases/v0.3.0.md).
 - **Type and instance parametrization:** editing a family type updates every instance cleanly across all views and schedules.
 - **Automated documentation:** floor, roof and area plans, segmented sections, elevations, automatic and temporary dimensions, room labels, schedules and customizable sheets.
 - **Structural and building systems detailing:** reinforcement drawings and bar schedules, electrical panels and routing, plumbing, HVAC and fire safety.
-- **Open exchange:** exports IFC4, DXF, vector PDF and CSV so projects remain portable. The five IFC4 files of the 0.3.0 sample house passed the buildingSMART validation service with no errors or warnings. This applies to those files and is not a software certification. IFC and buildingSMART are trademarks of buildingSMART International.
+- **Open exchange:** exports IFC4, DXF, vector PDF and CSV so projects remain portable. Five IFC4 files exported from Hestia 0.3.0 (architecture, structure and electrical of the sample house, plus separate plumbing and fire safety projects) passed the buildingSMART validation service with no errors or warnings. This applies to those files and is not a software certification. IFC and buildingSMART are trademarks of buildingSMART International.
 - **Tabbed ribbon workspace:** project browser, property inspector, contextual draw/edit tools, and configurable keyboard shortcuts.
 
 ## Getting started & requirements
