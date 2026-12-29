@@ -31,7 +31,7 @@ Modele uma vez e gere plantas, cortes, elevações, quantitativos, pranchas e re
 
 <br>
 
-<img src="docs/imagens/0.2.9/render-dia.jpg" alt="Render arquitetônico diurno no Hestia 0.2.9" width="820">
+<img src="docs/imagens/0.3.0/render-entardecer.jpg" alt="Casa de exemplo ao entardecer, render do Hestia 0.3.0" width="820">
 
 </div>
 
@@ -54,24 +54,24 @@ A interface está disponível em **7 idiomas**: português, inglês, espanhol, a
 
 Lista completa nas [notas de versão](docs/releases/v0.3.0.md).
 
-## Galeria (0.2.9)
+## Galeria (0.3.0)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/render-dia.jpg" alt="Render diurno com céu em camadas"><br><sub><b>Render diurno:</b> céu volumétrico em camadas, reflexos nos vidros e materiais externos.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/render-noite.jpg" alt="Render noturno com lua real"><br><sub><b>Render noturno:</b> lua astronômica, iluminação quente de 2700 K e cáusticas na piscina.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-rua.jpg" alt="Casa de exemplo vista da rua"><br><sub><b>Vista da rua:</b> passeio, árvores e jardim do novo projeto de exemplo.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-fundos.jpg" alt="Fundos com piscina"><br><sub><b>Fundos e piscina:</b> deck, canteiros, gramado 3D e reflexos da água.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/01-perspectiva-rua.jpg" alt="Perspectiva 3D da fachada frontal"><br><sub><b>Arquitetura em 3D:</b> residência assobradada com parede cortina, guarda-corpos de vidro e cobertura com lanternim.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/02-perspectiva-fundos.jpg" alt="Perspectiva 3D dos fundos"><br><sub><b>Fachada posterior:</b> esquadrias deslizantes, sacada superior e integração com o terreno.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-entardecer.jpg" alt="Casa ao entardecer com as luzes acesas"><br><sub><b>Entardecer:</b> luz quente dos ambientes contra o céu do fim do dia.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-jantar.jpg" alt="Sala de jantar à noite"><br><sub><b>Interiores:</b> sala de jantar iluminada pelos próprios pendentes.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/08-estar-pe-direito-duplo.jpg" alt="Sala de estar com pé-direito duplo"><br><sub><b>Interiores:</b> sala de estar com pé-direito duplo, abertura da escada e paredes contínuas.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/09-sacada-varanda-gourmet.jpg" alt="Sacada e varanda gourmet"><br><sub><b>Varanda gourmet e sacada:</b> guarda-corpos de vidro, spots embutidos no forro e chaminé da churrasqueira atravessando a cobertura.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/caixa-de-corte.jpg" alt="Caixa de corte na vista 3D"><br><sub><b>Caixa de corte:</b> corte o modelo 3D e veja dentro dos dois pavimentos.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/quadro-eletrico.jpg" alt="Quadro elétrico montado em 3D"><br><sub><b>Quadro elétrico:</b> disjuntores, barramentos e fiação montados passo a passo.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/18-piscina-prainha-spa.jpg" alt="Piscina com prainha e spa encostado"><br><sub><b>Piscina completa:</b> prainha, spa encostado com transbordo, superfície de água e plataforma no terreno.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/doc-02-prancha-plantas.jpg" alt="Prancha de documentação com plantas"><br><sub><b>Pranchas e documentação:</b> prancha personalizável A0–A4 com editor de carimbo, plantas e etiquetas.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/detalhamento-escada.jpg" alt="Prancha de armadura da escada"><br><sub><b>Detalhamento estrutural:</b> armadura da escada, tabela de ferros e resumo de aço.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/prancha-cortes.jpg" alt="Prancha com dois cortes"><br><sub><b>Pranchas:</b> cortes, cotas e níveis gerados do modelo.</sub></td>
   </tr>
 </table>
 

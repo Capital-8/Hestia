@@ -31,7 +31,7 @@ English · [Português](README.pt-BR.md)
 
 <br>
 
-<img src="docs/imagens/0.2.9/render-dia.jpg" alt="Daytime architectural render in Hestia 0.2.9" width="820">
+<img src="docs/imagens/0.3.0/render-entardecer.jpg" alt="Sample house at dusk, rendered in Hestia 0.3.0" width="820">
 
 </div>
 
@@ -54,24 +54,24 @@ The interface is available in **7 languages**: Portuguese, English, Spanish, Ger
 
 Full list in the [release notes](docs/releases/v0.3.0.md).
 
-## Gallery (0.2.9)
+## Gallery (0.3.0)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/render-dia.jpg" alt="Daytime render with layered sky"><br><sub><b>Daytime render:</b> layered volumetric sky, glass reflections and exterior materials.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/render-noite.jpg" alt="Nighttime render with real moon"><br><sub><b>Night render:</b> astronomical moon, 2700 K warm lighting and pool water caustics.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-rua.jpg" alt="Street view of the sample house"><br><sub><b>Street view:</b> sidewalk, trees and garden of the new sample project.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-fundos.jpg" alt="Backyard with pool"><br><sub><b>Backyard and pool:</b> deck, planted beds, 3D grass and water caustics.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/01-perspectiva-rua.jpg" alt="Street facade 3D perspective"><br><sub><b>Architecture in 3D:</b> two-story residence with a curtain wall, glass railings and a raised clerestory roof.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/02-perspectiva-fundos.jpg" alt="Rear facade 3D perspective"><br><sub><b>Backyard elevation:</b> sliding glazing, upper balcony and terrain integration.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-entardecer.jpg" alt="House at dusk with the lights on"><br><sub><b>Dusk:</b> warm interior light against the evening sky.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-jantar.jpg" alt="Dining room at night"><br><sub><b>Interiors:</b> dining room lit by its own pendants.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/08-estar-pe-direito-duplo.jpg" alt="Double-height living room interior"><br><sub><b>Interiors:</b> double-height living area with stair opening and continuous wall geometry.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/09-sacada-varanda-gourmet.jpg" alt="Balcony and gourmet terrace"><br><sub><b>Gourmet terrace &amp; balcony:</b> glass railings, recessed ceiling lights and a barbecue chimney rising through the roof.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/caixa-de-corte.jpg" alt="Section box on the 3D view"><br><sub><b>Section box:</b> cut the 3D model and look inside both floors.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/quadro-eletrico.jpg" alt="Electrical panel assembled in 3D"><br><sub><b>Electrical panel:</b> breakers, busbars and wiring assembled step by step.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/18-piscina-prainha-spa.jpg" alt="Pool with beach entry and attached spa"><br><sub><b>Complete pool:</b> beach entry, attached overflowing spa, pool surface and terrain platform.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/doc-02-prancha-plantas.jpg" alt="Documentation sheet with floor plans"><br><sub><b>Sheets &amp; documentation:</b> A0–A4 customizable sheet with stamp editor, floor plans and tags.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/detalhamento-escada.jpg" alt="Stair reinforcement sheet"><br><sub><b>Structural detailing:</b> stair reinforcement, bar schedule and steel summary.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/prancha-cortes.jpg" alt="Sheet with two sections"><br><sub><b>Sheets:</b> sections, dimensions and levels generated from the model.</sub></td>
   </tr>
 </table>
 
