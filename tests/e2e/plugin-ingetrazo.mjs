@@ -167,9 +167,9 @@ function encerrarProcesso(filho) {
 }
 
 async function abrirProjetoECasa(page) {
-  // Tela inicial -> cartão "Novo projeto" (cria projeto em branco).
-  await page.locator('.home-card-new').waitFor({ timeout: 120_000 });
-  await page.locator('.home-card-new').click();
+  // Tela Início -> "Novo projeto" -> "Começar em branco".
+  await page.getByRole('button', { name: /^(Novo projeto|New project)$/ }).first().click({ timeout: 60_000 });
+  await page.getByRole('button', { name: /^(Começar em branco|Start blank|Start with a blank project)$/ }).first().click({ timeout: 15_000 });
   await page.waitForSelector('.canvas-wrap canvas', { timeout: 120_000 });
   await page.waitForFunction(() => !!window.__hestia?.editor?.project, null, { timeout: 120_000 });
   await page.waitForTimeout(600);
@@ -249,12 +249,22 @@ async function instalarPluginPelaUI(page) {
   const review = dlg.getByRole('group', { name: /Revisar permissões|Review permissions/ });
   await review.waitFor({ timeout: 20_000 });
   const textoReview = (await review.innerText()).replace(/\s+/g, ' ');
+  // A revisão mostra o nome de cada permissão no idioma da tela (`sup_cap_*`); os ids são conferidos no IndexedDB abaixo.
+  const nomesNaRevisao = [
+    ['Ler o modelo do projeto (níveis, elementos, tipos, materiais)', 'Read the project model (levels, elements, types, materials)'],
+    ['Ler a cena 3D do modelo', 'Read the model 3D scene'],
+    ['Ler e gravar arquivos que você escolher', 'Read and write files you choose'],
+    ['Rodar tarefas em segundo plano', 'Run background tasks'],
+  ];
   if (!check(
-    'revisão de permissões lista model.read, scene.read, io.file e jobs.run',
-    /model\.read/.test(textoReview) && /scene\.read/.test(textoReview) && /io\.file/.test(textoReview) && /jobs\.run/.test(textoReview),
+    'revisão de permissões lista ler modelo, ler cena 3D, arquivos e segundo plano',
+    nomesNaRevisao.every((nomes) => nomes.some((nome) => textoReview.includes(nome))),
     textoReview.slice(0, 240),
   )) throw new Error(`permissões esperadas ausentes na revisão: ${textoReview.slice(0, 400)}`);
 
+  // A revisão abre resumida; as caixas aparecem em "Escolher uma a uma".
+  await review.getByRole('button', { name: /^(Escolher uma a uma|Choose one by one)$/ }).click();
+  await review.getByRole('checkbox').first().waitFor({ timeout: 10_000 });
   const caixas = review.getByRole('checkbox');
   const n = await caixas.count();
   if (!check('7 permissões pedidas na revisão', n === 7, `checkboxes=${n}`)) {
@@ -273,10 +283,13 @@ async function instalarPluginPelaUI(page) {
   }
 
   await review.getByRole('button', { name: /Conceder e ativar|Grant and enable/ }).click();
+  // Perfil limpo: há um único suplemento instalado, com este nome e em estado ativo.
   await page.waitForFunction(
-    (nome) => [...document.querySelectorAll('section[aria-label]')].some(
-      (s) => s.getAttribute('aria-label') === nome && !!s.querySelector('[data-state="active"]'),
-    ),
+    (nome) => {
+      const ativos = [...document.querySelectorAll('[role="dialog"] .sup-state[data-state="active"]')];
+      return ativos.length === 1 && [...document.querySelectorAll('[role="dialog"] .sup-state')].length === 1
+        && !!ativos[0].closest('[role="dialog"]')?.textContent?.includes(nome);
+    },
     PLUGIN_NAME,
     { timeout: 20_000 },
   );
@@ -303,9 +316,9 @@ async function instalarPluginPelaUI(page) {
       }
     };
   }), PLUGIN_ID);
-  const grantsEsperados = ['model.read', 'scene.read', 'io.export'];
+  const grantsEsperados = ['model.read', 'scene.read', 'io.file', 'jobs.run', 'ui.commands', 'ui.ribbon', 'ui.dialogs'];
   check(
-    'IndexedDB guarda pacote habilitado com as 3 permissões',
+    'IndexedDB guarda pacote habilitado com as 7 permissões',
     !!persistido && persistido.id === PLUGIN_ID && persistido.enabled === true
       && grantsEsperados.every((g) => persistido.grants.includes(g)),
     JSON.stringify(persistido),
@@ -460,6 +473,12 @@ async function main() {
     browser = await chromium.launch({ executablePath: exe, args: CHROME_ARGS, headless: true });
     globalThis.__e2eIngetrazoBrowser = browser;
     const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, acceptDownloads: true });
+    // Sem tela, o Chrome cancela sozinho a janela nativa "Salvar arquivo". Sem a API, o app usa o caminho de download
+    // que já tem para navegadores sem ela (`fsBridge.ts`), e o arquivo real pode ser capturado.
+    await context.addInitScript(() => {
+      delete window.showSaveFilePicker;
+      delete Window.prototype.showSaveFilePicker;
+    });
     // Em dev o Vite manda `full-reload` pelo HMR quando um arquivo do workspace muda (outros agentes podem estar
     // editando o repo em paralelo). O teste não depende de HMR e um reload no meio do fluxo fecharia diálogos;
     // ignoramos só essa mensagem, mantendo o app real e o WebSocket do app intacto.
