@@ -144,6 +144,26 @@ function gerarSea(nodeBin, bundle, saida) {
   } finally {
     rmSync(configPath, { force: true });
   }
+  assinarMac(saida);
+}
+
+// Embutir o programa invalida a assinatura do runtime, e o macOS encerra na abertura um executável assim:
+// refaz a assinatura local (ad hoc), sem certificado.
+function assinarMac(arquivo) {
+  if (process.platform !== 'darwin') return;
+  const r = spawnSync('codesign', ['--force', '--sign', '-', arquivo], { encoding: 'utf8' });
+  if (r.status !== 0) erro(`falha ao assinar ${arquivo}: ${(r.stderr ?? '').trim() || `código ${r.status}`}`);
+}
+
+// No macOS o pacote universal pede as duas arquiteturas, e o runtime embutido tem de ser o da arquitetura do alvo.
+function runtimeDoTriple(triple) {
+  if (process.platform !== 'darwin') return process.execPath;
+  const arq = triple.startsWith('x86_64') ? 'x64' : 'arm64';
+  if (arq === process.arch) return process.execPath;
+  const variavel = arq === 'x64' ? 'HESTIA_MCP_NODE_X64' : 'HESTIA_MCP_NODE_ARM64';
+  const runtime = process.env[variavel];
+  if (!runtime || !existsSync(runtime)) erro(`para gerar ${triple} informe ${variavel} com o runtime dessa arquitetura`);
+  return runtime;
 }
 
 function versaoDe(nodeBin) {
@@ -152,17 +172,8 @@ function versaoDe(nodeBin) {
 }
 
 function gerarUniversalMac(bundle) {
-  const arm = process.env.HESTIA_MCP_NODE_ARM64;
-  const x64 = process.env.HESTIA_MCP_NODE_X64;
-  if (!arm || !x64 || !existsSync(arm) || !existsSync(x64)) {
-    aviso(
-      'para o universal-apple-darwin informe HESTIA_MCP_NODE_ARM64 e HESTIA_MCP_NODE_X64 com os runtimes dos dois alvos; ' +
-        `gerando com o runtime atual (${process.arch})`,
-    );
-    const tmp = path.join(cacheDir(), `${NOME}-unico`);
-    gerarSea(process.execPath, bundle, tmp);
-    return tmp;
-  }
+  const arm = runtimeDoTriple('aarch64-apple-darwin');
+  const x64 = runtimeDoTriple('x86_64-apple-darwin');
   const tmpArm = path.join(cacheDir(), `${NOME}-arm64`);
   const tmpX64 = path.join(cacheDir(), `${NOME}-x64`);
   gerarSea(arm, bundle, tmpArm);
@@ -199,7 +210,9 @@ async function principal() {
   await gerarBundle(bundle);
   const hash = createHash('sha256').update(readFileSync(bundle)).update(triple).digest('hex');
   const metaPath = path.join(cache, `meta-${triple}.json`);
-  const meta = { hash, versao: process.version, node: process.execPath };
+  const universal = triple === 'universal-apple-darwin';
+  const runtime = universal ? process.execPath : runtimeDoTriple(triple);
+  const meta = { hash, versao: process.version, node: runtime };
   if (existsSync(alvo) && existsSync(metaPath)) {
     try {
       const anterior = JSON.parse(readFileSync(metaPath, 'utf8'));
@@ -212,12 +225,12 @@ async function principal() {
     }
   }
 
-  let tmpSaida = triple === 'universal-apple-darwin' && process.platform === 'darwin'
+  let tmpSaida = universal && process.platform === 'darwin'
     ? gerarUniversalMac(bundle)
     : undefined;
   if (!tmpSaida) {
     const arquivoSaida = path.join(cache, `${NOME}-${triple}${triple.includes('windows') ? '.exe' : ''}`);
-    gerarSea(process.execPath, bundle, arquivoSaida);
+    gerarSea(runtime, bundle, arquivoSaida);
     tmpSaida = arquivoSaida;
   }
 
@@ -236,7 +249,7 @@ async function principal() {
   }
   writeFileSync(metaPath, `${JSON.stringify(meta)}\n`, 'utf8');
   const bytes = statSync(alvo).size;
-  ok(`copiado para ${alvo} (${(bytes / (1024 * 1024)).toFixed(1)} MiB, runtime ${versaoDe(process.execPath)})`);
+  ok(`copiado para ${alvo} (${(bytes / (1024 * 1024)).toFixed(1)} MiB, runtime ${versaoDe(runtime)})`);
   ok('ponte MCP pronta para o pacote do app (externalBin)');
 }
 

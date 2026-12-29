@@ -186,6 +186,12 @@ jobs:
               ;;
           esac
 
+      # O beforeBuildCommand do Tauri só gera a ponte da arquitetura do runner; o universal precisa das duas.
+      - name: Gerar a ponte MCP universal (só no macOS)
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: bash scripts/dev/mcp-sidecar-macos.sh
+
       - name: Conferir que a tag e as versões batem
         env:
           REF_NAME: ${{ github.ref_name }}
