@@ -12,6 +12,7 @@ const RAIZ = dirname(dirname(fileURLToPath(import.meta.url)));
 
 /** Arquivos que reprovam por milissegundos ou por razão entre tempos. */
 const TEMPO = [
+  'packages/engine/src/escalaDaResolucao.test.ts',
   'packages/model/src/lajePaineis.test.ts',
   'packages/render/src/estresseEletricaFluidez.test.ts',
   'packages/render/src/plan/eletEstresseFluidez.test.ts',
