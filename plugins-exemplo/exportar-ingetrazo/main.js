@@ -1,4 +1,4 @@
-/* global TextEncoder */
+/* global TextEncoder, setTimeout, clearTimeout */
 // Exportador do Hestia para o formato nativo `.igz` do IngeTrazo 0.6.6 (runtime script, sem imports).
 // Recebe `{ project, scene, fileName }` (cena tesselada do contrato de cena) e devolve os bytes do
 // `.igz`: JSON puro (igz_format 1) ou ZIP com document.json + textures/ (igz_format 2).
@@ -665,6 +665,64 @@ function mergeBucket(tris, pts, n, planeD) {
   return outPolygons;
 }
 
+// Acha o PRIMEIRO plano criado que aceita o triângulo (normal com cosseno >= 0,99 e os três vértices a até 2 mm). Os
+// planos ficam numa grade pela normal: só os vizinhos possíveis são conferidos, com o mesmo resultado da busca completa.
+const PLANE_TOL = 2e-3;
+const PLANE_COS = 0.99;
+const NORMAL_CELL = 0.3;
+const NORMAL_REACH = 0.1415; // maior diferença por eixo entre normais unitárias com cosseno >= 0,99
+
+function planeFinder(pts) {
+  const all = [];
+  const cells = new Map();
+  const cellOf = (v) => Math.floor(v / NORMAL_CELL) + 8;
+  const keyOf = (x, y, z) => (x * 32 + y) * 32 + z;
+  const accepts = (cand, n, a, b, c) => {
+    const m = cand.n;
+    if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < PLANE_COS) return false;
+    const d = cand.d;
+    return Math.abs(m[0] * a[0] + m[1] * a[1] + m[2] * a[2] - d) <= PLANE_TOL
+      && Math.abs(m[0] * b[0] + m[1] * b[1] + m[2] * b[2] - d) <= PLANE_TOL
+      && Math.abs(m[0] * c[0] + m[1] * c[1] + m[2] * c[2] - d) <= PLANE_TOL;
+  };
+  return {
+    add(plane) {
+      const key = keyOf(cellOf(plane.n[0]), cellOf(plane.n[1]), cellOf(plane.n[2]));
+      const list = cells.get(key);
+      if (list) list.push(all.length);
+      else cells.set(key, [all.length]);
+      all.push(plane);
+    },
+    first(tri) {
+      const n = tri.n;
+      const a = pts[tri.ids[0]];
+      const b = pts[tri.ids[1]];
+      const c = pts[tri.ids[2]];
+      if (all.length <= 24) {
+        for (const cand of all) if (accepts(cand, n, a, b, c)) return cand;
+        return null;
+      }
+      let best = all.length;
+      const x1 = cellOf(n[0] + NORMAL_REACH);
+      const y1 = cellOf(n[1] + NORMAL_REACH);
+      const z1 = cellOf(n[2] + NORMAL_REACH);
+      for (let x = cellOf(n[0] - NORMAL_REACH); x <= x1; x++) {
+        for (let y = cellOf(n[1] - NORMAL_REACH); y <= y1; y++) {
+          for (let z = cellOf(n[2] - NORMAL_REACH); z <= z1; z++) {
+            const list = cells.get(keyOf(x, y, z));
+            if (!list) continue;
+            for (const i of list) {
+              if (i >= best) break;
+              if (accepts(all[i], n, a, b, c)) { best = i; break; }
+            }
+          }
+        }
+      }
+      return best < all.length ? all[best] : null;
+    },
+  };
+}
+
 function buildEntityGeometry(entity, element, resolvedStyles) {
   const mesh = entity.mesh;
   if (!mesh || typeof mesh !== 'object') return null;
@@ -795,23 +853,14 @@ function buildEntityGeometry(entity, element, resolvedStyles) {
     }
   }
   const buckets = [];
-  const PLANE_TOL = 2e-3;
   for (const st of styleTris.values()) {
     st.tris.sort((x, y) => y.area - x.area);
-    const styleBuckets = [];
+    const find = planeFinder(pts);
     for (const tri of st.tris) {
-      let placed = null;
-      for (const cand of styleBuckets) {
-        if (dot3(cand.n, tri.n) < 0.99) continue;
-        let ok = true;
-        for (const id of tri.ids) {
-          if (Math.abs(dot3(cand.n, pts[id]) - cand.d) > PLANE_TOL) { ok = false; break; }
-        }
-        if (ok) { placed = cand; break; }
-      }
+      let placed = find.first(tri);
       if (!placed) {
         placed = { n: tri.n, d: dot3(tri.n, pts[tri.ids[0]]), styleKey: st.styleKey, style: st.style, tris: [] };
-        styleBuckets.push(placed);
+        find.add(placed);
         buckets.push(placed);
       }
       placed.tris.push(tri.ids);
@@ -934,12 +983,20 @@ function georefFromProject(project) {
 // ---- exportador -------------------------------------------------------------------------------
 
 /**
- * Handler do exportador: recebe `ctx` e `{ project, scene, fileName }` e devolve os bytes do `.igz`.
+ * Gera os bytes do `.igz` só com dados (sem janela nem arquivo): `{ project, scene }`.
  * @param {any} ctx
  * @param {{ project?: any, scene?: any, fileName?: string }} [input]
  * @returns {Promise<Uint8Array>}
  */
 export async function exportarIgz(ctx, input = {}) {
+  return (await gerarIgz(ctx, input)).bytes;
+}
+
+/**
+ * Núcleo da exportação. `passo(fração, etapa)` é chamado com frequência: informa o andamento, devolve a vez ao Worker e
+ * lança se o usuário cancelou. `aceita(entity, element)` filtra; `texturas: false` leva só as cores.
+ */
+async function gerarIgz(ctx, input = {}, { passo = async () => {}, aceita = () => true, texturas = true } = {}) {
   const project = input && input.project && typeof input.project === 'object' ? input.project : {};
   const scene = input && input.scene && typeof input.scene === 'object' ? input.scene : {};
 
@@ -965,7 +1022,7 @@ export async function exportarIgz(ctx, input = {}) {
 
   const entitiesRaw = Array.isArray(scene.entities) ? scene.entities : [];
   const entities = entitiesRaw
-    .filter((e) => e && typeof e === 'object')
+    .filter((e) => e && typeof e === 'object' && aceita(e, elements[e.id]))
     .slice()
     .sort((a, b) => {
       const ai = String(a.id ?? '');
@@ -1026,7 +1083,8 @@ export async function exportarIgz(ctx, input = {}) {
     const style = { color, mat: name, texture: null };
     if (opacityVal < 1) style.opacity = opacityVal;
 
-    if (colorTex) {
+    if (colorTex && texturas) {
+      await passo(0.05, 'texturas');
       const texMeta = textureMetaById.get(colorTex.textureId);
       const texData = await readTexture(ctx, colorTex.textureId);
       if (texData) {
@@ -1052,7 +1110,9 @@ export async function exportarIgz(ctx, input = {}) {
   // Processa cada entidade (geometria + metadados).
   const processed = [];
   let ifcSeq = 0;
+  let feitas = 0;
   for (const entity of entities) {
+    await passo(0.1 + 0.6 * (feitas++ / entities.length), 'geometria');
     if (!entity.mesh) continue;
     if (entity.kind === 'room') continue;
     const element = typeof entity.id === 'string' && elements[entity.id] && typeof elements[entity.id] === 'object'
@@ -1167,13 +1227,188 @@ export async function exportarIgz(ctx, input = {}) {
     app_version: '0.6.6',
     scene: sceneOut,
   };
-  const docBytes = encodeUtf8(JSON.stringify(document));
-  if (!hasTextures) return docBytes;
+  const info = { elementos: sceneGroups.length, camadas: layers.length - 1, texturas: embeddedTextures.size };
+  const docBytes = await documentoEmBytes(document, passo);
+  if (!hasTextures) return { bytes: docBytes, ...info };
 
   const zipEntries = [{ name: 'document.json', data: docBytes }];
   const textureMembers = [...embeddedTextures.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   for (const member of textureMembers) {
     zipEntries.push({ name: member, data: embeddedTextures.get(member) });
   }
-  return zipStored(zipEntries);
+  return { bytes: zipStored(zipEntries), ...info };
+}
+
+/** O mesmo texto de `JSON.stringify(document)`, montado grupo a grupo para não prender o Worker. */
+async function documentoEmBytes(document, passo) {
+  const { groups, ...resto } = document.scene;
+  const cabeca = JSON.stringify({ ...document, scene: resto });
+  const partes = [encodeUtf8(`${cabeca.slice(0, -2)},"groups":[`)];
+  let total = partes[0].length;
+  for (let i = 0; i < groups.length; i++) {
+    await passo(0.7 + 0.15 * (i / groups.length), 'arquivo');
+    const p = encodeUtf8((i > 0 ? ',' : '') + JSON.stringify(groups[i]));
+    partes.push(p);
+    total += p.length;
+  }
+  const fim = encodeUtf8(']}}');
+  partes.push(fim);
+  return concatChunks(partes, total + fim.length);
+}
+
+// ---- janela de exportação ---------------------------------------------------------------------
+
+const TITULO = { pt: 'Exportar para IngeTrazo', en: 'Export to IngeTrazo' };
+const ETAPAS = {
+  cena: 'Lendo o modelo 3D / Reading the 3D model',
+  texturas: 'Texturas / Textures',
+  geometria: 'Geometria / Geometry',
+  arquivo: 'Montando o arquivo / Building the file',
+  gravar: 'Gravando / Writing',
+};
+const ESPERA_MS = 20000; // o Hestia encerra uma chamada em 30 s; depois disto a tarefa segue sozinha na barra de estado
+const BLOCO = 2 * 1024 * 1024;
+const PAUSA_MS = 40;
+
+let emAndamento = false;
+
+const aviso = (pt, en) => ({ title: TITULO, message: { pt, en } });
+const textoDoErro = (e) => (e instanceof Error ? e.message : String(e));
+
+function nomeDoArquivo(projeto) {
+  // eslint-disable-next-line no-control-regex -- caracteres de controle e reservados não entram em nome de arquivo
+  const limpo = String(projeto?.name ?? '').replace(/[\u0000-\u001f<>:"/\\|?*]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+  return `${limpo.slice(0, 80).trim() || 'projeto'}.igz`;
+}
+
+const simplifica = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+/** Pavimentos pedidos por nome, separados por vírgula ou ponto e vírgula; vazio = todos (`null`). */
+function pavimentosPedidos(texto, niveis) {
+  const pedidos = String(texto ?? '').split(/[,;]/).map((t) => t.trim()).filter(Boolean);
+  if (pedidos.length === 0) return { ids: null, faltam: [] };
+  const ids = new Set();
+  const faltam = [];
+  for (const p of pedidos) {
+    const achados = niveis.filter((l) => simplifica(l.name) === simplifica(p));
+    if (achados.length === 0) faltam.push(p);
+    for (const l of achados) ids.add(l.id);
+  }
+  return { ids, faltam };
+}
+
+/** Filtro das opções da janela. Porta e janela seguem o pavimento da parede onde estão. */
+function filtroDe(project, ids, valores) {
+  const elements = project.elements ?? {};
+  return (entity, element) => {
+    const kind = entity.kind;
+    if (kind === 'terrain' || kind === 'terrainRegion' || kind === 'region') return valores.terreno !== false;
+    if ((kind === 'component' || kind === 'furniture') && valores.componentes === false) return false;
+    if (!ids) return true;
+    return ids.has(entity.levelId || element?.levelId || elements[element?.hostId]?.levelId);
+  };
+}
+
+/** Gera e grava o arquivo já escolhido pelo usuário. Erro ou cancelamento descarta a gravação. */
+async function gerarEGravar(ctx, { id, project, valores, ids }, signal, progress) {
+  let ultima = Date.now();
+  const passo = async (fracao, etapa, ja = false) => {
+    if (signal.aborted) throw new Error('cancelado');
+    if (!ja && Date.now() - ultima < PAUSA_MS) return;
+    progress(fracao, ETAPAS[etapa]);
+    await new Promise((r) => setTimeout(r, 0));
+    ultima = Date.now();
+    if (signal.aborted) throw new Error('cancelado');
+  };
+  try {
+    await passo(0.01, 'cena', true);
+    const scene = await ctx.scene.read();
+    const r = await gerarIgz(ctx, { project, scene }, { passo, aceita: filtroDe(project, ids, valores), texturas: valores.texturas !== false });
+    if (r.elementos === 0) throw new Error('vazio');
+    for (let i = 0; i < r.bytes.length; i += BLOCO) {
+      await passo(0.85 + 0.15 * (i / r.bytes.length), 'gravar', true);
+      await ctx.fs.saveChunk(id, r.bytes.slice(i, i + BLOCO));
+    }
+    await passo(0.99, 'gravar', true);
+    const { name } = await ctx.fs.saveEnd(id);
+    return { name, tamanho: r.bytes.length, elementos: r.elementos, camadas: r.camadas };
+  } catch (e) {
+    await ctx.fs.saveAbort(id).catch(() => undefined);
+    throw e;
+  }
+}
+
+function avisoFinal(r) {
+  const mb = (r.tamanho / 1e6).toFixed(1);
+  return aviso(
+    `Arquivo salvo: ${r.name}\n${r.elementos} elementos, ${r.camadas} camadas, ${mb.replace('.', ',')} MB.\n\n`
+      + 'Está na pasta que você escolheu (no navegador, na pasta de downloads).\nVegetação não é exportada.',
+    `File saved: ${r.name}\n${r.elementos} elements, ${r.camadas} layers, ${mb} MB.\n\n`
+      + 'It is in the folder you chose (in the browser, in the downloads folder).\nVegetation is not exported.',
+  );
+}
+
+function avisoDeErro(e) {
+  const msg = textoDoErro(e);
+  if (msg === 'cancelado') return aviso('Exportação cancelada. Nenhum arquivo foi salvo.', 'Export cancelled. No file was saved.');
+  if (msg === 'vazio') {
+    return aviso('Não há nada para exportar com estas opções. Nenhum arquivo foi salvo.', 'There is nothing to export with these options. No file was saved.');
+  }
+  return aviso(`A exportação falhou e nenhum arquivo foi salvo.\n\nDetalhe: ${msg}`, `The export failed and no file was saved.\n\nDetail: ${msg}`);
+}
+
+/** Botão "Exportar" da janela: escolhe o destino, exporta em segundo plano com andamento e avisa no fim. */
+export async function exportarPelaJanela(ctx, valores = {}) {
+  if (!ctx.model || !ctx.scene || !ctx.fs || !ctx.jobs) {
+    return aviso(
+      'Faltam permissões. Em Gerenciar suplementos, permita ler o modelo, ler a cena 3D, gravar arquivos e rodar tarefas.',
+      'Permissions are missing. In Manage add-ins, allow reading the model, reading the 3D scene, writing files and running tasks.',
+    );
+  }
+  if (emAndamento) {
+    return aviso('Já há uma exportação em andamento. Acompanhe na barra de estado.', 'An export is already running. Follow it in the status bar.');
+  }
+  emAndamento = true;
+  let solto = false;
+  try {
+    const project = await ctx.model.read();
+    const niveis = (Array.isArray(project.levels) ? project.levels : []).filter((l) => l && typeof l.name === 'string');
+    const { ids, faltam } = pavimentosPedidos(valores.pavimentos, niveis);
+    if (faltam.length > 0) {
+      const lista = niveis.map((l) => l.name).join(', ');
+      return aviso(
+        `Pavimento não encontrado: ${faltam.join(', ')}.\nPavimentos deste projeto: ${lista}.`,
+        `Level not found: ${faltam.join(', ')}.\nLevels in this project: ${lista}.`,
+      );
+    }
+    const destino = await ctx.fs.saveBegin({ name: nomeDoArquivo(project), mime: 'application/octet-stream' });
+    if (!destino) return avisoDeErro(new Error('cancelado'));
+
+    let job;
+    try {
+      job = await ctx.jobs.run({
+        name: 'IngeTrazo (.igz)',
+        run: (signal, progress) => gerarEGravar(ctx, { id: destino.id, project, valores, ids }, signal, progress),
+      });
+    } catch (e) {
+      await ctx.fs.saveAbort(destino.id).catch(() => undefined);
+      throw e;
+    }
+    const fim = job.done.then(avisoFinal, avisoDeErro);
+    let relogio;
+    const demorou = new Promise((r) => { relogio = setTimeout(() => r(null), ESPERA_MS); });
+    const pronto = await Promise.race([fim, demorou]);
+    clearTimeout(relogio);
+    if (pronto) return pronto;
+    solto = true;
+    void fim.then((r) => { emAndamento = false; ctx.log?.info(r.message.pt); });
+    return aviso(
+      'O projeto é grande e a exportação continua em segundo plano.\nAcompanhe ou cancele na barra de estado: ao chegar a 100 %, o arquivo está na pasta que você escolheu.',
+      'This is a large project and the export goes on in the background.\nFollow or cancel it in the status bar: at 100% the file is in the folder you chose.',
+    );
+  } catch (e) {
+    return avisoDeErro(e);
+  } finally {
+    if (!solto) emAndamento = false;
+  }
 }

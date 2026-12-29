@@ -2,23 +2,46 @@
   "manifestVersion": 2,
   "id": "dev.hestia.exportar-ingetrazo",
   "name": "Exportar para IngeTrazo (.igz)",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "hestiaApi": "1.0",
   "runtime": "script",
   "entry": "main.js",
   "description": "Exporta o modelo 3D para o IngeTrazo (.igz) com camadas, cores e classes IFC. Vegetação não é exportada. / Exports the 3D model to IngeTrazo (.igz) with layers, colors and IFC classes. No vegetation.",
   "author": "Equipe Hestia",
   "license": "MIT",
-  "capabilities": ["model.read", "scene.read", "io.export"],
+  "capabilities": ["model.read", "scene.read", "io.file", "jobs.run", "ui.commands", "ui.ribbon", "ui.dialogs"],
   "limits": { "timeoutMs": 30000, "memoryMiB": 256 },
   "contributes": {
-    "exporters": [
+    "commands": [
       {
-        "id": "ingetrazo-igz",
-        "title": { "pt": "IngeTrazo (.igz)", "en": "IngeTrazo (.igz)" },
-        "extension": "igz",
-        "mime": "application/octet-stream",
-        "handler": "exportarIgz"
+        "id": "exportar",
+        "title": { "pt": "Exportar para IngeTrazo...", "en": "Export to IngeTrazo..." },
+        "keywords": ["ingetrazo", "igz", "exportar", "export"],
+        "run": { "type": "dialog", "ref": "opcoes" }
+      }
+    ],
+    "ribbon": {
+      "panels": [
+        {
+          "id": "ingetrazo",
+          "title": { "pt": "IngeTrazo", "en": "IngeTrazo" },
+          "items": [{ "command": "exportar", "size": "large", "icon": "cube" }]
+        }
+      ]
+    },
+    "dialogs": [
+      {
+        "id": "opcoes",
+        "title": { "pt": "Exportar para IngeTrazo", "en": "Export to IngeTrazo" },
+        "fields": [
+          { "key": "pavimentos", "label": { "pt": "Pavimentos, separados por vírgula (vazio = todos)", "en": "Levels, separated by commas (empty = every level)" }, "type": "text", "default": "" },
+          { "key": "componentes", "label": { "pt": "Móveis e componentes", "en": "Furniture and components" }, "type": "bool", "default": true },
+          { "key": "terreno", "label": { "pt": "Terreno", "en": "Terrain" }, "type": "bool", "default": true },
+          { "key": "texturas", "label": { "pt": "Texturas", "en": "Textures" }, "type": "bool", "default": true }
+        ],
+        "actions": [
+          { "id": "exportar", "label": { "pt": "Exportar...", "en": "Export..." }, "run": { "type": "handler", "ref": "exportarPelaJanela" } }
+        ]
       }
     ]
   }

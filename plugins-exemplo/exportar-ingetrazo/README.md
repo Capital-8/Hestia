@@ -9,11 +9,30 @@ ou contêiner ZIP `igz_format: 2` quando há texturas de cor embutidas).
 | Permissão | Por que é necessária |
 |---|---|
 | `model.read` | ler níveis, elementos, tipos de abertura e cores/opacidades de `generic` do projeto |
-| `scene.read` | receber a cena tesselada (`scene`) e, via `ctx.scene.texture(id)`, os bytes das texturas de cor |
-| `io.export` | registrar o exportador **IngeTrazo (.igz)** (extensão `igz`) |
+| `scene.read` | ler a cena 3D (`ctx.scene.read()`) e os bytes das texturas de cor (`ctx.scene.texture(id)`) |
+| `io.file` | gravar o `.igz` no arquivo que você escolher na janela "Salvar arquivo" |
+| `jobs.run` | exportar em segundo plano, com andamento e **Cancelar** na barra de estado |
+| `ui.commands`, `ui.ribbon`, `ui.dialogs` | o botão na aba **Suplementos** e a janela de opções |
 
-`io.export` já exige `model.read` no Hestia. Nada é escrito no projeto; o script só devolve os bytes
-do arquivo.
+Nada é escrito no projeto e nenhum arquivo além do escolhido é lido ou gravado.
+
+## Como usar
+
+1. Aba **Suplementos > Exportar para IngeTrazo...**
+2. Escolha os pavimentos (vazio = todos; nomes separados por vírgula) e se entram móveis e componentes, terreno e imagens
+   de textura.
+3. **Exportar...** abre a janela "Salvar arquivo" (no navegador sem essa janela, o arquivo vai para a pasta de downloads).
+4. O andamento aparece na barra de estado. No fim, um aviso mostra o nome do arquivo, a quantidade de elementos e o
+   tamanho, ou o motivo da falha. Projeto que passa de 20 s continua em segundo plano: o arquivo está pronto quando a
+   tarefa chega a 100 %.
+
+Porta e janela seguem o pavimento da parede onde estão. O terreno depende só da própria opção, não do pavimento.
+
+## Versões
+
+- **1.1.0**: janela de opções, escolha do destino, andamento, cancelar e aviso final; cálculo mais rápido com o mesmo
+  arquivo. A entrada em **Arquivo > Exportar** saiu, porque ali não há escolha de destino. Pede permissões novas.
+- **1.0.0**: primeira versão.
 
 ## O que é exportado
 
@@ -70,13 +89,13 @@ npm run suplementos:empacotar -- --validar exportar-ingetrazo
 ```
 
 No Hestia: **Suplementos > Gerenciar suplementos > Instalar suplemento (.hestiapkg)** (ou **Instalar
-de uma pasta** em desenvolvimento), confira o `README.md`, conceda `model.read`, `scene.read` e
-`io.export` e use o exportador **IngeTrazo (.igz)** na lista de exportação.
+de uma pasta** em desenvolvimento), confira o `README.md`, conceda as
+permissões e use o botão **Exportar para IngeTrazo...** na aba **Suplementos**.
 
 ## Validação
 
 ```bash
-npx vitest run tests/plugins/ingetrazo-exporter.test.ts
+npx vitest run tests/plugins/ingetrazo-exporter.test.ts tests/plugins/ingetrazo-janela.test.ts
 # no repositório do Hestia: gera uma casa de teste e abre no IngeTrazo sem janela (ver scripts/ingetrazo/README.md)
 node scripts/ingetrazo/validar-exportador.mjs casa.igz --sem-textura
 ```

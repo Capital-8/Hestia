@@ -132,7 +132,7 @@ Cada exemplo abaixo existe em `plugins-exemplo/` e passa no teste que valida e e
 | `dialogs` | diálogo com campos `number`, `text`, `choice`, `bool`, `length`, `angle` | `grade-de-paredes/` |
 | `tools` | ferramenta interativa (cliques com snap, prévia, comandos) | `grade-de-paredes/` |
 | `panels` | painel lateral declarativo (`text`, `value`, `row`, `table`, `button`, `input`) ou webview (`webview: { entry }` com `ui.webview`) formato em [10](10-referencia-da-api.md) §6 (os campos de diálogo de `grade-de-paredes/` usam as mesmas unidades) | `grade-de-paredes/` (declarativo); painel webview em [13 §8](13-guia-plataforma.md#8-painel-webview-uiwebview--webview--entry) |
-| `importers` e `exporters` | importar/exportar arquivos (o exportador recebe `scene` se `scene.read` foi concedida) | `csv-paredes/`, `exportar-ingetrazo/` |
+| `importers` e `exporters` | importar/exportar arquivos (o exportador recebe `scene` se `scene.read` foi concedida) | `csv-paredes/` (com janela, destino e tarefa longa em vez de `exporters`: `exportar-ingetrazo/`) |
 | `checks` | verificação no painel de problemas | `verificacoes-quantitativos/` (declarativo, por regra) |
 | `schedules` | quantitativo em tabela, com totais e CSV | `verificacoes-quantitativos/` |
 | `materials` | materiais carregáveis no projeto | `materiais-exemplo/` (declarativo) |

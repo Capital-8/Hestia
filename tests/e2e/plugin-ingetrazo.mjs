@@ -3,7 +3,7 @@
 //    (4 paredes, porta, janela e piso pelo modo de perímetro);
 // 2. instala `plugins-exemplo/exportar-ingetrazo` (.hestiapkg gerado pelo script do repo)
 //    pelo gerenciador de suplementos (file chooser real), revisa/concede as permissões e ativa;
-// 3. exporta pelo menu Arquivo > Exportar > IngeTrazo (.igz), capturando o download real;
+// 3. exporta pela aba Suplementos > Exportar para IngeTrazo, capturando o download real;
 // 4. valida o arquivo baixado no IngeTrazo 0.6.6 headless (`scripts/ingetrazo/harness.mjs --json`):
 //    ok=true, bounds não vazios, geometria/grupos e takeoff coerentes (paredes, piso, porta, janela).
 //
@@ -250,15 +250,15 @@ async function instalarPluginPelaUI(page) {
   await review.waitFor({ timeout: 20_000 });
   const textoReview = (await review.innerText()).replace(/\s+/g, ' ');
   if (!check(
-    'revisão de permissões lista model.read, scene.read e io.export',
-    /model\.read/.test(textoReview) && /scene\.read/.test(textoReview) && /io\.export/.test(textoReview),
+    'revisão de permissões lista model.read, scene.read, io.file e jobs.run',
+    /model\.read/.test(textoReview) && /scene\.read/.test(textoReview) && /io\.file/.test(textoReview) && /jobs\.run/.test(textoReview),
     textoReview.slice(0, 240),
   )) throw new Error(`permissões esperadas ausentes na revisão: ${textoReview.slice(0, 400)}`);
 
   const caixas = review.getByRole('checkbox');
   const n = await caixas.count();
-  if (!check('3 permissões pedidas na revisão', n === 3, `checkboxes=${n}`)) {
-    throw new Error(`esperava 3 permissões na revisão, encontrei ${n}`);
+  if (!check('7 permissões pedidas na revisão', n === 7, `checkboxes=${n}`)) {
+    throw new Error(`esperava 7 permissões na revisão, encontrei ${n}`);
   }
   // Marca todas (dependências do app marcam sozinhas; duas passadas garantem o estado final).
   for (let passada = 0; passada < 2; passada += 1) {
@@ -268,8 +268,8 @@ async function instalarPluginPelaUI(page) {
     }
   }
   const marcadas = await review.locator('input[type="checkbox"]:checked').count();
-  if (!check('permissões marcadas antes de conceder', marcadas === 3, `${marcadas}/3`)) {
-    throw new Error(`esperava 3/3 permissões marcadas, encontrei ${marcadas}/3`);
+  if (!check('permissões marcadas antes de conceder', marcadas === 7, `${marcadas}/7`)) {
+    throw new Error(`esperava 7/7 permissões marcadas, encontrei ${marcadas}/7`);
   }
 
   await review.getByRole('button', { name: /Conceder e ativar|Grant and enable/ }).click();
@@ -317,21 +317,20 @@ async function instalarPluginPelaUI(page) {
   await page.waitForTimeout(300);
 }
 
-async function exportarPeloMenu(page) {
-  // Abre o menu Arquivo pelo botão "H" da barra de título (app-h).
-  await page.locator('button.app-h').click();
-  const menu = page.getByRole('dialog', { name: /Menu Arquivo|File menu/ });
-  await menu.waitFor({ timeout: 10_000 });
-  const cartao = menu.getByRole('button', { name: /IngeTrazo \(\.igz\)/ });
-  await cartao.waitFor({ timeout: 10_000 });
-  const textoCartao = (await cartao.innerText()).replace(/\s+/g, ' ');
-  check('menu Arquivo mostra o exportador do suplemento', /IngeTrazo/.test(textoCartao), textoCartao);
+async function exportarPelaJanela(page) {
+  await page.locator('.ribbon-tabs').getByRole('button', { name: /^(Suplementos|Add-ins)$/ }).click();
+  await page.getByRole('button', { name: /Exportar para IngeTrazo|Export to IngeTrazo/ }).first().click();
+  const janela = page.getByRole('dialog', { name: /Exportar para IngeTrazo|Export to IngeTrazo/ });
+  await janela.waitFor({ timeout: 10_000 });
+  check('a janela mostra as 4 opções', await janela.locator('input').count() === 4);
 
   const downloadPromise = page.waitForEvent('download', { timeout: 90_000 });
-  await cartao.click();
+  await janela.getByRole('button', { name: /^(Exportar|Export)\.\.\.$/ }).click();
   const download = await downloadPromise;
   const sugerido = download.suggestedFilename();
   check('download sugerido tem extensão .igz', sugerido.toLowerCase().endsWith('.igz'), sugerido);
+  await page.getByText(/Arquivo salvo:|File saved:/).first().waitFor({ timeout: 10_000 });
+  check('aviso final diz que o arquivo foi salvo', true);
   mkdirSync(OUT_DIR, { recursive: true });
   await download.saveAs(IGZ_PATH);
   const tamanho = statSync(IGZ_PATH).size;
@@ -517,8 +516,8 @@ async function main() {
     log('\n== 3. instalar e ativar o suplemento exportar-ingetrazo pela UI ==');
     await instalarPluginPelaUI(page);
 
-    log('\n== 4. exportar pelo menu Arquivo > Exportar > IngeTrazo (.igz) ==');
-    await exportarPeloMenu(page);
+    log('\n== 4. exportar pela aba Suplementos > Exportar para IngeTrazo ==');
+    await exportarPelaJanela(page);
 
     log('\n== 5. validar o .igz baixado no IngeTrazo 0.6.6 headless ==');
     validarNoIngeTrazo(IGZ_PATH);
