@@ -45,3 +45,59 @@ fn fs_shadow(in: ShadowVsOut) -> ShadowFsOut {
     out.depth = clamp(in.depth - bias, 0.0, 1.0);
     return out;
 }
+
+// --- Sombra com recorte alpha (`alphaMode = mask`) para folhas e copas -----------------------------
+
+struct ShadowMaterialGpu {
+    color: vec4<f32>,
+    params: vec4<f32>,
+    mapping: vec4<f32>,
+    offset: vec4<f32>,
+    flags: vec4<u32>,
+    emissive: vec4<f32>,
+    ext: vec4<f32>,
+    extents: vec4<f32>,
+};
+
+@group(1) @binding(0) var<storage, read> shadow_materials: array<ShadowMaterialGpu>;
+@group(1) @binding(1) var shadow_material_sampler: sampler;
+@group(1) @binding(2) var shadow_color_tex: texture_2d<f32>;
+
+struct ShadowMaskedVsIn {
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+};
+
+struct ShadowMaskedVsOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) depth: f32,
+    @location(1) uv: vec2<f32>,
+    @location(2) @interpolate(flat) material: u32,
+};
+
+@vertex
+fn vs_shadow_masked(in: ShadowMaskedVsIn, @builtin(instance_index) material: u32) -> ShadowMaskedVsOut {
+    let clip = pass_data.view_proj * vec4<f32>(in.position, 1.0);
+    var out: ShadowMaskedVsOut;
+    out.clip = clip;
+    out.depth = clip.z / clip.w;
+    out.uv = in.uv;
+    out.material = material;
+    return out;
+}
+
+@fragment
+fn fs_shadow_masked(in: ShadowMaskedVsOut) -> ShadowFsOut {
+    let slope = max(abs(dpdx(in.depth)), abs(dpdy(in.depth)));
+    let m = shadow_materials[in.material];
+    let color_s = textureSample(shadow_color_tex, shadow_material_sampler, in.uv);
+    let coverage = color_s.a * m.color.a;
+    if (m.flags.x == 1u && coverage < m.offset.z) {
+        discard;
+    }
+    let bias = pass_data.bias.x + pass_data.bias.y * slope;
+    var out: ShadowFsOut;
+    out.depth = clamp(in.depth - bias, 0.0, 1.0);
+    return out;
+}

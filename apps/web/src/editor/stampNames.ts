@@ -7,6 +7,10 @@ const STAMP_NAMES: Record<string, keyof Dict> = {
   'builtin:strip': 'prn29_tpl_strip',
   'builtin:side': 'prn29_tpl_side',
   'builtin:compact': 'prn29_tpl_compact',
+  'builtin:preventive': 'prevp_stamp_name',
+  'builtin:corner-full': 'selo_stamp_corner',
+  'builtin:side-full': 'selo_stamp_side',
+  'builtin:strip-full': 'selo_stamp_strip',
 };
 
 const SHEET_NAMES: Record<string, keyof Dict> = {
@@ -14,6 +18,10 @@ const SHEET_NAMES: Record<string, keyof Dict> = {
   'builtin:a2-strip': 'prn29_sheet_a2_strip',
   'builtin:a1-side': 'prn29_sheet_a1_side',
   'builtin:a4-compact': 'prn29_sheet_a4_compact',
+  'builtin:a1-preventive': 'prevp_sheet_name',
+  'builtin:a1-corner': 'selo_sheet_corner',
+  'builtin:a2-strip-full': 'selo_sheet_strip',
+  'builtin:a1-side-full': 'selo_sheet_side',
 };
 
 export function stampTemplateLabel(tpl: Pick<StampTemplate, 'id' | 'name'>, lang: Lang): string {

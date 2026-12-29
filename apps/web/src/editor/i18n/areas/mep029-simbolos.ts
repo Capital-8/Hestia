@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- tabela de tradução (7 idiomas); a paridade é garantida pelo tipo. */
 /** Shard de dicionário da 0.2.9: conjuntos de símbolos 2D. Textos de interface nos sete idiomas, sem nome de norma ou empresa. */
 export const PT_MEP029_SIMBOLOS = {
   sim_titulo: 'Conjuntos de símbolos',
@@ -53,6 +54,20 @@ export const PT_MEP029_SIMBOLOS = {
   sim_desenho_curto: 'desenho próprio',
   sim_escala_curta: 'papel',
   sim_escala_modelo_curta: 'modelo',
+  sim_adicionar_preenchimento: 'Preenchimento',
+  sim_ponto: 'Ponto {n}',
+  sim_adicionar_ponto: 'Adicionar ponto',
+  sim_remover_ponto: 'Remover ponto',
+  sim_ancora: 'Âncora',
+  sim_ancora_origem: 'Origem local',
+  sim_ancora_fundo_centro: 'Fundo centro (parede)',
+  sim_ancora_centro: 'Centro (teto ou piso)',
+  sim_variante: 'Variante do desenho',
+  sim_variante_base: 'Base',
+  sim_variante_baixa: 'Baixa',
+  sim_variante_media: 'Média',
+  sim_variante_alta: 'Alta',
+  sim_duplicar_para_editar: 'Duplique o conjunto para editar os desenhos.',
 };
 
 export const EN_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string> = {
@@ -109,6 +124,20 @@ export const EN_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string>
   sim_desenho_curto: 'own drawing',
   sim_escala_curta: 'paper',
   sim_escala_modelo_curta: 'model',
+  sim_adicionar_preenchimento: 'Fill',
+  sim_ponto: 'Point {n}',
+  sim_adicionar_ponto: 'Add point',
+  sim_remover_ponto: 'Remove point',
+  sim_ancora: 'Anchor',
+  sim_ancora_origem: 'Local origin',
+  sim_ancora_fundo_centro: 'Bottom center (wall)',
+  sim_ancora_centro: 'Center (ceiling or floor)',
+  sim_variante: 'Drawing variant',
+  sim_variante_base: 'Base',
+  sim_variante_baixa: 'Low',
+  sim_variante_media: 'Medium',
+  sim_variante_alta: 'High',
+  sim_duplicar_para_editar: 'Duplicate the set to edit the drawings.',
 };
 
 export const ES_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string> = {
@@ -165,6 +194,20 @@ export const ES_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string>
   sim_desenho_curto: 'dibujo propio',
   sim_escala_curta: 'papel',
   sim_escala_modelo_curta: 'modelo',
+  sim_adicionar_preenchimento: 'Relleno',
+  sim_ponto: 'Punto {n}',
+  sim_adicionar_ponto: 'Añadir punto',
+  sim_remover_ponto: 'Quitar punto',
+  sim_ancora: 'Anclaje',
+  sim_ancora_origem: 'Origen local',
+  sim_ancora_fundo_centro: 'Fondo centro (pared)',
+  sim_ancora_centro: 'Centro (techo o suelo)',
+  sim_variante: 'Variante del dibujo',
+  sim_variante_base: 'Base',
+  sim_variante_baixa: 'Baja',
+  sim_variante_media: 'Media',
+  sim_variante_alta: 'Alta',
+  sim_duplicar_para_editar: 'Duplique el conjunto para editar los dibujos.',
 };
 
 export const DE_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string> = {
@@ -221,6 +264,20 @@ export const DE_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string>
   sim_desenho_curto: 'eigene Zeichnung',
   sim_escala_curta: 'Papier',
   sim_escala_modelo_curta: 'Modell',
+  sim_adicionar_preenchimento: 'Füllung',
+  sim_ponto: 'Punkt {n}',
+  sim_adicionar_ponto: 'Punkt hinzufügen',
+  sim_remover_ponto: 'Punkt entfernen',
+  sim_ancora: 'Anker',
+  sim_ancora_origem: 'Lokaler Ursprung',
+  sim_ancora_fundo_centro: 'Unten Mitte (Wand)',
+  sim_ancora_centro: 'Mitte (Decke oder Boden)',
+  sim_variante: 'Zeichnungsvariante',
+  sim_variante_base: 'Basis',
+  sim_variante_baixa: 'Niedrig',
+  sim_variante_media: 'Mittel',
+  sim_variante_alta: 'Hoch',
+  sim_duplicar_para_editar: 'Duplizieren Sie das Set, um die Zeichnungen zu bearbeiten.',
 };
 
 export const FR_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string> = {
@@ -277,6 +334,20 @@ export const FR_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string>
   sim_desenho_curto: 'dessin propre',
   sim_escala_curta: 'papier',
   sim_escala_modelo_curta: 'modèle',
+  sim_adicionar_preenchimento: 'Remplissage',
+  sim_ponto: 'Point {n}',
+  sim_adicionar_ponto: 'Ajouter un point',
+  sim_remover_ponto: 'Supprimer le point',
+  sim_ancora: 'Ancrage',
+  sim_ancora_origem: 'Origine locale',
+  sim_ancora_fundo_centro: 'Bas centre (mur)',
+  sim_ancora_centro: 'Centre (plafond ou sol)',
+  sim_variante: 'Variante du dessin',
+  sim_variante_base: 'Base',
+  sim_variante_baixa: 'Basse',
+  sim_variante_media: 'Moyenne',
+  sim_variante_alta: 'Haute',
+  sim_duplicar_para_editar: 'Dupliquez le jeu pour modifier les dessins.',
 };
 
 export const IT_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string> = {
@@ -333,6 +404,20 @@ export const IT_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string>
   sim_desenho_curto: 'disegno proprio',
   sim_escala_curta: 'carta',
   sim_escala_modelo_curta: 'modello',
+  sim_adicionar_preenchimento: 'Riempimento',
+  sim_ponto: 'Punto {n}',
+  sim_adicionar_ponto: 'Aggiungi punto',
+  sim_remover_ponto: 'Rimuovi punto',
+  sim_ancora: 'Ancora',
+  sim_ancora_origem: 'Origine locale',
+  sim_ancora_fundo_centro: 'Basso centro (parete)',
+  sim_ancora_centro: 'Centro (soffitto o pavimento)',
+  sim_variante: 'Variante del disegno',
+  sim_variante_base: 'Base',
+  sim_variante_baixa: 'Bassa',
+  sim_variante_media: 'Media',
+  sim_variante_alta: 'Alta',
+  sim_duplicar_para_editar: 'Duplica il set per modificare i disegni.',
 };
 
 export const PL_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string> = {
@@ -389,4 +474,18 @@ export const PL_MEP029_SIMBOLOS: Record<keyof typeof PT_MEP029_SIMBOLOS, string>
   sim_desenho_curto: 'własny rysunek',
   sim_escala_curta: 'papier',
   sim_escala_modelo_curta: 'model',
+  sim_adicionar_preenchimento: 'Wypełnienie',
+  sim_ponto: 'Punkt {n}',
+  sim_adicionar_ponto: 'Dodaj punkt',
+  sim_remover_ponto: 'Usuń punkt',
+  sim_ancora: 'Kotwica',
+  sim_ancora_origem: 'Początek lokalny',
+  sim_ancora_fundo_centro: 'Dół środek (ściana)',
+  sim_ancora_centro: 'Środek (sufit lub podłoga)',
+  sim_variante: 'Wariant rysunku',
+  sim_variante_base: 'Podstawa',
+  sim_variante_baixa: 'Niski',
+  sim_variante_media: 'Średni',
+  sim_variante_alta: 'Wysoki',
+  sim_duplicar_para_editar: 'Zduplikuj zestaw, aby edytować rysunki.',
 };

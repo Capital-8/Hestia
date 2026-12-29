@@ -6,7 +6,7 @@ import { compatibleShapes, familyShapeCompat, shapeCompat, shapeCompatMatrix, sh
 
 const FAMILIAS = OPENING_FAMILIES.map((f) => f.id);
 
-describe('matriz de compatibilidade operação x forma (docs/estudo-esquadrias/39)', () => {
+describe('matriz de compatibilidade operação x forma', () => {
   it('cobre as 19 famílias x 9 formas, cada célula com veredito e motivo em português', () => {
     expect(FAMILIAS).toHaveLength(19);
     expect(OPENING_SHAPE_KINDS).toHaveLength(9);

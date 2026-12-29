@@ -51,6 +51,8 @@ export interface ComandoEletrico {
   tipo: TipoComandoEletrico;
   /** Outros interruptores do mesmo comando (M56): o paralelo tem um, o intermediário um ou mais. Ausente = só o principal. */
   interruptoresExtras?: Id[];
+  /** Letra ou código do comando como veio do arquivo importado; a planta o usa no lugar da letra automática. */
+  codigo?: string;
 }
 
 /** Como um sistema aparece numa vista. Ausente = comportamento normal. */
@@ -79,6 +81,8 @@ export interface ConfigFiacao {
   ocupacaoMaxPct?: number;
   /** Marcas de condutores na planta (traços no eletroduto); ausente ou `true` = mostra, `false` = oculta. */
   marcasNaPlanta?: boolean;
+  /** Linhas tracejadas interruptor → luminária na planta elétrica; ausente = desligadas (a letra do comando identifica). */
+  linhasDeComandoNaFolha?: boolean;
   cores?: Partial<Record<PapelCondutor, string>>;
 }
 

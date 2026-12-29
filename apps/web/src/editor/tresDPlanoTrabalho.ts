@@ -1,9 +1,10 @@
 import { Vector3, type Camera, type Object3D, type OrthographicCamera, type PerspectiveCamera } from 'three';
 import { idDoProjetoDoPick, lerIdEsquadriaCortina } from '@hestia/engine';
 import { levelElevation, type Id, type Project } from '@hestia/model';
-import { coletarSuperficies3d, PreviaTresD, raioDaCamera3d } from '@hestia/render';
+import { coletarSuperficies3d, PreviaTresD, PreviaVegetacao3d, raioDaCamera3d } from '@hestia/render';
 import type { Lang } from './i18n.ts';
-import { calcularPonto3d, cotasDoPlano, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tela3DInfo, type Tool, type ToolEnv } from '@hestia/tools';
+import { texturas3d } from './texturas3d.ts';
+import { calcularPonto3d, cotasDoPlano, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, temFantasma3d, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tela3DInfo, type Tool, type ToolEnv } from '@hestia/tools';
 
 /*
  * Ponte entre a vista 3D e as ferramentas com plano de trabalho sob o cursor (M22):
@@ -11,6 +12,32 @@ import { calcularPonto3d, cotasDoPlano, paredeSobPonteiro3d, pontoNoPlanoDeTraba
  */
 
 const POR_CENA = new WeakMap<Object3D, PreviaTresD>();
+
+/** Remove a camada de prévia 3D da cena, descarta geometrias/materiais e limpa o WeakMap. */
+export function limparPrevia3dDaCena(cena: Object3D): void {
+  FANTASMA_POR_CENA.get(cena)?.destruir();
+  FANTASMA_POR_CENA.delete(cena);
+  const previa = POR_CENA.get(cena);
+  if (!previa) return;
+  previa.destruir();
+  POR_CENA.delete(cena);
+}
+
+const FANTASMA_POR_CENA = new WeakMap<Object3D, PreviaVegetacao3d>();
+
+/** Malha translúcida da ferramenta de vegetação ativa (planta ou faixa da trepadeira): só move a matriz a cada quadro. */
+function sincronizarFantasma(cena: Object3D, tool: Tool, ativo: boolean): void {
+  const dados = ativo && temFantasma3d(tool) ? tool.fantasma3d() : null;
+  let previa = FANTASMA_POR_CENA.get(cena);
+  if (!previa) {
+    if (!dados) return;
+    previa = new PreviaVegetacao3d();
+    previa.texturas = texturas3d;
+    FANTASMA_POR_CENA.set(cena, previa);
+  }
+  if (previa.grupo.parent !== cena) cena.add(previa.grupo);
+  previa.atualizar(dados);
+}
 
 interface Mods3D {
   shift: boolean;
@@ -88,6 +115,7 @@ export function montarPointer3d(
  * (a grade do plano de trabalho); a dica em tela continua preferindo a porta ativa e o rótulo da ferramenta.
  */
 export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean, extra: readonly SegmentoPrevia3D[] = []): SegmentoPrevia3D[] {
+  sincronizarFantasma(cena, tool, ativo);
   let previa = POR_CENA.get(cena);
   const segsDaFerramenta = ativo && tool.preview3d ? tool.preview3d() : [];
   const segs = [...segsDaFerramenta, ...(ativo ? extra : [])];
@@ -105,7 +133,7 @@ export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean, 
   return segs;
 }
 
-/** O que o plano de trabalho mostra ao redor do cursor: grade com indicador, o ponto sobre o plano e as cotas temporárias. */
+/** O que o plano de trabalho mostra junto do cursor: o nome do plano, o ponto sobre o plano e as cotas temporárias. */
 export interface PreviaDoPlano3D {
   plano: PlanoTrabalho3D;
   segs: SegmentoPrevia3D[];
@@ -114,7 +142,7 @@ export interface PreviaDoPlano3D {
   cotas: CotaTemp3D[];
 }
 
-/** Grade discreta do plano de trabalho ao redor do ponto (passo 0,5 m, 6 células) com o indicador, e as cotas temporárias do ponto; `null` sem raio. */
+/** Nome do plano de trabalho no ponto e as cotas temporárias do ponto; `null` sem raio. */
 export function previaDoPlano3d(projeto: Project, nivelAtivo: Id, ptr: PointerInfo, cfg: ConfigPlano3D, lang: Lang, ignorar?: (id: Id) => boolean): PreviaDoPlano3D | null {
   if (!ptr.ray3d) return null;
   const plano = resolverPlanoTrabalho(projeto, cfg, nivelAtivo, ptr);
@@ -122,7 +150,8 @@ export function previaDoPlano3d(projeto: Project, nivelAtivo: Id, ptr: PointerIn
   const centro: [number, number, number] = [c[0], c[1], c[2]];
   return {
     plano,
-    segs: segmentosDaGrade(plano, centro, 0.5, 6, rotuloDoPlano(projeto, plano, lang)),
+    // Sem as linhas da grade: o quadriculado acompanhando o mouse atrapalhava o desenho. Fica só o nome do plano.
+    segs: segmentosDaGrade(plano, centro, 0.5, 6, rotuloDoPlano(projeto, plano, lang)).filter((s) => !s.grade),
     centro,
     cotas: cotasDoPlano(projeto, plano, centro, ignorar ? { ignorar } : {}),
   };

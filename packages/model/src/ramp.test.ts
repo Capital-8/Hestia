@@ -19,7 +19,7 @@ import {
 } from './index.ts';
 
 const typeOf = (id: string) => DEFAULT_RAMP_TYPES.find((t) => t.id === id)!;
-const nbr = typeOf('rmt_nbr9050');
+const padrao = typeOf('rmt_concreto_padrao');
 
 describe('makeRamp e tipos padrão', () => {
   it('rampa nova usa os valores padrão', () => {
@@ -55,35 +55,35 @@ describe('makeRamp e tipos padrão', () => {
 
   it('project novo traz os tipos de rampa', () => {
     const p = createEmptyProject();
-    expect(Object.keys(p.rampTypes).sort()).toEqual(['rmt_ada', 'rmt_nbr9050']);
-    expect(p.rampTypes.rmt_nbr9050!.normChecked).toBe(false);
-    expect(p.rampTypes.rmt_ada!.landingMinLength).toBeCloseTo(1.525);
+    expect(Object.keys(p.rampTypes).sort()).toEqual(['rmt_concreto_acessivel', 'rmt_concreto_padrao']);
+    expect(p.rampTypes.rmt_concreto_padrao!.normChecked).toBe(false);
+    expect(p.rampTypes.rmt_concreto_acessivel!.landingMinLength).toBeCloseTo(1.525);
   });
 
   it('valida os campos do tipo', () => {
-    expect(rampTypeIssue({ ...nbr, defaultSlope: 0 })).toBe('A inclinação padrão deve ser maior que zero.');
-    expect(rampTypeIssue({ ...nbr, structuralDepth: 0 })).toBe('A espessura estrutural deve ser maior que zero.');
-    expect(rampTypeIssue({ ...nbr, normTable: [{ maxSlope: 0.1, maxRise: 1, maxFlights: null }, { maxSlope: 0.05, maxRise: 1, maxFlights: null }] })).toBe(
+    expect(rampTypeIssue({ ...padrao, defaultSlope: 0 })).toBe('A inclinação padrão deve ser maior que zero.');
+    expect(rampTypeIssue({ ...padrao, structuralDepth: 0 })).toBe('A espessura estrutural deve ser maior que zero.');
+    expect(rampTypeIssue({ ...padrao, normTable: [{ maxSlope: 0.1, maxRise: 1, maxFlights: null }, { maxSlope: 0.05, maxRise: 1, maxFlights: null }] })).toBe(
       'A tabela de norma deve estar em ordem crescente de inclinação, com valores positivos.',
     );
-    expect(rampTypeIssue({ ...nbr, normTable: [{ maxSlope: 0.05, maxRise: 1, maxFlights: 0 }] })).toBe('O máximo de lances deve ser vazio ou um inteiro positivo.');
+    expect(rampTypeIssue({ ...padrao, normTable: [{ maxSlope: 0.05, maxRise: 1, maxFlights: 0 }] })).toBe('O máximo de lances deve ser vazio ou um inteiro positivo.');
   });
 });
 
 describe('consulta da tabela de norma', () => {
-  const rows: RampNormRow[] = nbr.normTable;
+  const rows: RampNormRow[] = padrao.normTable;
 
   it('escolhe a primeira linha que comporta a inclinação', () => {
-    expect(rampNormRowFor(nbr, 0.05)!.maxRise).toBeCloseTo(1.5);
-    expect(rampNormRowFor(nbr, 0.06)!.maxSlope).toBeCloseTo(0.0625);
-    expect(rampNormRowFor(nbr, 1 / 12)!.maxRise).toBeCloseTo(0.8);
-    expect(rampNormRowFor(nbr, 0.09)).toBeNull();
+    expect(rampNormRowFor(padrao, 0.05)!.maxRise).toBeCloseTo(1.5);
+    expect(rampNormRowFor(padrao, 0.06)!.maxSlope).toBeCloseTo(0.0625);
+    expect(rampNormRowFor(padrao, 1 / 12)!.maxRise).toBeCloseTo(0.8);
+    expect(rampNormRowFor(padrao, 0.09)).toBeNull();
     expect(rampNormRowFor({ normTable: [] }, 0.05)).toBeNull();
-    expect(rampNormRowFor(nbr, 0.05 + RAMP_SLOPE_EPS / 2)!.maxRise).toBeCloseTo(1.5);
+    expect(rampNormRowFor(padrao, 0.05 + RAMP_SLOPE_EPS / 2)!.maxRise).toBeCloseTo(1.5);
   });
 
   it('maior inclinação da tabela é a da última linha', () => {
-    expect(rampMaxSlope(nbr)).toBeCloseTo(rows[rows.length - 1]!.maxSlope);
+    expect(rampMaxSlope(padrao)).toBeCloseTo(rows[rows.length - 1]!.maxSlope);
     expect(rampMaxSlope({ normTable: [] })).toBeNull();
   });
 });
@@ -131,7 +131,7 @@ describe('comandos da rampa', () => {
 
   it('upsertRampType com tipo inválido lança', () => {
     const s = new ProjectStore(createEmptyProject());
-    expect(() => s.exec({ type: 'upsertRampType', rampType: { ...nbr, defaultWidth: 0 } })).toThrow('A largura padrão deve ser maior que zero.');
+    expect(() => s.exec({ type: 'upsertRampType', rampType: { ...padrao, defaultWidth: 0 } })).toThrow('A largura padrão deve ser maior que zero.');
   });
 });
 
@@ -142,7 +142,7 @@ describe('migração para a rampa', () => {
     delete raw.rampTypes;
     const p: Project = migrateProject(raw);
     expect(p.schemaVersion).toBe(37);
-    expect(Object.keys(p.rampTypes).sort()).toEqual(['rmt_ada', 'rmt_nbr9050']);
+    expect(Object.keys(p.rampTypes).sort()).toEqual(['rmt_concreto_acessivel', 'rmt_concreto_padrao']);
     expect(ramps(p)).toHaveLength(0);
   });
 });

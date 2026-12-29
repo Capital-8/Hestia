@@ -3,7 +3,7 @@ import type { Ponto3 } from '../tiposCorpo.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import type { FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
-import { corposAbrigoHidranteRealista, corposRecalqueRealista } from './mepCorposIncendio.ts';
+import { corposAbrigoHidranteRealista, corposRecalqueRealista, corposSprinklerRealista } from './incendioRealistaCorpos.ts';
 import { simboloComMascara } from './mepCorposLoucas.ts';
 import { bloco, comprimento, contornoElipse, nova } from './novosApoio.ts';
 
@@ -41,6 +41,11 @@ function retangulo(x0: string, y0: string, x1: string, y1: string): Primitivo2D 
   return { tipo: 'polilinha', pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechada: true };
 }
 
+/** Retângulo de planta de peça de parede: face traseira em y = 0 e corpo na sala (y = −P..0), como a caixa 3D. */
+function retanguloParede(x1: string, p: string): Primitivo2D {
+  return { tipo: 'polilinha', pontos: [['0', '0'], [x1, '0'], [x1, `-${p}`], ['0', `-${p}`]], fechada: true };
+}
+
 /** Ligação redonda de incêndio: sempre no domínio `incendio` e no sistema "Incêndio", com o DN do tipo. */
 function ligacaoIncendio(id: string, nome: string, fluxo: FluxoLigacao, posicao: Ponto3, direcao: Ponto3): Ligacao {
   return { id, nome, dominio: 'incendio', sistema: SISTEMA, secao: 'redonda', posicao, direcao, diametro: 'DN', fluxo };
@@ -60,33 +65,33 @@ export const FAMILIA_INC_HIDRANTE_ABRIGO: Familia = comMep(
     categoria: 'equipamento',
     disciplina: 'hidrossanitario',
     descricao:
-      'Abrigo de hidrante de parede: caixa metálica embutida com porta na frente (y = 0), entrada e passagem do registro na lateral do fundo. A altura da base vai em `hInst` e a do registro em `hReg`. Símbolo de planta: retângulo com a letra H. Valores típicos de mercado (conferir).',
+      'Abrigo de hidrante de parede: caixa metálica com porta na frente (sala em y < 0, face da parede em y = 0), entrada e passagem do registro na lateral do fundo. A altura da base vai em `hInst` e a do registro em `hReg`. Símbolo de planta: retângulo com a letra H. Valores típicos de mercado (conferir).',
     hospedagem: 'parede',
     etiqueta: 'equipamento',
     parametros: [
       dnEnum([40, 65], 65),
       comprimento('L', 'Largura', 600, 400, 900, 10), // CONFERIR: valor típico de mercado (conferir)
       comprimento('A', 'Altura', 900, 600, 1200, 10), // CONFERIR: valor típico de mercado (conferir)
-      comprimento('P', 'Profundidade', 170, 120, 300, 5), // CONFERIR: valor típico de mercado (conferir)
+      comprimento('P', 'Profundidade', 200, 120, 300, 5), // CONFERIR: valor típico de mercado (conferir)
       comprimento('hInst', 'Altura da base', 700, 0, 1500, 10), // CONFERIR: valor típico de mercado (conferir)
       comprimento('hReg', 'Altura do registro', 1300, 800, 1600, 10), // CONFERIR: valor típico de mercado (conferir) — nota incendio.hidrante.alturaRegistro
     ],
     pecas: [
-      bloco('caixa', 'Abrigo', '0', '0', 'hInst', 'L', 'P', 'A', ME),
-      bloco('porta', 'Porta', '0', '-10', 'hInst', 'L', '10', 'A', ME),
+      bloco('caixa', 'Abrigo', '0', '-P', 'hInst', 'L', 'P', 'A', ME),
+      bloco('porta', 'Porta', '0', '-P - 10', 'hInst', 'L', '10', 'A', ME),
     ],
     tipos: [
-      { id: 'hid_65', nome: 'Abrigo de hidrante DN 65 (600 × 170 × 900)', valores: { DN: 65, L: 600, A: 900, P: 170, hInst: 700, hReg: 1300 } },
-      { id: 'hid_40', nome: 'Abrigo de hidrante DN 40 (600 × 170 × 900)', valores: { DN: 40, L: 600, A: 900, P: 170, hInst: 700, hReg: 1300 } },
+      { id: 'hid_65', nome: 'Abrigo de hidrante DN 65 (600 × 200 × 900)', valores: { DN: 65, L: 600, A: 900, P: 200, hInst: 700, hReg: 1300 } },
+      { id: 'hid_40', nome: 'Abrigo de hidrante DN 40 (600 × 200 × 900)', valores: { DN: 40, L: 600, A: 900, P: 200, hInst: 700, hReg: 1300 } },
     ],
     tipoPadrao: 'hid_65',
   }),
   {
     ligacoes: [
-      ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 100', 'P', 'hReg'], ['0', '1', '0']),
-      ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 100', 'P', 'hReg'], ['0', '1', '0']),
+      ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 100', '0', 'hReg'], ['0', '1', '0']),
+      ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 100', '0', 'hReg'], ['0', '1', '0']),
     ],
-    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], [retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"H"', altura: 'P * 0.8' }], false)],
+    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', '-P'], ['0', '-P']], [retanguloParede('L', 'P'), { tipo: 'texto', posicao: ['L / 2', '-P / 2'], texto: '"H"', altura: 'P * 0.8' }], false)],
     corpos: corposAbrigoHidranteRealista(false),
     ifc: 'IFCFIRESUPPRESSIONTERMINAL',
   },
@@ -113,8 +118,8 @@ export const FAMILIA_INC_HIDRANTE_MANGOTINHO: Familia = comMep(
       comprimento('hReg', 'Altura do registro', 1200, 800, 1600, 10), // CONFERIR: valor típico de mercado (conferir)
     ],
     pecas: [
-      bloco('caixa', 'Caixa', '0', '0', 'hInst', 'L', 'P', 'A', ME),
-      bloco('carretel', 'Carretel', 'L / 4', 'P / 4', 'hInst + A / 4', 'L / 2', 'P / 2', 'A / 2', PR, { contorno: contornoElipse('L / 2', 'P / 2') }),
+      bloco('caixa', 'Caixa', '0', '-P', 'hInst', 'L', 'P', 'A', ME),
+      bloco('carretel', 'Carretel', 'L / 4', '-P * 0.75', 'hInst + A / 4', 'L / 2', 'P / 2', 'A / 2', PR, { contorno: contornoElipse('L / 2', 'P / 2') }),
     ],
     tipos: [
       { id: 'mgt25', nome: 'Mangotinho DN 25 (500 × 250 × 700)', valores: { DN: 25 } },
@@ -124,10 +129,10 @@ export const FAMILIA_INC_HIDRANTE_MANGOTINHO: Familia = comMep(
   }),
   {
     ligacoes: [
-      ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 80', 'P', 'hReg'], ['0', '1', '0']),
-      ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 80', 'P', 'hReg'], ['0', '1', '0']),
+      ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 80', '0', 'hReg'], ['0', '1', '0']),
+      ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 80', '0', 'hReg'], ['0', '1', '0']),
     ],
-    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], [retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"M"', altura: 'P * 0.5' }], false)],
+    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', '-P'], ['0', '-P']], [retanguloParede('L', 'P'), { tipo: 'texto', posicao: ['L / 2', '-P / 2'], texto: '"M"', altura: 'P * 0.5' }], false)],
     corpos: corposAbrigoHidranteRealista(true),
     ifc: 'IFCFIRESUPPRESSIONTERMINAL',
   },
@@ -199,11 +204,12 @@ export const FAMILIA_INC_SPRINKLER_PENDENTE: Familia = comMep(
     ligacoes: [ligacaoIncendio('entrada', 'Entrada de incêndio (topo)', 'entrada', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'])],
     simbolos: [
       simboloPlanta([
-        { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'L / 2' },
+        { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'min(L, P) / 2' },
         { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
         { tipo: 'linha', de: ['0', 'P'], ate: ['L', '0'] },
       ]),
     ],
+    corpos: corposSprinklerRealista(),
     ifc: 'IFCFIRESUPPRESSIONTERMINAL',
   },
 );

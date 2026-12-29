@@ -8,7 +8,7 @@ import { buscaDn } from './tuboEsgotoApoio.ts';
 /*
  * Apoio da elétrica (ficha F5, ADR 0061): eletroduto rígido de PVC, eletrocalha, caixas de embutir e dispositivos (tomada e
  * interruptor). Medidas em mm. Diâmetros externos, espessuras, raios e dimensões de caixa vêm de tabelas RAZOÁVEIS, não
- * confirmadas em norma (NBR 15465) nem em catálogo de fabricante: cada tabela tem CONFERIR.
+ * confirmadas em norma nem em catálogo de fabricante: cada tabela tem CONFERIR.
  * Eixos: o tubo cresce em +Z e a ponta A fica na origem; a face de caixas e dispositivos é y = 0; X é a largura (L); Z é a altura (A).
  */
 
@@ -73,8 +73,8 @@ export function ligacaoEletrica(id: string, nome: string, dominio: DominioLigaca
 }
 
 /** Ligação retangular de eletrocalha (largura `P`, altura `A`). Sem diâmetro: a seção é retangular. */
-export function ligacaoCalha(id: string, nome: string, posicao: Ponto3, direcao: Ponto3): Ligacao {
-  return { id, nome, dominio: 'eletrocalha', sistema: SISTEMA_ELETRICO, secao: 'retangular', posicao, direcao, largura: 'P', altura: 'A', fluxo: 'ambos' };
+export function ligacaoCalha(id: string, nome: string, posicao: Ponto3, direcao: Ponto3, extra: Partial<Ligacao> = {}): Ligacao {
+  return { id, nome, dominio: 'eletrocalha', sistema: SISTEMA_ELETRICO, secao: 'retangular', posicao, direcao, largura: 'P', altura: 'A', fluxo: 'ambos', ...extra };
 }
 
 /** Corpo elétrico com o material do projeto. */

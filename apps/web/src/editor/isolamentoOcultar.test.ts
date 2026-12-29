@@ -43,7 +43,7 @@ interface ElementoDoTeste {
   disciplina: ElementDiscipline;
 }
 
-/** Os 86 elementos do modelo de teste, um por linha, com o que se espera de cada eixo. */
+/** Os 89 elementos do modelo de teste, um por linha, com o que se espera de cada eixo. */
 const ELEMENTOS: readonly ElementoDoTeste[] = [
   // Térreo — arquitetura (paredes, aberturas, piso, forro, escada, ambientes e componentes).
   { id: 'cd_w_s', kind: 'wall', level: 'lv_0', categoria: 'wall', disciplina: 'arquitetura' },
@@ -117,6 +117,9 @@ const ELEMENTOS: readonly ElementoDoTeste[] = [
   { id: 'cd_rampa', kind: 'ramp', level: 'lv_1', categoria: 'ramp', disciplina: 'arquitetura' },
   { id: 'cd_guarda_corpo', kind: 'railing', level: 'lv_1', categoria: 'railing', disciplina: 'arquitetura' },
   { id: 'cd_brise', kind: 'brise', level: 'lv_0', categoria: 'brise', disciplina: 'arquitetura' },
+  { id: 'cd_planta', kind: 'planta', level: 'lv_0', categoria: 'vegetacao', disciplina: 'arquitetura' },
+  { id: 'cd_espalhamento', kind: 'espalhamento', level: 'lv_0', categoria: 'vegetacao', disciplina: 'arquitetura' },
+  { id: 'cd_trepadeira', kind: 'trepadeira', level: 'lv_0', categoria: 'vegetacao', disciplina: 'arquitetura' },
   { id: 'cd2_amb_dorm', kind: 'room', level: 'lv_1', categoria: 'room', disciplina: 'arquitetura' },
   { id: 'cd2_amb_banho', kind: 'room', level: 'lv_1', categoria: 'room', disciplina: 'arquitetura' },
   // Pavimento 2 — estrutura.
@@ -149,7 +152,7 @@ const DISCIPLINAS: readonly ElementDiscipline[] = ['arquitetura', 'estrutura', '
 const CATEGORIAS: readonly GraphicsCategory[] = [
   'wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'ramp', 'pool', 'railing', 'mass',
   'room', 'site', 'lot', 'generic', 'column', 'beam', 'footing', 'ceiling',
-  'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment',
+  'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'vegetacao',
 ];
 
 /** Ids da tabela que atendem ao filtro. */
@@ -404,13 +407,15 @@ describe('c) tom de disciplina na planta de disciplina (só planta)', () => {
     expect(ocultos.filter((x) => meioTom.includes(x))).toEqual([]);
   });
 
-  it('planta padrão (Arquitetura): o tom não oculta nada; só o MEP fica em meio-tom', () => {
+  it('planta padrão (Arquitetura): o tom não oculta nada; só o MEP fica em meio-tom, menos a louça com símbolo', () => {
+    // Louça com símbolo 2D é peça da arquitetura: sai em tom normal na planta de arquitetura.
+    const loucas = ['cd_c_vaso', 'cd_c_lavatorio', 'cd_c_ralo', 'cd2_c_vaso', 'cd2_c_lavatorio', 'cd2_c_ralo'];
     const p = novoProjeto();
     for (const nivel of NIVEIS) {
       const vis = visibilityOf(p, vistaPlanta(nivel));
       expect(ordenado(noNivel([...vis.hidden], nivel)), `ocultos de ${nivel}`).toEqual([]);
       expect(ordenado(noNivel([...vis.halftone], nivel)), `meio-tom de ${nivel}`).toEqual(
-        ordenado(noNivel(['hidrossanitario', 'eletrico', 'hvac'].flatMap((d) => daDisciplina(d as ElementDiscipline)), nivel)),
+        ordenado(noNivel(['hidrossanitario', 'eletrico', 'hvac'].flatMap((d) => daDisciplina(d as ElementDiscipline)), nivel).filter((x) => !loucas.includes(x))),
       );
     }
   });

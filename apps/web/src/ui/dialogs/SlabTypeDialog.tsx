@@ -1,12 +1,12 @@
 import { useState, type ReactElement } from 'react';
-import { formatQuantity, type Layer, type SlabType, slabTypeThickness, temPrioridadeEmpatada } from '@hestia/model';
+import { faixaEstrutural, formatQuantity, type Id, type Layer, type SlabType, slabTypeThickness, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateSlabType, slabTypeDeleteBlock, slabTypeError, slabTypeUsage, tryDeleteSlabType } from '../../editor/slabTypeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
 import { Aviso, Dica } from '../kit/index.ts';
 import { coreHint } from './coreHint.ts';
-import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
+import { FamilyCheck, FamilyHint, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { SlabSectionPreview } from './SlabSectionPreview.tsx';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
@@ -14,9 +14,11 @@ import { TabelaCamadas } from '../camadas/TabelaCamadas.tsx';
 import { MaterialsDialog } from './MaterialsDialog.tsx';
 import { useUnits } from '../useUnits.ts';
 import { useT } from '../../editor/i18n.ts';
+import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
+import { ExcecaoDoElementoDialogo } from '../SecaoArmaduraElemento.tsx';
 
 /** Editor de tipo de laje: camadas do topo para baixo (editor de camadas adaptado do tipo de piso). */
-export function SlabTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
+export function SlabTypeDialog({ typeId, elementoId }: { typeId: string; elementoId?: Id | null }): ReactElement | null {
   const units = useUnits();
   const { t } = useT();
   const p = useProject();
@@ -32,16 +34,19 @@ export function SlabTypeDialog({ typeId }: { typeId: string }): ReactElement | n
   if (!draft) return null;
   const usage = slabTypeUsage(p, draft.id);
   const error = slabTypeError(draft);
+  const armaduraError = validarArmadura(draft.armadura ?? [], 'armadura');
+  const saveDisabled = error !== null || armaduraError.length > 0;
+  const saveTitle = error ?? armaduraError[0] ?? undefined;
   const nucleo = coreHint(draft, units);
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const setLayer = (i: number, patch: Partial<Layer>): void => setDraft({ ...draft, layers: draft.layers.map((l, k) => (k === i ? { ...l, ...patch } : l)) });
   /** Grava como o OK, mas o diálogo segue aberto com o rascunho. */
   const apply = (): void => {
-    if (error) return;
+    if (saveDisabled) return;
     editor.store.exec({ type: 'upsertSlabType', slabType: draft }, 'undo_edit_slab_type');
   };
   const ok = (): void => {
-    if (error) return;
+    if (saveDisabled) return;
     editor.store.exec({ type: 'upsertSlabType', slabType: draft }, 'undo_edit_slab_type');
     close();
   };
@@ -73,8 +78,9 @@ export function SlabTypeDialog({ typeId }: { typeId: string }): ReactElement | n
         currentId={draft.id}
         onDuplicate={duplicate}
         name={{ id: 'lt-name', value: draft.name, onCommit: (v) => setDraft({ ...draft, name: v }) }}
-        rodapeConfig={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t('dlt_tt_delete_type'), onApply: apply, onOk: ok, saveDisabled: error !== null, saveTitle: error ?? undefined }}
+        rodapeConfig={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t('dlt_tt_delete_type'), onApply: apply, onOk: ok, saveDisabled, saveTitle }}
       >
+        <ExcecaoDoElementoDialogo elementoId={elementoId} typeId={draft.id} idPrefix="slb-excecao" />
         <PreviaConfig
           minConfig={440}
           minPrevia={200}
@@ -99,6 +105,20 @@ export function SlabTypeDialog({ typeId }: { typeId: string }): ReactElement | n
         <FamilyRow label={t('dlt_col_code')} htmlFor="lt-code"><TextField id="lt-code" value={draft.code} onCommit={(v) => setDraft({ ...draft, code: v })} /></FamilyRow>
         <FamilyRow label={t('stt_f_description')} htmlFor="lt-desc"><TextField id="lt-desc" value={draft.description} onCommit={(v) => setDraft({ ...draft, description: v })} /></FamilyRow>
         <FamilyRow label={t('dlt_cost_per_area')} htmlFor="lt-cost" title={t('dlt_tt_cost_per_area')}><NumField id="lt-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => setDraft({ ...draft, cost: v })} /></FamilyRow>
+        <FamilyCheck id="lt-estrutural" checked={draft.estrutural === true} onChange={(v) => setDraft({ ...draft, estrutural: v })}>
+          {t('arm_estrutural')}
+        </FamilyCheck>
+        {draft.estrutural === true ? (
+          <SecaoArmadura
+            tipo="slab"
+            regras={draft.armadura ?? []}
+            onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
+            idPrefix="slb-arm"
+            geometria={{ thicknessM: faixaEstrutural(draft).espessura }}
+          />
+        ) : (
+          <FamilyHint>{t('arm_estrutural_dica')}</FamilyHint>
+        )}
       </FamilyTypeDialog>
       {pick !== null && picked && (
         <MaterialsDialog

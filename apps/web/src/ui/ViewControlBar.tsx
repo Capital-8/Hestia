@@ -14,7 +14,7 @@ import { Icon } from './Icon.tsx';
 import { FitRow, type FitItem } from './ribbon/FitRow.tsx';
 
 /**
- * Barra de Controle de Vista (como no Revit): faixa fixa na base da vista, com escala, nível de detalhe, estilo visual,
+ * Barra de Controle de Vista: faixa fixa na base da vista, com escala, nível de detalhe, estilo visual,
  * sombras e os controles ainda não disponíveis (caminho do sol, região de corte, ocultar/isolar, revelar ocultos).
  * Cada controle grava na vista ativa (planta, corte ou 3D) com um passo de desfazer. Quando a área de desenho estreita,
  * o que não cabe recolhe pelo fim para o botão "»" (ver `FitRow`); escala e nível de detalhe são os últimos a sair.
@@ -50,7 +50,7 @@ export function ViewControlBar(): ReactElement | null {
   const { t, lang } = useT();
   const selection = useUi((s) => s.selection);
   const viewTemp = useUi((s) => s.viewTemp);
-  if (view === 'sheet' || view === 'face') return null;
+  if (view === 'sheet' || view === 'face' || view === 'detalhe') return null;
 
   const is3d = view === '3d';
   const planId = planViewIdDe({ view, planKind, planViewId });

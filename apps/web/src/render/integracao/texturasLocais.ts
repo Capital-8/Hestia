@@ -16,7 +16,7 @@ import {
 } from './armazemTexturas.ts';
 import { esquecerAvisosDeTextura } from './avisosTextura.ts';
 
-export { gravarTexturaNoDesktop, nomeDaTexturaLocal, temTexturaProceduralPendente } from './armazemTexturas.ts';
+export { gravarTexturaNoDesktop, nomeDaTexturaLocal, temTexturaProceduralPendente, temTexturaDeVegetacaoPendente } from './armazemTexturas.ts';
 export type { ConteudoComTexturas, FetchTexturasLocais, RespostaTextura, TexturaGravada } from './armazemTexturas.ts';
 export { TEXTURA_LIMITE_BYTES, TEXTURA_TIMEOUT_MS } from './limitesTextura.ts';
 
@@ -29,6 +29,12 @@ export interface DependenciasTexturasLocais {
   aviso?: (mensagem: string) => void;
   /** Timeout do download em ms (teste); default = `TEXTURA_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /** Sinal de cancelamento. */
+  signal?: AbortSignal;
+  /** Quantidade máxima de texturas por lote incremental. */
+  tamanhoLote?: number;
+  /** Callback incremental chamado a cada pequeno grupo de texturas prontas. */
+  aoLote?: (conteudo: ConteudoComTexturas) => void;
 }
 
 /** Só teste/base trocada: esquece o catálogo no armazém e os avisos da sessão. */

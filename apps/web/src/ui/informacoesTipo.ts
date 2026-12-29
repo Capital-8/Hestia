@@ -93,6 +93,11 @@ export function informacoesDoTipo(subject: PreviewSubject, lang: Lang, units: Re
       if (vidro !== null) linhas.push({ rotulo: t(lang, 'thb_info_glass'), valor: vidro });
       return linhas;
     }
+    case 'vegetacao':
+      return [
+        { rotulo: t(lang, 'veg_height'), valor: formatQuantity(units, 'length', subject.type.altura) },
+        { rotulo: t(lang, 'veg_crown'), valor: formatQuantity(units, 'length', subject.type.copa) },
+      ];
     case 'wall':
       return [
         { rotulo: t(lang, 'thb_info_thickness'), valor: medida(units, wallThicknessOf(subject.type), true) },
@@ -185,6 +190,7 @@ export function descricaoDoTipo(subject: PreviewSubject): string {
     case 'door':
     case 'window':
       return subject.type.description ?? '';
+    case 'vegetacao':
     case 'dimension':
     case 'tag':
     case 'line':

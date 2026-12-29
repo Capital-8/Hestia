@@ -1,12 +1,12 @@
 ﻿/* eslint-disable max-lines -- Mover/Copiar/Girar/Espelhar compartilham a mesma base de seleção, prévia e aresta; dividir perderia a coesão do estado */
 import { angleOf, dist, len, sub, type Vec2 } from '@hestia/geom';
 import { frameOfWall } from '@hestia/engine';
-import { annotationIdsIn, annotationMoveCommands, formatQuantity, isOpening, isRamp, isStair, isWall, sectionAnnotationMoveCommands, unitsOf, type Id, type SectionAnnotations } from '@hestia/model';
-import { ToolBase, viewPlanId } from './base.ts';
+import { annotationMoveCommands, formatQuantity, isOpening, isRamp, isStair, isWall, sectionAnnotationMoveCommands, unitsOf, type Id } from '@hestia/model';
+import { viewPlanId } from './base.ts';
 import { comandosGiroDasSetasNorte, setasNorteDaVista } from './northArrowRotate.ts';
 import { avisaGuardaCorpoHospedado, guardaCorposBloqueados } from './guardaCorpoEdicao.ts';
 import { gridGhosts, moveGrids, selectedGrids } from './gridGeom.ts';
-import { copyWalls, ghostBands, ghostOpenings, ghostViews, moveWalls, selectedMovables, selectedOpenings, selectedViews, slideOpenings, transformViews, transformWalls } from './edit.ts';
+import { copyWalls, ghostBands, ghostOpenings, ghostViews, moveWalls, slideOpenings, transformViews, transformWalls } from './edit.ts';
 import { refuseCopyOverlap, refuseMoveOverlap } from './wallOverlapGuard.ts';
 import { pickAt } from './pick.ts';
 import { parseQuantityText } from './numeric.ts';
@@ -20,58 +20,19 @@ import { moveComponentEdge } from './componentOps.ts';
 import { moveEdge as moveComponentEdgeCommand } from './componentEdit.ts';
 import { COMPONENT_MOVE_MSG, componentUnderCursor } from './componentTarget.ts';
 import { MovimentoComponentes } from './moverComponentes.ts';
-import { membrosMep, prepararMep, previaMep } from './mepTransformTools.ts';
+import { MoveToolAncorado } from './moverAncorado.ts';
+import { SelectionTool } from './selectionTool.ts';
+import { copiarAberturas, fantasmaAberturas } from './copiarAberturas.ts';
+import { prepararMep, previaMep } from './mepTransformTools.ts';
 import { cotaDoDeslocamento, deslocamentoDigitado, fmtDisplacement, fmtM, SessaoDeCopias } from './gestoDeslocamento.ts';
 import type { DimRef, TempDim } from './dims/types.ts';
 
 // O gesto de Mover/Copiar (digitado, cota do deslocamento, sessão de cópias) é o núcleo comum com o corte: `gestoDeslocamento.ts`.
 export { fmtDisplacement, fmtM };
-
-/** Quantas anotações móveis da vista de corte/elevação estão na seleção (o Mover/Copiar trata as da vista). */
-function anotacoesDaVistaNaSelecao(a: SectionAnnotations, selection: readonly Id[]): number {
-  const want = new Set(selection);
-  let n = 0;
-  for (const list of [a.dimensions, a.texts, a.detailLines, a.detailRegions, a.tags]) {
-    for (const x of list) if (want.has(x.id)) n += 1;
-  }
-  return n;
-}
-
-/** Base das ferramentas que exigem seleção prévia. */
-export abstract class SelectionTool extends ToolBase {
-  /** Paredes e pisos selecionados: entram em mover, copiar, girar, espelhar e matriz. */
-  protected movables(): Id[] {
-    return selectedMovables(this.env.project(), this.env.selection());
-  }
-  protected openings(): Id[] {
-    return selectedOpenings(this.env.project(), this.env.selection());
-  }
-  /** Vistas de corte/elevação selecionadas: marcas de anotação também movem, copiam, giram e espelham. */
-  protected views(): Id[] {
-    return selectedViews(this.env.project(), this.env.selection());
-  }
-  protected hasSelection(): boolean {
-    const sec = this.env.section?.();
-    const anotacoes = sec
-      ? anotacoesDaVistaNaSelecao(sec.annotations(), this.env.selection())
-      : annotationIdsIn(this.env.project(), this.env.levelId(), this.env.selection(), viewPlanId(this.env)).length;
-    return membrosMep(this.env).length > 0 || this.movables().length + this.openings().length + this.views().length + anotacoes + selectedGrids(this.env.project(), this.env.selection()).length > 0;
-  }
-  override start(): void {
-    this.reset();
-    if (!this.hasSelection()) {
-      // Sair para Selecionar põe a dica dela na barra: o aviso vem depois, para não ser apagado.
-      this.env.done();
-      if (guardaCorposBloqueados(this.env.project(), this.env.selection()).length) avisaGuardaCorpoHospedado(this.env);
-      else this.env.say(`${this.label}: selecione elementos antes (Selecionar) e escolha a ferramenta de novo.`);
-      return;
-    }
-    this.env.say(this.hint);
-  }
-}
+export { SelectionTool };
 
 /** Mover e Copiar (modo `copy` repete até Esc). */
-export class MoveTool extends SelectionTool {
+export class MoveTool extends MoveToolAncorado {
   readonly id: 'move' | 'copy';
   readonly label: string;
   /** Dica do passo (o idioma é resolvido na leitura: o app troca de idioma sem recriar a ferramenta). */
@@ -82,9 +43,6 @@ export class MoveTool extends SelectionTool {
   get edgeHint(): string {
     return this.t(this.copy ? 'tl_hint_edge_copy' : 'tl_hint_edge_move');
   }
-  private base: Vec2 | null = null;
-  /** Última posição capturada do cursor (cota do deslocamento). */
-  private cursor: Vec2 | null = null;
   /** Aresta escolhida no primeiro clique (só sem seleção). */
   private edgePick: EdgePick | null = null;
   /** Aresta do croqui de escada/rampa escolhida no primeiro clique (só sem seleção). */
@@ -100,6 +58,10 @@ export class MoveTool extends SelectionTool {
     super(env);
     this.id = copy ? 'copy' : 'move';
     this.label = copy ? 'Copiar' : 'Mover';
+  }
+
+  get copiaPecas(): boolean {
+    return this.copy;
   }
 
   protected override hasSelection(): boolean {
@@ -130,6 +92,8 @@ export class MoveTool extends SelectionTool {
   protected reset(): void {
     this.base = null;
     this.cursor = null;
+    this.ancoraSob = null;
+    this.exato = false;
     this.edgePick = null;
     this.compPick = null;
     this.compBase = null;
@@ -137,7 +101,7 @@ export class MoveTool extends SelectionTool {
     this.items = [];
     this.inf = null;
   }
-  /** Componentes de família da seleção (Mover; a cópia deles fica para depois) e o movimento deles neste gesto. */
+  /** Componentes de família da seleção (no Mover; a cópia deles sai por `prepararMep`) e o movimento deles neste gesto. */
   private componentesSel(): Id[] {
     return this.copy ? [] : MovimentoComponentes.selecionados(this.env.project(), this.env.selection());
   }
@@ -227,7 +191,7 @@ export class MoveTool extends SelectionTool {
       const compEdge = componentEdgeAt(this.env, p.raw);
       if (compEdge) {
         if (this.copy) {
-          this.env.say('Copiar aresta: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto (como no Revit).');
+          this.env.say('Copiar aresta: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto.');
           return;
         }
         this.compPick = compEdge;
@@ -247,7 +211,7 @@ export class MoveTool extends SelectionTool {
         return;
       }
       if (this.copy) {
-        this.env.say('Copiar aresta: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto (como no Revit).');
+        this.env.say('Copiar aresta: não permitido. A cópia sobreporia a linha ou deixaria o croqui aberto.');
         return;
       }
       this.edgePick = found;
@@ -268,21 +232,22 @@ export class MoveTool extends SelectionTool {
       return;
     }
     const els = this.movables();
-    // Sem `ignore`: os vértices do próprio elemento (escada/rampa inclusive) servem de ponto-base e de destino.
-    const inf = this.snap(p, { from: this.base ?? undefined });
-    this.cursor = inf.point;
+    const comps = this.componentesSel();
+    // Componentes da seleção não capturam o próprio ponto-base (como no Selecionar); as escadas/rampas seguem com os vértices.
+    const at = this.pontoDe(p, comps);
+    this.cursor = at;
     if (!this.base) {
-      this.items.push({ kind: 'point', at: inf.point });
+      this.items.push({ kind: 'point', at });
       return;
     }
-    const d = sub(inf.point, this.base);
-    this.items.push({ kind: 'line', a: this.base, b: inf.point, dashed: true });
+    const d = sub(at, this.base);
+    this.items.push({ kind: 'line', a: this.base, b: at, dashed: true });
     const t = { kind: 'translate' as const, d };
     this.items.push(...ghostBands(this.env.project(), els, t), ...ghostOpenings(this.env.project(), els, t), ...ghostViews(this.env.project(), this.env.selection(), t), ...gridGhosts(this.env.project(), selectedGrids(this.env.project(), this.env.selection()), d));
     if (!this.copy) this.items.push(...separatorGhostItems(this.env.project(), this.env.levelId(), movableSeparatorIds(this.env, this.copy), d));
-    if (this.componentesSel().length) this.items.push(...this.compMov().previa(d, p.alt));
-    if (this.copy) this.items.push(...previaMep(this.env, [t], { copiar: true }));
-    this.items.push({ kind: 'label', at: inf.point, text: fmtDisplacement(unitsOf(this.env.project()), d) });
+    if (comps.length) this.items.push(...this.compMov().previa(d, p.alt, this.exato));
+    if (this.copy) this.items.push(...previaMep(this.env, [t], { copiar: true }), ...(els.length ? [] : fantasmaAberturas(this.env.project(), this.openings(), d)));
+    this.items.push({ kind: 'label', at, text: fmtDisplacement(unitsOf(this.env.project()), d) });
   }
 
   /** Cota do deslocamento (ponto-base → cursor), pelo provedor do sistema único. */
@@ -290,7 +255,7 @@ export class MoveTool extends SelectionTool {
     return cotaDoDeslocamento(this.env, this.base, this.cursor, overrides);
   }
 
-  private apply(d: Vec2): void {
+  protected apply(d: Vec2): void {
     if (len(d) < 1e-6) return;
     const els = this.movables();
     const views = this.views();
@@ -306,7 +271,7 @@ export class MoveTool extends SelectionTool {
       this.base = null;
       return;
     }
-    const bloqueadoLigado = this.componentesSel().length ? this.compMov().bloqueado(d, this.alt) : null;
+    const bloqueadoLigado = this.componentesSel().length ? this.compMov().bloqueado(d, this.alt, this.exato) : null;
     if (bloqueadoLigado) {
       this.env.say(`Bloqueado: ${bloqueadoLigado}`);
       this.base = null;
@@ -322,12 +287,14 @@ export class MoveTool extends SelectionTool {
     // Desconectar (opção ou Alt na confirmação): a parede se solta das vizinhas em vez de esticá-las.
     const disjoin = (this.env.options().moveDisjoin ?? DEFAULT_DISJOIN.move) !== this.alt;
     // Copiar: a sessão junta as cópias num só passo de desfazer; Mover segue num passo próprio.
+    let criadas = 0;
     this.env.transaction(this.copy ? 'Copiar' : 'Mover', () => {
       // Componentes de família primeiro: o encaixe é lido da planta antes de as paredes se moverem (mesma ordem do Selecionar).
-      if (this.componentesSel().length) this.compMov().aplicar(this.env, d, this.alt);
+      if (this.componentesSel().length) this.compMov().aplicar(this.env, d, this.alt, this.exato);
       mep?.gravar();
       if (this.copy) {
         if (els.length) copyWalls(this.env, els, t);
+        else criadas = copiarAberturas(this.env, this.openings(), d);
         if (views.length) transformViews(this.env, views, t, true);
       } else {
         if (els.length) moveWalls(this.env, els, d, !disjoin);
@@ -339,7 +306,7 @@ export class MoveTool extends SelectionTool {
       // Grades são do projeto: movem ou copiam (nome automático novo) junto.
       moveGrids(this.env, selectedGrids(this.env.project(), this.env.selection()), d, this.copy);
     }, this.copy ? this.sessao.chave : undefined);
-    if (this.copy && (els.length || views.length || mep)) this.sessao.registra();
+    if (this.copy && (els.length || views.length || mep || criadas)) this.sessao.registra();
   }
 
   override click(p: PointerInfo): void {
@@ -348,12 +315,14 @@ export class MoveTool extends SelectionTool {
       this.edgeClick(p);
       return;
     }
-    const inf = this.snap(p, { from: this.base ?? undefined });
+    const at = this.pontoDe(p, this.componentesSel());
     if (!this.base) {
-      this.base = inf.point;
+      this.base = at;
+      this.baseZ = this.cursorZ;
+      this.cursor = at;
       return;
     }
-    this.apply(sub(inf.point, this.base));
+    this.apply(sub(at, this.base));
     if (this.copy) return; // várias cópias a partir da mesma base
     this.reset();
     this.env.done();
@@ -362,8 +331,9 @@ export class MoveTool extends SelectionTool {
   override type(text: string): boolean {
     const from = this.compBase ?? this.base;
     if (!from) return false;
-    const step = deslocamentoDigitado(this.env, text, from, this.inf?.point ?? this.raw);
+    const step = deslocamentoDigitado(this.env, text, from, this.compBase ? (this.inf?.point ?? this.raw) : (this.cursor ?? this.raw));
     if (step === null) return false;
+    this.exato = true;
     if (!this.hasSelection()) {
       if (this.compPick) {
         const r = moveComponentEdgeCommand(this.env, this.compPick.ref, step);
@@ -406,6 +376,12 @@ export class RotateTool extends SelectionTool {
   }
   override inputPrompt(): string | null {
     return this.center ? this.t('tl_inp_angle_deg') : null;
+  }
+
+  /** Gira a seleção em `angulo` (rad) em torno de `centro`, num passo de desfazer (anel e campo de ângulo da vista). */
+  girarEm(centro: Vec2, angulo: number): void {
+    this.center = centro;
+    this.commit(angulo);
   }
 
   private angleTo(p: Vec2): number {

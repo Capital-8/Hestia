@@ -1,4 +1,4 @@
-import type { Component, Familia, Id } from '@hestia/model';
+import { familiaDaBiblioteca, type Component, type Familia, type Id } from '@hestia/model';
 
 /*
  * Orientação de um trecho reto (ficha C5, CONTRATO §7): a instância cujo eixo Z local vai do ponto `a` ao ponto `b`.
@@ -43,29 +43,46 @@ export function orientarSegmento(a: PontoSegmento, b: PontoSegmento, giro = 0): 
 export interface BaseTrecho {
   id: Id;
   levelId: Id;
+  /** Valores extras da instância (duto: L × A da seção, aditivo); o comprimento e o DN continuam vindo do trecho. */
+  valores?: Record<string, number>;
+  /** Giro atual do trecho que está sendo refeito: se continuar em pé ou inclinado, a seção não volta a girar. */
+  giroAtual?: number;
+}
+
+/** Chave do parâmetro de comprimento da família: `P` nos dutos (seção L × A; L é a largura) e `L` nas demais. */
+const CHAVE_COMPRIMENTO = new Map<string, 'L' | 'P'>();
+export function chaveComprimentoDaFamilia(familiaId: string): 'L' | 'P' {
+  const guardada = CHAVE_COMPRIMENTO.get(familiaId);
+  if (guardada !== undefined) return guardada;
+  const chave: 'L' | 'P' = familiaDaBiblioteca(familiaId)?.categoria === 'duto' ? 'P' : 'L';
+  CHAVE_COMPRIMENTO.set(familiaId, chave);
+  return chave;
 }
 
 /**
- * Instância pronta de um trecho de tubo entre `a` e `b` (m): posição e inclinação de `orientarSegmento`, `values.L` = comprimento em
- * mm e `values.DN` = diâmetro nominal em mm. Segmento degenerado ou DN inválido devolve `null` (nada a criar).
+ * Instância pronta de um trecho de tubo entre `a` e `b` (m): posição e inclinação de `orientarSegmento`, `values.L` (ou `values.P`
+ * nos dutos) = comprimento em mm e `values.DN` = diâmetro nominal em mm. Segmento degenerado ou DN inválido devolve `null`.
  */
 export function trechoDeTubo(a: PontoSegmento, b: PontoSegmento, familia: Pick<Familia, 'id'>, dn: number, base: BaseTrecho): Component | null {
   const L = comprimentoDoSegmento(a, b);
   if (!(L >= COMPRIMENTO_MINIMO) || !Number.isFinite(dn) || dn <= 0) return null;
-  const o = orientarSegmento(a, b);
+  // Duto retangular/gira a seção 90° em torno do eixo para a largura L ficar na horizontal e a altura A na vertical.
+  const chave = chaveComprimentoDaFamilia(familia.id);
+  const inclinado = Math.abs(b[2] - a[2]) > 0.05 * L;
+  const orient = orientarSegmento(a, b, inclinado && base.giroAtual !== undefined ? base.giroAtual : chave === 'P' ? Math.PI / 2 : 0);
   return {
     id: base.id,
     kind: 'component',
     familyId: familia.id,
     typeId: null,
     levelId: base.levelId,
-    x: o.x,
-    y: o.y,
-    z: o.z,
-    rotation: o.rotation,
-    inclinacao: o.inclinacao,
+    x: orient.x,
+    y: orient.y,
+    z: orient.z,
+    rotation: orient.rotation,
+    inclinacao: orient.inclinacao,
     mirrored: false,
-    values: { L: L * 1000, DN: dn },
+    values: { ...(base.valores ?? {}), [chave]: L * 1000, DN: dn },
     mark: '',
     order: 0,
   };

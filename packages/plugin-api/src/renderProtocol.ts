@@ -258,10 +258,12 @@ export interface CloudSettings {
   haze?: number;
   /** Realce do céu em camadas (0.2.9, aditivo, 0..1). */
   skyBoost?: number;
+  /** Mistura de regimes e nuvens finas/esfumaçadas (aditivo, 0..1; 0 = céu legado). */
+  wispiness?: number;
 }
 export interface WindSettings { strength: number; direction: number }
 export interface FogSettings { density: number; height: number; steps: number }
-export interface SkyboxSettings { file: string | null; rotation: number; brightness: number; sunFromBrightest: boolean }
+export interface SkyboxSettings { file: string | null; rotation: number; brightness: number; sunFromBrightest: boolean; /** Aditivo (0.3.0): ausente = fundo visível. */ showBackground?: boolean }
 export interface SkySettings {
   mode: SkyMode; updateInterval: number; horizonPlate: HorizonPlate; horizonRotation: number; skybox: SkyboxSettings;
 }
@@ -299,6 +301,8 @@ export interface RenderQualitySettings {
   aiDenoise?: boolean;
   /** Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30). */
   machineLevel?: MachineLevelChoice;
+  /** Névoa na prévia (aditivo): `false` a desliga só na prévia interativa; ausente = ligada. */
+  previewFog?: boolean;
 }
 export interface RenderShadowSettings { enabled: boolean; quality: QualityLevel; sharpness: number; cloudShadow: boolean }
 export interface RenderGroundSettings { mode: GroundMode; color: string; roughness: number }
@@ -480,6 +484,7 @@ export interface VideoKeyframe {
   up?: { x: number; y: number; z: number };
   fovY: number;
   hour?: number;
+  date?: string;
   easing: 'linear' | 'smooth' | 'ease-in-out' | 'ease-in' | 'ease-out';
   smoothStartStop: boolean;
   transition?: VideoTransition;

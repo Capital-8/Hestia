@@ -100,6 +100,13 @@ pub mod cortina_porta;
 pub mod cortina_quant;
 pub mod cortina_remap;
 pub mod cortina_tipos;
+pub mod cortina_topo;
+#[cfg(test)]
+mod cortina_topo_testes;
+#[cfg(test)]
+mod cortina_cobertura_testes;
+#[cfg(test)]
+mod cortina_cobertura_esquadria_testes;
 pub mod secoes_cortina;
 pub mod secoes_terreno;
 // Terreno (PLANO do terreno, fase 1).
@@ -156,11 +163,25 @@ mod massa_testes_r2;
 #[cfg(test)]
 mod massa_testes_r2_fuzz;
 pub mod volume_sobreposicao;
+// Linhas ocultas da vista 3D vetorial na prancha (BVH + qualquer acerto).
+pub mod vista3d_bvh;
+pub mod vista3d_partes;
+mod vista3d_partes_abi;
+mod vista3d_partes_linhas;
+mod vista3d_partes_regioes;
+#[cfg(test)]
+mod vista3d_partes_testes;
+mod vista3d_partes_tlas;
+pub mod vista3d_zbuf;
+// subtração de sólidos, silhueta por contorno e corte de corpos.
+pub mod corpos_corte;
+mod solido;
+pub mod secao_oclusao;
 // Spike do furo por contorno (docs/estudo-esquadrias/19).
 pub mod furo_contorno;
 #[cfg(test)]
 mod furo_contorno_testes;
-// Quantitativo do furo por contorno, retorno que segue o contorno (docs/estudo-esquadrias/22).
+// Quantitativo do furo por contorno, retorno que segue o contorno.
 pub mod furo_contorno_quant;
 #[cfg(test)]
 mod furo_contorno_quant_testes;

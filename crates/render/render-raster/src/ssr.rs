@@ -9,8 +9,8 @@ use bytemuck::{Pod, Zeroable};
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::texture_bytes_for;
 use crate::params::{
-    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_RADIANCE, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE,
-    SSR_MAX_STEPS_PREVIEW, SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
+    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_RADIANCE, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE, SSR_MAX_STEPS_PREVIEW,
+    SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
 };
 use crate::pipeline::RasterPipelines;
 use crate::ssr_cpu::ssr_trace_dimensions_with_downscale;
@@ -532,6 +532,13 @@ impl SsrPass {
                 cpass.set_bind_group(1, bind, &[]);
                 cpass.dispatch_workgroups(mw.div_ceil(SSR_LOCAL_SIZE), mh.div_ceil(SSR_LOCAL_SIZE), 1);
             }
+        }
+    }
+
+    /// Refaz a pirâmide com o HDR corrente: o vidro da próxima camada enxerga a água e os vidros já compostos.
+    pub fn refresh_color_pyramid(&self, encoder: &mut wgpu::CommandEncoder, targets: &FrameTargets) {
+        if let Some(t) = &self.targets {
+            self.encode_color_pyramid(encoder, targets, t);
         }
     }
 

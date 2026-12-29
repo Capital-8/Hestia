@@ -17,7 +17,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !/status of 404|Failed t
 page.on('pageerror', (e) => erros.push(`[pageerror] ${e.message}`));
 const rep = makeReporter();
 const shot = (n) => page.screenshot({ path: `${OUT}/${n}.png` });
-const ESG = 'fam_krona_esgoto_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
 const ETUBO = 'fam_krona_eletrica_tubo_corte';
 const CORR = 'fam_tigre_tigreflex_amarelo';
 const comps = () => page.evaluate(() => Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component').map((e) => ({ id: e.id, f: e.familyId, DN: e.values?.DN, L: e.values?.L, x: e.x, y: e.y, z: e.z })));
@@ -102,7 +102,7 @@ try {
     await page.waitForTimeout(300);
     console.log('  status:', (await status()).slice(0, 220));
     const t = (await tubos(ESG)).sort((a, b) => a.x - b.x);
-    const lv = await luvas('fam_krona_esgoto_luva');
+    const lv = await luvas('fam_pvc_esgoto_luva');
     rep.check('2 barras de tubo', t.length === 2, `${t.length}`);
     rep.check('1 luva de emenda', lv.length === 1, `${lv.length}`);
     rep.check('1ª barra de 6 m (L = 6000)', t.length === 2 && Math.abs(Number(t[0].L) - 6000) < 1, `L=${t.map((x) => x.L).join(' + ')}`);
@@ -160,13 +160,13 @@ try {
     await clickWorld(page, 2.1, 5.5);
     await page.waitForTimeout(300);
     console.log('  status:', (await status()).slice(0, 220));
-    const j45 = await luvas('fam_krona_esgoto_joelho45');
+    const j45 = await luvas('fam_pvc_esgoto_joelho45');
     rep.check('duas curvas de 45° no desvio', j45.length === 2, `${j45.length}`);
     rep.check('trechos novos entre as curvas (tubo curto)', (await nComps()) >= antes + 3, `${antes} -> ${await nComps()}`);
     rep.check('rede sem afastada, colada nem incompatível', (await rede()).length === 0, (await rede()).join(','));
     await shot('08-desvio-criado');
     await desfazer();
-    rep.check('um Ctrl+Z desfaz o desvio inteiro', (await nComps()) === antes && (await luvas('fam_krona_esgoto_joelho45')).length === 0, `${antes} -> ${await nComps()}`);
+    rep.check('um Ctrl+Z desfaz o desvio inteiro', (await nComps()) === antes && (await luvas('fam_pvc_esgoto_joelho45')).length === 0, `${antes} -> ${await nComps()}`);
     await shot('09-desvio-desfeito');
   });
 } finally {

@@ -2,10 +2,12 @@ import { migrateProject, type Id, type Project } from '@hestia/model';
 import { publicarProgressoAbertura } from '../ui/progressoAbertura.ts';
 import { aquecerPlanta } from './aquecerPlanta.ts';
 import { usuarioEmGesto } from './atividadeUsuario.ts';
+import { ocupadoComFerramenta } from './interacaoAtiva.ts';
 import { editor } from './controller.ts';
 import { restaurarDoCache } from './geometriaAbertura.ts';
 import { t, useI18n } from './i18n.ts';
 import { iniciarPreparo3d } from '../ui/preparo3d.ts';
+import { LIMITE_ELEMENTOS_PREAQUECER_3D } from '../ui/preparo3dOcioso.ts';
 import { PreparoProjeto, type TarefaPreparo } from './preparoProjeto.ts';
 import { useUi } from './state.ts';
 
@@ -62,14 +64,18 @@ function agendarOcioso(f: () => void, atrasoMs: number): () => void {
 const preparo = new PreparoProjeto({
   agendar: agendarOcioso,
   agora: () => performance.now(),
-  usuarioAtivo: usuarioEmGesto,
-  ociosoParaPesadasMs: 1500,
-  intervaloPesadasMs: 300,
+  usuarioAtivo: (janelaMs) => usuarioEmGesto(janelaMs) || ocupadoComFerramenta() || useUi.getState().view === 'sheet',
+  ociosoParaPesadasMs: 200,
+  intervaloPesadasMs: 40,
   aoProgresso: (p) => {
     if (p.total === 0 || p.feitas >= p.total) {
+      editor.definirPreparoEmCurso(false);
       publicarProgressoAbertura(null);
       desligarVigia();
-    } else publicarProgressoAbertura({ fase: 'projeto', feitas: p.feitas, total: p.total });
+    } else {
+      editor.definirPreparoEmCurso(true);
+      publicarProgressoAbertura({ fase: 'projeto', feitas: p.feitas, total: p.total });
+    }
   },
 });
 
@@ -83,6 +89,7 @@ function desligarVigia(): void {
 export function cancelarPreparo(): void {
   preparo.cancelar();
   desligarVigia();
+  editor.definirPreparoEmCurso(false);
   publicarProgressoAbertura(null);
 }
 
@@ -108,42 +115,49 @@ export function tarefasDoPreparo(p: Project, ativo: Id): TarefaPreparo[] {
   const ids = p.levels.map((l) => l.id);
   const i0 = Math.max(0, ids.indexOf(ativo));
   const dist = (id: Id): number => Math.abs(ids.indexOf(id) - i0);
+  const muitoGrande = Object.keys(p.elements).length > LIMITE_ELEMENTOS_PREAQUECER_3D;
   const tarefas: TarefaPreparo[] = [];
   for (const id of ids) {
     // 1. vizinhos do ativo (distância 1) antes dos demais; 2. resolução de todos. O worker de resolução já corre sozinho
     // (`FluxoEdicao.abrir`); a tarefa espera o nível ficar pronto e conta no progresso.
     tarefas.push({ id: `nivel:${id}`, grupo: 'nivel', prioridade: dist(id), executar: () => aguardar(() => editor.fluxo.nivelPronto(id) !== null || editor.project !== p) });
   }
-  for (const id of ids) {
-    if (id === ativo) continue;
-    tarefas.push({
-      id: `planta:${id}`,
-      grupo: 'planta',
-      prioridade: 100 + dist(id),
-      pesada: true,
-      executar: () => {
-        if (editor.project !== p) return;
-        const st = useUi.getState();
-        aquecerPlanta(p, id, editor.store.version, (n) => editor.resolved(n, false), { showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection });
-      },
-    });
+  if (!muitoGrande) {
+    for (const id of ids) {
+      if (id === ativo) continue;
+      tarefas.push({
+        id: `planta:${id}`,
+        grupo: 'planta',
+        prioridade: 100 + dist(id),
+        pesada: true,
+        executar: () => {
+          if (editor.project !== p) return;
+          const st = useUi.getState();
+          aquecerPlanta(p, id, editor.store.version, (n) => editor.resolved(n, false), { showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection });
+        },
+      });
+    }
   }
-  for (const v of p.views) {
+  const vistasPreparo = muitoGrande ? p.views.slice(0, 2) : p.views;
+  for (const v of vistasPreparo) {
     tarefas.push({ id: `corte:${v.id}`, grupo: 'corte', prioridade: 200, pesada: true, executar: () => void (editor.project === p && editor.sectionOf(v.id)) });
   }
-  // Por último: a malha 3D, para a aba abrir já montada. A montagem corre em fatias e no worker de resolução, como sempre.
-  tarefas.push({
-    id: 'malha3d',
-    grupo: 'malha3d',
-    prioridade: 300,
-    pesada: true,
-    executar: () =>
-      aguardar(() => {
-        if (editor.project !== p) return true;
-        const a = iniciarPreparo3d();
-        return !a || a.total === 0 || a.montados >= a.total;
-      }, 120000),
-  });
+  // Em projetos muito grandes (>4000 elementos), monta o 3D sob demanda ao abrir a aba 3D (evita pico RSS na abertura).
+  if (!muitoGrande) {
+    // Por último: a malha 3D, para a aba abrir já montada. A montagem corre em fatias e no worker de resolução, como sempre.
+    tarefas.push({
+      id: 'malha3d',
+      grupo: 'malha3d',
+      prioridade: 300,
+      pesada: true,
+      executar: () =>
+        aguardar(() => {
+          if (editor.project !== p) return true;
+          const a = iniciarPreparo3d();
+          return !a || a.total === 0 || a.montados >= a.total;
+        }, 120000),
+    });
+  }
   return tarefas;
 }
 
@@ -188,7 +202,7 @@ export async function abrirProjetoPorFases(texto: string, nome: string): Promise
     await cederThread();
     // Níveis do cache (por conteúdo). Não espera mais que o prazo: armazenamento lento não atrasa a abertura.
     const tCache = performance.now();
-    const restaurado = await Promise.race([restaurarDoCache(editor.portasAbertura, projeto), new Promise<null>((r) => setTimeout(() => r(null), 600))]);
+    const restaurado = await Promise.race([restaurarDoCache(editor.portasAbertura, projeto), new Promise<null>((r) => setTimeout(() => r(null), 150))]);
     const cacheMs = performance.now() - tCache;
     publicarProgressoAbertura({ fase: 'ativo', feitas: 0, total: 0 });
     await cederThread();

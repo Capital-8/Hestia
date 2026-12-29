@@ -1,4 +1,5 @@
 import { notaDe, type Project } from '@hestia/model';
+import { catalogoDaSerie, familiaDaPecaNoCatalogo } from './catalogoConexoes.ts';
 import { CONEXOES_POR_DOMINIO, type RegrasConexao } from './conexoesAutomaticas.ts';
 import { reaplicarTipo, type PlanoTrocaPeca } from './trocaPeca.ts';
 import { sobreporRegras } from './tiposTubulacaoEdicao.ts';
@@ -16,6 +17,13 @@ export function faixaDoDn(faixas: readonly FaixaDeDn[] | undefined, dn: number):
   return faixas?.find((f) => dn >= f.dnMin && dn <= f.dnMax);
 }
 
+/** Troca a luva das regras pela alternativa do catálogo quando a série não vende a pedida nessa bitola. */
+function comLuvaDoCatalogo(regras: RegrasConexao | null, tuboId: string, dn: number): RegrasConexao | null {
+  if (!regras || regras.luva === '') return regras;
+  const escolhida = familiaDaPecaNoCatalogo(catalogoDaSerie(tuboId), 'luva', [dn], regras.luva);
+  return escolhida === null || escolhida === regras.luva ? regras : { ...regras, luva: escolhida };
+}
+
 /**
  * Regras de conexão do trecho de tubo `tuboId` com DN `dn` (mm): as do tipo (com as edições do projeto) e, por cima, as da faixa que
  * contém o DN. `null` se o tipo é sem conexões; sem tipo, as fixas do domínio. Texto vazio na faixa = o tipo não oferece essa peça nesse DN.
@@ -25,7 +33,20 @@ export function regrasDoTuboParaDn(tuboId: string, dominio: string, dn: number, 
   if (tipo?.semConexoes) return null;
   if (!tipo) return CONEXOES_POR_DOMINIO[dominio] ?? null;
   const faixa = faixaDoDn(tipo.faixas, dn);
-  return faixa ? sobreporRegras(tipo.regras, faixa.regras) : tipo.regras;
+  return comLuvaDoCatalogo(faixa ? sobreporRegras(tipo.regras, faixa.regras) : tipo.regras, tuboId, dn);
+}
+
+/**
+ * Regras para o traçado com conexões na ferramenta Tubo (ficha 031): num tipo `semConexoes` (corrugado flexível), usa as regras
+ * rígidas da biblioteca quando existem; nos demais é o próprio `regrasDoTuboParaDn`.
+ */
+export function regrasDeTracadoDoTuboParaDn(tuboId: string, dominio: string, dn: number, p?: ProjetoLeve): RegrasConexao | null {
+  const tipo = tipoDaFamiliaDeTubo(tuboId, p);
+  if (!tipo?.semConexoes) return regrasDoTuboParaDn(tuboId, dominio, dn, p);
+  const base = tipo.regrasRigidas;
+  if (!base) return null;
+  const faixa = faixaDoDn(tipo.faixas, dn);
+  return comLuvaDoCatalogo(faixa ? sobreporRegras(base, faixa.regras) : base, tuboId, dn);
 }
 
 /**

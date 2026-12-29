@@ -53,9 +53,19 @@ export function previasDeCobertura(g: Grade, alcance: (i: number) => boolean, to
   });
 }
 
+/** Cache por projeto imutável e nível: alternar/redesenhar a cobertura não refaz o cálculo pesado. */
+const CACHE_EXTINTORES = new WeakMap<Project, Map<Id, { previas: PreviewItem[]; passoAumentado: boolean }>>();
+
 /** Cobertura dos extintores do nível pronta para a planta; `passoAumentado` avisa que a grade ficou mais grossa. */
 export function previasDeExtintores(p: Project, nivelId: Id): { previas: PreviewItem[]; passoAumentado: boolean } {
+  let porNivel = CACHE_EXTINTORES.get(p);
+  const guardado = porNivel?.get(nivelId);
+  if (guardado) return guardado;
   const c = coberturaDeExtintores(p, nivelId);
-  if (c.grade.nx === 0) return { previas: [], passoAumentado: false };
-  return { previas: previasDeCobertura(c.grade, (i) => c.grade.dist[i]! <= c.raioMm), passoAumentado: c.grade.passoAumentado };
+  const resultado = c.grade.nx === 0
+    ? { previas: [], passoAumentado: false }
+    : { previas: previasDeCobertura(c.grade, (i) => c.grade.dist[i]! <= c.raioMm), passoAumentado: c.grade.passoAumentado };
+  if (!porNivel) { porNivel = new Map(); CACHE_EXTINTORES.set(p, porNivel); }
+  porNivel.set(nivelId, resultado);
+  return resultado;
 }

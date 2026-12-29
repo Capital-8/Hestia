@@ -1,5 +1,5 @@
 import { isOpening, type Id, type Project, type ProjectStore } from '@hestia/model';
-import { clipboardFrom, copyableIds as copyableIdsOf, idsOfType, pasteAlignedCommand, pasteAlignedToLevelsCommand, sameNameRoomIds, selectedTypeId, type ClipBuffer, type PasteIds, type PasteLevelsResult } from '@hestia/tools';
+import { clipboardFrom, copyableIds as copyableIdsOf, idsByFilter, idsOfType, pasteAlignedCommand, pasteAlignedToLevelsCommand, sameNameRoomIds, selectedTypeId, type ClipBuffer, type PasteIds, type PasteLevelsResult, type SelectionFilter } from '@hestia/tools';
 import type { SectionResult } from '@hestia/engine';
 import { idsVisiveisDoTipoNoCorte } from './sectionBoxSelect.ts';
 import { t, useI18n, type Dict, type Lang } from './i18n.ts';
@@ -7,7 +7,7 @@ import { useUi } from './state.ts';
 import { annotationIdsOfType, annotationTypeOf, selectedAnnotations } from './viewAnnotations.ts';
 
 /** Ordem canônica de exibição/seleção das categorias coladas (a mesma do motor). */
-const PASTE_ORDER: readonly (keyof PasteIds)[] = ['walls', 'openings', 'floors', 'slabs', 'ceilings', 'roofs', 'stairs', 'ramps', 'rooms', 'generics', 'cad', 'columns', 'beams', 'footings', 'railings', 'masses'];
+const PASTE_ORDER: readonly (keyof PasteIds)[] = ['walls', 'openings', 'floors', 'slabs', 'ceilings', 'roofs', 'stairs', 'ramps', 'rooms', 'generics', 'cad', 'columns', 'beams', 'footings', 'piles', 'railings', 'brises', 'masses', 'components', 'plantas', 'espalhamentos', 'trepadeiras'];
 
 /** Achata os ids de um nível na ordem canônica. */
 const idsOfPaste = (ids: PasteIds): Id[] => PASTE_ORDER.flatMap((key) => ids[key]);
@@ -27,8 +27,13 @@ const counts = (c: ClipBuffer): Counts => ({
   columns: c.columns?.length ?? 0,
   beams: c.beams?.length ?? 0,
   footings: c.footings?.length ?? 0,
+  piles: c.piles?.length ?? 0,
   railings: c.railings?.length ?? 0,
+  brises: c.brises?.length ?? 0,
   masses: c.masses?.length ?? 0,
+  plantas: c.plantas?.length ?? 0,
+  espalhamentos: c.espalhamentos?.length ?? 0,
+  trepadeiras: c.trepadeiras?.length ?? 0,
 });
 
 /** Contagem por categoria do que foi copiado ou colado. */
@@ -46,8 +51,13 @@ interface Counts {
   columns: number;
   beams: number;
   footings: number;
+  piles: number;
   railings: number;
+  brises: number;
   masses: number;
+  plantas: number;
+  espalhamentos: number;
+  trepadeiras: number;
 }
 
 /** Chaves do singular/plural de cada categoria na frase de cópia (a massa entra na frase desde a ficha U2). */
@@ -65,8 +75,13 @@ const COUNT_KEYS: Record<keyof Counts, readonly [keyof Dict, keyof Dict]> = {
   columns: ['edc_count_column_one', 'edc_count_column_many'],
   beams: ['edc_count_beam_one', 'edc_count_beam_many'],
   footings: ['edc_count_footing_one', 'edc_count_footing_many'],
+  piles: ['edc_count_pile_one', 'edc_count_pile_many'],
   railings: ['edc_count_railing_one', 'edc_count_railing_many'],
+  brises: ['edc_count_brise_one', 'edc_count_brise_many'],
   masses: ['edc_count_mass_one', 'edc_count_mass_many'],
+  plantas: ['edc_count_planta_one', 'edc_count_planta_many'],
+  espalhamentos: ['edc_count_espalhamento_one', 'edc_count_espalhamento_many'],
+  trepadeiras: ['edc_count_trepadeira_one', 'edc_count_trepadeira_many'],
 };
 
 /** "2 paredes, 1 piso, 1 laje e 1 escada": frase do status para o que foi copiado ou colado. */
@@ -97,8 +112,13 @@ function originLevelIdsOf(c: ClipBuffer): Id[] {
     ...(c.columns ?? []),
     ...(c.beams ?? []),
     ...(c.footings ?? []),
+    ...(c.piles ?? []),
     ...(c.railings ?? []),
+    ...(c.brises ?? []),
     ...(c.masses ?? []),
+    ...(c.plantas ?? []),
+    ...(c.espalhamentos ?? []),
+    ...(c.trepadeiras ?? []),
   ];
   return [...new Set(elements.map((e) => e.levelId))];
 }
@@ -120,8 +140,13 @@ function elementCountOf(c: ClipBuffer): number {
     (c.columns?.length ?? 0) +
     (c.beams?.length ?? 0) +
     (c.footings?.length ?? 0) +
+    (c.piles?.length ?? 0) +
     (c.railings?.length ?? 0) +
-    (c.masses?.length ?? 0)
+    (c.brises?.length ?? 0) +
+    (c.masses?.length ?? 0) +
+    (c.plantas?.length ?? 0) +
+    (c.espalhamentos?.length ?? 0) +
+    (c.trepadeiras?.length ?? 0)
   );
 }
 
@@ -206,10 +231,15 @@ export class Transfer {
       columns: r.columnIds.length,
       beams: r.beamIds.length,
       footings: r.footingIds.length,
+      piles: r.pileIds.length,
       railings: r.railingIds.length,
+      brises: r.briseIds.length,
       masses: r.massIds.length,
+      plantas: r.plantaIds.length,
+      espalhamentos: r.espalhamentoIds.length,
+      trepadeiras: r.trepadeiraIds.length,
     };
-    const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.columnIds, ...r.beamIds, ...r.footingIds, ...r.railingIds, ...r.massIds];
+    const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.columnIds, ...r.beamIds, ...r.footingIds, ...r.pileIds, ...r.railingIds, ...r.briseIds, ...r.massIds, ...r.plantaIds, ...r.espalhamentoIds, ...r.trepadeiraIds];
     useUi.setState({ selection: ids, status: { key: 'edc_pasted_in_place', args: { description: describe(pasted, lang) } } });
     return true;
   }
@@ -243,7 +273,7 @@ export class Transfer {
     store.exec(r.command, 'edc_undo_paste_aligned_levels');
     const ids = levelIds.flatMap((levelId) => {
       const ofLevel = r.byLevel[levelId];
-      return ofLevel ? idsOfPaste(ofLevel) : [];
+      return [...(ofLevel ? idsOfPaste(ofLevel) : []), ...(r.furnitureIds?.[levelId] ?? [])];
     });
     const avisos = warningCount(r);
     useUi.setState({
@@ -258,6 +288,16 @@ export class Transfer {
   ofType(p: Project, levelId: Id, typeId: Id, bloqueados?: ReadonlySet<Id>): number {
     const ids = idsOfType(p, levelId, typeId, bloqueados);
     useUi.setState({ selection: ids, status: ids.length ? { key: 'edc_same_type_selected', args: { n: ids.length } } : { key: 'edc_same_type_none' } });
+    return ids.length;
+  }
+
+  /**
+   * Filtro de seleção por família/nível/tipo/kind: devolve os ids (sem os ocultos/bloqueados do chamador) e grava a seleção.
+   * Serve ao Ctrl+A, ao menu "Selecionar" e ao filtro da barra sem laço O(n²) nem teto de quantidade.
+   */
+  selectByFilter(p: Project, filtro: SelectionFilter, excluidos?: ReadonlySet<Id>): number {
+    const ids = idsByFilter(p, filtro, excluidos);
+    useUi.setState({ selection: ids, selectedLevel: null, status: ids.length ? { key: 'edc_same_type_selected', args: { n: ids.length } } : { key: 'edc_same_type_none' } });
     return ids.length;
   }
 

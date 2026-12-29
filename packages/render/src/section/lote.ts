@@ -1,4 +1,4 @@
-import { planoDaSecao, type SectionLine, type SectionResult } from '@hestia/engine';
+import { planoDaSecao, segmentosDoCorte, type SectionLine, type SectionResult } from '@hestia/engine';
 import { isLot, levelElevation, SECTION_TEXT_MM, type Id, type Lot, type PapelLadoLote, type Project } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import { mix } from '../plan/color.ts';
@@ -72,14 +72,10 @@ function cruzaLinhaComLado(a: Pt, d: Pt, len: number, p: Pt, q: Pt): { t: number
   return { t: tc, x: a.x + d.x * tc, y: a.y + d.y * tc };
 }
 
-/** Cruzamentos do plano da vista (SectionLine) com os contornos dos lotes do projeto, em ordem de lote e de `s`. */
+/** Cruzamentos do plano da vista (SectionLine, reto ou segmentado) com os contornos dos lotes do projeto, em ordem de lote e de `s`. */
 export function cruzamentosDasDivisas(p: Pick<Project, 'elements'>, line: SectionLine | undefined): CruzamentoDivisa[] {
   if (!line) return [];
-  const dx = line.b.x - line.a.x;
-  const dy = line.b.y - line.a.y;
-  const len = Math.hypot(dx, dy);
-  if (!(len > 1e-9)) return [];
-  const d = { x: dx / len, y: dy / len };
+  const segmentos = segmentosDoCorte(line);
   const lotes = Object.values(p.elements)
     .filter(isLot)
     .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -88,12 +84,22 @@ export function cruzamentosDasDivisas(p: Pick<Project, 'elements'>, line: Sectio
     const c = l.contorno;
     if (c.length < 3) continue;
     const achados: CruzamentoDivisa[] = [];
-    for (let i = 0; i < c.length; i++) {
-      const hit = cruzaLinhaComLado(line.a, d, len, c[i]!, c[(i + 1) % c.length]!);
-      if (!hit) continue;
-      if (achados.some((x) => Math.abs(x.s - hit.t) < 1e-6)) continue;
-      const papel = l.lados[i]?.papel ?? 'lateral';
-      achados.push({ loteId: l.id, lado: i, papel, s: hit.t, x: hit.x, y: hit.y });
+    for (const seg of segmentos) {
+      const a = seg.line.a;
+      const b = seg.line.b;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if (!(len > 1e-9)) continue;
+      const d = { x: dx / len, y: dy / len };
+      for (let i = 0; i < c.length; i++) {
+        const hit = cruzaLinhaComLado(a, d, len, c[i]!, c[(i + 1) % c.length]!);
+        if (!hit) continue;
+        const s = seg.offset + hit.t;
+        if (achados.some((x) => Math.abs(x.s - s) < 1e-6)) continue;
+        const papel = l.lados[i]?.papel ?? 'lateral';
+        achados.push({ loteId: l.id, lado: i, papel, s, x: hit.x, y: hit.y });
+      }
     }
     achados.sort((a, b) => a.s - b.s);
     out.push(...achados);

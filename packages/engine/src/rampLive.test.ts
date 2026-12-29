@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_RAMP_TYPES } from '@hestia/model';
 import { layoutSegment, layoutUntilRise, RAMP_MIN_FLIGHT_FRACTION, liveRemaining, optimizeRamp, rebuildPathFromSegments } from './rampLive.ts';
 
-const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
 const S = 1 / 12;
 
 describe('layoutSegment', () => {

@@ -110,15 +110,7 @@ impl Default for PtPortalsUniform {
 /// durante as posições subpixel de AA, e depois acelera para lotes grandes de até `32 spp` para evitar
 /// múltiplos readbacks síncronos sem alterar a meta estatística final.
 #[must_use]
-pub fn capture_batch_spp(
-    max_spp: u32,
-    min_sky_spp: u32,
-    min_spp: u32,
-    samples_done: u32,
-    needs_aa: bool,
-    batch_idx: u32,
-    aa_batches: u32,
-) -> u32 {
+pub fn capture_batch_spp(max_spp: u32, min_sky_spp: u32, min_spp: u32, samples_done: u32, needs_aa: bool, batch_idx: u32, aa_batches: u32) -> u32 {
     if samples_done >= max_spp {
         return 0;
     }
@@ -132,7 +124,7 @@ pub fn capture_batch_spp(
     if !needs_aa && samples_done < min_spp {
         return (min_spp - samples_done).min(rem).max(1);
     }
-    rem.min(16).max(1)
+    rem.clamp(1, 16)
 }
 
 /// Extrai até [`PATHTRACE_MAX_PORTALS`] retângulos de abertura agrupando triângulos de vidro/transparência
@@ -165,32 +157,16 @@ pub fn extract_window_portals(positions: &[[f32; 3]], indices: &[u32], surfaces:
         let p2 = positions[i2];
         let e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
         let e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
-        let cr = [
-            e1[1] * e2[2] - e1[2] * e2[1],
-            e1[2] * e2[0] - e1[0] * e2[2],
-            e1[0] * e2[1] - e1[1] * e2[0],
-        ];
+        let cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
         let area2 = (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt();
         if area2 < 0.02 {
             continue;
         }
         let inv = 1.0 / area2;
         let normal = [cr[0] * inv, cr[1] * inv, cr[2] * inv];
-        let centroid = [
-            (p0[0] + p1[0] + p2[0]) / 3.0,
-            (p0[1] + p1[1] + p2[1]) / 3.0,
-            (p0[2] + p1[2] + p2[2]) / 3.0,
-        ];
-        let min_b = [
-            p0[0].min(p1[0]).min(p2[0]),
-            p0[1].min(p1[1]).min(p2[1]),
-            p0[2].min(p1[2]).min(p2[2]),
-        ];
-        let max_b = [
-            p0[0].max(p1[0]).max(p2[0]),
-            p0[1].max(p1[1]).max(p2[1]),
-            p0[2].max(p1[2]).max(p2[2]),
-        ];
+        let centroid = [(p0[0] + p1[0] + p2[0]) / 3.0, (p0[1] + p1[1] + p2[1]) / 3.0, (p0[2] + p1[2] + p2[2]) / 3.0];
+        let min_b = [p0[0].min(p1[0]).min(p2[0]), p0[1].min(p1[1]).min(p2[1]), p0[2].min(p1[2]).min(p2[2])];
+        let max_b = [p0[0].max(p1[0]).max(p2[0]), p0[1].max(p1[1]).max(p2[1]), p0[2].max(p1[2]).max(p2[2])];
         gtris.push(GlassTri {
             min_b,
             max_b,
@@ -231,9 +207,7 @@ pub fn extract_window_portals(positions: &[[f32; 3]], indices: &[u32], surfaces:
                 if cos_n.abs() < 0.985 {
                     continue;
                 }
-                let plane_d = (b.centroid[0] - c0[0]) * n0[0]
-                    + (b.centroid[1] - c0[1]) * n0[1]
-                    + (b.centroid[2] - c0[2]) * n0[2];
+                let plane_d = (b.centroid[0] - c0[0]) * n0[0] + (b.centroid[1] - c0[1]) * n0[1] + (b.centroid[2] - c0[2]) * n0[2];
                 if plane_d.abs() > 0.12 {
                     continue;
                 }
@@ -635,12 +609,7 @@ mod tests {
         assert_eq!(std::mem::size_of::<PtPortal>(), 64);
         assert_eq!(std::mem::size_of::<PtPortalsUniform>(), 1040);
 
-        let positions = vec![
-            [0.0, 0.0, 1.0],
-            [2.0, 0.0, 1.0],
-            [2.0, 0.0, 2.5],
-            [0.0, 0.0, 2.5],
-        ];
+        let positions = vec![[0.0, 0.0, 1.0], [2.0, 0.0, 1.0], [2.0, 0.0, 2.5], [0.0, 0.0, 2.5]];
         let indices = vec![0, 1, 2, 0, 2, 3];
         let glass = crate::rt::GpuTriSurface {
             albedo_metal: [0.9, 0.95, 1.0, 0.1],

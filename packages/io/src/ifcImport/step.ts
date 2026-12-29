@@ -1,5 +1,5 @@
 /**
- * Leitor de texto STEP (ISO 10303-21), o formato dos arquivos IFC. Sem dependências: um tokenizador que percorre a string
+ * Leitor de texto STEP (STEP, formato do IFC), o formato dos arquivos IFC. Sem dependências: um tokenizador que percorre a string
  * uma vez e guarda cada entidade como uma lista de parâmetros tipados. Tolerante de propósito — o que não interessa fica
  * opaco, e o importador decide depois o que sabe ler.
  *
@@ -91,6 +91,8 @@ class StepIndex {
   ids: Uint32Array<ArrayBuffer> = new Uint32Array(1024);
   typeIdx: Uint32Array<ArrayBuffer> = new Uint32Array(1024);
   start: Uint32Array<ArrayBuffer> = new Uint32Array(1024);
+  /** Referência de `args[6]` (forma) quando `args[5]` (posicionamento) também é referência; senão 0. */
+  shapeRef: Uint32Array<ArrayBuffer> = new Uint32Array(1024);
   names: string[] = [];
   nameIndex = new Map<string, number>();
   /** `byId[id]` = posição+1 da última entidade com esse id (0 = ausente); vira Map se os ids forem muito esparsos. */
@@ -104,7 +106,7 @@ class StepIndex {
     private readonly lang: Lang,
   ) {}
 
-  push(id: number, type: string, start: number): void {
+  push(id: number, type: string, start: number, shape = 0): void {
     if (this.count === this.ids.length) {
       const n = this.count * 2;
       const grow = (a: Uint32Array<ArrayBuffer>): Uint32Array<ArrayBuffer> => {
@@ -115,6 +117,7 @@ class StepIndex {
       this.ids = grow(this.ids);
       this.typeIdx = grow(this.typeIdx);
       this.start = grow(this.start);
+      this.shapeRef = grow(this.shapeRef);
     }
     let t = this.nameIndex.get(type);
     if (t === undefined) {
@@ -125,6 +128,7 @@ class StepIndex {
     this.ids[this.count] = id;
     this.typeIdx[this.count] = t;
     this.start[this.count] = start;
+    this.shapeRef[this.count] = shape;
     this.count++;
   }
 
@@ -171,6 +175,18 @@ class StepIndex {
     return out;
   }
 
+  /** Produtos com `IfcProductDefinitionShape` em `args[6]` (o mesmo teste de `ref(5)` + tipo da forma), sem ler os args. */
+  productsWithShape(): StepEntity[] {
+    const out: StepEntity[] = [];
+    for (let i = 0; i < this.count; i++) {
+      const ref = this.shapeRef[i]!;
+      if (!ref || !this.isLive(i)) continue;
+      const shapeIdx = this.indexOf(ref);
+      if (shapeIdx >= 0 && this.names[this.typeIdx[shapeIdx]!] === 'IFCPRODUCTDEFINITIONSHAPE') out.push(this.entityAt(i));
+    }
+    return out;
+  }
+
   ofType(name: string): StepEntity[] {
     const hit = this.typeLists.get(name);
     if (hit) return hit;
@@ -211,6 +227,11 @@ export class StepEntities {
   get(id: number): StepEntity | undefined {
     const i = this.ix.indexOf(id);
     return i < 0 ? undefined : this.ix.entityAt(i);
+  }
+
+  /** Entidades cujo `args[5]` é posicionamento e `args[6]` aponta para um `IFCPRODUCTDEFINITIONSHAPE`. */
+  productsWithShape(): StepEntity[] {
+    return this.ix.productsWithShape();
   }
 
   has(id: number): boolean {
@@ -308,9 +329,18 @@ export function parseStep(text: string, onProgress?: (done: number, total: numbe
       r.expect('(');
       const inicio = r.pos;
       r.skip();
+      let ref5 = 0;
+      let ref6 = 0;
+      let arg = 0;
       if (!r.take(')')) {
         for (;;) {
-          r.skipValue();
+          if (arg === 5 || arg === 6) {
+            const ref = r.tryRef();
+            if (ref === null) r.skipValue();
+            else if (arg === 5) ref5 = ref;
+            else ref6 = ref;
+          } else r.skipValue();
+          arg++;
           r.skip();
           if (r.take(',')) continue;
           r.expect(')');
@@ -318,7 +348,7 @@ export function parseStep(text: string, onProgress?: (done: number, total: numbe
         }
       }
       r.take(';');
-      if (type) ix.push(id, type, inicio);
+      if (type) ix.push(id, type, inicio, ref5 && ref6 ? ref6 : 0);
     } catch {
       broken++;
       const next = text.indexOf(';', r.pos);

@@ -13,6 +13,12 @@ import { rotuloDaCategoria, type CategoriaPeca } from './conformidadeConexoes.ts
 /** Peça de tubulação do catálogo (as mesmas categorias das regras de conexão). */
 export type PecaDoCatalogo = CategoriaPeca;
 
+/** Outra família do catálogo que atende a mesma peça em bitolas que a família principal não tem. */
+export interface FamiliaAlternativaDaPeca {
+  familiaId: string;
+  bitolas: readonly number[];
+}
+
 /** O que a série vende de uma peça. */
 export interface DefinicaoDaPeca {
   /** DN (mm) vendidos; `null` = todas as bitolas da série. */
@@ -23,6 +29,8 @@ export interface DefinicaoDaPeca {
   pares?: readonly (readonly [number, number])[];
   /** `false` = a série declara que não vende esta peça (motivo `peca_inexistente`). Ausente = vende nas bitolas acima. */
   disponivel?: boolean;
+  /** Famílias alternativas do catálogo para bitolas que a principal não oferece (ex.: luva roscável). */
+  alternativas?: readonly FamiliaAlternativaDaPeca[];
 }
 
 /** Catálogo de uma série (a chave é a família do tubo, em `CATALOGO_DAS_SERIES`). */
@@ -30,6 +38,11 @@ export interface CatalogoDaSerie {
   /** Nome curto da série para os motivos. */
   serie: string;
   pecas: Partial<Record<PecaDoCatalogo, DefinicaoDaPeca>>;
+  /**
+   * Redução especial por par de bitolas (`maiorxmenor`, mm): família que substitui `regras.reducao` naquele par (ficha 031:
+   * a bucha longa 50x40 da linha de esgoto). Ausente = vale `regras.reducao`.
+   */
+  reducaoPorPar?: Readonly<Record<string, string>>;
 }
 
 /** Código estável do motivo de peça ausente. Nunca renomear: a interface e os testes dependem dele. */
@@ -75,9 +88,21 @@ const mesmo = (a: number, b: number): boolean => Math.abs(a - b) <= TOLERANCIA_D
 const dn = (...v: number[]): readonly number[] => v;
 const par = (...p: [number, number][]): readonly (readonly [number, number])[] => p;
 
+const CATALOGO_AGUA_FRIA_SOLDAVEL: CatalogoDaSerie = {
+  serie: 'água fria soldável',
+  pecas: {
+    luva: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
+    curva90: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [90] },
+    curva45: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [45] },
+    te: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [90] },
+    reducao: { bitolas: null, pares: par([25, 20], [32, 25], [40, 32], [50, 25], [60, 50], [75, 60], [110, 75]) },
+    tampao: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
+  },
+};
+
 /** Chave: família do tubo (`regras.tubo`) → catálogo da série. */
 export const CATALOGO_DAS_SERIES: Readonly<Record<string, CatalogoDaSerie>> = {
-  fam_krona_esgoto_tubo_corte: {
+  fam_pvc_esgoto_tubo_corte: {
     serie: 'esgoto PVC',
     pecas: {
       luva: { bitolas: dn(40, 50, 75, 100, 150, 200) },
@@ -85,26 +110,32 @@ export const CATALOGO_DAS_SERIES: Readonly<Record<string, CatalogoDaSerie>> = {
       curva45: { bitolas: dn(40, 50, 75, 100, 150, 200), angulos: [45] },
       te: { bitolas: dn(50, 75, 100, 150, 200), angulos: [90] },
       juncao45: { bitolas: dn(50, 75, 100, 150, 200), angulos: [45] },
-      reducao: { bitolas: null, pares: par([75, 50], [100, 50], [100, 75], [200, 150]) },
+      reducao: { bitolas: null, pares: par([50, 40], [75, 50], [100, 50], [100, 75], [200, 150]) },
       tampao: { bitolas: dn(40, 50, 75, 100, 150, 200) },
     },
+    // Redução 50 x 40 é a bucha longa da linha normal (bitola composta própria).
+    reducaoPorPar: { '50x40': 'fam_pvc_esgoto_bucha' },
   },
-  fam_krona_soldavel_tubo_corte: {
-    serie: 'água fria soldável',
+  fam_pvc_soldavel_tubo_corte: CATALOGO_AGUA_FRIA_SOLDAVEL,
+  fam_pvc_soldavel_tubo: CATALOGO_AGUA_FRIA_SOLDAVEL,
+  fam_tubo_agua_fria: {
+    serie: 'água fria PVC soldável',
     pecas: {
       luva: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
       curva90: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [90] },
       curva45: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [45] },
       te: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [90] },
-      reducao: { bitolas: null, pares: par([25, 20], [32, 25], [40, 32], [50, 25], [60, 50], [75, 60], [110, 75]) },
-      tampao: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
+      reducao: { bitolas: null, pares: par([25, 20], [32, 25], [40, 32], [50, 40], [75, 50], [110, 75]) },
     },
   },
   fam_eletrica_tubo_corte: {
     serie: 'eletroduto rígido',
     pecas: {
       curva90: { bitolas: dn(20, 25, 32), angulos: [90] },
-      luva: { bitolas: dn(20, 25) },
+      te: { bitolas: dn(20, 25, 32), angulos: [90] },
+      // A luva soldável tem 20 e 25; para 32 a série usa a luva roscável do catálogo (de 3/4” a 4”).
+      luva: { bitolas: dn(20, 25), alternativas: [{ familiaId: 'fam_eletrica_luva_roscavel', bitolas: dn(32) }] },
+      reducao: { bitolas: null, pares: par([25, 20], [32, 20], [32, 25]) },
     },
   },
   fam_tubo_vent: {
@@ -173,6 +204,75 @@ export const CATALOGO_DAS_SERIES: Readonly<Record<string, CatalogoDaSerie>> = {
 /** Catálogo da série do tubo `tuboId` (família do trecho); `undefined` = não restringe. */
 export function catalogoDaSerie(tuboId: string | undefined): CatalogoDaSerie | undefined {
   return tuboId === undefined ? undefined : CATALOGO_DAS_SERIES[tuboId];
+}
+
+/** Famílias de redução especiais da série do tubo (por par de bitolas); vazio se não há. */
+export function familiasDeReducaoEspeciais(tuboId: string | undefined): readonly string[] {
+  return Object.values(catalogoDaSerie(tuboId)?.reducaoPorPar ?? {});
+}
+
+/** Famílias alternativas de peças da série (ex.: luva roscável); vazio se não há. */
+export function familiasAlternativasDaSerie(tuboId: string | undefined): readonly string[] {
+  const catalogo = catalogoDaSerie(tuboId);
+  if (!catalogo) return [];
+  const ids = new Set<string>();
+  for (const def of Object.values(catalogo.pecas)) {
+    for (const alt of def?.alternativas ?? []) ids.add(alt.familiaId);
+  }
+  return [...ids];
+}
+
+/** O que se olha de uma família para saber as medidas que ela aceita. */
+interface FamiliaComMedidas {
+  parametros: ReadonlyArray<{ id: string; opcoes?: ReadonlyArray<{ valor: unknown }> }>;
+}
+
+/** A família aceita a medida? Só a lista de opções de `DN`/`DN2` limita. */
+export function familiaAceitaDn(
+  familia: FamiliaComMedidas,
+  dn: number,
+  id = 'DN',
+): boolean {
+  const param = familia.parametros.find((p) => p.id === id);
+  if (param?.opcoes && param.opcoes.length > 0) {
+    return param.opcoes.some((o) => {
+      const v = typeof o.valor === 'number' ? o.valor : Number(o.valor);
+      return Number.isFinite(v) && mesmo(v, dn);
+    });
+  }
+  // Sem lista de opções, a medida é livre (ou a família não tem o parâmetro): os tipos são atalhos, não limite.
+  return true;
+}
+
+/**
+ * Família que a conexão deve usar na bitola: a pedida quando o catálogo e a família (se conhecida) a atendem; senão a primeira
+ * alternativa do catálogo compatível. `null` quando nenhuma serve (não há peça invisível: o chamador avisa).
+ */
+export function familiaDaPecaNoCatalogo(
+  catalogo: CatalogoDaSerie | undefined,
+  peca: PecaDoCatalogo,
+  dns: readonly number[],
+  familiaPedida: string,
+  familias?: Readonly<Record<string, FamiliaComMedidas>>,
+): string | null {
+  if (!catalogo || peca !== 'luva') return familiaPedida;
+  const def = catalogo.pecas[peca];
+  if (!def) return familiaPedida;
+  const principal = dns[0] ?? 0;
+  const aceitaFam = (id: string): boolean => {
+    const fam = familias?.[id];
+    return fam === undefined || familiaAceitaDn(fam, principal);
+  };
+  const aceitaBitolas = (bitolas: readonly number[] | null): boolean => bitolas === null || bitolas.some((b) => mesmo(b, principal));
+  if (familiaPedida !== '' && aceitaFam(familiaPedida)) {
+    if (aceitaBitolas(def.bitolas)) return familiaPedida;
+    const propria = (def.alternativas ?? []).find((a) => a.familiaId === familiaPedida);
+    if (propria && aceitaBitolas(propria.bitolas)) return familiaPedida;
+  }
+  for (const alt of def.alternativas ?? []) {
+    if (aceitaBitolas(alt.bitolas) && aceitaFam(alt.familiaId)) return alt.familiaId;
+  }
+  return null;
 }
 
 /** Nome da peça com o DN (e o ramal, no tê/junção; e o par, na redução), para os avisos do motor. */
@@ -269,8 +369,10 @@ export function avaliarPecaNoCatalogo(catalogo: CatalogoDaSerie | undefined, pec
   const principal = dns[0] ?? 0;
   const ehDerivacao = peca === 'te' || peca === 'juncao45';
   const ramal = ehDerivacao ? (dns[2] ?? principal) : principal;
-  if (def.bitolas !== null && !def.bitolas.includes(principal)) {
-    return semPeca({ codigo: 'bitola_fora_da_serie', peca, nome: nomeDaPecaNoCatalogo(peca, dns), serie: catalogo.serie, dn: principal, dn2: ehDerivacao && !mesmo(ramal, principal) ? ramal : undefined, bitolas: def.bitolas });
+  const alternativaAtende = (def.alternativas ?? []).some((a) => a.bitolas.some((b) => mesmo(b, principal)));
+  if (def.bitolas !== null && !def.bitolas.includes(principal) && !alternativaAtende) {
+    const vendidas = [...new Set([...def.bitolas, ...(def.alternativas ?? []).flatMap((a) => a.bitolas)])].sort((a, b) => a - b);
+    return semPeca({ codigo: 'bitola_fora_da_serie', peca, nome: nomeDaPecaNoCatalogo(peca, dns), serie: catalogo.serie, dn: principal, dn2: ehDerivacao && !mesmo(ramal, principal) ? ramal : undefined, bitolas: vendidas });
   }
   if (ehDerivacao && !mesmo(ramal, principal)) {
     const composicao = comporPecaNoCatalogo(catalogo, peca, dns);

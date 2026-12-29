@@ -52,6 +52,8 @@ const LINEARES: Record<string, string> = {
   tubo: 'tuboTool.ts',
   // Eletroduto (ficha C3): mesmo motor de traço do Tubo, configurado para o contexto elétrico.
   eletroduto: 'tuboTool.ts',
+  // Duto (ficha 031): mesmo motor de traço do Tubo, configurado com as famílias de duto.
+  duto: 'tuboTool.ts',
   // Rota de fuga (ficha M98): polilinha de cliques pelo núcleo comum (RascunhoPolilinha).
   rotaFuga: 'rotaFugaTool.ts',
   // SUPLEMENTOS (fase H): a ferramenta de suplemento recebe os pontos já com os snaps do núcleo comum.
@@ -70,7 +72,7 @@ const EXCECOES_TODO: Record<string, string> = {
 /** Ferramentas que não traçam elemento linear (seleção, edição, inserção por clique único, anotação pontual). */
 const SEM_TRACADO = new Set([
   'select', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'move', 'copy', 'rotate', 'mirror', 'array',
-  'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'measure', 'level', 'rehost', 'attachroof', 'detachroof', 'detachall', 'pool', 'poolContour', 'openingFace', 'openingShaft', 'text', 'room', 'tag', 'paste', 'column', 'footing', 'component', 'furniture',
+  'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'measure', 'level', 'rehost', 'attachroof', 'detachroof', 'detachall', 'pool', 'poolContour', 'openingFace', 'openingShaft', 'text', 'room', 'tag', 'paste', 'column', 'footing', 'pile', 'component', 'furniture',
   // Anotações pontuais (um clique): cota de nível, cota de coordenada e seta de norte; e a cota de ponto do terreno.
   'spotElevation', 'spotCoordinate', 'northArrow', 'terrainSpot',
   // Definir norte (N3): dois cliques só medem o ângulo; não criam elemento no modelo.
@@ -79,6 +81,9 @@ const SEM_TRACADO = new Set([
   // no ambiente + Enter): não traçam polilinha, portanto ficam em SEM_TRACADO. `rotaFuga` (M98) traça polilinha pelo núcleo
   // comum e está em LINEARES. Bandeja e Interruptor seguem placeholders da M01, sem traçado.
   'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente',
+  // Vegetação (0.3.0): Planta e Trepadeira inserem com um clique (a parede é o hospedeiro); o Pincel pinta espalhamento
+  // por arraste ou fecha região/cerca por cliques. Nenhum cria elemento linear ou polilinha.
+  'planta', 'pincel', 'trepadeira',
 ]);
 
 function idsDoRegistro(): string[] {

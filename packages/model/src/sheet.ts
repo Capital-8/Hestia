@@ -1,7 +1,11 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Id, Project } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
+import { sheetMargins, type SheetMargins } from './sheetMargins.ts';
 import { paperMmValid, type SheetStampRef } from './stamp.ts';
+import type { EquipamentoEspecificacao } from './preventivoEspecificacoes.ts';
+import type { EstiloDetalhamentoConfig } from './estiloDetalhamento.ts';
+import type { DetalhePreventivoId } from './detalhesPreventivo.ts';
 
 /**
  * Pranchas (decisão 0022): folha de papel com moldura, carimbo e vistas (planta, corte ou 3D) em escala. Tudo em mm de
@@ -13,7 +17,7 @@ export type SheetOrientation = 'landscape' | 'portrait';
 export const SHEET_SIZES: readonly SheetSize[] = ['A0', 'A1', 'A2', 'A3', 'A4'];
 export const SHEET_ORIENTATIONS: readonly SheetOrientation[] = ['landscape', 'portrait'];
 
-/** Dimensões da folha ISO 216 em mm, na orientação de retrato (largura × altura). */
+/** Dimensões da folha em mm, na orientação de retrato (largura × altura). */
 export const SHEET_PAPER_MM: Record<SheetSize, { w: number; h: number }> = {
   A0: { w: 841, h: 1189 },
   A1: { w: 594, h: 841 },
@@ -39,6 +43,46 @@ export interface TitleBlock {
   responsible?: string;
   status?: string;
   free?: string;
+  /** Título do projeto preventivo no carimbo próprio; ausente = usa `project`. */
+  preventiveTitle?: string;
+  /** Situação da análise no carimbo do preventivo; ausente = usa `status`. */
+  analysisStatus?: string;
+  /** Registro profissional do responsável técnico. */
+  responsibleRegistration?: string;
+  /** Segundo responsável técnico e seu registro profissional. */
+  responsible2?: string;
+  responsible2Registration?: string;
+  /** Escritório (nome e contato) e área construída, mostrados pelos selos; ausentes = vazios. */
+  officeName?: string;
+  officeContact?: string;
+  builtArea?: string;
+}
+
+/** Campos da obra e do escritório que o projeto guarda uma vez e todas as pranchas herdam. */
+export const PROJECT_TITLE_KEYS = [
+  'project', 'client', 'address', 'builtArea', 'status', 'author', 'responsible', 'responsibleRegistration',
+  'responsible2', 'responsible2Registration', 'officeName', 'officeContact',
+] as const;
+export type ProjectTitleKey = (typeof PROJECT_TITLE_KEYS)[number];
+
+/** Dados da obra e do escritório do projeto (opcional em `Project.titleData`); `logo` é uma data URL PNG/JPEG. */
+export type ProjectTitleData = Partial<Record<ProjectTitleKey, string>> & { logo?: string };
+
+/**
+ * Carimbo que a prancha mostra: o campo preenchido na própria prancha vence; vazio herda o do projeto. O nome da obra
+ * igual ao nome do arquivo foi preenchido sozinho na criação da prancha, então também herda. Sem `titleData` (projeto
+ * antigo) nada muda.
+ */
+export function effectiveTitleBlock(p: { name?: string; titleData?: ProjectTitleData }, s: { titleBlock: TitleBlock }): TitleBlock {
+  const data = p.titleData;
+  if (!data) return s.titleBlock;
+  const tb: TitleBlock = { ...s.titleBlock };
+  for (const k of PROJECT_TITLE_KEYS) {
+    const inherited = data[k]?.trim();
+    const own = tb[k]?.trim();
+    if (inherited && (!own || (k === 'project' && own === p.name?.trim()))) tb[k] = data[k]!;
+  }
+  return tb;
 }
 
 /**
@@ -60,32 +104,83 @@ export interface SheetView3DCamera {
 }
 
 /** Tabela/quadro do programa que pode ir para a prancha (quantitativos e materiais). */
-export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings';
+export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings' | 'columns' | 'beams' | 'footings' | 'ferros' | 'resumoAco' | 'tabelaPesos';
+
+/** Faixa de linhas (índices do quadro completo, fim exclusivo) de um bloco lado a lado da tabela na prancha. */
+export interface SheetTableBlock {
+  linhaInicio: number;
+  linhaFim: number;
+}
+
+/** Tipo de elemento com detalhe de armadura na prancha (sapata inclui bloco sob estaca). */
+export type ArmaduraDetailKind = 'column' | 'beam' | 'footing' | 'pile';
+
+/** Parte desenhada do detalhe de armadura (elevação, corte/seção ou planta). */
+export type ArmaduraDetailPart = 'elevation' | 'section' | 'plan';
 
 /** O que a vista mostra: planta de um nível, planta de área, tabela de áreas, diagrama unifilar, corte/elevação ou o 3D vetorial. */
 export type SheetViewSource =
   /** `planId` ausente = planta padrão do nível (prancha antiga); presente e válido = planta adicional (decisão 0060 §6). */
   | { kind: 'plan'; levelId: Id; planId?: Id }
   | { kind: 'areaPlan'; planId: Id }
-  | { kind: 'areaTable' }
-  /** Tabela/quadro do programa (esquadrias, ambientes, paredes, materiais, pisos, lajes, forros, telhados, escadas, rampas, guarda-corpos). */
-  | { kind: 'scheduleTable'; table: SheetScheduleTable }
+  /**
+   * Quadro de áreas. Sem `scope` (ou `'rooms'`) é o quadro geral das plantas de área; `scope: 'levels'` é o quadro de
+   * áreas por pavimento (área fechada, externas computadas e área construída, com total), filtrado por `levelId` quando presente.
+   */
+  | { kind: 'areaTable'; scope?: 'rooms' | 'levels'; levelId?: Id }
+  /**
+   * Tabela/quadro do programa (esquadrias, ambientes, paredes, materiais, pisos, lajes, forros, telhados, escadas,
+   * rampas, guarda-corpos, ferros, resumo de aço e tabela dos pesos). Em `ferros`/`resumoAco`/`tabelaPesos`, `elementId`,
+   * `marca`+`elementKind` ou `elementoIds` restringem a tabela aos elementos escolhidos; ausentes = projeto inteiro.
+   * `blocos` (opcional, aditivo) quebra a tabela em blocos lado a lado na mesma folha, repetindo título/cabeçalho em
+   * cada bloco; `perdaPct` (opcional) é o acréscimo percentual do peso.
+   */
+  | { kind: 'scheduleTable'; table: SheetScheduleTable; elementId?: Id; marca?: string; elementKind?: ArmaduraDetailKind; elementoIds?: Id[]; blocos?: SheetTableBlock[]; perdaPct?: number }
+  /**
+   * Detalhe de armadura (apresentação, sem cálculo): desenho de um elemento estrutural (por id) ou de uma marca
+   * (`marca` + `elementKind`), com as barras que o usuário montou. `part` escolhe a vista (elevação/corte/planta);
+   * ausente = todas as partes do tipo, com as escalas de convenção (`PARTES_DETALHE_ARMADURA`).
+   */
+  | {
+      kind: 'armaduraDetail';
+      elementId?: Id;
+      marca?: string;
+      elementKind?: ArmaduraDetailKind;
+      part?: ArmaduraDetailPart;
+      /** Aditivo: desenho(s) da composição do detalhamento de `elementId` (ids juntados com "+"), em tamanho de papel fixo. */
+      desenho?: string;
+    }
   /** Lista automática das pranchas do projeto (número, título e revisão), desenhada em mm de papel. */
   | { kind: 'sheetList' }
-  /** Legenda elétrica automática das famílias usadas na planta do nível (`levelId`); ausente = projeto inteiro. */
-  | { kind: 'mepLegend'; levelId?: Id; planId?: Id }
+  /**
+   * Legenda elétrica automática das famílias usadas na planta do nível (`levelId`); ausente = projeto inteiro.
+   * `part` ausente = legenda completa; `'electrical'` só a parte elétrica; `'fire'` só incêndio e sinalização
+   * (usado quando a legenda completa não cabe da prancha e é dividida em duas vistas).
+   */
+  | { kind: 'mepLegend'; levelId?: Id; planId?: Id; part?: 'electrical' | 'fire' | 'hydraulic' }
   /** Quadro de cargas de um quadro; `quadroId` ausente ou null = quadro virtual "Sem quadro". */
   | { kind: 'loadSchedule'; quadroId?: Id | null }
-  /** Tabela MEP: quantitativos elétricos ou hidráulicos do projeto. */
-  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' }
+  /** Tabela MEP: quantitativos elétricos, hidráulicos ou de sinalização (placas por combinação). */
+  /** `fiacao`: a "Legenda de fiação" (números no círculo) da planta elétrica do nível. */
+  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' | 'placas' | 'incendio' | 'fiacao'; levelId?: Id; planId?: Id }
+  /** Quadro de especificação de um equipamento do preventivo (0.3.0), com campos editáveis no projeto. */
+  | { kind: 'preventivoTable'; equipamento: EquipamentoEspecificacao }
+  /** Quadro de notas gerais do preventivo (0.3.0), editável no projeto. */
+  | { kind: 'preventivoNotes' }
   /** Tabela do dimensionamento hidráulico simplificado (frente c-dimens), em mm de papel; não depende de escala. */
   | { kind: 'tabelaDimensionamentoHidraulico' }
   /** Diagrama unifilar do quadro de cargas; `quadroId` ausente = quadro virtual "Sem quadro". */
   | { kind: 'unifilar'; quadroId?: Id }
+  /** Esquema de montagem de um quadro (vista de frente com a fiação e os números dos circuitos). */
+  | { kind: 'esquemaQuadro'; quadroId: Id }
   | { kind: 'section'; sectionId: Id }
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }
-  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera }
+  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera; hidden?: import('./graphics.ts').ViewHidden; viewId?: Id }
+  /** Detalhe construtivo do preventivo (altura de placas, extintor, abrigo de mangueira, recalque, gás, acionador): desenho próprio na escala da vista; `valores` (mm) trocam os valores típicos. */
+  | { kind: 'detalhePreventivo'; detalhe: DetalhePreventivoId; valores?: Record<string, number> }
+  /** Plano de emergência de um nível: a planta com "você está aqui", ponto de encontro, rotas de saída tracejadas, equipamentos e legenda própria. `planId` = planta de disciplina; `aquiId` = o "você está aqui" (componente) a mostrar, ausente = todos do nível. */
+  | { kind: 'planoEmergencia'; levelId: Id; planId?: Id; aquiId?: Id }
   /** Texto livre na prancha (layout livre): o texto quebra nas linhas da caixa; a escala não se aplica. */
   | { kind: 'freeText'; text: string; sizeMm: number; align?: 'left' | 'center' | 'right' }
   /** Imagem livre na prancha (data URL PNG/JPEG), ajustada à caixa sem deformar. */
@@ -118,6 +213,8 @@ export interface SheetViewLabelConfig {
   showScale?: boolean;
   /** Linha sob o nome. */
   rule?: boolean;
+  /** Folga (mm de papel) além da largura do texto quando a linha segue o texto; ausente = metade da caixa (padrão). */
+  ruleSlackMm?: number;
 }
 
 /**
@@ -154,6 +251,8 @@ export interface SheetViewport {
   offset?: Vec2;
   /** Recorta o desenho à caixa. `false` deixa o desenho transbordar (útil para detalhes). Ausente = recorta. */
   clip?: boolean;
+  /** Desenha marcas de corte/elevação na planta desta vista. `false` esconde só as marcas; ausente = mostra. */
+  showSectionMarks?: boolean;
   /** Desenha a moldura fina da vista. Ausente = desenha. */
   frame?: boolean;
   /** Como a legenda aparece. Ausente = legenda padrão. */
@@ -168,6 +267,13 @@ export interface SheetViewport {
    * Revit — e mover a vista desloca a âncora junto.
    */
   anchor?: Vec2;
+  /**
+   * Ponto do modelo (m) preso à âncora do papel: é ele que cai em `viewportAnchor`. Gravado ao criar/mover/reenquadrar
+   * a vista; ausente (arquivo antigo) = o centro do conteúdo recalculado a cada desenho, como antes.
+   */
+  anchorModel?: Vec2;
+  /** Perfil "Estilo de detalhamento" desta vista na prancha (aditivo, opcional; vence o da prancha). */
+  estiloDetalhamento?: EstiloDetalhamentoConfig;
 }
 
 /** Linha da tabela de revisões do carimbo (Revit: *Sheet Issues/Revisions*, ArchiCAD: *Revision History*). */
@@ -188,6 +294,8 @@ export interface Sheet {
   orientation: SheetOrientation;
   /** Margem entre a borda da folha e a moldura (mm). */
   margin: number;
+  /** Margem por lado (mm); ausente = `margin` nos quatro. */
+  margins?: SheetMargins;
   titleBlock: TitleBlock;
   viewports: SheetViewport[];
   /** Histórico de revisões mostrado no carimbo; ausente = nenhuma revisão listada. */
@@ -204,6 +312,8 @@ export interface Sheet {
   stamp?: SheetStampRef;
   /** Guias de alinhamento da prancha (mm de papel): `x` = linha vertical, `y` = horizontal. */
   guides?: SheetGuide[];
+  /** Perfil "Estilo de detalhamento" da prancha (aditivo, opcional; usado nas vistas de armadura). */
+  estiloDetalhamento?: EstiloDetalhamentoConfig;
 }
 
 /** Guia de alinhamento: linha que atrai as vistas ao mover e redimensionar. Não sai no PDF nem no DXF. */
@@ -220,9 +330,10 @@ export function sheetDimsMm(s: Pick<Sheet, 'size' | 'orientation'> & Partial<Pic
 }
 
 /** Área de desenho de uma vista: a folha menos a margem. Vistas precisam caber nela. */
-export function sheetInnerBox(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm'>>): { x0: number; y0: number; x1: number; y1: number } {
+export function sheetInnerBox(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm' | 'margins'>>): { x0: number; y0: number; x1: number; y1: number } {
   const d = sheetDimsMm(s);
-  return { x0: s.margin, y0: s.margin, x1: d.w - s.margin, y1: d.h - s.margin };
+  const m = sheetMargins(s);
+  return { x0: m.left, y0: m.bottom, x1: d.w - m.right, y1: d.h - m.top };
 }
 
 export const emptyTitleBlock = (): TitleBlock => ({ project: '', client: '', author: '', date: '', revision: '' });
@@ -239,6 +350,9 @@ export function sheetViewLabelIssue(cfg: SheetViewLabelConfig | undefined, lang:
   if (!validLabelSize(cfg.nameSizeMm) || !validLabelSize(cfg.scaleSizeMm) || !validLabelSize(cfg.numberSizeMm)) {
     return translate(lang, 'md_cmd_viewport_label_size');
   }
+  if (cfg.ruleSlackMm !== undefined && !(Number.isFinite(cfg.ruleSlackMm) && cfg.ruleSlackMm >= 0)) {
+    return translate(lang, 'md_cmd_viewport_label_size');
+  }
   return null;
 }
 
@@ -249,6 +363,11 @@ export function sheetIssue(s: Sheet, lang: Lang = 'pt'): string | null {
   if (s.paperMm !== undefined && !paperMmValid(s.paperMm)) return translate(lang, 'md_cmd_sheet_size_unknown');
   const d = sheetDimsMm(s);
   if (!(Number.isFinite(s.margin) && s.margin >= 0 && s.margin * 2 < Math.min(d.w, d.h))) return translate(lang, 'md_cmd_sheet_margin_invalid');
+  if (s.margins) {
+    const m = s.margins;
+    const ok = [m.left, m.right, m.top, m.bottom].every((n) => Number.isFinite(n) && n >= 0) && m.left + m.right < d.w && m.top + m.bottom < d.h;
+    if (!ok) return translate(lang, 'md_cmd_sheet_margin_invalid');
+  }
   if (s.guides?.some((g) => !Number.isFinite(g.at) || (g.axis !== 'x' && g.axis !== 'y'))) return translate(lang, 'md_cmd_sheet_margin_invalid');
   const labelIssue = sheetViewLabelIssue(s.viewLabel, lang);
   if (labelIssue) return labelIssue;
@@ -256,12 +375,13 @@ export function sheetIssue(s: Sheet, lang: Lang = 'pt'): string | null {
 }
 
 /** Motivo de recusa de uma vista na prancha, ou null. Vista fora da área de desenho da folha é recusada. */
-export function viewportIssue(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm'>>, v: SheetViewport, lang: Lang = 'pt'): string | null {
+export function viewportIssue(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm' | 'margins'>>, v: SheetViewport, lang: Lang = 'pt'): string | null {
   if (!finite(v.at)) return translate(lang, 'md_cmd_viewport_position');
   if (!(Number.isFinite(v.size.w) && Number.isFinite(v.size.h) && v.size.w > 0 && v.size.h > 0)) return translate(lang, 'md_cmd_viewport_size');
   if (!(Number.isFinite(v.scale) && v.scale > 0)) return translate(lang, 'md_cmd_viewport_scale');
   if (v.offset !== undefined && !finite(v.offset)) return translate(lang, 'md_cmd_viewport_offset');
   if (v.anchor !== undefined && !finite(v.anchor)) return translate(lang, 'md_cmd_viewport_anchor');
+  if (v.anchorModel !== undefined && !finite(v.anchorModel)) return translate(lang, 'md_cmd_viewport_anchor');
   if (
     !validLabelSize(v.label?.sizeMm) ||
     !validLabelSize(v.label?.nameSizeMm) ||
@@ -335,6 +455,8 @@ export interface ResolvedViewportLabelStyle {
   number: string;
   scaleBar: boolean;
   rule: boolean;
+  /** Folga da linha sob o texto; ausente = regra antiga (metade da caixa). */
+  ruleSlackMm?: number;
 }
 
 /** Proporção padrão da escala em relação ao nome em projetos novos. */
@@ -398,6 +520,7 @@ export function resolveViewportLabel(
     number: vp?.number?.trim() || v.number?.trim() || numberText || '',
     scaleBar: vp?.scaleBar === true,
     rule: vp?.rule ?? sh?.rule ?? pr?.rule ?? true,
+    ...((vp?.ruleSlackMm ?? sh?.ruleSlackMm ?? pr?.ruleSlackMm) !== undefined ? { ruleSlackMm: vp?.ruleSlackMm ?? sh?.ruleSlackMm ?? pr?.ruleSlackMm } : {}),
   };
 }
 
@@ -424,6 +547,7 @@ export function normalizedSheetViewLabel(cfg: SheetViewLabelConfig | undefined):
     showNumber: base.showNumber === true,
     showScale: base.showScale !== false,
     rule: base.rule !== false,
+    ...(base.ruleSlackMm !== undefined ? { ruleSlackMm: base.ruleSlackMm } : {}),
   };
 }
 

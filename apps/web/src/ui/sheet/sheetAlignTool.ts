@@ -7,7 +7,7 @@ import {
   type Sheet,
   type SheetViewport,
 } from '@hestia/model';
-import { levelBox, type SheetDrawList, type SheetGroup, type SheetPoint } from '@hestia/render';
+import { levelBox, toPaper, viewMappingOf, viewportModelPoint, type SheetDrawList, type SheetGroup, type SheetPoint } from '@hestia/render';
 import { alignFeaturesAt, type AlignKind, type AlignPrefer } from '@hestia/tools';
 import { t, type Lang } from '../../editor/i18n.ts';
 
@@ -75,13 +75,6 @@ const EPS_AXIS = 1e-6;
 const EPS_PARALLEL = 1e-3;
 const EPS_ALIGNED = 1e-6;
 
-interface ViewMapping {
-  anchor: PaperPoint;
-  centre: PaperPoint;
-  /** mm de papel por metro do mundo. */
-  k: number;
-}
-
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
 /** Centro da caixa do nível, a mesma conta do render (`planPartsOf`); sem paredes, a origem. */
@@ -89,24 +82,6 @@ function levelCentre(project: Project, levelId: Id): PaperPoint {
   const b = levelBox(project, levelId);
   return b ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : { x: 0, y: 0 };
 }
-
-const viewMappingOf = (vp: SheetViewport, centre: PaperPoint): ViewMapping => ({
-  anchor: viewportAnchor(vp),
-  centre,
-  k: 1000 / vp.scale,
-});
-
-/** Mundo → papel: o centro do conteúdo cai na âncora da vista, como em `toPaper` do render. */
-const toPaper = (m: ViewMapping, p: PaperPoint): PaperPoint => ({
-  x: m.anchor.x + (p.x - m.centre.x) * m.k,
-  y: m.anchor.y + (p.y - m.centre.y) * m.k,
-});
-
-/** Papel → mundo: a inversa de `toPaper`, usada para consultar o Alinhar do modelo no ponto do cursor. */
-const toWorld = (m: ViewMapping, p: PaperPoint): PaperPoint => ({
-  x: m.centre.x + (p.x - m.anchor.x) / m.k,
-  y: m.centre.y + (p.y - m.anchor.y) / m.k,
-});
 
 const feature = (
   key: string,
@@ -200,8 +175,15 @@ function modelFeatures(
   }
   if (!(vp.scale > 0)) return [];
 
-  const m = viewMappingOf(vp, levelCentre(project, levelId));
-  const world = toWorld(m, at);
+  const m = viewMappingOf(vp, viewportModelPoint(project, vp, () => levelCentre(project, levelId)));
+  const ancora = viewportAnchor(vp);
+  /** Papel → mundo: a inversa de `toPaper`, usada para consultar o Alinhar do modelo no ponto do cursor. */
+  const toWorld = (p: PaperPoint): PaperPoint => ({
+    x: m.cx + (p.x - ancora.x) / m.k,
+    y: m.cy + (p.y - ancora.y) / m.k,
+  });
+  const paraPapel = toPaper(vp, m);
+  const world = toWorld(at);
   const features = alignFeaturesAt({
     project,
     levelId,
@@ -211,12 +193,12 @@ function modelFeatures(
     lang,
   });
   return features.map((f): SheetAlignFeature => {
-    const seg = f.seg ? { a: toPaper(m, f.seg.a), b: toPaper(m, f.seg.b) } : undefined;
+    const seg = f.seg ? { a: paraPapel(f.seg.a), b: paraPapel(f.seg.b) } : undefined;
     return {
       key: `${vp.id}:${f.key}`,
       label: f.label,
       kind: f.kind,
-      line: { p: toPaper(m, f.line.p), d: { x: f.line.d.x, y: f.line.d.y } },
+      line: { p: paraPapel(f.line.p), d: { x: f.line.d.x, y: f.line.d.y } },
       owner: { type: 'viewport', id: vp.id },
       distance: f.distance * m.k,
       ...(seg ? { seg } : {}),
@@ -349,7 +331,7 @@ export function sheetAlignFeatures(q: SheetAlignQuery): SheetAlignFeature[] {
     const group = i < q.drawList.groups.length - 1 ? q.drawList.groups[i] : undefined;
     out.push(...frameFeatures(vp, q.at, tol, lang));
     out.push(...modelFeatures(q.project, vp, q.at, q.zoom, prefer, lang));
-    if (vp.view.kind === 'section' || vp.view.kind === 'areaTable' || vp.view.kind === 'scheduleTable' || vp.view.kind === 'sheetList' || vp.view.kind === 'mepLegend' || vp.view.kind === 'loadSchedule' || vp.view.kind === 'mepTable' || vp.view.kind === 'tabelaDimensionamentoHidraulico' || vp.view.kind === 'unifilar' || vp.view.kind === 'familyDetail' || vp.view.kind === '3d') {
+    if (vp.view.kind === 'section' || vp.view.kind === 'areaTable' || vp.view.kind === 'scheduleTable' || vp.view.kind === 'armaduraDetail' || vp.view.kind === 'sheetList' || vp.view.kind === 'mepLegend' || vp.view.kind === 'loadSchedule' || vp.view.kind === 'mepTable' || vp.view.kind === 'preventivoTable' || vp.view.kind === 'preventivoNotes' || vp.view.kind === 'tabelaDimensionamentoHidraulico' || vp.view.kind === 'unifilar' || vp.view.kind === 'esquemaQuadro' || vp.view.kind === 'familyDetail' || vp.view.kind === 'detalhePreventivo' || vp.view.kind === 'planoEmergencia' || vp.view.kind === '3d') {
       out.push(...drawingFeatures(vp, group, q.at, tol, lang));
     }
   });

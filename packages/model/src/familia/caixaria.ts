@@ -10,6 +10,12 @@ import {
   type CaixaAfim,
 } from './caixariaCompilar.ts';
 import { FAMILIA_FORMATO, FAMILIA_VERSAO, LIMITES, type Familia } from './tipos.ts';
+import { capturarFrentesParaRemapear, remapearFrentesParaGrade } from './frentesRetangulo.ts';
+import { clonarSeguro } from './dependencias.ts';
+import {
+  removerItemDivisao as removerItemDivisaoBase,
+  removerPecaCaixaria as removerPecaCaixariaBase,
+} from './caixariaRemocao.ts';
 import type {
   Caixaria,
   DivisaoItem,
@@ -177,6 +183,29 @@ function espPadrao(f: Familia): number {
   return op && typeof op.esp === 'number' && Number.isFinite(op.esp) ? op.esp : 18;
 }
 
+/**
+ * Executa uma operação que muda as divisões do móvel preservando as frentes nos mesmos retângulos físicos.
+ * Sem frentes, o caminho é direto (sem cálculo extra). Em erro de remapeamento, restaura a árvore e as frentes.
+ */
+function comFrentesPreservadas(f: Familia, operacao: () => string | null): string | null {
+  const captura = capturarFrentesParaRemapear(f);
+  if (captura === null) return operacao();
+  if (typeof captura === 'string') return captura;
+  const cx = f.caixaria;
+  const raizAntes = cx === undefined ? null : clonarSeguro(cx.raiz);
+  const frentesAntes = cx?.frentes === undefined ? null : clonarSeguro(cx.frentes);
+  const erro = operacao();
+  if (erro !== null) return erro;
+  const erroRemapeamento = remapearFrentesParaGrade(f, captura);
+  if (erroRemapeamento === null) return null;
+  if (cx !== undefined) {
+    if (raizAntes !== null) cx.raiz = raizAntes;
+    if (frentesAntes !== null) cx.frentes = frentesAntes;
+    sincronizarCaixaria(f);
+  }
+  return erroRemapeamento;
+}
+
 function encontrarCaixaAfimDoVao(raiz: Vao, caixa: CaixaAfim, alvoId: string): CaixaAfim | null {
   if (raiz.id === alvoId) return caixa;
   const div = raiz.divisao;
@@ -238,42 +267,44 @@ export function dividirVao(
     return 'este vão já possui divisão no outro eixo; divida um dos sub-vãos';
   }
 
-  const ids = coletarIds(cx.raiz);
-  const itemId = gerarId('d', ids.itens);
-  const novoItem: DivisaoItem = recuoFrente !== undefined
-    ? { id: itemId, modo, valor, recuoFrente }
-    : { id: itemId, modo, valor };
+  return comFrentesPreservadas(f, () => {
+    const ids = coletarIds(cx.raiz);
+    const itemId = gerarId('d', ids.itens);
+    const novoItem: DivisaoItem = recuoFrente !== undefined
+      ? { id: itemId, modo, valor, recuoFrente }
+      : { id: itemId, modo, valor };
 
-  if (!vao.divisao) {
-    const idA = gerarId('v', ids.vaos);
-    const idB = gerarId('v', ids.vaos);
-    vao.divisao = { eixo, itens: [novoItem] };
-    vao.filhos = [{ id: idA }, { id: idB }];
-    empurrarPreenchimentoParaFilhos(vao);
-  } else {
-    const antigos = vao.divisao.itens;
-    const candidatos = [...antigos, novoItem];
-    const posicoes = posicaoEstimadaItem(f, cx, vaoId, eixo, candidatos);
-    const posNovo = posicoes[posicoes.length - 1]!;
-    let indiceInsercao = antigos.length;
-    for (let i = 0; i < antigos.length; i++) {
-      if (posNovo < posicoes[i]!) {
-        indiceInsercao = i;
-        break;
+    if (!vao.divisao) {
+      const idA = gerarId('v', ids.vaos);
+      const idB = gerarId('v', ids.vaos);
+      vao.divisao = { eixo, itens: [novoItem] };
+      vao.filhos = [{ id: idA }, { id: idB }];
+      empurrarPreenchimentoParaFilhos(vao);
+    } else {
+      const antigos = vao.divisao.itens;
+      const candidatos = [...antigos, novoItem];
+      const posicoes = posicaoEstimadaItem(f, cx, vaoId, eixo, candidatos);
+      const posNovo = posicoes[posicoes.length - 1]!;
+      let indiceInsercao = antigos.length;
+      for (let i = 0; i < antigos.length; i++) {
+        if (posNovo < posicoes[i]!) {
+          indiceInsercao = i;
+          break;
+        }
       }
+      vao.divisao.itens.splice(indiceInsercao, 0, novoItem);
+      const filhos = vao.filhos ?? [];
+      const novoFilho: Vao = { id: gerarId('v', ids.vaos) };
+      // O novo filho copia o preenchimento do irmão imediatamente anterior quando é de folha (gavetas etc.).
+      const anterior = filhos[indiceInsercao]?.preenchimento;
+      if (ehPreenchimentoDeFolha(anterior)) novoFilho.preenchimento = structuredClone(anterior);
+      filhos.splice(indiceInsercao + 1, 0, novoFilho);
+      vao.filhos = filhos;
     }
-    vao.divisao.itens.splice(indiceInsercao, 0, novoItem);
-    const filhos = vao.filhos ?? [];
-    const novoFilho: Vao = { id: gerarId('v', ids.vaos) };
-    // O novo filho copia o preenchimento do irmão imediatamente anterior quando é de folha (gavetas etc.).
-    const anterior = filhos[indiceInsercao]?.preenchimento;
-    if (ehPreenchimentoDeFolha(anterior)) novoFilho.preenchimento = structuredClone(anterior);
-    filhos.splice(indiceInsercao + 1, 0, novoFilho);
-    vao.filhos = filhos;
-  }
 
-  sincronizarCaixaria(f);
-  return null;
+    sincronizarCaixaria(f);
+    return null;
+  });
 }
 
 /** Divide um vão em `partes` iguais ao longo de `eixo`. */
@@ -297,23 +328,25 @@ export function dividirVaoEmIguais(
   if (!achado) return `vão “${vaoId}” não existe`;
   const { vao } = achado;
 
-  const ids = coletarIds(cx.raiz);
-  const itens: DivisaoItem[] = [];
-  for (let k = 1; k < partes; k++) {
-    const item: DivisaoItem = { id: gerarId('d', ids.itens), modo: 'proporcional', valor: k / partes };
-    if (recuoFrente !== undefined) item.recuoFrente = recuoFrente;
-    itens.push(item);
-  }
-  const filhos: Vao[] = [];
-  for (let k = 0; k < partes; k++) {
-    filhos.push({ id: gerarId('v', ids.vaos) });
-  }
+  return comFrentesPreservadas(f, () => {
+    const ids = coletarIds(cx.raiz);
+    const itens: DivisaoItem[] = [];
+    for (let k = 1; k < partes; k++) {
+      const item: DivisaoItem = { id: gerarId('d', ids.itens), modo: 'proporcional', valor: k / partes };
+      if (recuoFrente !== undefined) item.recuoFrente = recuoFrente;
+      itens.push(item);
+    }
+    const filhos: Vao[] = [];
+    for (let k = 0; k < partes; k++) {
+      filhos.push({ id: gerarId('v', ids.vaos) });
+    }
 
-  vao.divisao = { eixo, itens };
-  vao.filhos = filhos;
-  empurrarPreenchimentoParaFilhos(vao);
-  sincronizarCaixaria(f);
-  return null;
+    vao.divisao = { eixo, itens };
+    vao.filhos = filhos;
+    empurrarPreenchimentoParaFilhos(vao);
+    sincronizarCaixaria(f);
+    return null;
+  });
 }
 
 /** Altera modo, valor ou recuo frontal de uma prateleira/divisória existente. */
@@ -340,13 +373,15 @@ export function alterarDivisaoItem(
   const erro = validarItemDivisao(modo, valor, recuoFrente);
   if (erro !== null) return erro;
 
-  item.modo = modo;
-  item.valor = valor;
-  if (recuoFrente === undefined) delete item.recuoFrente;
-  else item.recuoFrente = recuoFrente;
+  return comFrentesPreservadas(f, () => {
+    item.modo = modo;
+    item.valor = valor;
+    if (recuoFrente === undefined) delete item.recuoFrente;
+    else item.recuoFrente = recuoFrente;
 
-  sincronizarCaixaria(f);
-  return null;
+    sincronizarCaixaria(f);
+    return null;
+  });
 }
 
 /** Remove a divisão e todos os sub-vãos de `vaoId`. */
@@ -357,10 +392,12 @@ export function removerDivisao(f: Familia, vaoId: string): string | null {
   const { vao } = achado;
   if (!vao.divisao) return `vão “${vaoId}” não possui divisão`;
 
-  delete vao.divisao;
-  delete vao.filhos;
-  sincronizarCaixaria(f);
-  return null;
+  return comFrentesPreservadas(f, () => {
+    delete vao.divisao;
+    delete vao.filhos;
+    sincronizarCaixaria(f);
+    return null;
+  });
 }
 
 
@@ -388,6 +425,7 @@ export function encontrarDivisaoPorPecaId(
 }
 
 export {
+  ALTURA_MAXIMA_BASCULANTE_MM,
   preencherVao,
   alterarEstruturaCaixaria,
   definirTampoCaixaria,
@@ -395,4 +433,13 @@ export {
   desvincularPecaCaixaria,
   revincularPecaCaixaria,
 } from './caixariaEstrutura.ts';
-export { removerPecaCaixaria, removerItemDivisao } from './caixariaRemocao.ts';
+
+/** Remove um item de divisão preservando as frentes nas mesmas regiões físicas. */
+export function removerItemDivisao(f: Familia, vaoId: string, itemId: string): string | null {
+  return comFrentesPreservadas(f, () => removerItemDivisaoBase(f, vaoId, itemId));
+}
+
+/** Remove a decisão de uma peça da caixaria preservando as frentes nas mesmas regiões físicas. */
+export function removerPecaCaixaria(f: Familia, pecaId: string): string | null {
+  return comFrentesPreservadas(f, () => removerPecaCaixariaBase(f, pecaId));
+}

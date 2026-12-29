@@ -148,6 +148,63 @@ pub fn fog_sample(camera: [f32; 3], direction: [f32; 3], distance_m: f32, params
     }
 }
 
+/// Estilo físico da névoa (espelha o modo físico de `shaders/fog.wgsl` usado pela ligação atmosférica).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FogPhysicalStyle {
+    /// Anisotropia da fase de Henyey–Greenstein em `[0, 0.95]`.
+    pub phase_g: f32,
+    /// Albedo espectral de espalhamento simples.
+    pub scatter_albedo: [f32; 3],
+    /// Fluxo médio do céu difuso em cd/m².
+    pub sky_flux_cd_m2: f32,
+}
+
+/// Marcha a névoa física com anisotropia configurável, albedo de espalhamento e céu difuso
+/// (espelha o modo físico de `shaders/fog.wgsl` usado pela ligação atmosférica).
+#[must_use]
+pub fn fog_sample_physical(
+    camera: [f32; 3],
+    direction: [f32; 3],
+    distance_m: f32,
+    params: &FogParams,
+    lighting: &FogLighting,
+    style: FogPhysicalStyle,
+) -> FogSample {
+    let identity = FogSample {
+        radiance: [0.0; 3],
+        transmittance: 1.0,
+    };
+    if params.density <= 0.0 || !distance_m.is_finite() || distance_m <= 0.0 {
+        return identity;
+    }
+    let dir = normalize3(direction);
+    let sun = normalize3(lighting.sun_direction);
+    let mu = dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2];
+    let phase = hg_phase(mu, style.phase_g.clamp(0.0, 0.95));
+    let sky_inscatter = style.sky_flux_cd_m2 / (4.0 * PI);
+    let scatter_light = [0, 1, 2].map(|c| (lighting.sun_irradiance[c] * phase + sky_inscatter) * style.scatter_albedo[c]);
+    let scale = params.scale_height();
+    let steps = params.effective_steps();
+    let dt = distance_m / steps as f32;
+    let mut tau = 0.0;
+    let mut radiance = [0.0_f32; 3];
+    for step in 0..steps {
+        let t_mid = (step as f32 + 0.5) * dt;
+        let h_mid = camera[2] + dir[2] * t_mid;
+        let rho = params.density * (-h_mid.max(0.0) / scale).exp();
+        let tau_step = rho * dt;
+        let view_transmittance = (-(tau + 0.5 * tau_step)).exp();
+        for (channel, value) in radiance.iter_mut().enumerate() {
+            *value += scatter_light[channel] * (view_transmittance * tau_step);
+        }
+        tau += tau_step;
+    }
+    FogSample {
+        radiance,
+        transmittance: (-tau).exp(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,5 +355,23 @@ mod tests {
                 assert!(value.is_finite() && value >= 0.0, "L = {value}");
             }
         }
+    }
+
+    #[test]
+    fn nevoa_fisica_inclui_espalhamento_do_ceu_e_albedo() {
+        let light = FogLighting {
+            sun_direction: [1.0, 0.0, 0.0],
+            sun_irradiance: [0.0, 0.0, 0.0],
+        };
+        let style = FogPhysicalStyle {
+            phase_g: 0.35,
+            scatter_albedo: [0.72, 0.80, 0.90],
+            sky_flux_cd_m2: 100.0,
+        };
+        let sample = fog_sample_physical([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 100.0, &params(0.0025, 50.0, 32), &light, style);
+        assert!(sample.transmittance > 0.8 && sample.transmittance < 0.95, "T={}", sample.transmittance);
+        assert!(sample.radiance[0] > 0.0);
+        assert!(sample.radiance[0] < sample.radiance[1] && sample.radiance[1] < sample.radiance[2]);
+        assert!(sample.radiance[2] / sample.radiance[0] > 1.2);
     }
 }

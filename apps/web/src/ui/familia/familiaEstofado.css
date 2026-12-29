@@ -1,0 +1,55 @@
+/* Painel do gerador de estofado (0.3.0): formulário à esquerda e prévia 3D à direita. */
+.fam-estofado {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 12px;
+  align-items: start;
+}
+
+.fam-estofado-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fam-estofado-previa-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+}
+
+.fam-estofado-previa-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fam-estofado-previa {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--sheet, var(--bg));
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.fam-estofado-dims {
+  font-size: 11px;
+  color: var(--muted, var(--ink-soft, inherit));
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .fam-estofado {
+    grid-template-columns: 1fr;
+  }
+
+  .fam-estofado-previa-box {
+    position: static;
+  }
+}

@@ -4,10 +4,11 @@ import { openingTypeById, type GraphicsCategory, type Id, type Material, type Op
 import { materialNoProjeto } from './glassAppearance.ts';
 import { pecasDoModelo } from './openingParts.ts';
 import { referencialDaEsquadria } from './referencialInclinado3d.ts';
+import { curvaDoVao, curvarGeometria, pecaAcompanhaArco } from './curvaEsquadria3d.ts';
 import { deslocamentoDaPeca, geometriaDaPeca, geometriaRelativaAoPivo } from './geometriaPeca3d.ts';
 import { arestasDaUniaoDeCaixas, type CaixaAlinhada } from './silhuetaCaixas3d.ts';
-import { loteDeGeometria } from './lotesMalha3d.ts';
-import type { ElementRange, SolidBatch } from './solids.ts';
+import { loteDeGeometria, type LoteDeGeometria } from './lotesMalha3d.ts';
+import type { ElementRange } from './solids.ts';
 
 /** Desenha uma peça articulada (folha aberta) num pai: a geometria, o material, a categoria, as arestas e as faixas. */
 export type DesenhoPeca = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: Material | undefined, cat: GraphicsCategory, edges: boolean, ranges: ElementRange[]) => void;
@@ -18,7 +19,7 @@ export type DesenhoPeca = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m:
  */
 export interface AberturaMontada {
   grupo: THREE.Group;
-  lotes: SolidBatch[];
+  lotes: LoteDeGeometria[];
   /** Silhueta dos grupos físicos (alizar): arestas já sem as juntas internas, em coordenadas do vão. */
   arestasGrupos: number[];
 }
@@ -72,12 +73,15 @@ export function montarAberturaDoModelo(
   grupo.position.set(g.center.x, g.center.y, baseZ + g.sill);
   // Parede inclinada (C3): o vão inteiro segue o referencial do plano da abertura; parede vertical fica como sempre.
   const ref = referencialDaEsquadria(p, g, pecas);
-  if (ref) {
+  // Parede em arco: as peças fechadas são varridas ao longo do arco (a inclinação já entra na curva); só a folha aberta
+  // segue rígida, no referencial da inclinação, dentro de um grupo próprio.
+  const curva = curvaDoVao(p, g);
+  if (ref && !curva) {
     grupo.updateMatrix();
     grupo.matrix.multiply(ref);
     grupo.matrixAutoUpdate = false;
   }
-  const lotes: SolidBatch[] = [];
+  const lotes: LoteDeGeometria[] = [];
   const grupos = new Map<string, CaixaAlinhada[]>();
   // Cada peça da esquadria é um elemento inteiro: a faixa cobre a geometria toda (decisão 0016).
   const range = (count: number): ElementRange[] => [{ id: o.id, start: 0, count }];
@@ -101,16 +105,24 @@ export function montarAberturaDoModelo(
       const geo = geometriaRelativaAoPivo(piece).translate(d.dx, d.dy, d.dz);
       const count = geo.index?.count ?? geo.getAttribute('position').count;
       desenhar(pivot, geo, materialNoProjeto(p.materials, piece.materialId), cat, linhas, range(count));
-      grupo.add(pivot);
+      if (curva && ref) {
+        const suporte = new THREE.Group();
+        suporte.matrixAutoUpdate = false;
+        suporte.matrix.copy(ref);
+        suporte.add(pivot);
+        grupo.add(suporte);
+      } else grupo.add(pivot);
     } else {
       // Peça fixa (ou folha de correr): a geometria em coordenadas do vão (o grupo leva a transformação), como lote da
       // esquadria. O deslocamento do estado aberto entra na posição da peça.
-      const geo = (piece.profile ? geometriaDaPeca(piece) : new THREE.BoxGeometry(piece.w, piece.d, piece.h).translate(piece.x, piece.y, piece.z)).translate(d.dx, d.dy, d.dz);
-      const lote: SolidBatch = loteDeGeometria(geo, piece.materialId, cat, o.id);
+      let geo = (piece.profile ? geometriaDaPeca(piece) : new THREE.BoxGeometry(piece.w, piece.d, piece.h).translate(piece.x, piece.y, piece.z)).translate(d.dx, d.dy, d.dz);
+      const curvada = !!curva && pecaAcompanhaArco(piece);
+      if (curvada) geo = curvarGeometria(geo, curva, ref);
+      const lote: LoteDeGeometria = loteDeGeometria(geo, piece.materialId, cat, o.id);
       if (piece.group) {
         lotes.push({ ...lote, group: piece.group });
         // A silhueta unida é feita das caixas do grupo; uma peça com seção já é um sólido único.
-        if (!piece.profile) {
+        if (!piece.profile && !curvada) {
           const cs = grupos.get(piece.group) ?? [];
           cs.push({ x0: piece.x + d.dx - piece.w / 2, x1: piece.x + d.dx + piece.w / 2, y0: piece.y + d.dy - piece.d / 2, y1: piece.y + d.dy + piece.d / 2, z0: piece.z + d.dz - piece.h / 2, z1: piece.z + d.dz + piece.h / 2 });
           grupos.set(piece.group, cs);
@@ -197,10 +209,19 @@ export function caixasEPrismasDoModelo(
   const vao = new THREE.Matrix4().makeRotationZ(Math.atan2(g.u.y, g.u.x)).setPosition(g.center.x, g.center.y, baseZ + g.sill);
   const pecas = pecasDoModelo(p, t, model, view.openOpenings === true);
   const ref = referencialDaEsquadria(p, g, pecas);
+  const curva = curvaDoVao(p, g);
+  const vaoSemRef = vao.clone();
   if (ref) vao.multiply(ref);
   const out: AberturaEmCaixas = { caixas: [], prismas: [] };
   for (const piece of pecas) {
     const d = deslocamentoDaPeca(piece);
+    if (curva && pecaAcompanhaArco(piece)) {
+      const base = piece.profile ? geometriaDaPeca(piece) : new THREE.BoxGeometry(piece.w, piece.d, piece.h).translate(piece.x, piece.y, piece.z);
+      const geo = curvarGeometria(base.translate(d.dx, d.dy, d.dz), curva, ref);
+      geo.applyMatrix4(vaoSemRef);
+      out.prismas.push({ materialId: piece.materialId, geometry: geo });
+      continue;
+    }
     const m = vao.clone();
     let dx = 0;
     let dy = 0;

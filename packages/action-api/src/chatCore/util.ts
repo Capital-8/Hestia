@@ -50,6 +50,21 @@ export interface ApplyOptions {
 }
 
 /** Diff do ensaio: contagens do host + ids tocados, sem inventar estado. */
+/** Acima deste número de elementos apagados num lote, a confirmação é sempre pedida (mesmo com a opção desligada). */
+export const EXCLUSAO_FORCADA_MIN = 5;
+
+/** Lote apaga muitos elementos? Conta ids de `deleteElements` e comandos de remoção de tipo/objeto. */
+export function exclusaoEmMassa(commands: readonly unknown[]): boolean {
+  let total = 0;
+  for (const bruto of commands) {
+    if (!isRecord(bruto)) continue;
+    if (bruto.type === 'deleteElements' && Array.isArray(bruto.ids)) total += bruto.ids.length;
+    else if (typeof bruto.type === 'string' && /^delete|^remove/.test(bruto.type) && bruto.type !== 'deleteElements') total += 1;
+    if (total >= EXCLUSAO_FORCADA_MIN) return true;
+  }
+  return false;
+}
+
 export interface ProposalDiff {
   readonly created: number;
   readonly changed: number;

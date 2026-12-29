@@ -5,6 +5,7 @@ import {
   type CircuitoEletrico,
   type PontoCircuito,
   type QuadroEletrico,
+  type UsoQuadroEletrico,
 } from './circuitosEletricos.ts';
 import type { Component, Id, Project } from './types.ts';
 
@@ -80,6 +81,15 @@ export interface ProblemaCircuito {
 export function listarQuadros(p: Project): { id: Id; nome: string; componente: Component }[] {
   const lista = Object.values(p.elements).filter(ehQuadro).sort((a, b) => a.order - b.order);
   return lista.map((c, i) => ({ id: c.id, nome: nomeDoQuadro(p.quadrosEletricos?.[c.id], i), componente: c }));
+}
+
+/** Nome sugerido pelo uso (QG1, QD1…): o menor número livre. Só é aplicado quando o usuário pede. */
+export function nomeSugeridoDoQuadro(p: Project, quadroId: Id, uso: UsoQuadroEletrico): string {
+  const prefixo = uso === 'geral' ? 'QG' : 'QD';
+  const usados = new Set(listarQuadros(p).filter((q) => q.id !== quadroId).flatMap((q) => [q.nome, q.componente.mark]).map((n) => n.replace(/\s+/g, '')));
+  let n = 1;
+  while (usados.has(`${prefixo}${n}`)) n += 1;
+  return `${prefixo}${n}`;
 }
 
 const nomeDoQuadro = (q: QuadroEletrico | undefined, indice: number): string => (q?.nome.trim() ? q.nome : `QD ${indice + 1}`);

@@ -1,7 +1,8 @@
-import { comprimentoBarraDoTipo, cortesDoTrecho, escolherEmenda, recuosDaEmenda, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe } from '@hestia/engine';
+import { COMPRIMENTO_BARRA_PROVISORIO, chaveComprimentoDaFamilia, comprimentoBarraDoTipo, cortesDoTrecho, escolherEmenda, recuosDaEmenda, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe, type TipoParaBarra } from '@hestia/engine';
 import { familiaDaBiblioteca, type Familia, type Project } from '@hestia/model';
 import type { PontoTubo } from './tuboGeometria.ts';
 import type { BloqueioRota, EntradaRota, PlanoCadeia } from './tuboRota.ts';
+import { t } from './i18n.ts';
 import { recuosDoJoelho } from './tuboPrumada.ts';
 
 /*
@@ -43,20 +44,35 @@ export interface Emendado {
 }
 
 /**
- * Acrescenta à cadeia os pontos de emenda dos trechos mais longos que a barra. Devolve a mesma cadeia se nada passa da barra, ou se o tipo
- * não tem barra (sem tipo, corrugado em rolo): aí a conferência segue como sempre. Bloqueia, com motivo e sugestão, se o trecho passa da
- * barra e o tipo não tem emenda possível.
+ * Acrescenta à cadeia os pontos de divisão dos trechos mais longos que o comprimento comercial/máximo da família. A emenda é luva quando
+ * o tipo e a biblioteca têm a peça; bolsa direta quando o tubo tem bolsa numa ponta e ponta lisa na outra; sem peça quando o trecho é
+ * contínuo (tipo sem luva de catálogo). Tipos sem tipo próprio usam as regras do domínio e o máximo da família. O resto curto é
+ * redistribuído nas duas últimas barras para não ficar abaixo do mínimo (do tipo e da família). Só bloqueia quando o tipo declara luva
+ * e o catálogo não vende a bitola pedida (ex.: eletroduto DN 32 sem luva).
  */
 export function emendarCadeia(e: EntradaRota, plano: PlanoCadeia): Emendado | BloqueioRota {
   const tipo = tipoDaFamiliaDeTubo(e.ctx.familia.id, e.projeto);
   const regras = e.regras;
-  if (!tipo || tipo.semConexoes || !regras) return { plano, avisos: [] };
-  const max = e.ctx.familia.parametros.find((q) => q.id === 'L')?.max;
+  const chave = chaveComprimentoDaFamilia(e.ctx.familia.id);
+  const param = e.ctx.familia.parametros.find((q) => q.id === chave);
+  const max = param?.max;
+  const minFamilia = param?.min ?? 0;
+  // Tipo com semConexoes (corrugado) traçado na ferramenta Tubo usa as regras rígidas da biblioteca (luva etc.).
+  const tipoEmenda: TipoParaBarra | undefined = tipo
+    ? (tipo.semConexoes && regras ? { ...tipo, semConexoes: false, regras } : tipo)
+    : (regras ? { regras, semConexoes: false } : undefined);
   const { pts, dns } = plano;
   const novosPts: PontoTubo[] = [pts[0] as PontoTubo];
   const novosDns: number[] = [];
   const avisos: string[] = [];
-  const minimo = trechoMinimoDe(tipo) / 1000;
+  const minimo = Math.max(trechoMinimoDe(tipo), minFamilia) / 1000;
+  const barraDoDn = (dn: number): number => {
+    if (tipo && !tipo.semConexoes) {
+      const b = comprimentoBarraDoTipo(tipo, dn, max);
+      return Math.min(b ?? Infinity, max ?? Infinity);
+    }
+    return max ?? COMPRIMENTO_BARRA_PROVISORIO;
+  };
   for (let k = 0; k < pts.length - 1; k++) {
     const a = pts[k] as PontoTubo;
     const b = pts[k + 1] as PontoTubo;
@@ -66,20 +82,44 @@ export function emendarCadeia(e: EntradaRota, plano: PlanoCadeia): Emendado | Bl
     const p2 = (pts[k + 2] as PontoTubo | undefined)?.xyz;
     const r0 = p0 ? recuosDoJoelho(e.projeto, regras, dns[k - 1] as number, p0, a.xyz, b.xyz, dn)[1] : 0;
     const r1 = p2 ? recuosDoJoelho(e.projeto, regras, dn, a.xyz, b.xyz, p2, dns[k + 1])[0] : 0;
-    const barraMm = Math.min(comprimentoBarraDoTipo(tipo, dn, max) ?? Infinity, max ?? Infinity);
+    const barraMm = barraDoDn(dn);
     let cortes: number[] | null = null;
-    let emenda: 'bolsa_direta' | 'luva' = 'luva';
+    let emenda: 'bolsa_direta' | 'luva' | 'sem_peca' = 'sem_peca';
     let rem: [number, number] = [0, 0];
     if (Number.isFinite(barraMm) && (eixo - r0 - r1) * 1000 > barraMm + 1e-6) {
-      const escolha = escolherEmenda(tipo, temBolsaNumaPonta(e));
-      if (!escolha.ok) return { motivo: `trecho de ${mm(eixo - r0 - r1)} mm passa da barra de ${Math.round(barraMm)} mm e ${escolha.motivo}`, sugestao: 'Sugestão: clique um ponto intermediário para dividir o trecho ou escolha um tipo com luva.', naFala: true };
-      emenda = escolha.emenda;
-      if (escolha.aviso && !avisos.includes(escolha.aviso)) avisos.push(escolha.aviso);
+      const escolha = tipoEmenda ? escolherEmenda(tipoEmenda, temBolsaNumaPonta(e)) : { ok: false as const };
+      if (escolha.ok) {
+        emenda = escolha.emenda;
+        if (escolha.aviso && !avisos.includes(escolha.aviso)) avisos.push(escolha.aviso);
+        if (emenda === 'luva') {
+          const recuosLuva = recuosDaEmenda(e.projeto, regras, dn);
+          if (!recuosLuva) {
+            // Tipo com luva declarada no catálogo e ausente nesta bitola: mantém o bloqueio (ex.: eletroduto DN 32 sem luva).
+            if (tipo && !tipo.semConexoes && tipo.regras.luva !== '') {
+              return { motivo: `trecho de ${mm(eixo - r0 - r1)} mm passa da barra de ${Math.round(barraMm)} mm e o tipo de tubulação não tem luva de DN ${dn} para emendar as barras.`, sugestao: 'Sugestão: clique um ponto intermediário para dividir o trecho ou escolha outra bitola.', naFala: true };
+            }
+            emenda = 'sem_peca';
+          } else {
+            rem = recuosLuva;
+          }
+        }
+      } else {
+        // Tipo sem luva declarada nem bolsa: trecho contínuo divide sem peça.
+        emenda = 'sem_peca';
+      }
       const prof = emenda === 'bolsa_direta' ? profundidadeDaBolsa(e, dn) : 0;
-      const recuosLuva = emenda === 'luva' ? recuosDaEmenda(e.projeto, regras, dn) : [0, 0];
-      if (!recuosLuva) return { motivo: `trecho de ${mm(eixo - r0 - r1)} mm passa da barra de ${Math.round(barraMm)} mm e o tipo de tubulação não tem luva de DN ${dn} para emendar as barras.`, sugestao: 'Sugestão: clique um ponto intermediário para dividir o trecho ou escolha outra bitola.', naFala: true };
-      rem = recuosLuva as [number, number];
-      cortes = cortesDoTrecho(eixo, r0 + r1, rem[0] + rem[1], barraMm / 1000 - prof, minimo);
+      const consumo = emenda === 'luva' ? rem[0] + rem[1] : 0;
+      if (e.ctx.familia.categoria === 'duto') {
+        // Duto: reparte o trecho em partes IGUAIS (sem resto curto), respeitando o limite comercial da família.
+        const capacidade = barraMm / 1000 - prof;
+        const total = eixo - r0 - r1;
+        let n = 2;
+        while ((total - (n - 1) * consumo) / n > capacidade + 1e-9 && n < 10000) n++;
+        const utilPartes = Math.max(0, total - (n - 1) * consumo);
+        cortes = Array.from({ length: n }, () => utilPartes / n);
+      } else {
+        cortes = cortesDoTrecho(eixo, r0 + r1, consumo, barraMm / 1000 - prof, minimo);
+      }
     }
     if (cortes) {
       const u: V3 = [(b.xyz[0] - a.xyz[0]) / eixo, (b.xyz[1] - a.xyz[1]) / eixo, (b.xyz[2] - a.xyz[2]) / eixo];
@@ -92,7 +132,8 @@ export function emendarCadeia(e: EntradaRota, plano: PlanoCadeia): Emendado | Bl
         novosDns.push(dn);
         pos = j + rem[1];
       });
-      avisos.push(`Trecho de ${mm(eixo)} mm emendado em ${cortes.length} barras (${cortes.map((c) => `${mm(c)} mm`).join(' + ')}) com ${emenda === 'luva' ? 'luva' : 'bolsa direta'}.`);
+      const chaveAviso = emenda === 'luva' ? 'tl_msg_tubo_dividido_luva' : emenda === 'bolsa_direta' ? 'tl_msg_tubo_dividido_bolsa' : 'tl_msg_tubo_dividido_sem_peca';
+      avisos.push(t(e.lang ?? 'pt', chaveAviso, { eixo: mm(eixo), n: cortes.length, cortes: cortes.map((c) => `${mm(c)} mm`).join(' + ') }));
     }
     novosDns.push(dn);
     novosPts.push(b);

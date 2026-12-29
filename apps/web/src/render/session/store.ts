@@ -17,6 +17,7 @@ import {
   type SceneSnapshot,
 } from '@hestia/plugin-api';
 import { cameraInicial } from '../camera/orbit.ts';
+import { cameraNativaAtiva, reiniciarCameraNativa } from '../nativo/cameraNativa.ts';
 import { fechamentoPrecisaConfirmacao, PODE_CAPTURAR } from './machine.ts';
 import { cameraValida, copiarCamera, normalizarCaminhoSaida, rascunhoPadrao } from './helpers.ts';
 import { montarOutputSpec } from './job.ts';
@@ -45,6 +46,7 @@ export class RenderSessionStore extends RenderSessionBase {
   /** Abre a sessão. Sem geometria fica `idle` e **não** sobe backend (`FLUXO §3.3`). */
   async abrir(opcoes: OpcoesAbertura): Promise<void> {
     this.encerrando = false;
+    reiniciarCameraNativa();
     this.geracao += 1;
     this.limparTimers();
     this.controle.limpar();
@@ -105,6 +107,11 @@ export class RenderSessionStore extends RenderSessionBase {
     if (this.estadoAtual === 'rendering-still' || !cameraValida(camera)) return;
     this.camera = copiarCamera(camera);
     if (this.estadoAtual === 'done') this.aplicarEvento({ tipo: 'navegar' });
+    // Canal nativo direto (Bloco A): sem espera de 16 ms quando ativo; cai no agrupador WS caso contrário.
+    if (this.perfil === 'desktop' && cameraNativaAtiva() && this.estadoAtual === 'preview' && this.backendInfo.estado === 'pronta') {
+      this.envioCamera.forcar();
+      return;
+    }
     this.envioCamera.agendar();
   }
 
@@ -183,6 +190,11 @@ export class RenderSessionStore extends RenderSessionBase {
   /** Cena nova do host: durante o still fica pendente e é aplicada ao voltar (`FLUXO §3.8`). */
   definirCena(cena: SceneSnapshot): void {
     this.canal.definir(cena);
+  }
+
+  /** Vento da vegetação: atualiza só o override `__hestia_wind` (sem remontar a cena); verificou mudança antes de chamar. */
+  definirVento(params: Record<string, string | number | boolean>): void {
+    this.canal.definirParametrosVento(params);
   }
 
   /** Delta de cena; revisão fora de ordem pede `scene.resync` (`FLUXO §4.4`). */

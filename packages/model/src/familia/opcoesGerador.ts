@@ -13,9 +13,14 @@ export function parametrosEditaveis(f: Familia): Parametro[] {
   return f.parametros.filter((p) => p.formula === undefined && (p.tipo === 'enum' || p.tipo === 'booleano' || NUMERICOS.has(p.tipo)));
 }
 
-/** Móvel com opções para mostrar (categoria mobiliário e ao menos uma opção enum ou sim/não editável). */
+/**
+ * Móvel com opções para mostrar: categoria mobiliário e ao menos uma opção editável (enum ou sim/não) ou mais de um
+ * modelo na lista de modelos (puff, banco e cabeceira escolhem o modelo mesmo sem outro parâmetro de opção).
+ */
 export function temOpcoesDeMovel(f: Familia): boolean {
-  return f.categoria === 'mobiliario' && parametrosEditaveis(f).some((p) => p.tipo === 'enum' || p.tipo === 'booleano');
+  if (f.categoria !== 'mobiliario') return false;
+  if (f.tipos.length > 1) return true;
+  return parametrosEditaveis(f).some((p) => p.tipo === 'enum' || p.tipo === 'booleano');
 }
 
 /** Grava o valor de um parâmetro (padrão e tipo padrão). Números respeitam faixa e passo. Devolve o motivo da recusa ou `null`. */

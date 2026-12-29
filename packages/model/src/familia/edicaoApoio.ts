@@ -120,6 +120,12 @@ export function percorrerFamilia(f: Familia, v: VisitaFamilia): void {
 
     add(`${base}.espessura`, p.espessura, (novo) => { p.espessura = novo; });
     add(`${base}.inclinacao`, p.inclinacao, (novo) => { p.inclinacao = novo; });
+    if (p.curva !== undefined && typeof p.curva === 'object') {
+      add(`${base}.curva.raio`, p.curva.raio, (novo) => { p.curva!.raio = novo; });
+      add(`${base}.curva.angulo`, p.curva.angulo, (novo) => { p.curva!.angulo = novo; });
+      add(`${base}.curva.largura`, p.curva.largura, (novo) => { p.curva!.largura = novo; });
+      add(`${base}.curva.sobraFita`, p.curva.sobraFita, (novo) => { p.curva!.sobraFita = novo; });
+    }
     add(`${base}.repetir`, p.repetir, (novo) => { p.repetir = novo; });
     add(`${base}.quando`, p.quando, (novo) => { p.quando = novo; });
 

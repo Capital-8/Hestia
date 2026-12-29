@@ -11,7 +11,6 @@ import type { Viewport } from '../viewport.ts';
 
 const RECT: Vec2[] = [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }];
 const HOLE: Vec2[] = [{ x: 2, y: 1.5 }, { x: 4, y: 1.5 }, { x: 4, y: 2.5 }, { x: 2, y: 2.5 }];
-const CONCRETE = '#8f9296';
 const VIEW = (zoom: number): Viewport => ({ cx: 3, cy: 2, zoom, width: 800, height: 600 });
 
 function slabProject(extra: Partial<Slab> = {}, settings: Partial<Project['settings']> = {}, typeId = 'ls_mac15'): Project {
@@ -47,7 +46,8 @@ describe('laje na planta (D1)', () => {
     const fill = slabOps(slabProject()).fills[0]!;
     expect(fill.color).toBe('#ffffff');
     const shaded = resolverZoom(slabFills(slabProject(), 'lv_0', LIGHT, false, 'medium', VIEW(100), undefined, { ...defaultPaint('slab', 100), visual: 'shaded' }), 100);
-    expect(shaded.fills[0]!.color).toBe(CONCRETE);
+    // ls_mac15: a superfície vista é a camada de topo não membrana (argamassa), não a estrutural.
+    expect(shaded.fills[0]!.color).toBe('#cdbfa9');
   });
 
   it('escuro: a laje fica no papel do tema escuro (DARK.bg)', () => {
@@ -55,25 +55,43 @@ describe('laje na planta (D1)', () => {
     expect(fill.color).toBe(DARK.bg);
   });
 
-  it('a camada estrutural manda na cor, mesmo quando não é a de topo (cobertura: argamassa em cima)', () => {
+  it('a superfície vista usa a camada de topo não membrana (cobertura: argamassa em cima), não a estrutural', () => {
     const p = slabProject({}, {}, 'ls_cobertura');
     const [s] = resolveSlabs(p, 'lv_0');
     expect(structuralLayer(p, s!)?.materialId).toBe('mat_concreto');
     const shaded = resolverZoom(slabFills(p, 'lv_0', LIGHT, false, 'medium', VIEW(100), undefined, { ...defaultPaint('slab', 100), visual: 'shaded' }), 100);
-    expect(shaded.fills[0]!.color).toBe(CONCRETE);
+    expect(shaded.fills[0]!.color).toBe('#cdbfa9');
   });
 
-  it('hachura do material estrutural só com zoom a partir de 40 px/m (médio); no fino, sempre; no grosseiro, nunca', () => {
-    expect(slabOps(slabProject(), 'medium', 10).fills[0]!.hatch).toBeUndefined();
-    expect(slabOps(slabProject(), 'medium', 100).fills[0]!.hatch?.kind).toBe('cross');
-    expect(slabOps(slabProject(), 'fine', 10).fills[0]!.hatch?.kind).toBe('cross');
-    expect(slabOps(slabProject(), 'coarse', 100).fills[0]!.hatch).toBeUndefined();
+  it('hachura do acabamento segue o passo das linhas na tela (médio); no fino, sempre; no grosseiro, nunca', () => {
+    const s = new ProjectStore(createEmptyProject());
+    const base = s.project.slabTypes.ls_mac15!;
+    s.exec({
+      type: 'upsertSlabType',
+      slabType: { ...base, id: 'ls_teste_hatch', layers: base.layers.map((l) => ({ ...l, materialId: 'mat_madeira' })) },
+    });
+    s.exec({ type: 'addSlab', slab: makeSlab({ id: 's', typeId: 'ls_teste_hatch', levelId: 'lv_0', boundary: RECT }) });
+    const p = s.project;
+    expect(slabOps(p, 'medium', 10).fills[0]!.hatch).toBeUndefined();
+    expect(slabOps(p, 'medium', 100).fills[0]!.hatch?.kind).toBe('planks');
+    expect(slabOps(p, 'fine', 10).fills[0]!.hatch?.kind).toBe('planks');
+    expect(slabOps(p, 'coarse', 100).fills[0]!.hatch).toBeUndefined();
   });
 
-  it('grosseiro: só o preenchimento chapado, sem contorno nem seta', () => {
+  it('laje de concreto sem piso: nenhuma hachura em planta em nenhum detalhe ou zoom', () => {
+    for (const detail of ['coarse', 'medium', 'fine'] as const) {
+      for (const zoom of [10, 100, 220]) {
+        expect(slabOps(slabProject(), detail, zoom).fills[0]!.hatch, `${detail} ${zoom}`).toBeUndefined();
+      }
+    }
+  });
+
+  it('grosseiro: preenchimento chapado, contorno e X do furo, sem hachura nem seta', () => {
     const ops = slabOps(slabProject({ holes: [HOLE], slope: { origin: { x: 0, y: 0 }, dir: { x: 1, y: 0 }, percent: 5 } }), 'coarse');
-    expect(ops.fills).toHaveLength(1);
-    expect(ops.strokes).toHaveLength(0);
+    expect(ops.fills).toHaveLength(2);
+    expect(ops.fills[0]!.hatch).toBeUndefined();
+    expect(ops.fills[1]!.contour).toBe(true);
+    expect(ops.strokes).toHaveLength(2);
     expect(ops.labels).toHaveLength(0);
   });
 

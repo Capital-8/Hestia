@@ -11,7 +11,7 @@ import {
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { armazenamentoDoNavegador, guardarModelo } from './meusModelos.ts';
-import { contextoDoPainel, secoesDoPainel, type ContextoPainel, type SecaoPainel } from './camadas.ts';
+import { contextoDoPainel, secoesDoPainel, type CamadaFamilia, type ContextoPainel, type SecaoPainel } from './camadas.ts';
 import {
   SecaoEstrutura,
   SecaoFundo,
@@ -20,7 +20,7 @@ import {
   SecaoTampo,
 } from './FamiliaCaixariaBase.tsx';
 import { FerramentaAtiva, SecaoFechar } from './FamiliaCaixariaPainel.tsx';
-import { FachadaAvisos, FachadaGeral, ListaCortes, nomeDoVao, ParteSelecionada, useMedidasDaGrade } from './FamiliaFachada.tsx';
+import { FachadaAvisos, FachadaGeral, ListaCortes, nomeDaParteFachada, nomeDoVao, ParteSelecionada, useMedidasDaGrade } from './FamiliaFachada.tsx';
 import { Flexionar } from './FamiliaFlexao.tsx';
 import { SecaoFrentes } from './FamiliaFrentes.tsx';
 import { FamiliaAlinhar } from './FamiliaAlinhar.tsx';
@@ -31,6 +31,7 @@ import { FamiliaMedidasFinais } from './FamiliaMedidasFinais.tsx';
 import { FamiliaOpcoesMovel } from './FamiliaOpcoesMovel.tsx';
 import { PainelEspaco } from './FamiliaPainelEspaco.tsx';
 import { PainelPeca } from './FamiliaPainelPeca.tsx';
+import { PainelParteMovel } from './FamiliaPainelParte.tsx';
 import { FamiliaSecaoTipo } from './FamiliaSecaoTipo.tsx';
 import { tipoCriador } from './criadorMoveis.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
@@ -152,7 +153,7 @@ const SEM_CAIXARIA_MOVEIS: readonly SecaoPainel[] = [
 ];
 
 /** Blocos do móvel inteiro (nada selecionado) da camada ativa. */
-function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly SecaoPainel[] }): ReactElement {
+function PainelMovel({ familia, secoes, camada }: { familia: Familia; secoes: readonly SecaoPainel[]; camada: CamadaFamilia }): ReactElement {
   const { t } = useT();
   const medidas = useMedidasDaGrade();
   const nivelAvancado = useFamilia((s) => s.nivel === 'avancado');
@@ -168,6 +169,8 @@ function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly S
     ...secoes.filter((id) => permitidos.includes(id)),
     ...(tipoDeMarcenaria && secoes.some((id) => !permitidos.includes(id)) && !temOpcoesDeMovel(familia) ? ['sem_caixaria' as const] : []),
   ];
+  // Aba por parte (pés, braços, encosto...): só a parte e o que a afeta; nunca a lista inteira de opções do móvel.
+  if (secoes.includes('parte_movel')) return <PainelParteMovel camada={camada} />;
   return (
     <>
       <FamiliaOpcoesMovel />
@@ -226,8 +229,9 @@ function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly S
   );
 }
 
-const CHAVE_CONTEXTO: Readonly<Record<ContextoPainel, 'famc_ctx_movel' | 'famc_ctx_peca' | 'famc_ctx_espaco' | 'famc_ctx_fachada' | 'famc_ctx_aninhado'>> = {
+const CHAVE_CONTEXTO: Readonly<Record<ContextoPainel, 'famc_ctx_movel' | 'par_ctx_parte' | 'famc_ctx_peca' | 'famc_ctx_espaco' | 'famc_ctx_fachada' | 'famc_ctx_aninhado'>> = {
   movel: 'famc_ctx_movel',
+  parte: 'par_ctx_parte',
   peca: 'famc_ctx_peca',
   espaco: 'famc_ctx_espaco',
   fachada: 'famc_ctx_fachada',
@@ -242,20 +246,22 @@ export function PainelContexto(): ReactElement {
   const aninhadosSel = useFamilia((s) => s.aninhadosSel);
   const parteSel = useFamilia((s) => s.parteSel);
   const vaoSel = useFamilia((s) => s.vaoSel);
+  const parteMovelSel = useFamilia((s) => s.parteMovelSel);
   const camada = useFamilia((s) => s.camadaAtiva);
   const nivel = useFamilia((s) => s.nivel);
   const modo3d = useFamilia((s) => s.modo3d);
-  const contexto = contextoDoPainel({ sel, aninhadosSel, parteSel, vaoSel }, camada);
+  const contexto = contextoDoPainel({ sel, aninhadosSel, parteSel, vaoSel, parteMovelSel }, camada);
   const secoes = secoesDoPainel(contexto, camada, nivel, modo3d);
   const peca = sel === null ? undefined : familia.pecas.find((p) => p.id === sel);
-  const nome = contexto === 'peca' ? peca?.nome : contexto === 'espaco' && vaoSel !== null ? nomeDoVao(vaoSel, t) : contexto === 'fachada' ? parteSel ?? undefined : undefined;
+  const nome = contexto === 'peca' ? peca?.nome : contexto === 'espaco' && vaoSel !== null ? nomeDoVao(vaoSel, t) : contexto === 'fachada' && parteSel !== null ? nomeDaParteFachada(familia.caixaria, parteSel, t) : undefined;
   return (
     <>
       <div className="fam-ctx-titulo">
         <span>{t(CHAVE_CONTEXTO[contexto])}</span>
         {nome !== undefined && <span className="fam-mut">{nome}</span>}
       </div>
-      {contexto === 'movel' && <PainelMovel familia={familia} secoes={secoes} />}
+      {contexto === 'movel' && <PainelMovel familia={familia} secoes={secoes} camada={camada} />}
+      {contexto === 'parte' && <PainelParteMovel camada={camada} />}
       {contexto !== 'movel' && secoes[0] === 'ferramenta_ativa' && <FerramentaAtiva />}
       {contexto === 'peca' && (peca === undefined ? null : <PainelPeca peca={peca} secoes={secoes} />)}
       {contexto === 'espaco' && vaoSel !== null && <PainelEspaco vaoId={vaoSel} secoes={secoes} />}

@@ -2,12 +2,14 @@
  * Instalação de suplementos (docs/plugins/08 §7.1 e §7.7): lê e valida o `.hestiapkg` (ou a pasta de desenvolvimento) e
  * guarda o pacote. Instalar NÃO executa nada e NÃO concede permissão. Falha de validação mostra o motivo e não instala.
  */
-import { openPackage, openPackageFolder, PkgError, ZipReadError, type OpenedPackage, type PkgManifest, type ZipEntryData } from '@hestia/io';
+import { openPackage, openPackageFolder, PkgError, ZipReadError, type OpenedPackage, type PkgManifest, type PkgWasmAsset, type ZipEntryData } from '@hestia/io';
 
 /** Pacote guardado (persistência real, IndexedDB ou pasta do app, é plugável via `PackageStore`). */
 export interface InstalledPackage {
   manifest: PkgManifest;
   files: Record<string, Uint8Array>;
+  /** Assets `.wasm` validados (metadados com hash); os bytes ficam em `files`. Opcional em registros antigos. */
+  wasm?: readonly PkgWasmAsset[];
   installedAt: number;
   /** Ativado pelo usuário (sobrevive ao reinício). */
   enabled: boolean;
@@ -106,6 +108,7 @@ export class Installer {
     await this.o.store.put(id, {
       manifest: pkg.manifest,
       files,
+      ...(pkg.wasm.length > 0 ? { wasm: pkg.wasm } : {}),
       installedAt: (this.o.now ?? Date.now)(),
       enabled: previous?.enabled ?? false,
       grants: keep,

@@ -21,7 +21,7 @@ import type { PointerInfo, ToolEnv } from './types.ts';
  * Os pavimentos de teste: lv_1 = 3,0 m e lv_2 = 5,8 m (a casa de alto padrão do mapa).
  */
 
-const TUBO = 'fam_krona_soldavel_tubo_corte';
+const TUBO = 'fam_pvc_soldavel_tubo_corte';
 const NIVEIS = [
   { id: 'lv_1', elevation: 3.0 },
   { id: 'lv_2', elevation: 5.8 },
@@ -47,7 +47,7 @@ const baixo = [0, 0, -1] as const;
 const comps = (p: Project): Component[] => Object.values(p.elements).filter(isComponent);
 const tubos = (p: Project, fam = TUBO): Component[] => comps(p).filter((c) => c.familyId === fam);
 const abs = (p: Project, c: Component, z = c.z): number => z + levelElevation(p, c.levelId);
-const zMaxDosSegs = (segs: ReadonlyArray<{ a: readonly number[]; b: readonly number[] }> | undefined): number[] => (segs ?? []).flatMap((s) => [s.a[2]!, s.b[2]!]);
+const zMaxDosSegs = (segs: ReadonlyArray<{ a: readonly number[]; b: readonly number[]; fina?: boolean }> | undefined): number[] => (segs ?? []).filter((s) => !s.fina).flatMap((s) => [s.a[2]!, s.b[2]!]);
 
 beforeEach(() => {
   opcoesTubo.dn = 25;

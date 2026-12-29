@@ -2,6 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { Lang } from './i18n.ts';
 import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
+import type { ArmaduraDef } from './armadura.ts';
 import { isColumn, type Id, type Project } from './types.ts';
 
 export type ColumnShape = 'rect' | 'round' | 'i-section';
@@ -18,6 +19,10 @@ export interface ColumnType {
   webThickness?: number;
   materialId: string;
   cost: number;
+  /** Regras paramétricas de armadura do tipo. Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 /** Corte do pilar no alvo anexado (comando Anexar topo/base): corta o pilar, corta o alvo ou não corta. */
@@ -39,6 +44,16 @@ export interface Column {
   mark: string;
   comments: string;
   order: number;
+  /** Marca estrutural opcional do elemento (ex.: P1, V2), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Marca travada por edição manual: a renumeração nunca a altera e reserva o número. Ausente = falsa. */
+  marcaFixa?: boolean;
+  /** Armadura própria do elemento (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras deste elemento; substitui o do tipo quando presente. Ausente = usa o do tipo. */
+  recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
   /** Base anexada ao piso ou laje do nível (face superior no ponto do pilar). Ausente = false. */
   attachBottomToFloor?: boolean;
   /** Topo anexado ao piso/laje do nível de topo (face inferior no ponto do pilar). Ausente = false. */
@@ -53,6 +68,8 @@ export interface Column {
   attachJustify?: ColumnAttachJustify;
   /** Afastamento (m) do topo/base até a face de referência do alvo. Positivo afasta para dentro do pilar. */
   attachOffset?: number;
+  /** Marca a instância como estrutural. Ausente = herda do tipo (que não possui flag) / false. */
+  estrutural?: boolean;
 }
 
 export function columnTypes(lang: Lang = 'pt'): ColumnType[] {

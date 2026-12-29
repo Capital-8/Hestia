@@ -6,146 +6,68 @@
  */
 
 import {
-  CHAT_LIMITS,
-  CHAT_SYSTEM_PROMPT,
-  CHAT_TOOLS,
-  MemoriaDeIds,
-  PoliticaDeGravacao,
-  aplicacaoEfetiva,
-  avaliarPosRespostaFiscal,
-  consumirLinhasSse,
-  executarFerramenta,
-  executeChatTool,
-  fitChatHistory,
-  montarMensagens,
-  randomHex,
-  type ChatToolContext,
-  type ChatToolOutcome,
-  type ChatToolPorts,
-  type RodadaTurno,
-  type SessaoTurno,
-  type WireBody,
-  type WireMessage,
-  type WireToolCall,
+  ActionError, CHAT_LIMITS, CHAT_MOVEL_PREFS_DEFAULT, CHAT_SYSTEM_PROMPT, CHAT_TOOLS,
+  ControladorConsentimentoBusca, ControladorEtapasMovel, MemoriaDeIds, PoliticaDeGravacao, RegistroRefinosAtivos,
+  ESTADO_CONSTRUCAO_VISUAL_INICIAL, acumularCustoTurno, aplicacaoEfetiva, avaliarConferenciaVisual,
+  avaliarPosRespostaFiscal, avaliarRefinoMovel, construcaoVisualGrande, consumirLinhasSse,
+  criarEstadoMovelTurno, criarGuardaFluxograma, executarFerramenta, executeChatTool, fitChatHistory,
+  mensagemDeCapturasVisuais, montarMensagens, obterImagemParaEtapa, prepararMensagensParaProvedor,
+  propostaDeFluxograma, registrarSaidaFerramentaMovel, modeloTemVisao, randomHex,
+  registrarConstrucaoVisual, saidaDoGerador, suporteBuscaDoProvedor,
+  type ChatMovelPrefs, type ChatReferenceCard, type ChatStageDecision, type ChatToolContext,
+  type ChatToolOutcome, type ChatToolPorts, type ChatVisualCapture, type EstadoConstrucaoVisual,
+  type RodadaTurno, type SessaoTurno, type WireBody, type WireMessage, type WireToolCall,
 } from '@hestia/action-api';
 import type { ChatTransport } from '../client.ts';
 import { normalizarModelos } from '../modelos.ts';
 import type { ChatEvent, ChatInfo, ChatSendRequest, ChatUndoResult } from '../types.ts';
-import { criarPortaTauriIa, type EventoStreamTauri, type PortaTauriIa } from './portaTauri.ts';
+import { abrirCanalStream } from './canalStreamTauri.ts';
+import { anexarReferenciasAtivas, criarBuscarReferenciaNativo, extrairContextoUsuarioMovel, type EtapaComImagem } from './fluxoMovelNativo.ts';
+import { criarPortaTauriIa, type PortaTauriIa } from './portaTauri.ts';
 import { criarPortasLocais } from './portasLocais.ts';
 
 export const NATIVO_MAX_TOOL_ROUNDS = 24;
 
-interface StreamCanal {
-  readonly linhas: AsyncIterable<string>;
-  readonly esperarInicio: Promise<{ readonly tipo: 'ok' } | { readonly tipo: 'http_error'; readonly status: number; readonly message: string } | { readonly tipo: 'error'; readonly message: string }>;
-  fechar(): void;
-}
-
-function abrirCanalStream(
-  porta: PortaTauriIa,
-  streamId: string,
-  signal: AbortSignal,
-): Promise<StreamCanal> {
-  const fila: string[] = [];
-  let acordarLinha: (() => void) | null = null;
-  let encerrado = false;
-  let inicioResolvido = false;
-  let resolverInicio!: (res: { readonly tipo: 'ok' } | { readonly tipo: 'http_error'; readonly status: number; readonly message: string } | { readonly tipo: 'error'; readonly message: string }) => void;
-  const esperarInicio = new Promise<{ readonly tipo: 'ok' } | { readonly tipo: 'http_error'; readonly status: number; readonly message: string } | { readonly tipo: 'error'; readonly message: string }>((r) => {
-    resolverInicio = r;
-  });
-
-  const empurrar = (ev: EventoStreamTauri): void => {
-    if (ev.streamId !== streamId || encerrado) return;
-    if (ev.kind === 'line') {
-      if (!inicioResolvido) {
-        inicioResolvido = true;
-        resolverInicio({ tipo: 'ok' });
-      }
-      fila.push(ev.line);
-      acordarLinha?.();
-      acordarLinha = null;
-      return;
-    }
-    encerrado = true;
-    if (!inicioResolvido) {
-      inicioResolvido = true;
-      if (ev.kind === 'http_error') resolverInicio({ tipo: 'http_error', status: ev.status, message: ev.message });
-      else if (ev.kind === 'error') resolverInicio({ tipo: 'error', message: ev.message });
-      else resolverInicio({ tipo: 'ok' });
-    }
-    acordarLinha?.();
-    acordarLinha = null;
-  };
-
-  let unlisten: (() => void) | null = null;
-  const aoAbortar = (): void => {
-    encerrado = true;
-    if (!inicioResolvido) {
-      inicioResolvido = true;
-      resolverInicio({ tipo: 'ok' });
-    }
-    acordarLinha?.();
-    acordarLinha = null;
-  };
-  signal.addEventListener('abort', aoAbortar, { once: true });
-
-  return porta.ouvirStream(empurrar).then((off) => {
-    unlisten = off;
-    const fechar = (): void => {
-      encerrado = true;
-      signal.removeEventListener('abort', aoAbortar);
-      unlisten?.();
-      unlisten = null;
-      acordarLinha?.();
-      acordarLinha = null;
-    };
-    const linhas: AsyncIterable<string> = {
-      async *[Symbol.asyncIterator]() {
-        try {
-          while (!signal.aborted) {
-            if (fila.length > 0) {
-              const linha = fila.shift();
-              if (linha !== undefined) yield linha;
-              continue;
-            }
-            if (encerrado) break;
-            await new Promise<void>((r) => {
-              acordarLinha = r;
-            });
-          }
-        } finally {
-          fechar();
-        }
-      },
-    };
-    return { linhas, esperarInicio, fechar };
-  });
-}
-
 export interface TransporteNativoOpcoes {
   readonly porta?: PortaTauriIa;
   readonly portasLocais?: Omit<ChatToolPorts, 'contexto'>;
+  /** "Conferir visualmente ao terminar": ligado por padrão. */
+  readonly conferirVisualmente?: boolean;
 }
 
 export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): ChatTransport {
   const porta = opcoes.porta ?? criarPortaTauriIa();
   if (!porta) throw new Error('transporte nativo indisponível fora do app desktop');
+  const portaAtiva: PortaTauriIa = porta;
   const locais = opcoes.portasLocais ?? criarPortasLocais();
   const politica = new PoliticaDeGravacao();
+  const etapas = new ControladorEtapasMovel();
+  const consentimentoBusca = new ControladorConsentimentoBusca();
+  const refinos = new RegistroRefinosAtivos();
+  const referenciasPorThread = new Map<string, ChatReferenceCard | null>();
   const memoria = new MemoriaDeIds();
   const ouvintes = new Set<(event: ChatEvent) => void>();
   const ativos = new Map<string, { readonly controller: AbortController; streamId?: string }>();
+  const guardaFluxograma = criarGuardaFluxograma();
+  let conferirVisualmente = opcoes.conferirVisualmente ?? true;
+  let movelPrefs: ChatMovelPrefs = CHAT_MOVEL_PREFS_DEFAULT;
 
   const emitir = (event: ChatEvent): void => {
     for (const ouvinte of ouvintes) ouvinte(event);
   };
 
-  const comPolitica = (info: ChatInfo): ChatInfo => ({
-    ...info,
-    confirmBeforeApply: politica.confirmarAntes,
-  });
+  const comPolitica = (info: ChatInfo): ChatInfo => {
+    const busca = suporteBuscaDoProvedor(info.baseUrl, info.model);
+    return {
+      ...info,
+      confirmBeforeApply: politica.confirmarAntes,
+      webSearchSupported: busca.suporta,
+      ...(busca.docUrl ? { webSearchDocUrl: busca.docUrl } : {}),
+      confirmStages: movelPrefs.confirmStages,
+      webSearchEnabled: movelPrefs.webSearchEnabled,
+      separateReviewEnabled: movelPrefs.separateReviewEnabled,
+    };
+  };
 
   async function pedirRodada(
     threadId: string,
@@ -159,7 +81,7 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
   ): Promise<RodadaTurno> {
     const corpo = (comParalelo: boolean): WireBody => ({
       model,
-      messages: mensagens,
+      messages: prepararMensagensParaProvedor(mensagens),
       stream: true,
       tools: CHAT_TOOLS,
       tool_choice: 'auto',
@@ -201,15 +123,22 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
       res = await tentar(false);
     }
     if (res.rodada) return res.rodada;
-    const dica = comImagem ? ' (o provedor pode não aceitar imagens neste modelo)' : '';
+    const dica =
+      res.status === 401 || res.status === 403
+        ? ' — confira a chave em Arquivo ▸ Opções ▸ Inteligência artificial'
+        : comImagem
+          ? ' (o provedor pode não aceitar imagens neste modelo)'
+          : '';
     return {
       tipo: 'erro',
       mensagem: `o provedor recusou (HTTP ${res.status ?? 400}): ${res.message ?? 'erro desconhecido'}${dica}`,
     };
   }
 
-  async function executarEnvio(request: ChatSendRequest, model: string, entry: { readonly controller: AbortController; streamId?: string }): Promise<void> {
+  async function executarEnvio(request: ChatSendRequest, info: ChatInfo, entry: { readonly controller: AbortController; streamId?: string }): Promise<void> {
     const { threadId } = request;
+    const model = info.model;
+    const temVisao = modeloTemVisao(info.model, info.vision);
     const { controller } = entry;
     const parado = (): boolean => controller.signal.aborted || ativos.get(threadId)?.controller !== controller;
     const historico = fitChatHistory(request.messages);
@@ -231,23 +160,62 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     }
 
     const total: { chars: number; emitiuTexto?: boolean } = { chars: 0 };
-    const turno: SessaoTurno = { threadId, controller, emit: emitir, total };
+    const capturasDoTurno: ChatVisualCapture[] = [];
+    const turno: SessaoTurno = {
+      threadId,
+      controller,
+      emit: emitir,
+      total,
+      aoCapturarVisual: (caps) => {
+        if (temVisao) capturasDoTurno.push(...caps);
+      },
+    };
     const contexto: ChatToolContext = politica.contexto(threadId, emitir, controller.signal);
     const comImagem = montado.messages.some((m) => typeof m.content !== 'string');
     let aplicouDesdeCritico = false;
+    let soDoGerador = false;
     let rodadaCritico = 0;
+    let podeConstruir = guardaFluxograma.iniciarTurno(threadId);
+    let rodadaVisual = 0;
+    let estadoConstrucao: EstadoConstrucaoVisual = ESTADO_CONSTRUCAO_VISUAL_INICIAL;
+    const { pedido: pedidoUsuario, imagens: imagensUsuario } = extrairContextoUsuarioMovel(request);
+    const refsIniciais = request.referencias !== undefined ? request.referencias : referenciasPorThread.get(threadId) ?? null;
+    if (request.referencias !== undefined) referenciasPorThread.set(threadId, request.referencias);
+    const estadoMovel = criarEstadoMovelTurno(pedidoUsuario, imagensUsuario, refsIniciais);
+    refinos.registrar(threadId, estadoMovel, emitir, () => {
+      controller.abort();
+      if (entry.streamId) void portaAtiva.cancelarStream(entry.streamId).catch(() => undefined);
+    });
+    const registrarEtapa: EtapaComImagem = (dados) => etapas.registrarEtapa(threadId, dados, emitir, controller.signal);
+    const buscarReferencia = criarBuscarReferenciaNativo({
+      porta: portaAtiva, info, threadId, consentimento: consentimentoBusca, estado: estadoMovel, emit: emitir, signal: controller.signal,
+    });
+    const obterImagemEtapa = (stage: 'referencias' | 'volume' | 'pecas' | 'final') =>
+      obterImagemParaEtapa(estadoMovel, stage, locais.capture);
     const executor = async (nome: string, args: unknown): Promise<ChatToolOutcome> => {
-      const saida = await executeChatTool(nome, args, { ...locais, contexto });
+      const bloqueio = guardaFluxograma.validar(nome, args, podeConstruir);
+      if (bloqueio) throw new ActionError('invalid_params', bloqueio);
+      const saida = await executeChatTool(nome, args, { ...locais, contexto, registrarEtapa, buscarReferencia, obterImagemEtapa });
+      if (propostaDeFluxograma(nome, args, saida)) {
+        guardaFluxograma.registrarProposta(threadId);
+        podeConstruir = false;
+      }
       memoria.registrar(threadId, nome, saida);
-      if (aplicacaoEfetiva(nome, saida)) aplicouDesdeCritico = true;
+      registrarSaidaFerramentaMovel(estadoMovel, nome, saida);
+      estadoConstrucao = registrarConstrucaoVisual(estadoConstrucao, nome, saida);
+      if (aplicacaoEfetiva(nome, saida)) {
+        aplicouDesdeCritico = true;
+        soDoGerador = saidaDoGerador(saida);
+      }
       return saida;
     };
 
-    let mensagens = montado.messages;
+    let mensagens = anexarReferenciasAtivas(montado.messages, estadoMovel.referencias, temVisao);
     let paralelo = true;
 
     try {
       for (let rodada = 0; rodada < NATIVO_MAX_TOOL_ROUNDS; rodada++) {
+        const promptChars = JSON.stringify(mensagens).length;
         const resposta = await pedirRodada(threadId, model, mensagens, paralelo, comImagem, controller, total, (sid) => {
           entry.streamId = sid;
         });
@@ -256,8 +224,31 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
           emitir({ type: 'error', threadId, message: resposta.mensagem });
           return;
         }
+        acumularCustoTurno(estadoMovel, resposta.usage, promptChars, resposta.texto.length);
         paralelo = resposta.paralelo;
         if (resposta.chamadas.length === 0) {
+          const refino = await avaliarRefinoMovel({
+            threadId,
+            estado: estadoMovel,
+            prefs: movelPrefs,
+            temVisao,
+            model,
+            assistantText: resposta.texto,
+            stopped: parado,
+            emit: emitir,
+            executarAcaoLeitura: async (id, params) => (await locais.runAction(id, params)).result,
+            capturar: locais.capture,
+            reverterFamilia: async (snapshot) => {
+              await locais.apply('criador.reverter', [{ type: 'upsertFamily', family: snapshot }], { group: contexto.group });
+            },
+            chamarJson: portaAtiva.chamarJson ? (b) => portaAtiva.chamarJson!(b) : null,
+            registrarEtapaFinal: (d) => registrarEtapa(d),
+          });
+          if (refino.acao === 'parado') return;
+          if (refino.acao === 'corrigir' && rodada < NATIVO_MAX_TOOL_ROUNDS - 1) {
+            mensagens = [...mensagens, ...refino.extraMessages];
+            continue;
+          }
           const fiscal = await avaliarPosRespostaFiscal({
             criticar: locais.criticar,
             aplicouDesdeCritico,
@@ -265,12 +256,31 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
             stopped: parado,
             emitCritic: (report) => emitir({ type: 'critic', threadId, report }),
             assistantText: resposta.texto,
+            somenteGraves: soDoGerador,
           });
           if (fiscal.acao === 'parado') return;
           if (fiscal.acao === 'corrigir' && rodada < NATIVO_MAX_TOOL_ROUNDS - 1) {
             rodadaCritico = fiscal.rodadaCritico;
             aplicouDesdeCritico = false;
             mensagens = [...mensagens, ...fiscal.extraMessages];
+            continue;
+          }
+          const visual = await avaliarConferenciaVisual({
+            consultar: locais.query,
+            capturar: locais.capture,
+            conferirVisualmente,
+            temVisao,
+            construcaoGrande: construcaoVisualGrande(estadoConstrucao),
+            rodadaVisual,
+            stopped: parado,
+            emitirCapturas: (captures) => emitir({ type: 'visual', threadId, captures }),
+            assistantText: resposta.texto,
+          });
+          if (visual.acao === 'parado') return;
+          if (visual.acao === 'conferir' && rodada < NATIVO_MAX_TOOL_ROUNDS - 1) {
+            rodadaVisual = visual.rodadaVisual;
+            aplicouDesdeCritico = false;
+            mensagens = [...mensagens, ...visual.extraMessages];
             continue;
           }
           emitir({ type: 'done', threadId });
@@ -297,11 +307,16 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
             return;
           }
         }
+        if (capturasDoTurno.length > 0) {
+          const msgVisual = mensagemDeCapturasVisuais(capturasDoTurno.splice(0));
+          if (msgVisual) mensagens = [...mensagens, msgVisual];
+        }
       }
     } catch (erro) {
       if (parado()) return;
       emitir({ type: 'error', threadId, message: erro instanceof Error ? erro.message : String(erro) });
     } finally {
+      refinos.remover(threadId, estadoMovel);
       if (ativos.get(threadId)?.controller === controller) ativos.delete(threadId);
     }
   }
@@ -339,11 +354,13 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
       const controller = new AbortController();
       const entry: { readonly controller: AbortController; streamId?: string } = { controller };
       ativos.set(req.threadId, entry);
-      void executarEnvio(req, infoAtual.model, entry);
+      void executarEnvio(req, infoAtual, entry);
       return { threadId: req.threadId };
     },
     async cancel(threadId) {
       politica.cancelar(threadId);
+      etapas.cancelar(threadId);
+      consentimentoBusca.cancelar(threadId);
       const entry = ativos.get(threadId);
       if (!entry) return;
       ativos.delete(threadId);
@@ -353,6 +370,27 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     async policy(confirmBeforeApply) {
       politica.definirConfirmarAntes(confirmBeforeApply);
       return comPolitica(await porta.info());
+    },
+    async visual(valor) {
+      conferirVisualmente = valor;
+    },
+    async movelPrefs(patch) {
+      movelPrefs = { ...movelPrefs, ...patch };
+      if (typeof patch.confirmStages === 'boolean') etapas.definirConfirmarNasEtapas(patch.confirmStages);
+      if (typeof patch.webSearchEnabled === 'boolean') consentimentoBusca.definirAtiva(patch.webSearchEnabled);
+      if (typeof patch.webSearchConsentAccepted === 'boolean') consentimentoBusca.definirAvisoAceito(patch.webSearchConsentAccepted);
+    },
+    async stageDecide(stageId: string, decisao: ChatStageDecision) {
+      etapas.decidir(stageId, decisao);
+    },
+    async searchConsentDecide(consentId: string, aceitar: boolean) {
+      consentimentoBusca.decidir(consentId, aceitar);
+    },
+    async refinoDecide(threadId: string, acao: 'parar' | 'aceitar') {
+      refinos.decidir(threadId, acao);
+    },
+    async setReferencias(threadId: string, card: ChatReferenceCard | null) {
+      referenciasPorThread.set(threadId, card);
     },
     async decide(proposalId, apply) {
       politica.decidir(proposalId, apply);

@@ -16,7 +16,8 @@ interface NameField {
 }
 
 interface FooterConfig {
-  onDelete: () => void;
+  /** Ausente = tipo do catálogo, que não se exclui. */
+  onDelete?: () => void;
   deleteDisabled?: boolean;
   deleteTitle?: string;
   onApply: () => void;
@@ -44,9 +45,11 @@ interface FamilyTypeDialogProps {
   family: string;
   types: ReadonlyArray<{ id: string; name: string }>;
   currentId: string;
-  onDuplicate: () => void;
+  /** Ausente = tipo do catálogo: sem Duplicar e Renomear. */
+  onDuplicate?: () => void;
   onSelectType?: (id: string) => void;
-  name: NameField;
+  /** Ausente = nome fixo do catálogo. */
+  name?: NameField;
   footer?: FooterConfig;
   /** Alias de `footer` para arquivos migrados ao kit (a regra não aceita `footer={` fora do `<Rodape>`). */
   rodapeConfig?: FooterConfig;
@@ -60,7 +63,7 @@ interface FamilyTypeDialogProps {
  */
 export function FamilyTypeDialog({ title, sub, onClose, onSubmit, size, family, types, currentId, onDuplicate, onSelectType, name, footer, rodapeConfig, children }: FamilyTypeDialogProps): ReactElement {
   const { t } = useT();
-  const errId = `${name.id}-err`;
+  const errId = `${name?.id}-err`;
   const cfg = rodapeConfig ?? footer!;
   return (
     <Dialog
@@ -73,7 +76,7 @@ export function FamilyTypeDialog({ title, sub, onClose, onSubmit, size, family, 
         <Rodape
           esquerda={
             <>
-              <Botao variante="danger" disabled={cfg.deleteDisabled} title={cfg.deleteTitle ?? t('dlt_tt_delete_type')} onClick={cfg.onDelete}>{t('kit_excluir')}</Botao>
+              {cfg.onDelete ? <Botao variante="danger" disabled={cfg.deleteDisabled} title={cfg.deleteTitle ?? t('dlt_tt_delete_type')} onClick={cfg.onDelete}>{t('kit_excluir')}</Botao> : null}
               {cfg.afterDelete}
             </>
           }
@@ -87,10 +90,12 @@ export function FamilyTypeDialog({ title, sub, onClose, onSubmit, size, family, 
       }
     >
       <div className="fam-form">
-        <TypeDialogHeader family={family} types={types} currentId={currentId} nameFieldId={name.id} onDuplicate={onDuplicate} onSelect={onSelectType} />
-        <FamilyRow label={t('stt_f_name')} htmlFor={name.id} message={name.error} messageId={errId}>
-          <TextField id={name.id} value={name.value} onCommit={name.onCommit} invalid={Boolean(name.error)} describedBy={name.error ? errId : undefined} dataAutofocus={name.autofocus} />
-        </FamilyRow>
+        <TypeDialogHeader family={family} types={types} currentId={currentId} nameFieldId={name?.id} onDuplicate={onDuplicate} onSelect={onSelectType} />
+        {name ? (
+          <FamilyRow label={t('stt_f_name')} htmlFor={name.id} message={name.error} messageId={errId}>
+            <TextField id={name.id} value={name.value} onCommit={name.onCommit} invalid={Boolean(name.error)} describedBy={name.error ? errId : undefined} dataAutofocus={name.autofocus} />
+          </FamilyRow>
+        ) : null}
         {children}
       </div>
     </Dialog>

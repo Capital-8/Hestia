@@ -1,20 +1,10 @@
 import {
-  arcSample,
-  boxOf,
-  boxesOverlap,
   difference,
-  expandBox,
-  multiArea,
   closeGapsSafe,
   unionClipper,
-  type Box,
   type MultiPolygon,
 } from '@hestia/geom';
 import {
-  coreSpan,
-  FUNCTION_PRIORITY,
-  layerPriority,
-  layerSpans,
   openingHeight,
   openingRough,
   openingSill,
@@ -28,17 +18,14 @@ import {
   type Opening,
   type Project,
 } from '@hestia/model';
-import { buildFrame, normalAt, pointAt, sAtDepth, tangentAt, toLocal, type WallFrame } from './frame.ts';
-import type { EndSpec, WallEnds } from './joins.ts';
-import { chaveDoPar, paresQueSeCruzam } from './wallTiltCruzamento.ts';
+import { buildFrame, normalAt, pointAt, tangentAt, type WallFrame } from './frame.ts';
+import { paresQueSeCruzam } from './wallTiltCruzamento.ts';
 import { projetoBase } from './projetoBase.ts';
 import { estruturaDasJuncoes, furosDe, pinturasDoCluster, pintarCompartilhado } from './resolveMemo.ts';
-import { endPoint, layerQuad, membranesOf, sideAt, withBottomProfile, withProfile } from './layerGeom.ts';
-import { flatEnd } from './joinSides.ts';
-import { layerCoreFlags } from './junctionPlanar.ts';
+import { membranesOf, withBottomProfile, withProfile } from './layerGeom.ts';
 import { makeReturnClipper } from './clipReturn.ts';
-import { endReturns, insertMode, insertReturns } from './wrap.ts';
-import { cutHalfOf, formaDoVao, openingHole, openingTiltCuts, openingTiltPlane } from './openingCut.ts';
+import { insertMode, insertReturns } from './wrap.ts';
+import { cutHalfOf, formaDoVao, formaRetangularNoArcoInclinado, openingHole, openingTiltCuts, openingTiltPlane } from './openingCut.ts';
 import { breakpoints, type ZRange } from './resolveQuebras.ts';
 import { acumularRecortes, contornoDoGrupo, furoDePlanta, furosComRecorte, type ContornoDoCluster } from './resolveContorno.ts';
 import { attachTargets } from './attachTargets.ts';
@@ -48,39 +35,12 @@ import { withWallZ } from './wallFrameZ.ts';
 import { semCortina } from './cortinaProjeto.ts';
 import { round, ringsOfShape, sigCanonica } from './geomSig.ts';
 import { applyTiltToLevelPlan } from './wallTiltPlan.ts';
-import type { LayerBand, OpeningGeometry, Region, ResolvedCluster, ResolvedLayer, ResolvedLevel, ResolvedWall } from './types.ts';
+import { buildItems, clusterWalls, EPS_Z, paint, type Item } from './resolveItens.ts';
+import { pegadaDoVaoNoCorte, recortarPorVaos, vaosHospedeirosDaParede } from './vaosComponenteParede.ts';
+import type { LayerBand, OpeningGeometry, Region, ResolvedCluster, ResolvedLayer, ResolvedLevel, ResolvedWall, VaoHospedeiroParede } from './types.ts';
 
-const MIN_AREA = 1e-9;
-const EPS_Z = 1e-6;
-const CLUSTER_PAD = 0.02;
-
-/** Item por camada (e faixa vertical) de uma parede; exportado para a referência da sub-etapa A2 do kernel Rust (decisão 0047). */
-export interface Item {
-  wallId: Id;
-  layerIndex: number;
-  materialId: Id;
-  priority: number;
-  /** Camada dentro do núcleo da parede (0023 §1.2). */
-  core: boolean;
-  order: number;
-  /** Espessura do núcleo da parede: desempata camadas de mesma prioridade entre paredes sem junção (a mais robusta domina). */
-  coreT: number;
-  /** A parede atravessa um T (outra parede termina nela): em prioridade igual ela continua e a que chega para na face. */
-  through: boolean;
-  /** Identificador estável dentro do cluster (chave de cache do pintor). */
-  uid: number;
-  /** Altura absoluta em que o item existe (camadas: a parede inteira; faixas: o intervalo da faixa). */
-  z0: number;
-  z1: number;
-  /** Aparece na planta (a faixa só aparece se atravessar o plano de corte). */
-  inPlan: boolean;
-  /** Parede fora do corte que a planta quer só como contorno (`PlanResolveOptions.outlineWalls`). */
-  outline: boolean;
-  thickness: number;
-  shape: MultiPolygon;
-  box: Box;
-}
-
+export { buildItems, clusterWalls, paint };
+export type { Item };
 
 /** Altura (relativa à base) do plano de corte da planta: faixas que não o atravessam não aparecem em planta. */
 const PLAN_CUT = 1.2;
@@ -104,142 +64,13 @@ export interface PlanResolveOptions {
   flatAttach?: boolean;
 }
 
-function flatT(f: WallFrame, which: 'a' | 'b', spec: EndSpec, sFace: number): number {
-  const side = sideAt(f, spec, sFace);
-  if (side.kind === 'flat') return side.t;
-  return toLocal(f, endPoint(f, which, spec, sFace)).t;
-}
-
-export function buildItems(
-  f: WallFrame,
-  ends: WallEnds,
-  freeEnds: Array<'a' | 'b'>,
-  z: { z0: number; z1: number },
-  through: boolean,
-  planCut: number,
-  outlineWall: boolean,
-): Item[] {
-  const items: Item[] = [];
-  const coreT = Math.round((coreSpan(f.type).to - coreSpan(f.type).from) * 1e6) / 1e6;
-  const coreFlags = layerCoreFlags(f.type.layers);
-  const endWraps = new Map<number, MultiPolygon>();
-  if (f.type.wrapEnds !== 'none') {
-    for (const which of freeEnds) {
-      for (const r of endReturns(f, which, f.type.wrapEnds)) endWraps.set(r.layerIndex, [...(endWraps.get(r.layerIndex) ?? []), ...r.poly]);
-    }
-  }
-  const mk = (layerIndex: number, materialId: Id, priority: number, thickness: number, shape: MultiPolygon, z0: number, z1: number): void => {
-    items.push({
-      wallId: f.wall.id,
-      layerIndex,
-      materialId,
-      priority,
-      core: layerIndex >= 0 && (coreFlags[layerIndex] ?? false),
-      order: f.wall.order,
-      coreT,
-      through,
-      uid: 0,
-      z0,
-      z1,
-      inPlan: z0 <= planCut + EPS_Z && z1 >= planCut - EPS_Z,
-      outline: outlineWall && !(z0 <= planCut + EPS_Z && z1 >= planCut - EPS_Z),
-      thickness,
-      shape,
-      box: boxOf(shape.flatMap((p) => p[0] ?? [])),
-    });
-  };
-  for (const sp of layerSpans(f.type)) {
-    if (sp.layer.thickness < 1e-6) continue;
-    const ring = layerQuad(f, ends, sAtDepth(f, sp.from), sAtDepth(f, sp.to));
-    let shape: MultiPolygon = [[ring]];
-    const wrap = endWraps.get(sp.index);
-    if (wrap) shape = [...shape, ...wrap];
-    mk(sp.index, sp.layer.materialId, layerPriority(sp.layer), sp.layer.thickness, shape, z.z0, z.z1);
-  }
-  // Faixas verticais (rodapé, barra de azulejo): fora da espessura da parede, com prioridade de acabamento.
-  (f.type.strips ?? []).forEach((st, k) => {
-    const z0 = z.z0 + Math.max(0, st.z0);
-    const z1 = Math.min(z.z1, z.z0 + st.z1);
-    if (z1 - z0 < EPS_Z || st.thickness < 1e-6) return;
-    const sFace = st.side === 'exterior' ? f.sExt : f.sInt;
-    const outward = st.side === 'exterior' ? f.sign : -f.sign;
-    const ta = flatT(f, 'a', ends.a, sFace);
-    const tb = flatT(f, 'b', ends.b, sFace);
-    const ring = layerQuad(f, { a: flatEnd(ta), b: flatEnd(tb) }, sFace, sFace + outward * st.thickness);
-    mk(-(k + 1), st.materialId, FUNCTION_PRIORITY.finish2, st.thickness, [[ring]], z0, z1);
-  });
-  return items;
-}
-
-/**
- * Os dois itens existem em alguma altura comum. Um grupo pode reunir paredes de andares diferentes (uma parede de pé-direito duplo liga os dois):
- * a parede de cima não corta a de baixo. Itens só de contorno são projeção em planta e seguem cortando entre si em qualquer altura.
- */
-const alturasSeCruzam = (a: Item, b: Item): boolean => a.outline || b.outline || (a.z0 < b.z1 - EPS_Z && b.z0 < a.z1 - EPS_Z);
-
-/** Algoritmo do pintor por prioridade (docs/05 §1): o menor número de prioridade é aceito primeiro e corta os demais. */
-export function paint(items: Item[], isentos?: ReadonlySet<string>): Map<Item, MultiPolygon> {
-  // Prioridade igual: a parede que atravessa um T vem primeiro (a que chega para na face dela, como no Revit);
-  // só depois valem o núcleo mais robusto e a ordem de criação (paredes sobrepostas sem junção).
-  const sorted = [...items].sort((x, y) => x.priority - y.priority || Number(y.through) - Number(x.through) || y.coreT - x.coreT || x.order - y.order || x.layerIndex - y.layerIndex);
-  const result = new Map<Item, MultiPolygon>();
-  const higher: Item[] = [];
-  let i = 0;
-  while (i < sorted.length) {
-    let j = i;
-    while (j < sorted.length && sorted[j]!.priority === sorted[i]!.priority) j++;
-    const group = sorted.slice(i, j);
-    const accepted: Item[] = [];
-    for (const it of group) {
-      const subs: MultiPolygon[] = [];
-      for (const h of higher) if (boxesOverlap(h.box, it.box) && alturasSeCruzam(h, it) && !isentos?.has(chaveDoPar(h.wallId, it.wallId))) subs.push(h.shape);
-      // Mesma prioridade: o mais antigo vence, então a camada nova não duplica a área do canto.
-      for (const g of accepted) if (g.wallId !== it.wallId && boxesOverlap(g.box, it.box) && alturasSeCruzam(g, it) && !isentos?.has(chaveDoPar(g.wallId, it.wallId))) subs.push(g.shape);
-      const vis = subs.length ? difference(it.shape, ...subs) : it.shape;
-      result.set(it, vis.filter((p) => multiArea([p]) > MIN_AREA));
-      accepted.push(it);
-    }
-    higher.push(...group);
-    i = j;
-  }
-  return result;
-}
-
-/** Grupos de paredes por caixas sobrepostas (exportada para a referência da sub-etapa A1 do kernel Rust, decisão 0047). */
-export function clusterWalls(frames: WallFrame[], ends: Map<string, WallEnds>): WallFrame[][] {
-  const boxes = frames.map((f) => {
-    const e = ends.get(f.wall.id)!;
-    const pts = [f.sHi, f.sLo].flatMap((s) => [
-      endPoint(f, 'a', e.a, s),
-      endPoint(f, 'b', e.b, s),
-      ...(f.arc ? arcSample(f.arc, 0, f.length, s, 0.05) : []),
-    ]);
-    return expandBox(boxOf(pts), CLUSTER_PAD);
-  });
-  const parent = frames.map((_, i) => i);
-  const find = (i: number): number => {
-    let r = i;
-    while (parent[r] !== r) r = parent[r]!;
-    return r;
-  };
-  for (let i = 0; i < frames.length; i++) {
-    for (let j = i + 1; j < frames.length; j++) {
-      if (boxesOverlap(boxes[i]!, boxes[j]!)) parent[find(i)] = find(j);
-    }
-  }
-  const groups = new Map<number, WallFrame[]>();
-  frames.forEach((f, i) => {
-    const k = find(i);
-    groups.set(k, [...(groups.get(k) ?? []), f]);
-  });
-  return [...groups.values()];
-}
-
 export function openingGeometry(p: Project, o: Opening, f: WallFrame): OpeningGeometry {
   const t = openingType(p, o);
   // Altura efetiva da instância também define o vão bruto: a folga do tipo cresce o furo, não a esquadria.
   const height = openingHeight(t, o);
   const rough = openingRough({ ...t, height });
+  const formaReal = formaDoVao(t, height);
+  const forma = formaReal.forma ? formaReal : formaRetangularNoArcoInclinado(o, f, rough);
   return {
     openingId: o.id,
     hostId: o.hostId,
@@ -260,7 +91,7 @@ export function openingGeometry(p: Project, o: Opening, f: WallFrame): OpeningGe
     flipHand: o.flipHand,
     flipFacing: o.flipFacing,
     offset: o.offset,
-    ...(f.arc ? { cutHalf: cutHalfOf(f, rough.width / 2), curve: { arc: f.arc, sMid: f.sMid } } : {}), ...openingTiltPlane(o, f, rough.width), ...formaDoVao(t, height),
+    ...(f.arc ? { cutHalf: cutHalfOf(f, rough.width / 2), curve: { arc: f.arc, sMid: f.sMid } } : {}), ...openingTiltPlane(o, f, rough.width, !!formaReal.forma), ...forma,
   };
 }
 
@@ -287,7 +118,7 @@ const perfisDoResolvido = (z: WallZ): Pick<ResolvedWall, 'profileTop' | 'profile
 
 type Returns = Map<string, Array<{ openingId: Id; poly: MultiPolygon }>>;
 
-function solveCluster(items: Item[], todos: OpeningGeometry[], zr: Map<Id, ZRange>, returns: Returns, planOpen: (id: Id) => boolean, semRegioes = false, isentos?: ReadonlySet<string>, contorno?: ContornoDoCluster): ClusterCore {
+function solveCluster(items: Item[], todos: OpeningGeometry[], zr: Map<Id, ZRange>, returns: Returns, planOpen: (id: Id) => boolean, semRegioes = false, isentos?: ReadonlySet<string>, contorno?: ContornoDoCluster, vaosPlano?: ReadonlyMap<Id, MultiPolygon[]>): ClusterCore {
   // Vão por contorno não corta as faixas (a camada fica inteira; o 3D fura por booleana): só a planta o abre, na cota do corte.
   const opens = contorno ? todos.filter((g) => !contorno.ids.has(g.openingId)) : todos;
   const compartilhadas = pinturasDoCluster(items, isentos?.size ? [...isentos].sort().join(',') : ''), pintar = (its: Item[]): Map<Item, MultiPolygon> => paint(its, isentos);
@@ -355,6 +186,8 @@ function solveCluster(items: Item[], todos: OpeningGeometry[], zr: Map<Id, ZRang
       const rects = todos.filter((g) => g.hostId === it.wallId && planOpen(g.openingId)).map((g) => furoDePlanta(g, contorno, zr.get(it.wallId)!.z0)).filter((m) => m.length > 0);
       cut = rects.length ? difference(fragment, ...rects) : fragment;
       for (const r of returns.get(`${it.wallId}|${it.layerIndex}`) ?? []) if (planOpen(r.openingId)) cut = [...cut, ...clipReturn(r, it.wallId, plan)];
+      const vp = vaosPlano?.get(it.wallId);
+      if (vp && vp.length > 0) cut = recortarPorVaos(cut, vp);
     }
     if (it.outline) cut = [];
     const bands = bandsOf.get(it) ?? [];
@@ -439,6 +272,18 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
     });
     const juncaoInclinada = group.some((f) => !!f.wall.tilt && ligada(f));
     const contorno = contornoDoGrupo(p, group, opens, wz, juncaoInclinada, (id) => opts.cutZ ?? wz.get(id)!.z0 + PLAN_CUT);
+    const vaosPorParede = new Map<Id, VaoHospedeiroParede[]>();
+    for (const f of group) {
+      const vs = vaosHospedeirosDaParede(p, f.wall, f);
+      if (vs.length > 0) vaosPorParede.set(f.wall.id, vs);
+    }
+    const vaosSig = [...vaosPorParede].map(([id, vs]) => `${id}@${round(opts.cutZ ?? wz.get(id)!.z0 + PLAN_CUT)}:${vs.map((v) => v.assinatura).join(',')}`).sort().join(';');
+    let vaosPlano: Map<Id, MultiPolygon[]> | undefined;
+    for (const [id, vs] of vaosPorParede) {
+      const cutZ = opts.cutZ ?? wz.get(id)!.z0 + PLAN_CUT;
+      const pegadas = vs.map((v) => pegadaDoVaoNoCorte(v, cutZ)).filter((m) => m.length > 0);
+      if (pegadas.length > 0) { vaosPlano ??= new Map(); vaosPlano.set(id, pegadas); }
+    }
     const returns: Returns = new Map();
     for (const f of group) {
       for (const o of openingsOfWall(p, f.wall.id)) {
@@ -454,10 +299,10 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
     const heights = new Map(group.map((f) => [f.wall.id, wz.get(f.wall.id)!.height] as const));
     const zr = new Map(group.map((f) => { const { z0, height } = wz.get(f.wall.id)!; return [f.wall.id, { z0, z1: z0 + height }] as const; }));
     const retSig = [...returns].map(([k, v]) => `${k}=${v.map((x) => `${x.openingId}:${ringsOfShape(x.poly)}`).join('+')}`).join('\n');
-    const key = `${clusterKey(items, opens)}\n--\n${[...zr].map(([k, v]) => `${k}:${round(v.z0)}:${round(v.z1)}`).join(',')}\n--\n${retSig}\n--\n${planSig}${semRegioes ? '\n--\ninclinada' : ''}${isentos.size ? `\n--\ncruza:${[...isentos].sort().join(',')}` : ''}${contorno ? `\n--\ncontorno:${[...contorno.ids].sort().join(',')}@${[...contorno.furos.keys()].sort().map((id) => round(contorno.cutZ(id))).join(',')}` : ''}`;
+    const key = `${clusterKey(items, opens)}\n--\n${[...zr].map(([k, v]) => `${k}:${round(v.z0)}:${round(v.z1)}`).join(',')}\n--\n${retSig}\n--\n${planSig}${semRegioes ? '\n--\ninclinada' : ''}${isentos.size ? `\n--\ncruza:${[...isentos].sort().join(',')}` : ''}${contorno ? `\n--\ncontorno:${[...contorno.ids].sort().join(',')}@${[...contorno.furos.keys()].sort().map((id) => round(contorno.cutZ(id))).join(',')}` : ''}${vaosSig ? `\n--\nvaos:${vaosSig}` : ''}`;
     let core = cache.get(key);
     if (!core) {
-      core = solveCluster(items, opens, zr, returns, planOpen, semRegioes, isentos, contorno);
+      core = solveCluster(items, opens, zr, returns, planOpen, semRegioes, isentos, contorno, vaosPlano);
       if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
       cache.set(key, core);
     }
@@ -485,6 +330,7 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
         membranes: membranesOf(f, estrutura.ends.get(f.wall.id)!),
         ...perfisDoResolvido(z),
         ...(contorno?.furos.has(f.wall.id) ? { furosContorno: furosComRecorte(contorno.furos.get(f.wall.id)!, contorno, core.recortes) } : {}),
+        ...(vaosPorParede.get(f.wall.id)?.length ? { vaosComponente: vaosPorParede.get(f.wall.id) } : {}),
       };
       out.walls[f.wall.id] = rw;
     }

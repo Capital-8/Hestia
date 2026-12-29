@@ -131,7 +131,7 @@ export function listenPadrao(): ListenNativo | null {
   return (evento, ouvinte) => {
     const handler = internals.transformar((msg) => ouvinte(extrairPayload(msg)));
     return internals
-      .invoke('plugin:event|listen', { event: evento, handler })
+      .invoke('plugin:event|listen', { event: evento, target: { kind: 'Any' }, handler })
       .then((eventId) => () => {
         // Janela fechando: o unlisten pode falhar — não há nada a tratar na interface.
         internals.invoke('plugin:event|unlisten', { event: evento, eventId }).catch(() => undefined);

@@ -153,10 +153,11 @@ describe('filtrarMateriais', () => {
 });
 
 describe('PADROES', () => {
-  it('tem os 21 padrões do material na ordem do seletor', () => {
+  it('tem os 26 padrões do material na ordem do seletor', () => {
     expect(PADROES).toEqual([
       'none', 'diagonal', 'cross', 'dots', 'solid', 'brick', 'concrete', 'timber', 'insulation', 'earth',
-      'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel',
+      'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'aluminum', 'water', 'glass',
+      'tileGrid', 'planks',
     ]);
   });
 });

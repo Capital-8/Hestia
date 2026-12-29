@@ -162,8 +162,48 @@ function openingsOf(p: Project): IfcGeometry['openings'] {
       sillZ,
       thickness: g.thickness,
       parts: openingPartsOf(p, o, g, t, frame),
+      ...(host.tilt ? { inclinacao: { tilt: host.tilt, plano: g.tiltPlane === 'inclinado' ? ('inclinado' as const) : ('vertical' as const), sill: g.sill } } : {}),
+      ...(g.curve ? { curva: { radius: g.curve.arc.radius, k: g.curve.arc.k, tn: Math.tan((((host.tilt ?? 0) as number) * Math.PI) / 180), sill: g.sill, ...(host.tilt && !g.forma ? { radial: true } : {}) } } : {}),
       ...(g.forma ? { forma: g.forma } : {}),
     });
+  }
+  // Vãos de corpos `vazioHospedeiro` de componentes hospedados: reutilizam o IfcOpeningElement + IFCRELVOIDSELEMENT.
+  for (const lv of p.levels) {
+    const resolvido = resolveLevel(p, lv.id);
+    for (const rw of Object.values(resolvido.walls)) {
+      const vaos = rw.vaosComponente;
+      if (!vaos?.length) continue;
+      const frame = frameOfWall(p, rw.wallId);
+      if (!frame) continue;
+      for (const v of vaos) {
+        if (v.naoRecortado) continue;
+        const s0 = Math.max(v.sMin, rw.sLo);
+        const s1 = Math.min(v.sMax, rw.sHi);
+        const depth = s1 - s0;
+        const width = v.t1 - v.t0;
+        const height = v.zMax - v.zMin;
+        if (!(depth > 1e-6 && width > 1e-6 && height > 1e-6)) continue;
+        const centro = pointAt(frame, (v.t0 + v.t1) / 2, (s0 + s1) / 2);
+        const comp = p.elements[v.componenteId];
+        const nome = comp && comp.kind === 'component' && comp.mark ? comp.mark : v.componenteId;
+        out.push({
+          openingId: `vao:${v.componenteId}:${v.corpoId}`,
+          hostId: rw.wallId,
+          nome,
+          center: centro,
+          u: { x: frame.u.x, y: frame.u.y },
+          width,
+          height,
+          roughWidth: width,
+          roughHeight: height,
+          roughBottomZ: v.zMin,
+          sillZ: v.zMin,
+          thickness: depth,
+          vazioDeComponente: true,
+          folgaVao: 0,
+        });
+      }
+    }
   }
   return out;
 }
@@ -416,22 +456,33 @@ export function ifcGeometryOf(p: Project): IfcGeometry {
   };
 }
 
+/** Opções de texto do IFC do projeto (a armadura sai por padrão; desligar gera o concreto sem barras). */
+export interface ProjectIfcOptions {
+  /** Inclui a armadura como IfcReinforcingBar. Padrão: ligado. */
+  incluirArmadura?: boolean;
+}
+
 /** Texto IFC4 (STEP) do projeto e os avisos de exportação (cortina sem geometria do kernel), no idioma pedido. */
-export function projectIfcComAvisos(p: Project, now: Date = new Date(), lang: Lang = useI18n.getState().lang): { texto: string; avisos: string[] } {
+export function projectIfcComAvisos(
+  p: Project,
+  now: Date = new Date(),
+  lang: Lang = useI18n.getState().lang,
+  opts: ProjectIfcOptions = {},
+): { texto: string; avisos: string[] } {
   const avisos: string[] = [];
-  const texto = exportIfc(p, ifcGeometryOf(p), { timestamp: now.toISOString().slice(0, 19), lang, avisos });
+  const texto = exportIfc(p, ifcGeometryOf(p), { timestamp: now.toISOString().slice(0, 19), lang, avisos, ...(opts.incluirArmadura === undefined ? {} : { incluirArmadura: opts.incluirArmadura }) });
   return { texto, avisos };
 }
 
 /** Texto IFC4 (STEP) do projeto inteiro, com a data atual no cabeçalho e os nomes padrão no idioma ativo. */
-export function projectIfc(p: Project, now: Date = new Date(), lang: Lang = useI18n.getState().lang): string {
-  return projectIfcComAvisos(p, now, lang).texto;
+export function projectIfc(p: Project, now: Date = new Date(), lang: Lang = useI18n.getState().lang, opts: ProjectIfcOptions = {}): string {
+  return projectIfcComAvisos(p, now, lang, opts).texto;
 }
 
 /** Entrega o `.ifc` pelo mesmo caminho do DXF (`saveText`) e devolve a frase de status, com os avisos de exportação no fim. */
-export async function saveProjectIfc(p: Project, lang: Lang = useI18n.getState().lang): Promise<string> {
+export async function saveProjectIfc(p: Project, lang: Lang = useI18n.getState().lang, opts: ProjectIfcOptions = {}): Promise<string> {
   const base = p.name.trim() || (lang === 'en' ? 'project' : 'projeto');
-  const { texto, avisos } = projectIfcComAvisos(p, new Date(), lang);
+  const { texto, avisos } = projectIfcComAvisos(p, new Date(), lang, opts);
   // Só ao salvar (o que o usuário vê): sem Localização com zona UTM o IFC não leva CRS e a regra GRF003 acusa.
   const semGeo = avisoSemGeorreferencia(p, lang);
   if (semGeo) avisos.push(semGeo);

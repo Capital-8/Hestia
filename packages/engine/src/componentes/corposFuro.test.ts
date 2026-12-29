@@ -80,7 +80,7 @@ function volumeRetirado(cs: CorpoResolvido[], grausDoRamal: number): number {
   return soma;
 }
 
-describe('subtrairMalha (BSP)', () => {
+describe('subtrairMalha', () => {
   it('cubo menos cubo interno que atravessa: volume exato', () => {
     const r = subtrairMalha(cubo(0, 0, 0, 1, 1, 1), cubo(0.25, 0.25, -1, 0.75, 0.75, 2));
     expect(volumeDaMalha(r)).toBeCloseTo(1 - 0.25, 9);
@@ -95,9 +95,9 @@ describe('subtrairMalha (BSP)', () => {
 });
 
 describe.each([
-  ['tê 90°', 'fam_krona_esgoto_te', 90],
-  ['junção 45°', 'fam_krona_esgoto_juncao45', 45],
-  ['tê reforçado 90°', 'fam_krona_esgoto_reforcado_te', 90],
+  ['tê 90°', 'fam_pvc_esgoto_te', 90],
+  ['junção 45°', 'fam_pvc_esgoto_juncao45', 45],
+  ['tê reforçado 90°', 'fam_pvc_esgoto_reforcado_te', 90],
 ] as const)('%s da Krona', (_n, id, graus) => {
   it('a corrida e o ramal declaram a subtração um do outro', () => {
     const cs = corposDe(id);
@@ -152,23 +152,23 @@ describe.each([
 
 describe('casos de borda e compatibilidade', () => {
   it('sem furo quando o ramal não atravessa a corrida (ramal longe)', () => {
-    const cs = corposDe('fam_krona_esgoto_te').map((c) => (c.id === 'ramal' ? { ...c, origem: [1, 1, 1] as [number, number, number] } : c));
+    const cs = corposDe('fam_pvc_esgoto_te').map((c) => (c.id === 'ramal' ? { ...c, origem: [1, 1, 1] as [number, number, number] } : c));
     expect(vol(cs)).toBeCloseTo(vol(semFuro(cs)), 12);
   });
   it('furar com id inexistente ou o próprio corpo não muda nada', () => {
-    const cs = corposDe('fam_krona_esgoto_te');
+    const cs = corposDe('fam_pvc_esgoto_te');
     const base = vol(semFuro(cs));
     const so = (furar: string[]): CorpoResolvido[] => semFuro(cs).map((c) => (c.id === 'corrida' ? { ...c, furar } : c));
     expect(vol(so(['nada']))).toBeCloseTo(base, 12);
     expect(vol(so(['corrida']))).toBeCloseTo(base, 12);
   });
   it('tê soldável de três bolsas também abre a corrida', () => {
-    const cs = corposDe('fam_krona_soldavel_te', 'dn50');
+    const cs = corposDe('fam_pvc_soldavel_te', 'dn50');
     expect(cs.length).toBeGreaterThan(0);
     expect(vol(cs)).toBeLessThan(vol(semFuro(cs)));
   });
   it('família sem corpo negativo (joelho) sai igual ao caminho antigo, bit a bit', () => {
-    const cs = corposDe('fam_krona_esgoto_curva90_curta');
+    const cs = corposDe('fam_pvc_esgoto_curva90_curta');
     expect(cs.some((c) => c.furar !== undefined)).toBe(false);
     const todo = malhaDosCorpos(cs).solidas;
     const concat: number[] = [];
@@ -181,11 +181,11 @@ describe('casos de borda e compatibilidade', () => {
     expect(todo.positions).toEqual(concat);
   });
   it('corpo resolvido de família sem furar não ganha a chave', () => {
-    const c = corposDe('fam_krona_esgoto_curva90_curta')[0]!;
+    const c = corposDe('fam_pvc_esgoto_curva90_curta')[0]!;
     expect('furar' in c).toBe(false);
   });
   it('validação recusa furar para corpo inexistente', () => {
-    const f = structuredClone(fam('fam_krona_esgoto_te')) as Familia;
+    const f = structuredClone(fam('fam_pvc_esgoto_te')) as Familia;
     f.corpos![0]!.furar = ['fantasma'];
     expect(validarFamilia(f).some((p) => p.onde.includes('furar'))).toBe(true);
   });

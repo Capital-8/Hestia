@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- extração da cena do projeto reúne malhas, materiais, luzes e blocos no mesmo contrato de exportação. */
 import * as THREE from 'three';
-import { aplicarTexturaDoMaterial, decodificarChaveMaterialDaCamada, dimmerDaLuzDaInstancia, familiaDoComponente, isComponent, isTerrain, isTerrainRegion, ajusteDoVeio, lerVeio, luzDaInstancia, luzDaInstanciaAcesa, materialDaRegiaoNoRender, materialDoCatalogoUnico, materialDoTerrenoNoRender, meshHashOf, metalDoMaterial, parseSlot, pbrEstendidoDoContrato, slotDeComponente, tipoDoTerreno, type Material, type Project, type SobreposicoesDe, type Terrain, type TerrainRegion } from '@hestia/model';
+import { aplicarTexturaDoMaterial, decodificarChaveMaterialDaCamada, dimmerDaLuzDaInstancia, familiaDoComponente, isComponent, isTerrain, isTerrainRegion, ajusteDoVeio, lerMapeamento, lerVeio, luzDaInstancia, luzDaInstanciaAcesa, materialDaRegiaoNoRender, materialDoCatalogoUnico, materialDoTerrenoNoRender, meshHashOf, metalDoMaterial, parseSlot, pbrEstendidoDoContrato, slotDeComponente, tipoDoTerreno, type Material, type Project, type SobreposicoesDe, type Terrain, type TerrainRegion } from '@hestia/model';
 import { esquadriasDaCortina, lerIdEsquadriaCortina } from '@hestia/engine';
 import type { SceneContent, SceneEntity, SceneLight, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
@@ -13,7 +13,7 @@ import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
 import { avisarSobreposicao, glossDoContrato, resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
 import { blocoVisivel, type EstadoDaVista } from '../render/integracao/sceneVisibilidade.ts';
 import { luzesDaCena, type AvisoDeLuz } from './luzesDaCena.ts';
-import { assinaturaContribsEntidade, type CacheExtracaoCena, type ContribExtracao } from './cacheExtracaoCena.ts';
+import { assinaturaContribsEntidade, ordenarContribs, type CacheExtracaoCena, type ContribExtracao } from './cacheExtracaoCena.ts';
 
 /**
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
@@ -119,6 +119,8 @@ export function extractElementMeshes(
   const materialDoGrupo = (chave: string, id: string): string | null => {
     if (chave === '') return materialIdOf(id);
     if (!materialIdsValidos || materialIdsValidos.has(chave)) return chave;
+    const mapa = lerMapeamento(chave);
+    if (mapa !== null && materialIdsValidos.has(mapa.base)) return chave;
     const veio = lerVeio(chave);
     if (veio !== null && materialIdsValidos.has(veio.base)) return chave;
     const dec = decodificarChaveMaterialDaCamada(chave);
@@ -162,9 +164,13 @@ export function extractElementMeshes(
 
   const out = new Map<string, SceneMesh>();
   const ativos = new Set<string>();
+  const memoImpressao = new Map<string, string>();
   for (const [id, contribs] of contribsPorId) {
     ativos.add(id);
     const matPrincipal = materialIdOf(id);
+    // Com cache (cena do render, cache por entidade) a ordem dos trechos é a do CONTEÚDO, igual no incremental e no zero;
+    // sem cache (exportações) segue a ordem de varredura da cena, como sempre.
+    if (cache) ordenarContribs(contribs, memoImpressao);
     const chave = cache ? assinaturaContribsEntidade(matPrincipal, contribs) : '';
     const emCache = cache ? cache.obter(id, chave) : null;
     if (emCache) {
@@ -277,25 +283,16 @@ export interface SceneContentComLuzes extends SceneContent {
 }
 
 /**
- * Projeto + malhas da cena → conteúdo do contrato. Sem cena 3D montada, as entidades vão sem geometria (`mesh: null`).
- * Os blocos (móveis) vêm do modelo: uma malha por definição e uma entidade por instância (`sceneBlocos.ts`);
- * `blocos: false` não envia a textura embutida deles (consumidores que não leem o cache de texturas do app).
- * `visibilidade` (A5) é o estado da vista: blocos e componentes da biblioteca que o 3D esconde (oculto por id, categoria
- * de bloco desligada, nível fora da vista) não entram na cena — e a mudança chega ao render como `entity.remove`/`add` do
- * `diffScene`, sem campo novo no contrato. Ausente = tudo visível (saída idêntica à de antes da A5).
- * Luminárias (L2b): cada instância de família com bloco `luz` visível vira uma `SceneLight` no contrato 1.3
- * // units-ok: comentario tecnico sobre unidade do contrato de cena
- * (`luzesDaCena.ts`, já em cd/cd/m²); sem luminária o campo `lights` fica ausente e a saída é a mesma de antes.
+ * O que a extração de malhas precisa do projeto, sem a cena 3D: o material principal de cada elemento (e das esquadrias
+ * virtuais das cortinas) e o conjunto de materiais válidos. Função pura do projeto: serve à thread principal e ao worker
+ * que extrai a geometria (`geometriaCena.ts`), com o mesmo resultado.
  */
-export function buildSceneContent(
-  project: Project,
-  root: THREE.Object3D | null,
-  texturas: TexturasDaCena = { catalogo: null, base: '' },
-  blocos: OpcoesBlocos | false = {},
-  sobreposicoes: OpcoesSobreposicoes = {},
-  visibilidade?: EstadoDaVista,
-  cacheExtracao?: CacheExtracaoCena,
-): SceneContentComLuzes {
+export function contextoDeExtracao(project: Project): {
+  materialPrincipal: Map<string, string | null>;
+  materiaisCena: Record<string, Material>;
+  materiaisValidos: Set<string>;
+  virtuais: Map<string, Typed>;
+} {
   const materialPrincipal = new Map<string, string | null>();
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;
@@ -328,9 +325,39 @@ export function buildSceneContent(
     }
   }
   const materiaisValidos = new Set([...Object.keys(materiaisCena), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
-  const meshes = root
-    ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao)
-    : new Map<string, SceneMesh>();
+  return { materialPrincipal, materiaisCena, materiaisValidos, virtuais };
+}
+
+/**
+ * Projeto + malhas da cena → conteúdo do contrato. Sem cena 3D montada, as entidades vão sem geometria (`mesh: null`).
+ * Os blocos (móveis) vêm do modelo: uma malha por definição e uma entidade por instância (`sceneBlocos.ts`);
+ * `blocos: false` não envia a textura embutida deles (consumidores que não leem o cache de texturas do app).
+ * `visibilidade` (A5) é o estado da vista: blocos e componentes da biblioteca que o 3D esconde (oculto por id, categoria
+ * de bloco desligada, nível fora da vista) não entram na cena — e a mudança chega ao render como `entity.remove`/`add` do
+ * `diffScene`, sem campo novo no contrato. Ausente = tudo visível (saída idêntica à de antes da A5).
+ * Luminárias (L2b): cada instância de família com bloco `luz` visível vira uma `SceneLight` no contrato 1.3
+ * // units-ok: comentario tecnico sobre unidade do contrato de cena
+ * (`luzesDaCena.ts`, já em cd/cd/m²); sem luminária o campo `lights` fica ausente e a saída é a mesma de antes.
+ */
+export function buildSceneContent(
+  project: Project,
+  root: THREE.Object3D | null,
+  texturas: TexturasDaCena = { catalogo: null, base: '' },
+  blocos: OpcoesBlocos | false = {},
+  sobreposicoes: OpcoesSobreposicoes = {},
+  visibilidade?: EstadoDaVista,
+  cacheExtracao?: CacheExtracaoCena,
+  /** Malhas já extraídas (em outro lugar, p.ex. o worker): dispensa `root`. Não é alterado. */
+  meshesProntas?: ReadonlyMap<string, SceneMesh>,
+  /** Matrizes local→mundo por entidade (ex.: componentes deduplicados em espaço local). */
+  transformsProntos?: ReadonlyMap<string, number[]>,
+): SceneContentComLuzes {
+  const { materialPrincipal, materiaisCena, materiaisValidos, virtuais } = contextoDeExtracao(project);
+  const meshes = meshesProntas
+    ? new Map(meshesProntas)
+    : root
+      ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao)
+      : new Map<string, SceneMesh>();
   const sceneTextures = new Map<string, SceneTexture>();
   const materiais = new Map<string, SceneMaterial>();
   // B3.6 liga as procedurais por padrão; `false` é o caminho de compatibilidade (mesma saída da B2).
@@ -374,7 +401,8 @@ export function buildSceneContent(
     const corDifusor = luzCena?.diffuserColor ?? luzCena?.color ?? '#ffffff';
     const instancia = el.sobreposicoes;
     const temVeio = malha.groups.some((g) => typeof g.materialId === 'string' && lerVeio(g.materialId) !== null);
-    if (!instancia && !(brilhoDifusor > 0) && !temVeio) continue;
+    const temMapa = malha.groups.some((g) => typeof g.materialId === 'string' && lerMapeamento(g.materialId) !== null);
+    if (!instancia && !(brilhoDifusor > 0) && !temVeio && !temMapa) continue;
     const gruposDoElemento = new Set(malha.groups.map((g) => g.materialId).filter((x): x is string => typeof x === 'string'));
     if (instancia) {
       for (const slot of Object.keys(instancia).sort()) {
@@ -388,6 +416,33 @@ export function buildSceneContent(
     const grupos = malha.groups.map((g) => {
       let materialId = g.materialId;
       if (!materialId) return g;
+      const mapa = lerMapeamento(materialId);
+      if (mapa !== null) {
+        const slot = slotDeComponente(mapa.base);
+        const r0 = resolverMaterial(ctx, { tipo: 'componente', materialId: mapa.base, ...(instancia ? { instancia } : {}) }, slot);
+        const m0 = r0?.material;
+        if (r0 === null || m0 === undefined || Object.keys(m0.texturas).length === 0) {
+          materialId = r0?.id ?? mapa.base;
+        } else {
+          const sintetica: SobreposicoesDe = {
+            ...(instancia ?? {}),
+            [slot]: {
+              tipo: 'ajuste',
+              mapeamento: {
+                ...(mapa.mapeamento.escalaMetros !== undefined ? { sizeM: mapa.mapeamento.escalaMetros } : {}),
+                ...(mapa.mapeamento.rotacaoGraus !== undefined ? { rotacaoGraus: m0.mapeamento.rotacaoGraus + mapa.mapeamento.rotacaoGraus } : {}),
+              },
+            },
+          };
+          const r = resolverMaterial(ctx, { tipo: 'componente', materialId: mapa.base, instancia: sintetica }, slot);
+          if (r) {
+            variantesDeComponente.set(r.id, { materialId: mapa.base, instancia: sintetica });
+            materialId = r.id;
+          } else materialId = mapa.base;
+        }
+        mudou = true;
+        return { ...g, materialId };
+      }
       const veio = lerVeio(materialId);
       if (veio !== null) {
         // Veio variado por tábua: a mesma textura deslocada (mesma conta do 3D), sem trocar material nem cor.
@@ -424,6 +479,10 @@ export function buildSceneContent(
       const ehDifusor =
         materialId === 'comp_vidro_incolor' ||
         materialId === 'mat_vidro_incolor' ||
+        materialId === 'comp_difusor_branco_aceso' ||
+        materialId === 'mat_difusor_branco_aceso' ||
+        materialId === 'comp_difusor_prismatico' ||
+        materialId === 'mat_difusor_prismatico' ||
         (fam?.id === 'fam_luz_fita_led' && (materialId === 'comp_branco' || materialId === 'mat_eletro'));
       if (brilhoDifusor > 0 && ehDifusor) {
         // units-ok: identificador interno de material emissivo
@@ -449,19 +508,22 @@ export function buildSceneContent(
     if (e.kind === 'furniture') continue; // blocos: entidades por instância, abaixo
     // A linha de divisa do lote é anotação da vista 3D de trabalho: não entra no render fotorrealista.
     if (e.kind === 'lot') continue;
+    // Vegetação (0.3.0) não tem malha por elemento: vai ao render por instâncias, em `conteudoDeVegetacao` (cenaHost).
+    if (e.kind === 'planta' || e.kind === 'espalhamento' || e.kind === 'trepadeira') continue;
     // A5: componente da biblioteca com a mesma visibilidade do 3D (`buildComponentSolids` desenha na categoria genérica).
     // Oculto ⇒ não vira entidade (o `diffScene` manda `entity.remove`; reexibir manda `entity.add`).
     if (isComponent(el) && !blocoVisivel(el, visibilidade)) continue;
     const mesh = meshes.get(e.id) ?? null;
     if (!mesh && e.kind === 'room') continue; // ambientes são anotação, não sólido
     const mats = materialIdsOf(project, e);
+    const transform = transformsProntos?.get(e.id);
     entities.push({
       id: e.id,
       kind: e.kind,
       ...(e.name ? { name: e.name } : {}),
       ...(e.levelId ? { levelId: e.levelId } : {}),
       ...(mats.length ? { materialIds: mats } : {}),
-      transform: [...IDENTITY_MATRIX],
+      transform: transform ? [...transform] : [...IDENTITY_MATRIX],
       mesh,
       visible: true,
     });

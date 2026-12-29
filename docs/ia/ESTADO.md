@@ -52,7 +52,7 @@ Atualizado: 2026-11-22 21:00 UTC. **MCP fechado; chat nativo em execução.**
 | Runtime externo | ✅ RPC 1.2 (`actions.*`, `session.*`, `capture.run`); falta só a tela de concessões V2 |
 | **G4 (ponte)** | cotas automáticas, etiquetar (planta de área) e prancha migrados ao registro; 119 testes do ribbon. Ferramentas interativas e UI pura ficam fora (documentado); PEDIDOs: `etiqueta.todos`, `abertura.numerar`, lote de viewports |
 | **G5 (app real)** | `tests/e2e/agent-app.mjs`: casa térrea, 22 cotas, corte, prancha, 4 capturas e undo — **PASSOU** (rev 1→45) |
-| **G6 (ecossistema)** | `assistente-ia` consome `ctx.actions`; `cotas-nbr` contribui `cotas.nbr`; 8 testes |
+| **G6 (ecossistema)** | `assistente-ia` consome `ctx.actions`; `cotas-por-lado` contribui `cotas.lado`; 8 testes |
 | **G7 (terceiro)** | `docs/ia/09-*`, `10-*`, `sdk/actions` com exemplo que roda |
 | **Plugin produto** | `plugins-exemplo/assistente-ambientes` (`com.hestia.assistente`): diálogo + ação `ambiente.criar`, 7 testes, `.hestiapkg` gerado; aberturas no mesmo lote via `hostWall` |
 | **Chat nativo** | painel + histórico por projeto + streaming + `.md` + wizard com **lista pesquisável de modelos** (`chat.models`); 106 testes |
@@ -123,4 +123,4 @@ O vigia de RAM (`scripts/ia/ram-vigia.mjs`) foi encerrado ao fim da execução; 
 | w1 | faixa dividida por área e ligada ao registro |
 | e1/e2 | testes do mock e prova E2E no app real (G5) |
 | d1 | guia do autor, referência e SDK |
-| p1 | exemplos reais: assistente consumindo ações e `cotas-nbr` contribuída |
+| p1 | exemplos reais: assistente consumindo ações e `cotas-por-lado` contribuída |

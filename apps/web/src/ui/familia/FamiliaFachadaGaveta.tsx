@@ -104,7 +104,7 @@ export function ParteGaveta({
       <div className="fam-cx-sub">{t('famf_fach_parte_sel')}</div>
       <div className="fam-hint">
         {t('famf_fach_parte_gavetas', { n: qtd })}
-        {final !== null && ` · ${t('famf_fach_medidas', { l: Math.round((final.x1 - final.x0) * 10) / 10, a: Math.round((final.z1 - final.z0) * 10) / 10 })}`}
+        {final !== null && ` · ${t('famf_fach_medidas_gaveta', { l: Math.round((final.x1 - final.x0) * 10) / 10, a: Math.round((final.z1 - final.z0) * 10) / 10 })}`}
       </div>
       <div className="fam-row">
         <label>{t('famg_qtd_gavetas')}</label>

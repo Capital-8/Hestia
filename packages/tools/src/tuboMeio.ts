@@ -1,7 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { tipoSemConexoes, type RegrasConexao } from '@hestia/engine';
-import { isComponent, type Component, type Id, type Project } from '@hestia/model';
-import { extremosDoTubo, type ExtremosTubo } from './tuboGeometria.ts';
+import { type Component, type Id, type Project } from '@hestia/model';
+import { tubosDoMesmoSistema, type ExtremosTubo } from './tuboGeometria.ts';
 import type { PreviewItem } from './types.ts';
 
 /*
@@ -31,10 +31,8 @@ const LADOS = 4;
 export function meioDeTubo(p: Project, familiaId: string, at: Vec2, zRef: number, tolPlano: number, margem: number, zTol: number, excluir?: Id): MeioDeTubo | null {
   let melhor: MeioDeTubo | null = null;
   let melhorChave: [number, number] = [Infinity, Infinity];
-  for (const e of Object.values(p.elements)) {
-    if (!isComponent(e) || e.familyId !== familiaId || e.id === excluir) continue;
-    const ext = extremosDoTubo(p, e);
-    if (!ext) continue;
+  for (const { c: e, ext } of tubosDoMesmoSistema(p, familiaId)) {
+    if (e.id === excluir) continue;
     const [dx, dy, dz] = [ext.b[0] - ext.a[0], ext.b[1] - ext.a[1], ext.b[2] - ext.a[2]];
     const h2 = dx * dx + dy * dy;
     if (h2 < 1e-12) continue;
@@ -79,7 +77,7 @@ const SUGESTAO_CAIXA = 'Sugestão: derive de uma caixa (ela tem as entradas).';
  * bloqueado com o motivo e a sugestão. `regras` null = sem regras de conexão do domínio (nada a afirmar).
  */
 export function semDerivacao(familiaId: string, regras: RegrasConexao | null, dominio: string): SemDerivacao | null {
-  if (tipoSemConexoes(familiaId)) return { motivo: 'o eletroduto corrugado não tem tê nem junção: ele não deriva do meio de outro trecho, só sai de uma caixa.', sugestao: SUGESTAO_CAIXA };
+  if (tipoSemConexoes(familiaId) && !(regras && (regras.te !== '' || regras.juncao45 !== ''))) return { motivo: 'o eletroduto corrugado não tem tê nem junção: ele não deriva do meio de outro trecho, só sai de uma caixa.', sugestao: SUGESTAO_CAIXA };
   if (!regras || regras.te !== '' || regras.juncao45 !== '') return null;
   const motivo = 'este tipo de tubulação não tem tê nem junção de 45°: não dá para derivar do meio do tubo.';
   return { motivo, sugestao: dominio === 'eletroduto' ? SUGESTAO_CAIXA : 'Sugestão: escolha um tipo de tubulação que tenha tê ou derive de uma conexão que já exista.' };

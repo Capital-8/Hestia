@@ -5,6 +5,7 @@ import { idAdicionado, idsDePecas } from './familiaPeca.ts';
 import { excluirPecaDoEditor } from './familiaExclusao.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
+import { converterPecaSelecionadaComAviso } from './malhaEditorEstado.ts';
 import { FamiliaNovaPeca } from './FamiliaNovaPeca.tsx';
 
 /*
@@ -66,6 +67,7 @@ export function FamiliaPecaAcoes(): ReactElement {
       <Botao rotulo="Excluir" icone="trash" dica="Excluir a peça selecionada (Delete); Ctrl+Z desfaz" desabilitado={semSelecao} onClick={() => { if (sel !== null) excluirPecaDoEditor(sel); }} />
       <Botao rotulo="Subir" icone="up" dica="Subir na lista" desabilitado={semSelecao} onClick={() => comSelecao('Subir peça', (f, id) => moverPecaNaLista(f, id, -1))} />
       <Botao rotulo="Descer" icone="down" dica="Descer na lista" desabilitado={semSelecao} onClick={() => comSelecao('Descer peça', (f, id) => moverPecaNaLista(f, id, 1))} />
+      <Botao rotulo="Converter para editável" icone="mesh" dica="Converte a peça em malha editável (puxar e extrudar no 3D), mantendo lugar e material; Ctrl+Z volta" desabilitado={semSelecao} onClick={converterPecaSelecionadaComAviso} />
       <Botao rotulo="Espelhar em X" icone="mirror" dica="Espelhar em torno do centro da família" desabilitado={semSelecao} onClick={() => comSelecao('Espelhar peça em X', espelharPecaEmX)} />
       {ancoraNova !== null && <FamiliaNovaPeca ancora={ancoraNova} onFechar={() => setAncoraNova(null)} />}
     </div>

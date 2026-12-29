@@ -16,8 +16,8 @@ page.on('console', (m) => { if (m.type() === 'error' && !/status of 404|Failed t
 page.on('pageerror', (e) => erros.push(`[pageerror] ${e.message}`));
 const rep = makeReporter();
 const QUADRO = 'fam_quadro_distribuicao_eletrico';
-const TUBO = 'fam_krona_esgoto_tubo_corte';
-const CURVA = 'fam_krona_esgoto_curva45_longa';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
+const CURVA = 'fam_pvc_esgoto_curva45_longa';
 /** Texto visível da planta (rótulos em DOM). */
 const textoPlanta = () => page.evaluate(() => document.querySelector('.canvas-wrap')?.parentElement?.innerText ?? document.body.innerText);
 const config = () => page.evaluate(() => window.__hestia.editor.store.project.settings.etiquetasMep ?? null);
@@ -79,7 +79,7 @@ try {
     await page.locator('.ribbon-tabs .rtab:visible', { hasText: /^Sistemas$/ }).first().click();
     await page.getByRole('button', { name: /^Etiquetas/ }).first().click();
     await page.waitForSelector('#etq-tuboDn', { timeout: 10_000 });
-    rep.check('painel com as sete categorias', (await page.locator('.etq-mep-janela input[type=checkbox]').count()) === 7);
+    rep.check('painel com as dez categorias', (await page.locator('.etq-mep-janela input[type=checkbox]').count()) === 10);
   });
 
   await rep.step('4. liga DN e cota do tubo: aparecem na planta (disciplina Hidrossanitário)', async () => {

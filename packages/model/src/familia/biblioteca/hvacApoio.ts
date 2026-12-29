@@ -12,7 +12,7 @@ import { nova } from './novosApoio.ts';
  */
 
 /** Material da chapa de duto, aro e grelha (metal do projeto). CONFERIR: acabamento de catálogo. */
-export const MATERIAL_CHAPA = 'mat_metal';
+export const MATERIAL_CHAPA = 'mat_aco_galvanizado';
 /** Material da unidade interna do split (branco de eletrodoméstico). CONFERIR. */
 export const MATERIAL_SPLIT = 'mat_eletro';
 
@@ -49,6 +49,39 @@ export function corpoHvac(id: string, nome: string, papel: PapelCorpo, forma: Fo
 /** Quadrilátero fechado de planta, dos cantos (x0, y0) a (x1, y1). */
 export function retanguloPlanta(x0: string, y0: string, x1: string, y1: string): Simbolo2D['primitivos'][number] {
   return { tipo: 'polilinha', pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechada: true };
+}
+
+/** Símbolo em planta de curva de duto (90° ou 45°): faixa em arco de raio do eixo P, largura/diâmetro L. */
+export function simboloCurvaDutoPlanta(graus: 45 | 90): Simbolo2D {
+  const g = String(graus);
+  const cosG = graus === 90 ? '0' : 'cos(45)';
+  const sinG = graus === 90 ? '1' : 'sin(45)';
+  const externo = 'P + L / 2';
+  const interno = 'max(0, P - L / 2)';
+  const primitivos: Simbolo2D['primitivos'] = [
+    { tipo: 'arco', centro: ['0', '0'], raio: externo, deGraus: '0', ateGraus: g },
+    { tipo: 'arco', centro: ['0', '0'], raio: interno, deGraus: '0', ateGraus: g },
+    { tipo: 'linha', de: [`(${interno})`, '0'], ate: [`(${externo})`, '0'] },
+    { tipo: 'linha', de: [`(${externo}) * ${cosG}`, `(${externo}) * ${sinG}`], ate: [`(${interno}) * ${cosG}`, `(${interno}) * ${sinG}`] },
+  ];
+  return { id: 'planta', nome: `Planta da curva ${graus}° de duto`, vistas: ['planta'], plano: 'xy', primitivos };
+}
+
+/** Símbolo em planta de tê de duto: principal ao longo de Y (largura L) e ramal em +X (largura L; no redondo A = L). */
+export function simboloTeDutoPlanta(redondo: boolean): Simbolo2D {
+  const br = 'L';
+  const pts: [string, string][] = [
+    ['0 - L / 2', '0 - P / 2'], ['L / 2', '0 - P / 2'], ['L / 2', `0 - ${br} / 2`],
+    ['P / 2', `0 - ${br} / 2`], ['P / 2', `${br} / 2`], ['L / 2', `${br} / 2`],
+    ['L / 2', 'P / 2'], ['0 - L / 2', 'P / 2'],
+  ];
+  return {
+    id: 'planta',
+    nome: redondo ? 'Planta do tê de duto redondo' : 'Planta do tê de duto retangular',
+    vistas: ['planta'],
+    plano: 'xy',
+    primitivos: [{ tipo: 'polilinha', pontos: pts, fechada: true }],
+  };
 }
 
 export interface DadosHvac {

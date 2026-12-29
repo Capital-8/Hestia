@@ -14,6 +14,7 @@ import { criarTransporteNativo } from '../../chat/nativo/transporteNativo.ts';
 import { bindChatAgent, useChat } from '../../chat/store.ts';
 import { editor } from '../../editor/controller.ts';
 import { agentClient, connectAgent, disconnectAgent, useAgentUi } from '../../session/store.ts';
+import { conexaoAssistenteAtiva, restaurarAssistenteLocal } from '../../session/assistenteLocal.ts';
 import { AGENT_DEFAULT_PORT } from '../../session/wsClient.ts';
 
 const PAGINA = newId('pg');
@@ -44,7 +45,7 @@ function useIdentidadeDoProjeto(): string {
 export function fixarIdentidade(): string {
   const projeto = editor.project;
   if (projeto && !editor.pastaNaBiblioteca && !pluginProjectUid(projeto)) {
-    editor.store.exec({ type: 'ensurePluginProjectUid', uid: newId('prj') });
+    editor.store.execWithoutHistory({ type: 'ensurePluginProjectUid', uid: newId('prj') });
   }
   return identidadeAtual();
 }
@@ -73,8 +74,15 @@ export function ChatRuntime(): null {
   }, [desktop]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    // A conexão gerada pelo app (Conectar assistente) volta sozinha ao recarregar; o código está só na sessão.
+    restaurarAssistenteLocal();
+  }, []);
+
+  useEffect(() => {
     if (desktop || typeof window === 'undefined' || autoConexaoTentada) return;
     autoConexaoTentada = true;
+    if (conexaoAssistenteAtiva()) return;
     const urlParams = lerParametrosConexaoDaUrl(window.location.search, window.location.hostname);
     const search = urlParams.token
       ? window.location.search
@@ -96,10 +104,10 @@ export function ChatRuntime(): null {
   }, [desktop]);
 
   useEffect(() => {
-    if (desktop) return undefined;
+    // Vale também no app instalado: é por aqui que chega o cartão de confirmação do assistente externo.
     bindChatAgent(client.status === 'ready' ? agentClient() : null);
     return () => bindChatAgent(null);
-  }, [desktop, client.status]);
+  }, [client.status]);
 
   useEffect(() => {
     const geracao = editor.geracaoDoProjeto;

@@ -1,7 +1,12 @@
+/* eslint-disable max-lines -- painel único do componente (família, tipo, parâmetros, acabamentos, posição e ações); "Editar componente" entrou no grupo do componente. */
 import { useMemo, useState, type ReactElement } from 'react';
 import { caixaDoComponente, emendaPossivel, resolverComponente, tipoDaFamiliaDeTubo } from '@hestia/engine';
-import { type ChaveAcabamentoInstancia, type Id, type Parametro, type Valor } from '@hestia/model';
+import { ehFamiliaBlocoEmergencia, ID_QUADRO_ELETRICO, PARAMETROS_ANOTACAO_EMERGENCIA, type ChaveAcabamentoInstancia, type Familia, type Id, type Parametro, type Valor } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
+import { Botao } from './kit/index.ts';
+import './componentProperties.css';
+import { abrirFamiliaNoEditor } from './familia/FamiliaNovoMeus.tsx';
+import { CATEGORIAS_DE_MOVEIS, inferirTipo } from './familia/criadorMoveis.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
@@ -13,6 +18,10 @@ import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentFotometria } from './ComponentFotometria.tsx';
 import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
+import { ComponentePropriedadesQuadro } from './ComponentePropriedadesQuadro.tsx';
+import { ComponentePropriedadesPlaca } from './ComponentePropriedadesPlaca.tsx';
+import { ComponentePropriedadesEmergencia } from './ComponentePropriedadesEmergencia.tsx';
+import { ehFamiliaPlaca } from './placaPropriedades.ts';
 import { ComponenteCondutores } from './ComponenteCondutores.tsx';
 import { BotaoLigarTodas } from './BotaoLigarTodas.tsx';
 import { selecaoTemPortasMep } from './componentPropMep.ts';
@@ -41,9 +50,7 @@ import {
 const VALOR_MISTO = '__misto__';
 
 const SELETORES_ACABAMENTO: ReadonlyArray<{ chave: ChaveAcabamentoInstancia; rotulo: keyof Dict }> = [
-  { chave: 'acabCorpo', rotulo: 'mov_sel_corpo' },
-  { chave: 'acabPorta', rotulo: 'mov_sel_portas' },
-  { chave: 'acabTampo', rotulo: 'mov_sel_tampo' },
+  { chave: 'acabCorpo', rotulo: 'mov_sel_corpo' }, { chave: 'acabPorta', rotulo: 'mov_sel_portas' }, { chave: 'acabTampo', rotulo: 'mov_sel_tampo' },
 ];
 
 type Caixa = NonNullable<ReturnType<typeof caixaDoComponente>>;
@@ -52,6 +59,11 @@ const numeroOuNulo = (v: Valor | undefined): number | null => (typeof v === 'num
 
 /** Milímetros com vírgula decimal: a faixa da família é sempre em mm, mesmo quando o campo exibe outra unidade. */
 const milimetros = (n: number): string => String(n).replace(/\./g, ',');
+
+/** Abre a família da seleção no editor, preservando id e nome; é o "Editar componente" do móvel inserido. */
+export function editarComponenteNoEditor(familia: Familia): void {
+  abrirFamiliaNoEditor(familia, inferirTipo(familia));
+}
 
 interface Limites {
   /** Faixa em mm, para o texto e o aviso. */
@@ -107,7 +119,16 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   // Tubo criado sem tipo (pelo Ligar ou pela ferramenta Tubo) mostra no campo "Tipo" o DN ATUAL, não "Padrão da família".
   const tipoExibido = familia ? tipoQueMostraODn(p, familia, components) : null;
   const valorDoTipo = tipoComum.misto ? VALOR_MISTO : tipoExibido ?? tipoComum.valor;
-  const parametros = familia ? parametrosDeInstancia(familia) : [];
+  // No quadro de distribuição o painel fica no básico; o resto da montagem vive na janela "Montar quadro".
+  const parametros = familia ? parametrosDeInstancia(familia).filter((p) => (!ehFamiliaBlocoEmergencia(familia) || !PARAMETROS_ANOTACAO_EMERGENCIA.includes(p.id))
+    && (familia.id !== ID_QUADRO_ELETRICO || p.id === 'montagem' || p.id === 'modulosDIN')) : [];
+  const rotuloDoTipoDeQuadro = (tipo: { nome: string; valores: Record<string, unknown> }): string => {
+    const valores = components[0]?.values ?? {};
+    const modulos = valores.modulosDIN ?? familia?.parametros.find((x) => x.id === 'modulosDIN')?.padrao;
+    const instalacao = valores.montagem === 'sobrepor' ? t('qmj_sobrepor') : t('qmj_embutir');
+    return `${t('qmj_n_modulos', { n: Number(modulos) })}, ${instalacao} · DN ${String(tipo.valores.DN)}`;
+  };
+  const placaParametrica = familia !== undefined && ehFamiliaPlaca(familia);
 
   const alterar = (patch: PatchComponente, rotulo: string): void => {
     // Tubo com tipo de tubulação: escolher outro tipo (outro DN) troca a bitola pelo motor de rede (conexões, redução, alerta).
@@ -155,6 +176,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
       motivo === 'fora' && limites !== null ? tm('mov_fora_faixa', { faixa: limites.faixa }) : tm('mov_valor_invalido');
     const recusar = (motivo: 'invalido' | 'fora'): void => definirMensagem(param.id, aviso(motivo));
     const aceitar = (): void => definirMensagem(param.id, null);
+    const descricaoFaixa = limites === null ? undefined : `${id}-faixa`;
     let entrada: ReactElement;
     switch (param.tipo) {
       case 'comprimento':
@@ -168,6 +190,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             max={limites?.max === undefined ? undefined : limites.max / 1000}
             strictRange={limites !== null}
             title={limites?.rotulo}
+            describedBy={descricaoFaixa}
             onInvalid={(_, motivo) => recusar(motivo)}
             onValid={aceitar}
             onCommit={(v) => gravarParametro(param, metrosParaMilimetros(v))}
@@ -185,6 +208,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             max={limites?.max}
             strictRange={limites !== null}
             title={limites?.rotulo}
+            describedBy={descricaoFaixa}
             onInvalid={(_, motivo) => recusar(motivo)}
             onValid={aceitar}
             onCommit={(v) => gravarParametro(param, Math.round(v))}
@@ -202,6 +226,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             max={limites?.max}
             strictRange={limites !== null}
             title={limites?.rotulo}
+            describedBy={descricaoFaixa}
             onInvalid={(_, motivo) => recusar(motivo)}
             onValid={aceitar}
             onCommit={(v) => gravarParametro(param, v)}
@@ -219,7 +244,12 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             value={efetivo.misto ? VALOR_MISTO : String(efetivo.valor ?? '')}
             opcoes={[
               ...(efetivo.misto ? [{ valor: VALOR_MISTO, rotulo: tm('mov_variados'), desabilitada: true }] : []),
-              ...(param.opcoes ?? []).map((o) => ({ valor: String(o.valor), rotulo: o.rotulo ?? String(o.valor) })),
+              ...(param.opcoes ?? []).map((o) => ({
+                valor: String(o.valor),
+                rotulo: param.id === 'orientacao'
+                  ? (String(o.valor) === 'deitada' ? tm('elet_orientacao_deitada') : tm('elet_orientacao_em_pe'))
+                  : (o.rotulo ?? String(o.valor)),
+              })),
             ]}
             onChange={(v) => {
               if (v === VALOR_MISTO) return;
@@ -230,37 +260,39 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         );
         break;
       default:
-        entrada = <TextField id={id} value={String(efetivo.valor ?? '')} mixed={efetivo.misto} onCommit={(v) => gravarParametro(param, v)} />;
+        entrada = <TextField id={id} value={String(efetivo.valor ?? '')} mixed={efetivo.misto} describedBy={descricaoFaixa} onCommit={(v) => gravarParametro(param, v)} />;
         break;
     }
+    const restaurar = temSobreposicao(param.id) ? (
+      <button
+        type="button"
+        className="chiplink mov-param-restaurar"
+        title={tm('mov_voltar_tipo')}
+        aria-label={tm('mov_remover_valor', { nome: param.nome })}
+        onClick={() => gravarParametro(param, null)}
+      >
+        ↺
+      </button>
+    ) : null;
     return (
       <div key={param.id}>
-        <Row label={param.nome} htmlFor={id}>
-          {entrada}
-          {limites !== null && <span className="hint" title={tm('mov_faixa_aceita', { faixa: limites.faixa })}> {limites.rotulo}</span>}
+        <Row label={param.id === 'orientacao' ? tm('elet_orientacao_nome') : param.nome} htmlFor={id}>
+          {restaurar !== null ? (
+            <span className="mov-param-linha">
+              {entrada}
+              {restaurar}
+            </span>
+          ) : (
+            entrada
+          )}
+          {limites !== null ? <span id={descricaoFaixa} className="sr-only">{limites.rotulo}</span> : null}
         </Row>
-        {erro && <div className="hint" role="alert" style={{ color: 'var(--danger, #b42318)' }}>{erro}</div>}
-        {temSobreposicao(param.id) && (
-          <div className="prow">
-            <span />
-            <button
-              type="button"
-              className="chiplink"
-              title={tm('mov_voltar_tipo')}
-              aria-label={tm('mov_remover_valor', { nome: param.nome })}
-              onClick={() => gravarParametro(param, null)}
-            >
-              ↺
-            </button>
-          </div>
-        )}
+        {erro && <div className="hint erro" role="alert">{erro}</div>}
       </div>
     );
   };
 
-  const x = comumDe(components, (c) => c.x);
-  const y = comumDe(components, (c) => c.y);
-  const z = comumDe(components, (c) => c.z);
+  const x = comumDe(components, (c) => c.x), y = comumDe(components, (c) => c.y), z = comumDe(components, (c) => c.z);
   const rotacao = comumDe(components, (c) => c.rotation);
   const espelhado = comumDe(components, (c) => c.mirrored);
   const marca = comumDe(components, (c) => c.mark);
@@ -286,7 +318,15 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   return (
     <>
       <Group title={t('mov_grp_componente')}>
-        <Row label={t('mov_familia')} readOnly><span className="val">{nomeDaFamilia}</span></Row>
+        <Row label={t('mov_familia')} readOnly><span className="val val-quebra" title={nomeDaFamilia}>{nomeDaFamilia}</span></Row>
+        {familia && CATEGORIAS_DE_MOVEIS.includes(familia.categoria) && (
+          <div className="prow">
+            <span />
+            <Botao variante="small" title={t('cr_editar_componente_dica')} onClick={() => editarComponenteNoEditor(familia)}>
+              {t('cr_editar_componente')}
+            </Botao>
+          </div>
+        )}
         {conjunto && (
           <Row label={t('mov_conjunto')}>
             <span className="val">{conjunto.nome}</span>{' '}
@@ -309,7 +349,8 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
               opcoes={[
                 ...(tipoComum.misto ? [{ valor: VALOR_MISTO, rotulo: tm('mov_variados'), desabilitada: true }] : []),
                 { valor: '', rotulo: t('mov_padrao_familia') },
-                ...familia.tipos.map((x) => ({ valor: x.id, rotulo: x.nome })),
+                // No quadro o tipo só muda a entrada: o rótulo diz a caixa escolhida (tamanho e instalação) e o DN dela.
+                ...familia.tipos.map((x) => ({ valor: x.id, rotulo: familia.id === ID_QUADRO_ELETRICO ? rotuloDoTipoDeQuadro(x) : x.nome })),
               ]}
               onChange={(v) => {
                 if (v === VALOR_MISTO) return;
@@ -322,7 +363,9 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         )}
         {familia && tipoDaFamiliaDeTubo(familia.id) ? <ReaplicarTipoBotao elementoId={components[0]?.id} /> : null}
       </Group>
-      {familia && (
+      {/* No quadro, o resumo e o botão "Montar quadro" vêm logo no alto do painel. */}
+      {familia?.id === ID_QUADRO_ELETRICO && <ComponentePropriedadesQuadro familia={familia} components={components} />}
+      {familia && !placaParametrica && (
         <Group title={t('mov_grp_parametros')}>
           {parametros.length === 0 ? (
             <div className="hint">{t('mov_familia_sem_parametros')}</div>
@@ -331,7 +374,9 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
           )}
         </Group>
       )}
-      {familia && <ComponentPropEscolhas familia={familia} components={components} />}
+      {familia && placaParametrica && <ComponentePropriedadesPlaca familia={familia} components={components} />}
+      {familia && ehFamiliaBlocoEmergencia(familia) && <ComponentePropriedadesEmergencia familia={familia} components={components} />}
+      {familia && <ComponentPropEscolhas familia={familia} components={components} excluirParametros={parametros.map((param) => param.id)} />}
       {familia && <ComponentFotometria familia={familia} components={components} />}
       {noPiso.length > 0 && (
         <Group title={t('mov_luz_no_piso')}>
@@ -363,7 +408,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         <Row label={t('mov_alinhamento')}>
           <button
             type="button"
-            className="btn small"
+            className="btn small mov-align-btn"
             title={t('mov_alinhar_frente_dica')}
             onClick={() => {
               const n = aplicarAlinhamentoFrente(editor.store, components.map((c) => c.id));
@@ -440,8 +485,8 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
       {avisos.length > 0 && (
         <Group title={tm('mov_avisos_n', { n: avisos.length })}>
           {avisos.map((e) => (
-            <div className="prow" key={`${e.onde}|${e.mensagem}`} style={{ alignItems: 'start' }}>
-              <span className="lbl" style={{ color: 'var(--danger, #b42318)' }}>{e.mensagem}</span>
+            <div className="prow topo" key={`${e.onde}|${e.mensagem}`}>
+              <span className="lbl erro">{e.mensagem}</span>
             </div>
           ))}
         </Group>

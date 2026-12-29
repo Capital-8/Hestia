@@ -8,7 +8,7 @@ import { trechoDeTubo } from './orientarSegmento.ts';
  * `dnMaxMm: 100`, então o trecho de DN 100 nunca era conferido. Os limites da faixa (CONFERIR) não mudaram.
  */
 
-const KRONA = 'fam_krona_esgoto_tubo_corte';
+const KRONA = 'fam_pvc_esgoto_tubo_corte';
 
 /** Tubo Krona de 2 m na horizontal com queda `dz` (m) e DN dado; devolve os avisos de inclinação. */
 function inclinacoes(dn: number, dz: number) {

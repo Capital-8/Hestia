@@ -33,19 +33,20 @@ export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   // Parede desenha na vista 3D (onda 2): plano de trabalho, snaps e prévia iguais ao clique.
   wall: P('sim'),
   // Pilar, viga e sapata inseridos direto na vista 3D (onda 2), pela base comum. A viga também desenha no corte/elevação.
-  column: P('sim'), beam: P('sim', true), footing: P('sim'),
+  column: P('sim'), beam: P('sim', true), footing: P('sim'), pile: P('sim'),
   // Porta e janela inseridas direto na vista 3D (onda 2), hospedadas na parede apontada; no corte/elevação, na parede vista de frente ou cortada.
   door: P('sim', true), window: P('sim', true),
-  ramp: P('sim'), railing: P('sim'), brise: P('sim'), room: P('sim'), roomsep: P('sim'), slope: P('comoSelecao'), mass: P('comoSelecao'),
+  ramp: P('sim'), railing: P('sim'), brise: P('sim'), planta: P('sim'), pincel: P('sim'), trepadeira: P('sim'), room: P('sim'), roomsep: P('sim'), slope: P('comoSelecao'), mass: P('comoSelecao'),
   // Abertura na laje/piso/forro/telhado (onda 2): esboço na face e poço entre níveis.
   openingFace: P('sim'), openingShaft: P('sim'),
   // Perímetro: na planta abre o esboço; no 3D, piso, laje, forro e telhado desenham direto no plano do nível (onda 2).
   floor: P('sim'), slab: P('sim'), ceiling: P('sim'), roof: P('sim'), roofarrow: P('abrePlanta'), roofextrusion: P('abrePlanta'), perimeter: P('abrePlanta'),
   // Já funcionam no 3D (declaram pick3d + hover3d/preview3d ou só pick3d).
-  component: P('sim', true), tubo: P('sim', true), eletroduto: P('sim', true), bandeja: P('sim', true), ligar: P('sim', true), pecaLinha: P('sim', true),
+  component: P('sim', true), tubo: P('sim', true), duto: P('sim'), eletroduto: P('sim', true), bandeja: P('sim', true), ligar: P('sim', true), pecaLinha: P('sim', true),
   furniture: P('sim'), curtainDoor: P('sim'), curtainWindow: P('sim'), curtainGridLine: P('sim'), attachroof: P('sim'), detachroof: P('sim'), detachall: P('sim'),
   // Edição e anotação: seguem como estavam (no corte, só as da lista histórica).
-  move: P('comoSelecao', true), copy: P('comoSelecao', true), align: P('comoSelecao', true), measure: P('comoSelecao', true), level: P('comoSelecao', true),
+  // Mover e Copiar trabalham na 3D pelos pontos de ancoragem.
+  move: P('sim', true), copy: P('sim', true), align: P('comoSelecao', true), measure: P('comoSelecao', true), level: P('comoSelecao', true),
   dimension: P('comoSelecao', true), angularDimension: P('comoSelecao', true), spotElevation: P('comoSelecao', true), spotCoordinate: P('comoSelecao', true),
   text: P('comoSelecao', true), detailLine: P('comoSelecao', true), filledRegion: P('comoSelecao', true), revisionCloud: P('comoSelecao', true),
   northArrow: P('comoSelecao', true), tag: P('comoSelecao', true),

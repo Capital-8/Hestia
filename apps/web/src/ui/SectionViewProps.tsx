@@ -2,11 +2,15 @@ import type { ReactElement } from 'react';
 import {
   DEFAULT_DISCIPLINE,
   SECTION_LABEL_OFFSET_MM,
+  SECTION_MIN_LENGTH,
   disciplinasDoProjeto,
   rotuloDaDisciplina,
   removeLastSectionJog,
+  isColumn,
   sectionInvertPatch,
   sectionMarkLookOf,
+  sectionPathPoints,
+  setSectionSegmentLength,
   simplifySectionVertices,
   type SectionMarkLineStyle,
   type SectionMarkPlacement,
@@ -44,11 +48,22 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
     if (err) useUi.setState({ status: err });
   };
   const setMark = (patch: Partial<SectionMarkStyle>): void => update({ mark: { ...view.mark, ...patch } });
-  const kind = view.kind === 'elevation' ? t('prb_view_elevation') : t('prb_view_section');
+  const kind = view.kind === 'elevation' ? t('prb_view_elevation') : view.kind === 'columnSection' ? t('prb_view_column_section') : t('prb_view_section');
+  const colunas = Object.values(editor.project.elements).filter(isColumn);
   const lineStyle: SectionMarkLineStyle = view.mark?.lineStyle ?? (view.kind === 'elevation' ? 'continuous' : 'dash-dot');
   const placement: SectionMarkPlacement = view.mark?.placement ?? (view.kind === 'elevation' ? 'middle' : 'both');
   const offset = view.mark?.labelOffsetMm ?? SECTION_LABEL_OFFSET_MM;
   const refs = view.refs?.a || view.refs?.b;
+  // Trechos da linha (início → vértices → fim), cada um com o comprimento editável no painel.
+  const pontos = sectionPathPoints(view.a, view.b, view.vertices);
+  const trechos = pontos.slice(1).map((q, i) => Math.hypot(q.x - pontos[i]!.x, q.y - pontos[i]!.y));
+  // Comprimento digitado de um trecho: o trecho muda e o resto da linha acompanha; um passo de desfazer.
+  const editSegment = (i: number, len: number): void => {
+    const r = setSectionSegmentLength(view.a, view.b, view.vertices, i, len);
+    if (!r) return;
+    const vertices = simplifySectionVertices(r.a, r.b, r.vertices);
+    update({ a: r.a, b: r.b, vertices: vertices.length > 0 ? vertices : undefined, refs: r.movedB && view.refs ? { ...view.refs, b: undefined } : view.refs });
+  };
   const setA = (x: number, y: number): void => {
     const a = { x, y };
     const next = simplifySectionVertices(a, view.b, view.vertices);
@@ -114,30 +129,51 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
 
       {parent ? null : (
         <Group title={t('prb_pgrp_geometry')}>
-          <Row label={t('prb_fld_depth')} htmlFor="sv-depth">
-            <NumField id="sv-depth" value={view.depth} min={0.01} quantity="length" onCommit={(v) => update({ depth: v })} />
-          </Row>
-          {view.vertices && view.vertices.length > 0 ? (
-            <Row label={t('prb_fld_segments')}>
-              <span className="val">{view.vertices.length + 1}</span>
-              <Botao variante="small" onClick={() => { const next = simplifySectionVertices(view.a, view.b, removeLastSectionJog(view.vertices)); update({ vertices: next.length > 0 ? next : undefined }); }}>{t('prb_btn_remove_jog')}</Botao>
-            </Row>
-          ) : null}
-          <Row label={t('prb_fld_start_x')} htmlFor="sv-ax">
-            <NumField id="sv-ax" value={view.a.x} quantity="length" onCommit={(v) => setA(v, view.a.y)} />
-          </Row>
-          <Row label={t('prb_fld_start_y')} htmlFor="sv-ay">
-            <NumField id="sv-ay" value={view.a.y} quantity="length" onCommit={(v) => setA(view.a.x, v)} />
-          </Row>
-          <Row label={t('prb_fld_end_x')} htmlFor="sv-bx">
-            <NumField id="sv-bx" value={view.b.x} quantity="length" onCommit={(v) => setB(v, view.b.y)} />
-          </Row>
-          <Row label={t('prb_fld_end_y')} htmlFor="sv-by">
-            <NumField id="sv-by" value={view.b.y} quantity="length" onCommit={(v) => setB(view.b.x, v)} />
-          </Row>
-          <Row label={t('prb_fld_direction')}>
-            <button className="btn" type="button" onClick={() => update(sectionInvertPatch(view))}>{t('prb_btn_invert_direction')}</button>
-          </Row>
+          {view.kind === 'columnSection' ? (
+            <>
+              <Row label={t('str_fld_linked_column')} htmlFor="sv-column">
+                <ListaSuspensa
+                  id="sv-column"
+                  value={view.columnId ?? ''}
+                  ariaLabel={t('str_fld_linked_column')}
+                  opcoes={colunas.map((c) => ({ valor: c.id, rotulo: c.mark || c.id }))}
+                  onChange={(v) => update({ columnId: v })}
+                />
+              </Row>
+            </>
+          ) : (
+            <>
+              <Row label={t('prb_fld_depth')} htmlFor="sv-depth">
+                <NumField id="sv-depth" value={view.depth} min={0.01} quantity="length" onCommit={(v) => update({ depth: v })} />
+              </Row>
+              {view.vertices && view.vertices.length > 0 ? (
+                <Row label={t('prb_fld_segments')}>
+                  <span className="val">{view.vertices.length + 1}</span>
+                  <Botao variante="small" onClick={() => { const next = simplifySectionVertices(view.a, view.b, removeLastSectionJog(view.vertices)); update({ vertices: next.length > 0 ? next : undefined }); }}>{t('prb_btn_remove_jog')}</Botao>
+                </Row>
+              ) : null}
+              {trechos.map((len, i) => (
+                <Row key={i} label={`${t('prb_fld_segment')} ${i + 1}`} htmlFor={`sv-seg-${i}`}>
+                  <NumField id={`sv-seg-${i}`} value={len} min={SECTION_MIN_LENGTH} quantity="length" onCommit={(v) => editSegment(i, v)} />
+                </Row>
+              ))}
+              <Row label={t('prb_fld_start_x')} htmlFor="sv-ax">
+                <NumField id="sv-ax" value={view.a.x} quantity="length" onCommit={(v) => setA(v, view.a.y)} />
+              </Row>
+              <Row label={t('prb_fld_start_y')} htmlFor="sv-ay">
+                <NumField id="sv-ay" value={view.a.y} quantity="length" onCommit={(v) => setA(view.a.x, v)} />
+              </Row>
+              <Row label={t('prb_fld_end_x')} htmlFor="sv-bx">
+                <NumField id="sv-bx" value={view.b.x} quantity="length" onCommit={(v) => setB(v, view.b.y)} />
+              </Row>
+              <Row label={t('prb_fld_end_y')} htmlFor="sv-by">
+                <NumField id="sv-by" value={view.b.y} quantity="length" onCommit={(v) => setB(view.b.x, v)} />
+              </Row>
+              <Row label={t('prb_fld_direction')}>
+                <button className="btn" type="button" onClick={() => update(sectionInvertPatch(view))}>{t('prb_btn_invert_direction')}</button>
+              </Row>
+            </>
+          )}
         </Group>
       )}
 

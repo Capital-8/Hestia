@@ -11,6 +11,7 @@ import {
   registrarTentativaRestauracao,
   restaurarContexto,
 } from './backend.ts';
+import { registrarRecursosGl, type RegistroRecursosGl } from './recursosGl.ts';
 import { t, type Lang } from '../i18n.ts';
 
 export type Backend = 'webgpu' | 'webgl2' | 'none';
@@ -57,12 +58,15 @@ interface RecursosContexto {
   /** `WEBGL_lose_context`: `restoreContext()` mora na extensão, não no contexto. */
   lose?: { loseContext(): void; restoreContext(): void } | null;
   device?: DeviceGpu;
+  /** Objetos de placa vivos no contexto, apagados no descarte. */
+  objetos?: RegistroRecursosGl;
 }
 
 const lostCbs = new WeakMap<GpuContext, (reason: string) => void>();
 const restoredCbs = new WeakMap<GpuContext, () => void>();
 const wgpuInstr = new WeakMap<GpuContext, InstrumentacaoWebGpu>();
 const recursos = new WeakMap<GpuContext, RecursosContexto>();
+const removerRestauracao = new WeakMap<GpuContext, () => void>();
 const amostradores = new WeakMap<GpuContext, () => void>();
 const perdaPendente = new WeakMap<GpuContext, string>();
 /** Só a primeira perda não recuperada de um contexto vira boot novo; as seguintes já estão a caminho da queda. */
@@ -234,40 +238,42 @@ function esperarContextoDeVolta(gl: WebGL2RenderingContext, canvas: HTMLCanvasEl
  * Deu certo → o mesmo renderer volta e a cena é reenviada (`onRestored`). Esgotou → o app escala a matriz.
  */
 function instalarRestauracao(ctx: GpuContext, r: THREE.WebGLRenderer): void {
+  if (removerRestauracao.has(ctx)) return;
   const guarda = new GuardaDeRecuperacao();
   let recuperando = false;
-  r.domElement.addEventListener(
-    'webglcontextlost',
-    (e) => {
-      e.preventDefault();
-      if (recuperando) return;
-      recuperando = true;
-      const motivo = 'contexto WebGL2 perdido';
-      registrarPerdaGpu(motivo);
-      guarda.registrarPerda();
-      const ext = recursos.get(ctx)?.lose;
-      const gl = recursos.get(ctx)?.gl;
-      if (!gl || !ext || !guarda.podeRestaurarNoLugar()) {
-        recuperando = false;
-        notificarPerda(ctx, motivo);
+  const aoPerder = (e: Event): void => {
+    e.preventDefault();
+    if (recuperando) return;
+    recuperando = true;
+    recursos.get(ctx)?.objetos?.esquecer();
+    const motivo = 'contexto WebGL2 perdido';
+    registrarPerdaGpu(motivo);
+    guarda.registrarPerda();
+    const ext = recursos.get(ctx)?.lose;
+    const gl = recursos.get(ctx)?.gl;
+    if (!gl || !ext || !guarda.podeRestaurarNoLugar()) {
+      recuperando = false;
+      notificarPerda(ctx, motivo);
+      return;
+    }
+    void restaurarContexto({
+      tentar: () => ext.restoreContext(),
+      esperarVoltar: (prazo) => esperarContextoDeVolta(gl, r.domElement, prazo),
+      aoTentar: (n) => registrarTentativaRestauracao(n),
+    }).then((res) => {
+      recuperando = false;
+      if (res.estado === 'restaurado') {
+        definirRestauracaoGpu('contexto');
+        restoredCbs.get(ctx)?.();
         return;
       }
-      void restaurarContexto({
-        tentar: () => ext.restoreContext(),
-        esperarVoltar: (prazo) => esperarContextoDeVolta(gl, r.domElement, prazo),
-        aoTentar: (n) => registrarTentativaRestauracao(n),
-      }).then((res) => {
-        recuperando = false;
-        if (res.estado === 'restaurado') {
-          definirRestauracaoGpu('contexto');
-          restoredCbs.get(ctx)?.();
-          return;
-        }
-        notificarPerda(ctx, motivo);
-      });
-    },
-    false,
-  );
+      notificarPerda(ctx, motivo);
+    });
+  };
+  r.domElement.addEventListener('webglcontextlost', aoPerder, false);
+  removerRestauracao.set(ctx, () => {
+    r.domElement.removeEventListener('webglcontextlost', aoPerder, false);
+  });
 }
 
 export function wrap(r: THREE.WebGLRenderer, backend: Backend, lang: Lang = 'pt'): GpuContext {
@@ -306,24 +312,48 @@ export function wrap(r: THREE.WebGLRenderer, backend: Backend, lang: Lang = 'pt'
       restoredCbs.set(ctx, cb);
     },
     dispose() {
+      // Remove o ouvinte antes de perder o contexto para não disparar recuperação após desmontar a vista.
+      removerRestauracao.get(ctx)?.();
+      removerRestauracao.delete(ctx);
+      lostCbs.delete(ctx);
+      restoredCbs.delete(ctx);
+      perdaPendente.delete(ctx);
+      perdaNotificada.delete(ctx);
+      amostradores.delete(ctx);
       glInstr?.remover();
       wgpuInstr.get(ctx)?.remover();
+      wgpuInstr.delete(ctx);
+      const rec = recursos.get(ctx);
+      recursos.delete(ctx);
       try {
         r.dispose();
       } catch {
         // contexto já perdido: nada a liberar pelo three
       }
-      const device = recursos.get(ctx)?.device;
       try {
-        device?.destroy?.();
+        // Antes do `loseContext()`: depois dele o navegador já não aceita apagar nada e a memória da placa fica presa.
+        rec?.objetos?.liberar();
+      } catch {
+        // contexto já perdido ou indisponível
+      }
+      try {
+        if (rec?.lose) rec.lose.loseContext();
+        else if (backend === 'webgl2') r.forceContextLoss?.();
+      } catch {
+        // contexto já perdido ou indisponível
+      }
+      try {
+        rec?.device?.destroy?.();
       } catch {
         // dispositivo já destruído
       }
     },
   };
+  const gl = backend === 'webgl2' ? safeGetContext(r) : null;
   recursos.set(ctx, {
-    gl: backend === 'webgl2' ? (safeGetContext(r) ?? undefined) : undefined,
-    lose: backend === 'webgl2' ? (safeGetLoseContext(safeGetContext(r)) ?? null) : null,
+    gl: gl ?? undefined,
+    lose: safeGetLoseContext(gl) ?? null,
+    objetos: gl ? registrarRecursosGl(gl, r.domElement) : undefined,
   });
   return ctx;
 }

@@ -43,7 +43,7 @@ const linhaDe = (item: ItemCatalogo, codigo: string): Cotas => {
 describe('Krona esgoto: peças pendentes (catálogo transcrito, sem família)', () => {
   it('a fonte é o catálogo técnico de esgoto 2025, com o SHA-256 registrado', () => {
     expect(KRONA_ESGOTO.fonte.sha256).toBe(PDF_SHA256);
-    expect(KRONA_ESGOTO.fonte.url).toMatch(/Catalogo-Tecnico-Esgoto-2025\.pdf$/);
+    expect(KRONA_ESGOTO.fonte.url).toBe('catálogo técnico do fabricante (PDF no arquivo do projeto)');
   });
 
   it.each(PECAS)('$id: página, estado CONFERIR e códigos do PDF', (p) => {

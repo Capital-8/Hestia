@@ -161,9 +161,15 @@ fn eval_upper_ray(
         let pz = R_EARTH_KM + vs.t_mid * view_dir[2];
         let mu_sun = ((px * sun_dir[0] + py * sun_dir[1] + pz * sun_dir[2]) / vs.r_mid).clamp(-1.0, 1.0);
 
-        // Sombra da Terra ao longo do raio solar.
-        if mu_sun < 0.0 && vs.r_mid * (1.0 - mu_sun * mu_sun).max(0.0).sqrt() < R_EARTH_KM {
-            continue;
+        // Sombra suave da Terra ao longo do raio solar (sem degrau em -7,86°).
+        let mut limb_w = 1.0_f64;
+        if mu_sun < 0.0 {
+            let r_tan = vs.r_mid * (1.0 - mu_sun * mu_sun).max(0.0).sqrt();
+            if r_tan <= R_EARTH_KM - 14.0 {
+                continue;
+            }
+            let lt = ((r_tan - (R_EARTH_KM - 14.0)) / 24.0).clamp(0.0, 1.0);
+            limb_w = lt * lt * (3.0 - 2.0 * lt);
         }
 
         let ts_max = -vs.r_mid * mu_sun + (vs.r_mid * vs.r_mid * (mu_sun * mu_sun - 1.0) + R_TOP_KM * R_TOP_KM).max(0.0).sqrt();
@@ -191,7 +197,7 @@ fn eval_upper_ray(
 
         for w in 0..N_WL {
             let tau = (-(od_r * sig_r[w] + od_m * sig_m[w] + od_o3 * sig_o3[w])).exp();
-            let e_tau = E_SUN0[w] * tau;
+            let e_tau = E_SUN0[w] * tau * limb_w;
             int_r[w] += vs.dt_rho_r * sig_r[w] * e_tau;
             int_m[w] += vs.dt_rho_m * sig_m[w] * e_tau;
         }
@@ -434,5 +440,23 @@ mod tests {
         let b = bake_nishita_equirect_f16(0.5, 64, 32, 400.0);
         assert_eq!(a.len(), 64 * 32 * 4);
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn crepusculo_nishita_sem_degrau_em_menos_oito_graus() {
+        let mut prev_lum: Option<f32> = None;
+        for step in 0..=16 {
+            let elev_deg = -6.0_f32 - step as f32 * 0.25;
+            let rgb = nishita_radiance_raster(elev_deg.to_radians(), 20.0_f32.to_radians(), 0.0);
+            let lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+            assert!(lum.is_finite() && lum >= 0.0, "radiância inválida em {elev_deg}°: {rgb:?}");
+            if let Some(p) = prev_lum {
+                assert!(lum <= p + 1e-6, "radiância subiu ao descer o sol em {elev_deg}°: {p} -> {lum}");
+                if p > 1e-4 {
+                    assert!(lum >= p * 0.25, "queda abrupta em {elev_deg}°: {p} -> {lum}");
+                }
+            }
+            prev_lum = Some(lum);
+        }
     }
 }

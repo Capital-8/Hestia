@@ -9,7 +9,11 @@ import {
   sheetOf,
   sheetTemplateOf,
   stampBoxOf,
+  stampCustomFieldIds,
+  stampFieldsIssue,
   stampTemplateOf,
+  mergeStampFields,
+  type ProjectStampField,
   type Id,
   type Project,
   type ProjectStore,
@@ -21,6 +25,7 @@ import {
   type StampTemplate,
 } from '@hestia/model';
 import { t, useI18n } from './i18n.ts';
+import { viewportModelPoint, viewportModelPointOfView } from '@hestia/render';
 import { changeSheetAction, freeSpot, newSheet } from './sheetActions.ts';
 import { newId } from '@hestia/model';
 
@@ -40,6 +45,7 @@ export function sheetFromTemplate(p: Pick<Project, 'sheets' | 'name' | 'sheetVie
     size: tpl.size,
     orientation: tpl.orientation,
     margin: tpl.margin,
+    margins: tpl.margins ? { ...tpl.margins } : undefined,
     ...(tpl.paperMm ? { paperMm: { ...tpl.paperMm } } : {}),
     stamp: { templateId: tpl.stampId, ...(tpl.anchor ? { anchor: tpl.anchor } : {}) },
   };
@@ -66,6 +72,7 @@ export function applySheetTemplateAction(store: ProjectStore, sheetId: Id, templ
     size: tpl.size,
     orientation: tpl.orientation,
     margin: tpl.margin,
+    margins: tpl.margins ? { ...tpl.margins } : undefined,
     paperMm: tpl.paperMm ? { ...tpl.paperMm } : undefined,
     stamp: { templateId: tpl.stampId, ...(tpl.anchor ? { anchor: tpl.anchor } : {}) },
   });
@@ -109,6 +116,7 @@ export function sheetTemplateFromSheet(s: Sheet, name: string, id: Id = newSheet
     size: s.size,
     orientation: s.orientation,
     margin: s.margin,
+    ...(s.margins ? { margins: { ...s.margins } } : {}),
     ...(s.paperMm ? { paperMm: { ...s.paperMm } } : {}),
     stampId: s.stamp?.templateId ?? 'builtin:classic',
     ...(s.stamp?.anchor ? { anchor: s.stamp.anchor } : {}),
@@ -152,7 +160,16 @@ function addFreeViewport(store: ProjectStore, sheetId: Id, view: SheetViewport['
   if (!s) throw new Error(t(lang(), 'cvs_sheet_missing_err'));
   const size = freeSize(s, want);
   const at = freeSpot(s, size, stampBoxOf(store.project, s));
-  const viewport: SheetViewport = { id: newViewportId(), view, at, size, scale: 1, frame: false, label: { show: false } };
+  const viewport: SheetViewport = {
+    id: newViewportId(),
+    view,
+    at,
+    size,
+    scale: 1,
+    anchorModel: viewportModelPointOfView(store.project, view, 1),
+    frame: false,
+    label: { show: false },
+  };
   store.exec({ type: 'addViewport', sheetId, viewport }, t(lang(), undoKey));
   return viewport.id;
 }
@@ -172,7 +189,18 @@ export function updateFreeTextAction(store: ProjectStore, sheetId: Id, vpId: Id,
   const vp = sheetOf(store.project, sheetId)?.viewports.find((v) => v.id === vpId);
   if (!vp || vp.view.kind !== 'freeText') return t(lang(), 'cvs_view_missing');
   try {
-    store.exec({ type: 'updateViewport', sheetId, id: vpId, patch: { view: { ...vp.view, ...patch } } }, t(lang(), 'prn29_undo_free_edit'));
+    store.exec(
+      {
+        type: 'updateViewport',
+        sheetId,
+        id: vpId,
+        patch: {
+          view: { ...vp.view, ...patch },
+          ...(vp.anchorModel ? {} : { anchorModel: viewportModelPoint(store.project, vp) }),
+        },
+      },
+      t(lang(), 'prn29_undo_free_edit'),
+    );
     return null;
   } catch (e) {
     return fail(e);
@@ -190,6 +218,46 @@ export function setGuidesAction(store: ProjectStore, sheetId: Id, guides: SheetG
 }
 
 export const newGuide = (axis: 'x' | 'y', at: number): SheetGuide => ({ id: newId('gde'), axis, at });
+
+// ---- campos criados pelo usuário ---------------------------------------------------------------------------------
+
+/** Grava a lista de campos do projeto (um passo de desfazer). Devolve a recusa em texto, ou null. */
+export function setStampFieldsAction(store: ProjectStore, fields: ProjectStampField[]): string | null {
+  const issue = stampFieldsIssue(fields, lang());
+  if (issue) return issue;
+  try {
+    store.exec({ type: 'setStampFields', fields }, t(lang(), 'carimbo_undo_fields'));
+    return null;
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export function addStampFieldAction(store: ProjectStore, name: string): { id: Id } | { error: string } {
+  const id = newId('fld');
+  const error = setStampFieldsAction(store, [...(store.project.stampFields ?? []), { id, name }]);
+  return error ? { error } : { id };
+}
+
+export const updateStampFieldAction = (store: ProjectStore, id: Id, patch: { name?: string; value?: string }): string | null =>
+  setStampFieldsAction(store, (store.project.stampFields ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)));
+
+export const removeStampFieldAction = (store: ProjectStore, id: Id): string | null =>
+  setStampFieldsAction(store, (store.project.stampFields ?? []).filter((f) => f.id !== id));
+
+/** Quantos modelos do projeto usam o campo. */
+export const stampFieldUsage = (p: Pick<Project, 'stampTemplates'>, id: Id): number =>
+  (p.stampTemplates ?? []).filter((tpl) => stampCustomFieldIds(tpl).includes(id)).length;
+
+/** Traz para o projeto os campos de um modelo importado (mesmo nome = mesmo campo). */
+export function importStampFieldsAction(store: ProjectStore, incoming: readonly { id: string; name: string }[]): { idMap: Record<string, string>; added: string[] } | { error: string } {
+  const merged = mergeStampFields(store.project.stampFields ?? [], incoming, () => newId('fld'));
+  if (merged.added.length > 0) {
+    const error = setStampFieldsAction(store, merged.fields);
+    if (error) return { error };
+  }
+  return { idMap: merged.idMap, added: merged.added };
+}
 
 /** Novo id de modelo de carimbo (para quem monta a cópia). */
 export { newStampTemplateId, newSheetId };

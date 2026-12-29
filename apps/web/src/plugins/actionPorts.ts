@@ -144,7 +144,8 @@ export function createSessionPort(service: SessionCatalog): SessionPort {
 
 /** Porta de captura: o host desenha; a porta só transporta bytes e a permissão é conferida no portão. */
 export function createCapturePort(source: HostCapturePort): PluginCapturePort {
-  return { capture: (request) => source.capture(request) };
+  // Os suplementos não pedem a captura `movel`: o resultado é sempre de um dos tipos do contrato deles.
+  return { capture: (request) => source.capture(request) as ReturnType<PluginCapturePort['capture']> };
 }
 
 /** Dados vindos do Worker: valida a forma mínima antes de entregar ao serviço (o serviço valida o resto). */
@@ -192,9 +193,9 @@ function cursorPatchDe(v: unknown): Partial<ActionCursor> {
 
 const CAPTURE_KINDS = ['plan', '3d', 'section', 'sheet'] as const;
 
-function capturaDe(v: unknown): CaptureRequest {
+function capturaDe(v: unknown): CaptureRequest & { kind: Exclude<CaptureRequest['kind'], 'movel'> } {
   const o = objeto(v);
-  const kind = (CAPTURE_KINDS as readonly unknown[]).includes(o['kind']) ? (o['kind'] as CaptureRequest['kind']) : undefined;
+  const kind = (CAPTURE_KINDS as readonly unknown[]).includes(o['kind']) ? (o['kind'] as Exclude<CaptureRequest['kind'], 'movel'>) : undefined;
   if (!kind) throw new ActionError('invalid_params', '"kind" da captura inválido');
   return {
     kind,

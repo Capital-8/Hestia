@@ -1,13 +1,17 @@
 import { criarClienteAvisos, type ClienteAvisos } from './avisosWorker.ts';
 
 /**
- * Um worker para os avisos do projeto e outro para os avisos do intervalo de vista: o segundo é pedido pelo painel
- * quando o usuário olha o nível, e não deve esperar o primeiro terminar. Criados na primeira vez que alguém pede.
+ * Worker único compartilhado entre os avisos do projeto e do intervalo de vista (evita 2 VMs de worker e 2 clones do
+ * projeto abertos ao mesmo tempo; encerra automaticamente quando ocioso).
  */
-const clientes = new Map<'avisos' | 'vista', ClienteAvisos>();
+let clienteUnico: ClienteAvisos | null = null;
 
-export function clienteAvisosCompartilhado(qual: 'avisos' | 'vista'): ClienteAvisos {
-  let c = clientes.get(qual);
-  if (!c) clientes.set(qual, (c = criarClienteAvisos()));
-  return c;
+export function clienteAvisosCompartilhado(_qual: 'avisos' | 'vista'): ClienteAvisos {
+  if (!clienteUnico) clienteUnico = criarClienteAvisos();
+  return clienteUnico;
+}
+
+/** Encerra o worker compartilhado de avisos (ex.: ao trocar de projeto). */
+export function encerrarClientesAvisos(): void {
+  clienteUnico?.encerrar();
 }

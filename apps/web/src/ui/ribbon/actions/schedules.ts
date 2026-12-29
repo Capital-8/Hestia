@@ -21,11 +21,12 @@ export const scheduleActions = {
   schedRooms: sched(t('Tabela de ambientes', 'Room Schedule'), 'roomSchedule'),
   schedOpenings: sched(t('Tabela de portas e janelas', 'Door/Window Schedule'), 'openingSchedule'),
   schedMass: sched(t('Massas por pavimento', 'Masses by Floor'), 'massSchedule'),
+  schedVegetacao: sched(t('Quantitativo de vegetação', 'Vegetation schedule'), 'vegetacaoSchedule'),
   schedColumns: sched(t('Tabela de pilares', 'Column Schedule'), 'columnSchedule'),
   schedBeams: sched(t('Tabela de vigas', 'Beam Schedule'), 'beamSchedule'),
   schedFootings: sched(t('Tabela de sapatas', 'Footing Schedule'), 'footingSchedule'),
 } satisfies Record<
   'schedWalls' | 'schedFloors' | 'schedSlabs' | 'schedCeilings' | 'schedRoofs' | 'schedStairs' | 'schedRamps'
-  | 'schedRooms' | 'schedOpenings' | 'schedMass' | 'schedColumns' | 'schedBeams' | 'schedFootings',
+  | 'schedRooms' | 'schedOpenings' | 'schedMass' | 'schedVegetacao' | 'schedColumns' | 'schedBeams' | 'schedFootings',
   ActionDef
 >;

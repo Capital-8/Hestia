@@ -1,0 +1,123 @@
+/* Painel "Tabela de ferros": tabela e resumo na janela do kit; só tokens do tema. */
+.tf-topo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.tf-msg {
+  color: var(--danger, #b42318);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.tf-aviso-numeracao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tf-escopo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.tf-escopo-cab {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tf-escopo-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-height: 84px;
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--line, #8884);
+  border-radius: 4px;
+}
+.tf-rolagem {
+  overflow: auto;
+  max-height: 56vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.tf-tabela {
+  border-collapse: collapse;
+  width: auto;
+  table-layout: auto;
+  font-size: 12px;
+}
+.tf-tabela th,
+.tf-tabela td {
+  border-bottom: 1px solid var(--line, #8884);
+  padding: 4px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+.tf-tabela th {
+  color: var(--fg-soft);
+  font-weight: 600;
+}
+.tf-tabela .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tf-grupo th {
+  color: var(--fg);
+  background: var(--panel-2, #00000008);
+  font-weight: 600;
+}
+.tf-pos {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tf-selo {
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+.tf-selo-manual {
+  color: var(--accent, #1c7ed6);
+  font-weight: 600;
+}
+.tf-forma {
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+.tf-subtitulo {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tf-resumo {
+  width: auto;
+  min-width: 320px;
+}
+.tf-total td {
+  font-weight: 600;
+  border-top: 1px solid var(--fg, #16181c);
+}
+.tf-total-grupo td {
+  color: var(--fg);
+  background: var(--panel-2, #00000008);
+  border-top: 1px solid var(--fg-soft, #888);
+}
+.tf-pesos-cab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tf-rodape-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--fg-soft);
+  font-size: 12px;
+}

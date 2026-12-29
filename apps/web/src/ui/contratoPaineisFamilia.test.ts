@@ -27,12 +27,13 @@ const COM_FAMILIA = [
   'ColumnProperties.tsx',
   'BeamProperties.tsx',
   'FootingProperties.tsx',
+  'PileProperties.tsx',
   'TerrainProperties.tsx',
   'LotProperties.tsx',
 ];
 
 /** Painéis sem família/tipo (não têm seletor de tipo). */
-const SEM_FAMILIA = ['AreaPlanProperties.tsx', 'GradeAmbienteProperties.tsx', 'GridProperties.tsx', 'PlacementProperties.tsx', 'RoomProperties.tsx', 'MassProperties.tsx', 'TerrainRegionProperties.tsx', 'TerrainPontoProperties.tsx', 'TuboProperties.tsx', 'PecaLinhaProperties.tsx'];
+const SEM_FAMILIA = ['AreaPlanProperties.tsx', 'GradeAmbienteProperties.tsx', 'GridProperties.tsx', 'PlacementProperties.tsx', 'RoomProperties.tsx', 'MassProperties.tsx', 'TerrainRegionProperties.tsx', 'TerrainPontoProperties.tsx', 'TuboProperties.tsx', 'BandejaProperties.tsx', 'PecaLinhaProperties.tsx'];
 
 /**
  * Exceções EXPLÍCITAS, com TODO: painel de família fora do padrão. Quando passar a usar o cabeçalho padrão, o teste

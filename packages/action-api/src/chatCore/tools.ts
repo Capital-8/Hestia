@@ -4,11 +4,15 @@
  * Compartilhado entre o transporte nativo no app (E1) e o bridge MCP externo (`tools/hestia-mcp`).
  */
 
-import { normalizeCapture, type CaptureBBox, type CaptureCamera, type CaptureKind, type CaptureRequest, type CaptureResult } from '../capture.ts';
-import type { ChatCriticReport } from '../chat.ts';
+import type { ChatCriticReport, ChatDiffMedida, ChatImage, ChatMovelStage, ChatPedidoDetalhe, ChatStageDecision, ChatVisualCapture } from '../chat.ts';
+import { CHAT_LIMITS } from '../chat.ts';
+import { detalharPedido } from './pedido.ts';
+import { normalizeCapture, VISTAS_MOVEL, type CaptureBBox, type CaptureCamera, type CaptureKind, type CaptureRequest, type CaptureResult, type VistaMovel } from '../capture.ts';
+import { executarBuscaRef, executarEtapaMovel, extrairComparacaoVisual, extrairImagemVisualGenerica, legendaDaCaptura } from './toolsMovel.ts';
 import { ActionError, type DescribedAction, type JsonValue } from '../types.ts';
 import {
   diffOf,
+  exclusaoEmMassa,
   isRecord,
   type ActionRunOutput,
   type ApplyOptions,
@@ -28,6 +32,9 @@ const DETAIL_MAX = 160;
 export interface ChatProposta {
   readonly title: string;
   readonly summary: string;
+  readonly detalhe?: ChatPedidoDetalhe;
+  /** Exige confirmação mesmo com "Confirmar antes de aplicar" desligado (ex.: apagar muitos elementos). */
+  readonly forcar?: boolean;
 }
 
 /**
@@ -38,6 +45,9 @@ export interface ChatToolContext {
   readonly group: string;
   readonly permitir: (proposta: ChatProposta) => Promise<boolean>;
   readonly aoAplicar: () => void;
+  readonly buscarReferencia?: ChatToolPorts['buscarReferencia'];
+  readonly registrarEtapa?: ChatToolPorts['registrarEtapa'];
+  readonly obterImagemEtapa?: ChatToolPorts['obterImagemEtapa'];
 }
 
 /** Executor injetável (o transporte liga nas portas do host; os testes usam um spy). */
@@ -52,6 +62,20 @@ export interface ChatToolPorts {
   readonly capture: (request: CaptureRequest) => Promise<CaptureResult>;
   readonly undo?: () => Promise<UndoResult>;
   readonly criticar?: () => Promise<ChatCriticReport | null>;
+  readonly buscarReferencia?: (pedido: {
+    readonly fabricante?: string;
+    readonly modelo?: string;
+    readonly ano?: string;
+    readonly tipoPeca: string;
+  }) => Promise<JsonValue>;
+  readonly registrarEtapa?: (dados: {
+    readonly stage: ChatMovelStage;
+    readonly title: string;
+    readonly summary?: string;
+    readonly diffsMm?: readonly ChatDiffMedida[];
+    readonly image?: ChatImage;
+  }) => Promise<{ readonly stageId: string; readonly decisao: ChatStageDecision }>;
+  readonly obterImagemEtapa?: (stage: ChatMovelStage) => Promise<ChatImage | undefined>;
   readonly contexto?: ChatToolContext;
 }
 
@@ -59,6 +83,10 @@ export interface ChatToolPorts {
 export interface ChatToolOutcome {
   readonly detail: string;
   readonly result: JsonValue;
+  /** Imagens geradas pela ferramenta (enviadas à IA com visão e exibidas no chat com legenda). */
+  readonly visualCaptures?: readonly ChatVisualCapture[];
+  /** Comandos aplicados (uso interno do ciclo de refino/rollback; removido antes de enviar à IA). */
+  readonly appliedCommands?: readonly unknown[];
 }
 
 type Args = Readonly<Record<string, JsonValue>>;
@@ -90,11 +118,72 @@ function textoOpcional(args: Args, chave: string, max: number): string | undefin
   return texto;
 }
 
+/** Chaves próprias da ferramenta; o que vier além delas é campo da ação escrito fora de "params". */
+const CHAVES_DA_FERRAMENTA = new Set(['id', 'kind', 'apply', 'params']);
+
+/**
+ * Parâmetros da ação, tolerante aos dois erros comuns de modelos: "params" como texto JSON e os campos da ação
+ * escritos na raiz dos argumentos (sem "params").
+ */
 function parametros(args: Args): Readonly<Record<string, JsonValue>> {
-  const valor = args.params;
-  if (valor === undefined || valor === null) return {};
-  if (!isRecord(valor)) throw new ActionError('invalid_params', '"params" deve ser objeto');
-  return valor as Readonly<Record<string, JsonValue>>;
+  let valor: unknown = args.params;
+  if (typeof valor === 'string' && valor.trim().startsWith('{')) {
+    try {
+      valor = JSON.parse(valor);
+    } catch {
+      throw new ActionError('invalid_params', '"params" veio como texto JSON inválido; envie um objeto');
+    }
+  }
+  if (valor !== undefined && valor !== null && !isRecord(valor)) {
+    throw new ActionError('invalid_params', '"params" deve ser objeto');
+  }
+  const soltos = Object.entries(args).filter(([chave]) => !CHAVES_DA_FERRAMENTA.has(chave));
+  return { ...Object.fromEntries(soltos), ...((valor ?? {}) as Record<string, JsonValue>) };
+}
+
+interface EsquemaCurto {
+  readonly type?: string;
+  readonly properties?: Readonly<Record<string, EsquemaCurto>>;
+  readonly required?: readonly string[];
+  readonly enum?: readonly unknown[];
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly items?: EsquemaCurto;
+  readonly description?: { readonly pt?: string } | string;
+}
+
+/** Um campo do esquema em uma linha: tipo, faixa e descrição. */
+function campoEmLinha(esquema: EsquemaCurto, obrigatorio: boolean): JsonValue {
+  if (esquema.type === 'object' && esquema.properties) return camposCompactos(esquema);
+  if (esquema.type === 'array' && esquema.items?.properties) return [camposCompactos(esquema.items)];
+  const partes: string[] = [esquema.enum ? esquema.enum.join('|') : (esquema.type ?? 'valor')];
+  if (esquema.minimum !== undefined || esquema.maximum !== undefined) partes.push(`${esquema.minimum ?? ''}..${esquema.maximum ?? ''}`);
+  if (obrigatorio) partes.push('obrigatório');
+  const descricao = typeof esquema.description === 'string' ? esquema.description : esquema.description?.pt;
+  return descricao ? `${partes.join(' ')}: ${descricao}` : partes.join(' ');
+}
+
+function camposCompactos(esquema: EsquemaCurto): { [campo: string]: JsonValue } {
+  const exigidos = new Set(esquema.required ?? []);
+  return Object.fromEntries(
+    Object.entries(esquema.properties ?? {}).map(([campo, sub]) => [campo, campoEmLinha(sub, exigidos.has(campo))]),
+  );
+}
+
+/** Mensagem de erro de parâmetros com o que o modelo precisa para refazer a chamada. */
+async function erroComAjuda(erro: ActionError, id: string, enviados: number, portas: ChatToolPorts): Promise<ActionError> {
+  const descrita = await portas.describeAction(id);
+  const esquema = descrita?.params as EsquemaCurto | undefined;
+  const aninhado = esquema?.properties?.programa?.properties;
+  const campos = Object.keys(aninhado ?? esquema?.properties ?? {});
+  if (campos.length === 0) return erro;
+  const primeiro = esquema?.required?.[0] ?? (aninhado ? 'programa' : campos[0]);
+  const exemplo = `{"id":"${id}","params":{"${primeiro}":…},"apply":false}`;
+  const aviso = enviados === 0 ? 'A chamada veio SEM "params": os campos da ação vão dentro de "params". ' : '';
+  return new ActionError(
+    'invalid_params',
+    `${erro.message}. ${aviso}Formato: ${exemplo}. Campos aceitos por ${id}: ${campos.join(', ')}.`,
+  );
 }
 
 function booleanoOpcional(args: Args, chave: string, padrao: boolean): boolean {
@@ -158,10 +247,19 @@ function erroDeApply(resultado: Extract<ApplyResult, { ok: false }>): ActionErro
   return new ActionError(codigo, resultado.message, { rev: resultado.rev });
 }
 
+/** Imagem em base64 nunca vai como texto ao modelo (estouraria a conversa). */
+function semBase64(valor: JsonValue): JsonValue {
+  return isRecord(valor) && typeof valor.imagemBase64 === 'string' ? ({ ...valor, imagemBase64: 'imagem omitida nesta conversa' } as unknown as JsonValue) : valor;
+}
+
 async function consultar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
   const kind = textoObrigatorio(args, 'kind', 160);
   const resultado = (await portas.query(kind, parametros(args))) ?? null;
-  return saida(resumoConsulta(kind, resultado), { kind, result: resultado });
+  const visualCaptures = extrairImagemVisualGenerica(kind, resultado);
+  return {
+    ...saida(resumoConsulta(kind, resultado), { kind, result: semBase64(resultado) }),
+    ...(visualCaptures.length > 0 ? { visualCaptures } : {}),
+  };
 }
 
 async function descrever(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
@@ -169,17 +267,34 @@ async function descrever(args: Args, portas: ChatToolPorts): Promise<ChatToolOut
   if (id !== undefined) {
     const descrita = await portas.describeAction(id);
     if (!descrita) throw new ActionError('not_found', `ação desconhecida: "${id}"`);
-    return saida(id, descrita as unknown as JsonValue);
+    // Só o essencial, em português: a descrição inteira (todos os idiomas) é cara e é reenviada a cada rodada.
+    return saida(id, {
+      id: descrita.id,
+      mutates: descrita.mutates,
+      description: descrita.description?.pt ?? descrita.title?.pt ?? descrita.id,
+      params: camposCompactos((descrita.params ?? {}) as EsquemaCurto),
+    } as unknown as JsonValue);
   }
   const acoes = await portas.listActions();
-  const resumo = acoes.map((acao) => ({ id: acao.id, group: acao.group, mutates: acao.mutates }));
-  return saida(`${resumo.length} ações`, { count: resumo.length, actions: resumo });
+  const grupos: Record<string, string[]> = {};
+  for (const acao of acoes) (grupos[acao.group] ??= []).push(acao.id);
+  const resumo = Object.fromEntries(Object.entries(grupos).map(([grupo, ids]) => [grupo, ids.join(' ')]));
+  return saida(`${acoes.length} ações`, { count: acoes.length, actions: resumo });
 }
 
 async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
   const id = textoObrigatorio(args, 'id', 160);
   const aplicar = booleanoOpcional(args, 'apply', false);
-  const saidaAcao = await portas.runAction(id, parametros(args));
+  const enviados = parametros(args);
+  let saidaAcao: ActionRunOutput;
+  try {
+    saidaAcao = await portas.runAction(id, enviados);
+  } catch (erro) {
+    if (erro instanceof ActionError && erro.code === 'invalid_params') {
+      throw await erroComAjuda(erro, id, Object.keys(enviados).length, portas);
+    }
+    throw erro;
+  }
   const commands = [...saidaAcao.commands];
   const base = {
     id,
@@ -188,7 +303,17 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     ...(saidaAcao.result !== undefined ? { result: saidaAcao.result } : {}),
   };
   if (commands.length === 0) {
-    return saida('sem alterações', { ...base, applied: false } as unknown as JsonValue);
+    const cmp = extrairComparacaoVisual(id, base, saidaAcao.result, saida);
+    if (cmp) return cmp;
+    const visualCaptures = extrairImagemVisualGenerica(id, saidaAcao.result);
+    const semImagem = 'result' in base ? { ...base, result: semBase64(base.result as JsonValue) } : base;
+    const semGravar = { ...semImagem, applied: false } as unknown as JsonValue;
+    // O fluxograma vai inteiro para o painel desenhar (ao modelo segue só o resumo, ver `turn.ts`).
+    if (id === 'fluxo.propor') return { detail: 'fluxograma proposto', result: semGravar };
+    return {
+      ...saida('sem alterações', semGravar),
+      ...(visualCaptures.length > 0 ? { visualCaptures } : {}),
+    };
   }
   const ensaio = await portas.apply(id, commands, { baseRev: saidaAcao.rev, dryRun: true });
   if (!ensaio.ok) throw erroDeApply(ensaio);
@@ -202,7 +327,7 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     } as unknown as JsonValue);
   }
   const contexto = portas.contexto;
-  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff) }))) {
+  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff), detalhe: await detalharPedido(portas.query, id, parametros(args), commands), ...(exclusaoEmMassa(commands) ? { forcar: true } : {}) }))) {
     return saida('descartado pelo usuário', {
       ...base,
       dryRun: false,
@@ -217,14 +342,17 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
   });
   if (!aplicado.ok) throw erroDeApply(aplicado);
   contexto?.aoAplicar();
-  return saida(`aplicado: ${aplicado.applied} (rev ${aplicado.rev})`, {
-    ...base,
-    dryRun: false,
-    applied: true,
-    appliedCommands: aplicado.applied,
-    rev: aplicado.rev,
-    diff,
-  } as unknown as JsonValue);
+  return {
+    ...saida(`aplicado: ${aplicado.applied} (rev ${aplicado.rev})`, {
+      ...base,
+      dryRun: false,
+      applied: true,
+      appliedCommands: aplicado.applied,
+      rev: aplicado.rev,
+      diff,
+    } as unknown as JsonValue),
+    appliedCommands: commands,
+  };
 }
 
 async function desfazer(portas: ChatToolPorts): Promise<ChatToolOutcome> {
@@ -244,12 +372,18 @@ function normalizarBBox(bbox: CaptureBBox): CaptureBBox {
 
 async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
   const kind = textoObrigatorio(args, 'kind', 20);
-  if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet') {
+  if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet' && kind !== 'movel') {
     throw new ActionError('invalid_params', `captura inválida: "${kind}"`);
   }
   const levelId = textoOpcional(args, 'levelId', 160);
   const sectionId = textoOpcional(args, 'sectionId', 160);
   const sheetId = textoOpcional(args, 'sheetId', 160);
+  const familiaId = textoOpcional(args, 'familiaId', 160);
+  const vistaBruta = textoOpcional(args, 'vista', 32);
+  if (vistaBruta !== undefined && !(VISTAS_MOVEL as readonly string[]).includes(vistaBruta)) {
+    throw new ActionError('invalid_params', `vista inválida: "${vistaBruta}"`);
+  }
+  const vista = vistaBruta as VistaMovel | undefined;
   const width = lado(args, 'width');
   const height = lado(args, 'height');
   const camera = args.camera === undefined || args.camera === null ? undefined : normalizarCamera(args.camera as unknown as CaptureCamera);
@@ -259,18 +393,62 @@ async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     ...(levelId === undefined ? {} : { levelId }),
     ...(sectionId === undefined ? {} : { sectionId }),
     ...(sheetId === undefined ? {} : { sheetId }),
+    ...(familiaId === undefined ? {} : { familiaId }),
+    ...(vista === undefined ? {} : { vista }),
     ...(width === undefined ? {} : { width }),
     ...(height === undefined ? {} : { height }),
     ...(camera === undefined ? {} : { camera }),
     ...(bbox === undefined ? {} : { bbox }),
   };
+  normalizeCapture(request);
   const png = await portas.capture(request);
-  return saida(`png ${png.width}x${png.height}`, {
-    kind: png.kind,
-    mime: png.mime,
-    width: png.width,
-    height: png.height,
-  });
+  const legenda = legendaDaCaptura(png.kind, request);
+  const visualKind: ChatVisualCapture['kind'] = png.kind === 'sheet' ? 'plan' : png.kind;
+  const visualCaptures: ChatVisualCapture[] =
+    png.mime === 'image/png' && png.base64.length > 0 && png.base64.length <= CHAT_LIMITS.maxImageBase64
+      ? [{
+          kind: visualKind,
+          label: legenda,
+          image: { mime: 'image/png', base64: png.base64, width: png.width, height: png.height, caption: legenda },
+        }]
+      : [];
+  const detalhe = png.kind === 'movel' ? `${legenda} (${png.width}x${png.height})` : `png ${png.width}x${png.height}`;
+  return {
+    ...saida(detalhe, {
+      kind: png.kind,
+      mime: png.mime,
+      width: png.width,
+      height: png.height,
+      ...(png.kind === 'movel' ? { legenda } : {}),
+      ...(familiaId === undefined ? {} : { familiaId }),
+      ...(vista === undefined ? {} : { vista }),
+    }),
+    ...(visualCaptures.length > 0 ? { visualCaptures } : {}),
+  };
+}
+
+async function buscarRef(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const tipoPeca = textoObrigatorio(args, 'tipoPeca', 80);
+  const fabricante = textoOpcional(args, 'fabricante', 80);
+  const modelo = textoOpcional(args, 'modelo', 100);
+  const ano = textoOpcional(args, 'ano', 32);
+  return executarBuscaRef(
+    { ...(fabricante ? { fabricante } : {}), ...(modelo ? { modelo } : {}), ...(ano ? { ano } : {}), tipoPeca },
+    portas,
+    saida,
+  );
+}
+
+async function etapaMovel(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const stage = textoObrigatorio(args, 'stage', 32);
+  const title = textoObrigatorio(args, 'title', 160);
+  const summary = textoOpcional(args, 'summary', 800);
+  const diffsMm = Array.isArray(args.diffsMm) ? (args.diffsMm as unknown as readonly ChatDiffMedida[]) : undefined;
+  return executarEtapaMovel(
+    { stage, title, ...(summary === undefined ? {} : { summary }), ...(diffsMm === undefined ? {} : { diffsMm }) },
+    portas,
+    saida,
+  );
 }
 
 export async function executeChatTool(
@@ -283,6 +461,8 @@ export async function executeChatTool(
   if (name === 'hestia_schema') return descrever(reg, portas);
   if (name === 'hestia_action') return executar(reg, portas);
   if (name === 'hestia_capture') return capturar(reg, portas);
+  if (name === 'hestia_busca_referencia') return buscarRef(reg, portas);
+  if (name === 'hestia_etapa_movel') return etapaMovel(reg, portas);
   if (name === 'hestia_undo') return desfazer(portas);
   throw new ActionError('invalid_params', `ferramenta de chat desconhecida: "${name}"`);
 }

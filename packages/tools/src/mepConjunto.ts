@@ -1,5 +1,5 @@
 import { applyTransform, type Transform } from '@hestia/geom';
-import { classeDe, planejarMovimentoLigado, portasNoMundo, type AlertaMovimento } from '@hestia/engine';
+import { classeDe, expandirMovimentoComCaixa, planejarMovimentoLigado, portasNoMundo, type AlertaMovimento } from '@hestia/engine';
 import { isComponent, newId, transformComponent, type Command, type Component, type Id, type Project } from '@hestia/model';
 import { bloqueiaSeInviavel, bloqueio, comandoDePose, planoVazio, problemasNovos, projetoCom, vizinhoDaPonta, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
 import { expandirSequencias } from './tuboSequencia.ts';
@@ -27,7 +27,12 @@ export interface OpcoesConjunto {
 
 /** Membros do conjunto: os ids que são instância de componente. */
 /** Barra de uma sequência de barras leva a sequência inteira (barras e luvas): Deslocar, Paralelo, Copiar e os giros tratam o trecho lógico. */
-export const membrosDe = (p: Project, ids: readonly Id[]): Component[] => [...new Set(expandirSequencias(p, ids))].map((id) => p.elements[id]).filter((c): c is Component => isComponent(c));
+export const membrosDe = (p: Project, ids: readonly Id[]): Component[] => {
+  const seq = expandirSequencias(p, ids);
+  const comCaixa = expandirMovimentoComCaixa(p, seq);
+  const todos = [...new Set([...seq, ...comCaixa])];
+  return todos.map((id) => p.elements[id]).filter((c): c is Component => isComponent(c));
+};
 
 const nomeDe = (p: Project, c: Component): string => (c.mark.trim() !== '' ? c.mark : (p.componentFamilies?.[c.familyId]?.nome ?? c.familyId));
 
@@ -63,7 +68,14 @@ export function patchDoMembro(p: Project, c: Component, tr: Transform, dz = 0): 
       return [r.x, r.y, q[2] + dz];
     };
     const cmd = comandoDePose(p, t, mover(t.a), mover(t.b));
-    return cmd && cmd.type === 'updateComponent' ? cmd.patch : null;
+    if (cmd && cmd.type === 'updateComponent') {
+      // Trecho de eixo vertical em planta: os extremos não definem o giro em torno do eixo; giro e espelho vêm da pose rígida.
+      if ((tr.kind === 'rotate' || tr.kind === 'mirror') && Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]) < 1e-9) {
+        const n = transformComponent(c, tr);
+        return { ...cmd.patch, rotation: n.rotation, mirrored: n.mirrored };
+      }
+      return cmd.patch;
+    }
   }
   const n = transformComponent(c, tr);
   return { x: n.x, y: n.y, z: c.z + dz, rotation: n.rotation, mirrored: n.mirrored };
@@ -179,7 +191,12 @@ export function planejarCopia(p: Project, ids: readonly Id[], tr: Transform, dz 
     const patch = patchDoMembro(p, m, tr, dz);
     if (!patch) return { ...bloqueio('A cópia do trecho ficaria com comprimento nulo.', null, centroDe(membros), centroDe(membros)), novos: [] };
     const { ligacoes: _l, groupId: _g, order: _o, ...solto } = structuredClone(m) as Component & { order?: number };
-    comandos.push({ type: 'addComponent', component: { ...solto, ...patch, id: novo.get(m.id) as Id, mark: '' } });
+    const caixaCopia = m.caixaId !== undefined ? novo.get(m.caixaId) : undefined;
+    const { caixaId: _c, ...semCaixa } = solto;
+    comandos.push({
+      type: 'addComponent',
+      component: { ...semCaixa, ...patch, id: novo.get(m.id) as Id, ...(caixaCopia !== undefined ? { caixaId: caixaCopia } : {}), mark: '' },
+    });
   }
   const vistos = new Set<string>();
   const elos = elosDo(p, membros);

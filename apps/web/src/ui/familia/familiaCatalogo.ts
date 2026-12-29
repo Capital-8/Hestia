@@ -6,7 +6,7 @@ import { validarCatalogo, type Catalogo, type Chapa, type FerragemCatalogo, type
  */
 
 export type CampoChapa =
-  | 'id' | 'nome' | 'material' | 'espessura' | 'largura' | 'altura' | 'veio' | 'refilo' | 'custoM2' | 'cor';
+  | 'id' | 'nome' | 'material' | 'espessura' | 'largura' | 'altura' | 'veio' | 'refilo' | 'custoM2' | 'cor' | 'raioCurvaturaMm';
 
 export type CampoFita = 'id' | 'nome' | 'material' | 'espessura' | 'altura' | 'custoM' | 'cor';
 
@@ -127,6 +127,18 @@ export function editarChapaEm(catalogo: Catalogo, indice: number, campo: CampoCh
       const n = lerNumero(texto);
       if (n === null) delete nova.custoM2;
       else nova.custoM2 = n;
+      break;
+    }
+    case 'raioCurvaturaMm': {
+      const limpo = texto.trim();
+      if (limpo === '') {
+        delete nova.raioCurvaturaMm;
+        break;
+      }
+      const n = lerNumero(texto);
+      if (n === null) return { ok: false, motivo: 'Valor inválido.' };
+      if (!(n > 0)) return { ok: false, motivo: 'O raio precisa ser maior que zero.' };
+      nova.raioCurvaturaMm = n;
       break;
     }
   }

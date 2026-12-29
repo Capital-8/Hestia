@@ -41,8 +41,45 @@ pub(crate) const VIDEO_RENDER_END_FRAC: f64 = 0.96;
 pub struct VideoSampleState {
     pub camera: CoreCamera,
     pub hour: Option<f64>,
+    pub date: Option<String>,
     pub focus_distance_m: Option<f64>,
     pub aperture_f_stop: Option<f64>,
+}
+
+/// Atualiza o EV travado em direção ao alvo medido com limite de variação por quadro (evita piscar).
+#[must_use]
+pub fn slew_exposure_ev(prev: Option<f32>, target: Option<f32>, max_delta: f32) -> Option<f32> {
+    match (prev, target) {
+        (Some(p), Some(t)) if p.is_finite() && t.is_finite() => {
+            let lim = max_delta.abs();
+            Some(p + (t - p).clamp(-lim, lim))
+        }
+        (None, Some(t)) if t.is_finite() => Some(t),
+        (p, _) => p,
+    }
+}
+
+/// Avança o EV de vídeo com assimetria semelhante ao olho humano: ao clarear (amanhecer)
+/// constringe mais rápido para acompanhar a queda da pré-exposição sem estourar; ao escurecer
+/// dilata suavemente.
+#[must_use]
+pub(crate) fn advance_video_exposure_ev(prev_ev: f32, metered_ev: f32, fps: u32) -> f32 {
+    if !prev_ev.is_finite() || !metered_ev.is_finite() {
+        return prev_ev;
+    }
+    let fps_scale = 30.0 / (fps.max(1) as f32);
+    let max_up = (0.40 * fps_scale).clamp(0.30, 3.0);
+    let max_down = (0.25 * fps_scale).clamp(0.18, 2.5);
+    let err = metered_ev - prev_ev;
+    let step = if err >= 0.0 { (err * 0.35).min(max_up) } else { (err * 0.30).max(-max_down) };
+    prev_ev + step
+}
+
+/// Impede que o cache de luz indireta fique congelado enquanto a pré-exposição varia no crepúsculo.
+#[must_use]
+pub(crate) fn should_reuse_ddgi_for_video_frame(reuse_ddgi_cache: bool, prev_pre_exp_stops: Option<f32>, cur_pre_exp_stops: f32) -> bool {
+    let pre_exp_changed = prev_pre_exp_stops.is_some_and(|p| (cur_pre_exp_stops - p).abs() > 0.05);
+    reuse_ddgi_cache && !pre_exp_changed
 }
 
 /// Total de quadros do vídeo (`max(1, round(duration * fps))`).
@@ -257,6 +294,74 @@ fn interpolate_hour_track(keys: &[VideoKeyframe], idx: usize, time_s: f64, s: f6
     }
 }
 
+fn interpolate_date_and_hour_track(keys: &[VideoKeyframe], idx: usize, time_s: f64, s: f64) -> (Option<String>, Option<f64>) {
+    let has_any_date = keys.iter().any(|k| k.date.is_some());
+    if !has_any_date {
+        return (None, interpolate_hour_track(keys, idx, time_s, s));
+    }
+    let k1 = &keys[idx];
+    let transition = k1.transition.unwrap_or_default();
+    if matches!(transition, VideoTransition::Cut | VideoTransition::Hold) && k1.animate_hour == Some(false) {
+        return (k1.date.clone(), k1.hour);
+    }
+    if k1.animate_hour == Some(false) && transition == VideoTransition::Smooth {
+        return (k1.date.clone(), k1.hour);
+    }
+    let mut prev: Option<(f64, i64, f64)> = None;
+    let mut last_days: Option<i64> = None;
+    let mut last_hour: f64 = 12.0;
+    for k in &keys[..=idx] {
+        if let Some(d) = k.date.as_deref().and_then(render_atmosphere::solar::civil_days_from_date) {
+            last_days = Some(d);
+        }
+        if let Some(h) = k.hour {
+            last_hour = h;
+        }
+        if let Some(days) = last_days.filter(|_| k.date.is_some() || k.hour.is_some()) {
+            prev = Some((k.timestamp_seconds, days, last_hour));
+        }
+    }
+    let mut next: Option<(f64, i64, f64)> = None;
+    let mut next_days = last_days;
+    let mut next_hour = last_hour;
+    for k in &keys[(idx + 1)..] {
+        if let Some(d) = k.date.as_deref().and_then(render_atmosphere::solar::civil_days_from_date) {
+            next_days = Some(d);
+        }
+        if let Some(h) = k.hour {
+            next_hour = h;
+        }
+        if let Some(days) = next_days.filter(|_| k.date.is_some() || k.hour.is_some()) {
+            next = Some((k.timestamp_seconds, days, next_hour));
+            break;
+        }
+    }
+    let (day, hour) = match (prev, next) {
+        (Some((t0, d0, h0)), Some((t1, d1, h1))) if t1 > t0 => {
+            let u = if idx < keys.len() - 1 && (t0 - k1.timestamp_seconds).abs() < 1e-6 && (t1 - keys[idx + 1].timestamp_seconds).abs() < 1e-6 {
+                s
+            } else {
+                smoothstep((time_s - t0) / (t1 - t0))
+            };
+            if (h0 - h1).abs() < 1e-6 && d0 != d1 {
+                let d = (d0 as f64 + (d1 - d0) as f64 * u).round() as i64;
+                (d, h0.clamp(0.0, 24.0 - 1e-9))
+            } else {
+                let th0 = d0 as f64 * 24.0 + h0;
+                let th1 = d1 as f64 * 24.0 + h1;
+                let th = th0 + (th1 - th0) * u;
+                let d = (th / 24.0).floor() as i64;
+                let h = (th - (d as f64) * 24.0).clamp(0.0, 24.0 - 1e-9);
+                (d, h)
+            }
+        }
+        (Some((_, d0, h0)), _) => (d0, h0.clamp(0.0, 24.0 - 1e-9)),
+        (None, Some((_, d1, h1))) => (d1, h1.clamp(0.0, 24.0 - 1e-9)),
+        (None, None) => return (None, None),
+    };
+    (Some(render_atmosphere::solar::date_from_civil_days(day)), Some(hour))
+}
+
 fn interpolate_optional_scalar(keys: &[VideoKeyframe], time_s: f64, pick: fn(&VideoKeyframe) -> Option<f64>) -> Option<f64> {
     let mut prev: Option<(f64, f64)> = None;
     let mut next: Option<(f64, f64)> = None;
@@ -288,6 +393,7 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         return VideoSampleState {
             camera: *base_camera,
             hour: None,
+            date: None,
             focus_distance_m: None,
             aperture_f_stop: None,
         };
@@ -305,6 +411,7 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         return VideoSampleState {
             camera: cam,
             hour: k.hour,
+            date: k.date.clone(),
             focus_distance_m: k.focus_distance_m,
             aperture_f_stop: k.aperture_f_stop,
         };
@@ -330,6 +437,7 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         return VideoSampleState {
             camera: cam,
             hour: k.hour,
+            date: k.date.clone(),
             focus_distance_m: k.focus_distance_m,
             aperture_f_stop: k.aperture_f_stop,
         };
@@ -349,9 +457,11 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         {
             cam.fov_y = chosen.fov_y as f32;
         }
+        let (date, hour) = interpolate_date_and_hour_track(keys, idx, t, u);
         return VideoSampleState {
             camera: cam,
-            hour: interpolate_hour_track(keys, idx, t, u),
+            hour,
+            date,
             focus_distance_m: interpolate_optional_scalar(keys, t, |k| k.focus_distance_m),
             aperture_f_stop: interpolate_optional_scalar(keys, t, |k| k.aperture_f_stop),
         };
@@ -382,12 +492,13 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
     {
         cam.fov_y = (k1.fov_y + (k2.fov_y - k1.fov_y) * s) as f32;
     }
-    let hour = interpolate_hour_track(keys, idx, t, s);
+    let (date, hour) = interpolate_date_and_hour_track(keys, idx, t, s);
     let focus_distance_m = interpolate_optional_scalar(keys, t, |k| k.focus_distance_m);
     let aperture_f_stop = interpolate_optional_scalar(keys, t, |k| k.aperture_f_stop);
     VideoSampleState {
         camera: cam,
         hour,
+        date,
         focus_distance_m,
         aperture_f_stop,
     }
@@ -400,9 +511,24 @@ pub struct VideoFrameRequest<'a> {
     pub frame_index: u32,
     pub samples_per_frame: u32,
     pub fast_plan: bool,
+    pub time_s: f64,
+    pub fps: u32,
     pub scene: &'a SceneSnapshot,
     pub camera: &'a CoreCamera,
     pub settings: &'a CoreSettings,
+}
+
+/// Detecta rapidamente se a cena possui vegetação instanciada, trepadeiras ou gramado 3D ativo.
+/// Usado para garantir custo zero em cenas sem vegetação durante o vídeo.
+#[must_use]
+pub fn scene_has_vegetation_or_grass(scene: &SceneSnapshot) -> bool {
+    if scene.entities.iter().any(|e| e.visible && render_core::is_vegetation_entity_kind(&e.kind)) {
+        return true;
+    }
+    scene
+        .materials
+        .iter()
+        .any(|m| render_core::grass_params_from_override(scene.overrides.get(&m.id)).is_some())
 }
 
 /// Renderer por quadro reutilizável para vídeo offline (permite testes sem GPU via [`StillRenderer`]).
@@ -462,6 +588,18 @@ pub struct GpuVideoRenderer {
     exposure_ev: Option<f32>,
     graph: Option<FrameGraph>,
     last_live: Option<Instant>,
+    prev_signature: Option<crate::video_reuse::VideoFrameSignature>,
+    prev_pre_exp_stops: Option<f32>,
+    prev_sun_dir: Option<[f32; 3]>,
+    last_cloud_prep_sun: Option<[f32; 3]>,
+    last_cloud_prep_s: Option<f64>,
+    video_cloud_clock_s: Option<f64>,
+    veg_lod_dist_scale_override: Option<f32>,
+    lock_fixed_exposure: bool,
+}
+
+fn sun_dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0)
 }
 
 impl GpuVideoRenderer {
@@ -472,7 +610,23 @@ impl GpuVideoRenderer {
             exposure_ev,
             graph,
             last_live: None,
+            prev_signature: None,
+            prev_pre_exp_stops: None,
+            prev_sun_dir: None,
+            last_cloud_prep_sun: None,
+            last_cloud_prep_s: None,
+            video_cloud_clock_s: None,
+            veg_lod_dist_scale_override: None,
+            lock_fixed_exposure: false,
         }
+    }
+
+    pub fn set_veg_lod_dist_scale_override(&mut self, scale: Option<f32>) {
+        self.veg_lod_dist_scale_override = scale;
+    }
+
+    pub fn set_lock_fixed_exposure(&mut self, locked: bool) {
+        self.lock_fixed_exposure = locked;
     }
 
     pub fn take_graph(&mut self) -> Option<FrameGraph> {
@@ -493,6 +647,8 @@ impl GpuVideoRenderer {
             frame_index,
             samples_per_frame,
             fast_plan,
+            time_s,
+            fps,
             scene,
             camera,
             settings,
@@ -519,6 +675,34 @@ impl GpuVideoRenderer {
             graph.set_capture_exposure_ev(*locked_ev);
         }
 
+        let has_veg_or_grass = scene_has_vegetation_or_grass(scene);
+        let wind_cfg = render_core::wind_params_from_scene(scene);
+        let has_moving_veg = has_veg_or_grass && wind_cfg.enabled && wind_cfg.intensity > 1e-4;
+        let sun = render_atmosphere::astronomy::CelestialState::from_settings(settings).sun.dir_world;
+        let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(width, height, scene.scene_hash.clone(), camera, sun, fast_plan)
+            .with_moving_vegetation(has_moving_veg);
+        let reuse = crate::video_reuse::decide_video_frame_reuse(if is_first { None } else { self.prev_signature.as_ref() }, &cur_sig);
+        self.prev_signature = Some(cur_sig);
+        let raw_cloud_s = crate::atmosphere_link::project_seconds_f64(settings);
+        let cloud_clock_s = match (is_first, self.video_cloud_clock_s) {
+            (true, _) | (_, None) => raw_cloud_s,
+            (false, Some(prev_s)) => {
+                let delta = raw_cloud_s - prev_s;
+                if delta.abs() > 240.0 {
+                    prev_s + delta.clamp(-45.0, 45.0)
+                } else {
+                    raw_cloud_s
+                }
+            }
+        };
+        let dynamic_sun = !is_first && self.prev_sun_dir.is_some_and(|p| sun_dot(p, sun) < 0.999_999);
+        let cur_pre_exp = FrameGraph::pre_exp_stops_for_settings(scene, settings);
+        // Não somar/subtrair `cur_pre_exp - prev_pre` em `locked_ev`: a pré-exposição noturna já compensa
+        // a queda/subida física do céu, então o `EV` de buffer válido permanece suave o dia todo.
+        let auto_exposure = settings.atmosphere.exposure.effective_mode().is_auto();
+        graph.set_measure_exposure_with_frozen(dynamic_sun && auto_exposure && !self.lock_fixed_exposure);
+        graph.set_veg_lod_dist_scale_override(self.veg_lod_dist_scale_override);
+
         let begun = graph.begin_video_frame(
             scene,
             camera,
@@ -527,9 +711,22 @@ impl GpuVideoRenderer {
                 fast_plan,
                 warm_resources: is_first,
                 locked_ev: *locked_ev,
+                reuse_clouds: !is_first,
+                reuse_ddgi_cache: should_reuse_ddgi_for_video_frame(reuse.reuse_ddgi_cache, self.prev_pre_exp_stops, cur_pre_exp),
+                dynamic_sun,
+                wind_time_sec: has_veg_or_grass.then_some(time_s as f32),
+                wind_frame_dt_sec: 1.0 / (fps.max(1) as f32),
+                samples_per_frame,
+                cloud_time_override_s: Some(cloud_clock_s),
             },
             &|| cancel.is_cancelled(),
         );
+        if is_first && begun.is_ok() {
+            self.last_cloud_prep_sun = Some(sun);
+            self.last_cloud_prep_s = Some(cloud_clock_s);
+        }
+        self.video_cloud_clock_s = Some(cloud_clock_s);
+        self.prev_sun_dir = Some(sun);
         let mut state = match begun {
             Ok(s) => s,
             Err(err) => {
@@ -551,6 +748,7 @@ impl GpuVideoRenderer {
             deadline_at: None,
             seed: None,
             progressive_latest: !fast_plan && settings.quality.pathtrace_enabled(),
+            unbiased_rounding: true,
         };
         let frame_res = accumulate_capture_with_options(
             acc_opts,
@@ -581,7 +779,13 @@ impl GpuVideoRenderer {
         );
         if locked_ev.is_none() {
             *locked_ev = state.frozen_ev();
+        } else if dynamic_sun && auto_exposure && !self.lock_fixed_exposure {
+            if let (Some(prev), Some(m)) = (*locked_ev, graph.last_metered_exposure_ev()) {
+                *locked_ev = Some(advance_video_exposure_ev(prev, m, fps));
+            }
         }
+        self.prev_pre_exp_stops = Some(cur_pre_exp);
+        graph.set_measure_exposure_with_frozen(false);
         let mut frame = match frame_res {
             Ok(f) => f,
             Err(err) => {
@@ -702,6 +906,7 @@ mod tests {
             up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
             fov_y: 1.0,
             hour: Some(hour),
+            date: None,
             easing: "smooth".to_owned(),
             smooth_start_stop: true,
             transition: Some(transition),
@@ -806,5 +1011,97 @@ mod tests {
         let mid = interpolate_video_frame(&path, &base, 2.0);
         assert!((mid.focus_distance_m.unwrap() - 7.0).abs() < 1e-6);
         assert!((mid.aperture_f_stop.unwrap() - 5.4).abs() < 1e-6);
+    }
+
+    #[test]
+    fn trilha_data_e_hora_cruza_meia_noite_e_doze_meses_sem_salto() {
+        let base = CoreCamera::default();
+        let mut k0 = make_key(0.0, [0.0, 2.0, 10.0], [0.0, 1.0, 0.0], 22.0, true, VideoTransition::Smooth);
+        k0.date = Some("2026-03-21".to_owned());
+        k0.easing = "linear".to_owned();
+        let mut k1 = make_key(4.0, [4.0, 2.0, 10.0], [0.0, 1.0, 0.0], 2.0, true, VideoTransition::Smooth);
+        k1.date = Some("2026-03-22".to_owned());
+        k1.easing = "linear".to_owned();
+        let path_night = VideoPath {
+            fps: 30,
+            duration_seconds: 4.0,
+            bitrate: "mp4".to_owned(),
+            format: "mp4".to_owned(),
+            codec: "auto".to_owned(),
+            keyframes: vec![k0, k1],
+            quality_mode: Some(VideoQualityMode::Final),
+            samples_per_frame: Some(2),
+        };
+        let mid = interpolate_video_frame(&path_night, &base, 2.0);
+        assert_eq!(mid.date.as_deref(), Some("2026-03-22"));
+        assert!((mid.hour.unwrap() - 0.0).abs() < 1e-6);
+
+        let mut m0 = make_key(0.0, [0.0, 2.0, 10.0], [0.0, 1.0, 0.0], 10.0, true, VideoTransition::Smooth);
+        m0.date = Some("2026-01-15".to_owned());
+        m0.easing = "linear".to_owned();
+        let mut m1 = make_key(12.0, [4.0, 2.0, 10.0], [0.0, 1.0, 0.0], 10.0, true, VideoTransition::Smooth);
+        m1.date = Some("2026-12-15".to_owned());
+        m1.easing = "linear".to_owned();
+        let path_year = VideoPath {
+            fps: 30,
+            duration_seconds: 12.0,
+            bitrate: "mp4".to_owned(),
+            format: "mp4".to_owned(),
+            codec: "auto".to_owned(),
+            keyframes: vec![m0, m1],
+            quality_mode: Some(VideoQualityMode::Final),
+            samples_per_frame: Some(2),
+        };
+        let mid_y = interpolate_video_frame(&path_year, &base, 6.0);
+        assert!((mid_y.hour.unwrap() - 10.0).abs() < 1e-6);
+        assert_eq!(mid_y.date.as_deref(), Some("2026-07-01"));
+
+        let mut prev_date = "2026-01-15".to_owned();
+        for i in 1..=10 {
+            let t = f64::from(i) * 12.0 / 11.0;
+            let sample = interpolate_video_frame(&path_year, &base, t);
+            let h = sample.hour.unwrap();
+            let d = sample.date.unwrap();
+            assert!((h - 10.0).abs() < 1e-6, "hora variou em t={t}: {h}");
+            assert!(d >= prev_date, "data regrediu em t={t}: {prev_date} -> {d}");
+            prev_date = d;
+        }
+    }
+
+    #[test]
+    fn slew_exposicao_limita_variacao_por_quadro() {
+        assert_eq!(slew_exposure_ev(None, Some(1.5), 0.22), Some(1.5));
+        assert!((slew_exposure_ev(Some(0.0), Some(2.0), 0.22).unwrap() - 0.22).abs() < 1e-6);
+        assert!((slew_exposure_ev(Some(1.0), Some(-3.0), 0.22).unwrap() - 0.78).abs() < 1e-6);
+        assert!((slew_exposure_ev(Some(1.0), Some(1.05), 0.22).unwrap() - 1.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn slew_exposicao_amanhecer_nao_afunda_ev_com_pre_exposicao() {
+        let mut pre_prev = 9.85_f32;
+        let mut locked_ev = -2.50_f32;
+        let mut min_ev = locked_ev;
+        let mut max_err = 0.0_f32;
+        for step in 1..=60 {
+            let t = (step as f32 / 35.0).clamp(0.0, 1.0);
+            let pre_cur = 9.85 * (1.0 - t);
+            let phys_ev = -11.0 + 10.7 * t;
+            let metered = phys_ev + pre_cur;
+            locked_ev += pre_cur - pre_prev;
+            locked_ev = advance_video_exposure_ev(locked_ev, metered, 30);
+            pre_prev = pre_cur;
+            min_ev = min_ev.min(locked_ev);
+            max_err = max_err.max((locked_ev - metered).abs());
+        }
+        assert!(min_ev >= -3.5, "EV afundou demais no amanhecer: {min_ev}");
+        assert!((locked_ev - (-0.3)).abs() <= 0.4, "EV não convergiu para -0.3: {locked_ev}");
+        assert!(max_err <= 2.0, "erro transitório alto no amanhecer: {max_err}");
+    }
+
+    #[test]
+    fn ddgi_invalida_quando_pre_exposicao_muda_no_crepusculo() {
+        assert!(should_reuse_ddgi_for_video_frame(true, Some(0.0), 0.0));
+        assert!(!should_reuse_ddgi_for_video_frame(true, Some(1.0), 1.25));
+        assert!(!should_reuse_ddgi_for_video_frame(false, Some(0.0), 0.0));
     }
 }

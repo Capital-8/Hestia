@@ -74,8 +74,3 @@ export function externalWalls(p: Project, walls: readonly IfcWallGeo[]): Set<Id>
   }
   return out;
 }
-
-/**
- * `IFCMATERIALLAYERSET` do tipo de parede, criado uma vez por tipo. As camadas saem na ordem do modelo (face externa →
- * interna), com material, espessura e nome; camada de espessura zero (membrana) não entra no conjunto.
- */

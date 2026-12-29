@@ -380,7 +380,7 @@ mod tests {
     #[ignore = "gpu: roda só na validação de qualidade"]
     fn denoise_da_sombra_ligado_bate_com_a_referencia_em_cpu() {
         use bytemuck::cast_slice;
-        use render_raster::readback::{fill_depth_texture, read_texture};
+        use render_raster::readback::{fill_color_texture_clear, fill_depth_texture, read_texture};
         use render_raster::shadow_denoise_cpu::{denoise_frame, ShadowDenoiseFrame};
 
         const SIDE: u32 = 16;
@@ -398,36 +398,17 @@ mod tests {
         let raw = NEAR / Z;
         fill_depth_texture(&gpu, &targets.gbuffer_depth, &vec![raw; count]);
         // Normal (0, 0, 1) e velocidade zero.
-        let normal: Vec<[u16; 4]> = vec![[0x0000, 0x0000, 0x3c00, 0x0000]; count];
-        gpu.queue.write_texture(
-            targets.gbuffer_normal_rough.texture.as_image_copy(),
-            cast_slice(&normal),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(SIDE * 8),
-                rows_per_image: Some(SIDE),
-            },
-            wgpu::Extent3d {
-                width: SIDE,
-                height: SIDE,
-                depth_or_array_layers: 1,
+        fill_color_texture_clear(
+            &gpu,
+            &targets.gbuffer_normal_rough.texture,
+            wgpu::Color {
+                r: 0.0,
+                g: 0.0,
+                b: 1.0,
+                a: 0.0,
             },
         );
-        let velocity: Vec<[u16; 2]> = vec![[0x0000, 0x0000]; count];
-        gpu.queue.write_texture(
-            targets.gbuffer_velocity.texture.as_image_copy(),
-            cast_slice(&velocity),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(SIDE * 4),
-                rows_per_image: Some(SIDE),
-            },
-            wgpu::Extent3d {
-                width: SIDE,
-                height: SIDE,
-                depth_or_array_layers: 1,
-            },
-        );
+        fill_color_texture_clear(&gpu, &targets.gbuffer_velocity.texture, wgpu::Color::TRANSPARENT);
 
         // Máscara ruidosa determinística, a mesma do teste do módulo de denoise.
         let ruido = |x: u32, y: u32| {

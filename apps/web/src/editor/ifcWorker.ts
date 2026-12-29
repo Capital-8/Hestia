@@ -1,4 +1,4 @@
-import { importIfc, type IfcImportProgress, type ImportReport } from '@hestia/io';
+import { importIfc, type EscolhasReconhecimento, type IfcImportProgress, type ImportReport } from '@hestia/io';
 import type { Lang } from './i18n.ts';
 import { empacotarProjetoIfc, type ProjetoIfcEmpacotado } from './ifcMalha.ts';
 
@@ -17,6 +17,7 @@ interface Pedido {
   file?: File;
   text?: string;
   lang?: Lang;
+  escolhas?: EscolhasReconhecimento;
 }
 
 /** Andamento da importação: a janela usa para a barra, sem esperar o fim. */
@@ -52,7 +53,8 @@ escopo.onmessage = async (evento) => {
         escopo.postMessage({ progress });
       }
     };
-    const { project, report } = importIfc(text, undefined, progresso, evento.data.lang ?? 'pt');
+    const opcoes = evento.data.escolhas && Object.keys(evento.data.escolhas).length > 0 ? { escolhas: evento.data.escolhas } : undefined;
+    const { project, report } = importIfc(text, undefined, progresso, evento.data.lang ?? 'pt', opcoes);
     // O parse preguiçoso lia o texto até aqui; solta-o antes de empacotar o resultado.
     text = undefined;
     const empacotado = empacotarProjetoIfc(project);

@@ -16,6 +16,7 @@ import {
   lembrarTextura,
   nomePorBlake3,
   prepararTexturas,
+  resetarIpcTexturaBinario,
   temTexturaProceduralPendente,
   texturaNoArmazem,
 } from './armazemTexturas.ts';
@@ -23,10 +24,14 @@ import {
 const BLAKE3_A = `blake3:${'a'.repeat(64)}`;
 const BLAKE3_B = `blake3:${'b'.repeat(64)}`;
 
-beforeEach(() => esquecerArmazemTexturas());
+beforeEach(() => {
+  esquecerArmazemTexturas();
+  resetarIpcTexturaBinario();
+});
 afterEach(() => {
   delete (globalThis as { __TAURI__?: unknown }).__TAURI__;
   delete (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  delete (globalThis as { __HESTIA_TEXTURA_NATIVA__?: unknown }).__HESTIA_TEXTURA_NATIVA__;
 });
 
 describe('chaves por conteúdo', () => {
@@ -93,12 +98,36 @@ describe('esquecimento por namespace', () => {
   });
 });
 
+describe('preparações simultâneas', () => {
+  it('a mesma chave é gravada uma vez só, e uma falha não fica guardada', async () => {
+    const gravar = vi.fn(async (nome: string) => { await new Promise((r) => setTimeout(r, 5)); return { caminho: nome, blake3: 'blake3:sim' }; });
+    const pedir = (): Promise<unknown> => gravarNoArmazem('veg:sim', 'sim.png', Uint8Array.from([1]), gravar);
+    const [a, b, c] = await Promise.all([pedir(), pedir(), pedir()]);
+    expect(gravar).toHaveBeenCalledTimes(1);
+    expect([b, c]).toEqual([a, a]);
+    const falha = vi.fn(async () => { throw new Error('disco'); });
+    await expect(gravarNoArmazem('veg:nao', 'n.png', Uint8Array.from([1]), falha)).rejects.toThrow('disco');
+    await expect(gravarNoArmazem('veg:nao', 'n.png', Uint8Array.from([1]), gravar)).resolves.toBeTruthy();
+  });
+});
+
 describe('gravarTexturaNoDesktop (único gravador)', () => {
-  it('usa render_gravar_textura e devolve caminho + BLAKE3', async () => {
+  it('prefere render_gravar_textura_binario e devolve caminho + BLAKE3', async () => {
     const invoke = vi.fn(async () => ({ caminho: '/cache/texturas/a.jpg', blake3: BLAKE3_A }));
     (globalThis as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } };
+    const payload = Uint8Array.from([7, 8]);
+    await expect(gravarTexturaNoDesktop('a.jpg', payload)).resolves.toEqual({ caminho: '/cache/texturas/a.jpg', blake3: BLAKE3_A });
+    expect(invoke).toHaveBeenCalledWith('render_gravar_textura_binario', payload, { headers: { 'x-tex-name': 'a.jpg' } });
+  });
+
+  it('cai para render_gravar_textura (base64) quando o comando binário falha', async () => {
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === 'render_gravar_textura_binario') throw new Error('comando ausente');
+      return { caminho: '/cache/texturas/a.jpg', blake3: BLAKE3_A };
+    });
+    (globalThis as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } };
     await expect(gravarTexturaNoDesktop('a.jpg', Uint8Array.from([7, 8]))).resolves.toEqual({ caminho: '/cache/texturas/a.jpg', blake3: BLAKE3_A });
-    expect(invoke).toHaveBeenCalledWith('render_gravar_textura', { nome: 'a.jpg', bytes: [7, 8] });
+    expect(invoke).toHaveBeenLastCalledWith('render_gravar_textura', { nome: 'a.jpg', dados: 'Bwg=' });
   });
 
   it('sem o app desktop lança; resposta sem caminho/blake3 também', async () => {
@@ -242,6 +271,24 @@ describe('prepararTexturas (único)', () => {
     expect(deNovo.textures).toEqual(pronto.textures);
   });
 
+  it('só relevo e rugosidade: a cor do material fica (asfalto não vira branco)', async () => {
+    const mapa = (receita: string) => ({ id: idTexturaProcedural(receita), mime: 'image/png' as const, hash: hashProvisorioDeProcedural(receita), uri: nomeTexturaProcedural(receita), colorSpace: 'linear' as const });
+    const cor = mapa('comp_carvalho');
+    const relevo = mapa('comp_nogueira');
+    const base = { gloss: 0.1, opacity: 1, textureMapping: { scaleMeters: 0.6, rotationDeg: 0, offsetMeters: [0, 0] as [number, number], repeat: true } };
+    const conteudo = {
+      textures: [cor, relevo],
+      materials: [
+        { ...base, id: 'asfalto', name: 'Asfalto', color: '#4a4b4e', textures: [{ slot: 'normal' as const, textureId: relevo.id }, { slot: 'roughness' as const, textureId: relevo.id }] },
+        { ...base, id: 'madeira', name: 'Madeira', color: '#c9a176', textures: [{ slot: 'color' as const, textureId: cor.id }, { slot: 'normal' as const, textureId: relevo.id }] },
+      ],
+    };
+    const gravar = vi.fn(async (n: string) => ({ caminho: `/cache/${n}`, blake3: `blake3:${'e'.repeat(64)}` }));
+    const pronto = await prepararTexturas(conteudo, null, { gravarTextura: gravar, aviso: () => undefined });
+    expect(gravar).toHaveBeenCalledTimes(2);
+    expect(pronto.materials.map((m) => m.color)).toEqual(['#4a4b4e', '#ffffff']);
+  });
+
   it('acabamento sem procedural continua na cor (nada a preparar)', async () => {
     const conteudo = { textures: [], materials: [material('comp_cimento', [])] };
     expect(await prepararTexturas(conteudo, null)).toBe(conteudo);
@@ -306,5 +353,117 @@ describe('prepararTexturas (único)', () => {
     expect(avisos).toEqual([{ codigo: 'acima_do_limite', textureId: 'Grande:color', materialId: 'm1', detalhe: 'textura Grande:color: 33554433 bytes acima do limite de 33554432' }]);
     expect(pronto.textures).toEqual([]);
     expect(pronto.materials[0]).toEqual({ id: 'm1', name: 'm1', color: '#cc8844', gloss: 0.2, opacity: 1 });
+  });
+});
+
+describe('prepararTexturas nativo com fallback automático', () => {
+  it('resolve vegetação e basica: em lote preservando image/webp e neutralizando cor', async () => {
+    const receita = 'basica:Wood022';
+    const idBasica = idTexturaProcedural(receita);
+    const idVeg = 'tex:texturas-vegetacao/folha_ipe.png';
+    const conteudo = {
+      textures: [
+        { id: idBasica, mime: 'image/png' as const, hash: hashProvisorioDeProcedural(receita), uri: nomeTexturaProcedural(receita), colorSpace: 'srgb' as const },
+        { id: idVeg, mime: 'image/png' as const, hash: 'estudio:folha_ipe', uri: 'texturas-vegetacao/folha_ipe.png', colorSpace: 'srgb' as const },
+      ],
+      materials: [
+        { id: 'm_wood', name: 'Wood', color: '#aa7744', gloss: 0.3, opacity: 1, textures: [{ slot: 'color' as const, textureId: idBasica }] },
+        { id: 'm_leaf', name: 'Leaf', color: '#336622', gloss: 0.2, opacity: 1, textures: [{ slot: 'color' as const, textureId: idVeg }] },
+      ],
+    };
+    const prepararNativas = vi.fn(async () => [
+      { id: idBasica, ok: true, uri: 'texturas-basicas/Wood022.webp', mime: 'image/webp', hash: BLAKE3_A },
+      { id: idVeg, ok: true, uri: 'texturas-vegetacao/folha_ipe.png', mime: 'image/png', hash: BLAKE3_B },
+    ]);
+    const pronto = await prepararTexturas(conteudo, null, { prepararNativas, aviso: () => undefined });
+    expect(prepararNativas).toHaveBeenCalledTimes(1);
+    expect(pronto.textures.find((t) => t.id === idBasica)).toMatchObject({ uri: 'texturas-basicas/Wood022.webp', mime: 'image/webp', hash: BLAKE3_A });
+    expect(pronto.textures.find((t) => t.id === idVeg)).toMatchObject({ uri: 'texturas-vegetacao/folha_ipe.png', mime: 'image/png', hash: BLAKE3_B });
+    expect(pronto.materials[0]!.color).toBe('#ffffff');
+    expect(pronto.materials[1]!.color).toBe('#ffffff');
+  });
+
+  it('fallback parcial e total quando o comando nativo falha no meio do lote', async () => {
+    const receita = 'basica:Stone01';
+    const idBasica = idTexturaProcedural(receita);
+    const idVeg = 'tex:texturas-vegetacao/casca.jpg';
+    const conteudo = {
+      textures: [
+        { id: idBasica, mime: 'image/png' as const, hash: hashProvisorioDeProcedural(receita), uri: nomeTexturaProcedural(receita), colorSpace: 'srgb' as const },
+        { id: idVeg, mime: 'image/jpeg' as const, hash: 'estudio:casca', uri: 'texturas-vegetacao/casca.jpg', colorSpace: 'srgb' as const },
+      ],
+      materials: [
+        { id: 'm_stone', name: 'Stone', color: '#888888', gloss: 0.2, opacity: 1, textures: [{ slot: 'color' as const, textureId: idBasica }] },
+        { id: 'm_bark', name: 'Bark', color: '#554433', gloss: 0.2, opacity: 1, textures: [{ slot: 'color' as const, textureId: idVeg }] },
+      ],
+    };
+    const gravar = vi.fn(async (nome: string) => ({ caminho: `/cache/${nome}`, blake3: BLAKE3_A }));
+    const fetchFake = vi.fn(async () => resposta([1, 2, 3], 200));
+    const avisos: string[] = [];
+    const pronto = await prepararTexturas(conteudo, null, {
+      prepararNativas: async () => [
+        { id: idVeg, ok: true, uri: 'texturas-vegetacao/casca.jpg', mime: 'image/jpeg', hash: BLAKE3_B },
+        { id: idBasica, ok: false, erro: 'ausente no disco' },
+      ],
+      decodificarWebp: async () => ({ largura: 1, altura: 1, rgba: new Uint8Array([10, 20, 30, 255]) }),
+      gravarTextura: gravar,
+      fetch: fetchFake,
+      aviso: (m) => avisos.push(m),
+    });
+    // Vegetação veio do nativo (fetch não foi chamado); basica: caiu no fallback TS e gravou PNG!
+    expect(fetchFake).not.toHaveBeenCalled();
+    expect(gravar).toHaveBeenCalledTimes(1);
+    expect(pronto.textures.find((t) => t.id === idVeg)).toMatchObject({ uri: 'texturas-vegetacao/casca.jpg', hash: BLAKE3_B });
+    expect(pronto.textures.find((t) => t.id === idBasica)).toMatchObject({ mime: 'image/png', hash: BLAKE3_A });
+
+    // Falha total (exceção no meio): também cai sem lançar para o caminho TS.
+    esquecerArmazemTexturas();
+    const avisos2: string[] = [];
+    const pronto2 = await prepararTexturas(conteudo, null, {
+      prepararNativas: async () => {
+        throw new Error('ipc caiu');
+      },
+      decodificarWebp: async () => ({ largura: 1, altura: 1, rgba: new Uint8Array([10, 20, 30, 255]) }),
+      gravarTextura: gravar,
+      fetch: fetchFake,
+      aviso: (m) => avisos2.push(m),
+    });
+    expect(avisos2.some((m) => m.includes('ipc caiu'))).toBe(true);
+    expect(pronto2.textures).toHaveLength(2);
+    expect(fetchFake).toHaveBeenCalledTimes(1);
+  });
+
+  it('material só com normal/roughness procedural preserva a cor original (sem virar #ffffff)', async () => {
+    const rNorm = 'basica:Metal032_NormalGL';
+    const rRough = 'basica:Metal032_Roughness';
+    const idNorm = idTexturaProcedural(rNorm);
+    const idRough = idTexturaProcedural(rRough);
+    const conteudo = {
+      textures: [
+        { id: idNorm, mime: 'image/png' as const, hash: hashProvisorioDeProcedural(rNorm), uri: nomeTexturaProcedural(rNorm), colorSpace: 'linear' as const, normalConvention: 'gl' as const },
+        { id: idRough, mime: 'image/png' as const, hash: hashProvisorioDeProcedural(rRough), uri: nomeTexturaProcedural(rRough), colorSpace: 'linear' as const },
+      ],
+      materials: [
+        {
+          id: 'mat_aluminio_preto',
+          name: 'Alumínio Preto',
+          color: '#282c32',
+          gloss: 0.66,
+          opacity: 1,
+          metalness: 0.94,
+          textures: [
+            { slot: 'normal' as const, textureId: idNorm },
+            { slot: 'roughness' as const, textureId: idRough },
+          ],
+        },
+      ],
+    };
+    const gravar = vi.fn(async (nome: string) => ({ caminho: `/cache/${nome}`, blake3: BLAKE3_A }));
+    const pronto = await prepararTexturas(conteudo, null, {
+      decodificarWebp: async () => ({ largura: 1, altura: 1, rgba: new Uint8Array([128, 128, 255, 255]) }),
+      gravarTextura: gravar,
+      aviso: () => undefined,
+    });
+    expect(pronto.materials[0]!.color).toBe('#282c32');
   });
 });

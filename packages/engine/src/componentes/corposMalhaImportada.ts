@@ -82,8 +82,29 @@ function normaisPorVertice(positions: readonly number[], indices: readonly numbe
   return normals;
 }
 
+/*
+ * Cache por (array de posições da biblioteca, índices, medidas e âncoras): um lençol de 88 mil triângulos seria refeito a
+ * cada resolução (dezenas de ms) mesmo quando só mudam acabamentos. Os chamadores só leem a malha (quem monta o quadro
+ * copia), por isso a mesma instância pode ser devolvida. Uma entrada por array de posições.
+ */
+const cacheMalha = new WeakMap<readonly number[], Map<readonly number[], { chave: string; malha: Malha }>>();
+
 /** Gera a `Malha` esticada a partir de uma forma `'malha'` resolvida (medidas em metros). */
 export function malhaImportada(f: FormaMalha): Malha {
+  const chave = `${f.largura}|${f.profundidade}|${f.altura}|${f.dimensaoBase.join(',')}|${JSON.stringify(f.ancoras ?? null)}`;
+  let porIndices = cacheMalha.get(f.posicoes);
+  if (porIndices === undefined) {
+    porIndices = new Map();
+    cacheMalha.set(f.posicoes, porIndices);
+  }
+  const emCache = porIndices.get(f.indices);
+  if (emCache && emCache.chave === chave) return emCache.malha;
+  const malha = montarMalhaImportada(f);
+  porIndices.set(f.indices, { chave, malha });
+  return malha;
+}
+
+function montarMalhaImportada(f: FormaMalha): Malha {
   const [bx, by, bz] = f.dimensaoBase;
   const a = f.ancoras ?? {};
   const saida = malhaVazia();
@@ -95,6 +116,6 @@ export function malhaImportada(f: FormaMalha): Malha {
     );
   }
   saida.indices = f.indices.slice();
-  saida.normals = normaisPorVertice(saida.positions, saida.indices);
+  saida.normals = f.normaisProntas === true && f.normais?.length === f.posicoes.length ? f.normais.slice() : normaisPorVertice(saida.positions, saida.indices);
   return saida;
 }

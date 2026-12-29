@@ -18,6 +18,7 @@
 pub mod astronomy;
 pub mod bruneton_cpu;
 pub mod climate;
+pub mod cloud_cache_disk;
 pub mod cloud_gpu_job;
 pub mod cloud_noise;
 pub mod cloud_noise_cache;
@@ -28,6 +29,8 @@ pub mod clouds_cpu;
 pub mod fog;
 pub mod fog_cpu;
 pub mod gpu_params;
+pub mod hdri;
+pub mod hdri_gpu;
 pub mod ibl;
 pub mod ibl_cpu;
 pub mod moon_textures;
@@ -36,6 +39,7 @@ pub mod nishita_cpu;
 pub mod params;
 pub mod sky_gpu;
 pub mod solar;
+pub mod tables_disk_cache;
 pub mod tables_gpu;
 
 pub use gpu_params::SkyUniform;

@@ -6,12 +6,18 @@ import { useT, type Dict } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Icon } from '../Icon.tsx';
 import {
+  abaDaCamada,
   camadasDaFamilia,
+  chaveDaCamada,
+  dicaDaCamada,
   ferramentasDaCamada,
   INFO_CAMADA,
+  mostrarFormas,
+  mostrarSistemas,
   selecionarEstaAtivo,
   type FerramentaCamada,
 } from './camadas.ts';
+import { partesDaAba, usePartes } from './partesMovel.ts';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
 import { FamiliaFaixaFormas } from './FamiliaFaixaFormas.tsx';
 import { FamiliaFaixaSistemas } from './FamiliaFaixaSistemas.tsx';
@@ -29,6 +35,9 @@ import './familiaFaixa.css';
  * uma barra de ferramentas só de ÍCONES (com dica) da camada ativa e uma barra de contexto com a ferramenta ativa. O que
  * cada camada tem vem de `camadas.ts` (função pura, testada); aqui só se desenha e se aplica o clique.
  */
+
+const ESTILO_BOTAO = { width: 'auto', padding: '0 8px', gap: 4 } as const;
+const ESTILO_ROTULO = { whiteSpace: 'nowrap' } as const;
 
 const ESTILOS_PORTA_POR_VARIANTE: Readonly<Record<string, EstiloPorta>> = {
   '1 folha': 'giro_1',
@@ -129,9 +138,10 @@ function BotaoFerramenta({ f, aoCarregar }: { f: FerramentaCamada; aoCarregar: (
   };
   return (
     <>
-      <button type="button" className={`fam-tb-btn${ligado ? ' on' : ''}`} title={`${rotulo}\n— ${t(f.dicaChave)}`} aria-label={rotulo}
+      <button type="button" className={`fam-tb-btn${ligado ? ' on' : ''}`} style={ESTILO_BOTAO} title={`${rotulo}\n— ${t(f.dicaChave)}`} aria-label={rotulo}
         aria-pressed={f.modo3d !== undefined ? ligado : undefined} onClick={click}>
         <Icon name={f.icone} size={22} />
+        <span className="fam-tb-rotulo" style={ESTILO_ROTULO}>{rotulo}</span>
         {variantes !== null && <span className="fam-tb-seta" aria-hidden="true">▾</span>}
       </button>
       {ancora !== null && variantes !== null && <Menu ancora={ancora} itens={variantes} fechar={() => setAncora(null)} escolher={(v) => aplicarFerramenta(f, v)} />}
@@ -147,9 +157,10 @@ function BotaoHistorico({ qual }: { qual: 'desfazer' | 'refazer' }): ReactElemen
   const nome = t(qual === 'desfazer' ? 'famc_desfazer' : 'famc_refazer');
   const dica = `${nome}\n— ${rotuloAcao ?? t(qual === 'desfazer' ? 'famc_nada_desfazer' : 'famc_nada_refazer')}`;
   return (
-    <button type="button" className="fam-tb-btn" title={dica} aria-label={nome} disabled={!pode}
+    <button type="button" className="fam-tb-btn" style={ESTILO_BOTAO} title={dica} aria-label={nome} disabled={!pode}
       onClick={() => { if (qual === 'desfazer') useFamilia.getState().desfazer(); else useFamilia.getState().refazer(); }}>
       <Icon name={qual === 'desfazer' ? 'qundo' : 'qredo'} size={20} />
+      <span className="fam-tb-rotulo" style={ESTILO_ROTULO}>{nome}</span>
     </button>
   );
 }
@@ -169,11 +180,13 @@ function BotaoConferencia(): ReactElement {
     <button
       type="button"
       className={`fam-tb-btn fam-conf-faixa${total > 0 ? ' on' : ''}`}
+      style={{ ...ESTILO_BOTAO, padding: total > 0 ? '0 18px 0 8px' : '0 8px' }}
       title={t('famf_conf_faixa_dica')}
       aria-label={t('famf_conf_faixa', { n: total })}
       onClick={abrir}
     >
       <Icon name="check" size={20} />
+      <span className="fam-tb-rotulo" style={ESTILO_ROTULO}>{t('famc_mont_conferencia')}</span>
       {total > 0 && <span className="fam-conf-contagem on">{total}</span>}
     </button>
   );
@@ -221,7 +234,10 @@ export function FamiliaFaixa(): ReactElement {
   const criadorTipo = useFamilia((s) => s.historico.atual.criadorTipo);
   const nivel = useFamilia((s) => s.nivel);
   const selecionarCamada = useFamilia((s) => s.selecionarCamada);
-  const camadas = camadasDaFamilia(categoria, criadorTipo);
+  const { partes, categorias } = usePartes();
+  const temCaixaria = useFamilia((s) => s.historico.atual.caixaria !== undefined);
+  const corposSubstituemPecas = useFamilia((s) => s.historico.atual.corposSubstituemPecas3d === true);
+  const camadas = camadasDaFamilia(categoria, criadorTipo, categorias);
   /** Não deixa a faixa presa numa camada que a categoria esconde (cadeira/sofá/cama não têm Caixa/Interior/Fachada). */
   const camada = camadas.includes(camadaAtiva) ? camadaAtiva : camadas[0]!;
   const [mensagem, setMensagem] = useState<string | null>(null);
@@ -245,7 +261,15 @@ export function FamiliaFaixa(): ReactElement {
     // Depois de ativar a ferramenta: o `start` dela escreve o texto de ajuda, e o sucesso precisa ficar visível.
     useUi.setState({ status: `${r.familia.nome} carregada no projeto.` });
   };
-  const ferramentas = ferramentasDaCamada(camada, nivel);
+  const ferramentas = ferramentasDaCamada(camada, nivel, { caixaria: temCaixaria, corposSubstituemPecas });
+  /** Aba por parte: abre a primeira parte dela (os pés, os braços...) para o painel e o 3D já mostrarem o que ela edita. */
+  const abrirCamada = (c: (typeof camadas)[number]): void => {
+    selecionarCamada(c);
+    const aba = abaDaCamada(c);
+    const primeira = aba === null ? undefined : partesDaAba(partes, aba)[0];
+    if (primeira !== undefined) useFamilia.getState().selecionarParteMovel(primeira.id, null);
+    else if (aba === null) useFamilia.getState().selecionarParteMovel(null);
+  };
   return (
     <>
       {mensagem && (
@@ -258,8 +282,8 @@ export function FamiliaFaixa(): ReactElement {
         <div className="fam-camadas-abas" role="tablist" aria-label={t('famc_camadas_aria')}>
           {camadas.map((c) => (
             <button key={c} type="button" role="tab" aria-selected={camada === c} className={`fam-camada${camada === c ? ' on' : ''}`}
-              title={t(INFO_CAMADA[c].dicaChave)} onClick={() => selecionarCamada(c)}>
-              <Icon name={INFO_CAMADA[c].icone} size={18} /><span>{t(INFO_CAMADA[c].chave)}</span>
+              title={t(dicaDaCamada(c, criadorTipo))} onClick={() => abrirCamada(c)}>
+              <Icon name={INFO_CAMADA[c].icone} size={18} /><span>{t(chaveDaCamada(c, criadorTipo))}</span>
             </button>
           ))}
         </div>
@@ -277,10 +301,10 @@ export function FamiliaFaixa(): ReactElement {
             <BotaoFerramenta f={f} aoCarregar={() => carregar()} />
           </span>
         ))}
-        <FamiliaFaixaFormas />
+        {mostrarFormas(camada, nivel) && <FamiliaFaixaFormas />}
       </div>
       <BarraContexto />
-      <FamiliaFaixaSistemas />
+      {mostrarSistemas(categoria, nivel) && <FamiliaFaixaSistemas />}
     </>
   );
 }

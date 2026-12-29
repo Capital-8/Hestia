@@ -119,17 +119,21 @@ export class ArrastoComponentes {
     const dx = finalDoLider.x - inicialDoLider.x;
     const dy = finalDoLider.y - inicialDoLider.y;
     const centro = { x: inicialDoLider.x, y: inicialDoLider.y };
+    const comandos: Parameters<ToolEnv['exec']>[0][] = [];
+    for (const grupo of grupos) {
+      if (girou) comandos.push({ type: 'rotateComponentGroup', id: grupo.id, centro, angulo: dTheta });
+      comandos.push({ type: 'moveComponentGroup', id: grupo.id, dx, dy });
+    }
+    for (const id of this.ids) {
+      if (nosGrupos.has(id)) continue;
+      const pose = poses.get(id);
+      if (!pose) continue;
+      comandos.push({ type: 'updateComponent', id, patch: { x: pose.x, y: pose.y, rotation: pose.rotation } });
+    }
+    // Um lote só: 500 componentes selecionados não podem virar 500 transações de projeto (O(n²) e 500 redesenhos).
     env.transaction('Mover componente', () => {
-      for (const grupo of grupos) {
-        if (girou) env.exec({ type: 'rotateComponentGroup', id: grupo.id, centro, angulo: dTheta });
-        env.exec({ type: 'moveComponentGroup', id: grupo.id, dx, dy });
-      }
-      for (const id of this.ids) {
-        if (nosGrupos.has(id)) continue;
-        const pose = poses.get(id);
-        if (!pose) continue;
-        env.exec({ type: 'updateComponent', id, patch: { x: pose.x, y: pose.y, rotation: pose.rotation } });
-      }
+      if (comandos.length === 1) env.exec(comandos[0]!);
+      else if (comandos.length > 1) env.exec({ type: 'batch', commands: comandos });
       if (girou) this.removerLinhasParciais(env);
     });
   }

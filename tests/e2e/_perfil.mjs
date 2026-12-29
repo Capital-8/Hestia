@@ -9,8 +9,8 @@ await page.waitForSelector('.canvas-wrap canvas', { timeout: 180000 });
 await page.evaluate(() => {
   const { editor, model, engine, useUi } = window.__hestia;
   const nivel = useUi.getState().levelId;
-  for (const id of ['fam_krona_esgoto_tubo_corte', 'fam_krona_esgoto_joelho90']) editor.store.exec({ type: 'upsertFamily', family: structuredClone(model.familiaDaBiblioteca(id)) });
-  editor.store.transaction('carga', () => { for (let i = 0; i < 900; i++) { const a = [(i % 20) * 1.2, Math.floor(i / 20), 0.5]; const c = engine.trechoDeTubo(a, [a[0] + 1, a[1], 0.5], { id: 'fam_krona_esgoto_tubo_corte' }, 100, { id: `t${i}`, levelId: nivel }); editor.store.exec({ type: 'addComponent', component: c }); if (i % 2 === 0) editor.store.exec({ type: 'addComponent', component: { id: `j${i}`, kind: 'component', familyId: 'fam_krona_esgoto_joelho90', typeId: 'dn100', levelId: nivel, order: 0, x: a[0] + 1, y: a[1], z: 0.5, rotation: 0, mirrored: false, mark: '' } }); } });
+  for (const id of ['fam_pvc_esgoto_tubo_corte', 'fam_pvc_esgoto_joelho90']) editor.store.exec({ type: 'upsertFamily', family: structuredClone(model.familiaDaBiblioteca(id)) });
+  editor.store.transaction('carga', () => { for (let i = 0; i < 900; i++) { const a = [(i % 20) * 1.2, Math.floor(i / 20), 0.5]; const c = engine.trechoDeTubo(a, [a[0] + 1, a[1], 0.5], { id: 'fam_pvc_esgoto_tubo_corte' }, 100, { id: `t${i}`, levelId: nivel }); editor.store.exec({ type: 'addComponent', component: c }); if (i % 2 === 0) editor.store.exec({ type: 'addComponent', component: { id: `j${i}`, kind: 'component', familyId: 'fam_pvc_esgoto_joelho90', typeId: 'dn100', levelId: nivel, order: 0, x: a[0] + 1, y: a[1], z: 0.5, rotation: 0, mirrored: false, mark: '' } }); } });
   editor.zoomFit?.();
 });
 await page.waitForTimeout(1500);

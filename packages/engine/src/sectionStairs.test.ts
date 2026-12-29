@@ -217,10 +217,12 @@ describe('patamar (L): patamar à cota certa e contínuo com as duas rampas', ()
   const run2 = Array.from({ length: 8 }, (_, k) => 3.0 + k * 0.28);
   const p = build([runAt(run1, { ext0: 0, ext1: 0 }), landingRect(1.96, 3.0), runAt(run2, { ext0: 0, ext1: 0 })]);
 
-  it('o patamar tem topo em 8·h = 1,40 e fundo plano em 1,40 − (h + T)', () => {
+  it('o patamar tem topo em 8·h = 1,40 e fundo plano na espessura do patamar do tipo', () => {
     const r = computeSection(p, LONG);
     const z = 8 * H;
-    const bottom = z - (H + vertical(0.2));
+    // Fundo liso: o patamar usa o campo "espessura do patamar" (0,15 no tipo padrão), não h + T do lance.
+    const bottom = z - DEFAULT_STAIR_TYPES[0]!.landingThickness;
+    expect(DEFAULT_STAIR_TYPES[0]!.landingThickness).toBe(0.15);
     expect(coveredAt(r, CONCRETE, 2.5 + 1, z - 0.02)).toBe(true);
     expect(coveredAt(r, CONCRETE, 2.5 + 1, z + 0.01)).toBe(false);
     expect(coveredAt(r, CONCRETE, 2.5 + 1, bottom + 0.01)).toBe(true);

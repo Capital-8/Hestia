@@ -15,6 +15,8 @@ export interface ListaSuspensaProps {
   disabled?: boolean;
   /** Classe extra do gatilho (a aparência de cada barra). */
   className?: string;
+  /** Recebe o foco inicial da janela (`[data-autofocus]` da `Janela`). */
+  dataAutofocus?: boolean;
 }
 
 const ESPERA_BUSCA_MS = 700;
@@ -27,7 +29,7 @@ const ESPERA_BUSCA_MS = 700;
  *  - teclado: setas, Home/End, Enter/Espaço escolhem, Esc fecha, digitar pula para a opção que começa com o texto;
  *  - clique fora, Esc, rolagem e redimensionamento fecham.
  */
-export function ListaSuspensa({ id, value, opcoes, onChange, ariaLabel, disabled, className }: ListaSuspensaProps): ReactElement {
+export function ListaSuspensa({ id, value, opcoes, onChange, ariaLabel, disabled, className, dataAutofocus }: ListaSuspensaProps): ReactElement {
   const [estado, despachar] = useReducer(reduzirLista, LISTA_FECHADA);
   const [pos, setPos] = useState<PosicaoLista | null>(null);
   const gatilho = useRef<HTMLButtonElement>(null);
@@ -139,6 +141,7 @@ export function ListaSuspensa({ id, value, opcoes, onChange, ariaLabel, disabled
         aria-expanded={estado.aberta}
         aria-controls={estado.aberta ? idLista : undefined}
         title={rotuloAtual || ariaLabel}
+        data-autofocus={dataAutofocus ? '' : undefined}
         disabled={disabled}
         onClick={() => (estado.aberta ? fechar(false) : abrir())}
         onKeyDown={noGatilho}

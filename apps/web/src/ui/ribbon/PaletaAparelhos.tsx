@@ -1,6 +1,6 @@
 import type { Familia } from '@hestia/model';
 import { familiaDaBiblioteca } from '@hestia/model';
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { editor, useProject } from '../../editor/controller.ts';
 import { definirDisciplinaDaVistaAtiva } from '../../editor/ofertaDisciplina.ts';
 import { useT } from '../../editor/i18n.ts';
@@ -10,7 +10,8 @@ import { Dialog } from '../dialogs/Dialog.tsx';
 import { Abas, Aviso, Botao, Rodape, Secao } from '../kit/index.ts';
 import { PaletaKits } from './PaletaKits.tsx';
 import { Miniatura } from '../PaletaMoveis.tsx';
-import { aparelhoLiberadoNaDisciplina, DISCIPLINA_HIDRAULICA, iniciarInsercaoDeAparelho, PALETA_APARELHOS, ultimoAparelho } from './aparelhoSanitario.ts';
+import { desenharMiniatura } from '../familia/preaquecerGaleria.ts';
+import { aparelhoLiberadoNaDisciplina, DISCIPLINA_HIDRAULICA, IDS_DA_PALETA, iniciarInsercaoDeAparelho, PALETA_APARELHOS, ultimoAparelho } from './aparelhoSanitario.ts';
 import './aparelhoSanitario.css';
 
 /**
@@ -37,6 +38,30 @@ export function PaletaAparelhos(): ReactElement {
     iniciarInsercaoDeAparelho(id, editor.store);
   };
   const [aba, setAba] = useState<string>('aparelhos');
+  // Prepara as miniaturas em tarefas curtas (uma família por vez, as mais leves primeiro) e fora do clique: o cartão já
+  // nasce com a elevação de peças e troca pela silhueta real assim que o cache avisa.
+  useEffect(() => {
+    let cancelado = false;
+    let timer = 0;
+    const familias = IDS_DA_PALETA
+      .map((id) => familiaDe(id))
+      .filter((f): f is Familia => f !== undefined)
+      .sort((a, b) => (a.corpos?.length ?? 0) - (b.corpos?.length ?? 0));
+    let i = 0;
+    const passo = (): void => {
+      if (cancelado || i >= familias.length) return;
+      desenharMiniatura(familias[i]!);
+      i += 1;
+      if (i < familias.length) timer = window.setTimeout(passo, 0);
+    };
+    timer = window.setTimeout(passo, 0);
+    return () => {
+      cancelado = true;
+      window.clearTimeout(timer);
+    };
+    // Só ao abrir a paleta: a família é a mesma da biblioteca/projeto; pré-aquecer de novo a cada edição do projeto seria desperdício.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const repetir = ultimoAparelho();
   const familiaRepetir = repetir === null ? undefined : familiaDe(repetir);
   return (
@@ -65,7 +90,7 @@ export function PaletaAparelhos(): ReactElement {
               if (!familia) return null;
               return (
                 <button key={id} type="button" className="apar-cartao" data-familia={id} disabled={!liberado} onClick={() => colocar(id)}>
-                  <Miniatura familia={familia} />
+                  <Miniatura familia={familia} imediata />
                   <span>{familia.nome}</span>
                 </button>
               );

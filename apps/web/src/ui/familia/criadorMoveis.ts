@@ -10,6 +10,7 @@ import {
   type Familia,
   type FormaCorpo,
   type Parametro,
+  type Peca,
 } from '@hestia/model';
 import type { Dict } from '../../editor/i18n.ts';
 import type { AbaTipoCriador } from './camadas.ts';
@@ -175,7 +176,7 @@ const NOMES_PADRAO: Readonly<Record<TipoCriadorId, string>> = {
   banqueta: 'Banqueta',
   banco: 'Banco',
   mesa: 'Mesa',
-  branco: 'Novo componente',
+  branco: 'Caixa vazia',
   importado: 'Modelo importado',
 };
 
@@ -197,7 +198,16 @@ function medidas(L: number, A: number, P: number): Parametro[] {
   ];
 }
 
-function caixa(id: string, nome: string, origem: [string, string, string], largura: string, profundidade: string, altura: string, arredondar?: string): Corpo {
+function caixa(
+  id: string,
+  nome: string,
+  origem: [string, string, string],
+  largura: string,
+  profundidade: string,
+  altura: string,
+  arredondar?: string,
+  extra: { material?: string; quando?: string } = {},
+): Corpo {
   return {
     id,
     nome,
@@ -209,6 +219,7 @@ function caixa(id: string, nome: string, origem: [string, string, string], largu
       comprimento: altura,
       ...(arredondar === undefined ? {} : { arredondarArestas: arredondar }),
     },
+    ...extra,
   };
 }
 
@@ -312,6 +323,65 @@ function familiaSimples(id: TipoCriadorId, nome: string): Familia {
   };
 }
 
+const CABECEIRA_MATERIAIS: ReadonlyArray<readonly [string, string]> = [
+  ['comp_tecido_linho', 'Tecido (linho)'], ['comp_tecido_chenille', 'Tecido (chenille)'], ['comp_tecido_couro', 'Couro'],
+  ['comp_carvalho', 'Madeira clara'], ['comp_nogueira', 'Madeira escura'], ['comp_grafite', 'Preto'],
+];
+
+/** Cabeceira paramétrica: quatro modelos (estofada, madeira, painel, capitonê), material e peças reais na lista de corte. */
+function familiaCabeceira(nome: string): Familia {
+  const [L, A, P] = MEDIDAS_PADRAO.cabeceira;
+  const peca = (id: string, nomePeca: string, modelo: string): Peca => ({
+    id, nome: nomePeca, papel: 'painel', eixo: 'y', origem: ['0', '0', '0'], tamanho: ['L', 'A'], espessura: 'P',
+    material: 'acab', veio: 'livre', quando: `modelo == "${modelo}"`,
+  });
+  const corpo = (id: string, nomeCorpo: string, modelo: string, raio: string): Corpo =>
+    caixa(id, nomeCorpo, ['0', '0', '0'], 'L', 'P', 'A', raio, { material: 'acab', quando: `modelo == "${modelo}"` });
+  return {
+    formato: FAMILIA_FORMATO,
+    versao: FAMILIA_VERSAO,
+    id: novoId(),
+    nome,
+    categoria: 'mobiliario',
+    disciplina: DISCIPLINA_DA_CATEGORIA.mobiliario,
+    descricao: 'Cabeceira paramétrica de largura e altura livres, com modelos estofada, madeira, painel e capitonê, material escolhível e peça real na lista de corte.',
+    unidade: 'mm',
+    hospedagem: 'nivel',
+    origem: 'canto',
+    parametros: [
+      ...medidas(L, A, P),
+      { id: 'modelo', nome: 'Modelo', tipo: 'texto', escopo: 'tipo', padrao: 'estofada', grupo: 'Modelo' },
+      {
+        id: 'acab', nome: 'Material', tipo: 'enum', escopo: 'instancia', padrao: 'comp_tecido_linho', grupo: 'Acabamento',
+        opcoes: CABECEIRA_MATERIAIS.map(([valor, rotulo]) => ({ valor, rotulo })),
+      },
+    ],
+    planos: [],
+    pecas: [
+      peca('cabEstofada', 'Cabeceira estofada', 'estofada'),
+      peca('cabMadeira', 'Cabeceira de madeira', 'madeira'),
+      peca('cabPainel', 'Painel da cabeceira', 'painel'),
+      peca('cabCapitone', 'Cabeceira capitonê', 'capitone'),
+    ],
+    aninhados: [],
+    ferragens: [],
+    corpos: [
+      corpo('corpoEstofada', 'Cabeceira estofada', 'estofada', '20'),
+      corpo('corpoMadeira', 'Cabeceira de madeira', 'madeira', '8'),
+      corpo('corpoPainel', 'Painel da cabeceira', 'painel', '4'),
+      corpo('corpoCapitone', 'Cabeceira capitonê', 'capitone', '12'),
+    ],
+    tipos: [
+      { id: 'estofada', nome: 'Estofada', valores: { modelo: 'estofada', acab: 'comp_tecido_linho' } },
+      { id: 'madeira', nome: 'Madeira', valores: { modelo: 'madeira', acab: 'comp_carvalho' } },
+      { id: 'painel', nome: 'Painel', valores: { modelo: 'painel', acab: 'comp_tecido_chenille' } },
+      { id: 'capitone', nome: 'Capitonê', valores: { modelo: 'capitone', acab: 'comp_tecido_linho' } },
+    ],
+    tipoPadrao: 'estofada',
+    criadorTipo: 'cabeceira',
+  };
+}
+
 /**
  * Cria o modelo padrão do tipo. Se a biblioteca tem um modelo do tipo, usa uma cópia dele (com as mesmas peças,
  * parâmetros e tipos); senão, monta um corpo simples paramétrico. Um clique no tipo abre o MESMO editor.
@@ -325,6 +395,7 @@ export function pontoDePartida(id: string, opcoes: { nome?: string; existentes?:
     familia.criadorTipo = 'branco';
     return familia;
   }
+  if (info.id === 'cabeceira') return familiaCabeceira(nome);
   const base = familiaBaseParaTipo(info.id);
   if (base !== undefined) {
     const copia = criarCopiaDeFamilia(base);

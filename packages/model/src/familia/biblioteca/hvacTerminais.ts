@@ -102,6 +102,7 @@ export const FAMILIA_SPLIT_EVAPORADORA: Familia = familiaHvac({
   id: 'fam_split_evaporadora',
   nome: 'Split de parede (evaporadora)',
   categoria: 'equipamento',
+  ifc: 'IFCELECTRICAPPLIANCE',
   descricao: 'Unidade evaporadora de split de parede: caixa L × A × P com a base em hInst. Linhas de líquido e gás (refrigerante) na traseira e saída de ar na frente, embaixo. Capacidade em BTU/h por tipo. CONFERIR: dimensões e tubulação por fabricante.',
   hospedagem: 'parede',
   parametros: [

@@ -13,6 +13,8 @@ import type {
   Tone,
   Weight,
 } from './drawing.ts';
+import type { HatchKind } from '@hestia/model';
+import { hatchSegments } from '@hestia/render';
 import { LINE_H } from './drawing.ts';
 import { dimGeometry, labelBox } from './geometry.ts';
 
@@ -77,31 +79,27 @@ function lineEl(
   );
 }
 
-function HatchDef({ id, pattern, em }: { id: string; pattern: HatchPattern; em: number }): ReactElement {
-  if (pattern === 'wood') {
-    const s = 0.35 * em;
-    return (
-      <pattern id={id} patternUnits="userSpaceOnUse" width={s} height={s}>
-        <line x1={0} y1={0} x2={s} y2={0} stroke={FAINT} strokeWidth={1} opacity={0.5} vectorEffect="non-scaling-stroke" />
-      </pattern>
-    );
-  }
-  const spacing = pattern === 'concrete' ? 0.45 : pattern === 'ground' ? 0.7 : 0.5;
-  const s = spacing * em;
+/** Hachura de cada papel do corte esquemático: o padrão do programa e o passo base em `em`. */
+const HACHURA_ESQUEMA: Record<HatchPattern, { kind: HatchKind; passo: number }> = {
+  concrete: { kind: 'concrete', passo: 0.7 },
+  ground: { kind: 'earth', passo: 0.45 },
+  wood: { kind: 'timber', passo: 0.6 },
+  diagonal: { kind: 'diagonal', passo: 0.5 },
+};
+
+function Hachura({ pts, pattern, em }: { pts: Pt[]; pattern: HatchPattern; em: number }): ReactElement {
+  const { kind, passo } = HACHURA_ESQUEMA[pattern];
+  const segs = hatchSegments([pts.map((p) => ({ x: p[0], y: p[1] }))], kind, passo * em);
   return (
-    <pattern id={id} patternUnits="userSpaceOnUse" width={s} height={s} patternTransform="rotate(45)">
-      <line
-        x1={0}
-        y1={0}
-        x2={0}
-        y2={s}
-        stroke={FAINT}
-        strokeWidth={1}
-        opacity={pattern === 'concrete' ? 0.55 : 1}
-        vectorEffect="non-scaling-stroke"
-      />
-      {pattern === 'concrete' ? <circle cx={s / 2} cy={s / 2} r={0.05 * em} fill={FAINT} opacity={0.55} /> : null}
-    </pattern>
+    <g stroke={FAINT} fill={FAINT} opacity={0.7}>
+      {segs.map((s, i) =>
+        s.point ? (
+          <circle key={i} cx={(s.a.x + s.b.x) / 2} cy={svgY(s.a.y)} r={0.04 * em} stroke="none" />
+        ) : (
+          <line key={i} x1={s.a.x} y1={svgY(s.a.y)} x2={s.b.x} y2={svgY(s.b.y)} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        ),
+      )}
+    </g>
   );
 }
 
@@ -163,7 +161,7 @@ function leaderGraphics(l: LabelPrim, em: number): ReactElement | null {
   );
 }
 
-function primGraphics(p: Prim, em: number, hatchId: (id: string) => string): ReactElement | null {
+function primGraphics(p: Prim, em: number): ReactElement | null {
   switch (p.kind) {
     case 'polygon': {
       const f = polygonFill(p.fill);
@@ -207,7 +205,7 @@ function primGraphics(p: Prim, em: number, hatchId: (id: string) => string): Rea
         </g>
       );
     case 'hatch':
-      return <polygon key={p.id} points={pointsOf(p.pts)} fill={`url(#${hatchId(p.id)})`} stroke="none" />;
+      return <Hachura key={p.id} pts={p.pts} pattern={p.pattern} em={em} />;
     case 'dimension':
       return <DimGraphics key={p.id} d={p} em={em} />;
     case 'label':
@@ -257,13 +255,9 @@ function TextBlock({
 }
 
 export function SchematicDrawing({ drawing, ariaLabel }: { drawing: Drawing; ariaLabel: string }): ReactElement {
-  const rawId = useId();
-  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const hatchId = (id: string): string => `${uid}_${id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
   const { frame, em } = drawing;
   const w = frame.x1 - frame.x0;
   const h = frame.y1 - frame.y0;
-  const hatchDefs = drawing.prims.filter((p): p is Extract<Prim, { kind: 'hatch' }> => p.kind === 'hatch');
   const textPrims = drawing.prims.filter((p) => p.kind === 'dimension' || p.kind === 'label');
   return (
     <div>
@@ -281,12 +275,7 @@ export function SchematicDrawing({ drawing, ariaLabel }: { drawing: Drawing; ari
           style={{ '--sch-min': Math.ceil((MIN_FONT_PX * w) / em) } as CSSProperties}
         >
           <title>{ariaLabel}</title>
-          <defs>
-            {hatchDefs.map((p) => (
-              <HatchDef key={p.id} id={hatchId(p.id)} pattern={p.pattern} em={em} />
-            ))}
-          </defs>
-          {drawing.prims.map((p) => primGraphics(p, em, hatchId))}
+          {drawing.prims.map((p) => primGraphics(p, em))}
           {textPrims.map((p) => {
             if (p.kind === 'dimension') {
               const g = dimGeometry(p, em);

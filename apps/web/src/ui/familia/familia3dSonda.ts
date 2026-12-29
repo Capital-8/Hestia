@@ -199,7 +199,7 @@ export function tratarSonda3D(
     parteNoPonto: (x, z) => {
       if (cx === undefined) return null;
       const parte = parteNaPosicao(cx, x, z, medidas);
-      return parte === null ? null : (parte.frente?.id ?? parte.area.id);
+      return parte === null ? null : parte.parteId;
     },
   });
   aplicarDecisaoSelecao(

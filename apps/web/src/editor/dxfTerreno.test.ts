@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, makeLot, ladosPadrao, makeTerrain, makeTerrainRegion } from '@hestia/model';
-import type { CurvaNivelTN, LinhaCorteTN, LinhaPlantaTN, SectionResult } from '@hestia/engine';
+import { computeSection, prepararKernelEmNode, projetoTerreno, type CurvaNivelTN, type LinhaCorteTN, type LinhaPlantaTN, type SectionResult } from '@hestia/engine';
+import { sectionDxfDocOf } from '@hestia/io';
 import { dxfGeometryOf } from './dxfExport.ts';
-import { terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
+import { terrenoCorteDxfHatchesOf, terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
 
 const curvas: CurvaNivelTN[] = [
   { terrenoId: 'tn1', z: 10.5, mestra: false, fechada: true, pontos: [{ x: 1, y: 1 }, { x: 9, y: 1 }, { x: 9, y: 9 }, { x: 1, y: 9 }] },
@@ -68,11 +69,11 @@ describe('terrenoCorteDxfOf', () => {
   const secao = { length: 5, zMin: 0, zMax: 12, cut: [], silhouette: [], beyond: [], openings: [], membranes: [], levels: [], plano: { a: { x: 0, y: 0 }, b: { x: 5, y: 0 }, depth: 5 } } as unknown as SectionResult;
   const fonte = (corte: unknown) => ({ curvas: () => [], planta: () => [], corte: corte as never });
 
-  it('solo cortado fechado, perfil existente tracejado e silhueta aberta; linha de 1 ponto e ocultos saem', () => {
+  it('solo cortado só com a linha do terreno (aberta, sem base), perfil existente tracejado e silhueta aberta; linha de 1 ponto e ocultos saem', () => {
     const r = terrenoCorteDxfOf(createEmptyProject(), secao, true, new Set(), fonte(() => linhas))!;
     expect(r).toHaveLength(3);
-    expect(r.map((x) => [x.closed, x.dashed === true])).toEqual([[false, false], [false, true], [true, false]]);
-    expect(r[2]!.pts[0]).toEqual({ x: 0, y: 10 });
+    expect(r.map((x) => [x.closed, x.dashed === true])).toEqual([[false, false], [false, true], [false, false]]);
+    expect(r[2]!.pts).toEqual([{ x: 0, y: 10 }, { x: 5, y: 10 }]);
     expect(terrenoCorteDxfOf(createEmptyProject(), secao, true, new Set(['tn1']), fonte(() => linhas))).toBeUndefined();
   });
 
@@ -91,5 +92,21 @@ describe('dxfGeometryOf com terreno', () => {
     expect(camadas.has('TERRENO_REGIAO')).toBe(true);
     expect([...camadas].some((c) => c.startsWith('TERRENO_CURVAS'))).toBe(false);
     expect(geo.layerStyles?.['LOTE']?.color).toBe(1);
+  });
+});
+
+describe('faixa de solo no DXF', () => {
+  it('a faixa sai como HATCH na camada do terreno e a linha do terreno sem a base', () => {
+    expect(prepararKernelEmNode()).toBe(true);
+    const p = projetoTerreno('T2');
+    const s = computeSection(p, { a: { x: -1, y: 10 }, b: { x: 21, y: 10 }, depth: 12 });
+    const hatches = terrenoCorteDxfHatchesOf(p, s, 100, true);
+    expect(hatches?.length).toBeGreaterThan(0);
+    expect(hatches![0]!.pattern).toBe('EARTH');
+    const terrain = terrenoCorteDxfOf(p, s, true);
+    expect(terrain).toBeDefined();
+    expect(terrain!.every((t) => t.closed === false)).toBe(true);
+    const doc = sectionDxfDocOf({ cut: [], beyond: [], terrain: terrain!, terrainHatches: hatches! });
+    expect(doc.entities.some((e) => e.kind === 'hatch' && e.layer === 'CORTE_TERRENO')).toBe(true);
   });
 });

@@ -16,11 +16,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use render_core::limits::Limits;
 use render_core::scene::{NormalConvention, SceneTexture};
 use render_core::validate::{is_safe_texture_uri, SceneWarning, WarningCode};
-use render_raster::texture_cpu::{apply_normal_convention, decode_jpeg_rgba8, decode_png_rgba8, CpuImage, TextureError};
+use render_raster::texture_cpu::{apply_normal_convention, decode_jpeg_rgba8, decode_png_rgba8, decode_webp_rgba8, CpuImage, TextureError};
+use render_raster::texture_disk_cache::{texture_cache_key, CachedMipChain, CachedMipLevel, CachedTexFormat, TextureDiskCache};
 use render_raster::MeshUploader;
 
 use crate::params::{TEXTURE_FILE_MAX_BYTES, TEXTURE_ROOTS_ENV};
@@ -88,29 +90,43 @@ impl std::error::Error for TextureLoadError {}
 
 /// Resolve a `uri` para um caminho canônico dentro de uma das raízes.
 ///
-/// Relativa: junta à primeira raiz (raiz do projeto). Absoluta: precisa estar sob alguma raiz depois
-/// de canonicalizar, o que recusa symlink que escapa.
+/// Relativa: procura em todas as raízes em ordem (a primeira que existir vence). Absoluta: precisa
+/// estar sob alguma raiz depois de canonicalizar, o que recusa symlink que escapa.
 pub fn resolve_texture_path(roots: &[PathBuf], uri: &str) -> Result<PathBuf, TextureLoadError> {
     if !is_safe_texture_uri(uri) {
         return Err(TextureLoadError::UriRefused(uri.to_owned()));
     }
-    let candidate = if Path::new(uri).is_absolute() {
-        PathBuf::from(uri)
-    } else {
-        let Some(root) = roots.first() else {
-            return Err(TextureLoadError::NoRoot(uri.to_owned()));
-        };
-        root.join(uri)
-    };
-    let real = candidate.canonicalize().map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => TextureLoadError::Missing(uri.to_owned()),
-        _ => TextureLoadError::Io(error.to_string()),
-    })?;
-    let allowed = roots.iter().filter_map(|root| root.canonicalize().ok()).any(|root| real.starts_with(&root));
-    if !allowed {
-        return Err(TextureLoadError::OutsideRoots(uri.to_owned()));
+    let canonical_roots: Vec<PathBuf> = roots.iter().filter_map(|root| root.canonicalize().ok()).collect();
+    if Path::new(uri).is_absolute() {
+        let real = PathBuf::from(uri).canonicalize().map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => TextureLoadError::Missing(uri.to_owned()),
+            _ => TextureLoadError::Io(error.to_string()),
+        })?;
+        if !canonical_roots.iter().any(|root| real.starts_with(root)) {
+            return Err(TextureLoadError::OutsideRoots(uri.to_owned()));
+        }
+        return Ok(real);
     }
-    Ok(real)
+    if roots.is_empty() {
+        return Err(TextureLoadError::NoRoot(uri.to_owned()));
+    }
+    let mut last_io_err: Option<String> = None;
+    for root in roots {
+        match root.join(uri).canonicalize() {
+            Ok(real) => {
+                if canonical_roots.iter().any(|allowed| real.starts_with(allowed)) {
+                    return Ok(real);
+                }
+                return Err(TextureLoadError::OutsideRoots(uri.to_owned()));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => last_io_err = Some(error.to_string()),
+        }
+    }
+    match last_io_err {
+        Some(message) => Err(TextureLoadError::Io(message)),
+        None => Err(TextureLoadError::Missing(uri.to_owned())),
+    }
 }
 
 /// `true` se o `hash` declarado é um BLAKE3 verificável: 64 caracteres hex, com ou sem o prefixo
@@ -137,13 +153,15 @@ pub fn decode_texture_bytes(bytes: &[u8], texture: &SceneTexture) -> Result<CpuI
             actual,
         });
     }
-    // PNG 8 bits (assinatura) e JPEG 8 bits (FF D8 FF). Outro formato não tem decoder nesta versão.
+    // PNG 8 bits (assinatura), JPEG 8 bits (FF D8 FF) e WebP (RIFF....WEBP).
     let image = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         decode_png_rgba8(bytes)
     } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         decode_jpeg_rgba8(bytes)
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        decode_webp_rgba8(bytes)
     } else {
-        return Err(TextureLoadError::Unsupported("formato de textura não suportado (PNG ou JPEG)".to_owned()));
+        return Err(TextureLoadError::Unsupported("formato de textura não suportado (PNG, JPEG ou WebP)".to_owned()));
     }
     .map_err(|error| match error {
         TextureError::Unsupported(message) => TextureLoadError::Unsupported(message),
@@ -170,7 +188,58 @@ pub fn decode_texture_bytes(bytes: &[u8], texture: &SceneTexture) -> Result<CpuI
 
 /// Carrega uma textura da cena do disco: resolve, confere o tamanho, lê, confere o hash e decodifica.
 pub fn load_texture(roots: &[PathBuf], texture: &SceneTexture) -> Result<CpuImage, TextureLoadError> {
+    read_texture(&resolve_texture_path(roots, &texture.uri)?, texture)
+}
+
+fn read_texture(path: &Path, texture: &SceneTexture) -> Result<CpuImage, TextureLoadError> {
+    let metadata = std::fs::metadata(path).map_err(|error| TextureLoadError::Io(error.to_string()))?;
+    if !metadata.is_file() {
+        return Err(TextureLoadError::Io(format!("{} não é arquivo", path.display())));
+    }
+    if metadata.len() > TEXTURE_FILE_MAX_BYTES {
+        return Err(TextureLoadError::FileTooLarge {
+            bytes: metadata.len(),
+            limit: TEXTURE_FILE_MAX_BYTES,
+        });
+    }
+    let bytes = std::fs::read(path).map_err(|error| TextureLoadError::Io(error.to_string()))?;
+    decode_texture_bytes(&bytes, texture)
+}
+
+/// Identidade dos pixels: BLAKE3 do arquivo (hex minúsculo) e convenção de normal já aplicada.
+type SharedKey = (String, NormalConvention);
+
+/// Imagens decodificadas vivas em algum uploader do processo. O grafo da prévia e o da captura usam as
+/// mesmas texturas: o segundo reaproveita os pixels em vez de ler e decodificar tudo de novo.
+static SHARED_IMAGES: Mutex<BTreeMap<SharedKey, Weak<CpuImage>>> = Mutex::new(BTreeMap::new());
+
+fn normal_conv_tag(convention: NormalConvention) -> &'static str {
+    match convention {
+        NormalConvention::Gl => "gl",
+        NormalConvention::Dx => "dx",
+    }
+}
+
+/// Como [`load_texture`], já na convenção `gl` (eixo Y para cima) e reaproveitando a imagem viva de mesmo conteúdo
+/// ou o nível 0 salvo no cache em disco. Só hash verificável entra: ele foi conferido contra os bytes de quem carregou primeiro.
+fn load_shared_texture(
+    roots: &[PathBuf],
+    disk_cache: Option<&TextureDiskCache>,
+    texture: &SceneTexture,
+) -> Result<(Arc<CpuImage>, Option<String>), TextureLoadError> {
     let path = resolve_texture_path(roots, &texture.uri)?;
+    let key = is_verifiable_texture_hash(&texture.hash).then(|| {
+        let hex = texture.hash.strip_prefix("blake3:").unwrap_or(&texture.hash);
+        (hex.to_ascii_lowercase(), texture.normal_convention)
+    });
+    let content_key = key.as_ref().map(|(hex, conv)| format!("{hex}:{}", normal_conv_tag(*conv)));
+    let declared = |image: &CpuImage| texture.width.zip(texture.height).is_none_or(|size| size == (image.width, image.height));
+    let live_in = |shared: &BTreeMap<SharedKey, Weak<CpuImage>>, key: &SharedKey| shared.get(key).and_then(Weak::upgrade).filter(|image| declared(image));
+    if let Some(key) = &key {
+        if let Some(image) = live_in(&SHARED_IMAGES.lock().unwrap_or_else(PoisonError::into_inner), key) {
+            return Ok((image, content_key));
+        }
+    }
     let metadata = std::fs::metadata(&path).map_err(|error| TextureLoadError::Io(error.to_string()))?;
     if !metadata.is_file() {
         return Err(TextureLoadError::Io(format!("{} não é arquivo", path.display())));
@@ -181,8 +250,46 @@ pub fn load_texture(roots: &[PathBuf], texture: &SceneTexture) -> Result<CpuImag
             limit: TEXTURE_FILE_MAX_BYTES,
         });
     }
-    let bytes = std::fs::read(&path).map_err(|error| TextureLoadError::Io(error.to_string()))?;
-    decode_texture_bytes(&bytes, texture)
+    let lvl0_disk_key = content_key.as_deref().map(|ck| texture_cache_key(ck, "lvl0", 0, CachedTexFormat::Rgba8Unorm));
+    if let (Some(cache), Some(dk), Some(shared_key)) = (disk_cache, &lvl0_disk_key, &key) {
+        if let Some(mut levels) = cache.load(dk).and_then(CachedMipChain::into_rgba_chain) {
+            if levels.len() == 1 && declared(&levels[0]) {
+                let image = Arc::new(levels.pop().expect("len == 1"));
+                let mut shared = SHARED_IMAGES.lock().unwrap_or_else(PoisonError::into_inner);
+                shared.retain(|_, live| live.strong_count() > 0);
+                if let Some(first) = live_in(&shared, shared_key) {
+                    return Ok((first, content_key));
+                }
+                shared.insert(shared_key.clone(), Arc::downgrade(&image));
+                return Ok((image, content_key));
+            }
+        }
+    }
+    let mut image = read_texture(&path, texture)?;
+    // Inversão do verde antes de qualquer mip: a cadeia é gerada no upload, depois daqui.
+    apply_normal_convention(&mut image, texture.normal_convention);
+    if let (Some(cache), Some(dk)) = (disk_cache, &lvl0_disk_key) {
+        let cached = CachedMipChain {
+            format: CachedTexFormat::Rgba8Unorm,
+            levels: vec![CachedMipLevel {
+                width: image.width,
+                height: image.height,
+                data: image.rgba.clone(),
+            }],
+        };
+        let _ = cache.store(dk, &cached);
+    }
+    let image = Arc::new(image);
+    if let Some(key) = key {
+        let mut shared = SHARED_IMAGES.lock().unwrap_or_else(PoisonError::into_inner);
+        shared.retain(|_, live| live.strong_count() > 0);
+        // Outra linha de execução pode ter carregado o mesmo arquivo enquanto este era lido: vale a primeira.
+        if let Some(first) = live_in(&shared, &key) {
+            return Ok((first, content_key));
+        }
+        shared.insert(key, Arc::downgrade(&image));
+    }
+    Ok((image, content_key))
 }
 
 /// Mantém as texturas da cena no `MeshUploader`: carrega o que entrou ou mudou de hash, descarta o que saiu.
@@ -215,6 +322,12 @@ impl TextureLoader {
         self.attempted.clear();
     }
 
+    /// Raízes de textura atualmente configuradas.
+    #[must_use]
+    pub fn roots(&self) -> &[PathBuf] {
+        &self.roots
+    }
+
     /// `true` se a textura `id` está carregada com o hash `hash`.
     #[must_use]
     pub fn is_loaded(&self, id: &str, hash: &str) -> bool {
@@ -231,19 +344,21 @@ impl TextureLoader {
         }
 
         let mut warnings = Vec::new();
-        for texture in textures {
-            if self
-                .attempted
-                .get(&texture.id)
-                .is_some_and(|(hash, convention, _)| *hash == texture.hash && *convention == texture.normal_convention)
-            {
-                continue;
-            }
-            match load_texture(&self.roots, texture) {
-                Ok(mut image) => {
-                    // Inversão do verde antes de qualquer mip: a cadeia é gerada no upload, depois daqui.
-                    apply_normal_convention(&mut image, texture.normal_convention);
-                    uploader.register_image(&texture.id, image);
+        // Leitura e decode em paralelo; o registro segue a ordem da cena.
+        let pending: Vec<&SceneTexture> = textures
+            .iter()
+            .filter(|texture| {
+                self.attempted
+                    .get(&texture.id)
+                    .is_none_or(|(hash, convention, _)| *hash != texture.hash || *convention != texture.normal_convention)
+            })
+            .collect();
+        let disk_cache = TextureDiskCache::default_location();
+        let loaded = render_core::paralelo::mapear(&pending, |texture| load_shared_texture(&self.roots, disk_cache.as_ref(), texture));
+        for (texture, result) in pending.into_iter().zip(loaded) {
+            match result {
+                Ok((image, content_key)) => {
+                    uploader.register_shared_image_with_key(&texture.id, content_key, image);
                     self.attempted
                         .insert(texture.id.clone(), (texture.hash.clone(), texture.normal_convention, true));
                 }
@@ -596,6 +711,74 @@ mod tests {
         let avisos = loader.sync(&mut uploader, std::slice::from_ref(&dx));
         assert_eq!(avisos.len(), 1, "{avisos:?}");
         assert!(!loader.is_loaded("t_checker", &dx.hash));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn webp_decodifica_pelo_magic_riff_webp() {
+        // WebP 2×2 sem perdas (VP8L): vermelho, verde, azul, branco.
+        const WEBP_2X2: [u8; 52] = [
+            0x52, 0x49, 0x46, 0x46, 0x2c, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4c, 0x1f, 0x00, 0x00, 0x00, 0x2f, 0x01, 0x40, 0x00,
+            0x00, 0x1f, 0x20, 0x10, 0x48, 0xde, 0x1f, 0x3a, 0x8d, 0xf9, 0x17, 0x10, 0x14, 0xfc, 0x1f, 0xdd, 0xfc, 0x47, 0x64, 0x0f, 0xe0, 0x06, 0x0c, 0x11,
+            0xfd, 0x0f, 0x01, 0x00,
+        ];
+        let texture = SceneTexture {
+            mime: "image/webp".to_owned(),
+            ..texture_for(&WEBP_2X2, "x.webp")
+        };
+        let image = decode_texture_bytes(&WEBP_2X2, &texture).expect("decode webp");
+        assert_eq!((image.width, image.height), (2, 2));
+        assert_eq!(image.rgba, vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn multi_raiz_encontra_na_segunda_raiz_e_bloqueia_escape() {
+        let r1 = scratch_dir("multi-r1");
+        let r2 = scratch_dir("multi-r2");
+        let fora = scratch_dir("multi-fora");
+        std::fs::write(r2.join("segunda.png"), CHECKER_PNG).expect("grava na 2a raiz");
+        std::fs::write(fora.join("segredo.png"), CHECKER_PNG).expect("grava fora");
+
+        let resolved = resolve_texture_path(&[r1.clone(), r2.clone()], "segunda.png").expect("acha na 2a raiz");
+        assert_eq!(resolved, r2.join("segunda.png").canonicalize().unwrap());
+
+        let err_missing = resolve_texture_path(&[r1.clone(), r2.clone()], "nao_existe.png").expect_err("ausente");
+        assert!(matches!(err_missing, TextureLoadError::Missing(_)));
+
+        let outside = fora.join("segredo.png");
+        let err_out = resolve_texture_path(&[r1.clone(), r2.clone()], &outside.to_string_lossy()).expect_err("fora das raízes");
+        assert!(matches!(err_out, TextureLoadError::OutsideRoots(_)));
+
+        #[cfg(unix)]
+        {
+            let link = r1.join("escape.png");
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(&outside, &link).expect("symlink");
+            let err_sym = resolve_texture_path(&[r1.clone(), r2.clone()], "escape.png").expect_err("symlink escape");
+            assert!(matches!(err_sym, TextureLoadError::OutsideRoots(_)));
+        }
+
+        let _ = std::fs::remove_dir_all(r1);
+        let _ = std::fs::remove_dir_all(r2);
+        let _ = std::fs::remove_dir_all(fora);
+    }
+
+    #[test]
+    fn dois_uploaders_compartilham_os_pixels_mas_nao_entre_convencoes() {
+        let dir = scratch_dir("compartilha");
+        std::fs::write(dir.join("c.png"), CHECKER_PNG).expect("gravar");
+        let mut texture = texture_for(&CHECKER_PNG, "c.png");
+        let (mut a, mut b) = (MeshUploader::new(), MeshUploader::new());
+        let (mut la, mut lb) = (TextureLoader::new(vec![dir.clone()]), TextureLoader::new(vec![dir.clone()]));
+        assert!(la.sync(&mut a, std::slice::from_ref(&texture)).is_empty());
+        assert!(lb.sync(&mut b, std::slice::from_ref(&texture)).is_empty());
+        assert!(Arc::ptr_eq(&a.cpu_images()["t_checker"], &b.cpu_images()["t_checker"]));
+
+        // Só a convenção muda: relê, com o verde invertido, sem tocar nos pixels do outro uploader.
+        texture.normal_convention = NormalConvention::Dx;
+        assert!(lb.sync(&mut b, std::slice::from_ref(&texture)).is_empty());
+        assert_eq!(a.cpu_images()["t_checker"].rgba, CHECKER.to_vec());
+        assert_eq!(b.cpu_images()["t_checker"].rgba[1], 255);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -79,6 +79,15 @@ export function temAchadosAcionaveis(rel: ChatCriticReport): boolean {
   return rel.grave > 0 || rel.importante > 0;
 }
 
+/**
+ * A gravação foi uma casa ou sobrado inteiro saído do gerador? Aí os avisos não são trabalho para o modelo (refazer
+ * à mão estraga a planta e gasta rodadas); só um achado grave pede correção.
+ */
+export function saidaDoGerador(saida: unknown): boolean {
+  const res = isRecord(saida) && isRecord(saida.result) ? saida.result : null;
+  return res?.id === 'casa.criar' || res?.id === 'sobrado.criar';
+}
+
 /** Confirma se uma chamada de ferramenta realmente gravou mutações no projeto (sem descarte/ensaio). */
 export function aplicacaoEfetiva(nomeFerramenta: string, saida: unknown): boolean {
   if (nomeFerramenta !== 'hestia_action' && nomeFerramenta !== 'hestia_undo') return false;
@@ -96,7 +105,12 @@ export function aplicacaoEfetiva(nomeFerramenta: string, saida: unknown): boolea
  */
 export function mensagemDoFiscal(rel: ChatCriticReport, rodada: number, maxRodadas: number = MAX_CRITICO_ROUNDS): string {
   const prioritarios = rel.achados.filter((a) => a.nivel === 'grave' || a.nivel === 'importante');
-  const selecionados = (prioritarios.length > 0 ? prioritarios : rel.achados).slice(0, MAX_ACHADOS_FISCAL);
+  // Achados construtivos graves primeiro (estrutura/apoio), depois os demais graves e importantes, preservando a ordem.
+  const peso = (a: ChatCriticFinding): number =>
+    a.familia === 'construtivo' && a.nivel === 'grave' ? 0 : a.nivel === 'grave' ? 1 : 2;
+  const selecionados = [...(prioritarios.length > 0 ? prioritarios : rel.achados)]
+    .sort((a, b) => peso(a) - peso(b))
+    .slice(0, MAX_ACHADOS_FISCAL);
   const cabecalho =
     `Revisão arquitetônica automática (rodada ${rodada}/${maxRodadas}) — nota ${rel.notaGeral}/10 ` +
     `(${rel.grave} grave(s), ${rel.importante} importante(s), ${rel.observacao} observação(ões)).`;
@@ -131,20 +145,30 @@ export async function avaliarPosRespostaFiscal(opts: {
   readonly stopped: () => boolean;
   readonly emitCritic: (report: ChatCriticReport) => void;
   readonly assistantText: string;
+  /** Só achados graves pedem correção (casa saída do gerador). */
+  readonly somenteGraves?: boolean;
 }): Promise<DecisaoFiscal> {
   if (!opts.aplicouDesdeCritico || !opts.criticar) return { acao: 'done' };
   const rel = await opts.criticar().catch(() => null);
   if (opts.stopped()) return { acao: 'parado' };
   if (!rel) return { acao: 'done' };
   opts.emitCritic({ ...rel, rodada: opts.rodadaCritico });
-  if (temAchadosAcionaveis(rel) && opts.rodadaCritico < MAX_CRITICO_ROUNDS) {
+  const acionavel = opts.somenteGraves ? rel.grave > 0 : temAchadosAcionaveis(rel);
+  if (acionavel && opts.rodadaCritico < MAX_CRITICO_ROUNDS) {
     const proxima = opts.rodadaCritico + 1;
     return {
       acao: 'corrigir',
       rodadaCritico: proxima,
       extraMessages: [
         { role: 'assistant', content: opts.assistantText || 'Alterações aplicadas.' },
-        { role: 'user', content: mensagemDoFiscal(rel, proxima, MAX_CRITICO_ROUNDS) },
+        {
+          role: 'user',
+          content: mensagemDoFiscal(
+            opts.somenteGraves ? { ...rel, achados: rel.achados.filter((a) => a.nivel === 'grave') } : rel,
+            proxima,
+            MAX_CRITICO_ROUNDS,
+          ),
+        },
       ],
     };
   }

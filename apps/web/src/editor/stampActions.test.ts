@@ -60,7 +60,7 @@ describe('modelos de prancha', () => {
     expect(setSheetStampAction(s, id, { templateId: 'nao' })).not.toBeNull();
     const box = stampBoxOf(s.project, sheetOf(s.project, id)!);
     expect(box.y).toBeGreaterThan(200);
-    expect(box.x).toBe(10);
+    expect(box.x).toBe(25);
   });
 });
 
@@ -119,6 +119,25 @@ describe('PDF e DXF com o carimbo do modelo', () => {
     registerDecodedImage('x', { pixelsW: 1, pixelsH: 1, rgb: new Uint8Array(3) });
     const list = buildSheetDrawList(s.project, id, 'pt')!;
     expect(pdfSheetOf(list).groups.flatMap((g) => g.images ?? []).every((im) => im.pixels)).toBe(true);
+    clearDecodedImages();
+  });
+
+  it('leva todas as imagens, mesmo com dezenas delas, e solta as que o projeto deixou de usar', async () => {
+    clearDecodedImages();
+    const s = new ProjectStore(createEmptyProject());
+    const id = addSheetAction(s);
+    for (let i = 0; i < 40; i++) addFreeImageAction(s, id, `${PNG.slice(0, PNG.indexOf(',') + 1)}${Buffer.concat([Buffer.from(PNG.split(',')[1]!, 'base64'), Buffer.from([i])]).toString('base64')}`);
+    expect(sheetImageSources(s.project)).toHaveLength(40);
+    let decodificadas = 0;
+    const decode = async () => { decodificadas++; return { pixelsW: 1, pixelsH: 1, rgb: new Uint8Array(3) }; };
+    await prepareSheetImages(s.project, decode);
+    const prontas = () => pdfSheetOf(buildSheetDrawList(s.project, id, 'pt')!).groups.flatMap((g) => g.images ?? []).length;
+    expect(prontas()).toBe(40);
+    await prepareSheetImages(s.project, decode);
+    expect(decodificadas).toBe(40);
+    // Outro projeto, sem imagens, solta as anteriores: voltar ao primeiro exige decodificar de novo.
+    await prepareSheetImages(createEmptyProject(), decode);
+    expect(prontas()).toBe(0);
     clearDecodedImages();
   });
 

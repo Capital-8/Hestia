@@ -46,7 +46,7 @@ describe('aba Sistemas por disciplina (12/12)', () => {
     ]);
   });
 
-  it('cada grupo começa com ferramenta grande e tem pilha de três pequenas ao lado', () => {
+  it('cada grupo começa com ferramenta grande e tem pilha de três pequenas ao lado (Elétrico: duas)', () => {
     for (const id of ['sis-hidraulica', 'sis-eletrico', 'sis-incendio', 'sis-hvac', 'sis-ligacoes']) {
       const p = painel(id);
       const primeiro = p.items[0]!;
@@ -55,7 +55,8 @@ describe('aba Sistemas por disciplina (12/12)', () => {
       const primeiraPilha = p.items.find((it) => it.kind === 'stack');
       expect(primeiraPilha, id).toBeDefined();
       if (primeiraPilha?.kind !== 'stack') continue;
-      expect(primeiraPilha.items, id).toHaveLength(3);
+      // Elétrico: o Quadro de distribuição saiu da pilha e virou botão grande (0.3.0), por isso são duas pequenas
+      expect(primeiraPilha.items, id).toHaveLength(id === 'sis-eletrico' ? 2 : 3);
       for (const pequeno of primeiraPilha.items) {
         expect(pequeno.kind === 'tool' || pequeno.kind === 'action' || pequeno.kind === 'soon' || pequeno.kind === 'option', id).toBe(true);
         expect('size' in pequeno ? pequeno.size : null, id).toBe('small');
@@ -142,9 +143,10 @@ describe('aba Sistemas por disciplina (12/12)', () => {
   });
 });
 
-describe('aba Analisar logo depois de Sistemas', () => {
-  it('fica imediatamente depois de Sistemas na ordem das abas', () => {
-    expect(TAB_ORDER.indexOf('analisar')).toBe(TAB_ORDER.indexOf('sistemas') + 1);
+describe('aba Analisar depois de Sistemas', () => {
+  it('só a Infraestrutura (em breve) fica entre as duas', () => {
+    // premissa atualizada: aba Infraestrutura aprovada pelo dono para a 0.3.0, entre Sistemas e Analisar
+    expect(TAB_ORDER.slice(TAB_ORDER.indexOf('sistemas'), TAB_ORDER.indexOf('analisar') + 1)).toEqual(['sistemas', 'infraestrutura', 'analisar']);
   });
 
   it('reúne verificação, dimensionamento, quadros, diagrama, circuitos, quantitativos, navegador, notas e peças do tipo', () => {

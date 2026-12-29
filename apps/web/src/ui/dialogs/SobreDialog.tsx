@@ -7,14 +7,27 @@ import { versaoDoApp } from '../../editor/atualizacao/versao.ts';
 import { useUi } from '../../editor/state.ts';
 import { infoRender, type InfoRender } from '../../debug/perf/gpuInfo.ts';
 import { alternarPerf } from '../../debug/perf/index.ts';
+import { abrirLinkSobre, URL_LICENCA, urlCodigoFonte } from '../home/ajuda.ts';
 import { Alternar, Aviso, Botao, Dica, LinhaCampo, Rodape, Secao } from '../kit/index.ts';
+import { Contribuidores } from './Contribuidores.tsx';
 import { Dialog } from './Dialog.tsx';
 import './kitMigrados.css';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
+const LICENCA_PROGRAMA = 'AGPL-3.0-or-later';
 
 function mensagem(erro: unknown): string {
   return erro instanceof Error ? erro.message : String(erro);
+}
+
+/** Aviso de falha ao abrir um link oficial, com o endereço à vista para copiar. */
+export function MensagemFalhaLink({ url }: { url: string }): ReactElement {
+  const { t } = useT();
+  return (
+    <Aviso nivel="erro">
+      {t('dlm_about_link_failed')} <code className="sobre-url">{url}</code>
+    </Aviso>
+  );
 }
 
 /**
@@ -36,6 +49,7 @@ export function SobreDialog(): ReactElement {
   const [instalando, setInstalando] = useState(false);
   const [resultado, setResultado] = useState<AtualizacaoDisponivel | null | undefined>(undefined);
   const [erro, setErro] = useState('');
+  const [falhaAbertura, setFalhaAbertura] = useState<string | null>(null);
   // WP-A0: diagnóstico de renderização lido uma vez na abertura (backend, WebGL, WebKit) + estado do overlay.
   const [info, setInfo] = useState<InfoRender | null>(null);
   const [perfLigado, setPerfLigado] = useState<boolean | null>(null);
@@ -70,6 +84,12 @@ export function SobreDialog(): ReactElement {
     salvarAvisarAoAbrir(ligado);
   };
 
+  const abrirLink = async (url: string): Promise<void> => {
+    setFalhaAbertura(null);
+    const r = await abrirLinkSobre(url, versao);
+    if (!r.ok) setFalhaAbertura(r.url);
+  };
+
   return (
     <Dialog
       title={t('dlm_about_title')}
@@ -79,9 +99,19 @@ export function SobreDialog(): ReactElement {
       footer={<Rodape onFechar={fechar} />}
     >
       <Dica><b>Hestia</b> · {t('dlm_about_version', { v: versao })}</Dica>
+      <div className="sobre-licenca">
+        <p>{t('dlm_about_license', { license: LICENCA_PROGRAMA })}</p>
+        <p className="km-soft">{t('dlm_about_license_free')}</p>
+        <div className="sobre-licenca-links">
+          <Botao variante="small" onClick={() => void abrirLink(urlCodigoFonte(versao))}>{t('dlm_about_source')}</Botao>
+          <Botao variante="small" onClick={() => void abrirLink(URL_LICENCA)}>{t('dlm_about_view_license')}</Botao>
+        </div>
+        {falhaAbertura ? <MensagemFalhaLink url={falhaAbertura} /> : null}
+      </div>
       <Secao titulo={t('dlm_about_notes')}>
         <p className="km-pre">{notas || t('dlm_about_no_notes')}</p>
       </Secao>
+      <Contribuidores abrir={(url) => void abrirLink(url)} />
       {/* WP-A0: estado da renderização (serve no navegador e no desktop, onde não há barra de endereço). */}
       <Secao titulo={t('dlm_about_gpu_title')}>
         <div>{t('dlm_about_gpu_backend')}: {info?.backend ?? (gpuEstado !== 'pending' ? gpuEstado : null) ?? t('dlm_about_gpu_none')}</div>

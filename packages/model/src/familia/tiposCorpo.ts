@@ -19,6 +19,9 @@ export const LIMITES_CORPO = {
   pontosPoligono: 256,
   segmentosCirculo: 128,
   segmentosCurva: 64,
+  secoes: 24,
+  furosContorno: 64,
+  aberturasGrelha: 3000,
   /** Triângulos por corpo resolvido: acima disso a resolução devolve erro, nunca uma malha gigante. */
   triangulosPorCorpo: 200_000,
 } as const;
@@ -26,9 +29,27 @@ export const LIMITES_CORPO = {
 export type Ponto3 = [Expr, Expr, Expr];
 export type Ponto2 = [Expr, Expr];
 
+/** Contorno fechado de desenho livre (perfil `contorno` e grelha). Os pontos são (u, v) em mm. */
+export type Laco =
+  /** Pontos ligados por curva suave (padrão) ou por retas (`curva: false`); `cantos` lista os índices que ficam vivos. */
+  | { tipo: 'pontos'; pontos: Ponto2[]; curva?: boolean; cantos?: number[] }
+  | { tipo: 'circulo'; centro?: Ponto2; diametro: Expr; segmentos?: Expr }
+  | { tipo: 'retangulo'; centro?: Ponto2; largura: Expr; altura: Expr; raio?: Expr };
+
+/** Uma seção da forma `secoes`: perfil sem furos na posição dada (mm em +Z; com `caminho`, percentual 0..100 do percurso). */
+export interface SecaoForma {
+  perfil: Perfil;
+  posicao: Expr;
+  desvio?: Ponto2;
+}
+
+export type PadraoGrelha = 'rasgos' | 'aletas' | 'furos' | 'furosAlongados';
+
 /** Seção transversal. Os perfis `oco*`, `anel` e os laminados geram contorno externo + furos. */
 export type Perfil =
   | { tipo: 'circulo'; diametro: Expr; segmentos?: Expr }
+  /** Contorno livre com curvas suaves e furos internos (recorte por desenho). */
+  | { tipo: 'contorno'; externo: Laco; furos?: Laco[] }
   | { tipo: 'anel'; diametroExterno: Expr; diametroInterno: Expr; segmentos?: Expr }
   | { tipo: 'retangulo'; largura: Expr; altura: Expr; raio?: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
   | { tipo: 'retanguloOco'; largura: Expr; altura: Expr; espessura: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
@@ -45,6 +66,13 @@ export type Perfil =
 export interface Caminho {
   pontos: Ponto3[];
   raios?: Expr[];
+  /** Curva suave passando por todos os pontos (os `raios` não se aplicam). */
+  suave?: boolean;
+  /**
+   * Percurso fechado: o último ponto volta ao primeiro e a varredura não tem tampas (friso, junta em volta). Todos os
+   * vértices podem ter curva: depois dos interiores, `raios` continua com o último ponto e, por fim, o primeiro.
+   */
+  fechado?: boolean;
   /** Segmentos por arco de curva (padrão 12). */
   segmentosPorCurva?: Expr;
 }
@@ -70,9 +98,54 @@ export type FormaCorpo =
   | { tipo: 'varredura'; perfil: Perfil; caminho: Caminho }
   /** Mesclagem entre dois perfis ao longo de um caminho com curvas (redução curva, joelho com redução, pescoço cônico curvo). */
   | { tipo: 'varreduraMesclada'; perfilA: Perfil; perfilB: Perfil; caminho: Caminho }
+  /**
+   * Transição por VÁRIAS seções (2 a 24) ao longo de +Z ou de um caminho; os perfis podem ter número de pontos diferente.
+   * `suave` (padrão verdadeiro) interpola em curva, sem vinco nas seções. `arredondarInicio`/`arredondarFim` (mm) fecham a
+   * ponta em domo, dentro do comprimento.
+   */
+  | { tipo: 'secoes'; secoes: SecaoForma[]; caminho?: Caminho; suave?: boolean; arredondarInicio?: Expr; arredondarFim?: Expr }
+  /**
+   * Grelha recortada por um contorno: rasgos, aletas inclinadas ou furos repetidos na área interna à `margem`. A placa vai
+   * de z = 0 a `espessura`; `angulo` gira o padrão; `alternado` desencontra as fileiras de furos; `travessas` corta rasgos
+   * e aletas; `bordas: 'cortados'` recorta os furos pelo contorno em vez de omitir os que não cabem.
+   */
+  | {
+      tipo: 'grelha';
+      contorno: Laco;
+      espessura: Expr;
+      margem: Expr;
+      padrao: PadraoGrelha;
+      passo: Expr;
+      abertura: Expr;
+      passoFileira?: Expr;
+      comprimentoFuro?: Expr;
+      alternado?: boolean;
+      angulo?: Expr;
+      inclinacao?: Expr;
+      travessas?: Expr;
+      larguraTravessa?: Expr;
+      bordas?: 'inteiros' | 'cortados';
+      arredondarArestas?: Expr;
+    }
   /** Mesclagem entre dois perfis ao longo de +Z (redução, cone, transição redondo → retangular). */
   | { tipo: 'transicao'; perfilA: Perfil; perfilB: Perfil; comprimento: Expr; desvio?: Ponto2 }
   /** Malha importada (GLB/glTF/OBJ/SKP) normalizada em [0..dx]×[0..dy]×[0..dz] m com estiramento por zonas (F6). */
+  /**
+   * Malha EDITÁVEL de polígonos (0.3.0, etapa C): `vertices` x,y,z NORMALIZADOS pelas medidas, `faces` com índices de vértice
+   * (anti-horário visto de fora), `vincos` com sharpness por aresta "a-b" e `subdivisao` 0..3 (Catmull-Clark). Ver `malhaEditavel.ts`.
+   */
+  | {
+      tipo: 'malhaEditavel';
+      largura: Expr;
+      profundidade: Expr;
+      altura: Expr;
+      vertices: number[];
+      faces: number[][];
+      vincos?: Record<string, number>;
+      /** Material de cada face (mesmo tamanho de `faces`; '' = o do corpo): mesma biblioteca de materiais do corpo. */
+      materiais?: string[];
+      subdivisao?: number;
+    }
   | {
       tipo: 'malha';
       largura: Expr;
@@ -86,7 +159,7 @@ export type FormaCorpo =
       origemArquivo?: string;
     };
 
-export type PapelCorpo = 'generico' | 'tubo' | 'conexao' | 'perfil' | 'corpo' | 'tampa' | 'visor';
+export type PapelCorpo = 'generico' | 'tubo' | 'conexao' | 'perfil' | 'corpo' | 'estofado' | 'tampa' | 'visor';
 export type VistaFamilia = 'planta' | 'corte' | 'elevacao' | '3d';
 
 /** Parâmetros da malha de estofado congelada (mm e fator 0..1). */
@@ -145,6 +218,11 @@ export interface Corpo {
   estofado?: GeracaoEstofado;
   /** Vazio: subtrai dos sólidos (v1: fantasma e aviso; subtração real só na ficha F-CSG). */
   vazio?: boolean;
+  /**
+   * Vazio que pertence ao VÃO do hospedeiro (parede/forro) e não recorta os sólidos da própria família:
+   * define a abertura a ser aberta no hospedeiro, sem custo de CSG no componente.
+   */
+  vazioHospedeiro?: boolean;
   /** Ids de outros corpos de EXTRUSÃO com perfil oco cujo vão (furo do perfil) é subtraído deste corpo na malha (D2); aditivo, sem bump. */
   furar?: string[];
   /** Id de parâmetro `material` ou id de material do projeto. */

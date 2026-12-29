@@ -1034,7 +1034,7 @@ mod tests {
     #[test]
     #[ignore = "gpu: roda só na validação de qualidade"]
     fn pacote_do_gbuffer_bate_com_os_literais_em_cpu() {
-        use render_raster::readback::{f16_to_f32, fill_depth_texture, read_texture};
+        use render_raster::readback::{f16_to_f32, fill_color_texture_clear, fill_depth_texture, read_texture};
 
         const SIDE: u32 = 4;
         const NEAR: f32 = 0.1;
@@ -1044,51 +1044,37 @@ mod tests {
         let count = (SIDE * SIDE) as usize;
         fill_depth_texture(&gpu, &targets.gbuffer_depth, &vec![NEAR / Z; count]);
         // Normal de mundo (0, 0, 1) em f16 (Rgba16Float).
-        let normal: Vec<[u16; 4]> = vec![[0x0000, 0x0000, 0x3c00, 0x0000]; count];
-        gpu.queue.write_texture(
-            targets.gbuffer_normal_rough.texture.as_image_copy(),
-            bytemuck::cast_slice(&normal),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(SIDE * 8),
-                rows_per_image: Some(SIDE),
-            },
-            wgpu::Extent3d {
-                width: SIDE,
-                height: SIDE,
-                depth_or_array_layers: 1,
+        fill_color_texture_clear(
+            &gpu,
+            &targets.gbuffer_normal_rough.texture,
+            wgpu::Color {
+                r: 0.0,
+                g: 0.0,
+                b: 1.0,
+                a: 0.0,
             },
         );
         // Material: metalness 128/255, specular 64/255, shading 0, flags 255/255.
-        let material: Vec<[u8; 4]> = vec![[128, 64, 0, 255]; count];
-        gpu.queue.write_texture(
-            targets.gbuffer_material.texture.as_image_copy(),
-            bytemuck::cast_slice(&material),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(SIDE * 4),
-                rows_per_image: Some(SIDE),
-            },
-            wgpu::Extent3d {
-                width: SIDE,
-                height: SIDE,
-                depth_or_array_layers: 1,
+        fill_color_texture_clear(
+            &gpu,
+            &targets.gbuffer_material.texture,
+            wgpu::Color {
+                r: 128.0 / 255.0,
+                g: 64.0 / 255.0,
+                b: 0.0,
+                a: 1.0,
             },
         );
-        // Albedo sRGB 128 (cinza médio).
-        let albedo: Vec<[u8; 4]> = vec![[128, 128, 128, 255]; count];
-        gpu.queue.write_texture(
-            targets.gbuffer_albedo.texture.as_image_copy(),
-            bytemuck::cast_slice(&albedo),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(SIDE * 4),
-                rows_per_image: Some(SIDE),
-            },
-            wgpu::Extent3d {
-                width: SIDE,
-                height: SIDE,
-                depth_or_array_layers: 1,
+        // Albedo sRGB 128 (cinza médio): `LoadOp::Clear` espera cor linear em `Rgba8UnormSrgb`.
+        let gray_lin = ((128.0_f64 / 255.0 + 0.055) / 1.055).powf(2.4);
+        fill_color_texture_clear(
+            &gpu,
+            &targets.gbuffer_albedo.texture,
+            wgpu::Color {
+                r: gray_lin,
+                g: gray_lin,
+                b: gray_lin,
+                a: 1.0,
             },
         );
 

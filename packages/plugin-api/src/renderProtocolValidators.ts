@@ -98,6 +98,7 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
   if (clouds.altocumulus !== undefined) inRange('atmosphere.clouds.altocumulus', clouds.altocumulus, 0, 1, out);
   if (clouds.haze !== undefined) inRange('atmosphere.clouds.haze', clouds.haze, 0, 1, out);
   if (clouds.skyBoost !== undefined) inRange('atmosphere.clouds.skyBoost', clouds.skyBoost, 0, 1, out);
+  if (clouds.wispiness !== undefined) inRange('atmosphere.clouds.wispiness', clouds.wispiness, 0, 1, out);
   if (clouds.preset !== undefined && !['clear', 'few', 'partly', 'overcast', 'cirrus'].includes(clouds.preset as string)) {
     out.push(issue('invalid_settings', 'atmosphere.clouds.preset', 'atmosphere.clouds.preset desconhecido'));
   }
@@ -132,6 +133,9 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
     inRange('atmosphere.sky.skybox.rotation', skybox.rotation, 0, 360, out);
     inRange('atmosphere.sky.skybox.brightness', skybox.brightness, 0, 2, out);
     if (typeof skybox.sunFromBrightest !== 'boolean') out.push(issue('invalid_settings', 'atmosphere.sky.skybox.sunFromBrightest', 'booleano'));
+    if (skybox.showBackground !== undefined && typeof skybox.showBackground !== 'boolean') {
+      out.push(issue('invalid_settings', 'atmosphere.sky.skybox.showBackground', 'booleano'));
+    }
   }
   inRange('atmosphere.exposure.target', exp.target, 0.05, 0.95, out);
   inRange('atmosphere.exposure.ev', exp.ev, -18, 10, out);
@@ -180,6 +184,7 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
       inRange('quality.sharpness.strength', q.sharpness.strength ?? 0.4, 0, 1, out);
     }
   }
+  if (q.previewFog !== undefined && typeof q.previewFog !== 'boolean') out.push(issue('invalid_settings', 'quality.previewFog', 'booleano'));
   if (q.machineLevel !== undefined) {
     oneOf('quality.machineLevel', q.machineLevel, ['auto', 'basico', 'medio', 'alto', 'referencia'], out);
   }

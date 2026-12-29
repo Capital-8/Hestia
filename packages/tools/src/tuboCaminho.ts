@@ -40,10 +40,11 @@ export interface CaminhoOrtogonal {
   desvio?: boolean;
 }
 
-interface Candidato {
+/** Sequência viável de trechos, antes da ordenação por `modo` (a soma dos índices dos trechos verticais decide a preferência). */
+export interface CandidatoCaminho {
   caminho: CaminhoOrtogonal;
   comprimento: number;
-  verticalidade: number;
+  somaVerticais: number;
 }
 
 const eixoDe = (e: Eixo): number => (e[0] !== 0 ? 0 : e[1] !== 0 ? 1 : 2);
@@ -84,14 +85,14 @@ function comprimentos(seq: readonly Eixo[], delta: readonly number[], minimo: nu
 }
 
 /**
- * Lista os caminhos em 90° de `a` a `b` (m), do melhor para o pior: menos trechos, depois menor comprimento, depois o `modo` (subir antes
- * ou depois). `saidas` = sentidos permitidos ao primeiro trecho (null = livre); `chegadas` = sentidos permitidos ao último (null = livre).
- * `minimo` (m) é o menor trecho que cabe com as curvas; `desvio` (m), o quanto um desvio em U ou em Z anda para fora. Ficha F5: a rota
- * a partir do meio de um tubo (tê) admite os sentidos perpendiculares à corrida, não um só.
+ * Enumera as sequências de trechos em 90° de `a` a `b` (m) que cabem nas restrições, sem ordenar. A busca é a mesma para os dois
+ * `modo`s: quem a chama uma vez e ordena duas vezes (`ordenarCaminhosOrtogonais`) não repete a enumeração.
+ * `saidas` = sentidos permitidos ao primeiro trecho (null = livre); `chegadas` = sentidos permitidos ao último (null = livre).
+ * `minimo` (m) é o menor trecho que cabe com as curvas; `desvio` (m), o quanto um desvio em U ou em Z anda para fora.
  */
-export function listarCaminhosOrtogonais(a: PontoSegmento, b: PontoSegmento, saidas: readonly Eixo[] | null, chegadas: readonly Eixo[] | null, modo: ModoCota, minimo: number, desvio: number, maximo = 16): CaminhoOrtogonal[] {
+export function enumerarCaminhosOrtogonais(a: PontoSegmento, b: PontoSegmento, saidas: readonly Eixo[] | null, chegadas: readonly Eixo[] | null, minimo: number, desvio: number): CandidatoCaminho[] {
   const delta = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const todos: Candidato[] = [];
+  const todos: CandidatoCaminho[] = [];
   const avaliar = (seq: readonly Eixo[]): void => {
     if (chegadas && !chegadas.includes(seq[seq.length - 1] as Eixo)) return;
     const ls = comprimentos(seq, delta, minimo, desvio);
@@ -103,11 +104,10 @@ export function listarCaminhosOrtogonais(a: PontoSegmento, b: PontoSegmento, sai
       p = [p[0] + e[0] * l, p[1] + e[1] * l, p[2] + e[2] * l];
       pontos.push(p);
     });
-    // 'subir primeiro' prefere trecho vertical cedo; 'andar primeiro', tarde.
-    const verticais = seq.flatMap((e, i) => (eixoDe(e) === 2 ? [i] : []));
-    const soma = verticais.reduce((s, i) => s + i, 0);
+    let soma = 0;
+    for (let i = 0; i < seq.length; i++) if (eixoDe(seq[i] as Eixo) === 2) soma += i;
     const temDesvio = [0, 1, 2].some((eixo) => seq.some((e) => eixoDe(e) === eixo && sinalDe(e) > 0) && seq.some((e) => eixoDe(e) === eixo && sinalDe(e) < 0));
-    todos.push({ caminho: { intermediarios: pontos, trechos: seq.length, desvio: temDesvio }, comprimento: ls.reduce((s, l) => s + l, 0), verticalidade: modo === 'andar_primeiro' ? -soma : soma });
+    todos.push({ caminho: { intermediarios: pontos, trechos: seq.length, desvio: temDesvio }, comprimento: ls.reduce((s, l) => s + l, 0), somaVerticais: soma });
   };
   const gerar = (seq: Eixo[]): void => {
     if (seq.length > 0) avaliar(seq);
@@ -120,8 +120,29 @@ export function listarCaminhosOrtogonais(a: PontoSegmento, b: PontoSegmento, sai
     }
   };
   gerar([]);
-  todos.sort((x, y) => x.caminho.trechos - y.caminho.trechos || (Math.abs(x.comprimento - y.comprimento) > 1e-9 ? x.comprimento - y.comprimento : x.verticalidade - y.verticalidade));
-  return todos.slice(0, maximo).map((c) => c.caminho);
+  return todos;
+}
+
+/**
+ * Ordena as sequências enumeradas do melhor para o pior: menos trechos, depois menor comprimento, depois o `modo` (subir antes ou
+ * depois), e devolve as `maximo` primeiras.
+ */
+export function ordenarCaminhosOrtogonais(todos: readonly CandidatoCaminho[], modo: ModoCota, maximo: number): CaminhoOrtogonal[] {
+  const verticalidade = (c: CandidatoCaminho): number => (modo === 'andar_primeiro' ? -c.somaVerticais : c.somaVerticais);
+  return [...todos]
+    .sort((x, y) => x.caminho.trechos - y.caminho.trechos || (Math.abs(x.comprimento - y.comprimento) > 1e-9 ? x.comprimento - y.comprimento : verticalidade(x) - verticalidade(y)))
+    .slice(0, maximo)
+    .map((c) => c.caminho);
+}
+
+/**
+ * Lista os caminhos em 90° de `a` a `b` (m), do melhor para o pior: menos trechos, depois menor comprimento, depois o `modo` (subir antes
+ * ou depois). `saidas` = sentidos permitidos ao primeiro trecho (null = livre); `chegadas` = sentidos permitidos ao último (null = livre).
+ * `minimo` (m) é o menor trecho que cabe com as curvas; `desvio` (m), o quanto um desvio em U ou em Z anda para fora. Ficha F5: a rota
+ * a partir do meio de um tubo (tê) admite os sentidos perpendiculares à corrida, não um só.
+ */
+export function listarCaminhosOrtogonais(a: PontoSegmento, b: PontoSegmento, saidas: readonly Eixo[] | null, chegadas: readonly Eixo[] | null, modo: ModoCota, minimo: number, desvio: number, maximo = 16): CaminhoOrtogonal[] {
+  return ordenarCaminhosOrtogonais(enumerarCaminhosOrtogonais(a, b, saidas, chegadas, minimo, desvio), modo, maximo);
 }
 
 /**

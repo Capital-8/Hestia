@@ -1,17 +1,18 @@
 /* eslint-disable max-lines */
 import {
-  applyCommand, copiarTerreno, newId, type Beam, type Column, type Command, type Element, type Floor, type Footing,
-  type Id, type Mass, type Opening, type Project, type Room, type Roof, type Slab, type Wall,
+  applyCommand, copiarTerreno, criadorDeGruposDeCopia, idCatalogoNeutro, isWall, newId, pileTypeMap, remapearApoiosDeCopia, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
+  type Pile, type Id, type Mass, type Opening, type Project, type Room, type Roof, type Slab, type Wall,
 } from '@hestia/model';
 import { rampTypeId } from '../rampCommands.ts';
 import { stairTypeId } from '../stairCommands.ts';
-import type { ClipBuffer, MintId } from '../clipboard.ts';
+import { pasteComponentsCommand, type ClipBuffer, type MintId } from '../clipboard.ts';
 import { cloneCategories, emptyPasteIds } from './categories.ts';
 import {
   addWarning, countOpenRooms, countOverlap, createDestResolver, emptySources, hasContent, linkCommandFor,
   sourceLevelsInClip,
 } from './helpers.ts';
 import { explicitTopHeight, remapTopLevel } from './remap.ts';
+import { pasteFurnituresCommand } from '../furnitureClipboard.ts';
 import type { PasteIds, PasteLevelsOptions, PasteLevelsResult, PasteWarning, PasteWarningKind } from './types.ts';
 
 interface BuiltLevel {
@@ -34,6 +35,7 @@ function buildLevel(
   warnings: PasteWarning[],
   calcularAvisos: boolean,
   comTerreno: boolean,
+  incluirComponentes: boolean,
 ): BuiltLevel {
   const ids = emptyPasteIds();
   const sources = emptySources();
@@ -50,6 +52,9 @@ function buildLevel(
   const wallMap = new Map<Id, Id>();
   const roomMap = new Map<Id, Id>();
   const roofMap = new Map<Id, Id>();
+  const beamMap = new Map<Id, Id>();
+  const grupoDeCopia = criadorDeGruposDeCopia(p);
+  const pendingSlabs: Array<{ comando: Extract<Command, { type: 'addSlab' }>; origem: Slab }> = [];
   const warn = (kind: PasteWarningKind, count = 1): void => addWarning(warnings, levelId, kind, count);
   const destOf = createDestResolver(p, levelId, srcLevelId, multiLevel, warn);
 
@@ -140,7 +145,7 @@ function buildLevel(
       }
       warn('top-overflow');
     }
-    const typeId = p.rampTypes[r.typeId] ? r.typeId : rampTypeId(p);
+    const typeId = p.rampTypes[r.typeId] ? r.typeId : p.rampTypes[idCatalogoNeutro(r.typeId)] ? idCatalogoNeutro(r.typeId) : rampTypeId(p);
     const components = rest.components.map((c) => ({ ...c, id: mint('rc') }));
     commands.push({
       type: 'addRamp',
@@ -172,7 +177,9 @@ function buildLevel(
       typeId,
       ...(dest.extraZ ? { heightOffset: s.heightOffset + dest.extraZ } : {}),
     };
-    commands.push({ type: 'addSlab', slab });
+    const comando: Extract<Command, { type: 'addSlab' }> = { type: 'addSlab', slab };
+    commands.push(comando);
+    pendingSlabs.push({ comando, origem: s });
     recordFresh(dest.levelId, { ...slab, order: 0 });
   }
 
@@ -248,6 +255,27 @@ function buildLevel(
     commands.push({ type: 'addGuardaCorpo', guardaCorpo: { ...rest, id, levelId: dest.levelId, typeId, hospedeiro } });
   }
 
+  // Brises: id novo, nível de destino e tipo com fallback.
+  for (const br of clip.brises ?? []) {
+    const dest = destOf(br.levelId);
+    const { order: _order, ...rest } = br;
+    const tipos = tiposBriseOf(p);
+    const typeId = tipos[br.typeId] ? br.typeId : Object.keys(tipos)[0];
+    if (!typeId) continue;
+    const id = mint('br');
+    ids.brises.push(id);
+    sources.brises.push(br.id);
+    const brise: Omit<Brise, 'order'> = {
+      ...structuredClone(rest),
+      id,
+      levelId: dest.levelId,
+      typeId,
+      ...(dest.extraZ ? { cotaBase: br.cotaBase + dest.extraZ } : {}),
+    };
+    commands.push({ type: 'addBrise', brise });
+    recordFresh(dest.levelId, { ...brise, order: 0 });
+  }
+
   // Massas: id novo e nível de destino; seções, `arranjo` e `baseOffset` seguem como estavam (a base acompanha a cota do nível).
   for (const m of clip.masses ?? []) {
     const { order: _order, ...rest } = m;
@@ -256,6 +284,15 @@ function buildLevel(
     sources.masses.push(m.id);
     const massa: Omit<Mass, 'order'> = { ...structuredClone(rest), id, levelId: destOf(m.levelId).levelId };
     commands.push({ type: 'addMass', mass: massa });
+  }
+
+  // Componentes: id novo no nível de destino, levando a família junto quando o projeto ainda não a tem.
+  if (incluirComponentes) {
+    const componentes = pasteComponentsCommand(p, clip, levelId, mint);
+    if (componentes) {
+      ids.components.push(...componentes.componentIds);
+      commands.push(componentes.command);
+    }
   }
 
   // Terreno e regiões (só no colar de um nível): cada região vai para o terreno NOVO; região sem o terreno no buffer fica no original.
@@ -304,7 +341,7 @@ function buildLevel(
     sources.openings.push(o.id);
     hostMap.set(o.id, id);
     const opening: Opening = { ...o, id, hostId };
-    commands.push({ type: 'addOpening', opening, legado: true });
+    commands.push({ type: 'addOpening', opening });
   }
 
   const columnMap = new Map<Id, Id>();
@@ -346,6 +383,7 @@ function buildLevel(
     ids.beams.push(id);
     sources.beams.push(bm.id);
     hostMap.set(bm.id, id);
+    beamMap.set(bm.id, id);
     const { order: _order, ...rest } = bm;
     const bmTypes = p.beamTypes ?? {};
     const typeId = bmTypes[bm.typeId] ? bm.typeId : (Object.keys(bmTypes)[0] ?? bm.typeId);
@@ -358,6 +396,38 @@ function buildLevel(
     };
     commands.push({ type: 'addBeam', beam });
     recordFresh(dest.levelId, { ...beam, order: 0 });
+  }
+
+  // Apoios das lajes copiadas: seguem a viga copiada junto; sem a viga no buffer viram borda livre.
+  // O grupo de lançamento da cópia é sempre novo, nunca o da origem.
+  for (const { comando, origem } of pendingSlabs) {
+    let slab = comando.slab;
+    if (origem.apoiosBorda) {
+      slab = { ...slab, apoiosBorda: remapearApoiosDeCopia(origem.apoiosBorda, (vigaId) => beamMap.get(vigaId)) };
+    }
+    if (origem.grupoLancamento !== undefined) {
+      slab = { ...slab, grupoLancamento: grupoDeCopia(origem.grupoLancamento, slab.id) ?? slab.grupoLancamento };
+    }
+    if (origem.armadurasApoio) {
+      const remapeadas = origem.armadurasApoio
+        .map((a) => {
+          const item: typeof a = { ...a };
+          if (a.vigaId !== undefined) {
+            const novaViga = beamMap.get(a.vigaId);
+            if (!novaViga) return null;
+            item.vigaId = novaViga;
+          }
+          if (a.vizinhoId !== undefined) {
+            const novoVizinho = hostMap.get(a.vizinhoId);
+            if (novoVizinho !== undefined) item.vizinhoId = novoVizinho;
+          }
+          return item;
+        })
+        .filter((a): a is NonNullable<typeof a> => a !== null);
+      slab = { ...slab, armadurasApoio: remapeadas };
+    }
+    if (origem.armaduraBalanco) slab = { ...slab, armaduraBalanco: { ...origem.armaduraBalanco } };
+    comando.slab = slab;
   }
 
   for (const ft of clip.footings ?? []) {
@@ -380,6 +450,75 @@ function buildLevel(
     };
     commands.push({ type: 'addFooting', footing });
     recordFresh(dest.levelId, { ...footing, order: 0 });
+  }
+
+  for (const pl of clip.piles ?? []) {
+    const dest = destOf(pl.levelId);
+    const id = mint('pe');
+    ids.piles.push(id);
+    sources.piles.push(pl.id);
+    hostMap.set(pl.id, id);
+    const { order: _order, ...rest } = pl;
+    const ptMap = pileTypeMap(p);
+    const typeId = ptMap[pl.typeId] ? pl.typeId : (Object.keys(ptMap)[0] ?? pl.typeId);
+    const pile: Omit<Pile, 'order'> = {
+      ...rest,
+      id,
+      levelId: dest.levelId,
+      typeId,
+      ...(dest.extraZ ? { topOffset: (pl.topOffset ?? 0) + dest.extraZ } : {}),
+    };
+    commands.push({ type: 'addPile', pile });
+    recordFresh(dest.levelId, { ...pile, order: 0 });
+  }
+
+  // Vegetação (0.3.0): plantas, espalhamentos e trepadeiras vão ao nível de destino; hospedeiros copiados são remapeados.
+  for (const pl of clip.plantas ?? []) {
+    const dest = destOf(pl.levelId);
+    const id = mint('pl');
+    ids.plantas.push(id);
+    sources.plantas.push(pl.id);
+    const { order: _order, hospedeiroId, ...rest } = structuredClone(pl);
+    const hostOrig = hospedeiroId ? p.elements[hospedeiroId] : undefined;
+    const hostMesmoNivel = hostOrig && 'levelId' in hostOrig && hostOrig.levelId === dest.levelId ? hospedeiroId : undefined;
+    const novoHost = hospedeiroId ? (hostMap.get(hospedeiroId) ?? hostMesmoNivel) : undefined;
+    const hospedeiro = pl.hospedeiro === 'terreno' || !hospedeiroId || !novoHost ? 'terreno' : pl.hospedeiro;
+    commands.push({
+      type: 'addPlanta',
+      planta: {
+        ...rest,
+        id,
+        levelId: dest.levelId,
+        hospedeiro,
+        ...(novoHost && hospedeiro !== 'terreno' ? { hospedeiroId: novoHost } : {}),
+        ...(dest.extraZ ? { cotaBase: rest.cotaBase + dest.extraZ } : {}),
+      },
+    });
+  }
+  for (const esp of clip.espalhamentos ?? []) {
+    const dest = destOf(esp.levelId);
+    const id = mint('es');
+    ids.espalhamentos.push(id);
+    sources.espalhamentos.push(esp.id);
+    const { order: _order, hospedeiroId, ...rest } = structuredClone(esp);
+    const hostOrig = hospedeiroId ? p.elements[hospedeiroId] : undefined;
+    const hostMesmoNivel = hostOrig && 'levelId' in hostOrig && hostOrig.levelId === dest.levelId ? hospedeiroId : undefined;
+    const novoHost = hospedeiroId ? (hostMap.get(hospedeiroId) ?? hostMesmoNivel) : undefined;
+    commands.push({
+      type: 'addEspalhamento',
+      espalhamento: { ...rest, id, levelId: dest.levelId, ...(novoHost ? { hospedeiroId: novoHost } : {}) },
+    });
+  }
+  for (const tr of clip.trepadeiras ?? []) {
+    const dest = destOf(tr.levelId);
+    const hostOrig = p.elements[tr.hostId];
+    const novoHost = wallMap.get(tr.hostId) ?? (isWall(hostOrig) && hostOrig.levelId === dest.levelId ? tr.hostId : undefined);
+    if (!novoHost) continue;
+    const id = mint('tr');
+    ids.trepadeiras.push(id);
+    sources.trepadeiras.push(tr.id);
+    const { order: _order, ...rest } = structuredClone(tr);
+    commands.push({ type: 'addTrepadeira', trepadeira: { ...rest, id, levelId: dest.levelId, hostId: novoHost } });
   }
 
   // Forros, genéricos e CAD: W2. Em seleção multinível, particiona por nível de origem para aplicar o destino relativo.
@@ -444,7 +583,10 @@ export function pasteAlignedToLevelsCommand(
 ): PasteLevelsResult | null {
   // Terreno: cotas absolutas, um só para todos os níveis. Só o colar de um nível o leva (colar entre pavimentos o deixa de fora).
   const comTerreno = levelIds.length === 1;
-  if (!hasContent(clip, comTerreno)) return null;
+  // Componentes de família e móveis importados também colam entre pavimentos (o colar de um nível os cola à parte: `semComponentes`).
+  const comComponentes = o.semComponentes !== true && ((clip.components?.length ?? 0) > 0 || (clip.furnitures?.length ?? 0) > 0);
+  const conteudo = hasContent(o.semComponentes === true ? { ...clip, components: [] } : clip, comTerreno);
+  if (!conteudo && !comComponentes) return null;
   if (levelIds.length === 0) return null;
   if (new Set(levelIds).size !== levelIds.length) return null;
   if (!levelIds.every((id) => p.levels.some((l) => l.id === id))) return null;
@@ -457,20 +599,29 @@ export function pasteAlignedToLevelsCommand(
   const warnings: PasteWarning[] = [];
   const byLevel: Record<Id, PasteIds> = {};
   const sourcesByLevel: Record<Id, Record<keyof PasteIds, Id[]>> = {};
+  const componentIds: Record<Id, Id[]> = {};
+  const furnitureIds: Record<Id, Id[]> = {};
 
   for (const levelId of levelIds) {
-    const built = buildLevel(p, clip, levelId, srcLevelId, multiLevel, mint, warnings, o.semAvisos !== true, comTerreno);
+    const built = buildLevel(p, clip, levelId, srcLevelId, multiLevel, mint, warnings, o.semAvisos !== true, comTerreno, o.semComponentes !== true);
     commands.push(...built.commands);
     byLevel[levelId] = built.ids;
     sourcesByLevel[levelId] = built.sources;
+    componentIds[levelId] = built.ids.components;
+    if (comComponentes) {
+      const mov = pasteFurnituresCommand(p, clip, levelId, mint);
+      if (mov) commands.push(mov.command);
+      furnitureIds[levelId] = mov?.furnitureIds ?? [];
+    }
   }
+  if (commands.length === 0) return null;
 
   if (o.link) {
     const linkCommand = linkCommandFor(levelIds, byLevel, sourcesByLevel, mint);
     if (linkCommand) commands.push(linkCommand);
   }
 
-  return { command: { type: 'batch', commands }, byLevel, warnings };
+  return { command: { type: 'batch', commands }, byLevel, warnings, ...(comComponentes ? { componentIds, furnitureIds } : {}) };
 }
 
 /** Lote já calculado e o rascunho da prévia: evita recalcular no clique de "Pré-visualizar" e no "Colar". */

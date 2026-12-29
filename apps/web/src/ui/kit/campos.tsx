@@ -43,3 +43,33 @@ export interface AlternarProps {
 export function Alternar(props: AlternarProps): ReactElement {
   return <Check {...props} />;
 }
+
+export interface DeslizanteProps {
+  id?: string;
+  className?: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  ariaLabel: string;
+  disabled?: boolean;
+  onChange: (valor: number) => void;
+}
+
+/** Controle deslizante do kit (faixa numérica acessível, sem style solto). */
+export function Deslizante({ id, className, value, min, max, step = 1, ariaLabel, disabled, onChange }: DeslizanteProps): ReactElement {
+  return (
+    <input
+      id={id}
+      className={className ?? 'kit-slider'}
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onChange={(e) => onChange(Number(e.target.value))}
+    />
+  );
+}

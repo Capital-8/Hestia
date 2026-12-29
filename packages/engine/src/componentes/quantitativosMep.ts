@@ -1,4 +1,4 @@
-import { isComponent, type Component, type Familia, type Id, type Project, type Valor } from '@hestia/model';
+import { isComponent, materiaisDosQuadrosDoProjeto, type Component, type Familia, type Id, type MateriaisQuadroProjeto, type Project, type Valor } from '@hestia/model';
 import { resolverComponente } from './instancia.ts';
 import type { CorpoResolvido, PerfilResolvido } from './corposTipos.ts';
 
@@ -63,6 +63,8 @@ export interface QuantitativosMep {
   reservatorios: LinhaReservatorio[];
   perfisEstruturais: LinhaPerfilEstrutural[];
   eletrodutos: LinhaEletroduto[];
+  /** Lista de materiais dos quadros (módulos por tipo/corrente), quando há quadros montados. */
+  materiaisQuadros?: MateriaisQuadroProjeto[];
 }
 
 export interface OpcoesQuantitativosMep {
@@ -214,11 +216,17 @@ export function quantitativosMepDoProjeto(p: Project, opcoes: OpcoesQuantitativo
   const porBitola = (a: LinhaEletroduto, b: LinhaEletroduto): number => porValor(a.bitola, b.bitola);
   const ordenarTipo = <T extends { nome: string; familiaId: Id; tipoId: Id | null }>(mapa: Map<string, T>): T[] => [...mapa.values()].sort(compararPorNomeEId);
 
+  const materiaisQuadros = materiaisDosQuadrosDoProjeto(p).filter((q) => {
+    if (opcoes.nivel === undefined) return true;
+    const e = p.elements[q.quadroId];
+    return e?.kind === 'component' && e.levelId === opcoes.nivel;
+  });
   return {
     tubulacao: [...dnPorValor.values()].sort(porDn),
     conexoesTubo: ordenarTipo(conexoes),
     reservatorios: ordenarTipo(reservatorios),
     perfisEstruturais: ordenarTipo(perfis),
     eletrodutos: [...bitolas.values()].sort(porBitola),
+    ...(materiaisQuadros.length > 0 ? { materiaisQuadros } : {}),
   };
 }

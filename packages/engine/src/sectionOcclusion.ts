@@ -1,4 +1,15 @@
-import { boxOf, boxesOverlap, differenceClipper, intersection, multiArea, multiPoints, type Box, type MultiPolygon, type Ring } from '@hestia/geom';
+import { boxOf, boxesOverlap, differenceClipper, intersection, multiArea, multiPoints, secaoOclusaoWasmCarregado, visiveisSecaoWasm, type Box, type MultiPolygon, type Ring } from '@hestia/geom';
+
+let usarSecaoOclusaoWasm = true;
+
+/** Liga/desliga o caminho em lote Rust/Wasm da oclusão de cortes (usado em testes de paridade e medições A/B). */
+export function definirUsarSecaoOclusaoWasm(ativo: boolean): void {
+  usarSecaoOclusaoWasm = ativo;
+}
+
+export function secaoOclusaoWasmAtivo(): boolean {
+  return usarSecaoOclusaoWasm && secaoOclusaoWasmCarregado();
+}
 
 /**
  * Remoção de superfícies ocultas (linha oculta, como Revit e Archicad) em (t, z) para o corte e a elevação.
@@ -62,7 +73,7 @@ export interface OcclusionPlane {
 }
 
 export interface OcclusionItem {
-  /** Face vista de perfil (de ponta): não cobre nada, só é coberta (como o Lapin: face paralela à vista não esconde nada). */
+  /** Face vista de perfil (de ponta): não cobre nada, só é coberta (face paralela à vista não esconde nada). */
   passive?: boolean;
   /** Profundidade em cada ponto, para face inclinada; ausente = constante `depth`. */
   plane?: OcclusionPlane;
@@ -282,8 +293,18 @@ const MAX_CELULAS_POR_CAIXA = 64;
 
 /**
  * Parte visível de cada item, alinhada a `items` (multipolígono vazio quando o item está oculto ou é residual).
+ * Quando o módulo Rust/Wasm está carregado, resolve todo o lote em uma única travessia; caso contrário cai na reserva TS.
  */
 export function visibleParts(items: OcclusionItem[]): MultiPolygon[] {
+  if (usarSecaoOclusaoWasm && secaoOclusaoWasmCarregado()) {
+    const res = visiveisSecaoWasm(items);
+    if (res !== null) return res;
+  }
+  return visiblePartsTs(items);
+}
+
+/** Implementação TypeScript de referência/reserva de `visibleParts`. */
+export function visiblePartsTs(items: OcclusionItem[]): MultiPolygon[] {
   const out: MultiPolygon[] = items.map((): MultiPolygon => []);
   const keys = cotaKeys(items);
   const order = items

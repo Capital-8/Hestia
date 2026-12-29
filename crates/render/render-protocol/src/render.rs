@@ -279,6 +279,9 @@ pub struct CloudSettings {
     /// Realce do céu em camadas (0.2.9, aditivo, 0..1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sky_boost: Option<f64>,
+    /// Mistura de regimes e nuvens finas/esfumaçadas (aditivo, 0..1; `0` = céu legado).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wispiness: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -325,6 +328,9 @@ pub struct SkyboxSettings {
     pub rotation: f64,
     pub brightness: f64,
     pub sun_from_brightest: bool,
+    /// Fundo visível (0.3.0, aditivo): ausente = `true`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_background: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -432,6 +438,10 @@ pub struct QualitySettings {
     /// Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_level: Option<EscolhaNivelMaquina>,
+    /// Névoa na prévia (aditivo, de sessão): `false` desliga a névoa/raios de sol só na prévia interativa; a
+    /// captura segue a cena. Ausente = ligada e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_fog: Option<bool>,
 }
 
 /// Teto do refino progressivo em repouso (`G-repouso` / `G-pathtrace`): prévia, alto, captura
@@ -760,6 +770,9 @@ impl RenderSettings {
         range("clouds.thickness", a.clouds.thickness, 100.0, 3000.0)?;
         range("clouds.offsetX", a.clouds.offset_x, -20_000.0, 20_000.0)?;
         range("clouds.offsetZ", a.clouds.offset_z, -20_000.0, 20_000.0)?;
+        if let Some(wispiness) = a.clouds.wispiness {
+            range("clouds.wispiness", wispiness, 0.0, 1.0)?;
+        }
 
         range("wind.strength", a.wind.strength, 0.0, 1.0)?;
         range("wind.direction", a.wind.direction, 0.0, 360.0)?;
@@ -1301,6 +1314,10 @@ pub struct Stats {
     pub backend: Backend,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<CapturePreset>,
+    /// Perfil de tempo por etapa da captura/vídeo (aditivo): objeto com `schema`, `totalMs`,
+    /// `etapas` e, no vídeo, `quadros`. Ausente em clientes/versões antigas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub perfil_etapas: Option<Value>,
 }
 
 /// `render.job.done` (terminal, plugin → host).
@@ -1562,6 +1579,9 @@ pub struct VideoKeyframe {
     pub fov_y: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hour: Option<f64>,
+    /// Data opcional `AAAA-MM-DD` para interpolação contínua entre dias e meses. Aditivo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
     #[serde(default = "default_easing")]
     pub easing: String,
     #[serde(default = "default_true")]
@@ -1580,6 +1600,36 @@ pub struct VideoKeyframe {
 
 fn default_easing() -> String {
     "smooth".to_owned()
+}
+
+fn is_valid_iso_date(date: &str) -> bool {
+    let mut parts = date.trim().split('-');
+    let (Some(ys), Some(ms), Some(ds), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    if ys.len() != 4 || ms.len() != 2 || ds.len() != 2 {
+        return false;
+    }
+    let (Ok(y), Ok(m), Ok(d)) = (ys.parse::<i32>(), ms.parse::<u32>(), ds.parse::<u32>()) else {
+        return false;
+    };
+    if !(1..=12).contains(&m) {
+        return false;
+    }
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let max_day = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
+        _ => return false,
+    };
+    (1..=max_day).contains(&d)
 }
 
 /// Linha do tempo do vídeo por cenas.
@@ -1733,6 +1783,11 @@ impl VideoRequest {
             if let Some(h) = kf.hour {
                 if !h.is_finite() || !(0.0..=24.0).contains(&h) {
                     return Err(ProtocolError::invalid_settings("path.keyframes[].hour must be 0..=24"));
+                }
+            }
+            if let Some(date) = kf.date.as_deref() {
+                if !is_valid_iso_date(date) {
+                    return Err(ProtocolError::invalid_settings("path.keyframes[].date must be YYYY-MM-DD"));
                 }
             }
             if let Some(dist) = kf.focus_distance_m {
@@ -1905,6 +1960,37 @@ pub struct RenderPrepareStageMsg {
     pub warmup_hit: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elapsed_ms: Option<f64>,
+}
+
+/// Estado do pré-aquecimento da captura (`render.warmup`): pendente, pronto ou falhou.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WarmupState {
+    Pendente,
+    Pronto,
+    Falhou,
+}
+
+/// Notificação aditiva e opcional do pré-aquecimento da captura (`t = "render.warmup"`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderWarmupMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub state: WarmupState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<f64>,
+}
+
+impl RenderWarmupMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if let Some(ms) = self.elapsed_ms {
+            if !ms.is_finite() || ms < 0.0 {
+                return Err(ProtocolError::bad_request("render.warmup.elapsedMs invalid"));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl RenderPrepareStageMsg {
@@ -2101,8 +2187,6 @@ impl RenderHighlightSetMsg {
 
 #[cfg(test)]
 mod highlight_tests {
-    use super::*;
-
     #[test]
     fn highlight_roundtrip_e_validacao() {
         let ok = r#"{"t":"render.highlight.set","seq":3,"materialIds":["mat_tinta"],"mode":"pulse"}"#;
@@ -2215,6 +2299,35 @@ mod samples_tests {
     }
 
     #[test]
+    fn render_warmup_round_trips_com_estados_opcionais() {
+        for (state, texto) in [
+            (WarmupState::Pendente, "pendente"),
+            (WarmupState::Pronto, "pronto"),
+            (WarmupState::Falhou, "falhou"),
+        ] {
+            let msg = crate::envelope::Message::RenderWarmup(RenderWarmupMsg {
+                envelope: Envelope::default(),
+                state,
+                elapsed_ms: Some(25.0),
+            });
+            let raw = serde_json::to_string(&msg).unwrap();
+            assert!(raw.contains("\"render.warmup\""));
+            assert!(raw.contains(&format!("\"{texto}\"")));
+            let decoded = crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap();
+            assert_eq!(decoded.kind(), crate::envelope::MessageKind::RenderWarmup);
+            assert!(!decoded.kind().requires_ack());
+            assert!(decoded.kind().is_transient());
+        }
+        let sem_tempo: RenderWarmupMsg = serde_json::from_value(serde_json::json!({
+            "t": "render.warmup",
+            "state": "falhou"
+        }))
+        .unwrap();
+        assert_eq!(sem_tempo.elapsed_ms, None);
+        assert!(serde_json::to_value(&sem_tempo).unwrap().get("elapsedMs").is_none());
+    }
+
+    #[test]
     fn video_request_e_pause_roundtrip_validam() {
         let limits = crate::limits::ProtocolLimits::desktop();
         let camera: Camera = serde_json::from_value(serde_json::json!({
@@ -2253,6 +2366,7 @@ mod samples_tests {
                         up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
                         fov_y: 1.0,
                         hour: Some(9.0),
+                        date: None,
                         easing: "ease-in-out".to_owned(),
                         smooth_start_stop: true,
                         transition: Some(VideoTransition::Smooth),
@@ -2267,6 +2381,7 @@ mod samples_tests {
                         up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
                         fov_y: 1.0,
                         hour: Some(17.0),
+                        date: None,
                         easing: "linear".to_owned(),
                         smooth_start_stop: true,
                         transition: Some(VideoTransition::Smooth),
@@ -2469,5 +2584,21 @@ mod samples_tests {
         assert_eq!(dec_resume, resume);
         assert!(dec_resume.check_capability(&["render.control".to_owned()]).is_ok());
         assert!(dec_resume.check_capability(&[]).is_err());
+    }
+
+    #[test]
+    fn cloud_wispiness_optional_and_validated() {
+        let raw = include_str!("../../../../tests/render/contract/fixtures/settings.default.json");
+        let mut settings: RenderSettings = serde_json::from_str(raw).unwrap();
+        assert_eq!(settings.atmosphere.clouds.wispiness, None);
+        assert!(settings.validate().is_ok());
+        settings.atmosphere.clouds.wispiness = Some(0.65);
+        let encoded = serde_json::to_string(&settings).unwrap();
+        assert!(encoded.contains("\"wispiness\":0.65"));
+        let decoded: RenderSettings = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded.atmosphere.clouds.wispiness, Some(0.65));
+        assert!(decoded.validate().is_ok());
+        settings.atmosphere.clouds.wispiness = Some(1.25);
+        assert!(settings.validate().is_err());
     }
 }

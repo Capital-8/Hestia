@@ -30,6 +30,12 @@ export interface RegrasConexao {
 
 export type TipoConexao = 'luva' | 'curva90' | 'curva45' | 'reducao' | 'te' | 'juncao45';
 
+/** Seção de duto (mm): largura L e altura A; no duto redondo as duas valem o diâmetro externo. */
+export interface SecaoDuto {
+  L: number;
+  A: number;
+}
+
 /**
  * Conexão escolhida. `direcoes` são as direções unitárias, saindo do ponto de encontro, de cada trecho que chega nela e
  * `diametros` (mm) os DN na mesma ordem: encontro = [trecho A, trecho B]; derivação = [principal rumo a `a`, principal rumo a `b`, ramal].
@@ -44,6 +50,10 @@ export interface ConexaoEncontro {
    * família (`tiposTubulacao.ts`), senão 'fundo'. Ver a convenção de sinal em `alinhamentoExcentrica.ts`.
    */
   alinhamento?: AlinhamentoExcentrica;
+  /** Duto: valores de seção (L, A e, na redução retangular, L2, A2) que a peça resolve, aditivo. */
+  valores?: Record<string, number>;
+  /** Duto: seção de cada direção de `direcoes` (na mesma ordem), para casar as bocas maior/menor da peça, aditivo. */
+  secoes?: SecaoDuto[];
 }
 
 /** Tolerância angular das regras (graus): a mesma de ≈ 2,5° da compatibilidade de ligações. */
@@ -242,7 +252,7 @@ function valoresDaConexao(familia: Familia, c: ConexaoEncontro): Record<string, 
   const ehTe = c.tipo === 'te' || c.tipo === 'juncao45';
   const dn = c.tipo === 'reducao' ? maior : (c.diametros[0] ?? maior);
   const dn2 = c.tipo === 'reducao' ? menor : ehTe ? (c.diametros[2] ?? dn) : dn;
-  const valores: Record<string, number> = {};
+  const valores: Record<string, number> = { ...(c.valores ?? {}) };
   if (ids.has('DN')) valores.DN = dn;
   if (ids.has('DN2')) valores.DN2 = dn2;
   return valores;
@@ -310,6 +320,23 @@ function centroDaCurva(lista: readonly LigacaoResolvida[]): V3 {
   return q0;
 }
 
+/** A permutação de portas `lista` casa com as seções das direções? (ordenação de área: a boca maior vai no trecho maior). */
+function secaoConsistente(lista: readonly LigacaoResolvida[], conexao: ConexaoEncontro): boolean {
+  const secoes = conexao.secoes;
+  if (!secoes || secoes.length !== lista.length) return true;
+  const areaDirecao = secoes.map((s) => s.L * s.A);
+  const areaPorta = lista.map((l) => (l.secao === 'retangular' ? l.largura * l.altura : l.diametro * l.diametro));
+  for (let i = 0; i < lista.length; i++) {
+    for (let j = i + 1; j < lista.length; j++) {
+      const dd = (areaDirecao[i] ?? 0) - (areaDirecao[j] ?? 0);
+      if (Math.abs(dd) <= 1e-12) continue;
+      const pp = (areaPorta[i] ?? 0) - (areaPorta[j] ?? 0);
+      if (Math.abs(pp) <= 1e-15 || Math.sign(dd) !== Math.sign(pp)) return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Posiciona a instância de `familia` no `ponto` (m) de modo que cada ligação dela aponte na direção do trecho que chega.
  * Casa as ligações da família com as direções por permutação (primeiro exigindo o DN igual, depois sem exigir); devolve `null`
@@ -321,12 +348,18 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
   const tipo = composta ? tipoDoPar(familia, conexao) : null;
   if (composta && tipo === null) return null;
   const values = { ...valoresDaConexao(familia, conexao), ...(tipo ? { COD: tipo.codigo } : {}) };
-  const resolvida = resolverFamiliaEmCache(familia, { ...(tipo ? { tipoId: tipo.typeId } : {}), valores: { ...values, L: 1000 } });
+  const ehDuto = familia.categoria === 'duto';
+  // Duto: a seção vem da conexão (L/A); o L=1000 genérico é só para as famílias de tubo, onde L não é a seção da curva.
+  const resolvida = resolverFamiliaEmCache(familia, { ...(tipo ? { tipoId: tipo.typeId } : {}), valores: ehDuto ? { ...values } : { ...values, L: 1000 } });
   const ligs: LigacaoResolvida[] = resolvida.ligacoes ?? [];
   const n = conexao.direcoes.length;
   if (ligs.length !== n) return null;
-  const criterios: Array<'dn' | 'ordem' | 'livre'> = composta ? ['ordem', 'livre'] : ['dn', 'livre'];
+  const criterios: Array<'dn' | 'secao' | 'ordem' | 'livre'> = composta ? ['ordem', 'livre'] : ehDuto ? ['secao', 'dn', 'livre'] : ['dn', 'livre'];
+  // Calha e leito (U aberto em +Y local nas curvas e tês): trocar quais bocas vão em quais direções gira a peça em torno do eixo
+  // do trecho e vira o aberto para baixo ou para cima. Entre as poses que servem, prefere a que deixa o aberto para cima.
+  const abertoParaCima = ligs[0]?.dominio === 'eletrocalha' && (conexao.tipo === 'curva90' || conexao.tipo === 'curva45' || conexao.tipo === 'te');
   for (const criterio of criterios) {
+    let reserva: PosicaoConexao | null = null;
     for (const perm of permutacoes(n)) {
       const escolhidas = perm.map((i) => ligs[i]);
       if (escolhidas.some((l) => l === undefined)) continue;
@@ -336,6 +369,7 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
         return !iguais(nominal ?? l.diametro * 1000, conexao.diametros[k] ?? 0);
       })) continue;
       if (criterio === 'ordem' && !ordemConsistente(lista, conexao.diametros)) continue;
+      if (criterio === 'secao' && !secaoConsistente(lista, conexao)) continue;
       const locais = lista.map((l) => l.direcao as V3);
       const r0 = rotacaoQueAlinha(locais, conexao.direcoes);
       if (!r0) continue;
@@ -360,15 +394,25 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
       const curvaDeslocada = ehCurva && norma(centro) > 1e-6;
       const recuosComSinal = lista.map((l) => {
         const rel: V3 = [l.posicao[0] - centro[0], l.posicao[1] - centro[1], l.posicao[2] - centro[2]];
-        if (l.encaixe === undefined) return curvaDeslocada ? norma(rel) : 0;
+        if (l.encaixe === undefined) {
+          // Duto sem bolsa: a ponta do trecho para na boca da peça (a distância do ponto de referência à porta).
+          if (ehDuto) return ehRed ? dot(rel, l.direcao as V3) : norma(rel);
+          return curvaDeslocada ? norma(rel) : 0;
+        }
         const distancia = ehRed ? dot(rel, l.direcao as V3) : norma(rel);
         return distancia - (l.encaixe.tipo === 'bolsa' ? l.encaixe.profundidade : 0);
       });
       // Redução: a ponta do tubo entra na bolsa grande da luva de redução soldável (recuo negativo); nas demais peças o recuo vai de 0 para cima.
       const recuos = ehRed ? recuosComSinal : recuosComSinal.map((v) => Math.max(0, v));
       const deslocamentos = (ex?.deslocamentos ?? lista.map((): V3 => [0, 0, 0])).map((v): [number, number, number] => [v[0], v[1], v[2]]);
-      return { x: ponto[0] - deslocado[0] - lateralRef[0], y: ponto[1] - deslocado[1] - lateralRef[1], z: ponto[2] - deslocado[2] - lateralRef[2], rotation: o.rotation, inclinacao: o.inclinacao, values, ligacoes: lista.map((l) => l.id), recuos, recuosComSinal, deslocamentos, ...(tipo ? { typeId: tipo.typeId } : {}) };
+      const posicao: PosicaoConexao = { x: ponto[0] - deslocado[0] - lateralRef[0], y: ponto[1] - deslocado[1] - lateralRef[1], z: ponto[2] - deslocado[2] - lateralRef[2], rotation: o.rotation, inclinacao: o.inclinacao, values, ligacoes: lista.map((l) => l.id), recuos, recuosComSinal, deslocamentos, ...(tipo ? { typeId: tipo.typeId } : {}) };
+      if (abertoParaCima && aplica(r, [0, 1, 0])[2] < -1e-6) {
+        reserva ??= posicao;
+        continue;
+      }
+      return posicao;
     }
+    if (reserva) return reserva;
   }
   return null;
 }

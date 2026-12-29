@@ -38,7 +38,7 @@ export class PoliticaDeGravacao {
         emit({ type: 'applied', threadId, count: aplicados });
       },
       permitir: async (proposta) => {
-        if (!this.confirmar) return true;
+        if (!this.confirmar && !proposta.forcar) return true;
         if (decisao !== undefined) return decisao;
         const proposalId = `prop_${this.instancia}_${++this.seq}`;
         decisao = await new Promise<boolean>((resolve) => {
@@ -52,7 +52,7 @@ export class PoliticaDeGravacao {
           const timer = setTimeout(() => concluir(false), PROPOSTA_TIMEOUT_MS);
           this.pendentes.set(proposalId, { threadId, resolve: concluir, timer });
           signal.addEventListener('abort', aoAbortar, { once: true });
-          emit({ type: 'proposal', threadId, proposalId, title: proposta.title, summary: proposta.summary });
+          emit({ type: 'proposal', threadId, proposalId, title: proposta.title, summary: proposta.summary, ...(proposta.detalhe ? { detalhe: proposta.detalhe } : {}) });
         });
         return decisao;
       },

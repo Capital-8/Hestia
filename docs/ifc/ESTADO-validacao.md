@@ -16,6 +16,19 @@ python3 scripts/ifc-quality/bsi-rules.py arquivo.ifc --verbose
 
 > **Situação (2026-12-09):** 0 erros nos 6 modelos de partida; resta 1 aviso (GRF003, CRS: depende de decisão sobre georreferência). GEM052 resolvido (subcontexto `Body`). Topo de parede anexada ao telhado implementado e verificado.
 
+## Envio ao serviço oficial (2026-12-24)
+
+O serviço oficial reprovou o que o validador local não via: 31 regras quebravam em silêncio com o leitor instalado e as
+regras EXPRESS estavam desligadas. Desde então regra quebrada reprova, o venv tem versões fixas (`bsi-setup.sh`) e
+`testar-conferencia.py` prova que cada defeito é acusado.
+
+- Única quebra aceita: GRP001 com `KeyError` em `IfcDistributionCircuit`/`IfcDistributionSystem` (limitação da regra);
+  o ciclo entre grupos é conferido por nós em todos os subtipos.
+- A tabela de conjuntos da PSE001 é lida com conserto aplicado numa cópia temporária das regras (apóstrofos quebravam a leitura).
+- Aviso IFC400 (decisão): o cabeçalho continua `ReferenceView_V1.2`. O padrão de cabeçalho exige uma vista base e, para
+  IFC4, só há esta e a de pré-moldados; tirar a declaração trocaria o aviso por cabeçalho inválido, e não cumprimos a de
+  transferência de projeto. Ficam fora da vista: corpos facetados, camadas de material, polilinhas, anotações e conexões.
+
 ## Linha de base (2026-12-09, `house2.ifc`): 68 erros, 12 avisos
 
 | Regra | Problema | Correção planejada |

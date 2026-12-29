@@ -1,6 +1,7 @@
 import { sheetInnerBox, sheetOf, stampBoxOf, type Id, type Project, type ProjectStore, type Sheet, type SheetViewSource } from '@hestia/model';
 import { t, useI18n } from './i18n.ts';
-import { addViewportAtAction, addViewsAction, autoScaleForView, centredSpotFor, contentSizeMm, freeSpotFor, naturalScaleOf } from './sheetInsert.ts';
+import { addViewportAtAction, addViewsAction, autoScaleForView, centredSpotFor, contentSizeMm, expandirRequisicoesArmadura, freeSpotFor, naturalScaleOf, titleReserveMm } from './sheetInsert.ts';
+import { tamanhoComMarcadores } from './sheetMarcadores.ts';
 
 /**
  * Lógica pura da janela "Inserir vistas" (escolha de escala e inserção): que escalas oferecer, como ler uma escala
@@ -53,14 +54,15 @@ export function previewInsert(p: Project, sheet: Sheet, view: SheetViewSource, s
   const inner = sheetInnerBox(sheet);
   const innerW = inner.x1 - inner.x0;
   const innerH = inner.y1 - inner.y0;
-  const size = contentSizeMm(p, view, scale);
+  const size = tamanhoComMarcadores(p, view, scale, contentSizeMm(p, view, scale), { w: innerW, h: innerH });
   const overflow = { w: Math.max(0, size.w - innerW), h: Math.max(0, size.h - innerH) };
   const fitsSheet = overflow.w <= EPS && overflow.h <= EPS;
   if (!fitsSheet) return { scale, size, fitsSheet, overflow, at: null, overlapsOthers: false };
   if (centre) {
+    const reserva = titleReserveMm(sheet);
     const at = {
       x: Math.min(Math.max(centre.x - size.w / 2, inner.x0), inner.x1 - size.w),
-      y: Math.min(Math.max(centre.y - size.h / 2, inner.y0), inner.y1 - size.h),
+      y: Math.min(Math.max(centre.y - size.h / 2, inner.y0 + reserva), inner.y1 - size.h),
     };
     const rect = { x: at.x, y: at.y, w: size.w, h: size.h };
     const hit = sheet.viewports.some((v) => at.x < v.at.x + v.size.w && v.at.x < at.x + rect.w && at.y < v.at.y + v.size.h && v.at.y < at.y + rect.h);
@@ -89,11 +91,22 @@ export function insertViewsWithMode(store: ProjectStore, sheetId: Id, views: rea
   const sheet = sheetOf(store.project, sheetId);
   if (!sheet) throw new Error(t(useI18n.getState().lang, 'cvs_sheet_missing_err'));
   const first = views[0];
-  if (views.length === 1 && centre && first) {
+  if (views.length === 1 && centre && first && !(first.kind === 'armaduraDetail' && first.part === undefined)) {
     const scale = scaleForMode(store.project, sheet, first, mode);
     const pv = previewInsert(store.project, sheet, first, scale, centre);
     if (!pv.fitsSheet || !pv.at) throw new Error(t(useI18n.getState().lang, 'cvs_drop_too_big'));
     return [addViewportAtAction(store, sheetId, first, { at: pv.at, size: pv.size, scale, adjusted: false })];
   }
-  return addViewsAction(store, sheetId, views.map((view) => ({ view, scale: scaleForMode(store.project, sheet, view, mode) })));
+  const inner = sheetInnerBox(sheet);
+  const box = { w: inner.x1 - inner.x0, h: inner.y1 - inner.y0 };
+  const reqs = views.flatMap((view) => {
+    if (view.kind === 'armaduraDetail' && view.part === undefined) {
+      return expandirRequisicoesArmadura(store.project, view).map((r) => ({
+        view: r.view,
+        scale: typeof mode === 'number' ? mode : mode === 'auto' ? autoScaleForView(store.project, r.view, box) : (r.scale ?? 25),
+      }));
+    }
+    return [{ view, scale: scaleForMode(store.project, sheet, view, mode) }];
+  });
+  return addViewsAction(store, sheetId, reqs);
 }

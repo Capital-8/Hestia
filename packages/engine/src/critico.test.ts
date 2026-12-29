@@ -68,7 +68,7 @@ describe('crítico sobre projetos reais (motor + modelo)', () => {
     expect(doQuartoA).toEqual([]);
     expect(r.problemas.find((p) => p.regraId === 'mob.cama_casal_acesso')!.ambienteIds).toContain('M-rB');
     expect(r.problemas.find((p) => p.regraId === 'mob.mobiliabilidade_quarto')!.ambienteIds).toEqual(['M-rC']);
-    expect(r.planta.pavimentos[0]!.moveis).toHaveLength(6);
+    expect(r.planta.pavimentos[0]!.moveis).toHaveLength(8);
   });
 
   it('escadas: a casa A (ruim), a C (pior) são acusadas nos dois extremos; a B (boa) passa em todas as regras de chegada e saída', () => {

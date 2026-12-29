@@ -144,6 +144,8 @@ export function toneColor(tone: PreviewTone | undefined, theme: PlanTheme): stri
       return '#6b7280';
     case 'reached':
       return '#2563eb';
+    case 'balanco':
+      return '#ea580c';
     case 'boundary':
       return theme.stairBoundary;
     case 'riser':

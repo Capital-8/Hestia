@@ -15,7 +15,7 @@ import { normalizaPlanViewId } from './viewIdentity.ts';
 
 const CHAVE = 'hestia.sessao';
 
-export type VistaDaSessao = 'plan' | '3d' | 'section' | 'sheet' | 'face' | 'render';
+export type VistaDaSessao = 'plan' | '3d' | 'section' | 'sheet' | 'detalhe' | 'face' | 'render';
 
 /** Aba de vista aberta (mesmo formato de `OpenView`), guardada como JSON simples. */
 export type AbaDaSessao =
@@ -23,6 +23,7 @@ export type AbaDaSessao =
   | { kind: '3d' }
   | { kind: 'section'; viewId: Id }
   | { kind: 'sheet'; sheetId: Id }
+  | { kind: 'detalhe'; elementId: Id }
   | { kind: 'face'; elementId: Id; face: FaceSlot; layer: FaceLayerTarget }
   | { kind: 'render' };
 
@@ -37,6 +38,8 @@ export interface Sessao {
   /** Planta de disciplina ativa; só é gravada quando definida (sessão antiga não tem o campo e abre a planta padrão). */
   planViewId?: Id | null;
   sectionId: Id | null;
+  /** Elemento da aba de desenho do detalhamento quando `view` é 'detalhe'. */
+  detalheElementId?: Id | null;
   faceView?: { elementId: Id; face: FaceSlot; layer: FaceLayerTarget } | null;
   /** Abas de vista abertas, na ordem. */
   openViews: AbaDaSessao[];
@@ -68,6 +71,8 @@ function abaValida(valor: unknown): AbaDaSessao | null {
       return typeof o.viewId === 'string' ? { kind: 'section', viewId: o.viewId } : null;
     case 'sheet':
       return typeof o.sheetId === 'string' ? { kind: 'sheet', sheetId: o.sheetId } : null;
+    case 'detalhe':
+      return typeof o.elementId === 'string' && o.elementId !== '' ? { kind: 'detalhe', elementId: o.elementId } : null;
     case 'face':
       return typeof o.elementId === 'string' && typeof o.face === 'string' && (o.layer === 'all' || (typeof o.layer === 'number' && Number.isInteger(o.layer) && o.layer >= 0))
         ? { kind: 'face', elementId: o.elementId, face: o.face as FaceSlot, layer: o.layer as FaceLayerTarget }
@@ -105,7 +110,7 @@ export function sessaoValida(valor: unknown): Sessao | null {
   if (!valor || typeof valor !== 'object') return null;
   const o = valor as Record<string, unknown>;
   const view = o.view;
-  const vistas: VistaDaSessao[] = ['plan', '3d', 'section', 'sheet', 'face', 'render'];
+  const vistas: VistaDaSessao[] = ['plan', '3d', 'section', 'sheet', 'detalhe', 'face', 'render'];
   if (typeof view !== 'string' || !vistas.includes(view as VistaDaSessao)) return null;
   if (typeof o.levelId !== 'string' || o.levelId === '') return null;
   if (typeof o.planKind !== 'string') return null;
@@ -120,6 +125,7 @@ export function sessaoValida(valor: unknown): Sessao | null {
     areaPlanId: typeof o.areaPlanId === 'string' ? o.areaPlanId : null,
     ...(typeof o.planViewId === 'string' && o.planViewId !== '' ? { planViewId: o.planViewId } : {}),
     sectionId: typeof o.sectionId === 'string' ? o.sectionId : null,
+    ...(typeof o.detalheElementId === 'string' && o.detalheElementId !== '' ? { detalheElementId: o.detalheElementId } : {}),
     ...(fv ? { faceView: fv } : {}),
     openViews: abas,
   });

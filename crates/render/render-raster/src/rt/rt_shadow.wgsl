@@ -54,6 +54,35 @@ struct RtParams {
 // Normal de sombreamento (a mesma do `fs_direct`): só ela decide se o pixel recebe sol.
 @group(1) @binding(6) var gbuffer_normal_rough: texture_2d<f32>;
 
+struct TlasParams {
+    instance_count: u32,
+    tlas_node_count: u32,
+    static_alpha_offset: u32,
+    static_alpha_count: u32,
+};
+
+struct TlasInstance {
+    inv_model: mat4x4<f32>,
+    model: mat4x4<f32>,
+    tint_flags: vec4<f32>,
+    offsets: vec4<u32>,
+};
+
+struct TriAlphaUv {
+    uv0: vec2<f32>,
+    uv1: vec2<f32>,
+    uv2: vec2<f32>,
+    layer_cutoff: vec2<f32>,
+};
+
+@group(2) @binding(0) var<uniform> tlas_params: TlasParams;
+@group(2) @binding(1) var<storage, read> veg_nodes: array<Node>;
+@group(2) @binding(2) var<storage, read> tlas_instances: array<TlasInstance>;
+@group(2) @binding(3) var<storage, read> blas_tris: array<Tri>;
+@group(2) @binding(4) var<storage, read> alpha_uvs: array<TriAlphaUv>;
+@group(2) @binding(5) var alpha_atlas: texture_2d_array<f32>;
+@group(2) @binding(6) var alpha_sampler: sampler;
+
 fn sign_not_zero(v: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
 }
@@ -161,6 +190,170 @@ fn scene_exit(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
     return min(min(far.x, far.y), far.z);
 }
 
+fn alpha_passes(rec: TriAlphaUv, u: f32, v: f32) -> bool {
+    if (rec.layer_cutoff.x < 0.0) {
+        return true;
+    }
+    let w = 1.0 - u - v;
+    let uv = rec.uv0 * w + rec.uv1 * u + rec.uv2 * v;
+    let a = textureSampleLevel(alpha_atlas, alpha_sampler, uv, i32(round(rec.layer_cutoff.x)), 0.0).a;
+    return a >= rec.layer_cutoff.y;
+}
+
+fn static_shadow_hit(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, max_t: f32) -> bool {
+    if (tlas_params.static_alpha_count == 0u) {
+        let res = traverse(origin, dir, t_min, max_t, true);
+        return res.hit.prim != SHADOW_MISS;
+    }
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, STACK_SIZE>;
+    var sp = 1u;
+    stack[0] = 0u;
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let tri = tris[index + i];
+                let h = tri_hit(tri, origin, dir, t_min, max_t);
+                if (h.x >= 0.0) {
+                    if (tri.prim >= tlas_params.static_alpha_count || alpha_passes(alpha_uvs[tlas_params.static_alpha_offset + tri.prim], h.y, h.z)) {
+                        return true;
+                    }
+                }
+            }
+            continue;
+        }
+        let node = nodes[index];
+        let nl = slab(node.left_min, node.left_max, origin, inv_dir, max_t);
+        var nr = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            nr = slab(node.right_min, node.right_max, origin, inv_dir, max_t);
+        }
+        let el = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let er = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+        if (nl >= 0.0 && nr >= 0.0) {
+            if (nl <= nr) {
+                stack[sp] = er;
+                stack[sp + 1u] = el;
+            } else {
+                stack[sp] = el;
+                stack[sp + 1u] = er;
+            }
+            sp = sp + 2u;
+        } else if (nl >= 0.0) {
+            stack[sp] = el;
+            sp = sp + 1u;
+        } else if (nr >= 0.0) {
+            stack[sp] = er;
+            sp = sp + 1u;
+        }
+    }
+    return false;
+}
+
+fn blas_shadow_hit(node_off: u32, tri_off: u32, alpha_off: u32, origin: vec3<f32>, dir: vec3<f32>, t_min: f32, max_t: f32) -> bool {
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, STACK_SIZE>;
+    var sp = 1u;
+    stack[0] = 0u;
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let tri = blas_tris[tri_off + index + i];
+                let h = tri_hit(tri, origin, dir, t_min, max_t);
+                if (h.x >= 0.0 && alpha_passes(alpha_uvs[alpha_off + tri.prim], h.y, h.z)) {
+                    return true;
+                }
+            }
+            continue;
+        }
+        let node = veg_nodes[node_off + index];
+        let nl = slab(node.left_min, node.left_max, origin, inv_dir, max_t);
+        var nr = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            nr = slab(node.right_min, node.right_max, origin, inv_dir, max_t);
+        }
+        let el = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let er = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+        if (nl >= 0.0 && nr >= 0.0) {
+            if (nl <= nr) {
+                stack[sp] = er;
+                stack[sp + 1u] = el;
+            } else {
+                stack[sp] = el;
+                stack[sp + 1u] = er;
+            }
+            sp = sp + 2u;
+        } else if (nl >= 0.0) {
+            stack[sp] = el;
+            sp = sp + 1u;
+        } else if (nr >= 0.0) {
+            stack[sp] = er;
+            sp = sp + 1u;
+        }
+    }
+    return false;
+}
+
+fn tlas_shadow_hit(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, max_t: f32) -> bool {
+    if (tlas_params.instance_count == 0u || tlas_params.tlas_node_count == 0u) {
+        return false;
+    }
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, STACK_SIZE>;
+    var sp = 1u;
+    stack[0] = 0u;
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let inst = tlas_instances[index + i];
+                let lo = (inst.inv_model * vec4<f32>(origin, 1.0)).xyz;
+                let ld = (inst.inv_model * vec4<f32>(dir, 0.0)).xyz;
+                if (blas_shadow_hit(inst.offsets.x, inst.offsets.y, inst.offsets.w, lo, ld, t_min, max_t)) {
+                    return true;
+                }
+            }
+            continue;
+        }
+        let node = veg_nodes[index];
+        let nl = slab(node.left_min, node.left_max, origin, inv_dir, max_t);
+        var nr = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            nr = slab(node.right_min, node.right_max, origin, inv_dir, max_t);
+        }
+        let el = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let er = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+        if (nl >= 0.0 && nr >= 0.0) {
+            if (nl <= nr) {
+                stack[sp] = er;
+                stack[sp + 1u] = el;
+            } else {
+                stack[sp] = el;
+                stack[sp + 1u] = er;
+            }
+            sp = sp + 2u;
+        } else if (nl >= 0.0) {
+            stack[sp] = el;
+            sp = sp + 1u;
+        } else if (nr >= 0.0) {
+            stack[sp] = er;
+            sp = sp + 1u;
+        }
+    }
+    return false;
+}
+
 // Fração de raios do cone não ocluídos (any-hit até a saída da cena).
 fn cone_visibility(origin: vec3<f32>, axis: vec3<f32>, t_min: f32, pixel: vec2<u32>) -> f32 {
     let samples = rt.counts.x;
@@ -182,8 +375,7 @@ fn cone_visibility(origin: vec3<f32>, axis: vec3<f32>, t_min: f32, pixel: vec2<u
         let dir = cone_direction(i, samples, rot, jitter, axis, t, b, cos_max);
         let exit = scene_exit(origin, dir);
         if (exit > t_min) {
-            let res = traverse(origin, dir, t_min, exit, true);
-            if (res.hit.prim != SHADOW_MISS) {
+            if (static_shadow_hit(origin, dir, t_min, exit) || tlas_shadow_hit(origin, dir, t_min, exit)) {
                 blocked = blocked + 1u;
             }
         }

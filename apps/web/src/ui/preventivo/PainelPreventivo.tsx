@@ -1,59 +1,72 @@
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { useEffect, useMemo, type ReactElement } from 'react';
 import type { AvisoPreventivo } from '@hestia/engine';
 import type { ValidationIssue } from '@hestia/model';
 import { editor, useProjectVersion } from '../../editor/controller.ts';
+import { useProjetoDerivado } from '../../editor/projetoDerivado.ts';
 import { goToIssue } from '../../editor/goToIssue.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Aviso, Botao, Dica, Janela, Rodape, Vazio } from '../kit/index.ts';
 import { COBERTURAS_PREVENTIVO } from './coberturasPreventivo.ts';
-import { definirPreviasPreventivo, definirRotasPreventivo, fecharPainelPreventivo, usePreventivoUi, type EscopoPreventivo } from './preventivoStore.ts';
+import { definirPreviasPreventivo, definirRotasPreventivo, fecharPainelPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
 import { aplicarSugestaoDePlacas, cancelarSugestaoDePlacas } from './preventivoAcoes.ts';
 import { previasDasRotas } from './rotasNaPlanta.ts';
 import { textoDoAvisoPreventivo } from './preventivoTextos.ts';
 import { VERIFICADORES_PREVENTIVO } from './verificadoresPreventivo.ts';
+import { QuantitativoPreventivo } from './QuantitativoPreventivo.tsx';
 import './preventivo.css';
 
 /*
  * Painel de CONFERÊNCIA do preventivo (fichas M94 a M98) e o recalculo da cobertura pintada na planta. Um só componente montado na
- * raiz do app: janela do kit só quando há escopo aberto; o efeito da cobertura roda sempre (sem custo quando desligada). O programa
- * confere e mostra; nunca escolhe onde ficam os equipamentos.
+ * raiz do app: janela do kit só quando há escopo aberto; o efeito da cobertura roda sempre (sem custo quando desligada) e o das
+ * rotas também (sem custo quando não há rota). O programa confere e mostra; nunca escolhe onde ficam os equipamentos.
  */
 
 /** Atraso (ms) do recalculo da cobertura depois de mudar a cena. A primeira pintura, ao ligar, sai na hora. */
 const ATRASO_COBERTURA_MS = 500;
+/** Atraso (ms) do recalculo das rotas depois de mudar a cena. */
+const ATRASO_ROTAS_MS = 500;
 
-function useCoberturaPreventivo(): void {
-  const cobertura = usePreventivoUi((s) => s.cobertura);
+/** Cobertura pintada: só existe montada (e assina o projeto) quando há cobertura ligada. */
+function CoberturaPreventivoAtiva({ cobertura }: { cobertura: CoberturaPreventivo }): null {
   const levelId = useUi((s) => s.levelId);
   const versao = useProjectVersion();
-  const jaCalculou = useRef<string | null>(null);
   useEffect(() => {
-    if (cobertura === null) { jaCalculou.current = null; return undefined; }
+    const calculo = { cobertura, nivelId: levelId, versao };
+    const feito = usePreventivoUi.getState().previasCalculo;
+    if (feito && feito.cobertura === cobertura && feito.nivelId === levelId && feito.versao === versao) return undefined;
     const calcular = (): void => {
       const r = COBERTURAS_PREVENTIVO[cobertura](editor.project, levelId);
-      definirPreviasPreventivo(r.previas, levelId, r.passoAumentado);
-      jaCalculou.current = `${cobertura}:${levelId}`;
+      definirPreviasPreventivo(r.previas, levelId, r.passoAumentado, calculo);
     };
-    const imediato = jaCalculou.current !== `${cobertura}:${levelId}`;
+    const imediato = !feito || feito.cobertura !== cobertura || feito.nivelId !== levelId;
     if (imediato) { calcular(); return undefined; }
     const id = setTimeout(calcular, ATRASO_COBERTURA_MS);
     return () => clearTimeout(id);
   }, [cobertura, levelId, versao]);
+  return null;
 }
 
 /** Desenho das rotas de fuga do nível ativo (M98): recalcula depois de mudar a cena, sem botão de ligar. */
 function useRotasDeFuga(): void {
   const levelId = useUi((s) => s.levelId);
-  const versao = useProjectVersion();
+  // Seletor estreito: sem rotas no projeto a versão não muda; qualquer edição de elementos com rotas ainda atualiza.
+  const projetoComRotas = useProjetoDerivado((p) => {
+    const rotas = p.rotasFuga;
+    return rotas !== undefined && Object.keys(rotas).length > 0 ? p : null;
+  });
   useEffect(() => {
+    if (projetoComRotas === null) {
+      if (usePreventivoUi.getState().rotas.length > 0) definirRotasPreventivo([], levelId);
+      return undefined;
+    }
     const id = setTimeout(() => {
       const temRotas = Object.values(editor.project.rotasFuga ?? {}).some((r) => r.nivelId === levelId);
       if (!temRotas && usePreventivoUi.getState().rotas.length === 0) return;
       definirRotasPreventivo(temRotas ? previasDasRotas(editor.project, levelId) : [], levelId);
-    }, ATRASO_COBERTURA_MS);
+    }, ATRASO_ROTAS_MS);
     return () => clearTimeout(id);
-  }, [levelId, versao]);
+  }, [levelId, projetoComRotas]);
 }
 
 const comoAviso = (a: AvisoPreventivo, texto: string): ValidationIssue => ({ severity: 'warning', code: `preventivo-${a.codigo}`, message: texto, elementId: a.elementId });
@@ -130,8 +143,8 @@ function Conferencia({ escopo }: { escopo: EscopoPreventivo }): ReactElement {
 }
 
 export function PainelPreventivo(): ReactElement | null {
-  useCoberturaPreventivo();
   useRotasDeFuga();
   const escopo = usePreventivoUi((s) => s.painel);
-  return <>{escopo === null ? null : <Conferencia escopo={escopo} />}<BarraSugestao /></>;
+  const cobertura = usePreventivoUi((s) => s.cobertura);
+  return <>{cobertura === null ? null : <CoberturaPreventivoAtiva cobertura={cobertura} />}{escopo === null ? null : <Conferencia escopo={escopo} />}<QuantitativoPreventivo /><BarraSugestao /></>;
 }

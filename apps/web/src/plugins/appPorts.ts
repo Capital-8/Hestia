@@ -22,7 +22,7 @@ const scenePort: ScenePort = {
     let uid = pluginProjectUid(editor.project);
     if (!uid) {
       uid = newId('prj');
-      editor.store.exec({ type: 'ensurePluginProjectUid', uid });
+      editor.store.execWithoutHistory({ type: 'ensurePluginProjectUid', uid });
       uid = pluginProjectUid(editor.project) ?? uid;
     }
     return uid;

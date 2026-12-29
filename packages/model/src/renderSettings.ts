@@ -63,6 +63,13 @@ export interface RenderSkybox {
   rotation: number;
   brightness: number;
   sunFromBrightest: boolean;
+  /** Usa a imagem também como iluminação da cena (ausente = `true`). */
+  useAsLighting?: boolean;
+  /**
+   * Desenha a imagem como fundo visível (0.3.0, aditivo). Ausente = `true` (projetos antigos mantêm o fundo);
+   * `false` = o mapa só ilumina e reflete e o fundo fica liso de cor neutra.
+   */
+  showBackground?: boolean;
   /** `blake3:…` do arquivo (D-R-HDRI-HASH = A). Aditivo; ausente = não calculado. */
   hash?: string;
 }
@@ -104,6 +111,8 @@ export interface RenderCloudSettings {
   haze?: number;
   /** Realce do céu em camadas (0..1): saturação/contraste só do céu. Aditivo: ausente = 0,3 no céu em camadas. */
   skyBoost?: number;
+  /** Mistura de regimes e nuvens finas/esfumaçadas (0..1; 0 = céu legado). Aditivo: ausente = automático. */
+  wispiness?: number;
 }
 
 /** Névoa padrão do céu em camadas (dia limpo; o céu de sempre equivale a 0,5). Espelho do Rust. */
@@ -372,6 +381,8 @@ export interface RenderQualitySettings {
   aiDenoise?: boolean;
   /** Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30). */
   machineLevel?: 'auto' | 'basico' | 'medio' | 'alto' | 'referencia';
+  /** Névoa na prévia: `false` a desliga só na prévia interativa. Ausente = ligada e hash antigo preservado. */
+  previewFog?: boolean;
 }
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
@@ -541,7 +552,7 @@ export interface RenderSavedView {
   name?: string;
   /** Céu da cena: data, hora, local, nuvens… (opcional; ausente = só a câmera, como antes). */
   atmosphere?: RenderAtmosphere;
-  /** Quando foi salva (ISO 8601). */
+  /** Quando foi salva (data e hora padrão). */
   savedAt?: string;
   /** Miniatura WebP/JPEG compacta (`data:image/...`, ≤ 96 KiB) capturada da prévia ao salvar (`G-video`). */
   thumb?: string;
@@ -570,6 +581,8 @@ export interface RenderVideoKeyframe {
   easing?: RenderVideoEasing;
   transition?: RenderVideoTransition;
   hour?: number;
+  /** Data opcional `AAAA-MM-DD` para interpolação contínua entre dias/meses (aditivo). */
+  date?: string;
   focusDistanceM?: number;
   apertureFStop?: number;
   thumb?: string;
@@ -650,6 +663,8 @@ export interface RenderSessionSettings {
     preview?: RenderPreviewPreset;
     temporalAA?: boolean;
     maxFps?: RenderMaxFps;
+    /** Névoa na prévia (ausente = ligada); a captura segue sempre a cena. */
+    previewFog?: boolean;
   };
 }
 
@@ -832,7 +847,7 @@ export const RENDER_IDLE_REFINEMENT_LEVELS: readonly RenderIdleRefinementLevel[]
 /** Refino em repouso (`G-repouso`): ligado por padrão até `capture`. */
 export const DEFAULT_RENDER_IDLE_REFINEMENT: RenderIdleRefinementSettings = { enabled: true, maxLevel: 'capture' };
 /** Escala interna de renderização em movimento (`G-upscale`): 50..=100 %, padrão 67 %. */
-export const RENDER_MOVING_SCALE_LIMITS = { min: 50, max: 100, defaultPct: 67 } as const;
+export const RENDER_MOVING_SCALE_LIMITS = { min: 50, max: 100, defaultPct: 50 } as const;
 /**
  * Nitidez adaptativa (ficha W76): padrão **ligado** com força 0,4. Ausente no projeto continua
  * ligada com este valor; o bloco só é materializado quando o usuário muda algo.
@@ -954,7 +969,7 @@ export const DEFAULT_RENDER_VIDEO: RenderVideoSettings = {
   samplesPerFrame: 16,
   name: 'video',
 };
-export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
+export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<Omit<NonNullable<RenderSessionSettings['quality']>, 'previewFog'>>;
 
 export const RENDER_QUALITY_PRESETS: readonly RenderQualityPreset[] = ['draft', 'medium', 'high', 'ultra', 'capture'];
 export const RENDER_QUALITY_LEVELS: readonly RenderQualityLevel[] = ['draft', 'medium', 'high', 'ultra'];
@@ -1178,11 +1193,13 @@ function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderC
   delete (out as unknown as Record<string, unknown>).preset;
   delete (out as unknown as Record<string, unknown>).haze;
   delete (out as unknown as Record<string, unknown>).skyBoost;
+  delete (out as unknown as Record<string, unknown>).wispiness;
   if (raw3.style === 'layered') out.style = 'layered';
   if (typeof raw3.altocumulus === 'number') out.altocumulus = numOf(raw3.altocumulus, 0, 0, 1, `${path}.altocumulus`, ctx);
   if (typeof raw3.preset === 'string' && (RENDER_CLOUD_PRESETS as readonly string[]).includes(raw3.preset)) out.preset = raw3.preset as RenderCloudPreset;
   if (typeof raw3.haze === 'number') out.haze = numOf(raw3.haze, 0.2, 0, 1, `${path}.haze`, ctx);
   if (typeof raw3.skyBoost === 'number') out.skyBoost = numOf(raw3.skyBoost, 0.3, 0, 1, `${path}.skyBoost`, ctx);
+  if (typeof raw3.wispiness === 'number') out.wispiness = numOf(raw3.wispiness, 0.6, 0, 1, `${path}.wispiness`, ctx);
   return out;
 }
 
@@ -1251,6 +1268,18 @@ function normalizeSkybox(raw: unknown, path: string, ctx: NormalizeCtx): RenderS
     brightness: numOf(s.brightness, 1, 0, 2, `${path}.brightness`, ctx),
     sunFromBrightest: boolOf(s.sunFromBrightest, true, `${path}.sunFromBrightest`, ctx),
   };
+  delete out.useAsLighting;
+  if (typeof s.useAsLighting === 'boolean') {
+    out.useAsLighting = s.useAsLighting;
+  } else if (s.useAsLighting !== undefined) {
+    markInvalid(ctx, `${path}.useAsLighting`);
+  }
+  delete out.showBackground;
+  if (typeof s.showBackground === 'boolean') {
+    out.showBackground = s.showBackground;
+  } else if (s.showBackground !== undefined) {
+    markInvalid(ctx, `${path}.showBackground`);
+  }
   delete out.hash;
   const hash = optionalText(s.hash, `${path}.hash`, ctx);
   if (hash !== undefined) {
@@ -2061,6 +2090,20 @@ function normalizeVideo(raw: unknown, path: string, ctx: NormalizeCtx): RenderVi
         if (entrada.hour !== undefined) {
           kf.hour = numOf(entrada.hour, 14, 0, 24, `${kPath}.hour`, ctx);
         }
+        if (entrada.date !== undefined) {
+          if (typeof entrada.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entrada.date.trim())) {
+            const trimmed = entrada.date.trim();
+            const [ys, ms, ds] = trimmed.split('-').map(Number);
+            const dt = new Date(Date.UTC(ys!, ms! - 1, ds!));
+            if (dt.getUTCFullYear() === ys && dt.getUTCMonth() === ms! - 1 && dt.getUTCDate() === ds) {
+              kf.date = trimmed;
+            } else {
+              markInvalid(ctx, `${kPath}.date`);
+            }
+          } else {
+            markInvalid(ctx, `${kPath}.date`);
+          }
+        }
         if (entrada.focusDistanceM !== undefined) {
           if (
             typeof entrada.focusDistanceM === 'number' &&
@@ -2189,6 +2232,7 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     ...(typeof a.clouds.preset === 'string' ? { preset: a.clouds.preset } : {}),
     ...(typeof a.clouds.haze === 'number' ? { haze: a.clouds.haze } : {}),
     ...(typeof a.clouds.skyBoost === 'number' ? { skyBoost: a.clouds.skyBoost } : {}),
+    ...(typeof a.clouds.wispiness === 'number' ? { wispiness: a.clouds.wispiness } : {}),
   },
   wind: { strength: a.wind.strength, direction: a.wind.direction },
   fog: { density: a.fog.density, height: a.fog.height, steps: a.fog.steps },
@@ -2198,7 +2242,14 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     horizonPlate: a.sky.horizonPlate,
     horizonRotation: a.sky.horizonRotation,
     // `hash` é metadado do projeto, não campo do settings de fio.
-    skybox: { file: a.sky.skybox.file, rotation: a.sky.skybox.rotation, brightness: a.sky.skybox.brightness, sunFromBrightest: a.sky.skybox.sunFromBrightest },
+    skybox: {
+      file: a.sky.skybox.file,
+      rotation: a.sky.skybox.rotation,
+      brightness: a.sky.skybox.brightness,
+      sunFromBrightest: a.sky.skybox.sunFromBrightest,
+      // Aditivo: só entra no fio quando o fundo é ocultado, para o hash de projetos antigos não mudar.
+      ...(a.sky.skybox.showBackground === false ? { showBackground: false as const } : {}),
+    },
   },
   exposure: {
     auto: a.exposure.auto,
@@ -2226,7 +2277,7 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     : {}),
 });
 
-function sessionQualityOf(session: RenderSessionSettings): { preview: RenderPreviewPreset; temporalAA: boolean; maxFps: RenderMaxFps } {
+function sessionQualityOf(session: RenderSessionSettings): { preview: RenderPreviewPreset; temporalAA: boolean; maxFps: RenderMaxFps; previewFog?: false } {
   const q = session.quality ?? {};
   const preview = q.preview ?? DEFAULT_RENDER_SESSION_QUALITY.preview;
   const temporalAA = q.temporalAA ?? DEFAULT_RENDER_SESSION_QUALITY.temporalAA;
@@ -2238,7 +2289,10 @@ function sessionQualityOf(session: RenderSessionSettings): { preview: RenderPrev
   if (!(RENDER_MAX_FPS as readonly number[]).includes(maxFps)) {
     throw new Error(`Sessão de render inválida em "quality.maxFps": ${String(maxFps)}.`);
   }
-  return { preview, temporalAA, maxFps };
+  if (q.previewFog !== undefined && typeof q.previewFog !== 'boolean') {
+    throw new Error(`Sessão de render inválida em "quality.previewFog": ${String(q.previewFog)}.`);
+  }
+  return { preview, temporalAA, maxFps, ...(q.previewFog === false ? { previewFog: false as const } : {}) };
 }
 
 /**
@@ -2278,6 +2332,8 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
       denoise: false,
       temporalAA: sq.temporalAA,
       maxFps: sq.maxFps,
+      // Aditivo: ligada (padrão) fica fora do fio e o hash antigo não muda.
+      ...(sq.previewFog === false ? { previewFog: false } : {}),
     },
     shadows: { enabled: render.shadows.enabled, quality: render.shadows.quality, sharpness: render.shadows.sharpness, cloudShadow: render.shadows.cloudShadow },
     ground: { mode: render.ground.mode, color: render.ground.color, roughness: render.ground.roughness },

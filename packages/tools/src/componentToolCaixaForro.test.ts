@@ -28,14 +28,14 @@ describe('luminária de teto + caixa octogonal automática', () => {
     expect(plafon.caixaId).toBe(caixa!.id);
   });
 
-  it('o centro da caixa fica sobre o centro da luminária (origem no canto: plafon de 400 mm)', () => {
+  it('o centro da caixa fica sobre o centro da luminária (origem no centro: plafon de 400 mm)', () => {
     const ctx = makeEnv();
     carregar(ctx, familiaDaBiblioteca('fam_luz_plafon')!);
     tool('component', ctx.env).click(P(1, 2));
     const [caixa] = caixas(ctx);
-    // Centro do plafon = canto + (0,2; 0,2). Centro da caixa = canto + (0,05; 0,025) com 100 × 50 mm.
-    expect(caixa!.x + 0.05).toBeCloseTo(1.2, 6);
-    expect(caixa!.y + 0.025).toBeCloseTo(2.2, 6);
+    // Centro do plafon = ponto clicado (1; 2). Centro da caixa = (1; 2) com 100 × 50 mm.
+    expect(caixa!.x + 0.05).toBeCloseTo(1.0, 6);
+    expect(caixa!.y + 0.025).toBeCloseTo(2.0, 6);
   });
 
   it('é uma transação só: um desfazer tira a luminária e a caixa', () => {

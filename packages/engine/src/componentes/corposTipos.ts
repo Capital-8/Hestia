@@ -1,4 +1,4 @@
-import type { AncoraMalha, DominioLigacao, FluxoLigacao, NivelDetalhe, PapelCorpo, PlanoSimbolo, SecaoLigacao, VistaFamilia, VistaSimbolo } from '@hestia/model';
+import type { AncoraMalha, CorSimbolo, DominioLigacao, FluxoLigacao, NivelDetalhe, PapelCorpo, PlanoSimbolo, SecaoLigacao, VistaFamilia, VistaSimbolo } from '@hestia/model';
 import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
 /*
@@ -10,6 +10,8 @@ import type { DeformadorResolvido, TransformacaoResolvida } from './transformaco
 export interface PerfilResolvido {
   externo: number[];
   furos: number[][];
+  /** Arredondamento das arestas alarga os furos na tampa (contorno livre e grelha). */
+  furosArredondados?: boolean;
 }
 
 /** Caminho resolvido: pontos já com as curvas discretizadas (m) e o raio de curva aplicado em cada ponto (0 em reta). */
@@ -17,6 +19,8 @@ export interface CaminhoResolvido {
   pontos: number[];
   /** Índice, em `pontos` (trio x,y,z), dos pontos que são vértices originais (para cotas e conexões). */
   vertices: number[];
+  /** Percurso fechado (o último ponto repete o primeiro). */
+  fechado?: boolean;
 }
 
 export type FormaCorpoResolvida =
@@ -33,6 +37,29 @@ export type FormaCorpoResolvida =
     }
   | { tipo: 'varredura'; perfil: PerfilResolvido; caminho: CaminhoResolvido }
   | { tipo: 'varreduraMesclada'; perfilA: PerfilResolvido; perfilB: PerfilResolvido; caminho: CaminhoResolvido }
+  | {
+      tipo: 'secoes';
+      perfis: PerfilResolvido[];
+      /** Posição de cada seção (m), crescente: z, ou distância ao longo do caminho. */
+      posicoes: number[];
+      desvios: [number, number][];
+      caminho?: CaminhoResolvido;
+      suave: boolean;
+      domoInicio: number;
+      domoFim: number;
+    }
+  /** Grelha de aletas inclinadas (os demais padrões resolvem para extrusão com furos). */
+  | {
+      tipo: 'aletas';
+      moldura: PerfilResolvido;
+      /** Pegada de cada lâmina no fundo, mais longa que o contorno: o recorte fica em `limite`. */
+      laminas: number[][];
+      /** Área onde as lâminas terminam (um pouco dentro da moldura, seguindo o contorno). */
+      limite: number[][];
+      montantes: number[][];
+      espessura: number;
+      deslocamento: [number, number];
+    }
   | { tipo: 'transicao'; perfilA: PerfilResolvido; perfilB: PerfilResolvido; comprimento: number; desvio: [number, number] }
   | {
       tipo: 'malha';
@@ -44,6 +71,12 @@ export type FormaCorpoResolvida =
       indices: number[];
       dimensaoBase: [number, number, number];
       ancoras?: AncoraMalha;
+      /** Verdadeiro: `normais` já vêm prontas (malha editável) e não são recalculadas por vértice compartilhado. */
+      normaisProntas?: boolean;
+      /** Malha gerada no programa (sem UV própria): recebe UV de caixa, para a textura do material aparecer. */
+      uvCaixa?: boolean;
+      /** Malha editável com material por face: triângulos (índices em `indices`) de cada material; o resolvedor separa em corpos. */
+      porMaterial?: Array<{ material: string; indices: number[] }>;
     };
 
 export interface CorpoResolvido {
@@ -57,6 +90,8 @@ export interface CorpoResolvido {
   origem: [number, number, number];
   rotacao: number[];
   vazio: boolean;
+  /** Vazio declarativo do hospedeiro (abre vão na parede/forro sem recortar o próprio componente). */
+  vazioHospedeiro?: boolean;
   /** Ids de corpos de extrusão cujo vão é subtraído deste corpo (D2); ausente = sem subtração. */
   furar?: string[];
   material: string | null;
@@ -94,14 +129,22 @@ export interface LigacaoResolvida {
   flexivel?: boolean;
 }
 
+/** Estilo resolvido de um primitivo do desenho do símbolo (espessura em mm de PAPEL e token da paleta). */
+export interface EstiloPrimitivoResolvido {
+  tracoMm?: number;
+  corPaleta?: CorSimbolo;
+  camada?: number;
+  tracejado?: boolean;
+}
+
 /** Primitivo 2D resolvido (CONTRATO §4): coordenadas em METROS no plano do símbolo; ângulos em RADIANOS. */
 export type PrimitivoResolvido =
-  | { tipo: 'linha'; de: [number, number]; ate: [number, number]; tracejado?: boolean }
-  | { tipo: 'circulo'; centro: [number, number]; raio: number; tracejado?: boolean }
-  | { tipo: 'arco'; centro: [number, number]; raio: number; inicioRad: number; fimRad: number; tracejado?: boolean }
-  | { tipo: 'polilinha'; pontos: [number, number][]; fechada: boolean; tracejado?: boolean }
-  | { tipo: 'mascara'; pontos: [number, number][]; cor?: string; borda: boolean; tracejado?: boolean }
-  | { tipo: 'texto'; posicao: [number, number]; texto: string; altura: number };
+  | ({ tipo: 'linha'; de: [number, number]; ate: [number, number]; tracejado?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'circulo'; centro: [number, number]; raio: number; tracejado?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'arco'; centro: [number, number]; raio: number; inicioRad: number; fimRad: number; tracejado?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'polilinha'; pontos: [number, number][]; fechada: boolean; tracejado?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'mascara'; pontos: [number, number][]; cor?: string; borda: boolean; tracejado?: boolean; preenchimento?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'texto'; posicao: [number, number]; texto: string; altura: number } & EstiloPrimitivoResolvido);
 
 /** Símbolo 2D resolvido: só existe quando `quando` é verdadeiro e nenhum primitivo teve erro. */
 export interface SimboloResolvido {

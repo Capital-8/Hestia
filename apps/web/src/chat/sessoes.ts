@@ -20,9 +20,14 @@ export const CONVERSA_ZERADA = {
   error: null,
   tools: [],
   proposta: null,
+  fluxograma: null,
   pedidoAplicado: 0,
   avisoDesfazer: null,
   critico: null,
+  referencias: null,
+  etapaAtual: null,
+  rodadasRefino: [],
+  consentimentoBusca: null,
 } as const;
 
 export const resumoDe = (t: ChatThread): ChatSessaoResumo => ({ id: t.id, title: t.title, updatedAt: t.updatedAt, mensagens: t.messages.length });

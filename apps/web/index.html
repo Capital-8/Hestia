@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="claude:viewport-fit-sides" content="cover" />
     <meta name="color-scheme" content="light dark" />
+    <!-- CSP do build web: sem eval nem hosts remotos em scripts/workers. Fontes, catálogo e texturas do app mantêm os
+         endereços necessários; o Worker de suplemento herda esta política e ainda é reforçado em workerRuntime.ts. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://pub-8902f5770d27459b9c9a712765874108.r2.dev https://engdennylsonsantos-cloud.github.io https://raw.githubusercontent.com; media-src 'self' blob:; connect-src 'self' https://raw.githubusercontent.com https://pub-8902f5770d27459b9c9a712765874108.r2.dev https://engdennylsonsantos-cloud.github.io ws://127.0.0.1:* ws://localhost:*; frame-src blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <script>document.documentElement.setAttribute('data-theme', 'light');</script>
     <title>Hestia</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%23345%27/%3E%3C/svg%3E" />

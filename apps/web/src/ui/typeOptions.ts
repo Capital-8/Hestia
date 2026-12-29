@@ -4,6 +4,8 @@ import {
   ehEsquadriaDeCortina,
   embutirNaCortina,
   footingTypeMap,
+  pileTypeMap,
+  type ColumnType,
   type DimensionStyle,
   type LineStyle,
   type OpeningType,
@@ -12,6 +14,7 @@ import {
   tiposBriseOf,
 } from '@hestia/model';
 import { t as traduzir, useI18n, type Lang } from '../editor/i18n.ts';
+import { tiposDeLajeEstruturaisPrimeiro } from '../editor/lajeEstrutural.ts';
 import { familyName, openingFamilyName } from './typeFamilies.ts';
 import type { TypeOption } from './TypeSelector.tsx';
 import { SHAPE_LABEL } from './openingShapeLabels.ts';
@@ -34,7 +37,7 @@ export function floorOptions(p: Project, lang: Lang = useI18n.getState().lang): 
 }
 
 export function slabOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
-  return Object.values(p.slabTypes).map((t) => ({ id: t.id, name: t.name, code: t.code, family: familyName('slab', lang), subject: { kind: 'slab', type: t, materials: p.materials } }));
+  return tiposDeLajeEstruturaisPrimeiro(Object.values(p.slabTypes)).map((t) => ({ id: t.id, name: t.name, code: t.code, family: familyName('slab', lang), subject: { kind: 'slab', type: t, materials: p.materials } }));
 }
 
 export function ceilingOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
@@ -50,7 +53,7 @@ export function stairOptions(p: Project, lang: Lang = useI18n.getState().lang): 
 }
 
 export function rampOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
-  return Object.values(p.rampTypes).map((t) => ({ id: t.id, name: t.name, code: t.code, family: familyName('stair', lang), subject: { kind: 'ramp', type: t } }));
+  return Object.values(p.rampTypes).map((t) => ({ id: t.id, name: t.name, code: t.code, family: familyName('ramp', lang), subject: { kind: 'ramp', type: t } }));
 }
 
 export function columnOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
@@ -78,9 +81,28 @@ export function footingOptions(p: Project, lang: Lang = useI18n.getState().lang)
     id: t.id,
     name: t.name,
     code: t.code,
-    family: familyName('footing', lang),
+    family: t.shape === 'blocoEstaca' ? traduzir(lang, 'str_prop_type_bloco') : familyName('footing', lang),
     subject: { kind: 'footing', type: t },
   }));
+}
+
+export function pileOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
+  return Object.values(pileTypeMap(p)).map((t) => {
+    const asColumn: ColumnType = {
+      id: t.id,
+      name: t.name,
+      code: t.code,
+      description: t.description ?? '',
+      shape: 'round',
+      width: t.radiusM * 2,
+      depth: t.radiusM * 2,
+      materialId: t.materialId,
+      cost: t.cost ?? 0,
+      ...(t.armadura ? { armadura: t.armadura } : {}),
+      ...(t.recobrimentoMm !== undefined ? { recobrimentoMm: t.recobrimentoMm } : {}),
+    };
+    return { id: t.id, name: t.name, code: t.code, family: familyName('pile', lang), subject: { kind: 'column' as const, type: asColumn } };
+  });
 }
 
 /** Tipos de piscina: cada tipo é uma família de piscina com medidas e revestimentos próprios. */

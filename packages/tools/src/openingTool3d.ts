@@ -1,6 +1,6 @@
 import { frameOfWall, openingGeometry, pointAt, toLocal, type WallFrame } from '@hestia/engine';
 import {
-  isWall, openingTypeById, paredeAceitaEsquadria, wallBaseElevation,
+  isWall, openingTypeById, wallBaseElevation,
   type Id, type Opening, type Project, type Wall,
 } from '@hestia/model';
 import { paredeSobPonteiro3d } from './calculadorPosicao3d.ts';
@@ -57,8 +57,6 @@ export class TracoEsquadria3d {
   private readonly snap = new ServicoSnap3D();
   private atual: { paredeId: Id; nivelId: Id; offset: number; intencao: { flipHand: boolean; flipFacing: boolean } } | null = null;
   private segs: SegmentoPrevia3D[] = [];
-  /** Parede curva E inclinada: recusa a esquadria, como na planta. */
-  private recusada = false;
   /** Lado da face apontada, com histerese perto do eixo da parede. */
   private lado: 1 | -1 = 1;
 
@@ -66,10 +64,6 @@ export class TracoEsquadria3d {
 
   previsao(): SegmentoPrevia3D[] {
     return this.segs;
-  }
-
-  bloqueado(): boolean {
-    return this.recusada;
   }
 
   /** Há uma posição válida do último movimento (o clique grava exatamente ela). */
@@ -81,7 +75,6 @@ export class TracoEsquadria3d {
     this.snap.reiniciar();
     this.atual = null;
     this.segs = [];
-    this.recusada = false;
     this.lado = 1;
   }
 
@@ -99,18 +92,13 @@ export class TracoEsquadria3d {
     const lang = this.dono.lang();
     this.segs = [];
     this.atual = null;
-    this.recusada = false;
     const host = paredeSobPonteiro3d(env, p);
     if (!host) {
       this.dono.dizer(translate(lang, 'tl_hint_opening', { label: translate(lang, ROTULO[this.dono.tipo()]) }));
       return;
     }
     const parede = pr.elements[host.paredeId];
-    if (!isWall(parede) || !paredeAceitaEsquadria(parede)) {
-      this.recusada = true;
-      this.dono.dizer(translate(lang, 'tl_msg_opening_curved_tilted'));
-      return;
-    }
+    if (!isWall(parede)) return;
     const f = frameOfWall(pr, host.paredeId);
     const tipo = openingTypeById(pr, this.dono.typeId());
     if (!f || !tipo) return;

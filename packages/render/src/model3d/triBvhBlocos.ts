@@ -105,6 +105,39 @@ export function raycastBlocosBvh(
   if (!cand.length) return null;
   cand.sort((a, b) => tmins[a]! - tmins[b]!);
 
+  if (raio > 0) {
+    let bestT = maxDist;
+    let bestFace = -1;
+    let bestDist = Infinity;
+    for (const b of cand) {
+      let folha = bvh.folhas[b];
+      const base = b * BLOCO;
+      if (!folha) {
+        folha = buildTriBvh(bvh.positions, bvh.indices.subarray(base * 3, Math.min(bvh.triangles, base + BLOCO) * 3));
+        bvh.folhas[b] = folha;
+      }
+      const hit = raycastTriBvh(folha, ray, maxDist, side, accept ? (f) => accept(f + base) : undefined, raio);
+      if (!hit) continue;
+      const face = hit.faceIndex + base;
+      const dist = hit.distanciaEixo ?? 0;
+      if (
+        dist < bestDist ||
+        (dist === bestDist && (hit.distance < bestT || (hit.distance === bestT && (bestFace < 0 || face < bestFace))))
+      ) {
+        bestDist = dist;
+        bestT = hit.distance;
+        bestFace = face;
+      }
+    }
+    if (bestFace < 0) return null;
+    return {
+      faceIndex: bestFace,
+      distance: bestT,
+      point: ray.at(bestT, new THREE.Vector3()),
+      distanciaEixo: bestDist,
+    };
+  }
+
   let bestT = maxDist;
   let bestFace = -1;
   for (const b of cand) {

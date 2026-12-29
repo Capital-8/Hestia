@@ -4,8 +4,8 @@ import { componentsPlanOps } from './planComponents.ts';
 import { anguloLegivel, ancoraEtiquetaTubo, caixaDaEtiqueta, resolverColisoesEtiquetas, textoEtiquetaTubo, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { LIGHT, type LabelOp } from './types.ts';
 
-const TUBO = 'fam_krona_esgoto_tubo_corte';
-const TE = 'fam_krona_esgoto_te';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
+const TE = 'fam_pvc_esgoto_te';
 const QUADRO = 'fam_quadro_distribuicao_eletrico';
 const H: Pick<Component, 'inclinacao'> = { inclinacao: [Math.PI / 2, 0] };
 const ESC = 50;
@@ -32,6 +32,8 @@ function planta(p: Project, etiquetas?: EtiquetasMep, hidden?: ReadonlySet<strin
   return componentsPlanOps(p, p.levels[0]!.id, LIGHT, hidden, false, 'medium', false, opc);
 }
 const textos = (ls: LabelOp[]): string[] => ls.map((l) => l.text);
+/** Tubo vertical leva só o rótulo de prumada, depois das etiquetas dos demais. */
+const PRUMADA = 'Esgoto · DN 100 · sobe';
 
 describe('texto da etiqueta de tubo', () => {
   const base = { zInicio: 0.3, zFim: 0.3, vertical: false, declividade: 0 };
@@ -63,7 +65,8 @@ describe('posição e rotação da etiqueta de tubo', () => {
     const ny = -d.uy!;
     expect(nx * 4 + ny * 0).toBeCloseTo(0, 9);
     expect(Math.hypot(nx, ny)).toBeCloseTo(1, 9);
-    expect(d.mm).toBeCloseTo(0.05 * (1000 / ESC) + 1.5, 9);
+    // Raio desenhado, folga e o respiro do texto de um trecho (a prumada, sem eixo em planta, não leva o respiro).
+    expect(d.mm).toBeCloseTo(0.05 * (1000 / ESC) + 1.5 + 0.7, 9);
   });
   it('a folga cresce com o raio (tubo maior, etiqueta mais longe)', () => {
     const pequeno = ancoraEtiquetaTubo({ x: 0, y: 0 }, { x: 1, y: 0 }, 0.02, ESC).papel!.desvio!.mm;
@@ -178,12 +181,19 @@ describe('planta com etiquetas', () => {
     expect(ls[0]!.rotation!).toBeGreaterThan(-90);
     expect(ls[0]!.rotation!).toBeLessThanOrEqual(90);
   });
-  it('prumada (tubo vertical): mostra DN e "sobe a z"', () => {
+  it('prumada (tubo vertical): um rótulo só, com DN e "sobe a z"', () => {
     const p = projetoCom([TUBO]);
     peca(p, 'v', TUBO, { x: 1, y: 1, z: 0 }, { L: 2000, DN: 100 });
     const ls = planta(p, { ...ETIQUETAS_MEP_PADRAO, tuboDn: true, tuboCota: true }).labels;
-    expect(textos(ls)).toEqual(['DN 100  sobe a z 2,00 m']);
+    expect(textos(ls)).toEqual([`${PRUMADA} a z 2,00 m`]);
     expect(ls[0]!.rotation).toBe(0);
+  });
+  it('prumada: um rótulo só, sem cota quando a etiqueta de cota está desligada; iguais no mesmo ponto saem uma vez', () => {
+    const p = projetoCom([TUBO]);
+    peca(p, 'v', TUBO, { x: 1, y: 1, z: 0 }, { L: 2000, DN: 100 });
+    peca(p, 'w', TUBO, { x: 1, y: 1, z: 0 }, { L: 2000, DN: 100 });
+    expect(textos(planta(p, SO('tuboDn')).labels)).toEqual([PRUMADA]);
+    expect(textos(planta(p).labels)).toEqual([PRUMADA]);
   });
   it('conexão ligada: nome da família e DN', () => {
     const p = projetoCom([TE]);
@@ -204,7 +214,7 @@ describe('planta com etiquetas', () => {
     peca(p, 'l2', TUBO, { x: 5, y: 1 });
     p.circuitosEletricos = { c1: { id: 'c1', nome: 'C1', tipo: 'iluminacao', tensao: 127, pontos: [{ componenteId: 'l1', potenciaVA: 100 }, { componenteId: 'l2', potenciaVA: 100 }], cor: '#d9480f' } };
     const ls = planta(p, SO('circuito')).labels;
-    expect(textos(ls)).toEqual(['C1', 'C1']);
+    expect(textos(ls)).toEqual(['C1', 'C1', PRUMADA, PRUMADA]);
     expect(ls[0]!.color).toBe('#d9480f');
     expect(ls[1]!.at.x).toBe(5);
   });
@@ -236,7 +246,7 @@ describe('planta com etiquetas', () => {
     p.circuitosEletricos = { c1: { id: 'c1', nome: 'C1', tipo: 'iluminacao', tensao: 127, pontos: [{ componenteId: 'l1', potenciaVA: 100 }], cor: '#d9480f' } };
     const ls = planta(p, { ...SO('tuboDn'), circuito: true }).labels;
     // premissa atualizada: liberado pelo dono 11/12 — a de menor prioridade é deslocada (com linha de chamada), não removida.
-    expect(textos(ls)).toEqual(['DN 100', 'C1']);
+    expect(textos(ls)).toEqual(['DN 100', 'C1', PRUMADA]);
   });
   it('rótulo antigo (D1) continua valendo quando nenhuma etiqueta nova está ligada', () => {
     const p = projetoCom([TUBO]);

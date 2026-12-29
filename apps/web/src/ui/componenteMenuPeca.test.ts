@@ -4,9 +4,9 @@ import { createEmptyProject, familiaDaBiblioteca, ProjectStore, type Component }
 import { buildContextMenu, type ContextMenuCtx } from '../editor/contextMenu.ts';
 import { comComponente, executarComandoDeComponente, ID_PECA, ID_PECA_FILHO, ID_REAPLICAR_TIPO } from './componenteMenu.ts';
 
-const TUBO = 'fam_krona_esgoto_tubo_corte';
-const JOELHO = 'fam_krona_esgoto_joelho90';
-const CURVA = 'fam_krona_esgoto_curva90_longa';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
+const JOELHO = 'fam_pvc_esgoto_joelho90';
+const CURVA = 'fam_pvc_esgoto_curva90_longa';
 
 const ctxCom: ContextMenuCtx = {
   view: 'plan',

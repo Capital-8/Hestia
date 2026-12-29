@@ -1,4 +1,9 @@
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
+import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
+import { corposDosModulosDin } from './moduloDinCorpos.ts';
+import { corposExtrasInteriorDin } from './moduloDinAcessorios.ts';
+import { MATERIAL_MODULO_DIN, type OpcoesModulosDin } from './moduloDinMateriais.ts';
+import { corposComunicacaoPlaca, corposInterruptorPlaca, corposTomadaPlaca } from './pecasEletricasModulosCorpos.ts';
 
 /*
  * Builders paramétricos realistas para quadros elétricos, tomadas, interruptores, placas e caixas (ficha F7).
@@ -6,12 +11,15 @@ import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
  */
 
 const MEDIO_FINO: ('medio' | 'fino')[] = ['medio', 'fino'];
-const EL = 'mat_eletro';
+/** Branco fosco da biblioteca única (termoplástico branco elétrico). */
+const BR = 'comp_branco_eletrico';
 const CZ = 'mat_cinza_quadro';
-const PR = 'mat_preto';
 const CR = 'mat_cromado';
-const VI = 'mat_vidro';
+const VF = 'mat_vidro_fume';
+/** Visor translúcido claro (o fumê escuro não lê como a tampa real); só o visor da porta fechada usa este. */
+const VIDRO_CLARO = 'comp_vidro_incolor';
 const PZ = 'mat_pvc_amarelo';
+const LT = 'mat_latao';
 const FACE: Ponto3 = ['-90', '0', '0'];
 
 function corpo(id: string, nome: string, papel: Corpo['papel'], forma: FormaCorpo, origem: Ponto3, material: string, rotacao?: Ponto3, vazio = false): Corpo {
@@ -27,129 +35,306 @@ function corpo(id: string, nome: string, papel: Corpo['papel'], forma: FormaCorp
   };
 }
 
-/** Quadro de distribuição com moldura chanfrada, porta embutida, trinco cromado e visor de barramento. */
-export function corposQuadroRealista(profExpr = 'P'): Corpo[] {
+/** Knockouts em relevo (discos rebaixados) no topo, no fundo e nas duas laterais: 4 definições repetidas, visíveis fechado e aberto. */
+function corposDosKnockouts(
+  profExpr: string,
+  material: string,
+  y: (expr: string) => string,
+  z: (expr: string) => string,
+): Corpo[] {
   return [
-    corpo('caixa', 'Caixa do quadro', 'corpo', {
+    { ...corpo('nocauteTopo', 'Entradas de eletroduto no topo', 'generico', {
       tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L - 16', altura: 'A - 16', raioCanto: '6' },
-      comprimento: `max(20, (${profExpr}) - 12)`,
-    }, ['L / 2', '12', 'A / 2'], CZ, FACE),
-    corpo('moldura', 'Moldura frontal', 'tampa', {
+      perfil: { tipo: 'circulo', diametro: 'i == 1 || i == 4 ? 25 : 32', segmentos: '12' },
+      comprimento: '2',
+    }, ['i == 1 ? L / 5 : i == 2 ? 2 * L / 5 : i == 3 ? 3 * L / 5 : 4 * L / 5', y(`(${profExpr}) / 2`), z('max(0, A - 12)')], material), repetir: '4' },
+    { ...corpo('nocauteFundo', 'Entradas de eletroduto no fundo', 'generico', {
       tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L', altura: 'A', raioCanto: '10' },
-      comprimento: '14',
-      arredondarArestas: '4',
-    }, ['L / 2', '0', 'A / 2'], CZ, FACE),
-    corpo('portaRebaixo', 'Porta recuada', 'tampa', {
+      perfil: { tipo: 'circulo', diametro: 'i == 1 || i == 4 ? 25 : 32', segmentos: '12' },
+      comprimento: '2',
+    }, ['i == 1 ? L / 5 : i == 2 ? 2 * L / 5 : i == 3 ? 3 * L / 5 : 4 * L / 5', y(`(${profExpr}) / 2`), z('10')], material), repetir: '4' },
+    { ...corpo('nocauteLateralEsq', 'Entradas de eletroduto na lateral esquerda', 'generico', {
       tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.78', altura: 'A * 0.80', raioCanto: '6' },
+      perfil: { tipo: 'circulo', diametro: 'i == 1 ? 25 : 32', segmentos: '12' },
+      comprimento: '2',
+    }, ['10', y(`(${profExpr}) / 2`), z('i == 1 ? A * 0.70 : A * 0.35')], material, ['0', '90', '0']), repetir: '2' },
+    { ...corpo('nocauteLateralDir', 'Entradas de eletroduto na lateral direita', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: 'i == 1 ? 25 : 32', segmentos: '12' },
+      comprimento: '2',
+    }, ['L - 12', y(`(${profExpr}) / 2`), z('i == 1 ? A * 0.70 : A * 0.35')], material, ['0', '90', '0']), repetir: '2' },
+  ];
+}
+
+/**
+ * Quadro de distribuição branco fosco com moldura chanfrada (inteira com a porta fechada; aro com vão central no modo
+ * interior), porta articulada na dobradiça (ângulo 0 a 120°) em tiras horizontais por fileira de módulos ou transparente
+ * de fumê, cantos arredondados, fecho embutido discreto, dobradiças visíveis, knockouts em relevo sempre visíveis e
+ * interior real (fundo, trilhos DIN de 35 mm, barramentos de neutro e terra com terminais). Não há tampa interna sobre os
+ * módulos: com `mostrarInterior` ligado ou `anguloPorta > 0` o interior (com disjuntores e fiação) fica todo à vista.
+ * Sem `comInterior`, a geometria externa é a mesma de sempre para famílias antigas.
+ */
+export interface OpcoesCorposQuadro {
+  /** Geometria a partir de `hInst` (piso → centro) em vez de z = 0. */
+  hInst?: boolean;
+  /** Montagem embutir/sobrepor: embutir com moldura 1 mm à frente; sobrepor inteiro à frente da face. */
+  montagem?: boolean;
+}
+
+export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes: OpcoesCorposQuadro = {}): Corpo[] {
+  const baseZ = opcoes.hInst ? 'hInst - A / 2' : null;
+  const deslocY = opcoes.montagem ? '(montagem == "sobrepor" ? -P : 0)' : null;
+  const z = (expr: string): string => (baseZ === null ? expr : expr === '0' ? baseZ : `(${expr}) + (${baseZ})`);
+  const y = (expr: string): string => (deslocY === null ? expr : `(${expr}) + (${deslocY})`);
+  const yMoldura = opcoes.montagem ? '((montagem == "sobrepor" ? -P : 0) - 1)' : '0';
+  const vao: Corpo[] = opcoes.montagem
+    ? [{ ...corpo('vazioInterno', 'Vão na parede (embutir)', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L - 20', altura: 'A - 20', raioCanto: '6' },
+      comprimento: profExpr,
+    }, ['L / 2', y('0'), z('A / 2')], CZ, FACE), quando: 'montagem != "sobrepor"', vazio: true, vazioHospedeiro: true }]
+    : [];
+
+  const caixa = corpo('caixa', 'Caixa do quadro', 'corpo', {
+    tipo: 'extrusao',
+    perfil: { tipo: 'retangulo', largura: 'L - 20', altura: 'A - 20', raioCanto: '12' },
+    comprimento: `max(20, (${profExpr}) - 18)`,
+  }, ['L / 2', y('18'), z('A / 2')], BR, FACE);
+  const moldura = corpo('moldura', 'Moldura frontal', 'tampa', {
+    tipo: 'extrusao',
+    perfil: { tipo: 'retangulo', largura: 'L', altura: 'A', raioCanto: '16' },
+    comprimento: '18',
+    arredondarArestas: '4',
+  }, ['L / 2', yMoldura, z('A / 2')], BR, FACE);
+  if (!comInterior) {
+    const portaRebaixo = corpo('portaRebaixo', 'Porta recuada', 'tampa', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L * 0.78', altura: 'A * 0.80', raioCanto: '10' },
       comprimento: '8',
       arredondarArestas: '2',
-    }, ['L / 2', '-4', 'A / 2'], CZ, FACE),
-    corpo('visorFume', 'Visor frontal', 'visor', {
+    }, ['L / 2', y('-4'), z('A / 2')], BR, FACE);
+    const visorFume = corpo('visorFume', 'Visor frontal', 'visor', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'L * 0.56', altura: 'A * 0.24', raioCanto: '4' },
       comprimento: '6',
-    }, ['L / 2', '-5', 'A * 0.58'], VI, FACE),
-    corpo('fecho', 'Fecho da porta', 'generico', {
+    }, ['L / 2', y('-5'), z('A * 0.58')], VF, FACE);
+    const fecho = corpo('fecho', 'Fecho da porta', 'generico', {
       tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: '18', altura: '46', raioCanto: '4' },
-      comprimento: '10',
-    }, ['L * 0.80', '-6', 'A * 0.48'], PR, FACE),
-  ];
-}
-
-/** Espelho chanfrado + caixa traseira embutida comuns a tomadas, interruptores e placas de pontos. */
-function espelhoBase(hBase: string): Corpo[] {
-  return [
-    corpo('caixaFundo', 'Caixa traseira', 'corpo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'max(24, L - 22)', altura: 'max(24, A - 22)', raioCanto: '4' },
-      comprimento: 'max(10, P - 10)',
-    }, ['L / 2', '10', `(${hBase}) + A / 2`], PR, FACE),
-    corpo('espelho', 'Espelho chanfrado', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L', altura: 'A', raioCanto: '6' },
-      comprimento: '10',
-      arredondarArestas: '3',
-    }, ['L / 2', '0', `(${hBase}) + A / 2`], EL, FACE),
-    corpo('mioloMoldura', 'Suporte central', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.56', altura: 'A * 0.60', raioCanto: '3' },
+      perfil: { tipo: 'retangulo', largura: '8', altura: '28', raioCanto: '3' },
       comprimento: '4',
-    }, ['L / 2', '-2', `(${hBase}) + A / 2`], EL, FACE),
-  ];
-}
-
-/** Módulo sextavado de tomada 2P+T com os 3 pinos/orifícios característicos. */
-function moduloTomada(idPrefix: string, x: string, yFace: string, z: string, diametro: string): Corpo[] {
-  return [
-    corpo(`${idPrefix}_poco`, 'Poço da tomada', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro, segmentos: '8' },
-      comprimento: '5',
-    }, [x, yFace, z], EL, FACE),
-    corpo(`${idPrefix}_p1`, 'Polo esquerdo', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '5', segmentos: '8' },
-      comprimento: '3',
-    }, [`(${x}) - 9`, `(${yFace}) - 1`, z], PR, FACE),
-    corpo(`${idPrefix}_p2`, 'Polo direito', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '5', segmentos: '8' },
-      comprimento: '3',
-    }, [`(${x}) + 9`, `(${yFace}) - 1`, z], PR, FACE),
-    corpo(`${idPrefix}_t`, 'Pino terra', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '5', segmentos: '8' },
-      comprimento: '3',
-    }, [x, `(${yFace}) - 1`, `(${z}) - 7`], PR, FACE),
-  ];
-}
-
-/** Tomada simples (2P+T) ou dupla 2×(2P+T) realista. */
-export function corposTomadaRealista(dupla: boolean): Corpo[] {
-  const base = espelhoBase('hInst');
-  if (!dupla) return [...base, ...moduloTomada('t1', 'L / 2', '-4', 'hInst + A / 2', 'min(L, A) * 0.42')];
-  return [
-    ...base,
-    ...moduloTomada('t1', 'L * 0.32', '-4', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
-    ...moduloTomada('t2', 'L * 0.68', '-4', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
-  ];
-}
-
-/** Interruptor realista com espelho chanfrado e teclas largas salientes. */
-export function corposInterruptorRealista(): Corpo[] {
-  return [
-    ...espelhoBase('hInst'),
-    corpo('teclaMod', 'Tecla do interruptor', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.42', altura: 'A * 0.48', raioCanto: '3' },
-      comprimento: '8',
-      arredondarArestas: '2',
-    }, ['L / 2', '-6', 'hInst + A / 2'], EL, FACE),
-  ];
-}
-
-/** Placas de comunicação / sensor de parede realistas. */
-export function corposPontoComunicacaoRealista(ehSensor = false): Corpo[] {
-  const base = espelhoBase('hInst');
-  if (ehSensor) {
-    base.push(corpo('lenteFresnel', 'Lente do sensor', 'visor', {
-      tipo: 'revolucao',
-      perfil: { tipo: 'poligono', pontos: [['0', '0'], ['L * 0.26', '0'], ['L * 0.22', '14'], ['0', '18']] },
-      angulo: '360',
-      segmentos: '16',
-    }, ['L / 2', '-2', 'hInst + A / 2'], EL, ['90', '0', '0']));
-  } else {
-    base.push(corpo('conectorModulo', 'Módulo RJ/Coaxial', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: '18', altura: '18', raioCanto: '2' },
-      comprimento: '6',
-    }, ['L / 2', '-4', 'hInst + A / 2'], PR, FACE));
+    }, ['L * 0.85', y('-6'), z('A * 0.48')], BR, FACE);
+    return [caixa, moldura, portaRebaixo, visorFume, fecho, ...corposDosKnockouts(profExpr, BR, y, z), ...vao];
   }
-  return base;
+  const INTERIOR = '(mostrarInterior || anguloPorta > 0)';
+  const FECHADA = '!mostrarInterior && anguloPorta == 0';
+  const ABERTA = '(mostrarInterior || anguloPorta > 0)';
+  const esconder = (c: Corpo): Corpo => ({ ...c, quando: `!${INTERIOR}` });
+  const mostrar = (c: Corpo): Corpo => ({ ...c, quando: INTERIOR });
+  const yTrilho = `max(12, (${profExpr}) - 16)`;
+  const yBarra = `max(8, (${profExpr}) - 24)`;
+  const yTerminal = `max(4, (${profExpr}) - 27)`;
+  const yFundo = `max(0, (${profExpr}) - max(1, e))`;
+  const molduraFechada: Corpo = { ...moldura, quando: FECHADA };
+  // Aro estreito: os condutores das raias laterais e o toco de cima precisam ficar à vista de frente.
+  const molduraAro: Corpo = { ...corpo('molduraAro', 'Moldura frontal em aro', 'tampa', {
+    tipo: 'extrusao',
+    perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: '11', raioCanto: '16' },
+    comprimento: '18',
+  }, ['L / 2', yMoldura, z('A / 2')], BR, FACE), quando: INTERIOR };
+
+  // Porta articulada: origem na dobradiça (x = 0 à esquerda, x = L à direita; eixo vertical em z = A / 2). O perfil
+  // estende-se da dobradiça até a borda livre; cada cópia é uma tira horizontal (uma por fileira de módulos) com fenda
+  // fina entre as tiras. A rotação em Z é a expressão do ângulo.
+  const hxPorta = 'ladoDobradica == "direita" ? L : 0';
+  const portaU0 = 'ladoDobradica == "direita" ? -L : 0';
+  const portaU1 = 'ladoDobradica == "direita" ? 0 : L';
+  const angEfetivo = '(mostrarInterior && anguloPorta == 0 ? 90 : anguloPorta)';
+  const rotZPorta = `(ladoDobradica == "direita" ? 1 : -1) * ${angEfetivo}`;
+  const fendaPorta = '2.5';
+  const altFaixa = `(A - (trilhos - 1) * ${fendaPorta}) / trilhos`;
+  const baseFaixa = `(-A / 2 + (i - 1) * (${altFaixa} + ${fendaPorta}))`;
+  const topoFaixa = `(${baseFaixa} + ${altFaixa})`;
+  const raioFaixa = 'min(10, A / (trilhos * 3), L / 12)';
+  const perfilPorta = (u0: string, u1: string, v0: string, v1: string, raio: string) => ({
+    tipo: 'poligono' as const,
+    pontos: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] as [string, string][],
+    raioCanto: raio,
+  });
+  const portaOpaque = (id: string): Corpo => ({
+    ...corpo(id, 'Porta articulada do quadro', 'tampa', {
+      tipo: 'extrusao',
+      perfil: perfilPorta(portaU0, portaU1, baseFaixa, topoFaixa, raioFaixa),
+      comprimento: '8',
+      arredondarArestas: '1',
+    }, [hxPorta, y('-2'), z('A / 2')], BR, ['-90', '0', rotZPorta]),
+    repetir: 'trilhos',
+  });
+  const portaVidro = (id: string): Corpo => ({
+    ...corpo(id, 'Porta transparente do quadro', 'visor', {
+      tipo: 'extrusao',
+      perfil: perfilPorta(portaU0, portaU1, baseFaixa, topoFaixa, raioFaixa),
+      comprimento: '4',
+    }, [hxPorta, y('-2'), z('A / 2')], VF, ['-90', '0', rotZPorta]),
+    repetir: 'trilhos',
+  });
+  const portaRebaixo = { ...portaOpaque('portaRebaixo'), nome: 'Porta fechada', quando: `${FECHADA} && !portaTransparente` };
+  const portaAberta = { ...portaOpaque('portaAberta'), nome: 'Porta aberta', quando: `${ABERTA} && !portaTransparente` };
+  const portaVidroFechada = { ...portaVidro('portaVidroFechada'), quando: `${FECHADA} && portaTransparente` };
+  const portaVidroAberta = { ...portaVidro('portaVidroAberta'), quando: `${ABERTA} && portaTransparente` };
+
+  // Visor fumê e fecho embutido discretos presos à porta: mesmo eixo de dobradiça e mesma rotação. O visor acompanha
+  // cada tira horizontal (nunca atravessa a fenda entre as tiras) e o fecho fica numa tira só, na margem livre.
+  const visorU0 = 'ladoDobradica == "direita" ? -L * 0.70 : L * 0.30';
+  const visorU1 = 'ladoDobradica == "direita" ? -L * 0.30 : L * 0.70';
+  const centroFaixa = `(${baseFaixa} + ${altFaixa} / 2)`;
+  const altVisor = `min(80, ${altFaixa} * 0.30)`;
+  const visorV0 = `(${centroFaixa} - ${altVisor} / 2)`;
+  const visorV1 = `(${centroFaixa} + ${altVisor} / 2)`;
+  const visorFume: Corpo = {
+    ...corpo('visorFume', 'Visor frontal', 'visor', {
+      tipo: 'extrusao',
+      perfil: perfilPorta(visorU0, visorU1, visorV0, visorV1, '4'),
+      comprimento: '2',
+    }, [hxPorta, y('-3'), z('A / 2')], VIDRO_CLARO, ['-90', '0', rotZPorta]),
+    repetir: 'trilhos',
+    quando: '!portaTransparente',
+  };
+  // Aba superior saliente da porta fechada: faixa clara sobre a borda de cima, como a tampa real (só com a porta fechada).
+  const abaSuperior: Corpo = { ...corpo('abaSuperior', 'Aba superior da porta', 'tampa', {
+    tipo: 'extrusao',
+    perfil: { tipo: 'retangulo', largura: 'L * 0.9', altura: '9', raioCanto: '3' },
+    comprimento: '6',
+    arredondarArestas: '1',
+  }, ['L / 2', y('-7'), z('A - 3')], BR, FACE), quando: `${FECHADA} && !portaTransparente` };
+  const cabU0 = 'ladoDobradica == "direita" ? -L + 12 : L - 20';
+  const cabU1 = 'ladoDobradica == "direita" ? -L + 20 : L - 12';
+  const centroFecho = `(-A / 2 + (max(1, ceil(trilhos / 2)) - 1) * (${altFaixa} + ${fendaPorta}) + ${altFaixa} / 2)`;
+  const fecho: Corpo = corpo('fecho', 'Fecho embutido da porta', 'generico', {
+    tipo: 'extrusao',
+    perfil: perfilPorta(cabU0, cabU1, `(${centroFecho}) - 10`, `(${centroFecho}) + 10`, '3'),
+    comprimento: '2',
+    arredondarArestas: '1',
+  }, [hxPorta, y('-3'), z('A / 2')], BR, ['-90', '0', rotZPorta]);
+
+  // Dobradiças visíveis: cilindros verticais no eixo da dobradiça, um perto do topo e outro perto da base; no quadro
+  // alto de 5 tiras entra uma terceira dobradiça central para a porta longa abrir sem torcer.
+  const zDobradica = (f: string): string => `A * ${f} - 15`;
+  const dobradicas: Corpo[] = [
+    ...['0.22', '0.78'].map((f, i) => corpo(`dobradica${i + 1}`, `Dobradiça ${i + 1}`, 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '9', segmentos: '10' },
+      comprimento: '30',
+    }, [hxPorta, y('-2'), z(zDobradica(f))], CR)),
+    {
+      ...corpo('dobradica3', 'Dobradiça central', 'generico', {
+        tipo: 'extrusao',
+        perfil: { tipo: 'circulo', diametro: '9', segmentos: '10' },
+        comprimento: '30',
+      }, [hxPorta, y('-2'), z(zDobradica('0.50'))], CR),
+      quando: 'trilhos >= 4',
+    },
+  ];
+
+  const trilhoExtra = (n: number): Corpo => ({
+    ...mostrar(corpo(`trilho${n}`, `Trilho DIN ${n} (35 mm)`, 'perfil', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
+      comprimento: '7.5',
+    }, ['L / 2', y(yTrilho), z(`A - ${70 + (n - 1) * 120}`)], CR, FACE)),
+    quando: `${INTERIOR} && trilhos > ${n - 1}`,
+  });
+
+  return [
+    esconder(caixa),
+    molduraFechada,
+    molduraAro,
+    portaRebaixo,
+    portaAberta,
+    portaVidroFechada,
+    portaVidroAberta,
+    visorFume,
+    fecho,
+    ...dobradicas,
+    abaSuperior,
+    mostrar(corpo('caixaParede', 'Parede da caixa', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retanguloOco', largura: 'L - 20', altura: 'A - 20', espessura: 'max(1, e)', raioCanto: '6' },
+      comprimento: `max(8, (${profExpr}) - 18)`,
+    }, ['L / 2', y('18'), z('A / 2')], BR, FACE)),
+    mostrar(corpo('fundoCaixa', 'Fundo da caixa', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L - 20', altura: 'A - 20', raioCanto: '6' },
+      comprimento: 'max(1, e)',
+    }, ['L / 2', y(yFundo), z('A / 2')], BR, FACE)),
+    mostrar(corpo('trilho1', 'Trilho DIN 1 (35 mm)', 'perfil', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
+      comprimento: '7.5',
+    }, ['L / 2', y(yTrilho), z('A - 70')], MATERIAL_MODULO_DIN.trilho, FACE)),
+    { ...mostrar(corpo('trilho2', 'Trilho DIN 2 (35 mm)', 'perfil', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
+      comprimento: '7.5',
+    }, ['L / 2', y(yTrilho), z('A - 190')], MATERIAL_MODULO_DIN.trilho, FACE)), quando: `${INTERIOR} && trilhos > 1` },
+    trilhoExtra(3),
+    trilhoExtra(4),
+    trilhoExtra(5),
+    mostrar(corpo('barramentoNeutro', 'Barramento de neutro', 'perfil', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
+      comprimento: '8',
+    }, ['xBarraNeutro', y(yBarra), z('zBarramento')], MATERIAL_MODULO_DIN.barraNeutro, FACE)),
+    mostrar(corpo('barramentoTerra', 'Barramento de terra', 'perfil', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
+      comprimento: '8',
+    }, ['xBarraTerra', y(yBarra), z('zBarramento')], MATERIAL_MODULO_DIN.barraTerra, FACE)),
+    { ...mostrar(corpo('terminaisNeutro', 'Terminais do neutro', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '6', segmentos: '8' },
+      comprimento: '7',
+    }, ['xBarraNeutro - barraLargura / 2 + (i - 0.5) * barraLargura / nTerminais', y(yTerminal), z('zBarramento')], LT, FACE)), repetir: 'nTerminais' },
+    { ...mostrar(corpo('terminaisTerra', 'Terminais do terra', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '6', segmentos: '8' },
+      comprimento: '7',
+    }, ['xBarraTerra - barraLargura / 2 + (i - 0.5) * barraLargura / nTerminais', y(yTerminal), z('zBarramento')], LT, FACE)), repetir: 'nTerminais' },
+    ...corposDosKnockouts(profExpr, BR, y, z),
+    // Pente, fases (terminais) e demais acessórios do interior vêm de elet-modulos-visual (uma fonte por peça).
+    ...corposExtrasInteriorDin(profExpr, { y, z }),
+    ...vao,
+  ];
+}
+
+/**
+ * Geometria própria dos módulos DIN da instância (ficha elet-modulos-visual): disjuntores, DR, DPS, geral/seccionador,
+ * reserva e demais peças do catálogo, com alavanca, etiqueta, bornes, garra e cores do catálogo único. O corpo principal
+ * mantém `modulo_<id>` e a caixa envolvente de 18 mm por polo × altura × profundidade; as peças visuais usam `din_<id>_*`.
+ */
+export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQuadro[], opcoes: OpcoesModulosDin = {}): Corpo[] {
+  return corposDosModulosDin(disposicao, opcoes);
+}
+
+/*
+ * Espelho + caixa traseira comuns a tomadas, interruptores e placas de pontos: a geometria real (placa branca fosca com
+ * cantos arredondados e chanfro, módulos encaixados e caixa 4×2/4×4) vive em `pecasEletricasPlacas.ts`. As funções
+ * abaixo mantêm a assinatura usada pelas famílias e pelos exemplos; `moderno` liga a cor por tensão e o LED opcional.
+ */
+
+/** Tomada 2P+T (10 A) ou dupla 2×(2P+T) realista; `moderno` usa os parâmetros `tensao` e `led`. */
+export function corposTomadaRealista(dupla: boolean, moderno = false, corrente: 10 | 20 = 10): Corpo[] {
+  return corposTomadaPlaca({ dupla, corrente, moderno });
+}
+
+/** Interruptor realista com espelho branco fosco e teclas inclinadas com fenda; `moderno` usa `tensao` e `led`. */
+export function corposInterruptorRealista(moderno = false): Corpo[] {
+  return corposInterruptorPlaca(moderno);
+}
+
+/** Placas de comunicação / sensor de parede realistas (TV, dados, telefone ou sensor). */
+export function corposPontoComunicacaoRealista(ehSensor: boolean | 'tv' | 'dados' | 'telefone' | 'sensor' = false, moderno = false): Corpo[] {
+  const tipo = typeof ehSensor === 'boolean' ? (ehSensor ? 'sensor' : 'tv') : ehSensor;
+  return corposComunicacaoPlaca(tipo, moderno);
 }
 
 /** Complementos realistas para caixas elétricas 4×2 / 4×4 (orelhas de fixação + nocautes), mantendo `parede` exato. */

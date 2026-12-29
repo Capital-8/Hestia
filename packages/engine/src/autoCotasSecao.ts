@@ -99,8 +99,13 @@ export function cotasVerticaisSecao(
   for (const lado of lados) {
     const baseX = lado === 'direita' ? ext.max : ext.min;
     let dist = offset;
+    const niveisSegs = zNiveis.slice(0, -1).map((z0, i) => ({ z0, z1: zNiveis[i + 1]! }));
     for (const c of cadeias) {
-      const segs = c.zs.slice(0, -1).map((z0, i) => ({ i, t0: z0, t1: c.zs[i + 1]! })).filter((s) => s.t1 - s.t0 >= MIN_TRECHO);
+      let segs = c.zs.slice(0, -1).map((z0, i) => ({ i, t0: z0, t1: c.zs[i + 1]! })).filter((s) => s.t1 - s.t0 >= MIN_TRECHO);
+      // A corrente parcial (vãos) não repete um trecho que já é a corrente total de níveis (ex.: 0→3,10 e 6,35→7,25).
+      if (c.tipo === 'vaos' && niveisOn) {
+        segs = segs.filter((s) => !niveisSegs.some((n) => Math.abs(n.z0 - s.t0) <= MESMA && Math.abs(n.z1 - s.t1) <= MESMA));
+      }
       if (segs.length === 0) continue;
       const offsetDim = lado === 'direita' ? -dist : dist;
       for (const s of segs) {

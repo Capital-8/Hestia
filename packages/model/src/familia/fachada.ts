@@ -20,18 +20,23 @@ import {
   type SobreposicaoFrente,
 } from './frentesModulo.ts';
 import type { Caixaria } from './tiposCaixaria.ts';
-import { areaDoRetanguloExato } from './fachadaMigracao.ts';
+import { areaDoRetanguloExato, conflitoComPreenchimento } from './fachadaMigracao.ts';
 
 export {
   ajustarPortaDaFachada,
   apagarParteFachada,
   areaDoRetanguloExato,
+  conflitoComPreenchimento,
   dividirParteFachada,
   espacosComPortaPropria,
   gavetasAtrasDePortas,
+  idDaParteVao,
   mesclarPartesFachada,
   migrarPortasDosEspacos,
   parteNaPosicao,
+  PREFIXO_PARTE_VAO,
+  retanguloDaParteDaFachada,
+  vaoDaParteVao,
   type ParteDaFachada,
 } from './fachadaMigracao.ts';
 
@@ -271,7 +276,9 @@ function areaDoRetangulo(trabalho: Caixaria, ret: RetanguloMm, m: Required<Medid
   const x1 = Math.max(ret.x0, ret.x1);
   const z0 = Math.min(ret.z0, ret.z1);
   const z1 = Math.max(ret.z0, ret.z1);
-  if (x1 - x0 < LADO_MINIMO_PARTE_MM || z1 - z0 < LADO_MINIMO_PARTE_MM) return 'o retângulo é pequeno demais';
+  if (x1 - x0 < LADO_MINIMO_PARTE_MM || z1 - z0 < LADO_MINIMO_PARTE_MM) {
+    return `o retângulo é pequeno demais: mínimo de ${LADO_MINIMO_PARTE_MM} × ${LADO_MINIMO_PARTE_MM} mm`;
+  }
   const pedidos: Array<{ eixo: EixoLinha; v: number; lado: 'ini' | 'fim' }> = [
     { eixo: 'x', v: x0, lado: 'ini' },
     { eixo: 'x', v: x1, lado: 'fim' },
@@ -339,6 +346,9 @@ function camposDaPorta(o: OpcoesPorta): Omit<FrenteModulo, 'id' | 'area'> {
 export function desenharPortaNaFachada(cx: Caixaria, ret: RetanguloMm, opcoes: OpcoesPorta, medidas: MedidasFrentes): ResultadoFachada {
   const m = medidasDe(medidas);
   if (opcoes.folga !== undefined && !(opcoes.folga >= 0 && opcoes.folga <= FOLGA_FRENTES_MAX)) return falha('folga inválida');
+  if (conflitoComPreenchimento(cx, ret, medidas, ['porta'])) {
+    return falha('já existe uma porta neste espaço: edite-a ou esvazie o espaço');
+  }
   const trabalho = copiaDoRegistro(cx);
   const area = areaDoRetangulo(trabalho, ret, m);
   if (typeof area === 'string') return falha(area);

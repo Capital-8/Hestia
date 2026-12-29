@@ -79,7 +79,8 @@ export function prepararMep(env: ToolEnv, passos: readonly Transform[], opc: Opc
   return {
     ok: true,
     gravar: () => {
-      const r = aplicarPlanoTrecho(env, plano, rotulo);
+      // Já ensaiado acima: repetir o ensaio dobraria o custo em lotes grandes (500 componentes).
+      const r = aplicarPlanoTrecho(env, plano, rotulo, { ensaiar: false });
       if (!r.ok) {
         env.say(`Bloqueado: ${r.motivo}`);
         return;

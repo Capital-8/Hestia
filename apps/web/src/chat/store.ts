@@ -5,15 +5,18 @@
  * guardado para ESTE projeto (nunca de outro). O transporte é o WS do bridge. Eventos de outra thread são ignorados. O histórico enviado já sai truncado por `fitChatHistory` (contrato congelado).
  */
 
+import { cartaoDe, criarAgenteExterno } from './agenteExterno.ts';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { newId } from '@hestia/model';
 import { createChatTransport, type ChatTransport } from './client.ts';
+import { emAppDesktop } from './nativo/portaTauri.ts';
 import { createChatPersistence } from './persistence.ts';
 import { baixarMarkdown, threadToMarkdown } from './exportar.ts';
 import { aplicarFerramenta } from './ferramentas.ts';
 import { CONVERSA_ZERADA, juntarSessoes, resumoDe, semPlaceholderVazio, tituloDe } from './sessoes.ts';
 import { criarAcoesDeSessao } from './sessoesStore.ts';
 import { criarAcoesDeModelos } from './modelosStore.ts';
+import { criarAcoesDeConfiguracao } from './configStore.ts';
 import type { ChatState, ChatStoreOptions } from './storeTypes.ts';
 
 export type { ChatSessaoResumo } from './sessoes.ts';
@@ -26,14 +29,11 @@ import {
   type ChatThread,
 } from './types.ts';
 import {
-  armazenamentoDePrefs,
-  lerConfirmarAntes,
-  lerLarguraPainel,
-  lerProvedor,
-  salvarConfirmarAntes,
-  salvarLarguraPainel,
-  salvarProvedor,
+  armazenamentoDePrefs, lerConferirVisual, lerConfirmarAntes, lerLarguraPainel, lerMovelPrefs, lerProvedor, salvarConferirVisual,
+  salvarConfirmarAntes, salvarLarguraPainel,
 } from './prefs.ts';
+import { aplicarEventoMovel, criarAcoesMovel, normalizarImagensEnvio } from './storeMovel.ts';
+import { aplicarEventoVisual } from './conferenciaVisual.ts';
 import { clampLarguraChat } from './layoutPainel.ts';
 import type { AgentClient } from '../session/wsClient.ts';
 
@@ -80,6 +80,16 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
 
     const aplicarEvento = (evento: ChatEvent): void => {
       const { thread, streaming } = get();
+      // Cartão de confirmação de escrita externa (agente MCP) chega com o id da sessão do agente: vale para o app e
+      // abre o painel para a pessoa ver, mesmo sem stream de conversa ativo.
+      if (evento.type === 'proposal') {
+        set({ proposta: cartaoDe(evento), painelAberto: true });
+        return;
+      }
+      if (evento.type === 'proposalEnd') {
+        registrarFim(evento);
+        return;
+      }
       if (!thread) return;
       if (evento.threadId !== (remoto ?? thread.id)) return;
       if (evento.type === 'delta') {
@@ -104,11 +114,6 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         set({ tools: aplicarFerramenta(get().tools, evento, agora()) });
         return;
       }
-      if (evento.type === 'proposal') {
-        if (!streaming) return;
-        set({ proposta: { proposalId: evento.proposalId, title: evento.title, summary: evento.summary } });
-        return;
-      }
       if (evento.type === 'applied') {
         set({ pedidoAplicado: evento.count, avisoDesfazer: null });
         return;
@@ -117,12 +122,19 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         set({ critico: evento.report });
         return;
       }
+      if (evento.type === 'fluxograma') {
+        set({ fluxograma: { proposta: evento.proposta } });
+        return;
+      }
+      if (evento.type === 'visual') { aplicarEventoVisual(evento, streaming, thread, trocarMensagens); return; }
+      if (aplicarEventoMovel(evento, get, set)) return;
       if (evento.type === 'done') {
         remoto = null;
         set({ streaming: false, tools: [], proposta: null });
         gravar({ ...(get().thread ?? thread), updatedAt: agora() });
         return;
       }
+      if (evento.type !== 'error') return;
       remoto = null;
       const messages = thread.messages.filter((m) => !(m.role === 'assistant' && m.text === ''));
       set({ streaming: false, tools: [], proposta: null, error: evento.message.slice(0, 300) || 'O bridge devolveu um erro.' });
@@ -137,7 +149,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       get().limparModelos();
       if (!novo) {
         remoto = null;
-        set({ modoNativo: false, info: null, infoError: null, infoLoading: false, tools: [], proposta: null });
+        set({ modoNativo: false, info: null, infoError: null, infoLoading: false, tools: [], proposta: null, fluxograma: null });
         if (get().streaming) {
           const t = get().thread;
           if (t) {
@@ -155,8 +167,12 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       cancelarEventos = novo.onEvent(aplicarEvento);
       // O bridge guarda a política só em memória: reenvia a escolha do painel a cada conexão.
       void novo.policy(get().confirmarAntes).catch(() => undefined);
+      void novo.visual?.(get().conferirVisual).catch(() => undefined);
+      void novo.movelPrefs?.(get().movelPrefs).catch(() => undefined);
       void get().refreshInfo();
     };
+
+    const { registrarFim, vincularAgenteExterno, definirPoliticaExterna, decidirExterno } = criarAgenteExterno({ get, set, agora, mensagemDe });
 
     const acoesDeSessao = criarAcoesDeSessao<ChatState>({
       get,
@@ -194,21 +210,36 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       configModel: lembrado?.model ?? '',
       tools: [],
       confirmarAntes: lerConfirmarAntes(prefs),
+      conferirVisual: lerConferirVisual(prefs),
+      movelPrefs: lerMovelPrefs(prefs),
+      referencias: null,
+      etapaAtual: null,
+      rodadasRefino: [],
+      consentimentoBusca: null,
       proposta: null,
+      propostaExterna: null,
+      atividadeExterna: [],
+      avisoVencido: null,
+      dispensarAvisoVencido: () => { set({ avisoVencido: null }); },
+      fluxograma: null,
       pedidoAplicado: 0,
       desfazendo: false,
       avisoDesfazer: null,
       critico: null,
-      limparCritico() {
-        set({ critico: null });
-      },
+      limparCritico: () => { set({ critico: null }); },
       definirConfirmar(valor) {
-        set({ confirmarAntes: valor });
-        salvarConfirmarAntes(prefs, valor);
+        set({ confirmarAntes: valor }); salvarConfirmarAntes(prefs, valor);
         void transporte?.policy(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
+        definirPoliticaExterna(valor);
       },
+      definirConferirVisual(valor) {
+        set({ conferirVisual: valor }); salvarConferirVisual(prefs, valor);
+        void transporte?.visual?.(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
+      },
+      ...criarAcoesMovel({ get, set, prefs, transporte: () => transporte, mensagemDe }),
       async decidir(aplicar) {
-        const { proposta } = get();
+        const { proposta, propostaExterna } = get();
+        if (!proposta && propostaExterna) return decidirExterno(propostaExterna.proposalId, aplicar);
         if (!proposta || !transporte) return;
         set({ proposta: null });
         try {
@@ -217,6 +248,9 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           set({ error: mensagemDe(erro) });
         }
       },
+      aprovarFluxograma: async (mensagem) => { set({ fluxograma: null }); await get().send(mensagem); },
+      ajustarFluxograma: async (mensagem) => { set({ fluxograma: null }); await get().send(mensagem); },
+      cancelarFluxograma: () => { set({ fluxograma: null }); },
       async desfazerPedido() {
         const atual = transporte;
         if (!atual || get().pedidoAplicado <= 0 || get().desfazendo) return;
@@ -236,6 +270,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       modelosBaseUrl: null,
       modelosProvedor: null,
       setTransport: anexar,
+      vincularAgenteExterno,
       abrirPainel() {
         set({ painelAberto: true, ...(get().info?.configured === false ? { configOpen: true, configError: null } : {}) });
       },
@@ -257,48 +292,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       closeConfig() {
         set({ configOpen: false, configError: null });
       },
-      async configurar(request) {
-        const atual = transporte;
-        if (!atual) {
-          set({ configOpen: true, saving: false, configError: 'Conecte o bridge em loopback para configurar o provedor.' });
-          return false;
-        }
-        const baseDoCatalogo = get().modelosBaseUrl;
-        set({ saving: true, configError: null });
-        try {
-          const info = await atual.configure(request);
-          if (transporte !== atual) return false;
-          const baseUrl = request.baseUrl.trim();
-          set({
-            info,
-            saving: false,
-            configError: null,
-            configOpen: !info.configured,
-            configBaseUrl: baseUrl,
-            configModel: info.model,
-          });
-          // Outra base é outro catálogo: some com a lista antiga (a chave fica fora disso).
-          if (baseDoCatalogo !== null && baseDoCatalogo !== baseUrl) get().limparModelos();
-          if (info.configured) salvarProvedor(prefs, { baseUrl, model: info.model });
-          return info.configured;
-        } catch (erro) {
-          if (transporte === atual) set({ saving: false, configOpen: true, configError: mensagemDe(erro) });
-          return false;
-        }
-      },
-      async esquecerChave() {
-        const atual = transporte;
-        if (!atual?.esquecerChave) return;
-        set({ saving: true, configError: null });
-        try {
-          const info = await atual.esquecerChave();
-          if (transporte !== atual) return;
-          get().limparModelos();
-          set({ info, saving: false, configError: null, configOpen: true });
-        } catch (erro) {
-          if (transporte === atual) set({ saving: false, configError: mensagemDe(erro) });
-        }
-      },
+      ...criarAcoesDeConfiguracao({ get, set, prefs, mensagemDe, transporte: () => transporte }),
       ...acoesDeModelos,
       async load(projectId) {
         cancelarEmCurso();
@@ -351,9 +345,10 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           set({ info: null, infoError: mensagemDe(erro), infoLoading: false });
         }
       },
-      async send(texto) {
+      async send(texto, images) {
         const limpo = texto.replace(/\r\n?/g, '\n').slice(0, CHAT_LIMITS.maxMessageChars);
-        if (!limpo.trim()) return;
+        const imgs = normalizarImagensEnvio(images);
+        if (!limpo.trim() && !imgs) return;
         const { thread, projectId, streaming } = get();
         if (!thread || !projectId) {
           set({ error: 'Abra um projeto para conversar.' });
@@ -365,20 +360,31 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           return;
         }
         const agoraMs = agora();
-        const usuario: ChatMessage = { id: criarId('msg'), role: 'user', text: limpo, at: agoraMs };
+        const usuario: ChatMessage = {
+          id: criarId('msg'),
+          role: 'user',
+          text: limpo,
+          at: agoraMs,
+          ...(imgs ? { images: imgs } : {}),
+        };
         const assistente: ChatMessage = { id: criarId('msg'), role: 'assistant', text: '', at: agoraMs };
         const historico = fitChatHistory([...thread.messages, usuario]);
         const comMensagens: ChatThread = {
           ...thread,
-          title: thread.messages.length === 0 ? tituloDe(limpo) : thread.title,
+          title: thread.messages.length === 0 ? tituloDe(limpo || imgs?.[0]?.caption || 'Imagem') : thread.title,
           messages: [...thread.messages, usuario, assistente],
           updatedAt: agoraMs,
         };
         remoto = null;
-        set({ thread: comMensagens, sessoes: juntarSessoes(get().sessoes, comMensagens), streaming: true, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
+        set({ thread: comMensagens, sessoes: juntarSessoes(get().sessoes, comMensagens), streaming: true, error: null, tools: [], proposta: null, fluxograma: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
         void persistencia.save({ ...comMensagens, messages: [...thread.messages, usuario] }).catch(() => undefined);
         try {
-          const resposta = await transporte.send({ threadId: thread.id, projectId, messages: historico });
+          const resposta = await transporte.send({
+            threadId: thread.id,
+            projectId,
+            messages: historico,
+            ...(get().referencias ? { referencias: get().referencias } : {}),
+          });
           if (get().thread?.id === thread.id) remoto = resposta.threadId;
         } catch (erro) {
           const atual = get().thread;
@@ -396,7 +402,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         const id = remoto ?? thread.id;
         remoto = null;
         // O que já estava em execução não vai terminar: some com o status "running" (o "done" fica como histórico).
-        set({ streaming: false, proposta: null, tools: get().tools.filter((f) => f.status !== 'running') });
+        set({ streaming: false, proposta: null, fluxograma: null, tools: get().tools.filter((f) => f.status !== 'running') });
         gravar({ ...thread, messages: semPlaceholderVazio(thread.messages), updatedAt: agora() });
         if (!transporte) return;
         try {
@@ -413,7 +419,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         remoto = null;
         ++geracao;
         const resto = get().sessoes.filter((r) => r.id !== thread?.id);
-        set({ thread: nova, sessoes: resto, streaming: false, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
+        set({ thread: nova, sessoes: resto, streaming: false, error: null, tools: [], proposta: null, fluxograma: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
         if (!thread) return;
         try {
           await persistencia.remove(projectId, thread.id);
@@ -441,5 +447,8 @@ export const useChat = createChatStore();
 
 /** Liga/desliga o transporte do chat ao cliente WS ativo (o painel chama ao conectar). */
 export function bindChatAgent(agent: AgentClient | null): void {
-  useChat.getState().setTransport(agent ? createChatTransport(agent) : null);
+  const canal = agent ? createChatTransport(agent) : null;
+  // No app instalado o transporte nativo (chave no cofre) nunca é trocado nem derrubado pela ponte.
+  if (emAppDesktop()) useChat.getState().vincularAgenteExterno(canal);
+  else useChat.getState().setTransport(canal);
 }

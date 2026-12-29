@@ -93,7 +93,7 @@ pub struct VolumetricUniform {
 struct VolumetricTargets {
     width: u32,
     height: u32,
-    _texture: wgpu::Texture,
+    texture: wgpu::Texture,
     view: wgpu::TextureView,
     composite_bind: wgpu::BindGroup,
 }
@@ -309,7 +309,7 @@ impl VolumetricPass {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: VOLUMETRIC_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -330,7 +330,7 @@ impl VolumetricPass {
         self.targets = Some(VolumetricTargets {
             width: w,
             height: h,
-            _texture: texture,
+            texture,
             view,
             composite_bind,
         });
@@ -363,15 +363,59 @@ impl VolumetricPass {
         width: u32,
         height: u32,
         downscale: u32,
-        mut frame: VolumetricUniform,
+        frame: VolumetricUniform,
     ) -> bool {
-        if frame.params[0] <= 0.0 || frame.sun_dir[3] < 0.5 {
+        if self
+            .record_layer(device, queue, encoder, depth_view, shadow_bind, width, height, downscale, frame)
+            .is_none()
+        {
             return false;
         }
-        self.ensure(device, width, height, downscale);
         let Some(targets) = self.targets.as_ref() else {
             return false;
         };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("volumetric-composite"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: hdr_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.composite);
+        pass.set_bind_group(0, &targets.composite_bind, &[]);
+        pass.draw(0..3, 0..1);
+        true
+    }
+
+    /// Só a marcha, sem compor: devolve a camada (`rgb` = inscattering, `a` = transmitância) do tamanho
+    /// reduzido. A captura a lê e aplica sobre o HDR traçado. `None` = névoa desligada ou sol posto.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_layer(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        depth_view: &wgpu::TextureView,
+        shadow_bind: &wgpu::BindGroup,
+        width: u32,
+        height: u32,
+        downscale: u32,
+        mut frame: VolumetricUniform,
+    ) -> Option<&wgpu::Texture> {
+        if frame.params[0] <= 0.0 || frame.sun_dir[3] < 0.5 {
+            return None;
+        }
+        self.ensure(device, width, height, downscale);
+        let targets = self.targets.as_ref()?;
         frame.screen = [targets.width as f32, targets.height as f32, width as f32, height as f32];
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&frame));
         let io = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -410,26 +454,7 @@ impl VolumetricPass {
             pass.set_bind_group(2, shadow_bind, &[]);
             pass.draw(0..3, 0..1);
         }
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("volumetric-composite"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: hdr_view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_pipeline(&self.composite);
-        pass.set_bind_group(0, &targets.composite_bind, &[]);
-        pass.draw(0..3, 0..1);
-        true
+        Some(&targets.texture)
     }
 }
 

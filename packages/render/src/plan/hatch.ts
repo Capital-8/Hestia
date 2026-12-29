@@ -1,24 +1,63 @@
 import type { Polygon, Vec2 } from '@hestia/geom';
-import type { HatchKind } from '@hestia/model';
-import { PRIM_HATCHES, type HatchPrim } from './hatchDefs.ts';
+import { hatchFamilies, type HatchKind, type TamanhoPeca } from '@hestia/model';
+import { familyStrokes } from './hatchGen.ts';
 import type { HachuraPapel } from './types.ts';
 
 /** Espaçamento entre linhas paralelas da hachura, em metros (o mesmo passo do padrão anterior de 16 px por 0,2 m). */
 export const HATCH_SPACING = 0.05;
+/** Módulo de referência das tramas no tamanho real (o mesmo de `hatchPatterns.ts`). */
+const REF_TRAMA_M = 0.05;
+/** Mínimo em pixels entre linhas para o padrão real ainda ser desenhado (abaixo vira mancha: omite). */
+export const HATCH_MIN_PITCH_PX = 3;
+/** Mínimo em mm de papel entre linhas para o padrão real sair no papel (abaixo omite). */
+export const HATCH_MIN_PITCH_MM = 0.8;
 /** Espessura das linhas de hachura, em pixels de tela: não engrossa nem afina com o zoom. */
 export const HATCH_PX = 1;
 /** Espessura e comprimento do ponto do padrão `dots`. */
 export const DOT_PX = 2;
 export const DOT_LEN = 0.0125;
 
-/** Segmento de hachura em metros. `dot` marca um ponto (traço curto de `DOT_PX`) em vez de uma linha de `HATCH_PX`. */
+/** Diâmetro do ponto dos padrões (grãos e agregado) em fração do ponto de `dots`. */
+export const POINT_FACTOR = 0.75;
+
+/**
+ * Segmento de hachura em metros. `dot` marca um ponto (traço curto de `DOT_PX`) em vez de uma linha de `HATCH_PX`; `point`
+ * marca o ponto redondo dos padrões (segmento curtíssimo centrado nele).
+ */
 export interface HatchSegment {
   a: Vec2;
   b: Vec2;
   dot?: boolean;
+  point?: boolean;
 }
 
 const cache = new WeakMap<Polygon, Map<string, HatchSegment[]>>();
+/** Cache por conteúdo do contorno: um projeto resolvido de novo (mover um elemento) reusa o traço dos não alterados. */
+const contentCache = new Map<string, HatchSegment[]>();
+const CONTENT_CACHE_MAX = 8192;
+const stats = { geracoes: 0, reusos: 0 };
+
+/** Assinatura estável dos anéis (coordenadas em metros) para o cache por conteúdo. */
+function assinaturaPoligono(poly: Polygon): string {
+  let s = '';
+  for (const ring of poly) {
+    s += '[';
+    for (const p of ring) s += `${p.x},${p.y};`;
+    s += ']';
+  }
+  return s;
+}
+
+/** Contadores do cache de segmentos (CPU/folha): o mesmo contorno e padrão não são recalculados. */
+export function estatisticasSegmentosHachura(): { geracoes: number; reusos: number } {
+  return { ...stats };
+}
+
+/** Zera os contadores do cache de segmentos. */
+export function zerarEstatisticasSegmentosHachura(): void {
+  stats.geracoes = 0;
+  stats.reusos = 0;
+}
 
 /**
  * Hachura vetorial de um contorno: segmentos recortados à região (regra par-ímpar, então furos ficam vazios), em metros.
@@ -26,19 +65,31 @@ const cache = new WeakMap<Polygon, Map<string, HatchSegment[]>>();
  * a mesma identidade que o triangulado de `gpuPlan` usa. `spacing` é o passo base em metros (padrão `HATCH_SPACING`); o
  * estilo de prancha o calcula em mm de papel pela escala da vista, e o comprimento do ponto acompanha (um quarto do passo).
  */
-export function hatchSegments(poly: Polygon, kind: HatchKind, spacing: number = HATCH_SPACING, angleDeg = 0): HatchSegment[] {
+export function hatchSegments(poly: Polygon, kind: HatchKind, spacing: number = HATCH_SPACING, angleDeg = 0, tamanho?: TamanhoPeca): HatchSegment[] {
   if (kind === 'none' || kind === 'solid') return [];
+  const tk = tamanho && Number.isFinite(tamanho.larguraM) && Number.isFinite(tamanho.alturaM) && tamanho.larguraM > 0 && tamanho.alturaM > 0
+    ? `@t${tamanho.larguraM}x${tamanho.alturaM}`
+    : '';
+  const key = `${kind}@${spacing}${tk}${angleDeg === 0 ? '' : `@${angleDeg}`}`;
   let byKind = cache.get(poly);
+  if (byKind) {
+    const hit = byKind.get(key);
+    if (hit) { stats.reusos++; return hit; }
+  }
+  const ck = `${key}|${assinaturaPoligono(poly)}`;
+  let out = contentCache.get(ck);
+  if (out) stats.reusos++;
+  else {
+    stats.geracoes++;
+    out = angleDeg === 0 ? build(poly, kind, spacing, tamanho) : buildRotated(poly, kind, spacing, angleDeg, tamanho);
+    if (contentCache.size >= CONTENT_CACHE_MAX) contentCache.clear();
+    contentCache.set(ck, out);
+  }
   if (!byKind) {
     byKind = new Map();
     cache.set(poly, byKind);
   }
-  const key = angleDeg === 0 ? `${kind}@${spacing}` : `${kind}@${spacing}@${angleDeg}`;
-  let out = byKind.get(key);
-  if (!out) {
-    out = angleDeg === 0 ? build(poly, kind, spacing) : buildRotated(poly, kind, spacing, angleDeg);
-    byKind.set(key, out);
-  }
+  byKind.set(key, out);
   return out;
 }
 
@@ -47,165 +98,28 @@ export function hatchSegments(poly: Polygon, kind: HatchKind, spacing: number = 
  * o padrão de sempre e gira os segmentos de volta. Com ângulo 0 não passa por aqui, então as hachuras dos materiais
  * saem exatamente como antes.
  */
-function buildRotated(poly: Polygon, kind: HatchKind, spacing: number, angleDeg: number): HatchSegment[] {
+function buildRotated(poly: Polygon, kind: HatchKind, spacing: number, angleDeg: number, tamanho?: TamanhoPeca): HatchSegment[] {
   const a = (angleDeg * Math.PI) / 180;
   const c = Math.cos(a);
   const s = Math.sin(a);
   const turn = (p: Vec2, k: number): Vec2 => ({ x: c * p.x - k * s * p.y, y: k * s * p.x + c * p.y });
   const back = poly.map((ring) => ring.map((p) => turn(p, -1)));
-  return build(back, kind, spacing).map((g) => ({ a: turn(g.a, 1), b: turn(g.b, 1), ...(g.dot ? { dot: true } : {}) }));
+  return build(back, kind, spacing, tamanho).map((g) => ({ a: turn(g.a, 1), b: turn(g.b, 1), ...(g.dot ? { dot: true } : {}), ...(g.point ? { point: true } : {}) }));
 }
 
-function build(poly: Polygon, kind: HatchKind, spacing: number): HatchSegment[] {
-  const P = spacing;
-  const dotLen = P / 4;
-  const gessoOn = (10 / 16) * P;
+function build(poly: Polygon, kind: HatchKind, p: number, tamanho?: TamanhoPeca): HatchSegment[] {
   const out: HatchSegment[] = [];
-  const line = (a: Vec2, b: Vec2): void => {
-    out.push({ a, b });
-  };
-  if (kind === 'diagonal') scanLines(poly, Math.PI / 4, P, line);
-  if (kind === 'cross') {
-    scanLines(poly, Math.PI / 4, P, line);
-    scanLines(poly, -Math.PI / 4, P, line);
-  }
-  if (kind === 'gesso') {
-    scanLines(poly, 0, P, (a, b, _d, u0, u1) => {
-      // Trechos pintados a cada passo: a linha horizontal é cortada em traços de gessoOn.
-      for (let k = Math.floor(u0 / P); k * P < u1; k++) {
-        const s = Math.max(u0, k * P);
-        const e = Math.min(u1, k * P + gessoOn);
-        if (e - s > 1e-9) line(pointAt(a, b, s, u0, u1), pointAt(a, b, e, u0, u1));
-      }
+  const real = tamanho !== undefined && Number.isFinite(tamanho.larguraM) && Number.isFinite(tamanho.alturaM) && tamanho.larguraM > 0 && tamanho.alturaM > 0;
+  const passo = real ? 1 : p;
+  const pontoMeio = (real ? REF_TRAMA_M * Math.min(tamanho!.larguraM, tamanho!.alturaM) : p) / 16;
+  for (const f of hatchFamilies(kind, real ? tamanho : undefined)) {
+    familyStrokes(poly, f, passo, (a, b, stroke) => {
+      if (stroke === 'line') out.push({ a, b });
+      else if (stroke === 'thick') out.push({ a, b, dot: true });
+      else out.push({ a: { x: a.x - pontoMeio, y: a.y }, b: { x: a.x + pontoMeio, y: a.y }, dot: true, point: true });
     });
   }
-  if (kind === 'dots') {
-    scanLines(poly, 0, P, (a, b, _d, u0, u1) => {
-      // Um ponto por passo, no meio do passo: a grade é a mesma das linhas, deslocada meio passo.
-      for (let k = Math.floor(u0 / P); k * P < u1; k++) {
-        const s = k * P + P / 2;
-        if (s < u0 || s + dotLen > u1) continue;
-        out.push({ a: pointAt(a, b, s, u0, u1), b: pointAt(a, b, s + dotLen, u0, u1), dot: true });
-      }
-    });
-  }
-  if (kind === 'brick') {
-    // Alvenaria: família principal a 45° no passo base e a família cruzada a −45° três vezes mais espaçada.
-    scanLines(poly, Math.PI / 4, P, line);
-    scanLines(poly, -Math.PI / 4, 3 * P, line);
-  }
-  if (kind === 'concrete') {
-    // Concreto: poucas retas a 45° e uma malha de pontos com linhas alternadas deslocadas meio passo.
-    scanLines(poly, Math.PI / 4, 3 * P, line);
-    const step = 1.3 * P;
-    scanLines(poly, 0, step, (a, b, _d, u0, u1) => {
-      const offset = Math.round(a.y / step) % 2 !== 0 ? step / 2 : 0;
-      for (let s = Math.ceil((u0 - offset) / step) * step + offset; s + dotLen <= u1 + 1e-9; s += step) {
-        if (s < u0 - 1e-9) continue;
-        out.push({ a: pointAt(a, b, s, u0, u1), b: pointAt(a, b, s + dotLen, u0, u1), dot: true });
-      }
-    });
-  }
-  if (kind === 'timber') scanLines(poly, 0, 0.8 * P, line);
-  if (kind === 'insulation') {
-    // Isolante: tracejado a 45° no passo base; pintado 1,5p, vazio 0,75p, fase 0 na origem da reta.
-    scanLines(poly, Math.PI / 4, P, (a, b, _d, u0, u1) =>
-      dashed(a, b, u0, u1, 1.5 * P, 0.75 * P, line),
-    );
-  }
-  if (kind === 'earth') {
-    // Terra: tracejado a −45° com passo 2p; pintado p, vazio p, fase 0 na origem da reta.
-    scanLines(poly, -Math.PI / 4, 2 * P, (a, b, _d, u0, u1) =>
-      dashed(a, b, u0, u1, P, P, line),
-    );
-  }
-  const prims = PRIM_HATCHES[kind];
-  if (prims) for (const pr of prims) primSegments(poly, pr, P, dotLen, out);
   return out;
-}
-
-/** Segmentos de uma primitiva de `hatchDefs.ts` num contorno, com o passo base `P` e o ponto de `dotLen`. */
-function primSegments(poly: Polygon, pr: HatchPrim, P: number, dotLen: number, out: HatchSegment[]): void {
-  if (pr.t === 'line') {
-    const dashedLine = pr.on !== undefined && pr.off !== undefined;
-    scanLines(poly, (pr.ang * Math.PI) / 180, pr.pitch * P, (a, b, _d, u0, u1) => {
-      if (!dashedLine) out.push({ a, b });
-      else dashed(a, b, u0, u1, pr.on! * P, pr.off! * P, (p, q) => out.push({ a: p, b: q }), (pr.phase ?? 0) * P);
-    }, (pr.shift ?? 0) * P);
-    return;
-  }
-  const step = pr.pitch * P;
-  scanLines(poly, 0, step, (a, b, _d, u0, u1) => {
-    const offset = Math.round(a.y / step) % 2 !== 0 ? step / 2 : 0;
-    for (let s = Math.ceil((u0 - offset) / step) * step + offset; s + dotLen <= u1 + 1e-9; s += step) {
-      if (s < u0 - 1e-9) continue;
-      out.push({ a: pointAt(a, b, s, u0, u1), b: pointAt(a, b, s + dotLen, u0, u1), dot: true });
-    }
-  });
-}
-
-type Emit = (a: Vec2, b: Vec2, d: Vec2, u0: number, u1: number) => void;
-
-/**
- * Linhas paralelas à direção `ang`, espaçadas em `spacing` (perpendicular). Para cada linha, as interseções com as arestas
- * de todos os anéis são ordenadas ao longo da direção e pareadas: o trecho entre a 1ª e a 2ª fica dentro, o seguinte fora.
- * Vértices exatamente sobre a linha contam pelo lado de baixo (regra de meia-aberta), para não duplicar nem perder cruzamentos.
- */
-function scanLines(poly: Polygon, ang: number, spacing: number, emit: Emit, offset = 0): void {
-  const d = { x: Math.cos(ang), y: Math.sin(ang) };
-  const n = { x: -d.y, y: d.x };
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const ring of poly) {
-    for (const p of ring) {
-      const s = p.x * n.x + p.y * n.y;
-      if (s < lo) lo = s;
-      if (s > hi) hi = s;
-    }
-  }
-  if (!Number.isFinite(lo)) return;
-  for (let k = Math.ceil((lo - offset) / spacing); k * spacing + offset <= hi; k++) {
-    const c = k * spacing + offset;
-    const us: number[] = [];
-    for (const ring of poly) {
-      for (let i = 0; i < ring.length; i++) {
-        const p = ring[i]!;
-        const q = ring[(i + 1) % ring.length]!;
-        const s0 = p.x * n.x + p.y * n.y - c;
-        const s1 = q.x * n.x + q.y * n.y - c;
-        if ((s0 > 0) === (s1 > 0)) continue;
-        const t = s0 / (s0 - s1);
-        const x = p.x + (q.x - p.x) * t;
-        const y = p.y + (q.y - p.y) * t;
-        us.push(x * d.x + y * d.y);
-      }
-    }
-    us.sort((x, y) => x - y);
-    for (let j = 0; j + 1 < us.length; j += 2) {
-      const u0 = us[j]!;
-      const u1 = us[j + 1]!;
-      if (u1 - u0 < 1e-9) continue;
-      const a = { x: n.x * c + d.x * u0, y: n.y * c + d.y * u0 };
-      const b = { x: n.x * c + d.x * u1, y: n.y * c + d.y * u1 };
-      emit(a, b, d, u0, u1);
-    }
-  }
-}
-
-/** Ponto na linha `a`→`b` (extremos de `u0`..`u1`) no parâmetro `u`, em metros. */
-function pointAt(a: Vec2, b: Vec2, u: number, u0: number, u1: number): Vec2 {
-  const t = (u - u0) / (u1 - u0);
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-}
-
-/** Trechos pintados de um tracejado com fase 0 na origem da reta (parâmetro `u`), recortados a `[u0, u1]`. */
-function dashed(a: Vec2, b: Vec2, u0: number, u1: number, on: number, gap: number, emit: (a: Vec2, b: Vec2) => void, phase = 0): void {
-  const period = on + gap;
-  for (let k = Math.floor((u0 - phase) / period); k * period + phase < u1; k++) {
-    const s = Math.max(u0, k * period + phase);
-    const e = Math.min(u1, k * period + phase + on);
-    if (e - s > 1e-9) emit(pointAt(a, b, s, u0, u1), pointAt(a, b, e, u0, u1));
-  }
 }
 
 /** Passo base da hachura em prancha, em mm de papel (o mesmo da folha: `HATCH_PITCH_MM`). */

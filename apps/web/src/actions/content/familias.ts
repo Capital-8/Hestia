@@ -27,7 +27,10 @@ type ValorDeParametro = number | string | boolean;
 function familiaDe(valor: JsonValue | undefined, campo: string): { family: Familia; id: string } {
   const bruto = objeto(valor, campo);
   const family = bruto as unknown as Familia;
-  const problema = familyIssue(family);
+  const problema =
+    !Array.isArray(family.parametros) || !Array.isArray(family.planos) || !Array.isArray(family.pecas) || !Array.isArray(family.tipos)
+      ? 'faltam listas obrigatórias (parametros, planos, pecas e tipos do formato completo)'
+      : familyIssue(family);
   if (problema) {
     throw new ActionError('invalid_params', `família inválida: ${problema}`, {
       familyId: typeof bruto.id === 'string' ? bruto.id : null,

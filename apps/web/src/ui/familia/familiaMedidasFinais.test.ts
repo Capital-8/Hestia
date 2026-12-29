@@ -16,7 +16,7 @@ describe('medidas finais no store', () => {
     expect(padraoL()).toBe(800);
   });
   it('recusa devolve o motivo e não cria passo', () => {
-    expect(estado().executar('Medidas finais', (f) => definirMedidaFinal(f, 'L', 20))).toBe('a medida precisa estar entre 50 e 10000 mm');
+    expect(estado().executar('Medidas finais', (f) => definirMedidaFinal(f, 'L', 20))).toBe('A medida precisa estar entre 50 e 10000 mm');
     expect(estado().historico.podeDesfazer).toBe(false);
     expect(padraoL()).toBe(800);
   });

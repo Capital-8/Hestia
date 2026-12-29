@@ -57,6 +57,22 @@
   white-space: nowrap;
 }
 
+.chat-ia-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.chat-ia-aviso > span {
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .chat-sub {
   display: flex;
   align-items: center;
@@ -429,4 +445,65 @@
 .chat-critico-msg {
   font-size: 11px;
   line-height: 1.32;
+}
+
+.chat-msg-imagens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.chat-msg-imagens .btn {
+  padding: 2px;
+  line-height: 0;
+}
+
+.chat-msg-mini {
+  display: block;
+  width: 72px;
+  height: 54px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+}
+
+.chat-msg-ampliada-img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+  object-fit: contain;
+  border-radius: var(--r);
+  background: #fff;
+}
+
+/* Acima de menus e janelas: um pedido de alteração pendente não pode ficar escondido. */
+.chat-vaga {
+  height: var(--altura-vaga, 0px);
+  flex: none;
+}
+
+.chat-flutuante {
+  position: fixed;
+  left: var(--left, auto);
+  top: var(--top, auto);
+  right: var(--right, 12px);
+  bottom: var(--bottom, 40px);
+  z-index: 9600;
+  width: var(--width, min(340px, calc(100vw - 24px)));
+  background: var(--sheet);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.chat-flutuante .chat-proposta {
+  margin: 0;
+}
+
+/* Assistente local ligado sem chave é o normal, não um problema. */
+.chat-aviso.chat-aviso-info {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--sheet));
 }

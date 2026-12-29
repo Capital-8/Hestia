@@ -1,6 +1,8 @@
 import { LIMITES_CORPO, type Perfil } from '@hestia/model';
 import { aplicarCantosNoPoligono } from './corposCanto.ts';
 import type { PerfilResolvido } from './corposTipos.ts';
+import { dentroDoLaco, resolverLaco } from './corposLaco.ts';
+import { ladosDoCirculo, trechosDoArco } from './corposCurvas.ts';
 
 /*
  * Perfis de seção resolvidos (CONTRATO.md §2.2): cada perfil vira um polígono (u, v) em METROS, com contorno externo
@@ -22,6 +24,7 @@ const SEGMENTOS_MINIMO = 8;
 const SEGMENTOS_MAXIMO = LIMITES_CORPO.segmentosCirculo;
 /** Segmentos de cada canto arredondado do retângulo (CONTRATO §2.2). */
 const SEGMENTOS_CANTO = 6;
+const SEGMENTOS_CANTO_PEQUENO = 3;
 /** Área abaixo disto (em metros quadrados; 1 mm quadrado vale 1e-6) conta como polígono sem área. */
 const AREA_MINIMA = 1e-9;
 
@@ -42,8 +45,29 @@ const ERRO = {
   aba: 'perfil: espessura precisa ser menor que as duas abas',
 } as const;
 
+export interface OpcoesPerfil {
+  /**
+   * Reduz os cantos arredondados de peças pequenas (até 200 mm) a 3 trechos em vez de 6. Desligado nas famílias de
+   * mobiliário e nas demais que preservam a malha exata; ligado nas elétricas/preventivo/quadro e por padrão em chamadas diretas.
+   */
+  reduzirPequenos?: boolean;
+  /** Formas novas: círculos e cantos sem número explícito ganham trechos conforme o raio. */
+  curvasPeloRaio?: boolean;
+}
+
 /** Resolve um perfil. `avaliar` devolve o valor em mm de uma fórmula (ou a contagem, para `segmentos`). */
-export function resolverPerfil(perfil: Perfil, avaliar: Avaliar): ResultadoPerfil {
+export function resolverPerfil(perfil: Perfil, avaliar: Avaliar, opcoes: OpcoesPerfil = {}): ResultadoPerfil {
+  if (perfil.tipo === 'contorno') return resolverContorno(perfil, avaliar);
+  const fino = opcoes.curvasPeloRaio === true;
+  if (fino && perfil.tipo === 'circulo' && perfil.segmentos === undefined) {
+    const d = positiva(avaliar, perfil.diametro);
+    if (!d.ok) return d;
+    return { ok: true, perfil: { externo: plano(ccw(circuloPts(d.v / 2, ladosDoCirculo(d.v / 2)))), furos: [] } };
+  }
+  if (fino && perfil.tipo === 'retangulo' && perfil.raio !== undefined) {
+    const r = resolverLaco({ tipo: 'retangulo', largura: perfil.largura, altura: perfil.altura, raio: perfil.raio }, avaliar, 'perfil');
+    return r.ok ? { ok: true, perfil: { externo: plano(r.pts), furos: [] } } : r;
+  }
   const r = secao(perfil, avaliar);
   if (!r.ok) return { ok: false, erro: r.erro };
   let { externo, furos } = r.v;
@@ -53,14 +77,39 @@ export function resolverPerfil(perfil: Perfil, avaliar: Avaliar): ResultadoPerfi
     const ch = raio(avaliar, perfil.chanfroCanto, 'chanfro');
     if (!ch.ok) return ch;
     if (rc.v > 0 || ch.v > 0) {
-      externo = aplicarCantosNoPoligono(externo, rc.v, ch.v, SEGMENTOS_CANTO);
-      furos = furos.map((f) => aplicarCantosNoPoligono(f, rc.v, ch.v, SEGMENTOS_CANTO));
+      // Cantos de peças pequenas (até 200 mm) usam 3 trechos; peças de porte (móveis, esquadrias, bancadas) mantêm os 6.
+      let segsCanto = SEGMENTOS_CANTO;
+      if (fino) segsCanto = trechosDoArco(Math.max(rc.v, ch.v), Math.PI / 2);
+      else if (opcoes.reduzirPequenos !== false) {
+        let maxDim = 0;
+        for (const [x, y] of externo) maxDim = Math.max(maxDim, Math.abs(x), Math.abs(y));
+        if (maxDim * 2 <= 0.2 && Math.max(rc.v, ch.v) >= 0.0008) segsCanto = SEGMENTOS_CANTO_PEQUENO;
+      }
+      externo = aplicarCantosNoPoligono(externo, rc.v, ch.v, segsCanto);
+      furos = furos.map((f) => aplicarCantosNoPoligono(f, rc.v, ch.v, segsCanto));
     }
   }
   return { ok: true, perfil: { externo: plano(externo), furos: furos.map(plano) } };
 }
 
-function secao(perfil: Perfil, avaliar: Avaliar): Res<Secao> {
+function resolverContorno(perfil: Extract<Perfil, { tipo: 'contorno' }>, avaliar: Avaliar): ResultadoPerfil {
+  const externo = resolverLaco(perfil.externo, avaliar, 'perfil: contorno');
+  if (!externo.ok) return externo;
+  if ((perfil.furos?.length ?? 0) > LIMITES_CORPO.furosContorno) return falha(`perfil: o contorno aceita no máximo ${LIMITES_CORPO.furosContorno} furos`);
+  const furos: Pt[][] = [];
+  for (const [k, laco] of (perfil.furos ?? []).entries()) {
+    const r = resolverLaco(laco, avaliar, `perfil: furo ${k + 1}`);
+    if (!r.ok) return r;
+    if (!r.pts.every((p) => dentroDoLaco(p, externo.pts))) return falha(`perfil: o furo ${k + 1} sai do contorno`);
+    for (const [j, outro] of furos.entries()) {
+      if (r.pts.some((p) => dentroDoLaco(p, outro)) || outro.some((p) => dentroDoLaco(p, r.pts))) return falha(`perfil: os furos ${j + 1} e ${k + 1} se sobrepõem`);
+    }
+    furos.push(r.pts);
+  }
+  return { ok: true, perfil: { externo: plano(externo.pts), furos: furos.map((f) => plano(cw(f))), furosArredondados: true } };
+}
+
+function secao(perfil: Exclude<Perfil, { tipo: 'contorno' }>, avaliar: Avaliar): Res<Secao> {
   switch (perfil.tipo) {
     case 'circulo': {
       const d = positiva(avaliar, perfil.diametro);
@@ -228,6 +277,7 @@ function segmentosDe(avaliar: Avaliar, expr: string | undefined): Res<number> {
   return bem(n);
 }
 
+
 /** Regra comum de I, U e T (CONTRATO §2.2): mesa não pode ocupar a altura toda, e a alma cabe na largura. */
 function erroMesaAlma(h: number, b: number, tw: number, tf: number): string | null {
   if (2 * tf >= h) return ERRO.mesa;
@@ -259,17 +309,20 @@ function retanguloPts(largura: number, altura: number): Pt[] {
 function retanguloArredondadoPts(largura: number, altura: number, r: number): Pt[] {
   const hw = largura / 2;
   const hh = altura / 2;
+  // O desenho dos cantos também limita o raio à metade do menor lado, para qualquer família: acima disso o arco viraria
+  // do lado de dentro e cruzaria a própria figura.
+  const raio = Math.min(Math.max(0, r), Math.min(largura, altura) / 2);
   const cantos: [number, number, number][] = [
-    [hw - r, -hh + r, -Math.PI / 2],
-    [hw - r, hh - r, 0],
-    [-hw + r, hh - r, Math.PI / 2],
-    [-hw + r, -hh + r, Math.PI],
+    [hw - raio, -hh + raio, -Math.PI / 2],
+    [hw - raio, hh - raio, 0],
+    [-hw + raio, hh - raio, Math.PI / 2],
+    [-hw + raio, -hh + raio, Math.PI],
   ];
   const pts: Pt[] = [];
   for (const [cx, cy, inicio] of cantos) {
     for (let k = 0; k <= SEGMENTOS_CANTO; k++) {
       const angulo = inicio + (Math.PI / 2) * (k / SEGMENTOS_CANTO);
-      pts.push([cx + r * Math.cos(angulo), cy + r * Math.sin(angulo)]);
+      pts.push([cx + raio * Math.cos(angulo), cy + raio * Math.sin(angulo)]);
     }
   }
   return pts;

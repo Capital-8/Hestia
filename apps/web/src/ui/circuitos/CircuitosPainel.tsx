@@ -40,6 +40,7 @@ export function CircuitosPainel(): ReactElement {
     onPotencia: (circuitoId, componenteId, potenciaVA, fator) => rodar(() => acao.definirPotencia(alvo, circuitoId, { componenteId, potenciaVA, ...(fator !== undefined ? { fator } : {}) })),
     onTirar: (componenteId) => rodar(() => acao.tirarPonto(alvo, componenteId)),
     onRenomearQuadro: (id, nome) => rodar(() => acao.renomearQuadro(alvo, id, nome)),
+    onSelecionar: (id) => useUi.setState({ circuitoDestaque: id, moduloDestaque: null }),
   };
   return <CircuitosView consulta={consulta} selecionados={selecionados} ignorados={ignorados} erro={erro} aviso={aviso} acoes={acoes} comprimentos={comprimentos} />;
 }

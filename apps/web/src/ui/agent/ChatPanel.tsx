@@ -1,64 +1,35 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { arquivoParaChatImage, imagensDoDataTransfer } from '../../chat/anexoImagem.ts';
 import { FerramentasStatus } from '../../chat/FerramentasStatus.tsx';
-import { lerParametrosConexaoDaUrl } from '../../chat/autoConnect.ts';
 import { formatarData } from '../../chat/exportar.ts';
-import { useChatI18n, type ChatStrings } from '../../chat/i18n.ts';
+import { useChatI18n } from '../../chat/i18n.ts';
 import { emAppDesktop } from '../../chat/nativo/portaTauri.ts';
 import { bindChatAgent, useChat } from '../../chat/store.ts';
-import type { ChatMessage, ChatRole } from '../../chat/types.ts';
-import { agentClient, connectAgent, disconnectAgent, useAgentUi } from '../../session/store.ts';
-import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
-import { Botao } from '../kit/index.ts';
-import { ChatConfigForm } from './ChatConfigForm.tsx';
-import { ChatConnect } from './ChatConnect.tsx';
+import { CHAT_LIMITS, type ChatImage } from '../../chat/types.ts';
+import { useT } from '../../editor/i18n.ts';
+import { useUi } from '../../editor/state.ts';
+import { disconnectAgent, useAgentUi } from '../../session/store.ts';
+import { Botao, vars } from '../kit/index.ts';
+import { CartaoEtapaMovel } from './CartaoEtapaMovel.tsx';
+import { CartaoReferencias } from './CartaoReferencias.tsx';
+import { CartaoRefino } from './CartaoRefino.tsx';
 import { ChatCritico } from './ChatCritico.tsx';
+import { Mensagem } from './ChatMensagem.tsx';
+import { FluxogramaChat } from './FluxogramaChat.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
+import { useLinhasDoPedido } from './textoPedido.ts';
+import { usePassos } from '../../chat/passos.ts';
+import { definirVaga, useVagaPedido } from './vagaPedido.ts';
+import { useAssistenteLocal } from '../../session/assistenteLocal.ts';
 import { ChatSessoes } from './ChatSessoes.tsx';
+import { abrirOpcoesIA } from './OpcoesIA.tsx';
 import './chatPanel.css';
-
-function rotuloRole(role: ChatRole, s: ChatStrings): string {
-  if (role === 'system') return s.roleSystem;
-  if (role === 'user') return s.roleUser;
-  return s.roleAssistant;
-}
-
-function Mensagem({
-  mensagem,
-  ativo,
-  s,
-}: {
-  readonly mensagem: ChatMessage;
-  readonly ativo: boolean;
-  readonly s: ChatStrings;
-}): ReactElement {
-  const minha = mensagem.role === 'user';
-  const papel = rotuloRole(mensagem.role, s);
-  return (
-    <article
-      aria-label={s.messageAt(papel, formatarData(mensagem.at))}
-      className={`chat-msg ${minha ? 'chat-msg-user' : 'chat-msg-outro'}`}
-    >
-      <div className="chat-legenda">
-        {papel} · {formatarData(mensagem.at)}
-      </div>
-      <div className="chat-msg-texto">{mensagem.text || (mensagem.role === 'assistant' && ativo ? '…' : ' ')}</div>
-    </article>
-  );
-}
-
-function conexoesIniciaisDaUrl(): { readonly port: string; readonly token: string } {
-  if (typeof window === 'undefined') return { port: String(AGENT_DEFAULT_PORT), token: '' };
-  const p = lerParametrosConexaoDaUrl(window.location.search, window.location.hostname);
-  return {
-    port: String(p.port ?? AGENT_DEFAULT_PORT),
-    token: p.token ?? '',
-  };
-}
 
 /** Painel único do assistente, docado na lateral direita da área de trabalho. */
 export function ChatPanel(): ReactElement {
   const s = useChatI18n();
+  const { t } = useT();
   const thread = useChat((st) => st.thread);
   const streaming = useChat((st) => st.streaming);
   const ferramentas = useChat((st) => st.tools);
@@ -66,28 +37,30 @@ export function ChatPanel(): ReactElement {
   const info = useChat((st) => st.info);
   const infoError = useChat((st) => st.infoError);
   const infoLoading = useChat((st) => st.infoLoading);
-  const configOpen = useChat((st) => st.configOpen);
   const modoNativo = useChat((st) => st.modoNativo);
   const largura = useChat((st) => st.larguraPainel);
   const client = useAgentUi((st) => st.client);
-  const [iniciais] = useState(conexoesIniciaisDaUrl);
-  const [porta, setPorta] = useState(iniciais.port);
-  const [token, setToken] = useState(iniciais.token);
-  const [erroConexao, setErroConexao] = useState<string | null>(null);
+  const atividade = useChat((st) => st.atividadeExterna);
+  const linhas = useLinhasDoPedido();
+  const desfeitos = usePassos((st) => st.desfeitos);
+  const assistenteLigado = useAssistenteLocal((st) => st.ativo);
+  const temPedidoExterno = useChat((st) => st.propostaExterna !== null || st.avisoVencido !== null);
+  const alturaCartao = useVagaPedido((st) => st.altura);
   const [texto, setTexto] = useState('');
+  const [anexos, setAnexos] = useState<ChatImage[]>([]);
+  const [erroAnexo, setErroAnexo] = useState<string | null>(null);
+  const [arrastando, setArrastando] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const listaRef = useRef<HTMLDivElement | null>(null);
   const entradaRef = useRef<HTMLTextAreaElement | null>(null);
-  const portaRef = useRef<HTMLInputElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const menuAberto = useUi((u) => u.fileMenu);
   const desktop = emAppDesktop();
   const conectado = desktop ? modoNativo : client.status === 'ready';
-  const ocupado = client.status === 'connecting' || client.status === 'pairing';
-  const erroDe = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
   useEffect(() => {
     if (conectado) entradaRef.current?.focus();
-    else portaRef.current?.focus();
   }, [conectado]);
 
   useEffect(() => {
@@ -95,29 +68,34 @@ export function ChatPanel(): ReactElement {
     if (lista) lista.scrollTop = lista.scrollHeight;
   }, [thread, streaming]);
 
-  const conectar = (): void => {
-    setErroConexao(null);
-    const numero = Number(porta);
-    if (!Number.isInteger(numero) || numero < 1024 || numero > 65535) {
-      setErroConexao(s.invalidPort);
+  const incluirArquivos = (arquivos: readonly File[]): void => {
+    if (arquivos.length === 0) return;
+    setErroAnexo(null);
+    const vagas = Math.max(0, CHAT_LIMITS.maxImages - anexos.length);
+    if (vagas === 0) {
+      setErroAnexo(t('ia_anexo_limite', { n: CHAT_LIMITS.maxImages }));
       return;
     }
-    if (token.trim().length < AGENT_MIN_TOKEN) {
-      setErroConexao(s.shortToken(AGENT_MIN_TOKEN));
-      return;
-    }
-    void connectAgent(numero, token)
-      .then(() => bindChatAgent(agentClient()))
-      .catch((e: unknown) => setErroConexao(erroDe(e)));
+    void Promise.all(arquivos.slice(0, vagas).map((f) => arquivoParaChatImage(f, f.name))).then((res) => {
+      const ok: ChatImage[] = [];
+      for (const r of res) {
+        if (r.ok) ok.push(r.image);
+        else setErroAnexo(r.motivo);
+      }
+      if (ok.length > 0) setAnexos((prev) => [...prev, ...ok].slice(0, CHAT_LIMITS.maxImages));
+    });
   };
 
   const enviar = (): void => {
-    if (!thread || streaming || !conectado || !texto.trim()) return;
+    if (!thread || streaming || !conectado || (!texto.trim() && anexos.length === 0)) return;
     const mensagem = texto;
+    const imgs = anexos;
     setTexto('');
+    setAnexos([]);
+    setErroAnexo(null);
     const id = fixarIdentidade();
     if (id !== useChat.getState().projectId) useChat.getState().renomearProjeto(id);
-    void useChat.getState().send(mensagem);
+    void useChat.getState().send(mensagem, imgs.length > 0 ? imgs : undefined);
   };
 
   const redimensionar = (e: ReactPointerEvent): void => {
@@ -147,8 +125,7 @@ export function ChatPanel(): ReactElement {
       className="chat-panel"
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
-        if (configOpen) useChat.getState().closeConfig();
-        else if (confirmando) setConfirmando(false);
+        if (confirmando) setConfirmando(false);
         else useChat.getState().fecharPainel();
       }}
     >
@@ -173,46 +150,37 @@ export function ChatPanel(): ReactElement {
           {conectado
             ? info?.configured
               ? s.configuredStatus(info.model || s.modelSelectLabel)
-              : s.notConfiguredStatus
+              : assistenteLigado
+                ? t('ia_assistente_ativo_curto')
+                : s.notConfiguredStatus
             : s.bridgeDisconnected}
         </span>
-        <Botao
-          variante="small"
-          aria-label={s.configureProvider}
-          ligado={configOpen}
-          title={s.configureProviderTitle}
-          onClick={() => {
-            if (!conectado) {
-              setErroConexao(s.connectBridgeFirst);
-              return;
-            }
-            if (configOpen) useChat.getState().closeConfig();
-            else useChat.getState().openConfig();
-          }}
-        >
-          ⚙
-        </Botao>
+        {conectado ? (
+          <Botao
+            variante="small"
+            aria-label={s.configureProvider}
+            // O menu abre por cima do botão: sem título enquanto aberto, a dica não fica presa sobre ele.
+            title={menuAberto ? undefined : s.configureProviderTitle}
+            onClick={() => abrirOpcoesIA()}
+          >
+            ⚙
+          </Botao>
+        ) : null}
         <Botao variante="small" onClick={() => useChat.getState().fecharPainel()} aria-label={s.closeAssistant}>
           ×
         </Botao>
       </header>
 
-      {!desktop && !conectado && (
-        <ChatConnect
-          porta={porta}
-          token={token}
-          ocupado={ocupado}
-          mensagem={client.message}
-          erro={erroConexao}
-          portaRef={portaRef}
-          onPorta={setPorta}
-          onToken={setToken}
-          onConectar={conectar}
-          onLimparErro={() => setErroConexao(null)}
-        />
+      {!conectado && (
+        <div className="chat-ia-aviso" role="status">
+          <span className="chat-legenda">{t('ia_opcoes_chat_desconectado')}</span>
+          <Botao variante="small" onClick={() => abrirOpcoesIA()}>
+            {t('ia_opcoes_abrir')}
+          </Botao>
+        </div>
       )}
 
-      {conectado && (
+      {conectado && (!desktop || infoLoading || info?.host) && (
         <div className="chat-sub">
           <span className="chat-legenda chat-grow">
             {infoLoading
@@ -221,9 +189,7 @@ export function ChatPanel(): ReactElement {
                 : s.consultingBridge
               : info?.host
                 ? s.providerHost(info.host)
-                : desktop
-                  ? s.nativeReady
-                  : ''}
+                : ''}
           </span>
           {!desktop ? (
             <Botao
@@ -239,11 +205,9 @@ export function ChatPanel(): ReactElement {
         </div>
       )}
 
-      {conectado && configOpen && <ChatConfigForm />}
-
-      {conectado && !configOpen && info && !info.configured && (
-        <div role="status" className="chat-aviso">
-          {desktop ? s.notConfiguredBannerNative : s.notConfiguredBannerBridge}
+      {conectado && info && !info.configured && (
+        <div role="status" className={assistenteLigado ? 'chat-aviso chat-aviso-info' : 'chat-aviso'}>
+          {assistenteLigado ? t('ia_assistente_sem_chave') : desktop ? s.notConfiguredBannerNative : s.notConfiguredBannerBridge}
         </div>
       )}
 
@@ -265,9 +229,26 @@ export function ChatPanel(): ReactElement {
           thread.messages.map((m, i) => (
             <Mensagem key={m.id} mensagem={m} ativo={streaming && i === thread.messages.length - 1} s={s} />
           ))
-        ) : (
+        ) : atividade.length === 0 ? (
           <div className="chat-legenda">{s.emptyThread}</div>
-        )}
+        ) : null}
+        {atividade.map((item) => (
+          <article key={`${item.proposalId}-${item.at}`} className="chat-msg chat-msg-outro">
+            <div className="chat-legenda">
+              {t('ia_assistente_titulo')} · {formatarData(item.at)}
+            </div>
+            <div className="chat-msg-texto">
+              <strong>{t(`ia_pedido_${item.passo && desfeitos.has(item.passo) ? 'desfeito' : item.resultado}`)}</strong>
+              {linhas(item).map((linha) => (
+                <div key={linha}>{linha}</div>
+              ))}
+            </div>
+          </article>
+        ))}
+        <FluxogramaChat />
+        <CartaoReferencias />
+        <CartaoEtapaMovel />
+        <CartaoRefino />
         <FerramentasStatus ferramentas={ferramentas} />
         {streaming && ferramentas.length === 0 ? <div className="chat-legenda-italico">{s.assistantTyping}</div> : null}
       </div>
@@ -276,15 +257,69 @@ export function ChatPanel(): ReactElement {
 
       <CartaoProposta />
 
-      <footer className="chat-foot">
+      {temPedidoExterno ? <div ref={definirVaga} className="chat-vaga" style={vars({ '--altura-vaga': `${alturaCartao}px` })} /> : null}
+
+      <footer
+        className={`chat-foot${arrastando ? ' chat-drop-ativo' : ''}`}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) {
+            e.preventDefault();
+            setArrastando(true);
+          }
+        }}
+        onDragLeave={() => setArrastando(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setArrastando(false);
+          incluirArquivos(imagensDoDataTransfer(e.dataTransfer));
+        }}
+      >
         <div className="chat-legenda">{s.undoNotice}</div>
         <ControlesDeGravacao conectado={conectado} />
+        {anexos.length > 0 ? (
+          <div className="chat-anexos-barra" data-testid="chat-anexos-previa">
+            <div className="chat-anexos-lista">
+              {anexos.map((img, i) => (
+                <div key={i} className="chat-anexo-chip">
+                  <img className="chat-anexo-mini" src={`data:${img.mime};base64,${img.base64}`} alt={img.caption ?? ''} />
+                  <Botao
+                    variante="small"
+                    aria-label={t('ia_anexo_remover', { n: i + 1 })}
+                    onClick={() => setAnexos((prev) => prev.filter((_, idx) => idx !== i))}
+                  >
+                    ×
+                  </Botao>
+                </div>
+              ))}
+            </div>
+            <div className="chat-anexo-aviso" role="note">{t('ia_anexo_aviso_envio')}</div>
+          </div>
+        ) : null}
+        {erroAnexo ? <div className="chat-falha-inline" role="alert">{erroAnexo}</div> : null}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+          hidden
+          onChange={(e) => {
+            incluirArquivos(Array.from(e.target.files ?? []));
+            e.target.value = '';
+          }}
+        />
         <textarea
           ref={entradaRef}
           aria-label={s.inputLabel}
           rows={2}
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
+          onPaste={(e) => {
+            const imgs = imagensDoDataTransfer(e.clipboardData);
+            if (imgs.length > 0) {
+              e.preventDefault();
+              incluirArquivos(imgs);
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
             e.preventDefault();
@@ -300,10 +335,13 @@ export function ChatPanel(): ReactElement {
               {s.stop}
             </Botao>
           ) : (
-            <Botao variante="primary" onClick={enviar} disabled={!conectado || !thread || !texto.trim()}>
+            <Botao variante="primary" onClick={enviar} disabled={!conectado || !thread || (!texto.trim() && anexos.length === 0)}>
               {s.send}
             </Botao>
           )}
+          <Botao variante="small" disabled={!conectado || anexos.length >= CHAT_LIMITS.maxImages} onClick={() => fileRef.current?.click()}>
+            {t('ia_anexo_botao')}
+          </Botao>
           {confirmando ? (
             <>
               <span className="chat-legenda">{s.deleteSessionConfirm}</span>

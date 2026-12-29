@@ -1,3 +1,4 @@
+import { meiaAlturaLetraMm } from '@hestia/model';
 import type { SimboloResolvido } from '@hestia/engine';
 import { caixaDoSimbolo } from '@hestia/engine';
 import type { SheetPoint, ViewportParts } from './types.ts';
@@ -60,9 +61,12 @@ export function desenharSimboloNaCaixa(out: ViewportParts, simbolo: SimboloResol
       case 'polilinha':
         traco(p.pontos.map(ponto), p.fechada);
         break;
-      case 'mascara':
-        if (p.borda) traco(p.pontos.map(ponto), true);
+      case 'mascara': {
+        const pts = p.pontos.map(ponto);
+        if (p.preenchimento === true && pts.length >= 3) out.fills.push({ polygons: [[pts]], color: cor });
+        if (p.borda) traco(pts, true);
         break;
+      }
       case 'circulo': {
         const pts: Array<[number, number]> = [];
         for (let i = 0; i < PONTOS_CIRCULO; i++) {
@@ -76,8 +80,9 @@ export function desenharSimboloNaCaixa(out: ViewportParts, simbolo: SimboloResol
         traco(pontosDoArco(p.centro[0], p.centro[1], p.raio, p.inicioRad, p.fimRad).map(ponto), false);
         break;
       case 'texto': {
-        const at = ponto(p.posicao);
+        const centro = ponto(p.posicao);
         const sizeMm = Math.min(TEXTO_MAX_MM, Math.max(TEXTO_MIN_MM, p.altura * mmPorM));
+        const at = { x: centro.x, y: centro.y - meiaAlturaLetraMm(sizeMm) };
         out.texts.push({ at, text: p.texto, sizeMm, rotation: 0, center: true, color: cor });
         break;
       }

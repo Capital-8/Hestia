@@ -258,7 +258,7 @@ describe('validateOpeningShape', () => {
     it('flecha 0 ou negativa é inválida (rise-invalid, não vale)', () => {
       expect(validateOpeningShape({ kind: 'pointed', width: 1.2, height: 2, rise: 0 })).toEqual(['rise-invalid']);
     });
-    it('flecha abaixo de w/2 é o defeito do Lapin (preset Tudor, 0,3 w)', () => {
+    it('flecha abaixo de w/2 é inválida (0,3 w)', () => {
       expect(validateOpeningShape({ kind: 'pointed', width: 1.2, height: 2, rise: 0.36 })).toEqual(['pointed-rise-below-half']);
       expect(validateOpeningShape({ kind: 'pointed', width: 1.2, height: 2, rise: 0.5999 })).toEqual(['pointed-rise-below-half']);
     });

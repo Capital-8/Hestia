@@ -20,6 +20,8 @@ import { FileMenu } from './ui/FileMenu.tsx';
 import { IconDefs } from './ui/Icon.tsx';
 import { IfcImportOverlay } from './ui/IfcImportOverlay.tsx';
 import { RenderView } from './ui/render/RenderView.tsx';
+import { aquecerSheetPartsWorker } from './ui/sheet/sheetPartsWorker.ts';
+import { aquecerVista3dWorker } from './ui/sheet/vista3dCliente.ts';
 import { VisualizadorTelaCheiaHost } from './ui/render/galeria/visualizador/index.ts';
 import { fecharIntegracaoRenderViewSeExistir, agendarPreAquecimentoRender } from './render/integracao/sessaoView.ts';
 import { HomeScreen } from './ui/home/HomeScreen.tsx';
@@ -34,6 +36,9 @@ import { ProximoPassoBarra } from './ui/guia/ProximoPassoBarra.tsx';
 import { TitleBar } from './ui/TitleBar.tsx';
 import { FamilyEditor } from './ui/familia/FamilyEditor.tsx';
 import { OrcamentoProjeto } from './ui/OrcamentoProjeto.tsx';
+import { TabelaFerrosPainel } from './ui/tabelaFerros/TabelaFerrosPainel.tsx';
+import { NegativaApoioJanela } from './ui/NegativaApoioJanela.tsx';
+import { ResumoAcoPainel } from './ui/resumoAco/ResumoAcoPainel.tsx';
 import { PaletaMoveis } from './ui/PaletaMoveis.tsx';
 import { MontarFila } from './ui/MontarFila.tsx';
 import { useFamilia } from './ui/familia/familiaStore.ts';
@@ -45,11 +50,13 @@ import { PaneGrid } from './ui/PaneGrid.tsx';
 import { useNarrow } from './ui/useNarrow.ts';
 import { SheetDialog } from './ui/dialogs/SheetDialog.tsx';
 import { StampEditorDialog } from './ui/dialogs/StampEditorDialog.tsx';
+import { TitleDataDialog } from './ui/dialogs/TitleDataDialog.tsx';
 import { SheetTemplatesDialog } from './ui/dialogs/SheetTemplatesDialog.tsx';
 import { SheetLayoutDialog } from './ui/dialogs/SheetLayoutDialog.tsx';
 import { AddViewDialog } from './ui/dialogs/AddViewDialog.tsx';
 import { RenumberSheetsDialog } from './ui/dialogs/RenumberSheetsDialog.tsx';
 import { WallTiltDialog } from './ui/dialogs/WallTiltDialog.tsx';
+import { JanelaMontarQuadro } from './ui/quadroJanela/JanelaMontarQuadro.tsx';
 import { RevisionDialog } from './ui/dialogs/RevisionDialog.tsx';
 import { PublishDialog } from './ui/dialogs/PublishDialog.tsx';
 import { AutoCotaDialog } from './ui/dialogs/AutoCotaDialog.tsx';
@@ -75,6 +82,7 @@ import { CeilingScheduleDialog } from './ui/dialogs/CeilingScheduleDialog.tsx';
 import { CeilingTypeDialog } from './ui/dialogs/CeilingTypeDialog.tsx';
 import { RoofTypeDialog } from './ui/dialogs/RoofTypeDialog.tsx';
 import { RoofScheduleDialog } from './ui/dialogs/RoofScheduleDialog.tsx';
+import { VegetacaoScheduleDialog } from './ui/vegetacao/VegetacaoScheduleDialog.tsx';
 import { WallTypeDialog } from './ui/dialogs/WallTypeDialog.tsx';
 import { StairTypeDialog } from './ui/dialogs/StairTypeDialog.tsx';
 import { StairScheduleDialog } from './ui/dialogs/StairScheduleDialog.tsx';
@@ -91,9 +99,7 @@ import { OpeningScheduleDialog } from './ui/dialogs/OpeningScheduleDialog.tsx';
 import { GraphicsVisibilityDialog } from './ui/dialogs/GraphicsVisibilityDialog.tsx';
 import { ProjectionsDialog } from './ui/dialogs/ProjectionsDialog.tsx';
 import { DisciplineConfigDialog } from './ui/dialogs/DisciplineConfigDialog.tsx';
-import { LineWeightsDialog } from './ui/dialogs/LineWeightsDialog.tsx';
-import { PenSetsDialog } from './ui/dialogs/PenSetsDialog.tsx';
-import { LineStylesDialog } from './ui/dialogs/LineStylesDialog.tsx';
+import { PenasDialog } from './ui/dialogs/penas/PenasDialog.tsx';
 import { FilledRegionTypesDialog } from './ui/dialogs/FilledRegionTypesDialog.tsx';
 import { DxfExportDialog } from './ui/dialogs/DxfExportDialog.tsx';
 import { ImportCadDialog } from './ui/dialogs/ImportCadDialog.tsx';
@@ -104,6 +110,7 @@ import { TerrenoScheduleDialog } from './ui/dialogs/TerrenoScheduleDialog.tsx';
 import { LoteScheduleDialog } from './ui/dialogs/LoteScheduleDialog.tsx';
 import { LoteRumosDialog } from './ui/dialogs/LoteRumosDialog.tsx';
 import { ImportFurnitureDialog } from './ui/dialogs/ImportFurnitureDialog.tsx';
+import { FamiliasImportadasDialog } from './ui/dialogs/FamiliasImportadasDialog.tsx';
 import { ManageCadDialog } from './ui/dialogs/ManageCadDialog.tsx';
 import { RedeDiagnosticoDialog } from './ui/dialogs/RedeDiagnosticoDialog.tsx';
 import { CircuitosDialog } from './ui/dialogs/CircuitosDialog.tsx';
@@ -127,9 +134,12 @@ import { PluginBatchPreviewDialog } from './ui/dialogs/PluginBatchPreviewDialog.
 import { ExternalToolsDialog } from './ui/dialogs/ExternalToolsDialog.tsx';
 import { PluginDialog } from './plugins/pluginUi.tsx';
 import { PluginPanels } from './ui/PluginPanel.tsx'; // SUPLEMENTOS (fase H)
+import { PluginErrorToast } from './ui/PluginErrorToast.tsx';
+import { RemoverSuplementoDialog } from './ui/dialogs/RemoverSuplementoDialog.tsx';
 import { ChatPanel } from './ui/agent/ChatPanel.tsx';
 import { ChatBoundary } from './ui/agent/ChatBoundary.tsx';
 import { ChatRuntime } from './ui/agent/ChatRuntime.tsx';
+import { PedidoExterno } from './ui/agent/PedidoExterno.tsx';
 import { useChat } from './chat/store.ts';
 import { larguraChatEfetiva } from './chat/layoutPainel.ts';
 import { SupplementsDialog } from './ui/dialogs/SupplementsDialog.tsx';
@@ -150,6 +160,7 @@ import { TextDialog, useCaixaDeTextoAberta } from './ui/dialogs/TextDialog.tsx';
 import { SelectLevelsDialog } from './ui/dialogs/SelectLevelsDialog.tsx';
 import { SalvarSemPastaDialog } from './ui/dialogs/SalvarSemPastaDialog.tsx';
 import { DialogoExtra } from './ui/dialogs/DialogoExtra.tsx';
+import { decodificarDialogoDeTipo } from './editor/dialogoDeTipo.ts';
 
 /**
  * Host do diálogo "Selecionar níveis": lê o projeto e o buffer da área de transferência fora do switch de diálogos
@@ -181,18 +192,26 @@ function Dialogs(): ReactElement | null {
   const d = useUi((s) => s.dialog);
   const arg = useUi((s) => s.dialogArg);
   switch (d) {
-    case 'wallType':
-      return arg ? <WallTypeDialog typeId={arg} /> : null;
-    case 'floorType':
-      return arg ? <FloorTypeDialog typeId={arg} /> : null;
+    case 'wallType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return d.typeId ? <WallTypeDialog typeId={d.typeId} elementoId={d.elementoId} /> : null;
+    }
+    case 'floorType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return d.typeId ? <FloorTypeDialog typeId={d.typeId} elementoId={d.elementoId} /> : null;
+    }
+    case 'montarQuadro':
+      return arg ? <JanelaMontarQuadro quadroId={arg} onFechar={() => useUi.setState({ dialog: null, dialogArg: null })} /> : null;
     case 'floorSchedule':
       return <FloorScheduleDialog />;
     case 'roomSchedule':
       return <RoomScheduleDialog />;
     case 'roomCategories':
       return <RoomCategoriesDialog />;
-    case 'slabType':
-      return arg ? <SlabTypeDialog typeId={arg} /> : null;
+    case 'slabType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return d.typeId ? <SlabTypeDialog typeId={d.typeId} elementoId={d.elementoId} /> : null;
+    }
     case 'slabSchedule':
       return <SlabScheduleDialog />;
     case 'ceilingType':
@@ -203,14 +222,16 @@ function Dialogs(): ReactElement | null {
       return arg ? <RoofTypeDialog typeId={arg} /> : null;
     case 'roofSchedule':
       return <RoofScheduleDialog />;
+    case 'vegetacaoSchedule':
+      return <VegetacaoScheduleDialog />;
     case 'gridType':
       return arg ? <GridTypeDialog typeId={arg} /> : null;
     case 'stairType':
-      return arg ? <StairTypeDialog typeId={arg} /> : null;
+      return arg ? <StairTypeDialog {...decodificarDialogoDeTipo(arg)} /> : null;
     case 'stairSchedule':
       return <StairScheduleDialog />;
     case 'rampType':
-      return arg ? <RampTypeDialog typeId={arg} /> : null;
+      return arg ? <RampTypeDialog {...decodificarDialogoDeTipo(arg)} /> : null;
     case 'guardaCorpoType':
       return arg ? <GuardaCorpoTypeDialog typeId={arg} /> : null;
     case 'massSecoes':
@@ -265,6 +286,8 @@ function Dialogs(): ReactElement | null {
       return arg ? <AddViewDialog sheetId={arg} /> : null;
     case 'stampEditor':
       return <StampEditorDialog templateId={arg ?? ''} />;
+    case 'titleData':
+      return <TitleDataDialog />;
     case 'sheetTemplates':
       return <SheetTemplatesDialog sheetId={arg ?? ''} />;
     case 'sheetLayout':
@@ -283,12 +306,12 @@ function Dialogs(): ReactElement | null {
       return arg ? <ProjectionsDialog target={arg} /> : null;
     case 'disciplineConfig':
       return <DisciplineConfigDialog />;
+    // Uma janela só (penas) no lugar das de espessuras de linha, estilos de linha e conjuntos de penas: os três comandos da faixa a abrem.
     case 'lineWeights':
-      return <LineWeightsDialog />;
     case 'penSets':
-      return <PenSetsDialog />;
+      return <PenasDialog key="penas" />;
     case 'lineStyles':
-      return <LineStylesDialog />;
+      return <PenasDialog key="penas" abaInicial="avancado" />;
     case 'filledRegionTypes':
       return <FilledRegionTypesDialog />;
     case 'dxfLayers':
@@ -423,6 +446,7 @@ export function App(): ReactElement {
   const areaPlanId = useUi((s) => s.areaPlanId);
   const planViewId = useUi((s) => s.planViewId);
   const sectionId = useUi((s) => s.sectionId);
+  const detalheElementId = useUi((s) => s.detalheElementId);
   const faceView = useUi((s) => s.faceView);
   const abas = useUi((s) => s.openViews);
   const lang = useI18n((s) => s.lang);
@@ -467,6 +491,20 @@ export function App(): ReactElement {
   useEffect(() => { autoPrepararBenchOrbita(); }, []);
   // SUPLEMENTOS: carrega os suplementos habilitados depois da primeira pintura (cada um com try/catch; falha não impede abrir o app).
   useEffect(() => { registrarLigadorDeRedePadrao(); startSupplements(); }, []);
+  // Pré-aquece os workers das pranchas em ociosidade quando o projeto aberto possui folhas.
+  const [temFolhas, setTemFolhas] = useState(() => Boolean(editor.project.sheets?.length));
+  useEffect(() => editor.store.subscribe(() => {
+    const agora = Boolean(editor.project.sheets?.length);
+    setTemFolhas((antes) => (antes === agora ? antes : agora));
+  }), []);
+  useEffect(() => {
+    if (tela !== 'editor' || !temFolhas) return;
+    const id = window.setTimeout(() => {
+      aquecerSheetPartsWorker();
+      aquecerVista3dWorker();
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [tela, temFolhas]);
   useCollabIntegration(vista, nivelAtivo, sectionId);
 
   // Retomada: só existe sessão quando a página foi recarregada (F5). Abrir a aba ou o programa de novo cai na tela de
@@ -491,6 +529,7 @@ export function App(): ReactElement {
         const s = sessaoNoProjeto(sessao, editor.project);
         useUi.setState({
           tela: 'editor', view: s.view, levelId: s.levelId, planKind: s.planKind as PlanKind, areaPlanId: s.areaPlanId, planViewId: s.planViewId ?? null, sectionId: s.sectionId,
+          detalheElementId: s.detalheElementId ?? null,
           ...(s.faceView ? { faceView: s.faceView } : {}),
           ...(s.openViews.length ? { openViews: s.openViews as OpenView[] } : {}),
         });
@@ -504,8 +543,8 @@ export function App(): ReactElement {
   // Guarda a sessão a cada mudança de vista/projeto: é o que o F5 reabre.
   useEffect(() => {
     if (tela !== 'editor') return;
-    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, ...(planViewId ? { planViewId } : {}), sectionId, ...(vista === 'face' && faceView ? { faceView } : {}), openViews: abas });
-  }, [tela, vista, nivelAtivo, planKind, areaPlanId, planViewId, sectionId, faceView, abas]);
+    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, ...(planViewId ? { planViewId } : {}), sectionId, ...(vista === 'detalhe' && detalheElementId ? { detalheElementId } : {}), ...(vista === 'face' && faceView ? { faceView } : {}), openViews: abas });
+  }, [tela, vista, nivelAtivo, planKind, areaPlanId, planViewId, sectionId, detalheElementId, faceView, abas]);
 
   // Voltar de propósito para a tela de projetos encerra a sessão da aba: F5 ali continua na tela de projetos. Durante
   // a retomada o estado ainda é `home`, mas a sessão está sendo usada — não pode ser apagada agora.
@@ -631,8 +670,11 @@ export function App(): ReactElement {
       {!renderAtivo && <ProximoPassoBarra />}
       <StatusBar />
       {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
+      <PluginErrorToast />
       <ChatRuntime />
+      <PedidoExterno />
       <Dialogs />
+      <RemoverSuplementoDialog />
       {/* A caixa de texto tem store próprio (não entra no DialogKind): aberta pela aba Anotar/painel do Texto. */}
       <TextDialog />
       {/* Preventivo de incêndio (0.2.9, M94 a M98): painel de conferência e cobertura na planta, com store próprio (fora do DialogKind). */}
@@ -646,8 +688,12 @@ export function App(): ReactElement {
       <LoteRumosDialog />
       <FileMenu />
       <IfcImportOverlay />
+      <FamiliasImportadasDialog />
       <FamilyEditor />
       <OrcamentoProjeto />
+      <TabelaFerrosPainel />
+      <ResumoAcoPainel />
+      <NegativaApoioJanela />
       <PaletaMoveis />
       <MontarFila />
       {/* Visualizador de mídia em tela cheia (W35c): portal acima do app inteiro. */}

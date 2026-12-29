@@ -183,7 +183,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
     expect(pt(ACTIONS.editPerimeter.label)).toBe('Editar perímetro');
   });
 
-  it('a composição por área mantém exatamente as 181 ações (nenhuma some nem duplica)', () => {
+  it('a composição por área mantém exatamente as 202 ações (nenhuma some nem duplica)', () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([...IDS_DA_FAIXA, ...IDS_MEP029_FRENTE_D].sort());
     for (const [id, def] of Object.entries(ACTIONS)) {
       expect(def.label, id).toBeTruthy();
@@ -202,7 +202,9 @@ const IDS_MEP029_FRENTE_D = [
   'incExtintorPqs4', 'incExtintorPqs6', 'incExtintorPqs12', 'incExtintorCo2_4', 'incExtintorCo2_6', 'incExtintorAgua10',
   'incPlacaSaida', 'incPlacaExtintor', 'incPlacaHidrante', 'incPlacaAlarme', 'incPlacaSeta', 'incMostrarCobertura', 'incConferirExtintores',
   // M98
-  'incSugerirPlacas', 'incConferirRotas',
+  'incSugerirPlacas', 'incLegendaPlacas', 'incConferirRotas',
+  // 0.3.1: plano de emergência e detalhes do preventivo
+  'incPlanoEmergencia', 'incVoceAqui', 'incPontoEncontro',
   // M95
   'incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incMostrarAlcance', 'incConferirHidrantes',
   // M96
@@ -210,7 +212,10 @@ const IDS_MEP029_FRENTE_D = [
   // M62
   'proximoPasso',
   // M97
-  'incDetectorFumaca', 'incDetectorTemperatura', 'incAcionador', 'incAvisador', 'incCentralAlarme', 'incBlocoEmergencia', 'incConferirAlarme',
+  'incDetectorFumaca', 'incDetectorTemperatura', 'incAcionador', 'incAvisador', 'incCentralAlarme', 'incBlocoEmergencia', 'incConferirAlarme', 'incQuantitativoPreventivo',
+  // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor (colocar)
+  'incAbrigoGas1', 'incAbrigoGas2', 'incAbrigoGas4', 'incVentilacaoPar', 'incVentilacaoUnica',
+  'incSuporteExtintorParede', 'incSuporteExtintorPiso',
   // premissa atualizada: liberado pelo dono 12/12 (aba Analisar e menu de contexto do Tubo/Eletroduto)
   'aplicarBitola', 'caixaPassagem', 'diagramaUnifilar', 'editarSistemaMep', 'reaplicarTipo',
 ] as const;
@@ -233,12 +238,12 @@ const IDS_DA_FAIXA = [
   'pontoTomada', 'pontoTomadaDupla', 'pontoTomadaEspecifica', 'pontoInterruptor', 'pontoInterruptorParalelo',
   'pontoTv', 'pontoDados', 'pontoTelefone', 'pontoSensor', 'pontoQuadro', 'conferirEletrica',
   'schedWalls', 'schedFloors', 'schedSlabs', 'schedCeilings', 'schedRoofs', 'schedStairs', 'schedRamps',
-  'schedRooms', 'schedOpenings', 'schedMass',
-  'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost',
+  'schedRooms', 'schedOpenings', 'schedMass', 'schedVegetacao',
+  'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost', 'armaduras', 'isolarArmaduras', 'numerarMarcasEstruturais', 'renumerarMarcasEstruturais', 'tabelaFerros', 'resumoAco', 'pranchaDetalhamento', 'etiquetarArmaduras', 'abrirDetalhamento',
   'terrenoPontos', 'terrenoCurvas', 'regiaoSubdivisao', 'regiaoPlataforma', 'regiaoPlataformaElemento',
   'regiaoNivelada', 'loteDesenhar', 'lotePorTabela', 'indicesLote', 'importTerreno', 'editTerreno',
   'localizacao', 'corteAterro', 'mapaCorteAterro',
-  'schedColumns', 'schedBeams', 'schedFootings', 'column', 'beam', 'footing',
-  'structuralEditType', 'structuralRotate90', 'footingAtColumns', 'paintFace3d', 'openFaceStudio',
+  'schedColumns', 'schedBeams', 'schedFootings', 'lajeEstrutural', 'armaduraNegativa', 'column', 'beam', 'footing', 'bloco', 'estaca',
+  'structuralEditType', 'structuralRotate90', 'columnSection', 'footingAtColumns', 'paintFace3d', 'openFaceStudio',
   'collabSession', 'collabShare', 'collabJoin', 'collabPeers', 'collabSync', 'collabActivity', 'collabWorksets',
 ] as const;

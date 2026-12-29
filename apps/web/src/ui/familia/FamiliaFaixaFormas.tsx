@@ -17,40 +17,70 @@ export function FamiliaFaixaFormas(): ReactElement {
     <>
       <span className="fam-ferrs-sep" aria-hidden="true" />
       <span className="fam-ferrs-grupo" title={t('fam_formas_dica')}>{t('fam_formas')}</span>
-      {FORMAS_FAIXA.map((tipo) => (
-        <span key={tipo} className="fam-ferrs-item">
-          <button
-            type="button"
-            className="fam-tb-btn"
-            title={`${t(ROTULO_FORMA[tipo])}\n— ${t('fam_corpo_criar_dica', { forma: t(ROTULO_FORMA[tipo]) })}`}
-            aria-label={t(ROTULO_FORMA[tipo])}
-            onClick={() => criar(tipo)}
-          >
-            <Icon name={ICONE_FORMA[tipo]} size={22} />
-          </button>
-        </span>
-      ))}
-      <span className="fam-ferrs-sep" aria-hidden="true" />
+      {FORMAS_FAIXA.map((tipo) => {
+        const rotulo = t(ROTULO_FORMA[tipo]);
+        return (
+          <span key={tipo} className="fam-ferrs-item">
+            <button
+              type="button"
+              className="fam-tb-btn fam-forma-btn"
+              title={`${rotulo}\n— ${t('fam_corpo_criar_dica', { forma: rotulo })}`}
+              aria-label={rotulo}
+              onClick={() => criar(tipo)}
+            >
+              <Icon name={ICONE_FORMA[tipo]} size={22} />
+              <span className="fam-tb-rotulo">{rotulo}</span>
+            </button>
+          </span>
+        );
+      })}
       <span className="fam-ferrs-item">
         <button
           type="button"
-          className="fam-tb-btn"
-          title={t('fam_tr_aba_deformar')}
-          aria-label={t('fam_tr_aba_deformar')}
-          onClick={() => useFamilia.getState().set({ abaTransformar: 'deformar' })}
+          className="fam-tb-btn fam-forma-btn"
+          title={`${t('fam_me_criar')}\n— ${t('fam_me_criar_dica')}`}
+          aria-label={t('fam_me_criar')}
+          onClick={() => setErro(criarCorpoNoEditor('malhaEditavel'))}
         >
-          <Icon name="style" size={22} />
+          <Icon name="mesh" size={22} />
+          <span className="fam-tb-rotulo">{t('fam_me_criar')}</span>
         </button>
       </span>
       <span className="fam-ferrs-item">
         <button
           type="button"
-          className="fam-tb-btn"
+          className="fam-tb-btn fam-forma-btn"
+          title={`${t('fam_est_botao')}\n— ${t('fam_est_botao_dica')}`}
+          aria-label={t('fam_est_botao')}
+          onClick={() => useFamilia.getState().set({ dialogo: 'estofado' })}
+        >
+          <Icon name="style" size={22} />
+          <span className="fam-tb-rotulo">{t('fam_est_botao')}</span>
+        </button>
+      </span>
+      <span className="fam-ferrs-sep" aria-hidden="true" />
+      <span className="fam-ferrs-item">
+        <button
+          type="button"
+          className="fam-tb-btn fam-forma-btn"
+          title={t('fam_tr_aba_deformar')}
+          aria-label={t('fam_tr_aba_deformar')}
+          onClick={() => useFamilia.getState().set({ abaTransformar: 'deformar' })}
+        >
+          <Icon name="style" size={22} />
+          <span className="fam-tb-rotulo">{t('fam_tr_aba_deformar')}</span>
+        </button>
+      </span>
+      <span className="fam-ferrs-item">
+        <button
+          type="button"
+          className="fam-tb-btn fam-forma-btn"
           title={t('fam_tr_aba_repetir')}
           aria-label={t('fam_tr_aba_repetir')}
           onClick={() => useFamilia.getState().set({ abaTransformar: 'repetir' })}
         >
           <Icon name="component" size={22} />
+          <span className="fam-tb-rotulo">{t('fam_tr_aba_repetir')}</span>
         </button>
       </span>
       {erro !== null && <span className="fam-msg erro" role="alert">{erro}</span>}

@@ -76,7 +76,8 @@ describe('alça de ponto de ligação começa o traçado', () => {
     expect(estado.id).toBe('eletroduto');
     // O tipo padrão da caixa de passagem é DN 25; o DN vem do ponto de ligação.
     expect(opcoesEletroduto.dn).toBe(25);
-    expect(opcoesEletroduto.z).toBeCloseTo(1.2, 6);
+    // Cota do ponto no mundo: a instância está em z = 1,2 m e a porta inferior da caixa fica em hInst = 2,00 m.
+    expect(opcoesEletroduto.z).toBeCloseTo(3.2, 6);
   });
 
   it('ponto já usado ou inexistente devolve o motivo e não troca a ferramenta', () => {

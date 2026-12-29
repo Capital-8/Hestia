@@ -1,5 +1,5 @@
 import { lerp, norm, sub, union, type MultiPolygon, type Vec2 } from '@hestia/geom';
-import { formatRampSlope, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
+import { classePisoAntiderrapanteDe, formatRampSlope, isRamp, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
 import type { ResolvedRamp, ResolvedRampFlight } from '@hestia/engine';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
@@ -7,6 +7,7 @@ import { labelPoint, outlineSelectionOps, type FloorOps } from './floors.ts';
 import { climbArrow, STAIR_DASH, type StairView } from './stairs.ts';
 import { defaultPaint, espessuraDeCorte, espessuraDeProjecao, surfaceColor, type PlanPaint } from './style.ts';
 import type { Espessura, PapelRotulo, PlanTheme, StrokeOp } from './types.ts';
+import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 
 /**
  * Cota de corte padrão, em m acima da base da rampa (1,20 m, como o corte padrão do intervalo de vista). A planta usa a
@@ -104,7 +105,7 @@ export function rampFills(
       for (const ring of above.flat()) out.strokes.push(outlineOps(ring, true, lineColor, projecao));
       const cut = cutLine(f, cutZ);
       if (cut) out.strokes.push({ pts: cut, closed: false, ...corte, color: theme.ink, alpha: 1 });
-      out.strokes.push(...climbArrow([f.start, f.end], theme.ink, corte));
+      out.strokes.push(...climbArrow([f.start, f.end], theme.ink, paint.pen ? espessuraDeProjecao(paint) : corte));
       const mid = { x: (f.start.x + f.end.x) / 2, y: (f.start.y + f.end.y) / 2 };
       const u = norm(sub(f.end, f.start));
       out.labels.push({ at: mid, text: rampSlopeText(f.slope), papel: { ...beside(u, RAMP_OFFSET_MM, scale), fontMm: RAMP_TEXT_MM } });
@@ -116,6 +117,19 @@ export function rampFills(
     if (p.settings.showTags) {
       const at = labelPoint(rampFootprint(r));
       if (at) out.labels.push({ at, text: r.type.code, papel: { escala: scale, fontMm: RAMP_TAG_MM } });
+    }
+    const el = p.elements[r.id];
+    if (isRamp(el)) {
+      const classe = classePisoAntiderrapanteDe(el);
+      if (classe !== undefined) {
+        const at = labelPoint(rampFootprint(r));
+        if (at) simboloPisoAntiderrapanteOps(out, at, classe, paint, scale, { x: 0, y: -8 }, {
+          elemento: el,
+          numero: numeroLegendaPisoAntiderrapante(p, el.levelId, p.lang ?? 'pt', el.id),
+          theme,
+          lang: p.lang ?? 'pt',
+        });
+      }
     }
   }
   return out;

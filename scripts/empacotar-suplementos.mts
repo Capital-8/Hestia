@@ -8,7 +8,8 @@
  *      npm run suplementos:empacotar -- <pasta ou nome>       (uma pasta: caminho, ou nome dentro de plugins-exemplo)
  *      npm run suplementos:empacotar -- --validar <pasta>     (só valida, não grava)
  * Saída: `<pasta>/dist/<nome>.hestiapkg`; para os exemplos, `plugins-exemplo/dist/`. Ficam fora do pacote: `*.d.ts`,
- * testes do autor, `node_modules`, `dist` e arquivos ocultos.
+ * testes do autor, `node_modules`, `dist` e arquivos ocultos. Assets `.wasm` entram no pacote (validação de cabeçalho,
+ * nome e limites em `packages/io/src/pkg.ts`; contrato em docs/plugins/12-wasm.md).
  */
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

@@ -14,7 +14,7 @@ import { comandoNorteVerdadeiroGraus, localizacaoDe, norteVerdadeiroEmGraus } fr
 const GRAU = Math.PI / 180;
 
 function familia(indica?: NorthArrowFamily['indica']): NorthArrowFamily {
-  return { id: 'na_teste', name: 'Teste', style: 'nbr-minimal', diameterMm: 9, showCardinals: false, color: '#16181c', ...(indica ? { indica } : {}) };
+  return { id: 'na_teste', name: 'Teste', style: 'minimal', diameterMm: 9, showCardinals: false, color: '#16181c', ...(indica ? { indica } : {}) };
 }
 
 describe('seta norte: campos novos da família e compatibilidade', () => {

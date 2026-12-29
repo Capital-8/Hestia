@@ -40,6 +40,16 @@
   border: 1px solid var(--line);
 }
 
+.fam3d-badge-travada {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line-strong));
+}
+
+.fam3d-badge-trava {
+  display: inline-flex;
+  align-items: center;
+  color: var(--warn);
+}
+
 .fam3d-badge-voltar {
   font: inherit;
   font-size: 11px;
@@ -222,6 +232,8 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 4px 2px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -230,6 +242,7 @@
   cursor: pointer;
   font-size: 9.5px;
   line-height: 1.15;
+  white-space: normal;
 }
 .fam-fer-item:hover {
   border-color: var(--accent);
@@ -245,7 +258,14 @@
   justify-content: center;
 }
 .fam-fer-nome {
+  display: block;
+  width: 100%;
+  min-width: 0;
   text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.15;
 }
 .fam-fer-semimg {
   width: 64px;

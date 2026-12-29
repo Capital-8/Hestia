@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useRef, type ReactElement } from 'react';
-import type { Opening, Project } from '@hestia/model';
-import { openingHasHinge } from '@hestia/tools';
+import { isSlab, type Opening, type Project } from '@hestia/model';
+import { openingHasHinge, temVigasNoNivel } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
 import { t, useI18n, type Lang } from '../editor/i18n.ts';
 import { perimeterActions, usePerimeter } from '../editor/perimeter.ts';
@@ -8,7 +8,9 @@ import { useUi, setRibbonMin } from '../editor/state.ts';
 import { Icon } from './Icon.tsx';
 import { t as tRibbon, txt, type RibbonPanel, type RibbonTab, type RibbonTabId } from './ribbon/model.ts';
 import { PanelView } from './ribbon/parts.tsx';
+import { FaixaEmBreve, rotuloDaAba } from './ribbon/abaEmBreve.tsx';
 import { FitRow, type FitItem } from './ribbon/FitRow.tsx';
+import { prioridadeDaAba } from './ribbon/fitCount.ts';
 import { contextTab, pasteLevelsTab, perimeterTab } from './ribbon/context.ts';
 import { RenderBlockedPanel, RenderRibbonPanels, renderRibbonTab } from './ribbon/renderTab.tsx';
 import { ConfirmCancelPanel } from './ribbon/ConfirmCancelPanel.tsx';
@@ -111,7 +113,7 @@ export function Ribbon(): ReactElement {
   const trocaPendente = !!key && key !== chaveTratada.current && ribbon !== 'ctx';
   const activeId: RibbonTabId = ribbon === 'ctx' && !key ? ribbonBack : trocaPendente ? 'ctx' : ribbon;
   const active: RibbonTab | undefined = activeId === 'ctx' ? (renderTab?.tab ?? pasteTab?.tab ?? ctxTab?.tab) : fixedTab(activeId, pluginPanels);
-  // Escolher uma aba com a faixa recolhida abre o corpo (como no Revit): o toque na aba também revela os painéis.
+  // Escolher uma aba com a faixa recolhida abre o corpo: o toque na aba também revela os painéis.
   const select = (id: RibbonTabId): void => {
     useUi.setState({ ribbon: id });
     if (ribbonMin) setRibbonMin(false);
@@ -125,7 +127,7 @@ export function Ribbon(): ReactElement {
     }
     if (activeId === 'ctx' && pasteTab && pastePreview) {
       const niveis = ctx.p.levels.filter((l) => pastePreview.levelIds.includes(l.id)).map((l) => l.name);
-      const items: FitItem[] = pasteTab.tab.panels.map((panel) => ({ key: panel.id, priority: prioridadeDoPainel(panel.id), node: <PanelView panel={panel} ctx={ctx} lang={lang} />, menu: <PanelView panel={panel} ctx={ctx} lang={lang} titleFirst /> }));
+      const items: FitItem[] = pasteTab.tab.panels.map((panel) => ({ key: panel.id, priority: prioridadeDoPainel(panel.id, panel.items), node: <PanelView panel={panel} ctx={ctx} lang={lang} />, menu: <PanelView panel={panel} ctx={ctx} lang={lang} titleFirst /> }));
       // V verde confirma (um único desfazer); X vermelho cancela e volta à vista de origem.
       items.push({
         key: 'colar-alinhado',
@@ -151,7 +153,7 @@ export function Ribbon(): ReactElement {
     if (activeId !== 'ctx' || !pTab) {
       const items: FitItem[] = active?.panels.map((panel) => ({
         key: panel.id,
-        priority: prioridadeDoPainel(panel.id),
+        priority: prioridadeDoPainel(panel.id, panel.items),
         node: activeId === 'ctx' && panel.id === 'desenhar' && isGalleryDrawTool(ctx.tool)
           ? <DrawGalleryPanel tool={ctx.tool} />
           : <PanelView panel={panel} ctx={ctx} lang={lang} />,
@@ -161,6 +163,40 @@ export function Ribbon(): ReactElement {
       // Com uma porta/janela selecionada, a aba contextual ganha os controles de inversão e o alternador de etiquetas.
       const only = activeId === 'ctx' && ctx.selection.length === 1 ? ctx.p.elements[ctx.selection[0]!] : undefined;
       if (only && (only.kind === 'door' || only.kind === 'window')) items.push({ key: 'abertura', priority: 2, node: <OpeningActions opening={only} p={ctx.p} lang={lang} /> });
+      // Laje(s) selecionada(s): botão próprio para dividir o contorno pelas vigas do nível (um passo de desfazer).
+      const idsLajes = activeId === 'ctx' ? ctx.selection.filter((id) => isSlab(ctx.p.elements[id])) : [];
+      if (idsLajes.length > 0 && idsLajes.length === ctx.selection.length) {
+        items.push({
+          key: 'dividir-laje-vigas',
+          priority: 2,
+          node: (
+            <div className="rb-panel" role="group" aria-label={t(lang, 'prd_pgrp_slab_beams')}>
+              <div className="rb-cols">
+                <button
+                  type="button"
+                  id="ribbon-split-slab-beams"
+                  className="rb-btn rb-small"
+                  title={t(lang, 'prd_btn_split_slab_beams')}
+                  onClick={() => {
+                    const p0 = editor.project;
+                    const alvos = idsLajes.filter((id) => {
+                      const e = p0.elements[id];
+                      return !!e && isSlab(e) && temVigasNoNivel(p0, e.levelId);
+                    });
+                    if (alvos.length === 0) return;
+                    editor.store.transaction(t(lang, 'prd_undo_split_slab_beams'), () => {
+                      for (const id of alvos) editor.store.exec({ type: 'splitSlabByBeams', id });
+                    });
+                  }}
+                >
+                  <span className="rb-lbl">{t(lang, 'prd_btn_split_slab_beams')}</span>
+                </button>
+              </div>
+              <div className="rb-title">{t(lang, 'prd_pgrp_slab_beams')}</div>
+            </div>
+          ),
+        });
+      }
       // Parede: a galeria "Desenhar" é a do modo de perímetro, ligada à opção wallShape.
       if (activeId === 'ctx' && ctx.tool === 'wall' && ctxTab?.key === 'tool:wall') {
         items.push({ key: 'desenhar', priority: 2, node: <WallDrawPanel options={ctx.options} onPatch={(patch) => useUi.setState((s) => ({ options: { ...s.options, ...patch } }))} /> });
@@ -173,7 +209,7 @@ export function Ribbon(): ReactElement {
       return items;
     }
     return pTab.slots.map((slot) => slot.kind === 'panel'
-      ? { key: slot.panel.id, priority: prioridadeDoPainel(slot.panel.id), node: <PanelView panel={slot.panel} ctx={ctx} lang={lang} /> }
+      ? { key: slot.panel.id, priority: prioridadeDoPainel(slot.panel.id, slot.panel.items), node: <PanelView panel={slot.panel} ctx={ctx} lang={lang} /> }
       : {
         key: 'perimetro',
         priority: 2,
@@ -194,14 +230,14 @@ export function Ribbon(): ReactElement {
   };
 
   const tabItems: FitItem[] = TABS.map((tb) => {
-    const label = txt(tb.label, lang);
+    const { dica, conteudo } = rotuloDaAba(tb, lang);
     return {
       key: tb.id,
-      node: <button className={`rtab${activeId === tb.id ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
-      menu: <button className={`fit-tab${activeId === tb.id ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
+      node: <button className={`rtab${activeId === tb.id ? ' on' : ''}`} title={dica} onClick={() => select(tb.id)}>{conteudo}</button>,
+      menu: <button className={`fit-tab${activeId === tb.id ? ' on' : ''}`} title={dica} onClick={() => select(tb.id)}>{conteudo}</button>,
       active: activeId === tb.id,
-      // Modificar e a aba aberta ficam na linha; as demais saem para o "»" na ordem de sempre (as últimas primeiro).
-      priority: tb.id === 'modificar' || activeId === tb.id ? 5 : 0,
+      // Modificar, Suplementos e a aba aberta ficam na linha; as demais saem para o "»" na ordem de sempre.
+      priority: prioridadeDaAba(tb.id, activeId),
     };
   });
 
@@ -234,7 +270,9 @@ export function Ribbon(): ReactElement {
           {ribbonMin ? '▴' : '▾'}
         </button>
       </nav>
-      {ribbonMin ? <div className="ribbon min" aria-hidden="true" /> : (
+      {ribbonMin ? <div className="ribbon min" aria-hidden="true" /> : active?.emBreve ? (
+        <FaixaEmBreve lang={lang} />
+      ) : (
         <FitRow
           className={`ribbon${activeId === 'ctx' ? ' ctx' : ''}`}
           role="toolbar"

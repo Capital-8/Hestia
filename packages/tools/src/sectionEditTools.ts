@@ -2,7 +2,7 @@
 import { closestOnSegment, dist, dot, norm, pointInMulti, sub, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { frameOfWall, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
 import {
-  formatQuantity, hospedeiroDoGuardaCorpo, isBeam, isColumn, isFloor, isFooting, isGuardaCorpo, isMass, isOpening, isRamp,
+  formatQuantity, hospedeiroDoGuardaCorpo, isBeam, isBrise, isColumn, isFloor, isFooting, isPile, isGuardaCorpo, isMass, isOpening, isRamp,
   isSlab, isStair, isWall, levelElevation, openingHeight, openingSill, openingType, unitsOf, wallBaseElevation,
   wallLength, wallTopElevation, type Command, type Id, type Opening, type Project,
 } from '@hestia/model';
@@ -58,7 +58,13 @@ export function moveSectionAnnotations(env: ToolEnv, selection: readonly string[
   }
   for (const tag of a.tags) {
     if (!want.has(tag.id)) continue;
-    out.push({ type: 'updateTag', levelId, sectionId, id: tag.id, patch: { at: move(tag.at) } });
+    out.push({
+      type: 'updateTag',
+      levelId,
+      sectionId,
+      id: tag.id,
+      patch: { at: move(tag.at), ...(tag.armadura ? { armadura: { ...tag.armadura, manual: true } } : {}) },
+    });
   }
   return out;
 }
@@ -269,7 +275,7 @@ export function resultPieces(result: SectionResult): Piece[] {
 function buildResultPieces(result: SectionResult): Piece[] {
   const out: Piece[] = [];
   const push = (origin: SectionOrigin, polygons: MultiPolygon, depth: number): void => {
-    const hostId = origin.wallId ?? origin.floorId ?? origin.slabId ?? origin.ceilingId ?? origin.roofId ?? origin.stairId ?? origin.rampId ?? origin.openingId ?? origin.columnId ?? origin.beamId ?? origin.footingId ?? origin.furnitureId;
+    const hostId = origin.wallId ?? origin.floorId ?? origin.slabId ?? origin.ceilingId ?? origin.roofId ?? origin.stairId ?? origin.rampId ?? origin.openingId ?? origin.columnId ?? origin.beamId ?? origin.footingId ?? origin.pileId ?? origin.briseId ?? origin.furnitureId;
     if (hostId !== undefined) out.push({ hostId, depth, polygons });
   };
   for (const r of result.cut ?? []) {
@@ -535,7 +541,7 @@ export class SectionAlignTool extends ToolBase {
     const p0 = this.env.project();
     const el = p0.elements[target.hostId];
     if (isGuardaCorpo(el) && hospedeiroDoGuardaCorpo(el) !== null) { avisaGuardaCorpoHospedado(this.env); return; }
-    if (!el || !(isStair(el) || isRamp(el) || isFloor(el) || isSlab(el) || isGuardaCorpo(el) || isColumn(el) || isBeam(el) || isFooting(el) || isMass(el))) { this.env.say(this.t('tl_msg_align_target_invalid')); return; }
+    if (!el || !(isStair(el) || isRamp(el) || isFloor(el) || isSlab(el) || isGuardaCorpo(el) || isBrise(el) || isColumn(el) || isBeam(el) || isFooting(el) || isPile(el) || isMass(el))) { this.env.say(this.t('tl_msg_align_target_invalid')); return; }
     let dt = 0;
     let dz = 0;
     if (target.axis === 'h') {

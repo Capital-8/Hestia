@@ -1,4 +1,10 @@
-import { snapCorteFachada, type OrigemSnapCorte, type RetanguloMm } from '@hestia/model';
+import {
+  ESPESSURA_PADRAO,
+  FOLGA_FRENTES_PADRAO,
+  snapCorteFachada,
+  type OrigemSnapCorte,
+  type RetanguloMm,
+} from '@hestia/model';
 
 /*
  * Funções puras do gesto de desenhar na fachada (Desenhar porta e Dividir frente): do ponto do ponteiro (mm no plano da
@@ -26,10 +32,26 @@ const OPCOES: OpcoesGesto = { snap: true, fino: false };
 
 const passo = (o: OpcoesGesto): { snap: boolean; grade: number } => ({ snap: o.snap, grade: o.fino ? 1 : 10 });
 
+/**
+ * Margem (mm) em que uma borda do retângulo de desenho gruda na borda externa da frente: cobre a chapa da lateral
+ * mais a folga padrão, para que começar o arrasto dentro ou fora dela dê o mesmo retângulo e a mesma sobreposição.
+ */
+const MARGEM_BORDA_DESENHO_MM = ESPESSURA_PADRAO + FOLGA_FRENTES_PADRAO;
+
+function snapEixoDoDesenho(brutoMm: number, linhas: readonly number[], o: OpcoesGesto) {
+  const r = snapCorteFachada(brutoMm, linhas, passo(o));
+  if (o.snap === false || o.fino || r.origem === 'livre' || r.origem === 'borda' || linhas.length === 0) return r;
+  const inicio = linhas[0]!;
+  const fim = linhas[linhas.length - 1]!;
+  if (r.valorMm - inicio <= MARGEM_BORDA_DESENHO_MM) return { valorMm: inicio, origem: 'borda' as const };
+  if (fim - r.valorMm <= MARGEM_BORDA_DESENHO_MM) return { valorMm: fim, origem: 'borda' as const };
+  return r;
+}
+
 /** Ponto com snap nos dois eixos (faces das prateleiras e divisórias, bordas, cortes e grade de 10 mm). */
 export function pontoComSnap(p: PontoMm, g: GradeFachadaMm, o: OpcoesGesto = OPCOES): { xMm: number; zMm: number; origemX: OrigemSnapCorte; origemZ: OrigemSnapCorte } {
-  const x = snapCorteFachada(p.xMm, g.xs, passo(o));
-  const z = snapCorteFachada(p.zMm, g.zs, passo(o));
+  const x = snapEixoDoDesenho(p.xMm, g.xs, o);
+  const z = snapEixoDoDesenho(p.zMm, g.zs, o);
   return { xMm: x.valorMm, zMm: z.valorMm, origemX: x.origem, origemZ: z.origem };
 }
 

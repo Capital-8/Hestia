@@ -2,6 +2,8 @@ import { arcFromSagitta, arcPointAt, arcSample, dist, type Arc, type Vec2 } from
 import type { Lang } from './i18n.ts';
 import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
+import type { ArmaduraDef } from './armadura.ts';
+import type { NegativaApoio } from './vigaApoios.ts';
 import { isBeam, type Id, type Project } from './types.ts';
 
 export type BeamShape = 'rect' | 't-section' | 'i-section';
@@ -20,6 +22,10 @@ export interface BeamType {
   webThickness?: number;
   materialId: string;
   cost: number;
+  /** Regras paramétricas de armadura do tipo. Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 export interface Beam {
@@ -36,6 +42,20 @@ export interface Beam {
   mark: string;
   comments: string;
   order: number;
+  /** Marca estrutural opcional do elemento (ex.: V1), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Marca travada por edição manual: a renumeração nunca a altera e reserva o número. Ausente = falsa. */
+  marcaFixa?: boolean;
+  /** Armadura própria do elemento (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras deste elemento; substitui o do tipo quando presente. Ausente = usa o do tipo. */
+  recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
+  /** Armadura negativa lançada sobre apoios intermediários (pilares e vigas de apoio que cruzam o eixo). Opcional e aditivo. */
+  negativasApoio?: NegativaApoio[];
+  /** Marca a instância como estrutural. Ausente = false. */
+  estrutural?: boolean;
 }
 
 export function beamTypes(lang: Lang = 'pt'): BeamType[] {

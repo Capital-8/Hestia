@@ -1,4 +1,4 @@
-﻿import { len, type Transform, type Vec2 } from '@hestia/geom';
+import { len, type Transform, type Vec2 } from '@hestia/geom';
 import { isGeneric, unitsOf, type Element, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { pasteAlignedCommand, type ClipBuffer } from './clipboard.ts';
@@ -70,9 +70,12 @@ function fallbackCenter(c: ClipBuffer): Vec2 | null {
     if (g.outline) for (const q of g.outline) add(q);
     else for (let i = 0; i + 1 < g.mesh.positions.length; i += 3) add({ x: g.mesh.positions[i]!, y: g.mesh.positions[i + 1]! });
   }
+  for (const br of c.brises ?? []) { add(br.a); add(br.b); }
   // Componente sem pegada resolvida (família ausente) ainda tem a origem como âncora.
   for (const comp of c.components ?? []) add({ x: comp.x, y: comp.y });
   for (const f of c.furnitures ?? []) add({ x: f.x, y: f.y });
+  for (const pl of c.plantas ?? []) add(pl.at);
+  for (const e of c.espalhamentos ?? []) for (const q of e.tracado) add(q);
   return Number.isFinite(minX) ? { x: (minX + maxX) / 2, y: (minY + maxY) / 2 } : null;
 }
 
@@ -90,13 +93,18 @@ function elementsOf(c: ClipBuffer): Element[] {
     ...(c.rooms ?? []),
     ...(c.generics ?? []),
     ...(c.cad ?? []),
+    ...(c.piles ?? []),
     ...(c.railings ?? []),
+    ...(c.brises ?? []),
     ...(c.terrains ?? []),
     ...(c.terrainRegions ?? []),
     ...(c.lots ?? []),
     ...(c.masses ?? []),
     ...(c.components ?? []),
     ...(c.furnitures ?? []),
+    ...(c.plantas ?? []),
+    ...(c.espalhamentos ?? []),
+    ...(c.trepadeiras ?? []),
   ];
 }
 
@@ -113,13 +121,18 @@ function idsOf(c: ClipBuffer): Id[] {
     ...(c.rooms ?? []).map((e) => e.id),
     ...(c.generics ?? []).map((e) => e.id),
     ...(c.cad ?? []).map((e) => e.id),
+    ...(c.piles ?? []).map((e) => e.id),
     ...(c.railings ?? []).map((e) => e.id),
+    ...(c.brises ?? []).map((e) => e.id),
     ...(c.terrains ?? []).map((e) => e.id),
     ...(c.terrainRegions ?? []).map((e) => e.id),
     ...(c.lots ?? []).map((e) => e.id),
     ...(c.masses ?? []).map((e) => e.id),
     ...(c.components ?? []).map((e) => e.id),
     ...(c.furnitures ?? []).map((e) => e.id),
+    ...(c.plantas ?? []).map((e) => e.id),
+    ...(c.espalhamentos ?? []).map((e) => e.id),
+    ...(c.trepadeiras ?? []).map((e) => e.id),
   ];
 }
 
@@ -214,7 +227,7 @@ export class PasteTool extends ToolBase {
         notifyWallOverlap(this.env, conflito);
         return;
       }
-      const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.railingIds, ...r.massIds, ...r.terrainIds, ...r.terrainRegionIds, ...r.lotIds, ...r.componentIds, ...r.furnitureIds];
+      const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.pileIds, ...r.railingIds, ...r.briseIds, ...r.massIds, ...r.terrainIds, ...r.terrainRegionIds, ...r.lotIds, ...r.componentIds, ...r.furnitureIds, ...r.plantaIds, ...r.espalhamentoIds, ...r.trepadeiraIds];
     this.env.transaction('Colar', () => {
       this.env.exec(r.command);
       if (len(this.delta) > 1e-9) {

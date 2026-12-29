@@ -36,6 +36,8 @@ export interface RenderPanelSession {
   preview: RenderPreviewPreset;
   temporalAA: boolean;
   maxFps: RenderMaxFps;
+  /** Névoa na prévia (ausente = ligada); não afeta a captura. */
+  previewFog?: boolean;
 }
 
 export const DEFAULT_PANEL_SESSION: RenderPanelSession = {
@@ -90,7 +92,7 @@ export interface QualitySectionProps {
   edges: RenderEdgesSettings;
   /** Refino em repouso (G-repouso): campo de projeto com padrão ligado até captura. */
   idleRefinement: RenderIdleRefinementSettings;
-  /** Escala interna de render em movimento (`50..=100 %`; padrão `67 %`, `G-upscale`). */
+  /** Escala interna de render em movimento (`50..=100 %`; padrão `50 %`, `G-upscale`). */
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76): campo de projeto, default ligado com força 0,4. */
   sharpness: RenderSharpnessSettings;
@@ -130,6 +132,17 @@ export const QualitySection = memo(function QualitySection({
         disabledReason={disabledReason}
         onCommit={(preview) => onChange({ preview })}
         onReset={() => onChange({ preview: DEFAULT_PANEL_SESSION.preview })}
+      />
+      <ToggleField
+        id="rp-preview-fog"
+        label={tr('render.quality.previewFog.label')}
+        scope="session"
+        checked={session.previewFog !== false}
+        hint={tr('render.quality.previewFog.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(on) => onChange({ previewFog: on ? undefined : false })}
+        onReset={() => onChange({ previewFog: undefined })}
       />
       {advanced ? (
         <>

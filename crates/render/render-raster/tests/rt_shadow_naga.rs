@@ -41,7 +41,7 @@ fn sombra_por_raio_respeita_os_limites_de_storage_do_webgpu() {
         }
     }
     assert_eq!(storages, vec![(StorageFormat::R32Float, ImageDimension::D2)], "uma storage texture por estágio");
-    // Dois grupos de bind (frame e cena), como o `RtShadowPass`.
+    // Três grupos de bind (frame, cena estática e TLAS/alpha de vegetação; commit b7fb19e98).
     let mut groups: Vec<u32> = module
         .global_variables
         .iter()
@@ -49,7 +49,7 @@ fn sombra_por_raio_respeita_os_limites_de_storage_do_webgpu() {
         .collect();
     groups.sort_unstable();
     groups.dedup();
-    assert_eq!(groups, vec![0, 1]);
+    assert_eq!(groups, vec![0, 1, 2]);
 }
 
 #[test]

@@ -55,6 +55,7 @@ const ESPERADO_REGISTRO: Record<GraphicsCategory, ElementDiscipline> = {
   stair: 'arquitetura',
   railing: 'arquitetura',
   brise: 'arquitetura',
+  vegetacao: 'arquitetura',
   mass: 'arquitetura',
   site: 'arquitetura',
   lot: 'arquitetura',
@@ -87,6 +88,9 @@ const ESPERADO_POR_KIND: Record<Element['kind'], GraphicsCategory> = {
   pool: 'pool',
   railing: 'railing',
   brise: 'brise',
+  planta: 'vegetacao',
+  espalhamento: 'vegetacao',
+  trepadeira: 'vegetacao',
   mass: 'mass',
   room: 'room',
   furniture: 'component',
@@ -94,6 +98,7 @@ const ESPERADO_POR_KIND: Record<Element['kind'], GraphicsCategory> = {
   column: 'column',
   beam: 'beam',
   footing: 'footing',
+  pile: 'footing',
   terrain: 'site',
   terrainRegion: 'site',
   lot: 'lot',
@@ -121,7 +126,7 @@ const ELEMENTO: Record<Element['kind'], () => Element> = {
   ceiling: () => ({ ...makeCeiling({ id: 'e', typeId: 'ct_gesso', levelId: LV, boundary: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }] }), order: 0 }),
   roof: () => ({ ...makeRoof({ id: 'e', typeId: 'rt_telha', levelId: LV, boundary: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }] }), order: 0 }),
   stair: () => ({ ...makeStair({ id: 'e', typeId: 'stt_padrao', levelId: LV }), order: 0 }),
-  ramp: () => ({ ...makeRamp({ id: 'e', typeId: 'rmt_nbr9050', levelId: LV }), order: 0 }),
+  ramp: () => ({ ...makeRamp({ id: 'e', typeId: 'rmt_concreto_padrao', levelId: LV }), order: 0 }),
   railing: () => ({
     ...makeGuardaCorpo({
       id: 'e',
@@ -132,6 +137,9 @@ const ELEMENTO: Record<Element['kind'], () => Element> = {
     order: 0,
   }),
   brise: () => ({ ...makeBrise({ id: 'e', levelId: LV, typeId: DEFAULT_TIPO_BRISE_ID, a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), order: 0 }),
+  planta: () => parcial('planta'),
+  espalhamento: () => parcial('espalhamento'),
+  trepadeira: () => parcial('trepadeira'),
   mass: () => ({ ...makeMass({ id: 'e', levelId: LV, secoes: [] }), order: 0 }),
   room: () => ({ ...makeRoom({ id: 'e', levelId: LV, name: 'Sala', number: '1', point: { x: 1, y: 1 } }), order: 0 }),
   furniture: () => parcial('furniture'),
@@ -140,6 +148,7 @@ const ELEMENTO: Record<Element['kind'], () => Element> = {
   column: () => ({ ...makeColumn({ id: 'e', typeId: 'ct_conc_20x40', levelId: LV, at: { x: 0, y: 0 } }), order: 0 }),
   beam: () => ({ ...makeBeam({ id: 'e', typeId: 'bt_conc_20x40', levelId: LV, a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), order: 0 }),
   footing: () => ({ ...makeFooting({ id: 'e', typeId: 'ftg_conc', levelId: LV, at: { x: 0, y: 0 } }), order: 0 }),
+  pile: () => parcial('pile'),
   terrain: () => ({ ...makeTerrain({ id: 'e', levelId: LV }), order: 0 }),
   terrainRegion: () => ({ ...makeTerrainRegion({ id: 'e', levelId: LV, terrenoId: 'terreno', contorno: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }] }), order: 0 }),
   lot: () => ({ ...makeLot({ id: 'e', levelId: LV, contorno: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }], lados: [{ papel: 'frente', recuo: 0 }, { papel: 'lateral', recuo: 0 }, { papel: 'fundo', recuo: 0 }, { papel: 'lateral', recuo: 0 }] }), order: 0 }),
@@ -172,12 +181,15 @@ describe('categoria de todo kind existe no registro (checklist, item 2)', () => 
       'column',
       'component',
       'door',
+      'espalhamento',
       'floor',
       'footing',
       'furniture',
       'generic',
       'lot',
       'mass',
+      'pile',
+      'planta',
       'pool',
       'railing',
       'ramp',
@@ -187,6 +199,7 @@ describe('categoria de todo kind existe no registro (checklist, item 2)', () => 
       'stair',
       'terrain',
       'terrainRegion',
+      'trepadeira',
       'wall',
       'window',
     ]);
@@ -255,7 +268,7 @@ const ESPERADO_ORDEM: readonly ElementDiscipline[] = ['arquitetura', 'estrutura'
 const ESPERADO_GRUPOS: Array<{ disciplina: ElementDiscipline; categorias: GraphicsCategory[] }> = [
   {
     disciplina: 'arquitetura',
-    categorias: ['wall', 'door', 'window', 'floor', 'roof', 'stair', 'railing', 'brise', 'mass', 'site', 'lot', 'room', 'ceiling', 'ramp', 'pool', 'component'],
+    categorias: ['wall', 'door', 'window', 'floor', 'roof', 'stair', 'railing', 'brise', 'vegetacao', 'mass', 'site', 'lot', 'room', 'ceiling', 'ramp', 'pool', 'component'],
   },
   { disciplina: 'estrutura', categorias: ['slab', 'column', 'beam', 'footing'] },
   { disciplina: 'hidrossanitario', categorias: ['plumbingFixture'] },
@@ -287,8 +300,8 @@ describe('categoriasPorDisciplina (adendo 3, decisão 2)', () => {
   it('cobre todas as categorias, cada uma exatamente uma vez, sem sobras', () => {
     const grupos = categoriasPorDisciplina();
     const planas = grupos.flatMap((g) => g.categorias);
-    expect(planas.length).toBe(25);
-    expect(new Set(planas).size).toBe(25);
+    expect(planas.length).toBe(26);
+    expect(new Set(planas).size).toBe(26);
     expect([...planas].sort()).toEqual([...GRAPHICS_CATEGORIES].sort());
   });
 

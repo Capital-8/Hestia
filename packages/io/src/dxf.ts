@@ -1,10 +1,12 @@
-import { DXF_LINE_WEIGHTS, DXF_LINE_WEIGHT_DEFAULT, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { DXF_LINE_WEIGHTS, DXF_LINE_WEIGHT_DEFAULT, type DxfLayerStyle, type GraphicsCategory, type HatchKind, type Id, type Project, type TamanhoPeca } from '@hestia/model';
 import { DXF_LAYER_COTAS, DXF_LAYER_DETALHE, DXF_LAYER_ETIQUETAS, DXF_LAYER_TEXTOS, dxfTextEntity, type DxfNoteText, type DxfNotes } from './dxfNotes.ts';
+import { dxfHatchPatterns } from './dxfHatch.ts';
 import { writeDxf2000, type DxfDoc, type DxfDocEntity, type DxfDocLayer, type DxfLineType, type DxfUnit } from './dxfDoc.ts';
 import { DXF_LAYER_GENERIC } from './dxfGeneric.ts';
 import { DXF_LAYER_LOTE, DXF_LAYER_LOTE_EDIFICAVEL, DXF_LAYER_TERRENO_BORDA, DXF_LAYER_TERRENO_CURVAS, DXF_LAYER_TERRENO_CURVAS_MESTRAS, DXF_LAYER_TERRENO_REGIAO, type DxfTerrenoPath } from './dxfPlantaTerreno.ts';
 import { DXF_LAYER_BEAM, DXF_LAYER_COLUMN, DXF_LAYER_FOOTING, structuralDxfShapes } from './dxfStructural.ts';
 import { DXF_LAYER_MASS, type DxfMassPath } from './dxfMassa.ts';
+import { DXF_LAYER_ANTISLIP, shapesAntiSlip, textsAntiSlip, type DxfAntiSlipSymbol } from './dxfAntiSlip.ts';
 import { dxfLayerCanonical, dxfLayerName, dxfLayerPrefix, t, type Lang } from './i18n.ts';
 
 export { DXF_LAYER_BEAM, DXF_LAYER_COLUMN, DXF_LAYER_FOOTING } from './dxfStructural.ts';
@@ -20,7 +22,8 @@ export type DxfPolygons = DxfPoint[][][];
 
 /** Subconjunto de ResolvedCluster (engine): regiões por material e contorno externo. */
 export interface DxfCluster {
-  regions: Array<{ materialId: Id; polygons: DxfPolygons }>;
+  /** `lineWeight` (código 370): a pena da função da camada, quando o projeto tem tabela de penas. */
+  regions: Array<{ materialId: Id; polygons: DxfPolygons; lineWeight?: number }>;
   silhouette: DxfPolygons;
 }
 
@@ -64,7 +67,12 @@ export interface DxfOpening {
    * os estados. Sem ele, o vão sai como retângulo fechado (`ABERTURAS` no corte, a camada do estado na projeção).
    */
   symbol?: DxfSymbolPath[];
+  /** Espessura de linha própria deste vão (370, centésimos de mm); ausente = a da camada. */
+  lineWeight?: number;
 }
+
+/** Acabamento da superfície vista no DXF: padrão do material da camada de topo não membrana, em metros, com o giro da textura. */
+export interface DxfSurfaceHatch { kind: HatchKind; tamanho?: TamanhoPeca; angulo?: number }
 
 /**
  * Geometria resolvida de um nível. Quem chama obtém com `resolveLevel` e `openingGeometry` do @hestia/engine:
@@ -81,9 +89,9 @@ export interface DxfLevelGeometry {
   /** Projeção (contorno) dos telhados fora do intervalo, tracejada na camada `TELHADO_PROJECAO`. */
   roofProjections?: DxfPolygons;
   /** Pisos do nível: contorno e furos em planta; `typeCode` é o código do tipo (vira a camada `PISO_<código>`). */
-  floors?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string }>;
+  floors?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string; hatch?: DxfSurfaceHatch }>;
   /** Lajes do nível: contorno e furos em planta; `typeCode` vira a camada `LAJE_<código>`. A inclinação não aparece na planta. */
-  slabs?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string }>;
+  slabs?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string; hatch?: DxfSurfaceHatch }>;
   /** Forros da planta de forro (decisão 0021): contorno e furos, na camada `FORRO`. Vazio na planta baixa. */
   ceilings?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][] }>;
   /**
@@ -143,6 +151,8 @@ export interface DxfLevelGeometry {
   rooms?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][] }>;
   /** Textos dos ambientes (nome, número e área) na camada `AMBIENTES_TEXTO`. Ausente = nenhum. */
   roomTexts?: DxfNoteText[];
+  /** Símbolos de piso antiderrapante (círculo com "PAI", classe e chamada numerada) na camada `PISO_ANTIDERRAPANTE`. */
+  antiSlip?: DxfAntiSlipSymbol[];
   /** Camadas extras que o arquivo declara na tabela LAYER (ex.: camadas de área acrescentadas fora do exportador). */
   extraLayers?: string[];
   /**
@@ -241,28 +251,15 @@ export const DXF_LAYER_RAMP_TEXT = 'RAMPA_TEXTO';
 /** Marcas de corte e elevação em planta (linha, setas e rótulo), separadas por tipo. */
 export const DXF_LAYER_CORTES = 'CORTES';
 export const DXF_LAYER_ELEVACOES = 'ELEVACOES';
+/** Símbolos de vegetação em planta (copa com o diâmetro real e marca do tronco), na categoria `vegetacao`. */
+export const DXF_LAYER_VEGETACAO = 'HESTIA_VEGETACAO';
 
-/** Camada de cada estado de vão e de parede fora do corte. */
-const OPENING_LAYER: Record<DxfViewState, string> = {
-  cut: DXF_LAYER_OPENINGS,
-  'projection-above': DXF_LAYER_OPENING_ABOVE,
-  'projection-below': DXF_LAYER_OPENING_BELOW,
-  beyond: DXF_LAYER_OPENING_BEYOND,
-};
-const WALL_LAYER: Record<Exclude<DxfViewState, 'cut'>, string> = {
-  'projection-above': DXF_LAYER_WALL_ABOVE,
-  'projection-below': DXF_LAYER_WALL_BELOW,
-  beyond: DXF_LAYER_WALL_BEYOND,
-};
+const OPENING_LAYER: Record<DxfViewState, string> = { cut: DXF_LAYER_OPENINGS, 'projection-above': DXF_LAYER_OPENING_ABOVE, 'projection-below': DXF_LAYER_OPENING_BELOW, beyond: DXF_LAYER_OPENING_BEYOND };
+const WALL_LAYER: Record<Exclude<DxfViewState, 'cut'>, string> = { 'projection-above': DXF_LAYER_WALL_ABOVE, 'projection-below': DXF_LAYER_WALL_BELOW, beyond: DXF_LAYER_WALL_BEYOND };
 
 /** Texto para nome de camada: sem acentos, em maiúsculas, símbolos viram `_`. */
 function layerSafe(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
 /** Camada DXF de um material: `PAREDE_` + nome em maiúsculas, sem acentos nem símbolos. */
@@ -313,6 +310,8 @@ interface Shape {
   closed?: boolean;
   /** Tracejado no próprio traço (além da camada, quando a camada é contínua). */
   dashed?: boolean;
+  /** Espessura própria (370, centésimos de mm): vãos de porta e janela com valores diferentes na camada comum. */
+  lineWeight?: number;
   /** Elevação (m) da polilinha: só as curvas de nível do terreno (LWPOLYLINE com o código 38). */
   elevation?: number;
 }
@@ -343,6 +342,7 @@ const LAYER_STYLE: Record<string, LayerStyle> = {
   [DXF_LAYER_ROOF_PROJECTION]: { linetype: 'DASHED', color: 7 },
   [DXF_LAYER_STAIR_ABOVE]: { linetype: 'DASHED', color: 7 },
   [DXF_LAYER_RAMP_ABOVE]: { linetype: 'DASHED', color: 7 },
+  [DXF_LAYER_ANTISLIP]: { linetype: 'CONTINUOUS', color: 3 },
   [DXF_LAYER_BEAM]: { linetype: 'DASHED', color: 7 },
 };
 const styleOf = (layer: string): LayerStyle => LAYER_STYLE[layer] ?? { linetype: 'CONTINUOUS', color: 7 };
@@ -362,32 +362,11 @@ export function dxfLineWeight(centi: number): number {
  * materiais seguem em camadas próprias). `annotation` fica em 7 (branco/preto) e o importado em 8 (cinza).
  */
 export const DXF_CATEGORY_COLORS: Record<GraphicsCategory, number> = {
-  wall: 1,
-  door: 2,
-  window: 2,
-  floor: 5,
-  slab: 4,
-  roof: 3,
-  stair: 6,
-  railing: 9,
-  brise: 9,
-  site: 34,
-  lot: 1,
-  mass: 8,
-  room: 7,
-  annotation: 7,
-  generic: 8,
+  wall: 1, door: 2, window: 2, floor: 5, slab: 4, roof: 3, stair: 6, railing: 9, brise: 9,
+  vegetacao: 3, site: 34, lot: 1, mass: 8, room: 7, annotation: 7, generic: 8,
   // Categorias por elemento (etapa 4.5a): a cor da categoria de origem, para a saída DXF não mudar.
-  column: 1,
-  beam: 4,
-  footing: 4,
-  ceiling: 5,
-  pool: 0,
-  ramp: 6,
-  component: 8,
-  plumbingFixture: 8,
-  electricalFixture: 8,
-  mechanicalEquipment: 8,
+  column: 1, beam: 4, footing: 4, ceiling: 5, pool: 0, ramp: 6,
+  component: 8, plumbingFixture: 8, electricalFixture: 8, mechanicalEquipment: 8,
 };
 
 /** Estilo padrão de uma camada da planta: cor da categoria, tipo de linha do papel dela e a espessura pedida. */
@@ -437,6 +416,7 @@ const FIXED_LINE_ROLE = new Map<string, DxfLineRole>([
   [DXF_LAYER_RAMP_ARROW, 'annotation'],
   [DXF_LAYER_RAMP_CUT, 'annotation'],
   [DXF_LAYER_RAMP_TEXT, 'annotation'],
+  [DXF_LAYER_ANTISLIP, 'annotation'],
   [DXF_LAYER_COTAS, 'annotation'],
   [DXF_LAYER_TEXTOS, 'annotation'],
   [DXF_LAYER_DETALHE, 'annotation'],
@@ -463,6 +443,8 @@ const FIXED_LINE_ROLE = new Map<string, DxfLineRole>([
   [DXF_LAYER_FOOTING, cut('slab')],
   // Massa conceitual: peso de corte da categoria 'mass' (a linha cortada) para todas as linhas dela.
   [DXF_LAYER_MASS, cut('mass')],
+  // Vegetação: o contorno sai na linha "em vista" da categoria própria; as linhas de dentro levam a espessura na entidade.
+  [DXF_LAYER_VEGETACAO, projection('vegetacao')],
 ]);
 
 /** Papel de uma camada pelo nome. `undefined` = sem categoria (sai com -3). `PAREDE_<material>` é corte de parede. */
@@ -504,18 +486,18 @@ function linesOf(geo: DxfLevelGeometry): Line[] {
  */
 function shapesOf(project: Project, geo: DxfLevelGeometry, levelId?: Id): Shape[] {
   const out: Shape[] = [];
-  const push = (layer: string, polygons: DxfPolygons): void => {
+  const push = (layer: string, polygons: DxfPolygons, lineWeight?: number): void => {
     for (const poly of polygons) {
       for (const ring of poly) {
         const pts = openRing(ring);
-        if (pts) out.push({ layer, pts });
+        if (pts) out.push({ layer, pts, ...(lineWeight === undefined ? {} : { lineWeight }) });
       }
     }
   };
   for (const c of geo.clusters) {
     for (const r of c.regions) {
       const name = project.materials[r.materialId]?.name ?? r.materialId;
-      push(dxfLayerOfMaterial(name), r.polygons);
+      push(dxfLayerOfMaterial(name), r.polygons, r.lineWeight);
     }
     push(DXF_LAYER_CONTOUR, c.silhouette);
   }
@@ -523,6 +505,7 @@ function shapesOf(project: Project, geo: DxfLevelGeometry, levelId?: Id): Shape[
   for (const f of geo.floors ?? []) push(dxfLayerOfFloor(f.typeCode), [[f.outline, ...f.holes]]);
   for (const s of geo.slabs ?? []) push(dxfLayerOfSlab(s.typeCode), [[s.outline, ...s.holes]]);
   for (const r of geo.rooms ?? []) push(DXF_LAYER_ROOM, [[r.outline, ...r.holes]]);
+  out.push(...shapesAntiSlip(geo.antiSlip ?? []));
   for (const c of geo.ceilings ?? []) push(DXF_LAYER_CEILING, [[c.outline, ...c.holes]]);
   for (const r of geo.roofs ?? []) push(dxfLayerOfRoof(r.typeCode), [[r.outline]]);
   if (geo.roofProjections) push(DXF_LAYER_ROOF_PROJECTION, geo.roofProjections);
@@ -541,12 +524,12 @@ function shapesOf(project: Project, geo: DxfLevelGeometry, levelId?: Id): Shape[
     // Decisão X1 (docs/aberturas/A-pesquisa.md §5): o símbolo de planta vale em todas as camadas de vãos, corte
     // (ABERTURAS) e projeção (ABERTURA_*). Sem símbolo, o vão sai como retângulo fechado, como antes.
     if (!o.symbol) {
-      out.push({ layer: OPENING_LAYER[state], pts: openingRect(o) });
+      out.push({ layer: OPENING_LAYER[state], pts: openingRect(o), ...(o.lineWeight === undefined ? {} : { lineWeight: o.lineWeight }) });
       continue;
     }
     // O símbolo do corte vai à `ABERTURA_SIMBOLO`; o da projeção, à camada do estado (tracejado, cinza, ...).
     const layer = state === 'cut' ? DXF_LAYER_OPENING_SYMBOL : OPENING_LAYER[state];
-    for (const s of o.symbol) out.push({ layer, pts: s.pts, closed: s.closed, dashed: s.dashed === true });
+    for (const s of o.symbol) out.push({ layer, pts: s.pts, closed: s.closed, dashed: s.dashed === true, ...(o.lineWeight === undefined ? {} : { lineWeight: o.lineWeight }) });
   }
   for (const boundary of geo.notes?.regions ?? []) if (boundary.length >= 3) push(DXF_LAYER_DETALHE, [[boundary]]);
   for (const pl of geo.notes?.polylines ?? []) if (pl.pts.length >= 2) out.push({ layer: pl.layer, pts: pl.pts, closed: pl.closed });
@@ -564,7 +547,7 @@ const textsOf = (geo: DxfLevelGeometry): DxfNoteText[] => [
   ...(geo.notes?.texts ?? []),
   ...(geo.sectionMarks?.texts ?? []),
   ...(geo.roomTexts ?? []),
-  ...(geo.ramps ?? []).flatMap((r) => r.texts),
+  ...(geo.ramps ?? []).flatMap((r) => r.texts), ...textsAntiSlip(geo.antiSlip ?? []),
 ];
 
 /** Camadas da tabela LAYER: `0` e as das polilinhas e das linhas, sem repetição e em ordem. */
@@ -577,6 +560,21 @@ export function dxfLayersOf(project: Project, geo: DxfLevelGeometry, lang: Lang 
   return [...new Set([...layerNamesOf(shapesOf(project, geo, levelId), linesOf(geo), textsOf(geo)), ...curtainLayersOf(geo), ...massLayersOf(geo), ...(geo.extraLayers ?? [])])]
     .map((name) => dxfLayerName(name, lang))
     .sort();
+}
+
+/** Hachuras do acabamento de pisos e lajes: o padrão real do material, recortado ao contorno e aos furos. */
+function surfaceHatchEntities(geo: DxfLevelGeometry, lang: Lang): DxfDocEntity[] {
+  const out: DxfDocEntity[] = [];
+  const add = (surface: { outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string; hatch?: DxfSurfaceHatch }, layer: string): void => {
+    const h = surface.hatch, loops = [surface.outline, ...surface.holes];
+    if (!h || h.kind === 'none' || surface.outline.length < 3) return;
+    if (h.kind === 'solid') { out.push({ kind: 'hatch', layer, loops, pattern: 'SOLID', solid: true }); return; }
+    const angleDeg = h.angulo ?? 0;
+    for (const p of dxfHatchPatterns(h.kind, h.tamanho ? { tamanho: h.tamanho, angleDeg } : { p: 0.05, angleDeg })) out.push({ kind: 'hatch', layer, loops, pattern: p.pattern, scale: p.scale, lines: p.lines, ...(angleDeg !== 0 ? { angle: angleDeg } : {}) });
+  };
+  for (const s of geo.slabs ?? []) add(s, dxfLayerName(dxfLayerOfSlab(s.typeCode), lang));
+  for (const f of geo.floors ?? []) add(f, dxfLayerName(dxfLayerOfFloor(f.typeCode), lang));
+  return out;
 }
 
 /**
@@ -597,8 +595,9 @@ export function dxfDocOf(project: Project, levelId: Id, geo: DxfLevelGeometry, l
     return { name: dxfLayerName(name, lang), color: style.color, linetype: style.linetype, lineWeight: style.lineWeight };
   });
   const entities: DxfDocEntity[] = [
-    ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.dashed === true ? { dashed: true } : {}), ...(s.elevation === undefined ? {} : { elevation: s.elevation }) })),
+    ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.dashed === true ? { dashed: true } : {}), ...(s.lineWeight === undefined ? {} : { lineWeight: s.lineWeight }), ...(s.elevation === undefined ? {} : { elevation: s.elevation }) })),
     ...lines.map((l): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(l.layer, lang), a: l.a, b: l.b })),
+    ...surfaceHatchEntities(geo, lang),
     ...(geo.notes?.hatches ?? []).map((h): DxfDocEntity => ({ ...h, layer: dxfLayerName(DXF_LAYER_DETALHE, lang) })),
     ...texts.map((t) => dxfTextEntity({ ...t, layer: dxfLayerName(t.layer, lang) })),
   ];

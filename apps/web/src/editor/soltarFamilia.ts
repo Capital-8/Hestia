@@ -2,7 +2,9 @@ import {
   caixaLocalDoComponente,
   corposDoNivel,
   facesDasParedes,
+  cotaDaCaixaNaLaje,
   planejarCaixaDeTeto,
+  origemDaPecaCentradaNoPonto,
   posarArrastado,
   resolverComponente,
   type CaixaLocal,
@@ -13,6 +15,7 @@ import {
   type ResultadoArrasto,
 } from '@hestia/engine';
 import { familiaDaBiblioteca, levelElevation, newId, zInicialNoNivel, type Component, type Familia, type Id, type Project, type ProjectStore } from '@hestia/model';
+import { ajustarLampadaAoSoqueteDetalhado } from '@hestia/tools';
 import { screenToWorld, type Viewport } from '@hestia/render';
 import type { Camera } from 'three';
 import { t as traduzir, useI18n, type Dict } from './i18n.ts';
@@ -178,20 +181,23 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
     typeId: null,
     levelId,
     order: 0,
-    x: ponto.x,
-    y: ponto.y,
+    x: 0,
+    y: 0,
     z: 0,
     rotation: 0,
     mirrored: false,
     mark: '',
   };
   const caixa = d.caixaLocalDoComponente(projetoDaPose, rascunho) ?? CAIXA_VAZIA;
+  const origem = origemDaPecaCentradaNoPonto(projetoDaPose, familia, rascunho, ponto, caixa);
+  rascunho.x = origem.x;
+  rascunho.y = origem.y;
   const outros = d.corposDoNivel(projetoDaPose, levelId, new Set<Id>([id]));
   const faces = d.facesDasParedes(projetoDaPose, levelId);
   const resultado = d.posarArrastado({
     alvo: {
       id,
-      pose: { x: ponto.x, y: ponto.y, rotation: 0, mirrored: false, z: levelElevation(projeto, levelId) },
+      pose: { x: origem.x, y: origem.y, rotation: 0, mirrored: false, z: levelElevation(projeto, levelId) },
       caixa,
     },
     outros,
@@ -210,9 +216,18 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
     mirrored: resultado.pose.mirrored,
   };
   // Luminária de teto nasce presa ao forro do nível (ficha W57): o `z` é local ao nível, como no `ComponentTool`.
-  const zTeto = zInicialNoNivel(projetoDaPose, familia, levelId, resolverComponente(projetoDaPose, rascunho).env);
+  const zTeto = cotaDaCaixaNaLaje(projetoDaPose, familia, levelId, resultado.pose)?.z
+    ?? zInicialNoNivel(projetoDaPose, familia, levelId, resolverComponente(projetoDaPose, rascunho).env);
   if (zTeto !== null) componente.z = zTeto;
+  const encaixe = ajustarLampadaAoSoqueteDetalhado(projetoDaPose, familia, componente, { levelId });
+  const posicionado = encaixe.componente;
+  componente.x = posicionado.x;
+  componente.y = posicionado.y;
+  componente.z = posicionado.z;
+  componente.rotation = posicionado.rotation;
+  if (posicionado.inclinacao !== undefined) componente.inclinacao = posicionado.inclinacao;
 
+  let lajeFina = false;
   try {
     store.transaction('mov_undo_soltar', () => {
       for (const dependencia of dependencias) store.exec({ type: 'upsertFamily', family: structuredClone(dependencia) });
@@ -222,6 +237,7 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
       if (useUi.getState().options.caixaNoForro !== false) {
         const plano = planejarCaixaDeTeto(store.project, componente, d.newId);
         if (plano) for (const cmd of plano.comandos) store.exec(cmd);
+        lajeFina = plano?.aviso !== undefined;
       }
     });
   } catch (e) {
@@ -231,7 +247,13 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
   }
 
   d.selecionar([id]);
-  d.avisar(mensagemDeInsercao(familia, resultado));
+  const avisoSoquete = encaixe.situacao === 'soquete_incompativel' && encaixe.tipoNecessario !== undefined
+    ? tm('mep_lampada_soquete_incompativel', { tipo: encaixe.tipoNecessario })
+    : encaixe.situacao === 'solta'
+      ? tm('mep_lampada_fora_soquete')
+      : undefined;
+  const mensagem = mensagemDeInsercao(familia, resultado);
+  d.avisar([mensagem, avisoSoquete, lajeFina ? tm('mep_caixa_laje_fina') : undefined].filter((x) => x !== undefined).join(' '));
   return {
     ok: true,
     id,

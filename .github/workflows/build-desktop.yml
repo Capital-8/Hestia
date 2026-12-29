@@ -39,10 +39,10 @@ jobs:
       - name: Baixar o código
         uses: actions/checkout@v4
 
-      - name: Instalar Node 22
+      - name: Instalar Node 26
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -70,7 +70,7 @@ jobs:
       - name: Gerar o app web (apps/web/dist)
         # O app web ficou grande: o Node do runner de macOS (pouca RAM) estourava o limite padrão de memória do JavaScript.
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run build
 
       - name: Instalar dependências do desktop

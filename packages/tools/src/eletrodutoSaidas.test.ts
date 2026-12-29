@@ -72,7 +72,7 @@ describe('toda peça elétrica aparece como porta no snap', () => {
   it.each([
     ['fam_tomada_2p_t', 5], ['fam_interruptor_simples', 5], ['fam_luminaria_plafon_redondo', 4], ['fam_luminaria_arandela', 5], ['fam_luminaria_pendente', 3], ['fam_luminaria_linear', 3],
     [CAIXA, 4], ['fam_quadro_distribuicao_eletrico', 12], // premissa atualizada: liberado pelo dono 11/12 (entradas a–l)
-    ['fam_tomada', 1], ['fam_interruptor', 1], ['fam_luminaria_teto', 3], ['fam_quadro_distribuicao', 1],
+    ['fam_tomada', 1], ['fam_interruptor', 1], ['fam_luminaria_teto', 3], ['fam_quadro_distribuicao', 2],
   ] as const)('%s: as %i ligações de eletroduto saem em ligacoesAbertas', (fam, n) => {
     const { ctx } = ambiente();
     colocar(ctx, fam, 'p', 0, 0);
@@ -128,13 +128,13 @@ describe('halo do snap nas portas livres (Eletroduto e Tubo)', () => {
     expect(it.some((i) => i.kind === 'label')).toBe(false);
   });
 
-  it('só marca portas compatíveis: com DN 25 a tomada DN 20 não é marcada (a bitola não encaixa)', () => {
+  it('marca a porta de DN diferente quando o tipo pode ligar com a redução (DN 25 na tomada DN 20)', () => {
     const a = ambiente();
     colocar(a.ctx, 'fam_tomada_2p_t', 'p', 3, 3);
     const e = porta(a.ctx, 'p', 'eletroduto_esq');
     opcoesEletroduto.dn = 25;
     a.t.move(P(e.x, e.y));
-    expect(polys(a.t.preview())).toHaveLength(0);
+    expect(polys(a.t.preview()).length).toBeGreaterThanOrEqual(2);
   });
 
   it('Tubo (hidráulico): o halo aparece nas pontas livres de um tubo de esgoto', () => {

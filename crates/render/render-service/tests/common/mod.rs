@@ -125,6 +125,15 @@ pub fn encode_mesh(arrays: &MeshArrays, groups: &[MeshGroup]) -> EncodedMesh {
         Some(offset)
     };
 
+    let wind_offset = if arrays.wind_weights.is_empty() {
+        None
+    } else {
+        let offset = bytes.len() as u64;
+        push_f32(&arrays.wind_weights, &mut bytes);
+        pad_to_16(&mut bytes);
+        Some(offset)
+    };
+
     let indices_offset = if arrays.indices.is_empty() {
         None
     } else {
@@ -152,6 +161,10 @@ pub fn encode_mesh(arrays: &MeshArrays, groups: &[MeshGroup]) -> EncodedMesh {
             offset,
             kind: "u32".to_owned(),
         }),
+        wind_weights: wind_offset.map(|offset| BinaryAttribute {
+            offset,
+            kind: "f32x4".to_owned(),
+        }),
     };
 
     let parts = arrays.parts(groups);
@@ -175,6 +188,7 @@ pub fn quad_arrays() -> (MeshArrays, Vec<MeshGroup>) {
         normals: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
         uvs: vec![0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0],
         indices: vec![0, 1, 2, 0, 2, 3],
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,
@@ -214,6 +228,7 @@ pub fn grid_arrays(width: u32, height: u32) -> (MeshArrays, Vec<MeshGroup>) {
         normals,
         uvs: Vec::new(),
         indices,
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,
@@ -290,6 +305,7 @@ pub fn blob_fixture_from_arrays(revision: u64, arrays: MeshArrays, mut groups: V
     let mut snapshot = empty_snapshot(revision);
     snapshot.materials = vec![material("m_piso")];
     let mesh = SceneMesh {
+        wind_weights: Vec::new(),
         hash: encoded.mesh_hash.clone(),
         vertex_count: (arrays.positions.len() / 3) as u32,
         index_count: arrays.indices.len() as u32,
@@ -344,6 +360,7 @@ pub fn quad_blob_fixture_repetida(revision: u64, entities: usize, chunk_size: us
         .map(|index| {
             let mut entity = entity(&format!("e_{index}"), "floor");
             entity.mesh = Some(SceneMesh {
+                wind_weights: Vec::new(),
                 hash: encoded.mesh_hash.clone(),
                 vertex_count: (arrays.positions.len() / 3) as u32,
                 index_count: arrays.indices.len() as u32,
@@ -383,6 +400,7 @@ pub fn inline_mesh_entity(id: &str, arrays: MeshArrays, groups: Vec<MeshGroup>) 
     let hash = mesh_hash(&arrays.parts(&groups));
     let mut entity = entity(id, "floor");
     entity.mesh = Some(SceneMesh {
+        wind_weights: Vec::new(),
         hash,
         vertex_count: (arrays.positions.len() / 3) as u32,
         index_count: arrays.indices.len() as u32,
@@ -419,6 +437,7 @@ pub fn delta_blob_fixture(base_revision: u64, entity_id: &str, chunk_size: usize
     let frames = blob_frames(seq, BLOB_ID, &chunks);
 
     let mesh = SceneMesh {
+        wind_weights: Vec::new(),
         hash: encoded.mesh_hash.clone(),
         vertex_count: (arrays.positions.len() / 3) as u32,
         index_count: arrays.indices.len() as u32,

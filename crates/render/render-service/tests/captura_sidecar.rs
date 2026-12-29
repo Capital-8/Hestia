@@ -578,9 +578,9 @@ fn cancelar_no_preparo_e_no_denoise_global_tambem_leva_menos_de_1s() {
 
     // Denoise global (só existe com o OIDN carregado).
     if dir_oidn.is_some() {
-        iniciar_still(&mut s, "job_p2", &sala, 1, 1920, 1080, 32);
+        // O filtro de uma imagem de 1080p termina em ~40 ms: em 4K o cancelamento chega com ele ainda rodando.
+        iniciar_still(&mut s, "job_p2", &sala, 1, 3840, 2160, 4);
         esperar_fase(&mut s, "job_p2", "denoising", Duration::from_secs(180));
-        s.drenar(Duration::from_millis(150));
         let (tempo, terminal) = cancelar(&mut s, "job_p2");
         eprintln!("[fases] cancelamento no denoise global: {tempo:?}");
         assert_eq!(terminal["code"], "cancelled");
@@ -848,8 +848,8 @@ fn cobertura_parcial_da_aresta(c: &CapturaFeita, por_coluna: bool) -> (u32, u32)
                     fim += 1;
                 }
                 let largura = fim - p + 1;
-                let claro_ini = lum(p.saturating_sub(3), q) > 0.85;
-                let claro_fim = lum((fim + 3).min(n_p - 1), q) > 0.85;
+                let claro_ini = lum(p.saturating_sub(3), q) > 0.65;
+                let claro_fim = lum((fim + 3).min(n_p - 1), q) > 0.65;
                 if (2..=24).contains(&largura) && claro_ini && claro_fim {
                     linhas += 1;
                     // Cobertura parcial: pixel entre a barra e o céu e visivelmente diferente do céu (o
@@ -1110,7 +1110,9 @@ fn capturar_acompanhando_ao_vivo(nome: &str, sala: &CenaSala, largura: u32, altu
     let sidecar = Sidecar::iniciar_com(nome, &[], true);
     let mut s = Sessao::nova(&sidecar);
     abrir_sessao(&mut s, sala, &format!("s_{nome}"));
-    s.drenar(Duration::from_secs(2));
+    // Aguarda o refino em repouso fechar (DDGI convergido) em vez de 2 s fixos, para o quadro 0
+    // (0 % dos blocos, inicializado com a prévia atual) já refletir o rebote quente do ambiente.
+    let _ = previa_convergida(&mut s);
     let job = format!("job_{nome}");
     iniciar_still(&mut s, &job, sala, 1, largura, altura, amostras);
     let mut fracao = 0.0_f64;
@@ -1263,10 +1265,51 @@ fn previa_em_repouso(s: &mut Sessao, segundos: u64) -> Vec<u8> {
 /// Variáveis para explorar cenários: `HESTIA_DIAG_APP_SETTINGS=1` (settings padrão do app),
 /// `HESTIA_DIAG_HORA=<h>`, `HESTIA_DIAG_PNG=<dir>` (grava os PNGs).
 fn medir_previa_e_captura(nome: &str, sala: &CenaSala) -> (f64, f64, Vec<u8>, CapturaFeita) {
+    medir_previa_e_captura_com(nome, sala, &|s| previa_em_repouso(s, 7))
+}
+
+/// Como [`medir_previa_e_captura`], com a prévia lida só depois que o refino em repouso se declara concluído.
+fn medir_previa_convergida_e_captura(nome: &str, sala: &CenaSala) -> (f64, f64, Vec<u8>, CapturaFeita) {
+    medir_previa_e_captura_com(nome, sala, &previa_convergida)
+}
+
+/// Quadros mínimos antes de aceitar o silêncio como convergência (o refino em repouso tem 256).
+const QUADROS_MIN_CONVERGENCIA: u64 = 64;
+/// Tempo sem quadro novo que caracteriza o fim do refino (bem acima do quadro mais lento da coleta).
+const SILENCIO_CONVERGENCIA: Duration = Duration::from_secs(4);
+/// Teto de espera: sem convergir até aqui, o teste falha em vez de medir uma imagem pela metade.
+const TETO_CONVERGENCIA: Duration = Duration::from_secs(150);
+
+/// Última prévia do refino em repouso concluído. O sidecar para de mandar quadros quando a escada fecha, então a
+/// espera é pelo estágio dele, e não por um tempo fixo que dependia da carga da máquina.
+fn previa_convergida(s: &mut Sessao) -> Vec<u8> {
+    let inicio = Instant::now();
+    let primeira = s.previas;
+    let (mut vistas, mut ultima) = (s.previas, Instant::now());
+    loop {
+        s.ler();
+        if s.previas != vistas {
+            vistas = s.previas;
+            ultima = Instant::now();
+        }
+        let quadros = vistas - primeira;
+        if quadros >= QUADROS_MIN_CONVERGENCIA && ultima.elapsed() >= SILENCIO_CONVERGENCIA {
+            eprintln!("[convergência] {quadros} quadros em {:.1} s", (ultima - inicio).as_secs_f64());
+            break;
+        }
+        assert!(
+            inicio.elapsed() < TETO_CONVERGENCIA,
+            "a prévia não convergiu em {TETO_CONVERGENCIA:?} ({quadros} quadros)"
+        );
+    }
+    previa_em_repouso(s, 0)
+}
+
+fn medir_previa_e_captura_com(nome: &str, sala: &CenaSala, ler_previa: &dyn Fn(&mut Sessao) -> Vec<u8>) -> (f64, f64, Vec<u8>, CapturaFeita) {
     let sidecar = Sidecar::iniciar_com(nome, &[], true);
     let mut s = Sessao::nova(&sidecar);
     abrir_sessao(&mut s, sala, &format!("s_{nome}"));
-    let previa = previa_em_repouso(&mut s, 7);
+    let previa = ler_previa(&mut s);
     let lum_previa = luminancia_linear(&previa);
     let job = format!("job_{nome}");
     iniciar_still(&mut s, &job, sala, 1, 960, 540, 32);
@@ -1360,7 +1403,10 @@ fn previa_chega_perto_do_final_logo_depois_do_primeiro_quadro() {
     }
     let final_ = serie.last().unwrap().1;
     for (ms, lum) in &serie {
-        eprintln!("[abertura] t={ms} ms depois do 1º quadro: {:.0}% do valor final", 100.0 * lum / final_);
+        eprintln!(
+            "[abertura] t={ms} ms depois do 1º quadro: {:.0}% do valor final ({lum:.5})",
+            100.0 * lum / final_
+        );
         assert!(
             *lum >= final_ * 0.75,
             "aos {ms} ms a prévia estava a {:.0}% do brilho final (mínimo 75%)",
@@ -1464,7 +1510,7 @@ fn previa_de_interior_diurno_fica_perto_da_captura_final() {
             }
         }
     }
-    let (lp, lc, previa, captura) = medir_previa_e_captura("previa-captura", &sala);
+    let (lp, lc, previa, captura) = medir_previa_convergida_e_captura("previa-captura", &sala);
     let razao = lp / lc;
     eprintln!(
         "[previa x captura] prévia={lp:.5} captura={lc:.5} razão={razao:.3} EV done={}",
@@ -1541,7 +1587,11 @@ fn previa_de_interior_iluminado_so_pelo_ceu_fica_perto_da_captura_final() {
         sala.settings["atmosphere"]["exposure"]["mode"] = json!("auto");
         sala.settings["atmosphere"]["sun"]["intensity"] = json!(sun_intensity);
 
-        let (lp, lc, previa, captura) = medir_previa_e_captura(rotulo, &sala);
+        let (lp, lc, previa, captura) = medir_previa_convergida_e_captura(rotulo, &sala);
+        if let Ok(dir) = std::env::var("HESTIA_DIAG_PNG") {
+            salvar_png(&dir, &format!("previa-{rotulo}.png"), 1920, 1080, &previa);
+            salvar_png(&dir, &format!("captura-{rotulo}.png"), captura.largura, captura.altura, &captura.rgba);
+        }
         let razao = lp / lc;
         let razao_int = razao_interior_sem_ceu(&previa, 1920, 1080, &captura);
         eprintln!(

@@ -21,7 +21,7 @@ const ROTULOS_PT: Array<[GraphicsCategory, string]> = [
 describe('lista de categorias por grupo (etapa 4.5d)', () => {
   it('os grupos cobrem todas as categorias, sem sobra nem falta', () => {
     expect([...categoriesInGroups()].sort()).toEqual([...GRAPHICS_CATEGORIES].sort());
-    expect(categoriesInGroups()).toHaveLength(25);
+    expect(categoriesInGroups()).toHaveLength(26);
   });
 
   it('contém as nove categorias novas', () => {

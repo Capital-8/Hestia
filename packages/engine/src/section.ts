@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- a seção reúne a montagem do corte de todos os elementos numa passada só (o cálculo de cada um já vive em `section*.ts`); dividir perderia a ordem de oclusão e o contrato único de origem. */
-import { difference, intersection, machineNumber, orientedRect, unionClipper, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
-import { openingLineConvention, openingProfilesOf, openingType, openingsOfWall, materialEfetivoDoBatente, wallsOnLevel, type HatchKind, type Id, type OpeningGlassKind, type OpeningLineConvention, type Project } from '@hestia/model';
+import { difference, intersection, machineNumber, orientedRect, unionClipper, unirGruposSecaoWasm, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
+import { openingLineConvention, openingProfilesOf, openingType, openingsOfWall, materialEfetivoDoBatente, wallsOnLevel, type HatchKind, type LayerFunction, type Id, type OpeningGlassKind, type OpeningLineConvention, type Project } from '@hestia/model';
 import { bandTopAt } from './profile.ts';
 import { fuseBands } from './bandFuse.ts';
 import { resolveFloors } from './floors.ts';
@@ -29,17 +29,21 @@ import { sectionOfPools } from './pool.ts';
 import { sectionOfBrise } from './sectionBrise.ts';
 import { sectionOfFurniture } from './sectionFurniture.ts';
 import { sectionOfGeneric } from './sectionGeneric.ts';
-import { OCCLUSION_RANK, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
-import { uniqueOrigins, type SectionPart } from './sectionParts.ts';
-import { cutPieces, cutRegions, type CutPiece } from './sectionCut.ts';
+import { classificarAnelNaFaixa, classificarMultiPoligonoNaFaixa, registrarIntersecaoEvitada, registrarRejeicaoFora } from './sectionCacheElemento.ts';
+import { OCCLUSION_RANK, secaoOclusaoWasmAtivo, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
+import { funcaoDaCamada } from './camadaFuncao.ts';
+import { uniqueOrigins, type CamadaNoCorte, type SectionPart } from './sectionParts.ts';
+import { cutPieces, type CutEntry, cutRegions, type CutPiece } from './sectionCut.ts';
 import { membraneCutsOf, type SectionMembrane } from './sectionMembrane.ts';
 import { contornoDoOpeningNaSecao, faceComFuros, faixasNaVista, faixasSemVazio, geometriaDoVaoNaSecao, intervaloS, mapaDoFuroInclinado, recortaFurosInclinados, vazioDoVaoNaVista, vaosDeContornoDaParede, vaziosDoCorte, type SecaoSegmento } from './vaoContornoVistas.ts';
 import { tiltBandBeyond, tiltBandCut, tiltSectionMap } from './wallTiltSection.ts';
+import { projecaoDoVaoNaVista, recortarPorVaos, secaoDoVaoNaVista, vaoAfetaCamada } from './vaosComponenteParede.ts';
+import { corposNoCorte, type CorposNoCorte } from './componentes/cortarCorpos.ts';
 
 export { lineIntervals, limpaAneis, sectionFrame, semFrestas, type SectionLine } from './sectionGeom.ts';
-export { anexarParteDeslocada, comprimentoDaLinhaDeCorte, parteDeCorteVazia, pontosDaLinhaDeCorte, segmentosDoCorte, type SegmentoDoCorte } from './sectionSegmented.ts';
+export { anexarParteDeslocada, comprimentoDaLinhaDeCorte, emSegmentosDoCorte, parteDeCorteVazia, pontosDaLinhaDeCorte, recortarPolilinhaX, segmentosDoCorte, type SegmentoDoCorte } from './sectionSegmented.ts';
 export { getRoofLinesMode, roofDrawingsOf, setRoofLinesMode, type RoofDrawing, type RoofFill, type RoofLinesMode } from './sectionRoofDraw.ts';
-export { type SectionPart } from './sectionParts.ts';
+export { type CamadaNoCorte, type SectionPart } from './sectionParts.ts';
 
 /**
  * Corte e elevação a partir da geometria já resolvida em faixas (bands).
@@ -72,6 +76,7 @@ export interface SectionOrigin {
   columnId?: Id;
   beamId?: Id;
   footingId?: Id;
+  pileId?: Id;
   poolId?: Id;
   briseId?: Id;
 }
@@ -89,6 +94,8 @@ export interface SectionRegion {
   sources: SectionOrigin[];
   /** Peças por origem (decisão 0016 §7): a parte visível de cada elemento do corte unido, para a seleção achar o dono. */
   parts?: SectionPart[];
+  /** Cortes de origem com a função da camada deles (penas por função); só dos elementos compostos. */
+  camadas?: CamadaNoCorte[];
 }
 
 /**
@@ -190,6 +197,11 @@ export interface SectionResult {
    * do objeto (chave do WeakMap) se perde no caminho. O guarda-corpo precisa do plano para pedir o corte ao kernel.
    */
   plano?: SectionLine;
+  /**
+   * Corpos das famílias cortados e projetados neste plano (calculados fora da thread principal no `resolveWorker`).
+   * Ausente = quem desenha pode chamar `corposNoCorte(p, plano)` como reserva.
+   */
+  corpos?: CorposNoCorte;
 }
 
 /**
@@ -207,14 +219,36 @@ function groupBeyond(list: SectionBeyond[]): SectionBeyond[] {
     if (group) group.push(b);
     else byKey.set(key, [b]);
   });
-  return [...byKey.values()].map((g) => (g.length === 1 ? g[0]! : { ...g[0]!, polygons: unionClipper(...g.map((b) => b.polygons)) }));
+  const grupos = [...byKey.values()];
+  if (secaoOclusaoWasmAtivo()) {
+    const multiIdx: number[] = [];
+    const lotes: MultiPolygon[][] = [];
+    for (let i = 0; i < grupos.length; i++) {
+      if (grupos[i]!.length > 1) {
+        multiIdx.push(i);
+        lotes.push(grupos[i]!.map((b) => b.polygons));
+      }
+    }
+    if (lotes.length > 0) {
+      const unidos = unirGruposSecaoWasm(lotes);
+      if (unidos !== null) {
+        const out = grupos.map((g) => g[0]!);
+        for (let k = 0; k < multiIdx.length; k++) {
+          const i = multiIdx[k]!;
+          out[i] = { ...grupos[i]![0]!, polygons: unidos[k]! };
+        }
+        return out;
+      }
+    }
+  }
+  return grupos.map((g) => (g.length === 1 ? g[0]! : { ...g[0]!, polygons: unionClipper(...g.map((b) => b.polygons)) }));
 }
 
 /** Camada de laje entre as cotas de base (b0 em t0, b1 em t1) e de topo (u0 em t0, u1 em t1): trapézio se inclinada. */
 
 /** Contribuição de um pavimento ao corte (antes da união e da oclusão); depende só do pavimento, dos vizinhos que ele lê e da linha. */
 export interface SectionLevelPart {
-  cuts: Array<{ materialId: Id; hatch?: HatchKind; polygon: Polygon; origin: SectionOrigin }>;
+  cuts: Array<{ materialId: Id; hatch?: HatchKind; polygon: Polygon; origin: SectionOrigin; funcao?: LayerFunction }>;
   beyond: SectionBeyond[];
   openings: SectionOpening[];
   membranes: SectionMembrane[];
@@ -229,8 +263,8 @@ export interface SectionLevelPart {
 function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): SectionLevelPart {
   const { length, d, n, slab } = sectionFrame(line);
   const cuts: SectionLevelPart['cuts'] = [];
-  const addCut = (materialId: Id, polygon: Polygon, origin: SectionOrigin, hatch?: HatchKind): void => {
-    cuts.push({ materialId, hatch, polygon, origin });
+  const addCut = (materialId: Id, polygon: Polygon, origin: SectionOrigin, hatch?: HatchKind, funcao?: LayerFunction): void => {
+    cuts.push({ materialId, hatch, polygon, origin, ...(funcao ? { funcao } : {}) });
   };
   const beyond: SectionBeyond[] = [];
   const snapRings: SectionSnapRing[] = [];
@@ -257,14 +291,38 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
     for (const layer of f.layers) {
       const parts = layerPartsOf(jl.elements.get(f.floorId), layer.layerIndex, [{ poly: layer.polygon, z0: layer.z0, z1: layer.z1 }]);
       for (const part of parts) {
-        for (const poly of part.poly) {
-          for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
-            const lo = Math.max(0, t0);
-            const hi = Math.min(length, t1);
-            if (hi - lo < EPS_T) continue;
-            addCut(layer.materialId, [rect(lo, hi, part.z0, part.z1)], { floorId: f.floorId });
+        const clsPart = classificarMultiPoligonoNaFaixa(part.poly, line.a, d, n, length, line.depth);
+        if (clsPart.classe === 'fora') {
+          registrarRejeicaoFora();
+          continue;
+        }
+        if (clsPart.classe !== 'dentro') {
+          for (const poly of part.poly) {
+            for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
+              const lo = Math.max(0, t0);
+              const hi = Math.min(length, t1);
+              if (hi - lo < EPS_T) continue;
+              addCut(layer.materialId, [rect(lo, hi, part.z0, part.z1)], { floorId: f.floorId }, undefined, funcaoDaCamada(p, f.floorId, layer.layerIndex));
+              grow(part.z0, part.z1);
+            }
+          }
+        }
+        // Só com uma parte: várias partes afastadas não podem virar um retângulo único.
+        if (clsPart.classe === 'dentro' && part.poly.length === 1) {
+          registrarIntersecaoEvitada();
+          const tMin = Math.max(0, clsPart.tMin);
+          const tMax = Math.min(length, clsPart.tMax);
+          if (tMax - tMin >= EPS_T) {
+            beyond.push({
+              floorId: f.floorId,
+              materialId: layer.materialId,
+              layerIndex: layer.layerIndex,
+              depth: Math.max(0, clsPart.wMin),
+              polygons: [[rect(tMin, tMax, part.z0, part.z1)]],
+            });
             grow(part.z0, part.z1);
           }
+          continue;
         }
         for (const sp of intersection(part.poly, slab)) {
           const outer = sp[0];
@@ -292,16 +350,39 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
     for (const layer of sl.layers) {
       const parts = layerPartsOf(jl.elements.get(sl.slabId), layer.layerIndex, [{ poly: layer.polygon, z0: layer.z0, z1: layer.z1 }]);
       for (const part of parts) {
-        for (const poly of part.poly) {
-          for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
-            const lo = Math.max(0, t0);
-            const hi = Math.min(length, t1);
-            if (hi - lo < EPS_T) continue;
-            const rl = slabRiseAt(sl.slope, { x: line.a.x + d.x * lo, y: line.a.y + d.y * lo });
-            const rh = slabRiseAt(sl.slope, { x: line.a.x + d.x * hi, y: line.a.y + d.y * hi });
-            addCut(layer.materialId, [slabQuad(lo, hi, part.z0 + rl, part.z0 + rh, part.z1 + rl, part.z1 + rh)], { slabId: sl.slabId });
-            grow(part.z0 + Math.min(rl, rh), part.z1 + Math.max(rl, rh));
+        const clsPart = classificarMultiPoligonoNaFaixa(part.poly, line.a, d, n, length, line.depth);
+        if (clsPart.classe === 'fora') {
+          registrarRejeicaoFora();
+          continue;
+        }
+        if (clsPart.classe !== 'dentro') {
+          for (const poly of part.poly) {
+            for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
+              const lo = Math.max(0, t0);
+              const hi = Math.min(length, t1);
+              if (hi - lo < EPS_T) continue;
+              const rl = slabRiseAt(sl.slope, { x: line.a.x + d.x * lo, y: line.a.y + d.y * lo });
+              const rh = slabRiseAt(sl.slope, { x: line.a.x + d.x * hi, y: line.a.y + d.y * hi });
+              addCut(layer.materialId, [slabQuad(lo, hi, part.z0 + rl, part.z0 + rh, part.z1 + rl, part.z1 + rh)], { slabId: sl.slabId }, undefined, funcaoDaCamada(p, sl.slabId, layer.layerIndex));
+              grow(part.z0 + Math.min(rl, rh), part.z1 + Math.max(rl, rh));
+            }
           }
+        }
+        if (clsPart.classe === 'dentro' && !sl.slope && part.poly.length === 1) {
+          registrarIntersecaoEvitada();
+          const tMin = Math.max(0, clsPart.tMin);
+          const tMax = Math.min(length, clsPart.tMax);
+          if (tMax - tMin >= EPS_T) {
+            beyond.push({
+              slabId: sl.slabId,
+              materialId: layer.materialId,
+              layerIndex: layer.layerIndex,
+              depth: Math.max(0, clsPart.wMin),
+              polygons: [[rect(tMin, tMax, part.z0, part.z1)]],
+            });
+            grow(part.z0, part.z1);
+          }
+          continue;
         }
         for (const sp of intersection(part.poly, slab)) {
           const outer = sp[0];
@@ -327,13 +408,13 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
   }
   // Forros (decisão 0021): mesmo tratamento dos pisos planos (`sectionCeilings.ts`).
   const ck = sectionOfCeilings(p, levelId, line);
-  for (const c of ck.cut) addCut(c.materialId, c.polygon, c.origin, c.hatch);
+  for (const c of ck.cut) addCut(c.materialId, c.polygon, c.origin, c.hatch, funcaoDaCamada(p, c.origin.ceilingId!, c.layerIndex));
   beyond.push(...ck.beyond);
   grow(ck.zMin, ck.zMax);
   // Telhados (D3): como as lajes, por água e por camada (cada faixa segue a cota da água menos `below`).
   const rf = sectionOfRoofs(resolveRoofs(p, levelId), line);
   roofEdges.push(...rf.edges);
-  for (const c of rf.cut) addCut(c.materialId, c.polygon, { roofId: c.roofId });
+  for (const c of rf.cut) addCut(c.materialId, c.polygon, { roofId: c.roofId }, undefined, funcaoDaCamada(p, c.roofId, c.layerIndex));
   beyond.push(...rf.beyond);
   grow(rf.zMin, rf.zMax);
   // Escadas (decisão 0011 §6) das que nascem neste nível: degraus, patamares e espelhos (`sectionStairs.ts`).
@@ -367,7 +448,25 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
     // Vãos com contorno da parede (troca atômica, doc 29): o corte perpendicular abre o perfil; a face além do plano perde o vão.
     const vaosCont = vaosDeContornoDaParede(rw);
     const vaziosCorte = vaziosDoCorte(vaosCont, { a: line.a, d });
+    // Vãos de componentes hospedados (ficha parede-vao-componente): o nicho aparece na seção e na face além do plano.
+    const vaosComp = (rw.vaosComponente ?? []).filter((v) => !v.naoRecortado);
+    const secoesVao = vaosComp.map((v) => secaoDoVaoNaVista(v, line)).filter((m) => m.length > 0);
+    const projecoesVao = vaosComp.flatMap((v) => {
+      const m = projecaoDoVaoNaVista(v, line);
+      return m.length > 0 ? [{ v, m }] : [];
+    });
+    const addWallCut = (materialId: Id, polygon: Polygon, origin: SectionOrigin, funcao?: LayerFunction): void => {
+      if (secoesVao.length > 0) {
+        for (const pl of recortarPorVaos([polygon], secoesVao)) addCut(materialId, pl, origin, undefined, funcao);
+      } else addCut(materialId, polygon, origin, undefined, funcao);
+    };
+    const subtrairProjecao = (polys: MultiPolygon, bandPoly: MultiPolygon): MultiPolygon => {
+      let out = polys;
+      for (const { v, m } of projecoesVao) if (vaoAfetaCamada(rw, bandPoly, v)) out = recortarPorVaos(out, [m]);
+      return out;
+    };
     for (const layer of rw.layers) {
+      const funcao = funcaoDaCamada(p, w.id, layer.layerIndex);
       // Parede recortada pela junção (0023 §3, regra B): a faixa cortada entra só com as partes que sobram.
       // Faixas fundidas em prismas (bandFuse): sem contorno horizontal falso entre faixas da mesma região.
       for (const band of faixasNaVista(fuseBands(wallLayerBandsAfterJunction(jl, rw, layer)), vaosCont, { a: line.a, d })) {
@@ -378,8 +477,9 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
         for (const poly of band.poly) {
           if (tm) {
             const cortes = recortaFurosInclinados(tiltBandCut(rw, tm, poly, { a: line.a, d, n, length }, band.z0, band.z1), vaosCont, { a: line.a, d }, mapaDoFuroInclinado(rw, tm), ...intervaloS([poly], rw));
-            for (const pl of cortes) addCut(layer.materialId, pl, { wallId: w.id });
-            if (cortes.length) grow(z0, z1);
+            const finais = secoesVao.length > 0 ? recortarPorVaos(cortes, secoesVao) : cortes;
+            for (const pl of finais) addCut(layer.materialId, pl, { wallId: w.id }, undefined, funcao);
+            if (finais.length) grow(z0, z1);
             continue;
           }
           for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
@@ -387,14 +487,15 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
             const hi = Math.min(length, t1);
             if (hi - lo < EPS_T) continue;
             const at = (t: number): number => (band.slope ? rw.baseZ + bandTopAt(band, { x: line.a.x + d.x * t, y: line.a.y + d.y * t }) : z1);
-            if (vaziosCorte.length > 0 && !band.slope) for (const [a, b] of faixasSemVazio(z0, z1, vaziosCorte)) addCut(layer.materialId, [rect(lo, hi, a, b)], { wallId: w.id });
-            else addCut(layer.materialId, [rect(lo, hi, z0, at(lo), at(hi))], { wallId: w.id });
+            if (vaziosCorte.length > 0 && !band.slope) for (const [a, b] of faixasSemVazio(z0, z1, vaziosCorte)) addWallCut(layer.materialId, [rect(lo, hi, a, b)], { wallId: w.id }, funcao);
+            else addWallCut(layer.materialId, [rect(lo, hi, z0, at(lo), at(hi))], { wallId: w.id }, funcao);
             grow(z0, z1);
           }
         }
         if (tm) {
           for (const bp of tiltBandBeyond(rw, tm, band.poly, slab, { a: line.a, d, n, length }, band.z0, band.z1)) {
-            beyond.push({ wallId: w.id, materialId: layer.materialId, layerIndex: layer.layerIndex, depth: bp.depth, polygons: faceComFuros(bp.polygons, vaosCont, { a: line.a, d }, mapaDoFuroInclinado(rw, tm), intervaloS(band.poly, rw)) });
+            const polys = faceComFuros(bp.polygons, vaosCont, { a: line.a, d }, mapaDoFuroInclinado(rw, tm), intervaloS(band.poly, rw));
+            beyond.push({ wallId: w.id, materialId: layer.materialId, layerIndex: layer.layerIndex, depth: bp.depth, polygons: subtrairProjecao(polys, band.poly) });
             grow(z0, z1);
           }
           continue;
@@ -406,13 +507,14 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
           const tMin = Math.max(0, Math.min(...ts));
           const tMax = Math.min(length, Math.max(...ts));
           if (tMax - tMin < EPS_T) continue;
+          const basePolys = band.slope ? prismProjection(outer, along, () => z0, (v) => rw.baseZ + bandTopAt(band, v)) : vaosCont.length > 0 ? difference([[rect(tMin, tMax, z0, z1)]], vazioDoVaoNaVista(vaosCont, { a: line.a, d }, tMin, tMax)) : [[rect(tMin, tMax, z0, z1)]];
           beyond.push({
             wallId: w.id,
             materialId: layer.materialId,
             layerIndex: layer.layerIndex,
             depth: Math.max(0, Math.min(...outer.map(dist))),
             // Topo plano: retângulo; topo inclinado: projeção exata do prisma (como as lajes inclinadas).
-            polygons: band.slope ? prismProjection(outer, along, () => z0, (v) => rw.baseZ + bandTopAt(band, v)) : vaosCont.length > 0 ? difference([[rect(tMin, tMax, z0, z1)]], vazioDoVaoNaVista(vaosCont, { a: line.a, d }, tMin, tMax)) : [[rect(tMin, tMax, z0, z1)]],
+            polygons: subtrairProjecao(basePolys, band.poly),
           });
           grow(z0, z1);
         }
@@ -423,8 +525,14 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
     for (const o of openingsOfWall(p, w.id)) {
       const g = openingGeometry(p, o, f);
       const foot = orientedRect(g.center.x, g.center.y, g.u.x, g.u.y, g.width / 2, g.thickness / 2);
-      const crossing = lineIntervals([foot], line.a, d, n).some(([t0, t1]) => t1 > 0 && t0 < length);
-      if (!crossing && intersection([[foot]], slab).length === 0) continue;
+      const clsOpen = classificarAnelNaFaixa(foot, line.a, d, n, length, line.depth);
+      if (clsOpen.classe === 'fora') {
+        registrarRejeicaoFora();
+        continue;
+      }
+      const crossing = clsOpen.classe !== 'dentro' && lineIntervals([foot], line.a, d, n).some(([t0, t1]) => t1 > 0 && t0 < length);
+      if (clsOpen.classe === 'dentro') registrarIntersecaoEvitada();
+      if (clsOpen.classe === 'cruza' && !crossing && intersection([[foot]], slab).length === 0) continue;
       const t0 = Math.max(0, Math.min(...foot.map(along)));
       const t1 = Math.min(length, Math.max(...foot.map(along)));
       if (t1 - t0 < EPS_T) continue;
@@ -500,6 +608,7 @@ export function assembleSection(p: Project, line: SectionLine, parts: readonly S
   const r = assembleSectionBase(p, line, parts);
   planosDasSecoes.set(r, line);
   r.plano = line;
+  if (r.length >= 1e-6) r.corpos = corposNoCorte(p, line);
   return r;
 }
 
@@ -507,7 +616,7 @@ function assembleSectionBase(p: Project, line: SectionLine, parts: readonly Sect
   const length = comprimentoDaLinhaDeCorte(line);
   const empty: SectionResult = { length, zMin: 0, zMax: 3, cut: [], silhouette: [], beyond: [], openings: [], membranes: [], levels: [] };
   if (length < 1e-6) return empty;
-  const cutBy = new Map<string, { materialId: Id; hatch?: HatchKind; items: Array<{ polygon: Polygon; origin: SectionOrigin }> }>();
+  const cutBy = new Map<string, CutEntry>();
   const beyond: SectionBeyond[] = [], snapRings: SectionSnapRing[] = [], membranes: SectionMembrane[] = [], openings: SectionOpening[] = [];
   const edgeCands: RoofEdgeCandidate[] = [];
   let zMin = Infinity;
@@ -517,7 +626,7 @@ function assembleSectionBase(p: Project, line: SectionLine, parts: readonly Sect
     for (const c of part.cuts) {
       const key = `${c.materialId}|${c.hatch ?? ''}`;
       const entry = cutBy.get(key) ?? { materialId: c.materialId, hatch: c.hatch, items: [] };
-      entry.items.push({ polygon: c.polygon, origin: c.origin });
+      entry.items.push({ polygon: c.polygon, origin: c.origin, ...(c.funcao ? { funcao: c.funcao } : {}) });
       cutBy.set(key, entry);
     }
     for (const b of part.beyond) beyond.push(b);
@@ -565,7 +674,13 @@ function assembleSectionBase(p: Project, line: SectionLine, parts: readonly Sect
   // Telhado: as camadas projetam na mesma área (a face é inclinada), então a de cima (índice menor) desenha por último.
   beyondVisible.sort((x, y) => y.depth - x.depth || (x.roofId || y.roofId ? y.layerIndex - x.layerIndex : x.layerIndex - y.layerIndex));
   openingsVisible.sort((x, y) => y.depth - x.depth);
-  const silhouette = semFrestas(unionClipper(...cut.map((c) => c.polygons), ...beyondVisible.map((b) => b.polygons)));
+  const silOps: MultiPolygon[] = [...cut.map((c) => c.polygons), ...beyondVisible.map((b) => b.polygons)];
+  let silRaw: MultiPolygon | null = null;
+  if (secaoOclusaoWasmAtivo() && silOps.length > 0) {
+    const r = unirGruposSecaoWasm([silOps]);
+    if (r !== null) silRaw = r[0]!;
+  }
+  const silhouette = semFrestas(silRaw ?? unionClipper(...silOps));
   const levels = p.levels.map((l) => ({ levelId: l.id, name: l.name, z: l.elevation }));
   if (!isFinite(zMin)) return { ...empty, levels };
   const roofEdges = visibleRoofEdges(edgeCands, cut, beyondVisible, openingsVisible);

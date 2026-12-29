@@ -1,5 +1,5 @@
 import type { Id, Project, ValidationIssue, ViewRange } from '@hestia/model';
-import { viewRangeWarnings, type ViewRangeWarning } from '@hestia/engine';
+import { limparCacheMalhasMundo, limparCachesDeConteudo, viewRangeWarnings, type ViewRangeWarning } from '@hestia/engine';
 import { contextoDaVista } from '@hestia/render';
 import { avisosDoProjeto } from './avisosCalculo.ts';
 import { useI18n, type Lang } from './i18n.ts';
@@ -39,9 +39,13 @@ export interface WorkerAvisoLike {
   onerror: ((evento: unknown) => void) | null;
 }
 
+const TEMPO_OCIOSO_AVISOS_MS = 15_000;
+
 /** Cliente de um worker de avisos. Um worker atende um pedido por vez; o pedido novo de um tipo substitui o antigo. */
 export class ClienteAvisos {
   private worker: WorkerAvisoLike | null = null;
+  private readonly criar: (() => WorkerAvisoLike) | null;
+  private timerOcioso: ReturnType<typeof setTimeout> | null = null;
   private proximoId = 1;
   private readonly pendentes = new Map<number, { resolver: (v: unknown) => void; rejeitar: (e: unknown) => void; tipo: string }>();
   /** Projeto já enviado ao worker, com a chave que o identifica lá. */
@@ -49,20 +53,44 @@ export class ClienteAvisos {
   private chaves = 0;
 
   constructor(criar?: () => WorkerAvisoLike) {
-    if (!criar) return;
-    try {
-      const w = criar();
-      w.onmessage = (ev) => this.receber(ev.data as RespostaAviso);
-      w.onerror = () => this.quebrou();
-      this.worker = w;
-    } catch {
-      this.worker = null;
+    this.criar = criar ?? null;
+  }
+
+  /** Há worker disponível (criado sob demanda se estiver ocioso/encerrado). */
+  get disponivel(): boolean {
+    return this.worker !== null || this.criar !== null;
+  }
+
+  private cancelarOcioso(): void {
+    if (this.timerOcioso !== null) {
+      clearTimeout(this.timerOcioso);
+      this.timerOcioso = null;
     }
   }
 
-  /** Há worker: os pedidos vão para ele. Sem worker, `pedir*` rejeita e quem chama calcula na thread principal. */
-  get disponivel(): boolean {
-    return this.worker !== null;
+  private agendarOcioso(): void {
+    this.cancelarOcioso();
+    if (this.pendentes.size > 0 || !this.worker) return;
+    this.timerOcioso = setTimeout(() => {
+      this.timerOcioso = null;
+      if (this.pendentes.size === 0) this.encerrar();
+    }, TEMPO_OCIOSO_AVISOS_MS);
+  }
+
+  private garantirWorker(): WorkerAvisoLike | null {
+    if (this.worker) return this.worker;
+    if (!this.criar) return null;
+    try {
+      const w = this.criar();
+      w.onmessage = (ev) => this.receber(ev.data as RespostaAviso);
+      w.onerror = () => this.quebrou();
+      this.worker = w;
+      this.enviado = null;
+      return w;
+    } catch {
+      this.worker = null;
+      return null;
+    }
   }
 
   avisos(p: Project, lang: Lang = useI18n.getState().lang): Promise<ValidationIssue[]> {
@@ -75,6 +103,7 @@ export class ClienteAvisos {
 
   /** Descarta os pedidos em curso (a resposta, se vier, é ignorada) e desliga o worker. */
   encerrar(): void {
+    this.cancelarOcioso();
     this.rejeitarTodos(new Error('encerrado'));
     try {
       this.worker?.terminate();
@@ -82,11 +111,13 @@ export class ClienteAvisos {
       /* já encerrado */
     }
     this.worker = null;
+    this.enviado = null;
   }
 
   private pedir(tipo: 'avisos' | 'vista', p: Project, extra: { nivel?: Id; faixa?: ViewRange }, lang: Lang): Promise<unknown> {
-    const w = this.worker;
+    const w = this.garantirWorker();
     if (!w) return Promise.reject(new Error('sem worker'));
+    this.cancelarOcioso();
     const id = this.proximoId++;
     return new Promise((resolver, rejeitar) => {
       this.pendentes.set(id, { resolver, rejeitar, tipo });
@@ -114,6 +145,7 @@ export class ClienteAvisos {
       p.rejeitar(new Error(r.erro));
     } else if (r.erro !== null) p.rejeitar(new Error(r.erro));
     else p.resolver(r.resultado);
+    this.agendarOcioso();
   }
 
   private rejeitarTodos(erro: Error): void {
@@ -139,7 +171,13 @@ export function instalarServidorAvisos(escopo: { postMessage(m: unknown): void; 
   escopo.onmessage = (ev) => {
     const pedido = ev.data as PedidoAviso;
     try {
-      if (pedido.projeto) ultimo = { chave: pedido.chave, projeto: pedido.projeto };
+      if (pedido.projeto) {
+        if (ultimo && ultimo.chave !== pedido.chave) {
+          limparCachesDeConteudo();
+          limparCacheMalhasMundo();
+        }
+        ultimo = { chave: pedido.chave, projeto: pedido.projeto };
+      }
       if (!ultimo || ultimo.chave !== pedido.chave) {
         escopo.postMessage({ id: pedido.id, resultado: null, erro: 'projeto-ausente' } satisfies RespostaAviso);
         return;

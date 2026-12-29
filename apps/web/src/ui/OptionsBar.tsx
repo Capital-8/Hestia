@@ -21,6 +21,7 @@ import { StairOptionsBar } from './StairOptionsBar.tsx';
 import { StairRunOptionsBar } from './StairRunOptionsBar.tsx';
 import { RampOptionsBar } from './RampOptionsBar.tsx';
 import { GuardaCorpoOptionsBar } from './GuardaCorpoOptionsBar.tsx';
+import { VegetacaoOptionsBar } from './vegetacao/VegetacaoOptionsBar.tsx';
 import { BriseOptionsBar } from './BriseOptionsBar.tsx';
 import { MassOptionsBar } from './MassOptionsBar.tsx';
 import { ComponentOptionsBar } from './ComponentOptionsBar.tsx';
@@ -30,6 +31,7 @@ import { TerrainOptionsBar } from './TerrainOptionsBar.tsx';
 import { StructuralOptionsBar } from './StructuralOptionsBar.tsx';
 import { FacePaintOptionsBar } from './FacePaintOptionsBar.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
+import { TuboTraco3dOptions } from './TuboTraco3dOptions.tsx';
 import { AttachRoofOptionsBar } from './AttachRoofOptionsBar.tsx';
 import { AberturaOptionsBar } from './AberturaOptionsBar.tsx';
 import { LINE_STYLE_FINA, formatQuantity, openingFamilies, openingFamilyOf, DIM_FAMILY_PADRAO, defaultDimensionFamilyIdOf, dimensionFamiliesOf, defaultTagFamilyIdOf, tagFamiliesOf, type LocationLine } from '@hestia/model';
@@ -229,7 +231,7 @@ export function OptionsBar(): ReactElement {
   const areaPlan = useUi((s) => s.view === 'plan' && s.planKind === 'area' && !!s.areaPlanId);
   const set = (patch: Partial<typeof o>): void => useUi.setState({ options: { ...o, ...patch } });
   if (view === '3d' && facePaint.active) return <FacePaintOptionsBar />;
-  if (perim.active) return <PerimeterOptionsBar target={perim.target} modify={perim.modify} options={perim.options} onChange={perimeterActions.setOptions} />;
+  if (perim.active) return <PerimeterOptionsBar target={perim.target} modify={perim.modify} options={perim.options} slabHasBeams={perim.slabHasBeams} warnings={perim.slabWarnings} onChange={perimeterActions.setOptions} />;
   // A paleta Propriedades é a fonte de configuração antes da colocação; a barra superior fica como indicação da ferramenta.
   if (['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'stairrun', 'roof', 'roofextrusion'].includes(tool)) {
     return (
@@ -246,6 +248,7 @@ export function OptionsBar(): ReactElement {
     <div className="optbar" role="group" aria-label={t('pro_tool_options')}>
       <span className="tool-name">{toolLabel(tool, lang)}</span>
       {view === 'section' && ['tubo', 'eletroduto', 'ligar', 'pecaLinha', 'component'].includes(tool) && <ProfundidadeVistaCampo compacto />}
+      {(tool === 'tubo' || tool === 'duto' || tool === 'eletroduto' || tool === 'bandeja') && <TuboTraco3dOptions />}
       {areaPlan && <span style={{ color: 'var(--fg-soft)' }}>{t('pro_area_plan_note')}</span>}
       {areaPlan && <button className="btn small" onClick={() => useUi.setState({ dialog: 'cotasAuto' })} title={t('pro_auto_dim_title')}>{t('pro_auto_dim_btn')}</button>}
       {tool === 'wall' && (
@@ -336,6 +339,7 @@ export function OptionsBar(): ReactElement {
       {tool === 'ramp' && <RampOptionsBar />}
       {tool === 'railing' && <GuardaCorpoOptionsBar />}
       {tool === 'brise' && <BriseOptionsBar />}
+      {(tool === 'planta' || tool === 'pincel' || tool === 'trepadeira') && <VegetacaoOptionsBar tool={tool} />}
       {tool === 'mass' && <MassOptionsBar />}
       {tool === 'component' && <ComponentOptionsBar />}
       {(tool === 'door' || tool === 'window') && (

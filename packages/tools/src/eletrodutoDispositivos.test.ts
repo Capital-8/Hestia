@@ -146,7 +146,7 @@ describe('caixa para dispositivo: o caminho vem do cálculo e a rede não acusa 
     expect(problemas(a.ctx)).toEqual([]);
   });
 
-  it('DN 25: o tipo dn25 da tomada liga o eletroduto DN 25 (diâmetro do catálogo); o DN 20 não liga na entrada de 25', () => {
+  it('DN 25: o tipo dn25 da tomada liga o eletroduto DN 25; o DN 20 também liga, com a redução do tipo na entrada', () => {
     const a = ambiente();
     colocar(a.ctx, 'fam_tomada_2p_t', 'tm', 6, 3, 'dn25');
     const ate = entrada(a.ctx, 'tm', 'eletroduto_esq');
@@ -159,9 +159,12 @@ describe('caixa para dispositivo: o caminho vem do cálculo e a rede não acusa 
     const b = ambiente();
     colocar(b.ctx, 'fam_tomada_2p_t', 'tm', 6, 3, 'dn25');
     opcoesEletroduto.dn = 20;
+    opcoesEletroduto.z = ate.z;
     clickAt(b.t, ate.x - 1, ate.y);
     clickAt(b.t, ate.x, ate.y);
-    expect(Object.keys((b.ctx.store.project.elements['tm'] as Component).ligacoes ?? {})).toEqual([]);
+    expect(Object.keys((b.ctx.store.project.elements['tm'] as Component).ligacoes ?? {})).toEqual(['eletroduto_esq']);
+    expect(comps(b.ctx).filter((c) => c.familyId === 'fam_eletroduto_reducao_real')).toHaveLength(1);
+    expect(problemas(b.ctx)).toEqual([]);
   });
 
   it('duas caixas empilhadas no plano (nenhuma entrada olha para a outra): o caminho ganha um desvio em U e a rede fica sem incompatível', () => {

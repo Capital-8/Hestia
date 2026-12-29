@@ -8,6 +8,9 @@
  */
 import { ErroKernelGrave } from './erros.ts';
 import { ABI_VERSAO, CODIGOS, ESQUEMA_VERSAO } from './esquema.gerado.ts';
+import { registrarInstanciaCorposCorte } from '../../ponteCorposCorte.ts';
+import { registrarInstanciaSecaoOclusao } from '../../ponteSecaoOclusao.ts';
+import { registrarInstanciaVista3d, vista3dWasmCarregado } from '../../ponteVista3d.ts';
 
 /** Exportações do ABI v2 (decisão 0046 §3.1). */
 export interface ExportsAbi2 {
@@ -92,6 +95,9 @@ export async function criarInstanciadorDoWasm(bytes: ArrayBuffer | Uint8Array | 
     const instancia = new WebAssembly.Instance(modulo, {});
     const memory = instancia.exports.memory;
     if (!(memory instanceof WebAssembly.Memory)) throw new ErroKernelGrave(CODIGOS.VERSAO, 'o módulo não exporta "memory"');
+    if (!vista3dWasmCarregado()) registrarInstanciaVista3d(instancia);
+    registrarInstanciaCorposCorte(instancia);
+    registrarInstanciaSecaoOclusao(instancia);
     return { exports: instancia.exports as unknown as ExportsAbi2, memory };
   };
 }

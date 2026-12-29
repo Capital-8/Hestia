@@ -1,7 +1,7 @@
 /**
  * Prova dos exemplos de ação (p1-plugin): os dois manifestos passam no validador REAL do app, os handlers de `main.js`
- * rodam com um `ctx` falso (portas de ação de verdade, com permissões) e o exemplo `cotas-nbr` publica
- * `com.exemplo:cotas.nbr` no catálogo contribuído.
+ * rodam com um `ctx` falso (portas de ação de verdade, com permissões) e o exemplo `cotas-por-lado` publica
+ * `com.exemplo:cotas.lado` no catálogo contribuído.
  *
  * O `ctx` falso usa `pluginActionsApi`, o mesmo portão do host: cada `run` confere a concessão e devolve
  * `{ commands? }`. O teste confere as 4 chamadas a `parede.criar`, o lote de cotas vindo de `cotas.automaticas`, a
@@ -57,7 +57,7 @@ interface ModuloAssistente {
 }
 
 interface ModuloCotas {
-  cotasNbr: Handler;
+  cotasPorLado: Handler;
   aplicar: Handler;
 }
 
@@ -151,8 +151,8 @@ describe('manifestos dos exemplos de ação', () => {
     expect(m.contributes.dialogs?.[0]?.id).toBe('pedido');
   });
 
-  it('cotas-nbr: publica cotas.nbr (docs) e pede as permissões do fluxo', () => {
-    const m = manifesto('cotas-nbr');
+  it('cotas-por-lado: publica cotas.lado (docs) e pede as permissões do fluxo', () => {
+    const m = manifesto('cotas-por-lado');
     expect(m.id).toBe('com.exemplo');
     expect(m.capabilities).toEqual(
       expect.arrayContaining([
@@ -167,24 +167,24 @@ describe('manifestos dos exemplos de ação', () => {
     );
     expect(m.capabilities).toHaveLength(7);
     const acao = m.contributes.actions?.[0];
-    expect(acao).toMatchObject({ id: 'cotas.nbr', group: 'docs', mutates: true, handler: 'cotasNbr' });
+    expect(acao).toMatchObject({ id: 'cotas.lado', group: 'docs', mutates: true, handler: 'cotasPorLado' });
     // O catálogo do host usa `<pluginId>:<id>` — o nome dourado do plano, com a gramática de ação.
-    expect(`${m.id}:${acao?.id}`).toBe('com.exemplo:cotas.nbr');
+    expect(`${m.id}:${acao?.id}`).toBe('com.exemplo:cotas.lado');
     // O comando da faixa abre o diálogo; o botão do diálogo chama o handler que devolve `{ proposal }`.
     expect(m.contributes.commands?.[0]?.run).toEqual({ type: 'dialog', ref: 'parametros' });
     expect(m.contributes.dialogs?.[0]?.actions[0]?.run).toEqual({ type: 'handler', ref: 'aplicar' });
   });
 
-  it('cotas-nbr: a definição contribuída sai com o id de catálogo e chama o handler real', async () => {
-    const m = manifesto('cotas-nbr');
-    const mod = await importar<ModuloCotas>('cotas-nbr');
+  it('cotas-por-lado: a definição contribuída sai com o id de catálogo e chama o handler real', async () => {
+    const m = manifesto('cotas-por-lado');
+    const mod = await importar<ModuloCotas>('cotas-por-lado');
     const { ctx, chamadas } = contexto(['model.read', 'actions.docs']);
     const acoes = m.contributes.actions ?? [];
     const defs = contributedActionDefs(m.id, acoes, async (handler, params) => {
-      if (handler !== 'cotasNbr') throw new Error(`handler desconhecido: ${handler}`);
-      return mod.cotasNbr(ctx, params);
+      if (handler !== 'cotasPorLado') throw new Error(`handler desconhecido: ${handler}`);
+      return mod.cotasPorLado(ctx, params);
     });
-    expect(defs.map((d) => d.id)).toEqual(['com.exemplo:cotas.nbr']);
+    expect(defs.map((d) => d.id)).toEqual(['com.exemplo:cotas.lado']);
     const def = defs[0];
     if (!def) throw new Error('ação contribuída ausente');
     const saida = await def.run({} as ActionContext, { levelId: 'lv_0', lados: 'norte' });
@@ -226,11 +226,11 @@ describe('assistente-ia: regra fixa consumindo parede.criar', () => {
   });
 });
 
-describe('cotas-nbr: ação do host, prévia da faixa e permissões', () => {
-  it('cotasNbr devolve os comandos de cotas.automaticas e registra o resumo no log', async () => {
-    const mod = await importar<ModuloCotas>('cotas-nbr');
+describe('cotas-por-lado: ação do host, prévia da faixa e permissões', () => {
+  it('cotasPorLado devolve os comandos de cotas.automaticas e registra o resumo no log', async () => {
+    const mod = await importar<ModuloCotas>('cotas-por-lado');
     const { ctx, chamadas, logs } = contexto(['model.read', 'actions.docs']);
-    const saida = (await mod.cotasNbr(ctx, { levelId: 'lv_0', lados: 'sul', offset: 1.5 })) as {
+    const saida = (await mod.cotasPorLado(ctx, { levelId: 'lv_0', lados: 'sul', offset: 1.5 })) as {
       commands?: readonly Comando[];
     };
     expect(chamadas).toEqual([
@@ -241,9 +241,9 @@ describe('cotas-nbr: ação do host, prévia da faixa e permissões', () => {
   });
 
   it('o comando da faixa devolve o MESMO lote em `proposal` (prévia obrigatória)', async () => {
-    const mod = await importar<ModuloCotas>('cotas-nbr');
+    const mod = await importar<ModuloCotas>('cotas-por-lado');
     const direto = contexto(['model.read', 'actions.docs']);
-    const diretoSaida = (await mod.cotasNbr(direto.ctx, { levelId: 'lv_0', lados: 'norte' })) as {
+    const diretoSaida = (await mod.cotasPorLado(direto.ctx, { levelId: 'lv_0', lados: 'norte' })) as {
       commands?: readonly Comando[];
     };
 
@@ -265,9 +265,9 @@ describe('cotas-nbr: ação do host, prévia da faixa e permissões', () => {
     });
     expect(semModelo.chamadas).toEqual([]);
 
-    const cotas = await importar<ModuloCotas>('cotas-nbr');
+    const cotas = await importar<ModuloCotas>('cotas-por-lado');
     const semDocs = contexto(['model.read']); // falta actions.docs
-    await expect(cotas.cotasNbr(semDocs.ctx, { levelId: 'lv_0' })).rejects.toMatchObject({
+    await expect(cotas.cotasPorLado(semDocs.ctx, { levelId: 'lv_0' })).rejects.toMatchObject({
       name: 'PermissionDeniedError',
       capability: 'actions.docs',
     });

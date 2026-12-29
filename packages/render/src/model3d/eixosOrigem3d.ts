@@ -6,10 +6,10 @@ export const COR_EIXO_Y = '#30a46c';
 export const COR_EIXO_Z = '#3e63dd';
 
 /** Comprimento dos eixos na tela, em pixels (constante em qualquer distância da câmera). */
-export const EIXOS_ORIGEM_PX = 36;
+export const EIXOS_ORIGEM_PX = 60;
 
 /** Proporção da ponta de seta em relação ao comprimento do eixo. */
-const SETA = 0.14;
+const SETA = 0.22;
 
 /** Segmentos de um eixo unitário na direção `d`: o corpo e quatro farpas da seta, em coordenadas do mundo do projeto. */
 function segmentosDoEixo(d: THREE.Vector3, lado: THREE.Vector3, lado2: THREE.Vector3): number[] {

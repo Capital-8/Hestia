@@ -1,40 +1,84 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import type { DadosNovoProjeto } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { bibliotecaDoAmbiente } from '../../editor/biblioteca/biblioteca.ts';
+import type { ProjetoDaBiblioteca } from '../../editor/biblioteca/tipos.ts';
 import { carregarBiblioteca, publicarBiblioteca, useBiblioteca } from '../../editor/biblioteca/aoVivo.ts';
 import { useCollabExperimental } from '../../editor/preferenciasCollab.ts';
+import { importIfcFile } from '../../editor/ifcImport.ts';
+import { importCadFile } from '../../editor/cadImport.ts';
 import { HomeCollabJoin } from './HomeCollabJoin.tsx';
+import { AjudaHome } from './Ajuda.tsx';
+import { ConfirmarLixeiraDialog, NovoProjetoDialog, RenomearDialog } from './dialogos.tsx';
+import { MenuProjeto, NavHome, type AcaoMenuProjeto } from './partes.tsx';
+import { useGuardaNaoSalvo } from './guardaNaoSalvo.tsx';
+import { CartaoCasaExemplo, TelaPrimeiroUso } from './primeiroUso.tsx';
+import { AvisosHome, TelaAprender, TelaInicio, TelaProjetos } from './telas.tsx';
+import {
+  filtrarProjetos,
+  gravarOrdemHome,
+  gravarVistaHome,
+  lerOrdemHome,
+  lerVistaHome,
+  ordenarProjetosHome,
+  tipoArquivoHome,
+  type OrdemHome,
+  type SecaoHome,
+  type VistaHome,
+} from './modelo.ts';
 import './home.css';
 
-/**
- * Tela inicial de projetos (a "Home" do programa).
- *
- * Só o que existe de verdade: o cartão "Em branco" (criar) e os projetos DA PASTA escolhida, cada um com a miniatura da
- * vista 3D. Os modelos de exemplo (casa, prédio, esquadrias…) são material de teste e não aparecem aqui — nem em
- * nenhuma outra lista do programa.
- */
+type DialogoHome =
+  | { tipo: 'novo' }
+  | { tipo: 'renomear'; projeto: ProjetoDaBiblioteca }
+  | { tipo: 'lixeira'; projeto: ProjetoDaBiblioteca }
+  | null;
 
-/** Data curta no idioma ativo; data inválida não aparece. */
-function dataCurta(iso: string, lang: string): string | null {
-  const quando = new Date(iso);
-  if (Number.isNaN(quando.getTime())) return null;
-  // units-ok: data/hora localizada, não é formatação de medida.
-  return quando.toLocaleString(lang === 'en' ? 'en' : 'pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+interface MenuEstado {
+  projeto: ProjetoDaBiblioteca;
+  x: number;
+  y: number;
+  gatilho: HTMLElement | null;
 }
 
+interface AvisoLixeira {
+  nomeLixeira: string;
+  nomeOriginal: string;
+}
+
+function mensagemDe(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback;
+}
+
+/**
+ * Tela inicial de projetos (a "Home" do programa): menu lateral com Início, Projetos, Compartilhados (quando ligado) e
+ * Aprender; pasta dos projetos no rodapé; Início com continue/recentes; Projetos com busca, ordenação e cartões/lista
+ * lembrados; menu do projeto (botão, botão direito e teclado), lixeira com confirmação e desfazer; primeiro uso com a
+ * casa-exemplo em cópia; guia curto dentro do programa.
+ */
 export function HomeScreen(): ReactElement {
   const { t, lang } = useT();
   const estado = useBiblioteca();
-  const [carregando, setCarregando] = useState(true);
-  const [busca, setBusca] = useState('');
-  const [erro, setErro] = useState<string | null>(null);
-  const [joinOpen, setJoinOpen] = useState(false);
-  const collabAtivo = useCollabExperimental((s) => s.ativo);
-  const arquivoRef = useRef<HTMLInputElement | null>(null);
   const biblioteca = bibliotecaDoAmbiente();
-  const temNaoSalvo = useMemo(() => editor.temProjetoNaoSalvo(), []);
+  const [carregando, setCarregando] = useState(() => biblioteca !== null && estado === null);
+  const [secao, setSecao] = useState<SecaoHome>('inicio');
+  const [busca, setBusca] = useState('');
+  const [vista, setVista] = useState<VistaHome>(() => lerVistaHome());
+  const [ordem, setOrdem] = useState<OrdemHome>(() => lerOrdemHome());
+  const [erro, setErro] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [dialogo, setDialogo] = useState<DialogoHome>(null);
+  const [menu, setMenu] = useState<MenuEstado | null>(null);
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [avisoLixeira, setAvisoLixeira] = useState<AvisoLixeira | null>(null);
+  const [casaCarregando, setCasaCarregando] = useState(false);
+  const [erroCasa, setErroCasa] = useState<string | null>(null);
+  const [arquivoCarregando, setArquivoCarregando] = useState(false);
+  const arquivoRef = useRef<HTMLInputElement | null>(null);
+  const collabAtivo = useCollabExperimental((s) => s.ativo);
+  const { temNaoSalvo, comGuarda, janela: janelaNaoSalvo } = useGuardaNaoSalvo();
 
   useEffect(() => {
     let vivo = true;
@@ -46,167 +90,374 @@ export function HomeScreen(): ReactElement {
     };
   }, []);
 
+  const projetos = estado?.projetos;
+  const ordenados = useMemo(() => ordenarProjetosHome(projetos ?? [], ordem, lang), [projetos, ordem, lang]);
+  const visiveis = useMemo(() => filtrarProjetos(ordenados, busca), [ordenados, busca]);
+
   const escolherPasta = async (): Promise<void> => {
     if (!biblioteca) return;
     try {
-      publicarBiblioteca(await biblioteca.escolher());
       setErro(null);
+      publicarBiblioteca(await biblioteca.escolher());
     } catch (e) {
-      setErro(e instanceof Error ? e.message : t('bib_save_error'));
+      setErro(mensagemDe(e, t('bib_save_error')));
     }
   };
 
   const liberar = async (): Promise<void> => {
     if (!biblioteca) return;
-    publicarBiblioteca(await biblioteca.liberar());
+    try {
+      setErro(null);
+      publicarBiblioteca(await biblioteca.liberar());
+    } catch (e) {
+      setErro(mensagemDe(e, t('bib_open_error')));
+    }
   };
 
   const esquecer = async (): Promise<void> => {
     if (!biblioteca) return;
-    publicarBiblioteca(await biblioteca.esquecer());
+    try {
+      setErro(null);
+      publicarBiblioteca(await biblioteca.esquecer());
+      setAvisoLixeira(null);
+    } catch (e) {
+      setErro(mensagemDe(e, t('bib_open_error')));
+    }
   };
 
-  const abrirProjeto = async (pasta: string): Promise<void> => {
-    const r = await editor.abrirDaBiblioteca(pasta);
-    if (r.ok) useUi.setState({ tela: 'editor' });
-    else setErro(r.error);
-  };
-
-  const novoProjeto = (): void => {
-    editor.newProject('blank');
-    useUi.setState({ tela: 'editor' });
+  const abrirProjeto = async (pasta: string, view3d = false): Promise<void> => {
+    setMenu(null);
+    setErro(null);
+    try {
+      const r = await editor.abrirDaBiblioteca(pasta);
+      if (r.ok) {
+        if (view3d) editor.setView('3d');
+        useUi.setState({ tela: 'editor' });
+      } else {
+        setErro(r.error);
+      }
+    } catch (e) {
+      setErro(mensagemDe(e, t('bib_open_error')));
+    }
   };
 
   const continuar = (): void => {
     if (editor.restoreAutosave()) useUi.setState({ tela: 'editor' });
   };
 
-  const abrirArquivo = async (f: File | undefined): Promise<void> => {
-    if (!f) return;
-    const texto = await f.text();
-    const r = editor.openFromText(texto, f.name);
-    if (r.ok) useUi.setState({ tela: 'editor' });
-    else setErro(r.error);
+  const novoProjeto = (): void => {
+    setMenu(null);
+    setDialogo({ tipo: 'novo' });
   };
 
-  const projetos = estado?.projetos ?? [];
-  const filtro = busca.trim().toLocaleLowerCase();
-  const visiveis = filtro ? projetos.filter((p) => p.nome.toLocaleLowerCase().includes(filtro)) : projetos;
+  const criarProjeto = (dados: DadosNovoProjeto): void => {
+    editor.newProject('blank', dados);
+    setDialogo(null);
+    useUi.setState({ tela: 'editor' });
+  };
+
+  const comecarEmBranco = (): void => {
+    editor.newProject('blank');
+    setDialogo(null);
+    useUi.setState({ tela: 'editor' });
+  };
+
+  const abrirArquivo = async (f: File | undefined): Promise<void> => {
+    if (!f) return;
+    setErro(null);
+    setStatus(null);
+    const tipo = tipoArquivoHome(f.name);
+    if (!tipo) {
+      setErro(t('home_open_unsupported'));
+      return;
+    }
+    setArquivoCarregando(true);
+    try {
+      if (tipo === 'projeto') {
+        const texto = await f.text();
+        const r = editor.openFromText(texto, f.name);
+        if (r.ok) useUi.setState({ tela: 'editor' });
+        else setErro(r.error);
+      } else if (tipo === 'ifc') {
+        await importIfcFile(f, { lang });
+        useUi.setState({ tela: 'editor' });
+      } else {
+        const nome = f.name.replace(/\.dxf$/i, '').trim() || 'CAD';
+        const cad = await importCadFile(f, { levelId: 'lv_0' }, lang);
+        editor.newProject('blank', { nome });
+        const levelId = editor.project.levels[0]?.id ?? 'lv_0';
+        editor.store.exec({ type: 'addCadDrawing', cad: { ...cad, levelId } }, t('dlc_undo_insert_cad'));
+        useUi.setState({ tela: 'editor' });
+      }
+    } catch (e) {
+      setErro(mensagemDe(e, t('bib_open_error')));
+    } finally {
+      setArquivoCarregando(false);
+    }
+  };
+
+  const abrirCasaExemplo = async (): Promise<void> => {
+    if (casaCarregando) return;
+    setCasaCarregando(true);
+    setErroCasa(null);
+    try {
+      await editor.abrirCasaExemplo();
+      useUi.setState({ tela: 'editor' });
+    } catch {
+      setErroCasa(t('home_example_error'));
+    } finally {
+      setCasaCarregando(false);
+    }
+  };
+
+  const mudarVista = (v: VistaHome): void => {
+    setVista(v);
+    gravarVistaHome(v);
+  };
+
+  const mudarOrdem = (o: OrdemHome): void => {
+    setOrdem(o);
+    gravarOrdemHome(o);
+  };
+
+  const abrirMenu = (p: ProjetoDaBiblioteca, x: number, y: number, gatilho: HTMLElement | null): void => {
+    setMenu({ projeto: p, x, y, gatilho });
+  };
+
+  const fixar = async (p: ProjetoDaBiblioteca, fixado: boolean): Promise<void> => {
+    if (!biblioteca) return;
+    try {
+      setErro(null);
+      publicarBiblioteca(await biblioteca.fixarProjeto(p.pasta, fixado));
+    } catch (e) {
+      setErro(mensagemDe(e, t('bib_err_write_project')));
+    }
+  };
+
+  const renomear = async (p: ProjetoDaBiblioteca, nome: string): Promise<void> => {
+    if (!biblioteca) return;
+    try {
+      setErro(null);
+      await biblioteca.renomearProjeto(p.pasta, nome);
+      publicarBiblioteca(biblioteca.estado);
+      setDialogo(null);
+    } catch (e) {
+      setErro(mensagemDe(e, t('bib_err_rename')));
+    }
+  };
+
+  const duplicar = async (p: ProjetoDaBiblioteca): Promise<void> => {
+    if (!biblioteca) return;
+    try {
+      setErro(null);
+      const r = await biblioteca.duplicarProjeto(p.pasta);
+      publicarBiblioteca(biblioteca.estado);
+      setStatus(t('home_duplicate_done', { name: r.projeto.nome }));
+    } catch (e) {
+      setErro(mensagemDe(e, t('bib_err_write_project')));
+    }
+  };
+
+  const mostrarNaPasta = async (p: ProjetoDaBiblioteca): Promise<void> => {
+    if (!biblioteca) return;
+    try {
+      setErro(null);
+      await biblioteca.mostrarNaPasta(p.pasta);
+    } catch (e) {
+      setErro(mensagemDe(e, t('bib_open_error')));
+    }
+  };
+
+  const confirmarLixeira = async (p: ProjetoDaBiblioteca): Promise<void> => {
+    if (!biblioteca) return;
+    try {
+      setErro(null);
+      const r = await biblioteca.moverParaLixeira(p.pasta);
+      publicarBiblioteca(biblioteca.estado);
+      setAvisoLixeira({ nomeLixeira: r.nomeLixeira, nomeOriginal: p.pasta });
+      setDialogo(null);
+    } catch (e) {
+      setDialogo(null);
+      setErro(mensagemDe(e, t('bib_err_trash')));
+    }
+  };
+
+  const desfazerLixeira = async (): Promise<void> => {
+    if (!biblioteca || !avisoLixeira) return;
+    try {
+      setErro(null);
+      await biblioteca.restaurarDaLixeira(avisoLixeira.nomeLixeira, avisoLixeira.nomeOriginal);
+      publicarBiblioteca(biblioteca.estado);
+      setAvisoLixeira(null);
+      setStatus(t('home_trash_restored'));
+    } catch (e) {
+      setErro(mensagemDe(e, t('bib_err_restore')));
+    }
+  };
+
+  const executarAcaoMenu = (acao: AcaoMenuProjeto): void => {
+    const p = menu?.projeto;
+    if (!p) return;
+    setMenu(null);
+    if (acao === 'abrir') comGuarda(() => void abrirProjeto(p.pasta));
+    else if (acao === 'fixar') void fixar(p, p.fixado !== true);
+    else if (acao === 'renomear') setDialogo({ tipo: 'renomear', projeto: p });
+    else if (acao === 'duplicar') void duplicar(p);
+    else if (acao === 'mostrar') void mostrarNaPasta(p);
+    else setDialogo({ tipo: 'lixeira', projeto: p });
+  };
+
+  const primeiroUso = secao === 'inicio' && !carregando && !estado?.raiz;
+
+  const avisos = (
+    <AvisosHome
+      temBiblioteca={biblioteca !== null}
+      precisaPermissao={estado?.precisaPermissao === true}
+      erro={erro}
+      status={status}
+      carregando={carregando}
+      arquivoCarregando={arquivoCarregando}
+      temAvisoLixeira={avisoLixeira !== null}
+      temNaoSalvo={temNaoSalvo}
+      mostrarRecuperar={secao === 'inicio'}
+      onLiberar={() => void liberar()}
+      onDesfazerLixeira={() => void desfazerLixeira()}
+      onContinuar={continuar}
+    />
+  );
 
   return (
-    <div className="home">
-      <header className="home-head">
-        <div className="home-brand" aria-hidden="true">H</div>
-        <div className="home-titles">
-          <h1>{t('bib_home_title')}</h1>
-          <p>{estado?.raiz ?? t('bib_home_sub')}</p>
-        </div>
-        <div className="home-head-actions">
-          {collabAtivo && (
-            <button
-              className="btn"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              onClick={() => setJoinOpen(true)}
-              title={t('collab_title')}
-            >
-              <span>{t('collab_join_title')}</span>
-              <span className="badge" style={{ color: 'var(--warn)', borderColor: 'var(--warn)', fontWeight: 600, flexShrink: 0 }}>
-                Experimental
-              </span>
-            </button>
-          )}
-          <button className="btn" onClick={() => arquivoRef.current?.click()}>
-            {t('bib_open_file')}
-          </button>
-          {biblioteca && (
-            <button className="btn" onClick={() => void escolherPasta()}>
-              {estado?.raiz ? t('bib_change_folder') : t('bib_choose_folder')}
-            </button>
-          )}
-          <input
-            ref={arquivoRef}
-            type="file"
-            accept=".json,.hestia"
-            hidden
-            onChange={(e) => {
-              void abrirArquivo(e.target.files?.[0]);
-              e.target.value = '';
-            }}
+    <div className="home home-com-ajuda">
+      <NavHome
+        secao={secao}
+        collabAtivo={collabAtivo}
+        raiz={estado?.raiz ?? null}
+        temBiblioteca={biblioteca !== null}
+        onNavegar={(s) => {
+          setMenu(null);
+          setSecao(s);
+        }}
+        onCompartilhar={() => setJoinOpen(true)}
+        onTrocarPasta={() => void escolherPasta()}
+        onEsquecerPasta={() => void esquecer()}
+      />
+      <main className="home-main">
+        {secao === 'inicio' ? (
+          primeiroUso ? (
+            <TelaPrimeiroUso
+              temBiblioteca={biblioteca !== null}
+              raiz={estado?.raiz ?? null}
+              onEscolherPasta={() => void escolherPasta()}
+              onNovoProjeto={() => comGuarda(novoProjeto)}
+              onAbrirArquivo={() => comGuarda(() => arquivoRef.current?.click())}
+              onAprender={() => setSecao('aprender')}
+              onAbrirCasaExemplo={() => comGuarda(() => void abrirCasaExemplo())}
+              casaCarregando={casaCarregando}
+              erroCasaExemplo={erroCasa}
+              avisos={avisos}
+            />
+          ) : (
+            <TelaInicio
+              lang={lang}
+              projetos={ordenados}
+              busca={busca}
+              vista={vista}
+              ordem={ordem}
+              menuAbertoPasta={menu?.projeto.pasta ?? null}
+              onBusca={setBusca}
+              onVista={mudarVista}
+              onOrdem={mudarOrdem}
+              onAbrir={(p, view3d) => comGuarda(() => void abrirProjeto(p.pasta, view3d))}
+              onMenu={abrirMenu}
+              onAbrirArquivo={() => comGuarda(() => arquivoRef.current?.click())}
+              onNovoProjeto={() => comGuarda(novoProjeto)}
+              avisos={avisos}
+              casaExemplo={
+                <CartaoCasaExemplo compacto carregando={casaCarregando} erro={erroCasa} onAbrir={() => comGuarda(() => void abrirCasaExemplo())} />
+              }
+            />
+          )
+        ) : secao === 'projetos' ? (
+          <TelaProjetos
+            lang={lang}
+            projetos={visiveis}
+            total={projetos?.length ?? 0}
+            busca={busca}
+            vista={vista}
+            ordem={ordem}
+            menuAbertoPasta={menu?.projeto.pasta ?? null}
+            onBusca={setBusca}
+            onVista={mudarVista}
+            onOrdem={mudarOrdem}
+            onAbrir={(p) => comGuarda(() => void abrirProjeto(p.pasta))}
+            onMenu={abrirMenu}
+            onAbrirArquivo={() => comGuarda(() => arquivoRef.current?.click())}
+            onNovoProjeto={() => comGuarda(novoProjeto)}
+            avisos={avisos}
           />
-        </div>
-      </header>
-
-      {!biblioteca && <p className="home-note">{t('bib_unsupported')}</p>}
-      {estado?.precisaPermissao && (
-        <div className="home-note home-note-warn">
-          <span>{t('bib_permission')}</span>
-          <button className="btn" onClick={() => void liberar()}>
-            {t('bib_allow')}
-          </button>
-        </div>
-      )}
-      {erro && <p className="home-note home-note-error">{erro}</p>}
-      {carregando && <p className="home-note">{t('bib_loading')}</p>}
-
-      {temNaoSalvo && (
-        <button className="home-recover" onClick={continuar}>
-          <b>{t('bib_recover_autosave')}</b>
-          <span>{t('bib_recover_hint')}</span>
-        </button>
-      )}
-
-      {estado?.raiz && (
-        <div className="home-toolbar">
-          <input
-            className="home-search"
-            type="search"
-            placeholder={t('bib_search')}
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
+        ) : (
+          <TelaAprender
+            onAbrirArquivo={() => comGuarda(() => arquivoRef.current?.click())}
+            onNovoProjeto={() => comGuarda(novoProjeto)}
+            avisos={avisos}
           />
-          <button className="btn home-forget" onClick={() => void esquecer()}>
-            {t('bib_forget_folder')}
-          </button>
-        </div>
-      )}
+        )}
+      </main>
+      <AjudaHome />
 
-      <ul className="home-grid">
-        {/* Criar: um cartão, sem lista de modelos. A moldura da imagem fica vazia até o projeto ganhar geometria. */}
-        <li>
-          <button className="home-card home-card-new" onClick={novoProjeto} title={t('bib_new_project')}>
-            <span className="home-thumb home-thumb-empty">
-              <span className="home-thumb-none">+</span>
-            </span>
-            <b>{t('bib_new_project')}</b>
-            <span className="home-date">{t('bib_new_sub')}</span>
-          </button>
-        </li>
+      <input
+        ref={arquivoRef}
+        type="file"
+        accept=".json,.hestia,.ifc,.dxf"
+        hidden
+        onChange={(e) => {
+          void abrirArquivo(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
 
-        {visiveis.map((p) => {
-          const data = dataCurta(p.modificadoEm, lang);
-          return (
-            <li key={p.pasta}>
-              <button className="home-card" onClick={() => void abrirProjeto(p.pasta)} title={t('bib_card_open')}>
-                <span className="home-thumb">
-                  {p.miniatura ? (
-                    <img src={p.miniatura} alt="" loading="lazy" />
-                  ) : (
-                    <span className="home-thumb-none">{t('bib_card_missing')}</span>
-                  )}
-                </span>
-                <b>{p.nome}</b>
-                {data && <span className="home-date">{t('bib_saved_at', { date: data })}</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {menu ? (
+        <MenuProjeto
+          projeto={menu.projeto}
+          x={menu.x}
+          y={menu.y}
+          gatilho={menu.gatilho}
+          podeMostrarNaPasta={estado?.origem === 'desktop'}
+          onFechar={() => setMenu(null)}
+          onAcao={executarAcaoMenu}
+        />
+      ) : null}
 
-      {estado?.raiz && visiveis.length === 0 && (
-        <p className="home-note home-hint">{filtro ? t('bib_search_none') : t('bib_empty_hint')}</p>
-      )}
+      {janelaNaoSalvo(continuar)}
 
-      {collabAtivo && joinOpen && <HomeCollabJoin onClose={() => setJoinOpen(false)} />}
+      {dialogo?.tipo === 'novo' ? (
+        <NovoProjetoDialog
+          onFechar={() => setDialogo(null)}
+          onCriar={criarProjeto}
+          onEmBranco={comecarEmBranco}
+          raiz={estado?.raiz ?? null}
+          temBiblioteca={biblioteca !== null}
+          onEscolherPasta={() => void escolherPasta()}
+        />
+      ) : null}
+
+      {dialogo?.tipo === 'renomear' ? (
+        <RenomearDialog
+          projeto={dialogo.projeto}
+          onFechar={() => setDialogo(null)}
+          onRenomear={(nome) => void renomear(dialogo.projeto, nome)}
+        />
+      ) : null}
+
+      {dialogo?.tipo === 'lixeira' ? (
+        <ConfirmarLixeiraDialog
+          projeto={dialogo.projeto}
+          onFechar={() => setDialogo(null)}
+          onConfirmar={() => void confirmarLixeira(dialogo.projeto)}
+        />
+      ) : null}
+
+      {collabAtivo && joinOpen ? <HomeCollabJoin onClose={() => setJoinOpen(false)} /> : null}
     </div>
   );
 }

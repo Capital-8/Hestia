@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- construtor único de sólidos da vista 3D; já vinha acima do limite antes do UV por face (0.2.9). */
 import { difference, ringArea, triangulate, union, type MultiPolygon, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
-import { bandTopAt, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall } from '@hestia/engine';
+import { bandTopAt, caixasSobrepoem, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, subtrairMalha, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall, type VaoHospedeiroParede } from '@hestia/engine';
 import { chaveMaterialDaCamada, wallLayerTexturaOf, type GraphicsCategory, type Id, type Project } from '@hestia/model';
 import { cunhasDoNivel3d } from './cunhaSolid.ts';
 import { chaveFuroContorno, emitirCamadaFurada } from './wallContornoSolid.ts';
@@ -9,6 +9,7 @@ import { buildPaintedLevelSolids, facePaintWallKey, hasFacePaintIn } from './fac
 import { extrudeLayerTilted, tiltJoinOf, tiltLevelsSignature } from './wallTiltSolid.ts';
 import { splitTJunctions, weldBands } from './layerTopology.ts';
 import { faixas3dDaCamada } from './seloTelhado3d.ts';
+import { vaziosDaParede, vaziosDeComponentesNoNivel, type VazioComponenteParede } from './vaziosComponentes3d.ts';
 
 /**
  * Faixa de `indices` de um lote que pertence a um elemento: `indices[start .. start + count)`, sempre múltiplo de 3
@@ -18,6 +19,22 @@ export interface ElementRange {
   id: Id;
   start: number;
   count: number;
+}
+
+/** Malha base local (posições por vértice, com índices opcionais) e cache das arestas por ângulo, compartilhados pelas instâncias de um tipo. */
+export interface BaseDeArestasLote {
+  posicoes: ArrayLike<number>;
+  /** Sem índices, cada três vértices seguidos formam um triângulo (posições já expandidas por triângulo). */
+  indices?: ArrayLike<number> | null;
+  /** Normais por vértice (mesma ordem das posições): com elas, superfície curva sombreada lisa não gera aresta entre as facetas. */
+  normais?: ArrayLike<number>;
+  cache: Map<number, number[]>;
+}
+
+/** Uma instância de `BaseDeArestasLote` no mundo pela sua matriz 4×4 coluna-maior: as arestas saem da base, sem recalcular por instância. */
+export interface ArestasBaseLote {
+  base: BaseDeArestasLote;
+  matriz: ArrayLike<number>;
 }
 
 /** Malha de um material: vértices próprios por face (sombreamento chapado, arestas nítidas). */
@@ -34,6 +51,8 @@ export interface SolidBatch {
   ids: ElementRange[];
   /** Peças do mesmo `group` formam uma peça física: as arestas internas do grupo não são desenhadas. */
   group?: string;
+  /** Arestas da malha base local por tipo (opcional): `arestasDosLotes` só aplica a matriz, sem recomputar arestas por instância. */
+  arestasBase?: ArestasBaseLote[];
 }
 
 /**
@@ -50,6 +69,8 @@ export interface LoteSolido {
   uvs?: ArrayLike<number>;
   ids: ElementRange[];
   group?: string;
+  /** Arestas da malha base local por tipo (opcional): `arestasDosLotes` só aplica a matriz. */
+  arestasBase?: readonly ArestasBaseLote[];
 }
 
 /** Registra as faixas de `indices` que `fn` acrescenta ao lote `b` como pertencentes ao elemento `id`. */
@@ -391,12 +412,84 @@ function wallLayerKey(rw: ResolvedWall, l: ResolvedWall['layers'][number], faixa
   const matId = wallLayerRenderMaterialId(p, rw, l);
   const tj = tiltJoinOf(rw, l, jl);
   const tilt = (rw.tilt ? `|tilt=${rw.tilt}|${rw.sag ?? 0}` : '') + (tj ? `|tj=${tj.all.H}:${JSON.stringify(tj.layer)}:${tiltLevelsSignature(tj, !!rw.sag)}${tj.all.nodes ? `:n=${JSON.stringify(tj.all.nodes)}` : ''}${tj.all.vizinhas?.length ? `:v=${tj.all.vizinhas.map((nj) => nj.layers.map((nl) => `${nl.raw.length}/${tiltLevelsSignature({ all: nj, layer: nl }, true)}`).join(',')).join(';')}` : ''}` : '') + (rw.tiltCuts ? `|tc=${JSON.stringify(rw.tiltCuts)}` : '');
-  return `${rw.wallId}|${matId}|${rw.baseZ}|${JSON.stringify(faixas)}${tilt}${chaveFuroContorno(rw)}${facePaintWallKey(p, rw.wallId)}`;
+  const vaos = rw.vaosComponente?.length ? `|vc=${rw.vaosComponente.map((v) => v.assinatura).join(';')}` : '';
+  return `${rw.wallId}|${matId}|${rw.baseZ}|${JSON.stringify(faixas)}${tilt}${chaveFuroContorno(rw)}${vaos}${facePaintWallKey(p, rw.wallId)}`;
+}
+
+/** Subtrai do lote da camada os vãos dos componentes hospedados (malhas fechadas no mundo, já com tampa estendida). */
+function subtrairVaosDoLote(b: SolidBatch, vaos: readonly VaoHospedeiroParede[] | undefined): void {
+  if (!vaos?.length || b.indices.length === 0) return;
+  const ativos = vaos.filter((v) => !v.naoRecortado);
+  if (ativos.length === 0) return;
+  let atual = { positions: b.positions, normals: b.normals, indices: b.indices, pecaDoTriangulo: [] as number[] };
+  let mudou = false;
+  for (const v of ativos) {
+    if (!caixasSobrepoem(atual, v.malha)) continue;
+    atual = subtrairMalha(atual, v.malha);
+    mudou = true;
+  }
+  if (!mudou) return;
+  b.positions = atual.positions;
+  b.normals = atual.normals;
+  b.indices = atual.indices;
+  if (b.uvs !== undefined) delete b.uvs;
+}
+
+/** Recorta nas faixas os vãos de componentes hospedados (prisma retangular em planta x cota), preservando topo/base do recorte. */
+function faixasComVazios(faixas: readonly LayerBand[], rw: ResolvedWall, vazios: readonly VazioComponenteParede[]): LayerBand[] {
+  if (vazios.length === 0) return [...faixas];
+  const EPS = 1e-7;
+  const preparados = vazios.map((v) => {
+    const rz0 = v.z0 - rw.baseZ;
+    const rz1 = v.z1 - rw.baseZ;
+    const ring = v.plano.map((q) => ({ x: q.x, y: q.y }));
+    return { rz0, rz1, poly: [[ring]] as MultiPolygon };
+  });
+  const out: LayerBand[] = [];
+  for (const b of faixas) {
+    if (b.slope || b.z1 <= b.z0 + EPS) {
+      out.push(b);
+      continue;
+    }
+    const ativos = preparados.filter((v) => v.rz1 > b.z0 + EPS && v.rz0 < b.z1 - EPS);
+    if (ativos.length === 0) {
+      out.push(b);
+      continue;
+    }
+    const cortes = [b.z0, b.z1];
+    for (const v of ativos) {
+      if (v.rz0 > b.z0 + EPS && v.rz0 < b.z1 - EPS) cortes.push(v.rz0);
+      if (v.rz1 > b.z0 + EPS && v.rz1 < b.z1 - EPS) cortes.push(v.rz1);
+    }
+    cortes.sort((x, y) => x - y);
+    const unicos = cortes.filter((z, i) => i === 0 || Math.abs(z - cortes[i - 1]!) > EPS);
+    for (let i = 0; i + 1 < unicos.length; i++) {
+      const za = unicos[i]!;
+      const zb = unicos[i + 1]!;
+      if (zb - za <= EPS) continue;
+      const mid = (za + zb) / 2;
+      const cortadores = ativos.filter((v) => mid > v.rz0 - EPS && mid < v.rz1 + EPS);
+      if (cortadores.length === 0) {
+        out.push({ ...b, z0: za, z1: zb });
+        continue;
+      }
+      const poly = difference(b.poly, ...cortadores.map((v) => v.poly));
+      if (poly.length > 0) out.push({ ...b, z0: za, z1: zb, poly });
+    }
+  }
+  return out;
 }
 
 /** Sólido da camada (do cache, ou extrudado agora e guardado). Quem chama copia os dados; o cache não é alterado. */
-export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][number], jl?: JunctionLevel, p?: Project): SolidBatch {
-  const faixas = faixas3dDaCamada(jl, rw, l);
+export function wallLayerSolid(
+  rw: ResolvedWall,
+  l: ResolvedWall['layers'][number],
+  jl?: JunctionLevel,
+  p?: Project,
+  vazios: readonly VazioComponenteParede[] = [],
+): SolidBatch {
+  const faixasBrutas = faixas3dDaCamada(jl, rw, l);
+  const faixas = vazios.length > 0 ? faixasComVazios(faixasBrutas, rw, vazios) : faixasBrutas;
   const matId = wallLayerRenderMaterialId(p, rw, l);
   const key = wallLayerKey(rw, l, faixas, jl, p);
   const hit = wallLayerCache.get(key);
@@ -417,14 +510,17 @@ export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][numbe
   const contornoInclinado = !!rw.tilt && !tj;
   const furada = tilted && !contornoInclinado ? null : camadaFurada(rw, l, fused);
   ofElement(local, rw.wallId, () => {
-    if (!furada) return tilted ? extrudeLayerTilted(local, fused, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj) : extrudeLayer(local, fused, rw.baseZ);
-    if (!furada.malhas) {
+    if (!furada) {
+      if (tilted) extrudeLayerTilted(local, fused, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj);
+      else extrudeLayer(local, fused, rw.baseZ);
+    } else if (!furada.malhas) {
       // Recuo retangular: na inclinada a extrusão é a do sólido inclinado (não a vertical).
       if (tilted) extrudeLayerTilted(local, furada.bands, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj);
       else extrudeLayer(local, furada.bands, rw.baseZ);
-      return;
+    } else {
+      emitirCamadaFurada(local, rw, furada);
     }
-    emitirCamadaFurada(local, rw, furada);
+    subtrairVaosDoLote(local, rw.vaosComponente);
   });
   const bytes = estimatedCacheEntryBytes(key, local);
   if (bytes > WALL_CACHE_BYTES_MAX) return local;
@@ -472,10 +568,12 @@ export function filtrarParedesDoNivel(lv: ResolvedLevel, manter: (id: Id) => boo
  * conteúdo): ao anexar uma parede ao telhado, só as camadas dela são extrudadas de novo (decisão 0016, desempenho).
  */
 export function buildLevelSolids(r: ResolvedLevel, jl?: JunctionLevel, p?: Project): LevelSolids {
-  if (p && hasFacePaintIn(p, Object.keys(r.walls))) return buildPaintedLevelSolids(r, jl, p);
+  const vaziosNivel = p ? vaziosDeComponentesNoNivel(p, r.levelId) : [];
+  if (p && vaziosNivel.length === 0 && hasFacePaintIn(p, Object.keys(r.walls))) return buildPaintedLevelSolids(r, jl, p);
   const byMat = new Map<Id, SolidBatch>();
   for (const rw of Object.values(r.walls)) {
-    for (const l of rw.layers) appendSolid(batchOf(byMat, wallLayerRenderMaterialId(p, rw, l), 'wall'), wallLayerSolid(rw, l, jl, p));
+    const vazios = vaziosDaParede(rw, vaziosNivel);
+    for (const l of rw.layers) appendSolid(batchOf(byMat, wallLayerRenderMaterialId(p, rw, l), 'wall'), wallLayerSolid(rw, l, jl, p, vazios));
   }
   appendCunhas(byMat, r, jl);
   return { batches: [...byMat.values()] };

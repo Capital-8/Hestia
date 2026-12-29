@@ -1,4 +1,37 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src"]
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "../../node_modules/.cache/tsc/web.tsbuildinfo",
+    "types": [
+      "vite/client",
+      "node",
+      "react",
+      "react-dom",
+      "three",
+      "stats.js",
+      "webxr",
+      "clipper-lib",
+      "babel__core",
+      "babel__generator",
+      "babel__template",
+      "babel__traverse",
+      "chai",
+      "deep-eql",
+      "estree",
+      "json-schema"
+    ]
+  },
+  "include": ["src", "src/**/*.json"],
+  "references": [
+    { "path": "../../packages/action-api" },
+    { "path": "../../packages/geom" },
+    { "path": "../../packages/plugin-api" },
+    { "path": "../../packages/model" },
+    { "path": "../../packages/engine" },
+    { "path": "../../packages/tools" },
+    { "path": "../../packages/io" },
+    { "path": "../../packages/render" }
+  ]
 }

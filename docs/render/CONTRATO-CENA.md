@@ -237,12 +237,13 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
   "topology": "triangles",
   "binary": {
     "blobId": 1,
-    "byteLength": 48000000,
+    "byteLength": 67200000,
     "layout": {
       "positions": { "offset": 0, "type": "f32x3" },
       "normals":   { "offset": 14400000, "type": "f32x3" },
       "uvs":       { "offset": 28800000, "type": "f32x2" },
-      "indices":   { "offset": 38400000, "type": "u32" }
+      "windWeights": { "offset": 38400000, "type": "f32x4" },
+      "indices":   { "offset": 57600000, "type": "u32" }
     }
   },
   "groups": [{ "start": 0, "count": 2400000, "materialId": "m_concreto" }],
@@ -258,6 +259,7 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
 | `positions` | `f32x3`, obrigatório (inline ou blob) |
 | `normals` | opcional; se presente, `3 × vertexCount` |
 | `uvs` | opcional; se presente, `2 × vertexCount` |
+| `windWeights` | opcional (só vegetação); `4 × vertexCount`: peso de tronco, galho, folha e altura normalizada. **Fora do hash** `HSM1`; sem ele a planta não balança |
 | `indices` | obrigatório; `u32`; cada índice < `vertexCount` |
 | `groups` | opcional; se presente, particiona os índices; material deve existir |
 | `aabb` | opcional; local; se presente, deve conter todos os vértices |
@@ -267,6 +269,9 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
 - **Malha compartilhada:** se duas entidades usam o mesmo `hash`, a segunda pode enviar
   `"mesh": { "hash": "blake3:…", "shared": true }`; o backend resolve no cache da mensagem/sessão. Se o hash não
   existir, é `invalid_scene` (não tenta adivinhar).
+- **Vegetação:** um ativo por espécie e nível de detalhe (`kind: "vegetation_asset"`, `visible: false`, malha completa; o
+  `name` do nível 0 é `l1=<hash>|l2=<hash>`) e uma entidade `vegetation`/`vine` por planta, só com `hash`, contagens,
+  grupos e `shared: true`. O backend não copia a malha por planta.
 - **Cache:** buffers de GPU são indexados por `hash`, com contagem de referência. Remover a última entidade que usa
   um hash libera o buffer (LRU sob pressão).
 - **Limite por malha:** 16 M vértices e 50 M índices (desktop); web 4 M/10 M. Acima disso, o host deve dividir a

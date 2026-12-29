@@ -7,6 +7,7 @@
   "runtime": "script",
   "entry": "main.js",
   "description": "Descreva em uma frase o que este suplemento faz.",
+  "_comentario": "Este arquivo é JSON (sem comentários). Campos desconhecidos como este são ignorados. Para usar as portas novas peça a capability correspondente em capabilities e declare a contribuição: ctx.scene = scene.read; ctx.fs = io.file; ctx.events = events.model (+ model.read; model.write para reagir); ctx.jobs = jobs.run; painel webview = ui.panels + ui.webview em contributes.panels[].webview = { entry: 'painel.html' }; .wasm em ctx.assets não pede permissão. Veja sdk/template/LEIA-ME.md e docs/plugins/13-guia-plataforma.md.",
   "author": "Seu nome",
   "license": "MIT",
   "capabilities": ["model.read", "ui.commands", "ui.ribbon"],

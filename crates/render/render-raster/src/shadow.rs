@@ -684,6 +684,18 @@ impl ShadowMap {
         &self.texture
     }
 
+    /// View da camada `index` da cascata CSM.
+    #[must_use]
+    pub fn layer_view(&self, index: usize) -> &wgpu::TextureView {
+        &self.layer_views[index]
+    }
+
+    /// Bind group de uniforme da cascata `index`.
+    #[must_use]
+    pub fn pass_bind(&self, index: usize) -> &wgpu::BindGroup {
+        &self.pass_binds[index]
+    }
+
     /// Grava o uniform e desenha o passe de profundidade de cada cascata. Sem `frame` (sombra
     /// desligada), o uniform fica com `cascatas = 0`, e o shader devolve luz plena. Devolve o
     /// número de draw calls das cascatas.
@@ -760,6 +772,25 @@ impl ShadowMap {
         transparent: &[bool],
         cascade_mask: u32,
     ) -> u32 {
+        self.render_with_material_set(gpu, encoder, pipelines, params, frame, entities, transparent, &[], &[], cascade_mask)
+    }
+
+    /// Variante completa de sombra CSM que também aplica `shadow_masked` (recorte alpha de folhagem)
+    /// para os materiais com `alpha_mask[mat] == true`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_material_set(
+        &mut self,
+        gpu: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        pipelines: &RasterPipelines,
+        params: ShadowParams,
+        frame: Option<&ShadowFrame>,
+        entities: &[UploadedEntity],
+        transparent: &[bool],
+        alpha_mask: &[bool],
+        material_binds: &[wgpu::BindGroup],
+        cascade_mask: u32,
+    ) -> u32 {
         if !self.write_uniform(gpu, params, frame) {
             return 0;
         }
@@ -798,7 +829,12 @@ impl ShadowMap {
                     .draws
                     .iter()
                     .any(|draw| transparent.get(draw.material as usize).copied().unwrap_or(false));
-                if !any_transparent {
+                let any_masked = entity
+                    .draws
+                    .iter()
+                    .any(|draw| alpha_mask.get(draw.material as usize).copied().unwrap_or(false) && (draw.material as usize) < material_binds.len());
+                if !any_transparent && !any_masked {
+                    pass.set_pipeline(&pipelines.shadow);
                     pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
                     pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
@@ -806,7 +842,8 @@ impl ShadowMap {
                 } else {
                     let mut bound = false;
                     for draw in &entity.draws {
-                        if transparent.get(draw.material as usize).copied().unwrap_or(false) {
+                        let mat_idx = draw.material as usize;
+                        if transparent.get(mat_idx).copied().unwrap_or(false) {
                             continue;
                         }
                         if !bound {
@@ -814,7 +851,14 @@ impl ShadowMap {
                             pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
                             bound = true;
                         }
-                        pass.draw_indexed(draw.first_index..draw.first_index + draw.index_count, 0, 0..1);
+                        if alpha_mask.get(mat_idx).copied().unwrap_or(false) && mat_idx < material_binds.len() {
+                            pass.set_pipeline(&pipelines.shadow_masked);
+                            pass.set_bind_group(1, &material_binds[mat_idx], &[]);
+                            pass.draw_indexed(draw.first_index..draw.first_index + draw.index_count, 0, draw.material..draw.material + 1);
+                        } else {
+                            pass.set_pipeline(&pipelines.shadow);
+                            pass.draw_indexed(draw.first_index..draw.first_index + draw.index_count, 0, 0..1);
+                        }
                         draws += 1;
                     }
                 }

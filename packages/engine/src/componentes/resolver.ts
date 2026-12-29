@@ -1,4 +1,4 @@
-import { LIMITES, ordemDeAvaliacao, tentar, type Env, type FacePeca, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
+import { LIMITES, normalizarMapeamentoPeca, ordemDeAvaliacao, tentar, valoresComTipicosDoQuadro, type Env, type FacePeca, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
 import { resolverAninhados } from './aninhados.ts';
 import { resolverCorposDaFamilia, type ResultadoCorposDaFamilia } from './resolverCorpos.ts';
 import { comporEspelho, resolverDeformadores, resolverEspelhoParaCopia, resolverMatriz } from './resolverTransformacoes.ts';
@@ -289,6 +289,26 @@ function resolverPecaUnica(
     if (inc < -90 || inc > 90) { erros.push({ onde: `peca:${p.id}.inclinacao`, mensagem: 'inclinação fora de -90 a 90 graus' }); return null; }
     if (Math.abs(inc) > 1e-9) inclinacao = (inc * Math.PI) / 180;
   }
+  let curva: PecaResolvida['curva'];
+  if (p.curva !== undefined) {
+    const raio = numero(p.curva.raio, e, `peca:${p.id}.curva.raio`, erros);
+    const angulo = numero(p.curva.angulo, e, `peca:${p.id}.curva.angulo`, erros);
+    const largura = numero(p.curva.largura, e, `peca:${p.id}.curva.largura`, erros);
+    const sobra = p.curva.sobraFita === undefined ? null : numero(p.curva.sobraFita, e, `peca:${p.id}.curva.sobraFita`, erros);
+    if (raio === null || angulo === null || largura === null || (p.curva.sobraFita !== undefined && sobra === null)) return null;
+    if (!(raio > 0)) { erros.push({ onde: `peca:${p.id}.curva.raio`, mensagem: 'raio precisa ser maior que 0' }); return null; }
+    if (!(angulo > 0 && angulo <= 360)) { erros.push({ onde: `peca:${p.id}.curva.angulo`, mensagem: 'ângulo precisa estar entre 0 e 360 graus' }); return null; }
+    if (!(largura > 0)) { erros.push({ onde: `peca:${p.id}.curva.largura`, mensagem: 'largura precisa ser maior que 0' }); return null; }
+    if (sobra !== null && sobra < 0) { erros.push({ onde: `peca:${p.id}.curva.sobraFita`, mensagem: 'sobra de fita não pode ser negativa' }); return null; }
+    const anguloRad = (angulo * Math.PI) / 180;
+    curva = {
+      raio: metros(raio),
+      angulo: anguloRad,
+      largura: metros(largura),
+      arco: metros(raio * anguloRad),
+      ...(sobra !== null ? { sobraFita: metros(sobra) } : {}),
+    };
+  }
   const [ox, oy, oz] = o as [number, number, number];
   const extensao: [number, number, number] = p.eixo === 'x' ? [metros(esp), metros(a), metros(b)] : p.eixo === 'y' ? [metros(a), metros(esp), metros(b)] : [metros(a), metros(b), metros(esp)];
   // Chapa de PRODUÇÃO: `chapa` explícita (parâmetro ou id do catálogo) ou o `material` antigo quando é parâmetro `chapa`.
@@ -298,6 +318,7 @@ function resolverPecaUnica(
   // APARÊNCIA visual: explícita, senão o `material` antigo e, por último, a chapa (aparência derivada da chapa).
   const material = p.aparencia !== undefined ? textoDe(p.aparencia, e) : p.material !== undefined ? materialDe(p, e) : chapa;
   const faces = resolverFaces(p, e);
+  const mapeamento = normalizarMapeamentoPeca(p.mapeamento);
   return {
     id: p.id,
     nome: (p.repetir !== undefined || p.matriz !== undefined) && total > 1 ? `${p.nome} ${i}` : p.nome,
@@ -311,9 +332,11 @@ function resolverPecaUnica(
     extensao,
     contorno,
     ...(inclinacao !== undefined ? { inclinacao } : {}),
+    ...(curva !== undefined ? { curva } : {}),
     material,
     chapa,
     ...(faces !== undefined ? { faces } : {}),
+    ...(mapeamento !== undefined ? { mapeamento } : {}),
     usinagens: resolverUsinagens(p, e, metros(esp), metros(a), metros(b), erros),
     fita: p.fita ? { ...p.fita } : null,
     veio: veioDe(p, e),
@@ -352,26 +375,28 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
   const erros: Erros = [];
   let env: Record<string, Valor> = {};
   const pecas: PecaResolvida[] = [];
-  const tipoNome = f.tipos.find((t) => t.id === (entrada.tipoId ?? f.tipoPadrao))?.nome;
+  const valoresTipicos = entrada.valores?.modulosDIN !== undefined ? valoresComTipicosDoQuadro(f, { typeId: entrada.tipoId ?? null, values: entrada.valores }) : entrada.valores;
+  const entradaEfetiva: EntradaResolucao = valoresTipicos === entrada.valores ? entrada : { ...entrada, valores: valoresTipicos };
+  const tipoNome = f.tipos.find((t) => t.id === (entradaEfetiva.tipoId ?? f.tipoPadrao))?.nome;
   const categoria = f.categoria;
   let ferragens: FerragemResolvida[] = [];
   let corposR: ResultadoCorposDaFamilia = { corpos: [], ligacoes: [], caixaCorpos: null, erros: [] };
   let simbolos: SimboloResolvido[] = [];
   try {
-    env = prepararEnv(f, entrada, erros);
+    env = prepararEnv(f, entradaEfetiva, erros);
     if (!avaliarOrdem(f, env, erros)) return { pecas: [], ferragens: [], erros, env, categoria, tipoNome, corpos: [], ligacoes: [], caixaCorpos: null, simbolos: [] };
     const chapas = new Set(f.parametros.filter((q) => q.tipo === 'chapa').map((q) => q.id));
     for (const p of f.pecas) {
       try { pecas.push(...resolverPeca(p, env, chapas, erros)); } catch (e) { erros.push({ onde: `peca:${String((p as { id?: unknown }).id)}`, mensagem: `peça malformada: ${(e as Error).message}` }); }
     }
-    corposR = resolverCorposDaFamilia(f, env);
+    corposR = resolverCorposDaFamilia(f, env, { ...(entrada.lang !== undefined ? { lang: entrada.lang } : {}), ...(entrada.tetoMm !== undefined ? { tetoMm: entrada.tetoMm } : {}) }, entrada.modulosQuadro, entrada.interiorQuadro, entrada.fluxoCorpos);
     erros.push(...corposR.erros);
     const simb = resolverSimbolos(f, env);
     for (const d of simb.diagnosticos) erros.push({ onde: ondeDoSimbolo(d.onde), mensagem: d.mensagem });
     simbolos = simb.simbolos;
     ferragens = resolverFerragens(f, env, erros);
     if (f.aninhados.length > 0) {
-      const r = resolverAninhados({ familia: f, env, entrada, resolver: resolverFamilia });
+      const r = resolverAninhados({ familia: f, env, entrada: entradaEfetiva, resolver: resolverFamilia });
       pecas.push(...r.pecas);
       erros.push(...r.erros);
     }
@@ -388,10 +413,10 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
  * não se resolvem aqui (use `resolverFamilia`).
  */
 const RESOLUCOES_DA_FAMILIA = new WeakMap<Familia, Map<string, ResolucaoFamilia>>();
-export function resolverFamiliaEmCache(f: Familia, entrada: Pick<EntradaResolucao, 'tipoId' | 'valores'> = {}): ResolucaoFamilia {
+export function resolverFamiliaEmCache(f: Familia, entrada: Pick<EntradaResolucao, 'tipoId' | 'valores' | 'lang' | 'tetoMm'> = {}): ResolucaoFamilia {
   let porEntrada = RESOLUCOES_DA_FAMILIA.get(f);
   if (!porEntrada) RESOLUCOES_DA_FAMILIA.set(f, (porEntrada = new Map()));
-  const chave = JSON.stringify([entrada.tipoId ?? null, entrada.valores ? Object.entries(entrada.valores).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null]);
+  const chave = JSON.stringify([entrada.tipoId ?? null, entrada.valores ? Object.entries(entrada.valores).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null, entrada.lang ?? null, entrada.tetoMm ?? null]);
   let r = porEntrada.get(chave);
   if (!r) porEntrada.set(chave, (r = resolverFamilia(f, entrada)));
   return r;

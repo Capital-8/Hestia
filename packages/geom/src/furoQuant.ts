@@ -205,7 +205,7 @@ function lerRetorno(inst: InstanciaQuant, nome: string): ResultadoRetornoContorn
   return { espessura: num(m, 0), limitada: num(m, 1) !== 0, y0: num(m, 2), y1: num(m, 3), areaAnel: num(m, 4), areaLivre: num(m, 5), volume: num(m, 6), areaExposta: num(m, 7), vertices, indices };
 }
 
-/** Retorno do acabamento que segue o contorno (docs/estudo-esquadrias/22, 27 e 33). */
+/** Retorno do acabamento que segue o contorno (docs/estudo-esquadrias/27 e 33). */
 export function retornoDoContorno(e: EntradaRetornoContorno): ResultadoRetornoContorno {
   const inst = instanciaCarregada();
   const pts = planos(e.contorno);

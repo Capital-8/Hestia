@@ -9,7 +9,9 @@ import {
   findBeamType,
   findColumnType,
   findFootingType,
+  findPileType,
   footingPolygon,
+  pilePolygon,
   furnitureBounds,
   isOpening,
   isRamp,
@@ -118,12 +120,27 @@ const COLETORES: Coletores = {
   column: { entra: true, pontos: (e, p) => columnPolygon(e, findColumnType(p, e.typeId)) },
   beam: { entra: true, pontos: (e, p) => beamPolygon(e, findBeamType(p, e.typeId)) },
   brise: { entra: true, pontos: (e, p) => brisePontosExtensao(p, e) },
+  // Vegetação (0.3.0): a planta entra pela caixa da copa; o espalhamento, pela caixa do traçado mais o raio; a trepadeira, pelo eixo da parede.
+  planta: { entra: true, pontos: (e) => caixaDePontos([e.at], e.copa / 2) },
+  espalhamento: { entra: true, pontos: (e) => caixaDePontos(e.tracado, e.forma === 'regiao' ? 0 : e.raio) },
+  trepadeira: { entra: true, pontos: (e, p) => { const w = p.elements[e.hostId]; return isWall(w) ? [w.a, w.b] : []; } },
   footing: { entra: true, pontos: (e, p) => footingPolygon(e, findFootingType(p, e.typeId)) },
+  pile: { entra: true, pontos: (e, p) => pilePolygon(e, findPileType(p, e.typeId)) },
   // O móvel entra pela pegada em planta (as peças dele aparecem no corte e na elevação).
   component: { entra: true, pontos: (e, p) => pontosDeMulti(pegadaDoComponente(p, e)) },
   // O móvel importado entra pela caixa da malha em planta (a planta desenha o contorno dela; corte e elevação ainda não projetam a malha).
   furniture: { entra: true, pontos: (e, p) => pontosDoMovel(e, p) },
 };
+
+/** Quatro cantos da caixa dos pontos, afastada de `folga` (m). */
+function caixaDePontos(pts: readonly { x: number; y: number }[], folga: number): Pontos {
+  if (pts.length === 0) return [];
+  const x0 = Math.min(...pts.map((q) => q.x)) - folga;
+  const x1 = Math.max(...pts.map((q) => q.x)) + folga;
+  const y0 = Math.min(...pts.map((q) => q.y)) - folga;
+  const y1 = Math.max(...pts.map((q) => q.y)) + folga;
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+}
 
 function pontosDoMovel(e: Do<'furniture'>, p: Project): Pontos {
   const asset = p.furniture?.assets[e.assetId];
@@ -174,12 +191,35 @@ export function pontosDaExtensao(p: Project, levelId?: Id, soObra = false): Pont
 }
 
 /**
+ * Memória da caixa por projeto imutável e chave (modelo/obra + nível): o preparo de pranchas e a moldura pedem a mesma
+ * extensão várias vezes, e percorrer todos os elementos (com escadas/componentes resolvidos) custa caro. A cópia
+ * devolvida isola quem chama de alterar o valor guardado.
+ */
+const EXTENSAO_CACHE = new WeakMap<Project, Map<string, CaixaPlano | null>>();
+
+function caixaDaExtensao(p: Project, levelId: Id | undefined, soObra: boolean): CaixaPlano | null {
+  const chave = `${soObra ? 'obra' : 'modelo'}:${levelId ?? ''}`;
+  let porChave = EXTENSAO_CACHE.get(p);
+  if (porChave?.has(chave)) {
+    const guardada = porChave.get(chave) ?? null;
+    return guardada ? { ...guardada } : null;
+  }
+  const caixa = caixaDosPontos(pontosDaExtensao(p, levelId, soObra));
+  if (!porChave) {
+    porChave = new Map();
+    EXTENSAO_CACHE.set(p, porChave);
+  }
+  porChave.set(chave, caixa);
+  return caixa ? { ...caixa } : null;
+}
+
+/**
  * Caixa em planta (m, sem folga) de TODOS os elementos que aparecem em corte e elevação: paredes, esquadrias, pisos,
  * lajes, forros, telhados, escadas, rampas e guarda-corpos. Com `levelId`, só os daquele nível; sem ele, o modelo todo.
  * Null quando nada entra (modelo ou nível sem elemento desenhável).
  */
 export function extensaoDoModelo(p: Project, levelId?: Id): CaixaPlano | null {
-  return caixaDosPontos(pontosDaExtensao(p, levelId));
+  return caixaDaExtensao(p, levelId, false);
 }
 
 /**
@@ -187,7 +227,7 @@ export function extensaoDoModelo(p: Project, levelId?: Id): CaixaPlano | null {
  * é sítio, não edifício). É a base das elevações automáticas. Null sem nenhum elemento da obra.
  */
 export function extensaoDaObra(p: Project, levelId?: Id): CaixaPlano | null {
-  return caixaDosPontos(pontosDaExtensao(p, levelId, true));
+  return caixaDaExtensao(p, levelId, true);
 }
 
 function caixaDosPontos(pts: Pontos): CaixaPlano | null {

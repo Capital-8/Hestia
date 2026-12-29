@@ -87,7 +87,7 @@ describe('quem acompanha ao mover uma ponta', () => {
     expect(after.find((w) => w.id === w0.id)!.a.x).toBeCloseTo(0);
   });
 
-  it('arrastar a alça no canto simples leva a vizinha (como no Revit)', () => {
+  it('arrastar a alça no canto simples leva a vizinha', () => {
     const ctx = scene();
     const [w0, w1] = wallsOnLevel(ctx.store.project, 'lv_0') as [Wall, Wall];
     ctx.env.setSelection([w0.id]);

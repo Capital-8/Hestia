@@ -17,7 +17,7 @@ const TABELA_IFC: Record<CategoriaFamilia, string> = {
   generico: 'IFCFURNITURE',
   loucas: 'IFCSANITARYTERMINAL',
   terminal_hidraulico: 'IFCSANITARYTERMINAL',
-  equipamento: 'IFCFLOWTERMINAL',
+  equipamento: 'IFCBUILDINGELEMENTPROXY',
   tubulacao: 'IFCPIPESEGMENT',
   conexao_tubo: 'IFCPIPEFITTING',
   reservatorio: 'IFCTANK',
@@ -61,7 +61,7 @@ describe('classeIfcDaFamilia (CONTRATO §6)', () => {
     expect(classeIfcDaFamilia({ ...FAMILIA_ARMARIO, categoria: 'marcenaria' })).toBe('IFCFURNITURE');
     expect(classeIfcDaFamilia({ ...FAMILIA_ARMARIO, categoria: 'mobiliario' })).toBe('IFCFURNITURE');
     expect(classeIfcDaFamilia({ ...FAMILIA_ARMARIO, categoria: 'generico' })).toBe('IFCFURNITURE');
-    expect(classeIfcDaFamilia({ ...FAMILIA_ARMARIO, categoria: 'equipamento' })).toBe('IFCFLOWTERMINAL');
+    expect(classeIfcDaFamilia({ ...FAMILIA_ARMARIO, categoria: 'equipamento' })).toBe('IFCBUILDINGELEMENTPROXY');
   });
 });
 

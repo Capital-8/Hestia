@@ -1,5 +1,8 @@
 /* eslint-disable max-lines */
+import { acompanharBorda, direcaoComReserva, direcaoNaCopia, issueDirecaoArmadura, soltarLajesDeVigas } from './direcaoLaje.ts';
 import { applyTransform, type Transform, type Vec2 } from '@hestia/geom';
+import { validarNegativasApoio } from './vigaApoios.ts';
+import { validarCamposArmaduraApoioLaje } from './lajeArmaduraApoio.ts';
 import {
   isCeiling,
   isFloor,
@@ -12,16 +15,22 @@ import {
   isRoom,
   isComponent,
   isGeneric,
+  genericIssue,
   isColumn,
   isBeam,
   isFooting,
+  isPile,
   isPool,
   isBrise,
+  isPlanta,
+  isEspalhamento,
+  isTrepadeira,
   type Ceiling,
   type CeilingType,
   type Column,
   type Beam,
   type Footing,
+  type Pile,
   type Element,
   type Floor,
   type FloorType,
@@ -57,8 +66,22 @@ import {
 } from './types.ts';
 import { wallTiltIssue, wallTiltOf } from './wallTilt.ts';
 import { splitWall } from './splitWall.ts';
+import {
+  ajustarApoiosAposTransformar,
+  applyLajePaineisCommand,
+  criadorDeGruposDeCopia,
+  limparApoiosDasVigas,
+  remapearApoiosDeCopia,
+  revalidarApoiosDasVigas,
+  sanitizarApoiosBordaLaje,
+} from './lajePaineisCommands.ts';
+import {
+  acompanharTransformacaoVigas,
+  acompanharVigasAlteradas,
+  executarLoteVigas,
+  marcarGrupoNoLoteAcompanhamento,
+} from './lajePaineisAcompanhamento.ts';
 import { setOpeningHost } from './openingHost.ts';
-import { paredeAceitaEsquadria } from './paredeEsquadria.ts';
 import { isOpeningPlane } from './openingPlane.ts';
 import { changesWallEnds, clampOffset, rehostOpenings, wallEndsPatchOf, type WallEndsPatch } from './hostedOffset.ts';
 import { applyElementLevel, hasLevel, type SetElementLevel } from './elementLevel.ts';
@@ -70,6 +93,7 @@ import { CONJUNTO_PADRAO_ID, normalizarConjunto } from './conjuntosSimbolos.ts';
 import { isCad, type CadDrawing } from './cad.ts';
 import { stairTypeIssue } from './stair.ts';
 import { rampTypeIssue } from './ramp.ts';
+import { idCatalogoNeutro, perfilNormaRampaNeutro } from './migrarIdsCatalogo.ts';
 import { openingTypeIssue, toggleFavoriteIn } from './opening.ts';
 import { withBridgedComposition } from './openingCompositionOf.ts';
 import { comTerminoValido } from './termino.ts';
@@ -118,12 +142,14 @@ import type { FilledRegionType } from './filledRegionTypes.ts';
 import { applyRemoveFilledRegionType, applyUpsertFilledRegionType } from './filledRegionCommands.ts';
 
 import { newId } from './ids.ts';
+import { coletarPecasDependentes, marcarRascunhoUsado, marcarRelacoesMudaram, obterIndiceElementos, preservaRelacoes } from './indiceElementosComando.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
 import { applySheetCommand, dropOrphanViewports, type SheetCommand } from './sheetCommands.ts';
-import { applyPluginDataCommand, type PluginDataCommand } from './pluginData.ts';
+import { applyPluginDataCommand, prunePluginElementData, type PluginDataCommand } from './pluginData.ts';
 import { applyView3DPointCommand, type View3DPointCommand } from './view3dPoints.ts';
 import { applyGridCommand, type GridCommand } from './grid.ts';
-import { applyStructuralCommand, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
+import { applyStructuralCommand, aplicarMarcaEArmaduraDeCopia, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, transformPile, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
+import { validarArmaduraPosicoes } from './camposEstruturais.ts';
 import { applyCircuitoCommand, type CircuitoCommand } from './circuitosCommands.ts';
 import { applyMep029Command, limparRotasDoNivel, type Mep029Command } from './mep029Commands.ts';
 import { ajustarLinhasDeGrupos, applyComponentCommand, removerMembrosExcluidos, type ComponentCommand } from './componentCommands.ts';
@@ -133,6 +159,7 @@ import { applyCeilingCommand } from './ceilingCommands.ts';
 import { applyPluginContentCommand, type PluginContentCommand } from './pluginContentCommands.ts'; // SUPLEMENTOS:
 import { applyGuardaCorpoCommand } from './guardaCorpoCommands.ts';
 import { applyBriseCommand, transformBrise } from './briseCommands.ts';
+import { applyVegetacaoCommand, soltarVegetacaoDeHospedeiros, transformEspalhamento, transformPlanta, transformTrepadeira, vegetacaoDependenteDe } from './vegetacaoCommands.ts';
 import { applyTerrainCommand } from './terrainCommands.ts';
 import { applyLotCommand } from './lotCommands.ts';
 import { isTerrain, isTerrainRegion, transformTerrain, transformTerrainRegion } from './terrain.ts';
@@ -174,6 +201,7 @@ import type { AreaPlan, ColorScheme, RoomCategory, RoomTag } from './areaPlan.ts
 import type { Lang } from './i18n.ts';
 import { t, textFor } from './i18n.ts';
 import { clearJoinResidue, movesWallEnds, snapshotEnds } from './wallJoinResidue.ts';
+import { normalizarEscalasDetalhamento, type EscalaDetalhamentoPeca, type EscalasDetalhamento } from './detalhamentoEscalas.ts';
 
 /** Comando = dados serializáveis. A única forma de escrever no modelo (docs/01 §5). */
 export type Command =
@@ -184,11 +212,7 @@ export type Command =
   | { type: 'updateGeneric'; id: Id; patch: Partial<Omit<Generic, 'id' | 'kind' | 'order'>> }
   | { type: 'addCopyLink'; link: CopyLink }
   | { type: 'deleteCopyLink'; id: Id }
-  /**
-   * `legado`: recria uma esquadria que já existia (colar nível, fixtures de geometria); aí o bloqueio de parede curva e inclinada
-   * (0.2.7) não vale: a esquadria é mantida e só avisada como "não suportada".
-   */
-  | { type: 'addOpening'; opening: Opening; legado?: boolean }
+  | { type: 'addOpening'; opening: Opening }
   | { type: 'addFloor'; floor: Omit<Floor, 'order'> }
   | { type: 'addSlab'; slab: Omit<Slab, 'order'> }
   | { type: 'addRoof'; roof: Omit<Roof, 'order'> }
@@ -223,6 +247,17 @@ export type Command =
   | { type: 'deletePerfilNorma'; id: Id }
   | { type: 'setNormaGuardaCorpo'; id: Id }
   // Brise / painel de ripas: comandos próprios em briseCommands.ts.
+  // Vegetação (0.3.0): comandos próprios em vegetacaoCommands.ts.
+  | { type: 'addPlanta'; planta: Omit<import('./vegetacaoTypes.ts').Planta, 'order'> }
+  | { type: 'updatePlanta'; id: Id; patch: Partial<Omit<import('./vegetacaoTypes.ts').Planta, 'id' | 'kind' | 'order'>> }
+  | { type: 'deletePlanta'; id: Id }
+  | { type: 'addEspalhamento'; espalhamento: Omit<import('./vegetacaoTypes.ts').Espalhamento, 'order'> }
+  | { type: 'updateEspalhamento'; id: Id; patch: Partial<Omit<import('./vegetacaoTypes.ts').Espalhamento, 'id' | 'kind' | 'order'>> }
+  | { type: 'deleteEspalhamento'; id: Id }
+  | { type: 'addTrepadeira'; trepadeira: Omit<import('./vegetacaoTypes.ts').Trepadeira, 'order'> }
+  | { type: 'updateTrepadeira'; id: Id; patch: Partial<Omit<import('./vegetacaoTypes.ts').Trepadeira, 'id' | 'kind' | 'order'>> }
+  | { type: 'deleteTrepadeira'; id: Id }
+  | { type: 'setVento'; vento: Partial<import('./vegetacaoTypes.ts').VentoCena> }
   | { type: 'addBrise'; brise: Omit<Brise, 'order'> }
   | { type: 'updateBrise'; id: Id; patch: Partial<Omit<Brise, 'id' | 'kind' | 'order'>> }
   | { type: 'deleteBrise'; id: Id }
@@ -250,7 +285,7 @@ export type Command =
   | { type: 'deleteSlabType'; id: Id }
   | { type: 'upsertFloorType'; floorType: FloorType }
   | { type: 'deleteFloorType'; id: Id }
-  | { type: 'updateElements'; ids: Id[]; patch: Partial<Wall> | Partial<Opening> | Partial<Floor> | Partial<Slab> | Partial<Ceiling> | Partial<Roof> | Partial<Stair> | Partial<Ramp> | Partial<Room> | Partial<Column> | Partial<Beam> | Partial<Footing> | Partial<Pool> | Partial<Brise> }
+  | { type: 'updateElements'; ids: Id[]; patch: Partial<Wall> | Partial<Opening> | Partial<Floor> | Partial<Slab> | Partial<Ceiling> | Partial<Roof> | Partial<Stair> | Partial<Ramp> | Partial<Room> | Partial<Column> | Partial<Beam> | Partial<Footing> | Partial<Pile> | Partial<Pool> | Partial<Brise> }
   | { type: 'detachOutline'; id: Id }
   | { type: 'relinkOutline'; id: Id }
   | { type: 'detachCeilingRoom'; id: Id }
@@ -265,6 +300,21 @@ export type Command =
   | { type: 'setJoin'; ends: Array<{ wallId: Id; end: 'a' | 'b' }>; config: JoinConfig }
   | { type: 'transform'; ids: Id[]; transform: Transform; copy?: { idMap: Record<Id, Id> } }
   | { type: 'splitWall'; id: Id; newId: Id; t: number; gap?: number; idMap?: Record<Id, Id> }
+  /** Divide uma laje (existente ou contorno livre) em painéis pelas vigas do nível, num só passo de desfazer. */
+  | {
+      type: 'splitSlabByBeams';
+      id?: Id;
+      slabId?: Id;
+      slab?: Omit<Slab, 'order'>;
+      boundary?: Vec2[];
+      holes?: Vec2[][];
+      typeId?: Id;
+      levelId?: Id;
+      heightOffset?: number;
+      ids?: Id[];
+      dividir?: boolean;
+      grupoLancamento?: string;
+    }
   | { type: 'deleteElements'; ids: Id[] }
   | { type: 'upsertWallType'; wallType: WallType }
   | { type: 'deleteWallType'; id: Id }
@@ -333,6 +383,10 @@ export type Command =
   | { type: 'setProjectName'; name: string }
   | { type: 'setDefaults'; patch: Partial<Project['defaults']> }
   | { type: 'setSettings'; patch: Partial<Project['settings']> }
+  /** Escalas iniciais dos desenhos de detalhamento (campo opcional do projeto). `undefined` volta às escalas de sempre. */
+  | { type: 'setEscalasDetalhamento'; escalas: EscalasDetalhamento | undefined }
+  /** Escalas próprias de peças do detalhamento (sobrepõem o padrão do projeto); `undefined` remove a configuração. */
+  | { type: 'setEscalasDetalhamentoElemento'; ids: Id[]; escalas: EscalaDetalhamentoPeca | undefined }
   /** Substitui a coleção de conjuntos de símbolos (0.2.9); `undefined` volta a ter só o padrão do programa. */
   | { type: 'setConjuntosSimbolos'; conjuntos: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] | undefined }
   | { type: 'setDimensionStyle'; patch: Partial<DimensionStyle> }
@@ -415,15 +469,32 @@ function transformWall(w: Wall, t: Transform, copy = false): Wall {
 }
 
 function removeIds(p: Project, ids: Id[]): void {
+  const idx = obterIndiceElementos(p);
   const doomed = new Set(ids);
-  for (const e of Object.values(p.elements)) if (isOpening(e) && doomed.has(e.hostId)) doomed.add(e.id);
-  // Apagar um terreno apaga as suas regiões, na mesma transação (A.3 item 4).
-  for (const e of Object.values(p.elements)) if (isTerrainRegion(e) && doomed.has(e.terrenoId)) doomed.add(e.id);
+  for (const id of ids) {
+    const ab = idx.aberturasPorParede.get(id);
+    if (ab) for (const oid of ab) doomed.add(oid);
+    const regs = idx.regioesPorTerreno.get(id);
+    if (regs) for (const rid of regs) doomed.add(rid);
+  }
   // Peças hospedadas no que está sendo apagado ficam soltas, no lugar, mantendo a geometria e as conexões (0.2.9).
   soltarPecasDeHospedeirosExcluidos(p, [...doomed]);
+  // Trepadeira some com a parede; planta e espalhamento apoiados numa laje apagada voltam ao terreno (0.3.0).
+  for (const id of vegetacaoDependenteDe(p, doomed)) doomed.add(id);
+  soltarVegetacaoDeHospedeiros(p, doomed);
   unlinkFootingsOfDeletedColumns(p, doomed);
+  const vigasApagadas = [...doomed].filter((id) => isBeam(p.elements[id]));
+  const vigasRemovidas = vigasApagadas.map((id) => p.elements[id]).filter(isBeam);
+  for (const id of doomed) {
+    const e = p.elements[id];
+    if (isSlab(e) && e.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(e.grupoLancamento);
+  }
+  if (vigasApagadas.length > 0) soltarLajesDeVigas(p, doomed);
   for (const id of doomed) delete p.elements[id];
+  if (vigasApagadas.length > 0) limparApoiosDasVigas(p, vigasApagadas);
+  if (vigasRemovidas.length > 0) acompanharVigasAlteradas(p, vigasRemovidas);
   removerMembrosExcluidos(p, doomed);
+  prunePluginElementData(p, doomed);
 }
 /**
  * Ids novos dos componentes do croqui na cópia, com os mesmos prefixos do Copiar/Colar (escada 'r'/'p', rampa 'rc').
@@ -442,14 +513,14 @@ function transformEach<E extends Element>(
   pred: (e: Element | undefined) => e is E,
   map: (e: E, t: Transform) => E,
   /** Ajuste só da cópia (ex.: ids novos dos componentes do croqui); a transformação sem cópia não passa por aqui. */
-  onCopy?: (e: E) => E,
+  onCopy?: (e: E, novoId: Id) => E,
 ): void {
   const idMap = c.copy?.idMap;
   for (const e of c.ids.map((id) => p.elements[id]).filter(pred)) {
     const next = map(e, c.transform);
     if (idMap) {
       const nid = idMap[e.id];
-      if (nid) p.elements[nid] = { ...(onCopy ? onCopy(next) : next), id: nid, order: p.nextOrder++ } as E;
+      if (nid) p.elements[nid] = { ...(onCopy ? onCopy(next, nid) : next), id: nid, order: p.nextOrder++ } as E;
     } else {
       p.elements[e.id] = next;
     }
@@ -458,33 +529,101 @@ function transformEach<E extends Element>(
 
 function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }>): void {
   const idMap = c.copy?.idMap;
-  if (!idMap) ajustarLinhasDeGrupos(p, c.ids, c.transform);
-  transformEach(p, c, isRoof, transformRoof);
-  transformEach(p, c, isTerrain, transformTerrain);
-  transformEach(p, c, isTerrainRegion, transformTerrainRegion);
-  transformEach(p, c, isLot, transformLot);
-  transformEach(p, c, isMass, transformMass);
-  transformEach(p, c, isStair, transformStair, (s) => remintComponents(s, (prefix) => newId(prefix)));
-  transformEach(p, c, isRamp, transformRamp, (r) => remintComponents(r, (prefix) => newId(prefix)));
-  transformEach(p, c, isSlab, (s, t) => transformSlab(s, t, !!c.copy?.idMap));
-  transformEach(p, c, isCad, (cad, t) => transformCad(cad, t, !!c.copy?.idMap));
-  // A cópia de um componente nasce solta: o conjunto do original não a conhece (`membros`), então o `groupId` não pode ir junto.
-  transformEach(p, c, isFurniture, transformFurniture);
-  transformEach(p, c, isComponent, transformComponent, ({ groupId: _grupo, ligacoes: _ligacoes, ...solto }) => solto);
-  transformEach(p, c, isFloor, (f, t) => transformFloor(f, t, !!c.copy?.idMap));
-  transformEach(p, c, isCeiling, (f, t) => transformCeiling(f, t, !!c.copy?.idMap));
-  transformEach(p, c, isColumn, transformColumn);
-  transformEach(p, c, isBeam, transformBeam);
+  // A trepadeira mora numa face da parede: mover/girar/espelhar uma trepadeira sozinha leva a parede hospedeira junto
+  // (como a cópia leva a parede do mesmo jeito); a face vira no espelho para continuar do mesmo lado físico.
+  const ids = [...c.ids];
+  if (!idMap) {
+    const vistos = new Set(ids);
+    for (const id of c.ids) {
+      const e = p.elements[id];
+      if (!isTrepadeira(e)) continue;
+      if (!p.elements[e.hostId] || !isWall(p.elements[e.hostId]) || vistos.has(e.hostId)) continue;
+      vistos.add(e.hostId);
+      ids.push(e.hostId);
+    }
+  }
+  const cmd: Extract<Command, { type: 'transform' }> = ids.length === c.ids.length ? c : { ...c, ids };
+  const lajesTransformadas = idMap ? undefined : new Set(cmd.ids.filter((id) => isSlab(p.elements[id])));
+  const vigasTransformadas = idMap ? undefined : new Set(cmd.ids.filter((id) => isBeam(p.elements[id])));
+  const vigasAntesTransform = idMap
+    ? []
+    : cmd.ids.map((id) => p.elements[id]).filter(isBeam).map((b) => ({ ...b }));
+  const vigasCopiadas = idMap ? new Set(cmd.ids.filter((id) => idMap[id] !== undefined && isBeam(p.elements[id]))) : undefined;
+  const grupoDeCopia = idMap ? criadorDeGruposDeCopia(p) : undefined;
+  if (!idMap) ajustarLinhasDeGrupos(p, cmd.ids, cmd.transform);
+  transformEach(p, cmd, isRoof, transformRoof);
+  transformEach(p, cmd, isTerrain, transformTerrain);
+  transformEach(p, cmd, isTerrainRegion, transformTerrainRegion);
+  transformEach(p, cmd, isLot, transformLot);
+  transformEach(p, cmd, isMass, transformMass);
+  transformEach(p, cmd, isStair, transformStair, (s) => remintComponents(s, (prefix) => newId(prefix)));
+  transformEach(p, cmd, isRamp, transformRamp, (r) => remintComponents(r, (prefix) => newId(prefix)));
   transformEach(
     p,
-    c,
+    cmd,
+    isSlab,
+    // A cópia guarda antes o ângulo atual da viga de referência: é ele que vale se a viga não for copiada junto.
+    (s, t) => transformSlab(idMap && s.direcaoArmadura ? { ...s, direcaoArmadura: direcaoComReserva(p, s)! } : s, t, !!idMap),
+    idMap
+      ? (s, nid) => {
+          const copia: Slab = { ...s };
+          if (s.direcaoArmadura) copia.direcaoArmadura = direcaoNaCopia(s.direcaoArmadura, idMap);
+          if (s.apoiosBorda) {
+            copia.apoiosBorda = remapearApoiosDeCopia(s.apoiosBorda, (vigaId) =>
+              vigasCopiadas?.has(vigaId) ? idMap[vigaId] : undefined,
+            );
+          }
+          if (s.armadurasApoio) {
+            copia.armadurasApoio = s.armadurasApoio
+              .map((a) => {
+                const item: typeof a = { ...a };
+                if (a.vigaId !== undefined) {
+                  const novaViga = vigasCopiadas?.has(a.vigaId) ? idMap[a.vigaId] : undefined;
+                  if (!novaViga) return null;
+                  item.vigaId = novaViga;
+                }
+                if (a.vizinhoId !== undefined) {
+                  const novoVizinho = idMap[a.vizinhoId];
+                  if (novoVizinho !== undefined) item.vizinhoId = novoVizinho;
+                }
+                return item;
+              })
+              .filter((a): a is NonNullable<typeof a> => a !== null);
+          }
+          if (s.grupoLancamento !== undefined && grupoDeCopia) copia.grupoLancamento = grupoDeCopia(s.grupoLancamento, nid);
+          if (copia.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(copia.grupoLancamento);
+          return copia;
+        }
+      : undefined,
+  );
+  transformEach(p, cmd, isCad, (cad, t) => transformCad(cad, t, !!idMap));
+  // A cópia de um componente nasce solta: o conjunto do original não a conhece (`membros`), então o `groupId` não pode ir junto.
+  transformEach(p, cmd, isFurniture, transformFurniture);
+  transformEach(p, cmd, isComponent, transformComponent, ({ groupId: _grupo, ligacoes: _ligacoes, ...solto }) => solto);
+  transformEach(p, cmd, isFloor, (f, t) => transformFloor(f, t, !!idMap));
+  transformEach(p, cmd, isCeiling, (f, t) => transformCeiling(f, t, !!idMap));
+  transformEach(p, cmd, isColumn, transformColumn);
+  transformEach(p, cmd, isBeam, transformBeam);
+  if (!idMap) ajustarApoiosAposTransformar(p, lajesTransformadas!, vigasTransformadas!);
+  transformEach(
+    p,
+    cmd,
     isFooting,
     transformFooting,
     idMap ? (f) => ({ ...f, columnId: f.columnId && idMap[f.columnId] ? idMap[f.columnId] : f.columnId }) : undefined,
   );
-  syncLinkedFootingsOnTransform(p, c);
-  transformEach(p, c, isBrise, transformBrise);
-  transformEach(p, c, isRoom, (r, t) => ({
+  transformEach(p, cmd, isPile, transformPile);
+  syncLinkedFootingsOnTransform(p, cmd);
+  transformEach(p, cmd, isBrise, transformBrise);
+  transformEach(p, cmd, isPlanta, transformPlanta);
+  transformEach(p, cmd, isEspalhamento, transformEspalhamento);
+  transformEach(p, cmd, isTrepadeira, (t, tr) => {
+    const next = transformTrepadeira(t, tr);
+    if (!idMap) return next;
+    const novoHost = idMap[t.hostId];
+    return novoHost ? { ...next, hostId: novoHost } : next;
+  });
+  transformEach(p, cmd, isRoom, (r, t) => ({
     ...r,
     point: applyTransform(t, r.point),
     ...(r.referencePoint ? { referencePoint: applyTransform(t, r.referencePoint) } : {}),
@@ -493,11 +632,11 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
       ? { labelRotation: t.kind === 'mirror' ? -(r.labelRotation ?? 0) : (r.labelRotation ?? 0) + (t.kind === 'rotate' ? (t.angle * 180) / Math.PI : 0) }
       : {}),
   }));
-  transformarGuardaCorpos(p, c);
-  const walls = c.ids.map((id) => p.elements[id]).filter(isWall);
+  transformarGuardaCorpos(p, cmd);
+  const walls = cmd.ids.map((id) => p.elements[id]).filter(isWall);
   const wallIds = new Set(walls.map((w) => w.id));
   for (const w of walls) {
-    const next = transformWall(w, c.transform, !!idMap);
+    const next = transformWall(w, cmd.transform, !!idMap);
     if (idMap) {
       const nid = idMap[w.id];
       if (!nid) continue;
@@ -507,31 +646,58 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
     }
   }
   // Cortina embutida (§8.4, regra 3): acompanha o hospedeiro (espelho inverte o offset; cópia leva a cortina junto).
-  transformarHospedados(p, c.transform.kind === 'mirror', c.ids, idMap);
+  transformarHospedados(p, cmd.transform.kind === 'mirror', cmd.ids, idMap);
   // Peças hospedadas (0.2.9): a face escolhida é mantida no espelho; na cópia, só continua hospedada se o hospedeiro também foi.
-  transformarPecasHospedadas(p, c.transform, c.ids, idMap);
+  transformarPecasHospedadas(p, cmd.transform, cmd.ids, idMap);
   if (!idMap) {
     // Espelhar troca a face para onde a folha abre (`flipFacing`); a mão da dobradiça (`flipHand`) fica.
     // Só as aberturas das paredes realmente transformadas mudam.
-    if (c.transform.kind === 'mirror') {
-      for (const o of Object.values(p.elements).filter(isOpening)) {
-        if (!wallIds.has(o.hostId)) continue;
-        p.elements[o.id] = { ...o, flipFacing: !o.flipFacing };
+    if (cmd.transform.kind === 'mirror') {
+      const idx = obterIndiceElementos(p);
+      for (const wid of wallIds) {
+        const abs = idx.aberturasPorParede.get(wid);
+        if (abs) {
+          for (const oid of abs) {
+            const o = p.elements[oid];
+            if (isOpening(o)) p.elements[oid] = { ...o, flipFacing: !o.flipFacing };
+          }
+        }
+        const treps = idx.trepadeirasPorParede.get(wid);
+        if (treps) {
+          for (const tid of treps) {
+            if (cmd.ids.includes(tid)) continue;
+            const t = p.elements[tid];
+            if (isTrepadeira(t)) p.elements[tid] = { ...t, face: t.face === 'a' ? 'b' : 'a' };
+          }
+        }
       }
     }
+    acompanharTransformacaoVigas(p, cmd.ids, vigasAntesTransform, { espelhado: cmd.transform.kind === 'mirror' });
     return;
   }
   // Cópia: leva as aberturas hospedadas junto, no mesmo deslocamento.
+  const idxCopia = obterIndiceElementos(p);
   for (const w of walls) {
     const nw = idMap[w.id];
     if (!nw) continue;
-    for (const o of Object.values(p.elements).filter(isOpening)) {
-      if (o.hostId !== w.id) continue;
+    const abs = idxCopia.aberturasPorParede.get(w.id);
+    if (!abs) continue;
+    for (const oid of abs) {
+      const o = p.elements[oid];
+      if (!isOpening(o)) continue;
       const nid = idMap[o.id];
       if (!nid) continue;
-      p.elements[nid] = { ...o, id: nid, hostId: nw, flipHand: o.flipHand, flipFacing: c.transform.kind === 'mirror' ? !o.flipFacing : o.flipFacing };
+      p.elements[nid] = { ...o, id: nid, hostId: nw, flipHand: o.flipHand, flipFacing: cmd.transform.kind === 'mirror' ? !o.flipFacing : o.flipFacing };
     }
   }
+  // Elementos estruturais copiados: a armadura própria é clonada e a marca recebe uma sugestão nova e única.
+  aplicarMarcaEArmaduraDeCopia(
+    p,
+    cmd.ids.flatMap((originalId) => {
+      const copiaId = idMap[originalId];
+      return copiaId ? [{ originalId, copiaId }] : [];
+    }),
+  );
 }
 
 /** Comandos que podem mudar o comprimento ou a altura de uma parede cortina (§4.9: aparar, estender, altura, nível). */
@@ -544,6 +710,7 @@ const COMANDOS_DE_GEOMETRIA = new Set<Command['type']>([
   // Telhado, piso e laje (e os tipos deles) mudam o topo de uma cortina anexada: a grade acompanha, as chaves se regravam.
   'addRoof',
   'addSlab',
+  'splitSlabByBeams',
   'addFloor',
   'deleteElements',
   'upsertRoofType',
@@ -557,45 +724,135 @@ const COMANDOS_DE_GEOMETRIA = new Set<Command['type']>([
  */
 export function applyCommand(p: Project, c: Command, lang: Lang = 'pt'): void {
   // Resíduo de junção: só o comando externo (um lote conta como um) limpa, depois de todos os filhos moverem as pontas.
-  if (profundidadeComando === 0 && movesWallEnds(c)) {
-    const antes = snapshotEnds(p);
-    profundidadeComando++;
-    try {
-      applyCommandCortinas(p, c, lang);
-    } finally {
-      profundidadeComando--;
-    }
-    clearJoinResidue(p, antes);
-    return;
-  }
+  const antes = profundidadeComando === 0 && movesWallEnds(c) ? snapshotEnds(p, c) : null;
   profundidadeComando++;
   try {
     applyCommandCortinas(p, c, lang);
   } finally {
     profundidadeComando--;
   }
+  if (antes) clearJoinResidue(p, antes);
+  // O próximo comando do mesmo rascunho (lote, transação) já não pode ler os valores de antes deste.
+  marcarRascunhoUsado(p);
 }
 
 let profundidadeComando = 0;
 
+/** Ids base e as peças hospedadas neles (recursivo, hospedeiro-tipo-componente) que precisam rever a pose. */
+function comPecasDependentes(p: Project, base: Iterable<Id>): Set<Id> {
+  return coletarPecasDependentes(p, base);
+}
+
 function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
+  // Inserir um componente livre não altera paredes, cortinas embutidas nem peças hospedadas de outros: evitar a varredura
+  // do projeto inteiro em cada inserção (projeto grande continua instantâneo).
+  if (c.type === 'addComponent' && c.component.hospedeiro === undefined) {
+    applyCommandBase(p, c, lang);
+    return;
+  }
+  // Redes MEP (conectar/desconectar/sistema) só mexem em ligações e sistemas. Desconectar e mexer no sistema não mudam a
+  // pose de peça hospedada nem a geometria de parede/cortina; conectar pode propagar bitola a uma das duas instâncias
+  // ligadas, então reaproveita a pose delas (e só delas) quando são peças hospedadas. Evita varrer e re-resolver o projeto
+  // inteiro a cada união de trecho num projeto grande.
+  if (c.type === 'disconnectComponents' || c.type === 'setSistemaDasConexoes' || c.type === 'renameMepSystem') {
+    applyCommandBase(p, c, lang);
+    return;
+  }
+  if (c.type === 'connectComponents') {
+    applyCommandBase(p, c, lang);
+    const base: Id[] = [];
+    for (const id of [c.a, c.b]) {
+      const e = p.elements[id];
+      if (e?.kind === 'component' && e.hospedeiro !== undefined) base.push(id);
+    }
+    if (base.length > 0) sincronizarPecasHospedadas(p, comPecasDependentes(p, base));
+    return;
+  }
+  // Alterar a família de um componente só muda a pose de peça hospedada se a própria peça usar essa família (largura/modelo);
+  // sem peça hospedada dessa família nada a recalcular (e nenhuma cortina depende de família de componente).
+  if (c.type === 'upsertFamily') {
+    applyCommandBase(p, c, lang);
+    const base: Id[] = [];
+    for (const e of Object.values(p.elements)) {
+      if (e?.kind === 'component' && e.hospedeiro !== undefined && e.familyId === c.family.id) base.push(e.id);
+    }
+    if (base.length > 0) sincronizarPecasHospedadas(p, comPecasDependentes(p, base));
+    return;
+  }
+  // Atualizar um componente só pode mudar a pose dele próprio (se for peça hospedada) e das peças hospedadas nele como
+  // hospedeiro-tipo-componente; nenhuma parede/cortina é componente. Sincroniza só esse conjunto em vez do projeto inteiro.
+  if (c.type === 'updateComponent') {
+    applyCommandBase(p, c, lang);
+    sincronizarPecasHospedadas(p, comPecasDependentes(p, [c.id]));
+    return;
+  }
+  // Lote de poses de componentes (mover/copiar/girar/espelhar 500 pontos): aplica direto no rascunho e sincroniza as peças
+  // hospedadas UMA vez. Passar cada subcomando pelo pipeline completo fazia 500 varreduras do projeto inteiro (O(n²)).
+  if (c.type === 'batch' && c.commands.length > 1 && c.commands.every((sub) => sub.type === 'updateComponent')) {
+    for (const sub of c.commands) if (sub.type === 'updateComponent') applyComponentCommand(p, sub);
+    if (!c.commands.every(preservaRelacoes)) marcarRelacoesMudaram(p);
+    if (temPecaHospedada(p)) sincronizarPecasHospedadas(p);
+    return;
+  }
+  // Elementos apagados por comandos próprios (não `deleteElements`) também levam os dados de plugin junto.
+  const removedId = c.type === 'removeCeiling' || c.type === 'removeRoom' || c.type === 'deleteGuardaCorpo' || c.type === 'deleteFurniture' ? c.id : undefined;
+  if (c.type === 'transform' && !c.copy?.idMap) {
+    const idx = obterIndiceElementos(p);
+    const temPeca = idx.pecasHospedadas.length > 0;
+    const temCortina = idx.cortinasEmbutidas.length > 0;
+    applyCommandBase(p, c, lang);
+    if (temCortina) {
+      sincronizarCortinasEmbutidas(p);
+      // A sincronização moveu paredes fora de `ids`: o resíduo de junção tem de ler as posições novas.
+      marcarRascunhoUsado(p);
+    }
+    if (temPeca) {
+      const dep = coletarPecasDependentes(p, c.ids);
+      if (dep.size > c.ids.length || c.ids.some((id) => {
+        const e = p.elements[id];
+        return isComponent(e) && e.hospedeiro !== undefined;
+      })) {
+        sincronizarPecasHospedadas(p, dep);
+      }
+    }
+    return;
+  }
+  if (c.type === 'deleteElements') {
+    const idx = obterIndiceElementos(p);
+    const antes = idx.cortinas.length > 0 ? dimensoesCortinas(p) : null;
+    const temCortina = idx.cortinasEmbutidas.length > 0;
+    // As dependentes saem do índice de antes de apagar; as apagadas são puladas na sincronização.
+    const dep = idx.pecasHospedadas.length > 0 ? coletarPecasDependentes(p, c.ids) : null;
+    applyCommandBase(p, c, lang);
+    if (temCortina) sincronizarCortinasEmbutidas(p);
+    if (antes && antes.size > 0) ajustarCortinasAlteradas(p, antes);
+    if (dep && dep.size > 0) sincronizarPecasHospedadas(p, dep);
+    return;
+  }
   // Cortina embutida (§8.1) e peças hospedadas (0.2.9): depois de qualquer comando, a posição volta a vir do hospedeiro
   // (e as órfãs de hospedeiro apagado ficam soltas). Sem cortina nem peça, o caminho é o de sempre.
   const temPeca = temPecaHospedada(p);
-  const mudaPecas = c.type === 'addComponent' || c.type === 'updateComponent' || c.type === 'batch';
+  const mudaPecas = c.type === 'addComponent' || c.type === 'batch';
   if (!COMANDOS_DE_GEOMETRIA.has(c.type) && !temCortinaEmbutida(p) && !temPeca && !mudaPecas) {
     applyCommandBase(p, c, lang);
+    if (removedId !== undefined && !p.elements[removedId]) prunePluginElementData(p, [removedId]);
     return;
   }
   const antes = dimensoesCortinas(p);
   applyCommandBase(p, c, lang);
+  if (removedId !== undefined && !p.elements[removedId]) prunePluginElementData(p, [removedId]);
   sincronizarCortinasEmbutidas(p);
   if (antes.size > 0) ajustarCortinasAlteradas(p, antes);
   if (temPeca || temPecaHospedada(p)) sincronizarPecasHospedadas(p);
 }
 
 function applyCommandBase(p: Project, c: Command, lang: Lang): void {
-  if (applyFacePaintCommand(p, c) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
+  aplicarNoRascunho(p, c, lang);
+  if (!preservaRelacoes(c)) marcarRelacoesMudaram(p);
+}
+
+function aplicarNoRascunho(p: Project, c: Command, lang: Lang): void {
+  if (applyFacePaintCommand(p, c) || (c.type === 'splitSlabByBeams' && applyLajePaineisCommand(p, c, lang)) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyVegetacaoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
   switch (c.type) {
     case 'addWall': {
       if (c.wall.tilt !== undefined) {
@@ -614,13 +871,21 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       p.elements[c.id] = { ...e, ...c.patch };
       break;
     }
-    case 'addGeneric':
-      p.elements[c.generic.id] = { ...c.generic, order: p.nextOrder++ };
+    case 'addGeneric': {
+      const next: Generic = { ...c.generic, order: p.nextOrder };
+      const issue = genericIssue(next, p.levels);
+      if (issue) throw new Error(issue);
+      p.elements[c.generic.id] = next;
+      p.nextOrder++;
       break;
+    }
     case 'updateGeneric': {
       const e = p.elements[c.id];
       if (!isGeneric(e)) throw new Error(t(lang, 'md_cmd_generic_missing', { id: c.id }));
-      p.elements[c.id] = { ...e, ...c.patch };
+      const next: Generic = { ...e, ...c.patch, id: e.id, kind: 'generic', order: e.order };
+      const issue = genericIssue(next, p.levels);
+      if (issue) throw new Error(issue);
+      p.elements[c.id] = next;
       break;
     }
     case 'addFloor': {
@@ -639,7 +904,12 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'addSlab': {
       if (c.slab.boundary.length < 3) throw new Error(t(lang, 'md_cmd_slab_min_points'));
       if (!p.slabTypes[c.slab.typeId]) throw new Error(t(lang, 'md_cmd_slab_type_missing'));
+      {
+        const erro = validarCamposArmaduraApoioLaje(c.slab as { armadurasApoio?: unknown; armaduraBalanco?: unknown });
+        if (erro) throw new Error(erro);
+      }
       p.elements[c.slab.id] = { ...c.slab, order: p.nextOrder++ };
+      if (c.slab.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(c.slab.grupoLancamento);
       break;
     }
     case 'upsertSlabType': p.slabTypes[c.slabType.id] = comTerminoValido(c.slabType); break;
@@ -701,22 +971,31 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       delete p.poolTypes[c.id];
       break;
     }
-    case 'addRamp':
-      if (!p.rampTypes[c.ramp.typeId]) throw new Error(t(lang, 'md_cmd_ramp_type_missing'));
-      p.elements[c.ramp.id] = { ...c.ramp, order: p.nextOrder++ }; break;
-    case 'upsertRampType': {
-      const issue = rampTypeIssue(c.rampType, lang);
-      if (issue) throw new Error(issue);
-      p.rampTypes[c.rampType.id] = c.rampType; break;
+    case 'addRamp': {
+      const typeId = idCatalogoNeutro(c.ramp.typeId);
+      if (!p.rampTypes[typeId]) throw new Error(t(lang, 'md_cmd_ramp_type_missing'));
+      p.elements[c.ramp.id] = { ...c.ramp, typeId, order: p.nextOrder++ };
+      break;
     }
-    case 'deleteRampType':
-      if (Object.values(p.elements).some((e) => isRamp(e) && e.typeId === c.id)) throw new Error(t(lang, 'md_cmd_type_in_use'));
+    case 'upsertRampType': {
+      const rampType = {
+        ...c.rampType,
+        id: idCatalogoNeutro(c.rampType.id),
+        normProfile: perfilNormaRampaNeutro(c.rampType.normProfile) as RampType['normProfile'],
+      };
+      const issue = rampTypeIssue(rampType, lang);
+      if (issue) throw new Error(issue);
+      p.rampTypes[rampType.id] = rampType; break;
+    }
+    case 'deleteRampType': {
+      const id = idCatalogoNeutro(c.id);
+      if (Object.values(p.elements).some((e) => isRamp(e) && idCatalogoNeutro(e.typeId) === id)) throw new Error(t(lang, 'md_cmd_type_in_use'));
       if (Object.keys(p.rampTypes).length <= 1) throw new Error(t(lang, 'md_cmd_last_ramp_type'));
-      delete p.rampTypes[c.id]; break;
+      delete p.rampTypes[id]; break;
+    }
     case 'addOpening': {
       const host = p.elements[c.opening.hostId];
       if (!isWall(host)) throw new Error(t(lang, 'md_cmd_opening_host_required'));
-      if (!c.legado && !paredeAceitaEsquadria(host)) throw new Error(t(lang, 'md_cmd_opening_host_curved_tilted'));
       p.elements[c.opening.id] = { ...c.opening, offset: clampOffset(p, c.opening, host) };
       break;
     }
@@ -756,6 +1035,21 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     }
     case 'updateElements': {
+      if ('negativasApoio' in c.patch) {
+        const erro = validarNegativasApoio((c.patch as { negativasApoio?: unknown }).negativasApoio);
+        if (erro) throw new Error(erro);
+      }
+      if ('armaduraPosicoes' in c.patch) validarArmaduraPosicoes((c.patch as { armaduraPosicoes?: unknown }).armaduraPosicoes, 'elemento');
+      {
+        const erroApoio = validarCamposArmaduraApoioLaje(c.patch as { armadurasApoio?: unknown; armaduraBalanco?: unknown });
+        if (erroApoio) throw new Error(erroApoio);
+      }
+      if ('direcaoArmadura' in c.patch) {
+        const erro = issueDirecaoArmadura(c.patch.direcaoArmadura);
+        if (erro) throw new Error(erro);
+      }
+      const patchMarcaFixa = (c.patch as { marcaFixa?: unknown }).marcaFixa;
+      if (patchMarcaFixa !== undefined && typeof patchMarcaFixa !== 'boolean') throw new Error('Marca fixa deve ser booleana.');
       const patchW = c.patch as Partial<Wall>;
       if ('tilt' in patchW || 'topProfile' in patchW || 'sag' in patchW) {
         for (const id of c.ids) {
@@ -770,6 +1064,9 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       const movesEnds = changesWallEnds(c.patch as Partial<Wall>);
       const colMoves = 'at' in c.patch || 'rotation' in c.patch;
       const prevCols = new Map<Id, { at: Vec2; rotation: number }>();
+      const vigasAlteradas: Id[] = [];
+      const vigasAntes: Beam[] = [];
+      const vigasParaRecalcular: Id[] = [];
       for (const id of c.ids) {
         const e = p.elements[id];
         if (!e) continue;
@@ -781,7 +1078,66 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
           p.elements[id] = next;
           continue;
         }
-        p.elements[id] = { ...e, ...c.patch } as Element;
+        if (isBeam(e)) {
+          const pb = c.patch as Partial<Beam>;
+          const mudouViga =
+            ('a' in c.patch && (!pb.a || e.a.x !== pb.a.x || e.a.y !== pb.a.y)) ||
+            ('b' in c.patch && (!pb.b || e.b.x !== pb.b.x || e.b.y !== pb.b.y)) ||
+            ('sag' in c.patch && (pb.sag ?? 0) !== (e.sag ?? 0)) ||
+            ('levelId' in c.patch && pb.levelId !== e.levelId);
+          if (mudouViga) vigasAlteradas.push(id);
+          const mudouGeomViga =
+            mudouViga ||
+            ('typeId' in c.patch && pb.typeId !== undefined && pb.typeId !== e.typeId) ||
+            ('justify' in c.patch && pb.justify !== undefined && pb.justify !== e.justify) ||
+            ('zOffset' in c.patch && pb.zOffset !== undefined && pb.zOffset !== e.zOffset);
+          if (mudouGeomViga) {
+            vigasAntes.push({ ...e, a: { ...e.a }, b: { ...e.b } });
+            vigasParaRecalcular.push(id);
+          }
+        }
+        let next = { ...e, ...c.patch } as Element;
+        if (isSlab(e) && isSlab(next)) {
+          const ps = c.patch as Partial<Slab>;
+          const contornoMudou =
+            'boundary' in c.patch &&
+            (!ps.boundary || ps.boundary.length !== e.boundary.length || ps.boundary.some((q, i) => q.x !== e.boundary[i]!.x || q.y !== e.boundary[i]!.y));
+          const furosMudaram =
+            'holes' in c.patch &&
+            (!ps.holes ||
+              ps.holes.length !== e.holes.length ||
+              ps.holes.some((h, i) => {
+                const old = e.holes[i];
+                return !old || h.length !== old.length || h.some((q, j) => q.x !== old[j]!.x || q.y !== old[j]!.y);
+              }));
+          const nivelMudou = 'levelId' in c.patch && ps.levelId !== e.levelId;
+          if (contornoMudou) {
+            if (!('apoiosBorda' in c.patch)) {
+              const { apoiosBorda: _apoios, ...semApoios } = next;
+              next = semApoios as Slab;
+            } else {
+              next = sanitizarApoiosBordaLaje(p, next);
+            }
+            if (!('direcaoArmadura' in c.patch)) next = acompanharBorda(e, next);
+            next = sanitizarApoiosBordaLaje(p, next);
+          } else if (nivelMudou || 'apoiosBorda' in c.patch) {
+            next = sanitizarApoiosBordaLaje(p, next);
+          }
+          if ((contornoMudou || furosMudaram) && e.grupoLancamento !== undefined && e.contornoEditado !== true) {
+            next = { ...(next as Slab), contornoEditado: true };
+          }
+          if (contornoMudou || furosMudaram || ('grupoLancamento' in c.patch)) {
+            if (e.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(e.grupoLancamento);
+            const grupoNovo = (next as Slab).grupoLancamento;
+            if (grupoNovo !== undefined) marcarGrupoNoLoteAcompanhamento(grupoNovo);
+          }
+        }
+        p.elements[id] = next;
+      }
+      if (vigasAlteradas.length > 0) limparApoiosDasVigas(p, vigasAlteradas);
+      if (vigasAntes.length > 0 || vigasParaRecalcular.length > 0) {
+        const depois = vigasParaRecalcular.map((id) => p.elements[id]).filter(isBeam);
+        acompanharVigasAlteradas(p, [...vigasAntes, ...depois]);
       }
       syncLinkedFootingsOnColumnPatch(p, c.ids, prevCols);
       for (const id of c.ids) {
@@ -827,6 +1183,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       dropRoomTags(p, c.ids);
       for (const level of p.levels) if (level.tags?.length) level.tags = level.tags.filter((tag) => !c.ids.includes(tag.hostId));
       prunePlanElementTags(p);
+      dropOrphanViewports(p);
       break;
     case 'upsertWallType':
       // Decisão 0056 §4.1/§4.7: família fixada, camada-sombra da cortina regravada e tipo validado.
@@ -890,6 +1247,8 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'updateViewport':
     case 'removeViewport':
     case 'setSheetOrder':
+    case 'setTitleData':
+    case 'setStampFields':
     case 'upsertStampTemplate':
     case 'removeStampTemplate':
     case 'upsertSheetTemplate':
@@ -901,6 +1260,8 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'clearPluginViewOverride':
     case 'setPluginData': // SUPLEMENTOS:
     case 'deletePluginData': // SUPLEMENTOS:
+    case 'setElementPluginData': // SUPLEMENTOS: dados de plugin por elemento
+    case 'deleteElementPluginData': // SUPLEMENTOS: dados de plugin por elemento
       applyPluginDataCommand(p, c);
       break;
     case 'addView3DPoint':
@@ -918,6 +1279,18 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'deleteComponentGroup':
     case 'moveComponentGroup':
     case 'rotateComponentGroup':
+    case 'addModuloQuadro':
+    case 'removeModuloQuadro':
+    case 'moveModuloQuadro':
+    case 'updateModuloQuadro':
+    case 'setModulosQuadro':
+    case 'setTrilhosQuadro':
+    case 'setBarramentosQuadro':
+    case 'setLigacoesQuadro':
+    case 'setPentesQuadro':
+    case 'setCoresLigacoesQuadro':
+    case 'setFiosQuadro':
+    case 'setConfigFiacaoQuadro':
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':
@@ -932,6 +1305,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'removePontoCircuito':
     case 'moveCircuitoEletrico':
     case 'renameQuadroEletrico':
+    case 'setUsoQuadroEletrico':
       applyCircuitoCommand(p, c);
       break;
     case 'setTipoTubulacaoEdicao':
@@ -949,6 +1323,8 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'updateRotaFuga':
     case 'removeRotaFuga':
     case 'setFiltroSistemaVista':
+    case 'setPreventivoEspecificacao':
+    case 'setPreventivoNotasGerais':
       applyMep029Command(p, c);
       break;
     case 'addGrid':
@@ -1054,6 +1430,24 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setSettings':
       p.settings = { ...p.settings, ...c.patch };
       break;
+    case 'setEscalasDetalhamento': {
+      const escalas = normalizarEscalasDetalhamento(c.escalas, () => new Error(t(lang, 'md_cmd_viewport_scale')));
+      if (escalas) p.detalhamentoEscalas = escalas;
+      else delete p.detalhamentoEscalas;
+      break;
+    }
+    case 'setEscalasDetalhamentoElemento': {
+      const escalas = normalizarEscalasDetalhamento(c.escalas, () => new Error(t(lang, 'md_cmd_viewport_scale')), true);
+      const mapa = { ...(p.detalhamentoEscalasPorElemento ?? {}) };
+      for (const id of new Set(c.ids)) {
+        if (!p.elements[id]) continue;
+        if (escalas) mapa[id] = escalas;
+        else delete mapa[id];
+      }
+      if (Object.keys(mapa).length > 0) p.detalhamentoEscalasPorElemento = mapa;
+      else delete p.detalhamentoEscalasPorElemento;
+      break;
+    }
     case 'setConjuntosSimbolos': {
       const lista: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] = [];
       for (const item of c.conjuntos ?? []) {
@@ -1185,13 +1579,49 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       applyViewCommand(p, c, lang);
       break;
     case 'batch':
-      for (const sub of c.commands) applyCommand(p, sub, lang);
+      executarLoteVigas(p, () => {
+        for (const sub of c.commands) applyCommand(p, sub, lang);
+      });
       break;
     case 'setOpeningHost':
       setOpeningHost(p, c, lang);
       break;
-    case 'setElementLevel':
+    case 'setElementLevel': {
+      const lajesNivel: Id[] = [];
+      const vigasNivel: Id[] = [];
+      for (const id of new Set(c.ids)) {
+        const e = p.elements[id];
+        if (!e) continue;
+        if (!isSlab(e) && !isBeam(e)) continue;
+        if (e.levelId === c.levelId) continue;
+        if (isSlab(e)) lajesNivel.push(id);
+        else vigasNivel.push(id);
+      }
+      for (const id of lajesNivel) {
+        const e = p.elements[id];
+        if (isSlab(e) && e.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(e.grupoLancamento);
+      }
+      const vigasAntes = vigasNivel
+        .map((id) => p.elements[id])
+        .filter(isBeam)
+        .map((b) => ({ ...b, a: { ...b.a }, b: { ...b.b } }));
       applyElementLevel(p, c, lang);
+      for (const id of lajesNivel) {
+        const s = p.elements[id];
+        if (!isSlab(s)) continue;
+        const next = sanitizarApoiosBordaLaje(p, s);
+        if (next !== s) p.elements[id] = next;
+      }
+      if (vigasNivel.length > 0) {
+        revalidarApoiosDasVigas(p, vigasNivel);
+        const depois = vigasNivel.map((id) => p.elements[id]).filter(isBeam);
+        acompanharVigasAlteradas(p, [...vigasAntes, ...depois]);
+      }
       break;
+    }
+    default: {
+      const tipo = (c as { type?: unknown }).type;
+      throw new Error(`comando desconhecido: "${String(tipo).slice(0, 64)}"`);
+    }
   }
 }

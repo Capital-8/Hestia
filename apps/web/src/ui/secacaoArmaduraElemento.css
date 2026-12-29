@@ -1,0 +1,146 @@
+/* Exceção de armadura do elemento no diálogo de tipo e indicador no painel de propriedades. Só tokens do tema. */
+.arm-el {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  container-type: inline-size;
+}
+
+.arm-el .kit-linha {
+  min-width: 0;
+}
+
+.arm-el-origem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+  min-width: 0;
+  margin-bottom: 6px;
+}
+
+.arm-el-origem .kit-linha {
+  min-width: 0;
+}
+
+.arm-el-origem .kit-linha-ctl {
+  flex-wrap: wrap;
+}
+
+.arm-el-modo {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.arm-el-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.arm-el .btn {
+  white-space: normal;
+  line-height: 1.2;
+  height: auto;
+  min-height: 22px;
+}
+
+.arm-el-vazio {
+  color: var(--fg-soft);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.prop-arm-propria {
+  min-width: 0;
+  margin: 2px 0 8px;
+}
+
+.prop-arm-propria .btn {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.3;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: normal;
+  text-align: left;
+}
+
+.arm-sem-secao {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* A seção também aparece nos diálogos de tipo: o mesmo contêiner responde à largura real do painel, não à da janela. */
+.arm-sem-secao,
+.arm-el {
+  container-type: inline-size;
+}
+
+@container (max-width: 520px) {
+  .arm-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arm-previa-col {
+    position: static;
+  }
+  .arm-previa-quadro {
+    max-width: 220px;
+  }
+  .arm-el-origem {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .arm-el .kit-linha {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 3px;
+  }
+  .arm-el .kit-linha-msg {
+    grid-column: 1;
+  }
+  .arm-el-modo .kit-seg {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .arm-el-modo .kit-seg-op {
+    flex: 1 1 100%;
+    justify-content: center;
+    white-space: normal;
+    line-height: 1.2;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+  }
+  .arm-el-modo .kit-seg-op:last-child {
+    border-bottom: 0;
+  }
+  .arm-el-origem .btn {
+    width: 100%;
+  }
+  .arm-el-acoes {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .arm-el-acoes .btn {
+    width: 100%;
+  }
+  .arm-campos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arm-largo {
+    grid-column: auto;
+  }
+  .arm-presets {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  }
+}

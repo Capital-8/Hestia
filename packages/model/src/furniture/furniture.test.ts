@@ -65,6 +65,13 @@ describe('base64 e sha256', () => {
     const b = Uint8Array.from({ length: 100000 }, (_, i) => (i * 31) & 255);
     expect(bytesToBase64(b)).toBe(Buffer.from(b).toString('base64'));
   });
+  it('sem o codificador nativo o resultado é o mesmo, com e sem sobra', () => {
+    for (const n of [0, 1, 2, 3, 24_576, 24_577, 100_000]) {
+      const b = Uint8Array.from({ length: n }, (_, i) => (i * 31) & 255);
+      Object.defineProperty(b, 'toBase64', { value: undefined });
+      expect(bytesToBase64(b)).toBe(Buffer.from(b).toString('base64'));
+    }
+  });
   it('sha256 conhecido', () => {
     expect(sha256Hex(new TextEncoder().encode('abc'))).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
     expect(sha256Hex(new Uint8Array(0))).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');

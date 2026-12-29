@@ -30,7 +30,7 @@
         "source": "wall",
         "groupBy": ["material"],
         "columns": [
-          { "key": "material", "title": { "pt": "Material do miolo", "en": "Core material" }, "expr": { "var": "material" } },
+          { "key": "material", "title": { "pt": "Material do miolo", "en": "Core material" }, "expr": { "var": ["material", "Fachada de vidro"] } },
           { "key": "qtd", "title": { "pt": "Paredes", "en": "Walls" }, "expr": 1, "total": "count" },
           { "key": "comprimento", "title": { "pt": "Comprimento", "en": "Length" }, "expr": { "round": [{ "var": "length" }, 3] }, "unit": "m", "total": "sum" },
           { "key": "area", "title": { "pt": "Área (uma face)", "en": "Area (one face)" }, "expr": { "round": [{ "var": "area" }, 3] }, "unit": "m²", "total": "sum" }

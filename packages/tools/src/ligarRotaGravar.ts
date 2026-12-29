@@ -1,6 +1,6 @@
-import { avaliarEncontro, trechoDeTubo, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { avaliarEncontro, dominioDaFamiliaDeTubo, trechoDeTubo, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { isComponent, newId, type Component, type Id, type Project } from '@hestia/model';
-import { temConexoes, type ContextoTraco } from './tuboApoio.ts';
+import { dominioDaPorta, ehFamiliaDeTrechoDeTubo, temConexoes, type ContextoTraco } from './tuboApoio.ts';
 import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type PassoDoPlano } from './tuboPegadoresPlano.ts';
@@ -26,15 +26,25 @@ function ligarPontaDoPlano(
 ): void {
   const projeto = env.project();
   const minha = ponta === 'a' ? ctx.pontas.inicio.id : ctx.pontas.fim.id;
+  const meuDominio = ctx.pontas.inicio.dominio;
   if (pt.derivacao) {
     if (regras) derivarNoMeio(env, ctx, id, minha, ponta, pt, novo, regras, aparos, avisos);
     return;
   }
   if (!pt.alvo) return;
+  const dominioAlvo = dominioDaPorta(projeto, pt.alvo.componentId, pt.alvo.ligacaoId);
+  if (dominioAlvo !== null && dominioAlvo !== meuDominio) return;
   const direto = (): void => env.exec({ type: 'connectComponents', a: id, ligacaoA: minha, b: pt.alvo!.componentId, ligacaoB: pt.alvo!.ligacaoId });
+  if (pt.emenda === 'sem_peca') {
+    direto();
+    return;
+  }
   const outro = projeto.elements[pt.alvo.componentId];
-  const ext = isComponent(outro) ? extremosDoTubo(projeto, outro) : null;
-  if (!ext || !regras || !isComponent(outro) || outro.familyId !== ctx.familia.id) {
+  const outroFam = isComponent(outro) ? projeto.componentFamilies?.[outro.familyId] : undefined;
+  const domOutro = isComponent(outro) ? (dominioDaFamiliaDeTubo(outro.familyId, projeto) ?? dominioAlvo) : null;
+  const mesmoSistema = isComponent(outro) && (domOutro === null ? outro.familyId === ctx.familia.id : domOutro === meuDominio);
+  const ext = mesmoSistema && outroFam !== undefined && ehFamiliaDeTrechoDeTubo(outroFam) ? extremosDoTubo(projeto, outro) : null;
+  if (!ext || !regras) {
     const enc = encaixarDnNaPorta(env, id, minha, { componenteId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId });
     if (enc.tratado) {
       if (enc.aviso) avisos.push(enc.aviso);
@@ -42,14 +52,22 @@ function ligarPontaDoPlano(
     }
     return direto();
   }
-  const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn }, pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', novo, ponta, regras, projeto.componentFamilies);
+  const domReg = domOutro ?? undefined;
+  const r = avaliarEncontro(
+    { a: ext.a, b: ext.b, dn: ext.dn, ...(domReg ? { dominio: domReg } : {}) },
+    pt.alvo.ligacaoId === ext.idA ? 'a' : 'b',
+    { a: novo.a, b: novo.b, dn: novo.dn, dominio: meuDominio },
+    ponta,
+    regras,
+    projeto.componentFamilies,
+  );
   if (r.aviso) avisos.push(r.aviso);
   if (!r.conexao) return temConexoes(projeto, regras) ? undefined : direto();
   if (pt.emenda === 'bolsa_direta' || (r.conexao.tipo === 'luva' && !luvaEmLinha && pt.emenda !== 'luva')) return direto();
   const alvos = [{ componentId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId }, { componentId: id, ligacaoId: minha }];
   const pos = inserirConexao(env, r.conexao, pt.xyz, alvos, avisos, 1);
   if (!pos) return direto();
-  const rc = pt.emenda === 'luva' ? pos.recuosComSinal : pos.recuos;
+  const rc = pt.emenda === 'luva' || r.conexao.tipo === 'luva' ? pos.recuosComSinal : pos.recuos;
   aparos.push({ id: pt.alvo.componentId, ponta: pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', recuo: rc[0] ?? 0 }, { id, ponta, recuo: rc[1] ?? 0 });
 }
 

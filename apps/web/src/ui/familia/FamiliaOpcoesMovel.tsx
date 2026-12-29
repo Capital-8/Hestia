@@ -66,7 +66,7 @@ function EscolhaVisual({ p, valor, aplicar }: { p: Parametro; valor: Valor | und
   );
 }
 
-function Linha({ p, valor, aplicar }: { p: Parametro; valor: Valor | undefined; aplicar: (v: Valor) => void }): ReactElement {
+export function Linha({ p, valor, aplicar }: { p: Parametro; valor: Valor | undefined; aplicar: (v: Valor) => void }): ReactElement {
   const rotulo = p.nome;
   if (p.tipo === 'booleano') {
     return <div className="fam-opc-lin"><Alternar checked={valor === true} onChange={(v) => aplicar(v)}>{rotulo}</Alternar></div>;
@@ -127,8 +127,7 @@ export function FamiliaOpcoesMovel(): ReactElement | null {
     if (motivo === null) useFamilia.getState().limparValor(p.id);
   };
   const escolherModelo = (id: string): void => {
-    executar('Modelo do móvel', (f) => { f.tipoPadrao = id; return null; });
-    useFamilia.getState().escolherTipo(id);
+    useFamilia.getState().escolherModelo(id);
   };
   const valorDe = (p: Parametro): Valor | undefined => (res.env[p.id] as Valor | undefined) ?? p.padrao;
   return (

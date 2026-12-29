@@ -45,9 +45,23 @@ export function painelIncendio(): RibbonPanel {
       act('incDetectorTemperatura', 'small'),
       act('incAvisador', 'small'),
       act('incConferirAlarme', 'small'),
+      act('incQuantitativoPreventivo', 'small'),
       // M98: sugestão de placas e conferência das rotas
       act('incSugerirPlacas', 'small'),
+      act('incLegendaPlacas', 'small'),
       act('incConferirRotas', 'small'),
+      // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor
+      act('incAbrigoGas1', 'small'),
+      act('incAbrigoGas2', 'small'),
+      act('incAbrigoGas4', 'small'),
+      act('incVentilacaoPar', 'small'),
+      act('incVentilacaoUnica', 'small'),
+      act('incSuporteExtintorParede', 'small'),
+      act('incSuporteExtintorPiso', 'small'),
+      // 0.3.1: plano de emergência e detalhes construtivos
+      act('incVoceAqui', 'small'),
+      act('incPontoEncontro', 'small'),
+      act('incPlanoEmergencia', 'small'),
     ),
   );
 }

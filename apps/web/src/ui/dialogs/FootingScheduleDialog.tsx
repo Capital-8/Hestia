@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import {
   buildFootingSchedule,
   filterFootingRows,
@@ -6,7 +6,7 @@ import {
   sumFootingRows,
   type FootingScheduleRow,
 } from '@hestia/engine';
-import { formatQuantity, type Quantity, type ResolvedUnits } from '@hestia/model';
+import { footingTypeMap, formatQuantity } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
 import {
   cmpTexto,
@@ -14,24 +14,25 @@ import {
   resolveText,
   t as translate,
   useI18n,
-  type I18N,
   type Lang,
   type TextLike,
 } from '../../editor/i18n.ts';
 import { saveText } from '../../editor/saveText.ts';
 import { useUi } from '../../editor/state.ts';
-import { Icon } from '../Icon.tsx';
 import { useUnits } from '../useUnits.ts';
 import { Dialog } from './Dialog.tsx';
 import { Botao, Dica, Lista, Rodape, Vazio } from '../kit/index.ts';
-import { scheduleCell, scheduleHeader } from './scheduleUnits.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
+import { ControlesColunas } from './tabela/ControlesColunas.tsx';
+import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
+import { csvDaTabela } from './tabela/csv.ts';
+import { colunasVisiveis } from './tabela/modelo.ts';
+import { TabelaElementos } from './tabela/TabelaElementos.tsx';
+import { useEstadoTabela, type Ordem } from './tabela/useEstadoTabela.ts';
 
-interface Col {
-  key: keyof FootingScheduleRow;
-  labelKey: keyof typeof I18N.pt;
-  decimals?: number;
-  quantity?: Quantity;
-}
+type Col = DefColuna<FootingScheduleRow>;
 
 const COLS: Col[] = [
   { key: 'mark', labelKey: 'col_mark' },
@@ -41,15 +42,17 @@ const COLS: Col[] = [
   { key: 'width', labelKey: 'egs_csv_col_largura', decimals: 2, quantity: 'length' },
   { key: 'length', labelKey: 'egs_csv_col_comprimento', decimals: 2, quantity: 'length' },
   { key: 'thickness', labelKey: 'egs_csv_col_espessura', decimals: 2, quantity: 'smallLength' },
-  { key: 'area', labelKey: 'egs_csv_col_area', decimals: 2, quantity: 'area' },
-  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume' },
-  { key: 'cost', labelKey: 'col_cost', decimals: 2, quantity: 'currency' },
+  { key: 'area', labelKey: 'egs_csv_col_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume', somavel: true },
+  { key: 'cost', labelKey: 'col_cost', decimals: 2, quantity: 'currency', somavel: true },
 ];
 
-interface Sort {
-  key: keyof FootingScheduleRow;
-  dir: 1 | -1;
-}
+const GRUPOS: CamposDeGrupo<FootingScheduleRow> = {
+  tipo: (r) => [r.typeId, r.typeName],
+  nivel: (r) => [r.levelId, r.levelName],
+};
+
+type Sort = Ordem<keyof FootingScheduleRow & string>;
 
 const compare = (a: FootingScheduleRow, b: FootingScheduleRow, s: Sort, lang: Lang): number => {
   const x = a[s.key];
@@ -58,11 +61,8 @@ const compare = (a: FootingScheduleRow, b: FootingScheduleRow, s: Sort, lang: La
   return r * s.dir;
 };
 
-const cellValue = (r: FootingScheduleRow, c: Col, units: ResolvedUnits): ReactNode => {
-  const v = r[c.key];
-  if (v === null || v === undefined) return '';
-  return typeof v === 'number' ? (c.quantity ? scheduleCell(units, c.quantity, v, c.decimals) : String(v)) : v;
-};
+/** O CSV sai com as mesmas colunas, na mesma ordem da tela. */
+export const chavesCsv = (): string[] => COLS.map((c) => c.key);
 
 export function FootingScheduleDialog(): ReactElement {
   const p = useProject();
@@ -70,9 +70,8 @@ export function FootingScheduleDialog(): ReactElement {
   const t = dictOf(lang);
   const units = useUnits();
   const schedule = useMemo(() => buildFootingSchedule(p), [p]);
-  const [levelId, setLevelId] = useState('');
-  const [typeId, setTypeId] = useState('');
-  const [sort, setSort] = useState<Sort | null>(null);
+  const tb = useEstadoTabela<keyof FootingScheduleRow & string>('footings', { niveis: p.levels.map((l) => l.id), tipos: schedule.rows.map((r) => r.typeId), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
+  const { levelId, setLevelId, typeId, setTypeId, sort, ocultas } = tb;
   const [msg, setMsg] = useState<TextLike>('');
 
   const types = useMemo(() => {
@@ -86,22 +85,27 @@ export function FootingScheduleDialog(): ReactElement {
   }, [schedule, levelId, typeId, sort, lang]);
 
   const totals = useMemo(() => sumFootingRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
+  const tipos = footingTypeMap(p);
+  const algumBloco = schedule.rows.some((r) => tipos[r.typeId]?.shape === 'blocoEstaca');
+  const todosBlocos = schedule.rows.length > 0 && schedule.rows.every((r) => tipos[r.typeId]?.shape === 'blocoEstaca');
+  const titulo = todosBlocos ? t.sched_title_bloco : algumBloco ? t.sched_title_bloco_sapata : t.sched_title_footing;
 
-  const toggleSort = (key: keyof FootingScheduleRow): void =>
-    setSort((s) => (s && s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+  const colunas = useMemo(() => colunasDaTela(COLS, units, t, ''), [units, t]);
+  const visiveis = colunasVisiveis(colunas, ocultas);
 
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
-    const status = await saveText(`${base}-${t.scx_csv_file_footing}.csv`, footingScheduleToCsv(visible, totals, units, lang));
+    const status = await saveText(`${base}-${t.scx_csv_file_footing}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => footingScheduleToCsv(l, sumFootingRows(l), units, lang), chaves: chavesCsv, ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
 
   return (
     <Dialog
-      title={t.sched_title_footing}
+      title={titulo}
       sub={translate(lang, schedule.rows.length === 1 ? 'scx_sub_footing_one' : 'scx_sub_footing_many', { shown: visible.length, total: schedule.rows.length })}
       onClose={close}
       footer={
@@ -123,39 +127,15 @@ export function FootingScheduleDialog(): ReactElement {
         <Lista id="fsc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
         <label htmlFor="fsc-type">{t.col_type}</label>
         <Lista id="fsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_footing}</Vazio> : <Dica>{t.sched_none_footing}</Dica>
       ) : (
         <>
-          <div className="wsched-scroll">
-            <table className="layers wsched">
-              <thead>
-                <tr>
-                  {COLS.map((c) => (
-                    <th key={c.key} className={c.decimals !== undefined ? 'num' : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                      <button type="button" className="sortbtn" onClick={() => toggleSort(c.key)} title={t.sched_sort_col}>
-                        {c.quantity ? scheduleHeader(units, t[c.labelKey], c.quantity) : t[c.labelKey]}
-                        {sort?.key === c.key ? <Icon name={sort.dir === 1 ? 'up' : 'down'} size={11} /> : null}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((r) => (
-                  <tr key={r.footingId}>
-                    {COLS.map((c) => (
-                      <td key={c.key} className={c.decimals !== undefined ? 'num' : undefined}>
-                        {cellValue(r, c, units)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.footingId} alvos={(r) => [r.footingId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof FootingScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_footing_one : t.sched_noun_footing}</span>
             <span>{t.egs_csv_col_area} {formatQuantity(units, 'area', totals.area, { decimals: 2 })}</span>

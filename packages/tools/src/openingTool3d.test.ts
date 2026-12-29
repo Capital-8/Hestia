@@ -222,17 +222,18 @@ describe('Porta no 3D: sobreposição, limites da parede e parede curva e inclin
     expect(aberturas(ctx)[0]!.offset).toBeCloseTo(0.41, 6);
   });
 
-  it('parede curva e inclinada continua recusada no 3D (sem prévia, cursor bloqueado)', () => {
+  it('parede curva e inclinada aceita a porta no 3D (prévia presente, cursor livre e a porta é gravada)', () => {
     const store = new ProjectStore(createEmptyProject());
     store.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, sag: 0.4, tilt: 10 }) });
     const ctx = makeEnv(store);
     const t = tool('door', ctx.env);
     const p = naFace(2, 1.2);
     t.move(p);
-    expect(t.preview3d?.() ?? []).toEqual([]);
-    expect(t.blocked?.()).toBe(true);
+    expect((t.preview3d?.() ?? []).length).toBeGreaterThan(0);
+    expect(t.blocked?.()).toBeFalsy();
     t.click(p);
-    expect(aberturas(ctx)).toHaveLength(0);
+    expect(aberturas(ctx)).toHaveLength(1);
+    expect(aberturas(ctx)[0]!.hostId).toBe('w1');
   });
 
   it('fora de parede: sem prévia e com mensagem de status', () => {

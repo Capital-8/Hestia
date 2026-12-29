@@ -31,6 +31,7 @@ fn scene() -> SceneSnapshot {
         normals: [0.0, 0.0, 1.0].repeat(4),
         uvs: Vec::new(),
         indices: vec![0, 1, 2, 0, 2, 3],
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,
@@ -75,6 +76,8 @@ fn piso_na_cota_do_chao_do_mundo_nao_briga_em_profundidade() {
             return;
         }
     };
+    graph.set_gi_override(Some(false));
+    graph.set_ssr_override(Some(false));
     let snapshot = scene();
     // (posição da câmera): ~6 m (de cima), ~25 m e ~90 m (rasante), todas olhando o centro do piso.
     let cameras = [Vec3::new(0.0, -2.0, 6.0), Vec3::new(0.0, -22.0, 12.0), Vec3::new(0.0, -85.0, 30.0)];
@@ -91,6 +94,8 @@ fn piso_na_cota_do_chao_do_mundo_nao_briga_em_profundidade() {
             settings.quality.temporal_aa = taa;
             // Mede a máscara, não o pós: sem bloom (o brilho legítimo do chão claro somaria ~3/255 ao piso).
             settings.atmosphere.grade.bloom = 0.0;
+            settings.atmosphere.clouds.density = 0.0;
+            settings.atmosphere.clouds.cirrus = 0.0;
 
             // Referência: o mesmo piso sem chão do mundo.
             settings.ground.mode = GroundMode::None;
@@ -123,7 +128,11 @@ fn piso_na_cota_do_chao_do_mundo_nao_briga_em_profundidade() {
 
 fn graph_or_skip(name: &str) -> Option<FrameGraph> {
     match FrameGraph::new(W, H) {
-        Ok(graph) => Some(graph),
+        Ok(mut graph) => {
+            graph.set_gi_override(Some(false));
+            graph.set_ssr_override(Some(false));
+            Some(graph)
+        }
         Err(error) => {
             eprintln!("{name}: teste ignorado — sem GPU/wgpu nesta máquina ({error})");
             None
@@ -139,6 +148,8 @@ fn settings_for(mode: GroundMode, taa: bool) -> RenderSettings {
     // Estes testes medem a máscara de profundidade do chão, não o pós: o bloom (padrão 0,1, ligado em W14a)
     // soma o brilho legítimo do chão claro por cima do piso e mudaria os pixels comparados em ~3/255.
     settings.atmosphere.grade.bloom = 0.0;
+    settings.atmosphere.clouds.density = 0.0;
+    settings.atmosphere.clouds.cirrus = 0.0;
     settings
 }
 
@@ -174,6 +185,7 @@ fn box_arrays(min: [f32; 3], max: [f32; 3]) -> MeshArrays {
         normals: Vec::new(),
         uvs: Vec::new(),
         indices: Vec::new(),
+        wind_weights: Vec::new(),
     };
     for (normal, corners) in faces {
         let base = (arrays.positions.len() / 3) as u32;
@@ -217,6 +229,7 @@ fn big_floor_scene(half: f32) -> SceneSnapshot {
         normals: [0.0, 0.0, 1.0].repeat(4),
         uvs: Vec::new(),
         indices: vec![0, 1, 2, 0, 2, 3],
+        wind_weights: Vec::new(),
     };
     let mut snapshot = common::inline_snapshot(1, vec![common::inline_mesh_entity("piso", arrays, single_group(6, "piso"))]);
     snapshot.materials.push(colored_material("piso", "#c04030"));
@@ -236,6 +249,7 @@ fn ramp_terrain_scene() -> SceneSnapshot {
         normals: slope_normal.repeat(4),
         uvs: Vec::new(),
         indices: vec![0, 1, 2, 0, 2, 3],
+        wind_weights: Vec::new(),
     };
     let mut entity = common::inline_mesh_entity("terreno", arrays, single_group(6, "terra"));
     entity.kind = "terrain".to_owned();
@@ -463,6 +477,7 @@ fn piso_a_poucos_milimetros_do_chao_aparece_estavel_com_taa() {
             normals: [0.0, 0.0, 1.0].repeat(4),
             uvs: Vec::new(),
             indices: vec![0, 1, 2, 0, 2, 3],
+            wind_weights: Vec::new(),
         };
         let mut snapshot = common::inline_snapshot(1, vec![common::inline_mesh_entity("piso", arrays, single_group(6, "piso"))]);
         snapshot.materials.push(colored_material("piso", "#c04030"));

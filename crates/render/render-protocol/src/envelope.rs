@@ -16,9 +16,10 @@ use crate::errors::{ErrorCode, ProtocolError};
 use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
 use crate::render::{
-    CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg,
-    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderHighlightSetMsg, RenderPerfSetMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg,
-    RenderPreviewPauseMsg, RenderPreviewResumeMsg, RenderSettings, RenderStateMsg, RenderStatsMsg, SettingsSetMsg, StillRequest, VideoRequest, ViewportRectMsg,
+    CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderHighlightSetMsg, RenderJobPauseMsg, RenderJobResumeMsg,
+    RenderJobStopMsg, RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPerfSetMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg,
+    RenderPreviewPauseMsg, RenderPreviewResumeMsg, RenderSettings, RenderStateMsg, RenderStatsMsg, RenderWarmupMsg, SettingsSetMsg, StillRequest, VideoRequest,
+    ViewportRectMsg,
 };
 use crate::scene::{SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};
 
@@ -62,6 +63,7 @@ pub enum MessageKind {
     RenderMaterialPreview,
     RenderMaterialPreviewResult,
     RenderPrepareStage,
+    RenderWarmup,
     ViewportRect,
     RenderState,
     RenderStats,
@@ -102,6 +104,7 @@ impl MessageKind {
             Self::RenderMaterialPreview => "render.materialPreview",
             Self::RenderMaterialPreviewResult => "render.materialPreview.result",
             Self::RenderPrepareStage => "render.prepare.stage",
+            Self::RenderWarmup => "render.warmup",
             Self::ViewportRect => "viewport.rect",
             Self::RenderState => "render.state",
             Self::RenderStats => "render.stats",
@@ -128,6 +131,7 @@ impl MessageKind {
             self,
             Self::JobProgress
                 | Self::RenderPrepareStage
+                | Self::RenderWarmup
                 | Self::RenderState
                 | Self::RenderStats
                 | Self::Ack
@@ -139,7 +143,10 @@ impl MessageKind {
     }
 
     pub fn is_transient(self) -> bool {
-        matches!(self, Self::JobProgress | Self::RenderPrepareStage | Self::RenderState | Self::RenderStats)
+        matches!(
+            self,
+            Self::JobProgress | Self::RenderPrepareStage | Self::RenderWarmup | Self::RenderState | Self::RenderStats
+        )
     }
 }
 
@@ -177,6 +184,7 @@ impl FromStr for MessageKind {
             "render.materialPreview" => Self::RenderMaterialPreview,
             "render.materialPreview.result" => Self::RenderMaterialPreviewResult,
             "render.prepare.stage" => Self::RenderPrepareStage,
+            "render.warmup" => Self::RenderWarmup,
             "viewport.rect" => Self::ViewportRect,
             "render.state" => Self::RenderState,
             "render.stats" => Self::RenderStats,
@@ -290,6 +298,8 @@ pub enum Message {
     RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg),
     #[serde(rename = "render.prepare.stage")]
     RenderPrepareStage(RenderPrepareStageMsg),
+    #[serde(rename = "render.warmup")]
+    RenderWarmup(RenderWarmupMsg),
     #[serde(rename = "viewport.rect")]
     ViewportRect(ViewportRectMsg),
     #[serde(rename = "render.state")]
@@ -342,6 +352,7 @@ impl Message {
             Self::RenderMaterialPreview(_) => MessageKind::RenderMaterialPreview,
             Self::RenderMaterialPreviewResult(_) => MessageKind::RenderMaterialPreviewResult,
             Self::RenderPrepareStage(_) => MessageKind::RenderPrepareStage,
+            Self::RenderWarmup(_) => MessageKind::RenderWarmup,
             Self::ViewportRect(_) => MessageKind::ViewportRect,
             Self::RenderState(_) => MessageKind::RenderState,
             Self::RenderStats(_) => MessageKind::RenderStats,
@@ -382,6 +393,7 @@ impl Message {
             Self::RenderMaterialPreview(m) => &m.envelope,
             Self::RenderMaterialPreviewResult(m) => &m.envelope,
             Self::RenderPrepareStage(m) => &m.envelope,
+            Self::RenderWarmup(m) => &m.envelope,
             Self::ViewportRect(m) => &m.envelope,
             Self::RenderState(m) => &m.envelope,
             Self::RenderStats(m) => &m.envelope,
@@ -422,6 +434,7 @@ impl Message {
             Self::RenderMaterialPreview(m) => &mut m.envelope,
             Self::RenderMaterialPreviewResult(m) => &mut m.envelope,
             Self::RenderPrepareStage(m) => &mut m.envelope,
+            Self::RenderWarmup(m) => &mut m.envelope,
             Self::ViewportRect(m) => &mut m.envelope,
             Self::RenderState(m) => &mut m.envelope,
             Self::RenderStats(m) => &mut m.envelope,
@@ -540,6 +553,7 @@ impl Message {
             Self::RenderMaterialPreview(m) => m.validate(),
             Self::RenderMaterialPreviewResult(m) => m.validate(),
             Self::RenderPrepareStage(m) => m.validate(),
+            Self::RenderWarmup(m) => m.validate(),
             Self::ViewportRect(m) => m.validate(),
             Self::RenderState(m) => m.validate(),
             Self::RenderStats(m) => m.validate(),

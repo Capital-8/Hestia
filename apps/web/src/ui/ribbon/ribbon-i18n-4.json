@@ -1560,12 +1560,12 @@
     "pl": "Rury i połączenia"
   },
   {
-    "pt": "Biblioteca de tubos, conexões, caixas e reservatórios (esgoto e água fria da Krona entre elas): clique ou arraste para posicionar.",
-    "es": "Biblioteca de tubos, conexiones, cajas y depósitos (desagüe y agua fría de Krona, entre ellas): haga clic o arrastre para colocar.",
-    "de": "Bibliothek mit Rohren, Verbindungen, Kästen und Behältern (darunter Abwasser- und Kaltwasserrohre von Krona): anklicken oder ziehen, um zu platzieren.",
-    "fr": "Bibliothèque de tubes, raccords, boîtes et réservoirs (dont évacuations et eau froide Krona) : cliquez ou faites glisser pour placer.",
-    "it": "Libreria di tubi, raccordi, scatole e serbatoi (tra cui scarico e acqua fredda Krona): clic o trascina per posizionare.",
-    "pl": "Biblioteka rur, połączeń, skrzynek i zbiorników (m.in. kanalizacja i zimna woda Krona): kliknij lub przeciągnij, aby umieścić."
+    "pt": "Biblioteca de tubos, conexões, caixas e reservatórios (esgoto e água fria entre elas): clique ou arraste para posicionar.",
+    "es": "Biblioteca de tubos, conexiones, cajas y depósitos (desagüe y agua fría, entre ellas): haga clic o arrastre para colocar.",
+    "de": "Bibliothek mit Rohren, Verbindungen, Kästen und Behältern (darunter Abwasser- und Kaltwasserrohre): anklicken oder ziehen, um zu platzieren.",
+    "fr": "Bibliothèque de tubes, raccords, boîtes et réservoirs (dont évacuations et eau froide) : cliquez ou faites glisser pour placer.",
+    "it": "Libreria di tubi, raccordi, scatole e serbatoi (tra cui scarico e acqua fredda): clic o trascina per posizionare.",
+    "pl": "Biblioteka rur, połączeń, skrzynek i zbiorników (m.in. kanalizacja i zimna woda): kliknij lub przeciągnij, aby umieścić."
   },
   {
     "pt": "Dispositivos elétricos",
@@ -1624,12 +1624,12 @@
     "pl": "Katalog rur"
   },
   {
-    "pt": "Catálogos de fabricante (Krona) e os seus: ver as medidas, importar CSV e criar famílias de tubo e conexão.",
-    "es": "Catálogos de fabricante (Krona) y los propios: ver las medidas, importar CSV y crear familias de tubo y conexión.",
-    "de": "Herstellerkataloge (Krona) und eigene: Abmessungen ansehen, CSV importieren und Rohr- und Verbindungsfamilien erstellen.",
-    "fr": "Catalogues fabricant (Krona) et les vôtres : voir les dimensions, importer un CSV et créer des familles de tube et de raccord.",
-    "it": "Cataloghi del produttore (Krona) e i propri: vedere le misure, importare CSV e creare famiglie di tubo e raccordo.",
-    "pl": "Katalogi producentów (Krona) i własne: podgląd wymiarów, import CSV i tworzenie rodzin rur i połączeń."
+    "pt": "Catálogos de fabricante e os seus: ver as medidas, importar CSV e criar famílias de tubo e conexão.",
+    "es": "Catálogos de fabricante y los propios: ver las medidas, importar CSV y crear familias de tubo y conexión.",
+    "de": "Herstellerkataloge und eigene: Abmessungen ansehen, CSV importieren und Rohr- und Verbindungsfamilien erstellen.",
+    "fr": "Catalogues fabricant et les vôtres : voir les dimensions, importer un CSV et créer des familles de tube et de raccord.",
+    "it": "Cataloghi del produttore e i propri: vedere le misure, importare CSV e creare famiglie di tubo e raccordo.",
+    "pl": "Katalogi producentów i własne: podgląd wymiarów, import CSV i tworzenie rodzin rur i połączeń."
   },
   {
     "pt": "Circuitos",
@@ -2000,6 +2000,22 @@
     "pl": "Zaproponuj znaki"
   },
   {
+    "pt": "Legenda de placas",
+    "es": "Leyenda de placas",
+    "de": "Schilderlegende",
+    "fr": "Légende des panneaux",
+    "it": "Legenda dei cartelli",
+    "pl": "Legenda znaków"
+  },
+  {
+    "pt": "Coloca na prancha a legenda numerada das placas do pavimento: o mesmo número da chamada na planta, com o tipo, a tecnologia e as medidas de cada placa. Sem prancha, cria uma.",
+    "es": "Coloca en la lámina la leyenda numerada de las placas del nivel: el mismo número de la llamada en planta, con el tipo, la tecnología y las medidas de cada placa. Sin lámina, crea una.",
+    "de": "Legt auf dem Plan die nummerierte Legende der Schilder des Geschosses an: dieselbe Nummer wie die Beschriftung im Grundriss, mit Typ, Technik und Maßen jedes Schildes. Ohne Plan wird einer angelegt.",
+    "fr": "Place sur la planche la légende numérotée des panneaux du niveau : le même numéro que l'appel en plan, avec le type, la technologie et les dimensions de chaque panneau. Sans planche, en crée une.",
+    "it": "Colloca sulla tavola la legenda numerata dei cartelli del livello: lo stesso numero del richiamo in pianta, con tipo, tecnologia e misure di ciascun cartello. Senza tavola, ne crea una.",
+    "pl": "Umieszcza na arkuszu numerowaną legendę znaków kondygnacji: ten sam numer co odnośnik na rzucie, z typem, technologią i wymiarami każdego znaku. Bez arkusza tworzy go."
+  },
+  {
     "pt": "Conferir rotas",
     "es": "Comprobar rutas",
     "de": "Fluchtwege prüfen",
@@ -2072,20 +2088,20 @@
     "pl": "Sprawdź hydranty"
   },
   {
-    "pt": "Coloca o equipamento na parede, com o registro na altura da nota \"Altura do registro\". Clique para posicionar, R gira, Esc cancela. Para ligar à rede use Ligar todas as portas.",
-    "es": "Coloca el equipo en la pared, con el registro a la altura de la nota \"Altura del registro\". Haga clic para posicionar, R gira, Esc cancela. Para conectar a la red use Conectar todas las conexiones.",
-    "de": "Setzt das Gerät an die Wand, mit dem Absperrventil auf der Höhe des Hinweises \"Ventilhöhe\". Klicken zum Platzieren, R dreht, Esc bricht ab. Zum Verbinden mit dem Netz Alle Anschlüsse verbinden verwenden.",
-    "fr": "Place l’équipement sur le mur, avec le robinet à la hauteur de la note « Hauteur du robinet ». Cliquez pour positionner, R fait tourner, Échap annule. Pour raccorder au réseau, utilisez Raccorder tous les ports.",
-    "it": "Posiziona l’apparecchiatura sulla parete, con il rubinetto all’altezza della nota \"Altezza del rubinetto\". Clicca per posizionare, R ruota, Esc annulla. Per collegare alla rete usa Collega tutti gli attacchi.",
-    "pl": "Umieszcza urządzenie na ścianie, z zaworem na wysokości uwagi \"Wysokość zaworu\". Kliknij, aby ustawić, R obraca, Esc anuluje. Aby połączyć z siecią, użyj Połącz wszystkie przyłącza."
-  },
-  {
     "pt": "Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.",
     "es": "Pinta en el plano hasta dónde llega la manguera caminando (sin atravesar paredes): azul llega, rojo no. Haga clic de nuevo para desactivar.",
     "de": "Zeichnet im Plan, wie weit der Schlauch zu Fuß reicht (ohne Wände zu durchqueren): Blau erreichbar, Rot nicht. Erneut klicken zum Ausschalten.",
     "fr": "Peint sur le plan jusqu’où le tuyau arrive à pied (sans traverser les murs) : le bleu est atteint, le rouge ne l’est pas. Cliquez à nouveau pour désactiver.",
     "it": "Disegna sulla pianta fino a dove arriva la manichetta a piedi (senza attraversare pareti): il blu è raggiunto, il rosso no. Clicca di nuovo per disattivare.",
     "pl": "Rysuje w rzucie, jak daleko dociera wąż pieszo (bez przechodzenia przez ściany): niebieski jest osiągalny, czerwony nie. Kliknij ponownie, aby wyłączyć."
+  },
+  {
+    "pt": "Coloca o equipamento na parede, com o registro na altura da nota \"Altura do registro\". Clique para posicionar, R gira, Esc cancela. Para ligar à rede use Ligar todas as portas.",
+    "es": "Coloca el equipo en la pared, con el registro a la altura de la nota \"Altura del registro\". Haga clic para posicionar, R gira, Esc cancela. Para conectar a la red use Conectar todas las conexiones.",
+    "de": "Setzt das Gerät an die Wand, mit dem Absperrventil auf der Höhe des Hinweises \"Ventilhöhe\". Klicken zum Platzieren, R dreht, Esc bricht ab. Zum Verbinden mit dem Netz Alle Anschlüsse verbinden verwenden.",
+    "fr": "Place l’équipement sur le mur, avec le robinet à la hauteur de la note « Hauteur du robinet ». Cliquez pour positionner, R fait tourner, Échap annule. Pour raccorder au réseau, utilisez Raccorder tous les ports.",
+    "it": "Posiziona l’apparecchiatura sulla parete, con il rubinetto all’altezza della nota \"Altezza del rubinetto\". Clicca per posizionare, R ruota, Esc annulla. Per collegare alla rete usa Collega tutti gli attacchi.",
+    "pl": "Umieszcza urządzenie na ścianie, z zaworem na wysokości uwagi \"Wysokość zaworu\". Kliknij, aby ustawić, R obraca, Esc anuluje. Aby połączyć z siecią, użyj Połącz wszystkie przyłącza."
   },
   {
     "pt": "Lista piso fora do alcance, abrigo sem rede, registro fora da altura da nota e reserva técnica baixa. Dimensionamento hidráulico fora do escopo.",
@@ -2894,5 +2910,486 @@
     "fr": "Attache le haut des murs sous le toit sélectionné. Un clic ; Ctrl+Z annule.",
     "it": "Collega la sommità dei muri sotto il tetto selezionato. Un clic; Ctrl+Z annulla.",
     "pl": "Dołącza górę ścian pod wybranym dachem. Jedno kliknięcie; Ctrl+Z cofa."
-  }
+  },
+  {
+    "pt": "Quantitativo do preventivo",
+    "es": "Cuantitativo del preventivo",
+    "de": "Brandschutz-Zusammenstellung",
+    "fr": "Quantitatif de prévention",
+    "it": "Quantitativo antincendio",
+    "pl": "Zestawienie przeciwpożarowe"
+  },
+  {
+    "pt": "Abre a legenda numerada única e o quantitativo do preventivo, com exportação CSV e colocação na prancha. A numeração é a mesma da chamada na planta e das placas.",
+    "es": "Abre la leyenda numerada única y el cuantitativo del preventivo, con exportación CSV y colocación en el plano. La numeración coincide con las llamadas del plano y las placas.",
+    "de": "Öffnet die einheitliche nummerierte Legende und die Brandschutz-Zusammenstellung, mit CSV-Export und Platzierung auf dem Blatt. Die Nummerierung entspricht den Planrufen und den Schildern.",
+    "fr": "Ouvre la légende numérotée unique et le quantitatif de prévention, avec export CSV et placement sur la feuille. La numérotation correspond aux repères du plan et aux panneaux.",
+    "it": "Apre la legenda numerata unica e il quantitativo antincendio, con esportazione CSV e inserimento nel foglio. La numerazione coincide con i richiami in pianta e i cartelli.",
+    "pl": "Otwiera jednolitą numerowaną legendę i zestawienie przeciwpożarowe, z eksportem CSV i umieszczeniem na arkuszu. Numeracja jest taka sama jak oznaczeń na rzucie i znaków."
+  },
+  {
+    "pt": "Plano e detalhes na prancha",
+    "es": "Plano y detalles en la lámina",
+    "de": "Plan und Details auf dem Plan",
+    "fr": "Plan et détails sur la planche",
+    "it": "Piano e dettagli sulla tavola",
+    "pl": "Plan i detale na arkuszu"
+  },
+  {
+    "pt": "Abre a lista de vistas da prancha aberta, com o plano de emergência do nível e os detalhes construtivos do preventivo.",
+    "es": "Abre la lista de vistas de la lámina abierta, con el plano de emergencia del nivel y los detalles constructivos de prevención.",
+    "de": "Öffnet die Ansichtsliste des geöffneten Plans mit dem Fluchtplan des Geschosses und den Konstruktionsdetails des Brandschutzes.",
+    "fr": "Ouvre la liste des vues de la planche ouverte, avec le plan d’évacuation du niveau et les détails constructifs de prévention incendie.",
+    "it": "Apre l’elenco delle viste della tavola aperta, con il piano di emergenza del livello e i dettagli costruttivi antincendio.",
+    "pl": "Otwiera listę widoków otwartego arkusza z planem ewakuacji kondygnacji i detalami konstrukcyjnymi ochrony przeciwpożarowej."
+  },
+  {
+    "pt": "Você está aqui",
+    "es": "Usted está aquí",
+    "de": "Sie sind hier",
+    "fr": "Vous êtes ici",
+    "it": "Voi siete qui",
+    "pl": "Jesteś tutaj"
+  },
+  {
+    "pt": "Coloca a placa \"Você está aqui\" na parede. Clique para posicionar, R gira, Esc cancela. Aparece no plano de emergência.",
+    "es": "Coloca el cartel \"Usted está aquí\" en la pared. Clic para ubicar, R gira, Esc cancela. Aparece en el plano de emergencia.",
+    "de": "Setzt das Schild \"Sie sind hier\" an die Wand. Klicken zum Platzieren, R dreht, Esc bricht ab. Erscheint im Fluchtplan.",
+    "fr": "Pose le panneau \"Vous êtes ici\" sur le mur. Cliquez pour placer, R pivote, Échap annule. Apparaît dans le plan d’évacuation.",
+    "it": "Posiziona il cartello \"Voi siete qui\" sulla parete. Clic per posizionare, R ruota, Esc annulla. Compare nel piano di emergenza.",
+    "pl": "Umieszcza tablicę \"Jesteś tutaj\" na ścianie. Kliknij, aby ustawić, R obraca, Esc anuluje. Pojawia się na planie ewakuacji."
+  },
+  {
+    "pt": "Ponto de encontro",
+    "es": "Punto de encuentro",
+    "de": "Sammelstelle",
+    "fr": "Point de rassemblement",
+    "it": "Punto di raccolta",
+    "pl": "Miejsce zbiórki"
+  },
+  {
+    "pt": "Coloca o ponto de encontro no nível. Clique para posicionar, R gira, Esc cancela. Aparece no plano de emergência.",
+    "es": "Coloca el punto de encuentro en el nivel. Clic para ubicar, R gira, Esc cancela. Aparece en el plano de emergencia.",
+    "de": "Setzt die Sammelstelle im Geschoss. Klicken zum Platzieren, R dreht, Esc bricht ab. Erscheint im Fluchtplan.",
+    "fr": "Place le point de rassemblement dans le niveau. Cliquez pour placer, R pivote, Échap annule. Apparaît dans le plan d’évacuation.",
+    "it": "Posiziona il punto di raccolta nel livello. Clic per posizionare, R ruota, Esc annulla. Compare nel piano di emergenza.",
+    "pl": "Umieszcza miejsce zbiórki na kondygnacji. Kliknij, aby ustawić, R obraca, Esc anuluje. Pojawia się na planie ewakuacji."
+  },
+  {
+    "pt": "Abrigo de gás (1 botijão)",
+    "es": "Abrigo de gas (1 bombona)",
+    "de": "Gasflaschenschrank (1 Flasche)",
+    "fr": "Abri à gaz (1 bouteille)",
+    "it": "Abrigo del gas (1 bombola)",
+    "pl": "Szafa na gaz (1 butla)"
+  },
+  {
+    "pt": "Coloca o abrigo de gás para 1 botijão com portas ventiladas e registro de corte rápido. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el abrigo de gas para 1 bombona con puertas ventiladas y válvula de corte rápido. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt den Gasflaschenschrank für 1 Flasche mit belüfteten Türen und Schnellabsperrventil. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place l’abri à gaz pour 1 bouteille avec portes ventilées et robinet de coupure rapide. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona l’abrigo del gas per 1 bombola con porte ventilate e rubinetto di intercettazione rapida. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza szafę na gaz na 1 butlę z wentylowanymi drzwiami i zaworem szybkiego odcięcia. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Abrigo de gás (2 botijões)",
+    "es": "Abrigo de gas (2 bombonas)",
+    "de": "Gasflaschenschrank (2 Flaschen)",
+    "fr": "Abri à gaz (2 bouteilles)",
+    "it": "Abrigo del gas (2 bombole)",
+    "pl": "Szafa na gaz (2 butle)"
+  },
+  {
+    "pt": "Coloca o abrigo de gás para 2 botijões com portas ventiladas e registro de corte rápido. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el abrigo de gas para 2 bombonas con puertas ventiladas y válvula de corte rápido. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt den Gasflaschenschrank für 2 Flaschen mit belüfteten Türen und Schnellabsperrventil. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place l’abri à gaz pour 2 bouteilles avec portes ventilées et robinet de coupure rapide. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona l’abrigo del gas per 2 bombole con porte ventilate e rubinetto di intercettazione rapida. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza szafę na gaz na 2 butle z wentylowanymi drzwiami i zaworem szybkiego odcięcia. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Abrigo de gás (4 botijões)",
+    "es": "Abrigo de gas (4 bombonas)",
+    "de": "Gasflaschenschrank (4 Flaschen)",
+    "fr": "Abri à gaz (4 bouteilles)",
+    "it": "Abrigo del gas (4 bombole)",
+    "pl": "Szafa na gaz (4 butle)"
+  },
+  {
+    "pt": "Coloca o abrigo de gás para 4 botijões com portas ventiladas e registro de corte rápido. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el abrigo de gas para 4 bombonas con puertas ventiladas y válvula de corte rápido. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt den Gasflaschenschrank für 4 Flaschen mit belüfteten Türen und Schnellabsperrventil. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place l’abri à gaz pour 4 bouteilles avec portes ventilées et robinet de coupure rapide. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona l’abrigo del gas per 4 bombole con porte ventilate e rubinetto di intercettazione rapida. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza szafę na gaz na 4 butle z wentylowanymi drzwiami i zaworem szybkiego odcięcia. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Ventilação permanente (par)",
+    "es": "Ventilación permanente (par)",
+    "de": "Dauerbelüftung (Paar)",
+    "fr": "Ventilation permanente (paire)",
+    "it": "Ventilazione permanente (coppia)",
+    "pl": "Wentylacja stała (para)"
+  },
+  {
+    "pt": "Coloca o par de aberturas de ventilação permanente, inferior e superior, na parede. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el par de aberturas de ventilación permanente, inferior y superior, en la pared. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt das Paar Dauerbelüftungsöffnungen, unten und oben, an die Wand. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place la paire d’ouvertures de ventilation permanente, inférieure et supérieure, sur le mur. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona la coppia di aperture di ventilazione permanente, inferiore e superiore, sulla parete. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza parę otworów wentylacji stałej, dolny i górny, na ścianie. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Ventilação permanente (única)",
+    "es": "Ventilación permanente (única)",
+    "de": "Dauerbelüftung (einzeln)",
+    "fr": "Ventilation permanente (unique)",
+    "it": "Ventilazione permanente (unica)",
+    "pl": "Wentylacja stała (pojedyncza)"
+  },
+  {
+    "pt": "Coloca uma abertura única de ventilação permanente na parede. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca una abertura única de ventilación permanente en la pared. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt eine einzelne Dauerbelüftungsöffnung an die Wand. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place une ouverture unique de ventilation permanente sur le mur. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona una singola apertura di ventilazione permanente sulla parete. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza pojedynczy otwór wentylacji stałej na ścianie. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Suporte de extintor (parede)",
+    "es": "Soporte de extintor (pared)",
+    "de": "Feuerlöscherhalterung (Wand)",
+    "fr": "Support d’extincteur (mur)",
+    "it": "Supporto per estintore (parete)",
+    "pl": "Uchwyt gaśnicy (ścienny)"
+  },
+  {
+    "pt": "Coloca o suporte de parede do extintor na altura de instalação padrão, editável nas propriedades. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el soporte de pared del extintor a la altura de instalación predeterminada, editable en las propiedades. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt die Wandhalterung des Feuerlöschers auf die Standard-Installationshöhe, in den Eigenschaften änderbar. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place le support mural de l’extincteur à la hauteur d’installation par défaut, modifiable dans les propriétés. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona il supporto a parete dell’estintore all’altezza di installazione predefinita, modificabile nelle proprietà. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza ścienny uchwyt gaśnicy na domyślnej wysokości instalacji, edytowalnej we właściwościach. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Suporte de extintor (piso)",
+    "es": "Soporte de extintor (suelo)",
+    "de": "Feuerlöscherhalterung (Boden)",
+    "fr": "Support d’extincteur (sol)",
+    "it": "Supporto per estintore (pavimento)",
+    "pl": "Uchwyt gaśnicy (podłogowy)"
+  },
+  {
+    "pt": "Coloca o suporte de piso do extintor na altura de instalação padrão, editável nas propriedades. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el soporte de suelo del extintor a la altura de instalación predeterminada, editable en las propiedades. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt die Bodenhalterung des Feuerlöschers auf die Standard-Installationshöhe, in den Eigenschaften änderbar. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place le support au sol de l’extincteur à la hauteur d’installation par défaut, modifiable dans les propriétés. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona il supporto a pavimento dell’estintore all’altezza di installazione predefinita, modificabile nelle proprietà. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza podłogowy uchwyt gaśnicy na domyślnej wysokości instalacji, edytowalnej we właściwościach. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Mostrar armaduras",
+    "es": "Mostrar armaduras",
+    "de": "Bewehrung anzeigen",
+    "fr": "Afficher les armatures",
+    "it": "Mostra armature",
+    "pl": "Pokaż zbrojenie"
+  },
+  {
+    "pt": "Ocultar armaduras",
+    "es": "Ocultar armaduras",
+    "de": "Bewehrung ausblenden",
+    "fr": "Masquer les armatures",
+    "it": "Nascondi armature",
+    "pl": "Ukryj zbrojenie"
+  },
+  {
+    "pt": "Isolar armaduras",
+    "es": "Aislar armaduras",
+    "de": "Bewehrung isolieren",
+    "fr": "Isoler les armatures",
+    "it": "Isola armature",
+    "pl": "Izoluj zbrojenie"
+  },
+  {
+    "pt": "Liga ou desliga a visualização nativa das armaduras no 3D (sobreposta ao modelo).",
+    "es": "Activa o desactiva la visualización nativa de las armaduras en 3D (superpuesta al modelo).",
+    "de": "Schaltet die native Bewehrungsvorschau in 3D ein oder aus (über dem Modell).",
+    "fr": "Active ou désactive l’aperçu natif des armatures en 3D (superposé au modèle).",
+    "it": "Attiva o disattiva l’anteprima nativa delle armature in 3D (sovrapposta al modello).",
+    "pl": "Włącza lub wyłącza natywny podgląd zbrojenia w 3D (nałożony na model)."
+  },
+  {
+    "pt": "Mostra só as barras de armadura no 3D, escondendo o modelo (sem alterar o projeto).",
+    "es": "Muestra solo las barras de armadura en 3D, ocultando el modelo (sin cambiar el proyecto).",
+    "de": "Zeigt nur die Bewehrungsstäbe in 3D und blendet das Modell aus (ohne das Projekt zu ändern).",
+    "fr": "Affiche uniquement les barres d’armature en 3D en masquant le modèle (sans modifier le projet).",
+    "it": "Mostra solo le barre di armatura in 3D nascondendo il modello (senza modificare il progetto).",
+    "pl": "Pokazuje tylko pręty zbrojenia w 3D, ukrywając model (bez zmiany projektu)."
+  },
+  {
+    "pt": "Tabela de ferros",
+    "es": "Tabla de armaduras",
+    "de": "Bewehrungsliste",
+    "fr": "Tableau des aciers",
+    "it": "Tabella armature",
+    "pl": "Zestawienie zbrojenia"
+  },
+  {
+    "pt": "Abre a lista de posições N por elemento, o resumo de aço, a exportação CSV e a colocação da tabela na prancha.",
+    "es": "Abre la lista de posiciones N por elemento, el resumen de acero, la exportación CSV y la colocación de la tabla en la lámina.",
+    "de": "Öffnet die Positionsliste N je Element, die Stahlübersicht, den CSV-Export und das Platzieren der Liste auf dem Blatt.",
+    "fr": "Ouvre la liste des positions N par élément, la synthèse de l’acier, l’export CSV et le placement du tableau sur la feuille.",
+    "it": "Apre l’elenco delle posizioni N per elemento, il riepilogo dell’acciaio, l’esportazione CSV e la collocazione della tabella sul foglio.",
+    "pl": "Otwiera listę pozycji N na element, podsumowanie stali, eksport CSV i umieszczenie zestawienia na arkuszu."
+  },
+  {
+    "pt": "Etiquetar armaduras",
+    "es": "Etiquetar armaduras",
+    "de": "Bewehrung beschriften",
+    "fr": "Étiqueter les armatures",
+    "it": "Etichetta armature",
+    "pl": "Oznacz zbrojenie"
+  },
+  {
+    "pt": "Cria as chamadas de cada posição N (quantidade, bitola, espaçamento e comprimento) e as cotas de cobrimento e espaçamento na vista ativa. Etiqueta os elementos selecionados ou, sem seleção estrutural, todas as armaduras da vista.",
+    "es": "Crea las llamadas de cada posición N (cantidad, diámetro, separación y longitud) y las cotas de recubrimiento y separación en la vista activa. Etiqueta los elementos seleccionados o, sin selección estructural, todas las armaduras de la vista.",
+    "de": "Erstellt die Beschriftungen jeder N-Position (Menge, Durchmesser, Abstand und Länge) sowie die Betondeckungs- und Abstandsmaße in der aktiven Ansicht. Beschriftet die ausgewählten Elemente oder, ohne strukturelle Auswahl, die gesamte Bewehrung der Ansicht.",
+    "fr": "Crée les appels de chaque position N (quantité, diamètre, espacement et longueur) ainsi que les cotes d’enrobage et d’espacement dans la vue active. Étiquette les éléments sélectionnés ou, sans sélection structurelle, toutes les armatures de la vue.",
+    "it": "Crea le chiamate di ogni posizione N (quantità, diametro, interasse e lunghezza) e le quote di copriferro e interasse nella vista attiva. Etichetta gli elementi selezionati o, senza selezione strutturale, tutte le armature della vista.",
+    "pl": "Tworzy opisy każdej pozycji N (ilość, średnica, rozstaw i długość) oraz wymiary otuliny i rozstawu w aktywnej widoku. Oznacza wybrane elementy lub, bez wyboru konstrukcyjnego, całe zbrojenie widoku."
+  },
+  {
+    "pt": "Não vale para pranchas nem para a vista 3D.",
+    "es": "No válido para láminas ni para la vista 3D.",
+    "de": "Nicht für Blätter oder die 3D-Ansicht.",
+    "fr": "Non disponible pour les feuilles ni la vue 3D.",
+    "it": "Non valido per fogli o vista 3D.",
+    "pl": "Nie dotyczy arkuszy ani widoku 3D."
+  },
+  {
+    "pt": "Bloco",
+    "es": "Cabezal",
+    "de": "Pfahlkopf",
+    "fr": "Massif",
+    "it": "Plinto su pali",
+    "pl": "Głowica palowa"
+  },
+  {
+    "pt": "Estaca",
+    "es": "Pilote",
+    "de": "Pfahl",
+    "fr": "Pieu",
+    "it": "Palo",
+    "pl": "Pal"
+  },
+  {
+    "pt": "Coloca um bloco sob estaca com o tipo de bloco e abre o editor do tipo.",
+    "es": "Coloca un cabezal con el tipo de cabezal y abre el editor del tipo.",
+    "de": "Setzt einen Pfahlkopf mit dem Pfahlkopftyp und öffnet den Typeditor.",
+    "fr": "Place un massif sur pieux avec le type de massif et ouvre l’éditeur du type.",
+    "it": "Posiziona un plinto su pali con il tipo di plinto e apre l’editor del tipo.",
+    "pl": "Umieszcza głowicę palową z jej typem i otwiera edytor typu."
+  },
+  {
+    "pt": "Coloca uma estaca isolada com o tipo de estaca e abre o editor do tipo.",
+    "es": "Coloca un pilote aislado con el tipo de pilote y abre el editor del tipo.",
+    "de": "Setzt einen freistehenden Pfahl mit dem Pfahltyp und öffnet den Typeditor.",
+    "fr": "Place un pieu isolé avec le type de pieu et ouvre l’éditeur du type.",
+    "it": "Posiziona un palo isolato con il tipo di palo e apre l’editor del tipo.",
+    "pl": "Umieszcza samodzielny pal z jego typem i otwiera edytor typu."
+  },
+  {
+    "pt": "Seção horizontal de pilar",
+    "es": "Sección horizontal de pilar",
+    "de": "Horizontalschnitt Stütze",
+    "fr": "Coupe horizontale du poteau",
+    "it": "Sezione orizzontale del pilastro",
+    "pl": "Przekrój poziomy słupa"
+  },
+  {
+    "pt": "Cria uma vista opcional de seção horizontal do pilar selecionado (detalhe 1:20 com cotas de cobrimento).",
+    "es": "Crea una vista opcional de sección horizontal del pilar seleccionado (detalle 1:20 con cotas de recubrimiento).",
+    "de": "Erstellt eine optionale Horizontalschnittansicht der ausgewählten Stütze (Detail 1:20 mit Betondeckungsmaßen).",
+    "fr": "Crée une vue optionnelle de coupe horizontale du poteau sélectionné (détail 1:20 avec cotations d'enrobage).",
+    "it": "Crea una vista opzionale di sezione orizzontale del pilastro selezionato (dettaglio 1:20 con quote di copriferro).",
+    "pl": "Tworzy opcjonalny widok przekroju poziomego wybranego słupa (detal 1:20 z wymiarami otuliny)."
+  },
+  {
+    "pt": "Preenche as marcas estruturais vazias dos elementos selecionados (P1, V2, S1…) mantendo a unicidade por tipo de elemento.",
+    "es": "Rellena las marcas estructurales vacías de los elementos seleccionados (P1, V2, S1…) manteniendo la unicidad por tipo de elemento.",
+    "de": "Füllt leere Strukturmarken der ausgewählten Elemente (P1, V2, S1…) und hält sie je Elementart eindeutig.",
+    "fr": "Remplit les repères structurels vides des éléments sélectionnés (P1, V2, S1…) en conservant leur unicité par type d’élément.",
+    "it": "Compila i contrassegni strutturali vuoti degli elementi selezionati (P1, V2, S1…) mantenendoli univoci per tipo di elemento.",
+    "pl": "Uzupełnia puste oznaczenia konstrukcyjne zaznaczonych elementów (P1, V2, S1…) z zachowaniem unikalności dla rodzaju elementu."
+  },
+  {
+    "pt": "Laje estrutural",
+    "es": "Losa estructural",
+    "de": "Tragende Decke",
+    "fr": "Dalle structurelle",
+    "it": "Solaio strutturale",
+    "pl": "Strop konstrukcyjny"
+  },
+  {
+    "pt": "Desenha uma laje estrutural com um tipo estrutural, no mesmo modo de contorno da ferramenta Laje.",
+    "es": "Dibuja una losa estructural con un tipo estructural, en el mismo modo de contorno de la herramienta Losa.",
+    "de": "Zeichnet eine tragende Decke mit einem tragenden Typ im selben Konturmodus wie das Werkzeug Decke.",
+    "fr": "Dessine une dalle structurelle avec un type structurel, dans le même mode de contour que l’outil Dalle.",
+    "it": "Disegna un solaio strutturale con un tipo strutturale, nello stesso modo di contorno dello strumento Solaio.",
+    "pl": "Rysuje strop konstrukcyjny z typem konstrukcyjnym, w tym samym trybie obrysu narzędzia Strop."
+  },
+  {
+    "pt": "Abrir detalhamento",
+    "es": "Abrir detalle de armado",
+    "de": "Bewehrungszeichnung öffnen",
+    "fr": "Ouvrir le ferraillage",
+    "it": "Apri armatura",
+    "pl": "Otwórz zbrojenie"
+  },
+  {
+    "pt": "Abre a aba de detalhamento da peça selecionada: elevação, seções, barras desdobradas e tabela de ferros.",
+    "es": "Abre la pestaña de detalle de la pieza seleccionada: alzado, secciones, barras desplegadas y cuadro de hierros.",
+    "de": "Öffnet die Bewehrungszeichnung des gewählten Bauteils: Ansicht, Schnitte, Biegeformen und Stahlliste.",
+    "fr": "Ouvre le ferraillage de la pièce sélectionnée : élévation, coupes, barres façonnées et nomenclature.",
+    "it": "Apre la scheda di armatura del pezzo selezionato: prospetto, sezioni, ferri sagomati e distinta.",
+    "pl": "Otwiera zbrojenie wybranego elementu: widok, przekroje, kształty prętów i zestawienie."
+  },
+  {
+    "pt": "Tabela de blocos",
+    "es": "Tabla de cabezales",
+    "de": "Pfahlkopftabelle",
+    "fr": "Tableau des massifs",
+    "it": "Tabella dei plinti su pali",
+    "pl": "Zestawienie głowic palowych"
+  },
+  {
+    "pt": "Armadura negativa da laje",
+    "es": "Armadura negativa de la losa",
+    "de": "Negativbewehrung der Decke",
+    "fr": "Armature négative de la dalle",
+    "it": "Armatura negativa del solaio",
+    "pl": "Zbrojenie negatywne płyty"
+  },
+  {
+    "pt": "Ajusta a armadura negativa da laje sobre a viga entre lajes ou na borda engastada do balanço: barras de cima que cruzam a viga; não altera a armadura da viga.",
+    "es": "Ajusta la armadura negativa de la losa sobre la viga entre losas o en el borde empotrado del voladizo: barras superiores que cruzan la viga; no altera la armadura de la viga.",
+    "de": "Passt die Negativbewehrung der Decke über dem Träger zwischen Decken oder am eingespannten Kragrand an: obere Stäbe, die den Träger kreuzen; ändert die Trägerbewehrung nicht.",
+    "fr": "Ajuste l’armature négative de la dalle sur la poutre entre dalles ou sur le bord encastré du porte-à-faux : barres supérieures qui traversent la poutre ; ne modifie pas l’armature de la poutre.",
+    "it": "Regola l’armatura negativa del solaio sulla trave tra solai o sul bordo incastrato dello sbalzo: barre superiori che attraversano la trave; non modifica l’armatura della trave.",
+    "pl": "Dostosowuje zbrojenie negatywne płyty nad belką między płytami lub nad zabetonowaną krawędzią wspornika: górne pręty przecinające belkę; nie zmienia zbrojenia belki."
+  },
+  {
+    "pt": "Liga ou desliga a visualização nativa das armaduras no 3D e nos cortes/elevações 2D (sobreposta ao desenho).",
+    "es": "Activa o desactiva la visualización nativa de las armaduras en 3D y en las secciones/alzados 2D (superpuesta al dibujo).",
+    "de": "Schaltet die native Bewehrungsdarstellung in 3D und in 2D-Schnitten/Ansichten ein oder aus (über der Zeichnung).",
+    "fr": "Active ou désactive l’affichage natif des armatures en 3D et dans les coupes/élévations 2D (superposé au dessin).",
+    "it": "Attiva o disattiva la visualizzazione nativa delle armature in 3D e nelle sezioni/prospetti 2D (sovrapposta al disegno).",
+    "pl": "Włącza lub wyłącza natywny podgląd zbrojenia w 3D oraz w przekrojach/elewacjach 2D (nałożony na rysunek)."
+  },
+  {
+    "pt": "Mostra só as barras de armadura no 3D e nos cortes/elevações 2D, escondendo o desenho normal (sem alterar o projeto).",
+    "es": "Muestra solo las barras de armadura en 3D y en las secciones/alzados 2D, ocultando el dibujo normal (sin modificar el proyecto).",
+    "de": "Zeigt nur die Bewehrungsstäbe in 3D und in 2D-Schnitten/Ansichten und blendet die normale Zeichnung aus (ohne das Projekt zu ändern).",
+    "fr": "Affiche uniquement les barres d’armature en 3D et dans les coupes/élévations 2D, en masquant le dessin normal (sans modifier le projet).",
+    "it": "Mostra solo le barre di armatura in 3D e nelle sezioni/prospetti 2D, nascondendo il disegno normale (senza modificare il progetto).",
+    "pl": "Pokazuje tylko pręty zbrojeniowe w 3D oraz w przekrojach/elewacjach 2D, ukrywając zwykły rysunek (bez zmiany projektu)."
+  },
+  {
+    "pt": "Renumerar marcas…",
+    "es": "Renumerar marcas…",
+    "de": "Positionen neu nummerieren…",
+    "fr": "Renuméroter les repères…",
+    "it": "Rinumera marche…",
+    "pl": "Przenumeruj oznaczenia…"
+  },
+  {
+    "pt": "Abre o diálogo de renumeração automática das marcas estruturais por convenção, com prévia e respeito às marcas fixas.",
+    "es": "Abre el diálogo de renumeración automática de las marcas estructurales por convención, con vista previa y respetando las marcas fijas.",
+    "de": "Öffnet den Dialog zur automatischen Neunummerierung der Tragwerkspositionen nach Konvention, mit Vorschau und Schutz fester Positionen.",
+    "fr": "Ouvre la boîte de dialogue de renumérotation automatique des repères de structure par convention, avec aperçu et respect des repères fixes.",
+    "it": "Apre la finestra di rinumerazione automatica delle marche strutturali per convenzione, con anteprima e rispetto delle marche fisse.",
+    "pl": "Otwiera okno automatycznego przenumerowania oznaczeń konstrukcyjnych według konwencji, z podglądem i ochroną oznaczeń stałych."
+  },
+  {
+    "pt": "Resumo de aço",
+    "es": "Resumen de acero",
+    "de": "Stahlübersicht",
+    "fr": "Récapitulatif d’acier",
+    "it": "Riepilogo acciaio",
+    "pl": "Zestawienie stali"
+  },
+  {
+    "pt": "Abre o resumo de aço do projeto: peso total e por bitola das armaduras que você montou.",
+    "es": "Abre el resumen de acero del proyecto: peso total y por diámetro de las armaduras que usted definió.",
+    "de": "Öffnet die Stahlübersicht des Projekts: Gesamtgewicht und Gewicht je Stabdurchmesser der von Ihnen definierten Bewehrung.",
+    "fr": "Ouvre le récapitulatif d’acier du projet : poids total et par diamètre des armatures que vous avez définies.",
+    "it": "Apre il riepilogo acciaio del progetto: peso totale e per diametro delle armature che hai definito.",
+    "pl": "Otwiera zestawienie stali projektu: masa całkowita i według średnic dla zdefiniowanego zbrojenia."
+  },
+  {
+    "pt": "Selecione um elemento estrutural.",
+    "es": "Seleccione un elemento estructural.",
+    "de": "Wählen Sie ein Tragwerkselement aus.",
+    "fr": "Sélectionnez un élément de structure.",
+    "it": "Seleziona un elemento strutturale.",
+    "pl": "Wybierz element konstrukcyjny."
+  },
+  {
+    "pt": "Criar prancha de detalhamento",
+    "es": "Crear lámina de detalle",
+    "de": "Bewehrungsplan erstellen",
+    "fr": "Créer une planche de ferraillage",
+    "it": "Crea tavola dei dettagli",
+    "pl": "Utwórz arkusz zbrojenia"
+  },
+  {
+    "pt": "Monta as pranchas por tipo e pavimento (fundação, pilares, vigas e lajes) com o detalhamento de cada peça, peças iguais num desenho só, a tabela de ferros e o resumo de aço. Sem cálculo nem verificação de norma.",
+    "es": "Compone las láminas por tipo y planta (cimentación, pilares, vigas y losas) con el detalle de cada pieza, piezas iguales en un solo dibujo, la tabla de armaduras y el resumen de acero. Sin cálculo ni verificación normativa.",
+    "de": "Erstellt die Pläne nach Typ und Geschoss (Fundament, Stützen, Träger und Decken) mit der Detaillierung jedes Bauteils, gleiche Bauteile in einer Zeichnung, der Stahlliste und der Stahlübersicht. Ohne Berechnung oder Normprüfung.",
+    "fr": "Compose les planches par type et par niveau (fondations, poteaux, poutres et dalles) avec le détail de chaque pièce, les pièces identiques dans un seul dessin, la nomenclature des aciers et le récapitulatif d’acier. Sans calcul ni vérification normative.",
+    "it": "Compone le tavole per tipo e piano (fondazioni, pilastri, travi e solai) con il dettaglio di ogni elemento, elementi uguali in un solo disegno, la distinta dei ferri e il riepilogo acciaio. Senza calcolo né verifica normativa.",
+    "pl": "Tworzy arkusze według typu i kondygnacji (fundamenty, słupy, belki i płyty) ze szczegółami każdego elementu, jednakowymi elementami na jednym rysunku, wykazem prętów i zestawieniem stali. Bez obliczeń i sprawdzania norm."
+  },
+  {
+    "pt": "Selecione o telhado.",
+    "es": "Seleccione la cubierta.",
+    "de": "Wählen Sie das Dach aus.",
+    "fr": "Sélectionnez la toiture.",
+    "it": "Seleziona il tetto.",
+    "pl": "Wybierz dach."
+  },
+  {
+    "pt": "Detalhamento",
+    "es": "Detalle de armado",
+    "de": "Bewehrungsdetails",
+    "fr": "Ferraillage",
+    "it": "Dettagli armature",
+    "pl": "Szczegóły zbrojenia"
+  },
+  {
+    "pt": "Brise",
+    "es": "Parasol",
+    "de": "Sonnenschutz",
+    "fr": "Brise-soleil",
+    "it": "Frangisole",
+    "pl": "Łamacz światła"
+  },
+  {
+    "pt": "Piscina",
+    "es": "Piscina",
+    "de": "Schwimmbecken",
+    "fr": "Piscine",
+    "it": "Piscina",
+    "pl": "Basen"
+  },
+  {
+    "pt": "Piscina por contorno (linhas e arcos)",
+    "es": "Piscina por contorno (líneas y arcos)",
+    "de": "Schwimmbecken nach Umriss (Linien und Bögen)",
+    "fr": "Piscine par contour (lignes et arcs)",
+    "it": "Piscina da contorno (linee e archi)",
+    "pl": "Basen według obrysu (linie i łuki)"
+  },
+  { "pt": "Infraestrutura", "es": "Infraestructura", "de": "Infrastruktur", "fr": "Infrastructure", "it": "Infrastruttura", "pl": "Infrastruktura" }
 ]

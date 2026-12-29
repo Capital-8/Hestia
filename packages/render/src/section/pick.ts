@@ -52,6 +52,7 @@ const OWNER_FIELDS: Array<[Exclude<keyof SectionOrigin, 'openingId'>, Element['k
   ['columnId', 'column'],
   ['beamId', 'beam'],
   ['footingId', 'footing'],
+  ['pileId', 'pile'],
   ['componentId', 'component'],
   ['furnitureId', 'furniture'],
   ['genericId', 'generic'],
@@ -120,7 +121,7 @@ export function sectionItems(
     push(b.depth, RANK.beyond, b.polygons, owner ? [owner] : []);
   }
   if (p && s.plano) {
-    const corpos = corposNoCorte(p as Project, s.plano);
+    const corpos = s.corpos ?? corposNoCorte(p as Project, s.plano);
     for (const c of corpos.cut) {
       if (cutCompsExist.has(c.componentId)) continue;
       const o = ownerOf({ componentId: c.componentId }, p);

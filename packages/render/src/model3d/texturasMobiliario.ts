@@ -79,7 +79,7 @@ const SPECS: Readonly<Record<string, SpecAcabamento>> = {
   comp_pvc_cinza: { kind: 'laca', base: hexRgb('#8d9399'), roughness: 0.46, metalness: 0, seed: 915 },
   comp_pvc_amarelo: { kind: 'laca', base: hexRgb('#e8c21c'), roughness: 0.44, metalness: 0, seed: 916 },
   comp_pvc_laranja: { kind: 'laca', base: hexRgb('#e07a1f'), roughness: 0.44, metalness: 0, seed: 917 },
-  comp_aco_galv: { kind: 'metal', base: hexRgb('#aeb5bc'), escuro: hexRgb('#949ba3'), claro: hexRgb('#c8ced4'), roughness: 0.34, metalness: 0.7, seed: 921 },
+  comp_aco_galv: { kind: 'metal', base: hexRgb('#aeb5bc'), escuro: hexRgb('#abb2b9'), claro: hexRgb('#b2b9c0'), roughness: 0.42, metalness: 0.35, seed: 921 },
   comp_aco: { kind: 'metal', base: hexRgb('#8a9098'), escuro: hexRgb('#6f757d'), claro: hexRgb('#a6acb3'), roughness: 0.38, metalness: 0.72, seed: 922 },
   comp_aluminio: { kind: 'metal', base: hexRgb('#b9bec4'), escuro: hexRgb('#9ea5ad'), claro: hexRgb('#d3d8de'), roughness: 0.28, metalness: 0.72, seed: 801 },
   comp_aco_preto_fosco: { kind: 'metal', base: hexRgb('#2a2c2f'), escuro: hexRgb('#1f2124'), claro: hexRgb('#383b3f'), roughness: 0.55, metalness: 0.6, seed: 803 },
@@ -111,6 +111,16 @@ const SPECS: Readonly<Record<string, SpecAcabamento>> = {
 };
 
 const cache = new Map<string, TexturasAcabamento>();
+const cacheVeio = new Map<string, TexturasAcabamento | null>();
+const CACHE_MAX = 128;
+const descartarMapas = (t: TexturasAcabamento | null | undefined): void => { t?.map?.dispose(); t?.bumpMap?.dispose(); };
+function buscarComTeto<T extends TexturasAcabamento | null>(mapa: Map<string, T>, chave: string, criar: () => T): T {
+  if (mapa.has(chave)) { const hit = mapa.get(chave)!; mapa.delete(chave); mapa.set(chave, hit); return hit; }
+  const feito = criar();
+  if (mapa.size >= CACHE_MAX) { const velha = mapa.keys().next().value; if (velha !== undefined) { descartarMapas(mapa.get(velha)); mapa.delete(velha); } }
+  mapa.set(chave, feito);
+  return feito;
+}
 
 const clampByte = (v: number): number => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v));
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
@@ -467,15 +477,8 @@ export function obterTexturasAcabamento(materialId: string): TexturasAcabamento 
   if (veio !== null) return texturasComVeio(materialId, veio.base, veio.tipo, veio.variante);
   const spec = SPECS[materialId];
   if (!spec) return null;
-  let hit = cache.get(materialId);
-  if (!hit) {
-    hit = construirTextura(spec);
-    cache.set(materialId, hit);
-  }
-  return hit;
+  return buscarComTeto(cache, materialId, () => construirTextura(spec));
 }
-
-const cacheVeio = new Map<string, TexturasAcabamento | null>();
 
 /**
  * Variante de veio de um acabamento (`<material>~veio<t|x><n>`): as mesmas imagens, com a textura deslocada por variante
@@ -483,10 +486,9 @@ const cacheVeio = new Map<string, TexturasAcabamento | null>();
  * imagem com a textura base; só a matriz de transformação muda.
  */
 function texturasComVeio(id: string, base: string, tipo: 'tabuas' | 'cruzado', variante: number): TexturasAcabamento | null {
-  if (cacheVeio.has(id)) return cacheVeio.get(id)!;
-  const original = obterTexturasAcabamento(base);
-  let feito: TexturasAcabamento | null = null;
-  if (original !== null) {
+  return buscarComTeto(cacheVeio, id, () => {
+    const original = obterTexturasAcabamento(base);
+    if (original === null) return null;
     const frac = (x: number): number => x - Math.floor(x);
     const ajusta = <T extends THREE.Texture>(t: T | undefined): T | undefined => {
       if (t === undefined) return undefined;
@@ -499,10 +501,8 @@ function texturasComVeio(id: string, base: string, tipo: 'tabuas' | 'cruzado', v
     };
     const map = ajusta(original.map);
     const bumpMap = ajusta(original.bumpMap);
-    feito = { ...original, ...(map ? { map } : {}), ...(bumpMap ? { bumpMap } : {}) };
-  }
-  cacheVeio.set(id, feito);
-  return feito;
+    return { ...original, ...(map ? { map } : {}), ...(bumpMap ? { bumpMap } : {}) };
+  });
 }
 
 /** Libera da GPU/memória todas as texturas procedurais em cache. */

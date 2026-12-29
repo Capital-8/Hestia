@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import {
   ESCALA_CHEIA,
   ESCALA_INTERACAO,
-  ESCALAS_PREVIA,
   HISTERESE_MS,
   PREVIA_MAX_ALTURA,
   PREVIA_MAX_LARGURA,
@@ -18,6 +17,8 @@ import {
   ladoEscalado,
   tamanhoDaExibicao,
 } from './resolucao.ts';
+
+const BASE_TODAS = { largura: 1920, altura: 1080 };
 
 describe('tamanhoDaExibicao', () => {
   it('usa a área do elemento × DPR quando cabe no teto', () => {
@@ -69,7 +70,10 @@ describe('geometria da escala', () => {
 
 describe('geometriaDoPayload (fallback WS)', () => {
   it('reconhece cheio e metade pela contagem de bytes', () => {
-    expect(ESCALAS_PREVIA).toEqual([1, 0.5]);
+    for (let pct = 50; pct <= 100; pct += 1) {
+      const lado = geometriaDaEscala(BASE_TODAS, pct / 100);
+      expect(geometriaDoPayload(lado.largura * lado.altura * 4, BASE_TODAS)).toEqual(lado);
+    }
     expect(geometriaDoPayload(1920 * 1080 * 4, { largura: 1920, altura: 1080 })).toEqual({ largura: 1920, altura: 1080 });
     expect(geometriaDoPayload(960 * 540 * 4, { largura: 1920, altura: 1080 })).toEqual({ largura: 960, altura: 540 });
   });

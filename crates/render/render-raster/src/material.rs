@@ -28,9 +28,9 @@ use render_core::scene::{AlphaMode, SceneMaterial, TextureMapping, UvSource};
 
 use crate::gpu::GpuContext;
 use crate::params::{
-    ALPHA_MASK_CUTOFF_DEFAULT, EMISSIVE_GBUFFER_LOG_MAX, GLASS_TRANSPARENT_OPACITY_MAX, MATERIAL_FLAG_ANTI_TILING, MATERIAL_FLAG_AO_TEXTURE,
-    MATERIAL_FLAG_EMISSIVE_TEXTURE, MATERIAL_FLAG_METALNESS_TEXTURE, MATERIAL_FLAG_REPEAT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR,
-    TRIPLANAR_AXIS_ALIGN_COS, TRIPLANAR_BLEND_POWER,
+    ALPHA_MASK_CUTOFF_DEFAULT, EMISSIVE_GBUFFER_LOG_MAX, FOLIAGE_EXT_CODE, GLASS_TRANSPARENT_OPACITY_MAX, MATERIAL_FLAG_ANTI_TILING, MATERIAL_FLAG_AO_TEXTURE,
+    MATERIAL_FLAG_EMISSIVE_TEXTURE, MATERIAL_FLAG_FOLIAGE, MATERIAL_FLAG_METALNESS_TEXTURE, MATERIAL_FLAG_REPEAT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS,
+    ROUGHNESS_FLOOR, TRIPLANAR_AXIS_ALIGN_COS, TRIPLANAR_BLEND_POWER,
 };
 
 /// Configuração global aplicada ao upload dos materiais (qualidade máxima de textura, relevo e
@@ -41,6 +41,12 @@ pub struct MaterialUploadConfig {
     pub normal_strength: f32,
     pub global_anti_tiling: bool,
     pub emissive_scale: f32,
+    /// Teto de resolução das texturas de casca/capitel da vegetação (prévia usa `<= 512`; captura usa `u32::MAX`).
+    pub veg_bark_max_side: u32,
+    /// Orçamento máximo de triângulos LOD0 próximos na prévia (`u32::MAX` na captura).
+    pub veg_near_tri_budget: u32,
+    /// Multiplicador das distâncias de troca LOD da vegetação (`1.0` na prévia; `2.5` em vídeo/captura).
+    pub veg_lod_dist_scale: f32,
 }
 
 impl Default for MaterialUploadConfig {
@@ -50,6 +56,9 @@ impl Default for MaterialUploadConfig {
             normal_strength: 1.0,
             global_anti_tiling: false,
             emissive_scale: 1.0,
+            veg_bark_max_side: u32::MAX,
+            veg_near_tri_budget: u32::MAX,
+            veg_lod_dist_scale: 1.0,
         }
     }
 }
@@ -70,6 +79,7 @@ pub fn effective_anti_tiling(repeat: bool, uv_source: UvSource, material_variati
     repeat && uv_source == UvSource::World && (material_variation || global_anti_tiling)
 }
 use crate::texture_cpu::CpuImage;
+use crate::texture_disk_cache::{CachedMipChain, CachedTexFormat};
 use crate::upload::{srgb_hex_to_linear, srgb_to_linear};
 
 /// Material na GPU: 128 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
@@ -153,6 +163,17 @@ impl MaterialGpu {
             material.texture_mapping.variation,
             config.global_anti_tiling,
         );
+        let foliage_trans = if !is_transparent_material(material.alpha_mode, material.opacity) {
+            material.optics.as_ref().map_or(0.0, |o| o.diffuse_transmission.clamp(0.0, 1.0))
+        } else {
+            0.0
+        };
+        let is_foliage = foliage_trans > 0.0;
+        let subsurface = material.subsurface.clamp(0.0, 1.0).max(foliage_trans);
+        let cutoff = material
+            .alpha_cutoff
+            .filter(|v| v.is_finite())
+            .map_or(ALPHA_MASK_CUTOFF_DEFAULT, |v| v.clamp(0.0, 1.0));
         Self {
             color: [color[0], color[1], color[2], material.opacity.clamp(0.0, 1.0)],
             params: [
@@ -165,14 +186,16 @@ impl MaterialGpu {
             offset: [
                 material.texture_mapping.offset_meters[0],
                 material.texture_mapping.offset_meters[1],
-                ALPHA_MASK_CUTOFF_DEFAULT,
+                cutoff,
                 material.ior.filter(|v| v.is_finite() && *v > 0.5).map_or(1.5, |v| v.clamp(1.0, 3.0)),
             ],
             flags: [
                 u32::from(material.alpha_mode == AlphaMode::Mask),
                 0,
                 0,
-                u32::from(material.texture_mapping.repeat) | if anti_tiling { MATERIAL_FLAG_ANTI_TILING } else { 0 },
+                u32::from(material.texture_mapping.repeat)
+                    | if anti_tiling { MATERIAL_FLAG_ANTI_TILING } else { 0 }
+                    | if is_foliage { MATERIAL_FLAG_FOLIAGE } else { 0 },
             ],
             emissive,
             ext: [
@@ -182,11 +205,11 @@ impl MaterialGpu {
                 } else {
                     crate::material_ext::CLEARCOAT_ROUGHNESS_DEFAULT
                 },
-                material.subsurface.clamp(0.0, 1.0),
+                subsurface,
                 crate::material_ext::SUBSURFACE_THICKNESS_DEFAULT,
             ],
             // Preenchido pelo upload com o AABB da malha (W74); sem malha, mantém a ordem histórica.
-            extents: [0.0; 4],
+            extents: [0.0, 0.0, 0.0, if is_foliage { FOLIAGE_EXT_CODE } else { 0.0 }],
         }
     }
 }
@@ -483,6 +506,8 @@ pub struct GpuTexture {
     pub view: wgpu::TextureView,
     /// Bytes de todos os níveis (orçamento do cache LRU).
     pub bytes: u64,
+    /// `true` quando o normal map está em `BC5_RG_UNORM` (shader reconstrói o Z unitário).
+    pub normal_bc5: bool,
     /// Mantida viva junto da `view`.
     pub texture: wgpu::Texture,
 }
@@ -533,7 +558,85 @@ pub fn create_gpu_texture(gpu: &GpuContext, label: &str, chain: &[CpuImage], srg
     }
     let bytes = chain.iter().map(|image| image.rgba.len() as u64).sum();
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    GpuTexture { view, bytes, texture }
+    GpuTexture {
+        view,
+        bytes,
+        normal_bc5: false,
+        texture,
+    }
+}
+
+/// Sobe uma cadeia já comprimida em blocos (`BC7` ou `BC5`) para a GPU.
+/// Devolve `None` se o dispositivo não aceitar compressão BC ou se a cadeia for inválida.
+#[must_use]
+pub fn create_gpu_texture_compressed(gpu: &GpuContext, label: &str, chain: &CachedMipChain) -> Option<GpuTexture> {
+    if !gpu.supports_bc || chain.levels.is_empty() {
+        return None;
+    }
+    let format = match chain.format {
+        CachedTexFormat::Bc7Srgb => wgpu::TextureFormat::Bc7RgbaUnormSrgb,
+        CachedTexFormat::Bc7Unorm => wgpu::TextureFormat::Bc7RgbaUnorm,
+        CachedTexFormat::Bc5RgUnorm => wgpu::TextureFormat::Bc5RgUnorm,
+        CachedTexFormat::Rgba8Srgb | CachedTexFormat::Rgba8Unorm => return None,
+    };
+    let base = &chain.levels[0];
+    if !crate::texture_bc::is_bc_compatible_size(base.width, base.height) {
+        return None;
+    }
+    for level in &chain.levels {
+        if level.data.len() != crate::texture_bc::bc_level_byte_len(level.width, level.height) {
+            return None;
+        }
+    }
+    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width: base.width,
+            height: base.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: chain.levels.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    for (level_idx, level) in chain.levels.iter().enumerate() {
+        let blocks_x = level.width.div_ceil(4);
+        let blocks_y = level.height.div_ceil(4);
+        // No wgpu, a cópia em textura comprimida precisa de extensão múltipla de bloco (4×4).
+        let copy_w = blocks_x * 4;
+        let copy_h = blocks_y * 4;
+        gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: level_idx as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &level.data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(blocks_x * 16),
+                rows_per_image: Some(blocks_y),
+            },
+            wgpu::Extent3d {
+                width: copy_w,
+                height: copy_h,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+    let bytes = chain.total_bytes();
+    let normal_bc5 = chain.format == CachedTexFormat::Bc5RgUnorm;
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    Some(GpuTexture {
+        view,
+        bytes,
+        normal_bc5,
+        texture,
+    })
 }
 
 /// Classifica um material para o passe forward transparente (`alpha-pass`, W47).
@@ -564,6 +667,16 @@ pub struct MaterialEntry {
     pub metal: Option<Arc<GpuTexture>>,
     pub ao: Option<Arc<GpuTexture>>,
     pub emissive: Option<Arc<GpuTexture>>,
+}
+
+/// Código do campo `MaterialGpu::flags[1]` para o normal map: `0` ausente, `1` RGBA8, `2` BC5 (reconstrói Z).
+#[must_use]
+pub(crate) const fn normal_texture_flag(normal_bc5: Option<bool>) -> u32 {
+    match normal_bc5 {
+        Some(true) => 2,
+        Some(false) => 1,
+        None => 0,
+    }
 }
 
 impl MaterialEntry {
@@ -603,9 +716,10 @@ impl MaterialEntry {
     ) -> Self {
         let repeat = self.gpu.flags[3] & MATERIAL_FLAG_REPEAT != 0;
         let anti_tiling = self.gpu.flags[3] & MATERIAL_FLAG_ANTI_TILING != 0;
-        self.gpu.flags[1] = u32::from(normal.is_some());
+        let foliage = self.gpu.flags[3] & MATERIAL_FLAG_FOLIAGE;
+        self.gpu.flags[1] = normal_texture_flag(normal.as_deref().map(|tex| tex.normal_bc5));
         self.gpu.flags[2] = u32::from(rough.is_some());
-        self.gpu.flags[3] = gbuffer_texture_flags_ext(repeat, metal.is_some(), ao.is_some(), emissive.is_some(), anti_tiling);
+        self.gpu.flags[3] = gbuffer_texture_flags_ext(repeat, metal.is_some(), ao.is_some(), emissive.is_some(), anti_tiling) | foliage;
         // Texturas planares (uvSource = world, mapping.w == 0) carregam a cor de amostra do material
         // como fallback e não devem ser tingidas em dobro; texturas embutidas de malha
         // (uvSource = mesh, mapping.w == 1) já chegam brancas por padrão e preservam o fator de cor
@@ -682,6 +796,12 @@ impl<V: Clone> ByteLru<V> {
         true
     }
 
+    /// `true` se a chave está residente (não conta como uso).
+    #[must_use]
+    pub fn contains(&self, key: &str) -> bool {
+        self.entries.contains_key(key)
+    }
+
     /// Busca e marca a entrada como usada agora.
     pub fn get(&mut self, key: &str) -> Option<V> {
         self.clock += 1;
@@ -718,16 +838,27 @@ impl<V: Clone> ByteLru<V> {
         }
     }
 
+    /// Remove todas as entradas cujo identificador começa com `prefix`.
+    pub fn remove_prefix(&mut self, prefix: &str) -> usize {
+        let mut removed_count = 0usize;
+        let mut removed_bytes = 0u64;
+        self.entries.retain(|k, v| {
+            if k.starts_with(prefix) {
+                removed_count += 1;
+                removed_bytes += v.cost;
+                false
+            } else {
+                true
+            }
+        });
+        self.bytes = self.bytes.saturating_sub(removed_bytes);
+        removed_count
+    }
+
     /// Remove todas as entradas residentes no cache GPU.
     pub fn clear(&mut self) {
         self.entries.clear();
         self.bytes = 0;
-    }
-
-    /// Verdadeiro se a chave está residente (sem marcar como usada).
-    #[must_use]
-    pub fn contains(&self, key: &str) -> bool {
-        self.entries.contains_key(key)
     }
 }
 
@@ -1076,5 +1207,41 @@ mod tests {
         assert!((sum - 1.0).abs() < 1e-5);
         assert!(weights_a.iter().all(|w| *w >= 0.0 && *w <= 1.0));
         assert!(taps_a[0] != taps_a[1] || taps_a[1] != taps_a[2]);
+    }
+
+    #[test]
+    fn normal_texture_flag_diferencia_ausente_rgba8_e_bc5() {
+        assert_eq!(normal_texture_flag(None), 0);
+        assert_eq!(normal_texture_flag(Some(false)), 1);
+        assert_eq!(normal_texture_flag(Some(true)), 2);
+    }
+
+    #[test]
+    fn material_gpu_paridade_com_regras_canonicas_da_biblioteca() {
+        // Valores produzidos por `glossDoContratoCanonico` / `metalDoMaterial` / `opacity`.
+        let casos: &[(&str, &str, f32, f32, f32, AlphaMode)] = &[
+            ("tinta_fosca", "#eae8e2", 0.075, 0.0, 1.0, AlphaMode::Opaque),
+            ("metal_aluminio", "#edeff2", 0.525, 1.0, 1.0, AlphaMode::Opaque),
+            ("vidro_incolor", "#cfe3ee", 0.9, 0.0, 0.25, AlphaMode::Blend),
+            ("espelho_polido", "#f4f6f8", 0.98, 1.0, 1.0, AlphaMode::Opaque),
+            ("laca_brilhante", "#f0f1f3", 0.6, 0.0, 1.0, AlphaMode::Opaque),
+        ];
+        for &(id, hex, gloss, metal, opacity, alpha_mode) in casos {
+            let mat = SceneMaterial {
+                id: id.to_owned(),
+                name: Some(id.to_owned()),
+                color: hex.to_owned(),
+                gloss,
+                opacity,
+                metalness: metal,
+                alpha_mode,
+                ..SceneMaterial::renderer_default()
+            };
+            let gpu = MaterialGpu::from_material(&mat);
+            let expected_rough = (1.0 - gloss.clamp(0.0, 1.0)).max(ROUGHNESS_FLOOR);
+            assert!((gpu.params[0] - expected_rough).abs() < 1e-6, "{id}: roughness");
+            assert!((gpu.params[1] - metal).abs() < 1e-6, "{id}: metalness");
+            assert!((gpu.color[3] - opacity).abs() < 1e-6, "{id}: opacity");
+        }
     }
 }

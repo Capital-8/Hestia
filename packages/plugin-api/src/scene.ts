@@ -19,13 +19,14 @@ export const SCENE_AXES: SceneAxes = { up: 'z', handedness: 'right', east: 'x', 
 
 export interface SceneMeshBinaryAttr {
   offset: number;
-  type: 'f32x3' | 'f32x2' | 'u32';
+  type: 'f32x4' | 'f32x3' | 'f32x2' | 'u32';
 }
 
 export interface SceneMeshBinaryLayout {
   positions?: SceneMeshBinaryAttr;
   normals?: SceneMeshBinaryAttr;
   uvs?: SceneMeshBinaryAttr;
+  windWeights?: SceneMeshBinaryAttr;
   indices?: SceneMeshBinaryAttr;
 }
 
@@ -46,6 +47,10 @@ export interface SceneMesh {
   normals?: number[];
   /** Coordenadas de textura por vértice (opcional). */
   uvs?: number[];
+  /** Pesos de vento por vértice (4 f32: tronco, galho, folha, altura); só vegetação. Fora do hash `HSM1`. */
+  windWeights?: number[];
+  /** Caixa local `[minX, minY, minZ, maxX, maxY, maxZ]`; nas plantas serve ao enquadramento e ao clique sem os arrays. */
+  aabb?: [number, number, number, number, number, number];
   indices: number[];
   groups: Array<{ start: number; count: number; materialId: MaterialId | null }>;
   /** Hash de conteúdo: igual = geometria igual, o plugin pode reaproveitar o que já tem. */

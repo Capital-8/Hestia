@@ -1,12 +1,16 @@
 /* eslint-disable max-lines -- a árvore do navegador reúne os três modos e os nós de vista da mesma apresentação; dividir espalharia a barra, os menus e a busca. */
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { DEFAULT_DISCIPLINE, areaPlansOf, planViewById, planViewsOfLevel, projectSheets, view3DPointOf, view3DPointsUsage, view3dViewOf, type AreaPlan, type Element, type Id, type Level, type Project, type SectionView, type SheetViewSource, type View3DPoint, type View3DView } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, areaPlansOf, planViewById, planViewsOfLevel, projectSheets, view3DPointOf, view3DPointsUsage, view3dViewOf, type AreaPlan, type Element, type Id, type Level, type Project, type SectionView, type View3DPoint, type View3DView } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { inserirDiagramaNaPrancha } from '../../editor/diagramaUnifilarAcoes.ts';
 import { fmtNum, t, useI18n, useT, type Dict, type Lang } from '../../editor/i18n.ts';
+import { legendaDePlacasDoNivel, niveisComPlacas, rotuloLegendaDoNivel } from '../../editor/legendaPlacas.ts';
 import { duplicateSheetCommand, addSheetAction } from '../../editor/sheetActions.ts';
+import { preventivoSheetSetAction } from '../../editor/sheetInsert.ts';
 import { moveSheetCommand } from '../../editor/sheetNumbering.ts';
-import { beginSheetDrag, endSheetDrag, SHEET_VIEW_MIME } from '../../editor/sheetDrag.ts';
+import { cameraOrbitaDaSalva } from '../../editor/vista3dSalva.ts';
+import { dragView } from './arraste.ts';
+import { EsquemasEDetalhesTree, NoFonte, useFontesDaPrancha } from './ParaPrancha.tsx';
 import { createAreaPlansForLevels, openAreaPlan } from '../../editor/areaPlanActions.ts';
 import { iconeDaDisciplina } from '../../editor/iconeDaDisciplina.ts';
 import { rotuloDaDisciplina } from '../../editor/planViewActions.ts';
@@ -19,8 +23,9 @@ import { duplicateViewAction } from '../../editor/sectionViewActions.ts';
 import { pedirConfirmacao } from '../../editor/confirmacaoPrompt.ts';
 import { Alternar, CampoTexto, Segmentado } from '../kit/index.ts';
 import { NivelDePlantas, PlantaDeDisciplinaNode, PlantaPadraoNode, menuDoNivel } from './PlantasDeDisciplina.tsx';
+import { DetalhamentosTree } from './Detalhamentos.tsx';
 import { chaveDaPreferencia, disciplinaDoNivel, gravarModoDeNavegacao, itemVisivel, lerModoDeNavegacao, marcaDaDisciplina, modoInicial, ordenarDisciplinas, rotuloComContagem, vistasDoProjeto, type ItemVista, type ModoNavegador } from './navModos.ts';
-import { Node, type DragData, type MenuItem } from './Tree.tsx';
+import { Node, type MenuItem } from './Tree.tsx';
 
 /** Diagrama unifilar de um quadro: duplo clique abre a prévia; arrastar leva a vista para a prancha. */
 function UnifilarNode({ nome, quadroId, ativaId }: { nome: string; quadroId: Id | null; ativaId: string | null }): ReactElement {
@@ -89,15 +94,6 @@ function areaDoItem(p: Project, item: ItemVista): AreaPlan | undefined {
   return areaPlansOf(p).find((x) => x.id === id);
 }
 
-/** Torna o nó arrastável para a prancha aberta (Revit: arrastar a vista do navegador para o *Sheet*). */
-const dragView = (view: SheetViewSource, label: string): DragData => ({
-  type: SHEET_VIEW_MIME,
-  value: JSON.stringify(view),
-  label,
-  onStart: () => beginSheetDrag({ view, label }),
-  onEnd: endSheetDrag,
-});
-
 /** Corte ou elevação: duplo clique abre; botão direito oferece abrir, renomear e excluir. */
 function SectionNode({ view }: { view: SectionView }): ReactElement {
   const { t } = useT();
@@ -147,7 +143,7 @@ function SectionNode({ view }: { view: SectionView }): ReactElement {
     { label: t('cvn_br_delete'), run: () => editor.deleteView(view.id), danger: true, sep: true },
   ];
   const dragLabel = view.kind === 'elevation' ? t('cvn_br_drag_elevation', { name: view.name }) : t('cvn_br_drag_section', { name: view.name });
-  return <Node id={`view:${view.id}`} label={label} icon={view.kind === 'section' ? 'section' : 'elevation'} bold={active} mark={marcaDaDisciplina(editor.project, DEFAULT_DISCIPLINE)} title={t('cvn_br_view_title')} onOpen={open} menu={menu} drag={dragView({ kind: 'section', sectionId: view.id }, dragLabel)} />;
+  return <Node id={`view:${view.id}`} label={label} icon={view.kind === 'columnSection' ? 'column' : view.kind === 'section' ? 'section' : 'elevation'} bold={active} mark={marcaDaDisciplina(editor.project, DEFAULT_DISCIPLINE)} title={t('cvn_br_view_title')} onOpen={open} menu={menu} drag={dragView({ kind: 'section', sectionId: view.id }, dragLabel)} />;
 }
 
 /** Mostra na barra de status o resultado (ou a recusa) de uma ação de ponto de vista 3D. */
@@ -286,7 +282,7 @@ export function Vista3dNode({ view }: { view: View3DView }): ReactElement {
     { label: t('cvn_br_rename'), run: start },
     { label: t('cvn_br_delete'), run: excluir, danger: true, sep: true },
   ];
-  return <Node id={`v3dv:${view.id}`} label={label} icon="cube" bold={active} mark={marcaDaDisciplina(editor.project, view.discipline ?? DEFAULT_DISCIPLINE)} title={t('cvn_br_3d_saved_title')} onOpen={open} menu={menu} />;
+  return <Node id={`v3dv:${view.id}`} label={label} icon="cube" bold={active} mark={marcaDaDisciplina(editor.project, view.discipline ?? DEFAULT_DISCIPLINE)} title={t('cvn_br_3d_saved_title')} onOpen={open} menu={menu} drag={dragView({ kind: '3d', camera: cameraOrbitaDaSalva(view.camera), viewId: view.id }, view.name)} />;
 }
 
 /** Nova vista 3D salva com a câmera atual; abre a cópia. */
@@ -670,12 +666,35 @@ function BarraDoNavegador({ modo, onModo, busca, onBusca, soForaDePrancha, onSoF
   );
 }
 
+/** Legendas elétricas e de incêndio dos pavimentos sem placas: só se arrastam para a folha. */
+function OutrasLegendas({ comPlacas }: { comPlacas: readonly Id[] }): ReactElement {
+  const { grupos } = useFontesDaPrancha();
+  const fontes = grupos.find((g) => g.tipo === 'legend')?.fontes ?? [];
+  return <>{fontes.filter((f) => f.view.kind !== 'mepLegend' || !comPlacas.includes(f.view.levelId ?? '')).map((f) => <NoFonte key={f.key} fonte={f} />)}</>;
+}
+
+/** Legendas do projeto: uma de sinalização por pavimento com placas; o duplo clique coloca na prancha (mesmo número da chamada). */
+function NoLegendas(): ReactElement {
+  const { t, lang } = useT();
+  const p = useProject();
+  const niveis = useMemo(() => niveisComPlacas(p), [p]);
+  return (
+    <Node id="g:legends" label={rotuloComContagem(t('cvn_br_legends_node'), niveis.length)} group empty={t('m99_legenda_nenhuma')}>
+      {niveis.map((n) => (
+        <Node key={n.levelId} id={`legend:${n.levelId}`} label={rotuloLegendaDoNivel(lang, n.nome)} icon="schedule" title={t('m99_legenda_no', { nivel: n.nome })} onOpen={() => legendaDePlacasDoNivel(editor.store, n.levelId)} drag={dragView({ kind: 'mepLegend', levelId: n.levelId }, rotuloLegendaDoNivel(lang, n.nome))} />
+      ))}
+      <OutrasLegendas comPlacas={niveis.map((n) => n.levelId)} />
+    </Node>
+  );
+}
+
 export function ViewsTree(): ReactElement {
   const { t } = useT();
   const p = useProject();
   const view = useUi((s) => s.view);
   const sectionId = useUi((s) => s.sectionId);
   const view3dViewId = useUi((s) => s.view3dViewId);
+  const detalheElementId = useUi((s) => s.detalheElementId);
   const levelId = useUi((s) => s.levelId);
   const planKind = useUi((s) => s.planKind);
   const areaPlanId = useUi((s) => s.areaPlanId);
@@ -687,9 +706,9 @@ export function ViewsTree(): ReactElement {
   const [soForaDePrancha, setSoForaDePrancha] = useState(false);
   const modo = modoSalvo ?? modoInicial(p);
   const ativaId = useMemo(() => {
-    const id = identityOfFields({ view, levelId, sectionId, planKind, areaPlanId, planViewId, view3dViewId });
+    const id = identityOfFields({ view, levelId, sectionId, planKind, areaPlanId, planViewId, view3dViewId, detalheElementId });
     return id ? viewKey(id) : null;
-  }, [view, levelId, sectionId, planKind, areaPlanId, planViewId, view3dViewId]);
+  }, [view, levelId, sectionId, planKind, areaPlanId, planViewId, view3dViewId, detalheElementId]);
   const raiz = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const no = raiz.current?.querySelector<HTMLElement>(`[data-node="${ativaId}"]`);
@@ -706,14 +725,33 @@ export function ViewsTree(): ReactElement {
         {modo === 'tipo' ? <VistasPorTipo busca={busca} soForaDePrancha={soForaDePrancha} ativaId={ativaId} /> : modo === 'disciplina' ? <VistasPorDisciplina busca={busca} soForaDePrancha={soForaDePrancha} ativaId={ativaId} /> : <VistasPorPavimento busca={busca} soForaDePrancha={soForaDePrancha} ativaId={ativaId} />}
         <Node id="g:ceilings" label={rotuloComContagem(t('cvn_br_ceiling_plans_node'), 0)} icon="plan" group empty={t('cvn_br_ceiling_empty')} />
         <Node id="g:draft" label={rotuloComContagem(t('cvn_br_drafting_node'), 0)} group empty={t('cvn_br_not_available')} />
-        <Node id="g:legends" label={rotuloComContagem(t('cvn_br_legends_node'), 0)} group empty={t('cvn_br_not_available')} />
+        <NoLegendas />
+        <DetalhamentosTree />
+        <EsquemasEDetalhesTree />
       </Node>
     </div>
   );
 }
 
+/** Janela de tabela do navegador -> quadro correspondente na prancha (chave de `gruposDeVistas`). */
+const FONTE_DA_TABELA: Readonly<Record<string, string>> = {
+  roomSchedule: 'sched:rooms',
+  stairSchedule: 'sched:stairs',
+  rampSchedule: 'sched:ramps',
+  guardaCorpoSchedule: 'sched:railings',
+  ceilingSchedule: 'sched:ceilings',
+  slabSchedule: 'sched:slabs',
+  schedule: 'sched:walls',
+  floorSchedule: 'sched:floors',
+  openingSchedule: 'sched:openings',
+  roofSchedule: 'sched:roofs',
+  quantitativosEletricos: 'table:eletrico',
+  quantitativosHidraulicos: 'table:hidraulico',
+};
+
 /** Tabelas do projeto: o duplo clique abre o diálogo (as colunas e a exportação CSV ficam nele). */
-export function SchedulesTree(): ReactElement {
+function LinhasDeTabelas(): ReactElement {
+  const { fontes } = useFontesDaPrancha();
   const { t, lang } = useT();
   const p = useProject();
   // Uma passada por versão dos elementos (a tabela pedia a contagem com 15 varreduras a cada edição do projeto).
@@ -734,6 +772,7 @@ export function SchedulesTree(): ReactElement {
     { label: t('cvn_br_sched_floors'), dialog: 'floorSchedule', n: count('floor') },
     { label: t('cvn_br_sched_openings'), dialog: 'openingSchedule', n: count('door', 'window') },
     { label: t('cvn_br_sched_roofs'), dialog: 'roofSchedule', n: count('roof') },
+    { label: t('veg_menu_schedule'), dialog: 'vegetacaoSchedule', n: count('planta', 'espalhamento') },
     { label: t('sched_title_column'), dialog: 'columnSchedule', n: count('column') },
     { label: t('sched_title_beam'), dialog: 'beamSchedule', n: count('beam') },
     { label: t('sched_title_footing'), dialog: 'footingSchedule', n: count('footing') },
@@ -742,15 +781,29 @@ export function SchedulesTree(): ReactElement {
     { label: t('cvs_ins_table_electrical'), dialog: 'quantitativosEletricos', n: count('component') },
     { label: t('cvs_ins_table_hydraulic'), dialog: 'quantitativosHidraulicos', n: count('component') },
   ];
+  const daLinha = new Set(Object.values(FONTE_DA_TABELA));
+  // Quadros que vão em prancha e não têm janela própria (áreas, aço, cargas por quadro, preventivo...).
+  const outros = [...fontes.values()].filter((f) => !daLinha.has(f.key) && /^(sched|table|load|preventivo):/.test(f.key));
   return (
-    <Node id="g:schedules" label={t('cvn_br_schedules_node')} icon="schedule" group>
+    <>
       {rows.map((r) => {
         const open = (): void => useUi.setState({ dialog: r.dialog, dialogArg: null });
         const title = r.n === 1
           ? t('cvn_br_sched_count_one', { n: fmtNum(r.n, 0, lang) })
           : t('cvn_br_sched_count_many', { n: fmtNum(r.n, 0, lang) });
-        return <Node key={r.dialog} id={`sch:${r.dialog}`} label={r.label} icon="schedule" title={title} onOpen={open} menu={[{ label: t('btn_open'), run: open }]} />;
+        const fonte = fontes.get(FONTE_DA_TABELA[r.dialog ?? ''] ?? '');
+        return <Node key={r.dialog} id={`sch:${r.dialog}`} label={r.label} icon="schedule" title={fonte ? `${title} · ${t('cvn_br_drag_hint')}` : title} onOpen={open} menu={[{ label: t('btn_open'), run: open }]} {...(fonte ? { drag: dragView(fonte.view, r.label) } : {})} />;
       })}
+      {outros.map((f) => <NoFonte key={f.key} fonte={f} />)}
+    </>
+  );
+}
+
+export function SchedulesTree(): ReactElement {
+  const { t } = useT();
+  return (
+    <Node id="g:schedules" label={t('cvn_br_schedules_node')} icon="schedule" group>
+      <LinhasDeTabelas />
     </Node>
   );
 }
@@ -788,6 +841,20 @@ export function SheetsTree(): ReactElement {
       empty={t('cvn_br_sheets_empty')}
       menu={[
         { label: t('cvn_br_new_sheet'), run: () => sheetAction(() => openSheet(addSheetAction(editor.store)), t('cvn_br_sheet_created')) },
+        {
+          label: t('prevp_new_sheet_set'),
+          run: () => {
+            try {
+              const ids = preventivoSheetSetAction(editor.store);
+              const first = ids[0];
+              if (first) openSheet(first);
+              say(t('prevp_sheet_set_done', { n: ids.length }));
+            } catch (e) {
+              say(e instanceof Error ? e.message : t('cvn_vp_operation_refused'));
+            }
+          },
+        },
+        { label: t('selo_data_open'), run: () => useUi.setState({ dialog: 'titleData', dialogArg: null }) },
         { label: t('prn29_sheet_templates'), run: () => useUi.setState({ dialog: 'sheetTemplates', dialogArg: null }) },
         { label: t('prn29_stamp_editor'), run: () => useUi.setState({ dialog: 'stampEditor', dialogArg: null }) },
         { label: t('cvn_br_renumber_sheets'), disabled: sheets.length === 0, run: () => useUi.setState({ dialog: 'renumberSheets', dialogArg: null }) },

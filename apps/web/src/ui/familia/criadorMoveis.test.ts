@@ -70,16 +70,15 @@ describe('ponto de partida', () => {
     expect(pontoDePartida('cozinha').caixaria).toBeDefined();
   });
 
-  it('tipos sem modelo abrem um corpo simples paramétrico editável', () => {
-    for (const id of ['cabeceira'] as const) {
-      const familia = pontoDePartida(id, { nome: id });
-      expect(familia.criadorTipo, id).toBe(id);
-      expect(familia.corpos?.length, id).toBeGreaterThan(0);
-      expect(familia.pecas, id).toEqual([]);
-      expect(familia.parametros.map((p) => p.id), id).toEqual(['L', 'A', 'P']);
-      expect(familia.corpos?.every((c) => c.forma.tipo === 'extrusao'), id).toBe(true);
-      expect(validarFamilia(familia).filter((p) => p.nivel === 'erro'), id).toEqual([]);
-    }
+  it('cabeceira abre com modelos, peças reais na lista e corpo paramétrico editável', () => {
+    const familia = pontoDePartida('cabeceira', { nome: 'cabeceira' });
+    expect(familia.criadorTipo).toBe('cabeceira');
+    expect(familia.corpos?.length).toBeGreaterThan(0);
+    expect(familia.pecas.length).toBeGreaterThan(0);
+    expect(familia.tipos.map((t) => t.id)).toEqual(['estofada', 'madeira', 'painel', 'capitone']);
+    expect(familia.parametros.map((p) => p.id)).toEqual(expect.arrayContaining(['L', 'A', 'P', 'acab']));
+    expect(familia.corpos?.every((c) => c.forma.tipo === 'extrusao')).toBe(true);
+    expect(validarFamilia(familia).filter((p) => p.nivel === 'erro')).toEqual([]);
   });
 
   it('os tipos com gerador abrem o gerador correspondente', () => {

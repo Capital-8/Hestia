@@ -759,12 +759,36 @@ pub struct Clouds {
     /// (não à luz da cena). Ausente = [`LAYERED_SKY_BOOST_DEFAULT`] no céu em camadas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sky_boost: Option<f64>,
+    /// Mistura de regimes e nuvens finas/esfumaçadas (aditivo, 0..1): `0` reproduz o céu legado
+    /// bit a bit; ausente usa [`DEFAULT_CLOUD_WISPINESS`] modulado por `variety`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wispiness: Option<f64>,
 }
 
 /// Névoa padrão do céu em camadas (dia limpo; o céu de sempre equivale a 0,5).
 pub const LAYERED_HAZE_DEFAULT: f64 = 0.2;
 /// Realce padrão do céu em camadas.
 pub const LAYERED_SKY_BOOST_DEFAULT: f64 = 0.3;
+/// Intensidade padrão da mistura de nuvens volumosas e nuvens finas/esfumaçadas.
+pub const DEFAULT_CLOUD_WISPINESS: f64 = 0.6;
+
+/// Calcula a intensidade efetiva de variedade/translucidez em `[0, 1]`.
+/// Com `effective_variety == 0` ou `wispiness_override == Some(0)`, retorna exatamente `0.0`
+/// (reproduzindo o céu legado bit a bit).
+#[must_use]
+pub fn effective_wispiness_value(effective_variety: f32, wispiness_override: Option<f32>) -> f32 {
+    let v = effective_variety.clamp(0.0, 1.0);
+    if v <= 0.0 {
+        return 0.0;
+    }
+    let base = wispiness_override.unwrap_or(DEFAULT_CLOUD_WISPINESS as f32).clamp(0.0, 1.0);
+    if base <= 0.0 {
+        return 0.0;
+    }
+    let gate = (v / 0.25).clamp(0.0, 1.0);
+    let smooth = gate * gate * (3.0 - 2.0 * gate);
+    (base * smooth).clamp(0.0, 1.0)
+}
 
 /// Valores aceitos em `atmosphere.clouds.style`.
 pub const CLOUD_STYLES: [&str; 1] = ["layered"];
@@ -803,6 +827,12 @@ impl Clouds {
             0.0
         }
     }
+
+    /// Intensidade efetiva do campo multi-regime e nuvens finas/esfumaçadas em `[0, 1]`.
+    #[must_use]
+    pub fn effective_wispiness(&self, effective_variety: f32) -> f32 {
+        effective_wispiness_value(effective_variety, self.wispiness.map(|v| v as f32))
+    }
 }
 
 impl Default for Clouds {
@@ -822,6 +852,7 @@ impl Default for Clouds {
             preset: None,
             haze: None,
             sky_boost: None,
+            wispiness: None,
         }
     }
 }
@@ -856,6 +887,9 @@ impl Clouds {
         }
         if let Some(boost) = self.sky_boost {
             range("atmosphere.clouds.skyBoost", boost, 0.0, 1.0, push);
+        }
+        if let Some(wispiness) = self.wispiness {
+            range("atmosphere.clouds.wispiness", wispiness, 0.0, 1.0, push);
         }
     }
 }
@@ -1019,6 +1053,11 @@ pub struct Skybox {
     pub rotation: f64,
     pub brightness: f64,
     pub sun_from_brightest: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_as_lighting: Option<bool>,
+    /// Desenha a imagem como fundo (0.3.0, aditivo). `None` = `true`; `false` = fundo liso neutro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_background: Option<bool>,
 }
 
 impl Default for Skybox {
@@ -1028,6 +1067,28 @@ impl Default for Skybox {
             rotation: 0.0,
             brightness: 1.0,
             sun_from_brightest: true,
+            use_as_lighting: None,
+            show_background: None,
+        }
+    }
+}
+
+impl Skybox {
+    /// `true` quando o mapa 360 também ilumina a cena (`useAsLighting` ausente = ligado).
+    #[must_use]
+    pub const fn use_as_lighting_enabled(&self) -> bool {
+        match self.use_as_lighting {
+            Some(v) => v,
+            None => true,
+        }
+    }
+
+    /// `true` quando a imagem aparece como fundo (`showBackground` ausente = ligado).
+    #[must_use]
+    pub const fn show_background_enabled(&self) -> bool {
+        match self.show_background {
+            Some(v) => v,
+            None => true,
         }
     }
 }
@@ -1333,8 +1394,8 @@ pub const MOVING_RENDER_SCALE_MIN: u32 = 50;
 // spec: ficha G-upscale (2026-11-28) — 100 % = resolução nativa sem upscale.
 pub const MOVING_RENDER_SCALE_MAX: u32 = 100;
 /// Escala padrão de renderização em movimento (% por eixo).
-// spec: ficha G-upscale (2026-11-28) — padrão de 67 % (estilo Enscape).
-pub const MOVING_RENDER_SCALE_DEFAULT: u32 = 67;
+// fonte: medição de 2026-12-28 na RX 580 — 50 % leva o atraso do gesto de 142 para 59 ms (transporte do quadro até a tela).
+pub const MOVING_RENDER_SCALE_DEFAULT: u32 = 50;
 impl SharpnessSettings {
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("quality.sharpness.strength", self.strength, 0.0, SHARPNESS_STRENGTH_MAX, push);
@@ -1362,7 +1423,7 @@ pub struct Quality {
     /// Refino em repouso (ficha G-repouso): aditivo, ausente = ligado até `capture` e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_refinement: Option<IdleRefinementSettings>,
-    /// Escala interna de renderização em movimento (`50..=100 %`, padrão `67 %`; aditivo `G-upscale`).
+    /// Escala interna de renderização em movimento (`50..=100 %`, padrão `50 %`; aditivo `G-upscale`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving_render_scale: Option<u32>,
     /// Nitidez adaptativa depois do TAA (ficha W76): aditiva, ausente = ligada com força 0,4 e
@@ -1377,6 +1438,10 @@ pub struct Quality {
     /// ausente = `auto` e preserva o `settingsHash` existente.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_level: Option<crate::niveis::EscolhaNivelMaquina>,
+    /// Névoa na prévia (aditivo, de sessão): `false` desliga a névoa/raios de sol só na prévia interativa; a
+    /// captura segue a cena. Ausente = ligada e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_fog: Option<bool>,
 }
 
 impl Default for Quality {
@@ -1396,11 +1461,18 @@ impl Default for Quality {
             sharpness: None,
             ai_denoise: None,
             machine_level: None,
+            preview_fog: None,
         }
     }
 }
 
 impl Quality {
+    /// Névoa na prévia interativa (ausente = ligada). Não vale para a captura.
+    #[must_use]
+    pub fn preview_fog_enabled(&self) -> bool {
+        self.preview_fog.unwrap_or(true)
+    }
+
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         if !matches!(self.max_fps, 0 | 30 | 60) {
             push("quality.maxFps", format!("maxFps = {} deve ser 0, 30 ou 60", self.max_fps));
@@ -1456,7 +1528,7 @@ impl Quality {
         self.idle_refinement_enabled() && self.idle_refinement_max_level() == IdleRefinementLevel::Pathtrace
     }
 
-    /// Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`).
+    /// Escala interna de renderização em movimento (`50..=100 %`; ausente = `50 %`).
     #[must_use]
     pub fn moving_render_scale_pct(&self) -> u32 {
         self.moving_render_scale
@@ -1898,6 +1970,20 @@ mod tests {
         assert!(contradictory.validate().iter().any(|issue| issue.field == "atmosphere.exposure.mode"));
     }
 
+    #[test]
+    fn nevoa_na_previa_e_aditiva_e_ausente_fica_ligada() {
+        let mut settings = RenderSettings::default();
+        assert!(settings.quality.preview_fog_enabled());
+        let fio = serde_json::to_value(&settings).expect("serializa");
+        assert!(fio["quality"].get("previewFog").is_none(), "ausente não entra no fio nem no hash");
+        settings.quality.preview_fog = Some(false);
+        let fio = serde_json::to_value(&settings).expect("serializa");
+        assert_eq!(fio["quality"]["previewFog"], false);
+        let volta: RenderSettings = serde_json::from_value(fio).expect("lê");
+        assert!(!volta.quality.preview_fog_enabled());
+        assert!(volta.atmosphere.volumetric_enabled(), "a névoa da cena (captura) não muda");
+    }
+
     /// W59: `atmosphere.volumetric` é aditivo; ausente = ligado com intensidade 0,5 (densidade
     /// padrão da W58) e o hash de ouro continua o mesmo.
     #[test]
@@ -2207,7 +2293,7 @@ mod tests {
     fn moving_render_scale_e_aditivo_e_valida_faixa_50_100() {
         let mut s = legacy();
         assert_eq!(s.quality.moving_render_scale, None);
-        assert_eq!(s.quality.moving_render_scale_pct(), 67);
+        assert_eq!(s.quality.moving_render_scale_pct(), 50);
         assert_eq!(s.settings_hash(), LEGACY_HASH);
 
         s.quality.moving_render_scale = Some(80);
@@ -2325,5 +2411,26 @@ mod tests {
         assert!(!night.atmosphere.grade.effective_night_look());
         assert_eq!(night.atmosphere.exposure.ev, -15.0);
         assert_eq!(night.validate(), Vec::new());
+    }
+
+    #[test]
+    fn wispiness_e_aditivo_valida_faixa_e_zera_com_variety_zero() {
+        let base = legacy();
+        assert_eq!(base.atmosphere.clouds.wispiness, None);
+        assert_eq!(base.settings_hash(), LEGACY_HASH);
+        assert!(!base.to_canonical_string().contains("\"wispiness\""));
+        assert_eq!(base.atmosphere.clouds.effective_wispiness(0.0), 0.0);
+        assert!((base.atmosphere.clouds.effective_wispiness(0.5) - DEFAULT_CLOUD_WISPINESS as f32).abs() < 1e-6);
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["atmosphere"]["clouds"]["wispiness"] = serde_json::json!(0.0);
+        let zero = RenderSettings::from_json_str(&value.to_string()).expect("wispiness 0");
+        assert_eq!(zero.atmosphere.clouds.effective_wispiness(0.5), 0.0);
+        assert_eq!(zero.validate(), Vec::new());
+        assert_ne!(zero.settings_hash(), LEGACY_HASH);
+
+        value["atmosphere"]["clouds"]["wispiness"] = serde_json::json!(1.4);
+        let bad = RenderSettings::from_json_str(&value.to_string()).expect("wispiness inválida");
+        assert!(bad.validate().iter().any(|e| e.field == "atmosphere.clouds.wispiness"));
     }
 }

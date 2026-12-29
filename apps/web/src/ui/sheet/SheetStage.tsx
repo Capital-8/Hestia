@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { projectView3DPoints, sheetDimsMm, sheetInnerBox, sheetOf, viewportBox, type SheetViewport } from '@hestia/model';
-import { buildSheetLayers, lazyDrawListOfLayers } from '@hestia/render';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT, type TextLike } from '../../editor/i18n.ts';
 import { alignViewportsAction, distributeViewportsAction, type AlignMode } from '../../editor/sheetAlign.ts';
 import { fitViewportAction, moveViewportContentAction, resizeViewportAction, setViewportScaleAction, setViewportView3DPointAction, toggleViewportLockAction } from '../../editor/sheetActions.ts';
+import { SheetAvisosCaixa } from './SheetAvisosCaixa.tsx';
 import { SheetCanvas } from './SheetCanvas.tsx';
 import { SheetControlBar } from './SheetControlBar.tsx';
 import { panBy } from './sheetCamera.ts';
 import { commitMove, commitNudge, commitRemove } from './sheetCommit.ts';
-import { cursorForHandle, hitBox, hitHandle, type HandleId, type PaperBox } from './sheetSelection.ts';
+import { cursorDaPrancha, hitBox, hitHandle, type HandleId, type PaperBox } from './sheetSelection.ts';
 import { movedBoxes, resolveGesture, type GestureContext, type SheetGesture } from './sheetGestures.ts';
 import { gestoDoBotaoNaPrancha } from './sheetGestoBotao.ts';
 import { useSheetAlign } from './useSheetAlign.ts';
@@ -20,6 +20,7 @@ import { useSheetKeys } from './useSheetKeys.ts';
 import { useSheetMove } from './useSheetMove.ts';
 import { useSheetPrefetch } from './useSheetPrefetch.ts';
 import { useSheetSnapLines } from './useSheetSnapLines.ts';
+import { useSheetStageLayers } from './useSheetStageLayers.ts';
 
 const say = (status: TextLike): void => useUi.setState({ status });
 const refused = (e: unknown): TextLike => (e instanceof Error ? e.message : { key: 'cvs_refused' });
@@ -30,10 +31,19 @@ const refused = (e: unknown): TextLike => (e instanceof Error ? e.message : { ke
  * Mover e Alinhar. O gesto de cada botão está em `sheetGestoBotao.ts`.
  * Cada gesto grava um único passo de desfazer ao soltar o ponteiro; durante o arraste só o preview muda.
  */
-export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
-  const p = useProject();
+export function SheetStage({ sheetId, ativo = true }: { sheetId: string; ativo?: boolean }): ReactElement {
+  const pStore = useProject();
+  const pRef = useRef(pStore);
+  const vRef = useRef(editor.store.version);
+  if (ativo) {
+    pRef.current = pStore;
+    vRef.current = editor.store.version;
+  }
+  const p = pRef.current;
+  const versao = vRef.current;
   const { t, lang } = useT();
-  const sheet = sheetOf(p, sheetId);
+  const sheetBase = sheetOf(p, sheetId);
+  const { sheetEfetiva: sheet, layers, list, pending3dIds } = useSheetStageLayers(p, sheetId, sheetBase, lang, ativo, versao);
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const space = useRef(false);
@@ -50,10 +60,7 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
   const [grid, setGrid] = useState(false);
   const [snap, setSnap] = useState(true);
   const [fitScale, setFitScale] = useState(true);
-
-  // Camadas por vista com cache (desenho de cada vista só é refeito quando o modelo ou a vista mudam); `list` = coordenadas de papel.
-  const layers = useMemo(() => buildSheetLayers(p, sheetId, lang), [p, sheetId, lang]);
-  const list = useMemo(() => (layers ? lazyDrawListOfLayers(layers) : null), [layers]);
+  const [aplicarTodosEscala, setAplicarTodosEscala] = useState(false);
   const paper = useMemo(() => (sheet ? sheetDimsMm(sheet) : { w: 420, h: 297 }), [sheet]);
   const { view, camera, setCamera, fit, zoomStep, actualSize, zoomTo, paperAt } = useSheetCamera(sheetId, paper, boxRef);
 
@@ -73,7 +80,7 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
   const move = useSheetMove({ sheet: sheet ?? null, sheetId, drawList: list, zoom: camera.zoom, selection: sel, setSelection: setSel });
   const getSnapLines = useSheetSnapLines(sheet ?? null, list);
 
-  useSheetPrefetch(p, sheet ?? null);
+  useSheetPrefetch(p, sheet ?? null, ativo);
   const drop = useSheetDrop({
     sheetId,
     sheet: sheet ?? null,
@@ -82,7 +89,7 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
     zoom: camera.zoom,
     snap,
     grid,
-    onAdded: (id) => setSel([id]),
+    onAdded: (ids) => setSel(ids),
   });
 
   const zoomToSelection = useCallback(() => {
@@ -216,7 +223,7 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
     if (g.kind === 'move') {
       const first = g.start[g.ids[0]!]!;
       if (Math.abs(g.box.x - first.x) < 1e-6 && Math.abs(g.box.y - first.y) < 1e-6) {
-        // Clique sem arrasto numa seleção múltipla: passa a selecionar só a vista clicada (como no Revit).
+        // Clique sem arrasto numa seleção múltipla: passa a selecionar só a vista clicada.
         if (!e.shiftKey && sel.length > 1) setSel([g.clicked]);
         return;
       }
@@ -328,24 +335,11 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
     say(err ?? { key: 'cvs_distributed' });
   };
 
-  const cursor = align.on || move.on
-    ? 'crosshair'
-    : gesture?.kind === 'pan'
-      ? 'grabbing'
-      : hoverHandle
-        ? cursorForHandle(hoverHandle)
-        : gesture?.kind === 'resize'
-          ? cursorForHandle(gesture.handle)
-          : gesture?.kind === 'move'
-            ? 'move'
-            : gesture?.kind === 'content'
-              ? 'grabbing'
-              : hover
-                ? 'move'
-                : 'default';
+  const cursor = cursorDaPrancha({ align: align.on, move: move.on, gesture: gesture?.kind ?? null, resizeHandle: gesture?.kind === 'resize' ? gesture.handle : null, hoverHandle, hover: hover !== null });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
+      <SheetAvisosCaixa p={p} sheet={sheet} />
       <div
         ref={boxRef}
         className="sheet-stage"
@@ -376,6 +370,7 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
           showGrid={grid}
           hovered={hover}
           cursor={cursor}
+          pending3dIds={pending3dIds}
           svgRef={svgRef}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -418,9 +413,11 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
         onToggleGrid={() => setGrid((v) => !v)}
         onToggleSnap={() => setSnap((v) => !v)}
         onToggleFitScale={() => setFitScale((v) => !v)}
+        aplicarTodos={aplicarTodosEscala}
+        onToggleAplicarTodos={() => setAplicarTodosEscala((v) => !v)}
         onScale={(s) => {
           if (!single) return;
-          const err = setViewportScaleAction(editor.store, sheetId, single.id, s, fitScale);
+          const err = setViewportScaleAction(editor.store, sheetId, single.id, s, fitScale, aplicarTodosEscala && single.view.kind === 'armaduraDetail' && single.view.desenho !== undefined);
           say(err ?? { key: 'cvs_scale_changed', args: { scale: s } });
         }}
         onToggleClip={() => patchSelected({ clip: single?.clip === false ? true : false }, t('cvs_undo_crop'))}

@@ -1,0 +1,76 @@
+/* Janela de penas: só tokens do tema. */
+/* Mesma altura em todas as abas: a janela não encolhe ao trocar. */
+.pen-painel { min-height: min(580px, 64vh); }
+.pen-aba { display: flex; flex-direction: column; gap: 10px; }
+.pen-tabelas { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: auto; }
+.pen-tabela th, .pen-tabela td { padding: 2px 6px; }
+.pen-nome { text-align: left; cursor: pointer; font-weight: 500; white-space: normal; max-width: 200px; user-select: none; }
+.pen-nome-conjunto { width: 200px; }
+.pen-tabela { width: 100%; }
+.pen-tabela .btn { padding: 0 6px; font-size: 11px; white-space: nowrap; }
+.pen-folha svg { max-width: 100%; height: auto; }
+.pen-linha:hover .pen-nome { color: var(--accent); }
+.pen-linha.escolhida { background: var(--accent-soft); }
+.pen-linha.escolhida .pen-nome { color: var(--accent); }
+.pen-vazio { background: var(--bg-soft, transparent); }
+.pen-saida { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pen-cor { width: 36px; height: 24px; padding: 0; }
+.pen-previa { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; }
+.pen-previa-svg { width: 100%; height: auto; color: var(--fg); background: var(--bg-elev, transparent); border: 1px solid var(--line-strong); border-radius: 4px; }
+.pen-folha { max-height: 420px; overflow: auto; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg-elev, transparent); color: var(--fg); }
+.pen-ls-grid { display: grid; grid-template-columns: 1fr 1fr 220px; gap: 12px; align-items: start; }
+.pen-ls-previa { min-width: 0; }
+
+.pen-grupo th { padding-top: 10px; color: var(--accent); text-align: left; }
+
+/* Camadas por função: barra de penas, grade e corte. */
+.pen-barra { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+.pen-rapida { display: inline-flex; flex-direction: column; align-items: center; width: 88px; padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--sheet); color: var(--fg); font: 600 12px var(--font-mono); cursor: pointer; }
+.pen-rapida:hover:not(:disabled) { border-color: var(--accent); }
+.pen-rapida.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.pen-rapida small { color: var(--fg-faint); font-weight: 400; }
+.pen-rapida:disabled { opacity: 0.55; cursor: default; }
+.pen-comeco { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; color: var(--fg-soft); }
+.pen-duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 460px); gap: 16px; align-items: start; }
+.pen-lado { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pen-grade { width: 100%; user-select: none; outline: none; }
+.pen-grade:focus-visible { box-shadow: 0 0 0 2px var(--accent-soft); }
+.pen-grade thead th { cursor: pointer; text-align: center; }
+.pen-grade thead th:first-child { cursor: default; text-align: left; }
+.pen-grade thead th.on { color: var(--accent); }
+.pen-grade tbody th { padding: 6px 4px; font-weight: 500; text-align: left; white-space: nowrap; }
+.pen-grade td { padding: 2px; }
+.pen-grade td.col { background: var(--accent-soft); }
+.pen-grade .pen-contorno > * { border-top: 2px solid var(--line-strong); font-weight: 600; }
+.pen-cel { display: block; width: 64px; margin: auto; padding: 4px 6px; border: 1px solid transparent; border-radius: 3px; font-family: var(--font-mono); text-align: right; cursor: cell; }
+.pen-cel.segue { color: var(--fg-faint); }
+.pen-cel.nao { color: var(--fg-faint); text-align: center; cursor: default; }
+.pen-cel.todos { background: var(--sheet); border-color: var(--line-strong); }
+.pen-cel.propria { color: var(--accent); font-weight: 700; }
+.pen-cel.escolhida { background: var(--sheet); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.pen-amostra { display: inline-block; width: 13px; height: 13px; margin-right: 7px; border: 1px solid var(--line-strong); vertical-align: -2px; background: var(--pen-f); }
+.pen-f-structure { --pen-f: #c9ced3; }
+.pen-f-substrate { --pen-f: #e4d8c2; }
+.pen-f-thermal { --pen-f: #f6e3a1; }
+.pen-f-membrane { --pen-f: #8fb7d8; }
+.pen-f-finish1 { --pen-f: #d9a488; }
+.pen-f-finish2 { --pen-f: #f1ece4; }
+.pen-f-contorno { --pen-f: var(--fg); }
+/* O corte é papel: fundo e traço claros nos dois temas. */
+.pen-corte { width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 4px; background: #fff; }
+.pen-corte text { fill: #1b2733; font-size: 12px; }
+.pen-corte .pen-corte-nome { font-weight: 600; }
+.pen-camada { fill: var(--pen-f); cursor: pointer; }
+.pen-camada-escolhida { fill: none; stroke: #0078d4; stroke-width: 2; stroke-dasharray: 5 3; pointer-events: none; }
+.pen-traco { fill: none; stroke: currentColor; pointer-events: none; }
+.pen-corte .pen-traco { stroke: #111; }
+.pen-corte .pen-traco.escolhido { stroke: #0078d4; }
+.pen-alvo { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
+.pen-etiqueta { cursor: pointer; }
+.pen-etiqueta path { fill: none; stroke: #0078d4; }
+.pen-etiqueta circle { fill: #0078d4; }
+.pen-etiqueta rect { fill: #fff; stroke: #9fb0bf; }
+.pen-etiqueta rect.escolhida { stroke: #0078d4; stroke-width: 2; }
+.pen-corte .pen-num { font-family: var(--font-mono); }
+.pen-corte .pen-num.propria { fill: #0067b8; font-weight: 700; }
+@media (max-width: 1000px) { .pen-duas { grid-template-columns: minmax(0, 1fr); } }

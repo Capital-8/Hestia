@@ -48,8 +48,8 @@ function diametroCatalogo(dn: number): number {
 /** Ids das ligações de eletroduto de cada família: a original (fundo) e as entradas laterais, como a ficha C8a as deixou. */
 const ELETRODUTOS_ESPERADOS: Record<string, string[]> = {
   fam_luminaria_plafon_redondo: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
-  fam_luminaria_painel_led_quadrado: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
-  fam_luminaria_painel_led_retangular: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
+  fam_luminaria_painel_led_quadrado: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente', 'eletroduto_driver'],
+  fam_luminaria_painel_led_retangular: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente', 'eletroduto_driver'],
   fam_luminaria_spot_embutido: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
   fam_luminaria_pendente: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir'], // ligação em cadeia luminária → luminária (dono, rodada 4)
   fam_luminaria_arandela: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_topo', 'eletroduto_base'],
@@ -102,7 +102,7 @@ const ANALITICO: Record<string, (env: Env) => number> = {
     const r = numero('L', e) / 4;
     return (Math.PI * (numero('A', e) - numero('E', e)) * (R * R + R * r + r * r)) / 3 / 1e9;
   },
-  fam_luminaria_arandela: (e) => (numero('L', e) * numero('A', e) * (numero('P', e) - numero('E', e))) / 1e9,
+  fam_luminaria_arandela: (e) => (numero('L', e) * 0.72 * numero('A', e) * 0.76 * 6) / 1e9,
   fam_luminaria_linear: (e) => ((numero('A', e) - numero('E', e)) * numero('P', e) * numero('L', e)) / 1e9,
 };
 
@@ -158,7 +158,8 @@ describe('luminárias: ligações por tipo', () => {
         const env = ambiente(f, tipo.id);
         const dn = Number(tipo.valores['DN']);
         for (const l of f.ligacoes ?? []) {
-          expect(numero(l.diametro ?? '0', env)).toBeCloseTo(l.dominio === 'eletroduto' ? diametroCatalogo(dn) : deDn(dn), 9);
+          if (l.id === 'soquete' || l.sistema === 'Soquete') expect(numero(l.diametro ?? '0', env)).toBeGreaterThan(0);
+          else expect(numero(l.diametro ?? '0', env)).toBeCloseTo(l.dominio === 'eletroduto' ? diametroCatalogo(dn) : deDn(dn), 9);
           expect(Math.hypot(...l.direcao.map((s) => numero(s, env)))).toBeCloseTo(1, 9);
         }
       });

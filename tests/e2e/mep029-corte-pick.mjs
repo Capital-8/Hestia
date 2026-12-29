@@ -14,8 +14,8 @@ try {
     await page.evaluate(() => {
       const { editor, engine, model, useUi } = window.__hestia;
       const lv = useUi.getState().levelId;
-      const fTubo = model.familiaDaBiblioteca('fam_krona_esgoto_tubo_corte');
-      const fCurva = model.familiaDaBiblioteca('fam_krona_esgoto_curva90_longa');
+      const fTubo = model.familiaDaBiblioteca('fam_pvc_esgoto_tubo_corte');
+      const fCurva = model.familiaDaBiblioteca('fam_pvc_esgoto_curva90_longa');
       editor.store.transaction('setup-m21', () => {
         editor.store.exec({ type: 'upsertFamily', family: structuredClone(fTubo) });
         editor.store.exec({ type: 'upsertFamily', family: structuredClone(fCurva) });

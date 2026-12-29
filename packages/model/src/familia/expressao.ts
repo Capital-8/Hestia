@@ -83,6 +83,7 @@ function lexer(src: string): Tok[] {
 
 export const FUNCOES: Readonly<Record<string, { min: number; max: number; f: (...a: number[]) => number }>> = {
   ...FUNCOES_EXTRAS,
+  modulo: { min: 2, max: 2, f: () => 0 },
   min: { min: 1, max: 8, f: Math.min },
   max: { min: 1, max: 8, f: Math.max },
   abs: { min: 1, max: 1, f: Math.abs },
@@ -204,6 +205,15 @@ export function avaliar(no: No, env: Env): Valor {
     case 'cond': return verdade(avaliar(no.c, env)) ? avaliar(no.a, env) : avaliar(no.b, env);
     case 'chamada': {
       const def = FUNCOES[no.f]!;
+      if (no.f === 'modulo') {
+        const textoLista = avaliar(no.args[0]!, env);
+        const indice = avaliar(no.args[1]!, env);
+        if (typeof textoLista !== 'string') throw new ErroExpressao('modulo: o primeiro argumento precisa ser texto');
+        const k = typeof indice === 'number' ? Math.floor(indice) : NaN;
+        if (!Number.isFinite(k) || k < 1) return '';
+        const itens = textoLista.split(/[;,+]/).map((s) => s.trim()).filter((s) => s !== '');
+        return itens[k - 1] ?? '';
+      }
       const args = no.args.map((a) => num(avaliar(a, env), no.f));
       try {
         return finito(def.f(...args));

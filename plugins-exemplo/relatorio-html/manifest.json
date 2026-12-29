@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 2,
+  "id": "dev.hestia.relatorio-html",
+  "name": "Relatório HTML",
+  "version": "1.0.0",
+  "hestiaApi": "1.0",
+  "runtime": "script",
+  "entry": "main.js",
+  "description": "Lê o modelo (ctx.model.read) e gera um relatório HTML simples com contagens por tipo de elemento e níveis, salvando pelo seletor do usuário com ctx.fs.save.",
+  "author": "Equipe Hestia",
+  "license": "MIT",
+  "capabilities": ["model.read", "io.file", "ui.commands", "ui.ribbon"],
+  "limits": { "timeoutMs": 5000, "memoryMiB": 64 },
+  "dataSchema": 1,
+  "contributes": {
+    "commands": [
+      {
+        "id": "gerar-relatorio",
+        "title": { "pt": "Gerar relatório HTML", "en": "Generate HTML report" },
+        "keywords": ["relatorio", "report", "html", "salvar", "save"],
+        "run": { "type": "handler", "ref": "gerarRelatorio" }
+      }
+    ],
+    "ribbon": {
+      "panels": [
+        {
+          "id": "relatorio",
+          "title": { "pt": "Relatório", "en": "Report" },
+          "items": [{ "command": "gerar-relatorio", "size": "large", "icon": "component" }]
+        }
+      ]
+    }
+  }
+}

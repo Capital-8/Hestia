@@ -30,7 +30,7 @@ export function CorOpcional({ id, label, value, reserva, onChange }: { id: strin
   );
 }
 
-/** Seletor de padrão de hachura entre os 21 padrões do editor. */
+/** Seletor de padrão de hachura entre os 24 padrões do editor. */
 export function PadraoSelect({ id, label, value, onChange }: { id: string; label: string; value: HatchKind; onChange: (v: HatchKind) => void }): ReactElement {
   const { t } = useT();
   const rotulo: Record<string, string> = {
@@ -55,6 +55,11 @@ export function PadraoSelect({ id, label, value, onChange }: { id: string; label
     gypsum: t('dlt_hatch_gypsum'),
     timberEnd: t('dlt_hatch_timberEnd'),
     steel: t('dlt_hatch_steel'),
+    aluminum: t('dlt_hatch_aluminum'),
+    water: t('dlt_hatch_water'),
+    glass: t('frd_h_glass'),
+    tileGrid: t('dlt_hatch_tileGrid'),
+    planks: t('dlt_hatch_planks'),
   };
   return (
     <LinhaCampo rotulo={label}>

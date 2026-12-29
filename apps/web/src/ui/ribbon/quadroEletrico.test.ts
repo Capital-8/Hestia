@@ -27,7 +27,8 @@ describe('quadro de distribuição: prévia = clique', () => {
     expect(q.y).toBeCloseTo(previa.y, 9);
     expect(q.z).toBeCloseTo(previa.z, 9);
     expect(q.rotation).toBeCloseTo(previa.rotation, 9);
-    // a cota final não é a do piso: o centro do quadro fica na altura da nota (> 1 m)
-    expect(q.z + Number(q.values?.A ?? 0) / 2000).toBeGreaterThan(0.5);
+    // Junção elet-hosp (hInst): o centro do quadro fica na altura da nota em `values.hInst` (padrão 1,50 m), com z = 0.
+    expect(Number(q.values?.hInst) / 1000).toBeGreaterThan(1);
+    expect(Number(previa.values?.hInst ?? 0)).toBeCloseTo(Number(q.values?.hInst), 9);
   });
 });

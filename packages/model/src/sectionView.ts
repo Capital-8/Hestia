@@ -12,6 +12,7 @@ import {
   sectionPathPoints,
 } from './sectionPath.ts';
 import {
+  isColumn,
   isWall,
   type Id,
   type Project,
@@ -50,6 +51,7 @@ export {
   insertSectionVertex,
   removeLastSectionJog,
   removeSectionVertex,
+  setSectionSegmentLength,
   sectionJogsOf,
   sectionPathLength,
   sectionPathLengthPoints,
@@ -70,17 +72,24 @@ const clean = (text: string | undefined): string => text?.trim() ?? '';
 export function sectionViewIssue(v: SectionView): string | null {
   if (clean(v.name) === '') return 'O nome da vista não pode ser vazio.';
   if (v.name.length > MAX_NAME) return `O nome da vista deve ter até ${MAX_NAME} caracteres.`;
-  if (v.kind !== 'section' && v.kind !== 'elevation') return 'O tipo da vista deve ser corte ou elevação.';
-  if (!finite(v.a) || !finite(v.b)) return 'As coordenadas da vista devem ser números finitos.';
-  if (v.vertices !== undefined) {
-    if (!Array.isArray(v.vertices)) return 'Os vértices da linha de corte são inválidos.';
-    if (v.vertices.length > SECTION_MAX_VERTICES) return 'A linha de corte segmentada tem vértices demais.';
-    for (const p of v.vertices) if (!p || !finite(p)) return 'As coordenadas da vista devem ser números finitos.';
+  if (v.kind !== 'section' && v.kind !== 'elevation' && v.kind !== 'columnSection') return 'O tipo da vista deve ser corte, elevação ou seção de pilar.';
+  if (v.kind === 'columnSection') {
+    if (typeof v.columnId !== 'string' || clean(v.columnId) === '') return 'A seção horizontal de pilar precisa do pilar associado.';
+    if (v.cutOffsetM !== undefined && (!Number.isFinite(v.cutOffsetM) || v.cutOffsetM < 0 || v.cutOffsetM > 10000)) {
+      return 'O deslocamento de corte da seção de pilar é inválido.';
+    }
+  } else {
+    if (!finite(v.a) || !finite(v.b)) return 'As coordenadas da vista devem ser números finitos.';
+    if (v.vertices !== undefined) {
+      if (!Array.isArray(v.vertices)) return 'Os vértices da linha de corte são inválidos.';
+      if (v.vertices.length > SECTION_MAX_VERTICES) return 'A linha de corte segmentada tem vértices demais.';
+      for (const p of v.vertices) if (!p || !finite(p)) return 'As coordenadas da vista devem ser números finitos.';
+    }
+    const path = v.vertices && v.vertices.length > 0 ? sectionPathPoints(v.a, v.b, v.vertices) : [{ ...v.a }, { ...v.b }];
+    if (path.some((p, i) => i > 0 && dist(path[i - 1]!, p) < SECTION_MIN_LENGTH)) return 'A linha de corte precisa de dois pontos distintos.';
+    if (!(Number.isFinite(v.depth) && v.depth > 0)) return 'A profundidade da vista deve ser maior que zero.';
+    if (v.depth > 10000) return 'A profundidade da vista é excessiva.';
   }
-  const path = v.vertices && v.vertices.length > 0 ? sectionPathPoints(v.a, v.b, v.vertices) : [{ ...v.a }, { ...v.b }];
-  if (path.some((p, i) => i > 0 && dist(path[i - 1]!, p) < SECTION_MIN_LENGTH)) return 'A linha de corte precisa de dois pontos distintos.';
-  if (!(Number.isFinite(v.depth) && v.depth > 0)) return 'A profundidade da vista deve ser maior que zero.';
-  if (v.depth > 10000) return 'A profundidade da vista é excessiva.';
   if (v.number !== undefined && (typeof v.number !== 'string' || v.number.length > MAX_TEXT)) return 'A identificação da vista é inválida.';
   if (v.title !== undefined && (typeof v.title !== 'string' || v.title.length > MAX_TEXT)) return 'O título da vista é inválido.';
   if (v.label !== undefined && (typeof v.label !== 'string' || v.label.length > MAX_TEXT)) return 'O rótulo da vista é inválido.';
@@ -264,7 +273,7 @@ export function copySectionAnnotationsWithNewIds(a: SectionAnnotations | undefin
 }
 
 /** Campos geométricos que uma dependente copia da origem (a dependente não edita geometria nem vira elevação automática). */
-export type SectionDependentGeometry = Pick<SectionView, 'kind' | 'a' | 'b' | 'depth' | 'refs' | 'levelExtents' | 'levelHeads' | 'vertices'>;
+export type SectionDependentGeometry = Pick<SectionView, 'kind' | 'a' | 'b' | 'depth' | 'refs' | 'levelExtents' | 'levelHeads' | 'vertices' | 'columnId' | 'cutOffsetM'>;
 
 /** Geometria efetiva da origem, já copiada, para gravar na dependente. */
 export function dependentGeometryOf(source: SectionView): SectionDependentGeometry {
@@ -284,6 +293,36 @@ export function dependentGeometryOf(source: SectionView): SectionDependentGeomet
     levelExtents: pontos,
     levelHeads: cabecas,
     ...(source.vertices && source.vertices.length > 0 ? { vertices: source.vertices.map((p) => ({ ...p })) } : {}),
+    ...(source.columnId !== undefined ? { columnId: source.columnId } : {}),
+    ...(source.cutOffsetM !== undefined ? { cutOffsetM: source.cutOffsetM } : {}),
+  };
+}
+
+/**
+ * Cria uma vista opcional de seção horizontal de pilar (detalhe em 1:20 com cotas de cobrimento). A linha `a/b` fica
+ * sobre o centro do pilar para compatibilidade com o modelo de vistas; o desenho real usa `columnId` e `cutOffsetM`.
+ * Devolve `null` se o pilar não existir. Nome padrão editável pelo usuário.
+ */
+export function makeColumnSectionView(
+  p: Pick<Project, 'elements' | 'views'>,
+  columnId: Id,
+  opts: { id?: Id; name?: string; cutOffsetM?: number; lang?: Lang } = {},
+): SectionView | null {
+  const col = p.elements[columnId];
+  if (!isColumn(col)) return null;
+  const nome = (opts.name ?? '').trim() || clean(t(opts.lang ?? 'pt', 'md_doc_column_section_default', { name: col.mark || columnId }));
+  const used = new Set(p.views.map((v) => v.name));
+  let nomeFinal = nome;
+  for (let i = 2; used.has(nomeFinal); i++) nomeFinal = `${nome} ${i}`;
+  return {
+    id: opts.id ?? newId('v'),
+    name: nomeFinal,
+    kind: 'columnSection',
+    columnId,
+    ...(opts.cutOffsetM !== undefined ? { cutOffsetM: opts.cutOffsetM } : {}),
+    a: { x: col.at.x - 0.5, y: col.at.y },
+    b: { x: col.at.x + 0.5, y: col.at.y },
+    depth: 1,
   };
 }
 

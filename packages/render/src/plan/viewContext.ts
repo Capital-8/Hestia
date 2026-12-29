@@ -67,7 +67,8 @@ function telhadosDoProjeto(p: Project): ResolvedRoof[] {
   return valor;
 }
 
-function faixasDosNiveis(p: Project): Map<Id, readonly [number, number]> {
+/** Faixa de cota das paredes, pisos e lajes de cada nível (parede no telhado com a cota que o motor calcula). */
+export function faixasDosNiveis(p: Project): Map<Id, readonly [number, number]> {
   const hit = faixasMemo.get(p);
   if (hit) return hit;
   const margem = espessuraMaxima(p);

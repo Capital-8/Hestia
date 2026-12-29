@@ -1,0 +1,43 @@
+{
+  "manifestVersion": 2,
+  "id": "dev.hestia.analise-estrutural",
+  "name": "Análise estrutural",
+  "version": "1.0.0",
+  "hestiaApi": "1.0",
+  "runtime": "script",
+  "entry": "main.js",
+  "description": "Pré-dimensionamento estrutural simplificado: lê pilares, vigas e sapatas do modelo, calcula utilização com solver WASM próprio (fallback JS), colore o resultado no viewport com overlay, guarda o resumo nos dados do plugin e exporta relatório HTML.",
+  "author": "Equipe Hestia",
+  "license": "MIT",
+  "capabilities": ["model.read", "plugindata.rw", "jobs.run", "view.overlay", "io.export", "ui.commands", "ui.ribbon"],
+  "limits": { "timeoutMs": 15000, "memoryMiB": 128 },
+  "dataSchema": 1,
+  "contributes": {
+    "commands": [
+      {
+        "id": "analisar",
+        "title": { "pt": "Analisar estrutura", "en": "Analyze structure" },
+        "keywords": ["estrutura", "structural", "analise", "analysis", "viga", "pilar", "sapata", "wasm"],
+        "run": { "type": "handler", "ref": "analisar" }
+      }
+    ],
+    "ribbon": {
+      "panels": [
+        {
+          "id": "estrutural",
+          "title": { "pt": "Estrutural", "en": "Structural" },
+          "items": [{ "command": "analisar", "size": "large", "icon": "component" }]
+        }
+      ]
+    },
+    "exporters": [
+      {
+        "id": "relatorio-estrutural-html",
+        "title": { "pt": "Relatório estrutural (.html)", "en": "Structural report (.html)" },
+        "extension": "html",
+        "mime": "text/html",
+        "handler": "relatorioHtml"
+      }
+    ]
+  }
+}

@@ -1,4 +1,5 @@
 import type { LinhaLista, VeioNaLista } from './listaPecas.ts';
+import { planoDeCorteLivre } from './planoCorteLivre.ts';
 
 /*
  * Plano de corte (arranjo das peças nas chapas). FICHA E6-corte: implementar as funções abaixo. Testes em `planoCorte.test.ts`
@@ -15,6 +16,8 @@ export interface PecaParaCorte {
   comprimento: number;
   largura: number;
   veio: VeioNaLista;
+  /** Contorno real da peça com contorno livre (mm, pares x,y, origem no canto mínimo); ausente/null = retângulo. */
+  contorno?: number[] | null;
 }
 
 export interface ChapaParaCorte {
@@ -25,6 +28,8 @@ export interface ChapaParaCorte {
   veio: boolean;
   /** Espessura da serra (mm): folga mínima entre duas peças vizinhas. */
   kerf: number;
+  /** Margem adicional entre caixas envolventes das peças livres, somada à serra (mm); ausente = 0. */
+  margem?: number;
 }
 
 export interface Posicionada {
@@ -37,12 +42,22 @@ export interface Posicionada {
   h: number;
   /** `true` quando o comprimento da peça ficou ao longo de Y (peça girada 90°). */
   girada: boolean;
+  /** Contorno real posicionado dentro da caixa envolvente (mm, pares x,y relativos a `x,y`); só em peças livres. */
+  contorno?: number[];
 }
 
 export interface ChapaCortada {
   posicoes: Posicionada[];
   /** Soma das áreas das peças desta chapa (mm2). */
   areaUsada: number;
+  /** Área das caixas envolventes posicionadas (mm2); presente quando o plano tem peças livres. */
+  areaEnvolventes?: number;
+  /** Área útil da chapa (mm2); presente quando o plano tem peças livres. */
+  areaUtil?: number;
+  /** `areaUtil − areaUsada` (mm2); presente quando o plano tem peças livres. */
+  sobra?: number;
+  /** `areaUsada / areaUtil`; presente quando o plano tem peças livres. */
+  aproveitamento?: number;
 }
 
 export interface PlanoCorte {
@@ -54,6 +69,10 @@ export interface PlanoCorte {
   areaChapas: number;
   /** `areaPecas / areaChapas`; 0 quando não há chapa. */
   aproveitamento: number;
+  /** Soma das áreas das caixas envolventes (mm2); presente quando o plano tem peças livres. */
+  areaEnvolventes?: number;
+  /** `areaChapas − areaPecas` (mm2); presente quando o plano tem peças livres. */
+  sobra?: number;
 }
 
 /** Tolerância para comparar medidas e sobras (mm). */
@@ -273,24 +292,23 @@ export function orientacoesPermitidas(p: PecaParaCorte, chapa: ChapaParaCorte): 
   return [false, true];
 }
 
-/**
- * Plano de corte guilhotina com kerf. Método (siga-o para a saída ser idêntica no Rust): ordene os índices por área decrescente (empate: comprimento
- * decrescente, depois índice crescente). Cada chapa nova começa com UM retângulo livre (a área útil). Para cada peça, na ordem, procure, nas chapas já
- * abertas (da primeira à última) e dentro de cada uma nos retângulos livres (na ordem em que foram criados), a melhor posição pelo critério "melhor
- * lado curto": para cada orientação permitida em que a peça cabe no retângulo, o sobrante do lado curto `min(Wlivre − w, Hlivre − h)`; vence o menor
- * sobrante, depois o menor sobrante do lado longo, depois a orientação não girada, depois o retângulo mais antigo. Se nenhuma chapa aberta serve, abra
- * uma nova; se a peça não cabe nem na chapa nova, vai para `naoCouberam`. A peça é colocada no canto inferior esquerdo do retângulo livre escolhido e
- * este é dividido em dois retângulos guilhotinados, descontando o kerf: DIREITA = `(x + w + kerf, y, Wlivre − w − kerf, h)` (se a largura sobrante for
- * maior que 0) e ACIMA = `(x, y + h + kerf, Wlivre, Hlivre − h − kerf)` (se a altura sobrante for maior que 0); a divisão é sempre nesta ordem
- * (primeiro DIREITA, depois ACIMA) e retângulos de largura ou altura ≤ 0 não são criados. O resultado lista as chapas na ordem de abertura e as posições na ordem de colocação.
- */
-export function planoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCorte, variante: VarianteCorte = {}): PlanoCorte {
+function ehPecaDeContorno(peca: PecaParaCorte): boolean {
+  return Array.isArray(peca.contorno) && peca.contorno.length >= 6;
+}
+
+function planoGuilhotina(
+  pecas: readonly PecaParaCorte[],
+  chapa: ChapaParaCorte,
+  variante: VarianteCorte,
+  indicesOriginais?: readonly number[],
+): PlanoCorte {
   const ordem = variante.ordem ?? 'area';
   const divisao = variante.divisao ?? 'direita';
   const chapas: ChapaAberta[] = [];
   const naoCouberam: number[] = [];
   const contador: ContadorIdade = { valor: 0 };
   let areaPecas = 0;
+  const original = (indice: number): number => indicesOriginais?.[indice] ?? indice;
 
   for (const indice of ordemDeCorte(pecas, ordem)) {
     const peca = pecas[indice]!;
@@ -302,7 +320,7 @@ export function planoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCo
       const hUtil = chapa.altura - 2 * chapa.refilo;
       const orientacao = melhorOrientacao(peca, wUtil, hUtil, orientacoes);
       if (orientacao === null) {
-        naoCouberam.push(indice);
+        naoCouberam.push(original(indice));
         continue;
       }
       chapas.push(abrirChapa(chapa, contador));
@@ -317,7 +335,7 @@ export function planoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCo
       };
     }
 
-    areaPecas += colocarPeca(chapas, escolha, indice, peca, chapa.kerf, contador, divisao);
+    areaPecas += colocarPeca(chapas, escolha, original(indice), peca, chapa.kerf, contador, divisao);
   }
 
   const areaUtil = (chapa.largura - 2 * chapa.refilo) * (chapa.altura - 2 * chapa.refilo);
@@ -331,6 +349,67 @@ export function planoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCo
     areaChapas,
     aproveitamento: areaChapas > 0 ? areaPecas / areaChapas : 0,
   };
+}
+
+function planoMisto(pecas: readonly PecaParaCorte[], chapa: ChapaParaCorte, variante: VarianteCorte): PlanoCorte {
+  const retas: PecaParaCorte[] = [];
+  const retasIdx: number[] = [];
+  const livres: PecaParaCorte[] = [];
+  const livresIdx: number[] = [];
+  pecas.forEach((peca, indice) => {
+    if (ehPecaDeContorno(peca)) {
+      livres.push(peca);
+      livresIdx.push(indice);
+    } else {
+      retas.push(peca);
+      retasIdx.push(indice);
+    }
+  });
+  const base: PlanoCorte = retas.length > 0
+    ? planoGuilhotina(retas, chapa, variante, retasIdx)
+    : { chapas: [], naoCouberam: [], areaPecas: 0, areaChapas: 0, aproveitamento: 0 };
+  const dasLivres = planoDeCorteLivre(livres, chapa, { origem: livresIdx, margem: chapa.margem });
+  const wUtil = chapa.largura - 2 * chapa.refilo;
+  const hUtil = chapa.altura - 2 * chapa.refilo;
+  const util = Math.max(0, wUtil) * Math.max(0, hUtil);
+  const baseChapas: ChapaCortada[] = base.chapas.map((cortada) => ({
+    ...cortada,
+    areaEnvolventes: cortada.areaUsada,
+    areaUtil: util,
+    sobra: Math.max(0, util - cortada.areaUsada),
+    aproveitamento: util > 0 ? cortada.areaUsada / util : 0,
+  }));
+  const chapas = [...baseChapas, ...dasLivres.chapas];
+  const naoCouberam = [...base.naoCouberam, ...dasLivres.naoCouberam].sort((a, b) => a - b);
+  const areaPecas = base.areaPecas + dasLivres.areaPecas;
+  const areaChapas = chapas.length * util;
+  return {
+    chapas,
+    naoCouberam,
+    areaPecas,
+    areaChapas,
+    aproveitamento: areaChapas > 0 ? areaPecas / areaChapas : 0,
+    sobra: Math.max(0, areaChapas - areaPecas),
+    areaEnvolventes: base.areaPecas + (dasLivres.areaEnvolventes ?? dasLivres.areaPecas),
+  };
+}
+
+/**
+ * Plano de corte guilhotina com kerf. Método (siga-o para a saída ser idêntica no Rust): ordene os índices por área decrescente (empate: comprimento
+ * decrescente, depois índice crescente). Cada chapa nova começa com UM retângulo livre (a área útil). Para cada peça, na ordem, procure, nas chapas já
+ * abertas (da primeira à última) e dentro de cada uma nos retângulos livres (na ordem em que foram criados), a melhor posição pelo critério "melhor
+ * lado curto": para cada orientação permitida em que a peça cabe no retângulo, o sobrante do lado curto `min(Wlivre − w, Hlivre − h)`; vence o menor
+ * sobrante, depois o menor sobrante do lado longo, depois a orientação não girada, depois o retângulo mais antigo. Se nenhuma chapa aberta serve, abra
+ * uma nova; se a peça não cabe nem na chapa nova, vai para `naoCouberam`. A peça é colocada no canto inferior esquerdo do retângulo livre escolhido e
+ * este é dividido em dois retângulos guilhotinados, descontando o kerf: DIREITA = `(x + w + kerf, y, Wlivre − w − kerf, h)` (se a largura sobrante for
+ * maior que 0) e ACIMA = `(x, y + h + kerf, Wlivre, Hlivre − h − kerf)` (se a altura sobrante for maior que 0); a divisão é sempre nesta ordem
+ * (primeiro DIREITA, depois ACIMA) e retângulos de largura ou altura ≤ 0 não são criados. O resultado lista as chapas na ordem de abertura e as posições na ordem de colocação.
+ * Peças com `contorno` (contorno livre) não passam pela guilhotina: o plano misto mantém as peças retas com as mesmas posições
+ * deste método e acrescenta as livres pelo nesting por caixa envolvente (`planoDeCorteLivre.ts`).
+ */
+export function planoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCorte, variante: VarianteCorte = {}): PlanoCorte {
+  if (!pecas.some(ehPecaDeContorno)) return planoGuilhotina(pecas, chapa, variante);
+  return planoMisto(pecas, chapa, variante);
 }
 
 /**
@@ -364,12 +443,16 @@ export function pecasParaCorte(
   const pecas: PecaParaCorte[] = [];
   for (const linha of linhas) {
     const medida = medidaDeCorteDaLinha(linha, espessurasFita);
+    const contorno = linha.contorno !== undefined && linha.contorno !== null && linha.contorno.length >= 6
+      ? [...linha.contorno]
+      : undefined;
     for (let k = 1; k <= linha.quantidade; k++) {
       pecas.push({
         id: `${linha.nome} #${k}`,
         comprimento: medida.comprimento,
         largura: medida.largura,
         veio: linha.veio,
+        ...(contorno !== undefined ? { contorno } : {}),
       });
     }
   }

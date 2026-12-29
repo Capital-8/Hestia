@@ -34,17 +34,17 @@ const ATMOSPHERE_KEYS = [
   'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade', 'volumetric',
 ] as const;
 const SUN_KEYS = ['intensity', 'moonIntensity', 'moonSize', 'starBrightness', 'sunSize'] as const;
-const CLOUDS_KEYS = ['auto', 'density', 'variety', 'cirrus', 'contrails', 'baseHeight', 'thickness', 'offsetX', 'offsetZ', 'style', 'altocumulus', 'preset', 'haze', 'skyBoost'] as const;
+const CLOUDS_KEYS = ['auto', 'density', 'variety', 'cirrus', 'contrails', 'baseHeight', 'thickness', 'offsetX', 'offsetZ', 'style', 'altocumulus', 'preset', 'haze', 'skyBoost', 'wispiness'] as const;
 const WIND_KEYS = ['strength', 'direction'] as const;
 const FOG_KEYS = ['density', 'height', 'steps'] as const;
 const SKY_KEYS = ['mode', 'updateInterval', 'horizonPlate', 'horizonRotation', 'skybox'] as const;
-const SKYBOX_KEYS = ['file', 'rotation', 'brightness', 'sunFromBrightest'] as const;
+const SKYBOX_KEYS = ['file', 'rotation', 'brightness', 'sunFromBrightest', 'useAsLighting', 'showBackground'] as const;
 const EXPOSURE_KEYS = ['auto', 'mode', 'target', 'ev', 'adaptationSpeed'] as const;
 const GRADE_KEYS = [
   'autoContrast', 'saturation', 'colorTemperature', 'colorTemperatureStrength',
   'vignette', 'bloom', 'lensFlare', 'chromaticAberration', 'nightLook',
 ] as const;
-const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'sharpness', 'aiDenoise', 'machineLevel'] as const;
+const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'sharpness', 'aiDenoise', 'machineLevel', 'previewFog'] as const;
 const IDLE_REFINEMENT_KEYS = ['enabled', 'maxLevel'] as const;
 const SHARPNESS_KEYS = ['enabled', 'strength'] as const;
 const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
@@ -79,6 +79,25 @@ const BLOB_KEYS = ['id', 'kind', 'byteLength', 'chunks', 'hash'] as const;
 
 export function cleanVec3(value: unknown): unknown {
   return isObj(value) ? pick(value, VEC3) : value;
+}
+
+/** Parâmetros escalares de um override (o `serde` recusa objetos/arrays dentro de `params`). */
+function cleanOverrideParams(value: unknown): unknown {
+  if (!isObj(value)) return value;
+  const out: WireObject = {};
+  for (const [key, raw] of Object.entries(value)) {
+    if (typeof raw === 'boolean' || typeof raw === 'string') out[key] = raw;
+    else if (typeof raw === 'number' && Number.isFinite(raw)) out[key] = raw;
+  }
+  return out;
+}
+
+function cleanViewOverride(value: unknown): unknown {
+  if (!isObj(value)) return value;
+  const out = pick(value, ['color', 'opacity', 'gloss', 'textureMapping', 'params']);
+  mapChild(out, 'textureMapping', (m) => (isObj(m) ? pick(m, ['scaleMeters', 'rotationDeg', 'offsetMeters', 'repeat']) : m));
+  mapChild(out, 'params', cleanOverrideParams);
+  return out;
 }
 
 export function cleanCamera(value: unknown): WireObject {
@@ -341,7 +360,7 @@ export function projectRenderMessage(raw: unknown): WireObject {
       if (isObj(body.path)) {
         const path = pick(body.path, ['fps', 'durationSeconds', 'bitrate', 'format', 'codec', 'keyframes', 'qualityMode', 'samplesPerFrame']);
         mapArray(path, 'keyframes', (kf) => {
-          const item = pick(kf, ['timestampSeconds', 'position', 'lookAt', 'up', 'fovY', 'hour', 'easing', 'smoothStartStop', 'transition', 'animateHour', 'focusDistanceM', 'apertureFStop']);
+          const item = pick(kf, ['timestampSeconds', 'position', 'lookAt', 'up', 'fovY', 'hour', 'date', 'easing', 'smoothStartStop', 'transition', 'animateHour', 'focusDistanceM', 'apertureFStop']);
           mapChild(item, 'position', cleanVec3);
           mapChild(item, 'lookAt', cleanVec3);
           mapChild(item, 'up', cleanVec3);
@@ -384,6 +403,15 @@ export function projectRenderMessage(raw: unknown): WireObject {
       return withEnvelope(raw, pick(raw, ['hash', 'size', 'material', 'textures', 'studio']));
     case 'render.materialPreview.result':
       return withEnvelope(raw, pick(raw, ['hash', 'size', 'mime', 'thumbBase64', 'cached', 'error']));
+    case 'overrides.set': {
+      const body = pick(raw, ['materialId', 'override']);
+      mapChild(body, 'override', cleanViewOverride);
+      return withEnvelope(raw, body);
+    }
+    case 'overrides.clear':
+      return withEnvelope(raw, pick(raw, ['materialId']));
+    case 'overrides.state':
+      return withEnvelope(raw, pick(raw, ['overrides']));
     case 'ack':
       return withEnvelope(raw, pick(raw, ['ack']));
     case 'ping':

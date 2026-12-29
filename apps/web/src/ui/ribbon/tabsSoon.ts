@@ -10,14 +10,15 @@ import { painelPlantasDisciplina } from './sistemas/plantas.ts';
 import { painelLigacoes } from './sistemas/ligacoes.ts';
 import { painelMecanico } from './sistemas/mecanico.ts';
 import { painelAnalisarSistemas } from './sistemas/analisar.ts';
+import { painelTabelas } from './botaoTabelas.ts';
 import { act, panel, soon, soonS, split, stack, t, tool, type RibbonItem, type RibbonPanel, type RibbonTab, type RibbonTabId, type Txt } from './model.ts';
 
 /**
- * Abas do Revit que o Hestia ainda não tem por inteiro. Existem para manter a sequência e o roteiro: o que ainda não
+ * Abas que o Hestia ainda não tem por inteiro. Existem para manter a sequência e o roteiro: o que ainda não
  * existe é `soon` (esmaecido, tooltip "ainda não disponível"); quando uma ferramenta nascer, troque o `soon` pela
  * ferramenta. Já têm botões reais: Massa e terreno (ferramenta Massa, os quatro modos, "Mostrar massa" e "Pisos da massa"), alguns
  * botões que reaproveitam ferramentas do Arquitetura (parede, laje, nível, grade...) e Suplementos (ferramentas
- * externas). Os nomes de painel destas abas são aproximados; confira com o Revit antes de implementar.
+ * externas). Os nomes de painel destas abas são provisórios; revise antes de implementar.
  */
 
 const tab = (id: RibbonTabId, label: Txt, ...panels: RibbonPanel[]): RibbonTab => ({ id, label, panels });
@@ -72,7 +73,8 @@ export const TABS_SOON: RibbonTab[] = [
     // Grupo Mecânico já existente (Equipamento em breve e Componente); fica depois dos cinco grupos por disciplina.
     painelMecanico(),
   ),
-  tab('analisar', t('Analisar', 'Analyze'), painelAnalisarSistemas()),
+  { ...tab('infraestrutura', t('Infraestrutura', 'Infrastructure')), emBreve: true },
+  tab('analisar', t('Analisar', 'Analyze'), painelAnalisarSistemas(), painelTabelas()),
   tab('massa', t('Massa e terreno', 'Massing & Site'),
     panel('mas-massa', t('Modelo de massa', 'Conceptual Mass'),
       ...(MASSA_NA_FAIXA
@@ -105,6 +107,8 @@ export const TABS_SOON: RibbonTab[] = [
       split(act('regiaoPlataforma'), [act('regiaoPlataformaElemento')], t('Plataforma', 'Building Pad')),
       act('regiaoNivelada'),
       soon(t('Componente de terreno', 'Site Component'), 'terrSiteComp')),
+    // Vegetação junto do terreno; os rótulos das ferramentas vêm do dicionário (`tool_*`), em todos os idiomas.
+    panel('vegetacao', t('Vegetação', 'Vegetation'), tool('planta'), tool('pincel'), tool('trepadeira'), stack(act('schedVegetacao', 'small', t('Quantitativo', 'Schedule')))),
     // Linhas de propriedade (ficha P3): a ferramenta `lot` (Desenhar) e o diálogo Por tabela…; Índices do lote (ficha P4) abre a tabela; Envelope legal (P5) segue `soon`.
     panel('mas-lote', t('Lote', 'Lot'), split(tool('lot', 'large', { label: t('Linhas de propriedade', 'Property Line'), icon: 'lotLines' }), [act('loteDesenhar', 'small'), act('lotePorTabela', 'small')], t('Linhas de propriedade', 'Property Line')), act('indicesLote'), soon(t('Envelope legal', 'Legal Envelope'), 'lotEnvelope')),
     panel('mas-analise', t('Análise do terreno', 'Site Analysis'),

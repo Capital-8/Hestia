@@ -3,9 +3,11 @@ import {
   ACTION_CONTRIBUTION_GROUPS,
   type ActionContribution, type CheckContribution, type CommandContribution, type Contributes, type DialogContribution, type DialogField, type DialogFieldType,
   type ExporterContribution, type FamilyContribution, type ImporterContribution, type JsonValue, type MaterialContribution, type PanelContribution,
-  type PluginAction, type PluginActionType, type PluginText, type RibbonContribution, type ScheduleContribution, type ToolContribution,
+  type PanelWebview, type PluginAction, type PluginActionType, type PluginText, type RibbonContribution, type ScheduleContribution, type ToolContribution,
 } from './contributesTypes.ts';
 import { parseView } from './panelView.ts';
+import { isValidWebviewEntry } from './webviewBridge.ts';
+import { isBlockedOutputExtension } from './outputExt.ts';
 
 /** Problema achado em `contributes` (ou no manifesto 2.0). `path` aponta o campo, ex.: `contributes.commands[0].id`. */
 export type ContributesIssue =
@@ -20,7 +22,7 @@ export type ContributesIssue =
 export type I18nTable = Record<string, Record<string, string>>;
 
 const CONTRIB_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
-/** Id de ação: minúsculas com pontos (`cotas.nbr`), o mesmo formato de `@hestia/action-api` (`ID_ACAO`). */
+/** Id de ação: minúsculas com pontos (`cotas.alturas`), o mesmo formato de `@hestia/action-api` (`ID_ACAO`). */
 const ACTION_ID = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)*$/;
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
 const ICON_RE = /^[a-z][A-Za-z0-9-]{0,39}$/;
@@ -150,8 +152,19 @@ const toolOf = (cx: Cx) => (o: Record<string, unknown>, p: string): ToolContribu
 const panelOf = (cx: Cx) => (o: Record<string, unknown>, p: string): PanelContribution | undefined => {
   const id = cx.id(o.id, `${p}.id`), title = cx.text(o.title, `${p}.title`);
   const dock = o.dock === 'properties' || o.dock === 'browser' ? o.dock : cx.bad(`${p}.dock`);
-  const view = cx.json(o.view, `${p}.view`);
-  if (view !== undefined && !parseView(view).ok) cx.bad(`${p}.view`); // SUPLEMENTOS (fase H): blocos conhecidos e limites da visão
+  let view: JsonValue | undefined;
+  let webview: PanelWebview | undefined;
+  let conflict = false;
+  if (o.webview !== undefined) {
+    if (o.view !== undefined) { cx.bad(`${p}.webview`); conflict = true; } // exatamente um dos dois
+    const w = o.webview;
+    if (!isObj(w) || Object.keys(w).some((k) => k !== 'entry')) cx.bad(`${p}.webview`);
+    else if (!isValidWebviewEntry(w.entry)) cx.bad(`${p}.webview.entry`);
+    else webview = { entry: w.entry };
+  } else {
+    view = cx.json(o.view, `${p}.view`);
+    if (view !== undefined && !parseView(view).ok) cx.bad(`${p}.view`); // SUPLEMENTOS (fase H): blocos conhecidos e limites da visão
+  }
   let when: PanelContribution['when'];
   if (o.when !== undefined) {
     const w = o.when;
@@ -159,7 +172,11 @@ const panelOf = (cx: Cx) => (o: Record<string, unknown>, p: string): PanelContri
     const min = isObj(w) && w.minSelected !== undefined ? (Number.isInteger(w.minSelected) && (w.minSelected as number) >= 0 && (w.minSelected as number) <= 1000 ? (w.minSelected as number) : cx.bad(`${p}.when.minSelected`)) : undefined;
     if (kind) when = { kind, ...(min !== undefined ? { minSelected: min } : {}) };
   }
-  return id && title && dock && view !== undefined && parseView(view).ok ? { id, title, dock, view, ...(when ? { when } : {}) } : undefined;
+  if (!id || !title || !dock || conflict || (view === undefined && webview === undefined)) return undefined;
+  return {
+    id, title, dock,
+    ...(view !== undefined ? { view } : {}), ...(webview ? { webview } : {}), ...(when ? { when } : {}),
+  };
 };
 
 const importerOf = (cx: Cx) => (o: Record<string, unknown>, p: string): ImporterContribution | undefined => {
@@ -170,7 +187,7 @@ const importerOf = (cx: Cx) => (o: Record<string, unknown>, p: string): Importer
 
 const exporterOf = (cx: Cx) => (o: Record<string, unknown>, p: string): ExporterContribution | undefined => {
   const id = cx.id(o.id, `${p}.id`), title = cx.text(o.title, `${p}.title`);
-  const extension = typeof o.extension === 'string' && EXT_RE.test(o.extension) ? o.extension : cx.bad(`${p}.extension`);
+  const extension = typeof o.extension === 'string' && EXT_RE.test(o.extension) && !isBlockedOutputExtension(o.extension) ? o.extension : cx.bad(`${p}.extension`);
   const mime = typeof o.mime === 'string' && o.mime.length <= 100 && MIME_RE.test(o.mime) ? o.mime : cx.bad(`${p}.mime`);
   const handler = cx.opt(o.handler, (x) => cx.str(x, `${p}.handler`, 100));
   const template = cx.opt(o.template, (x) => cx.json(x, `${p}.template`));
@@ -297,6 +314,13 @@ function crossRules(cx: Cx, c: Contributes, chk: ContributesCheck): void {
     if (!chk.capabilities.includes(cap)) cx.issues.push({ code: 'missing_capability', path: `contributes.${k}`, capability: cap });
   }
   const declarative = chk.runtime === 'declarative';
+  // Painel webview executa HTML/script no iframe em sandbox: exige `ui.webview` (além de `ui.panels`) e nunca no declarativo.
+  c.panels?.forEach((p, i) => {
+    if (!p.webview) return;
+    const path = `contributes.panels[${i}].webview`;
+    if (!chk.capabilities.includes('ui.webview')) cx.issues.push({ code: 'missing_capability', path, capability: 'ui.webview' });
+    if (declarative) cx.issues.push({ code: 'runtime_conflict', path });
+  });
   if (declarative) {
     if (c.tools) cx.issues.push({ code: 'runtime_conflict', path: 'contributes.tools' });
     if (c.importers) cx.issues.push({ code: 'runtime_conflict', path: 'contributes.importers' });

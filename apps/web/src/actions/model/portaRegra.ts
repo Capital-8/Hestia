@@ -14,7 +14,6 @@ import {
   openingType,
   openingTypeById,
   openingsOfWall,
-  paredeAceitaEsquadria,
   unitSymbol,
   unitsOf,
   wallLength,
@@ -233,7 +232,7 @@ export function resolverPosicaoPorta(
   if (tipo.kind !== 'door') {
     throw new ActionError('invalid_params', `o tipo "${tipo.id}" não é uma porta`, { typeId: tipo.id });
   }
-  if (!paredeAceitaEsquadria(host) || Math.abs(host.sag ?? 0) > 1e-3) {
+  if (Math.abs(host.sag ?? 0) > 1e-3) {
     throw new ActionError('invalid_params', `a parede "${host.id}" precisa ser reta e plana para posicionar porta por regra`, { hostId: host.id });
   }
 

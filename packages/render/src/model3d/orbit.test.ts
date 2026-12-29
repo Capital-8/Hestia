@@ -313,7 +313,7 @@ describe('OrbitCamera: planos de recorte acompanham a distância', () => {
   });
 });
 
-describe('OrbitCamera.zoom: não atravessa a parede no eixo de visão', () => {
+describe('OrbitCamera.zoom: para diante da parede no eixo de visão e atravessa no passo seguinte', () => {
   // Parede plana em x = 3, de frente para a câmera quando ela está do lado x > 3.
   const wall = new THREE.Plane(new THREE.Vector3(1, 0, 0), -3);
   const probe = (origin: THREE.Vector3, dir: THREE.Vector3): number | null => new THREE.Ray(origin, dir).distanceToPlane(wall);
@@ -331,7 +331,7 @@ describe('OrbitCamera.zoom: não atravessa a parede no eixo de visão', () => {
     o.zoom(-5000);
     const eyeX = o.perspective.position.x;
     expect(eyeX).toBeGreaterThanOrEqual(3 + 0.2 - 1e-9);
-    expect(eyeX).toBeLessThan(3.5);
+    expect(eyeX).toBeLessThanOrEqual(3.5 + 1e-9);
   });
 
   it('afastar da parede segue livre, e aproximar de novo para na mesma folga', () => {
@@ -351,16 +351,19 @@ describe('OrbitCamera.zoom: não atravessa a parede no eixo de visão', () => {
     expect(o.distance).toBeCloseTo(0.5, 9);
   });
 
-  it('uma sequência de rodas nunca deixa a câmera mais perto da parede que a folga', () => {
+  it('uma sequência de rodas atravessa a parede sem parar dentro dela, e volta', () => {
     const o = facing(10);
-    o.elevation = 0.1;
-    o.apply();
     o.obstacle = probe;
-    const steps = [-120, -300, -40, -800, 200, -90, -600, 50, -1000];
+    const xs: number[] = [];
     for (let i = 0; i < 40; i++) {
-      o.zoom(steps[i % steps.length]!);
-      // A folga é ao longo do eixo de visão (elevação 0,1 rad): na direção x ela vale 0,2·cos(elevação).
-      expect(o.perspective.position.x - 3).toBeGreaterThanOrEqual(0.2 * Math.cos(o.elevation) - 1e-6);
+      o.zoom(-100);
+      xs.push(o.perspective.position.x);
     }
+    // Sempre avança; nunca para numa parede de até 20 cm (faces em x = 3 e x = 2,8).
+    for (let i = 1; i < xs.length; i++) expect(xs[i]!).toBeLessThan(xs[i - 1]!);
+    expect(xs.some((x) => x < 2.8)).toBe(true);
+    expect(xs.filter((x) => x > 2.7 && x < 3.2)).toEqual([]);
+    for (let i = 0; i < 40; i++) o.zoom(100);
+    expect(o.perspective.position.x).toBeGreaterThan(8);
   });
 });

@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { avaliarDerivacao, avaliarEncontro, trechoDeTubo } from '@hestia/engine';
+import { avaliarDerivacao, avaliarEncontro, chaveComprimentoDaFamilia, trechoDeTubo } from '@hestia/engine';
 import { isComponent, newId, type Component, type Id, type Project } from '@hestia/model';
 import { aparar, garantirFamilias, inserirConexao } from './tuboDerivacao.ts';
 import { pontasDoTubo } from './tuboApoio.ts';
@@ -40,15 +40,16 @@ function passoDividir(T: TrechoAlvo, X: V3, opcao: SplitTuboInserir, idSegundo: 
     const pr0 = env.project();
     const c = pr0.elements[T.id];
     const fam = isComponent(c) ? pr0.componentFamilies?.[c.familyId] : undefined;
-    const pontas = fam ? pontasDoTubo(fam, T.tubo.dn) : null;
+    const extT = isComponent(c) ? extremosDoTubo(pr0, c) : null;
+  const pontas = fam ? pontasDoTubo(fam, T.tubo.dn, extT?.secao) : null;
     const regras = regrasDoTrecho(T.tubo, pr0);
     if (!isComponent(c) || !fam || !pontas) return false;
     if (regras && opcao !== 'livre') garantirFamilias(env, { familia: fam, pontas }, regras, true);
     const primeiro = comandoDePose(pr0, T, T.a, X);
-    const segundo = trechoDeTubo(X, T.b, fam, T.tubo.dn, { id: idSegundo, levelId: c.levelId });
+    const segundo = trechoDeTubo(X, T.b, fam, T.tubo.dn, { id: idSegundo, levelId: c.levelId, giroAtual: c.inclinacao?.[1] });
     if (!primeiro || !segundo) return false;
     const antigoFim = c.ligacoes?.[T.tubo.idB];
-    env.exec({ type: 'addComponent', component: { ...segundo, values: { ...c.values, L: segundo.values?.L ?? 0 } } });
+    env.exec({ type: 'addComponent', component: { ...segundo, values: { ...c.values, ...(segundo.values ?? {}) } } });
     if (antigoFim) env.exec({ type: 'disconnectComponents', a: T.id, ligacaoA: T.tubo.idB });
     env.exec(primeiro);
     if (antigoFim) env.exec({ type: 'connectComponents', a: idSegundo, ligacaoA: T.tubo.idB, b: antigoFim.componenteId, ligacaoB: antigoFim.ligacaoId });
@@ -58,9 +59,10 @@ function passoDividir(T: TrechoAlvo, X: V3, opcao: SplitTuboInserir, idSegundo: 
     const e2 = extremosDoTubo(pr, pr.elements[idSegundo] as Component);
     if (!e1 || !e2) return false;
     const alvos = [{ componentId: T.id, ligacaoId: T.tubo.idB }, { componentId: idSegundo, ligacaoId: T.tubo.idA }];
+    const dominio = T.tubo.a.dominio;
     const r = opcao === 'luva'
-      ? avaliarEncontro({ a: e1.a, b: e1.b, dn: e1.dn }, 'b', { a: e2.a, b: e2.b, dn: e2.dn }, 'a', regras, pr.componentFamilies)
-      : avaliarDerivacao({ a: T.a, b: T.b, dn: T.tubo.dn }, X, { a: X, b: perpendicular(T, X), dn: T.tubo.dn }, 'a', regras);
+      ? avaliarEncontro({ a: e1.a, b: e1.b, dn: e1.dn, dominio, ...(e1.secao ? { secao: e1.secao } : {}) }, 'b', { a: e2.a, b: e2.b, dn: e2.dn, dominio, ...(e2.secao ? { secao: e2.secao } : {}) }, 'a', regras, pr.componentFamilies)
+      : avaliarDerivacao({ a: T.a, b: T.b, dn: T.tubo.dn, dominio }, X, { a: X, b: perpendicular(T, X), dn: T.tubo.dn, dominio }, 'a', regras);
     if (r.aviso) avisos.push(r.aviso);
     if (!r.conexao) return false;
     if (opcao === 'luva' && r.conexao.tipo !== 'luva') return false;
@@ -84,8 +86,9 @@ export function ajustarPonta(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: numb
   const n = Math.hypot(de[0] - para[0], de[1] - para[1], de[2] - para[2]) || 1;
   const k = -recuo / n;
   const novo: V3 = [de[0] + (de[0] - para[0]) * k, de[1] + (de[1] - para[1]) * k, de[2] + (de[2] - para[2]) * k];
-  const t = trechoDeTubo(ponta === 'a' ? novo : ext.a, ponta === 'a' ? ext.b : novo, { id: c.familyId }, ext.dn, { id, levelId: c.levelId });
-  if (t) env.exec({ type: 'updateComponent', id, patch: { x: t.x, y: t.y, z: t.z, rotation: t.rotation, inclinacao: t.inclinacao, values: { ...c.values, L: t.values?.L ?? 0 } } });
+  const t = trechoDeTubo(ponta === 'a' ? novo : ext.a, ponta === 'a' ? ext.b : novo, { id: c.familyId }, ext.dn, { id, levelId: c.levelId, giroAtual: c.inclinacao?.[1] });
+  const chaveComp = chaveComprimentoDaFamilia(c.familyId);
+  if (t) env.exec({ type: 'updateComponent', id, patch: { x: t.x, y: t.y, z: t.z, rotation: t.rotation, inclinacao: t.inclinacao, values: { ...c.values, [chaveComp]: (t.values?.[chaveComp] ?? 0) } } });
 }
 
 /** Ponto do ramal de referência: perpendicular ao eixo, em planta, à esquerda. */

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { expandirMovimentoComCaixa, posarGrupoRigido, type Pose } from '@hestia/engine';
 import { tm } from '../moveisTextos.ts';
-import { componentesDoGrupo, isComponent, levelElevation, normalizarAngulo, type Component, type Id, type Project } from '@hestia/model';
+import { componentesDoGrupo, isComponent, levelElevation, normalizarAngulo, unitsOf, type Component, type Id, type Project } from '@hestia/model';
 import { Arrasto3D, type ResultadoMover3D } from '../../editor/arrasto3d.ts';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { opcoesDeEncaixeAtuais } from '../../editor/encaixeComponente.ts';
+import { contornoDoElemento, parseQuantityText } from '@hestia/tools';
+import { distanciaDigitada, encerrarArrastoDaPeca, pontoComDistancia, useArrastoDaPeca } from './distanciaDoArrasto.ts';
 import { ndcDoPonto, pontoNoPlanoHorizontal } from './planoHorizontal.ts';
 
 export { ndcDoPonto } from './planoHorizontal.ts';
@@ -21,6 +23,8 @@ export interface ArrastoComponente3D {
   arrasto: Arrasto3D;
   /** Já houve ao menos uma transação com alteração (necessário para o Esc desfazer). */
   aplicou: boolean;
+  /** Ponto do cursor no começo do gesto (base da distância mostrada e digitada). */
+  inicio: { x: number; y: number };
 }
 
 export interface ArmarArrasto3DArgs {
@@ -55,8 +59,9 @@ export function selecaoAoArmar(atual: readonly Id[], id: Id, ids: readonly Id[])
 /** Texto da barra de status para o resultado do passo. */
 export function textoStatusArrasto(
   projeto: Project,
-  resultado: Pick<ResultadoMover3D, 'parede' | 'vizinho' | 'colisoes'>,
+  resultado: Pick<ResultadoMover3D, 'parede' | 'vizinho' | 'naoCoube' | 'colisoes'>,
 ): string {
+  if (resultado.naoCoube) return tm('mov_nao_cabe_parede');
   if (resultado.parede !== undefined) return tm('mov_encaixado_parede');
   if (resultado.vizinho !== undefined) return tm('mov_colado_vizinho', { marca: marcaOuId(projeto, resultado.vizinho) });
   const primeiro = resultado.colisoes[0];
@@ -90,6 +95,7 @@ export function armarArrasto3d(args: ArmarArrasto3DArgs): ArrastoComponente3D | 
     sessao: {},
     arrasto: new Arrasto3D({ projeto: args.projeto, ids, levelId: c.levelId, ponteiro }),
     aplicou: false,
+    inicio: ponteiro,
   };
 }
 
@@ -117,16 +123,26 @@ export function moverArrasto3d(
   pontoNaParede?: { x: number; y: number },
 ): void {
   if (!estado) return;
-  const ponto = pontoNoPlanoHorizontal(camera, ndc, estado.planoZ) ?? pontoNaParede;
-  if (!ponto) return;
+  const bruto = pontoNoPlanoHorizontal(camera, ndc, estado.planoZ) ?? pontoNaParede;
+  if (!bruto) return;
+  if (useArrastoDaPeca.getState().originais === null) {
+    useArrastoDaPeca.setState({ originais: estado.ids.flatMap((id) => contornoDoElemento(editor.project, id)), inicio: estado.inicio });
+  }
+  // Distância digitada: mesma direção do cursor, comprimento exato e sem encaixe.
+  const fixa = distanciaDigitada((t) => parseQuantityText(t, unitsOf(editor.project), 'length'));
+  const ponto = fixa === null ? bruto : pontoComDistancia(bruto, estado.inicio, fixa);
+  useArrastoDaPeca.setState({
+    delta: { x: ponto.x - estado.inicio.x, y: ponto.y - estado.inicio.y },
+    reaplicar: () => moverArrasto3d(estado, camera, ndc, semEncaixe, pontoNaParede),
+  });
   const cameraPos = { x: camera.position.x, y: camera.position.y };
   // O seletor de encaixe da interface decide o vizinho e o modo livre; `semEncaixe` aqui é só o Alt.
   const enc = opcoesDeEncaixeAtuais(semEncaixe);
   const resultado = estado.arrasto.mover(ponto, {
-    semEncaixe: enc.semEncaixe,
-    encaixeVizinho: enc.encaixeVizinho,
+    semEncaixe: enc.semEncaixe || fixa !== null,
+    encaixeVizinho: enc.encaixeVizinho && fixa === null,
     cameraPos,
-    ...(pontoNaParede ? { pontoNaParede } : {}),
+    ...(pontoNaParede && fixa === null ? { pontoNaParede } : {}),
   });
   aplicarResultadoArrasto(estado, resultado);
 }
@@ -221,6 +237,7 @@ export function moverArrastoNoPonto(
 
 /** Cancela o gesto: desfaz a sessão inteira, sem deixar passo novo no histórico. */
 export function cancelarArrasto3d(estado: ArrastoComponente3D | null): void {
+  encerrarArrastoDaPeca();
   if (!estado?.aplicou) return;
   editor.store.undo();
   estado.aplicou = false;

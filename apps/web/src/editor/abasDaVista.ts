@@ -19,6 +19,7 @@ export function camposDasAbas(u: UiState): CamposDasAbas {
     view3dViewId: u.view3dViewId,
     sectionId: u.sectionId,
     sheetId: u.sheetId,
+    detalheElementId: u.detalheElementId,
     faceView: u.faceView,
     propsOpen: u.propsOpen,
     browserOpen: u.browserOpen,

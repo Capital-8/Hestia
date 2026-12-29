@@ -1,14 +1,38 @@
+/* eslint-disable max-lines -- vista frontal única: desenho, gestos, corte arrastável e ferramentas de conteúdo do Interior. */
 import type { PecaResolvida } from '@hestia/engine';
-import { resolverVaosCaixaria, type Familia, type RetanguloMm } from '@hestia/model';
+import {
+  cortesDaFachada,
+  definirTipoNoVao,
+  preencherVao,
+  resolverVaosCaixaria,
+  sincronizarCaixaria,
+  tipoDeFrenteDoModo,
+  type CorteDaFachada,
+  type Familia,
+  type RetanguloMm,
+} from '@hestia/model';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PointerEventReact, type ReactElement, type SVGProps } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { cotasDoRetangulo } from './fachadaDesenho.ts';
-import { contextoDaFachada } from './fachadaGestoNucleo.ts';
+import { cotasDoRetangulo, foiClique, posicaoDoCorte } from './fachadaDesenho.ts';
+import { contextoDaFachada, corteSobPonto, opcoesDoGesto, receitaMoverCorte, textoCotaCorte, type ContextoFachada, type Tradutor } from './fachadaGestoNucleo.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { semOcultas } from './familiaOcultar.ts';
 import { useFamilia } from './familiaStore.ts';
-import { ControleFrontal, VISUAL_VAZIO, chaveDaDicaFrontal, ferramentaDoModo, type EfeitoFrontal, type EntradaFrontal, type TeclasFrontal, type VisualFrontal } from './frontalGesto.ts';
+import { temFrentesNaFamilia } from './frente3dTipo.ts';
+import { medidasParaGrade } from './frentesTela.ts';
+import {
+  ControleFrontal,
+  VISUAL_VAZIO,
+  chaveDaDicaFrontal,
+  decidirCliqueFrontal,
+  divisaoMovelNoPonto,
+  ferramentaDoModo,
+  type EfeitoFrontal,
+  type EntradaFrontal,
+  type TeclasFrontal,
+  type VisualFrontal,
+} from './frontalGesto.ts';
 import {
   cotasDoChao,
   cortesDoFrontal,
@@ -22,6 +46,7 @@ import {
   retanguloEmTela,
   telaParaMm,
   toleranciaEmMm,
+  vaoFolhaNoPonto,
   type PecaFrontal,
   type QuadroFrontal,
 } from './frontalVista.ts';
@@ -52,6 +77,140 @@ const COR_ERRO = 'var(--danger)';
 const COR_CORTE = 'var(--warn)';
 
 const r0 = (v: number): number => Math.round(v);
+
+/** Ferramentas de conteúdo do Interior que também agem na vista frontal (clique em um espaço). */
+export type ModoConteudoFrontal = 'gavetas' | 'gaveta_interna' | 'cabideiro' | 'ripado' | 'sapateira';
+
+export function modoConteudoFrontal(modo: string): ModoConteudoFrontal | null {
+  return modo === 'gavetas' || modo === 'gaveta_interna' || modo === 'cabideiro' || modo === 'ripado' || modo === 'sapateira' ? modo : null;
+}
+
+/** Texto de ajuda de cada ferramenta de conteúdo do Interior (as mesmas chaves da faixa, nos sete idiomas). */
+function chaveDaDicaConteudo(modo: ModoConteudoFrontal): 'famf_rb_gavetas_dica' | 'famg_rb_interna_dica' | 'famf_rb_cabideiro_dica' | 'famf_rb_ripado_dica' | 'famf_rb_sapateira_dica' {
+  switch (modo) {
+    case 'gavetas': return 'famf_rb_gavetas_dica';
+    case 'gaveta_interna': return 'famg_rb_interna_dica';
+    case 'cabideiro': return 'famf_rb_cabideiro_dica';
+    case 'ripado': return 'famf_rb_ripado_dica';
+    default: return 'famf_rb_sapateira_dica';
+  }
+}
+
+/**
+ * Aplica a ferramenta de conteúdo do Interior no espaço `vaoId`, com a MESMA receita e opções da faixa usadas no 3D
+ * (gavetas completas do vão ou frente do sistema de frentes, gaveta interna, cabideiro, ripado e sapateira). Um passo de
+ * desfazer; devolve o motivo ou `null`.
+ */
+export function aplicarFerramentaConteudoFrontal(modo: ModoConteudoFrontal, vaoId: string, env: Record<string, unknown>): string | null {
+  const s = useFamilia.getState();
+  if (modo === 'gavetas') {
+    if (temFrentesNaFamilia(s.familia())) {
+      const dados = tipoDeFrenteDoModo('gavetas', { quantidade: s.qtdGavetas });
+      const erro = executarPeca('Definir gavetas', (f) => {
+        if (f.caixaria === undefined) return 'família sem caixaria';
+        const motivo = definirTipoNoVao(f.caixaria, vaoId, 'esquerda', medidasParaGrade(env, f.parametros ?? []), dados);
+        if (motivo !== null) return motivo;
+        sincronizarCaixaria(f);
+        return null;
+      });
+      if (erro === null) s.set({ vaoSel: vaoId });
+      return erro;
+    }
+    const erro = executarPeca('Inserir gavetas no vão', (f) => preencherVao(f, vaoId, {
+      tipo: 'gavetas',
+      quantidade: s.qtdGavetas,
+      montagem: s.montagemFrente,
+    }));
+    if (erro === null) s.set({ vaoSel: vaoId });
+    return erro;
+  }
+  if (modo === 'gaveta_interna') {
+    const erro = executarPeca('Inserir gaveta interna no vão', (f) => preencherVao(f, vaoId, {
+      tipo: 'gavetas',
+      quantidade: s.qtdGavetas,
+      montagem: 'embutida',
+      interna: { recuo: s.recuoGavetaInterna, frenteBaixa: s.frenteInternaBaixa },
+    }));
+    if (erro === null) s.set({ vaoSel: vaoId });
+    return erro;
+  }
+  if (modo === 'cabideiro') {
+    const erro = executarPeca('Inserir cabideiro no vão', (f) => preencherVao(f, vaoId, { tipo: 'cabideiro' }));
+    if (erro === null) s.set({ vaoSel: vaoId });
+    return erro;
+  }
+  if (modo === 'ripado') {
+    const erro = executarPeca('Inserir ripado no vão', (f) => preencherVao(f, vaoId, {
+      tipo: 'ripado',
+      direcao: 'vertical',
+      larguraRipa: 30,
+      espacamento: 20,
+    }));
+    if (erro === null) s.set({ vaoSel: vaoId });
+    return erro;
+  }
+  const erro = executarPeca('Inserir sapateira no vão', (f) => preencherVao(f, vaoId, { tipo: 'sapateira', quantidade: 3 }));
+  if (erro === null) s.set({ vaoSel: vaoId });
+  return erro;
+}
+
+/**
+ * Arrasto direto de uma linha de corte da fachada na vista frontal, inclusive com a ferramenta Selecionar (o mesmo gesto
+ * de "Dividir frente"): prévia ao vivo sem gravar, e ao soltar um único passo de desfazer com a receita compartilhada com
+ * o 3D (`receitaMoverCorte`). Um clique sem arrastar não move nada (segue para a seleção).
+ */
+export class ControleCorteFrontal {
+  private gesto: { corte: CorteDaFachada; ctx: ContextoFachada; tela: { x: number; y: number } } | null = null;
+
+  get emGesto(): boolean {
+    return this.gesto !== null;
+  }
+
+  /** Tenta pegar um corte sob o ponto. `null` quando não há corte ao alcance (o pointer segue para o selecionar). */
+  descer(familia: Familia, env: Record<string, unknown>, p: { xMm: number; zMm: number }, x: number, y: number, tolMm: number): VisualFrontal | null {
+    const ctx = contextoDaFachada(familia, env);
+    if (ctx === null) return null;
+    const corte = corteSobPonto(cortesDaFachada(ctx.cx, ctx.medidas), p, Math.max(3, tolMm));
+    if (corte === null) return null;
+    this.gesto = { corte, ctx, tela: { x, y } };
+    return { ...VISUAL_VAZIO, cursor: 'grabbing' };
+  }
+
+  /** Guia e cota ao vivo do corte, com o snap da frente; não recalcula o móvel. */
+  mover(p: { xMm: number; zMm: number }, tecIn: TeclasFrontal, tt: Tradutor): VisualFrontal {
+    const g = this.gesto;
+    if (g === null) return VISUAL_VAZIO;
+    const tec = { altKey: tecIn.altKey === true, shiftKey: tecIn.shiftKey === true };
+    const pos = posicaoDoCorte(g.corte.eixo, p, g.ctx.grade, opcoesDoGesto(tec, 'fachada_dividir'));
+    return {
+      ...VISUAL_VAZIO,
+      guia: { eixo: g.corte.eixo, posMm: pos, existente: true },
+      texto: textoCotaCorte(tt, g.corte.eixo, pos, g.ctx.grade, true),
+      cursor: 'grabbing',
+    };
+  }
+
+  /** Soltar: clique devolve `clique: true` sem efeito; arrasto devolve um passo de desfazer (ou `null` se parado). */
+  soltar(p: { xMm: number; zMm: number }, x: number, y: number, tecIn: TeclasFrontal, tt: Tradutor): { visual: VisualFrontal; efeito: EfeitoFrontal | null; clique: boolean } {
+    const g = this.gesto;
+    this.gesto = null;
+    if (g === null) return { visual: VISUAL_VAZIO, efeito: null, clique: false };
+    if (foiClique(g.tela, { x, y })) return { visual: VISUAL_VAZIO, efeito: null, clique: true };
+    const tec = { altKey: tecIn.altKey === true, shiftKey: tecIn.shiftKey === true };
+    const pos = posicaoDoCorte(g.corte.eixo, p, g.ctx.grade, opcoesDoGesto(tec, 'fachada_dividir'));
+    if (Math.abs(pos - g.corte.posMm) < 0.05) return { visual: VISUAL_VAZIO, efeito: null, clique: false };
+    return {
+      visual: VISUAL_VAZIO,
+      efeito: { tipo: 'receita', rotulo: tt('famf_fach_acao_mover'), receita: receitaMoverCorte(g.corte.id, pos, g.ctx.medidas) },
+      clique: false,
+    };
+  }
+
+  cancelar(): VisualFrontal {
+    this.gesto = null;
+    return VISUAL_VAZIO;
+  }
+}
 
 function CotaLinha({ x1, y1, x2, y2, texto }: { x1: number; y1: number; x2: number; y2: number; texto: string }): ReactElement {
   const vertical = Math.abs(x1 - x2) < 0.5;
@@ -90,7 +249,10 @@ export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: Fa
   const raiz = useRef<HTMLDivElement | null>(null);
   const [dim, setDim] = useState({ w: 760, h: 440 });
   const [controle] = useState(() => new ControleFrontal());
+  const [controleCorte] = useState(() => new ControleCorteFrontal());
   const [visual, setVisual] = useState<VisualFrontal>(VISUAL_VAZIO);
+  const gestoConteudoRef = useRef<{ vaoId: string; tela: { x: number; y: number } } | null>(null);
+  const hoverConteudoRef = useRef<string | null>(null);
 
   const modo = useFamilia((s) => s.modo3d);
   const camada = useFamilia((s) => s.camadaAtiva);
@@ -100,6 +262,7 @@ export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: Fa
   const vaoSel = useFamilia((s) => s.vaoSel);
   const parteSel = useFamilia((s) => s.parteSel);
   const folhasDesenho = useFamilia((s) => s.folhasDesenho);
+  const correrDesenho = useFamilia((s) => s.correrDesenho);
   const ladoDesenho = useFamilia((s) => s.ladoDesenho);
   const sobreposicaoDesenho = useFamilia((s) => s.sobreposicaoDesenho);
   const folgaDesenho = useFamilia((s) => s.folgaDesenho);
@@ -138,10 +301,11 @@ export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: Fa
   const alturasChao = useMemo(() => cotasDoChao(pecasF, retParteSel), [pecasF, retParteSel]);
 
   const ferramenta = ferramentaDoModo(modo);
+  const modoConteudo = modoConteudoFrontal(modo);
 
   const entrada = (): EntradaFrontal => ({
     familia, env, pecas, pecasF, vaos, modo, camada, alvoSelecao, vaoSel,
-    porta: { folhasDesenho, ladoDesenho, sobreposicaoDesenho, folgaDesenho, gavetasDesenho },
+    porta: { folhasDesenho, correrDesenho, ladoDesenho, sobreposicaoDesenho, folgaDesenho, gavetasDesenho },
     eixoCorte, partesDivisao, recuoFrente,
     tolMm: q === null ? 5 : toleranciaEmMm(q, TOL_PX),
     tt: t,
@@ -178,24 +342,89 @@ export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: Fa
   const aoDescer = (e: PointerEventReact<SVGSVGElement>): void => {
     const pt = ponto(e);
     if (pt === null || e.button !== 0) return;
+    if (modoConteudo !== null) {
+      const vao = vaoFolhaNoPonto(vaos, pt.p.xMm, pt.p.zMm);
+      if (vao === null) { setVisual(VISUAL_VAZIO); return; }
+      e.currentTarget.setPointerCapture(e.pointerId);
+      gestoConteudoRef.current = { vaoId: vao.id, tela: { x: pt.x, y: pt.y } };
+      setVisual({ ...VISUAL_VAZIO, destaque: retanguloDoVao(vao), cursor: 'crosshair' });
+      return;
+    }
+    if (ferramenta === 'selecionar' && ctxF !== null) {
+      // Na camada Interior, uma prateleira/divisória sob o ponteiro continua com o arrasto de mover; fora dela, o corte
+      // da frente (entre gavetas, por exemplo) é arrastável direto com o Selecionar (o 3D usa a mesma receita no Dividir frente).
+      const temDivisaoMovel = camada === 'interior' && divisaoMovelNoPonto(entrada(), pt.p) !== null;
+      if (!temDivisaoMovel) {
+        const tol = q === null ? 5 : toleranciaEmMm(q, TOL_PX);
+        const v = controleCorte.descer(familia, env, pt.p, pt.x, pt.y, tol);
+        if (v !== null) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setVisual(v);
+          return;
+        }
+      }
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     setVisual(controle.descer(entrada(), pt.p, pt.x, pt.y, teclas(e)));
   };
   const aoMover = (e: PointerEventReact<SVGSVGElement>): void => {
     const pt = ponto(e);
     if (pt === null) return;
+    if (controleCorte.emGesto) {
+      setVisual(controleCorte.mover(pt.p, teclas(e), t));
+      return;
+    }
+    if (modoConteudo !== null) {
+      const vao = vaoFolhaNoPonto(vaos, pt.p.xMm, pt.p.zMm);
+      const id = vao?.id ?? null;
+      if (id === hoverConteudoRef.current) return;
+      hoverConteudoRef.current = id;
+      setVisual(vao === null ? VISUAL_VAZIO : { ...VISUAL_VAZIO, destaque: retanguloDoVao(vao), cursor: 'crosshair' });
+      return;
+    }
     setVisual(controle.mover(entrada(), pt.p, pt.x, pt.y, teclas(e)));
   };
   const aoSoltar = (e: PointerEventReact<SVGSVGElement>): void => {
     const pt = ponto(e);
-    if (pt === null || !controle.emGesto) return;
+    if (pt === null) return;
+    if (gestoConteudoRef.current !== null) {
+      const g = gestoConteudoRef.current;
+      gestoConteudoRef.current = null;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      setVisual(VISUAL_VAZIO);
+      if (modoConteudo !== null && foiClique(g.tela, { x: pt.x, y: pt.y })) {
+        aplicarFerramentaConteudoFrontal(modoConteudo, g.vaoId, env);
+      }
+      return;
+    }
+    if (controleCorte.emGesto) {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      const r = controleCorte.soltar(pt.p, pt.x, pt.y, teclas(e), t);
+      setVisual(r.visual);
+      if (r.clique) {
+        const ef = decidirCliqueFrontal(entrada(), pt.p, teclas(e));
+        aplicar({ ...ef, somar: e.shiftKey });
+      } else if (r.efeito !== null) {
+        aplicar(r.efeito);
+      }
+      return;
+    }
+    if (!controle.emGesto) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     const r = controle.soltar(entrada(), pt.p, pt.x, pt.y, teclas(e));
     setVisual(r.visual);
     if (r.efeito !== null) aplicar(r.efeito);
   };
-  const aoCancelar = (): void => setVisual(controle.cancelar());
-  const aoSair = (): void => setVisual(controle.sair());
+  const aoCancelar = (): void => {
+    gestoConteudoRef.current = null;
+    hoverConteudoRef.current = null;
+    setVisual(controleCorte.emGesto ? controleCorte.cancelar() : controle.cancelar());
+  };
+  const aoSair = (): void => {
+    hoverConteudoRef.current = null;
+    if (controleCorte.emGesto) setVisual(controleCorte.cancelar());
+    else setVisual(controle.sair());
+  };
 
   // Esc cancela o gesto; Delete (Dividir frente) apaga o corte sob o mouse. Captura no window, como o 3D.
   const entradaRef = useRef(entrada);
@@ -206,9 +435,10 @@ export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: Fa
   });
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && controle.emGesto) {
+      if (e.key === 'Escape' && (controle.emGesto || controleCorte.emGesto || gestoConteudoRef.current !== null)) {
         e.stopImmediatePropagation();
-        setVisual(controle.cancelar());
+        gestoConteudoRef.current = null;
+        setVisual(controleCorte.emGesto ? controleCorte.cancelar() : controle.cancelar());
         return;
       }
       const alvo = e.target as HTMLElement | null;
@@ -223,10 +453,15 @@ export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: Fa
     };
     window.addEventListener('keydown', aoTeclar, true);
     return () => window.removeEventListener('keydown', aoTeclar, true);
-  }, [controle]);
+  }, [controle, controleCorte]);
 
   // Trocar de ferramenta descarta a prévia.
-  useEffect(() => { setVisual(controle.cancelar()); }, [modo, controle]);
+  useEffect(() => {
+    gestoConteudoRef.current = null;
+    hoverConteudoRef.current = null;
+    setVisual(controleCorte.cancelar());
+    setVisual(controle.cancelar());
+  }, [modo, controle, controleCorte]);
 
   if (q === null || limites === null) {
     return <div className="famv-root" ref={raiz}><p className="famv-vazio" role="alert">{t('famv_sem_pecas')}</p></div>;
@@ -340,7 +575,7 @@ export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: Fa
       {visual.texto !== null && (
         <div className={`famv-badge${visual.invalido ? ' famv-badge-aviso' : ''}`} role="status" aria-live="polite">{visual.texto}</div>
       )}
-      <div className="famv-dica">{t(chaveDaDicaFrontal(ferramenta, camada))}</div>
+      <div className="famv-dica">{t(modoConteudo !== null ? chaveDaDicaConteudo(modoConteudo) : chaveDaDicaFrontal(ferramenta, camada))}</div>
     </div>
   );
 }

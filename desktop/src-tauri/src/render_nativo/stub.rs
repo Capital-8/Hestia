@@ -10,6 +10,16 @@ pub fn aplicar_rect(_rect: RectCss) -> bool {
     false
 }
 
+/// Sem apresentador nativo: pede fallback para o WebSocket.
+pub fn publicar_camera(_rev: u32, _camera: serde_json::Value) -> Result<bool, String> {
+    Ok(false)
+}
+
+/// Sem apresentador nativo: sinaliza fallback automático ao TS.
+pub fn gerar_paredes_rust(_paredes: Vec<serde_json::Value>) -> Result<serde_json::Value, String> {
+    Ok(serde_json::json!({ "ativo": false, "paredes": [] }))
+}
+
 pub fn definir_foco_janela(_focado: bool) {}
 
 #[must_use]

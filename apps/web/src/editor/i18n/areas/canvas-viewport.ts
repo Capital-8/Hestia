@@ -6,6 +6,7 @@ export const PT_CANVAS_VIEWPORT = {
   cvv_enter_confirms: 'Enter confirma',
   // Selo do corte/elevação
   cvv_section_kind: 'Corte',
+  cvv_column_section_kind: 'Seção de pilar',
   cvv_elevation_kind: 'Elevação',
   cvv_close_section: 'Fechar corte e voltar à planta',
   // Rótulos desenhados e status da vista
@@ -71,6 +72,7 @@ export const EN_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_enter_confirms: 'Enter confirms',
   // Section/elevation badge
   cvv_section_kind: 'Section',
+  cvv_column_section_kind: 'Column section',
   cvv_elevation_kind: 'Elevation',
   cvv_close_section: 'Close section and return to floor plan',
   // Drawn labels and view status
@@ -136,6 +138,7 @@ export const ES_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_enter_confirms: 'Intro confirma',
   // Insignia de sección/alzado
   cvv_section_kind: 'Sección',
+  cvv_column_section_kind: 'Sección de pilar',
   cvv_elevation_kind: 'Alzado',
   cvv_close_section: 'Cerrar sección y volver a la planta',
   // Rótulos dibujados y estado de la vista
@@ -201,6 +204,7 @@ export const DE_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_enter_confirms: 'Eingabetaste bestätigt',
   // Schnitt-/Ansichtsbadge
   cvv_section_kind: 'Schnitt',
+  cvv_column_section_kind: 'Stützenschnitt',
   cvv_elevation_kind: 'Ansicht',
   cvv_close_section: 'Schnitt schließen und zum Grundriss zurückkehren',
   // Gezeichnete Beschriftungen und Ansichtsstatus
@@ -266,6 +270,7 @@ export const FR_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_enter_confirms: 'Entrée confirme',
   // Badge de coupe/élévation
   cvv_section_kind: 'Coupe',
+  cvv_column_section_kind: 'Coupe de poteau',
   cvv_elevation_kind: 'Élévation',
   cvv_close_section: 'Fermer la coupe et revenir au plan',
   // Étiquettes dessinées et état de la vue
@@ -331,6 +336,7 @@ export const IT_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_enter_confirms: 'Invio conferma',
   // Badge di sezione/prospetto
   cvv_section_kind: 'Sezione',
+  cvv_column_section_kind: 'Sezione pilastro',
   cvv_elevation_kind: 'Prospetto',
   cvv_close_section: 'Chiudi la sezione e torna alla pianta',
   // Etichette disegnate e stato della vista
@@ -396,6 +402,7 @@ export const PL_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_enter_confirms: 'Enter zatwierdza',
   // Plakietka przekroju/elewacji
   cvv_section_kind: 'Przekrój',
+  cvv_column_section_kind: 'Przekrój słupa',
   cvv_elevation_kind: 'Elewacja',
   cvv_close_section: 'Zamknij przekrój i wróć do rzutu',
   // Rysowane etykiety i stan widoku

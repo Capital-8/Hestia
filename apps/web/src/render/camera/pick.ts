@@ -17,6 +17,7 @@
 
 import type { SceneCamera, SceneEntity, SceneSnapshot, Vec3 } from '@hestia/plugin-api';
 import { normalizar, produtoVetorial, somar, subtrair, vec3 } from './orbit.ts';
+import { resolvedorDeGeometria } from './geometriaPick.ts';
 
 /** O que o índice precisa do snapshot (só a geometria e a versão). */
 export type CenaPick = Pick<SceneSnapshot, 'entities' | 'revision'>;
@@ -43,11 +44,6 @@ export interface RaioPick {
 const IDENTIDADE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const FOLHA = 8;
 
-interface GeometriaLocal {
-  positions: readonly number[];
-  indices: readonly number[];
-}
-
 /** Matriz de colunas (como `scene.ts`/glTF) aplicada a um ponto local. */
 function transformar(matriz: readonly number[], x: number, y: number, z: number): Vec3 {
   return {
@@ -55,20 +51,6 @@ function transformar(matriz: readonly number[], x: number, y: number, z: number)
     y: matriz[1]! * x + matriz[5]! * y + matriz[9]! * z + matriz[13]!,
     z: matriz[2]! * x + matriz[6]! * y + matriz[10]! * z + matriz[14]!,
   };
-}
-
-const temGeometria = (indices: readonly number[], positions: readonly number[]): boolean =>
-  indices.length >= 3 && positions.length >= 9;
-
-/** Mapa hash → geometria completa, para resolver entidades `shared` no mesmo snapshot. */
-function geometriasPorHash(entities: readonly SceneEntity[]): Map<string, GeometriaLocal> {
-  const mapa = new Map<string, GeometriaLocal>();
-  for (const entidade of entities) {
-    const malha = entidade.mesh;
-    if (!malha || !temGeometria(malha.indices, malha.positions)) continue;
-    if (!mapa.has(malha.hash)) mapa.set(malha.hash, { positions: malha.positions, indices: malha.indices });
-  }
-  return mapa;
 }
 
 /** BVH plano (mesma estrutura de `triBvh.ts`) sobre triângulos já em espaço de mundo. */
@@ -144,14 +126,7 @@ export class IndicePickCena {
   }
 
   private construir(entities: readonly SceneEntity[]): void {
-    const geoms = geometriasPorHash(entities);
-    const geometriaDa = (entidade: SceneEntity): GeometriaLocal | null => {
-      const malha = entidade.mesh;
-      if (!malha) return null;
-      if (temGeometria(malha.indices, malha.positions)) return { positions: malha.positions, indices: malha.indices };
-      return geoms.get(malha.hash) ?? null;
-    };
-
+    const geometriaDa = resolvedorDeGeometria(entities);
     const visiveis = entities.filter((entidade) => entidade.visible !== false && geometriaDa(entidade) !== null);
     let vertices = 0;
     let triangulos = 0;

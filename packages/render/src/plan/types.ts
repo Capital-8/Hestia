@@ -1,5 +1,5 @@
 import type { MultiPolygon, Vec2 } from '@hestia/geom';
-import type { AreaPlan, AreaPlanGraphics, HatchKind } from '@hestia/model';
+import type { AreaPlan, AreaPlanGraphics, HatchKind, TamanhoPeca } from '@hestia/model';
 
 /**
  * Hachura em mm de papel (estilo de prancha): o passo e a espessura valem no papel, na escala 1:`escala`, então a hachura
@@ -26,12 +26,15 @@ export interface FillOp {
    * aparece a partir deste zoom (px/m): o shader a esconde abaixo dele, e a geometria não muda com o zoom. `fina`: a opção
    * "Linhas finas (tela)" está ligada: a espessura da hachura de papel fica limitada a um fio (ver `medidasDaHachura`).
    * `angulo`: rotação do padrão em graus (anti-horário, em torno da origem do mundo); ausente ou 0 = o padrão de sempre.
+   * `tamanho`: peça real em metros (padrão de modelo); com ele o desenho sai no tamanho pedido, ancorado no mundo.
    */
-  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean; angulo?: number };
+  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean; angulo?: number; tamanho?: TamanhoPeca; paginacao?: boolean };
   /** Faixa de contorno do elemento (não é superfície): fica no estilo arame e não sofre a transparência da categoria. */
   contour?: boolean;
   /** Quadrante cheio de um símbolo de anotação (nível no corte): não é superfície do modelo nem sofre o estilo gráfico dele. */
   simbolo?: boolean;
+  /** Fundo que só repete o papel (esconde o que está embaixo): na folha sai branco, sem tom. */
+  doPapel?: boolean;
   /**
    * Faixa de contorno em papel: `polygons` é a região do elemento, e a faixa (que `contour` marca) é a região menos o
    * recuo dela pela espessura corrente (`larguraEmPx`), calculada com o zoom por quem consome (`resolverZoom`, ou a
@@ -43,6 +46,8 @@ export interface FillOp {
    * (em metros) da posição de `polygons`. O tamanho do marcador não muda com o zoom na tela.
    */
   deslocamentoPx?: Vec2[][][];
+  /** Papel do preenchimento na composição da folha (ex.: `armadura:dot` fica por cima da hachura). */
+  role?: string;
 }
 
 /**
@@ -74,16 +79,22 @@ export interface StrokeOp {
   widthPx: number;
   /** Peso de papel do traço (categorias de desenho): a GPU aplica o zoom no shader, sem refazer a geometria. */
   papel?: PesoPapel;
+  /** Traço afinado para caber no papel: a largura que ele teria pela pena definida. */
+  afinadaDe?: Espessura;
   color: string;
   alpha: number;
   /** [traço, vão] em pixels. */
   dash?: [number, number];
   /** Marcador em pixels de tela: cada ponto sai deslocado de `deslocamentoPx[i] / zoom` (m); mesmo tamanho para qualquer zoom. */
   deslocamentoPx?: Vec2[];
+  /** O marcador também vale na folha: na prancha, seus pixels (a 96 por polegada) viram milímetros de papel. */
+  marcadorNoPapel?: boolean;
   /** Só aparece a partir deste zoom (px/m): o shader esconde o traço abaixo dele; ausente = sempre. */
   zoomMin?: number;
   /** Papel do traço na esquadria (ombreira, folha, arco...), para depuração e testes da prévia. */
   role?: string;
+  /** Traço de arquitetura de fundo: fica claro também no papel (sem o contraste mínimo da folha). */
+  tenue?: boolean;
 }
 
 /**
@@ -114,6 +125,8 @@ export interface LabelOp {
   fontPx?: number;
   rotation?: number;
   center?: boolean;
+  /** Texto centrado em `at` na horizontal E vertical (linha de base recuada pela meia altura real da letra). */
+  centroVertical?: boolean;
   widthPx?: number;
   /** Família da fonte do texto de anotação (estilo de cotas); ausente usa a do CSS. */
   fontFamily?: string;
@@ -130,6 +143,8 @@ export interface LabelOp {
   maskBoundary?: Vec2[];
   maskColor?: string;
   maskBorderColor?: string;
+  /** Na folha, `at` é o meio da altura do texto (como na tela), não a linha de base. */
+  vcentro?: boolean;
   /** Medidas em papel: `resolverZoom` as converte em `fontPx`, `dx` e `dy` com o zoom corrente. */
   papel?: PapelRotulo;
   /** Contorno em volta do rótulo (etiqueta de família): círculo, hexágono ou retângulo; `fill` pinta o fundo com a cor do papel. */
@@ -138,6 +153,8 @@ export interface LabelOp {
   auto?: boolean;
   /** Rótulo atualmente selecionado: renderiza destaque visual no overlay de texto. */
   selected?: boolean;
+  /** Rótulo de anotação que, na prancha, é empurrado para dentro do quadro da vista em vez de ser cortado pela borda. */
+  limitarAoQuadro?: boolean;
 }
 
 /** Lista de desenho neutra: tanto o renderizador de GPU quanto o de CPU a consomem. */
@@ -328,8 +345,8 @@ export const LIGHT: PlanTheme = {
   inkSoft: '#7a828c',
   accent: '#0f766e',
   guide: '#c2410c',
-  select: '#1d6fe0',
-  selectHover: '#5b9bf0',
+  select: '#7c4ddb',
+  selectHover: '#a284e6',
   underlay: '#b7bec7',
   stairBoundary: '#2563eb',
   stairRiser: '#ea580c',
@@ -350,8 +367,8 @@ export const DARK: PlanTheme = {
   inkSoft: '#7d8691',
   accent: '#2dd4bf',
   guide: '#fb923c',
-  select: '#5aa2ff',
-  selectHover: '#8fc0ff',
+  select: '#a78bfa',
+  selectHover: '#c4b0fd',
   underlay: '#4b5560',
   stairBoundary: '#60a5fa',
   stairRiser: '#fb923c',

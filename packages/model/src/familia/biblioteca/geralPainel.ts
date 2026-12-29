@@ -20,7 +20,7 @@ export const FAMILIA_PAINEL_RIPADO: Familia = {
     comprimento('vaoRipa', 'Vão entre ripas', 20, 0, 100, 5),
     comprimento('larguraMoldura', 'Largura da moldura', 50, 20, 100, 5),
     booleano('moldura', 'Moldura', true),
-    material('material', 'Material', 'madeira'),
+    material('material', 'Material', 'comp_carvalho'),
     derivado('espMoldura', 'Espessura da moldura', 'moldura ? 18 : 0'),
     derivado('altRipa', 'Altura da ripa', 'A - (moldura ? 2 * larguraMoldura : 0)'),
     derivado('larguraUtil', 'Largura útil entre molduras', 'L - (moldura ? 2 * larguraMoldura : 0)'),

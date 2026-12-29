@@ -1,7 +1,50 @@
 import { mapasDaTextura, type TexturasCatalogo } from '@hestia/io';
 import { blake3OfText, materialEfetivo, type Material, type MaterialUnico } from '@hestia/model';
-import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
+import type { SceneMaterial, SceneTexture, SceneTextureData } from '@hestia/plugin-api';
 import { itemDoCatalogo } from '../editor/texturasOnline.ts';
+
+/** Teto e timeout do download de bytes de textura para suplementos (mesmos do preparo de sidecar). */
+export const TEXTURA_BYTES_MAX = 32 * 1024 * 1024;
+export const TEXTURA_BYTES_TIMEOUT_MS = 20_000;
+
+/** Resposta mínima do download de bytes (injetável em testes; `fetch` atende no app). */
+export interface RespostaBytesTextura {
+  ok: boolean;
+  status: number;
+  headers?: { get(nome: string): string | null };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+export type FetchBytesTextura = (url: string, init?: { signal?: AbortSignal }) => Promise<RespostaBytesTextura>;
+
+/**
+ * Baixa os bytes de uma textura referenciada pelo contrato de cena (`SceneTexture.uri`, hoje o bucket do catálogo).
+ * Política da plataforma: nunca lança; desconhecida/URL não http(s)/erro/limite estourado → `null`. O chamador
+ * (`supApp.ts`) resolve o `textureId` para o `SceneTexture` da cena atual antes de chamar.
+ */
+export async function bytesDaTextura(
+  texture: SceneTexture,
+  opts: { fetch?: FetchBytesTextura; timeoutMs?: number; maxBytes?: number } = {},
+): Promise<SceneTextureData | null> {
+  if (!/^https?:\/\//i.test(texture.uri)) return null;
+  const fetchFn = opts.fetch ?? ((url, init) => fetch(url, init) as unknown as Promise<RespostaBytesTextura>);
+  const maxBytes = opts.maxBytes ?? TEXTURA_BYTES_MAX;
+  const controle = new AbortController();
+  const timer = setTimeout(() => controle.abort(), opts.timeoutMs ?? TEXTURA_BYTES_TIMEOUT_MS);
+  try {
+    const res = await fetchFn(texture.uri, { signal: controle.signal });
+    if (!res.ok) return null;
+    const declarado = Number(res.headers?.get?.('content-length') ?? Number.NaN);
+    if (Number.isFinite(declarado) && declarado > maxBytes) return null;
+    const buffer = await res.arrayBuffer();
+    if (buffer.byteLength > maxBytes) return null;
+    return { mime: texture.mime, bytes: new Uint8Array(buffer) };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 
 /** Prefixo do id de uma textura procedural no contrato (`proc-<16hex>`), como `bloco-<32hex>`. */
 export const PREFIXO_ID_PROCEDURAL = 'proc-';
@@ -18,9 +61,15 @@ export const VERSAO_GERADOR_PROCEDURAL = 1;
  */
 export const SIZE_M_ACABAMENTO_PROCEDURAL = 1 / 1.35;
 
+const cacheIdProcedural = new Map<string, string>();
+
 /** Id determinístico da textura procedural de uma receita (`proc:<tipo>…` ou id de acabamento `comp_*`). */
 export function idTexturaProcedural(receita: string): string {
-  return `${PREFIXO_ID_PROCEDURAL}${blake3OfText(`${receita}@${VERSAO_GERADOR_PROCEDURAL}`).slice(0, 16)}`;
+  const cached = cacheIdProcedural.get(receita);
+  if (cached !== undefined) return cached;
+  const id = `${PREFIXO_ID_PROCEDURAL}${blake3OfText(`${receita}@${VERSAO_GERADOR_PROCEDURAL}`).slice(0, 16)}`;
+  cacheIdProcedural.set(receita, id);
+  return id;
 }
 
 /** Nome do arquivo no cache de texturas: `<id>.png` (as procedurais sempre viram PNG determinístico). */

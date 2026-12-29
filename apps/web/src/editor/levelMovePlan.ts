@@ -8,6 +8,7 @@ import {
   isBeam,
   isColumn,
   isFooting,
+  isPile,
   isRamp,
   isStair,
   levelAbove,
@@ -18,6 +19,7 @@ import {
   type Beam,
   type Column,
   type Footing,
+  type Pile,
   type Id,
   type Project,
   type Ramp,
@@ -63,12 +65,12 @@ export function affectedByLevel(p: Project, levelId: Id): Array<Stair | Ramp> {
 }
 
 /** Elementos estruturais (pilares, vigas, sapatas) cuja base ou topo dependem do nível. */
-export function affectedStructuralByLevel(p: Project, levelId: Id): Array<Column | Beam | Footing> {
-  return Object.values(p.elements).filter((e): e is Column | Beam | Footing => {
+export function affectedStructuralByLevel(p: Project, levelId: Id): Array<Column | Beam | Footing | Pile> {
+  return Object.values(p.elements).filter((e): e is Column | Beam | Footing | Pile => {
     if (isColumn(e)) {
       return e.levelId === levelId || e.topLevelId === levelId;
     }
-    if (isBeam(e) || isFooting(e)) {
+    if (isBeam(e) || isFooting(e) || isPile(e)) {
       return e.levelId === levelId;
     }
     return false;
@@ -91,7 +93,7 @@ export interface LevelMoveStairPlan {
   added: number;
   /** Degraus removidos do fim dos últimos lances (espelho abaixo do mínimo do tipo). */
   removed: number;
-  /** Patamares inseridos pelo reajuste (NBR 9050: lance contínuo acima de 3,20 m). */
+  /** Patamares inseridos pelo reajuste (lance contínuo acima de 3,20 m). */
   landingsInserted?: number;
   /** Ainda falta patamar e o reajuste não pôde inseri-lo; `warning` explica. */
   landingNeeded?: boolean;

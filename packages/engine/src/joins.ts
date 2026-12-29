@@ -1,4 +1,4 @@
-import { cross, dist, dot, arcTangentAt as arcTan } from '@hestia/geom';
+import { cross, dist, dot, arcTangentAt as arcTan, GradeDeCaixas, type Box } from '@hestia/geom';
 import { endTangent, pointAt, toLocal, type WallFrame } from './frame.ts';
 import type { EndRef, WallEnds } from './joinTypes.ts';
 import { flatEnd, setEnd, both, buttAgainst } from './joinSides.ts';
@@ -26,8 +26,12 @@ function groupEnds(refs: EndRef[], tol: number): EndRef[][] {
     while (parent[r] !== r) r = parent[r]!;
     return r;
   };
+  // Pontas a até `tol` uma da outra: grade de pontos (consulta local) no lugar do laço de todas contra todas.
+  const pontos: Box[] = refs.map((r) => ({ minX: r.o.x, minY: r.o.y, maxX: r.o.x, maxY: r.o.y }));
+  const grade = new GradeDeCaixas(pontos, Math.max(tol * 4, 1e-6));
   for (let i = 0; i < refs.length; i++) {
-    for (let j = i + 1; j < refs.length; j++) {
+    for (const j of grade.consulta(pontos[i]!, tol)) {
+      if (j <= i) continue;
       if (refs[i]!.f === refs[j]!.f) continue;
       if (!zOverlap(refs[i]!.f, refs[j]!.f)) continue;
       if (dist(refs[i]!.o, refs[j]!.o) <= tol) parent[find(i)] = find(j);
@@ -43,13 +47,60 @@ function groupEnds(refs: EndRef[], tol: number): EndRef[][] {
   return [...groups.values()];
 }
 
+/**
+ * Índice de vizinhança dos quadros de um nível (guardado por lista de quadros e tolerância): caixa de cada parede
+ * engordada pelo alcance de qualquer teste de junção (espessura, linha de localização e tolerância), numa grade.
+ * `findTee`, `cornerHostOf` e `endPartners` só olham as paredes cuja caixa contém a ponta, não todas.
+ */
+interface IndiceDeQuadros {
+  tol: number;
+  grade: GradeDeCaixas;
+  posicao: Map<WallFrame, number>;
+  porId: Map<string, WallFrame>;
+  refs: EndRef[];
+  refsDe: EndRef[][];
+}
+const indices = new WeakMap<WallFrame[], IndiceDeQuadros>();
+
+function caixaDoQuadro(f: WallFrame, tol: number): Box {
+  const ps = f.arc ? [{ x: f.arc.center.x - f.arc.radius, y: f.arc.center.y - f.arc.radius }, { x: f.arc.center.x + f.arc.radius, y: f.arc.center.y + f.arc.radius }] : [f.a, f.b];
+  const k = f.thickness + Math.abs(f.sHi) + Math.abs(f.sLo) + Math.abs(f.sMid) + 2 * tol + 1e-6;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of [...ps, f.a, f.b]) {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+  }
+  return { minX: minX - k, minY: minY - k, maxX: maxX + k, maxY: maxY + k };
+}
+
+function indiceDe(frames: WallFrame[], tol: number): IndiceDeQuadros {
+  const antes = indices.get(frames);
+  if (antes && antes.tol === tol) return antes;
+  const refs = refsOf(frames);
+  const refsDe: EndRef[][] = frames.map(() => []);
+  const posicao = new Map<WallFrame, number>();
+  const porId = new Map<string, WallFrame>();
+  frames.forEach((f, i) => {
+    posicao.set(f, i);
+    if (!porId.has(f.wall.id)) porId.set(f.wall.id, f);
+  });
+  for (const r of refs) refsDe[posicao.get(r.f)!]!.push(r);
+  const v: IndiceDeQuadros = { tol, grade: new GradeDeCaixas(frames.map((f) => caixaDoQuadro(f, tol))), posicao, porId, refs, refsDe };
+  indices.set(frames, v);
+  return v;
+}
+
+/** Quadros (em ordem da lista) cuja vizinhança contém o ponto. */
+const vizinhosDe = (ix: IndiceDeQuadros, o: { x: number; y: number }): number[] => ix.grade.consulta({ minX: o.x, minY: o.y, maxX: o.x, maxY: o.y });
+
 /** Extremidades de outras paredes no mesmo ponto: serve à interface (alterar a junção dos dois lados). */
 export function endPartners(frames: WallFrame[], wallId: string, which: 'a' | 'b', tol = DEFAULT_JOIN_TOL): Array<{ wallId: string; end: 'a' | 'b' }> {
-  const me = frames.find((f) => f.wall.id === wallId);
+  const ix = indiceDe(frames, tol);
+  const me = ix.porId.get(wallId);
   if (!me) return [];
   const o = which === 'a' ? me.a : me.b;
   const out: Array<{ wallId: string; end: 'a' | 'b' }> = [];
-  for (const f of frames) {
+  for (const i of vizinhosDe(ix, o)) {
+    const f = frames[i]!;
     if (f === me || !zOverlap(me, f)) continue;
     if (dist(f.a, o) <= tol) out.push({ wallId: f.wall.id, end: 'a' });
     if (dist(f.b, o) <= tol) out.push({ wallId: f.wall.id, end: 'b' });
@@ -63,9 +114,9 @@ export function endPartners(frames: WallFrame[], wallId: string, which: 'a' | 'b
  * fica a meia espessura do eixo vizinho, então a junção por eixo não encontra par, mas a geometria mostra um canto (J-01).
  * Ponta mais longe do plano da tampa não é canto: fica como T ou livre.
  */
-function cornerHostOf(r: EndRef, refs: EndRef[], tol: number, taken: Set<EndRef>): EndRef | null {
+function cornerHostOf(r: EndRef, ix: IndiceDeQuadros, tol: number, taken: Set<EndRef>): EndRef | null {
   let best: { h: EndRef; d: number } | null = null;
-  for (const h of refs) {
+  for (const h of vizinhosDe(ix, r.o).flatMap((i) => ix.refsDe[i]!)) {
     if (h.f === r.f || taken.has(h) || !zOverlap(r.f, h.f)) continue;
     if (Math.abs(cross(r.dir, h.dir)) < COLLINEAR_SIN) continue;
     const loc = toLocal(h.f, r.o);
@@ -107,7 +158,8 @@ function resolveNode(out: Map<string, WallEnds>, g: EndRef[]): void {
 
 function findTee(r: EndRef, frames: WallFrame[], tol: number): WallFrame | null {
   let best: { g: WallFrame; sd: number } | null = null;
-  for (const g of frames) {
+  const ix = indiceDe(frames, tol);
+  for (const g of vizinhosDe(ix, r.o).map((i) => frames[i]!)) {
     if (g === r.f || !zOverlap(r.f, g)) continue;
     const loc = toLocal(g, r.o);
     const sd = Math.abs(loc.s - g.sMid);
@@ -140,19 +192,19 @@ export type JoinStatus =
 
 /** Situação de uma extremidade de parede, para a interface mostrar o que se pode configurar. */
 export function joinStatus(frames: WallFrame[], wallId: string, which: 'a' | 'b', tol = DEFAULT_JOIN_TOL): JoinStatus {
-  const f = frames.find((x) => x.wall.id === wallId);
+  const ix = indiceDe(frames, tol);
+  const f = ix.porId.get(wallId);
   if (!f) return { kind: 'free' };
   if (which === 'a' ? f.wall.noJoinStart : f.wall.noJoinEnd) return { kind: 'disallowed' };
   const partners = endPartners(frames, wallId, which, tol).filter((p) => {
-    const other = frames.find((x) => x.wall.id === p.wallId)!;
+    const other = ix.porId.get(p.wallId)!;
     return !(p.end === 'a' ? other.wall.noJoinStart : other.wall.noJoinEnd);
   });
   if (partners.length === 1) return { kind: 'pair', partners };
   if (partners.length > 1) return { kind: 'node', partners };
   // Sem par pelo eixo: se a ponta cai na zona de extremidade de outra parede, é canto com ela (mesma regra do motor).
-  const refs = refsOf(frames);
-  const me = refs.find((r) => r.f === f && r.which === which);
-  const corner = me ? cornerHostOf(me, refs, tol, new Set()) : null;
+  const me = ix.refsDe[ix.posicao.get(f)!]!.find((r) => r.which === which);
+  const corner = me ? cornerHostOf(me, ix, tol, new Set()) : null;
   if (corner) return { kind: 'pair', partners: [{ wallId: corner.f.wall.id, end: corner.which }] };
   const o = which === 'a' ? f.a : f.b;
   const tg = endTangent(f, which);
@@ -176,7 +228,8 @@ export function computeEnds(frames: WallFrame[], tol = DEFAULT_JOIN_TOL): Map<st
   for (const f of frames) {
     out.set(f.wall.id, { a: flatEnd(0), b: flatEnd(f.length) });
   }
-  const refs = refsOf(frames);
+  const ix = indiceDe(frames, tol);
+  const refs = ix.refs;
   const grouped = new Set<EndRef>();
   for (const g of groupEnds(refs, tol)) {
     if (g.length >= 2) {
@@ -187,7 +240,7 @@ export function computeEnds(frames: WallFrame[], tol = DEFAULT_JOIN_TOL): Map<st
   // Canto por geometria: ponta livre na zona de extremidade de outra parede livre forma canto com ela, não T.
   for (const r of refs) {
     if (grouped.has(r)) continue;
-    const h = cornerHostOf(r, refs, tol, grouped);
+    const h = cornerHostOf(r, ix, tol, grouped);
     if (!h) continue;
     grouped.add(r);
     grouped.add(h);

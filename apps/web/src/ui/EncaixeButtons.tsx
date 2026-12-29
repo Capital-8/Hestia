@@ -25,7 +25,7 @@ export function EncaixeButtons(): ReactElement {
     <>
       {noGizmo ? (
         <button type="button" className="snap-btn" onClick={() => alternarModoGizmo()} title={t('ui_gz_modo_tip')}>
-          <span>{t(gizmo === 'mover' ? 'ui_gz_modo_mover' : 'ui_gz_modo_redim')}</span>
+          <span>{t(gizmo === 'mover' ? 'ui_gz_modo_mover' : gizmo === 'girar' ? 'ui_sel_girar' : 'ui_gz_modo_redim')}</span>
           <span className="snap-status-tag">Tab</span>
         </button>
       ) : null}

@@ -16,8 +16,9 @@ use crate::cena::Cena;
 use crate::cortina_grade::{arestas, linhas_do_eixo, IndiceGrades};
 use crate::cortina_juncao::resolver_ponta;
 use crate::cortina_malha::{faixa_plana, faixas_do_vizinho, secao, valor_em, varia, Faixas};
-use crate::cortina_perfil::{area_poligono_sz, area_sob_perfil, clip_mullion_top, clip_region_under_profile, limitar_perfil, limpar_sz, perfil_da_cortina, top_at};
-use crate::cortina_remap::{fundir, linhas_finais, mapear_celulas, mapear_segmentos, Alvo, CelSob, Escolha, ExtLinha, Ident, LinhaFinal, Orfao, SegRemovido, SobLinha};
+use crate::cortina_perfil::{area_poligono_sz, area_sob_perfil, clip_mullion_top, clip_region_under_profile, limitar_perfil, perfil_da_cortina, top_at};
+use crate::cortina_topo::{ajustar_sob_topo, contorno_com_degraus, encaixar_quebras, faixa_de_topo, pecas_de_borda, TopoMontante, fechar_nos, paineis_sob_topo, recortar_horizontais, BrutoSobTopo};
+use crate::cortina_remap::{fundir, linhas_finais, mapear_celulas, mapear_segmentos, Alvo, CelSob, Escolha, ExtLinha, LinhaFinal, Orfao, SegRemovido, SobLinha};
 use crate::cortina_tipos::*;
 use crate::esquema::{
     AVISO_CORTINA_ARCO_NAO_SUPORTADO, AVISO_CORTINA_CELULA_NAO_RETANGULAR, AVISO_CORTINA_CELULA_PEQUENA, AVISO_CORTINA_ESQUADRIA_MAIOR_QUE_CELULA, AVISO_CORTINA_MONTANTE_SOBREPOSTO,
@@ -362,6 +363,8 @@ pub struct Geom {
     pub paineis_pol: Vec<PainelPoligonal>,
     /// Área total da elevação do sistema (`l * h` quando reto, ou integral sob o perfil quando variável).
     pub area_sistema: f64,
+    /// Topo variável já encaixado nas linhas da grade, em `(s, z)`; `None` sem topo próprio.
+    pub topo: Option<Vec<[f64; 2]>>,
     /// Esquadrias nas células (fase 5): uma por região com esquadria, em ordem de célula canônica; a região não tem painel.
     pub esquadrias: Vec<Esquadria>,
 }
@@ -400,7 +403,7 @@ impl Geom {
     }
 
     /// Segmento ativo (sem remoção) com montante: `eixo` U (vertical na linha `linha`, fileira `k`) ou V (horizontal).
-    fn seg_com_montante(&self, eixo: u8, linha: usize, k: usize) -> bool {
+    pub(crate) fn seg_com_montante(&self, eixo: u8, linha: usize, k: usize) -> bool {
         let idx = if eixo == EIXO_U { linha * self.nv() + k } else { (self.nu() + 1) * self.nv() + linha * self.nu() + k };
         let s = &self.segmentos[idx];
         !s.removido && s.montante != ID_AUSENTE
@@ -566,35 +569,13 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
     let mut fin_u = linhas_finais(EIXO_U, l, &lu.linhas, manual_u, &sob_linhas(EIXO_U), &ext_linhas(EIXO_U));
     let fin_v = linhas_finais(EIXO_V, h, &lv.linhas, manual_v, &sob_linhas(EIXO_V), &ext_linhas(EIXO_V));
 
-    // Dobras do perfil de topo na grade U (método do Lapin): dobra a até 1,5 * largura_montante de uma linha existente encaixa nela; senão insere linha extra.
-    let area_sistema = if let Some(prof) = &mut perfil_topo {
-        let mw = m_iv.map_or(0.0, |x| x.largura);
-        let mut extras_dobra: Vec<f64> = Vec::new();
-        for q in prof.iter_mut() {
-            if q[0] <= TOL_POS || q[0] >= l - TOL_POS {
-                continue;
-            }
-            let perto = fin_u.linhas.iter().map(|f| f.pos).min_by(|a, b| (a - q[0]).abs().total_cmp(&(b - q[0]).abs()));
-            if let Some(nx) = perto.filter(|&nx| (nx - q[0]).abs() <= 1.5 * mw + TOL_POS) {
-                q[0] = nx;
-            } else {
-                extras_dobra.push(q[0]);
-            }
+    // Cada quebra do topo cai numa linha da grade U; a área do sistema é a que fica sob o topo já encaixado.
+    let area_sistema = match &mut perfil_topo {
+        Some(topo) => {
+            encaixar_quebras(topo, &mut fin_u.linhas, l, m_iv.map_or(0.0, |x| x.largura))?;
+            area_sob_perfil(topo)
         }
-        prof.sort_by(|a, b| a[0].total_cmp(&b[0]));
-        extras_dobra.sort_by(f64::total_cmp);
-        for pos in extras_dobra {
-            if pos > TOL_POS && pos < l - TOL_POS && !fin_u.linhas.iter().any(|f| (f.pos - pos).abs() < TOL_POS) {
-                fin_u.linhas.push(LinhaFinal { pos, ident: Ident::Gerada(0), origem: ORIGEM_GERADA, montante: Escolha::Padrao, travada: false });
-            }
-        }
-        fin_u.linhas.sort_by(|a, b| a.pos.total_cmp(&b.pos));
-        if fin_u.linhas.len() > LIMITE_LINHAS_EIXO {
-            return Err(LIMITE);
-        }
-        area_sob_perfil(prof)
-    } else {
-        l * h
+        None => l * h,
     };
 
     let pos_u: Vec<f64> = fin_u.linhas.iter().map(|f| f.pos).collect();
@@ -700,6 +681,7 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
         paineis: Vec::new(),
         paineis_pol: Vec::new(),
         area_sistema,
+        topo: perfil_topo.clone(),
         esquadrias: Vec::new(),
     };
 
@@ -743,61 +725,11 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
         }
     }
 
-    // Perfil superior variável (método do Lapin): por vão `i`, apenas as travessas horizontais abaixo da borda mínima do vão são mantidas (`kept`),
-    // a borda superior plana `j = nv` é substituída pela borda superior inclinada, e os montantes verticais acima do perfil ficam inativos.
-    let mut j_last: Vec<usize> = vec![nv.saturating_sub(1); nu];
-    let mut topo_u: Vec<(f64, Option<f64>, f64, f64, f64, f64)> = Vec::new();
-    if let Some(snapped) = &perfil_topo {
-        for i in 0..nu {
-            let t0 = top_at(snapped, g.us[i], 1).min(h);
-            let t1 = top_at(snapped, g.us[i + 1], -1).min(h);
-            let low = t0.min(t1);
-            let off_top = if g.mont_v[nv].is_some() && !removidos_v.contains(&(nv, i)) { g.largura_v(nv) } else { 0.0 };
-            let mut last = 0usize;
-            for j in 1..nv {
-                let above = g.largura_v(j) / 2.0;
-                if g.vs[j] + above <= low - off_top - 0.05 {
-                    last = j;
-                } else {
-                    let s = &mut g.segmentos[base_v_seg + j * nu + i];
-                    s.removido = true;
-                    s.montante = ID_AUSENTE;
-                }
-            }
-            j_last[i] = last;
-            // Borda superior plana `j = nv` é substituída pela borda inclinada por vão.
-            let s_top = &mut g.segmentos[base_v_seg + nv * nu + i];
-            s_top.removido = true;
-            s_top.montante = ID_AUSENTE;
-        }
-        for i in 0..=nu {
-            let w_u = g.largura_u(i);
-            let u_left = (g.cu[i] - w_u / 2.0).max(0.0);
-            let u_right = (g.cu[i] + w_u / 2.0).min(l);
-            let step_l = if i == 0 { top_at(snapped, g.us[i], 1) } else { top_at(snapped, g.us[i], -1) };
-            let step_r = if i == nu { top_at(snapped, g.us[i], -1) } else { top_at(snapped, g.us[i], 1) };
-            let is_step = (step_l - step_r).abs() > 1e-6;
-            let zl = if is_step { step_l.max(step_r) } else { top_at(snapped, u_left, 1) }.min(h);
-            let zr = if is_step { step_l.max(step_r) } else { top_at(snapped, u_right, -1) }.min(h);
-            let bend_v = top_at(snapped, g.us[i], 1).min(h);
-            let bend = if !is_step && i > 0 && i < nu && (g.us[i] - u_left) > 1e-6 && (u_right - g.us[i]) > 1e-6 && (bend_v - (zl + zr) / 2.0).abs() > 1e-6 {
-                Some(bend_v)
-            } else {
-                None
-            };
-            let z_max = zl.max(zr).max(bend.unwrap_or(0.0));
-            let z_min = zl.min(zr).min(bend.unwrap_or(f64::INFINITY));
-            topo_u.push((u_left, bend, u_right, zl, zr, z_max));
-            let _ = z_min;
-            for k in 0..nv {
-                if g.vs[k] >= z_max - TOL_POS {
-                    let s = &mut g.segmentos[i * nv + k];
-                    s.removido = true;
-                    s.montante = ID_AUSENTE;
-                }
-            }
-        }
-    }
+    // Sob o topo saem travessas e trechos de montante; `j_last` é a última travessa mantida de cada vão e `topo_u`, o topo de cada montante.
+    let (j_last, topo_u) = match &perfil_topo {
+        Some(topo) => ajustar_sob_topo(&mut g, topo, &removidos_v),
+        None => (vec![nv.saturating_sub(1); nu], Vec::new()),
+    };
 
     // Esquadrias nas células (fase 5, ADR §7): remapeadas como as sobrescritas de painel. Uma por região; a região com esquadria não tem painel, e a porta
     // sem peitoril omite o segmento horizontal da base sob ela (soleira derivada, §7.5.1: recalculada a cada resolução, nunca gravada).
@@ -876,8 +808,8 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
             (reg.i0..=reg.i1).any(|i| g.seg_com_montante(EIXO_V, reg.j1 + 1, i))
         };
         // O painel que encosta no topo cortado sobe até o perfil, por cima das fileiras de cima que o perfil descartou: se o montante da lateral foi
-        // removido ali (o ajuste de grade só deixa as linhas da esquadria na altura dela), o painel não recua para a face do montante (abriria uma fresta).
-        let lateral_acima = |linha: usize| !na_borda_topo || (j_lim + 1..nv).all(|j| g.seg_com_montante(EIXO_U, linha, j));
+        // removido ali, o painel não recua para a face do montante (abriria uma fresta). Fileiras que começam no topo do montante ou acima dele não contam.
+        let lateral_acima = |linha: usize| !na_borda_topo || (j_lim + 1..nv).all(|j| g.seg_com_montante(EIXO_U, linha, j) || g.vs[j] >= topo_u[linha].z_max - TOL_POS);
         let lados = [
             (reg.j0..=j_lim).any(|j| g.seg_com_montante(EIXO_U, reg.i0, j)) && lateral_acima(reg.i0),
             (reg.j0..=j_lim).any(|j| g.seg_com_montante(EIXO_U, reg.i1 + 1, j)) && lateral_acima(reg.i1 + 1),
@@ -927,6 +859,12 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
             let (row, ta) = (&sec.aberturas_celula[&k], &a3.tipos[&sec.aberturas_celula[&k].tipo]);
             let ped = Pedido { tipo_num: row.tipo, tipo: ta, flip_mao: row.flip_mao, flip_sentido: row.flip_sentido, grade: row.grade, alinhamento: row.alinhamento, soleira: row.soleira, limiar: eu.resto_minimo.max(min_cell) };
             let bruta = (g.us[reg.i0], g.us[reg.i1 + 1], g.vs[reg.j0], g.vs[reg.j1 + 1]);
+            // Sob o topo a região vai até o perfil, como a de um painel: o vão cabe sob o ponto mais baixo e o vidro segue até o mais alto.
+            let (baixo, alto) = match &perfil_liq {
+                Some(liq) => faixa_de_topo(liq, fs0, fs1, off_top_reg, h),
+                None => (fz1, fz1),
+            };
+            let (fz1, alto) = (baixo.max(fz0), alto.max(fz0));
             let mut e = montar_esquadria(&g, &reg, &ped, (fs0, fs1, fz0, fz1), lados, bruta, &mut r.avisos);
             e.mat_folha = [t.montantes[2], t.montantes[0], t.montantes[1]].into_iter().find_map(|m| montante_de(sec, m).ok().flatten()).map_or(ID_AUSENTE, |m| m.material);
             e.mat_vidro = g.painel_padrao.material;
@@ -937,15 +875,24 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
             }
             // Região sob um topo cortado (telhado, laje, perfil editado): o vão não passa do menor topo da região. Se o tipo é mais alto que o que sobrou, ele
             // sai cortado e o kernel avisa (aviso 13, `ESQ_LIMITADA`); nunca em silêncio.
-            if na_borda_topo && e.tem_vao() {
+            if na_borda_topo {
                 let desejado = e.z0 + e.tipo.altura;
-                if e.z1 < desejado - TOL_POS {
+                if !e.tem_vao() || e.z1 < desejado - TOL_POS {
                     e.flags |= ESQ_LIMITADA;
                     r.avisos.push(AvisoC { codigo: AVISO_CORTINA_ESQUADRIA_MAIOR_QUE_CELULA, i: reg.canon.0 as u32, j: reg.canon.1 as u32, medido: e.tipo.altura, limite: e.z1 - e.z0, p: g.mundo((e.s0 + e.s1) / 2.0, 0.0, (e.z0 + e.z1) / 2.0) });
                 }
             }
             // Modo preencher: a sobra da região em volta do vão recebe o painel da região (sobrescrita ou padrão da cortina).
-            let sobras_reg = sobras(&e, (fs0, fs1, fz0, fz1), lados);
+            // Sem lugar para o vão, a região inteira é painel: nada da esquadria é desenhado e não fica furo.
+            let sobras_reg = if e.tem_vao() {
+                if na_borda_topo && alto > e.z1 + TOL_POS {
+                    e.lados[3] = false;
+                }
+                sobras(&e, (fs0, fs1, fz0, alto), lados)
+            } else {
+                vec![(fs0, fs1, fz0, alto, lados)]
+            };
+            let fz1 = alto;
             for (a, b, c0, c1, lad) in sobras_reg {
                 // A sobra que encosta no topo da região segue o perfil (limitado pela linha onde há fileira de cima): um retângulo plano deixaria um furo
                 // sob o telhado.
@@ -958,13 +905,9 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                         }
                         continue;
                     } else {
-                        if let Some(poligono) = clip_region_under_profile(a, b, c0, liq, off_top_reg) {
-                            let poligono_bruto = if painel.kind == PAINEL_VAZIO {
-                                poligono.clone()
-                            } else {
-                                let enc = painel.encaixe;
-                                clip_region_under_profile(a - if lad[0] { enc } else { 0.0 }, b + if lad[1] { enc } else { 0.0 }, c0 - if lad[2] { enc } else { 0.0 }, bru, if lad[3] { (off_top_reg - enc).max(0.0) } else { off_top_reg }).unwrap_or_else(|| poligono.clone())
-                            };
+                        let enc = painel.encaixe;
+                        let bruto = BrutoSobTopo { ua: a - if lad[0] { enc } else { 0.0 }, ub: b + if lad[1] { enc } else { 0.0 }, za: c0 - if lad[2] { enc } else { 0.0 }, teto: bru, off_top: if lad[3] { (off_top_reg - enc).max(0.0) } else { off_top_reg } };
+                        for (poligono, poligono_bruto) in paineis_sob_topo(clip_region_under_profile(a, b, c0, liq, off_top_reg), &bruto, painel.kind == PAINEL_VAZIO) {
                             g.paineis_pol.push(PainelPoligonal { i: reg.canon.0 as u32, j: reg.canon.1 as u32, p: painel, poligono, poligono_bruto });
                         }
                         continue;
@@ -997,22 +940,32 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                 fz1 = y_flat;
             } else {
                 let (liq, bru) = (perfil_liq.as_deref().unwrap_or(snapped), perfil_bru.as_deref().unwrap_or(snapped));
-                let Some(poligono) = clip_region_under_profile(fs0, fs1, fz0, liq, off_top_reg) else {
+                let partes = clip_region_under_profile(fs0, fs1, fz0, liq, off_top_reg);
+                if partes.is_empty() {
                     continue;
+                }
+                let e = painel.encaixe;
+                let bruto = BrutoSobTopo {
+                    ua: fs0 - if lados[0] { e } else { 0.0 },
+                    ub: fs1 + if lados[1] { e } else { 0.0 },
+                    za: fz0 - if lados[2] { e } else { 0.0 },
+                    teto: bru,
+                    off_top: if lados[3] { (off_top_reg - e).max(0.0) } else { off_top_reg },
                 };
-                let poligono_bruto = if painel.kind == PAINEL_VAZIO {
-                    poligono.clone()
-                } else {
-                    let b = painel.encaixe;
-                    let ua_b = fs0 - if lados[0] { b } else { 0.0 };
-                    let ub_b = fs1 + if lados[1] { b } else { 0.0 };
-                    let za_b = fz0 - if lados[2] { b } else { 0.0 };
-                    let off_b = if lados[3] { (off_top_reg - b).max(0.0) } else { off_top_reg };
-                    clip_region_under_profile(ua_b, ub_b, za_b, bru, off_b).unwrap_or_else(|| poligono.clone())
-                };
-                let pp = PainelPoligonal { i: reg.canon.0 as u32, j: reg.canon.1 as u32, p: painel, poligono, poligono_bruto };
-                let (cs0, cs1, cz0, cz1) = pp.caixa_sz();
-                let menor = (cs1 - cs0).min(cz1 - cz0);
+                // Um topo que desce até a base separa a região em painéis distintos; todos levam a célula canônica e o painel da região.
+                let paineis: Vec<PainelPoligonal> = paineis_sob_topo(partes, &bruto, painel.kind == PAINEL_VAZIO)
+                    .into_iter()
+                    .map(|(poligono, poligono_bruto)| PainelPoligonal { i: reg.canon.0 as u32, j: reg.canon.1 as u32, p: painel, poligono, poligono_bruto })
+                    .collect();
+                // O aviso de célula pequena é um só por região: o do menor painel.
+                let (menor, cs0, cs1, cz0, cz1) = paineis
+                    .iter()
+                    .map(|pp| {
+                        let (cs0, cs1, cz0, cz1) = pp.caixa_sz();
+                        ((cs1 - cs0).min(cz1 - cz0), cs0, cs1, cz0, cz1)
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .unwrap_or_default();
                 let mut flags = 0;
                 if menor < min_cell - EPS_CONTAGEM {
                     flags |= CELULA_PEQUENA;
@@ -1030,7 +983,7 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                         g.celulas.push(Celula { i: i as u32, j: j as u32, s0: g.us[i], s1: g.us[i + 1], z0: g.vs[j], z1: cel_z1, painel: painel.tipo, flags: flags | adotada | multi, regiao: canonica });
                     }
                 }
-                g.paineis_pol.push(pp);
+                g.paineis_pol.extend(paineis);
                 continue;
             }
         }
@@ -1096,36 +1049,22 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                 (limite_vizinho(g.mont_v[k].as_ref(), f0, g.cv[k], -g.sigma, true, g.vs[k]), limite_vizinho(g.mont_v[k + 1].as_ref(), f1, g.cv[k + 1], -g.sigma, false, g.vs[k + 1]))
             };
             if perfil_topo.is_some() {
-                let (u_left, bend, u_right, zl, zr, _) = topo_u[i];
-                let z_min_top = zl.min(zr).min(bend.unwrap_or(f64::INFINITY));
+                let TopoMontante { teto, z_min: z_min_top, .. } = &topo_u[i];
                 let ym = (ymin + ymax) / 2.0;
-                if varia(&lo, ymin, ymax) || varia(&hi, ymin, ymax) {
-                    if g.vs[k + 1] <= z_min_top + 1e-6 {
-                        g.pecas_esq.push(PecaEsq { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], lo, hi, continuo: vertical_continua });
-                    } else {
-                        let de = valor_em(&lo, ym);
-                        let hi_val = valor_em(&hi, ym);
-                        let (zl_c, zr_c, bend_c) = (zl.min(hi_val), zr.min(hi_val), bend.map(|b| b.min(hi_val)));
-                        if let Some(poligono) = clip_mullion_top(u_left, u_right, g.us[i], de, zl_c, bend_c, zr_c) {
-                            let comp = area_poligono_sz(&poligono).abs() / mt.largura;
-                            g.pecas_pol.push(PecaMontPoligonal { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, poligono, comprimento: comp });
-                        }
-                    }
+                let esquadriada = varia(&lo, ymin, ymax) || varia(&hi, ymin, ymax);
+                if esquadriada && g.vs[k + 1] <= z_min_top + 1e-6 {
+                    g.pecas_esq.push(PecaEsq { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], lo, hi, continuo: vertical_continua });
                     continue;
                 }
                 let (de, hi_val) = (valor_em(&lo, ym), valor_em(&hi, ym));
-                if hi_val <= z_min_top + 1e-6 {
-                    if hi_val - de > TOL_POS {
-                        g.pecas.push(PecaMont { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], de, ate: hi_val, continuo: vertical_continua });
+                // Altura única sob o topo: prisma comum; senão o montante segue o contorno do topo na largura dele.
+                let alto = hi_val.min(*z_min_top);
+                if hi_val <= z_min_top + 1e-6 || teto.iter().all(|q| (q[1].min(hi_val) - alto).abs() < 1e-6) {
+                    if alto - de > TOL_POS {
+                        g.pecas.push(PecaMont { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], de, ate: alto, continuo: vertical_continua });
                     }
                 } else {
-                    let (zl_c, zr_c, bend_c) = (zl.min(hi_val), zr.min(hi_val), bend.map(|b| b.min(hi_val)));
-                    let flat = (zl_c - zr_c).abs() < 1e-6 && bend_c.is_none_or(|b| (b - zl_c).abs() < 1e-6);
-                    if flat {
-                        if zl_c - de > TOL_POS {
-                            g.pecas.push(PecaMont { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, pos: g.cu[i], de, ate: zl_c, continuo: vertical_continua });
-                        }
-                    } else if let Some(poligono) = clip_mullion_top(u_left, u_right, g.us[i], de, zl_c, bend_c, zr_c) {
+                    for poligono in clip_mullion_top(teto, de, hi_val) {
                         let comp = area_poligono_sz(&poligono).abs() / mt.largura;
                         g.pecas_pol.push(PecaMontPoligonal { eixo: EIXO_U, linha: i as u32, k: k as u32, papel: g.papel_u[i], m: mt, poligono, comprimento: comp });
                     }
@@ -1169,36 +1108,11 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
             }
         }
     }
-    // Borda superior inclinada (método do Lapin): acompanha o contorno do perfil em cada vão `[ua, ub]`.
-    if let (Some(snapped), Some(mt)) = (&perfil_topo, g.mont_v[nv]) {
-        let off = mt.largura;
-        for k in 0..nu {
-            if removidos_v.contains(&(nv, k)) {
-                continue;
-            }
-            let t0 = top_at(snapped, g.us[k], 1).min(h);
-            let t1 = top_at(snapped, g.us[k + 1], -1).min(h);
-            let v_left = g.mont_u[k].is_some() && (0..nv).any(|r| g.seg_com_montante(EIXO_U, k, r) && g.vs[r] < t0 - TOL_POS && g.vs[r + 1] >= t0 - off - TOL_POS);
-            let v_right = g.mont_u[k + 1].is_some() && (0..nv).any(|r| g.seg_com_montante(EIXO_U, k + 1, r) && g.vs[r] < t1 - TOL_POS && g.vs[r + 1] >= t1 - off - TOL_POS);
-            let ua = if v_left { g.cu[k] + g.largura_u(k) / 2.0 } else { g.us[k] };
-            let ub = if v_right { g.cu[k + 1] - g.largura_u(k + 1) / 2.0 } else { g.us[k + 1] };
-            if ub - ua <= TOL_POS {
-                continue;
-            }
-            let span = g.us[k + 1] - g.us[k];
-            let top_in = |x: f64| (t0 + (t1 - t0) * (x - g.us[k]) / span).min(h);
-            let (top_a, top_b) = (top_in(ua), top_in(ub));
-            let (ya, yb) = ((top_a - off).max(0.0), (top_b - off).max(0.0));
-            if (top_a - top_b).abs() < 1e-6 && (top_a - ya - off).abs() < 1e-6 {
-                g.pecas.push(PecaMont { eixo: EIXO_V, linha: nv as u32, k: k as u32, papel: PAPEL_BORDA_TOPO, m: mt, pos: ya + off / 2.0, de: ua, ate: ub, continuo: !vertical_continua });
-            } else {
-                let band = limpar_sz(vec![[ua, ya], [ub, yb], [ub, top_b], [ua, top_a]]);
-                if band.len() >= 3 && area_poligono_sz(&band).abs() > 1e-9 {
-                    let comp = (ub - ua).hypot(top_b - top_a);
-                    g.pecas_pol.push(PecaMontPoligonal { eixo: EIXO_V, linha: nv as u32, k: k as u32, papel: PAPEL_BORDA_TOPO, m: mt, poligono: band, comprimento: comp });
-                }
-            }
-        }
+    if let Some(topo) = &perfil_topo {
+        let contorno = contorno_com_degraus(&g, topo);
+        fechar_nos(&mut g, &contorno, !vertical_continua);
+        recortar_horizontais(&mut g, &contorno);
+        pecas_de_borda(&mut g, topo, &removidos_v, !vertical_continua);
     }
 
     // Avisos de montante: duas linhas vizinhas (bordas contam) mais próximas que a meia soma das larguras, medido entre os CENTROS dos montantes.

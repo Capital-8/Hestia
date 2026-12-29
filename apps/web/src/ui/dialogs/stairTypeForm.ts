@@ -62,7 +62,7 @@ export function validateStairType(t: StairValidationInput, materialIds?: Iterabl
   const out: StairTypeIssue[] = [];
   if (!t.name.trim()) out.push(err('name', 'stt-name-empty'));
   if (!positive(t.maxRiser)) out.push(err('maxRiser', 'stt-riser'));
-  // Espelho mínimo (NBR 9050: 0,16–0,18 m): 0 < mínimo < máximo. Chamadas antigas sem o campo não o validam.
+  // Espelho mínimo (0,16–0,18 m): 0 < mínimo < máximo. Chamadas antigas sem o campo não o validam.
   if (t.minRiser !== undefined) {
     if (!positive(t.minRiser)) out.push(err('minRiser', 'stt-riser-min'));
     else if (positive(t.maxRiser) && !(t.minRiser < t.maxRiser)) out.push(err('minRiser', 'stt-riser-min-range'));

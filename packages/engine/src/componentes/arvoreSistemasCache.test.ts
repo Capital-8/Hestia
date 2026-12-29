@@ -19,7 +19,7 @@ import { definirComprimentoBarra } from './tiposTubulacao.ts';
 
 function projetoComTubo(): { store: ProjectStore; tuboId: string } {
   const store = new ProjectStore(createEmptyProject('cache-m03'));
-  const fid = 'fam_krona_esgoto_tubo_corte';
+  const fid = 'fam_pvc_esgoto_tubo_corte';
   const fam = familiaDaBiblioteca(fid);
   if (!fam) throw new Error('Familia ausente');
   store.exec({ type: 'upsertFamily', family: fam });
@@ -49,7 +49,7 @@ describe('caches de desempenho M03 — invalidação ao editar o projeto', () =>
     expect(montarArvoreSistemas(p1)).toBe(a1);
 
     // Edição de tipo em memória invalida
-    const antes = definirComprimentoBarra('fam_krona_esgoto_tubo_corte', 3000);
+    const antes = definirComprimentoBarra('fam_pvc_esgoto_tubo_corte', 3000);
     expect(antes).toBe(true);
     const a2 = montarArvoreSistemas(p1);
     expect(a2).not.toBe(a1);
@@ -60,7 +60,7 @@ describe('caches de desempenho M03 — invalidação ao editar o projeto', () =>
       component: {
         id: 'tb_2',
         kind: 'component',
-        familyId: 'fam_krona_esgoto_tubo_corte',
+        familyId: 'fam_pvc_esgoto_tubo_corte',
         typeId: null,
         levelId: 'lv_0',
         x: 4,
@@ -79,7 +79,7 @@ describe('caches de desempenho M03 — invalidação ao editar o projeto', () =>
 
   it('diagnosticarRede invalida cache de ligações no mundo quando a instância se move ou desconecta', () => {
     const store = new ProjectStore(createEmptyProject('cache-conn'));
-    const fid = 'fam_krona_esgoto_tubo_corte';
+    const fid = 'fam_pvc_esgoto_tubo_corte';
     const fam = familiaDaBiblioteca(fid);
     if (!fam) throw new Error('Familia ausente');
     store.exec({ type: 'upsertFamily', family: fam });

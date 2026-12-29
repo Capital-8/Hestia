@@ -49,7 +49,7 @@ describe('freePathGeom', () => {
   });
 
   it('o patamar de giro da rampa livre é o turnLandingSketch com t = tPref', () => {
-    const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+    const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
     const plan = planRampFree([v(0, 0), v(12, 0), v(12, 10)], 1.0, type, { width: 1.5, mode: 'slope', slope: 1 / 12 });
     if ('error' in plan) throw new Error(plan.error);
     const turn = plan.parts.find((p, i) => p.kind === 'landing' && i > 0 && p.landing.boundary.length === 6);

@@ -11,6 +11,8 @@ import { TIPOS_AGUA_QUENTE } from './tiposTubulacaoAguaQuente.ts';
 import { TIPOS_GAS } from './tiposTubulacaoGas.ts';
 import { TIPOS_INCENDIO } from './tiposTubulacaoIncendio.ts';
 import { TIPOS_ELETROCALHA } from './tiposTubulacaoEletrocalha.ts';
+import { TIPOS_AGUA_FRIA } from './tiposTubulacaoAguaFria.ts';
+import { TIPOS_DUTO } from './tiposTubulacaoDuto.ts';
 
 export type { AlinhamentoExcentrica };
 export type { ComprimentoBarra, EmendaDeBarra };
@@ -56,6 +58,11 @@ export interface TipoTubulacao {
   /** Raio mínimo de curvatura, só para tipo `semConexoes`. CONFERIR. */
   raioMinimoCurvatura?: RaioMinimoCurvatura;
   /**
+   * Regras de conexão usadas quando o tipo `semConexoes` é traçado na ferramenta Tubo (ficha 031: eletroduto corrugado com
+   * curvas, luva, tê e redução da biblioteca). A ferramenta Eletroduto segue flexível, sem peças, como antes.
+   */
+  regrasRigidas?: RegrasConexao;
+  /**
    * Redução EXCÊNTRICA (ficha B6b): de que lado fica a geratriz comum das duas bocas, 'fundo' (padrão no esgoto, decisão do dono em
    * 2026-11-26) ou 'topo'. DADO EDITÁVEL, CONFERIR: o painel do tubo troca este valor (`definirAlinhamentoExcentrica`). O deslocamento em si
    * (Dx = (De - Db) / 2) vem do catálogo, lido da família da redução; este campo só escolhe o lado. Só o tipo cuja redução tem eixos
@@ -97,10 +104,10 @@ export const FATOR_RAIO_MINIMO_PROVISORIO = 6;
 
 export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
   {
-    id: 'krona_esgoto',
-    rotulo: 'Esgoto PVC — Krona',
+    id: 'pvc_esgoto',
+    rotulo: 'Esgoto PVC',
     dominio: 'esgoto',
-    linha: 'esgoto da Krona',
+    linha: 'esgoto PVC',
     bitolas: [40, 50, 75, 100, 150, 200, 250],
     trechoMinimoEntreConexoes: TRECHO_MINIMO_ENTRE_CONEXOES,
     paresDiretos: [],
@@ -108,33 +115,33 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     // Declividade padrão do esgoto pelas notas `decl.esgoto.*` (ficha M30); desce no sentido do traçado. CONFERIR: valor típico de mercado.
     declividadeNota: { chave: (dn) => (dn <= 75 ? 'decl.esgoto.ateDn75' : 'decl.esgoto.dn100ouMais'), sinal: -1 },
     regras: {
-      tubo: 'fam_krona_esgoto_tubo_corte',
-      curva90: 'fam_krona_esgoto_joelho90',
-      curva45: 'fam_krona_esgoto_joelho45',
-      te: 'fam_krona_esgoto_te',
-      juncao45: 'fam_krona_esgoto_juncao45',
-      luva: 'fam_krona_esgoto_luva',
-      reducao: 'fam_krona_esgoto_reducao_excentrica',
-      tampao: 'fam_krona_esgoto_tampao',
+      tubo: 'fam_pvc_esgoto_tubo_corte',
+      curva90: 'fam_pvc_esgoto_joelho90',
+      curva45: 'fam_pvc_esgoto_joelho45',
+      te: 'fam_pvc_esgoto_te',
+      juncao45: 'fam_pvc_esgoto_juncao45',
+      luva: 'fam_pvc_esgoto_luva',
+      reducao: 'fam_pvc_esgoto_reducao_excentrica',
+      tampao: 'fam_pvc_esgoto_tampao',
     },
   },
   {
-    id: 'krona_soldavel',
-    rotulo: 'Água fria soldável — Krona',
+    id: 'pvc_soldavel',
+    rotulo: 'Água fria soldável',
     dominio: 'agua_fria',
-    linha: 'água fria soldável da Krona',
+    linha: 'água fria soldável',
     bitolas: [20, 25, 32, 40, 50, 60, 75, 85, 110],
     trechoMinimoEntreConexoes: TRECHO_MINIMO_ENTRE_CONEXOES,
     paresDiretos: [],
     regras: {
-      tubo: 'fam_krona_soldavel_tubo_corte',
-      curva90: 'fam_krona_soldavel_joelho90',
-      curva45: 'fam_krona_soldavel_joelho45',
-      te: 'fam_krona_soldavel_te',
+      tubo: 'fam_pvc_soldavel_tubo_corte',
+      curva90: 'fam_pvc_soldavel_joelho90',
+      curva45: 'fam_pvc_soldavel_joelho45',
+      te: 'fam_pvc_soldavel_te',
       juncao45: '',
-      luva: 'fam_krona_soldavel_luva',
-      reducao: 'fam_krona_soldavel_luva_reducao',
-      tampao: 'fam_krona_soldavel_tampao',
+      luva: 'fam_pvc_soldavel_luva',
+      reducao: 'fam_pvc_soldavel_luva_reducao',
+      tampao: 'fam_pvc_soldavel_tampao',
     },
   },
   {
@@ -152,10 +159,10 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
       tubo: 'fam_eletrica_tubo_corte',
       curva90: 'fam_eletrica_curva90',
       curva45: 'fam_eletroduto_curva45',
-      te: '',
+      te: 'fam_eletroduto_te_real',
       juncao45: '',
       luva: 'fam_eletrica_luva',
-      reducao: '',
+      reducao: 'fam_eletroduto_reducao_real',
       tampao: '',
     },
   },
@@ -172,6 +179,16 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     semConexoes: true,
     raioMinimoCurvatura: { fatorDiametroExterno: FATOR_RAIO_MINIMO_PROVISORIO },
     regras: { tubo: 'fam_eletroduto_corrugado_amarelo', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
+    regrasRigidas: {
+      tubo: 'fam_eletroduto_corrugado_amarelo',
+      curva90: 'fam_eletroduto_corrugado_curva90',
+      curva45: 'fam_eletroduto_corrugado_curva45',
+      te: 'fam_eletroduto_te_real',
+      juncao45: '',
+      luva: 'fam_eletroduto_corrugado_luva',
+      reducao: 'fam_eletroduto_reducao_real',
+      tampao: '',
+    },
   },
   {
     // Eletroduto CORRUGADO (ficha F2): sem curva, luva nem tê (regras vazias); a ferramenta Eletroduto muda de direção e de
@@ -186,7 +203,19 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     semConexoes: true,
     raioMinimoCurvatura: { fatorDiametroExterno: FATOR_RAIO_MINIMO_PROVISORIO },
     regras: { tubo: 'fam_eletroduto_corrugado_reforcado', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
+    regrasRigidas: {
+      tubo: 'fam_eletroduto_corrugado_reforcado',
+      curva90: 'fam_eletroduto_corrugado_curva90',
+      curva45: 'fam_eletroduto_corrugado_curva45',
+      te: 'fam_eletroduto_te_real',
+      juncao45: '',
+      luva: 'fam_eletroduto_corrugado_luva',
+      reducao: 'fam_eletroduto_reducao_real',
+      tampao: '',
+    },
   },
+  ...TIPOS_AGUA_FRIA,
+  ...TIPOS_DUTO,
   ...TIPOS_VENTILACAO,
   ...TIPOS_PLUVIAL,
   ...TIPOS_AGUA_QUENTE,

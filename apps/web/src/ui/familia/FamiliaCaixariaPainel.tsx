@@ -28,6 +28,7 @@ export function FerramentaAtiva(): ReactElement | null {
   const modo3d = useFamilia((s) => s.modo3d);
   const recuoFrentePadrao = useFamilia((s) => s.recuoFrentePadrao);
   const estiloPorta = useFamilia((s) => s.estiloPorta);
+  const folhasPorta = useFamilia((s) => s.folhasPorta);
   const alvoPorta = useFamilia((s) => s.alvoPorta);
   const montagemFrente = useFamilia((s) => s.montagemFrente);
   const qtdGavetas = useFamilia((s) => s.qtdGavetas);
@@ -61,13 +62,27 @@ export function FerramentaAtiva(): ReactElement | null {
         <>
           <div className="fam-hint">Com frentes, a porta vem da faixa: escolha folhas e correr no botão Porta por espaço e clique na frente no 3D.</div>
           {estiloPorta === 'giro_n' && <QuantidadeDePortas />}
+          {estiloPorta === 'correr' && (
+            <LinhaNumero id="cx-tool-porta-folhas-tem-frentes" rotulo={t('famf_fach_numero_folhas')}
+              valor={Math.max(2, Math.min(4, folhasPorta))} min={2} max={4}
+              onChange={(n) => set({ folhasPorta: n, correrPorta: true })} />
+          )}
         </>
       )}
       {modo3d === 'porta' && !temFrentes && (
         <>
           <LinhaSelect id="cx-tool-porta-est" rotulo="Estilo" valor={estiloPorta} opcoes={estilosPortaT(t)}
-            onChange={(v) => set(v === 'giro_n' ? { estiloPorta: v, folhasPorta: useFamilia.getState().nPortas, correrPorta: false } : { estiloPorta: v })} />
+            onChange={(v) => set(v === 'giro_n'
+              ? { estiloPorta: v, folhasPorta: useFamilia.getState().nPortas, correrPorta: false }
+              : v === 'correr'
+                ? { estiloPorta: v, correrPorta: true, folhasPorta: Math.max(2, Math.min(8, folhasPorta)) }
+                : { estiloPorta: v, correrPorta: false })} />
           {estiloPorta === 'giro_n' && <QuantidadeDePortas />}
+          {estiloPorta === 'correr' && (
+            <LinhaNumero id="cx-tool-porta-folhas-correr" rotulo={t('famf_fach_numero_folhas')}
+              valor={Math.max(2, Math.min(8, folhasPorta))} min={2} max={8}
+              onChange={(n) => set({ folhasPorta: n, correrPorta: true })} />
+          )}
           <LinhaSelect id="cx-tool-porta-mont" rotulo={t('famf_montagem')} valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />
           <div className="fam-row">
             <label>{t('famf_onde_porta')}</label>

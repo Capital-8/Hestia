@@ -4,7 +4,7 @@ import { DEFAULT_RAMP_TYPES } from '@hestia/model';
 import { RampLiveSession, LIVE_MAX_VERTICES, type RampLiveConfig } from './rampLiveSession.ts';
 import type { PreviewItem } from './types.ts';
 
-const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
 const v = (x: number, y: number): Vec2 => ({ x, y });
 const cfg = (extra: Partial<RampLiveConfig> = {}): RampLiveConfig => ({ H: 0.8, type, mode: 'slope', slope: 1 / 12, width: 1.5, ...extra });
 const labelOf = (items: PreviewItem[]): string => {

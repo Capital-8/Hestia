@@ -47,6 +47,8 @@ pub struct MaterialSet {
     pub double_sided: Vec<bool>,
     /// Materiais transparentes (`alpha-pass`), pulados no GBuffer e nas sombras opacas.
     pub transparent: Vec<bool>,
+    /// Materiais com recorte alpha (`alphaMode = mask`), usam `shadow_masked` no CSM.
+    pub alpha_mask: Vec<bool>,
 }
 
 pub const GBUFFER_SHADER: &str = include_str!("shaders/gbuffer.wgsl");
@@ -116,6 +118,8 @@ pub struct RasterPipelines {
     pub gbuffer_ground_double_sided: wgpu::RenderPipeline,
     /// Passe de profundidade do CSM (depth-only, uma cascata por vez).
     pub shadow: wgpu::RenderPipeline,
+    /// Passe de profundidade do CSM com recorte alpha (`alphaMode = mask`).
+    pub shadow_masked: wgpu::RenderPipeline,
     pub sky: wgpu::RenderPipeline,
     pub direct: wgpu::RenderPipeline,
     pub ambient: wgpu::RenderPipeline,
@@ -139,11 +143,19 @@ pub struct RasterPipelines {
     /// Grupo 3 do `fs_direct` (W16a/W19a): contagem + storage das luzes pontual/spot e de área,
     /// mais a máscara de sombra das luzes (`R32Float` em array).
     pub frame_lights_layout: wgpu::BindGroupLayout,
+    /// Texturas 1×1 padrão reutilizadas entre chamadas de [`Self::material_set`] (evita 6 uploads por quadro).
+    default_material_textures: std::sync::OnceLock<[crate::material::GpuTexture; 6]>,
 }
 
 impl RasterPipelines {
     #[must_use]
     pub fn new(device: &wgpu::Device) -> Self {
+        Self::new_with_cache(device, None)
+    }
+
+    /// Como [`Self::new`], alimentando os pipelines que aceitam o cache do dispositivo.
+    #[must_use]
+    pub fn new_with_cache(device: &wgpu::Device, cache: Option<&wgpu::PipelineCache>) -> Self {
         let gbuffer_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.gbuffer"),
             source: wgpu::ShaderSource::Wgsl(GBUFFER_SHADER.into()),
@@ -398,6 +410,11 @@ impl RasterPipelines {
             bind_group_layouts: &[Some(&shadow_pass_layout)],
             immediate_size: 0,
         });
+        let shadow_masked_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.shadow.masked.layout"),
+            bind_group_layouts: &[Some(&shadow_pass_layout), Some(&material_layout)],
+            immediate_size: 0,
+        });
         // O céu escreve `sky.color`: não pode ter a mesma textura no bind group do passe.
         let sky_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.sky.layout"),
@@ -459,7 +476,7 @@ impl RasterPipelines {
                     targets: &GBUFFER_COLOR_FORMATS.map(|format| Some(wgpu::ColorTargetState::from(format))),
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache,
             })
         };
         let gbuffer = gbuffer_pipeline("hestia.gbuffer.pipeline", Some(wgpu::Face::Back), &gbuffer_layout, "fs_gbuffer");
@@ -508,7 +525,43 @@ impl RasterPipelines {
                 targets: &[],
             }),
             multiview_mask: None,
-            cache: None,
+            cache,
+        });
+
+        let shadow_masked = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hestia.shadow.masked.pipeline"),
+            layout: Some(&shadow_masked_layout),
+            vertex: wgpu::VertexState {
+                module: &shadow_module,
+                entry_point: Some("vs_shadow_masked"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(Vertex::layout())],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                strip_index_format: None,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                unclipped_depth: false,
+                polygon_mode: wgpu::PolygonMode::Fill,
+                conservative: false,
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: SHADOW_DEPTH_FORMAT,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shadow_module,
+                entry_point: Some("fs_shadow_masked"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[],
+            }),
+            multiview_mask: None,
+            cache,
         });
 
         let screen_pipeline = |label: &'static str, entry: &'static str, blend: Option<wgpu::BlendState>, layout: &wgpu::PipelineLayout| {
@@ -535,7 +588,7 @@ impl RasterPipelines {
                     })],
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache,
             })
         };
         let additive = wgpu::BlendState {
@@ -557,6 +610,7 @@ impl RasterPipelines {
             gbuffer_ground,
             gbuffer_ground_double_sided,
             shadow,
+            shadow_masked,
             sky: screen_pipeline("hestia.sky.pipeline", "fs_sky", None, &sky_layout),
             direct: screen_pipeline("hestia.direct.pipeline", "fs_direct", Some(additive), &direct_layout),
             ambient: screen_pipeline("hestia.ambient.pipeline", "fs_ambient", Some(additive), &ambient_layout),
@@ -570,6 +624,7 @@ impl RasterPipelines {
             shadow_sample_layout,
             ambient_sample_layout,
             frame_lights_layout,
+            default_material_textures: std::sync::OnceLock::new(),
         }
     }
 
@@ -644,28 +699,33 @@ impl RasterPipelines {
     /// material diz ao shader quando normal e roughness devem ser aplicados.
     #[must_use]
     pub fn material_set(&self, gpu: &GpuContext, entries: &[MaterialEntry]) -> MaterialSet {
-        let white = CpuImage {
-            width: 1,
-            height: 1,
-            rgba: vec![255; 4],
-        };
-        let flat = CpuImage {
-            width: 1,
-            height: 1,
-            rgba: FLAT_NORMAL_TEXEL.to_vec(),
-        };
-        let black = CpuImage {
-            width: 1,
-            height: 1,
-            rgba: vec![0, 0, 0, 255],
-        };
-        let default_color = create_gpu_texture(gpu, "hestia.material.default.color", std::slice::from_ref(&white), true);
-        let default_normal = create_gpu_texture(gpu, "hestia.material.default.normal", std::slice::from_ref(&flat), false);
-        let default_rough = create_gpu_texture(gpu, "hestia.material.default.rough", std::slice::from_ref(&white), false);
-        // Padrões neutros dos slots avançados (o `flags` desliga a amostragem quando não há textura).
-        let default_metal = create_gpu_texture(gpu, "hestia.material.default.metal", std::slice::from_ref(&white), false);
-        let default_ao = create_gpu_texture(gpu, "hestia.material.default.ao", std::slice::from_ref(&white), false);
-        let default_emissive = create_gpu_texture(gpu, "hestia.material.default.emissive", std::slice::from_ref(&black), true);
+        let defaults = self.default_material_textures.get_or_init(|| {
+            let white = CpuImage {
+                width: 1,
+                height: 1,
+                rgba: vec![255; 4],
+            };
+            let flat = CpuImage {
+                width: 1,
+                height: 1,
+                rgba: FLAT_NORMAL_TEXEL.to_vec(),
+            };
+            let black = CpuImage {
+                width: 1,
+                height: 1,
+                rgba: vec![0, 0, 0, 255],
+            };
+            [
+                create_gpu_texture(gpu, "hestia.material.default.color", std::slice::from_ref(&white), true),
+                create_gpu_texture(gpu, "hestia.material.default.normal", std::slice::from_ref(&flat), false),
+                create_gpu_texture(gpu, "hestia.material.default.rough", std::slice::from_ref(&white), false),
+                // Padrões neutros dos slots avançados (o `flags` desliga a amostragem quando não há textura).
+                create_gpu_texture(gpu, "hestia.material.default.metal", std::slice::from_ref(&white), false),
+                create_gpu_texture(gpu, "hestia.material.default.ao", std::slice::from_ref(&white), false),
+                create_gpu_texture(gpu, "hestia.material.default.emissive", std::slice::from_ref(&black), true),
+            ]
+        });
+        let [default_color, default_normal, default_rough, default_metal, default_ao, default_emissive] = defaults;
 
         let mut gpus: Vec<MaterialGpu> = entries.iter().map(|entry| entry.gpu).collect();
         if gpus.is_empty() {
@@ -674,7 +734,7 @@ impl RasterPipelines {
         let buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.materials"),
             contents: bytemuck::cast_slice(&gpus),
-            usage: wgpu::BufferUsages::STORAGE,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });
         let binds = entries
             .iter()
@@ -727,12 +787,29 @@ impl RasterPipelines {
             .collect();
         let double_sided = entries.iter().map(|entry| entry.double_sided).collect();
         let transparent = entries.iter().map(|entry| entry.transparent).collect();
+        let alpha_mask = entries.iter().map(|entry| entry.gpu.flags[0] == 1).collect();
         MaterialSet {
             buffer,
             binds,
             double_sided,
             transparent,
+            alpha_mask,
         }
+    }
+
+    /// Atualiza somente o buffer `MaterialGpu` de um [`MaterialSet`] existente (ex.: editar cor/rugosidade
+    /// sem mudar texturas nem quantidade de materiais), evitando realocar bind groups e texturas.
+    pub fn update_material_buffer(&self, queue: &wgpu::Queue, set: &MaterialSet, entries: &[MaterialEntry]) -> bool {
+        if entries.len() != set.binds.len() || entries.is_empty() {
+            return false;
+        }
+        let gpus: Vec<MaterialGpu> = entries.iter().map(|entry| entry.gpu).collect();
+        let bytes = bytemuck::cast_slice(&gpus);
+        if bytes.len() as u64 != set.buffer.size() {
+            return false;
+        }
+        queue.write_buffer(&set.buffer, 0, bytes);
+        true
     }
 
     /// Desenha o GBuffer: um draw por grupo de índices, com o pipeline e o grupo de material do grupo.

@@ -1,11 +1,11 @@
 import { useState, type ReactElement } from 'react';
 import { rampQuantities, rampValidationIssues, regenRamp, resolveRampsOnLevel } from '@hestia/engine';
-import { levelAbove, validateProject, type Id, type Project, type Ramp, type RampInputMode, type RampShape, type StairOpeningMode, type ValidationIssue } from '@hestia/model';
+import { levelAbove, rampaReta, validateProject, type Id, type Project, type Ramp, type RampInputMode, type RampShape, type StairOpeningMode, type ValidationIssue } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { goToIssue } from '../editor/goToIssue.ts';
 import { GuardaCorpoDoHospedeiro } from './GuardaCorpoDoHospedeiro.tsx';
 import { useT, type Dict, type Lang } from '../editor/i18n.ts';
-import { useUi } from '../editor/state.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { adjustRamp, applyRegen, patchRamps } from '../editor/rampActions.ts';
 import { commonOf } from '../editor/stairActions.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
@@ -15,6 +15,8 @@ import { rampOptions } from './typeOptions.ts';
 import { rampSummaryLines } from './rampFormat.ts';
 import { useAdiado } from './useAdiado.ts';
 import { useFormat, useUnits } from './useUnits.ts';
+import { CamposPisoAntiderrapante } from './preventivo/CamposPisoAntiderrapante.tsx';
+import { DadosPecaEstrutural } from './DadosPecaEstrutural.tsx';
 
 const SHAPE_LABEL_KEY: Record<RampShape, keyof Dict> = {
   straight: 'prb_opt_shape_straight',
@@ -23,6 +25,12 @@ const SHAPE_LABEL_KEY: Record<RampShape, keyof Dict> = {
   free: 'ramp_shape_free',
 };
 const TURN_LABEL_KEY: Record<'left' | 'right', keyof Dict> = { left: 'prb_opt_turn_left', right: 'prb_opt_turn_right' };
+
+/** Só a rampa reta é armada; curva, em L, em U ou de trajeto livre ainda não. */
+function vinculoDaArmadura(ramps: readonly Ramp[], t: (k: 'arm_elem_usar_tipo_curto' | 'arm_elem_propria_curta' | 'str_fld_none' | 'prb_opt_varied') => string): string {
+  const estados = ramps.map((r) => (!rampaReta(r) ? 'str_fld_none' : r.armaduraApoioSuperior === undefined ? 'arm_elem_usar_tipo_curto' : 'arm_elem_propria_curta'));
+  return t(estados.every((e) => e === estados[0]) ? estados[0]! : 'prb_opt_varied');
+}
 
 /** Avisos e erros de uma rampa: os de norma e de croqui (engine) e os de referência do modelo (tipo, nível, topo). */
 function issuesOf(p: Project, id: Id, lang: Lang): ValidationIssue[] {
@@ -50,8 +58,16 @@ export function RampProperties({ ramps }: { ramps: Ramp[] }): ReactElement {
   const openingRect = commonOf(ramps, (r) => r.openingRect);
   const mark = commonOf(ramps, (r) => r.mark);
   const comments = commonOf(ramps, (r) => r.comments);
+  const antislip = commonOf(ramps, (r) => r.pisoAntiderrapante ?? '');
   const single = ramps.length === 1 ? ramps[0]! : null;
   const type = typeId.mixed ? null : p.rampTypes[typeId.value];
+  const material = type ? (p.materials[type.materialId]?.name ?? type.materialId) : t('prb_opt_varied');
+  const dimensoes = type
+    ? [
+      { rotulo: t('dlt_ramp_structural_depth'), valor: fmt('smallLength', type.structuralDepth) },
+      { rotulo: t('stt_f_landingThickness'), valor: fmt('smallLength', type.landingThickness) },
+    ]
+    : [];
   const noLevelAbove = single ? levelAbove(p, single.levelId) === null : false;
   const noOpening = !openingMode.mixed && openingMode.value === 'none';
   const headroomOff = !openingMode.mixed && openingMode.value !== 'headroom';
@@ -111,7 +127,14 @@ export function RampProperties({ ramps }: { ramps: Ramp[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'rampType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('rampType', typeId.value, single?.id)}
+      />
+      <DadosPecaEstrutural
+        idPrefix="ramp"
+        material={material}
+        dimensoes={dimensoes}
+        regrasTipo={type?.armadura?.length ?? 0}
+        vinculo={vinculoDaArmadura(ramps, t)}
       />
       <Group title={t('prb_pgrp_constraints')}>
         <LevelField ids={ids} label={t('ramp_levels_base')} />
@@ -149,6 +172,14 @@ export function RampProperties({ ramps }: { ramps: Ramp[] }): ReactElement {
         </Row>
         <Row label={t('prb_fld_side_clearance')} htmlFor="p-ropenm"><NumField id="p-ropenm" value={openingMargin.value} mixed={openingMargin.mixed} disabled={noOpening} min={0} quantity="length" onCommit={(v) => patch(ids, { openingMargin: v })} /></Row>
         <Row label={t('prb_fld_rectangular_opening')} htmlFor="p-ropenrect"><Check id="p-ropenrect" checked={openingRect.value} mixed={openingRect.mixed} disabled={noOpening} onChange={(v) => patch(ids, { openingRect: v })} /></Row>
+      </Group>
+      <Group title={t('prv_piso_grupo')}>
+        <CamposPisoAntiderrapante
+          value={antislip.mixed ? undefined : antislip.value || undefined}
+          mixed={antislip.mixed}
+          idPrefix="p-ramp-prev"
+          onChange={(v) => patch(ids, { pisoAntiderrapante: v })}
+        />
       </Group>
       {single && <Group title={t('gc_host_toggle')}><GuardaCorpoDoHospedeiro hostId={single.id} htmlFor="p-rgc" /></Group>}
       <Group title={t('prb_pgrp_ramp')} open={!!single}>

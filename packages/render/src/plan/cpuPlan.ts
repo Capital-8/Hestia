@@ -1,7 +1,10 @@
 import type { Ring } from '@hestia/geom';
+import { hatchMinPitch } from '@hestia/model';
 import { worldToScreen, type Viewport } from '../viewport.ts';
 import { larguraEmPx } from './espessura.ts';
-import { hatchSegments, medidasDaHachura } from './hatch.ts';
+import { coberturaMediaHachura, HATCH_MIN_PX } from '../sheet/hatch.ts';
+import { HATCH_MIN_PITCH_PX, hatchSegments, medidasDaHachura, POINT_FACTOR } from './hatch.ts';
+import { hatchIsDense } from './hatchGen.ts';
 import type { FillOp, PlanDrawList } from './types.ts';
 
 function pathRings(ctx: CanvasRenderingContext2D, rings: Ring[], v: Viewport): void {
@@ -35,14 +38,38 @@ function drawHatch(ctx: CanvasRenderingContext2D, f: FillOp, v: Viewport): void 
   ctx.strokeStyle = hatch.color;
   ctx.lineCap = 'butt';
   const med = medidasDaHachura(hatch.papel, v.zoom, hatch.fina === true);
-  for (const kind of ['line', 'dot'] as const) {
-    ctx.lineWidth = kind === 'line' ? med.linhaPx : med.pontoPx;
+  const real = hatch.tamanho && Number.isFinite(hatch.tamanho.larguraM) && Number.isFinite(hatch.tamanho.alturaM) && hatch.tamanho.larguraM > 0 && hatch.tamanho.alturaM > 0 ? hatch.tamanho : undefined;
+  // Padrão de tamanho real muito afastado: linhas a menos de 3 px são omitidas em vez de virar mancha.
+  if (real) {
+    const passo = hatchMinPitch(hatch.kind, real);
+    if (passo > 0 && passo * v.zoom < HATCH_MIN_PITCH_PX) return;
+  }
+  const passoPx = med.espaco * v.zoom;
+  if (!real && passoPx < HATCH_MIN_PX && hatchIsDense(hatch.kind)) {
     ctx.beginPath();
-    for (const poly of f.polygons) {
-      for (const s of hatchSegments(poly, hatch.kind, med.espaco, hatch.angulo ?? 0)) {
+    for (const poly of f.polygons) pathRings(ctx, poly, v);
+    ctx.globalAlpha = alpha * coberturaMediaHachura(hatch.kind, { lineMm: med.linhaPx, dotMm: med.pontoPx, pitchMm: passoPx });
+    ctx.fillStyle = hatch.color;
+    ctx.fill('evenodd');
+    return;
+  }
+  const lado = POINT_FACTOR * med.pontoPx;
+  const segmentosPorPoly = f.polygons.map((poly) => hatchSegments(poly, hatch.kind, real ? 1 : med.espaco, hatch.angulo ?? 0, real));
+  for (const kind of ['line', 'dot'] as const) {
+    // Os pontos dos padrões são menores que o traço grosso de `dots`; um padrão só usa um dos dois.
+    ctx.lineWidth = kind === 'line' ? med.linhaPx : hatchIsDense(hatch.kind, real) ? lado : med.pontoPx;
+    ctx.beginPath();
+    for (const segments of segmentosPorPoly) {
+      for (const s of segments) {
         if ((s.dot === true) !== (kind === 'dot')) continue;
         const a = worldToScreen(v, s.a);
         const b = worldToScreen(v, s.b);
+        if (s.point) {
+          const x = (a.x + b.x) / 2;
+          ctx.moveTo(x - lado / 2, a.y);
+          ctx.lineTo(x + lado / 2, a.y);
+          continue;
+        }
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
       }

@@ -4,7 +4,7 @@
  */
 
 import { ActionError, type JsonValue, type ParamSchema } from '@hestia/action-api';
-import { isOpening, isWall, type Element, type Id, type Project } from '@hestia/model';
+import { isOpening, isWall, wallThicknessOf, type Element, type Id, type Project, type WallType } from '@hestia/model';
 
 export interface Ponto {
   x: number;
@@ -106,6 +106,11 @@ export interface TipoResumido {
   id: Id;
   name: string;
   code?: string;
+  /** Paredes: soma das camadas, em metros. */
+  espessura?: number;
+  /** Aberturas: vão do tipo, em metros. */
+  largura?: number;
+  altura?: number;
 }
 
 export function texto(valor: JsonValue | undefined, campo: string): string {
@@ -284,9 +289,18 @@ export function tiposDoProjeto(
   const fonte = mapas[categoria] ?? {};
   const saida: Record<string, TipoResumido> = {};
   for (const [id, bruto] of Object.entries(fonte)) {
-    const tipo = bruto as { name?: string; code?: string };
+    const tipo = bruto as { name?: string; code?: string; width?: number; height?: number };
     if (typeof tipo?.name !== 'string') continue;
-    saida[id] = { id, name: tipo.name, ...(typeof tipo.code === 'string' ? { code: tipo.code } : {}) };
+    // A parede cortina não tem camadas: a espessura é a profundidade dela.
+    const espessura = categoria === 'walls' ? wallThicknessOf(bruto as WallType) : 0;
+    saida[id] = {
+      id,
+      name: tipo.name,
+      ...(typeof tipo.code === 'string' ? { code: tipo.code } : {}),
+      ...(espessura > 0 ? { espessura: Math.round(espessura * 10000) / 10000 } : {}),
+      ...(categoria === 'openings' && typeof tipo.width === 'number' ? { largura: tipo.width } : {}),
+      ...(categoria === 'openings' && typeof tipo.height === 'number' ? { altura: tipo.height } : {}),
+    };
   }
   return saida;
 }

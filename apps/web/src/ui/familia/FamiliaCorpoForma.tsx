@@ -3,8 +3,10 @@ import { useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Lista } from '../kit/index.ts';
 import { importarArquivoParaMalha } from './importarMalhaCorpo.ts';
+import { FamiliaMalhaEditor } from './FamiliaMalhaEditor.tsx';
 import { FamiliaCorpoCaminho } from './FamiliaCorpoCaminho.tsx';
 import { CampoCorpo } from './FamiliaCorpoCampo.tsx';
+import { GrelhaEditor, SecoesEditor } from './FamiliaCorpoFormasNovas.tsx';
 import {
   CAMPOS_PERFIL,
   ROTULO_PERFIL,
@@ -87,6 +89,12 @@ export function FamiliaCorpoForma({ corpo }: Props): ReactElement {
       );
     case 'transicao':
       return <TransicaoEditor corpoId={id} forma={forma} />;
+    case 'secoes':
+      return <SecoesEditor corpoId={id} forma={forma} />;
+    case 'grelha':
+      return <GrelhaEditor corpoId={id} forma={forma} />;
+    case 'malhaEditavel':
+      return <FamiliaMalhaEditor corpo={corpo} />;
     case 'malha':
       return <MalhaImportadaEditor corpoId={id} forma={forma} gravarMedida={(campo, texto) => gravarForma('Editar medida', campo, texto)} />;
   }
@@ -275,6 +283,7 @@ function PerfilEditor({ corpoId, titulo, perfil, lado }: PerfilProps): ReactElem
           gravar={gravarPontos}
         />
       )}
+      {perfil.tipo === 'contorno' && <div className="fam-hint">{t('fam_corpo_desenho_leitura')}</div>}
       {perfil.tipo === 'poligono' && <div className="fam-hint">{t('fam_corpo_pontos_poligono')}</div>}
     </div>
   );

@@ -8,6 +8,48 @@ com o cliente de IA e fala com o host por `HostTransport`. O padrão é o **mock
 cliente de IA  ──stdio JSON-RPC 2.0──  bridge  ──HostTransport──  mock (padrão)  |  WsServer ──WS──  app (cliente)
 ```
 
+## Conectar pelo app
+
+No app, em **Arquivo ▸ Opções ▸ Inteligência artificial ▸ Conectar assistente** (também no programa instalado), o
+Hestia gera o código sozinho, só em loopback, e mostra a configuração JSON pronta para copiar no assistente
+(`HESTIA_TRANSPORT=ws`, `HESTIA_AGENT_BIND=127.0.0.1`, `HESTIA_AGENT_PORT` e `HESTIA_AGENT_TOKEN`). A conexão fica
+guardada somente na sessão da aba e volta sozinha ao recarregar sem parear de novo; o botão **Desligar** encerra a
+conexão e apaga o código. O código nunca vai para log nem para arquivo do projeto.
+
+O campo `command` da configuração depende de onde o app roda:
+
+- **App instalado:** o comando é o **caminho absoluto real** do executável único `hestia-mcp` empacotado ao lado do
+  executável do app (`bundle.externalBin`), resolvido pelo comando `assistente_caminho_mcp`; `args` fica vazio. O
+  executável roda sem o repositório e sem runtime JavaScript instalado na máquina do usuário.
+- **Navegador/desenvolvimento:** o comando é `node`, com
+  `args: ["node_modules/vite-node/vite-node.mjs", "tools/hestia-mcp/src/main.ts"]`, que sobe a ponte a partir da raiz
+  do repositório.
+
+## Executável único (app instalado)
+
+A ponte é empacotada como um executável único e entra no Tauri pelo mesmo mecanismo `externalBin` do renderizador
+(`desktop/src-tauri/tauri.conf.json`: `bundle.externalBin` inclui `binaries/hestia-mcp`, e
+`build.beforeBuildCommand` roda o script de build antes do empacotamento):
+
+```sh
+node scripts/dev/build-mcp-sidecar.mjs          # compila e copia para desktop/src-tauri/binaries/hestia-mcp-<triple>
+node scripts/dev/build-mcp-sidecar.mjs --check  # só verifica (exit 1 se faltar)
+./scripts/dev/build-mcp-sidecar.sh --check      # mesmo atalho em shell (Linux/macOS)
+TARGET_TRIPLE=x86_64-unknown-linux-gnu node scripts/dev/build-mcp-sidecar.mjs
+```
+
+O script é multiplataforma (Linux, Windows e macOS): junta as fontes e as dependências num único JavaScript, gera o
+executável para o alvo do host com o mecanismo de executável único do runtime (requer runtime 26 ou mais novo, com
+`--build-sea`) e grava o sufixo de alvo que o Tauri espera (`.exe` no Windows). No macOS universal, informe
+`HESTIA_MCP_NODE_ARM64` e `HESTIA_MCP_NODE_X64` para montar o binário universal; sem eles, gera o do host. O binário
+fica em `desktop/src-tauri/binaries/` e **não** entra no git (`desktop/src-tauri/binaries/hestia-mcp-*` no
+`.gitignore`); intermediários ficam no cache do usuário (`HESTIA_MCP_CACHE_DIR` sobrescreve). Em testes/diagnóstico,
+`HESTIA_MCP_BIN` aponta outro executável para o app, como `HESTIA_RENDERER_BIN` faz com o renderizador.
+
+No build do app (`cd desktop && npx tauri build`), o `beforeBuildCommand` executa o script antes de o Tauri copiar os
+`externalBin`. Para gerar/verificar o executável sem empacotar, rode `node scripts/dev/build-mcp-sidecar.mjs` ou
+`node scripts/dev/build-mcp-sidecar.mjs --check`.
+
 ## Rodar
 
 ```sh
@@ -53,6 +95,38 @@ stderr. Variáveis:
 
 Propostas vivem em memória, presas à sessão e à revisão do ensaio; são descartadas ao aplicar (máximo de 32).
 `action`/`mutate` com `dryRun: false` aplicam na hora e não geram proposta.
+
+## Guia do Arquiteto publicado no MCP
+
+As `instructions` do `initialize`, o prompt `arquiteto` (`prompts/list`/`prompts/get`) e o recurso
+`hestia://arquiteto` (`resources/list`/`resources/read`) publicam o **mesmo** guia do Arquiteto que o chat interno usa
+(`CHAT_SYSTEM_PROMPT` em `packages/action-api/src/chatCore/prompt.ts`). A fonte é uma só: o MCP só acrescenta a nota
+curta de nomes das ferramentas. O guia cobre o fluxograma com aprovação antes de construir (`fluxo.propor`),
+a conferência visual e o crítico arquitetônico.
+
+## Paridade com o chat interno
+
+A tabela abaixo liga cada ferramenta do chat interno (`CHAT_TOOLS`) à ferramenta equivalente na ponte MCP. O teste
+`tests/mcp/arquiteto-paridade.test.ts` lê esta tabela e falha se o chat ganhar uma ferramenta que o MCP não tenha.
+
+| Ferramenta do chat | Ferramenta MCP | Observação |
+|---|---|---|
+| `hestia_query` | `query` | aceita qualquer consulta do grupo `query`; `action` cobre as demais leituras |
+| `hestia_schema` | `schema` | catálogo compacto com filtro/paginação ou descrição de uma ação |
+| `hestia_action` | `action`, `apply` | `action` ensaia com `dryRun:true` ou grava com `dryRun:false`; `apply` aplica a proposta |
+| `hestia_undo` | `undo` | desfaz o lote da própria sessão |
+| `hestia_capture` | `capture` | PNG de planta, 3D, corte, prancha ou móvel isolado (`movel`) |
+| `hestia_busca_referencia` | `action` | busca ficha/medidas pelo provedor (cliente MCP pode usar busca própria e passar para `criador.comparar`) |
+| `hestia_etapa_movel` | `action` | registra etapas do móvel (referências, volume, peças, final) |
+
+Recursos do jeito de trabalhar do Arquiteto:
+
+| Recurso | Como o MCP publica |
+|---|---|
+| Fluxograma antes de construir | instruções, prompt `arquiteto` e recurso `hestia://arquiteto`; `fluxo.propor` via `action` |
+| Confirmar antes de aplicar | `chat.policy`/`chat.decide` + evento `proposal`; exclusão em massa sempre pergunta |
+| Crítico arquitetônico | `query` `projeto.criticar` (mesmo relatório normalizado do chat) |
+| Conferência visual | `capture` (mesmas capturas determinísticas do chat) |
 
 ## Transporte WS (servidor real)
 
@@ -249,7 +323,8 @@ provedor cancelando a stream, erro HTTP sem vazar a chave, truncamento do histó
 um cliente `net` (handshake/aceite, pareamento certo/errado/ausente, Host/Origin, uma conexão por vez, pedido e
 resposta por `id`, ping/pong/close, payload grande e `WsTransport` contra um app fake com `session.info`,
 `schema.list`, `apply` e erro propagado). `tests/mcp/transports.test.ts` mantém o portão do servidor e a fumaça por
-stdio.
+stdio. `tests/mcp/assistente-config.test.ts` sobe **exatamente** o `command` + `args` gerados pela configuração do app
+e confere `initialize`/`tools/list`, além de garantir que o código de pareamento não aparece em stdout nem stderr.
 
 ## Arquivos
 

@@ -1,8 +1,13 @@
+import { penOuMm } from './penas.ts';
 import { pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import type { ResolvedRoom } from '@hestia/engine';
 import { areaLegendRows, areaTableRows, referenceDiagonals, resolveRooms, roomReferencePoint, schemeColor, schemeOf } from '@hestia/engine';
 import { categoryById, formatQuantity, unitsOf, type AreaPlan, type Id, type Project, type Room, type RoomTag } from '@hestia/model';
 import { fmtArea, type FloorOps } from './floors.ts';
+import { escadasDoNivel } from './resolucao.ts';
+import { planFootprint } from './stairs.ts';
+import { freeLabelPoint, labelHitsObstacles, labelObstaclesOf, type LabelObstacle } from './labelAvoidance.ts';
+import { desvioVerticalGirado, retanguloGirado } from './labelGeometry.ts';
 import type { PlanPaint } from './style.ts';
 import type { PlanTheme } from './types.ts';
 import { t, type Lang } from '../i18n.ts';
@@ -88,15 +93,6 @@ export function tagBoxModel(lines: readonly string[], scale: number): { w: numbe
   return { w: mm(wMm, scale), h: mm(hMm, scale) };
 }
 
-/** Retângulo do halo (coordenadas de modelo, eixo-alinhado). */
-function tagMaskRect(at: Vec2, box: { w: number; h: number }): Vec2[] {
-  const x0 = at.x - box.w / 2;
-  const x1 = at.x + box.w / 2;
-  const y0 = at.y - box.h / 2;
-  const y1 = at.y + box.h / 2;
-  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
-}
-
 /** Retângulo eixo-alinhado, no modelo (colisão entre rótulos). */
 interface Rect {
   x0: number;
@@ -160,11 +156,16 @@ function labelOffsets(box: { w: number; h: number }, scale: number): Vec2[] {
  * (ambiente pequeno), fica o candidato mais próximo da referência — não o mais alto —; a chamada continua
  * aparecendo quando a caixa sai do polígono.
  */
-function autoTagAt(ref: Vec2, box: { w: number; h: number }, scale: number, polygon: Polygon, placed: readonly Rect[]): Vec2 {
+function autoTagAt(ref: Vec2, box: { w: number; h: number }, scale: number, polygon: Polygon, placed: readonly Rect[], obstacles: readonly LabelObstacle[] = []): Vec2 {
   const gap = mm(LABEL_GAP_MM, scale);
+  const half = { hw: box.w / 2, hh: box.h / 2 };
   const tested = labelOffsets(box, scale).map((off) => {
     const at = { x: ref.x + off.x, y: ref.y + off.y };
-    return { at, inside: boxInPolygon(at, box, polygon), clear: !placed.some((q) => overlaps(rectAt(at, box, gap), q)) };
+    return {
+      at,
+      inside: boxInPolygon(at, box, polygon),
+      clear: !placed.some((q) => overlaps(rectAt(at, box, gap), q)) && !labelHitsObstacles({ at, ...half }, obstacles),
+    };
   });
   const fitting = tested.find((c) => c.inside && c.clear);
   if (fitting) return fitting.at;
@@ -179,6 +180,10 @@ function autoTagAt(ref: Vec2, box: { w: number; h: number }, scale: number, poly
       bestDist = d;
       best = c.at;
     }
+  }
+  // A escada ocupa a região: procura o ponto livre mais perto, ainda de preferência dentro do ambiente.
+  if (obstacles.length > 0 && labelHitsObstacles({ at: best, ...half }, obstacles)) {
+    return freeLabelPoint(best, half.hw, half.hh, polygon, obstacles);
   }
   return best;
 }
@@ -246,7 +251,7 @@ export function areaPlanRoomOps(p: Project, plan: AreaPlan, theme: PlanTheme, da
           pts: ring,
           closed: true,
           widthPx: 1,
-          papel: { mm: 0.13, escala: scale },
+          papel: { mm: penOuMm(paint, 'room.view', 0.13), escala: scale },
           color: dark ? '#9ca3af' : '#6b7280',
           alpha: 1,
           ...(plan.graphics.outline === 'dashed' ? { dash: [4, 2] as [number, number] } : {}),
@@ -258,7 +263,7 @@ export function areaPlanRoomOps(p: Project, plan: AreaPlan, theme: PlanTheme, da
       // ponto de referência do ambiente (o rótulo passa a ter chamada).
       const ref = room.labelPosition && pointInPolygon(room.labelPosition, r.polygon) ? room.labelPosition : referenceAt(room, r);
       for (const s of referenceDiagonals(r.polygon, ref)) {
-        out.strokes.push({ pts: [s.a, s.b], closed: false, widthPx: 1, papel: { mm: REF_MM, escala: scale }, color: dark ? '#9ca3af' : REF_COLOR, alpha: 0.9 });
+        out.strokes.push({ pts: [s.a, s.b], closed: false, widthPx: 1, papel: { mm: penOuMm(paint, 'axis', REF_MM), escala: scale }, color: dark ? '#9ca3af' : REF_COLOR, alpha: 0.9 });
       }
     }
   }
@@ -267,10 +272,12 @@ export function areaPlanRoomOps(p: Project, plan: AreaPlan, theme: PlanTheme, da
 }
 
 /** Etiquetas da planta (texto em duas linhas, halo e chamada). Desenhadas por cima das paredes. */
-export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden: ReadonlySet<Id> | undefined, resolved: readonly ResolvedRoom[], hideRoomId?: Id, dark = false): FloorOps {
+export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden: ReadonlySet<Id> | undefined, resolved: readonly ResolvedRoom[], hideRoomId?: Id, dark = false, dimMm: number = LEADER_MM): FloorOps {
   const out = empty();
   const ink = dark ? '#f3f4f6' : '#111827';
   const rooms = new Map(Object.values(p.elements).filter((e): e is Room => e.kind === 'room').map((r) => [r.id, r] as const));
+  const escadas = escadasDoNivel(p, plan.levelId).filter((s) => !hidden?.has(s.id));
+  const obstaculos = escadas.length > 0 ? labelObstaclesOf(escadas.map((s) => planFootprint(s))) : [];
   const placed: Rect[] = [];
   for (const r of resolved) {
     const room = rooms.get(r.roomId);
@@ -296,19 +303,19 @@ export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden
     const box = tagBoxModel(lines, scale);
     // Etiqueta automática: leque ao redor da referência, preferindo a caixa inteira dentro do ambiente e sem
     // colidir com outra etiqueta (o usuário pode arrastar depois). Posição explícita do modelo/`RoomTag` manda.
-    if (!room.labelPosition && !tag) at = autoTagAt(ref, box, scale, r.polygon, placed);
+    if (!room.labelPosition && !tag) at = autoTagAt(ref, box, scale, r.polygon, placed, obstaculos);
     placed.push(rectAt(at, box));
     const inside = pointInPolygon(at, r.polygon);
     const explicit = room.labelLeader && room.labelLeader !== 'auto' ? room.labelLeader : null;
     const style = explicit ?? (room.labelPosition ? (inside ? 'none' : 'crossed') : tag ? tag.leader : inside ? 'none' : 'crossed');
     for (const pts of leaderLines(at, ref, box, style, scale)) {
-      out.strokes.push({ pts, closed: false, widthPx: 1, papel: { mm: LEADER_MM, escala: scale }, color: ink, alpha: 0.95 });
+      out.strokes.push({ pts, closed: false, widthPx: 1, papel: { mm: dimMm, escala: scale }, color: ink, alpha: 0.95 });
     }
     const gap = lines.length > 1 ? (NAME_MM + TAG_GAP_MM) / 2 : 0;
     const firstDy = lines.length > 1 ? -gap : 0;
     const secondDy = lines.length > 1 ? (INFO_MM + TAG_GAP_MM) / 2 : 0;
-    out.labels.push({ at, text: lines[0]!, center: true, rotation, bold: true, color: ink, papel: { escala: scale, fontMm: NAME_MM, desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } });
-    if (lines[1]) out.labels.push({ at, text: lines[1], center: true, rotation, color: ink, papel: { escala: scale, fontMm: INFO_MM, desvio: { mm: secondDy, uy: 1 } } });
+    out.labels.push({ at, text: lines[0]!, center: true, rotation, bold: true, color: ink, papel: { escala: scale, fontMm: NAME_MM, desvio: desvioVerticalGirado(Math.abs(firstDy), -1, rotation) } });
+    if (lines[1]) out.labels.push({ at, text: lines[1], center: true, rotation, color: ink, papel: { escala: scale, fontMm: INFO_MM, desvio: desvioVerticalGirado(secondDy, 1, rotation) } });
   }
   return out;
 }
@@ -317,7 +324,7 @@ export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden
  * Fantasma do rótulo em arraste (planta de piso ou de área): desenha o bloco na posição do cursor, com
  * caixa tracejada e chamada. É uma camada leve, refeita a cada quadro sem refazer a geometria do nível.
  */
-export function labelGhostOps(p: Project, levelId: Id, ghost: { roomId: Id; at: Vec2 }, scale: number, fields?: readonly RoomTag['fields'][number][], dark = false): FloorOps {
+export function labelGhostOps(p: Project, levelId: Id, ghost: { roomId: Id; at: Vec2; rotation?: number }, scale: number, fields?: readonly RoomTag['fields'][number][], dark = false): FloorOps {
   const out = empty();
   const ink = dark ? '#f3f4f6' : '#111827';
   const accent = dark ? '#93c5fd' : '#1d4ed8';
@@ -342,13 +349,13 @@ export function labelGhostOps(p: Project, levelId: Id, ghost: { roomId: Id; at: 
   for (const pts of leaderLines(at, referenceAt(room, r), box, inside ? 'none' : 'crossed', scale)) {
     out.strokes.push({ pts, closed: false, widthPx: 1, papel: { mm: LEADER_MM, escala: scale }, color: accent, alpha: 0.9, dash: [4, 2] });
   }
-  out.strokes.push({ pts: tagMaskRect(at, box), closed: true, widthPx: 1, papel: { mm: 0.1, escala: scale }, color: accent, alpha: 0.9, dash: [3, 2] });
   const gap = lines.length > 1 ? (NAME_MM + TAG_GAP_MM) / 2 : 0;
   const firstDy = lines.length > 1 ? -gap : 0;
   const secondDy = lines.length > 1 ? (INFO_MM + TAG_GAP_MM) / 2 : 0;
-  const rotation = room.labelRotation ?? 0;
-  out.labels.push({ at, text: lines[0]!, center: true, rotation, bold: true, color: ink, papel: { escala: scale, fontMm: NAME_MM, desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } });
-  if (lines[1]) out.labels.push({ at, text: lines[1], center: true, rotation, color: ink, papel: { escala: scale, fontMm: INFO_MM, desvio: { mm: secondDy, uy: 1 } } });
+  const rotation = ghost.rotation ?? room.labelRotation ?? 0;
+  out.strokes.push({ pts: retanguloGirado(at, box.w, box.h, rotation), closed: true, widthPx: 1, papel: { mm: 0.1, escala: scale }, color: accent, alpha: 0.9, dash: [3, 2] });
+  out.labels.push({ at, text: lines[0]!, center: true, rotation, bold: true, color: ink, papel: { escala: scale, fontMm: NAME_MM, desvio: desvioVerticalGirado(Math.abs(firstDy), -1, rotation) } });
+  if (lines[1]) out.labels.push({ at, text: lines[1], center: true, rotation, color: ink, papel: { escala: scale, fontMm: INFO_MM, desvio: desvioVerticalGirado(secondDy, 1, rotation) } });
   return out;
 }
 
@@ -450,7 +457,7 @@ export function areaPlanOps(p: Project, plan: AreaPlan, theme: PlanTheme, dark: 
   out.fills.push(...rooms.fills);
   out.strokes.push(...rooms.strokes);
   out.labels.push(...rooms.labels);
-  const tags = areaPlanTagOps(p, plan, scale, hidden, resolved);
+  const tags = areaPlanTagOps(p, plan, scale, hidden, resolved, undefined, false, penOuMm(paint, 'dim', LEADER_MM));
   out.strokes.push(...tags.strokes);
   out.labels.push(...tags.labels);
   if (withFurniture) {

@@ -20,6 +20,7 @@ import type { Lang } from '../i18n.ts';
 import { contadores } from '../perf/registro.ts';
 import { mapaCorteAterroLigado, servicoCortina, servicoGuardaCorpo, servicoMassa, servicoTerreno, ServicoGuardaCorpo, temCortina, temTerreno } from '@hestia/engine';
 import { versoesDaPlanta } from './versoesPlanta.ts';
+import type { ArmadurasPlantaOptions } from './armadurasPlanta.ts';
 
 /** Esboço do perímetro em edição (só na planta): o rascunho, a validação dele, a linha sob o cursor e a caixa de seleção. */
 export interface PlanSketch {
@@ -46,6 +47,9 @@ export interface PlanViewState {
   showRoofProjection: boolean;
   thinLines: boolean;
   selection: Id[];
+  /** Fluxo dos circuitos do quadro (ficha elet-quadro-fluxo): circuito/disjuntor destacado. */
+  circuitoDestaque?: Id | null;
+  moduloDestaque?: { quadroId: Id; moduloId: Id } | null;
   hover: Id | null;
   /** Parede em conflito (decisão 0044), realçada em amarelo na camada de hover. */
   aviso?: Id | null;
@@ -75,11 +79,13 @@ export interface PlanViewState {
   /** Planta de disciplina ativa (`PlanView` adicional do nível, decisão 0060); ausente = planta padrão. Ignorada com `areaPlan`. */
   planId?: Id;
   /** Rótulo em arraste (fantasma). */
-  tagGhost?: { roomId: Id; at: Vec2 };
+  tagGhost?: { roomId: Id; at: Vec2; rotation?: number };
   /** Idioma dos textos fixos da planta (repassado ao `PlanInput`). Padrão `'pt'`. */
   lang?: Lang;
   /** Cotas cujo texto some na planta enquanto a caixa de valor delas está aberta (repassado ao `PlanInput`). */
   textoCotaOculto?: ReadonlySet<Id>;
+  /** Armaduras na planta (mesmo modo global do 3D/cortes: `off`/`sobrepor`/`isolar`). */
+  armaduras?: ArmadurasPlantaOptions;
 }
 
 /** Resolução vazia do nível atual: a planta normal não a lê (ver `planFrameUpdateOf`). */
@@ -106,7 +112,8 @@ export function planFrameUpdateOf(s: PlanViewState): PlanFrameUpdate {
   // A planta de área usa as MESMAS sobreposições da planta de piso. Ela bloqueia as ferramentas de modelo
   // (`AREA_PLAN_TOOLS`), mas o `select` ainda move o elemento selecionado; por isso mantém destaque, alças e fantasmas
   // iguais aos do piso. Se o select virar somente leitura, suprimir as alças de modelo aqui.
-  const base = { project: p, levelId, viewport: v, theme, dark, showGrid: s.showGrid, thinLines: s.thinLines, showRoofProjection: s.showRoofProjection, roofPlanMode: rp, areaPlan: s.areaPlan, planId, tagGhost: s.tagGhost, hidden: s.hidden, halftone: s.halftone, revealed: s.revealed, apresentacoes: s.apresentacoes, lang, subelemento: s.subelemento ?? null, textoCotaOculto: s.textoCotaOculto };
+  const armKey = s.armaduras && s.armaduras.modo !== 'off' ? `${s.armaduras.modo}:${s.armaduras.cores ? JSON.stringify(s.armaduras.cores) : ''}` : '';
+  const base = { project: p, levelId, viewport: v, theme, dark, showGrid: s.showGrid, thinLines: s.thinLines, showRoofProjection: s.showRoofProjection, roofPlanMode: rp, areaPlan: s.areaPlan, planId, tagGhost: s.tagGhost, hidden: s.hidden, halftone: s.halftone, revealed: s.revealed, apresentacoes: s.apresentacoes, lang, subelemento: s.subelemento ?? null, textoCotaOculto: s.textoCotaOculto, circuitoDestaque: s.circuitoDestaque ?? null, moduloDestaque: s.moduloDestaque ?? null, ...(s.armaduras ? { armaduras: s.armaduras } : {}) };
   // A apresentação por categoria muda cores e alphas do desenho (clareamento/opacidade): entra nas chaves das camadas.
   const apsKey = s.apresentacoes ? JSON.stringify(s.apresentacoes) : '';
   // Guarda-corpo e massa têm camada e chave próprias: os ocultos/revelados deles ficam fora da chave do resto da planta, e a versão do projeto
@@ -141,12 +148,12 @@ export function planFrameUpdateOf(s: PlanViewState): PlanFrameUpdate {
     theme,
     gpu: s.gpu,
     showGrid: s.showGrid,
-    geometryKey: `${versoes.resto}|${temCortina(p) ? servicoCortina().pronto() : '-'}|${temTerreno(p) ? `${servicoTerreno().pronto()}${mapaCorteAterroLigado() ? 'm' : ''}` : '-'}|${levelId}|${modo}|${dark}|${lang}|${s.showUnderlay}|${s.underlayLevel ?? ''}|${s.showRoofProjection}|${s.sketch ? 'dim' : ''}|${geoSel.join(',')}|${s.tagGhost?.roomId ?? ''}|${areaKey}|${visKey}|${apsKey}|t:${idsDe(s.textoCotaOculto, () => true)}`,
+    geometryKey: `${versoes.resto}|${temCortina(p) ? servicoCortina().pronto() : '-'}|${temTerreno(p) ? `${servicoTerreno().pronto()}${mapaCorteAterroLigado() ? 'm' : ''}` : '-'}|${levelId}|${modo}|${dark}|${lang}|${s.showUnderlay}|${s.underlayLevel ?? ''}|${s.showRoofProjection}|${s.sketch ? 'dim' : ''}|${geoSel.join(',')}|${s.tagGhost?.roomId ?? ''}|${areaKey}|${visKey}|${apsKey}|t:${idsDe(s.textoCotaOculto, () => true)}|a:${armKey}`,
     guardaKey,
     massaKey,
     // Três chaves de sobreposição: a seleção, o alvo do cursor e a camada viva (prévia, guias e captura). Cursor e
     // pré-visualização não refazem os destaques da seleção, e o hover não refaz a geometria do nível.
-    overlayKey: `${s.version}|${levelId}|${modo}|${dark}|${lang}|${s.selection.join(',')}|${areaKey}|${visKey}|${JSON.stringify(s.subelemento ?? null)}|${s.subelemento ? servicoCortina().pronto() : ''}`,
+    overlayKey: `${s.version}|${levelId}|${modo}|${dark}|${lang}|${s.selection.join(',')}|${s.circuitoDestaque ?? ''}|${s.moduloDestaque ? `${s.moduloDestaque.quadroId}:${s.moduloDestaque.moduloId}` : ''}|${areaKey}|${visKey}|${JSON.stringify(s.subelemento ?? null)}|${s.subelemento ? servicoCortina().pronto() : ''}`,
     hoverKey: `${s.version}|${levelId}|${modo}|${dark}|${lang}|${s.selection.join(',')}|${s.hover ?? ''}|${s.aviso ?? ''}|${areaKey}|${visKey}`,
     liveKey: `${JSON.stringify(s.preview)}|${JSON.stringify(s.inference)}|${sketchKey(s.sketch, v.zoom)}|${JSON.stringify(s.tagGhost ?? null)}|${areaKey}|${lang}`,
     // Só a geometria lê o nível de baixo: as referências são resolvidas apenas quando ela é refeita.
@@ -255,12 +262,15 @@ export function sameLabels(a: readonly LabelOp[], b: readonly LabelOp[]): boolea
     if (x.at.x !== y.at.x || x.at.y !== y.at.y || x.text !== y.text || x.dx !== y.dx || x.dy !== y.dy || x.color !== y.color) return false;
     if (x.tone !== y.tone || x.fontPx !== y.fontPx || x.rotation !== y.rotation || x.center !== y.center || !samePapel(x.papel, y.papel)) return false;
     if (x.widthPx !== y.widthPx || x.bold !== y.bold || x.italic !== y.italic || x.underline !== y.underline || x.align !== y.align) return false;
-    if (x.whiteSpace !== y.whiteSpace || x.selected !== y.selected) return false;
+    if (x.whiteSpace !== y.whiteSpace || x.selected !== y.selected || x.limitarAoQuadro !== y.limitarAoQuadro) return false;
     if (x.maskColor !== y.maskColor || x.maskBorderColor !== y.maskBorderColor || x.maskBoundary?.length !== y.maskBoundary?.length) return false;
     if (x.maskBoundary && y.maskBoundary && x.maskBoundary.some((p, j) => p.x !== y.maskBoundary![j]!.x || p.y !== y.maskBoundary![j]!.y)) return false;
   }
   return true;
 }
+
+/** Faixas de zoom guardadas por chave de geometria (a mais antiga sai primeiro). */
+const TETO_FAIXAS_DE_ZOOM = 8;
 
 /**
  * Quadro da planta: decide, a cada atualização, quais camadas da cena refazer. A geometria do nível só é refeita quando
@@ -293,6 +303,8 @@ export class PlanFrame {
   /** Limiares de detalhe da geometria atual e a assinatura do zoom em que ela foi feita. */
   private limiares: number[] = [];
   private assinatura = 0;
+  /** Geometrias já montadas para a chave atual, uma por faixa de zoom: voltar a uma faixa não refaz o desenho. */
+  private faixas: { geom: PlanOps; limiares: number[]; assinatura: number }[] = [];
   /** Zoom do último quadro e o dos rótulos resolvidos. */
   private zoom = Number.NaN;
   private zoomRotulos = Number.NaN;
@@ -326,9 +338,34 @@ export class PlanFrame {
     this.labelsLivres = [];
     this.limiares = [];
     this.assinatura = 0;
+    this.faixas = [];
     this.zoom = Number.NaN;
     this.zoomRotulos = Number.NaN;
     this.resolvidas = null;
+  }
+
+  /**
+   * Indica se a mudança de câmera `v` pode ser aplicada só movendo a câmera (sem recomputar `planFrameUpdateOf`):
+   * geometria já montada, mesmo fundo/grade, mesmo passo de grade, área da grade ainda cobre `v` e nenhum limiar de
+   * detalhe de zoom foi cruzado.
+   */
+  podeApenasMoverCamera(v: Viewport, showGrid: boolean, bg: string, theme: Pick<PlanTheme, 'gridMinor' | 'gridMajor' | 'inkSoft'>): boolean {
+    if (this.geomKey === null || this.bg !== bg || this.gridOn !== showGrid) return false;
+    if (assinaturaDeZoom(this.limiares, v.zoom) !== this.assinatura) return false;
+    if (showGrid) {
+      const gk = `${effectiveGridStep(v.zoom, v.gridStep)}|${theme.gridMinor}|${theme.gridMajor}|${theme.inkSoft}`;
+      if (this.grid === null || this.gridKey !== gk || !gridCovers(this.grid, v)) return false;
+    }
+    return true;
+  }
+
+  /** Atualiza apenas o zoom dos rótulos já montados (caminho rápido de câmera, sem refazer camadas). */
+  atualizarRotulosDoZoom(zoom: number): void {
+    this.zoom = zoom;
+    if (this.zoomRotulos === zoom) return;
+    this.zoomRotulos = zoom;
+    const next = resolverRotulos(this.labelsLivres, zoom);
+    if (!sameLabels(this.labelsValue, next)) this.labelsValue = next === this.labelsLivres ? [...next] : next;
   }
 
   update(u: PlanFrameUpdate): void {
@@ -360,13 +397,26 @@ export class PlanFrame {
     let labelsChanged = false;
     // A geometria é refeita quando a chave muda ou quando o zoom passa de um limiar de detalhe (interface entre materiais).
     if (u.geometryKey !== this.geomKey || assinaturaDeZoom(this.limiares, v.zoom) !== this.assinatura) {
+      if (u.geometryKey !== this.geomKey) this.faixas = [];
       this.geomKey = u.geometryKey;
-      this.geom = u.geometry();
-      this.limiares = this.geom.limiares ?? [];
-      this.assinatura = assinaturaDeZoom(this.limiares, v.zoom);
+      // Entre dois limiares a geometria é a mesma, então a faixa já montada vale enquanto a chave não muda.
+      const pronta = this.faixas.findIndex((f) => assinaturaDeZoom(f.limiares, v.zoom) === f.assinatura);
+      if (pronta >= 0) {
+        const faixa = this.faixas.splice(pronta, 1)[0]!;
+        this.faixas.push(faixa);
+        this.geom = faixa.geom;
+        this.limiares = faixa.limiares;
+        this.assinatura = faixa.assinatura;
+      } else {
+        this.geom = u.geometry();
+        this.limiares = this.geom.limiares ?? [];
+        this.assinatura = assinaturaDeZoom(this.limiares, v.zoom);
+        this.faixas.push({ geom: this.geom, limiares: this.limiares, assinatura: this.assinatura });
+        if (this.faixas.length > TETO_FAIXAS_DE_ZOOM) this.faixas.shift();
+        contadores.contarRebuild('geometria');
+      }
       this.setSlot(sink, 'fillsBase', this.geom.fills, [], v);
       this.setSlot(sink, 'strokesBase', [], this.geom.strokes, v);
-      contadores.contarRebuild('geometria');
       labelsChanged = true;
     }
     // Guarda-corpos e massas: camadas e chaves próprias, só linhas (sem rótulos). Dividem o slot de linhas acima da geometria; `this.guard` é a

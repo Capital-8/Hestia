@@ -218,6 +218,7 @@ function straightMarkGeometry(
   dashed: boolean,
   sheetLabel: string | undefined,
   showLine = true,
+  middleShift = 0,
 ): SectionMarkGeometry {
   const out: SectionMarkGeometry = { segments: [], arrows: [], flags: [], labels: [], bubbles: [] };
   if (mark?.visible === false) return out;
@@ -246,7 +247,7 @@ function straightMarkGeometry(
     }
   }
   const markers: MarkerSpec[] = (look.placement === 'middle'
-    ? [{ at: mul(add(a, b), 0.5), arrow: look.showArrow && kind === 'elevation', u, n }]
+    ? [{ at: add(a, mul(u, length / 2 + middleShift)), arrow: look.showArrow && kind === 'elevation', u, n }]
     : ends.map((e) => ({ at: e, arrow: look.showArrow, u, n })));
   drawMarkers(out, markers, kind, look, text, bubbleShown, size, mPerMm);
   return out;
@@ -264,6 +265,7 @@ function pathMarkGeometry(
   sheetLabel: string | undefined,
   vertices: readonly Vec2[],
   showLine = true,
+  middleShift = 0,
 ): SectionMarkGeometry {
   const out: SectionMarkGeometry = { segments: [], arrows: [], flags: [], labels: [], bubbles: [] };
   if (mark?.visible === false) return out;
@@ -341,17 +343,17 @@ function pathMarkGeometry(
       out.segments.push([sub(c, mul(td, tickHalf)), add(c, mul(td, tickHalf))]);
     }
   }
+  const midPos = total / 2 + middleShift;
   const midSeg = (() => {
-    let target = total / 2;
+    const target = Math.min(Math.max(midPos, 0), total);
     for (let i = 0; i < lens.length; i++) {
       if (target <= starts[i + 1]! || i === lens.length - 1) return i;
-      target -= lens[i]!;
     }
     return lens.length - 1;
   })();
   const midDir = dirs[midSeg] ?? firstDir;
   const markers: MarkerSpec[] = look.placement === 'middle'
-    ? [{ at: pointAt(total / 2), arrow: look.showArrow && kind === 'elevation', u: midDir, n: perp(midDir) }]
+    ? [{ at: pointAt(midPos), arrow: look.showArrow && kind === 'elevation', u: midDir, n: perp(midDir) }]
     : ends.map((e) => {
         const u = e === a ? firstDir : lastDir;
         return { at: e, arrow: look.showArrow, u, n: perp(u) };
@@ -377,7 +379,8 @@ export function sectionMarkGeometry(
   sheetLabel?: string,
   vertices?: readonly Vec2[],
   showLine = true,
+  middleShift = 0,
 ): SectionMarkGeometry {
-  if (vertices && vertices.length > 0) return pathMarkGeometry(a, b, kind, label, mPerMm, mark, dashed, sheetLabel, vertices, showLine);
-  return straightMarkGeometry(a, b, kind, label, mPerMm, mark, dashed, sheetLabel, showLine);
+  if (vertices && vertices.length > 0) return pathMarkGeometry(a, b, kind, label, mPerMm, mark, dashed, sheetLabel, vertices, showLine, middleShift);
+  return straightMarkGeometry(a, b, kind, label, mPerMm, mark, dashed, sheetLabel, showLine, middleShift);
 }

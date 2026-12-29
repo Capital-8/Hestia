@@ -1,6 +1,6 @@
 import { arcSample, orientedRect, type MultiPolygon, type Ring } from '@hestia/geom';
 import type { WallFrame } from './frame.ts';
-import { openingPlaneOf, type Opening } from '@hestia/model';
+import { openingPlaneOf, type Opening, type OpeningShape } from '@hestia/model';
 import { inclinedFitsArc, type TiltCut } from './openingTilt.ts';
 import type { OpeningGeometry } from './types.ts';
 
@@ -54,9 +54,27 @@ export function openingTiltCut(g: OpeningGeometry, tiltDeg: number): TiltCut {
   };
 }
 
-/** Plano efetivo do vão na parede inclinada (F2.8): `{ tiltPlane: 'inclinado' }` só quando vale o corte inclinado e ele cabe. */
-export function openingTiltPlane(o: Opening, f: WallFrame, roughWidth: number): { tiltPlane?: 'inclinado' } {
-  return f.wall.tilt && openingPlaneOf(o) === 'inclinado' && inclinedFitsArc(roughWidth, f.arc?.radius) ? { tiltPlane: 'inclinado' } : {};
+/**
+ * Plano efetivo do vão na parede inclinada (F2.8): `{ tiltPlane: 'inclinado' }` só quando vale o corte inclinado e ele cabe.
+ * O limite `w² ≤ 0,4·R` é do corte em RETÂNGULO (prisma reto em planta, que se afasta das faces em arco). O vão com FORMA
+ * (`shaped`) é furado pelo contorno, com o cortador radial e a largura tangencial do caixilho (`cortador_curvo`), sem esse
+ * desvio: ele segue o plano inclinado em qualquer raio. Se o furo por contorno não estiver disponível (sem o cliente do kernel)
+ * o vão cai no retângulo e `openingShapeIssues` já avisa que a forma foi ignorada.
+ */
+export function openingTiltPlane(o: Opening, f: WallFrame, roughWidth: number, shaped = false): { tiltPlane?: 'inclinado' } {
+  return f.wall.tilt && openingPlaneOf(o) === 'inclinado' && (shaped || inclinedFitsArc(roughWidth, f.arc?.radius)) ? { tiltPlane: 'inclinado' } : {};
+}
+
+/**
+ * Vão RETANGULAR em parede em arco e inclinada, no plano inclinado e dentro do limite do corte reto: sai pelo contorno (o mesmo
+ * caminho do vão com forma, com o retângulo do vão bruto como polígono). O prisma de planta do corte reto deixava, nessa parede,
+ * fresta na verga, dentes sob a peitoril e leques de triangulação; o cortador radial do contorno encosta o caixilho no furo.
+ * Fora do limite `w² ≤ 0,4·R` segue o corte vertical e o aviso (`openingPlaneIssues`).
+ */
+export function formaRetangularNoArcoInclinado(o: Opening, f: WallFrame, rough: { width: number; height: number }): { forma?: OpeningShape } {
+  if (!f.arc || !f.wall.tilt || openingPlaneOf(o) !== 'inclinado' || !inclinedFitsArc(rough.width, f.arc.radius)) return {};
+  const { width: w, height: h } = rough;
+  return { forma: { kind: 'polygon', width: w, height: h, points: [{ u: 0, v: 0 }, { u: w, v: 0 }, { u: w, v: h }, { u: 0, v: h }] } };
 }
 
 /** Vãos 'inclinado' da parede inclinada para o sólido; objeto vazio quando não há. */

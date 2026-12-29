@@ -1,6 +1,8 @@
 export * from './vec.ts';
 export * from './line.ts';
 export * from './polygon.ts';
+export { GradeDeCaixas } from './gradeDeCaixas.ts';
+export { componentesDaUniao } from './uniaoPorComponentes.ts';
 export * from './triangulate.ts';
 export * from './transform.ts';
 export * from './arc.ts';
@@ -36,3 +38,51 @@ export * from './curveFit.ts';
 export { carregarFuroContorno, furarParedePorContorno, furoContornoCarregado, type MalhaCamadaFuro, type ResultadoFuroParede, type VaoContorno } from './furoContorno.ts';
 export { carregarFuroPrisma, furarPrismas, furoPrismaCarregado, furoPrismaCurvoCarregado, furoPrismaExtCarregado, furoPrismaInclinadoCarregado, type CamadaPrisma, type MalhaCamadaPrisma, type OpcoesFuroPrisma, type PoligonoPlanta, type ResultadoPrismas, type TopoInclinado } from './furoPrisma.ts';
 export { carregarFuroQuant, furoQuantCarregado, furoRetornoCurvoCarregado, furoRetornoExtCarregado, quantificarParede, quantificarVao, retornoDoContorno, type EntradaRetornoContorno, type PontoContorno, type QuantidadeCamadaFurada, type QuantidadeParede, type QuantidadeVao, type ResultadoRetornoContorno, type VaoQuant } from './furoQuant.ts';
+export {
+  carregarVista3dWasm,
+  criarCenaVista3dWasm,
+  destruirCenaVista3dWasm,
+  garantirVista3dWasmUrl,
+  instanciaVista3dAtiva,
+  limparVista3dWasm,
+  linhasOcultasVista3dWasm,
+  raycastLoteVista3dWasm,
+  registrarInstanciaVista3d,
+  vista3dWasmCarregado,
+  type ExportsVista3d,
+  type InstanciaVista3d,
+  type ParamsVista3dWasm,
+  type StatsCenaVista3dWasm,
+} from './ponteVista3d.ts';
+export {
+  criarCenaPartesVista3dWasm,
+  definirParteVista3dWasm,
+  destruirCenaPartesVista3dWasm,
+  linhasOcultasPartesVista3dWasm,
+  removerParteVista3dWasm,
+  statsVista3dPartesWasm,
+  vista3dPartesWasmDisponivel,
+  type ExportsVista3dPartes,
+  type StatsVista3dPartesWasm,
+} from './ponteVista3dPartes.ts';
+export {
+  carregarCorposCorteWasm,
+  corposCorteWasmCarregado,
+  cortarEProjetarCorposWasm,
+  limparCorposCorteWasm,
+  registrarInstanciaCorposCorte,
+  silhuetaDeAneisWasm,
+  subtrairMalhaCorposWasm,
+  type ExportsCorposCorte,
+  type ResultadoCortarProjetarWasm,
+} from './ponteCorposCorte.ts';
+export {
+  carregarSecaoOclusaoWasm,
+  descarregarSecaoOclusaoWasm,
+  registrarInstanciaSecaoOclusao,
+  secaoOclusaoWasmCarregado,
+  unirGruposSecaoWasm,
+  visiveisSecaoWasm,
+  type ExportsSecaoOclusao,
+  type ItemOclusaoWasm,
+} from './ponteSecaoOclusao.ts';

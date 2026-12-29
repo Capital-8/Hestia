@@ -5,18 +5,18 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
 import { trocarBitolaDoTubo } from './trocaBitolaAplicar.ts';
 
 /*
- * Troca de bitola (ficha B6) na Krona esgoto com a redução excêntrica no tipo: um trecho de DN 100 ligado DIRETO (sem peça) a outro
- * de DN 100, ao trocar o primeiro para DN 75, ganha a redução em vez de ter a ligação removida. Par sem tipo no catálogo continua
- * removendo a ligação, com aviso.
+ * Troca de bitola (ficha B6) na Krona esgoto com a redução excêntrica no tipo: dois trechos de DN 100 emendados pela luva do tipo,
+ * ao trocar o primeiro para DN 75, ganham a redução (a luva sai) em vez de ter a ligação removida. Par sem tipo no catálogo continua
+ * removendo a peça/ligação, com aviso.
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const RED_ESG = 'fam_krona_esgoto_reducao_excentrica';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const RED_ESG = 'fam_pvc_esgoto_reducao_excentrica';
 const comps = (ctx: ReturnType<typeof makeEnv>): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 const porFamilia = (ctx: ReturnType<typeof makeEnv>, id: string): Component[] => comps(ctx).filter((c) => c.familyId === id);
 const atual = (ctx: ReturnType<typeof makeEnv>, c: Component): Component => ctx.store.project.elements[c.id] as Component;
 
-/** Dois trechos retos de mesmo DN ligados direto (a ferramenta Tubo não põe peça entre tubos colineares do mesmo DN). */
+/** Dois trechos retos de mesmo DN emendados pela luva do tipo (a ferramenta Tubo põe a luva entre tubos colineares do mesmo DN). */
 function doisRetos(dn: number): { ctx: ReturnType<typeof makeEnv>; t0: Component; t1: Component } {
   const ctx = makeEnv();
   ctx.env.say = () => {};
@@ -55,12 +55,12 @@ describe('troca de bitola na Krona esgoto com redução no tipo', () => {
     expect(r.mensagens.some((m) => m.includes('removid'))).toBe(false);
   });
 
-  it('par sem tipo no catálogo (DN 150 → 50, ligado direto): a ligação sai, com aviso, e nada é inventado', () => {
+  it('par sem tipo no catálogo (DN 150 → 50, emendado por luva): a peça/ligação sai, com aviso, e nada é inventado', () => {
     const { ctx, t0 } = doisRetos(150);
     const r = trocarBitolaDoTubo(ctx.env, t0.id, 50);
     expect(r.ok).toBe(true);
     expect(porFamilia(ctx, RED_ESG)).toHaveLength(0);
     expect(atual(ctx, t0).ligacoes?.b).toBeUndefined();
-    expect(r.mensagens.some((m) => m.includes('ligação foi removida'))).toBe(true);
+    expect(r.mensagens.some((m) => m.includes('Luva DN 150 removido') && m.includes('o trecho fica sem essa conexão'))).toBe(true);
   });
 });

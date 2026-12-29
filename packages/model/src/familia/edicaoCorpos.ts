@@ -4,6 +4,7 @@ import { MATERIAL_MOVEL_PADRAO } from './acabamentos.ts';
 import type { Aninhado, Expr, Familia, Peca } from './tipos.ts';
 import { LIMITES_CORPO, type Caminho, type Corpo, type FormaCorpo, type Perfil, type Ponto3 } from './tiposCorpo.ts';
 import { validarCorpos } from './validarCorpos.ts';
+import { caixaControle } from './malhaEditavel.ts';
 
 /*
  * Operações de edição dos CORPOS paramétricos (ficha B6; semântica em docs/familias-parametricas/CONTRATO.md §2). Mesmo contrato
@@ -175,6 +176,39 @@ export function criarCorpoPadrao(tipo: FormaCorpo['tipo'], id: string, opcoes: O
       });
     case 'transicao':
       return comMaterial({ id, nome: 'Transição', papel: 'generico', quadro, forma: { tipo, perfilA: circulo('100'), perfilB: circulo('50'), comprimento: '200' } });
+    case 'secoes': {
+      const secao = (largura: string, altura: string, raio: string, posicao: string) => ({
+        perfil: { tipo: 'retangulo' as const, largura, altura, raio }, posicao,
+      });
+      return comMaterial({
+        id,
+        nome: 'Transição por seções',
+        papel: movel ? 'corpo' : 'generico',
+        quadro,
+        forma: { tipo, secoes: [secao('400', '200', '30', '0'), secao('480', '260', '90', '200'), secao('300', '180', '80', '400')], arredondarInicio: '20', arredondarFim: '40' },
+      });
+    }
+    case 'grelha':
+      return comMaterial({
+        id,
+        nome: 'Grelha',
+        papel: movel ? 'corpo' : 'generico',
+        quadro,
+        forma: {
+          tipo, contorno: { tipo: 'retangulo', largura: '400', altura: '250', raio: '20' },
+          espessura: '12', margem: '20', padrao: 'rasgos', passo: '24', abertura: '12',
+        },
+      });
+    case 'malhaEditavel': {
+      const caixa = caixaControle();
+      return comMaterial({
+        id,
+        nome: 'Malha editável',
+        papel: movel ? 'corpo' : 'generico',
+        quadro,
+        forma: { tipo, largura: '400', profundidade: '400', altura: '400', vertices: caixa.vertices, faces: caixa.faces },
+      });
+    }
     case 'malha':
       return comMaterial({
         id,

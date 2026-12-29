@@ -1,4 +1,5 @@
-import { toolLabel, type Lang } from '../../editor/i18n.ts';
+import { BUSCA_PENAS } from '../../editor/conferirPenas/busca.ts';
+import { t as traduzir, toolLabel, type Lang } from '../../editor/i18n.ts';
 import { editor } from '../../editor/controller.ts';
 import { ACTIONS, type RibbonCtx } from './actions.ts';
 import { txt, type RibbonItem } from './model.ts';
@@ -13,7 +14,12 @@ export interface Command {
   /** Aba e painel onde o botão mora, para mostrar ao lado do resultado. */
   where: string;
   run: () => void;
+  /** Palavras extras que também levam ao comando (ex.: "QD", "disjuntor"); não aparecem como nome. */
+  aliases?: string[];
 }
+
+/** Ações cujo comando aceita palavras extras na busca: chave de i18n com as palavras separadas por "|". */
+const BUSCA_EXTRA: Record<string, 'm54_busca'> = { pontoQuadro: 'm54_busca' };
 
 function leaves(items: RibbonItem[]): RibbonItem[] {
   return items.flatMap((it) => (it.kind === 'stack' ? leaves(it.items) : it.kind === 'split' ? [it.main, ...leaves(it.menu)] : [it]));
@@ -25,12 +31,12 @@ export function allCommands(lang: Lang): Command[] {
   const vistos = new Set<string>();
   const ids = new Set<string>();
   const out: Command[] = [];
-  const add = (id: string, label: string, where: string, run: () => void): void => {
+  const add = (id: string, label: string, where: string, run: () => void, aliases?: string[]): void => {
     const chave = `${id}\u0000${label}`;
     if (vistos.has(chave)) return;
     vistos.add(chave);
     ids.add(id);
-    out.push({ id, label, where, run });
+    out.push({ id, label, where, run, ...(aliases ? { aliases } : {}) });
   };
   for (const tab of TABS) {
     for (const panel of tab.panels) {
@@ -47,9 +53,12 @@ export function allCommands(lang: Lang): Command[] {
           const id = `act:${it.action}`;
           const def = ACTIONS[it.action];
           const label = txt(it.label ?? def.label, lang);
-          add(id, label, where, def.run);
+          const chaveBusca = BUSCA_EXTRA[it.action];
+          const extra = it.action === 'lineWeights' ? BUSCA_PENAS[lang] : chaveBusca ? traduzir(lang, chaveBusca) : undefined;
+          const aliases = extra?.split('|');
+          add(id, label, where, def.run, aliases);
           const padrao = txt(def.label, lang);
-          if (it.label && padrao !== label) add(id, padrao, where, def.run);
+          if (it.label && padrao !== label) add(id, padrao, where, def.run, aliases);
         }
       }
     }
@@ -73,7 +82,7 @@ export function searchCommands(q: string, lang: Lang, ctx: RibbonCtx): Command[]
   const needle = norm(q.trim());
   if (!needle) return [];
   const hits = allCommands(lang).filter((c) => {
-    if (!norm(c.label).includes(needle)) return false;
+    if (!norm(c.label).includes(needle) && !(c.aliases ?? []).some((a) => norm(a).includes(needle))) return false;
     const def = c.id.startsWith('act:') ? ACTIONS[c.id.slice(4) as keyof typeof ACTIONS] : undefined;
     return !def?.disabled?.(ctx);
   });

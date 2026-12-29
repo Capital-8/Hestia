@@ -20,7 +20,7 @@ suite('exportar markdown', () => {
       '# Casa térrea\n\n' +
         'Atualizado em 22/11/2026 14:05\n\n' +
         '## Você — 22/11/2026 14:00\n\nOi\nTudo bem?\n\n' +
-        '## Assistente — 22/11/2026 14:01\n\nTudo. Como posso ajudar?\n',
+        '## Arquiteto — 22/11/2026 14:01\n\nTudo. Como posso ajudar?\n',
     );
   });
 

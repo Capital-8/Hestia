@@ -123,6 +123,12 @@ pub const MATERIAL_FLAG_AO_TEXTURE: u32 = 4;
 pub const MATERIAL_FLAG_EMISSIVE_TEXTURE: u32 = 8;
 // spec: ficha G-materiais §Objetivo.1 — bit 4 de MaterialGpu::flags.w liga anti-repetição estocástica no GBuffer.
 pub const MATERIAL_FLAG_ANTI_TILING: u32 = 16;
+// spec: vegetação 0.3.0 §2 — bit 5 de MaterialGpu::flags.w marca material de folhagem (verso + translucidez).
+pub const MATERIAL_FLAG_FOLIAGE: u32 = 32;
+// spec: vegetação 0.3.0 §2 — código em gbuffer.ext.a reservado para folhagem (< 0,5 para o GTAO e > 96 do sheen).
+pub const FOLIAGE_EXT_CODE: f32 = 100.0;
+// spec: vegetação 0.3.0 §2 — base negativa da classe foliar em emissive_flags.w (-10 - transmissão difusa).
+pub const MATERIAL_FOLIAGE_CLASS_BASE: f32 = 10.0;
 // spec: ficha G-materiais §Objetivo.1 — cosseno axial mínimo (>= 0,98) para manter atalho planar 1-tap sem mistura triplanar.
 pub const TRIPLANAR_AXIS_ALIGN_COS: f32 = 0.98;
 // spec: ficha G-materiais §Objetivo.1 — expoente de nitidez da mistura triplanar em faces oblíquas/curvas.
@@ -339,9 +345,9 @@ pub const LIGHT_MAX_INCIDENT_LUX: f32 = 65_504.0;
 // spec: docs/render/E9-LUZES.md §4 — o sol do raster vale `sun_color` = 2,4 (E/π) para ~100 000 lx de sol de céu claro; as luzes
 // vêm em unidades físicas (cd, cd/m²) e entram multiplicadas por 2,4/(100 000/π) ≈ 7,5e-5, senão 1 000 cd a 1 m já supera o sol.
 pub const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
-// fonte: calibração em GPU de 2026-11-24 — à noite a exposição não sobe o bastante para a escala física; as luzes
-// artificiais recebem este fator (interpolado a 1 de dia) para uma luminária de 800 lm ler como luz acesa.
-pub const LIGHT_NIGHT_BOOST: f32 = 120.0;
+// fonte: calibração em GPU — reforço crepuscular moderado quando `pre_exp_scale` ainda é baixo;
+// à noite, `pre_exp_scale` já eleva as luminárias no buffer HDR (nunca empilhar os dois).
+pub const LIGHT_NIGHT_BOOST: f32 = 24.0;
 // spec: SPEC-ILUMINACAO-ARTIFICIAL §8.10 — `inner == outer` produz borda dura; abaixo deste span (em cosseno) o cone é degrau.
 pub const LIGHT_CONE_HARD_EDGE_EPS: f32 = 1.0e-6;
 
@@ -387,6 +393,15 @@ pub const DDGI_DEPTH_TILE: u32 = 16;
 pub const DDGI_MIN_SPACING_M: f32 = 0.45;
 // fonte: calibre de interiores/exteriores W37 — espaçamento máximo entre sondas (3,5 m) em sítios amplos.
 pub const DDGI_MAX_SPACING_M: f32 = 3.5;
+// fonte: medição na casa-exemplo (lote de 30 × 55 m): a grade do terreno inteiro dava 2,2 × 3,5 × 1,9 m entre sondas, sem
+// nenhuma sonda dentro de boa parte dos cômodos (paredes pretas e azuladas, diferentes a cada rodada).
+pub const DDGI_INTERIOR_SPACING_XY_M: f32 = 1.0;
+// fonte: mesma medição — 8 camadas de 0,8 m cobrem do piso ao teto de um pé-direito duplo (5,6 m).
+pub const DDGI_INTERIOR_SPACING_Z_M: f32 = 0.8;
+// fonte: altura dos olhos (m) usada para assentar a camada de sondas mais baixa logo abaixo do piso.
+pub const DDGI_INTERIOR_EYE_HEIGHT_M: f32 = 1.6;
+// fonte: folga de recentragem — a câmera pode se afastar até 3 passos do centro antes de a grade mudar (sem vai e vem).
+pub const DDGI_INTERIOR_RECENTER_STEPS: f32 = 3.0;
 // fonte: calibre W37 — folga horizontal (m) ao redor do AABB da cena para cobrir cantos e tetos.
 pub const DDGI_VOLUME_PAD_XY_M: f32 = 1.5;
 // fonte: calibre W37 — folga vertical (m) acima/abaixo do AABB da cena.
@@ -408,6 +423,9 @@ pub const DDGI_PROBE_SIDE_EPS: f32 = 0.005;
 pub const DDGI_EXTERNAL_PROBE_SKY_MIN: f32 = 0.1;
 // fonte: Majercik et al. (JCGT 2019, DDGI) — histerese temporal estável (96 % histórico, convergência lisa sem manchas nem cintilar).
 pub const DDGI_HYSTERESIS_STEADY: f32 = 0.96;
+/// Passadas iniciais da sonda que não entram na média corrida: cada uma acrescenta um rebatimento ao volume.
+// fonte: albedo médio ~0,5 dá 1 − 0,5³ ≈ 88 % do valor final na 3ª passada; dali em diante a média só tira ruído.
+pub const DDGI_BOUNCE_WARMUP_PASSES: f32 = 3.0;
 // fonte: calibre W37 — histerese rápida (25 % histórico) na troca brusca de horário/luz para adaptar sem apagar o brilho.
 pub const DDGI_HYSTERESIS_FAST: f32 = 0.25;
 // fonte: conservação física de energia (< 1) — ganho do re-rebote múltiplo sobre irradiância do quadro anterior (0.2.9: 0,90 → 0,93; teto pelo teste `multibounce_conserva_energia_abaixo_de_um`, albedo 0,8 × ganho < 0,75).
@@ -440,10 +458,12 @@ pub const DDGI_PROBES_CAPTURE: u32 = 256;
 pub const DDGI_RAYS_CAPTURE: u32 = 128;
 // fonte: captura still W37 — 8 passadas completas multi-rebote (1 024 raios estratificados/sonda) antes das amostras jitteradas.
 pub const DDGI_CAPTURE_PASSES: u32 = 8;
-// fonte: custo limitado por raio no DDGI — até 16 luzes pontuais/spot mais importantes avaliadas por rebote.
-pub const DDGI_MAX_POINT_LIGHTS: u32 = 16;
-// fonte: custo limitado por raio no DDGI — até 8 luzes de área avaliadas por rebote.
-pub const DDGI_MAX_AREA_LIGHTS: u32 = 8;
+// fonte: capacidade da lista própria das sondas (todas as luzes do projeto, sem recorte pela câmera; casa-vitrine: 80).
+pub const DDGI_MAX_POINT_LIGHTS: u32 = 512;
+pub const DDGI_MAX_AREA_LIGHTS: u32 = 64;
+/// Raios de sombra por ponto atingido: as luzes são escolhidas por sorteio proporcional à contribuição.
+// fonte: 4 amostras estratificadas — menos raios de sombra que o laço anterior (até 16 + 8), com todas as luzes.
+pub const DDGI_LIGHT_SAMPLES: u32 = 4;
 // fonte: estrutural (wavefront GCN 64) — tamanho do grupo de trabalho do compute de traço do DDGI.
 pub const DDGI_LOCAL_SIZE: u32 = 64;
 

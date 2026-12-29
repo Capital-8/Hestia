@@ -5,7 +5,7 @@ import { useProject } from '../editor/controller.ts';
 import { t, useI18n, useT, type Lang } from '../editor/i18n.ts';
 import { Group, Row } from './fields.tsx';
 
-/** Máximo de propriedades IFC listadas por objeto; o resto vira um aviso "+N". */
+/** Máximo de nomes de propriedade IFC listados por objeto; o resto vira um aviso "+N". */
 const MAX_PROPS = 30;
 
 /** Valor comum aos selecionados, ou `null` quando nenhum tem valor (ou `variados` quando divergem). */
@@ -65,6 +65,9 @@ export interface SelectionLabelInput {
   columns?: number;
   beams?: number;
   footings?: number;
+  /** Blocos sobre estacas selecionados (contados à parte das sapatas para o cabeçalho não chamar bloco de sapata). */
+  footingBlocks?: number;
+  piles?: number;
   /** Móveis importados (opcional). */
   furnitures?: number;
   grade: { name: string } | null | undefined;
@@ -88,7 +91,9 @@ export function selectionLabel(c: SelectionLabelInput, lang: Lang = useI18n.getS
   if (c.cads) return plural(c.cads, t(lang, 'prc_sel_cad_one'), t(lang, 'prc_sel_cad_many'));
   if (c.columns) return plural(c.columns, t(lang, 'str_sel_column_one'), t(lang, 'str_sel_column_many'));
   if (c.beams) return plural(c.beams, t(lang, 'str_sel_beam_one'), t(lang, 'str_sel_beam_many'));
+  if (c.footingBlocks) return plural(c.footingBlocks, t(lang, 'str_sel_bloco_one'), t(lang, 'str_sel_bloco_many'));
   if (c.footings) return plural(c.footings, t(lang, 'str_sel_footing_one'), t(lang, 'str_sel_footing_many'));
+  if (c.piles) return plural(c.piles, t(lang, 'str_sel_pile_one'), t(lang, 'str_sel_pile_many'));
   if (c.furnitures) return c.furnitures > 1 ? t(lang, 'fur_sel_many', { n: c.furnitures }) : t(lang, 'fur_sel_one');
   if (c.generics) return plural(c.generics, t(lang, 'prc_sel_generic_one'), t(lang, 'prc_sel_generic_many'));
   if (c.view) return `${c.view.kind === 'elevation' ? t(lang, 'prc_sel_view_elevation') : t(lang, 'prc_sel_view_section')} ${c.view.name}`;
@@ -119,7 +124,9 @@ export function GenericProps({ items }: { items: Generic[] }): ReactElement {
         const q = quantities.get(g.id);
         const open = isOpenMesh(g.mesh);
         const props = g.ifcProperties ?? [];
-        const shown = props.slice(0, MAX_PROPS);
+        const names = new Set([...new Set(props.map((prop) => prop.name))].slice(0, MAX_PROPS));
+        const shown = props.filter((prop) => names.has(prop.name));
+        const repeated = new Set(props.filter((prop, i) => props.findIndex((x) => x.name === prop.name) !== i).map((prop) => prop.name));
         return (
           <Group key={g.id} title={g.name}>
             <Row label={t('prc_fld_level')} readOnly><span className="val">{levelName(g.levelId)}</span></Row>
@@ -128,13 +135,14 @@ export function GenericProps({ items }: { items: Generic[] }): ReactElement {
             <Row label={t('prc_fld_area')} readOnly><span className="val">{formatQuantity(units, 'area', q?.area ?? 0, { decimals: 2 })}</span></Row>
             {shown.map((prop, i) => {
               const text = propText(prop.value, lang);
+              const label = repeated.has(prop.name) ? `${prop.name} (${prop.pset ?? '-'})` : prop.name;
               return (
-                <Row key={`${prop.name}-${i}`} label={prop.name} readOnly>
+                <Row key={`${prop.pset ?? ''}-${prop.name}-${i}`} label={label} readOnly>
                   <span className="val" title={text}>{text}</span>
                 </Row>
               );
             })}
-            {props.length > MAX_PROPS && <div className="hint">{t('prc_msg_ifc_props_hidden', { n: props.length - MAX_PROPS })}</div>}
+            {props.length > shown.length && <div className="hint">{t('prc_msg_ifc_props_hidden', { n: props.length - shown.length })}</div>}
           </Group>
         );
       })}

@@ -199,7 +199,7 @@ describe('moveLevel (editar a cota reajusta escadas e rampas — decisão 0041)'
     expect(r.message).toContain('N mantido em 18; espelho 0,167 → 0,161 m (dentro de 0,16–0,18)');
   });
 
-  it('inserir patamar (NBR 9050, lance > 3,20 m) pede confirmação e o resumo cita o patamar', () => {
+  it('inserir patamar (lance > 3,20 m) pede confirmação e o resumo cita o patamar', () => {
     // 3,6 m: N = 20, lance contínuo de 3,6 m > 3,2 m → o reajuste insere patamar de 1,20 m.
     const s = stairStore(18);
     const pend = moveLevel(s, 'lv_1', 3.6);
@@ -207,7 +207,7 @@ describe('moveLevel (editar a cota reajusta escadas e rampas — decisão 0041)'
     const st = pend.plan!.stairs[0]!;
     expect(st.landingsInserted).toBe(1);
     expect(st.needsConfirm).toBe(true);
-    expect(st.summary).toContain('patamar inserido (NBR 9050)');
+    expect(st.summary).toContain('patamar inserido');
     const r = moveLevel(s, 'lv_1', 3.6, { decision: 'add' });
     expect(r.ok).toBe(true);
     expect(stairOf(s).components.some((c) => c.kind === 'landing')).toBe(true);
@@ -283,7 +283,7 @@ describe('moveLevel (editar a cota reajusta escadas e rampas — decisão 0041)'
   });
 
   it('rampa no modo slope: subir o nível de topo regenera o comprimento para manter a inclinação', () => {
-    const type = createEmptyProject().rampTypes.rmt_nbr9050!;
+    const type = createEmptyProject().rampTypes.rmt_concreto_padrao!;
     const plan = planRamp({ start: { x: 0, y: 0 }, dir: { x: 1, y: 0 }, H: 3, type, shape: 'straight', turn: 'left', width: 1.5, mode: 'slope', slope: 1 / 12 });
     if ('error' in plan) throw new Error(plan.error);
     const comps = (p: RampPlan): Array<StairRun | StairLanding> =>

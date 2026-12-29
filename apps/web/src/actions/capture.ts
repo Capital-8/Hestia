@@ -14,12 +14,13 @@
  * lista de desenho ao canvas e se codifica o PNG. Sem React e sem dependência nova.
  */
 
+import { conferirEnquadramento } from './capturaEnquadramento.ts';
 import {
   ActionError, normalizeCapture,
   type CaptureBBox, type CaptureCamera, type CaptureKind, type CapturePort,
   type CaptureRequest, type CaptureResult, type NormalizedCapture,
 } from '@hestia/action-api';
-import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type SectionAnnotations, type Sheet } from '@hestia/model';
+import { ALTURA_LETRA_EM, DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type SectionAnnotations, type Sheet } from '@hestia/model';
 import {
   LIGHT, PlanFrame, SectionFrame, apresentacoesDaDisciplinaNoDesenho, buildSheetDrawList,
   drawPlanCpu, extensaoDoModelo, fitBox, planFrameUpdateOf, sectionBox, worldToScreen,
@@ -28,6 +29,7 @@ import {
 } from '@hestia/render';
 import { computeSection } from '@hestia/engine';
 import * as THREE from 'three';
+import { capturarMovel } from './criador/capturaMovel.ts';
 
 /** Canvas mínimo que a captura usa (o `HTMLCanvasElement` do DOM satisfaz). */
 export interface CaptureCanvas {
@@ -57,7 +59,7 @@ export interface CaptureDeps {
   createCanvas?(): CaptureCanvas;
 }
 
-const KINDS: readonly CaptureKind[] = ['plan', '3d', 'section', 'sheet'];
+const KINDS: readonly CaptureKind[] = ['plan', '3d', 'section', 'sheet', 'movel'];
 const THEME = LIGHT;
 const MARGEM_PX = 40;
 
@@ -87,7 +89,6 @@ function desenharRotulos(
   v: Viewport,
 ): void {
   ctx.save();
-  ctx.textBaseline = 'middle';
   for (const label of labels) {
     if (!label.text) continue;
     const p = worldToScreen(v, label.at);
@@ -95,11 +96,15 @@ function desenharRotulos(
     const estilo = `${label.italic ? 'italic ' : ''}${label.bold ? 'bold ' : ''}${fontPx}px ${label.fontFamily ?? 'sans-serif'}`;
     ctx.font = estilo;
     ctx.fillStyle = label.color ?? THEME.ink;
-    ctx.textAlign = label.center ? 'center' : 'left';
+    ctx.textAlign = label.center || label.align === 'center' ? 'center' : label.align === 'right' ? 'right' : 'left';
     ctx.save();
     ctx.translate(p.x + (label.dx ?? 0), p.y + (label.dy ?? 0));
-    if (label.rotation) ctx.rotate((label.rotation * Math.PI) / 180);
-    ctx.fillText(label.text, 0, 0);
+    // Papel e tela giram no mesmo sentido visual: `rotation` é anti-horário no modelo (y para cima), e o canvas gira
+    // positivo no sentido horário (y para baixo), então o sinal é o oposto — igual ao CSS da tela e à prancha.
+    if (label.rotation) ctx.rotate((-label.rotation * Math.PI) / 180);
+    // Mesma altura de letra da prancha/PDF: a linha de base desce meia altura da maiúscula.
+    ctx.textBaseline = label.centroVertical === true ? 'alphabetic' : 'middle';
+    ctx.fillText(label.text, 0, label.centroVertical === true ? (fontPx * ALTURA_LETRA_EM) / 2 : 0);
     ctx.restore();
   }
   ctx.restore();
@@ -305,6 +310,7 @@ function capturar3d(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
   if (!(viva.scene instanceof THREE.Scene)) {
     throw new ActionError('internal', 'a cena 3D viva não é uma cena Three.js');
   }
+  conferirEnquadramento(deps.read(), n.camera ? cameraDaCaptura(viva.camera, n.camera, n.width, n.height) : null);
   const canvas = (deps.createCanvas ?? canvasPadrao)();
   const renderizador = new THREE.WebGLRenderer({
     canvas: canvas as unknown as HTMLCanvasElement,
@@ -361,7 +367,7 @@ export function sheetPlacement(widthMm: number, heightMm: number, width: number,
 const papelX = (p: SheetPlacement, mm: number): number => p.left + mm * p.scale;
 const papelY = (p: SheetPlacement, mm: number): number => p.bottom - mm * p.scale;
 
-const imagens = new Map<string, HTMLImageElement>();
+const imagens = new Map<string, HTMLImageElement>(); const IMAGENS_MAX = 64;
 
 /** Imagem da prancha (logotipo, imagem livre): desenha se já carregou; a primeira vez só dispara o carregamento. */
 function desenharImagem(ctx: CanvasRenderingContext2D, im: SheetImage, p: SheetPlacement): void {
@@ -369,7 +375,7 @@ function desenharImagem(ctx: CanvasRenderingContext2D, im: SheetImage, p: SheetP
   if (!el && typeof Image !== 'undefined') {
     el = new Image();
     el.src = im.src;
-    imagens.set(im.src, el);
+    if (imagens.size >= IMAGENS_MAX) imagens.delete(imagens.keys().next().value!); imagens.set(im.src, el);
   }
   if (!el || !el.complete || el.naturalWidth === 0) return;
   ctx.drawImage(el, papelX(p, im.at.x), papelY(p, im.at.y + im.h), im.w * p.scale, im.h * p.scale);
@@ -383,7 +389,7 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
     ctx.rect(papelX(p, g.clip.x), papelY(p, g.clip.y + g.clip.h), g.clip.w * p.scale, g.clip.h * p.scale);
     ctx.clip();
   }
-  for (const f of g.fills) {
+  const preenche = (f: SheetGroup['fills'][number]): void => {
     ctx.beginPath();
     for (const poly of f.polygons) {
       for (const ring of poly) {
@@ -396,10 +402,12 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
     }
     ctx.fillStyle = f.color;
     ctx.fill('evenodd');
-  }
+  };
+  const aposHachura = (f: SheetGroup['fills'][number]): boolean => (f.role ?? '').startsWith('armadura:');
+  for (const f of g.fills) if (!aposHachura(f)) preenche(f);
   for (const im of g.images ?? []) desenharImagem(ctx, im, p);
-  for (const s of g.paths) {
-    if (s.pts.length < 2) continue;
+  const traca = (s: SheetGroup['paths'][number]): void => {
+    if (s.pts.length < 2) return;
     const [first, ...rest] = s.pts;
     ctx.beginPath();
     ctx.moveTo(papelX(p, first!.x), papelY(p, first!.y));
@@ -409,14 +417,18 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
     ctx.lineWidth = Math.max(0.5, s.widthMm * p.scale);
     ctx.setLineDash(s.dashMm ? [s.dashMm[0] * p.scale, s.dashMm[1] * p.scale] : []);
     ctx.stroke();
-  }
+  };
+  const hatches = g.paths.filter((s) => s.role === 'hatch');
+  for (const s of hatches) traca(s);
+  for (const f of g.fills) if (aposHachura(f)) preenche(f);
+  for (const s of g.paths) if (s.role !== 'hatch') traca(s);
   ctx.setLineDash([]);
   for (const t of g.texts) {
     if (!t.text) continue;
     ctx.save();
     ctx.translate(papelX(p, t.at.x), papelY(p, t.at.y));
     if (t.rotation) ctx.rotate((-t.rotation * Math.PI) / 180);
-    ctx.font = `${t.sizeMm * p.scale}px Helvetica, Arial, sans-serif`;
+    ctx.font = `${t.bold ? 'bold ' : ''}${t.sizeMm * p.scale}px Helvetica, Arial, sans-serif`;
     ctx.fillStyle = t.color;
     ctx.textAlign = t.center ? 'center' : 'left';
     ctx.textBaseline = 'alphabetic';
@@ -475,11 +487,12 @@ function capturarPrancha(deps: CaptureDeps, n: NormalizedCapture): CaptureResult
   return { kind: 'sheet', mime: 'image/png', base64, width: n.width, height: n.height };
 }
 
-function capturar(deps: CaptureDeps, request: CaptureRequest): CaptureResult {
+function capturar(deps: CaptureDeps, request: CaptureRequest): CaptureResult | Promise<CaptureResult> { // `movel` é assíncrona
   if (!KINDS.includes(request.kind)) {
     throw new ActionError('invalid_params', `tipo de captura inválido: "${String(request.kind)}"`);
   }
   const n = normalizeCapture(request);
+  if (n.kind === 'movel') return capturarMovel(deps.read(), n);
   if (n.kind === 'sheet') return capturarPrancha(deps, n);
   if (n.kind === 'plan') return capturarPlanta(deps, n);
   if (n.kind === 'section') return capturarCorte(deps, n);
@@ -489,15 +502,11 @@ function capturar(deps: CaptureDeps, request: CaptureRequest): CaptureResult {
 /** Porta de captura do host. A promessa só rejeita com `ActionError` do contrato. */
 export function createCapturePort(deps: CaptureDeps): CapturePort {
   return {
-    capture(request: CaptureRequest): Promise<CaptureResult> {
+    async capture(request: CaptureRequest): Promise<CaptureResult> {
       try {
-        return Promise.resolve(capturar(deps, request));
+        return await capturar(deps, request);
       } catch (e) {
-        const erro =
-          e instanceof ActionError
-            ? e
-            : new ActionError('internal', `falha na captura: ${e instanceof Error ? e.message : String(e)}`);
-        return Promise.reject(erro);
+        throw e instanceof ActionError ? e : new ActionError('internal', `falha na captura: ${e instanceof Error ? e.message : String(e)}`);
       }
     },
   };

@@ -19,13 +19,13 @@ export type ShortcutMap = Partial<Record<ShortcutCommand, string>>;
  */
 export const PERFIL_REVIT: ShortcutMap = {
   wall: 'WA', door: 'DR', window: 'WN', curtainDoor: 'CP', curtainWindow: 'CJ', curtainGridLine: 'CG', floor: 'SB', slab: 'LJ', ceiling: 'FR', slope: 'IN', roof: 'TL', roofarrow: 'SI', roofextrusion: 'TE',
-  attachroof: 'AT', detachroof: 'DT', detachall: 'DE', stair: 'ES', stairrun: 'LE', ramp: 'RA', railing: 'GC', brise: 'BR', room: 'RM', roomsep: 'RS', dimension: 'DI', angularDimension: 'DA', text: 'TX',
+  attachroof: 'AT', detachroof: 'DT', detachall: 'DE', stair: 'ES', stairrun: 'LE', ramp: 'RA', railing: 'GC', brise: 'BR', planta: 'PN', pincel: 'PB', trepadeira: 'PT', room: 'RM', roomsep: 'RS', dimension: 'DI', angularDimension: 'DA', text: 'TX',
   // Abertura na laje/piso (onda 2): por face e poço. O perfil simples não tem sequência livre (ver comentário abaixo).
   openingFace: 'AF', openingShaft: 'AS',
-  column: 'CL', beam: 'BM', footing: 'FT',
+  column: 'CL', beam: 'BM', footing: 'FT', pile: 'EP',
   move: 'MV', copy: 'CO', rotate: 'RO', mirror: 'MM', array: 'AR', offset: 'OF', parallel: 'PP', trim: 'TR', align: 'AL', joins: 'UG',
   split: 'SL', measure: 'ME', level: 'LL', section: 'CT', rehost: 'TH', atalhos: 'KS', unidades: 'UN', createSimilar: 'CS',
-  detailLine: 'DL', filledRegion: 'RP', tag: 'TG', grid: 'GR', mass: 'MA', component: 'CM', furniture: 'MO', tubo: 'PI', eletroduto: 'CN',
+  detailLine: 'DL', filledRegion: 'RP', tag: 'TG', grid: 'GR', mass: 'MA', component: 'CM', furniture: 'MO', tubo: 'PI', duto: 'DU', eletroduto: 'CN',
   ligar: 'LG', pecaLinha: 'PL', bandeja: 'BD', interruptor: 'IT', gradeAmbiente: 'GA', rotaFuga: 'RF', pool: 'PS', poolContour: 'PO',
   spotElevation: 'EL', spotCoordinate: 'SC', revisionCloud: 'RC', northArrow: 'NA',
   terrain: 'TP', terrainEdit: 'ET', terrainLabel: 'RL', terrainSpot: 'PC', terrainRegion: 'RG', lot: 'LP',
@@ -63,7 +63,7 @@ export const SHORTCUT_PROFILES: Record<ShortcutProfile, ShortcutMap> = { revit: 
 
 export const PERFIL_PADRAO: ShortcutProfile = 'revit';
 
-export const PERFIL_NOMES: Record<ShortcutProfile, string> = { revit: 'Revit (duas letras)', simples: 'Simples (uma tecla)' };
+export const PERFIL_NOMES: Record<ShortcutProfile, string> = { revit: 'Duas letras', simples: 'Simples (uma tecla)' };
 
 /** Nome do perfil de atalhos no idioma pedido. */
 export function perfilNome(profile: ShortcutProfile, lang: Lang = 'pt'): string {

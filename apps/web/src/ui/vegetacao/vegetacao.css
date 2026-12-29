@@ -1,0 +1,20 @@
+.veg-mini { display: block; width: 100%; height: 100%; object-fit: contain; }
+.veg-faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; flex: 1 1 300px; min-width: 0; max-width: 100%; }
+.veg-dica { margin: 4px 0; font-size: 11px; opacity: 0.75; }
+.veg-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.veg-campo { display: flex; align-items: center; gap: 4px; font-size: 11px; }
+.veg-campo > span { white-space: nowrap; }
+.veg-quadro { min-width: 0; }
+.veg-mix-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; }
+.veg-tabela { width: 100%; border-collapse: collapse; font-size: 12px; }
+.veg-tabela th, .veg-tabela td { padding: 3px 8px; border-bottom: 1px solid var(--border, #8884); text-align: left; }
+.veg-tabela td.num, .veg-tabela th.num { text-align: right; }
+.veg-vento-secao { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+.veg-vento-secao .kit-linha { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+.veg-vento-secao .kit-linha-ctl { flex-wrap: wrap; }
+.veg-vento-faixa { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: 10px; min-width: 0; }
+.veg-vento-nivel { padding: 1px 5px; border-radius: 4px; opacity: 0.55; white-space: nowrap; }
+.veg-vento-nivel.ativa { background: var(--accent-soft, transparent); color: var(--accent); opacity: 1; font-weight: 600; }
+.veg-vento-seta { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 18px; height: 18px; color: var(--accent); transform: rotate(calc(-1 * var(--veg-vento-ang, 0deg))); }
+.veg-vento-seta svg { display: block; }
+.veg-vento-rigidez { font-variant-numeric: tabular-nums; }

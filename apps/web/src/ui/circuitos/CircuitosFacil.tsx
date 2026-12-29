@@ -19,7 +19,7 @@ const SEM_QUADRO = '';
 
 /** Quadros do projeto como opções da lista, com "Sem quadro" primeiro. */
 export function opcoesDeQuadro(p: Project, lang: Lang = 'pt'): OpcaoSeletor[] {
-  const quadros = Object.values(p.elements).filter(ehQuadro).map((q) => ({ valor: q.id, rotulo: p.quadrosEletricos?.[q.id]?.nome ?? q.mark ?? q.id }));
+  const quadros = Object.values(p.elements).filter(ehQuadro).map((q) => ({ valor: q.id, rotulo: p.quadrosEletricos?.[q.id]?.nome || q.mark || q.id }));
   return [{ valor: SEM_QUADRO, rotulo: acao.textoDe('m52_sem_quadro', lang) }, ...quadros];
 }
 

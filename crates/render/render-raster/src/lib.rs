@@ -42,14 +42,17 @@ pub mod gbuffer;
 pub mod gi_trace;
 pub mod gi_trace_cpu;
 pub mod gpu;
+pub mod grass;
 pub mod ground_mask;
 pub mod highlight;
 pub mod highlight_cpu;
 pub mod idle_rt;
 pub mod ies_cpu;
 pub mod ies_lights;
+pub mod instanced;
 pub mod interior;
 pub mod light_shadow_cpu;
+pub mod light_tree;
 pub mod lights;
 pub mod lights_cpu;
 pub mod material;
@@ -77,8 +80,11 @@ pub mod shadow_pcss_cpu;
 pub mod shadow_receiver_cpu;
 pub mod ssr;
 pub mod ssr_cpu;
+pub mod texture_bc;
 pub mod texture_cpu;
+pub mod texture_disk_cache;
 pub mod upload;
+pub mod veg_disk_cache;
 pub mod volumetric;
 
 pub use alpha::{has_transparent_draws, AlphaPipelines, ALPHA_SHADER, ALPHA_SSR_SHADER};
@@ -102,6 +108,10 @@ pub use gbuffer::{
 pub use gpu::{GpuContext, GpuError, GpuInfo};
 pub use ies_cpu::{apply_ies, ies_factor, IES_RAD_TO_DEG};
 pub use ies_lights::{f32_para_f16_bits, resolve_ies, IesPack, IesWarning, IES_LAYER_NONE};
+pub use instanced::{
+    select_lod_with_hysteresis, InstanceGpu, InstancedBatch, InstancedDrawList, InstancedRenderer, InstancedWindUniform, GBUFFER_INSTANCED_SHADER,
+    SHADOW_INSTANCED_SHADER,
+};
 pub use light_shadow_cpu::{
     bilateral_shadow_weight, effective_emitter_radius_m, light_penumbra_width_m, light_pixel_culled, light_shadow_filter_radius, light_shadow_samples_for,
     light_visibility as light_shadow_visibility_cpu,
@@ -116,8 +126,8 @@ pub use material_pbr_ext::{
     encode_anisotropy, encode_sheen, encode_unit, scene_uses_pbr_ext, MaterialPbrExtUniform, PbrExtParams, PBR_EXT_BYTES_PER_PIXEL, PBR_EXT_GBUFFER_FORMAT,
     PBR_EXT_GBUFFER_TARGETS, SHEEN_COLOR_GBUFFER_FORMAT,
 };
-pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
 pub use pathtrace::PathTracerDdgiCache;
+pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
 pub use planar::{PlanarPass, PlanarRenderParams, PlanarUniform, PLANAR_SHADER};
 pub use planar_cpu::{detect_planar_mirror, is_planar_mirror_material, reflect_point, reflection_matrix, PlanarMirror};
 pub use shadow::{
@@ -137,8 +147,11 @@ pub use ssr::{SsrFrameParams, SsrPass, SsrUniform, SSR_COMPOSITE_SHADER, SSR_SHA
 pub use ssr_cpu::{
     scene_has_reflective_materials, ssr_back_fade, ssr_cone_mip, ssr_edge_fade, ssr_roughness_weight, ssr_trace_dimensions, ssr_trace_dimensions_with_downscale,
 };
-pub use texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
+pub use texture_bc::{bc_compress_enabled, compress_mip_chain, is_bc_compatible_size};
+pub use texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, decode_webp_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
+pub use texture_disk_cache::{CachedMipChain, CachedMipLevel, CachedTexFormat, TextureDiskCache};
 pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MaterialDraw, MeshUploader, SceneUpload, UploadedEntity, Vertex};
+pub use veg_disk_cache::{decode_veg_mesh, encode_veg_mesh, veg_cache_key, CachedVegMesh, VegDiskCache, VEG_CACHE_MAGIC, VEG_CACHE_VERSION};
 
 /// Especificação declarada de um nó: identificador e texturas lidas/escritas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

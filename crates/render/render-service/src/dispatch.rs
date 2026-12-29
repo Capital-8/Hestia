@@ -263,6 +263,17 @@ impl CameraGate {
         CameraDecision::Coalesced { revision }
     }
 
+    /// Aplica imediatamente uma pose de prioridade (canal nativo direto), descartando qualquer
+    /// pendente anterior. Retorna `false` se a revisão não superar a já aceita.
+    pub fn apply_priority(&mut self, revision: u32, camera: Camera, now_ms: u64) -> bool {
+        if revision <= self.accepted_revision() {
+            self.ignored = self.ignored.saturating_add(1);
+            return false;
+        }
+        self.apply(CameraPose { revision, camera }, now_ms.saturating_mul(1_000));
+        true
+    }
+
     /// Aplica a pose pendente quando a janela de 30 Hz vence. Chamado a cada tique do controle.
     pub fn poll(&mut self, now_ms: u64) -> Option<CameraPose> {
         let now_us = now_ms.saturating_mul(1_000);
@@ -302,6 +313,13 @@ impl CameraGate {
     #[must_use]
     pub fn pose(&self) -> Option<&CameraPose> {
         self.last.as_ref()
+    }
+
+    /// Pose mais recente já recebida (pendente coalescida ou última aplicada). Usada pela política
+    /// sem fila para evitar esperar um ciclo extra do portão quando o renderizador já está livre.
+    #[must_use]
+    pub fn latest_pose(&self) -> Option<&CameraPose> {
+        self.pending.as_ref().or(self.last.as_ref())
     }
 
     #[must_use]
@@ -544,6 +562,8 @@ pub struct Dispatch {
     preview_paused: bool,
     resync_id: u64,
     stats: DispatchStats,
+    /// Chegada das revisões de câmera (medição de atraso).
+    pub chegadas_camera: crate::medida_quadro::ChegadasCamera,
 }
 
 impl Dispatch {
@@ -565,6 +585,7 @@ impl Dispatch {
             preview_paused: false,
             resync_id: 0,
             stats: DispatchStats::default(),
+            chegadas_camera: Default::default(),
         }
     }
 
@@ -812,6 +833,9 @@ impl Dispatch {
         if update.origin == CameraOrigin::Plugin && self.camera_mode == CameraMode::FollowHestia {
             self.stats.camera_ignored = self.stats.camera_ignored.saturating_add(1);
             return CameraDecision::RejectedOrigin;
+        }
+        if crate::medida_quadro::ATIVA {
+            self.chegadas_camera.anotar(update.camera_rev, std::time::Instant::now());
         }
         let decision = self.camera.offer(update.camera_rev, update.camera, now_ms);
         match &decision {

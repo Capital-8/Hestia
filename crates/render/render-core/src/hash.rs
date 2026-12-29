@@ -54,6 +54,12 @@ use crate::settings::RenderSettings;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
+/// BLAKE3 cru (32 bytes).
+#[must_use]
+pub fn blake3_bytes(bytes: &[u8]) -> [u8; 32] {
+    *blake3::hash(bytes).as_bytes()
+}
+
 /// BLAKE3 hexadecimal (sem prefixo).
 #[must_use]
 pub fn blake3_hex(bytes: &[u8]) -> String {

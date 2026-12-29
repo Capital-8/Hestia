@@ -1,5 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- script de apoio: lê campos de comandos e elementos sem estreitar o tipo */
 /**
- * Casa vitrine 0.2.9: residência de alto padrão em 2 pavimentos, montada por comandos do modelo (ProjectStore), sem
+ * Casa vitrine 0.3.0: residência de alto padrão em 2 pavimentos, montada por comandos do modelo (ProjectStore), sem
  * passar pela interface. Reproduzível: o mesmo script gera sempre o mesmo projeto.
  *
  *   npx vite-node tools/vitrine/casa-vitrine.mts -- [saida.hestia.json]
@@ -18,12 +19,9 @@ import {
   BIBLIOTECA_MEP,
   ProjectStore,
   createEmptyProject,
-  makeColumn,
   makeCeiling,
   makeFloor,
   makeGuardaCorpo,
-  makeBrise,
-  tiposBrise,
   materialDoCatalogoUnico,
   makeLot,
   makePool,
@@ -197,7 +195,6 @@ function W(id: string, nivel: string, a: [number, number], b: [number, number], 
 // Três materiais: PEDRA na base (térreo), MADEIRA no volume superior, BRANCO nos planos (lajes, testeiras, empena do estar).
 const BR = 'wt_v_ext_branca', PE = 'wt_v_ext_pedra', MA = 'wt_v_ext_madeira', IN = 'wt_v_int15';
 /** Diferença de cota entre a cobertura geral (+6,35) e a da caixa do estar (+7,25). */
-const LANTERNIM = 0.9;
 const TETO_VARANDA = 3.1 - 0.2; // face de baixo da laje da loggia (alinhada à do superior)
 
 // Térreo — externas (sentido horário): base de pedra; a caixa do estar (vidro + empena branca) sobe até a cobertura alta
@@ -421,9 +418,14 @@ const piscinas: Command[] = [
 
 // ------------------------------------------------------------------ terreno (declive de 1,8 m da rua para o fundo) e plataforma da casa
 for (const id of ['mat_grama', 'mat_terra', 'mat_brita']) exec({ type: 'upsertMaterial', material: materialDoCatalogoUnico(id, 'pt')! } as Command, id);
+const TIPO_TERRENO_VITRINE = {
+  id: 'tntype_vitrine', name: 'Terreno natural — grama sobre terra', superficieMaterialId: 'mat_grama', soloMaterialId: 'mat_terra',
+  intervaloCurvas: 0.5, mestraCada: 2, curvaCor: '#8a6a3a', curvaPeso: 1, mestraPeso: 1.6, rotularCurvas: false, rotularCada: 1,
+};
 const terreno: Command[] = [
+  { type: 'upsertTerrainType', tipo: TIPO_TERRENO_VITRINE } as unknown as Command,
   { type: 'addLot', lot: makeLot({ id: 'LOTE-01', levelId: T, name: 'Lote 20 × 40', contorno: rect(0, 0, 20, 40), lados: [{ papel: 'frente', recuo: 5 }, { papel: 'lateral', recuo: 1.5 }, { papel: 'fundo', recuo: 3 }, { papel: 'lateral', recuo: 1.5 }] }) } as unknown as Command,
-  { type: 'addTerrain', terrain: makeTerrain({ id: 'TER-01', levelId: T, name: 'Terreno natural', pontos: [-2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5], intervaloCurvas: 0.5, mestraCada: 2, espessuraBase: 0.6, materialId: 'mat_grama' }) } as unknown as Command,
+  { type: 'addTerrain', terrain: makeTerrain({ id: 'TER-01', levelId: T, name: 'Terreno natural', tipoId: 'tntype_vitrine', pontos: [-2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5], intervaloCurvas: 0.5, mestraCada: 2, espessuraBase: 0.6, materialId: 'mat_grama' }) } as unknown as Command,
   { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-PLAT', levelId: T, terrenoId: 'TER-01', name: 'Plataforma da casa', papel: 'plataforma', materialId: 'mat_grama', contorno: rect(0.5, 5.6, 19.5, 31.8), cota: -0.15, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
   // Recuo frontal: plano inclinado que acompanha a rampa (sobe 7,6 % até a rua), para o acesso não afundar no terreno
   { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-FRENTE', levelId: T, terrenoId: 'TER-01', name: 'Recuo frontal', papel: 'plataforma', materialId: 'mat_grama', contorno: rect(0.5, 0.0, 19.5, 5.55), cota: 0.19, inclinacao: 0.076, direcao: -Math.PI / 2, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
@@ -476,23 +478,23 @@ const seps: Command[] = separadores.map(([nivel, a, b], i) => ({ type: 'addRoomS
 
 // ------------------------------------------------------------------ forros de gesso (onde há forro; o estar duplo mostra a laje)
 const forros: Command[] = [{ type: 'upsertCeilingType', ceilingType: { ...store.project.ceilingTypes.ct_gesso!, id: 'ct_v_gesso', name: 'Forro de gesso com estrutura 100 mm', layers: store.project.ceilingTypes.ct_gesso!.layers.map((l, i, t) => ({ ...l, thickness: i === 0 ? 0.1 - t.slice(1).reduce((q, r) => q + r.thickness, 0) : l.thickness })) } } as Command];
-let nF = 0;
-function F(nivel: string, r: V[], h: number): void {
-  forros.push({ type: 'addCeiling', ceiling: makeCeiling({ id: `FO-${++nF}`, typeId: 'ct_v_gesso', levelId: nivel, boundary: r, heightOffset: h + 0.1 }) /* topo = face de baixo + 100 mm */ } as Command);
+// Ids fixos, iguais aos do arquivo publicado (FO-3..FO-5 sumiram ao unir os forros do térreo social).
+function F(id: string, nivel: string, r: V[], h: number): void {
+  forros.push({ type: 'addCeiling', ceiling: makeCeiling({ id, typeId: 'ct_v_gesso', levelId: nivel, boundary: r, heightOffset: h + 0.1 }) /* topo = face de baixo + 100 mm */ } as Command);
 }
 // Placa + estrutura metálica (100 mm): face de baixo a 2,80 m e topo encostado na laje (2,90 m), sem fresta nas bordas
 // voltadas para o vazio; os spots ficam embutidos na espessura. Nas bordas do vazio o forro recua 10 cm da laje.
 const FORRO = 2.8;
 // Térreo social integrado (hall, jantar, cozinha e estar íntimo, sem parede entre eles): um forro único, sem fresta
-F(T, [P(1.6, 17.275), P(4.775, 17.275), P(4.775, 12.275), P(10.7, 12.275), P(10.7, 12.2), P(12.1, 12.2), P(12.1, 6.9), P(10.8, 6.9), P(10.8, 6.1), P(14.225, 6.1), P(14.225, 12.2), P(18.4, 12.2), P(18.4, 16.3), P(10.7, 16.3), P(10.7, 21.9), P(1.6, 21.9)], FORRO); // sem cobrir a escada
-F(T, rect(14.375, 6.1, 18.4, 9.925), FORRO); // escritório
-F(S, rect(4.775, 17.675, 10.625, 21.925), FORRO); // suíte máster
-F(S, rect(4.775, 14.225, 8.325, 17.525), FORRO); // closet máster
-F(S, rect(1.575, 12.875, 4.625, 16.325), FORRO); // estúdio
-F(S, rect(1.575, 6.475, 6.025, 9.925), FORRO); // suíte 2
-F(S, rect(6.175, 6.475, 10.625, 9.925), FORRO); // suíte 3
-F(S, rect(12.175, 5.075, 18.425, 8.925), FORRO); // suíte 4
-F(S, rect(13.575, 12.275, 18.425, 16.3), FORRO); // sala íntima
+F('FO-1', T, [P(1.6, 17.275), P(4.775, 17.275), P(4.775, 12.275), P(10.7, 12.275), P(10.7, 12.2), P(12.1, 12.2), P(12.1, 6.9), P(10.8, 6.9), P(10.8, 6.1), P(14.225, 6.1), P(14.225, 12.2), P(18.4, 12.2), P(18.4, 16.3), P(10.7, 16.3), P(10.7, 21.9), P(1.6, 21.9)], FORRO); // sem cobrir a escada
+F('FO-2', T, rect(14.375, 6.1, 18.4, 9.925), FORRO); // escritório
+F('FO-6', S, rect(4.775, 17.675, 10.625, 21.925), FORRO); // suíte máster
+F('FO-7', S, rect(4.775, 14.225, 8.325, 17.525), FORRO); // closet máster
+F('FO-8', S, rect(1.575, 12.875, 4.625, 16.325), FORRO); // estúdio
+F('FO-9', S, rect(1.575, 6.475, 6.025, 9.925), FORRO); // suíte 2
+F('FO-10', S, rect(6.175, 6.475, 10.625, 9.925), FORRO); // suíte 3
+F('FO-11', S, rect(12.175, 5.075, 18.425, 8.925), FORRO); // suíte 4
+F('FO-12', S, rect(13.575, 12.275, 18.425, 16.3), FORRO); // sala íntima
 
 // ------------------------------------------------------------------ móveis da biblioteca
 const familias = new Map([...BIBLIOTECA_BASE, ...BIBLIOTECA_MEP].map((f) => [f.id, f]));
@@ -665,8 +667,8 @@ for (const [x, y] of [[4.2, 9.0], [7.9, 9.0], [3.1, 14.7]] as Array<[number, num
 for (const [x, y, a] of [[14.2, 18.6, 1.6], [15.0, 19.5, 2.0], [15.8, 18.7, 1.8]] as Array<[number, number, number]>) M(T, 'fam_luz_pendente', x, y, 'S', 0.3, 0.3, { A: a * 1000 }, 6.9 - a);
 M(T, 'fam_luz_piso', 12.2, 21.2, 'S', 0.35, 0.35);
 // Escada: arandelas na parede oeste, acompanhando a subida
-M(T, 'fam_luz_arandela', 10.815, 8.4, 'L', 0.12, 0.08, {}, 2.5);
-M(T, 'fam_luz_arandela', 10.815, 10.8, 'L', 0.12, 0.08, {}, 4.2);
+M(T, 'fam_luz_arandela', 10.735, 8.4, 'L', 0.12, 0.08, {}, 2.5);
+M(T, 'fam_luz_arandela', 10.735, 10.8, 'L', 0.12, 0.08, {}, 4.2);
 spots(S, [[2.6, 7.3], [2.6, 9.1], [4.9, 7.3], [4.9, 9.1]]); // suíte 2
 spots(S, [[7.3, 7.3], [7.3, 9.1], [9.6, 7.3], [9.6, 9.1]]); // suíte 3
 spots(S, [[13.6, 6.0], [13.6, 8.0], [16.4, 6.0], [16.4, 8.0]]); // suíte 4

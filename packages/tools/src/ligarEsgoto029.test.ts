@@ -16,7 +16,7 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
 
 const ESG = 'fam_tubo_esgoto';
 const AF = 'fam_tubo_agua_fria';
-const KRONA = 'fam_krona_esgoto_tubo_corte';
+const KRONA = 'fam_pvc_esgoto_tubo_corte';
 
 const componentes = (ctx: ReturnType<typeof makeEnv>): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 

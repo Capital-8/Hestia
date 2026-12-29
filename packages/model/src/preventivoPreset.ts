@@ -1,6 +1,6 @@
 import type { Command } from './commands.ts';
 import { applyCommand } from './commands.ts';
-import { chaveDePeca } from './categoriasDePeca.ts';
+import { chaveDePeca, chaveDePecaDaFamilia } from './categoriasDePeca.ts';
 import { disciplinaExiste } from './disciplineProfile.ts';
 import type { Lang } from './i18n.ts';
 import type { FiltroSistemasVista } from './mep029Tipos.ts';
@@ -48,7 +48,7 @@ export const PRESET_PREVENTIVO = {
   } satisfies Record<Lang, string>,
   cor: '#d6402b',
   /** Ids das categorias de peça (`categoriasDePeca.ts`) que vão para a disciplina. */
-  categoriasDePeca: ['extintor', 'hidrante', 'chuveiro', 'detector', 'alarme', 'emergencia', 'placas'],
+  categoriasDePeca: ['extintor', 'hidrante', 'chuveiro', 'detector', 'alarme', 'emergencia', 'placas', 'abrigoGas', 'ventilacaoPermanente', 'suporteExtintor'],
   filtro: FILTRO_DO_PREVENTIVO,
 } as const;
 
@@ -75,6 +75,25 @@ export function aplicarPresetPreventivo(p: Project, lang: Lang = 'pt'): number {
   const comandos = comandosDoPresetPreventivo(p, lang);
   for (const c of comandos) applyCommand(p, c, lang);
   return comandos.length;
+}
+
+/**
+ * Comandos de configuração que uma peça de incêndio (extintor, hidrante, placa...) pede ao ser colocada: a disciplina Preventivo e o
+ * remapeamento das categorias, para a peça NUNCA cair em Hidrossanitário (a disciplina de origem da família). Vazio quando a família não
+ * é peça de incêndio, quando o projeto já está configurado ou quando o nível usa a planta de incêndio do caminho antigo (hidrossanitária:
+ * lá a peça é editável como sempre). Idempotente e pura.
+ */
+export function comandosPresetParaPeca(
+  p: Pick<Project, 'disciplines' | 'categoryDiscipline' | 'levels' | 'planViews'>,
+  familiaId: string,
+  nivelId: Id,
+  lang: Lang = 'pt',
+): Command[] {
+  const chave = chaveDePecaDaFamilia(familiaId);
+  if (chave === undefined || !PRESET_PREVENTIVO.categoriasDePeca.some((c) => chaveDePeca(c) === chave)) return [];
+  const antiga = acharPlantaIncendio(p, nivelId);
+  if (antiga !== undefined && antiga.discipline !== PRESET_PREVENTIVO.id) return [];
+  return comandosDoPresetPreventivo(p, lang);
 }
 
 /** A disciplina Preventivo existe no projeto (criada pelo modelo ou pela ação)? */

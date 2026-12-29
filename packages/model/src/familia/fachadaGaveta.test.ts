@@ -133,7 +133,7 @@ describe('desenhar 3 gavetas na frente', () => {
     const cx = garantirCaixaria(f);
     expect(desenharGavetasNaFachada(cx, FRENTE_INTEIRA, { quantidade: 0 }, M).erro).toBe('quantidade de gavetas de 1 a 12');
     expect(desenharGavetasNaFachada(cx, FRENTE_INTEIRA, { quantidade: 13 }, M).erro).toBe('quantidade de gavetas de 1 a 12');
-    expect(desenharGavetasNaFachada(cx, { x0: 0, x1: 20, z0: 0, z1: 300 }, {}, M).erro).toBe('o retângulo é pequeno demais');
+    expect(desenharGavetasNaFachada(cx, { x0: 0, x1: 20, z0: 0, z1: 300 }, {}, M).erro).toBe('o retângulo é pequeno demais: mínimo de 40 × 40 mm');
     expect(desenharGavetasNaFachada(cx, FRENTE_INTEIRA, { quantidade: 12 }, M).erro).toBe('cada gaveta precisa de pelo menos 80 mm de altura (esta ficaria com 60 mm)');
     expect(cx.frentes).toBeUndefined();
   });

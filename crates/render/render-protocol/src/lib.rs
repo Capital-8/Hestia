@@ -31,11 +31,12 @@ pub use hello::{
 };
 pub use limits::ProtocolLimits;
 pub use render::{
-    AtmosphereSettings, Backend, Camera, CameraUpdateMsg, CapturePreset, EdgesSettings, EscolhaNivelMaquina, IdleRefinementLevel, IdleRefinementSettings,
-    JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobKind, JobProgressMsg, LayerFormat, NivelQualidade, OutputFile, OutputSpec, Phase, PickOrigem, PrepareStage,
-    RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg, RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderHighlightSetMsg, HighlightMode, HIGHLIGHT_MAX_MATERIALS, RenderPerfSetMsg,
-    RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderPreviewPauseMsg, RenderPreviewResumeMsg, RenderSettings, RenderStateMode, RenderStateMsg, RenderStatsMsg, SettingsSetMsg,
-    SharpnessSettings, Stats, StillFormat, StillRequest, StudioPreset, TextureSettings, TipoGpu, VideoKeyframe, VideoOutputSpec, VideoPath, VideoQualityMode,
-    VideoRequest, VideoTransition, ViewportRectMsg,
+    AtmosphereSettings, Backend, Camera, CameraUpdateMsg, CapturePreset, EdgesSettings, EscolhaNivelMaquina, HighlightMode, IdleRefinementLevel,
+    IdleRefinementSettings, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobKind, JobProgressMsg, LayerFormat, NivelQualidade, OutputFile, OutputSpec, Phase,
+    PickOrigem, PrepareStage, RenderCancelMsg, RenderHighlightSetMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg, RenderMaterialPreviewMsg,
+    RenderMaterialPreviewResultMsg, RenderPerfSetMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderPreviewPauseMsg, RenderPreviewResumeMsg,
+    RenderSettings, RenderStateMode, RenderStateMsg, RenderStatsMsg, RenderWarmupMsg, SettingsSetMsg, SharpnessSettings, Stats, StillFormat, StillRequest,
+    StudioPreset, TextureSettings, TipoGpu, VideoKeyframe, VideoOutputSpec, VideoPath, VideoQualityMode, VideoRequest, VideoTransition, ViewportRectMsg,
+    WarmupState, HIGHLIGHT_MAX_MATERIALS,
 };
 pub use scene::{ResyncReason, SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};

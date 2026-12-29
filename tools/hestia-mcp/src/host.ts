@@ -79,6 +79,10 @@ export interface ApplyOptions {
 /** Porta mínima que o bridge consome. O host real implementa a mesma interface sobre RPC. */
 export interface HostTransport {
   readonly kind: HostKind;
+  /** Espera o app parear, até o limite (só no transporte WS). */
+  aguardarApp?(limiteMs: number): Promise<void>;
+  /** Motivo conhecido de o app não estar pareado (porta ocupada, código diferente). */
+  diagnostico?(): string | undefined;
   openSession(options: OpenSessionOptions): Promise<SessionInfo>;
   closeSession(sessionId: string): Promise<void>;
   info(sessionId: string): Promise<HostInfo>;
@@ -186,6 +190,7 @@ export class WsTransport implements HostTransport {
   readonly kind = 'ws' as const;
   readonly server: WsServer;
   private iniciando: Promise<number> | null = null;
+  private falhaAoAbrir: string | undefined;
   /** Sessão aberta por este transporte (o `query` do app exige `sessionId`). */
   private sessaoAberta: string | null = null;
 
@@ -199,8 +204,38 @@ export class WsTransport implements HostTransport {
 
   /** Sobe o servidor (idempotente) e devolve a porta efetiva; chamado no primeiro `openSession`. */
   async start(): Promise<number> {
-    this.iniciando ??= this.server.start();
+    this.iniciando ??= this.server.start().then(
+      (porta) => {
+        this.falhaAoAbrir = undefined;
+        return porta;
+      },
+      (erro: unknown) => {
+        this.iniciando = null;
+        this.falhaAoAbrir =
+          (erro as { code?: string }).code === 'EADDRINUSE'
+            ? `a porta ${this.server.port} deste computador já está em uso (outro assistente já está ligado ao Hestia, ` +
+              'ou outro programa usa a porta): feche o outro e chame a ferramenta de novo'
+            : `não foi possível abrir a porta ${this.server.port}: ${erro instanceof Error ? erro.message : String(erro)}`;
+        throw erro;
+      },
+    );
     return this.iniciando;
+  }
+
+  diagnostico(): string | undefined {
+    if (this.falhaAoAbrir) return this.falhaAoAbrir;
+    if (this.server.paired || !this.server.codigoRecusado) return undefined;
+    return (
+      'o Hestia tentou conectar com outro código: copie de novo o bloco de configuração em "Conectar assistente", ' +
+      'atualize o assistente e reinicie-o'
+    );
+  }
+
+  /** O app tenta conectar sozinho a cada poucos segundos: logo após o assistente abrir, vale esperar um pouco. */
+  async aguardarApp(limiteMs: number): Promise<void> {
+    await this.start();
+    const fim = Date.now() + limiteMs;
+    while (!this.server.paired && Date.now() < fim) await new Promise((r) => setTimeout(r, 100));
   }
 
   /** Fecha o servidor e a conexão do app. */
@@ -272,7 +307,7 @@ export class WsTransport implements HostTransport {
       const resultado = await this.rpc('schema.describe', { id });
       return resultado === null || resultado === undefined ? undefined : (resultado as DescribedAction);
     } catch (erro) {
-      if (erro instanceof ActionError && erro.details?.appCode === 'not_found') return undefined;
+      if (erro instanceof ActionError && (erro.code === 'not_found' || erro.details?.appCode === 'not_found')) return undefined;
       throw erro;
     }
   }

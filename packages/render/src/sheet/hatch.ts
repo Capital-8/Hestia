@@ -1,11 +1,13 @@
-import type { HatchKind } from '@hestia/model';
-import { PRIM_HATCHES } from '../plan/hatchDefs.ts';
-import { emptyParts, type SheetFill, type SheetPath, type SheetPoint, type ViewportParts } from './types.ts';
+import { hatchDensity, hatchFamilies, hatchMinPitch, type HatchKind, type TamanhoPeca } from '@hestia/model';
+import { familyStrokes } from '../plan/hatchGen.ts';
+import { HATCH_MIN_PITCH_MM, POINT_FACTOR } from '../plan/hatch.ts';
+import { emptyParts, type SheetPoint, type ViewportParts } from './types.ts';
 
 /**
  * Hachura de padrão de superfície na folha (B6 do roteiro de pranchas). A planta desenha a hachura com um padrão de
  * tela de 8 px; no papel o mesmo desenho sai em traços vetoriais de 0,15 mm, recortados ao polígono da superfície
- * pela regra par-ímpar (furos ficam vazios). Espaçamento em mm de papel, fixo, como o padrão de tela.
+ * pela regra par-ímpar (furos ficam vazios). Espaçamento em mm de papel, fixo, como o padrão de tela; com `tamanho`
+ * real (metros) o passo vale na escala da vista e abaixo de 0,8 mm no papel o padrão é omitido.
  */
 /** Passo entre retas paralelas de `diagonal` e `cross` (mm de papel). */
 export const HATCH_PITCH_MM = 1.5;
@@ -15,136 +17,220 @@ export const DOT_PITCH_MM = 2.1;
 const DOT_MM = 0.3;
 /** Espessura dos traços de hachura (mm de papel). */
 const LINE_MM = 0.15;
+/** Período mínimo legível da hachura na tela, em pixels: abaixo dele as linhas viram moiré/mancha e a vista usa a cor média. */
+export const HATCH_MIN_PX = 3;
 
-type Poly = SheetPoint[][];
-interface Edge { ka: number; kb: number; sa: number; sb: number }
-interface Chord { c: number; s0: number; s1: number }
-
-const SQRT1_2 = Math.SQRT1_2;
-const EPS = 1e-9;
-
-/** Ponto dentro do conjunto de anéis pela regra par-ímpar (furos ficam de fora). */
-function insideRings(polys: Poly[], x: number, y: number): boolean {
-  let inside = false;
-  for (const poly of polys) {
-    for (const ring of poly) {
-      ring.forEach((a, i) => {
-        const b = ring[(i + 1) % ring.length]!;
-        if (a.y > y !== b.y > y && x < a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
-      });
-    }
-  }
-  return inside;
+/** Período da hachura na tela, em pixels: passo em mm de papel × pixels de tela por mm de papel. */
+export function periodoHachuraPx(pitchMm: number, zoomPxPorMm: number): number {
+  return pitchMm * zoomPxPorMm;
 }
 
-/** Arestas de todos os anéis do conjunto, projetadas sobre a normal `n` (c) e a direção `dir` (s). */
-function edgesOf(polys: Poly[], dir: SheetPoint, n: SheetPoint): Edge[] {
-  const out: Edge[] = [];
-  for (const poly of polys) {
-    for (const ring of poly) {
-      ring.forEach((a, i) => {
-        const b = ring[(i + 1) % ring.length]!;
-        out.push({ ka: a.x * n.x + a.y * n.y, kb: b.x * n.x + b.y * n.y, sa: a.x * dir.x + a.y * dir.y, sb: b.x * dir.x + b.y * dir.y });
-      });
-    }
-  }
-  return out;
+/** A hachura deve cair para a cor média nesta tela? Sim quando o período em pixels fica abaixo de `HATCH_MIN_PX`. */
+export function hachuraSimplificada(pitchMm: number, zoomPxPorMm: number): boolean {
+  const p = periodoHachuraPx(pitchMm, zoomPxPorMm);
+  return !(Number.isFinite(p) && p >= HATCH_MIN_PX);
 }
 
 /**
- * Trechos de uma família de retas paralelas à direção `dir` (unitária), com passo `pitch` e origem 0, que ficam dentro
- * do conjunto de anéis. Cada trecho é a reta c (distância, ao longo de `n`) e o intervalo [s0, s1] ao longo de `dir`.
+ * Fração média pintada pelo padrão de hachura (0..1), para a cor média da tela não cobrir o desenho de linhas. Aproxima
+ * a soma de largura/passo de cada família de traços e a área dos pontos, limitada a 18 %.
  */
-function chordsOf(polys: Poly[], dir: SheetPoint, pitch: number, offset = 0): Chord[] {
-  const n = { x: -dir.y, y: dir.x };
-  const edges = edgesOf(polys, dir, n);
-  if (edges.length === 0) return [];
-  const cMin = Math.min(...edges.map((e) => Math.min(e.ka, e.kb)));
-  const cMax = Math.max(...edges.map((e) => Math.max(e.ka, e.kb)));
-  const out: Chord[] = [];
-  for (let i = Math.ceil((cMin - offset) / pitch); i * pitch + offset <= cMax; i++) {
-    const c = i * pitch + offset;
-    const crossings: number[] = [];
-    for (const e of edges) {
-      // Meia-aberto: um vértice sobre a reta conta uma vez só.
-      if ((e.ka <= c && c < e.kb) || (e.kb <= c && c < e.ka)) crossings.push(e.sa + ((c - e.ka) / (e.kb - e.ka)) * (e.sb - e.sa));
-    }
-    crossings.sort((p, q) => p - q);
-    // Trechos de comprimento zero (reta que só toca um vértice) não são traço.
-    for (let k = 0; k + 1 < crossings.length; k += 2) {
-      if (crossings[k + 1]! - crossings[k]! > EPS) out.push({ c, s0: crossings[k]!, s1: crossings[k + 1]! });
+export function coberturaMediaHachura(kind: HatchKind, papel?: { lineMm: number; dotMm: number; pitchMm?: number }): number {
+  if (kind === 'none' || kind === 'solid') return 0;
+  const H = papel?.pitchMm ?? HATCH_PITCH_MM;
+  const lw = papel?.lineMm ?? LINE_MM;
+  const dot = papel?.dotMm ?? DOT_MM;
+  if (!(H > 0)) return 0;
+  // `dots` é o padrão de malha própria na folha (passo DOT_PITCH_MM).
+  const d = hatchDensity(kind);
+  const c = kind === 'dots' ? (dot * dot) / (DOT_PITCH_MM * DOT_PITCH_MM) : (lw / H) * d.lines + ((POINT_FACTOR * dot) / H) ** 2 * d.dots;
+  return Math.max(0, Math.min(0.18, c));
+}
+
+type Poly = SheetPoint[][];
+
+/** Lado da célula da grade de caixas dos anéis, em mm de papel. */
+const LADO_CELULA_MM = 32;
+
+interface AnelComCaixa {
+  ring: SheetPoint[];
+  x0: number; y0: number; x1: number; y1: number;
+}
+
+/**
+ * Teste de ponto dentro do conjunto de anéis pela regra par-ímpar (furos ficam de fora). As caixas dos anéis são
+ * calculadas uma vez e indexadas numa grade quando há muitos anéis: um ponto só testa os anéis cuja caixa o contém,
+ * em vez de varrer todos os vértices do polígono a cada quadradinho de um padrão de pontos.
+ */
+function criarDentro(polys: Poly[]): (x: number, y: number) => boolean {
+  const aneis: AnelComCaixa[] = [];
+  let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
+  for (const poly of polys) {
+    for (const ring of poly) {
+      if (ring.length === 0) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const p of ring) {
+        if (p.x < x0) x0 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.x > x1) x1 = p.x;
+        if (p.y > y1) y1 = p.y;
+      }
+      if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) continue;
+      if (x0 < gx0) gx0 = x0;
+      if (y0 < gy0) gy0 = y0;
+      if (x1 > gx1) gx1 = x1;
+      if (y1 > gy1) gy1 = y1;
+      aneis.push({ ring, x0, y0, x1, y1 });
     }
   }
-  return out;
-}
-
-/** Ponto da folha no sistema (c, s): c ao longo da normal (-dir.y, dir.x), s ao longo de `dir`. */
-const at = (dir: SheetPoint, c: number, s: number): SheetPoint => ({ x: -c * dir.y + s * dir.x, y: c * dir.x + s * dir.y });
-
-/** Traços de uma família de retas em `dir`, recortados ao polígono. */
-function linesOf(polys: Poly[], dir: SheetPoint, color: string, pitch = HATCH_PITCH_MM, lw = LINE_MM, offset = 0): SheetPath[] {
-  return chordsOf(polys, dir, pitch, offset).map((ch) => ({
-    pts: [at(dir, ch.c, ch.s0), at(dir, ch.c, ch.s1)],
-    closed: false,
-    widthMm: lw,
-    color,
-  }));
-}
-
-/** Traços de um tracejado em `dir`: fase 0 na origem da reta, pintado `on` e vazio `gap` (mm de papel). */
-function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number, gap: number, color: string, lw = LINE_MM, phase = 0, offset = 0): SheetPath[] {
-  const period = on + gap;
-  const out: SheetPath[] = [];
-  for (const ch of chordsOf(polys, dir, pitch, offset)) {
-    for (let k = Math.floor((ch.s0 - phase) / period); k * period + phase < ch.s1; k++) {
-      const s0 = Math.max(ch.s0, k * period + phase);
-      const s1 = Math.min(ch.s1, k * period + phase + on);
-      if (s1 - s0 > EPS) out.push({ pts: [at(dir, ch.c, s0), at(dir, ch.c, s1)], closed: false, widthMm: lw, color });
-    }
+  if (aneis.length === 0 || !Number.isFinite(gx0)) return () => false;
+  let grade: { nx: number; ny: number; celulas: Map<number, number[]> } | undefined;
+  if (aneis.length > 8) {
+    const nx = Math.max(1, Math.floor((gx1 - gx0) / LADO_CELULA_MM) + 1);
+    const ny = Math.max(1, Math.floor((gy1 - gy0) / LADO_CELULA_MM) + 1);
+    const celulas = new Map<number, number[]>();
+    aneis.forEach((r, idx) => {
+      const ix0 = Math.max(0, Math.min(nx - 1, Math.floor((r.x0 - gx0) / LADO_CELULA_MM)));
+      const ix1 = Math.max(0, Math.min(nx - 1, Math.floor((r.x1 - gx0) / LADO_CELULA_MM)));
+      const iy0 = Math.max(0, Math.min(ny - 1, Math.floor((r.y0 - gy0) / LADO_CELULA_MM)));
+      const iy1 = Math.max(0, Math.min(ny - 1, Math.floor((r.y1 - gy0) / LADO_CELULA_MM)));
+      for (let iy = iy0; iy <= iy1; iy++) {
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const chave = ix + iy * nx;
+          let lista = celulas.get(chave);
+          if (!lista) {
+            lista = [];
+            celulas.set(chave, lista);
+          }
+          lista.push(idx);
+        }
+      }
+    });
+    grade = { nx, ny, celulas };
   }
-  return out;
+  if (!grade) {
+    return (x: number, y: number): boolean => {
+      if (x < gx0 || x > gx1 || y < gy0 || y > gy1) return false;
+      let inside = false;
+      for (const r of aneis) {
+        if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
+        const ring = r.ring;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const a = ring[i]!, b = ring[j]!;
+          if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+        }
+      }
+      return inside;
+    };
+  }
+  const g = grade;
+  return (x: number, y: number): boolean => {
+    if (x < gx0 || x > gx1 || y < gy0 || y > gy1) return false;
+    const ix = Math.max(0, Math.min(g.nx - 1, Math.floor((x - gx0) / LADO_CELULA_MM)));
+    const iy = Math.max(0, Math.min(g.ny - 1, Math.floor((y - gy0) / LADO_CELULA_MM)));
+    const lista = g.celulas.get(ix + iy * g.nx);
+    if (!lista) return false;
+    let inside = false;
+    for (const idx of lista) {
+      const r = aneis[idx]!;
+      if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
+      const ring = r.ring;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i]!, b = ring[j]!;
+        if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+      }
+    }
+    return inside;
+  };
 }
 
-/** Pontos de `concrete`: malha de 1,3 × o passo, com as linhas ímpares deslocadas meio passo. */
-function concreteDotsOf(polys: Poly[], color: string, dot = DOT_MM, stepK = 1.3, pitch = HATCH_PITCH_MM): SheetFill[] {
-  const step = stepK * pitch;
-  const h = dot / 2;
+/** Opções do padrão real na folha: peça em metros, conversão de metros para mm de papel e origem do mundo no papel. */
+export interface HatchPartsOptions {
+  tamanho?: TamanhoPeca;
+  /** Milímetros de papel por metro do mundo (escala da vista: 1000 / escala). */
+  mmPorM?: number;
+  /** Denominador da escala da vista (100 = 1:100); alternativa a `mmPorM`. */
+  escala?: number;
+  /** Posição do ponto (0, 0) do mundo na folha (mm): ancora o alinhamento do padrão ao mover/zoom. */
+  origemMm?: SheetPoint;
+}
+
+/** É um `TamanhoPeca` simples (largura/altura em metros)? */
+const ehTamanho = (v: unknown): v is TamanhoPeca =>
+  typeof v === 'object' && v !== null && typeof (v as TamanhoPeca).larguraM === 'number' && typeof (v as TamanhoPeca).alturaM === 'number';
+
+/** Padrão com tamanho real (metros): passo pedido em mm de papel, ancorado ao mundo e omitido quando denso demais. */
+function hatchPartsOfReal(
+  polys: Poly[],
+  kind: HatchKind,
+  color: string,
+  papel: { lineMm: number; dotMm: number; pitchMm?: number; escala?: number } | undefined,
+  angleDeg: number,
+  tamanho: TamanhoPeca,
+  mmPorM: number,
+  origemMm: SheetPoint,
+): ViewportParts {
+  const parts = emptyParts();
+  if (kind === 'none') return parts;
+  if (kind === 'solid') {
+    parts.fills.push({ polygons: polys, color });
+    return parts;
+  }
+  const pitchM = hatchMinPitch(kind, tamanho);
+  if (pitchM > 0 && pitchM * mmPorM < HATCH_MIN_PITCH_MM) return parts;
+  const lw = papel?.lineMm ?? LINE_MM;
+  const dot = papel?.dotMm ?? DOT_MM;
+  const a = (angleDeg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  const toLocal = (p: SheetPoint): SheetPoint => {
+    const dx = p.x - origemMm.x;
+    const dy = p.y - origemMm.y;
+    return { x: c * dx + sn * dy, y: -sn * dx + c * dy };
+  };
+  const back = (p: SheetPoint): SheetPoint => ({ x: c * p.x - sn * p.y + origemMm.x, y: sn * p.x + c * p.y + origemMm.y });
+  const localPolys = polys.map((poly) => poly.map((ring) => ring.map(toLocal)));
+  const rings = localPolys.flat();
+  let dentro: ((x: number, y: number) => boolean) | undefined;
   const squares: Poly[] = [];
-  const dir = { x: 1, y: 0 };
-  for (const ch of chordsOf(polys, dir, step)) {
-    const offset = Math.round(ch.c / step) % 2 !== 0 ? step / 2 : 0;
-    for (let s = Math.ceil((ch.s0 - offset) / step) * step + offset; s <= ch.s1 + EPS; s += step) {
-      if (s < ch.s0 - EPS) continue;
-      const q = at(dir, ch.c, s);
-      const corners = [{ x: q.x - h, y: q.y - h }, { x: q.x + h, y: q.y - h }, { x: q.x + h, y: q.y + h }, { x: q.x - h, y: q.y + h }];
-      // Ponto que encosta na borda sairia pela metade: só entra o quadradinho inteiro dentro do polígono.
-      if (corners.every((c) => insideRings(polys, c.x, c.y))) squares.push([corners]);
-    }
+  const square = (q: SheetPoint, side: number): void => {
+    const h = side / 2;
+    const corners = [{ x: q.x - h, y: q.y - h }, { x: q.x + h, y: q.y - h }, { x: q.x + h, y: q.y + h }, { x: q.x - h, y: q.y + h }];
+    // Padrão só de retas não monta a consulta de pontos: a grade só nasce no primeiro quadradinho.
+    dentro ??= criarDentro(localPolys);
+    if (corners.every((p) => dentro!(p.x, p.y))) squares.push([corners]);
+  };
+  for (const f of hatchFamilies(kind, tamanho)) {
+    familyStrokes(rings, f, mmPorM, (p1, p2, stroke) => {
+      if (stroke === 'line') parts.paths.push({ pts: [back(p1), back(p2)], closed: false, widthMm: lw, color });
+      else if (stroke === 'point') square(p1, POINT_FACTOR * dot);
+      else square({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, dot);
+    });
   }
-  return squares.length > 0 ? [{ polygons: squares, color }] : [];
-}
-
-/** Pontos de `dots`: uma malha de quadradinhos nos nós de DOT_PITCH_MM que caem dentro do conjunto. */
-function dotsOf(polys: Poly[], color: string, dot = DOT_MM, pitch = HATCH_PITCH_MM): SheetFill[] {
-  const h = dot / 2;
-  const step = (DOT_PITCH_MM / HATCH_PITCH_MM) * pitch;
-  const squares: Poly[] = [];
-  for (const ch of chordsOf(polys, { x: 1, y: 0 }, step)) {
-    for (let s = Math.ceil(ch.s0 / step) * step; s <= ch.s1; s += step) {
-      const q = at({ x: 1, y: 0 }, ch.c, s);
-      const corners = [{ x: q.x - h, y: q.y - h }, { x: q.x + h, y: q.y - h }, { x: q.x + h, y: q.y + h }, { x: q.x - h, y: q.y + h }];
-      // Ponto que encosta na borda sairia pela metade: só entra o quadradinho inteiro dentro do polígono.
-      if (corners.every((c) => insideRings(polys, c.x, c.y))) squares.push([corners]);
-    }
-  }
-  return squares.length > 0 ? [{ polygons: squares, color }] : [];
+  if (squares.length > 0) parts.fills.push({ polygons: squares.map((poly) => poly.map((ring) => ring.map(back))), color });
+  return parts;
 }
 
 /**
  * Partes de hachura de um polígono (já em mm de papel) para o padrão `kind`, na cor `color` (já misturada ao papel).
- * `solid` cobre o polígono com a cor da hachura; `none` não desenha nada.
+ * `solid` cobre o polígono com a cor da hachura; `none` não desenha nada. Com `tamanho` real na sexta posição (ou em
+ * `options.tamanho`), o padrão sai no tamanho pedido em metros, convertido por `mmPorM`/`escala` da vista.
  */
-export function hatchPartsOf(polys: Poly[], kind: HatchKind, color: string, papel?: { lineMm: number; dotMm: number; pitchMm?: number }, angleDeg = 0): ViewportParts {
+export function hatchPartsOf(
+  polys: Poly[],
+  kind: HatchKind,
+  color: string,
+  papel?: { lineMm: number; dotMm: number; pitchMm?: number; escala?: number },
+  angleDeg = 0,
+  opts?: HatchPartsOptions | TamanhoPeca,
+): ViewportParts {
+  const options: HatchPartsOptions | undefined =
+    opts === undefined ? undefined : ehTamanho(opts) ? { tamanho: opts } : (opts as HatchPartsOptions);
+  const tamanho = options?.tamanho && ehTamanho(options.tamanho) && Number.isFinite(options.tamanho.larguraM) && Number.isFinite(options.tamanho.alturaM) && options.tamanho.larguraM > 0 && options.tamanho.alturaM > 0 ? options.tamanho : undefined;
+  if (tamanho) {
+    const mmPorM = options?.mmPorM ?? (options?.escala && options.escala > 0 ? 1000 / options.escala : 1000 / (papel?.escala && papel.escala > 0 ? papel.escala : 100));
+    return hatchPartsOfReal(polys, kind, color, papel, angleDeg, tamanho, mmPorM, options?.origemMm ?? { x: 0, y: 0 });
+  }
   // Padrão girado: gira os anéis de −ângulo, gera o padrão de sempre e gira as partes de volta (ângulo 0 não passa por aqui).
   if (angleDeg !== 0 && kind !== 'solid' && kind !== 'none') {
     const a = (angleDeg * Math.PI) / 180;
@@ -159,46 +245,33 @@ export function hatchPartsOf(polys: Poly[], kind: HatchKind, color: string, pape
     };
   }
   const parts = emptyParts();
+  if (kind === 'none') return parts;
+  if (kind === 'solid') {
+    parts.fills.push({ polygons: polys, color });
+    return parts;
+  }
   const H = papel?.pitchMm ?? HATCH_PITCH_MM;
   // Estilo de prancha: a espessura da linha e do ponto vem do papel na escala da vista; sem ele, as de sempre.
   const lw = papel?.lineMm ?? LINE_MM;
   const dot = papel?.dotMm ?? DOT_MM;
-  if (kind === 'none') return parts;
-  if (kind === 'solid') parts.fills.push({ polygons: polys, color });
-  if (kind === 'dots') parts.fills.push(...dotsOf(polys, color, dot, H));
-  if (kind === 'diagonal' || kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, H, lw));
-  if (kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, H, lw));
-  if (kind === 'brick') {
-    // Alvenaria: família principal a 45° no passo base e a cruzada a −45° três vezes mais espaçada.
-    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, H, lw));
-    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, 3 * H, lw));
+  const p = kind === 'dots' ? (DOT_PITCH_MM / HATCH_PITCH_MM) * H : H;
+  const rings = polys.flat();
+  let dentro: ((x: number, y: number) => boolean) | undefined;
+  const squares: Poly[] = [];
+  const square = (q: SheetPoint, side: number): void => {
+    const h = side / 2;
+    const corners = [{ x: q.x - h, y: q.y - h }, { x: q.x + h, y: q.y - h }, { x: q.x + h, y: q.y + h }, { x: q.x - h, y: q.y + h }];
+    // Ponto que encosta na borda sairia pela metade: só entra o quadradinho inteiro dentro do polígono.
+    dentro ??= criarDentro(polys);
+    if (corners.every((c) => dentro!(c.x, c.y))) squares.push([corners]);
+  };
+  for (const f of hatchFamilies(kind)) {
+    familyStrokes(rings, f, p, (a, b, stroke) => {
+      if (stroke === 'line') parts.paths.push({ pts: [a, b], closed: false, widthMm: lw, color });
+      else if (stroke === 'point') square(a, POINT_FACTOR * dot);
+      else square({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dot);
+    });
   }
-  if (kind === 'concrete') {
-    // Concreto: poucas retas a 45° e a malha de pontos deslocada meio passo nas linhas ímpares.
-    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, 3 * H, lw));
-    parts.fills.push(...concreteDotsOf(polys, color, dot, 1.3, H));
-  }
-  if (kind === 'timber') parts.paths.push(...linesOf(polys, { x: 1, y: 0 }, color, 0.8 * H, lw));
-  if (kind === 'insulation') {
-    // Isolante: tracejado a 45° no passo base; pintado 1,5p, vazio 0,75p.
-    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, H, 1.5 * H, 0.75 * H, color, lw));
-  }
-  const prims = PRIM_HATCHES[kind];
-  if (prims) {
-    for (const pr of prims) {
-      if (pr.t === 'dots') {
-        parts.fills.push(...concreteDotsOf(polys, color, dot, pr.pitch, H));
-        continue;
-      }
-      const a = (pr.ang * Math.PI) / 180;
-      const dir = { x: Math.cos(a), y: Math.sin(a) };
-      if (pr.on === undefined || pr.off === undefined) parts.paths.push(...linesOf(polys, dir, color, pr.pitch * H, lw, (pr.shift ?? 0) * H));
-      else parts.paths.push(...dashedLinesOf(polys, dir, pr.pitch * H, pr.on * H, pr.off * H, color, lw, (pr.phase ?? 0) * H, (pr.shift ?? 0) * H));
-    }
-  }
-  if (kind === 'earth') {
-    // Terra: tracejado a −45° com passo 2p; pintado p, vazio p.
-    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, 2 * H, H, H, color, lw));
-  }
+  if (squares.length > 0) parts.fills.push({ polygons: squares, color });
   return parts;
 }

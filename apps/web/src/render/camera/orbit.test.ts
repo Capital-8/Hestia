@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { applyDelta } from '@hestia/plugin-api';
+import { FOLGA_DO_ZOOM } from '@hestia/render';
 import {
   CacheCaixas,
   caixaDaCena,
@@ -113,6 +114,47 @@ describe('zoomOrbita', () => {
     expect(distanciaOrbita(perto)).toBeGreaterThanOrEqual(CAMERA_TESTE.near * 2);
     const longe = zoomOrbita(CAMERA_TESTE, 1_000_000, { distanciaMax: 50 });
     expect(distanciaOrbita(longe)).toBeCloseTo(50, 8);
+  });
+
+  it('para na folga diante de uma parede e atravessa no passo seguinte (passoDoZoom)', () => {
+    const d0 = distanciaOrbita(CAMERA_TESTE);
+    const antes = zoomOrbita(CAMERA_TESTE, -100_000, { distanciaObstaculo: 4 });
+    expect(d0 - distanciaOrbita(antes)).toBeCloseTo(4 - FOLGA_DO_ZOOM, 6);
+    expect(antes.target).toEqual(CAMERA_TESTE.target);
+
+    const depois = zoomOrbita(antes, -120, { distanciaObstaculo: FOLGA_DO_ZOOM });
+    // Atravessou a parede: câmera avança além da face e o alvo acompanha à frente (2 m).
+    expect(distanciaOrbita(depois)).toBeCloseTo(2, 6);
+    expect(depois.target).not.toEqual(CAMERA_TESTE.target);
+  });
+
+  it('avança o alvo quando o alvo estava mais perto que a parede e volta para fora com mesmo N de passos', () => {
+    // Parede em x = 0 (face externa em x = -0.1, face interna em x = 0.1), parede oposta em x = 8.
+    const paredeExternaX = -0.1;
+    const paredeOpostaX = 8.0;
+    const obstaculoEm = (posX: number): number => (posX < paredeExternaX ? paredeExternaX - posX : paredeOpostaX - posX);
+    let cam = {
+      ...CAMERA_TESTE,
+      position: { x: -2.0, y: 0, z: 1.6 },
+      target: { x: -1.4, y: 0, z: 1.6 }, // alvo a 0.6 m, mais perto que a parede (1.9 m)
+    };
+    let atravessou = false;
+    let passos = 0;
+    for (let i = 0; i < 20 && !atravessou; i += 1) {
+      const obst = obstaculoEm(cam.position.x);
+      const posAntesX = cam.position.x;
+      cam = zoomOrbita(cam, -120, { distanciaObstaculo: obst, distanciaMin: 0.2 });
+      expect(cam.position.x).toBeGreaterThan(posAntesX);
+      passos += 1;
+      if (cam.position.x > paredeExternaX) atravessou = true;
+    }
+    expect(atravessou).toBe(true);
+    expect(cam.position.x).toBeGreaterThan(0.1);
+    for (let i = 0; i < passos; i += 1) {
+      cam = zoomOrbita(cam, 120, { distanciaObstaculo: obstaculoEm(cam.position.x), distanciaMin: 0.2 });
+    }
+    expect(cam.position.x).toBeLessThan(paredeExternaX);
+    expect(Math.abs(cam.position.x - -2.0)).toBeLessThan(1.0);
   });
 });
 

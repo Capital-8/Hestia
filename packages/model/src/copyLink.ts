@@ -16,10 +16,12 @@ import {
   isColumn,
   isBeam,
   isFooting,
+  isPile,
   type Ceiling,
   type Column,
   type Beam,
   type Footing,
+  type Pile,
   type Element,
   type Generic,
   type Id,
@@ -186,6 +188,9 @@ function syncOne(
     case 'railing':
       return null;
     case 'brise':
+    case 'planta':
+    case 'espalhamento':
+    case 'trepadeira':
       return null;
     // terreno e região de terreno: as cotas são absolutas e o terreno é um só para todos os níveis, então não entram no vínculo de andar-tipo.
     case 'pool':
@@ -227,7 +232,9 @@ function syncOne(
     case 'slab': {
       if (!isSlab(target)) return null;
       const { id: _id, kind: _kind, levelId: _levelId, order: _order, ...rest } = from;
-      return { type: 'updateElements', ids: [target.id], patch: rest };
+      const d = rest.direcaoArmadura;
+      const vigaId = d?.modo === 'viga' ? remapLinkedId(link, targetMember, d.vigaId) : undefined;
+      return { type: 'updateElements', ids: [target.id], patch: vigaId && d ? { ...rest, direcaoArmadura: { ...d, vigaId } } : rest };
     }
     case 'ceiling': {
       if (!isCeiling(target)) return null;
@@ -323,6 +330,12 @@ function syncOne(
         ...rest,
         columnId: remapLinkedId(link, targetMember, from.columnId ?? undefined) ?? null,
       };
+      return { type: 'updateElements', ids: [target.id], patch };
+    }
+    case 'pile': {
+      if (!isPile(target)) return null;
+      const { id: _id, kind: _kind, levelId: _levelId, order: _order, ...rest } = from;
+      const patch: Partial<Pile> = rest;
       return { type: 'updateElements', ids: [target.id], patch };
     }
     case 'furniture':

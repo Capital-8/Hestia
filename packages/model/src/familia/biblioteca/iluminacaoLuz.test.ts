@@ -17,7 +17,7 @@ const Z_LUZ: ReadonlyArray<readonly [string, number]> = [
   ['fam_luz_spot_embutir', -10],
   ['fam_luz_plafon', -10],
   ['fam_luz_pendente', -15],
-  ['fam_luz_arandela', 210],
+  ['fam_luz_arandela', 2110],
   ['fam_luz_piso', 1790],
   ['fam_luz_painel_led', -10],
   ['fam_luz_fita_led', -10],

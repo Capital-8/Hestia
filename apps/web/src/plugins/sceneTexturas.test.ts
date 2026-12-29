@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { montarCatalogo } from '@hestia/io';
 import type { Material } from '@hestia/model';
-import { texturasDoMaterial } from './sceneTexturas.ts';
+import { bytesDaTextura, texturasDoMaterial } from './sceneTexturas.ts';
 
 const catalogo = montarCatalogo([
   { key: 'textures/Bricks003/Color.jpg', size: 1, etag: 'c1' },
@@ -39,5 +39,21 @@ describe('texturas do material para o contrato de cena', () => {
     expect(texturasDoMaterial(comTextura('catalogo:Bricks003'), null, 'https://x.dev')).toBeNull();
     expect(texturasDoMaterial(comTextura('catalogo:Nada999'), catalogo, 'https://x.dev')).toBeNull();
     expect(texturasDoMaterial(comTextura('zip:abc'), catalogo, 'https://x.dev')).toBeNull();
+  });
+});
+
+describe('bytes de textura para suplementos', () => {
+  const textura = { id: 'Bricks003:color', mime: 'image/jpeg', hash: 'c1', uri: 'https://x.dev/textures/Bricks003/Color.jpg' };
+  it('baixa os bytes via fetch injetado e devolve mime + Uint8Array', async () => {
+    const fetch = async () => ({ ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer });
+    const r = await bytesDaTextura(textura, { fetch });
+    expect(r).toEqual({ mime: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]) });
+  });
+  it('URL não http(s), erro HTTP ou acima do limite devolvem null sem lançar', async () => {
+    const ok = async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(10) });
+    expect(await bytesDaTextura({ ...textura, uri: 'data:image/jpeg;base64,AA' }, { fetch: ok })).toBeNull();
+    expect(await bytesDaTextura(textura, { fetch: async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }) })).toBeNull();
+    expect(await bytesDaTextura(textura, { fetch: ok, maxBytes: 4 })).toBeNull();
+    expect(await bytesDaTextura(textura, { fetch: async () => { throw new Error('rede'); } })).toBeNull();
   });
 });

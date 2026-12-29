@@ -181,7 +181,7 @@ export const CUBE_HALF_PX = 32;
 
 /**
  * Distância (px) do observador ao plano do cubo quando a vista está em perspectiva: cinco meios lados. É a mesma
- * constante do `perspective(...)` do componente. Fica grande o bastante para o cubo não encostar no palco de 132 px
+ * constante do `perspective(...)` do componente. Fica grande o bastante para o cubo não encostar no palco de 168 px
  * (o canto mais próximo chega a ~59 px do centro) e pequena o bastante para a profundidade aparecer.
  */
 export const CUBE_PERSPECTIVE_PX = CUBE_HALF_PX * 5;

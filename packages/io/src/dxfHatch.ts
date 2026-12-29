@@ -1,22 +1,38 @@
-import type { HatchKind } from '@hestia/model';
+import { hatchLayers, type HatchKind, type HatchLayer, type TamanhoPeca } from '@hestia/model';
 import type { DxfPoint } from './dxf.ts';
 
 /**
- * Hachuras da região preenchida no DXF (entidade HATCH). Cada padrão vira famílias de retas paralelas, como o AutoCAD
- * guarda um padrão: ângulo, deslocamento entre retas sucessivas (ao longo e ao lado da reta) e tracejado. Os números são
- * múltiplos do passo base `p` (metros de desenho), os mesmos de `packages/render/src/plan/hatch*.ts`: o desenho do
- * arquivo tem a mesma cara da tela e da prancha. O `io` não depende do `render`, por isso a tabela mora aqui.
+ * Hachuras da região preenchida no DXF (entidade HATCH). Os padrões são os de `@hestia/model` (os mesmos da tela e da
+ * prancha); aqui só viram os códigos do arquivo e ganham o nome do padrão correspondente no AutoCAD.
  */
 export interface DxfPatternLine {
   /** Ângulo da reta, em graus. */
   angle: number;
-  /** Deslocamento entre retas sucessivas: ao longo da reta e ao lado dela (metros de desenho). */
-  offset: { along: number; across: number };
-  /** Tracejado: comprimento pintado (positivo) e vazio (negativo) alternados, em metros; vazio = reta contínua. */
+  /** Deslocamento entre retas sucessivas: vetor no desenho (códigos 45 e 46), já girado. */
+  offset: { x: number; y: number };
+  /** Tracejado: comprimento pintado (positivo), ponto (0) e vazio (negativo), em metros; vazio = reta contínua. */
   dashes: number[];
   /** Origem da reta base (metros de desenho). */
   base?: { x: number; y: number };
 }
+
+/** Nome do padrão no AutoCAD por camada de `hatchLayers`; as demais saem como `HESTIA_<TIPO>`. */
+const NOMES_EXPORTACAO: Readonly<Partial<Record<string, string>>> = {
+  aggregate: 'AR-CONC',
+  grains: 'AR-SAND',
+  pebbles: 'GRAVEL',
+  iron: 'ANSI31',
+  ironSpaced: 'ANSI31',
+  steel: 'ANSI32',
+  stone: 'ANSI33',
+  mesh: 'ANSI37',
+  lightMetal: 'ANSI38',
+  soil: 'EARTH',
+  batt: 'INSUL',
+  glass: 'GLASS',
+  wood: 'WOOD1',
+  water: 'WATER',
+};
 
 /**
  * Hachura (HATCH) de contornos fechados, o primeiro é o externo e os demais são furos. `solid` pinta com a cor; senão o
@@ -32,77 +48,86 @@ export interface DxfHatchEntity {
   /** Giro do padrão, em graus (código 52). */
   angle?: number;
   lines?: readonly DxfPatternLine[];
+  /** Escala do padrão (código 41): unidades de desenho por unidade do padrão. */
+  scale?: number;
   /** Cor própria `#rrggbb` (cor verdadeira, código 420); ausente = ByLayer. */
   rgb?: string;
 }
 
-interface Family {
-  ang: number;
-  pitch: number;
-  on?: number;
-  off?: number;
-  phase?: number;
-  shift?: number;
-  /** Pontos: traços curtos de `p / 4` em linhas horizontais de passo `pitch`, as ímpares deslocadas meio passo. */
-  dots?: boolean;
+/** Uma HATCH a gravar: nome do padrão, escala e linhas. */
+export interface DxfHatchPattern {
+  pattern: string;
+  scale: number;
+  lines: DxfPatternLine[];
 }
 
-const L = (ang: number, pitch: number, extra: Partial<Family> = {}): Family => ({ ang, pitch, ...extra });
-const D = (pitch: number): Family => ({ ang: 0, pitch, dots: true });
+function linesOf(layer: HatchLayer, p: number, angleDeg: number): DxfPatternLine[] {
+  const g = (angleDeg * Math.PI) / 180;
+  const c = Math.cos(g);
+  const s = Math.sin(g);
+  const turn = (v: { x: number; y: number }): { x: number; y: number } => ({ x: (c * v.x - s * v.y) * p, y: (s * v.x + c * v.y) * p });
+  return layer.families.map((f): DxfPatternLine => {
+    const base = turn(f.origin);
+    return {
+      angle: (((f.angle + angleDeg) % 360) + 360) % 360,
+      offset: turn(f.offset),
+      dashes: f.dashes.map((v) => v * p),
+      ...(base.x !== 0 || base.y !== 0 ? { base } : {}),
+    };
+  });
+}
 
-/** Famílias de cada padrão (passo base 1). */
-export const DXF_HATCH_FAMILIES: Partial<Record<HatchKind, readonly Family[]>> = {
-  diagonal: [L(45, 1)],
-  cross: [L(45, 1), L(-45, 1)],
-  dots: [{ ang: 0, pitch: 1, dots: true }],
-  gesso: [L(0, 1, { on: 10 / 16, off: 6 / 16 })],
-  brick: [L(45, 1), L(-45, 3)],
-  concrete: [L(45, 3), D(1.3)],
-  timber: [L(0, 0.8)],
-  insulation: [L(45, 1, { on: 1.5, off: 0.75 })],
-  earth: [L(-45, 2, { on: 1, off: 1 })],
-  cmu: [L(0, 3), L(90, 3)],
-  exposedBrick: [L(0, 1.5), L(90, 3, { on: 1.5, off: 1.5 })],
-  rcConcrete: [L(45, 3), D(1.3), L(135, 6, { on: 2, off: 1 })],
-  stone: [L(45, 2, { on: 1, off: 0.5 }), L(135, 3, { on: 0.75, off: 1.5, phase: 0.5 })],
-  gravel: [D(1), D(1.7)],
-  sand: [D(0.7)],
-  eps: [L(0, 1.2, { on: 0.3, off: 0.9 })],
-  woolZigzag: [L(45, 0.8, { on: 0.8, off: 0.8 }), L(135, 0.8, { on: 0.8, off: 0.8, phase: 0.8 })],
-  gypsum: [L(45, 2, { on: 3, off: 1 })],
-  timberEnd: [L(45, 2.4), L(135, 2.4)],
-  steel: [L(45, 0.5)],
-  horizontal: [L(0, 1)],
-  vertical: [L(90, 1)],
-  fill: [L(45, 1.5, { on: 2, off: 2 }), L(135, 1.5, { on: 2, off: 2, phase: 2 })],
-  grass: [L(65, 2.4, { on: 0.55, off: 2.45 }), L(90, 2.4, { on: 0.65, off: 2.35, phase: 0.25 }), L(115, 2.4, { on: 0.55, off: 2.45, phase: 0.5 })],
-  glass: [
-    L(45, 4, { on: 1.4, off: 4.6, phase: 0.4, shift: -0.35 }),
-    L(45, 4, { on: 2.2, off: 3.8, shift: 0 }),
-    L(45, 4, { on: 1.4, off: 4.6, phase: 0.4, shift: 0.35 }),
-  ],
-};
+/** Opções de exportação de um padrão no DXF: passo em metros, giro e tamanho real da peça. */
+export interface DxfHatchOptions {
+  p?: number;
+  angleDeg?: number;
+  tamanho?: TamanhoPeca;
+}
+
+const ehTamanho = (v: unknown): v is TamanhoPeca =>
+  typeof v === 'object' && v !== null && typeof (v as TamanhoPeca).larguraM === 'number' && typeof (v as TamanhoPeca).alturaM === 'number';
+
+function resolverDxf(
+  p: number | TamanhoPeca | DxfHatchOptions,
+  angleDeg: number | TamanhoPeca | DxfHatchOptions,
+  tamanho: TamanhoPeca | undefined,
+): { p: number; angleDeg: number; tamanho?: TamanhoPeca } {
+  if (typeof p === 'number') {
+    if (typeof angleDeg === 'number') return { p, angleDeg, ...(tamanho ? { tamanho } : {}) };
+    if (ehTamanho(angleDeg)) return { p, angleDeg: 0, tamanho: angleDeg };
+    const t = angleDeg.tamanho ?? tamanho;
+    return { p, angleDeg: angleDeg.angleDeg ?? 0, ...(t ? { tamanho: t } : {}) };
+  }
+  const ang = typeof angleDeg === 'number' ? angleDeg : 0;
+  if (ehTamanho(p)) return { p: 1, angleDeg: ang, tamanho: p };
+  return { p: p.p ?? 1, angleDeg: p.angleDeg ?? ang, ...(p.tamanho ? { tamanho: p.tamanho } : {}) };
+}
 
 /**
- * Retas do padrão `kind` para o passo base `p` (metros de desenho). Vazio para `solid` e `none` (o sólido é o padrão
- * SOLID da própria HATCH). O padrão fica no ângulo próprio; o giro do tipo vai no ângulo da HATCH (código 52).
+ * As HATCH do padrão `kind` para o passo base `p` (metros de desenho), giradas de `angleDeg`: uma por camada (concreto
+ * armado são duas, o agregado e as diagonais). Vazio para `solid` e `none`. Com `tamanho` real (metros), as retas já
+ * saem na peça pedida, em metros de desenho (o passo base é 1 m).
  */
-export function dxfPatternLines(kind: HatchKind, p: number): DxfPatternLine[] {
-  const fams = DXF_HATCH_FAMILIES[kind] ?? [];
-  return fams.map((f): DxfPatternLine => {
-    const a = (f.ang * Math.PI) / 180;
-    const n = { x: -Math.sin(a), y: Math.cos(a) };
-    // Origem da reta base deslocada ao lado (shift); a fase corre ao longo da reta.
-    const base = { x: n.x * (f.shift ?? 0) * p + Math.cos(a) * (f.phase ?? 0) * p, y: n.y * (f.shift ?? 0) * p + Math.sin(a) * (f.phase ?? 0) * p };
-    if (f.dots) {
-      const step = f.pitch * p;
-      const dot = p / 4;
-      // Linhas horizontais de passo `step`; a seguinte entra meio passo adiante (as ímpares deslocadas).
-      return { angle: 0, offset: { along: step / 2, across: step }, dashes: [dot, -(step - dot)] };
-    }
-    const dashes = f.on !== undefined && f.off !== undefined ? [f.on * p, -f.off * p] : [];
-    return { angle: f.ang, offset: { along: 0, across: f.pitch * p }, dashes, ...(base.x !== 0 || base.y !== 0 ? { base } : {}) };
-  });
+export function dxfHatchPatterns(kind: HatchKind, p: number | TamanhoPeca | DxfHatchOptions, angleDeg: number | TamanhoPeca | DxfHatchOptions = 0, tamanho?: TamanhoPeca): DxfHatchPattern[] {
+  const a = resolverDxf(p, angleDeg, tamanho);
+  const tam = a.tamanho && Number.isFinite(a.tamanho.larguraM) && Number.isFinite(a.tamanho.alturaM) && a.tamanho.larguraM > 0 && a.tamanho.alturaM > 0 ? a.tamanho : undefined;
+  if (tam) {
+    return hatchLayers(kind, tam).map((layer) => ({
+      pattern: NOMES_EXPORTACAO[layer.key] ?? `HESTIA_${kind.toUpperCase()}`,
+      scale: 1,
+      lines: linesOf(layer, 1, a.angleDeg),
+    }));
+  }
+  return hatchLayers(kind).map((layer) => ({
+    pattern: NOMES_EXPORTACAO[layer.key] ?? `HESTIA_${kind.toUpperCase()}`,
+    scale: layer.scale * a.p,
+    lines: linesOf(layer, a.p, a.angleDeg),
+  }));
+}
+
+/** Todas as retas do padrão `kind` (as camadas juntas), no passo `p` ou no tamanho real da peça. */
+export function dxfPatternLines(kind: HatchKind, p: number | TamanhoPeca | DxfHatchOptions, angleDeg: number | TamanhoPeca | DxfHatchOptions = 0, tamanho?: TamanhoPeca): DxfPatternLine[] {
+  return dxfHatchPatterns(kind, p, angleDeg, tamanho).flatMap((h) => h.lines);
 }
 
 /** Corpo da entidade HATCH (depois do cabeçalho comum e do ponto de elevação): padrão, contornos e linhas do padrão. */
@@ -140,7 +165,7 @@ export function writeHatch(
   rec(76, 1);
   if (e.solid !== true) {
     rec(52, fmt(e.angle ?? 0));
-    rec(41, fmt(1));
+    rec(41, fmt(e.scale ?? 1));
     rec(77, 0);
     const lines = e.lines ?? [];
     rec(78, lines.length);
@@ -148,8 +173,8 @@ export function writeHatch(
       rec(53, fmt(ln.angle));
       rec(43, len(ln.base?.x ?? 0));
       rec(44, len(ln.base?.y ?? 0));
-      rec(45, len(ln.offset.along));
-      rec(46, len(ln.offset.across));
+      rec(45, len(ln.offset.x));
+      rec(46, len(ln.offset.y));
       rec(79, ln.dashes.length);
       for (const d of ln.dashes) rec(49, len(d));
     }

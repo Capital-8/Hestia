@@ -1,6 +1,7 @@
 import { arcFromSagitta, dist } from '@hestia/geom';
 import { criarCacheLista, criarCachePorNivel } from './nivelCache.ts';
 import { spanTypeOf } from './openingNominal.ts';
+import { idCatalogoNeutro } from './migrarIdsCatalogo.ts';
 import { profileMax } from './profile.ts';
 import { DEFAULT_VIEW_RANGE, type ViewRange } from './viewRange.ts';
 import { isOpening, isRamp, isStair, isWall, type Id, type Level, type Opening, type OpeningType, type Project, type Ramp, type Stair, type Wall, type WallType } from './types.ts';
@@ -101,12 +102,60 @@ export const wallArc = (w: Wall) => arcFromSagitta(w.a, w.b, w.sag);
 /** Comprimento do eixo (comprimento de arco nas paredes curvas). */
 export const wallLength = (w: Wall): number => wallArc(w)?.length ?? dist(w.a, w.b);
 
-export const levelElevation = (p: Project, levelId: Id): number =>
-  p.levels.find((l) => l.id === levelId)?.elevation ?? 0;
+/**
+ * Índice por id de nível, guardado por lista de níveis (`p.levels`). O projeto é imutável e compartilha o mesmo array
+ * de níveis entre edições de elementos; a validação por posição confere se a lista mudou no lugar (testes/importadores
+ * mutáveis) sem voltar à busca linear. `levelElevation` é chamada dentro dos laços de armaduras e vigas dezenas de
+ * milhares de vezes: antes cada chamada percorria `p.levels.find`.
+ */
+interface NivelNoIndice {
+  indice: number;
+  nivel: Level;
+}
+
+const indicesDeNiveis = new WeakMap<readonly Level[], Map<Id, NivelNoIndice>>();
+const estatisticasNiveis = { montagens: 0 };
+
+/** Contadores do índice de níveis (montagens do mapa por id), para testes de fluidez. */
+export function estatisticasIndiceNiveis(): { montagens: number } {
+  return { ...estatisticasNiveis };
+}
+
+export function zerarEstatisticasIndiceNiveis(): void {
+  estatisticasNiveis.montagens = 0;
+}
+
+function montarIndiceDeNiveis(levels: readonly Level[]): Map<Id, NivelNoIndice> {
+  estatisticasNiveis.montagens += 1;
+  const mapa = new Map<Id, NivelNoIndice>();
+  for (let i = 0; i < levels.length; i++) {
+    const nivel = levels[i]!;
+    // Como `Array.prototype.find`: em ids repetidos vale a primeira ocorrência.
+    if (!mapa.has(nivel.id)) mapa.set(nivel.id, { indice: i, nivel });
+  }
+  return mapa;
+}
+
+function nivelPorId(p: Project, levelId: Id): Level | undefined {
+  const levels = p.levels;
+  let mapa = indicesDeNiveis.get(levels);
+  if (!mapa) {
+    mapa = montarIndiceDeNiveis(levels);
+    indicesDeNiveis.set(levels, mapa);
+  }
+  const achado = mapa.get(levelId);
+  if (achado && levels[achado.indice] === achado.nivel && achado.nivel.id === levelId) return achado.nivel;
+  // Lista alterada no lugar ou id novo: refaz o índice da lista e responde pelo valor atual.
+  mapa = montarIndiceDeNiveis(levels);
+  indicesDeNiveis.set(levels, mapa);
+  return mapa.get(levelId)?.nivel;
+}
+
+export const levelElevation = (p: Project, levelId: Id): number => nivelPorId(p, levelId)?.elevation ?? 0;
 
 /** Intervalo de vista do nível; o padrão se o nível não existir. */
 export const viewRangeOf = (p: Project, levelId: Id): ViewRange =>
-  p.levels.find((l) => l.id === levelId)?.viewRange ?? { ...DEFAULT_VIEW_RANGE };
+  nivelPorId(p, levelId)?.viewRange ?? { ...DEFAULT_VIEW_RANGE };
 
 /** Campos de cota de uma parede; a candidata de sobreposição também passa por aqui antes de entrar no projeto. */
 export type WallElevationInput = Pick<Wall, 'levelId' | 'baseOffset' | 'topLevelId' | 'topOffset' | 'height'>;
@@ -160,7 +209,7 @@ export const materialUsage = (p: Project, materialId: Id): number => {
 
 /** Nível de menor elevação estritamente acima do nível dado, ou null (sem nível acima ou nível inexistente). */
 export function levelAbove(p: Project, levelId: Id): Level | null {
-  const base = p.levels.find((l) => l.id === levelId);
+  const base = nivelPorId(p, levelId);
   if (!base) return null;
   let best: Level | null = null;
   for (const l of p.levels) if (l.elevation > base.elevation && (!best || l.elevation < best.elevation)) best = l;
@@ -169,7 +218,7 @@ export function levelAbove(p: Project, levelId: Id): Level | null {
 
 /** Nível de topo efetivo da escada: o explícito (topLevelId) ou o imediatamente acima; null se não houver. */
 export function stairTopLevel(p: Project, s: Stair): Level | null {
-  if (s.topLevelId !== null) return p.levels.find((l) => l.id === s.topLevelId) ?? null;
+  if (s.topLevelId !== null) return nivelPorId(p, s.topLevelId) ?? null;
   return levelAbove(p, s.levelId);
 }
 
@@ -191,7 +240,7 @@ export const stairTypeUsage = (p: Project, typeId: Id): number => stairs(p).filt
 
 /** Nível de topo efetivo da rampa: o explícito (topLevelId) ou o imediatamente acima; null se não houver. */
 export function rampTopLevel(p: Project, r: Ramp): Level | null {
-  if (r.topLevelId !== null) return p.levels.find((l) => l.id === r.topLevelId) ?? null;
+  if (r.topLevelId !== null) return nivelPorId(p, r.topLevelId) ?? null;
   return levelAbove(p, r.levelId);
 }
 
@@ -209,4 +258,4 @@ export const ramps = criarCacheLista(isRamp);
 export const rampsOnLevel = criarCachePorNivel(isRamp);
 
 /** Quantas rampas usam o tipo de rampa. */
-export const rampTypeUsage = (p: Project, typeId: Id): number => ramps(p).filter((r) => r.typeId === typeId).length;
+export const rampTypeUsage = (p: Project, typeId: Id): number => ramps(p).filter((r) => idCatalogoNeutro(r.typeId) === idCatalogoNeutro(typeId)).length;

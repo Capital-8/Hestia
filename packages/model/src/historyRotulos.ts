@@ -79,6 +79,26 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir tipo de rampa';
     case 'addPool':
       return 'Criar piscina';
+    case 'addPlanta':
+      return 'Inserir planta';
+    case 'updatePlanta':
+      return 'Alterar planta';
+    case 'deletePlanta':
+      return 'Excluir planta';
+    case 'addEspalhamento':
+      return 'Espalhar plantas';
+    case 'updateEspalhamento':
+      return 'Alterar espalhamento de plantas';
+    case 'deleteEspalhamento':
+      return 'Excluir espalhamento de plantas';
+    case 'addTrepadeira':
+      return 'Criar trepadeira';
+    case 'updateTrepadeira':
+      return 'Alterar trepadeira';
+    case 'deleteTrepadeira':
+      return 'Excluir trepadeira';
+    case 'setVento':
+      return 'Alterar vento';
     case 'addBrise':
       return 'Criar brise';
     case 'updateBrise':
@@ -121,6 +141,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return c.copy ? 'Copiar' : c.transform.kind === 'translate' ? 'Mover' : c.transform.kind === 'rotate' ? 'Rotacionar' : 'Espelhar';
     case 'splitWall':
       return 'Dividir parede';
+    case 'splitSlabByBeams':
+      return 'Dividir laje pelas vigas';
     case 'deleteElements':
       return 'Excluir';
     case 'upsertWallType':
@@ -229,6 +251,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Padrões do projeto';
     case 'setSettings':
       return 'Configurações do projeto';
+    case 'setEscalasDetalhamento':
+      return 'Alterar escalas do detalhamento';
+    case 'setEscalasDetalhamentoElemento':
+      return 'Alterar escala do detalhamento';
     case 'setDimensionStyle':
       return 'Estilo de cotas';
     case 'upsertDimensionFamily':
@@ -251,6 +277,16 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Família de rótulo de ambiente padrão';
     case 'setMarks':
       return 'Numerar marcas';
+    case 'setMarcasEstruturais':
+      return 'Numerar marcas';
+    case 'setMarcaEstrutural':
+      return 'Editar marca estrutural';
+    case 'trocarMarcasEstruturais':
+      return 'Trocar marcas estruturais';
+    case 'setElementArmadura':
+      return 'Editar armadura do elemento';
+    case 'setArmaduraPosicoes':
+      return 'Renumerar posições da tabela de ferros';
     case 'setDxfLayerStyle':
       return 'Editar camada do DXF';
     case 'resetDxfLayers':
@@ -337,6 +373,9 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir vista da prancha';
     case 'setSheetOrder':
       return 'Reordenar pranchas';
+    case 'setStampFields':
+      return 'Editar campos do carimbo';
+    case 'setTitleData':
     case 'upsertStampTemplate':
       return 'Salvar modelo de carimbo';
     case 'removeStampTemplate':
@@ -355,6 +394,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Gravar dados do plugin';
     case 'deletePluginData': // SUPLEMENTOS:
       return 'Remover dados do plugin';
+    case 'setElementPluginData': // SUPLEMENTOS: dados do plugin por elemento
+      return 'Gravar dados do plugin no elemento';
+    case 'deleteElementPluginData': // SUPLEMENTOS: dados do plugin por elemento
+      return 'Remover dados do plugin no elemento';
     case 'addView3DPoint':
       return 'Salvar ponto de vista 3D';
     case 'updateView3DPoint':
@@ -493,10 +536,16 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir tipo de viga';
     case 'addFooting':
       return 'Criar sapata';
+    case 'addPile':
+      return 'Criar estaca';
     case 'upsertFootingType':
       return 'Editar tipo de sapata';
     case 'deleteFootingType':
       return 'Excluir tipo de sapata';
+    case 'upsertPileType':
+      return 'Editar tipo de estaca';
+    case 'deletePileType':
+      return 'Excluir tipo de estaca';
     case 'upsertTextFamily':
       return 'Editar família de texto';
     case 'removeTextFamily':
@@ -538,6 +587,18 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'deleteComponentGroup':
     case 'moveComponentGroup':
     case 'rotateComponentGroup':
+    case 'addModuloQuadro':
+    case 'removeModuloQuadro':
+    case 'moveModuloQuadro':
+    case 'updateModuloQuadro':
+    case 'setModulosQuadro':
+    case 'setTrilhosQuadro':
+    case 'setBarramentosQuadro':
+    case 'setLigacoesQuadro':
+    case 'setPentesQuadro':
+    case 'setCoresLigacoesQuadro':
+    case 'setFiosQuadro':
+    case 'setConfigFiacaoQuadro':
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':
@@ -551,6 +612,7 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'removePontoCircuito':
     case 'moveCircuitoEletrico':
     case 'renameQuadroEletrico':
+    case 'setUsoQuadroEletrico':
       return circuitoCommandLabel(c);
     case 'setTipoTubulacaoEdicao':
     case 'setNotaProjeto':
@@ -567,6 +629,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'updateRotaFuga':
     case 'removeRotaFuga':
     case 'setFiltroSistemaVista':
+    case 'setPreventivoEspecificacao':
+    case 'setPreventivoNotasGerais':
       return mep029CommandLabel(c);
     case 'setFacePaint':
       return 'Pintar face';

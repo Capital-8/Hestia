@@ -30,6 +30,8 @@ struct DdgiFrame {
 @group(0) @binding(5) var depth_out: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(6) var depth_prev: texture_2d<f32>;
 
+// spec: espelho de `params.rs::DDGI_BOUNCE_WARMUP_PASSES`.
+const DDGI_BOUNCE_WARMUP: f32 = 3.0;
 const DDGI_IRRAD_INNER: u32 = 6u;
 const DDGI_IRRAD_TILE: u32 = 8u;
 const DDGI_DEPTH_INNER: u32 = 14u;
@@ -116,8 +118,11 @@ fn cs_ddgi_irradiance(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invo
         } else {
             let curr_lin = select(vec3<f32>(0.0), sum / w_sum, w_sum > 1e-5);
             let curr = sqrt(max(curr_lin, vec3<f32>(0.0)));
+            // As primeiras passadas partem do volume vazio (ainda sem os rebatimentos): ficam fora da média, senão
+            // o valor congelado em repouso sai escuro. Espelho de `ddgi_cpu::probe_history_weight`.
+            let counted = max(prev_count - DDGI_BOUNCE_WARMUP, 0.0);
             let raw_hyst = prev_count / (prev_count + 1.0);
-            let warm_hyst = select(raw_hyst, min(raw_hyst, 0.35), prev_count < 3.0);
+            let warm_hyst = select(counted / (counted + 1.0), min(raw_hyst, 0.35), prev_count < DDGI_BOUNCE_WARMUP);
             let hyst = min(warm_hyst, ddgi.params.x);
             tile_irrad[lid.y * DDGI_IRRAD_TILE + lid.x] = vec4<f32>(mix(curr, prev, hyst), 1.0);
         }
@@ -227,15 +232,23 @@ fn cs_ddgi_depth(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocatio
             offset = offset - closest_front_dir * min(min_front - closest_front_t, min_step * 0.25);
         }
         offset = clamp(offset, -limit, limit);
+        // A sonda só muda de lugar antes de a irradiância começar a contar (`DDGI_BOUNCE_WARMUP`): relocar durante a
+        // média misturava amostras de dois lugares e o destino final dependia dos raios sorteados em cada visita.
+        let settling = floor(abs(probe_offsets[probe_idx].w)) < DDGI_BOUNCE_WARMUP;
+        if (!settling) {
+            offset = prev_offset;
+        }
         // Só fica inativa a sonda que continua presa: o passo limitado não chegou a atravessar a
         // face de costas (sólido mais grosso que ±0,45 do espaçamento). Uma sonda realocada para
         // fora volta a valer no mesmo passo, sem célula morta no teto/laje.
         let crossed = back_frac <= DDGI_BACKFACE_THRESHOLD || dot(offset, closest_back_dir) >= closest_back_t + 1e-3;
         let moved = offset - prev_offset;
-        let reset_history = back_frac > DDGI_BACKFACE_THRESHOLD && crossed && dot(moved, moved) > 4e-4;
+        let reset_history = settling && back_frac > DDGI_BACKFACE_THRESHOLD && crossed && dot(moved, moved) > 4e-4;
         // 0,4: floor(0,4)=0 força hyst=0 no passo seguinte após realocar e <=0,5 oculta o cache vazio até lá.
         let next_count = select(min(floor(abs(probe_offsets[probe_idx].w)) + 1.0, 48.0), 0.4, reset_history);
-        let active_state = select(next_count, -next_count, !crossed);
+        // Assentada, a sonda mantém a classificação (dentro de sólido ou não) decidida com o mesmo lugar.
+        let inside = select(probe_offsets[probe_idx].w < 0.0, !crossed, settling);
+        let active_state = select(next_count, -next_count, inside);
         probe_offsets[probe_idx] = vec4<f32>(offset, active_state);
     }
 }

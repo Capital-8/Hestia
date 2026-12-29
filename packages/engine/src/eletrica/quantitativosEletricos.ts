@@ -1,10 +1,15 @@
 import {
+  compararNomeEmOrdemNumerica,
+  familiaDaBiblioteca,
   isComponent,
+  materiaisDosQuadrosDoProjeto,
   listarQuadros,
   posicoesDoQuadro,
   ROTULO_TIPO_CIRCUITO,
+  tamanhoCaixaEmbutida,
   totalDoCircuito,
   type CircuitoEletrico,
+  type MateriaisQuadroProjeto,
   type Component,
   type Id,
   type Project,
@@ -136,6 +141,8 @@ export interface QuantitativosEletricos {
   /** Peças sem família reconhecida. */
   outros: LinhaTipo[];
   circuitos: QuantitativosCircuito[];
+  /** Lista de materiais dos quadros (módulos por tipo/corrente), presente quando há quadros montados. */
+  materiaisQuadros?: MateriaisQuadroProjeto[];
 }
 
 const VAZIO_PONTOS = (): ContagemPontos => ({ tomadas: 0, interruptores: 0, luminarias: 0, outros: 0 });
@@ -165,7 +172,20 @@ const ordemBitola = (a: number | null, b: number | null): number => {
   return a - b;
 };
 
-const nomeDaFamilia = (p: Project, familiaId: Id): string => p.componentFamilies?.[familiaId]?.nome ?? familiaId;
+const nomeDaFamilia = (p: Project, familiaId: Id): string => p.componentFamilies?.[familiaId]?.nome ?? familiaDaBiblioteca(familiaId)?.nome ?? familiaId;
+
+/** Caixa embutida da peça nova (ficha elet-caixa-encaixe): a família declara o tamanho e o componente veio no modo conjunto. */
+function caixaEmbutidaDaPeca(p: Project, c: Component): Id | null {
+  if (c.caixaEmbutida !== true) return null;
+  if (c.caixaId !== undefined && isComponent(p.elements[c.caixaId])) return null;
+  const f = p.componentFamilies?.[c.familyId];
+  if (!f || f.caixaEmbutida === undefined) return null;
+  const env = resolverComponente(p, c).env as Readonly<Record<string, unknown>>;
+  const L = typeof env['L'] === 'number' ? env['L'] : undefined;
+  const tamanho = tamanhoCaixaEmbutida(f, L);
+  if (tamanho === null) return null;
+  return tamanho === '4x2' ? 'fam_caixa_4x2' : 'fam_caixa_4x4';
+}
 
 /** Acumula as peças de uma lista de componentes nas linhas de eletroduto, curva, luva, caixa e outros. */
 interface Acumulador {
@@ -270,15 +290,19 @@ export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletri
   for (const c of componentes) {
     const classe = classeDoPonto(p, c);
     if (classe !== null) acumula(geral, p, c, classe);
+    const caixaEmbutida = caixaEmbutidaDaPeca(p, c);
+    if (caixaEmbutida !== null) somaTipo(geral.caixas, p, caixaEmbutida);
   }
 
   const quadros: QuadroQuantitativo[] = listarQuadros(p).map((q) => ({ id: q.id, nome: q.nome, posicoes: posicoesDoQuadro(p, q.componente) ?? null }));
 
   const circuitos = Object.values(p.circuitosEletricos ?? {})
-    .sort((x, y) => x.nome.localeCompare(y.nome) || (x.id < y.id ? -1 : 1))
+    .sort((x, y) => compararNomeEmOrdemNumerica(x.nome, y.nome) || (x.id < y.id ? -1 : 1))
     .map((c) => quantitativosDoCircuito(p, c, quadros));
 
+  const materiaisQuadros = materiaisDosQuadrosDoProjeto(p);
   return {
+    ...(materiaisQuadros.length > 0 ? { materiaisQuadros } : {}),
     eletrodutos: listaEletrodutos(geral.eletrodutos),
     ...(geral.corrugados.size > 0 ? { corrugados: listaCorrugados(geral.corrugados) } : {}),
     ...(geral.cortes.size > 0 ? barrasSeHouver(p, geral.cortes) : {}),
@@ -305,6 +329,8 @@ function quantitativosDoCircuito(p: Project, c: CircuitoEletrico, quadros: reado
     else if (classe === 'interruptor') acc.pontos.interruptores += 1;
     else if (classe === 'luminaria') acc.pontos.luminarias += 1;
     else acc.pontos.outros += 1;
+    const caixaEmbutida = caixaEmbutidaDaPeca(p, comp);
+    if (caixaEmbutida !== null) somaTipo(acc.caixas, p, caixaEmbutida);
   }
   for (const id of pecas) {
     const comp = p.elements[id];

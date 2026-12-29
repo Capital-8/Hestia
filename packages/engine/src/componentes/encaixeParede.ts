@@ -38,8 +38,12 @@ interface Candidato {
   indice: number;
   /** Direção unitária de a→b. */
   d: Vec2;
+  /** Comprimento (m) do segmento da face. */
+  comprimento: number;
   /** Normal unitária à esquerda de a→b (lado livre). */
   n: Vec2;
+  /** Coordenada de a ao longo de d (a · d): origem do referencial relativo da face. */
+  origem: number;
   /** Coordenada da face ao longo de n (qualquer ponto da face · n). */
   desloc: number;
   /** Distância (m) do fundo à face antes do encaixe. */
@@ -73,10 +77,12 @@ function candidato(
 
   // O lado livre vale se o CENTRO do móvel ou o CURSOR (referência da pose) está nele. Só o centro fazia a peça perto da parede ser
   // rejeitada na face interna (o centro já entrou na espessura) e encaixar na face externa; com o cursor como alternativa, ela fica na
-  // face mais próxima de quem está movendo, mesmo com o fundo dentro da parede.
+  // face mais próxima de quem está movendo, mesmo com o fundo dentro da parede. O cursor exatamente sobre a linha da face conta como
+  // livre (tolerância de projeção): clicar na face norte com a peça de frente para o lado livre e a caixa a avançar para o sólido não
+  // pode ser confundido com cursor atrás da face — caso contrário a peça nem encaixa e fica dentro da parede (inclusive no canto).
   if (!travado) {
     const centroLivre = (centro.x - f.a.x) * n.x + (centro.y - f.a.y) * n.y > 0;
-    const cursorLivre = (referencia.x - f.a.x) * n.x + (referencia.y - f.a.y) * n.y > 0;
+    const cursorLivre = (referencia.x - f.a.x) * n.x + (referencia.y - f.a.y) * n.y >= -TOL_PROJECAO;
     if (!centroLivre && !cursorLivre) return null;
   }
 
@@ -94,11 +100,52 @@ function candidato(
   return {
     indice: i,
     d,
+    comprimento: comp,
     n,
+    origem: f.a.x * d.x + f.a.y * d.y,
     desloc: f.a.x * n.x + f.a.y * n.y,
     distancia: distFundo,
     criterio: distanciaMedida,
   };
+}
+
+/** Tolerância (m) para reconhecer um extremo de face encostado em outra face (quina de paredes). */
+const TOL_QUINA = 0.35;
+
+/**
+ * Pontos de quina nos dois extremos da face `i`: a coordenada `s` (m, de a para b) onde outra face não paralela cruza
+ * a reta desta face perto de cada extremo. `inicio` é o limite do lado de a (recuo mínimo = meia largura a partir dele) e
+ * `fim` o limite do lado de b; `null` quando aquele extremo é livre. Em cada lado fica o limite mais restritivo (a face
+ * interna da parede vizinha, não a externa).
+ */
+function quinasDaFace(faces: readonly FaceDeParede[], i: number): { inicio: number | null; fim: number | null } {
+  const f = faces[i]!;
+  const dx = f.b.x - f.a.x;
+  const dy = f.b.y - f.a.y;
+  const comp = Math.hypot(dx, dy);
+  if (comp === 0) return { inicio: null, fim: null };
+  const d: Vec2 = { x: dx / comp, y: dy / comp };
+  let inicio: number | null = null;
+  let fim: number | null = null;
+  for (let j = 0; j < faces.length; j++) {
+    if (j === i) continue;
+    const g = faces[j]!;
+    const ex = g.b.x - g.a.x;
+    const ey = g.b.y - g.a.y;
+    const gc = Math.hypot(ex, ey);
+    if (gc === 0) continue;
+    const e: Vec2 = { x: ex / gc, y: ey / gc };
+    const denom = d.x * e.y - d.y * e.x;
+    if (Math.abs(denom) < 1e-9) continue; // paralelas (as duas faces da mesma parede) não formam quina
+    const rx = g.a.x - f.a.x;
+    const ry = g.a.y - f.a.y;
+    const s = (rx * e.y - ry * e.x) / denom;
+    const t = (rx * d.y - ry * d.x) / denom;
+    if (t < -TOL_QUINA || t > gc + TOL_QUINA) continue;
+    if (Math.abs(s) <= TOL_QUINA) inicio = inicio === null ? s : Math.max(inicio, s);
+    if (Math.abs(s - comp) <= TOL_QUINA) fim = fim === null ? s : Math.min(fim, s);
+  }
+  return { inicio, fim };
 }
 
 /**
@@ -138,17 +185,41 @@ export function encaixarNaParede(
   // Com essa rotação, o ponto local (x, y) fica em p − (mx)·d − y·n (mx = x espelhado se `mirrored`).
   // Encostar o fundo: p · n = desloc + fundoY. Preservar o centro ao longo da face: p · d = centro · d + mx.
   const mx = pose.mirrored ? -centroLocalX : centroLocalX;
-  const aoLongoCentro = centro.x * melhor.d.x + centro.y * melhor.d.y + mx;
+  const largura = Math.max(0, caixa.max[0] - caixa.min[0]);
+  // `quinasDaFace` mede `s` relativo ao início da face (a→b); converte o centro para o mesmo referencial antes de limitar e
+  // volta para o mundo somando a origem (a · d). Misturar os dois referenciais levava ao canto errado em paredes fora da origem.
+  let centroAoLongo = centro.x * melhor.d.x + centro.y * melhor.d.y;
+  let naoCoube = false;
+  if (largura > 0) {
+    const quinas = quinasDaFace(faces, melhor.indice);
+    if (quinas.inicio !== null || quinas.fim !== null) {
+      const meia = largura / 2;
+      const minimo = quinas.inicio !== null ? quinas.inicio + meia : -Infinity;
+      const maximo = quinas.fim !== null ? quinas.fim - meia : Infinity;
+      const centroRelativo = centroAoLongo - melhor.origem;
+      if (minimo > maximo) {
+        // O trecho entre as quinas é menor que a peça: fica no ponto mais próximo válido (meio do trecho) e o chamador
+        // avisa na barra de status.
+        centroAoLongo = (minimo + maximo) / 2 + melhor.origem;
+        naoCoube = true;
+      } else {
+        // Em quina a peça encosta numa face só, recuada meia largura do canto para não entrar na parede vizinha.
+        centroAoLongo = Math.min(maximo, Math.max(minimo, centroRelativo)) + melhor.origem;
+      }
+    }
+  }
+  const aoLongoPose = centroAoLongo + mx;
   const naNormal = melhor.desloc + fundoY;
   return {
     pose: {
-      x: aoLongoCentro * melhor.d.x + naNormal * melhor.n.x,
-      y: aoLongoCentro * melhor.d.y + naNormal * melhor.n.y,
+      x: aoLongoPose * melhor.d.x + naNormal * melhor.n.x,
+      y: aoLongoPose * melhor.d.y + naNormal * melhor.n.y,
       rotation,
       mirrored: pose.mirrored,
       z: pose.z,
     },
     face: melhor.indice,
     distancia: Math.max(0, melhor.distancia),
+    ...(naoCoube ? { naoCoube: true } : {}),
   };
 }

@@ -51,7 +51,13 @@ fn carregar(pasta: &str) -> Caso {
     }
     let centro = [(mn[0] + mx[0]) / 2.0, (mn[1] + mx[1]) / 2.0, mn[2].max(0.0)];
     let raio = ((mx[0] - mn[0]).powi(2) + (mx[1] - mn[1]).powi(2)).sqrt() / 2.0;
-    Caso { snapshot: cena["snapshot"].clone(), camera, settings, centro, raio }
+    Caso {
+        snapshot: cena["snapshot"].clone(),
+        camera,
+        settings,
+        centro,
+        raio,
+    }
 }
 
 fn aplicar(estado: &mut SceneState, canal: &mut SceneChannel, caso: &Caso, seq: u32) {
@@ -133,7 +139,11 @@ fn pct(v: &mut [f64], q: f64) -> f64 {
 fn rss_mb() -> f64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()
-        .and_then(|s| s.lines().find(|l| l.starts_with("VmRSS")).and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok()))
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("VmRSS"))
+                .and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok())
+        })
         .unwrap_or(0.0)
         / 1024.0
 }
@@ -155,7 +165,9 @@ fn fdinfo_mb() -> (f64, f64) {
     if let Ok(rd) = std::fs::read_dir("/proc/self/fd") {
         for f in rd.flatten() {
             let n = f.file_name().to_string_lossy().to_string();
-            let Ok(txt) = std::fs::read_to_string(format!("/proc/self/fdinfo/{n}")) else { continue };
+            let Ok(txt) = std::fs::read_to_string(format!("/proc/self/fdinfo/{n}")) else {
+                continue;
+            };
             if !txt.contains("drm-driver") {
                 continue;
             }
@@ -190,7 +202,13 @@ impl Amostrador {
         if let Some(f) = f.as_mut() {
             writeln!(f, "t_s,rotulo,rss_mb,vram_proc_mb,gtt_proc_mb,vram_placa_mb,gtt_placa_mb").unwrap();
         }
-        Self { csv: f, t0: Instant::now(), ultimo: Instant::now() - Duration::from_secs(99), rotulo: String::new(), serie: vec![] }
+        Self {
+            csv: f,
+            t0: Instant::now(),
+            ultimo: Instant::now() - Duration::from_secs(99),
+            rotulo: String::new(),
+            serie: vec![],
+        }
     }
     fn tique(&mut self, cada: Duration) {
         if self.ultimo.elapsed() < cada {
@@ -223,11 +241,19 @@ impl Metricas {
         let engasgos = self.intervalos.iter().filter(|x| **x > 50.0).count();
         let tk50 = self.ticks.iter().filter(|x| **x > 50.0).count();
         let fps = self.quadros as f64 / self.secs.max(1e-9);
-        let (i50, i95, i99, imax) = (pct(&mut self.intervalos.clone(), 0.5), pct(&mut self.intervalos.clone(), 0.95), pct(&mut self.intervalos.clone(), 0.99), pct(&mut self.intervalos.clone(), 1.0));
-        let (t50, t95, t99, tmax) = (pct(&mut self.ticks.clone(), 0.5), pct(&mut self.ticks.clone(), 0.95), pct(&mut self.ticks.clone(), 0.99), pct(&mut self.ticks.clone(), 1.0));
-        println!(
-            "| {nome} | {fps:.1} | {i50:.1} | {i95:.1} | {i99:.1} | {imax:.0} | {engasgos} | {t50:.2} | {t95:.2} | {t99:.2} | {tmax:.0} | {tk50} |"
+        let (i50, i95, i99, imax) = (
+            pct(&mut self.intervalos.clone(), 0.5),
+            pct(&mut self.intervalos.clone(), 0.95),
+            pct(&mut self.intervalos.clone(), 0.99),
+            pct(&mut self.intervalos.clone(), 1.0),
         );
+        let (t50, t95, t99, tmax) = (
+            pct(&mut self.ticks.clone(), 0.5),
+            pct(&mut self.ticks.clone(), 0.95),
+            pct(&mut self.ticks.clone(), 0.99),
+            pct(&mut self.ticks.clone(), 1.0),
+        );
+        println!("| {nome} | {fps:.1} | {i50:.1} | {i95:.1} | {i99:.1} | {imax:.0} | {engasgos} | {t50:.2} | {t95:.2} | {t99:.2} | {tmax:.0} | {tk50} |");
     }
 }
 
@@ -249,7 +275,18 @@ impl Sessao {
         aplicar(&mut estado, &mut canal, caso, 2);
         let r = PreviewRenderer::open().expect("abrir prévia (GPU)");
         let ms = t.elapsed().as_secs_f64() * 1000.0;
-        (Self { r, estado, canal, t0: Instant::now(), rev_cam: 0, rev_set: 1, proximo_seq: 3 }, ms)
+        (
+            Self {
+                r,
+                estado,
+                canal,
+                t0: Instant::now(),
+                rev_cam: 0,
+                rev_set: 1,
+                proximo_seq: 3,
+            },
+            ms,
+        )
     }
 
     /// Um tique da prévia; devolve (houve quadro, duração do tique em ms).
@@ -275,13 +312,17 @@ impl Sessao {
 }
 
 /// Roda `secs` segundos de `mov` com a pose enviada a cada 16 ms; acumula em `m`.
+// Passo de um roteiro de medição: cada parâmetro é um eixo independente do ensaio.
+#[allow(clippy::too_many_arguments)]
 fn trecho(s: &mut Sessao, caso: &Caso, set: &WireSettings, mov: Mov, secs: f64, m: &mut Metricas, am: &mut Amostrador, cada: Duration) {
     let ini = Instant::now();
     let mut prox_pose = Instant::now();
     let mut ultimo_quadro: Option<Instant> = None;
     let mut cam = pose(caso, mov, 0.0);
     let mut n0 = m.quadros;
-    let mut serie = std::env::var("HESTIA_SERIE").ok().and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
+    let mut serie = std::env::var("HESTIA_SERIE")
+        .ok()
+        .and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
     while ini.elapsed().as_secs_f64() < secs {
         if Instant::now() >= prox_pose {
             prox_pose += Duration::from_millis(16);
@@ -336,7 +377,13 @@ fn main() {
     let caso = carregar(pastas[0]);
     let mut am = Amostrador::novo(opt("--csv"));
     am.agora();
-    println!("# cenário {cenario}, cena {} ({} entidades), centro {:?} raio {:.1}", pastas[0], caso.snapshot["entities"].as_array().unwrap().len(), caso.centro, caso.raio);
+    println!(
+        "# cenário {cenario}, cena {} ({} entidades), centro {:?} raio {:.1}",
+        pastas[0],
+        caso.snapshot["entities"].as_array().unwrap().len(),
+        caso.centro,
+        caso.raio
+    );
 
     match cenario.as_str() {
         "matriz" => {
@@ -351,7 +398,11 @@ fn main() {
                     let (mut s, abrir_ms) = Sessao::abrir(&caso);
                     am.rotulo = format!("{ceu}/fx{}", fx as u8);
                     aquecer(&mut s, &caso, &set, 4.0);
-                    for mov in if rapido { vec![Mov::Orbitar, Mov::Andar] } else { vec![Mov::Orbitar, Mov::Andar, Mov::Girar, Mov::Parado] } {
+                    for mov in if rapido {
+                        vec![Mov::Orbitar, Mov::Andar]
+                    } else {
+                        vec![Mov::Orbitar, Mov::Andar, Mov::Girar, Mov::Parado]
+                    } {
                         let mut m = Metricas::default();
                         trecho(&mut s, &caso, &set, mov, secs, &mut m, &mut am, Duration::from_secs(2));
                         m.imprimir(&format!("céu {ceu}, fx {}, {:?}", if fx { "sim" } else { "não" }, mov));
@@ -363,7 +414,11 @@ fn main() {
             }
         }
         "latencia" => {
-            let set = ajustar(&caso.settings, opt("--sky").as_deref().unwrap_or("camadas"), opt("--fx").as_deref() == Some("on"));
+            let set = ajustar(
+                &caso.settings,
+                opt("--sky").as_deref().unwrap_or("camadas"),
+                opt("--fx").as_deref() == Some("on"),
+            );
             let (mut s, _) = Sessao::abrir(&caso);
             aquecer(&mut s, &caso, &set, 5.0);
             let mut lat = Vec::new();
@@ -382,7 +437,19 @@ fn main() {
                 let mut dif_repouso = 0.0f64;
                 while t.elapsed().as_millis() < 400 {
                     let now_ms = s.t0.elapsed().as_millis() as u64;
-                    let out = s.r.tick(PreviewInput { now_ms, timestamp_ns: 0, scene: &s.estado, camera: &cam0, camera_revision: s.rev_cam, settings: &set, settings_revision: s.rev_set, settings_class: None, overrides: 0 }).unwrap();
+                    let out =
+                        s.r.tick(PreviewInput {
+                            now_ms,
+                            timestamp_ns: 0,
+                            scene: &s.estado,
+                            camera: &cam0,
+                            camera_revision: s.rev_cam,
+                            settings: &set,
+                            settings_revision: s.rev_set,
+                            settings_class: None,
+                            overrides: 0,
+                        })
+                        .unwrap();
                     if let Some(b) = out {
                         if let Some(r) = &ref_q {
                             dif_repouso = dif_repouso.max(dif(r, &b));
@@ -404,7 +471,19 @@ fn main() {
                 let mut achou = None;
                 while envio.elapsed().as_millis() < 1000 {
                     let now_ms = s.t0.elapsed().as_millis() as u64;
-                    let out = s.r.tick(PreviewInput { now_ms, timestamp_ns: 0, scene: &s.estado, camera: &cam1, camera_revision: s.rev_cam, settings: &set, settings_revision: s.rev_set, settings_class: None, overrides: 0 }).unwrap();
+                    let out =
+                        s.r.tick(PreviewInput {
+                            now_ms,
+                            timestamp_ns: 0,
+                            scene: &s.estado,
+                            camera: &cam1,
+                            camera_revision: s.rev_cam,
+                            settings: &set,
+                            settings_revision: s.rev_set,
+                            settings_class: None,
+                            overrides: 0,
+                        })
+                        .unwrap();
                     if let Some(b) = out {
                         if dif(&ref_q, &b) > (dif_repouso * 4.0).max(0.5) {
                             achou = Some(envio.elapsed().as_secs_f64() * 1000.0);
@@ -450,7 +529,10 @@ fn main() {
                     }
                     std::thread::sleep(Duration::from_millis(1));
                 }
-                println!("- reinício {i}: abrir {a_ms:.0} ms, 1º quadro {:.0} ms, maior tique {maxtick:.0} ms", t1.unwrap_or(-1.0));
+                println!(
+                    "- reinício {i}: abrir {a_ms:.0} ms, 1º quadro {:.0} ms, maior tique {maxtick:.0} ms",
+                    t1.unwrap_or(-1.0)
+                );
                 aber.push(a_ms);
                 primeiro.push(t1.unwrap_or(-1.0));
                 aquecer(&mut s, &caso, &set, 3.0);
@@ -458,7 +540,12 @@ fn main() {
                 am.rotulo = format!("reinicio{i}");
                 am.agora();
             }
-            println!("abrir p50 {:.0} ms; 1º quadro p50 {:.0} ms p95 {:.0} ms", pct(&mut aber, 0.5), pct(&mut primeiro.clone(), 0.5), pct(&mut primeiro, 0.95));
+            println!(
+                "abrir p50 {:.0} ms; 1º quadro p50 {:.0} ms p95 {:.0} ms",
+                pct(&mut aber, 0.5),
+                pct(&mut primeiro.clone(), 0.5),
+                pct(&mut primeiro, 0.95)
+            );
             // troca de projeto/vista na mesma sessão: A → B → A, e saltos de câmera (vistas)
             println!("## troca de projeto e de vista na mesma sessão");
             let (mut s, _) = Sessao::abrir(&caso);
@@ -514,7 +601,14 @@ fn main() {
                 }
                 m.ticks.push(max_tick);
             }
-            println!("salto de vista (30 saltos): 1º quadro p50 {:.0} ms p95 {:.0} ms máx {:.0} ms; maior tique p50 {:.0} ms máx {:.0} ms", pct(&mut maxs.clone(), 0.5), pct(&mut maxs.clone(), 0.95), pct(&mut maxs, 1.0), pct(&mut m.ticks.clone(), 0.5), pct(&mut m.ticks, 1.0));
+            println!(
+                "salto de vista (30 saltos): 1º quadro p50 {:.0} ms p95 {:.0} ms máx {:.0} ms; maior tique p50 {:.0} ms máx {:.0} ms",
+                pct(&mut maxs.clone(), 0.5),
+                pct(&mut maxs.clone(), 0.95),
+                pct(&mut maxs, 1.0),
+                pct(&mut m.ticks.clone(), 0.5),
+                pct(&mut m.ticks, 1.0)
+            );
         }
         "primeiro" => {
             // Tempo até o 1º quadro de uma sessão nova (abrir + cena + 1º quadro), com erros do tique à vista.
@@ -527,7 +621,17 @@ fn main() {
                 let (mut erros, mut ultimo_erro, mut primeiro, mut ticks) = (0u32, String::new(), None, 0u32);
                 while t.elapsed().as_secs_f64() < 90.0 && primeiro.is_none() {
                     let now_ms = s.t0.elapsed().as_millis() as u64;
-                    match s.r.tick(PreviewInput { now_ms, timestamp_ns: 0, scene: &s.estado, camera: &cam, camera_revision: s.rev_cam, settings: &set, settings_revision: s.rev_set, settings_class: None, overrides: 0 }) {
+                    match s.r.tick(PreviewInput {
+                        now_ms,
+                        timestamp_ns: 0,
+                        scene: &s.estado,
+                        camera: &cam,
+                        camera_revision: s.rev_cam,
+                        settings: &set,
+                        settings_revision: s.rev_set,
+                        settings_class: None,
+                        overrides: 0,
+                    }) {
                         Ok(Some(_)) => primeiro = Some(t.elapsed().as_secs_f64() * 1000.0),
                         Ok(None) => {}
                         Err(e) => {
@@ -538,14 +642,21 @@ fn main() {
                     ticks += 1;
                     std::thread::sleep(Duration::from_millis(1));
                 }
-                println!("- sessão {i}: abrir+cena {a_ms:.0} ms, 1º quadro {} ms, tiques {ticks}, erros {erros} {ultimo_erro}", primeiro.map_or(-1.0, |x| x.round()));
+                println!(
+                    "- sessão {i}: abrir+cena {a_ms:.0} ms, 1º quadro {} ms, tiques {ticks}, erros {erros} {ultimo_erro}",
+                    primeiro.map_or(-1.0, |x| x.round())
+                );
                 drop(s);
                 am.agora();
             }
         }
         "soak" => {
             let total: f64 = opt("--secs").map(|v| v.parse().unwrap()).unwrap_or(600.0);
-            let set = ajustar(&caso.settings, opt("--sky").as_deref().unwrap_or("camadas"), opt("--fx").as_deref() != Some("off"));
+            let set = ajustar(
+                &caso.settings,
+                opt("--sky").as_deref().unwrap_or("camadas"),
+                opt("--fx").as_deref() != Some("off"),
+            );
             let (mut s, _) = Sessao::abrir(&caso);
             aquecer(&mut s, &caso, &set, 5.0);
             am.rotulo = "soak".into();
@@ -580,7 +691,10 @@ fn main() {
     am.agora();
     // resumo de memória
     if let (Some(p), Some(u)) = (am.serie.get(1).or(am.serie.first()), am.serie.last()) {
-        println!("memória: início RSS {:.0} MB, VRAM proc {:.0} MB, VRAM placa {:.0} MB → fim RSS {:.0} MB, VRAM proc {:.0} MB, VRAM placa {:.0} MB", p.1, p.2, p.4, u.1, u.2, u.4);
+        println!(
+            "memória: início RSS {:.0} MB, VRAM proc {:.0} MB, VRAM placa {:.0} MB → fim RSS {:.0} MB, VRAM proc {:.0} MB, VRAM placa {:.0} MB",
+            p.1, p.2, p.4, u.1, u.2, u.4
+        );
     }
 }
 

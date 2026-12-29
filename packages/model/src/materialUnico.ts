@@ -103,6 +103,31 @@ const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 const finito = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const arredondar4 = (n: number): number => Math.round(n * 1e4) / 1e4;
 
+/**
+ * Regra canônica única do `gloss` no contrato (`render-scene/1.3`):
+ * - se `rugosidade` explícita for finita: `clamp01(1 - rugosidade)`;
+ * - caso contrário: `round4(clamp01(brilho * 0.75))` (igualando a rugosidade do 3D e do motor).
+ */
+export function glossDoContratoCanonico(brilho: number, rugosidade?: number): number {
+  if (finito(rugosidade)) return clamp01(1 - rugosidade);
+  const b = finito(brilho) ? brilho : 0;
+  return arredondar4(clamp01(b * 0.75));
+}
+
+/** Rugosidade efetiva canônica correspondente a `glossDoContratoCanonico` (`1 - gloss`). */
+export function rugosidadeDoContratoCanonica(brilho: number, rugosidade?: number): number {
+  if (finito(rugosidade)) return clamp01(rugosidade);
+  return clamp01(1 - glossDoContratoCanonico(brilho));
+}
+
+/** Emissivo canônico (força limitada em `[0, 1000]`). */
+export function emissivoCanonico(
+  emissivo?: { cor: string; forca: number },
+): { cor: string; forca: number } | undefined {
+  if (!emissivo || !HEX.test(emissivo.cor) || !finito(emissivo.forca) || emissivo.forca < 0) return undefined;
+  return { cor: emissivo.cor, forca: Math.min(1000, emissivo.forca) };
+}
+
 /** JSON canônico de um valor: chaves em ordem alfabética em todos os níveis e números com 4 casas. */
 function jsonCanonico(v: unknown): string {
   if (typeof v === 'number') return JSON.stringify(arredondar4(v));
@@ -340,6 +365,8 @@ export function deMaterialDoProjeto(m: Material): MaterialUnico {
 /** Adaptador (3): material da biblioteca de componentes (`MATERIAIS_DE_COMPONENTE`), mesma leitura de um `Material`. */
 export function deMaterialDeComponente(m: Material): MaterialUnico {
   const t = texturaDoMaterial(m);
+  const em = m.aparencia?.emissivo;
+  const emissivo = em && HEX.test(em.cor) && finito(em.forca) && em.forca >= 0 ? { cor: em.cor, forca: Math.min(1000, em.forca) } : undefined;
   return {
     nome: m.name,
     cor: m.color,
@@ -347,6 +374,7 @@ export function deMaterialDeComponente(m: Material): MaterialUnico {
     ...(finito(m.aparencia?.rugosidade) ? { rugosidade: m.aparencia!.rugosidade! } : {}),
     metal: metalDoMaterial(m),
     opacidade: m.opacity,
+    ...(emissivo ? { emissivo } : {}),
     duplaFace: m.aparencia?.duplaFace === true,
     normalEscala: 1,
     ...pbrEstendido(m, m.color, m.aparencia),

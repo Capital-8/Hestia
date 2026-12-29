@@ -17,9 +17,9 @@ export const ELETRODUTO = 'fam_eletrica_tubo_corte';
 export const CAIXA = 'fam_eletrica_caixa_4x4';
 export const CURVA = 'fam_eletrica_curva90';
 export const CORRUGADO = 'fam_eletroduto_corrugado_amarelo';
-export const ESGOTO = 'fam_krona_esgoto_tubo_corte';
-export const JOELHO = 'fam_krona_esgoto_joelho90';
-export const TE = 'fam_krona_esgoto_te';
+export const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
+export const JOELHO = 'fam_pvc_esgoto_joelho90';
+export const TE = 'fam_pvc_esgoto_te';
 
 export const comp = (p: Project, id: Id): Component => {
   const c = p.elements[id];

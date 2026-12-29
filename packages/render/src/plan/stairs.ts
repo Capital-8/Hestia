@@ -1,6 +1,6 @@
 import { add, difference, dist, dot, intersection, lerp, mul, multiArea, norm, perp, pointInMulti, rotate, sub, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { sampleChain, spiralParamsOf, stairArrivalFrame, stairArrivalTop, stairFinishModel, type ResolvedStair, type ResolvedStairRiser, type ResolvedStairStep, type SpiralParams } from '@hestia/engine';
-import { isStair, stairFinishOf, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
+import { classePisoAntiderrapanteDe, isStair, stairFinishOf, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
 import { labelPoint, outlineSelectionOps, type FloorOps } from './floors.ts';
@@ -9,6 +9,7 @@ import { tracoEm } from './marcadores.ts';
 import { defaultPaint, espessuraDeCorte, espessuraDeProjecao, surfaceColor, type PlanPaint } from './style.ts';
 import type { Espessura, PapelRotulo, PlanTheme, StrokeOp } from './types.ts';
 import { t, type Lang } from '../i18n.ts';
+import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 
 /**
  * Cota de corte padrão, em m acima da base do lance (1,20 m, como o corte padrão do intervalo de vista). A planta usa a
@@ -207,7 +208,7 @@ export function climbArrow(pts: Vec2[], color: string, espessura: Espessura): St
   const style = { ...espessura, color, alpha: 0.9 };
   return [
     { pts, closed: false, ...style },
-    { ...tracoEm(tip, [wing(Math.PI / 6), { x: 0, y: 0 }, wing(-Math.PI / 6)], false), ...style },
+    { ...tracoEm(tip, [wing(Math.PI / 6), { x: 0, y: 0 }, wing(-Math.PI / 6)], false), ...style, marcadorNoPapel: true },
   ];
 }
 
@@ -219,6 +220,17 @@ function outlineOps(polygon: Vec2[], z: number, color: string, cutZ: number, esp
 
 /** Desloca a etiqueta `mm` de papel para um lado da seta (perpendicular ao primeiro trecho), para não cruzar a linha. */
 const beside = (u: Vec2, mm: number, escala: number): PapelRotulo => ({ escala, desvio: { mm, ux: -u.y, uy: -u.x } });
+
+/**
+ * Cabem no papel o número de cada degrau e o "SOBE"? Com o número no meio do degrau e o "SOBE" no primeiro espelho,
+ * o piso (mediana entre espelhos seguidos) precisa ter duas alturas de letra na escala da vista.
+ */
+function textosCabem(risers: ResolvedStairRiser[], escala: number): boolean {
+  const meios = risers.map((r) => polyMid(riserPoints(r)));
+  const passos = meios.slice(1).map((m, i) => dist(meios[i]!, m)).sort((a, b) => a - b);
+  const piso = passos[Math.floor(passos.length / 2)];
+  return piso === undefined || (piso * 1000) / escala >= 2 * STAIR_TEXT_MM;
+}
 
 /** Lados do círculo do poste de caracol (decisão 0014 §1 item 9): entre 24 e 48. Planta e DXF usam o mesmo. */
 export const SPIRAL_POST_SIDES = 48;
@@ -401,25 +413,40 @@ export function stairFills(
     out.fills.push(...post.fills);
     out.strokes.push(...post.strokes);
     const risers = risersInClimbOrder(s).filter((r) => r.z1 <= topZ + 1e-9);
-    for (const r of risers) out.strokes.push({ pts: riserPoints(r), closed: false, ...corte, color: theme.ink, alpha: 1 });
+    // Tabela de penas: espelho abaixo do corte é "em vista"; só a linha do corte é grossa, e o que está acima do corte é fino tracejado.
+    for (const r of risers) out.strokes.push({ pts: riserPoints(r), closed: false, ...(paint.pen ? projecao : corte), color: theme.ink, alpha: 1, ...(paint.pen && r.z1 > cutZ + EPS ? { dash: [4, 3] as [number, number] } : {}) });
     const walk = climbWalk(p, s, risers, arrival);
-    out.strokes.push(...climbArrow(walk, theme.ink, corte));
-    if (walk.length >= 2) {
+    out.strokes.push(...climbArrow(walk, theme.ink, paint.pen ? projecao : corte));
+    const comTextos = textosCabem(risers, scale);
+    if (comTextos && walk.length >= 2) {
       const u = norm(sub(walk[1]!, walk[0]!));
       out.labels.push({ at: walk[0]!, text: t(lang, 'rn_stair_up'), papel: { ...beside(u, STAIR_SOBE_OFFSET_MM, scale), fontMm: STAIR_TEXT_MM } });
     }
     const cut = stairCutBase(s, risers, cutZ);
     if (cut) out.strokes.push(cutSymbol(cut, theme.ink, corte));
     // Numeração dos degraus no médio e no fino (o grosseiro só preenche a pegada, e saiu acima). O patamar é um degrau.
-    for (const st of steps) {
+    for (const st of comTextos ? steps : []) {
       const at = treadLabelAt(st, steps, spirals);
       if (at) out.labels.push({ at, text: String(treadNumber(s, st)), papel: { escala: scale, fontMm: STAIR_TEXT_MM }, ...(st.z > cutZ + EPS ? { tone: 'soft' as const } : {}) });
     }
     const lastAt = last ? labelPoint([[last]]) : null;
-    if (last && lastAt) out.labels.push({ at: lastAt, text: String(s.riserCount), papel: { escala: scale, fontMm: STAIR_TEXT_MM }, ...(s.topZ > cutZ + EPS ? { tone: 'soft' as const } : {}) });
+    if (comTextos && last && lastAt) out.labels.push({ at: lastAt, text: String(s.riserCount), papel: { escala: scale, fontMm: STAIR_TEXT_MM }, ...(s.topZ > cutZ + EPS ? { tone: 'soft' as const } : {}) });
     if (p.settings.showTags) {
       const at = labelPoint(planFootprint(s));
       if (at) out.labels.push({ at, text: s.type.code, papel: { escala: scale, fontMm: STAIR_TAG_MM } });
+    }
+    const el = p.elements[s.id];
+    if (isStair(el)) {
+      const classe = classePisoAntiderrapanteDe(el);
+      if (classe !== undefined) {
+        const at = labelPoint(planFootprint(s));
+        if (at) simboloPisoAntiderrapanteOps(out, at, classe, paint, scale, { x: 0, y: -8 }, {
+          elemento: el,
+          numero: numeroLegendaPisoAntiderrapante(p, el.levelId, lang, el.id),
+          theme,
+          lang,
+        });
+      }
     }
   }
   return out;

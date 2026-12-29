@@ -5,6 +5,7 @@ import { DARK, LIGHT, sectionFrame, type PlanDrawList, type SectionFrame, type V
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Lang } from '../editor/i18n.ts';
 import { thinLinesOn } from '../editor/graphicsActions.ts';
+import { useArmadurasVisiveis } from '../editor/armadurasVisiveis.ts';
 import { useUi, type UiState } from '../editor/state.ts';
 import { Icon } from './Icon.tsx';
 
@@ -29,6 +30,9 @@ export function buildSectionFrame(v: Viewport, dark: boolean, hidden?: ReadonlyS
   if (!section || !st.sectionId) return null;
   const view = editor.project.views.find((x) => x.id === st.sectionId);
   const gpu = st.gpu === 'webgl2' || st.gpu === 'webgpu';
+  // Armaduras 2D: o mesmo modo global do 3D (`off|sobrepor|isolar`) vale para cortes e elevações. `off` fica fora da
+  // entrada (lista/key idênticas ao desenho de sempre); o ViewportCanvas já assina o store e agenda um quadro novo.
+  const modoArmaduras = useArmadurasVisiveis.getState().modo;
   const entrada = {
     project: projeto ?? editor.project,
     version: editor.store.version,
@@ -48,6 +52,7 @@ export function buildSectionFrame(v: Viewport, dark: boolean, hidden?: ReadonlyS
     toneCategories,
     apresentacoes,
     lang,
+    ...(modoArmaduras === 'off' ? {} : { armaduras: { modo: modoArmaduras } }),
   };
   return frame.drawList(entrada, v, gpu);
 }
@@ -69,12 +74,13 @@ export function SectionBadge(): ReactElement | null {
   const id = useUi((s) => s.sectionId);
   const view = p.views.find((x) => x.id === id);
   if (!view) return null;
-  const isSection = view.kind === 'section';
+  const isSection = view.kind !== 'elevation';
+  const kindKey = view.kind === 'columnSection' ? 'cvv_column_section_kind' : isSection ? 'cvv_section_kind' : 'cvv_elevation_kind';
   return (
     <div className="section-badge">
-      <Icon name={isSection ? 'section' : 'elevation'} size={14} />
+      <Icon name={view.kind === 'columnSection' ? 'column' : isSection ? 'section' : 'elevation'} size={14} />
       <span className="section-name">{view.name}</span>
-      <span className="section-kind">{isSection ? t('cvv_section_kind') : t('cvv_elevation_kind')}</span>
+      <span className="section-kind">{t(kindKey)}</span>
       <button className="ibtn" title={t('cvv_close_section')} aria-label={t('cvv_close_section')} onClick={() => editor.closeSection()}>
         <Icon name="close" size={14} />
       </button>

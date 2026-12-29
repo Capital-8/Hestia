@@ -23,7 +23,13 @@ export interface SheetCameraApi {
  * Câmera da prancha: mede a área de desenho, guarda zoom/pan por prancha na sessão, trata a roda do mouse (zoom no
  * ponto sob o cursor) e expõe os comandos de enquadramento usados pela barra e pelos atalhos.
  */
-export function useSheetCamera(sheetId: string, paper: SheetSize, containerRef: RefObject<HTMLElement | null>): SheetCameraApi {
+export function useSheetCamera(
+  sheetId: string,
+  paper: SheetSize,
+  containerRef: RefObject<HTMLElement | null>,
+  /** Enquadramento da primeira abertura (padrão: a folha inteira). */
+  inicial: (paper: SheetSize, view: SheetSize) => SheetCamera = fitCamera,
+): SheetCameraApi {
   const [view, setView] = useState<SheetSize>({ w: 0, h: 0 });
   const [camera, setCamera] = useState<SheetCamera>(() => cameraBySheet.get(sheetId) ?? { cx: 210, cy: 148.5, zoom: 1 });
   const camRef = useRef(camera);
@@ -40,8 +46,8 @@ export function useSheetCamera(sheetId: string, paper: SheetSize, containerRef: 
   useEffect(() => {
     if (view.w < 10 || view.h < 10 || fitted.current === sheetId) return;
     fitted.current = sheetId;
-    setCamera(saved.current ?? fitCamera(paper, view));
-  }, [sheetId, paper, view]);
+    setCamera(saved.current ?? inicial(paper, view));
+  }, [sheetId, paper, view, inicial]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -51,7 +57,7 @@ export function useSheetCamera(sheetId: string, paper: SheetSize, containerRef: 
     if (r0.width > 0 && r0.height > 0) setView({ w: Math.round(r0.width), h: Math.round(r0.height) });
     const ro = new ResizeObserver(([entry]) => {
       const r = entry?.contentRect;
-      if (r) setView({ w: Math.max(1, Math.round(r.width)), h: Math.max(1, Math.round(r.height)) });
+      if (r && r.width >= 1 && r.height >= 1) setView({ w: Math.round(r.width), h: Math.round(r.height) });
     });
     ro.observe(el);
     return () => ro.disconnect();

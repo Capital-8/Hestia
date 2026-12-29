@@ -77,7 +77,37 @@ function carimbarVersao() {
   };
 }
 
+/**
+ * Empacota um worker de cada vez. Cada worker é um empacotamento completo (modelo, desenho) e a ferramenta
+ * os dispara todos juntos, o que passava de 8 GB de memória; em fila o pico fica perto de 4 GB (o CI dá 6 GB ao Node).
+ * Só os workers pedidos pelo app entram na fila: um worker aninhado roda dentro do de quem o pediu, e
+ * esperar a vez ali travaria o build.
+ */
+let filaDeWorkers: Promise<void> = Promise.resolve();
+function workersEmFila() {
+  let soltar = (): void => {};
+  let direto = false;
+  return {
+    name: 'hestia-workers-em-fila',
+    configResolved(config: unknown): void {
+      direto = (config as { bundleChain?: string[] }).bundleChain?.length === 1;
+    },
+    async buildStart(): Promise<void> {
+      if (!direto) return;
+      const anterior = filaDeWorkers;
+      filaDeWorkers = new Promise<void>((resolve) => {
+        soltar = resolve;
+      });
+      await anterior;
+    },
+    closeBundle(): void {
+      soltar();
+    },
+  };
+}
+
 export default defineConfig({
+  worker: { plugins: () => [workersEmFila()] },
   define: {
     __APP_VERSION__: JSON.stringify(VERSAO_APP),
   },

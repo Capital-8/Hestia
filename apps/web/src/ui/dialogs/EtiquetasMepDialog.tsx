@@ -27,6 +27,14 @@ const GRUPOS: readonly { titulo: string; itens: readonly { chave: keyof Etiqueta
   { titulo: 'Quadro', itens: [{ chave: 'quadro', rotulo: 'Nome e quantidade de circuitos' }] },
 ];
 
+const ADITIVAS: readonly (keyof EtiquetasMep)[] = ['conexaoFaltante', 'potencia', 'letraComando', 'altura'];
+
+const GRUPOS_ELETRICOS: readonly { chave: keyof EtiquetasMep; titulo: string; rotulo: string }[] = [
+  { chave: 'potencia', titulo: 'etq_potencia_titulo', rotulo: 'etq_potencia_rotulo' },
+  { chave: 'letraComando', titulo: 'etq_comando_titulo', rotulo: 'etq_comando_rotulo' },
+  { chave: 'altura', titulo: 'etq_altura_titulo', rotulo: 'etq_altura_rotulo' },
+];
+
 export function EtiquetasMepDialog(): ReactElement {
   const { t } = useT();
   const project = useProject();
@@ -35,7 +43,7 @@ export function EtiquetasMepDialog(): ReactElement {
   const close = (): void => useUi.setState({ dialog: null });
 
   const alternar = (chave: keyof EtiquetasMep, ligada: boolean): void => {
-    if (chave !== 'conexaoFaltante' && !CHAVES_ETIQUETAS_MEP.includes(chave)) return;
+    if (!CHAVES_ETIQUETAS_MEP.includes(chave) && !ADITIVAS.includes(chave)) return;
     try {
       editor.store.exec({ type: 'setSettings', patch: { etiquetasMep: { ...atuais, [chave]: ligada } } }, 'Etiquetas MEP');
     } catch {
@@ -75,6 +83,16 @@ export function EtiquetasMepDialog(): ReactElement {
                   </Alternar>
                 </div>
               ))}
+            </fieldset>
+          ))}
+          {GRUPOS_ELETRICOS.map((g) => (
+            <fieldset key={g.chave} className="etq-mep-grupo">
+              <legend className="etq-mep-titulo">{t(g.titulo as Parameters<typeof t>[0])}</legend>
+              <div className="etq-mep-item">
+                <Alternar id={`etq-${g.chave}`} checked={atuais[g.chave] === true} onChange={(ligada) => alternar(g.chave, ligada)}>
+                  {t(g.rotulo as Parameters<typeof t>[0])}
+                </Alternar>
+              </div>
             </fieldset>
           ))}
           <fieldset className="etq-mep-grupo">

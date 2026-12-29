@@ -14,7 +14,7 @@ import { resolveRamps, type ResolvedRamp } from './ramps.ts';
 import { rampHoleRegion, rampOpeningRegion } from './rampOpenings.ts';
 import { resolveSlabs } from './slabs.ts';
 
-const type = { ...createEmptyProject().rampTypes.rmt_nbr9050! };
+const type = { ...createEmptyProject().rampTypes.rmt_concreto_padrao! };
 const box = (x0: number, y0: number, x1: number, y1: number): Vec2[] => [
   { x: x0, y: y0 },
   { x: x1, y: y0 },

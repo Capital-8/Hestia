@@ -22,17 +22,25 @@ use crate::SkyParams;
 const NISHITA_TEX_WIDTH: u32 = 128;
 const NISHITA_TEX_HEIGHT: u32 = 128;
 
-fn upload_rgba_tex_mipmapped(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    label: &str,
+/// Descrição de uma textura `RGBA8` com cadeia de mips gerada na CPU.
+struct MipTexture<'a> {
+    label: &'a str,
     format: wgpu::TextureFormat,
     width: u32,
     height: u32,
-    rgba: &[u8],
     is_normal_height: bool,
     is_srgb: bool,
-) -> (wgpu::Texture, wgpu::TextureView) {
+}
+
+fn upload_rgba_tex_mipmapped(device: &wgpu::Device, queue: &wgpu::Queue, desc: MipTexture<'_>, rgba: &[u8]) -> (wgpu::Texture, wgpu::TextureView) {
+    let MipTexture {
+        label,
+        format,
+        width,
+        height,
+        is_normal_height,
+        is_srgb,
+    } = desc;
     let mips = generate_mip_chain_rgba8(rgba, width, height, is_normal_height, is_srgb);
     let tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
@@ -410,24 +418,28 @@ impl SkyGpu {
         let (moon_albedo_tex, moon_albedo_view) = upload_rgba_tex_mipmapped(
             device,
             queue,
-            "hestia.sky.moon.albedo",
-            wgpu::TextureFormat::Rgba8UnormSrgb,
-            moon_maps.width,
-            moon_maps.height,
+            MipTexture {
+                label: "hestia.sky.moon.albedo",
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                width: moon_maps.width,
+                height: moon_maps.height,
+                is_normal_height: false,
+                is_srgb: true,
+            },
             &moon_maps.albedo_rgba,
-            false,
-            true,
         );
         let (moon_normal_tex, moon_normal_view) = upload_rgba_tex_mipmapped(
             device,
             queue,
-            "hestia.sky.moon.normal",
-            wgpu::TextureFormat::Rgba8Unorm,
-            moon_maps.width,
-            moon_maps.height,
+            MipTexture {
+                label: "hestia.sky.moon.normal",
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                width: moon_maps.width,
+                height: moon_maps.height,
+                is_normal_height: true,
+                is_srgb: false,
+            },
             &moon_maps.normal_rgba,
-            true,
-            false,
         );
         let sky_bind = create_sky_bind_group(
             device,
@@ -709,24 +721,28 @@ impl SkyGpu {
         let (alb_tex, alb_view) = upload_rgba_tex_mipmapped(
             device,
             queue,
-            "hestia.sky.moon.albedo.hd",
-            wgpu::TextureFormat::Rgba8UnormSrgb,
-            maps.width,
-            maps.height,
+            MipTexture {
+                label: "hestia.sky.moon.albedo.hd",
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                width: maps.width,
+                height: maps.height,
+                is_normal_height: false,
+                is_srgb: true,
+            },
             &maps.albedo_rgba,
-            false,
-            true,
         );
         let (nrm_tex, nrm_view) = upload_rgba_tex_mipmapped(
             device,
             queue,
-            "hestia.sky.moon.normal.hd",
-            wgpu::TextureFormat::Rgba8Unorm,
-            maps.width,
-            maps.height,
+            MipTexture {
+                label: "hestia.sky.moon.normal.hd",
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                width: maps.width,
+                height: maps.height,
+                is_normal_height: true,
+                is_srgb: false,
+            },
             &maps.normal_rgba,
-            true,
-            false,
         );
         self.sky_bind = create_sky_bind_group(
             device,

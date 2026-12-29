@@ -91,16 +91,17 @@ describe('pontos elétricos: cadastro (ficha M50)', () => {
 });
 
 describe('pontos elétricos: tomada dupla e tomada de uso específico', () => {
-  it('tomada dupla dn20: força em (50, 50, 340) e eletroduto em (50, 50, 300)', () => {
+  it('tomada dupla dn20: força em (38, 50, 357) e eletroduto em (38, 50, 300)', () => {
     const f = porId('fam_tomada_dupla');
-    expect(posicao(f, 'dn20', 'forca')).toEqual([50, 50, 340]);
-    expect(posicao(f, 'dn20', 'eletroduto')).toEqual([50, 50, 300]);
+    // Caixa única 4×2: placa 4×2 retrato 76 × 114 mm → centro em L / 2 = 38 e hInst + A / 2 = 357.
+    expect(posicao(f, 'dn20', 'forca')).toEqual([38, 50, 357]);
+    expect(posicao(f, 'dn20', 'eletroduto')).toEqual([38, 50, 300]);
   });
 
-  it('tomada dupla: dois tipos por DN (dn20 e dn25), com 100 × 80 × 50', () => {
+  it('tomada dupla: dois tipos por DN (dn20 e dn25), com 76 × 114 × 50', () => {
     const f = porId('fam_tomada_dupla');
     expect(f.tipos.map((t) => t.id)).toEqual(['dn20', 'dn25']);
-    for (const t of f.tipos) expect([t.valores['L'], t.valores['A'], t.valores['P']]).toEqual([100, 80, 50]);
+    for (const t of f.tipos) expect([t.valores['L'], t.valores['A'], t.valores['P']]).toEqual([76, 114, 50]);
   });
 
   it('tomada de uso específico: quatro tipos, com o tipo padrão tue_127', () => {
@@ -109,22 +110,24 @@ describe('pontos elétricos: tomada dupla e tomada de uso específico', () => {
     expect(f.tipoPadrao).toBe('tue_127');
   });
 
-  it('tomada de uso específico ar_condicionado: hInst 2200, força em (40, 50, 2240), potência 1800 e tensão 220', () => {
+  it('tomada de uso específico ar_condicionado: hInst 2200, força em (38, 50, 2257), potência 1800 e tensão 220', () => {
     const f = porId('fam_tomada_especifica');
     const env = ambiente(f, 'ar_condicionado');
     expect(env['hInst']).toBe(2200);
     expect(numero('hInst', env)).toBe(2200);
-    expect(posicao(f, 'ar_condicionado', 'forca')).toEqual([40, 50, 2240]);
+    // Ficha elet-fix-placa-aparencia: placa 4×2 retrato 76 × 114 mm → centro em 38 e 2200 + 57 = 2257.
+    expect(posicao(f, 'ar_condicionado', 'forca')).toEqual([38, 50, 2257]);
     expect(numero('potencia', env)).toBe(1800);
     expect(numero('tensao', env)).toBe(220);
   });
 });
 
 describe('pontos elétricos: interruptor, comunicação e sensor', () => {
-  it('interruptor paralelo e intermediário: 2 tipos com o mesmo tamanho e altura 1,30 m', () => {
+  it('interruptor paralelo e intermediário: 2 tipos com o mesmo tamanho 76 × 114 e altura 1,10 m', () => {
     const f = porId('fam_interruptor_paralelo');
     expect(f.tipos.map((t) => t.id)).toEqual(['paralelo', 'intermediario']);
-    for (const t of f.tipos) expect([t.valores['L'], t.valores['A'], t.valores['P'], t.valores['hInst']]).toEqual([80, 80, 50, 1300]);
+    // Ficha elet-fix-placa-aparencia: placa 4×2 retrato 76 × 114 mm.
+    for (const t of f.tipos) expect([t.valores['L'], t.valores['A'], t.valores['P'], t.valores['hInst']]).toEqual([76, 114, 50, 1100]);
   });
 
   it('sensor de presença usa IFCSENSOR', () => {

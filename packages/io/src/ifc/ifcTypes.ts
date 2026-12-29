@@ -82,10 +82,25 @@ export interface IfcOpeningGeo {
   thickness: number;
   parts?: IfcOpeningPartGeo[];
   /**
+   * Parede em arco (só curva ou curva e inclinada): raio, sentido (`k`), tan(θ) e peitoril. Com ela, o vazio retangular e as
+   * peças em caixa saem varridos ao longo do arco (ver `ifcOpeningCurva.ts`).
+   */
+  curva?: { radius: number; k: number; tn: number; sill: number; /** Furo retangular: ombreiras nas geratrizes do cone (ângulo `x / R`). */ radial?: boolean };
+  /** Parede inclinada: inclinação (graus) e plano da esquadria (o mesmo do 3D). Com ela o vazio e as peças saem em Brep, no referencial do 3D. */
+  inclinacao?: { tilt: number; plano: 'inclinado' | 'vertical'; sill: number };
+  /**
    * Forma do vão (arco, abatido, ogival, círculo), já dimensionada pelo vão bruto (`openingShapeOf`). Ausente = retângulo
    * `roughWidth` × `roughHeight`, como sempre. Com forma, o vazio segue o contorno no peitoril (`sillZ`).
    */
   forma?: OpeningShape;
+  /** Vão de componente hospedado (corpo `vazioHospedeiro`): só o IfcOpeningElement + IFCRELVOIDSELEMENT, sem porta/janela. */
+  vazioDeComponente?: boolean;
+  /** Parede hospedeira do vão de componente (o `openingId` sintético não é um elemento Opening do projeto). */
+  hostId?: Id;
+  /** Nome do vão de componente no IFC. */
+  nome?: string;
+  /** Folga lateral do cortador retangular (m); ausente = 0,02 do vão de esquadria. */
+  folgaVao?: number;
 }
 
 /** Lance de escada resolvido: peças do corpo (degraus, chegada, poste) e contagens. */
@@ -173,12 +188,54 @@ export interface IfcGeometry {
    * está na lista, por exemplo sem kernel) = a massa não é exportada e o exportador registra o aviso.
    */
   masses?: IfcMassaGeo[];
+  /** Móveis exportados do editor de móveis (peças como partes, uma malha e um material por parte). */
+  moveis?: IfcMovelGeo[];
+}
+
+/** Material de uma parte de móvel exportado (nome e cor da biblioteca única de materiais). */
+export interface IfcMovelMaterialGeo {
+  id: string;
+  nome: string;
+  /** Cor sRGB `#rrggbb`. */
+  cor: string;
+  /** 0 fosco … 1 espelhado (campo `gloss` do Hestia). */
+  gloss?: number;
+  opacity?: number;
+}
+
+/** Parte (peça ou corpo) de um móvel exportado: malha em metros, Z para cima, no referencial do móvel. */
+export interface IfcMovelParteGeo {
+  id: string;
+  nome: string;
+  positions: number[];
+  indices: number[];
+  /** Faixas de índice por material (material por peça ou por face). */
+  grupos: Array<{ start: number; count: number; materialId: string }>;
+}
+
+/** Móvel exportado do editor: produto pai `IFCFURNITURE` com as peças agregadas como partes. */
+export interface IfcMovelGeo {
+  id: string;
+  nome: string;
+  familyId?: string;
+  /** Nível do pavimento onde o móvel fica contido; ausente = primeiro nível do projeto. */
+  levelId?: Id;
+  partes: IfcMovelParteGeo[];
+  materiais: IfcMovelMaterialGeo[];
+}
+
+/** Parte da superfície proposta de um terreno (nula = terreno base; id = região de terreno). */
+export interface IfcTerrenoParteGeo {
+  regiaoId: Id | null;
+  mesh: { positions: number[]; indices: number[] };
 }
 
 /** Malha da superfície proposta de um terreno (`positions` x, y, z em metros; `indices` de três em três). */
 export interface IfcTerrenoGeo {
   terrenoId: Id;
   mesh: { positions: number[]; indices: number[] };
+  /** Partes da superfície separadas por região, para associar o material próprio de cada região no IFC. */
+  partes?: IfcTerrenoParteGeo[];
 }
 
 /** Massa conceitual resolvida pelo kernel: a malha `massa_malha` (lod 2) já separada por massa, com as quantidades de `quant_massa` quando existem. */

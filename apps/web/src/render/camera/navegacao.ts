@@ -54,7 +54,7 @@ export interface RegraNavegacao {
   readonly sensibilidadePx?: number;
   /** Fração da distância do ponto sob o mouse por unidade de `deltaY` da roda. */
   readonly fracaoRoda?: number;
-  /** Folga (m) para a roda nunca atravessar o ponto sob o mouse. */
+  /** Folga (m) em que a roda para diante do ponto sob o mouse; o passo seguinte atravessa. */
   readonly margemRoda?: number;
   /** Distância (m) usada quando o raio não acerta a cena. */
   readonly distanciaSemAcerto?: number;
@@ -203,21 +203,28 @@ export function panNaTela(
   return deslocarComPiso(camera, deslocamento, opcoes).camera;
 }
 
+/** Passo mínimo da roda (m por unidade de `deltaY`): 15 cm por clique, para não morrer perto da parede. */
+const PASSO_MINIMO_RODA = 0.0015;
+/** Onde a câmera para depois de atravessar (m além da face): passa da espessura de uma parede comum. */
+const ALEM_DA_FACE = 0.35;
+
 /**
- * Passo da roda em metros, positivo na direção do ponto sob o mouse. `deltaY` negativo (roda para
- * cima) aproxima; o passo é proporcional à distância e nunca ultrapassa `distância − margem`.
+ * Passo da roda em metros, positivo na direção do ponto sob o mouse. `deltaY` negativo (roda para cima)
+ * aproxima. O passo é proporcional à distância, com um mínimo. O avanço para na margem e só o passo
+ * dado a partir dela atravessa a superfície; recuar nunca é bloqueado.
  */
 export function passoRoda(
   distancia: number,
   deltaY: number,
   regra: RegraNavegacao = RODA,
 ): number {
-  if (!(distancia > 0) || !Number.isFinite(deltaY)) return 0;
+  if (!(distancia > 0) || !Number.isFinite(deltaY) || deltaY === 0) return 0;
   const fracao = regra.fracaoRoda ?? 0.0012;
   const margem = regra.margemRoda ?? 0.25;
-  const bruto = -deltaY * fracao * distancia;
-  const limite = Math.max(0, distancia - margem);
-  return Math.max(-limite, Math.min(limite, bruto));
+  const bruto = -deltaY * Math.max(fracao * distancia, PASSO_MINIMO_RODA);
+  if (deltaY > 0) return Math.max(-Math.max(distancia, 1), bruto);
+  if (distancia <= margem + 1e-6) return distancia + ALEM_DA_FACE;
+  return Math.min(distancia - margem, bruto);
 }
 
 /** `true` para um slot de vista 1–9 (Ctrl+1…9 grava, 1…9 volta). */

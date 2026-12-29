@@ -46,7 +46,7 @@ describe('soldável Krona: cadastro', () => {
     }
   });
   it('o tubo tem as 9 bitolas do catálogo (20 a 110) e De = bitola', () => {
-    const fam = f('fam_krona_soldavel_tubo');
+    const fam = f('fam_pvc_soldavel_tubo');
     expect(fam.tipos.map((t) => t.valores.DN)).toEqual([20, 25, 32, 40, 50, 60, 75, 85, 110]);
     expect(n('De', ambiente(fam, 'dn110'))).toBe(110);
     expect(n('e', ambiente(fam, 'dn110'))).toBe(6.1);
@@ -56,29 +56,29 @@ describe('soldável Krona: cadastro', () => {
 
 describe('soldável Krona: as medidas são as do catálogo', () => {
   it('espessura da conexão = (A − D) / 2 (joelho 90° DN 20: (28 − 20) / 2 = 4)', () => {
-    expect(n('e', ambiente(f('fam_krona_soldavel_joelho90'), 'dn20'))).toBe(4);
+    expect(n('e', ambiente(f('fam_pvc_soldavel_joelho90'), 'dn20'))).toBe(4);
   });
   it('joelho 90° DN 20: bolsas a B + Z = 16,5 + 11,4 do centro', () => {
-    const fam = f('fam_krona_soldavel_joelho90');
+    const fam = f('fam_pvc_soldavel_joelho90');
     const env = ambiente(fam, 'dn20');
     expect(pos(fam, 0, env)[2]).toBeCloseTo(-27.9, 9);
     expect(pos(fam, 1, env)[0]).toBeCloseTo(27.9, 9);
   });
   it('luva DN 20: comprimento 34,5 e batente de 1,5 entre as bolsas de 16,5', () => {
-    const fam = f('fam_krona_soldavel_luva');
+    const fam = f('fam_pvc_soldavel_luva');
     const env = ambiente(fam, 'dn20');
     expect(pos(fam, 1, env)[2]).toBe(34.5);
     expect(n('C - B - B2', env)).toBeCloseTo(1.5, 9);
   });
   it('tê DN 20: corrida de 54,8 (±27,4) e ramal de 27,4', () => {
-    const fam = f('fam_krona_soldavel_te');
+    const fam = f('fam_pvc_soldavel_te');
     const env = ambiente(fam, 'dn20');
     expect(pos(fam, 0, env)[2]).toBeCloseTo(-27.4, 9);
     expect(pos(fam, 1, env)[2]).toBeCloseTo(27.4, 9);
     expect(pos(fam, 2, env)[0]).toBe(27.4);
   });
   it('tê de redução 25 x 20 (0463): corrida de 60 e ramal de 29,9 com diâmetro 20 (C1 e C2 trocados em relação ao tê comum)', () => {
-    const fam = f('fam_krona_soldavel_te_reducao');
+    const fam = f('fam_pvc_soldavel_te_reducao');
     const env = ambiente(fam, 'cod0463');
     expect(pos(fam, 1, env)[2]).toBe(30);
     expect(pos(fam, 2, env)[0]).toBe(29.9);
@@ -86,7 +86,7 @@ describe('soldável Krona: as medidas são as do catálogo', () => {
     expect(n(fam.ligacoes?.[0]?.diametro ?? '', env)).toBe(25);
   });
   it('as ligações têm o diâmetro da bolsa do catálogo (DN 25: 25 mm)', () => {
-    const fam = f('fam_krona_soldavel_curva90');
+    const fam = f('fam_pvc_soldavel_curva90');
     expect(n(fam.ligacoes?.[0]?.diametro ?? '', ambiente(fam, 'dn25'))).toBe(25);
   });
 });

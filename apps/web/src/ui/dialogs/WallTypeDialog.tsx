@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { CURTAIN_PRESET_ID, PACOTE_FACHADA_MATERIAIS, curtainPresetType, formatQuantity, functionLabels, isCurtainType, newId, wallThicknessOf, wallTypeUsage, type Layer, type WallType, type WrapMode } from '@hestia/model';
+import { CURTAIN_PRESET_ID, PACOTE_FACHADA_MATERIAIS, curtainPresetType, formatQuantity, functionLabels, isCurtainType, newId, validarArmadura, wallThicknessOf, wallTypeUsage, type Id, type Layer, type WallType, type WrapMode } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { combinarMateriaisComPacote, garantirMateriaisDoPacoteNoStore } from '../../editor/garantirMateriaisPacote.ts';
 import { useUi } from '../../editor/state.ts';
 import { TextField } from '../fields.tsx';
 import { Botao, Dica, Lista } from '../kit/index.ts';
-import { FamilyRow, FamilyTabs, FamilyTypeDialog } from './familia/index.ts';
+import { FamilyCheck, FamilyHint, FamilyRow, FamilyTabs, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 import { TabelaCamadas } from '../camadas/TabelaCamadas.tsx';
@@ -17,6 +17,8 @@ import { useUnits } from '../useUnits.ts';
 import { useT } from '../../editor/i18n.ts';
 import { AbaCortina } from './CurtainTab.tsx';
 import { AbaMontantes } from './MontantesTab.tsx';
+import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
+import { ExcecaoDoElementoDialogo } from '../SecaoArmaduraElemento.tsx';
 
 type Tab = 'estrutura' | 'faixas' | 'graficos' | 'identidade' | 'cortina' | 'montantes';
 
@@ -29,7 +31,7 @@ function Swatch({ cor }: { cor?: string }): ReactElement {
   );
 }
 
-export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
+export function WallTypeDialog({ typeId, elementoId }: { typeId: string; elementoId?: Id | null }): ReactElement | null {
   const units = useUnits();
   const { t, lang } = useT();
   const fnLabels = functionLabels(lang);
@@ -71,6 +73,9 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
   if (!draft) return null;
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const stripsInvalid = draft.strips.some((s) => stripError(s, lang) !== null);
+  const armaduraError = validarArmadura(draft.armadura ?? [], 'armadura');
+  const saveDisabled = stripsInvalid || armaduraError.length > 0;
+  const saveTitle = stripsInvalid ? t('dlt_wall_fix_strips') : armaduraError[0];
   // Tipo cortina (decisão 0056): tem as abas Cortina e Montantes, e não tem camadas, faixas nem gráficos de camada.
   const curtainDraft = isCurtainType(draft) ? draft : null;
   const aba: Tab = curtainDraft
@@ -79,7 +84,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
   const setLayer = (i: number, patch: Partial<Layer>): void => setDraft({ ...draft, layers: draft.layers.map((l, k) => (k === i ? { ...l, ...patch } : l)) });
   /** Grava como o OK, mas o diálogo segue aberto com o rascunho. Erro de validação (cortina inválida) vai para a barra de status. */
   const gravar = (fechar: boolean): void => {
-    if (stripsInvalid) return;
+    if (saveDisabled) return;
     try {
       garantirMateriaisDoPacoteNoStore(editor.store, draft.layers.map((l) => l.materialId), lang);
       editor.store.exec({ type: 'upsertWallType', wallType: draft }, 'undo_edit_wall_type');
@@ -132,11 +137,12 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
           deleteTitle: usage > 0 ? t('dlt_wall_in_use') : t('dlt_tt_delete_type'),
           onApply: apply,
           onOk: ok,
-          saveDisabled: stripsInvalid,
-          saveTitle: stripsInvalid ? t('dlt_wall_fix_strips') : undefined,
+          saveDisabled,
+          saveTitle,
           afterDelete: curtainDraft ? undefined : <Botao onClick={duplicateAsCurtain}>{t('pct_dup_curtain')}</Botao>,
         }}
       >
+        <ExcecaoDoElementoDialogo elementoId={elementoId} typeId={draft.id} idPrefix="wt-excecao" />
         <FamilyTabs
           tabs={
             curtainDraft
@@ -210,6 +216,20 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
                     onChange={(v) => setDraft({ ...draft, wrapEnds: v as WrapMode })}
                   />
                 </FamilyRow>
+                <FamilyCheck id="wt-estrutural" checked={draft.estrutural === true} onChange={(v) => setDraft({ ...draft, estrutural: v })}>
+                  {t('arm_estrutural')}
+                </FamilyCheck>
+                {draft.estrutural === true ? (
+                  <SecaoArmadura
+                    tipo="wall"
+                    regras={draft.armadura ?? []}
+                    onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
+                    idPrefix="wt-arm"
+                    geometria={{ thicknessM: wallThicknessOf(draft) }}
+                  />
+                ) : (
+                  <FamilyHint>{t('arm_estrutural_dica')}</FamilyHint>
+                )}
               </>
             }
             previa={

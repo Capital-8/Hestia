@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::GpuContext;
-use crate::pathtrace::{storage_tex_write, tex_2d_entry, PathTraceBindings, PathTraceUniform, PathTracerInputs, PATHTRACE_WGSL};
+use crate::pathtrace::{storage_entry, storage_tex_write, tex_2d_entry, PathTraceBindings, PathTraceUniform, PathTracerInputs, PATHTRACE_WGSL};
 use crate::pathtrace_cpu::PATHTRACE_FLAG_HAS_SKY_OCT;
 
 /// Código WGSL composto: módulo da captura + pontos de entrada do repouso.
@@ -66,60 +66,47 @@ pub const fn idle_rt_accum_bytes(width: u32, height: u32) -> u64 {
     (width as u64 * height as u64 + cw as u64 * ch as u64) * 16
 }
 
-/// Passe da indireta por raio no repouso.
-pub struct IdleRtPass {
-    device: wgpu::Device,
+/// Palavras de um registro do traço próprio (dono + 3 superfícies × 4); 1 registro a cada 2 pixels.
+pub const IDLE_RT_FILL_RECORD_WORDS: u64 = 13;
+
+/// Bytes da guia de superfícies (4 palavras por pixel + 2 por célula difusa) e da memória do traço próprio.
+#[must_use]
+pub const fn idle_rt_guide_bytes(width: u32, height: u32) -> u64 {
+    let (cw, ch) = idle_rt_cells(width, height);
+    let px = width as u64 * height as u64;
+    (px * 4 + cw as u64 * ch as u64 * 2 + (if px >= 2 { px / 2 } else { 1 }) * IDLE_RT_FILL_RECORD_WORDS) * 4
+}
+
+/// Pipelines do passe, compiláveis fora da linha do quadro.
+pub struct IdleRtPipelines {
     bindings: PathTraceBindings,
     out_layout: wgpu::BindGroupLayout,
     trace: wgpu::ComputePipeline,
-    filters: [wgpu::ComputePipeline; 4],
-    spec_filters: [wgpu::ComputePipeline; 3],
+    filters: [wgpu::ComputePipeline; 5],
+    spec_filters: [wgpu::ComputePipeline; 4],
     clear: wgpu::ComputePipeline,
     resolve: wgpu::ComputePipeline,
-    uniform: wgpu::Buffer,
-    accum: wgpu::Buffer,
-    spec_view: wgpu::TextureView,
-    /// `[0]` = traço especular cru; `[1]`/`[2]` = pingue-pongue do filtro especular (`[2]` é a saída).
-    opaque_views: [wgpu::TextureView; 3],
-    /// `[0]` = coleta crua; `[1]`/`[2]` = pingue-pongue do filtro (`[2]` é a saída).
-    diff_views: [wgpu::TextureView; 3],
-    width: u32,
-    height: u32,
-    bytes: u64,
-    /// Varreduras completas e fatia corrente.
-    frame: u32,
-    slice: u32,
-    key: Option<u64>,
-    dirty: bool,
+    surface_resolve: wgpu::ComputePipeline,
 }
 
-impl IdleRtPass {
-    /// Cria o passe no tamanho interno da prévia.
-    ///
-    /// # Errors
-    /// Acumulador maior que o limite de ligação do dispositivo (a prévia segue só com DDGI + SSR).
-    pub fn new(gpu: &mut GpuContext, width: u32, height: u32) -> Result<Self, String> {
-        let (width, height) = (width.max(1), height.max(1));
-        let accum_bytes = idle_rt_accum_bytes(width, height);
-        let limits = gpu.device.limits();
-        if accum_bytes > limits.max_storage_buffer_binding_size || limits.max_storage_textures_per_shader_stage < 4 {
-            return Err(format!("IdleRtPass: {accum_bytes} B não cabem no limite do dispositivo"));
-        }
-        let bindings = PathTraceBindings::new(gpu);
-        let out_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+impl IdleRtPipelines {
+    fn compile(device: &wgpu::Device, bindings: PathTraceBindings, cache: Option<wgpu::PipelineCache>) -> Self {
+        let out_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.idle_rt.out"),
             entries: &[
                 storage_tex_write(0, HDR_FORMAT),
                 storage_tex_write(1, HDR_FORMAT),
                 tex_2d_entry(2, wgpu::TextureSampleType::Float { filterable: false }),
                 storage_tex_write(3, HDR_FORMAT),
+                storage_entry(4, false),
+                tex_2d_entry(5, wgpu::TextureSampleType::Float { filterable: false }),
             ],
         });
-        let shader = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.idle_rt"),
             source: wgpu::ShaderSource::Wgsl(IDLE_RT_WGSL.as_str().into()),
         });
-        let layout = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.idle_rt"),
             bind_group_layouts: &[
                 Some(&bindings.bvh_layout),
@@ -130,20 +117,175 @@ impl IdleRtPass {
             immediate_size: 0,
         });
         let pipeline = |entry: &str| {
-            gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(entry),
                 layout: Some(&layout),
                 module: &shader,
                 entry_point: Some(entry),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                cache: gpu.pipeline_cache(),
+                cache: cache.as_ref(),
             })
         };
         let trace = pipeline("cs_idle_trace");
-        let filters = ["cs_idle_filter", "cs_idle_filter_2", "cs_idle_filter_4", "cs_idle_filter_8"].map(pipeline);
-        let spec_filters = ["cs_idle_spec_filter_1", "cs_idle_spec_filter_2", "cs_idle_spec_filter_4"].map(pipeline);
+        let filters = [
+            "cs_idle_filter",
+            "cs_idle_filter_2",
+            "cs_idle_filter_4",
+            "cs_idle_filter_8",
+            "cs_idle_filter_16",
+        ]
+        .map(pipeline);
+        let spec_filters = [
+            "cs_idle_spec_filter_1",
+            "cs_idle_spec_filter_2",
+            "cs_idle_spec_filter_4",
+            "cs_idle_spec_filter_8",
+        ]
+        .map(pipeline);
         let clear = pipeline("cs_idle_clear");
         let resolve = pipeline("cs_idle_resolve");
+        let surface_resolve = pipeline("cs_idle_surface_resolve");
+        Self {
+            bindings,
+            out_layout,
+            trace,
+            filters,
+            spec_filters,
+            clear,
+            resolve,
+            surface_resolve,
+        }
+    }
+}
+
+/// A linha de compilação terminou sem entregar os pipelines.
+#[derive(Debug)]
+pub struct IdleRtCompileLost;
+
+/// Compilação em andamento (`poll` devolve os pipelines uma vez, quando ficam prontos).
+pub struct IdleRtCompile {
+    rx: Option<std::sync::mpsc::Receiver<IdleRtPipelines>>,
+}
+
+impl IdleRtCompile {
+    /// Pipelines prontos, sem esperar; `Err` se a linha de compilação caiu.
+    ///
+    /// # Errors
+    /// A linha de compilação terminou sem entregar.
+    pub fn poll(&mut self) -> Result<Option<IdleRtPipelines>, IdleRtCompileLost> {
+        let Some(rx) = self.rx.as_ref() else {
+            return Err(IdleRtCompileLost);
+        };
+        match rx.try_recv() {
+            Ok(p) => {
+                self.rx = None;
+                Ok(Some(p))
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => Ok(None),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(IdleRtCompileLost),
+        }
+    }
+}
+
+/// Passe da indireta por raio no repouso.
+pub struct IdleRtPass {
+    device: wgpu::Device,
+    bindings: PathTraceBindings,
+    out_layout: wgpu::BindGroupLayout,
+    trace: wgpu::ComputePipeline,
+    filters: [wgpu::ComputePipeline; 5],
+    spec_filters: [wgpu::ComputePipeline; 4],
+    clear: wgpu::ComputePipeline,
+    resolve: wgpu::ComputePipeline,
+    surface_resolve: wgpu::ComputePipeline,
+    uniform: wgpu::Buffer,
+    accum: wgpu::Buffer,
+    /// Superfície dona de cada média (`idle_rt.wgsl::idle_guide`).
+    guide: wgpu::Buffer,
+    spec_view: wgpu::TextureView,
+    /// `[0]` = traço especular cru; `[1]`/`[2]` = pingue-pongue do filtro especular (`[2]` é a saída).
+    opaque_views: [wgpu::TextureView; 3],
+    /// `[0]` = coleta crua; `[1]`/`[2]` = pingue-pongue do filtro (`[2]` é a saída).
+    diff_views: [wgpu::TextureView; 3],
+    /// Entrega do quadro em resolução cheia: `[0]` = irradiância, `[1]` = reflexo opaco.
+    resolved_views: [wgpu::TextureView; 2],
+    width: u32,
+    height: u32,
+    bytes: u64,
+    /// Varreduras completas e fatia corrente.
+    frame: u32,
+    slice: u32,
+    /// Quadros desde o início deste repouso (sequência das direções traçadas na entrega).
+    still_frame: u32,
+    key: Option<u64>,
+    dirty: bool,
+}
+
+fn texture_entry(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
+}
+
+impl IdleRtPass {
+    /// Cria o passe no tamanho interno da prévia.
+    ///
+    /// # Errors
+    /// Acumulador maior que o limite de ligação do dispositivo (a prévia segue só com DDGI + SSR).
+    pub fn new(gpu: &mut GpuContext, width: u32, height: u32) -> Result<Self, String> {
+        let bindings = PathTraceBindings::new(gpu);
+        let pipelines = IdleRtPipelines::compile(&gpu.device, bindings, gpu.pipeline_cache().cloned());
+        Self::with_pipelines(gpu, pipelines, width, height)
+    }
+
+    /// Começa a compilar os pipelines numa linha própria: o primeiro uso de um código novo leva segundos no
+    /// driver e não pode cair dentro de um quadro da prévia.
+    #[must_use]
+    pub fn compile_in_background(gpu: &mut GpuContext) -> IdleRtCompile {
+        let device = gpu.device.clone();
+        let cache = gpu.pipeline_cache().cloned();
+        let bindings = PathTraceBindings::new(gpu);
+        let (tx, rx) = std::sync::mpsc::channel();
+        // Na web não há linhas (os recursos da GPU não saem da principal): compila aqui mesmo, em sequência, e o
+        // primeiro `poll` já entrega.
+        #[cfg(target_arch = "wasm32")]
+        let started = tx.send(IdleRtPipelines::compile(&device, bindings, cache)).is_ok();
+        #[cfg(not(target_arch = "wasm32"))]
+        let started = std::thread::Builder::new()
+            .name("hestia-idle-rt-compile".into())
+            .spawn(move || {
+                let _ = tx.send(IdleRtPipelines::compile(&device, bindings, cache));
+            })
+            .is_ok();
+        IdleRtCompile { rx: started.then_some(rx) }
+    }
+
+    /// Cria o passe com pipelines já compilados (alvos e memória do tamanho pedido).
+    ///
+    /// # Errors
+    /// Acumulador maior que o limite de ligação do dispositivo (a prévia segue só com DDGI + SSR).
+    pub fn with_pipelines(gpu: &mut GpuContext, pipelines: IdleRtPipelines, width: u32, height: u32) -> Result<Self, String> {
+        let (width, height) = (width.max(1), height.max(1));
+        let accum_bytes = idle_rt_accum_bytes(width, height);
+        let limits = gpu.device.limits();
+        if accum_bytes > limits.max_storage_buffer_binding_size
+            || idle_rt_guide_bytes(width, height) > limits.max_storage_buffer_binding_size
+            || limits.max_storage_textures_per_shader_stage < 4
+            || limits.max_storage_buffers_per_shader_stage < 8
+        {
+            return Err(format!("IdleRtPass: {accum_bytes} B não cabem no limite do dispositivo"));
+        }
+        let IdleRtPipelines {
+            bindings,
+            out_layout,
+            trace,
+            filters,
+            spec_filters,
+            clear,
+            resolve,
+            surface_resolve,
+        } = pipelines;
         let uniform_bytes = std::mem::size_of::<PathTraceUniform>() as u64;
         let uniform = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hestia.idle_rt.uniform"),
@@ -154,6 +296,13 @@ impl IdleRtPass {
         let accum = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hestia.idle_rt.accum"),
             size: accum_bytes,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let guide_bytes = idle_rt_guide_bytes(width, height);
+        let guide = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.idle_rt.guide"),
+            size: guide_bytes,
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
@@ -179,8 +328,9 @@ impl IdleRtPass {
         let spec_view = target("hestia.idle_rt.specular", width, height);
         let opaque_views = [0, 1, 2].map(|_| target("hestia.idle_rt.opaque", width, height));
         let diff_views = [0, 1, 2].map(|_| target("hestia.idle_rt.diffuse", cw, ch));
-        let bytes = u64::from(width) * u64::from(height) * 32 + u64::from(cw) * u64::from(ch) * 24;
-        gpu.account_buffer(accum_bytes + uniform_bytes);
+        let resolved_views = [0, 1].map(|_| target("hestia.idle_rt.resolved", width, height));
+        let bytes = u64::from(width) * u64::from(height) * 48 + u64::from(cw) * u64::from(ch) * 24;
+        gpu.account_buffer(accum_bytes + guide_bytes + uniform_bytes);
         Ok(Self {
             device: gpu.device.clone(),
             bindings,
@@ -190,16 +340,20 @@ impl IdleRtPass {
             spec_filters,
             clear,
             resolve,
+            surface_resolve,
             uniform,
             accum,
+            guide,
             spec_view,
             opaque_views,
             diff_views,
+            resolved_views,
             width,
             height,
             bytes,
             frame: 0,
             slice: 0,
+            still_frame: 0,
             key: None,
             dirty: false,
         })
@@ -227,16 +381,16 @@ impl IdleRtPass {
         &self.spec_view
     }
 
-    /// Reflexo da superfície opaca polida (também atrás de vidro), no mesmo formato.
+    /// Reflexo opaco resolvido para a superfície de cada pixel deste quadro (também atrás de vidro).
     #[must_use]
     pub const fn opaque_view(&self) -> &wgpu::TextureView {
-        &self.opaque_views[2]
+        &self.resolved_views[1]
     }
 
-    /// Irradiância difusa filtrada por célula: `rgb` = `E/π`, `a` = amostras (0 = nada).
+    /// Irradiância difusa resolvida por pixel: `rgb` = `E/π`, `a` = amostras + 16 × peso do reflexo traçado.
     #[must_use]
     pub const fn diffuse_view(&self) -> &wgpu::TextureView {
-        &self.diff_views[2]
+        &self.resolved_views[0]
     }
 
     /// Bytes das texturas (contabilidade de memória).
@@ -258,51 +412,56 @@ impl IdleRtPass {
     }
 
     fn out_bind(&self, out: usize, input: usize) -> wgpu::BindGroup {
-        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.idle_rt.out"),
-            layout: &self.out_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&self.spec_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&self.diff_views[out]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&self.diff_views[input]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&self.opaque_views[0]),
-                },
-            ],
-        })
+        self.bind_targets(
+            "hestia.idle_rt.out",
+            &self.diff_views[out],
+            &self.diff_views[input],
+            &self.opaque_views[0],
+            &self.opaque_views[2],
+        )
     }
 
     fn spec_out_bind(&self, out: usize, input: usize) -> wgpu::BindGroup {
+        self.bind_targets(
+            "hestia.idle_rt.spec_out",
+            &self.diff_views[0],
+            &self.opaque_views[input],
+            &self.opaque_views[out],
+            &self.diff_views[2],
+        )
+    }
+
+    fn resolved_bind(&self) -> wgpu::BindGroup {
+        self.bind_targets(
+            "hestia.idle_rt.resolved",
+            &self.resolved_views[0],
+            &self.diff_views[2],
+            &self.resolved_views[1],
+            &self.opaque_views[2],
+        )
+    }
+
+    fn bind_targets(
+        &self,
+        label: &str,
+        diffuse_out: &wgpu::TextureView,
+        filter_in: &wgpu::TextureView,
+        opaque_out: &wgpu::TextureView,
+        spec_in: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.idle_rt.spec_out"),
+            label: Some(label),
             layout: &self.out_layout,
             entries: &[
+                texture_entry(0, &self.spec_view),
+                texture_entry(1, diffuse_out),
+                texture_entry(2, filter_in),
+                texture_entry(3, opaque_out),
                 wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&self.spec_view),
+                    binding: 4,
+                    resource: self.guide.as_entire_binding(),
                 },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&self.diff_views[0]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&self.opaque_views[input]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&self.opaque_views[out]),
-                },
+                texture_entry(5, spec_in),
             ],
         })
     }
@@ -313,16 +472,16 @@ impl IdleRtPass {
             self.key = Some(key);
             self.frame = 0;
             self.slice = 0;
+            self.still_frame = 0;
         }
-        if self.frame >= idle_rt_sweeps(self.width, self.height) {
-            return;
-        }
+        let tracing = self.frame < idle_rt_sweeps(self.width, self.height);
         uniform.counts = [self.width, self.height, self.frame, 1];
         // Linhas de grupos (8 blocos) da fatia deste quadro.
         let slices = idle_rt_slices(self.width, self.height);
         let rows = self.height.div_ceil(8 * IDLE_RT_BLOCK);
         let (row0, row1) = (rows * self.slice / slices, rows * (self.slice + 1) / slices);
-        uniform.tile = [0, row0 * 8, self.width, self.height];
+        uniform.tile = [self.still_frame, row0 * 8, u32::from(!tracing), 0];
+        self.still_frame = self.still_frame.wrapping_add(1);
         if inputs.sky_oct_view.is_some() {
             uniform.flags[3] |= PATHTRACE_FLAG_HAS_SKY_OCT;
         }
@@ -342,27 +501,27 @@ impl IdleRtPass {
             pass.set_bind_group(3, &out, &[]);
             pass.dispatch_workgroups(groups.0, groups.1, 1);
         };
-        run(
-            "idle-rt-trace",
-            &self.trace,
-            self.out_bind(0, 2),
-            (self.width.div_ceil(block), row1 - row0),
-        );
-        self.dirty = true;
-        self.slice += 1;
-        if self.slice < slices {
-            return;
-        }
-        self.slice = 0;
-        // Varredura fechada: filtra a difusa (0 → 1 → 2 → 1 → 2) e o especular (0 → 2 → 1 → 2).
-        for (filter, (input, out)) in self.filters.iter().zip([(0, 1), (1, 2), (2, 1), (1, 2)]) {
-            run("idle-rt-filter", filter, self.out_bind(out, input), (cw.div_ceil(8), ch.div_ceil(8)));
-        }
         let full = (self.width.div_ceil(8), self.height.div_ceil(8));
-        for (filter, (input, out)) in self.spec_filters.iter().zip([(0, 2), (2, 1), (1, 2)]) {
-            run("idle-rt-spec-filter", filter, self.spec_out_bind(out, input), full);
+        self.dirty = true;
+        let mut closed = false;
+        if tracing {
+            run("idle-rt-trace", &self.trace, self.out_bind(0, 2), (self.width.div_ceil(block), row1 - row0));
+            self.slice += 1;
+            closed = self.slice >= slices;
         }
-        self.frame += 1;
+        if closed {
+            self.slice = 0;
+            // Varredura fechada: filtra a difusa (0 → 2 → 1 → 2 → 1 → 2) e o especular (0 → 1 → 2 → 1 → 2).
+            for (filter, (input, out)) in self.filters.iter().zip([(0, 2), (2, 1), (1, 2), (2, 1), (1, 2)]) {
+                run("idle-rt-filter", filter, self.out_bind(out, input), (cw.div_ceil(8), ch.div_ceil(8)));
+            }
+            for (filter, (input, out)) in self.spec_filters.iter().zip([(0, 1), (1, 2), (2, 1), (1, 2)]) {
+                run("idle-rt-spec-filter", filter, self.spec_out_bind(out, input), full);
+            }
+            self.frame += 1;
+        }
+        // O jitter muda a superfície de cada pixel a cada quadro: a entrega é refeita mesmo com a coleta fechada.
+        run("idle-rt-surface-resolve", &self.surface_resolve, self.resolved_bind(), full);
     }
 
     /// Coleta difusa completa de um quadro parado, para a captura: `samples` por célula, filtro e reamostragem.
@@ -392,10 +551,17 @@ impl IdleRtPass {
                 return None;
             }
             uniform.counts = [self.width, self.height, frame, 1];
-            self.submit_still(queue, &base, &uniform, &self.trace, self.out_bind(0, 2), (self.width.div_ceil(block), self.height.div_ceil(block)));
+            self.submit_still(
+                queue,
+                &base,
+                &uniform,
+                &self.trace,
+                self.out_bind(0, 2),
+                (self.width.div_ceil(block), self.height.div_ceil(block)),
+            );
         }
         let (cw, ch) = idle_rt_cells(self.width, self.height);
-        for (filter, (input, out)) in self.filters.iter().zip([(0, 1), (1, 2), (2, 1), (1, 2)]) {
+        for (filter, (input, out)) in self.filters.iter().zip([(0, 2), (2, 1), (1, 2), (2, 1), (1, 2)]) {
             self.submit_still(queue, &base, &uniform, filter, self.out_bind(out, input), (cw.div_ceil(8), ch.div_ceil(8)));
         }
         let full = (self.width.div_ceil(8), self.height.div_ceil(8));
@@ -445,7 +611,7 @@ impl IdleRtPass {
         uniform.counts = [self.width, self.height, 0, 1];
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
         let base = self.bindings.bind_groups(inputs, &self.uniform, &self.accum);
-        for out in [self.spec_out_bind(2, 0), self.out_bind(2, 0)] {
+        for out in [self.spec_out_bind(2, 0), self.out_bind(2, 0), self.resolved_bind()] {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("idle-rt-clear"),
                 timestamp_writes: None,

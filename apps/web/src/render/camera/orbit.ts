@@ -9,7 +9,9 @@
  */
 
 import type { SceneCamera, SceneEntity, SceneSnapshot, Vec3 } from '@hestia/plugin-api';
+import { passoDoZoom } from '@hestia/render';
 import { deslocarComPiso, elevarAoPiso, type OpcoesPiso } from './piso.ts';
+import { cantosDaPlanta } from './geometriaPick.ts';
 
 export interface Caixa3 {
   min: Vec3;
@@ -22,6 +24,8 @@ export interface OpcoesOrbita extends OpcoesPiso {
   /** Limite da distância ao pivô (m). */
   distanciaMin?: number;
   distanciaMax?: number;
+  /** Distância (m) até a primeira superfície à frente para paridade de atravessar paredes (`passoDoZoom`). */
+  distanciaObstaculo?: number | null;
 }
 
 export const SENSIBILIDADE_ORBITA = 0.006;
@@ -84,12 +88,15 @@ function transformar(matriz: readonly number[], x: number, y: number, z: number)
 
 function caixaDaEntidade(entidade: SceneEntity): Caixa3 | null {
   const malha = entidade.mesh;
-  if (!malha || malha.positions.length < 3) return null;
+  // O ativo de vegetação fica na origem e não é desenhado; a planta só traz a caixa da espécie (8 cantos bastam).
+  if (!malha || entidade.kind === 'vegetation_asset') return null;
+  const locais = malha.positions.length >= 3 ? malha.positions : cantosDaPlanta(entidade);
+  if (!locais) return null;
   const matriz = entidade.transform.length === 16 ? entidade.transform : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   const min = { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY, z: Number.POSITIVE_INFINITY };
   const max = { x: Number.NEGATIVE_INFINITY, y: Number.NEGATIVE_INFINITY, z: Number.NEGATIVE_INFINITY };
-  for (let i = 0; i + 2 < malha.positions.length; i += 3) {
-    const ponto = transformar(matriz, malha.positions[i]!, malha.positions[i + 1]!, malha.positions[i + 2]!);
+  for (let i = 0; i + 2 < locais.length; i += 3) {
+    const ponto = transformar(matriz, locais[i]!, locais[i + 1]!, locais[i + 2]!);
     min.x = Math.min(min.x, ponto.x);
     min.y = Math.min(min.y, ponto.y);
     min.z = Math.min(min.z, ponto.z);
@@ -120,6 +127,8 @@ export class CacheCaixas {
   constructor(private readonly limite = 512) {}
 
   obter(entidade: SceneEntity): Caixa3 | null {
+    // Planta e ativo saem sem cache: custam 8 pontos e milhares delas expulsariam as caixas caras do limite.
+    if (entidade.kind === 'vegetation_asset' || cantosDaPlanta(entidade)) return caixaDaEntidade(entidade);
     const chave = chaveDaMalha(entidade);
     if (chave === null) return null;
     if (this.entradas.has(chave)) {
@@ -147,8 +156,14 @@ export class CacheCaixas {
   }
 }
 
+const cacheCaixaCena = new WeakMap<readonly SceneEntity[], Caixa3 | null>();
+
 /** Caixa do modelo construído (mesma cena do render, sem a vista 3D). `null` = sem geometria. */
 export function caixaDaCena(cena: Pick<SceneSnapshot, 'entities'>, cache?: CacheCaixas): Caixa3 | null {
+  if (cacheCaixaCena.has(cena.entities)) {
+    const cached = cacheCaixaCena.get(cena.entities) ?? null;
+    return cached ? { min: { ...cached.min }, max: { ...cached.max } } : null;
+  }
   let caixa: Caixa3 | null = null;
   for (const entidade of cena.entities) {
     const atual = cache ? cache.obter(entidade) : caixaDaEntidade(entidade);
@@ -164,6 +179,7 @@ export function caixaDaCena(cena: Pick<SceneSnapshot, 'entities'>, cache?: Cache
     caixa.max.y = Math.max(caixa.max.y, atual.max.y);
     caixa.max.z = Math.max(caixa.max.z, atual.max.z);
   }
+  cacheCaixaCena.set(cena.entities, caixa ? { min: { ...caixa.min }, max: { ...caixa.max } } : null);
   return caixa;
 }
 
@@ -232,10 +248,33 @@ export function panOrbita(camera: SceneCamera, dxPx: number, dyPx: number, altur
   return movida;
 }
 
-/** Roda/pinça: `deltaY` positivo aproxima. Preserva a direção e o alvo. */
+/** Roda/pinça: `deltaY` negativo aproxima (mesma convenção de `passoDoZoom`). Com `distanciaObstaculo`, atravessa paredes. */
 export function zoomOrbita(camera: SceneCamera, deltaY: number, opcoes: OpcoesOrbita = {}): SceneCamera {
   const minimo = Math.max(opcoes.distanciaMin ?? camera.near * 2, 0.05);
   const maximo = opcoes.distanciaMax ?? DISTANCIA_MAX;
+  const obst = opcoes.distanciaObstaculo;
+  if (typeof obst === 'number' && Number.isFinite(obst) && obst > 0 && deltaY !== 0) {
+    const dirCam = direcaoDaCamera(camera);
+    const frente = escalar(dirCam, -1);
+    const distAtual = distanciaOrbita(camera);
+    // Ao afastar (`deltaY > 0`), limita a distância de referência à distância da órbita para não dar um salto
+    // desproporcional quando o raio atinge a parede oposta de um cômodo logo após atravessar a parede de entrada.
+    const distRef = deltaY > 0 ? Math.min(obst, distAtual) : obst;
+    const { passo, atravessou } = passoDoZoom(distRef, deltaY);
+    const pos = somar(camera.position, escalar(frente, passo));
+    if (atravessou) {
+      const target = somar(pos, escalar(frente, 2));
+      return comPisoOrbita(camera, { ...camera, position: pos, target }, opcoes);
+    }
+    const distPedida = distAtual - passo;
+    if (distPedida < minimo) {
+      const target = somar(pos, escalar(frente, minimo));
+      return comPisoOrbita(camera, { ...camera, position: pos, target }, opcoes);
+    }
+    const dist = Math.min(maximo, distPedida);
+    const nova = { ...camera, position: somar(camera.target, escalar(dirCam, dist)) };
+    return comPisoOrbita(camera, nova, opcoes);
+  }
   const distancia = Math.max(minimo, Math.min(maximo, distanciaOrbita(camera) * Math.exp(deltaY * 0.0015)));
   const nova = { ...camera, position: somar(camera.target, escalar(direcaoDaCamera(camera), distancia)) };
   return comPisoOrbita(camera, nova, opcoes);

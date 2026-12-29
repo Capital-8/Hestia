@@ -4,8 +4,8 @@ import type { DimensionPrim, Drawing, LabelPrim, PolygonPrim, PolylinePrim } fro
 import { checkDrawing } from '../schematic/geometry.ts';
 import { buildRampSectionDrawing, RAMP_DRAWING_TEXT } from './rampSectionDrawing.ts';
 
-const nbr = DEFAULT_RAMP_TYPES[0]!;
-const ada = DEFAULT_RAMP_TYPES[1]!;
+const padrao = DEFAULT_RAMP_TYPES[0]!;
+const acessivel = DEFAULT_RAMP_TYPES[1]!;
 
 const byId = (d: Drawing, id: string): DimensionPrim | LabelPrim | PolygonPrim | PolylinePrim => d.prims.find((p) => p.id === id) as DimensionPrim | LabelPrim | PolygonPrim | PolylinePrim;
 const dim = (d: Drawing, id: string): DimensionPrim => byId(d, id) as DimensionPrim;
@@ -19,7 +19,7 @@ const expectPoint = (p: readonly [number, number], x: number, y: number, dec = 4
 };
 
 describe('buildRampSectionDrawing corte', () => {
-  const d = buildRampSectionDrawing(nbr, { view: 'section', slope: 1 / 12, totalRise: 1.2 });
+  const d = buildRampSectionDrawing(padrao, { view: 'section', slope: 1 / 12, totalRise: 1.2 });
 
   it('calcula o exagero vertical e a legenda', () => {
     expect(d.meta.vExag).toBe(4);
@@ -64,14 +64,14 @@ describe('buildRampSectionDrawing corte', () => {
 });
 
 describe('buildRampSectionDrawing casos', () => {
-  it('ADA usa o limite da tabela e marca a norma conferida', () => {
-    const d = buildRampSectionDrawing(ada, { view: 'section', slope: 1 / 12 });
+  it('o tipo acessível usa o limite da tabela e marca a referência conferida', () => {
+    const d = buildRampSectionDrawing(acessivel, { view: 'section', slope: 1 / 12 });
     expect(dim(d, 'dim.rise.0').text).toBe('h = 0,76 m\nmáx. 0,76 m ✓');
     expect(checkDrawing(d)).toEqual([]);
   });
 
   it('um lance omite patamar, segundo lance e total', () => {
-    const d = buildRampSectionDrawing(nbr, { view: 'section', totalRise: 0.5 });
+    const d = buildRampSectionDrawing(padrao, { view: 'section', totalRise: 0.5 });
     expect(has(d, 'body.landing.0')).toBe(false);
     expect(has(d, 'body.flight.1')).toBe(false);
     expect(has(d, 'dim.landing')).toBe(false);
@@ -81,7 +81,7 @@ describe('buildRampSectionDrawing casos', () => {
   });
 
   it('inclinacao acima da norma mostra o aviso', () => {
-    const d = buildRampSectionDrawing(nbr, { view: 'section', slope: 0.1 });
+    const d = buildRampSectionDrawing(padrao, { view: 'section', slope: 0.1 });
     expect(has(d, 'lbl.limit')).toBe(true);
     expect(label(d, 'lbl.limit').tone).toBe('danger');
     expect(label(d, 'lbl.limit').text).toContain('Inclinação acima da norma');
@@ -90,18 +90,18 @@ describe('buildRampSectionDrawing casos', () => {
   });
 
   it('traduz para ingles', () => {
-    const d = buildRampSectionDrawing(nbr, { view: 'section', slope: 1 / 12, totalRise: 1.2, lang: 'en', fmt: (n, dec) => n.toFixed(dec) });
+    const d = buildRampSectionDrawing(padrao, { view: 'section', slope: 1 / 12, totalRise: 1.2, lang: 'en', fmt: (n, dec) => n.toFixed(dec) });
     expect(dim(d, 'dim.run.0').text).toBe('c = 9.60 m');
     expect(label(d, 'lbl.slope').text).toBe('i = h ÷ c = 8.33 % (1:12)');
   });
 
   it('rejeita inclinacao invalida', () => {
-    expect(() => buildRampSectionDrawing(nbr, { view: 'section', slope: 0 })).toThrow(RangeError);
+    expect(() => buildRampSectionDrawing(padrao, { view: 'section', slope: 0 })).toThrow(RangeError);
   });
 });
 
 describe('buildRampSectionDrawing planta', () => {
-  const d = buildRampSectionDrawing(nbr, { view: 'plan', totalRise: 1.2 });
+  const d = buildRampSectionDrawing(padrao, { view: 'plan', totalRise: 1.2 });
 
   it('desenha os retangulos da planta em U', () => {
     expect(d.meta.kind).toBe('ramp-plan');
@@ -132,7 +132,7 @@ describe('buildRampSectionDrawing planta', () => {
   });
 
   it('largura abaixo do minimo fica em perigo', () => {
-    const narrow = { ...nbr, defaultWidth: 0.9, minWidth: 1.2 };
+    const narrow = { ...padrao, defaultWidth: 0.9, minWidth: 1.2 };
     const dn = buildRampSectionDrawing(narrow, { view: 'plan', totalRise: 1.2 });
     expect(dim(dn, 'dim.width').tone).toBe('danger');
     expect(checkDrawing(dn)).toEqual([]);
@@ -141,7 +141,7 @@ describe('buildRampSectionDrawing planta', () => {
 
 describe('buildRampSectionDrawing invariantes', () => {
   it('nao usa cor literal e expoe os textos', () => {
-    const d = buildRampSectionDrawing(nbr, { view: 'section', slope: 1 / 12, totalRise: 1.2 });
+    const d = buildRampSectionDrawing(padrao, { view: 'section', slope: 1 / 12, totalRise: 1.2 });
     expect(JSON.stringify(d)).not.toContain('#');
     expect(RAMP_DRAWING_TEXT.pt.up).toBe('Sobe');
     expect(RAMP_DRAWING_TEXT.en.up).toBe('Up');
@@ -149,7 +149,7 @@ describe('buildRampSectionDrawing invariantes', () => {
 
   it('mantem a escala nas duas vistas', () => {
     for (const view of ['section', 'plan'] as const) {
-      const d = buildRampSectionDrawing(nbr, { view, totalRise: 1.2 });
+      const d = buildRampSectionDrawing(padrao, { view, totalRise: 1.2 });
       expect(d.em / (d.frame.x1 - d.frame.x0)).toBeGreaterThanOrEqual(0.026);
     }
   });

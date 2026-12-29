@@ -105,9 +105,17 @@ describe('passoRoda', () => {
     expect(passoRoda(10, 100)).toBeCloseTo(-1.2, 12);
   });
 
-  it('nunca atravessa o ponto: a 4 m e deltaY enorme para em 3,75 m', () => {
+  it('para diante do ponto (a 4 m, deltaY enorme anda 3,75 m) e o passo seguinte atravessa a parede', () => {
     expect(passoRoda(4, -100_000)).toBeCloseTo(3.75, 12);
-    expect(passoRoda(0.1, -100)).toBe(0);
+    expect(passoRoda(0.25, -100)).toBeCloseTo(0.6, 12);
+    expect(passoRoda(0.1, -100)).toBeCloseTo(0.45, 12);
+  });
+
+  it('perto da parede o passo não morre: 15 cm por clique, para a frente e para trás', () => {
+    expect(passoRoda(0.6, -100)).toBeCloseTo(0.15, 12);
+    expect(passoRoda(0.25, 100)).toBeCloseTo(-0.15, 12);
+    expect(passoRoda(0.05, 100)).toBeCloseTo(-0.15, 12);
+    expect(passoRoda(0.05, 0)).toBe(0);
   });
 });
 

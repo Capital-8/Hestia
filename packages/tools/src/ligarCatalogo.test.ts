@@ -7,7 +7,7 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
 
 /* Ligar casado com o catálogo (ficha catálogo): sem peça na série, o bloqueio diz qual peça faltou, não uma frase genérica. */
 
-const TUBO_ESGOTO = 'fam_krona_esgoto_tubo_corte';
+const TUBO_ESGOTO = 'fam_pvc_esgoto_tubo_corte';
 
 function criaTubo(ctx: ReturnType<typeof makeEnv>, dn: number, x0: number, y0: number, x1: number, y1: number): void {
   ctx.env.options().componentFamilyId = TUBO_ESGOTO;

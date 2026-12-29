@@ -31,6 +31,7 @@ import {
   ehDivisaoMovel,
   eixoDaEspessura,
   faixaDaPeca,
+  limiteTotalDaFace,
   type EixoPeca3,
   type FaceDoArrasto,
 } from './pecaArrasto.ts';
@@ -102,13 +103,14 @@ export interface ContextoEventosArrasto {
   movelRef: RefObject<ArrastoMovel | null>;
   arrastoFamiliaRef: RefObject<ArrastoFamilia | null>;
   setTexto: (texto: string | null) => void;
+  setTravado: (travado: boolean) => void;
   setUltimaSel: (u: { pecaId: string; eixo: EixoPeca3; face: FaceDoArrasto; mover: boolean } | null) => void;
 }
 
 function instalar(ctx: ContextoEventosArrasto): () => void {
   const {
     visualizadorRef, canvasRef, tRef, familiaRef, alcasFamiliaRef, pecasRef, vaosRef, pecaRef, caixaMovelRef,
-    arrastoRef, movelRef, arrastoFamiliaRef, setTexto, setUltimaSel,
+    arrastoRef, movelRef, arrastoFamiliaRef, setTexto, setTravado, setUltimaSel,
   } = ctx;
   const canvas = canvasRef.current;
   if (canvas === null || canvas === undefined) return () => {};
@@ -141,6 +143,7 @@ function instalar(ctx: ContextoEventosArrasto): () => void {
     }
     canvas.style.cursor = '';
     setTexto(null);
+    setTravado(false);
   };
 
   const gravar = (arr: ArrastoPecaState, r: ResultadoVivoPeca): void => {
@@ -212,13 +215,16 @@ function instalar(ctx: ContextoEventosArrasto): () => void {
     const familia = useFamilia.getState().familia();
     const ctx = mover ? contextoDaDivisao(familia, p.id, p, vaosRef.current) : null;
     if (mover && ctx === null) return;
+    const limiteTotalMm = mover ? undefined : limiteTotalDaFace(pecasRef.current, p.id, eixo, face);
     arrastoRef.current = {
       pecaId: p.id, indice: pecasRef.current.indexOf(p), eixo, face, mover, pid: e.pointerId, centro: origem, p0,
       extensaoMm: faixa.extensaoMm, faceMm: face === 'max' ? faixa.maxMm : faixa.minMm, box,
       moverEixo: mover ? eixo : null, alvos: alvosDeSnap(pecasRef.current, vaosRef.current, eixo, p.id), ctx,
+      ...(limiteTotalMm === undefined ? {} : { limiteTotalMm }),
       digitado: '', brutoMm: 0,
       vivo: { valorMm: 0, totalMm: mover ? (ctx?.espacoMm ?? 0) : faixa.extensaoMm, variacaoMm: 0, alvo: null, faceDoAlvo: null },
     };
+    setTravado(false);
     v.bloquearOrbita(true);
     canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor = 'grabbing';
@@ -275,6 +281,7 @@ function instalar(ctx: ContextoEventosArrasto): () => void {
     arr.brutoMm = bruto;
     const r = calcularPecaArrasto(arr, bruto, e);
     arr.vivo = r;
+    setTravado(r.travado === true);
     mostrarPreviaPecaArrasto(v, arr, r);
     setTexto(rotuloPecaArrasto(arr, pecaRef.current, r, !e.altKey, tt));
   };
@@ -377,6 +384,7 @@ function instalar(ctx: ContextoEventosArrasto): () => void {
     arr.digitado = proximo;
     const r = calcularPecaArrasto(arr, arr.brutoMm, e);
     arr.vivo = r;
+    setTravado(r.travado === true);
     mostrarPreviaPecaArrasto(v, arr, r);
     setTexto(rotuloPecaArrasto(arr, pecaRef.current, r, !e.altKey, tt));
   };

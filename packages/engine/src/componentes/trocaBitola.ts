@@ -93,7 +93,7 @@ function atualizacaoDoTubo(ctx: Ctx, e: EstadoTubo): Comando {
   const trocado = c.id === ctx.tubo.comp.id;
   const dn = trocado ? ctx.novoDn : e.tubo.dn;
   const f = extremosFinais(e);
-  const t = trechoDeTubo(f.a, f.b, { id: c.familyId }, dn, { id: c.id, levelId: c.levelId });
+  const t = trechoDeTubo(f.a, f.b, { id: c.familyId }, dn, { id: c.id, levelId: c.levelId, giroAtual: c.inclinacao?.[1] });
   const values = { ...(c.values ?? {}), ...(t?.values ? { L: t.values.L } : {}), ...(trocado ? { DN: ctx.novoDn } : {}) };
   const geometria = t ? { x: t.x, y: t.y, z: t.z, rotation: t.rotation, inclinacao: t.inclinacao } : {};
   const tipo = trocado ? { typeId: tipoComDn(e.tubo.familia, ctx.novoDn) ?? c.typeId } : {};

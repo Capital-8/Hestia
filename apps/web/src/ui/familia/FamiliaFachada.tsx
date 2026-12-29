@@ -11,6 +11,7 @@ import {
   desenharPortaNaFachada,
   dividirParteFachada,
   espacosComPortaPropria,
+  encontrarVao,
   folgaDoRegistro,
   gavetasAtrasDePortas,
   gavetasDaFachadaSemCaixa,
@@ -18,12 +19,15 @@ import {
   mesclarPartesFachada,
   migrarPortasDosEspacos,
   removerCorteFachada,
+  retanguloDaParteDaFachada,
   retanguloDaParteMm,
   retanguloFinalDaFrente,
   sincronizarCaixaria,
   SOBREPOSICAO_PADRAO,
+  vaoDaParteVao,
   type Caixaria,
   type FrenteModulo,
+  type PreenchimentoVao,
   type SobreposicaoFrente,
 } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
@@ -31,22 +35,19 @@ import { useT, type Dict } from '../../editor/i18n.ts';
 import { FerragensDaParte, SecaoFerragensPadrao } from './FamiliaFerragens.tsx';
 import { LinhaNumero, LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { OpcoesDesenharGaveta, ParteGaveta, textoProblemaGaveta } from './FamiliaFachadaGaveta.tsx';
+import { EditorPreenchimentoVao } from './FamiliaCaixariaPecaCtrl.tsx';
 import { FamiliaMaterialPicker } from './FamiliaMaterialPicker.tsx';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
-import { medidasParaGrade, type MedidasGrade } from './frentesTela.ts';
+import { medidasParaGrade, nomeDaParteFachada, nomeDoVao, type MedidasGrade } from './frentesTela.ts';
+
+export { nomeDaParteFachada, nomeDoVao } from './frentesTela.ts';
 
 /*
  * Seção FACHADA do painel de propriedades: ferramentas Desenhar porta, Dividir frente, padrão do móvel,
  * lista de cortes, parte selecionada e avisos. As gavetas da fachada ficam em `FamiliaFachadaGaveta.tsx`.
  */
-
-export function nomeDoVao(id: string, t: (k: 'famf_movel_inteiro' | 'famf_espaco_n', args?: Record<string, string | number>) => string): string {
-  if (id === 'raiz') return t('famf_movel_inteiro');
-  const m = /^v(\d+)$/.exec(id);
-  return m ? t('famf_espaco_n', { n: m[1]! }) : id;
-}
 
 export function useMedidasDaGrade(): MedidasGrade {
   const parametros = useFamilia((s) => s.historico.atual.parametros);
@@ -79,6 +80,7 @@ function Pills({ valores, atual, rotulo, onEscolher }: {
 function OpcoesDesenharPorta(): ReactElement {
   const { t } = useT();
   const folhas = useFamilia((s) => s.folhasDesenho);
+  const correr = useFamilia((s) => s.correrDesenho);
   const lado = useFamilia((s) => s.ladoDesenho);
   const sobre = useFamilia((s) => s.sobreposicaoDesenho);
   const folga = useFamilia((s) => s.folgaDesenho);
@@ -86,11 +88,16 @@ function OpcoesDesenharPorta(): ReactElement {
   return (
     <>
       <div className="fam-hint">{t('famf_fach_dica_porta')}</div>
-      <Pills rotulo={t('famf_fach_folhas')} atual={String(folhas)} valores={[['1', '1'], ['2', '2'], ['3', '3']]}
-        onEscolher={(v) => set({ folhasDesenho: Number(v) })} />
-      <LinhaNumero id="fach-folhas-n" rotulo={t('famf_fach_folhas_outro')} valor={folhas} min={1} max={12}
+      <Pills rotulo={t('famf_fach_folhas')} atual={correr ? 'correr' : String(folhas)}
+        valores={[['1', '1'], ['2', '2'], ['3', '3'], ['correr', t('famf_correr')]]}
+        onEscolher={(v) => {
+          if (v === 'correr') set({ correrDesenho: true, folhasDesenho: Math.max(2, Math.min(4, folhas)) });
+          else set({ correrDesenho: false, folhasDesenho: Number(v) });
+        }} />
+      <LinhaNumero id="fach-folhas-n" rotulo={correr ? t('famf_fach_numero_folhas') : t('famf_fach_folhas_outro')}
+        valor={folhas} min={correr ? 2 : 1} max={correr ? 4 : 12}
         onChange={(n) => Number.isInteger(n) && set({ folhasDesenho: n })} />
-      {folhas === 1 && (
+      {!correr && folhas === 1 && (
         <Pills rotulo={t('famf_fach_lado')} atual={lado} valores={[['esquerda', t('famf_lado_esquerda')], ['direita', t('famf_lado_direita')]]}
           onEscolher={(v) => set({ ladoDesenho: v === 'direita' ? 'direita' : 'esquerda' })} />
       )}
@@ -169,10 +176,46 @@ export function ListaCortes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGra
   );
 }
 
+/** Parte da fachada que é uma porta/gaveta do preenchimento por espaço (modelos prontos): mostra e edita o próprio vão. */
+function PartePreenchimento({ cx, medidas, id, vaoId, p }: {
+  cx: Caixaria; medidas: MedidasGrade; id: string; vaoId: string; p: Exclude<PreenchimentoVao, { tipo: 'nenhum' }>;
+}): ReactElement {
+  const { t } = useT();
+  const ret = retanguloDaParteDaFachada(cx, id, medidas);
+  const folhas = p.tipo === 'porta'
+    ? p.estilo === 'correr'
+      ? Math.max(2, Math.min(8, Math.round(p.folhasCorrer ?? 2)))
+      : p.estilo === 'giro_2' ? 2 : p.estilo === 'giro_n' ? Math.max(2, p.folhas ?? 2) : 1
+    : 0;
+  const medidasTexto = ret === null
+    ? null
+    : p.tipo === 'gavetas'
+      ? t('famf_fach_medidas_gaveta', { l: Math.round((ret.x1 - ret.x0) * 10) / 10, a: Math.round((ret.z1 - ret.z0) * 10) / 10 })
+      : t('famf_fach_medidas', { l: Math.round((ret.x1 - ret.x0) * 10) / 10, a: Math.round((ret.z1 - ret.z0) * 10) / 10 });
+  return (
+    <>
+      <div className="fam-cx-sub">{t('famf_fach_parte_sel')}</div>
+      <div className="fam-hint">
+        {p.tipo === 'porta' ? t('famf_fach_parte_porta', { n: folhas }) : p.tipo === 'gavetas' ? t('famf_fach_parte_gavetas', { n: p.quantidade }) : p.tipo}
+        {medidasTexto !== null && ` · ${medidasTexto}`}
+      </div>
+      <div className="fam-hint">{t('famf_fach_preenchimento_dica')}</div>
+      <EditorPreenchimentoVao vaoId={vaoId} p={p} />
+    </>
+  );
+}
+
 export function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: MedidasGrade; id: string }): ReactElement | null {
   const { t } = useT();
   const [erro, setErro] = useState<string | null>(null);
   const materiaisVisuais = useMateriaisFamilia();
+  const vaoPreenchId = vaoDaParteVao(id);
+  if (vaoPreenchId !== null) {
+    const vao = encontrarVao(cx.raiz, vaoPreenchId)?.vao;
+    const p = vao?.preenchimento;
+    if (p === undefined || p.tipo === 'nenhum') return null;
+    return <PartePreenchimento cx={cx} medidas={medidas} id={id} vaoId={vaoPreenchId} p={p} />;
+  }
   const frente: FrenteModulo | undefined = cx.frentes?.frentes.find((f) => f.id === id);
   const celula = /^area-c(\d+)-r(\d+)$/.exec(id);
   const area = frente?.area ?? (celula === null ? null : { id, c0: Number(celula[1]), c1: Number(celula[1]), r0: Number(celula[2]), r1: Number(celula[2]) });
@@ -268,8 +311,16 @@ export function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: M
         {final !== null && ` · ${t('famf_fach_medidas', { l: Math.round((final.x1 - final.x0) * 10) / 10, a: Math.round((final.z1 - final.z0) * 10) / 10 })}`}
         {larguras.length > 1 && ` · ${larguras.map((w) => Math.round(w * 10) / 10).join(' / ')} mm`}
       </div>
-      <Pills rotulo={t('famf_fach_folhas')} atual={String(folhas)} valores={[['1', '1'], ['2', '2'], ['3', '3']]}
-        onEscolher={(v) => rodar(t('famf_fach_acao_ajustar'), (c) => ajustarPortaDaFachada(c, id, { folhas: Number(v), correr: false }, medidas))} />
+      <Pills rotulo={t('famf_fach_folhas')} atual={frente.correr === true ? 'correr' : String(folhas)}
+        valores={[['1', '1'], ['2', '2'], ['3', '3'], ['correr', t('famf_correr')]]}
+        onEscolher={(v) => rodar(t('famf_fach_acao_ajustar'), (c) => (v === 'correr'
+          ? ajustarPortaDaFachada(c, id, { folhas: Math.max(2, Math.min(4, folhas)), correr: true }, medidas)
+          : ajustarPortaDaFachada(c, id, { folhas: Number(v), correr: false }, medidas)))} />
+      {frente.correr === true && (
+        <LinhaSelect id="fach-correr-folhas-parte" rotulo={t('famf_fach_numero_folhas')}
+          valor={String(Math.max(2, Math.min(4, folhas)))} opcoes={[['2', '2'], ['3', '3'], ['4', '4']]}
+          onChange={(v) => rodar(t('famf_fach_acao_ajustar'), (c) => ajustarPortaDaFachada(c, id, { folhas: Number(v), correr: true }, medidas))} />
+      )}
       {folhas === 1 && frente.correr !== true && (
         <Pills rotulo={t('famf_fach_lado')} atual={frente.abre === 'direita' ? 'direita' : 'esquerda'}
           valores={[['esquerda', t('famf_lado_esquerda')], ['direita', t('famf_lado_direita')]]}
@@ -307,7 +358,7 @@ export function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: M
       </div>
       {outros.length > 0 && (
         <LinhaSelect id="fach-mesclar" rotulo={t('famf_fach_mesclar')} valor=""
-          opcoes={[['', '…'], ...outros.map((o): [string, string] => [o.id, o.id])]}
+          opcoes={[['', '…'], ...outros.map((o): [string, string] => [o.id, nomeDaParteFachada(cx, o.id, t)])]}
           onChange={(outro) => { if (outro !== '') rodar(t('famf_fach_acao_mesclar'), (c) => mesclarPartesFachada(c, id, outro, medidas).erro); }} />
       )}
       {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}

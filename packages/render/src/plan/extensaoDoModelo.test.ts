@@ -23,6 +23,7 @@ import {
   makeColumn,
   makeFloor,
   makeFooting,
+  makePile,
   makeGuardaCorpo,
   makeLot,
   makeTerrain,
@@ -34,6 +35,9 @@ import {
   makeRoom,
   makeSlab,
   makeStair,
+  makePlanta,
+  makeEspalhamento,
+  makeTrepadeira,
   makeWall,
   secaoCirculo,
   type CadDrawing,
@@ -139,12 +143,40 @@ const CASOS: Record<Element['kind'], Caso> = {
     projeto: () => com({ type: 'addFooting', footing: makeFooting({ id: 'ft1', typeId: 'ft_iso_100x100', levelId: 'lv_0', at: v(35, 35) }) }),
     alvo: [v(35, 35)],
   },
+  pile: {
+    entra: true,
+    projeto: () => com({ type: 'addPile', pile: makePile({ id: 'pl1', typeId: 'pt_conc_30', levelId: 'lv_0', at: v(35, 35) }) }),
+    alvo: [v(35.15, 35), v(34.85, 35)],
+  },
   component: {
     entra: true,
     projeto: () => com({ type: 'upsertFamily', family: structuredClone(FAMILIA_ARMARIO) }, { type: 'addComponent', component: armario }),
     alvo: [v(90, 90)],
   },
   furniture: { entra: true, projeto: () => projetoComMovel(), alvo: [v(-0.5, -0.5), v(0.5, 0.5)] },
+  planta: {
+    entra: true,
+    projeto: () => com({ type: 'addPlanta', planta: makePlanta({ id: 'pl1', levelId: 'lv_0', especieId: 'ipe_amarelo', at: v(120, 120), altura: 8, copa: 4 }) }),
+    alvo: [v(118, 118), v(122, 122)],
+  },
+  espalhamento: {
+    entra: true,
+    projeto: () =>
+      com({
+        type: 'addEspalhamento',
+        espalhamento: makeEspalhamento({ id: 'es1', levelId: 'lv_0', forma: 'regiao', tracado: rect(140, 140, 150, 150), mistura: [{ especieId: 'grama_amendoim', peso: 1, altura: 0.2, copa: 0.4 }] }),
+      }),
+    alvo: [v(140, 140), v(150, 150)],
+  },
+  trepadeira: {
+    entra: true,
+    projeto: () =>
+      com(
+        { type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: v(0, 0), b: v(4, 0) }) },
+        { type: 'addTrepadeira', trepadeira: makeTrepadeira({ id: 'tp1', levelId: 'lv_0', hostId: 'w1', especieId: 'clusia' }) },
+      ),
+    alvo: [v(0, 0), v(4, 0)],
+  },
 };
 
 /** Projeto só com um móvel importado (bloco 1 x 1 x 1 m; o asset recentra a base na origem): a caixa do modelo tem de alcançá-lo. */
@@ -206,7 +238,7 @@ describe('contrato: todo kind de elemento está classificado na extensão do mod
 });
 
 function makeRampDeTeste() {
-  const tipo = createEmptyProject().rampTypes.rmt_nbr9050!;
+  const tipo = createEmptyProject().rampTypes.rmt_concreto_padrao!;
   return makeRamp({
     id: 'rp1',
     typeId: tipo.id,

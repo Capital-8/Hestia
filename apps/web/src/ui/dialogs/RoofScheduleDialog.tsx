@@ -1,27 +1,24 @@
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import { buildRoofSchedule, filterRoofRows, roofScheduleToCsv, ROOF_SHAPE_LABEL, sumRoofRows, type RoofScheduleRow } from '@hestia/engine';
-import { formatQuantity, type Quantity, type ResolvedUnits, type RoofShape } from '@hestia/model';
+import { formatQuantity, type RoofShape } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { cmpTexto, resolveText, t as translate, useI18n, dictOf, I18N, type Lang, type TextLike } from '../../editor/i18n.ts';
 import { saveText } from '../../editor/saveText.ts';
-import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
 import { Botao, Dica, Lista, Rodape, Vazio } from '../kit/index.ts';
-import { scheduleCell, scheduleHeader } from './scheduleUnits.ts';
+import type { CamposDeGrupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
+import { ControlesColunas } from './tabela/ControlesColunas.tsx';
+import { colunasDaTela, type DefColuna } from './tabela/colunas.ts';
+import { csvDaTabela } from './tabela/csv.ts';
+import { colunasVisiveis } from './tabela/modelo.ts';
+import { TabelaElementos } from './tabela/TabelaElementos.tsx';
+import { useEstadoTabela, type Ordem } from './tabela/useEstadoTabela.ts';
 import { useUnits } from '../useUnits.ts';
 
-interface Col {
-  key: keyof RoofScheduleRow;
-  /** Chave do rótulo em I18N (PT/EN). */
-  labelKey: keyof typeof I18N.pt;
-  /** Presente nas colunas numéricas: casas decimais e alinhamento à direita. */
-  decimals?: number;
-  /** Grandeza da coluna: converte o valor SI para a unidade do projeto. */
-  quantity?: Quantity;
-  /** Multiplicador antes da conversão (percentual → razão). */
-  factor?: number;
-}
+type Col = DefColuna<RoofScheduleRow>;
 
 const COLS: Col[] = [
   { key: 'mark', labelKey: 'col_mark' },
@@ -30,17 +27,19 @@ const COLS: Col[] = [
   { key: 'levelName', labelKey: 'col_level' },
   { key: 'shapeLabel', labelKey: 'col_shape' },
   { key: 'slopePercent', labelKey: 'col_slope', decimals: 1, quantity: 'slope', factor: 0.01 },
-  { key: 'planArea', labelKey: 'col_plan_area', decimals: 2, quantity: 'area' },
-  { key: 'faceArea', labelKey: 'col_real_area', decimals: 2, quantity: 'area' },
-  { key: 'ridgeLength', labelKey: 'col_ridge', decimals: 2, quantity: 'length' },
-  { key: 'eaveLength', labelKey: 'col_eave', decimals: 2, quantity: 'length' },
-  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume' },
+  { key: 'planArea', labelKey: 'col_plan_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'faceArea', labelKey: 'col_real_area', decimals: 2, quantity: 'area', somavel: true },
+  { key: 'ridgeLength', labelKey: 'col_ridge', decimals: 2, quantity: 'length', somavel: true },
+  { key: 'eaveLength', labelKey: 'col_eave', decimals: 2, quantity: 'length', somavel: true },
+  { key: 'volume', labelKey: 'col_volume', decimals: 3, quantity: 'volume', somavel: true },
 ];
 
-interface Sort {
-  key: keyof RoofScheduleRow;
-  dir: 1 | -1;
-}
+const GRUPOS: CamposDeGrupo<RoofScheduleRow> = {
+  tipo: (r) => [r.typeId, r.typeName],
+  nivel: (r) => [r.levelId, r.levelName],
+};
+
+type Sort = Ordem<keyof RoofScheduleRow & string>;
 
 const compare = (a: RoofScheduleRow, b: RoofScheduleRow, s: Sort, lang: Lang, label?: (r: RoofScheduleRow) => string): number => {
   const x = label ? label(a) : a[s.key];
@@ -49,12 +48,8 @@ const compare = (a: RoofScheduleRow, b: RoofScheduleRow, s: Sort, lang: Lang, la
   return r * s.dir;
 };
 
-const cellValue = (r: RoofScheduleRow, c: Col, shapeName: (s: RoofShape) => string, units: ResolvedUnits): ReactNode => {
-  if (c.key === 'shapeLabel') return shapeName(r.shape);
-  const v = r[c.key];
-  if (v === null) return '—';
-  return typeof v === 'number' ? (c.quantity ? scheduleCell(units, c.quantity, v * (c.factor ?? 1), c.decimals) : String(v)) : v;
-};
+/** Ordem das colunas no CSV de telhados; empena acompanha o beiral e as arestas acompanham a inclinação. */
+export const chavesCsv = (): string[] => ['mark', 'typeName', 'typeCode', 'levelName', 'shapeLabel', 'slopePercent', 'planArea', 'faceArea', 'volume', 'ridgeLength', 'eaveLength', 'eaveLength#empena', 'slopePercent#arestas'];
 
 const SHAPES = Object.keys(ROOF_SHAPE_LABEL) as RoofShape[];
 
@@ -67,10 +62,9 @@ export function RoofScheduleDialog(): ReactElement {
   /** Nome da forma no idioma ativo (o rótulo do engine é só PT). */
   const shapeName = (s: RoofShape): string => t[`roof_shape_${s}` as keyof typeof I18N.pt];
   const schedule = useMemo(() => buildRoofSchedule(p), [p]);
-  const [levelId, setLevelId] = useState('');
-  const [typeId, setTypeId] = useState('');
-  const [shape, setShape] = useState<RoofShape | ''>('');
-  const [sort, setSort] = useState<Sort | null>(null);
+  const tb = useEstadoTabela<keyof RoofScheduleRow & string>('roofs', { niveis: p.levels.map((l) => l.id), tipos: schedule.rows.map((r) => r.typeId), ordenaveis: COLS.filter((c) => c.sortable !== false).map((c) => c.key), grupos: GRUPOS });
+  const { levelId, setLevelId, typeId, setTypeId, sort, ocultas } = tb;
+  const shape = (SHAPES as readonly string[]).includes(tb.extra('forma')) ? (tb.extra('forma') as RoofShape) : '';
   const [msg, setMsg] = useState<TextLike>('');
 
   const types = useMemo(() => {
@@ -87,16 +81,17 @@ export function RoofScheduleDialog(): ReactElement {
   }, [schedule, levelId, typeId, shape, sort, lang]);
 
   const totals = useMemo(() => sumRoofRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
-  const toggleSort = (key: keyof RoofScheduleRow): void =>
-    setSort((s) => (s && s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+  const colunas = useMemo(() => colunasDaTela(COLS, units, t, '—'), [units, t]);
+  const visiveis = colunasVisiveis(colunas, ocultas);
 
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
     // i18n: passar `lang` e o nome da forma quando o engine aceitar (cabeçalho, célula e separador decimal do CSV).
-    const status = await saveText(`${base}-${t.scx_csv_file_roof}.csv`, roofScheduleToCsv(visible, totals, units, lang));
+    const status = await saveText(`${base}-${t.scx_csv_file_roof}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => roofScheduleToCsv(l, sumRoofRows(l), units, lang), chaves: chavesCsv, ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -126,40 +121,16 @@ export function RoofScheduleDialog(): ReactElement {
         <label htmlFor="rsc-type">{t.col_type}</label>
         <Lista id="rsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
         <label htmlFor="rsc-shape">{t.col_shape}</label>
-        <Lista id="rsc-shape" value={shape} opcoes={[{ valor: '', rotulo: t.sched_all_shapes }, ...SHAPES.map((s) => ({ valor: s, rotulo: shapeName(s) }))]} onChange={(v) => setShape(v as RoofShape | '')} />
+        <Lista id="rsc-shape" value={shape} opcoes={[{ valor: '', rotulo: t.sched_all_shapes }, ...SHAPES.map((s) => ({ valor: s, rotulo: shapeName(s) }))]} onChange={(v) => tb.setExtra('forma', v)} />
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
+        <ControlesColunas colunas={colunas} tabela={tb} />
       </div>
 
       {visible.length === 0 ? (
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_roof}</Vazio> : <Dica>{t.sched_none_roof}</Dica>
       ) : (
         <>
-          <div className="wsched-scroll">
-            <table className="layers wsched">
-              <thead>
-                <tr>
-                  {COLS.map((c) => (
-                    <th key={c.key} className={c.decimals !== undefined ? 'num' : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                      <button type="button" className="sortbtn" onClick={() => toggleSort(c.key)} title={t.sched_sort_col}>
-                        {c.quantity ? scheduleHeader(units, t[c.labelKey], c.quantity) : t[c.labelKey]}
-                        {sort?.key === c.key ? <Icon name={sort.dir === 1 ? 'up' : 'down'} size={11} /> : null}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((r) => (
-                  <tr key={r.roofId}>
-                    {COLS.map((c) => (
-                      <td key={c.key} className={c.decimals !== undefined ? 'num' : undefined}>
-                        {cellValue(r, c, shapeName, units)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TabelaElementos colunas={visiveis} linhas={visible} grupos={grupos} chave={(r) => r.roofId} alvos={(r) => [r.roofId]} sort={sort} onSort={(k) => tb.ordenarPor(k as keyof RoofScheduleRow & string)} />
           <div className="total">
             <span>{totals.count} {totals.count === 1 ? t.sched_noun_roof_one : t.sched_noun_roof}</span>
             <span>{t.sched_total_plan_area} {formatQuantity(units, 'area', totals.planArea, { decimals: 2 })}</span>

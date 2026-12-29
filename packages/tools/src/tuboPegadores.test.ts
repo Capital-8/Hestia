@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { isComponent, type Component } from '@hestia/model';
 import { opcoesTubo } from './tuboTool.ts';
 import { opcoesEletroduto } from './eletrodutoTool.ts';
-import { clickAt } from './testEnv.ts';
+import { clickAt, tool } from './testEnv.ts';
 import { posicoesDosPegadores } from './tuboPegadores.ts';
 import { planejarMeio } from './tuboPegadoresMeio.ts';
 import { aplicarPlanoTrecho, planejarPonta } from './tuboPegadoresPlano.ts';
@@ -242,6 +242,69 @@ describe('pegadores no eletroduto rígido', () => {
     const meio = (t1.a[0] + t1.b[0]) / 2;
     arrastarComSelecionar(ctx, [meio, 0], [meio, 0], { ctrl: true });
     expect(trechoDoProjeto(ctx.store.project, t1.id)!.a[2]).toBeCloseTo(0.9, 3);
+    expect(problemas(ctx.store.project)).toEqual([]);
+  });
+
+  it('a prumada do eletroduto rígido gera as curvas 90° novas e o trecho vertical, sem problema na rede', () => {
+    const ctx = redeEmL(ELE, 20, 0.5, true);
+    const t1 = primeiro(ctx, ELE);
+    sel(ctx, t1.id);
+    opcoesEletroduto.z = 0.9;
+    const meio = (t1.a[0] + t1.b[0]) / 2;
+    arrastarComSelecionar(ctx, [meio, 0], [meio, 0], { ctrl: true });
+    expect(trechoDoProjeto(ctx.store.project, t1.id)!.a[2]).toBeCloseTo(0.9, 3);
+    expect(pecasDe(ctx, 'curva90')).toHaveLength(3);
+    expect(tubosDe(ctx, ELE).some((x) => Math.abs(x.a[0] - x.b[0]) < 1e-3 && Math.abs(x.a[1] - x.b[1]) < 1e-3 && Math.abs(x.a[2] - x.b[2]) > 0.2)).toBe(true);
+    expect(problemas(ctx.store.project)).toEqual([]);
+  });
+});
+
+describe('pegadores na água fria e na eletrocalha', () => {
+  it('água fria soldável DN 25: o meio com Ctrl gera a prumada (joelhos 90°) e a rede fica limpa', () => {
+    const ctx = redeEmL(SOL, 25);
+    const t1 = primeiro(ctx, SOL);
+    sel(ctx, t1.id);
+    opcoesTubo.z = 0.9;
+    const meio = (t1.a[0] + t1.b[0]) / 2;
+    arrastarComSelecionar(ctx, [meio, 0], [meio, 0], { ctrl: true });
+    expect(trechoDoProjeto(ctx.store.project, t1.id)!.a[2]).toBeCloseTo(0.9, 3);
+    expect(pecasDe(ctx, 'joelho90')).toHaveLength(3);
+    expect(problemas(ctx.store.project)).toEqual([]);
+  });
+
+  it('eletrocalha reta: o meio com Ctrl gera a prumada (curvas 90°) e a rede fica limpa', () => {
+    const CALHA = 'fam_eletrocalha_reta';
+    const ctx = redeEmL(CALHA, 25);
+    const t1 = primeiro(ctx, CALHA);
+    sel(ctx, t1.id);
+    // Rc = 2 P: a subida direta precisa de mais de 400 mm (as duas curvas verticais). Calha não passa por cima e volta.
+    opcoesTubo.z = 1;
+    const meio = (t1.a[0] + t1.b[0]) / 2;
+    arrastarComSelecionar(ctx, [meio, 0], [meio, 0], { ctrl: true });
+    expect(trechoDoProjeto(ctx.store.project, t1.id)!.a[2]).toBeCloseTo(1, 3);
+    const curvas = Object.values(ctx.store.project.elements).filter(isComponent).map((c) => c.familyId).filter((f) => f.startsWith('fam_eletrocalha_curva')).sort();
+    expect(curvas).toEqual(['fam_eletrocalha_curva', 'fam_eletrocalha_curva_vert_ext', 'fam_eletrocalha_curva_vert_int']);
+    expect(problemas(ctx.store.project)).toEqual([]);
+  });
+});
+
+describe('mesmo sistema: água fria não liga em esgoto', () => {
+  it('água fria terminando sobre a ponta de um esgoto fica solta, sem peça e sem ligação', () => {
+    const ctx = redeReta(ESG, 100, 2);
+    ctx.env.options().componentFamilyId = SOL;
+    opcoesTubo.dn = 25;
+    opcoesTubo.z = 0.5;
+    const t = tool('tubo', ctx.env);
+    clickAt(t, 2, 0);
+    clickAt(t, 2, 2);
+    t.cancel();
+    const esgoto = primeiro(ctx, ESG);
+    const agua = tubosDe(ctx, SOL)[0]!;
+    expect(esgoto).toBeDefined();
+    expect(agua).toBeDefined();
+    expect(esgoto.tubo.c.ligacoes).toBeUndefined();
+    expect(agua.tubo.c.ligacoes).toBeUndefined();
+    expect(pecasDe(ctx, 'joelho90')).toHaveLength(0);
     expect(problemas(ctx.store.project)).toEqual([]);
   });
 });

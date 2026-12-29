@@ -17,16 +17,19 @@ export type OpenView =
   | { kind: '3d'; viewId?: Id }
   | { kind: 'section'; viewId: Id }
   | { kind: 'sheet'; sheetId: Id }
+  | { kind: 'detalhe'; elementId: Id }
   | { kind: 'face'; elementId: Id; face: FaceSlot; layer: FaceLayerTarget }
   /** View Render: palco inteiro, singleton (`viewKey` = `render`). */
   | { kind: 'render' };
 
 /** Campos de vista da interface que determinam a vista ativa (subconjunto de `UiState`). */
 export interface ActiveViewFields {
-  view: 'plan' | '3d' | 'section' | 'sheet' | 'face' | 'render';
+  view: 'plan' | '3d' | 'section' | 'sheet' | 'detalhe' | 'face' | 'render';
   levelId: Id;
   sectionId: Id | null;
   sheetId: Id | null;
+  /** Elemento aberto na aba de desenho do detalhamento quando `view` é 'detalhe'. */
+  detalheElementId?: Id | null;
   /** Tipo da planta quando `view` é 'plan'; ausente = piso. */
   planKind?: PlanKind;
   /** Planta de área ativa quando `planKind` é 'area'. */
@@ -134,6 +137,8 @@ export function activeViewOf(ui: ActiveViewFields): OpenView | null {
       return ui.sectionId ? { kind: 'section', viewId: ui.sectionId } : null;
     case 'sheet':
       return ui.sheetId ? { kind: 'sheet', sheetId: ui.sheetId } : null;
+    case 'detalhe':
+      return ui.detalheElementId ? { kind: 'detalhe', elementId: ui.detalheElementId } : null;
     case 'face':
       return ui.faceView ? { kind: 'face', elementId: ui.faceView.elementId, face: ui.faceView.face, layer: ui.faceView.layer } : null;
     case 'render':

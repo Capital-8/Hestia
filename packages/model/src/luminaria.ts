@@ -47,6 +47,49 @@ function medidaMm(env: Readonly<Record<string, unknown>> | undefined, id: string
   return typeof valor === 'number' && Number.isFinite(valor) && valor >= 0 ? valor : null;
 }
 
+/** Valor de um parâmetro numérico (mm): ambiente resolvido, depois padrão da família; `null` se não existir. */
+function valorParametroMm(familia: Familia, env: Readonly<Record<string, unknown>> | undefined, id: string): number | null {
+  if (!familia.parametros.some((p) => p.id === id)) return null;
+  const doEnv = medidaMm(env, id);
+  if (doEnv !== null) return doEnv;
+  const padrao = familia.parametros.find((p) => p.id === id)?.padrao;
+  return typeof padrao === 'number' && Number.isFinite(padrao) && padrao >= 0 ? padrao : 0;
+}
+
+/**
+ * Família de caixa orientada pela parede (geometria local em X×Z, profundidade em +Y) que também é de teto:
+ * no forro gira para o eixo vertical (boca para baixo).
+ */
+export function eixoLocalYNoTeto(familia: Pick<Familia, 'hospedagem' | 'montagemTeto'>): boolean {
+  return familia.hospedagem === 'parede' && familia.montagemTeto !== undefined;
+}
+
+/** Inclinação 3D (`[inclinação, giro]`) que leva a geometria local de eixo Y para vertical (boca para baixo). */
+export function inclinacaoNoTeto(familia: Pick<Familia, 'hospedagem' | 'montagemTeto'>): [number, number] | undefined {
+  return eixoLocalYNoTeto(familia) ? [Math.PI / 2, Math.PI / 2] : undefined;
+}
+
+/**
+ * Faixa vertical local (mm) ocupada pela peça de teto antes da pose: em z para as luminárias (a partir de `hInst`,
+ * quando a família tem o parâmetro), ou em y (profundidade) para as caixas de geometria de parede.
+ */
+export function medidasVerticaisNoTetoMm(
+  familia: Familia,
+  env?: Readonly<Record<string, unknown>>,
+): { minMm: number; maxMm: number } | null {
+  if (!familia.montagemTeto) return null;
+  const A = medidaMm(env, 'A');
+  if (A === null) return null;
+  if (eixoLocalYNoTeto(familia)) {
+    const P = valorParametroMm(familia, env, 'P');
+    if (P === null) return null;
+    return { minMm: 0, maxMm: P };
+  }
+  const base = valorParametroMm(familia, env, 'hInst') ?? 0;
+  const extra = valorParametroMm(familia, env, 'HC') ?? 0;
+  return { minMm: base, maxMm: base + A + extra };
+}
+
 /**
  * Distância (mm) da origem da família ao plano do forro, ou `null` quando a família não é de teto.
  * `env` é o ambiente resolvido da instância (mm), como o devolvido por `resolverComponente(...).env`.
@@ -54,13 +97,16 @@ function medidaMm(env: Readonly<Record<string, unknown>> | undefined, id: string
 export function deslocamentoAteOTetoMm(familia: Familia, env?: Readonly<Record<string, unknown>>): number | null {
   const montagem = familia.montagemTeto;
   if (!montagem) return null;
+  const medidas = medidasVerticaisNoTetoMm(familia, env);
+  if (!medidas) return null;
   switch (montagem.modo) {
     case 'pendurada':
     case 'sobreposta':
-      return medidaMm(env, 'A');
+      return medidas.maxMm;
     case 'embutida': {
       const espessura = montagem.espessuraMm;
-      return typeof espessura === 'number' && Number.isFinite(espessura) && espessura >= 0 ? espessura : 0;
+      const esp = typeof espessura === 'number' && Number.isFinite(espessura) && espessura >= 0 ? espessura : 0;
+      return medidas.minMm + esp;
     }
     default:
       return null;

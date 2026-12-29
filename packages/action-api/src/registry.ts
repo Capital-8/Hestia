@@ -9,6 +9,7 @@ import {
   type ActionDef,
   type ActionResult,
   type ActionGroup,
+  type Bilingual,
   type DescribedAction,
   type JsonValue,
 } from './types.ts';
@@ -57,6 +58,14 @@ export interface ActionRegistry {
   run(id: string, params: unknown, ctx: ActionContext): Promise<ActionResult>;
 }
 
+function notaPadrao(def: ActionDef): Bilingual {
+  if (def.description?.pt?.trim() && def.description?.en?.trim()) return def.description;
+  return {
+    pt: `Use quando precisar desta ação (${def.title.pt}); confira o resultado no projeto.`,
+    en: `Use when this action (${def.title.en}) is needed; check the result in the project.`,
+  };
+}
+
 function descrever(def: ActionDef): DescribedAction {
   return {
     id: def.id,
@@ -64,6 +73,7 @@ function descrever(def: ActionDef): DescribedAction {
     permission: permissionOf(def.group),
     title: def.title,
     ...(def.description ? { description: def.description } : {}),
+    note: def.note ?? notaPadrao(def),
     ...(def.params ? { params: def.params } : {}),
     mutates: def.mutates,
   };
@@ -92,7 +102,7 @@ export function createActionRegistry(iniciais: readonly ActionDef[] = []): Actio
   const register = (def: ActionDef): void => {
     conferirDefinicao(def);
     if (acoes.has(def.id)) throw new ActionError('duplicate', `ação duplicada: "${def.id}"`);
-    acoes.set(def.id, def);
+    acoes.set(def.id, def.note ? def : { ...def, note: notaPadrao(def) });
   };
 
   const registry: ActionRegistry = {

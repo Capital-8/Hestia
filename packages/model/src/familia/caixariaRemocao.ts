@@ -10,7 +10,7 @@ import type { TamponamentoCaixa, Vao } from './tiposCaixaria.ts';
  * a decisão que a gera (preenchimento, divisão, tampo...) continua na árvore. Aqui a decisão é que é removida.
  */
 
-const MSG_ESTRUTURA = 'é a estrutura do módulo; mude em Estrutura';
+const MSG_ESTRUTURA = 'é a estrutura do módulo: não dá para apagar; altere as medidas do móvel';
 /** `cx_sapata` (antiga) e `cx_sapata_frente|fundo|esq|dir` (por lados). */
 const ehPecaSapata = (id: string): boolean => /^cx_sapata(_|$)/.test(id);
 const FACES_TAMPONAMENTO: Record<string, keyof TamponamentoCaixa> = {

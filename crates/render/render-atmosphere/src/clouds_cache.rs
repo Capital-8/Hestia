@@ -229,6 +229,24 @@ pub fn blocks(width: u32, height: u32, block: u32) -> Vec<[u32; 4]> {
     out
 }
 
+/// Junta blocos vizinhos na mesma linha com o mesmo sinal (marcha completa ou reduzida) num retângulo só.
+///
+/// Cada bloco era um despacho próprio e, gravando na mesma textura, a GPU os executava um de cada vez com
+/// ~4 mil invocações — bem abaixo do que ela comporta. O shader calcula cada texel por `block.xy + id`,
+/// então o retângulo maior produz exatamente os mesmos valores.
+#[must_use]
+pub fn merge_row_blocks(blocks: &[[u32; 4]], full: impl Fn(usize) -> bool) -> Vec<([u32; 4], bool)> {
+    let mut out: Vec<([u32; 4], bool)> = Vec::with_capacity(blocks.len());
+    for (index, &[x, y, w, h]) in blocks.iter().enumerate() {
+        let flag = full(index);
+        match out.last_mut() {
+            Some((rect, last)) if *last == flag && rect[1] == y && rect[3] == h && rect[0] + rect[2] == x => rect[2] += w,
+            _ => out.push(([x, y, w, h], flag)),
+        }
+    }
+    out
+}
+
 /// Quadros necessários para percorrer `total` blocos a `per_frame` por quadro.
 #[must_use]
 pub const fn frames_to_complete(total: u32, per_frame: u32) -> u32 {
@@ -243,6 +261,12 @@ pub const fn frames_to_complete(total: u32, per_frame: u32) -> u32 {
 pub struct CloudCacheKey(u64);
 
 impl CloudCacheKey {
+    /// Constrói a chave a partir de um inteiro de 64 bits (cache em disco/testes).
+    #[must_use]
+    pub const fn from_raw(value: u64) -> Self {
+        Self(value)
+    }
+
     /// Valor de 64 bits (depuração/testes).
     #[must_use]
     pub const fn value(self) -> u64 {
@@ -256,10 +280,46 @@ fn mix(hash: &mut u64, value: f32) {
     }
 }
 
-/// Chave do cache das nuvens: muda só quando sol, nuvens, vento, qualidade ou o centro do mapa de
-/// sombra mudam. A translação da câmera (fora da grade de 256 m) **não** entra na chave.
-#[must_use]
-pub fn cache_key(params: &CloudsParams, lighting: &CloudLighting, steps: u32, light_steps: u32, shadow_center: [f32; 2]) -> CloudCacheKey {
+/// O que a geração do cache precisa assar: mapa de radiação/transmitância (ambiente e reflexos)
+/// e/ou mapa 2D da sombra. Capturas que não usam um deles pulam os blocos correspondentes sem
+/// mudar a imagem; a identidade da geração inclui estes interruptores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CloudCacheFeatures {
+    /// Blocos do mapa direcional (radiância/transmitância).
+    pub radiance: bool,
+    /// Blocos do mapa 2D da sombra.
+    pub shadow: bool,
+}
+
+impl CloudCacheFeatures {
+    /// Os dois mapas (comportamento padrão da prévia e da captura completa).
+    pub const ALL: Self = Self { radiance: true, shadow: true };
+    /// Nenhum mapa necessário.
+    pub const NONE: Self = Self {
+        radiance: false,
+        shadow: false,
+    };
+
+    /// `true` quando ao menos um mapa precisa ser gerado.
+    #[must_use]
+    pub const fn busy(self) -> bool {
+        self.radiance || self.shadow
+    }
+}
+
+impl Default for CloudCacheFeatures {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
+fn mix_tag(hash: &mut u64, tag: u32) {
+    for byte in tag.to_le_bytes() {
+        *hash = (*hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+    }
+}
+
+fn cache_key_hash(params: &CloudsParams, lighting: &CloudLighting, steps: u32, light_steps: u32, shadow_center: [f32; 2]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     let sun = normalize3(lighting.sun_direction);
     for value in sun {
@@ -300,12 +360,92 @@ pub fn cache_key(params: &CloudsParams, lighting: &CloudLighting, steps: u32, li
         mix(&mut hash, 1.0);
         mix(&mut hash, params.layers.altocumulus);
     }
+    hash
+}
+
+/// Chave do cache das nuvens: muda só quando sol, nuvens, vento, qualidade ou o centro do mapa de
+/// sombra mudam. A translação da câmera (fora da grade de 256 m) **não** entra na chave.
+#[must_use]
+pub fn cache_key(params: &CloudsParams, lighting: &CloudLighting, steps: u32, light_steps: u32, shadow_center: [f32; 2]) -> CloudCacheKey {
+    cache_key_with_features(params, lighting, steps, light_steps, shadow_center, CloudCacheFeatures::ALL)
+}
+
+/// Como [`cache_key`], distinguindo as gerações que pulam um mapa: com os dois mapas ligados a
+/// chave é exatamente a histórica; com um deles desligado um marcador entra no hash.
+#[must_use]
+pub fn cache_key_with_features(
+    params: &CloudsParams,
+    lighting: &CloudLighting,
+    steps: u32,
+    light_steps: u32,
+    shadow_center: [f32; 2],
+    features: CloudCacheFeatures,
+) -> CloudCacheKey {
+    let wisp = render_core::settings::effective_wispiness_value(params.variety, None);
+    cache_key_with_features_and_wispiness(params, lighting, steps, light_steps, shadow_center, features, wisp)
+}
+
+/// Como [`cache_key_with_features`], incluindo explicitamente o fator `wispiness` (`0` não mistura
+/// nada extra, preservando a chave legada; `> 0` diferencia gerações no cache em memória e disco).
+#[must_use]
+pub fn cache_key_with_features_and_wispiness(
+    params: &CloudsParams,
+    lighting: &CloudLighting,
+    steps: u32,
+    light_steps: u32,
+    shadow_center: [f32; 2],
+    features: CloudCacheFeatures,
+    wispiness: f32,
+) -> CloudCacheKey {
+    let mut hash = cache_key_hash(params, lighting, steps, light_steps, shadow_center);
+    if !features.radiance {
+        mix_tag(&mut hash, 0x5241_4400);
+    }
+    if !features.shadow {
+        mix_tag(&mut hash, 0x5348_4400);
+    }
+    let w = wispiness.clamp(0.0, 1.0);
+    if w > 0.0 {
+        mix_tag(&mut hash, 0x5749_5350);
+        mix(&mut hash, w);
+    }
     CloudCacheKey(hash)
+}
+
+/// Decisão pura "cache atual": a geração guardada tem a chave pedida, o número de passadas pedido,
+/// os mesmos mapas e não há trabalho em andamento. Separada de `CloudsGpu` para ser testável sem GPU.
+#[must_use]
+pub fn cache_is_current(
+    cache_key: Option<CloudCacheKey>,
+    cache_accum: u32,
+    cache_features: CloudCacheFeatures,
+    job_active: bool,
+    wanted_key: CloudCacheKey,
+    wanted_accum: u32,
+    wanted_features: CloudCacheFeatures,
+) -> bool {
+    let wanted_accum = wanted_accum.clamp(1, CLOUD_CACHE_ACCUM_SAMPLES.max(1));
+    cache_key == Some(wanted_key) && cache_accum == wanted_accum && cache_features == wanted_features && !job_active
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blocos_fundidos_cobrem_os_mesmos_texels_sem_misturar_marchas() {
+        let todos = blocks(256, 128, 64);
+        let fundidos = merge_row_blocks(&todos, |i| i != 1);
+        assert_eq!(
+            fundidos,
+            vec![
+                ([0, 0, 64, 64], true),
+                ([64, 0, 64, 64], false),
+                ([128, 0, 128, 64], true),
+                ([0, 64, 256, 64], true)
+            ]
+        );
+    }
     use crate::clouds::CLOUD_SHADOW_EXTENT_M;
 
     fn params(density: f32) -> CloudsParams {
@@ -490,6 +630,90 @@ mod tests {
     }
 
     #[test]
+    fn features_desligadas_mudam_a_chave_e_padrao_mantem_a_historica() {
+        let p = params(0.4);
+        let l = lighting();
+        let all = cache_key(&p, &l, 48, 8, [0.0, 0.0]);
+        let sem_sombra = cache_key_with_features(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures { radiance: true, shadow: false });
+        let sem_radiancia = cache_key_with_features(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures { radiance: false, shadow: true });
+        assert_eq!(all, cache_key_with_features(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures::ALL));
+        assert_ne!(all, sem_sombra);
+        assert_ne!(all, sem_radiancia);
+        assert_ne!(sem_sombra, sem_radiancia);
+    }
+
+    #[test]
+    fn decisao_de_cache_atual_e_pura_e_exige_chave_passadas_mapas_e_ociosidade() {
+        let p = params(0.4);
+        let l = lighting();
+        let key = cache_key(&p, &l, 48, 8, [0.0, 0.0]);
+        let other = cache_key(&params(0.5), &l, 48, 8, [0.0, 0.0]);
+        assert!(cache_is_current(Some(key), 4, CloudCacheFeatures::ALL, false, key, 4, CloudCacheFeatures::ALL));
+        assert!(!cache_is_current(None, 4, CloudCacheFeatures::ALL, false, key, 4, CloudCacheFeatures::ALL));
+        assert!(!cache_is_current(
+            Some(other),
+            4,
+            CloudCacheFeatures::ALL,
+            false,
+            key,
+            4,
+            CloudCacheFeatures::ALL
+        ));
+        assert!(!cache_is_current(Some(key), 2, CloudCacheFeatures::ALL, false, key, 4, CloudCacheFeatures::ALL));
+        assert!(!cache_is_current(Some(key), 4, CloudCacheFeatures::ALL, true, key, 4, CloudCacheFeatures::ALL));
+        assert!(!cache_is_current(
+            Some(key),
+            4,
+            CloudCacheFeatures { radiance: true, shadow: false },
+            false,
+            key,
+            4,
+            CloudCacheFeatures::ALL
+        ));
+    }
+
+    #[test]
+    fn cada_campo_relevante_do_parametro_e_da_luz_muda_a_chave() {
+        let base = params(0.4);
+        let light = lighting();
+        let key = cache_key(&base, &light, 96, 12, [0.0, 0.0]);
+        let mut p = base;
+        p.base_height += 1.0;
+        assert_ne!(key, cache_key(&p, &light, 96, 12, [0.0, 0.0]));
+        let mut p = base;
+        p.thickness += 1.0;
+        assert_ne!(key, cache_key(&p, &light, 96, 12, [0.0, 0.0]));
+        let mut p = base;
+        p.variety += 0.01;
+        assert_ne!(key, cache_key(&p, &light, 96, 12, [0.0, 0.0]));
+        let mut p = base;
+        p.cirrus += 0.01;
+        assert_ne!(key, cache_key(&p, &light, 96, 12, [0.0, 0.0]));
+        let mut p = base;
+        p.evolution += 1.0;
+        assert_ne!(key, cache_key(&p, &light, 96, 12, [0.0, 0.0]));
+        let mut p = base;
+        p.offset[0] += 1.0;
+        assert_ne!(key, cache_key(&p, &light, 96, 12, [0.0, 0.0]));
+        let mut p = base;
+        p.wind_offset[1] += 0.01;
+        assert_ne!(key, cache_key(&p, &light, 96, 12, [0.0, 0.0]));
+        let mut l = light;
+        l.sun_irradiance[0] += 1.0;
+        assert_ne!(key, cache_key(&base, &l, 96, 12, [0.0, 0.0]));
+        let mut l = light;
+        l.sky_irradiance[1] += 1.0;
+        assert_ne!(key, cache_key(&base, &l, 96, 12, [0.0, 0.0]));
+        let mut l = light;
+        l.sky_irradiance_top[2] += 1.0;
+        assert_ne!(key, cache_key(&base, &l, 96, 12, [0.0, 0.0]));
+        let mut l = light;
+        l.ground_irradiance[0] += 1.0;
+        assert_ne!(key, cache_key(&base, &l, 96, 12, [0.0, 0.0]));
+        assert_ne!(key, cache_key(&base, &light, 96, 8, [0.0, 0.0]));
+    }
+
+    #[test]
     fn shadow_center_canoniza_zero_negativo() {
         let neg = shadow_center([-0.1, -0.1, 1.6]);
         let pos = shadow_center([0.1, 0.1, 1.6]);
@@ -517,5 +741,21 @@ mod tests {
         assert!(!blocks
             .iter()
             .any(|b| cloud_block_sees(*b, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, 0, &atras, &[])));
+    }
+
+    #[test]
+    fn wispiness_muda_chave_e_zero_preserva_chave_legada() {
+        let mut p = params(0.4);
+        let l = lighting();
+        let k_zero = cache_key_with_features_and_wispiness(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures::ALL, 0.0);
+        let k_half = cache_key_with_features_and_wispiness(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures::ALL, 0.5);
+        let k_high = cache_key_with_features_and_wispiness(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures::ALL, 0.8);
+        assert_ne!(k_zero, k_half);
+        assert_ne!(k_half, k_high);
+        p.variety = 0.0;
+        assert_eq!(
+            cache_key(&p, &l, 48, 8, [0.0, 0.0]),
+            cache_key_with_features_and_wispiness(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures::ALL, 0.0)
+        );
     }
 }

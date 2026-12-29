@@ -3,7 +3,7 @@ import type { Lang } from '../../editor/i18n.ts';
 import { ribbonTxt } from './i18n-extra.ts';
 
 /**
- * Modelo da faixa de ferramentas (padrão Revit): abas → painéis → itens. A faixa inteira vem destes dados; os
+ * Modelo da faixa de ferramentas: abas → painéis → itens. A faixa inteira vem destes dados; os
  * componentes só desenham. Ferramenta nova = uma linha numa lista, no painel certo (regra em docs/decisoes/0032).
  */
 
@@ -13,7 +13,7 @@ export type Txt = string | { pt: string; en: string };
 export type Size = 'large' | 'small';
 
 export type RibbonTabId =
-  | 'arquitetura' | 'estrutura' | 'aco' | 'premoldado' | 'sistemas' | 'inserir' | 'anotar' | 'analisar'
+  | 'arquitetura' | 'estrutura' | 'aco' | 'premoldado' | 'sistemas' | 'infraestrutura' | 'inserir' | 'anotar' | 'analisar'
   | 'massa' | 'colaborar' | 'vista' | 'gerenciar' | 'suplementos' | 'modificar' | 'ctx';
 
 /** Ações pontuais da faixa (não são ferramenta). A implementação está em `actions.ts`. */
@@ -27,7 +27,9 @@ export type ActionId =
   | 'ligarTodasPortas'
   | 'familiasHidro' | 'familiasEletrico' | 'familiasHvac' | 'familiasEstrutura' | 'catalogoMep'
   | 'schedWalls' | 'schedFloors' | 'schedSlabs' | 'schedCeilings' | 'schedRoofs' | 'schedStairs' | 'schedRooms' | 'schedOpenings'
-  | 'schedColumns' | 'schedBeams' | 'schedFootings' | 'column' | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns'
+  | 'schedColumns' | 'schedBeams' | 'schedFootings' | 'schedVegetacao' | 'lajeEstrutural' | 'armaduraNegativa' | 'column' | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns'
+  // 0.2.9: visualização nativa das armaduras no 3D (sobreposta ou isolada).
+  | 'armaduras' | 'isolarArmaduras' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras' | 'abrirDetalhamento' | 'columnSection' | 'numerarMarcasEstruturais' | 'renumerarMarcasEstruturais'
   | 'stairSketch' | 'stairTypes' | 'rampTypes' | 'schedRamps' | 'propsSide' | 'browserSide' | 'resetDock' | 'tagAll' | 'wallTags' | 'editPerimeter'
   | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'attachWallsBelowRoof' | 'copySelection' | 'cutSelection' | 'pasteAligned' | 'pasteAlignedLevels' | 'syncLinked' | 'unlinkLinked' | 'createSimilar'
   | 'addViewSheet' | 'publishSheets' | 'sheetsPerLevel' | 'externalTools' | 'pluginManager' | 'railingForHost' | 'showMass' | 'schedMass' | 'pisosDaMassa' | 'paredesDaMassa' | 'tagFamilies' | 'numberMarks' | 'tagRoom'
@@ -44,7 +46,7 @@ export type ActionId =
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores'
   // 0.2.9, M98: rota de fuga (a ferramenta `rotaFuga` tem botão próprio)
-  | 'incSugerirPlacas' | 'incConferirRotas'
+  | 'incSugerirPlacas' | 'incLegendaPlacas' | 'incConferirRotas'
   // 0.2.9, M95: hidrantes e mangotinhos
   // 0.2.9, M96: conferir chuveiros e detectores (a grade é a ferramenta `gradeAmbiente`)
   | 'incConferirChuveiros'
@@ -52,7 +54,12 @@ export type ActionId =
   | 'proximoPasso'
   // 0.2.9, M97: alarme de incêndio e iluminação de emergência (colocar à mão e conferir)
   | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
+  | 'incQuantitativoPreventivo'
+  | 'incPlanoEmergencia' | 'incVoceAqui' | 'incPontoEncontro'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes'
+  // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor
+  | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'
+  | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 
@@ -60,7 +67,7 @@ export type RibbonItem =
   /** Ferramenta do editor: o clique chama `editor.setTool`; mostra o atalho no tooltip. */
   | { kind: 'tool'; tool: ToolId; size: Size; label?: Txt; icon?: string }
   /** Ação pontual (diálogo, alternador, comando). */
-  | { kind: 'action'; action: ActionId; size: Size; label?: Txt }
+  | { kind: 'action'; action: ActionId; size: Size; label?: Txt; icon?: string; arg?: string }
   /** Alternador de opção da ferramenta (modo de desenho): aparece pressionado quando `test` vale. */
   | { kind: 'option'; label: Txt; icon: string; size: Size; test: (o: ToolOptions) => boolean; patch: Partial<ToolOptions>; restart?: ToolId }
   /** SUPLEMENTOS: botão contribuído por um suplemento (só na aba Suplementos). `command` é o id qualificado `<pluginId>:<id>`. */
@@ -84,13 +91,15 @@ export interface RibbonTab {
   id: RibbonTabId;
   label: Txt;
   panels: RibbonPanel[];
+  /** Aba anunciada e ainda sem ferramentas: relógio ao lado do nome, dica "Em breve" e faixa só com esse texto. */
+  emBreve?: boolean;
 }
 
 export const t = (pt: string, en: string): Txt => ({ pt, en });
 
 /** Construtores: mantêm as listas de abas curtas e legíveis. */
 export const tool = (id: ToolId, size: Size = 'large', o: { label?: Txt; icon?: string } = {}): RibbonItem => ({ kind: 'tool', tool: id, size, ...o });
-export const act = (action: ActionId, size: Size = 'large', label?: Txt): RibbonItem => ({ kind: 'action', action, size, ...(label ? { label } : {}) });
+export const act = (action: ActionId, size: Size = 'large', label?: Txt, extra?: { icon?: string; arg?: string }): RibbonItem => ({ kind: 'action', action, size, ...(label ? { label } : {}), ...(extra ?? {}) });
 export const soon = (label: Txt, icon?: string, size: Size = 'large'): RibbonItem => ({ kind: 'soon', label, size, ...(icon ? { icon } : {}) });
 export const soonS = (label: Txt, icon?: string): RibbonItem => soon(label, icon, 'small');
 export const split = (main: RibbonItem, menu: RibbonItem[], label?: Txt): RibbonItem => ({ kind: 'split', main, menu, size: main.kind === 'stack' ? 'large' : main.size, ...(label ? { label } : {}) });

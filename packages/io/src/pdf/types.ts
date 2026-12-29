@@ -21,6 +21,8 @@ export interface PdfFill {
   polygons: PdfPolygons;
   /** Cor #rrggbb, já opaca. */
   color: string;
+  /** Papel na composição (ex.: `armadura:dot` sai depois das hachuras). */
+  role?: string;
 }
 
 export interface PdfPath {
@@ -29,6 +31,8 @@ export interface PdfPath {
   widthMm: number;
   color: string;
   dashMm?: [number, number];
+  /** Papel na composição (ex.: `hatch` é desenhado antes dos pontos de armadura). */
+  role?: string;
 }
 
 export interface PdfText {
@@ -39,6 +43,8 @@ export interface PdfText {
   rotation: number;
   center: boolean;
   color: string;
+  /** Letra em negrito (ausente = normal). */
+  bold?: boolean;
 }
 
 /**

@@ -3,9 +3,11 @@ import { cameraKeyOf, type ViewIdentityFields } from './viewIdentity.ts';
 
 /** Campos que identificam a vista 2D (o subconjunto de `PaneViewFields` que a chave de câmera usa). */
 export interface ViewKeyFields {
-  view: 'plan' | '3d' | 'section' | 'sheet' | 'face' | 'render';
+  view: 'plan' | '3d' | 'section' | 'sheet' | 'detalhe' | 'face' | 'render';
   levelId: Id;
   sectionId: Id | null;
+  /** Elemento da aba de desenho do detalhamento quando `view` é 'detalhe'. */
+  detalheElementId?: Id | null;
   planKind: 'floor' | 'roof' | 'area';
   areaPlanId: Id | null;
   /** Planta de disciplina (só vale com `planKind` 'floor'); ausente = planta padrão. */

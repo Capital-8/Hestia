@@ -260,15 +260,17 @@ describe('conexões automáticas', () => {
     expect(daFamilia(ctx, R.curva90)).toHaveLength(0);
   });
 
-  it('DN diferente em linha reta: redução; em linha reta com o mesmo DN: liga direto, sem peça', () => {
+  it('DN diferente em linha reta: redução; em linha reta com o mesmo DN: entra a luva do tipo', () => {
     const ctx = ctxEsgoto();
     const t = tool('tubo', ctx.env);
     clickAt(t, 0, 0);
     clickAt(t, 2, 0);
     clickAt(t, 4, 0);
-    expect(tubos(ctx)).toHaveLength(2);
+    expect(daFamilia(ctx, R.tubo)).toHaveLength(2);
+    expect(daFamilia(ctx, R.luva)).toHaveLength(1);
     opcoesTubo.dn = 75;
     clickAt(t, 6, 0);
+    expect(daFamilia(ctx, R.tubo)).toHaveLength(3);
     const red = daFamilia(ctx, R.reducao);
     expect(red).toHaveLength(1);
     expect(red[0]!.values).toMatchObject({ DN: 75, DN2: 50 });
@@ -308,9 +310,11 @@ describe('conexões automáticas', () => {
     expect(p1.values?.L).toBeCloseTo(2000, 6);
     expect(p2.values?.L).toBeCloseTo(2000, 6);
     expect(ramal.values?.L).toBeCloseTo(3000, 6);
-    // O fim original do principal agora é do segundo pedaço, ainda ligado ao vizinho.
-    expect(p2.ligacoes?.fim?.componenteId).toBe(vizinho!.id);
-    expect(tubosR.find((c) => c.id === vizinho!.id)!.ligacoes?.ini?.componenteId).toBe(p2.id);
+    // O fim original do principal agora é do segundo pedaço, ligado ao vizinho pela luva da emenda em linha.
+    const luva = daFamilia(ctx, R.luva)[0]!;
+    expect(p2.ligacoes?.fim?.componenteId).toBe(luva.id);
+    expect(tubosR.find((c) => c.id === vizinho!.id)!.ligacoes?.ini?.componenteId).toBe(luva.id);
+    expect(Object.values(luva.ligacoes ?? {}).map((l) => l.componenteId).sort()).toEqual([p2.id, vizinho!.id].sort());
     expect(p1.ligacoes?.fim?.componenteId).toBe(te[0]!.id);
     expect(p2.ligacoes?.ini?.componenteId).toBe(te[0]!.id);
     expect(ramal.ligacoes?.ini?.componenteId).toBe(te[0]!.id);

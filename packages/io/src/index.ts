@@ -10,19 +10,35 @@ export * from './dxfGeneric.ts';
 export * from './dxfMassa.ts';
 export * from './dxfComponentes.ts';
 export * from './dxfLuminaria.ts';
+export * from './dxfPlacas.ts';
+export * from './dxfPreventivo.ts';
+export * from './dxfAntiSlip.ts';
 export * from './dxfSection.ts';
 export * from './dxfSectionNotes.ts';
 export * from './ifc/ifcExport.ts';
+export { exportarMovelIfc, nomeArquivoIfcMovel } from './ifc/ifcMovelStandalone.ts';
 export * from './ifc/ifcHestia.ts';
 export * from './ifc/ifcTypes.ts';
 export {
   importIfc,
   parseStep,
+  aplicarFamiliaAosGenericos,
+  aplicarFamiliasAosGenericos,
+  chaveReconhecimento,
+  reconhecer,
+  type AlvoFamiliaGenericos,
+  type ConfiancaReconhecimento,
+  type EscolhaReconhecimento,
+  type EscolhasReconhecimento,
+  type GrupoReconhecimento,
   type IfcImportProgress,
   type IfcImportStage,
   type IfcProgressFn,
+  type ImportOptions,
   type ImportReport,
   type ImportResult,
+  type MedidasReconhecimento,
+  type ResultadoReconhecimento,
 } from './ifcImport/index.ts';
 export * from './dxfNotes.ts';
 export * from './dxfSectionMarks.ts';

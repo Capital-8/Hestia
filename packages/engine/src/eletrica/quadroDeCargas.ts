@@ -1,4 +1,4 @@
-import { consultarCircuitos, isComponent, listarQuadros, ROTULO_TIPO_CIRCUITO, type CircuitoConsultado, type Id, type Project } from '@hestia/model';
+import { compararNomeEmOrdemNumerica, consultarCircuitos, isComponent, listarQuadros, ROTULO_TIPO_CIRCUITO, type CircuitoConsultado, type Id, type Project } from '@hestia/model';
 import { comprimentoDoCircuito } from './comprimentoCircuito.ts';
 import { classeDoPonto } from './classeEletrica.ts';
 
@@ -44,6 +44,8 @@ export interface QuadroDeCargas {
   /** Id do quadro; `null` é o quadro virtual "Sem quadro". */
   quadroId: Id | null;
   nome: string;
+  /** Geral ou de distribuição, quando informado. */
+  uso?: 'geral' | 'distribuicao';
   /** Posições de disjuntor do quadro (parâmetro `posicoes`), ou `null` se não houver. */
   posicoes: number | null;
   linhas: LinhaQuadroDeCargas[];
@@ -64,7 +66,7 @@ export interface OpcaoQuadroDeCargas {
 export const NOME_SEM_QUADRO = 'Sem quadro';
 const NOME_QUADRO_INEXISTENTE = 'Quadro inexistente';
 
-const ordem = (a: CircuitoConsultado, b: CircuitoConsultado): number => a.nome.localeCompare(b.nome) || (a.id < b.id ? -1 : 1);
+const ordem = (a: CircuitoConsultado, b: CircuitoConsultado): number => compararNomeEmOrdemNumerica(a.nome, b.nome) || (a.id < b.id ? -1 : 1);
 
 /** Quadro do circuito se ele existe no projeto; senão `null` (Sem quadro). */
 function quadroEfetivo(circuito: CircuitoConsultado, ids: ReadonlySet<Id>): Id | null {
@@ -131,6 +133,7 @@ export function montarQuadroDeCargas(p: Project, quadroId: Id | null): QuadroDeC
   return {
     quadroId,
     nome: alvo?.nome ?? NOME_SEM_QUADRO,
+    ...(quadroId !== null && p.quadrosEletricos?.[quadroId]?.uso ? { uso: p.quadrosEletricos[quadroId]!.uso! } : {}),
     posicoes: posicoes ?? null,
     linhas,
     totalVA: linhas.reduce((s, l) => s + l.potenciaVA, 0),

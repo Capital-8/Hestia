@@ -1,9 +1,13 @@
-import { formatQuantity, isCurtainType, wallThicknessOf, unitSymbol, unitsOf, wallType, wallsOnLevel, type Id, type Project, type ResolvedUnits, type Wall, type WallType } from '@hestia/model';
+import {
+  formatQuantity, isCurtainType, wallThicknessOf, unitSymbol, unitsOf, wallType, wallsOnLevel,
+  type Id, type Project, type ResolvedUnits, type Wall, type WallType,
+} from '@hestia/model';
 import { csvDocument, csvText } from './csv.ts';
 import { scheduleCsvCell, scheduleCsvHeader } from './scheduleCsv.ts';
 import { collationFor, t, type Lang } from './i18n.ts';
 import { quantifyLevel, type WallQuantity } from './quantities.ts';
 import { resolveLevel } from './resolve.ts';
+import { niveisAfetados, type NiveisAfetados } from './resolveLevels.ts';
 
 /** Uma parede na tabela de quantitativos. Valores em metros (SI). */
 export interface WallScheduleRow {
@@ -93,27 +97,113 @@ export function sumWallRows(rows: WallScheduleRow[]): WallScheduleTotals {
   return t;
 }
 
-/** Tabela de paredes do projeto inteiro, nível a nível (ordem de criação dentro de cada nível). */
-export function buildWallSchedule(p: Project, lang: Lang = 'pt'): WallSchedule {
-  const rows: WallScheduleRow[] = [];
-  const volumes = new Map<Id, number>();
-  for (const level of p.levels) {
-    const q = quantifyLevel(p, resolveLevel(p, level.id));
+interface NivelDaTabela {
+  lang: Lang;
+  rows: WallScheduleRow[];
+  volumes: ReadonlyArray<readonly [Id, number]>;
+}
+
+/** Uma alteração de piso ou laje pode cortar paredes de outro nível (ver `levelCutterSet`): recalcula a tabela toda. */
+function cortesMudaram(antes: Project, depois: Project): boolean {
+  const ids = new Set([...Object.keys(antes.elements), ...Object.keys(depois.elements)]);
+  for (const id of ids) {
+    const a = antes.elements[id];
+    const b = depois.elements[id];
+    if (a === b) continue;
+    if (a?.kind === 'floor' || a?.kind === 'slab' || b?.kind === 'floor' || b?.kind === 'slab') return true;
+  }
+  return false;
+}
+
+interface MemoDeTransicao {
+  de: Project;
+  para: Project;
+  lang: Lang;
+  niveis: NiveisAfetados;
+}
+
+/**
+ * Cache da tabela de paredes por nível. Cada nível guarda as linhas e os volumes materiais já calculados e só é
+ * refeito quando a mudança entre o projeto anterior e o atual o alcança (`niveisAfetados`), como no cache de resolução
+ * de níveis. Selecionar, alterar vistas ou editar outro nível não recalcula o que ficou igual.
+ */
+export class WallScheduleCache {
+  private readonly niveis = new Map<Id, NivelDaTabela>();
+  private anterior: { project: Project; lang: Lang } | null = null;
+  private memo: MemoDeTransicao | null = null;
+  private ultimo: { project: Project; lang: Lang; schedule: WallSchedule } | null = null;
+  /** Níveis recalculados desde a criação (medição e testes). */
+  recalculados = 0;
+
+  calcular(p: Project, lang: Lang = 'pt'): WallSchedule {
+    if (this.ultimo && this.ultimo.project === p && this.ultimo.lang === lang) return this.ultimo.schedule;
+    const afetados = this.afetados(p, lang);
+    if (this.ultimo && this.ultimo.lang === lang && afetados !== 'todos' && afetados.size === 0) {
+      this.anterior = { project: p, lang };
+      this.ultimo = { project: p, lang, schedule: this.ultimo.schedule };
+      return this.ultimo.schedule;
+    }
+    const rows: WallScheduleRow[] = [];
+    const volumes = new Map<Id, number>();
+    const presentes = new Set<Id>();
+    for (const level of p.levels) {
+      presentes.add(level.id);
+      let nivel = this.niveis.get(level.id);
+      if (!nivel || nivel.lang !== lang || (afetados !== 'todos' && afetados.has(level.id))) {
+        nivel = this.calcularNivel(p, level.id, level.name, lang);
+        this.niveis.set(level.id, nivel);
+        this.recalculados++;
+      }
+      for (const row of nivel.rows) rows.push(row);
+      for (const [materialId, volume] of nivel.volumes) volumes.set(materialId, (volumes.get(materialId) ?? 0) + volume);
+    }
+    for (const id of [...this.niveis.keys()]) if (!presentes.has(id)) this.niveis.delete(id);
+    this.anterior = { project: p, lang };
+    const volumeByMaterial = [...volumes]
+      .map(([materialId, volume]) => ({ materialId, name: p.materials[materialId]?.name ?? materialId, volume }))
+      .sort((a, b) => a.name.localeCompare(b.name, collationFor(lang)));
+    const schedule: WallSchedule = { rows, totals: sumWallRows(rows), volumeByMaterial };
+    this.ultimo = { project: p, lang, schedule };
+    return schedule;
+  }
+
+  private afetados(p: Project, lang: Lang): NiveisAfetados {
+    const ant = this.anterior;
+    if (!ant) return 'todos';
+    if (ant.project === p) {
+      if (ant.lang === lang) return new Set<Id>();
+      return 'todos';
+    }
+    if (ant.lang !== lang) {
+      this.memo = null;
+      return 'todos';
+    }
+    if (this.memo && this.memo.de === ant.project && this.memo.para === p && this.memo.lang === lang) return this.memo.niveis;
+    const n = niveisAfetados(ant.project, p);
+    const niveis: NiveisAfetados = n === 'todos' || cortesMudaram(ant.project, p) ? 'todos' : n;
+    this.memo = { de: ant.project, para: p, lang, niveis };
+    return niveis;
+  }
+
+  private calcularNivel(p: Project, levelId: Id, levelName: string, lang: Lang): NivelDaTabela {
+    const q = quantifyLevel(p, resolveLevel(p, levelId));
     const byWall = new Map<Id, WallQuantity>(q.walls.map((x) => [x.wallId, x]));
-    for (const wall of wallsOnLevel(p, level.id)) {
+    const rows: WallScheduleRow[] = [];
+    for (const wall of wallsOnLevel(p, levelId)) {
       // Paredes cortina têm tabela própria (curtainSchedule.ts): a camada-sombra não é espessura de parede de camadas.
       if (isCurtainType(p.wallTypes[wall.typeId])) continue;
       const wq = byWall.get(wall.id);
-      if (wq) rows.push(rowOf(p, wall, level.name, wq, lang));
+      if (wq) rows.push(rowOf(p, wall, levelName, wq, lang));
     }
-    for (const [materialId, vol] of Object.entries(q.volumeByMaterial)) {
-      volumes.set(materialId, (volumes.get(materialId) ?? 0) + vol);
-    }
+    return { lang, rows, volumes: Object.entries(q.volumeByMaterial) };
   }
-  const volumeByMaterial = [...volumes]
-    .map(([materialId, volume]) => ({ materialId, name: p.materials[materialId]?.name ?? materialId, volume }))
-    .sort((a, b) => a.name.localeCompare(b.name, collationFor(lang)));
-  return { rows, totals: sumWallRows(rows), volumeByMaterial };
+}
+
+const cacheTabelaParedes = new WallScheduleCache();
+
+/** Tabela de paredes do projeto inteiro, nível a nível (ordem de criação dentro de cada nível). */
+export function buildWallSchedule(p: Project, lang: Lang = 'pt'): WallSchedule {
+  return cacheTabelaParedes.calcular(p, lang);
 }
 
 /** Cabeçalho do CSV com os símbolos das unidades do projeto. */

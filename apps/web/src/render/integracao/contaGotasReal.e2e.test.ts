@@ -27,7 +27,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { deflateSync } from 'node:zlib';
-import { baseMaterialIdDe, formaMiniaturaDoMaterial, hashMiniaturaMaterial, type Material } from '@hestia/model';
+import { base64ToBytes, baseMaterialIdDe, formaMiniaturaDoMaterial, hashMiniaturaMaterial, type Material } from '@hestia/model';
 import { converterMaterialParaScene } from '../materiais/paraSceneMaterial.ts';
 import { acaoSubstituir, acaoTornarUnico, resumoDoConta } from '../../ui/materiais/contaGotasAcoes.ts';
 import { editor } from '../../editor/controller.ts';
@@ -121,7 +121,7 @@ function prepararCenario(): Cenario {
       case 'render_pasta_saida_padrao':
         return base;
       case 'render_gravar_textura': {
-        const bytes = Uint8Array.from(args.bytes as number[]);
+        const bytes = base64ToBytes(String(args.dados));
         writeFileSync(path.join(texturas, String(args.nome)), bytes);
         return { caminho: String(args.nome), blake3: createHash('sha256').update(bytes).digest('hex') };
       }

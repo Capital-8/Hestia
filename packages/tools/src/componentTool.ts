@@ -1,9 +1,10 @@
-import { comandosDoKit, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
+import { comandosDoKit, cotaDaCaixaNaLaje, encaixarComponenteEletrico, origemDaPecaCentradaNoPonto, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
-import { KITS, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
+import { KITS, inclinacaoNoTeto, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
 import { hospedeiroDaPecaNoPonto } from './hospedagemInsercao.ts';
+import { ajustarLampadaAoSoqueteDetalhado } from './encaixeSoquete.ts';
 import { ServicoSnap3D, type ResultadoSnap3D } from './servicoSnap3d.ts';
 import { pontoDaVista } from './planoVista.ts';
 import { quadroAtivo } from './tuboCorteHelper.ts';
@@ -47,6 +48,8 @@ export class ComponentTool extends ToolBase {
   private giro3d = estadoGiroInicial();
   private mirrored = false;
   private lastPointer: PointerInfo | null = null;
+  /** Aviso da última prévia/inserção de lâmpada quando o soquete próximo é de outro tipo (ex.: GU10). */
+  private avisoSoquete: string | null = null;
   private ultimo3d: [number, number, number] | null = null;
   /** Snaps/inferência 3D compartilhados com o traçado MEP (extremidade, meio, interseção, face). */
   private readonly snap3d = new ServicoSnap3D();
@@ -65,6 +68,7 @@ export class ComponentTool extends ToolBase {
     this.items = [];
     this.inf = null;
     this.lastPointer = null;
+    this.avisoSoquete = null;
     this.giro3d = estadoGiroInicial();
     this.mirrored = false;
     this.ultimo3d = null;
@@ -122,6 +126,8 @@ export class ComponentTool extends ToolBase {
    */
   private draft(familia: Familia, at: Vec2, id: string, zRelOverride?: number, levelId: Id = this.env.levelId()): Component {
     const ori = decomporParaComponente(this.giro3d.matriz);
+    const inclinacaoTeto = inclinacaoNoTeto(familia);
+    const ov = this.env.options().insercaoComponente;
     const base: Component = {
       id,
       kind: 'component',
@@ -130,17 +136,45 @@ export class ComponentTool extends ToolBase {
       levelId,
       x: at.x,
       y: at.y,
-      z: zRelOverride ?? 0,
-      rotation: ori.rotation,
-      ...(ori.inclinacao ? { inclinacao: ori.inclinacao } : {}),
-      mirrored: this.mirrored,
-      values: undefined,
-      mark: '',
+      z: ov?.cota ?? zRelOverride ?? 0,
+      rotation: ov?.rotacao ?? ori.rotation,
+      ...(ori.inclinacao ? { inclinacao: ori.inclinacao } : inclinacaoTeto ? { inclinacao: inclinacaoTeto } : {}),
+      mirrored: ov?.espelhado ?? this.mirrored,
+      values: ov?.valores ? { ...ov.valores } : undefined,
+      mark: ov?.marca ?? '',
       order: 0,
+      ...(familia.caixaEmbutida !== undefined ? { caixaEmbutida: true } : {}),
     };
-    if (zRelOverride !== undefined) return this.comHospedeiro(familia, base);
-    const z = zInicialNoNivel(this.env.project(), familia, base.levelId, resolverComponente(this.env.project(), base).env);
-    return this.comHospedeiro(familia, z === null ? base : { ...base, z });
+    // Peça com origem no centro nasce centrada no ponto clicado (a geometria e a pose gravada de projetos antigos não mudam).
+    const centrada = origemDaPecaCentradaNoPonto(this.env.project(), familia, base, at);
+    const baseCentrada = centrada.x === at.x && centrada.y === at.y ? base : { ...base, x: centrada.x, y: centrada.y };
+    if (zRelOverride !== undefined) return this.encaixarNoEletrico(familia, this.encaixarNoSoquete(familia, this.comHospedeiro(familia, baseCentrada)));
+    // Caixa de teto com laje de concreto acima vai na laje; o resto segue o forro do nível.
+    const z = ov?.cota ?? cotaDaCaixaNaLaje(this.env.project(), familia, baseCentrada.levelId, at)?.z
+      ?? zInicialNoNivel(this.env.project(), familia, baseCentrada.levelId, resolverComponente(this.env.project(), baseCentrada).env);
+    return this.encaixarNoEletrico(familia, this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? baseCentrada : { ...baseCentrada, z })));
+  }
+
+  /** Caixa/peça elétrica sobre a contraparte na mesma parede: mesmo centro, altura e orientação (ficha elet-caixa-encaixe). */
+  private encaixarNoEletrico(familia: Familia, c: Component): Component {
+    if (familia.hospedagem !== 'parede') return c;
+    return encaixarComponenteEletrico(this.env.project(), c, familia).componente;
+  }
+
+  /** Lâmpada avulsa: encaixa no soquete compatível próximo; avisa o tipo exigido ou que ficou fora de soquete. */
+  private encaixarNoSoquete(familia: Familia, c: Component): Component {
+    const r = ajustarLampadaAoSoqueteDetalhado(this.env.project(), familia, c, { levelId: c.levelId });
+    this.avisoSoquete = r.situacao === 'soquete_incompativel' && r.tipoNecessario !== undefined
+      ? this.t('tl_msg_soquete_incompativel', { tipo: r.tipoNecessario })
+      : r.situacao === 'solta'
+        ? this.t('tl_msg_lampada_fora_soquete')
+        : null;
+    return r.componente;
+  }
+
+  /** Mostra na barra de status o aviso da última lâmpada avaliada (soquete de outro tipo), quando houver. */
+  private avisarSoquete(): void {
+    if (this.avisoSoquete !== null) this.env.say(this.avisoSoquete);
   }
 
   /** Peça de parede/teto nasce ligada ao hospedeiro sob o ponto (0.2.9); sem hospedeiro, segue solta. */
@@ -149,7 +183,13 @@ export class ComponentTool extends ToolBase {
     if (!h) return base;
     const comHost = { ...base, hospedeiro: h };
     const pose = poseDaPecaHospedada(this.env.project(), comHost);
-    return pose?.z === undefined ? comHost : { ...comHost, z: pose.z };
+    if (!pose) return comHost;
+    const z = h.tipo === 'parede' && familia.montagemTeto ? 0 : pose.z;
+    return {
+      ...comHost,
+      ...(z === undefined ? {} : { z }),
+      ...(pose.inclinacao ? { inclinacao: pose.inclinacao } : {}),
+    };
   }
 
   /** Redesenha a prévia na última posição do ponteiro (depois de girar ou espelhar). */
@@ -180,11 +220,13 @@ export class ComponentTool extends ToolBase {
       const pt = pontoDaVista(this.env, inf.point);
       const zRel = pt.z - levelElevation(this.env.project(), this.env.levelId());
       const c = this.draft(familia, { x: pt.x, y: pt.y }, 'preview', zRel);
+      this.avisarSoquete();
       this.items.push(...previaCorteDoComponente(this.env.project(), c, q));
       return;
     }
     if (p.ray3d || p.hitZ !== undefined) {
       const { c, r } = this.instancia3d(familia, p, 'preview');
+      this.avisarSoquete();
       this.ultimo3d = r.ponto;
       this.segs3d = [...previa3dDoComponente(this.env.project(), c), ...this.previaCaixaDeTeto(c), ...r.guias.filter((g) => g.label)];
       this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: { x: r.x, y: r.y } });
@@ -193,6 +235,7 @@ export class ComponentTool extends ToolBase {
     this.ultimo3d = null;
     this.segs3d = [];
     const c = this.draft(familia, inf.point, 'preview');
+    this.avisarSoquete();
     this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: inf.point });
   }
 
@@ -247,20 +290,30 @@ export class ComponentTool extends ToolBase {
     } else {
       c = this.draft(familia, at, newId('cm'));
     }
+    let lajeFina = false;
     try {
+      const enc = familia.hospedagem === 'parede' ? encaixarComponenteEletrico(this.env.project(), c, familia) : { componente: c };
+      c = enc.componente;
+      if (enc.contraparte?.tipo === 'caixa' && familia.caixaEmbutida !== undefined) c = { ...c, caixaId: enc.contraparte.id };
       this.env.transaction('Inserir componente', () => {
         this.env.exec({ type: 'addComponent', component: c });
+        // Caixa avulsa inserida sobre uma peça existente: a peça passa a morar nela (mover/girar leva junto).
+        if (enc.contraparte?.tipo === 'peca' && (familia.id === 'fam_caixa_4x2' || familia.id === 'fam_caixa_4x4')) {
+          this.env.exec({ type: 'setCaixaDoDispositivo', dispositivoId: enc.contraparte.id, caixaId: c.id });
+        }
         // Luminária de teto liga em CAIXA: a octogonal entra acima dela, na cota do forro (opção "Caixa octogonal no forro", ligada por padrão).
-        if (this.env.options().caixaNoForro !== false) {
+        if (this.env.options().caixaNoForro !== false && this.env.options().insercaoComponente?.semCaixaTeto !== true) {
           const plano = planejarCaixaDeTeto(this.env.project(), c);
           if (plano) for (const cmd of plano.comandos) this.env.exec(cmd);
+          lajeFina = plano?.aviso !== undefined;
         }
       });
     } catch (e) {
       this.env.say(e instanceof Error ? e.message : String(e));
       return;
     }
-    this.env.say(`${familia.nome} inserido. Clique para inserir outro; Esc sai.`);
+    const aviso = `${this.avisoSoquete !== null ? ` ${this.avisoSoquete}` : ''}${lajeFina ? ` ${this.t('tl_msg_caixa_laje_fina')}` : ''}`;
+    this.env.say(`${this.t('tl_msg_component_inserted', { nome: familia.nome })}${aviso}`);
   }
 
   /**

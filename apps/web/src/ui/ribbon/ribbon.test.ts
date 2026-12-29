@@ -16,10 +16,10 @@ const leaves = (items: RibbonItem[]): RibbonItem[] =>
 const allPanels = (): RibbonPanel[] => TABS.flatMap((tb) => tb.panels);
 
 describe('faixa guiada por dados', () => {
-  it('abas na ordem do Revit 2024, Modificar por último', () => {
+  it('abas na ordem definida, Modificar por último', () => {
     // premissa atualizada: liberado pelo dono 12/12 (Analisar vem logo depois de Sistemas)
-    expect(TAB_ORDER).toEqual(['arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'analisar', 'inserir', 'anotar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar']);
-    expect(TABS.map((tb) => txt(tb.label, 'pt'))).toEqual(['Arquitetura', 'Estrutura', 'Aço', 'Pré-moldado', 'Sistemas', 'Analisar', 'Inserir', 'Anotar', 'Massa e terreno', 'Colaborar', 'Vista', 'Gerenciar', 'Suplementos', 'Modificar']);
+    expect(TAB_ORDER).toEqual(['arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'infraestrutura', 'analisar', 'inserir', 'anotar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar']);
+    expect(TABS.map((tb) => txt(tb.label, 'pt'))).toEqual(['Arquitetura', 'Estrutura', 'Aço', 'Pré-moldado', 'Sistemas', 'Infraestrutura', 'Analisar', 'Inserir', 'Anotar', 'Massa e terreno', 'Colaborar', 'Vista', 'Gerenciar', 'Suplementos', 'Modificar']);
   });
 
   it('título contextual composto também traduz (não cai em inglês)', () => {
@@ -59,16 +59,45 @@ describe('faixa guiada por dados', () => {
     // Colar também não é ferramenta da faixa: é o modo transitório do botão Colar/Ctrl+V.
     // A ferramenta de suplemento ('plugin') é aberta pelos botões que o próprio suplemento contribui (aba Suplementos).
     // `terrainEdit` entra pelo botão "Editar terreno" (ação `editTerreno`: grava `terrenoEdicao` e depois liga a ferramenta; ver ribbonTerreno.test.ts).
+    // `pile` entra pelo botão Estaca (ação `estaca`: escolhe o tipo, liga a ferramenta `pile` e abre o editor do tipo), como
+    // o `bloco` faz com a ferramenta de sapata.
     // 0.2.5: a massa está escondida da faixa (`MASSA_NA_FAIXA` = false): a ferramenta `mass` fica sem botão de propósito.
     // 0.2.9 (ficha M01): perímetro não tem botão de criação na faixa (abre por `perimeterActions.begin`); Colar é o modo
     // transitório do botão Colar/Ctrl+V; o suplemento ('plugin') entra pela aba Suplementos; Editar terreno abre pela ação
     // `editTerreno` (ver ribbonTerreno.test.ts). Ligar, Peça em linha, Bandeja, Interruptor, Grade no ambiente (M96) e Rota
     // de fuga (M98) já têm botão na faixa, na Hidráulica, no Elétrico e no Incêndio.
-    const pendente = ['perimeter', 'paste', 'plugin', 'terrainEdit', ...(MASSA_NA_FAIXA ? [] : (['mass'] as const))] as const;
+    const pendente = ['perimeter', 'paste', 'plugin', 'terrainEdit', 'pile', ...(MASSA_NA_FAIXA ? [] : (['mass'] as const))] as const;
+    const acoesNaFaixa = leaves(allPanels().flatMap((p) => p.items)).flatMap((it) => (it.kind === 'action' ? [it.action] : []));
+    expect(acoesNaFaixa).toContain('estaca');
     for (const id of Object.keys(TOOL_LABEL)) {
       if ((ctx as readonly string[]).includes(id) || (pendente as readonly string[]).includes(id)) continue;
       expect(naFaixa.has(id as never), id).toBe(true);
     }
+  });
+});
+
+describe('laje estrutural na faixa guiada por dados', () => {
+  const folhas = (items: RibbonItem[]): RibbonItem[] =>
+    items.flatMap((it) => (it.kind === 'stack' ? folhas(it.items) : it.kind === 'split' ? [it.main, ...folhas(it.menu)] : [it]));
+
+  it('a aba Estrutura tem o botão Laje estrutural e a Arquitetura mantém a ferramenta Laje', () => {
+    const estrutura = TABS.find((tb) => tb.id === 'estrutura')!;
+    const painel = estrutura.panels.find((p) => p.id === 'est-estrutura')!;
+    const itens = folhas(painel.items);
+    const acao = itens.find((it) => it.kind === 'action' && it.action === 'lajeEstrutural');
+    expect(acao).toMatchObject({ kind: 'action', action: 'lajeEstrutural', size: 'large' });
+    expect(txt(ACTIONS.lajeEstrutural.label, 'pt')).toBe('Laje estrutural');
+    expect(txt(ACTIONS.lajeEstrutural.label, 'en')).toBe('Structural slab');
+    expect(ACTIONS.lajeEstrutural.icon).toBe('slab');
+
+    const arquitetura = TABS.find((tb) => tb.id === 'arquitetura')!;
+    const construir = arquitetura.panels.find((p) => p.id === 'construir')!;
+    expect(folhas(construir.items).some((it) => it.kind === 'tool' && it.tool === 'slab')).toBe(true);
+  });
+
+  it('a busca de comandos encontra Laje estrutural', () => {
+    const cmd = allCommands('pt').find((c) => c.id === 'act:lajeEstrutural');
+    expect(cmd?.label).toBe('Laje estrutural');
   });
 });
 
@@ -211,7 +240,7 @@ describe('copiar, recortar, colar e criar semelhante na faixa', () => {
     expect(txt(prancha as Txt, 'pt')).toContain('pranchas');
   });
 
-  it('a seta do Colar abre "Alinhado aos níveis selecionados" com os textos exatos do Revit', () => {
+  it('a seta do Colar abre "Alinhado aos níveis selecionados" com os textos exatos', () => {
     const colar = P_CLIPBOARD.items.find((it) => it.kind === 'split');
     expect(colar?.kind).toBe('split');
     if (colar?.kind !== 'split') return;

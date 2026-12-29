@@ -1,18 +1,77 @@
 /* Editor de carimbo e janela de modelos de prancha (0.2.9). Só tokens do tema. */
-.pr29-editor { display: grid; grid-template-columns: 260px minmax(360px, 1fr) 280px; gap: 12px; min-height: 420px; outline: none; }
-.pr29-side, .pr29-props { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-y: auto; max-height: 70vh; }
-.pr29-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pr29-editor { display: grid; grid-template-columns: 248px minmax(0, 1fr) 264px; grid-template-rows: minmax(0, 1fr); gap: 10px; height: clamp(400px, calc(100vh - 230px), 780px); outline: none; }
+.pr29-side, .pr29-props { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; padding-right: 2px; }
+.pr29-side > *, .pr29-props > * { flex-shrink: 0; }
+.pr29-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.pr29-props { --kit-rotulo: 96px; }
+.pr29-props .pr29-newfield { margin: 2px 0 7px; }
 .pr29-toolbar { flex-wrap: wrap; }
 .pr29-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
-.pr29-scroll { flex: 1; min-height: 220px; max-height: 62vh; overflow: auto; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r, 4px); }
-.pr29-canvas { display: block; width: calc(var(--pr29-zoom, 1) * 100%); height: auto; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r, 4px); touch-action: none; user-select: none; }
+.pr29-scroll { flex: 1; min-height: 0; overflow: auto; container-type: size; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r, 4px); display: grid; align-content: safe center; }
+.pr29-sheet { --pr29-rw: 0px; --pr29-rh: 0px; display: grid; grid-template-columns: var(--pr29-rw) calc(var(--pr29-zoom, 1) * min(100cqw - var(--pr29-rw), (100cqh - var(--pr29-rh)) * var(--pr29-aspect, 3))); grid-template-rows: var(--pr29-rh) auto; width: max-content; margin: 0 auto; }
+.pr29-sheet.ruled { --pr29-rw: 72px; --pr29-rh: 38px; }
+.pr29-stage { grid-column: 2; grid-row: 2; position: relative; }
+.pr29-canvas { overflow: visible; display: block; width: 100%; height: auto; background: var(--bg); touch-action: none; user-select: none; }
+.pr29-corner { grid-column: 1; grid-row: 1; position: sticky; top: 0; left: 0; z-index: 4; background: var(--bg); }
+.pr29-ruler { position: relative; background: var(--bg); user-select: none; touch-action: none; }
+.pr29-ruler.col { grid-column: 2; grid-row: 1; position: sticky; top: 0; z-index: 3; }
+.pr29-ruler.row { grid-column: 1; grid-row: 2; position: sticky; left: 0; z-index: 3; }
+.pr29-track { background: var(--panel); position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 1px solid var(--line); font-size: 10px; line-height: 1.2; color: var(--fg-soft); cursor: pointer; }
+.pr29-ruler.col .pr29-track { left: var(--a); width: var(--l); top: 0; bottom: 0; flex-direction: column; }
+.pr29-ruler.row .pr29-track { top: var(--a); height: var(--l); left: 0; right: 0; gap: 4px; justify-content: space-between; padding: 0 4px; }
+.pr29-track.on { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
+.pr29-track.locked { font-weight: 600; }
+.pr29-track-name { pointer-events: none; display: flex; align-items: center; gap: 2px; }
+.pr29-track-mm { background: transparent; border: 0; padding: 0 2px; font: inherit; color: var(--fg); cursor: text; max-width: 100%; white-space: nowrap; }
+.pr29-track-mm:hover { text-decoration: underline; }
+.pr29-track-input { width: 46px; font: inherit; font-size: 11px; color: var(--fg); background: var(--bg); border: 1px solid var(--accent); border-radius: 2px; padding: 0 2px; position: relative; z-index: 5; }
+.pr29-handle-line { position: absolute; z-index: 2; }
+.pr29-ruler.col .pr29-handle-line { left: var(--a); top: 0; bottom: 0; width: 9px; margin-left: -4px; cursor: col-resize; }
+.pr29-ruler.row .pr29-handle-line { top: var(--a); left: 0; right: 0; height: 7px; margin-top: -3px; cursor: row-resize; }
+.pr29-handle-line:hover { background: var(--accent); opacity: 0.5; }
+.pr29-handle-line.blocked { cursor: not-allowed; }
+.pr29-handle-line.blocked:hover { background: var(--line-strong); }
+.pr29-celledit { position: absolute; left: var(--l); top: var(--t); width: max(var(--w), 110px); height: max(var(--h), 24px); box-sizing: border-box; font: inherit; font-size: 12px; color: var(--fg); background: var(--panel); border: 2px solid var(--accent); border-radius: 2px; padding: 1px 4px; resize: none; z-index: 5; }
+.pr29-menu { position: fixed; left: var(--x); top: var(--y); z-index: 1000; display: flex; flex-direction: column; min-width: 220px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 4px; box-shadow: 0 6px 24px rgb(0 0 0 / 25%); }
+.pr29-menu button { text-align: left; background: transparent; color: var(--fg); border: 0; border-radius: 3px; padding: 3px 8px; font: inherit; cursor: pointer; }
+.pr29-menu button.first { border-top: 1px solid var(--line); margin-top: 2px; padding-top: 4px; }
+.pr29-menu button:hover:not(:disabled), .pr29-menu button:focus-visible { background: var(--accent-soft); }
+.pr29-menu button:disabled { color: var(--fg-faint); cursor: default; }
+.pr29-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pr29-actions .btn { min-width: 0; height: 100%; white-space: normal; line-height: 1.2; justify-content: center; text-align: center; }
+.pr29-group { margin: 4px 0 3px; font-size: 11px; color: var(--fg-soft); }
+.pr29-color { flex: 0 0 34px; width: 34px; height: 24px; padding: 0; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--bg); }
+.pr29-palette { display: flex; flex-direction: column; gap: 6px; }
+.pr29-palette h4 { margin: 4px 0 3px; font-size: 11px; color: var(--fg-soft); }
+.pr29-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.pr29-chip { background: var(--bg); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 10px; padding: 1px 8px; font: inherit; font-size: 12px; cursor: grab; }
+.pr29-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+.pr29-tabbody { display: flex; flex-direction: column; gap: 8px; }
+.pr29-tabbody[hidden] { display: none; }
 .pr29-paper { fill: var(--sheet, var(--panel)); stroke: var(--line-strong); stroke-width: 0.2; }
 .pr29-grid line { stroke: var(--line); stroke-width: 0.08; opacity: 0.55; }
 .pr29-grid line.major { stroke: var(--line-strong); stroke-width: 0.12; opacity: 0.7; }
 .pr29-hit { fill: transparent; stroke: none; cursor: move; }
 .pr29-hit:hover { stroke: var(--accent); stroke-width: 0.25; stroke-dasharray: 1 0.8; }
 .pr29-hit.on { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 0.35; stroke-dasharray: none; }
+.pr29-hit.grid.on { fill: transparent; }
 .pr29-handle { fill: var(--accent-fg, var(--panel)); stroke: var(--accent); stroke-width: 0.3; cursor: pointer; }
+.pr29-canvas.drawing, .pr29-canvas.drawing .pr29-hit { cursor: crosshair; }
+.pr29-div { fill: transparent; }
+.pr29-div:hover { fill: var(--accent); opacity: 0.35; }
+.pr29-div.col { cursor: col-resize; }
+.pr29-div.row { cursor: row-resize; }
+.pr29-cellsel { fill: var(--accent); fill-opacity: 0.06; stroke: var(--accent); stroke-width: 0.6; }
+.pr29-drop { fill: var(--accent); fill-opacity: 0.16; stroke: var(--accent); stroke-width: 0.8; stroke-dasharray: 2 1.2; }
+.pr29-ghost rect { fill: var(--accent); }
+.pr29-ghost text { fill: var(--accent-fg, var(--panel)); }
+.pr29-pending { fill: none; stroke: var(--accent); stroke-width: 0.35; stroke-dasharray: 1.2 0.8; }
+.pr29-gridbar { flex-wrap: wrap; align-items: center; }
+.pr29-gridbar input { width: 64px; }
+.pr29-fields { display: flex; flex-direction: column; gap: 6px; }
+.pr29-field-row, .pr29-newfield { display: flex; gap: 4px; align-items: center; }
+.pr29-field-row input, .pr29-newfield input { flex: 1; min-width: 0; }
+.pr29-confirm { display: flex; flex-direction: column; gap: 4px; }
 .pr29-logo-ph rect, .pr29-logo-ph line { fill: none; stroke: var(--fg-faint); stroke-width: 0.25; stroke-dasharray: 1 0.8; }
 .pr29-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
 .pr29-item { width: 100%; text-align: left; background: transparent; color: var(--fg); border: 1px solid transparent; border-radius: 3px; padding: 2px 6px; font: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -29,3 +88,23 @@
 .pr29-guide-row { display: flex; align-items: center; gap: 8px; }
 .pr29-free-row { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
 .pr29-textarea { width: 100%; box-sizing: border-box; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line-strong); border-radius: 3px; padding: 4px 6px; resize: vertical; }
+.pr29-gallery { display: flex; flex-direction: column; gap: 10px; height: clamp(400px, calc(100vh - 230px), 780px); overflow-y: auto; }
+.pr29-gallery h3 { margin: 0 0 6px; font-size: 13px; }
+.pr29-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.pr29-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 6px; font: inherit; cursor: pointer; }
+.pr29-card:hover { border-color: var(--line-strong); }
+.pr29-card.on { border-color: var(--accent); background: var(--accent-soft); }
+.pr29-card > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr29-card-format { font-size: 11px; color: var(--fg-soft); }
+.pr29-mini { display: flex; align-items: center; justify-content: center; height: 110px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+.pr29-mini svg { width: 100%; height: 100%; }
+.pr29-pair { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
+.pr29-pair .overview { height: 24%; flex: none; }
+.pr29-pair .detail { flex: 1; min-height: 0; }
+.pr29-pair.tall { flex-direction: row; }
+.pr29-pair.tall .overview { height: 100%; width: 24%; }
+.pr29-pair.tall .detail { height: 100%; }
+.pr29-mini.plus { font-size: 34px; color: var(--accent); border: 1px dashed var(--line-strong); }
+.pr29-styles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pr29-styles .pr29-mini { height: 62px; }
+.pr29-insert { stroke: var(--accent); stroke-width: 1; }

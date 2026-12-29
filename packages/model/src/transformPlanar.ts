@@ -1,6 +1,7 @@
 import { applyTransform, type Transform, type Vec2 } from '@hestia/geom';
 import { followsRoom } from './ceiling.ts';
 import type { CadDrawing } from './cad.ts';
+import { transformarDirecao } from './direcaoLaje.ts';
 import { type Ceiling, type Floor, type OrigemMassa, type Roof, type Slab } from './types.ts';
 
 /** Solta o vínculo do contorno quando o elemento é movido/girado/espelhado (a cópia herda a origem; decisão 0023 §8.2b). */
@@ -29,7 +30,7 @@ export function transformFloor(f: Floor, t: Transform, copy = false): Floor {
 
 /** Move/gira/espelha uma laje: contorno, furos e a linha de inclinação (origem e direção). */
 export function transformSlab(s: Slab, t: Transform, copy = false): Slab {
-  const pts = (ring: Vec2[]): Vec2[] => {
+  const pts = (ring: readonly Vec2[]): Vec2[] => {
     const out = ring.map((q) => applyTransform(t, q));
     return t.kind === 'mirror' ? out.reverse() : out;
   };
@@ -42,7 +43,50 @@ export function transformSlab(s: Slab, t: Transform, copy = false): Slab {
     const l = Math.hypot(dx, dy) || 1;
     slope = { origin: o, dir: { x: dx / l, y: dy / l }, percent: slope.percent };
   }
-  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope }, copy);
+  const giro = (graus: number): number => {
+    const r = (graus * Math.PI) / 180;
+    const o = applyTransform(t, { x: 0, y: 0 });
+    const e = applyTransform(t, { x: Math.cos(r), y: Math.sin(r) });
+    return (Math.atan2(e.y - o.y, e.x - o.x) * 180) / Math.PI;
+  };
+  const direcao = s.direcaoArmadura ? { direcaoArmadura: transformarDirecao(s.direcaoArmadura, giro, t.kind === 'mirror', s.boundary.length) } : {};
+  const apoios = s.apoiosBorda
+    ? {
+        apoiosBorda: (() => {
+          const n = s.boundary.length;
+          return t.kind === 'mirror'
+            ? s.apoiosBorda.map((a) => ({ ...a, borda: (((n - 2 - a.borda) % n) + n) % n })).sort((a, b) => a.borda - b.borda)
+            : s.apoiosBorda.map((a) => ({ ...a }));
+        })(),
+      }
+    : {};
+  const armadurasApoio = s.armadurasApoio
+    ? {
+        armadurasApoio: (() => {
+          const n = s.boundary.length;
+          return s.armadurasApoio.map((a) => {
+            const borda = t.kind === 'mirror' && a.borda !== undefined ? (((n - 2 - a.borda) % n) + n) % n : a.borda;
+            return { ...a, ...(borda !== undefined ? { borda } : {}) };
+          });
+        })(),
+      }
+    : {};
+  const armaduraBalanco = s.armaduraBalanco ? { armaduraBalanco: { ...s.armaduraBalanco } } : {};
+  const movida = detach(
+    {
+      ...s,
+      boundary: pts(s.boundary),
+      holes: s.holes.map(pts),
+      slope,
+      ...direcao,
+      ...apoios,
+      ...armadurasApoio,
+      ...armaduraBalanco,
+      ...(s.grupoContorno ? { grupoContorno: pts(s.grupoContorno) } : {}),
+      ...(s.grupoFuros ? { grupoFuros: s.grupoFuros.map(pts) } : {}),
+    },
+    copy,
+  );
   return copy ? semOrigemMassa(movida) : movida;
 }
 

@@ -1,5 +1,6 @@
-import { avaliarDerivacao, categoriaDaFamilia, avaliarEncontro, listarProblemasDeViabilidade, posicionarConexao, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe, type DeclividadeViabilidade, type PrumadaViabilidade, type RegrasConexao, type TrechoEncontro, type TrechoViabilidade } from '@hestia/engine';
+import { avaliarDerivacao, categoriaDaFamilia, avaliarEncontro, chaveComprimentoDaFamilia, dominioDaFamiliaDeTubo, listarProblemasDeViabilidade, posicionarConexao, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe, type DeclividadeViabilidade, type PrumadaViabilidade, type RegrasConexao, type SecaoDuto, type TrechoEncontro, type TrechoViabilidade } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Component, type Familia, type Project } from '@hestia/model';
+import { ehFamiliaDeTrechoDeTubo } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type ExtremosTubo, type PontoTubo } from './tuboGeometria.ts';
 
 /*
@@ -45,7 +46,7 @@ function familiaDaConexao(p: Project, id: string): Familia | undefined {
   return p.componentFamilies?.[id] ?? familiaDaBiblioteca(id) ?? undefined;
 }
 
-/** Diâmetro externo (mm) da peça do tubo: o parâmetro `De` da família (Krona) ou, sem ele, o DN. */
+/** Diâmetro externo (mm) da peça do tubo: o parâmetro `De` da família ou, sem ele, o DN. */
 export function diametroExterno(familia: Familia, dn: number): number {
   const de = resolverFamiliaEmCache(familia, { valores: { DN: dn, L: 1000 } }).env.De;
   return typeof de === 'number' && de > 0 ? de : dn;
@@ -70,8 +71,8 @@ function paraEntradas(partes: ParteDoTubo[], de: number, trechos: TrechoViabilid
  * Motivo do bloqueio se o trecho `a`→`b` passa do máximo do parâmetro `L` da família (F3: o resolvedor recusa o valor e usa o limite,
  * então o trecho gravado ficava mais curto que o clicado e a ponta, afastada do alvo; sem aviso). null se cabe.
  */
-export function motivoTrechoLongo(familia: Pick<Familia, 'parametros'>, a: readonly number[], b: readonly number[], recuos = 0): string | null {
-  const max = familia.parametros.find((q) => q.id === 'L')?.max;
+export function motivoTrechoLongo(familia: Pick<Familia, 'id' | 'parametros'>, a: readonly number[], b: readonly number[], recuos = 0): string | null {
+  const max = familia.parametros.find((q) => q.id === chaveComprimentoDaFamilia(familia.id))?.max;
   // F6b: vale o tubo CORTADO (eixo menos os recuos de bolsa das pontas); o trecho emendado em barras tem o eixo maior que a barra.
   const mm = (comprimento(a, b) - recuos) * 1000;
   if (max === undefined || mm <= max + 1e-6) return null;
@@ -83,10 +84,9 @@ export function motivoTrechoLongo(familia: Pick<Familia, 'parametros'>, a: reado
  * Confere o trecho `a`→`b` de `familia` (DN em mm) antes de ser gravado. `regras` null (domínio sem conexão automática) = nada a
  * conferir além da declividade. Não grava nada e não lança.
  */
-export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio: string, regras: RegrasConexao | null, dn: number, a: PontoTubo, b: PontoTubo, internos: { a: number; b: number } = { a: 0, b: 0 }, luvaEmLinha = false): ViabilidadeDoTrecho {
-  const longo = motivoTrechoLongo(familia, a.xyz, b.xyz, internos.a + internos.b);
-  if (longo) return { bloqueio: longo, avisos: [], codigo: null };
-  const novo: TrechoEncontro = { a: a.xyz, b: b.xyz, dn };
+export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio: string, regras: RegrasConexao | null, dn: number, a: PontoTubo, b: PontoTubo, internos: { a: number; b: number } = { a: 0, b: 0 }, luvaEmLinha = false, secao?: SecaoDuto): ViabilidadeDoTrecho {
+  // O comprimento máximo da família é resolvido antes por `emendarCadeia` (divisão automática em segmentos); aqui só restam os recuos reais.
+  const novo: TrechoEncontro = { a: a.xyz, b: b.xyz, dn, dominio, ...(secao ? { secao } : {}) };
   // `internos`: recuos (m) já impostos às pontas do trecho por joelhos da própria prumada (ficha B4), que ainda não estão no projeto.
   const recuoNovo = { ...internos };
   const partes: ParteDoTubo[] = [];
@@ -95,7 +95,7 @@ export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio:
     if (pt.derivacao) {
       const sob = tuboSob(projeto, familia.id, pt.xyz, 1e-6, 1e-6);
       if (!sob) return;
-      const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn }, pt.xyz, novo, ponta, regras);
+      const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn, dominio, ...(sob.ext.secao ? { secao: sob.ext.secao } : {}) }, pt.xyz, novo, ponta, regras);
       const fam = r.conexao ? familiaDaConexao(projeto, r.conexao.familiaId) : undefined;
       const pos = r.conexao && fam ? posicionarConexao(fam, pt.xyz, r.conexao) : null;
       if (!pos) return;
@@ -105,24 +105,27 @@ export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio:
     }
     if (!pt.alvo) return;
     const outro = projeto.elements[pt.alvo.componentId];
-    const ext: ExtremosTubo | null = isComponent(outro) && outro.familyId === familia.id ? extremosDoTubo(projeto, outro) : null;
+    const outroFam = isComponent(outro) ? projeto.componentFamilies?.[outro.familyId] : undefined;
+    const mesmoSistema = isComponent(outro) && (dominioDaFamiliaDeTubo(outro.familyId, projeto) ?? dominio) === dominio && (outroFam === undefined || ehFamiliaDeTrechoDeTubo(outroFam));
+    const ext: ExtremosTubo | null = mesmoSistema ? extremosDoTubo(projeto, outro) : null;
     if (!ext) return;
     const lado = pt.alvo.ligacaoId === ext.idA ? 'a' : 'b';
-    const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn }, lado, novo, ponta, regras);
+    const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn, dominio, ...(ext.secao ? { secao: ext.secao } : {}) }, lado, novo, ponta, regras);
     // Sem conexão (ou luva que a ferramenta não insere): o tubo liga direto, sem recuo.
     if (!r.conexao || (r.conexao.tipo === 'luva' && !luvaEmLinha)) return;
     const fam = familiaDaConexao(projeto, r.conexao.familiaId);
     const pos = fam ? posicionarConexao(fam, pt.xyz, r.conexao) : null;
     if (!pos) return;
-    const recuo = pos.recuos[0] ?? 0;
+    const recuos = r.conexao.tipo === 'luva' ? pos.recuosComSinal : pos.recuos;
+    const recuo = recuos[0] ?? 0;
     partes.push({ de: [...ext.a], para: [...ext.b], recuoDe: lado === 'a' ? recuo : 0, recuoPara: lado === 'b' ? recuo : 0, entreConexoes: isComponent(outro) && temPecaLigada(projeto, outro, lado === 'a' ? ext.idB : ext.idA) });
-    recuoNovo[ponta] = pos.recuos[1] ?? 0;
+    recuoNovo[ponta] = recuos[1] ?? 0;
   };
   noNo(a, 'a');
   noNo(b, 'b');
   partes.push({ de: [...a.xyz], para: [...b.xyz], recuoDe: recuoNovo.a, recuoPara: recuoNovo.b });
   // Recuo NEGATIVO (ficha B6b, luva de redução soldável: a ponta do tubo entra na bolsa grande e o tubo ALONGA): o corte não pode passar do `L` máximo da família.
-  const max = familia.parametros.find((q) => q.id === 'L')?.max;
+  const max = familia.parametros.find((q) => q.id === chaveComprimentoDaFamilia(familia.id))?.max;
   const alongado = max === undefined ? undefined : partes.find((t) => (t.recuoDe < -1e-9 || t.recuoPara < -1e-9) && (comprimento(t.de, t.para) - t.recuoDe - t.recuoPara) * 1000 > max + 1e-6);
   if (alongado && max !== undefined) {
     // units-ok: mensagem em mm por contrato do motor (parâmetros da família em mm)

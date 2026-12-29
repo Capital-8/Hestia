@@ -13,10 +13,10 @@ use crate::area_lights::{AreaLightsCount, GPU_AREA_LIGHT_BYTES};
 use crate::frame_lights::FrameLights;
 use crate::gbuffer::FrameTargets;
 use crate::gpu::GpuContext;
+use crate::light_tree::GPU_LIGHT_TREE_NODE_BYTES;
 use crate::lights::{LightsCount, GPU_LIGHT_BYTES};
-use crate::pathtrace_cpu::{
-    PtPortal, PtPortalsUniform, PATHTRACE_FLAG_HAS_SKY_OCT, PATHTRACE_MAX_PORTALS, PATHTRACE_WORKGROUP_SIZE,
-};
+use crate::pathtrace_cpu::{PtPortal, PtPortalsUniform, PATHTRACE_FLAG_HAS_SKY_OCT, PATHTRACE_MAX_PORTALS, PATHTRACE_WORKGROUP_SIZE};
+use crate::rt::tlas::{TlasGpu, TlasParamsGpu};
 use crate::rt::GpuBvh;
 
 /// Código WGSL composto para o traceador de caminhos (reutiliza BVH, luzes, área e IES).
@@ -72,6 +72,8 @@ pub struct PathTracerDdgiCache<'a> {
 pub struct PathTracerInputs<'a> {
     pub bvh: &'a GpuBvh,
     pub tri_surfaces: &'a wgpu::Buffer,
+    /// TLAS + BLAS + atlas de recorte alpha para vegetação instanciada e máscaras estáticas (`None` = vazio).
+    pub tlas: Option<&'a TlasGpu>,
     pub lights: &'a FrameLights,
     pub targets: &'a FrameTargets,
     pub bent_normal_view: &'a wgpu::TextureView,
@@ -88,6 +90,7 @@ pub(crate) struct PathTraceBindings {
     pub(crate) bvh_layout: wgpu::BindGroupLayout,
     pub(crate) lights_layout: wgpu::BindGroupLayout,
     pub(crate) gbuffer_layout: wgpu::BindGroupLayout,
+    dummy_tlas: TlasGpu,
     portals_buf: wgpu::Buffer,
     ddgi_dummy_uniform: wgpu::Buffer,
     ddgi_dummy_offsets: wgpu::Buffer,
@@ -129,8 +132,22 @@ impl PathTraceBindings {
                 storage_entry(3, true),
                 storage_entry(4, false),
                 uniform_entry(5, std::mem::size_of::<PtPortalsUniform>() as u64),
+                uniform_entry(6, std::mem::size_of::<TlasParamsGpu>() as u64),
+                storage_entry(7, true),
+                storage_entry(8, true),
+                storage_entry(9, true),
+                storage_entry(10, true),
+                storage_entry(11, true),
+                tex_2d_array_filterable_entry(12),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 13,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
+        let dummy_tlas = TlasGpu::empty(gpu);
         let lights_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.pathtrace.lights"),
             entries: &[
@@ -139,6 +156,7 @@ impl PathTraceBindings {
                 uniform_entry(2, std::mem::size_of::<AreaLightsCount>() as u64),
                 storage_entry_min(3, GPU_AREA_LIGHT_BYTES as u64),
                 tex_2d_array_entry(4),
+                storage_entry_min(5, GPU_LIGHT_TREE_NODE_BYTES as u64),
             ],
         });
         let gbuffer_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -243,6 +261,7 @@ impl PathTraceBindings {
             bvh_layout,
             lights_layout,
             gbuffer_layout,
+            dummy_tlas,
             portals_buf,
             ddgi_dummy_uniform,
             ddgi_dummy_offsets,
@@ -255,8 +274,9 @@ impl PathTraceBindings {
         }
     }
 
-    /// Grupos 0 (BVH + uniforme + acumulador), 1 (luzes) e 2 (G-buffer + céu + sondas).
+    /// Grupos 0 (BVH + TLAS + uniforme + acumulador), 1 (luzes) e 2 (G-buffer + céu + sondas).
     pub(crate) fn bind_groups(&self, inputs: &PathTracerInputs<'_>, uniform: &wgpu::Buffer, accum: &wgpu::Buffer) -> [wgpu::BindGroup; 3] {
+        let tlas = inputs.tlas.unwrap_or(&self.dummy_tlas);
         let bvh_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.pathtrace.bvh.bind"),
             layout: &self.bvh_layout,
@@ -285,6 +305,38 @@ impl PathTraceBindings {
                     binding: 5,
                     resource: self.portals_buf.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: tlas.params_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: tlas.veg_nodes_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: tlas.tlas_instances_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: tlas.blas_tris_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: tlas.blas_surfaces_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 11,
+                    resource: tlas.alpha_uvs_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 12,
+                    resource: wgpu::BindingResource::TextureView(&tlas.atlas_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 13,
+                    resource: wgpu::BindingResource::Sampler(&tlas.atlas_sampler),
+                },
             ],
         });
         let lights_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -310,6 +362,10 @@ impl PathTraceBindings {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::TextureView(inputs.lights.ies_view()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: inputs.lights.light_tree_buffer().as_entire_binding(),
                 },
             ],
         });
@@ -363,29 +419,19 @@ impl PathTraceBindings {
                 },
                 wgpu::BindGroupEntry {
                     binding: 11,
-                    resource: inputs
-                        .ddgi_cache
-                        .map_or(&self.ddgi_dummy_uniform, |c| c.uniform)
-                        .as_entire_binding(),
+                    resource: inputs.ddgi_cache.map_or(&self.ddgi_dummy_uniform, |c| c.uniform).as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 12,
-                    resource: inputs
-                        .ddgi_cache
-                        .map_or(&self.ddgi_dummy_offsets, |c| c.probe_offsets)
-                        .as_entire_binding(),
+                    resource: inputs.ddgi_cache.map_or(&self.ddgi_dummy_offsets, |c| c.probe_offsets).as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 13,
-                    resource: wgpu::BindingResource::TextureView(
-                        inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.irradiance_view),
-                    ),
+                    resource: wgpu::BindingResource::TextureView(inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.irradiance_view)),
                 },
                 wgpu::BindGroupEntry {
                     binding: 14,
-                    resource: wgpu::BindingResource::TextureView(
-                        inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.depth_view),
-                    ),
+                    resource: wgpu::BindingResource::TextureView(inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.depth_view)),
                 },
                 wgpu::BindGroupEntry {
                     binding: 15,
@@ -409,13 +455,17 @@ impl PathTraceBindings {
     }
 }
 
+/// Acumulador linear HDR e as guias `albedo_rgb` e `normal_rgb` de um bloco.
+pub type AccumAndGuides = (Vec<[f32; 4]>, Vec<f32>, Vec<f32>);
+
 impl PathTracerPass {
     /// Cria pipeline e buffer linear de acumulação `vec4<f32>` no tamanho `(width, height)`.
     pub fn new(gpu: &mut GpuContext, width: u32, height: u32) -> Result<Self, String> {
         let width = width.max(1);
         let height = height.max(1);
         let limits = gpu.device.limits();
-        if limits.max_storage_buffers_per_shader_stage < 6 || limits.max_storage_textures_per_shader_stage < 1 {
+        // spec: vegetação 0.3.0 §2 — TLAS+BLAS+BVH+luzes exigem 12 buffers de storage por estágio.
+        if limits.max_storage_buffers_per_shader_stage < 12 || limits.max_storage_textures_per_shader_stage < 1 {
             return Err("PathTracerPass: limites de storage insuficientes no dispositivo".to_owned());
         }
 
@@ -597,7 +647,13 @@ impl PathTracerPass {
     /// Lê o acumulador linear `(mean.r, mean.g, mean.b, m2_luma)` do bloco atual para avaliar
     /// convergência Welford e juntar no HDR completo na CPU.
     pub fn read_accum(&mut self, queue: &wgpu::Queue) -> Result<Vec<[f32; 4]>, String> {
-        let bytes = self.accum_bytes.max(16);
+        let (acc, _, _) = self.read_accum_and_guides(queue)?;
+        Ok(acc)
+    }
+
+    /// Lê o acumulador linear HDR + guias auxiliares AA/vidro (`albedo_rgb`, `normal_rgb`) numa única cópia GPU→CPU.
+    pub fn read_accum_and_guides(&mut self, queue: &wgpu::Queue) -> Result<AccumAndGuides, String> {
+        let bytes = self.accum_bytes.max(48);
         let staging = match &self.readback {
             Some((buf, cap)) if *cap >= bytes => buf,
             _ => {
@@ -630,18 +686,45 @@ impl PathTracerPass {
             .map_err(|e| format!("map_async accum falhou: {e}"))?;
         let data = slice.get_mapped_range().map_err(|e| format!("map range accum falhou: {e}"))?;
         let floats: &[[f32; 4]] = bytemuck::cast_slice(&data);
-        let out = floats[..(self.width as usize * self.height as usize)].to_vec();
+        let count = self.width as usize * self.height as usize;
+        let mut out_acc = Vec::with_capacity(count);
+        let mut out_alb = vec![0.0_f32; count * 3];
+        let mut out_nrm = vec![0.0_f32; count * 3];
+        for px in 0..count {
+            let base = px * 3;
+            out_acc.push(floats[base]);
+            let alb_sum = floats[base + 1];
+            let nrm_sum = floats[base + 2];
+            let w = alb_sum[3];
+            let o3 = px * 3;
+            if w > 1e-6 && w.is_finite() {
+                let inv = 1.0 / w;
+                out_alb[o3] = (alb_sum[0] * inv).clamp(0.0, 1.0);
+                out_alb[o3 + 1] = (alb_sum[1] * inv).clamp(0.0, 1.0);
+                out_alb[o3 + 2] = (alb_sum[2] * inv).clamp(0.0, 1.0);
+                let nx = nrm_sum[0] * inv;
+                let ny = nrm_sum[1] * inv;
+                let nz = nrm_sum[2] * inv;
+                let len = (nx * nx + ny * ny + nz * nz).sqrt();
+                if len > 1e-6 && len.is_finite() {
+                    out_nrm[o3] = nx / len;
+                    out_nrm[o3 + 1] = ny / len;
+                    out_nrm[o3 + 2] = nz / len;
+                }
+            }
+        }
         drop(data);
         staging.unmap();
-        Ok(out)
+        Ok((out_acc, out_alb, out_nrm))
     }
 }
 
 fn create_accum_buffer(gpu: &mut GpuContext, width: u32, height: u32) -> (wgpu::Buffer, u64) {
-    let bytes = u64::from(width) * u64::from(height) * 16;
+    // 3 vec4<f32> por pixel: [0] = (mean rgb, m2/marca), [1] = (albedo sum, peso), [2] = (normal sum, peso vidro).
+    let bytes = u64::from(width) * u64::from(height) * 48;
     let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("hestia.pathtrace.accum"),
-        size: bytes.max(16),
+        size: bytes.max(48),
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     });
@@ -671,7 +754,7 @@ pub(crate) fn uniform_entry(binding: u32, size: u64) -> wgpu::BindGroupLayoutEnt
     }
 }
 
-fn storage_entry(binding: u32, read_only: bool) -> wgpu::BindGroupLayoutEntry {
+pub(crate) fn storage_entry(binding: u32, read_only: bool) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::COMPUTE,
@@ -716,6 +799,19 @@ fn tex_2d_array_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
         visibility: wgpu::ShaderStages::COMPUTE,
         ty: wgpu::BindingType::Texture {
             sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn tex_2d_array_filterable_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
             view_dimension: wgpu::TextureViewDimension::D2Array,
             multisampled: false,
         },

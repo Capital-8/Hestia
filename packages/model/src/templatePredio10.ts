@@ -14,7 +14,7 @@ import type { FloorType, Id, Level, SectionView, SlabType } from './types.ts';
  * norte e sul com o programa completo (sala/cozinha, dois dormitórios — um suíte — e dois banheiros) e oeste e leste
  * como unidades compactas (sala/cozinha, dormitório e banheiro). Piso a piso 2,80 m: 10 pavimentos, 28,00 m até o topo.
  *
- * Critérios de projeto (NBR 9050 no essencial): circulação de 1,20 m dentro das unidades, portas de 0,80 nos ambientes
+ * Critérios de projeto (referência no essencial): circulação de 1,20 m dentro das unidades, portas de 0,80 nos ambientes
  * e 0,90 na entrada, banheiro com 1,50 m de giro, cada ambiente com janela própria e ventilação cruzada (as unidades
  * norte/sul abrem nas duas faces pelo núcleo de escada ventilado; oeste/leste abrem em duas fachadas opostas).
  *
@@ -216,9 +216,9 @@ export function predio10(cmds: Command[], lang: Lang = 'pt'): void {
     escada(cmds, nivel, topo);
 
     // laje do pavimento (contorno na face externa; as camadas param no núcleo) e a de cobertura no último
-    if (i > 0) cmds.push({ type: 'addSlab', slab: makeSlab({ id: `PD${i}-LAJE`, typeId: 'pd_laje', levelId: nivel, boundary: rect(-EXT, -EXT, W + EXT, D + EXT) }) });
+    if (i > 0) cmds.push({ type: 'addSlab', slab: makeSlab({ id: `PD${i}-LAJE`, typeId: 'pd_laje', levelId: nivel, funcao: 'piso', boundary: rect(-EXT, -EXT, W + EXT, D + EXT) }) });
   }
-  cmds.push({ type: 'addSlab', slab: makeSlab({ id: 'PD-COB', typeId: 'pd_laje', levelId: lv(N - 1), heightOffset: H, boundary: rect(-EXT, -EXT, W + EXT, D + EXT) }) });
+  cmds.push({ type: 'addSlab', slab: makeSlab({ id: 'PD-COB', typeId: 'pd_laje', levelId: lv(N - 1), heightOffset: H, funcao: 'cobertura', boundary: rect(-EXT, -EXT, W + EXT, D + EXT) }) });
 
   for (const v of cortes(lang)) cmds.push({ type: 'addView', view: v });
 }

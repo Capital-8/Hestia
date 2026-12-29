@@ -19,7 +19,13 @@ const H = 270;
 const ZOOMS = [12, 60, 220];
 /** Cenários que juntam todos os tipos de item que dependem do zoom (faixas, marcadores, rótulos, hachura, símbolos). */
 const NOMES = ['completo', 'completo escuro', 'completo linhas finas', 'completo fino', 'completo 1:50', 'forro', 'seleção de telhado e escadas', 'seleção de piso, laje e ambiente', 'prévia da ferramenta', 'premium térreo'];
-const CENARIOS = cenarios().filter((c) => NOMES.includes(c.nome));
+/** Gesso é liso por padrão; aqui o forro ganha um padrão escolhido para continuar conferindo a hachura entre zooms. */
+function comHachuraNoForro(c: Cenario): Cenario {
+  if (c.nome !== 'forro') return c;
+  const materials = Object.fromEntries(Object.entries(c.project.materials).map(([id, m]) => [id, { ...m, graficos: { ...m.graficos, superficie: { primeiroPlano: { padrao: 'gesso' as const } } } }]));
+  return { ...c, project: { ...c.project, materials } };
+}
+const CENARIOS = cenarios().filter((c) => NOMES.includes(c.nome)).map(comHachuraNoForro);
 const vista = (zoom: number, cx = 5, cy = 3.5): Viewport => ({ cx, cy, zoom, width: W, height: H });
 /** Centro da vista de cada cenário: o do desenho (a planta de forro tem só 4 × 5 m). */
 const centro = (c: Cenario): [number, number] => (c.nome === 'forro' ? [2, 2.5] : [5, 3.5]);

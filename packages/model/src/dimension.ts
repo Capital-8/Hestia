@@ -91,7 +91,7 @@ export function dimensionPoints(p: Pick<Project, 'elements'>, d: Dimension): { a
  * Estilo efetivo de uma cota: o estilo global com os campos da própria cota (tickStyle, textHeight, precision,
  * prefix, suffix, unit) sobrepondo quando presentes.
  */
-export function effectiveDimStyle(style: DimensionStyle, d: Pick<Dimension, 'tickStyle' | 'textHeight' | 'precision' | 'prefix' | 'suffix' | 'unit'>): DimensionStyle {
+export function effectiveDimStyle(style: DimensionStyle, d: Pick<Dimension, 'tickStyle' | 'textHeight' | 'precision' | 'prefix' | 'suffix' | 'unit' | 'showUnit'>): DimensionStyle {
   return {
     ...style,
     ...(d.tickStyle !== undefined ? { tick: d.tickStyle } : {}),
@@ -100,6 +100,7 @@ export function effectiveDimStyle(style: DimensionStyle, d: Pick<Dimension, 'tic
     ...(d.prefix !== undefined ? { prefix: d.prefix } : {}),
     ...(d.suffix !== undefined ? { suffix: d.suffix } : {}),
     ...(d.unit !== undefined ? { unit: d.unit } : {}),
+    ...(d.showUnit !== undefined ? { showUnit: d.showUnit } : {}),
   };
 }
 
@@ -127,8 +128,9 @@ export function formatDimension(d: Dimension, meters: number, units = defaultUni
   }
   const dUnit = d.unit ?? style?.unit;
   const unit = dUnit && dUnit !== 'project' ? dUnit : undefined;
+  const showUnit = d.showUnit ?? style?.showUnit;
   // `showUnit: false` tira só a unidade métrica ("3,50"); ft-in já traz ′ e ″ no próprio texto (formatQuantity ignora withUnit).
-  const text = formatQuantity(units, 'length', meters, { unit, decimals: d.precision ?? style?.precision, withUnit: !suffix && style?.showUnit !== false });
+  const text = formatQuantity(units, 'length', meters, { unit, decimals: d.precision ?? style?.precision, withUnit: !suffix && showUnit !== false });
   return `${prefix}${text}${suffix}`;
 }
 
@@ -166,6 +168,17 @@ export interface AngularDimensionGeometry {
   value: number;
 }
 
+/** Folga (graus) em torno da vertical: um ruído de cálculo na linha não pode virar o texto de cabeça para baixo. */
+const FOLGA_VERTICAL = 0.5;
+
+/** Direção de leitura do texto de uma cota: texto vertical é sempre lido pela direita da folha, em qualquer sentido da linha. */
+function anguloDeLeitura(graus: number): number {
+  let r = graus;
+  while (r > 90 + FOLGA_VERTICAL) r -= 180;
+  while (r <= -90 + FOLGA_VERTICAL) r += 180;
+  return r;
+}
+
 /** Geometria da cota angular a partir do centro, das direções unitárias e do raio. */
 export function angularDimensionGeometry(d: Dimension, segments = 24): AngularDimensionGeometry | null {
   const a = d.angular;
@@ -197,9 +210,7 @@ export function angularDimensionGeometry(d: Dimension, segments = 24): AngularDi
   const mid = angleA + delta / 2;
   const textAt = d.textAt ?? pointAt(mid, a.radius + Math.max(0.12, a.radius * 0.12));
   const rotationRaw = (mid * 180) / Math.PI;
-  let textRotation = rotationRaw;
-  while (textRotation > 90) textRotation -= 180;
-  while (textRotation <= -90) textRotation += 180;
+  const textRotation = anguloDeLeitura(rotationRaw);
   return {
     center: a.center,
     start,
@@ -262,11 +273,8 @@ export function dimensionGeometry(a: Vec2, b: Vec2, offset: number, mPerMm: numb
   // Marca a 45° da linha de cota: direção u girada 45° (u + n)/√2.
   const t: Vec2 = mul({ x: u.x + n.x, y: u.y + n.y }, tick / Math.SQRT2);
   const readable = (Math.atan2(u.y, u.x) * 180) / Math.PI;
-  let textRotation = readable;
-  if (textRotation > 90) textRotation -= 180;
-  if (textRotation <= -90) textRotation += 180;
   // Convenção de leitura 'horizontal': o valor não acompanha a inclinação da linha (comum em cota vertical de prancha).
-  if (opts.readConvention === 'horizontal') textRotation = 0;
+  const textRotation = opts.readConvention === 'horizontal' ? 0 : anguloDeLeitura(readable);
   // Vetor "para cima" do texto: normal esquerda da direção legível.
   const rad = (textRotation * Math.PI) / 180;
   const up: Vec2 = { x: -Math.sin(rad), y: Math.cos(rad) };

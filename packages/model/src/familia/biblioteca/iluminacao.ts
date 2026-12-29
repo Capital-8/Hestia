@@ -1,8 +1,10 @@
-import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Hospedagem, type MontagemTeto, type Parametro, type Peca, type Tipo } from '../tipos.ts';
+import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Hospedagem, type MontagemTeto, type OrigemFamilia, type Parametro, type Peca, type Tipo } from '../tipos.ts';
 import type { FonteDeLuz } from '../../fonteDeLuz.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import { ligacaoEletrica } from './eletricaApoio.ts';
-import { bloco, chapaZ, comprimento, contornoElipse, enumerado } from './novosApoio.ts';
+import { parametroHInst, simboloParede } from './luminariasApoio.ts';
+import { MATERIAL_BOJO_TRANSLUCIDO } from './lampadasMateriais.ts';
+import { bloco, chapaZ, comprimento, contornoElipse, enumerado, placaY } from './novosApoio.ts';
 
 /*
  * Grupo ILUMINAÇÃO da Biblioteca (LUMINARIA §4): oito famílias AUTORAIS do Hestia (ADR 0049), sem ativo de terceiros.
@@ -22,6 +24,10 @@ import { bloco, chapaZ, comprimento, contornoElipse, enumerado } from './novosAp
 /** Peça visível de corpo/difusor: `bloco` retangular ou `chapaZ` com contorno circular. */
 const MATERIAL_CORPO = 'mat_metal';
 const MATERIAL_DIFUSOR = 'mat_vidro_incolor';
+/** Acabamento claro da arandela (branco/cinza, nunca preto) e difusor leitoso de luz. */
+const MATERIAL_CORPO_ARANDELA = 'comp_pvc_branco_fosco';
+const MATERIAL_PLACA_ARANDELA = 'comp_branco_eletrico';
+const MATERIAL_DIFUSOR_ARANDELA = 'comp_difusor_branco';
 
 /** Parâmetro de comprimento com a medida de catálogo fixa (min = max = padrão). */
 const fixo = (id: string, nome: string, valor: number): Parametro => comprimento(id, nome, valor, valor, valor, 1);
@@ -31,11 +37,13 @@ interface DadosIluminacao {
   nome: string;
   descricao: string;
   hospedagem?: Hospedagem;
+  origem?: OrigemFamilia;
   parametros: Parametro[];
   pecas: Peca[];
   luz: FonteDeLuz;
   montagemTeto?: MontagemTeto;
   ligacoes?: Ligacao[];
+  simbolos?: Familia['simbolos'];
   tipos?: Tipo[];
   tipoPadrao?: string;
 }
@@ -45,8 +53,12 @@ interface DadosIluminacao {
  * nasceu só com a luz; ao entrar na categoria elétrica ele passa a ter o ponto de snap/saída de tubulação que toda
  * família elétrica da biblioteca tem (a posição é modelagem, CONFERIR).
  */
-function ligacaoDeEletroduto(): Ligacao[] {
-  return [ligacaoEletrica('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], { diametro: '20' })];
+function ligacaoDeEletroduto(yCentro = 'P / 2', zBase = '0'): Ligacao[] {
+  const zTopo = zBase === '0' ? 'A' : `${zBase} + A`;
+  return [
+    ligacaoEletrica('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L / 2', yCentro, zTopo], ['0', '0', '1'], { diametro: '20' }),
+    ligacaoEletrica('forca', 'Ponto de força (bornes no topo)', 'eletrica_forca', ['L / 2 + 10', yCentro, zTopo], ['0', '0', '1'], { diametro: '20', fluxo: 'entrada' }),
+  ];
 }
 
 /**
@@ -65,13 +77,14 @@ function familia(d: DadosIluminacao): Familia {
     descricao: d.descricao,
     unidade: 'mm',
     hospedagem: d.hospedagem ?? 'nivel',
-    origem: 'canto',
+    origem: d.origem ?? 'canto',
     parametros: d.parametros,
     planos: [],
     pecas: d.pecas,
     aninhados: [],
     ferragens: [],
     ligacoes: d.ligacoes ?? ligacaoDeEletroduto(),
+    ...(d.simbolos === undefined ? {} : { simbolos: d.simbolos }),
     luz: d.luz,
     ...(d.montagemTeto ? { montagemTeto: d.montagemTeto } : {}),
     tipos: d.tipos ?? [{ id: 'padrao', nome: 'Padrão', valores: {} }],
@@ -111,10 +124,20 @@ export const FAMILIA_LUZ_PLAFON: Familia = familia({
   id: 'fam_luz_plafon',
   nome: 'Plafon redondo',
   descricao: 'Plafon redondo de sobrepor no teto, Ø 400 mm por 80 mm de altura, com difusor opalino e base metálica.',
+  origem: 'centro',
   parametros: [fixo('L', 'Diâmetro', 400), fixo('A', 'Altura', 80), fixo('P', 'Profundidade', 400)],
   pecas: [
-    chapaZ('difusor', 'Difusor opalino', 'generica', '0', '0', '0', 'L', 'P', 'A - 10', MATERIAL_DIFUSOR, { contorno: contornoElipse('L', 'P') }),
+    // O difusor opalino fecha toda a face inferior (material opaco aceso do catálogo), sem deixar ver a base por baixo.
+    // O corpo é o bojo translúcido: a aparência translúcida (ficha elet-soquete3) deixa ver a lâmpada dentro do volume;
+    // o material de catálogo da peça continua o difusor opalino.
+    chapaZ('difusor', 'Difusor opalino', 'generica', '0', '0', '0', 'L', 'P', 'A - 10', 'comp_difusor_branco', { contorno: contornoElipse('L', 'P'), aparencia: MATERIAL_BOJO_TRANSLUCIDO }),
     chapaZ('base', 'Base de fixação', 'base', '0', '0', 'A - 10', 'L', 'P', '10', MATERIAL_CORPO, { contorno: contornoElipse('L', 'P') }),
+  ],
+  ligacoes: [
+    ...ligacaoDeEletroduto(),
+    // Lâmpada deitada dentro do bojo (A60 ao longo de +X, base à esquerda do centro): a ligação sai pela lateral
+    // esquerda e `corpoParaDentro` leva a lâmpada para o sentido oposto (+X), dentro de L × A.
+    ligacaoEletrica('soquete', 'Soquete', 'eletrica_forca', ['max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'A / 2'], ['-1', '0', '0'], { sistema: 'Soquete', diametro: '27', fluxo: 'entrada', propriedades: { corpoParaDentro: '1' } }),
   ],
   luz: {
     tipo: 'area',
@@ -168,29 +191,40 @@ export const FAMILIA_LUZ_PENDENTE: Familia = familia({
 
 // ───────────────────────── 4. arandela ─────────────────────────
 
+const E_DIF_ARANDELA = 'max(52, min(P - 18, P * 0.65))';
+const Y_BACK_ARANDELA = `0 - P + (${E_DIF_ARANDELA})`;
+const DEPTH_BRACO_ARANDELA = `P - (${E_DIF_ARANDELA}) - 6`;
+
 export const FAMILIA_LUZ_ARANDELA: Familia = familia({
   id: 'fam_luz_arandela',
-  nome: 'Arandela de parede',
-  descricao: 'Arandela de parede em caixa metálica de 120 × 200 × 80 mm, com difusor no topo e feixe de 40° a 80°.',
+  nome: 'Arandela de parede (com luz)',
+  descricao: 'Arandela de parede de 120 × 200 × 80 mm projetando para o ambiente (y = −P..0, face da parede em y = 0): placa de fixação fina contra a parede, braço curto, cúpula difusora oval em material de luz e tampas pequenas, com feixe de 40° a 80° e sentido para cima ou para baixo, instalada a partir da altura de instalação hInst.',
   hospedagem: 'parede',
   parametros: [
     fixo('L', 'Largura', 120),
     fixo('A', 'Altura', 200),
     fixo('P', 'Profundidade', 80),
+    parametroHInst(1900, 2500),
     enumerado('sentido', 'Sentido do feixe', 'cima', [['cima', 'Para cima'], ['baixo', 'Para baixo']]),
   ],
   pecas: [
-    bloco('corpo', 'Corpo da arandela', '0', '0', '0', 'L', 'P', 'A - 5', MATERIAL_CORPO),
-    chapaZ('difusor', 'Difusor superior', 'generica', '0', '0', 'A - 5', 'L', 'P', '5', MATERIAL_DIFUSOR),
+    placaY('placa', 'Placa de fixação', 'base', 'L * 0.14', '-6', 'hInst + A * 0.16', 'L * 0.72', 'A * 0.68', '6', MATERIAL_PLACA_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: 'min(L, A) * 0.08' } }),
+    // Braço curto da placa (y = -6) até a face traseira da cúpula, encostando sem atravessar o difusor.
+    bloco('braco', 'Braço curto', 'L / 2 - 14', Y_BACK_ARANDELA, 'hInst + A / 2 - 14', '28', DEPTH_BRACO_ARANDELA, '28', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: '4' } }),
+    chapaZ('tampaBase', 'Tampa inferior', 'base', 'L * 0.32', Y_BACK_ARANDELA, 'hInst', 'L * 0.36', 'min(28, P * 0.35)', '8', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: '4' } }),
+    chapaZ('tampaTopo', 'Tampa superior', 'topo', 'L * 0.32', Y_BACK_ARANDELA, 'hInst + A - 8', 'L * 0.36', 'min(28, P * 0.35)', '8', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: '4' } }),
+    placaY('difusor', 'Cúpula difusora', 'generica', '0', '0 - P', 'hInst', 'L', 'A', E_DIF_ARANDELA, MATERIAL_DIFUSOR_ARANDELA, { contorno: contornoElipse('L', 'A', 28) }),
   ],
+  ligacoes: ligacaoDeEletroduto('0 - P / 2', 'hInst'),
+  simbolos: [simboloParede()],
   luz: {
     tipo: 'spot',
     cor: { modo: 'kelvin', kelvin: 2700 },
     fluxoLm: 400,
     conesGraus: { interno: 40, externo: 80 },
     projetaSombra: true,
-    // 10 mm à frente do difusor superior (z = A + 10); fora do volume da peça.
-    posicaoLocalMm: { x: 60, y: 40, z: 210 },
+    // 10 mm acima do difusor superior no padrão hInst = 1900 (z = 1900 + A + 10 = 2110); fora do volume da peça, no plano médio da profundidade (y = −P / 2).
+    posicaoLocalMm: { x: 60, y: -40, z: 2110 },
     direcaoLocal: { x: 0, y: 0, z: 1 },
   },
 });
@@ -211,12 +245,14 @@ export const FAMILIA_LUZ_PISO: Familia = familia({
     tipo: 'spot',
     cor: { modo: 'kelvin', kelvin: 2700 },
     fluxoLm: 700,
-    conesGraus: { interno: 60, externo: 110 },
+    conesGraus: { interno: 60, externo: 90 },
     projetaSombra: true,
     // 10 mm acima do topo da cúpula (z = A + 10); fora do volume da peça.
     posicaoLocalMm: { x: 175, y: 175, z: 1790 },
     direcaoLocal: { x: 0, y: 0, z: 1 },
   },
+  // Luminária de pé: o eletroduto chega pelo piso, por baixo da base (no topo ficaria solto no ar).
+  ligacoes: ligacaoDeEletroduto('P / 2', '0').map((l) => ({ ...l, nome: l.id === 'eletroduto' ? 'Entrada de eletroduto: base' : 'Ponto de força (bornes na base)', posicao: [l.posicao[0], l.posicao[1], '0'], direcao: ['0', '0', '-1'] })),
 });
 
 // ───────────────────────── 6. painel LED ─────────────────────────

@@ -7,6 +7,7 @@ import { publicarCotas3d, segurarCotas3d, useCotas3d } from '../editor/cotas3d.t
 import { editor } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
+import { estadoDaPuxada } from '../editor/puxarSaida3d.ts';
 import { CampoNumero, vars } from './kit/index.ts';
 import { useDesenhandoNo3d } from './PlanoTrabalho3DBarra.tsx';
 
@@ -73,14 +74,15 @@ export interface VistaDasCotas {
 export function Cotas3DOverlay({ vista, aoDigitar }: { vista: () => VistaDasCotas | null; aoDigitar: (cota: CotaTemp3D, valorM: number, plano: PlanoTrabalho3D) => void }): ReactElement | null {
   const { t } = useT();
   const { cotas, plano } = useCotas3d();
-  useUi((s) => s.previewTick); // a câmera e o cursor se movem: reprojeta
+  const desenhando = useDesenhandoNo3d();
+  useUi((s) => (desenhando && s.view === '3d' && cotas.length > 0 ? s.previewTick : 0)); // só reprojeta quando há cotas ativas no 3D
   const [aberta, setAberta] = useState<string | null>(null);
   const entrouEm = useRef<number | undefined>(undefined);
-  const desenhando = useDesenhandoNo3d();
   // Terminou a ferramenta/inserção: as cotas e o congelamento somem (não valem para a próxima).
   useEffect(() => { if (!desenhando) publicarCotas3d(null); }, [desenhando]);
   const v = vista();
-  if (!desenhando || !v || !plano || cotas.length === 0) return null;
+  // Puxando uma alça de saída, as cotas cobririam as saídas e o aviso.
+  if (!desenhando || !v || !plano || cotas.length === 0 || estadoDaPuxada()) return null;
   const units = unitsOf(editor.project);
   return (
     <div className="cotas3d" role="group" aria-label={t('eds_cota3d_aria')} data-testid="cotas3d">

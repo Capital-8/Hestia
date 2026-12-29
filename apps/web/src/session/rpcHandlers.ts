@@ -24,6 +24,8 @@ import {
   type DescribedAction,
   type SessionInfo,
 } from '@hestia/action-api';
+import { passoDosComandos } from '@hestia/action-api';
+import { registrarPasso, rotuloDoPasso } from '../chat/passos.ts';
 import type { Command, ProjectStore } from '@hestia/model';
 import type { RehearsalDiff } from '../actions/preview.ts';
 import { capture, checkRev, describe, list, preview, revision, run } from '../actions/registry.ts';
@@ -34,6 +36,11 @@ import { sessions, type RpcHandler, type SessionService } from './host.ts';
 export type ApplyStore = Pick<ProjectStore, 'version' | 'canUndo' | 'exec' | 'transaction' | 'undo'> & {
   /** Versão do conteúdo (o Salvar não a muda); o dublê dos testes pode omitir e cair em `version`. */
   readonly contentVersion?: number;
+  /** Para dar nome ao passo de desfazer e acompanhar se foi desfeito; os dublês podem omitir. */
+  readonly project?: ProjectStore['project'];
+  readonly undoLabel?: ProjectStore['undoLabel'];
+  readonly subscribe?: ProjectStore['subscribe'];
+  readonly situacaoDoPasso?: ProjectStore['situacaoDoPasso'];
 };
 
 const versaoDe = (store: ApplyStore): number => store.contentVersion ?? store.version;
@@ -56,7 +63,7 @@ export type UndoRefusal = { readonly ok: false; readonly code: 'empty' | 'undo_n
 
 export type UndoOutcome = { readonly ok: true; readonly rev: number } | UndoRefusal;
 
-const TIPOS_CAPTURA: readonly CaptureKind[] = ['plan', '3d', 'section', 'sheet'];
+const TIPOS_CAPTURA: readonly CaptureKind[] = ['plan', '3d', 'section', 'sheet', 'movel'];
 const MODOS_SELECAO = ['set', 'add', 'remove'] as const;
 type ModoSelecao = (typeof MODOS_SELECAO)[number];
 
@@ -107,10 +114,16 @@ function sessaoDe(portas: RpcPorts, params: Readonly<Record<string, unknown>>): 
   throw new ActionError('invalid_params', `"sessionId" é obrigatório (${abertas.length} sessões abertas)`);
 }
 
-/** Última gravação feita por RPC, para o desfazer só aceitar o próprio topo (D7). */
-interface Topo {
-  readonly versao: number;
+/** Um passo de desfazer gravado por RPC: versão depois do lote, versão antes e a sessão dona. */
+interface Passo {
+  versao: number;
+  readonly base: number;
   readonly dono: string;
+  readonly grupo?: object;
+}
+
+interface Lembrete {
+  passos: Passo[];
 }
 
 /** Chaves de agrupamento (`group`): lotes da mesma sessão e do mesmo grupo viram um único passo de desfazer. */
@@ -136,10 +149,14 @@ function chaveDoGrupo(grupos: Grupos, sessaoId: string, params: Readonly<Record<
   return chave;
 }
 
+function esquecerSessao(lembrete: Lembrete, sessaoId: string): void {
+  lembrete.passos = lembrete.passos.filter((passo) => passo.dono !== sessaoId);
+}
+
 function aplicar(
   portas: RpcPorts,
   params: Readonly<Record<string, unknown>>,
-  lembrete: { topo: Topo | null },
+  lembrete: Lembrete,
   grupos: Grupos,
 ): { ok: true; applied: number; rev: number; diff: RehearsalDiff } {
   const sessaoId = sessaoDe(portas, params);
@@ -151,23 +168,46 @@ function aplicar(
   if (typeof rev !== 'number' || !Number.isInteger(rev) || rev < 0) {
     throw new ActionError('invalid_params', '"rev" precisa ser inteiro >= 0');
   }
-  const atual = portas.checkRev(rev);
+  const dryRun = params.dryRun === true;
+  let atual: number;
+  try {
+    atual = portas.checkRev(rev);
+  } catch (erro) {
+    if (!dryRun) esquecerSessao(lembrete, sessaoId);
+    throw erro;
+  }
   const diff = portas.preview(comandos);
   if (!diff.ok) {
+    if (!dryRun) esquecerSessao(lembrete, sessaoId);
     const primeiro = diff.details[0]?.message ?? 'o lote deixaria o projeto inválido';
     throw new ActionError('invalid_params', primeiro, { rev: atual, errors: diff.errors });
   }
   // Ensaio pedido pelo cliente (prévia do agente/suplemento): devolve o diff sem tocar no histórico.
-  if (params.dryRun === true) {
+  if (dryRun) {
     return { ok: true, applied: 0, rev: atual, diff };
   }
   const store = portas.store;
   const antes = versaoDe(store);
   const grupo = chaveDoGrupo(grupos, sessaoId, params);
+  // O assistente manda o nome interno da ação; o Desfazer precisa dizer o que foi feito. Suplemento traz o próprio rótulo.
+  const doAssistente = !portas.sessions.pluginOf(sessaoId);
+  const familiaDe = ({ id, familyId }: { id?: string; familyId?: string }): string | undefined => {
+    const elemento = id ? store.project?.elements[id] : undefined;
+    const familia = familyId ?? (elemento && 'familyId' in elemento ? elemento.familyId : undefined);
+    if (!familia) return undefined;
+    const doLote = (comandos as readonly { type?: string; family?: { id?: string; nome?: string } }[]).find(
+      (c) => c.type === 'upsertFamily' && c.family?.id === familia,
+    );
+    return store.project?.componentFamilies?.[familia]?.nome ?? doLote?.family?.nome;
+  };
+  const resumo = doAssistente ? passoDosComandos(comandos, (id) => store.project?.elements[id]?.kind, familiaDe) : null;
+  // Sem resumo, um rótulo escrito em linguagem comum vale mais que o nome geral; o nome de uma ação, não.
+  const interno = /^(mutate|[a-z]+(\.[a-zA-Z]+)+)$/.test(rotulo);
+  const passo = doAssistente && (resumo || interno) ? rotuloDoPasso(resumo) : rotulo;
   let aplicados = 0;
   try {
     store.transaction(
-      rotulo,
+      passo,
       () => {
         for (const comando of comandos) {
           store.exec(comando as Command);
@@ -179,9 +219,30 @@ function aplicar(
   } catch (erro) {
     // A transação já pode ter gravado patches antes de falhar: desfaz para manter "tudo ou nada".
     if (versaoDe(store) !== antes) store.undo();
+    esquecerSessao(lembrete, sessaoId);
     throw new ActionError('internal', `falha ao aplicar o lote: ${mensagemDe(erro)}`, { rev: portas.rev() });
   }
-  lembrete.topo = versaoDe(store) === antes ? lembrete.topo : { versao: versaoDe(store), dono: sessaoId };
+  const depois = versaoDe(store);
+  if (depois === antes) {
+    // Chamada que não mudou nada não vira passo de desfazer nem deixa o desfazer alcançar um lote anterior.
+    esquecerSessao(lembrete, sessaoId);
+    portas.sessions.audit.record({
+      sessionId: sessaoId,
+      pluginId: portas.sessions.pluginOf(sessaoId),
+      action: 'apply',
+      ok: true,
+      detail: rotulo,
+    });
+    return { ok: true, applied: 0, rev: portas.rev(), diff };
+  }
+  if (doAssistente && store.undoLabel) registrarPasso(store, store.undoLabel);
+  const passos = lembrete.passos;
+  const topo = passos[passos.length - 1];
+  if (grupo && topo && topo.dono === sessaoId && topo.grupo === grupo && topo.versao === antes) {
+    topo.versao = depois;
+  } else {
+    passos.push({ versao: depois, base: antes, dono: sessaoId, ...(grupo ? { grupo } : {}) });
+  }
   portas.sessions.audit.record({
     sessionId: sessaoId,
     pluginId: portas.sessions.pluginOf(sessaoId),
@@ -195,14 +256,15 @@ function aplicar(
 function desfazer(
   portas: RpcPorts,
   params: Readonly<Record<string, unknown>>,
-  lembrete: { topo: Topo | null },
+  lembrete: Lembrete,
 ): UndoOutcome {
   const sessaoId = sessaoDe(portas, params);
   const store = portas.store;
   if (!store.canUndo) {
     return { ok: false, code: 'empty', message: 'não há nada para desfazer no projeto' };
   }
-  const topo = lembrete.topo;
+  const passos = lembrete.passos;
+  const topo = passos[passos.length - 1];
   if (!topo || topo.dono !== sessaoId || topo.versao !== versaoDe(store)) {
     return {
       ok: false,
@@ -211,7 +273,14 @@ function desfazer(
     };
   }
   store.undo();
-  lembrete.topo = null;
+  passos.pop();
+  const agora = versaoDe(store);
+  if (passos.length > 0) {
+    const anterior = passos[passos.length - 1]!;
+    // Só continua desfazendo os passos contíguos da sessão; edição manual no meio interrompe a corrente.
+    if (anterior.versao === topo.base) anterior.versao = agora;
+    else passos.length = 0;
+  }
   const rev = portas.rev();
   portas.sessions.audit.record({
     sessionId: sessaoId,
@@ -261,7 +330,7 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
   if (typeof kind !== 'string' || !TIPOS_CAPTURA.includes(kind as CaptureKind)) {
     throw new ActionError('invalid_params', `tipo de captura inválido: "${String(kind).slice(0, 16)}"`);
   }
-  const idOpcional = (chave: 'levelId' | 'sectionId' | 'sheetId'): string | undefined => {
+  const idOpcional = (chave: 'levelId' | 'sectionId' | 'sheetId' | 'familiaId' | 'vista'): string | undefined => {
     const valor = params[chave];
     if (valor === undefined) return undefined;
     if (typeof valor !== 'string' || !valor.trim() || valor.length > 200) {
@@ -272,6 +341,8 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
   const levelId = idOpcional('levelId');
   const sectionId = idOpcional('sectionId');
   const sheetId = idOpcional('sheetId');
+  const familiaId = idOpcional('familiaId');
+  const vista = idOpcional('vista') as CaptureRequest['vista'];
   const lado = (chave: 'width' | 'height'): number | undefined => {
     if (params[chave] === undefined) return undefined;
     const n = numerico(params[chave], chave);
@@ -291,12 +362,14 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
     ...(height === undefined ? {} : { height }),
     ...(camera === undefined ? {} : { camera }),
     ...(bbox === undefined ? {} : { bbox }),
+    ...(familiaId === undefined ? {} : { familiaId }),
+    ...(vista === undefined ? {} : { vista }),
   };
 }
 
 /** Constrói os handlers com as portas dadas; cada instância tem o próprio lembrete de desfazer. */
 export function createRpcHandlers(portas: RpcPorts): Readonly<Record<string, RpcHandler>> {
-  const lembrete: { topo: Topo | null } = { topo: null };
+  const lembrete: Lembrete = { passos: [] };
   const grupos: Grupos = new Map();
   return {
     'schema.list': () => ({ actions: portas.list() }),

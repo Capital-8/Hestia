@@ -7,8 +7,8 @@ import { bloco, booleano, comprimento, contornoElipse, derivado, enumerado, nova
  * assento da cadeira a 450 mm.
  */
 
-const M = 'madeira_macica';
-const E = 'mat_estofado';
+const M = 'comp_carvalho';
+const E = 'comp_tecido_linho';
 const ASSENTOS: ReadonlyArray<readonly [string, string]> = [['madeira', 'Madeira'], ['estofado', 'Estofado']];
 
 function cadeira(bracos: boolean): Familia {

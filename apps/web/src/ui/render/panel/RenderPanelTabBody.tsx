@@ -16,6 +16,7 @@ import { QualitySection, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
 import { ShadowsSection, shadowsSummary } from './ShadowsSection.tsx';
 import { GroundSection, groundSummary } from './GroundSection.tsx';
+import { HdriSection, hdriSummary } from './HdriSection.tsx';
 import { CameraSection, cameraSummary } from './CameraSection.tsx';
 import { ImageSection, imageSummary } from './ImageSection.tsx';
 import { SunSection, sunSummary } from './SunSection.tsx';
@@ -26,6 +27,9 @@ import { MaterialsTab, type RenderPanelMaterialsProps } from './MaterialsTab.tsx
 import { ScenesPanelSection, type RenderPanelScenesProps } from './ScenesPanelSection.tsx';
 import type { RenderPanelLuminarias, RenderPanelRender, RenderPanelUiState } from './RenderPanel.tsx';
 import type { RenderPanelTabId } from './panelTabs.ts';
+import { VentoVegetacaoCampos } from '../../vegetacao/VentoVegetacaoCampos.tsx';
+import { MEDICAO_ATIVA } from '../../../render/medicao/flag.ts';
+import { OpcaoMedicao } from '../medicao/OpcaoMedicao.tsx';
 
 const noop = (): void => undefined;
 const EMPTY_MATERIALS: RenderPanelMaterialsProps = {
@@ -123,6 +127,7 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
     <div className="rp-sections">
       {activeTab === 'quality' ? (
         <>
+          {MEDICAO_ATIVA ? <OpcaoMedicao /> : null}
           <TabSubSection id="quality" title={t('render.section.quality')}>
             <QualitySection
               session={session}
@@ -152,6 +157,10 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
               onCommit={commitProject}
               onPreview={pushPreview}
             />
+          </TabSubSection>
+
+          <TabSubSection id="wind" title={t('veg_wind_section')}>
+            <VentoVegetacaoCampos idPrefixo="rp-veg-vento" variante="secao" completo disabled={!!blockReason} />
           </TabSubSection>
 
           {ui.advanced ? (
@@ -247,6 +256,20 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
             <GroundSection
               ground={render.ground}
               advanced={ui.advanced}
+              disabled={!!blockReason}
+              disabledReason={blockReason ?? undefined}
+              onCommit={commitProject}
+              onPreview={pushPreview}
+            />
+          </TabSubSection>
+
+          <TabSubSection
+            id="hdri"
+            title={t('render.section.hdri')}
+            summary={hdriSummary(render.atmosphere.sky.skybox)}
+          >
+            <HdriSection
+              skybox={render.atmosphere.sky.skybox}
               disabled={!!blockReason}
               disabledReason={blockReason ?? undefined}
               onCommit={commitProject}

@@ -50,13 +50,19 @@ function escolher(opts: { accept?: string; folder?: boolean }): Promise<File[] |
   });
 }
 
-/** Escolhe um `.hestiapkg` (ou `.zip`) e lê os bytes. */
-export async function pickPackage(): Promise<InstallSource | null> {
+/** Escolhe um `.hestiapkg` (ou `.zip`), lê os bytes e devolve também o nome original do arquivo. */
+export async function pickPackageNamed(): Promise<{ name: string; bytes: Uint8Array } | null> {
   const files = await escolher({ accept: '.hestiapkg,.zip,application/zip' });
   const f = files?.[0];
   if (!f) return null;
   if (f.size > MAX_PKG_BYTES) throw new SourceError('too_big', 'pacote acima de 16 MiB');
-  return { kind: 'package', bytes: new Uint8Array(await f.arrayBuffer()) };
+  return { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) };
+}
+
+/** Escolhe um `.hestiapkg` (ou `.zip`) e lê os bytes. */
+export async function pickPackage(): Promise<InstallSource | null> {
+  const picked = await pickPackageNamed();
+  return picked ? { kind: 'package', bytes: picked.bytes } : null;
 }
 
 /** Escolhe uma pasta de desenvolvimento: no desktop pelo Rust, no navegador pelo seletor de pasta. */

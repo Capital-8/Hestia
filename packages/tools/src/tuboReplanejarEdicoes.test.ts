@@ -130,20 +130,23 @@ describe('comprimento digitável', () => {
   });
 });
 
-describe('sem emenda possível continua bloqueando, com motivo e sugestão', () => {
-  it('eletroduto do catálogo DN 32 (sem luva): o pegador acima da barra bloqueia e não grava', () => {
+describe('emenda do eletroduto e limite do corrugado', () => {
+  it('eletroduto do catálogo DN 32: o pegador acima da barra emenda em 2 barras com a luva roscável', () => {
     const ctx = redeReta(ELE, 32, 3, 0.5, true);
-    const antes = foto(ctx);
     ctx.env.setSelection([barras(ctx, ELE)[0]!.id]);
     arrastarComSelecionar(ctx, [3, 0], [9, 0]);
-    expect(foto(ctx)).toBe(antes);
+    expect(barras(ctx, ELE)).toHaveLength(2);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletrica_luva_roscavel')).toHaveLength(1);
+    expect(problemas(ctx.store.project)).toEqual([]);
   });
 
-  it('eletroduto DN 32: o comprimento digitável acima da barra devolve motivo com sugestão', () => {
+  it('eletroduto DN 32: o comprimento digitável acima da barra emenda em barras', () => {
     const ctx = redeReta(ELE, 32, 3, 0.5, true);
     const r = aplicarComprimento(amb(ctx), barras(ctx, ELE)[0]!.id, 9000);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.motivo).toMatch(/Sugestão/);
+    expect(r.ok).toBe(true);
+    expect(barras(ctx, ELE)).toHaveLength(2);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletrica_luva_roscavel')).toHaveLength(1);
+    expect(problemas(ctx.store.project)).toEqual([]);
   });
 
   it('eletroduto DN 20 (tem luva): o mesmo gesto emenda em barras', () => {
@@ -270,13 +273,14 @@ describe('Verificar rede e leitura da sequência', () => {
     }
   });
 
-  it('tubo ligado direto a outro tubo (tubo contínuo do traçado) NÃO é sequência', () => {
+  it('dois trechos colineares do mesmo DN emendados pelo traçado formam sequência de 2 barras com luva', () => {
     const { ctx, t } = preparar(ESG, 100, 0.5);
     clickAt(t, 0, 0);
     clickAt(t, 2, 0);
     clickAt(t, 4, 0);
     t.cancel();
-    expect(sequenciaDe(ctx.store.project, barras(ctx)[0]!.id)!.barras).toHaveLength(1);
+    expect(sequenciaDe(ctx.store.project, barras(ctx)[0]!.id)!.barras).toHaveLength(2);
+    expect(pecasDe(ctx, '_luva')).toHaveLength(1);
   });
 
   it('as pontas de fora da sequência acompanham: esticar com joelho na ponta leva o joelho', () => {

@@ -67,7 +67,8 @@ export function exportarCenaParaGlb(cena: SceneContentComLuzes | SceneSnapshot, 
   // Indice de malhas completas por hash para resolver instancias `shared: true`.
   const malhaFontePorHash = new Map<string, SceneMesh>();
   for (const e of cena.entities) {
-    if (!e.visible || !e.mesh || e.mesh.shared) continue;
+    // O ativo de vegetação é invisível (não vira nó), mas é a fonte da malha das plantas.
+    if ((!e.visible && e.kind !== 'vegetation_asset') || !e.mesh || e.mesh.shared) continue;
     if (e.mesh.positions.length > 0 && !malhaFontePorHash.has(e.mesh.hash)) {
       malhaFontePorHash.set(e.mesh.hash, e.mesh);
     }

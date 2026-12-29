@@ -50,7 +50,7 @@ Atualizado: 2026-12-05. Este arquivo diz **onde está** o trabalho, **o que ler*
 ### Plugin
 - `plugins-exemplo/assistente-ambientes/` — `com.hestia.assistente`; diálogo + ação `ambiente.criar`; `.hestiapkg` em
   `plugins-exemplo/dist/`.
-- `plugins-exemplo/cotas-nbr/` — exemplo que **contribui** uma ação e consome `cotas.automaticas`.
+- `plugins-exemplo/cotas-por-lado/` — exemplo que **contribui** uma ação e consome `cotas.automaticas`.
 - `plugins-exemplo/assistente-ia/` — sala chamando `ctx.actions.run('parede.criar')`.
 
 ### Testes

@@ -3,7 +3,7 @@ import { DEFAULT_RAMP_TYPES, makeRamp, type Ramp } from '@hestia/model';
 import { planRamp } from '@hestia/engine';
 import { ghostRampItems, rampPartsPreview } from './rampPreview.ts';
 
-const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
 
 describe('prévia da rampa', () => {
   it('um plano reto de 1 lance gera ao menos um polígono de piso', () => {

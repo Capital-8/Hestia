@@ -33,6 +33,7 @@ const TYPE_KEYS = new Set([
   'columnTypes',
   'beamTypes',
   'footingTypes',
+  'pileTypes',
   'gridTypes',
 ]);
 
@@ -49,6 +50,7 @@ const SETTINGS_KEYS = new Set([
   'roomCategories',
   'colorSchemes',
   'view3dPoints',
+  'vento',
 ]);
 
 const COLLECTION_KEYS = new Set([

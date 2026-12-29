@@ -30,6 +30,52 @@ pub fn sort_transparent_draws(draws: &mut [TransparentDrawRef]) {
     });
 }
 
+/// Camadas de composição do passe transparente: entre elas a imagem lida como fundo do vidro é refeita.
+pub const CAMADAS_TRANSPARENTES_MAX: u8 = 3;
+
+/// Retângulo em tela (NDC `[x0, y0, x1, y1]`) do AABB de mundo `[min xyz, max xyz]`; `view_proj` por colunas.
+/// Caixa que cruza o plano da câmera cobre a tela toda; `None` = fora da tela.
+#[must_use]
+pub fn retangulo_em_tela(bounds: &[f32; 6], view_proj: &[[f32; 4]; 4]) -> Option<[f32; 4]> {
+    let mut r = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    let mut atras = 0;
+    for canto in 0..8_usize {
+        let p = [bounds[(canto & 1) * 3], bounds[1 + ((canto >> 1) & 1) * 3], bounds[2 + ((canto >> 2) & 1) * 3]];
+        let clip = |l: usize| view_proj[0][l] * p[0] + view_proj[1][l] * p[1] + view_proj[2][l] * p[2] + view_proj[3][l];
+        let w = clip(3);
+        if w <= 1e-3 {
+            atras += 1;
+            continue;
+        }
+        let (x, y) = (clip(0) / w, clip(1) / w);
+        r = [r[0].min(x), r[1].min(y), r[2].max(x), r[3].max(y)];
+    }
+    match atras {
+        8 => return None,
+        0 => {}
+        _ => return Some([-1.0, -1.0, 1.0, 1.0]),
+    }
+    let r = [r[0].max(-1.0), r[1].max(-1.0), r[2].min(1.0), r[3].min(1.0)];
+    (r[0] < r[2] && r[1] < r[3]).then_some(r)
+}
+
+/// Camada de cada draw já ordenado de trás para frente: fica acima de todo draw mais distante que ele cobre na
+/// tela. O vidro substitui o pixel pelo fundo que lê; sem as camadas, apagaria a água e os vidros atrás dele.
+#[must_use]
+pub fn camadas_transparentes(rects: &[Option<[f32; 4]>]) -> Vec<u8> {
+    let mut camadas = vec![0_u8; rects.len()];
+    for i in 1..rects.len() {
+        let Some(a) = rects[i] else { continue };
+        for j in 0..i {
+            let Some(b) = rects[j] else { continue };
+            if a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3] {
+                camadas[i] = camadas[i].max((camadas[j] + 1).min(CAMADAS_TRANSPARENTES_MAX - 1));
+            }
+        }
+    }
+    camadas
+}
+
 /// Refletância dielétrica normal (`F0 = ((ior - 1)/(ior + 1))^2`; `ior = 1.5` -> `0.04`).
 #[must_use]
 pub fn dielectric_f0_from_ior(ior: f32) -> f32 {
@@ -132,9 +178,88 @@ pub fn glass_ibl_sky_scale(sky_visibility: f32) -> f32 {
     GLASS_INTERIOR_IBL_FLOOR + (1.0 - GLASS_INTERIOR_IBL_FLOOR) * vis
 }
 
+fn smoothstep_cpu(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let span = (edge1 - edge0).max(1e-6);
+    let t = ((x - edge0) / span).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Atenuação gradual de refração junto às quatro bordas da tela (`alpha_ssr.wgsl`).
+/// Evita o degrau vertical interno quando a coordenada refratada cruza a margem útil.
+#[must_use]
+pub fn glass_refr_edge_fade(cand_raw: [f32; 2]) -> f32 {
+    let mx = cand_raw[0].min(1.0 - cand_raw[0]);
+    let my = cand_raw[1].min(1.0 - cand_raw[1]);
+    smoothstep_cpu(0.005, 0.05, mx) * smoothstep_cpu(0.005, 0.05, my)
+}
+
+/// Validade conservadora e contínua da refração em vidro (`alpha_ssr.wgsl::al_glass_refr_validity`).
+/// Calcula o mínimo 3×3 em cada canto bilinear da grade de profundidade e interpola bilinearmente
+/// as validades, evitando vazamento e tracejado junto a esquadrias à frente ou coladas à lâmina.
+#[must_use]
+pub fn glass_refr_validity(depths: &[f32], w: usize, h: usize, uv: [f32; 2], glass_linear: f32) -> f32 {
+    if w == 0 || h == 0 || depths.len() < w * h {
+        return 0.0;
+    }
+    let max_x = (w - 1) as i32;
+    let max_y = (h - 1) as i32;
+    let tx = uv[0] * w as f32 - 0.5;
+    let ty = uv[1] * h as f32 - 0.5;
+    let bx = tx.floor() as i32;
+    let by = ty.floor() as i32;
+    let fx = (tx - bx as f32).clamp(0.0, 1.0);
+    let fy = (ty - by as f32).clamp(0.0, 1.0);
+
+    let mut d = [0.0_f32; 16];
+    for j in 0..4_i32 {
+        for i in 0..4_i32 {
+            let cx = (bx + i - 1).clamp(0, max_x) as usize;
+            let cy = (by + j - 1).clamp(0, max_y) as usize;
+            d[(j as usize) * 4 + (i as usize)] = depths[cy * w + cx];
+        }
+    }
+    let (mut m00, mut m10, mut m01, mut m11) = (d[0], d[1], d[4], d[5]);
+    for j in 0..3_usize {
+        for i in 0..3_usize {
+            m00 = m00.min(d[j * 4 + i]);
+            m10 = m10.min(d[j * 4 + i + 1]);
+            m01 = m01.min(d[(j + 1) * 4 + i]);
+            m11 = m11.min(d[(j + 1) * 4 + i + 1]);
+        }
+    }
+    let lo = glass_linear + 0.04_f32.max(0.005 * glass_linear);
+    let hi = glass_linear + 0.18_f32.max(0.02 * glass_linear);
+    let v00 = smoothstep_cpu(lo, hi, m00);
+    let v10 = smoothstep_cpu(lo, hi, m10);
+    let v01 = smoothstep_cpu(lo, hi, m01);
+    let v11 = smoothstep_cpu(lo, hi, m11);
+    let top = v00 + (v10 - v00) * fx;
+    let bot = v01 + (v11 - v01) * fx;
+    top + (bot - top) * fy
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vidro_na_frente_da_agua_fica_na_camada_de_cima_e_vizinho_sem_sobreposicao_nao() {
+        let agua = Some([-0.5, -0.5, 0.5, 0.0]);
+        let vidro = Some([0.0, -1.0, 1.0, 1.0]);
+        let ao_lado = Some([-1.0, 0.2, -0.6, 1.0]);
+        assert_eq!(camadas_transparentes(&[agua, vidro, ao_lado, None]), vec![0, 1, 0, 0]);
+        assert_eq!(camadas_transparentes(&[vidro; 5]), vec![0, 1, 2, 2, 2]);
+    }
+
+    #[test]
+    fn retangulo_em_tela_projeta_cruza_a_camera_e_descarta_o_que_esta_atras() {
+        // w = z: perspectiva mínima olhando para +z.
+        let vp = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0]];
+        assert_eq!(retangulo_em_tela(&[-1.0, -1.0, 2.0, 1.0, 1.0, 4.0], &vp), Some([-0.5, -0.5, 0.5, 0.5]));
+        assert_eq!(retangulo_em_tela(&[-1.0, -1.0, -1.0, 1.0, 1.0, 4.0], &vp), Some([-1.0, -1.0, 1.0, 1.0]));
+        assert_eq!(retangulo_em_tela(&[-1.0, -1.0, -4.0, 1.0, 1.0, -2.0], &vp), None);
+        assert_eq!(retangulo_em_tela(&[9.0, 9.0, 1.0, 10.0, 10.0, 1.0], &vp), None);
+    }
 
     #[test]
     fn fresnel_lamina_fina_respeita_incidencia_normal_e_rasante() {
@@ -240,5 +365,68 @@ mod tests {
         // Exterior (sky_visibility = 1) mantém 1,0; interior (0,12) reduz para evitar salto binário SSR × céu.
         assert!((glass_ibl_sky_scale(1.0) - 1.0).abs() < 1e-6);
         assert!((glass_ibl_sky_scale(0.12) - 0.428).abs() < 1e-4);
+    }
+
+    #[test]
+    fn refracao_de_vidro_atenua_suave_na_borda_esquerda_sem_degrau() {
+        let delta_u = -0.03_f32;
+        let dx = 1.0 / 1920.0;
+        let mut prev_u: Option<f32> = None;
+        for step in 2..288 {
+            let sx = step as f32 * dx;
+            let cand_raw = [sx + delta_u, 0.5];
+            let fade = glass_refr_edge_fade(cand_raw);
+            let cand_clamped = cand_raw[0].clamp(0.005, 0.995);
+            let refr_u = sx + (cand_clamped - sx) * fade;
+            if let Some(p) = prev_u {
+                assert!((refr_u - p).abs() <= 4.0 * dx, "salto na borda esquerda em x={sx:.5}: {p:.6} -> {refr_u:.6}");
+            }
+            prev_u = Some(refr_u);
+        }
+        assert_eq!(glass_refr_edge_fade([0.004, 0.5]), 0.0);
+        assert_eq!(glass_refr_edge_fade([0.06, 0.5]), 1.0);
+    }
+
+    #[test]
+    fn refracao_de_vidro_rejeita_esquadria_inclinada_sem_tracejado() {
+        let (w, h) = (64_usize, 64_usize);
+        let glass_z = 2.0_f32;
+        let bg_z = 7.0_f32;
+        let mullion_z = 1.98_f32; // 2 cm à frente do vidro
+        let mut depths = vec![bg_z; w * h];
+        for y in 0..h {
+            // Montante levemente inclinado em perspectiva (salta 1 coluna a cada ~8 linhas).
+            let mx = 30 + (y / 8);
+            for x in mx..(mx + 2).min(w) {
+                depths[y * w + x] = mullion_z;
+            }
+        }
+        // Perto do montante (até 1 texel Hi-Z de distância), a validade é exatamente 0 (sem vazamento escuro).
+        for y in 8..(h - 8) {
+            let mx = 30 + (y / 8);
+            let u_junto = (mx as f32 + 0.5) / w as f32;
+            let v_junto = glass_refr_validity(&depths, w, h, [u_junto, (y as f32 + 0.5) / h as f32], glass_z);
+            assert_eq!(v_junto, 0.0, "esquadria deveria ser totalmente rejeitada na linha {y}: {v_junto}");
+        }
+        // Em resolução cheia sobre o Hi-Z de meia resolução (0,5 texel por pixel de tela), a variação
+        // entre linhas vizinhas é interpolada (sem salto binário 1 -> 0 em um único pixel).
+        for col in [27.0_f32, 28.0, 29.0, 34.0, 35.0] {
+            let u = (col + 0.5) / w as f32;
+            let mut prev: Option<f32> = None;
+            for sy in 32..96 {
+                let v = glass_refr_validity(&depths, w, h, [u, (sy as f32 * 0.5 + 0.5) / h as f32], glass_z);
+                if let Some(p) = prev {
+                    assert!(
+                        (v - p).abs() <= 0.55,
+                        "variação brusca entre pixels na coluna {col} linha {:.1}: {p:.3} -> {v:.3}",
+                        sy as f32 * 0.5
+                    );
+                }
+                prev = Some(v);
+            }
+        }
+        // Longe do montante, a validade volta a 1,0.
+        let v_longe = glass_refr_validity(&depths, w, h, [0.1, 0.5], glass_z);
+        assert_eq!(v_longe, 1.0);
     }
 }

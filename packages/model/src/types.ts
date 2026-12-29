@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 import type { DimensionElementRef, DimensionStyle } from './dimensionContract.ts';
+import type { EstiloDetalhamentoConfig } from './estiloDetalhamento.ts';
 import type { TagFamily } from './tagFamily.ts';
 import type { LotFamily, TerrainTextFamily } from './terrainLotFamilies.ts';
 import type { TerrainType } from './terrainTipo.ts';
@@ -9,6 +10,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { Stair, StairType } from './stairTypes.ts';
 import type { Pool, PoolType } from './poolTypes.ts';
 import type { Brise, TipoBrise } from './briseTypes.ts';
+import type { Espalhamento, Planta, Trepadeira, VentoCena, MedidaEspecie } from './vegetacaoTypes.ts';
 import type { Ramp, RampType } from './rampTypes.ts';
 import type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 import type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -17,8 +19,9 @@ import type { Localizacao } from './localizacao.ts';
 import type { Mass } from './massTypes.ts';
 import type { PerfilNorma } from './guardaCorpoNorma.ts';
 import type { ViewRange } from './viewRange.ts';
-import type { Sheet, SheetViewLabelConfig } from './sheet.ts';
+import type { Sheet, SheetViewLabelConfig, ProjectTitleData } from './sheet.ts';
 import type { SheetTemplate, StampTemplate } from './stamp.ts';
+import type { ProjectStampField } from './stampFields.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
 import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
@@ -31,13 +34,16 @@ import type { ProfilePreset } from './openingComposition.ts';
 import type { Familia } from './familia/tipos.ts';
 import type { ConexaoComponente, SistemaMep } from './sistemasMep.ts';
 import type { CircuitoEletrico, QuadroEletrico } from './circuitosEletricos.ts';
+import type { BarramentoQuadro, CoresLigacoesQuadro, LigacaoInternaQuadro, PenteQuadro, TrilhoQuadro } from './quadroTipos.ts';
 import type { ComandoEletrico, DimensionamentoEletrico, EdicaoTipoTubulacao, FiltroSistemasVista, NotaProjetoEditada, RotaFuga } from './mep029Tipos.ts';
+import type { EspecificacoesPreventivo } from './preventivoEspecificacoes.ts';
 import type { EtiquetasMep } from './etiquetasMep.ts';
 import type { Catalogo } from './familia/catalogo.ts';
 import type { DimensionSettings } from './dimensionSettings.ts';
 import type { UnitsSettings } from './units.ts';
 import type { AreaPlan, ColorScheme, RoomCategory } from './areaPlan.ts';
 import type { ProjectRender } from './renderSettings.ts';
+import type { ArmaduraDef } from './armadura.ts';
 import type { Discipline, PlanView } from './planView.ts';
 import type { PlanProjection } from './projections.ts';
 import type { View3DView } from './view3dViews.ts';
@@ -50,11 +56,14 @@ import type { FacePaintEntry } from './facePaint.ts';
 import type { CurtainInstance, CurtainPanelType, CurtainSpec, MullionType } from './wallCurtainTypes.ts';
 import type { Column, ColumnType } from './column.ts';
 import type { Beam, BeamType } from './beam.ts';
-import type { Footing, FootingType } from './footing.ts';
+import type { Footing, FootingType, Pile, PileType } from './footing.ts';
 import type { MaterialAparencia, MaterialFisico, MaterialGraficos, MaterialIdentidade, MaterialTermico } from './materialBlocks.ts';
 import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
 import type { ConjuntoSimbolos } from './conjuntosSimbolos.ts';
+import type { Lang } from './i18n.ts';
+import type { ModuloQuadro } from './quadroModulos.ts';
+import type { EscalaDetalhamentoPeca, EscalasDetalhamento } from './detalhamentoEscalas.ts';
 
 export type Id = string;
 /** v33: apresentação por disciplina (tom + clareamento + opacidade) em `DisciplineProfile` e `PlanView.tones`, terreno/lote em Arquitetura e vistas 3D salvas (`Project.view3dViews`) (plano de UX das disciplinas, 2026-11-23). A migração 32 → 33 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos novos e os apagaria ao salvar. */
@@ -72,9 +81,10 @@ export const SCHEMA_VERSION = 37;
 
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
-export type { Footing, FootingType } from './footing.ts';
-export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
+export type { Footing, FootingType, Pile, PileType } from './footing.ts';
+export type { ArmaduraApoioSuperiorEscada, NegativaNoApoio, Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
 export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
+export type { BorrachaEspalhamento, Espalhamento, FormaEspalhamento, HospedeiroPlanta, ItemMisturaVegetacao, Planta, PortePlanta, Trepadeira, VentoCena } from './vegetacaoTypes.ts';
 export type { Brise, EstruturaBrise, ModulosBrise, SecaoRipaBrise, SentidoRipasBrise, TipoBrise, TipoModuloBrise } from './briseTypes.ts';
 export type { Ramp, RampInputMode, RampNormProfile, RampNormRow, RampShape, RampType } from './rampTypes.ts';
 export type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
@@ -92,7 +102,7 @@ export type LayerFunction = 'structure' | 'substrate' | 'thermal' | 'membrane' |
  * `rcConcrete`, `stone`, `gravel`, `sand`, `eps`, `woolZigzag`, `gypsum`, `timberEnd`, `steel`) são aditivos: arquivos antigos
  * continuam válidos.
  */
-export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel' | 'horizontal' | 'vertical' | 'fill' | 'grass' | 'glass';
+export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel' | 'horizontal' | 'vertical' | 'fill' | 'grass' | 'glass' | 'aluminum' | 'water' | 'tileGrid' | 'planks';
 
 export interface Material {
   id: Id;
@@ -222,6 +232,12 @@ export interface WallType {
   fireRating: number | null;
   /** Fabricante ou sistema construtivo de referência. Texto livre. */
   manufacturer: string;
+  /** Marca o tipo como estrutural (parede de concreto, alvenaria estrutural etc.). Ausente = false. */
+  estrutural?: boolean;
+  /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 export type LocationLine =
@@ -334,7 +350,7 @@ export interface AngularDimension {
   value: number;
   /**
    * Linhas de chamada: quando a ponta do arco passa do trecho da referência, liga a extremidade do trecho à ponta
-   * (como no Revit). O arco fica sobre as retas prolongadas; estas linhas mostram de onde ele vem.
+   *. O arco fica sobre as retas prolongadas; estas linhas mostram de onde ele vem.
    */
   links?: Array<[Vec2, Vec2]>;
   /** Texto fixo que substitui o valor medido. */
@@ -363,6 +379,8 @@ export interface Dimension {
   /** Formatação opcional da leitura, em metros por padrão. */
   /** Unidade da cota: 'project' (ou ausente) segue as unidades do projeto; valores antigos m/cm/mm são mantidos. */
   unit?: 'm' | 'cm' | 'mm' | 'project';
+  /** Mostra a unidade depois do valor; ausente segue o estilo da cota. Aditivo: `false` imprime só o número. */
+  showUnit?: boolean;
   precision?: 0 | 1 | 2 | 3;
   prefix?: string;
   suffix?: string;
@@ -440,6 +458,16 @@ export interface DetailRegion {
   mask?: boolean;
 }
 
+/** Vínculo opcional de uma etiqueta com uma posição de armadura (chamada de barra/grupo da tabela de ferros). */
+export interface ArmaduraChamadaInfo {
+  /** Chave estável da posição (`PosicaoBarra.chave`). */
+  chave: string;
+  /** Verdadeiro depois que o usuário arrastou: o afastamento automático para de mover o rótulo. */
+  manual?: boolean;
+  /** Mostra o desenho da barra desdobrada ao lado da chamada; ausente = sim (automático para barras dobradas). */
+  forma?: boolean;
+}
+
 /** Etiqueta vinculada ao elemento: o valor é consultado no modelo e se atualiza junto com ele. */
 export interface ElementTag {
   id: Id;
@@ -451,6 +479,8 @@ export interface ElementTag {
   familyId?: Id;
   leader?: boolean;
   orientation?: 'horizontal' | 'vertical';
+  /** Chamada de armadura (opcional, aditivo): quando presente, o texto é a chamada da posição e o líder vai até a barra. */
+  armadura?: ArmaduraChamadaInfo;
 }
 
 /** Cota de elevação ou coordenada de ponto (Revit: Spot Elevation / Spot Coordinate). */
@@ -564,6 +594,16 @@ export interface Wall {
   comments: string;
   /** Ordem de criação: desempata junções (docs/05 §1, ordem de junção). */
   order: number;
+  /** Marca estrutural opcional da parede (ex.: PA1), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Marca travada por edição manual: a renumeração nunca a altera e reserva o número. Ausente = falsa. */
+  marcaFixa?: boolean;
+  /** Armadura própria da parede (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras desta parede; substitui o do tipo quando presente. Ausente = usa o do tipo. */
+  recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */
@@ -579,6 +619,12 @@ export interface FloorType {
   layers: Layer[];
   /** Custo por metro quadrado (em reais), informativo. */
   cost: number;
+  /** Marca o tipo como estrutural (laje/piso de concreto armado). Ausente = false. */
+  estrutural?: boolean;
+  /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 /**
@@ -634,6 +680,16 @@ export interface Floor {
   mark: string;
   comments: string;
   order: number;
+  /** Marca estrutural opcional do piso (ex.: PI1), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Marca travada por edição manual: a renumeração nunca a altera e reserva o número. Ausente = falsa. */
+  marcaFixa?: boolean;
+  /** Armadura própria do piso (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras deste piso; substitui o do tipo quando presente. Ausente = usa o do tipo. */
+  recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */
@@ -641,13 +697,23 @@ export interface Floor {
 }
 
 /** Tipo de laje: camadas do topo para baixo (regularização, estrutura). */
+export type FuncaoLaje = 'piso' | 'cobertura' | 'fundacao';
+
 export interface SlabType {
   id: Id;
+  /** Função da laje no edifício (dado do modelo, não do nome): piso, cobertura ou fundação (radier). Ausente = inferida pela posição no modelo. */
+  funcao?: FuncaoLaje;
   name: string;
   code: string;
   description: string;
   layers: Layer[];
   cost: number;
+  /** Marca o tipo como estrutural (laje de concreto armado). Ausente = false. */
+  estrutural?: boolean;
+  /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 /** Inclinação da face superior: cota = topZ + percent/100 × distância de `origin` ao longo de `dir` (unitário). */
@@ -658,11 +724,73 @@ export interface SlabSlope {
 }
 
 /**
+ * Direção da armadura principal da laje. `borda`: paralela à aresta `borda` do contorno (de `borda` a `borda + 1`);
+ * `viga`: paralela à viga `vigaId`; `automatica`: no menor vão; `angulo`: `graus` anti-horário a partir do X do projeto.
+ * Em `borda` e `viga`, `graus` é a reserva usada quando a referência some.
+ */
+export interface DirecaoArmaduraLaje {
+  modo: 'automatica' | 'borda' | 'viga' | 'angulo';
+  graus?: number;
+  borda?: number;
+  vigaId?: Id;
+  /** Gira 90 graus em relação à referência (automática, borda ou viga). */
+  perpendicular?: boolean;
+}
+
+/** Tipo de apoio de uma borda de laje dividida pelas vigas: no eixo da viga, na face de fora ou livre/em balanço. */
+export type TipoApoioBordaLaje = 'eixo' | 'face' | 'livre';
+
+/** Apoio de uma aresta do contorno externo de uma laje (alinhado ao índice `borda` de `Slab.boundary`). */
+export interface ApoioBordaLaje {
+  borda: number;
+  tipo: TipoApoioBordaLaje;
+  /** Viga de apoio quando `tipo` é `eixo` ou `face`; ausente em borda livre. */
+  vigaId?: Id;
+}
+
+/**
+ * Armadura superior sobre uma borda de laje apoiada em viga (opcional, aditivo). No apoio interno (`eixo`) o conjunto é
+ * único para os dois painéis: os comprimentos são medidos a partir do eixo, `esquerdaM` para dentro deste painel e
+ * `direitaM` para o painel vizinho. Na viga externa (`face`) `esquerdaM` entra no painel e a ponta dobra dentro da viga.
+ */
+export interface ArmaduraApoioLaje {
+  /** Borda do contorno (índice em `boundary`) deste painel. */
+  borda?: number;
+  /** Viga de apoio; no apoio interno identifica o conjunto compartilhado pelos dois painéis. */
+  vigaId?: Id;
+  /** Laje do outro lado do apoio (opcional): item específico do trecho entre este painel e `vizinhoId`. */
+  vizinhoId?: Id;
+  bitolaMm: number;
+  espacamentoCm: number;
+  esquerdaM: number;
+  direitaM: number;
+  /** Comprimento da perna que desce dentro da viga (m); ausente = perna curta de 10 cm limitada pela viga. */
+  pernaM?: number;
+  camada?: number;
+}
+
+/** Armadura do painel em balanço (opcional, aditivo): principal superior com dobra na ponta livre + distribuição. */
+export interface ArmaduraBalancoLaje {
+  bitolaMm: number;
+  espacamentoCm: number;
+  /** Extensão dentro do painel vizinho, além do eixo da viga de apoio (m). */
+  dentroPainelM: number;
+  /** Dobra para baixo na ponta livre (m), limitada pela espessura e pelo cobrimento. */
+  dobraPontaM: number;
+  distBitolaMm: number;
+  distEspacamentoCm: number;
+  /** Comprimento da perna que desce dentro da viga no apoio rebaixado/terminado (m); ausente = 10 cm limitada pela viga. */
+  pernaM?: number;
+}
+
+/**
  * Laje (Revit: Floor estrutural / ArchiCAD: Slab). Mesma lógica do piso (contorno + furos, topo na cota do nível mais
  * `heightOffset`, camadas descendo), com inclinação opcional da face superior e tipos próprios.
  */
 export interface Slab {
   id: Id;
+  /** Função da laje no edifício: piso, cobertura ou fundação (radier). Ausente = a do tipo ou inferida pela posição no modelo. */
+  funcao?: FuncaoLaje;
   kind: 'slab';
   typeId: Id;
   levelId: Id;
@@ -677,10 +805,42 @@ export interface Slab {
   mark: string;
   comments: string;
   order: number;
+  /** Marca estrutural opcional da laje (ex.: LJ1), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Marca travada por edição manual: a renumeração nunca a altera e reserva o número. Ausente = falsa. */
+  marcaFixa?: boolean;
+  /** Armadura própria da laje (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras desta laje; substitui o do tipo quando presente. Ausente = usa a do tipo. */
+  recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
+  /** Direção da armadura principal. Ausente = eixos X e Y do projeto. Aditivo. */
+  direcaoArmadura?: DirecaoArmaduraLaje;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */
   facePaints?: FacePaintEntry[];
+  /** Grupo de lançamento dos painéis criados pela divisão pelas vigas (opcional, aditivo). */
+  grupoLancamento?: string;
+  /** Apoio de cada borda do contorno externo, pelo índice da aresta em `boundary` (opcional, aditivo). */
+  apoiosBorda?: ApoioBordaLaje[];
+  /** Verdadeiro num painel em balanço criado pela divisão pelas vigas (opcional, aditivo). */
+  balanco?: boolean;
+  /** Contorno original do grupo de lançamento, para refazer a divisão quando uma viga muda (opcional, aditivo). */
+  grupoContorno?: Vec2[];
+  /** Furos do contorno original do grupo de lançamento (opcional, aditivo). */
+  grupoFuros?: Vec2[][];
+  /** Verdadeiro no painel cujo contorno foi editado à mão: sai do acompanhamento das vigas (opcional, aditivo). */
+  contornoEditado?: boolean;
+  /** Verdadeiro no painel resultante da união de painéis: avisa que herdou os dados do maior (opcional, aditivo). */
+  avisoPainelUnido?: boolean;
+  /** Verdadeiro quando o acompanhamento não achou solução válida e manteve os painéis como estavam (opcional, aditivo). */
+  avisoAcompanhamento?: boolean;
+  /** Armadura superior lançada sobre as bordas apoiadas em viga (opcional, aditivo). Ausente = ponto de partida editável. */
+  armadurasApoio?: ArmaduraApoioLaje[];
+  /** Armadura do painel em balanço (opcional, aditivo). Ausente = ponto de partida editável nos painéis em balanço. */
+  armaduraBalanco?: ArmaduraBalancoLaje;
 }
 
 /** Tipo de forro: camadas do topo para baixo (estrutura, placa, acabamento visível). Mesmo papel do tipo de piso. */
@@ -894,6 +1054,8 @@ export interface Room {
   ceilingFinish?: string;
   /** Cor do preenchimento na planta (#rrggbb). Ausente = padrão. */
   color?: string;
+  /** Classe do piso antiderrapante marcado no ambiente (texto editável). Ausente ou vazio = piso comum. */
+  pisoAntiderrapante?: string;
   /** Ordem de criação (desempate e ordenação nas tabelas). */
   order: number;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
@@ -950,7 +1112,64 @@ export interface Generic {
   ifcProperties?: IfcProperty[];
 }
 
-export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture | Pool;
+/**
+ * Motivo pelo qual um objeto genérico (DirectShape) não pode entrar no modelo, ou `null` se está válido.
+ * Usado pela escrita de plugins (`addGeneric`/`updateGeneric`) e por `validateProject`. Aceita malhas em array
+ * comum (JSON) e em `Float32Array`/`Uint32Array` (modelo em memória).
+ */
+export function genericIssue(g: unknown, levels: readonly { id: string }[]): string | null {
+  if (typeof g !== 'object' || g === null || Array.isArray(g)) return 'Objeto genérico inválido.';
+  const x = g as Partial<Generic> & Record<string, unknown>;
+  if (x.kind !== 'generic') return 'Objeto genérico precisa de kind "generic".';
+  if (typeof x.id !== 'string' || x.id.length === 0) return 'Objeto genérico sem id.';
+  if (typeof x.levelId !== 'string' || !levels.some((l) => l.id === x.levelId)) return `Nível do objeto genérico inexistente: ${String(x.levelId)}.`;
+  if (typeof x.name !== 'string' || x.name.trim() === '') return 'Nome do objeto genérico inválido.';
+  if (typeof x.sourceClass !== 'string' || x.sourceClass.trim() === '') return 'Classe IFC (sourceClass) do objeto genérico inválida.';
+  if (x.predefinedType !== undefined && typeof x.predefinedType !== 'string') return 'predefinedType do objeto genérico inválido.';
+  if (x.objectType !== undefined && typeof x.objectType !== 'string') return 'objectType do objeto genérico inválido.';
+  if (x.color !== undefined && (typeof x.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(x.color))) return 'Cor do objeto genérico inválida (use #rrggbb).';
+  if (x.opacity !== undefined && !(typeof x.opacity === 'number' && Number.isFinite(x.opacity) && x.opacity >= 0 && x.opacity <= 1)) {
+    return 'Opacidade do objeto genérico deve estar entre 0 e 1.';
+  }
+  if (x.outline !== undefined) {
+    if (!Array.isArray(x.outline) || x.outline.length < 3) return 'Contorno do objeto genérico inválido (ao menos 3 pontos).';
+    for (const p of x.outline) {
+      if (typeof p !== 'object' || p === null || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return 'Contorno do objeto genérico com ponto inválido.';
+    }
+  }
+  if (x.ifcProperties !== undefined) {
+    if (!Array.isArray(x.ifcProperties)) return 'Propriedades IFC do objeto genérico inválidas.';
+    for (const prop of x.ifcProperties) {
+      if (typeof prop !== 'object' || prop === null || Array.isArray(prop)) return 'Propriedade IFC do objeto genérico inválida.';
+      const q = prop as { name?: unknown; value?: unknown; pset?: unknown };
+      if (typeof q.name !== 'string' || q.name.length === 0) return 'Propriedade IFC sem nome.';
+      const okValue = typeof q.value === 'string' || typeof q.value === 'boolean' || (typeof q.value === 'number' && Number.isFinite(q.value));
+      if (!okValue) return 'Propriedade IFC com valor inválido.';
+      if (q.pset !== undefined && typeof q.pset !== 'string') return 'Propriedade IFC com pset inválido.';
+    }
+  }
+  const mesh = x.mesh;
+  if (typeof mesh !== 'object' || mesh === null || Array.isArray(mesh)) return 'Malha do objeto genérico ausente.';
+  const positions = (mesh as { positions?: unknown }).positions;
+  const indices = (mesh as { indices?: unknown }).indices;
+  const isNumbers = (v: unknown): v is Float32Array | Uint32Array | readonly number[] =>
+    Array.isArray(v) || v instanceof Float32Array || v instanceof Uint32Array;
+  if (!isNumbers(positions) || !isNumbers(indices)) return 'Malha do objeto genérico inválida (positions/indices).';
+  if (positions.length === 0 || positions.length % 3 !== 0) return 'Malha do objeto genérico: positions deve ter múltiplo de 3 números.';
+  if (indices.length === 0 || indices.length % 3 !== 0) return 'Malha do objeto genérico: indices deve ter múltiplo de 3 números.';
+  for (let i = 0; i < positions.length; i++) {
+    if (typeof positions[i] !== 'number' || !Number.isFinite(positions[i]!)) return 'Malha do objeto genérico com coordenada não finita em positions.';
+  }
+  const vertices = positions.length / 3;
+  for (let i = 0; i < indices.length; i++) {
+    const v = indices[i]!;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= vertices) return 'Malha do objeto genérico com índice inválido em indices.';
+  }
+  if (x.order !== undefined && !(Number.isInteger(x.order) && x.order >= 0)) return 'Ordem do objeto genérico inválida.';
+  return null;
+}
+
+export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Pile | Component | Furniture | Pool | Planta | Espalhamento | Trepadeira;
 
 /** Face de uma parede onde uma peça pode estar embutida (a face da esquerda de a→b, ou a da direita). */
 export type LadoDaFaceHospedeira = 'esquerda' | 'direita';
@@ -982,8 +1201,34 @@ export interface HospedeiroDePecaPlaca {
   profundidadeMm: number;
 }
 
-/** Vínculo de hospedagem de uma peça (0.2.9, campo aditivo): parede, laje ou forro que ela acompanha. */
-export type HospedeiroDePeca = HospedeiroDePecaParede | HospedeiroDePecaPlaca;
+/** Peça hospedada numa abertura (porta): acima do vão ou na folha, acompanha a porta quando ela embaralha/muda de vão. */
+export interface HospedeiroDePecaAbertura {
+  tipo: 'abertura';
+  id: Id;
+  lado: LadoDaFaceHospedeira;
+  /** 'sobre' = acima da verga (montagem sobre porta); 'folha' = na folha, quando não cabe sob o teto. */
+  posicao: 'sobre' | 'folha';
+  /** Deslocamento (m) ao longo da parede a partir do centro do vão; 0 = centralizada. */
+  deslocamentoAoLongo: number;
+  /** Profundidade (mm) de embutir a partir da face; negativa afasta na frente da face (placa). */
+  profundidadeMm: number;
+}
+
+/** Peça hospedada num componente (equipamento): guarda o deslocamento relativo no sistema local do hospedeiro. */
+export interface HospedeiroDePecaComponente {
+  tipo: 'componente';
+  id: Id;
+  /** Deslocamento (m) da origem do componente hospedeiro até a origem da placa, no sistema local do hospedeiro. */
+  dx: number;
+  dy: number;
+  /** Diferença de rotação (rad) entre a peça e o hospedeiro. */
+  dRotacao: number;
+  /** Cota relativa (m) da peça em relação à do hospedeiro. */
+  dz: number;
+}
+
+/** Vínculo de hospedagem de uma peça (0.2.9, campo aditivo): parede, laje/forro, abertura ou componente que ela acompanha. */
+export type HospedeiroDePeca = HospedeiroDePecaParede | HospedeiroDePecaPlaca | HospedeiroDePecaAbertura | HospedeiroDePecaComponente;
 
 /**
  * Instância de um componente (móvel, louça, equipamento) no projeto (ADR 0049). Aponta para uma família do projeto
@@ -1012,6 +1257,12 @@ export interface Component {
   /** Dispositivo elétrico (tomada, interruptor...) que está DENTRO desta caixa (instância de família de caixa); ausente = solto (ficha M00). */
   caixaId?: Id;
   /**
+   * Peça elétrica nova com a caixa de embutir embutida como parte dela (tomada/interruptor com caixa, ficha
+   * elet-caixa-encaixe): insere um elemento só e a lista de materiais conta a caixa junto da peça. Campo aditivo, sem bump
+   * de esquema; ausente nos projetos antigos com peça e caixa separadas.
+   */
+  caixaEmbutida?: boolean;
+  /**
    * Liga/desliga a luz DESTA instância (só tem efeito na família com bloco `luz`); ausente = acesa (ficha W67).
    * Campo aditivo, sem bump de esquema.
    */
@@ -1032,6 +1283,26 @@ export interface Component {
   inclinacao?: [number, number];
   /** Conexões desta instância por id de ligação da família (MEP); simétricas com a outra ponta. Ausente = nenhuma. */
   ligacoes?: Record<string, ConexaoComponente>;
+  /** Módulos DIN montados no quadro (disjuntores, DR, DPS e geral), na ordem dos trilhos; ausente = nenhum. Aditivo. */
+  modulos?: ModuloQuadro[];
+  /** Trilhos configuráveis do quadro (ficha elet-quadro-trilhos); ausente = trilhos padrão derivados de modulosDIN. Aditivo. */
+  trilhosQuadro?: TrilhoQuadro[];
+  /** Barramentos de neutro, terra e fase da instância (ficha elet-quadro-trilhos); ausente = nenhum. Aditivo. */
+  barramentosQuadro?: BarramentoQuadro[];
+  /** Ligações internas (fiação do quadro) entre pontos nomeados; ausente = nenhuma. Aditivo. */
+  ligacoesQuadro?: LigacaoInternaQuadro[];
+  /** Fios físicos do quadro (ficha elet-quadro-fiacao): lista persistente com pontas, função, seção, cor, ponteira e overrides. Aditivo. */
+  fiosQuadro?: import('./quadroFiacao.ts').FioQuadro[];
+  /** Alias de leitura de `fiosQuadro` (lista `fios` da ficha). Aditivo. */
+  fios?: import('./quadroFiacao.ts').FioQuadro[];
+  /** Configuração editável da fiação (cores por função, tabela de ponteiras e parâmetros do roteador). Aditivo. */
+  configFiacaoQuadro?: import('./quadroFiacao.ts').ConfigFiacaoQuadro;
+  /** Barramentos pente configuráveis por trilho; ausente = pente cobrindo o trilho inteiro. Aditivo. */
+  pentesQuadro?: PenteQuadro[];
+  /** Cores dos condutores por função (fase/neutro/terra); ausente = padrões. Aditivo. */
+  coresLigacoesQuadro?: CoresLigacoesQuadro;
+  /** Chegada do medidor no quadro (lado, fases e bitolas); ausente = deduzida dos circuitos. Aditivo. */
+  chegadaQuadro?: import('./quadroChegada.ts').ChegadaQuadro;
   /**
    * Peça hospedada numa parede, laje ou forro (0.2.9, campo aditivo, sem bump de esquema): a posição vem do hospedeiro e a
    * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.
@@ -1046,6 +1317,10 @@ export interface Component {
   topOffset?: number;
   /** Recorta lajes, pisos, forros e telhados atravessados pela abertura vertical da família. Ausente = sim. */
   cutHost?: boolean;
+  /** Posição da chamada numerada do item na planta (m, no plano do nível; placas e itens do preventivo); ausente = automática. Aditivo. */
+  chamadaPlaca?: Vec2;
+  /** Propriedades IFC de origem preservadas no componente importado (aditivo, opcional). */
+  ifcProperties?: IfcProperty[];
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */
@@ -1090,8 +1365,12 @@ export interface ProjectSettings {
    * como `auto` enquadrando o modelo todo. Ausente = ligado; `false` desliga a criação e o acompanhamento.
    */
   autoElevations?: boolean;
+  /** Folha de lajes com cortes locais de balanço, rebaixo e espessura (ausente = só plantas). */
+  cortesDeLaje?: boolean;
   /** Tipos de abertura favoritos (ArchiCAD: Favorites), na ordem em que aparecem no seletor. Ausente = nenhum. */
   favoriteOpeningTypes?: Id[];
+  /** Medidas iniciais por espécie de vegetação ("Editar tipo"); ausente = as do catálogo. Vale para as próximas plantas. */
+  medidasVegetacao?: Record<string, MedidaEspecie>;
   /** Convenção da linha de abertura (ausente = vértice no lado do trinco, tracejada ao abrir para o observador). */
   openingLine?: OpeningLineConvention;
   /** Mostra o código do tipo de cada porta e janela na planta (Revit: Tag on Placement). Ausente = não mostra. */
@@ -1139,7 +1418,7 @@ export interface ProjectSettings {
   autoMarks?: boolean;
   /** Unidades do projeto (ausente = padrões de `defaultUnits()`). */
   units?: UnitsSettings;
-  /** Perfil de norma do guarda-corpo do projeto (ausente = `nbr-br`). Só gera avisos. */
+    /** Perfil de norma do guarda-corpo do projeto (ausente = `perfil_br`). Só gera avisos. */
   normaGuardaCorpoId?: Id;
   /** Etiquetas MEP da planta (ficha F8): cada categoria liga e desliga; ausente = tudo desligado. Aditivo, sem bump de SCHEMA_VERSION. */
   etiquetasMep?: Partial<EtiquetasMep>;
@@ -1180,14 +1459,24 @@ export interface SectionRef {
   end: 'a' | 'b';
 }
 
+/** Tipo de vista de corte/elevação ou detalhe horizontal de pilar (aditivo, sem bump de esquema). */
+export type SectionViewKind = 'section' | 'elevation' | 'columnSection';
+
 /** Vista de corte ou elevação: linha em planta + profundidade visível; o observador olha para a esquerda de a→b. */
 export interface SectionView {
   id: Id;
   name: string;
-  kind: 'section' | 'elevation';
+  kind: SectionViewKind;
   a: Vec2;
   b: Vec2;
   depth: number;
+  /**
+   * Seção horizontal de pilar (`kind === 'columnSection'`): pilar detalhado. Campos opcionais e aditivos; ausentes nos
+   * arquivos antigos e nas vistas de corte/elevação.
+   */
+  columnId?: Id;
+  /** Seção horizontal de pilar: cota de corte relativa à base do pilar (m); ausente = meio da altura. */
+  cutOffsetM?: number;
   /**
    * Vértices intermediários da linha segmentada em planta, do primeiro salto até o último (sem repetir `a`/`b`).
    * Ausente ou vazio = linha reta a→b, como nos projetos antigos. Cada trecho corta no seu próprio plano e a vista
@@ -1241,6 +1530,10 @@ export interface SectionView {
    * acima ou abaixo da linha. Ausente = cabeça na ponta, sem quebra, como antes (sem versão nova de esquema: é aditivo).
    */
   levelHeads?: Record<Id, { dx: number; dy: number }>;
+  /** Deslocamento vertical do texto do nível nesta vista (mm de papel); ausente = 0. Campo aditivo, opcional. */
+  levelLabelLiftMm?: Partial<Record<Id, number>>;
+  /** Perfil "Estilo de detalhamento" desta vista (aditivo, opcional; ligado por padrão em vista de armadura). */
+  estiloDetalhamento?: EstiloDetalhamentoConfig;
 }
 
 /** Vista alvo de uma ocultação permanente (Hide in View). */
@@ -1258,6 +1551,10 @@ export type ViewHiddenTarget =
 export interface Project {
   schemaVersion: number;
   name: string;
+  /** Nome do cliente informado ao criar o projeto (opcional e aditivo; ausente em arquivos antigos). */
+  client?: string;
+  /** Idioma do projeto (textos padrão das famílias e das placas); ausente em arquivo antigo = português. */
+  lang?: Lang;
   levels: Level[];
   materials: Record<Id, Material>;
   wallTypes: Record<Id, WallType>;
@@ -1276,6 +1573,8 @@ export interface Project {
   tiposGuardaCorpo: Record<Id, TipoGuardaCorpo>;
   /** Tipos de brise/painel de ripas (0.2.9). Ausente em arquivo antigo: os tipos prontos valem por leitura, sem mudar o esquema. */
   tiposBrise?: Record<Id, TipoBrise>;
+  /** Vento da cena (0.3.0): velocidade e direção, lidos pelo render e pela vista 3D. Ausente em arquivo antigo = padrão, sem mudar o esquema. */
+  vento?: VentoCena;
   openingTypes: Record<Id, OpeningType>;
   /** Famílias de componentes do projeto (ADR 0049), por id; ausente = nenhuma. As instâncias (`Component`) apontam para elas. */
   componentFamilies?: Record<Id, Familia>;
@@ -1301,6 +1600,10 @@ export interface Project {
   dimensionamentoEletrico?: DimensionamentoEletrico;
   /** Rotas de fuga desenhadas pelo usuário, por id (ficha M00); ausente = nenhuma. */
   rotasFuga?: Record<Id, RotaFuga>;
+  /** Especificações do preventivo editáveis por equipamento (0.3.0); ausente = os padrões do idioma. */
+  preventivoEspecificacoes?: EspecificacoesPreventivo;
+  /** Notas gerais do preventivo editadas (0.3.0); ausente = os padrões do idioma; lista vazia = quadro sem notas. */
+  preventivoNotasGerais?: string[];
   /** Catálogo de marcenaria (chapas, fitas, ferragens) do projeto; ausente = o catálogo padrão. */
   catalog?: Catalogo;
   /** Presets de perfil das esquadrias (editáveis); a migração 19 → 20 semeia os iniciais. Ausente = os iniciais por leitura. */
@@ -1317,6 +1620,8 @@ export interface Project {
   beamTypes?: Record<Id, BeamType>;
   /** Catálogo de tipos de sapata/bloco de fundação (decisão estrutural). */
   footingTypes?: Record<Id, FootingType>;
+  /** Catálogo opcional de tipos reutilizáveis de estaca (blocos sob estaca). Ausente = padrões em memória. */
+  pileTypes?: Record<Id, PileType>;
   elements: Record<Id, Element>;
   /** Deslocamento para a coordenada real, altitude da cota zero e norte verdadeiro (A.3). Ausente = tudo zero. */
   localizacao?: Localizacao;
@@ -1328,6 +1633,16 @@ export interface Project {
   nextOrder: number;
   defaults: ProjectDefaults;
   settings: ProjectSettings;
+  /**
+   * Escalas iniciais dos desenhos de detalhamento estrutural, por tipo de desenho (elevação, corte, barras
+   * desdobradas, ganchos e planta). OPCIONAL e aditivo: ausente = as escalas de sempre, sem mudar arquivo antigo.
+   */
+  detalhamentoEscalas?: EscalasDetalhamento;
+  /**
+   * Escalas próprias de cada peça do detalhamento (sobrepõem o padrão do projeto). OPCIONAL e aditivo: ausente = usa o
+   * projeto. `desenhos` guarda a escala de um desenho específico da peça (id do bloco); ausente = a do tipo.
+   */
+  detalhamentoEscalasPorElemento?: Record<Id, EscalaDetalhamentoPeca>;
   /** Cortes e elevações do projeto (aparecem na árvore de vistas). */
   views: SectionView[];
   /** Pesos de linha, estilo por categoria e detalhe por escala (decisão 0015); ausente = padrão. */
@@ -1375,6 +1690,10 @@ export interface Project {
   sheetViewLabel?: SheetViewLabelConfig;
   /** Modelos de carimbo e de prancha do projeto (os embutidos valem sem estar aqui). Ver `stamp.ts`. */
   stampTemplates?: StampTemplate[];
+  /** Dados da obra e do escritório herdados pelos carimbos de todas as pranchas; ausente = só o que cada prancha tem. */
+  titleData?: ProjectTitleData;
+  /** Campos de carimbo criados pelo usuário (nome e valor); ausente = nenhum. Ver `stampFields.ts`. */
+  stampFields?: ProjectStampField[];
   sheetTemplates?: SheetTemplate[];
   /** Grades de eixos (Revit: Grid); ausente = nenhuma. Ver `grid.ts`. */
   grids?: Grid[];
@@ -1429,11 +1748,15 @@ export const isOpening = (e: Element | undefined): e is Opening => e?.kind === '
 export const isStair = (e: Element | undefined): e is Stair => e?.kind === 'stair';
 export const isRamp = (e: Element | undefined): e is Ramp => e?.kind === 'ramp';
 export const isGuardaCorpo = (e: Element | undefined): e is GuardaCorpo => e?.kind === 'railing';
+export const isPlanta = (e: Element | undefined): e is Planta => e?.kind === 'planta';
+export const isEspalhamento = (e: Element | undefined): e is Espalhamento => e?.kind === 'espalhamento';
+export const isTrepadeira = (e: Element | undefined): e is Trepadeira => e?.kind === 'trepadeira';
 export const isBrise = (e: Element | undefined): e is Brise => e?.kind === 'brise';
 export const isRoom = (e: Element | undefined): e is Room => e?.kind === 'room';
 export const isGeneric = (e: Element | undefined): e is Generic => e?.kind === 'generic';
 export const isColumn = (e: Element | undefined): e is Column => e?.kind === 'column';
 export const isBeam = (e: Element | undefined): e is Beam => e?.kind === 'beam';
 export const isFooting = (e: Element | undefined): e is Footing => e?.kind === 'footing';
+export const isPile = (e: Element | undefined): e is Pile => e?.kind === 'pile';
 export const isComponent = (e: Element | undefined): e is Component => e?.kind === 'component';
 export const isPool = (e: Element | undefined): e is Pool => e?.kind === 'pool';

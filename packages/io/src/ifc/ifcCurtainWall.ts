@@ -7,7 +7,7 @@ import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { addSet } from './ifcQuantities.ts';
 import { bodyShape, localPlacement } from './ifcSolids.ts';
 import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
-import { doorOperationOf, MIRRORED_SUFFIX, openingCommonProps, openingGlazingProps, openingTypeEntity, windowPanels } from './ifcOpeningTypes.ts';
+import { MIRRORED_SUFFIX, openingCommonProps, openingGlazingProps, openingTypeEntity, precisaDeTipoEspelhado } from './ifcOpeningTypes.ts';
 import type { IfcCurtainGeo, IfcCurtainOpeningGeo, IfcCurtainPrototypeGeo, IfcCurtainWallGeo, IfcGeometry, IfcOpeningGeo, IfcWallGeo } from './ifcTypes.ts';
 import { t } from '../i18n.ts';
 
@@ -164,7 +164,6 @@ function addCurtainOpening(
   }
   const items: number[] = [];
   for (const part of vaoParts) {
-    (c.styleOnly ??= new Set()).add(part.materialId);
     const solid = openingPartSolid(c.w, part);
     c.itemStyles?.push({ item: solid, materialId: part.materialId });
     items.push(solid);
@@ -194,13 +193,7 @@ function addCurtainOpening(
   // Material de fallback na ocorrência, como nas esquadrias comuns; as peças com IFCSTYLEDITEM mantêm a cor específica.
   c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:${op.kind}:${op.openingId}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(materialOf(c, ot.frameMaterialId))]);
   const flipHand = op.flipHand ?? false;
-  if (op.kind === 'window') {
-    const panels = windowPanels(c, ot, flipHand, `winpanel:${op.openingId}`);
-    panels.forEach((panel, i) =>
-      c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`winpanelrel:${op.openingId}:${i}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(panel)]),
-    );
-  }
-  const mirrored = op.kind === 'door' && flipHand && doorOperationOf(ot, true).operation !== doorOperationOf(ot, false).operation;
+  const mirrored = precisaDeTipoEspelhado(ot, flipHand);
   openingTypeEntity(c, ot, mirrored);
   const typeKey = mirrored ? `${ot.id}${MIRRORED_SUFFIX}` : ot.id;
   const members = c.openingTypeMembers.get(typeKey);
@@ -270,7 +263,6 @@ function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<num
     const shape = tessellatedShape(c.w, c.ctx, face);
     const materialId = proto.materialId ?? (proto.papel === 0 ? mont?.materialId ?? null : pn?.materialId ?? null);
     if (materialId !== null) {
-      (c.styleOnly ??= new Set()).add(materialId);
       c.itemStyles?.push({ item: face, materialId });
     }
     // Parte agregada: o placement é relativo ao do todo (OJP001); a translação da matriz fica aqui e a geometria já está na medida real.
@@ -288,12 +280,15 @@ function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<num
         ref(pPlace),
         ref(shape),
         OMIT,
-        en(canto ? 'USERDEFINED' : 'MULLION'),
+        // Com tipo, o `PredefinedType` é dele (OJT001).
+        proto.typeId !== null && mont ? OMIT : en(canto ? 'USERDEFINED' : 'MULLION'),
       ]);
       if (proto.typeId !== null && mont) {
         const tipo = proto.typeId;
-        tipoDe(estado.tiposMontante, tipo, () =>
-          c.w.add('IFCMEMBERTYPE', [gid(`membertype:${tipo}`), OMIT, stepString(mont.name), OMIT, OMIT, OMIT, OMIT, OMIT, OMIT, en('MULLION')]),
+        // O montante de canto tem tipo próprio (`USERDEFINED` + `CORNER`).
+        const chave = canto ? `${tipo}:canto` : tipo;
+        tipoDe(estado.tiposMontante, chave, () =>
+          c.w.add('IFCMEMBERTYPE', [gid(`membertype:${chave}`), OMIT, stepString(mont.name), OMIT, OMIT, OMIT, OMIT, OMIT, canto ? stepString('CORNER') : OMIT, en(canto ? 'USERDEFINED' : 'MULLION')]),
         ).members.push(entidade);
       }
       const props: Array<[string, PropValue]> = [['Reference', mont?.code?.trim() || mont?.name || 'montante'], ['IsExternal', external], ['LoadBearing', false]];
@@ -310,7 +305,7 @@ function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<num
         ref(pPlace),
         ref(shape),
         OMIT,
-        en(vidro ? 'CURTAIN_PANEL' : 'SHEET'),
+        proto.typeId !== null && pn ? OMIT : en(vidro ? 'CURTAIN_PANEL' : 'SHEET'),
       ]);
       if (proto.typeId !== null && pn) {
         const tipo = proto.typeId;

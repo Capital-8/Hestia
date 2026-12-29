@@ -1,4 +1,4 @@
-import { isBeam, isColumn, isFooting, type Element, type Id, type Project } from '@hestia/model';
+import { isBeam, isColumn, isFooting, isPile, type Element, type Id, type Project } from '@hestia/model';
 import type { ToolId } from '@hestia/tools';
 import { useUi } from './state.ts';
 
@@ -13,7 +13,8 @@ export type CreateSimilarOption =
   | 'roofTypeId'
   | 'columnTypeId'
   | 'beamTypeId'
-  | 'footingTypeId';
+  | 'footingTypeId'
+  | 'pileTypeId';
 
 /** Alvo de "Criar semelhante": a ferramenta de criação, a opção de tipo dela e o tipo do elemento. */
 export interface CreateSimilarTarget {
@@ -34,6 +35,7 @@ const FERRAMENTA_DO_TIPO: Record<string, { tool: ToolId; option: CreateSimilarOp
   column: { tool: 'column', option: 'columnTypeId' },
   beam: { tool: 'beam', option: 'beamTypeId' },
   footing: { tool: 'footing', option: 'footingTypeId' },
+  pile: { tool: 'pile', option: 'pileTypeId' },
 };
 
 /** Tipo da instância, quando ela guarda um; null para elementos sem tipo (ambiente, objeto importado...). */
@@ -46,7 +48,7 @@ function typeIdDoElemento(e: Element): Id | null {
  * Aplica os parâmetros de colocação estrutural (pilar, viga ou sapata) nas opções ativas da UI
  * e devolve a ferramenta correspondente.
  */
-export function applyStructuralPlacementDefaults(e: Element): 'column' | 'beam' | 'footing' | null {
+export function applyStructuralPlacementDefaults(e: Element): 'column' | 'beam' | 'footing' | 'pile' | null {
   if (isColumn(e)) {
     useUi.setState((s) => ({
       options: {
@@ -87,6 +89,18 @@ export function applyStructuralPlacementDefaults(e: Element): 'column' | 'beam' 
       },
     }));
     return 'footing';
+  }
+  if (isPile(e)) {
+    useUi.setState((s) => ({
+      options: {
+        ...s.options,
+        pileTypeId: e.typeId,
+        pileLengthM: e.length,
+        pileTopOffset: e.topOffset ?? 0,
+        pileRotation: e.rotation,
+      },
+    }));
+    return 'pile';
   }
   return null;
 }

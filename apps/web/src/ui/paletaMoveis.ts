@@ -1,5 +1,5 @@
 import { categoriasDaAba, categoriasDoPainel, type CategoriaFamilia, type Familia, type Project } from '@hestia/model';
-import { CATEGORIAS, FAMILIAS_GALERIA, filtrarFamilias, type CategoriaGaleria } from './familia/familiaNovo.ts';
+import { CATEGORIAS, FAMILIAS_GALERIA, filtrarFamilias, normalizarTexto, type CategoriaGaleria } from './familia/familiaNovo.ts';
 
 /*
  * Apoio puro da paleta de móveis (F3-biblioteca): monta a lista da biblioteca base + famílias do projeto (marcadas) e
@@ -9,6 +9,19 @@ import { CATEGORIAS, FAMILIAS_GALERIA, filtrarFamilias, type CategoriaGaleria } 
 /** Grupos da faixa (ficha J2): cada um junta as categorias que a tabela de destinos (J1) manda para o mesmo painel ou aba. */
 export type GrupoPaleta = 'grupo:hidraulica' | 'grupo:eletrico' | 'grupo:hvac' | 'grupo:estrutura';
 export type CategoriaPaleta = CategoriaGaleria | GrupoPaleta;
+
+/** Filtros dos botões da faixa Hidráulica: abrem a biblioteca já na família pedida (sem depender da busca). */
+export type FiltroPaleta = 'ralo' | 'caixa_dagua' | 'caixa_inspecao' | 'caixa_gordura' | 'prumada' | 'sifao' | 'acessorios';
+
+const FAMILIAS_POR_FILTRO: Record<FiltroPaleta, (f: Familia) => boolean> = {
+  ralo: (f) => /\bralo\b/.test(normalizarTexto(`${f.id} ${f.nome}`)),
+  caixa_dagua: (f) => /caixa.?d.?agua/.test(normalizarTexto(`${f.id} ${f.nome}`)),
+  caixa_inspecao: (f) => /caixa.*inspecao|inspecao/.test(normalizarTexto(`${f.id} ${f.nome}`)),
+  caixa_gordura: (f) => /caixa.*gordura|gordura/.test(normalizarTexto(`${f.id} ${f.nome}`)),
+  prumada: (f) => /prumada/.test(normalizarTexto(`${f.id} ${f.nome}`)),
+  sifao: (f) => /sifao|sifon/.test(normalizarTexto(`${f.id} ${f.nome}`)),
+  acessorios: (f) => /registro|valvula|bucha|arruela|conector|adaptador|torneira|tampao|acessorio/.test(normalizarTexto(`${f.id} ${f.nome}`)),
+};
 
 /** Categorias de cada grupo, lidas da tabela de destinos (nada escrito à mão aqui). */
 export function categoriasDoGrupo(g: GrupoPaleta): CategoriaFamilia[] {
@@ -46,16 +59,22 @@ export function montarItensDaPaleta(p: Project): ItemPaleta[] {
   ];
 }
 
-/** Filtra os itens pela aba de categoria e pela busca (nome/descrição, sem acento). "Meus modelos" mostra só as do projeto. */
-export function filtrarItensDaPaleta(itens: readonly ItemPaleta[], categoria: CategoriaPaleta, busca: string): ItemPaleta[] {
+/** Filtra os itens pela aba de categoria e pela busca (nome/descrição, sem acento). "Meus modelos" mostra só as do projeto.
+ *  `filtro` restringe ainda mais o resultado aos botões da faixa (ralo, caixa d'água, prumada...). */
+export function filtrarItensDaPaleta(itens: readonly ItemPaleta[], categoria: CategoriaPaleta, busca: string, filtro?: FiltroPaleta | null): ItemPaleta[] {
+  let base: ItemPaleta[];
   if (ehGrupo(categoria)) {
     const cats = new Set<string>(categoriasDoGrupo(categoria));
     const doGrupo = itens.filter((item) => cats.has(item.familia.categoria));
     const achadas = new Set(filtrarFamilias(doGrupo.map((item) => item.familia), 'todas', busca).map((f) => f.id));
-    return doGrupo.filter((item) => achadas.has(item.familia.id));
+    base = doGrupo.filter((item) => achadas.has(item.familia.id));
+  } else {
+    const fonte = categoria === 'meus' ? itens.filter((item) => item.doProjeto) : itens;
+    const familias = filtrarFamilias(fonte.map((item) => item.familia), categoria === 'meus' ? 'todas' : categoria, busca);
+    const aceitas = new Set(familias.map((f) => f.id));
+    base = fonte.filter((item) => aceitas.has(item.familia.id));
   }
-  const fonte = categoria === 'meus' ? itens.filter((item) => item.doProjeto) : itens;
-  const familias = filtrarFamilias(fonte.map((item) => item.familia), categoria === 'meus' ? 'todas' : categoria, busca);
-  const aceitas = new Set(familias.map((f) => f.id));
-  return fonte.filter((item) => aceitas.has(item.familia.id));
+  if (!filtro) return base;
+  const regra = FAMILIAS_POR_FILTRO[filtro];
+  return base.filter((item) => regra(item.familia));
 }

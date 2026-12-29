@@ -31,8 +31,10 @@ describe('botões do painel Elétrico com rótulo visível (A2)', () => {
     const html = renderToStaticMarkup(<PanelView panel={painelEletrico()} ctx={ctx()} lang="pt" />);
     expect(html).toContain('data-panel="sis-eletrico"');
     // premissa atualizada: liberado pelo dono 12/12
-    for (const rotulo of ['Caixa', 'Fiação', 'Quadro', 'Tomada', 'Interruptor', 'Dispositivo']) {
+    for (const rotulo of ['Caixa', 'Fiação', 'Tomada', 'Interruptor', 'Dispositivo']) {
       expect(html).toContain(`<span class="rb-lbl-s">${rotulo}</span>`);
     }
+    // o Quadro de distribuição virou botão grande, com o nome completo (pedido do dono, 0.3.0)
+    expect(html).toContain('<span class="rb-lbl">Quadro de distribuição</span>');
   });
 });

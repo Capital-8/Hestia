@@ -23,6 +23,7 @@ import { doorOperation, exportIfc, windowOperation } from './ifcExport.ts';
 import { ifcGuid } from './ifcGuid.ts';
 import { num, stepString } from './ifcStep.ts';
 import type { IfcGeometry, IfcOpeningGeo, IfcPolygon, IfcWallGeo } from './ifcTypes.ts';
+import { precisaDeTipoEspelhado } from './ifcOpeningTypes.ts';
 
 const TS = '2026-01-01T00:00:00';
 
@@ -195,11 +196,11 @@ describe('exportIfc: catálogo completo no mostruário', () => {
       const t = p.openingTypes[o.typeId]!;
       expect(windowOperation(t, o.flipHand), `${o.id} ${t.plan}`).not.toBe('NOTDEFINED');
     }
-    // Um painel por folha (B6): janela de uma folha tem um painel; janela de duas ou mais, um por folha. Vale na instância e no tipo.
-    const paineis = (typeId: string): number => Math.max(1, p.openingTypes[typeId]!.leaves >= 2 ? p.openingTypes[typeId]!.leaves : 1);
-    const tiposJanela = new Set(janelas.map((o) => o.typeId));
-    const esperados = janelas.reduce((soma, o) => soma + paineis(o.typeId), 0) + [...tiposJanela].reduce((soma, id) => soma + paineis(id), 0);
-    expect(count(text, 'IFCWINDOWPANELPROPERTIES')).toBe(esperados);
+    // Um painel por folha (B6), só no TIPO da janela (`ApplicableToType`); a mão invertida ganha tipo espelhado.
+    const paineis = (typeId: string): number => Math.max(1, p.openingTypes[typeId]!.leaves);
+    const tipos = new Map(janelas.map((o) => [`${o.typeId}|${precisaDeTipoEspelhado(p.openingTypes[o.typeId]!, o.flipHand)}`, o.typeId]));
+    expect(count(text, 'IFCWINDOWPANELPROPERTIES')).toBe([...tipos.values()].reduce((soma, id) => soma + paineis(id), 0));
+    expect(count(text, 'IFCWINDOWTYPE')).toBe(tipos.size);
     expect(text.includes("'NOTDEFINED'")).toBe(false);
   });
 
@@ -285,9 +286,23 @@ describe('exportIfc', () => {
     expect(count(text, 'IFCPROJECT')).toBe(1);
   });
 
-  it('cada parede com camadas positivas tem um IFCMATERIALLAYERSETUSAGE', () => {
+  /** Conjunto de constituintes associado a cada parede do arquivo. */
+  const conjuntoPorParede = (): Map<number, number> => {
+    const byId = entitiesById(text);
+    const paredes = new Set(entityLines(text, 'IFCWALL').map((l) => Number(/^#(\d+)/.exec(l)![1])));
+    const out = new Map<number, number>();
+    for (const rel of entityLines(text, 'IFCRELASSOCIATESMATERIAL')) {
+      const a = attrsOf(rel);
+      const conjunto = refsIn(a[5]!)[0]!;
+      if (!byId.get(conjunto)!.startsWith('IFCMATERIALCONSTITUENTSET(')) continue;
+      for (const id of refsIn(a[4]!)) if (paredes.has(id)) out.set(id, conjunto);
+    }
+    return out;
+  };
+
+  it('cada parede com camadas positivas tem um conjunto de constituintes', () => {
     const withLayers = Object.values(p.elements).filter((e) => isWall(e) && wallType(p, e).layers.some((l) => l.thickness > 0)).length;
-    expect(count(text, 'IFCMATERIALLAYERSETUSAGE')).toBe(withLayers);
+    expect(conjuntoPorParede().size).toBe(withLayers);
   });
 
   it('as peças da esquadria viram sólidos com IFCSTYLEDITEM próprio (vidro translúcido)', () => {
@@ -329,23 +344,43 @@ describe('exportIfc', () => {
       const t = wallType(p, e);
       if (t.layers.some((l) => l.thickness > 0)) usedTypes.set(t.id, t);
     }
-    const sequenceOf = (line: string): string =>
-      refsIn(attrsOf(line)[0]!)
+    /** Espessura por nome de camada nas quantidades "layer" do produto. */
+    const larguras = (produto: number): Map<string, string> => {
+      const out = new Map<string, string>();
+      for (const rel of entityLines(text, 'IFCRELDEFINESBYPROPERTIES')) {
+        const a = attrsOf(rel);
+        const set = attrsOf(byId.get(refsIn(a[5]!)[0]!)!);
+        if (!refsIn(a[4]!).includes(produto) || set[2] !== "'Hestia_LayerQuantities'") continue;
+        for (const q of refsIn(set[5]!)) {
+          const camada = attrsOf(byId.get(q)!);
+          expect(camada[3]).toBe("'layer'");
+          out.set(camada[0]!, attrsOf(byId.get(refsIn(camada[2]!)[0]!)!)[3]!);
+        }
+      }
+      return out;
+    };
+    const sequenceOf = (conjunto: number, produto: number): string => {
+      const medidas = larguras(produto);
+      return refsIn(attrsOf(byId.get(conjunto)!)[2]!)
         .map((id) => {
-          const layer = attrsOf(byId.get(id)!);
-          const material = attrsOf(byId.get(Number(layer[0]!.slice(1)))!)[0]!;
-          return `${material}|${layer[1]!}`;
+          const camada = attrsOf(byId.get(id)!);
+          const material = attrsOf(byId.get(refsIn(camada[2]!)[0]!)!)[0]!;
+          return `${material}|${medidas.get(camada[0]!)}`;
         })
         .join(';');
+    };
     const expected = [...usedTypes.values()].map((t) =>
       t.layers
         .filter((l) => l.thickness > 0)
         .map((l) => `${stepString(p.materials[l.materialId]!.name)}|${num(l.thickness)}`)
         .join(';'),
     );
-    const sets = entityLines(text, 'IFCMATERIALLAYERSET');
-    expect(sets).toHaveLength(usedTypes.size);
-    expect(sets.map(sequenceOf).sort()).toEqual(expected.sort());
+    const porParede = conjuntoPorParede();
+    const conjuntos = new Set(porParede.values());
+    expect(conjuntos.size).toBe(usedTypes.size);
+    // Todas as paredes de um conjunto têm a mesma sequência; um conjunto por tipo.
+    const sequencias = new Set([...porParede].map(([parede, conjunto]) => `${conjunto}§${sequenceOf(conjunto, parede)}`));
+    expect([...sequencias].map((x) => x.split('§')[1]!).sort()).toEqual(expected.sort());
   });
 
   it('Pset_WallCommon traz IsExternal booleano, LoadBearing e Reference em cada parede', () => {
@@ -464,7 +499,8 @@ describe('exportIfc', () => {
     expect(count(out, 'IFCROOF')).toBe(1);
     expect(count(out, 'IFCSTAIR')).toBe(1);
     expect(count(out, 'IFCSTAIRFLIGHT')).toBe(1);
-    expect(out).toContain("'Brep'");
+    expect(out).toContain("'Tessellation'");
+    expect(out).not.toContain('IFCFACETEDBREP');
     expect(out).toContain('.SHED_ROOF.');
   });
 });
@@ -503,7 +539,7 @@ describe('exportIfc: perfil superior da parede', () => {
     const tilted = entityLines(out, 'IFCAXIS2PLACEMENT3D').filter((l) => attrsOf(l)[1] !== '$');
     expect(tilted).toHaveLength(1);
     for (const point of ['(0.000000,3.000000)', '(2.000000,3.000000)', '(2.000000,2.000000)', '(4.000000,2.000000)']) {
-      expect(out).toContain(`IFCCARTESIANPOINT(${point})`);
+      expect(entityLines(out, 'IFCCARTESIANPOINTLIST2D').some((l) => attrsOf(l)[0]!.includes(point)), point).toBe(true);
     }
     expect(entityLines(out, 'IFCEXTRUDEDAREASOLID').map((l) => Number(attrsOf(l)[3]))).toContain(0.124);
 

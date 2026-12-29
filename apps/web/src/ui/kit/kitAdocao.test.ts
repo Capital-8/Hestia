@@ -2,7 +2,9 @@
  * TESTE-GUARDA da adoção do kit de janelas (docs/ui/kit-janelas.md). Todo arquivo de janela (ui/dialogs, ui/familia, o próprio
  * kit e qualquer arquivo que importe o kit) está dentro das regras de `kitRegras.ts`: sem input number, checkbox ou select cru,
  * sem style inline, sem cor fixa, rodapé só pelo `<Rodape>`. Os arquivos que AINDA infringem estão em `kitNaoMigrados.ts`; a
- * lista só encolhe: arquivo limpo sai dela (o teste pede), arquivo novo não entra.
+ * lista só encolhe: arquivo limpo sai dela (o teste pede), arquivo novo não entra. A lista de `MOLDURAS_PROPRIAS` abaixo é
+ * para popovers/painéis flutuantes legítimos: nela entra `PluginJobs.tsx`, que é o indicador de tarefas da barra de status com
+ * um popover ancorado no botão (`role="dialog"` só no painel flutuante), não uma janela modal do kit.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -111,6 +113,7 @@ const MOLDURAS_PROPRIAS: readonly string[] = [
   'MontarFila.tsx',
   'OrcamentoProjeto.tsx',
   'PaletaMoveis.tsx',
+  'PluginJobs.tsx',
   'SnapButton.tsx',
   // Janelas FLUTUANTES e não modais do MEP (a planta segue clicável): classificadas como painel flutuante, como a Biblioteca.
   'dialogs/CircuitosDialog.tsx',

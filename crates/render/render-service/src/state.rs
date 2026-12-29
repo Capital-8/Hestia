@@ -18,13 +18,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+pub use crate::state_malha::mesh_bytes;
+use crate::state_malha::{compartilhar, expanded_snapshot_bytes, materializar};
 use render_core::cache::MeshCache;
 use render_core::delta::{apply_delta_atomic_with_warnings, DeltaError};
 use render_core::hash::scene_hash_field;
 use render_core::limits::{Backend, Limits};
 use render_core::scene::{
-    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot,
-    SceneTexture, SceneUnits, Terrain, Visibility,
+    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMirror, SceneSnapshot, SceneTexture,
+    SceneUnits, Terrain, Visibility,
 };
 use render_core::validate::{validate_mesh_binary, validate_snapshot, verify_mesh_hash, Issue, IssueCode, SceneWarning, TexturePolicy};
 use render_core::Camera;
@@ -337,6 +339,7 @@ impl SceneState {
         if !self.mirror.has_snapshot {
             return None;
         }
+        let mut hydrated_veg_hashes = std::collections::HashSet::new();
         let mut snapshot = SceneSnapshot {
             contract: meta.contract.clone(),
             project_id: self.mirror.project_id.clone(),
@@ -345,7 +348,21 @@ impl SceneState {
             units: meta.units.clone(),
             axes: meta.axes.clone(),
             scene_hash: meta.scene_hash.clone(),
-            entities: self.mirror.entities.values().map(|entity| self.hydrated(entity)).collect(),
+            entities: self
+                .mirror
+                .entities
+                .values()
+                .map(|entity| {
+                    if render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
+                        if let Some(mesh) = entity.mesh.as_ref() {
+                            if !hydrated_veg_hashes.insert(mesh.hash.clone()) {
+                                return entity.clone();
+                            }
+                        }
+                    }
+                    self.hydrated(entity)
+                })
+                .collect(),
             materials: self.mirror.materials.values().cloned().collect(),
             textures: self.mirror.textures.values().cloned().collect(),
             lights: self.mirror.lights.values().cloned().collect(),
@@ -384,10 +401,7 @@ impl SceneState {
         let mut entity = entity.clone();
         if let Some(mesh) = entity.mesh.as_mut().filter(|mesh| mesh.positions.is_empty() || mesh.indices.is_empty()) {
             if let Some(arrays) = self.meshes.peek(&mesh.hash) {
-                mesh.positions = arrays.positions.clone();
-                mesh.normals = arrays.normals.clone();
-                mesh.uvs = arrays.uvs.clone();
-                mesh.indices = arrays.indices.clone();
+                materializar(mesh, arrays);
                 mesh.shared = false;
             }
         }
@@ -819,10 +833,7 @@ impl SceneState {
                 compartilhar(mesh);
             } else {
                 // Materializa os arrays na entidade dona; `shared` continua só com o hash (§3.3).
-                mesh.positions = arrays.positions.clone();
-                mesh.normals = arrays.normals.clone();
-                mesh.uvs = arrays.uvs.clone();
-                mesh.indices = arrays.indices.clone();
+                materializar(mesh, &arrays);
                 mesh.vertex_count = (arrays.positions.len() / 3) as u32;
                 mesh.index_count = arrays.indices.len() as u32;
                 mesh.binary = None;
@@ -852,6 +863,7 @@ impl SceneState {
                 normals: mesh.normals.clone(),
                 uvs: mesh.uvs.clone(),
                 indices: mesh.indices.clone(),
+                wind_weights: mesh.wind_weights.clone(),
             };
             verify_mesh_hash(&arrays.parts(&mesh.groups), &mesh.hash).map_err(|issue| ApplyError::from_issues(vec![issue]))?;
             if resolved.contains_key(&mesh.hash) || self.meshes.contains(&mesh.hash) {
@@ -1022,53 +1034,6 @@ fn parse_upsert(index: usize, value: Value) -> Result<UpsertElement, ApplyError>
 /// entradas **sem referência**; geometria em uso nunca é descartada.
 fn cache_capacity(limits: Limits) -> usize {
     usize::try_from(limits.max_snapshot_bytes).unwrap_or(usize::MAX)
-}
-
-/// Marca a malha como `shared`: o cache já contém o hash, então a entidade não carrega cópia.
-fn compartilhar(mesh: &mut SceneMesh) {
-    mesh.positions = Vec::new();
-    mesh.normals = Vec::new();
-    mesh.uvs = Vec::new();
-    mesh.indices = Vec::new();
-    mesh.binary = None;
-    mesh.shared = true;
-}
-
-/// Soma dos arrays **expandidos** por hash único (`A1`): o mesmo blob repetido em N entidades
-/// conta uma vez porque `resolve_mesh` deduplica por `mesh.hash`. Blobs distintos somam.
-fn expanded_snapshot_bytes(snapshot: &SceneSnapshot) -> u64 {
-    let mut per_hash: BTreeMap<&str, u64> = BTreeMap::new();
-    for entity in &snapshot.entities {
-        let Some(mesh) = &entity.mesh else { continue };
-        if mesh.shared {
-            continue;
-        }
-        let bytes = expanded_mesh_bytes(mesh);
-        per_hash
-            .entry(mesh.hash.as_str())
-            .and_modify(|current| *current = (*current).max(bytes))
-            .or_insert(bytes);
-    }
-    per_hash.values().copied().sum()
-}
-
-/// Estimativa conservadora (maior entre declarado e arrays inline) dos bytes materializados.
-fn expanded_mesh_bytes(mesh: &SceneMesh) -> u64 {
-    let vertex = u64::from(mesh.vertex_count);
-    let index = u64::from(mesh.index_count);
-    let attributes = match &mesh.binary {
-        Some(binary) => 3 + if binary.layout.normals.is_some() { 3 } else { 0 } + if binary.layout.uvs.is_some() { 2 } else { 0 },
-        None => 3 + if mesh.normals.is_empty() { 0 } else { 3 } + if mesh.uvs.is_empty() { 0 } else { 2 },
-    };
-    let declared = vertex.saturating_mul(attributes).saturating_mul(4).saturating_add(index.saturating_mul(4));
-    let inline = ((mesh.positions.len() + mesh.normals.len() + mesh.uvs.len() + mesh.indices.len()) as u64).saturating_mul(4);
-    declared.max(inline)
-}
-
-/// Bytes aproximados de uma malha (arrays do fluxo canônico).
-#[must_use]
-pub fn mesh_bytes(arrays: &MeshArrays) -> usize {
-    (arrays.positions.len() + arrays.normals.len() + arrays.uvs.len() + arrays.indices.len()) * std::mem::size_of::<f32>()
 }
 
 /// Reexport de conveniência para quem monta um estado web.

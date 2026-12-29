@@ -142,50 +142,50 @@ describe('hidrantes e chuveiro automático (ficha M91): cadastro', () => {
 });
 
 describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padrão', () => {
-  it('abrigo hid_65: entrada em (200, 170, 1300) DN 65 e passagem em (400, 170, 1300)', () => {
+  it('abrigo hid_65: entrada em (200, 0, 1300) DN 65 e passagem em (400, 0, 1300)', () => {
     const f = porId('fam_inc_hidrante_abrigo');
     const env = ambiente(f, 'hid_65');
 
     expect(numero('DN', env)).toBe(65);
     expect(numero('L', env)).toBe(600);
     expect(numero('A', env)).toBe(900);
-    expect(numero('P', env)).toBe(170);
+    expect(numero('P', env)).toBe(200);
     expect(numero('hInst', env)).toBe(700);
     expect(numero('hReg', env)).toBe(1300);
 
     const entrada = ligacao(f, 'entrada');
-    expect(vetor(entrada.posicao, env)).toEqual([200, 170, 1300]);
+    expect(vetor(entrada.posicao, env)).toEqual([200, 0, 1300]);
     expect(vetor(entrada.direcao, env)).toEqual([0, 1, 0]);
     expect(entrada.fluxo).toBe('entrada');
     expect(numero(entrada.diametro ?? '0', env)).toBe(65);
 
     const passagem = ligacao(f, 'passagem');
-    expect(vetor(passagem.posicao, env)).toEqual([400, 170, 1300]);
+    expect(vetor(passagem.posicao, env)).toEqual([400, 0, 1300]);
     expect(vetor(passagem.direcao, env)).toEqual([0, 1, 0]);
     expect(passagem.fluxo).toBe('saida');
     expect(numero(passagem.diametro ?? '0', env)).toBe(65);
   });
 
-  it('abrigo: caixa de 600 × 170 × 900 a partir de z = 700 e porta de 600 × 10 × 900 à frente', () => {
+  it('abrigo: caixa de 600 × 200 × 900 encostada na parede (y = −200..0) e porta de 600 × 10 × 900 à frente', () => {
     const f = porId('fam_inc_hidrante_abrigo');
     const env = ambiente(f, 'hid_65');
 
     const caixa = f.pecas.find((p) => p.id === 'caixa');
     if (!caixa) throw new Error('abrigo sem caixa');
-    expect(caixa.origem.map((e) => numero(e, env))).toEqual([0, 0, 700]);
-    expect(caixa.tamanho.map((e) => numero(e, env))).toEqual([600, 170]);
+    expect(caixa.origem.map((e) => numero(e, env))).toEqual([0, -200, 700]);
+    expect(caixa.tamanho.map((e) => numero(e, env))).toEqual([600, 200]);
     expect(numero(caixa.espessura, env)).toBe(900);
     expect(caixa.material).toBe('mat_metal');
 
     const porta = f.pecas.find((p) => p.id === 'porta');
     if (!porta) throw new Error('abrigo sem porta');
-    expect(porta.origem.map((e) => numero(e, env))).toEqual([0, -10, 700]);
+    expect(porta.origem.map((e) => numero(e, env))).toEqual([0, -210, 700]);
     expect(porta.tamanho.map((e) => numero(e, env))).toEqual([600, 10]);
     expect(numero(porta.espessura, env)).toBe(900);
     expect(porta.material).toBe('mat_metal');
   });
 
-  it('mangotinho mgt25: entrada em (170, 250, 1200) DN 25 e passagem em (330, 250, 1200)', () => {
+  it('mangotinho mgt25: entrada em (170, 0, 1200) DN 25 e passagem em (330, 0, 1200)', () => {
     const f = porId('fam_inc_hidrante_mangotinho');
     const env = ambiente(f, 'mgt25');
 
@@ -195,19 +195,19 @@ describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padr�
     expect(numero('P', env)).toBe(250);
     expect(numero('hReg', env)).toBe(1200);
 
-    expect(vetor(ligacao(f, 'entrada').posicao, env)).toEqual([170, 250, 1200]);
-    expect(vetor(ligacao(f, 'passagem').posicao, env)).toEqual([330, 250, 1200]);
+    expect(vetor(ligacao(f, 'entrada').posicao, env)).toEqual([170, 0, 1200]);
+    expect(vetor(ligacao(f, 'passagem').posicao, env)).toEqual([330, 0, 1200]);
     expect(numero(ligacao(f, 'entrada').diametro ?? '0', env)).toBe(25);
     expect(ligacao(f, 'passagem').fluxo).toBe('saida');
   });
 
-  it('mangotinho: carretel de 250 × 125 × 350 em (125, 62,5, 975)', () => {
+  it('mangotinho: carretel de 250 × 125 × 350 em (125, −187,5, 975), dentro da caixa na sala', () => {
     const f = porId('fam_inc_hidrante_mangotinho');
     const env = ambiente(f, 'mgt25');
 
     const carretel = f.pecas.find((p) => p.id === 'carretel');
     if (!carretel) throw new Error('mangotinho sem carretel');
-    expect(carretel.origem.map((e) => numero(e, env))).toEqual([125, 62.5, 975]);
+    expect(carretel.origem.map((e) => numero(e, env))).toEqual([125, -187.5, 975]);
     expect(carretel.tamanho.map((e) => numero(e, env))).toEqual([250, 125]);
     expect(numero(carretel.espessura, env)).toBe(350);
     expect(carretel.material).toBe('mat_preto');
@@ -284,19 +284,21 @@ describe('hidrantes e chuveiro automático (ficha M91): símbolo de planta', () 
       const retangulo = simbolo.primitivos.find((p) => p.tipo === 'polilinha');
       if (!retangulo || retangulo.tipo !== 'polilinha') throw new Error(`${f.id} sem retângulo`);
       expect(retangulo.fechada).toBe(true);
+      // Peça de parede tem o corpo em y = −P..0; o registro de recalque (piso/caixa) ocupa y = 0..P.
+      const sinalY = f.hospedagem === 'parede' ? -1 : 1;
       const cantos = retangulo.pontos.map(([x, y]) => [numero(x, env), numero(y, env)]);
       expect(cantos).toEqual([
         [0, 0],
         [numero('L', env), 0],
-        [numero('L', env), numero('P', env)],
-        [0, numero('P', env)],
+        [numero('L', env), sinalY * numero('P', env)],
+        [0, sinalY * numero('P', env)],
       ]);
 
       const texto = simbolo.primitivos.find((p) => p.tipo === 'texto');
       if (!texto || texto.tipo !== 'texto') throw new Error(`${f.id} sem texto`);
       const r = tentar(texto.texto, env);
       expect(r.ok && r.valor).toBe(SIGLA[f.id]);
-      expect(texto.posicao.map((e) => numero(e, env))).toEqual([numero('L', env) / 2, numero('P', env) / 2]);
+      expect(texto.posicao.map((e) => numero(e, env))).toEqual([numero('L', env) / 2, (sinalY * numero('P', env)) / 2]);
     });
   }
 
@@ -305,7 +307,7 @@ describe('hidrantes e chuveiro automático (ficha M91): símbolo de planta', () 
     const env = ambiente(f, 'hid_65');
     const texto = f.simbolos?.[0]?.primitivos.find((p) => p.tipo === 'texto');
     if (!texto || texto.tipo !== 'texto') throw new Error('abrigo sem texto');
-    expect(numero(texto.altura, env)).toBeCloseTo(136, 9);
+    expect(numero(texto.altura, env)).toBeCloseTo(160, 9);
   });
 
   it('chuveiro: círculo de raio L / 2 em (30, 30) e duas diagonais', () => {

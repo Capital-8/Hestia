@@ -131,11 +131,11 @@ export interface OpeningType {
   /** Janela basculante: altura do eixo horizontal como fração do vão (0,2 a 0,8; padrão 0,5, eixo central). */
   tiltAxis?: number;
   /**
-   * A que `width`/`height` se referem (ArchiCAD: Nominal Size Reference; NBR 15930: "80 x 210" é a FOLHA, não o vão): 'opening' (padrão) =
+   * A que `width`/`height` se referem (ArchiCAD: Nominal Size Reference; referência: "80 x 210" é a FOLHA, não o vão): 'opening' (padrão) =
    * o vão; 'leaf' = a folha nominal, e o vão é derivado (folha + `spanGap`). A fonte única está em `openingNominal.ts`.
    */
   nominalRef?: 'opening' | 'leaf';
-  /** Folga do vão sobre a folha com `nominalRef` 'leaf' (m); padrão 0,08 na largura e 0,05 na altura (NBR 15930-2). */
+  /** Folga do vão sobre a folha com `nominalRef` 'leaf' (m); padrão 0,08 na largura e 0,05 na altura. */
   spanGap?: { w: number; h: number };
   /** Porta com vidro: fração da altura da folha ocupada pelo vidro, a partir do topo (0,25 / 0,5 / 0,75; 0,1 a 0,9). */
   glassRatio?: number;
@@ -156,9 +156,9 @@ export interface OpeningType {
    * Esquadria v3 (ferragens e folga da porta). Bloco separado, ao fim do tipo: todos opcionais, com padrão por leitura
    * (`openingHardware.ts`). Janela ignora. Os limites e as famílias que os usam estão em `openingHardware.ts` e `openingSupport.ts`.
    */
-  /** Folga inferior da folha (m): a face inferior sobe do piso (ou da soleira) por este valor. Padrão 0,007 (piso seco; 0,017 úmido; 0,027 com ventilação, NBR 15930-2). */
+  /** Folga inferior da folha (m): a face inferior sobe do piso (ou da soleira) por este valor. Padrão 0,007 (piso seco; 0,017 úmido; 0,027 com ventilação). */
   leafUndercut?: number;
-  /** Altura da maçaneta (m, do piso). Padrão 1,00; NBR 9050 pede 0,80 a 1,10 m (aviso fora da faixa; erro só fora de 0,50 a 1,50). */
+  /** Altura da maçaneta (m, do piso). Padrão 1,00; referência pede 0,80 a 1,10 m (aviso fora da faixa; erro só fora de 0,50 a 1,50). */
   handleHeight?: number;
   /** Distância (m) da borda livre da folha ao eixo da maçaneta. Padrão 0,06. */
   handleInset?: number;

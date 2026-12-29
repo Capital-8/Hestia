@@ -8,12 +8,13 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
 /*
  * Ferramenta Eletroduto (ficha C3): o motor do Tubo com o tipo `eletroduto_pvc_rigido`. Os valores esperados de recuo saem do CATÁLOGO
  * (`ELETRICA_CATALOGO`, estado CONFERIR), nunca de número escrito aqui. O que o catálogo transcrito NÃO tem (curva 45°, tê, junção,
- * redução, tampão; luva DN 32) aparece como aviso, sem peça inventada: os testes abaixo registram o resultado real.
+ * redução, tampão) aparece como aviso, sem peça inventada; a luva DN 32 usa a luva roscável do catálogo: os testes abaixo registram o resultado real.
  */
 
 const TUBO = FAMILIA_ELETRODUTO;
 const CURVA = 'fam_eletrica_curva90';
 const LUVA = 'fam_eletrica_luva';
+const LUVA_ROSCAVEL = 'fam_eletrica_luva_roscavel';
 const CAIXA = 'fam_eletrica_caixa_4x4';
 type Ctx = ReturnType<typeof makeEnv>;
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
@@ -87,8 +88,8 @@ describe('tipo eletroduto_pvc_rigido', () => {
     expect(r).toBeDefined();
     for (const id of [r?.tubo, r?.curva90, r?.luva]) expect(familiaDaBiblioteca(id ?? ''), id).toBeTruthy();
     expect(familiaDaBiblioteca(r?.curva45 ?? ''), r?.curva45).toBeTruthy();
-    // Resultado real do catálogo transcrito (ficha C1): sem tê, junção 45°, redução e tampão elétricos (a curva de 45° entrou depois).
-    expect([r?.te, r?.juncao45, r?.reducao, r?.tampao]).toEqual(['', '', '', '']);
+    // Resultado atual (ficha tubo-pecas-automaticas 031): tê real e redução real do tipo; sem junção 45° nem tampão elétricos.
+    expect([r?.te, r?.juncao45, r?.reducao, r?.tampao]).toEqual(['fam_eletroduto_te_real', '', 'fam_eletroduto_reducao_real', '']);
   });
 
   it('bitola fora do catálogo (DN 40) é recusada com o motivo e nada é criado', () => {
@@ -159,15 +160,16 @@ describe('traço', () => {
     expect(problemas(ctx)).toEqual([]);
   });
 
-  it('luva ausente (DN 32 não tem luva no catálogo): trechos ligados direto e aviso; resultado real do catálogo', () => {
-    const { ctx, msgs, t } = ambiente();
+  it('luva DN 32 usa a luva roscável do catálogo (3/4” a 4”): dois trechos colineares ganham a luva e recuam a bolsa', () => {
+    const { ctx, t } = ambiente();
     opcoesEletroduto.dn = 32;
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     clickAt(t, 2, 0);
     expect(porFamilia(ctx, LUVA)).toHaveLength(0);
-    expect(Ls(ctx, TUBO)).toEqual([1000, 1000]);
-    expect(msgs.at(-1)).toMatch(/não tem as ligações esperadas: trechos ligados direto/);
+    expect(porFamilia(ctx, LUVA_ROSCAVEL)).toHaveLength(1);
+    // Catálogo roscável 1”: C = 46, B = 21,5; recuo de cada lado = 46/2 − 21,5 = 1,5 mm.
+    expect(Ls(ctx, TUBO)).toEqual([998.5, 998.5]);
     expect(problemas(ctx)).toEqual([]);
   });
 
@@ -191,17 +193,17 @@ describe('traço', () => {
     expect(comps(ctx).filter((c) => c.familyId !== TUBO && c.familyId !== 'fam_eletroduto_curva45')).toHaveLength(0);
   });
 
-  it('peça ausente: tê não existe no catálogo; derivação no meio do eletroduto BLOQUEIA com motivo e sugestão de caixa, nada gravado', () => {
+  it('derivação no meio do eletroduto gera o tê real do tipo e divide o trecho, rede limpa', () => {
     const { ctx, msgs, t } = ambiente();
     clickAt(t, 0, 0);
     clickAt(t, 2, 0);
     t.cancel();
     clickAt(t, 1, 1);
     clickAt(t, 1, 0);
-    expect(porFamilia(ctx, TUBO)).toHaveLength(1);
-    expect(Ls(ctx, TUBO)).toContain(2000);
-    expect(comps(ctx).filter((c) => c.familyId !== TUBO)).toHaveLength(0);
-    expect(msgs.at(-1)).toMatch(/não tem tê/);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletroduto_te_real')).toHaveLength(1);
+    expect(porFamilia(ctx, TUBO)).toHaveLength(3);
+    expect(msgs.at(-1)).not.toMatch(/Bloqueado/);
+    expect(problemas(ctx)).toEqual([]);
   });
 });
 
@@ -264,16 +266,17 @@ describe('caixas como nós', () => {
     expect(abertas.every((d) => d.elementId === comps(ctx)[0]?.id)).toBe(true);
   });
 
-  it('bitola que não casa com a entrada da caixa (DN 25 contra 20) não liga e avisa; resultado real: a entrada do catálogo é de DN 20', () => {
-    const { ctx, msgs, t } = ambiente();
+  it('bitola diferente (DN 25 contra 20) liga na entrada da caixa com a redução do tipo e a rede fica limpa', () => {
+    const { ctx, t } = ambiente();
     const cx1 = caixa(ctx, 'cx1', 0, 0);
     const p = entrada(ctx, cx1, 'd');
     opcoesEletroduto.dn = 25;
     opcoesEletroduto.z = p.z;
     clickAt(t, p.x + 1, p.y);
     clickAt(t, p.x, p.y);
-    expect(Object.keys((ctx.store.project.elements['cx1'] as Component).ligacoes ?? {})).toHaveLength(0);
-    expect(msgs.at(-1)).toMatch(/ao lado da entrada da caixa, mas não ligou/);
+    expect(Object.keys((ctx.store.project.elements['cx1'] as Component).ligacoes ?? {})).toHaveLength(1);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletroduto_reducao_real')).toHaveLength(1);
+    expect(problemas(ctx)).toEqual([]);
   });
 });
 

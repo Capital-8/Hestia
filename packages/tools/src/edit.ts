@@ -1,8 +1,8 @@
 import { add, applyTransform, dist, dot, norm, openingSymbolPaths, perp, sub, type Transform, type Vec2 } from '@hestia/geom';
 import { frameOfWall, openingGeometry } from '@hestia/engine';
 import {
-  beamPolygon, brisePecasMundo, columnPolygon, findBeamType, findColumnType, findFootingType, footingPolygon, isBeam, isBrise, isCad, isColumn,
-  isFloor, isFooting, isFurniture, isLot, isMass, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isTerrain, isTerrainRegion, isWall,
+  beamPolygon, brisePecasMundo, columnPolygon, findBeamType, findColumnType, findFootingType, findPileType, footingPolygon, pilePolygon, isBeam, isBrise, isEspalhamento, isPlanta, isCad, isColumn,
+  isFloor, isFooting, isPile, isFurniture, isLot, isMass, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isTerrain, isTerrainRegion, isTrepadeira, isWall,
   mapaDeIdsDeGuardaCorpos, newId,
   sectionLabelOf, sectionPath, viewIdsIn, viewTransformCommands, type Command, type Id, type Project,
 } from '@hestia/model';
@@ -23,11 +23,11 @@ import { ghostGuardaCorpos, selectedGuardaCorpos } from './guardaCorpoEdicao.ts'
 import { comandosCopiaTerreno, ghostTerreno, selectedTerrenosComRegioes } from './terrainHandles.ts';
 import { comandosCopiaRegioes, regioesSozinhas } from './terrainRegionHandles.ts';
 import { ghostLote, selectedLots } from './lotHandles.ts';
-import { selectedBeams, selectedColumns, selectedFootings } from './structuralPick.ts';
+import { selectedBeams, selectedColumns, selectedFootings, selectedPiles } from './structuralPick.ts';
 import type { PreviewItem, ToolEnv } from './types.ts';
 import { langOf, t as translate } from './i18n.ts';
 
-export { selectedBeams, selectedColumns, selectedFootings } from './structuralPick.ts';
+export { selectedBeams, selectedColumns, selectedFootings, selectedPiles } from './structuralPick.ts';
 
 /** Paredes dentro da seleção (aberturas selecionadas acompanham o anfitrião). */
 export const selectedWalls = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isWall(p.elements[id]));
@@ -37,9 +37,22 @@ export const selectedOpenings = (p: Project, ids: Id[]): Id[] => ids.filter((id)
 export const selectedFurnitures = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isFurniture(p.elements[id]));
 export const selectedCads = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isCad(p.elements[id]));
 export const selectedBrises = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isBrise(p.elements[id]));
+/** Plantas, espalhamentos e trepadeiras (movem, giram, espelham, copiam e entram na matriz/alinhar). */
+export const selectedVegetacao = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isPlanta(p.elements[id]) || isEspalhamento(p.elements[id]) || isTrepadeira(p.elements[id]));
+/** Paredes hospedeiras das trepadeiras selecionadas (a trepadeira acompanha a parede em qualquer transformação). */
+const hospedeirasDeTrepadeira = (p: Project, ids: Id[]): Id[] => {
+  const out: Id[] = [];
+  for (const id of ids) {
+    const e = p.elements[id];
+    if (!isTrepadeira(e) || !isWall(p.elements[e.hostId]) || ids.includes(e.hostId) || out.includes(e.hostId)) continue;
+    out.push(e.hostId);
+  }
+  return out;
+};
 /** Paredes, pisos, lajes, telhados, massas, terreno (com as suas regiões; a região sozinha também), lote e CAD: o que o comando 'transform' move, gira, espelha e copia (aberturas seguem o anfitrião). */
 export const selectedMovables = (p: Project, ids: Id[]): Id[] => [
   ...selectedWalls(p, ids),
+  ...hospedeirasDeTrepadeira(p, ids),
   ...selectedFloors(p, ids),
   ...selectedSlabs(p, ids),
   ...selectedRoofs(p, ids),
@@ -50,9 +63,11 @@ export const selectedMovables = (p: Project, ids: Id[]): Id[] => [
   ...selectedFurnitures(p, ids),
   ...selectedGuardaCorpos(p, ids),
   ...selectedBrises(p, ids),
+  ...selectedVegetacao(p, ids),
   ...selectedColumns(p, ids),
   ...selectedBeams(p, ids),
   ...selectedFootings(p, ids),
+  ...selectedPiles(p, ids),
   ...selectedMasses(p, ids),
   ...selectedTerrenosComRegioes(p, ids),
   ...regioesSozinhas(p, ids),
@@ -106,7 +121,11 @@ export function makeIdMap(p: Project, ids: Id[]): Record<Id, Id> {
     else if (isColumn(e)) map[id] = newId('col');
     else if (isBeam(e)) map[id] = newId('bm');
     else if (isBrise(e)) map[id] = newId('br');
+    else if (isPlanta(e)) map[id] = newId('pl');
+    else if (isEspalhamento(e)) map[id] = newId('es');
+    else if (isTrepadeira(e)) map[id] = newId('tr');
     else if (isFooting(e)) map[id] = newId('ft');
+    else if (isPile(e)) map[id] = newId('pe');
     else if (isMass(e)) map[id] = newId('ms');
   }
   for (const e of Object.values(p.elements)) {
@@ -186,9 +205,31 @@ export function ghostBands(p: Project, wallIds: Id[], t: Transform): PreviewItem
       for (const peca of brisePecasMundo(p, fl)) out.push({ kind: 'polygon', ring: peca.poligono.map((q) => applyTransform(t, q)), dashed: true });
       continue;
     }
+    if (isPlanta(fl)) {
+      const r = fl.copa / 2;
+      out.push({ kind: 'polygon', ring: Array.from({ length: 24 }, (_, i) => applyTransform(t, { x: fl.at.x + Math.cos((i / 24) * Math.PI * 2) * r, y: fl.at.y + Math.sin((i / 24) * Math.PI * 2) * r })), dashed: true });
+      continue;
+    }
+    if (isEspalhamento(fl)) {
+      const pts = fl.tracado.map((q) => applyTransform(t, q));
+      if (fl.forma === 'regiao') out.push({ kind: 'polygon', ring: pts, dashed: true });
+      else for (let i = 1; i < pts.length; i++) out.push({ kind: 'line', a: pts[i - 1]!, b: pts[i]!, dashed: true });
+      continue;
+    }
+    if (isTrepadeira(fl)) {
+      const w = p.elements[fl.hostId];
+      if (isWall(w)) out.push({ kind: 'line', a: applyTransform(t, w.a), b: applyTransform(t, w.b), dashed: true });
+      continue;
+    }
     if (isFooting(fl)) {
       const type = findFootingType(p, fl.typeId);
       const poly = footingPolygon(fl, type);
+      out.push({ kind: 'polygon', ring: poly.map((q) => applyTransform(t, q)), dashed: true });
+      continue;
+    }
+    if (isPile(fl)) {
+      const type = findPileType(p, fl.typeId);
+      const poly = pilePolygon(fl, type);
       out.push({ kind: 'polygon', ring: poly.map((q) => applyTransform(t, q)), dashed: true });
       continue;
     }

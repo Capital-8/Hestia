@@ -42,9 +42,16 @@ function ligacaoDa(p: Project, c: Component, ligacaoId: string): Ligacao {
   return l;
 }
 
-/** Sistema a que a instância já pertence (o primeiro, em ordem de ligação), ou `undefined`. */
-function sistemaDaInstancia(c: Component): Id | undefined {
-  for (const cx of Object.values(c.ligacoes ?? {})) if (cx.sistemaId !== undefined) return cx.sistemaId;
+/** Sistema a que a instância já pertence pelas portas do domínio da conexão nova (ignora portas de outros domínios, como a água fria num vaso que também tem esgoto), ou `undefined`. */
+function sistemaDaInstancia(p: Project, c: Component, dominios: readonly string[]): Id | undefined {
+  const fam = p.componentFamilies?.[c.familyId];
+  for (const [portaId, cx] of Object.entries(c.ligacoes ?? {})) {
+    if (cx.sistemaId === undefined) continue;
+    const porta = fam?.ligacoes?.find((l) => l.id === portaId);
+    // Porta de domínio diferente da conexão nova não define o sistema dela.
+    if (porta !== undefined && !dominios.includes(porta.dominio)) continue;
+    return cx.sistemaId;
+  }
   return undefined;
 }
 
@@ -125,10 +132,22 @@ function conectar(p: Project, c: Extract<MepCommand, { type: 'connectComponents'
   const lb = ligacaoDa(p, b, c.ligacaoB);
   if (a.ligacoes?.[c.ligacaoA]) throw new Error(`A ligação "${c.ligacaoA}" do componente ${a.id} já está conectada.`);
   if (b.ligacoes?.[c.ligacaoB]) throw new Error(`A ligação "${c.ligacaoB}" do componente ${b.id} já está conectada.`);
+  // Mesmo sistema/domínio: tubos de domínios diferentes nunca se unem, mesmo antes de existir um sistema no projeto; `aceita` nos
+  // dois lados é a única exceção explícita das famílias MEP antigas.
+  const famA = p.componentFamilies?.[a.familyId];
+  const famB = p.componentFamilies?.[b.familyId];
+  const ehTubo = (f: Familia | undefined): boolean =>
+    f !== undefined && (f.categoria === 'tubulacao' || f.categoria === 'eletroduto' || (f.corpos?.some((corpo) => corpo.papel === 'tubo') ?? false));
+  const aceitaCruzado = (la.aceita ?? []).includes(lb.dominio) && (lb.aceita ?? []).includes(la.dominio);
+  if ((ehTubo(famA) || ehTubo(famB)) && la.dominio !== lb.dominio && !aceitaCruzado) {
+    throw new Error('Não é possível fundir sistemas de domínios diferentes.');
+  }
 
-  // Sistema: o de `a` vira o de `b` quando diferem; sem nenhum, nasce um do domínio da ligação de `a`.
-  const sa = sistemaDaInstancia(a);
-  const sb = sistemaDaInstancia(b);
+  // Sistema: o de `a` vira o de `b` quando diferem; sem nenhum, nasce um do domínio da ligação de `a`. Num aparelho que
+  // serve dois sistemas (água fria e esgoto, por exemplo), só conta o sistema do domínio desta conexão.
+  const dominiosConexao = la.dominio === lb.dominio ? [la.dominio] : [la.dominio, lb.dominio];
+  const sa = sistemaDaInstancia(p, a, dominiosConexao);
+  const sb = sistemaDaInstancia(p, b, dominiosConexao);
   const sistemas = { ...(p.sistemasMep ?? {}) };
   if (sa !== undefined && !sistemas[sa]) throw new Error('Sistema de MEP inexistente: ' + sa);
   if (sb !== undefined && !sistemas[sb]) throw new Error('Sistema de MEP inexistente: ' + sb);
@@ -146,9 +165,10 @@ function conectar(p: Project, c: Extract<MepCommand, { type: 'connectComponents'
     fundirSistemas(p, sa, sb);
   }
 
-  // Propagação de bitola, calculada antes de qualquer gravação (as duas pontas leem os valores de antes).
-  const da = diametroMm(p, a, la);
-  const db = diametroMm(p, b, lb);
+  // Propagação de bitola, calculada antes de qualquer gravação (as duas pontas leem os valores de antes). Só resolve o
+  // diâmetro de uma ponta quando a ligação da outra efetivamente propaga parâmetro: sem `propagaParametro` o valor não é lido.
+  const da = lb.propagaParametro !== undefined ? diametroMm(p, a, la) : undefined;
+  const db = la.propagaParametro !== undefined ? diametroMm(p, b, lb) : undefined;
 
   a.ligacoes = { ...(a.ligacoes ?? {}), [c.ligacaoA]: { componenteId: b.id, ligacaoId: c.ligacaoB, sistemaId: alvo } };
   b.ligacoes = { ...(b.ligacoes ?? {}), [c.ligacaoB]: { componenteId: a.id, ligacaoId: c.ligacaoA, sistemaId: alvo } };

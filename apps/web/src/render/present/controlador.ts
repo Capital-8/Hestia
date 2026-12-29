@@ -21,6 +21,8 @@ import {
   type OpcoesCanal,
   type QuadroPrevia,
 } from '../preview/channel.ts';
+import { MEDICAO_ATIVA } from '../medicao/flag.ts';
+import { sonda } from '../medicao/sonda.ts';
 import { MedidorFps, relogioApresentacaoPadrao } from './fps.ts';
 import { AgendadorHud } from './hud.ts';
 import type { ApresentadorPrevia } from './frame.ts';
@@ -236,7 +238,9 @@ export class ControladorApresentacao {
     if (geracao === this.ultimaGeracao && this.ultimoFrameId !== null && quadro.frameId <= this.ultimoFrameId) {
       return false;
     }
+    const chegada = MEDICAO_ATIVA ? (sonda.atual?.chegou() ?? 0) : 0;
     if (!this.apresentador.desenhar(quadro)) return false;
+    if (MEDICAO_ATIVA) sonda.atual?.desenhado(quadro, chegada);
     this.ultimoFrameId = quadro.frameId;
     this.ultimaGeracao = geracao;
     ultimoQuadro = { sessao: this.sessao, quadro };

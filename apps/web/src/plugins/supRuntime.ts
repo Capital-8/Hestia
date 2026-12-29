@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- integração da plataforma de plugins (portas, jobs, eventos, webview) num módulo puro. */
 /**
  * Núcleo de integração dos suplementos (ADR 0057, spec 08 §7): junta instalador, carregador, registro de contribuições,
  * portas do modelo (fase C), Worker de script e executor de ações. Sem React e sem acesso global: tudo entra por
@@ -8,10 +9,14 @@
  */
 import {
   CAPABILITY_REQUIRES_V2,
+  type CapabilityV2,
   type ContributionRegistry,
+  type GeometryPort,
   type PluginText,
   resolveLimits,
   type ModelPort,
+  type OverlayPort,
+  type ScriptJobHooks,
   type ScriptLimits,
   type PluginDataPort,
   type WorkerLike,
@@ -26,11 +31,16 @@ import { Installer, type InstallResult, type PackageStore } from './installer.ts
 import { PluginLoader, type SupState } from './loader.ts';
 import { PluginLog } from './pluginLog.ts';
 import { dataSpaceInfo, type DataSpaceInfo } from './supManage.ts'; // SUPLEMENTOS: fase J
-import type { ContentOffer } from '@hestia/model'; // SUPLEMENTOS: fase G
+import type { ContentOffer, ProjectStore } from '@hestia/model'; // SUPLEMENTOS: fase G + eventos (store do modelo)
 import { contentOffers } from './contentBridge.ts'; // SUPLEMENTOS: fase G
+import { JobManager, setPluginJobManager } from './jobs.ts'; // PLATAFORMA: jobs em segundo plano
+import { ModelEventBroker } from './modelEvents.ts'; // PLATAFORMA: eventos do modelo/updaters
+import { setWebviewHostProvider } from './webviewBridge.ts'; // PLATAFORMA: painel webview sandbox
 import { setPluginActionExecutor, type PluginActionExecutor } from './registry.ts';
-import { registrySink, scriptPortsFactory, validateManifestForInstall } from './supSink.ts';
+import { registrySink, scriptPortsFactory, validateManifestForInstall, type ScriptSceneSource } from './supSink.ts';
+import type { FsPort } from '@hestia/plugin-api/src/fsPort.ts';
 import { openPluginTool, type ToolBridgeDeps } from './toolBridge.ts'; // SUPLEMENTOS (fase H)
+import { blockReason, type CatalogIndex } from './catalog.ts'; // S14: bloqueio ativo do catálogo
 
 /** O que o usuário escolheu instalar. */
 export type InstallSource = { kind: 'package'; bytes: Uint8Array } | { kind: 'folder'; files: readonly ZipEntryData[] };
@@ -50,6 +60,8 @@ export interface SupplementRow {
   source: 'package' | 'folder';
   state: SupState;
   detail?: string;
+  /** Motivo do bloqueio no catálogo (desativado ao iniciar/ativar mesmo sem abrir a aba do catálogo). */
+  blockedReason?: string;
   /** Fase J: autor, versão do formato dos dados e instante da instalação (ms desde 1970, UTC). */
   author?: string;
   dataSchema: number;
@@ -68,6 +80,8 @@ export interface HandlerResult {
 export interface SupNotice {
   kind: 'handler-error' | 'failed' | 'unsupported';
   pluginName?: string;
+  /** Motivo completo da falha (mostrado no aviso do kit); a barra de estado continua com a frase curta. */
+  detail?: string;
 }
 
 export interface SupplementRuntimeOptions {
@@ -77,6 +91,21 @@ export interface SupplementRuntimeOptions {
   /** Portas da fase C (modelo e dados do suplemento). */
   model: ModelPort;
   data: PluginDataPort;
+  /**
+   * Plataforma (docs/plugins/11): fonte da cena tesselada para `ctx.scene` (`scene.read`) e para o input `scene` do
+   * exportador. Ausente = `ctx.scene` não existe e o exportador não recebe `scene`.
+   */
+  scene?: ScriptSceneSource;
+  /**
+   * Plataforma (docs/plugins/11): porta de arquivos mediados pelo usuário (`ctx.fs`, `io.file`). Ausente = `ctx.fs`
+   * não existe e `fs.*` fica `unavailable`.
+   */
+  fs?: FsPort;
+  /**
+   * Plataforma (docs/plugins/11): porta de geometria/consultas espaciais e kernel 2D (`ctx.geometry`).
+   * Ausente = `ctx.geometry` não existe no Worker.
+   */
+  geometry?: GeometryPort;
   /** ADR 0060: portas de ação, sessão e captura do script (`ctx.actions/session/capture`). Ausente = sem elas. */
   actionDeps?: PluginActionDeps;
   /** ADR 0060: publica as ações contribuídas no catálogo do host. Ausente = só as contribuições de interface. */
@@ -100,9 +129,20 @@ export interface SupplementRuntimeOptions {
   tools?: Pick<ToolBridgeDeps, 'start' | 'text' | 'message'>;
   /** Fase I: prévia confirmável de lotes propostos por handlers (`{ proposal }`). Ausente = a proposta cai no resultado comum. */
   batch?: { version: () => number; undo: () => void; onOutcome?: (o: BatchOutcome) => void };
+  /**
+   * Plataforma (docs/plugins/11): store do modelo para o broker de eventos (`ctx.events` / `events.model`).
+   * Sem ele `ctx.events` fica `unavailable`. O app passa `editor.store`.
+   */
+  eventStore?: ProjectStore;
+  /** Emissor de ids do host (o mesmo do `ModelPort`) para validar ids novos nas reações de eventos. */
+  modelIssuer?: { has(pluginId: string, id: string): boolean };
+  /** Porta de sobreposição efêmera `view.overlay` (`ctx.overlay`); o app injeta `overlayStore`. */
+  overlays?: OverlayPort;
+  /** Releitura do índice do catálogo para bloqueio ativo (tempo curto; `null` sem rede). */
+  catalogBlockProvider?: () => Promise<CatalogIndex | null>;
 }
 
-export type ApproveResult = { ok: true; state: SupState } | { ok: false; code: 'unknown' | 'missing_dependency' | 'not_requested' | 'activation_failed'; detail?: string };
+export type ApproveResult = { ok: true; state: SupState } | { ok: false; code: 'unknown' | 'missing_dependency' | 'not_requested' | 'activation_failed' | 'blocked'; detail?: string };
 
 const isTxt = (v: unknown): v is PluginText =>
   typeof v === 'string' || (typeof v === 'object' && v !== null && typeof (v as { pt?: unknown }).pt === 'string' && typeof (v as { en?: unknown }).en === 'string');
@@ -144,21 +184,60 @@ export class SupplementRuntime {
   readonly installer: Installer;
   /** Importar e exportar de suplementos (fase F). */
   readonly io: IoBridge;
+  /** Plataforma: gerenciador de jobs em segundo plano (`jobs.run`). */
+  readonly jobs: JobManager;
+  /** Plataforma: broker de eventos/updaters do modelo (`events.model`); null sem `eventStore`. */
+  readonly events: ModelEventBroker | null;
   /** Prévia confirmável de lotes propostos por suplementos de IA (fase I); null se o app não ligou o desfazer. */
   readonly batch: BatchPreview | null;
   private rows: SupplementRow[] = [];
   private readonly subs = new Set<() => void>();
   private readonly infos = new Map<string, PluginInfo>();
   private readonly details = new Map<string, string>();
+  private readonly blocked = new Map<string, string>();
   private readonly pending = new Set<Promise<unknown>>();
 
   constructor(private readonly o: SupplementRuntimeOptions) {
     this.log = o.log ?? new PluginLog();
     o.setInfoResolver?.((id) => this.infos.get(id) ?? { name: id, dataSchema: 1, version: '' });
+    // Plataforma: jobs em segundo plano (`jobs.run`). O JobManager chama `cancelJob` no Worker do plugin;
+    // `start`/progresso/resultado do Worker chegam pelos ganchos do ScriptHost (ver `jobHooks`).
+    this.jobs = new JobManager({
+      sendCancel: (pluginId, jobId) => {
+        if (!this.loader.cancelJob(pluginId, jobId)) this.jobs.finish(jobId, false, undefined);
+      },
+      log: (level, text) => this.log.append('hestia', level, text),
+    });
+    try {
+      setPluginJobManager(this.jobs);
+    } catch {
+      /* UI é opcional em testes/nódulo */
+    }
+    // Plataforma: broker de eventos do modelo (`events.model`). O `deliver` entrega ao Worker do plugin e devolve
+    // a reação; o broker valida e aplica como um passo de desfazer.
+    this.events = o.eventStore
+      ? new ModelEventBroker({
+          store: o.eventStore,
+          deliver: (pluginId, event, payload) => this.loader.dispatchEvent(pluginId, event, payload),
+          hasWrite: (pluginId) => o.registry.isGranted(pluginId, 'model.write') && o.registry.isGranted(pluginId, 'model.read'),
+          ...(o.modelIssuer ? { issuer: o.modelIssuer } : {}),
+          pluginInfo: (pluginId) => {
+            const info = this.infos.get(pluginId);
+            return info ? { name: info.name, dataSchema: info.dataSchema, version: info.version } : { name: pluginId };
+          },
+          log: (level, text) => this.log.append('hestia', level, text),
+        })
+      : null;
     this.loader = new PluginLoader({
       store: o.store,
       log: this.log,
       createWorker: o.createWorker,
+      jobs: (pluginId) => this.jobHooks(pluginId),
+      onPluginStop: (pluginId) => {
+        this.events?.clearPlugin(pluginId);
+        this.o.overlays?.clearPlugin(pluginId);
+        this.jobs.failAllOfPlugin(pluginId, 'suplemento encerrado');
+      },
       contributions: registrySink(
         o.registry,
         (id, info) => {
@@ -173,7 +252,14 @@ export class SupplementRuntime {
         },
       ),
       ports: (id, grants) => {
-        const base = scriptPortsFactory(o.model, o.data)(id, grants);
+        const extras = {
+          ...(o.scene ? { scene: o.scene } : {}),
+          ...(o.fs ? { fs: o.fs } : {}),
+          ...(o.geometry ? { geometry: o.geometry } : {}),
+          ...(this.events ? { events: this.events } : {}),
+          ...(o.overlays ? { overlays: o.overlays } : {}),
+        };
+        const base = scriptPortsFactory(o.model, o.data, extras)(id, grants);
         return o.actionDeps ? { ...base, ...scriptActionPorts(o.actionDeps, id, grants) } : base;
       },
       ...(o.defer ? { defer: o.defer } : {}),
@@ -183,11 +269,12 @@ export class SupplementRuntime {
       registry: o.registry,
       call: (id, handler, args) => this.loader.call(id, handler, args),
       model: o.model,
+      ...(o.scene ? { scene: () => o.scene!.read() } : {}),
       deliver: o.deliver ?? (() => Promise.reject(new Error('entrega de arquivo indisponível'))),
       nameOf: (id) => this.infos.get(id)?.name ?? id,
       log: (id, level, text) => this.log.append(id, level, text),
       ...(o.onIo ? { onOutcome: o.onIo } : {}),
-      onHandlerError: (id) => this.o.notify?.({ kind: 'handler-error', pluginName: this.infos.get(id)?.name ?? id }),
+      onHandlerError: (id, detail) => this.o.notify?.({ kind: 'handler-error', pluginName: this.infos.get(id)?.name ?? id, ...(detail ? { detail } : {}) }),
     });
     const b = o.batch;
     this.batch = b ? new BatchPreview({
@@ -199,6 +286,53 @@ export class SupplementRuntime {
       ...(b.onOutcome ? { onOutcome: b.onOutcome } : {}),
     }) : null;
     this.installer = new Installer({ store: o.store, validateManifest: validateManifestForInstall });
+    // Plataforma: registra o provedor do painel webview sandbox (docs/plugins/11). O iframe só fala com este
+    // mediador, que confere capability e encaminha aos métodos permitidos (nunca ao editor/Tauri).
+    try {
+      setWebviewHostProvider({
+        files: async (pluginId) => (await o.store.get(pluginId))?.files ?? null,
+        methods: (pluginId) => ({
+          'model.read': () => o.model.read(),
+          'model.apply': (params) => o.model.apply(pluginId, params.label || 'webview', params.commands),
+          'jobs.list': () => this.jobs.list(pluginId),
+          'jobs.cancel': (params) => {
+            const id = params && typeof params === 'object' && !Array.isArray(params) && typeof (params as { id?: unknown }).id === 'string'
+              ? (params as { id: string }).id
+              : '';
+            // Só cancela job do PRÓPRIO suplemento: o painel de um plugin não derruba tarefas de outro.
+            return id && this.jobs.list(pluginId).some((j) => j.id === id) ? this.jobs.cancel(id) : false;
+          },
+          'plugin.call': (params) => this.loader.call(pluginId, params.handler, params.args ?? []),
+        }),
+        isGranted: (pluginId, capability) => o.registry.isGranted(pluginId, capability as CapabilityV2),
+        log: (pluginId, level, text) => this.log.append(pluginId, level, text),
+      });
+    } catch {
+      /* provedor de webview é opcional; nunca derruba o runtime */
+    }
+  }
+
+  /** Ganchos de `ctx.jobs` para o ScriptHost do plugin: cria/atualiza/conclui no JobManager. */
+  private jobHooks(pluginId: string): ScriptJobHooks {
+    return {
+      start: (name, timeoutMs, started) => {
+        try {
+          const r = this.jobs.create(pluginId, name, {
+            ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+            onStarted: (jobId) => started(jobId),
+          });
+          return r.ok ? { ok: true } : { ok: false, error: r.error };
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : String(e) };
+        }
+      },
+      progress: (jobId, progress) => {
+        this.jobs.updateProgress(jobId, progress);
+      },
+      finish: (jobId, ok, value, error) => {
+        this.jobs.finish(jobId, ok, ok ? value : error ?? 'falha');
+      },
+    };
   }
 
   // ---- estado observável (useSyncExternalStore da tela) ----
@@ -237,6 +371,7 @@ export class SupplementRuntime {
             id: m.id, name: m.name, version: m.version, runtime: m.runtime, requested: [...m.capabilities], grants: [...p.grants],
             enabled: p.enabled, source: p.source, state: this.loader.state(m.id) ?? (p.enabled ? 'installed' : 'disabled'),
             ...(desc ? { description: desc } : {}), ...(detail ? { detail } : {}),
+            ...(this.blocked.has(m.id) ? { blockedReason: this.blocked.get(m.id)! } : {}),
           };
         })
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -253,17 +388,93 @@ export class SupplementRuntime {
     void this.refresh();
   }
 
+  // ---- bloqueio ativo do catálogo (S14) ----
+
+  /** Releitura do índice com guarda de tempo: nunca lança e devolve `null` sem rede. */
+  private async catalogIndexForBlock(): Promise<CatalogIndex | null> {
+    const provider = this.o.catalogBlockProvider;
+    if (!provider) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 3500);
+      });
+      const index = await Promise.race([
+        Promise.resolve().then(provider).catch(() => null),
+        timeout,
+      ]);
+      return index;
+    } catch {
+      return null;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
+  /** Confere o bloqueio ao ativar: se bloqueado, desativa/guarda desativado, avisa no log e devolve o motivo. */
+  private async guardActivation(id: string, version: string): Promise<string | null> {
+    const index = await this.catalogIndexForBlock();
+    const reason = index ? blockReason(index, id, version) : null;
+    if (reason === null) {
+      this.blocked.delete(id);
+      return null;
+    }
+    this.blocked.set(id, reason);
+    try {
+      const pkg = await this.o.store.get(id);
+      if (pkg?.enabled) await this.o.store.put(id, { ...pkg, enabled: false });
+    } catch {
+      /* armazenamento indisponível: segue desativando em memória */
+    }
+    const st = this.loader.state(id);
+    if (st === 'active' || st === 'needs-grant') await this.loader.deactivate(id);
+    this.log.append(id, 'warn', `bloqueado no catálogo: ${reason}; ativação recusada`);
+    await this.refresh();
+    return reason;
+  }
+
+  /** No início do app, relê o índice (curto) e desativa os bloqueados antes de carregar os Workers. */
+  private async applyCatalogBlocksAtBoot(): Promise<void> {
+    const index = await this.catalogIndexForBlock();
+    if (!index) return; // sem rede: nada muda
+    let all: Awaited<ReturnType<PackageStore['list']>> = [];
+    try {
+      all = await this.o.store.list();
+    } catch {
+      return;
+    }
+    for (const pkg of all) {
+      const id = pkg?.manifest?.id;
+      if (typeof id !== 'string') continue;
+      const reason = blockReason(index, id, pkg.manifest.version);
+      if (reason === null) {
+        this.blocked.delete(id);
+        continue;
+      }
+      this.blocked.set(id, reason);
+      if (pkg.enabled) {
+        try {
+          await this.o.store.put(id, { ...pkg, enabled: false });
+        } catch {
+          /* armazenamento indisponível: o loadAll confere de novo? mantém estado em memória */
+        }
+      }
+      this.log.append(id, 'warn', `bloqueado no catálogo: ${reason}; plugin desativado ao iniciar`);
+    }
+  }
+
   // ---- ciclo de vida ----
 
-  /** Abertura do app: carrega os suplementos habilitados DEPOIS da primeira pintura, cada um com try/catch. */
+  /** Abertura do app: aplica bloqueios do catálogo e carrega os habilitados DEPOIS da primeira pintura. */
   async boot(): Promise<void> {
+    if (this.o.catalogBlockProvider) await this.applyCatalogBlocksAtBoot();
     await this.loader.loadAll();
     await this.refresh();
   }
 
-  /** Instala (valida e guarda). NÃO ativa, NÃO concede e NÃO executa nada. */
-  async install(src: InstallSource): Promise<InstallResult> {
-    const r = src.kind === 'package' ? await this.installer.installBytes(src.bytes) : await this.installer.installFolder(src.files);
+  /** Instala (valida e guarda). NÃO ativa, NÃO concede e NÃO executa nada. `expectId` recusa pacote de outro suplemento. */
+  async install(src: InstallSource, expectId?: string): Promise<InstallResult> {
+    const r = src.kind === 'package' ? await this.installer.installBytes(src.bytes, expectId) : await this.installer.installFolder(src.files, expectId);
     if (r.ok) this.log.append(r.id, 'info', 'instalado (aguardando revisão de permissões)');
     await this.refresh();
     return r;
@@ -280,6 +491,8 @@ export class SupplementRuntime {
       const set = new Set(grants);
       const bad = checkGrants(pkg.manifest.capabilities, set);
       if (bad) return bad;
+      const bloqueio = await this.guardActivation(id, pkg.manifest.version);
+      if (bloqueio !== null) return { ok: false, code: 'blocked', detail: bloqueio };
       await this.loader.setGrants(id, [...set]);
       const state = this.loader.state(id) === 'active' ? 'active' : await this.loader.activate(id);
       await this.refresh();
@@ -300,6 +513,11 @@ export class SupplementRuntime {
       const set = new Set(grants);
       const bad = checkGrants(pkg.manifest.capabilities, set);
       if (bad) return bad;
+      const ativavel = pkg.enabled || this.loader.state(id) === 'active' || this.loader.state(id) === 'needs-grant';
+      if (ativavel) {
+        const bloqueio = await this.guardActivation(id, pkg.manifest.version);
+        if (bloqueio !== null) return { ok: false, code: 'blocked', detail: bloqueio };
+      }
       const state = await this.loader.setGrants(id, [...set]);
       await this.refresh();
       this.log.append(id, 'info', `permissões atualizadas: ${[...set].join(', ') || 'nenhuma'}`);
@@ -317,8 +535,12 @@ export class SupplementRuntime {
     const was = (await this.o.store.get(id))?.enabled ?? false;
     const r = src.kind === 'package' ? await this.installer.installBytes(src.bytes, id) : await this.installer.installFolder(src.files, id);
     if (r.ok) {
-      this.log.append(id, 'info', `atualizado de ${r.previousVersion ?? '?'} para ${(await this.o.store.get(id))?.manifest.version ?? '?'}`);
-      if (was) await this.loader.activate(id);
+      const atualizado = await this.o.store.get(id);
+      this.log.append(id, 'info', `atualizado de ${r.previousVersion ?? '?'} para ${atualizado?.manifest.version ?? '?'}`);
+      if (was) {
+        const bloqueio = atualizado ? await this.guardActivation(id, atualizado.manifest.version) : null;
+        if (bloqueio === null) await this.loader.activate(id);
+      }
     }
     await this.refresh();
     return r;
@@ -340,14 +562,20 @@ export class SupplementRuntime {
   }
 
   async setEnabled(id: string, on: boolean): Promise<void> {
-    if (on) await this.loader.activate(id);
-    else await this.loader.deactivate(id);
+    if (on) {
+      const pkg = await this.o.store.get(id);
+      const bloqueio = pkg ? await this.guardActivation(id, pkg.manifest.version) : null;
+      if (bloqueio === null) await this.loader.activate(id);
+    } else {
+      await this.loader.deactivate(id);
+    }
     await this.refresh();
   }
 
   async uninstall(id: string): Promise<void> {
     await this.loader.uninstall(id);
     this.details.delete(id);
+    this.blocked.delete(id);
     await this.refresh();
   }
 
@@ -367,7 +595,7 @@ export class SupplementRuntime {
       const code = (e as { code?: string }).code ?? 'error';
       const message = e instanceof Error ? e.message : String(e);
       this.log.append(pluginId, 'error', `ação "${handler}" falhou: ${message}`);
-      this.o.notify?.({ kind: 'handler-error', pluginName: name });
+      this.o.notify?.({ kind: 'handler-error', pluginName: name, ...(message ? { detail: message } : {}) });
       void this.refresh();
       return { ok: false, code, message };
     }
@@ -386,8 +614,9 @@ export class SupplementRuntime {
       }, pluginId, toolId, values, resolveLimits(pkg?.manifest.limits as Partial<ScriptLimits> | undefined).maxCommandsPerAction);
       if (!r?.ok) this.o.notify?.({ kind: 'unsupported', pluginName: name });
     } catch (e) {
-      this.log.append(pluginId, 'error', `ferramenta "${toolId}" não abriu: ${e instanceof Error ? e.message : String(e)}`);
-      this.o.notify?.({ kind: 'handler-error', pluginName: name });
+      const detail = e instanceof Error ? e.message : String(e);
+      this.log.append(pluginId, 'error', `ferramenta "${toolId}" não abriu: ${detail}`);
+      this.o.notify?.({ kind: 'handler-error', pluginName: name, ...(detail ? { detail } : {}) });
     }
   }
 

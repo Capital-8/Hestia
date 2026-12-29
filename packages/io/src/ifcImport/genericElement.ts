@@ -3,7 +3,7 @@ import { hull2, type Body } from './geometry.ts';
 import type { Pt2 } from './ifc.ts';
 import { styleOfWithMaterial } from './elementTypes.ts';
 import type { IfcFile } from './ifc.ts';
-import { propertiesOf } from './psets.ts';
+import { storedPropertiesOf } from './psets.ts';
 import type { StepEntity } from './step.ts';
 
 /** Contexto mínimo para montar um genérico (sem depender do `Ctx` do mapeamento). */
@@ -77,7 +77,7 @@ export function makeGeneric(src: GenericSource, e: StepEntity, body: Body, level
   const { positions, indices } = weldTris(body.tris);
   if (!indices.length) return null;
   const outline = outlineOf(positions);
-  const props = propertiesOf(src.f, e, src.typeOf.get(e.id));
+  const props = storedPropertiesOf(src.f, e, src.typeOf.get(e.id));
   const style = styleOfWithMaterial(src, src.f, e);
   return {
     id: `g_${src.f.text(e, 0) || `#${e.id}`}`,
@@ -85,7 +85,7 @@ export function makeGeneric(src: GenericSource, e: StepEntity, body: Body, level
     levelId,
     name: src.f.text(e, 2).trim() || src.f.text(src.typeOf.get(e.id), 2).trim() || e.type,
     sourceClass: e.type,
-    predefinedType: src.f.enum(e, 8) || undefined,
+    predefinedType: src.f.enum(e, 8) || src.f.enum(src.typeOf.get(e.id), 9) || undefined,
     objectType: src.f.text(e, 4) || undefined,
     mesh: { positions, indices },
     outline: outline.length >= 3 ? outline : undefined,

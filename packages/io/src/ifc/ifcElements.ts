@@ -1,8 +1,9 @@
-import { isCeiling, isFloor, isRamp, isRoof, isSlab, isStair, type Id, type Layer, type Roof, type StairType } from '@hestia/model';
+import { classePisoAntiderrapanteDe, isCeiling, isFloor, isRamp, isRoof, isSlab, isStair, numeroChamadaPreventivo, type FuncaoLaje, type Id, type Layer, type Roof, type StairType } from '@hestia/model';
+import { associarCamadas, conjuntoDeCamadas } from './ifcCamadas.ts';
 import { gid, langOf, materialOf, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { addPropertySet } from './ifcProperties.ts';
 import { localPlacement, normalizePolygon, prismsShape, ringArea, ringChainDirection, ringChainStep } from './ifcSolids.ts';
-import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
+import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
 import { t } from '../i18n.ts';
 import type { IfcFlightGeo, IfcGeometry, IfcPoint, IfcPrism, IfcRampGeo, IfcRing } from './ifcTypes.ts';
 
@@ -20,10 +21,30 @@ interface IfcCeilingGeo {
 type GeometryWithCeilings = IfcGeometry & { ceilings?: IfcCeilingGeo[] };
 
 /**
- * Tipo de laje (IfcSlabTypeEnum). A laje do Hestia sai como BASESLAB: o importador lê FLOOR como piso e só BASESLAB
- * (além de ROOF/LANDING/PAVEMENT) como laje — com FLOOR as lajes voltavam como pisos no round-trip.
+ * Tipo de laje (IfcSlabTypeEnum) pela função do modelo, nunca pelo nome: cobertura = ROOF, piso = FLOOR e
+ * fundação/radier = BASESLAB. Sem função explícita no elemento nem no tipo, é cobertura a laje mais alta do modelo, acima
+ * da altura de uma pessoa sobre o nível mais baixo (contrapiso de casa térrea não é cobertura) e sem parede de pé-direito
+ * apoiada nela (laje entre pavimentos com a cobertura ainda por modelar); as demais são piso. BASESLAB só o declarado.
  */
-export const slabKindOf = (_typeName: string): 'BASESLAB' => 'BASESLAB';
+export function slabKindOf(funcao: FuncaoLaje): 'ROOF' | 'FLOOR' | 'BASESLAB' {
+  if (funcao === 'cobertura') return 'ROOF';
+  if (funcao === 'fundacao') return 'BASESLAB';
+  return 'FLOOR';
+}
+
+/** Parede mais baixa que isto sobre a laje é platibanda ou mureta: não faz dela o piso de um pavimento. */
+const PE_DIREITO_MINIMO = 1.8;
+
+/** Função efetiva da laje: explícita no elemento, depois no tipo, depois inferida pela cota (a mais alta é cobertura). */
+function funcaoDaLaje(c: IfcCtx, slabId: Id, typeFuncao: FuncaoLaje | undefined, cotaTopo: number, cotaMaxima: number, paredes: IfcGeometry['walls']): FuncaoLaje {
+  const nivelMaisBaixo = Math.min(...c.p.levels.map((l) => l.elevation));
+  const el = c.p.elements[slabId];
+  const propria = isSlab(el) ? el.funcao : undefined;
+  if (propria) return propria;
+  if (typeFuncao) return typeFuncao;
+  const habitada = paredes.some((w) => w.height >= PE_DIREITO_MINIMO && w.baseZ >= cotaTopo - 0.5);
+  return cotaTopo >= cotaMaxima - 1e-6 && cotaTopo - nivelMaisBaixo > 1.5 && !habitada ? 'cobertura' : 'piso';
+}
 
 /** Forma do telhado (IfcRoofTypeEnum): água única, duas águas, quatro águas; as demais formas saem como livre. */
 export function roofKindOf(shape: Roof['shape']): string {
@@ -56,29 +77,14 @@ interface PlateSpec {
   parent?: number;
 }
 
-/** Nome do material do projeto (mesmo rótulo de `materialOf`). */
-const materialName = (c: IfcCtx, materialId: Id): string => c.p.materials[materialId]?.name ?? t(langOf(c), 'io_ifc_material_undefined');
-
 /** Espessura vertical do prisma (m), usada quando o tipo não informa camadas. */
 const prismThickness = (pr: IfcPrism): number => Math.abs(pr.top.c - pr.bottom.c);
 
-/**
- * Camadas do tipo no IFC: IFCMATERIALLAYERSET com todas as camadas de espessura positiva (material, nome e espessura),
- * IFCMATERIALLAYERSETUSAGE com o sentido de crescimento a partir do topo (.AXIS3./.NEGATIVE., deslocamento 0) e
- * IFCRELASSOCIATESMATERIAL ligando o conjunto às pranchas. Sem camada positiva, nada é escrito.
- */
+/** Camadas do tipo nas pranchas (`IfcMaterialConstituentSet`). Sem camada positiva, nada é escrito. */
 function addMaterialLayers(c: IfcCtx, key: string, name: string, layers: readonly Layer[], targets: readonly number[]): void {
-  const positive = layers.filter((l) => l.thickness > 0);
-  if (positive.length === 0 || targets.length === 0) return;
-  const layerIds = positive.map((l) => {
-    const matName = materialName(c, l.materialId);
-    return ref(
-      c.w.add('IFCMATERIALLAYER', [ref(materialOf(c, l.materialId)), num(l.thickness), OMIT, stepString(matName), OMIT, OMIT, OMIT]),
-    );
-  });
-  const set = c.w.add('IFCMATERIALLAYERSET', [list(layerIds), stepString(name), OMIT]);
-  const usage = c.w.add('IFCMATERIALLAYERSETUSAGE', [ref(set), en('AXIS3'), en('NEGATIVE'), num(0), OMIT]);
-  c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:${key}`), OMIT, OMIT, OMIT, list(targets.map(ref)), ref(usage)]);
+  if (targets.length === 0) return;
+  const conjunto = conjuntoDeCamadas(c, name, layers);
+  if (conjunto) associarCamadas(c, `mat:${key}`, conjunto, targets);
 }
 
 /**
@@ -119,7 +125,10 @@ function plateEntity(c: IfcCtx, st: IfcStorey, spec: PlateSpec): number | null {
   // Parte agregada: colocação relativa à do todo (OJP001) e não contida no pavimento (SPS005: uma só relação espacial).
   const place = localPlacement(c.w, spec.parent ?? st.place, [0, 0, 0]);
   const id = c.w.add(spec.entity, [gid(spec.key), OMIT, stepString(spec.name), OMIT, OMIT, ref(place), ref(shape), OMIT, en(spec.kind)]);
-  if (spec.elementId) c.products?.set(spec.elementId, id);
+  if (spec.elementId) {
+    c.products?.set(spec.elementId, id);
+    c.placements?.set(spec.elementId, place);
+  }
   if (spec.parent === undefined) st.contained.push(id);
   addVoids(c, st, id, spec);
   addMaterialLayers(c, spec.key, spec.name, spec.layers, [id]);
@@ -135,13 +144,27 @@ export function addPlates(c: IfcCtx, geo: IfcGeometry): void {
     const type = c.p.floorTypes[el.typeId];
     plateEntity(c, st, { key: `floor:${f.floorId}`, elementId: f.floorId, name: type?.name ?? t(langOf(c), 'io_ifc_default_floor'), prisms: f.prisms, kind: 'FLOOR', entity: 'IFCSLAB', layers: type?.layers ?? [] });
   }
+  const cotaDasLajes = new Map<Id, number>();
+  let cotaMaxima = -Infinity;
+  for (const s of geo.slabs) {
+    const topo = Math.max(...s.prisms.map((pr) => Math.max(pr.top.c, pr.bottom.c)));
+    cotaDasLajes.set(s.slabId, topo);
+    if (topo > cotaMaxima) cotaMaxima = topo;
+  }
+  for (const r of geo.roofs) {
+    for (const pr of r.planes) {
+      const topo = Math.max(pr.top.c, pr.bottom.c);
+      if (topo > cotaMaxima) cotaMaxima = topo;
+    }
+  }
   for (const s of geo.slabs) {
     const el = c.p.elements[s.slabId];
     const st = isSlab(el) ? storeyOf(c, el.levelId) : undefined;
     if (!isSlab(el) || !st) continue;
     const type = c.p.slabTypes[el.typeId];
     const name = type?.name ?? t(langOf(c), 'io_ifc_default_slab');
-    plateEntity(c, st, { key: `slab:${s.slabId}`, elementId: s.slabId, name, prisms: s.prisms, kind: slabKindOf(name), entity: 'IFCSLAB', layers: type?.layers ?? [] });
+    const funcao = funcaoDaLaje(c, s.slabId, type?.funcao, cotaDasLajes.get(s.slabId) ?? -Infinity, cotaMaxima, geo.walls);
+    plateEntity(c, st, { key: `slab:${s.slabId}`, elementId: s.slabId, name, prisms: s.prisms, kind: slabKindOf(funcao), entity: 'IFCSLAB', layers: type?.layers ?? [] });
   }
   for (const ce of (geo as GeometryWithCeilings).ceilings ?? []) {
     const ceilingId = ce.ceilingId ?? ce.id;
@@ -270,7 +293,15 @@ export function addStairs(c: IfcCtx, geo: IfcGeometry): void {
     const place = localPlacement(c.w, st.place, [0, 0, 0]);
     const stair = c.w.add('IFCSTAIR', [gid(`stair:${s.stairId}`), OMIT, stepString(name), OMIT, OMIT, ref(place), OMIT, OMIT, en(stairKindOf(s))]);
     c.products?.set(s.stairId, stair);
+    c.placements?.set(s.stairId, place);
     st.contained.push(stair);
+    const classePiso = classePisoAntiderrapanteDe(el);
+    if (classePiso !== undefined) {
+      const prevProps: Array<[string, string | number]> = [['AntiSlipFloorClass', classePiso]];
+      const numero = numeroChamadaPreventivo(c.p, el.id, { levelId: el.levelId });
+      if (numero !== null) prevProps.push(['NumeroChamada', numero]);
+      addPropertySet(c, `pset:previnc:stair:${el.id}`, 'Hestia_PreventivoIncendio', prevProps, stair);
+    }
     const flightMaterial = type?.materialId || (c.p.materials['mat_concreto'] ? 'mat_concreto' : '');
     const flights = s.flights.map((f) => {
       // Parte agregada: colocação relativa à do todo (regra OJP001); o todo está na origem do pavimento, nada se move.
@@ -344,7 +375,16 @@ export function addRamps(c: IfcCtx, geo: IfcGeometry): void {
     const name = c.p.rampTypes[el.typeId]?.name ?? t(langOf(c), 'io_ifc_default_ramp');
     const place = localPlacement(c.w, st.place, [0, 0, 0]);
     const ramp = c.w.add('IFCRAMP', [gid(`ramp:${r.rampId}`), OMIT, stepString(name), OMIT, OMIT, ref(place), OMIT, OMIT, en(rampKindOf(r.shape, r.flights.length))]);
+    c.products?.set(r.rampId, ramp);
+    c.placements?.set(r.rampId, place);
     st.contained.push(ramp);
+    const classePiso = classePisoAntiderrapanteDe(el);
+    if (classePiso !== undefined) {
+      const prevProps: Array<[string, string | number]> = [['AntiSlipFloorClass', classePiso]];
+      const numero = numeroChamadaPreventivo(c.p, el.id, { levelId: el.levelId });
+      if (numero !== null) prevProps.push(['NumeroChamada', numero]);
+      addPropertySet(c, `pset:previnc:ramp:${el.id}`, 'Hestia_PreventivoIncendio', prevProps, ramp);
+    }
     const flights = r.flights.map((f) => {
       const fPlace = localPlacement(c.w, place, [0, 0, 0]);
       const shape = prismsShape(c.w, c.ctx, [f.prism], st.elev, langOf(c));

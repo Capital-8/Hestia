@@ -92,7 +92,7 @@ export function RoomLabelFamiliesDialog(): ReactElement {
           id="rlf-name-mm"
           value={draft.nameMm ?? null}
           decimals={1}
-          unit="mm"
+          unit="mm" // units-ok: altura de texto em mm de papel
           min={ROOM_LABEL_TEXT_MM_MIN}
           max={ROOM_LABEL_TEXT_MM_MAX}
           placeholder={t('d22_room_label_auto')}
@@ -106,7 +106,7 @@ export function RoomLabelFamiliesDialog(): ReactElement {
           id="rlf-info-mm"
           value={draft.infoMm ?? null}
           decimals={1}
-          unit="mm"
+          unit="mm" // units-ok: altura de texto em mm de papel
           min={ROOM_LABEL_TEXT_MM_MIN}
           max={ROOM_LABEL_TEXT_MM_MAX}
           placeholder={t('d22_room_label_auto')}

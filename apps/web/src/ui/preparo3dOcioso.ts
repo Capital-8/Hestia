@@ -4,9 +4,14 @@
  * progresso aparece quando a aba abre no meio do preparo (`Progresso3D`). Só vale antes do primeiro uso do 3D.
  */
 
-/** Vale preparar a malha 3D? Ainda não viu o 3D, não está na aba 3D e o projeto tem o que montar. */
+/** Acima deste total de elementos, evita pré-aquecer 3D/vistas em segundo plano logo na abertura (economia de RAM no desktop). */
+export const LIMITE_ELEMENTOS_PREAQUECER_3D = 4000;
+/** Limite para pré-montar a malha 3D inteira em segundo plano: acima disso a abertura progressiva da aba 3D entrega o 1º quadro bem mais rápido. */
+export const LIMITE_ELEMENTOS_PREAQUECER_MALHA_3D = 1000;
+
+/** Vale preparar a malha 3D? Ainda não viu o 3D, não está na aba 3D e o projeto tem o que montar (até o limite da malha). */
 export function podePreaquecer3d(viu3d: boolean, vista: string, elementos: number): boolean {
-  return !viu3d && vista !== '3d' && elementos > 0;
+  return !viu3d && vista !== '3d' && elementos > 0 && elementos <= LIMITE_ELEMENTOS_PREAQUECER_MALHA_3D;
 }
 
 export interface AgendaPreparo3d {
@@ -34,10 +39,14 @@ export interface OpcoesAgendaPreparo3d {
   /** Confere na hora de executar (a pessoa pode ter aberto o 3D ou apagado o projeto). */
   pode: () => boolean;
   iniciar: () => void;
-  /** Pausa nas edições antes de pedir o tempo ocioso (padrão 1500 ms). */
+  /** Pausa nas edições antes de pedir o tempo ocioso (padrão 2500 ms). */
   atrasoMs?: number;
   /** Agendador ocioso injetável (teste); o padrão é `agendarOciosoPadrao`. */
   agendarOcioso?: (tarefa: () => void) => () => void;
+  /** Trabalho vivo agora (prévia de ferramenta/gesto): adia o preparo e tenta de novo depois. */
+  ocupado?: () => boolean;
+  /** Espera (ms) entre tentativas enquanto `ocupado` (padrão 200 ms). */
+  esperaOcupadoMs?: number;
 }
 
 /**
@@ -46,7 +55,8 @@ export interface OpcoesAgendaPreparo3d {
  */
 export function criarAgendaPreparo3d(opcoes: OpcoesAgendaPreparo3d): AgendaPreparo3d {
   const agendarOcioso = opcoes.agendarOcioso ?? agendarOciosoPadrao;
-  const atrasoMs = opcoes.atrasoMs ?? 1500;
+  const atrasoMs = opcoes.atrasoMs ?? 2500;
+  const esperaOcupadoMs = opcoes.esperaOcupadoMs ?? 200;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let cancelarOcioso: (() => void) | null = null;
 
@@ -65,13 +75,25 @@ export function criarAgendaPreparo3d(opcoes: OpcoesAgendaPreparo3d): AgendaPrepa
     pedir: (): void => {
       limpar();
       if (!opcoes.pode()) return;
-      timer = setTimeout(() => {
-        timer = null;
+      const tentar = (): void => {
         if (!opcoes.pode()) return;
+        if (opcoes.ocupado?.()) {
+          timer = setTimeout(tentar, esperaOcupadoMs);
+          return;
+        }
         cancelarOcioso = agendarOcioso(() => {
           cancelarOcioso = null;
-          if (opcoes.pode()) opcoes.iniciar();
+          if (!opcoes.pode()) return;
+          if (opcoes.ocupado?.()) {
+            tentar();
+            return;
+          }
+          opcoes.iniciar();
         });
+      };
+      timer = setTimeout(() => {
+        timer = null;
+        tentar();
       }, atrasoMs);
     },
     cancelar: limpar,

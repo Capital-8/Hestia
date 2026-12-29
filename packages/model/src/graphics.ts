@@ -1,9 +1,12 @@
 /* eslint-disable max-lines -- catálogo total de categorias, pesos, overrides, rótulos e do mapeamento por kind num só registro (ADR 0060); dividir perderia a leitura única que mantém as tabelas totais em sincronia. */
+import { caixaCorteValida, type CaixaCorte } from './caixaCorte.ts';
 import { disciplinaBaseDoElemento } from './discipline.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Discipline } from './planView.ts';
 import type { FiltroSistemasVista } from './mep029Tipos.ts';
+import { defaultPenTable, penTableIssues, penTableOf, type PenTable } from './penTable.ts';
 import type { DetailLevel, Element, Id, Project } from './types.ts';
+import type { ModoPlantaPlaca } from './familia/biblioteca/placaFaceTipos.ts';
 
 /**
  * Gráficos de vista (decisão 0015): pesos de linha por escala, estilo por categoria, estilo visual, visibilidade e
@@ -21,6 +24,7 @@ export type GraphicsCategory =
   | 'stair'
   | 'railing'
   | 'brise'
+  | 'vegetacao'
   | 'mass'
   | 'site'
   | 'lot'
@@ -37,7 +41,7 @@ export type GraphicsCategory =
   | 'plumbingFixture'
   | 'electricalFixture'
   | 'mechanicalEquipment';
-export const GRAPHICS_CATEGORIES: readonly GraphicsCategory[] = ['wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'railing', 'brise', 'mass', 'site', 'lot', 'room', 'annotation', 'generic', 'column', 'beam', 'footing', 'ceiling', 'ramp', 'pool', 'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'];
+export const GRAPHICS_CATEGORIES: readonly GraphicsCategory[] = ['wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'railing', 'brise', 'vegetacao', 'mass', 'site', 'lot', 'room', 'annotation', 'generic', 'column', 'beam', 'footing', 'ceiling', 'ramp', 'pool', 'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'];
 /** Nome da categoria nas mensagens de validação, no idioma pedido. */
 export function graphicsCategoryLabels(lang: Lang = 'pt'): Record<GraphicsCategory, string> {
   return {
@@ -50,6 +54,7 @@ export function graphicsCategoryLabels(lang: Lang = 'pt'): Record<GraphicsCatego
     stair: t(lang, 'md_cat_stair'),
     railing: t(lang, 'md_cat_railing'),
     brise: t(lang, 'md_cat_brise'),
+    vegetacao: t(lang, 'md_cat_vegetacao'),
     site: t(lang, 'md_cat_site'),
     lot: t(lang, 'md_cat_lot'),
     mass: t(lang, 'md_cat_mass'),
@@ -138,6 +143,11 @@ export interface ProjectGraphics {
   categories: Record<GraphicsCategory, CategoryLineStyle>;
   /** Escalas (denominador) até onde cada nível de detalhe vale: fino até `fineMax`, médio até `mediumMax`, depois grosso. */
   detailByScale: { fineMax: number; mediumMax: number };
+  /**
+   * Tabela única de penas (janela de penas): uma linha por elemento, em mm de papel. Presente = o desenho, o PDF e o DXF usam
+   * os valores dela; ausente (projeto antigo) = a tabela de 16 pesos acima, como sempre foi. Projeto novo já nasce com ela.
+   */
+  penTable?: PenTable;
 }
 
 /** Gráficos de uma planta (um por nível). */
@@ -164,6 +174,13 @@ export interface ViewGraphics {
    * de corte em tinta cheia). Fica no tipo só para os arquivos que o gravaram abrirem sem erro.
    */
   estiloPrancha?: boolean;
+  /** Placas de sinalização na planta: face rebatida no plano (padrão) ou símbolo com código. Aditivo, ausente = 'deitada'. */
+  modoPlaca?: ModoPlantaPlaca;
+  /**
+   * Mostra as chamadas de armadura da vista (rótulos, líderes, forma desdobrada e cotas ligadas). Ausente = ligado,
+   * como nos arquivos antigos; `false` oculta só as chamadas, sem apagar as anotações.
+   */
+  showArmaduraChamadas?: boolean;
 }
 
 /** Gráficos do modelo 3D (o app tem uma vista 3D). */
@@ -192,6 +209,8 @@ export interface View3DSettings {
   hidden?: ViewHidden;
   /** Filtro de sistemas desta vista 3D (ficha M60); ausente = todos os sistemas normais. */
   sistemas?: FiltroSistemasVista;
+  /** Caixa de corte desta vista 3D; ausente = sem caixa. */
+  caixaCorte?: CaixaCorte;
 }
 
 /** Tabela do template padrão do Revit (mm de papel, 1:50 | 1:100 | 1:200). Fonte: docs/visualizacao/C-relatorio-pesquisa.md (c) [SECUNDÁRIO]. */
@@ -215,7 +234,7 @@ export const DEFAULT_LINE_WEIGHTS: ReadonlyArray<readonly [number, number, numbe
 ];
 
 /**
- * Pesos padrão por categoria, na escolha do Hestia (NBR 6492 A.1: corte com hachura = larga; projeção, janela/porta e
+ * Pesos padrão por categoria, na escolha do Hestia (referência A.1: corte com hachura = larga; projeção, janela/porta e
  * escada simplificadas = larga/estreita; escolha dependente da escala, ver 0015 §2). Calibrados para que os traços da
  * planta fiquem perto dos de antes (px fixos) num zoom de ~45 px/m, 1:100: laje, telhado e escada de corte subiram/desceram
  * de peso para casar a faixa de contorno (1,5 px), o espigão (1,6 px) e o espelho (1,4 px).
@@ -230,6 +249,7 @@ export const DEFAULT_CATEGORY_STYLES: Record<GraphicsCategory, CategoryLineStyle
   stair: { cutWeight: 4, projectionWeight: 2 },
   railing: { cutWeight: 3, projectionWeight: 1 },
   brise: { cutWeight: 3, projectionWeight: 2 },
+  vegetacao: { cutWeight: 1, projectionWeight: 1 },
   site: { cutWeight: 3, projectionWeight: 1 },
   lot: { cutWeight: 1, projectionWeight: 3 },
   mass: { cutWeight: 2, projectionWeight: 1 },
@@ -267,6 +287,7 @@ export const defaultOverrides = (): Record<GraphicsCategory, CategoryOverride> =
   stair: defaultOverride(),
   railing: defaultOverride(),
   brise: defaultOverride(),
+  vegetacao: defaultOverride(),
   site: defaultOverride(),
   lot: defaultOverride(),
   mass: defaultOverride(),
@@ -341,11 +362,13 @@ export function graphicsOf(p: Pick<Project, 'graphics'>): ProjectGraphics {
   const g = p.graphics;
   const categories = { ...DEFAULT_CATEGORY_STYLES };
   for (const c of GRAPHICS_CATEGORIES) categories[c] = { ...categories[c], ...(g?.categories?.[c] ?? {}) };
+  const penTable = penTableOf(p);
   return {
     // Tabela salva vazia não cai no padrão em silêncio: a validação a aponta.
     lineWeights: g?.lineWeights ?? DEFAULT_LINE_WEIGHTS,
     categories,
     detailByScale: { ...DEFAULT_PROJECT_GRAPHICS.detailByScale, ...(g?.detailByScale ?? {}) },
+    ...(penTable ? { penTable } : {}),
   };
 }
 
@@ -386,7 +409,8 @@ export function categoriaDoElemento(
     case 'floor': return 'floor';
     case 'slab': return 'slab';
     case 'beam': return 'beam';
-    case 'footing': return 'footing';
+    case 'footing':
+    case 'pile': return 'footing';
     case 'ceiling': return 'ceiling';
     case 'column': return 'column';
     case 'roof': return 'roof';
@@ -395,6 +419,9 @@ export function categoriaDoElemento(
     case 'pool': return 'pool';
     case 'railing': return 'railing';
     case 'brise': return 'brise';
+    case 'planta':
+    case 'espalhamento':
+    case 'trepadeira': return 'vegetacao';
     case 'mass': return 'mass';
     case 'room': return 'room';
     case 'terrain':
@@ -526,6 +553,7 @@ function projectIssues(g: ProjectGraphics, lang: Lang): string[] {
   const { fineMax, mediumMax } = g.detailByScale;
   if (!Number.isFinite(fineMax) || !Number.isFinite(mediumMax)) out.push(t(lang, 'md_gfx_detail_finite'));
   else if (!(fineMax > 0) || fineMax > mediumMax) out.push(t(lang, 'md_gfx_detail_limits'));
+  if (g.penTable) out.push(...penTableIssues(g.penTable, lang));
   return out;
 }
 
@@ -548,11 +576,13 @@ function overrideIssues(o: Record<GraphicsCategory, CategoryOverride>, lang: Lan
 
 function viewIssues(g: ViewGraphics, lang: Lang): string[] {
   const out: string[] = [];
+  if (g.modoPlaca !== undefined && g.modoPlaca !== 'deitada' && g.modoPlaca !== 'codigo') out.push(t(lang, 'md_gfx_plate_mode'));
   if (!Number.isInteger(g.scale) || g.scale < 1 || g.scale > 5000) out.push(t(lang, 'md_gfx_scale'));
   if (!DETAIL_OPTIONS.includes(g.detail)) out.push(t(lang, 'md_gfx_detail_option'));
   if (!PLAN_VISUAL_STYLES.includes(g.style)) out.push(t(lang, 'md_gfx_plan_style'));
   if (!PARTIAL_STRUCTURES.includes(g.partialStructure)) out.push(t(lang, 'md_gfx_partial'));
   if (g.thinLines !== undefined && typeof g.thinLines !== 'boolean') out.push(t(lang, 'md_gfx_thin_lines'));
+  if (g.showArmaduraChamadas !== undefined && typeof g.showArmaduraChamadas !== 'boolean') out.push(t(lang, 'md_gfx_armadura_calls'));
   return [...out, ...overrideIssues(g.overrides, lang)];
 }
 
@@ -569,6 +599,7 @@ function view3dIssues(g: View3DSettings, lang: Lang): string[] {
   if (g.openOpenings !== undefined && typeof g.openOpenings !== 'boolean') out.push(t(lang, 'md_gfx_open_openings'));
   if (g.showLevels !== undefined && typeof g.showLevels !== 'boolean') out.push(t(lang, 'md_gfx_show_levels'));
   out.push(...viewHiddenIssues(g.hidden, lang));
+  if (g.caixaCorte !== undefined && !caixaCorteValida(g.caixaCorte)) out.push(t(lang, 'md_gfx_section_box'));
   return out;
 }
 
@@ -595,4 +626,13 @@ function sameData(a: unknown, b: unknown): boolean {
 /** Verdadeiro quando a planta de um nível (já com os padrões) é igual ao padrão do Hestia. */
 export function isDefaultLevelGraphics(g: ViewGraphics): boolean {
   return sameData(g, DEFAULT_VIEW_GRAPHICS);
+}
+
+/**
+ * Projeto novo: grava a tabela única de penas padrão (igual em todas as escalas) junto com os gráficos completos. Projeto aberto de arquivo NÃO
+ * passa por aqui: sem tabela salva ele continua desenhando com a tabela de 16 pesos, exatamente como antes.
+ */
+export function comTabelaDePenas<P extends Pick<Project, 'graphics'>>(p: P): P {
+  if (p.graphics?.penTable) return p;
+  return { ...p, graphics: { ...graphicsOf(p), penTable: defaultPenTable('fixed') } };
 }

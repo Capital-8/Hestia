@@ -149,9 +149,10 @@
         "maxFps": { "type": "integer", "enum": [0, 30, 60], "default": 60 },
         "edges": { "$ref": "#/$defs/edges" },
         "idleRefinement": { "$ref": "#/$defs/idleRefinement" },
-        "movingRenderScale": { "type": "integer", "minimum": 50, "maximum": 100, "default": 67 },
+        "movingRenderScale": { "type": "integer", "minimum": 50, "maximum": 100, "default": 50 },
         "sharpness": { "$ref": "#/$defs/sharpness" },
-        "aiDenoise": { "type": "boolean", "default": true }
+        "aiDenoise": { "type": "boolean", "default": true },
+        "previewFog": { "type": "boolean", "default": true, "description": "Névoa na prévia (sessão): false a desliga só na prévia; a captura segue a cena." }
       }
     },
     "edges": {

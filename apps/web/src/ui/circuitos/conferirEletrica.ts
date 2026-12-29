@@ -1,5 +1,5 @@
 import {
-  ambienteDoComponente, diagnosticarEletrica, resolveRooms, textoDoAvisoLimite, verificarComandos, verificarLimitesDeCircuitos, verificarRedeEletrica, classeEletrica, avisosDeOcupacao,
+  ambienteDoComponente, diagnosticarEletrica, resolveRooms, textoDoAvisoLimite, verificarComandos, verificarLimitesDeCircuitos, verificarRedeEletrica, classeEletrica, avisosDeOcupacao, interruptoresSemLigacao,
 } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { fmtNum, t as traduzir, type Lang } from '../../editor/i18n.ts';
@@ -66,6 +66,12 @@ const textos = (codigo: string, lang: Lang, valor?: number, limite?: number): { 
       return { gravidade: 'info', texto: texto('m58_ponto_potencia_zero') };
     case 'luminaria_sem_comando':
       return { gravidade: 'aviso', texto: texto('m58_luminaria_sem_comando') };
+    case 'interruptor_sem_eletroduto':
+      return { gravidade: 'aviso', texto: texto('m58_interruptor_sem_eletroduto') };
+    case 'dr_abaixo_carga': {
+      const fmt = (v: number): string => fmtNum(v, Math.abs(v - Math.round(v)) < 1e-9 ? 0 : 1, lang);
+      return { gravidade: 'aviso', texto: traduzir(lang, 'm58_dr_abaixo_carga', { valor: fmt(valor ?? 0), limite: fmt(limite ?? 0) }) };
+    }
     default:
       return null;
   }
@@ -125,6 +131,12 @@ function conferirEletricaCalculada(p: Project, lang: Lang): ItemConferir[] {
     itens.push({ codigo: a.codigo, gravidade: 'aviso', elementId: a.elementId, circuitoId: a.circuitoId, texto: `${nome}: ${textoDoAvisoLimite(a)}` });
   }
   for (const a of verificarComandos(p)) adicionar(a.codigo, a.elementId, undefined);
+  for (const a of interruptoresSemLigacao(p)) {
+    // O diagnóstico geral pode já ter apontado a mesma peça como "sem eletroduto": fica o aviso que diz a consequência.
+    const i = itens.findIndex((x) => x.elementId === a.elementId && x.codigo === 'caixa_sem_eletroduto');
+    if (i >= 0) itens.splice(i, 1);
+    adicionar(a.codigo, a.elementId, undefined);
+  }
 
   const salasPorNivel: SalasPorNivel = new Map();
   const identificados = itens.map((i) => identificar(p, i, salasPorNivel));

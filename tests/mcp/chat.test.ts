@@ -695,6 +695,8 @@ describe('chat.send com ferramentas', () => {
       'hestia_action',
       'hestia_undo',
       'hestia_capture',
+      'hestia_busca_referencia',
+      'hestia_etapa_movel',
     ]);
     expect(primeiro?.tool_choice).toBe('auto');
     expect(primeiro?.parallel_tool_calls).toBe(true);

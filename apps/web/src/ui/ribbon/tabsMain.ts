@@ -1,8 +1,8 @@
-import { MASSA_NA_FAIXA } from './massaNaFaixa.ts';
 import { act, panel, soon, soonS, split, stack, t, tool, type RibbonTab } from './model.ts';
 import { P_CLIPBOARD, P_CREATE, P_GEOMETRY, P_MEASURE, P_MODIFY, P_PROPS, P_SELECT, P_SELECTION_EXTRA, P_VIEW_MOD } from './panelsShared.ts';
+import { botaoTabelas } from './botaoTabelas.ts';
 
-/** Abas com ferramentas. Ordem e nomes dos painéis seguem o Revit 2024; o que ainda não existe é `soon` (esmaecido). */
+/** Abas com ferramentas. A ordem dos painéis é fixa; o que ainda não existe é `soon` (esmaecido). */
 
 export const TAB_ARQUITETURA: RibbonTab = {
   id: 'arquitetura',
@@ -77,6 +77,7 @@ export const TAB_ANOTAR: RibbonTab = {
     panel('texto', t('Texto', 'Text'), tool('text'), stack(soonS(t('Verificar ortografia', 'Spelling'), 'soon'), soonS(t('Localizar/substituir', 'Find/Replace'), 'search'))),
     panel('etiqueta', t('Etiqueta', 'Tag'), tool('tag', 'large', { label: t('Etiquetar por categoria', 'Tag by Category') }), act('tagAll'), act('wallTags'), stack(act('tagFamilies', 'small'), act('numberMarks', 'small'))),
     panel('simbolo', t('Símbolo', 'Symbol'), tool('northArrow', 'large', { label: t('Seta norte', 'North Arrow'), icon: 'northArrow' }), stack(tool('defineNorth', 'small', { label: t('Definir norte', 'Define North'), icon: 'northArrow' }), soonS(t('Caminho da escada', 'Stair Path'), 'soon'))),
+    panel('anotar-armadura', t('Armadura', 'Reinforcement'), act('resumoAco', 'large')),
   ],
 };
 
@@ -104,17 +105,14 @@ export const TAB_VISTA: RibbonTab = {
       soon(t('Vistas de planta', 'Plan Views'), 'plan'),
       soon(t('Vista de desenho', 'Drafting View'), 'soon'),
       soon(t('Legendas', 'Legends'), 'soon'),
-      split(act('schedWalls', 'large', t('Tabelas', 'Schedules')), [
-        act('schedWalls', 'small'), act('schedFloors', 'small'), act('schedSlabs', 'small'), act('schedCeilings', 'small'),
-        act('schedRoofs', 'small'), act('schedStairs', 'small'), act('schedRooms', 'small'), act('schedOpenings', 'small'), MASSA_NA_FAIXA ? act('schedMass', 'small') : soonS(t('Massas por pavimento', 'Masses by Floor'), 'massSchedule'),
-        act('schedColumns', 'small'), act('schedBeams', 'small'), act('schedFootings', 'small'),
-      ]),
+      botaoTabelas(),
     ),
     panel(
       'prancha',
       t('Composição de pranchas', 'Sheet Composition'),
       act('newSheet'),
       act('addViewSheet'),
+      act('pranchaDetalhamento', 'large'),
       split(act('publishSheets', 'large'), [act('publishSheets', 'small'), act('sheetsPerLevel', 'small', t('Prancha por nível', 'Sheet per Level'))]),
       soon(t('Linhas de correspondência', 'Matchline'), 'soon'),
     ),
@@ -141,12 +139,12 @@ export const TAB_GERENCIAR: RibbonTab = {
       soon(t('Estilos de objeto', 'Object Styles'), 'soon'),
       stack(soonS(t('Informações do projeto', 'Project Information'), 'soon'), soonS(t('Parâmetros do projeto', 'Project Parameters'), 'soon'), act('units', 'small')),
       stack(soonS(t('Transferir padrões', 'Transfer Standards'), 'soon'), soonS(t('Limpar não usados', 'Purge Unused'), 'soon')),
-      stack(act('lineWeights', 'small'), act('lineStyles', 'small'), act('penSets', 'small')),
+      act('lineWeights'),
       stack(act('notasProjeto', 'small'), act('tabelasDimensionamento', 'small')),
     ),
     panel('gerenciar-projeto', t('Gerenciar projeto', 'Manage Project'), act('manageCad', 'large', t('Gerenciar CAD', 'Manage CAD')), act('localizacao', 'large'), soon(t('Gerenciar links', 'Manage Links'), 'link'), soon(t('Gerenciar imagens', 'Manage Images'), 'sheet'), soon(t('Vista inicial', 'Starting View'), 'eye')),
     panel('fases', t('Fases', 'Phasing'), soon(t('Fases', 'Phases'), 'soon')),
-    panel('consulta', t('Consulta', 'Inquiry'), soon(t('Selecionar por ID', 'Select by ID'), 'soon')),
+    panel('consulta', t('Consulta', 'Inquiry'), act('resumoAco', 'large'), soon(t('Selecionar por ID', 'Select by ID'), 'soon')),
     panel('macros', t('Macros', 'Macros'), soon(t('Gerenciador de macros', 'Macro Manager'), 'soon')),
   ],
 };
@@ -158,7 +156,7 @@ export const TAB_MODIFICAR: RibbonTab = {
 };
 
 /**
- * Aba Inserir: por enquanto só o Importar CAD (DXF) funciona; o resto segue `soon` (o roteiro do Revit). O "Vincular CAD"
+ * Aba Inserir: por enquanto só o Importar CAD (DXF) funciona; o resto segue `soon` (o roteiro da aba). O "Vincular CAD"
  * depende de um arquivo externo estável, que o projeto portátil do Hestia não tem — fica para depois.
  */
 export const TAB_INSERIR: RibbonTab = {

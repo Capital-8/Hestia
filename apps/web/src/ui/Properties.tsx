@@ -21,11 +21,16 @@ import {
   isStair,
   isPool,
   isBrise,
+  isPlanta,
+  isEspalhamento,
+  isTrepadeira,
   isTerrain,
   isTerrainRegion,
   isColumn,
   isBeam,
   isFooting,
+  isPile,
+  footingTypeMap,
   isCurtainType,
   isWall,
   disciplinasDoProjeto,
@@ -50,10 +55,15 @@ import {
   type Wall,
   wallArc,
   wallTiltOf,
+  ESCALAS_DETALHAMENTO_OPCOES,
+  type TipoEscalaDetalhamento,
 } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { fmtNum, t as traduz, toolLabel, useT, type Lang } from '../editor/i18n.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { editViewRange, restoreViewRangeDefault } from '../editor/viewRangeActions.ts';
+import { definirEscalaDetalhamentoProjeto } from '../editor/detalhamentoEscalasAcoes.ts';
+import { Lista } from './kit/index.ts';
 import { planViewIdDe } from '../editor/viewIdentity.ts';
 import { definirDisciplinaDaPlanta, definirDisciplinaDaPlantaPadrao, renomearPlanta, rotuloDaDisciplina } from '../editor/planViewActions.ts';
 import { setGridStep, setSnap, useUi } from '../editor/state.ts';
@@ -78,6 +88,7 @@ import { CeilingProperties } from './CeilingProperties.tsx';
 import { StairProperties } from './StairProperties.tsx';
 import { PoolProperties } from './PoolProperties.tsx';
 import { BriseProperties } from './BriseProperties.tsx';
+import { PlantaProperties, EspalhamentoProperties, TrepadeiraProperties } from './vegetacao/VegetacaoProperties.tsx';
 import { RampProperties } from './RampProperties.tsx';
 import { GuardaCorpoProperties } from './GuardaCorpoProperties.tsx';
 import { MassProperties } from './MassProperties.tsx';
@@ -92,6 +103,9 @@ import { CadProps } from './CadProps.tsx';
 import { ColumnProperties } from './ColumnProperties.tsx';
 import { BeamProperties } from './BeamProperties.tsx';
 import { FootingProperties } from './FootingProperties.tsx';
+import { PileProperties } from './PileProperties.tsx';
+import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
+import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
 import { ComponentProperties } from './ComponentProperties.tsx';
 import { NovoCircuitoComSelecao } from './circuitos/NovoCircuitoComSelecao.tsx';
 import { FurnitureProps } from './FurnitureProps.tsx';
@@ -112,6 +126,9 @@ import { PERIMETER_TITLE } from './perimeter/PerimeterStatus.ts';
 import { FaceStudioProperties } from './faceStudio/FaceStudioProperties.tsx';
 
 
+
+/** Valor próprio de "não vinculado" quando a seleção tem topos diferentes (o vazio já é "vários"). */
+const SEM_VINCULO = '__sem_vinculo';
 
 function common<T, K>(items: T[], get: (t: T) => K): { value: K; mixed: boolean } {
   const first = get(items[0]!);
@@ -165,16 +182,27 @@ function JoinRows({ wall }: { wall: Wall }): ReactElement {
       return (
         <div key={end}>
           <Row label={t('prc_fld_join_at', { label })} htmlFor={`p-join-${end}`}>
-            <select id={`p-join-${end}`} className="select" value={cfg.kind} onChange={(e) => set(e.target.value as JoinKind, cfg.flip)}>
-              {(['butt', 'miter'] as JoinKind[]).map((k) => <option key={k} value={k}>{t(k === 'butt' ? 'prc_join_butt' : 'prc_join_miter')}</option>)}
-            </select>
+            <Lista
+              id={`p-join-${end}`}
+              value={cfg.kind}
+              opcoes={[
+                { valor: 'butt', rotulo: t('prc_join_butt') },
+                { valor: 'miter', rotulo: t('prc_join_miter') },
+              ]}
+              onChange={(v) => set(v as JoinKind, cfg.flip)}
+            />
           </Row>
           {inclinada && (
             <Row label={t('prc_fld_join_transition')} htmlFor={`p-jointr-${end}`}>
-              <select id={`p-jointr-${end}`} className="select" value={cfg.transicao ?? 'degrau'} onChange={(e) => set(cfg.kind, cfg.flip, e.target.value as 'degrau' | 'cunha')}>
-                <option value="degrau">{t('prc_join_tr_step')}</option>
-                <option value="cunha">{t('prc_join_tr_wedge')}</option>
-              </select>
+              <Lista
+                id={`p-jointr-${end}`}
+                value={cfg.transicao ?? 'degrau'}
+                opcoes={[
+                  { valor: 'degrau', rotulo: t('prc_join_tr_step') },
+                  { valor: 'cunha', rotulo: t('prc_join_tr_wedge') },
+                ]}
+                onChange={(v) => set(cfg.kind, cfg.flip, v as 'degrau' | 'cunha')}
+              />
             </Row>
           )}
           {cfg.kind !== 'miter' && (
@@ -211,7 +239,7 @@ export function WallTopFields({ walls }: { walls: Wall[] }): ReactElement {
   const invalid = walls.map((w) => wallTopIssue(p, w)).find((issue) => issue !== null);
   const connected = !top.mixed && top.value !== '';
   const hasLevel = walls.some((w) => w.topLevelId !== null);
-  const calculated = <Row label={t('prc_fld_height_calculated')} readOnly><span className="val" style={invalid ? { color: 'var(--danger, #b42318)' } : undefined}>{calc.mixed ? t('prc_opt_varied') : fmt('length', calc.value)}</span></Row>;
+  const calculated = <Row label={t('prc_fld_height_calculated')} readOnly><span className={invalid ? 'val props-val-invalid' : 'val'}>{calc.mixed ? t('prc_opt_varied') : fmt('length', calc.value)}</span></Row>;
   const apply = (change: Parameters<typeof setWallTop>[2]): void => {
     const r = setWallTop(p, ids, change);
     if (!r.ok) {
@@ -225,15 +253,19 @@ export function WallTopFields({ walls }: { walls: Wall[] }): ReactElement {
   return (
     <>
       <Row label={t('prc_fld_top_level')} htmlFor="p-top">
-        <select id="p-top" className="select" value={top.mixed ? '' : top.value} onChange={(e) => apply({ topLevelId: e.target.value || null })}>
-          {top.mixed && <option value="">{t('prc_opt_varied')}</option>}
-          <option value="">{t('prc_opt_not_attached')}</option>
-          {options.map((l) => (
-            <option key={l.id} value={l.id} style={currentBelow && l.id === current?.id ? { color: 'var(--danger, #b42318)' } : undefined}>
-              {currentBelow && l.id === current?.id ? t('prc_opt_up_to_below', { name: l.name }) : t('prc_opt_up_to', { name: l.name })}
-            </option>
-          ))}
-        </select>
+        <Lista
+          id="p-top"
+          value={top.mixed ? '' : top.value}
+          opcoes={[
+            ...(top.mixed ? [{ valor: '', rotulo: t('prc_opt_varied') }] : []),
+            { valor: top.mixed ? SEM_VINCULO : '', rotulo: t('prc_opt_not_attached') },
+            ...options.map((l) => ({
+              valor: l.id,
+              rotulo: currentBelow && l.id === current?.id ? t('prc_opt_up_to_below', { name: l.name }) : t('prc_opt_up_to', { name: l.name }),
+            })),
+          ]}
+          onChange={(v) => { if (v || !top.mixed) apply({ topLevelId: v === SEM_VINCULO ? null : v || null }); }}
+        />
       </Row>
       {connected ? (
         <>
@@ -271,7 +303,6 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
   const noE = common(walls, (w) => w.noJoinEnd);
   const sag = common(walls, (w) => w.sag);
   const tilt = common(walls, (w) => wallTiltOf(w));
-  const mark = common(walls, (w) => w.mark);
   const comments = common(walls, (w) => w.comments);
   const single = walls.length === 1 ? walls[0]! : null;
   const wt = single ? wallType(p, single) : null;
@@ -292,8 +323,9 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'wallType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('wallType', typeId.value, single?.id)}
       />
+      <IndicadorArmaduraPropria elemento={single} />
       {single && isCurtainType(wt ?? undefined) && <CurtainSubelementPanel />}
       <Group title={t('prc_pgrp_constraints')} stateKey="constraints">
         <LevelField ids={ids} label={t('prc_fld_base_level')} />
@@ -304,18 +336,28 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         <Row label={t('prc_fld_top_to_floor')}><button id="p-topo-piso" className="btn small" disabled={!topoLigado && semNivelAcima} onClick={() => { const sem = setTopoNoPiso(editor.store, ids, !topoLigado); if (sem.length) avisoSemNivelAcima(sem); }}>{topoLigado ? t('prc_btn_detach') : t('prc_btn_attach')}</button></Row>
         {topoLigado && (
           <Row label={t('prc_fld_top_level_ref')} htmlFor="p-topo-nivel">
-            <select id="p-topo-nivel" className="select" value={top.mixed ? '' : top.value} onChange={(e) => e.target.value && patch(ids, { topLevelId: e.target.value })}>
-              {top.mixed && <option value="">{t('prc_opt_varied')}</option>}
-              {p.levels.map((l) => <option key={l.id} value={l.id}>{t('prc_opt_up_to', { name: l.name })}</option>)}
-            </select>
+            <Lista
+              id="p-topo-nivel"
+              value={top.mixed ? '' : top.value}
+              opcoes={[
+                ...(top.mixed ? [{ valor: '', rotulo: t('prc_opt_varied') }] : []),
+                ...p.levels.map((l) => ({ valor: l.id, rotulo: t('prc_opt_up_to', { name: l.name }) })),
+              ]}
+              onChange={(v) => { if (v) patch(ids, { topLevelId: v }); }}
+            />
           </Row>
         )}
         <ProfileRow key={ids.join(',')} walls={walls} />
         <Row label={t('prc_fld_location_line')} htmlFor="p-loc">
-          <select id="p-loc" className="select" value={loc.mixed ? '' : loc.value} onChange={(e) => e.target.value && patch(ids, { locationLine: e.target.value as LocationLine })}>
-            {loc.mixed && <option value="">{t('prc_opt_varied')}</option>}
-            {(Object.keys(LOC_KEY) as LocationLine[]).map((k) => <option key={k} value={k}>{t(LOC_KEY[k])}</option>)}
-          </select>
+          <Lista
+            id="p-loc"
+            value={loc.mixed ? '' : loc.value}
+            opcoes={[
+              ...(loc.mixed ? [{ valor: '', rotulo: t('prc_opt_varied') }] : []),
+              ...(Object.keys(LOC_KEY) as LocationLine[]).map((k) => ({ valor: k, rotulo: t(LOC_KEY[k]) })),
+            ]}
+            onChange={(v) => { if (v) patch(ids, { locationLine: v as LocationLine }); }}
+          />
         </Row>
         <Row label={t('prc_fld_arc_sag')} htmlFor="p-sag"><NumField id="p-sag" value={sag.value} mixed={sag.mixed} onCommit={(v) => patch(ids, { sag: v })} quantity="length" /></Row>
         <Row label={t('prc_fld_tilt')} htmlFor="p-tilt"><NumField id="p-tilt" value={radDeGrau(tilt.value)} mixed={tilt.mixed} quantity="angle" min={-TILT_MAX_RAD} max={TILT_MAX_RAD} strictRange onInvalid={avisoLimiteInclinacao} onCommit={(v) => { const erro = inclinarParedes(editor.store, ids, grauDeRad(v)); if (erro) useUi.setState({ status: erro }); }} /></Row>
@@ -356,7 +398,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         </Group>
       )}
       <Group title={t('prc_pgrp_identity')} stateKey="identity" open={false}>
-        <Row label={t('prc_fld_mark')} htmlFor="p-mark"><TextField id="p-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
+        <MarcaEstruturalIdentity items={walls} fieldId="p-mark" project={p} />
         <Row label={t('prc_fld_comments')} htmlFor="p-comm"><TextField id="p-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>
@@ -407,34 +449,38 @@ function OpeningProps({ items }: { items: Opening[] }): ReactElement {
         )}
         {items.some((o) => { const h = p.elements[o.hostId]; return !!h && isWall(h) && !!h.tilt; }) && (
           <Row label={t('prc_fld_opening_plane')} htmlFor="p-plane">
-            <select id="p-plane" className="select" title={t('prc_tip_opening_plane')} value={plane.mixed ? '' : plane.value ?? ''} onChange={(e) => editor.store.exec({ type: 'setOpeningPlane', ids, plano: e.target.value === '' ? null : (e.target.value as OpeningPlane) })}>
-              <option value="">{t('prc_opt_plane_default')}</option>
-              <option value="vertical">{t('prc_opt_plane_vertical')}</option>
-              <option value="inclinado">{t('prc_opt_plane_inclined')}</option>
-            </select>
+            <Lista
+              id="p-plane"
+              value={plane.mixed ? '' : plane.value ?? ''}
+              opcoes={[
+                { valor: '', rotulo: t('prc_opt_plane_default') },
+                { valor: 'vertical', rotulo: t('prc_opt_plane_vertical') },
+                { valor: 'inclinado', rotulo: t('prc_opt_plane_inclined') },
+              ]}
+              onChange={(v) => editor.store.exec({ type: 'setOpeningPlane', ids, plano: v === '' ? null : (v as OpeningPlane) })}
+            />
           </Row>
         )}
         <Row label={t('prc_fld_flip_hand')} htmlFor="p-hand"><Check id="p-hand" checked={hand.value} mixed={hand.mixed} onChange={(v) => patch(ids, { flipHand: v })} /></Row>
         <Row label={t('prc_fld_flip_facing')} htmlFor="p-facing"><Check id="p-facing" checked={facing.value} mixed={facing.mixed} onChange={(v) => patch(ids, { flipFacing: v })} /></Row>
         {single && (
           <Row label={t(single.kind === 'window' ? 'prc_fld_sill_stone' : 'prc_fld_threshold_stone')} htmlFor="p-stone-ov">
-            <select
+            <Lista
               id="p-stone-ov"
-              className="select"
               value={(() => {
                 const v = single.kind === 'window' ? single.sillStoneEnabled : single.thresholdEnabled;
                 return v === true ? 'on' : v === false ? 'off' : '';
               })()}
-              onChange={(e) => {
-                const raw = e.target.value;
-                const val = raw === 'on' ? true : raw === 'off' ? false : undefined;
+              opcoes={[
+                { valor: '', rotulo: t('prc_opt_stone_default') },
+                { valor: 'on', rotulo: t('prc_opt_stone_on') },
+                { valor: 'off', rotulo: t('prc_opt_stone_off') },
+              ]}
+              onChange={(v) => {
+                const val = v === 'on' ? true : v === 'off' ? false : undefined;
                 patch(ids, single.kind === 'window' ? { sillStoneEnabled: val } : { thresholdEnabled: val });
               }}
-            >
-              <option value="">{t('prc_opt_stone_default')}</option>
-              <option value="on">{t('prc_opt_stone_on')}</option>
-              <option value="off">{t('prc_opt_stone_off')}</option>
-            </select>
+            />
           </Row>
         )}
       </Group>
@@ -474,10 +520,15 @@ function ViewRangeGroup({ levelId }: { levelId: Id }): ReactElement {
       <Row label={t('prc_fld_bottom')} htmlFor="vr-bottom"><NumField id="vr-bottom" value={range.bottom} quantity="length" onCommit={(v) => edit({ bottom: v })} /></Row>
       <Row label={t('prc_fld_depth')} htmlFor="vr-depth"><NumField id="vr-depth" value={range.depth} quantity="length" onCommit={(v) => edit({ depth: v })} /></Row>
       <Row label={t('prc_fld_view_direction')} htmlFor="vr-dir">
-        <select id="vr-dir" className="select" value={range.direction} onChange={(e) => edit({ direction: e.target.value as ViewRange['direction'] })}>
-          <option value="down">{t('prc_opt_view_down')}</option>
-          <option value="up">{t('prc_opt_view_up_ceiling')}</option>
-        </select>
+        <Lista
+          id="vr-dir"
+          value={range.direction}
+          opcoes={[
+            { valor: 'down', rotulo: t('prc_opt_view_down') },
+            { valor: 'up', rotulo: t('prc_opt_view_up_ceiling') },
+          ]}
+          onChange={(v) => edit({ direction: v as ViewRange['direction'] })}
+        />
       </Row>
       {error && <div className="vr-error" role="alert">{error}</div>}
       <div className="prow"><span /><button className="btn small" onClick={() => setError(restoreViewRangeDefault(editor.store, levelId).error)}>{t('prc_btn_restore_view_range')}</button></div>
@@ -520,7 +571,7 @@ function ViewProps(): ReactElement {
   const activePlanViewId = planViewIdDe(s);
   const resolvedPlan = activePlanViewId ? planOf(p, s.levelId, activePlanViewId) : undefined;
   const disciplinePlan = resolvedPlan && !resolvedPlan.isDefault ? resolvedPlan : undefined;
-  const opcoesDeDisciplina = disciplinasDoProjeto(p).map((d) => <option key={d.id} value={d.id}>{rotuloDaDisciplina(p, lang, d.id)}</option>);
+  const opcoesDeDisciplina = disciplinasDoProjeto(p).map((d) => ({ valor: d.id, rotulo: rotuloDaDisciplina(p, lang, d.id) }));
   const title = s.view === 'plan'
     ? disciplinePlan ? `${disciplinePlan.name} · ${lvl?.name ?? ''}` : areaPlan ? `${areaPlan.name} · ${lvl?.name ?? ''}` : `${roof ? t('prc_view_roof_plan') : t('prc_view_plan')} · ${lvl?.name ?? ''}`
     : s.view === 'section' ? `${section?.kind === 'elevation' ? t('prc_view_elevation') : t('prc_view_section')} · ${section?.name ?? ''}` : t('prc_view_3d');
@@ -537,9 +588,12 @@ function ViewProps(): ReactElement {
               <TextField id="v-plan-name" value={disciplinePlan.name} onCommit={(v) => { if (v.trim()) renomearPlanta(editor.store, disciplinePlan.planId!, v); }} />
             </Row>
             <Row label={t('prd_fld_discipline')} htmlFor="v-plan-discipline">
-              <select id="v-plan-discipline" className="select" value={disciplinePlan.discipline} onChange={(e) => definirDisciplinaDaPlanta(editor.store, disciplinePlan.planId!, e.target.value)}>
-                {opcoesDeDisciplina}
-              </select>
+              <Lista
+                id="v-plan-discipline"
+                value={disciplinePlan.discipline}
+                opcoes={opcoesDeDisciplina}
+                onChange={(v) => definirDisciplinaDaPlanta(editor.store, disciplinePlan.planId!, v)}
+              />
             </Row>
             <div className="prow"><span /><button className="chiplink" disabled={disciplinePlan.discipline === 'arquitetura'} onClick={() => definirDisciplinaDaPlanta(editor.store, disciplinePlan.planId!, 'arquitetura')}>{t('prd_btn_restore_discipline')}</button></div>
           </>
@@ -547,35 +601,51 @@ function ViewProps(): ReactElement {
         {!disciplinePlan && s.view === 'plan' && s.planKind === 'floor' && (
           <>
             <Row label={t('prd_fld_discipline')} htmlFor="v-level-discipline">
-              <select id="v-level-discipline" className="select" value={lvl?.discipline ?? 'arquitetura'} onChange={(e) => definirDisciplinaDaPlantaPadrao(editor.store, s.levelId, e.target.value)}>
-                {opcoesDeDisciplina}
-              </select>
+              <Lista
+                id="v-level-discipline"
+                value={lvl?.discipline ?? 'arquitetura'}
+                opcoes={opcoesDeDisciplina}
+                onChange={(v) => definirDisciplinaDaPlantaPadrao(editor.store, s.levelId, v)}
+              />
             </Row>
             <div className="prow"><span /><button className="chiplink" disabled={lvl?.discipline === undefined} onClick={() => definirDisciplinaDaPlantaPadrao(editor.store, s.levelId, undefined)}>{t('prd_btn_restore_discipline')}</button></div>
           </>
         )}
         <Row label={t('prc_fld_level')} htmlFor="v-level">
-          <select id="v-level" className="select" value={s.levelId} onChange={(e) => editor.selectLevel(e.target.value, s.planKind)}>
-            {p.levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+          <Lista
+            id="v-level"
+            value={s.levelId}
+            opcoes={p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))}
+            onChange={(v) => editor.selectLevel(v, s.planKind)}
+          />
         </Row>
         <Row label={t('prc_fld_elevation')}><span className="val">{fmt('length', lvl?.elevation ?? 0)}</span></Row>
         <Row label={t('prc_fld_grid')}><Check id="v-grid" checked={s.showGrid} onChange={(v) => setSnap({ grid: v })} /></Row>
         <Row label={t('prc_fld_grid_step')} htmlFor="v-grid-step">
-          <select id="v-grid-step" className="select" value={String(s.gridStep)} onChange={(e) => setGridStep(Number(e.target.value))}>
-            <option value="0">{t('prc_opt_automatic')}</option>
-            {GRID_STEPS.map((g) => <option key={g} value={String(g)}>{fmt('length', g)}</option>)}
-          </select>
+          <Lista
+            id="v-grid-step"
+            value={String(s.gridStep)}
+            opcoes={[
+              { valor: '0', rotulo: t('prc_opt_automatic') },
+              ...GRID_STEPS.map((g) => ({ valor: String(g), rotulo: fmt('length', g) })),
+            ]}
+            onChange={(v) => setGridStep(Number(v))}
+          />
         </Row>
         <Row label={t('prc_fld_underlay')}><Check id="v-under" checked={s.showUnderlay} onChange={(v) => useUi.setState({ showUnderlay: v })} /></Row>
         <UnderlayRow /><OrigemEixosRow />
         <Row label={t('prc_fld_debug_joins')}><Check id="v-debugjoins" checked={p.settings.debugJoins} onChange={(v) => editor.store.exec({ type: 'setSettings', patch: { debugJoins: v } })} /></Row>
         <Row label={t('prc_fld_detail_level')} htmlFor="v-detail">
-          <select id="v-detail" className="select" value={p.settings.detail} onChange={(e) => editor.store.exec({ type: 'setSettings', patch: { detail: e.target.value as DetailLevel } })}>
-            <option value="coarse">{t('prc_opt_coarse')}</option>
-            <option value="medium">{t('prc_opt_medium')}</option>
-            <option value="fine">{t('prc_opt_fine')}</option>
-          </select>
+          <Lista
+            id="v-detail"
+            value={p.settings.detail}
+            opcoes={[
+              { valor: 'coarse', rotulo: t('prc_opt_coarse') },
+              { valor: 'medium', rotulo: t('prc_opt_medium') },
+              { valor: 'fine', rotulo: t('prc_opt_fine') },
+            ]}
+            onChange={(v) => editor.store.exec({ type: 'setSettings', patch: { detail: v as DetailLevel } })}
+          />
         </Row>
         <div className="prow"><span /><button className="chiplink" onClick={() => useUi.setState({ dialog: 'levels' })}>{t('prc_btn_edit_levels')}</button></div>
       </Group>
@@ -588,6 +658,27 @@ function ViewProps(): ReactElement {
       <Group title={t('prc_pgrp_project_defaults')} stateKey="project-defaults" open={false}>
         <Row label={t('prc_fld_join_tolerance')} htmlFor="v-jt"><NumField id="v-jt" value={p.settings.joinTolerance} quantity="smallLength" min={0.1} onCommit={(v) => editor.store.exec({ type: 'setSettings', patch: { joinTolerance: v } })} /></Row>
         <Row label={t('prc_fld_wall_height')} htmlFor="v-wh"><NumField id="v-wh" value={s.wallHeight} quantity="length" onCommit={(v) => useUi.setState({ options: { ...useUi.getState().options, wallHeight: v } })} /></Row>
+        <Row label={t('det031_escala_projeto_titulo')}><span className="val soft">{t('det031_escalas_titulo')}</span></Row>
+        {([
+          ['elevacao', 'det031_escala_tipo_elevacao'],
+          ['corte', 'det031_escala_tipo_corte'],
+          ['forma', 'det031_escala_tipo_forma'],
+          ['ganchos', 'det031_escala_tipo_ganchos'],
+          ['planta', 'det031_escala_tipo_planta'],
+        ] as readonly [TipoEscalaDetalhamento, 'det031_escala_tipo_elevacao' | 'det031_escala_tipo_corte' | 'det031_escala_tipo_forma' | 'det031_escala_tipo_ganchos' | 'det031_escala_tipo_planta'][]).map(([tipo, chave]) => {
+          const atual = p.detalhamentoEscalas?.[tipo];
+          const opcoes = [
+            { valor: 'padrao', rotulo: t('det031_escala_projeto_padrao') },
+            ...(atual !== undefined && !(ESCALAS_DETALHAMENTO_OPCOES as readonly number[]).includes(atual) ? [{ valor: String(atual), rotulo: `1:${atual}` }] : []),
+            ...ESCALAS_DETALHAMENTO_OPCOES.map((k) => ({ valor: String(k), rotulo: `1:${k}` })),
+          ];
+          return (
+            <Row key={tipo} label={t(chave)} htmlFor={`v-esc-${tipo}`}>
+              <Lista id={`v-esc-${tipo}`} value={atual !== undefined ? String(atual) : 'padrao'} opcoes={opcoes} onChange={(v) => { definirEscalaDetalhamentoProjeto(editor.store, tipo, v === 'padrao' ? undefined : Number(v)); }} />
+            </Row>
+          );
+        })}
+        <Row label={t('det031_cortes_laje')} htmlFor="v-cortes-laje"><Check id="v-cortes-laje" checked={p.settings.cortesDeLaje === true} onChange={(v) => editor.store.exec({ type: 'setSettings', patch: { cortesDeLaje: v || undefined } })} /></Row>
         <div className="prow"><span /><button className="chiplink" onClick={() => useUi.setState({ dialog: 'units' })}>{t('prc_btn_units')}</button><button className="chiplink" onClick={() => useUi.setState({ dialog: 'dimensions' })}>{t('prc_btn_dimensions')}</button></div>
       </Group>
       <div className="hint">{t('prc_hint_select_a')}<em>{t('prc_hint_type')}</em>{t('prc_hint_b')}<em>{t('prc_hint_instance')}</em>{t('prc_hint_c')}</div>
@@ -627,12 +718,18 @@ export function Properties(): ReactElement {
   const columns = els.filter(isColumn);
   const beams = els.filter(isBeam);
   const footings = els.filter(isFooting);
+  const footingBlocks = footings.filter((f) => footingTypeMap(p)[f.typeId]?.shape === 'blocoEstaca');
+  const footingsIsoladas = footings.length - footingBlocks.length;
+  const piles = els.filter(isPile);
   const pools = els.filter(isPool);
   const brises = els.filter(isBrise);
+  const plantas = els.filter(isPlanta);
+  const espalhamentos = els.filter(isEspalhamento);
+  const trepadeiras = els.filter(isTrepadeira);
   // Grade é do projeto, não elemento: a seleção dela é um id que não está em `elements`.
   const grade = gradeDaSelecao(p, sel);
-  const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + pools.length + railings.length + brises.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
-  const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, pools, railings, brises, massas, rooms, generics, cads, columns, beams, footings, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
+  const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + pools.length + railings.length + brises.length + plantas.length + espalhamentos.length + trepadeiras.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + piles.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
+  const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, pools, railings, brises, plantas, espalhamentos, trepadeiras, massas, rooms, generics, cads, columns, beams, footings, piles, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
   const labelComponentes = components.length > 0 && components.length === count ? (components.length > 1 ? 'Componentes' : 'Componente') : null;
   const tool = useUi((s) => s.tool);
   const placing = count === 0 && hasPlacementProperties(tool);
@@ -641,10 +738,10 @@ export function Properties(): ReactElement {
   // Nível selecionado no 3D: só ocupa o painel quando não há elementos na seleção nem ferramenta em colocação.
   const selectedLevel = useUi((s) => s.selectedLevel);
   const nivelSelecionado = count === 0 && !placing ? p.levels.find((l) => l.id === selectedLevel) : undefined;
-  const panelLabel = activeView === 'face' ? t('pro_fp_studio_pick_title') : perim.active ? PERIMETER_TITLE[perim.target] : placing ? t('prc_msg_placing_tool', { tool: toolLabel(tool, lang) }) : nivelSelecionado ? t('prc_msg_level_name', { name: nivelSelecionado.name }) : labelComponentes ?? rotuloDoSitio({ terrains: terrains.length, regions: regions.length, lots: lots.length, outros: count - terrains.length - regions.length - lots.length }, lang) ?? selectionLabel({ walls: walls.length, ops: ops.length, floors: floors.length, slabs: slabs.length, ceilings: ceilings.length, roofs: roofs.length, stairs: stairs.length, ramps: ramps.length, rooms: rooms.length, generics: generics.length, cads: cads.length, columns: columns.length, beams: beams.length, footings: footings.length, furnitures: furnitures.length, grade, view }, lang);
+  const panelLabel = activeView === 'face' ? t('pro_fp_studio_pick_title') : perim.active ? PERIMETER_TITLE[perim.target] : placing ? t('prc_msg_placing_tool', { tool: toolLabel(tool, lang) }) : nivelSelecionado ? t('prc_msg_level_name', { name: nivelSelecionado.name }) : labelComponentes ?? rotuloDoSitio({ terrains: terrains.length, regions: regions.length, lots: lots.length, outros: count - terrains.length - regions.length - lots.length }, lang) ?? selectionLabel({ walls: walls.length, ops: ops.length, floors: floors.length, slabs: slabs.length, ceilings: ceilings.length, roofs: roofs.length, stairs: stairs.length, ramps: ramps.length, rooms: rooms.length, generics: generics.length, cads: cads.length, columns: columns.length, beams: beams.length, footings: footingsIsoladas, footingBlocks: footingBlocks.length, piles: piles.length, furnitures: furnitures.length, grade, view }, lang);
   return (
     <aside className="side" aria-label={t('properties_title')}>
-      <PanelHead panel="props" name={t('properties_title')} closeLabel={t('prc_aria_close_properties')} extra={<span style={{ color: 'var(--fg-faint)', fontWeight: 400 }}>{panelLabel}</span>}>
+      <PanelHead panel="props" name={t('properties_title')} closeLabel={t('prc_aria_close_properties')} extra={<span className="props-panel-label">{panelLabel}</span>}>
         {t('properties_title')}
       </PanelHead>
       <LabelScroll>
@@ -662,6 +759,9 @@ export function Properties(): ReactElement {
           : kinds === 1 && pools.length > 0 ? <PoolProperties pools={pools} />
           : kinds === 1 && railings.length > 0 ? <GuardaCorpoProperties railings={railings} />
           : kinds === 1 && brises.length > 0 ? <BriseProperties brises={brises} />
+          : kinds === 1 && plantas.length > 0 ? <PlantaProperties plantas={plantas} />
+          : kinds === 1 && espalhamentos.length > 0 ? <EspalhamentoProperties itens={espalhamentos} />
+          : kinds === 1 && trepadeiras.length > 0 ? <TrepadeiraProperties itens={trepadeiras} />
           : kinds === 1 && massas.length > 0 ? <MassProperties massas={massas} />
           : kinds === 1 && rooms.length > 0 ? <RoomProperties rooms={rooms} />
           : kinds === 1 && generics.length > 0 ? <GenericProps items={generics} />
@@ -672,6 +772,7 @@ export function Properties(): ReactElement {
           : kinds === 1 && columns.length > 0 ? <ColumnProperties items={columns} />
           : kinds === 1 && beams.length > 0 ? <BeamProperties items={beams} />
           : kinds === 1 && footings.length > 0 ? <FootingProperties items={footings} />
+          : kinds === 1 && piles.length > 0 ? <PileProperties items={piles} />
           : kinds === 1 && components.length > 0 ? <ComponentProperties ids={components.map((c) => c.id)} />
           : kinds === 1 && furnitures.length > 0 ? <FurnitureProps items={furnitures} />
           : grade ? <GridProperties grid={grade} />

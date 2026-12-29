@@ -7,7 +7,7 @@ import { LIGHT } from './types.ts';
 import type { Viewport } from '../viewport.ts';
 
 const VIEW: Viewport = { cx: 0.5, cy: 1.5, zoom: 100, width: 800, height: 600 };
-const TYPE = createEmptyProject().rampTypes.rmt_nbr9050!;
+const TYPE = createEmptyProject().rampTypes.rmt_concreto_padrao!;
 
 const componentsOf = (plan: RampPlan): Array<StairRun | StairLanding> =>
   plan.parts.map((x, i) => (x.kind === 'run' ? { id: `c${i}`, kind: 'run', ...x.run } : { id: `c${i}`, kind: 'landing', ...x.landing }));

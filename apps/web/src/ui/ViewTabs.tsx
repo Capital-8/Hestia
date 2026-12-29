@@ -153,35 +153,30 @@ export function ViewTabs(): ReactElement {
         }}
       >
         {allTabs.map((tab) => (
-          <div key={tab.key} style={{ display: 'inline-flex', alignItems: 'flex-end' }}>
-            <button className="vtab">
+          <div key={tab.key} className="vtab">
+            <button className="vtab-nome">
               <Icon name={tab.icon} size={14} /> <span className="vtab-label">{tab.label}</span>
               {tab.renderState ? <span className="vtab-dot" aria-hidden="true" /> : null}
             </button>
-            <span style={{ width: 20 }} />
+            <span className="vtab-close" />
           </div>
         ))}
       </div>
 
       {visibleTabs.map((tab) => (
-        <div key={tab.key} style={{ display: 'inline-flex', alignItems: 'flex-end' }}>
-          <button
-            role="tab"
-            aria-selected={tab.active}
-            className={`vtab${tab.active ? ' on' : ''}`}
-            onClick={tab.onClick}
-          >
+        <div key={tab.key} role="presentation" className={`vtab${tab.active ? ' on' : ''}`}>
+          <button role="tab" aria-selected={tab.active} className="vtab-nome" onClick={tab.onClick}>
             <Icon name={tab.icon} size={14} /> <span className="vtab-label">{tab.label}</span>
             {tab.renderState ? <span className="vtab-dot" data-state={tab.renderState} aria-hidden="true" /> : null}
           </button>
           <button
             type="button"
-            className="ibtn vtab-close"
+            className="vtab-close"
             aria-label={t('shc_viewtabs_close', { name: tab.label })}
             title={t('shc_viewtabs_close', { name: tab.label })}
             onClick={tab.onClose}
           >
-            ×
+            <Icon name="close" size={12} />
           </button>
         </div>
       ))}
@@ -217,12 +212,12 @@ export function ViewTabs(): ReactElement {
                   </button>
                   <button
                     type="button"
-                    className="ibtn vtab-close"
+                    className="vtab-close"
                     aria-label={t('shc_viewtabs_close', { name: tab.label })}
                     title={t('shc_viewtabs_close', { name: tab.label })}
                     onClick={tab.onClose}
                   >
-                    ×
+                    <Icon name="close" size={12} />
                   </button>
                 </div>
               ))}

@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MATERIALS, SCHEMA_VERSION, createEmptyProject, materialEfetivo, migrateProject, normalizarMaterial, type Material } from './index.ts';
 
+const MATERIAL_BASE = ((): Material => {
+  const m = { ...DEFAULT_MATERIALS[0]! };
+  delete m.identidade;
+  delete m.graficos;
+  delete m.aparencia;
+  delete m.fisico;
+  delete m.termico;
+  return m;
+})();
+
 /** Material base: o primeiro padrão (sem blocos), com cor/hachura/brilho/opacidade fixados para o teste. */
 const base = (extra: Partial<Material> = {}): Material => ({
-  ...DEFAULT_MATERIALS[0]!,
+  ...MATERIAL_BASE,
   id: 'mat_teste',
   color: '#336699',
   hatch: 'diagonal',
@@ -13,15 +23,16 @@ const base = (extra: Partial<Material> = {}): Material => ({
 });
 
 /** Material com valores fora do contrato (arquivo corrompido ou editado à mão). */
-const sujo = (extra: Record<string, unknown>): Material => ({ ...DEFAULT_MATERIALS[0]!, id: 'mat_teste', ...extra }) as unknown as Material;
+const sujo = (extra: Record<string, unknown>): Material => ({ ...MATERIAL_BASE, id: 'mat_teste', ...extra }) as unknown as Material;
 
 describe('materialEfetivo (sem blocos = comportamento antigo)', () => {
   it('devolve fundo sólido com color, primeiro plano com hatch e cor indefinida, e aparência com color/opacity/gloss', () => {
     const e = materialEfetivo(base());
     expect(e.superficie.planoDeFundo).toEqual({ padrao: 'solid', cor: '#336699' });
     expect(e.corte.planoDeFundo).toEqual({ padrao: 'solid', cor: '#336699' });
-    expect(e.superficie.primeiroPlano.padrao).toBe('diagonal');
+    expect(e.superficie.primeiroPlano.padrao).toBe('none');
     expect(e.superficie.primeiroPlano.cor).toBeUndefined();
+    expect(e.superficie.primeiroPlano.tamanho).toBeUndefined();
     expect(e.corte.primeiroPlano.padrao).toBe('diagonal');
     expect(e.corte.primeiroPlano.cor).toBeUndefined();
     expect(e.sombreamento.cor).toBe('#336699');
@@ -40,7 +51,7 @@ describe('materialEfetivo (graficos.corte e graficos.superficie)', () => {
     const e = materialEfetivo(base({ graficos: { corte: { primeiroPlano: { padrao: 'cross' } } } }));
     expect(e.corte.primeiroPlano).toEqual({ padrao: 'cross', cor: undefined });
     expect(e.corte.planoDeFundo).toEqual({ padrao: 'solid', cor: '#336699' });
-    expect(e.superficie.primeiroPlano).toEqual({ padrao: 'diagonal', cor: undefined });
+    expect(e.superficie.primeiroPlano).toEqual({ padrao: 'none', cor: undefined });
     expect(e.superficie.planoDeFundo).toEqual({ padrao: 'solid', cor: '#336699' });
   });
 
@@ -48,14 +59,14 @@ describe('materialEfetivo (graficos.corte e graficos.superficie)', () => {
     const e = materialEfetivo(base({ graficos: { corte: { planoDeFundo: { cor: '#ffffff' } }, superficie: { primeiroPlano: { cor: '#00ff00' } } } }));
     expect(e.corte.planoDeFundo).toEqual({ padrao: 'solid', cor: '#ffffff' });
     expect(e.corte.primeiroPlano).toEqual({ padrao: 'diagonal', cor: undefined });
-    expect(e.superficie.primeiroPlano).toEqual({ padrao: 'diagonal', cor: '#00ff00' });
+    expect(e.superficie.primeiroPlano).toEqual({ padrao: 'none', cor: '#00ff00' });
     expect(e.superficie.planoDeFundo).toEqual({ padrao: 'solid', cor: '#336699' });
   });
 
   it('sobrescreve só o padrão do plano de fundo da superfície', () => {
     const e = materialEfetivo(base({ graficos: { superficie: { planoDeFundo: { padrao: 'dots' } } } }));
     expect(e.superficie.planoDeFundo).toEqual({ padrao: 'dots', cor: '#336699' });
-    expect(e.superficie.primeiroPlano).toEqual({ padrao: 'diagonal', cor: undefined });
+    expect(e.superficie.primeiroPlano).toEqual({ padrao: 'none', cor: undefined });
     expect(e.corte.planoDeFundo).toEqual({ padrao: 'solid', cor: '#336699' });
   });
 

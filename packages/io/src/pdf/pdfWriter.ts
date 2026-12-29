@@ -2,7 +2,7 @@ import { pdfString } from './helvetica.ts';
 import type { Lang } from '../i18n.ts';
 
 /**
- * Escritor de PDF 1.4 sem dependências: catálogo, páginas, uma fonte Helvetica e um fluxo de conteúdo por página, com
+ * Escritor de PDF 1.4 sem dependências: catálogo, páginas, as fontes Helvetica e Symbol e um fluxo de conteúdo por página, com
  * tabela xref de offsets reais. Os textos do conteúdo já vêm em WinAnsi (um byte por caractere), então a montagem
  * usa só os códigos 0 a 255 e os offsets são comprimentos de string.
  */
@@ -26,7 +26,12 @@ const pad10 = (n: number): string => String(n).padStart(10, '0');
 
 function toBytes(s: string): Uint8Array {
   const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    // Um código acima de 255 não é um byte WinAnsi: nunca recortar para o byte baixo (virava outro glifo). Os textos
+    // passam por `pdfString` (ASCII escapado) e as setas saem como vetor em `sheetsPdf`; aqui só resta o marcador seguro.
+    out[i] = code <= 0xff ? code : 0x3f;
+  }
   return out;
 }
 
@@ -48,6 +53,14 @@ export function buildPdf(pages: PdfPageSpec[], title = 'Hestia', lang: Lang = 'p
   objects[1] = `<< /Type /Catalog /Pages 2 0 R /Lang (${BCP47[lang]}) >>`;
   objects[2] = `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`;
   objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  // A fonte de símbolos (letras gregas) é o último objeto, depois das imagens.
+  const imagens = pages.reduce((n, pg) => n + (pg.images?.length ?? 0), 0);
+  const simbolo = 5 + 2 * pages.length + imagens;
+  objects[simbolo] = '<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>';
+  // Negrito só entra quando alguma página usa, depois de tudo: quem não usa sai byte a byte como antes.
+  const negrito = pages.some((pg) => pg.content.includes('/F3 ')) ? simbolo + 1 : 0;
+  if (negrito) objects[negrito] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  const fontes = `/F1 3 0 R /F2 ${simbolo} 0 R` + (negrito ? ` /F3 ${negrito} 0 R` : '');
   objects[4] = `<< /Title ${pdfString(title)} /Producer (Hestia) >>`;
   // Imagens ficam depois de todas as páginas: ids 5 + 2 × páginas em diante.
   let nextImageId = 5 + 2 * pages.length;
@@ -61,7 +74,7 @@ export function buildPdf(pages: PdfPageSpec[], title = 'Hestia', lang: Lang = 'p
       return `/Im${k} ${id} 0 R`;
     });
     const xobjects = refs.length ? ` /XObject << ${refs.join(' ')} >>` : '';
-    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(pg.widthPt)} ${num(pg.heightPt)}] /Resources << /Font << /F1 3 0 R >>${xobjects} >> /Contents ${streamId} 0 R >>`;
+    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(pg.widthPt)} ${num(pg.heightPt)}] /Resources << /Font << ${fontes} >>${xobjects} >> /Contents ${streamId} 0 R >>`;
     objects[streamId] = `<< /Length ${pg.content.length} >>\nstream\n${pg.content}\nendstream`;
   });
   const size = objects.length;

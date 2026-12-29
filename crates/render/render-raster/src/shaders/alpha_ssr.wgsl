@@ -185,22 +185,24 @@ fn sky_seen_uv(dir: vec3<f32>) -> vec2<f32> {
     return clamp(vec2<f32>(0.5 * (o.x + o.y) + 0.5, 0.5 * (o.x - o.y) + 0.5), vec2<f32>(0.0), vec2<f32>(1.0));
 }
 
-// Reflexo traçado no repouso para a lâmina a `dist` m da câmera, suavizado em 3×3 válido. `a` = validade.
+// Reflexo traçado no repouso para a lâmina a `dist` m da câmera, suavizado em 3×3 válido (tolera planos inclinados sem cruzar bordas).
 fn idle_specular_at(coord: vec2<i32>, dist: f32) -> vec4<f32> {
     let dims = vec2<i32>(textureDimensions(idle_specular));
     if (dims.x < 2 || coord.x >= dims.x || coord.y >= dims.y) {
         return vec4<f32>(0.0);
     }
     let max_c = dims - vec2<i32>(1);
-    let dist_tol = 0.02 + 0.015 * abs(dist);
+    let dist_tol = 0.06 + 0.05 * abs(dist);
+    let sigma_d = 0.04 + 0.03 * abs(dist);
     var sum = vec3<f32>(0.0);
     var w_sum = 0.0;
     for (var dy = -1; dy <= 1; dy = dy + 1) {
         for (var dx = -1; dx <= 1; dx = dx + 1) {
             let s = textureLoad(idle_specular, clamp(coord + vec2<i32>(dx, dy), vec2<i32>(0), max_c), 0);
-            if (s.a > 0.0 && abs(s.a - dist) <= dist_tol) {
+            let dd = abs(s.a - dist);
+            if (s.a > 0.0 && dd <= dist_tol) {
                 let d2 = dx * dx + dy * dy;
-                let w = select(select(1.0, 2.0, d2 == 0), 0.5, d2 == 2);
+                let w = select(select(1.0, 2.0, d2 == 0), 0.5, d2 == 2) * exp(-dd / sigma_d);
                 sum = sum + s.rgb * w;
                 w_sum = w_sum + w;
             }
@@ -531,6 +533,43 @@ fn al_sample_hiz_depth_min(uv: vec2<f32>) -> f32 {
     return dmin;
 }
 
+// Validade conservadora e contínua para refração em vidro: calcula o mínimo 3×3 ao redor
+// de cada canto bilinear do Hi-Z (rejeitando esquadrias/montantes à frente ou colados à lâmina)
+// e interpola bilinearmente as validades para evitar degrau ou tracejado de meia resolução.
+fn al_glass_refr_validity(uv: vec2<f32>, glass_linear: f32) -> f32 {
+    let dims = vec2<i32>(textureDimensions(ssr_hiz, 0));
+    let max_c = dims - vec2<i32>(1);
+    let texel = uv * vec2<f32>(dims) - vec2<f32>(0.5);
+    let b = vec2<i32>(floor(texel));
+    let f = clamp(texel - vec2<f32>(b), vec2<f32>(0.0), vec2<f32>(1.0));
+    var d: array<f32, 16>;
+    for (var j = 0; j < 4; j = j + 1) {
+        for (var i = 0; i < 4; i = i + 1) {
+            let c = clamp(b + vec2<i32>(i - 1, j - 1), vec2<i32>(0), max_c);
+            d[j * 4 + i] = textureLoad(ssr_hiz, c, 0).r;
+        }
+    }
+    var m00 = d[0];
+    var m10 = d[1];
+    var m01 = d[4];
+    var m11 = d[5];
+    for (var j = 0; j < 3; j = j + 1) {
+        for (var i = 0; i < 3; i = i + 1) {
+            m00 = min(m00, d[j * 4 + i]);
+            m10 = min(m10, d[j * 4 + (i + 1)]);
+            m01 = min(m01, d[(j + 1) * 4 + i]);
+            m11 = min(m11, d[(j + 1) * 4 + (i + 1)]);
+        }
+    }
+    let lo = glass_linear + max(0.04, 0.005 * glass_linear);
+    let hi = glass_linear + max(0.18, 0.02 * glass_linear);
+    let v00 = smoothstep(lo, hi, m00);
+    let v10 = smoothstep(lo, hi, m10);
+    let v01 = smoothstep(lo, hi, m01);
+    let v11 = smoothstep(lo, hi, m11);
+    return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
+}
+
 @fragment
 fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let m = materials[in.material];
@@ -554,11 +593,13 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     let inv_det = select(0.0, 1.0 / det, abs(det) > 1e-20);
     let tangent = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
     let bitangent = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
-    let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
+    let nt_xy = normal_s.xy * 2.0 - vec2<f32>(1.0);
+    let nt_z = select(normal_s.z * 2.0 - 1.0, sqrt(max(0.0, 1.0 - dot(nt_xy, nt_xy))), m.flags.y == 2u);
+    let nt = vec3<f32>(nt_xy, nt_z);
     let ts = vec3<f32>(nt.xy * m.params.w, nt.z);
     let raw_n = tangent * ts.x + bitangent * ts.y + n_base * ts.z;
     let mapped_n = select(n_base, normalize(raw_n), dot(raw_n, raw_n) > 1e-20);
-    var n = select(n_base, mapped_n, m.flags.y == 1u);
+    var n = select(n_base, mapped_n, m.flags.y != 0u);
     let is_water = m.extents.w >= AL_WATER_CLASS - 0.5;
     let fabric_t = select(0.0, clamp((m.extents.w - AL_FABRIC_CLASS_BASE) / 100.0, 0.0, 1.0), m.extents.w >= AL_FABRIC_CLASS_BASE - 0.5 && !is_water);
     if (is_water) {
@@ -629,15 +670,25 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         let refr_raw = refract(-view, n, 1.0 / ior);
         let refr_dir = select(-view, normalize(refr_raw), dot(refr_raw, refr_raw) > 1e-6);
         let thick = clamp(min(m.extents.x, min(m.extents.y, m.extents.z)), 0.08, 1.2);
-        let p_refr = in.world + refr_dir * clamp(thick * 0.22, 0.03, 0.20);
+        let reach_m = clamp(thick * 0.22, 0.03, 0.20);
+        let p_refr = in.world + refr_dir * reach_m;
         let clip_refr = frame.view_proj * vec4<f32>(p_refr, 1.0);
-        if (clip_refr.w > 1e-3) {
+        let base_clip = frame.view_proj * vec4<f32>(in.world + (-view) * reach_m, 1.0);
+        if (clip_refr.w > 1e-3 && base_clip.w > 1e-3) {
             let ndc_refr = clip_refr.xy / clip_refr.w;
             let cand_uv = vec2<f32>(ndc_refr.x * 0.5 + 0.5, 0.5 - ndc_refr.y * 0.5);
-            if (all(cand_uv >= vec2<f32>(0.005)) && all(cand_uv <= vec2<f32>(0.995))) {
-                let bg_depth = al_sample_hiz_depth_bilinear(cand_uv, glass_linear - 0.03);
-                let w_g = smoothstep(glass_linear - 0.03, glass_linear + 0.06, bg_depth);
-                refr_uv = mix(screen_uv, cand_uv, w_g);
+            let straight_ndc = base_clip.xy / base_clip.w;
+            let straight_uv = vec2<f32>(straight_ndc.x * 0.5 + 0.5, 0.5 - straight_ndc.y * 0.5);
+            let cand_raw = screen_uv + (cand_uv - straight_uv);
+            let edge_fade = smoothstep(0.005, 0.05, min(cand_raw.x, 1.0 - cand_raw.x))
+                * smoothstep(0.005, 0.05, min(cand_raw.y, 1.0 - cand_raw.y));
+            if (edge_fade > 1e-4) {
+                let cand_clamped = clamp(cand_raw, vec2<f32>(0.005), vec2<f32>(0.995));
+                let mid_uv = mix(screen_uv, cand_clamped, 0.5);
+                let w_cand = al_glass_refr_validity(cand_clamped, glass_linear);
+                let w_mid = al_glass_refr_validity(mid_uv, glass_linear);
+                let w_g = w_cand * w_mid * edge_fade;
+                refr_uv = mix(screen_uv, cand_clamped, w_g);
             }
         }
     }
@@ -648,8 +699,12 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     var opacity_pass: f32;
     if (ior > 1.05 && metalness < 0.5) {
         opacity_pass = 1.0 - smoothstep(0.65, 1.0, opacity) * 0.94;
-        let base_tint = clamp(albedo, vec3<f32>(0.05), vec3<f32>(0.99));
-        tint = mix(vec3<f32>(0.98), base_tint, clamp(opacity, 0.10, 0.60));
+        let base_c = clamp(albedo, vec3<f32>(0.05), vec3<f32>(0.99));
+        let is_clear = min(base_c.r, min(base_c.g, base_c.b)) > 0.72;
+        let mineral = select(base_c, base_c * vec3<f32>(0.955, 0.992, 0.988), is_clear);
+        let raw_tint = mix(vec3<f32>(0.985), mineral, clamp(opacity, 0.12, 0.62));
+        let path = clamp(1.0 / max(n_dot_v, 0.35), 1.0, 2.8);
+        tint = clamp(pow(max(raw_tint, vec3<f32>(1e-4)), vec3<f32>(0.55 + 0.45 * path)), vec3<f32>(0.05), vec3<f32>(0.995));
     } else {
         opacity_pass = 1.0 - smoothstep(0.35, 1.0, opacity) * 0.94;
         let tint_mix = pow(clamp(opacity, 0.0, 1.0), 0.65);

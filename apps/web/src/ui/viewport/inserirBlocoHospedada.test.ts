@@ -44,8 +44,9 @@ describe('inserção de peça hospedada da biblioteca', () => {
     moverInsercaoBloco({ x: 3, y: 4 }, { semEncaixe: false });
     const id = confirmarInsercaoBloco(false, store);
     expect(id).not.toBeNull();
-    expect(el(store, id!).hospedeiro).toEqual({ tipo: 'forro', id: 'cf1', face: 'baixo', x: 3, y: 4, rotacao: 0, profundidadeMm: 0 });
-    expect(el(store, id!).z).toBeCloseTo(2.5575, 6);
+    expect(el(store, id!).hospedeiro).toEqual({ tipo: 'forro', id: 'cf1', face: 'baixo', x: 2.8, y: 3.8, rotacao: 0, profundidadeMm: 0 });
+    // Forro de gesso: face inferior 2,5575 m; plafon de 80 mm encosta o topo nela => origem em 2,4775 m.
+    expect(el(store, id!).z).toBeCloseTo(2.4775, 6);
   });
 
   it('fora do forro, a luminária continua solta (comportamento antigo)', () => {

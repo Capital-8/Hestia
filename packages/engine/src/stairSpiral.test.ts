@@ -252,7 +252,7 @@ describe('stairSpiral: lance do caracol no projeto (resolveStairs)', () => {
     const rs = only(projectOf(spiral(270, 9), 1.8));
     expect(codes(rs)).toContain('stair-spiral-exit');
     const message = rs.issues.find((i) => i.code === 'stair-spiral-exit')!.message;
-    expect(message).toBe('Escada caracol não serve de saída de emergência (RS: RT 11 5.7.1.2; SP: só mezanino e área privativa).');
+    expect(message).toBe('Escada caracol não serve de saída de emergência (só mezanino e área privativa).');
     const straight = generateStraightRun({ start: v(0, 0), dir: v(1, 0), width: 1.2, risers: 10, tread: 0.28 });
     expect(codes(only(projectOf(straight, 1.8)))).not.toContain('stair-spiral-exit');
   });

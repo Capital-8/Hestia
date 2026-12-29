@@ -168,10 +168,20 @@ fn sample_slot(
     return s0 * bw.x + s1 * bw.y + s2 * bw.z;
 }
 
+fn decode_normal_sample(s: vec4<f32>, flag: u32) -> vec3<f32> {
+    let xy = s.xy * 2.0 - vec2<f32>(1.0);
+    if (flag == 2u) {
+        let z = sqrt(max(0.0, 1.0 - dot(xy, xy)));
+        return vec3<f32>(xy, z);
+    }
+    return vec3<f32>(xy, s.z * 2.0 - 1.0);
+}
+
 // Perturba a normal `n` usando T/B resolvidos de derivadas de tela (sistema 2×2 independente do sinal de `dpdy`).
 fn perturb_normal(
     n: vec3<f32>,
     normal_s: vec4<f32>,
+    normal_flag: u32,
     dpx: vec3<f32>,
     dpy: vec3<f32>,
     duv_x: vec2<f32>,
@@ -194,7 +204,7 @@ fn perturb_normal(
         return n;
     }
     let b = ortho_b * inverseSqrt(len_b2);
-    let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
+    let nt = decode_normal_sample(normal_s, normal_flag);
     let ts = vec3<f32>(nt.xy * strength, max(nt.z, 1e-4));
     let raw = t * ts.x + b * ts.y + n * ts.z;
     return select(n, normalize(raw), dot(raw, raw) > 1e-20);
@@ -293,7 +303,7 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
         metal_s = sample_slot(metal_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
         ao_s = sample_slot(ao_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
         emissive_s = sample_slot(emissive_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
-        mapped = perturb_normal(n, normal_s, dpx, dpy, ddx_s, ddy_s, m.params.w);
+        mapped = perturb_normal(n, normal_s, m.flags.y, dpx, dpy, ddx_s, ddy_s, m.params.w);
     } else {
         let w3 = pow(an, vec3<f32>(4.0));
         let w = w3 / max(w3.x + w3.y + w3.z, 1e-6);
@@ -305,7 +315,7 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
             metal_s += sample_slot(metal_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
             ao_s += sample_slot(ao_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
             emissive_s += sample_slot(emissive_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
-            n_acc += perturb_normal(n, ns, dpx, dpy, ddx_x, ddy_x, m.params.w) * w.x;
+            n_acc += perturb_normal(n, ns, m.flags.y, dpx, dpy, ddx_x, ddy_x, m.params.w) * w.x;
         }
         if (w.y > 0.01) {
             color_s += sample_slot(color_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
@@ -314,7 +324,7 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
             metal_s += sample_slot(metal_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
             ao_s += sample_slot(ao_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
             emissive_s += sample_slot(emissive_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
-            n_acc += perturb_normal(n, ns, dpx, dpy, ddx_y, ddy_y, m.params.w) * w.y;
+            n_acc += perturb_normal(n, ns, m.flags.y, dpx, dpy, ddx_y, ddy_y, m.params.w) * w.y;
         }
         if (w.z > 0.01) {
             color_s += sample_slot(color_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
@@ -323,11 +333,11 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
             metal_s += sample_slot(metal_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
             ao_s += sample_slot(ao_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
             emissive_s += sample_slot(emissive_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
-            n_acc += perturb_normal(n, ns, dpx, dpy, ddx_z, ddy_z, m.params.w) * w.z;
+            n_acc += perturb_normal(n, ns, m.flags.y, dpx, dpy, ddx_z, ddy_z, m.params.w) * w.z;
         }
         mapped = select(n, normalize(n_acc), dot(n_acc, n_acc) > 1e-20);
     }
-    let nf = select(n, mapped, m.flags.y == 1u);
+    let nf = select(n, mapped, m.flags.y != 0u);
 
     // Roughness: fator × canal G da textura (se houver); piso; filtragem pela variância da normal
     // (α'² = α² + min(2σ², κ)), contra o aliasing especular em superfícies curvas e texturadas.
@@ -338,6 +348,10 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     let variance = max(dot(dnx, dnx), dot(dny, dny));
     let alpha2 = r * r * r * r + min(2.0 * variance, ROUGHNESS_FILTER_KAPPA);
     let r_out = clamp(sqrt(sqrt(alpha2)), ROUGHNESS_FLOOR, 1.0);
+
+    let is_foliage = (m.flags.w & 32u) != 0u;
+    let r_foliage = select(r_out, clamp(r_out + 0.14, ROUGHNESS_FLOOR, 1.0), is_foliage && !front);
+    let back_tint = select(vec3<f32>(1.0), vec3<f32>(1.10, 1.16, 0.94), is_foliage && !front);
 
     // W20d: metalness do slot (canal B) **substitui** o fator; AO do slot (canal R) multiplica só o
     // ambiente e é guardado no alfa do albedo; o emissivo é cor·intensidade·textura, em log1p.
@@ -355,8 +369,8 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     let specular_off = select(0u, 1u, m.params.z <= 0.0);
 
     var out: GBufferOut;
-    out.albedo = vec4<f32>(color_s.rgb * m.color.rgb, ao);
-    out.normal_rough = vec4<f32>(nf, r_out);
+    out.albedo = vec4<f32>(color_s.rgb * m.color.rgb * back_tint, ao);
+    out.normal_rough = vec4<f32>(nf, r_foliage);
     out.material = vec4<f32>(
         metalness,
         emissive_encode(emissive_radiance.r),
@@ -367,10 +381,10 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     // está desligado), b = subsurface, a = 0 (W21/W24; `fs_ground` grava 1 no chão sintético, W26b).
     let coat = clamp(m.ext.x, 0.0, 1.0);
     let coat_roughness = select(0.0, sqrt(clamp(m.ext.y, 0.0, 1.0)), coat > 0.0);
-    // 0.2.9: `a` leva o código de sheen do tecido (`extents.w`, 0..96, `código/255`; nunca passa de 0,38: o chão sintético
-    // grava 1 e o GTAO testa `> 0,5`). Espelho: `material_optics::sheen_ext_alpha`.
-    let sheen_alpha = clamp(m.extents.w, 0.0, 96.0) / 255.0;
-    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), sheen_alpha);
+    // 0.2.9: `a` leva o código de sheen do tecido (0..96) ou código de folhagem (100..127, `código/255`;
+    // nunca passa de 0,498: o chão sintético grava 1 e o GTAO testa `> 0,5`).
+    let ext_code_alpha = clamp(m.extents.w, 0.0, 127.0) / 255.0;
+    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), ext_code_alpha);
     out.geom_normal = oct_encode(gn);
 
     // Velocidade em UV: (ndc_atual − ndc_anterior) * 0,5, y invertido (UV cresce para baixo);

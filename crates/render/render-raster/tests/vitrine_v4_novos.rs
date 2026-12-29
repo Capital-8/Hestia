@@ -1,15 +1,15 @@
 //! Novos testes de contrato da rodada Casa Vitrine v4 (sem editar testes existentes).
 
 use render_core::scene::{
-    AlphaMode, MeshGroup, SceneAbsorption, SceneAxes, SceneEmissive, SceneEntity, SceneHash, SceneMaterial, SceneMesh, SceneOptics,
-    SceneSnapshot, SceneUnits, Terrain, Visibility,
+    AlphaMode, MeshGroup, SceneAbsorption, SceneAxes, SceneEmissive, SceneEntity, SceneHash, SceneMaterial, SceneMesh, SceneOptics, SceneSnapshot, SceneUnits,
+    Terrain, Visibility,
 };
-use std::collections::BTreeMap;
 use render_raster::alpha::ALPHA_SSR_SHADER;
 use render_raster::ddgi::{DdgiFrameDesc, DdgiUniform};
 use render_raster::ddgi_cpu::DdgiGrid;
 use render_raster::params::{DDGI_MAX_RADIANCE, DDGI_PROBES_CAPTURE};
 use render_raster::rt::{scene_opaque_tri_surfaces, scene_opaque_triangles, scene_pathtrace_triangles_and_surfaces};
+use std::collections::BTreeMap;
 use wgpu::naga::front::wgsl;
 use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
 
@@ -79,8 +79,7 @@ fn piscina_revestimento_entra_opaco_no_bvh_enquanto_agua_fica_transmissiva() {
     pool.material_ids = vec!["mat_vidro_verde".into(), "mat_agua".into()];
     pool.mesh = Some(SceneMesh {
         positions: vec![
-            0.0, 0.0, -1.4, 2.0, 0.0, -1.4, 2.0, 2.0, -1.4,
-            0.0, 0.0, -0.06, 2.0, 0.0, -0.06, 2.0, 2.0, -0.06,
+            0.0, 0.0, -1.4, 2.0, 0.0, -1.4, 2.0, 2.0, -1.4, 0.0, 0.0, -0.06, 2.0, 0.0, -0.06, 2.0, 2.0, -0.06,
         ],
         indices: vec![0, 1, 2, 3, 4, 5],
         groups: vec![
@@ -100,7 +99,11 @@ fn piscina_revestimento_entra_opaco_no_bvh_enquanto_agua_fica_transmissiva() {
     scene.entities.push(pool);
 
     let opaque = scene_opaque_triangles(&scene);
-    assert_eq!(opaque.indices.len(), 3, "apenas o revestimento da piscina entra como opaco; a superfície d'água fica fora");
+    assert_eq!(
+        opaque.indices.len(),
+        3,
+        "apenas o revestimento da piscina entra como opaco; a superfície d'água fica fora"
+    );
     let (_, pt_surfs, has_glass) = scene_pathtrace_triangles_and_surfaces(&scene);
     assert!(has_glass);
     assert_eq!(pt_surfs.surfaces.len(), 2);
@@ -134,7 +137,10 @@ fn difusor_de_luminaria_sai_do_bvh_opaco_e_entra_marcado_no_pathtrace() {
 
     let (_, pt_surfs, _) = scene_pathtrace_triangles_and_surfaces(&scene);
     assert_eq!(pt_surfs.surfaces.len(), 2);
-    assert!((pt_surfs.surfaces[1].emissive_flags[3] - (-2.0)).abs() < 1e-4, "difusor marcado para pular sombra e emissivo em rebatimento");
+    assert!(
+        (pt_surfs.surfaces[1].emissive_flags[3] - (-2.0)).abs() < 1e-4,
+        "difusor marcado para pular sombra e emissivo em rebatimento"
+    );
 }
 
 #[test]
@@ -157,6 +163,7 @@ fn ddgi_uniform_escala_radiancia_noturna_e_limita_probe_count() {
         ground_color: [0.2, 0.2, 0.2],
         night_boost: 100.0,
         gi_scale: 1.0,
+        interior: false,
     };
 
     let day_u = DdgiUniform::from_desc_with_pre_exp_scale(&desc, 1.0);
@@ -168,8 +175,7 @@ fn ddgi_uniform_escala_radiancia_noturna_e_limita_probe_count() {
 
 #[test]
 fn alpha_ssr_valida_em_naga_com_luzes_submersas() {
-    let module = wgsl::parse_str(ALPHA_SSR_SHADER)
-        .unwrap_or_else(|e| panic!("alpha_ssr parse falhou:\n{}", e.emit_to_string(ALPHA_SSR_SHADER)));
+    let module = wgsl::parse_str(ALPHA_SSR_SHADER).unwrap_or_else(|e| panic!("alpha_ssr parse falhou:\n{}", e.emit_to_string(ALPHA_SSR_SHADER)));
     Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&module)
         .unwrap_or_else(|e| panic!("alpha_ssr naga falhou:\n{}", e.emit_to_string(ALPHA_SSR_SHADER)));

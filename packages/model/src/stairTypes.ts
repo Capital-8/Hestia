@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { t, type Lang } from './i18n.ts';
 import type { Id } from './types.ts';
+import type { ArmaduraDef } from './armadura.ts';
 
 /** Segmento do croqui: reta (sag = 0) ou arco por flecha, mesma convenção das paredes (arcFromSagitta). */
 export interface StairCurve {
@@ -59,6 +60,26 @@ export interface StairLanding {
  * cada patamar sai da base e do número de espelhos dos lances anteriores. Base = nível + baseOffset; topo = nível de
  * topo + topOffset (o nível de topo padrão é o imediatamente acima); sem nível acima, o topo é base + height.
  */
+/** Armadura superior de um apoio da escada: valores do usuário, sem cálculo estrutural. */
+export interface NegativaNoApoio {
+  bitolaMm: number;
+  espacamentoCm: number;
+  /** Quanto a barra avança no lance (m), medido na inclinação a partir da ponta. */
+  avancoLanceM: number;
+  /** Quanto entra na laje do piso além do apoio (m); sem uso na chegada com viga, onde a barra termina nela. */
+  entraLajeM: number;
+  /** Perna que desce dentro da viga; ausente = o mesmo comprimento da perna da barra de baixo, até onde a viga cabe. */
+  pernaM?: number;
+  /** Barras de distribuição por baixo dela; ausente = sem. */
+  distribuicao?: { bitolaMm: number; espacamentoCm: number };
+}
+
+/** Apoios com armadura superior ligada (saída = embaixo, chegada = em cima). */
+export interface ArmaduraApoioSuperiorEscada {
+  saida?: NegativaNoApoio;
+  chegada?: NegativaNoApoio;
+}
+
 /** Modo da abertura da laje (decisão 0011 §6). */
 export type StairOpeningMode = 'headroom' | 'full' | 'none';
 
@@ -79,6 +100,13 @@ export interface Stair {
    */
   riserMode?: 'auto' | 'fixed';
   components: Array<StairRun | StairLanding>;
+  /**
+   * Opcional: comprimento (m) do prolongamento da barra longitudinal além da ponta do lance quando há concreto de
+   * patamar/apoio e não há viga/parede que determine o comprimento real. Ausente = 0,40 m; 0 = sem prolongamento.
+   */
+  extensaoApoioM?: number;
+  /** Armadura superior própria desta escada: presente substitui a do tipo (vazia = nenhuma). */
+  armaduraApoioSuperior?: ArmaduraApoioSuperiorEscada;
   /** Trajeto da escada livre: vértices em metros, do início ao fim; o 1º ponto é o início da escada. Ausente nas demais formas e em projetos antigos. */
   freePath?: Vec2[];
   /** Escada livre: índices dos vértices do `freePath` marcados como patamar manual (mesmo se colineares). */
@@ -96,6 +124,8 @@ export interface Stair {
   openingRect: boolean;
   mark: string;
   comments: string;
+  /** Classe do piso antiderrapante marcado na escada (texto editável). Ausente ou vazio = piso comum. */
+  pisoAntiderrapante?: string;
   /** Ordem de criação. */
   order: number;
 }
@@ -139,30 +169,30 @@ export const DEFAULT_STAIR_CALC_RULE: StairCalcRule = {
 
 /** Predefinição de regra de cálculo oferecida ao tipo de escada. */
 export interface StairCalcPreset {
-  id: 'nbr9050' | 'nbr9077' | 'ibc';
+  id: 'faixa_63_65' | 'faixa_63_64' | 'faixa_60_65';
   label: string;
   rule: StairCalcRule;
 }
 
 /**
- * Predefinições de norma: NBR 9050 (2R + T entre 0,63 e 0,65 m), NBR 9077 (entre 0,63 e 0,64 m) e IBC.
- * O IBC é uma aproximação do "Stair Calculator" do Revit: 2R + T entre 0,60 e 0,65 m, alvo 0,63 m.
+ * Predefinições de referência: faixa de 0,63 a 0,65 m, faixa de 0,63 a 0,64 m e faixa de 0,60 a 0,65 m (valores
+ * típicos de mercado; conferir a norma vigente e o responsável técnico).
  */
 export function stairCalcPresets(lang: Lang = 'pt'): readonly StairCalcPreset[] {
   return [
     {
-      id: 'nbr9050',
-      label: t(lang, 'md_stt_preset_nbr9050'),
+      id: 'faixa_63_65',
+      label: t(lang, 'md_stt_preset_faixa_63_65'),
       rule: { ...DEFAULT_STAIR_CALC_RULE },
     },
     {
-      id: 'nbr9077',
-      label: t(lang, 'md_stt_preset_nbr9077'),
+      id: 'faixa_63_64',
+      label: t(lang, 'md_stt_preset_faixa_63_64'),
       rule: { ...DEFAULT_STAIR_CALC_RULE, calcMax: 0.64 },
     },
     {
-      id: 'ibc',
-      label: t(lang, 'md_stt_preset_ibc'),
+      id: 'faixa_60_65',
+      label: t(lang, 'md_stt_preset_faixa_60_65'),
       rule: { ...DEFAULT_STAIR_CALC_RULE, calcMin: 0.6 },
     },
   ];
@@ -194,7 +224,7 @@ export interface StairType {
   description: string;
   /** Espelho máximo (m). */
   maxRiser: number;
-  /** Espelho mínimo (m). NBR 9050: espelho entre 0,16 e 0,18 m. Sempre menor que `maxRiser`. */
+  /** Espelho mínimo (m). referência: espelho entre 0,16 e 0,18 m. Sempre menor que `maxRiser`. */
   minRiser: number;
   /** Piso mínimo (m). */
   minTread: number;
@@ -258,6 +288,12 @@ export interface StairType {
   bocelEnabled?: boolean;
   /** Projeção do bocel (m). */
   bocelProjection?: number;
+  /** Opcional aditivo: regras de armadura próprias da escada (ausente = padrão didático da escada). */
+  armadura?: ArmaduraDef[];
+  /** Opcional aditivo: comprimento (m) do prolongamento no apoio quando não há viga/parede sob a ponta (padrão 0,40 m). */
+  extensaoApoioM?: number;
+  /** Opcional (desligada quando ausente): armadura superior nos apoios; a escada pode ter a sua no lugar desta. */
+  armaduraApoioSuperior?: ArmaduraApoioSuperiorEscada;
 }
 
 /** Valores padrão dos acabamentos de um tipo novo (desligados; bocel ligado com 1,5 cm, o limite do aviso). */

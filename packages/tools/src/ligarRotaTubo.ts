@@ -105,7 +105,8 @@ export function verificarRotaComCaixas(e: EntradaRota, a: PontoTubo, b: PontoTub
     const comp = {
       id, kind: 'component', familyId: fam.id, typeId: `dn${dnCaixa}`, levelId: e.levelId,
       x: v[0] - (c * loc[0]! - s * loc[1]!), y: v[1] - (s * loc[0]! + c * loc[1]!), z: v[2] - METADE_CAIXA_M,
-      rotation: th, mirrored: false, values: { ang: cx.angulo }, mark: '',
+      // A geometria da caixa de passagem parte de `hInst` (padrão 2,00 m); aqui o centro é o vértice da rota, na cota do trecho.
+      rotation: th, mirrored: false, values: { ang: cx.angulo, hInst: 0 }, mark: '',
     } as unknown as Component;
     caixas.push(comp);
     const res = resolverFamilia(fam, { tipoId: comp.typeId ?? undefined, valores: comp.values });

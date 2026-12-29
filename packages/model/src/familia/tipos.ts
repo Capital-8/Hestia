@@ -130,6 +130,17 @@ export interface AcabamentoFace {
 }
 
 /**
+ * Mapeamento da textura por peça (0.2.9): escala em METROS reais (lado do ladrilho, uniforme: nunca distorce) e rotação
+ * em graus (0 = veio horizontal ao longo de u; 90 = vertical). Ausente = a escala/rotação do material da biblioteca.
+ */
+export interface MapeamentoTexturaPeca {
+  /** Lado do ladrilho em metros (> 0). */
+  escalaMetros?: number;
+  /** Rotação da textura em graus (0 = horizontal, 90 = vertical). */
+  rotacaoGraus?: number;
+}
+
+/**
  * Função de produção do material no móvel inteiro (0.2.9): externo (estrutura aparente), interno (prateleiras,
  * divisórias e gavetas), frente (portas e frentes de gaveta), fundo e tampo.
  */
@@ -170,6 +181,23 @@ export interface Usinagem {
   quando?: Expr;
 }
 
+/**
+ * Peça curva (laminada / MDF flexível): tira de chapa dobrada em arco no plano da peça. O comprimento de produção é o
+ * desenvolvimento do arco (`raio × ângulo`), a largura é a medida perpendicular ao arco e a espessura continua em
+ * `Peca.espessura`. O material é o da própria peça (`chapa`/`material`), cuja biblioteca de materiais pode declarar o
+ * raio mínimo de curvatura (`Chapa.raioCurvaturaMm`).
+ */
+export interface CurvaPeca {
+  /** Raio da linha neutra da peça, em mm (fórmula, > 0). */
+  raio: Expr;
+  /** Ângulo total do arco, em graus (fórmula, 0 < ângulo ≤ 360). */
+  angulo: Expr;
+  /** Largura da tira, em mm (fórmula, > 0). */
+  largura: Expr;
+  /** Sobra de fita por aresta curva, em mm (fórmula, ≥ 0); ausente = sobra configurada na lista. */
+  sobraFita?: Expr;
+}
+
 export interface Peca {
   id: string;
   nome: string;
@@ -186,6 +214,8 @@ export interface Peca {
    * `v = 0`: o encosto/painel inclina sem sair da base. Ausente = chapa reta.
    */
   inclinacao?: Expr;
+  /** Peça laminada/MDF flexível dobrada em arco (0.3.0, etapa E); ausente = chapa plana como antes. */
+  curva?: CurvaPeca;
   /** Vazio (Revit): subtrai dos sólidos da família em vez de somar. */
   vazio?: boolean;
   /** Id de parâmetro `material` ou `chapa`, ou id de material do projeto. Aparência visual da peça inteira. */
@@ -199,6 +229,8 @@ export interface Peca {
   aparencia?: string;
   /** Aparência por face (0.2.9). Face ausente = a aparência da peça inteira. */
   faces?: Partial<Record<FacePeca, AcabamentoFace>>;
+  /** Escala (metros reais) e rotação da textura por peça (0.2.9); ausente = padrão do material. */
+  mapeamento?: MapeamentoTexturaPeca;
   /** Fita de borda por lado do plano da chapa (norte, sul, leste, oeste): id de fita ou 'nenhuma'. */
   fita?: { n?: string; s?: string; l?: string; o?: string };
   veio?: 'a' | 'b' | 'livre';
@@ -383,6 +415,12 @@ export interface Familia {
   verificacoes?: Verificacao[];
   /** Classe IFC de exportação; ausente = a da categoria (CONTRATO.md §6). */
   ifc?: { classe: ClasseIfc; tipoPredefinido?: string };
+  /**
+   * Caixa de embutir embutida na própria peça (tomada/interruptor com caixa, ficha elet-caixa-encaixe): `4x2`, `4x4` ou
+   * `auto` (4x2 quando L <= 80, 4x4 caso contrário). Ausente = peça sem caixa (fichas antigas continuam como estavam).
+   * Campo aditivo, sem bump de SCHEMA_VERSION.
+   */
+  caixaEmbutida?: '4x2' | '4x4' | 'auto';
   /** Restrição de topo por nível (0.2.9, aditivo); ausente = só a altura fixa da família. */
   restricaoTopo?: RestricaoTopoFamilia;
   /** Abertura vertical automática nos hospedeiros que o componente atravessa (0.2.9, aditivo). */

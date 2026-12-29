@@ -17,7 +17,7 @@
  */
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyProject, makeWall } from '@hestia/model';
+import { base64ToBytes, createEmptyProject, makeWall } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { assinarRenderNativo, definirRenderNativoParaTeste, renderNativo } from '../../editor/recursos.ts';
 import { capacidadesPadrao, useRenderView } from '../../editor/renderView.ts';
@@ -87,7 +87,7 @@ function instalarBordas(modo: Modo): { registro: Registro; emitirTauri(evento: s
       case 'render_status':
         return { rodando: true, porta: 43283, saida: null, stderr: [] };
       case 'render_gravar_textura': {
-        const bytes = Uint8Array.from(args.bytes as number[]);
+        const bytes = base64ToBytes(String(args.dados));
         return { caminho: String(args.nome), blake3: createHash('sha256').update(bytes).digest('hex') };
       }
       default:

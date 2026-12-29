@@ -8,6 +8,7 @@ import {
   disciplinaEfetivaDaFamilia,
   opcoesDisciplinaDaFamilia,
 } from './familiaDisciplina.ts';
+import { mostrarSistemas } from './camadas.ts';
 import { useFamilia } from './familiaStore.ts';
 import './familiaCorpo.css';
 
@@ -48,12 +49,14 @@ export function ListaDisciplinaDaFamilia({ valor, opcoes, onChange, id = 'fam-di
 }
 
 /** Painel ligado ao editor: lê a família e o projeto abertos e grava a escolha numa transação (um desfazer). */
-export function FamiliaDisciplina(): ReactElement {
+export function FamiliaDisciplina(): ReactElement | null {
   const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
+  const nivel = useFamilia((s) => s.nivel);
   const projeto = useProject();
   const valor = disciplinaEfetivaDaFamilia(familia);
   const [erro, setErro] = useState<string | null>(null);
+  if (!mostrarSistemas(familia.categoria, nivel)) return null;
 
   const opcoes = opcoesDisciplinaDaFamilia(projeto).map((o) => {
     const chave = ROTULO_DISCIPLINA_FAMILIA[o.id];

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { DEFAULT_STAIR_CALC_RULE, stairTypeUsage, type StairRunStyle, type StairType } from '@hestia/model';
+import { DEFAULT_STAIR_CALC_RULE, stairTypeUsage, type Id, type StairRunStyle, type StairType } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { keptStairType } from '../../editor/stairActions.ts';
@@ -8,7 +8,7 @@ import { dictOf, useI18n } from '../../editor/i18n.ts';
 import { safeGet, safeSet } from '../../editor/storage.ts';
 import { Dialog } from './Dialog.tsx';
 import { Aviso, Botao, Rodape } from '../kit/index.ts';
-import { FamilyHint, FamilyTypeDialog } from './familia/index.ts';
+import { FamilyHint, FamilyTypeDialog, FamilySection } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { StairSectionPreview } from './StairSectionPreview.tsx';
 import { StairCalculatorPanel } from './StairCalculatorPanel.tsx';
@@ -16,6 +16,8 @@ import { StairBlondelCard } from './StairBlondelCard.tsx';
 import { StairTypeSections, stairIssueText } from './StairTypeSections.tsx';
 import { computeStairCalc } from './stairTypeCalc.ts';
 import { duplicateDraft, finalizeForSave, hasUnsavedChanges, preserveOnStyleChange, validateStairType } from './stairTypeForm.ts';
+import { CamposNegativa } from './CamposNegativa.tsx';
+import { ExcecaoNegativaDoElemento } from './ExcecaoNegativa.tsx';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 const CALC_H_KEY = 'hestia.stt.calcH';
@@ -62,7 +64,7 @@ function runAction(action: () => void): void {
  * Modal do tipo de escada: nome no topo, seções 1 a 5 à esquerda e calculadora + prévia à direita. Os atalhos são
  * tratados em captura porque o NumField para a propagação do keydown (Ctrl+Enter no Dialog; Ctrl+S e Alt+1..5 aqui).
  */
-export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
+export function StairTypeDialog({ typeId, elementoId }: { typeId: string; elementoId?: Id | null }): ReactElement | null {
   const p = useProject();
   const selection = useUi((s) => s.selection);
   const lang = useI18n((s) => s.lang);
@@ -268,6 +270,7 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
     >
       {saveError ? <Aviso nivel="erro">{saveError}</Aviso> : null}
       {impact ? <FamilyHint warn role="status">{fill(t.stt_impact, { n: String(usage) })}</FamilyHint> : null}
+      <ExcecaoNegativaDoElemento elementoId={elementoId} typeId={draft.id} />
       <PreviaConfig
         minConfig={360}
         minPrevia={280}
@@ -300,6 +303,10 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
           </div>
         }
       />
+      {/* Na largura toda: na coluna estreita os rótulos sairiam cortados. */}
+      <FamilySection id="stt-sec-negativa" title={t.det031_neg_titulo} defaultOpen={draft.armaduraApoioSuperior !== undefined}>
+        <CamposNegativa idPrefix="stt-neg" value={draft.armaduraApoioSuperior} onChange={(v) => set({ armaduraApoioSuperior: v.saida || v.chegada ? v : undefined })} />
+      </FamilySection>
     </FamilyTypeDialog>
   );
 }

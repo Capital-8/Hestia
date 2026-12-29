@@ -106,6 +106,7 @@ export function planejarUniaoAlternativas(p: Project, a: { id: Id; at: Vec2 }, b
   const fimB = fimMaisPerto(B, b.at);
   const vermelho = (motivo: string, sug: string | null): PlanoTrecho => bloqueio(motivo, sug, pontaDe(A, fimA), pontaDe(B, fimB));
   if (A.ferramenta !== B.ferramenta) return [vermelho('Um trecho é tubo e o outro é eletroduto: não se unem.', null)];
+  if (A.tubo.a.dominio !== B.tubo.a.dominio) return [vermelho('Os trechos são de sistemas diferentes: não se unem.', 'Sugestão: una apenas trechos do mesmo sistema.')];
   if (ehCorrugado(A.tubo) !== ehCorrugado(B.tubo)) return [vermelho('Não dá para unir eletroduto corrugado com rígido.', 'Sugestão: use dois trechos do mesmo tipo.')];
   const cadeia = cadeiaEntre(p, A, fimA, B, fimB);
   const mesma = A.tubo.c.familyId === B.tubo.c.familyId && A.tubo.dn === B.tubo.dn;

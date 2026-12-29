@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- armazém único de texturas (catálogo, embutidas, procedurais, cache imediato e ordenação por prioridade). */
 /**
  * Armazém único de texturas do render (MATERIAL-UNICO §3, B3.2).
  *
@@ -11,6 +12,7 @@
 
 import { furnitureTextureBytes, type FurnitureTexture, type Project } from '@hestia/model';
 import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
+import { decodificarImagemNavegador } from '../../editor/decodificarImagem.ts';
 import { URL_CATALOGO, URL_TEXTURAS } from '../../editor/texturasOnline.ts';
 import { nomeTexturaDeBloco } from '../../plugins/sceneBlocos.ts';
 import {
@@ -19,168 +21,37 @@ import {
   PREFIXO_ID_PROCEDURAL,
   receitaDoHashProvisorio,
 } from '../../plugins/sceneTexturas.ts';
+import {
+  chaveDaEmbutida,
+  chaveDaProcedural,
+  chaveDaVegetacao,
+  chaveDoCatalogo,
+  emitirAviso,
+  esquecerTexturasEmbutidas,
+  gravarNoArmazem,
+  gravarTexturaNoDesktop,
+  hashDoContrato,
+  lembrarTextura,
+  mensagemDoErro,
+  prepararTexturasNativasNoDesktop,
+  texturaNoArmazem,
+  umaPorVez,
+  usarTexturaNativa,
+  type ConteudoComTexturas,
+  type DependenciasTexturas,
+  type GravadorDeTextura,
+  type PedidoTexturaNativa,
+  type RespostaTextura,
+  type TexturaLocalDeBloco,
+} from './armazemBase.ts';
 import { avisarUmaVez, esquecerAvisosDeTextura, type AvisoTextura } from './avisosTextura.ts';
 import { TEXTURA_LIMITE_BYTES, TEXTURA_TIMEOUT_MS } from './limitesTextura.ts';
-import { gerarPngProcedural, type DecodificadorWebp } from './proceduraisParaPng.ts';
+import { gerarPngProcedural } from './proceduraisParaPng.ts';
+import { poolDeTexturas } from './texturaWorker.ts';
+import { pendenteDeVegetacao, prepararTexturasDaVegetacao } from './texturasVegetacao.ts';
 
-/** Resposta mínima do `fetch` usada pelo catálogo (injetável no teste; o `fetch` do navegador atende). */
-export interface RespostaTextura {
-  ok: boolean;
-  status: number;
-  headers?: { get(nome: string): string | null };
-  arrayBuffer(): Promise<ArrayBuffer>;
-}
-
-export type FetchTexturasLocais = (url: string, init?: { signal?: AbortSignal }) => Promise<RespostaTextura>;
-
-export interface TexturaGravada {
-  caminho: string;
-  blake3: string;
-}
-
-/** O conteúdo mínimo da cena que o armazém reescreve (`SceneContent` e `SceneSnapshot` servem). */
-export interface ConteudoComTexturas {
-  textures: SceneTexture[];
-  materials: SceneMaterial[];
-}
-
-/** Chave de uma textura no armazém (o namespace diz de onde ela veio). */
-export type ChaveDeArmazem = string;
-
-/** Catálogo: o `textureId` do contrato + o ETag (o `hash` que o catálogo entrega, não o BLAKE3). */
-export function chaveDoCatalogo(textureId: string, etag: string): ChaveDeArmazem {
-  return `cat:${textureId}|${etag}`;
-}
-
-/** Bloco: os bytes moram no projeto; o SHA-256 do arquivo é a identidade. */
-export function chaveDaEmbutida(sha256: string): ChaveDeArmazem {
-  return `emb:${sha256.toLowerCase()}`;
-}
-
-/** Procedural (B3.5): a receita e a versão do gerador (mudar o gerador invalida o cache). */
-export function chaveDaProcedural(receita: string, versaoGerador: string | number): ChaveDeArmazem {
-  return `proc:${receita}@${versaoGerador}`;
-}
-
-/** Textura já gravada: o nome do arquivo no cache e o BLAKE3 dos bytes. */
-export interface TexturaNoArmazem {
-  nome: string;
-  blake3: string;
-}
-
-/** Armazém da sessão, por chave de conteúdo. */
-const armazem = new Map<ChaveDeArmazem, TexturaNoArmazem>();
-/** Índice `blake3 → nome`: dois ids com os mesmos bytes apontam para o mesmo arquivo. */
-const porBlake3 = new Map<string, string>();
-
-/** Textura já gravada nesta sessão, se houver. */
-export function texturaNoArmazem(chave: ChaveDeArmazem): TexturaNoArmazem | undefined {
-  return armazem.get(chave);
-}
-
-/** Nome do arquivo já associado a um BLAKE3 (mesmos bytes gravados por outro id). */
-export function nomePorBlake3(blake3: string): string | undefined {
-  return porBlake3.get(blake3);
-}
-
-/** Registra uma textura já gravada sem passar pelo gravador (teste/procedural já em memória). */
-export function lembrarTextura(chave: ChaveDeArmazem, valor: TexturaNoArmazem): void {
-  armazem.set(chave, valor);
-  if (!porBlake3.has(valor.blake3)) porBlake3.set(valor.blake3, valor.nome);
-}
-
-/** Esquece o armazém inteiro (sessão/projeto novo). */
-export function esquecerArmazemTexturas(): void {
-  armazem.clear();
-  porBlake3.clear();
-}
-
-/** Esquece só o catálogo (base do catálogo trocada) e os procedurais: o que a ponte do catálogo guarda. */
-export function esquecerTexturasDoCatalogo(): void {
-  for (const chave of [...armazem.keys()]) if (chave.startsWith('cat:') || chave.startsWith('proc:')) armazem.delete(chave);
-}
-
-/** Esquece só as embutidas dos blocos (projeto trocado). */
-export function esquecerTexturasEmbutidas(): void {
-  for (const chave of [...armazem.keys()]) if (chave.startsWith('emb:')) armazem.delete(chave);
-}
-
-type Invoke = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
-
-function invokeDoTauri(): Invoke | null {
-  const janela = globalThis as {
-    __TAURI__?: { core?: { invoke?: Invoke } };
-    __TAURI_INTERNALS__?: { invoke?: Invoke };
-  };
-  const invoke = janela.__TAURI__?.core?.invoke ?? janela.__TAURI_INTERNALS__?.invoke;
-  return typeof invoke === 'function' ? invoke : null;
-}
-
-/**
- * Grava no cache do app pelo comando Tauri. Os bytes vão como `number[]` porque o IPC do Tauri 2 serializa os argumentos
- * em JSON; nenhum byte de imagem volta pelo comando (só caminho + BLAKE3). É o único gravador do render.
- */
-export async function gravarTexturaNoDesktop(nome: string, bytes: Uint8Array): Promise<TexturaGravada> {
-  const invoke = invokeDoTauri();
-  if (!invoke) throw new Error('gravar textura exige o app desktop');
-  const resposta = await invoke('render_gravar_textura', { nome, bytes: Array.from(bytes) });
-  if (!resposta || typeof resposta !== 'object') throw new Error('render_gravar_textura sem resposta');
-  const gravada = resposta as Partial<TexturaGravada>;
-  if (typeof gravada.caminho !== 'string' || typeof gravada.blake3 !== 'string' || gravada.blake3 === '') {
-    throw new Error('render_gravar_textura não devolveu caminho/blake3');
-  }
-  return { caminho: gravada.caminho, blake3: gravada.blake3 };
-}
-
-/** Gravador injetável (teste ou comando do desktop). */
-export type GravadorDeTextura = (nome: string, bytes: Uint8Array) => Promise<TexturaGravada>;
-
-/**
- * Grava uma chave nova uma única vez e a registra. Se o BLAKE3 já tem nome no índice (outro id, mesmos bytes), a chave
- * nova aponta para o arquivo existente. Chave já no armazém não grava de novo.
- */
-export async function gravarNoArmazem(
-  chave: ChaveDeArmazem,
-  nome: string,
-  bytes: Uint8Array,
-  gravar: GravadorDeTextura = gravarTexturaNoDesktop,
-): Promise<TexturaNoArmazem> {
-  const jaGravada = armazem.get(chave);
-  if (jaGravada) return jaGravada;
-  const resposta = await gravar(nome, bytes);
-  const existente = porBlake3.get(resposta.blake3);
-  const final = { nome: existente ?? nome, blake3: resposta.blake3 };
-  if (!existente) porBlake3.set(resposta.blake3, nome);
-  armazem.set(chave, final);
-  return final;
-}
-
-/** Dependências da preparação única (todas injetáveis no teste; defaults = desktop/`fetch`/`console.warn`). */
-export interface DependenciasTexturas {
-  /** Download do catálogo; default = `fetch` global. */
-  fetch?: FetchTexturasLocais;
-  /** Gravação no cache do app; default = comando Tauri `render_gravar_textura`. */
-  gravarTextura?: GravadorDeTextura;
-  /** Aviso em texto para a UI/log; default = `console.warn`. */
-  aviso?: (mensagem: string) => void;
-  /** O mesmo aviso, estruturado (código, textura, material); chamado junto com `aviso`, uma vez por sessão. */
-  avisoEstruturado?: (aviso: AvisoTextura) => void;
-  /** Timeout do download em ms (teste); default = `TEXTURA_TIMEOUT_MS`. */
-  timeoutMs?: number;
-  /**
-   * Decodificador de `.webp` (`basica:`) injetável: só o webview decodifica; em node/teste sem ele a receita falha e o
-   * material fica na cor, com aviso estruturado.
-   */
-  decodificarWebp?: DecodificadorWebp;
-}
-
-/** Textura embutida já gravada no cache do app (o que `buildSceneContent` consome). */
-export interface TexturaLocalDeBloco {
-  /** Nome relativo ao cache de texturas. */
-  uri: string;
-  /** BLAKE3 dos bytes do arquivo (`blake3:<hex>`), devolvido por `render_gravar_textura`. */
-  hash: string;
-}
+export * from './armazemBase.ts';
+export { temTexturaDeVegetacaoPendente } from './texturasVegetacao.ts';
 
 /** Hosts do catálogo: só o bucket público e a pasta do GitHub Pages. Qualquer outro é recusado. */
 const HOSTS_PERMITIDOS = new Set([new URL(URL_TEXTURAS).host, new URL(URL_CATALOGO).host]);
@@ -188,10 +59,6 @@ const HOSTS_PERMITIDOS = new Set([new URL(URL_TEXTURAS).host, new URL(URL_CATALO
 /** Hosts calculados uma vez por módulo (a URL pode mudar só entre execuções, nunca em produção). */
 const PREFIXO_ID_BLOCO = 'bloco-';
 const PREFIXO_HASH_BLOCO = 'sha256:';
-
-function mensagemDoErro(erro: unknown): string {
-  return erro instanceof Error ? erro.message : String(erro);
-}
 
 function remota(texture: SceneTexture): boolean {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(texture.uri);
@@ -216,9 +83,113 @@ export function temTexturaProceduralPendente(conteudo: ConteudoComTexturas): boo
   return conteudo.textures.some(pendenteDeProcedural);
 }
 
-/** Hash do contrato para uma textura gravada: `blake3:<hex>` (o `render_gravar_textura` pode já devolver o prefixo). */
-function hashDoContrato(blake3: string): string {
-  return `blake3:${blake3.replace(/^blake3:/, '')}`;
+/**
+ * Resolve imediatamente (síncrono, sem decodificar nem gravar) qualquer textura que já esteja no armazém em memória.
+ * Na 2ª abertura do mesmo projeto ou num 2º projeto com os mesmos materiais, a cena inicial já sai completa!
+ */
+export function resolverTexturasJaEmCache<T extends ConteudoComTexturas>(conteudo: T): T {
+  const trocas = new Map<string, { uri: string; hash: string; mime?: string }>();
+  const neutralizarCor = new Set<string>();
+  for (const textura of conteudo.textures) {
+    if (pendenteDeProcedural(textura)) {
+      const info = receitaDoHashProvisorio(textura.hash);
+      if (!info) continue;
+      const emCache = texturaNoArmazem(chaveDaProcedural(info.receita, info.versao));
+      if (emCache) {
+        trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3), ...(emCache.mime ? { mime: emCache.mime } : {}) });
+        neutralizarCor.add(textura.id);
+      }
+      continue;
+    }
+    if (pendenteDeVegetacao(textura)) {
+      const emCache = texturaNoArmazem(chaveDaVegetacao(textura.uri));
+      if (emCache) {
+        trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3), ...(emCache.mime ? { mime: emCache.mime } : {}) });
+        neutralizarCor.add(textura.id);
+      }
+      continue;
+    }
+    if (pendenteDeBloco(textura)) {
+      const sha = textura.hash.slice(PREFIXO_HASH_BLOCO.length).toLowerCase();
+      const pronta = texturaLocalDeBloco(sha);
+      if (pronta) trocas.set(textura.id, pronta);
+      continue;
+    }
+    if (remota(textura)) {
+      const emCache = texturaNoArmazem(chaveDoCatalogo(textura.id, textura.hash));
+      if (emCache) trocas.set(textura.id, { uri: emCache.nome, hash: emCache.blake3, ...(emCache.mime ? { mime: emCache.mime } : {}) });
+    }
+  }
+  if (trocas.size === 0) return conteudo;
+  const textures = conteudo.textures.map((t) => {
+    const troca = trocas.get(t.id);
+    return troca ? { ...t, uri: troca.uri, hash: troca.hash, ...(troca.mime ? { mime: troca.mime } : {}) } : t;
+  });
+  const materials = conteudo.materials.map((material): SceneMaterial => {
+    if (!material.textures?.some((t) => neutralizarCor.has(t.textureId))) return material;
+    const ehCor = material.textures.some((t) => t.slot === 'color' && neutralizarCor.has(t.textureId));
+    if (!ehCor || material.color === '#ffffff') return material;
+    return { ...material, color: '#ffffff' };
+  });
+  return { ...conteudo, textures, materials };
+}
+
+/**
+ * Ordena texturas por prioridade visual de chegada:
+ * 1. mapas de cor de entidades visíveis (mais próximas da câmera/origem primeiro);
+ * 2. mapas secundários (normal, roughness, ao, metallic) de entidades visíveis;
+ * 3. texturas de entidades ocultas ou sem referência.
+ */
+export function ordenarTexturasPorPrioridade(
+  conteudo: ConteudoComTexturas & {
+    entities?: ReadonlyArray<{
+      visible?: boolean;
+      materialId?: string | null;
+      mesh?: { groups?: ReadonlyArray<{ materialId?: string | null }> } | null;
+      transform?: readonly number[];
+    }>;
+  },
+  cameraPos?: { x: number; y: number; z: number },
+): SceneTexture[] {
+  const matVisivel = new Set<string>();
+  const matDist = new Map<string, number>();
+  const registrarMat = (matId: string | null | undefined, visivel: boolean, dist: number): void => {
+    if (!matId) return;
+    if (visivel) matVisivel.add(matId);
+    const prev = matDist.get(matId);
+    if (prev === undefined || dist < prev) matDist.set(matId, dist);
+  };
+  const cx = cameraPos?.x ?? 0;
+  const cy = cameraPos?.y ?? 0;
+  const cz = cameraPos?.z ?? 0;
+  for (const e of conteudo.entities ?? []) {
+    const vis = e.visible !== false;
+    const m = e.transform;
+    const dx = (m?.[12] ?? 0) - cx;
+    const dy = (m?.[13] ?? 0) - cy;
+    const dz = (m?.[14] ?? 0) - cz;
+    const dist = dx * dx + dy * dy + dz * dz;
+    registrarMat(e.materialId, vis, dist);
+    for (const g of e.mesh?.groups ?? []) registrarMat(g.materialId, vis, dist);
+  }
+  const hasEntities = (conteudo.entities?.length ?? 0) > 0;
+  const pesoPorTex = new Map<string, { tier: number; dist: number }>();
+  for (const mat of conteudo.materials) {
+    const vis = !hasEntities || matVisivel.has(mat.id) || matVisivel.has(mat.id.split('#')[0] ?? '');
+    const dist = matDist.get(mat.id) ?? matDist.get(mat.id.split('#')[0] ?? '') ?? Number.MAX_SAFE_INTEGER;
+    for (const ref of mat.textures ?? []) {
+      const ehCor = ref.slot === 'color';
+      const tier = vis ? (ehCor ? 0 : 1) : 2;
+      const atual = pesoPorTex.get(ref.textureId);
+      if (!atual || tier < atual.tier || (tier === atual.tier && dist < atual.dist)) {
+        pesoPorTex.set(ref.textureId, { tier, dist });
+      }
+    }
+  }
+  return conteudo.textures
+    .map((t, idx) => ({ t, idx, p: pesoPorTex.get(t.id) ?? { tier: 2, dist: Number.MAX_SAFE_INTEGER } }))
+    .sort((a, b) => a.p.tier - b.p.tier || a.p.dist - b.p.dist || a.idx - b.idx)
+    .map((x) => x.t);
 }
 
 /** Nome antigo do hash de bloco (mesma regra). */
@@ -278,30 +249,6 @@ function texturasDoProjeto(project: Project): Map<string, FurnitureTexture> {
   const out = new Map<string, FurnitureTexture>();
   for (const asset of Object.values(project.furniture?.assets ?? {})) for (const t of asset.textures) out.set(t.sha256.toLowerCase(), t);
   return out;
-}
-
-/** Material do contrato que usa uma textura (sem o sufixo `#ds`/`#nu`). */
-function materialDaTextura(conteudo: ConteudoComTexturas, textureId: string): string | undefined {
-  return conteudo.materials.find((m) => m.textures?.some((t) => t.textureId === textureId))?.id.split('#')[0];
-}
-
-function emitirAviso(
-  conteudo: ConteudoComTexturas,
-  deps: Required<Pick<DependenciasTexturas, 'aviso'>> & Pick<DependenciasTexturas, 'avisoEstruturado'>,
-  codigo: AvisoTextura['codigo'],
-  textureId: string,
-  detalhe: string,
-): void {
-  const materialId = materialDaTextura(conteudo, textureId);
-  const aviso: AvisoTextura = { codigo, textureId, ...(materialId ? { materialId } : {}), detalhe };
-  avisarUmaVez(aviso, (a) => {
-    deps.aviso(a.detalhe);
-    try {
-      deps.avisoEstruturado?.(a);
-    } catch {
-      // aviso nunca derruba a sessão
-    }
-  });
 }
 
 /** Textura do catálogo já no armazém, baixada e gravada, ou `null` com o aviso emitido. */
@@ -460,73 +407,246 @@ async function prepararTexturasEmbutidas<T extends ConteudoComTexturas>(conteudo
 }
 
 /**
- * Passo das procedurais (B3.5): gera o PNG determinístico da receita (`comp_*`, `proc:`, `basica:`), grava uma vez por
- * receita + versão do gerador e reescreve `uri`/`hash`. Sucesso neutraliza o tint (`#ffffff`, como o 3D faz com o mapa de
- * cor); falha remove a textura e o material fica com a cor — com aviso estruturado, sem lançar.
+ * Passo das procedurais (B3.5): gera o PNG determinístico da receita (`comp_*`, `proc:`, `basica:`) no pool de workers
+ * quando disponível (sem `decodificarWebp` customizado), grava uma vez por receita + versão do gerador e reescreve
+ * `uri`/`hash`. Publica lotes pequenos via `aoLote` e cancela limpo via `signal`.
  */
 async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteudo: T, deps: DependenciasTexturas): Promise<T> {
-  const pendentes = conteudo.textures.filter(pendenteDeProcedural);
+  const ordenadas = ordenarTexturasPorPrioridade(conteudo);
+  const pendentes = ordenadas.filter(pendenteDeProcedural);
   if (pendentes.length === 0) return conteudo;
+  const signal = deps.signal;
+  if (signal?.aborted) return conteudo;
   const gravar = deps.gravarTextura ?? gravarTexturaNoDesktop;
   const resolvidas = {
     aviso: deps.aviso ?? ((mensagem: string) => globalThis.console?.warn?.(`[render] ${mensagem}`)),
     ...(deps.avisoEstruturado ? { avisoEstruturado: deps.avisoEstruturado } : {}),
   };
+  const usarWorker = !deps.decodificarWebp && poolDeTexturas().disponivel;
   const ids = new Set(pendentes.map((t) => t.id));
   const trocas = new Map<string, { uri: string; hash: string }>();
   const falharam = new Set<string>();
+  const tamanhoLote = Math.max(1, deps.tamanhoLote ?? 6);
+  let pendentesNoLote = 0;
 
-  for (const textura of pendentes) {
+  const aplicar = (): T => {
+    const textures = conteudo.textures
+      .filter((t) => !falharam.has(t.id))
+      .map((t) => {
+        const troca = trocas.get(t.id);
+        return troca ? { ...t, uri: troca.uri, hash: troca.hash } : t;
+      });
+    const materials = conteudo.materials.map((material): SceneMaterial => {
+      if (!material.textures?.some((t) => ids.has(t.textureId))) return material;
+      const restantes = material.textures.filter((t) => !falharam.has(t.textureId));
+      // Só o mapa de COR traz a cor no PNG e pede tinta neutra; com apenas relevo/rugosidade a cor do material fica.
+      const mapasDeCor = restantes.filter((t) => t.slot === 'color' && ids.has(t.textureId));
+      const neutralizar = mapasDeCor.length > 0 && mapasDeCor.every((t) => trocas.has(t.textureId));
+      const color = neutralizar ? '#ffffff' : material.color;
+      if (restantes.length === material.textures.length) return color === material.color ? material : { ...material, color };
+      if (restantes.length > 0) return { ...material, color, textures: restantes };
+      const { textures: _textures, textureMapping: _mapping, ...semTextura } = material;
+      return semTextura;
+    });
+    return { ...conteudo, textures, materials };
+  };
+
+  const emitirLote = (forcar = false): void => {
+    if (!deps.aoLote || signal?.aborted) return;
+    if (!forcar && pendentesNoLote < tamanhoLote) return;
+    if (pendentesNoLote === 0) return;
+    pendentesNoLote = 0;
+    deps.aoLote(aplicar());
+  };
+
+  const processarUma = async (textura: SceneTexture): Promise<void> => {
+    if (signal?.aborted) return;
     const info = receitaDoHashProvisorio(textura.hash);
     if (!info) {
       emitirAviso(conteudo, resolvidas, 'procedural_falhou', textura.id, `textura procedural ${textura.id}: hash provisório inválido (${textura.hash})`);
       falharam.add(textura.id);
-      continue;
+      return;
     }
     const chave = chaveDaProcedural(info.receita, info.versao);
     const emCache = texturaNoArmazem(chave);
     if (emCache) {
       trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3) });
-      continue;
+      pendentesNoLote += 1;
+      emitirLote();
+      return;
     }
-    const gerada = await gerarPngProcedural(info.receita, deps.decodificarWebp ? { decodificarWebp: deps.decodificarWebp } : {});
+    if (usarWorker) {
+      try {
+        const desktop = gravar === gravarTexturaNoDesktop;
+        const gerada = await umaPorVez(`gerar:${chave}`, () =>
+          poolDeTexturas().prepararProcedural(info.receita, {
+            incluirBase64: desktop,
+            incluirBytes: !desktop,
+            signal,
+          }),
+        );
+        if (signal?.aborted) return;
+        if (!gerada.ok) {
+          const cod = gerada.codigo === 'procedural_falhou' || gerada.codigo === 'acima_do_limite' || gerada.codigo === 'dimensao_acima_do_limite'
+            ? gerada.codigo
+            : 'procedural_falhou';
+          emitirAviso(conteudo, resolvidas, cod, textura.id, gerada.detalhe);
+          falharam.add(textura.id);
+          return;
+        }
+        const gravada = await gravarNoArmazem(chave, nomeTexturaProcedural(info.receita), gerada.bytes, gravar, gerada.blake3, gerada.base64);
+        trocas.set(textura.id, { uri: gravada.nome, hash: hashDoContrato(gravada.blake3) });
+        pendentesNoLote += 1;
+        emitirLote();
+      } catch (erro) {
+        if (signal?.aborted || (erro instanceof Error && erro.name === 'AbortError')) return;
+        emitirAviso(conteudo, resolvidas, 'gravacao_falhou', textura.id, `textura procedural ${textura.id} indisponível: ${mensagemDoErro(erro)}`);
+        falharam.add(textura.id);
+      }
+      return;
+    }
+    const gerada = await umaPorVez(`gerar:${chave}`, () => gerarPngProcedural(info.receita, deps.decodificarWebp ? { decodificarWebp: deps.decodificarWebp } : {}));
+    if (signal?.aborted) return;
     if (!gerada.ok) {
       emitirAviso(conteudo, resolvidas, gerada.codigo, textura.id, gerada.detalhe);
       falharam.add(textura.id);
-      continue;
+      return;
     }
     try {
       const gravada = await gravarNoArmazem(chave, nomeTexturaProcedural(info.receita), gerada.bytes, gravar);
       trocas.set(textura.id, { uri: gravada.nome, hash: hashDoContrato(gravada.blake3) });
+      pendentesNoLote += 1;
+      emitirLote();
     } catch (erro) {
+      if (signal?.aborted) return;
       emitirAviso(conteudo, resolvidas, 'gravacao_falhou', textura.id, `textura procedural ${textura.id} indisponível: ${mensagemDoErro(erro)}`);
       falharam.add(textura.id);
     }
+  };
+
+  if (usarWorker) {
+    const concorrencia = Math.min(4, pendentes.length);
+    let cursor = 0;
+    const executar = async (): Promise<void> => {
+      while (!signal?.aborted) {
+        const i = cursor++;
+        if (i >= pendentes.length) break;
+        await processarUma(pendentes[i]!);
+      }
+    };
+    await Promise.all(Array.from({ length: concorrencia }, executar));
+  } else {
+    for (const textura of pendentes) {
+      if (signal?.aborted) break;
+      await processarUma(textura);
+    }
+  }
+  emitirLote(true);
+  if (signal?.aborted && trocas.size === 0 && falharam.size === 0) return conteudo;
+  return aplicar();
+}
+
+/**
+ * Tenta resolver em lote todas as texturas locais (`veg_`, `basica:`) e do catálogo (`https://`) pelo comando nativo,
+ * sem decodificar nem reencodar `.webp` em `.png` na interface. Qualquer item que falhar — ou uma falha no meio do
+ * lote — permanece pendente para o caminho TS/worker concluir automaticamente.
+ */
+async function tentarPrepararTexturasNativas<T extends ConteudoComTexturas>(conteudo: T, deps: DependenciasTexturas): Promise<T> {
+  const podeUsarNativo =
+    Boolean(deps.prepararNativas) ||
+    (!deps.fetch && !deps.gravarTextura && !deps.decodificarWebp && usarTexturaNativa());
+  if (!podeUsarNativo || deps.signal?.aborted) return conteudo;
+
+  const pedidos: PedidoTexturaNativa[] = [];
+  const chavesPorId = new Map<string, string>();
+  const neutralizarIds = new Set<string>();
+  const tipoPorId = new Map<string, 'basica' | 'vegetacao' | 'catalogo'>();
+
+  for (const t of conteudo.textures) {
+    if (pendenteDeVegetacao(t)) {
+      pedidos.push({ id: t.id, origem: 'vegetacao', uriRelativa: t.uri, mime: t.mime });
+      chavesPorId.set(t.id, chaveDaVegetacao(t.uri));
+      neutralizarIds.add(t.id);
+      tipoPorId.set(t.id, 'vegetacao');
+      continue;
+    }
+    if (pendenteDeProcedural(t)) {
+      const info = receitaDoHashProvisorio(t.hash);
+      if (info && info.receita.startsWith('basica:')) {
+        const assetId = info.receita.slice('basica:'.length);
+        pedidos.push({
+          id: t.id,
+          origem: 'basica',
+          uriRelativa: `texturas-basicas/${assetId}.webp`,
+          mime: 'image/webp',
+        });
+        chavesPorId.set(t.id, chaveDaProcedural(info.receita, info.versao));
+        neutralizarIds.add(t.id);
+        tipoPorId.set(t.id, 'basica');
+      }
+      continue;
+    }
+    if (remota(t)) {
+      try {
+        const u = new URL(t.uri);
+        if (u.protocol === 'https:' && HOSTS_PERMITIDOS.has(u.host)) {
+          pedidos.push({
+            id: t.id,
+            origem: 'catalogo',
+            url: t.uri,
+            nomeCache: nomeDaTexturaLocal(t),
+            mime: t.mime,
+          });
+          chavesPorId.set(t.id, chaveDoCatalogo(t.id, t.hash));
+          tipoPorId.set(t.id, 'catalogo');
+        }
+      } catch {
+        // URL inválida segue para o caminho TS emitir aviso estruturado.
+      }
+    }
   }
 
-  const textures = conteudo.textures
-    .filter((t) => !falharam.has(t.id))
-    .map((t) => {
-      const troca = trocas.get(t.id);
-      return troca ? { ...t, uri: troca.uri, hash: troca.hash } : t;
-    });
+  if (pedidos.length === 0) return conteudo;
+  const preparador = deps.prepararNativas ?? prepararTexturasNativasNoDesktop;
+  let resultados: Awaited<ReturnType<typeof preparador>>;
+  try {
+    resultados = await preparador(pedidos);
+  } catch (erro) {
+    deps.aviso?.(`preparação nativa falhou (${mensagemDoErro(erro)}); usando caminho alternativo`);
+    return conteudo;
+  }
+  if (deps.signal?.aborted) return conteudo;
+
+  const trocas = new Map<string, { uri: string; hash: string; mime?: string }>();
+  const corResolvida = new Set<string>();
+  for (const res of resultados) {
+    if (!res || !res.ok || !res.uri || !res.hash) continue;
+    const chave = chavesPorId.get(res.id);
+    if (!chave) continue;
+    const mime = res.mime ?? undefined;
+    const blakeHex = res.hash.replace(/^blake3:/, '');
+    const tipo = tipoPorId.get(res.id);
+    const hashFinal = tipo === 'catalogo' ? blakeHex : hashDoContrato(blakeHex);
+    lembrarTextura(chave, { nome: res.uri, blake3: blakeHex, ...(mime ? { mime } : {}) }, false);
+    trocas.set(res.id, { uri: res.uri, hash: hashFinal, ...(mime ? { mime } : {}) });
+    if (neutralizarIds.has(res.id)) corResolvida.add(res.id);
+  }
+  if (trocas.size === 0) return conteudo;
+
+  const textures = conteudo.textures.map((t) => {
+    const troca = trocas.get(t.id);
+    return troca ? { ...t, uri: troca.uri, hash: troca.hash, ...(troca.mime ? { mime: troca.mime } : {}) } : t;
+  });
   const materials = conteudo.materials.map((material): SceneMaterial => {
-    if (!material.textures?.some((t) => ids.has(t.textureId))) return material;
-    const restantes = material.textures.filter((t) => !falharam.has(t.textureId));
-    if (restantes.length === material.textures.length) {
-      // O PNG já traz a cor do acabamento: tint neutro, como `usarMapa ? 0xffffff` no 3D.
-      return material.color === '#ffffff' ? material : { ...material, color: '#ffffff' };
-    }
-    if (restantes.length > 0) return { ...material, textures: restantes };
-    const { textures: _textures, textureMapping: _mapping, ...semTextura } = material;
-    return semTextura;
+    if (!material.textures?.some((t) => t.slot === 'color' && corResolvida.has(t.textureId))) return material;
+    return material.color === '#ffffff' ? material : { ...material, color: '#ffffff' };
   });
   return { ...conteudo, textures, materials };
 }
 
 /**
- * API única das pontes (B3.3/B3.5): procedurais (`comp_*`, `proc:`, `basica:`), embutidas dos blocos (`bloco-…`,
- * `sha256:` provisório) e catálogo (`https://` de host permitido). Idempotente: o que já está no armazém não gera, baixa
+ * API única das pontes (B3.3/B3.5): vegetação local (`texturas-vegetacao/...`), procedurais (`comp_*`, `proc:`, `basica:`),
+ * embutidas dos blocos (`bloco-…`, `sha256:` provisório) e catálogo (`https://` de host permitido). Idempotente: o que já está no armazém não gera, baixa
  * nem grava de novo; sem nada a preparar devolve o próprio objeto.
  */
 export async function prepararTexturas<T extends ConteudoComTexturas>(
@@ -534,7 +654,139 @@ export async function prepararTexturas<T extends ConteudoComTexturas>(
   project: Project | null,
   deps: DependenciasTexturas = {},
 ): Promise<T> {
-  const comProcedurais = await prepararTexturasProcedurais(conteudo, deps);
-  const comBlocos = project ? await prepararTexturasEmbutidas(comProcedurais, project, deps) : comProcedurais;
-  return prepararTexturasDoCatalogo(comBlocos, deps);
+  const signal = deps.signal;
+  if (signal?.aborted) return conteudo;
+  const tamanhoLote = Math.max(1, deps.tamanhoLote ?? 6);
+  let atual = conteudo;
+  const depsEtapa: DependenciasTexturas = {
+    ...deps,
+    tamanhoLote,
+    ...(deps.aoLote
+      ? {
+          aoLote: (parcial) => {
+            if (signal?.aborted) return;
+            atual = parcial as T;
+            deps.aoLote!(atual);
+          },
+        }
+      : {}),
+  };
+  const comNativas = await tentarPrepararTexturasNativas(atual, depsEtapa);
+  if (comNativas !== atual) {
+    atual = comNativas;
+    depsEtapa.aoLote?.(atual);
+  }
+  if (signal?.aborted) return atual;
+  const comVegetacao = await prepararTexturasDaVegetacao(atual, depsEtapa);
+  if (signal?.aborted) return comVegetacao;
+  const comProcedurais = await prepararTexturasProcedurais(comVegetacao, depsEtapa);
+  if (signal?.aborted) return comProcedurais;
+  const comBlocos = project ? await prepararTexturasEmbutidas(comProcedurais, project, depsEtapa) : comProcedurais;
+  if (signal?.aborted) return comBlocos;
+  return prepararTexturasDoCatalogo(comBlocos, depsEtapa);
+}
+
+/** Converte canal sRGB de 8 bits (0..255) para luminância linear (0..1). */
+export function srgbByteToLinear(byte: number): number {
+  const c = Math.max(0, Math.min(255, byte)) / 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+/**
+ * Codifica matriz RGBA em ponto flutuante linear num arquivo `.hdr` RGBE sem compressão, compatível
+ * diretamente com o decodificador do núcleo de renderização.
+ */
+export function encodeRgbeHdr(width: number, height: number, rgbaLinear: Float32Array): Uint8Array {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new Error('dimensões inválidas para HDRI');
+  }
+  const pixelCount = width * height;
+  if (rgbaLinear.length < pixelCount * 4) {
+    throw new Error('buffer RGBA insuficiente para HDRI');
+  }
+  const headerText = `#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${height} +X ${width}\n`;
+  const headerBytes = new TextEncoder().encode(headerText);
+  const out = new Uint8Array(headerBytes.length + pixelCount * 4);
+  out.set(headerBytes, 0);
+
+  let dst = headerBytes.length;
+  for (let i = 0; i < pixelCount; i += 1) {
+    const src = i * 4;
+    const r0 = rgbaLinear[src] ?? 0;
+    const g0 = rgbaLinear[src + 1] ?? 0;
+    const b0 = rgbaLinear[src + 2] ?? 0;
+    const r = Math.max(0, Number.isFinite(r0) ? r0 : 0);
+    const g = Math.max(0, Number.isFinite(g0) ? g0 : 0);
+    const b = Math.max(0, Number.isFinite(b0) ? b0 : 0);
+    const peak = Math.max(r, g, b);
+    if (peak < 1e-32) {
+      out[dst] = 0;
+      out[dst + 1] = 0;
+      out[dst + 2] = 0;
+      out[dst + 3] = 0;
+    } else {
+      const exp = Math.floor(Math.log2(peak)) + 1;
+      const scale = Math.pow(2, -exp) * 256;
+      out[dst] = Math.min(255, Math.max(0, Math.floor(r * scale)));
+      out[dst + 1] = Math.min(255, Math.max(0, Math.floor(g * scale)));
+      out[dst + 2] = Math.min(255, Math.max(0, Math.floor(b * scale)));
+      out[dst + 3] = Math.min(255, Math.max(0, exp + 128));
+    }
+    dst += 4;
+  }
+  return out;
+}
+
+/** Converte pixels sRGB de 8 bits (canvas `RGBA`) para bytes `.hdr` RGBE lineares. */
+export function rgba8ToRgbeHdr(width: number, height: number, rgba8: Uint8ClampedArray): Uint8Array {
+  const pixelCount = width * height;
+  if (rgba8.length < pixelCount * 4) {
+    throw new Error('buffer RGBA8 insuficiente para HDRI');
+  }
+  const linear = new Float32Array(pixelCount * 4);
+  for (let i = 0; i < pixelCount; i += 1) {
+    const o = i * 4;
+    linear[o] = srgbByteToLinear(rgba8[o] ?? 0);
+    linear[o + 1] = srgbByteToLinear(rgba8[o + 1] ?? 0);
+    linear[o + 2] = srgbByteToLinear(rgba8[o + 2] ?? 0);
+    linear[o + 3] = 1;
+  }
+  return encodeRgbeHdr(width, height, linear);
+}
+
+function nomeHdriSeguro(original: string, forHdrExt: boolean): string {
+  const base = original.replace(/\.[a-z0-9]+$/i, '').toLowerCase();
+  const slug = base.replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'panorama';
+  const extOriginal = original.toLowerCase().endsWith('.exr') ? '.exr' : '.hdr';
+  const ext = forHdrExt ? '.hdr' : extOriginal;
+  return `hdri-${slug.slice(0, 48)}${ext}`;
+}
+
+/**
+ * Grava um mapa 360 equiretangular no cache do desktop. Arquivos `.hdr`/`.exr` vão intactos; `.png`/`.jpg`
+ * são convertidos no cliente para `.hdr` RGBE linear para manter o contrato do protocolo de renderização.
+ */
+export async function salvarHdriNoDesktop(
+  file: File,
+  gravar: GravadorDeTextura = gravarTexturaNoDesktop,
+): Promise<{ file: string; hash: string }> {
+  const lower = file.name.toLowerCase();
+  const isNativeHdr = lower.endsWith('.hdr') || lower.endsWith('.exr');
+  const isLdrPanorama = lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.webp');
+  if (!isNativeHdr && !isLdrPanorama) {
+    throw new Error('formato de HDRI não suportado (use .hdr, .exr, .png ou .jpg)');
+  }
+
+  let nome: string;
+  let bytes: Uint8Array;
+  if (isNativeHdr) {
+    nome = nomeHdriSeguro(file.name, false);
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } else {
+    nome = nomeHdriSeguro(file.name, true);
+    const decoded = await decodificarImagemNavegador(file);
+    bytes = rgba8ToRgbeHdr(decoded.width, decoded.height, decoded.rgba8);
+  }
+  const resposta = await gravar(nome, bytes);
+  return { file: nome, hash: hashDoContrato(resposta.blake3) };
 }

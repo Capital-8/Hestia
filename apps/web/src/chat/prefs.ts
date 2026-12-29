@@ -54,6 +54,7 @@ export function salvarProvedor(storage: ChatPrefsStorage | null, provedor: Prove
 import { clampLarguraChat } from './layoutPainel.ts';
 
 const CHAVE_CONFIRMAR = 'hestia.chat.confirmarAntes';
+const CHAVE_CONFERIR_VISUAL = 'hestia.chat.conferirVisual';
 const CHAVE_LARGURA = 'hestia.chat.largura';
 
 /** "Confirmar antes de aplicar": ligado por padrão; só `'0'` desliga. */
@@ -73,6 +74,23 @@ export function salvarConfirmarAntes(storage: ChatPrefsStorage | null, valor: bo
   }
 }
 
+/** "Conferir visualmente ao terminar": ligado por padrão; só `'0'` desliga. */
+export function lerConferirVisual(storage: ChatPrefsStorage | null): boolean {
+  try {
+    return storage?.getItem(CHAVE_CONFERIR_VISUAL) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function salvarConferirVisual(storage: ChatPrefsStorage | null, valor: boolean): void {
+  try {
+    storage?.setItem(CHAVE_CONFERIR_VISUAL, valor ? '1' : '0');
+  } catch {
+    // Sem armazenamento, o painel só não lembra a escolha.
+  }
+}
+
 export function lerLarguraPainel(storage: ChatPrefsStorage | null): number {
   try {
     const bruto = storage?.getItem(CHAVE_LARGURA);
@@ -87,5 +105,50 @@ export function salvarLarguraPainel(storage: ChatPrefsStorage | null, largura: n
     storage?.setItem(CHAVE_LARGURA, String(clampLarguraChat(largura)));
   } catch {
     // Sem armazenamento, a largura segue apenas na sessão atual.
+  }
+}
+
+import { CHAT_MOVEL_PREFS_DEFAULT, type ChatMovelPrefs } from './types.ts';
+
+const CHAVE_MOVEL_PREFS = 'hestia.chat.movelPrefs';
+
+export function lerMovelPrefs(storage: ChatPrefsStorage | null): ChatMovelPrefs {
+  try {
+    const bruto = storage?.getItem(CHAVE_MOVEL_PREFS);
+    if (!bruto) return CHAT_MOVEL_PREFS_DEFAULT;
+    const v: unknown = JSON.parse(bruto);
+    if (!isRecord(v)) return CHAT_MOVEL_PREFS_DEFAULT;
+    const maxRounds =
+      typeof v.maxRounds === 'number' && Number.isFinite(v.maxRounds)
+        ? Math.max(1, Math.min(8, Math.floor(v.maxRounds)))
+        : CHAT_MOVEL_PREFS_DEFAULT.maxRounds;
+    const maxCostUsd =
+      typeof v.maxCostUsd === 'number' && Number.isFinite(v.maxCostUsd) && v.maxCostUsd >= 0.01
+        ? Math.min(100, Math.round(v.maxCostUsd * 100) / 100)
+        : CHAT_MOVEL_PREFS_DEFAULT.maxCostUsd;
+    return {
+      confirmStages: typeof v.confirmStages === 'boolean' ? v.confirmStages : CHAT_MOVEL_PREFS_DEFAULT.confirmStages,
+      webSearchEnabled: typeof v.webSearchEnabled === 'boolean' ? v.webSearchEnabled : CHAT_MOVEL_PREFS_DEFAULT.webSearchEnabled,
+      webSearchConsentAccepted:
+        typeof v.webSearchConsentAccepted === 'boolean'
+          ? v.webSearchConsentAccepted
+          : CHAT_MOVEL_PREFS_DEFAULT.webSearchConsentAccepted,
+      separateReviewEnabled:
+        typeof v.separateReviewEnabled === 'boolean'
+          ? v.separateReviewEnabled
+          : CHAT_MOVEL_PREFS_DEFAULT.separateReviewEnabled,
+      maxRounds,
+      maxCostUsd,
+    };
+  } catch {
+    return CHAT_MOVEL_PREFS_DEFAULT;
+  }
+}
+
+export function salvarMovelPrefs(storage: ChatPrefsStorage | null, prefs: ChatMovelPrefs): void {
+  try {
+    storage?.setItem(CHAVE_MOVEL_PREFS, JSON.stringify(prefs));
+  } catch {
+    // Sem armazenamento, vale apenas na sessão atual.
   }
 }

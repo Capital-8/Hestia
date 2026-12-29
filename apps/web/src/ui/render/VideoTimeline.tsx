@@ -20,6 +20,7 @@ import {
   type KeyframeVideo,
 } from '../../render/video/interpolacao.ts';
 import { Icon } from '../Icon.tsx';
+import { SecaoVentoVegetacao } from '../vegetacao/VentoVegetacaoCampos.tsx';
 import { VideoExportBar } from './VideoExportBar.tsx';
 import { VideoKeyframeInspector } from './VideoKeyframeInspector.tsx';
 
@@ -423,6 +424,9 @@ export const VideoTimeline = memo(function VideoTimeline(props: VideoTimelinePro
           onPreverFrame={onPreverFrame}
         />
       ) : null}
+
+      {/* Vento da vegetação na captura/vídeo: mesma fonte do projeto e mesmos controles do painel de render */}
+      <SecaoVentoVegetacao idPrefixo="video-veg-vento" disabled={disabled} />
 
       {/* Barra de exportação + estimativa */}
       <VideoExportBar

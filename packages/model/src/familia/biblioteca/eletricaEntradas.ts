@@ -27,22 +27,30 @@ export function diametroEntradaEletroduto(): string {
   return buscaDn('DN', tabela);
 }
 
-/** Lado de uma entrada: esquerda (−X), direita (+X), frente (−Y), topo (+Z) e base (−Z). O fundo (+Y) é a ligação `eletroduto` de cada família. */
-export type LadoEntrada = 'esq' | 'dir' | 'frente' | 'topo' | 'base';
+/** Lado de uma entrada: esquerda (−X), direita (+X), frente (−Y), trás (+Y), topo (+Z) e base (−Z). O fundo (+Y) é a ligação `eletroduto` de cada família. */
+export type LadoEntrada = 'esq' | 'dir' | 'frente' | 'tras' | 'topo' | 'base';
 
-const ROTULO: Record<LadoEntrada, string> = { esq: 'esquerda', dir: 'direita', frente: 'frente', topo: 'topo', base: 'base' };
+const ROTULO: Record<LadoEntrada, string> = { esq: 'esquerda', dir: 'direita', frente: 'frente', tras: 'trás', topo: 'topo', base: 'base' };
 
 /**
  * Entradas de eletroduto nos `lados` pedidos. `z` é a altura do eixo das entradas laterais (expressão da família); topo e base usam
  * `zBase` e `zTopo`. Ids `eletroduto_<lado>`; todas com o diâmetro do catálogo do fabricante e fluxo nos dois sentidos.
  */
-export function entradasDeEletroduto(lados: readonly LadoEntrada[], z: string, zBase: string, zTopo: string): Ligacao[] {
+export function entradasDeEletroduto(
+  lados: readonly LadoEntrada[],
+  z: string,
+  zBase: string,
+  zTopo: string,
+  /** Coordenada y do eixo das entradas (padrão `P / 2`, centro da profundidade `0..P`; `-P / 2` para peças de face em `0…−P`). */
+  yCentro = 'P / 2',
+): Ligacao[] {
   const pos: Record<LadoEntrada, [Ponto3, Ponto3]> = {
-    esq: [['0', 'P / 2', z], ['-1', '0', '0']],
-    dir: [['L', 'P / 2', z], ['1', '0', '0']],
+    esq: [['0', yCentro, z], ['-1', '0', '0']],
+    dir: [['L', yCentro, z], ['1', '0', '0']],
     frente: [['L / 2', '0', z], ['0', '-1', '0']],
-    topo: [['L / 2', 'P / 2', zTopo], ['0', '0', '1']],
-    base: [['L / 2', 'P / 2', zBase], ['0', '0', '-1']],
+    tras: [['L / 2', 'P', z], ['0', '1', '0']],
+    topo: [['L / 2', yCentro, zTopo], ['0', '0', '1']],
+    base: [['L / 2', yCentro, zBase], ['0', '0', '-1']],
   };
   return lados.map((lado) => ligacaoEletrica(`eletroduto_${lado}`, `Entrada de eletroduto: ${ROTULO[lado]} (CONFERIR)`, 'eletroduto', pos[lado][0], pos[lado][1], { diametro: diametroEntradaEletroduto() }));
 }

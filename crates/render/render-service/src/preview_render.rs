@@ -39,10 +39,14 @@ use render_protocol::{PreviewChannel, RenderSettings as WireSettings};
 use render_raster::GpuInfo;
 
 use crate::captura_blocos::QuadroBase;
-use crate::capture_warmup::Aquecimento;
+use crate::capture_warmup::{Aquecimento, AquecimentoCaptura, ChaveAquecimento, EventoAquecimento, PedidoAquecimento};
+use crate::fila_quadro::{FilaQuadro, PedidoQuadro};
+use crate::fluidez_chaves::ChavesFluidez;
 use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
 use crate::job::{CaptureHandoff, CaptureSeed};
+use crate::memoria_gpu::{estimar_cena_gpu, limite_adaptador_bytes, planejar_memoria_gpu, PlanoMemoriaGpu};
+use crate::movimento_leve::{CortesMovimento, ENV_MOVIMENTO_LEVE, VOLTA_APOS_PARAR_MS};
 use crate::nativo::{mode_for, LoopInput, LoopMachine, NativeLink, RenderStateMsg, StateTracker, StatsMeter};
 use crate::orcamento_quadro::ControladorOrcamento;
 use crate::preview::header::Geometry;
@@ -105,6 +109,10 @@ pub fn adaptive_resolution_override(valor: Option<&str>) -> bool {
 pub struct AdaptivePreview {
     base: Geometry,
     scale: f64,
+    /// Escala interativa dinâmica ajustada pelo tempo de quadro medido (`[0.35, 0.75]`).
+    moving_scale: f64,
+    /// Média exponencial do tempo de quadro em movimento (ms).
+    moving_frame_ema_ms: f64,
     /// Escala de repouso: 1,0, ou 0,75 no nível 3 do orçamento W60.
     escala_cheia: f64,
     last_key: Option<PreviewKey>,
@@ -117,6 +125,8 @@ impl AdaptivePreview {
         Self {
             base,
             scale: PREVIEW_FULL_SCALE,
+            moving_scale: PREVIEW_INTERACTION_SCALE,
+            moving_frame_ema_ms: 0.0,
             escala_cheia: PREVIEW_FULL_SCALE,
             last_key: None,
             last_interaction_ms: 0,
@@ -126,6 +136,31 @@ impl AdaptivePreview {
     #[must_use]
     pub fn scale(&self) -> f64 {
         self.scale
+    }
+
+    /// Escala recomendada durante movimento contínuo, ajustada pelo tempo de quadro medido.
+    /// Ao parar, `observe` volta sempre para `escala_cheia` (1,0 no padrão).
+    #[must_use]
+    pub fn moving_scale(&self) -> f64 {
+        self.moving_scale
+    }
+
+    /// Alimenta o tempo real de um quadro em movimento (ms) para ajustar `moving_scale` com
+    /// histerese dentro de `[0.35, 0.75]`, evitando travamentos ou oscilações.
+    pub fn observe_frame_time_ms(&mut self, frame_ms: f64) {
+        if !frame_ms.is_finite() || frame_ms <= 0.0 {
+            return;
+        }
+        self.moving_frame_ema_ms = if self.moving_frame_ema_ms <= 0.0 {
+            frame_ms
+        } else {
+            self.moving_frame_ema_ms * 0.7 + frame_ms * 0.3
+        };
+        if self.moving_frame_ema_ms > 70.0 {
+            self.moving_scale = (self.moving_scale - 0.05).max(0.35);
+        } else if self.moving_frame_ema_ms < 30.0 {
+            self.moving_scale = (self.moving_scale + 0.05).min(0.75);
+        }
     }
 
     /// Escala de repouso pedida pelo orçamento W60 (1,0 ou 0,75). Se a prévia já está em repouso,
@@ -193,6 +228,14 @@ pub fn published_geometry(channel: PreviewChannel, base: Geometry, adaptive: Geo
     } else {
         base
     }
+}
+
+/// Tamanho do quadro com a câmera andando: `pct` por eixo, a mesma conta que a interface usa para reconhecê-lo pelo
+/// número de bytes (`geometriaDoPayload`).
+#[must_use]
+pub fn geometria_em_movimento(base: Geometry, pct: u32) -> Geometry {
+    let escala = f64::from(pct.clamp(50, 100)) / 100.0;
+    Geometry::with_format(scaled_side(base.width, escala), scaled_side(base.height, escala), base.format, base.color_space).unwrap_or(base)
 }
 
 /// Identidade do estado já renderizado. Qualquer campo diferente significa frame novo.
@@ -271,6 +314,19 @@ impl PreviewGate {
         if !settling {
             self.settle_frames = 0;
         }
+    }
+
+    /// Registra uma admissão feita fora do temporizador do portão (ex.: pedido pendente liberado
+    /// imediatamente após o término do único quadro em voo) para evitar redesenho duplicado.
+    pub fn mark_admitted(&mut self, now_ms: u64, key: PreviewKey) {
+        if self.last == Some(key) {
+            self.settle_frames = self.settle_frames.saturating_add(1);
+        } else {
+            self.settle_frames = 0;
+        }
+        self.settling = false;
+        self.next_ms = now_ms.saturating_add(self.interval_ms);
+        self.last = Some(key);
     }
 
     /// Força um novo frame mesmo com a mesma chave (ex.: depois de uma falha transitória).
@@ -373,10 +429,20 @@ pub struct PreviewRenderer {
     orcamento: ControladorOrcamento,
     /// Nível detectado automaticamente pela GPU/RAM na abertura.
     nivel_detectado: NivelQualidade,
+    /// Imagem leve com a câmera andando (`crate::movimento_leve`).
+    movimento_leve: bool,
+    /// A última mudança foi da câmera, e o refino ainda não recomeçou por outra coisa.
+    camera_andou: bool,
+    so_a_camera_mudou: bool,
+    /// Troca a cada cena ou ajuste novo entregue ao grafo.
+    cena_marca: u64,
     /// Escolha manual via `render.perf.set` `(level, min_scale_pct)` quando enviada pela interface.
     perf_override: Option<(Option<EscolhaNivelMaquina>, Option<u32>)>,
     /// Destaque de material do conta-gotas (overlay do motor; fora da cena, dos materiais e do hash).
     highlight: Option<crate::dispatch::HighlightState>,
+    /// Medição de atraso: chegada da câmera corrente e submissões por sequência.
+    chegada_camera: Option<std::time::Instant>,
+    medidas: crate::medida_quadro::MedidasQuadro,
     /// Nível efetivo da máquina (`Basico..=Referencia`), atualizado na abertura/settings/override.
     nivel_maquina: NivelQualidade,
     /// Orçamento estático da máquina selecionado via `render_core::niveis`.
@@ -385,6 +451,8 @@ pub struct PreviewRenderer {
     repouso: RefinoRepouso,
     /// `(seq, now_ms, estagio, amostras_estagio)` das submissões ainda não publicadas.
     submissoes: VecDeque<(u64, u64, EstagioRepouso, u32)>,
+    /// Término do último quadro lido: com 2 em voo, a espera atrás dele não conta no tempo do seguinte.
+    ultimo_termino_ms: Option<u64>,
     /// Sequência que o anel de leitura vai atribuir à próxima submissão.
     proxima_seq: u64,
     /// Quadros de repouso com `seq < descartar_antes_seq` serão descartados se uma interação já começou.
@@ -396,17 +464,14 @@ pub struct PreviewRenderer {
     /// Pose da câmera do tique anterior `(posição, alvo)`; parada > 0,5 s volta ao nível 0.
     ultima_pose: Option<([f32; 3], [f32; 3])>,
     gate: PreviewGate,
-    scene_cache: Option<(u64, u64, u64, SceneSnapshot)>,
+    scene_cache: Option<(u64, u64, u64, Arc<SceneSnapshot>)>,
     settings_cache: Option<(u32, CoreSettings)>,
     /// W72: mudanças de settings classificadas como rebuild recebidas nesta sessão.
     rebuilds: u64,
     rendered: u64,
     failed: u64,
-    /// W75: grafo da captura criado em segundo plano após a 1ª prévia (não bloqueia o laço).
-    aquecimento: Aquecimento<FrameGraph>,
-    /// W75: o próximo quadro publicado pode armar um novo aquecimento (fica `false` depois de
-    /// armar e volta a `true` quando a captura termina).
-    aquecimento_armado: bool,
+    /// Grafo da captura criado em segundo plano após a 1ª prévia (não bloqueia o laço).
+    aquecimento: AquecimentoCaptura<FrameGraph>,
     /// `true` quando a abertura reutilizou um `FrameGraph` pré-compilado na subida do sidecar.
     warmup_hit: bool,
     /// Último quadro lido da prévia (pixels RGBA8 como publicados); a captura o usa como fundo.
@@ -415,6 +480,20 @@ pub struct PreviewRenderer {
     converged: bool,
     /// `true` quando a interface pediu pausa da prévia (aba fechada/inativa, app oculto ou minimizado).
     paused: bool,
+    /// Plano de memória da última cena (ficha render-estabilidade item 3).
+    memoria: Option<PlanoMemoriaGpu>,
+    /// Limite de memória estimado do adaptador (bytes).
+    memoria_limite_bytes: u64,
+    /// Chaves de ambiente de fluidez (lidas uma única vez na abertura).
+    chaves: ChavesFluidez,
+    /// Fila limitada (1 em voo + 1 esperando, mais novo vence) quando `chaves.sem_fila` está ligada.
+    fila: FilaQuadro,
+}
+
+/// Tempo próprio do quadro: `término − max(submissão, término do anterior)`.
+fn tempo_proprio_ms(submissao_ms: u64, termino_anterior_ms: Option<u64>, termino_ms: u64) -> f64 {
+    let inicio = termino_anterior_ms.map_or(submissao_ms, |anterior| submissao_ms.max(anterior));
+    termino_ms.saturating_sub(inicio) as f64
 }
 
 impl PreviewRenderer {
@@ -459,9 +538,9 @@ impl PreviewRenderer {
         self.graph.is_some()
     }
 
-    /// Recebe o `FrameGraph` de volta ao fim da captura still para reutilizar BVH, texturas e cache.
+    /// Fim do still: só o grafo emprestado volta. O da captura aquecida é outro (outra numeração de leituras) e sai.
     pub fn restore_capture_graph(&mut self, graph: FrameGraph) {
-        self.graph = Some(graph);
+        self.graph.get_or_insert(graph);
         self.resume_after_capture();
     }
 
@@ -508,7 +587,14 @@ impl PreviewRenderer {
         };
         // W38: a chave de A/B é lida uma vez, na abertura — trocar o ambiente não muda a sessão viva.
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
+        let chaves = ChavesFluidez::from_env();
+        let mut graph = graph;
+        graph.set_preview_latest_wins(chaves.sem_fila);
+        let seq_inicial = graph.preview_proxima_seq();
+        let mut fila = FilaQuadro::com_modo(chaves.modo_em_voo);
+        fila.reiniciar(seq_inicial);
         let (nivel_detectado, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
+        let memoria_limite_bytes = limite_adaptador_bytes(vram_dedicada_sistema_mb(graph.adapter()));
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -521,14 +607,21 @@ impl PreviewRenderer {
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::com_alvo_ms(f64::from(orcamento_nivel.ms_alvo_gpu)),
             nivel_detectado,
+            movimento_leve: crate::fluidez_chaves::parse_flag(std::env::var(ENV_MOVIMENTO_LEVE).ok().as_deref(), true),
+            camera_andou: false,
+            so_a_camera_mudou: false,
+            cena_marca: 0,
             perf_override: None,
             highlight: None,
+            chegada_camera: None,
+            medidas: Default::default(),
             nivel_maquina: nivel_detectado,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
-            proxima_seq: 0,
-            descartar_antes_seq: 0,
+            ultimo_termino_ms: None,
+            proxima_seq: seq_inicial,
+            descartar_antes_seq: seq_inicial,
             idle_capture_seed: None,
             ultimo_quadro: None,
             ultima_chave: None,
@@ -539,11 +632,14 @@ impl PreviewRenderer {
             rebuilds: 0,
             rendered: 0,
             failed: 0,
-            aquecimento: Aquecimento::novo("captura"),
-            aquecimento_armado: true,
+            aquecimento: AquecimentoCaptura::novo(),
             warmup_hit,
             converged: false,
             paused: false,
+            memoria: None,
+            memoria_limite_bytes,
+            chaves,
+            fila,
         })
     }
 
@@ -566,7 +662,11 @@ impl PreviewRenderer {
         let base = Geometry::preview_1080p();
         let sink = Sink::init(true, None, base);
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
+        let chaves = ChavesFluidez::from_env();
+        let mut graph = graph;
+        graph.set_preview_latest_wins(chaves.sem_fila);
         let (nivel_detectado, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
+        let memoria_limite_bytes = limite_adaptador_bytes(vram_dedicada_sistema_mb(graph.adapter()));
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -594,12 +694,19 @@ impl PreviewRenderer {
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::com_alvo_ms(f64::from(orcamento_nivel.ms_alvo_gpu)),
             nivel_detectado,
+            movimento_leve: crate::fluidez_chaves::parse_flag(std::env::var(ENV_MOVIMENTO_LEVE).ok().as_deref(), true),
+            camera_andou: false,
+            so_a_camera_mudou: false,
+            cena_marca: 0,
             perf_override: None,
             highlight: None,
+            chegada_camera: None,
+            medidas: Default::default(),
             nivel_maquina: nivel_detectado,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
+            ultimo_termino_ms: None,
             proxima_seq: 0,
             descartar_antes_seq: 0,
             idle_capture_seed: None,
@@ -612,11 +719,14 @@ impl PreviewRenderer {
             rebuilds: 0,
             rendered: 0,
             failed: 0,
-            aquecimento: Aquecimento::novo("captura"),
-            aquecimento_armado: true,
+            aquecimento: AquecimentoCaptura::novo(),
             warmup_hit: false,
             converged: false,
             paused: false,
+            memoria: None,
+            memoria_limite_bytes,
+            chaves,
+            fila: FilaQuadro::com_modo(chaves.modo_em_voo),
         })
     }
 
@@ -645,7 +755,9 @@ impl PreviewRenderer {
         self.orcamento.reiniciar();
         self.repouso.reiniciar();
         self.submissoes.clear();
+        self.ultimo_termino_ms = None;
         self.descartar_antes_seq = self.proxima_seq;
+        self.fila.reiniciar(self.proxima_seq);
         self.idle_capture_seed = None;
         self.ultima_chave = None;
         self.ultima_pose = None;
@@ -653,9 +765,11 @@ impl PreviewRenderer {
         self.scene_cache = None;
         self.settings_cache = None;
         self.rendered = 0;
+        self.aquecimento.reiniciar();
         self.warmup_hit = true;
         self.converged = false;
         self.paused = false;
+        self.memoria = None;
     }
 
     /// Extrai o `FrameGraph` quente ao encerrar uma conexão temporária para reutilizá-lo na reconexão.
@@ -669,32 +783,66 @@ impl PreviewRenderer {
         self.graph.take()
     }
 
-    /// W75: grafo da captura já pré-aquecido (pipelines + mapa de sombra + DDGI), se a thread de
-    /// segundo plano terminou. `None` não é erro: o job cria o grafo no caminho antigo.
+    /// Grafo da captura já pré-aquecido (pipelines da captura, cache de nuvens, sombra e volume de
+    /// luz indireta), consumido uma única vez. `None` não é erro: o job cria o grafo no caminho
+    /// antigo.
     pub fn take_capture_warmup(&mut self) -> Option<FrameGraph> {
-        self.aquecimento.try_take()
+        self.aquecimento.take()
     }
 
-    /// W75: arma o aquecimento no fim do tique, depois de a 1ª prévia já ter sido publicada. O
-    /// trabalho roda numa thread própria; o laço da prévia nunca espera por ele.
-    fn agendar_aquecimento(&mut self) {
-        if !self.aquecimento_armado || self.rendered == 0 || self.aquecimento.pendente() {
+    /// Eventos de estado do aquecimento para o log e o evento de protocolo opcional.
+    pub fn take_warmup_events(&mut self) -> Vec<EventoAquecimento> {
+        self.aquecimento.drenar_eventos()
+    }
+
+    /// Fundo do canvas ao vivo para a captura quando o grafo aquecido é usado e o da prévia fica
+    /// guardado para o próximo quadro.
+    pub fn take_capture_background(&mut self) -> CaptureHandoff {
+        CaptureHandoff {
+            graph: None,
+            seed: None,
+            base: self.ultimo_quadro.take(),
+        }
+    }
+
+    /// Avança o aquecimento depois da 1ª prévia publicada: observa a configuração (atraso de
+    /// 1,5 s), sonda o resultado sem esperar e sobe a thread quando o prazo vence. O laço da prévia
+    /// nunca espera pelo trabalho.
+    fn passo_aquecimento(&mut self, input: &PreviewInput<'_>) {
+        if self.rendered == 0 {
             return;
         }
         let Some(settings) = self.settings_cache.as_ref().map(|(_, settings)| settings.clone()) else {
             return;
         };
-        let (width, height) = (self.base.width, self.base.height);
-        let subiu = self.aquecimento.iniciar(move || {
-            let mut graph = FrameGraph::new(width, height).ok()?;
-            // Só recursos: nenhuma amostra da prévia é lida nem o DDGI da prévia é reaproveitado
-            // (reaproveitamento do repouso é outra frente).
-            graph.warm_capture_resources(&settings);
-            Some(graph)
+        let cena_revisao = input.scene.revision();
+        let Some(cena) = self
+            .scene_cache
+            .as_ref()
+            .filter(|(revisao, _, _, _)| *revisao == cena_revisao)
+            .map(|(_, _, _, snapshot)| Arc::clone(snapshot))
+        else {
+            return;
+        };
+        let chave = ChaveAquecimento::nova(&settings, cena_revisao);
+        self.aquecimento.sondar(input.now_ms);
+        let _ = self.aquecimento.observar(&chave, input.now_ms);
+        let nuvens = self.graph.as_ref().and_then(FrameGraph::cloud_preview_snapshot);
+        let (largura, altura) = (self.base.width, self.base.height);
+        let camera = *input.camera;
+        self.aquecimento.iniciar_se_devido(input.now_ms, move |cancelar| {
+            let pedido = PedidoAquecimento {
+                largura,
+                altura,
+                cena,
+                camera,
+                settings,
+                nuvens,
+            };
+            render_core::paralelo::em_segundo_plano(|| {
+                crate::capture_warmup::executar_aquecimento(&pedido, &|| cancelar.load(std::sync::atomic::Ordering::Relaxed))
+            })
         });
-        if subiu {
-            self.aquecimento_armado = false;
-        }
     }
 
     /// Perfil do último quadro submetido, consumido pelo laço de controle.
@@ -729,11 +877,17 @@ impl PreviewRenderer {
         self.rebuilds
     }
 
+    /// `true` quando a política sem fila (1 em voo + 1 esperando, mais novo vence) está ativa.
+    #[must_use]
+    pub const fn sem_fila_ativo(&self) -> bool {
+        self.chaves.sem_fila
+    }
+
     /// Há quadro submetido aguardando leitura pronta. O laço deve acordar em 1 ms para medir o
     /// tempo de GPU do orçamento W60 sem a quantização do timeout ocioso de 30 ms.
     #[must_use]
     pub fn aguardando_leitura(&self) -> bool {
-        !self.submissoes.is_empty()
+        self.fila.em_voo().is_some() || !self.submissoes.is_empty()
     }
 
     /// Pausa ou retoma o despacho de quadros GPU sem descartar o `FrameGraph` nem o último quadro.
@@ -782,6 +936,11 @@ impl PreviewRenderer {
     /// Destaque de material (`render.highlight.set`): só guarda o pedido; o desenho é do `FrameGraph`.
     pub fn set_highlight(&mut self, highlight: Option<crate::dispatch::HighlightState>) {
         self.highlight = highlight;
+    }
+
+    /// Quando o `camera.update` da pose deste tique chegou (medição de atraso).
+    pub fn set_chegada_camera(&mut self, chegada: Option<std::time::Instant>) {
+        self.chegada_camera = chegada;
     }
 
     /// Opacidades do destaque neste instante (`None` = desligado).
@@ -874,7 +1033,9 @@ impl PreviewRenderer {
             // em repouso recomeça, como numa mudança de câmera.
             self.repouso.reiniciar();
             self.submissoes.clear();
+            self.ultimo_termino_ms = None;
             self.descartar_antes_seq = self.proxima_seq;
+            self.fila.reiniciar(self.proxima_seq);
             self.idle_capture_seed = None;
             self.gate.rearm();
         }
@@ -894,16 +1055,30 @@ impl PreviewRenderer {
         };
         // W33c: o quadro anterior já lido sai antes de qualquer espera/troca de resolução. Ele
         // viaja com a própria geometria (no `ws` o `payloadLen` carrega a escala).
-        let mut pronto: Option<(u64, u32, u32, Vec<u8>)> = None;
+        let mut pronto: Option<(u64, u32, u32, Option<Vec<u8>>)> = None;
         if let Some(ready) = graph_poll.poll_preview_readback().map_err(|error| error.to_string())? {
             let seq = ready.seq;
-            if seq >= self.descartar_antes_seq {
-                let captured = (seq, ready.width, ready.height, ready.pixels.clone());
+            let lido = std::time::Instant::now();
+            let info_fila = if self.chaves.sem_fila { self.fila.ao_concluir(seq) } else { None };
+            let aceito = if self.chaves.sem_fila {
+                info_fila.is_some() && seq >= self.descartar_antes_seq
+            } else {
+                seq >= self.descartar_antes_seq
+            };
+            if aceito {
+                let quer_seed = self.repouso.estagio() == EstagioRepouso::RefinoCaptura;
+                let seed_pixels = quer_seed.then(|| ready.pixels.clone());
+                let captured = (seq, ready.width, ready.height, seed_pixels);
                 if self.native.is_some() {
                     // Sem pixels para publicar: o quadro já está na janela.
                     self.rendered = self.rendered.saturating_add(1);
                 } else {
                     self.publish_ready(&ready, input.timestamp_ns)?;
+                    if crate::medida_quadro::ATIVA {
+                        if let Some(medida) = self.medidas.concluir(seq, lido, std::time::Instant::now()) {
+                            self.sink.anotar_ws(&medida);
+                        }
+                    }
                 }
                 // Último quadro mostrado: vira o fundo da captura em blocos (as áreas ainda não refinadas mostram a prévia).
                 self.ultimo_quadro = Some(QuadroBase {
@@ -925,10 +1100,6 @@ impl PreviewRenderer {
         if self.paused {
             return Ok(self.sink.take_ws_frame());
         }
-        // W75: a 1ª prévia já saiu; o grafo da captura começa a ser preparado fora do laço.
-        if self.rendered > 0 {
-            self.agendar_aquecimento();
-        }
         let key = PreviewKey {
             scene_revision: input.scene.revision(),
             materials_revision: input.scene.material_revision(),
@@ -939,6 +1110,7 @@ impl PreviewRenderer {
         if self.settings_cache.as_ref().map(|(revision, _)| *revision) != Some(input.settings_revision) {
             let core = to_core_settings(input.settings)?;
             self.settings_cache = Some((input.settings_revision, core));
+            self.cena_marca = self.cena_marca.wrapping_add(1);
             // W72: mudança "rebuild" é contada, mas não vira trabalho síncrono aqui: tabelas do céu
             // (thread), nuvens (job em thread) e DDGI (fatias por quadro) continuam amortizados e o
             // quadro anterior segue publicado até o próximo. Mudança uniforme só troca uniformes.
@@ -946,6 +1118,9 @@ impl PreviewRenderer {
                 self.rebuilds = self.rebuilds.saturating_add(1);
             }
         }
+        // Depois da 1ª prévia publicada, o grafo da captura é preparado fora do laço. A observação
+        // roda em todo tique (mesmo convergido) para o atraso de 1,5 s andar.
+        self.passo_aquecimento(&input);
         let settings_choice = self
             .settings_cache
             .as_ref()
@@ -995,12 +1170,31 @@ impl PreviewRenderer {
                 native.converged = false;
             }
         }
+        self.so_a_camera_mudou = self.ultima_chave.is_some_and(|anterior| {
+            anterior != key
+                && PreviewKey {
+                    camera_revision: key.camera_revision,
+                    ..anterior
+                } == key
+        });
         self.ultima_chave = Some(key);
         let pronto_seq = pronto.as_ref().map(|(seq, _, _, _)| *seq);
         let amostra = pronto_seq.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
         if let Some((ms, true, _, _)) = amostra {
             self.repouso.registrar_tempo_quadro(ms, f64::from(self.orcamento_nivel.ms_alvo_gpu));
+            self.adaptive.observe_frame_time_ms(ms);
         }
+        // Só a câmera deixa a imagem leve; trocar material, hora ou editar a cena mantém a volta rápida.
+        if camera_movel {
+            self.camera_andou = true;
+        } else if mudanca_chave && !self.so_a_camera_mudou {
+            self.camera_andou = false;
+        }
+        let leve = self.movimento_leve && self.camera_andou;
+        let config_repouso = RefinoConfig {
+            atraso_inicial_ms: if leve { VOLTA_APOS_PARAR_MS } else { config_repouso.atraso_inicial_ms },
+            ..config_repouso
+        };
         let acao_repouso = self.repouso.observar(input.now_ms, camera_movel || mudanca_chave, &config_repouso);
         let plano_repouso = acao_repouso.plano;
         let alvo_amostras = self.repouso.alvo_amostras(&config_repouso);
@@ -1023,12 +1217,13 @@ impl PreviewRenderer {
         }
         if acao_repouso.saiu_do_repouso {
             self.descartar_antes_seq = self.proxima_seq;
+            self.fila.invalidar_em_voo(self.proxima_seq);
             self.gate.rearm();
         } else if acao_repouso.estagio_mudou {
             self.gate.rearm();
         }
         let pathtrace_mode = self.settings_cache.as_ref().is_some_and(|(_, s)| s.quality.pathtrace_enabled());
-        if let (Some((_, rw, rh, pixels)), Some((_, _, EstagioRepouso::RefinoCaptura, amostras))) = (pronto, amostra) {
+        if let (Some((_, rw, rh, Some(pixels))), Some((_, _, EstagioRepouso::RefinoCaptura, amostras))) = (pronto, amostra) {
             if !pathtrace_mode
                 && !(camera_movel || mudanca_chave)
                 && self.repouso.estagio() == EstagioRepouso::RefinoCaptura
@@ -1055,6 +1250,9 @@ impl PreviewRenderer {
             return Ok(self.sink.take_ws_frame());
         }
         let amostra_movel = amostra.and_then(|(ms, em_repouso, _, _)| (!em_repouso).then_some(ms));
+        if let Some(ms) = amostra_movel {
+            self.fila.ajustar_limite_por_tempo(ms);
+        }
         let nivel_anterior = self.orcamento.nivel();
         let nivel = self.orcamento.observar(input.now_ms, amostra_movel, camera_movel);
         let economia = if plano_repouso.forca_resolucao_cheia {
@@ -1076,8 +1274,15 @@ impl PreviewRenderer {
         let _ = self.adaptive.observe(input.now_ms, PreviewKey { settings_revision: 0, ..key });
         let alvo = published_geometry(self.sink.channel(), self.base, self.base);
         // No modo nativo o alvo é o tamanho da janela (pode passar do teto de 1920×1080 do canal).
-        let alvo_dims = self.native.as_ref().map_or((alvo.width, alvo.height), |native| native.size);
+        // Andando, o quadro sai no tamanho em que é desenhado: ampliá-lo aqui só aumentava o que viaja até a tela.
         let quality = &self.settings_cache.as_ref().expect("settings cacheados").1.quality;
+        let alvo = if leve && self.adaptativa && !plano_repouso.em_repouso() && self.native.is_none() && self.sink.channel() == PreviewChannel::Ws {
+            geometria_em_movimento(self.base, quality.moving_render_scale_pct())
+        } else {
+            alvo
+        };
+        let envio_reduzido = alvo != published_geometry(self.sink.channel(), self.base, self.base);
+        let alvo_dims = self.native.as_ref().map_or((alvo.width, alvo.height), |native| native.size);
         let render_scale_pct = resolver_escala_preview_pct(
             orc_nivel,
             quality.moving_render_scale_pct(),
@@ -1089,6 +1294,11 @@ impl PreviewRenderer {
             quality.temporal_aa,
             quality.preview,
         );
+        let render_scale_pct = if envio_reduzido { 100 } else { render_scale_pct };
+        let render_scale_pct = self
+            .memoria
+            .as_ref()
+            .map_or(render_scale_pct, |plano| render_scale_pct.min(plano.escala_interna_pct));
         let desired_render_dims = render_post::upscale_cpu::scaled_dimensions(alvo_dims.0, alvo_dims.1, render_scale_pct);
         if let Some(native) = self.native.as_mut() {
             native.render_scale = f64::from(render_scale_pct) / 100.0;
@@ -1103,16 +1313,40 @@ impl PreviewRenderer {
             self.geometry_dims = alvo_dims;
             self.gate.rearm();
         }
-        // Durante refino em repouso mantém no máximo 1 quadro caro em voo: sobram ≥ 2 slots livres
-        // no anel para que retomar movimento nunca bloqueie esperando GPU.
-        if plano_repouso.em_repouso() && !self.submissoes.is_empty() {
-            if !self.converged && !self.paused && !self.native.as_ref().is_some_and(|native| native.converged) {
-                self.gate.rearm();
+        if self.chaves.sem_fila {
+            let pedido = PedidoQuadro {
+                key,
+                camera_rev: input.camera_revision,
+                now_ms: input.now_ms,
+            };
+            if !self.fila.tem_vaga_em_voo(plano_repouso.em_repouso()) {
+                if camera_movel || mudanca_chave || plano_repouso.em_repouso() {
+                    let _ = self.fila.oferecer(pedido);
+                }
+                return Ok(self.sink.take_ws_frame());
             }
-            return Ok(self.sink.take_ws_frame());
-        }
-        if !self.gate.admit(input.now_ms, key) {
-            return Ok(self.sink.take_ws_frame());
+            let tem_pendente = self.fila.pendente().is_some();
+            if !tem_pendente {
+                if !self.gate.admit(input.now_ms, key) {
+                    return Ok(self.sink.take_ws_frame());
+                }
+                let _ = self.fila.oferecer(pedido);
+            } else {
+                let _ = self.fila.oferecer(pedido);
+                self.gate.mark_admitted(input.now_ms, key);
+            }
+        } else {
+            // Durante refino em repouso mantém no máximo 1 quadro caro em voo: sobram ≥ 2 slots livres
+            // no anel para que retomar movimento nunca bloqueie esperando GPU.
+            if plano_repouso.em_repouso() && !self.submissoes.is_empty() {
+                if !self.converged && !self.paused && !self.native.as_ref().is_some_and(|native| native.converged) {
+                    self.gate.rearm();
+                }
+                return Ok(self.sink.take_ws_frame());
+            }
+            if !self.gate.admit(input.now_ms, key) {
+                return Ok(self.sink.take_ws_frame());
+            }
         }
 
         let scene_key = (input.scene.revision(), input.overrides, input.scene.material_revision());
@@ -1127,7 +1361,11 @@ impl PreviewRenderer {
                 self.gate.rearm();
                 return Ok(self.sink.take_ws_frame());
             };
-            self.scene_cache = Some((scene_key.0, scene_key.1, scene_key.2, snapshot));
+            let orcamento = estimar_cena_gpu(&snapshot, desired_render_dims.0, desired_render_dims.1, 2, 384);
+            let plano = planejar_memoria_gpu(&orcamento, self.memoria_limite_bytes);
+            self.memoria = Some(plano);
+            self.scene_cache = Some((scene_key.0, scene_key.1, scene_key.2, Arc::new(snapshot)));
+            self.cena_marca = self.cena_marca.wrapping_add(1);
         }
 
         let highlight_frame = self.highlight_frame(input.now_ms);
@@ -1142,6 +1380,9 @@ impl PreviewRenderer {
         let Some(graph) = graph.as_mut() else {
             return Ok(sink.take_ws_frame());
         };
+        if let Some(plano) = self.memoria.as_ref() {
+            graph.set_memoria_texture_max_side(Some(plano.texturas_lado_max));
+        }
         let Some((_, _, _, scene)) = scene_cache.as_ref() else {
             return Ok(sink.take_ws_frame());
         };
@@ -1150,15 +1391,35 @@ impl PreviewRenderer {
         };
 
         let render_started = std::time::Instant::now();
-        let seq = self.proxima_seq;
+        // Com canal de pixels quem numera é o anel do grafo; na janela nativa não há leitura.
+        let seq = if self.native.is_some() {
+            self.proxima_seq
+        } else {
+            graph.preview_proxima_seq()
+        };
         graph.set_preview_orcamento_nivel(Some(self.orcamento_nivel));
         graph.set_highlight(highlight_frame);
+        graph.set_cortes_movimento(if leve { CortesMovimento::LEVE } else { CortesMovimento::NENHUM });
+        graph.set_cena_marca(self.movimento_leve.then_some(self.cena_marca));
         let frame: Frame = graph
             .run_preview_frame_com_repouso(scene, input.camera, settings, economia, &plano_repouso)
             .map_err(|error| error.to_string())?;
         self.repouso.registrar_quadro_submetido();
-        self.proxima_seq = self.proxima_seq.wrapping_add(1);
+        if crate::medida_quadro::ATIVA {
+            self.medidas.submeteu(
+                seq,
+                input.camera_revision,
+                self.chegada_camera,
+                render_started,
+                economia.nivel(),
+                u8::try_from(render_scale_pct).unwrap_or(u8::MAX),
+            );
+        }
+        self.proxima_seq = seq.wrapping_add(1);
         let amostras_submetidas = plano_repouso.amostra_indice.saturating_add(1);
+        if self.chaves.sem_fila {
+            let _ = self.fila.tomar_para_submeter(seq, plano_repouso.em_repouso(), amostras_submetidas);
+        }
         self.submissoes.push_back((seq, input.now_ms, plano_repouso.estagio, amostras_submetidas));
         // Perfil (banco de prova W38): tempo de CPU para gravar/submeter o quadro e os passes que rodaram.
         self.last_profile = Some(PreviewProfile {
@@ -1177,9 +1438,17 @@ impl PreviewRenderer {
         // Ao fechar a escada de refino (nativo, shm ou ws), para de despachar trabalho até haver mudança.
         let concluido_agora = self.repouso.concluido(&config_repouso);
         let convergido_agora = concluido_agora && plano_repouso.estagio != EstagioRepouso::Movendo;
+        // A luz nova acabou de entrar (ou a primeira fechou): como num movimento de câmera, a imagem parada recomeça,
+        // senão a média guarda por cima o que foi acumulado com a luz anterior.
+        let luz_fechou = graph.tomar_luz_interior_fechada();
+        if luz_fechou {
+            self.repouso.reiniciar();
+            self.idle_capture_seed = None;
+        }
+        let convergido_agora = convergido_agora && !luz_fechou && !graph.luz_interior_pendente();
         self.converged = convergido_agora;
         self.gate
-            .settle((frame.stats.settling || (plano_repouso.em_repouso() && !concluido_agora)) && !convergido_agora);
+            .settle(luz_fechou || (frame.stats.settling || (plano_repouso.em_repouso() && !concluido_agora)) && !convergido_agora);
         if let Some(native) = self.native.as_mut() {
             native.last_settling = frame.stats.settling && !convergido_agora;
             native.converged = convergido_agora;
@@ -1208,7 +1477,7 @@ impl PreviewRenderer {
         moved
     }
 
-    /// Tempo de GPU do quadro `seq` (submissão → leitura pronta). Descarta submissões que o anel
+    /// Tempo de GPU do quadro `seq` (submissão, ou término do anterior se depois, → leitura pronta). Descarta submissões que o anel
     /// já jogou fora (latest-wins) e não inventa amostra quando a sequência não casa.
     fn amostra_quadro(&mut self, seq: u64, agora_ms: u64) -> Option<(f64, bool, EstagioRepouso, u32)> {
         while self.submissoes.front().is_some_and(|(submetida, _, _, _)| *submetida < seq) {
@@ -1219,7 +1488,9 @@ impl PreviewRenderer {
             return None;
         }
         self.submissoes.pop_front();
-        Some((agora_ms.saturating_sub(inicio_ms) as f64, estagio.em_repouso(), estagio, amostras))
+        let tempo_ms = tempo_proprio_ms(inicio_ms, self.ultimo_termino_ms, agora_ms);
+        self.ultimo_termino_ms = Some(agora_ms);
+        Some((tempo_ms, estagio.em_repouso(), estagio, amostras))
     }
 
     /// Publica um quadro do anel já lido, na geometria em que ele foi renderizado. No `ws` o
@@ -1252,20 +1523,29 @@ impl PreviewRenderer {
         self.orcamento.reiniciar();
         self.repouso.reiniciar();
         self.submissoes.clear();
+        self.ultimo_termino_ms = None;
         self.idle_capture_seed = None;
         self.descartar_antes_seq = self.proxima_seq;
+        self.fila.reiniciar(self.proxima_seq);
         self.ultima_chave = None;
         self.ultima_pose = None;
+        self.camera_andou = false;
         self.gate.settle(false);
         self.gate.rearm();
         self.converged = false;
-        // W75: o grafo pré-aquecido foi consumido pela captura; arma outro para a próxima.
-        self.aquecimento_armado = true;
+        // O grafo pré-aquecido foi consumido pela captura; um novo ciclo começa depois do atraso.
+        self.aquecimento.reiniciar();
     }
 
     /// Registra os bytes de prévia efetivamente escritos no WebSocket (`ws_preview_bytes`).
     pub fn note_ws_sent(&self, bytes: usize) {
         self.sink.note_ws_sent(bytes);
+    }
+
+    /// Plano de memória da cena corrente (diagnóstico e validação de qualidade).
+    #[must_use]
+    pub fn memoria_plano(&self) -> Option<&PlanoMemoriaGpu> {
+        self.memoria.as_ref()
     }
 
     /// Conta a falha sem apagar o pacing (o controle decide se loga; a próxima mudança tenta de
@@ -1406,6 +1686,13 @@ pub fn camera_to_core(camera: &render_protocol::Camera) -> Result<CoreCamera, St
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tempo_proprio_desconta_a_espera_atras_do_quadro_anterior() {
+        assert_eq!(super::tempo_proprio_ms(100, None, 130), 30.0);
+        assert_eq!(super::tempo_proprio_ms(100, Some(130), 160), 30.0);
+        assert_eq!(super::tempo_proprio_ms(100, Some(90), 130), 30.0);
+    }
+
     /// Janela fixa dos testes do portão (os literais abaixo foram escritos para 33 ms); a constante
     /// de produção tem o próprio teste.
     const JANELA_DOS_TESTES_MS: u64 = 33;
@@ -1526,6 +1813,14 @@ mod tests {
     }
 
     #[test]
+    fn quadro_em_movimento_tem_o_tamanho_que_a_interface_reconhece() {
+        let base = Geometry::new(1_920, 1_080).unwrap();
+        for (pct, largura, altura) in [(50, 960, 540), (67, 1_286, 724), (75, 1_440, 810), (100, 1_920, 1_080), (10, 960, 540)] {
+            assert_eq!(geometria_em_movimento(base, pct), Geometry::new(largura, altura).unwrap(), "{pct} %");
+        }
+    }
+
+    #[test]
     fn primeiro_quadro_sai_cheio_e_a_interacao_vira_meia_resolucao() {
         let base = Geometry::preview_1080p();
         let mut adaptive = AdaptivePreview::new(base);
@@ -1602,6 +1897,24 @@ mod tests {
         // Ligada: o banco de prova (W38) passou com ela (andar 81 fps, latência p50 31 ms).
         let adaptativa = PREVIEW_ADAPTIVE_RESOLUTION;
         assert!(adaptativa);
+    }
+
+    #[test]
+    fn escala_dinamica_em_movimento_reduz_em_quadro_lento_e_volta_em_rapido() {
+        let base = Geometry::preview_1080p();
+        let mut adaptive = AdaptivePreview::new(base);
+        assert_eq!(adaptive.moving_scale(), 0.5);
+        for _ in 0..12 {
+            adaptive.observe_frame_time_ms(120.0);
+        }
+        assert!(adaptive.moving_scale() <= 0.36 && adaptive.moving_scale() >= 0.35);
+        // Ao parar, `observe` continua devolvendo a escala cheia (1,0).
+        assert_eq!(adaptive.observe(0, key(1, 1, 1)), base);
+        assert_eq!(adaptive.observe(500, key(1, 1, 1)), base);
+        for _ in 0..30 {
+            adaptive.observe_frame_time_ms(12.0);
+        }
+        assert!(adaptive.moving_scale() >= 0.74 && adaptive.moving_scale() <= 0.75);
     }
 
     #[test]
@@ -1839,9 +2152,11 @@ mod tests {
         assert!(gate.admit(1_000, k));
 
         // O refino em repouso atinge `concluido` no estágio final e zera ao mudar estado.
-        let mut cfg = RefinoConfig::default();
-        cfg.atraso_inicial_ms = 250;
-        cfg.max_quadros = 3;
+        let cfg = RefinoConfig {
+            atraso_inicial_ms: 250,
+            max_quadros: 3,
+            ..Default::default()
+        };
         let mut repouso = RefinoRepouso::novo();
         let inicio = repouso.observar(0, false, &cfg);
         assert_eq!(inicio.estagio, EstagioRepouso::Movendo);

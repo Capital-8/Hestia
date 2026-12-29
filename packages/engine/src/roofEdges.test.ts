@@ -142,7 +142,7 @@ describe('forma por arestas (edges)', () => {
   });
 
   it('nenhuma aresta define inclinação: telhado plano, uma água horizontal na cota do beiral, sem empena', () => {
-    // Antes a recusa "nenhuma aresta define inclinação"; agora o telhado é plano (como no Revit).
+    // Antes a recusa "nenhuma aresta define inclinação"; agora o telhado é plano.
     const r = one({ shape: 'edges', edgeSlopes: [null, null, null, null], edgeOverhangs: [0, 0, 0, 0] });
     expect(r.problem).toBeUndefined();
     expect(r.planes).toHaveLength(1);

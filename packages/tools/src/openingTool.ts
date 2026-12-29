@@ -8,7 +8,7 @@ import {
   toLocal,
   type OpeningPlanPath,
 } from '@hestia/engine';
-import { dimensionSettingsOf, markAssignments, isWall, newId, paredeAceitaEsquadria, openingTagFamilyId, openingTypeById, openingType, openingsOfWall, unitsOf, type DetailLevel, type Id, type Opening, type OpeningType, type Project, type Wall, type WallType } from '@hestia/model';
+import { dimensionSettingsOf, markAssignments, newId, openingTagFamilyId, openingTypeById, openingType, openingsOfWall, unitsOf, type DetailLevel, type Id, type Opening, type OpeningType, type Project, type Wall, type WallType } from '@hestia/model';
 import { ToolBase, addSectionTag, makeId, viewPlanId } from './base.ts';
 import { hostUnder, occupiedRanges } from './infer.ts';
 import { parseQuantityText } from './numeric.ts';
@@ -57,8 +57,6 @@ export class OpeningTool extends ToolBase {
   private flipFacing = false;
   private lastSide: 1 | -1 = 1;
   private current: { wallId: string; offset: number } | null = null;
-  /** Cursor sobre parede curva e inclinada: não aceita esquadria nesta versão (cursor "não permitido"). */
-  private paredeRecusada = false;
   private lastPointer: PointerInfo | null = null;
   private previewCache: PreviewCache | null = null;
   /** Esquadria da prévia para as cotas dinâmicas; null sem parede sob o cursor. */
@@ -98,17 +96,12 @@ export class OpeningTool extends ToolBase {
     this.current = null;
     this.lastSide = 1;
     this.lastPointer = null;
-    this.paredeRecusada = false;
     this.t3d.reiniciar();
     this.tcorte.reiniciar();
   }
 
   protected busy(): boolean {
     return false;
-  }
-
-  blocked(): boolean {
-    return this.paredeRecusada || this.t3d.bloqueado() || this.tcorte.bloqueado();
   }
 
   private typeId(): string {
@@ -244,8 +237,7 @@ export class OpeningTool extends ToolBase {
       this.dimSubject = null;
       this.current = null;
       this.inf = null;
-      this.paredeRecusada = false;
-      this.raw = p.raw;
+        this.raw = p.raw;
       this.lastPointer = p;
       this.t3d.mover(p);
       return;
@@ -255,8 +247,7 @@ export class OpeningTool extends ToolBase {
       this.dimSubject = null;
       this.current = null;
       this.inf = null;
-      this.paredeRecusada = false;
-      this.raw = p.raw;
+        this.raw = p.raw;
       this.lastPointer = p;
       this.tcorte.mover(p);
       this.items = this.tcorte.previa();
@@ -274,17 +265,8 @@ export class OpeningTool extends ToolBase {
     const host = hostUnder(p.raw, pr, this.env.levelId(), mpp, snapOn, 16);
     this.inf = null;
     this.current = null;
-    this.paredeRecusada = false;
     if (!host) {
       this.env.say(this.hint);
-      return;
-    }
-    // 0.2.7: parede curva E inclinada não aceita esquadria. Sem prévia, sem posição corrente (o clique não grava nada).
-    const anfitria = pr.elements[host.wallId];
-    if (isWall(anfitria) && !paredeAceitaEsquadria(anfitria)) {
-      this.paredeRecusada = true;
-      this.items.push({ kind: 'highlight', ids: [host.wallId] });
-      this.env.say(this.t('tl_msg_opening_curved_tilted'));
       return;
     }
     const f = frameOfWall(pr, host.wallId);
@@ -415,7 +397,7 @@ export class OpeningTool extends ToolBase {
         if (assignments.length > 0) this.env.exec({ type: 'setMarks', assignments });
       }
       // Revit "Tag on Placement": a etiqueta (elemento próprio, arrastável) nasce junto com a esquadria, do lado certo.
-      const at = options.openingTagOnPlace !== false ? openingTagPoint(this.env.project(), o.id) : null;
+      const at = options.openingTagOnPlace !== false ? openingTagPoint(this.env.project(), o.id, { planId: viewPlanId(this.env) }) : null;
       if (at) {
         const item = { id: newId('tag'), hostId: o.id, at, property: 'mark', familyId: openingTagFamilyId(this.env.project().settings), leader: false } as const;
         if (!addSectionTag(this.env, item)) this.env.exec({ type: 'addTag', levelId: this.env.levelId(), planId: viewPlanId(this.env), item });

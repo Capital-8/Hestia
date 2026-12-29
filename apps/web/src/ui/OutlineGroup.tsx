@@ -4,6 +4,8 @@ import { isFloor, isSlab, type Id, type OutlineSource, type ProjectStore } from 
 import { editor } from '../editor/controller.ts';
 import { t, useT, type Lang } from '../editor/i18n.ts';
 import { Group, Row } from './fields.tsx';
+import { Botao, Lista } from './kit/index.ts';
+import './outlineGroup.css';
 
 /** Só o que o grupo lê de um piso ou laje (decisão 0023 §8.2). */
 export interface OutlineHolder {
@@ -82,6 +84,7 @@ export function runOutlineAction(store: Pick<ProjectStore, 'project' | 'transact
 
 /** "Seguir: Base | Topo da parede" (T-F): grava `reference` na origem de cada elemento vinculado, num único passo de desfazer. */
 export function runOutlineReference(store: Pick<ProjectStore, 'project' | 'transaction' | 'exec'>, ids: Id[], reference: 'base' | 'top'): void {
+  if (reference !== 'base' && reference !== 'top') return;
   const alvo = ids.filter((id) => {
     const el = store.project.elements[id];
     return !!el && (isFloor(el) || isSlab(el)) && !!el.outlineSource?.linked && (el.outlineSource.reference ?? 'base') !== reference;
@@ -94,6 +97,12 @@ export function runOutlineReference(store: Pick<ProjectStore, 'project' | 'trans
       store.exec({ type: 'updateElements', ids: [id], patch: { outlineSource: { ...el.outlineSource, reference } } });
     }
   });
+}
+
+/** Aplica a escolha do seletor "Seguir": vazio/— (mistura) ou outro valor não alteram nada. */
+export function applyOutlineReferenceChoice(store: Pick<ProjectStore, 'project' | 'transaction' | 'exec'>, ids: Id[], choice: string): void {
+  if (choice !== 'base' && choice !== 'top') return;
+  runOutlineReference(store, ids, choice);
 }
 
 /** "Seguir" comum aos vinculados: 'base', 'top' ou null (misto). */
@@ -113,22 +122,25 @@ export function OutlineGroup({ elements }: { elements: readonly OutlineHolder[] 
       <div className="hint" id="p-outline-state">{view.text}</div>
       {linkedIds.length > 0 && (
         <Row label={t('msc_outline_follow')} htmlFor="p-outline-ref">
-          <select id="p-outline-ref" className="select" value={reference ?? ''} onChange={(e) => runOutlineReference(editor.store, linkedIds, e.target.value === 'top' ? 'top' : 'base')}>
-            {reference === null && <option value="" disabled />}
-            <option value="base">{t('msc_outline_follow_base')}</option>
-            <option value="top">{t('msc_outline_follow_top')}</option>
-          </select>
+          <Lista
+            id="p-outline-ref"
+            value={reference ?? ''}
+            opcoes={[
+              ...(reference === null ? [{ valor: '', rotulo: '—' }] : []),
+              { valor: 'base', rotulo: t('msc_outline_follow_base') },
+              { valor: 'top', rotulo: t('msc_outline_follow_top') },
+            ]}
+            onChange={(v) => applyOutlineReferenceChoice(editor.store, linkedIds, v)}
+          />
         </Row>
       )}
-      <div className="row">
-        <button className="btn small" disabled={view.detachIds.length === 0} onClick={() => runOutlineAction(editor.store, 'detach', view.detachIds)}>
+      <div className="outline-acoes">
+        <Botao variante="small" disabled={view.detachIds.length === 0} onClick={() => runOutlineAction(editor.store, 'detach', view.detachIds)}>
           {t('msc_outline_detach')}
-        </button>
-      </div>
-      <div className="row">
-        <button className="btn small" disabled={view.relinkIds.length === 0} onClick={() => runOutlineAction(editor.store, 'relink', view.relinkIds)}>
+        </Botao>
+        <Botao variante="small" disabled={view.relinkIds.length === 0} onClick={() => runOutlineAction(editor.store, 'relink', view.relinkIds)}>
           {t('msc_outline_relink')}
-        </button>
+        </Botao>
       </div>
     </Group>
   );

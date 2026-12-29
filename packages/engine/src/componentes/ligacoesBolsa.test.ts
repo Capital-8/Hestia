@@ -39,7 +39,7 @@ describe('P1: compatibilidade bolsa × ponta', () => {
 });
 
 const tuboCatalogo = (): Familia => {
-  const f = BIBLIOTECA_MEP.find((x) => x.id === 'fam_krona_esgoto_tubo');
+  const f = BIBLIOTECA_MEP.find((x) => x.id === 'fam_pvc_esgoto_tubo');
   if (!f) throw new Error('tubo da Krona ausente');
   return f;
 };

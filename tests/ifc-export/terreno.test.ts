@@ -69,9 +69,11 @@ describe('IFC com terreno (fixture da casa)', () => {
     expect(count(sem, 'IFCSITE')).toBe(1);
   });
 
-  it('o arquivo com terreno reimporta sem erro e sem inventar terreno', () => {
+  it('o arquivo com terreno reimporta sem erro e devolve o terreno nativo', () => {
     const r = importIfc(texto);
-    expect(Object.values(r.project.elements).some((e) => e.kind === 'terrain')).toBe(false);
+    const terrenos = Object.values(r.project.elements).filter((e) => e.kind === 'terrain');
+    expect(terrenos).toHaveLength(1);
+    expect(terrenos[0]).toEqual(p.elements[terrenos[0]!.id]);
   });
 
   it('é determinístico', () => {

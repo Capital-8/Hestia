@@ -6,7 +6,7 @@ import { opcoesTubo } from './tuboTool.ts';
 import { clickAt, makeEnv, P, tool } from './testEnv.ts';
 
 const ESG = 'fam_tubo_esgoto';
-const ESG_KRONA = 'fam_krona_esgoto_tubo_corte';
+const ESG_KRONA = 'fam_pvc_esgoto_tubo_corte';
 
 const comps = (ctx: ReturnType<typeof makeEnv>): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 const semErrosRede = (ctx: ReturnType<typeof makeEnv>) =>
@@ -74,7 +74,7 @@ describe('ferramenta LigarTool', () => {
     clickAt(t, 2, 0);
     expect(msgs.some((m) => m.includes('Ramal') && /Tê 90°|Junção 45°/.test(m))).toBe(true);
     t.confirm();
-    expect(comps(ctx).some((c) => c.familyId === 'fam_krona_esgoto_te')).toBe(true);
+    expect(comps(ctx).some((c) => c.familyId === 'fam_pvc_esgoto_te')).toBe(true);
     expect(semErrosRede(ctx)).toEqual([]);
   });
 

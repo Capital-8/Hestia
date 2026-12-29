@@ -1,6 +1,7 @@
 import { isGeneric, type Generic, type IfcProperty } from '@hestia/model';
 import { gid, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { localPlacement } from './ifcSolids.ts';
+import { psetDePecaGenerica } from './ifcHestia.ts';
 import { en, int, list, num, OMIT, ref, StepWriter, stepString } from './ifcStep.ts';
 
 /** Nome do property set dos objetos importados: o modelo guarda nome e valor da propriedade, sem o conjunto de origem. */
@@ -20,16 +21,19 @@ function ifcValue(v: IfcProperty['value']): string {
 function coordIndexTriples(indices: ArrayLike<number>, vertices: number): string[] {
   const out: string[] = [];
   for (let i = 0; i + 2 < indices.length; i += 3) {
-    const tri = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
-    if (!tri.every((n) => Number.isInteger(n) && n >= 0 && n < vertices)) continue;
-    out.push(list(tri.map((n) => int(n + 1))));
+    const a = indices[i]!;
+    const b = indices[i + 1]!;
+    const c = indices[i + 2]!;
+    if (!Number.isInteger(a) || !Number.isInteger(b) || !Number.isInteger(c)) continue;
+    if (a < 0 || b < 0 || c < 0 || a >= vertices || b >= vertices || c >= vertices) continue;
+    out.push(`(${int(a + 1)},${int(b + 1)},${int(c + 1)})`);
   }
   return out;
 }
 
 /** Coordenadas de um vértice em cota local do nível: `z` absoluto menos a elevação do pavimento. */
 const localPoint = (positions: ArrayLike<number>, i: number, elev: number): string =>
-  list([num(positions[i]!), num(positions[i + 1]!), num(positions[i + 2]! - elev)]);
+  `(${num(positions[i]!)},${num(positions[i + 1]!)},${num(positions[i + 2]! - elev)})`;
 
 /**
  * `IFCTRIANGULATEDFACESET` (IFC4) da malha do genérico, com a lista de pontos em metros e cota local do nível. A malha
@@ -49,13 +53,14 @@ export function faceSetOf(w: StepWriter, mesh: { positions: ArrayLike<number>; i
   const points: string[] = [];
   for (let i = 0; i < positions.length; i += 3) points.push(localPoint(positions, i, elev));
   const coords = w.add('IFCCARTESIANPOINTLIST3D', [list(points)]);
-  // Os cinco atributos do IFC4 (Coordinates, Normals, Closed, CoordIndex, PnIndex) saem explícitos: o ISO 10303-21 não aceita omitir o final.
+  // Os cinco atributos do IFC4 (Coordinates, Normals, Closed, CoordIndex, PnIndex) saem explícitos: o STEP não aceita omitir o final.
   return w.add('IFCTRIANGULATEDFACESET', [ref(coords), OMIT, OMIT, list(triples), OMIT]);
 }
 
 /** Representação do corpo em malha: `IFCSHAPEREPRESENTATION` `Tessellation` dentro de `IFCPRODUCTDEFINITIONSHAPE`. */
-export function tessellatedShape(w: StepWriter, ctx: number, faceSet: number): number {
-  const rep = w.add('IFCSHAPEREPRESENTATION', [ref(ctx), "'Body'", "'Tessellation'", list([ref(faceSet)])]);
+export function tessellatedShape(w: StepWriter, ctx: number, faceSet: number | readonly number[]): number {
+  const items = Array.isArray(faceSet) ? faceSet.map(ref) : [ref(faceSet as number)];
+  const rep = w.add('IFCSHAPEREPRESENTATION', [ref(ctx), "'Body'", "'Tessellation'", list(items)]);
   return w.add('IFCPRODUCTDEFINITIONSHAPE', [OMIT, OMIT, list([ref(rep)])]);
 }
 
@@ -65,7 +70,7 @@ function addPropertySets(c: IfcCtx, g: Generic, object: number): void {
   if (props.length === 0) return;
   const groups = new Map<string, IfcProperty[]>();
   for (const p of props) {
-    const name = p.pset?.trim() || PSET_NAME;
+    const name = psetDePecaGenerica(p.pset?.trim() || PSET_NAME);
     const list = groups.get(name);
     if (list) list.push(p);
     else groups.set(name, [p]);

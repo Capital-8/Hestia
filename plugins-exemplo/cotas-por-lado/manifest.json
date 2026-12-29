@@ -1,0 +1,82 @@
+{
+  "manifestVersion": 2,
+  "id": "com.exemplo",
+  "name": "Cotas por lado (exemplo)",
+  "version": "1.0.0",
+  "hestiaApi": "1.0",
+  "runtime": "script",
+  "entry": "main.js",
+  "description": "Exemplo de ação contribuída: publica cotas.lado no catálogo do host, chama a ação cotas.automaticas do host e oferece um comando de faixa que mostra o mesmo lote na prévia antes de aplicar.",
+  "author": "Equipe Hestia",
+  "license": "MIT",
+  "capabilities": ["model.read", "model.write", "actions.docs", "actions.contribute", "ui.commands", "ui.ribbon", "ui.dialogs"],
+  "limits": { "timeoutMs": 5000, "memoryMiB": 64, "maxCommandsPerAction": 2000 },
+  "contributes": {
+    "commands": [
+      {
+        "id": "abrir",
+        "title": { "pt": "Cotas por lado...", "en": "Dimensions by side..." },
+        "keywords": ["cotas", "lado", "side", "dimensões", "dimensions", "planta", "plan"],
+        "run": { "type": "dialog", "ref": "parametros" }
+      }
+    ],
+    "ribbon": {
+      "panels": [
+        {
+          "id": "cotas-por-lado",
+          "title": { "pt": "Cotas por lado", "en": "Dimensions by side" },
+          "items": [{ "command": "abrir", "size": "large", "icon": "dimension" }]
+        }
+      ]
+    },
+    "dialogs": [
+      {
+        "id": "parametros",
+        "title": { "pt": "Cotas por lado (exemplo)", "en": "Dimensions by side (example)" },
+        "fields": [
+          {
+            "key": "lado",
+            "label": { "pt": "Lado", "en": "Side" },
+            "type": "choice",
+            "options": ["todos", "sul", "norte", "oeste", "leste"],
+            "default": "todos"
+          },
+          {
+            "key": "offset",
+            "label": { "pt": "Distância da primeira camada (m)", "en": "First layer distance (m)" },
+            "type": "length",
+            "min": 0.1,
+            "max": 100,
+            "default": 1
+          }
+        ],
+        "actions": [
+          {
+            "id": "aplicar",
+            "label": { "pt": "Propor cotas", "en": "Propose dimensions" },
+            "run": { "type": "handler", "ref": "aplicar" }
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "cotas.lado",
+        "title": { "pt": "Cotas por lado", "en": "Dimensions by side" },
+        "group": "docs",
+        "mutates": true,
+        "handler": "cotasPorLado",
+        "params": {
+          "type": "object",
+          "properties": {
+            "levelId": { "type": "string", "minLength": 1 },
+            "lados": { "type": "string", "enum": ["todos", "sul", "norte", "oeste", "leste"] },
+            "offset": { "type": "number", "minimum": 0.1, "maximum": 100 },
+            "espacamento": { "type": "number", "minimum": 0.1, "maximum": 100 }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}

@@ -1,10 +1,15 @@
 export * from './tipos.ts';
+export * from './construtivo/index.ts';
 export * from './perfis.ts';
 export * from './uso.ts';
+export * from './fluxoMatriz.ts';
 export { medirPoligono } from './geometria.ts';
 export { plantaAnalisavel, type EntradaGeometria } from './plantaAnalisavel.ts';
 export { analisarProjeto, analisarPlanta, notaDe as notaCriticaDe, PESO_SEVERIDADE } from './analisar.ts';
 export { TODAS_AS_REGRAS, rotuloUso } from './regras/index.ts';
+export { REGRAS_MOVEIS_QUARTO, PASSAGEM_QUARTO } from './regras/moveisQuarto.ts';
 export { extremosDasEscadas, patamarExigido, profundidadeLivre, retanguloPatamar, type ExtremoEscada } from './regras/escadaChegada.ts';
 export { eixoDaParede, linhasDeEixo, paralelas, type LinhaDeEixo, type ParedeEixo } from './geometriaParedes.ts';
 export { folgasDaPorta, obstrucoesDaParede } from './geometriaPortas.ts';
+export * from './notaArquitetonica.ts';
+export * from './notaDoProjeto.ts';

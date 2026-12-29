@@ -15,8 +15,8 @@ const tipos = Object.keys(COBERTURA_IFC) as TipoElemento[];
 const presentes = new Set(Object.values(projeto.elements).map((e) => e.kind));
 
 describe('cobertura IFC por tipo de elemento', () => {
-  it('a tabela cobre os 22 tipos do modelo (porta e janela são tipos separados de vão)', () => {
-    expect(tipos).toHaveLength(24);
+  it('a tabela cobre os 28 tipos do modelo (porta e janela são tipos separados de vão)', () => {
+    expect(tipos).toHaveLength(28);
   });
 
   it('tipo não exportado declara o motivo e se a decisão é definitiva ou pendente', () => {

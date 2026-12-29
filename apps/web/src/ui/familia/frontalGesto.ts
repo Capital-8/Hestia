@@ -259,7 +259,7 @@ export function decidirCliqueFrontal(e: EntradaFrontal, p: PontoMm, teclasIn: Te
     parteNoPonto: (x, z) => {
       if (cx === undefined || c === null) return null;
       const parte = parteNaPosicao(cx, x, z, c.medidas);
-      return parte === null ? null : (parte.frente?.id ?? parte.area.id);
+      return parte === null ? null : parte.parteId;
     },
   });
   const pecaF = sonda.peca === null ? undefined : e.pecasF.find((x) => x.id === sonda.peca!.id);

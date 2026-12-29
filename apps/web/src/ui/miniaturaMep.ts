@@ -1,4 +1,4 @@
-import { corDoMaterialInstalacao, destinoDaFamilia, familiaDaBiblioteca, MAPA_ACABAMENTOS, MATERIAL_NEUTRO, resolverMaterialVisualCorpo, type Familia } from '@hestia/model';
+import { corDoMaterialInstalacao, destinoDaFamilia, DISCIPLINA_DA_CATEGORIA, familiaDaBiblioteca, MAPA_ACABAMENTOS, MATERIAL_NEUTRO, resolverMaterialVisualCorpo, type Familia } from '@hestia/model';
 import { malhaDasPecas, malhaDosCorpos, resolverFamilia, type Malha } from '@hestia/engine';
 
 /*
@@ -38,7 +38,7 @@ const MARGEM = 4;
 
 /**
  * Acima deste número de triângulos, os de mesma cor e faixa de profundidade viram um único `path` (ficha h-busca). Um tê
- * Krona chega a ~4.500 triângulos; sem agrupar, cada cartão criava milhares de elementos SVG e a busca travava.
+ * de catálogo chega a ~4.500 triângulos; sem agrupar, cada cartão criava milhares de elementos SVG e a busca travava.
  */
 export const LIMITE_TRIANGULOS_DESENHO = 120;
 
@@ -62,10 +62,29 @@ const RAIZ3 = Math.sqrt(3);
 const LUZ = normalizar([-0.4, 0.5, 0.8]);
 
 const cache = new Map<string, SilhuetaMep | null>();
+let versaoCache = 0;
+const ouvintes = new Set<() => void>();
+
+function avisarCache(): void {
+  versaoCache += 1;
+  for (const ouvinte of [...ouvintes]) ouvinte();
+}
+
+/** Assina as mudanças do cache (o cartão atualiza a miniatura quando o pré-aquecimento termina). */
+export function inscreverSilhuetasMep(ouvinte: () => void): () => void {
+  ouvintes.add(ouvinte);
+  return () => { ouvintes.delete(ouvinte); };
+}
+
+/** Versão do cache (para `useSyncExternalStore`). */
+export function versaoSilhuetasMep(): number {
+  return versaoCache;
+}
 
 /** Esvazia o cache das silhuetas (testes e mudança de conteúdo da família). */
 export function limparCacheSilhuetasMep(): void {
   cache.clear();
+  avisarCache();
 }
 
 /** A silhueta desta família/tamanho já está no cache? (o cartão usa isto para não calcular no caminho do clique). */
@@ -73,9 +92,14 @@ export function silhuetaMepEmCache(familia: Familia, largura = 120, altura = 64)
   return cache.has(`${familia.id}|${largura}|${altura}`);
 }
 
-/** Família de tubulação, conexão, caixa, eletroduto, dispositivo, duto, terminal ou equipamento (painéis hidráulica, elétrico e HVAC). */
+/** Família de tubulação, conexão, caixa, eletroduto, dispositivo, duto, terminal, equipamento ou aparelho com corpos das disciplinas MEP. */
 export function ehFamiliaMep(familia: Familia): boolean {
-  return PAINEIS_MEP.has(destinoDaFamilia(familia.categoria)?.painel ?? '');
+  if (PAINEIS_MEP.has(destinoDaFamilia(familia.categoria)?.painel ?? '')) return true;
+  if ((familia.corpos?.length ?? 0) === 0) return false;
+  // Aparelhos sanitários e afins ficam na categoria de arquitetura (louças), mas têm corpos 3D reais: a silhueta isométrica
+  // é a imagem da miniatura (antes caíam no retângulo de peças, cinza).
+  const disciplina = familia.disciplina ?? DISCIPLINA_DA_CATEGORIA[familia.categoria];
+  return disciplina === 'hidrossanitario' || disciplina === 'eletrico' || disciplina === 'hvac';
 }
 
 /** Cor base "#rrggbb" do material de um corpo ou peça (id do projeto, catálogo, apelido `mat_*` ou cinza neutro; nunca madeira). */
@@ -100,6 +124,7 @@ export function silhuetaMep(familia: Familia, largura = 120, altura = 64): Silhu
   ];
   const silhueta = projetar(fontes, largura, altura);
   cache.set(chave, silhueta);
+  avisarCache();
   return silhueta;
 }
 
@@ -204,23 +229,26 @@ function projetar(fontes: readonly Fonte[], largura: number, altura: number): Si
   const dx = (largura - spanX * escala) / 2 - minX * escala;
   const dy = (altura - spanY * escala) / 2 - minY * escala;
   const f = (v: number): string => String(Math.round(v * 100) / 100);
-  // Triângulos menores que um pixel não mudam a miniatura; ficam de fora do desenho e do contorno.
-  const visiveis: Array<TrianguloComProfundidade & { area: number }> = [];
+  // Triângulos menores que um pixel não mudam a miniatura; ficam de fora do desenho e do contorno. Num sólido muito
+  // esguio e subdividido (eletroduto corrugado longo), todos podem cair abaixo do limiar: aí entram todos os visíveis
+  // para a silhueta não sair vazia.
+  const projetados: Array<TrianguloComProfundidade & { area: number }> = [];
   for (const t of tris) {
     const pontos = t.pontos.map(([x, y]): [number, number] => [x * escala + dx, y * escala + dy]);
     const a = pontos[0]!;
     const b = pontos[1]!;
     const c = pontos[2]!;
     const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
-    if (area < AREA_MINIMA_PX) continue;
-    visiveis.push({
+    if (!(area > 0)) continue;
+    projetados.push({
       d: `M${f(a[0])} ${f(a[1])} L${f(b[0])} ${f(b[1])} L${f(c[0])} ${f(c[1])} Z`,
       cor: t.cor,
       prof: t.prof,
       area,
     });
   }
-  const triangulos = agruparTriangulos(visiveis);
+  const visiveis = projetados.filter((t) => t.area >= AREA_MINIMA_PX);
+  const triangulos = agruparTriangulos(visiveis.length > 0 ? visiveis : projetados);
   const arestas = contornoDasFaces(tris.map((t) => ({ cor: t.cor, pontos: t.pontos.map(([x, y]): [number, number] => [x * escala + dx, y * escala + dy]) })), f);
   return { largura, altura, triangulos, arestas };
 }

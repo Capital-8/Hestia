@@ -9,11 +9,15 @@ import {
   findBeamType,
   findColumnType,
   findFootingType,
+  findPileType,
   footingPolygon,
   footingsOnLevel,
+  pilePolygon,
+  pilesOnLevel,
   isBeam,
   isColumn,
   isFooting,
+  isPile,
   type Beam,
   type Column,
   type Footing,
@@ -86,6 +90,19 @@ export function pickFootingAt(p: Project, levelId: Id, at: Vec2, mpp: number): I
   return null;
 }
 
+/** Estaca isolada sob o cursor no nível ativo (a mais recente vence). */
+export function pickPileAt(p: Project, levelId: Id, at: Vec2, mpp: number): Id | null {
+  const tol = 4 * mpp;
+  const piles = pilesOnLevel(p, levelId);
+  for (let i = piles.length - 1; i >= 0; i--) {
+    const pl = piles[i]!;
+    const type = findPileType(p, pl.typeId);
+    const poly = pilePolygon(pl, type);
+    if (polyNear(poly, at, tol)) return pl.id;
+  }
+  return null;
+}
+
 /** Verifica se um anel está contido na janela (esq→dir) ou a cruza (dir→esq). */
 function ringInBox(ring: readonly Vec2[], a: Vec2, b: Vec2): boolean {
   if (ring.length === 0) return false;
@@ -141,9 +158,19 @@ export function footingIdsInBox(p: Project, levelId: Id, a: Vec2, b: Vec2): Id[]
   return ids;
 }
 
+export function pileIdsInBox(p: Project, levelId: Id, a: Vec2, b: Vec2): Id[] {
+  const ids: Id[] = [];
+  for (const pl of pilesOnLevel(p, levelId)) {
+    const poly = pilePolygon(pl, findPileType(p, pl.typeId));
+    if (ringInBox(poly, a, b)) ids.push(pl.id);
+  }
+  return ids;
+}
+
 export const selectedColumns = (p: Project, ids: readonly Id[]): Id[] => ids.filter((id) => isColumn(p.elements[id]));
 export const selectedBeams = (p: Project, ids: readonly Id[]): Id[] => ids.filter((id) => isBeam(p.elements[id]));
 export const selectedFootings = (p: Project, ids: readonly Id[]): Id[] => ids.filter((id) => isFooting(p.elements[id]));
+export const selectedPiles = (p: Project, ids: readonly Id[]): Id[] => ids.filter((id) => isPile(p.elements[id]));
 
 export const columnRotationHandle = (c: Column, r: number): Vec2 => ({ x: c.at.x + r * Math.cos(c.rotation), y: c.at.y + r * Math.sin(c.rotation) });
 
@@ -174,6 +201,33 @@ function columnGripHold(env: ToolEnv, c: Column, kind: 'center' | 'rotate', grip
     },
   };
 }
+
+/** Alça central da estaca isolada: arrastar move o centro com captura. */
+export const pileGrip: GripProvider = (env, at) => {
+  const p = env.project();
+  const tol = 9 * env.metersPerPixel();
+  for (const id of env.selection()) {
+    const pl = p.elements[id];
+    if (!isPile(pl) || dist(at, pl.at) > tol) continue;
+    const type = findPileType(p, pl.typeId);
+    let finalAt = pl.at;
+    return {
+      at: pl.at,
+      keepsFocus: false,
+      drag(_ptr, snap) {
+        finalAt = snap({ from: pl.at, ignore: new Set([pl.id]) });
+        return [
+          { kind: 'polygon', ring: pilePolygon({ ...pl, at: finalAt }, type), dashed: true },
+          { kind: 'line', a: pl.at, b: finalAt, dashed: true },
+        ];
+      },
+      release() {
+        if (dist(finalAt, pl.at) > 1e-6) env.exec({ type: 'updateElements', ids: [pl.id], patch: { at: finalAt } });
+      },
+    };
+  }
+  return null;
+};
 
 export const columnGrip: GripProvider = (env, at) => {
   const p = env.project();

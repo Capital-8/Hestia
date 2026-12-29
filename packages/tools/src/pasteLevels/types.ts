@@ -7,6 +7,8 @@ export interface PasteLevelsOptions {
   mint?: MintId;
   /** Pula a contagem de avisos (sobreposição/ambiente aberto); usado no pré-cálculo da prévia, onde só a geometria importa. */
   semAvisos?: boolean;
+  /** Não cola componentes de família nem móveis (o colar de um nível os trata à parte, em `pasteAlignedCommand`). */
+  semComponentes?: boolean;
 }
 
 /** Ids criados em um nível de destino, por categoria. */
@@ -25,10 +27,15 @@ export interface PasteIds {
   columns: Id[];
   beams: Id[];
   footings: Id[];
+  piles: Id[];
   /** Guarda-corpos colados (fora do vínculo de andar-tipo, decisão 0055 §11). */
   railings: Id[];
+  /** Brises colados. */
+  brises: Id[];
   /** Massas coladas (também fora do vínculo de andar-tipo: cada uma é um volume próprio). */
   masses: Id[];
+  /** Instâncias de componente coladas neste nível (fora do vínculo de andar-tipo: cada uma é uma cópia própria). */
+  components: Id[];
   /**
    * Terreno, regiões e lotes colados. Ficam FORA da ordem canônica e do vínculo de andar-tipo: o terreno tem cotas
    * absolutas e é um só para todos os níveis, então só o colar de UM nível o leva; o lote é 2D e vai a qualquer nível.
@@ -36,6 +43,10 @@ export interface PasteIds {
   terrains: Id[];
   terrainRegions: Id[];
   lots: Id[];
+  /** Vegetação colada (0.3.0). */
+  plantas: Id[];
+  espalhamentos: Id[];
+  trepadeiras: Id[];
 }
 
 /**
@@ -62,4 +73,8 @@ export interface PasteLevelsResult {
   command: Command;
   byLevel: Record<Id, PasteIds>;
   warnings: PasteWarning[];
+  /** Instâncias de família coladas, por nível de destino (só quando o buffer as traz). */
+  componentIds?: Record<Id, Id[]>;
+  /** Móveis importados colados, por nível de destino. */
+  furnitureIds?: Record<Id, Id[]>;
 }

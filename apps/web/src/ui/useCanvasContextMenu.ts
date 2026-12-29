@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { isFacePaintableElement, isWall, type Id } from '@hestia/model';
+import { abrirDetalhamentoDaSelecao, comAbrirDetalhamento, elementoDetalhavelDe, ID_ABRIR_DETALHAMENTO } from '../editor/detalhamentoAcoes.ts';
+import { isElementoEstrutural, isFacePaintableElement, isWall, type Id } from '@hestia/model';
 import { sistemasDoComponente } from '@hestia/engine';
 import { selectedTypeId, aplicarPlanoPecaEmLinha, planejarPecaEmLinha, type SectionMarkMenuTarget, type ToolEnv, type ToolId } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
@@ -20,6 +21,7 @@ import { comComponente, executarComandoDeComponente, FAMILIA_CAIXA_PASSAGEM, ID_
 import { entrarEdicaoSistema } from '../editor/edicaoSistema.ts';
 import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
 import type { Vec2 } from '@hestia/geom';
+import { numerarMarcasEstruturais } from '../editor/marcasEstruturais.ts';
 
 /** Menu aberto: posição na tela, o contexto em que foi montado e as entradas. */
 export interface CanvasMenu {
@@ -75,6 +77,7 @@ function contextoAtual(view: MenuView): ContextMenuCtx {
     hasHidden: vis.hidden.size + vis.revealed.size > 0,
     hasClip: transfer.hasClip(),
     canCopy: ui.selection.length > 0 && transfer.copyableIds(p, ui.selection).length > 0,
+    structuralSelection: ui.selection.some((id) => isElementoEstrutural(p.elements[id])),
   };
 }
 
@@ -100,7 +103,8 @@ export function abrirMenuDeContexto(
   const ctx = section ? { ...base, sectionVertex: section.kind === 'vertex', sectionLine: section.kind === 'line' } : base;
   const noVazio = alvo === null ? { ...ctx, hasSelection: false, selectionKinds: [], singleType: false, canCopy: false } : ctx;
   const editavel = noVazio.hasSelection && idPerimetroEditavel(editor.project, useUi.getState().selection) !== null;
-  const itens = comEditarPerimetro(buildContextMenu(noVazio), noVazio.lang, editavel);
+  const detalhavel = noVazio.hasSelection && elementoDetalhavelDe(editor.project, useUi.getState().selection) !== null;
+  const itens = comAbrirDetalhamento(comEditarPerimetro(buildContextMenu(noVazio), noVazio.lang, editavel), noVazio.lang, detalhavel);
   const componentes = componentesDaSelecao(editor.project, useUi.getState().selection);
   const comComp = comComponente(itens, noVazio, noVazio.lang, componentes, editor.project.componentFamilies, editor.project);
   useCanvasMenu.setState({ menu: { x, y, ctx: noVazio, items: comComp, ...(mundo ? { mundo } : {}), ...(section ? { section } : {}) } });
@@ -204,6 +208,8 @@ export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3
     case 'browser': useUi.setState((s) => ({ browserOpen: !s.browserOpen })); return;
     case 'properties': useUi.setState((s) => ({ propsOpen: !s.propsOpen })); return;
     case 'delete': editor.deleteSelection(); return;
+    case 'numerarMarcasEstruturais': numerarMarcasEstruturais(); return;
+    case 'renumerarMarcasEstruturais': useUi.setState({ dialog: 'renumerarMarcas', dialogArg: null }); return;
     case 'attachTopBase': editor.setTool('attachroof'); return;
     case 'detachTopBase': editor.setTool('detachroof'); return;
     case 'detachAll': editor.setTool('detachall'); return;
@@ -224,6 +230,7 @@ export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3
     case 'isolateCategory': temporarySelectedCategory(true); return;
     case 'revealHidden': toggleRevealHidden(); return;
     case EDITAR_PERIMETRO_ID: editarPerimetroSelecionado(); return;
+    case ID_ABRIR_DETALHAMENTO: abrirDetalhamentoDaSelecao(editor.project, useUi.getState().selection); return;
     case 'faceStudio': {
       const sel = useUi.getState().selection;
       if (sel.length !== 1) return;

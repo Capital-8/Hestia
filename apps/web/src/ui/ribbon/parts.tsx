@@ -4,13 +4,15 @@ import { areaPlanToolAllowed, editor } from '../../editor/controller.ts';
 import { useAtalhos } from '../../editor/shortcutConfig.ts';
 import { t, toolLabel, type Lang } from '../../editor/i18n.ts';
 import { useUi, type ViewKind } from '../../editor/state.ts';
+import { useArmadurasVisiveis } from '../../editor/armadurasVisiveis.ts';
+import { useNegativaApoio } from '../../editor/negativaApoio.ts';
 import { runPluginCommand } from '../../plugins/registry.ts';
 import { Icon } from '../Icon.tsx';
-import { ACTIONS, type RibbonCtx } from './actions.ts';
+import { ACTIONS, type ActionDef, type RibbonCtx } from './actions.ts';
 import { estadoNoEsboco } from './perimeterFace.ts';
 import { FERRAMENTAS_SO_CORTINA, temParedeCortina } from './paredeCortina.ts';
 import { toolDisabledOnSheet } from './sheetTools.ts';
-import { t as t2, txt, type RibbonItem, type RibbonPanel, type Size } from './model.ts';
+import { t as t2, txt, type RibbonItem, type RibbonPanel, type Size, type Txt } from './model.ts';
 import { iconeDaDisciplina } from '../../editor/iconeDaDisciplina.ts';
 import { rotuloDaDisciplina } from '../../editor/planViewActions.ts';
 import { abrirPlantaDaDisciplina } from './plantaDaDisciplina.ts';
@@ -42,6 +44,9 @@ function useFace(entry: RibbonItem, ctx: RibbonCtx, lang: Lang): Face {
   const active = useUi((s) => toolId !== null && (s.tool === toolId || (toolId === 'align' && s.view === 'sheet' && s.sheetAlign) || (toolId === 'move' && s.view === 'sheet' && s.sheetMove)));
   const sc = useAtalhos((s) => (atalhoDe ? s.mapa[atalhoDe] : undefined));
   const view = useUi((s) => s.view);
+  // Alternadores nativos (ex.: armaduras) também atualizam o botão da faixa sem depender de outro estado do `useUi`.
+  useArmadurasVisiveis((s) => s.modo);
+  useNegativaApoio((s) => s.ativo);
   const face = faceBase(item, ctx, lang, view, active, sc);
   const noEsboco = estadoNoEsboco(item, ctx);
   if (!noEsboco) return face;
@@ -52,6 +57,11 @@ function useFace(entry: RibbonItem, ctx: RibbonCtx, lang: Lang): Face {
  * Rótulo, tooltip, estado e clique de um item fora do modo de perímetro (ou sem regra própria dele). Com a prancha aberta,
  * a ferramenta que não age sobre ela fica desabilitada e o tooltip diz o motivo (decisão 0039).
  */
+/** Rótulo efetivo de uma ação na faixa: alterna para `labelOn` quando o estado está ligado. */
+export function rotuloAcaoDaFaixa(itemLabel: Txt | undefined, def: Pick<ActionDef, 'label' | 'labelOn'>, on: boolean, lang: Lang): string {
+  return txt(on && def.labelOn ? def.labelOn : (itemLabel ?? def.label), lang);
+}
+
 function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, active: boolean, sc: string | undefined): Face {
   switch (item.kind) {
     case 'tool': {
@@ -91,11 +101,12 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
     }
     case 'action': {
       const def = ACTIONS[item.action];
-      const label = txt(item.label ?? def.label, lang);
+      const on = def.pressed?.(ctx) ?? false;
+      const label = rotuloAcaoDaFaixa(item.label, def, on, lang);
       const why = def.disabled?.(ctx) || false;
       const hint = def.hint ? `\n${txt(def.hint, lang)}` : '';
       const atalho = def.shortcut ? sc : def.keys;
-      return { icon: def.icon, label, title: `${label}${atalho ? ` (${atalho})` : ''}${hint}${why ? `\n— ${txt(why, lang)}` : ''}`, on: def.pressed?.(ctx) ?? false, soon: def.emBreve?.() ?? false, disabled: why !== false, onClick: def.run };
+      return { icon: item.icon ?? def.icon, label, title: `${label}${atalho ? ` (${atalho})` : ''}${hint}${why ? `\n— ${txt(why, lang)}` : ''}`, on, soon: def.emBreve?.() ?? false, disabled: why !== false, onClick: () => def.run(item.arg) };
     }
     case 'option': {
       const label = txt(item.label, lang);
@@ -150,7 +161,7 @@ function useCliqueEstavel(clique: () => void): () => void {
 
 /**
  * Botão de uma peça só. O grande mostra ícone e rótulo; o pequeno é só ícone (o rótulo vai no tooltip e no aria-label,
- * com o atalho quando há), como no Revit.
+ * com o atalho quando há).
  */
 const Btn = memo(function Btn({ f, size, arrow = false }: { f: Face; size: Size; arrow?: boolean }): ReactElement {
   const large = size === 'large';

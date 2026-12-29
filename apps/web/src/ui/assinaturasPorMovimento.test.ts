@@ -27,13 +27,9 @@ const INCONDICIONAL = /useUi\(\(s\) => s\.(previewTick|cursor|snapKind)\)/g;
 const PERMITIDOS: Record<string, { n: number; motivo: string }> = {
   'ui/StatusBar.tsx': { n: 2, motivo: 'folha CursorNaBarra: só as coordenadas e o snap mudam por movimento' },
   'ui/useCotaDoTerreno.ts': { n: 1, motivo: 'usado só pela folha CursorNaBarra' },
-  'ui/Cotas3DOverlay.tsx': { n: 1, motivo: 'só montado na vista 3D' },
   'ui/CotasEsquadria3DOverlay.tsx': { n: 1, motivo: 'só montado na vista 3D' },
-  'ui/TerrainOptionsBar.tsx': { n: 1, motivo: 'barra da ferramenta de terreno' },
   'ui/StairOptionsBar.tsx': { n: 1, motivo: 'barra da ferramenta de escada' },
-  'ui/OpeningFlipGrips.tsx': { n: 1, motivo: 'só com uma porta/janela selecionada' },
-  'ui/TerrainPontoProperties.tsx': { n: 1, motivo: 'só com um ponto de terreno selecionado' },
-  'ui/dims/TempDimsOverlay.tsx': { n: 2, motivo: 'cotas temporárias seguem o cursor' },
+  'ui/dims/TempDimsOverlay.tsx': { n: 1, motivo: 'só o cursor das cotas temporárias, condicionado ao previewTick' },
   'ui/ribbon/DrawGalleryPanel.tsx': { n: 1, motivo: 'galeria de desenho, só com ferramenta de desenho' },
 };
 
@@ -63,6 +59,7 @@ describe('assinantes por movimento do mouse (cursor / previewTick)', () => {
       ['ui/dims/DimValueEditor.tsx', /s\.dimEditId \? s\.previewTick : 0/],
       ['ui/FurniturePlanOverlay.tsx', /items\.length > 0 \? s\.previewTick : 0/],
       ['ui/agent/AgentCursors.tsx', /lista\.length > 0 \? s\.previewTick : 0/],
+      ['ui/Saidas3DOverlay.tsx', /selecao\.length === 1 \|\| estadoDaPuxada\(\) \? s\.previewTick : 0/],
     ];
     for (const [arq, re] of casos) expect(readFileSync(path.join(RAIZ, arq), 'utf8'), arq).toMatch(re);
   });

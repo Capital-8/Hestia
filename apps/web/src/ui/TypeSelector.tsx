@@ -17,6 +17,8 @@ export interface TypeOption {
   /** Aberturas: forma do vão (atributo filtrável em "Forma do vão" e termo de busca). Ausente nas outras categorias. */
   shape?: string;
   shapeLabel?: string;
+  /** Outros nomes aceitos na busca (ver `TypeChoice.busca`). */
+  busca?: string;
   subject: PreviewSubject;
 }
 

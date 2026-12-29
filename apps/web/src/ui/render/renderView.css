@@ -398,11 +398,13 @@
   overflow: auto;
 }
 
-.rp-section {
+.rp-section,
+.rp-sec {
   border-bottom: 1px solid var(--line);
 }
 
-.rp-section-head {
+.rp-section-head,
+.rp-sec-head {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -410,7 +412,8 @@
   padding: 0 8px;
 }
 
-.rp-section-title {
+.rp-section-title,
+.rp-sec-title {
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -449,7 +452,8 @@
   font-size: 10px;
 }
 
-.rp-section-summary {
+.rp-section-summary,
+.rp-sec-summary {
   min-width: 0;
   margin-left: auto;
   overflow: hidden;
@@ -459,7 +463,13 @@
   text-overflow: ellipsis;
 }
 
-.rp-section-body {
+/* Título curto e resumo longo dividem a linha: o título não encolhe e o resumo ganha reticências. */
+.rp-sec-title {
+  flex: 0 0 auto;
+}
+
+.rp-section-body,
+.rp-sec-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -483,6 +493,11 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+/* Campo, selo e botão da mesma linha quebram quando não cabem: o painel não rola para o lado. */
+.rp-field .kit-linha-ctl {
+  flex-wrap: wrap;
 }
 
 .rp-field.is-disabled {
@@ -1410,6 +1425,45 @@
 .rp-mat-card-meta {
   font-size: 10px;
   color: var(--fg-soft);
+}
+
+/* Galeria HDRI: 2 colunas no painel estreito, 3 quando a largura do grupo permite; células iguais. */
+.rp-hdri-grupo {
+  container-type: inline-size;
+}
+
+.rp-hdri-grupo .rp-hdri-grid {
+  grid-auto-rows: 1fr;
+}
+
+.rp-hdri-grupo .rp-hdri-grid > .rp-mat-card {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rp-hdri-grupo .rp-mat-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  border-radius: var(--r);
+}
+
+.rp-hdri-grupo .rp-mat-card[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.rp-hdri-grupo .rp-mat-card:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@container (min-width: 300px) {
+  .rp-hdri-grupo .rp-hdri-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .rp-sphere-wrap {

@@ -42,7 +42,7 @@ describe('legenda elétrica na prancha', () => {
     const textos = parts.texts.map((t) => t.text);
     expect(textos).toContain('Legenda elétrica');
     // premissa atualizada: liberado pelo dono 12/12 — a legenda desenha o símbolo da família (conjunto ativo), não a sigla curta.
-    expect(textos).toContain('Tomada');
+    expect(textos).toContain('Tomada baixa (0,30 m)');
     expect(textos).toContain('Quadro de distribuição');
     expect(tamanho.h).toBeGreaterThan(20);
   });

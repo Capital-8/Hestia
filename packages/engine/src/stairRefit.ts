@@ -25,7 +25,7 @@ export interface StairRefitResult {
   added: number;
   /** Degraus removidos do fim dos últimos lances (altura diminuiu e o espelho ficou abaixo do mínimo do tipo). */
   removed: number;
-  /** Patamares intermediários inseridos pelo reajuste (NBR 9050: lance contínuo > 3,20 m). */
+  /** Patamares intermediários inseridos pelo reajuste (lance contínuo > 3,20 m). */
   landingsInserted?: number;
   /**
    * Ainda há lance contínuo acima de 3,20 m sem patamar e o reajuste não pôde inserir um (caracol, leque, livre ou lance
@@ -53,9 +53,9 @@ export function riserCountOf(s: Stair): number {
   return n;
 }
 
-/** NBR 9050: desnível máximo vencido por lance contínuo (sem patamar), em metros. */
+/** referência: desnível máximo vencido por lance contínuo (sem patamar), em metros. */
 export const MAX_FLIGHT_RISE = 3.2;
-/** NBR 9050: profundidade mínima do patamar (m). */
+/** referência: profundidade mínima do patamar (m). */
 export const MIN_LANDING_DEPTH = 1.2;
 /** Folga numérica para comparar alturas com o limite (18 × 3,2/18 não pode virar "acima"). */
 const RISE_EPS = 1e-6;
@@ -90,7 +90,7 @@ function flightsOf(components: Array<StairRun | StairLanding>): Flight[] {
 
 /**
  * Alturas vencidas (m) por trecho contínuo entre patamares, na ordem da escada: nº de espelhos do trecho × (H ÷ N).
- * NBR 9050: cada valor acima de 3,20 m pede patamar intermediário. Função pura, usada pelo reajuste e pelo alerta.
+ * referência: cada valor acima de 3,20 m pede patamar intermediário. Função pura, usada pelo reajuste e pelo alerta.
  */
 export function stairFlightHeights(s: Stair, H: number): number[] {
   if (!(H > 0)) return [];
@@ -101,7 +101,7 @@ export function stairFlightHeights(s: Stair, H: number): number[] {
 }
 
 /**
- * NBR 9050: insere patamares (1,20 m de profundidade) para que nenhum trecho contínuo passe de 3,20 m. Só divide lances
+ * referência: insere patamares (1,20 m de profundidade) para que nenhum trecho contínuo passe de 3,20 m. Só divide lances
  * retos, no ponto que melhor equilibra o trecho (cada parte com ≥ 2 espelhos), empurrando o que vem depois. Escada com
  * caracol no trecho, ou sem lance reto divisível, não é tocada: devolve `needed` (sem inventar geometria).
  */
@@ -147,7 +147,7 @@ function ensureLandings(components: Array<StairRun | StairLanding>, H: number, N
   // units-ok: formatação interna de diagnóstico da ficha de escada (2 casas fixas), não é texto de interface
 const fmt2In = (lang: Lang) => (v: number): string => numLang(v, 2, lang);
 
-/** Espelho mínimo efetivo do tipo (tipos fora do esquema atual, sem `minRiser` válido, caem no padrão NBR 9050). */
+/** Espelho mínimo efetivo do tipo (tipos fora do esquema atual, sem `minRiser` válido, caem no padrão referência). */
 function minRiserOf(maxRiser: number, minRiser: number | undefined): number {
   return minRiser !== undefined && minRiser > 0 && minRiser < maxRiser ? minRiser : maxRiser > 0.16 ? 0.16 : maxRiser / 2;
 }
@@ -155,7 +155,7 @@ function minRiserOf(maxRiser: number, minRiser: number | undefined): number {
 /**
  * Reajusta a escada à altura entre níveis aplicando a **regra de cálculo configurada no tipo** (a·R + b·T, com alvo e
  * faixa, e piso limitado a [minTread, maxTread]) e **recalculando o nº de espelhos** para o espelho ficar na faixa
- * [minRiser, maxRiser] do tipo (NBR 9050: 0,16–0,18 m):
+ * [minRiser, maxRiser] do tipo (0,16–0,18 m):
  *
  * - faixa de N: `N_min = ceil(H ÷ maxRiser)` e `N_max = floor(H ÷ minRiser)`; se `N_min > N_max`, não há N válido
  *   (`skipped: 'error'` com explicação);
@@ -167,7 +167,7 @@ function minRiserOf(maxRiser: number, minRiser: number | undefined): number {
  * - os degraus novos são acrescentados **no último lance**, empurrando o fim dele e os componentes seguintes para frente
  *   (Revit: Desired Number of Risers; ArchiCAD: "Continue Stair" / lances esticam); se o último lance não for reto
  *   (caracol/leque), continua-se com um **lance reto novo** emendado no último espelho;
- * - NBR 9050: trecho contínuo acima de 3,20 m ganha patamar de 1,20 m (ver `ensureLandings`); onde não dá,
+ * - referência: trecho contínuo acima de 3,20 m ganha patamar de 1,20 m (ver `ensureLandings`); onde não dá,
  *   `landingNeeded: true` + `message`;
  * - croqui livre: regenerado pelo planejador com o novo N; só avisa (`landingNeeded`) se sobrar trecho > 3,20 m.
  *
@@ -298,7 +298,7 @@ export function refitStairToHeight(p: Project, s: Stair, lang: Lang = 'pt'): Sta
     return { risers, added, removed, riserHeight, tread, skipped: 'error', message: t(lang, 'egb_err_stair_refit_manual') };
   }
 
-  // NBR 9050: patamar em trecho contínuo acima de 3,20 m.
+  // referência: patamar em trecho contínuo acima de 3,20 m.
   let landingsInserted = 0;
   let message: string | undefined;
   try {

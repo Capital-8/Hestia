@@ -109,8 +109,10 @@ export function terrenoOps(p: Project, bruto: Terrain, dados: DadosTerreno, them
   const cor = paint.color ?? (tipo ? (tipo.curvaCor ?? corPadrao) : (t.color ?? corPadrao));
   const suave = mix(cor, base, 0.45);
   const projBase = espessuraDeProjecao(paint);
-  const proj = tipo ? pesoVezes(projBase, tipo.curvaPeso) : projBase;
-  const mestra = tipo ? pesoVezes(projBase, tipo.mestraPeso) : espessuraMestra(paint);
+  // Tabela única de penas: curva principal e secundária têm a linha de cada uma (o peso do tipo não as multiplica).
+  const secundaria = paint.pen ? paint.inner : undefined;
+  const proj = secundaria ?? (tipo ? pesoVezes(projBase, tipo.curvaPeso) : projBase);
+  const mestra = paint.pen ? projBase : tipo ? pesoVezes(projBase, tipo.mestraPeso) : espessuraMestra(paint);
   const doTerreno = (l: CurvaNivelTN[] | null): CurvaNivelTN[] => (l ?? []).filter((c) => c.terrenoId === t.id && c.pontos.length >= 2);
   const proposta = doTerreno(dados.propostas);
   if (t.mostrarExistente) {

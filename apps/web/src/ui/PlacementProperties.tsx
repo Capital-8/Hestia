@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { wallModeOf, wallModePatch, type WallMode } from './wallModes.ts';
 import { LINE_STYLE_FINA, areaPlanOf, DEFAULT_FOOTING_TYPES, isOpeningDimRef, isWallDimRef, type LocationLine } from '@hestia/model';
 import { gravarFormaUltima } from '../editor/formaUltima.ts';
-import { DEFAULT_RAMP_OPTIONS, effectiveWallBaseLevel, roofAutoOffset, stairTypeForShape, type ToolId } from '@hestia/tools';
+import { DEFAULT_RAMP_OPTIONS, effectiveWallBaseLevel, roofAutoOffset, stairTypeForShape, temVigasNoNivel, type ToolId } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { clearDimOverride, setDimOverride, useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
@@ -16,13 +16,15 @@ import { OPENING_OPTIONS, WALL_OPTIONS, sessionChoice } from './dialogs/dimensio
 import { RampLevelsFields, rampLevelsValue } from './RampLevelsFields.tsx';
 import { abrirCaixaDeTexto } from './dialogs/TextDialog.tsx';
 import { stairRunFields, stairShapeOptions } from './stairRunFields.ts';
+import { VegetacaoColocarProps } from './vegetacao/VegetacaoColocarProps.tsx';
 import { TuboProperties } from './TuboProperties.tsx';
+import { BandejaProperties } from './BandejaProperties.tsx';
 import { PecaLinhaProperties } from './PecaLinhaProperties.tsx';
 import { GradeAmbienteProperties } from './GradeAmbienteProperties.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 
-const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'tubo', 'eletroduto', 'pecaLinha', 'gradeAmbiente']);
+const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'pile', 'tubo', 'duto', 'eletroduto', 'bandeja', 'pecaLinha', 'gradeAmbiente', 'planta', 'pincel', 'trepadeira']);
 
 /** Linha de localização da parede: mesma lista de `LOCATION_LABEL`, traduzida pelo dicionário. */
 const LOCATION_KEY: Record<LocationLine, keyof Dict> = {
@@ -72,11 +74,14 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
 
   return (
     <>
+      {(tool === 'planta' || tool === 'pincel' || tool === 'trepadeira') && <VegetacaoColocarProps tool={tool} />}
       {tool === 'tubo' && <TuboProperties />}
+      {tool === 'duto' && <TuboProperties duto />}
       {tool === 'eletroduto' && <TuboProperties eletrico />}
+      {tool === 'bandeja' && <BandejaProperties />}
       {tool === 'pecaLinha' && <PecaLinhaProperties />}
       {tool === 'gradeAmbiente' && <GradeAmbienteProperties />}
-      {(tool === 'tubo' || tool === 'eletroduto' || tool === 'ligar' || tool === 'pecaLinha' || tool === 'component') && <ProfundidadeVistaCampo />}
+      {(tool === 'tubo' || tool === 'duto' || tool === 'eletroduto' || tool === 'ligar' || tool === 'pecaLinha' || tool === 'component') && <ProfundidadeVistaCampo />}
       {tool === 'wall' && (
         <Group title={t('pra_pgrp_placement_wall')}>
           <Row label={t('pra_fld_form')} htmlFor="place-wall-shape"><Lista id="place-wall-shape" ariaLabel={t('pra_fld_form')} value={wallModeOf(o)} onChange={(v) => set(wallModePatch(v as WallMode))} opcoes={[{ valor: 'line', rotulo: t('pra_opt_line') }, { valor: 'arc', rotulo: t('pra_opt_arc_3_points') }, { valor: 'arcCenter', rotulo: t('pro_pm_shape_arc_center') }, { valor: 'arcTangent', rotulo: t('pro_pm_shape_arc_tangent') }, { valor: 'rect', rotulo: t('pra_opt_rectangle') }, { valor: 'polygonIn', rotulo: t('pro_shape_poly_in') }, { valor: 'polygonOut', rotulo: t('pro_shape_poly_out') }, { valor: 'circle', rotulo: t('pro_shape_circle') }, { valor: 'ellipse', rotulo: t('pro_shape_ellipse') }, { valor: 'spline', rotulo: t('pro_shape_spline') }]} /></Row>
@@ -120,6 +125,16 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           {tool === 'slab' && <>
             <Row label={t('pra_fld_top_offset')} htmlFor="place-slab-offset"><NumField id="place-slab-offset" value={o.slabOffset} quantity="length" onCommit={(v) => set({ slabOffset: v })} /></Row>
             <Row label={t('pra_fld_pick_walls')}><Check id="place-slab-pick-walls" checked={o.outlinePickWalls === true} onChange={(v) => set({ outlinePickWalls: v })} /></Row>
+            {(() => {
+              const hasBeams = temVigasNoNivel(p, levelId);
+              const dividir = hasBeams && o.slabSplitByBeams !== false;
+              return (
+                <>
+                  <Row label={t('pro_slab_split_beams')}><Check id="place-slab-split-beams" checked={dividir} disabled={!hasBeams} onChange={(v) => set({ slabSplitByBeams: v, ...(v ? {} : { slabClickSpan: false }) })} /></Row>
+                  <Row label={t('pro_slab_click_span')}><Check id="place-slab-click-span" checked={dividir && o.slabClickSpan === true} disabled={!dividir} onChange={(v) => set({ slabClickSpan: v })} /></Row>
+                </>
+              );
+            })()}
           </>}
           <Row label={t('pra_fld_slope_percent')} htmlFor="place-slab-slope"><NumField id="place-slab-slope" value={o.slabSlopePercent / 100} quantity="slope" onCommit={(v) => set({ slabSlopePercent: v * 100 })} /></Row>
         </Group>
@@ -230,6 +245,16 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           </Row>
         </Group>
       )}
+      {tool === 'pile' && (
+        <Group title={t('str_prop_type_pile')}>
+          <Row label={t('str_fld_pile_length')} htmlFor="place-pile-length">
+            <NumField id="place-pile-length" value={o.pileLengthM ?? 4} quantity="length" min={0.05} onCommit={(v) => set({ pileLengthM: v })} />
+          </Row>
+          <Row label={t('str_fld_pile_top_offset')} htmlFor="place-pile-topoff">
+            <NumField id="place-pile-topoff" value={o.pileTopOffset ?? 0} quantity="length" onCommit={(v) => set({ pileTopOffset: v })} />
+          </Row>
+        </Group>
+      )}
       {tool === 'footing' && (
         <Group title={t('tool_footing')}>
           <Row label={t('str_opt_foot_mode')} htmlFor="place-ft-mode">
@@ -314,7 +339,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           <div className="hint">{t('pra_msg_annotation_target_hint', { target: targetName })}</div>
         </Group>
       )}
-      {!['room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'railing'].includes(tool) && (
+      {!['room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'railing', 'planta', 'pincel', 'trepadeira'].includes(tool) && (
         <Group title={t('pra_pgrp_level_identity')} open={false}>
           <Row label={t('pra_fld_level')} htmlFor="place-level"><Lista id="place-level" ariaLabel={t('pra_fld_level')} value={levelId} onChange={(v) => useUi.setState({ levelId: v, selection: [] })} opcoes={p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))} /></Row>
           <Row label={t('pra_fld_mark')} htmlFor="place-mark"><TextField id="place-mark" value={o.placementMark ?? ''} onCommit={(v) => set({ placementMark: v })} /></Row>

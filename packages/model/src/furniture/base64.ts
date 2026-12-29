@@ -3,7 +3,13 @@ const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const REV = new Int16Array(128).fill(-1);
 for (let i = 0; i < 64; i++) REV[ABC.charCodeAt(i)] = i;
 
+/**
+ * Base64 padrão (com `=`). Usa o codificador nativo quando o motor tem: numa textura de 4 MB o laço em JS segura a
+ * interface por centenas de ms, e o nativo por poucos.
+ */
 export function bytesToBase64(b: Uint8Array): string {
+  const nativo = (b as Uint8Array & { toBase64?: () => string }).toBase64;
+  if (typeof nativo === 'function') return nativo.call(b);
   const out: string[] = [];
   const CH = 3 * 8192;
   for (let o = 0; o < b.length; o += CH) {

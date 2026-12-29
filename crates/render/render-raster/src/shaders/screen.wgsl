@@ -622,6 +622,14 @@ fn ext_subsurface(ext: vec4<f32>) -> f32 {
     return clamp(ext.b, 0.0, 1.0);
 }
 
+fn ext_is_foliage(ext: vec4<f32>) -> bool {
+    if (ext.a >= 0.5) {
+        return false;
+    }
+    let code = round(ext.a * 255.0);
+    return code >= 99.5 && code <= 127.5;
+}
+
 // 0.2.9: sheen de tecido no `gbuffer.ext.a` = código 1..96 (`código/255`; 0 = sem sheen; o chão sintético grava 1).
 // código = 1 + 16·peso + 4·rugosidade + ganho. Espelho CPU: `material_optics::decode_sheen_code`.
 const SHEEN_CODE_MAX: f32 = 96.0;
@@ -862,7 +870,11 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         // Normal geométrica voltada para o sol: é ela que dá o bias por normal.
         geom = -geom;
     }
-    if (n_dot_l > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u && geom_sun_cos > 0.0) {
+    let is_foliage = ext_is_foliage(ext);
+    let foliage_sub = ext_subsurface(ext);
+    if (n_dot_l > 0.0 && sun.z > -0.015 && shadow.counts.x > 0u && geom_sun_cos > 0.0) {
+        visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
+    } else if (is_foliage && foliage_sub > 0.0 && sun.z > -0.015 && shadow.counts.x > 0u) {
         visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
     }
     // F4.3 (híbrida): `min(CSM, RT)`. Com o RT desligado a textura é 1, e o `min` devolve a CSM exata.
@@ -887,7 +899,8 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // (1,0 sem nuvens; nunca um escalar único aplicado à cena inteira).
     let cloud_visibility = cloud_shadow_vis(world);
     let term_eff = select(termination, mix(termination, 1.0, smoothstep(0.14, 0.03, sun.z)), rt_size.x > 0);
-    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * term_eff * facing);
+    let sun_light_no_ndotl = frame.sun_color.rgb * (visibility * cloud_visibility * term_eff * facing);
+    let sun_term = sun_light_no_ndotl * n_dot_l;
     // Ficha W66: a visibilidade do céu (1 no exterior, 0,12 num interior fechado) pondera todo
     // preenchimento de céu. A luz direta do sol e as luzes artificiais não passam por ela.
     let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
@@ -905,7 +918,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     if (ext_on) {
         // O sol entra como luz do `shade_ext`; o preenchimento do céu continua difuso puro.
         let sun_shade = shade_ext(
-            diffuse,
+            diffuse * sun_light_no_ndotl,
             spec_radiance,
             sun_term * PI,
             n_dot_l,
@@ -917,6 +930,15 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
             subsurface_weight,
         );
         direct = sun_shade + diffuse * sky_fill;
+        if (is_foliage && subsurface_weight > 0.0 && sun.z > -0.015) {
+            let back_ndotl = max(-n_dot_l_raw, 0.0);
+            let grazing_back = 0.25 * smoothstep(-0.30, 0.35, -geom_sun_cos);
+            let back_view = pow(clamp(dot(-view, normalize(sun + normal * 0.35)), 0.0, 1.0), 2.4);
+            let sun_hor_fade = smoothstep(-0.014, 0.025, sun.z);
+            let foliage_trans_w = subsurface_weight * sun_hor_fade * (0.78 * max(back_ndotl, grazing_back) + 0.72 * back_view * smoothstep(-0.35, 0.25, -geom_sun_cos));
+            let foliage_tint = albedo * vec3<f32>(1.65, 1.48, 0.28);
+            direct = direct + foliage_tint * frame.sun_color.rgb * (visibility * cloud_visibility * foliage_trans_w);
+        }
         // O pico do coat (rugosidade 0,005) pode passar do teto do alvo; limita como o especular.
         direct = min(direct, vec3<f32>(HDR_F16_MAX));
     }
@@ -949,11 +971,12 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
                     let n_dot_h_light = max(dot(normal, half_vec), 0.0);
                     let v_dot_h_light = max(dot(view, half_vec), 0.0);
                     let spec_light = d_ggx(n_dot_h_light, alpha) * v_smith_ggx_correlated(n_dot_l_light, n_dot_v, alpha) * f_schlick(v_dot_h_light, f0);
-                    let incident = sample.radiance * ies * n_dot_l_light / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
+                    let incident_no_ndotl = sample.radiance * ies / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
+                    let incident = incident_no_ndotl * n_dot_l_light;
                     if (ext_on) {
                         artificial = artificial
                             + shade_ext(
-                                diffuse,
+                                diffuse * incident_no_ndotl,
                                 incident * (PI * spec_light),
                                 incident * PI,
                                 n_dot_l_light,
@@ -993,15 +1016,9 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         let emissive = vec3<f32>(emissive_decode(emissive_encoded.r), emissive_decode(emissive_encoded.g), emissive_decode(emissive_encoded.b));
         direct = min(direct + emissive, vec3<f32>(HDR_F16_MAX));
     }
-    // Atenuação atmosférica mínima por distância, para o horizonte não ficar chapado.
-    // Ficha W66: num interior fechado a visibilidade do céu (`lighting.y`) é < 1; a névoa de
-    // distância mistura a cor do horizonte em TODO pixel e, com a auto-exposição clareando, virava
-    // véu. Ela só entra na proporção do céu que o pixel realmente vê.
-    let distance = linear_depth(depth);
-    let far_d = max(distance - 40.0, 0.0);
-    let haze = 1.0 - exp(-far_d * 0.0012);
-    let color = mix(direct, frame.sky_horizon.rgb, clamp(haze, 0.0, 0.85) * 0.5 * sky_visibility);
-    return vec4<f32>(color, 1.0);
+    // A névoa vem só da cena (`encode_fog`, com a densidade do projeto): com densidade 0 a prévia tem de
+    // sair limpa a qualquer distância, como a captura.
+    return vec4<f32>(direct, 1.0);
 }
 
 // F2.5: base real SH até banda 2 (espelho de `ao_cpu::sh9_basis`), na ordem dos coeficientes.
@@ -1068,8 +1085,13 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     // F2.5: o AO e a bent normal vêm do GTAO (`ao.wgsl`); a irradiância SH9 é lida no bent normal.
     let occlusion = textureLoad(ao_texture, coord, 0);
     let world = world_from_depth(in.position.xy, depth);
-    // O AO do material + micro-AO de frestas multiplicam o do GTAO — só no ambiente, nunca no sol.
-    let crevice = micro_crevice_ao(coord, world, normal);
+    let view = normalize(frame.camera_pos.xyz - world);
+    var geom = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+    if (dot(geom, view) < 0.0) {
+        geom = -geom;
+    }
+    // O AO do material + micro-AO de frestas multiplicam o do GTAO — usa normal geométrica como no `fs_direct`.
+    let crevice = micro_crevice_ao(coord, world, geom);
     let ao = clamp(clamp(occlusion.a, 0.0, 1.0) * material_ao * crevice, 0.0, 1.0);
     let bent_length = length(occlusion.xyz);
     let bent = select(normal, occlusion.xyz / bent_length, bent_length > 1e-6);
@@ -1082,7 +1104,6 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     // Intensidade do ambiente da F1 (`lighting.x`), agora multiplicada pela oclusão do GTAO.
     let diffuse = albedo * (1.0 - metalness) * irradiance * frame.lighting.x * ao;
     // Reflexo do céu analítico (sem o disco solar) pelo envBRDF de Karis, com oclusão especular.
-    let view = normalize(frame.camera_pos.xyz - world);
     let n_dot_v = max(dot(normal, view), 1e-4);
     let reflection_dir = reflect(-view, normal);
     let f0 = f0_de(albedo, metalness, specular_value);
@@ -1122,6 +1143,13 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
         let back = subsurface_weight * transmission * max(-n_dot_sky, 0.0);
         let weight = min(mix(1.0, wrap, subsurface_weight) + back, 1.0);
         diffuse_term = diffuse * weight;
+        if (ext_is_foliage(ext)) {
+            let sky_trans = subsurface_weight * (0.35 + 0.40 * max(-n_dot_sky, 0.0));
+            let vis_soft = mix(0.35, 1.0, sky_visibility);
+            let sky_top = max(sh9_irradiance(vec3<f32>(0.0, 0.0, 1.0)) / PI, vec3<f32>(0.0)) * vis_soft;
+            let sky_side = max(sh9_irradiance(vec3<f32>(normal.x, normal.y, 0.35)) / PI, vec3<f32>(0.0)) * vis_soft;
+            diffuse_term = diffuse_term + albedo * (vec3<f32>(1.28, 1.25, 0.55) * sky_top * 0.6 + sky_side * 0.4) * frame.lighting.x * mix(0.38, 1.0, ao) * sky_trans;
+        }
     }
 
     // Clearcoat no ambiente: lóbulo com F0 = 0,04; a energia que ele reflete sai do base.

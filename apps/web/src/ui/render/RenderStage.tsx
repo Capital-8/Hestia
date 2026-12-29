@@ -81,6 +81,9 @@ import { CaptureProgressBar, type CaptureProgressState } from './CaptureProgress
 import { CameraPathOverlay } from './CameraPathOverlay.tsx';
 import type { KeyframeVideo, Vec3 } from '../../render/video/interpolacao.ts';
 import { DicasRender } from './dicas/DicasRender.tsx';
+import { MEDICAO_ATIVA } from '../../render/medicao/flag.ts';
+import { sonda } from '../../render/medicao/sonda.ts';
+import { PainelMedicao } from './medicao/PainelMedicao.tsx';
 
 /**
  * O que o palco consome da sessão F1.12. É estrutural: `RenderSessionStore` já satisfaz sem
@@ -435,6 +438,10 @@ export function RenderStage({
   const nivelPrevia = useRenderView((s) => s.panelSession.preview);
   // W16c: aviso curto do ajuste de céu e cursor de arrasto horizontal enquanto o gesto está ativo.
   const [avisoCeu, setAvisoCeu] = useState<string | null>(null);
+  // Ficha render-estabilidade: aviso traduzido da perda/restauro/fallback do contexto WebGL.
+  const [avisoPrevia, setAvisoPrevia] = useState<
+    'rv_preview_gpu_lost' | 'rv_preview_gpu_restored' | 'rv_preview_gpu_fallback' | null
+  >(null);
   const [ceuAtivo, setCeuAtivo] = useState<TipoCeu | null>(null);
   // M4 (UI §5.1): em repouso (6 s sem atividade) as linhas 2–3 somem; qualquer gesto as traz de volta.
   const [repouso, setRepouso] = useState(false);
@@ -494,8 +501,16 @@ export function RenderStage({
     if (!canvas) return;
     const depsAtuais = depsRef.current;
     const dimensoes = capacidadesRef.current;
-    const criar = (): ApresentadorPrevia | null =>
-      depsAtuais?.criarApresentador?.(canvas as unknown as CanvasDesenho) ?? criarApresentadorPrevia(canvas);
+    const criar = (): ApresentadorPrevia | null => {
+      if (depsAtuais?.criarApresentador) return depsAtuais.criarApresentador(canvas as unknown as CanvasDesenho);
+      return criarApresentadorPrevia(canvas, {
+        aoPerdaContexto: (estado) => {
+          if (estado === 'perdido') setAvisoPrevia('rv_preview_gpu_lost');
+          else if (estado === 'restaurado') setAvisoPrevia('rv_preview_gpu_restored');
+          else setAvisoPrevia('rv_preview_gpu_fallback');
+        },
+      });
+    };
     const apresentador = apresentadorParaStage(dimensoes, criar);
     if (!apresentador) {
       setApresentadorAusente(true);
@@ -696,7 +711,10 @@ export function RenderStage({
       modo: () => modoRef.current,
       cameraInicial: () => sessaoRef.current.cameraInicialDaSessao(),
       caixa: () => sessaoRef.current.caixaDaCenaAtual(),
-      aoCamera: (camera) => ganchos.definirCamera(camera),
+      aoCamera: (camera) => {
+        if (MEDICAO_ATIVA) sonda.atual?.mudouCamera();
+        ganchos.definirCamera(camera);
+      },
       aoModo: (novo) => {
         modoRef.current = novo;
         setModo(novo);
@@ -1003,6 +1021,11 @@ export function RenderStage({
           {avisoCeu}
         </span>
       ) : null}
+      {avisoPrevia ? (
+        <span className="rv-ceu-hint" role="status" aria-live="polite">
+          {t(avisoPrevia)}
+        </span>
+      ) : null}
       {/* Chip de orientação (M4): norte do projeto; o repouso de 6 s esconde só as dicas.
           r12/FP-09: marcador de oclusor — sobre a área, o compositor recorta atrás dele. */}
       <span className="rv-chip" data-sobre-render="" aria-label={hud.textos?.norte ?? t('rv_aria_north')} title={hud.textos?.norte ?? t('rv_aria_north')}>
@@ -1010,6 +1033,7 @@ export function RenderStage({
       </span>
       {/* W17a: cartão de dicas do modo Render (botão "i" no canto superior esquerdo). */}
       <DicasRender />
+      {MEDICAO_ATIVA ? <PainelMedicao canvas={canvasRef} sessao={sessaoRef} /> : null}
       {nativo ? (
         // r12/FP-08: no nativo não há `.rv-hud` sobre a área — botões e indicadores (estado,
         // amostras, fps, ms, escala, nível) vivem na barra, abaixo do retângulo reservado.

@@ -16,18 +16,27 @@ pub mod atmosphere_link;
 pub mod banco_fluidez_medidas;
 pub mod banco_previa_medidas;
 pub mod buffer;
+pub mod caixas_mudanca;
 #[cfg(feature = "native")]
 pub mod captura_blocos;
+pub mod captura_camadas;
 #[cfg(feature = "native")]
 pub mod capture_warmup;
+pub mod cloud_occlusion;
 pub mod ddgi_link;
+pub mod dirty_scene;
 pub mod dispatch;
+#[cfg(feature = "native")]
+pub mod fila_quadro;
+#[cfg(feature = "native")]
+pub mod fluidez_chaves;
 pub mod frame_graph;
 #[cfg(test)]
 mod gi_cpu;
 pub mod gi_link;
 pub mod gi_plan;
 pub mod ground;
+pub mod hdri_env;
 pub mod heartbeat;
 pub mod ies_loader;
 pub mod lamp_mesh;
@@ -37,9 +46,13 @@ pub mod orcamento;
 pub mod orcamento_quadro;
 pub mod overrides;
 pub mod params;
+pub mod perfil_edicao;
+pub mod perfil_etapas;
+pub use render_core::parede_malha;
 pub mod pick;
 pub mod post_plan;
 pub mod present;
+pub mod recuperacao_gpu;
 pub mod repouso;
 pub mod rt_bvh_async;
 pub mod scene_channel;
@@ -48,6 +61,9 @@ pub mod settings_class;
 pub mod shadow_denoise_link;
 pub mod sky_seen;
 pub mod state;
+mod state_malha;
+pub mod video_reuse;
+pub mod video_temporal;
 
 #[cfg(feature = "native")]
 pub mod textures;
@@ -68,6 +84,9 @@ pub mod lifecycle;
 pub mod log;
 #[cfg(feature = "native")]
 pub mod material_preview;
+pub mod medida_quadro;
+pub mod memoria_gpu;
+pub mod movimento_leve;
 #[cfg(feature = "native")]
 pub mod preview;
 #[cfg(feature = "native")]

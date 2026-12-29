@@ -41,7 +41,7 @@ function concavo(r: ReadonlyArray<readonly [number, number]>): boolean {
  * - `forma-vao-poligono-concavo`: polígono livre côncavo (docs/estudo-esquadrias/32): o recuo concêntrico das peças pode ser recusado
  *   nas reentrâncias e a peça fica como era (caixa); o furo na parede segue o polígono.
  * - `forma-incompatível-com-operação`: a operação da esquadria (correr, guilhotina, giro, sanfonada...) não é construtiva nessa forma
- *   (matriz `shapeCompat`, docs/estudo-esquadrias/39); o motor gera a esquadria FIXA (aro e vidro) dentro do contorno. O veredito
+ *   (matriz `shapeCompat`); o motor gera a esquadria FIXA (aro e vidro) dentro do contorno. O veredito
  *   `adaptado` não avisa (funciona com a ressalva da matriz, que a interface mostra).
  * - `ferragem-dobradicas-reduzidas` / `ferragem-macaneta-removida`: a folha não tem onde prender todas as dobradiças ou a maçaneta no
  *   contorno (docs/estudo-esquadrias/42); a esquadria sai com o que coube, nenhuma ferragem fica solta.

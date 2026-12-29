@@ -38,6 +38,8 @@ describe('CHAT_TOOLS', () => {
       'hestia_action',
       'hestia_undo',
       'hestia_capture',
+      'hestia_busca_referencia',
+      'hestia_etapa_movel',
     ]);
     for (const tool of CHAT_TOOLS) {
       expect(tool.type).toBe('function');
@@ -84,7 +86,7 @@ describe('executeChatTool', () => {
       }),
     );
     expect(catalogo.detail).toBe('1 ações');
-    expect(catalogo.result).toMatchObject({ count: 1, actions: [{ id: 'nivel.criar', mutates: true }] });
+    expect(catalogo.result).toEqual({ count: 1, actions: { model: 'nivel.criar' } });
 
     await expect(
       executeChatTool('hestia_schema', { id: 'sumiu' }, portas({ describeAction: async () => undefined })),

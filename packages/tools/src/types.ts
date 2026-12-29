@@ -31,7 +31,7 @@ export interface Inference {
 }
 
 /** Tom da prévia: os da escada, o de erro (abertura sem espaço, em vermelho) e os da cobertura do preventivo (M94: verde alcançado, vermelho não alcançado). */
-export type PreviewTone = StairTone | 'invalid' | 'covered' | 'uncovered' | 'suggested' | 'reached';
+export type PreviewTone = StairTone | 'invalid' | 'covered' | 'uncovered' | 'suggested' | 'reached' | 'balanco';
 
 /** O que a ferramenta mostra antes do clique (docs/03 §5: pré-visualização sempre). */
 export type PreviewItem =
@@ -73,6 +73,8 @@ export interface ToolEnv {
   section?(): SectionToolContext | null;
   /** A vista ativa é um corte/elevação, mesmo que o cálculo (worker) ainda não tenha terminado. Escolhe a ferramenta certa. */
   isSectionView?(): boolean;
+  /** A vista ativa é o 3D (para a ajuda da ferramenta ser a do 3D, não a da planta). Ausente = planta. */
+  is3dView?(): boolean;
   levelId(): Id;
   selection(): Id[];
   setSelection(ids: Id[]): void;
@@ -345,7 +347,7 @@ export interface ToolOptions {
   dimensionString?: 'single' | 'continuous' | 'baseline';
   /** Família de cotas da cota nova (ausente/null = família padrão do projeto). */
   dimensionFamilyId?: Id | null;
-  /** Último afastamento digitado/arrastado: a cota nova nasce nele (como no Revit). */
+  /** Último afastamento digitado/arrastado: a cota nova nasce nele. */
   dimensionOffset?: number;
   dimensionUnit?: 'm' | 'cm' | 'mm';
   dimensionPrecision?: 0 | 1 | 2 | 3;
@@ -385,11 +387,34 @@ export interface ToolOptions {
   columnRotation?: number;
   /** Ponto de ancoragem/lançamento em planta para colocação de pilares (centrado por padrão). */
   columnAnchor?: StructuralAnchorPreset;
+  /** Vegetação (0.3.0): espécie e medidas da planta, mistura e regra do pincel, e a trepadeira. */
+  plantaEspecieId?: string;
+  plantaAltura?: number;
+  plantaCopa?: number;
+  plantaGiro?: number;
+  /** Variar escala e giro a cada clique (padrão ligado). */
+  plantaVariar?: boolean;
+  pincelModo?: 'pintar' | 'borracha' | 'regiao' | 'cerca';
+  pincelRaio?: number;
+  pincelDensidade?: number;
+  pincelMistura?: import('@hestia/model').ItemMisturaVegetacao[];
+  pincelVariacaoEscala?: number;
+  pincelVariacaoGiro?: number;
+  pincelDistanciaMinima?: number;
+  pincelPermitirConstrucao?: boolean;
+  trepadeiraCobertura?: number;
+  trepadeiraEspessura?: number;
+  trepadeiraAltura?: number;
   beamTypeId?: Id;
   beamJustify?: BeamJustify;
   beamZOffset?: number;
   beamShape?: BeamDrawShape;
   footingTypeId?: Id;
+  /** Ferramenta Estaca: tipo reutilizável, comprimento abaixo do topo (m), deslocamento de topo (m) e rotação. */
+  pileTypeId?: Id;
+  pileLengthM?: number;
+  pileTopOffset?: number;
+  pileRotation?: number;
   footingMode?: 'free' | 'atColumns';
   footingRotation?: number;
   footingHeightOffset?: number;
@@ -400,6 +425,10 @@ export interface ToolOptions {
   railingTypeId?: Id;
   /** Brise: tipo usado pela ferramenta ao criar. Ausente = o padrão do projeto. */
   briseTypeId?: Id;
+  /** Ferramenta Laje: dividir o contorno pelas vigas do nível (ausente = ligado quando houver vigas no nível). */
+  slabSplitByBeams?: boolean;
+  /** Ferramenta Laje: modo "Clicar no vão" (ausente = desligado). */
+  slabClickSpan?: boolean;
   orthoLock: boolean;
   /** Grupo Orto/Polar; ausente usa `orthoLock` para compatibilidade. */
   angleMode?: AngleMode;
@@ -470,6 +499,15 @@ export interface ToolOptions {
   componentFamilyId?: Id;
   /** Tipo da família (`null` = tipo padrão da família). */
   componentTypeId?: Id | null;
+  /** Ajustes da inserção de UM componente por ação headless (cota, giro, espelho, marca e valores); ausente = gesto da interface. */
+  insercaoComponente?: {
+    rotacao?: number;
+    espelhado?: boolean;
+    marca?: string;
+    valores?: Readonly<Record<string, number | string | boolean>>;
+    cota?: number;
+    semCaixaTeto?: boolean;
+  };
   /** Luminária de teto: coloca a caixa octogonal no forro junto com ela. Ausente = ligado; `false` desliga. */
   caixaNoForro?: boolean;
   /** Peça em linha (ferramenta `pecaLinha`): família escolhida e giro em torno do eixo (múltiplos de 90°). */
@@ -536,6 +574,8 @@ export interface SegmentoPrevia3D {
   label?: string;
   /** Eixo do mundo que o segmento indica (inferência 3D): a vista pinta X vermelho, Y verde, Z azul. */
   eixo?: 'x' | 'y' | 'z';
+  /** Guia de eixo mais fina (opacidade menor) que o traço ativo. */
+  fina?: boolean;
   /** Linha da grade do plano de trabalho (traço fino e discreto, sem tracejado azul). */
   grade?: boolean;
 }

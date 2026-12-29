@@ -68,7 +68,7 @@ function corrigirInclinacao(p: Project, d: Diagnostico): ResultadoCorrecao {
   // Margem de 1e-6 relativo: o limite exato cairia fora da faixa por arredondamento de ponto flutuante.
   const exato = alvoPct * (d.valor < limite.minPercentual ? 1 + 1e-6 : 1 - 1e-6);
   const pt: V3 = [movel.posicaoMundo[0], movel.posicaoMundo[1], fixa.posicaoMundo[2] + sinal * (exato / 100) * dh];
-  const novo = trechoDeTubo(fim === 'a' ? pt : t.a.posicaoMundo, fim === 'a' ? t.b.posicaoMundo : pt, { id: c.familyId }, t.dn, { id: c.id, levelId: c.levelId });
+  const novo = trechoDeTubo(fim === 'a' ? pt : t.a.posicaoMundo, fim === 'a' ? t.b.posicaoMundo : pt, { id: c.familyId }, t.dn, { id: c.id, levelId: c.levelId, giroAtual: c.inclinacao?.[1] });
   if (!novo) return semCorrecao('O desnível pedido não cabe nas pontas do trecho.');
   const comandos: Command[] = [{ type: 'updateComponent', id: c.id, patch: { x: novo.x, y: novo.y, z: novo.z, rotation: novo.rotation, inclinacao: novo.inclinacao, values: { ...(c.values ?? {}), ...(novo.values?.L === undefined ? {} : { L: novo.values.L }) } } }];
   if (conferirCorrecao(p, comandos, d) !== null) return semCorrecao('O desnível pedido não cabe nas pontas do trecho.');

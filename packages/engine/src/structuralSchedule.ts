@@ -58,6 +58,12 @@ export function filterColumnRows(rows: readonly ColumnScheduleRow[], f: ColumnSc
   return rows.filter((r) => (f.typeId === undefined || r.typeId === f.typeId) && (f.levelId === undefined || r.baseLevelId === f.levelId));
 }
 
+/** Marca exibida nas tabelas: a marca estrutural quando preenchida; senão o campo antigo `mark`. */
+function marcaDaTabela(e: { marca?: string; mark?: string }): string {
+  const estrutural = typeof e.marca === 'string' ? e.marca.trim() : '';
+  return estrutural !== '' ? estrutural : (typeof e.mark === 'string' ? e.mark : '');
+}
+
 export function buildColumnSchedule(p: Project): ColumnSchedule {
   const rows: ColumnScheduleRow[] = [];
   const levelNames = new Map(p.levels.map((l) => [l.id, l.name]));
@@ -65,7 +71,7 @@ export function buildColumnSchedule(p: Project): ColumnSchedule {
     for (const rc of resolveColumnsOnLevel(p, level.id)) {
       rows.push({
         columnId: rc.id,
-        mark: rc.column.mark,
+        mark: marcaDaTabela(rc.column),
         typeId: rc.type.id,
         typeName: rc.type.name,
         typeCode: rc.type.code,
@@ -198,7 +204,7 @@ export function buildBeamSchedule(p: Project): BeamSchedule {
     for (const rb of resolveBeamsOnLevel(p, level.id)) {
       rows.push({
         beamId: rb.id,
-        mark: rb.beam.mark,
+        mark: marcaDaTabela(rb.beam),
         typeId: rb.type.id,
         typeName: rb.type.name,
         typeCode: rb.type.code,
@@ -328,7 +334,7 @@ export function buildFootingSchedule(p: Project): FootingSchedule {
     for (const rf of resolveFootingsOnLevel(p, level.id)) {
       rows.push({
         footingId: rf.id,
-        mark: rf.footing.mark,
+        mark: marcaDaTabela(rf.footing),
         typeId: rf.type.id,
         typeName: rf.type.name,
         typeCode: rf.type.code,

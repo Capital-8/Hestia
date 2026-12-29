@@ -105,7 +105,7 @@ describe('refitStairToHeight (fórmula do tipo, sem acrescentar espelhos)', () =
   });
 });
 
-// ───────────────────────── Matriz forma × cenário (faixa [minRiser, maxRiser] e patamar NBR 9050) ─────────────────────────
+// ───────────────────────── Matriz forma × cenário (faixa [minRiser, maxRiser] e patamar referência) ─────────────────────────
 //
 // Tipo padrão: maxRiser 0,18 / minRiser 0,16 → N_min = ceil(H/0,18), N_max = floor(H/0,16).
 // Comportamento escolhido por forma:

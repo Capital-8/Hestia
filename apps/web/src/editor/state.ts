@@ -16,7 +16,7 @@ import type { PastePreviewState } from './pasteLevels/types.ts';
 import type { ProgressoImportacao } from './ifcImport.ts';
 import { fmtNum, useI18n, type TextLike } from './i18n.ts';
 
-export type ViewKind = 'plan' | '3d' | 'section' | 'sheet' | 'face' | 'render';
+export type ViewKind = 'plan' | '3d' | 'section' | 'sheet' | 'detalhe' | 'face' | 'render';
 export type ThemePref = 'system' | 'light' | 'dark';
 
 export type FaceStudioShape =
@@ -47,7 +47,7 @@ export interface FaceStudioState {
  * Quem quiser seguir o sistema ou usar o escuro escolhe no menu Arquivo; a escolha vale só para a sessão.
  */
 export const DEFAULT_THEME: ThemePref = 'light';
-export type DialogKind = 'wallType' | 'floorType' | 'materials' | 'levels' | 'openingType' | 'start' | 'shortcuts' | 'shortcutsConfig' | 'about' | 'schedule' | 'floorSchedule' | 'slabType' | 'slabSchedule' | 'ceilingType' | 'ceilingSchedule' | 'roofType' | 'roofSchedule' | 'stairType' | 'stairSchedule' | 'rampType' | 'guardaCorpoType' | 'massSecoes' | 'normaGuardaCorpo' | 'rampSchedule' | 'guardaCorpoSchedule' | 'openingSchedule' | 'graphicsVisibility' | 'projections' | 'filledRegionTypes' | 'disciplineConfig' | 'lineWeights' | 'lineStyles' | 'dxfLayers' | 'sheet' | 'addView' | 'renumberSheets' | 'revision' | 'publish' | 'roomSchedule' | 'roomCategories' | 'cotasAuto' | 'dimensionFamilies' | 'tagFamilies' | 'roomLabelFamilies' | 'tagAll' | 'textFamilies' | 'spotFamilies' | 'revisionCloudFamilies' | 'northArrowFamilies' | 'terrainTypes' | 'terrainContourFamilies' | 'terrainSpotFamilies' | 'lotFamilies' | 'moveLevel' | 'levelMoveConflict' | 'gridType' | 'units' | 'dimensions' | 'hostedLoss' | 'confirmacao' | 'roofStep' | 'alerta' | 'areaMerge' | 'importCad' | 'manageCad' | 'redeDiagnostico' | 'circuitos' | 'quantitativosEletricos' | 'quantitativosHidraulicos' | 'quadroDeCargas' | 'diagramaUnifilar' | 'sistemas' | 'etiquetasMep' | 'notasProjeto' | 'tabelasDimensionamento' | 'pecasDoTipo' | 'aparelhoSanitario' | 'experimentos' | 'optionalComponents' | 'selectLevels' | 'updatePrompt' | 'salvarSemPasta' | 'externalTools' | 'collab' | 'columnType' | 'beamType' | 'footingType' | 'columnSchedule' | 'beamSchedule' | 'footingSchedule' | 'massSchedule' | 'massPisos' | 'massParedes' | 'wallTilt' | null | 'pluginDialog' | 'pluginManager' | 'pluginResult' | 'pluginBatchPreview' | 'pluginSchedule' | 'importFurniture' /* SUPLEMENTOS: diálogos de suplemento */ | 'penSets' | 'guia' | 'stampEditor' | 'sheetTemplates' | 'sheetLayout';
+export type DialogKind = 'wallType' | 'floorType' | 'materials' | 'levels' | 'openingType' | 'start' | 'shortcuts' | 'shortcutsConfig' | 'about' | 'schedule' | 'floorSchedule' | 'slabType' | 'slabSchedule' | 'ceilingType' | 'ceilingSchedule' | 'roofType' | 'roofSchedule' | 'stairType' | 'stairSchedule' | 'rampType' | 'guardaCorpoType' | 'massSecoes' | 'normaGuardaCorpo' | 'rampSchedule' | 'guardaCorpoSchedule' | 'openingSchedule' | 'vegetacaoSchedule' | 'vegetacaoType' | 'graphicsVisibility' | 'projections' | 'filledRegionTypes' | 'disciplineConfig' | 'lineWeights' | 'lineStyles' | 'dxfLayers' | 'sheet' | 'addView' | 'renumberSheets' | 'revision' | 'publish' | 'roomSchedule' | 'roomCategories' | 'cotasAuto' | 'dimensionFamilies' | 'tagFamilies' | 'roomLabelFamilies' | 'tagAll' | 'renumerarMarcas' | 'textFamilies' | 'spotFamilies' | 'revisionCloudFamilies' | 'northArrowFamilies' | 'terrainTypes' | 'terrainContourFamilies' | 'terrainSpotFamilies' | 'lotFamilies' | 'moveLevel' | 'levelMoveConflict' | 'gridType' | 'units' | 'dimensions' | 'hostedLoss' | 'confirmacao' | 'roofStep' | 'alerta' | 'areaMerge' | 'importCad' | 'manageCad' | 'redeDiagnostico' | 'circuitos' | 'quantitativosEletricos' | 'quantitativosHidraulicos' | 'quadroDeCargas' | 'diagramaUnifilar' | 'sistemas' | 'etiquetasMep' | 'notasProjeto' | 'tabelasDimensionamento' | 'pecasDoTipo' | 'aparelhoSanitario' | 'experimentos' | 'optionalComponents' | 'selectLevels' | 'updatePrompt' | 'salvarSemPasta' | 'externalTools' | 'collab' | 'columnType' | 'beamType' | 'footingType' | 'pileType' | 'columnSchedule' | 'beamSchedule' | 'footingSchedule' | 'massSchedule' | 'massPisos' | 'massParedes' | 'wallTilt' | null | 'pluginDialog' | 'pluginManager' | 'pluginResult' | 'pluginBatchPreview' | 'pluginSchedule' | 'importFurniture' /* SUPLEMENTOS: diálogos de suplemento */ | 'montarQuadro' | 'penSets' | 'guia' | 'stampEditor' | 'sheetTemplates' | 'sheetLayout' | 'titleData';
 
 export interface UiState {
   tool: ToolId;
@@ -57,6 +57,8 @@ export interface UiState {
   sectionId: Id | null;
   /** Prancha aberta quando `view` é 'sheet' (decisão 0022). */
   sheetId: Id | null;
+  /** Elemento aberto na aba de desenho do detalhamento quando `view` é 'detalhe'. */
+  detalheElementId: Id | null;
   /** Estúdio da face (2D) ativo quando `view` é 'face'. */
   faceView: { elementId: Id; face: FaceSlot; layer: FaceLayerTarget } | null;
   /** Modo de pintura direta de faces no 3D. */
@@ -79,7 +81,7 @@ export interface UiState {
    */
   liberarEdicao: boolean;
   /** Rótulo em arraste (fantasma), compartilhado por qualquer planta. */
-  tagDrag: { planId: Id; roomId: Id; at: Vec2 } | null;
+  tagDrag: { planId: Id; roomId: Id; at: Vec2; rotation?: number } | null;
   /** Ferramenta Alinhar ativa na prancha (sessão; decisão 0039). */
   sheetAlign: boolean;
   /** Ferramenta Mover ativa na prancha (sessão; decisão 0039). */
@@ -87,6 +89,7 @@ export interface UiState {
   /** Hide/isolate/reveal temporários por vista (sessão; não vai para o projeto). */
   viewTemp: Record<string, TempViewVisibility>;
   selection: Id[];
+  /** Fluxo destacado (circuito ou disjuntor do quadro), só de sessão. */ circuitoDestaque?: Id | null; moduloDestaque?: { quadroId: Id; moduloId: Id } | null;
   /** Modo "Editar terreno" (T2): terreno em edição, ou null fora do modo. Vale só com a ferramenta `terrainEdit` ativa (ver `terrenoEdicao.ts`). */
   terrenoEdicao: { terrenoId: Id } | null;
   /**
@@ -138,7 +141,7 @@ export interface UiState {
   /** Alvos personalizados arrastados pela alça azul das cotas temporárias (`${dimKey}` → alvo). */
   dimTargets: Record<string, DimCustomTarget>;
   /** Escolha de nova referência de uma ponta de cota permanente (Shift+clique na alça): o próximo clique na planta é o alvo. */
-  dimRefPick: { dimId: string; slot: 'a' | 'b' } | null;
+  dimRefPick: { dimId: string; slot: 'a' | 'b' } | null; direcaoPick: Id | null;
   /** Família que o diálogo de famílias abre selecionada (botão "Editar família…" da cota); some ao abrir. */
   dimFamilyFocus: string | null;
   tagFamilyFocus: string | null;
@@ -163,7 +166,8 @@ export interface UiState {
   /** Faixa recolhida (só as abas). Em telas baixas/estreitas o corpo da faixa sai de cena; o botão na linha alterna. */
   ribbonMin: boolean;
   /** Menu Arquivo aberto (aba Arquivo da faixa). */
-  fileMenu: boolean;
+  /** `fileMenuIA` abre o menu Arquivo direto em Opções ▸ Inteligência artificial (atalho do painel do chat). */
+  fileMenu: boolean; fileMenuIA: boolean;
   /** Importação IFC em andamento (barra de progresso sobre a área de trabalho); null = nenhuma. */
   ifcImport: ProgressoImportacao | null;
   /**
@@ -433,12 +437,12 @@ export const useUi = create<UiState>(() => ({
   sheetAlign: false,
   sheetMove: false,
   viewTemp: {},
-  sectionId: null,
-  sheetId: null,
-  faceView: null,
+  sectionId: null, sheetId: null,
+  detalheElementId: null, faceView: null,
   facePaint: { active: false, mode: 'paint', materialId: 'mat_tinta', layerMode: 'all', eraseMode: false, hoverHit: null },
   faceStudio: { tool: 'select', shape: 'rect', activeMaterialId: 'mat_tinta', bandWidth: 0.15, asBand: false, snapGrid: false, selection: { kind: 'base' } },
   selection: [],
+  circuitoDestaque: null, moduloDestaque: null,
   terrenoEdicao: null,
   edicaoSistema: null,
   resumoSistema: null,
@@ -470,7 +474,7 @@ export const useUi = create<UiState>(() => ({
   previewTick: 0,
   dimOverrides: {},
   dimTargets: {},
-  dimRefPick: null,
+  dimRefPick: null, direcaoPick: null,
   dimFamilyFocus: null,
   tagFamilyFocus: null,
   dimsSuspendedVersion: null,
@@ -483,7 +487,7 @@ export const useUi = create<UiState>(() => ({
   ribbon: 'arquitetura',
   ribbonBack: 'arquitetura',
   ribbonMin: loadRibbonMin(),
-  fileMenu: false,
+  fileMenu: false, fileMenuIA: false,
   ifcImport: null,
   openViews: DEFAULT_OPEN_VIEWS.map((v) => ({ ...v })),
   subElemento: null,
@@ -518,7 +522,7 @@ export function toggleFileMenu(): void {
 }
 
 useUi.subscribe((s, prev) => {
-  if (s.view === prev.view && s.levelId === prev.levelId && s.planKind === prev.planKind && s.areaPlanId === prev.areaPlanId && s.planViewId === prev.planViewId && s.view3dViewId === prev.view3dViewId && s.sectionId === prev.sectionId && s.sheetId === prev.sheetId && s.faceView === prev.faceView) return;
+  if (s.view === prev.view && s.levelId === prev.levelId && s.planKind === prev.planKind && s.areaPlanId === prev.areaPlanId && s.planViewId === prev.planViewId && s.view3dViewId === prev.view3dViewId && s.sectionId === prev.sectionId && s.sheetId === prev.sheetId && s.detalheElementId === prev.detalheElementId && s.faceView === prev.faceView) return;
   const active = activeViewOf(s);
   if (!active) return;
   const next = addView(s.openViews, active);

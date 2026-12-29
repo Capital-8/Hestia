@@ -96,4 +96,12 @@ describe('propriedades do objeto genérico importado do IFC', () => {
     expect(html).not.toContain('Propriedade 31');
     expect(html).toContain('+5');
   });
+
+  it('propriedade de mesmo nome em dois conjuntos aparece duas vezes, cada uma com o seu conjunto', () => {
+    const g = beam('g4', { ifcProperties: [{ name: 'Reference', value: 'R1', pset: 'PsA' }, { name: 'Reference', value: 'R2', pset: 'PsB' }] });
+    estado.project = projectWith(g);
+    const html = render([g]);
+    expect(html).toContain('Reference (PsA)');
+    expect(html).toContain('Reference (PsB)');
+  });
 });

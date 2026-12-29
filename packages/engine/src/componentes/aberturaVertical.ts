@@ -154,21 +154,42 @@ export function secoesDoComponenteNoZ(p: Project, c: Component, zAbs: number, fo
  * Aneis em planta (mundo) das aberturas verticais de todos os componentes atravessando a cota absoluta `zAbs`.
  * Quando `host` é dado, só entram os aneis inteiramente contidos no hospedeiro (como o poço do `openingShaft`).
  */
+function unirAneis(expandidos: Vec2[][]): Vec2[][] {
+  if (expandidos.length === 0) return [];
+  if (expandidos.length === 1) return [expandidos[0]!];
+  const m = union(...expandidos.map((r): MultiPolygon => [[r]]));
+  return m.map((poly) => poly[0]).filter((r): r is Vec2[] => r !== undefined && r.length >= 3);
+}
+
+/** Aneis de abertura de um componente numa cota: seção no z pedido; se vazia e a peça cruza a faixa, seção no meio da faixa. */
+function aneisDoComponenteNaFaixa(p: Project, c: Component, zAbs: number, zBaixo: number | undefined, folga: number): Vec2[][] {
+  const emCota = secoesDoComponenteNoZ(p, c, zAbs, folga);
+  if (emCota.length > 0 || zBaixo === undefined) return emCota;
+  const ext = extensaoVerticalDoComponente(p, c);
+  if (!ext) return [];
+  const lo = Math.max(ext.z0, zBaixo);
+  const hi = Math.min(ext.z1, zAbs);
+  if (!(hi > lo + EPS)) return [];
+  return secoesDoComponenteNoZ(p, c, (lo + hi) / 2, folga);
+}
+
 export function aberturasVerticaisNoZ(p: Project, zAbs: number, host?: MultiPolygon): Vec2[][] {
+  return aberturasVerticaisNaFaixa(p, zAbs, undefined, host);
+}
+
+/**
+ * Aneis das aberturas verticais de todos os componentes que cruzam a faixa [zBaixo, zAbs].
+ * Embutidos no forro cujo corpo não chega ao topo do forro também abrem o vão (seção no meio da faixa).
+ */
+export function aberturasVerticaisNaFaixa(p: Project, zAbs: number, zBaixo: number | undefined, host?: MultiPolygon): Vec2[][] {
   const out: Vec2[][] = [];
-  for (const c of Object.values(p.elements)) {
-    if (c.kind !== 'component' || !componenteAbreVertical(p, c)) continue;
+  const lista = componentesComAberturaVertical(p);
+  if (lista.length === 0) return out;
+  for (const c of lista) {
     const familia = p.componentFamilies?.[c.familyId];
     if (!familia) continue;
-    const expandidos = secoesDoComponenteNoZ(p, c, zAbs, folgaDaAbertura(familia, c));
-    if (expandidos.length === 0) continue;
-    let uniao: Vec2[][] = [];
-    if (expandidos.length === 1) {
-      uniao = [expandidos[0]!];
-    } else {
-      const m = union(...expandidos.map((r): MultiPolygon => [[r]]));
-      uniao = m.map((poly) => poly[0]).filter((r): r is Vec2[] => r !== undefined && r.length >= 3);
-    }
+    const expandidos = aneisDoComponenteNaFaixa(p, c, zAbs, zBaixo, folgaDaAbertura(familia, c));
+    const uniao = unirAneis(expandidos);
     for (const anel of uniao) {
       if (host && !anel.every((q) => pointInMulti(q, host))) continue;
       out.push(anel);
@@ -207,12 +228,28 @@ export function componenteAtravessaCota(p: Project, c: Component, zAbs: number):
   return ext.z0 <= zAbs + EPS && zAbs <= ext.z1 - EPS;
 }
 
-/** Ids dos componentes com abertura vertical no projeto (para escolher o caminho TS sem despacho do kernel). */
-export function projetoComAberturaVertical(p: Project): boolean {
+/**
+ * Memória por `p.elements` + biblioteca de famílias: a prancha e a resolução chamam isto várias vezes no mesmo projeto
+ * imutável, e a varredura de todos os elementos não precisa se repetir. Trocar uma família invalida pela identidade
+ * (`componentFamilies`), como uma edição imutável do projeto cria um objeto novo.
+ */
+const PROJETO_COM_ABERTURA = new WeakMap<Project['elements'], { families: Project['componentFamilies']; lista: Component[] }>();
+
+/** Lista indexada dos componentes com abertura vertical no projeto (evita varrer todos os elementos por hospedeiro). */
+export function componentesComAberturaVertical(p: Project): readonly Component[] {
+  const guardado = PROJETO_COM_ABERTURA.get(p.elements);
+  if (guardado && guardado.families === p.componentFamilies) return guardado.lista;
+  const lista: Component[] = [];
   for (const e of Object.values(p.elements)) {
-    if (e.kind === 'component' && componenteAbreVertical(p, e)) return true;
+    if (e.kind === 'component' && componenteAbreVertical(p, e)) lista.push(e);
   }
-  return false;
+  PROJETO_COM_ABERTURA.set(p.elements, { families: p.componentFamilies, lista });
+  return lista;
+}
+
+/** Há ao menos um componente com abertura vertical no projeto (para escolher o caminho TS sem despacho do kernel). */
+export function projetoComAberturaVertical(p: Project): boolean {
+  return componentesComAberturaVertical(p).length > 0;
 }
 
 /** Hospedeiro horizontal (piso, laje, forro ou telhado) recortado pelos anéis dados. */

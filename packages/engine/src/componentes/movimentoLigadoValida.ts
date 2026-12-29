@@ -57,6 +57,12 @@ export function conferirResultado(p: Project, patches: ReadonlyMap<Id, PatchComp
       if (!isComponent(outroAntes) || !isComponent(outroDepois)) continue;
       // Cada ligação é conferida uma vez (pela ponta de chave menor), como `diagnosticarRede`.
       if (!(`${id}\n${la}` < `${outroAntes.id}\n${cx.ligacaoId}`)) continue;
+      // Nó misto (tubulação de sistemas diferentes) nunca sobrevive ao movimento, mesmo que já estivesse gravado assim antes.
+      const dominioA = portasNoMundo(p, antes).find((l) => l.id === la)?.dominio;
+      const dominioB = portasNoMundo(p, outroAntes).find((l) => l.id === cx.ligacaoId)?.dominio;
+      if (dominioA !== undefined && dominioB !== undefined && dominioA !== dominioB) {
+        return { tipo: 'falha', motivo: `A ligação entre ${nomeDoComponente(p, antes)} e ${nomeDoComponente(p, outroAntes)} mistura sistemas diferentes (${dominioA} e ${dominioB}).`, cortar: [{ a: id, la }] };
+      }
       if (problemaDaLigacao(p, antes, la, outroAntes, cx.ligacaoId) !== null) continue;
       const motivo = problemaDaLigacao(depois, novo, la, outroDepois, cx.ligacaoId);
       if (motivo !== null) return { tipo: 'falha', motivo: capitalizar(motivo), cortar: [{ a: id, la }] };

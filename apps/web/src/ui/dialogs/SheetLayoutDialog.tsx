@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactElement } from 'react';
-import { sheetOf, type Sheet, type SheetGuide, type SheetViewport } from '@hestia/model';
-import { captionOf } from '@hestia/render';
+import { definicaoDoDetalhePreventivo, isComponent, sheetOf, type Project, type Sheet, type SheetGuide, type SheetViewport } from '@hestia/model';
+import { captionOf, rotuloDoParametroPreventivo, textoPreventivo } from '@hestia/render';
+import { definirAquiDoPlano, definirValorDoDetalhe, restaurarValoresDoDetalhe, valorAtualDoParametro } from '../../editor/detalhesPreventivoAcoes.ts';
 import { editor, useProject } from '../../editor/controller.ts';
 import { readImageFile } from '../../editor/sheetImages.ts';
 import { addFreeImageAction, addFreeTextAction, newGuide, setGuidesAction, updateFreeTextAction } from '../../editor/stampActions.ts';
@@ -92,6 +93,12 @@ export function SheetLayoutDialog({ sheetId }: { sheetId: string }): ReactElemen
           </div>
         ))}
       </Secao>
+      {s.viewports.some((v) => v.view.kind === 'detalhePreventivo' || v.view.kind === 'planoEmergencia') ? (
+        <Secao titulo={t('prevd_section')} recolhivel estadoId="prancha.layout.preventivo">
+          {s.viewports.map((v) => (v.view.kind === 'detalhePreventivo' || v.view.kind === 'planoEmergencia' ? <PreventivoVista key={v.id} p={p} s={s} v={v} onError={setErr} /> : null))}
+          <Aviso>{textoPreventivo(lang, 'ui_conferir')}</Aviso>
+        </Secao>
+      ) : null}
       {err ? <Aviso nivel="erro">{err}</Aviso> : null}
     </Dialog>
   );
@@ -113,4 +120,46 @@ function FreeTextRow({ s, v, view, onError }: { s: Sheet; v: SheetViewport; view
       </div>
     </>
   );
+}
+
+/** Valores (mm) de um detalhe do preventivo, ou a escolha do "você está aqui" do plano de emergência. */
+function PreventivoVista({ p, s, v, onError }: { p: Project; s: Sheet; v: SheetViewport; onError: (m: string) => void }): ReactElement | null {
+  const { t, lang } = useT();
+  const titulo = captionOf(p, v.view, v, lang);
+  if (v.view.kind === 'detalhePreventivo') {
+    const view = v.view;
+    const def = definicaoDoDetalhePreventivo(view.detalhe);
+    return (
+      <div className="pr29-free-row">
+        <b>{titulo}</b>
+        <div className="km-row">
+          {def.parametros.map((q) => (
+            <LinhaCampo key={q.id} rotulo={rotuloDoParametroPreventivo(lang, q.id)} id={`dp-${v.id}-${q.id}`}>
+              <CampoNumero id={`dp-${v.id}-${q.id}`} value={valorAtualDoParametro(view, q.id)} decimals={0} unit="mm" min={q.min} max={q.max} onCommit={(x) => onError(definirValorDoDetalhe(editor.store, s.id, v.id, q.id, x) ?? '')} /> {/* units-ok: medida construtiva do detalhe em mm */}
+            </LinhaCampo>
+          ))}
+        </div>
+        <Botao variante="small" onClick={() => onError(restaurarValoresDoDetalhe(editor.store, s.id, v.id) ?? '')}>{textoPreventivo(lang, 'ui_restaurar')}</Botao>
+      </div>
+    );
+  }
+  if (v.view.kind === 'planoEmergencia') {
+    const view = v.view;
+    const placas = Object.values(p.elements).filter((e) => isComponent(e) && e.levelId === view.levelId && e.familyId === 'fam_inc_voce_aqui');
+    return (
+      <div className="pr29-free-row">
+        <b>{titulo}</b>
+        <LinhaCampo rotulo={t('prevd_aqui_label')} id={`pe-${v.id}`}>
+          <Lista
+            id={`pe-${v.id}`}
+            ariaLabel={t('prevd_aqui_label')}
+            value={view.aquiId ?? ''}
+            opcoes={[{ valor: '', rotulo: t('prevd_aqui_todos') }, ...placas.map((e, i) => ({ valor: e.id, rotulo: t('prevd_aqui_n', { n: i + 1 }) }))]}
+            onChange={(id) => onError(definirAquiDoPlano(editor.store, s.id, v.id, id === '' ? undefined : id) ?? '')}
+          />
+        </LinhaCampo>
+      </div>
+    );
+  }
+  return null;
 }

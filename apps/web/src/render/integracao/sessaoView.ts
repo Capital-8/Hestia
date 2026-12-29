@@ -12,6 +12,7 @@
  */
 
 import type { RenderCamera, SceneMaterial, SceneSnapshot, SceneTexture } from '@hestia/plugin-api';
+import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { cleanRenderSettings, renderSettingsHash } from '@hestia/plugin-api';
 import {
   DEFAULT_RENDER_VIDEO,
@@ -24,9 +25,11 @@ import {
   resolverSlotInstancia,
   type Material,
   type OrigemMaterialElemento,
+  type Project,
   type ProjectRender,
   type RenderDeepPartial,
 } from '@hestia/model';
+import { paramsDeVento } from '@hestia/render';
 import { t as traduzirI18n, useI18n } from '../../editor/i18n.ts';
 import { editor } from '../../editor/controller.ts';
 import { renderHabilitado } from '../../editor/recursos.ts';
@@ -59,15 +62,18 @@ import {
 } from './sessaoViewTipos.ts';
 import type { PastaSaidaPreparada } from '../session/storeBase.ts';
 import type { RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
-import { codificarVideoMp4Host, gravarCacheEsferaHost, lerCacheEsferaHost, portaRenderDoDesktop } from '../portaTauri.ts';
+import { portaRenderDoDesktop } from '../portaTauri.ts';
 import { IndicePickCena, pontoSobPonteiro } from '../camera/pick.ts';
-import { FilaEsferasMaterial } from '../materiais/filaEsferas.ts';
+import type { FilaEsferasMaterial } from '../materiais/filaEsferas.ts';
+import { criarFilaDeEsferas } from './esferasDaView.ts';
 import { expandirMateriaisParaScene, prepararTexturasDeMaterial } from '../materiais/paraSceneMaterial.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerSessaoPrimeiroFrame, esquecerUltimoQuadro } from '../present/controlador.ts';
-import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './aberturaQuente.ts';
+import { AberturaQuente, projectIdDoProjeto, republicarComTexturas } from './aberturaQuente.ts';
 import { gravarMetadadosDoResultado, resolverPastaCapturas } from './capturaSessao.ts';
+import { concluirVideo } from './conclusaoVideo.ts';
+import { mostrarFalhaDoRender } from './falhaDoRender.ts';
 import { capturarComPasta } from './capturaPasta.ts';
 import { backendDaCasca, capacidadesDaSessao, motivoSessaoIndisponivel, previaDaSessao } from './capacidadesView.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
@@ -82,7 +88,8 @@ import {
   registrarFimCaptura,
   registrarPreparoRender,
 } from './metricasRender.ts';
-import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { cancelarCenaEmVoo, cenaEmWorkerDisponivel, estadoDaVistaDeRender, formatosDaCaptura, montarCenaDoProjeto, montarCenaDoProjetoAsync, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { tentarAtualizarCenaIncremental } from './edicaoIncremental.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import type { FasePreAquecimento } from './preAquecimento.ts';
 
@@ -107,11 +114,22 @@ export class IntegracaoRenderView {
   private assinatura: (() => void) | null = null;
   private assinaturaCasca: (() => void) | null = null;
   private assinaturaProjeto: (() => void) | null = null;
+  private ultimoVentoEnviado: string | null = null;
   private assinaturaCatalogo: (() => void) | null = null;
   private assinaturaVista: (() => void) | null = null;
   private timerCena: ReturnType<typeof setTimeout> | null = null;
   private timerPersistencia: ReturnType<typeof setTimeout> | null = null;
+  private ultimoDespachoCenaMs = -Infinity;
+  private ultimoProjetoEnviado: Project | null = null;
+  private ultimaCenaEnviada: SceneSnapshot | null = null;
   private revisao = 1;
+  /**
+   * Número da montagem de cena em curso. Sobe a cada montagem nova e ao fechar a view; a resposta do worker só vale se ainda
+   * for o número dela. A `revisao` sozinha não basta: ela volta a 1 ao trocar de projeto e pode coincidir com a de um
+   * pedido velho que ainda estava no worker.
+   */
+  private montagemId = 0;
+  private abrirStorePendente: ((cena: SceneSnapshot) => void) | null = null;
   /** A4: geração do projeto da sessão aberta; mudou = o projeto anterior deixou de valer. */
   private geracaoDoProjeto = -1;
   private aberto = false;
@@ -119,6 +137,10 @@ export class IntegracaoRenderView {
   private capturaPendente = false;
   /** W71: um pedido de captura prepara a pasta no host; evita duplicar com duplo clique. */
   private capturaEmPreparo = false;
+  /** Preparação de texturas em andamento: a captura espera por ela (sem isto sairia só com as cores dos materiais). */
+  private texturasEmPreparo: Promise<void> | null = null;
+  /** Cancelamento das texturas em preparo ao fechar/trocar cena. */
+  private abortarTexturas: AbortController | null = null;
   /** W71: aba Render ativa? Usado para pausar a prévia que volta após cancelar um still. */
   private viewAtiva = true;
   private readonly prepararPastaSaida: (dir: string | null) => Promise<PastaSaidaPreparada | null>;
@@ -173,23 +195,7 @@ export class IntegracaoRenderView {
       (material) => this.enviarMateriaisRapido([material]),
       opcoes.relogioPrevia,
     );
-    this.esferas = new FilaEsferasMaterial({
-      lerDisco: (hash, size) => (this.perfil === 'desktop' ? lerCacheEsferaHost(hash, size) : Promise.resolve(null)),
-      gravarDisco: (hash, size, data) =>
-        this.perfil === 'desktop' ? gravarCacheEsferaHost(hash, size, data) : Promise.resolve(false),
-      renderizar: async (pedido) => {
-        const res = await this.store?.pedirEsferaMaterial(
-          pedido.hash,
-          pedido.size,
-          pedido.material,
-          pedido.textures,
-          10_000,
-          pedido.studio,
-          { ...(pedido.forma ? { forma: pedido.forma } : {}), ...(pedido.yawDeg ? { yawDeg: pedido.yawDeg } : {}) },
-        );
-        return res?.thumbBase64 ? `data:image/png;base64,${res.thumbBase64}` : null;
-      },
-    });
+    this.esferas = criarFilaDeEsferas(this.perfil, () => this.store);
     this.janela = opcoes.janela === undefined ? janelaPadrao() : opcoes.janela;
     this.sessaoInjetada = opcoes.criarSessao !== undefined;
     this.temWorkerWeb = opcoes.temWorkerWeb === true;
@@ -206,6 +212,32 @@ export class IntegracaoRenderView {
 
   /** Abre a sessão (idempotente). Chamado no efeito de montagem da view. */
   abrir(): void {
+    this.ouFalhar(() => this.abrirSessao());
+  }
+
+  /** "Tentar de novo" depois de uma falha: fecha o que sobrou e abre do zero. */
+  tentarDeNovo(): void {
+    this.fechar();
+    this.abrir();
+    this.abaAtiva();
+  }
+
+  private ouFalhar(passo: () => void): void {
+    try {
+      passo();
+    } catch (erro) {
+      this.falhar(erro);
+    }
+  }
+
+  /** Cena que não monta vira erro visível; a sessão fecha para a próxima abertura partir limpa. */
+  private falhar(erro: unknown): void {
+    this.fechar();
+    this.abertura.esquecerCena();
+    mostrarFalhaDoRender(erro);
+  }
+
+  private abrirSessao(): void {
     if (this.aberto) return;
     if (!this.sessaoInjetada) {
       const motivo = motivoSessaoIndisponivel(this.perfil, this.temWorkerWeb);
@@ -263,18 +295,22 @@ export class IntegracaoRenderView {
     this.cenaPreAquecidaNaAbertura = preAquecida;
     this.preparoInicioMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.preparoEtapas = [];
-    const cena = this.abertura.cenaDaAbertura(editor.project, {
+    const opcoesCena = {
       camera: camera ?? cameraInicial(null),
       revision: this.revisao,
       projectId: projectIdDoProjeto(editor.project),
-    });
-    useRenderView.setState({ elements: cena.entities.length });
+    };
+    const projetoAbertura = editor.project;
+    const chaveAbertura = this.abertura.chaveAtual();
+    const temCache = this.abertura.cenaPreAquecida(projetoAbertura);
+    this.ultimoVentoEnviado = JSON.stringify(paramsDeVento(projetoAbertura));
     this.assinaturaProjeto = assinarProjetoDoRender(
       editor.store,
       () => editor.project,
       () => this.agendarCena(),
       () => this.atualizarSettings(),
       (mats) => this.enviarMateriaisRapido(mats),
+      (params) => this.enviarVento(params),
     );
     // W8: o catálogo pode chegar depois da abertura; quando chega, a cena é republicada com texturas.
     this.assinaturaCatalogo = aoCarregarCatalogo(() => this.agendarCena());
@@ -288,29 +324,65 @@ export class IntegracaoRenderView {
       this.agendarCena();
     });
     this.jaAbriu = true;
-    // W35b: capturas na pasta do projeto (`<projeto>/Renders`); sem projeto salvo, o rascunho do
-    // projeto (ou o fallback de Documentos) decide. A criação/canonicalização é do host: dispara
-    // já, e o primeiro still só acontece depois do handshake e do primeiro frame.
     const projetoPasta = editor.pastaDoProjetoParaRender();
     const dirProjeto = pastaDeRendersDoProjeto(projetoPasta);
     if (dirProjeto && !this.sessaoInjetada && this.perfil === 'desktop') {
       void portaRenderDoDesktop().pastaCapturas?.(projetoPasta).catch(() => undefined);
     }
-    const rascunho = rascunhoDeCaptura(editor.project);
-    contarCenaEnviada();
-    void store.abrir({
-      cena: cenaEnviavel(cena),
-      settings,
-      ...(camera ? { camera } : {}),
-      captureDraft: { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) },
-    });
-    void this.prepararTexturas(cena);
+    const rascunho = rascunhoDeCaptura(projetoAbertura);
+    const iniciarComCena = (cena: SceneSnapshot): void => {
+      if (this.abrirStorePendente) this.abrirStorePendente = null;
+      this.ultimoProjetoEnviado = projetoAbertura;
+      this.ultimaCenaEnviada = cena;
+      useRenderView.setState({ elements: cena.entities.length });
+      contarCenaEnviada();
+      store.abrir({
+        cena: cenaEnviavel(cena),
+        settings,
+        ...(camera ? { camera } : {}),
+        captureDraft: { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) },
+      }).catch((erro: unknown) => this.falhar(erro));
+      this.iniciarTexturas(cena);
+    };
+
+    if (temCache || !cenaEmWorkerDisponivel()) {
+      this.abrirStorePendente = null;
+      const cena = this.abertura.cenaDaAbertura(projetoAbertura, opcoesCena);
+      iniciarComCena(cena);
+      return;
+    }
+    // Com worker de cena disponível, a abertura fria não bloqueia a thread principal montando ModelScene.
+    // Se `agendarCena` (ex.: chegada do catálogo) cancelar esta montagem antes de `store.abrir`, `publicarCenaMontada` dispara `abrirStorePendente`.
+    this.abrirStorePendente = iniciarComCena;
+    const montagem = ++this.montagemId;
+    useRenderView.setState({ state: 'preparing', prepareStep: 'cena', message: 'Preparando: cena' });
+    void montarCenaDoProjetoAsync(projetoAbertura, opcoesCena).then(
+      (cena) => {
+        if (!this.aberto || this.store !== store || montagem !== this.montagemId) return;
+        if (editor.project === projetoAbertura) this.abertura.guardar(projetoAbertura, chaveAbertura, cena);
+        // Cede um tick antes de calcular a caixa da cena e empacotar o snapshot binário (evita somar com montarCena).
+        setTimeout(() => {
+          if (!this.aberto || this.store !== store || montagem !== this.montagemId) return;
+          iniciarComCena(cena);
+        }, 0);
+      },
+      (erro: unknown) => {
+        if (!this.aberto || this.store !== store || montagem !== this.montagemId) return;
+        if (erro instanceof ResolucaoCancelada) {
+          // Cancelada por outro pedido ao worker (p.ex. o pré-aquecimento) e ainda é a vigente: refaz, senão o render não abre.
+          this.agendarCena();
+          return;
+        }
+        this.falhar(erro);
+      },
+    );
   }
 
   /** Fecha a view: mantém o sidecar vivo por alguns minutos (W10) e persiste a casca/câmera para a próxima abertura. */
   fechar(): void {
     if (!this.aberto) return;
     this.aberto = false;
+    this.abrirStorePendente = null;
     this.capturaPendente = false;
     // W72: nenhum envio de prévia pode sair depois do `bye`.
     this.limitadorPrevia.descartar();
@@ -325,6 +397,13 @@ export class IntegracaoRenderView {
       clearTimeout(this.timerCena);
       this.timerCena = null;
     }
+    this.ultimoProjetoEnviado = null;
+    this.ultimaCenaEnviada = null;
+    this.ultimoDespachoCenaMs = -Infinity;
+    this.montagemId += 1;
+    cancelarCenaEmVoo();
+    this.abortarTexturas?.abort();
+    this.abortarTexturas = null;
     this.assinaturaProjeto?.();
     this.assinaturaProjeto = null;
     this.assinaturaCatalogo?.();
@@ -411,6 +490,14 @@ export class IntegracaoRenderView {
   /** Encerra o sidecar pré-aquecido agora (fechar o app/teste). */
   encerrarPreAquecimento(): void {
     this.abertura.encerrar();
+  }
+
+  /** Vento da vegetação mudou: manda só os parâmetros novos ao motor (`overrides.set`), sem remontar a cena. */
+  private enviarVento(params: Record<string, unknown>): void {
+    const json = JSON.stringify(params);
+    if (json === this.ultimoVentoEnviado) return;
+    this.ultimoVentoEnviado = json;
+    this.store?.definirVento(params as Record<string, string | number | boolean>);
   }
 
   /** Settings do painel mudaram: projeta de novo e envia pela sessão (sem gravar no projeto). */
@@ -567,6 +654,15 @@ export class IntegracaoRenderView {
       matList as unknown as Array<Record<string, unknown>>,
       texList as unknown as Array<Record<string, unknown>>,
     );
+    if (texList.length === 0 && this.ultimoProjetoEnviado && this.ultimaCenaEnviada) {
+      // Mantém referência de materiais alinhada para que a próxima edição incremental de posição/remoção
+      // não caia em reconstrução completa de cena apenas por `materials` ter mudado de referência.
+      this.ultimoProjetoEnviado = { ...this.ultimoProjetoEnviado, materials: projeto.materials };
+      this.ultimaCenaEnviada = {
+        ...this.ultimaCenaEnviada,
+        materials: this.ultimaCenaEnviada.materials.map((m) => (cenaMats.get(m.id) as SceneMaterial | undefined) ?? m),
+      };
+    }
     if (desktop && texList.length > 0) {
       void prepararTexturasDeMaterial(projeto, matList, texList, (mReady, tReady) => {
         if (!this.aberto || this.store !== store) return;
@@ -658,6 +754,7 @@ export class IntegracaoRenderView {
       up: { ...k.camera.up },
       fovY: k.camera.fovY,
       ...(k.hour !== undefined ? { hour: k.hour } : {}),
+      ...(k.date !== undefined ? { date: k.date } : {}),
       easing: (k.easing ?? 'ease-in-out') as 'ease-in-out' | 'ease-in' | 'ease-out' | 'linear',
       smoothStartStop: true,
       transition: k.transition,
@@ -740,6 +837,8 @@ export class IntegracaoRenderView {
         avisar: (captureError) => useRenderView.setState({ captureError }),
         rascunho,
         formats: formatosDaCaptura(rascunho.formats ?? [], announcedFormats({ limits: limites })),
+        texturasPendentes: () => this.texturasEmPreparo,
+        avisoDeTexturas: traduzirI18n(useI18n.getState().lang, 'rv_capture_waiting_textures'),
       });
     } finally {
       this.capturaEmPreparo = false;
@@ -806,41 +905,147 @@ export class IntegracaoRenderView {
       return;
     }
     if (this.timerCena !== null) return;
+    const agora = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // Borda de subida (Bloco 3): a 1ª edição após período calmo sai imediatamente (0 ms),
+    // eliminando o atraso fixo de 400 ms; rajadas rápidas são coalescidas em até 80 ms.
+    const atrasoMs =
+      this.intervaloCenaMs <= 0
+        ? 0
+        : agora - this.ultimoDespachoCenaMs >= this.intervaloCenaMs
+          ? 0
+          : Math.min(this.intervaloCenaMs, 80);
     this.timerCena = setTimeout(() => {
       this.timerCena = null;
       if (!this.aberto || !this.store) return;
+      const perfilAtivo = (globalThis as { __HESTIA_PERFIL_EDICAO__?: boolean }).__HESTIA_PERFIL_EDICAO__ === true;
+      const tDespacho0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const esperaFixaMs = Math.max(0, tDespacho0 - agora);
+      this.ultimoDespachoCenaMs = tDespacho0;
       this.revisao += 1;
+      const montagem = ++this.montagemId;
       const projeto = editor.project;
       const chave = this.abertura.chaveAtual();
-      const cena = montarCenaDoProjeto(projeto, {
-        camera: this.store.cameraAtual(),
+      const camera = this.store.cameraAtual();
+      const opcoes = {
+        camera,
         revision: this.revisao,
         projectId: projectIdDoProjeto(projeto),
-      });
-      // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
+      };
+      // Atalho incremental (ex.: mover/girar componente): patcha só o transform sem worker nem remontagem.
+      // Sessão ainda não aberta: remendo não tem sobre o que se aplicar, só a cena inteira abre o render.
+      const incremental = this.abrirStorePendente ? null : tentarAtualizarCenaIncremental(
+        this.ultimoProjetoEnviado,
+        this.ultimaCenaEnviada,
+        projeto,
+        this.revisao,
+        camera,
+        estadoDaVistaDeRender(projeto),
+      );
+      if (incremental) {
+        this.ultimoProjetoEnviado = projeto;
+        this.ultimaCenaEnviada = incremental;
+        this.abertura.guardar(projeto, chave, incremental);
+        this.publicarCena(cenaEnviavel(incremental));
+        if (perfilAtivo) {
+          const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+          // units-ok: linha de diagnóstico em JSON, lida por script; não é texto de interface
+          diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"incremental","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
+        }
+        return;
+      }
+      // Com worker de cena a geometria é extraída fora da thread principal; sem ele (testes, navegador sem suporte) a
+      // montagem é a de sempre, síncrona e no mesmo instante.
+      if (!cenaEmWorkerDisponivel()) {
+        this.ouFalhar(() => {
+          this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes));
+          if (perfilAtivo) {
+            const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+            // units-ok: linha de diagnóstico em JSON, lida por script; não é texto de interface
+            diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"sincrono","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
+          }
+        });
+        return;
+      }
+      void montarCenaDoProjetoAsync(projeto, opcoes).then(
+        (cena) => {
+          // Edição mais nova chegou enquanto montava: a cena dela já está a caminho; esta não vale mais.
+          if (!this.aberto || !this.store || this.montagemId !== montagem) return;
+          this.ouFalhar(() => {
+            this.publicarCenaMontada(projeto, chave, cena);
+            if (perfilAtivo) {
+              const preparoEnvioMs = Math.max(0, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDespacho0);
+              // units-ok: linha de diagnóstico em JSON, lida por script; não é texto de interface
+              diag(`perfil-edicao: {"tipo":"hestia.perfil_edicao.app/1","revisao":${this.revisao},"modo":"worker","espera_fixa_ms":${esperaFixaMs.toFixed(3)},"preparo_envio_ms":${preparoEnvioMs.toFixed(3)}}`);
+            }
+          });
+        },
+        (erro) => {
+          if (erro instanceof ResolucaoCancelada) {
+            // Cancelada por outro pedido ao worker (p.ex. o pré-aquecimento) e esta ainda é a montagem vigente: refaz.
+            if (this.aberto && this.montagemId === montagem) this.agendarCena();
+            return;
+          }
+          if (this.aberto && this.montagemId === montagem) this.falhar(erro);
+        },
+      );
+    }, atrasoMs);
+  }
+
+  private publicarCenaMontada(projeto: Project, chave: string, cena: SceneSnapshot): void {
+    if (this.abrirStorePendente) {
+      const iniciar = this.abrirStorePendente;
+      this.abrirStorePendente = null;
       this.abertura.guardar(projeto, chave, cena);
-      this.publicarCena(cenaEnviavel(cena));
-      void this.prepararTexturas(cena);
-    }, this.intervaloCenaMs);
+      iniciar(cena);
+      // A cena é do projeto de agora, não do que estava aberto no clique: a próxima edição se compara com este.
+      this.ultimoProjetoEnviado = projeto;
+      return;
+    }
+    // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
+    this.ultimoProjetoEnviado = projeto;
+    this.ultimaCenaEnviada = cena;
+    this.abertura.guardar(projeto, chave, cena);
+    this.publicarCena(cenaEnviavel(cena));
+    this.iniciarTexturas(cena);
+  }
+
+  private iniciarTexturas(cena: SceneSnapshot): void {
+    this.abortarTexturas?.abort();
+    const ac = new AbortController();
+    this.abortarTexturas = ac;
+    const preparo = this.prepararTexturas(cena, ac.signal)
+      .catch((erro: unknown) => {
+        if (ac.signal.aborted || (erro instanceof Error && erro.name === 'AbortError')) return;
+        diag(`texturas: preparo falhou (${String(erro)})`);
+      })
+      .finally(() => {
+        if (this.abortarTexturas === ac) this.abortarTexturas = null;
+        if (this.texturasEmPreparo === preparo) this.texturasEmPreparo = null;
+      });
+    this.texturasEmPreparo = preparo;
   }
 
   /**
-   * W8: o 1º envio vai com as `uri` `https://` (o sidecar cai no fator e avisa uma vez); quando os
-   * downloads/gravações terminam, um 2º envio com `revision + 1` leva `uri` relativa + BLAKE3. A UI
-   * não espera rede: nada aqui bloqueia o snapshot corrente. Só o desktop prepara (web congelado).
+   * W8: o 1º envio vai imediatamente com as texturas já em cache (e `uri` provisória nas pendentes);
+   * quando cada pequeno lote fica pronto (no worker), publica deltas incrementais com `revision + 1`.
+   * Fechar/trocar projeto aborta `signal` e não publica mais nada.
    */
-  private async prepararTexturas(cena: SceneSnapshot): Promise<void> {
+  private async prepararTexturas(cena: SceneSnapshot, signal: AbortSignal): Promise<void> {
     if (this.perfil !== 'desktop') return;
     const projeto = editor.project;
     const chave = this.abertura.chaveAtual();
-    const pronta = await prepararTexturasDaCena(cena, projeto);
-    // Projeto/cena mudou enquanto baixava: a próxima publicação já leva o catálogo atualizado.
-    if (!this.aberto || !this.store || this.revisao !== cena.revision) return;
-    if (pronta === cena) return;
+    const pronta = await republicarComTexturas(
+      cena,
+      projeto,
+      () => (this.aberto && this.store && !signal.aborted ? this.revisao : null),
+      (c) => {
+        if (this.ultimoProjetoEnviado === projeto) this.ultimaCenaEnviada = c;
+        this.publicarCena(cenaEnviavel({ ...c, revision: ++this.revisao }));
+      },
+      { signal, tamanhoLote: 6 },
+    );
     // W10: o cache também passa a ter a cena com as texturas definitivas (a próxima abertura envia direto).
-    if (editor.project === projeto) this.abertura.guardar(projeto, chave, pronta);
-    this.revisao += 1;
-    this.publicarCena(cenaEnviavel({ ...pronta, revision: this.revisao }));
+    if (pronta && !signal.aborted && editor.project === projeto) this.abertura.guardar(projeto, chave, pronta);
   }
 
   /** Publica a cena na sessão contando o envio (W72: mede reenvios por mudança de só `render`). */
@@ -854,6 +1059,10 @@ export class IntegracaoRenderView {
     const s = useRenderView.getState();
     const agora = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (snap.state === 'preparing') {
+      // Preparação refeita com a vista aberta (retomada depois de uma queda): o palco avisa o primeiro quadro uma vez por
+      // sessão e, sem liberar o aviso, a tela ficava em "Preparando…" com os quadros chegando. Vale a cada etapa: um
+      // quadro atrasado da conexão antiga pode gastar o aviso antes de a preparação nova esperar por ele.
+      if (this.adaptador) esquecerSessaoPrimeiroFrame(this.adaptador);
       this.preparoInicioMs ??= agora;
       const etapaAtual = snap.etapa ?? 'backend';
       if (this.preparoEtapas[this.preparoEtapas.length - 1] !== etapaAtual) {
@@ -907,30 +1116,7 @@ export class IntegracaoRenderView {
         snap.result.outputs.some((o) => o.kind === 'video' || o.format === 'png-sequence') ||
         snap.result.jobId.startsWith('video-');
       if (ehVideo) {
-        const videoCfg = renderOf(editor.project).video ?? DEFAULT_RENDER_VIDEO;
-        const framesDir = snap.result.outputs[0]?.path;
-        const fps = snap.result.outputs[0]?.fps ?? videoCfg.fps;
-        if (framesDir && this.perfil === 'desktop') {
-          if (videoCfg.outputFormat === 'png') {
-            const lang = useI18n.getState().lang;
-            useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_done_png', { dir: framesDir }) });
-          } else {
-            const cleanDir = framesDir.replace(/[\\/]+$/, '');
-            const mp4Path = `${cleanDir}.mp4`;
-            void codificarVideoMp4Host(framesDir, mp4Path, fps)
-              .then((res) => {
-                const lang = useI18n.getState().lang;
-                if (res.encoded && res.mp4Path) {
-                  useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_done_mp4', { path: res.mp4Path }) });
-                } else if (res.warning === 'ffmpeg_missing') {
-                  useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_no_ffmpeg', { dir: res.framesDir }) });
-                } else {
-                  useRenderView.setState({ videoNotice: res.error ?? traduzirI18n(lang, 'rv_video_done_png', { dir: res.framesDir }) });
-                }
-              })
-              .catch(() => undefined);
-          }
-        }
+        concluirVideo(snap.result.outputs[0], this.perfil);
       } else {
         const jobDoneAt = snap.result.finishedAt;
         const stats = snap.result.stats;

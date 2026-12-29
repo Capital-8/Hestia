@@ -5,15 +5,15 @@ import { ClienteResolucao, type WorkerLike } from '@hestia/engine/src/worker/cli
 import { projetoComPavimentos } from '@hestia/engine/src/worker/fixturePavimentos.ts';
 import type { TipoResolucao } from '@hestia/engine/src/worker/protocolo.ts';
 import { criarWorkerSimulado } from '@hestia/engine/src/worker/workerSimulado.ts';
-import { makeLevel, ProjectStore, type Id, type Project } from '@hestia/model';
+import { createEmptyProject, makeLevel, ProjectStore, type Id, type Project } from '@hestia/model';
 import { ModelScene, type Scene3DOptions } from '@hestia/render';
 import { FluxoEdicao } from '../editor/fluxoEdicao.ts';
 import { ResolucaoProgressiva } from '../editor/resolucaoAssincrona.ts';
 import { criarFonteNiveisWorker } from './montagem3dNiveis.ts';
 import { Montagem3dProgressiva, ordemDeMontagem, proximoLote, type CenaMontagem, type FonteNiveis, type FonteWorker } from './montagem3dProgressiva.ts';
 
-/** Projeto mínimo só com os ids dos níveis (a montagem só lê os níveis e a chave de conteúdo deles). */
-const projetoDeIds = (ids: Id[]): Project => ({ levels: ids.map((id, i) => ({ id, name: id, elevation: i * 3 })), elements: {} }) as unknown as Project;
+/** Projeto vazio com os níveis dados: a chave de conteúdo dos níveis lê também os tipos e as definições. */
+const projetoDeIds = (ids: Id[]): Project => ({ ...createEmptyProject(), levels: ids.map((id, i) => ({ id, name: id, elevation: i * 3 })), elements: {} }) as unknown as Project;
 /** Nível falso: a montagem só repassa o objeto à cena. */
 const nivelFalso = (id: Id): ResolvedLevel => ({ levelId: id }) as unknown as ResolvedLevel;
 const OPT: Scene3DOptions = { edges: false, shadows: false, dark: false };

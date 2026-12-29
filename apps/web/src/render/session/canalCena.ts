@@ -11,6 +11,7 @@ import { CacheCaixas, caixaDaCena, type Caixa3 } from '../camera/orbit.ts';
 import { codificarEnvioCena, decidirEnvioCena, type DecisaoEnvioCena } from './envioCenaBinario.ts';
 import { snapshotParaOFio } from './malhasCompartilhadas.ts';
 import type { RenderSessionState } from './types.ts';
+import { mensagensDeOverrides } from './overridesCena.ts';
 
 export interface AcoesCanalCena {
   estado(): RenderSessionState;
@@ -33,6 +34,8 @@ export class CanalCena {
   private seqEmVoo: number | null = null;
   private cenaPublicada: SceneSnapshot | null = null;
   private cenaAguardandoAck: SceneSnapshot | null = null;
+  private ultimoVentoJson: string | null = null;
+  private ventoPendente: Record<string, string | number | boolean> | null = null;
 
   constructor(private readonly acoes: AcoesCanalCena) {}
 
@@ -55,7 +58,7 @@ export class CanalCena {
   }
 
   temPendentes(): boolean {
-    return this.pendente !== null || this.deltas.length > 0;
+    return this.pendente !== null || this.deltas.length > 0 || this.ventoPendente !== null;
   }
 
   binarioHabilitado(): boolean {
@@ -85,6 +88,8 @@ export class CanalCena {
     this.deltas = [];
     this.cenaPublicada = null;
     this.cenaAguardandoAck = null;
+    this.ultimoVentoJson = null;
+    this.ventoPendente = null;
     this.seqEmVoo = null;
     this.hashesEmVoo = [];
     this.hashesNoBackend.clear();
@@ -102,6 +107,8 @@ export class CanalCena {
     this.seqEmVoo = null;
     this.cenaPublicada = null;
     this.cenaAguardandoAck = null;
+    this.ultimoVentoJson = null;
+    this.ventoPendente = null;
     this.caixas.limpar();
   }
 
@@ -112,8 +119,9 @@ export class CanalCena {
   definir(cena: SceneSnapshot): void {
     const estado = this.acoes.estado();
     if (estado === 'idle') {
+      const mesmasEntidades = this.cena !== null && this.cena.entities === cena.entities;
       this.cena = cena;
-      this.caixa = caixaDaCena(cena, this.caixas);
+      if (!mesmasEntidades) this.caixa = caixaDaCena(cena, this.caixas);
       this.acoes.notificar();
       return;
     }
@@ -123,8 +131,9 @@ export class CanalCena {
       return;
     }
     const anterior = this.cenaPublicada;
+    const mesmasEntidades = this.cena !== null && this.cena.entities === cena.entities;
     this.cena = cena;
-    this.caixa = caixaDaCena(cena, this.caixas);
+    if (!mesmasEntidades) this.caixa = caixaDaCena(cena, this.caixas);
     if (this.seqEmVoo !== null) {
       // `PROTOCOLO §1.5`: outra mensagem de cena com blobs aguarda ack — coalescer até liberar.
       this.cenaAguardandoAck = cena;
@@ -132,7 +141,45 @@ export class CanalCena {
       return;
     }
     this.publicarEntre(anterior, cena);
+    this.enviarVentoPendente();
     this.acoes.notificar();
+  }
+
+  /**
+   * Atualiza só o override do vento (`__hestia_wind.params`) na cena local e no backend quando a prévia está de pé: não
+   * remonta a cena, não mexe na revisão nem reenvia geometria. Parâmetros iguais não geram mensagem.
+   */
+  definirParametrosVento(params: Record<string, string | number | boolean>): void {
+    const json = JSON.stringify(params);
+    if (json === this.ultimoVentoJson) return;
+    this.ultimoVentoJson = json;
+    if (this.cena) {
+      const atual = this.cena.overrides['__hestia_wind'];
+      this.cena = {
+        ...this.cena,
+        overrides: { ...this.cena.overrides, __hestia_wind: { ...(atual ?? {}), params: { ...params } } },
+      };
+    }
+    if (this.pendente) {
+      const atual = this.pendente.overrides['__hestia_wind'];
+      this.pendente = {
+        ...this.pendente,
+        overrides: { ...this.pendente.overrides, __hestia_wind: { ...(atual ?? {}), params: { ...params } } },
+      };
+    }
+    const estado = this.acoes.estado();
+    if (estado === 'preview' || estado === 'paused') {
+      this.acoes.enviar({ t: 'overrides.set', materialId: '__hestia_wind', override: { params: { ...params } } });
+    } else if (estado !== 'idle') {
+      this.ventoPendente = { ...params };
+    }
+  }
+
+  private enviarVentoPendente(): void {
+    const params = this.ventoPendente;
+    if (!params) return;
+    this.ventoPendente = null;
+    this.acoes.enviar({ t: 'overrides.set', materialId: '__hestia_wind', override: { params: { ...params } } });
   }
 
   /** Confirmação de mensagem numerada do backend; libera coalescimento e consolida hashes enviados. */
@@ -277,6 +324,7 @@ export class CanalCena {
       }
     }
     this.deltas = [];
+    this.enviarVentoPendente();
     this.acoes.notificar();
   }
 
@@ -292,6 +340,7 @@ export class CanalCena {
   }
 
   private publicarEntre(anterior: SceneSnapshot | null, cena: SceneSnapshot): void {
+    if (anterior) for (const m of mensagensDeOverrides(anterior, cena)) this.acoes.enviar(m);
     const decisao = decidirEnvioCena(anterior, cena);
     // `noop`: conteúdo idêntico ao que o backend já tem. Nada vai ao fio (delta vazio é proibido) e a revisão aplicada
     // continua a do backend — antes `cenaPublicada` avançava aqui e o still pinava uma revisão que o backend nunca viu.
@@ -313,6 +362,8 @@ export class CanalCena {
     forcarJson: boolean,
   ): void {
     const usarBinario = !forcarJson && this.binarioAtivo && Boolean(this.acoes.enviarBinario);
+    // O motor solta a malha sem nenhuma entidade (última planta apagada): só segue conhecida a que a cena publicada usa.
+    if (this.cenaPublicada) esquecerHashesSoltos(this.hashesNoBackend, this.cenaPublicada);
     const pacote = codificarEnvioCena(decisao, usarBinario, this.hashesNoBackend);
     if (pacote.fallbackJson) {
       this.binarioAtivo = false;
@@ -353,4 +404,9 @@ export class CanalCena {
   private enviarResync(): void {
     this.acoes.enviar({ t: 'scene.resync', reason: 'base_revision_mismatch' });
   }
+}
+
+function esquecerHashesSoltos(conhecidos: Set<string>, publicada: SceneSnapshot): void {
+  const emUso = new Set(publicada.entities.map((entidade) => entidade.mesh?.hash));
+  for (const hash of conhecidos) if (!emUso.has(hash)) conhecidos.delete(hash);
 }

@@ -1,4 +1,4 @@
-import type { Eixo, FacePeca, Familia, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
+import type { Corpo, Eixo, FacePeca, Familia, InteriorInstanciaQuadro, Lang, MapeamentoTexturaPeca, ModuloQuadro, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
 import type { CorpoResolvido, LigacaoResolvida, SimboloResolvido } from './corposTipos.ts';
 import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
@@ -39,6 +39,20 @@ export interface AcabamentoFaceResolvido {
   giro: 0 | 90 | 180 | 270;
 }
 
+/** Peça curva resolvida (0.3.0, etapa E): medidas em METROS e o ângulo em RADIANOS. */
+export interface CurvaPecaResolvida {
+  /** Raio da linha neutra (m). */
+  raio: number;
+  /** Ângulo total do arco (rad). */
+  angulo: number;
+  /** Largura da tira (m). */
+  largura: number;
+  /** Desenvolvimento do arco: `raio × angulo` (m). */
+  arco: number;
+  /** Sobra de fita por aresta curva (m); ausente = sobra padrão da lista. */
+  sobraFita?: number;
+}
+
 export interface PecaResolvida {
 
   /** Id da peça na família (várias peças repetidas compartilham o id e diferem em `indice`). */
@@ -61,12 +75,16 @@ export interface PecaResolvida {
   contorno: number[] | null;
   /** Inclinação da chapa em RADIANOS em torno do eixo `u` na borda `v = 0` (ver `Peca.inclinacao`); ausente = reta. */
   inclinacao?: number;
+  /** Peça laminada/MDF flexível dobrada em arco (`Peca.curva`); ausente = peça plana. */
+  curva?: CurvaPecaResolvida;
   /** Id de material do projeto ou id de chapa já resolvido (valor do parâmetro). Aparência visual da peça. */
   material: string | null;
   /** Chapa de PRODUÇÃO (0.2.9). `null` = peça de material livre, como antes. */
   chapa: string | null;
   /** Aparência por face (0.2.9); face ausente herda `material`. */
   faces?: Partial<Record<FacePeca, AcabamentoFaceResolvido>>;
+  /** Escala (metros) e rotação (graus) da textura por peça (0.2.9); ausente = padrão do material. */
+  mapeamento?: MapeamentoTexturaPeca;
   fita: { n?: string; s?: string; l?: string; o?: string } | null;
   veio: 'a' | 'b' | 'livre' | null;
   grupo: string | null;
@@ -105,6 +123,16 @@ export interface EntradaResolucao {
   biblioteca?: (id: string) => Familia | undefined;
   /** Interno: profundidade de aninhamento corrente (limite `LIMITE_ANINHAMENTO`). */
   profundidade?: number;
+  /** Idioma do projeto (textos padrão das placas); ausente = português. */
+  lang?: Lang;
+  /** Altura do teto (mm) usada nas hastes da montagem suspensa; ausente = 2800 mm. */
+  tetoMm?: number;
+  /** Módulos DIN da instância do quadro de distribuição (corpos gerados um por módulo quando mostrarInterior). */
+  modulosQuadro?: readonly ModuloQuadro[];
+  /** Trilhos, barramentos, pentes e ligações internas da instância do quadro (ficha elet-quadro-trilhos). */
+  interiorQuadro?: InteriorInstanciaQuadro;
+  /** Corpos 3D do fluxo dos circuitos do quadro (ficha elet-quadro-fluxo), já na geometria local da família. */
+  fluxoCorpos?: readonly Corpo[];
 }
 
 export interface ResolucaoFamilia {

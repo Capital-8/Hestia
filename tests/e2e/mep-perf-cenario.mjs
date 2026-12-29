@@ -34,8 +34,8 @@ export async function instalarAjudantes(page) {
   });
 }
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const AGUA = 'fam_krona_soldavel_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const AGUA = 'fam_pvc_soldavel_tubo_corte';
 
 /** Traça uma fila (tronco com N trechos de 3 m e ramais em L pelo meio de cada trecho) no nível ativo; devolve o que sobrou de aviso. */
 async function tracarFila(page, { familia, dnTronco, dnRamal, y0, z, sinalRamal }) {
@@ -71,7 +71,7 @@ export async function montarCenario(page, { pavimentos = 4, filasEsgoto = 3, fil
   const avisos = [];
   await page.evaluate(({ pavimentos }) => {
     const { editor, model, engine } = window.__hestia;
-    for (const id of ['fam_krona_esgoto_tubo_corte', 'fam_krona_soldavel_tubo_corte']) void id;
+    for (const id of ['fam_pvc_esgoto_tubo_corte', 'fam_pvc_soldavel_tubo_corte']) void id;
     for (let i = 1; i < pavimentos; i++) editor.store.exec({ type: 'upsertLevel', level: model.makeLevel({ id: `lv_${i}`, name: `Pav. ${i}`, elevation: 3 * i }) });
   }, { pavimentos });
   const niveis = await page.evaluate(() => window.__hestia.editor.project.levels.map((l) => l.id));

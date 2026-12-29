@@ -45,10 +45,10 @@ fn main() {
         let _ = graph.run_frame(&scene, &scene.camera, &settings).unwrap();
     }
     let orbit: f64 = s("--orbit").map(|v| v.parse().unwrap()).unwrap_or(0.0);
-    let cam0 = scene.camera.clone();
+    let cam0 = scene.camera;
     for i in 0..frames {
         let t = Instant::now();
-        let mut cam = cam0.clone();
+        let mut cam = cam0;
         if orbit != 0.0 {
             let a = ((i as f64) * orbit.to_radians()) as f32;
             let (dx, dy) = (cam.target.x - cam.position.x, cam.target.y - cam.position.y);
@@ -74,6 +74,12 @@ fn main() {
     let mut f = last.unwrap();
     // `--repouso`: a prévia que se vê no app com a câmera parada (mesma escada `RefinoRepouso` do laço ao vivo).
     if a.iter().any(|x| x == "--repouso") {
+        // Espera a compilação fria em segundo plano do `idle_rt` sem sobrecarregar a fila da GPU.
+        let wait_t0 = Instant::now();
+        while graph.idle_rt_compiling() && wait_t0.elapsed().as_secs() < 120 {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            let _ = graph.run_frame(&scene, &cam0, &settings);
+        }
         let cfg = RefinoConfig::from_quality(&settings.quality);
         let mut escada = RefinoRepouso::novo();
         let inicio = Instant::now();
@@ -104,11 +110,13 @@ fn main() {
         }
         let media = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
         println!(
-            "repouso quadros={} raios={} ms_inicio={:.1} ms_fim={:.1} total_s={:.1}",
+            "repouso quadros={} raios={} ms_inicio={:.1} ms_fim={:.1} ms_max={:.1} acima70={} total_s={:.1}",
             ms.len(),
             graph.idle_rt_frames(),
             media(&ms[..ms.len().min(60)]),
             media(&ms[ms.len().saturating_sub(60)..]),
+            ms.iter().copied().fold(0.0, f64::max),
+            ms.iter().filter(|&&q| q > 70.0).count(),
             inicio.elapsed().as_secs_f64()
         );
         let pronto = ultimo.expect("prévia em repouso sem pixels");

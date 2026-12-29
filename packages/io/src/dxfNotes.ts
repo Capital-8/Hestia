@@ -2,7 +2,7 @@ import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dime
 import { resolveAngularDimension } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfTextEntity } from './dxfDoc.ts';
-import { dxfPatternLines, type DxfHatchEntity } from './dxfHatch.ts';
+import { dxfHatchPatterns, type DxfHatchEntity } from './dxfHatch.ts';
 
 /** Camadas das anotações da planta (decisão 0019): cotas em LINE e TEXT; textos livres em TEXT. */
 export const DXF_LAYER_COTAS = 'COTAS';
@@ -38,12 +38,23 @@ export interface DxfNotes {
  * pela orientação da etiqueta. Mesma aproximação de tamanho do desenho na prancha (`convert.ts`), para o contorno da
  * família de esquadria sair também no DXF (antes só o texto saía).
  */
+const larguraTextoCaixaMm = (texto: string, sizeMm: number): number => {
+  let em = 0;
+  for (const ch of texto) {
+    if (ch === ' ' || ch === '.' || ch === ',') em += 0.28;
+    else if (ch === 'Ø' || ch === 'ø') em += 0.78;
+    else if (ch >= 'A' && ch <= 'Z') em += 0.67;
+    else em += 0.56;
+  }
+  return em * sizeMm;
+};
+
 export function tagBadgePolyline(p: Project, tag: Pick<ElementTag, 'at' | 'orientation' | 'familyId' | 'property'>, value: string, mPerMm: number): { pts: DxfPoint[]; closed: boolean; layer: string } | null {
   const family = tagFamilyFor(p.settings, tag);
   if (family.shape === 'none' || value === '') return null;
   const size = family.textMm * mPerMm;
   const lines = value.split('\n');
-  const textW = Math.max(1, ...lines.map((s) => s.length)) * size * 0.62;
+  const textW = Math.max(size * 0.2, ...lines.map((s) => larguraTextoCaixaMm(s, size)));
   const textH = lines.length * size * 1.15;
   const local: DxfPoint[] = [];
   if (family.shape === 'circle') {
@@ -172,9 +183,23 @@ export function notesDxfOf(p: Project, levelId: Id, scale: number, planId?: Id):
     }
     if (value) {
       const family = tagFamilyFor(p.settings, tag);
-      out.texts.push({ at: tag.at, text: value, height: family.textMm * mPerMm, rotation: tag.orientation === 'vertical' ? 90 : 0, layer: DXF_LAYER_ETIQUETAS });
+      const rot = tag.orientation === 'vertical' ? 90 : 0;
+      const rad = (rot * Math.PI) / 180;
+      const size = family.textMm * mPerMm;
+      const lines = value.split('\n');
+      const lineH = size * 1.15;
       const badge = tagBadgePolyline(p, tag, value, mPerMm);
       if (badge) (out.polylines ??= []).push(badge);
+      lines.forEach((line, i) => {
+        const dy = lines.length > 1 ? ((lines.length - 1) / 2 - i) * lineH : 0;
+        out.texts.push({
+          at: { x: tag.at.x - dy * Math.sin(rad), y: tag.at.y + dy * Math.cos(rad) },
+          text: line,
+          height: size,
+          rotation: rot,
+          layer: DXF_LAYER_ETIQUETAS,
+        });
+      });
     }
   }
   return { ...out, ...regionsDxfOf(p, own ? own.detailRegions : level?.detailRegions ?? [], scale) };
@@ -197,16 +222,17 @@ export function regionsDxfOf(p: Project, regions: readonly DetailRegion[], scale
     if (type.background !== null && type.background !== 'paper' && type.hatch !== 'solid') hatches.push({ kind: 'hatch', loops, pattern: 'SOLID', solid: true, ...rgb(type.background) });
     if (type.hatch === 'solid') hatches.push({ kind: 'hatch', loops, pattern: 'SOLID', solid: true, ...rgb(type.hatchColor) });
     else if (type.hatch !== 'none') {
-      const lines = dxfPatternLines(type.hatch, type.hatchSpacingMm * mPerMm);
-      if (lines.length) hatches.push({ kind: 'hatch', loops, pattern: `HESTIA_${type.hatch.toUpperCase()}`, angle: type.hatchAngleDeg, lines, ...rgb(type.hatchColor) });
+      for (const h of dxfHatchPatterns(type.hatch, type.hatchSpacingMm * mPerMm, type.hatchAngleDeg)) {
+        hatches.push({ kind: 'hatch', loops, pattern: h.pattern, scale: h.scale, angle: type.hatchAngleDeg, lines: h.lines, ...rgb(type.hatchColor) });
+      }
     }
   }
   return { regions: rings, ...(hatches.length ? { hatches } : {}) };
 }
 
 /**
- * Texto para o grupo 1 do DXF: o que não é ASCII visível vira `\U+XXXX`. O AutoCAD lê o R2000 (AC1015) em ANSI (com
- * `$DWGCODEPAGE` ANSI_1252), então o UTF-8 cru sairia como dois caracteres por acento; e uma quebra de linha no valor
+ * Texto para o grupo 1 do DXF: o que não é ASCII visível vira `\U+XXXX`. O AutoCAD lê o R2000 (AC1015) em página de código legada (com
+ * `$DWGCODEPAGE` da página 1252), então o UTF-8 cru sairia como dois caracteres por acento; e uma quebra de linha no valor
  * partiria o par código/valor do arquivo. O `\U+XXXX` é lido por todas as versões do AutoCAD.
  */
 export function dxfEscapeText(text: string): string {

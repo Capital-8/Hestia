@@ -155,8 +155,8 @@ describe('folha com material próprio (leafMaterialId) na seção', () => {
   it('corte: a folha de alumínio leva a hachura do alumínio, e o batente segue com a de madeira', () => {
     const h = hachuras(comFolha('mat_aluminio'));
     // Linha oculta de prancha: a hachura é o cinza neutro; o material aparece no tipo do padrão.
-    expect(h).toContainEqual({ kind: 'solid', color: '#454649' });
-    expect(h).toContainEqual({ kind: 'diagonal', color: '#454649' });
+    expect(h).toContainEqual({ kind: 'aluminum', color: '#454649' });
+    expect(h).toContainEqual({ kind: 'timber', color: '#454649' });
   });
 
   it('sem leafMaterialId, a folha segue o batente: nenhuma hachura de alumínio (regressão)', () => {

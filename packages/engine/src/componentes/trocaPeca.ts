@@ -1,6 +1,7 @@
 import {
   familiaDaBiblioteca,
   isComponent,
+  projetoParaEnsaio,
   ProjectStore,
   type Command,
   type Component,
@@ -80,7 +81,7 @@ export function pecasCompativeis(p: Project, componenteId: Id): PecaCompativel[]
 }
 
 function testarComandosNoRascunho(p: Project, comandos: readonly Command[]): string | null {
-  const rascunho = new ProjectStore(p);
+  const rascunho = new ProjectStore(projetoParaEnsaio(p));
   try {
     for (const c of comandos) rascunho.exec(c);
     return null;
@@ -155,7 +156,7 @@ export function planejarTrocaDePeca(p: Project, componenteId: Id, novaFamiliaId:
       }
       const nA = ehInicio ? novaPonta : t.a;
       const nB = ehInicio ? t.b : novaPonta;
-      const tuboAtualizado = trechoDeTubo(nA, nB, { id: t.comp.familyId }, t.dn, { id: t.comp.id, levelId: t.comp.levelId });
+      const tuboAtualizado = trechoDeTubo(nA, nB, { id: t.comp.familyId }, t.dn, { id: t.comp.id, levelId: t.comp.levelId, giroAtual: t.comp.inclinacao?.[1] });
       if (!tuboAtualizado) return { ok: false, recusa: 'incompativel', motivo: 'Não foi possível ajustar o trecho conectado.', comandos: [], alertas: [] };
       patchTubos.push({
         type: 'updateComponent',
@@ -192,7 +193,7 @@ export function planejarTrocaDePeca(p: Project, componenteId: Id, novaFamiliaId:
   for (const perna of pernas) {
     if (perna.viz) comandos.push({ type: 'disconnectComponents', a: el.id, ligacaoA: perna.lig.id });
   }
-  const rascunhoDescon = new ProjectStore(p);
+  const rascunhoDescon = new ProjectStore(projetoParaEnsaio(p));
   for (const c of comandos) rascunhoDescon.exec(c);
   const sistemasApagados = new Set<Id>(
     [...sistemasOriginais.keys()].filter((sid) => !rascunhoDescon.project.sistemasMep?.[sid]),
@@ -270,7 +271,7 @@ export function reaplicarTipo(p: Project, tipoOuElementoId?: Id): PlanoReaplicar
   }
 
   const rede = coletarRede(p, sementes);
-  const store = new ProjectStore(p);
+  const store = new ProjectStore(projetoParaEnsaio(p));
   const comandos: Command[] = [];
   const alertas: string[] = [];
   let trocadas = 0;

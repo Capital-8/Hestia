@@ -1,6 +1,8 @@
 import {
   CONEXOES_POR_DOMINIO,
   diagnosticarRede,
+  familiasAlternativasDaSerie,
+  familiasDeReducaoEspeciais,
   regrasDoTubo,
   tipoDaFamiliaDeTubo,
   TIPOS_TUBULACAO,
@@ -25,7 +27,7 @@ function familiaExiste(p: Project, id: string): Familia | null {
 function hidratarFamilias(p: Project, famId: Id, dom: string): Project {
   const regras = regrasDoTubo(famId, dom);
   let extra: Record<string, Familia> | null = null;
-  for (const id of [famId, ...(regras ? Object.values(regras) : [])]) {
+  for (const id of [famId, ...(regras ? Object.values(regras) : []), ...(regras ? familiasDeReducaoEspeciais(regras.tubo) : []), ...(regras ? familiasAlternativasDaSerie(regras.tubo) : [])]) {
     if (!id || p.componentFamilies?.[id] !== undefined) continue;
     const f = familiaDaBiblioteca(id);
     if (f) (extra ??= {})[id] = f;

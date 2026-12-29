@@ -1,6 +1,7 @@
 import type { Familia } from '@hestia/model';
 import type { ResolucaoFamilia } from '@hestia/engine';
 import type { PropInput } from './ifcProperties.ts';
+import { indiceDoPredefinido } from './ifcEnums.ts';
 
 /*
  * MEP no IFC4: `PredefinedType`, tipo IFC e os conjuntos padrão (`Pset_*Common`). O exportador já escreve o produto com a
@@ -10,7 +11,7 @@ import type { PropInput } from './ifcProperties.ts';
  *   cobre as famílias da biblioteca MEP e, por último, dá um valor genérico seguro por classe.
  * - `IfcTypeObject`: uma entrada por família + tipo, ligada às ocorrências por `IFCRELDEFINESBYTYPE`; sem tipo IFC para a
  *   classe (mobiliário etc.) nada é escrito.
- * - `Pset_*TypeCommon` no tipo: `Reference` (id da família) e, quando o parâmetro existe, `NominalDiameter` (mm).
+ * - `Pset_*TypeCommon` no tipo (`HasPropertySets`): `Reference` (id da família); o que é nosso vai em `Hestia_Tipo`.
  *
  * Tudo é opcional: classe sem tipo/pset e família sem `PredefinedType` continuam saindo exatamente como antes.
  */
@@ -26,6 +27,7 @@ const TIPO_DA_CLASSE: Readonly<Record<string, string>> = {
   IFCCABLESEGMENT: 'IFCCABLESEGMENTTYPE',
   IFCSANITARYTERMINAL: 'IFCSANITARYTERMINALTYPE',
   IFCLIGHTFIXTURE: 'IFCLIGHTFIXTURETYPE',
+  IFCAUDIOVISUALAPPLIANCE: 'IFCAUDIOVISUALAPPLIANCETYPE',
   IFCOUTLET: 'IFCOUTLETTYPE',
   IFCSWITCHINGDEVICE: 'IFCSWITCHINGDEVICETYPE',
   IFCAIRTERMINAL: 'IFCAIRTERMINALTYPE',
@@ -57,6 +59,7 @@ const PSET_DA_CLASSE: Readonly<Record<string, string>> = {
   IFCCABLESEGMENT: 'Pset_CableSegmentTypeCommon',
   IFCSANITARYTERMINAL: 'Pset_SanitaryTerminalTypeCommon',
   IFCLIGHTFIXTURE: 'Pset_LightFixtureTypeCommon',
+  IFCAUDIOVISUALAPPLIANCE: 'Pset_AudioVisualApplianceTypeCommon',
   IFCOUTLET: 'Pset_OutletTypeCommon',
   IFCSWITCHINGDEVICE: 'Pset_SwitchingDeviceTypeCommon',
   IFCAIRTERMINAL: 'Pset_AirTerminalTypeCommon',
@@ -74,8 +77,11 @@ const PSET_DA_CLASSE: Readonly<Record<string, string>> = {
   IFCJUNCTIONBOX: 'Pset_JunctionBoxTypeCommon',
   IFCPROTECTIVEDEVICE: 'Pset_ProtectiveDeviceTypeCommon',
   IFCELECTRICAPPLIANCE: 'Pset_ElectricApplianceTypeCommon',
-  IFCBUILDINGELEMENTPROXY: 'Pset_BuildingElementProxyTypeCommon',
+  IFCBUILDINGELEMENTPROXY: 'Pset_BuildingElementProxyCommon',
 };
+
+/** Classes cujo `Pset_*TypeCommon` do IFC4 tem `NominalDiameter`; nas demais o diâmetro vai no conjunto `Hestia_`. */
+const DIAMETRO_NO_PADRAO = new Set(['IFCPIPESEGMENT']);
 
 /** `PredefinedType` de `IfcWasteTerminal` (IFC4) pelo papel do ralo/caixa, lido do id da família. */
 function predefinidoDeTerminalDeResiduo(id: string): string | undefined {
@@ -87,11 +93,33 @@ function predefinidoDeTerminalDeResiduo(id: string): string | undefined {
   return undefined;
 }
 
-/** `PredefinedType` de `IfcCableCarrierFitting` (IFC4) pelo id da curva, luva ou junção. */
+/** `PredefinedType` de `IfcCableCarrierFitting` (IFC4) pelo id da curva, luva, redução ou junção. */
 function predefinidoDeConexaoDeEletroduto(id: string): string | undefined {
+  if (/cruzamento|cross/.test(id)) return 'CROSS';
   if (/curva|bend/.test(id)) return 'BEND';
-  if (/luva|conector|connector/.test(id)) return 'NOTDEFINED';
-  if (/juncao|junction|_te$|_te_|tee/.test(id)) return 'JUNCTION';
+  if (/reducao|redução/.test(id)) return 'REDUCER';
+  if (/juncao|junction|_te$|_te_|tee/.test(id)) return 'TEE';
+  if (/luva|conector|connector|bucha|arruela|abra/ .test(id)) return 'USERDEFINED';
+  if (/suporte|tirante|ponteira/.test(id)) return 'USERDEFINED';
+  return undefined;
+}
+
+/** `PredefinedType` de `IfcPipeFitting` (IFC4) pelo papel da conexão no id da família. */
+function predefinidoDeConexaoDeTubo(id: string): string | undefined {
+  if (/curva|joelho|bend/.test(id)) return 'BEND';
+  if (/reducao|redução|adaptador|transition/.test(id)) return 'TRANSITION';
+  if (/luva|uniao|união|conector|connector/.test(id)) return 'CONNECTOR';
+  if (/te|juncao|junção|junction/.test(id)) return 'JUNCTION';
+  if (/tampao|tampão/.test(id)) return 'OBSTRUCTION';
+  return undefined;
+}
+
+/** `PredefinedType` de `IfcDuctFitting` (IFC4) pelo id da peça. */
+function predefinidoDeConexaoDeDuto(id: string): string | undefined {
+  if (/curva|bend/.test(id)) return 'BEND';
+  if (/reducao|redução/.test(id)) return 'TRANSITION';
+  if (/te|juncao|junção|junction/.test(id)) return 'JUNCTION';
+  if (/luva|uniao|união|conector|connector/.test(id)) return 'CONNECTOR';
   return undefined;
 }
 
@@ -133,6 +161,10 @@ const PREDEFINIDO_DA_FAMILIA: Readonly<Record<string, string>> = {
   fam_sensor_presenca: 'MOVEMENTSENSOR',
   fam_inc_detector_fumaca: 'SMOKESENSOR',
   fam_inc_detector_temperatura: 'HEATSENSOR',
+  // Gás e suporte no preventivo (0.3.0): proxy com tipo declarado pelo usuário.
+  fam_inc_abrigo_gas: 'USERDEFINED',
+  fam_inc_ventilacao_permanente: 'USERDEFINED',
+  fam_inc_suporte_extintor: 'USERDEFINED',
   // Reservatórios (IfcTankTypeEnum).
   fam_caixa_dagua: 'STORAGE',
   // Equipamentos hidráulicos.
@@ -144,7 +176,42 @@ const PREDEFINIDO_DA_FAMILIA: Readonly<Record<string, string>> = {
   // Ar (IfcAirTerminalTypeEnum).
   fam_difusor_quadrado: 'DIFFUSER',
   fam_difusor_redondo: 'DIFFUSER',
+  fam_difusor_teto: 'DIFFUSER',
   fam_grelha: 'GRILLE',
+  // Eletrodomésticos e equipamentos (IfcElectricApplianceTypeEnum e AudioVisualApplianceTypeEnum).
+  fam_geladeira: 'REFRIGERATOR',
+  fam_fogao: 'ELECTRICCOOKER',
+  fam_cooktop: 'ELECTRICCOOKER',
+  fam_forno_embutido: 'USERDEFINED',
+  fam_microondas: 'MICROWAVE',
+  fam_lava_loucas: 'DISHWASHER',
+  fam_maquina_lavar: 'WASHINGMACHINE',
+  fam_coifa: 'USERDEFINED',
+  fam_ar_split: 'USERDEFINED',
+  fam_tv: 'DISPLAY',
+  fam_split_evaporadora: 'USERDEFINED',
+  // Medição, relógios, som e aterramento.
+  fam_medidor: 'ENERGYMETER',
+  fam_caixa_medicao: 'USERDEFINED',
+  fam_relogio_teto: 'USERDEFINED',
+  fam_relogio_parede: 'USERDEFINED',
+  fam_saida_som_teto: 'SPEAKER',
+  fam_saida_som_parede: 'SPEAKER',
+  fam_haste_aterramento: 'USERDEFINED',
+  // Alarme e sensores.
+  fam_campainha: 'BELL',
+  fam_cigarra: 'BELL',
+  fam_tomada_campainha: 'BELL',
+  fam_sensor_presenca_placa: 'MOVEMENTSENSOR',
+  // Louças sanitárias (IfcSanitaryTerminalTypeEnum).
+  fam_cuba_inox: 'SINK',
+  fam_cuba_embutir: 'SINK',
+  fam_vaso_sanitario: 'TOILETPAN',
+  fam_lavatorio: 'WASHHANDBASIN',
+  fam_ralo: 'USERDEFINED',
+  fam_banheira_embutir: 'BATH',
+  fam_banheira_apoio: 'BATH',
+  fam_ducha_teto: 'SHOWER',
 };
 
 /** `PredefinedType` genérico por classe quando a família não diz nada (valor seguro do enum IFC4). */
@@ -179,22 +246,37 @@ const PREDEFINIDO_DA_CLASSE: Readonly<Record<string, string>> = {
 
 /** Famílias MEP com id próprio: o `PredefinedType` do tipo enriquece o registro, sem mudar a classe. */
 function predefinidoPorId(familia: Familia, classe: string): string | undefined {
+  const daFamilia = PREDEFINIDO_DA_FAMILIA[familia.id];
+  if (daFamilia !== undefined) return daFamilia;
   if (classe === 'IFCVALVE') return /retencao|reten\u00e7\u00e3o|check/i.test(familia.id) ? 'CHECKVALVE' : 'ISOLATING';
-  if (classe === 'IFCCABLECARRIERSEGMENT') return /eletrocalha|bandeja/i.test(familia.id) ? 'CABLELADDERSEGMENT' : 'CONDUITSEGMENT';
+  if (classe === 'IFCCABLECARRIERSEGMENT') return /eletrocalha|bandeja|leito_cabos/i.test(familia.id) ? 'CABLELADDERSEGMENT' : 'CONDUITSEGMENT';
   if (classe === 'IFCWASTETERMINAL') return predefinidoDeTerminalDeResiduo(familia.id);
   if (classe === 'IFCCABLECARRIERFITTING') return predefinidoDeConexaoDeEletroduto(familia.id);
+  if (classe === 'IFCPIPEFITTING') return predefinidoDeConexaoDeTubo(familia.id);
+  if (classe === 'IFCDUCTFITTING') return predefinidoDeConexaoDeDuto(familia.id);
   if (classe === 'IFCFLOWMETER') return 'WATERMETER';
   if (classe === 'IFCSTACKTERMINAL') return 'COWL';
   if (classe === 'IFCPROTECTIVEDEVICE') return 'CIRCUITBREAKER';
-  return PREDEFINIDO_DA_FAMILIA[familia.id];
+  if (classe === 'IFCMEMBER') return 'MEMBER';
+  if (classe === 'IFCPLATE') return 'SHEET';
+  return undefined;
 }
 
-/** `PredefinedType` da ocorrência: o da família, o da tabela por id ou o genérico da classe. */
+/**
+ * `PredefinedType` da ocorrência: o da família, o da tabela por id ou o genérico da classe. Quando não há valor
+ * adequado no enum IFC4, devolve `USERDEFINED` (o `ObjectType`/`ElementType` leva o id da família), nunca `NOTDEFINED`.
+ */
 export function predefinidoDoComponente(familia: Familia | undefined, classe: string): string | undefined {
   const declarado = familia?.ifc?.tipoPredefinido;
-  if (declarado) return declarado;
+  if (declarado !== undefined) {
+    if (declarado !== 'NOTDEFINED' && /^[A-Z][A-Z_]*$/.test(declarado)) return declarado;
+    return indiceDoPredefinido(classe) === undefined ? undefined : 'USERDEFINED';
+  }
   const porId = familia ? predefinidoPorId(familia, classe) : undefined;
-  return porId ?? PREDEFINIDO_DA_CLASSE[classe];
+  const bruto = porId ?? PREDEFINIDO_DA_CLASSE[classe];
+  if (indiceDoPredefinido(classe) === undefined) return bruto;
+  if (bruto === undefined || bruto === 'NOTDEFINED') return 'USERDEFINED';
+  return bruto;
 }
 
 /** Classe do `IfcTypeObject` para a classe da ocorrência (sem tipo IFC, `undefined`). */
@@ -213,16 +295,26 @@ function medida(res: ResolucaoFamilia, nome: string): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
 }
 
-/**
- * Propriedades do `Pset_*TypeCommon`: `Reference` é o id da família (IfcIdentifier); os diâmetros nominais vêm do meio
- * resolvido em milímetros e só entram nas classes em que o IFC4 os define (tubo, conexão de tubo e válvula).
- */
+/** Diâmetro nominal (mm) das classes hidráulicas que o têm, ou `undefined`. */
+function diametroNominal(classe: string, res: ResolucaoFamilia): [string, PropInput] | undefined {
+  if (!['IFCPIPESEGMENT', 'IFCPIPEFITTING', 'IFCVALVE'].includes(classe)) return undefined;
+  const dn = medida(res, 'DN') ?? medida(res, 'DNs') ?? medida(res, 'DNr');
+  return dn === undefined ? undefined : ['NominalDiameter', { ifc: 'IFCPOSITIVELENGTHMEASURE', value: dn }];
+}
+
+/** Propriedades do padrão no tipo: `Reference` é o id da família (IfcIdentifier) e, no tubo, o diâmetro nominal (mm). */
 export function propriedadesComuns(classe: string, familia: Familia, res: ResolucaoFamilia): Array<[string, PropInput]> {
   const props: Array<[string, PropInput]> = [['Reference', familia.id]];
-  if (['IFCPIPESEGMENT', 'IFCPIPEFITTING', 'IFCVALVE'].includes(classe)) {
-    const dn = medida(res, 'DN') ?? medida(res, 'DNs') ?? medida(res, 'DNr');
-    if (dn !== undefined) props.push(['NominalDiameter', { ifc: 'IFCPOSITIVELENGTHMEASURE', value: dn }]);
-  }
+  const dn = diametroNominal(classe, res);
+  if (dn && DIAMETRO_NO_PADRAO.has(classe)) props.push(dn);
+  return props;
+}
+
+/** Propriedades nossas do tipo (fora do padrão), para o conjunto `Hestia_Tipo`. */
+export function propriedadesProprias(classe: string, res: ResolucaoFamilia): Array<[string, PropInput]> {
+  const props: Array<[string, PropInput]> = [];
+  const dn = diametroNominal(classe, res);
+  if (dn && !DIAMETRO_NO_PADRAO.has(classe)) props.push(dn);
   if (classe === 'IFCLIGHTFIXTURE') {
     const fluxo = medida(res, 'fluxoLuminoso');
     const temperatura = medida(res, 'temperaturaCor');

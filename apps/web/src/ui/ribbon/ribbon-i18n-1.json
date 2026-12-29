@@ -104,12 +104,12 @@
     "pl": "Właściwości po prawej"
   },
   {
-    "pt": "Alterna o lado das propriedades entre a esquerda (padrão do Revit) e a direita.",
-    "es": "Alterna el lado de las propiedades entre la izquierda (valor predeterminado de Revit) y la derecha.",
-    "de": "Wechselt die Eigenschaften zwischen links (Revit-Standard) und rechts.",
-    "fr": "Bascule les propriétés entre la gauche (valeur par défaut de Revit) et la droite.",
-    "it": "Alterna il lato delle proprietà tra sinistra (predefinito di Revit) e destra.",
-    "pl": "Przełącza położenie właściwości między lewą (domyślnie w Revit) a prawą stroną."
+    "pt": "Alterna o lado das propriedades entre a esquerda (padrão) e a direita.",
+    "es": "Alterna el lado de las propiedades entre la izquierda (valor predeterminado) y la derecha.",
+    "de": "Wechselt die Eigenschaften zwischen links (Standard) und rechts.",
+    "fr": "Bascule les propriétés entre la gauche (valeur par défaut) et la droite.",
+    "it": "Alterna il lato delle proprietà tra sinistra (predefinito) e destra.",
+    "pl": "Przełącza położenie właściwości między lewą (domyślnie) a prawą stroną."
   },
   {
     "pt": "Etiquetar todos",
@@ -152,12 +152,12 @@
     "pl": "Przeglądarka po prawej"
   },
   {
-    "pt": "Alterna o lado do navegador de projeto entre a esquerda (padrão do Revit) e a direita.",
-    "es": "Alterna el lado del navegador de proyectos entre la izquierda (valor predeterminado de Revit) y la derecha.",
-    "de": "Wechselt den Projektbrowser zwischen links (Revit-Standard) und rechts.",
-    "fr": "Bascule le navigateur de projet entre la gauche (valeur par défaut de Revit) et la droite.",
-    "it": "Alterna il lato del browser di progetto tra sinistra (predefinito di Revit) e destra.",
-    "pl": "Przełącza położenie przeglądarki projektu między lewą (domyślnie w Revit) a prawą stroną."
+    "pt": "Alterna o lado do navegador de projeto entre a esquerda (padrão) e a direita.",
+    "es": "Alterna el lado del navegador de proyectos entre la izquierda (valor predeterminado) y la derecha.",
+    "de": "Wechselt den Projektbrowser zwischen links (Standard) und rechts.",
+    "fr": "Bascule le navigateur de projet entre la gauche (valeur par défaut) et la droite.",
+    "it": "Alterna il lato del browser di progetto tra sinistra (predefinito) e destra.",
+    "pl": "Przełącza położenie przeglądarki projektu między lewą (domyślnie) a prawą stroną."
   },
   {
     "pt": "Restaurar disposição dos painéis",
@@ -782,5 +782,21 @@
     "fr": "Palette des appareils et équipements sanitaires (WC, lavabo, évier, bac, douche, réservoir, pompe) : cliquez sur le plan pour placer, avec les points d’eau et d’évacuation aux hauteurs des notes de projet.",
     "it": "Tavolozza di apparecchi e apparecchiature idrauliche (water, lavabo, lavello, lavatoio, doccia, serbatoio, pompa): clicca sulla pianta per posizionare, con i punti dell’acqua e dello scarico alle altezze delle note di progetto.",
     "pl": "Paleta przyborów i urządzeń hydraulicznych (miska ustępowa, umywalka, zlew, zlew gospodarczy, prysznic, zbiornik, pompa): kliknij w rzucie, aby umieścić, z punktami wody i kanalizacji na wysokościach z uwag projektowych."
+  },
+  {
+    "pt": "Penas",
+    "es": "Plumas",
+    "de": "Stifte",
+    "fr": "Plumes",
+    "it": "Penne",
+    "pl": "Pióra"
+  },
+  {
+    "pt": "Espessuras, estilos de linha e conjuntos de penas, para a tela, o PDF e o DXF.",
+    "es": "Grosores, estilos de línea y conjuntos de plumas, para la pantalla, el PDF y el DXF.",
+    "de": "Linienstärken, Linienstile und Stiftsätze für Bildschirm, PDF und DXF.",
+    "fr": "Épaisseurs, styles de ligne et jeux de plumes, pour l’écran, le PDF et le DXF.",
+    "it": "Spessori, stili di linea e set di penne, per schermo, PDF e DXF.",
+    "pl": "Grubości, style linii i zestawy piór dla ekranu, PDF i DXF."
   }
 ]

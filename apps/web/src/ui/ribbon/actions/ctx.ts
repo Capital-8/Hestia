@@ -36,6 +36,8 @@ export interface RibbonCtx {
 
 export interface ActionDef {
   label: Txt;
+  /** Rótulo alternativo quando `pressed` está ligado (ex.: Mostrar ↔ Ocultar armaduras). */
+  labelOn?: Txt;
   icon: string;
   /** Explicação em uma frase (segunda linha do tooltip). */
   hint?: Txt;
@@ -43,7 +45,7 @@ export interface ActionDef {
   shortcut?: ShortcutCommand;
   /** Atalho fixo com modificador (ex.: Ctrl+X), mostrado no tooltip sem entrar na configuração de sequências. */
   keys?: string;
-  run: () => void;
+  run: (arg?: string) => void;
   pressed?: (c: RibbonCtx) => boolean;
   /** Devolve o motivo quando a ação não pode rodar agora; `false` quando pode. */
   disabled?: (c: RibbonCtx) => Txt | false;

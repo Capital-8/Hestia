@@ -3,11 +3,14 @@
 //! aqui ficam só os comandos que falam com o `tauri_plugin_updater` e com a pasta
 //! de projetos (`biblioteca`, um projeto por pasta).
 
+use std::process::{Command, Stdio};
 use tauri::AppHandle;
 use tauri_plugin_updater::UpdaterExt;
 
 mod biblioteca;
 mod collab;
+// Ponte MCP externa: caminho absoluto do executável único empacotado como externalBin.
+mod assistente;
 // F1.8: sidecar `hestia-renderer` (spawn sob demanda, token, prévia).
 mod render;
 // 0.2.8: renderizacao externa com Blender Cycles em segundo plano a partir de .glb.
@@ -24,9 +27,81 @@ mod video_encode;
 mod material_cache;
 // SUPLEMENTOS (Fase D): leitura de pasta de suplemento em desenvolvimento.
 mod suplementos;
+// Plataforma de plugins: gravação de arquivos escolhidos pelo usuário (`ctx.fs`, `.part` + rename atômico).
+mod arquivos;
 // 0.2.9 (E1): chat nativo de IA no app + cofre de senhas do sistema.
-mod ia_cofre;
 mod ia_chat;
+mod ia_cofre;
+mod ia_imagem_segura;
+
+const URL_FORMULARIO_CATALOGO: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia-suplementos/issues/new";
+const URL_FORMULARIO_ERRO_HESTIA: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia/issues/new";
+const URL_GUIA_CONTRIBUICAO_HESTIA: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/CONTRIBUTING.md";
+const URL_REPOSITORIO_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia";
+const URL_LICENCA_HESTIA: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/LICENSE";
+const URL_CONTRIBUIDORES_HESTIA: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia/graphs/contributors";
+const URL_CODIGO_FONTE_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia/tree/v";
+
+fn url_externa_permitida(url: &str) -> bool {
+    if url.is_empty() || url.len() > 2000 {
+        return false;
+    }
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
+    let com_query = |base: &str| {
+        url == base
+            || url
+                .strip_prefix(base)
+                .is_some_and(|resto| resto.starts_with('?'))
+    };
+    com_query(URL_FORMULARIO_CATALOGO)
+        || com_query(URL_FORMULARIO_ERRO_HESTIA)
+        || url == URL_GUIA_CONTRIBUICAO_HESTIA
+        || url == URL_REPOSITORIO_HESTIA
+        || url == URL_LICENCA_HESTIA
+        || url == URL_CONTRIBUIDORES_HESTIA
+        || url
+            .strip_prefix(URL_CODIGO_FONTE_HESTIA)
+            .is_some_and(|versao| {
+                !versao.is_empty()
+                    && versao
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+            })
+}
+
+/// Abre uma URL no navegador padrão usando o mesmo abridor do sistema das pastas (sem shell do webview).
+fn abrir_url_no_sistema(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let mut comando = Command::new("explorer");
+    #[cfg(target_os = "macos")]
+    let mut comando = Command::new("open");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut comando = Command::new("xdg-open");
+    comando
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("não foi possível abrir o endereço no navegador: {e}"))
+}
+
+/// Abre somente o formulário de envio do catálogo no navegador padrão (desktop/Tauri).
+#[tauri::command]
+fn abrir_url_externa(url: String) -> Result<(), String> {
+    if !url_externa_permitida(&url) {
+        return Err("endereço não permitido para abertura externa".into());
+    }
+    abrir_url_no_sistema(&url)
+}
 
 /// Consulta o updater e devolve a versão nova com as notas (`notes` do latest.json).
 /// `null` significa que já estamos na versão mais recente.
@@ -82,6 +157,7 @@ pub fn run() {
         .setup(|app| {
             // Bancada manual da prévia nativa (só com a feature e `HESTIA_NATIVO_BANCO`); no-op no app normal.
             render_nativo::banco_se_pedido(app.handle().clone());
+            assistente::renovar_copia_da_ponte(app.handle());
             Ok(())
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -90,6 +166,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             verificar_atualizacao,
             instalar_atualizacao,
+            abrir_url_externa,
+            assistente::assistente_caminho_mcp,
             biblioteca::biblioteca_escolher_raiz,
             biblioteca::biblioteca_escolher_destino,
             biblioteca::biblioteca_renomear,
@@ -100,6 +178,11 @@ pub fn run() {
             biblioteca::biblioteca_ler,
             biblioteca::biblioteca_gravar,
             biblioteca::biblioteca_gravar_indice,
+            biblioteca::biblioteca_mover_lixeira,
+            biblioteca::biblioteca_listar_lixeira,
+            biblioteca::biblioteca_restaurar_lixeira,
+            biblioteca::biblioteca_mostrar_na_pasta,
+            biblioteca::biblioteca_arquivo_existe,
             collab::collab_iniciar_servidor,
             collab::collab_parar_servidor,
             collab::collab_status_servidor,
@@ -114,6 +197,12 @@ pub fn run() {
             render::render_preparar_pasta_saida,
             // W8 — cache local de texturas baixadas pelo front (nunca lê arquivo arbitrário).
             render::render_gravar_textura,
+            render::render_gravar_textura_binario,
+            render::render_preparar_texturas_nativas,
+            render::render_verificar_texturas,
+            // 0.3.0 — galeria padrão de HDRI: presença e bytes só de nomes da lista fechada.
+            render::render_hdri_galeria_presentes,
+            render::render_hdri_galeria_ler,
             // W10c — galeria da pasta de saída (só metadados/bytes de .png/.exr dentro da pasta).
             render::render_listar_capturas,
             render::render_ler_captura,
@@ -133,6 +222,8 @@ pub fn run() {
             render::render_diag,
             // 0.2.8 (F1) — `viewport.rect` da interface e estado da prévia nativa (no-op sem a feature).
             render_nativo::render_viewport_rect,
+            render_nativo::render_camera_nativa,
+            render_nativo::render_gerar_parede_rust,
             render_nativo::render_nativo_status,
             // 0.2.8 (r14) — ponteiro sobre a imagem (soltar material) e miniatura da vista nativa.
             render_nativo::render_ponteiro_na_area,
@@ -168,8 +259,15 @@ pub fn run() {
             ia_chat::ia_listar_modelos,
             ia_chat::ia_salvar_config,
             ia_chat::ia_esquecer_chave,
+            ia_chat::ia_chamada_json,
             ia_chat::ia_stream_iniciar,
-            ia_chat::ia_stream_cancelar
+            ia_chat::ia_stream_cancelar,
+            ia_imagem_segura::ia_buscar_imagem_segura,
+            // Plataforma (`io.file` / `ctx.fs`): gravação mediada pelo usuário em `.part` + rename atômico.
+            arquivos::fs_salvar_iniciar,
+            arquivos::fs_salvar_bloco,
+            arquivos::fs_salvar_fim,
+            arquivos::fs_salvar_abortar
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Hestia");
@@ -190,7 +288,54 @@ pub fn run() {
             render::encerrar_no_exit();
             blender_render::encerrar_no_exit();
             ia_chat::encerrar_no_exit();
+            arquivos::encerrar_no_exit();
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod testes_url_externa {
+    use super::*;
+
+    #[test]
+    fn aceita_somente_o_formulario_do_catalogo() {
+        assert!(url_externa_permitida(URL_FORMULARIO_CATALOGO));
+        assert!(url_externa_permitida(&format!(
+            "{URL_FORMULARIO_CATALOGO}?template=enviar.yml"
+        )));
+        assert!(url_externa_permitida(URL_FORMULARIO_ERRO_HESTIA));
+        assert!(url_externa_permitida(&format!(
+            "{URL_FORMULARIO_ERRO_HESTIA}?template=bug.yml"
+        )));
+        assert!(url_externa_permitida(URL_GUIA_CONTRIBUICAO_HESTIA));
+        assert!(!url_externa_permitida(&format!(
+            "{URL_GUIA_CONTRIBUICAO_HESTIA}?x=1"
+        )));
+        assert!(!url_externa_permitida("https://exemplo.invalid/"));
+        assert!(!url_externa_permitida(&format!(
+            "{URL_FORMULARIO_CATALOGO}/extra"
+        )));
+        assert!(!url_externa_permitida(&format!(
+            "{URL_FORMULARIO_CATALOGO}?x=1 2"
+        )));
+    }
+
+    #[test]
+    fn aceita_repositorio_licenca_e_etiqueta_de_versao() {
+        assert!(url_externa_permitida(URL_REPOSITORIO_HESTIA));
+        assert!(url_externa_permitida(URL_LICENCA_HESTIA));
+        assert!(url_externa_permitida(&format!(
+            "{URL_CODIGO_FONTE_HESTIA}0.3.0"
+        )));
+        assert!(url_externa_permitida(&format!(
+            "{URL_CODIGO_FONTE_HESTIA}0.3.0-rc.1+build"
+        )));
+        assert!(!url_externa_permitida(URL_CODIGO_FONTE_HESTIA));
+        assert!(!url_externa_permitida(&format!(
+            "{URL_CODIGO_FONTE_HESTIA}0.3.0/extra"
+        )));
+        assert!(!url_externa_permitida(&format!("{URL_LICENCA_HESTIA}?x=1")));
+        assert!(!url_externa_permitida("https://exemplo.invalid/Hestia"));
+    }
 }

@@ -32,7 +32,7 @@ export function presencaParaPublicar(input: {
 }): Omit<CollabPresence, 'updatedAt'> {
   const { view, levelId, sectionId, sheetId, selection, discipline } = input;
   // Render não é vista colaborativa (UI §4): publica a planta como fallback, sem inventar uma quarta vista.
-  const viewPublicada = view === 'render' ? 'plan' : view;
+  const viewPublicada = view === 'render' || view === 'detalhe' ? 'plan' : view;
   return { view: viewPublicada, levelId, sectionId, sheetId, selection, discipline: discipline ?? undefined };
 }
 

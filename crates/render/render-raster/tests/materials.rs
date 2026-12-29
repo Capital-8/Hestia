@@ -1171,11 +1171,20 @@ fn metalness_09_reduz_o_difuso_e_aumenta_o_pico_especular() {
 #[test]
 #[ignore = "gpu: roda só na validação de qualidade"]
 fn vidro_tingido_mostra_a_cor_literal_e_o_alfa_do_albedo_fica_um() {
-    // F09, V37. Vidro tingido (opacidade 0,55, alphaMode blend). A cor do albedo é a literal, e o alfa do GBuffer fica 1,0
-    // (E9: o vidro sai opaco; limitação registrada, não falha). Literais em sRGB: #5f6368, #a0724a, #7fbf9a.
+    // Desde o passe transparente (`alpha-pass`), vidros com `AlphaMode::Blend` e opacidade 0,55 são
+    // pulados no G-buffer opaco (deixando `gbuffer_albedo` limpo em `[0, 0, 0, 255]`) e seguem para o
+    // passe forward com a cor literal em espaço linear. Literais sRGB: #5f6368, #a0724a, #7fbf9a.
     let Some(mut rig) = Rig::new(SIDE) else {
         eprintln!("sem adaptador wgpu: teste F2.2 pulado");
         return;
+    };
+    let srgb_to_lin = |b: u8| {
+        let c = f32::from(b) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
     };
     let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
     let tints: [(&str, [u8; 3]); 3] = [("#5f6368", [95, 99, 104]), ("#a0724a", [160, 114, 74]), ("#7fbf9a", [127, 191, 154])];
@@ -1185,9 +1194,22 @@ fn vidro_tingido_mostra_a_cor_literal_e_o_alfa_do_albedo_fica_um() {
         glass.alpha_mode = AlphaMode::Blend;
         let scene = checker_scene(scene_mesh("vidro", positions.clone(), normals.clone(), indices.clone(), Vec::new()), glass);
         let upload = rig.upload(&scene);
+        let set = rig.pipelines.material_set(&rig.gpu, &upload.materials);
+        // O índice 0 é o material neutro de fallback: o vidro é achado pelo id.
+        let vidro = upload.material_ids.iter().position(|id| id == "mVidro").expect("vidro na tabela de materiais");
+        assert_eq!(
+            set.transparent.get(vidro).copied(),
+            Some(true),
+            "{hex}: vidro deve ir para o passe transparente"
+        );
+        let base = upload.materials[vidro].gpu.color;
+        for c in 0..3 {
+            let esp = srgb_to_lin(expected[c]);
+            assert!((base[c] - esp).abs() < 1e-3, "{hex}: canal {c} linear = {:.5}, esperado {esp:.5}", base[c]);
+        }
         let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
-        assert_pixel(&frame, SIDE / 2, SIDE / 2, expected, hex);
-        assert_eq!(albedo_at(&frame, SIDE, SIDE / 2, SIDE / 2)[3], 255, "{hex}: alfa do albedo = 1,0 (E9)");
+        assert_pixel(&frame, SIDE / 2, SIDE / 2, [0, 0, 0], &format!("{hex} fora do gbuffer opaco"));
+        assert_eq!(albedo_at(&frame, SIDE, SIDE / 2, SIDE / 2)[3], 255, "{hex}: alfa limpo do gbuffer");
     }
 }
 

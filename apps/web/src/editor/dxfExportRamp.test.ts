@@ -15,7 +15,7 @@ import {
 } from '@hestia/model';
 import { planDxf, rampDxf } from './dxfExport.ts';
 
-const type = createEmptyProject().rampTypes.rmt_nbr9050!;
+const type = createEmptyProject().rampTypes.rmt_concreto_padrao!;
 
 const componentsOf = (plan: ReturnType<typeof planRamp>): Array<StairRun | StairLanding> => {
   if ('error' in plan) throw new Error(plan.error);

@@ -1,4 +1,4 @@
-import { familiaDaBiblioteca, isComponent, newId, notaDe, type Command, type Component, type Familia, type Id, type Project } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent, newId, notaDe, PARAM_ORIENTACAO_CAIXA, tamanhoCaixaEmbutida, type Command, type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { alturaDoCentro, hInstDoCentro, valorDaFamilia, type NivelAltura } from './alturasPontos.ts';
 import { planejarReconexaoDosEletrodutos } from './eletrodutoFacil.ts';
 import { aoLongoDaPeca, faceDaParede, poseNaFace, type FaceDaParede, type LadoDaParede } from './paredeEletrica.ts';
@@ -37,6 +37,11 @@ export interface OpcoesPontoNaParede {
   alturaCliqueMm?: number;
   /** Gerador de ids (testes); o padrão é `newId`. */
   novoId?: (prefixo: string) => Id;
+  /**
+   * Modo legado do M51/M55: caixa avulsa + peça separada (dois elementos ligados por `caixaId`). Ausente = tomada e
+   * interruptor já vêm com a caixa (um elemento só, ficha elet-caixa-encaixe). Projetos antigos continuam abrindo.
+   */
+  separado?: boolean;
 }
 
 export interface PlanoPontoNaParede {
@@ -109,12 +114,131 @@ function caixaPerto(p: Project, face: FaceDaParede, aoLongo: number, alturaCliqu
     if (s === null) continue;
     // Distância do clique à caixa (0 dentro dela): medida até a borda, porque a caixa cresce ao receber mais dispositivos.
     const dAlong = Math.max(0, Math.abs(s - aoLongo) * 1000 - L / 2);
-    const dAlt = alturaClique === undefined ? 0 : Math.max(0, Math.abs(c.z * 1000 + A / 2 - alturaClique) - A / 2);
+    const hInstCaixa = typeof c.values?.hInst === 'number' ? c.values.hInst : valorDaFamilia(f, c.typeId, 'hInst', 300);
+    const centroCaixaMm = c.z * 1000 + hInstCaixa + A / 2;
+    const dAlt = alturaClique === undefined ? 0 : Math.max(0, Math.abs(centroCaixaMm - alturaClique) - A / 2);
     if (dAlong > raioMm || dAlt > raioMm) continue;
     const custo = Math.hypot(dAlong, dAlt);
     if (!melhor || custo < melhor.custo) melhor = { caixa: c, familia: f, aoLongo: s, custo };
   }
   return melhor ? { caixa: melhor.caixa, familia: melhor.familia, aoLongo: melhor.aoLongo } : null;
+}
+
+/** Valor texto/booleano/número de um parâmetro da família para o tipo (ou padrão). */
+function valorDoParametro(f: Familia, tipoId: Id | null | undefined, id: string): unknown {
+  const tipo = f.tipos.find((t) => t.id === (tipoId ?? f.tipoPadrao));
+  return tipo?.valores[id] ?? f.parametros.find((x) => x.id === id)?.padrao;
+}
+
+/** Orientação declarada de um componente de parede (própria ou herdada da caixa vinculada). */
+function orientacaoDoComponente(p: Project, c: Component, f: Familia): 'em_pe' | 'deitada' {
+  const dono = c.caixaId !== undefined ? p.elements[c.caixaId] : undefined;
+  if (isComponent(dono)) {
+    const fd = p.componentFamilies?.[dono.familyId] ?? familiaDaBiblioteca(dono.familyId);
+    if (fd && fd.parametros.some((q) => q.id === PARAM_ORIENTACAO_CAIXA)) {
+      const v = dono.values?.[PARAM_ORIENTACAO_CAIXA] ?? valorDoParametro(fd, dono.typeId, PARAM_ORIENTACAO_CAIXA);
+      if (v === 'deitada' || v === 'em_pe') return v;
+    }
+  }
+  const v = c.values?.[PARAM_ORIENTACAO_CAIXA] ?? valorDoParametro(f, c.typeId, PARAM_ORIENTACAO_CAIXA);
+  return v === 'deitada' ? 'deitada' : 'em_pe';
+}
+
+interface CaixaCompativelPerto { caixa: Component; aoLongo: number; centroMm: number; orientacao: 'em_pe' | 'deitada' }
+
+/** Caixa avulsa compatível mais perto do ponto na mesma face (para a peça nascer encaixada nela). */
+function caixaCompativelPerto(p: Project, face: FaceDaParede, aoLongo: number, centroMm: number, tamanho: '4x2' | '4x4', raioMm: number): CaixaCompativelPerto | null {
+  const familiaId = tamanho === '4x2' ? FAMILIA_CAIXA_4X2 : FAMILIA_CAIXA_4X4;
+  let melhor: (CaixaCompativelPerto & { custo: number }) | null = null;
+  for (const c of Object.values(p.elements)) {
+    if (!isComponent(c) || (c.familyId !== FAMILIA_CAIXA_4X2 && c.familyId !== FAMILIA_CAIXA_4X4) || c.levelId !== face.parede.levelId) continue;
+    const f = p.componentFamilies?.[c.familyId];
+    if (!f) continue;
+    const L = valorDaFamilia(f, c.typeId, 'L', 100);
+    const A = valorDaFamilia(f, c.typeId, 'A', 100);
+    const s = aoLongoDaPeca(face, c, L);
+    if (s === null) continue;
+    const hInst = typeof c.values?.hInst === 'number' ? c.values.hInst : valorDaFamilia(f, c.typeId, 'hInst', 300);
+    const centroCaixa = c.z * 1000 + hInst + A / 2;
+    const dAlong = Math.abs(s - aoLongo) * 1000;
+    const dAlt = Math.abs(centroCaixa - centroMm);
+    if (dAlong > raioMm || dAlt > raioMm) continue;
+    const custo = Math.hypot(dAlong, dAlt) + (c.familyId === familiaId ? 0 : 25);
+    if (!melhor || custo < melhor.custo) melhor = { caixa: c, aoLongo: s, centroMm: centroCaixa, orientacao: orientacaoDoComponente(p, c, f), custo };
+  }
+  return melhor ? { caixa: melhor.caixa, aoLongo: melhor.aoLongo, centroMm: melhor.centroMm, orientacao: melhor.orientacao } : null;
+}
+
+/**
+ * Tomada/interruptor JÁ VEM com a caixa (ficha elet-caixa-encaixe): um elemento só (família com `caixaEmbutida`), com a
+ * geometria da caixa embutida e as mesmas entradas de eletroduto. Se houver uma caixa avulsa compatível na mesma face,
+ * a peça nasce encaixada nela (mesmo centro, altura, parede, face e orientação). Sem caixa por perto, nasce com a própria
+ * caixa na altura da peça. Devolve o mesmo plano puro consumido por `comandosDoPlano`.
+ */
+function planejarPontoComCaixaEmbutida(p: Project, o: OpcoesPontoNaParede, familia: Familia, face: FaceDaParede): PlanoPontoNaParede {
+  const tipoId = o.tipoId ?? null;
+  const L = valorDaFamilia(familia, tipoId, 'L', 80);
+  const A = valorDaFamilia(familia, tipoId, 'A', 80);
+  const novoId = o.novoId ?? newId;
+  const centroBase = alturaDoCentro(p, familia, tipoId, o.nivelAltura ?? 'padrao');
+  const avisos: string[] = [];
+  const raio = notaDe(p, 'eletrica.raioAgruparNaCaixa');
+  const tamanho = tamanhoCaixaEmbutida(familia, L) ?? '4x2';
+  const existente = o.agrupar && Number.isFinite(raio) ? caixaCompativelPerto(p, face, o.posicaoAoLongo, centroBase, tamanho, raio) : null;
+  const aoLongo = existente ? existente.aoLongo : o.posicaoAoLongo;
+  const centroMm = existente ? existente.centroMm : centroBase;
+  const orientacao: 'em_pe' | 'deitada' = existente
+    ? existente.orientacao
+    : valorDoParametro(familia, tipoId, PARAM_ORIENTACAO_CAIXA) === 'deitada' ? 'deitada' : 'em_pe';
+  const familiaCaixaId = tamanho === '4x2' ? FAMILIA_CAIXA_4X2 : FAMILIA_CAIXA_4X4;
+  const familiaCaixa = familiaDoProjeto(p, familiaCaixaId);
+  const valores: Record<string, number | string | boolean> = { hInst: hInstDoCentro(centroMm, A) };
+  if (orientacao === 'deitada') valores[PARAM_ORIENTACAO_CAIXA] = 'deitada';
+  const id = novoId('cm');
+  const componente: Component = {
+    id,
+    kind: 'component',
+    familyId: familia.id,
+    typeId: tipoId,
+    levelId: o.nivelId,
+    order: 0,
+    ...poseNaFace(face, aoLongo, L),
+    z: 0,
+    mirrored: false,
+    values: valores,
+    mark: '',
+    hospedeiro: { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo, profundidadeMm: 0 },
+    caixaEmbutida: true,
+    ...(existente ? { caixaId: existente.caixa.id } : {}),
+  };
+  const familias: Familia[] = [familia, ...(familiaCaixa ? [familiaCaixa] : [])].filter(
+    (f, i, todas) => p.componentFamilies?.[f.id] === undefined && todas.findIndex((x) => x.id === f.id) === i,
+  );
+  return {
+    ok: true,
+    avisos,
+    familias: structuredClone(familias),
+    criar: [componente],
+    trocar: [],
+    dispositivoId: id,
+    ...(existente ? { caixaId: existente.caixa.id } : {}),
+    alturaMm: centroMm,
+    agrupou: existente !== null,
+    trocouCaixa: false,
+  };
+}
+
+/** Planeja o ponto elétrico na parede: tomada/interruptor com caixa embutida (um elemento) ou modo separado legado. */
+export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): PlanoPontoNaParede {
+  const familia = familiaDoProjeto(p, o.familiaId);
+  if (!familia || o.separado === true || familia.caixaEmbutida === undefined) return planejarPontoNaParedeSeparado(p, o);
+  // Mesma validação de parede/lado/posição do planejador legado.
+  const rf = faceDaParede(p, o.paredeId, o.nivelId, o.lado ?? 'esquerda');
+  if (!rf.ok) return recusa(rf.motivo);
+  const face = rf.face;
+  if (!Number.isFinite(o.posicaoAoLongo) || o.posicaoAoLongo < 0 || o.posicaoAoLongo > face.comprimento) return recusa('A posição está fora da parede.');
+  if (familia.hospedagem !== 'parede') return recusa('Este ponto elétrico não é de parede.');
+  return planejarPontoComCaixaEmbutida(p, o, familia, face);
 }
 
 /**
@@ -124,7 +248,7 @@ function caixaPerto(p: Project, face: FaceDaParede, aoLongo: number, alturaCliqu
  * religados às portas novas na MESMA transação (se algum não tiver como acompanhar, a caixa é mantida e o plano avisa). Sem vaga,
  * entra caixa nova.
  */
-export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): PlanoPontoNaParede {
+function planejarPontoNaParedeSeparado(p: Project, o: OpcoesPontoNaParede): PlanoPontoNaParede {
   const rf = faceDaParede(p, o.paredeId, o.nivelId, o.lado ?? 'esquerda');
   if (!rf.ok) return recusa(rf.motivo);
   const face = rf.face;
@@ -143,6 +267,10 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
   const avisos: string[] = [];
   const raio = notaDe(p, 'eletrica.raioAgruparNaCaixa');
   const existente = o.agrupar && Number.isFinite(raio) ? caixaPerto(p, face, o.posicaoAoLongo, o.alturaCliqueMm, raio) : null;
+  const orientacaoPeca: 'em_pe' | 'deitada' = existente
+    ? orientacaoDoComponente(p, existente.caixa, existente.familia)
+    : valorDoParametro(familia, tipoId, PARAM_ORIENTACAO_CAIXA) === 'deitada' ? 'deitada' : 'em_pe';
+  const comOrientacao = (values: Component['values']): Component['values'] => (orientacaoPeca === 'deitada' ? { ...(values ?? {}), [PARAM_ORIENTACAO_CAIXA]: 'deitada' } : values);
 
   let caixaId: Id;
   let aoLongo = o.posicaoAoLongo;
@@ -176,7 +304,8 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
       // Mesma altura da caixa: o centro do primeiro dispositivo dela (ou o da própria caixa quando está vazia).
       const ref = ocupantes[0];
       const Acaixa = typeof aproveita.caixa.values?.A === 'number' ? aproveita.caixa.values.A : valorDaFamilia(aproveita.familia, aproveita.caixa.typeId, 'A', 50);
-      centroMm = ref ? ref.centroMm : aproveita.caixa.z * 1000 + Acaixa / 2;
+      const hInstCaixa = typeof aproveita.caixa.values?.hInst === 'number' ? aproveita.caixa.values.hInst : valorDaFamilia(aproveita.familia, aproveita.caixa.typeId, 'hInst', 300);
+      centroMm = ref ? ref.centroMm : aproveita.caixa.z * 1000 + hInstCaixa + Acaixa / 2;
       if (o.empilhar && ocupantes.length > 0) {
         aoLongo = ref?.aoLongo ?? aoLongo;
         centroMm = Math.max(...ocupantes.map((x) => x.centroMm)) + PASSO_EMPILHAR_MM;
@@ -201,8 +330,8 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
           familyId: familiaVai.id,
           typeId: casa ? aproveita.caixa.typeId : null,
           ...poseNaFace(face, vai.aoLongo, vai.L),
-          z: (vai.centroMm - vai.A / 2) / 1000,
-          values: { ...(aproveita.caixa.values ?? {}), L: vai.L, A: vai.A },
+          z: 0,
+          values: { ...(aproveita.caixa.values ?? {}), L: vai.L, A: vai.A, hInst: hInstDoCentro(vai.centroMm, vai.A) },
         };
         const reconexao = planejarReconexaoDosEletrodutos(p, { atual: aproveita.caixa, nova: { ...aproveita.caixa, ...patch }, familia: familiaVai });
         if (reconexao.ok) {
@@ -232,7 +361,7 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
     caixaId = novoId('cm');
     const L2 = valorDaFamilia(fam2, null, 'L', 100);
     const A2 = valorDaFamilia(fam2, null, 'A', 50);
-    const caixa = base(caixaId, fam2.id, null, poseNaFace(face, aoLongo, L2), (centroMm - A2 / 2) / 1000);
+    const caixa = base(caixaId, fam2.id, null, poseNaFace(face, aoLongo, L2), 0, comOrientacao({ hInst: hInstDoCentro(centroMm, A2) }));
     caixa.hospedeiro = { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo, profundidadeMm: 0 };
     criar.push(caixa);
   } else {
@@ -245,8 +374,8 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
           familyId: caixaFamilia.id,
           typeId: casa ? aproveita!.caixa.typeId : null,
           ...poseNaFace(face, caixaVai.aoLongo, caixaVai.L),
-          z: (caixaVai.centroMm - caixaVai.A / 2) / 1000,
-          values: { ...(aproveita!.caixa.values ?? {}), L: caixaVai.L, A: caixaVai.A },
+          z: 0,
+          values: { ...(aproveita!.caixa.values ?? {}), L: caixaVai.L, A: caixaVai.A, hInst: hInstDoCentro(caixaVai.centroMm, caixaVai.A) },
           // A caixa cresceu na parede: o vínculo acompanha a posição nova (0.2.9).
           hospedeiro: { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo: caixaVai.aoLongo, profundidadeMm: 0 },
         },
@@ -262,7 +391,7 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
   }
 
   const dispositivoId = novoId('cm');
-  const dispositivo = base(dispositivoId, familia.id, tipoId, poseNaFace(face, aoLongo, L), 0, { hInst: hInstDoCentro(centroMm, A) });
+  const dispositivo = base(dispositivoId, familia.id, tipoId, poseNaFace(face, aoLongo, L), 0, comOrientacao({ hInst: hInstDoCentro(centroMm, A) }));
   // A peça e a caixa ficam hospedadas na parede (0.2.9): a pose passa a vir do vínculo, e ambas acompanham o hospedeiro.
   dispositivo.hospedeiro = { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo, profundidadeMm: 0 };
   criar.push(dispositivo);

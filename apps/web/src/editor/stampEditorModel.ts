@@ -1,4 +1,4 @@
-import type { StampElement, StampElementKind, StampFieldKey, StampTemplate } from '@hestia/model';
+import { newGrid, type StampElement, type StampElementKind, type StampFieldKey, type StampTemplate } from '@hestia/model';
 
 /**
  * Modelo puro do editor de carimbo (0.2.9): geometria dos elementos, grade de mm de papel, alças, alinhamento e o
@@ -115,7 +115,17 @@ export function newStampElement(kind: StampElementKind, id: string, at: { x: num
     case 'text': return { id, kind, x: at.x, y: at.y, w: 30, h: 6, text: 'Texto', sizeMm: 2.5, fit: true };
     case 'field': return { id, kind, field, x: at.x, y: at.y, w: 40, h: 6, sizeMm: 2.5, fit: true };
     case 'logo': return { id, kind, x: at.x, y: at.y, w: 24, h: 16 };
+    case 'grid': return newGrid(id, { x: at.x, y: at.y, w: 60, h: 24 }, 3, 2);
   }
+}
+
+/** Caixa do arraste entre dois pontos, presa ao bloco e à grade. */
+export function dragBox(a: { x: number; y: number }, b: { x: number; y: number }, block: { w: number; h: number }, step: number): MmBox {
+  const cx = (v: number): number => snapMm(Math.min(block.w, Math.max(0, v)), step);
+  const cy = (v: number): number => snapMm(Math.min(block.h, Math.max(0, v)), step);
+  const x0 = Math.min(cx(a.x), cx(b.x));
+  const y0 = Math.min(cy(a.y), cy(b.y));
+  return { x: x0, y: y0, w: Math.max(cx(a.x), cx(b.x)) - x0, h: Math.max(cy(a.y), cy(b.y)) - y0 };
 }
 
 /** Id de elemento que ainda não existe no modelo. */

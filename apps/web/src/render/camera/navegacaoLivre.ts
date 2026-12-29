@@ -245,7 +245,7 @@ export class NavegacaoLivre {
     this.caminhada.reiniciar();
   }
 
-  /** Roda: anda na direção do mouse uma fração da distância do ponto (nunca o atravessa). */
+  /** Roda: anda na direção do mouse uma fração da distância do ponto; diante dele, o passo seguinte atravessa. */
   roda(deltaY: number, xPx: number, yPx: number): void {
     // Na caminhada a roda não anda nem muda a velocidade (W28-C2).
     if (this.caminhando) return;
@@ -357,6 +357,25 @@ export class NavegacaoLivre {
       this.ctx.altura(),
     );
     return acerto?.ponto ?? null;
+  }
+
+  /**
+   * Distância (m) até a primeira superfície visível sob o pixel (BVH da cena).
+   * `null` sem cena ou sem acerto. Usado também pela órbita para aproximar/atravessar paredes.
+   */
+  distanciaSob(xPx: number, yPx: number): number | null {
+    const cena = this.ctx.cena();
+    if (!cena) return null;
+    const acerto = pontoSobPonteiro(
+      this.ctx.camera(),
+      cena,
+      this.indice,
+      xPx,
+      yPx,
+      this.ctx.largura(),
+      this.ctx.altura(),
+    );
+    return acerto?.distancia ?? null;
   }
 
   /** Ponto sob o pixel: raio da câmera + BVH da versão; sem acerto, 10 m à frente. */

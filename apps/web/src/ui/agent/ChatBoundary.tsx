@@ -35,7 +35,7 @@ export class ChatBoundary extends Component<{ readonly children: ReactNode }, Es
             fontSize: 11,
           }}
         >
-          O Assistente encontrou um erro e foi desativado nesta sessão. O editor continua normal; recarregue para tentar
+          O Arquiteto encontrou um erro e foi desativado nesta sessão. O editor continua normal; recarregue para tentar
           de novo.
         </div>
       );

@@ -92,6 +92,7 @@ const CLASSIFICACAO: Record<Element['kind'], Marca> = {
   column: { mover: 'selectedColumns', colar: 'columns', alinhar: 'columnFeatures' },
   beam: { mover: 'selectedBeams', colar: 'beams', alinhar: 'beamFeatures' },
   footing: { mover: 'selectedFootings', colar: 'footings', alinhar: 'footingFeatures' },
+  pile: { mover: 'selectedPiles', colar: 'piles', alinhar: 'pileFeatures' },
   component: { mover: null, colar: 'components', alinhar: null, motivo: 'o componente (móvel) NÃO entra em `selectedMovables`: o Selecionar o move pelo próprio arrasto (`ArrastoComponentes`, com encaixe na parede e nos vizinhos) e aplica as poses por `updateComponent`; entrar lá moveria duas vezes. Alinhar pelas arestas dele ainda não existe.' },
   furniture: {
     mover: 'selectedFurnitures',
@@ -99,6 +100,9 @@ const CLASSIFICACAO: Record<Element['kind'], Marca> = {
     alinhar: null,
     motivo: 'TODO: o móvel importado move, gira, espelha e copia pelo `transform` (Mover, Girar, Espelhar, Copiar, Matriz), cola por Ctrl+C/Ctrl+V (o bloco viaja no buffer) e se edita nas Propriedades; o Alinhar não tem linhas dele.',
   },
+  planta: { mover: 'selectedVegetacao', colar: 'plantas', alinhar: 'vegetacaoFeatures' },
+  espalhamento: { mover: 'selectedVegetacao', colar: 'espalhamentos', alinhar: 'vegetacaoFeatures' },
+  trepadeira: { mover: 'selectedVegetacao', colar: 'trepadeiras', alinhar: 'vegetacaoFeatures' },
 };
 
 /**
@@ -146,8 +150,12 @@ const CORTE: Record<Element['kind'], MarcaCorte> = {
   column: { mover: 'isColumn', alinhar: 'isColumn', previa: 'movidos' },
   beam: { mover: 'isBeam', alinhar: 'isBeam', previa: 'movidos' },
   footing: { mover: 'isFooting', alinhar: 'isFooting', previa: 'movidos' },
+  pile: { mover: 'isPile', alinhar: 'isPile', previa: 'movidos' },
   component: { mover: null, alinhar: null, previa: null, motivo: 'TODO: o componente ainda não aparece como peça movível no corte e na elevação (o desenho do corte o mostra, mas mover pela vista não existe).' },
   furniture: { mover: null, alinhar: null, previa: null, motivo: 'TODO: o corte e a elevação já desenham o móvel importado (silhueta e região cortada, `sectionFurniture.ts`, com `furnitureId` na origem), mas Mover, Alinhar e a prévia da vista ainda não o tratam.' },
+  planta: { mover: null, alinhar: null, previa: null, motivo: 'TODO: a silhueta da planta já aparece no corte e na elevação, mas Mover, Copiar, Alinhar e a prévia da vista ainda não a tratam.' },
+  espalhamento: { mover: null, alinhar: null, previa: null, motivo: 'TODO: as plantas do espalhamento já aparecem no corte e na elevação, mas Mover, Copiar, Alinhar e a prévia da vista ainda não as tratam.' },
+  trepadeira: { mover: null, alinhar: null, previa: null, motivo: 'TODO: a trepadeira é folhagem de fachada e ainda não entra nas ferramentas de corte/elevação.' },
 };
 
 /**
@@ -254,8 +262,12 @@ describe('contrato: todo kind de elemento está classificado nas ferramentas de 
         column: 'isColumn',
         beam: 'isBeam',
         footing: 'isFooting',
+        pile: 'isPile',
         mass: 'transformMass',
         furniture: 'transformFurniture',
+        planta: 'transformPlanta',
+        espalhamento: 'transformEspalhamento',
+        trepadeira: 'transformTrepadeira',
       }[kind];
       expect(guarda, `${kind}: falta o símbolo do comando transform no teste-guarda`).toBeDefined();
       expect(cmd, `${kind}: o comando transform não trata este kind`).toContain(guarda!);

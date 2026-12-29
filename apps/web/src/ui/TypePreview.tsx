@@ -4,6 +4,7 @@ import { previewMiniatureSvg } from './dialogs/openingType/previewViews.ts';
 import {
   ceilingTypeThickness,
   floorTypeThickness,
+  footingShapeDims,
   roofTypeThickness,
   slabTypeThickness,
   wallThicknessOf,
@@ -37,6 +38,7 @@ import { formatQuantity, type ResolvedUnits } from '@hestia/model';
 import { useUnits } from './useUnits.ts';
 import { SlabSectionPreview } from './dialogs/SlabSectionPreview.tsx';
 import { StairSectionPreview } from './dialogs/StairSectionPreview.tsx';
+import { MiniaturaEspecie } from './vegetacao/MiniaturaEspecie.tsx';
 import { MINIATURA_LG, MINIATURA_SM } from './miniaturas.ts';
 
 /** Tipo a desenhar, com o que cada desenho precisa. Os materiais valem para as camadas (parede, piso, laje, forro, telhado). */
@@ -61,7 +63,9 @@ export type PreviewSubject =
   | { kind: 'brise'; type: TipoBrise }
   | { kind: 'column'; type: ColumnType }
   | { kind: 'beam'; type: BeamType }
-  | { kind: 'footing'; type: FootingType };
+  | { kind: 'footing'; type: FootingType }
+  /** Espécie de vegetação com as medidas iniciais no projeto. */
+  | { kind: 'vegetacao'; type: { id: string; code: string; altura: number; copa: number } };
 
 
 
@@ -101,6 +105,8 @@ function dimsOf(s: PreviewSubject, units: ResolvedUnits): string | null {
       return `${formatQuantity(units, 'length', s.type.defaultWidth, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.defaultLength)}`;
     case 'brise':
       return `${formatQuantity(units, 'smallLength', s.type.secaoRipas.largura, { withUnit: false })} × ${formatQuantity(units, 'smallLength', s.type.secaoRipas.espessura)}`;
+    case 'vegetacao':
+      return `${formatQuantity(units, 'length', s.type.altura, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.copa)}`;
     case 'stair':
     case 'ramp':
     case 'railing':
@@ -128,9 +134,10 @@ function Drawing({ subject, compact = false, thumbSize }: { subject: PreviewSubj
     case 'roof':
       return <RoofSectionPreview type={subject.type} materials={subject.materials} />;
     case 'stair':
-      return <StairSectionPreview type={subject.type} />;
+      // Na miniatura só o desenho: a prévia do diálogo tem abas e legenda, que ali sairiam espremidas.
+      return compact ? <SubidaThumb degraus={4} /> : <StairSectionPreview type={subject.type} />;
     case 'ramp':
-      return <RampSectionPreview type={subject.type} />;
+      return compact ? <SubidaThumb degraus={0} /> : <RampSectionPreview type={subject.type} />;
     case 'railing':
       return <RailingThumb type={subject.type} />;
     case 'dimension':
@@ -149,6 +156,8 @@ function Drawing({ subject, compact = false, thumbSize }: { subject: PreviewSubj
       return <BeamDrawing t={subject.type} />;
     case 'footing':
       return <FootingDrawing t={subject.type} />;
+    case 'vegetacao':
+      return <MiniaturaEspecie especieId={subject.type.id} />;
     case 'door':
     case 'window':
       return <OpeningDrawing t={subject.type} compact={compact} thumbSize={thumbSize} />;
@@ -227,6 +236,18 @@ export const TAMANHO_MINIATURA: Record<ThumbSize, { largura: number; altura: num
 /** Desenho do tipo em tamanho de leitura, para o cartão de detalhes (sem o chip de código e as dimensões). */
 export function TypeDrawing({ subject }: { subject: PreviewSubject }): ReactElement {
   return <Drawing subject={subject} />;
+}
+
+/** Miniatura de escada (degraus) ou de rampa (plano inclinado) em corte, com a laje paralela embaixo. */
+function SubidaThumb({ degraus }: { degraus: number }): ReactElement {
+  const topo = degraus
+    ? Array.from({ length: degraus }, (_, i) => `L${16 + i * 22} ${54 - i * 12} L${38 + i * 22} ${54 - i * 12}`).join(' ')
+    : 'L104 18';
+  return (
+    <svg viewBox="0 0 120 80" width="100%" height="100%" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <path d={`M16 66 ${topo} L104 ${degraus ? 34 : 32} L36 72 L16 72 Z`} fill="#c9d1d9" stroke="#1a202c" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 /** Miniatura esquemática do brise: ripas verticais ou horizontais do tipo. */
@@ -377,12 +398,49 @@ function BeamDrawing({ t }: { t: BeamType }): ReactElement {
 }
 
 function FootingDrawing({ t }: { t: FootingType }): ReactElement {
+  const dims = footingShapeDims(t);
   const maxDim = Math.max(t.width, t.length, 0.1);
   const s = 64 / maxDim;
   const w = t.width * s;
   const l = t.length * s;
   const x0 = 100 - w / 2;
   const y0 = 60 - l / 2;
+  if (dims.shape === 'blocoEstaca') {
+    const r = Math.max(2.5, Math.min(0.15 * s, Math.min(w, l) * 0.45));
+    const piles = t.piles ?? [];
+    return (
+      <svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" role="img">
+        <rect x={x0} y={y0} width={w} height={l} fill="#e2e8f0" stroke="#475569" strokeWidth={1.5} />
+        {piles.map((pl, i) => (
+          <circle
+            key={pl.id ?? i}
+            cx={100 + pl.x * s}
+            cy={60 + pl.y * s}
+            r={r}
+            fill="#94a3b8"
+            stroke="#334155"
+            strokeWidth={1}
+          />
+        ))}
+      </svg>
+    );
+  }
+  if (dims.shape === 'piramidal') {
+    const tw = dims.topWidth * s;
+    const tl = dims.topLength * s;
+    const tx0 = 100 - tw / 2;
+    const ty0 = 60 - tl / 2;
+    return (
+      <svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" role="img">
+        <rect x={x0} y={y0} width={w} height={l} fill="#e2e8f0" stroke="#475569" strokeWidth={1.5} />
+        <rect x={tx0} y={ty0} width={tw} height={tl} fill="#cbd5e1" stroke="#334155" strokeWidth={1} />
+        <line x1={x0} y1={y0} x2={tx0} y2={ty0} stroke="#64748b" strokeWidth={0.8} strokeDasharray="3 2" />
+        <line x1={x0 + w} y1={y0} x2={tx0 + tw} y2={ty0} stroke="#64748b" strokeWidth={0.8} strokeDasharray="3 2" />
+        <line x1={x0 + w} y1={y0 + l} x2={tx0 + tw} y2={ty0 + tl} stroke="#64748b" strokeWidth={0.8} strokeDasharray="3 2" />
+        <line x1={x0} y1={y0 + l} x2={tx0} y2={ty0 + tl} stroke="#64748b" strokeWidth={0.8} strokeDasharray="3 2" />
+      </svg>
+    );
+  }
   const pw = w * 0.35;
   const pl = l * 0.35;
   const px0 = 100 - pw / 2;

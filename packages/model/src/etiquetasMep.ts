@@ -23,6 +23,12 @@ export interface EtiquetasMep {
    * Opcional e aditivo: ausente/false = nenhuma etiqueta, a planta fica idêntica à de antes.
    */
   conexaoFaltante?: boolean;
+  /** Ponto de circuito: potência considerada do ponto em VA ('100 VA'). Opcional e aditivo; ausente/false = desligado. */
+  potencia?: boolean;
+  /** Luminárias e interruptores: letra minúscula do grupo de comando, por pavimento. Opcional e aditivo; ausente/false = desligado. */
+  letraComando?: boolean;
+  /** Ponto de parede: altura instalada em metros ('h=1,80') quando difere da altura padrão da variante do símbolo. Opcional e aditivo. */
+  altura?: boolean;
 }
 
 export const CHAVES_ETIQUETAS_MEP: readonly (keyof EtiquetasMep)[] = ['tuboDn', 'tuboCota', 'tuboDeclividade', 'tuboSistema', 'conexao', 'circuito', 'quadro'];
@@ -37,6 +43,9 @@ export const ETIQUETAS_MEP_PADRAO: Readonly<EtiquetasMep> = Object.freeze({
   circuito: false,
   quadro: false,
   conexaoFaltante: false,
+  potencia: false,
+  letraComando: false,
+  altura: false,
 });
 
 /** Lê a configuração do projeto de forma defensiva: ausente, inválida ou campo que não é `true` = desligado. */
@@ -44,10 +53,14 @@ export function etiquetasMepDe(settings: { etiquetasMep?: Partial<EtiquetasMep> 
   const src: Partial<EtiquetasMep> = settings?.etiquetasMep && typeof settings.etiquetasMep === 'object' ? settings.etiquetasMep : {};
   const out = { ...ETIQUETAS_MEP_PADRAO } as EtiquetasMep;
   for (const k of CHAVES_ETIQUETAS_MEP) out[k] = src[k] === true;
-  // Campo aditivo da ficha catálogo: lido à parte para não mudar a lista histórica de categorias (`CHAVES_ETIQUETAS_MEP`).
+  // Campos aditivos lidos à parte para não mudar a lista histórica de categorias (`CHAVES_ETIQUETAS_MEP`).
   out.conexaoFaltante = src.conexaoFaltante === true;
+  out.potencia = src.potencia === true;
+  out.letraComando = src.letraComando === true;
+  out.altura = src.altura === true;
   return out;
 }
 
 /** Alguma etiqueta ligada? (sem nenhuma, a planta não gasta trabalho extra). */
-export const algumaEtiquetaLigada = (e: EtiquetasMep): boolean => CHAVES_ETIQUETAS_MEP.some((k) => e[k]) || e.conexaoFaltante === true;
+export const algumaEtiquetaLigada = (e: EtiquetasMep): boolean =>
+  CHAVES_ETIQUETAS_MEP.some((k) => e[k]) || e.conexaoFaltante === true || e.potencia === true || e.letraComando === true || e.altura === true;

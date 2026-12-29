@@ -8,7 +8,7 @@
 Modele uma vez e gere plantas, cortes, elevações, quantitativos, pranchas e renders. No navegador ou no desktop.
 
 [![Versão](https://img.shields.io/github/v/release/engdennylsonsantos-cloud/Hestia?label=vers%C3%A3o&color=b5523a)](https://github.com/engdennylsonsantos-cloud/Hestia/releases/latest)
-[![Licença MIT](https://img.shields.io/github/license/engdennylsonsantos-cloud/Hestia?color=555)](LICENSE)
+[![Licença AGPL-3.0](https://img.shields.io/github/license/engdennylsonsantos-cloud/Hestia?color=555)](LICENSE)
 [![Estrelas](https://img.shields.io/github/stars/engdennylsonsantos-cloud/Hestia?style=flat&color=555)](https://github.com/engdennylsonsantos-cloud/Hestia/stargazers)
 [![Apoie no GitHub Sponsors](https://img.shields.io/badge/apoie-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/engdennylsonsantos-cloud)
 [![Apoie com um café](https://img.shields.io/badge/apoie-Buy%20Me%20a%20Coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/dennylsonsantos)
@@ -22,7 +22,16 @@ Modele uma vez e gere plantas, cortes, elevações, quantitativos, pranchas e re
 
 <br>
 
-<img src="docs/imagens/0.2.9/render-dia.jpg" alt="Render arquitetônico diurno no Hestia 0.2.9" width="820">
+<table>
+  <tr>
+    <td><a href="https://www.hestiabim.com/#ifc-validado"><img src="docs/imagens/0.3.0/ifc.png" alt="IFC" width="150"></a></td>
+    <td align="left"><b>Exportação IFC4 validada sem erros</b><br>5 de 5 arquivos aprovados no serviço de validação do buildingSMART: 0 erros, 0 avisos<br><a href="https://www.hestiabim.com/#ifc-validado">Ver os relatórios</a></td>
+  </tr>
+</table>
+
+<br>
+
+<img src="docs/imagens/0.3.0/render-entardecer.jpg" alt="Casa de exemplo ao entardecer, render do Hestia 0.3.0" width="820">
 
 </div>
 
@@ -32,33 +41,37 @@ O Hestia é um programa de BIM open source feito do zero para o projeto de resid
 
 A interface está disponível em **7 idiomas**: português, inglês, espanhol, alemão, francês, italiano e polonês.
 
-## Novidades da 0.2.9
+## Novidades da 0.3.0
 
-- **Render, lua real e céu em camadas:** posições astronômicas do sol e da lua, nuvens volumétricas em camadas, render noturno físico, água com ondulações e cáusticas, voil e tecidos translúcidos, conta-gotas de materiais, reflexos do céu em vidros e espelhos, iluminação global por traçado de raios na prévia ociosa e captura com convergência adaptativa.
-- **Desenho direto no 3D, corte e elevação:** capturas unificadas, plano de trabalho em três modos (nível ativo, face sob o cursor ou outro nível), cotas temporárias editáveis no 3D, cortes segmentados e cadeias automáticas de cotas.
-- **Piscina completa, terreno e fachadas:** piscina com prainha, spa encostado com transbordo, plataformas de corte e aterro com taludes configuráveis e texturas no terreno, paredes cortina com portas e janelas ajustadas à célula e opção de vidro estrutural, portas de correr de até 6 folhas, brises ripados e guarda-corpos de vidro sem corrimão.
-- **MEP por disciplina:** organização em Hidráulica, Elétrico, Incêndio e HVAC, planejador único de rota para eletroduto rígido e flexível, caixas de passagem, luminárias em cadeia, dimensionamento elétrico residencial básico (valores editáveis marcados "conferir") e prevenção de incêndio com cobertura.
-- **Móveis paramétricos e catálogo ampliado:** variações construtivas de mesas (pedestal, borboleta, pés torneados, afunilados e em sabre), estofamento e dobras de tecido realistas, lista de corte separando chapas e ferragens, além de banheiras, box de vidro, churrasqueira do piso ao teto, espreguiçadeiras, organizadores de closet e adegas climatizadas.
-- **Pranchas personalizáveis e crítico arquitetônico:** editor visual de carimbo, modelos de prancha A0–A4 ou personalizados, cotas sem unidade opcionais, marcas de corte menores, estilos de disciplina na exportação vetorial e PDF e crítico arquitetônico com 18 regras.
+- **Detalhamento estrutural:** armadura modelada com barras reais em pilares, vigas, lajes, sapatas, blocos, escadas e rampas, com desenhos, tabelas de ferros e pranchas. O programa não dimensiona a estrutura.
+- **Edição 3D mais clara:** contorno de seleção que segue o elemento, mover e copiar por pontos de ancoragem, caixa de corte e zoom que atravessa paredes.
+- **Plantas e terreno:** árvores, palmeiras, arbustos, trepadeiras e gramado 3D, desenhados no 3D, em planta, corte, fachada e render.
+- **Render:** prévia mais próxima da imagem final, abertura mais rápida, luz mais estável ao editar e céus a partir de imagens 360°.
+- **Elétrica e preventivo:** quadros montados peça a peça, dispositivos realistas, saídas visíveis no 3D, placas de segurança e plano de emergência.
+- **Penas por função de camada:** uma grade define a espessura de cada função, igual em qualquer escala na tela, no PDF e no DXF.
+- **Assistente e plugins:** móveis modelados a partir de fotos e medidas (primeira versão, precisa da sua revisão) e um catálogo de plugins revisados dentro do programa.
+- **Licença:** a partir desta versão, o Hestia é distribuído sob a GNU AGPL v3. Continua gratuito.
 
-## Galeria (0.2.9)
+Lista completa nas [notas de versão](docs/releases/v0.3.0.md).
+
+## Galeria (0.3.0)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/render-dia.jpg" alt="Render diurno com céu em camadas"><br><sub><b>Render diurno:</b> céu volumétrico em camadas, reflexos nos vidros e materiais externos.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/render-noite.jpg" alt="Render noturno com lua real"><br><sub><b>Render noturno:</b> lua astronômica, iluminação quente de 2700 K e cáusticas na piscina.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-rua.jpg" alt="Casa de exemplo vista da rua"><br><sub><b>Vista da rua:</b> passeio, árvores e jardim do novo projeto de exemplo.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-fundos.jpg" alt="Fundos com piscina"><br><sub><b>Fundos e piscina:</b> deck, canteiros, gramado 3D e reflexos da água.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/01-perspectiva-rua.jpg" alt="Perspectiva 3D da fachada frontal"><br><sub><b>Arquitetura em 3D:</b> residência assobradada com parede cortina, guarda-corpos de vidro e cobertura com lanternim.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/02-perspectiva-fundos.jpg" alt="Perspectiva 3D dos fundos"><br><sub><b>Fachada posterior:</b> esquadrias deslizantes, sacada superior e integração com o terreno.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-entardecer.jpg" alt="Casa ao entardecer com as luzes acesas"><br><sub><b>Entardecer:</b> luz quente dos ambientes contra o céu do fim do dia.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-jantar.jpg" alt="Sala de jantar à noite"><br><sub><b>Interiores:</b> sala de jantar iluminada pelos próprios pendentes.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/08-estar-pe-direito-duplo.jpg" alt="Sala de estar com pé-direito duplo"><br><sub><b>Interiores:</b> sala de estar com pé-direito duplo, abertura da escada e paredes contínuas.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/09-sacada-varanda-gourmet.jpg" alt="Sacada e varanda gourmet"><br><sub><b>Varanda gourmet e sacada:</b> guarda-corpos de vidro, spots embutidos no forro e chaminé da churrasqueira atravessando a cobertura.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/caixa-de-corte.jpg" alt="Caixa de corte na vista 3D"><br><sub><b>Caixa de corte:</b> corte o modelo 3D e veja dentro dos dois pavimentos.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/quadro-eletrico.jpg" alt="Quadro elétrico montado em 3D"><br><sub><b>Quadro elétrico:</b> disjuntores, barramentos e fiação montados passo a passo.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/18-piscina-prainha-spa.jpg" alt="Piscina com prainha e spa encostado"><br><sub><b>Piscina completa:</b> prainha, spa encostado com transbordo, superfície de água e plataforma no terreno.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/doc-02-prancha-plantas.jpg" alt="Prancha de documentação com plantas"><br><sub><b>Pranchas e documentação:</b> prancha personalizável A0–A4 com editor de carimbo, plantas e etiquetas.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/detalhamento-escada.jpg" alt="Prancha de armadura da escada"><br><sub><b>Detalhamento estrutural:</b> armadura da escada, tabela de ferros e resumo de aço.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/prancha-cortes.jpg" alt="Prancha com dois cortes"><br><sub><b>Pranchas:</b> cortes, cotas e níveis gerados do modelo.</sub></td>
   </tr>
 </table>
 
@@ -67,7 +80,8 @@ A interface está disponível em **7 idiomas**: português, inglês, espanhol, a
 - **Modelagem residencial e terreno:** paredes por camadas (inclusive curvas anexadas ao telhado), pisos, lajes, forros, telhados, pilares, vigas, sapatas, escadas, rampas, guarda-corpos, piscinas, plataformas com taludes e linha do lote.
 - **Tipo e instância:** alterar o tipo da família atualiza todas as instâncias nas vistas e quantitativos.
 - **Documentação automática:** plantas de piso, cobertura e área, cortes segmentados, elevações, cotas automáticas e temporárias, identificadores de ambiente, tabelas e pranchas personalizáveis.
-- **Formatos abertos:** exporta IFC4, DXF, PDF vetorial e CSV para manter os dados do projeto livres.
+- **Detalhamento estrutural e de instalações:** desenhos de armadura e tabelas de ferros, quadros e rotas elétricas, hidráulica, climatização e preventivo.
+- **Formatos abertos:** exporta IFC4, DXF, PDF vetorial e CSV para manter os dados do projeto livres. Os cinco arquivos IFC4 da casa de exemplo da 0.3.0 passaram no serviço de validação do buildingSMART sem erros nem avisos. O resultado vale para esses arquivos e não é uma certificação do programa. IFC e buildingSMART são marcas da buildingSMART International.
 - **Interface por abas de ferramentas:** navegador de projeto, paleta de propriedades, ferramentas contextuais de desenho/edição e atalhos configuráveis.
 
 ## Como começar e requisitos
@@ -142,6 +156,6 @@ npm run check
 
 ## Licença e contribuições
 
-Licença MIT — veja [LICENSE](LICENSE). As regras de contribuição, licenciamento e avisos de terceiros estão em [CONTRIBUTING.md](CONTRIBUTING.md), [LICENSING.md](LICENSING.md) e [NOTICE](NOTICE).
+GNU AGPL v3 ou posterior — veja [LICENSE](LICENSE). O Hestia é gratuito para qualquer uso, inclusive profissional, e os projetos que você cria são seus. O SDK e os exemplos de suplementos são MIT: você escolhe a licença do seu suplemento. As regras de contribuição, licenciamento e avisos de terceiros estão em [CONTRIBUTING.md](CONTRIBUTING.md), [LICENSING.md](LICENSING.md) e [NOTICE](NOTICE).
 
 A `main` recebe mudanças por pull request; execute `npm run check` antes de abrir o PR. Relatos de segurança devem seguir o canal privado descrito em [SECURITY.md](SECURITY.md), e a convivência segue o [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

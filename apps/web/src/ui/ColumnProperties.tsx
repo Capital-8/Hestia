@@ -1,12 +1,15 @@
 import { useMemo, type ReactElement } from 'react';
 import { resolveColumnsOnLevel, type ResolvedColumn } from '@hestia/engine';
-import { type Column, type Id } from '@hestia/model';
+import { findColumnType, type Column, type Id } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
-import { useUi } from '../editor/state.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
+import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
+import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
+import { DadosPecaEstrutural } from './DadosPecaEstrutural.tsx';
 import { columnOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -29,11 +32,20 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
   const topLevelId = common(items, (c) => c.topLevelId);
   const topOffset = common(items, (c) => c.topOffset);
   const height = common(items, (c) => c.height);
-  const mark = common(items, (c) => c.mark);
   const comments = common(items, (c) => c.comments);
   const rotation = common(items, (c) => c.rotation);
   const hasTopLevel = topLevelId.value !== null;
   const single = items.length === 1 ? items[0]! : null;
+  const tipo = typeId.mixed ? null : findColumnType(p, typeId.value);
+  const material = tipo ? (p.materials[tipo.materialId]?.name ?? tipo.materialId) : t('prd_opt_varied');
+  const dimensoes = tipo
+    ? (tipo.shape === 'round'
+      ? [{ rotulo: t('str_fld_diameter'), valor: fmt('length', tipo.width) }]
+      : [
+        { rotulo: t('str_fld_section_width'), valor: fmt('length', tipo.width) },
+        { rotulo: t('str_fld_section_depth'), valor: fmt('length', tipo.depth) },
+      ])
+    : [];
 
   const resolved = useMemo(() => {
     const map = new Map<Id, ResolvedColumn>();
@@ -62,7 +74,16 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'columnType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('columnType', typeId.value, single?.id)}
+      />
+      <IndicadorArmaduraPropria elemento={single} />
+      <MarcaEstruturalIdentity items={items} fieldId="col-mark" project={p} />
+      <DadosPecaEstrutural
+        idPrefix="column"
+        material={material}
+        dimensoes={dimensoes}
+        regrasTipo={tipo?.armadura?.length ?? 0}
+        regrasProprias={single?.armadura !== undefined ? single.armadura.length : null}
       />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} label={t('egs_csv_col_nivel_base')} />
@@ -109,7 +130,6 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="col-mark"><TextField id="col-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="col-comm"><TextField id="col-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

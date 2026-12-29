@@ -14,8 +14,8 @@ pub const MOVING_RENDER_SCALE_MIN_PCT: u32 = 50;
 pub const MOVING_RENDER_SCALE_MAX_PCT: u32 = 100;
 
 /// Escala padrão de render em movimento (% por eixo; ~45 % dos pixels internos).
-// spec: ficha G-upscale (2026-11-28) — padrão de 67 % (qualidade estilo Enscape a 60 fps).
-pub const MOVING_RENDER_SCALE_DEFAULT_PCT: u32 = 67;
+// fonte: o mesmo padrão de `render_core::settings::MOVING_RENDER_SCALE_DEFAULT`.
+pub const MOVING_RENDER_SCALE_DEFAULT_PCT: u32 = 50;
 
 /// Nitidez RCAS padrão no caminho de upscale (leve, fora do loop de retroalimentação).
 // spec: ficha G-upscale / AMD FidelityFX RCAS — ~0,28 evita halo preservando micro-arestas.

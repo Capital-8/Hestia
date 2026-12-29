@@ -7,7 +7,7 @@
  * funções públicas e desce para os helpers. As chaves usam o prefixo `egb_` do shard
  * `apps/web/src/editor/i18n/areas/packages-engine.ts`.
  *
- * Tokens técnicos e nomes internos de invariante (códigos de aviso, `término "passa"`, NBR, RT/IT) não são traduzidos;
+ * Tokens técnicos e nomes internos de invariante (códigos de aviso, `término "passa"`) não são traduzidos;
  * valores de dados do usuário (nome/ marca do elemento, nível) entram como argumento.
  */
 
@@ -85,18 +85,22 @@ const PT = {
   egb_issue_opening_shape_invalid: 'Abertura "{id}": forma de vão inválida ({problems}); o vão é recortado como retângulo.',
   egb_issue_opening_shape_host: 'Abertura "{id}": a forma do vão não é aplicada na parede curva "{wall}"; o vão é recortado como retângulo.',
   egb_issue_opening_shape_host_tilt: 'Abertura "{id}": a forma do vão não é aplicada na parede inclinada "{wall}"; o vão é recortado como retângulo.',
-  egb_issue_opening_host_curved_tilted: 'Abertura "{id}": não suportada nesta versão em parede curva e inclinada "{wall}"; a esquadria foi mantida no arquivo, mas o furo e o caixilho podem não coincidir.',
   egb_issue_opening_shape_envelope: 'Abertura "{id}": a forma do vão sai {excess} m do envelope da parede "{wall}"; o furo remove só a parte que cabe na parede.',
   egb_issue_opening_shape_frame: 'Abertura "{id}": a flecha do arco não cabe na esquadria menor que o vão bruto ({problems}); as peças ficam retangulares (o furo na parede segue a forma).',
   egb_issue_opening_shape_concave: 'Abertura "{id}": polígono de vão côncavo; o recuo das peças pode ser recusado nas reentrâncias (a peça fica como caixa). O furo na parede segue o polígono.',
   egb_issue_opening_shape_operation: 'Abertura "{id}": a operação "{op}" não é construtiva na forma "{shape}" do vão; a esquadria é gerada FIXA (aro e vidro) dentro do contorno. Troque a operação ou a forma.',
   egb_issue_opening_hinges: 'Abertura "{id}": na forma do vão a folha "{leaf}" só comporta {placed} de {wanted} dobradiças presas (a aresta de articulação é curta); as demais saem para nenhuma ficar solta da folha. Aumente a altura ou use uma forma menos aguda.',
   egb_issue_opening_handle: 'Abertura "{id}": na forma do vão a maçaneta da folha "{leaf}" não tem onde ficar sobre a folha; ela sai para não ficar solta. Aumente a largura ou use uma forma menos aguda.',
-  egb_issue_opening_conflict_outside: 'Abertura "{id}": o vão passa do fim da parede "{elemento}"; o batente precisa caber dentro do eixo.',
-  egb_issue_opening_conflict_intrude: 'Abertura "{id}": o vão invade a espessura da parede "{elemento}"; afaste a esquadria do canto ou da parede que cruza.',
-  egb_issue_opening_conflict_swing_wall: 'Abertura "{id}": a folha aberta bate na parede "{elemento}"; mude o sentido de abertura ou afaste a esquadria.',
-  egb_issue_opening_conflict_swing_opening: 'Abertura "{id}": a folha aberta bate na esquadria "{elemento}"; mude o sentido de abertura ou afaste as esquadrias.',
-  egb_issue_opening_conflict_slide: 'Abertura "{id}": a folha não tem espaço para correr em "{elemento}"; aumente a parede ou mude o lado de abertura.',
+  egb_issue_opening_conflict_outside: '{id}: o vão passa do fim da parede {elemento}; o batente precisa caber dentro do eixo.',
+  egb_issue_opening_conflict_intrude: '{id}: o vão invade a espessura da parede {elemento}; afaste a esquadria do canto ou da parede que cruza.',
+  egb_issue_opening_conflict_swing_wall: '{id}: a folha aberta bate na parede {elemento}; mude o sentido de abertura ou afaste a esquadria.',
+  egb_issue_opening_conflict_swing_opening: '{id}: a folha aberta bate na esquadria {elemento}; mude o sentido de abertura ou afaste as esquadrias.',
+  egb_issue_opening_conflict_slide: '{id}: a folha não tem espaço para correr ({elemento}); aumente a parede ou mude o lado de abertura.',
+  egb_issue_opening_conflict_swing_column: '{id}: a folha aberta bate no pilar {elemento}; mude o sentido de abertura ou afaste a esquadria.',
+  egb_peca_parede: 'parede {lugar}',
+  egb_issue_porta_vao: '{nome}: vão livre de {largura} x {altura} m; o mínimo usado é {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'Se for residência, declare o uso do projeto.',
+  egb_peca_pilar: 'pilar {lugar}',
   egb_issue_wall_roof_over:
     'Parede "{id}" passa {length} da face inferior do telhado; ative o topo ajustado ao telhado ou baixe a parede.',
   egb_issue_termino_camada_sem_funcao:
@@ -115,8 +119,8 @@ const PT = {
     'Telhado {roof}: a superfície tem {where} (empena encostando em beiral); ajuste a inclinação das arestas vizinhas ou use outra forma.',
 
   // ---- aberturas: verificações do tipo ---------------------------------------------------------------------
-  egb_issue_opening_width_ok: 'Largura livre {w} atende à NBR 9050 (mínimo {min}).',
-  egb_issue_opening_width_low: 'Largura livre {w} abaixo de {min} (NBR 9050, acessibilidade).',
+  egb_issue_opening_width_ok: 'Largura livre {w} atende ao valor de referência (mínimo {min}).',
+  egb_issue_opening_width_low: 'Largura livre {w} abaixo de {min} (acessibilidade).',
   egb_issue_opening_height_ok: 'Altura livre {h} atende ao mínimo de {min}.',
   egb_issue_opening_height_low: 'Altura livre {h} abaixo de {min}.',
   egb_opening_window_void: 'Vão livre de janela',
@@ -152,7 +156,7 @@ const PT = {
   egb_issue_stair_finish_thick:
     'O acabamento do piso ({tp} cm) não cabe na estrutura ({st} cm): a estrutura do degrau fica sem espessura.',
   egb_issue_stair_spiral_egress:
-    'Escada caracol não serve de saída de emergência (RS: RT 11 5.7.1.2; SP: só mezanino e área privativa).',
+    'Escada caracol não serve de saída de emergência (só mezanino e área privativa).',
   egb_issue_stair_spiral_tread:
     'O piso a {at} m da borda interna ({tread} m) é menor que o mínimo de {min} m.',
   egb_issue_stair_narrow_tread:
@@ -164,15 +168,15 @@ const PT = {
   egb_issue_stair_headroom: 'Folga de cabeça de {h} m menor que a mínima do tipo ({min} m) sob a laje.',
   egb_issue_stair_uneven_risers:
     'Espelhos desiguais entre lances: a altura varia {v} mm (máximo {max} mm).',
-  egb_issue_stair_riser_low: 'Espelho de {h} m abaixo do mínimo de {min} m do tipo (NBR 9050).',
+  egb_issue_stair_riser_low: 'Espelho de {h} m abaixo do mínimo de {min} m do tipo.',
   egb_issue_stair_no_riser_count:
     'Nenhum nº de espelhos dá altura entre {min} e {max} m para o desnível de {h} m: ajuste a altura ou a faixa de espelho do tipo.',
   egb_issue_stair_riser_fixed:
     'Espelho de {h} m fora da faixa do tipo ({min} a {max} m) com o modo de espelho fixo: o reajuste automático não corrige; mude para o modo automático.',
   egb_issue_stair_tread_range:
-    'Piso de {tread} m na linha de caminhada fora da faixa do tipo ({min} a {max} m) (NBR 9050).',
+    'Piso de {tread} m na linha de caminhada fora da faixa do tipo ({min} a {max} m).',
   egb_issue_stair_flight_rise:
-    'Trecho contínuo sobe {rise} m sem patamar; a NBR 9050 limita a {max} m entre patamares.',
+    'Trecho contínuo sobe {rise} m sem patamar; o valor de referência limita a {max} m entre patamares.',
   egb_issue_stair_wall_overlap:
     'A escada "{id}" invade a parede {wall} em {area} na planta; afaste a escada ou a parede.',
 
@@ -241,13 +245,13 @@ const PT = {
   egb_err_stair_refit_none:
     'Nenhum nº de espelhos cumpre o tipo para a altura de {h} m: o espelho teria de ficar entre {min} e {max} m. Ajuste a altura ou os espelhos mínimo/máximo do tipo.',
   egb_err_stair_long_flight:
-    'Há um lance contínuo de {h} m (acima de 3,20 m, NBR 9050) sem patamar: marque um patamar intermediário de pelo menos 1,20 m no trajeto livre.',
+    'Há um lance contínuo de {h} m (acima de 3,20 m) sem patamar: marque um patamar intermediário de pelo menos 1,20 m no trajeto livre.',
   egb_err_stair_no_continue: 'A escada não tem lance para continuar.',
   egb_err_stair_remove_risers:
     'A altura diminuiu e o espelho ficaria abaixo de {h} m, mas não há como remover {n} espelho(s) (caracol/leque ou lances com menos de 3 espelhos). Ajuste o croqui manualmente.',
   egb_err_stair_refit_manual: 'Não foi possível continuar o croqui desta escada; ajuste manualmente.',
   egb_err_stair_landing_manual:
-    'Há um lance contínuo de {h} m (acima de 3,20 m, NBR 9050) sem patamar e o reajuste não consegue inserir um aqui (caracol, leque ou lance sem espaço para dividir). Acrescente um patamar intermediário de pelo menos 1,20 m.',
+    'Há um lance contínuo de {h} m (acima de 3,20 m) sem patamar e o reajuste não consegue inserir um aqui (caracol, leque ou lance sem espaço para dividir). Acrescente um patamar intermediário de pelo menos 1,20 m.',
   egb_err_stair_landing_insert: 'Não foi possível inserir o patamar intermediário; ajuste manualmente.',
 
   // ---- rampas: geometria resolvida -------------------------------------------------------------------------
@@ -381,18 +385,22 @@ const EN: Record<DictKey, string> = {
   egb_issue_opening_shape_invalid: 'Opening "{id}": invalid opening shape ({problems}); the opening is cut as a rectangle.',
   egb_issue_opening_shape_host: 'Opening "{id}": the opening shape is not applied in the curved wall "{wall}"; the opening is cut as a rectangle.',
   egb_issue_opening_shape_host_tilt: 'Opening "{id}": the opening shape is not applied in the tilted wall "{wall}"; the opening is cut as a rectangle.',
-  egb_issue_opening_host_curved_tilted: 'Opening "{id}": not supported in this version in the curved and tilted wall "{wall}"; the door or window was kept in the file, but the hole and the frame may not match.',
   egb_issue_opening_shape_envelope: 'Opening "{id}": the opening shape extends {excess} m beyond the envelope of wall "{wall}"; the hole removes only the part that fits in the wall.',
   egb_issue_opening_shape_frame: 'Opening "{id}": the arch rise does not fit the frame, which is smaller than the rough opening ({problems}); the parts stay rectangular (the wall hole keeps the shape).',
   egb_issue_opening_shape_concave: 'Opening "{id}": concave polygon opening; the inset of the parts may be refused at the notches (the part stays a box). The wall hole keeps the polygon.',
   egb_issue_opening_shape_operation: 'Opening "{id}": the operation "{op}" is not constructible in the "{shape}" opening shape; the unit is generated FIXED (frame and glass) inside the outline. Change the operation or the shape.',
   egb_issue_opening_hinges: 'Opening "{id}": in the opening shape leaf "{leaf}" only takes {placed} of {wanted} attached hinges (the hinge edge is short); the rest are removed so none floats off the leaf. Increase the height or use a less sharp shape.',
   egb_issue_opening_handle: 'Opening "{id}": in the opening shape the handle of leaf "{leaf}" has nowhere to sit on the leaf; it is removed so it does not float. Increase the width or use a less sharp shape.',
-  egb_issue_opening_conflict_outside: 'Opening "{id}": the opening runs past the end of wall "{elemento}"; the frame must fit inside the axis.',
-  egb_issue_opening_conflict_intrude: 'Opening "{id}": the opening enters the thickness of wall "{elemento}"; move the opening away from the corner or the crossing wall.',
-  egb_issue_opening_conflict_swing_wall: 'Opening "{id}": the open leaf hits wall "{elemento}"; change the opening side or move the opening away.',
-  egb_issue_opening_conflict_swing_opening: 'Opening "{id}": the open leaf hits opening "{elemento}"; change the opening side or move the openings apart.',
-  egb_issue_opening_conflict_slide: 'Opening "{id}": the leaf has no room to slide in "{elemento}"; lengthen the wall or change the opening side.',
+  egb_issue_opening_conflict_outside: '{id}: the opening runs past the end of wall {elemento}; the frame must fit inside the axis.',
+  egb_issue_opening_conflict_intrude: '{id}: the opening enters the thickness of wall {elemento}; move the opening away from the corner or the crossing wall.',
+  egb_issue_opening_conflict_swing_wall: '{id}: the open leaf hits wall {elemento}; change the opening side or move the opening away.',
+  egb_issue_opening_conflict_swing_opening: '{id}: the open leaf hits opening {elemento}; change the opening side or move the openings apart.',
+  egb_issue_opening_conflict_slide: '{id}: the leaf has no room to slide ({elemento}); lengthen the wall or change the opening side.',
+  egb_issue_opening_conflict_swing_column: '{id}: the open leaf hits column {elemento}; change the opening side or move the opening away.',
+  egb_peca_parede: 'wall {lugar}',
+  egb_issue_porta_vao: '{nome}: clear opening of {largura} x {altura} m; the minimum used is {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'If this is a home, declare the project use.',
+  egb_peca_pilar: 'column {lugar}',
   egb_issue_wall_roof_over:
     'Wall "{id}" extends {length} past the roof underside; enable the roof-adjusted top or lower the wall.',
   egb_issue_termino_camada_sem_funcao:
@@ -409,8 +417,8 @@ const EN: Record<DictKey, string> = {
   egb_issue_roof_surface_step:
     'Roof {roof}: the surface has {where} (gable touching an eave); adjust the slope of neighbouring edges or use another shape.',
 
-  egb_issue_opening_width_ok: 'Clear width {w} meets NBR 9050 (minimum {min}).',
-  egb_issue_opening_width_low: 'Clear width {w} below {min} (NBR 9050, accessibility).',
+  egb_issue_opening_width_ok: 'Clear width {w} meets the reference value (minimum {min}).',
+  egb_issue_opening_width_low: 'Clear width {w} below {min} (accessibility).',
   egb_issue_opening_height_ok: 'Clear height {h} meets the minimum of {min}.',
   egb_issue_opening_height_low: 'Clear height {h} below {min}.',
   egb_opening_window_void: 'Window opening',
@@ -445,7 +453,7 @@ const EN: Record<DictKey, string> = {
   egb_issue_stair_finish_thick:
     'The tread finish ({tp} cm) does not fit in the structure ({st} cm): the step structure is left with no thickness.',
   egb_issue_stair_spiral_egress:
-    'A spiral stair cannot serve as an emergency exit (RS: RT 11 5.7.1.2; SP: mezzanine and private area only).',
+    'A spiral stair cannot serve as an emergency exit (mezzanine and private area only).',
   egb_issue_stair_spiral_tread:
     'The tread at {at} m from the inner edge ({tread} m) is smaller than the minimum of {min} m.',
   egb_issue_stair_narrow_tread:
@@ -456,15 +464,15 @@ const EN: Record<DictKey, string> = {
   egb_issue_stair_headroom: 'Headroom {h} m is smaller than the type minimum ({min} m) under the slab.',
   egb_issue_stair_uneven_risers:
     'Uneven risers between flights: the height varies {v} mm (maximum {max} mm).',
-  egb_issue_stair_riser_low: 'Riser {h} m below the type minimum of {min} m (NBR 9050).',
+  egb_issue_stair_riser_low: 'Riser {h} m below the type minimum of {min} m.',
   egb_issue_stair_no_riser_count:
     'No riser count yields a height between {min} and {max} m for the rise of {h} m: adjust the height or the type riser range.',
   egb_issue_stair_riser_fixed:
     'Riser {h} m is outside the type range ({min} to {max} m) with fixed riser mode: auto-adjust cannot fix it; switch to automatic mode.',
   egb_issue_stair_tread_range:
-    'Tread {tread} m on the walking line is outside the type range ({min} to {max} m) (NBR 9050).',
+    'Tread {tread} m on the walking line is outside the type range ({min} to {max} m).',
   egb_issue_stair_flight_rise:
-    'Continuous run rises {rise} m without a landing; NBR 9050 limits it to {max} m between landings.',
+    'Continuous run rises {rise} m without a landing; the reference value limits it to {max} m between landings.',
   egb_issue_stair_wall_overlap:
     'Stair "{id}" overlaps wall {wall} by {area} in plan; move the stair or the wall apart.',
 
@@ -526,13 +534,13 @@ const EN: Record<DictKey, string> = {
   egb_err_stair_refit_none:
     'No riser count meets the type for the height of {h} m: the riser would have to be between {min} and {max} m. Adjust the height or the type min/max riser.',
   egb_err_stair_long_flight:
-    'There is a continuous flight of {h} m (above 3.20 m, NBR 9050) without a landing: mark an intermediate landing of at least 1.20 m on the free path.',
+    'There is a continuous flight of {h} m (above 3.20 m) without a landing: mark an intermediate landing of at least 1.20 m on the free path.',
   egb_err_stair_no_continue: 'The stair has no flight to continue.',
   egb_err_stair_remove_risers:
     'The height decreased and the riser would fall below {h} m, but {n} riser(s) cannot be removed (spiral/winder or flights with fewer than 3 risers). Adjust the sketch manually.',
   egb_err_stair_refit_manual: 'Could not continue this stair sketch; adjust it manually.',
   egb_err_stair_landing_manual:
-    'There is a continuous flight of {h} m (above 3.20 m, NBR 9050) without a landing and the refit cannot insert one here (spiral, winder or flight with no room to split). Add an intermediate landing of at least 1.20 m manually.',
+    'There is a continuous flight of {h} m (above 3.20 m) without a landing and the refit cannot insert one here (spiral, winder or flight with no room to split). Add an intermediate landing of at least 1.20 m manually.',
   egb_err_stair_landing_insert: 'Could not insert the intermediate landing; adjust manually.',
 
   egb_issue_ramp_flight_edges: 'A ramp flight must have exactly 2 boundary lines.',

@@ -90,3 +90,6 @@
 .kit-aviso.erro { border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--sheet)); color: var(--danger); }
 .kit-vazio { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 12px; color: var(--fg-soft); text-align: center; }
 .kit-vazio p { margin: 0; }
+
+/* ---- Deslizante ---- */
+.kit-slider { width: 100%; min-width: 0; accent-color: var(--accent); }

@@ -10,11 +10,11 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
  * nada e avisa. O tubo trocado recua até a ponta ficar dentro da bolsa pequena, e a rede não acusa afastamento nem incompatibilidade.
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const RED_ESG = 'fam_krona_esgoto_reducao_excentrica';
-const LUVA_RED_SOL = 'fam_krona_soldavel_luva_reducao';
-const LUVA_ESG = 'fam_krona_esgoto_luva';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const RED_ESG = 'fam_pvc_esgoto_reducao_excentrica';
+const LUVA_RED_SOL = 'fam_pvc_soldavel_luva_reducao';
+const LUVA_ESG = 'fam_pvc_esgoto_luva';
 
 type Trecho = [dn: number, a: [number, number], b: [number, number]];
 
@@ -149,11 +149,11 @@ describe('redução automática entre bitolas (Krona)', () => {
     expect(porFamilia(ctx, LUVA_RED_SOL).map((c) => c.values?.COD)).toEqual([589]);
   });
 
-  it('DN igual em linha reta segue sem peça (nem redução, nem luva)', () => {
+  it('DN igual em linha reta ganha a luva do tipo, sem redução', () => {
     const { ctx } = ambiente(ESG);
     desenhar(ctx, [[100, [0, 0], [1, 0]], [100, [1, 0], [2, 0]]]);
     expect(porFamilia(ctx, RED_ESG)).toHaveLength(0);
-    expect(porFamilia(ctx, LUVA_ESG)).toHaveLength(0);
+    expect(porFamilia(ctx, LUVA_ESG)).toHaveLength(1);
     expect(problemas(ctx)).toEqual([]);
   });
 
@@ -161,7 +161,7 @@ describe('redução automática entre bitolas (Krona)', () => {
     const { ctx, said } = ambiente(ESG);
     desenhar(ctx, [[100, [0, 0], [1, 0]], [75, [1, 0], [1, 1]]]);
     expect(porFamilia(ctx, RED_ESG)).toHaveLength(0);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(0);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(0);
     expect(said.some((m) => m.includes('Curva entre bitolas diferentes: coloque uma redução num trecho reto antes da curva.'))).toBe(true);
   });
 });

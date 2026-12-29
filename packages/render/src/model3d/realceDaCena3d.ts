@@ -3,6 +3,7 @@ import type { Id } from '@hestia/model';
 import type { ElementRange } from './solids.ts';
 import { disposeHighlight, highlightOf, type HighlightStyle } from './highlight3d.ts';
 import { mapaDaMalha } from './indiceDeElementos3d.ts';
+import { RealceDaVegetacao } from './realceVegetacao3d.ts';
 import {
   aplicarEstiloAoMaterial,
   criarMaterialDoRealce,
@@ -61,17 +62,23 @@ export class RealcesDaCena {
   private slots: Record<RanhuraDoRealce, Realce | null> = { sel: null, hov: null, aviso: null };
   private gpu: Record<RanhuraDoRealce, RanhuraGpu> = { sel: new RanhuraGpu(), hov: new RanhuraGpu(), aviso: new RanhuraGpu() };
   private tabela = new TabelaDeCodigos();
+  private vegetacao = new RealceDaVegetacao();
   /** id → malhas do modelo com faixas dele. Montado na primeira necessidade; descartado quando o modelo é refeito. */
   private malhasDoId: Map<Id, THREE.Mesh[]> | null = null;
 
   /** `raiz` é de onde as sobreposições leem as malhas (a cena inteira). */
   constructor(private readonly raiz: THREE.Object3D) {}
 
+  /** O que estava realçado quando o modelo foi refeito, até `restaurar`. */
+  private guardado: Partial<Record<RanhuraDoRealce, Realce>> = {};
+
   /** Troca o realce da ranhura pelos elementos `ids`, se a cor ou os ids mudaram. */
   definir(slot: RanhuraDoRealce, ids: readonly Id[], style: HighlightStyle): void {
+    delete this.guardado[slot];
     const cur = this.slots[slot];
     if (cur && this.mesmo(cur, ids, style)) return;
     this.soltarArestas(cur);
+    this.vegetacao.definir(this.raiz, this.camada, slot, ids, style);
     if (!ids.length) {
       this.limparGpu(slot);
       this.slots[slot] = null;
@@ -89,18 +96,33 @@ export class RealcesDaCena {
 
   soltar(slot: RanhuraDoRealce): void {
     this.soltarArestas(this.slots[slot]);
+    this.vegetacao.soltar(slot);
     this.limparGpu(slot);
     this.slots[slot] = null;
   }
 
   /** Tira as três ranhuras (o modelo foi refeito, ou a cena será descartada). */
   soltarTodos(): void {
+    for (const slot of ['sel', 'hov', 'aviso'] as const) {
+      const r = this.slots[slot];
+      if (r) this.guardado[slot] = r;
+    }
     this.soltar('sel');
     this.soltar('hov');
     this.soltar('aviso');
     // As sobreposições apontam para as malhas do modelo antigo.
     for (const g of Object.values(this.gpu)) g.sobreposicoes.clear();
     this.malhasDoId = null;
+  }
+
+  /** Refaz sobre as malhas novas o que estava realçado antes de `soltarTodos` (a seleção não mudou, o modelo sim). */
+  restaurar(): void {
+    const antes = this.guardado;
+    this.guardado = {};
+    for (const slot of ['sel', 'hov', 'aviso'] as const) {
+      const r = antes[slot];
+      if (r) this.definir(slot, r.ids, { color: r.color, fill: r.fill, edges: r.edges });
+    }
   }
 
   /** Sobreposições de GPU hoje na camada (diagnóstico e teste). */
@@ -187,7 +209,7 @@ export class RealcesDaCena {
       const faixas = mesh.userData.ranges as ElementRange[] | undefined;
       const geo = mesh.geometry as THREE.BufferGeometry | undefined;
       // A caixa de picking de uma cortina (`semRealce`) fica fora do realce: a cortina realça as próprias instâncias (`realceCortina3d.ts`).
-      if (!mesh.isMesh || !faixas || !geo?.index || mesh.userData.semRealce) return;
+      if (!mesh.isMesh || !faixas || !geo?.index || mesh.userData.semRealce || mesh.userData.capDoCorte) return;
       for (const id of mapaDaMalha(faixas).keys()) {
         const l = out.get(id);
         if (l) l.push(mesh);

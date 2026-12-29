@@ -1,4 +1,5 @@
-import type { Id, Project } from '@hestia/model';
+import { materialDoTerrenoParaCena, type Id, type Project } from '@hestia/model';
+import type { CamadaEscrita, ConjuntoDeCamadas } from './ifcCamadas.ts';
 import { ifcGuid } from './ifcGuid.ts';
 import { t, type Lang } from '../i18n.ts';
 import { OMIT, stepString, type StepWriter } from './ifcStep.ts';
@@ -25,25 +26,31 @@ export interface IfcCtx {
   buildingId?: number;
   materials: Map<Id, number>;
   walls: Map<Id, number>;
-  /** `IFCMATERIALLAYERSET` por tipo de parede (um conjunto de camadas serve a todas as paredes do tipo). */
-  layerSets: Map<Id, number>;
+  /** Conjunto de camadas por tipo de parede (um serve a todas as paredes do tipo). */
+  layerSets: Map<Id, ConjuntoDeCamadas>;
+  /** Camadas de cada produto, para escrever as espessuras (ver `ifcCamadas.ts`). */
+  camadas?: Map<number, readonly CamadaEscrita[]>;
   /** Tipo de abertura já escrito (`IFCDOORTYPE`/`IFCWINDOWTYPE` por tipo do projeto). */
   openingTypes: Map<Id, number>;
   /** Instâncias de cada tipo de abertura, para o `IFCRELDEFINESBYTYPE` no fim dos vãos. */
   openingTypeMembers: Map<Id, number[]>;
   /** Paredes cuja face externa dá para fora da edificação (calculadas antes de escrever paredes e vãos). */
   external: Set<Id>;
-  /** `IFCSURFACESTYLE` de cada material (preenchido por `addStyles`), reutilizado nos `IFCSTYLEDITEM` das peças. */
+  /** `IFCSURFACESTYLE` de cada material já usado (criado no primeiro uso), reutilizado nos `IFCSTYLEDITEM` das peças. */
   styles?: Map<Id, number>;
-  /** Materiais que só dão cor a peças (sem `IFCMATERIAL`): ver `addStyles`. */
-  styleOnly?: Set<Id>;
-  /** Itens de geometria que recebem estilo por peça (esquadrias), emitidos depois de `addStyles`. */
+  /** `IFCSURFACESTYLE` já pronto de um `IFCMATERIAL` que não é do projeto (móvel exportado): id STEP → id STEP. */
+  estiloDoMaterial?: Map<number, number>;
+  /** Itens de geometria que recebem estilo por peça (esquadrias), emitidos no fim. */
   itemStyles?: Array<{ item: number; materialId: Id }>;
   /**
    * Id STEP do produto de cada elemento do projeto, por id do elemento (preenchido por quem cria o produto). É a fonte
    * preferida do `addHestiaPsets`; sem ele, o pset acha o produto pelo GlobalId determinístico (`wall:<id>`, `door:<id>`…).
    */
   products?: Map<Id, number>;
+  /** Elementos com vários produtos (espalhamento: um por planta gerada): o registro nativo vai ligado a todos. */
+  productGroups?: Map<Id, number[]>;
+  /** Id STEP do `IFCLOCALPLACEMENT` de cada produto por id do elemento (para partes agregadas, ex.: armadura). */
+  placements?: Map<Id, number>;
   /** Id STEP do `IFCPROJECT`, alvo do `Hestia_Project`. Sem ele, o pset acha o projeto pelo GlobalId. */
   project?: number;
   /** Cota resolvida dos pilares (anexos do motor): sobrepõe `columnElevationSpan`. Ausente = cota do modelo. */
@@ -62,7 +69,7 @@ export const langOf = (c: IfcCtx): Lang => c.lang ?? 'pt';
 export function materialOf(c: IfcCtx, materialId: Id): number {
   const known = c.materials.get(materialId);
   if (known !== undefined) return known;
-  const name = c.p.materials[materialId]?.name ?? t(langOf(c), 'io_ifc_material_undefined');
+  const name = materialDoTerrenoParaCena(c.p, materialId)?.name ?? t(langOf(c), 'io_ifc_material_undefined');
   const id = c.w.add('IFCMATERIAL', [stepString(name), OMIT, OMIT]);
   c.materials.set(materialId, id);
   return id;

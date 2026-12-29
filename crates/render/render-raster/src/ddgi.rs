@@ -11,16 +11,18 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use crate::area_lights::{resolve_area_lights, GpuAreaLight};
 use crate::ddgi_cpu::{atlas_dimensions, random_rotation_quat, DdgiGrid};
-use crate::frame_lights::FrameLights;
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::texture_bytes_for;
+use crate::lights::{resolve_lights, GpuLight};
 use crate::params::{
     DDGI_ATLAS_COLS, DDGI_ATLAS_ROWS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_SHARPNESS, DDGI_DEPTH_TILE, DDGI_GAMMA, DDGI_IRRAD_TILE, DDGI_LOCAL_SIZE,
-    DDGI_MAX_RADIANCE, DDGI_MULTIBOUNCE_GAIN, DDGI_NORMAL_BIAS, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DDGI_RELOCATE_MAX_FRAC, DDGI_VIEW_BIAS,
-    HDR_F16_MAX,
+    DDGI_MAX_AREA_LIGHTS, DDGI_MAX_POINT_LIGHTS, DDGI_MAX_RADIANCE, DDGI_MULTIBOUNCE_GAIN, DDGI_NORMAL_BIAS, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE,
+    DDGI_RELOCATE_MAX_FRAC, DDGI_VIEW_BIAS, HDR_F16_MAX,
 };
 use crate::rt::GpuBvh;
+use render_core::scene::SceneLight;
 
 /// Fonte concatenado de traço (`rt_core + lights + area_lights + ddgi_trace.wgsl`).
 pub const DDGI_TRACE_WGSL: &str = concat!(
@@ -59,6 +61,14 @@ pub struct DdgiUniform {
     pub atlas: [u32; 4],
 }
 
+/// Espelho de `Defasado` na composição.
+#[repr(C)]
+#[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
+struct Defasado {
+    caixas: [u32; 4],
+    limites: [[f32; 4]; 4],
+}
+
 /// Parâmetros de iluminação de um despacho DDGI.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DdgiFrameDesc {
@@ -80,6 +90,8 @@ pub struct DdgiFrameDesc {
     /// Multiplicador da luz rebatida na composição (W68); `1` = comportamento anterior.
     // spec: ficha W68 §"Campos novos" — `lighting.giIntensity` (0..2).
     pub gi_scale: f32,
+    /// Câmera em volume fechado: além da borda da grade vale a luz das sondas da borda que o ponto enxerga, não a do céu.
+    pub interior: bool,
 }
 
 impl DdgiUniform {
@@ -101,7 +113,12 @@ impl DdgiUniform {
         let max_radiance = (DDGI_MAX_RADIANCE * scale).clamp(DDGI_MAX_RADIANCE, HDR_F16_MAX * 0.5);
         Self {
             grid_origin: [desc.grid.origin[0], desc.grid.origin[1], desc.grid.origin[2], 0.0],
-            grid_spacing: [desc.grid.spacing[0], desc.grid.spacing[1], desc.grid.spacing[2], 0.0],
+            grid_spacing: [
+                desc.grid.spacing[0],
+                desc.grid.spacing[1],
+                desc.grid.spacing[2],
+                f32::from(u8::from(desc.interior)),
+            ],
             grid_counts: [desc.grid.counts[0], desc.grid.counts[1], desc.grid.counts[2], total],
             dispatch: [
                 desc.start_probe % total.max(1),
@@ -127,7 +144,6 @@ impl DdgiUniform {
 pub struct DdgiTraceInputs<'a> {
     pub bvh: &'a GpuBvh,
     pub tri_surfaces: &'a wgpu::Buffer,
-    pub lights: &'a FrameLights,
 }
 
 /// Entradas da composição em tela cheia (`hdr`).
@@ -148,11 +164,24 @@ pub struct DdgiPass {
     irradiance: [AtlasTex; 2],
     depth: [AtlasTex; 2],
     current: usize,
+    /// Cópia do volume mostrada enquanto o vivo é refeito do zero.
+    irradiance_exibida: AtlasTex,
+    depth_exibida: AtlasTex,
+    offsets_exibidos: wgpu::Buffer,
+    recomeco_pendente: bool,
+    exibindo_copia: bool,
+    /// Uniforme da composição com as caixas do que mudou (vazio = volume em dia).
+    defasado: wgpu::Buffer,
     irrad_dims: [u32; 2],
     depth_dims: [u32; 2],
     uniform: wgpu::Buffer,
     probe_offsets: wgpu::Buffer,
     ray_hits: wgpu::Buffer,
+    /// Luzes das sondas (contagem e registros, pontuais e de área), independentes da câmera.
+    light_count: wgpu::Buffer,
+    light_storage: wgpu::Buffer,
+    area_count: wgpu::Buffer,
+    area_storage: wgpu::Buffer,
     total_probes: u32,
     texture_bytes: u64,
     buffer_bytes: u64,
@@ -166,7 +195,7 @@ pub struct DdgiPass {
     update_binds: [wgpu::BindGroup; 2],
     composite_pipeline: wgpu::RenderPipeline,
     composite_gbuf_layout: wgpu::BindGroupLayout,
-    composite_atlas_binds: [wgpu::BindGroup; 2],
+    composite_atlas_binds: [wgpu::BindGroup; 3],
     pre_exp_scale: f32,
     max_radiance_override: Option<f32>,
     /// Coleta difusa do repouso (`IdleRtPass::diffuse_view`); sem ela vale a textura neutra 1×1.
@@ -211,8 +240,10 @@ impl DdgiPass {
             make_atlas("hestia.ddgi.irradiance.1", irrad_dims),
         ];
         let depth = [make_atlas("hestia.ddgi.depth.0", depth_dims), make_atlas("hestia.ddgi.depth.1", depth_dims)];
+        let irradiance_exibida = make_atlas("hestia.ddgi.irradiance.exibida", irrad_dims);
+        let depth_exibida = make_atlas("hestia.ddgi.depth.exibida", depth_dims);
         let texture_bytes =
-            2 * texture_bytes_for(DDGI_ATLAS_FORMAT, irrad_dims[0], irrad_dims[1]) + 2 * texture_bytes_for(DDGI_ATLAS_FORMAT, depth_dims[0], depth_dims[1]);
+            3 * texture_bytes_for(DDGI_ATLAS_FORMAT, irrad_dims[0], irrad_dims[1]) + 3 * texture_bytes_for(DDGI_ATLAS_FORMAT, depth_dims[0], depth_dims[1]);
 
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hestia.ddgi.uniform"),
@@ -224,6 +255,12 @@ impl DdgiPass {
         let probe_offsets = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hestia.ddgi.probe_offsets"),
             size: offsets_bytes,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let offsets_exibidos = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.ddgi.probe_offsets.exibidos"),
+            size: offsets_bytes,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -234,7 +271,23 @@ impl DdgiPass {
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
-        let buffer_bytes = std::mem::size_of::<DdgiUniform>() as u64 + offsets_bytes + ray_hits_bytes;
+        let buffer_bytes = std::mem::size_of::<DdgiUniform>() as u64 + 2 * offsets_bytes + ray_hits_bytes;
+
+        let light_buffer = |label, size, usage: wgpu::BufferUsages| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage: usage | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let light_count = light_buffer("hestia.ddgi.lights.count", 16, wgpu::BufferUsages::UNIFORM);
+        let area_count = light_buffer("hestia.ddgi.area.count", 16, wgpu::BufferUsages::UNIFORM);
+        let light_bytes = u64::from(DDGI_MAX_POINT_LIGHTS) * std::mem::size_of::<GpuLight>() as u64;
+        let area_bytes = u64::from(DDGI_MAX_AREA_LIGHTS) * std::mem::size_of::<GpuAreaLight>() as u64;
+        let light_storage = light_buffer("hestia.ddgi.lights", light_bytes, wgpu::BufferUsages::STORAGE);
+        let area_storage = light_buffer("hestia.ddgi.area", area_bytes, wgpu::BufferUsages::STORAGE);
+        let buffer_bytes = buffer_bytes + 32 + light_bytes + area_bytes;
 
         let zeros = vec![0_u8; offsets_bytes as usize];
         queue.write_buffer(&probe_offsets, 0, &zeros);
@@ -381,7 +434,14 @@ impl DdgiPass {
                 tex_entry(5, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
                 uniform_entry(6, wgpu::ShaderStages::FRAGMENT, 144),
                 tex_entry(7, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
+                uniform_entry(8, wgpu::ShaderStages::FRAGMENT, std::mem::size_of::<Defasado>() as u64),
             ],
+        });
+        let defasado = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.ddgi.composite.defasado"),
+            size: std::mem::size_of::<Defasado>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
         });
         let composite_atlas_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.ddgi.composite.atlas"),
@@ -398,7 +458,13 @@ impl DdgiPass {
                 storage_entry(4, wgpu::ShaderStages::FRAGMENT, true),
             ],
         });
-        let composite_atlas_binds = [0, 1].map(|idx| {
+        // Os dois primeiros leem o volume vivo (ping-pong); o terceiro, a cópia mostrada durante um recomeço.
+        let composite_atlas_binds = [
+            (&irradiance[0], &depth[0], &probe_offsets),
+            (&irradiance[1], &depth[1], &probe_offsets),
+            (&irradiance_exibida, &depth_exibida, &offsets_exibidos),
+        ]
+        .map(|(irradiancia, profundidade, offsets)| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("hestia.ddgi.composite.atlas"),
                 layout: &composite_atlas_layout,
@@ -409,11 +475,11 @@ impl DdgiPass {
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&irradiance[idx].view),
+                        resource: wgpu::BindingResource::TextureView(&irradiancia.view),
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&depth[idx].view),
+                        resource: wgpu::BindingResource::TextureView(&profundidade.view),
                     },
                     wgpu::BindGroupEntry {
                         binding: 3,
@@ -421,7 +487,7 @@ impl DdgiPass {
                     },
                     wgpu::BindGroupEntry {
                         binding: 4,
-                        resource: probe_offsets.as_entire_binding(),
+                        resource: offsets.as_entire_binding(),
                     },
                 ],
             })
@@ -525,7 +591,17 @@ impl DdgiPass {
             depth_dims,
             uniform,
             probe_offsets,
+            irradiance_exibida,
+            depth_exibida,
+            offsets_exibidos,
+            recomeco_pendente: false,
+            exibindo_copia: false,
+            defasado,
             ray_hits,
+            light_count,
+            light_storage,
+            area_count,
+            area_storage,
             total_probes,
             texture_bytes,
             buffer_bytes,
@@ -593,19 +669,102 @@ impl DdgiPass {
         &self.depth[self.current].view
     }
 
+    /// Textura do atlas de irradiância vivo mais recente (leitura em teste).
+    #[must_use]
+    pub fn irradiance_texture(&self) -> &wgpu::Texture {
+        &self.irradiance[self.current].texture
+    }
+
     /// Zera os offsets/flags das sondas (troca de cena ou reposicionamento de grade).
     pub fn reset_probes(&mut self, queue: &wgpu::Queue) {
         let zeros = vec![0_u8; self.total_probes as usize * 16];
         queue.write_buffer(&self.probe_offsets, 0, &zeros);
     }
 
+    /// Caixas do que mudou na geometria enquanto a composição ainda usa a luz anterior; lista vazia = em dia.
+    pub fn definir_defasagem(&self, queue: &wgpu::Queue, caixas: &[([f32; 3], [f32; 3])]) {
+        let mut dados = Defasado::default();
+        for (i, (lo, hi)) in caixas.iter().take(2).enumerate() {
+            dados.limites[2 * i] = [lo[0], lo[1], lo[2], 0.0];
+            dados.limites[2 * i + 1] = [hi[0], hi[1], hi[2], 0.0];
+            dados.caixas[0] += 1;
+        }
+        queue.write_buffer(&self.defasado, 0, bytemuck::bytes_of(&dados));
+    }
+
+    /// Recomeça o volume do zero, como numa abertura: no próximo traço as sondas voltam ao lugar de origem e deixam de
+    /// valer, sem nada da luz anterior na conta. Até [`Self::terminar_exibicao`] a imagem usa uma cópia do volume antigo.
+    pub fn recomecar(&mut self) {
+        self.recomeco_pendente = true;
+    }
+
+    /// Volta a mostrar o volume vivo (ele terminou de ser refeito, ou a grade mudou).
+    pub fn terminar_exibicao(&mut self) {
+        self.recomeco_pendente = false;
+        self.exibindo_copia = false;
+    }
+
+    /// `true` enquanto a imagem usa a cópia do volume anterior.
+    #[must_use]
+    pub const fn exibindo_copia(&self) -> bool {
+        self.exibindo_copia
+    }
+
+    fn encode_recomeco(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        if !std::mem::take(&mut self.recomeco_pendente) {
+            return;
+        }
+        if !self.exibindo_copia {
+            let atual = self.current;
+            for (origem, destino, dims) in [
+                (&self.irradiance[atual], &self.irradiance_exibida, self.irrad_dims),
+                (&self.depth[atual], &self.depth_exibida, self.depth_dims),
+            ] {
+                encoder.copy_texture_to_texture(
+                    origem.texture.as_image_copy(),
+                    destino.texture.as_image_copy(),
+                    wgpu::Extent3d {
+                        width: dims[0],
+                        height: dims[1],
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+            encoder.copy_buffer_to_buffer(&self.probe_offsets, 0, &self.offsets_exibidos, 0, u64::from(self.total_probes) * 16);
+            self.exibindo_copia = true;
+        }
+        encoder.clear_buffer(&self.probe_offsets, 0, None);
+    }
+
+    /// Envia às sondas todas as luzes do projeto (a lista não depende de para onde a câmera olha).
+    pub fn upload_probe_lights(&self, queue: &wgpu::Queue, lights: &[SceneLight]) {
+        let point = resolve_lights(lights, DDGI_MAX_POINT_LIGHTS);
+        if !point.lights.is_empty() {
+            queue.write_buffer(&self.light_storage, 0, bytemuck::cast_slice(&point.lights));
+        }
+        queue.write_buffer(&self.light_count, 0, bytemuck::bytes_of(&point.counts()));
+        let area = resolve_area_lights(lights, DDGI_MAX_AREA_LIGHTS);
+        if !area.lights.is_empty() {
+            queue.write_buffer(&self.area_storage, 0, bytemuck::cast_slice(&area.lights));
+        }
+        queue.write_buffer(&self.area_count, 0, bytemuck::bytes_of(&area.counts()));
+    }
+
     /// Grava o traço das sondas atualizadas neste despacho (`gi-trace`).
-    pub fn encode_trace(&self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, desc: &DdgiFrameDesc, inputs: &DdgiTraceInputs) {
+    pub fn encode_trace(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        desc: &DdgiFrameDesc,
+        inputs: &DdgiTraceInputs,
+    ) {
         let mut uniform = DdgiUniform::from_desc_with_pre_exp_scale(desc, self.pre_exp_scale);
         if let Some(cap) = self.max_radiance_override {
             uniform.params[2] = cap.clamp(1.0, HDR_F16_MAX * 0.5);
         }
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+        self.encode_recomeco(encoder);
 
         let bvh_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.ddgi.trace.bvh"),
@@ -643,19 +802,19 @@ impl DdgiPass {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: inputs.lights.point_count_buffer().as_entire_binding(),
+                    resource: self.light_count.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: inputs.lights.point_storage_buffer().as_entire_binding(),
+                    resource: self.light_storage.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: inputs.lights.area_count_buffer().as_entire_binding(),
+                    resource: self.area_count.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: inputs.lights.area_storage_buffer().as_entire_binding(),
+                    resource: self.area_storage.as_entire_binding(),
                 },
             ],
         });
@@ -764,6 +923,10 @@ impl DdgiPass {
                     binding: 7,
                     resource: wgpu::BindingResource::TextureView(self.idle_diffuse.as_ref().unwrap_or(&self.idle_none)),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: self.defasado.as_entire_binding(),
+                },
             ],
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -785,7 +948,7 @@ impl DdgiPass {
         pass.set_pipeline(&self.composite_pipeline);
         pass.set_bind_group(0, inputs.frame_bind, &[]);
         pass.set_bind_group(1, &gbuf_bind, &[]);
-        pass.set_bind_group(2, &self.composite_atlas_binds[self.current], &[]);
+        pass.set_bind_group(2, &self.composite_atlas_binds[if self.exibindo_copia { 2 } else { self.current }], &[]);
         pass.draw(0..3, 0..1);
     }
 }
@@ -864,6 +1027,7 @@ mod tests {
             ground_color: [0.5, 0.5, 0.5],
             night_boost: 0.0,
             gi_scale,
+            interior: false,
         }
     }
 

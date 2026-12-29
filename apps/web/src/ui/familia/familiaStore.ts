@@ -7,6 +7,7 @@ import {
   encontrarVao,
   familiaDaBiblioteca,
   type Catalogo,
+  type MalhaControle,
   type EstiloPorta,
   type Familia,
   type MontagemFrente,
@@ -30,6 +31,8 @@ import {
 } from './camadas.ts';
 import { marcarOuDesmarcar } from './frenteMarcas.ts';
 import { idsSelecionados, mostrarNaLista, ocultarNaLista, ocultasValidas, outrasPecas } from './familiaOcultar.ts';
+import { useAvisoPeca } from './familiaPecaAviso.ts';
+import { registrarRecenteNoNavegador } from './criadorRecentes.ts';
 import { armazenamentoDoNavegador } from './meusModelos.ts';
 
 /**
@@ -38,7 +41,7 @@ import { armazenamentoDoNavegador } from './meusModelos.ts';
  */
 export type VistaFamilia = '3d' | 'frente' | 'lateral' | 'planta';
 export type DetalheFamilia = 'grosso' | 'medio' | 'fino';
-export type DialogoFamilia = null | 'parametros' | 'tipos' | 'pecas' | 'novo' | 'catalogo' | 'catalogoMep' | 'arquivo' | 'encaixe' | 'aninhado' | 'luz' | 'trocarPeca';
+export type DialogoFamilia = null | 'parametros' | 'tipos' | 'pecas' | 'novo' | 'catalogo' | 'catalogoMep' | 'arquivo' | 'encaixe' | 'aninhado' | 'luz' | 'trocarPeca' | 'estofado' | 'exportar';
 export type EixoCorte = 'x' | 'y' | 'z';
 export type AbaTransformar = 'deformar' | 'repetir';
 
@@ -51,6 +54,8 @@ export interface Corte {
 export interface FamiliaState {
   /** Aba da família à frente do projeto. */
   aberta: boolean;
+  /** Ao abrir o criador a tela é a escolha do tipo (nenhum móvel carregado); some ao abrir um móvel de verdade. */
+  escolhendoTipo: boolean;
   historico: HistoricoFamilia<Familia>;
   /** Sobe a cada mudança do histórico (inclusive desfazer, refazer e nova família). */
   versao: number;
@@ -106,12 +111,21 @@ export interface FamiliaState {
   alvoSelecao: AlvoSelecao3D;
   /** Parte da fachada selecionada (id da frente ou da célula aberta). */
   parteSel: string | null;
+  /** Parte do móvel clicada (pés, braços, encosto...: `partes.ts` do modelo) e o item exato que recebeu o clique. */
+  parteMovelSel: string | null;
+  itemParteSel: { tipo: 'corpo' | 'peca'; id: string } | null;
+  /** Parte sob o mouse (realce e nome); `null` fora de qualquer parte. */
+  parteMovelHover: { parteId: string; itemId: string; nome: string; x: number; y: number } | null;
+  /** Seleciona a parte do móvel (todos os itens dela ficam realçados); `null` limpa. Tira a peça, o vão e a frente da seleção. */
+  selecionarParteMovel: (parteId: string | null, item?: { tipo: 'corpo' | 'peca'; id: string } | null) => void;
   /** Conferência automática aberta na barra lateral (a faixa mostra a contagem). */
   conferenciaAberta: boolean;
   /** Espaço sob o último clique do Selecionar: para onde a peça selecionada sobe com Esc. */
   vaoDoUltimoClique: string | null;
   /** Desenhar porta: folhas (1 a 12), lado da dobradiça (1 folha), sobreposição e folga; `null` = padrão do móvel. */
   folhasDesenho: number;
+  /** Desenhar porta: porta de correr (2 a 4 folhas) em vez de giro. */
+  correrDesenho: boolean;
   ladoDesenho: 'esquerda' | 'direita';
   sobreposicaoDesenho: SobreposicaoFrente | null;
   folgaDesenho: number | null;
@@ -150,6 +164,8 @@ export interface FamiliaState {
   abaTransformar: AbaTransformar;
   /** Isolar peça no 3D (id da peça; `null` = mostrar todas). */
   isolarPeca: string | null;
+  /** Prévia da malha editável durante o arrasto (fora do histórico: soltar grava UM passo). `null` = sem prévia. */
+  previaMalha: { corpoId: string; malha: MalhaControle } | null;
   /**
    * Peças ocultas só na visualização do editor (as mesmas de Hide in View no projeto). Fora da família e do histórico:
    * duram enquanto o editor estiver aberto e não mudam a lista de peças nem o plano de corte.
@@ -173,6 +189,8 @@ export interface FamiliaState {
   setValor: (id: string, v: Valor) => void;
   limparValor: (id: string) => void;
   escolherTipo: (id: string) => void;
+  /** Troca o modelo do móvel gerador: muda o tipo padrão num passo do histórico e passa a resolvê-lo. */
+  escolherModelo: (id: string) => void;
   /** Seleciona uma peça; `somar` (Shift/Ctrl) alterna a peça na seleção múltipla. */
   selecionarPeca: (id: string | null, somar?: boolean) => void;
   /** Tab no 3D: passa para a próxima peça sob o último clique (a que estava escondida atrás). */
@@ -226,21 +244,59 @@ const aninhadosSelValidos = (f: Familia, ids: string[]): string[] => {
   return validos.length === ids.length ? ids : validos;
 };
 
+/** Opções das ferramentas da faixa (fora do histórico): voltam ao padrão ao abrir outro móvel. */
+const OPCOES_DE_FERRAMENTA = {
+  folhasDesenho: 1,
+  correrDesenho: false,
+  ladoDesenho: 'esquerda' as 'esquerda' | 'direita',
+  sobreposicaoDesenho: null as SobreposicaoFrente | null,
+  folgaDesenho: null as number | null,
+  gavetasDesenho: 3,
+  recuoGavetaInterna: 20,
+  frenteInternaBaixa: false,
+  eixoCorte: 'z' as 'x' | 'z',
+  estiloPorta: 'giro_2' as EstiloPorta,
+  folhasPorta: 1,
+  nPortas: 3,
+  correrPorta: false,
+  alvoPorta: 'vao' as 'inteiro' | 'vao',
+  montagemFrente: 'sobreposta' as MontagemFrente,
+  qtdGavetas: 1,
+  partesDivisao: 1,
+  recuoFrentePadrao: 0,
+};
+
 const inicial = structuredClone(FAMILIA_ARMARIO);
 const historicoInicial = new HistoricoFamilia<Familia>(inicial);
+
+/** Assinatura da família como foi aberta; `null` enquanto nenhum móvel foi aberto nesta sessão. */
+let assinaturaDaAbertura: string | null = null;
+const assinaturaDeFamilia = (f: Familia): string => JSON.stringify(f);
+
+/** Há edições no móvel aberto que ainda não foram salvas nem descartadas? */
+export function temEdicoesNaoSalvas(): boolean {
+  if (assinaturaDaAbertura === null) return false;
+  return assinaturaDeFamilia(useFamilia.getState().historico.atual) !== assinaturaDaAbertura;
+}
 
 export const useFamilia = create<FamiliaState>((set, get) => {
   let cancelarAssinatura: (() => void) | null = null;
 
   const ligar = (h: HistoricoFamilia<Familia>): void => {
     cancelarAssinatura?.();
+    let tipoPadraoAnterior = h.atual.tipoPadrao;
     cancelarAssinatura = h.assinar(() => {
+      const tipoPadrao = h.atual.tipoPadrao;
+      const mudouTipoPadrao = tipoPadrao !== tipoPadraoAnterior;
+      const anterior = tipoPadraoAnterior;
+      tipoPadraoAnterior = tipoPadrao;
       set((s) => {
         const pecasSel = pecasSelValidas(h.atual, s.pecasSel);
         const isolarPeca = s.isolarPeca !== null && h.atual.pecas.some((p) => p.id === s.isolarPeca) ? s.isolarPeca : null;
         return {
           historico: h,
           versao: s.versao + 1,
+          ...(mudouTipoPadrao && s.tipoId === anterior ? { tipoId: tipoPadrao ?? h.atual.tipos[0]?.id ?? null } : {}),
           sel: s.sel !== null && h.atual.pecas.some((p) => p.id === s.sel) ? s.sel : (pecasSel.at(-1) ?? null),
           pecasSel,
           isolarPeca,
@@ -256,8 +312,16 @@ export const useFamilia = create<FamiliaState>((set, get) => {
   const { tipoId, valores } = estadoInicial(inicial);
   ligar(historicoInicial);
 
+  /** Guarda o estado editado do móvel aberto em "Recentes" ao sair ou ao trocar de móvel. */
+  const salvarRecenteAtual = (): void => {
+    if (assinaturaDaAbertura === null) return;
+    const familia = get().historico.atual;
+    registrarRecenteNoNavegador(familia, familia.criadorTipo ?? null);
+  };
+
   return {
     aberta: false,
+    escolhendoTipo: false,
     historico: historicoInicial,
     versao: 0,
     tipoId,
@@ -272,11 +336,12 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     explodir: 0,
     portas: true,
     detalhe: 'fino',
-    mostrarPlanos: true,
+    mostrarPlanos: false,
     opacidade: 1,
     raioX: false,
     abaTransformar: 'deformar',
     isolarPeca: null,
+    previaMalha: null,
     pecasOcultas: [],
     corte: { ativo: false, eixo: 'y', posicao: 0.3 },
     dialogo: null,
@@ -307,32 +372,28 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     hoverVao: null,
     alvoSelecao: 'peca',
     parteSel: null,
+    parteMovelSel: null,
+    itemParteSel: null,
+    parteMovelHover: null,
+    selecionarParteMovel: (parteId, item = null) => set(parteId === null
+      ? { parteMovelSel: null, itemParteSel: null }
+      : { parteMovelSel: parteId, itemParteSel: item, sel: null, pecasSel: [], aninhadosSel: [], vaoSel: null, parteSel: null, candidatosClique: [], indiceClique: 0, isolarPeca: null }),
     conferenciaAberta: true,
     vaoDoUltimoClique: null,
-    folhasDesenho: 1,
-    ladoDesenho: 'esquerda',
-    sobreposicaoDesenho: null,
-    folgaDesenho: null,
-    gavetasDesenho: 3,
-    recuoGavetaInterna: 20,
-    frenteInternaBaixa: false,
-    eixoCorte: 'z',
-    estiloPorta: 'giro_2',
-    folhasPorta: 1,
-    nPortas: 3,
-    correrPorta: false,
-    alvoPorta: 'vao',
-    montagemFrente: 'sobreposta',
-    qtdGavetas: 1,
-    partesDivisao: 1,
-    recuoFrentePadrao: 0,
+    ...OPCOES_DE_FERRAMENTA,
     materialAtivo: 'comp_carvalho',
     materialNaFace: true,
     ferramentaMaterial: 'pincel',
     fitaAtiva: 'fita_pvc_1',
     contaGotas: null,
-    abrir: () => set({ aberta: true }),
-    ocultar: () => set({ aberta: false, dialogo: null, aninhadoEmEdicao: null }),
+    abrir: () => {
+      salvarRecenteAtual();
+      set({ aberta: true, escolhendoTipo: true, dialogo: 'novo' });
+    },
+    ocultar: () => {
+      salvarRecenteAtual();
+      set({ aberta: false, escolhendoTipo: false, dialogo: null, aninhadoEmEdicao: null });
+    },
     familia: () => get().historico.atual,
     executar: (rotulo, receita) => {
       try {
@@ -361,9 +422,14 @@ export const useFamilia = create<FamiliaState>((set, get) => {
       if (!get().historico.atual.tipos.some((t) => t.id === id)) return;
       set({ tipoId: id, valores: {} });
     },
+    escolherModelo: (id) => {
+      if (!get().historico.atual.tipos.some((t) => t.id === id)) return;
+      get().executar('Modelo do móvel', (f) => { f.tipoPadrao = id; return null; });
+      get().escolherTipo(id);
+    },
     selecionarPeca: (id, somar = false) => set((s) => {
       // Clicar na lista de peças não pode deixar o realce azul preso na parte da frente anterior.
-      const limparParte = { parteSel: null, candidatosClique: [], indiceClique: 0 };
+      const limparParte = { parteSel: null, parteMovelSel: null, itemParteSel: null, candidatosClique: [], indiceClique: 0 };
       if (id === null) {
         return { sel: null, pecasSel: [], aninhadosSel: [], isolarPeca: null, ...limparParte };
       }
@@ -450,13 +516,20 @@ export const useFamilia = create<FamiliaState>((set, get) => {
       return { sel: null, pecasSel: [], candidatosClique: [], indiceClique: 0, aninhadosSel, isolarPeca: null };
     }),
     novaFamilia: (f) => {
+      salvarRecenteAtual();
+      useAvisoPeca.getState().limpar();
       const novo = new HistoricoFamilia<Familia>(structuredClone(f));
+      assinaturaDaAbertura = assinaturaDeFamilia(novo.atual);
       ligar(novo);
       const estado = estadoInicial(novo.atual);
       set((s) => ({
         historico: novo,
+        escolhendoTipo: false,
         versao: s.versao + 1,
         ...estado,
+        ...OPCOES_DE_FERRAMENTA,
+        ferramenta: null,
+        mostrarPlanos: false,
         sel: null,
         pecasSel: [],
         candidatosClique: [],
@@ -465,6 +538,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         vaoSel: null,
         hoverVao: null,
         parteSel: null,
+        parteMovelSel: null,
+        itemParteSel: null,
+        parteMovelHover: null,
         vaoDoUltimoClique: null,
         aninhadoEmEdicao: null,
         isolarPeca: null,
@@ -473,6 +549,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     },
     setCatalogo: (c) => set({ catalogo: c }),
     set: (patch) => {
+      // Abrir a galeria "+ Novo móvel" conta como sair do móvel atual: o estado editado vai para "Recentes".
+      if (patch.dialogo === 'novo' && get().dialogo !== 'novo') salvarRecenteAtual();
       // O item "Módulo aninhado" da faixa não é uma ferramenta: em vez de só troca-la na barra de status,
       // abre o diálogo do módulo aninhado (a faixa em si não é editável nesta ficha).
       if (patch.ferramenta === 'Módulo aninhado') {
@@ -488,6 +566,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
 
 interface CacheResolucao {
   versao: number;
+  previa: FamiliaState['previaMalha'];
   tipoId: string | null;
   valores: Record<string, Valor>;
   /** Versão do projeto: famílias de fora (aninhados) podem mudar com o projeto, não com o histórico da família. */
@@ -502,15 +581,28 @@ function familiaParaResolucao(id: string): Familia | undefined {
   return editor.store.project.componentFamilies?.[id] ?? familiaDaBiblioteca(id);
 }
 
+/** A família com a malha de prévia no lugar da malha do corpo (só em memória); sem prévia, a própria família. */
+function familiaComPrevia(f: Familia, previa: FamiliaState['previaMalha']): Familia {
+  if (previa === null || f.corpos === undefined) return f;
+  return {
+    ...f,
+    corpos: f.corpos.map((c) =>
+      c.id === previa.corpoId && c.forma.tipo === 'malhaEditavel'
+        ? { ...c, forma: { ...c.forma, vertices: previa.malha.vertices, faces: previa.malha.faces, ...(previa.malha.vincos !== undefined ? { vincos: previa.malha.vincos } : {}), ...(previa.malha.materiais !== undefined ? { materiais: previa.malha.materiais } : {}) } }
+        : c,
+    ),
+  };
+}
+
 /** Resolução da família corrente, memoizada por (versão, tipo, valores e projeto): a mesma referência enquanto nada mudar. */
 export function resolucaoCorrente(): ResolucaoFamilia {
   const s = useFamilia.getState();
   const projetoVersao = editor.store.version;
-  if (cache !== null && cache.versao === s.versao && cache.tipoId === s.tipoId && cache.valores === s.valores && cache.projetoVersao === projetoVersao) {
+  if (cache !== null && cache.versao === s.versao && cache.previa === s.previaMalha && cache.tipoId === s.tipoId && cache.valores === s.valores && cache.projetoVersao === projetoVersao) {
     return cache.resolucao;
   }
-  const resolucao = resolverFamilia(s.historico.atual, { tipoId: s.tipoId ?? undefined, valores: s.valores, biblioteca: familiaParaResolucao });
-  cache = { versao: s.versao, tipoId: s.tipoId, valores: s.valores, projetoVersao, resolucao };
+  const resolucao = resolverFamilia(familiaComPrevia(s.historico.atual, s.previaMalha), { tipoId: s.tipoId ?? undefined, valores: s.valores, biblioteca: familiaParaResolucao });
+  cache = { versao: s.versao, previa: s.previaMalha, tipoId: s.tipoId, valores: s.valores, projetoVersao, resolucao };
   return resolucao;
 }
 
@@ -519,5 +611,6 @@ export function useResolucao(): ResolucaoFamilia {
   useFamilia((s) => s.versao);
   useFamilia((s) => s.tipoId);
   useFamilia((s) => s.valores);
+  useFamilia((s) => s.previaMalha);
   return resolucaoCorrente();
 }

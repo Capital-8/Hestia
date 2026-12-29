@@ -1,8 +1,9 @@
-import type { Camera, Object3D } from 'three';
+import { Vector3, type Camera, type Object3D } from 'three';
 import { ligacoesDoComponenteNoMundo, resolverComponente } from '@hestia/engine';
 import { isComponent, levelElevation, type Id, type Project } from '@hestia/model';
-import { LigacoesNaCena, pickLigacao3d, type Ligacao3dHit } from '@hestia/render';
-import { DOMINIOS_DE_TUBO, ehFamiliaDeTrechoDeTubo, ligacoesAbertas, origemDaLigacao } from '@hestia/tools';
+import { AlcasVerticais3d, COMPRIMENTO_ALCA_VERTICAL_3D, LigacoesNaCena, pickLigacao3d, type Ligacao3dHit } from '@hestia/render';
+import { DOMINIOS_DE_TUBO, donoDasSaidas, ehFamiliaDeTrechoDeTubo, ligacoesAbertas, origemDaLigacao, pegarAlca, pontasLivresDoTrecho3d } from '@hestia/tools';
+import { alcas3dNaTela } from './saidas3dTela.ts';
 import { useUi } from './state.ts';
 
 /*
@@ -19,6 +20,41 @@ interface CenaLigacaoEstado {
 }
 
 const POR_CENA = new WeakMap<Object3D, CenaLigacaoEstado>();
+const POR_CENA_ALCA_VERTICAL = new WeakMap<Object3D, AlcasVerticais3d>();
+
+/** Remove os marcadores e alças verticais da cena e descarta as entradas dos WeakMaps. */
+export function limparLigacoes3dDaCena(cena: Object3D): void {
+  const est = POR_CENA.get(cena);
+  if (est) {
+    est.vis.destruir();
+    est.vis.grupo.removeFromParent();
+    POR_CENA.delete(cena);
+  }
+  const alcas = POR_CENA_ALCA_VERTICAL.get(cena);
+  if (alcas) {
+    alcas.destruir();
+    POR_CENA_ALCA_VERTICAL.delete(cena);
+  }
+}
+
+function sincronizarAlcasVerticais3d(
+  cena: Object3D,
+  p: Project,
+  selection: readonly Id[],
+  hover: { componentId: Id; ligacaoId: string } | null,
+): void {
+  let vis = POR_CENA_ALCA_VERTICAL.get(cena);
+  const id = selection.length === 1 ? selection[0]! : null;
+  const pontas = id !== null ? pontasLivresDoTrecho3d(p, id).map((q) => ({ componentId: q.componentId, ligacaoId: q.ligacaoId, ponto: q.pontoAbs })) : [];
+  if (!vis) {
+    if (pontas.length === 0) return;
+    vis = new AlcasVerticais3d(cena);
+    POR_CENA_ALCA_VERTICAL.set(cena, vis);
+  } else if (vis.grupo.parent !== cena) {
+    cena.add(vis.grupo);
+  }
+  vis.atualizar(pontas, hover && id !== null && hover.componentId === id ? hover : null);
+}
 
 /** Atualiza marcadores e realce da ligação selecionada e da alça sob o cursor no 3D (uma vez por quadro de 3D). */
 export function sincronizarLigacoes3d(
@@ -28,6 +64,7 @@ export function sincronizarLigacoes3d(
   ligacao: { componentId: Id; ligacaoId: string } | null,
   hover: { componentId: Id; ligacaoId: string } | null = null,
 ): void {
+  sincronizarAlcasVerticais3d(cena, p, selection, hover);
   let est = POR_CENA.get(cena);
   if (!est) {
     const vis = new LigacoesNaCena();
@@ -54,7 +91,7 @@ export function sincronizarLigacoes3d(
   est.chave = chave;
 
   const elev = levelElevation(p, comp.levelId);
-  const noMundo = ligacoesDoComponenteNoMundo(ligsBrutas, comp).map((l) => ({
+  const noMundo = ligacoesDoComponenteNoMundo(ligsBrutas, comp).filter((l) => !DOMINIOS_DE_TUBO.has(l.dominio)).map((l) => ({
     ...l,
     posicao: [l.posicaoMundo[0], l.posicaoMundo[1], l.posicaoMundo[2] + elev] as [number, number, number],
     direcao: [l.direcaoMundo[0], l.direcaoMundo[1], l.direcaoMundo[2]] as [number, number, number],
@@ -80,7 +117,7 @@ export function ligacaoPuxavel(
   ligacaoId: string,
   permitirPontaDeTubo = false,
 ): boolean {
-  if (selection.length !== 1 || selection[0] !== componentId) return false;
+  if (selection.length !== 1 || (selection[0] !== componentId && donoDasSaidas(p, selection[0]!) !== componentId)) return false;
   const c = p.elements[componentId];
   const fam = isComponent(c) ? p.componentFamilies?.[c.familyId] : undefined;
   // Trecho de tubo/eletroduto tem os pegadores próprios; no 3D, porém, a seta da ponta livre inicia a polilinha
@@ -107,8 +144,15 @@ export function alcaLigacao3dSob(
   pt: { x: number; y: number },
   opts: OpcoesAlcaLigacao3d = {},
 ): Ligacao3dHit | null {
-  const alvo = opts.selection?.length === 1 ? opts.selection[0]! : undefined;
-  const livres = new Set(ligacoesAbertas(p).filter((l) => DOMINIOS_DE_TUBO.has(l.lig.dominio) && (alvo === undefined || l.componentId === alvo)).map((l) => `${l.componentId}:${l.lig.id}`));
+  if (opts.selection !== undefined) {
+    // Com seleção, vale o que está desenhado: as alças da peça (na luminária de teto, as da caixa dela).
+    if (opts.selection.length !== 1) return null;
+    const alcas = alcas3dNaTela(p, camera, rect, opts.selection[0]!, opts).filter((q) => !q.saida.ocupada);
+    const q = alcas[pegarAlca(alcas, pt)];
+    if (!q) return null;
+    return { componentId: q.saida.componentId, ligacaoId: q.saida.ligacaoId, posicao: q.saida.pos, distancePx: Math.hypot(pt.x - q.porta.x, pt.y - q.porta.y), ndcZ: 0 };
+  }
+  const livres = new Set(ligacoesAbertas(p).filter((l) => DOMINIOS_DE_TUBO.has(l.lig.dominio)).map((l) => `${l.componentId}:${l.lig.id}`));
   const ndc = { x: (pt.x / Math.max(rect.width, 1)) * 2 - 1, y: 1 - (pt.y / Math.max(rect.height, 1)) * 2 };
   return pickLigacao3d(p, camera, ndc, {
     tolerancePx: TOLERANCIA_ALCA_3D_PX,
@@ -116,12 +160,67 @@ export function alcaLigacao3dSob(
     viewportHeight: rect.height,
     ...(opts.hidden ? { hidden: opts.hidden } : {}),
     ...(opts.bloqueados ? { bloqueados: opts.bloqueados } : {}),
-    ...(alvo !== undefined ? { componentId: alvo } : {}),
-    aceitar: (componentId, ligacaoId) => {
-      if (!livres.has(`${componentId}:${ligacaoId}`)) return false;
-      return opts.selection === undefined || ligacaoPuxavel(p, opts.selection, componentId, ligacaoId);
-    },
+    aceitar: (componentId, ligacaoId) => livres.has(`${componentId}:${ligacaoId}`),
   });
+}
+
+/** Tolerância (px de tela) do clique/hover na seta vertical Z da ponta livre de um tubo selecionado. */
+export const TOLERANCIA_ALCA_VERTICAL_3D_PX = 20;
+
+const tmpSonda = new Vector3();
+function projetarNaTela(camera: Camera, rect: { width: number; height: number }, ponto: readonly [number, number, number]): [number, number] | null {
+  const larg = Math.max(rect.width, 1);
+  const alt = Math.max(rect.height, 1);
+  tmpSonda.set(ponto[0], ponto[1], ponto[2]).project(camera);
+  if (tmpSonda.z < -1 || tmpSonda.z > 1) return null;
+  return [(tmpSonda.x * 0.5 + 0.5) * larg, (-tmpSonda.y * 0.5 + 0.5) * alt];
+}
+
+function distanciaPontoSegmentoPx(p: { x: number; y: number }, a: readonly [number, number], b: readonly [number, number]): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const t = l2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / l2));
+  return Math.hypot(p.x - (a[0] + dx * t), p.y - (a[1] + dy * t));
+}
+
+export interface AlcaVertical3dHit {
+  componentId: Id;
+  ligacaoId: string;
+  ponto: [number, number, number];
+}
+
+/**
+ * Seta vertical Z sob o cursor 3D: existe na ponta livre de um trecho de tubo/eletroduto selecionado (seleção única).
+ * A tolerância é em pixels de tela, como a alça "+".
+ */
+export function alcaVerticalTubo3dSob(
+  p: Project,
+  camera: Camera,
+  rect: { width: number; height: number },
+  pt: { x: number; y: number },
+  opts: OpcoesAlcaLigacao3d = {},
+): AlcaVertical3dHit | null {
+  const alvo = opts.selection?.length === 1 ? opts.selection[0]! : undefined;
+  if (alvo === undefined) return null;
+  if (opts.hidden?.has(alvo) || opts.bloqueados?.has(alvo)) return null;
+  const c = p.elements[alvo];
+  if (!isComponent(c)) return null;
+  const fam = p.componentFamilies?.[c.familyId];
+  if (!fam || !ehFamiliaDeTrechoDeTubo(fam)) return null;
+  let melhor: AlcaVertical3dHit | null = null;
+  let menor = Infinity;
+  for (const ponta of pontasLivresDoTrecho3d(p, alvo)) {
+    const base = projetarNaTela(camera, rect, ponta.pontoAbs);
+    const topo = projetarNaTela(camera, rect, [ponta.pontoAbs[0], ponta.pontoAbs[1], ponta.pontoAbs[2] + COMPRIMENTO_ALCA_VERTICAL_3D]);
+    if (!base || !topo) continue;
+    const d = distanciaPontoSegmentoPx(pt, base, topo);
+    if (d <= TOLERANCIA_ALCA_VERTICAL_3D_PX && d < menor) {
+      menor = d;
+      melhor = { componentId: alvo, ligacaoId: ponta.ligacaoId, ponto: ponta.pontoAbs };
+    }
+  }
+  return melhor;
 }
 
 /** Tenta selecionar a ligação MEP mais próxima sob o cursor no 3D; devolve `true` se escolheu uma ligação. */

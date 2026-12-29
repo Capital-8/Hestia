@@ -7,8 +7,9 @@
 use std::f32::consts::TAU;
 
 use crate::params::{
-    DDGI_ATLAS_COLS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_TILE, DDGI_EXTERNAL_PROBE_SKY_MIN, DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z, DDGI_IRRAD_TILE,
-    DDGI_MAX_SPACING_M, DDGI_MIN_SPACING_M, DDGI_MULTIBOUNCE_GAIN, DDGI_PROBE_SIDE_EPS, DDGI_RELOCATE_MAX_FRAC, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
+    DDGI_ATLAS_COLS, DDGI_BACKFACE_THRESHOLD, DDGI_BOUNCE_WARMUP_PASSES, DDGI_DEPTH_TILE, DDGI_EXTERNAL_PROBE_SKY_MIN, DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z,
+    DDGI_INTERIOR_EYE_HEIGHT_M, DDGI_INTERIOR_SPACING_XY_M, DDGI_INTERIOR_SPACING_Z_M, DDGI_IRRAD_TILE, DDGI_MAX_SPACING_M, DDGI_MIN_SPACING_M,
+    DDGI_MULTIBOUNCE_GAIN, DDGI_PROBE_SIDE_EPS, DDGI_RELOCATE_MAX_FRAC, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
 };
 
 /// Grade cartesiana 3D de sondas em espaço de mundo (Z-up).
@@ -77,6 +78,33 @@ impl DdgiGrid {
         Self { origin, spacing, counts }
     }
 
+    /// Grade para a câmera dada: a da cena inteira (`from_scene`) e, com a câmera dentro de um volume fechado, os eixos
+    /// em que a cena inteira deixaria as sondas espaçadas demais passam a uma grade fina ao redor da câmera.
+    ///
+    /// As sondas da grade fina ficam numa malha fixa em mundo (múltiplos do passo): o mesmo ponto recebe a mesma sonda
+    /// qualquer que tenha sido o caminho da câmera até ali.
+    #[must_use]
+    pub fn for_camera(bounds: ([f32; 3], [f32; 3]), camera_pos: [f32; 3], enclosed: bool) -> Self {
+        let mut grid = Self::from_scene(bounds, camera_pos);
+        if !enclosed {
+            return grid;
+        }
+        for axis in 0..3 {
+            let fine = if axis == 2 { DDGI_INTERIOR_SPACING_Z_M } else { DDGI_INTERIOR_SPACING_XY_M };
+            if grid.spacing[axis] <= fine {
+                continue;
+            }
+            grid.spacing[axis] = fine;
+            grid.origin[axis] = if axis == 2 {
+                ((camera_pos[2] - DDGI_INTERIOR_EYE_HEIGHT_M) / fine + 0.5).floor() * fine - 0.5 * fine
+            } else {
+                let half = 0.5 * (grid.counts[axis] - 1) as f32 * fine;
+                ((camera_pos[axis] - half - 0.5 * fine) / (2.0 * fine)).round() * 2.0 * fine + 0.5 * fine
+            };
+        }
+        grid
+    }
+
     /// Posição base `(x, y, z)` da sonda `index` no mundo.
     #[must_use]
     pub fn probe_position(&self, index: u32) -> [f32; 3] {
@@ -92,6 +120,50 @@ impl DdgiGrid {
             self.origin[2] + pz as f32 * self.spacing[2],
         ]
     }
+}
+
+/// Peso do histórico da irradiância de uma sonda que já recebeu `prev_count` passadas (teto `cap`).
+#[must_use]
+pub fn probe_history_weight(prev_count: f32, cap: f32) -> f32 {
+    let weight = if prev_count < DDGI_BOUNCE_WARMUP_PASSES {
+        (prev_count / (prev_count + 1.0)).min(0.35)
+    } else {
+        let counted = prev_count - DDGI_BOUNCE_WARMUP_PASSES;
+        counted / (counted + 1.0)
+    };
+    weight.min(cap)
+}
+
+/// Escolha estratificada de luzes proporcional à contribuição sem sombra: devolve `(índice, fator)`; a soma de
+/// `fator × contribuição` é um estimador sem viés da soma completa. Espelho do laço de `ddgi_trace.wgsl`.
+#[must_use]
+pub fn select_probe_lights(weights: &[f32], samples: u32, u: f32) -> Vec<(usize, f32)> {
+    let total: f32 = weights.iter().sum();
+    let lit = weights.iter().filter(|w| **w > 0.0).count() as u32;
+    if total <= 0.0 {
+        return Vec::new();
+    }
+    if lit <= samples {
+        return (0..weights.len()).filter(|i| weights[*i] > 0.0).map(|i| (i, 1.0)).collect();
+    }
+    let step = total / samples as f32;
+    let mut next = u * step;
+    let mut taken = 0_u32;
+    let mut acc = 0.0_f32;
+    let mut out = Vec::new();
+    for (i, &w) in weights.iter().enumerate() {
+        acc += w;
+        let mut hits = 0_u32;
+        while taken < samples && next < acc {
+            hits += 1;
+            taken += 1;
+            next += step;
+        }
+        if hits > 0 {
+            out.push((i, hits as f32 * step / w));
+        }
+    }
+    out
 }
 
 fn sign_not_zero(v: f32) -> f32 {
@@ -501,6 +573,28 @@ mod tests {
     use crate::params::{DDGI_DEPTH_INNER, DDGI_IRRAD_INNER};
 
     #[test]
+    fn camera_dentro_de_casa_num_lote_grande_ganha_sondas_finas_em_malha_fixa() {
+        let lote = ([-4.9, -12.5, -2.2], [24.9, 42.0, 7.25]);
+        let fora = DdgiGrid::for_camera(lote, [9.9, 16.9, 1.6], false);
+        assert_eq!(fora, DdgiGrid::from_scene(lote, [9.9, 16.9, 1.6]), "exterior não muda");
+        assert!(fora.spacing[1] > 3.0, "{:?}", fora.spacing);
+
+        let a = DdgiGrid::for_camera(lote, [9.9, 16.9, 1.6], true);
+        assert_eq!(a.spacing, [DDGI_INTERIOR_SPACING_XY_M, DDGI_INTERIOR_SPACING_XY_M, DDGI_INTERIOR_SPACING_Z_M]);
+        assert!(grid_fade(&a, [9.9, 16.9, 1.6]) > 0.99);
+        assert!(a.origin[2] < 0.0, "camada mais baixa abaixo do piso: {:?}", a.origin);
+        let b = DdgiGrid::for_camera(lote, [4.3, 21.2, 1.7], true);
+        for eixo in 0..3 {
+            let passos = (b.origin[eixo] - a.origin[eixo]) / a.spacing[eixo];
+            assert!((passos - passos.round()).abs() < 1e-4, "eixo {eixo}: malha fixa em mundo");
+        }
+
+        // Cômodo pequeno: a grade da cena inteira já é fina e fica como está.
+        let sala = ([0.0, 0.0, 0.0], [6.0, 6.0, 3.0]);
+        assert_eq!(DdgiGrid::for_camera(sala, [3.0, 1.0, 1.6], true), DdgiGrid::from_scene(sala, [3.0, 1.0, 1.6]));
+    }
+
+    #[test]
     fn grade_se_ajusta_ao_interior_praca_e_cidade() {
         // Interior 6×6×3 m: deve usar passos compactos entre min e 0,8 m cobrindo toda a sala.
         let room = DdgiGrid::from_scene(([0.0, 0.0, 0.0], [6.0, 6.0, 3.0]), [3.0, 1.0, 1.6]);
@@ -893,5 +987,33 @@ mod tests {
         assert!(multibounce_effective_gain(1.0) < 1.0);
         // Com DDGI_MULTIBOUNCE_GAIN = 0,90 (calibre W37 iteração 3 para interiores), albedo 0,8 rende 0,72 < 0,75.
         assert!(multibounce_effective_gain(0.8) < 0.75);
+    }
+
+    /// 80 luzes com contribuições muito diferentes: a média dos sorteios converge para a soma completa.
+    #[test]
+    fn sorteio_de_80_luzes_converge_para_a_soma_completa() {
+        let values: Vec<f32> = (0..80)
+            .map(|i| {
+                if i % 9 == 0 {
+                    0.0
+                } else {
+                    0.05 + ((i * 37) % 17) as f32 * if i == 41 { 8.0 } else { 0.1 }
+                }
+            })
+            .collect();
+        let full: f32 = values.iter().sum();
+        let runs = 4000;
+        let mean: f32 = (0..runs)
+            .map(|k| {
+                let u = (k as f32 + 0.5) / runs as f32;
+                // Peso diferente da contribuição (a sombra não entra no peso): o estimador continua sem viés.
+                let picks = select_probe_lights(&values, 4, u);
+                picks.iter().map(|&(i, f)| f * values[i] * if i % 2 == 0 { 0.5 } else { 1.0 }).sum::<f32>()
+            })
+            .sum::<f32>()
+            / runs as f32;
+        let expected: f32 = values.iter().enumerate().map(|(i, v)| v * if i % 2 == 0 { 0.5 } else { 1.0 }).sum();
+        assert!((mean - expected).abs() < 0.01 * full, "{mean} x {expected}");
+        assert_eq!(select_probe_lights(&[0.0, 2.0, 1.0], 4, 0.3), vec![(1, 1.0), (2, 1.0)]);
     }
 }

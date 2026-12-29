@@ -1,33 +1,57 @@
 import {
-  classeIfcDaFamilia,
-  isComponent,
-  levelElevation,
-  MAPA_ACABAMENTOS,
-  MATERIAIS_INSTALACOES,
-  matrizDoComponente,
-  resolverFonteDeLuz,
-  resolverMaterialVisualCorpo,
-  sistemaPadraoDoDominio,
-  type Component,
-  type Familia,
-  type FonteDeLuz,
-  type Project,
+  classeIfcDaFamilia, desenhoDaFamilia, varianteDeTipo, dadosAnotacaoEmergencia, dadosPlacaDesenho,
+  ehFamiliaPlacaDePlanta, ehFamiliaPreventivoComChamada, numeroChamadaPreventivo, textoAnotacaoEmergencia,
+  isComponent, levelElevation, MAPA_ACABAMENTOS, MATERIAIS_INSTALACOES, matrizDoComponente,
+  resolverFonteDeLuz, resolverMaterialVisualCorpo, sistemaPadraoDoDominio,
+  type Component, type DadosPlacaDesenho, type Familia, type FonteDeLuz, type Project,
 } from '@hestia/model';
 import { caixaDoComponente, malhaDoComponente, malhaDosCorpos, resolverComponente, type Malha, type ResolucaoFamilia } from '@hestia/engine';
-import { gid, optStr, storeyOf, type IfcCtx } from './ifcCtx.ts';
+import { gid, langOf, optStr, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { faceSetOf, tessellatedShape } from './ifcGeneric.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { localPlacement } from './ifcSolids.ts';
 import { addConexoesDePortas, addPortas } from './ifcPortas.ts';
 import { addSistemasECircuitos } from './ifcSistemas.ts';
-import { predefinidoDoComponente, propriedadesComuns, psetComumDaClasse, tipoIfcDaClasse } from './ifcMep.ts';
+import { predefinidoDoComponente } from './ifcMep.ts';
+import { tipoDoComponente, TIPO_PREDEFINIDO, type TiposDeComponente } from './ifcComponentesTipos.ts';
+import { indiceDoPredefinido, predefinidoValido } from './ifcEnums.ts';
 import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
 
 /** Nome do property set dos componentes de marcenaria e equipamentos colocados no projeto. */
 const PSET_NAME = 'Hestia_Componente';
+/** Property set dos dados próprios da placa de sinalização (conteúdo, textos, tecnologia, tamanho e altura). */
+export const PSET_PLACA = 'Hestia_Placa';
+/** Property set dos dados próprios dos itens do preventivo (número da chamada e anotação de emergência). */
+export const PSET_PREVENTIVO = 'Hestia_Preventivo';
 
-/** Property set próprio da luminária (`LUMINARIA §5 L6`): fluxo, temperatura, feixe, fontes e sombra. */
-export const PSET_LUZ = 'Pset_LightFixtureTypeCommon';
+/** Propriedades da placa para o IFC: conteúdo, textos, modo, tecnologia, face, montagem, tamanho, altura e anotação. */
+export function propriedadesDaPlaca(d: DadosPlacaDesenho, numeroChamada?: number): Array<[string, PropValue]> {
+  const props: Array<[string, PropValue]> = [
+    ['Conteudo', d.conteudo],
+    ['Texto', d.texto],
+    ['Texto2', d.texto2 ?? ''],
+    ['Modo', d.modo],
+    ['Tecnologia', d.tecnologia],
+    ['Face', d.face],
+    ['Montagem', d.montagem],
+    ['Largura', d.larguraMm],
+    ['Altura', d.alturaMm],
+    ['AlturaBase', d.baseMm],
+    ['AlturaAnotacao', d.alturaAnotacaoM],
+    ['Fluxo', d.fluxoLm],
+    ['Potencia', d.potenciaW],
+  ];
+  if (d.seta !== null) props.push(['Seta', d.seta]);
+  if (numeroChamada !== undefined) props.push(['NumeroChamada', numeroChamada]);
+  return props;
+}
+
+/** Conjunto do padrão da luminária (só o que o IFC4 define: referência e número de fontes). */
+export const PSET_LUZ_PADRAO = 'Pset_LightFixtureTypeCommon';
+/** Fotometria e identificação nossas da luminária (`LUMINARIA §5 L6`): fluxo, temperatura, feixe, sombra... */
+export const PSET_LUZ = 'Hestia_Luminaria';
+/** Propriedades da luminária que o padrão define; o resto de `propriedadesDaLuz` vai no `PSET_LUZ`. */
+const PROPRIEDADES_PADRAO_DA_LUZ = new Set(['Reference', 'NumberOfSources']);
 
 /** `PredefinedType` do IFC4 para cada tipo de fonte de luz (spot = fonte direcional; as demais, pontual). */
 const PREDEFINIDO_DA_LUZ: Record<FonteDeLuz['tipo'], string> = {
@@ -36,9 +60,6 @@ const PREDEFINIDO_DA_LUZ: Record<FonteDeLuz['tipo'], string> = {
   hemisferica: 'POINTSOURCE',
   area: 'POINTSOURCE',
 };
-
-/** `PredefinedType` vem como enum IFC (ex.: `BEND`); texto livre ou fora desse formato sai omitido, para o arquivo continuar válido. */
-const TIPO_PREDEFINIDO = /^[A-Z][A-Z_]*$/;
 
 /** Nome do produto: o nome da família e a marca, quando a instância tem uma. */
 function nomeDoComponente(p: Project, comp: Component): string {
@@ -55,6 +76,27 @@ function propriedadesDoComponente(p: Project, comp: Component, res: ResolucaoFam
     ['Marca', comp.mark],
     ['Pecas', res.pecas.filter((q) => !q.vazio).length],
   ];
+  if (comp.modulos && comp.modulos.length > 0) {
+    props.push(['ModulosQuantidade', comp.modulos.length], ['ModulosJSON', JSON.stringify(comp.modulos)]);
+  }
+  if (comp.trilhosQuadro && comp.trilhosQuadro.length > 0) {
+    props.push(['TrilhosQuadroQuantidade', comp.trilhosQuadro.length], ['TrilhosQuadroJSON', JSON.stringify(comp.trilhosQuadro)]);
+  }
+  if (comp.barramentosQuadro && comp.barramentosQuadro.length > 0) {
+    props.push(['BarramentosQuadroJSON', JSON.stringify(comp.barramentosQuadro)]);
+  }
+  if (comp.ligacoesQuadro && comp.ligacoesQuadro.length > 0) {
+    props.push(['LigacoesQuadroJSON', JSON.stringify(comp.ligacoesQuadro)]);
+  }
+  if (comp.fiosQuadro && comp.fiosQuadro.length > 0) {
+    props.push(['FiosQuadroQuantidade', comp.fiosQuadro.length], ['FiosQuadroJSON', JSON.stringify(comp.fiosQuadro)]);
+  }
+  if (comp.configFiacaoQuadro) {
+    props.push(['ConfigFiacaoQuadroJSON', JSON.stringify(comp.configFiacaoQuadro)]);
+  }
+  if (comp.pentesQuadro && comp.pentesQuadro.length > 0) {
+    props.push(['PentesQuadroJSON', JSON.stringify(comp.pentesQuadro)]);
+  }
   const caixa = caixaDoComponente(p, comp, res);
   if (caixa) {
     // A caixa vem em metros; o pset publica as três medidas em milímetros, como o resto da família.
@@ -63,6 +105,11 @@ function propriedadesDoComponente(p: Project, comp: Component, res: ResolucaoFam
       ['Altura', (caixa.max[2] - caixa.min[2]) * 1000],
       ['Profundidade', (caixa.max[1] - caixa.min[1]) * 1000],
     );
+  }
+  const tipoId = comp.typeId ?? p.componentFamilies?.[comp.familyId]?.tipoPadrao;
+  const desenho = desenhoDaFamilia(p, p.settings.conjuntoSimbolosId, comp.familyId, varianteDeTipo(comp.familyId, tipoId));
+  if (desenho) {
+    props.push(['SimboloId', desenho.id], ['SimboloNome', desenho.nome]);
   }
   return props;
 }
@@ -110,16 +157,28 @@ function malhaLocal(malha: { positions: ArrayLike<number>; indices: ArrayLike<nu
 /**
  * Luminária (família com bloco `luz`): `IFCLIGHTFIXTURE` (IFC4) com `ObjectType` = família, `PredefinedType` coerente
  * com o tipo (spot = `.DIRECTIONSOURCE.`, demais = `.POINTSOURCE.`), posição/rotação no `IfcLocalPlacement` e o corpo
- * local. O `Pset_LightFixtureTypeCommon` leva fluxo (lm), temperatura (K), feixe (°), fontes (1) e sombra.
+ * local. O `Hestia_Luminaria` leva fluxo (lm), temperatura (K), feixe (°) e sombra; o padrão, referência e fontes.
  */
-function addLuminaria(c: IfcCtx, comp: Component, luz: FonteDeLuz, res: ResolucaoFamilia): number | undefined {
+function addLuminaria(
+  c: IfcCtx,
+  comp: Component,
+  luz: FonteDeLuz,
+  res: ResolucaoFamilia,
+  portas: Map<string, number>,
+  tipos: TiposDeComponente,
+): number | undefined {
   const st = storeyOf(c, comp.levelId);
   if (!st) return undefined;
+  const familia = c.p.componentFamilies?.[comp.familyId];
   const malha = malhaDoComponenteParaIfc(c.p, comp, res);
   const faceSet = faceSetOf(c.w, malhaLocal(malha, comp, st.elev), 0);
   const shape = faceSet === null ? OMIT : ref(tessellatedShape(c.w, c.ctx, faceSet));
   const place = localPlacement(c.w, st.place, [comp.x, comp.y, comp.z], { x: Math.cos(comp.rotation), y: Math.sin(comp.rotation) });
-  const produto = c.w.add('IFCLIGHTFIXTURE', [
+  const predefinidoLuz = PREDEFINIDO_DA_LUZ[luz.tipo];
+  const classe = 'IFCLIGHTFIXTURE';
+  const registro = familia ? tipoDoComponente(c, comp, familia, classe, res, tipos, predefinidoLuz) : undefined;
+  const predefinido = registro?.definePredefinido ? undefined : predefinidoLuz;
+  const produto = c.w.add(classe, [
     gid(`component:${comp.id}`),
     OMIT,
     stepString(nomeDoComponente(c.p, comp)),
@@ -128,12 +187,16 @@ function addLuminaria(c: IfcCtx, comp: Component, luz: FonteDeLuz, res: Resoluca
     ref(place),
     shape,
     optStr(comp.mark.trim() || undefined),
-    en(PREDEFINIDO_DA_LUZ[luz.tipo]),
+    predefinido !== undefined && TIPO_PREDEFINIDO.test(predefinido) ? en(predefinidoValido(classe, predefinido)!) : OMIT,
   ]);
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
-  addPropertySet(c, `pset:luz:${comp.id}`, PSET_LUZ, propriedadesDaLuz(comp, luz), produto);
-  finalizarProdutoMep(c, comp, 'IFCLIGHTFIXTURE', res, faceSet, produto);
+  const daLuz = propriedadesDaLuz(comp, luz);
+  addPropertySet(c, `pset:luz-padrao:${comp.id}`, PSET_LUZ_PADRAO, daLuz.filter(([n]) => PROPRIEDADES_PADRAO_DA_LUZ.has(n)), produto);
+  addPropertySet(c, `pset:luz:${comp.id}`, PSET_LUZ, daLuz.filter(([n]) => !PROPRIEDADES_PADRAO_DA_LUZ.has(n)), produto);
+  registro?.membros.push(produto);
+  addPortas(c, comp, res, st, produto, portas, classe);
+  finalizarProdutoMep(c, comp, classe, res, faceSet, produto);
   return produto;
 }
 
@@ -313,18 +376,17 @@ function addMaterialDoProduto(c: IfcCtx, comp: Component, res: ResolucaoFamilia,
 }
 
 /**
- * Cor por sistema/material e material por trecho/peça dos produtos MEP. O mobiliário antigo (`IFCFURNITURE`) fica
- * exatamente como antes: sem estilo nem material associado.
+ * Cor por sistema/material e material por trecho/peça dos produtos MEP. Móveis, marcenaria e eletrodomésticos também
+ * recebem material e cor (o 3D já os pinta; o IFC passa a levar a mesma informação).
  */
 function finalizarProdutoMep(
   c: IfcCtx,
   comp: Component,
-  classe: string,
+  _classe: string,
   res: ResolucaoFamilia,
   item: number | null,
   produto: number,
 ): void {
-  if (classe === 'IFCFURNITURE') return;
   const cor = corDoProduto(c, comp, res);
   if (item !== null && cor !== undefined) addEstiloDoItem(c, item, cor.cor, cor.nome);
   addMaterialDoProduto(c, comp, res, produto);
@@ -343,20 +405,22 @@ function classeDoProduto(f: Familia): string {
  * Componente colocado vira o produto IFC da classe da família (`classeIfcDaFamilia`; sem família no projeto, `IFCFURNITURE`):
  * `ObjectType` = id da família, `Name` = nome da família com a marca, `PredefinedType` = `Familia.ifc.tipoPredefinido` quando
  * existe (senão a tabela de `ifcMep`) e o corpo em `IFCTRIANGULATEDFACESET` com a malha das peças e dos corpos sólidos (metros, cota local do
- * nível). Componente sem malha sai como produto sem forma. Família com ligações ganha `Pset_HestiaFamilia` e as portas.
+ * nível). Componente sem malha sai como produto sem forma. Família com ligações ganha `Hestia_Familia` e as portas.
  */
-function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, tipos: Map<string, { id: number; membros: number[] }>): number | undefined {
+function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, tipos: TiposDeComponente): number | undefined {
   const st = storeyOf(c, comp.levelId);
   if (!st) return undefined;
   const familia = c.p.componentFamilies?.[comp.familyId];
   const res = resolverComponente(c.p, comp);
-  if (familia?.luz) return addLuminaria(c, comp, resolverFonteDeLuz(familia, comp.values), res);
+  if (familia?.luz) return addLuminaria(c, comp, resolverFonteDeLuz(familia, comp.values), res, portas, tipos);
   const malha = malhaDoComponenteParaIfc(c.p, comp, res);
   const faceSet = faceSetOf(c.w, malha, st.elev);
   const shape = faceSet === null ? OMIT : ref(tessellatedShape(c.w, c.ctx, faceSet));
   const place = localPlacement(c.w, st.place, [0, 0, 0]);
   const classe = familia ? classeDoProduto(familia) : 'IFCFURNITURE';
-  const tipo = familia ? predefinidoDoComponente(familia, classe) : undefined;
+  // Com tipo que define o `PredefinedType`, a ocorrência o deixa vazio (OJT001); classe sem ele não leva o atributo.
+  const registro = familia ? tipoDoComponente(c, comp, familia, classe, res, tipos) : undefined;
+  const tipo = familia && !registro?.definePredefinido && indiceDoPredefinido(classe) !== undefined ? predefinidoDoComponente(familia, classe) : undefined;
   const produto = c.w.add(classe, [
     gid(`component:${comp.id}`),
     OMIT,
@@ -366,61 +430,36 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, 
     ref(place),
     shape,
     optStr(comp.mark.trim() || undefined),
-    tipo !== undefined && TIPO_PREDEFINIDO.test(tipo) ? en(tipo) : OMIT,
+    ...(indiceDoPredefinido(classe) === undefined ? [] : [tipo !== undefined && TIPO_PREDEFINIDO.test(tipo) ? en(predefinidoValido(classe, tipo)!) : OMIT]),
   ]);
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
-  if (familia) addTipoDoComponente(c, comp, familia, classe, res, produto, tipos);
+  const numeroChamada = numeroChamadaPreventivo(c.p, comp.id, { levelId: comp.levelId });
+  if (familia && ehFamiliaPlacaDePlanta(familia)) {
+    const dados = dadosPlacaDesenho(familia, res.env, langOf(c));
+    if (dados) addPropertySet(c, `pset:placa:${comp.id}`, PSET_PLACA, propriedadesDaPlaca(dados, numeroChamada ?? undefined), produto);
+  } else if (familia && ehFamiliaPreventivoComChamada(comp.familyId)) {
+    const props: Array<[string, PropValue]> = [
+      ['Familia', comp.familyId],
+      ['Tipo', comp.typeId ?? 'padrao'],
+      ['NumeroChamada', numeroChamada ?? 0],
+    ];
+    const dadosEmerg = dadosAnotacaoEmergencia(familia, res.env, langOf(c));
+    if (dadosEmerg) {
+      props.push(
+        ['NivelIluminacao', dadosEmerg.nivelLx],
+        ['Potencia', dadosEmerg.potenciaW],
+        ['AlturaAnotacao', Number(dadosEmerg.alturaM.toFixed(3))], // units-ok: valor numérico do arquivo IFC, em metros
+        ['MostrarAnotacao', dadosEmerg.mostrar],
+        ['Anotacao', textoAnotacaoEmergencia(dadosEmerg, langOf(c))],
+      );
+    }
+    addPropertySet(c, `pset:preventivo:${comp.id}`, PSET_PREVENTIVO, props, produto);
+  }
+  registro?.membros.push(produto);
   addPortas(c, comp, res, st, produto, portas, classe);
   finalizarProdutoMep(c, comp, classe, res, faceSet, produto);
   return produto;
-}
-
-/** Nome do tipo: nome da família com o nome do tipo, quando o tipo tem um nome próprio (senão só a família). */
-function nomeDoTipo(familia: Familia, comp: Component): string {
-  const tipo = familia.tipos.find((t) => t.id === (comp.typeId ?? familia.tipoPadrao));
-  return tipo && tipo.nome !== familia.nome ? `${familia.nome} - ${tipo.nome}` : familia.nome;
-}
-
-/**
- * `IfcTypeObject` da família + tipo, criado uma vez e ligado às ocorrências por `IFCRELDEFINESBYTYPE` (escrito no fim de
- * `addComponents`). O tipo leva o `Pset_*TypeCommon` com `Reference` e o diâmetro nominal; classe sem tipo IFC (mobiliário)
- * não escreve nada. A ocorrência continua com `ObjectType` = família, para os leitores que não seguem o tipo.
- */
-function addTipoDoComponente(
-  c: IfcCtx,
-  comp: Component,
-  familia: Familia,
-  classe: string,
-  res: ResolucaoFamilia,
-  produto: number,
-  tipos: Map<string, { id: number; membros: number[] }>,
-): void {
-  const classeDoTipo = tipoIfcDaClasse(classe);
-  if (classeDoTipo === undefined) return;
-  const chave = `${familia.id}:${comp.typeId ?? 'padrao'}`;
-  let registro = tipos.get(chave);
-  if (registro === undefined) {
-    const predefinido = predefinidoDoComponente(familia, classe);
-    const id = c.w.add(classeDoTipo, [
-      gid(`tipo:${chave}`),
-      OMIT,
-      stepString(nomeDoTipo(familia, comp)),
-      OMIT,
-      OMIT,
-      OMIT,
-      OMIT,
-      optStr(comp.typeId ?? familia.tipoPadrao),
-      OMIT,
-      // PredefinedType é obrigatório nos tipos IFC4: sem valor conhecido, NOTDEFINED.
-      predefinido !== undefined && TIPO_PREDEFINIDO.test(predefinido) ? en(predefinido) : en('NOTDEFINED'),
-    ]);
-    const pset = psetComumDaClasse(classe);
-    if (pset !== undefined) addPropertySet(c, `pset:tipo:${chave}`, pset, propriedadesComuns(classe, familia, res), id);
-    registro = { id, membros: [] };
-    tipos.set(chave, registro);
-  }
-  registro.membros.push(produto);
 }
 
 /** Ordem estável dos componentes: a ordem de criação e, no empate, o id. */
@@ -430,7 +469,7 @@ const byOrderAndId = (a: Component, b: Component): number => a.order - b.order |
 export function addComponents(c: IfcCtx): void {
   const portas = new Map<string, number>();
   const produtos = new Map<string, number>();
-  const tipos = new Map<string, { id: number; membros: number[] }>();
+  const tipos: TiposDeComponente = new Map();
   for (const comp of Object.values(c.p.elements).filter(isComponent).sort(byOrderAndId)) {
     const produto = addComponente(c, comp, portas, tipos);
     if (produto !== undefined) produtos.set(comp.id, produto);

@@ -38,6 +38,11 @@ export interface IoBridgeDeps {
   /** Chama um handler do suplemento (rejeita com `ScriptError`). */
   call: (pluginId: string, handler: string, args: unknown[]) => Promise<unknown>;
   model: ModelPort;
+  /**
+   * Plataforma (docs/plugins/11): cena tesselada sob demanda. Só é chamada/entregue ao handler quando o suplemento tem
+   * `scene.read` concedida; o host congela a cópia antes de entregar.
+   */
+  scene?: () => unknown | Promise<unknown>;
   /** Entrega o arquivo (download no navegador, salvar no desktop) e devolve a frase de status. */
   deliver: (fileName: string, bytes: Uint8Array, mime: string) => Promise<string>;
   /** Nome de exibição do suplemento (padrão: o id). */
@@ -45,12 +50,13 @@ export interface IoBridgeDeps {
   log?: (pluginId: string, level: 'info' | 'warn' | 'error', text: string) => void;
   /** Resultado de cada operação (barra de estado). */
   onOutcome?: (o: IoOutcome) => void;
-  /** Falha de handler (para o aviso geral de "suplemento falhou nesta ação"). */
-  onHandlerError?: (pluginId: string) => void;
+  /** Falha de handler (para o aviso geral de "suplemento falhou nesta ação") e o motivo, quando houver. */
+  onHandlerError?: (pluginId: string, detail?: string) => void;
 }
 
 const MODEL_WRITE = 'model.write';
 const MODEL_READ = 'model.read';
+const SCENE_READ = 'scene.read';
 
 export class IoBridge {
   private pending: { info: PendingImport; commands: unknown[] } | null = null;
@@ -87,7 +93,7 @@ export class IoBridge {
 
   private fail(pluginId: string, code: string, detail: string, handler = false): IoOutcome {
     this.d.log?.(pluginId, 'error', `${code}: ${detail}`.slice(0, 500));
-    if (handler) this.d.onHandlerError?.(pluginId);
+    if (handler) this.d.onHandlerError?.(pluginId, detail);
     return this.out({ kind: 'error', pluginName: this.name(pluginId), code, detail: detail.slice(0, 300) });
   }
 
@@ -113,7 +119,12 @@ export class IoBridge {
       if (x.template !== undefined) {
         file = parseExportResult(renderTemplate(x.template, project), x.extension, base);
       } else if (x.handler !== undefined) {
-        const value = await this.callHandler(pluginId, x.handler, [{ project, fileName: `${base}.${x.extension}` }]);
+        const input: { project: typeof project; fileName: string; scene?: unknown } = { project, fileName: `${base}.${x.extension}` };
+        // Capacidade conferida a cada exportação; sem `scene.read` a chave `scene` NÃO entra no input.
+        if (this.d.scene && this.d.registry.isGranted(pluginId, SCENE_READ)) {
+          input.scene = deepFreeze(await this.d.scene());
+        }
+        const value = await this.callHandler(pluginId, x.handler, [input]);
         file = parseExportResult(value, x.extension, base);
       } else return this.fail(pluginId, 'unknown', 'exportador sem handler nem template');
       toExportBytes(file.bytes);

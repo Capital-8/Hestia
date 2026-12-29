@@ -364,18 +364,18 @@ describe('migração 20 → 21 (rampas)', () => {
   it('projeto antigo ganha os 2 tipos de rampa padrão e nenhuma rampa', () => {
     const m = migrateProject(legacyV20());
     expect(m.schemaVersion).toBe(SCHEMA_VERSION);
-    expect(Object.keys(m.rampTypes).sort()).toEqual(['rmt_ada', 'rmt_nbr9050']);
-    expect(m.rampTypes.rmt_nbr9050).toMatchObject({ defaultWidth: 1.5, minWidth: 1.2, normChecked: false });
-    expect(m.rampTypes.rmt_ada).toMatchObject({ defaultWidth: 1.2, minWidth: 0.915, landingMinLength: 1.525, normChecked: true });
+    expect(Object.keys(m.rampTypes).sort()).toEqual(['rmt_concreto_acessivel', 'rmt_concreto_padrao']);
+    expect(m.rampTypes.rmt_concreto_padrao).toMatchObject({ defaultWidth: 1.5, minWidth: 1.2, normChecked: false });
+    expect(m.rampTypes.rmt_concreto_acessivel).toMatchObject({ defaultWidth: 1.2, minWidth: 0.915, landingMinLength: 1.525, normChecked: true });
     expect(Object.values(m.elements).filter((e) => e.kind === 'ramp')).toHaveLength(0);
   });
 
   it('tipo de rampa já salvo no arquivo não é sobrescrito', () => {
-    const custom = { id: 'rmt_nbr9050', name: 'Custom', normTable: [] };
-    const m = migrateProject({ ...legacyV20(), rampTypes: { rmt_nbr9050: custom, rmt_extra: { id: 'rmt_extra' } } });
-    expect(m.rampTypes.rmt_nbr9050!.name).toBe('Custom');
+    const custom = { id: 'rmt_concreto_padrao', name: 'Custom', normTable: [] };
+    const m = migrateProject({ ...legacyV20(), rampTypes: { rmt_concreto_padrao: custom, rmt_extra: { id: 'rmt_extra' } } });
+    expect(m.rampTypes.rmt_concreto_padrao!.name).toBe('Custom');
     expect(m.rampTypes.rmt_extra).toBeDefined();
-    expect(m.rampTypes.rmt_ada).toBeDefined();
+    expect(m.rampTypes.rmt_concreto_acessivel).toBeDefined();
   });
 });
 

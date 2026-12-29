@@ -47,11 +47,12 @@ describe('escolher a forma do vão não mexe nos outros campos do tipo', { timeo
     }
   });
 
-  it('a aba Folha lista os mesmos estilos de folha com e sem forma (porta)', () => {
+  it('a aba Folha lista os mesmos estilos de folha com e sem forma (porta)', async () => {
     const portas = DEFAULT_OPENING_TYPES.filter((t) => t.kind === 'door' && visibleComponents('door', openingFamilyOf(t, 'pt')?.id ?? null).some((c) => c.id === 'leaf'));
     expect(portas.length).toBeGreaterThan(20);
     let comEstilos = 0;
     for (const t of portas) {
+      await new Promise((r) => setTimeout(r, 0)); // devolve o controle ao vitest: a lista inteira leva perto de 60 s síncronos
       const sem = aba(semForma(t), 'leaf');
       const com = aba(withShapeKind(semForma(t), 'round'), 'leaf');
       expect(controles(com), t.id).toEqual(controles(sem));

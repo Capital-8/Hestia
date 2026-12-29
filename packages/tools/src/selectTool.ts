@@ -10,10 +10,11 @@ import {
 import { resolveAngularDimension } from '@hestia/engine';
 import { contornoDoVaoNaPlanta, cotaDeCorteCortina, esquadriaNoPontoDaPlanta, esquadriasDentroDaCaixa, proximoSubelemento, sNaParede, subelementoEmPonto, vaoDaEsquadria, type ParedeSubelementos } from '@hestia/engine';
 import { ToolBase, viewPlanId } from './base.ts';
-import { ghostBands, ghostViews, moveWalls, selectedMovables, selectedOpenings, selectedViews, slideOpenings, transformViews } from './edit.ts';
-import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickAt, cadAt, cadIdsInBox, pickColumnAt, pickBeamAt, pickFootingAt, columnIdsInBox, beamIdsInBox, footingIdsInBox } from './pick.ts';
+import { ghostBands, ghostViews, selectedMovables, selectedOpenings, slideOpenings, } from './edit.ts';
+import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickAt, cadAt, cadIdsInBox, pickColumnAt, pickBeamAt, pickFootingAt, pickPileAt, columnIdsInBox, beamIdsInBox, footingIdsInBox, pileIdsInBox } from './pick.ts';
 import { pickRailingAt, railingPolylines } from './railingPick.ts';
 import { pickBriseAt, briseIdsInBox } from './brisePick.ts';
+import { pickTrepadeiraNaFace, pickVegetacaoAt, vegetacaoIdsInBox } from './vegetacaoPick.ts';
 import { pickTerrenoAt, pickTerrenosInBox } from './terrainPick.ts';
 import { registrarAlcasDaRegiao, removerVerticeDaRegiao } from './terrainRegionHandles.ts';
 import { registrarAlcasDaPiscina } from './poolHandles.ts';
@@ -36,9 +37,9 @@ import { roofRingPatch } from './roofEdges.ts';
 import { commitRoofPatch } from './roofCheck.ts';
 import { commitCeilingBoundary, commitOutlineBoundary } from './outlineEdit.ts';
 import { lengthUnitName, parseQuantityText } from './numeric.ts';
+import { concluirArrastoDireto, deltaDigitado, paredeUnica, rotuloDoArrasto, vigaUnica } from './arrastoDireto.ts';
 import { resizeWallCommands } from './lengthEdit.ts';
 import { execWithHostedLoss } from './hostedGuard.ts';
-import { refuseMoveOverlap } from './wallOverlapGuard.ts';
 import { gripHoldAt, annotationGripHoldAt, previasDeAlcas, ringHandlePreview, type GripFocus, type GripHold } from './selectGrips.ts';
 import { pickStairAt, stairEndpoints, stairIdsInBox } from './stairPick.ts';
 import { pickRampAt, rampEndpoints, rampIdsInBox } from './rampPick.ts';
@@ -48,7 +49,7 @@ import { anguloDaSetaGraus, symbolRotationGripAt, symbolRotationHandlePoint, sym
 import { sectionMarkAt, sectionMarkIdsInBox } from './sectionMarkPick.ts';
 import { removeSectionMarkVertex, sectionMarkGripAt } from './sectionMarkGrips.ts';
 import { DIM_MIN_LENGTH, dimensionGeometry, dimensionPoints, sectionPoints } from '@hestia/model';
-import { gridGhosts, gridHandlePreview, gridIdsInBox, moveGrids, pickGridAt, selectedGrids } from './gridGeom.ts';
+import { gridGhosts, gridHandlePreview, gridIdsInBox, pickGridAt, selectedGrids } from './gridGeom.ts';
 import { stairHandlePreview } from './stairGrips.ts';
 import { stairFreeHandlePreview } from './stairFreeGrips.ts';
 import { spiralHandlePreview } from './stairSpiralGrips.ts';
@@ -73,7 +74,7 @@ type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'op
 /** Elemento sob o cursor: parede, abertura ou piso. */
 interface AnyHit {
   id: Id;
-  kind: 'wall' | 'door' | 'window' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp' | 'railing' | 'brise' | 'mass' | 'terrain' | 'lot' | 'generic' | 'component' | 'roomSeparator' | 'room' | 'annotation' | 'view' | 'grid' | 'column' | 'beam' | 'footing';
+  kind: 'wall' | 'door' | 'window' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp' | 'railing' | 'brise' | 'vegetacao' | 'mass' | 'terrain' | 'lot' | 'generic' | 'component' | 'roomSeparator' | 'room' | 'annotation' | 'view' | 'grid' | 'column' | 'beam' | 'footing' | 'pile';
 }
 
 const fmtLen = (u: ResolvedUnits, m: number): string => formatQuantity(u, 'length', m);
@@ -106,7 +107,7 @@ function expandirConjuntos(p: Project, ids: readonly Id[]): Id[] {
  * Categorias de modelo: na planta de área elas só se selecionam (clique e janela). Arrasto, alças e fantasmas de mover
  * são de edição, e a planta de área é vista de análise/anotação. Anotação, vista e separador de ambiente não são modelo.
  */
-const MODELO = new Set<AnyHit['kind']>(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'brise', 'mass', 'terrain', 'lot', 'generic', 'component', 'room', 'grid', 'column', 'beam', 'footing']);
+const MODELO = new Set<AnyHit['kind']>(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'brise', 'vegetacao', 'mass', 'terrain', 'lot', 'generic', 'component', 'room', 'grid', 'column', 'beam', 'footing', 'pile']);
 const ehModelo = (kind: AnyHit['kind']): boolean => MODELO.has(kind);
 
 export class SelectTool extends ToolBase {
@@ -222,6 +223,16 @@ export class SelectTool extends ToolBase {
     return viewPlanId(this.env);
   }
 
+  /** Planta com disciplina Estrutura: nela a laje também se seleciona pelo interior (não só pela borda). */
+  private plantaEstrutura(): boolean {
+    const pr = this.env.project();
+    const planViewId = this.env.planViewId?.();
+    const pv = planViewId ? pr.planViews?.find((v) => v.id === planViewId && v.levelId === this.env.levelId()) : undefined;
+    if (pv) return pv.discipline === 'estrutura';
+    const nivel = pr.levels.find((l) => l.id === this.env.levelId());
+    return nivel?.discipline === 'estrutura';
+  }
+
   /** Planta de ÁREA aberta, quando é ela (planta de disciplina é de piso: edita o modelo como a padrão). */
   private areaPlanId(): Id | undefined {
     return this.env.areaPlanId?.() ?? undefined;
@@ -309,9 +320,8 @@ export class SelectTool extends ToolBase {
     // Cota de ponto e linha de rótulo de curva do terreno (planta de piso): anotações do terreno, por cima do modelo.
     const itemTn = this.areaPlanId() ? null : itemDeTerrenoNoPonto(pr, lv, at, mpp, hidden);
     if (itemTn && sel(itemTn)) return { id: itemTn, kind: 'annotation' };
-    // Na planta de área as anotações são o alvo da vista e ficam por cima do modelo desenhado (paredes claras, piso,
-    // ambiente): elas vêm antes do modelo para não ficarem inalcançáveis sob um ambiente. Na planta de piso a ordem
-    // continua a de sempre (o elemento ganha da anotação).
+    // Na planta de área as anotações ficam por cima do modelo (paredes claras, piso, ambiente) e vêm antes dele, para não
+    // ficarem inalcançáveis sob um ambiente. Na planta de piso o elemento continua ganhando da anotação.
     const areaId = this.areaPlanId();
     if (areaId) {
       const an = annotationAt(pr, lv, at, mpp, areaId);
@@ -319,10 +329,11 @@ export class SelectTool extends ToolBase {
       const rt = roomTagAt(pr, at, mpp, areaId);
       if (rt && sel(rt)) return { id: rt, kind: 'annotation' };
     }
+    const trep = pickTrepadeiraNaFace(vp, lv, at, mpp, hidden);
+    if (trep && sel(trep)) return { id: trep, kind: 'vegetacao' };
     const hit = pickAt(this.wallPickProject(semBloqueio), lv, at, mpp, vista);
     if (hit && !(ly?.walls === 'hidden' && hit.kind === 'wall')) return hit;
-    // Linha de separação de ambiente (guardada no nível, fora de project.elements): tem prioridade sobre piso, laje, forro,
-    // telhado e escada que estejam embaixo dela, como no Revit. Parede e abertura continuam ganhando o clique.
+    // Separador de ambiente (no nível, fora de project.elements): ganha de piso, laje, forro, telhado e escada; perde para parede.
     const rs = pickRoomSeparatorAt(pr, lv, at, mpp);
     if (rs && sel(rs.id)) return { id: rs.id, kind: 'roomSeparator' };
     // Grade (do projeto, fora de project.elements): acima de escada, piso e demais áreas; abaixo de parede e abertura.
@@ -336,6 +347,8 @@ export class SelectTool extends ToolBase {
     if (rl && sel(rl)) return { id: rl, kind: 'railing' };
     const br = pickBriseAt(vp, lv, at, mpp, hidden);
     if (br && sel(br)) return { id: br, kind: 'brise' };
+    const veg = pickVegetacaoAt(vp, lv, at, mpp, hidden);
+    if (veg && sel(veg)) return { id: veg, kind: 'vegetacao' };
     const col = pickColumnAt(vp, lv, at, mpp);
     if (col) return { id: col, kind: 'column' };
     const bm = pickBeamAt(vp, lv, at, mpp);
@@ -344,10 +357,10 @@ export class SelectTool extends ToolBase {
     if (st) return { id: st, kind: 'stair' };
     const rp = pickRampAt(vp, lv, at, mpp);
     if (rp) return { id: rp, kind: 'ramp' };
-    // Piso, laje e telhado só pela borda (como no Revit): o interior cobre a planta e não pode roubar o clique do resto.
+    // Piso, laje e telhado só pela borda: o interior cobre a planta e não pode roubar o clique do resto.
     const f = pickFloorAt(vp, lv, at, mpp, true);
     if (f) return { id: f, kind: 'floor' };
-    const sl = pickSlabAt(vp, lv, at, mpp, true);
+    const sl = pickSlabAt(vp, lv, at, mpp, !this.plantaEstrutura());
     if (sl) return { id: sl, kind: 'slab' };
     const cl = pickCeilingAt(vp, lv, at, mpp);
     if (cl) return { id: cl, kind: 'ceiling' };
@@ -355,6 +368,8 @@ export class SelectTool extends ToolBase {
     if (rf) return { id: rf, kind: 'roof' };
     const ft = pickFootingAt(vp, lv, at, mpp);
     if (ft) return { id: ft, kind: 'footing' };
+    const pl = pickPileAt(vp, lv, at, mpp);
+    if (pl) return { id: pl, kind: 'pile' };
     // Objeto importado (viga, pilar, mobiliário...): contorno em planta; abaixo de piso/laje/telhado e acima de ambiente.
     const gn = genericAt(vp, lv, at, mpp, vista);
     if (gn) return { id: gn, kind: 'generic' };
@@ -441,22 +456,15 @@ export class SelectTool extends ToolBase {
     if (dgHover) this.items.push({ kind: 'highlight', ids: [dgHover] });
   }
 
-  /** A única seleção é uma parede (aberturas e pluralidades não entram na cota temporária). */
-  private singleWall() {
-    const sel = this.env.selection();
-    if (sel.length !== 1) return null;
-    const w = this.env.project().elements[sel[0]!];
-    return isWall(w) ? w : null;
-  }
-
-  private singleBeam() {
-    const sel = this.env.selection();
-    if (sel.length !== 1) return null;
-    const b = this.env.project().elements[sel[0]!];
-    return isBeam(b) ? b : null;
-  }
+  /** Parede ou viga só selecionada: a caixa de comprimento espera a pessoa começar a digitar. */
+  promptSoAoDigitar = (): boolean => this.mode === 'idle' && !!(this.singleWall() || this.singleBeam());
+  private singleWall = () => paredeUnica(this.env);
+  private singleBeam = () => vigaUnica(this.env);
 
   override inputPrompt(): string | null {
+    // Alça de linha de corte arrastada: o número digitado é a distância (como nas paredes e polilinhas).
+    if (this.mode === 'grip' && this.hold?.type) return this.t('tl_inp_length');
+    if (this.mode === 'moving') return this.t('tl_inp_distance');
     if (this.mode !== 'idle') return null;
     if (this.singleWall()) return this.t('tl_inp_wall_length');
     if (this.singleBeam()) return this.t('tl_inp_beam_length');
@@ -474,6 +482,8 @@ export class SelectTool extends ToolBase {
 
   /** Digitar o comprimento: mantém a extremidade `a` e move `b` ao longo do eixo; para paredes, vizinhas em `b` acompanham. */
   override type(text: string): boolean {
+    if (this.mode === 'grip' && this.hold?.type) return this.hold.type(text);
+    if (this.mode === 'moving') return this.digitarDistancia(text);
     const w = this.singleWall();
     const beam = w ? null : this.singleBeam();
     if (!w && !beam) return false;
@@ -638,6 +648,7 @@ export class SelectTool extends ToolBase {
     if (hold) {
       this.hold = hold;
       this.mode = 'grip';
+      if (this.singleWall()) this.env.say(this.t('tl_dica_no_parede'));
       return;
     }
     const de = dimElbowGripAt(pr, this.env.levelId(), sel, p.raw, mpp, planId);
@@ -803,6 +814,7 @@ export class SelectTool extends ToolBase {
         this.delta = sub(inf.point, this.moveBase);
         const t = { kind: 'translate' as const, d: this.delta };
         this.items.push(...ghostBands(pr, els, t), ...ghostViews(pr, sel, t), ...gridGhosts(pr, grids, this.delta));
+        this.items.push(rotuloDoArrasto(this.env, p.raw, this.delta));
         if (comps.length) {
           const resultado = this.calcularArrastoComponentes(pr, comps, p.alt);
           // F4: as ligações acompanham no arrasto (Alt solta): tubos esticados em fantasma, ou o trecho bloqueado em vermelho.
@@ -890,7 +902,11 @@ export class SelectTool extends ToolBase {
       }
       case 'eltagmove': {
         const planId = this.planId();
-        if (this.tagGrip && this.tagAt) this.env.exec({ type: 'updateTag', levelId: this.env.levelId(), id: this.tagGrip, patch: { at: this.tagAt }, ...(planId ? { planId } : {}) });
+        if (this.tagGrip && this.tagAt) {
+          const tagAtual = viewAnnotationsOf(pr, this.env.levelId(), planId).tags.find((x) => x.id === this.tagGrip);
+          const patch = { at: this.tagAt, ...(tagAtual?.armadura ? { armadura: { ...tagAtual.armadura, manual: true } } : {}) };
+          this.env.exec({ type: 'updateTag', levelId: this.env.levelId(), id: this.tagGrip, patch, ...(planId ? { planId } : {}) });
+        }
         this.tagGrip = null;
         this.tagAt = null;
         break;
@@ -929,22 +945,9 @@ export class SelectTool extends ToolBase {
         this.tagAt = null;
         break;
       }
-      case 'moving': {
-        const sel = this.env.selection();
-        const els = selectedMovables(pr, sel);
-        const views = selectedViews(pr, sel);
-        const grids = selectedGrids(pr, sel);
-        const comps = sel.filter((id) => isComponent(pr.elements[id]));
-        if ((els.length || views.length || grids.length || comps.length) && (this.delta.x || this.delta.y)) {
-          // Decisão 0044: as setas também não deixam uma parede em cima de outra.
-          if (els.length && refuseMoveOverlap(this.env, els, { kind: 'translate', d: this.delta })) break;
-          if (els.length) moveWalls(this.env, els, this.delta, true, p.alt);
-          if (views.length) transformViews(this.env, views, { kind: 'translate', d: this.delta });
-          if (grids.length) this.env.transaction('Mover grade', () => moveGrids(this.env, grids, this.delta, false));
-          if (comps.length && this.compPoses && this.compArrasto) this.soltarComponentes(pr, p.alt);
-        }
+      case 'moving':
+        this.concluirArrasto(p.alt);
         break;
-      }
       case 'opening': {
         if (this.openingId && (this.delta.x || this.delta.y)) slideOpenings(this.env, selectedOpenings(pr, [this.openingId]), this.delta);
         break;
@@ -969,7 +972,9 @@ export class SelectTool extends ToolBase {
           ...columnIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...beamIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...footingIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
+          ...pileIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...briseIdsInBox(vp, this.env.levelId(), this.downPt, p.raw, hidden),
+          ...vegetacaoIdsInBox(vp, this.env.levelId(), this.downPt, p.raw, hidden),
           ...componentIdsInBox(pr, this.env.levelId(), this.downPt, p.raw, vista),
           ...(ly && !ly.grids ? [] : gridIdsInBox(pr, this.downPt, p.raw)),
           ...(ly && !ly.sectionMarks ? [] : sectionMarkIdsInBox(pr, this.env.levelId(), this.downPt, p.raw, this.planId())),
@@ -1014,6 +1019,24 @@ export class SelectTool extends ToolBase {
       }
     }
     this.reset();
+  }
+
+  /** Há um arrasto direto de peças em andamento (a vista apaga o lugar antigo). */
+  emArrasto = (): boolean => this.mode === 'moving';
+
+  private concluirArrasto(alt: boolean): void {
+    concluirArrastoDireto(this.env, this.delta, alt, this.compPoses && this.compArrasto ? () => this.soltarComponentes(this.env.project(), alt) : null);
+  }
+
+  /** Distância digitada durante o arrasto: comprimento exato (sem encaixe), e o gesto termina. */
+  private digitarDistancia(text: string): boolean {
+    const d = deltaDigitado(this.env, text, this.delta);
+    if (!d) return false;
+    this.delta = d;
+    if (this.compArrasto) this.compPoses = this.compArrasto.mover(d, true, false);
+    this.concluirArrasto(false);
+    this.reset();
+    return true;
   }
 
   /**

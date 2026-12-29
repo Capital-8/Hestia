@@ -4,7 +4,9 @@ import { resolverLista } from '../plan/zoomOps.ts';
 import type { PlanDrawList, PlanTheme } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
 import type { Lang } from '../i18n.ts';
+import { assinaturaDoKernelDoDesenho } from '../kernelPronto.ts';
 import { buildSectionDrawList } from './build.ts';
+import type { SectionArmadurasOptions } from './armaduras.ts';
 
 /**
  * Quadro da vista de corte/elevação (R4, Fase 2.5).
@@ -41,6 +43,8 @@ export interface SectionFrameInput {
   apresentacoes?: Partial<Record<GraphicsCategory, Apresentacao>>;
   /** Idioma dos textos do desenho (marca da divisa do lote). */
   lang?: Lang;
+  /** Armaduras 2D na vista (modo do store `armadurasVisiveis`); ausente/`off` não muda o desenho. */
+  armaduras?: SectionArmadurasOptions;
 }
 
 /** Contadores do caminho de corte, para a bancada (`?debug=1`). */
@@ -76,12 +80,30 @@ function identidadeDaSecao(section: SectionResult): number {
  * Cache do desenho do corte por vista. A chave não tem `cx`, `cy`, `zoom`, `width` nem `height`: mudar a vista não refaz
  * nada. O fundo entra pela cor do tema, e a seleção/cursor pelos ids, como no `PlanFrame` da planta.
  */
+const TETO_CACHE_SECTION_FRAME = 6;
+const TETO_BYTES_SECTION_FRAME = 24 * 1024 * 1024;
+
+function estimarBytesListaDesenho(dl: PlanDrawList): number {
+  let bytes = 0;
+  for (let i = 0; i < dl.fills.length; i++) {
+    const f = dl.fills[i]!;
+    for (let j = 0; j < f.polygons.length; j++) {
+      const p = f.polygons[j]!;
+      for (let k = 0; k < p.length; k++) bytes += p[k]!.length * 16;
+    }
+  }
+  for (let i = 0; i < dl.strokes.length; i++) bytes += dl.strokes[i]!.pts.length * 16;
+  return bytes;
+}
+
 export class SectionFrame {
   private project: Project | null = null;
   private base: PlanDrawList | null = null;
   private key = '';
   private zoom = Number.NaN;
   private resolved: PlanDrawList | null = null;
+  private readonly cache = new Map<string, { project: Project; sectionId: Id; base: PlanDrawList; bytes: number }>();
+  private cacheBytes = 0;
   private builds = 0;
   private reuses = 0;
   private resolvidos = 0;
@@ -95,6 +117,8 @@ export class SectionFrame {
     this.key = '';
     this.zoom = Number.NaN;
     this.resolved = null;
+    this.cache.clear();
+    this.cacheBytes = 0;
   }
 
   stats(): SectionFrameStats {
@@ -115,7 +139,16 @@ export class SectionFrame {
     // A apresentação inclui clareamento/opacidade (e o tom), então entra na chave pela forma estável.
     const aps = i.apresentacoes ? Object.entries(i.apresentacoes).sort(([a], [b]) => a.localeCompare(b)).map(([c, ap]) => `${c}:${ap.tone}:${ap.clareamento ?? ''}:${ap.opacidade ?? ''}`).join(',') : '';
     const lig = hl?.ligacao ? `${hl.ligacao.componentId}:${hl.ligacao.ligacaoId}` : '';
-    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, i.lang ?? 'pt', hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(','), lig].join('|');
+    const arm = i.armaduras && i.armaduras.modo !== 'off'
+      ? [
+          i.armaduras.modo,
+          i.armaduras.mostrarOcultas ? 'o' : '-',
+          i.armaduras.janela ? JSON.stringify(i.armaduras.janela) : '',
+          i.armaduras.cores ? JSON.stringify(i.armaduras.cores) : '',
+          i.armaduras.modoVista ?? '',
+        ].join(':')
+      : '';
+    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', assinaturaDoKernelDoDesenho(), tons, aps, i.lang ?? 'pt', hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(','), lig, arm].join('|');
   }
 
   /**
@@ -124,7 +157,9 @@ export class SectionFrame {
    */
   drawList(input: SectionFrameInput, v: Viewport, gpu: boolean): PlanDrawList {
     const key = SectionFrame.keyOf(input);
-    if (this.base === null || this.project !== input.project || this.key !== key) {
+    const fast = this.base !== null && this.project === input.project && this.key === key;
+    const hit = fast ? { project: this.project!, base: this.base! } : this.cache.get(key);
+    if (!hit || hit.project !== input.project) {
       const t0 = performance.now();
       this.project = input.project;
       this.key = key;
@@ -147,18 +182,46 @@ export class SectionFrame {
         toneCategories: input.toneCategories,
         apresentacoes: input.apresentacoes,
         ...(input.lang ? { lang: input.lang } : {}),
+        view: input.project.views.find((v) => v.id === input.sectionId),
+        ...(input.armaduras && input.armaduras.modo !== 'off' ? { armaduras: input.armaduras } : {}),
       });
+      // Remove versões obsoletas do mesmo corte quando o projeto muda (evita reter dezenas de milhares de pontos).
+      for (const [k, entry] of [...this.cache.entries()]) {
+        if (k === key || (entry.sectionId === input.sectionId && entry.project !== input.project)) {
+          this.cacheBytes -= entry.bytes;
+          this.cache.delete(k);
+        }
+      }
+      const bytes = estimarBytesListaDesenho(this.base);
+      this.cache.set(key, { project: input.project, sectionId: input.sectionId, base: this.base, bytes });
+      this.cacheBytes += bytes;
+      while (this.cache.size > TETO_CACHE_SECTION_FRAME || (this.cache.size > 1 && this.cacheBytes > TETO_BYTES_SECTION_FRAME)) {
+        const first = this.cache.keys().next().value;
+        if (first === undefined) break;
+        const rem = this.cache.get(first);
+        if (rem) this.cacheBytes -= rem.bytes;
+        this.cache.delete(first);
+      }
       this.ultimoBuildMs = performance.now() - t0;
       this.totalBuildMs += this.ultimoBuildMs;
       this.builds++;
       this.zoom = Number.NaN;
       this.resolved = null;
     } else {
+      if (!fast && 'bytes' in hit) {
+        this.project = hit.project;
+        this.key = key;
+        this.base = hit.base;
+        this.cache.delete(key);
+        this.cache.set(key, hit);
+        this.zoom = Number.NaN;
+        this.resolved = null;
+      }
       this.reuses++;
     }
-    if (gpu) return this.base;
+    if (gpu) return this.base!;
     if (this.resolved === null || this.zoom !== v.zoom) {
-      this.resolved = resolverLista(this.base, v.zoom);
+      this.resolved = resolverLista(this.base!, v.zoom);
       this.zoom = v.zoom;
       this.resolvidos++;
     }

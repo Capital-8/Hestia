@@ -58,7 +58,7 @@ describe('criticoFiscal', () => {
     expect(aplicacaoEfetiva('hestia_undo', { result: { undone: true } })).toBe(true);
   });
 
-  it('monta mensagem internacionalizada sem citar norma, NBR ou ABNT', () => {
+  it('monta mensagem internacionalizada sem citar norma', () => {
     const rel: ChatCriticReport = {
       notaGeral: 6.5,
       grave: 1,

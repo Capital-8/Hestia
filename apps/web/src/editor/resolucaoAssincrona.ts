@@ -109,6 +109,11 @@ export class ResolucaoProgressiva {
     return this.versaoResolucao;
   }
 
+  /** Cliente de resolução compartilhado (evita abrir um segundo worker/Wasm e clonar o projeto inteiro). */
+  get clienteResolucao(): ClienteResolucao {
+    return this.cliente;
+  }
+
   /**
    * Abre um projeto: cancela o que restava do anterior e agenda o segundo plano. Devolve os níveis que devem ser
    * resolvidos já (o visível e o vizinho imediato), para o controller chamar `resolvido` neles.
@@ -131,7 +136,7 @@ export class ResolucaoProgressiva {
     this.versaoResolucao++;
     // A fila começa em tempo ocioso: a planta tem a prioridade do primeiro quadro.
     this.agendarOcioso(() => this.avancar());
-    return p.levels.slice(0, 2).map((l) => l.id);
+    return p.levels.slice(0, 1).map((l) => l.id);
   }
 
   /**

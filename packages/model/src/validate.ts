@@ -25,7 +25,10 @@ import { projectSheets } from './sheet.ts';
 import { viewPlanRefIssue, viewSourceBaseIssue } from './sheetCommands.ts';
 import { planViewIssues, planViewsOf } from './planView.ts';
 import { planAnnotationsOf } from './areaPlan.ts';
-import { isOpening, isWall, type Element, type Id, type Level, type Opening, type Project, type Wall } from './types.ts';
+import { genericIssue, isComponent, isGeneric, isOpening, isWall, type Element, type Id, type Level, type Opening, type Project, type Wall } from './types.ts';
+import { DIMENSOES_TIPICAS_LEGADAS_QUADRO, modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro } from './quadroModulos.ts';
+import { dimensoesMontagemDoQuadro, validarMontagemQuadro } from './quadroMontagem.ts';
+import { problemasDoInteriorQuadro } from './quadroInterior.ts';
 import { openingTypeById } from './openingNominal.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { unitsOf } from './units.ts';
@@ -308,6 +311,17 @@ function sheetProblems(p: Project): ValidationIssue[] {
   return out;
 }
 
+/** Objetos genéricos (DirectShape) vindos de IFC ou criados por plugin: estrutura, campos e malha. */
+function genericProblems(p: Project): ValidationIssue[] {
+  const out: ValidationIssue[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!isGeneric(e)) continue;
+    const issue = genericIssue(e, p.levels);
+    if (issue) out.push({ severity: 'error', code: 'generic-invalid', message: `Objeto importado ${label(e)}: ${issue}`, elementId: e.id });
+  }
+  return out;
+}
+
 /** Plantas de área: etiqueta de elemento apontando para elemento que não existe mais (aviso, não erro). */
 function areaPlanProblems(p: Project): ValidationIssue[] {
   const out: ValidationIssue[] = [];
@@ -352,6 +366,58 @@ function planViewProblems(p: Project): ValidationIssue[] {
   return out;
 }
 
+
+/** Módulos DIN do quadro: dados básicos, circuito existente e capacidade de posições no quadro. */
+function quadroModulosProblems(p: Project): ValidationIssue[] {
+  const out: ValidationIssue[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e)) continue;
+    const rotulo = label(e);
+    for (const prob of problemasDoInteriorQuadro(p, e)) {
+      out.push({ severity: prob.severidade === 'erro' ? 'error' : 'warning', code: prob.codigo, message: `Quadro ${rotulo}: ${prob.mensagem}`, elementId: e.id });
+    }
+    if (e.modulos === undefined) continue;
+    const modulos = e.modulos;
+    for (const problema of problemasDosModulosQuadro(modulos)) {
+      out.push({ severity: 'error', code: problema.codigo, message: `Quadro ${rotulo}: ${problema.mensagem}`, elementId: e.id });
+    }
+    if (!Array.isArray(modulos)) continue;
+    for (const m of modulos) {
+      if (m === null || typeof m !== 'object') continue;
+      if (typeof m.circuitoId === 'string' && m.circuitoId.trim() !== '' && !p.circuitosEletricos?.[m.circuitoId]) {
+        out.push({ severity: 'warning', code: 'quadro-modulo-circuito', message: `Quadro ${rotulo}: o circuito "${m.circuitoId}" do módulo "${String(m.id)}" não existe.`, elementId: e.id });
+      }
+    }
+    const { modulosDIN } = parametrosDeMontagemDoQuadro(p, e);
+    const dQuadro = dimensoesMontagemDoQuadro(p, e);
+    const legado = DIMENSOES_TIPICAS_LEGADAS_QUADRO[modulosDIN];
+    const geometriaLegada = !!legado && Math.abs(dQuadro.L - legado.L) < 1e-6 && Math.abs(dQuadro.A - legado.A) < 1e-6 &&
+      dQuadro.trilhos === legado.trilhos && dQuadro.posicoesPorTrilho === legado.posicoesPorTrilho;
+    const modulosValidos = modulos.filter((m): m is typeof m & { polos: number } => m !== null && typeof m === 'object' && typeof m.polos === 'number');
+    const opcoesCapacidade = { L: dQuadro.L, A: dQuadro.A, trilhos: dQuadro.trilhos, posicoesPorTrilho: dQuadro.posicoesPorTrilho, ...(dQuadro.trilhosConfig ? { trilhosConfig: dQuadro.trilhosConfig } : {}) };
+    const cabem = geometriaLegada
+      ? modulosCabemNoQuadro(modulosValidos, modulosDIN, { L: legado!.L, A: 1_000_000, trilhos: legado!.trilhos, posicoesPorTrilho: legado!.posicoesPorTrilho })
+      : modulosCabemNoQuadro(modulosValidos, modulosDIN, opcoesCapacidade);
+    if (modulosValidos.length === modulos.length && !cabem) {
+      out.push({ severity: 'error', code: 'quadro-modulos-excedem', message: `Quadro ${rotulo}: os módulos não cabem em ${modulosDIN} posições DIN.`, elementId: e.id });
+    }
+    // Validações da montagem profissional (trilho, colisão, pente, circuitos e fases), sem duplicar os códigos básicos.
+    const basicos = new Set(problemasDosModulosQuadro(modulos).map((x) => x.codigo));
+    const temCircuitos = !!p.circuitosEletricos && Object.keys(p.circuitosEletricos).length > 0;
+    for (const prob of validarMontagemQuadro(p, e)) {
+      if (basicos.has(prob.codigo)) continue;
+      // Projeto sem circuitos: a aceitação de módulos sem circuito não gera avisos novos (compatibilidade com a validação anterior).
+      if (!temCircuitos && (prob.codigo === 'quadro-modulo-sem-circuito' || prob.codigo === 'quadro-circuito-sem-modulo')) continue;
+      if (prob.codigo === 'quadro-trilho-excede' && !cabem && modulosValidos.length === modulos.length) {
+        // O código legado `quadro-modulos-excedem` já avisa; mantém a mensagem adicional só quando há trilho explícito.
+        if (!modulos.some((m) => m && typeof m === 'object' && ('trilho' in m || 'slot' in m))) continue;
+      }
+      out.push({ severity: prob.severidade === 'erro' ? 'error' : 'warning', code: prob.codigo, message: `Quadro ${rotulo}: ${prob.mensagem}`, elementId: e.id });
+    }
+  }
+  return out;
+}
+
 /** Verificação do modelo: devolve todos os problemas, sem alterar o projeto. */
 export function validateProject(p: Project): ValidationIssue[] {
   const elements = Object.values(p.elements);
@@ -364,6 +430,8 @@ export function validateProject(p: Project): ValidationIssue[] {
     ...sheetProblems(p),
     ...areaPlanProblems(p),
     ...planViewProblems(p),
+    ...genericProblems(p),
+    ...quadroModulosProblems(p),
     ...p.levels.flatMap((l) => levelIssues(l)),
     ...walls.flatMap((w) => wallIssues(p, w)),
     ...openings.flatMap((o) => openingIssues(p, o)),

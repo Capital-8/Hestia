@@ -368,17 +368,17 @@ await page.waitForTimeout(800);
 await page.evaluate(() => window.__mp.disciplina('hidrossanitario'));
 await page.waitForTimeout(500);
 if (quer('colocar')) {
-  await medirColocar('colocar tubo de esgoto (2º clique, cadeia livre)', 'tubo', { dn: 100, z: 0.5, familia: 'fam_krona_esgoto_tubo_corte' }, [2, 2.4], [5, 2.4]);
-  await medirColocar('colocar tubo de água fria (2º clique)', 'tubo', { dn: 25, z: 1.2, familia: 'fam_krona_soldavel_tubo_corte' }, [2, 9.4], [5, 9.4]);
+  await medirColocar('colocar tubo de esgoto (2º clique, cadeia livre)', 'tubo', { dn: 100, z: 0.5, familia: 'fam_pvc_esgoto_tubo_corte' }, [2, 2.4], [5, 2.4]);
+  await medirColocar('colocar tubo de água fria (2º clique)', 'tubo', { dn: 25, z: 1.2, familia: 'fam_pvc_soldavel_tubo_corte' }, [2, 9.4], [5, 9.4]);
   await page.evaluate(() => window.__mp.disciplina('eletrico'));
   await medirColocar('colocar eletroduto (2º clique)', 'eletroduto', { dn: 20, z: 1.5 }, [2, 5.2], [5, 5.2]);
   await page.evaluate(() => window.__mp.disciplina('hidrossanitario'));
   // derivação: tubo que começa no meio de um tronco existente (tê)
-  await medirColocar('colocar tubo derivando de tronco (tê)', 'tubo', { dn: 50, z: 0.3, familia: 'fam_krona_esgoto_tubo_corte' }, [7.5, 0.4], [7.5, 2.2]);
+  await medirColocar('colocar tubo derivando de tronco (tê)', 'tubo', { dn: 50, z: 0.3, familia: 'fam_pvc_esgoto_tubo_corte' }, [7.5, 0.4], [7.5, 2.2]);
 }
 if (quer('mouse')) {
-  await medirMouse('mover mouse com Tubo (sem início)', 'tubo', { dn: 100, z: 0.5 }, false, 'fam_krona_esgoto_tubo_corte');
-  await medirMouse('mover mouse com Tubo (com início, prévia)', 'tubo', { dn: 100, z: 0.5 }, true, 'fam_krona_esgoto_tubo_corte');
+  await medirMouse('mover mouse com Tubo (sem início)', 'tubo', { dn: 100, z: 0.5 }, false, 'fam_pvc_esgoto_tubo_corte');
+  await medirMouse('mover mouse com Tubo (com início, prévia)', 'tubo', { dn: 100, z: 0.5 }, true, 'fam_pvc_esgoto_tubo_corte');
   await page.evaluate(() => window.__mp.disciplina('eletrico'));
   await medirMouse('mover mouse com Eletroduto (sem início)', 'eletroduto', { dn: 20, z: 1.5 }, false);
   await medirMouse('mover mouse com Eletroduto (com início)', 'eletroduto', { dn: 20, z: 1.5 }, true);

@@ -154,7 +154,7 @@ describe('sem altura própria nem colunas opcionais, o quadro não muda', () => 
 
   it('linha da porta P-02 igual à saída anterior, com variante vazia', () => {
     const lines = linhasCsv(tab.rows);
-    expect(lines[1]).toBe('P-02;Porta 80 x 210;Porta de giro;Porta;0,80;2,10;0,80;2,10;0,00;1;0,00;0,00;1;1,68;1,68;0,72;2,05;Madeira;dobradiça padrão, abre à esquerda de a→b;;"maçaneta a 1,00 m; 3 dobradiças; folga inferior 0,7 cm; soleira 2,0 cm"');
+    expect(lines[1]).toBe('P-02;Porta 80 x 210;Porta de giro;Porta;0,80;2,10;0,80;2,10;0,00;1;0,00;0,00;1;1,68;1,68;0,72;2,05;Madeira;1 à direita;;"maçaneta a 1,00 m; 3 dobradiças; folga inferior 0,7 cm; soleira 2,0 cm"');
     expect(tab.rows[0]!.variant).toBe('');
   });
 });

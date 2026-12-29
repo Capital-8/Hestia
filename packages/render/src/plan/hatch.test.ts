@@ -100,29 +100,25 @@ describe('hachura vetorial (plan/hatch)', () => {
     }
   });
 
-  it('timber: linhas horizontais e passo de 0,04 m entre linhas sucessivas', () => {
-    const segs = hatchSegments(square, 'timber');
+  it('horizontal: linhas horizontais com o passo base entre linhas sucessivas', () => {
+    const segs = hatchSegments(square, 'horizontal');
     expect(segs.length).toBeGreaterThan(0);
     for (const s of segs) expect(Math.abs(s.b.y - s.a.y)).toBeLessThan(1e-9);
     const ys = [...new Set(segs.map((s) => s.a.y))].sort((a, b) => a - b);
     expect(ys.length).toBeGreaterThan(1);
-    for (let i = 1; i < ys.length; i++) expect(Math.abs(ys[i]! - ys[i - 1]! - 0.04)).toBeLessThan(1e-9);
+    for (let i = 1; i < ys.length; i++) expect(Math.abs(ys[i]! - ys[i - 1]! - HATCH_SPACING)).toBeLessThan(1e-9);
   });
 
-  it('brick: duas direções e ~3 linhas a 45° para cada linha a −45°', () => {
+  it('brick usa o mesmo padrão da diagonal: uma direção só, a 45°', () => {
     const segs = hatchSegments(square, 'brick');
-    const up = segs.filter((s) => (s.b.x - s.a.x) * (s.b.y - s.a.y) > 0).length;
-    const down = segs.filter((s) => (s.b.x - s.a.x) * (s.b.y - s.a.y) < 0).length;
-    expect(up).toBeGreaterThan(0);
-    expect(down).toBeGreaterThan(0);
-    expect(Math.abs(up / down - 3)).toBeLessThanOrEqual(1);
+    expect(segs).toEqual(hatchSegments(square, 'diagonal'));
+    for (const s of segs) expect(s.b.x - s.a.x).toBeCloseTo(s.b.y - s.a.y, 6);
   });
 
-  it('insulation: traços de até 1,5p e fase 0 na origem da reta', () => {
+  it('insulation e a lã em zigue-zague saem do mesmo padrão', () => {
     const segs = hatchSegments(square, 'insulation');
     expect(segs.length).toBeGreaterThan(0);
-    for (const s of segs) expect(len(s)).toBeLessThanOrEqual(1.5 * HATCH_SPACING + 1e-9);
-    expect(segs.some((s) => Math.hypot(s.a.x, s.a.y) < 1e-9)).toBe(true);
+    expect(segs).toEqual(hatchSegments(square, 'woolZigzag'));
   });
 
   it('concrete: há pelo menos um ponto e pelo menos uma linha', () => {
@@ -131,15 +127,15 @@ describe('hachura vetorial (plan/hatch)', () => {
     expect(segs.some((s) => s.dot !== true)).toBe(true);
   });
 
-  it('padrões antigos: saída literal inalterada no quadrado 4×4', () => {
+  it('saída literal dos padrões básicos no quadrado 4×4', () => {
     const total = (kind: 'diagonal' | 'cross' | 'gesso' | 'dots'): number =>
       hatchSegments(square, kind).reduce((s, g) => s + len(g), 0);
     expect(hatchSegments(square, 'none')).toEqual([]);
     expect(hatchSegments(square, 'solid')).toEqual([]);
     expect(hatchSegments(square, 'diagonal')).toHaveLength(113);
-    expect(total('diagonal')).toBeCloseTo(320.02453019263896, 9);
-    expect(hatchSegments(square, 'cross')).toHaveLength(226);
-    expect(total('cross')).toBeCloseTo(640.0059146347703, 9);
+    expect(total('diagonal')).toBeCloseTo(320.0194160673728, 9);
+    expect(hatchSegments(square, 'cross')).toHaveLength(249);
+    expect(total('cross')).toBeCloseTo(703.999965565271, 9);
     expect(hatchSegments(square, 'gesso')).toHaveLength(6400);
     expect(total('gesso')).toBeCloseTo(200, 9);
     expect(hatchSegments(square, 'dots')).toHaveLength(6400);

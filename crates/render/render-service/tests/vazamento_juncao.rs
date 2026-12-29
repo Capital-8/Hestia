@@ -34,21 +34,8 @@ fn barreiras_estancas_de_triangulo_sonda_e_filtro_estao_ativas() {
     );
 }
 
-fn add_box(
-    snapshot: &mut SceneSnapshot,
-    id: &str,
-    kind: &str,
-    mat: &str,
-    x0: f32,
-    x1: f32,
-    y0: f32,
-    y1: f32,
-    z0: f32,
-    z1: f32,
-) {
-    let positions = vec![
-        x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1,
-    ];
+fn add_box(snapshot: &mut SceneSnapshot, id: &str, kind: &str, mat: &str, [x0, y0, z0]: [f32; 3], [x1, y1, z1]: [f32; 3]) {
+    let positions = vec![x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1];
     let indices = vec![
         0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
     ];
@@ -57,6 +44,7 @@ fn add_box(
         normals: Vec::new(),
         uvs: Vec::new(),
         indices,
+        wind_weights: Vec::new(),
     };
     let groups = vec![MeshGroup {
         start: 0,
@@ -77,12 +65,12 @@ fn closed_box_scene(light_on: bool) -> SceneSnapshot {
 
     // Caixa fechada de 4 paredes + laje de piso (em z=0 com beiral externo de 1 m) + laje de cobertura
     // (em z=3 com beiral externo de 1 m): encosto exato 0,000 m, sem folga nem sobreposição.
-    add_box(&mut scene, "piso", "slab", "reboco", -1.0, 5.0, -1.0, 5.0, -0.35, 0.00);
-    add_box(&mut scene, "coberta", "slab", "reboco", -1.0, 5.0, -1.0, 5.0, 3.00, 3.35);
-    add_box(&mut scene, "par_sul", "wall", "reboco", 0.00, 4.00, 0.00, 0.20, 0.00, 3.00);
-    add_box(&mut scene, "par_norte", "wall", "reboco", 0.00, 4.00, 3.80, 4.00, 0.00, 3.00);
-    add_box(&mut scene, "par_oeste", "wall", "reboco", 0.00, 0.20, 0.20, 3.80, 0.00, 3.00);
-    add_box(&mut scene, "par_leste", "wall", "reboco", 3.80, 4.00, 0.20, 3.80, 0.00, 3.00);
+    add_box(&mut scene, "piso", "slab", "reboco", [-1.0, -1.0, -0.35], [5.0, 5.0, 0.00]);
+    add_box(&mut scene, "coberta", "slab", "reboco", [-1.0, -1.0, 3.00], [5.0, 5.0, 3.35]);
+    add_box(&mut scene, "par_sul", "wall", "reboco", [0.00, 0.00, 0.00], [4.00, 0.20, 3.00]);
+    add_box(&mut scene, "par_norte", "wall", "reboco", [0.00, 3.80, 0.00], [4.00, 4.00, 3.00]);
+    add_box(&mut scene, "par_oeste", "wall", "reboco", [0.00, 0.20, 0.00], [0.20, 3.80, 3.00]);
+    add_box(&mut scene, "par_leste", "wall", "reboco", [3.80, 0.20, 0.00], [4.00, 3.80, 3.00]);
 
     if light_on {
         scene.lights.push(SceneLight {
@@ -102,8 +90,7 @@ fn closed_box_scene(light_on: bool) -> SceneSnapshot {
 }
 
 fn pitch_black_night_settings() -> RenderSettings {
-    let mut s: RenderSettings =
-        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings");
+    let mut s: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings");
     s.atmosphere.time_of_day = 2.0;
     s.atmosphere.date = "2026-06-15".to_owned();
     s.atmosphere.clouds.density = 0.0;
@@ -117,10 +104,7 @@ fn pitch_black_night_settings() -> RenderSettings {
 }
 
 fn max_channel(rgba: &[u8]) -> u8 {
-    rgba.chunks_exact(4)
-        .map(|p| p[0].max(p[1]).max(p[2]))
-        .max()
-        .unwrap_or(0)
+    rgba.chunks_exact(4).map(|p| p[0].max(p[1]).max(p[2])).max().unwrap_or(0)
 }
 
 #[test]

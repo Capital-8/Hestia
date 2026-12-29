@@ -25,6 +25,11 @@ describe('painel Incêndio', () => {
     for (const id of ['incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incMostrarAlcance', 'incConferirHidrantes']) expect(todos).toContain(id);
   });
 
+  it('0.3.0: abrigo de gás, ventilação permanente e suporte de extintor só colocam (sem conferência)', () => {
+    for (const id of ['incAbrigoGas1', 'incAbrigoGas2', 'incAbrigoGas4', 'incVentilacaoPar', 'incVentilacaoUnica', 'incSuporteExtintorParede', 'incSuporteExtintorPiso']) expect(todos).toContain(id);
+    for (const id of ['incConferirAbrigoGas', 'incConferirVentilacao', 'incConferirSuporteExtintor']) expect(todos).not.toContain(id);
+  });
+
   it('M96: Grade no ambiente (ferramenta) e Conferir chuveiros e detectores', () => {
     // premissa atualizada: liberado pelo dono 12/12 (a grade de chuveiros fica só como "Sprinkler" na pilha)
     const pilha = painelIncendio().items.find((i) => i.kind === 'stack');

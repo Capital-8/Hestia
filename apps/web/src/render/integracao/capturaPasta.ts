@@ -27,6 +27,29 @@ export interface ContextoCaptura {
   avisar(aviso: string | null): void;
   rascunho: Partial<RenderCaptureDraft>;
   formats: RenderCaptureDraft['formats'];
+  /** Preparação de texturas em andamento (`null` = nada pendente); a captura só congela a cena depois dela. */
+  texturasPendentes?(): Promise<unknown> | null;
+  /** Texto mostrado enquanto a captura espera as texturas. */
+  avisoDeTexturas?: string;
+}
+
+/** Limite da espera: uma textura remota sem rede não pode prender a captura. */
+export const PRAZO_DAS_TEXTURAS_MS = 60_000;
+
+/** Espera a preparação vigente, e a que a substituir no caminho; falha ou prazo esgotado seguem com a cena que houver. */
+async function esperarTexturas(ctx: ContextoCaptura): Promise<void> {
+  let pendente = ctx.texturasPendentes?.() ?? null;
+  if (!pendente) return;
+  ctx.avisar(ctx.avisoDeTexturas ?? null);
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<'prazo'>((r) => { relogio = setTimeout(r, PRAZO_DAS_TEXTURAS_MS, 'prazo'); });
+  while (pendente && ctx.aberto()) {
+    const fim = await Promise.race([pendente.then(() => 'pronta', () => 'falhou'), prazo]);
+    if (fim === 'prazo') break;
+    const seguinte: Promise<unknown> | null = ctx.texturasPendentes?.() ?? null;
+    pendente = seguinte === pendente ? null : seguinte;
+  }
+  clearTimeout(relogio);
 }
 
 /**
@@ -55,6 +78,7 @@ export async function capturarComPasta(ctx: ContextoCaptura): Promise<boolean> {
       }
     }
   }
+  await esperarTexturas(ctx);
   if (!ctx.aberto()) return false;
   ctx.avisar(aviso);
   store.iniciarStill({ ...ctx.rascunho, ...(dir ? { dir } : {}), formats: ctx.formats });

@@ -20,7 +20,7 @@ function cena(extra: Partial<Parameters<typeof makeWall>[0]> = {}): ProjectStore
 }
 
 const opcoes = (o: Partial<OpcoesPontoNaParede> & Pick<OpcoesPontoNaParede, 'familiaId' | 'posicaoAoLongo'>): OpcoesPontoNaParede => ({
-  paredeId: 'w1', nivelId: 'lv_0', agrupar: true, novoId: ids, ...o,
+  paredeId: 'w1', nivelId: 'lv_0', agrupar: true, separado: true, novoId: ids, ...o,
 });
 
 /** Planeja e grava o plano numa transação (um passo de desfazer). */
@@ -61,12 +61,12 @@ describe('planejarPontoNaParede: criar caixa e dispositivo', () => {
     const caixa = el(s.project, plano.caixaId);
     expect(caixa.familyId).toBe('fam_caixa_4x2');
     expect(tomada.caixaId).toBe(caixa.id);
-    expect(hInst(s.project, plano.dispositivoId)).toBe(260);
-    // A face da esquerda de a→b fica em y = +meia espessura; a peça de 80 mm gira para a frente apontar para y positivo.
+    expect(hInst(s.project, plano.dispositivoId)).toBe(243);
+    // A face da esquerda de a→b fica em y = +meia espessura; a peça de 76 mm gira para a frente apontar para y positivo.
     const meia = wallThicknessOf(wallType(s.project, s.project.elements.w1 as never)) / 2;
     expect(tomada.rotation).toBeCloseTo(Math.atan2(0, -1), 9);
     expect(tomada.y).toBeCloseTo(meia, 9);
-    expect(tomada.x).toBeCloseTo(1 + 0.04, 9);
+    expect(tomada.x).toBeCloseTo(1 + 0.038, 9);
     expect(s.project.componentFamilies?.fam_tomada_2p_t).toBeDefined();
     s.undo();
     expect(JSON.stringify(s.project.elements)).toBe(antes);
@@ -102,9 +102,12 @@ describe('agrupar na mesma caixa', () => {
     const caixa = el(s.project, t.caixaId);
     expect(caixa.familyId).toBe('fam_caixa_4x4');
     expect(el(s.project, i.dispositivoId).caixaId).toBe(caixa.id);
-    expect(hInst(s.project, i.dispositivoId)).toBe(hInst(s.project, t.dispositivoId));
-    // o segundo fica ao lado do primeiro, afastado em L (80 mm) ao longo da parede
-    expect(Math.abs(el(s.project, i.dispositivoId).x - el(s.project, t.dispositivoId).x)).toBeCloseTo(0.08, 9);
+    // Ficha elet-fix-placa-aparencia: as placas 4×2 retrato da tomada e do interruptor medem 76 × 114 mm; alinhadas pelo
+    // centro em 300 mm, a base hInst fica em 300 − 114 / 2 = 243 mm nos dois casos.
+    expect(hInst(s.project, i.dispositivoId)).toBe(243);
+    expect(hInst(s.project, t.dispositivoId)).toBe(243);
+    // o segundo fica ao lado do primeiro, afastado em L (76 mm) ao longo da parede
+    expect(Math.abs(el(s.project, i.dispositivoId).x - el(s.project, t.dispositivoId).x)).toBeCloseTo(0.076, 9);
     expect(s.project.componentFamilies?.fam_caixa_4x4).toBeDefined();
     s.undo();
     expect(el(s.project, t.caixaId).familyId).toBe('fam_caixa_4x2');
@@ -118,7 +121,7 @@ describe('agrupar na mesma caixa', () => {
     expect(i.agrupou).toBe(false);
     expect(i.caixaId).not.toBe(t.caixaId);
     expect(i.alturaMm).toBe(1100);
-    expect(hInst(s.project, i.dispositivoId)).toBe(1060);
+    expect(hInst(s.project, i.dispositivoId)).toBe(1043);
   });
 
   it('com a altura do clique conhecida (3D), caixa a mais de 60 mm de altura não recebe o ponto', () => {
@@ -208,8 +211,10 @@ describe('caixa com eletroduto ligado (M51/M55)', () => {
     expect(el(s.project, t.caixaId).familyId).toBe('fam_caixa_4x4');
     expect(i.trocar.map((x) => x.id)).toEqual([t.caixaId, e]);
     const eletroduto = el(s.project, e);
-    expect(eletroduto.x).toBeCloseTo(1.13, 9);
-    expect(eletroduto.values?.L).toBeCloseTo(920, 6);
+    // Ficha elet-fix-placa-aparencia: placa 4×2 de 76 mm de largura desloca a caixa 4×4 e a porta do eletroduto;
+    // a outra ponta fica em x = 2,05 m, então o trecho acompanha de 1,00 m para (2,05 − 1,124) = 0,926 m.
+    expect(eletroduto.x).toBeCloseTo(1.124, 9);
+    expect(eletroduto.values?.L).toBeCloseTo(926, 6);
     expect(eletroduto.ligacoes?.a?.componenteId).toBe(t.caixaId);
 
     s.undo();
@@ -224,15 +229,17 @@ describe('caixa com eletroduto ligado (M51/M55)', () => {
     const t = colocar(s, { familiaId: 'fam_tomada_2p_t', posicaoAoLongo: 1 });
     colocar(s, { familiaId: 'fam_interruptor_simples', posicaoAoLongo: 1.03 });
     const { yPorta } = alturaDaFace(s);
-    const e = ligarEletroduto(s, t.caixaId!, 1.13, 2.13, yPorta, 0.3);
+    // Ficha elet-fix-placa-aparencia: a porta da caixa 4×4 com as placas 4×2 de 76 mm fica em x = 1,124 m.
+    const e = ligarEletroduto(s, t.caixaId!, 1.124, 2.124, yPorta, 0.3);
 
     const terceiro = colocar(s, { familiaId: 'fam_tomada_2p_t', posicaoAoLongo: 1.03 });
     expect(terceiro.trocouCaixa).toBe(false);
     expect(terceiro.agrupou).toBe(true);
     expect(terceiro.caixaId).toBe(t.caixaId);
     expect(el(s.project, t.caixaId).familyId).toBe('fam_caixa_4x4');
-    expect(el(s.project, e).x).toBeCloseTo(1.21, 9);
-    expect(el(s.project, e).values?.L).toBeCloseTo(920, 6);
+    // A porta nova vai para x = 1,20 m e a outra ponta fica em 2,124 m: o trecho acompanha para 0,924 m.
+    expect(el(s.project, e).x).toBeCloseTo(1.2, 9);
+    expect(el(s.project, e).values?.L).toBeCloseTo(924, 6);
   });
 
   it('eletroduto que ficaria de costas para a porta nova: a caixa é mantida e o plano avisa', () => {
@@ -261,8 +268,8 @@ describe('notas de projeto e recusas', () => {
     const b = colocar(s, { familiaId: 'fam_interruptor_simples', posicaoAoLongo: 2 });
     expect(a.alturaMm).toBe(1100);
     expect(b.alturaMm).toBe(1200);
-    expect(hInst(s.project, a.dispositivoId)).toBe(1060);
-    expect(hInst(s.project, b.dispositivoId)).toBe(1160);
+    expect(hInst(s.project, a.dispositivoId)).toBe(1043);
+    expect(hInst(s.project, b.dispositivoId)).toBe(1143);
   });
 
   it('tecla Alt (média) e Shift (alta) usam as notas de bancada e de tomada alta', () => {

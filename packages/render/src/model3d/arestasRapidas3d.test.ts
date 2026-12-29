@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { arestasPorAngulo } from './arestasRapidas3d.ts';
+import { arestasDeParede, arestasPorAngulo } from './arestasRapidas3d.ts';
 
 function viaThree(pos: number[], idx: number[] | null, ang: number): number[] {
   const g = new THREE.BufferGeometry();
@@ -77,5 +77,39 @@ describe('arestasPorAngulo: malha soldada pequena igual à implementação anter
     }
     idx.push(0, 0, 1, 2, 2, 2);
     for (const ang of [5, 28, 80]) expect(arestasPorAngulo(pos, idx, ang)).toEqual(viaThree(pos, idx, ang));
+  });
+});
+
+describe('arestasDeParede: arestas vincadas sem alocacao por triangulo', () => {
+  it('suporta folha simples, faces sobrepostas em sentidos opostos e aresta com 3+ triangulos', () => {
+    const c = cubo(0, 0, 0, 1);
+    // Cubo fechado: exatamente 12 arestas de 90 graus (72 floats).
+    const eCubo = arestasDeParede(c.pos, c.idx, 28);
+    expect(eCubo).toHaveLength(12 * 6);
+
+    // Duas faces coplanares em sentidos opostos compartilhando aresta interna nao criam vinco falso.
+    const posCopl = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0];
+    const idxOpostos = [0, 1, 2, 0, 3, 2]; // normal +Z e -Z na diagonal (0,2)
+    const eOpostos = arestasDeParede(posCopl, idxOpostos, 28);
+    // 4 arestas de borda aberta (cada uma com 1 triangulo); a diagonal (0,2) tem dot=-1 => |dot|=1 > cos(28).
+    expect(eOpostos).toHaveLength(4 * 6);
+
+    // Aresta (0,1) compartilhada por 3 triangulos (2 coplanares + 1 perpendicular): sai exatamente uma vez.
+    const pos3 = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1];
+    const idx3 = [0, 1, 2, 1, 0, 3, 0, 1, 4];
+    const e3 = arestasDeParede(pos3, idx3, 28);
+    let cont01 = 0;
+    for (let i = 0; i < e3.length; i += 6) {
+      const a = [e3[i], e3[i + 1], e3[i + 2]];
+      const b = [e3[i + 3], e3[i + 4], e3[i + 5]];
+      const eh01 =
+        (a[0] === 0 && a[1] === 0 && a[2] === 0 && b[0] === 1 && b[1] === 0 && b[2] === 0)
+        || (b[0] === 0 && b[1] === 0 && b[2] === 0 && a[0] === 1 && a[1] === 0 && a[2] === 0);
+      if (eh01) cont01 += 1;
+    }
+    expect(cont01).toBe(1);
+
+    // Triangulo degenerado e ignorado sem falhar.
+    expect(arestasDeParede([0, 0, 0, 0, 0, 0, 1, 0, 0], [0, 1, 2], 28)).toEqual([]);
   });
 });

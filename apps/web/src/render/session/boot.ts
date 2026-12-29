@@ -12,7 +12,7 @@
 
 import {
   RENDER_CONTRACT,
-  encodeSceneSnapshotBinary,
+  encodeSceneSnapshotBinaryAsync,
   patchBlobHeaderSeq,
   projectRenderMessage,
   validateMessageShape,
@@ -24,6 +24,7 @@ import {
 } from '@hestia/plugin-api';
 import type { SupervisorRender } from '../supervisor.ts';
 import { snapshotParaOFio } from './malhasCompartilhadas.ts';
+import { esperarReconexao } from './retomadaSilencio.ts';
 import { ErroSessaoRender, falhaFatalDeMensagem, type RenderHelloResumo, type RenderPrepareStep } from './types.ts';
 
 /** Relógio injetável (testes usam um relógio manual; o store compartilha o mesmo). */
@@ -53,6 +54,8 @@ export interface BackendRender {
   pingar?(ms: number): Promise<boolean>;
   /** Salvaguarda: derruba o renderizador travado e sobe outro (a sessão reenvia a cena). */
   reiniciarProcesso?(motivo: string): Promise<void>;
+  /** Queda por silêncio: resolve `true` quando a conexão for refeita; `false` se o renderizador não voltou. */
+  aguardarReconexao?(): Promise<boolean>;
 }
 
 /**
@@ -123,6 +126,7 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
     },
     hello,
     pingar: (ms) => supervisor.pingar(ms),
+    aguardarReconexao: () => esperarReconexao(supervisor),
     reiniciarProcesso: async (motivo) => {
       sequencia = 0;
       await supervisor.reiniciarProcesso(motivo);
@@ -211,18 +215,18 @@ function backendSuportaBinario(hello: RenderHelloResumo, backend: BackendRender)
   return features.includes('mesh.blob') && (features.includes('scene.binary') || features.includes('mesh.binary'));
 }
 
-function enviarCenaInicial(
+async function enviarCenaInicialAsync(
   backend: BackendRender,
   hello: RenderHelloResumo,
   cena: SceneSnapshot,
   perfil: 'desktop' | 'web',
-): { binarioAtivo: boolean; hashesEnviados: string[] } {
+): Promise<{ binarioAtivo: boolean; hashesEnviados: string[] }> {
   if (!backendSuportaBinario(hello, backend)) {
     enviarConferindo(backend, { t: 'scene.snapshot', snapshot: snapshotParaOFio(cena) }, perfil);
     return { binarioAtivo: false, hashesEnviados: [] };
   }
   try {
-    const codificado = encodeSceneSnapshotBinary(cena);
+    const codificado = await encodeSceneSnapshotBinaryAsync(cena);
     if (codificado.frames.length === 0) {
       enviarConferindo(backend, codificado.message as unknown as Record<string, unknown>, perfil);
       return { binarioAtivo: true, hashesEnviados: codificado.packedHashes };
@@ -345,7 +349,7 @@ export async function prepararSessao(opcoes: OpcoesPreparo): Promise<ResultadoPr
     enviarConferindo(backend, welcome as unknown as Record<string, unknown>, perfil);
 
     aoEtapa?.('cena');
-    const cenaInicial = enviarCenaInicial(backend, hello, cena, perfil);
+    const cenaInicial = await enviarCenaInicialAsync(backend, hello, cena, perfil);
 
     aoEtapa?.('settings');
     enviarConferindo(backend, { t: 'render.settings.set', settingsRev, settings }, perfil);

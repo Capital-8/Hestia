@@ -26,7 +26,7 @@ function codigoDeApply(erro: ActionError): Extract<ApplyResult, { ok: false }>['
 
 export function criarPortasLocais(criarRpc?: (sessoes: ReturnType<typeof createSessionService>) => RpcPorts): Omit<ChatToolPorts, 'contexto'> {
   const sessoes = createSessionService();
-  const sessao = sessoes.open({ name: 'Assistente', agent: 'native' });
+  const sessao = sessoes.open({ name: 'Arquiteto', agent: 'native' });
   const rpcPorts = criarRpc ? criarRpc(sessoes) : portasDoApp(sessoes);
   const handlers = createRpcHandlers(rpcPorts);
   const chamar = (metodo: string, params: Readonly<Record<string, unknown>> = {}): Promise<unknown> => {

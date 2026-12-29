@@ -17,7 +17,7 @@ describe('categoria MEP da família', () => {
     expect(mepTagCategoryOf(familia('fam_quadro_distribuicao_eletrico', 'Quadro de distribuição (genérico)', 'dispositivo_eletrico'))).toBe('mepQuadro');
     expect(mepTagCategoryOf(familia('fam_caixa_4x2', 'Caixa de embutir 4×2', 'dispositivo_eletrico'))).toBe('mepCaixa');
     expect(mepTagCategoryOf(familia('fam_eletroduto_rigido', 'Eletroduto rígido de PVC', 'eletroduto'))).toBe('mepEletroduto');
-    expect(mepTagCategoryOf(familia('fam_krona_esgoto_tubo_corte', 'Tubo de esgoto', 'tubulacao'))).toBe('mepTubo');
+    expect(mepTagCategoryOf(familia('fam_pvc_esgoto_tubo_corte', 'Tubo de esgoto', 'tubulacao'))).toBe('mepTubo');
     expect(mepTagCategoryOf(familia('fam_vaso_sanitario', 'Vaso sanitário', 'loucas'))).toBe('mepLouca');
   });
 

@@ -78,7 +78,8 @@ const insideBox = (q: Vec2, b: Box): boolean => q.x >= b.minX - EPS && q.x <= b.
 /** Espaço livre entre as faces internas das paredes do nível (a caixa envolvente menos a união das silhuetas). */
 function regionSet(p: Project, levelId: Id): RegionSet {
   const walls = closeGapsSafe(union(...wallFaces(projetoDeAmbientes(p, levelId), levelId).map((w) => asMulti(wallBand(w.outline)))));
-  const wallBox = boxOf(walls.flatMap((poly) => poly.flat()));
+  // As linhas de separação também fecham ambientes (varanda, garagem aberta), mesmo além da última parede.
+  const wallBox = boxOf([...walls.flatMap((poly) => poly.flat()), ...levelRoomSeparators(p, levelId).flatMap((r) => [r.a, r.b])]);
   const b = expandBox(wallBox, MARGIN);
   const frame: Ring = [
     { x: b.minX, y: b.minY },

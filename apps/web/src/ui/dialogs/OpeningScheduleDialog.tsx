@@ -5,10 +5,18 @@ import { useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { cmpTexto, resolveText, t as translate, useI18n, dictOf, I18N, type Lang, type TextLike } from '../../editor/i18n.ts';
 import { saveText } from '../../editor/saveText.ts';
-import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
 import { Alternar, Botao, Dica, Lista, Rodape, Secao, Vazio } from '../kit/index.ts';
 import { scheduleCell, scheduleHeader, scheduleNumber } from './scheduleUnits.ts';
+import type { CamposDeGrupo, Grupo } from './tabela/agrupar.ts';
+import { AgruparPor } from './tabela/AgruparPor.tsx';
+import { useGrupos } from './tabela/useGrupos.ts';
+import { ControlesColunas } from './tabela/ControlesColunas.tsx';
+import type { ColunaTela } from './tabela/colunas.ts';
+import { csvDaTabela } from './tabela/csv.ts';
+import { colunasVisiveis } from './tabela/modelo.ts';
+import { TabelaElementos } from './tabela/TabelaElementos.tsx';
+import { useEstadoTabela } from './tabela/useEstadoTabela.ts';
 import { useUnits } from '../useUnits.ts';
 
 interface Col {
@@ -102,6 +110,51 @@ const cellValue = (r: OpeningScheduleRow, c: Col, kindText: (k: string) => strin
 
 type Dict = ReturnType<typeof dictOf>;
 
+const idDaColuna = (c: TableCol): string => (isExec(c) ? `exec:${c.execKey}` : c.key);
+const chaveDaLinha = (r: OpeningScheduleRow): string => `${r.typeId}|${r.height}|${r.sill}|${r.exec?.mirrored ? 'espelhada' : ''}`;
+
+const GRUPOS: CamposDeGrupo<OpeningScheduleRow> = { tipo: (r) => [r.typeId, r.typeName] };
+
+/** Colunas somáveis do quadro: quantidade, área e custo totais e os totais executivos (nunca medidas de uma peça). */
+const SOMAS: Partial<Record<string, (r: OpeningScheduleRow) => number | null>> = {
+  count: (r) => r.count,
+  totalArea: (r) => r.totalArea,
+  totalCost: (r) => r.totalCost,
+  'exec:contourAreaTotal': (r) => r.exec?.contourAreaTotal ?? null,
+  'exec:glassAreaTotal': (r) => r.exec?.glassAreaTotal ?? null,
+  'exec:hingesTotal': (r) => r.exec?.hingesTotal ?? null,
+  'exec:handlesTotal': (r) => r.exec?.handlesTotal ?? null,
+};
+
+const formatoDaSoma = (id: string, units: ResolvedUnits) => (v: number): string => {
+  if (id === 'totalCost') return scheduleCell(units, 'currency', v, 2);
+  return /area/i.test(id) ? scheduleCell(units, 'area', v, 2) : String(v);
+};
+
+/** Colunas do quadro no formato da tabela comum. */
+function colunasDeVaos(cols: readonly TableCol[], units: ResolvedUnits, lang: Lang, t: Dict): ColunaTela<OpeningScheduleRow>[] {
+  const somavel = (id: string): Pick<ColunaTela<OpeningScheduleRow>, 'soma' | 'formatoSoma'> => (SOMAS[id] ? { soma: SOMAS[id], formatoSoma: formatoDaSoma(id, units) } : {});
+  return cols.map((c): ColunaTela<OpeningScheduleRow> =>
+    isExec(c)
+      ? { id: idDaColuna(c), titulo: c.label, num: c.numeric, ordenavel: false, celula: (r) => openingExecValue(r, c.execKey, units, lang) || '—', ...somavel(idDaColuna(c)) }
+      : {
+          id: idDaColuna(c),
+          titulo: c.quantity ? scheduleHeader(units, t[c.labelKey], c.quantity) : t[c.labelKey],
+          num: c.decimals !== undefined,
+          celula: (r) => cellValue(r, c, (k) => (k === 'door' ? t.sched_kind_door : t.sched_kind_window), units),
+          ...somavel(c.key),
+        },
+  );
+}
+
+/** Ids das colunas do CSV de portas e janelas, na ordem do engine. */
+export const chavesCsv = (extraKeys: readonly OpeningExtraKey[], executivo: boolean) => (rows: readonly OpeningScheduleRow[]): string[] => [
+  ...COLS.map((c) => c.key),
+  ...(rows.some((r) => r.composition !== '') ? ['typeName#composicao'] : []),
+  ...extraKeys,
+  ...(executivo ? OPENING_EXEC_KEYS.map((k) => `exec:${k}`) : []),
+];
+
 /** Cabeçalho e linhas da tabela de portas e janelas (ordenação pelo cabeçalho, sem estado próprio). */
 export function OpeningScheduleTable(props: {
   rows: OpeningScheduleRow[];
@@ -112,43 +165,10 @@ export function OpeningScheduleTable(props: {
   sort: Sort | null;
   onSort: (key: keyof OpeningScheduleRow) => void;
   t: Dict;
+  grupos?: Grupo<OpeningScheduleRow>[] | null;
 }): ReactElement {
-  const { rows, cols, units, lang = 'pt', sort, onSort, t } = props;
-  return (
-    <table className="layers wsched">
-      <thead>
-        <tr>
-          {cols.map((c) =>
-            isExec(c) ? (
-              <th key={c.execKey} className={c.numeric ? 'num' : undefined}>{c.label}</th>
-            ) : (
-              <th key={c.key} className={c.decimals !== undefined ? 'num' : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                <button type="button" className="sortbtn" onClick={() => onSort(c.key)} title={t.sched_sort_col}>
-                  {c.quantity ? scheduleHeader(units, t[c.labelKey], c.quantity) : t[c.labelKey]}
-                  {sort?.key === c.key ? <Icon name={sort.dir === 1 ? 'up' : 'down'} size={11} /> : null}
-                </button>
-              </th>
-            ),
-          )}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={`${r.typeId}|${r.height}|${r.sill}|${r.exec?.mirrored ? 'espelhada' : ''}`}>
-            {cols.map((c) =>
-              isExec(c) ? (
-                <td key={c.execKey} className={c.numeric ? 'num' : undefined}>{openingExecValue(r, c.execKey, units, lang) || '—'}</td>
-              ) : (
-                <td key={c.key} className={c.decimals !== undefined ? 'num' : undefined}>
-                  {cellValue(r, c, (k) => (k === 'door' ? t.sched_kind_door : t.sched_kind_window), units)}
-                </td>
-              ),
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const { rows, cols, units, lang = 'pt', sort, onSort, t, grupos } = props;
+  return <TabelaElementos colunas={colunasDeVaos(cols, units, lang, t)} linhas={rows} grupos={grupos} chave={chaveDaLinha} alvos={(r) => r.ids} sort={sort} onSort={(k) => onSort(k as keyof OpeningScheduleRow)} />;
 }
 
 /** Tabela de portas e janelas com ordenação, filtro por categoria, colunas opcionais, totais e exportação CSV (padrão da tabela de escadas). */
@@ -157,11 +177,14 @@ export function OpeningScheduleDialog(): ReactElement {
   const lang = useI18n((s) => s.lang);
   const t = dictOf(lang);
   const units = useUnits();
-  const [executivo, setExecutivo] = useState(false);
+  const tb = useEstadoTabela<keyof OpeningScheduleRow & string>('openings', { ordenaveis: [...COLS, ...OPTIONAL_COLS].map((c) => c.key), grupos: GRUPOS });
+  const executivo = tb.extra('executivo') === '1';
   const schedule = useMemo(() => buildOpeningSchedule(p, lang, { executivo }), [p, lang, executivo]);
-  const [kind, setKind] = useState<'' | 'door' | 'window'>('');
-  const [sort, setSort] = useState<Sort | null>(null);
-  const [extras, setExtras] = useState<ReadonlySet<OpeningExtraKey>>(() => new Set());
+  const salvo = tb.extra('categoria');
+  const kind = salvo === 'door' || salvo === 'window' ? salvo : '';
+  const { sort, ocultas } = tb;
+  const opcionais = tb.extra('opcionais');
+  const extras = useMemo(() => new Set<OpeningExtraKey>(OPTIONAL_COLS.map((c) => c.key).filter((k) => opcionais.split(',').includes(k))), [opcionais]);
   const [msg, setMsg] = useState<TextLike>('');
 
   const cols = useMemo(() => openingTableCols(extras, executivo, units, lang), [extras, executivo, units, lang]);
@@ -173,24 +196,24 @@ export function OpeningScheduleDialog(): ReactElement {
   }, [schedule, kind, sort, lang]);
 
   const totals = useMemo(() => sumOpeningRows(visible), [visible]);
+  const grupos = useGrupos(visible, tb.agrupar, GRUPOS, p, lang);
 
-  const toggleSort = (key: keyof OpeningScheduleRow): void =>
-    setSort((s) => (s && s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+  const escolhiveis = colunasDeVaos(cols.filter((c) => isExec(c) || !OPTIONAL_COLS.some((o) => o.key === c.key)), units, lang, t);
+  const colsVisiveis = colunasVisiveis(cols.map((c) => ({ id: idDaColuna(c), c })), ocultas).map((x) => x.c);
 
-  const toggleExtra = (key: OpeningExtraKey): void =>
-    setExtras((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const toggleExtra = (key: OpeningExtraKey): void => {
+    const next = new Set(extras);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    tb.setExtra('opcionais', [...next].join(','));
+  };
 
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
   const exportCsv = async (): Promise<void> => {
     const base = p.name.trim() || t.scx_csv_default_project;
     // i18n: passar `lang` e os nomes de categoria quando o engine aceitar (cabeçalho, células e separador decimal do CSV).
-    const status = await saveText(`${base}-${t.scx_csv_file_opening}.csv`, openingScheduleToCsv(visible, totals, units, lang, extraKeys, executivo));
+    const status = await saveText(`${base}-${t.scx_csv_file_opening}.csv`, csvDaTabela({ linhas: visible, gerar: (l) => openingScheduleToCsv(l, sumOpeningRows(l), units, lang, extraKeys, executivo), chaves: chavesCsv(extraKeys, executivo), ocultas, grupos, rotuloSubtotal: (nome) => translate(lang, 'tab31_subtotal', { nome }) }));
     setMsg(status);
     useUi.setState({ status });
   };
@@ -216,10 +239,12 @@ export function OpeningScheduleDialog(): ReactElement {
     >
       <div className="wsched-bar">
         <label htmlFor="osc-kind">{t.col_category}</label>
-        <Lista id="osc-kind" value={kind} opcoes={[{ valor: '', rotulo: t.sched_cat_both }, { valor: 'door', rotulo: t.sched_cat_door }, { valor: 'window', rotulo: t.sched_cat_window }]} onChange={(v) => setKind(v as '' | 'door' | 'window')} />
-        <Botao ligado={executivo} onClick={() => setExecutivo((v) => !v)}>
+        <Lista id="osc-kind" value={kind} opcoes={[{ valor: '', rotulo: t.sched_cat_both }, { valor: 'door', rotulo: t.sched_cat_door }, { valor: 'window', rotulo: t.sched_cat_window }]} onChange={(v) => tb.setExtra('categoria', v)} />
+        <Botao ligado={executivo} onClick={() => tb.setExtra('executivo', executivo ? '' : '1')}>
           {t.sched_exec_toggle}
         </Botao>
+        <AgruparPor campos={GRUPOS} valor={tb.agrupar} onChange={tb.setAgrupar} />
+        <ControlesColunas colunas={escolhiveis} tabela={tb} />
       </div>
       <Secao titulo={t.sched_optional_cols}>
         {OPTIONAL_COLS.map((c) => (
@@ -233,9 +258,7 @@ export function OpeningScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_opening}</Vazio> : <Dica>{t.sched_none_opening}</Dica>
       ) : (
         <>
-          <div className="wsched-scroll">
-            <OpeningScheduleTable rows={visible} cols={cols} units={units} lang={lang} sort={sort} onSort={toggleSort} t={t} />
-          </div>
+          <OpeningScheduleTable grupos={grupos} rows={visible} cols={colsVisiveis} units={units} lang={lang} sort={sort} onSort={tb.ordenarPor} t={t} />
           <div className="total">
             <span>{totals.count} {t[totals.count === 1 ? 'scx_total_opening_one' : 'scx_total_opening_many']}</span>
             <span>{t.sched_total_doors} {totals.doorCount}</span>

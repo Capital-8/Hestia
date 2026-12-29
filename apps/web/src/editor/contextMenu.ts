@@ -44,6 +44,8 @@ export interface ContextMenuCtx {
   sectionVertex?: boolean;
   /** Clique direito na linha de um corte/elevação: libera "Adicionar vértice aqui". */
   sectionLine?: boolean;
+  /** A seleção tem elemento estrutural: libera "Numerar marcas" das marcas estruturais. */
+  structuralSelection?: boolean;
 }
 
 /** Entrada do menu. `soon`: recurso do Revit que o Hestia ainda não tem (esmaecido, com dica). */
@@ -117,12 +119,14 @@ const TEXTOS = {
   faceStudio: 'edc_ctx_face_studio',
   facePaint3d: 'edc_ctx_face_paint_3d',
   clearFacePaints: 'edc_ctx_clear_face_paints',
+  structuralMarks: 'str_btn_numerar_marcas',
+  renumberMarks: 'str_btn_renumerar_marcas',
 } as const;
 
 type Chave = keyof typeof TEXTOS;
 
 /** Tipos de elemento que têm ferramenta de criação (Criar semelhante e Selecionar todas as instâncias). */
-const TIPOS_COM_FERRAMENTA = new Set(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'column', 'beam', 'footing']);
+const TIPOS_COM_FERRAMENTA = new Set(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'column', 'beam', 'footing', 'pile']);
 /** Tipos que o menu mostra mas o Hestia ainda não cria por "semelhante" (Escada, Rampa e Ambiente). */
 const TIPOS_EM_BREVE = new Set(['stair', 'ramp', 'room']);
 
@@ -246,6 +250,12 @@ export function buildContextMenu(ctx: ContextMenuCtx): MenuEntry[] {
         { id: 'attachTopBase', label: T('attachTopBase') },
         { id: 'detachTopBase', label: T('detachTopBase') },
         { id: 'detachAll', label: T('detachAll') },
+      ]);
+    }
+    if (ctx.structuralSelection) {
+      grupos.push([
+        { id: 'numerarMarcasEstruturais', label: T('structuralMarks') },
+        { id: 'renumerarMarcasEstruturais', label: T('renumberMarks') },
       ]);
     }
     const secao: MenuEntry[] = [

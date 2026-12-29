@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import { PREFIXO_PASSO } from '../chat/passos.ts';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { safeGet, safeSet } from './storage.ts';
@@ -16,6 +17,7 @@ import { PT_MINIATURAS, EN_MINIATURAS, ES_MINIATURAS, DE_MINIATURAS, FR_MINIATUR
 import { PT_FACE_ESTUDIO, EN_FACE_ESTUDIO, ES_FACE_ESTUDIO, DE_FACE_ESTUDIO, FR_FACE_ESTUDIO, IT_FACE_ESTUDIO, PL_FACE_ESTUDIO } from './i18n/areas/face-estudio.ts';
 import { PT_MATPRO, EN_MATPRO, ES_MATPRO, DE_MATPRO, FR_MATPRO, IT_MATPRO, PL_MATPRO } from './i18n/areas/materiais-pro.ts';
 import { PT_COLABORAR, EN_COLABORAR, ES_COLABORAR, DE_COLABORAR, FR_COLABORAR, IT_COLABORAR, PL_COLABORAR } from './i18n/areas/colaborar.ts';
+import { PT_CAIXA_CORTE, EN_CAIXA_CORTE, ES_CAIXA_CORTE, DE_CAIXA_CORTE, FR_CAIXA_CORTE, IT_CAIXA_CORTE, PL_CAIXA_CORTE } from './i18n/areas/caixa-corte.ts';
 import { PT_KIT, EN_KIT, ES_KIT, DE_KIT, FR_KIT, IT_KIT, PL_KIT } from './i18n/areas/kit.ts';
 import { PT_MEP029_PECAS, EN_MEP029_PECAS, ES_MEP029_PECAS, DE_MEP029_PECAS, FR_MEP029_PECAS, IT_MEP029_PECAS, PL_MEP029_PECAS } from './i18n/areas/mep029-pecas.ts';
 import { PT_MEP029_VISTAS, EN_MEP029_VISTAS, ES_MEP029_VISTAS, DE_MEP029_VISTAS, FR_MEP029_VISTAS, IT_MEP029_VISTAS, PL_MEP029_VISTAS } from './i18n/areas/mep029-vistas.ts';
@@ -24,15 +26,36 @@ import { PT_FIACAO, EN_FIACAO, ES_FIACAO, DE_FIACAO, FR_FIACAO, IT_FIACAO, PL_FI
 import { PT_MEP029_ELETRICA, EN_MEP029_ELETRICA, ES_MEP029_ELETRICA, DE_MEP029_ELETRICA, FR_MEP029_ELETRICA, IT_MEP029_ELETRICA, PL_MEP029_ELETRICA } from './i18n/areas/mep029-eletrica.ts';
 import { PT_MEP029_DISCIPLINAS, EN_MEP029_DISCIPLINAS, ES_MEP029_DISCIPLINAS, DE_MEP029_DISCIPLINAS, FR_MEP029_DISCIPLINAS, IT_MEP029_DISCIPLINAS, PL_MEP029_DISCIPLINAS } from './i18n/areas/mep029-disciplinas.ts';
 import { PT_MEP029_INCENDIO, EN_MEP029_INCENDIO, ES_MEP029_INCENDIO, DE_MEP029_INCENDIO, FR_MEP029_INCENDIO, IT_MEP029_INCENDIO, PL_MEP029_INCENDIO } from './i18n/areas/mep029-incendio.ts';
+import { PT_SELO031, EN_SELO031, ES_SELO031, DE_SELO031, FR_SELO031, IT_SELO031, PL_SELO031 } from './i18n/areas/selo031.ts';
+import { PT_NEGATIVA031, EN_NEGATIVA031, ES_NEGATIVA031, DE_NEGATIVA031, FR_NEGATIVA031, IT_NEGATIVA031, PL_NEGATIVA031 } from './i18n/areas/negativa031.ts';
+import { PT_CARIMBO031, EN_CARIMBO031, ES_CARIMBO031, DE_CARIMBO031, FR_CARIMBO031, IT_CARIMBO031, PL_CARIMBO031 } from './i18n/areas/carimbo031.ts';
+import { PT_SELO_EDITOR031, EN_SELO_EDITOR031, ES_SELO_EDITOR031, DE_SELO_EDITOR031 } from './i18n/areas/seloEditor031.ts';
+import { FR_SELO_EDITOR031, IT_SELO_EDITOR031, PL_SELO_EDITOR031 } from './i18n/areas/seloEditor031FrItPl.ts';
 import { PT_PRANCHAS029, EN_PRANCHAS029, ES_PRANCHAS029, DE_PRANCHAS029, FR_PRANCHAS029, IT_PRANCHAS029, PL_PRANCHAS029 } from './i18n/areas/pranchas029.ts';
+import { PT_MEP029_PREVENTIVO_PRANCHA, EN_MEP029_PREVENTIVO_PRANCHA, ES_MEP029_PREVENTIVO_PRANCHA, DE_MEP029_PREVENTIVO_PRANCHA, FR_MEP029_PREVENTIVO_PRANCHA, IT_MEP029_PREVENTIVO_PRANCHA, PL_MEP029_PREVENTIVO_PRANCHA } from './i18n/areas/mep029-preventivo-prancha.ts';
 import { PT_POOL029, EN_POOL029, ES_POOL029, DE_POOL029, FR_POOL029, IT_POOL029, PL_POOL029 } from './i18n/areas/pool029.ts';
+import { PT_PREVENTIVO031, EN_PREVENTIVO031, ES_PREVENTIVO031, DE_PREVENTIVO031, FR_PREVENTIVO031, IT_PREVENTIVO031, PL_PREVENTIVO031 } from './i18n/areas/preventivo031.ts';
 import { PT_BRISE029, EN_BRISE029, ES_BRISE029, DE_BRISE029, FR_BRISE029, IT_BRISE029, PL_BRISE029 } from './i18n/areas/brise029.ts';
+import { PT_VEG030, EN_VEG030, ES_VEG030, DE_VEG030, FR_VEG030, IT_VEG030, PL_VEG030 } from './i18n/areas/vegetacao030.ts';
 import { PT_MEP029_GUIA, EN_MEP029_GUIA, ES_MEP029_GUIA, DE_MEP029_GUIA, FR_MEP029_GUIA, IT_MEP029_GUIA, PL_MEP029_GUIA } from './i18n/areas/mep029-guia.ts';
 import { PT_MEP029_SISTEMAS, EN_MEP029_SISTEMAS, ES_MEP029_SISTEMAS, DE_MEP029_SISTEMAS, FR_MEP029_SISTEMAS, IT_MEP029_SISTEMAS, PL_MEP029_SISTEMAS } from './i18n/areas/mep029-sistemas.ts';
 import { PT_CDIM_HIDRAULICA, EN_CDIM_HIDRAULICA, ES_CDIM_HIDRAULICA, DE_CDIM_HIDRAULICA, FR_CDIM_HIDRAULICA, IT_CDIM_HIDRAULICA, PL_CDIM_HIDRAULICA } from './i18n/areas/mep029-hidraulica.ts';
 import { PT_MEP029_SIMBOLOS, EN_MEP029_SIMBOLOS, ES_MEP029_SIMBOLOS, DE_MEP029_SIMBOLOS, FR_MEP029_SIMBOLOS, IT_MEP029_SIMBOLOS, PL_MEP029_SIMBOLOS } from './i18n/areas/mep029-simbolos.ts';
+import { PT_EDITOR_SIMBOLOS, EN_EDITOR_SIMBOLOS, ES_EDITOR_SIMBOLOS, DE_EDITOR_SIMBOLOS, FR_EDITOR_SIMBOLOS, IT_EDITOR_SIMBOLOS, PL_EDITOR_SIMBOLOS } from './i18n/areas/editorSimbolos.ts';
 import { PT_PROJECOES, EN_PROJECOES, ES_PROJECOES, DE_PROJECOES, FR_PROJECOES, IT_PROJECOES, PL_PROJECOES } from './i18n/areas/projecoes.ts';
 import { PT_DOCROTULO029, EN_DOCROTULO029, ES_DOCROTULO029, DE_DOCROTULO029, FR_DOCROTULO029, IT_DOCROTULO029, PL_DOCROTULO029 } from './i18n/areas/docrotulo029.ts';
+import { PT_QUADRO_POTENCIA, EN_QUADRO_POTENCIA, ES_QUADRO_POTENCIA, DE_QUADRO_POTENCIA, FR_QUADRO_POTENCIA, IT_QUADRO_POTENCIA, PL_QUADRO_POTENCIA } from './i18n/areas/quadroPotencia031.ts';
+import { PT_QUADRO_FLUXO, EN_QUADRO_FLUXO, ES_QUADRO_FLUXO, DE_QUADRO_FLUXO, FR_QUADRO_FLUXO, IT_QUADRO_FLUXO, PL_QUADRO_FLUXO } from './i18n/areas/quadroFluxo031.ts';
+import { PT_QUADRO_MONTAR, EN_QUADRO_MONTAR, ES_QUADRO_MONTAR, DE_QUADRO_MONTAR, FR_QUADRO_MONTAR, IT_QUADRO_MONTAR, PL_QUADRO_MONTAR } from './i18n/areas/quadroMontar031.ts';
+import { PT_IA_CONFIG_031, EN_IA_CONFIG_031, ES_IA_CONFIG_031, DE_IA_CONFIG_031, FR_IA_CONFIG_031, IT_IA_CONFIG_031, PL_IA_CONFIG_031 } from './i18n/areas/iaConfig031.ts';
+import { PT_IA_MOVEIS_REF_031, EN_IA_MOVEIS_REF_031, ES_IA_MOVEIS_REF_031, DE_IA_MOVEIS_REF_031 } from './i18n/areas/iaMoveisRef031.ts';
+import { FR_IA_MOVEIS_REF_031, IT_IA_MOVEIS_REF_031, PL_IA_MOVEIS_REF_031 } from './i18n/areas/iaMoveisRef031FrItPl.ts';
+import { PT_FLUXOGRAMA_CHAT, EN_FLUXOGRAMA_CHAT, ES_FLUXOGRAMA_CHAT, DE_FLUXOGRAMA_CHAT, FR_FLUXOGRAMA_CHAT, IT_FLUXOGRAMA_CHAT, PL_FLUXOGRAMA_CHAT } from './i18n/areas/fluxogramaChat031.ts';
+import { PT_DETALHAMENTO031, EN_DETALHAMENTO031, ES_DETALHAMENTO031, DE_DETALHAMENTO031, FR_DETALHAMENTO031, IT_DETALHAMENTO031, PL_DETALHAMENTO031 } from './i18n/areas/detalhamento031.ts';
+import { PT_RENUMERACAO_MARCAS031, EN_RENUMERACAO_MARCAS031, ES_RENUMERACAO_MARCAS031, DE_RENUMERACAO_MARCAS031, FR_RENUMERACAO_MARCAS031, IT_RENUMERACAO_MARCAS031, PL_RENUMERACAO_MARCAS031 } from './i18n/areas/renumeracaoMarcas031.ts';
+import { PT_HOME_AJUDA, EN_HOME_AJUDA, ES_HOME_AJUDA, DE_HOME_AJUDA, FR_HOME_AJUDA, IT_HOME_AJUDA, PL_HOME_AJUDA } from './i18n/areas/homeAjuda.ts';
+import { PT_IFC_ESCOLHA, EN_IFC_ESCOLHA, ES_IFC_ESCOLHA, DE_IFC_ESCOLHA, FR_IFC_ESCOLHA, IT_IFC_ESCOLHA, PL_IFC_ESCOLHA } from './i18n/areas/ifcEscolha.ts';
+import { ES_PACKAGES_TOOLS, DE_PACKAGES_TOOLS, FR_PACKAGES_TOOLS, IT_PACKAGES_TOOLS, PL_PACKAGES_TOOLS } from './i18n/areas/packages-tools.ts';
 import { ES_ALL } from './i18n/langs/es/index.ts';
 import { DE_ALL } from './i18n/langs/de/index.ts';
 import { FR_ALL } from './i18n/langs/fr/index.ts';
@@ -104,22 +127,37 @@ export const I18N = {
     ...PT_FACE_ESTUDIO,
     ...PT_COLABORAR, ...PT_MATPRO,
     ...PT_KIT,
+    ...PT_CAIXA_CORTE,
     ...PT_MEP029_PECAS,
     ...PT_MEP029_VISTAS,
     ...PT_MEP029_APARELHOS,
     ...PT_MEP029_ELETRICA,
     ...PT_MEP029_SIMBOLOS,
+    ...PT_EDITOR_SIMBOLOS,
     ...PT_FIACAO,
     ...PT_MEP029_DISCIPLINAS,
     ...PT_MEP029_INCENDIO,
     ...PT_MEP029_GUIA,
     ...PT_POOL029,
     ...PT_BRISE029,
-    ...PT_PRANCHAS029,
+    ...PT_PREVENTIVO031,
+    ...PT_VEG030,
+    ...PT_PRANCHAS029, ...PT_SELO031, ...PT_CARIMBO031, ...PT_SELO_EDITOR031, ...PT_NEGATIVA031,
+    ...PT_MEP029_PREVENTIVO_PRANCHA,
     ...PT_MEP029_SISTEMAS,
     ...PT_CDIM_HIDRAULICA,
     ...PT_PROJECOES,
     ...PT_DOCROTULO029,
+    ...PT_QUADRO_POTENCIA,
+    ...PT_QUADRO_FLUXO,
+    ...PT_QUADRO_MONTAR,
+    ...PT_IA_CONFIG_031,
+    ...PT_IA_MOVEIS_REF_031,
+    ...PT_FLUXOGRAMA_CHAT,
+    ...PT_DETALHAMENTO031,
+    ...PT_RENUMERACAO_MARCAS031,
+    ...PT_HOME_AJUDA,
+    ...PT_IFC_ESCOLHA,
     ...PT_TABELAS,
     // Abas do Ribbon
     ribbon_arch: 'Arquitetura',
@@ -321,6 +359,7 @@ export const I18N = {
     stt_f_treadOverlap: 'Sobreposição dos degraus',
     stt_f_postMaterialId: 'Material do poste',
     stt_f_landingThickness: 'Espessura do patamar',
+    stt_f_extensaoApoioM: 'Prolongamento no apoio',
     stt_f_code: 'Código',
     stt_f_description: 'Descrição',
     stt_f_cost: 'Custo (informativo)',
@@ -334,9 +373,9 @@ export const I18N = {
     stt_bocel_hint: 'Requer o acabamento do piso ligado.',
     stt_sec_finish: 'Acabamentos',
     stt_preset_hestia: 'Padrão Hestia',
-    stt_preset_nbr9050: 'NBR 9050',
-    stt_preset_nbr9077: 'NBR 9077',
-    stt_preset_ibc: 'IBC',
+    stt_preset_faixa_63_65: '63–65 cm',
+    stt_preset_faixa_63_64: '63–64 cm',
+    stt_preset_faixa_60_65: '60–65 cm',
     stt_preset_custom: 'Personalizado',
     stt_preset_applied: 'Predefinição aplicada',
     stt_restore_preset: 'Restaurar valores do preset',
@@ -475,10 +514,10 @@ export const I18N = {
     stt_bl_note_curved_short: 'Em escadas caracol e em leque, o piso é conferido na linha de caminhada.',
     stt_bl_note_curved: 'Em caracol e leque o piso muda com o raio. O Hestia confere o piso médio do lance (medido na linha de caminhada) e usa a regra do caracol nos avisos; aqui a conta mostra o lance reto de referência.',
     stt_bl_presets_title: 'O que significam as predefinições',
-    stt_bl_p_hestia: 'Padrão Hestia: 2R + T com alvo de 63 cm e faixa de 63 a 65 cm; espelho máx. 18, piso mín. 28 e máx. 32, largura 80 cm. Padrão do produto; a faixa é herdada da NBR 9050.',
-    stt_bl_p_nbr9050: 'NBR 9050 (acessibilidade): faixa de 63 a 65 cm; espelho 16 a 18 e piso 28 a 32 cm, largura 120 cm. Fonte secundária: a conferir na norma vigente.',
-    stt_bl_p_nbr9077: 'NBR 9077 (saídas de emergência): faixa de 63 a 64 cm; espelho 16 a 18 e piso 28 a 32 cm, largura 110 cm. Fonte secundária: a conferir na norma vigente.',
-    stt_bl_p_ibc: 'IBC (EUA): espelho máx. 7 pol (17,8 cm), piso mín. 11 pol (27,9 cm), largura 44 pol (111,8 cm). O IBC não tem fórmula de soma; a faixa de 60 a 65 cm é só uma aproximação do "Stair Calculator" do Revit usada pelo Hestia. A conferir.',
+    stt_bl_p_hestia: 'Padrão Hestia: 2R + T com alvo de 63 cm e faixa de 63 a 65 cm; espelho máx. 18, piso mín. 28 e máx. 32, largura 80 cm. Padrão do produto; a faixa é herdada de uma referência de acessibilidade.',
+    stt_bl_p_faixa_63_65: 'acessibilidade: faixa de 63 a 65 cm; espelho 16 a 18 e piso 28 a 32 cm, largura 120 cm. Fonte secundária: a conferir na norma vigente.',
+    stt_bl_p_faixa_63_64: 'saídas de emergência: faixa de 63 a 64 cm; espelho 16 a 18 e piso 28 a 32 cm, largura 110 cm. Fonte secundária: a conferir na norma vigente.',
+    stt_bl_p_faixa_60_65: 'EUA: espelho máx. 7 pol (17,8 cm), piso mín. 11 pol (27,9 cm), largura 44 pol (111,8 cm). A referência dos EUA não tem fórmula de soma; a faixa de 60 a 65 cm é só uma aproximação usada pelo Hestia. A conferir.',
     stt_bl_p_foot: 'Valores de referência. Confira a norma vigente antes de usar.',
     stt_f_material_lance: 'Material do lance',
     stt_f_material_pisos: 'Material dos pisos e espelhos',
@@ -498,22 +537,37 @@ export const I18N = {
     ...EN_FACE_ESTUDIO,
     ...EN_COLABORAR, ...EN_MATPRO,
     ...EN_KIT,
+    ...EN_CAIXA_CORTE,
     ...EN_MEP029_PECAS,
     ...EN_MEP029_VISTAS,
     ...EN_MEP029_APARELHOS,
     ...EN_MEP029_ELETRICA,
     ...EN_MEP029_SIMBOLOS,
+    ...EN_EDITOR_SIMBOLOS,
     ...EN_FIACAO,
     ...EN_MEP029_DISCIPLINAS,
     ...EN_MEP029_INCENDIO,
     ...EN_MEP029_GUIA,
     ...EN_POOL029,
     ...EN_BRISE029,
-    ...EN_PRANCHAS029,
+    ...EN_PREVENTIVO031,
+    ...EN_VEG030,
+    ...EN_PRANCHAS029, ...EN_SELO031, ...EN_CARIMBO031, ...EN_SELO_EDITOR031, ...EN_NEGATIVA031,
+    ...EN_MEP029_PREVENTIVO_PRANCHA,
     ...EN_MEP029_SISTEMAS,
     ...EN_CDIM_HIDRAULICA,
     ...EN_PROJECOES,
     ...EN_DOCROTULO029,
+    ...EN_QUADRO_POTENCIA,
+    ...EN_QUADRO_FLUXO,
+    ...EN_QUADRO_MONTAR,
+    ...EN_IA_CONFIG_031,
+    ...EN_IA_MOVEIS_REF_031,
+    ...EN_FLUXOGRAMA_CHAT,
+    ...EN_DETALHAMENTO031,
+    ...EN_RENUMERACAO_MARCAS031,
+    ...EN_HOME_AJUDA,
+    ...EN_IFC_ESCOLHA,
     ...EN_TABELAS,
     // Ribbon Tabs
     ribbon_arch: 'Architecture',
@@ -725,13 +779,14 @@ export const I18N = {
     stt_bocel_hint: 'Requires the tread finish to be on.',
     stt_sec_finish: 'Finishes',
     stt_f_landingThickness: 'Landing thickness',
+    stt_f_extensaoApoioM: 'Extension at support',
     stt_f_code: 'Code',
     stt_f_description: 'Description',
     stt_f_cost: 'Cost (informational)',
     stt_preset_hestia: 'Hestia default',
-    stt_preset_nbr9050: 'NBR 9050',
-    stt_preset_nbr9077: 'NBR 9077',
-    stt_preset_ibc: 'IBC',
+    stt_preset_faixa_63_65: '63–65 cm',
+    stt_preset_faixa_63_64: '63–64 cm',
+    stt_preset_faixa_60_65: '60–65 cm',
     stt_preset_custom: 'Custom',
     stt_preset_applied: 'Preset applied',
     stt_restore_preset: 'Restore preset values',
@@ -870,10 +925,10 @@ export const I18N = {
     stt_bl_note_curved_short: 'In spiral and winder stairs the tread is checked on the walking line.',
     stt_bl_note_curved: 'In spiral and winder stairs the tread changes with the radius. Hestia checks the mean tread of the flight (measured on the walking line) and uses the spiral rule in warnings; the calculation here shows the straight reference flight.',
     stt_bl_presets_title: 'What the presets mean',
-    stt_bl_p_hestia: 'Hestia default: 2R + T with a 63 cm target and a 63 to 65 cm range; max riser 18, min tread 28 and max 32, width 80 cm. Product default; the range is inherited from NBR 9050.',
-    stt_bl_p_nbr9050: 'NBR 9050 (accessibility): range 63 to 65 cm; riser 16 to 18 and tread 28 to 32 cm, width 120 cm. Secondary source: check the current standard.',
-    stt_bl_p_nbr9077: 'NBR 9077 (emergency exits): range 63 to 64 cm; riser 16 to 18 and tread 28 to 32 cm, width 110 cm. Secondary source: check the current standard.',
-    stt_bl_p_ibc: 'IBC (USA): max riser 7 in (17.8 cm), min tread 11 in (27.9 cm), width 44 in (111.8 cm). The IBC has no sum formula; the 60 to 65 cm range is only an approximation of Revit\'s "Stair Calculator" used by Hestia. To be checked.',
+    stt_bl_p_hestia: 'Hestia default: 2R + T with a 63 cm target and a 63 to 65 cm range; max riser 18, min tread 28 and max 32, width 80 cm. Product default; the range is inherited from an accessibility reference.',
+    stt_bl_p_faixa_63_65: 'accessibility: range 63 to 65 cm; riser 16 to 18 and tread 28 to 32 cm, width 120 cm. Secondary source: check the current standard.',
+    stt_bl_p_faixa_63_64: 'emergency exits: range 63 to 64 cm; riser 16 to 18 and tread 28 to 32 cm, width 110 cm. Secondary source: check the current standard.',
+    stt_bl_p_faixa_60_65: 'USA: max riser 7 in (17.8 cm), min tread 11 in (27.9 cm), width 44 in (111.8 cm). The US reference has no sum formula; the 60 to 65 cm range is only an approximation used by Hestia. To be checked.',
     stt_bl_p_foot: 'Reference values. Check the current standard before use.',
     stt_f_material_lance: 'Run material',
     stt_f_material_pisos: 'Treads and risers material',
@@ -886,11 +941,11 @@ export const I18N = {
   },
   // Idiomas em preenchimento: cada chave do PT/EN precisa ganhar tradução aqui.
   // A ausência faz `_I18nParityEs/De/Fr/It/Pl` abaixo falhar no typecheck de propósito — é o checklist de tradução.
-  es: { ...ES_ALL, ...ES_PAINEIS, ...ES_MOVEIS, ...ES_MINIATURAS, ...ES_FAMILIAS, ...ES_FACE_ESTUDIO, ...ES_COLABORAR, ...ES_MATPRO, ...ES_KIT, ...ES_MEP029_PECAS, ...ES_MEP029_VISTAS, ...ES_MEP029_APARELHOS, ...ES_MEP029_ELETRICA, ...ES_MEP029_DISCIPLINAS, ...ES_MEP029_INCENDIO, ...ES_MEP029_GUIA, ...ES_POOL029, ...ES_BRISE029, ...ES_PRANCHAS029, ...ES_MEP029_SISTEMAS, ...ES_CDIM_HIDRAULICA, ...ES_PROJECOES, ...ES_DOCROTULO029, ...ES_TABELAS, ...ES_BASE_CORE_1, ...ES_BASE_CORE_2, ...ES_BASE_CORE_3, ...ES_FIACAO, ...ES_MEP029_SIMBOLOS },
-  de: { ...DE_ALL, ...DE_PAINEIS, ...DE_MOVEIS, ...DE_MINIATURAS, ...DE_FAMILIAS, ...DE_FACE_ESTUDIO, ...DE_COLABORAR, ...DE_MATPRO, ...DE_KIT, ...DE_MEP029_PECAS, ...DE_MEP029_VISTAS, ...DE_MEP029_APARELHOS, ...DE_MEP029_ELETRICA, ...DE_MEP029_DISCIPLINAS, ...DE_MEP029_INCENDIO, ...DE_MEP029_GUIA, ...DE_POOL029, ...DE_BRISE029, ...DE_PRANCHAS029, ...DE_MEP029_SISTEMAS, ...DE_CDIM_HIDRAULICA, ...DE_PROJECOES, ...DE_DOCROTULO029, ...DE_TABELAS, ...DE_BASE_CORE_1, ...DE_BASE_CORE_2, ...DE_BASE_CORE_3, ...DE_FIACAO, ...DE_MEP029_SIMBOLOS },
-  fr: { ...FR_ALL, ...FR_PAINEIS, ...FR_MOVEIS, ...FR_MINIATURAS, ...FR_FAMILIAS, ...FR_FACE_ESTUDIO, ...FR_COLABORAR, ...FR_MATPRO, ...FR_KIT, ...FR_MEP029_PECAS, ...FR_MEP029_VISTAS, ...FR_MEP029_APARELHOS, ...FR_MEP029_ELETRICA, ...FR_MEP029_DISCIPLINAS, ...FR_MEP029_INCENDIO, ...FR_MEP029_GUIA, ...FR_POOL029, ...FR_BRISE029, ...FR_PRANCHAS029, ...FR_MEP029_SISTEMAS, ...FR_CDIM_HIDRAULICA, ...FR_PROJECOES, ...FR_DOCROTULO029, ...FR_TABELAS, ...FR_BASE_CORE_1, ...FR_BASE_CORE_2, ...FR_BASE_CORE_3, ...FR_FIACAO, ...FR_MEP029_SIMBOLOS },
-  it: { ...IT_ALL, ...IT_PAINEIS, ...IT_MOVEIS, ...IT_MINIATURAS, ...IT_FAMILIAS, ...IT_FACE_ESTUDIO, ...IT_COLABORAR, ...IT_MATPRO, ...IT_KIT, ...IT_MEP029_PECAS, ...IT_MEP029_VISTAS, ...IT_MEP029_APARELHOS, ...IT_MEP029_ELETRICA, ...IT_MEP029_DISCIPLINAS, ...IT_MEP029_INCENDIO, ...IT_MEP029_GUIA, ...IT_POOL029, ...IT_BRISE029, ...IT_PRANCHAS029, ...IT_MEP029_SISTEMAS, ...IT_CDIM_HIDRAULICA, ...IT_PROJECOES, ...IT_DOCROTULO029, ...IT_TABELAS, ...IT_BASE_CORE_1, ...IT_BASE_CORE_2, ...IT_BASE_CORE_3, ...IT_FIACAO, ...IT_MEP029_SIMBOLOS },
-  pl: { ...PL_ALL, ...PL_PAINEIS, ...PL_MOVEIS, ...PL_MINIATURAS, ...PL_FAMILIAS, ...PL_FACE_ESTUDIO, ...PL_COLABORAR, ...PL_MATPRO, ...PL_KIT, ...PL_MEP029_PECAS, ...PL_MEP029_VISTAS, ...PL_MEP029_APARELHOS, ...PL_MEP029_ELETRICA, ...PL_MEP029_DISCIPLINAS, ...PL_MEP029_INCENDIO, ...PL_MEP029_GUIA, ...PL_POOL029, ...PL_BRISE029, ...PL_PRANCHAS029, ...PL_MEP029_SISTEMAS, ...PL_CDIM_HIDRAULICA, ...PL_PROJECOES, ...PL_DOCROTULO029, ...PL_TABELAS, ...PL_BASE_CORE_1, ...PL_BASE_CORE_2, ...PL_BASE_CORE_3, ...PL_FIACAO, ...PL_MEP029_SIMBOLOS },
+  es: { ...ES_ALL, ...ES_PAINEIS, ...ES_MOVEIS, ...ES_MINIATURAS, ...ES_FAMILIAS, ...ES_FACE_ESTUDIO, ...ES_COLABORAR, ...ES_MATPRO, ...ES_KIT, ...ES_CAIXA_CORTE, ...ES_MEP029_PECAS, ...ES_MEP029_VISTAS, ...ES_MEP029_APARELHOS, ...ES_MEP029_ELETRICA, ...ES_MEP029_DISCIPLINAS, ...ES_MEP029_INCENDIO, ...ES_MEP029_GUIA, ...ES_POOL029, ...ES_BRISE029, ...ES_VEG030, ...ES_PRANCHAS029, ...ES_SELO031, ...ES_CARIMBO031, ...ES_SELO_EDITOR031, ...ES_NEGATIVA031, ...ES_MEP029_PREVENTIVO_PRANCHA, ...ES_MEP029_SISTEMAS, ...ES_CDIM_HIDRAULICA, ...ES_PROJECOES, ...ES_DOCROTULO029, ...ES_QUADRO_POTENCIA, ...ES_QUADRO_FLUXO, ...ES_QUADRO_MONTAR, ...ES_IA_CONFIG_031, ...ES_IA_MOVEIS_REF_031, ...ES_FLUXOGRAMA_CHAT, ...ES_DETALHAMENTO031, ...ES_RENUMERACAO_MARCAS031, ...ES_IFC_ESCOLHA, ...ES_TABELAS, ...ES_BASE_CORE_1, ...ES_BASE_CORE_2, ...ES_BASE_CORE_3, ...ES_FIACAO, ...ES_MEP029_SIMBOLOS, ...ES_EDITOR_SIMBOLOS, ...ES_PREVENTIVO031, ...ES_PACKAGES_TOOLS, ...ES_HOME_AJUDA },
+  de: { ...DE_ALL, ...DE_PAINEIS, ...DE_MOVEIS, ...DE_MINIATURAS, ...DE_FAMILIAS, ...DE_FACE_ESTUDIO, ...DE_COLABORAR, ...DE_MATPRO, ...DE_KIT, ...DE_CAIXA_CORTE, ...DE_MEP029_PECAS, ...DE_MEP029_VISTAS, ...DE_MEP029_APARELHOS, ...DE_MEP029_ELETRICA, ...DE_MEP029_DISCIPLINAS, ...DE_MEP029_INCENDIO, ...DE_MEP029_GUIA, ...DE_POOL029, ...DE_BRISE029, ...DE_VEG030, ...DE_PRANCHAS029, ...DE_SELO031, ...DE_CARIMBO031, ...DE_SELO_EDITOR031, ...DE_NEGATIVA031, ...DE_MEP029_PREVENTIVO_PRANCHA, ...DE_MEP029_SISTEMAS, ...DE_CDIM_HIDRAULICA, ...DE_PROJECOES, ...DE_DOCROTULO029, ...DE_QUADRO_POTENCIA, ...DE_QUADRO_FLUXO, ...DE_QUADRO_MONTAR, ...DE_IA_CONFIG_031, ...DE_IA_MOVEIS_REF_031, ...DE_FLUXOGRAMA_CHAT, ...DE_DETALHAMENTO031, ...DE_RENUMERACAO_MARCAS031, ...DE_IFC_ESCOLHA, ...DE_TABELAS, ...DE_BASE_CORE_1, ...DE_BASE_CORE_2, ...DE_BASE_CORE_3, ...DE_FIACAO, ...DE_MEP029_SIMBOLOS, ...DE_EDITOR_SIMBOLOS, ...DE_PREVENTIVO031, ...DE_PACKAGES_TOOLS, ...DE_HOME_AJUDA },
+  fr: { ...FR_ALL, ...FR_PAINEIS, ...FR_MOVEIS, ...FR_MINIATURAS, ...FR_FAMILIAS, ...FR_FACE_ESTUDIO, ...FR_COLABORAR, ...FR_MATPRO, ...FR_KIT, ...FR_CAIXA_CORTE, ...FR_MEP029_PECAS, ...FR_MEP029_VISTAS, ...FR_MEP029_APARELHOS, ...FR_MEP029_ELETRICA, ...FR_MEP029_DISCIPLINAS, ...FR_MEP029_INCENDIO, ...FR_MEP029_GUIA, ...FR_POOL029, ...FR_BRISE029, ...FR_VEG030, ...FR_PRANCHAS029, ...FR_SELO031, ...FR_CARIMBO031, ...FR_SELO_EDITOR031, ...FR_NEGATIVA031, ...FR_MEP029_PREVENTIVO_PRANCHA, ...FR_MEP029_SISTEMAS, ...FR_CDIM_HIDRAULICA, ...FR_PROJECOES, ...FR_DOCROTULO029, ...FR_QUADRO_POTENCIA, ...FR_QUADRO_FLUXO, ...FR_QUADRO_MONTAR, ...FR_IA_CONFIG_031, ...FR_IA_MOVEIS_REF_031, ...FR_FLUXOGRAMA_CHAT, ...FR_DETALHAMENTO031, ...FR_RENUMERACAO_MARCAS031, ...FR_IFC_ESCOLHA, ...FR_TABELAS, ...FR_BASE_CORE_1, ...FR_BASE_CORE_2, ...FR_BASE_CORE_3, ...FR_FIACAO, ...FR_MEP029_SIMBOLOS, ...FR_EDITOR_SIMBOLOS, ...FR_PREVENTIVO031, ...FR_PACKAGES_TOOLS, ...FR_HOME_AJUDA },
+  it: { ...IT_ALL, ...IT_PAINEIS, ...IT_MOVEIS, ...IT_MINIATURAS, ...IT_FAMILIAS, ...IT_FACE_ESTUDIO, ...IT_COLABORAR, ...IT_MATPRO, ...IT_KIT, ...IT_CAIXA_CORTE, ...IT_MEP029_PECAS, ...IT_MEP029_VISTAS, ...IT_MEP029_APARELHOS, ...IT_MEP029_ELETRICA, ...IT_MEP029_DISCIPLINAS, ...IT_MEP029_INCENDIO, ...IT_MEP029_GUIA, ...IT_POOL029, ...IT_BRISE029, ...IT_VEG030, ...IT_PRANCHAS029, ...IT_SELO031, ...IT_CARIMBO031, ...IT_SELO_EDITOR031, ...IT_NEGATIVA031, ...IT_MEP029_PREVENTIVO_PRANCHA, ...IT_MEP029_SISTEMAS, ...IT_CDIM_HIDRAULICA, ...IT_PROJECOES, ...IT_DOCROTULO029, ...IT_QUADRO_POTENCIA, ...IT_QUADRO_FLUXO, ...IT_QUADRO_MONTAR, ...IT_IA_CONFIG_031, ...IT_IA_MOVEIS_REF_031, ...IT_FLUXOGRAMA_CHAT, ...IT_DETALHAMENTO031, ...IT_RENUMERACAO_MARCAS031, ...IT_IFC_ESCOLHA, ...IT_TABELAS, ...IT_BASE_CORE_1, ...IT_BASE_CORE_2, ...IT_BASE_CORE_3, ...IT_FIACAO, ...IT_MEP029_SIMBOLOS, ...IT_EDITOR_SIMBOLOS, ...IT_PREVENTIVO031, ...IT_PACKAGES_TOOLS, ...IT_HOME_AJUDA },
+  pl: { ...PL_ALL, ...PL_PAINEIS, ...PL_MOVEIS, ...PL_MINIATURAS, ...PL_FAMILIAS, ...PL_FACE_ESTUDIO, ...PL_COLABORAR, ...PL_MATPRO, ...PL_KIT, ...PL_CAIXA_CORTE, ...PL_MEP029_PECAS, ...PL_MEP029_VISTAS, ...PL_MEP029_APARELHOS, ...PL_MEP029_ELETRICA, ...PL_MEP029_DISCIPLINAS, ...PL_MEP029_INCENDIO, ...PL_MEP029_GUIA, ...PL_POOL029, ...PL_BRISE029, ...PL_VEG030, ...PL_PRANCHAS029, ...PL_SELO031, ...PL_CARIMBO031, ...PL_SELO_EDITOR031, ...PL_NEGATIVA031, ...PL_MEP029_PREVENTIVO_PRANCHA, ...PL_MEP029_SISTEMAS, ...PL_CDIM_HIDRAULICA, ...PL_PROJECOES, ...PL_DOCROTULO029, ...PL_QUADRO_POTENCIA, ...PL_QUADRO_FLUXO, ...PL_QUADRO_MONTAR, ...PL_IA_CONFIG_031, ...PL_IA_MOVEIS_REF_031, ...PL_FLUXOGRAMA_CHAT, ...PL_DETALHAMENTO031, ...PL_RENUMERACAO_MARCAS031, ...PL_IFC_ESCOLHA, ...PL_TABELAS, ...PL_BASE_CORE_1, ...PL_BASE_CORE_2, ...PL_BASE_CORE_3, ...PL_FIACAO, ...PL_MEP029_SIMBOLOS, ...PL_EDITOR_SIMBOLOS, ...PL_PREVENTIVO031, ...PL_PACKAGES_TOOLS, ...PL_HOME_AJUDA },
 } as const;
 
 /** Dicionário derivado do PT: toda chave do dicionário é uma string. */
@@ -953,8 +1008,18 @@ export function useT(): { t: (key: keyof Dict, args?: Record<string, string | nu
   return useMemo(() => ({ t: (key: keyof Dict, args?: Record<string, string | number>) => t(lang, key, args), lang }), [lang]);
 }
 
+/** Passo do assistente gravado como `ia:operação:tipo:quantos`: "Excluir porta", "Criar paredes (4)". */
+function textoDoPasso(rotulo: string, lang: Lang): string {
+  const [, op = '', tipo = '', n = '', , ...familia] = rotulo.split(':');
+  if (!op || !tipo) return t(lang, 'ia_pedido_passo_geral');
+  const um = Number(n) <= 1;
+  const item = familia.join(':') || t(lang, `ia_pedido_${um ? 'um' : 'tipo'}_${tipo}` as keyof Dict);
+  return t(lang, `ia_pedido_um_${op}` as keyof Dict).replace('{item}', um ? item : `${item} (${n})`);
+}
+
 /** Resolve um `TextLike` para o texto do idioma ativo. */
 export function resolveText(v: TextLike, lang: Lang): string {
+  if (typeof v === 'string' && v.startsWith(PREFIXO_PASSO)) return textoDoPasso(v, lang);
   if (typeof v !== 'string') return t(lang, v.key, v.args);
   // Strings que são chaves do dicionário (ex.: rótulos de desfazer gravados no histórico) traduzem no render.
   return Object.hasOwn(I18N.pt, v) ? t(lang, v as keyof Dict) : v;

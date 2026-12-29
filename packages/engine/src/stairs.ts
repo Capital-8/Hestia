@@ -6,6 +6,7 @@ import {
   stairsOnLevel,
   stairTopLevel,
   stairTopZ,
+  vigaNaChegada,
   type Id,
   type Project,
   type Stair,
@@ -54,6 +55,8 @@ export interface ResolvedSpiral {
 
 /** Escada resolvida (decisão 0011 §4): cotas, altura real do espelho, degraus, espelhos, pegada e avisos. */
 export interface ResolvedStair {
+  /** O último lance morre numa viga: não há concreto atrás do último espelho. */
+  vigaNaChegada?: boolean;
   id: Id;
   levelId: Id;
   /** Nível de topo efetivo (explícito ou o imediatamente acima); null sem nível acima. */
@@ -123,8 +126,10 @@ function resolveOne(p: Project, s: Stair, lang: Lang): ResolvedStair | null {
   const topZ = stairTopZ(p, s);
   const topLevelId = stairTopLevel(p, s)?.id ?? null;
   const guardada = resolvidasPorEscada.get(s)?.get(lang);
-  if (guardada && guardada.type === type && guardada.baseZ === baseZ && guardada.topZ === topZ && guardada.topLevelId === topLevelId) return guardada.rs;
-  const rs = resolveFresh(p, s, lang, type, baseZ, topZ);
+  const comViga = vigaNaChegada(p, s, type);
+  if (guardada && guardada.type === type && guardada.baseZ === baseZ && guardada.topZ === topZ && guardada.topLevelId === topLevelId && !!guardada.rs.vigaNaChegada === comViga) return guardada.rs;
+  const nova = resolveFresh(p, s, lang, type, baseZ, topZ);
+  const rs = nova && comViga ? { ...nova, vigaNaChegada: true } : nova;
   if (rs) {
     let porLang = resolvidasPorEscada.get(s);
     if (!porLang) resolvidasPorEscada.set(s, (porLang = new Map()));

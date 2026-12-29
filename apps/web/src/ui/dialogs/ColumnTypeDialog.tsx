@@ -1,8 +1,9 @@
 import { useState, type ReactElement } from 'react';
-import { columnTypeMap, type ColumnShape, type ColumnType } from '@hestia/model';
+import { columnTypeMap, validarArmadura, type ColumnShape, type ColumnType, type Id } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
+import { decodificarDialogoDeTipo } from '../../editor/dialogoDeTipo.ts';
 import {
   columnTypeDeleteBlock,
   columnTypeError,
@@ -16,13 +17,17 @@ import { TypePreview } from '../TypePreview.tsx';
 import { FAMILY } from '../typeFamilies.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
+import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
+import { ExcecaoDoElementoDialogo } from '../SecaoArmaduraElemento.tsx';
 
-export function ColumnTypeDialog({ typeId: propTypeId }: { typeId?: string } = {}): ReactElement | null {
+export function ColumnTypeDialog({ typeId: propTypeId, elementoId: propElementoId }: { typeId?: string; elementoId?: Id | null } = {}): ReactElement | null {
   const p = useProject();
   const { t } = useT();
   const arg = useUi((s) => s.dialogArg);
+  const argInfo = decodificarDialogoDeTipo(arg);
   const typesMap = columnTypeMap(p);
-  const typeId = propTypeId ?? arg ?? Object.keys(typesMap)[0] ?? '';
+  const typeId = propTypeId ?? (argInfo.typeId || (Object.keys(typesMap)[0] ?? ''));
+  const elementoId = propElementoId ?? (propTypeId !== undefined ? null : argInfo.elementoId);
   const src = typesMap[typeId];
 
   const [draft, setDraft] = useState<ColumnType | null>(src ? structuredClone(src) : null);
@@ -37,18 +42,20 @@ export function ColumnTypeDialog({ typeId: propTypeId }: { typeId?: string } = {
 
   const usage = columnTypeUsage(p, draft.id);
   const error = columnTypeError(draft);
+  const armaduraError = validarArmadura(draft.armadura ?? [], 'armadura');
+  const saveError = error ?? armaduraError[0] ?? null;
   const blocked = columnTypeDeleteBlock(p, draft.id);
 
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const set = (patch: Partial<ColumnType>): void => setDraft({ ...draft, ...patch });
 
   const apply = (): void => {
-    if (error) return;
+    if (saveError) return;
     editor.store.exec({ type: 'upsertColumnType', columnType: draft });
   };
 
   const ok = (): void => {
-    if (error) return;
+    if (saveError) return;
     editor.store.exec({ type: 'upsertColumnType', columnType: draft });
     close();
   };
@@ -89,10 +96,11 @@ export function ColumnTypeDialog({ typeId: propTypeId }: { typeId?: string } = {
         deleteTitle: blocked ?? undefined,
         onApply: apply,
         onOk: ok,
-        saveDisabled: error !== null,
-        saveTitle: error ?? undefined,
+        saveDisabled: saveError !== null,
+        saveTitle: saveError ?? undefined,
       }}
     >
+      <ExcecaoDoElementoDialogo elementoId={elementoId} typeId={draft.id} idPrefix="ct-excecao" />
       <PreviaConfig
         minConfig={300}
         minPrevia={220}
@@ -177,6 +185,13 @@ export function ColumnTypeDialog({ typeId: propTypeId }: { typeId?: string } = {
             <FamilyRow label={t('str_fld_cost_m3')} htmlFor="ct-cost">
               <NumField id="ct-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => set({ cost: v })} />
             </FamilyRow>
+            <SecaoArmadura
+              tipo="column"
+              regras={draft.armadura ?? []}
+              onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
+              idPrefix="ct-arm"
+              geometria={{ shape: draft.shape, widthM: draft.width, depthM: draft.depth }}
+            />
             {error && <Aviso nivel="erro">{error}</Aviso>}
           </>
         }

@@ -3,7 +3,7 @@ import { ProjectStore, createEmptyProject, makeLevel, makeRamp, type Project, ty
 import { planRamp, type RampPlan } from './rampPlan.ts';
 import { RAMP_SLICE_LENGTH, resolveRamps, resolveRampsOnLevel, type ResolvedRamp } from './ramps.ts';
 
-const type = { ...createEmptyProject().rampTypes.rmt_nbr9050! };
+const type = { ...createEmptyProject().rampTypes.rmt_concreto_padrao! };
 const okPlan = (r: ReturnType<typeof planRamp>): RampPlan => {
   if ('error' in r) throw new Error(r.error);
   return r;

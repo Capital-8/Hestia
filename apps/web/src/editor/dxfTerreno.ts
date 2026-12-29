@@ -1,5 +1,8 @@
-import { areaEdificavel, planoDaSecao, servicoTerreno, type SectionResult, type ServicoTerreno } from '@hestia/engine';
+import { areaEdificavel, emSegmentosDoCorte, planoDaSecao, recortarLinhaTerrenoAoLance, servicoTerreno, type SectionResult, type ServicoTerreno } from '@hestia/engine';
+import { faixasDoSoloNoCorte } from '@hestia/render';
 import {
+  dxfHatchPatterns,
+  type DxfHatchEntity,
   DXF_LAYER_LOTE,
   DXF_LAYER_LOTE_EDIFICAVEL,
   DXF_LAYER_TERRENO_BORDA,
@@ -73,10 +76,58 @@ export function terrenoCorteDxfOf(p: Project, s: SectionResult, visivel: boolean
   if (!visivel) return undefined;
   const plano = planoDaSecao(s);
   if (!plano) return undefined;
-  const linhas = servico.corte(p, { x: plano.a.x, y: plano.a.y }, { x: plano.b.x - plano.a.x, y: plano.b.y - plano.a.y }, plano.depth, null);
+  const linhas = emSegmentosDoCorte(
+    plano,
+    (seg) => servico.corte(p, { x: seg.a.x, y: seg.a.y }, { x: seg.b.x - seg.a.x, y: seg.b.y - seg.a.y }, seg.depth, null),
+    (l, offset) => ({ ...l, pontos: l.pontos.map((q) => ({ s: q.s + offset, z: q.z })) }),
+    recortarLinhaTerrenoAoLance,
+  );
   if (!linhas) return undefined;
   const out = linhas
     .filter((l) => l.pontos.length >= 2 && !hidden.has(l.terrenoId))
-    .map((l): DxfSectionPath => ({ pts: l.pontos.map((q) => ({ x: q.s, y: q.z })), closed: l.papel === 'cortado', ...(l.papel === 'perfilExistente' || l.papel === 'silhuetaExistente' ? { dashed: true } : {}) }));
+    .map((l): DxfSectionPath => {
+      const pts = l.pontos.map((q) => ({ x: q.s, y: q.z }));
+      // O solo cortado não fecha na base (a espessuraBase não deixa linha solta no fundo): só a linha do terreno em cima.
+      const visiveis = l.papel === 'cortado' ? pts.slice(0, Math.max(0, pts.length - 2)) : pts;
+      return {
+        pts: visiveis,
+        closed: false,
+        ...(l.papel === 'perfilExistente' || l.papel === 'silhuetaExistente' ? { dashed: true } : {}),
+      };
+    })
+    .filter((p) => p.pts.length >= 2);
+  return out.length > 0 ? out : undefined;
+}
+
+/**
+ * Hachuras do solo no corte para o DXF: a mesma geometria da tela (do perfil até a linha reta do fundo, sem as peças cortadas e sem os
+ * vazios cercados), com o padrão do solo e passo em mm de papel da escala da vista.
+ */
+export function terrenoCorteDxfHatchesOf(
+  p: Project,
+  s: SectionResult,
+  scale: number,
+  visivel: boolean,
+  hidden: ReadonlySet<Id> = new Set(),
+): Array<Omit<DxfHatchEntity, 'layer'>> | undefined {
+  if (!visivel || !(scale > 0)) return undefined;
+  const faixas = faixasDoSoloNoCorte(p, s, scale);
+  const passoM = (1.5 * scale) / 1000;
+  const out: Array<Omit<DxfHatchEntity, 'layer'>> = [];
+  for (const f of faixas) {
+    if (hidden.has(f.terrenoId) || f.faixa.length === 0) continue;
+    for (const poly of f.faixa) {
+      const loops = poly.map((ring) => ring.map((q) => ({ x: q.x, y: q.y })));
+      if (loops.length === 0 || loops[0]!.length < 3) continue;
+      if (f.hatch === 'solid') {
+        out.push({ kind: 'hatch', loops, pattern: 'SOLID', solid: true, rgb: f.color });
+        continue;
+      }
+      if (f.hatch === 'none') continue;
+      for (const h of dxfHatchPatterns(f.hatch, passoM)) {
+        out.push({ kind: 'hatch', loops, pattern: h.pattern, scale: h.scale, lines: h.lines, rgb: f.color });
+      }
+    }
+  }
   return out.length > 0 ? out : undefined;
 }

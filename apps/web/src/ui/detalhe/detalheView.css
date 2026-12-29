@@ -1,0 +1,252 @@
+/* Aba de desenho do detalhamento estrutural: barra com ações, faixa de avisos e palco em mm de papel. */
+.detalhe-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--sheet);
+  color: var(--fg);
+}
+
+.detalhe-barra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--chrome, var(--panel));
+}
+
+.detalhe-titulo {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.detalhe-estado {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+  color: var(--fg-soft);
+  white-space: nowrap;
+}
+
+.detalhe-estado[data-estado='atualizado'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.detalhe-estado[data-estado='desatualizado'] {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.detalhe-espaco {
+  flex: 1;
+}
+
+.detalhe-escolha {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--fg-soft);
+}
+
+.detalhe-select {
+  min-width: 150px;
+}
+
+.detalhe-escalas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+  color: var(--fg-soft);
+}
+
+.detalhe-escalas-rotulo {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.detalhe-escala {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.detalhe-avisos {
+  padding: 4px 10px;
+  font-size: 11.5px;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+
+.detalhe-erro {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--danger, var(--warn));
+  border-bottom: 1px solid var(--line);
+}
+
+.detalhe-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--fg) 12%, transparent) 1px, transparent 0);
+  background-size: 12px 12px;
+}
+
+.detalhe-stage:active {
+  cursor: grabbing;
+}
+
+.detalhe-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+.detalhe-papel {
+  fill: var(--sheet);
+  stroke: var(--line);
+  stroke-width: 0.4;
+}
+
+.detalhe-vazio {
+  margin: 0;
+  padding: 24px;
+  color: var(--fg-soft);
+  font-size: 13px;
+}
+
+/* Alças de edição direta das negativas na elevação da viga. */
+.detalhe-alca {
+  fill: var(--accent);
+  stroke: var(--sheet);
+  stroke-width: 0.3;
+  cursor: ew-resize;
+  opacity: 0.9;
+}
+.detalhe-alca:hover {
+  opacity: 1;
+}
+.detalhe-alca-valor {
+  font-size: 3px;
+  fill: var(--fg);
+  pointer-events: none;
+}
+
+/* Painel "Vãos e apoios" da viga. */
+.vaos-painel {
+  max-height: 34%;
+  overflow: auto;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+}
+.vaos-titulo {
+  margin: 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.vaos-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vaos-linha {
+  display: grid;
+  grid-template-columns: minmax(190px, 2fr) repeat(5, minmax(60px, 1fr)) auto;
+  align-items: center;
+  gap: 6px;
+}
+.vaos-vao {
+  grid-template-columns: minmax(150px, 1.5fr) auto 80px auto 70px 80px;
+}
+.vaos-cab {
+  color: var(--fg-soft);
+}
+.vaos-nome em {
+  color: var(--warn);
+  font-style: normal;
+}
+.vaos-orfa {
+  color: var(--warn);
+}
+.vaos-vazio {
+  margin: 2px 0;
+  color: var(--fg-soft);
+}
+.vaos-rotulo {
+  color: var(--fg-soft);
+}
+
+/* Coluna de partes do desenho (elevação, seções, barras, tabela) à esquerda do palco. */
+.detalhe-corpo {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.detalhe-partes {
+  flex: 0 0 150px;
+  overflow: auto;
+  padding: 6px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+}
+
+.detalhe-partes button {
+  display: block;
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.detalhe-partes button:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.detalhe-partes .detalhe-ajustar {
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.detalhe-partes .detalhe-parte-nome {
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.detalhe-partes ul {
+  margin: 0;
+  padding: 0 0 0 10px;
+  list-style: none;
+  color: var(--fg-soft);
+}

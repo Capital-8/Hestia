@@ -1,5 +1,5 @@
 import {
-  isBeam, isCeiling, isColumn, isFloor, isFooting, isOpening, isRamp, isRoof, isSlab, isStair, isTerrain, isWall,
+  isBeam, isCeiling, isColumn, isFloor, isFooting, isOpening, isPile, isRamp, isRoof, isSlab, isStair, isTerrain, isWall,
   type Element, type Id, type Ramp, type Wall,
 } from '@hestia/model';
 import { TerrainRegionTool, type PredefinicaoRegiao, type ToolEnv } from '@hestia/tools';
@@ -9,6 +9,7 @@ import { editor } from '../../../editor/controller.ts';
 import { lerCollabExperimental } from '../../../editor/preferenciasCollab.ts';
 import { renderHabilitado } from '../../../editor/recursos.ts';
 import { useUi, type DialogKind } from '../../../editor/state.ts';
+import { codificarDialogoDeTipo } from '../../../editor/dialogoDeTipo.ts';
 import { planViewIdDe } from '../../../editor/viewIdentity.ts';
 import { applyDrop } from '../../dockDrag.ts';
 import { gridToolOf } from '../../gridUi.ts';
@@ -68,17 +69,21 @@ export function typeDialogFor(c: RibbonCtx): { dialog: DialogKind; arg: string }
   }
   const e: Element | undefined = c.selection.map((id) => c.p.elements[id]).find((x): x is Element => !!x);
   if (!e) return null;
-  if (isWall(e)) return { dialog: 'wallType', arg: e.typeId };
+  const tipoId = (e as { typeId?: string }).typeId;
+  if (!tipoId) return null;
+  const arg = codificarDialogoDeTipo(tipoId, c.selection.length === 1 ? e.id : null);
+  if (isWall(e)) return { dialog: 'wallType', arg };
   if (isOpening(e)) return { dialog: 'openingType', arg: e.typeId };
-  if (isFloor(e)) return { dialog: 'floorType', arg: e.typeId };
-  if (isSlab(e)) return { dialog: 'slabType', arg: e.typeId };
+  if (isFloor(e)) return { dialog: 'floorType', arg };
+  if (isSlab(e)) return { dialog: 'slabType', arg };
   if (isCeiling(e)) return { dialog: 'ceilingType', arg: e.typeId };
   if (isRoof(e)) return { dialog: 'roofType', arg: e.typeId };
   if (isStair(e)) return { dialog: 'stairType', arg: e.typeId };
   if (isRamp(e)) return { dialog: 'rampType', arg: e.typeId };
-  if (isColumn(e)) return { dialog: 'columnType', arg: e.typeId };
-  if (isBeam(e)) return { dialog: 'beamType', arg: e.typeId };
-  if (isFooting(e)) return { dialog: 'footingType', arg: e.typeId };
+  if (isColumn(e)) return { dialog: 'columnType', arg };
+  if (isBeam(e)) return { dialog: 'beamType', arg };
+  if (isFooting(e)) return { dialog: 'footingType', arg };
+  if (isPile(e)) return { dialog: 'pileType', arg };
   return null;
 }
 

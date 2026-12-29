@@ -89,7 +89,7 @@ function criarEncontroDoisTubos(opts: {
 
 function criarDerivacaoTe(pecaFamId: Id): { store: ProjectStore; teId: Id } {
   const store = new ProjectStore(createEmptyProject('teste-m10-te'));
-  const famTubo = garantirFamilia(store, 'fam_krona_esgoto_tubo_corte');
+  const famTubo = garantirFamilia(store, 'fam_pvc_esgoto_tubo_corte');
   const famTe = garantirFamilia(store, pecaFamId);
   const enc: ConexaoEncontro = {
     tipo: 'te',
@@ -131,8 +131,8 @@ function criarDerivacaoTe(pecaFamId: Id): { store: ProjectStore; teId: Id } {
 describe('M10 — trocar peça por compatibilidade de ligações', () => {
   it('esgoto: joelho 90° <-> curva 90° longa ajusta recuos sem erro na rede, preserva sistema e mark, e é puro', () => {
     const { store, pecaId, tuboAId, tuboBId } = criarEncontroDoisTubos({
-      tuboFamId: 'fam_krona_esgoto_tubo_corte',
-      pecaFamId: 'fam_krona_esgoto_joelho90',
+      tuboFamId: 'fam_pvc_esgoto_tubo_corte',
+      pecaFamId: 'fam_pvc_esgoto_joelho90',
       dn: 100,
       centro: [3, 3, 0.5],
       dirA: [-1, 0, 0],
@@ -140,25 +140,25 @@ describe('M10 — trocar peça por compatibilidade de ligações', () => {
     });
     const snapInicial = JSON.stringify(store.project);
     const lista = pecasCompativeis(store.project, pecaId);
-    expect(lista.some((x) => x.familyId === 'fam_krona_esgoto_curva90_longa' && x.compativel)).toBe(true);
+    expect(lista.some((x) => x.familyId === 'fam_pvc_esgoto_curva90_longa' && x.compativel)).toBe(true);
     // Joelho 45° não é compatível com encontro de 90° conectado
-    expect(lista.some((x) => x.familyId === 'fam_krona_esgoto_joelho45' && x.compativel)).toBe(false);
+    expect(lista.some((x) => x.familyId === 'fam_pvc_esgoto_joelho45' && x.compativel)).toBe(false);
     // Peça de água fria não entra
-    expect(lista.some((x) => x.familyId === 'fam_krona_soldavel_joelho90')).toBe(false);
+    expect(lista.some((x) => x.familyId === 'fam_pvc_soldavel_joelho90')).toBe(false);
     // Pureza: projeto intocado
     expect(JSON.stringify(store.project)).toBe(snapInicial);
 
     const lenAntesA = (store.project.elements[tuboAId] as Component).values!.L as number;
     const lenAntesB = (store.project.elements[tuboBId] as Component).values!.L as number;
 
-    const plano = planejarTrocaDePeca(store.project, pecaId, 'fam_krona_esgoto_curva90_longa');
+    const plano = planejarTrocaDePeca(store.project, pecaId, 'fam_pvc_esgoto_curva90_longa');
     expect(plano.ok).toBe(true);
     store.transaction('Trocar para curva 90 longa', () => {
       for (const cmd of plano.comandos) store.exec(cmd);
     });
 
     const trocada = store.project.elements[pecaId] as Component;
-    expect(trocada.familyId).toBe('fam_krona_esgoto_curva90_longa');
+    expect(trocada.familyId).toBe('fam_pvc_esgoto_curva90_longa');
     expect(trocada.mark).toBe('PC-01');
     expect(trocada.z).toBeCloseTo(0.5, 4);
     expect(store.project.sistemasMep?.['sis_orig']?.nome).toBe('Esgoto Suíte');
@@ -179,36 +179,36 @@ describe('M10 — trocar peça por compatibilidade de ligações', () => {
 
   it('água fria soldável: joelho 90° <-> curva 90° soldável funciona e recusa DN incompatível', () => {
     const { store, pecaId } = criarEncontroDoisTubos({
-      tuboFamId: 'fam_krona_soldavel_tubo_corte',
-      pecaFamId: 'fam_krona_soldavel_joelho90',
+      tuboFamId: 'fam_pvc_soldavel_tubo_corte',
+      pecaFamId: 'fam_pvc_soldavel_joelho90',
       dn: 25,
       centro: [2, 2, 1.0],
       dirA: [-1, 0, 0],
       dirB: [0, 1, 0],
     });
     const lista = pecasCompativeis(store.project, pecaId);
-    expect(lista.some((x) => x.familyId === 'fam_krona_soldavel_curva90' && x.compativel)).toBe(true);
-    const plano = planejarTrocaDePeca(store.project, pecaId, 'fam_krona_soldavel_curva90');
+    expect(lista.some((x) => x.familyId === 'fam_pvc_soldavel_curva90' && x.compativel)).toBe(true);
+    const plano = planejarTrocaDePeca(store.project, pecaId, 'fam_pvc_soldavel_curva90');
     expect(plano.ok).toBe(true);
     store.transaction('Trocar curva água fria', () => { for (const c of plano.comandos) store.exec(c); });
-    expect((store.project.elements[pecaId] as Component).familyId).toBe('fam_krona_soldavel_curva90');
+    expect((store.project.elements[pecaId] as Component).familyId).toBe('fam_pvc_soldavel_curva90');
     expect(diagnosticarRede(store.project).filter((d) => d.codigo === 'conexao_afastada' || d.codigo === 'incompativel')).toHaveLength(0);
 
     // Tê de outro domínio recusado
-    const recDom = planejarTrocaDePeca(store.project, pecaId, 'fam_krona_esgoto_curva90_longa');
+    const recDom = planejarTrocaDePeca(store.project, pecaId, 'fam_pvc_esgoto_curva90_longa');
     expect(recDom.ok).toBe(false);
     expect(recDom.comandos).toHaveLength(0);
   });
 
   it('tê 90° <-> junção 45° devolve recusa refazer_ramal quando o ramal está a 90°', () => {
-    const { store, teId } = criarDerivacaoTe('fam_krona_esgoto_te');
+    const { store, teId } = criarDerivacaoTe('fam_pvc_esgoto_te');
     const lista = pecasCompativeis(store.project, teId);
-    const juncao = lista.find((x) => x.familyId === 'fam_krona_esgoto_juncao45');
+    const juncao = lista.find((x) => x.familyId === 'fam_pvc_esgoto_juncao45');
     expect(juncao).toBeDefined();
     expect(juncao?.compativel).toBe(false);
     expect(juncao?.recusa).toBe('refazer_ramal');
 
-    const plano = planejarTrocaDePeca(store.project, teId, 'fam_krona_esgoto_juncao45');
+    const plano = planejarTrocaDePeca(store.project, teId, 'fam_pvc_esgoto_juncao45');
     expect(plano.ok).toBe(false);
     expect(plano.recusa).toBe('refazer_ramal');
     expect(plano.comandos).toHaveLength(0);
@@ -216,7 +216,7 @@ describe('M10 — trocar peça por compatibilidade de ligações', () => {
 
   it('registro de gaveta <-> registro de pressão funciona com dois tubos colineares', () => {
     const { store, pecaId } = criarEncontroDoisTubos({
-      tuboFamId: 'fam_krona_soldavel_tubo_corte',
+      tuboFamId: 'fam_pvc_soldavel_tubo_corte',
       pecaFamId: 'fam_agua_fria_registro_gaveta',
       dn: 25,
       centro: [3, 1, 1.1],
@@ -234,43 +234,43 @@ describe('M10 — trocar peça por compatibilidade de ligações', () => {
 
   it('recusa DN incompatível (DN 150 em curva 45° curta que só tem DN 100)', () => {
     const { store, pecaId } = criarEncontroDoisTubos({
-      tuboFamId: 'fam_krona_esgoto_tubo_corte',
-      pecaFamId: 'fam_krona_esgoto_joelho45',
+      tuboFamId: 'fam_pvc_esgoto_tubo_corte',
+      pecaFamId: 'fam_pvc_esgoto_joelho45',
       dn: 150,
       centro: [2, 2, 0.5],
       dirA: [-1, 0, 0],
       dirB: [Math.SQRT1_2, Math.SQRT1_2, 0],
     });
     const lista = pecasCompativeis(store.project, pecaId);
-    expect(lista.some((x) => x.familyId === 'fam_krona_esgoto_curva45_curta')).toBe(false);
-    const rec = planejarTrocaDePeca(store.project, pecaId, 'fam_krona_esgoto_curva45_curta');
+    expect(lista.some((x) => x.familyId === 'fam_pvc_esgoto_curva45_curta')).toBe(false);
+    const rec = planejarTrocaDePeca(store.project, pecaId, 'fam_pvc_esgoto_curva45_curta');
     expect(rec.ok).toBe(false);
     expect(rec.recusa, rec.motivo).toBe('dn_incompativel');
   });
 
   it('reencaminha ligações corretamente mesmo quando peça original estava espelhada (mirrored: true)', () => {
     const { store, pecaId } = criarEncontroDoisTubos({
-      tuboFamId: 'fam_krona_esgoto_tubo_corte',
-      pecaFamId: 'fam_krona_esgoto_joelho90',
+      tuboFamId: 'fam_pvc_esgoto_tubo_corte',
+      pecaFamId: 'fam_pvc_esgoto_joelho90',
       dn: 100,
       centro: [3, 3, 0.5],
       dirA: [-1, 0, 0],
       dirB: [0, 1, 0],
       mirrored: true,
     });
-    const plano = planejarTrocaDePeca(store.project, pecaId, 'fam_krona_esgoto_curva90_longa');
+    const plano = planejarTrocaDePeca(store.project, pecaId, 'fam_pvc_esgoto_curva90_longa');
     expect(plano.ok).toBe(true);
     store.transaction('Trocar espelhada', () => { for (const c of plano.comandos) store.exec(c); });
     const c = store.project.elements[pecaId] as Component;
-    expect(c.familyId).toBe('fam_krona_esgoto_curva90_longa');
+    expect(c.familyId).toBe('fam_pvc_esgoto_curva90_longa');
     expect(c.mirrored).toBe(false);
     expect(diagnosticarRede(store.project).filter((d) => d.codigo === 'conexao_afastada' || d.codigo === 'incompativel')).toHaveLength(0);
   });
 
   it('reaplicarTipo atualiza todas as peças da rede conforme regra editada do tipo e um undo desfaz tudo', () => {
     const store = new ProjectStore(createEmptyProject('teste-reaplicar'));
-    const famTubo = garantirFamilia(store, 'fam_krona_esgoto_tubo_corte');
-    const famJoelho = garantirFamilia(store, 'fam_krona_esgoto_joelho90');
+    const famTubo = garantirFamilia(store, 'fam_pvc_esgoto_tubo_corte');
+    const famJoelho = garantirFamilia(store, 'fam_pvc_esgoto_joelho90');
     // Monta rede de 6 peças: t0 - j1 - t1 - j2 - t2 (onde j1 e j2 são joelho90)
     const addJoelho = (id: Id, centro: [number, number, number], dA: [number, number, number], dB: [number, number, number]) => {
       const pos = posicionarConexao(famJoelho, centro, { tipo: 'curva90', familiaId: famJoelho.id, direcoes: [dA, dB], diametros: [100, 100] })!;
@@ -291,8 +291,8 @@ describe('M10 — trocar peça por compatibilidade de ligações', () => {
     // Edita regra de curva90 no projeto para curva90_longa (M30)
     store.exec({
       type: 'setTipoTubulacaoEdicao',
-      tipoId: 'krona_esgoto',
-      edicao: { regras: { curva90: 'fam_krona_esgoto_curva90_longa' } },
+      tipoId: 'pvc_esgoto',
+      edicao: { regras: { curva90: 'fam_pvc_esgoto_curva90_longa' } },
     });
 
     const antes = JSON.stringify(store.project);
@@ -301,8 +301,8 @@ describe('M10 — trocar peça por compatibilidade de ligações', () => {
     expect(plano.trocadas).toBe(2);
 
     store.transaction('Reaplicar tipo', () => { for (const c of plano.comandos) store.exec(c); });
-    expect((store.project.elements['j1'] as Component).familyId).toBe('fam_krona_esgoto_curva90_longa');
-    expect((store.project.elements['j2'] as Component).familyId).toBe('fam_krona_esgoto_curva90_longa');
+    expect((store.project.elements['j1'] as Component).familyId).toBe('fam_pvc_esgoto_curva90_longa');
+    expect((store.project.elements['j2'] as Component).familyId).toBe('fam_pvc_esgoto_curva90_longa');
     expect(diagnosticarRede(store.project).filter((d) => d.codigo === 'conexao_afastada' || d.codigo === 'incompativel')).toHaveLength(0);
 
     store.undo();

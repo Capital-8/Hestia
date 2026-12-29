@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { LIMITE_CURVAS_ENTRE_CAIXAS, planejarCorrecao, type Diagnostico, type PecaDoCatalogo, type ResultadoCorrecao } from '@hestia/engine';
 import type { ValidationIssue } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
+import { faixaVisivel } from '../editor/sheetInsertSources.ts';
 import { useUi } from '../editor/state.ts';
+import { vars } from './kit/index.ts';
 import { acaoDoItem, avisosDaRede, corrigirTudo, corrigirUm, planejarEmLotes, planosEmCache } from './redeCorrecao.ts';
 import { goToIssue } from '../editor/goToIssue.ts';
 import { useT, type Dict, type Lang } from '../editor/i18n.ts';
@@ -19,6 +21,9 @@ type Tradutor = ReturnType<typeof useT>['t'];
 // Até aqui o plano de correção sai junto com o painel; acima disso entra em lotes depois do primeiro desenho. O plano de cada aviso
 // é um ensaio num projeto descartável (~5 ms cada): 40 deles bloqueavam a abertura do painel por ~180 ms.
 const AVISOS_PLANEJADOS_DE_UMA_VEZ = 6;
+const ALTURA_LISTA_PADRAO = 360;
+const LINHA_LISTA_PADRAO = 44;
+const FOLGA_LISTA = 6;
 
 /** Motivos fixos de `ligacoesCompativeis` (engine, português) para a chave de tradução. Outro texto cai em `rede_motivo_outro`. */
 const CHAVE_MOTIVO: Record<string, 'rede_motivo_dominio' | 'rede_motivo_secao' | 'rede_motivo_bitola' | 'rede_motivo_direcao' | 'rede_motivo_fluxo'> = {
@@ -40,9 +45,17 @@ const NOME_DA_PECA: Record<PecaDoCatalogo, keyof Dict> = {
   tampao: 'rede_cat_tampao',
 };
 
-/** Número com a casa decimal do idioma (uma casa). */
+/** Número com a casa decimal do idioma (uma casa); formatador reaproveitado por idioma. */
 // units-ok: o diagnóstico sai em mm e % fixos (CONTRATO §3 e §7); o texto do painel já traz a unidade, sem conversão do projeto
-const numero = (v: number | undefined, lang: Lang): string => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(v ?? 0);
+const FORMATADORES = new Map<Lang, Intl.NumberFormat>();
+const numero = (v: number | undefined, lang: Lang): string => {
+  let f = FORMATADORES.get(lang);
+  if (!f) {
+    f = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }); // units-ok: diagnóstico em mm e % fixos; o número sai no idioma e a unidade está no texto traduzido
+    FORMATADORES.set(lang, f);
+  }
+  return f.format(v ?? 0);
+};
 
 /** Texto de um diagnóstico no idioma atual. */
 export function textoDoDiagnostico(d: Diagnostico, t: Tradutor, lang: Lang, nomes: Readonly<Record<string, string>> = {}): string {
@@ -67,6 +80,10 @@ export function textoDoDiagnostico(d: Diagnostico, t: Tradutor, lang: Lang, nome
       return t('rede_coladas', { mm: numero(d.valor, lang) });
     case 'curvatura_fechada':
       return t('rede_curvatura', { necessario: numero(d.valor, lang), disponivel: numero(d.limite, lang) });
+    case 'cruza_viga':
+      return t('rede_cruza_viga');
+    case 'cruza_pilar':
+      return t('rede_cruza_pilar');
     case 'dn_incoerente':
       return t('rede_dn_incoerente', { tubo: numero(d.valor, lang), porta: numero(d.limite, lang) });
     case 'conexao_sem_peca': {
@@ -88,6 +105,8 @@ export function textoDoDiagnostico(d: Diagnostico, t: Tradutor, lang: Lang, nome
       return t('rede_el_quadro_posicoes', { n: d.valor ?? 0, limite: d.limite ?? 0 });
     case 'ponto_potencia_zero':
       return t('rede_el_potencia_zero', { circuito });
+    case 'dr_abaixo_carga':
+      return t('rede_el_dr_abaixo_carga', { valor: numero(d.valor, lang), limite: numero(d.limite, lang) });
   }
 }
 
@@ -129,6 +148,40 @@ export function RedeDiagnostico(): ReactElement {
   }, [curta, emCache, project, avisos]);
   const planosDestes = imediatos ?? emCache ?? (planos.de === avisos ? planos.porIndice : new Map<number, ResultadoCorrecao>());
   const itens = avisos.map((a, i) => ({ d: a.d, texto: a.texto, correcao: planosDestes.get(i) ?? null }));
+  const total = itens.length;
+  const listaRef = useRef<HTMLUListElement | null>(null);
+  const primeiraLinhaRef = useRef<HTMLLIElement | null>(null);
+  const [rolagem, setRolagem] = useState(0);
+  const [alturaLista, setAlturaLista] = useState(ALTURA_LISTA_PADRAO);
+  const [linhaPx, setLinhaPx] = useState(LINHA_LISTA_PADRAO);
+  const rolagemEfetiva = Math.min(Math.max(0, rolagem), Math.max(0, total * linhaPx - alturaLista));
+  const { primeira, ultima } = faixaVisivel(total, linhaPx, rolagemEfetiva, alturaLista, FOLGA_LISTA);
+  const itensVisiveis = itens.slice(Math.max(0, primeira), Math.max(0, ultima + 1));
+  const topoPx = Math.max(0, (total > 0 ? primeira : 0) * linhaPx);
+  const fimPx = Math.max(0, total > 0 ? (total - 1 - ultima) * linhaPx : 0);
+  const temLista = total > 0;
+  useEffect(() => {
+    const el = listaRef.current;
+    if (!el || !temLista) return undefined;
+    if (el.clientHeight > 0) setAlturaLista(el.clientHeight);
+    const aoRolar = (): void => setRolagem(el.scrollTop);
+    el.addEventListener('scroll', aoRolar, { passive: true });
+    let observador: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observador = new ResizeObserver(() => {
+        if (el.clientHeight > 0) setAlturaLista(el.clientHeight);
+      });
+      observador.observe(el);
+    }
+    return () => {
+      el.removeEventListener('scroll', aoRolar);
+      observador?.disconnect();
+    };
+  }, [temLista]);
+  useEffect(() => {
+    const h = primeiraLinhaRef.current?.getBoundingClientRect().height ?? 0;
+    if (h > 0) setLinhaPx((atual) => (Math.abs(atual - h) > 0.5 ? h : atual));
+  }, [primeira, total]);
   const aviso = status === '' ? null : <p className="issues-ok rede-status" role="status">{status}</p>;
   const algumAutomatico = itens.some((i) => i.correcao?.ok === true && i.correcao.plano.automatico);
   const tracar = (id: string): void => {
@@ -146,11 +199,13 @@ export function RedeDiagnostico(): ReactElement {
         {t('rede_corrigir_tudo')}
       </button>
       {aviso}
-      <ul>
-        {itens.map(({ d, texto, correcao }, i) => {
+      <ul ref={listaRef} className="rede-lista">
+        {primeira > 0 && <li className="rede-vspacer" aria-hidden="true" style={vars({ '--h': topoPx })} />}
+        {itensVisiveis.map(({ d, texto, correcao }, k) => {
+          const i = primeira + k;
           const acao = correcao ? acaoDoItem(correcao) : null;
           return (
-            <li key={`${d.codigo}-${d.elementId}-${d.ligacaoId ?? ''}-${i}`} className="issues-item">
+            <li key={`${d.codigo}-${d.elementId}-${d.ligacaoId ?? ''}-${i}`} ref={i === primeira ? primeiraLinhaRef : undefined} className="issues-item">
               <span className="issues-msg">{texto}</span>
               {acao === 'corrigir' && correcao?.ok === true && (
                 <button type="button" className="chiplink rede-corrigir" title={correcao.plano.descricao} onClick={() => setStatus(corrigirUm(editor.store, d, t as never))} aria-label={t('rede_corrigir_aria', { msg: texto })}>
@@ -168,6 +223,7 @@ export function RedeDiagnostico(): ReactElement {
             </li>
           );
         })}
+        {ultima < total - 1 && <li className="rede-vspacer" aria-hidden="true" style={vars({ '--h': fimPx })} />}
       </ul>
     </section>
   );

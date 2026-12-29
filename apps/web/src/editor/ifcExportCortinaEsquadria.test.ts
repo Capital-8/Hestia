@@ -186,18 +186,14 @@ function tessellatedBox(itemId: number, placement: [number, number, number], byI
   return boxOf(pts);
 }
 
-/** Caixa de um `IFCEXTRUDEDAREASOLID` vertical com perfil em polilinha (peças da esquadria). */
+/** Caixa de um `IFCEXTRUDEDAREASOLID` vertical com perfil em curva indexada (peças da esquadria). */
 function extrudedBox(itemId: number, placement: [number, number, number], byId: Map<number, string>): Box {
   const a = attrsOf(byId.get(itemId)!);
   const profile = attrsOf(byId.get(refId(a[0]!))!);
-  // IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,curve) — a polilinha é o último atributo.
+  // IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,curve) — a curva indexada é o último atributo; o 1º dela é a lista de pontos.
   const curve = attrsOf(byId.get(refId(profile[profile.length - 1]!))!);
-  const pts: Array<[number, number, number]> = [];
-  for (const pRef of refsIn(curve[0]!)) {
-    const p = attrsOf(byId.get(pRef)!);
-    const xy = numbersIn(p[0]!);
-    pts.push([placement[0] + (xy[0] ?? 0), placement[1] + (xy[1] ?? 0), placement[2]]);
-  }
+  const lista = attrsOf(byId.get(refId(curve[0]!))!)[0]!;
+  const pts: Array<[number, number, number]> = [...lista.matchAll(/\((-?[\d.]+),(-?[\d.]+)\)/g)].map((m) => [placement[0] + Number(m[1]), placement[1] + Number(m[2]), placement[2]]);
   const axis = attrsOf(byId.get(refId(a[1]!))!);
   const solidOrigin = numbersIn(attrsOf(byId.get(refId(axis[0]!))!)[0]!);
   const depth = Number(a[3]!.replace(/\.$/, ''));
@@ -292,8 +288,13 @@ describe('IFC: cortina com porta de correr de 4 folhas na célula', () => {
     const geo = ifcGeometryOf(p);
     const { texto } = projectIfcComAvisos(p, TS, 'pt');
     const byId = entitiesById(texto);
+    // O PredefinedType fica no tipo e a ocorrência sai vazia.
+    const vidros = lines(texto, 'IFCRELDEFINESBYTYPE')
+      .map(attrsOf)
+      .filter((r) => byId.get(refId(r[5]!))!.endsWith('.CURTAIN_PANEL.)'))
+      .flatMap((r) => refsIn(r[4]!));
     const exported = lines(texto, 'IFCPLATE')
-      .filter((l) => l.endsWith('.CURTAIN_PANEL.);'))
+      .filter((l) => vidros.includes(refId(l.slice(0, l.indexOf('=')))))
       .map((plate) => tessellatedBox(bodyItems(plate, byId)[0]!, placementOf(plate, byId), byId))
       .sort((a, b) => a.x0 - b.x0 || a.z0 - b.z0);
     const protos = new Map(geo.curtains!.prototypes.map((pr) => [pr.proto, pr] as const));

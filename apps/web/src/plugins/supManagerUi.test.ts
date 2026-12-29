@@ -20,11 +20,12 @@ describe('permissões (conceder e revogar depois)', () => {
     expect(html).toContain('role="group"');
     expect(html.match(/type="checkbox"/g)).toHaveLength(3);
     expect(html.match(/<label for=/g)).toHaveLength(3);
-    expect(html).toContain('model.write, plugindata.rw');
+    expect(html).toContain('Alterar o modelo do projeto');
+    expect(html).toContain('Guardar dados do próprio suplemento no projeto');
     expect(html).toContain('exige: model.read');
   });
   it('só habilita Aplicar quando há mudança', () => {
-    expect(html).toMatch(/<button class="btn primary" disabled="">Aplicar permissões<\/button>/);
+    expect(html).toMatch(/<button disabled="" type="button" class="btn primary">Aplicar permissões<\/button>/);
   });
 });
 

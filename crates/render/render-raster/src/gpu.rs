@@ -177,6 +177,8 @@ pub struct GpuContext {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub info: GpuInfo,
+    /// `true` quando o dispositivo aceita compressão em blocos (`BC7`/`BC5`).
+    pub supports_bc: bool,
     /// Bytes de textura alocados por nós do frame graph.
     pub texture_bytes: u64,
     /// Bytes de buffer alocados por uploads desta sessão.
@@ -200,6 +202,11 @@ pub fn raster_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
     limits.max_storage_buffer_binding_size = limits
         .max_storage_buffer_binding_size
         .max(limits.max_buffer_size.min(adapter.max_storage_buffer_binding_size));
+    // TLAS + BLAS + atlas alpha da vegetação juntos ao traçador de caminhos (12 buffers de storage; padrão 8).
+    // spec: vegetação 0.3.0 §2 — teto mínimo de buffers de armazenamento para instâncias TLAS no pathtrace.
+    limits.max_storage_buffers_per_shader_stage = limits
+        .max_storage_buffers_per_shader_stage
+        .max(16.min(adapter.max_storage_buffers_per_shader_stage));
     limits
 }
 
@@ -273,11 +280,14 @@ impl GpuContext {
         let info = GpuInfo::from_adapter(&adapter.get_info());
         // W43: pede o cache de pipelines só quando o adaptador oferece (Vulkan). Sem a feature o
         // dispositivo é exatamente o de antes.
-        let required_features = if adapter.features().contains(wgpu::Features::PIPELINE_CACHE) {
-            wgpu::Features::PIPELINE_CACHE
-        } else {
-            wgpu::Features::empty()
-        };
+        let mut required_features = wgpu::Features::empty();
+        if adapter.features().contains(wgpu::Features::PIPELINE_CACHE) {
+            required_features |= wgpu::Features::PIPELINE_CACHE;
+        }
+        let supports_bc = adapter.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
+        if supports_bc {
+            required_features |= wgpu::Features::TEXTURE_COMPRESSION_BC;
+        }
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("hestia-raster"),
@@ -289,8 +299,10 @@ impl GpuContext {
             })
             .await
             .map_err(|error| GpuError::NoDevice(error.to_string()))?;
-        // Lê o arquivo do adaptador/driver (a falha vira cache vazio) e grava no fim da sessão.
-        let pipeline_cache = PipelineCacheStore::create(&device, &info.name, &info.driver, crate::pipeline_cache::default_cache_dir().as_deref());
+        // Lê o arquivo do diretório de dados (versão do app + adaptador + driver) e grava no fim da
+        // sessão; a falha vira cache vazio e o comportamento segue o de hoje.
+        let cache_dir = crate::pipeline_cache::default_app_cache_dir();
+        let pipeline_cache = PipelineCacheStore::create_versioned(&device, &info.name, &info.driver, env!("CARGO_PKG_VERSION"), cache_dir.as_deref());
         Ok(Self {
             pipeline_cache,
             surface,
@@ -299,6 +311,7 @@ impl GpuContext {
             device,
             queue,
             info,
+            supports_bc,
             texture_bytes: 0,
             buffer_bytes: 0,
         })

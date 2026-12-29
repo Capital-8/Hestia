@@ -14,6 +14,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   CHAT_LIMITS,
+  CHAT_MOVEL_PREFS_DEFAULT,
   fitChatHistory,
   type ChatConfigureRequest,
   type ChatConfigureResult,
@@ -22,15 +23,46 @@ import {
   type ChatInfo,
   type ChatModelsRequest,
   type ChatModelsResult,
+  type ChatMovelPrefs,
+  type ChatReferenceCard,
   type ChatSendRequest,
+  type ChatVisualCapture,
 } from '../../../packages/action-api/src/chat.ts';
+import { ControladorEtapasMovel } from '../../../packages/action-api/src/chatCore/etapasMovel.ts';
+import { ControladorConsentimentoBusca, suporteBuscaDoProvedor } from '../../../packages/action-api/src/chatCore/buscaProvedor.ts';
+import {
+  executarBuscaReferenciaNoProvedor,
+  mensagemDeCapturasVisuais,
+  mensagemDeReferenciasAtivas,
+  prepararMensagensParaProvedor,
+} from '../../../packages/action-api/src/chatCore/movelLoop.ts';
+import {
+  RegistroRefinosAtivos,
+  acumularCustoTurno,
+  avaliarRefinoMovel,
+  criarEstadoMovelTurno,
+  obterImagemParaEtapa,
+  registrarSaidaFerramentaMovel,
+  type EstadoMovelTurno,
+} from '../../../packages/action-api/src/chatCore/cicloRefinoMovel.ts';
+import { buscarImagemExternaSegura, type ResolverDnsFn } from './fetchSeguro.ts';
 import { aplicacaoEfetiva, avaliarPosRespostaFiscal } from '../../../packages/action-api/src/chatCore/criticoFiscal.ts';
+import {
+  ESTADO_CONSTRUCAO_VISUAL_INICIAL,
+  avaliarConferenciaVisual,
+  construcaoVisualGrande,
+  modeloTemVisao,
+  registrarConstrucaoVisual,
+  type EstadoConstrucaoVisual,
+} from '../../../packages/action-api/src/chatCore/conferenciaVisual.ts';
+import type { CaptureRequest, CaptureResult } from '../../../packages/action-api/src/capture.ts';
 import { chaveParaEnvio, configDoPedido, lerConfig, mesmaBase, type ChatConfig } from './chatConfig.ts';
 import { detectarProvedor, provedorDaBase } from './chatDetect.ts';
 import { MemoriaDeIds } from './chatMemoria.ts';
 import { PoliticaDeGravacao } from './chatPolitica.ts';
+import { criarGuardaFluxograma, propostaDeFluxograma } from '../../../packages/action-api/src/chatCore/fluxograma.ts';
 import { listarModelos } from './chatModels.ts';
-import { ActionError } from '../../../packages/action-api/src/types.ts';
+import { ActionError, type JsonValue } from '../../../packages/action-api/src/types.ts';
 import {
   CHAT_TOOLS,
   CHAT_SYSTEM_PROMPT,
@@ -61,8 +93,22 @@ export interface ChatServiceOptions {
   readonly executeTool?: ChatToolExecutor;
   /** Crítico arquitetônico automático pós-aplicação (E4). */
   readonly criticar?: () => Promise<ChatCriticReport | null>;
+  /** Captura direta para a conferência visual automática (sem passar pelo JSON da ferramenta). */
+  readonly capturar?: (request: CaptureRequest) => Promise<CaptureResult>;
+  /** Consulta de leitura (níveis/vistas/caixa) para enquadrar as capturas da conferência. */
+  readonly consultar?: (kind: string, params: Readonly<Record<string, JsonValue>>) => Promise<JsonValue | undefined>;
+  /** "Conferir visualmente ao terminar": ligado por padrão. */
+  readonly conferirVisualmente?: boolean;
+  /** Permite ao host/teste declarar se o modelo tem visão; sem ele vale o identificador. */
+  readonly visaoDoModelo?: (model: string) => boolean;
   /** Tempo máximo (ms) aguardando resposta inicial ou entre chunks SSE (padrão 90s). */
   readonly requestTimeoutMs?: number;
+  /** Resolvedor DNS injetável para testes do download seguro de referências. */
+  readonly resolverDns?: ResolverDnsFn;
+  /** Executor de ação de leitura (ex.: `criador.conferir`, `criador.comparar`) no ciclo de refino. */
+  readonly executarAcaoLeitura?: (id: string, params: Readonly<Record<string, JsonValue>>) => Promise<unknown>;
+  /** Aplica rollback de família para a melhor versão dentro do mesmo grupo de desfazer. */
+  readonly reverterFamilia?: (snapshot: unknown, group: string) => Promise<void>;
 }
 
 interface SessaoEnvio {
@@ -103,12 +149,30 @@ export class ChatService {
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly executeTool: ChatToolExecutor | undefined;
   private readonly criticar: (() => Promise<ChatCriticReport | null>) | undefined;
+  private readonly capturar: ((request: CaptureRequest) => Promise<CaptureResult>) | undefined;
+  private readonly consultar:
+    | ((kind: string, params: Readonly<Record<string, JsonValue>>) => Promise<JsonValue | undefined>)
+    | undefined;
+  private readonly visaoDoModelo: ((model: string) => boolean) | undefined;
+  private conferirVisualmente: boolean;
   private readonly requestTimeoutMs: number;
+  private readonly resolverDns: ResolverDnsFn | undefined;
+  private readonly executarAcaoLeitura: ((id: string, params: Readonly<Record<string, JsonValue>>) => Promise<unknown>) | undefined;
+  private readonly reverterFamilia: ((snapshot: unknown, group: string) => Promise<void>) | undefined;
   private readonly ativos = new Map<string, AbortController>();
+  private readonly refinos = new RegistroRefinosAtivos();
+  private readonly referenciasPorThread = new Map<string, ChatReferenceCard | null>();
+  /** Pedido de fluxograma: `casa.criar`/`sobrado.criar` só passam depois da aprovação num turno seguinte. */
+  private readonly guardaFluxograma = criarGuardaFluxograma();
   /** Ids que a IA criou por conversa (o histórico do app só guarda texto). */
   private readonly memoria = new MemoriaDeIds();
   /** "Confirmar antes de aplicar" e o agrupamento do pedido em um passo de desfazer. */
   readonly politica = new PoliticaDeGravacao();
+  /** Confirmação das etapas (a) e (b) do fluxo de móveis. */
+  readonly etapas = new ControladorEtapasMovel();
+  /** Consentimento e preferência de busca na internet pelo provedor. */
+  readonly consentimentoBusca = new ControladorConsentimentoBusca();
+  private movelPrefs: ChatMovelPrefs = CHAT_MOVEL_PREFS_DEFAULT;
   /** Id de sessão exigido pelo OpenCode Go (`x-opencode-session`); estável durante o processo. */
   private readonly sessao = randomBytes(16).toString('hex');
   /** Configuração aplicada pelo painel; sobrepõe o ambiente e vive só na memória do bridge. */
@@ -121,7 +185,14 @@ export class ChatService {
     this.fetchImpl = options.fetch ?? ((entrada, init) => globalThis.fetch(entrada, init));
     this.executeTool = options.executeTool;
     this.criticar = options.criticar;
+    this.capturar = options.capturar;
+    this.consultar = options.consultar;
+    this.visaoDoModelo = options.visaoDoModelo;
+    this.conferirVisualmente = options.conferirVisualmente ?? true;
     this.requestTimeoutMs = options.requestTimeoutMs ?? CHAT_DEFAULT_REQUEST_TIMEOUT_MS;
+    this.resolverDns = options.resolverDns;
+    this.executarAcaoLeitura = options.executarAcaoLeitura;
+    this.reverterFamilia = options.reverterFamilia;
   }
 
   /** Config efetiva: o painel manda; sem ele, o ambiente do boot. */
@@ -132,6 +203,7 @@ export class ChatService {
   info(): ChatInfo {
     const config = this.configEfetiva();
     const provedor = provedorDaBase(config.base);
+    const busca = suporteBuscaDoProvedor(config.base, config.model);
     return {
       configured: this.configurada ? Boolean(config.model) : Boolean(config.key && config.model),
       model: config.model,
@@ -139,8 +211,100 @@ export class ChatService {
       baseUrl: config.base,
       keyOnBridge: chaveParaEnvio(config) !== '',
       confirmBeforeApply: this.politica.confirmarAntes,
+      webSearchSupported: busca.suporta,
+      ...(busca.docUrl ? { webSearchDocUrl: busca.docUrl } : {}),
+      confirmStages: this.movelPrefs.confirmStages,
+      webSearchEnabled: this.movelPrefs.webSearchEnabled,
+      separateReviewEnabled: this.movelPrefs.separateReviewEnabled,
       ...(provedor ? { provider: provedor.label } : {}),
     };
+  }
+
+  definirMovelPrefs(patch: Partial<ChatMovelPrefs>): ChatMovelPrefs {
+    this.movelPrefs = { ...this.movelPrefs, ...patch };
+    if (typeof patch.confirmStages === 'boolean') this.etapas.definirConfirmarNasEtapas(patch.confirmStages);
+    if (typeof patch.webSearchEnabled === 'boolean') this.consentimentoBusca.definirAtiva(patch.webSearchEnabled);
+    if (typeof patch.webSearchConsentAccepted === 'boolean') {
+      this.consentimentoBusca.definirAvisoAceito(patch.webSearchConsentAccepted);
+    }
+    return this.movelPrefs;
+  }
+
+  decidirRefino(threadId: string, acao: 'parar' | 'aceitar'): boolean {
+    return this.refinos.decidir(threadId, acao);
+  }
+
+  definirReferencias(threadId: string, card: ChatReferenceCard | null): void {
+    this.referenciasPorThread.set(threadId, card);
+  }
+
+  /** Executa chamada JSON não-streaming ao provedor (busca ou revisão separada). */
+  private async chamarJsonProvedor(config: ChatConfig, body: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+    const res = await this.fetchImpl(`${config.base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        ...(chaveParaEnvio(config) ? { authorization: `Bearer ${chaveParaEnvio(config)}` } : {}),
+        ...(ehOpenCodeGo(config.base) ? { 'x-opencode-session': this.sessao } : {}),
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  /** Executa busca de referência usando apenas fabricante/modelo/ano/tipoPeca e baixa imagens com segurança. */
+  async buscarReferencia(
+    threadId: string,
+    pedido: { readonly fabricante?: string; readonly modelo?: string; readonly ano?: string; readonly tipoPeca: string },
+    signal: AbortSignal,
+    emit: (event: ChatEvent) => void,
+    estadoMovel?: EstadoMovelTurno,
+  ): Promise<JsonValue> {
+    const config = this.configEfetiva();
+    const providerLabel = provedorDaBase(config.base)?.label ?? config.host ?? 'provedor';
+    const res = await executarBuscaReferenciaNoProvedor({
+      pedido,
+      baseUrl: config.base,
+      model: config.model,
+      providerLabel,
+      threadId,
+      consentimento: this.consentimentoBusca,
+      emit,
+      signal,
+      chamarJson: (body) => this.chamarJsonProvedor(config, body, signal),
+      buscarImagem: async (url) => {
+        const img = await buscarImagemExternaSegura(url, {
+          fetchImpl: this.fetchImpl,
+          ...(this.resolverDns ? { resolverDns: this.resolverDns } : {}),
+        });
+        if (!img.ok) return img;
+        return {
+          ok: true,
+          mime: img.mime,
+          base64: Buffer.from(img.bytes).toString('base64'),
+          urlFinal: img.urlFinal,
+        };
+      },
+      aoAtualizarCartao: (card) => {
+        this.referenciasPorThread.set(threadId, card);
+        if (estadoMovel) estadoMovel.referencias = card;
+      },
+    });
+    return {
+      ...res.resultado,
+      ...(res.visualCaptures.length > 0 ? { visualCaptures: res.visualCaptures } : {}),
+    } as unknown as JsonValue;
+  }
+
+  get conferirVisualmenteAtivo(): boolean {
+    return this.conferirVisualmente;
+  }
+
+  definirConferirVisual(valor: boolean): void {
+    this.conferirVisualmente = valor;
   }
 
   /**
@@ -194,6 +358,8 @@ export class ChatService {
   }
 
   cancel(threadId: string): void {
+    this.etapas.cancelar(threadId);
+    this.consentimentoBusca.cancelar(threadId);
     const controller = this.ativos.get(threadId);
     if (!controller) return;
     this.ativos.delete(threadId);
@@ -265,35 +431,104 @@ export class ChatService {
       emit: onEvent,
       total: { chars: 0 },
     };
-    const turno: SessaoTurno = { threadId, controller, emit: onEvent, total: sessao.total };
+    const temVisao = this.visaoDoModelo ? this.visaoDoModelo(config.model) : modeloTemVisao(config.model);
+    const capturasDoTurno: ChatVisualCapture[] = [];
+    const turno: SessaoTurno = {
+      threadId,
+      controller,
+      emit: onEvent,
+      total: sessao.total,
+      aoCapturarVisual: (caps) => {
+        if (temVisao) capturasDoTurno.push(...caps);
+      },
+    };
     const parado = (): boolean => controller.signal.aborted || this.ativos.get(threadId) !== controller;
     const executeTool = this.executeTool;
-    const contexto = this.politica.contexto(threadId, onEvent, controller.signal);
+    const ultimoUsuario = [...historico].reverse().find((m) => m.role === 'user');
+    const refsIniciais =
+      request.referencias !== undefined
+        ? request.referencias
+        : (this.referenciasPorThread.get(threadId) ?? null);
+    if (request.referencias !== undefined) this.referenciasPorThread.set(threadId, request.referencias);
+    const estadoMovel = criarEstadoMovelTurno(
+      ultimoUsuario?.text ?? '',
+      ultimoUsuario?.images ?? [],
+      refsIniciais,
+    );
+    this.refinos.registrar(threadId, estadoMovel, onEvent, () => controller.abort());
+    const baseContexto = this.politica.contexto(threadId, onEvent, controller.signal);
+    const contexto = {
+      ...baseContexto,
+      buscarReferencia: (pedido: { readonly fabricante?: string; readonly modelo?: string; readonly ano?: string; readonly tipoPeca: string }) =>
+        this.buscarReferencia(threadId, pedido, controller.signal, onEvent, estadoMovel),
+      registrarEtapa: (dados: { readonly stage: 'referencias' | 'volume' | 'pecas' | 'final'; readonly title: string; readonly summary?: string; readonly diffsMm?: readonly import('../../../packages/action-api/src/chatMovel.ts').ChatDiffMedida[]; readonly image?: import('../../../packages/action-api/src/chat.ts').ChatImage }) =>
+        this.etapas.registrarEtapa(threadId, dados, onEvent, controller.signal),
+      obterImagemEtapa: (stage: 'referencias' | 'volume' | 'pecas' | 'final') =>
+        obterImagemParaEtapa(estadoMovel, stage, this.capturar),
+    };
     let aplicouDesdeCritico = false;
     let rodadaCritico = 0;
+    let podeConstruir = this.guardaFluxograma.iniciarTurno(threadId);
+    let rodadaVisual = 0;
+    let estadoConstrucao: EstadoConstrucaoVisual = ESTADO_CONSTRUCAO_VISUAL_INICIAL;
     const executor: ChatToolExecutor | undefined = executeTool
       ? async (nome, args) => {
+          const bloqueio = this.guardaFluxograma.validar(nome, args, podeConstruir);
+          if (bloqueio) throw new ActionError('invalid_params', bloqueio);
           const saida = await executeTool(nome, args, contexto);
+          if (propostaDeFluxograma(nome, args, saida)) {
+            this.guardaFluxograma.registrarProposta(threadId);
+            podeConstruir = false;
+          }
           if (isRecord(saida) && 'result' in saida) {
             this.memoria.registrar(threadId, nome, saida as unknown as ChatToolOutcome);
+            registrarSaidaFerramentaMovel(estadoMovel, nome, saida);
+            estadoConstrucao = registrarConstrucaoVisual(estadoConstrucao, nome, saida);
             if (aplicacaoEfetiva(nome, saida)) aplicouDesdeCritico = true;
           }
           return saida;
         }
       : undefined;
-    let mensagens = montado.messages;
+    const msgRef = mensagemDeReferenciasAtivas(estadoMovel.referencias, temVisao);
+    let mensagens: readonly WireMessage[] = msgRef ? [...montado.messages, msgRef] : montado.messages;
     let paralelo = true;
 
     try {
       for (let rodada = 0; rodada < CHAT_MAX_TOOL_ROUNDS; rodada++) {
+        const promptChars = JSON.stringify(mensagens).length;
         const resposta = await this.pedirRodada(sessao, mensagens, paralelo);
         if (resposta.tipo === 'parado') return;
         if (resposta.tipo === 'erro') {
           onEvent({ type: 'error', threadId, message: redigir(resposta.mensagem, config.key) });
           return;
         }
+        acumularCustoTurno(estadoMovel, resposta.usage, promptChars, resposta.texto.length);
         paralelo = resposta.paralelo;
         if (resposta.chamadas.length === 0) {
+          if (this.executarAcaoLeitura) {
+            const refino = await avaliarRefinoMovel({
+              threadId,
+              estado: estadoMovel,
+              prefs: this.movelPrefs,
+              temVisao,
+              model: config.model,
+              assistantText: resposta.texto,
+              stopped: parado,
+              emit: onEvent,
+              executarAcaoLeitura: this.executarAcaoLeitura,
+              ...(this.capturar ? { capturar: this.capturar } : {}),
+              reverterFamilia: async (snapshot) => {
+                if (this.reverterFamilia) await this.reverterFamilia(snapshot, baseContexto.group);
+              },
+              chamarJson: (body) => this.chamarJsonProvedor(config, body, controller.signal),
+              registrarEtapaFinal: (d) => this.etapas.registrarEtapa(threadId, d, onEvent, controller.signal),
+            });
+            if (refino.acao === 'parado') return;
+            if (refino.acao === 'corrigir' && rodada < CHAT_MAX_TOOL_ROUNDS - 1) {
+              mensagens = [...mensagens, ...refino.extraMessages];
+              continue;
+            }
+          }
           const fiscal = await avaliarPosRespostaFiscal({
             criticar: this.criticar,
             aplicouDesdeCritico,
@@ -307,6 +542,24 @@ export class ChatService {
             rodadaCritico = fiscal.rodadaCritico;
             aplicouDesdeCritico = false;
             mensagens = [...mensagens, ...fiscal.extraMessages];
+            continue;
+          }
+          const visual = await avaliarConferenciaVisual({
+            consultar: this.consultar,
+            capturar: this.capturar,
+            conferirVisualmente: this.conferirVisualmente,
+            temVisao: this.visaoDoModelo ? this.visaoDoModelo(config.model) : modeloTemVisao(config.model),
+            construcaoGrande: construcaoVisualGrande(estadoConstrucao),
+            rodadaVisual,
+            stopped: parado,
+            emitirCapturas: (captures) => onEvent({ type: 'visual', threadId, captures }),
+            assistantText: resposta.texto,
+          });
+          if (visual.acao === 'parado') return;
+          if (visual.acao === 'conferir' && rodada < CHAT_MAX_TOOL_ROUNDS - 1) {
+            rodadaVisual = visual.rodadaVisual;
+            aplicouDesdeCritico = false;
+            mensagens = [...mensagens, ...visual.extraMessages];
             continue;
           }
           onEvent({ type: 'done', threadId });
@@ -345,6 +598,10 @@ export class ChatService {
             return;
           }
         }
+        if (capturasDoTurno.length > 0) {
+          const msgVisual = mensagemDeCapturasVisuais(capturasDoTurno.splice(0));
+          if (msgVisual) mensagens = [...mensagens, msgVisual];
+        }
       }
       onEvent({
         type: 'error',
@@ -356,6 +613,7 @@ export class ChatService {
       const motivo = erro instanceof Error ? erro.message : String(erro);
       onEvent({ type: 'error', threadId, message: redigir(motivo, config.key) });
     } finally {
+      this.refinos.remover(threadId, estadoMovel);
       if (this.ativos.get(threadId) === controller) this.ativos.delete(threadId);
     }
   }
@@ -367,7 +625,7 @@ export class ChatService {
   ): Promise<RodadaTurno> {
     const corpo = (comParalelo: boolean): WireBody => ({
       model: sessao.config.model,
-      messages: mensagens,
+      messages: prepararMensagensParaProvedor(mensagens),
       stream: true,
       ...(sessao.ferramentas
         ? {

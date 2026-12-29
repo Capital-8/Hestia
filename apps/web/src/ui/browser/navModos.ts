@@ -107,7 +107,7 @@ export function vistasDoProjeto(p: Project): ItemVista[] {
   }
   for (const view of p.views) {
     const alvo: AlvoVista = { kind: 'secao', viewId: view.id };
-    out.push({ id: viewKey({ kind: 'section', viewId: view.id }), nome: view.name, tipo: view.kind === 'section' ? 'corte' : 'elevacao', disciplina: DEFAULT_DISCIPLINE, emPrancha: fonteEmPrancha(fontes, alvo), alvo });
+    out.push({ id: viewKey({ kind: 'section', viewId: view.id }), nome: view.name, tipo: view.kind === 'elevation' ? 'elevacao' : 'corte', disciplina: DEFAULT_DISCIPLINE, emPrancha: fonteEmPrancha(fontes, alvo), alvo });
   }
   const disco3d = disciplinaGravada(p.view3d?.discipline);
   out.push({ id: viewKey({ kind: '3d' }), nome: '3D', tipo: '3d', disciplina: disco3d, emPrancha: fonteEmPrancha(fontes, { kind: '3d' }), alvo: { kind: '3d' } });

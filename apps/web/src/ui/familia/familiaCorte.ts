@@ -1,4 +1,4 @@
-import { orientacoesPermitidas, type ChapaParaCorte, type PecaParaCorte } from '@hestia/engine';
+import { caixaEnvolventeDaPeca, orientacoesPermitidas, type ChapaParaCorte, type PecaParaCorte } from '@hestia/engine';
 import { textoMm } from './familiaLista.ts';
 
 /*
@@ -22,8 +22,9 @@ export interface PecaForaDoPlano {
 const TOL = 1e-9;
 
 function cabeEm(peca: PecaParaCorte, largura: number, altura: number, girada: boolean): boolean {
-  const w = girada ? peca.largura : peca.comprimento;
-  const h = girada ? peca.comprimento : peca.largura;
+  const caixa = caixaEnvolventeDaPeca(peca);
+  const w = girada ? caixa.altura : caixa.largura;
+  const h = girada ? caixa.largura : caixa.altura;
   return w <= largura + TOL && h <= altura + TOL;
 }
 
@@ -35,7 +36,8 @@ export function explicarNaoCoube(peca: PecaParaCorte, chapa: ChapaParaCorte): Pe
   const cabePermitida = permitidas.some((girada) => cabeEm(peca, larguraUtil, alturaUtil, girada));
   const cabeGirada = cabeEm(peca, larguraUtil, alturaUtil, false) || cabeEm(peca, larguraUtil, alturaUtil, true);
   const veioTravou = !cabePermitida && cabeGirada;
-  const medida = `${textoMm(peca.comprimento)} × ${textoMm(peca.largura)} mm`;
+  const caixa = caixaEnvolventeDaPeca(peca);
+  const medida = `${textoMm(caixa.largura)} × ${textoMm(caixa.altura)} mm`;
   const util = `${textoMm(larguraUtil)} × ${textoMm(alturaUtil)} mm`;
 
   if (veioTravou) {

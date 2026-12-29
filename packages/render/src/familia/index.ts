@@ -11,3 +11,4 @@ export * from './alcasPeca.ts';
 export * from './alcasMovel.ts';
 export * from './alcasFamilia.ts';
 export { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } from './fachadaOverlay.ts';
+export * from './editorMalha.ts';

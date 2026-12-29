@@ -23,9 +23,16 @@ use render_core::scene::{AlphaMode, MeshGroup, SceneEntity, SceneMaterial, Scene
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
-use crate::material::{create_gpu_texture, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig};
+use crate::material::{
+    create_gpu_texture, create_gpu_texture_compressed, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig,
+};
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
-use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
+use crate::rt::{MediaTextura, MediasTexturas};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::texture_bc::compress_mip_chain;
+use crate::texture_bc::{bc_compress_enabled, is_bc_compatible_size};
+use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain_owned, CpuImage, MipKind, TextureCache, TextureError};
+use crate::texture_disk_cache::{texture_cache_key, CachedMipChain, CachedTexFormat, TextureDiskCache};
 
 /// Vértice do GBuffer: posição, normal e UV, 32 bytes, `repr(C)`, sem padding.
 #[repr(C)]
@@ -113,6 +120,24 @@ pub struct SceneUpload {
     pub material_ids: Vec<String>,
 }
 
+/// Uma cadeia de mips que um material pede: tratamento dos mips, teto de lado e chave de cache.
+struct ChainRequest {
+    kind: MipKind,
+    max_side: u32,
+    key: String,
+    disk_key: Option<String>,
+    bc_format: CachedTexFormat,
+    bc_disk_key: Option<String>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct BcCompressJob {
+    cache: TextureDiskCache,
+    disk_key: String,
+    format: CachedTexFormat,
+    chain: Arc<Vec<CpuImage>>,
+}
+
 struct CachedMesh {
     gpu: Arc<GpuMesh>,
     has_uvs: bool,
@@ -130,10 +155,30 @@ pub struct MeshUploader {
     bytes: u64,
     /// Bytes decodificados das texturas registradas (fonte; não é evictada).
     images: HashMap<String, Arc<CpuImage>>,
+    /// Chave de conteúdo (BLAKE3 + convenção de normal) para cache em disco das cadeias.
+    image_content_keys: HashMap<String, String>,
+    /// Cache em disco opcional de cadeias de mips prontas para a GPU.
+    disk_cache: Option<TextureDiskCache>,
+    /// Contador de registros: identifica a versão dos pixels de cada `id` para caches de materiais.
+    image_revisions: HashMap<String, u64>,
+    next_image_revision: u64,
+    /// Médias dos pixels registrados: o material visto por um raio (reflexo, vidro, luz indireta).
+    image_means: MediasTexturas,
     /// Cadeias de mips por `id#slot` (LRU por bytes, `TEXTURE_CPU_BUDGET_BYTES`).
     chains: TextureCache,
     /// Texturas da GPU por `id#slot` (LRU por bytes, `TEXTURE_GPU_BUDGET_BYTES`).
     gpu_textures: ByteLru<Arc<GpuTexture>>,
+    /// Cadeias montadas em paralelo por [`Self::prepare_chains`] para o upload em curso. Ficam fora do
+    /// LRU: o conjunto de uma cena grande passa do orçamento dele e se expulsaria antes de ser usado.
+    prepared: HashMap<String, Arc<Vec<CpuImage>>>,
+    /// Cadeias comprimidas (BC7/BC5) lidas do cache em disco para o upload em curso.
+    prepared_bc: HashMap<String, CachedMipChain>,
+    /// Chaves BC já enfileiradas para compressão em segundo plano nesta sessão.
+    #[cfg(not(target_arch = "wasm32"))]
+    bc_queued: HashSet<String>,
+    /// Fila limitada do worker de compressão BC em segundo plano (criada sob demanda).
+    #[cfg(not(target_arch = "wasm32"))]
+    bc_tx: Option<std::sync::mpsc::SyncSender<BcCompressJob>>,
     /// Último teto de resolução aplicado às texturas; mudar força reupload na nova escala.
     last_texture_max_side: u32,
 }
@@ -158,8 +203,19 @@ impl MeshUploader {
             cache: HashMap::new(),
             bytes: 0,
             images: HashMap::new(),
+            image_content_keys: HashMap::new(),
+            disk_cache: TextureDiskCache::default_location(),
+            image_revisions: HashMap::new(),
+            next_image_revision: 0,
+            image_means: MediasTexturas::new(),
             chains: TextureCache::new(cpu_bytes),
             gpu_textures: ByteLru::new(gpu_bytes),
+            prepared: HashMap::new(),
+            prepared_bc: HashMap::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            bc_queued: HashSet::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            bc_tx: None,
             last_texture_max_side: u32::MAX,
         }
     }
@@ -187,10 +243,56 @@ impl MeshUploader {
         self.cache.is_empty()
     }
 
+    /// Bytes de texturas GPU atualmente residentes no LRU do uploader.
+    #[must_use]
+    pub fn gpu_texture_bytes(&self) -> u64 {
+        self.gpu_textures.bytes()
+    }
+
+    /// Imagens CPU registradas por `texture_id` (para atlas alpha do TLAS e amostragem do gramado 3D).
+    #[must_use]
+    pub fn cpu_images(&self) -> &HashMap<String, Arc<CpuImage>> {
+        &self.images
+    }
+
+    /// Médias por textura registrada (superfícies atingidas por raio).
+    #[must_use]
+    pub fn image_means(&self) -> &MediasTexturas {
+        &self.image_means
+    }
+
+    /// Versão dos pixels registrados em `id` (`0` = sem imagem). Muda a cada novo registro.
+    #[must_use]
+    pub fn image_revision(&self, id: &str) -> u64 {
+        self.image_revisions.get(id).copied().unwrap_or(0)
+    }
+
     /// Registra os pixels de uma textura (`id` do contrato). Substitui um registro anterior do mesmo id
     /// e descarta as cadeias e texturas da GPU que ficaram velhas.
     pub fn register_image(&mut self, id: &str, image: CpuImage) {
-        self.images.insert(id.to_owned(), Arc::new(image));
+        self.register_shared_image(id, Arc::new(image));
+    }
+
+    /// Como [`Self::register_image`], com pixels compartilhados com outro uploader do processo.
+    pub fn register_shared_image(&mut self, id: &str, image: Arc<CpuImage>) {
+        self.register_shared_image_with_key(id, None, image);
+    }
+
+    /// Como [`Self::register_shared_image`], registrando também a chave de conteúdo verificada
+    /// (BLAKE3 + convenção) para reaproveitar a cadeia de mips em disco entre sessões.
+    pub fn register_shared_image_with_key(&mut self, id: &str, content_key: Option<String>, image: Arc<CpuImage>) {
+        self.image_means.insert(id.to_owned(), MediaTextura::de_imagem(&image));
+        self.images.insert(id.to_owned(), image);
+        match content_key {
+            Some(key) => {
+                self.image_content_keys.insert(id.to_owned(), key);
+            }
+            None => {
+                self.image_content_keys.remove(id);
+            }
+        }
+        self.next_image_revision += 1;
+        self.image_revisions.insert(id.to_owned(), self.next_image_revision);
         self.drop_derived(id);
     }
 
@@ -198,6 +300,9 @@ impl MeshUploader {
     /// volta a usar o fator. Devolve `true` se o id estava registrado.
     pub fn unregister_image(&mut self, id: &str) -> bool {
         let existed = self.images.remove(id).is_some();
+        self.image_content_keys.remove(id);
+        self.image_revisions.remove(id);
+        self.image_means.remove(id);
         self.drop_derived(id);
         existed
     }
@@ -207,11 +312,9 @@ impl MeshUploader {
     /// A chave é o **tipo de mip** (`srgb`, `normal`, `linear`), não o slot: uma textura ORM
     /// referenciada por roughness/metalness/ao sobe uma única vez e cada slot lê o seu canal (W20d).
     fn drop_derived(&mut self, id: &str) {
-        for kind in ["srgb", "normal", "linear"] {
-            let key = format!("{id}#{kind}");
-            self.chains.remove(&key);
-            self.gpu_textures.remove(&key);
-        }
+        let prefix = format!("{id}#");
+        self.chains.remove_prefix(&prefix);
+        self.gpu_textures.remove_prefix(&prefix);
     }
 
     /// Decodifica um PNG de 8 bits e registra a textura (`TextureError` se o PNG não for suportado).
@@ -221,37 +324,203 @@ impl MeshUploader {
         Ok(())
     }
 
-    /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache). `None` se não foi registrada.
-    fn texture_for(&mut self, gpu: &GpuContext, id: &str, slot: TextureSlot) -> Option<Arc<GpuTexture>> {
+    /// Cadeia que o slot pede para a textura `id` (`None` em slot sem suporte).
+    fn chain_request(&self, id: &str, slot: TextureSlot, alpha_cutoff: Option<f32>, max_side_override: Option<u32>) -> Option<ChainRequest> {
         let kind = match slot {
-            TextureSlot::Color | TextureSlot::Emissive => MipKind::SrgbColor,
+            TextureSlot::Color => match alpha_cutoff {
+                Some(cutoff) => MipKind::SrgbAlphaCoverage {
+                    cutoff: cutoff.clamp(0.0, 1.0),
+                },
+                None => MipKind::SrgbColor,
+            },
+            TextureSlot::Emissive => MipKind::SrgbColor,
             TextureSlot::Normal => MipKind::Normal,
             TextureSlot::Roughness | TextureSlot::Metalness | TextureSlot::Ao | TextureSlot::Height => MipKind::LinearData,
             TextureSlot::Unsupported => return None,
         };
         // Chave pelo tipo de mip: ORM (roughness/metalness/ao) e cor/emissivo compartilham o upload.
         let kind_key = match kind {
-            MipKind::SrgbColor => "srgb",
-            MipKind::Normal => "normal",
-            MipKind::LinearData => "linear",
+            MipKind::SrgbColor => "srgb".to_owned(),
+            MipKind::SrgbAlphaCoverage { cutoff } => format!("srgb_cov_{}", (cutoff * 100.0).round() as u32),
+            MipKind::Normal => "normal".to_owned(),
+            MipKind::LinearData => "linear".to_owned(),
         };
-        let key = format!("{id}#{kind_key}");
-        if let Some(texture) = self.gpu_textures.get(&key) {
+        let max_side = max_side_override.map_or(self.last_texture_max_side, |m| self.last_texture_max_side.min(m));
+        let key = if max_side < self.last_texture_max_side {
+            format!("{id}#{kind_key}@{max_side}")
+        } else {
+            format!("{id}#{kind_key}")
+        };
+        let (disk_format, bc_format) = match kind {
+            MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. } => (CachedTexFormat::Rgba8Srgb, CachedTexFormat::Bc7Srgb),
+            MipKind::Normal => (CachedTexFormat::Rgba8Unorm, CachedTexFormat::Bc5RgUnorm),
+            MipKind::LinearData => (CachedTexFormat::Rgba8Unorm, CachedTexFormat::Bc7Unorm),
+        };
+        let disk_key = self
+            .image_content_keys
+            .get(id)
+            .map(|ck| texture_cache_key(ck, &kind_key, max_side, disk_format));
+        let bc_disk_key = if bc_compress_enabled() {
+            self.image_content_keys.get(id).map(|ck| texture_cache_key(ck, &kind_key, max_side, bc_format))
+        } else {
+            None
+        };
+        Some(ChainRequest {
+            kind,
+            max_side,
+            key,
+            disk_key,
+            bc_format,
+            bc_disk_key,
+        })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn enqueue_bc_compress(&mut self, cache: TextureDiskCache, disk_key: String, format: CachedTexFormat, chain: Arc<Vec<CpuImage>>) {
+        if chain.is_empty() || !is_bc_compatible_size(chain[0].width, chain[0].height) {
+            return;
+        }
+        if !self.bc_queued.insert(disk_key.clone()) {
+            return;
+        }
+        if self.bc_tx.is_none() {
+            let (tx, rx) = std::sync::mpsc::sync_channel::<BcCompressJob>(256);
+            let spawned = std::thread::Builder::new().name("hestia-bc-compress".to_owned()).spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    let compressed = compress_mip_chain(&job.chain, job.format);
+                    let _ = job.cache.store(&job.disk_key, &compressed);
+                }
+            });
+            if spawned.is_ok() {
+                self.bc_tx = Some(tx);
+            } else {
+                self.bc_queued.remove(&disk_key);
+                return;
+            }
+        }
+        if let Some(tx) = &self.bc_tx {
+            let _ = tx.try_send(BcCompressJob {
+                cache,
+                disk_key,
+                format,
+                chain,
+            });
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn enqueue_bc_compress(&mut self, _cache: TextureDiskCache, _disk_key: String, _format: CachedTexFormat, _chain: Arc<Vec<CpuImage>>) {}
+
+    /// Monta em paralelo as cadeias de mips que os `materials` (cada um com o seu teto de lado) pedem e
+    /// que ainda não estão em cache. Quem chama consome-as em seguida por `material_entry*` e termina
+    /// com [`Self::finish_chains`].
+    pub(crate) fn prepare_chains<'a>(&mut self, materials: impl IntoIterator<Item = (&'a SceneMaterial, Option<u32>)>) {
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut missing: Vec<(ChainRequest, Arc<CpuImage>)> = Vec::new();
+        for (material, max_side) in materials {
+            for slot in MATERIAL_ENTRY_SLOTS {
+                let Some(id) = slot_texture_id(material, slot) else { continue };
+                let Some(image) = self.images.get(id) else { continue };
+                let cutoff = if slot == TextureSlot::Color { coverage_cutoff(material) } else { None };
+                let Some(request) = self.chain_request(id, slot, cutoff, max_side) else {
+                    continue;
+                };
+                if self.gpu_textures.contains(&request.key) || self.chains.contains(&request.key) || !seen.insert(request.key.clone()) {
+                    continue;
+                }
+                missing.push((request, Arc::clone(image)));
+            }
+        }
+        // As maiores primeiro: uma imagem grande no fim deixaria as outras threads paradas.
+        missing.sort_by_key(|(_, image)| std::cmp::Reverse(image.rgba.len()));
+        let disk_cache = self.disk_cache.clone();
+        let built = render_core::paralelo::mapear(&missing, |(request, image)| {
+            if let (Some(cache), Some(bc_dk)) = (&disk_cache, &request.bc_disk_key) {
+                if let Some(bc_chain) = cache.load(bc_dk) {
+                    if bc_chain.format == request.bc_format && bc_chain.levels.first().is_some_and(|l| is_bc_compatible_size(l.width, l.height)) {
+                        return (None, Some(bc_chain));
+                    }
+                }
+            }
+            if let (Some(cache), Some(dk)) = (&disk_cache, &request.disk_key) {
+                if let Some(chain) = cache.load(dk).and_then(CachedMipChain::into_rgba_chain) {
+                    return (Some(Arc::new(chain)), None);
+                }
+            }
+            let chain = build_chain(image, request);
+            if let (Some(cache), Some(dk)) = (&disk_cache, &request.disk_key) {
+                let is_srgb = matches!(request.kind, MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. });
+                let cached = CachedMipChain::from_rgba_chain(&chain, is_srgb);
+                let _ = cache.store(dk, &cached);
+            }
+            (Some(Arc::new(chain)), None)
+        });
+        let mut prepared = HashMap::new();
+        let mut prepared_bc = HashMap::new();
+        for ((request, _), (rgba, bc)) in missing.into_iter().zip(built) {
+            if let Some(chain) = rgba {
+                prepared.insert(request.key, chain);
+            } else if let Some(bc_chain) = bc {
+                prepared_bc.insert(request.key, bc_chain);
+            }
+        }
+        self.prepared = prepared;
+        self.prepared_bc = prepared_bc;
+    }
+
+    /// Solta as cadeias de [`Self::prepare_chains`] que ninguém consumiu.
+    pub(crate) fn finish_chains(&mut self) {
+        self.prepared = HashMap::new();
+        self.prepared_bc = HashMap::new();
+    }
+
+    /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache), permitindo limitar o lado máximo de uma classe (ex.: casca na prévia).
+    pub(crate) fn texture_for_with_cutoff_and_cap(
+        &mut self,
+        gpu: &GpuContext,
+        id: &str,
+        slot: TextureSlot,
+        alpha_cutoff: Option<f32>,
+        max_side_override: Option<u32>,
+    ) -> Option<Arc<GpuTexture>> {
+        let request = self.chain_request(id, slot, alpha_cutoff, max_side_override)?;
+        let key = &request.key;
+        if let Some(texture) = self.gpu_textures.get(key) {
             return Some(texture);
         }
-        let image = self.images.get(id)?.clone();
-        let chain = match self.chains.get(&key) {
+        if gpu.supports_bc && bc_compress_enabled() {
+            let bc_chain = self.prepared_bc.remove(key).or_else(|| {
+                let cache = self.disk_cache.as_ref()?;
+                let bc_dk = request.bc_disk_key.as_ref()?;
+                let loaded = cache.load(bc_dk)?;
+                (loaded.format == request.bc_format).then_some(loaded)
+            });
+            if let Some(bc) = bc_chain {
+                if let Some(gpu_tex) = create_gpu_texture_compressed(gpu, key, &bc) {
+                    let texture = Arc::new(gpu_tex);
+                    self.gpu_textures.insert(key, Arc::clone(&texture), texture.bytes);
+                    return Some(texture);
+                }
+            }
+        }
+        let image = self.images.get(id)?;
+        let chain = match self.chains.get(key) {
             Some(chain) => chain,
             None => {
-                let capped = downscale_to_max_side(&image, self.last_texture_max_side, kind);
-                let built = Arc::new(mip_chain(&capped, kind));
+                let built = self.prepared.remove(key).unwrap_or_else(|| Arc::new(build_chain(image, &request)));
                 // Chain maior que o orçamento inteiro: usada sem cache.
-                self.chains.insert(&key, Arc::clone(&built));
+                self.chains.insert(key, Arc::clone(&built));
                 built
             }
         };
-        let texture = Arc::new(create_gpu_texture(gpu, &key, &chain, kind == MipKind::SrgbColor));
-        self.gpu_textures.insert(&key, Arc::clone(&texture), texture.bytes);
+        let is_srgb = matches!(request.kind, MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. });
+        let texture = Arc::new(create_gpu_texture(gpu, key, &chain, is_srgb));
+        if gpu.supports_bc && bc_compress_enabled() {
+            if let (Some(cache), Some(bc_dk)) = (self.disk_cache.clone(), request.bc_disk_key.clone()) {
+                self.enqueue_bc_compress(cache, bc_dk, request.bc_format, Arc::clone(&chain));
+            }
+        }
+        self.gpu_textures.insert(key, Arc::clone(&texture), texture.bytes);
         Some(texture)
     }
 
@@ -260,26 +529,31 @@ impl MeshUploader {
     /// `extents` = extensões de mundo da malha (W74, orientam o veio da projeção planar). O modo da
     /// coordenada de textura continua vindo do material (`uvSource`: `world` planar em metros, `mesh`
     /// usa os `uvs` da malha; `CONTRATO-CENA §2.4`).
-    fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial, config: MaterialUploadConfig, extents: [f32; 4]) -> MaterialEntry {
-        let slot_texture = |slot: TextureSlot| {
-            material
-                .textures
-                .iter()
-                .find(|reference| reference.slot == slot)
-                .map(|reference| reference.texture_id.clone())
-        };
-        let color = slot_texture(TextureSlot::Color).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Color));
-        let normal = slot_texture(TextureSlot::Normal).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Normal));
-        let rough = slot_texture(TextureSlot::Roughness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Roughness));
-        // W20d: cada slot avançado usa o mesmo cache de `roughness`; sem a textura registrada, o shader
-        // cai no fator (metalness), em 1,0 (AO) ou em zero (emissivo) — `with_textures` desliga o bit.
-        let metal = slot_texture(TextureSlot::Metalness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Metalness));
-        let ao = slot_texture(TextureSlot::Ao).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Ao));
-        let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Emissive));
+    pub(crate) fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial, config: MaterialUploadConfig, extents: [f32; 4]) -> MaterialEntry {
+        self.material_entry_with_max_side(gpu, material, config, extents, None)
+    }
+
+    /// Como [`Self::material_entry`], com teto opcional de lado máximo por material (ex.: casca na prévia).
+    pub(crate) fn material_entry_with_max_side(
+        &mut self,
+        gpu: &GpuContext,
+        material: &SceneMaterial,
+        config: MaterialUploadConfig,
+        extents: [f32; 4],
+        max_side_override: Option<u32>,
+    ) -> MaterialEntry {
+        // W20d: sem a textura registrada, o shader cai no fator (metalness), em 1,0 (AO) ou em zero
+        // (emissivo) — `with_textures` desliga o bit.
+        let [color, normal, rough, metal, ao, emissive] = MATERIAL_ENTRY_SLOTS.map(|slot| {
+            let cutoff = if slot == TextureSlot::Color { coverage_cutoff(material) } else { None };
+            slot_texture_id(material, slot).and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, id, slot, cutoff, max_side_override))
+        });
         let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
+        let foliage_ext = gpu_material.extents[3];
         gpu_material.extents = extents;
-        // 0.2.9: o código de sheen (peso, rugosidade, ganho da cor) viaja em `extents.w` (reservado); o `gbuffer.wgsl` o grava em `gbuffer.ext.a`.
-        gpu_material.extents[3] = crate::material_optics::sheen_code_of_material(material) as f32;
+        // 0.2.9: o código de sheen (0..96) ou código foliar (100..127) viaja em `extents.w`; sem nenhum dos dois, zera para não vazar AABB.
+        let sheen_code = crate::material_optics::sheen_code_of_material(material);
+        gpu_material.extents[3] = if sheen_code > 0 { sheen_code as f32 } else { foliage_ext };
         // 0.2.9: a óptica de água/tecido translúcido vai à prévia pelo passe alfa (só materiais transparentes; o GBuffer não os vê).
         if is_transparent_material(material.alpha_mode, material.opacity) {
             if let Some(o) = crate::material_optics::preview_optics(material) {
@@ -337,16 +611,26 @@ impl MeshUploader {
         let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
         let mut material_index: HashMap<u64, u32> = HashMap::new();
         let mut material_ids: Vec<String> = vec![String::new()];
+        self.prepare_chains(
+            static_materials(scene, extra_entities, extra_materials)
+                .into_iter()
+                .map(|material| (material, None)),
+        );
 
         for entity in scene.entities.iter().chain(extra_entities) {
-            if !entity.visible {
+            if !entity.visible || render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
                 continue;
             }
             let Some(mesh) = entity.mesh.as_ref() else {
                 skipped_meshless += 1;
                 continue;
             };
-            let key = mesh_cache_key(&mesh.hash, &entity.transform.0);
+            // Faixas da malha sob grama: elas ganham a normal suavizada do solo.
+            let gramado = grass_ranges(scene, extra_materials, entity, mesh);
+            let mut key = mesh_cache_key(&mesh.hash, &entity.transform.0);
+            for (start, count) in &gramado {
+                key.push_str(&format!("|g{start}+{count}"));
+            }
             let (gpu_mesh, mesh_has_uvs) = if let Some(cached) = self.cache.get(&key) {
                 cache_hits += 1;
                 active_keys.insert(key);
@@ -356,7 +640,7 @@ impl MeshUploader {
                     skipped_binary += 1;
                     continue;
                 }
-                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform);
+                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform, &gramado);
                 let created = Arc::new(created);
                 let has_uvs = mesh.uvs.len() >= (mesh.positions.len() / 3) * 2;
                 self.cache.insert(
@@ -435,6 +719,12 @@ impl MeshUploader {
                         Some(material) => self.material_entry(gpu, material, config, extents),
                         None => MaterialEntry::plain(MaterialGpu::neutral(), false),
                     };
+                    // O chão sob a grama fica na sombra das folhas.
+                    let sombra = material.map_or([1.0; 3], |m| crate::grass::grass_ground_shade(scene, &m.id));
+                    let mut entry = entry;
+                    for (c, f) in entry.gpu.color.iter_mut().zip(sombra) {
+                        *c *= f;
+                    }
                     let index = materials.len() as u32;
                     materials.push(entry);
                     material_ids.push(material.map(|m| m.id.clone()).unwrap_or_default());
@@ -455,6 +745,7 @@ impl MeshUploader {
             });
         }
 
+        self.finish_chains();
         // Poda malhas que saíram da cena para liberar buffers na GPU em edições incrementais.
         self.prune_unused_meshes(&active_keys);
 
@@ -471,6 +762,158 @@ impl MeshUploader {
         }
     }
 
+    /// Atualização parcial da cena (Bloco 1): reaproveita `prev.materials`, `prev.material_ids`
+    /// e todos os `UploadedEntity` fora de `changed_ids`, sem sincronizar texturas nem recriar o
+    /// `MaterialSet`. Devolve `None` se alguma entidade alterada precisar de material novo ou
+    /// mudança incompatível, acionando fallback automático para [`Self::upload_scene_with_config`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn upload_scene_partial(
+        &mut self,
+        gpu: &mut GpuContext,
+        scene: &SceneSnapshot,
+        extra_entities: &[SceneEntity],
+        extra_materials: &[SceneMaterial],
+        prev: &SceneUpload,
+        changed_ids: &HashSet<String>,
+        config: MaterialUploadConfig,
+    ) -> Option<SceneUpload> {
+        if config.texture_max_side != self.last_texture_max_side {
+            return None;
+        }
+        // Índice id -> índice de material já existente (evita recriar `BindGroup`).
+        let mut mat_idx_by_id: HashMap<&str, u32> = HashMap::with_capacity(prev.material_ids.len());
+        for (idx, id) in prev.material_ids.iter().enumerate() {
+            if !id.is_empty() {
+                mat_idx_by_id.entry(id.as_str()).or_insert(idx as u32);
+            }
+        }
+        let prev_by_id: HashMap<&str, &UploadedEntity> = prev.entities.iter().map(|e| (e.id.as_str(), e)).collect();
+
+        let mut entities = Vec::with_capacity(scene.entities.len() + extra_entities.len());
+        let mut active_keys: HashSet<String> = HashSet::new();
+        let mut cache_hits = 0_usize;
+        let mut uploaded_meshes = 0_usize;
+        let mut upload_bytes = 0_u64;
+        let mut skipped_binary = 0_usize;
+        let mut skipped_meshless = 0_usize;
+
+        for entity in scene.entities.iter().chain(extra_entities) {
+            if !entity.visible || render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
+                continue;
+            }
+            let Some(mesh) = entity.mesh.as_ref() else {
+                skipped_meshless += 1;
+                continue;
+            };
+            let gramado = grass_ranges(scene, extra_materials, entity, mesh);
+            let mut key = mesh_cache_key(&mesh.hash, &entity.transform.0);
+            for (start, count) in &gramado {
+                key.push_str(&format!("|g{start}+{count}"));
+            }
+            active_keys.insert(key.clone());
+
+            // Entidade inalterada: reaproveita diretamente os buffers e `draws` existentes.
+            if !changed_ids.contains(&entity.id) {
+                if let Some(prev_ent) = prev_by_id.get(entity.id.as_str()) {
+                    entities.push((*prev_ent).clone());
+                    cache_hits += 1;
+                    continue;
+                }
+            }
+
+            let (gpu_mesh, mesh_has_uvs) = if let Some(cached) = self.cache.get(&key) {
+                cache_hits += 1;
+                (Arc::clone(&cached.gpu), cached.has_uvs)
+            } else {
+                if mesh.positions.is_empty() || mesh.indices.is_empty() {
+                    skipped_binary += 1;
+                    continue;
+                }
+                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform, &gramado);
+                let created = Arc::new(created);
+                let has_uvs = mesh.uvs.len() >= (mesh.positions.len() / 3) * 2;
+                self.cache.insert(
+                    key.clone(),
+                    CachedMesh {
+                        gpu: Arc::clone(&created),
+                        has_uvs,
+                    },
+                );
+                self.bytes += bytes;
+                upload_bytes += bytes;
+                uploaded_meshes += 1;
+                (created, has_uvs)
+            };
+
+            let fallback = effective_material(scene, extra_materials, entity);
+            let index_total = gpu_mesh.index_count;
+            let mut ranges: Vec<(u32, u32, Option<&SceneMaterial>)> = Vec::new();
+            if mesh.groups.is_empty() {
+                ranges.push((0, index_total, fallback));
+            } else {
+                for group in &mesh.groups {
+                    let start = group.start.min(index_total);
+                    let count = group.count.min(index_total - start);
+                    if count == 0 {
+                        continue;
+                    }
+                    let material = group
+                        .material_id
+                        .as_deref()
+                        .and_then(|id| material_by_id(scene, extra_materials, id))
+                        .or(fallback);
+                    ranges.push((start, count, material));
+                }
+            }
+
+            let mut draws = Vec::with_capacity(ranges.len());
+            for (first_index, index_count, material) in ranges {
+                let Some(mat) = material else {
+                    draws.push(MaterialDraw {
+                        first_index,
+                        index_count,
+                        material: 0,
+                    });
+                    continue;
+                };
+                if mat.uv_source == UvSource::Mesh && !mat.textures.is_empty() && !mesh_has_uvs {
+                    return None;
+                }
+                // Reaproveita o slot existente do material; se não existir, cai para upload completo.
+                let idx = *mat_idx_by_id.get(mat.id.as_str())?;
+                draws.push(MaterialDraw {
+                    first_index,
+                    index_count,
+                    material: idx,
+                });
+            }
+
+            entities.push(UploadedEntity {
+                id: entity.id.clone(),
+                mesh: gpu_mesh,
+                bounds_world: prev_by_id
+                    .get(entity.id.as_str())
+                    .filter(|_| !changed_ids.contains(&entity.id))
+                    .map_or_else(|| self.cache.get(&key).map_or([0.0; 6], |c| c.gpu.bounds), |e| e.bounds_world),
+                draws,
+            });
+        }
+
+        self.prune_unused_meshes(&active_keys);
+
+        Some(SceneUpload {
+            entities,
+            skipped_binary,
+            skipped_meshless,
+            cache_hits,
+            uploaded_meshes,
+            uv_fallback_groups: prev.uv_fallback_groups,
+            upload_bytes,
+            materials: prev.materials.clone(),
+            material_ids: prev.material_ids.clone(),
+        })
+    }
+
     fn prune_unused_meshes(&mut self, active_keys: &HashSet<String>) {
         if self.cache.len() == active_keys.len() {
             return;
@@ -478,6 +921,52 @@ impl MeshUploader {
         self.cache.retain(|key, _| active_keys.contains(key));
         self.bytes = self.cache.values().map(|entry| entry.gpu.bytes).sum();
     }
+}
+
+/// Slots que viram textura na entrada de material, na ordem dos campos de [`MaterialEntry`].
+const MATERIAL_ENTRY_SLOTS: [TextureSlot; 6] = [
+    TextureSlot::Color,
+    TextureSlot::Normal,
+    TextureSlot::Roughness,
+    TextureSlot::Metalness,
+    TextureSlot::Ao,
+    TextureSlot::Emissive,
+];
+
+pub(crate) fn slot_texture_id(material: &SceneMaterial, slot: TextureSlot) -> Option<&str> {
+    material
+        .textures
+        .iter()
+        .find(|reference| reference.slot == slot)
+        .map(|reference| reference.texture_id.as_str())
+}
+
+/// Limiar de recorte que os mips da cor devem preservar (só `alphaMode = mask`).
+fn coverage_cutoff(material: &SceneMaterial) -> Option<f32> {
+    (material.alpha_mode == AlphaMode::Mask).then(|| material.alpha_cutoff.unwrap_or(crate::params::ALPHA_MASK_CUTOFF_DEFAULT))
+}
+
+fn build_chain(image: &CpuImage, request: &ChainRequest) -> Vec<CpuImage> {
+    mip_chain_owned(downscale_to_max_side(image, request.max_side, request.kind), request.kind)
+}
+
+/// Materiais que o upload das malhas estáticas visíveis vai montar (os da entidade e os dos grupos).
+fn static_materials<'a>(scene: &'a SceneSnapshot, extra_entities: &'a [SceneEntity], extra_materials: &'a [SceneMaterial]) -> Vec<&'a SceneMaterial> {
+    let mut ids: HashSet<&str> = HashSet::new();
+    for entity in scene.entities.iter().chain(extra_entities) {
+        if !entity.visible || render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
+            continue;
+        }
+        let Some(mesh) = entity.mesh.as_ref() else { continue };
+        ids.extend(entity.material_ids.first().map(String::as_str));
+        ids.extend(mesh.groups.iter().filter_map(|group| group.material_id.as_deref()));
+    }
+    scene
+        .materials
+        .iter()
+        .chain(extra_materials)
+        .filter(|material| !material.textures.is_empty() && ids.contains(material.id.as_str()))
+        .collect()
 }
 
 /// Normal plana (unitária) do triângulo `a, b, c` pelo enrolamento; degenerado cai em `+Z`.
@@ -545,7 +1034,26 @@ fn expanded_flat_mesh(mesh: &render_core::scene::SceneMesh, model: &Mat4) -> Opt
     Some((vertices, indices))
 }
 
-fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4) -> (GpuMesh, u64) {
+/// Faixas de índices `(início, quantidade)` da entidade cujo material hospeda grama.
+fn grass_ranges(scene: &SceneSnapshot, extra_materials: &[SceneMaterial], entity: &SceneEntity, mesh: &render_core::scene::SceneMesh) -> Vec<(u32, u32)> {
+    let grama = |m: Option<&SceneMaterial>| m.is_some_and(|m| render_core::grass_params_from_override(scene.overrides.get(&m.id)).is_some());
+    let fallback = effective_material(scene, extra_materials, entity);
+    let total = if mesh.indices.is_empty() {
+        mesh.positions.len() / 3
+    } else {
+        mesh.indices.len()
+    } as u32;
+    if mesh.groups.is_empty() {
+        return if grama(fallback) { vec![(0, total)] } else { Vec::new() };
+    }
+    mesh.groups
+        .iter()
+        .filter(|g| grama(g.material_id.as_deref().and_then(|id| material_by_id(scene, extra_materials, id)).or(fallback)))
+        .map(|g| (g.start.min(total), g.count.min(total - g.start.min(total))))
+        .collect()
+}
+
+fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4, gramado: &[(u32, u32)]) -> (GpuMesh, u64) {
     let vertex_count = mesh.positions.len() / 3;
     // Malha sem `normals` (ou com a contagem incompleta): normais planas do enrolamento. É o caso
     // dos blocos/cobertura exportados só com posições; o `+Z` fixo anterior deixava o teto com
@@ -598,6 +1106,8 @@ fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Ma
             (vertices, indices)
         }
     };
+    let (mut vertices, mut indices) = (vertices, indices);
+    crate::grass::smooth_ground(&mut vertices, &mut indices, gramado);
     let index_count = indices.len() as u32;
     let vertex_bytes = bytemuck::cast_slice(&vertices);
     let index_bytes = bytemuck::cast_slice(&indices);
@@ -684,37 +1194,107 @@ fn material_signature(material: Option<&SceneMaterial>, config: MaterialUploadCo
     match material {
         None => 0_u8.hash(&mut hasher),
         Some(material) => {
+            use render_core::scene::{SceneAnisotropy, SceneOptics};
+            // Desestruturação completa para nenhum campo novo ficar de fora do deduplicador.
+            let SceneMaterial {
+                id,
+                name: _,
+                color,
+                gloss,
+                opacity,
+                metalness,
+                alpha_mode,
+                double_sided,
+                normal_scale,
+                textures,
+                texture_mapping,
+                uv_source,
+                emissive,
+                alpha_cutoff,
+                clearcoat,
+                clearcoat_roughness,
+                subsurface,
+                sheen,
+                anisotropy,
+                height_scale,
+                ior,
+                optics,
+            } = material;
             1_u8.hash(&mut hasher);
-            material.id.hash(&mut hasher);
-            material.color.hash(&mut hasher);
+            id.hash(&mut hasher);
+            color.hash(&mut hasher);
             for value in [
-                material.gloss,
-                material.opacity,
-                material.metalness,
-                material.normal_scale,
-                material.texture_mapping.scale_meters,
-                material.texture_mapping.rotation_deg,
-                material.texture_mapping.offset_meters[0],
-                material.texture_mapping.offset_meters[1],
+                *gloss,
+                *opacity,
+                *metalness,
+                *normal_scale,
+                *clearcoat,
+                *clearcoat_roughness,
+                *subsurface,
+                texture_mapping.scale_meters,
+                texture_mapping.rotation_deg,
+                texture_mapping.offset_meters[0],
+                texture_mapping.offset_meters[1],
             ] {
                 value.to_bits().hash(&mut hasher);
             }
-            material.alpha_mode.as_str().hash(&mut hasher);
-            material.uv_source.as_str().hash(&mut hasher);
-            material.double_sided.hash(&mut hasher);
-            material.texture_mapping.repeat.hash(&mut hasher);
-            material.texture_mapping.variation.hash(&mut hasher);
-            for texture in &material.textures {
+            alpha_mode.as_str().hash(&mut hasher);
+            uv_source.as_str().hash(&mut hasher);
+            double_sided.hash(&mut hasher);
+            texture_mapping.repeat.hash(&mut hasher);
+            texture_mapping.variation.hash(&mut hasher);
+            for texture in textures {
                 texture.slot.as_str().hash(&mut hasher);
                 texture.texture_id.hash(&mut hasher);
             }
-            // 1.3: emissivo e limiar de mask entram no cache (mudança reconstrói o material).
-            if let Some(emissive) = &material.emissive {
+            if let Some(emissive) = emissive {
                 emissive.color.hash(&mut hasher);
                 emissive.intensity.to_bits().hash(&mut hasher);
             }
-            material.alpha_cutoff.map(f32::to_bits).hash(&mut hasher);
-            material.ior.map(f32::to_bits).hash(&mut hasher);
+            alpha_cutoff.map(f32::to_bits).hash(&mut hasher);
+            height_scale.map(f32::to_bits).hash(&mut hasher);
+            ior.map(f32::to_bits).hash(&mut hasher);
+            if let Some(sh) = sheen {
+                1_u8.hash(&mut hasher);
+                sh.color.hash(&mut hasher);
+                sh.roughness.to_bits().hash(&mut hasher);
+                sh.intensity.to_bits().hash(&mut hasher);
+            } else {
+                0_u8.hash(&mut hasher);
+            }
+            if let Some(SceneAnisotropy { strength, rotation_deg }) = anisotropy {
+                1_u8.hash(&mut hasher);
+                strength.to_bits().hash(&mut hasher);
+                rotation_deg.to_bits().hash(&mut hasher);
+            } else {
+                0_u8.hash(&mut hasher);
+            }
+            if let Some(SceneOptics {
+                diffuse_transmission,
+                absorption,
+                ripple,
+            }) = optics
+            {
+                1_u8.hash(&mut hasher);
+                diffuse_transmission.to_bits().hash(&mut hasher);
+                if let Some(a) = absorption {
+                    1_u8.hash(&mut hasher);
+                    a.color.hash(&mut hasher);
+                    a.distance.to_bits().hash(&mut hasher);
+                } else {
+                    0_u8.hash(&mut hasher);
+                }
+                if let Some(r) = ripple {
+                    1_u8.hash(&mut hasher);
+                    r.amplitude.to_bits().hash(&mut hasher);
+                    r.wavelength.to_bits().hash(&mut hasher);
+                    r.phase.to_bits().hash(&mut hasher);
+                } else {
+                    0_u8.hash(&mut hasher);
+                }
+            } else {
+                0_u8.hash(&mut hasher);
+            }
         }
     }
     hasher.finish()
@@ -890,6 +1470,42 @@ mod tests {
         // Sem mudança de campo, a assinatura é estável (cache continua valendo).
         assert_eq!(base, material_signature(Some(&material.clone()), cfg, ext));
         assert_ne!(base, material_signature(None, cfg, ext));
+
+        // Fatores ópticos e estendidos também diferenciam assinaturas (sem colisão no deduplicador).
+        use render_core::scene::{SceneAbsorption, SceneAnisotropy, SceneOptics, SceneRipple};
+        let mut sss = material.clone();
+        sss.subsurface = 0.4;
+        assert_ne!(base, material_signature(Some(&sss), cfg, ext), "subsurface");
+
+        let mut ior = material.clone();
+        ior.ior = Some(1.33);
+        assert_ne!(base, material_signature(Some(&ior), cfg, ext), "ior");
+
+        let mut height = material.clone();
+        height.height_scale = Some(0.02);
+        assert_ne!(base, material_signature(Some(&height), cfg, ext), "height_scale");
+
+        let mut aniso = material.clone();
+        aniso.anisotropy = Some(SceneAnisotropy {
+            strength: 0.5,
+            rotation_deg: 15.0,
+        });
+        assert_ne!(base, material_signature(Some(&aniso), cfg, ext), "anisotropy");
+
+        let mut optics = material.clone();
+        optics.optics = Some(SceneOptics {
+            diffuse_transmission: 0.5,
+            absorption: Some(SceneAbsorption {
+                color: "#88ccff".to_owned(),
+                distance: 1.5,
+            }),
+            ripple: Some(SceneRipple {
+                amplitude: 0.01,
+                wavelength: 0.35,
+                phase: 0.25,
+            }),
+        });
+        assert_ne!(base, material_signature(Some(&optics), cfg, ext), "optics");
     }
 
     #[test]

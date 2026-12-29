@@ -43,7 +43,7 @@ describe('telhado: captura e prioridade (A8)', () => {
     expect(ctx.store.project.elements[selected[0]!]?.kind).toBe('wall');
   });
 
-  it('telhado só se seleciona pela borda (como no Revit): o interior não seleciona', () => {
+  it('telhado só se seleciona pela borda: o interior não seleciona', () => {
     const ctx = withRoof();
     ctx.env.setSelection([]);
     const sel = tool('select', ctx.env);

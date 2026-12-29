@@ -1,7 +1,7 @@
 import { add, dist, sagFromThreePoints, sub, type Vec2 } from '@hestia/geom';
 import { ceilingOutline, frameOfWall } from '@hestia/engine';
 import {
-  beamMidPoint, findColumnType, findFootingType, formatQuantity, isBeam, isCeiling, isColumn, isFloor, isFooting, isRoof, isSlab,
+  beamMidPoint, findColumnType, findFootingType, formatQuantity, isBeam, isCeiling, isColumn, isFloor, isFooting, isPile, isRoof, isSlab,
   isWall, levelRoomSeparators, roomSeparatorIssue, unitsOf, type Command, type Id, type Project,
 } from '@hestia/model';
 import type { InferContext } from './infer.ts';
@@ -45,6 +45,8 @@ export interface GripHold {
   drag(p: PointerInfo, snap: (extra: Partial<InferContext>) => Vec2): PreviewItem[];
   /** Ao soltar: grava a mudança; sem arrasto, um vértice de contorno vai para o foco. */
   release(p: PointerInfo, setFocus: (f: GripFocus) => void): void;
+  /** Distância digitada (Enter) durante o arraste: a alça grava o valor na direção atual. `false` recusa o número. */
+  type?(text: string): boolean;
 }
 
 /**
@@ -317,10 +319,10 @@ const railingGrip: GripProvider = (env, at) => {
   return g ? railingHold(env, g) : null;
 };
 
-import { beamGrip, columnGrip, columnRotationHandle, footingGrip, footingRotationHandle } from './structuralPick.ts';
+import { beamGrip, columnGrip, columnRotationHandle, footingGrip, footingRotationHandle, pileGrip } from './structuralPick.ts';
 
 /** Registro de provedores de alça, em ordem de prioridade (o primeiro que acerta vence). */
-export const gripProviders: GripProvider[] = [roomSeparatorGrip, sectionMarkGrip, gridGripProvider, wallGrip, columnGrip, beamGrip, footingGrip, spiralGrip, stairFreeGrip, stairGrip, rampGrip, railingGrip, floorGrip, slabGrip, roofGrip, ceilingGrip];
+export const gripProviders: GripProvider[] = [roomSeparatorGrip, sectionMarkGrip, gridGripProvider, wallGrip, columnGrip, beamGrip, footingGrip, pileGrip, spiralGrip, stairFreeGrip, stairGrip, rampGrip, railingGrip, floorGrip, slabGrip, roofGrip, ceilingGrip];
 
 /** Prévias extras das alças (cada uma devolve os itens desenhados quando a seleção está ociosa), acrescentadas pelo app. */
 export const previasDeAlcas: Array<(env: ToolEnv) => PreviewItem[]> = [];
@@ -378,6 +380,10 @@ export function ringHandlePreview(p: Project, sel: Id[], focus: GripFocus | null
     const r = Math.max(0.6, ((type?.length ?? 1.0) / 2) + 0.3);
     const rotPt = footingRotationHandle(f, r);
     items.push({ kind: 'point', at: f.at }, { kind: 'point', at: rotPt }, { kind: 'line', a: f.at, b: rotPt, dashed: true });
+    return items;
+  }
+  if (isPile(f)) {
+    items.push({ kind: 'point', at: f.at });
     return items;
   }
   if (!(isFloor(f) || isSlab(f) || isRoof(f))) return items;

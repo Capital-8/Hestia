@@ -1,4 +1,4 @@
-import { isColumn, isFooting, isRamp, isStair, isWall, type Id } from '@hestia/model';
+import { footingTypeMap, isColumn, isElementoEstrutural, isFooting, isRamp, isStair, isWall, makeColumnSectionView, pileTypeMap, temArmaduraDefinida, type Id } from '@hestia/model';
 import {
   criarGuardaCorpoDeEscada, criarGuardaCorpoDeRampa, mensagensDeGuardaCorpo, placeFootingsAtColumns, type ToolEnv,
 } from '@hestia/tools';
@@ -6,7 +6,17 @@ import { pedirAlerta } from '../../../editor/alertaPrompt.ts';
 import { editor } from '../../../editor/controller.ts';
 import { t as translate, useI18n } from '../../../editor/i18n.ts';
 import { useUi } from '../../../editor/state.ts';
+import { alternarArmaduras, alternarIsolamentoArmaduras, getModoArmaduras } from '../../../editor/armadurasVisiveis.ts';
+import { abrirTabelaFerros } from '../../../ui/tabelaFerros/tabelaFerrosStore.ts';
+import { abrirResumoAco } from '../../../ui/resumoAco/resumoAcoStore.ts';
+import { acaoEtiquetarArmaduras } from '../../../editor/armaduraChamadas.ts';
+import { criarPranchaDetalhamento } from '../../../editor/pranchaDetalhamento.ts';
+import { abrirDetalhamentoDaSelecao, elementoDetalhavelDe } from '../../../editor/detalhamentoAcoes.ts';
+import { activateView } from '../../../editor/viewTabActions.ts';
+import { numerarMarcasEstruturais } from '../../../editor/marcasEstruturais.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
+import { escolherTipoLajeEstrutural } from '../../../editor/lajeEstrutural.ts';
+import { ativarNegativaApoio, desativarNegativaApoio, useNegativaApoio } from '../../../editor/negativaApoio.ts';
 import { t } from '../model.ts';
 import { ctxNow, type ActionDef } from './ctx.ts';
 import { openDialog, rampsIn, stairsIn, typeDialogFor, wallsIn } from './helpers.ts';
@@ -90,6 +100,45 @@ export const structureActions = {
   },
   // Ferramentas interativas: o clique arma a colocação (pilar, viga, sapata). As ações `pilar.criar`,
   // `viga.criar` e `sapata.criar` são do agente e recebem a geometria pronta; não substituem o clique.
+  armaduraNegativa: {
+    label: t('Armadura negativa da laje', 'Slab negative reinforcement'),
+    icon: 'rebar',
+    hint: t(
+      'Ajusta a armadura negativa da laje sobre a viga entre lajes ou na borda engastada do balanço: barras de cima que cruzam a viga; não altera a armadura da viga.',
+      'Adjusts the slab negative reinforcement over the beam between slabs or on the fixed cantilever edge: top bars crossing the beam; does not change the beam reinforcement.',
+    ),
+    run: () => {
+      if (useNegativaApoio.getState().ativo) {
+        desativarNegativaApoio();
+        return;
+      }
+      editor.setTool('select');
+      ativarNegativaApoio();
+    },
+    pressed: () => useNegativaApoio.getState().ativo,
+    disabled: (c) => (c.view === 'sheet' || c.view === 'face' || c.view === 'detalhe' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
+  lajeEstrutural: {
+    label: t('Laje estrutural', 'Structural slab'),
+    icon: 'slab',
+    hint: t('Desenha uma laje estrutural com um tipo estrutural, no mesmo modo de contorno da ferramenta Laje.', 'Draws a structural slab with a structural type, in the same outline mode as the Slab tool.'),
+    shortcut: 'slab',
+    run: () => {
+      const ui = useUi.getState();
+      // Com um esboço aberto ou na planta de área, a mesma recusa das demais ferramentas vale antes de criar o tipo.
+      if (editor.perimetro.ativo || (ui.planKind === 'area' && ui.view !== '3d')) {
+        editor.setTool('slab');
+        return;
+      }
+      const lang = useI18n.getState().lang;
+      const escolhido = escolherTipoLajeEstrutural(editor.store, lang, ui.options.slabTypeId);
+      if (ui.options.slabTypeId !== escolhido.typeId) {
+        useUi.setState((s) => ({ options: { ...s.options, slabTypeId: escolhido.typeId } }));
+      }
+      editor.setTool('slab');
+    },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
   column: {
     label: t('Pilar', 'Column'),
     icon: 'column',
@@ -109,6 +158,32 @@ export const structureActions = {
     icon: 'footing',
     hint: t('Insere uma sapata isolada sob um pilar ou livre no projeto.', 'Places an isolated footing under a column or free in the project.'),
     run: () => editor.setTool('footing'),
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
+  bloco: {
+    label: t('Bloco', 'Pile cap'),
+    icon: 'footing',
+    hint: t('Coloca um bloco sob estaca com o tipo de bloco e abre o editor do tipo.', 'Places a pile cap with the pile cap type and opens the type editor.'),
+    run: () => {
+      const tipos = Object.values(footingTypeMap(editor.project));
+      const id = (tipos.find((ft) => ft.shape === 'blocoEstaca') ?? tipos[0])?.id ?? 'ft_bloco_80x80';
+      useUi.setState((s) => ({ options: { ...s.options, footingTypeId: id } }));
+      editor.setTool('footing');
+      useUi.setState({ dialog: 'footingType', dialogArg: id });
+    },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
+  estaca: {
+    label: t('Estaca', 'Pile'),
+    icon: 'footing',
+    hint: t('Coloca uma estaca isolada com o tipo de estaca e abre o editor do tipo.', 'Places a standalone pile with the pile type and opens the type editor.'),
+    run: () => {
+      const tipos = Object.values(pileTypeMap(editor.project));
+      const id = tipos[0]?.id ?? 'pt_conc_30';
+      useUi.setState((s) => ({ options: { ...s.options, pileTypeId: id } }));
+      editor.setTool('pile');
+      useUi.setState({ dialog: 'pileType', dialogArg: id });
+    },
     disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
   },
   structuralEditType: {
@@ -155,6 +230,105 @@ export const structureActions = {
       return hasStructural ? false : t('Selecione pilares ou sapatas para girar.', 'Select columns or footings to rotate.');
     },
   },
+  armaduras: {
+    label: t('Mostrar armaduras', 'Show reinforcement'),
+    labelOn: t('Ocultar armaduras', 'Hide reinforcement'),
+    icon: 'rebar',
+    hint: t('Liga ou desliga a visualização nativa das armaduras no 3D e nos cortes/elevações 2D (sobreposta ao desenho).', 'Turns the native reinforcement preview on or off in 3D and 2D sections/elevations (overlaid on the drawing).'),
+    run: () => { alternarArmaduras(); },
+    pressed: () => getModoArmaduras() !== 'off',
+  },
+  isolarArmaduras: {
+    label: t('Isolar armaduras', 'Isolate reinforcement'),
+    icon: 'isolate',
+    hint: t('Mostra só as barras de armadura no 3D e nos cortes/elevações 2D, escondendo o desenho normal (sem alterar o projeto).', 'Shows only the reinforcement bars in 3D and 2D sections/elevations, hiding the normal drawing (without changing the project).'),
+    run: () => { alternarIsolamentoArmaduras(); },
+    pressed: () => getModoArmaduras() === 'isolar',
+  },
+  numerarMarcasEstruturais: {
+    label: t('Numerar marcas', 'Number marks'),
+    icon: 'tag',
+    hint: t('Preenche as marcas estruturais vazias dos elementos selecionados (P1, V2, S1…) mantendo a unicidade por tipo de elemento.', 'Fills empty structural marks on selected elements (P1, V2, S1…) keeping them unique per element kind.'),
+    run: () => { numerarMarcasEstruturais(); },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
+  renumerarMarcasEstruturais: {
+    label: t('Renumerar marcas…', 'Renumber marks…'),
+    icon: 'tag',
+    hint: t('Abre o diálogo de renumeração automática das marcas estruturais por convenção, com prévia e respeito às marcas fixas.', 'Opens the dialog to renumber structural marks by convention, with preview and fixed mark protection.'),
+    run: () => { useUi.setState({ dialog: 'renumerarMarcas', dialogArg: null }); },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
+  tabelaFerros: {
+    label: t('Tabela de ferros', 'Rebar schedule'),
+    icon: 'rebar',
+    hint: t('Abre a lista de posições N por elemento, o resumo de aço, a exportação CSV e a colocação da tabela na prancha.', 'Opens the N position list per element, the steel summary, CSV export and placing the schedule on a sheet.'),
+    run: () => { abrirTabelaFerros(); },
+  },
+  resumoAco: {
+    label: t('Resumo de aço', 'Steel summary'),
+    icon: 'rebar',
+    hint: t('Abre o resumo de aço do projeto: peso total e por bitola das armaduras que você montou.', 'Opens the project steel summary: total and per bar size weight of the reinforcement you defined.'),
+    run: () => { abrirResumoAco(); },
+  },
+  abrirDetalhamento: {
+    label: t('Abrir detalhamento', 'Open detailing'),
+    icon: 'detail',
+    hint: t('Abre a aba de detalhamento da peça selecionada: elevação, seções, barras desdobradas e tabela de ferros.', 'Opens the detailing tab of the selected element: elevation, sections, bent bar shapes and bar schedule.'),
+    run: () => { abrirDetalhamentoDaSelecao(editor.project, useUi.getState().selection); },
+    disabled: (c) => (elementoDetalhavelDe(c.p, c.selection) ? false : t('Selecione um elemento estrutural.', 'Select a structural element.')),
+  },
+  pranchaDetalhamento: {
+    label: t('Criar prancha de detalhamento', 'Create detailing sheet'),
+    icon: 'sheet',
+    hint: t('Monta as pranchas por tipo e pavimento (fundação, pilares, vigas e lajes) com o detalhamento de cada peça, peças iguais num desenho só, a tabela de ferros e o resumo de aço. Sem cálculo nem verificação de norma.', 'Builds the sheets by type and level (foundation, columns, beams and slabs) with each element detail, equal elements in a single drawing, the bar schedules and the steel summary. No calculation or code checking.'),
+    run: () => {
+      const lang = useI18n.getState().lang;
+      try {
+        const st = useUi.getState();
+        const ids = st.selection.filter((id) => {
+          const e = editor.project.elements[id];
+          return !!e && isElementoEstrutural(e) && (e.kind === 'slab' || temArmaduraDefinida(editor.project, e));
+        });
+        if (st.selection.length > 0 && ids.length === 0) throw new Error(translate(lang, 'dph_err_none'));
+        const r = criarPranchaDetalhamento(editor.store, ids.length > 0 ? { ids } : {});
+        activateView({ kind: 'sheet', sheetId: r.sheetId });
+        useUi.setState({ status: r.viewports > 0 ? { key: 'dph_status_created', args: { n: r.viewports } } : { key: 'det031_ja_na_prancha' } });
+      } catch (e) {
+        useUi.setState({ status: e instanceof Error ? e.message : translate(lang, 'dph_err_no_space') });
+      }
+    },
+  },
+  etiquetarArmaduras: {
+    label: t('Etiquetar armaduras', 'Tag reinforcement'),
+    icon: 'rebar',
+    hint: t(
+      'Cria as chamadas de cada posição N (quantidade, bitola, espaçamento e comprimento) e as cotas de cobrimento e espaçamento na vista ativa. Etiqueta os elementos selecionados ou, sem seleção estrutural, todas as armaduras da vista.',
+      'Creates the callouts for each N position (quantity, bar size, spacing and length) and the cover and spacing dimensions in the active view. Tags the selected elements or, with no structural selection, every reinforcement in the view.',
+    ),
+    run: () => { acaoEtiquetarArmaduras(); },
+    disabled: (c) => (c.view === 'sheet' || c.view === '3d' || c.view === 'face' ? t('Não vale para pranchas nem para a vista 3D.', 'Not available for sheets or the 3D view.') : false),
+  },
+  columnSection: {
+    label: t('Seção horizontal de pilar', 'Horizontal column section'),
+    icon: 'column',
+    hint: t('Cria uma vista opcional de seção horizontal do pilar selecionado (detalhe 1:20 com cotas de cobrimento).', 'Creates an optional horizontal section view of the selected column (1:20 detail with cover dimensions).'),
+    run: () => {
+      const c = ctxNow();
+      const col = c.selection.map((id) => c.p.elements[id]).find(isColumn) ?? Object.values(c.p.elements).find(isColumn);
+      const lang = useI18n.getState().lang;
+      if (!col) {
+        useUi.setState({ status: translate(lang, 'str_column_section_none') });
+        return;
+      }
+      const view = makeColumnSectionView(c.p, col.id, { lang });
+      if (!view) return;
+      editor.store.exec({ type: 'addView', view }, translate(lang, 'str_column_section_undo'));
+      editor.openSection(view.id);
+      useUi.setState({ status: translate(lang, 'str_column_section_created') });
+    },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
   footingAtColumns: {
     label: t('Nos pilares', 'At Columns'),
     icon: 'footing',
@@ -175,7 +349,7 @@ export const structureActions = {
     },
   },
 } satisfies Record<
-  'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
-  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns',
+  'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'lajeEstrutural' | 'armaduraNegativa' | 'column'
+  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'numerarMarcasEstruturais' | 'renumerarMarcasEstruturais' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras' | 'abrirDetalhamento',
   ActionDef
 >;

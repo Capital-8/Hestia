@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- visibilidade, tons, apresentação, bloqueio de edição, Hide/Reveal e temporários no mesmo dono. */
-import { efeitosDoFiltro, filtroDaVista, membrosDoSistema } from '@hestia/engine';
-import { apresentacaoDaCategoria, categoriaDoElemento, categoriasPorDisciplina, DEFAULT_DISCIPLINE, disciplineOfElement, planHiddenOf, planOf, podeEditar, tomDaCategoria, type Apresentacao, type Discipline, type GraphicsCategory, type Id, type PlanView, type Project, type Tone, type ViewGraphics, type ViewHiddenTarget, type ViewHidden } from '@hestia/model';
+import { efeitosDoFiltro, filtroDaVista, membrosDoSistema, type ContextoDoFiltro } from '@hestia/engine';
+import { apresentacaoDaCategoria, categoriaDoElemento, categoriasPorDisciplina, DEFAULT_DISCIPLINE, disciplineOfElement, ehCategoriaDeArquitetura, familiaComSimboloDePlanta, familiaDaBiblioteca, isComponent, planHiddenOf, planOf, podeEditar, tomDaCategoria, type Apresentacao, type Discipline, type GraphicsCategory, type Id, type PlanView, type Project, type Tone, type ViewGraphics, type ViewHiddenTarget, type ViewHidden } from '@hestia/model';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
 import { planViewIdDe, visibilityKeyOfFields } from './viewIdentity.ts';
@@ -26,7 +26,7 @@ export function visibilityKeyOf(st: ViewState): string | null {
 
 /** Vista alvo de ocultação permanente para o estado atual; null na prancha ou sem vista. */
 export function viewHiddenTargetOf(st: ViewState): ViewHiddenTarget | null {
-  if (st.view === 'sheet' || st.view === 'face') return null;
+  if (st.view === 'sheet' || st.view === 'face' || st.view === 'detalhe') return null;
   if (st.view === '3d') return st.view3dViewId ? { kind: 'view3d', viewId: st.view3dViewId } : { kind: '3d' };
   if (st.view === 'section') return st.sectionId ? { kind: 'section', viewId: st.sectionId } : null;
   if (st.planKind === 'area') return st.areaPlanId ? { kind: 'area', planId: st.areaPlanId } : null;
@@ -230,6 +230,8 @@ function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined): Tons
   if (guardado) return guardado;
   const hidden = new Set<Id>();
   const halftone = new Set<Id>();
+  const arquitetura = plano.discipline === 'arquitetura';
+  const loucaComSimbolo = new Map<string, boolean>();
   for (const e of Object.values(p.elements)) {
     const categoria = categoriaDoElemento(e, p);
     if (categoria === null) continue;
@@ -237,7 +239,18 @@ function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined): Tons
     if (disciplina === 'geral') continue;
     const tom = tomDaCategoria(p, plano, categoria, disciplina);
     if (tom === 'hidden') hidden.add(e.id);
-    else if (tom === 'halftone') halftone.add(e.id);
+    else if (tom === 'halftone') {
+      if (arquitetura && isComponent(e)) {
+        let dispensa = loucaComSimbolo.get(e.familyId);
+        if (dispensa === undefined) {
+          const familia = p.componentFamilies?.[e.familyId] ?? familiaDaBiblioteca(e.familyId);
+          dispensa = ehCategoriaDeArquitetura(familia?.categoria) && familiaComSimboloDePlanta(familia);
+          loucaComSimbolo.set(e.familyId, dispensa);
+        }
+        if (dispensa) continue;
+      }
+      halftone.add(e.id);
+    }
   }
   const resultado = { hidden, halftone, apresentacoes };
   cache.plantas.set(chave, resultado);
@@ -285,6 +298,11 @@ type EstadoDaVista = ReturnType<typeof useUi.getState>;
  */
 let ultimaVisibilidade: { p: Project; chave: readonly unknown[]; resultado: ViewVisibilitySets } | null = null;
 
+/** Solta o último projeto memorizado pela visibilidade (troca/fechamento de projeto). */
+export function limparVisibilidadeMemo(): void {
+  ultimaVisibilidade = null;
+}
+
 const chaveDaVista = (st: EstadoDaVista): readonly unknown[] => [st.view, st.planKind, st.levelId, st.areaPlanId, st.sectionId, st.planViewId, st.view3dViewId, st.viewTemp, st.liberarEdicao, st.edicaoSistema];
 
 export function visibilityOf(p: Project, st: EstadoDaVista): ViewVisibilitySets {
@@ -294,6 +312,12 @@ export function visibilityOf(p: Project, st: EstadoDaVista): ViewVisibilitySets 
   const resultado = calcularVisibilidade(p, st);
   ultimaVisibilidade = { p, chave, resultado };
   return resultado;
+}
+
+/** Contexto do filtro da vista ativa: a planta de disciplina preventivo aplica a regra do equipamento com chamada. */
+function contextoDoFiltroDaVista(p: Project, st: EstadoDaVista): ContextoDoFiltro | undefined {
+  if (st.view !== 'plan' || st.planKind === 'area' || st.planKind === 'roof') return undefined;
+  return disciplinaDaVistaAtiva(p, st) === 'preventivo' ? { plantaPreventivo: true } : undefined;
 }
 
 /** Filtro de sistemas da vista ativa (ficha M60): planta padrão ou de disciplina, corte/elevação, 3D padrão ou salvo. Planta de área não tem. */
@@ -357,7 +381,7 @@ function calcularVisibilidade(p: Project, st: EstadoDaVista): ViewVisibilitySets
   }
   // Filtro de sistemas (ficha M60): o que o filtro da vista oculta some como qualquer outro oculto (não seleciona, não dá snap); o meio-tom
   // entra no conjunto de meio-tom da planta. Sem filtro, nada muda.
-  const porSistema = efeitosDoFiltro(p, filtroDeSistemasDaVista(p, st));
+  const porSistema = efeitosDoFiltro(p, filtroDeSistemasDaVista(p, st), contextoDoFiltroDaVista(p, st));
   if (porSistema.ocultos.size > 0) {
     const jaOculto = new Set(baseHidden);
     for (const id of porSistema.ocultos) if (!jaOculto.has(id)) baseHidden.push(id);

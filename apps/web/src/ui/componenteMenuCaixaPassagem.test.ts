@@ -11,7 +11,7 @@ import { comComponente, ID_CAIXA_PASSAGEM_AQUI } from './componenteMenu.ts';
 
 const RIGIDO = 'fam_eletrica_tubo_corte';
 const CORRUGADO = 'fam_eletroduto_corrugado_amarelo';
-const ESG = 'fam_krona_esgoto_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
 const CAIXA = 'fam_eletrica_caixa_4x4';
 
 const ctxCom = (kinds: string[], lang: 'pt' | 'en' = 'pt'): ContextMenuCtx => ({

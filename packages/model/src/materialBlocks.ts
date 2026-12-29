@@ -1,3 +1,4 @@
+import { superficiePadraoDoMaterial, type PadraoSuperficie, type TamanhoPeca } from './materialSuperficie.ts';
 import type { HatchKind, Material } from './types.ts';
 
 /**
@@ -21,6 +22,8 @@ export interface MaterialIdentidade {
 export interface PadraoCor {
   padrao?: HatchKind;
   cor?: string;
+  /** Tamanho real da peça (metros): padrão de modelo (tamanho real), distinto do de papel. Aditivo. */
+  tamanho?: TamanhoPeca;
 }
 
 export interface CamadasGraficas {
@@ -138,6 +141,8 @@ export interface MaterialTermico {
 export interface CamadaEfetiva {
   padrao: HatchKind;
   cor: string | undefined;
+  /** Tamanho real em metros quando o padrão tem peça/trama (ou foi escolhido pelo usuário). */
+  tamanho?: TamanhoPeca;
 }
 
 export interface MaterialEfetivo {
@@ -152,8 +157,12 @@ const corOu = (c: string | undefined, reserva: string): string => (c !== undefin
 const corOuNada = (c: string | undefined): string | undefined => (c !== undefined && HEX.test(c) ? c : undefined);
 const unit = (n: number | undefined, reserva: number): number => (typeof n === 'number' && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : reserva);
 
-function camada(c: PadraoCor | undefined, padraoReserva: HatchKind): CamadaEfetiva {
-  return { padrao: c?.padrao ?? padraoReserva, cor: corOuNada(c?.cor) };
+function camada(c: PadraoCor | undefined, padraoReserva: HatchKind, tamanhoReserva?: TamanhoPeca): CamadaEfetiva {
+  const padrao = c?.padrao ?? padraoReserva;
+  const out: CamadaEfetiva = { padrao, cor: corOuNada(c?.cor) };
+  const tamanho = c?.tamanho ?? (padrao === 'none' ? undefined : tamanhoReserva);
+  if (tamanho) out.tamanho = { larguraM: tamanho.larguraM, alturaM: tamanho.alturaM };
+  return out;
 }
 
 function fundo(c: PadraoCor | undefined, corReserva: string): { padrao: HatchKind; cor: string } {
@@ -172,13 +181,18 @@ export function materialEfetivo(m: Material): MaterialEfetivo {
   const usarRender = g?.sombreamento?.usarAparenciaRender ?? false;
   // Com `usarAparenciaRender`, o sombreamento acompanha a aparência; senão cai em color/opacity (comportamento anterior).
   const sombCor = corOu(g?.sombreamento?.cor, usarRender ? corOu(a?.cor, m.color) : m.color);
+  // Superfície: escolha explícita em graficos.superficie vence; sem ela, a decisão única do material (nunca a hachura de corte).
+  const supPadrao: PadraoSuperficie = superficiePadraoDoMaterial(m);
   return {
     sombreamento: {
       cor: sombCor,
       transparencia: unit(g?.sombreamento?.transparencia, 1 - (usarRender ? unit(a?.opacidade, m.opacity) : m.opacity)),
       usarAparenciaRender: usarRender,
     },
-    superficie: { primeiroPlano: camada(g?.superficie?.primeiroPlano, m.hatch), planoDeFundo: fundo(g?.superficie?.planoDeFundo, sombCor) },
+    superficie: {
+      primeiroPlano: camada(g?.superficie?.primeiroPlano, supPadrao.padrao, supPadrao.tamanho),
+      planoDeFundo: fundo(g?.superficie?.planoDeFundo, sombCor),
+    },
     corte: { primeiroPlano: camada(g?.corte?.primeiroPlano, m.hatch), planoDeFundo: fundo(g?.corte?.planoDeFundo, sombCor) },
     aparencia: {
       cor: corOu(a?.cor, m.color),
@@ -190,7 +204,18 @@ export function materialEfetivo(m: Material): MaterialEfetivo {
   };
 }
 
-const HATCHES: ReadonlySet<string> = new Set(['solid', 'diagonal', 'cross', 'dots', 'gesso', 'none', 'brick', 'concrete', 'timber', 'insulation', 'earth', 'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'horizontal', 'vertical', 'fill', 'grass', 'glass']);
+const HATCHES: ReadonlySet<string> = new Set(['solid', 'diagonal', 'cross', 'dots', 'gesso', 'none', 'brick', 'concrete', 'timber', 'insulation', 'earth', 'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'horizontal', 'vertical', 'fill', 'grass', 'glass', 'aluminum', 'water', 'tileGrid', 'planks']);
+
+/** Tamanho real (m) de uma peça do padrão: largura e altura positivas e finitas; inválido é descartado. */
+function limpaTamanho(raw: unknown): TamanhoPeca | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const larguraM = o.larguraM;
+  const alturaM = o.alturaM;
+  if (typeof larguraM !== 'number' || !Number.isFinite(larguraM) || larguraM <= 0) return undefined;
+  if (typeof alturaM !== 'number' || !Number.isFinite(alturaM) || alturaM <= 0) return undefined;
+  return { larguraM, alturaM };
+}
 
 function limpaCamada(c: unknown): PadraoCor | undefined {
   if (!c || typeof c !== 'object') return undefined;
@@ -198,6 +223,8 @@ function limpaCamada(c: unknown): PadraoCor | undefined {
   const out: PadraoCor = {};
   if (typeof o.padrao === 'string' && HATCHES.has(o.padrao)) out.padrao = o.padrao as HatchKind;
   if (typeof o.cor === 'string' && HEX.test(o.cor)) out.cor = o.cor;
+  const tamanho = limpaTamanho(o.tamanho);
+  if (tamanho) out.tamanho = tamanho;
   return Object.keys(out).length ? out : undefined;
 }
 

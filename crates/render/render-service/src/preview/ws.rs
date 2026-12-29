@@ -70,7 +70,8 @@ pub fn encode(frame_id: u32, geometry: Geometry, pixels: &[u8]) -> Result<Vec<u8
     if payload > MAX_BINARY_FRAME_BYTES {
         return Err(WsError::TooLarge);
     }
-    let mut bytes = Vec::with_capacity(PROTOCOL_HEADER_BYTES + payload);
+    let folga = if crate::medida_quadro::ATIVA { crate::medida_quadro::BYTES_SUFIXO } else { 0 };
+    let mut bytes = Vec::with_capacity(PROTOCOL_HEADER_BYTES + payload + folga);
     bytes.extend_from_slice(&MAGIC);
     bytes.push(VERSION);
     bytes.push(KIND_PREVIEW);
@@ -124,6 +125,14 @@ impl WsSink {
         let mut latest = self.latest.lock().unwrap_or_else(|envenenado| envenenado.into_inner());
         if latest.replace(bytes).is_some() {
             self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Anota o quadro ainda não retirado com as medidas (campos opcionais).
+    pub fn anotar_pendente(&self, medida: &crate::medida_quadro::MedidaQuadro) {
+        let mut latest = self.latest.lock().unwrap_or_else(|envenenado| envenenado.into_inner());
+        if let Some(bytes) = latest.as_mut() {
+            crate::medida_quadro::anotar(bytes, medida);
         }
     }
 

@@ -8,7 +8,7 @@
 Model once and generate floor plans, sections, elevations, schedules, sheets and renders. In the browser or on desktop.
 
 [![Version](https://img.shields.io/github/v/release/engdennylsonsantos-cloud/Hestia?color=b5523a)](https://github.com/engdennylsonsantos-cloud/Hestia/releases/latest)
-[![MIT License](https://img.shields.io/github/license/engdennylsonsantos-cloud/Hestia?color=555)](LICENSE)
+[![AGPL-3.0 License](https://img.shields.io/github/license/engdennylsonsantos-cloud/Hestia?color=555)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/engdennylsonsantos-cloud/Hestia?style=flat&color=555)](https://github.com/engdennylsonsantos-cloud/Hestia/stargazers)
 [![Sponsor on GitHub](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/engdennylsonsantos-cloud)
 [![Buy me a coffee](https://img.shields.io/badge/support-Buy%20Me%20a%20Coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/dennylsonsantos)
@@ -22,7 +22,16 @@ English · [Português](README.pt-BR.md)
 
 <br>
 
-<img src="docs/imagens/0.2.9/render-dia.jpg" alt="Daytime architectural render in Hestia 0.2.9" width="820">
+<table>
+  <tr>
+    <td><a href="https://www.hestiabim.com/#ifc-validado"><img src="docs/imagens/0.3.0/ifc.png" alt="IFC" width="150"></a></td>
+    <td align="left"><b>IFC4 export validated with no errors</b><br>5 of 5 files passed the buildingSMART validation service: 0 errors, 0 warnings<br><a href="https://www.hestiabim.com/#ifc-validado">See the reports</a></td>
+  </tr>
+</table>
+
+<br>
+
+<img src="docs/imagens/0.3.0/render-entardecer.jpg" alt="Sample house at dusk, rendered in Hestia 0.3.0" width="820">
 
 </div>
 
@@ -32,33 +41,37 @@ Hestia is open source BIM software built from scratch for residential design. A 
 
 The interface is available in **7 languages**: Portuguese, English, Spanish, German, French, Italian and Polish.
 
-## What's new in 0.2.9
+## What's new in 0.3.0
 
-- **Render, real moon and layered sky:** astronomical sun and moon positions, layered volumetric clouds, physical night rendering, water with ripples and caustics, translucent voil and fabrics, material eyedropper, sky reflections in glass and mirrors, ray-traced idle preview GI and adaptive-convergence captures.
-- **Direct 3D, section and elevation drawing:** unified snaps, 3-mode work plane (active level, face under cursor or another level), editable 3D temporary dimensions, segmented section cuts and automatic dimension chains.
-- **Complete pools, terrain and facade elements:** pools with beach entry, attached overflowing spa, terrain cut/fill platforms with slopes and textures, curtain walls with cell-fitted doors/windows and structural glass, sliding doors up to 6 leaves, brise slat panels and handrail-free glass railings.
-- **MEP systems by discipline:** Hydraulic, Electrical, Fire prevention and HVAC organization, unified rigid/flexible conduit routing, junction boxes, chained luminaires, basic residential electrical sizing (editable "check" values) and fire coverage tools.
-- **Parametric furniture and updated catalog:** table construction variants (pedestal, butterfly, turned/tapered/sabre legs), realistic upholstery and cloth folds, separated hardware cut lists, plus bathtubs, shower enclosures, floor-to-ceiling barbecue volumes, sun loungers, closet organizers and wine coolers.
-- **Customizable sheets and architectural critic:** visual title-block stamp editor, A0–A4/custom sheet templates, optional unitless dimensions, smaller section marks, discipline styles in PDF/vector export, and an 18-rule architectural plan critic.
+- **Structural detailing:** reinforcement modeled as real bars in columns, beams, slabs, footings, pile caps, stairs and ramps, with drawings, bar schedules and sheets. The program does not size the structure.
+- **Clearer 3D editing:** a selection outline that follows the element, move and copy by anchor points, a section box, and zoom that goes through walls.
+- **Plants and terrain:** trees, palms, shrubs, climbers and 3D grass, drawn in 3D, plan, section, elevation and render.
+- **Render:** a preview closer to the final image, faster opening, steadier light while you edit, and skies from 360° images.
+- **Electrical and fire safety:** panels assembled part by part, realistic devices, connection points in 3D, safety signs and the emergency plan.
+- **Pens by layer function:** one grid sets the line width of each layer function, with the same width at every scale on screen, in PDF and in DXF.
+- **Assistant and plugins:** furniture modeled from photos and dimensions (first version, needs your review) and a reviewed plugin catalog inside the program.
+- **License:** from this version on, Hestia is released under the GNU AGPL v3. It remains free.
 
-## Gallery (0.2.9)
+Full list in the [release notes](docs/releases/v0.3.0.md).
+
+## Gallery (0.3.0)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/render-dia.jpg" alt="Daytime render with layered sky"><br><sub><b>Daytime render:</b> layered volumetric sky, glass reflections and exterior materials.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/render-noite.jpg" alt="Nighttime render with real moon"><br><sub><b>Night render:</b> astronomical moon, 2700 K warm lighting and pool water caustics.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-rua.jpg" alt="Street view of the sample house"><br><sub><b>Street view:</b> sidewalk, trees and garden of the new sample project.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-fundos.jpg" alt="Backyard with pool"><br><sub><b>Backyard and pool:</b> deck, planted beds, 3D grass and water caustics.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/01-perspectiva-rua.jpg" alt="Street facade 3D perspective"><br><sub><b>Architecture in 3D:</b> two-story residence with a curtain wall, glass railings and a raised clerestory roof.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/02-perspectiva-fundos.jpg" alt="Rear facade 3D perspective"><br><sub><b>Backyard elevation:</b> sliding glazing, upper balcony and terrain integration.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-entardecer.jpg" alt="House at dusk with the lights on"><br><sub><b>Dusk:</b> warm interior light against the evening sky.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/render-jantar.jpg" alt="Dining room at night"><br><sub><b>Interiors:</b> dining room lit by its own pendants.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/08-estar-pe-direito-duplo.jpg" alt="Double-height living room interior"><br><sub><b>Interiors:</b> double-height living area with stair opening and continuous wall geometry.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/09-sacada-varanda-gourmet.jpg" alt="Balcony and gourmet terrace"><br><sub><b>Gourmet terrace &amp; balcony:</b> glass railings, recessed ceiling lights and a barbecue chimney rising through the roof.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/caixa-de-corte.jpg" alt="Section box on the 3D view"><br><sub><b>Section box:</b> cut the 3D model and look inside both floors.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/quadro-eletrico.jpg" alt="Electrical panel assembled in 3D"><br><sub><b>Electrical panel:</b> breakers, busbars and wiring assembled step by step.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/18-piscina-prainha-spa.jpg" alt="Pool with beach entry and attached spa"><br><sub><b>Complete pool:</b> beach entry, attached overflowing spa, pool surface and terrain platform.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/doc-02-prancha-plantas.jpg" alt="Documentation sheet with floor plans"><br><sub><b>Sheets &amp; documentation:</b> A0–A4 customizable sheet with stamp editor, floor plans and tags.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/detalhamento-escada.jpg" alt="Stair reinforcement sheet"><br><sub><b>Structural detailing:</b> stair reinforcement, bar schedule and steel summary.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.3.0/prancha-cortes.jpg" alt="Sheet with two sections"><br><sub><b>Sheets:</b> sections, dimensions and levels generated from the model.</sub></td>
   </tr>
 </table>
 
@@ -67,7 +80,8 @@ The interface is available in **7 languages**: Portuguese, English, Spanish, Ger
 - **Residential & site modeling:** multi-layer walls (including curved walls attached to roofs), floors, slabs, ceilings, roofs, columns, beams, footings, stairs, ramps, railings, pools, terrain platforms with slopes and lot boundary lines.
 - **Type and instance parametrization:** editing a family type updates every instance cleanly across all views and schedules.
 - **Automated documentation:** floor, roof and area plans, segmented sections, elevations, automatic and temporary dimensions, room labels, schedules and customizable sheets.
-- **Open exchange:** exports IFC4, DXF, vector PDF and CSV so projects remain portable.
+- **Structural and building systems detailing:** reinforcement drawings and bar schedules, electrical panels and routing, plumbing, HVAC and fire safety.
+- **Open exchange:** exports IFC4, DXF, vector PDF and CSV so projects remain portable. The five IFC4 files of the 0.3.0 sample house passed the buildingSMART validation service with no errors or warnings. This applies to those files and is not a software certification. IFC and buildingSMART are trademarks of buildingSMART International.
 - **Tabbed ribbon workspace:** project browser, property inspector, contextual draw/edit tools, and configurable keyboard shortcuts.
 
 ## Getting started & requirements
@@ -144,6 +158,6 @@ npm run check
 
 ## License and contributions
 
-MIT License — see [LICENSE](LICENSE). Contribution guidelines, licensing notes and third-party attributions are in [CONTRIBUTING.md](CONTRIBUTING.md), [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
+GNU AGPL v3 or later — see [LICENSE](LICENSE). Hestia is free for any use, including professional work, and the projects you create are yours. The plugin SDK and examples are MIT, so you choose the license of your own plugins. Contribution guidelines, licensing notes and third-party attributions are in [CONTRIBUTING.md](CONTRIBUTING.md), [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
 
 Pull requests target `main`; run `npm run check` before submitting. Security disclosures must follow the private channel in [SECURITY.md](SECURITY.md), and community participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

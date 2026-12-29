@@ -6,7 +6,7 @@ import { chapa, comprimento, derivado, enumerado, ESP_TAMPO, bloco, chapaZ, MATE
  * e pés do outro lado). Tampo em madeira, vidro, mármore ou quartzo. O retorno em L pode ser espelhado com M na planta. Medidas em mm.
  */
 
-const M = 'madeira_macica';
+const M = 'comp_carvalho';
 
 export const FAMILIA_MESA_ESCRITORIO_L: Familia = (() => {
   const pts: Array<[string, string]> = [['0', '0'], ['L', '0'], ['L', 'P'], ['L - wR', 'P'], ['L - wR', 'dP'], ['0', 'dP']];

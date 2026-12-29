@@ -18,6 +18,9 @@ import { DraftHistory } from './perimeterToolModifyHistory.ts';
 import { ModifyFlow } from './perimeterToolModify.ts';
 import { BoxSelection, type SelectionBox } from './perimeterToolSelect.ts';
 import { perimeterDraftDims } from './perimeterToolDims.ts';
+import { CachePreviaPaineisLaje, comandoDoPainelLaje, dividirLajePelasVigas, itensPreviaPaineis, type PreviaPaineisLaje } from './slabTool.ts';
+import { CacheVaosFechados, type EntradaVaosVigas } from './slabPick.ts';
+import type { EntradaPaineisLaje, PainelLajeCalculado, Project, ResultadoPaineisLaje } from '@hestia/model';
 import { draftAngleItemsForDraft } from './anglePreview.ts';
 import type { DimRef, TempDim } from './dims/types.ts';
 
@@ -57,6 +60,13 @@ export class PerimeterTool extends ToolBase {
   private box: { a: Vec2; b: Vec2 } | null = null;
   /** "Por perímetro": Tab inverte o padrão do alvo (telhado e forro: topo; piso e laje: base). */
   private baseOutline = false;
+  /** Prévia dos painéis da laje (recalculada só quando o contorno/opções mudam) e captura do vão sob o cursor. */
+  private readonly cachePaineis = new CachePreviaPaineisLaje();
+  private readonly cacheVaos = new CacheVaosFechados();
+  private previaPaineis: PreviaPaineisLaje | null = null;
+  private chavePaineis = '';
+  private projetoPaineis: Project | null = null;
+  private painelSpan: PainelLajeCalculado | null = null;
 
   constructor(env: ToolEnv, target: SketchTarget = 'roof') {
     super(env);
@@ -126,7 +136,121 @@ export class PerimeterTool extends ToolBase {
   }
 
   override preview(): PreviewItem[] {
-    return this.mod.active() ? this.mod.preview() : this.items;
+    if (this.mod.active()) return this.mod.preview();
+    if (this.clicarNoVaoAtivo() && this.d.target === 'slab') return [...this.items];
+    this.atualizarPreviaPaineis();
+    const paineis = this.previasDosPaineis();
+    return paineis.length ? [...this.items, ...paineis] : this.items;
+  }
+
+  /** A opção "Dividir pelas vigas" está ativa na laje (padrão quando há vigas no nível). */
+  private dividirPaineisAtivo(): boolean {
+    if (this.d.target !== 'slab' || this.d.editing !== undefined) return false;
+    return dividirLajePelasVigas(this.env.project(), this.env.levelId(), this.env.options());
+  }
+
+  private clicarNoVaoAtivo(): boolean {
+    return this.env.options().slabClickSpan === true && this.dividirPaineisAtivo();
+  }
+
+  private entradaVaos(): EntradaVaosVigas {
+    const o = this.env.options();
+    return { levelId: this.env.levelId(), typeId: o.slabTypeId, heightOffset: o.slabOffset };
+  }
+
+  private assinaturaContorno(): string {
+    if (this.d.target !== 'slab' || this.d.editing !== undefined) return '';
+    return `${this.env.levelId()}|${this.env.options().slabTypeId}|${this.env.options().slabOffset}|` +
+      this.d.segs.map((s) => `${s.a.x.toFixed(6)},${s.a.y.toFixed(6)},${s.b.x.toFixed(6)},${s.b.y.toFixed(6)},${(s.sag ?? 0).toFixed(6)}`).join(';'); // units-ok: chave de cache ou de deduplicação em memória, nunca exibida
+  }
+
+  /** Calcula (com cache) os painéis da laje a partir do rascunho fechado; null quando não há o que dividir. */
+  private atualizarPreviaPaineis(): PreviaPaineisLaje | null {
+    if (!this.dividirPaineisAtivo()) {
+      this.previaPaineis = null;
+      this.chavePaineis = '';
+      return null;
+    }
+    if (this.clicarNoVaoAtivo()) {
+      this.previaPaineis = null;
+      this.chavePaineis = '';
+      return null;
+    }
+    const chave = this.assinaturaContorno();
+    const projAtual = this.env.project();
+    if (this.previaPaineis && chave === this.chavePaineis && projAtual === this.projetoPaineis) return this.previaPaineis;
+    const d = this.d;
+    if (d.segs.length < 3) {
+      this.previaPaineis = null;
+      this.chavePaineis = chave;
+      return null;
+    }
+    const fin = finishSketch(weldMicroSegs(d));
+    if (!fin.ok) {
+      this.previaPaineis = null;
+      this.chavePaineis = chave;
+      return null;
+    }
+    const o = this.env.options();
+    const entrada: EntradaPaineisLaje = {
+      boundary: fin.outer,
+      holes: fin.holes,
+      typeId: o.slabTypeId,
+      levelId: this.env.levelId(),
+      heightOffset: o.slabOffset,
+      dividir: true,
+    };
+    const previa = this.cachePaineis.calcular(projAtual, entrada, this.uiLang());
+    this.previaPaineis = previa;
+    this.chavePaineis = chave;
+    this.projetoPaineis = projAtual;
+    return previa;
+  }
+
+  private previasDosPaineis(): PreviewItem[] {
+    if (!this.previaPaineis) return [];
+    const chave = this.chavePaineis;
+    if (chave !== this.assinaturaContorno()) return [];
+    return this.previaPaineis.itens;
+  }
+
+  /** Dados dos painéis para a barra/visão (reaproveita o cache da prévia; não recalcula a cada movimento). */
+  informacoesPaineis(): { paineis: readonly PainelLajeCalculado[]; resultado: ResultadoPaineisLaje | null; avisos: readonly string[] } {
+    if (this.clicarNoVaoAtivo()) {
+      const painel = this.painelSpan;
+      return { paineis: painel ? [painel] : [], resultado: null, avisos: [] };
+    }
+    const previa = this.atualizarPreviaPaineis();
+    return { paineis: previa?.resultado.paineis ?? [], resultado: previa?.resultado ?? null, avisos: previa?.avisos ?? [] };
+  }
+
+  private moverClicarNoVao(p: PointerInfo): boolean {
+    if (!this.clicarNoVaoAtivo()) return false;
+    this.inf = null;
+    const proj = this.env.project();
+    this.painelSpan = this.cacheVaos.em(proj, this.entradaVaos(), p.raw);
+    this.items = this.painelSpan ? itensPreviaPaineis([this.painelSpan]) : [];
+    return true;
+  }
+
+  private clicarNoVao(p: PointerInfo): boolean {
+    if (!this.clicarNoVaoAtivo()) return false;
+    this.moverClicarNoVao(p);
+    const painel = this.painelSpan;
+    if (!painel) {
+      this.env.say(this.t('tl_msg_slab_click_span_none'));
+      return true;
+    }
+    const o = this.env.options();
+    const { id, command } = comandoDoPainelLaje(this.env.project(), painel, {
+      typeId: o.slabTypeId,
+      levelId: this.env.levelId(),
+      heightOffset: o.slabOffset,
+    });
+    this.env.transaction('Dividir laje pelas vigas', () => this.env.exec(command));
+    this.env.setSelection([id]);
+    this.env.say(this.t('tl_msg_slab_panel_created', { name: painel.marca }));
+    return true;
   }
 
   /** Cotas do lado em desenho: o ponto capturado (com o modo ortogonal), não o cursor cru. */
@@ -268,6 +392,10 @@ export class PerimeterTool extends ToolBase {
     this.hover = null;
     this.box = null;
     this.cycle = 0;
+    this.painelSpan = null;
+    this.previaPaineis = null;
+    this.chavePaineis = '';
+    this.projetoPaineis = null;
     this.sel.reset();
     this.mod.clearStep();
   }
@@ -291,6 +419,10 @@ export class PerimeterTool extends ToolBase {
     this.items = [];
     this.inf = null;
     this.hover = null;
+    if (!this.mod.active() && this.clicarNoVaoAtivo()) {
+      this.moverClicarNoVao(p);
+      return;
+    }
     if (this.mod.active()) {
       this.mod.move(p);
       return;
@@ -310,6 +442,7 @@ export class PerimeterTool extends ToolBase {
 
   override click(p: PointerInfo): void {
     this.raw = p.raw;
+    if (!this.mod.active() && this.clicarNoVaoAtivo() && this.clicarNoVao(p)) return;
     if (this.mod.active()) this.mod.click(p);
     else if (this.shape === null) this.clickSelect(p);
     else if (this.shape === 'pickFace') this.clickPick(p);

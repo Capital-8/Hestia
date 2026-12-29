@@ -1,18 +1,25 @@
 import type { ReactElement } from 'react';
-import type { Project, Sheet, StampElement, StampElementKind, StampTemplate } from '@hestia/model';
+import { gridLines, type Project, type ProjectStampField, type Sheet, type StampElement, type StampElementKind, type StampGridEl, type StampTemplate } from '@hestia/model';
 import { stampFieldLabel } from '@hestia/render';
 import { newSheet } from '../../editor/sheetActions.ts';
-import { elementBox, type StampAlignMode, type StampHandle } from '../../editor/stampEditorModel.ts';
+import { elementBox, type StampAlignMode } from '../../editor/stampEditorModel.ts';
 import type { Lang, useT } from '../../editor/i18n.ts';
 
-export const ADD_KINDS: readonly StampElementKind[] = ['line', 'rect', 'text', 'field', 'logo'];
+export const ADD_KINDS: readonly Exclude<StampElementKind, 'grid'>[] = ['line', 'rect', 'text', 'field', 'logo'];
 export const ALIGN_MODES: readonly StampAlignMode[] = ['left', 'centerX', 'right', 'bottom', 'centerY', 'top'];
 /** Distância (em px de tela) em que um elemento "gruda" nos outros ao mover. */
 export const SNAP_PX = 6;
 
-export type Gesture =
-  | { kind: 'move'; start: { x: number; y: number }; orig: StampElement[] }
-  | { kind: 'resize'; start: { x: number; y: number }; orig: StampElement; handle: StampHandle };
+/** Faixas de arraste sobre as divisórias e as bordas direita e de baixo do quadro selecionado (`t` = espessura de toque em mm). */
+export function GridDividers({ grid, blockH, t }: { grid: StampGridEl; blockH: number; t: number }): ReactElement {
+  const { xs, ys } = gridLines(grid);
+  return (
+    <g>
+      {xs.slice(1).map((x, i) => <rect key={`c${i}`} data-div={`col:${i + 1}`} className="pr29-div col" x={x - t / 2} y={blockH - grid.y - grid.h} width={t} height={grid.h} />)}
+      {ys.slice(1).map((y, i) => <rect key={`r${i}`} data-div={`row:${i + 1}`} className="pr29-div row" x={grid.x} y={blockH - y - t / 2} width={grid.w} height={t} />)}
+    </g>
+  );
+}
 
 /** Prancha de exemplo para a prévia: dados fictícios no idioma ativo. */
 export function sampleSheet(p: Project, tr: (k: 'prn29_sample_project' | 'prn29_sample_client' | 'prn29_sample_author' | 'prn29_sample_responsible' | 'prn29_sample_address' | 'prn29_sample_status' | 'prn29_sample_free' | 'prn29_sample_discipline') => string): Sheet {
@@ -46,7 +53,7 @@ export function blankTemplate(id: string, name: string): StampTemplate {
     frameMm: 0.5,
     elements: [
       { id: 'field-1', kind: 'field', field: 'project', x: 3, y: 26, w: 114, h: 10, sizeMm: 4, fit: true },
-      { id: 'field-2', kind: 'field', field: 'sheetTitle', x: 3, y: 14, w: 114, h: 8, sizeMm: 3, fit: true },
+      { id: 'field-2', kind: 'field', field: 'sheetName', x: 3, y: 14, w: 114, h: 8, sizeMm: 3, fit: true },
       { id: 'field-3', kind: 'field', field: 'date', x: 3, y: 3, w: 56, h: 6, sizeMm: 2.5, fit: true },
     ],
   };
@@ -63,13 +70,14 @@ export function unionBox(els: readonly StampElement[]): { x: number; y: number; 
 
 type TFn = ReturnType<typeof useT>['t'];
 
-export function elementLabel(e: StampElement, lang: Lang, t: TFn): string {
+export function elementLabel(e: StampElement, lang: Lang, t: TFn, fields?: readonly ProjectStampField[]): string {
   switch (e.kind) {
     case 'line': return t('prn29_add_line');
     case 'rect': return t('prn29_add_rect');
     case 'text': return `${t('prn29_add_text')}: ${e.textKey ? stampFieldLabel(e.textKey, lang) : e.text}`;
-    case 'field': return `${t('prn29_add_field')}: ${stampFieldLabel(e.field, lang)}`;
+    case 'field': return `${t('prn29_add_field')}: ${stampFieldLabel(e.field, lang, fields) || t('carimbo_field_missing')}`;
     case 'logo': return t('prn29_add_logo');
+    case 'grid': return `${t('carimbo_grid')} ${e.rows.length} × ${e.cols.length}`;
   }
 }
 

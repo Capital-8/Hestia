@@ -6,9 +6,10 @@ import type { AlignMode } from '../../editor/sheetAlign.ts';
 import { fmtNum, type Dict, useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
 import { ListaSuspensa } from '../kit/ListaSuspensa.tsx';
+import { Alternar } from '../kit/campos.tsx';
 
 /** Escalas oferecidas na prancha (as mesmas de `sheetActions.SCALE_OPTIONS`, sem importar o editor aqui). */
-const SCALES = [20, 25, 50, 100, 200, 500] as const;
+const SCALES = [5, 10, 20, 25, 50, 75, 100, 200, 500] as const;
 /** Pixels de tela por mm a 100% (96 dpi), para mostrar o zoom relativo ao tamanho real. */
 const PX_PER_MM = 96 / 25.4;
 
@@ -47,6 +48,10 @@ export interface SheetControlBarProps {
   view3DPoints: readonly View3DPoint[];
   /** Troca o ponto de vista da vista 3D selecionada; `null` volta ao enquadramento padrão. */
   onChange3DPoint: (pointId: Id | null) => void;
+  /** Desenho de detalhamento selecionado permite aplicar a escala a todos os desenhos do mesmo tipo da peça. */
+  mostrarAplicarTodos?: boolean;
+  aplicarTodos?: boolean;
+  onToggleAplicarTodos?: () => void;
 }
 
 const ALIGN: { mode: AlignMode; label: keyof Dict; title: keyof Dict }[] = [
@@ -73,6 +78,8 @@ export function SheetControlBar(p: SheetControlBarProps): ReactElement {
   const [ponto, setPonto] = useState(pontoAtual);
   useEffect(() => setPonto(pontoAtual), [pontoAtual]);
   const zoomPct = Math.round((camera.zoom / PX_PER_MM) * 100);
+  const mostrarAplicarTodos =
+    p.mostrarAplicarTodos ?? (one !== null && one.view.kind === 'armaduraDetail' && one.view.desenho !== undefined);
   const btn = (key: string, icon: string, label: string, title: string, onClick: () => void, opts: { on?: boolean; disabled?: boolean; danger?: boolean } = {}): ReactElement => (
     <button key={key} className={`vcb-btn${opts.on ? ' on' : ''}${opts.danger ? ' danger' : ''}`} title={title} aria-label={title} aria-pressed={opts.on} disabled={opts.disabled} onClick={onClick}>
       <Icon name={icon} size={14} />
@@ -111,6 +118,11 @@ export function SheetControlBar(p: SheetControlBarProps): ReactElement {
               onChange={(v) => { if (v) p.onScale(Number(v)); }}
             />
           </div>
+          {mostrarAplicarTodos ? (
+            <Alternar id="vcb-aplicar-todos" checked={p.aplicarTodos === true} onChange={() => p.onToggleAplicarTodos?.()}>
+              {t('det031_escala_aplicar_todos')}
+            </Alternar>
+          ) : null}
           {one.view.kind === '3d' ? (
             <>
               <div className="vcb-field" title={t('pro_sheet_point_title')}>

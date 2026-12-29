@@ -203,24 +203,27 @@ export function simboloCaixaEsquematico(tipo: '4x2' | '4x4' | 'octogonal' | 'pas
     ]);
   }
   if (tipo === 'octogonal') {
-    const pts: [string, string][] = [];
-    for (let k = 0; k < 8; k++) {
-      const a = Math.PI / 8 + (k * Math.PI) / 4;
-      pts.push([`L / 2 + (L * 0.46) * ${Math.cos(a).toFixed(4)}`, `P / 2 + (L * 0.46) * ${Math.sin(a).toFixed(4)}`]); // units-ok: expressão geométrica paramétrica
-    }
+    // Octógono inscrito na caixa L × P (largura × profundidade), como as demais caixas em planta; o recorte das quinas
+    // acompanha a profundidade P (antes o círculo usava L nos dois eixos e estourava a caixa quando P era menor que L).
+    const corte = 'min(L, P) * 0.15';
+    const pts: [string, string][] = [
+      [corte, '0'], ['L - ' + corte, '0'], ['L', corte], ['L', 'P - ' + corte],
+      ['L - ' + corte, 'P'], [corte, 'P'], ['0', 'P - ' + corte], ['0', corte],
+    ];
+    const r = 'min(L, P) * 0.28';
     return simboloEletricoPlanta('Caixa octogonal (planta)', [
       { tipo: 'mascara', pontos: pts, borda: true },
-      { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'L * 0.28' },
-      { tipo: 'linha', de: ['L / 2 - L * 0.28', 'P / 2 - L * 0.28'], ate: ['L / 2 + L * 0.28', 'P / 2 + L * 0.28'] },
-      { tipo: 'linha', de: ['L / 2 - L * 0.28', 'P / 2 + L * 0.28'], ate: ['L / 2 + L * 0.28', 'P / 2 - L * 0.28'] },
+      { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: r },
+      { tipo: 'linha', de: [`L / 2 - ${r}`, `P / 2 - ${r}`], ate: [`L / 2 + ${r}`, `P / 2 + ${r}`] },
+      { tipo: 'linha', de: [`L / 2 - ${r}`, `P / 2 + ${r}`], ate: [`L / 2 + ${r}`, `P / 2 - ${r}`] },
     ]);
   }
   return simboloEletricoPlanta('Caixa de passagem (planta)', [
-    { tipo: 'mascara', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], borda: true },
-    { tipo: 'polilinha', pontos: [['10', '10'], ['L - 10', '10'], ['L - 10', 'P - 10'], ['10', 'P - 10']], fechada: true },
-    { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
-    { tipo: 'linha', de: ['0', 'P'], ate: ['L', '0'] },
-    { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '12' },
+    { tipo: 'mascara', pontos: [['0', '-P'], ['L', '-P'], ['L', '0'], ['0', '0']], borda: true },
+    { tipo: 'polilinha', pontos: [['10', '-P + 10'], ['L - 10', '-P + 10'], ['L - 10', '-10'], ['10', '-10']], fechada: true },
+    { tipo: 'linha', de: ['0', '-P'], ate: ['L', '0'] },
+    { tipo: 'linha', de: ['0', '0'], ate: ['L', '-P'] },
+    { tipo: 'circulo', centro: ['L / 2', '-P / 2'], raio: '12' },
   ]);
 }
 

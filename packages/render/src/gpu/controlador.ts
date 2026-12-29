@@ -7,6 +7,7 @@ import {
   GuardaDeRecuperacao,
   ordemDeFallback,
   preferenciaDaAcao,
+  recuoGpuMs,
   registrarTentativaGpu,
   type PreferenciaGpu,
 } from './backend.ts';
@@ -58,6 +59,8 @@ export async function createGpu(newCanvas: () => HTMLCanvasElement, prefer: Pref
         continue;
       }
       const r = new THREE.WebGLRenderer({ canvas, context: contexto, antialias: true, alpha: false, powerPreference: 'high-performance' });
+      // Desliga a checagem síncrona de logs de shader (`getProgramInfoLog`/`getShaderInfoLog`) para não travar o 1º quadro da vista 3D.
+      if (r.debug) r.debug.checkShaderErrors = false;
       registrar(true, null);
       return concluir(wrap(r, 'webgl2', lang), canvas);
     } catch (e) {
@@ -118,6 +121,11 @@ export interface OpcoesControladorGpu {
   /** Depois do boot: o app guarda o resultado, liga sombras e redesenha. */
   aoMontar(resultado: ResultadoMontagemGpu): void;
   aoStatus(status: string): void;
+  /**
+   * Chamado quando o contexto WebGL/WebGPU é perdido. Se devolver `false`, o controlador não agenda
+   * recriação em segundo plano nem publica status (ex.: cena 3D escondida descartada pelo keep-alive).
+   */
+  aoPerder?(motivo: string): boolean | void;
   /** Idioma das mensagens de status e do `aria-label` do canvas (padrão `'pt'`). */
   lang?: Lang;
   novoCanvas?(): HTMLCanvasElement;
@@ -146,15 +154,17 @@ export function criarControladorGpu(opcoes: OpcoesControladorGpu): ControladorGp
   let falhas = 0;
 
   const limpar = (): void => {
+    const anterior = atual;
+    const cpuAnterior = canvasCpu;
+    atual = null;
+    canvasCpu = null;
     try {
-      atual?.gpu.dispose();
+      anterior?.gpu.dispose();
     } catch {
       // backend já perdido
     }
-    atual?.canvas.remove();
-    canvasCpu?.remove();
-    atual = null;
-    canvasCpu = null;
+    anterior?.canvas.remove();
+    cpuAnterior?.remove();
     opcoes.aoLimpar();
   };
 
@@ -174,9 +184,18 @@ export function criarControladorGpu(opcoes: OpcoesControladorGpu): ControladorGp
       atual = res;
       res.gpu.onLost((motivo) => {
         if (!ativo || meu !== seq) return;
+        if (opcoes.aoPerder?.(motivo) === false) return;
         const plano = planejarRecuperacao(res.gpu.backend === 'webgpu' ? 'webgpu' : 'webgl2', motivo, guarda, lang);
         opcoes.aoStatus(plano.status);
-        void boot(plano.prefer);
+        // Recuo exponencial antes de recriar o dispositivo/contexto; a câmera e o projeto vivem
+        // no estado do app e voltam intactos quando o novo backend monta.
+        const recuo = recuoGpuMs(guarda.resumo.perdas);
+        const agendar = (): void => {
+          if (!ativo || meu !== seq) return;
+          void boot(plano.prefer);
+        };
+        if (typeof setTimeout === 'function' && recuo > 0) setTimeout(agendar, recuo);
+        else agendar();
       });
       res.gpu.onRestored(() => {
         if (!ativo || meu !== seq) return;

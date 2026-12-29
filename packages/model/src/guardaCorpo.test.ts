@@ -177,12 +177,12 @@ describe('regras do tipo (tipoGuardaCorpoIssue)', () => {
 });
 
 describe('perfis de norma', () => {
-  it('traz os três presets: Brasil composto, IBC e Parte K', () => {
-    expect(Object.keys(PERFIS_NORMA_PADRAO).sort()).toEqual(['ibc-us', 'nbr-br', 'uk-k']);
+  it('traz os três presets: Brasil composto, EUA e Reino Unido', () => {
+    expect(Object.keys(PERFIS_NORMA_PADRAO).sort()).toEqual(['perfil_br', 'perfil_gb', 'perfil_us']);
   });
 
   it('Brasil: valores da decisão 0055 §4.3 (o mais restritivo)', () => {
-    const br = PERFIS_NORMA_PADRAO['nbr-br']!;
+    const br = PERFIS_NORMA_PADRAO['perfil_br']!;
     expect(br.limites.desnivelExigeGuarda).toBe(0.19);
     expect(br.limites.alturaMinima).toBe(1.1);
     expect(br.limites.alturaMinimaEscadaInterna).toBe(0.92);
@@ -198,8 +198,8 @@ describe('perfis de norma', () => {
     expect(br.limites.cargaCorrimao).toBe(900);
   });
 
-  it('valores lidos na NBR 9077 saem verificados; os da 14718 e da 9050 saem "a conferir"', () => {
-    const br = PERFIS_NORMA_PADRAO['nbr-br']!;
+  it('valores lidos na referência de saída de emergência saem verificados; os de guarda-corpo e acessibilidade saem "a conferir"', () => {
+    const br = PERFIS_NORMA_PADRAO['perfil_br']!;
     expect(br.fontes.desnivelExigeGuarda?.verificado).toBe(true);
     expect(br.fontes.alturaMinimaEscadaInterna?.verificado).toBe(true);
     expect(br.fontes.alturaMinima?.verificado).toBe(false);
@@ -216,10 +216,10 @@ describe('perfis de norma', () => {
     }
   });
 
-  it('IBC e Parte K têm valores "a conferir"', () => {
-    expect(PERFIS_NORMA_PADRAO['ibc-us']!.limites.desnivelExigeGuarda).toBe(0.762);
-    expect(PERFIS_NORMA_PADRAO['uk-k']!.limites.desnivelExigeGuarda).toBe(0.6);
-    for (const id of ['ibc-us', 'uk-k']) {
+  it('EUA e Reino Unido têm valores "a conferir"', () => {
+    expect(PERFIS_NORMA_PADRAO['perfil_us']!.limites.desnivelExigeGuarda).toBe(0.762);
+    expect(PERFIS_NORMA_PADRAO['perfil_gb']!.limites.desnivelExigeGuarda).toBe(0.6);
+    for (const id of ['perfil_us', 'perfil_gb']) {
       for (const f of Object.values(PERFIS_NORMA_PADRAO[id]!.fontes)) expect(f?.verificado).toBe(false);
     }
   });
@@ -227,14 +227,14 @@ describe('perfis de norma', () => {
   it('normaDe: o tipo vence o projeto; sem escolha, vale o Brasil', () => {
     const { p } = comGuarda();
     const tipo = tipoBase();
-    expect(normaDe(p, tipo).id).toBe('nbr-br');
-    p.settings.normaGuardaCorpoId = 'ibc-us';
-    expect(normaDe(p, tipo).id).toBe('ibc-us');
-    expect(normaDe(p, { normaId: 'uk-k' }).id).toBe('uk-k');
+    expect(normaDe(p, tipo).id).toBe('perfil_br');
+    p.settings.normaGuardaCorpoId = 'perfil_us';
+    expect(normaDe(p, tipo).id).toBe('perfil_us');
+    expect(normaDe(p, { normaId: 'perfil_gb' }).id).toBe('perfil_gb');
   });
 
   it('perfilNormaIssue recusa nome vazio, limite não positivo e faixa invertida', () => {
-    const base = structuredClone(PERFIS_NORMA_PADRAO['nbr-br']!) as PerfilNorma;
+    const base = structuredClone(PERFIS_NORMA_PADRAO['perfil_br']!) as PerfilNorma;
     expect(perfilNormaIssue({ ...base, name: '  ' }, 'pt')).not.toBeNull();
     expect(perfilNormaIssue({ ...base, limites: { ...base.limites, esferaMaxima: 0 } }, 'pt')).not.toBeNull();
     expect(perfilNormaIssue({ ...base, limites: { ...base.limites, corrimaoAlturaMin: 1, corrimaoAlturaMax: 0.5 } }, 'pt')).not.toBeNull();
@@ -274,20 +274,20 @@ describe('comandos e desfazer', () => {
 
   it('apagar um preset grava o conjunto, e o preset apagado não volta', () => {
     const s = new ProjectStore(createEmptyProject());
-    s.exec({ type: 'deletePerfilNorma', id: 'uk-k' });
-    expect(Object.keys(s.project.perfisNorma ?? {}).sort()).toEqual(['ibc-us', 'nbr-br']);
+    s.exec({ type: 'deletePerfilNorma', id: 'perfil_gb' });
+    expect(Object.keys(s.project.perfisNorma ?? {}).sort()).toEqual(['perfil_br', 'perfil_us']);
   });
 
   it('não apaga a norma do projeto nem norma em uso', () => {
     const s = new ProjectStore(createEmptyProject());
-    expect(() => s.exec({ type: 'deletePerfilNorma', id: 'nbr-br' })).toThrow();
-    s.exec({ type: 'upsertTipoGuardaCorpo', tipo: { ...tipoBase(), id: 'gct_uk', normaId: 'uk-k' } });
-    expect(() => s.exec({ type: 'deletePerfilNorma', id: 'uk-k' })).toThrow();
+    expect(() => s.exec({ type: 'deletePerfilNorma', id: 'perfil_br' })).toThrow();
+    s.exec({ type: 'upsertTipoGuardaCorpo', tipo: { ...tipoBase(), id: 'gct_uk', normaId: 'perfil_gb' } });
+    expect(() => s.exec({ type: 'deletePerfilNorma', id: 'perfil_gb' })).toThrow();
   });
 
   it('upsertPerfilNorma valida e grava; setNormaGuardaCorpo escolhe o perfil do projeto', () => {
     const s = new ProjectStore(createEmptyProject());
-    const br = structuredClone(PERFIS_NORMA_PADRAO['nbr-br']!);
+    const br = structuredClone(PERFIS_NORMA_PADRAO['perfil_br']!);
     expect(() => s.exec({ type: 'upsertPerfilNorma', perfil: { ...br, name: '' } })).toThrow();
     s.exec({ type: 'upsertPerfilNorma', perfil: { ...br, id: 'meu', name: 'Meu' } });
     s.exec({ type: 'setNormaGuardaCorpo', id: 'meu' });
@@ -350,12 +350,12 @@ describe('migração, esquema e serialização', () => {
   it('ida e volta em JSON preserva guarda-corpo, tipo e perfil de norma', () => {
     const { p } = comGuarda();
     p.perfisNorma = perfisNormaPadrao('pt');
-    p.settings.normaGuardaCorpoId = 'ibc-us';
+    p.settings.normaGuardaCorpoId = 'perfil_us';
     const volta = migrateProject(JSON.parse(JSON.stringify(p)));
     expect(volta.elements['gc_1']).toEqual(p.elements['gc_1']);
     expect(volta.tiposGuardaCorpo).toEqual(p.tiposGuardaCorpo);
     expect(volta.perfisNorma).toEqual(p.perfisNorma);
-    expect(volta.settings.normaGuardaCorpoId).toBe('ibc-us');
+    expect(volta.settings.normaGuardaCorpoId).toBe('perfil_us');
   });
 
   it('cota de guarda-corpo manual acompanha a troca de nível com elevação mantida', () => {

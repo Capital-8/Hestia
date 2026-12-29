@@ -59,14 +59,14 @@ beforeEach(() => {
 describe('M20 — ferramentas MEP e Componente em corte e elevação', () => {
   it('Tubo em corte: 2 cliques na vertical criam prumada com cota certa e Ctrl+Z desfaz', () => {
     const ctx = envEmSecao({ a: { x: 0, y: 2 }, b: { x: 10, y: 2 }, depth: 4 }, false);
-    ctx.env.options().componentFamilyId = 'fam_krona_soldavel_tubo_corte';
+    ctx.env.options().componentFamilyId = 'fam_pvc_soldavel_tubo_corte';
     const t = tool('tubo', ctx.env);
     clickAt(t, 3, 0.4);
     t.move({ raw: { x: 3, y: 2.7 }, shift: false, ctrl: false, alt: false });
     expect(t.preview().some((i) => i.kind === 'line')).toBe(true);
     clickAt(t, 3, 2.7);
 
-    const tubos = comps(ctx).filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte');
+    const tubos = comps(ctx).filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte');
     expect(tubos).toHaveLength(1);
     const prumada = tubos[0]!;
     expect(prumada.x).toBeCloseTo(3, 5);
@@ -81,7 +81,7 @@ describe('M20 — ferramentas MEP e Componente em corte e elevação', () => {
 
   it('Tubo em corte: snaps de porta aberta conectam novo trecho horizontal no topo da prumada e comprimento digitado funciona', () => {
     const ctx = envEmSecao({ a: { x: 0, y: 2 }, b: { x: 10, y: 2 }, depth: 4 }, false);
-    ctx.env.options().componentFamilyId = 'fam_krona_soldavel_tubo_corte';
+    ctx.env.options().componentFamilyId = 'fam_pvc_soldavel_tubo_corte';
     const t = tool('tubo', ctx.env);
     clickAt(t, 2, 0.5);
     clickAt(t, 2, 2.5);
@@ -92,15 +92,17 @@ describe('M20 — ferramentas MEP e Componente em corte e elevação', () => {
     expect(t.type('1.5')).toBe(true);
 
     const lista = comps(ctx);
-    const tubos = lista.filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte');
+    const tubos = lista.filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte');
     expect(tubos.length).toBe(3);
-    expect(tubos[2]!.values?.L).toBeCloseTo(1500, 1);
+    // O último trecho entra na luva do tipo no encontro em linha (recuo de 1 mm do lado da bolsa DN 25).
+    expect(tubos[2]!.values?.L).toBeCloseTo(1499, 1);
+    expect(comps(ctx).some((c) => c.familyId === 'fam_pvc_soldavel_luva')).toBe(true);
     expect(errosDeRede(ctx)).toHaveLength(0);
   });
 
   it('Peça em linha em elevação: insere registro sobre prumada vertical dividindo em 2 trechos sem erro de rede', () => {
     const ctx = envEmSecao({ a: { x: 0, y: 0 }, b: { x: 10, y: 0 }, depth: 5 }, true);
-    ctx.env.options().componentFamilyId = 'fam_krona_soldavel_tubo_corte';
+    ctx.env.options().componentFamilyId = 'fam_pvc_soldavel_tubo_corte';
     ctx.env.options().vistaProfundidade = 1.5;
     const tubo = tool('tubo', ctx.env);
     clickAt(tubo, 4, 0.2);
@@ -114,7 +116,7 @@ describe('M20 — ferramentas MEP e Componente em corte e elevação', () => {
     clickAt(reg, 4, 1.6);
 
     const todos = comps(ctx);
-    const tubos = todos.filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte');
+    const tubos = todos.filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte');
     const regs = todos.filter((c) => c.familyId === 'fam_agua_fria_registro_gaveta');
     expect(tubos).toHaveLength(2);
     expect(regs).toHaveLength(1);
@@ -125,7 +127,7 @@ describe('M20 — ferramentas MEP e Componente em corte e elevação', () => {
 
   it('Ligar em elevação: conecta duas pontas livres visíveis com a mesma rota da planta', () => {
     const ctx = envEmSecao({ a: { x: 0, y: 0 }, b: { x: 12, y: 0 }, depth: 5 }, true);
-    ctx.env.options().componentFamilyId = 'fam_krona_soldavel_tubo_corte';
+    ctx.env.options().componentFamilyId = 'fam_pvc_soldavel_tubo_corte';
     ctx.env.options().vistaProfundidade = 2.0;
     const t = tool('tubo', ctx.env);
     clickAt(t, 1, 1.0);
@@ -141,7 +143,7 @@ describe('M20 — ferramentas MEP e Componente em corte e elevação', () => {
     expect(ligar.preview().some((i) => i.kind === 'line')).toBe(true);
     ligar.confirm();
 
-    const tubos = comps(ctx).filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte');
+    const tubos = comps(ctx).filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte');
     expect(tubos.length).toBeGreaterThanOrEqual(3);
     expect(errosDeRede(ctx)).toHaveLength(0);
   });

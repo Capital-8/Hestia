@@ -1,0 +1,121 @@
+/* Painel "Montagem interna" do quadro de distribuição (ficha elet-quadro): lista de módulos DIN e botões, só tokens do tema. */
+.qp-lista {
+  list-style: none;
+  margin: 4px 8px 8px;
+  padding: 0 2px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(240px, 38vh);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+.qp-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r, 3px);
+  background: var(--sheet);
+  min-width: 0;
+  box-sizing: border-box;
+}
+.qp-item-txt { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.qp-item-nome { font-size: 12px; font-weight: 600; color: var(--fg); line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+.qp-item-meta { font-size: 11px; color: var(--fg-soft); line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+.qp-item-acoes { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; flex-shrink: 0; max-width: 100%; }
+.qp-form { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding: 0 8px 4px; box-sizing: border-box; }
+.qp-resumo { margin: 2px 8px 4px; color: var(--fg-soft); font-size: 11.5px; overflow-wrap: anywhere; }
+.qp-msg { margin: 4px 8px 0; }
+.qp-form-acoes {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 4px 0 2px;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+.qp-form-acoes .btn { max-width: 100%; white-space: normal; }
+/* Seção Porta e espelho (ficha elet-quadro-porta): botões de um clique e deslizantes 0–120° / 0–100°, só tokens do tema. */
+.qp-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 8px 8px; box-sizing: border-box; }
+.qp-range { width: 100%; min-width: 0; accent-color: var(--accent); }
+.qp-edit { border: 1px solid var(--line); border-radius: var(--r, 3px); padding: 6px; margin: 4px 0 8px; background: var(--panel); }
+/* Interior configurável do quadro (ficha elet-quadro-trilhos): trilhos, barramentos, fiação e pontos; só tokens do tema. */
+.qtr-lista { max-height: min(320px, 46vh); }
+.qtr-item { align-items: flex-start; }
+.qtr-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 2px 8px; width: 100%; min-width: 0; box-sizing: border-box; }
+.qtr-terminais { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
+.qtr-terminal { display: inline-flex; flex-direction: column; gap: 1px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r, 3px); background: var(--panel); min-width: 0; max-width: 100%; box-sizing: border-box; }
+.qtr-terminal.ocupado { border-color: var(--accent); }
+.qtr-terminal-nome { font-size: 11px; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.qm-fio-cor-vermelho { stroke: var(--danger); }
+.qm-fio-cor-azul { stroke: var(--accent); }
+.qm-fio-cor-verde { stroke: var(--ok); }
+.qm-fio-cor-amarelo { stroke: var(--warn); }
+.qm-fio-cor-verdeAmarelo { stroke: var(--ok); stroke-dasharray: 5 1.5; }
+.qm-fio-cor-preto { stroke: var(--fg); }
+.qm-fio-cor-branco { stroke: var(--sheet); }
+.qm-fio-cor-marrom { stroke: var(--warn); }
+.qm-fio-cor-cinza { stroke: var(--fg-soft); }
+/* Painel Fiação do quadro (ficha elet-quadro-fiacao): vista frontal, tabela de ligações e materiais; só tokens do tema. */
+.qf-vista { background: var(--sheet); }
+.qf-fundo { fill: var(--panel); stroke: var(--line-strong); stroke-width: 2; }
+.qf-trilho { fill: color-mix(in srgb, var(--fg-soft) 26%, var(--sheet)); stroke: var(--line); stroke-width: 0.6; }
+.qf-barra { stroke: var(--line-strong); stroke-width: 0.7; }
+.qf-barra-neutro { fill: var(--accent); }
+.qf-barra-terra { fill: var(--ok); }
+.qf-barra-faseR { fill: var(--danger); }
+.qf-barra-faseS { fill: var(--sheet); }
+.qf-barra-faseT { fill: var(--warn); }
+.qf-barra-ponte { fill: color-mix(in srgb, var(--warn) 70%, var(--fg)); }
+.qf-barra-outro { fill: color-mix(in srgb, var(--fg-soft) 55%, var(--sheet)); }
+.qf-modulo-corpo { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 0.8; }
+.qf-modulo-DR2P .qf-modulo-corpo, .qf-modulo-DR4P .qf-modulo-corpo { fill: color-mix(in srgb, var(--line) 50%, var(--sheet)); }
+.qf-modulo-GERAL .qf-modulo-corpo, .qf-modulo-SECCIONADOR .qf-modulo-corpo, .qf-modulo-CONTATOR .qf-modulo-corpo { fill: color-mix(in srgb, var(--fg) 22%, var(--sheet)); }
+.qf-modulo-rotulo { fill: var(--fg); font-size: 5px; pointer-events: none; }
+.qf-fio-grupo { cursor: pointer; }
+.qf-fio { stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; fill: none; pointer-events: stroke; }
+.qf-fio-destacado { stroke-width: 2.1; }
+.qf-pente { cursor: pointer; }
+.qf-pente-barra { stroke-width: 4.4; }
+.qf-pente-dente { stroke-width: 2.8; }
+.qf-pente-destacado .qf-pente-barra { stroke-width: 5.4; }
+.qf-fio-apagado { opacity: 0.18; }
+.qf-fio-rotulo { fill: var(--fg); font-size: 4.4px; font-weight: 600; pointer-events: none; }
+.qf-ponteira { stroke: var(--line-strong); stroke-width: 0.4; }
+.qf-ponteira-vermelho { fill: var(--danger); }
+.qf-ponteira-azul { fill: var(--accent); }
+.qf-ponteira-verde { fill: var(--ok); }
+.qf-ponteira-amarelo { fill: var(--warn); }
+.qf-ponteira-verdeAmarelo { fill: var(--ok); }
+.qf-ponteira-preto { fill: var(--fg); }
+.qf-ponteira-branco { fill: var(--sheet); }
+.qf-ponteira-marrom { fill: var(--warn); }
+.qf-ponteira-cinza { fill: var(--fg-soft); }
+.qf-toco { fill: color-mix(in srgb, var(--fg-soft) 55%, var(--sheet)); stroke: var(--line-strong); stroke-width: 0.6; }
+.qf-toco-alimentacao { fill: var(--warn); }
+.qf-toco-rotulo { fill: var(--fg); font-size: 5px; font-weight: 600; pointer-events: none; }
+.qf-anilha { cursor: pointer; }
+.qf-anilha-fundo { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 0.35; }
+.qf-anilha-numero { fill: var(--fg); font-size: 4.2px; font-weight: 700; pointer-events: none; }
+.qf-anilha-apagada { opacity: 0.18; }
+.qf-item.sel { border-color: var(--accent); }
+.qf-faixa-ponteira { align-items: flex-start; }
+.qf-tabela-wrap { margin: 4px 8px 8px; overflow-x: auto; max-height: min(260px, 40vh); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r, 3px); box-sizing: border-box; }
+.qf-tabela { width: 100%; border-collapse: collapse; font-size: 11px; color: var(--fg); }
+.qf-tabela th, .qf-tabela td { padding: 3px 5px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.qf-tabela th { color: var(--fg-soft); font-weight: 600; background: var(--sheet); }
+.qf-tabela tr.sel td { background: color-mix(in srgb, var(--accent) 14%, var(--sheet)); }
+/* Painel lateral do quadro: campos e textos com o mesmo recuo dos botões, sem encostar na borda. */
+.qp-quadro .kit-linha, .qp-quadro .kit-dica { padding-inline: 8px; box-sizing: border-box; }
+.qtr-lista { max-height: none; overflow: visible; }
+/* Coluna estreita: os campos de escolha do trilho ocupam a linha toda, sem cortar o texto. */
+.qtr-campos .kit-linha:has(select) { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }

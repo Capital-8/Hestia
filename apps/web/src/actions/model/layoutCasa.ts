@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- planejador determinístico de casa em faixas: geometria, paredes, portas e validação de fluxo na mesma passada. */
 /**
  * Planejador determinístico de planta arquitetônica residencial em faixas retas:
  * frente social (sala, cozinha, área de serviço opcional), faixa central de circulação e fundos íntimos
@@ -7,7 +8,16 @@
 
 import { ActionError } from '@hestia/action-api';
 import type { Vec2 } from '@hestia/geom';
-import { defaultUnits, formatQuantity } from '@hestia/model';
+import {
+  analisarFluxo,
+  defaultUnits,
+  descreverViolacaoFluxo,
+  formatQuantity,
+  mensagemProgramaImpossivel,
+  podeLigar,
+  proporLigacoes,
+  type Lang,
+} from '@hestia/model';
 
 /** Texto de comprimento nas unidades padrão (planta sem projeto: mensagem de erro da ação). */
 const fmtM = (v: number): string => formatQuantity(defaultUnits(), 'length', v);
@@ -21,6 +31,7 @@ export interface ProgramaCasa {
   readonly lavanderia: boolean;
   readonly largura?: number;
   readonly profundidade?: number;
+  readonly lang?: Lang;
 }
 
 export interface CelulaGrid {
@@ -35,6 +46,7 @@ export interface AmbientePlanejado {
   readonly chave: string;
   readonly nome: string;
   readonly uso: 'sala' | 'cozinha' | 'servico' | 'circulacao' | 'quarto' | 'banho' | 'lavabo' | 'jantar' | 'escritorio' | 'closet';
+  readonly suite?: boolean;
   readonly x0: number;
   readonly y0: number;
   readonly x1: number;
@@ -79,10 +91,63 @@ interface SlotLargura {
   readonly uso: AmbientePlanejado['uso'];
   readonly prefW: number;
   readonly minW: number;
+  readonly suite?: boolean;
   readonly suiteLigadaA?: string;
 }
 
 export const r4 = (v: number): number => Math.round(v * 10000) / 10000;
+
+/**
+ * Confere a matriz de fluxo sobre a planta planejada (ambientes + portas + paredes). Se o programa pedido não puder
+ * ser atendido sem violar a matriz, lança erro localizado explicando o conflito e a alternativa mais próxima.
+ */
+export function validarFluxoPlanejado(
+  planta: {
+    readonly ambientes: readonly AmbientePlanejado[];
+    readonly paredes: readonly ParedePlanejada[];
+    readonly portas: readonly PortaPlanejada[];
+  },
+  lang: Lang | undefined,
+  pavimentoId = 'p0',
+): void {
+  const porChave = new Map(planta.ambientes.map((a) => [a.chave, a] as const));
+  const paredePorChave = new Map(planta.paredes.map((p) => [p.chave, p] as const));
+  const conexoes: Array<{ a: string; b: string; via?: string }> = [];
+  for (const pd of planta.portas) {
+    const parede = paredePorChave.get(pd.paredeChave);
+    if (!parede) continue;
+    const dest = pd.ambienteDestino;
+    const outro = parede.entre[0] === dest ? parede.entre[1] : parede.entre[1] === dest ? parede.entre[0] : undefined;
+    if (!outro || outro === dest) continue;
+    if (outro !== 'exterior' && !porChave.has(outro)) continue;
+    conexoes.push({ a: dest, b: outro, via: 'porta' });
+  }
+  const nos = planta.ambientes.map((a) => ({
+    id: a.chave,
+    uso: a.uso,
+    nome: a.nome,
+    ...(a.suite ? { suite: true } : {}),
+    pavimentoId,
+  }));
+  const violacoes = analisarFluxo({ ambientes: nos, conexoes }, { exigirAlcance: true });
+  if (violacoes.length === 0) return;
+  const nomes = new Map(planta.ambientes.map((a) => [a.chave, a.nome] as const));
+  const conflito = descreverViolacaoFluxo(lang, violacoes[0]!, nomes);
+  const existentes = new Set(
+    conexoes
+      .filter((c) => c.b !== 'exterior')
+      .map((c) => (c.a < c.b ? `${c.a}|${c.b}` : `${c.b}|${c.a}`)),
+  );
+  const propostas = proporLigacoes(nos);
+  const textoLigacao = (l: (typeof propostas)[number]): string => `${nomes.get(l.a) ?? l.a} ↔ ${nomes.get(l.b) ?? l.b}`;
+  const novas = propostas.filter((l) => !existentes.has(l.a < l.b ? `${l.a}|${l.b}` : `${l.b}|${l.a}`));
+  const alternativa = (novas.length > 0 ? novas : propostas).slice(0, 6).map(textoLigacao).join('; ');
+  throw new ActionError(
+    'invalid_params',
+    mensagemProgramaImpossivel(lang, conflito, alternativa || undefined),
+    { conflito: violacoes.map((v) => v.tipo), alternativa: (novas.length > 0 ? novas : propostas).slice(0, 6) },
+  );
+}
 
 export function distribuir(itens: readonly { pref: number; min: number }[], total: number): number[] {
   const sumMin = itens.reduce((s, i) => s + i.min, 0);
@@ -115,8 +180,8 @@ function slotsTraseiros(quartos: number, suites: number, banheiros: number): Slo
     const bChave = suites === 1 ? 'banho_suite' : `banho_suite_${i}`;
     const qNome = suites === 1 && quartos === 1 ? 'Suíte' : `Quarto ${i} (Suíte)`;
     const bNome = suites === 1 ? 'Banheiro Suíte' : `Banheiro Suíte ${i}`;
-    slots.push({ chave: bChave, nome: bNome, uso: 'banho', prefW: 1.75, minW: 1.55, suiteLigadaA: qChave });
-    slots.push({ chave: qChave, nome: qNome, uso: 'quarto', prefW: 3.45, minW: 2.95 });
+    slots.push({ chave: bChave, nome: bNome, uso: 'banho', prefW: 1.75, minW: 1.55, suite: true, suiteLigadaA: qChave });
+    slots.push({ chave: qChave, nome: qNome, uso: 'quarto', prefW: 3.45, minW: 2.95, suite: true });
   }
 
   const comuns = quartos - suites;
@@ -263,18 +328,27 @@ function planejarTerreoSocial(prog: ProgramaCasa): PlantaCasa {
   }
 
   const paredes = subdividirParedes(ambientes);
+  const usoPorChave = new Map(ambientes.map((a) => [a.chave, a.uso] as const));
+  const podePorta = (a: string, b: string): boolean =>
+    b === 'exterior' || a === 'exterior' || podeLigar(usoPorChave.get(a) ?? 'outro', usoPorChave.get(b) ?? 'outro');
   const portas: PortaPlanejada[] = [];
   const pEntrada = acharParedeEntre(paredes, 'sala', 'exterior');
   if (pEntrada) portas.push({ paredeChave: pEntrada.chave, ambienteDestino: 'sala', tipoPreferido: 'entrada', alinhamento: 'inicio', afastamento: 0.25 });
   const pCoz = acharParedeEntre(paredes, 'sala', 'cozinha');
-  if (pCoz) portas.push({ paredeChave: pCoz.chave, ambienteDestino: 'cozinha', tipoPreferido: 'vao', alinhamento: 'centro', afastamento: 0.15 });
+  if (pCoz && podePorta('sala', 'cozinha')) portas.push({ paredeChave: pCoz.chave, ambienteDestino: 'cozinha', tipoPreferido: 'vao', alinhamento: 'centro', afastamento: 0.15 });
   for (const b of slotsTras.filter((s) => s.uso === 'lavabo' || s.uso === 'banho')) {
     const pB = acharParedeEntre(paredes, b.chave, 'sala');
-    if (pB) portas.push({ paredeChave: pB.chave, ambienteDestino: b.chave, tipoPreferido: 'banho', alinhamento: 'inicio', afastamento: 0.15 });
+    if (pB && podePorta(b.chave, 'sala')) portas.push({ paredeChave: pB.chave, ambienteDestino: b.chave, tipoPreferido: 'banho', alinhamento: 'inicio', afastamento: 0.15 });
   }
   if (prog.lavanderia) {
     const pServ = acharParedeEntre(paredes, 'cozinha', 'servico') ?? acharParedeEntre(paredes, 'sala', 'servico');
-    if (pServ) portas.push({ paredeChave: pServ.chave, ambienteDestino: 'servico', tipoPreferido: 'interna', alinhamento: 'centro', afastamento: 0.15 });
+    if (pServ && podePorta('cozinha', 'servico')) {
+      portas.push({ paredeChave: pServ.chave, ambienteDestino: 'servico', tipoPreferido: 'interna', alinhamento: 'centro', afastamento: 0.15 });
+    }
+    const pServExt = acharParedeEntre(paredes, 'servico', 'exterior');
+    if (pServExt) {
+      portas.push({ paredeChave: pServExt.chave, ambienteDestino: 'servico', tipoPreferido: 'interna', alinhamento: 'inicio', afastamento: 0.15 });
+    }
   }
 
   const janelas: JanelaPlanejada[] = [];
@@ -288,7 +362,9 @@ function planejarTerreoSocial(prog: ProgramaCasa): PlantaCasa {
       tipoPreferido: amb.uso === 'banho' || amb.uso === 'lavabo' ? 'banho' : amb.uso === 'sala' ? 'sala' : 'padrao',
     });
   }
-  return { largura: W, profundidade: D, ambientes, paredes, portas, janelas };
+  const planta: PlantaCasa = { largura: W, profundidade: D, ambientes, paredes, portas, janelas };
+  validarFluxoPlanejado(planta, prog.lang);
+  return planta;
 }
 
 /** Resolve um programa residencial em uma planta ortogonal fechada sem conflitos de parede. */
@@ -371,12 +447,15 @@ export function planejarCasa(prog: ProgramaCasa): PlantaCasa {
   cx = xStart;
   tras.forEach((s, i) => {
     const x1 = i === tras.length - 1 ? xEnd : r4(cx + wTras[i]!);
-    ambientes.push({ chave: s.chave, nome: s.nome, uso: s.uso, x0: cx, y0: y2, x1, y1: y3 });
+    ambientes.push({ chave: s.chave, nome: s.nome, uso: s.uso, ...(s.suite ? { suite: true } : {}), x0: cx, y0: y2, x1, y1: y3 });
     cx = x1;
   });
 
   const paredes = subdividirParedes(ambientes);
   const acharParede = (a: string, b: string): ParedePlanejada | undefined => acharParedeEntre(paredes, a, b);
+  const usoPorChave = new Map(ambientes.map((a) => [a.chave, a.uso] as const));
+  const podePorta = (a: string, b: string): boolean =>
+    b === 'exterior' || a === 'exterior' || podeLigar(usoPorChave.get(a) ?? 'outro', usoPorChave.get(b) ?? 'outro');
 
   const portas: PortaPlanejada[] = [];
   const pEntrada = acharParede('sala', 'exterior');
@@ -384,33 +463,38 @@ export function planejarCasa(prog: ProgramaCasa): PlantaCasa {
     portas.push({ paredeChave: pEntrada.chave, ambienteDestino: 'sala', tipoPreferido: 'entrada', alinhamento: 'inicio', afastamento: 0.25 });
   }
   const pSalaCirc = acharParede('sala', 'circulacao');
-  if (pSalaCirc) {
+  if (pSalaCirc && podePorta('sala', 'circulacao')) {
     portas.push({ paredeChave: pSalaCirc.chave, ambienteDestino: 'sala', tipoPreferido: 'vao', alinhamento: 'fim', afastamento: 0.25 });
   }
   if (!prog.cozinhaIntegrada) {
     const pSalaCoz = acharParede('sala', 'cozinha');
-    if (pSalaCoz) {
+    if (pSalaCoz && podePorta('sala', 'cozinha')) {
       portas.push({ paredeChave: pSalaCoz.chave, ambienteDestino: 'cozinha', tipoPreferido: 'vao', alinhamento: 'fim', afastamento: 0.25 });
     }
   }
   if (prog.lavanderia) {
     const origemServ = prog.cozinhaIntegrada ? 'sala' : 'cozinha';
     const pServ = acharParede(origemServ, 'servico');
-    if (pServ) {
+    if (pServ && podePorta(origemServ, 'servico')) {
       portas.push({ paredeChave: pServ.chave, ambienteDestino: 'servico', tipoPreferido: 'interna', alinhamento: 'centro', afastamento: 0.15 });
+    }
+    // A área de serviço é terminal na matriz e precisa de saída própria para o exterior.
+    const pServExt = acharParede('servico', 'exterior');
+    if (pServExt) {
+      portas.push({ paredeChave: pServExt.chave, ambienteDestino: 'servico', tipoPreferido: 'interna', alinhamento: 'inicio', afastamento: 0.15 });
     }
   }
 
   for (const s of tras) {
     if (s.suiteLigadaA) {
       const pSuite = acharParede(s.chave, s.suiteLigadaA);
-      if (pSuite) {
+      if (pSuite && podeLigar(usoPorChave.get(s.chave) ?? 'outro', usoPorChave.get(s.suiteLigadaA) ?? 'outro', { banhoDeSuite: true })) {
         portas.push({ paredeChave: pSuite.chave, ambienteDestino: s.chave, tipoPreferido: 'banho', alinhamento: 'inicio', afastamento: 0.15 });
       }
       continue;
     }
     const pCirc = acharParede(s.chave, 'circulacao');
-    if (pCirc) {
+    if (pCirc && podePorta(s.chave, 'circulacao')) {
       portas.push({
         paredeChave: pCirc.chave,
         ambienteDestino: s.chave,
@@ -436,5 +520,7 @@ export function planejarCasa(prog: ProgramaCasa): PlantaCasa {
     janelas.push({ paredeChave: externaAlt.chave, ambienteChave: amb.chave, tipoPreferido });
   }
 
-  return { largura: W, profundidade: D, ambientes, paredes, portas, janelas };
+  const planta: PlantaCasa = { largura: W, profundidade: D, ambientes, paredes, portas, janelas };
+  validarFluxoPlanejado(planta, prog.lang);
+  return planta;
 }

@@ -31,8 +31,7 @@ fn settings_salva_e_abre_moon_size_e_sun_size_e_antigo_abre_em_1x() {
     assert!((round.atmosphere.sun.effective_sun_size() - 4.2).abs() < 1e-6);
 
     // Projeto antigo sem `sunSize` mantém `1.0`.
-    let legacy: RenderSettings =
-        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("legacy");
+    let legacy: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("legacy");
     assert!(legacy.atmosphere.sun.sun_size.is_none());
     assert_eq!(legacy.atmosphere.sun.effective_sun_size(), 1.0);
     assert_eq!(legacy.atmosphere.sun.moon_size, 1.0);
@@ -40,8 +39,7 @@ fn settings_salva_e_abre_moon_size_e_sun_size_e_antigo_abre_em_1x() {
 
 fn add_ground_slab(snapshot: &mut render_core::scene::SceneSnapshot) {
     let positions = vec![
-        -12.0, -12.0, 0.0, 12.0, -12.0, 0.0, 12.0, 12.0, 0.0, -12.0, 12.0, 0.0, -12.0, -12.0, 0.1, 12.0, -12.0, 0.1, 12.0, 12.0, 0.1, -12.0,
-        12.0, 0.1,
+        -12.0, -12.0, 0.0, 12.0, -12.0, 0.0, 12.0, 12.0, 0.0, -12.0, 12.0, 0.0, -12.0, -12.0, 0.1, 12.0, -12.0, 0.1, 12.0, 12.0, 0.1, -12.0, 12.0, 0.1,
     ];
     let indices = vec![
         0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
@@ -53,6 +51,7 @@ fn add_ground_slab(snapshot: &mut render_core::scene::SceneSnapshot) {
             normals: Vec::new(),
             uvs: Vec::new(),
             indices,
+            wind_weights: Vec::new(),
         },
         vec![MeshGroup {
             start: 0,
@@ -76,7 +75,14 @@ fn mean_luma_region(rgba: &[u8], w: u32, y0: u32, y1: u32) -> f64 {
     sum / cnt.max(1) as f64
 }
 
-fn render_prev_and_cap(graph: &mut FrameGraph, scene: &render_core::scene::SceneSnapshot, cam: &Camera, settings: &RenderSettings, w: u32, h: u32) -> (Vec<u8>, Vec<u8>) {
+fn render_prev_and_cap(
+    graph: &mut FrameGraph,
+    scene: &render_core::scene::SceneSnapshot,
+    cam: &Camera,
+    settings: &RenderSettings,
+    w: u32,
+    h: u32,
+) -> (Vec<u8>, Vec<u8>) {
     let mut prev = None;
     for _ in 0..8 {
         prev = Some(graph.run_frame(scene, cam, settings).expect("prev"));

@@ -1,7 +1,7 @@
 import { compilar, type Peca } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { CampoTexto, LinhaCampo } from '../kit/index.ts';
+import { Botao, CampoTexto, LinhaCampo } from '../kit/index.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 
 /*
@@ -42,6 +42,34 @@ export function FamiliaPecaCurvatura({ peca }: { peca: Peca }): ReactElement {
         return null;
       }
       alvo.contorno = { tipo: 'retangulo', raioCanto: texto.trim() };
+      return null;
+    });
+  };
+
+  const gravarCurva = (campo: 'raio' | 'angulo' | 'largura' | 'sobraFita', texto: string): void => {
+    editar('Editar peça curva', (alvo) => {
+      if (alvo.curva === undefined) return 'a peça não tem curvatura';
+      const limpo = texto.trim();
+      if (campo === 'sobraFita' && limpo === '') {
+        delete alvo.curva.sobraFita;
+        return null;
+      }
+      if (limpo === '') return 'informe um valor';
+      alvo.curva[campo] = limpo;
+      return null;
+    });
+  };
+
+  const adicionarCurva = (): void => {
+    editar('Tornar peça curva', (alvo) => {
+      alvo.curva = { raio: '500', angulo: '90', largura: alvo.tamanho[1] ?? '300' };
+      return null;
+    });
+  };
+
+  const removerCurva = (): void => {
+    editar('Remover curvatura da peça', (alvo) => {
+      delete alvo.curva;
       return null;
     });
   };
@@ -94,6 +122,36 @@ export function FamiliaPecaCurvatura({ peca }: { peca: Peca }): ReactElement {
         </LinhaCampo>
       )}
       {erro !== null && !poligonal && <div className="fam-msg erro" role="alert">{erro}</div>}
+      <div className="fam-grp">
+        <div className="fam-gh">{t('famf_peca_curva')}</div>
+        {peca.curva === undefined
+          ? <Botao variante="small" onClick={adicionarCurva}>{t('famf_peca_curva_adicionar')}</Botao>
+          : (
+            <>
+              <LinhaCampo rotulo={t('famf_peca_curva_raio')} dica={t('famf_peca_curva_dica')}>
+                {(id, descritoPor) => (
+                  <CampoTexto id={id} value={peca.curva?.raio ?? ''} onCommit={(v) => gravarCurva('raio', v)} describedBy={descritoPor} ariaLabel={t('famf_peca_curva_raio')} />
+                )}
+              </LinhaCampo>
+              <LinhaCampo rotulo={t('famf_peca_curva_angulo')}>
+                {(id, descritoPor) => (
+                  <CampoTexto id={id} value={peca.curva?.angulo ?? ''} onCommit={(v) => gravarCurva('angulo', v)} describedBy={descritoPor} ariaLabel={t('famf_peca_curva_angulo')} />
+                )}
+              </LinhaCampo>
+              <LinhaCampo rotulo={t('famf_peca_curva_largura')}>
+                {(id, descritoPor) => (
+                  <CampoTexto id={id} value={peca.curva?.largura ?? ''} onCommit={(v) => gravarCurva('largura', v)} describedBy={descritoPor} ariaLabel={t('famf_peca_curva_largura')} />
+                )}
+              </LinhaCampo>
+              <LinhaCampo rotulo={t('famf_peca_curva_sobra_fita')}>
+                {(id, descritoPor) => (
+                  <CampoTexto id={id} value={peca.curva?.sobraFita ?? ''} onCommit={(v) => gravarCurva('sobraFita', v)} describedBy={descritoPor} ariaLabel={t('famf_peca_curva_sobra_fita')} />
+                )}
+              </LinhaCampo>
+              <Botao variante="small" onClick={removerCurva}>{t('famf_peca_curva_remover')}</Botao>
+            </>
+          )}
+      </div>
     </div>
   );
 }

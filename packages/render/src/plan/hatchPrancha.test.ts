@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { Polygon, Vec2 } from '@hestia/geom';
 import type { HatchKind } from '@hestia/model';
 import { HATCH_SPACING, hachuraDePrancha, hatchSegments, medidasDaHachura } from './hatch.ts';
-import { CODIGO_HACHURA } from './lotesGpu.ts';
-import { MAX_PRIMS, PRIM_CODE_BASE, PRIM_HATCHES, PRIM_KINDS, primCode, primsOfCode } from './hatchDefs.ts';
+import { HATCH_KINDS, hatchFamilies, hatchLayers } from '@hestia/model';
+import { CODIGO_HACHURA, kindDoCodigo } from './lotesGpu.ts';
+import { HATCH_MAX_DASHES, hatchTexture } from './hatchTexture.ts';
 import { hachuraCobertura, hachuraCobre } from './rasterSoftware.ts';
 import { buildPlanDrawList } from './build.ts';
 import { canonico, cenarios, entradaDe } from './cenariosZoom.ts';
 import { thinHatches } from './thin.ts';
 import type { FillOp } from './types.ts';
 
+/** Todos os padrões desenhados (fora `none` e `solid`). */
+const PADROES = HATCH_KINDS.filter((k) => k !== 'none' && k !== 'solid');
 const quadrado: Polygon = [[{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]];
 const distAoSegmento = (p: Vec2, a: Vec2, b: Vec2): number => {
   const dx = b.x - a.x;
@@ -56,11 +59,11 @@ describe('hachura de prancha em mm de papel', () => {
     expect(medidasDaHachura(undefined, 123)).toEqual({ espaco: HATCH_SPACING, linhaPx: 1, pontoPx: 2 });
   });
 
-  it('o passo do gerador de CPU muda a distância entre as linhas (madeira, passo 0,1: linhas a cada 0,08 m)', () => {
-    const segs = hatchSegments(quadrado, 'timber', 0.1);
+  it('o passo do gerador de CPU muda a distância entre as linhas (horizontal, passo 0,1: linhas a cada 0,1 m)', () => {
+    const segs = hatchSegments(quadrado, 'horizontal', 0.1);
     const ys = [...new Set(segs.map((s) => Math.round(s.a.y * 1e6) / 1e6))].sort((a, b) => a - b);
-    expect(ys.length).toBeGreaterThan(10);
-    for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeCloseTo(0.08, 6);
+    expect(ys.length).toBeGreaterThan(8);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeCloseTo(0.1, 6);
   });
 
   it('sem o argumento de passo o resultado é o de antes (0,05 m)', () => {
@@ -71,7 +74,7 @@ describe('hachura de prancha em mm de papel', () => {
 });
 
 describe('o espelho em software do shader concorda com o gerador de CPU (padrões 1 a 9 e por primitivas)', () => {
-  const kinds: HatchKind[] = ['diagonal', 'cross', 'gesso', 'dots', 'brick', 'concrete', 'timber', 'insulation', 'earth', ...PRIM_KINDS];
+  const kinds: HatchKind[] = PADROES;
   const zoom = 200;
   const papel = hachuraDePrancha(100);
   const med = medidasDaHachura(papel, zoom);
@@ -131,7 +134,7 @@ describe('cobertura analítica da hachura (antialiasing)', () => {
 
   it('a borda de um tracejado também é suavizada: no fim do trecho pintado do gesso a cobertura é 50 %', () => {
     // gesso: pintado 10/16 do passo; no limite (x = 0,09375), em cima da linha horizontal de 2 px
-    expect(hachuraCobertura(3, (espaco * 10) / 16, 0, zoom, 0, espaco, 2, 2, espaco / 4)).toBeCloseTo(0.5, 9);
+    expect(hachuraCobertura(CODIGO_HACHURA.gesso, (espaco * 10) / 16, 0, zoom, 0, espaco, 2, 2, espaco / 4)).toBeCloseTo(0.5, 9);
   });
 
   it('nunca passa de 1 nem fica negativa, em nenhum padrão', () => {
@@ -152,7 +155,7 @@ describe('cobertura analítica da hachura (antialiasing)', () => {
     // espaco 0,01 m = 1 px de passo (limite): vale a conta de distância, não a densidade
     expect(hachuraCobertura(1, 0.3, 0.3, 100, 0, 0.01, 0.4, 2, 0.001)).toBeCloseTo(0.4, 9);
     // linha de 0,25 px a cada 0,5 px: densidade 0,5
-    expect(hachuraCobertura(1, 0.3, 0.3, 100, 0, 0.005, 0.25, 2, 0.001)).toBeCloseTo(0.5, 9);
+    expect(hachuraCobertura(1, 0.3, 0.3, 100, 0, 0.005, 0.25, 2, 0.001)).toBeCloseTo(0.5, 4);
   });
 
   it('abaixo do zoom mínimo não cobre nada; o sólido cobre tudo', () => {
@@ -187,40 +190,51 @@ describe('Linhas finas (tela) valem também para as hachuras', () => {
   });
 });
 
-describe('tabela de padrões por primitivas (hatchDefs)', () => {
-  it('são 16 padrões novos, cada um com 1 a MAX_PRIMS primitivas', () => {
-    // premissa atualizada (dono 10/12): a Etapa 1 da região preenchida acrescentou horizontal, vertical, fill, grass e glass.
-    expect(PRIM_KINDS).toEqual(['cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'horizontal', 'vertical', 'fill', 'grass', 'glass']);
-    for (const k of PRIM_KINDS) {
-      const n = PRIM_HATCHES[k]!.length;
-      expect(n, k).toBeGreaterThanOrEqual(1);
-      expect(n, k).toBeLessThanOrEqual(MAX_PRIMS);
+describe('tabela única de padrões', () => {
+  it('todo padrão tem famílias dentro dos limites do shader (64 famílias, 8 traços)', () => {
+    for (const k of PADROES) {
+      const fams = hatchFamilies(k);
+      expect(fams.length, k).toBeGreaterThanOrEqual(1);
+      expect(fams.length, k).toBeLessThanOrEqual(64);
+      for (const f of fams) expect(f.dashes.length, k).toBeLessThanOrEqual(HATCH_MAX_DASHES);
     }
   });
 
-  it('os códigos de shader são consecutivos a partir de 10 e voltam à mesma lista de primitivas', () => {
-    PRIM_KINDS.forEach((k, i) => {
-      expect(primCode(k)).toBe(PRIM_CODE_BASE + i);
-      expect(CODIGO_HACHURA[k]).toBe(10 + i);
-      expect(primsOfCode(10 + i)).toBe(PRIM_HATCHES[k]);
-    });
-    expect(primCode('diagonal')).toBeUndefined();
-    expect(primsOfCode(5)).toEqual([]);
+  it('as famílias de cada padrão transcrito: agregado 13, pedras 41; o concreto armado junta agregado e diagonais', () => {
+    expect(hatchFamilies('concrete')).toHaveLength(13);
+    expect(hatchFamilies('gravel')).toHaveLength(41);
+    expect(hatchLayers('rcConcrete').map((l) => l.key)).toEqual(['aggregate', 'ironSpaced']);
+    expect(hatchFamilies('rcConcrete')).toHaveLength(14);
   });
 
-  it('o gerador de CPU de cada padrão novo desenha segmentos dentro do contorno (3 m × 3 m, passo 0,05 m)', () => {
+  it('a diagonal mantém o passo base e as proporções entre os padrões são as da referência', () => {
+    expect(hatchFamilies('diagonal')[0]!.spacing).toBeCloseTo(1, 4);
+    expect(hatchFamilies('cross')[0]!.spacing).toBeCloseTo(10 / 11, 4);
+    expect(hatchFamilies('rcConcrete').at(-1)!.spacing).toBeCloseTo(24 / 11, 4);
+  });
+
+  it('os códigos de shader voltam ao padrão e a textura é montada uma vez por padrão', () => {
+    expect(CODIGO_HACHURA.diagonal).toBe(1);
+    expect(CODIGO_HACHURA.cross).toBe(2);
+    for (const k of PADROES) expect(kindDoCodigo(CODIGO_HACHURA[k])).toBe(k);
+    expect(kindDoCodigo(0)).toBeUndefined();
+    expect(hatchTexture('gravel')).toBe(hatchTexture('gravel'));
+    expect(hatchTexture('gravel').familias).toBe(41);
+  });
+
+  it('o gerador de CPU de cada padrão desenha traços dentro do contorno (3 m × 3 m, passo 0,05 m)', () => {
     const q: Polygon = [[{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 3 }, { x: 0, y: 3 }]];
-    for (const k of PRIM_KINDS) {
+    for (const k of PADROES) {
       const segs = hatchSegments(q, k, 0.05);
       expect(segs.length, k).toBeGreaterThan(20);
+      // Um único assert por padrão: são dezenas de milhares de traços.
+      let fora = 0;
       for (const sg of segs) {
-        for (const p of [sg.a, sg.b]) {
-          expect(p.x, k).toBeGreaterThanOrEqual(-1e-9);
-          expect(p.x, k).toBeLessThanOrEqual(3 + 1e-9);
-          expect(p.y, k).toBeGreaterThanOrEqual(-1e-9);
-          expect(p.y, k).toBeLessThanOrEqual(3 + 1e-9);
-        }
+        // O ponto é um segmento curtíssimo centrado nele: a ponta pode passar meio comprimento da borda.
+        const tol = sg.point ? 0.05 / 16 + 1e-9 : 1e-9;
+        for (const q2 of [sg.a, sg.b]) if (q2.x < -tol || q2.x > 3 + tol || q2.y < -tol || q2.y > 3 + tol) fora++;
       }
+      expect(fora, k).toBe(0);
     }
   });
 

@@ -21,6 +21,8 @@ export interface ResultadoVivoPeca {
   variacaoMm: number;
   alvo: AlvoSnap | null;
   faceDoAlvo: FaceDoArrasto | null;
+  /** A face bateu no vizinho e o redimensionamento ficou limitado ao espaço livre. */
+  travado?: boolean;
 }
 
 export interface ArrastoPecaState {
@@ -38,6 +40,8 @@ export interface ArrastoPecaState {
   moverEixo: EixoPeca3 | null;
   alvos: AlvoSnap[];
   ctx: ContextoDivisao | null;
+  /** Total máximo (mm) do espaço livre até o vizinho, calculado uma vez ao iniciar o arrasto. */
+  limiteTotalMm?: number;
   digitado: string;
   brutoMm: number;
   vivo: ResultadoVivoPeca;
@@ -79,12 +83,15 @@ export function calcularPecaArrasto(
   }
   const digitado = arr.digitado === '' ? null : interpretarMedidaDigitada(arr.digitado, arr.extensaoMm);
   const sinal = arr.face === 'max' ? 1 : -1;
+  const limite = arr.limiteTotalMm;
   const r = calcularArrasto({
     eixo: arr.eixo, face: arr.face, extensaoMm: arr.extensaoMm, faceMm: arr.faceMm,
     brutoMm: digitado === null ? brutoMm : sinal * (digitado - arr.extensaoMm),
     alvos: arr.alvos, grade: digitado === null ? grade : 0.001, snapAtivo: digitado === null && snapAtivo,
+    ...(limite === undefined ? {} : { limitar: (totalMm: number) => Math.min(totalMm, limite) }),
   });
-  return { valorMm: r.deltaMm, totalMm: r.totalMm, variacaoMm: r.variacaoMm, alvo: r.alvo, faceDoAlvo: null };
+  const travado = r.travado === true || (limite !== undefined && Number.isFinite(limite) && r.totalMm >= limite - 1e-6 && r.variacaoMm > 0);
+  return { valorMm: r.deltaMm, totalMm: r.totalMm, variacaoMm: r.variacaoMm, alvo: r.alvo, faceDoAlvo: null, ...(travado ? { travado: true } : {}) };
 }
 
 export function rotuloPecaArrasto(
@@ -106,7 +113,8 @@ export function rotuloPecaArrasto(
   if (r.alvo !== null) {
     const s = chaveSnap(r.alvo);
     partes.push(tt(s.chave, s.nome === undefined ? undefined : { nome: s.nome }));
-  } else if (!snapAtivo) partes.push(tt('famf_snap_off'));
+  } else if (r.travado === true) partes.push(tt('famf_trava_vizinho'));
+  else if (!snapAtivo) partes.push(tt('famf_snap_off'));
   partes.push(arr.digitado === '' ? tt('famf_digite_dica') : `⌨ ${arr.digitado}`);
   return partes.join(' · ');
 }
@@ -138,6 +146,9 @@ export function mostrarPreviaPecaArrasto(v: VisualizadorFamilia, arr: ArrastoPec
       const pos = arr.face === 'max' ? novoMax : novoMin;
       guias = [{ eixo: arr.eixo, tipo: r.alvo.tipo === 'face' || r.alvo.tipo === 'espaco_borda' ? 'encosta' : 'alinha', posicaoM: pos }];
       caixaGuia = uniao({ min, max }, r.alvo.caixaM);
+    } else if (r.travado === true) {
+      const pos = arr.face === 'max' ? novoMax : novoMin;
+      guias = [{ eixo: arr.eixo, tipo: 'encosta', posicaoM: pos }];
     }
   }
   v.definirGuiasEncaixe(guias, caixaGuia);

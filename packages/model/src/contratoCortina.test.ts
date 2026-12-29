@@ -38,12 +38,19 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/engine/src/wallZ.ts',
   // Falso positivo: lê `r.layers[0]` de lajes e pisos JÁ RESOLVIDOS (não as camadas de um tipo de parede); só cita wallTypes ao montar o projeto de teste.
   'tests/termino-camada-matriz.ts',
+  // Falso positivo: `r.layers` é o `fragment` da parede JÁ RESOLVIDA (as cortinas saem antes por `ehParedeCortina`) e o resto são
+  // camadas de laje/piso/forro; a espessura de parede do crítico passa por `wallThicknessOf`.
+  'packages/engine/src/critico/construtivo.ts',
   // Varredura das esquadrias (só testes): soma as camadas do tipo para conferir o volume removido pelo furo.
   'tests/helpers/varreduraFuro.ts',
+  // Falso positivo: soma camadas de tipos de laje, piso e forro; a espessura de parede já passa por wallThicknessOf.
+  'packages/engine/src/critico/construtivo.ts',
   // Núcleo do tipo de parede e o próprio tipo cortina (camada-sombra e validação).
   'packages/model/src/wallType.ts',
   'packages/model/src/wallCurtain.ts',
   'packages/model/src/curtainCommands.ts',
+  // Falso positivo: lê as camadas de lajes e pisos vizinhos da escada (são de concreto?), nunca de tipo de parede.
+  'packages/model/src/escadaEncontros.ts',
   // Consumidores de parede que leem camadas (fase 1 revisa cada um para a cortina).
   'apps/web/src/editor/pastePreview.ts',
   'apps/web/src/editor/typeActions.ts',
@@ -64,9 +71,17 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   // sem depender de espessura); revisado na mescla da pilha do Gemini.
   'packages/model/src/materialAplicar.ts',
   'packages/model/src/materialUso.ts',
+  'apps/web/src/ui/sheet/vista3dEquivalencia.apoio.ts', // apoio de teste (vista 3D da prancha): muda a espessura da camada 0 de um tipo para conferir o recálculo
   'packages/render/src/model3d/x1Medida.ts', // harness de medição do X1 (só usado por testes)
+  // Planta: lê das camadas só o `materialId` e o giro da textura (sem espessura), para girar a hachura.
+  'packages/render/src/plan/build.ts',
   'packages/render/src/plan/tags.ts',
+  // Falso positivo: gira a textura da camada do material na pintura da planta; não é espessura nem camada-sombra de cortina.
+  'packages/render/src/plan/build.ts',
   'tests/ifc-export/canonical.ts',
+  // Penas por função: leem das camadas só a função (nunca a espessura) e deixam a cortina de fora por `isCurtainType`.
+  'apps/web/src/ui/dialogs/penas/penasGrade.ts',
+  'packages/engine/src/camadaFuncao.ts',
 ]);
 
 describe('guarda da parede cortina', () => {

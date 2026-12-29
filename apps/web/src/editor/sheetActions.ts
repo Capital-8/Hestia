@@ -1,8 +1,11 @@
-import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { computeSectionCached, buildSheetDrawList, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { SHEET_BINDING_MARGINS, esquemaDeMontagemDoQuadro, newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, selosDeFolhaNova, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, type SheetDrawList, tamanhoDoUnifilarMm } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
+import { definirEscalaDetalhamentoNaPrancha } from './detalhamentoEscalasAcoes.ts';
+import { comMarcadoresInteiros } from './sheetMarcadores.ts';
+import { freeSpotFor } from './sheetFreeSpot.ts';
 
 /**
  * Ações sobre pranchas (decisão 0022): cada uma é um comando com desfazer. O que é função pura (número, posição, cópia)
@@ -12,31 +15,50 @@ import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
 /** Passo da grade para procurar lugar livre (mm). */
 const SPOT_STEP = 10;
 /** Tamanho padrão de uma vista nova (mm de papel); encolhe se não couber na área de desenho. */
-const DEFAULT_SIZE: Record<SheetViewSource['kind'], { w: number; h: number }> = { plan: { w: 180, h: 130 }, areaPlan: { w: 180, h: 130 }, areaTable: { w: 120, h: 120 }, scheduleTable: { w: 200, h: 120 }, sheetList: { w: 180, h: 100 }, mepLegend: { w: 130, h: 60 }, loadSchedule: { w: 230, h: 120 }, mepTable: { w: 210, h: 140 }, tabelaDimensionamentoHidraulico: { w: 180, h: 130 }, unifilar: { w: 160, h: 110 }, section: { w: 180, h: 100 }, familyDetail: { w: 180, h: 130 }, '3d': { w: 180, h: 130 }, freeText: { w: 80, h: 30 }, freeImage: { w: 50, h: 50 } };
-export const SCALE_OPTIONS = [20, 25, 50, 100, 200, 500] as const;
+const DEFAULT_SIZE: Record<SheetViewSource['kind'], { w: number; h: number }> = { plan: { w: 180, h: 130 }, areaPlan: { w: 180, h: 130 }, areaTable: { w: 120, h: 120 }, scheduleTable: { w: 200, h: 120 }, armaduraDetail: { w: 180, h: 130 }, sheetList: { w: 180, h: 100 }, mepLegend: { w: 130, h: 60 }, loadSchedule: { w: 230, h: 120 }, mepTable: { w: 210, h: 140 }, preventivoTable: { w: 200, h: 60 }, preventivoNotes: { w: 200, h: 80 }, tabelaDimensionamentoHidraulico: { w: 180, h: 130 }, unifilar: { w: 160, h: 110 }, esquemaQuadro: { w: 200, h: 250 }, section: { w: 180, h: 100 }, familyDetail: { w: 180, h: 130 }, detalhePreventivo: { w: 180, h: 130 }, planoEmergencia: { w: 250, h: 170 }, '3d': { w: 180, h: 130 }, freeText: { w: 80, h: 30 }, freeImage: { w: 50, h: 50 } };
+export const SCALE_OPTIONS = [5, 10, 20, 25, 50, 75, 100, 200, 500] as const;
 
-/** Número seguinte da prancha: A-101, A-102, … a partir do que já existe. */
-export function nextSheetNumber(p: Pick<Project, 'sheets'>): string {
-  const used = new Set(projectSheets(p).map((s) => s.number));
-  let n = 101 + projectSheets(p).length;
-  while (used.has(`A-${n}`)) n++;
-  return `A-${n}`;
+/**
+ * Número seguinte da prancha com o prefixo dado: A-101, A-102, … (ou E-101 nas folhas estruturais) a partir do que
+ * já existe com o mesmo prefixo. Outro prefixo no projeto não desloca a sequência.
+ */
+export function nextSheetNumber(p: Pick<Project, 'sheets'>, prefix = 'A', start = 101): string {
+  const usados = new Set(projectSheets(p).map((s) => s.number));
+  let n = start;
+  for (const numero of usados) {
+    if (!numero.startsWith(`${prefix}-`)) continue;
+    const seq = Number(numero.slice(prefix.length + 1));
+    if (Number.isFinite(seq) && seq >= start) n = Math.max(n, Math.floor(seq) + 1);
+  }
+  while (usados.has(`${prefix}-${n}`)) n++;
+  return `${prefix}-${n}`;
 }
 
-/** Prancha nova, A3 deitada, com o carimbo preenchido com o nome do projeto e a data de hoje. */
-export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date()): Sheet {
+/** Prancha nova, A3 deitada, com o selo completo do tamanho dela, o nome do projeto e a data de hoje. */
+export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date(), prefix = 'A'): Sheet {
   const lang = useI18n.getState().lang;
   return {
     id: newSheetId(),
-    number: nextSheetNumber(p),
+    number: nextSheetNumber(p, prefix),
     name: t(lang, 'cvs_new_sheet'),
     size: 'A3',
     orientation: 'landscape',
     margin: 10,
+    margins: { ...SHEET_BINDING_MARGINS },
+    stamp: { templateId: selosDeFolhaNova({ size: 'A3', orientation: 'landscape', margin: 10, margins: SHEET_BINDING_MARGINS }) },
     titleBlock: { project: p.name, client: '', author: '', date: fmtDate(lang, today), revision: '0' },
     viewports: [],
     ...(p.sheetViewLabel ? { viewLabel: { ...p.sheetViewLabel } } : {}),
   };
+}
+
+/**
+ * Prancha de base das gerações automáticas (folhas de instalações, detalhamento, tabela de ferros, uma por nível): sem
+ * selo gravado, ou seja, o clássico pequeno com que o leiaute delas foi calculado.
+ */
+export function folhaAutomatica(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date(), prefix = 'A'): Sheet {
+  const { stamp: _stamp, ...sheet } = newSheet(p, today, prefix);
+  return sheet;
 }
 
 /** Limita a posição de `at` para a caixa da vista ficar inteira dentro da área de desenho. */
@@ -58,18 +80,15 @@ export function defaultViewSize(s: Pick<Sheet, 'size' | 'orientation' | 'margin'
 type Rect = { x: number; y: number; w: number; h: number };
 const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** Caixa do carimbo na folha (o carimbo cresce com as revisões da prancha). */
-const stampRect = (s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'revisions'> & Partial<Pick<Sheet, 'paperMm'>>): Rect => {
-  const box = sheetInnerBox(s);
-  return { x: box.x1 - STAMP_W, y: box.y0, w: STAMP_W, h: stampHeightOf(s) };
-};
+
+type SpotSheet = Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'> & Partial<Pick<Sheet, 'paperMm' | 'margins' | 'stamp' | 'titleBlock'>>;
 
 /**
  * Lugar para uma vista nova: a primeira posição da grade (passo de 10 mm, de baixo para cima) em que a caixa cabe na
- * área de desenho sem tocar as vistas existentes nem o carimbo (canto inferior direito, por cima da folha). Sem lugar
+ * área de desenho sem tocar as vistas existentes nem o carimbo da folha (o selo embutido escolhido nela). Sem lugar
  * livre, o canto inferior esquerdo.
  */
-export function freeSpot(s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'> & Partial<Pick<Sheet, 'paperMm'>>, size: { w: number; h: number }, stamp: Rect = stampRect(s)): { x: number; y: number } {
+export function freeSpot(s: SpotSheet, size: { w: number; h: number }, stamp: Rect = stampBoxOf({}, s)): { x: number; y: number } {
   const box = sheetInnerBox(s);
   const taken = (r: Rect): boolean => overlaps(r, stamp) || s.viewports.some((v) => overlaps(r, { x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h }));
   for (let y = box.y0; y + size.h <= box.y1 + 1e-6; y += SPOT_STEP) {
@@ -98,6 +117,7 @@ export function duplicateSheetCommand(p: Pick<Project, 'sheets'>, id: Id): Comma
       at: { ...v.at },
       size: { ...v.size },
       ...(v.anchor ? { anchor: { ...v.anchor } } : {}),
+      ...(v.anchorModel ? { anchorModel: { ...v.anchorModel } } : {}),
       ...(v.label ? { label: { ...v.label } } : {}),
     })),
   };
@@ -130,13 +150,30 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
   let vpScale = scale;
   const tamanhoDaVista = (): { w: number; h: number } => {
     if (view.kind === 'areaPlan') return areaPlanSheetSize(store.project, view.planId, vpScale);
-    if (view.kind === 'plan' || view.kind === 'section') return fitSizeMm(store.project, view, vpScale, 15) ?? defaultViewSize(s, view);
-    if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable') {
+    if (view.kind === 'plan' || view.kind === 'section') {
+      const cheio = fitSizeMm(store.project, view, vpScale, 15);
+      // Sem lugar para os marcadores de corte, vale a moldura só da obra (melhor que recusar a vista).
+      if (cheio && (cheio.w > inner.x1 - inner.x0 || cheio.h > inner.y1 - inner.y0)) return fitSizeMm(store.project, view, vpScale, 15, false) ?? cheio;
+      return cheio ?? defaultViewSize(s, view);
+    }
+    if (view.kind === 'armaduraDetail') return armaduraDetailContentMm(store.project, view, vpScale);
+    if (view.kind === 'familyDetail') return familyDetailContentMm(store.project, view, vpScale) ?? defaultViewSize(s, view);
+    if (view.kind === 'detalhePreventivo') return detalhePreventivoContentMm(store.project, view, vpScale);
+    if (view.kind === 'planoEmergencia') return planoEmergenciaContentMm(store.project, view, vpScale) ?? defaultViewSize(s, view);
+    if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes') {
       const t = mepSheetSizeMm(store.project, view);
       if (t) return t;
     }
     if (view.kind === 'scheduleTable') return scheduleTableSizeMm(store.project, view, 'pt');
     if (view.kind === 'sheetList') return sheetListSizeMm(store.project, 'pt');
+    if (view.kind === 'areaTable' && view.scope === 'levels') return areaTableLevelsSizeMm(store.project, view);
+    if (view.kind === 'tabelaDimensionamentoHidraulico') return { w: 180, h: 130 };
+    if (view.kind === 'esquemaQuadro') {
+      const c = store.project.elements[view.quadroId];
+      if (c?.kind === 'component') return tamanhoDoEsquemaDoQuadro(esquemaDeMontagemDoQuadro(store.project, c), vpScale);
+    }
+    if (view.kind === 'unifilar') return tamanhoDoUnifilarMm(store.project, view, vpScale);
+    if (view.kind === 'areaTable') return { w: 120, h: 120 };
     return defaultViewSize(s, view);
   };
   let size = tamanhoDaVista();
@@ -145,12 +182,27 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
     vpScale = Math.max(10, Math.round(scale * k));
     size = tamanhoDaVista();
   }
-  // A primeira vista de uma prancha vazia entra centrada na área útil (não no canto inferior esquerdo) quando quem chama
-  // pede; o caminho antigo (sem `centre`) mantém o primeiro lugar livre para não quebrar o encaixe em lote.
-  const at = centre && s.viewports.length === 0
-    ? { x: inner.x0 + Math.max(0, (inner.x1 - inner.x0 - size.w) / 2), y: inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2) }
-    : freeSpot(s, size, stampBoxOf(store.project, s));
-  const vp: SheetViewport = { id: newViewportId(), view, at, size, scale: vpScale };
+  const stamp = stampBoxOf(store.project, s);
+  const innerSize = { w: inner.x1 - inner.x0, h: inner.y1 - inner.y0 };
+  const medida = (v: number): string => String(Math.round(v * 10) / 10);
+  const naoCabe = (): Error => new Error(t(lang, view.kind === 'mepLegend' ? 'cvs_legend_does_not_fit' : 'cvs_view_does_not_fit', {
+    n: 1,
+    w: medida(size.w),
+    h: medida(size.h),
+    aw: medida(innerSize.w),
+    ah: medida(innerSize.h),
+  }));
+  if (!(size.w <= innerSize.w + 1e-6 && size.h <= innerSize.h + 1e-6)) throw naoCabe();
+  let at: { x: number; y: number };
+  if (centre && s.viewports.length === 0) {
+    at = { x: inner.x0 + Math.max(0, (inner.x1 - inner.x0 - size.w) / 2), y: inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2) };
+  } else {
+    // Mesmo posicionamento do diálogo "Adicionar vista" (título reservado, carimbo livre); sem lugar, recusa.
+    const spot = freeSpotFor(s, [], size, stamp);
+    if (!spot) throw naoCabe();
+    at = spot;
+  }
+  const vp: SheetViewport = { id: newViewportId(), view, at, size, scale: vpScale, anchorModel: viewportModelPointOfView(store.project, view, vpScale) };
   store.exec({ type: 'addViewport', sheetId, viewport: vp }, t(lang, 'cvs_undo_add_view'));
   return vp.id;
 }
@@ -166,6 +218,7 @@ export function moveViewportAction(store: ProjectStore, sheetId: Id, vpId: Id, a
   const patch: Partial<Omit<SheetViewport, 'id'>> = { at: next };
   // A âncora acompanha a vista: o desenho continua no mesmo ponto relativo à caixa.
   if (vp.anchor) patch.anchor = { x: vp.anchor.x + (next.x - vp.at.x), y: vp.anchor.y + (next.y - vp.at.y) };
+  if (!vp.anchorModel) patch.anchorModel = viewportModelPoint(store.project, vp);
   try {
     store.exec({ type: 'updateViewport', sheetId, id: vpId, patch }, t(lang, 'cvs_undo_move_one'));
     return null;
@@ -174,36 +227,51 @@ export function moveViewportAction(store: ProjectStore, sheetId: Id, vpId: Id, a
   }
 }
 
-/** Folga (m) que o `levelBox` já acrescenta em volta das paredes (0,5 m de cada lado). */
-const LEVEL_BOX_PAD_M = 1;
-
 /** Caixa do conteúdo de uma vista em metros (largura × altura), ou null quando não há modelo a enquadrar. */
 export function viewContentBoxM(p: Project, view: SheetViewSource): { w: number; h: number } | null {
+  // A vista de prancha enquadra a OBRA (paredes, pisos, componentes...), não o terreno/regiões/lotes: o sítio pode ser
+  // muito maior que o edifício e não deve inflar a caixa a ponto de não caber mais nada na folha.
   if (view.kind === 'plan') {
-    const b = levelBox(p, view.levelId);
-    return b ? { w: Math.max(0.1, b.maxX - b.minX - LEVEL_BOX_PAD_M), h: Math.max(0.1, b.maxY - b.minY - LEVEL_BOX_PAD_M) } : null;
+    // A moldura de planta inclui as cotas (e não o lote/terreno): a vista de prancha não pode cortar a cota da borda.
+    const frame = view.levelId ? obraFrameBox(p, view.levelId) : null;
+    const b = frame ? { minX: frame.minX + 0.5, minY: frame.minY + 0.5, maxX: frame.maxX - 0.5, maxY: frame.maxY - 0.5 } : null;
+    return b ? { w: Math.max(0.1, b.maxX - b.minX), h: Math.max(0.1, b.maxY - b.minY) } : null;
   }
   if (view.kind === 'areaPlan') {
     const plan = areaPlanOf(p, view.planId);
-    const b = plan ? levelBox(p, plan.levelId) : null;
-    return b ? { w: Math.max(0.1, b.maxX - b.minX - LEVEL_BOX_PAD_M), h: Math.max(0.1, b.maxY - b.minY - LEVEL_BOX_PAD_M) } : null;
+    const frame = plan ? obraFrameBox(p, plan.levelId) : null;
+    const b = frame ? { minX: frame.minX + 0.5, minY: frame.minY + 0.5, maxX: frame.maxX - 0.5, maxY: frame.maxY - 0.5 } : null;
+    return b ? { w: Math.max(0.1, b.maxX - b.minX), h: Math.max(0.1, b.maxY - b.minY) } : null;
   }
   if (view.kind === 'section') {
     const section = p.views.find((v) => v.id === view.sectionId);
     if (!section) return null;
-    const box = sectionBox(computeSectionCached(p, sectionLineOf(p, section)));
-    return box ? { w: box.maxX - box.minX, h: box.maxY - box.minY } : null;
+    if (section.kind === 'columnSection' && section.columnId) {
+      const box = caixaDaSecaoHorizontalPilar(p, section.columnId, { ...(section.cutOffsetM !== undefined ? { cutOffsetM: section.cutOffsetM } : {}) });
+      return { w: box.maxX - box.minX, h: box.maxY - box.minY };
+    }
+    const result = computeSectionCached(p, sectionLineOf(p, section));
+    // Corte sem nada que apareça (projeto só com sítio, vista vazia): cai no tamanho padrão do tipo, não na caixa de
+    // um resultado vazio com a altura provisória do motor (3 m).
+    if (result.cut.length === 0 && result.beyond.length === 0 && result.openings.length === 0) return null;
+    const box = sectionBox(result);
+    return { w: box.maxX - box.minX, h: box.maxY - box.minY };
   }
   return null;
 }
 
 /** Tamanho de moldura (mm de papel) que enquadra o conteúdo na escala dada, com folga `padMm` de cada lado. */
-export function fitSizeMm(p: Project, view: SheetViewSource, scale: number, padMm = 8): { w: number; h: number } | null {
+export function fitSizeMm(p: Project, view: SheetViewSource, scale: number, padMm = 8, comMarcadores = true): { w: number; h: number } | null {
+  if (view.kind === 'armaduraDetail') {
+    const size = armaduraDetailContentMm(p, view, scale);
+    return { w: Math.max(20, size.w + padMm * 2), h: Math.max(20, size.h + padMm * 2) };
+  }
   const c = viewContentBoxM(p, view);
   if (!c) return null;
   // 1:50 → 1 m do mundo vale 20 mm de papel.
   const k = 1000 / scale;
-  return { w: Math.max(20, c.w * k + padMm * 2), h: Math.max(20, c.h * k + padMm * 2) };
+  const base = { w: Math.max(20, c.w * k + padMm * 2), h: Math.max(20, c.h * k + padMm * 2) };
+  return view.kind === 'plan' && comMarcadores ? comMarcadoresInteiros(p, view, scale, base) : base;
 }
 
 /** Caixa centrada no centro atual com o tamanho novo, encaixada na área de desenho. */
@@ -235,6 +303,7 @@ export function resizeViewportAction(store: ProjectStore, sheetId: Id, vpId: Id,
     const patch: Partial<Omit<SheetViewport, 'id'>> = { at, size: { w, h } };
     // Sem âncora (arquivo antigo), fixa a posição atual do conteúdo: o primeiro redimensionamento já não pula.
     if (!vp.anchor) patch.anchor = viewportAnchor(vp);
+    if (!vp.anchorModel) patch.anchorModel = viewportModelPoint(store.project, vp);
     store.exec({ type: 'updateViewport', sheetId, id: vpId, patch }, t(lang, 'cvs_undo_resize_view'));
     return null;
   } catch (e) {
@@ -246,14 +315,24 @@ export function resizeViewportAction(store: ProjectStore, sheetId: Id, vpId: Id,
  * Muda a escala da vista. Com `fitFrame` (padrão), a moldura cresce/encolhe junto para enquadrar o conteúdo — o
  * comportamento esperado ao trocar 1:100 por 1:50 (ArchiCAD). Sem ele, a moldura fica e o desenho é recortado (Revit).
  */
-export function setViewportScaleAction(store: ProjectStore, sheetId: Id, vpId: Id, scale: number, fitFrame = true): string | null {
+export function setViewportScaleAction(store: ProjectStore, sheetId: Id, vpId: Id, scale: number, fitFrame = true, aplicarTodos = false): string | null {
   const lang = useI18n.getState().lang;
   const s = sheetOf(store.project, sheetId);
   const vp = s?.viewports.find((v) => v.id === vpId);
   if (!s || !vp) return t(lang, 'cvs_view_missing');
   if (!(Number.isFinite(scale) && scale > 0)) return t(lang, 'cvs_scale_positive');
   if (vp.locked === true) return t(lang, 'cvs_locked_scale');
+  // Desenho da composição do detalhamento: a escala mora na configuração da peça e o desenho é regerado nela.
+  if (
+    vp.view.kind === 'armaduraDetail'
+    && vp.view.desenho !== undefined
+    && vp.view.elementId !== undefined
+    && store.project.elements[vp.view.elementId] !== undefined
+  ) {
+    return definirEscalaDetalhamentoNaPrancha(store, sheetId, vpId, scale, { aplicarTodos, fitFrame, rotulo: t(lang, 'cvs_undo_change_scale') });
+  }
   const patch: Partial<Omit<SheetViewport, 'id'>> = { scale };
+  if (!vp.anchorModel) patch.anchorModel = viewportModelPoint(store.project, vp);
   if (fitFrame) {
     const size = fitSizeMm(store.project, vp.view, scale);
     if (size) Object.assign(patch, centredBox(s, vp, size));
@@ -296,7 +375,7 @@ export function fitViewportAction(store: ProjectStore, sheetId: Id, vpId: Id, pa
   if (vp.locked === true) return t(lang, 'cvs_locked_frame');
   const next = centredBox(s, vp, size);
   try {
-    store.exec({ type: 'updateViewport', sheetId, id: vpId, patch: { at: next.at, size: next.size, anchor: next.anchor } }, t(lang, 'cvs_undo_fit_frame'));
+    store.exec({ type: 'updateViewport', sheetId, id: vpId, patch: { at: next.at, size: next.size, anchor: next.anchor, anchorModel: vp.anchorModel ?? viewportModelPoint(store.project, vp) } }, t(lang, 'cvs_undo_fit_frame'));
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : t(lang, 'cvs_failed_fit_frame');
@@ -316,10 +395,7 @@ export function moveViewportContentAction(store: ProjectStore, sheetId: Id, vpId
   if (!(Number.isFinite(offset.x) && Number.isFinite(offset.y))) return t(lang, 'cvs_offset_finite');
   const base = viewportAnchor(vp);
   try {
-    store.exec(
-      { type: 'updateViewport', sheetId, id: vpId, patch: { anchor: { x: base.x + offset.x, y: base.y + offset.y }, offset: undefined } },
-      t(lang, 'cvs_undo_move_content'),
-    );
+    store.exec({ type: 'updateViewport', sheetId, id: vpId, patch: { anchor: { x: base.x + offset.x, y: base.y + offset.y }, offset: undefined, ...(vp.anchorModel ? {} : { anchorModel: viewportModelPoint(store.project, vp) }) } }, t(lang, 'cvs_undo_move_content'));
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : t(lang, 'cvs_failed_move_content');
@@ -380,31 +456,45 @@ export function pranchaDaPlantaAtual(store: ProjectStore, levelId: Id, planId?: 
 }
 
 
+/** Tira a caixa de cima do selo pelo menor deslocamento (para o lado ou para cima/baixo); sem lugar, fica onde está. */
+function foraDoSelo(v: Rect, selo: Rect, inner: { x0: number; y0: number; x1: number; y1: number }): { x: number; y: number } {
+  if (!overlaps(v, selo)) return { x: v.x, y: v.y };
+  const saidas = [
+    { x: selo.x - v.w, y: v.y },
+    { x: selo.x + selo.w, y: v.y },
+    { x: v.x, y: selo.y + selo.h },
+    { x: v.x, y: selo.y - v.h },
+  ].filter((c) => c.x >= inner.x0 - 1e-6 && c.y >= inner.y0 - 1e-6 && c.x + v.w <= inner.x1 + 1e-6 && c.y + v.h <= inner.y1 + 1e-6);
+  const dist = (c: { x: number; y: number }): number => Math.abs(c.x - v.x) + Math.abs(c.y - v.y);
+  return saidas.sort((a, b) => dist(a) - dist(b))[0] ?? { x: v.x, y: v.y };
+}
+
 /**
  * Muda folha (tamanho, orientação ou margem) reencaixando as vistas na nova área de desenho, em vez de recusar quando
  * alguma ficaria fora. É um único passo de desfazer: primeiro as vistas encolhem/movem, depois a folha muda (o comando
  * `updateSheet` valida a folha nova com as vistas já dentro). Devolve a recusa, ou null quando gravou.
  */
-export function changeSheetAction(store: ProjectStore, sheetId: Id, patch: Partial<Pick<Sheet, 'size' | 'orientation' | 'margin' | 'paperMm' | 'stamp'>>): string | null {
+export function changeSheetAction(store: ProjectStore, sheetId: Id, patch: Partial<Pick<Sheet, 'size' | 'orientation' | 'margin' | 'margins' | 'paperMm' | 'stamp'>>): string | null {
   const lang = useI18n.getState().lang;
   const s = sheetOf(store.project, sheetId);
   if (!s) return t(lang, 'cvs_sheet_missing_err');
   const next: Sheet = { ...s, ...patch };
-  const dims = sheetDimsMm(next);
-  const m = next.margin;
-  const inner = { x0: m, y0: m, x1: dims.w - m, y1: dims.h - m };
+  const inner = sheetInnerBox(next);
+  const selo = stampBoxOf(store.project, next);
   const cmds: Command[] = [];
   for (const v of s.viewports) {
     const w = Math.max(5, Math.min(v.size.w, inner.x1 - inner.x0));
     const h = Math.max(5, Math.min(v.size.h, inner.y1 - inner.y0));
-    const x = Math.min(Math.max(v.at.x, inner.x0), inner.x1 - w);
-    const y = Math.min(Math.max(v.at.y, inner.y0), inner.y1 - h);
+    let x = Math.min(Math.max(v.at.x, inner.x0), inner.x1 - w);
+    let y = Math.min(Math.max(v.at.y, inner.y0), inner.y1 - h);
+    ({ x, y } = foraDoSelo({ x, y, w, h }, selo, inner));
     const moved = Math.abs(x - v.at.x) > 1e-6 || Math.abs(y - v.at.y) > 1e-6;
     const resized = Math.abs(w - v.size.w) > 1e-6 || Math.abs(h - v.size.h) > 1e-6;
     if (!moved && !resized) continue;
     const patch: Partial<Omit<SheetViewport, 'id'>> = { at: { x, y }, size: { w, h } };
     // A âncora acompanha o deslocamento (o desenho continua relativo à caixa) e a caixa nova.
     if (v.anchor) patch.anchor = { x: v.anchor.x + (x - v.at.x), y: v.anchor.y + (y - v.at.y) };
+    if (!v.anchorModel) patch.anchorModel = viewportModelPoint(store.project, v);
     cmds.push({ type: 'updateViewport', sheetId, id: v.id, patch });
   }
   try {

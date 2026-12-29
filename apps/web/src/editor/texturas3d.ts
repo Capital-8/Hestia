@@ -8,22 +8,30 @@ import { obterTexturaProcedural } from './texturasProcedurais3d.ts';
 /** Prefixo de textura básica empacotada localmente em `/texturas-basicas/<id>.webp`. */
 export const PREFIXO_BASICA = 'basica:';
 
+/** Prefixo das texturas de vegetação empacotadas no app (`/texturas-vegetacao/`). */
+export const PREFIXO_VEGETACAO = 'texturas-vegetacao/';
+
 type Estado = { fase: 'carregando' } | { fase: 'erro' } | { fase: 'ok'; mapas: MapasTextura3D };
 
 /** Quantos mapas baixam ao mesmo tempo (cada um chega a vários MB). */
 const SIMULTANEOS = 3;
+/** Janela (ms) para agrupar avisos quando várias texturas terminam em rajada. */
+const ATRASO_AVISO_LOTE_MS = 400;
 
 /**
  * Provedor de texturas do catálogo online para a vista 3D. Baixa cada mapa em tamanho original, uma vez por sessão, só
  * quando um material em uso o pede. Sem rede o material fica como estava (sem textura). A `versao` sobe quando uma textura
- * termina de carregar; a vista 3D refaz os materiais.
+ * termina de carregar; `versaoArquitetura` sobe só para texturas fora da vegetação (folhagens atualizam no lugar).
  */
 export class TexturasApp3D implements TexturasProvedor3D {
   versao = 0;
+  versaoArquitetura = 0;
   private estados = new Map<string, Estado>();
   private ouvintes = new Set<() => void>();
   private fila: Array<() => void> = [];
   private ativos = 0;
+  private mapasPendentes = 0;
+  private timerAviso: ReturnType<typeof setTimeout> | null = null;
   private catalogoPedido = false;
 
   constructor(
@@ -34,6 +42,7 @@ export class TexturasApp3D implements TexturasProvedor3D {
   }
 
   obter(imagemId: string): MapasTextura3D | undefined {
+    if (imagemId.startsWith(PREFIXO_VEGETACAO)) return this.obterVegetacao(imagemId);
     // 0.2.9: o catálogo único usa as receitas `comp_*` do gerador procedural do 3D também nos materiais do projeto
     // (tecidos e pacote de móveis). Os pixels são os mesmos que o render materializa em PNG.
     if (imagemId.startsWith('comp_')) {
@@ -81,27 +90,60 @@ export class TexturasApp3D implements TexturasProvedor3D {
     return undefined;
   }
 
+
+  /** Mapa de cor local da vegetação (`/texturas-vegetacao/...`), carregado uma vez por arquivo. */
+  private obterVegetacao(imagemId: string): MapasTextura3D | undefined {
+    const e = this.estados.get(imagemId);
+    if (e) return e.fase === 'ok' ? e.mapas : undefined;
+    this.estados.set(imagemId, { fase: 'carregando' });
+    const baseUrl = typeof import.meta.env?.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/';
+    const uri = `${baseUrl.replace(/\/+$/, '')}/${imagemId}`;
+    this.baixar(imagemId, [{ slot: 'color', textureId: `${imagemId}:color`, caminho: imagemId, uri, mime: 'image/jpeg', hash: imagemId }]);
+    return undefined;
+  }
+
   aoMudar(cb: () => void): () => void {
     this.ouvintes.add(cb);
     return () => { this.ouvintes.delete(cb); };
   }
 
   private avisar(): void {
+    if (this.timerAviso !== null) {
+      clearTimeout(this.timerAviso);
+      this.timerAviso = null;
+    }
     for (const cb of [...this.ouvintes]) cb();
+  }
+
+  private agendarAviso(): void {
+    // Sem mais downloads em voo/fila: entrega imediatamente (mantém resposta instantânea e testes síncronos).
+    if (this.mapasPendentes <= 0 && this.fila.length === 0) {
+      this.avisar();
+      return;
+    }
+    if (this.timerAviso !== null) return;
+    this.timerAviso = setTimeout(() => {
+      this.timerAviso = null;
+      this.avisar();
+    }, ATRASO_AVISO_LOTE_MS);
   }
 
   private baixar(imagemId: string, mapas: MapaResolvido[]): void {
     const pronto: MapasTextura3D = {};
     let faltam = mapas.length;
     let falhou = false;
+    this.mapasPendentes += mapas.length;
     const fim = (): void => {
+      this.mapasPendentes = Math.max(0, this.mapasPendentes - 1);
       if (--faltam > 0) return;
-      if (falhou || !pronto.cor) this.estados.set(imagemId, { fase: 'erro' });
-      else {
-        this.estados.set(imagemId, { fase: 'ok', mapas: pronto });
-        this.versao++;
+      if (falhou || !pronto.cor) {
+        this.estados.set(imagemId, { fase: 'erro' });
+        return;
       }
-      this.avisar();
+      this.estados.set(imagemId, { fase: 'ok', mapas: pronto });
+      this.versao++;
+      if (!imagemId.startsWith(PREFIXO_VEGETACAO)) this.versaoArquitetura++;
+      this.agendarAviso();
     };
     for (const m of mapas) {
       this.enfileirar(async () => {

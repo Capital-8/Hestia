@@ -24,6 +24,8 @@ import { t, type Lang } from './i18nMessages.ts';
 import { resolveAllRoofs } from './roofs.ts';
 import { resolveAllSlabs, type ResolvedSlab } from './slabs.ts';
 import { avisosTerminoCamada } from './terminoCamadaAvisos.ts';
+import { placaIssues } from './placaIssues.ts';
+import { vaosHospedeirosIssues } from './vaosComponenteParede.ts';
 import { wallZRange } from './wallZ.ts';
 
 /** Tolerância de comprimento (m): 1 mm. */
@@ -54,6 +56,8 @@ export function projectIssues(p: Project, lang: Lang = 'pt'): ValidationIssue[] 
     out.push(...wallInsideSlab(p, floors, slabs, lang));
   }
   out.push(...avisosTerminoCamada(p, lang));
+  out.push(...placaIssues(p, lang));
+  out.push(...vaosHospedeirosIssues(p, lang));
   return out;
 }
 

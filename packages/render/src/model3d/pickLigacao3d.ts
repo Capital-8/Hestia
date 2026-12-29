@@ -43,7 +43,11 @@ export function pickLigacao3d(
   camera.updateMatrixWorld();
 
   let melhor: Ligacao3dHit | null = null;
-  for (const e of Object.values(p.elements)) {
+  // Com `componentId` (alça da peça selecionada) não varre o projeto: é só a peça selecionada.
+  const elementos = opts.componentId !== undefined
+    ? (p.elements[opts.componentId] ? [p.elements[opts.componentId]!] : [])
+    : Object.values(p.elements);
+  for (const e of elementos) {
     if (!isComponent(e) || opts.hidden?.has(e.id) || opts.bloqueados?.has(e.id)) continue;
     if (opts.componentId !== undefined && e.id !== opts.componentId) continue;
     const fam = p.componentFamilies?.[e.familyId];

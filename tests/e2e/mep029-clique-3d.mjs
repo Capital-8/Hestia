@@ -99,10 +99,10 @@ const ativar = async (ferramenta) => {
     const { editor, tools, useUi } = window.__hestia;
     tools.opcoesTubo.dn = 100;
     tools.opcoesTubo.z = 0;
-    tools.opcoesTubo.familiaId = 'fam_krona_esgoto_tubo_corte';
+    tools.opcoesTubo.familiaId = 'fam_pvc_esgoto_tubo_corte';
     tools.opcoesEletroduto.dn = 25;
     tools.opcoesEletroduto.z = 0;
-    useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_krona_esgoto_tubo_corte' } }));
+    useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_pvc_esgoto_tubo_corte' } }));
     editor.setTool(f);
   }, ferramenta);
   await page.waitForTimeout(180);
@@ -129,7 +129,7 @@ try {
     const inicio = await page.evaluate(([px, py, pz]) => {
       const { editor } = window.__hestia;
       return Object.values(editor.project.elements)
-        .filter((e) => e.kind === 'component' && e.familyId === 'fam_krona_esgoto_tubo_corte')
+        .filter((e) => e.kind === 'component' && e.familyId === 'fam_pvc_esgoto_tubo_corte')
         .map((e) => Math.hypot(e.x - px, e.y - py, e.z - pz))
         .sort((a, b) => a - b)[0];
     }, porta);

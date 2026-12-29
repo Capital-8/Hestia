@@ -13,11 +13,11 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * (sem deslocamento) e a ponta do DN maior entra na bolsa grande (recuo negativo, tubo alongado).
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const RED = 'fam_krona_esgoto_reducao_excentrica';
-const LUVA_RED = 'fam_krona_soldavel_luva_reducao';
-const TE = 'fam_krona_esgoto_te';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const RED = 'fam_pvc_esgoto_reducao_excentrica';
+const LUVA_RED = 'fam_pvc_soldavel_luva_reducao';
+const TE = 'fam_pvc_esgoto_te';
 const ALINHAMENTOS = ['fundo', 'topo'] as const;
 type Ctx = ReturnType<typeof makeEnv>;
 type Trecho = [dn: number, a: [number, number], b: [number, number]];
@@ -145,7 +145,7 @@ for (const alinhamento of ALINHAMENTOS) {
       desenhar(ctx, [[100, [0, 0], [1, 0]]]);
       cadeia(ctx, 75, [[1, 0], [2, 0], [2, 1]]);
       expect(daFamilia(ctx, RED)).toHaveLength(1);
-      expect(daFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(1);
+      expect(daFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
       expect(rede(ctx)).toEqual([]);
     });
 
@@ -206,7 +206,8 @@ describe('troca de bitola com redução excêntrica (F1)', () => {
       definirAlinhamentoExcentrica(ESG, alinhamento);
       const { ctx } = ambiente(ESG);
       cadeia(ctx, 100, [[0, 0], [1, 0], [2, 0], [3, 0]]);
-      const meio = daFamilia(ctx, ESG).find((c) => Math.abs(ext(ctx, c).a[0] - 1) < 1e-6 && Math.abs(ext(ctx, c).b[0] - 2) < 1e-6) as Component;
+      const meio = daFamilia(ctx, ESG).find((c) => { const e = ext(ctx, c); return e.a[0] < 1.5 && e.b[0] > 1.5; }) as Component;
+      expect(meio).toBeDefined();
       expect(trocarBitolaDoTubo(ctx.env, meio.id, 75).ok).toBe(true);
       expect(daFamilia(ctx, RED)).toHaveLength(2);
       expect(zDe(ctx, ctx.store.project.elements[meio.id] as Component) - 0.5).toBeCloseTo((sinal * dx(100, 75)) / 1000, 6);
@@ -231,7 +232,8 @@ describe('troca de bitola com redução excêntrica (F1)', () => {
   it('soldável: trocar o trecho do meio de 32 para 25 alonga os vizinhos até o fundo da bolsa e a rede fica limpa', () => {
     const { ctx } = ambiente(SOL);
     cadeia(ctx, 32, [[0, 0], [1, 0], [2, 0], [3, 0]]);
-    const meio = daFamilia(ctx, SOL).find((c) => Math.abs(ext(ctx, c).a[0] - 1) < 1e-6) as Component;
+    const meio = daFamilia(ctx, SOL).find((c) => { const e = ext(ctx, c); return e.a[0] < 1.5 && e.b[0] > 1.5; }) as Component;
+    expect(meio).toBeDefined();
     expect(trocarBitolaDoTubo(ctx.env, meio.id, 25).ok).toBe(true);
     expect(daFamilia(ctx, LUVA_RED)).toHaveLength(2);
     expect(rede(ctx)).toEqual([]);

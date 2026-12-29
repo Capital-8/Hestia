@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- a cena 3D reúne o port GPU (faixas/sombras) e o alizar/esquadrias do plano; extrair depois. */
 import * as THREE from 'three';
 import { servicoMassa, entradaMassaDoProjeto, massasDoProjeto, servicoCortina, temTerreno, type MalhaTerreno, esquadriasDaCortina, modeloDaEsquadriaCortina, paredesCortina, temCortina, servicoGuardaCorpo, ServicoGuardaCorpo, applyPartialStructure, frameOfWall, openingGeometry, junctionOfWalls, pisoOuLajeNaFaixa, type JunctionLevel, type ResolvedWall, resolveCeilings, junctionLevel, resolveFloors, resolveRamps, resolveRoofs, resolveSlabs, resolveStairs, stairArrivalTop, type ResolvedLevel } from '@hestia/engine';
-import { aplicarTexturaDoMaterial, lerVeio, materialComVeio, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialDoCatalogoUnico, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
+import { aplicarTexturaDoMaterial, ehFamiliaPlacaParametrica, lerMapeamento, lerVeio, materialComMapeamento, materialComVeio, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialDoCatalogoUnico, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
 import { DARK, LIGHT } from '../plan/types.ts';
 import { AVISO } from '../aviso.ts';
 import { projetoDaJuncao } from '../plan/viewContext.ts';
@@ -12,7 +12,7 @@ import { caixasEPrismasDaAbertura, montarAbertura, montarAberturaDoModelo } from
 import { materialNoProjeto } from './glassAppearance.ts';
 import { arestasDaSilhuetaDeCaixas } from './silhuetaCaixas3d.ts';
 import { arestasDosLotes, genericosAcimaDoOrcamento, geometriaDoLote, juntarLotes, loteDeGeometria } from './lotesMalha3d.ts';
-import { SombrasDaCena, SOMBRA_MAX_TRIANGULOS, prepararSombraDoQuadro, type FaixaDeSombra } from './sombras3d.ts';
+import { SombrasDaCena, SOMBRA_MAX_TRIANGULOS, prepararSombraDoQuadro, SOMBRA_INTENSIDADE, SOMBRA_OPACIDADE_CHAO, type FaixaDeSombra } from './sombras3d.ts';
 import { LotesPorFaixa, type Faixa3D } from './faixas3d.ts';
 import { BITS_PROFUNDIDADE, diagnosticarOrigem, diagnosticarProfundidade, type DiagnosticoOrigem, type DiagnosticoProfundidade } from './precisao3d.ts';
 import { buildEaveSolids } from './eaveSolids.ts';
@@ -21,9 +21,11 @@ import { buildGuardaCorpoSolids } from './guardaCorpo3d.ts';
 import { grupoSoEixos, montarGrupoCortina } from './cortinaGrupo3d.ts';
 import { RealceSubelementoCortina } from './cortinaSub3d.ts';
 import { buildGenericSolids } from './genericSolids.ts';
-import { bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
+import { arestasDoTerreno, bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
 import { COR_LINHA_LOTE_3D, linhasDosLotes3d } from './lote3d.ts';
-import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from './componentSolids.ts';
+import { buildComponentSolids, MATERIAIS_DE_COMPONENTE, planejarLodDoNivel, type PlanoLodNivel } from './componentSolids.ts';
+import { PlacasDaCena } from './placas3d.ts';
+import { PisoAntiderrapante3d } from './pisoAntiderrapante3d.ts';
 import { MoveisDaCena } from './furnitureCena.ts';
 import type { OpcoesMoveis } from './furnitureSolids.ts';
 import { buildCadLines } from './cad3d.ts';
@@ -32,12 +34,16 @@ import { LEVEL_LINE_OFFSET, levelProjectBox } from './levelsData.ts';
 import { buildRampSolids } from './rampSolids.ts';
 import { buildStructuralSolids } from './structuralSolids.ts';
 import { RealcesDaCena } from './realceDaCena3d.ts';
+import { CamadaSobreposicoesPlugin, type FonteSobreposicoesPlugin } from './pluginOverlay.ts';
+import { CamadaArmaduras, OPACIDADE_MODELO_ARMADURAS, type DadosArmadurasProjeto, type ModoArmaduras } from './armaduraOverlay.ts';
 import { GRUPO_DE_REALCE_VAZIO, RealceDaCortina, type GrupoDeRealceCortina } from './realceCortina3d.ts';
 import { buildLevelSolidsComCaixas } from './paredesInstanciadas3d.ts';
 import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from './caixasDoNivel3d.ts';
 import { arestasDasCaixas, criarCaixaUnitaria, geometriaDeCaixas } from './caixas3d.ts';
-import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido, type SolidBatch } from './solids.ts';
+import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido } from './solids.ts';
 import { buildPoolSolids } from './poolSolids.ts';
+import { emTresVerticesPorTriangulo, exportarVetoresDeObjetos } from './exportarVetores3d.ts';
+import { Vegetacao3d } from './vegetacao3d.ts';
 import { buildBriseSolids } from './briseSolids.ts';
 import { Materiais3D } from './materiais3d.ts';
 import type { TexturasProvedor3D } from './texturas3d.ts';
@@ -47,6 +53,7 @@ import { CacheDeMassas3d, contornoDaBase, massasDoNivel, montarLoteDeMassas, tem
 import { geometriaDoLoteDeMassas, malhaDeMassas, materiaisDoLote, reservaDaBase } from './massaGrupo3d.ts';
 import { caixaDaSelecao } from './selecao3d.ts';
 import { EixosDaOrigem3d } from './eixosOrigem3d.ts';
+import { SetasDirecaoLaje3d } from './setaDirecaoLaje3d.ts';
 
 /** O mínimo do renderer que o gancho de quadro da cena lê (o three chama `scene.onBeforeRender` com o renderer real). */
 export interface RendererDeQuadro {
@@ -65,6 +72,19 @@ export interface VetoresDaCena {
   edges: Float32Array;
   /** Caixa do modelo (sem datum, chão ou grade). */
   box: THREE.Box3;
+  /** Caixa da edificação sem o terreno (evita que um terreno vasto encolha o edifício no enquadramento 3D). */
+  boxEdificacao?: THREE.Box3;
+  /** Eixos de tubos e conexões, desenhados por cima no isométrico das instalações. */
+  eixos?: EixoDeRede[];
+}
+
+/** Um segmento unifilar de rede: pontos na cena, cor do sistema e, nos tubos, o diâmetro nominal. */
+export interface EixoDeRede {
+  elementId: Id;
+  cor: string;
+  dn: number | null;
+  a: [number, number, number];
+  b: [number, number, number];
 }
 
 function materialDaCena(mats: Project['materials'] | undefined, id: Id): Material | undefined {
@@ -109,6 +129,16 @@ export interface Scene3DOptions {
    * outro conteúdo — guardada, ela seria devolvida para sempre quando o nível correto chegasse (ver `montagem3dProgressiva`).
    */
   provisorios?: ReadonlySet<Id>;
+  /**
+   * Não monta linhas de aresta (nenhum estilo). Para quem só lê as malhas sólidas (a extração do render): as arestas por
+   * ângulo custam a quinta parte da montagem de um nível e nunca chegam ao contrato de cena.
+   */
+  semArestas?: boolean;
+  /**
+   * Não inclui componentes da biblioteca nos lotes do nível (`buildComponentSolids`). Usado pela
+   * extração de render quando os componentes saem deduplicados em espaço local + `transform`.
+   */
+  semComponentes?: boolean;
 }
 
 /** Ângulo (graus) acima do qual uma aresta da malha é desenhada. */
@@ -172,6 +202,16 @@ function projetoComElementos(p: Project, incluir: (id: Id) => boolean): Project 
   const elements: Project['elements'] = {};
   for (const [id, e] of Object.entries(p.elements)) if (incluir(id)) elements[id] = e;
   return { ...p, elements };
+}
+
+/** Projeto sem os componentes de placa (a camada `placas3d` desenha os deles). */
+function semComponentesPlaca(p: Project): Project {
+  const familias = p.componentFamilies;
+  if (!Object.values(p.elements).some((e) => e.kind === 'component' && ehFamiliaPlacaParametrica(familias?.[e.familyId]))) return p;
+  return projetoComElementos(p, (id) => {
+    const e = p.elements[id];
+    return !(e?.kind === 'component' && ehFamiliaPlacaParametrica(familias?.[e.familyId]));
+  });
 }
 
 /** Estado de uma atualização: a vista 3D, o tema e as arestas e sombras efetivas desta vista. */
@@ -262,12 +302,23 @@ export class ModelScene {
   private model = new THREE.Group();
   /** Sobreposições de realce, fora do modelo: não entram nas malhas do modelo nem no picking por faixas. */
   private realces = new RealcesDaCena(this.scene);
+  /** Sobreposições efêmeras de plugins (`view.overlay`): à parte, fora do modelo/picking/enquadramento/exportação. */
+  private readonly sobreposicoesPlugin = new CamadaSobreposicoesPlugin();
+  private fonteSobreposicoes: FonteSobreposicoesPlugin | null = null;
+  /** Visualização nativa das armaduras: à parte, fora do modelo/picking/enquadramento/exportação. */
+  private readonly armaduras = new CamadaArmaduras();
+  private modoArmaduras: ModoArmaduras = 'off';
+  /** Valores originais dos materiais de preenchimento do modelo enquanto o modo `sobrepor` os deixa translúcidos. */
+  private materiaisTranslucidos = new Map<THREE.Material, { opacity: number; transparent: boolean; depthWrite: boolean }>();
+  private translucidezArmadurasAtiva = false;
   /** Realce das paredes cortina: as instâncias e as arestas delas (nunca a caixa de picking; ver `realceCortina3d.ts`). */
   private realceCortina = new RealceDaCortina();
   /** Desenhos de realce dos níveis com cortina (na ordem de `cortinaNaCena`). */
   private grupoRealceCortina: GrupoDeRealceCortina[] = [];
   /** Realce do subelemento de cortina (Tab ou clique, ADR 0056 fase 2): traços sobre o modelo. */
   private realceSub = new RealceSubelementoCortina();
+  /** Setas da direção da armadura das lajes selecionadas (planta e 3D seguem o mesmo dado). */
+  private setasDirecao = new SetasDirecaoLaje3d(this.scene);
   private conjuntoDaSelecao: { ref: readonly Id[]; ids: Set<Id> } | null = null;
   /** Malhas só de picking no wireframe (fora do modelo; ver `buildPickLayer`). */
   private pickLayer = new THREE.Object3D();
@@ -313,19 +364,50 @@ export class ModelScene {
   private halftoneCats: ReadonlySet<GraphicsCategory> = new Set();
   /** Projeto sem os elementos ocultos: genéricos e CAD não têm construtor por id (ver `montarNivel`). */
   private semOcultos: Project | null = null;
+  private semComponentes = false;
   /** Projeto só com os elementos revelados: os genéricos do Reveal saem daqui (idem). */
   private soRevelados: Project | null = null;
   /** Materiais por chave (ver `Materiais3D`). */
   private mats = new Materiais3D();
   /** Texturas por imagem dos materiais (provedor do app). Trocar ou mudar a versão dele refaz os níveis na próxima atualização. */
-  set texturas(p: TexturasProvedor3D | null) { this.mats.texturas = p; }
+  set texturas(p: TexturasProvedor3D | null) {
+    this.mats.texturas = p;
+    this.vegetacao.texturas = p;
+  }
   get texturas(): TexturasProvedor3D | null { return this.mats.texturas; }
+  set texturasProgressivas(v: boolean) { this.mats.texturasProgressivas = v; }
+  get texturasProgressivas(): boolean { return this.mats.texturasProgressivas; }
+  get temTexturasPendentes(): boolean { return this.mats.temTexturasPendentes; }
+  avancarTexturas(maxPorQuadro = 2, renderer?: { initTexture?: (tex: THREE.Texture) => void }): boolean {
+    return this.mats.avancarTexturas(maxPorQuadro, renderer);
+  }
+  acordarTexturas(): boolean {
+    return this.mats.acordarTexturas();
+  }
   /** Móveis importados: instâncias compartilhando geometria, versão leve em fatias (ver `furnitureCena.ts`). */
   readonly moveis = new MoveisDaCena(() => this.recarregarMoveis());
+  /** Placas de sinalização: camada própria com geometria compartilhada por parâmetros (ver `placas3d.ts`). */
+  private readonly placas = new PlacasDaCena();
+  /** Piso antiderrapante: película verde própria, com malha por elemento reaproveitada (ver `pisoAntiderrapante3d.ts`). */
+  readonly pisoAntiderrapante = new PisoAntiderrapante3d();
   /** Última atualização (a cena se refaz sozinha quando uma versão leve de móvel fica pronta). */
   private ultimaAtualizacao: { p: Project; levels: ResolvedLevel[]; opt: Scene3DOptions } | null = null;
+  /** Plano de LOD simples dos componentes por nível (câmera, repetição e seleção) e sua assinatura na chave do cache. */
+  /** Callback opcional da vista para adiar revisão de LOD enquanto a câmera se move. */
+  cameraEmMovimento: (() => boolean) | null = null;
+  private lodPlanos = new Map<Id, PlanoLodNivel>();
+  private lodAssinatura = '';
+  private selecionadosLod: ReadonlySet<Id> = NADA;
+  private lodTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Pose da câmera no último quadro visto (x, y, z, fovGraus, alturaTelaPx): comparação numérica sem alocação de string. */
+  private lodPose: [number, number, number, number, number] | null = null;
+  /** A revisão do LOD trocou malhas: quem desenha sob demanda pede um quadro. */
+  aoRevisarLod: (() => void) | null = null;
+  private lodCameraAtiva = false;
   /** Níveis que a cena mostra agora, e o cache de malhas por nível (ver `update`). */
   private cenaNiveis: EntradaNivel[] = [];
+  /** Malhas montadas com resolução provisória: levam a chave do projeto atual, mas não valem para ela. */
+  private readonly entradasProvisorias = new WeakSet<EntradaNivel>();
   /** Lote 3D dos guarda-corpos, um grupo por nível, com chave própria (fora das entradas de nível e do cache por nível). */
   private guardaCorpoNaCena: EntradaGuardaCorpo[] = [];
   /** Lote 3D das paredes cortina (instâncias do kernel), um grupo por nível, com chave própria por hash das cortinas. */
@@ -338,6 +420,8 @@ export class ModelScene {
   fonteTerreno: FonteTerreno = fonteDoServicoTerreno;
   /** Lote 3D das massas, um grupo por nível, com chave de geometria e chave de cor próprias; o cache de peças por massa fica em `massas`. */
   private massaNaCena: EntradaMassa[] = [];
+  /** Vegetação instanciada (0.3.0): plantas, espalhamentos e trepadeiras, com assinatura própria. */
+  private readonly vegetacao = new Vegetacao3d();
   private readonly massas = new CacheDeMassas3d();
   private cache: CacheMalhas;
   private sequencia = 0;
@@ -357,6 +441,10 @@ export class ModelScene {
 
   /** Junção sobre os níveis que tocam a faixa de cada nível (`projetoDaJuncao`), como a planta. Falso: projeto inteiro (referência). */
   private readonly reduzirJuncao: boolean;
+  /** Pula montagem da vegetação instanciada (ex.: vista vetorial de linhas ocultas em prancha). */
+  private readonly semVegetacao: boolean;
+  /** Modo headless para exportação vetorial: pula pickLayer, datum de níveis, faixas de sombra e boxCache completo. */
+  private readonly somenteVetores: boolean;
 
   /**
    * `tetoMalhasBytes`: teto do cache de malhas por nível (padrão `TETO_MALHAS_BYTES`). `reduzirJuncao` (padrão verdadeiro):
@@ -370,6 +458,8 @@ export class ModelScene {
       tetoMalhasBytes?: number;
       reduzirJuncao?: boolean;
       instanciar?: boolean;
+      semVegetacao?: boolean;
+      somenteVetores?: boolean;
       niveisPorFaixa?: number;
       faixasMax?: number;
       sombraMaxTriangulos?: number;
@@ -381,12 +471,19 @@ export class ModelScene {
     if (opcoes.moveis) this.moveis.opcoes = opcoes.moveis;
     this.reduzirJuncao = opcoes.reduzirJuncao ?? true;
     this.instanciar = opcoes.instanciar ?? true;
+    this.semVegetacao = opcoes.semVegetacao ?? false;
+    this.somenteVetores = opcoes.somenteVetores ?? false;
     this.sombraMaxTriangulos = opcoes.sombraMaxTriangulos ?? SOMBRA_MAX_TRIANGULOS;
     this.lotes = new LotesPorFaixa({
       caixaUnitaria: this.caixaUnitaria,
       material: (categoria, materialId, extras) => {
         if (extras) return this.mats.face(extras, categoria);
-        const resolvido = (id: Id): Material | undefined => materialDaCena(this.projeto?.materials, id) ?? MATERIAIS_DE_COMPONENTE[id];
+        const resolvido = (id: Id): Material | undefined => {
+          const mapa = lerMapeamento(id);
+          const baseId = mapa === null ? id : mapa.base;
+          const base = materialDaCena(this.projeto?.materials, baseId) ?? MATERIAIS_DE_COMPONENTE[baseId] ?? materialDoCatalogoUnico(baseId) ?? materialDoCatalogoUnico(id);
+          return mapa !== null && base !== undefined ? materialComMapeamento(base, mapa.mapeamento, id) : base;
+        };
         // Variante de veio (`<material>~veio<t|x><n>`): o mesmo material com a textura deslocada ou girada (peças repetidas, travessas).
         const veio = lerVeio(materialId);
         const base = veio === null ? undefined : resolvido(veio.base);
@@ -398,7 +495,25 @@ export class ModelScene {
       faixasMax: opcoes.faixasMax,
     });
     // O zoom da órbita não atravessa as paredes do modelo (a cena fornece a primeira superfície sobre o eixo de visão).
-    this.orbit.obstacle = (origin, dir) => firstSurfaceDistance(this.model, origin, dir);
+    // Cache curto + corte pela distância à caixa do modelo evitam raycast completo em cada passo da roda do mouse.
+    let cacheObs: { t: number; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number; d: number | null } | null = null;
+    this.orbit.obstacle = (origin, dir) => {
+      if (this.boxCache.isEmpty()) return null;
+      const distCaixa = this.boxCache.distanceToPoint(origin);
+      if (distCaixa > Math.max(4, this.orbit.distance * 0.5)) return null;
+      const agora = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (
+        cacheObs &&
+        agora - cacheObs.t < 250 &&
+        Math.hypot(origin.x - cacheObs.ox, origin.y - cacheObs.oy, origin.z - cacheObs.oz) < 0.5 &&
+        Math.hypot(dir.x - cacheObs.dx, dir.y - cacheObs.dy, dir.z - cacheObs.dz) < 0.05
+      ) {
+        return cacheObs.d;
+      }
+      const d = firstSurfaceDistance(this.model, origin, dir);
+      cacheObs = { t: agora, ox: origin.x, oy: origin.y, oz: origin.z, dx: dir.x, dy: dir.y, dz: dir.z, d };
+      return d;
+    };
     this.scene.add(this.model);
     this.lote3d.userData = { lotes: true };
     this.model.add(this.lote3d);
@@ -407,29 +522,34 @@ export class ModelScene {
     this.scene.add(this.niveis3d);
     this.scene.add(this.eixosOrigem.group);
     // Camadas de edição nunca saem na captura 3D (ver `ocultarAjudasDaCaptura3D`): datum, picking e realces.
-    for (const camada of [this.pickLayer, this.realces.camada, this.realceCortina.camada, this.realceSub.camada]) {
+    for (const camada of [this.pickLayer, this.realces.camada, this.realceCortina.camada, this.realceSub.camada, this.setasDirecao.camada]) {
       camada.userData = { ...camada.userData, naoCapturar: true };
     }
     this.scene.add(this.realces.camada);
     this.scene.add(this.realceCortina.camada);
     this.scene.add(this.realceSub.camada);
+    this.scene.add(this.setasDirecao.camada);
+    this.scene.add(this.sobreposicoesPlugin.grupo);
+    this.scene.add(this.armaduras.grupo);
     // Gancho de quadro do three (antes da lista de desenho e antes do passe de sombra): é onde o orçamento de sombra e o
     // enquadramento do sol acontecem, com a câmera do quadro. Sem ele, a vista teria de chamar a cena a cada rAF.
-    this.scene.onBeforeRender = (renderer) => this.antesDeDesenhar(renderer as unknown as RendererDeQuadro);
+    this.scene.onBeforeRender = (renderer, _cena, camera) => this.antesDeDesenhar(renderer as unknown as RendererDeQuadro, camera);
     const hemi = new THREE.HemisphereLight(0xf4f7fb, 0xb9b2a4, 1.25);
     hemi.position.set(0, 0, 1);
     this.scene.add(hemi);
     this.sun.position.set(14, -10, 22);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
+    // O viés é recalculado pelo tamanho do texel a cada enquadramento (`viesDaSombra`); estes valem até o primeiro.
     this.sun.shadow.bias = -0.00025;
     this.sun.shadow.normalBias = 0.004;
+    this.sun.shadow.intensity = SOMBRA_INTENSIDADE;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     // Chão só com sombra: sem cor, o que está abaixo do nível 0 fica visível; a grade continua.
     this.ground = new THREE.Mesh(
       new THREE.PlaneGeometry(400, 400),
-      new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.22, transparent: true, depthWrite: false }),
+      new THREE.ShadowMaterial({ color: 0x000000, opacity: SOMBRA_OPACIDADE_CHAO, transparent: true, depthWrite: false }),
     );
     this.ground.position.z = -0.03;
     this.ground.receiveShadow = true;
@@ -467,7 +587,7 @@ export class ModelScene {
    */
   private buildPickLayer(): void {
     // Meio-tom desenha, mas não entra na camada de picking (nem no BVH nem no ID por GPU).
-    const fontes = [...this.cenaNiveis.flatMap((e) => e.picks), ...this.guardaCorpoNaCena.flatMap((g) => g.picks), ...this.cortinaNaCena.flatMap((g) => g.picks), ...this.massaNaCena.flatMap((g) => g.picks), ...this.terrenoNaCena.flatMap((g) => g.picks)].filter((s) => !this.halftoneCats.has(s.kind));
+    const fontes = [...this.cenaNiveis.flatMap((e) => e.picks), ...this.guardaCorpoNaCena.flatMap((g) => g.picks), ...this.cortinaNaCena.flatMap((g) => g.picks), ...this.massaNaCena.flatMap((g) => g.picks), ...this.terrenoNaCena.flatMap((g) => g.picks), ...this.placas.picks].filter((s) => !this.halftoneCats.has(s.kind));
     if (!fontes.length) return;
     this.model.updateMatrixWorld(true);
     const pick = this.mats.cached('pick', () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
@@ -498,19 +618,28 @@ export class ModelScene {
   /** Tira da cena o modelo e as malhas de picking. Não libera nada: as geometrias são dos níveis (ver `update`). */
   private detach(): void {
     this.model.clear();
+    this.model.add(this.placas.grupo);
+    this.model.add(this.pisoAntiderrapante.grupo);
     this.pickLayer.clear();
   }
 
   /**
-   * Realce na vista 3D (decisão 0016 §4): a seleção (preenchimento 0,35, arestas firmes) e o elemento sob o cursor
-   * (0,15, se não for da seleção). Só refaz a sobreposição que mudou; a malha do modelo não é reconstruída.
+   * Realce na vista 3D (decisão 0016 §4): a seleção (preenchimento 0,1, arestas firmes) e o elemento sob o cursor
+   * (só contorno leve, se não for da seleção). Só refaz a sobreposição que mudou; a malha do modelo não é reconstruída.
    * `aviso` (decisão 0044) é a parede em conflito, em amarelo, por cima dos dois.
    */
   highlight(selection: readonly Id[], hover: Id | null, aviso: readonly Id[] = []): void {
+    if (selection !== undefined) {
+      const antes = this.selecionadosLod;
+      if (selection.length !== antes.size || selection.some((id) => !antes.has(id))) {
+        this.selecionadosLod = new Set(selection);
+        this.agendarRevisaoLod();
+      }
+    }
     const color = this.frame.dark ? DARK.select : LIGHT.select;
     const hovIds = hover && !this.naSelecao(selection, hover) ? [hover] : [];
-    const sel = { color, fill: 0.35, edges: 1 };
-    const hovEstilo = { color, fill: 0.15, edges: 0.6 };
+    const sel = { color, fill: 0.1, edges: 1 };
+    const hovEstilo = { color, fill: 0, edges: 0.5 }; // só contorno: não parece seleção
     const avisoEstilo = { color: AVISO, fill: 0.4, edges: 1 };
     this.realces.definir('sel', selection, sel);
     this.realces.definir('hov', hovIds, hovEstilo);
@@ -519,6 +648,7 @@ export class ModelScene {
     this.realceCortina.definir('sel', selection, sel);
     this.realceCortina.definir('hov', hovIds, hovEstilo);
     this.realceCortina.definir('aviso', aviso, avisoEstilo);
+    this.setasDirecao.atualizar(this.projeto, selection, color, this.ocultos);
   }
 
   /** Realce do subelemento da parede cortina selecionada (linha, segmento ou célula; `null` tira). ADR 0056, fase 2. */
@@ -526,11 +656,214 @@ export class ModelScene {
     this.realceSub.definir(p, sub, this.frame.dark ? DARK.select : LIGHT.select, this.grupoRealceCortina);
   }
 
+  /**
+   * Sobreposições efêmeras de plugins (`view.overlay`, docs/plugins/11): colora elementos/faces e desenha
+   * malhas/linhas/pontos numa camada própria, fora do modelo (não altera materiais nem o projeto, não entra no
+   * picking, no enquadramento nem em `exportarVetores`). `null`/vazio limpa a camada.
+   */
+  setPluginOverlays(fonte: FonteSobreposicoesPlugin | null | undefined): void {
+    this.fonteSobreposicoes = fonte ?? null;
+    this.sobreposicoesPlugin.atualizar(this.fonteSobreposicoes, this.projeto, this.scene, { forcar: true });
+  }
+
+  /** Limpa a camada de sobreposições de plugins. */
+  clearPluginOverlays(): void {
+    this.fonteSobreposicoes = null;
+    this.sobreposicoesPlugin.limpar();
+  }
+
+  /**
+   * Visualização nativa das armaduras (fora do modelo, do picking, do enquadramento e da exportação). `dados` vem de
+   * `coletarArmadurasDoProjeto`; `modo` é `off`, `sobrepor` (barras por cima do modelo) ou `isolar` (modelo oculto só
+   * durante o render — ver `renderizarComArmaduras`). `null`/`off` limpa a camada.
+   */
+  setArmaduras(dados: DadosArmadurasProjeto | null | undefined, modo: ModoArmaduras = dados ? 'sobrepor' : 'off'): void {
+    const novoModo = modo === 'off' || !dados ? 'off' : modo;
+    if (novoModo !== this.modoArmaduras) {
+      // Entrar/sair do isolamento oculto o modelo num quadro: o mapa de sombra precisa ser refeito ao voltar.
+      this.modoArmaduras = novoModo;
+      this.sombras.marcar();
+    }
+    this.armaduras.atualizar(this.modoArmaduras === 'off' ? null : dados, { modo: this.modoArmaduras });
+    this.definirTranslucidezDoModelo(this.modoArmaduras === 'sobrepor' && this.armaduras.quantidadeObjetos > 0);
+  }
+
+  /** Limpa a camada de armaduras e volta ao modo desligado. */
+  clearArmaduras(): void {
+    if (this.modoArmaduras !== 'off') this.sombras.marcar();
+    this.modoArmaduras = 'off';
+    this.armaduras.limpar();
+    this.definirTranslucidezDoModelo(false);
+  }
+
+  /**
+   * No modo `sobrepor`, mantém o estilo padrão do modelo (cores, iluminação e arestas) mas deixa os preenchimentos das
+   * malhas quase transparentes (`OPACIDADE_MODELO_ARMADURAS`) para ver as barras dentro do concreto. Guarda os valores
+   * originais de cada material e restaura exatamente ao sair (`off`/`isolar`/`dispose`). Materiais novos criados por
+   * uma remontagem enquanto ativo entram no mapa na próxima chamada; materiais já ajustados não são alterados de novo.
+   */
+  private definirTranslucidezDoModelo(ativo: boolean): void {
+    if (!ativo) {
+      if (this.materiaisTranslucidos.size === 0) {
+        this.translucidezArmadurasAtiva = false;
+        return;
+      }
+      for (const [mat, orig] of this.materiaisTranslucidos) {
+        mat.opacity = orig.opacity;
+        mat.transparent = orig.transparent;
+        mat.depthWrite = orig.depthWrite;
+        mat.needsUpdate = true;
+      }
+      this.materiaisTranslucidos.clear();
+      this.translucidezArmadurasAtiva = false;
+      return;
+    }
+    this.model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!(mesh as unknown as { isMesh?: boolean }).isMesh) return;
+      const material = mesh.material;
+      const lista = Array.isArray(material) ? material : [material];
+      for (const m of lista) {
+        if (!m || this.materiaisTranslucidos.has(m)) continue;
+        const anyM = m as THREE.Material & { opacity?: number; colorWrite?: boolean };
+        if (anyM.colorWrite === false || typeof anyM.opacity !== 'number') continue;
+        const eMalha =
+          (m as THREE.MeshStandardMaterial).isMeshStandardMaterial === true ||
+          (m as THREE.MeshLambertMaterial).isMeshLambertMaterial === true ||
+          (m as THREE.MeshBasicMaterial).isMeshBasicMaterial === true ||
+          (m as THREE.MeshPhongMaterial).isMeshPhongMaterial === true ||
+          (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial === true ||
+          (m as { isMeshToonMaterial?: boolean }).isMeshToonMaterial === true ||
+          (m as { isMeshNormalMaterial?: boolean }).isMeshNormalMaterial === true ||
+          (m as { isMeshMatcapMaterial?: boolean }).isMeshMatcapMaterial === true;
+        if (!eMalha) continue;
+        this.materiaisTranslucidos.set(m, { opacity: anyM.opacity, transparent: m.transparent, depthWrite: m.depthWrite });
+        anyM.opacity = Math.min(anyM.opacity, OPACIDADE_MODELO_ARMADURAS);
+        m.transparent = true;
+        m.depthWrite = false;
+        m.needsUpdate = true;
+      }
+    });
+    this.translucidezArmadurasAtiva = true;
+  }
+
+  /** Camada nativa de armaduras (diagnóstico/teste: objetos, barras, segmentos, papéis, truncamento). */
+  get camadaArmaduras(): CamadaArmaduras {
+    return this.armaduras;
+  }
+
+  get modoArmadurasAtual(): ModoArmaduras {
+    return this.modoArmaduras;
+  }
+
+  /**
+   * Executa o desenho do quadro respeitando o modo `isolar`: oculta temporariamente o modelo e os auxiliares (datumes,
+   * grade, realces, chão, sobreposições de plugins) só durante o render e restaura a visibilidade exata anterior ao
+   * final. Nada no modelo, no projeto, no picking, no `bounds()` ou no `exportarVetores()` é alterado de forma
+   * permanente; em `sobrepor`/`off` é só `render()`.
+   */
+  renderizarComArmaduras(render: () => void): void {
+    if (this.modoArmaduras !== 'isolar' || this.armaduras.quantidadeObjetos === 0) {
+      render();
+      return;
+    }
+    const alvos: THREE.Object3D[] = [
+      this.model,
+      this.niveis3d,
+      this.realces.camada,
+      this.realceCortina.camada,
+      this.realceSub.camada,
+      this.setasDirecao.camada,
+      this.eixosOrigem.group,
+      this.ground,
+      this.grid,
+      this.sobreposicoesPlugin.grupo,
+      this.pickLayer,
+    ];
+    const antes = alvos.map((o) => o.visible);
+    try {
+      for (const o of alvos) o.visible = false;
+      render();
+    } finally {
+      for (let i = 0; i < alvos.length; i++) alvos[i]!.visible = antes[i]!;
+    }
+  }
+
+  /** Camada de sobreposições de plugins (diagnóstico/teste: contagem de objetos, face ignorada, truncamento). */
+  get camadaSobreposicoes(): CamadaSobreposicoesPlugin {
+    return this.sobreposicoesPlugin;
+  }
+
   /** `selection` tem `id`? Com seleção grande o conjunto é montado uma vez por referência do array, não a cada quadro. */
   private naSelecao(selection: readonly Id[], id: Id): boolean {
     if (selection.length <= 8) return selection.includes(id);
     if (this.conjuntoDaSelecao?.ref !== selection) this.conjuntoDaSelecao = { ref: selection, ids: new Set(selection) };
     return this.conjuntoDaSelecao.ids.has(id);
+  }
+
+  /**
+   * Câmera da decisão de LOD (posição no mundo, campo de visão vertical e altura da tela em px). Sem uma câmera de
+   * verdade configurada (cena headless/exportação), é `null` e o LOD simples fica desligado — a câmera orbital padrão
+   * não pode transformar uma luminária pequena de exportação em proxy.
+   */
+  private cameraLod() {
+    if (!this.orbit.configurada) return null;
+    const cam = this.orbit.camera as THREE.PerspectiveCamera;
+    const fov = typeof cam.fov === 'number' && cam.fov > 0 ? cam.fov : 38;
+    const p = cam.position;
+    return { x: p.x, y: p.y, z: p.z, fovGraus: fov, alturaTelaPx: this.tamanhoTela.y > 0 ? this.tamanhoTela.y : 800 };
+  }
+
+  /** Recalcula os planos de LOD de todos os níveis dados e a assinatura que entra na chave do cache. */
+  private recalcularPlanosLod(p: Project, levels: readonly ResolvedLevel[]): void {
+    const camera = this.cameraLod();
+    this.lodCameraAtiva = camera !== null;
+    const planos = new Map<Id, PlanoLodNivel>();
+    const assinaturas: string[] = [];
+    for (const lv of levels) {
+      const plano = camera
+        ? planejarLodDoNivel(p, lv.levelId, { camera, selecionados: this.selecionadosLod, ocultos: this.ocultos })
+        : planejarLodDoNivel(p, lv.levelId);
+      planos.set(lv.levelId, plano);
+      assinaturas.push(`${lv.levelId}=${plano.assinatura}`);
+    }
+    this.lodPlanos = planos;
+    this.lodAssinatura = assinaturas.join('|');
+  }
+
+  /** Assinatura dos planos de LOD para a câmera/seleção atuais, sem alterar os planos em uso. */
+  private assinaturaDosPlanosLod(p: Project, levels: readonly ResolvedLevel[]): string {
+    const camera = this.cameraLod();
+    return levels
+      .map((lv) => {
+        const plano = camera
+          ? planejarLodDoNivel(p, lv.levelId, { camera, selecionados: this.selecionadosLod, ocultos: this.ocultos })
+          : planejarLodDoNivel(p, lv.levelId);
+        return `${lv.levelId}=${plano.assinatura}`;
+      })
+      .join('|');
+  }
+
+  /** Depois que a câmera para (zoom/órbita) ou a seleção muda, refaz os níveis só se o plano de LOD mudou de verdade. */
+  private agendarRevisaoLod(atrasoMs = 400): void {
+    if (this.lodTimer) clearTimeout(this.lodTimer);
+    this.lodTimer = setTimeout(() => {
+      this.lodTimer = null;
+      if (this.cameraEmMovimento?.()) {
+        this.agendarRevisaoLod(250);
+        return;
+      }
+      const u = this.ultimaAtualizacao;
+      if (!u) return;
+      const plantas = this.vegetacao.ajustarDetalhe(this.cameraLod());
+      if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.update(u.p, u.levels, u.opt);
+      else if (plantas) {
+        // O realce copia instâncias: com as plantas redistribuídas, refaz-se.
+        this.realces.soltarTodos(); this.realces.restaurar();
+        this.sombra.marcar();
+      } else return;
+      this.aoRevisarLod?.();
+    }, atrasoMs);
   }
 
   /**
@@ -553,7 +886,7 @@ export class ModelScene {
     this.frame = {
       view: viewEfetiva,
       dark: opt.dark,
-      edges: isLineStyle(viewEfetiva.style) || viewEfetiva.edges,
+      edges: opt.semArestas !== true && (isLineStyle(viewEfetiva.style) || viewEfetiva.edges),
       shadows: viewEfetiva.style === 'realistic' && viewEfetiva.shadows,
     };
     this.mats.marco = { view: viewEfetiva, dark: opt.dark, apresentacoes: opt.apresentacoes };
@@ -566,29 +899,15 @@ export class ModelScene {
     // Hide in View/Reveal: guardados para `montarNivel` (o filtro por id acontece antes dos builders) e na chave do nível.
     this.ocultos = opt.hidden ?? NADA;
     this.revelados = opt.revealed ?? NADA;
+    this.semComponentes = opt.semComponentes === true;
     this.semOcultos = this.ocultos.size ? projetoComElementos(p, (id) => !this.ocultos.has(id)) : p;
     this.soRevelados = this.revelados.size ? projetoComElementos(p, (id) => this.revelados.has(id) && !this.ocultos.has(id)) : p;
-    const chaves = chavesDeNivel(
-      p,
-      JSON.stringify([
-        opt.dark,
-        this.frame.edges,
-        this.frame.shadows,
-        view.style,
-        // Decisão do projeto sobre as arestas dos genéricos: mudá-la refaz todos os níveis (senão um nível cacheado manteria as arestas).
-        genericosAcimaDoOrcamento(p.elements),
-        this.versaoTexturas(),
-        // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
-        JSON.stringify(opt.toneCategories ?? {}),
-        JSON.stringify(opt.apresentacoes ?? {}),
-      ]),
-      // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
-      { ocultos: this.ocultos, revelados: this.revelados },
-      // Guarda-corpo e massa têm lote e chave próprios (`atualizarGuardaCorpo`, `atualizarMassa`): mudar um não remonta o outro.
-      { semGuardaCorpo: true, semMassa: true },
-    );
-    this.moveis.chaves(p, chaves, this.ocultos);
+    this.recalcularPlanosLod(p, levels);
+    // Mesma chave do caminho rápido (`atualizarAberturas`): se as duas divergissem, a edição seguinte remontaria o nível à toa.
+    const chaves = this.chavesPara(p, opt);
     const antes = this.cenaNiveis;
+    // Níveis ainda vivos na cena podem ter sido expulsos do LRU do cache acima de 128 MB: reaproveitar sem remontar.
+    const emCena = new Map(antes.map((e) => [e.levelId, e] as const));
     const atuais: EntradaNivel[] = [];
     const sobras: EntradaNivel[] = [];
     let escadas: Escadas | null = null;
@@ -598,7 +917,8 @@ export class ModelScene {
       // Nível provisório (resolução da versão anterior): a chave é do projeto atual, então a malha dele NÃO pode ir
       // para o cache — quando o nível correto chegar, a chave seria a mesma e o cache devolveria esta malha.
       const provisorio = opt.provisorios?.has(lv.levelId) === true;
-      const reuso = provisorio ? undefined : this.cache.buscar(lv.levelId, chave);
+      const emUso = emCena.get(lv.levelId);
+      const reuso = provisorio ? undefined : emUso && emUso.chave === chave && !this.entradasProvisorias.has(emUso) ? emUso : this.cache.buscar(lv.levelId, chave);
       if (reuso) {
         for (const k of reuso.mats) this.mats.used.add(k);
         atuais.push(reuso);
@@ -607,7 +927,9 @@ export class ModelScene {
       escadas ??= resolveStairs(p);
       rampas ??= resolveRamps(p);
       const nova = this.montarNivel(p, lv, chave, escadas, rampas);
-      if (!provisorio) {
+      if (provisorio) {
+        this.entradasProvisorias.add(nova);
+      } else {
         const velha = this.cache.guardar(nova);
         if (velha) sobras.push(velha);
       }
@@ -623,7 +945,23 @@ export class ModelScene {
     this.atualizarTerreno(p, levels, opt);
     this.atualizarLote3d(p, levels);
     this.atualizarMassa(p, opt, levels);
-    if (this.instanciar) {
+    if (!this.semVegetacao) {
+      // No modo progressivo, adia a vegetação enquanto os primeiros níveis ainda estão sendo montados (1º quadro rápido).
+      const adiarVeg = this.mats.texturasProgressivas && levels.length < p.levels.length && this.vegetacao.instancias === 0;
+      if (!adiarVeg) {
+        this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
+        this.vegetacao.ajustarDetalhe(this.cameraLod());
+        this.model.add(this.vegetacao.grupo);
+      }
+    }
+    this.pisoAntiderrapante.atualizar(
+      p,
+      new Set(levels.map((l) => l.levelId)),
+      this.ocultos,
+      (cat) => viewEfetiva.overrides[cat]?.visible !== false,
+    );
+    this.atualizarPlacas(p, levels, opt);
+    if (this.instanciar && !this.somenteVetores) {
       const wireframe = view.style === 'wireframe';
       const res = this.lotes.atualizar(
         atuais,
@@ -640,35 +978,50 @@ export class ModelScene {
         for (const m of res.instanciadas) this.model.add(m);
       }
       for (const l of res.arestas) this.model.add(l);
-      this.faixasDeSombra = res.faixas.map((f) => ({
-        caixa: f.caixa.isEmpty() ? null : f.caixa.clone(),
-        triangulos: f.triangulos,
-        alvos: [...f.solidas, ...f.instanciadas],
-      }));
+      // Com faixa única, libera cópias redundantes já carregadas em `LoteGeometriaGpu` para níveis expulsos do cache.
+      if (this.lotes.quantidade === 1) {
+        for (const e of atuais) {
+          if (this.cache.contem(e)) continue;
+          delete e.lotes;
+          delete e.arestas;
+          delete e.arestasSolidas;
+        }
+      }
+      if (!this.somenteVetores) {
+        this.faixasDeSombra = res.faixas.map((f) => ({
+          caixa: f.caixa.isEmpty() ? null : f.caixa.clone(),
+          triangulos: f.triangulos,
+          alvos: [...f.solidas, ...f.instanciadas],
+        }));
+      }
     }
-    this.buildPickLayer();
-    // Datum dos níveis: uma vez para o projeto (não por nível), fora dos grupos de nível. O nível selecionado é o
-    // guardado, então a remontagem do projeto mantém a seleção. Só refaz quando algo que ele desenha mudou (assinatura).
-    this.atualizarNiveis(p);
+    if (!this.somenteVetores) {
+      this.buildPickLayer();
+      // Datum dos níveis: uma vez para o projeto (não por nível), fora dos grupos de nível. O nível selecionado é o
+      // guardado, então a remontagem do projeto mantém a seleção. Só refaz quando algo que ele desenha mudou (assinatura).
+      this.atualizarNiveis(p);
+    }
     // Níveis que saíram da cena e não estão mais no cache: liberados (os que ficaram no cache seguem para o reuso).
     const saiu = new Set([...antes, ...sobras, ...expulsas]);
     for (const e of atuais) saiu.delete(e);
     for (const e of saiu) if (!this.cache.contem(e)) disposeNivel(e);
-    this.boxCache = new THREE.Box3().setFromObject(this.model);
-    this.orbit.sceneRadius = this.boxCache.isEmpty() ? 0 : this.boxCache.getSize(new THREE.Vector3()).length() / 2;
-    // "Enquadrar": o modelo mais o datum dos níveis, com folga em X para a bolha e o texto não ficarem fora da vista.
-    this.caixaEnquadramento.copy(this.boxCache);
-    if (view.showLevels !== false && p.levels.length) {
-      const b = levelProjectBox(p, LEVEL_LINE_OFFSET);
-      const cotas = p.levels.map((l) => l.elevation);
-      this.caixaEnquadramento.union(
-        new THREE.Box3(
-          new THREE.Vector3(b.minX - MARGEM_ENQUADRAMENTO_NIVEIS, b.minY - MARGEM_ENQUADRAMENTO_NIVEIS, Math.min(...cotas)),
-          new THREE.Vector3(b.maxX + MARGEM_ENQUADRAMENTO_NIVEIS, b.maxY + MARGEM_ENQUADRAMENTO_NIVEIS, Math.max(...cotas)),
-        ),
-      );
+    if (!this.somenteVetores) {
+      this.boxCache = new THREE.Box3().setFromObject(this.model);
+      this.orbit.sceneRadius = this.boxCache.isEmpty() ? 0 : this.boxCache.getSize(new THREE.Vector3()).length() / 2;
+      // "Enquadrar": o modelo mais o datum dos níveis, com folga em X para a bolha e o texto não ficarem fora da vista.
+      this.caixaEnquadramento.copy(this.boxCache);
+      if (view.showLevels !== false && p.levels.length) {
+        const b = levelProjectBox(p, LEVEL_LINE_OFFSET);
+        const cotas = p.levels.map((l) => l.elevation);
+        this.caixaEnquadramento.union(
+          new THREE.Box3(
+            new THREE.Vector3(b.minX - MARGEM_ENQUADRAMENTO_NIVEIS, b.minY - MARGEM_ENQUADRAMENTO_NIVEIS, Math.min(...cotas)),
+            new THREE.Vector3(b.maxX + MARGEM_ENQUADRAMENTO_NIVEIS, b.maxY + MARGEM_ENQUADRAMENTO_NIVEIS, Math.max(...cotas)),
+          ),
+        );
+      }
+      this.orbit.reaplicar();
     }
-    this.orbit.apply();
     const bg = new THREE.Color(view.background ?? (opt.dark ? BACKGROUND.dark : BACKGROUND.light));
     this.ground.visible = view.style !== 'wireframe';
     this.ground.receiveShadow = this.frame.shadows;
@@ -696,6 +1049,16 @@ export class ModelScene {
     }
     // Materiais que esta atualização não usou (outro estilo, outra substituição) saem da memória.
     this.mats.descartarNaoUsados();
+    // O modelo foi refeito: a camada de plugins (fora do modelo) se refaz sobre as malhas novas.
+    if (this.fonteSobreposicoes) {
+      this.sobreposicoesPlugin.atualizar(this.fonteSobreposicoes, this.projeto, this.scene, { forcar: true });
+    }
+    // Se o modo `sobrepor` está ativo, os materiais novos do modelo também recebem a translucidez (os antigos já estão).
+    if (this.modoArmaduras === 'sobrepor' && this.armaduras.quantidadeObjetos > 0) {
+      this.definirTranslucidezDoModelo(true);
+    } else if (this.translucidezArmadurasAtiva) {
+      this.definirTranslucidezDoModelo(false);
+    } this.realces.restaurar();
   }
 
   /**
@@ -754,7 +1117,7 @@ export class ModelScene {
     // A partir daqui nada falha: caixas e prismas novos (mesma montagem de `montarNivel`).
     const caixas = new CaixasDoNivel();
     for (const c of novasParedes.caixas) caixas.adicionar('wall', c.materialId, c.wallId, c.matriz, false);
-    const prismas: SolidBatch[] = [];
+    const prismas: LoteSolido[] = [];
     const mats = new Set<string>(entrada.mats);
     const matsAnt = this.mats.noNivel;
     this.mats.noNivel = mats;
@@ -842,7 +1205,14 @@ export class ModelScene {
         else mapa.delete(rw.wallId);
       }
       arestasParedes = mapa;
-      arestasCaixas = Float32Array.from([...mapa.values()].flat());
+      let totalCaixas = 0;
+      for (const arr of mapa.values()) totalCaixas += arr.length;
+      arestasCaixas = new Float32Array(totalCaixas);
+      let offCaixas = 0;
+      for (const arr of mapa.values()) {
+        arestasCaixas.set(arr, offCaixas);
+        offCaixas += arr.length;
+      }
       const solidas = entrada.arestasSolidas;
       const total = (solidas?.length ?? 0) + arestasCaixas.length;
       arestas = undefined;
@@ -873,6 +1243,10 @@ export class ModelScene {
     this.projeto = p;
     this.semOcultos = p;
     this.soRevelados = p;
+    if (this.ultimaAtualizacao && this.ultimaAtualizacao.p === pAnt) {
+      const niveis = this.ultimaAtualizacao.levels.map((l) => (l.levelId === levelId ? lv : l));
+      this.ultimaAtualizacao = { p, levels: niveis, opt };
+    }
     this.sombra.marcar();
     this.realces.soltarTodos();
     this.detach();
@@ -882,13 +1256,17 @@ export class ModelScene {
     for (const g of this.terrenoNaCena) this.model.add(g.grupo);
     this.model.add(this.lote3d);
     for (const g of this.massaNaCena) this.model.add(g.grupo);
+    if (!this.semVegetacao) this.model.add(this.vegetacao.grupo);
     const res = this.lotes.atualizar(this.cenaNiveis, { instanciar: true, arestas: this.frame.edges, sombras: this.frame.shadows }, true);
     for (const m of res.solidas) this.model.add(m);
     for (const m of res.instanciadas) this.model.add(m);
     for (const l of res.arestas) this.model.add(l);
     this.faixasDeSombra = res.faixas.map((f) => ({ caixa: f.caixa.isEmpty() ? null : f.caixa.clone(), triangulos: f.triangulos, alvos: [...f.solidas, ...f.instanciadas] }));
     this.buildPickLayer();
-    this.atualizarNiveis(p);
+    this.atualizarNiveis(p); this.realces.restaurar();
+    if (this.fonteSobreposicoes) {
+      this.sobreposicoesPlugin.atualizar(this.fonteSobreposicoes, this.projeto, this.scene, { forcar: true });
+    }
     return true;
   }
 
@@ -1098,7 +1476,15 @@ export class ModelScene {
       this.picks = picks;
       this.mats.noNivel = mats;
       const indices = lotes.reduce((s, b) => s + b.indices.length, 0);
-      this.desenharLotes(grupo, lotes, this.frame.edges && indices <= ARESTAS_TERRENO_MAX_INDICES, (id) => p.materials[id] ?? materialDeCorTN(id) ?? materialDoCatalogoUnico(id));
+      this.desenharLotes(grupo, lotes, false, (id) => p.materials[id] ?? materialDeCorTN(id) ?? materialDoCatalogoUnico(id));
+      if (this.frame.edges && indices <= ARESTAS_TERRENO_MAX_INDICES) {
+        const linhas = arestasDoTerreno(malha);
+        if (linhas && linhas.length > 0) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(linhas, 3));
+          grupo.add(new THREE.LineSegments(g, this.mats.edge()));
+        }
+      }
       this.picks = picksAnt;
       this.mats.noNivel = matsAnt;
     } else if (semKernel) {
@@ -1279,11 +1665,39 @@ export class ModelScene {
     return this.mats.texturas?.versao ?? 0;
   }
 
+  /** Opções da vista que entram na chave de todo nível: a remontagem completa e o caminho rápido usam a MESMA marca. */
+  private marcaDaVista(p: Project, opt: Scene3DOptions): string {
+    return JSON.stringify([
+      opt.dark,
+      this.frame.edges,
+      this.frame.shadows,
+      this.frame.view.style,
+      // Decisão do projeto sobre as arestas dos genéricos: mudá-la refaz todos os níveis (senão um nível cacheado manteria as arestas).
+      genericosAcimaDoOrcamento(p.elements),
+      // Com `instanciar: true`, `LotesPorFaixa` reaplica materiais em todo `update()` via `aplicarMaterial`, sem reconstruir geometria ao chegarem texturas.
+      this.instanciar ? 0 : (this.texturas?.versaoArquitetura ?? this.versaoTexturas()),
+      // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
+      JSON.stringify(opt.toneCategories ?? {}),
+      JSON.stringify(opt.apresentacoes ?? {}),
+      this.semComponentes,
+    ]);
+  }
+
   /** Chaves de conteúdo dos níveis do projeto, com a marca da vista e a visibilidade desta atualização. */
   private chavesPara(p: Project, opt: Scene3DOptions): Map<Id, string> {
-    // A vista efetiva já traz o tom e a opacidade por categoria, que mudam o material e o picking: entram na chave do nível.
-    const view = this.frame.view;
-    const chaves = chavesDeNivel(p, JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, genericosAcimaDoOrcamento(p.elements), this.versaoTexturas(), JSON.stringify(opt.toneCategories ?? {}), JSON.stringify(opt.apresentacoes ?? {})]), { ocultos: this.ocultos, revelados: this.revelados }, { semGuardaCorpo: true, semMassa: true });
+    const chaves = chavesDeNivel(
+      p,
+      this.marcaDaVista(p, opt),
+      // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
+      { ocultos: this.ocultos, revelados: this.revelados },
+      // Guarda-corpo, massa e placas têm lote e chave próprios: mudar um não remonta o outro.
+      { semGuardaCorpo: true, semMassa: true, semPlacas: true },
+    );
+    // Cada nível recebe só o próprio plano de LOD (evita invalidar todos os níveis quando um novo entra na montagem progressiva).
+    for (const [id, plano] of this.lodPlanos) {
+      const k = chaves.get(id);
+      if (k !== undefined && plano.assinatura) chaves.set(id, `${k}|lod:${plano.assinatura}`);
+    }
     this.moveis.chaves(p, chaves, this.ocultos);
     return chaves;
   }
@@ -1295,69 +1709,77 @@ export class ModelScene {
    * Nada é recalculado: a montagem é a mesma de `update`.
    */
   exportarVetores(): VetoresDaCena {
-    this.model.updateMatrixWorld(true);
-    const tri: number[] = [];
-    const arestas: number[] = [];
-    const box = new THREE.Box3();
-    const v = new THREE.Vector3();
-    const ponto = (m: THREE.Matrix4, x: number, y: number, z: number): void => {
-      v.set(x, y, z).applyMatrix4(m);
-      box.expandByPoint(v);
-    };
-    this.model.traverse((o) => {
-      if (!this.visivelNaCena(o)) return;
-      if (o instanceof THREE.LineSegments) {
-        // Arestas: pares de pontos (cada dois formam um segmento), já no mundo pela matriz do objeto.
-        const pos = o.geometry.getAttribute('position');
-        if (!pos) return;
-        // O lote de linhas da GPU guarda capacidade sobrando depois de uma troca: só vale o `drawRange`.
-        const desenhados = Number.isFinite(o.geometry.drawRange.count) ? Math.min(pos.count, o.geometry.drawRange.start + o.geometry.drawRange.count) : pos.count;
-        for (let i = Math.max(0, o.geometry.drawRange.start); i < desenhados; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-          arestas.push(v.x, v.y, v.z);
-          box.expandByPoint(v);
-        }
-        return;
+    const pular = (o: THREE.Object3D): boolean => this.pertenceAVegetacao(o);
+    const visivel = (o: THREE.Object3D): boolean => this.visivelNaCena(o);
+    const doTerreno = (o: THREE.Object3D): boolean => this.pertenceATerreno(o);
+    if (!this.somenteVetores || !this.instanciar) {
+      return emTresVerticesPorTriangulo(exportarVetoresDeObjetos([this.model], { visivel, pular, doTerreno }));
+    }
+    const gruposDeNivel = new Set<THREE.Object3D>(this.cenaNiveis.map((e) => e.grupo));
+    const globais = this.model.children.filter((c) => !gruposDeNivel.has(c));
+    const lotes: LoteSolido[] = [];
+    const instancias: ColecaoCaixas[] = [];
+    let lenArestas = 0;
+    for (const e of this.cenaNiveis) {
+      if (e.lotes) for (const l of e.lotes) lotes.push(l);
+      if (e.instancias) for (const c of e.instancias) instancias.push(c);
+      if (e.arestas) lenArestas += e.arestas.length;
+    }
+    let arestas: Float32Array | undefined;
+    if (lenArestas > 0) {
+      arestas = new Float32Array(lenArestas);
+      let off = 0;
+      for (const e of this.cenaNiveis) {
+        if (!e.arestas) continue;
+        arestas.set(e.arestas, off);
+        off += e.arestas.length;
       }
-      if (!(o instanceof THREE.Mesh)) return;
-      const pos = o.geometry.getAttribute('position');
-      if (!pos || pos.count === 0) return;
-      const indice = o.geometry.index;
-      const matrizes: THREE.Matrix4[] = [];
-      if (o instanceof THREE.InstancedMesh) {
-        // Instanciada: a matriz do objeto compõe com a de cada instância (paredes e esquadrias em caixas).
-        const m = new THREE.Matrix4();
-        for (let i = 0; i < o.count; i++) {
-          o.getMatrixAt(i, m);
-          matrizes.push(new THREE.Matrix4().multiplyMatrices(o.matrixWorld, m));
-        }
-      } else {
-        matrizes.push(o.matrixWorld);
-      }
-      // Só vale o `drawRange`: o lote da GPU guarda índices de reserva (degenerados) depois de uma troca.
-      const dr = o.geometry.drawRange;
-      const total = indice ? indice.count : pos.count;
-      const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
-      const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
-      for (const m of matrizes) {
-        for (let i = inicio; i + 2 < contar; i += 3) {
-          for (let k = 0; k < 3; k++) {
-            const n = indice ? indice.getX(i + k) : i + k;
-            ponto(m, pos.getX(n), pos.getY(n), pos.getZ(n));
-            v.fromBufferAttribute(pos, n).applyMatrix4(m);
-            tri.push(v.x, v.y, v.z);
-          }
-        }
-      }
-    });
-    const triangleIndices = new Uint32Array(tri.length / 3);
-    for (let i = 0; i < triangleIndices.length; i++) triangleIndices[i] = i;
-    return {
-      trianglePositions: Float32Array.from(tri),
-      triangleIndices,
-      edges: Float32Array.from(arestas),
-      box,
-    };
+    }
+    return emTresVerticesPorTriangulo(
+      exportarVetoresDeObjetos(
+        [...globais, ...this.cenaNiveis.map((e) => e.grupo)],
+        { visivel, pular, doTerreno, ignorarInvisivel: true },
+        { lotes, instancias, arestas, caixaUnitaria: this.caixaUnitaria },
+      ),
+    );
+  }
+
+  /** A malha montada de cada nível: outro objeto quer dizer que o nível foi refeito. */
+  malhasDosNiveis(): ReadonlyMap<Id, object> {
+    return new Map(this.cenaNiveis.map((e) => [e.levelId, e]));
+  }
+
+  /** Exporta os vetores 3D separados por pavimento (`levelId`) mais `'__global__'` (terreno, guarda-corpo, cortina, massa, placas). */
+  exportarVetoresPorParte(apenas?: ReadonlySet<string>): Map<string, VetoresDaCena> {
+    const out = new Map<string, VetoresDaCena>();
+    const pular = (o: THREE.Object3D): boolean => this.pertenceAVegetacao(o);
+    const visivel = (o: THREE.Object3D): boolean => this.visivelNaCena(o);
+    const doTerreno = (o: THREE.Object3D): boolean => this.pertenceATerreno(o);
+    const gruposDeNivel = new Set<THREE.Object3D>(this.cenaNiveis.map((e) => e.grupo));
+    if (!apenas || apenas.has('__global__')) {
+      const globais = this.model.children.filter((c) => !gruposDeNivel.has(c));
+      out.set('__global__', exportarVetoresDeObjetos(globais, { visivel, pular, doTerreno, ignorarInvisivel: true }));
+    }
+    for (const e of this.cenaNiveis) {
+      if (apenas && !apenas.has(e.levelId)) continue;
+      out.set(
+        e.levelId,
+        exportarVetoresDeObjetos(
+          [e.grupo],
+          { visivel, pular, doTerreno, ignorarInvisivel: true },
+          this.instanciar ? { lotes: e.lotes, instancias: e.instancias, arestas: e.arestas, caixaUnitaria: this.caixaUnitaria } : undefined,
+        ),
+      );
+    }
+    return out;
+  }
+
+  /** Objeto pertence a um grupo de terreno (`site`)? Usado para enquadrar a edificação sem encolhê-la. */
+  private pertenceATerreno(o: THREE.Object3D): boolean {
+    for (let atual: THREE.Object3D | null = o; atual && atual !== this.model; atual = atual.parent) {
+      if (this.terrenoNaCena.some((t) => t.grupo === atual)) return true;
+    }
+    return false;
   }
 
   /** O objeto e todos os seus ancestrais até o modelo estão visíveis? (o que a GPU desenharia) */
@@ -1368,15 +1790,51 @@ export class ModelScene {
     return true;
   }
 
+  /** Vegetação (plantas/trepadeiras instanciadas) fica fora da exportação vetorial de linhas ocultas. */
+  private pertenceAVegetacao(o: THREE.Object3D): boolean {
+    for (let atual: THREE.Object3D | null = o; atual && atual !== this.model; atual = atual.parent) {
+      if (atual === this.vegetacao.grupo) return true;
+      const k = atual.userData?.kind;
+      if (k === 'planta' || k === 'trepadeira') return true;
+    }
+    return false;
+  }
+
   /**
    * Gancho de quadro (`scene.onBeforeRender`, chamado pelo three antes da lista de desenho e antes do passe de sombra):
    * quando o mapa de sombra vai ser refeito, aplica o orçamento de triângulos por faixa e enquadra a câmera do sol na
    * caixa das faixas escolhidas. Fora disso é só uma leitura de dois campos — nada muda com a câmera ou o realce.
    */
-  private antesDeDesenhar(renderer: RendererDeQuadro): void {
+  private antesDeDesenhar(renderer: RendererDeQuadro, camera: THREE.Camera): void {
     this.layoutNiveis();
     this.atualizarNevoa();
     this.eixosOrigem.atualizar(this.orbit.camera, renderer.getSize?.(this.tamanhoTela).y ?? 800);
+    // Só compara a pose: o plano de LOD é recalculado uma vez, depois que a câmera para. A primeira câmera configurada
+    // depois de uma montagem sem câmera (headless nasceu detalhado) é revista sem espera.
+    const camera3d = this.ultimaAtualizacao ? this.cameraLod() : null;
+    if (camera3d) {
+      const lp = this.lodPose;
+      if (
+        !lp
+        || lp[0] !== camera3d.x
+        || lp[1] !== camera3d.y
+        || lp[2] !== camera3d.z
+        || lp[3] !== camera3d.fovGraus
+        || lp[4] !== camera3d.alturaTelaPx
+      ) {
+        if (lp) {
+          lp[0] = camera3d.x;
+          lp[1] = camera3d.y;
+          lp[2] = camera3d.z;
+          lp[3] = camera3d.fovGraus;
+          lp[4] = camera3d.alturaTelaPx;
+        } else {
+          this.lodPose = [camera3d.x, camera3d.y, camera3d.z, camera3d.fovGraus, camera3d.alturaTelaPx];
+        }
+        this.agendarRevisaoLod(this.lodCameraAtiva ? 400 : 0);
+        this.lodCameraAtiva = true;
+      }
+    }
     if (!this.frame.shadows) return;
     prepararSombraDoQuadro({
       renderer,
@@ -1385,10 +1843,11 @@ export class ModelScene {
       sol: this.sun,
       alvo: this.orbit.target,
       direcao: this.direcaoSol,
-      camera: this.orbit.camera,
+      camera,
       distancia: this.orbit.distance,
       teto: this.sombraMaxTriangulos,
       tamanhoTela: this.tamanhoTela,
+      receptores: this.boxCache,
     });
   }
 
@@ -1500,6 +1959,39 @@ export class ModelScene {
     return diagnosticarOrigem(this.boxCache.isEmpty() ? null : this.boxCache);
   }
 
+  /** Atualiza a camada de placas: geometrias locais compartilhadas por resolução e só a instância alterada refeita. */
+  private atualizarPlacas(p: Project, levels: readonly ResolvedLevel[], opt: Scene3DOptions): void {
+    const view = this.frame.view;
+    const chaveFrame = JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, view.overrides]);
+    const materialBaseOf = (id: Id): Material | undefined => {
+      return materialDaCena(p.materials, id) ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
+    };
+    const materialOf = (id: Id): Material | undefined => {
+      const mapa = lerMapeamento(id);
+      if (mapa !== null) {
+        const base = materialBaseOf(mapa.base);
+        return base === undefined ? undefined : materialComMapeamento(base, mapa.mapeamento, id);
+      }
+      const veio = lerVeio(id);
+      if (veio === null) return materialBaseOf(id);
+      const base = materialBaseOf(veio.base);
+      return base === undefined ? undefined : materialComVeio(base, veio.tipo, veio.variante, id);
+    };
+    this.placas.atualizar(p, {
+      view,
+      levels,
+      ocultos: this.ocultos,
+      revelados: this.revelados,
+      halftoneCats: this.halftoneCats,
+      chaveFrame,
+      edges: this.frame.edges,
+      shadows: this.frame.shadows,
+      wireframe: view.style === 'wireframe',
+      mats: this.mats,
+      materialOf,
+    });
+  }
+
   /**
    * Monta as malhas de um nível: pisos, lajes, telhados, beirais, paredes, escadas e esquadrias. O grupo e as peças de
    * picking ficam na entrada, com as chaves de material que o nível usou (para o reuso as marcar de novo).
@@ -1556,7 +2048,12 @@ export class ModelScene {
     };
     const genericos = buildGenericSolids(pGen, lv.levelId, genericoVisivel);
     // Componentes: cada lote já sai com a categoria da disciplina da família; só os visíveis nesta vista entram.
-    const componentes = buildComponentSolids(pGen, lv.levelId).filter((b) => shown(b.category));
+    // As placas têm camada própria (`placas3d.ts`) e não entram no lote do nível.
+    const pComponentes = semComponentesPlaca(pGen);
+    const planoLod = this.lodPlanos.get(lv.levelId);
+    const componentes = this.semComponentes
+      ? []
+      : buildComponentSolids(pComponentes, lv.levelId, planoLod && planoLod.simples.size > 0 ? { lodSimples: planoLod.simples } : undefined).filter((b) => shown(b.category));
     if (shown('component')) this.moveis.montar(grupo, this.mats, p, lv.levelId, this.frame.shadows, this.ocultos);
     const batches: LoteSolido[] = [
       ...paredes.batches,
@@ -1615,11 +2112,18 @@ export class ModelScene {
       arestasDe(buildGenericSolids(this.soRevelados ?? p, lv.levelId, genericoVisivel));
       const revEstrutural = buildStructuralSolids(p, lv.levelId, (id) => !revelado(id)).filter((b) => shown(b.category));
       if (revEstrutural.length) arestasDe(revEstrutural);
-      const revComponentes = buildComponentSolids(this.soRevelados ?? p, lv.levelId).filter((b) => shown(b.category));
+      const revComponentes = buildComponentSolids(semComponentesPlaca(this.soRevelados ?? p), lv.levelId).filter((b) => shown(b.category));
       if (revComponentes.length) arestasDe(revComponentes);
     }
-    const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    const materialBaseOf = (id: Id): Material | undefined => {
+      return materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
+    };
     const materialOf = (id: Id): Material | undefined => {
+      const mapa = lerMapeamento(id);
+      if (mapa !== null) {
+        const base = materialBaseOf(mapa.base);
+        return base === undefined ? undefined : materialComMapeamento(base, mapa.mapeamento, id);
+      }
       const veio = lerVeio(id);
       if (veio === null) return materialBaseOf(id);
       const base = materialBaseOf(veio.base);
@@ -1715,29 +2219,32 @@ export class ModelScene {
         if (lotes.length) {
           const g = arestasDosLotes(prismasSemArestas.size ? lotes.filter((l) => !prismasSemArestas.has(l)) : lotes, EDGE_ANGLE, semGenericos);
           if (g) {
-            arestasSolidas = Float32Array.from(g.getAttribute('position').array);
+            const arrPos = g.getAttribute('position').array;
+            arestasSolidas = arrPos instanceof Float32Array ? arrPos : Float32Array.from(arrPos);
             g.dispose();
           }
         }
       }
       const arestasCaixas = montadas?.arestas;
-      const total = (arestasSolidas?.length ?? 0) + (arestasCaixas?.length ?? 0);
-      if (total) {
-        arestas = new Float32Array(total);
-        if (arestasSolidas) arestas.set(arestasSolidas, 0);
-        if (arestasCaixas) arestas.set(arestasCaixas, arestasSolidas?.length ?? 0);
+      if (arestasSolidas?.length && arestasCaixas?.length) {
+        arestas = new Float32Array(arestasSolidas.length + arestasCaixas.length);
+        arestas.set(arestasSolidas, 0);
+        arestas.set(arestasCaixas, arestasSolidas.length);
+      } else {
+        arestas = arestasSolidas?.length ? arestasSolidas : arestasCaixas?.length ? arestasCaixas : undefined;
       }
     }
     this.picks = picksAnt;
     this.mats.noNivel = matsAnt;
     const bytes = bytesDeNivel(grupo, picks, montadas?.colecoes, montadas?.arestas, this.instanciar ? lotes : [], arestasSolidas);
+    const bytesExtrasArestas = arestas && arestas !== arestasSolidas && arestas !== montadas?.arestas ? arestas.byteLength : 0;
     return {
       levelId: lv0.levelId,
       chave,
       grupo,
       picks,
       mats: [...mats],
-      bytes: bytes + (arestas?.byteLength ?? 0),
+      bytes: bytes + bytesExtrasArestas,
       ...(montadas ? { instancias: montadas.colecoes, arestasCaixas: montadas.arestas, arestasParedes: paredes.arestasPorParede } : {}),
       ...(this.instanciar ? { lotes, materiais: eave.materials, ...(arestasSolidas ? { arestasSolidas } : {}), ...(arestas ? { arestas } : {}) } : {}),
     };
@@ -1828,10 +2335,23 @@ export class ModelScene {
       this.realces.camada,
       this.realceCortina.camada,
       this.realceSub.camada,
+      this.setasDirecao.camada,
       this.eixosOrigem.group,
       this.lote3d,
     ];
     for (const o of partes) o.visible = !ligado;
+  }
+
+  /** Enquadra a câmera orbital pela caixa das cotas e da extensão do projeto antes da primeira montagem de malhas. */
+  enquadrarProjeto(p: Project): void {
+    if (p.levels.length === 0) return;
+    const b = levelProjectBox(p, LEVEL_LINE_OFFSET);
+    const cotas = p.levels.map((l) => l.elevation);
+    const caixa = new THREE.Box3(
+      new THREE.Vector3(b.minX - MARGEM_ENQUADRAMENTO_NIVEIS, b.minY - MARGEM_ENQUADRAMENTO_NIVEIS, Math.min(...cotas)),
+      new THREE.Vector3(b.maxX + MARGEM_ENQUADRAMENTO_NIVEIS, b.maxY + MARGEM_ENQUADRAMENTO_NIVEIS, Math.max(...cotas)),
+    );
+    this.orbit.fit(caixa);
   }
 
   fit(): void {
@@ -1843,8 +2363,14 @@ export class ModelScene {
   }
 
   dispose(): void {
+    if (this.lodTimer) {
+      clearTimeout(this.lodTimer);
+      this.lodTimer = null;
+    }
     this.moveis.dispose();
     this.ultimaAtualizacao = null;
+    this.placas.dispose();
+    this.pisoAntiderrapante.dispose();
     this.detach();
     this.liberarNiveis();
     this.niveisAssinatura = null;
@@ -1861,6 +2387,7 @@ export class ModelScene {
     this.guardaCorpoNaCena = [];
     for (const g of this.massaNaCena) this.liberarMassa(g);
     this.massaNaCena = [];
+    this.vegetacao.dispose();
     this.massas.limpar();
     for (const g of this.cortinaNaCena) this.liberarCortina(g);
     this.cortinaNaCena = [];
@@ -1873,14 +2400,20 @@ export class ModelScene {
     this.grupoRealceCortina = [];
     this.realceCortina.dispose();
     this.realceSub.dispose();
+    this.setasDirecao.dispose();
     const todas = new Set([...this.cenaNiveis, ...this.cache.limpar()]);
     this.cenaNiveis = [];
     for (const e of todas) disposeNivel(e);
+    this.definirTranslucidezDoModelo(false);
     this.mats.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as THREE.Material).dispose();
     this.grid.geometry.dispose();
     (this.grid.material as THREE.Material).dispose();
     this.eixosOrigem.dispose();
+    this.sobreposicoesPlugin.dispose();
+    this.fonteSobreposicoes = null;
+    this.armaduras.dispose();
+    this.modoArmaduras = 'off';
   }
 }

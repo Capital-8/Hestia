@@ -8,6 +8,10 @@
 import type { CaptureBBox, CaptureCamera, CaptureRequest } from '../../../packages/action-api/src/capture.ts';
 import type { Cursor } from '../../../packages/action-api/src/session.ts';
 import { ActionError, type JsonValue, type ParamSchema } from '../../../packages/action-api/src/types.ts';
+import { exclusaoEmMassa } from '../../../packages/action-api/src/chatCore/util.ts';
+import { detalharPedido } from '../../../packages/action-api/src/chatCore/pedido.ts';
+import type { ConsultaPedido } from '../../../packages/action-api/src/chatCore/pedido.ts';
+import { comImagem, comImagemLocal } from './anexos.ts';
 import type { McpBridge } from './bridge.ts';
 import type { ApplyResult, HostConnection } from './host.ts';
 import {
@@ -16,6 +20,7 @@ import {
   booleano,
   diffOf,
   inteiro,
+  type ProposalDiff,
   isRecord,
   listaTexto,
   numero,
@@ -110,13 +115,54 @@ const TOOLS: readonly ToolDef[] = [
   },
   {
     name: 'schema',
-    description: 'Descreve uma ação do registro (com "action") ou lista o catálogo inteiro.',
-    inputSchema: objeto({ action: ID_ACAO }),
+    description:
+      'Descreve uma ação (com "action") ou lista o catálogo COMPACTO (id, grupo, mutates, título), com filtro de ' +
+      'grupo/texto e paginação (limit/offset). O catálogo não traz os schemas de parâmetros: peça "action" para detalhar.',
+    inputSchema: objeto({
+      action: ID_ACAO,
+      group: textoParam('filtra pelo grupo (model, project, docs, content, query)'),
+      filter: textoParam('filtra por trecho do id, título ou descrição'),
+      query: textoParam('alias de "filter"'),
+      limit: { type: 'number', minimum: 1, maximum: 500, description: 'itens por página (padrão 100)' },
+      offset: { type: 'number', minimum: 0, description: 'deslocamento na lista filtrada' },
+    }),
     run: async ({ conn, args }) => {
       const id = args.action === undefined ? undefined : texto(args, 'action');
       if (id === undefined) {
         const acoes = await conn.transport.listActions();
-        return textResult({ count: acoes.length, actions: acoes });
+        const grupo = args.group === undefined ? undefined : texto(args, 'group');
+        const filtroBruto = args.filter ?? args.query;
+        if (filtroBruto !== undefined && typeof filtroBruto !== 'string') {
+          throw new ActionError('invalid_params', '"filter" deve ser texto');
+        }
+        const filtro = filtroBruto === undefined ? undefined : filtroBruto.trim().toLowerCase();
+        const filtradas = acoes.filter((acao) => {
+          if (grupo !== undefined && acao.group !== grupo) return false;
+          if (filtro === undefined || filtro === '') return true;
+          const alvo = `${acao.id} ${acao.group} ${acao.title.pt} ${acao.title.en} ${acao.description?.pt ?? ''} ${acao.description?.en ?? ''}`.toLowerCase();
+          return alvo.includes(filtro);
+        });
+        const limit = args.limit === undefined ? 100 : inteiro(args, 'limit');
+        if (limit < 1 || limit > 500) throw new ActionError('invalid_params', '"limit" deve ficar entre 1 e 500');
+        const offset = args.offset === undefined ? 0 : inteiro(args, 'offset');
+        if (offset < 0) throw new ActionError('invalid_params', '"offset" deve ser >= 0');
+        const pagina = filtradas.slice(offset, offset + limit).map((acao) => ({
+          id: acao.id,
+          group: acao.group,
+          mutates: acao.mutates,
+          title: acao.title.pt,
+        }));
+        const nextOffset = offset + pagina.length < filtradas.length ? offset + pagina.length : null;
+        return textResult({
+          count: filtradas.length,
+          total: acoes.length,
+          offset,
+          limit,
+          returned: pagina.length,
+          hasMore: nextOffset !== null,
+          ...(nextOffset === null ? {} : { nextOffset }),
+          actions: pagina,
+        });
       }
       const descrita = await conn.transport.describeAction(id);
       if (!descrita) throw new ActionError('not_found', `ação desconhecida: "${id}"`);
@@ -125,23 +171,31 @@ const TOOLS: readonly ToolDef[] = [
   },
   {
     name: 'query',
-    description: 'Leitura dirigida mínima sobre o host (resumo do projeto: revisão, níveis e contagem).',
+    description:
+      'Leitura dirigida (sem alterar nada). Padrão "projeto.resumo" (revisão, níveis e contagem); aceita qualquer ' +
+      'consulta do grupo query do registro (ex.: "niveis.listar", "elementos.listar", "projeto.criticar"). Se o host ' +
+      'não tiver a consulta como query, use a tool "action" com o id da consulta.',
     inputSchema: objeto({
-      kind: { type: 'string', enum: ['projeto.resumo'], default: 'projeto.resumo', description: 'consulta' },
+      kind: { type: 'string', default: 'projeto.resumo', description: 'id da consulta do grupo query' },
+      params: PARAMS_ACAO,
     }),
     run: async ({ conn, args }) => {
-      const kind = args.kind === undefined ? 'projeto.resumo' : texto(args, 'kind');
-      if (kind !== 'projeto.resumo') throw new ActionError('invalid_params', `consulta não suportada: "${kind}"`);
+      const kind = args.kind === undefined ? 'projeto.resumo' : texto(args, 'kind').trim();
+      if (!kind || kind.length > 200) throw new ActionError('invalid_params', '"kind" deve ter 1..200 caracteres');
+      const params = await comImagemLocal(kind, objetoOpcional(args, 'params'));
       const info = await conn.transport.info(conn.sessionId);
       const summary = conn.transport.query
-        ? await conn.transport.query(kind, {})
-        : (await conn.transport.runAction(conn.sessionId, kind, {})).result;
-      return textResult({ kind, rev: info.rev, summary: summary ?? null });
+        ? await conn.transport.query(kind, params)
+        : (await conn.transport.runAction(conn.sessionId, kind, params)).result;
+      return comImagem({ kind, rev: info.rev, summary: summary ?? null }, 'summary');
     },
   },
   {
     name: 'action',
-    description: 'Executa ação headless pelo registro. dryRun (padrão true) ensaia e devolve proposalId.',
+    description:
+      'Executa ação headless pelo registro. dryRun (padrão true) ensaia e devolve proposalId; dryRun:false grava ' +
+      'com a política de confirmação. Para casa/sobrado/ambientes novos, chame antes fluxo.propor e aguarde a ' +
+      'aprovação do usuário.',
     inputSchema: objeto(
       {
         id: ID_ACAO,
@@ -152,13 +206,40 @@ const TOOLS: readonly ToolDef[] = [
     ),
     run: async ({ bridge, conn, args }) => {
       const id = texto(args, 'id');
-      const params = objetoOpcional(args, 'params');
+      const params = await comImagemLocal(id, objetoOpcional(args, 'params'));
       const dryRun = boolOpcional(args, 'dryRun', true);
       const saida = await conn.transport.runAction(conn.sessionId, id, params);
       const commands = [...saida.commands];
-      if (commands.length === 0) return textResult({ id, rev: saida.rev, applied: false, result: saida.result ?? null });
+      if (commands.length === 0) return comImagem({ id, rev: saida.rev, applied: false, result: saida.result ?? null }, 'result');
+      const ensaio = await conn.transport.apply(conn.sessionId, `${id} (ensaio)`, commands, {
+        dryRun: true,
+        baseRev: saida.rev,
+      });
+      if (!ensaio.ok) throw fromApply(ensaio);
+      const diff = diffOf(commands, ensaio.rehearsal);
+      const resumo = resumoDoDiff(diff);
       if (!dryRun) {
+        const confirmado = await bridge.confirmarGravacao(conn.sessionId, {
+          title: id,
+          summary: resumo,
+          detalhe: await detalharPedido(consultaDe(conn), id, params, commands),
+          ...(exclusaoEmMassa(commands) ? { forcar: true } : {}),
+        });
+        if (!confirmado) {
+          return textResult({
+            id,
+            dryRun: false,
+            applied: 0,
+            rev: ensaio.rev,
+            discarded: true,
+            rehearsal: ensaio.rehearsal,
+            diff,
+            result: saida.result ?? null,
+            message: bridge.motivoDaRecusa(),
+          });
+        }
         const aplicado = await conn.transport.apply(conn.sessionId, id, commands, { baseRev: saida.rev });
+        bridge.encerrarPedido(aplicado.ok ? 'aplicado' : 'falhou');
         if (!aplicado.ok) throw fromApply(aplicado);
         return textResult({
           id,
@@ -166,20 +247,18 @@ const TOOLS: readonly ToolDef[] = [
           applied: aplicado.applied,
           rev: aplicado.rev,
           rehearsal: aplicado.rehearsal,
+          diff,
           result: saida.result ?? null,
         });
       }
-      const ensaio = await conn.transport.apply(conn.sessionId, `${id} (ensaio)`, commands, {
-        dryRun: true,
-        baseRev: saida.rev,
-      });
-      if (!ensaio.ok) throw fromApply(ensaio);
       const proposta = bridge.addProposal({
         actionId: id,
         label: id,
         sessionId: conn.sessionId,
         rev: saida.rev,
         commands,
+        params,
+        summary: resumo,
         ...(saida.result !== undefined ? { result: saida.result } : {}),
       });
       return textResult({
@@ -189,7 +268,7 @@ const TOOLS: readonly ToolDef[] = [
         proposalId: proposta.id,
         commands,
         rehearsal: ensaio.rehearsal,
-        diff: diffOf(commands, ensaio.rehearsal),
+        diff,
         result: saida.result ?? null,
       });
     },
@@ -218,7 +297,24 @@ const TOOLS: readonly ToolDef[] = [
           informada: rev,
         });
       }
+      const confirmado = await bridge.confirmarGravacao(conn.sessionId, {
+        title: proposta.label,
+        summary: proposta.summary ?? `${proposta.commands.length} comandos`,
+        detalhe: await detalharPedido(consultaDe(conn), proposta.actionId, proposta.params ?? {}, proposta.commands),
+        ...(exclusaoEmMassa(proposta.commands) ? { forcar: true } : {}),
+      });
+      if (!confirmado) {
+        return textResult({
+          proposalId: proposta.id,
+          actionId: proposta.actionId,
+          applied: 0,
+          rev: proposta.rev,
+          discarded: true,
+          message: bridge.motivoDaRecusa(),
+        });
+      }
       const aplicado = await conn.transport.apply(conn.sessionId, proposta.label, proposta.commands, { baseRev: rev });
+      bridge.encerrarPedido(aplicado.ok ? 'aplicado' : 'falhou');
       if (!aplicado.ok) throw fromApply(aplicado);
       bridge.dropProposal(proposta.id);
       return textResult({
@@ -250,40 +346,64 @@ const TOOLS: readonly ToolDef[] = [
       const dryRun = boolOpcional(args, 'dryRun', true);
       const atual = await conn.transport.info(conn.sessionId);
       const rev = args.rev === undefined ? atual.rev : inteiro(args, 'rev');
-      const aplicado = await conn.transport.apply(
-        conn.sessionId,
-        label,
-        commands,
-        dryRun ? { dryRun: true, baseRev: rev } : { baseRev: rev },
-      );
-      if (!aplicado.ok) throw fromApply(aplicado);
+      const ensaio = await conn.transport.apply(conn.sessionId, `${label} (ensaio)`, commands, {
+        dryRun: true,
+        baseRev: rev,
+      });
+      if (!ensaio.ok) throw fromApply(ensaio);
+      const diff = diffOf(commands, ensaio.rehearsal);
+      const resumo = resumoDoDiff(diff);
       if (!dryRun) {
+        const confirmado = await bridge.confirmarGravacao(conn.sessionId, {
+          title: label,
+          summary: resumo,
+          detalhe: await detalharPedido(consultaDe(conn), 'mutate', {}, commands),
+          ...(exclusaoEmMassa(commands) ? { forcar: true } : {}),
+        });
+        if (!confirmado) {
+          return textResult({
+            dryRun: false,
+            label,
+            applied: 0,
+            rev: ensaio.rev,
+            discarded: true,
+            rehearsal: ensaio.rehearsal,
+            diff,
+            message: bridge.motivoDaRecusa(),
+          });
+        }
+        const aplicado = await conn.transport.apply(conn.sessionId, label, commands, { baseRev: rev });
+        bridge.encerrarPedido(aplicado.ok ? 'aplicado' : 'falhou');
+        if (!aplicado.ok) throw fromApply(aplicado);
         return textResult({
           dryRun: false,
           label,
           applied: aplicado.applied,
           rev: aplicado.rev,
           rehearsal: aplicado.rehearsal,
+          diff,
         });
       }
-      const proposta = bridge.addProposal({ actionId: 'mutate', label, sessionId: conn.sessionId, rev, commands });
+      const proposta = bridge.addProposal({ actionId: 'mutate', label, sessionId: conn.sessionId, rev, commands, summary: resumo });
       return textResult({
         dryRun: true,
         label,
         rev,
         proposalId: proposta.id,
         commands,
-        rehearsal: aplicado.rehearsal,
-        diff: diffOf(commands, aplicado.rehearsal),
+        rehearsal: ensaio.rehearsal,
+        diff,
       });
     },
   },
   {
     name: 'capture',
-    description: 'Captura PNG determinística de planta, 3D, corte ou prancha, com câmera (3D) e região (planta) opcionais.',
+    description: 'Captura PNG determinística de planta, 3D, corte, prancha ou móvel isolado (familiaId e vista), com câmera (3D) e região (planta) opcionais.',
     inputSchema: objeto(
       {
-        kind: { type: 'string', enum: ['plan', '3d', 'section', 'sheet'], description: 'tipo de vista' },
+        kind: { type: 'string', enum: ['plan', '3d', 'section', 'sheet', 'movel'], description: 'tipo de vista' },
+        familiaId: textoParam('móvel (obrigatório em movel)'),
+        vista: { type: 'string', enum: ['perspectiva', 'frente', 'lado', 'costas', 'baixo'], description: 'lado da foto em movel' },
         levelId: textoParam('nível (obrigatório em plan)'),
         sectionId: textoParam('seção (obrigatório em section)'),
         sheetId: textoParam('prancha (obrigatório em sheet)'),
@@ -310,7 +430,7 @@ const TOOLS: readonly ToolDef[] = [
     ),
     run: async ({ conn, args }) => {
       const kind = texto(args, 'kind');
-      if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet') {
+      if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet' && kind !== 'movel') {
         throw new ActionError('invalid_params', `captura inválida: "${kind}"`);
       }
       const camera = cameraDoArg(args.camera);
@@ -320,6 +440,8 @@ const TOOLS: readonly ToolDef[] = [
         ...(args.levelId !== undefined ? { levelId: texto(args, 'levelId') } : {}),
         ...(args.sectionId !== undefined ? { sectionId: texto(args, 'sectionId') } : {}),
         ...(args.sheetId !== undefined ? { sheetId: texto(args, 'sheetId') } : {}),
+        ...(args.familiaId !== undefined ? { familiaId: texto(args, 'familiaId') } : {}),
+        ...(args.vista !== undefined ? { vista: texto(args, 'vista') as NonNullable<CaptureRequest['vista']> } : {}),
         ...(args.width !== undefined ? { width: inteiro(args, 'width') } : {}),
         ...(args.height !== undefined ? { height: inteiro(args, 'height') } : {}),
         ...(camera ? { camera } : {}),
@@ -386,17 +508,31 @@ const TOOLS: readonly ToolDef[] = [
     name: 'undo',
     description: 'Desfaz o lote da própria sessão; se o topo for de outra, recusa com undo_not_mine.',
     inputSchema: objeto({}),
-    run: async ({ conn }) => {
+    run: async ({ bridge, conn }) => {
       const resultado = await conn.transport.undo(conn.sessionId);
       if (!resultado.ok) {
         throw new ActionError(resultado.code === 'undo_not_mine' ? 'forbidden' : 'not_found', resultado.message, {
           hostCode: resultado.code,
         });
       }
+      bridge.registrarDesfeito();
       return textResult({ undone: true, rev: resultado.rev });
     },
   },
 ];
+
+const consultaDe = (conn: HostConnection): ConsultaPedido => async (kind, params) =>
+  conn.transport.query
+    ? conn.transport.query(kind, params)
+    : (await conn.transport.runAction(conn.sessionId, kind, params)).result;
+
+function resumoDoDiff(diff: ProposalDiff): string {
+  const partes = [`${diff.commands} comandos`];
+  if (diff.created > 0) partes.push(`+${diff.created}`);
+  if (diff.changed > 0) partes.push(`~${diff.changed}`);
+  if (diff.deleted > 0) partes.push(`-${diff.deleted}`);
+  return partes.join(' ');
+}
 
 function fromApply(resultado: Extract<ApplyResult, { ok: false }>): ActionError {
   const codigo =

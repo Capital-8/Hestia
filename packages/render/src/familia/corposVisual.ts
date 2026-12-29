@@ -1,5 +1,5 @@
 import type { CorpoResolvido, Malha } from '@hestia/engine';
-import { APELIDOS_MATERIAL_CORPO, corDoMaterialInstalacao, MAPA_ACABAMENTOS } from '@hestia/model';
+import { APELIDOS_MATERIAL_CORPO, corDoMaterialInstalacao, MAPA_ACABAMENTOS, materialDoCatalogoUnico } from '@hestia/model';
 import { COR_PADRAO, COR_VAZIO, corDoTexto, type NivelDetalhe3d } from './logica.ts';
 
 /*
@@ -30,7 +30,7 @@ export function corDoCorpo(c: CorpoResolvido, materiais: Readonly<Record<string,
     }
     // Material de instalações (apelido `mat_*` ou id `comp_*`): a cor do catálogo, a mesma do projeto (fichas K1 e K2).
     const id = APELIDOS_MATERIAL_CORPO[c.material] ?? c.material;
-    const hex = corDoMaterialInstalacao(id) ?? MAPA_ACABAMENTOS[id]?.cor;
+    const hex = corDoMaterialInstalacao(id) ?? MAPA_ACABAMENTOS[id]?.cor ?? materialDoCatalogoUnico(id)?.color;
     const cor = hex === undefined ? null : corDoTexto(hex);
     if (cor !== null) return cor;
   }

@@ -771,6 +771,26 @@ describe('RenderSessionStore — T-V1-008 no fio (pins, stale_*, busy)', () => {
     expect(store.estado()).toBe('done');
   });
 
+  it('com a captura pronta o motor para, também na galeria e em outra aba, e volta com a prévia', async () => {
+    const { store, backend } = await abrirPronta();
+    const pausas = (): number[] => [backend.de('render.preview.pause').length, backend.de('render.preview.resume').length];
+    const id = store.iniciarStill()!;
+    expect(pausas()).toEqual([0, 0]);
+    backend.emitir(doneValido(id, store.snapshot().settingsHash!));
+    await assentar();
+    expect(store.estado()).toBe('done');
+    expect(pausas()).toEqual([1, 0]);
+    store.abrirGaleria();
+    store.fecharGaleria();
+    store.abaInativa();
+    store.abaAtiva();
+    expect(pausas()).toEqual([1, 0]);
+    store.voltarParaPrevia();
+    await assentar();
+    expect(store.estado()).toBe('preview');
+    expect(pausas()).toEqual([1, 1]);
+  });
+
   it('done que chega depois de cancelled é descartado com registro e não muda o estado (R3)', async () => {
     const { store, backend } = await abrirPronta();
     const id = store.iniciarStill()!;

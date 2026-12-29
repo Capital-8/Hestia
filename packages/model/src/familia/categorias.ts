@@ -59,7 +59,7 @@ export const CLASSE_IFC_DA_CATEGORIA: Record<CategoriaFamilia, ClasseIfc> = {
   generico: 'IFCFURNITURE',
   loucas: 'IFCSANITARYTERMINAL',
   terminal_hidraulico: 'IFCSANITARYTERMINAL',
-  equipamento: 'IFCFLOWTERMINAL',
+  equipamento: 'IFCBUILDINGELEMENTPROXY',
   tubulacao: 'IFCPIPESEGMENT',
   conexao_tubo: 'IFCPIPEFITTING',
   reservatorio: 'IFCTANK',
@@ -74,6 +74,26 @@ export const CLASSE_IFC_DA_CATEGORIA: Record<CategoriaFamilia, ClasseIfc> = {
 
 /** Categorias de MOBILIÁRIO (móvel): usam materiais e formas curvas de móvel, não de instalações. */
 export const CATEGORIAS_DE_MOVEL: readonly CategoriaFamilia[] = ['marcenaria', 'mobiliario'];
+
+/**
+ * Categorias de peça que a prancha de Arquitetura mostra pela CATEGORIA da família, mesmo quando a disciplina é de
+ * instalações: louças, aparelhos de banho/cozinha/serviço e metais aparentes estão todos em `loucas`. A disciplina das
+ * famílias não muda (a hidráulica continua mostrando as mesmas peças); a regra vale por família, não por peça.
+ */
+export const CATEGORIAS_DE_PECA_DE_ARQUITETURA: readonly CategoriaFamilia[] = ['loucas'];
+
+/** Regra única: a categoria da peça faz parte da arquitetura (louça, aparelho e metal aparente)? */
+export function ehCategoriaDeArquitetura(categoria: CategoriaFamilia | undefined): boolean {
+  return categoria !== undefined && CATEGORIAS_DE_PECA_DE_ARQUITETURA.includes(categoria);
+}
+
+/**
+ * A família tem símbolo 2D de planta (`vistas` com `planta` no plano XY)? Peças de arquitetura com símbolo saem na
+ * pena de mobiliário mesmo quando a família é de instalações (louças); as sem símbolo seguem o tom da disciplina.
+ */
+export function familiaComSimboloDePlanta(familia: Pick<Familia, 'simbolos'> | undefined): boolean {
+  return familia?.simbolos?.some((s) => s.vistas.includes('planta') && s.plano === 'xy') === true;
+}
 
 /** `true` para marcenaria/mobiliário: a família é um móvel. */
 export function ehCategoriaDeMovel(categoria: CategoriaFamilia): boolean {

@@ -55,7 +55,13 @@ fn f16_to_f32(bits: u16) -> f32 {
     let frac = f32::from(bits & 0x03ff);
     match exp {
         0 => sign * frac * 2f32.powi(-24),
-        0x1f => if frac == 0.0 { sign * f32::INFINITY } else { f32::NAN },
+        0x1f => {
+            if frac == 0.0 {
+                sign * f32::INFINITY
+            } else {
+                f32::NAN
+            }
+        }
         _ => sign * (1.0 + frac / 1024.0) * 2f32.powi(i32::from(exp) - 15),
     }
 }
@@ -68,7 +74,7 @@ fn read_rgba16(gpu: &GpuContext, tex: &wgpu::Texture, w: u32, h: u32) -> Vec<[f3
         .collect()
 }
 
-fn render_sky_dir(date: &str, overcast: f64, variety: f64, look_dir: [f32; 3], fov_y: f32) -> Option<Vec<[f32; 4]>> {
+fn render_sky_dir(date: &str, overcast: f64, variety: f64, layered: bool, look_dir: [f32; 3], fov_y: f32) -> Option<Vec<[f32; 4]>> {
     let mut gpu = try_gpu()?;
     let (w, h) = (WIDTH, HEIGHT);
     let mut settings = RenderSettings::default();
@@ -77,6 +83,9 @@ fn render_sky_dir(date: &str, overcast: f64, variety: f64, look_dir: [f32; 3], f
     settings.atmosphere.sun.star_brightness = 2.0;
     settings.atmosphere.clouds.density = overcast;
     settings.atmosphere.clouds.variety = variety;
+    if layered {
+        settings.atmosphere.clouds.style = Some("layered".to_owned());
+    }
     let celestial = CelestialState::from_settings(&settings);
     let astro = AstroUniform::from_celestial(&celestial, 1.0, 1.0, 2.0);
     let mut sky_params = SkyParams::from_settings(&settings);
@@ -103,8 +112,22 @@ fn render_sky_dir(date: &str, overcast: f64, variety: f64, look_dir: [f32; 3], f
     ];
     let cam_pos = [0.0, 0.0, 1.5];
     for _ in 0..64 {
-        let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("stars.clouds") });
-        link.encode_sky(&gpu.device, &gpu.queue, &mut enc, &targets, inv_vp, cam_pos, &sky_params, &settings, &plan, true, 1);
+        let mut enc = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("stars.clouds") });
+        link.encode_sky(
+            &gpu.device,
+            &gpu.queue,
+            &mut enc,
+            &targets,
+            inv_vp,
+            cam_pos,
+            &sky_params,
+            &settings,
+            &plan,
+            true,
+            1,
+        );
         gpu.queue.submit(Some(enc.finish()));
         if overcast == 0.0 || link.cloud_cache_ready() {
             break;
@@ -118,20 +141,21 @@ fn render_sky_dir(date: &str, overcast: f64, variety: f64, look_dir: [f32; 3], f
 fn nuvem_densa_bloqueia_estrelas_e_disco_lunar() {
     let _guard = GPU_LOCK.lock().unwrap();
     let sky_dir = [0.0, 0.35, 0.936_75];
-    let Some(clear) = render_sky_dir("2025-03-29", 0.0, 0.0, sky_dir, 0.9) else {
+    let Some(clear) = render_sky_dir("2025-03-29", 0.0, 0.0, false, sky_dir, 0.9) else {
         return;
     };
-    let clouds = render_sky_dir("2025-03-29", 1.0, 0.0, sky_dir, 0.9).expect("clouds");
+    let clouds = render_sky_dir("2025-03-29", 1.0, 0.0, false, sky_dir, 0.9).expect("clouds");
 
     let luma = |c: [f32; 4]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     let local_bg = |img: &[[f32; 4]], x: u32, y: u32| -> f32 {
         let mut nb = [0.0_f32; 8];
-        let mut k = 0usize;
-        for (dx, dy) in [(-3_i32, -3_i32), (0, -3), (3, -3), (-3, 0), (3, 0), (-3, 3), (0, 3), (3, 3)] {
+        for (k, (dx, dy)) in [(-3_i32, -3_i32), (0, -3), (3, -3), (-3, 0), (3, 0), (-3, 3), (0, 3), (3, 3)]
+            .into_iter()
+            .enumerate()
+        {
             let nx = (x as i32 + dx).clamp(0, WIDTH as i32 - 1) as u32;
             let ny = (y as i32 + dy).clamp(0, HEIGHT as i32 - 1) as u32;
             nb[k] = luma(img[(ny * WIDTH + nx) as usize]);
-            k += 1;
         }
         nb.sort_by(f32::total_cmp);
         0.5 * (nb[3] + nb[4])
@@ -178,8 +202,10 @@ fn nuvem_densa_bloqueia_estrelas_e_disco_lunar() {
     full_moon.atmosphere.date = "2026-06-29".to_owned();
     let moon_dir = CelestialState::from_settings(&full_moon).moon.dir_world;
     if moon_dir[2] > 0.1 {
-        let m_clear = render_sky_dir("2026-06-29", 0.0, 0.0, moon_dir, 0.25).expect("moon clear");
-        let m_dense = render_sky_dir("2026-06-29", 1.0, 0.0, moon_dir, 0.25).expect("moon dense");
+        let m_clear = render_sky_dir("2026-06-29", 0.0, 0.0, false, moon_dir, 0.25).expect("moon clear");
+        // Cobertura em camadas com densidade 1,0 garante nuvem fechada sobre toda a abóbada,
+        // independente da fase do vento na data.
+        let m_dense = render_sky_dir("2026-06-29", 1.0, 0.0, true, moon_dir, 0.25).expect("moon dense");
         let peak = |img: &[[f32; 4]]| {
             let mut vals: Vec<f32> = img.iter().map(|&c| luma(c)).collect();
             let max_v = vals.iter().copied().fold(0.0_f32, f32::max);

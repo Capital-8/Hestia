@@ -1,9 +1,13 @@
 /* eslint-disable max-lines -- inserção de blocos no viewport reúne transformação, prévia e commit no mesmo fluxo. */
-import {
+import { cotaDaCaixaNaLaje,
   caixaLocalDoComponente,
   corposDoNivel,
+  ehFamiliaPlaca,
+  encaixarComponenteEletrico,
   encaixarNaParede,
   facesDasParedes,
+  origemDaPecaCentradaNoPonto,
+  planejarPlacaNoPonto,
   posarArrastado,
   resolverComponente,
   type CaixaLocal,
@@ -11,18 +15,24 @@ import {
   type FaceDeParede,
 } from '@hestia/engine';
 import {
+  comandosPresetParaPeca,
   familiaDaBiblioteca,
+  inclinacaoNoTeto,
   levelElevation,
   newId,
   normalizarAngulo,
   zInicialNoNivel,
+  ehFamiliaPlacaParametrica,
+  modoPadraoDaPlaca,
+  pontoNoMundo,
   type Component,
   type Familia,
+  type HospedeiroDePeca,
   type Id,
   type Project,
   type ProjectStore,
 } from '@hestia/model';
-import { hospedeiroDaPecaNoPonto } from '@hestia/tools';
+import { ajustarLampadaAoSoqueteDetalhado, ehLampadaAvulsa, hospedeiroDaPecaNoPonto } from '@hestia/tools';
 import type { Vec2 } from '@hestia/geom';
 import { create } from 'zustand';
 import { editor } from '../../editor/controller.ts';
@@ -57,12 +67,14 @@ export interface PosePrevia {
   rotation: number;
   /** Valores de instância que fazem parte da pose final (ex.: `hInst`, a altura de instalação do ponto elétrico). */
   values?: NonNullable<Component['values']>;
+  /** Vínculo de hospedagem decidido pelo posicionador (placa na parede/porta/equipamento). */
+  hospedeiro?: HospedeiroDePeca;
   /** Texto para a barra de status (o motivo de uma recusa ou o resumo da colocação). */
   status?: string;
 }
 
 /** Contexto do gancho de prévia: o ponto já resolvido pelo cálculo único (plano de trabalho, hospedagem, nível). */
-export type ContextoPreviaBloco = Omit<ContextoConfirmacaoBloco, 'rascunho'> & { rascunho: Component };
+export type ContextoPreviaBloco = Omit<ContextoConfirmacaoBloco, 'rascunho'> & { rascunho: Component; cameraPos?: Vec2 };
 export type PosePreviaBloco = (ctx: ContextoPreviaBloco) => PosePrevia | null;
 
 /**
@@ -121,6 +133,10 @@ export interface InsercaoBlocoAtiva {
   ultimoNivel?: Id;
   ultimoZRel?: number;
   ultimaAlturaMm?: number;
+  /** A peça de parede não coube no trecho entre quinas (aviso na barra de status). */
+  naoCoube?: boolean;
+  /** Lâmpada avulsa sobre soquete de outro tipo: aviso do tipo de lâmpada necessário. */
+  avisoSoquete?: string;
 }
 
 export interface OpcoesMoverInsercao {
@@ -133,6 +149,8 @@ export interface OpcoesMoverInsercao {
   zRel?: number;
   /** 3D: cota (mm) do ponto apontado, relativa ao nível (altura do clique na parede). */
   alturaCliqueMm?: number;
+  /** Alcance do encaixe na parede quando a peça já está na parede e gira (mantém a face sem soltar a peça). */
+  distanciaParede?: number;
 }
 
 interface InsercaoBlocoStore {
@@ -173,13 +191,16 @@ function criarRascunho(id: Id, familyId: Id, levelId: Id, extras?: ExtrasInserca
  * (`hInst`), por isso também fica em z = 0.
  */
 function criarRascunhoNoNivel(projeto: Project, familia: Familia, levelId: Id, id: Id, extras?: ExtrasInsercaoBloco): Component {
-  const rascunho = criarRascunho(id, familia.id, levelId, extras);
+  const rascunhoBase = criarRascunho(id, familia.id, levelId, extras);
+  const inclinacaoTeto = inclinacaoNoTeto(familia);
+  const rascunho: Component = inclinacaoTeto && !rascunhoBase.inclinacao ? { ...rascunhoBase, inclinacao: inclinacaoTeto } : rascunhoBase;
   const z = zInicialNoNivel(projeto, familia, levelId, resolverComponente(projeto, rascunho).env);
   return z === null ? rascunho : { ...rascunho, z };
 }
 
-function textoStatusInsercao(familia: Familia, parede?: number, vizinho?: Id, semEncaixe?: boolean): string {
+function textoStatusInsercao(familia: Familia, parede?: number, vizinho?: Id, semEncaixe?: boolean, naoCoube?: boolean): string {
   const lang = useI18n.getState().lang;
+  if (naoCoube) return `${familia.nome}: ${traduzir(lang, 'm44_insercao_nao_cabe')}`;
   const estado = semEncaixe
     ? traduzir(lang, 'm44_insercao_livre')
     : parede !== undefined
@@ -214,9 +235,45 @@ export function iniciarInsercaoBloco(
   const dependencias = existente ? [] : faltantes(store, familia);
   const projetoPrevia = comFamiliasNoProjeto(projeto, [...dependencias, ...(existente ? [] : [familia])]);
   const id = newId('cm');
-  const extras: ExtrasInsercaoBloco | undefined = opcoes.tipoId || opcoes.values
-    ? { ...(opcoes.tipoId ? { typeId: opcoes.tipoId } : {}), ...(opcoes.values ? { values: opcoes.values } : {}) }
+  // Placa nova grava o modo padrão da família: sem o campo, a face segue o desenho dos projetos antigos (só a figura).
+  const valores = ehFamiliaPlacaParametrica(familia) && opcoes.values?.modo === undefined
+    ? { ...(opcoes.values ?? {}), modo: modoPadraoDaPlaca(familia) }
+    : opcoes.values;
+  const extras: ExtrasInsercaoBloco | undefined = opcoes.tipoId || valores
+    ? { ...(opcoes.tipoId ? { typeId: opcoes.tipoId } : {}), ...(valores ? { values: valores } : {}) }
     : undefined;
+  const posePreviaBase = opcoes.posePrevia ?? (ehFamiliaPlaca(familia) ? (ctx: ContextoPreviaBloco): PosePrevia | null => {
+    const p = ctx.store.project;
+    const projeto: Project = p.componentFamilies?.[ctx.familia.id]
+      ? p
+      : { ...p, componentFamilies: { ...(p.componentFamilies ?? {}), [ctx.familia.id]: ctx.familia } };
+    const pos = planejarPlacaNoPonto(projeto, ctx.levelId, ctx.familia, ctx.rascunho, ctx.ponto, {
+      ...(ctx.cameraPos ? { cameraPos: ctx.cameraPos } : {}),
+    });
+    if (!pos) return null;
+    const lang = useI18n.getState().lang;
+    const status = pos.avisos.includes('sobre_porta_na_folha')
+      ? traduzir(lang, 'placa_pos_folha')
+      : pos.avisos.includes('placa_suspensa')
+        ? traduzir(lang, 'placa_pos_suspensa')
+        : undefined;
+    return {
+      x: pos.x,
+      y: pos.y,
+      z: pos.z,
+      rotation: pos.rotation,
+      values: {
+        ...(ctx.rascunho.values ?? {}),
+        L: pos.L,
+        A: pos.A,
+        hInst: pos.hInstMm,
+        montagem: pos.montagem,
+        conteudo: pos.conteudo,
+      },
+      ...(pos.hospedeiro ? { hospedeiro: pos.hospedeiro } : {}),
+      ...(status ? { status } : {}),
+    };
+  } : undefined);
   const rascunho = criarRascunhoNoNivel(projetoPrevia, familia, levelId, id, extras);
   const caixa = caixaLocalDoComponente(projetoPrevia, rascunho) ?? CAIXA_VAZIA;
   const outros = corposDoNivel(projetoPrevia, levelId, new Set([id]));
@@ -256,7 +313,7 @@ export function iniciarInsercaoBloco(
       ultimoPonto: null,
       ultimoSemEncaixe: false,
       ...(opcoes.aoConfirmar ? { aoConfirmar: opcoes.aoConfirmar } : {}),
-      ...(opcoes.posePrevia ? { posePrevia: opcoes.posePrevia } : {}),
+      ...(posePreviaBase ? { posePrevia: posePreviaBase } : {}),
       store,
     },
   });
@@ -277,13 +334,16 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
     : atual;
 
   const elevacao = levelElevation(cur.projetoPrevia, cur.levelId);
+  // Peça com origem no centro nasce centrada no ponto do cursor (a caixa local e a geometria não mudam).
+  const rascunhoDaPose: Component = { ...cur.rascunho, x: 0, y: 0, rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+  const origem = origemDaPecaCentradaNoPonto(cur.projetoPrevia, cur.familia, rascunhoDaPose, ponto, cur.caixa);
   // Seletor de encaixe da interface: `opcoes.semEncaixe` é só o Alt; o modo Livre e o vizinho vêm do seletor.
   const enc = opcoesDeEncaixeAtuais(opcoes.semEncaixe);
   const resultado = posarArrastado(
     {
       alvo: {
         id: cur.rascunho.id,
-        pose: { x: ponto.x, y: ponto.y, rotation: cur.rotacaoBase, mirrored: cur.mirrored, z: elevacao },
+        pose: { x: origem.x, y: origem.y, rotation: cur.rotacaoBase, mirrored: cur.mirrored, z: elevacao },
         caixa: cur.caixa,
       },
       outros: cur.outros,
@@ -292,7 +352,7 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
     {
       semEncaixe: enc.semEncaixe,
       encaixeVizinho: enc.encaixeVizinho,
-      distanciaParede: 0.75,
+      ...(opcoes.distanciaParede !== undefined ? { distanciaParede: opcoes.distanciaParede } : {}),
       ...(opcoes.pontoNaParede ? { pontoNaParede: opcoes.pontoNaParede } : {}),
       ...(opcoes.cameraPos ? { cameraPos: opcoes.cameraPos } : {}),
     },
@@ -305,6 +365,7 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
     ultimoNivel: cur.levelId,
     ultimoZRel: opcoes.zRel,
     ultimaAlturaMm: opcoes.alturaCliqueMm,
+    naoCoube: resultado.naoCoube === true,
     ...(opcoes.pontoNaParede ? { ultimoPontoParede: { ...opcoes.pontoNaParede } } : { ultimoPontoParede: undefined }),
     ...(opcoes.cameraPos ? { ultimoCamPos: { ...opcoes.cameraPos } } : { ultimoCamPos: undefined }),
     paredeSnap: resultado.parede,
@@ -320,7 +381,7 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
     },
   };
   // Prévia = clique: o gancho devolve a pose FINAL (a do planejador que também grava) e ela vira o rascunho mostrado.
-  let status: string = textoStatusInsercao(cur.familia, resultado.parede, resultado.vizinho, enc.semEncaixe);
+  let status: string = textoStatusInsercao(cur.familia, resultado.parede, resultado.vizinho, enc.semEncaixe, resultado.naoCoube);
   if (cur.posePrevia) {
     const pose = cur.posePrevia({
       ponto: { ...ponto },
@@ -329,12 +390,47 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
       levelId: cur.levelId,
       store: cur.store ?? editor.store,
       familia: cur.familia,
+      ...(opcoes.cameraPos ? { cameraPos: { ...opcoes.cameraPos } } : {}),
       ...(opcoes.alturaCliqueMm !== undefined ? { alturaCliqueMm: opcoes.alturaCliqueMm } : {}),
     });
     if (pose) {
-      proximo.rascunho = { ...proximo.rascunho, x: pose.x, y: pose.y, z: pose.z, rotation: pose.rotation, ...(pose.values ? { values: { ...(proximo.rascunho.values ?? {}), ...pose.values } } : {}) };
+      const base = { ...proximo.rascunho };
+      delete base.hospedeiro;
+      proximo.rascunho = {
+        ...base,
+        x: pose.x,
+        y: pose.y,
+        z: pose.z,
+        rotation: pose.rotation,
+        ...(pose.values ? { values: { ...(proximo.rascunho.values ?? {}), ...pose.values } } : {}),
+        ...(pose.hospedeiro ? { hospedeiro: pose.hospedeiro } : {}),
+      };
       if (pose.status) status = pose.status;
     }
+  }
+  // Caixa de teto com laje de concreto acima vai na laje (sem cota apontada).
+  if (opcoes.zRel === undefined || Math.abs(opcoes.zRel) <= 1e-9) {
+    const naLaje = cotaDaCaixaNaLaje(cur.store?.project ?? cur.projetoPrevia, cur.familia, cur.levelId, proximo.rascunho);
+    if (naLaje) proximo.rascunho = { ...proximo.rascunho, z: naLaje.z };
+  }
+  // Lâmpada avulsa: encaixa no soquete compatível próximo; sem alvo, apoia no forro/superfície (T8 deitada) e avisa.
+  // A pose ajustada da prévia não gruda nos movimentos seguintes: cada movimento parte da cota apontada (ou do plano do nível).
+  // Soquete de outro tipo não recebe a lâmpada e mostra ao usuário qual tipo ele aceita.
+  if (ehLampadaAvulsa(cur.familia)) {
+    const semInclinacao = { ...proximo.rascunho };
+    delete semInclinacao.inclinacao;
+    proximo.rascunho = { ...semInclinacao, z: opcoes.zRel ?? 0, rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+  }
+  const encaixe = ajustarLampadaAoSoqueteDetalhado(cur.store?.project ?? cur.projetoPrevia, cur.familia, proximo.rascunho, { levelId: cur.levelId });
+  proximo.rascunho = encaixe.componente;
+  if (encaixe.situacao === 'soquete_incompativel' && encaixe.tipoNecessario !== undefined) {
+    proximo.avisoSoquete = traduzir(useI18n.getState().lang, 'mep_lampada_soquete_incompativel', { tipo: encaixe.tipoNecessario });
+    status = proximo.avisoSoquete;
+  } else if (encaixe.situacao === 'solta') {
+    proximo.avisoSoquete = traduzir(useI18n.getState().lang, 'mep_lampada_fora_soquete');
+    status = proximo.avisoSoquete;
+  } else {
+    delete proximo.avisoSoquete;
   }
   useInsercaoBloco.setState({ ativo: proximo });
   useUi.setState((s) => ({ status, previewTick: s.previewTick + 1 }));
@@ -363,6 +459,7 @@ export function refazerPreviaInsercao(): void {
   if (!cur?.ultimoPonto) return;
   moverInsercaoBloco(cur.ultimoPonto, {
     semEncaixe: cur.ultimoSemEncaixe,
+    ...(cur.paredeSnap === undefined ? {} : { distanciaParede: 0.75 }),
     ...(cur.ultimoPontoParede ? { pontoNaParede: cur.ultimoPontoParede } : {}),
     ...(cur.ultimoCamPos ? { cameraPos: cur.ultimoCamPos } : {}),
     ...(cur.ultimoNivel ? { nivelId: cur.ultimoNivel } : {}),
@@ -392,6 +489,7 @@ export function girarInsercaoBloco(delta: number): void {
   const ponto = cur.paredeSnap !== undefined && !cur.ultimoSemEncaixe ? { x: cur.rascunho.x, y: cur.rascunho.y } : cur.ultimoPonto;
   const proximo = moverInsercaoBloco(ponto, {
     semEncaixe: atualizado.ultimoSemEncaixe,
+    ...(cur.paredeSnap === undefined ? {} : { distanciaParede: 0.75 }),
     ...(atualizado.ultimoPontoParede ? { pontoNaParede: atualizado.ultimoPontoParede } : {}),
     ...(atualizado.ultimoCamPos ? { cameraPos: atualizado.ultimoCamPos } : {}),
   });
@@ -431,7 +529,7 @@ export function girarInsercaoBloco(delta: number): void {
   };
   useInsercaoBloco.setState({ ativo });
   useUi.setState((s) => ({
-    status: textoStatusInsercao(cur.familia, parede, undefined, false),
+    status: textoStatusInsercao(cur.familia, parede, undefined, false, proximo?.naoCoube),
     previewTick: s.previewTick + 1,
   }));
 }
@@ -480,10 +578,39 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
     return idCriado;
   }
 
-  const componente = structuredClone(cur.rascunho);
-  if (!cur.aoConfirmar) {
+  let componente = structuredClone(cur.rascunho);
+  let caixaDaPeca: Id | undefined;
+  if (!cur.aoConfirmar && !cur.posePrevia) {
     const hospedeiro = hospedeiroDaPecaNoPonto(store.project, cur.levelId, cur.familia, componente);
-    if (hospedeiro) componente.hospedeiro = hospedeiro;
+    if (hospedeiro) {
+      let h = hospedeiro;
+      // O encaixe da biblioteca posiciona o rascunho pela caixa; o vínculo de parede guarda a posição do CENTRO ao longo
+      // da face (o ponto de origem local pode ser uma borda). Projeta o centro da caixa na parede para não deslocar a peça.
+      if (h.tipo === 'parede') {
+        const parede = store.project.elements[h.id];
+        if (parede?.kind === 'wall') {
+          const cx = (cur.caixa.min[0] + cur.caixa.max[0]) / 2;
+          const cy = (cur.caixa.min[1] + cur.caixa.max[1]) / 2;
+          const centro = pontoNoMundo(componente, { x: cx, y: cy, z: 0 });
+          const dx = parede.b.x - parede.a.x;
+          const dy = parede.b.y - parede.a.y;
+          const comprimento = Math.hypot(dx, dy);
+          if (comprimento > 1e-9) {
+            const aoLongo = ((centro.x - parede.a.x) * dx + (centro.y - parede.a.y) * dy) / comprimento;
+            h = { ...h, aoLongo: Math.min(comprimento, Math.max(0, aoLongo)) };
+          }
+        }
+      }
+      componente.hospedeiro = h;
+    }
+  }
+  // Tomada/interruptor vêm com a caixa; soltos sobre uma caixa avulsa (ou o contrário) encaixam e andam juntos.
+  if (cur.familia.caixaEmbutida !== undefined) componente.caixaEmbutida = true;
+  if (cur.familia.hospedagem === 'parede') {
+    const enc = encaixarComponenteEletrico(store.project, componente, cur.familia);
+    componente = enc.componente;
+    if (enc.contraparte?.tipo === 'caixa' && cur.familia.caixaEmbutida !== undefined) componente.caixaId = enc.contraparte.id;
+    if (enc.contraparte?.tipo === 'peca' && (cur.familia.id === 'fam_caixa_4x2' || cur.familia.id === 'fam_caixa_4x4')) caixaDaPeca = enc.contraparte.id;
   }
   try {
     store.transaction('Inserir bloco da biblioteca', () => {
@@ -491,7 +618,10 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
         for (const dep of cur.dependencias) store.exec({ type: 'upsertFamily', family: structuredClone(dep) });
         store.exec({ type: 'upsertFamily', family: structuredClone(cur.familia) });
       }
+      // Peça de incêndio (placa, extintor, hidrante...): a disciplina Preventivo entra na mesma transação, para nunca cair em Hidrossanitário.
+      for (const c of comandosPresetParaPeca(store.project, cur.familia.id, cur.levelId, useI18n.getState().lang)) store.exec(c, undefined, useI18n.getState().lang);
       store.exec({ type: 'addComponent', component: componente });
+      if (caixaDaPeca !== undefined) store.exec({ type: 'setCaixaDoDispositivo', dispositivoId: caixaDaPeca, caixaId: componente.id });
     });
   } catch (e) {
     useUi.setState({ status: e instanceof Error ? e.message : 'Não foi possível inserir o módulo.' });
@@ -499,12 +629,16 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
     return null;
   }
 
+  const lang = useI18n.getState().lang;
+  const aviso = cur.naoCoube ? `${traduzir(lang, 'm44_insercao_nao_cabe')} · ` : '';
+  const avisoSoquete = cur.avisoSoquete ? `${cur.avisoSoquete} · ` : '';
+  const mensagem = manterAtivo
+    ? traduzir(lang, 'm44_insercao_feita_continuar', { nome: cur.familia.nome })
+    : traduzir(lang, 'm44_insercao_feita', { nome: cur.familia.nome });
   useUi.setState((s) => ({
     selection: [componente.id],
     selectedLevel: null,
-    status: manterAtivo
-      ? `${cur.familia.nome} inserido · clique para colocar outro ou Esc para concluir`
-      : `${cur.familia.nome} inserido.`,
+    status: `${aviso}${avisoSoquete}${mensagem}`,
     previewTick: s.previewTick + 1,
   }));
 

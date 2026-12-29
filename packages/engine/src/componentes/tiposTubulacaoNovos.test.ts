@@ -13,7 +13,7 @@ import { declividadePadraoDoTubo, regrasDoTuboParaDn } from './tiposTubulacaoFai
 const NOVOS = ['vent_pvc', 'pluvial_pvc', 'agua_quente_cpvc', 'gas_multicamada', 'incendio_aco', 'eletrocalha_metalica'];
 const tipo = (id: string) => TIPOS_TUBULACAO.find((t) => t.id === id)!;
 const loja = (): ProjectStore => new ProjectStore(createEmptyProject('t') as Project);
-const ESGOTO = 'fam_krona_esgoto_tubo_corte';
+const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
 
 describe('tipos novos: dados', () => {
   it('os seis tipos existem, com o domínio do sistema e sem id repetido', () => {
@@ -64,43 +64,43 @@ describe('tipos novos: dados', () => {
 describe('edição do projeto sobre o padrão do tipo', () => {
   it('a edição troca a regra no projeto e a tabela do motor fica intacta', () => {
     const s = loja();
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { regras: { te: 'fam_meu_te' } }));
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { regras: { te: 'fam_meu_te' } }));
     expect(regrasDoTubo(ESGOTO, 'esgoto', s.project)?.te).toBe('fam_meu_te');
-    expect(regrasDoTubo(ESGOTO, 'esgoto')?.te).toBe('fam_krona_esgoto_te');
-    expect(tipo('krona_esgoto').regras.te).toBe('fam_krona_esgoto_te');
+    expect(regrasDoTubo(ESGOTO, 'esgoto')?.te).toBe('fam_pvc_esgoto_te');
+    expect(tipo('pvc_esgoto').regras.te).toBe('fam_pvc_esgoto_te');
   });
 
   it('desfazer devolve o projeto sem edição', () => {
     const s = loja();
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { declividadePadrao: -3 }));
-    expect(s.project.tiposTubulacaoEdicoes?.krona_esgoto?.declividadePadrao).toBe(-3);
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { declividadePadrao: -3 }));
+    expect(s.project.tiposTubulacaoEdicoes?.pvc_esgoto?.declividadePadrao).toBe(-3);
     s.undo();
     expect(s.project.tiposTubulacaoEdicoes).toBeUndefined();
   });
 
   it('mudança com valor indefinido tira o campo e, sem campo nenhum, restaura o padrão (edição nula)', () => {
     const s = loja();
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { declividadePadrao: -3, alinhamentoExcentrica: 'topo' }));
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { declividadePadrao: undefined }));
-    expect(s.project.tiposTubulacaoEdicoes?.krona_esgoto).toEqual({ alinhamentoExcentrica: 'topo' });
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { alinhamentoExcentrica: undefined }));
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { declividadePadrao: -3, alinhamentoExcentrica: 'topo' }));
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { declividadePadrao: undefined }));
+    expect(s.project.tiposTubulacaoEdicoes?.pvc_esgoto).toEqual({ alinhamentoExcentrica: 'topo' });
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { alinhamentoExcentrica: undefined }));
     expect(s.project.tiposTubulacaoEdicoes).toBeUndefined();
   });
 
   it('o alinhamento da redução excêntrica segue a edição do projeto quando o projeto é informado', () => {
     const s = loja();
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { alinhamentoExcentrica: 'topo' }));
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { alinhamentoExcentrica: 'topo' }));
     tipoDaFamiliaDeTubo(ESGOTO, s.project);
-    expect(alinhamentoDaReducao('fam_krona_esgoto_reducao_excentrica')).toBe('topo');
+    expect(alinhamentoDaReducao('fam_pvc_esgoto_reducao_excentrica')).toBe('topo');
     usarEdicoesDoProjeto(undefined);
-    expect(alinhamentoDaReducao('fam_krona_esgoto_reducao_excentrica')).toBe('fundo');
+    expect(alinhamentoDaReducao('fam_pvc_esgoto_reducao_excentrica')).toBe('fundo');
   });
 
   it('tipoComEdicao devolve o próprio tipo quando nada o edita e uma cópia quando algo edita', () => {
     const s = loja();
-    const base = tipo('krona_esgoto');
+    const base = tipo('pvc_esgoto');
     expect(tipoComEdicao(base, s.project)).toBe(base);
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { trechoMinimoEntreConexoes: 25 }));
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { trechoMinimoEntreConexoes: 25 }));
     const ed = tipoComEdicao(base, s.project);
     expect(ed).not.toBe(base);
     expect(ed.trechoMinimoEntreConexoes).toBe(25);
@@ -119,24 +119,24 @@ describe('edição do projeto sobre o padrão do tipo', () => {
 describe('preferência por faixa de DN', () => {
   it('a faixa vale só para o DN que ela contém (limites fechados) e some com o DN fora dela', () => {
     const s = loja();
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { faixas: [{ dnMin: 100, dnMax: 150, regras: { te: 'fam_te_grande', juncao45: '' } }] }));
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { faixas: [{ dnMin: 100, dnMax: 150, regras: { te: 'fam_te_grande', juncao45: '' } }] }));
     expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 100, s.project)?.te).toBe('fam_te_grande');
     expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 150, s.project)?.te).toBe('fam_te_grande');
     expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 100, s.project)?.juncao45).toBe('');
-    expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 100, s.project)?.curva90).toBe('fam_krona_esgoto_joelho90');
-    expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 75, s.project)?.te).toBe('fam_krona_esgoto_te');
-    expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 200, s.project)?.te).toBe('fam_krona_esgoto_te');
+    expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 100, s.project)?.curva90).toBe('fam_pvc_esgoto_joelho90');
+    expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 75, s.project)?.te).toBe('fam_pvc_esgoto_te');
+    expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 200, s.project)?.te).toBe('fam_pvc_esgoto_te');
   });
 
   it('a faixa vale sobre a regra editada do tipo', () => {
     const s = loja();
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { regras: { te: 'fam_te_editado' }, faixas: [{ dnMin: 100, dnMax: 100, regras: { te: 'fam_te_faixa' } }] }));
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { regras: { te: 'fam_te_editado' }, faixas: [{ dnMin: 100, dnMax: 100, regras: { te: 'fam_te_faixa' } }] }));
     expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 100, s.project)?.te).toBe('fam_te_faixa');
     expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 50, s.project)?.te).toBe('fam_te_editado');
   });
 
   it('sem projeto ou sem faixa devolve as regras do tipo; corrugado devolve null; família sem tipo cai no domínio', () => {
-    expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 100)).toBe(tipo('krona_esgoto').regras);
+    expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 100)).toBe(tipo('pvc_esgoto').regras);
     expect(regrasDoTuboParaDn('fam_eletroduto_corrugado_amarelo', 'eletroduto', 20)).toBeNull();
     expect(regrasDoTuboParaDn('fam_qualquer', 'esgoto', 100)?.tubo).toBe(regrasDoTubo('fam_qualquer', 'esgoto')?.tubo);
     expect(regrasDoTuboParaDn('fam_qualquer', 'agua_fria', 100)).toBeNull();
@@ -161,7 +161,7 @@ describe('declividade padrão do tipo', () => {
 
   it('água fria, gás, eletroduto e família sem tipo não declaram declividade', () => {
     const p = loja().project;
-    expect(declividadePadraoDoTubo('fam_krona_soldavel_tubo_corte', 25, p)).toBeNull();
+    expect(declividadePadraoDoTubo('fam_pvc_soldavel_tubo_corte', 25, p)).toBeNull();
     expect(declividadePadraoDoTubo('fam_tubo_gas', 20, p)).toBeNull();
     expect(declividadePadraoDoTubo('fam_eletrica_tubo_corte', 20, p)).toBeNull();
     expect(declividadePadraoDoTubo('fam_qualquer', 20, p)).toBeNull();
@@ -171,7 +171,7 @@ describe('declividade padrão do tipo', () => {
     const s = loja();
     s.exec({ type: 'setNotaProjeto', chave: 'decl.esgoto.dn100ouMais', valor: 1.5 });
     expect(declividadePadraoDoTubo(ESGOTO, 100, s.project)).toBe(-1.5);
-    s.exec(comandoEditarTipo(s.project, 'krona_esgoto', { declividadePadrao: -4 }));
+    s.exec(comandoEditarTipo(s.project, 'pvc_esgoto', { declividadePadrao: -4 }));
     expect(declividadePadraoDoTubo(ESGOTO, 100, s.project)).toBe(-4);
     expect(declividadePadraoDoTubo(ESGOTO, 50, s.project)).toBe(-4);
   });

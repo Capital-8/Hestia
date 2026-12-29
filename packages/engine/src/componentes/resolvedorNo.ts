@@ -1,8 +1,9 @@
 import type { Familia } from '@hestia/model';
 import type { AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
-import { avaliarPecaNoCatalogo, catalogoDaSerie, motivoDaPecaEmTexto, type CatalogoDaSerie, type MotivoPecaFaltante, type PecaDaComposicao } from './catalogoConexoes.ts';
+import { avaliarPecaNoCatalogo, catalogoDaSerie, familiaAceitaDn, familiaDaPecaNoCatalogo, motivoDaPecaEmTexto, type CatalogoDaSerie, type MotivoPecaFaltante, type PecaDaComposicao } from './catalogoConexoes.ts';
 import { conferirLinha, empacotarLinha, rotuloDaCategoria, type CategoriaPeca, type PecaNaLinha, type RegraConformidade } from './conformidadeConexoes.ts';
-import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type RegrasConexao, type TipoConexao } from './posicaoConexao.ts';
+import { curvaDoPlano } from './rolagemDeSecao.ts';
+import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type RegrasConexao, type SecaoDuto, type TipoConexao } from './posicaoConexao.ts';
 
 /*
  * Resolvedor de nó (fase 3, ficha B1): dado um nó da rede de tubulação (encontro de dois trechos ou derivação), decide qual peça entra.
@@ -19,8 +20,12 @@ export interface TrechoNo {
   direcao: V3;
   /** Diâmetro nominal (mm). */
   dn: number;
+  /** Sistema/domínio do trecho (m³? não: ex.: agua_fria, esgoto, eletroduto). Dois trechos de domínios diferentes não formam nó. */ // units-ok: comentário do código, não é texto de interface
+  dominio?: string;
   /** Cota do nó neste trecho (m). Informativa por ora (reservada para prumadas, B4); não altera a decisão. */
   cota?: number;
+  /** Duto: seção real L × A (mm), aditivo; ausente nos tubos comuns. */
+  secao?: SecaoDuto;
   /**
    * Peça de tubulação que fecha este trecho no OUTRO extremo, quando conhecida (ficha F1). Com ela (e com `familias`) o resolvedor
    * confere se a conexão do nó ficaria colada nela: tubo restante menor que o mínimo do tipo vira `sem_solucao` `conexoes_coladas`.
@@ -62,7 +67,7 @@ export interface EncontroNo {
 export interface DerivacaoNo {
   tipo: 'derivacao';
   /** Direções saindo do nó rumo a cada ponta do principal; o DN é o mesmo nos dois. */
-  principal: { rumoA: V3; rumoB: V3; dn: number; cota?: number };
+  principal: { rumoA: V3; rumoB: V3; dn: number; dominio?: string; cota?: number; secao?: SecaoDuto };
   ramal: TrechoNo;
 }
 
@@ -87,7 +92,7 @@ export interface PecaAjuste {
 }
 
 /** Códigos estáveis de `sem_solucao`. Nunca renomear: a interface e os testes dependem deles. */
-export type CodigoSemSolucao = 'angulo_sem_peca' | 'bitola_fora_da_lista' | 'tipo_sem_peca' | 'trecho_nulo' | 'bitolas_diferentes_em_curva' | 'conexoes_coladas' | 'peca_fora_do_catalogo';
+export type CodigoSemSolucao = 'angulo_sem_peca' | 'bitola_fora_da_lista' | 'tipo_sem_peca' | 'trecho_nulo' | 'bitolas_diferentes_em_curva' | 'conexoes_coladas' | 'peca_fora_do_catalogo' | 'sistemas_diferentes';
 
 /**
  * Solução do nó:
@@ -155,15 +160,50 @@ function bitolaInvalida(tipo: TipoParaNo, dns: readonly number[]): string | unde
   return ruim === undefined ? undefined : `DN ${ruim} não existe na linha ${tipo.linha ?? 'deste tipo'}. Bitolas: ${lista.join(', ')}.`;
 }
 
+/** Duas seções de duto coincidem (tolerância de 0,5 mm, a mesma das bitolas)? */
+function mesmaSecao(a: SecaoDuto | undefined, b: SecaoDuto | undefined): boolean {
+  if (!a || !b) return true;
+  return Math.abs(a.L - b.L) <= TOLERANCIA_DN && Math.abs(a.A - b.A) <= TOLERANCIA_DN;
+}
+
+/** Área da seção (proxy para ordenar a boca maior e a menor da redução). */
+const areaSecao = (s: SecaoDuto): number => s.L * s.A;
+
+/** Valores de seção (L, A e, na redução retangular, L2/A2) que a peça resolve para o par de seções; `undefined` sem seção. */
+function valoresDeSecao(tipo: TipoConexao, familiaId: string, entrada: EntradaNo, secoes: (SecaoDuto | undefined)[]): Record<string, number> | undefined {
+  const definidas = secoes.filter((s): s is SecaoDuto => s !== undefined);
+  if (definidas.length === 0) return undefined;
+  if (tipo === 'reducao' && definidas.length >= 2) {
+    const [a, b] = definidas;
+    const maior = areaSecao(a as SecaoDuto) >= areaSecao(b as SecaoDuto) ? (a as SecaoDuto) : (b as SecaoDuto);
+    const menor = maior === a ? (b as SecaoDuto) : (a as SecaoDuto);
+    const fam = entrada.familias?.[familiaId];
+    const retangular = fam ? fam.parametros.some((p) => p.id === 'L2' || p.id === 'A2') : /retangular/i.test(familiaId);
+    return retangular ? { L: maior.L, A: maior.A, L2: menor.L, A2: menor.A } : { L: maior.L, A: menor.L };
+  }
+  const s = definidas[0] as SecaoDuto;
+  return { L: s.L, A: s.A };
+}
+
 /** Fecha a decisão: id de família vazio = peça que o tipo não tem; senão `ok` com os recuos (zerados sem `familias`). */
-function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoes: [number, number, number][], diametros: number[], angulo = anguloDaPeca(tipo)): SolucaoNo {
+function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoes: [number, number, number][], diametros: number[], angulo = anguloDaPeca(tipo), secoes?: (SecaoDuto | undefined)[]): SolucaoNo {
   if (familiaId === '') return semSolucao('tipo_sem_peca', `Este tipo de tubulação não tem ${NOME_DO_TIPO[tipo]}: o trecho fica sem essa conexão.`);
-  const conexao: ConexaoEncontro = { tipo, familiaId, direcoes, diametros };
-  const familia = entrada.familias?.[familiaId];
+  const catalogo = catalogoDaEntrada(entrada);
+  const par = `${Math.max(...diametros)}x${Math.min(...diametros)}`;
+  let idEfetivo = tipo === 'reducao' && catalogo?.reducaoPorPar?.[par] !== undefined ? (catalogo.reducaoPorPar[par] as string) : familiaId;
+  if (idEfetivo === '') return semSolucao('tipo_sem_peca', `Este tipo de tubulação não tem ${NOME_DO_TIPO[tipo]}: o trecho fica sem essa conexão.`);
+  const catalogoResultado = catalogo ? avaliarPecaNoCatalogo(catalogo, tipo, diametros, angulo) : ({ status: 'ok' } as const);
+  // Luva: se a família pedida não tem a medida, usa a alternativa compatível do catálogo (ex.: roscável no DN 32).
+  if (tipo === 'luva' && catalogo && catalogoResultado.status !== 'sem_peca') {
+    const escolhida = familiaDaPecaNoCatalogo(catalogo, 'luva', diametros, idEfetivo, entrada.familias);
+    if (escolhida !== null) idEfetivo = escolhida;
+  }
+  const valores = secoes ? valoresDeSecao(tipo, idEfetivo, entrada, secoes) : undefined;
+  const secoesDef = secoes && secoes.length === direcoes.length && secoes.every((s): s is SecaoDuto => s !== undefined) ? secoes : undefined;
+  const conexao: ConexaoEncontro = { tipo, familiaId: idEfetivo, direcoes, diametros, ...(valores ? { valores } : {}), ...(secoesDef ? { secoes: secoesDef } : {}) };
+  const familia = entrada.familias?.[idEfetivo];
   const ponto = [0, 0, 0] as [number, number, number];
   const posicao = familia ? posicionarConexao(familia, ponto, conexao) : null;
-  const catalogo = catalogoDaEntrada(entrada);
-  const catalogoResultado = catalogo ? avaliarPecaNoCatalogo(catalogo, tipo, diametros, angulo) : ({ status: 'ok' } as const);
   // Família de bitola composta (COD, sem DN) sem tipo para o par: não há peça dessa bitola no catálogo, então não se inventa nada.
   // O motivo do catálogo (quando ele também recusa o par) acompanha a solução para o painel e a conferência, sem trocar o texto histórico.
   if (familia && posicao === null && !familia.parametros.some((p) => p.id === 'DN') && familia.parametros.some((p) => p.id === 'COD')) {
@@ -175,6 +215,14 @@ function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoe
   }
   if (catalogoResultado.status === 'sem_peca') {
     return semSolucao('peca_fora_do_catalogo', motivoDaPecaEmTexto(catalogoResultado.motivo), catalogoResultado.motivo);
+  }
+  // Família que existe no projeto mas não declara a medida pedida (arquivo antigo/defeituoso): nunca vira peça invisível.
+  if (familia && tipo !== 'reducao' && tipo !== 'te' && tipo !== 'juncao45') {
+    const dnMedida = diametros[0] ?? Math.max(...diametros);
+    if (!familiaAceitaDn(familia, dnMedida)) {
+      const motivoPeca: MotivoPecaFaltante = { codigo: 'bitola_fora_da_serie', peca: tipo, nome: `${NOME_DO_TIPO[tipo]} DN ${dnMedida}`, serie: catalogo?.serie ?? 'da série', dn: dnMedida };
+      return semSolucao('peca_fora_do_catalogo', motivoDaPecaEmTexto(motivoPeca), motivoPeca);
+    }
   }
   return {
     status: 'ok',
@@ -197,20 +245,24 @@ function resolverEncontro(entrada: EntradaNo, no: EncontroNo): SolucaoNo {
   const ua = unitario(ta.direcao);
   const ub = unitario(tb.direcao);
   if (!ua || !ub) return semSolucao('trecho_nulo', 'Trecho de comprimento nulo: nada a conectar.');
+  if (ta.dominio !== undefined && tb.dominio !== undefined && ta.dominio !== tb.dominio) {
+    return semSolucao('sistemas_diferentes', 'Trechos de sistemas diferentes não se conectam: cada um passa sem junção.');
+  }
   const fora = bitolaInvalida(entrada.tipo, [ta.dn, tb.dn]);
   if (fora) return semSolucao('bitola_fora_da_lista', fora);
   const regras = entrada.tipo.regras;
   const angulo = anguloGraus(ua, ub);
   const diametros = [ta.dn, tb.dn];
-  const mesmoDn = iguais(ta.dn, tb.dn);
-  const faz = (tipo: TipoConexao, id: string): SolucaoNo => fecha(entrada, tipo, id, [ua, ub], diametros);
+  const secoes = [ta.secao, tb.secao];
+  const mesmoDn = iguais(ta.dn, tb.dn) && mesmaSecao(ta.secao, tb.secao);
+  const faz = (tipo: TipoConexao, id: string): SolucaoNo => fecha(entrada, tipo, id, [ua, ub], diametros, anguloDaPeca(tipo), secoes);
   if (angulo >= 180 - TOLERANCIA_ANGULO) {
     if (!mesmoDn) return faz('reducao', regras.reducao);
     return regras.luva === '' ? { status: 'direto' } : faz('luva', regras.luva);
   }
   const curva: TipoConexao | null = Math.abs(angulo - 90) <= TOLERANCIA_ANGULO ? 'curva90' : Math.abs(angulo - 135) <= TOLERANCIA_ANGULO ? 'curva45' : null;
   if (!mesmoDn) return curva !== null && regras[curva] !== '' && regras.reducao !== '' ? ajustar(entrada, curva, [ta.dn, tb.dn]) : semSolucao('bitolas_diferentes_em_curva', 'Curva entre bitolas diferentes: coloque uma redução num trecho reto antes da curva.');
-  if (curva !== null) return faz(curva, regras[curva]);
+  if (curva !== null) return faz(curva, regras[curva] === '' ? '' : curvaDoPlano(regras[curva], ua, ub));
   return semSolucao('angulo_sem_peca', `Ângulo de ${Math.round(180 - angulo)}° sem conexão automática (só 0°, 45° e 90°).`);
 }
 
@@ -219,11 +271,16 @@ function resolverDerivacao(entrada: EntradaNo, no: DerivacaoNo): SolucaoNo {
   const ub = unitario(no.principal.rumoB);
   const ur = unitario(no.ramal.direcao);
   if (!ua || !ub || !ur) return semSolucao('trecho_nulo', 'Derivação sobre a ponta do trecho ou trecho nulo: nada a dividir.');
+  if (no.principal.dominio !== undefined && no.ramal.dominio !== undefined && no.principal.dominio !== no.ramal.dominio) {
+    return semSolucao('sistemas_diferentes', 'Trechos de sistemas diferentes não se conectam: não há derivação entre eles.');
+  }
   const fora = bitolaInvalida(entrada.tipo, [no.principal.dn, no.ramal.dn]);
   if (fora) return semSolucao('bitola_fora_da_lista', fora);
   const regras = entrada.tipo.regras;
   const angulo = Math.min(anguloGraus(ur, ua), anguloGraus(ur, ub));
-  const faz = (tipo: TipoConexao, id: string): SolucaoNo => fecha(entrada, tipo, id, [ua, ub, ur], [no.principal.dn, no.principal.dn, no.ramal.dn]);
+  const secoes = [no.principal.secao, no.principal.secao, no.ramal.secao];
+  const faz = (tipo: TipoConexao, id: string): SolucaoNo => fecha(entrada, tipo, id, [ua, ub, ur], [no.principal.dn, no.principal.dn, no.ramal.dn], anguloDaPeca(tipo), secoes);
+  if (no.principal.dominio === 'eletrocalha' && (Math.abs(ur[2]) > 0.1 || Math.abs(ua[2]) > 0.1)) return semSolucao('angulo_sem_peca', 'Não há tê vertical de calha: faça a subida ou a descida a partir de uma ponta do trecho.');
   if (Math.abs(anguloGraus(ur, ua) - 90) <= TOLERANCIA_ANGULO) return faz('te', regras.te);
   if (Math.abs(angulo - 45) <= TOLERANCIA_ANGULO) return faz('juncao45', regras.juncao45);
   return semSolucao('angulo_sem_peca', 'Derivação só a 90° (tê) ou 45° (junção): outro ângulo fica sem conexão.');

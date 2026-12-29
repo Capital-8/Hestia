@@ -2,14 +2,14 @@ import type { Id, OpeningType, Project } from './types.ts';
 import { compositionLeafSize, compositionSpan } from './openingCompositionLayout.ts';
 
 /**
- * Referência nominal do tipo (ArchiCAD: Nominal Size; NBR 15930-2). No Brasil "porta 80 x 210" é a FOLHA e o vão na
+ * Referência nominal do tipo (ArchiCAD: Nominal Size). No Brasil "porta 80 x 210" é a FOLHA e o vão na
  * parede é maior (folha + 80 mm na largura e + 50 mm na altura, para fixação mecânica). A ÚNICA fonte do tamanho do vão
  * é este arquivo: com `nominalRef` 'opening' (padrão) `width`/`height` já são o vão; com 'leaf' são a folha e o vão é
  * derivado (folha + folga). O motor lê o tipo por `spanTypeOf`/`openingTypeOf` (width/height já = vão); o quadro e o
  * diálogo, que mostram a folha, usam `leafSizeOf`.
  */
 
-/** Folga padrão do vão em relação à folha nominal (m): NBR 15930-2, folha + 80 mm na largura e + 50 mm na altura. */
+/** Folga padrão do vão em relação à folha nominal (m): referência, folha + 80 mm na largura e + 50 mm na altura. */
 export const OPENING_SPAN_GAP_DEFAULTS = { w: 0.08, h: 0.05 } as const;
 /** Limite da folga (m) aceito ao salvar o tipo. */
 export const OPENING_SPAN_GAP_MAX = 0.3;
@@ -21,7 +21,7 @@ const gapOr = (v: unknown, fallback: number): number => (typeof v === 'number' &
 /** A que `width`/`height` se referem: 'opening' (padrão) ou 'leaf'. */
 export const openingNominalRef = (t: Pick<OpeningType, 'nominalRef'>): 'opening' | 'leaf' => (t.nominalRef === 'leaf' ? 'leaf' : 'opening');
 
-/** Folga do vão sobre a folha (m), com o padrão da NBR 15930-2 onde o campo falta ou é inválido. */
+/** Folga do vão sobre a folha (m), com o padrão da referência onde o campo falta ou é inválido. */
 export function openingSpanGap(t: Partial<Pick<OpeningType, 'spanGap'>>): { w: number; h: number } {
   return { w: gapOr(t.spanGap?.w, OPENING_SPAN_GAP_DEFAULTS.w), h: gapOr(t.spanGap?.h, OPENING_SPAN_GAP_DEFAULTS.h) };
 }

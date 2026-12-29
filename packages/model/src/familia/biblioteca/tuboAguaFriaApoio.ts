@@ -6,7 +6,7 @@ import { comprimento, derivado, nova } from './novosApoio.ts';
 /*
  * Apoio da tubulação de água fria em PVC soldável (ficha F2, ADR 0061). O diâmetro nominal (DN, mm) é o diâmetro EXTERNO do
  * tubo soldável. Espessura de parede, comprimento do encaixe (bolsa) e tabelas de caixa vêm de valores por DN que são RAZOÁVEIS,
- * não confirmados em norma (NBR 5648 / NBR 15939) nem em catálogo de fabricante. Cada um tem o comentário CONFERIR.
+ * não confirmados em norma técnica nem em catálogo de fabricante. Cada um tem o comentário CONFERIR.
  * Eixos: o tubo reto cresce em +Z local; a ponta A fica na origem e aponta para −Z; a ponta B fica em z = L e aponta para +Z.
  */
 
@@ -73,7 +73,7 @@ export function tiposPorDn(extras: (dn: number) => Record<string, Valor> = () =>
 
 /** Ligação de água fria: redonda, fluxo nos dois sentidos, sai pela direção dada. */
 export function ligacaoAgua(id: string, nome: string, posicao: Ponto3, direcao: Ponto3, diametro: string): Ligacao {
-  return { id, nome, dominio: 'agua_fria', sistema: SISTEMA_AGUA_FRIA, secao: 'redonda', posicao, direcao, diametro, fluxo: 'ambos' };
+  return { id, nome, dominio: 'agua_fria', sistema: SISTEMA_AGUA_FRIA, secao: 'redonda', posicao, direcao, diametro, fluxo: 'ambos', encaixe: { tipo: 'ponta', aceitaMesmoTipo: true } };
 }
 
 /** Anel De × (De − 2e) de parede de PVC soldável. */

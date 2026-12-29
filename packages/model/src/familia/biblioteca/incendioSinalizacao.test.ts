@@ -18,17 +18,17 @@ const DIMENSOES: Readonly<Record<string, readonly [number, number]>> = {
   fam_inc_placa_saida: [300, 150],
   fam_inc_placa_extintor: [200, 200],
   fam_inc_placa_hidrante: [200, 200],
-  fam_inc_placa_alarme: [200, 200],
+  fam_inc_placa_alarme: [200, 280],
   fam_inc_placa_seta: [300, 150],
 };
 
 /** Altura da base padrão (mm), literal da ficha. */
 const H_INST: Readonly<Record<string, number>> = {
-  fam_inc_placa_saida: 2300,
+  fam_inc_placa_saida: 1800,
   fam_inc_placa_extintor: 1800,
   fam_inc_placa_hidrante: 1800,
   fam_inc_placa_alarme: 1800,
-  fam_inc_placa_seta: 2300,
+  fam_inc_placa_seta: 1800,
 };
 
 /** Texto que sai no símbolo de planta. */
@@ -45,7 +45,7 @@ const TIPOS: Readonly<Record<string, ReadonlyArray<readonly [string, number, num
   fam_inc_placa_saida: [['p300', 300, 150], ['p400', 400, 200]],
   fam_inc_placa_extintor: [['padrao', 200, 200]],
   fam_inc_placa_hidrante: [['padrao', 200, 200]],
-  fam_inc_placa_alarme: [['padrao', 200, 200]],
+  fam_inc_placa_alarme: [['padrao', 200, 280]],
   fam_inc_placa_seta: [['p300', 300, 150]],
 };
 
@@ -94,14 +94,17 @@ describe('sinalização de emergência (ficha M93): cadastro', () => {
   });
 
   for (const f of INCENDIO_SINALIZACAO) {
-    it(`${f.id}: valida sem erro, equipamento de hidrossanitário, de parede, sem ligações e IFC proxy`, () => {
+    it(`${f.id}: valida sem erro, equipamento de hidrossanitário, de parede, ligação condicional à placa iluminada e IFC proxy`, () => {
       expect(validarFamilia(f).filter((p) => p.nivel === 'erro')).toEqual([]);
       expect(f.categoria).toBe('equipamento');
       expect(f.disciplina).toBe('hidrossanitario');
       // A etiqueta 'equipamento' entra em `nova` e sai nos conectores (a `Familia` não guarda a etiqueta).
       expect(f.conectores?.every((c) => c.etiqueta === 'equipamento')).toBe(true);
       expect(f.hospedagem).toBe('parede');
-      expect(f.ligacoes).toEqual([]);
+      expect((f.ligacoes ?? []).map((l) => l.id)).toEqual(['forca', 'eletroduto']);
+      expect(f.ligacoes?.every((l) => l.quando === 'tecnologia == "iluminada"')).toBe(true);
+      expect(f.ligacoes?.map((l) => l.dominio)).toEqual(['eletrica_forca', 'eletroduto']);
+      expect(f.ligacoes?.map((l) => l.fluxo)).toEqual(['entrada', 'ambos']);
       expect(f.ifc?.classe).toBe('IFCBUILDINGELEMENTPROXY');
     });
   }
@@ -143,39 +146,39 @@ describe('sinalização de emergência (ficha M93): parâmetros e tipos', () => 
     });
   }
 
-  it('fam_inc_placa_saida p300: hInst 2300, A 150 e topo da placa em 2450', () => {
+  it('fam_inc_placa_saida p300: hInst 1800, A 150 e topo da placa em 1950', () => {
     const env = ambiente(porId('fam_inc_placa_saida'), 'p300');
     expect(numero('L', env)).toBe(300);
     expect(numero('A', env)).toBe(150);
     expect(numero('P', env)).toBe(15);
-    expect(numero('hInst', env)).toBe(2300);
-    expect(numero('hInst', env) + numero('A', env)).toBe(2450);
+    expect(numero('hInst', env)).toBe(1800);
+    expect(numero('hInst', env) + numero('A', env)).toBe(1950);
   });
 
   it('fam_inc_placa_saida p400: 400 × 200 na mesma altura de instalação', () => {
     const env = ambiente(porId('fam_inc_placa_saida'), 'p400');
     expect(numero('L', env)).toBe(400);
     expect(numero('A', env)).toBe(200);
-    expect(numero('hInst', env)).toBe(2300);
-    expect(numero('hInst', env) + numero('A', env)).toBe(2500);
+    expect(numero('hInst', env)).toBe(1800);
+    expect(numero('hInst', env) + numero('A', env)).toBe(2000);
   });
 
-  it('fam_inc_placa_seta p300: 300 × 150 com a base em 2300', () => {
+  it('fam_inc_placa_seta p300: 300 × 150 com a base em 1800', () => {
     const env = ambiente(porId('fam_inc_placa_seta'), 'p300');
     expect(numero('L', env)).toBe(300);
     expect(numero('A', env)).toBe(150);
-    expect(numero('hInst', env)).toBe(2300);
-    expect(numero('hInst', env) + numero('A', env)).toBe(2450);
+    expect(numero('hInst', env)).toBe(1800);
+    expect(numero('hInst', env) + numero('A', env)).toBe(1950);
   });
 });
 
 describe('sinalização de emergência (ficha M93): peça e símbolo', () => {
-  it('fam_inc_placa_saida p300: chapa 300 × 15 × 150 em z = 2300, material preto', () => {
+  it('fam_inc_placa_saida p300: chapa fotoluminescente 300 × 3 × 150 em z = 1800, material preto', () => {
     const f = porId('fam_inc_placa_saida');
     const env = ambiente(f, 'p300');
     const placa = peca(f, 'placa');
-    expect(placa.origem.map((e) => numero(e, env))).toEqual([0, 0, 2300]);
-    expect(placa.tamanho.map((e) => numero(e, env))).toEqual([300, 15]);
+    expect(placa.origem.map((e) => numero(e, env))).toEqual([0, 0, 1800]);
+    expect(placa.tamanho.map((e) => numero(e, env))).toEqual([300, 3]);
     expect(numero(placa.espessura, env)).toBe(150);
     expect(placa.material).toBe('mat_preto');
   });

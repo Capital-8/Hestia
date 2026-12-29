@@ -1,7 +1,7 @@
 {
   "name": "hestia",
   "private": true,
-  "version": "0.2.9",
+  "version": "0.3.0",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "npm run dev -w @hestia/web",
     "build": "npm run build -w @hestia/web",
-    "typecheck": "tsc -p tsconfig.json --noEmit --incremental --tsBuildInfoFile node_modules/.cache/hestia-tsc.tsbuildinfo",
+    "typecheck": "tsc -b tsconfig.json && tsc -p apps/web/tsconfig.json --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/web.tsbuildinfo && tsc -p tests/tsconfig.json --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/tests.tsbuildinfo",
     "lint": "eslint . && node scripts/check-boundaries.mjs && node scripts/check-parity.mjs && node scripts/check-props-density.mjs && node scripts/check-units.mjs",
     "test": "vitest run",
     "test:ifc-export": "node scripts/test-ifc-export.mjs",

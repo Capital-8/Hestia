@@ -9,13 +9,20 @@
  */
 
 const PRECISAO = 1e4;
+/** Até este ângulo, faces com as mesmas normais nos vértices são facetas de uma superfície curva (8 lados = 45°). */
+const COS_CURVA = Math.cos((Math.PI / 180) * 46);
 
 /**
  * Arestas (pares de pontos, `x y z x y z ...`) da malha. `posicoes` são `x y z` por vértice; `indices` (opcional) lista os triângulos, e sem eles
  * cada três vértices seguidos são um triângulo. `limiarGraus`: a aresta só sai se o ângulo entre as faces passa disso.
  */
-export function arestasPorAngulo(posicoes: ArrayLike<number>, indices: ArrayLike<number> | null, limiarGraus: number): number[] {
+export function arestasPorAngulo(posicoes: ArrayLike<number>, indices: ArrayLike<number> | null, limiarGraus: number, normaisVertice?: ArrayLike<number>): number[] {
   const limiarDot = Math.cos((Math.PI / 180) * limiarGraus);
+  /** Os dois vértices têm a mesma normal de sombreado: a superfície passa lisa por eles. */
+  const lisos = (u: number, v: number): boolean => {
+    const n = normaisVertice!;
+    return n[3 * u]! * n[3 * v]! + n[3 * u + 1]! * n[3 * v + 1]! + n[3 * u + 2]! * n[3 * v + 2]! > 0.999;
+  };
   const nIndices = indices ? indices.length : Math.floor(posicoes.length / 3);
   const nTri = Math.floor(nIndices / 3);
   // Posições como no buffer do three (Float32): o hash e o resultado partem dos mesmos valores.
@@ -118,7 +125,10 @@ export function arestasPorAngulo(posicoes: ArrayLike<number>, indices: ArrayLike
       const par = achar(h1, h0);
       if (par >= 0 && vivo[par]) {
         // Aresta irmã: sai se as faces passam do limiar; em qualquer caso, a irmã deixa de valer.
-        if (nx * normais[3 * par]! + ny * normais[3 * par + 1]! + nz * normais[3 * par + 2]! <= limiarDot) {
+        const cos = nx * normais[3 * par]! + ny * normais[3 * par + 1]! + nz * normais[3 * par + 2]!;
+        // A irmã corre no sentido contrário: o começo desta casa com o fim dela.
+        const curva = normaisVertice !== undefined && cos >= COS_CURVA && lisos(v0, idx1[par]!) && lisos(v1, idx0[par]!);
+        if (cos <= limiarDot && !curva) {
           empurrar(v0);
           empurrar(v1);
         }
@@ -146,4 +156,146 @@ export function arestasPorAngulo(posicoes: ArrayLike<number>, indices: ArrayLike
     empurrar(idx1[r]!);
   }
   return saida;
+}
+
+/**
+ * Arestas de uma malha de PAREDE: só as vincadas de verdade. Difere de `arestasPorAngulo` em dois pontos: (1) a aresta
+ * compartilhada por três ou mais triângulos (a malha do furo e as camadas de mesmo material encostadas deixam faces sobrepostas
+ * e leques de triangulação, que viravam linhas soltas sobre a parede) sai só se algum par de faces vizinhas se separa por mais
+ * do limiar; (2) o ângulo entre faces ignora o sentido da normal (duas folhas sobrepostas ao contrário são a mesma superfície,
+ * não um vinco de 180°). Aresta de um triângulo só (borda aberta) sai, como no `EdgesGeometry`.
+ */
+export function arestasDeParede(posicoes: ArrayLike<number>, indices: ArrayLike<number> | null, limiarGraus: number): number[] {
+  const limiarDot = Math.cos((Math.PI / 180) * limiarGraus);
+  const n = indices ? indices.length : Math.floor(posicoes.length / 3);
+  const nTri = Math.floor(n / 3);
+  if (nTri === 0) return [];
+
+  // Identificação de vértices por posição arredondada em tabelas tipadas (zero strings por canto).
+  const nVert = Math.floor(posicoes.length / 3);
+  let capV = 1024;
+  while (capV < nVert * 2) capV *= 2;
+  const mascV = capV - 1;
+  const tabV = new Int32Array(capV).fill(-1);
+  const rx = new Float64Array(nVert);
+  const ry = new Float64Array(nVert);
+  const rz = new Float64Array(nVert);
+  const idVert = new Int32Array(nVert).fill(-1);
+  let nIds = 0;
+  const idDe = (v: number): number => {
+    const memo = idVert[v]!;
+    if (memo >= 0) return memo;
+    const ax = Math.round(posicoes[3 * v]! * PRECISAO);
+    const ay = Math.round(posicoes[3 * v + 1]! * PRECISAO);
+    const az = Math.round(posicoes[3 * v + 2]! * PRECISAO);
+    let h = (Math.imul(ax | 0, 73856093) ^ Math.imul(ay | 0, 19349663) ^ Math.imul(az | 0, 83492791)) & mascV;
+    for (;;) {
+      const id = tabV[h]!;
+      if (id === -1) break;
+      if (rx[id] === ax && ry[id] === ay && rz[id] === az) return (idVert[v] = id);
+      h = (h + 1) & mascV;
+    }
+    rx[nIds] = ax;
+    ry[nIds] = ay;
+    rz[nIds] = az;
+    tabV[h] = nIds;
+    return (idVert[v] = nIds++);
+  };
+
+  // Arestas não orientadas (lo, hi) com lista encadeada de triângulos incidentes em arrays planos.
+  const maxInc = nTri * 3;
+  let capE = 1024;
+  while (capE < maxInc * 2) capE *= 2;
+  const mascE = capE - 1;
+  const tabE = new Int32Array(capE).fill(-1);
+  const eLo = new Int32Array(maxInc);
+  const eHi = new Int32Array(maxInc);
+  const eVa = new Int32Array(maxInc);
+  const eVb = new Int32Array(maxInc);
+  const eHead = new Int32Array(maxInc).fill(-1);
+  const eCount = new Int32Array(maxInc);
+  const nodeTri = new Int32Array(maxInc);
+  const nodeNext = new Int32Array(maxInc);
+  const normais = new Float64Array(nTri * 3);
+  let nEdges = 0;
+  let nNodes = 0;
+
+  for (let t = 0; t < nTri; t++) {
+    const base = 3 * t;
+    const v0 = indices ? indices[base]! : base;
+    const v1 = indices ? indices[base + 1]! : base + 1;
+    const v2 = indices ? indices[base + 2]! : base + 2;
+    const p0x = posicoes[3 * v0]!, p0y = posicoes[3 * v0 + 1]!, p0z = posicoes[3 * v0 + 2]!;
+    const ux = posicoes[3 * v1]! - p0x, uy = posicoes[3 * v1 + 1]! - p0y, uz = posicoes[3 * v1 + 2]! - p0z;
+    const wx = posicoes[3 * v2]! - p0x, wy = posicoes[3 * v2 + 1]! - p0y, wz = posicoes[3 * v2 + 2]! - p0z;
+    const nx = uy * wz - uz * wy;
+    const ny = uz * wx - ux * wz;
+    const nz = ux * wy - uy * wx;
+    const l = Math.hypot(nx, ny, nz);
+    const id0 = idDe(v0);
+    const id1 = idDe(v1);
+    const id2 = idDe(v2);
+    if (l < 1e-12 || id0 === id1 || id1 === id2 || id0 === id2) continue;
+    const inv = 1 / l;
+    normais[base] = nx * inv;
+    normais[base + 1] = ny * inv;
+    normais[base + 2] = nz * inv;
+
+    for (let k = 0; k < 3; k++) {
+      const a = k === 0 ? id0 : k === 1 ? id1 : id2;
+      const b = k === 0 ? id1 : k === 1 ? id2 : id0;
+      const vaRaw = k === 0 ? v0 : k === 1 ? v1 : v2;
+      const vbRaw = k === 0 ? v1 : k === 1 ? v2 : v0;
+      const lo = a < b ? a : b;
+      const hi = a < b ? b : a;
+      let h = (Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi + 0x7f4a7c15, 0x85ebca6b)) >>> 0;
+      h = (h ^ (h >>> 15)) & mascE;
+      let reg = tabE[h]!;
+      while (reg !== -1 && (eLo[reg] !== lo || eHi[reg] !== hi)) {
+        h = (h + 1) & mascE;
+        reg = tabE[h]!;
+      }
+      if (reg === -1) {
+        reg = nEdges++;
+        tabE[h] = reg;
+        eLo[reg] = lo;
+        eHi[reg] = hi;
+        eVa[reg] = a === lo ? vaRaw : vbRaw;
+        eVb[reg] = a === lo ? vbRaw : vaRaw;
+      }
+      const node = nNodes++;
+      nodeTri[node] = t;
+      nodeNext[node] = eHead[reg]!;
+      eHead[reg] = node;
+      eCount[reg] = eCount[reg]! + 1;
+    }
+  }
+
+  const out: number[] = [];
+  for (let reg = 0; reg < nEdges; reg++) {
+    let sai = eCount[reg] === 1;
+    if (!sai) {
+      let ni = eHead[reg]!;
+      while (!sai && ni !== -1) {
+        const ti = nodeTri[ni]! * 3;
+        const xi = normais[ti]!, yi = normais[ti + 1]!, zi = normais[ti + 2]!;
+        let nj = nodeNext[ni]!;
+        while (nj !== -1) {
+          const tj = nodeTri[nj]! * 3;
+          if (Math.abs(xi * normais[tj]! + yi * normais[tj + 1]! + zi * normais[tj + 2]!) <= limiarDot) {
+            sai = true;
+            break;
+          }
+          nj = nodeNext[nj]!;
+        }
+        ni = nodeNext[ni]!;
+      }
+    }
+    if (sai) {
+      const va = eVa[reg]! * 3;
+      const vb = eVb[reg]! * 3;
+      out.push(posicoes[va]!, posicoes[va + 1]!, posicoes[va + 2]!, posicoes[vb]!, posicoes[vb + 1]!, posicoes[vb + 2]!);
+    }
+  }
+  return out;
 }

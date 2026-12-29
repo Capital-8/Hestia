@@ -2,6 +2,7 @@ import { LIMITES_CORPO } from './tiposCorpo.ts';
 import type { CampoExpressao } from './validarCampos.ts';
 import { comoArray, criarProblema, ehObjeto, texto } from './validarComum.ts';
 import type { Problema } from './validar.ts';
+import { camposDoContorno, validarContorno } from './validarFormas.ts';
 
 /*
  * Validação estática de um perfil de corpo (CONTRATO §2.2 e §2.5): campos obrigatórios por tipo, medidas literais > 0,
@@ -32,6 +33,8 @@ const MEDIDAS_LAMINADO = ['altura', 'largura', 'almaEsp', 'mesaEsp'] as const;
 const CANTOS_OPC = ['raioCanto', 'chanfroCanto'] as const;
 
 const PERFIS = new Map<string, DefinicaoPerfil>([
+  // O contorno livre tem estrutura própria (laços): conferido em `validarFormas.ts`.
+  ['contorno', { obrigatorios: [], opcionais: [] }],
   ['circulo', { obrigatorios: ['diametro'], opcionais: ['segmentos'] }],
   ['anel', { obrigatorios: ['diametroExterno', 'diametroInterno'], opcionais: ['segmentos'] }],
   ['retangulo', { obrigatorios: ['largura', 'altura'], opcionais: ['raio', ...CANTOS_OPC] }],
@@ -45,7 +48,8 @@ const PERFIS = new Map<string, DefinicaoPerfil>([
 
 /** Furos da seção: o perfil `anel` e o `retanguloOco` são os únicos que os têm (CONTRATO §2.2). */
 export function temFuros(perfil: unknown): boolean {
-  return ehObjeto(perfil) && (perfil.tipo === 'anel' || perfil.tipo === 'retanguloOco');
+  if (!ehObjeto(perfil)) return false;
+  return perfil.tipo === 'anel' || perfil.tipo === 'retanguloOco' || (perfil.tipo === 'contorno' && comoArray(perfil.furos).length > 0);
 }
 
 /** Campos de fórmula de um perfil (medidas, segmentos, coordenadas do polígono), com o `onde` de cada um. */
@@ -57,6 +61,7 @@ export function camposDoPerfil(perfil: unknown, onde: string, permiteIN: boolean
   for (const nome of [...definicao.obrigatorios, ...definicao.opcionais]) {
     out.push({ onde: `${onde}.${nome}`, valor: perfil[nome], obrigatorio: false, permiteIN });
   }
+  if (perfil.tipo === 'contorno') out.push(...camposDoContorno(perfil, onde, permiteIN));
   if (perfil.tipo === 'poligono') {
     comoArray<unknown>(perfil.pontos).forEach((ponto, k) => {
       const par = comoArray<unknown>(ponto);
@@ -115,6 +120,7 @@ export function validarPerfil(perfil: unknown, onde: string, diag: Problema[]): 
     if (v !== undefined && v < 0) diag.push(criarProblema('faixa', `${cantoCampo} não pode ser negativo`, `${onde}.${cantoCampo}`));
   }
 
+  if (perfil.tipo === 'contorno') validarContorno(perfil, onde, diag);
   if (perfil.tipo === 'poligono') validarPontosDoPoligono(perfil.pontos, onde, diag);
   validarRelacoes(perfil, onde, diag);
 }

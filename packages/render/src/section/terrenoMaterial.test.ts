@@ -50,11 +50,11 @@ describe('hachura do corte do terreno pelo material escolhido', () => {
     expect(r.fills[0]!.hatch?.kind).toBe('gravel');
   });
 
-  it('com tipo de terreno, o material próprio do terreno vence a cor/tipo na hachura (grama → grass)', () => {
+  it('grama como material próprio não preenche a massa cortada: sem solo de material no tipo, sai terra', () => {
     vi.spyOn(servicoTerreno(), 'corte').mockReturnValue(CORTE);
     const p = projetoTerrenoCom('mat_grama', { tipoId: 'tntype_std' });
     const r = buildSectionDrawList(entrada(p));
-    expect(r.fills[0]!.hatch?.kind).toBe('grass');
+    expect(r.fills[0]!.hatch?.kind).toBe('earth');
   });
 
   it('sem material no terreno, o corpo cortado continua na hachura de terra', () => {

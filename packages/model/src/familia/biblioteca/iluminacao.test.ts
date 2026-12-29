@@ -104,6 +104,16 @@ describe('catálogo de iluminação', () => {
     expect(kinds).toEqual(['spot', 'area', 'point', 'spot', 'spot', 'area', 'area', 'point']);
   });
 
+  it('arandela de parede (com luz): hInst padrão de 1900 mm e nome distinto da arandela por lâmpada', () => {
+    const f = familiaDaBiblioteca('fam_luz_arandela')!;
+    const hInst = f.parametros.find((p) => p.id === 'hInst');
+    expect(hInst?.padrao).toBe(1900);
+    expect(hInst?.min).toBe(0);
+    expect(hInst?.max).toBe(2500);
+    expect(f.nome).toBe('Arandela de parede (com luz)');
+    expect(familiaDaBiblioteca('fam_luminaria_arandela')!.nome).toBe('Arandela de parede (por lâmpada)');
+  });
+
   it('spot de embutir: 800 lm no cone externo de 45° = 1672,66 cd', () => {
     const luz = luzDaInstancia(componente, familiaDaBiblioteca('fam_luz_spot_embutir')!)!;
     // 2π(1 − cos 22,5°) = 0,478279 sr; 800 / 0,478279 = 1672,66 cd

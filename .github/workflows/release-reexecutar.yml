@@ -1,0 +1,23 @@
+name: release-reexecutar
+
+# Quando o GitHub cancela um job do release-desktop por falta de máquina, reexecuta só os jobs
+# cancelados/falhos, uma única vez (somente na primeira tentativa). Roda depois que a execução termina,
+# porque não é possível reexecutar uma execução ainda em andamento.
+on:
+  workflow_run:
+    workflows: [release-desktop]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  reexecutar:
+    if: ${{ github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reexecutar jobs cancelados
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run rerun "${{ github.event.workflow_run.id }}" --failed

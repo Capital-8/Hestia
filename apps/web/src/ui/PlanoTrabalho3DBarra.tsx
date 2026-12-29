@@ -43,7 +43,8 @@ export function PlanoTrabalho3DBarra({ niveis }: { niveis: readonly { id: string
 export function useDesenhandoNo3d(): boolean {
   const inserindo = useInsercaoBloco((s) => s.ativo !== null);
   const tool = useUi((s) => s.tool) as ToolId;
-  return inserindo || (tool !== 'select' && MODOS_DAS_FERRAMENTAS[tool]?.tresD === 'sim');
+  // Mover e Copiar trabalham na 3D sem plano de desenho.
+  return inserindo || (tool !== 'select' && tool !== 'move' && tool !== 'copy' && MODOS_DAS_FERRAMENTAS[tool]?.tresD === 'sim');
 }
 
 /** A barra só aparece no 3D com uma ferramenta que desenha no 3D ou uma inserção da Biblioteca ativa. */

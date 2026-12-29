@@ -1,5 +1,6 @@
 import { garantirCaixaria } from './caixaria.ts';
-import { sincronizarCaixaria } from './caixariaCompilar.ts';
+import { avaliarAfim, calcularCaixaRaizAfim, dividirIntervaloAfim, type CaixaAfim } from './caixariaAfim.ts';
+import { dimensoesDeFrente, sincronizarCaixaria } from './caixariaCompilar.ts';
 import { clonarSeguro } from './dependencias.ts';
 import { LADOS_SAPATA } from './caixariaSapataCompilar.ts';
 import { RECUO_GAVETA_INTERNA_MAX_MM } from './gavetaCaixa.ts';
@@ -8,6 +9,7 @@ import type { Familia } from './tipos.ts';
 import {
   FOLHAS_GIRO_MAX,
   FOLHAS_GIRO_MIN,
+  type Caixaria,
   type EstruturaCaixa,
   type FerragensPadraoCaixaria,
   type FundoCaixa,
@@ -23,6 +25,9 @@ const RODAPES_VALIDOS: readonly RodapeCaixa['tipo'][] = ['nenhum', 'recuado', 'p
 const SENTIDOS_SAPATA: readonly ('largura' | 'profundidade')[] = ['largura', 'profundidade'];
 const PES_MODELO_VALIDO = /^[a-z0-9_]{1,64}$/;
 const FUNDOS_VALIDOS: readonly FundoCaixa['tipo'][] = ['encaixado', 'pregado', 'espesso', 'nenhum'];
+
+/** Altura máxima (mm) de uma porta basculante de marcenaria (valor típico de mercado, conferir). */
+export const ALTURA_MAXIMA_BASCULANTE_MM = 900;
 
 function numeroFinito(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
@@ -126,6 +131,37 @@ function validarPreenchimento(p: PreenchimentoVao): string | null {
   }
 }
 
+function caixaDoVaoAfim(cx: Caixaria, alvoId: string): CaixaAfim | null {
+  const info = calcularCaixaRaizAfim(cx);
+  const rec = (vao: Vao, caixa: CaixaAfim): CaixaAfim | null => {
+    if (vao.id === alvoId) return caixa;
+    const div = vao.divisao;
+    const filhos = vao.filhos;
+    if (!div || !filhos || div.itens.length === 0 || filhos.length !== div.itens.length + 1) return null;
+    const eixoZ = div.eixo === 'z';
+    const [a, b] = eixoZ ? [caixa.z0, caixa.z1] : [caixa.x0, caixa.x1];
+    const { intervalos } = dividirIntervaloAfim(a, b, div.itens);
+    for (let i = 0; i < filhos.length; i++) {
+      const [s0, s1] = intervalos[i]!;
+      const sub = eixoZ ? { ...caixa, z0: s0, z1: s1 } : { ...caixa, x0: s0, x1: s1 };
+      const achado = rec(filhos[i]!, sub);
+      if (achado !== null) return achado;
+    }
+    return null;
+  };
+  return rec(cx.raiz, info.raiz);
+}
+
+/** Altura (mm) do vão `vaoId` nas medidas atuais da família; `null` se o vão não existe. */
+function alturaDoVaoPelaArvore(f: Familia, vaoId: string): number | null {
+  const cx = f.caixaria;
+  if (!cx?.raiz) return null;
+  const caixa = caixaDoVaoAfim(cx, vaoId);
+  if (caixa === null) return null;
+  const [, A, , esp] = dimensoesDeFrente(f);
+  return avaliarAfim(caixa.z1, A, esp) - avaliarAfim(caixa.z0, A, esp);
+}
+
 /** Define ou remove (`tipo: 'nenhum'`) o preenchimento de um vão. */
 export function preencherVao(f: Familia, vaoId: string, preenchimento: PreenchimentoVao): string | null {
   const erro = validarPreenchimento(preenchimento);
@@ -134,6 +170,12 @@ export function preencherVao(f: Familia, vaoId: string, preenchimento: Preenchim
   const cx = garantirCaixaria(f);
   const achado = encontrarVaoLocal(cx.raiz, vaoId);
   if (!achado) return `vão “${vaoId}” não existe`;
+  if (preenchimento.tipo === 'porta' && preenchimento.estilo === 'basculante') {
+    const altura = alturaDoVaoPelaArvore(f, vaoId);
+    if (altura !== null && altura > ALTURA_MAXIMA_BASCULANTE_MM) {
+      return `porta basculante passa de ${ALTURA_MAXIMA_BASCULANTE_MM} mm de altura (esta ficaria com ${Math.round(altura)} mm)`;
+    }
+  }
 
   if (preenchimento.tipo === 'nenhum') {
     delete achado.vao.preenchimento;

@@ -16,7 +16,8 @@
 .sis-problema { font-size: 11px; color: #c92a2a; font-weight: 600; white-space: nowrap; }
 .sis-ir { font-size: 11px; white-space: nowrap; }
 .sis-vazio { font-size: 13px; color: var(--muted, #5b6369); }
-@media (prefers-color-scheme: dark) { .sis-problema { color: #ff8787; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .sis-problema { color: #ff8787; } }
+:root[data-theme='dark'] .sis-problema { color: #ff8787; }
 
 /* Modo de edição do sistema: barra, ações e resumo do "Concluir". */
 .sis-modo, .sis-resumo-sistema { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line, #8884); border-radius: 4px; background: var(--panel-soft, #f6f7f8); }
@@ -26,7 +27,8 @@
 .sis-resumo-grupo { display: flex; flex-direction: column; gap: 4px; }
 .sis-resumo-lista { list-style: none; margin: 0; padding: 0; max-height: 18vh; overflow: auto; }
 .sis-resumo-lista li { display: flex; align-items: center; gap: 6px; justify-content: space-between; font-size: 12px; padding: 2px 0; }
-@media (prefers-color-scheme: dark) { .sis-modo, .sis-resumo-sistema { background: #23262a; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .sis-modo, :root:not([data-theme='light']) .sis-resumo-sistema { background: #23262a; } }
+:root[data-theme='dark'] .sis-modo, :root[data-theme='dark'] .sis-resumo-sistema { background: #23262a; }
 
 /* Filtro de sistemas da vista (ficha M60). */
 .fs-cabecalho { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

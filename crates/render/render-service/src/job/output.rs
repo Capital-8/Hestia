@@ -150,6 +150,39 @@ pub fn remove_part(part: &Path) {
     }
 }
 
+/// Grava um quadro de vídeo de forma atômica (`.part` → `rename`) sem `fsync` por quadro,
+/// evitando saturação de escrita em sequências longas; preserva recusa de sobrescrita e limpeza em erro.
+pub fn write_video_frame_atomic(target: &OutputTarget, bytes: &[u8], cancel: &CancelToken) -> Result<u64, StillError> {
+    use std::io::Write;
+
+    if cancel.is_cancelled() {
+        remove_part(&target.part);
+        return Err(StillError::Cancelled);
+    }
+    if target.path.exists() {
+        return Err(StillError::BadOutput(format!("destination already exists: {}", target.path.display())));
+    }
+    remove_part(&target.part);
+    let written = (|| -> std::io::Result<()> {
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&target.part)?;
+        file.write_all(bytes)?;
+        Ok(())
+    })();
+    if let Err(error) = written {
+        remove_part(&target.part);
+        return Err(StillError::Io(error.to_string()));
+    }
+    if cancel.is_cancelled() {
+        remove_part(&target.part);
+        return Err(StillError::Cancelled);
+    }
+    if let Err(error) = std::fs::rename(&target.part, &target.path) {
+        remove_part(&target.part);
+        return Err(StillError::Io(error.to_string()));
+    }
+    Ok(bytes.len() as u64)
+}
+
 /// Grava o PNG de forma atômica e cancelável: `.part` → `fsync` → `rename` → `fsync` do diretório.
 ///
 /// Recusa sobrescrever o destino (M6): o still nunca troca um arquivo existente por acidente.

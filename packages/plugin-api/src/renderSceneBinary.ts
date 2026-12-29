@@ -1,16 +1,17 @@
+/* eslint-disable max-lines -- codec binário HSR1 completo (síncrono e assíncrono em fatias curtas com cache por referência). */
 /**
  * Codec binário de cena (`PROTOCOLO §1.4/§1.5`, `CONTRATO-CENA §3.3`):
  * empacota malhas (`f32x3`/`f32x2`/`u32`) em um blob contínuo alinhado a 16 bytes e fragmenta em
  * quadros binários `HSR1` de 32 B + payload para envio por WebSocket sem serializar vértices em JSON.
  */
 
-import { blake3Hex } from './renderHash.ts';
+import { blake3Hex, blake3HexAsync } from './renderHash.ts';
+import { escreverPlanosNoBlob, packMeshesBlob, planejarMeshesBlob, projectEntitiesBinary, type PlannedMesh } from './renderSceneBinaryMalha.ts';
 import type { SceneElement } from './renderProtocol.ts';
 import type {
   SceneDelta,
   SceneEntity,
   SceneMesh,
-  SceneMeshBinaryLayout,
   SceneOp,
   SceneSnapshot,
 } from './scene.ts';
@@ -49,8 +50,6 @@ export interface BinaryEncodeResult<M> {
   packedHashes: string[];
   blobBytes: number;
 }
-
-const align16 = (n: number): number => (n + 15) & ~15;
 
 export function encodeBlobHeader(h: BlobHeaderData): Uint8Array {
   const out = new Uint8Array(BLOB_HEADER_LEN);
@@ -170,119 +169,50 @@ export function reassembleBinaryBlob(frames: readonly Uint8Array[], manifest: Re
   return out;
 }
 
-interface PlannedMesh {
-  mesh: SceneMesh;
-  posOffset: number;
-  normOffset: number | null;
-  uvOffset: number | null;
-  idxOffset: number;
-  start: number;
-  end: number;
+/** Cache de empacotamento binário do snapshot por identidade do array `entities` (reutilizado em reaberturas). */
+interface CacheSnapshotBinario {
+  blob: Uint8Array | null;
+  blobBytes: number;
+  packedHashes: string[];
+  manifest?: RenderBlobManifest;
+  frames: Uint8Array[];
+  projectedEntities: SceneEntity[];
 }
-
-function packMeshesBlob(
-  meshes: readonly SceneMesh[],
-  knownHashes: ReadonlySet<string>,
-): { packedByHash: Map<string, PlannedMesh>; blob: Uint8Array | null } {
-  const seen = new Set<string>(knownHashes);
-  const plans: PlannedMesh[] = [];
-  let cursor = 0;
-  for (const mesh of meshes) {
-    if (!mesh.hash || mesh.shared || seen.has(mesh.hash)) continue;
-    if (mesh.positions.length === 0 || mesh.indices.length === 0 || mesh.vertexCount <= 0) continue;
-    seen.add(mesh.hash);
-    const start = align16(cursor);
-    let p = start;
-    const posOffset = p;
-    p = align16(p + mesh.vertexCount * 12);
-    const hasNorm = Boolean(mesh.normals && mesh.normals.length >= mesh.vertexCount * 3);
-    const normOffset = hasNorm ? p : null;
-    if (hasNorm) p = align16(p + mesh.vertexCount * 12);
-    const hasUv = Boolean(mesh.uvs && mesh.uvs.length >= mesh.vertexCount * 2);
-    const uvOffset = hasUv ? p : null;
-    if (hasUv) p = align16(p + mesh.vertexCount * 8);
-    const idxOffset = p;
-    p = align16(p + mesh.indexCount * 4);
-    plans.push({ mesh, posOffset, normOffset, uvOffset, idxOffset, start, end: p });
-    cursor = p;
-  }
-  if (plans.length === 0 || cursor === 0) return { packedByHash: new Map(), blob: null };
-
-  const blob = new Uint8Array(cursor);
-  const view = new DataView(blob.buffer);
-  const packedByHash = new Map<string, PlannedMesh>();
-  for (const plan of plans) {
-    const m = plan.mesh;
-    let off = plan.posOffset;
-    const posLen = m.vertexCount * 3;
-    for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.positions[i]!, true);
-    if (plan.normOffset !== null && m.normals) {
-      off = plan.normOffset;
-      for (let i = 0; i < posLen; i++, off += 4) view.setFloat32(off, m.normals[i]!, true);
-    }
-    if (plan.uvOffset !== null && m.uvs) {
-      off = plan.uvOffset;
-      const uvLen = m.vertexCount * 2;
-      for (let i = 0; i < uvLen; i++, off += 4) view.setFloat32(off, m.uvs[i]!, true);
-    }
-    off = plan.idxOffset;
-    for (let i = 0; i < m.indexCount; i++, off += 4) view.setUint32(off, m.indices[i]! >>> 0, true);
-    packedByHash.set(m.hash, plan);
-  }
-  return { packedByHash, blob };
-}
-
-function projectEntitiesBinary(
-  entities: readonly SceneEntity[],
-  knownHashes: ReadonlySet<string>,
-  packedByHash: ReadonlyMap<string, PlannedMesh>,
-  blobLength: number,
-  blobId: number,
-): SceneEntity[] {
-  const emitted = new Set<string>(knownHashes);
-  return entities.map((entity) => {
-    const mesh = entity.mesh;
-    if (!mesh) return entity;
-    if (mesh.shared || emitted.has(mesh.hash)) {
-      return {
-        ...entity,
-        mesh: { vertexCount: mesh.vertexCount, indexCount: mesh.indexCount, positions: [], indices: [], groups: mesh.groups, hash: mesh.hash, shared: true },
-      };
-    }
-    const plan = packedByHash.get(mesh.hash);
-    if (!plan) return entity;
-    emitted.add(mesh.hash);
-    const layout: SceneMeshBinaryLayout = {
-      positions: { offset: plan.posOffset, type: 'f32x3' },
-      ...(plan.normOffset !== null ? { normals: { offset: plan.normOffset, type: 'f32x3' } } : {}),
-      ...(plan.uvOffset !== null ? { uvs: { offset: plan.uvOffset, type: 'f32x2' } } : {}),
-      indices: { offset: plan.idxOffset, type: 'u32' },
-    };
-    return {
-      ...entity,
-      mesh: {
-        vertexCount: mesh.vertexCount,
-        indexCount: mesh.indexCount,
-        positions: [],
-        indices: [],
-        groups: mesh.groups,
-        hash: mesh.hash,
-        binary: { blobId, byteLength: blobLength, layout },
-      },
-    };
-  });
-}
+const cacheSnapshotBinario = new WeakMap<readonly SceneEntity[], CacheSnapshotBinario>();
 
 export function encodeSceneSnapshotBinary(
   snapshot: SceneSnapshot,
   knownHashes: ReadonlySet<string> = new Set(),
   opts: { seq?: number; chunkBytes?: number } = {},
 ): BinaryEncodeResult<{ t: 'scene.snapshot'; snapshot: SceneSnapshot; blobs?: RenderBlobManifest[] }> {
+  const podeCachear = knownHashes.size === 0 && opts.chunkBytes === undefined;
+  if (podeCachear) {
+    const cached = cacheSnapshotBinario.get(snapshot.entities);
+    if (cached) {
+      const seq = opts.seq ?? 0;
+      const frames = cached.frames.map((f) => {
+        const copia = f.slice();
+        if (seq !== 0) patchBlobHeaderSeq(copia, seq);
+        return copia;
+      });
+      return {
+        message: cached.manifest
+          ? { t: 'scene.snapshot', snapshot: { ...snapshot, entities: cached.projectedEntities }, blobs: [cached.manifest] }
+          : { t: 'scene.snapshot', snapshot: { ...snapshot, entities: cached.projectedEntities } },
+        frames,
+        packedHashes: cached.packedHashes,
+        blobBytes: cached.blobBytes,
+      };
+    }
+  }
   const meshes = snapshot.entities.flatMap((e) => (e.mesh ? [e.mesh] : []));
   const { packedByHash, blob } = packMeshesBlob(meshes, knownHashes);
   const packedHashes = [...packedByHash.keys()];
   if (!blob) {
     const entities = projectEntitiesBinary(snapshot.entities, knownHashes, packedByHash, 0, 1);
+    if (podeCachear) {
+      cacheSnapshotBinario.set(snapshot.entities, { blob: null, blobBytes: 0, packedHashes, frames: [], projectedEntities: entities });
+    }
     return {
       message: { t: 'scene.snapshot', snapshot: { ...snapshot, entities } },
       frames: [],
@@ -292,6 +222,117 @@ export function encodeSceneSnapshotBinary(
   }
   const { manifest, frames } = chunkBinaryBlob(1, blob, opts.seq ?? 0, opts.chunkBytes);
   const entities = projectEntitiesBinary(snapshot.entities, knownHashes, packedByHash, blob.byteLength, 1);
+  if (podeCachear) {
+    cacheSnapshotBinario.set(snapshot.entities, {
+      blob,
+      blobBytes: blob.byteLength,
+      packedHashes,
+      manifest,
+      frames: frames.map((f) => f.slice()),
+      projectedEntities: entities,
+    });
+  }
+  return {
+    message: { t: 'scene.snapshot', snapshot: { ...snapshot, entities }, blobs: [manifest] },
+    frames,
+    packedHashes,
+    blobBytes: blob.byteLength,
+  };
+}
+
+/**
+ * Mesma saída bit a bit de `encodeSceneSnapshotBinary`, cedendo a thread principal em fatias curtas
+ * ao empacotar malhas e calcular o hash do blob para evitar bloqueios >50 ms na abertura fria.
+ */
+export async function encodeSceneSnapshotBinaryAsync(
+  snapshot: SceneSnapshot,
+  knownHashes: ReadonlySet<string> = new Set(),
+  opts: { seq?: number; chunkBytes?: number } = {},
+): Promise<BinaryEncodeResult<{ t: 'scene.snapshot'; snapshot: SceneSnapshot; blobs?: RenderBlobManifest[] }>> {
+  const podeCachear = knownHashes.size === 0 && opts.chunkBytes === undefined;
+  if (podeCachear) {
+    const cached = cacheSnapshotBinario.get(snapshot.entities);
+    if (cached) {
+      const seq = opts.seq ?? 0;
+      const frames = cached.frames.map((f) => {
+        const copia = f.slice();
+        if (seq !== 0) patchBlobHeaderSeq(copia, seq);
+        return copia;
+      });
+      return {
+        message: cached.manifest
+          ? { t: 'scene.snapshot', snapshot: { ...snapshot, entities: cached.projectedEntities }, blobs: [cached.manifest] }
+          : { t: 'scene.snapshot', snapshot: { ...snapshot, entities: cached.projectedEntities } },
+        frames,
+        packedHashes: cached.packedHashes,
+        blobBytes: cached.blobBytes,
+      };
+    }
+  }
+  const meshes = snapshot.entities.flatMap((e) => (e.mesh ? [e.mesh] : []));
+  const { plans, cursor } = planejarMeshesBlob(meshes, knownHashes);
+  if (plans.length === 0 || cursor === 0) {
+    const entities = projectEntitiesBinary(snapshot.entities, knownHashes, new Map(), 0, 1);
+    if (podeCachear) {
+      cacheSnapshotBinario.set(snapshot.entities, { blob: null, blobBytes: 0, packedHashes: [], frames: [], projectedEntities: entities });
+    }
+    return {
+      message: { t: 'scene.snapshot', snapshot: { ...snapshot, entities } },
+      frames: [],
+      packedHashes: [],
+      blobBytes: 0,
+    };
+  }
+  const blob = new Uint8Array(cursor);
+  const packedByHash = new Map<string, PlannedMesh>();
+  const agora = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  let fatiaInicio = agora();
+  for (let i = 0; i < plans.length; i++) {
+    escreverPlanosNoBlob(plans, blob, packedByHash, i, i + 1);
+    if (i + 1 < plans.length && agora() - fatiaInicio >= 12) {
+      await new Promise<void>((r) => setTimeout(r, 0));
+      fatiaInicio = agora();
+    }
+  }
+  const packedHashes = [...packedByHash.keys()];
+  const hash = `blake3:${await blake3HexAsync(blob)}`;
+  const capped = Math.max(1, Math.min(opts.chunkBytes ?? DEFAULT_BLOB_CHUNK_BYTES, MAX_BLOB_CHUNK_BYTES));
+  const chunkCount = Math.ceil(blob.byteLength / capped);
+  const seq = opts.seq ?? 0;
+  const frames: Uint8Array[] = [];
+  for (let i = 0; i < chunkCount; i++) {
+    const start = i * capped;
+    const end = Math.min(blob.byteLength, start + capped);
+    const payload = blob.subarray(start, end);
+    const frame = new Uint8Array(BLOB_HEADER_LEN + payload.byteLength);
+    frame.set(
+      encodeBlobHeader({
+        version: BLOB_VERSION,
+        kind: BLOB_KIND_SCENE,
+        flags: i + 1 === chunkCount ? BLOB_FLAG_LAST_CHUNK : 0,
+        seq,
+        blobId: 1,
+        chunkIndex: i,
+        chunkCount,
+        payloadLen: payload.byteLength,
+      }),
+      0,
+    );
+    frame.set(payload, BLOB_HEADER_LEN);
+    frames.push(frame);
+  }
+  const manifest: RenderBlobManifest = { id: 1, kind: 'mesh', byteLength: blob.byteLength, chunks: chunkCount, hash };
+  const entities = projectEntitiesBinary(snapshot.entities, knownHashes, packedByHash, blob.byteLength, 1);
+  if (podeCachear) {
+    cacheSnapshotBinario.set(snapshot.entities, {
+      blob,
+      blobBytes: blob.byteLength,
+      packedHashes,
+      manifest,
+      frames: frames.map((f) => f.slice()),
+      projectedEntities: entities,
+    });
+  }
   return {
     message: { t: 'scene.snapshot', snapshot: { ...snapshot, entities }, blobs: [manifest] },
     frames,
@@ -403,6 +444,7 @@ export function decodeBinaryMeshesFromBlob(entities: readonly SceneEntity[], blo
     const positions = readF32(posDecl.offset, mesh.vertexCount * 3);
     const normals = bin.layout.normals ? readF32(bin.layout.normals.offset, mesh.vertexCount * 3) : undefined;
     const uvs = bin.layout.uvs ? readF32(bin.layout.uvs.offset, mesh.vertexCount * 2) : undefined;
+    const windWeights = bin.layout.windWeights ? readF32(bin.layout.windWeights.offset, mesh.vertexCount * 4) : undefined;
     const indices = new Array<number>(mesh.indexCount);
     for (let i = 0; i < mesh.indexCount; i++) indices[i] = view.getUint32(bin.layout.indices.offset + i * 4, true);
     const decoded: SceneMesh = {
@@ -411,6 +453,7 @@ export function decodeBinaryMeshesFromBlob(entities: readonly SceneEntity[], blo
       positions,
       ...(normals ? { normals } : {}),
       ...(uvs ? { uvs } : {}),
+      ...(windWeights ? { windWeights } : {}),
       indices,
       groups: mesh.groups,
       hash: mesh.hash,

@@ -44,7 +44,7 @@ const UNIDADES = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 /** Base binária do tamanho de arquivo (KB = 1024 B), a mesma do gerenciador de arquivos. */
 const BASE_BYTES = 1024;
 
-/** Assinatura de 8 bytes do PNG (ISO/IEC 15948 §5.2). */
+/** Assinatura de 8 bytes do PNG. */
 const ASSINATURA_PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** `IHDR` em ASCII: tipo do primeiro chunk, que sempre carrega largura/altura. */
 const TIPO_IHDR = [0x49, 0x48, 0x44, 0x52];

@@ -20,7 +20,7 @@ import { parametroNumero } from './caixasHidroApoio.ts';
 
 /*
  * Fossa séptica cilíndrica e retangular e filtro anaeróbio (ficha F4). Todo valor de norma é parâmetro editável (CONFERIR:
- * NBR 7229 e NBR 13969, normas vigentes): a família NÃO afirma atender à norma. Os tipos são dimensionados por número de
+ * referência, normas vigentes): a família NÃO afirma atender à norma. Os tipos são dimensionados por número de
  * contribuintes com os padrões; a altura de cada tipo sai da conta (arredondada para cima a 50 mm), por isso o volume útil cobre o exigido.
  */
 
@@ -69,7 +69,7 @@ export const FAMILIA_FOSSA_CILINDRICA: Familia = familiaFossa({
   id: 'fam_fossa_septica_cilindrica',
   nome: 'Fossa séptica cilíndrica',
   descricao:
-    'Fossa séptica cilíndrica de concreto, uma ou duas câmaras (septo), entrada e saída laterais, tampa. Volume exigido por 1000 + N·(C·T + K·Lf) com todos os valores editáveis (CONFERIR: NBR 7229, norma vigente); não afirma atender à norma.',
+    'Fossa séptica cilíndrica de concreto, uma ou duas câmaras (septo), entrada e saída laterais, tampa. Volume exigido por 1000 + N·(C·T + K·Lf) com todos os valores editáveis (CONFERIR: norma vigente); não afirma atender à norma.',
   parametros: [...parametrosConstrucao(), ...parametrosCamaras(), ...parametrosNorma('fossa'), derivado('hUtil', 'Altura útil (mm)', UTIL), derivado('volumeUtil', 'Volume útil geométrico (litros)', VOLUME_CILINDRICA)],
   tipos: tiposCilindrica(),
   tipoPadrao: 'n5',
@@ -84,7 +84,7 @@ export const FAMILIA_FOSSA_RETANGULAR: Familia = familiaFossa({
   id: 'fam_fossa_septica_retangular',
   nome: 'Fossa séptica retangular',
   descricao:
-    'Fossa séptica prismática retangular, uma ou duas câmaras (septo), entrada e saída laterais, tampa. Volume exigido por 1000 + N·(C·T + K·Lf) com valores editáveis (CONFERIR: NBR 7229, norma vigente); não afirma atender à norma.',
+    'Fossa séptica prismática retangular, uma ou duas câmaras (septo), entrada e saída laterais, tampa. Volume exigido por 1000 + N·(C·T + K·Lf) com valores editáveis (CONFERIR: norma vigente); não afirma atender à norma.',
   parametros: [...parametrosConstrucao(), ...parametrosCamaras(), ...parametrosNorma('fossa'), derivado('hUtil', 'Altura útil (mm)', UTIL), derivado('volumeUtil', 'Volume útil geométrico (litros)', VOLUME_RETANGULAR)],
   tipos: tiposRetangular(),
   tipoPadrao: 'n5',
@@ -95,7 +95,7 @@ export const FAMILIA_FOSSA_RETANGULAR: Familia = familiaFossa({
   tabelas: tabelaFossa({ titulo: 'Volume útil', valor: 'volumeUtil', unidade: 'L' }),
 });
 
-// Filtro anaeróbio: altura = fundo + espaço sob o fundo falso + leito + espaço livre + tampa. CONFERIR: NBR 13969 (norma vigente).
+// Filtro anaeróbio: altura = fundo + espaço sob o fundo falso + leito + espaço livre + tampa. CONFERIR: norma vigente.
 const H_SOB = 300;
 const H_LEITO = 1200;
 const E_FALSO = 50;
@@ -114,7 +114,7 @@ export const FAMILIA_FILTRO_ANAEROBIO: Familia = familiaFossa({
   id: 'fam_filtro_anaerobio',
   nome: 'Filtro anaeróbio',
   descricao:
-    'Filtro anaeróbio cilíndrico com fundo falso e leito filtrante; entrada e saída laterais. Volume exigido = fator · N · C · T com valores editáveis (CONFERIR: NBR 13969, norma vigente); não afirma atender à norma.',
+    'Filtro anaeróbio cilíndrico com fundo falso e leito filtrante; entrada e saída laterais. Volume exigido = fator · N · C · T com valores editáveis (CONFERIR: norma vigente); não afirma atender à norma.',
   parametros: [
     ...parametrosConstrucao(),
     parametroNumero('hSob', 'Espaço sob o fundo falso', H_SOB, 100, 1000, 'tipo'),

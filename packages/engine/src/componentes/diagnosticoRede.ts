@@ -1,5 +1,6 @@
+import { cruzamentosComEstrutura } from './diagnosticoEstrutura.ts';
 import { conexoesIssue, type Component, type DominioLigacao, type Id, type Project } from '@hestia/model';
-import { avaliarPecaNoCatalogo, catalogoDaSerie, type CodigoMotivoPeca, type PecaDoCatalogo } from './catalogoConexoes.ts';
+import { avaliarPecaNoCatalogo, catalogoDaSerie, familiaAceitaDn, type CodigoMotivoPeca, type PecaDoCatalogo } from './catalogoConexoes.ts';
 import { resolverComponente } from './instancia.ts';
 import { dnDaInstancia } from './trocaBitolaGeometria.ts';
 import { categoriaDaFamilia } from './categoriaPeca.ts';
@@ -11,6 +12,7 @@ import { diagnosticarEletrica } from '../eletrica/diagnosticoEletrico.ts';
 import { afastamentoDoPar, ligacoesCompativeis, ligacoesDoComponenteNoMundo, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { geracaoDosTiposDeTubulacao } from './tiposTubulacao.ts';
 import { usarEdicoesDoProjeto } from './tiposTubulacaoEdicao.ts';
+import { contextoDoProjeto, type ContextoDoProjeto } from './contextoCache.ts';
 
 /*
  * Diagnóstico da REDE MEP (ficha C7, CONTRATO §3 e §7). Função pura: lê o projeto e devolve a lista de problemas com CÓDIGOS e
@@ -48,6 +50,9 @@ export type CodigoDiagnostico =
   | 'conexoes_coladas'
   // Eletroduto corrugado: os cantos não cabem no trecho com o raio mínimo de curvatura (ficha F2). `valor` = mm que as tangentes pedem; `limite` = mm do trecho.
   | 'curvatura_fechada'
+  // Eletroduto por dentro de pilar ou viga (`outroId` = a peça estrutural).
+  | 'cruza_viga'
+  | 'cruza_pilar'
   // DN do tubo não coincide com o DN do tipo selecionado (`limite`) ou com o DN da porta ligada (`limite`).
   | 'dn_incoerente'
   // Catálogo (ficha catálogo): o encontro de dois tubos abertos não tem peça na série, ou uma peça gravada não existe na série.
@@ -58,7 +63,9 @@ export type CodigoDiagnostico =
   | 'ponto_sem_eletroduto'
   | 'dispositivo_sem_eletroduto'
   | 'quadro_sem_posicao'
-  | 'ponto_potencia_zero';
+  | 'ponto_potencia_zero'
+  // Diferencial montado abaixo da carga somada dos circuitos que ele protege (aviso; não altera o quadro).
+  | 'dr_abaixo_carga';
 
 /** Um problema da rede. `ligacaoId`/`outroId` aparecem quando o problema é de uma ligação ou de uma conexão. */
 export interface Diagnostico {
@@ -106,6 +113,9 @@ const ehTubo = (c: Component, p: Project): boolean => {
   return categoria === 'tubulacao' || categoria === 'eletroduto';
 };
 
+/** Redução (DN e DN2): cada ponta tem o seu diâmetro, então o nominal não serve para conferir a porta ligada. */
+const temDoisDiametros = (c: Component, p: Project): boolean => p.componentFamilies?.[c.familyId]?.parametros.some((q) => q.id === 'DN2') === true;
+
 /** DN (mm) que o tipo selecionado da instância declara; `null` sem tipo ou sem `DN` no tipo. */
 function dnDoTipoSelecionado(p: Project, c: Component): number | null {
   const familia = p.componentFamilies?.[c.familyId];
@@ -120,11 +130,15 @@ function dnDoTipoSelecionado(p: Project, c: Component): number | null {
  * DN e DN2), então fica de fora; para aparelho/caixa/terminal vale o diâmetro resolvido da porta.
  */
 function dnDaPortaConectada(p: Project, outro: Component, ligacao: LigacaoNoMundo): number | null {
+  if (temDoisDiametros(outro, p)) return null;
   if (ehTubo(outro, p)) return dnDaInstancia(p, outro);
   // Peça de conexão pode ter DN e DN2 (redução); comparar um único nominal daria falso positivo.
   if (p.componentFamilies?.[outro.familyId]?.categoria === 'conexao_tubo' || categoriaDaFamilia(outro.familyId) !== null) return null;
-  const dn = dnDaInstancia(p, outro);
-  return dn ?? Math.round(ligacao.diametro * 1000);
+  // Porta com diâmetro literal (entrada de ralo ou caixa): vale a medida da porta, não o DN da instância.
+  const texto = p.componentFamilies?.[outro.familyId]?.ligacoes?.find((l) => l.id === ligacao.id)?.diametro?.trim();
+  const literal = texto ? Number(texto) : NaN;
+  if (Number.isFinite(literal) && literal > 0) return literal;
+  return dnDaInstancia(p, outro) ?? Math.round(ligacao.diametro * 1000);
 }
 
 /** Diagnóstico de DN incoerente: tipo selecionado x valor próprio da instância, e tubo x porta ligada. */
@@ -136,7 +150,7 @@ function diagnosticarDnIncoerente(p: Project, c: Component, noMundo: Map<Id, Lig
     out.push({ codigo: 'dn_incoerente', elementId: c.id, valor: proprio, limite: tipo });
   }
   const dnTubo = dnDaInstancia(p, c);
-  if (dnTubo === null) return;
+  if (dnTubo === null || temDoisDiametros(c, p)) return;
   for (const lig of noMundo.get(c.id) ?? []) {
     const cx = c.ligacoes?.[lig.id];
     if (!cx) continue;
@@ -163,7 +177,7 @@ function anguloDaCategoria(categoria: string): number | undefined {
  * Catálogo (ficha catálogo): peça de conexão gravada que a série não vende (bitola, par de redução ou ângulo). Não inventa nada:
  * só aponta a peça e o motivo, para o painel explicar em vez de dizer "conexão inválida".
  */
-function diagnosticarCatalogo(c: Component, out: Diagnostico[]): void {
+function diagnosticarCatalogo(p: Project, c: Component, out: Diagnostico[]): void {
   const cat = categoriaDaFamilia(c.familyId);
   if (!cat?.tipo) return;
   const catalogo = catalogoDaSerie(cat.tipo.regras.tubo);
@@ -173,25 +187,33 @@ function diagnosticarCatalogo(c: Component, out: Diagnostico[]): void {
   const dn2 = c.values?.DN2;
   const dns = cat.categoria === 'reducao' && typeof dn2 === 'number' ? [dn, dn2] : [dn];
   const r = avaliarPecaNoCatalogo(catalogo, cat.categoria, dns, anguloDaCategoria(cat.categoria));
-  if (r.status !== 'sem_peca') return;
+  if (r.status === 'sem_peca') {
+    out.push({
+      codigo: 'conexao_sem_peca',
+      elementId: c.id,
+      pecaCatalogo: cat.categoria,
+      motivoCatalogo: r.motivo.codigo,
+      ...(r.motivo.dn === undefined ? {} : { valor: r.motivo.dn }),
+      ...(r.motivo.dn2 === undefined ? {} : { limite: r.motivo.dn2 }),
+      ...(r.motivo.angulo === undefined ? {} : { anguloCatalogo: r.motivo.angulo }),
+    });
+    return;
+  }
+  // A peça grava uma família cuja própria lista de medidas não tem o DN pedido (arquivo antigo): avisa, sem inventar medida.
+  const fam = p.componentFamilies?.[c.familyId];
+  if (!fam) return;
+  const faltaDn = !familiaAceitaDn(fam, dn, 'DN');
+  const medida2 = typeof dn2 === 'number' ? dn2 : undefined;
+  const faltaDn2 = medida2 !== undefined && !familiaAceitaDn(fam, medida2, 'DN2');
+  if (!faltaDn && !faltaDn2) return;
   out.push({
     codigo: 'conexao_sem_peca',
     elementId: c.id,
     pecaCatalogo: cat.categoria,
-    motivoCatalogo: r.motivo.codigo,
-    ...(r.motivo.dn === undefined ? {} : { valor: r.motivo.dn }),
-    ...(r.motivo.dn2 === undefined ? {} : { limite: r.motivo.dn2 }),
-    ...(r.motivo.angulo === undefined ? {} : { anguloCatalogo: r.motivo.angulo }),
+    motivoCatalogo: 'bitola_fora_da_serie',
+    valor: faltaDn || medida2 === undefined ? dn : medida2,
+    ...(cat.categoria === 'reducao' && medida2 !== undefined ? { limite: medida2 } : {}),
   });
-}
-
-/** Ligações de cada instância já no mundo (uma vez por instância, com reuso via `WeakMap`). */
-function ligacoesDoProjeto(p: Project, instancias: Component[]): Map<Id, LigacaoNoMundo[]> {
-  const mapa = new Map<Id, LigacaoNoMundo[]>();
-  for (const c of instancias) {
-    mapa.set(c.id, ligacoesDoComponenteNoMundo(resolverComponente(p, c), c));
-  }
-  return mapa;
 }
 
 /**
@@ -245,7 +267,7 @@ const FOLGA_DN_MM = 2;
 
 /**
  * Verdadeiro se o trecho passa do DN máximo da faixa. Compara o DN NOMINAL da instância (parâmetro `DN`); o diâmetro da
- * ligação é o externo (DN 100 da Krona = 101,6 mm), que estouraria `dnMaxMm: 100` e tiraria o trecho da conferência.
+ * ligação é o externo (ex.: DN 100 de catálogo = 101,6 mm), que estouraria `dnMaxMm: 100` e tiraria o trecho da conferência.
  * Sem `DN` na família, cai no diâmetro da ligação com folga de `FOLGA_DN_MM`.
  */
 function dnAcimaDoLimite(p: Project, c: Component, lig: LigacaoNoMundo, limite: LimiteDeclividade): boolean {
@@ -324,24 +346,90 @@ export function diagnosticarRede(p: Project): Diagnostico[] {
   return lista;
 }
 
+interface EntradaComponenteRede {
+  contexto: ContextoDoProjeto;
+  alvos: ReadonlyArray<readonly [Id, Component | undefined]>;
+  diagnosticos: readonly Diagnostico[];
+}
+
+interface LigacoesDoComponente {
+  contexto: ContextoDoProjeto;
+  ligacoes: LigacaoNoMundo[];
+}
+
 /**
  * Resultado por objeto de projeto (imutável: cada edição troca o objeto e invalida sozinha). Quem confere uma correção (`conferirCorrecao`),
  * a árvore de sistemas e o painel Verificar rede pedem o diagnóstico do MESMO projeto várias vezes (uma por aviso): era o diagnóstico
  * inteiro de novo a cada vez. Quem recebe a lista não a altera.
  */
 const DIAGNOSTICO_POR_PROJETO = new WeakMap<Project, { geracao: number; lista: Diagnostico[] }>();
+const DIAGNOSTICO_POR_COMPONENTE = new WeakMap<Component, EntradaComponenteRede>();
+const LIGACOES_POR_COMPONENTE = new WeakMap<Component, LigacoesDoComponente>();
+const estatisticas = { projetos: 0, componentes: 0 };
+
+/** Contadores de medição e testes: diagnósticos de projeto inteiro e de componentes recalculados desde o último reinício. */
+export function estatisticasDiagnosticoRede(): { projetos: number; componentes: number } {
+  return { ...estatisticas };
+}
+
+export function reiniciarEstatisticasDiagnosticoRede(): void {
+  estatisticas.projetos = 0;
+  estatisticas.componentes = 0;
+}
+
+function ligacoesDoComponente(p: Project, c: Component, contexto: ContextoDoProjeto): LigacaoNoMundo[] {
+  const guardada = LIGACOES_POR_COMPONENTE.get(c);
+  if (guardada && guardada.contexto === contexto) return guardada.ligacoes;
+  const ligacoes = ligacoesDoComponenteNoMundo(resolverComponente(p, c), c);
+  LIGACOES_POR_COMPONENTE.set(c, { contexto, ligacoes });
+  return ligacoes;
+}
+
+function alvosDoComponente(p: Project, c: Component): Array<readonly [Id, Component | undefined]> {
+  const ids = new Set<Id>();
+  for (const cx of Object.values(c.ligacoes ?? {})) ids.add(cx.componenteId);
+  return [...ids].map((id) => {
+    const outro = p.elements[id];
+    return [id, outro?.kind === 'component' ? outro : undefined] as const;
+  });
+}
+
+function entradaValida(entrada: EntradaComponenteRede | undefined, p: Project, contexto: ContextoDoProjeto): entrada is EntradaComponenteRede {
+  if (!entrada || entrada.contexto !== contexto) return false;
+  for (const [id, alvo] of entrada.alvos) {
+    const atual = p.elements[id];
+    if ((atual?.kind === 'component' ? atual : undefined) !== alvo) return false;
+  }
+  return true;
+}
+
+function diagnosticarDoComponente(p: Project, c: Component, noMundo: Map<Id, LigacaoNoMundo[]>): Diagnostico[] {
+  const out: Diagnostico[] = [];
+  const invalida = conexoesIssue(p, c);
+  if (invalida) out.push({ codigo: 'conexao_invalida', elementId: c.id, motivo: invalida });
+  diagnosticarConexoes(p, c, noMundo, invalida === null, out);
+  diagnosticarInclinacao(p, c, noMundo, out);
+  diagnosticarDnIncoerente(p, c, noMundo, out);
+  diagnosticarCatalogo(p, c, out);
+  return out;
+}
 
 function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
+  const contexto = contextoDoProjeto(p);
   const instancias = Object.values(p.elements).filter((e): e is Component => e.kind === 'component');
-  const noMundo = ligacoesDoProjeto(p, instancias);
+  const noMundo = new Map<Id, LigacaoNoMundo[]>();
+  for (const c of instancias) noMundo.set(c.id, ligacoesDoComponente(p, c, contexto));
   const out: Diagnostico[] = [];
   for (const c of instancias) {
-    const invalida = conexoesIssue(p, c);
-    if (invalida) out.push({ codigo: 'conexao_invalida', elementId: c.id, motivo: invalida });
-    diagnosticarConexoes(p, c, noMundo, invalida === null, out);
-    diagnosticarInclinacao(p, c, noMundo, out);
-    diagnosticarDnIncoerente(p, c, noMundo, out);
-    diagnosticarCatalogo(c, out);
+    const guardada = DIAGNOSTICO_POR_COMPONENTE.get(c);
+    if (entradaValida(guardada, p, contexto)) {
+      for (const d of guardada.diagnosticos) out.push(d);
+      continue;
+    }
+    const diagnosticos = diagnosticarDoComponente(p, c, noMundo);
+    DIAGNOSTICO_POR_COMPONENTE.set(c, { contexto, alvos: alvosDoComponente(p, c), diagnosticos });
+    estatisticas.componentes++;
+    for (const d of diagnosticos) out.push(d);
   }
   // Encontros de tubo abertos que o catálogo da série não resolve (peça que falta), com o motivo estruturado.
   for (const no of nosSemPeca(p)) {
@@ -367,7 +455,9 @@ function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
   }
   // Corrugado: canto fechado demais para o raio mínimo (ficha F2).
   for (const c of curvaturasFechadas(p)) out.push({ codigo: 'curvatura_fechada', elementId: c.elementId, valor: c.necessario, limite: c.disponivel });
+  out.push(...cruzamentosComEstrutura(p, instancias, noMundo));
   // Elétrica: circuitos, pontos e quadros (só traçado).
   out.push(...diagnosticarEletrica(p));
+  estatisticas.projetos++;
   return out;
 }

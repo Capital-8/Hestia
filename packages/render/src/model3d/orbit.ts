@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SheetView3DCamera } from '@hestia/model';
 import { clipPlanes, zoomedDistance } from './cameraClip.ts';
+import { FOLGA_DO_ZOOM, passoDoZoom } from './passoDoZoom.ts';
 
 /**
  * Vista padrão do app (botão Início e abertura da vista 3D): azimute −45° (câmera a sudeste, x leste, y norte) e
@@ -13,6 +14,8 @@ const DRAG_ELEVATION = { min: -0.05, max: 1.5 };
 /** Elevação das vistas de topo e de base (cubo): quase 90°, sem degenerar a orientação da câmera. */
 export const POLE_ELEVATION = Math.PI / 2 - 0.02;
 const DISTANCE = { min: 0.5, max: 600 };
+/** Distância do alvo (m) logo depois de atravessar uma superfície: dá a escala do pan até o próximo gesto. */
+const DISTANCIA_APOS_ATRAVESSAR = 2;
 
 /** Vista destino de uma animação. `target` e `distance` são opcionais: sem eles, o alvo e a distância ficam como estão. */
 export interface OrbitView {
@@ -77,17 +80,25 @@ export class OrbitCamera {
   azimuth = HOME_VIEW.azimuth;
   elevation = HOME_VIEW.elevation;
   distance = 14;
+  /** Ponto do mundo em torno do qual o arrasto gira; ele não sai do lugar na tela. Null = gira em torno do alvo. */
+  pivo: THREE.Vector3 | null = null;
   /** Projeção ativa: true usa a câmera ortogonal. */
   ortho = false;
   /** Altura da área de desenho em px CSS (define a escala do pan). */
   private viewHeightPx = 600;
   private aspect = 1;
   private anim: Tween | null = null;
+  private _configurada = false;
 
   constructor() {
     this.perspective.up.set(0, 0, 1);
     this.orthographic.up.set(0, 0, 1);
-    this.apply();
+    this.aplicarCamera();
+  }
+
+  /** A câmera foi configurada/desenhada alguma vez? Sem isso a cena headless não aplica LOD pela câmera padrão. */
+  get configurada(): boolean {
+    return this._configurada;
   }
 
   /** Câmera ativa (perspectiva ou ortogonal): é a que o renderizador e a seleção usam. */
@@ -150,11 +161,21 @@ export class OrbitCamera {
   }
 
   setAspect(w: number, h: number): void {
+    this._configurada = true;
     this.aspect = Math.max(1e-3, w / Math.max(1, h));
     this.viewHeightPx = Math.max(1, h);
     this.perspective.aspect = this.aspect;
     this.perspective.updateProjectionMatrix();
     this.updateFrustum();
+  }
+
+  /** Proporção e altura da tela atuais (usadas para enquadrar em proporção canônica e depois restaurar). */
+  get aspectAtual(): number {
+    return this.aspect;
+  }
+
+  get alturaVistaPx(): number {
+    return this.viewHeightPx;
   }
 
   /** Posição da câmera (do alvo, a `distance`, na elevação e azimute atuais). */
@@ -168,6 +189,19 @@ export class OrbitCamera {
   }
 
   apply(): void {
+    this._configurada = true;
+    this.aplicarCamera();
+  }
+
+  /**
+   * Reaplica a câmera (ex.: recorte depois de mudar o raio da cena) sem contar como configuração: na cena sem tela
+   * (render e exportação) ela continua sem câmera de verdade e o LOD simples fica desligado.
+   */
+  reaplicar(): void {
+    this.aplicarCamera();
+  }
+
+  private aplicarCamera(): void {
     const pos = this.eye();
     for (const c of [this.perspective, this.orthographic]) {
       c.position.copy(pos);
@@ -203,11 +237,38 @@ export class OrbitCamera {
 
   orbit(dxPx: number, dyPx: number): void {
     this.cancelAnimation();
+    const antes = cameraBasis(this.azimuth, this.elevation);
     this.azimuth -= dxPx * 0.006;
     // Um arrasto nunca aumenta a faixa em que a câmera já está (ex.: vista de topo sem salto para 1,5 rad).
     const lo = Math.min(DRAG_ELEVATION.min, this.elevation);
     const hi = Math.max(DRAG_ELEVATION.max, this.elevation);
     this.elevation = Math.max(lo, Math.min(hi, this.elevation + dyPx * 0.006));
+    if (this.pivo) {
+      // O alvo gira junto com a câmera em torno do pivô: as coordenadas dele nos eixos da tela não mudam.
+      const d = this.target.clone().sub(this.pivo);
+      const depois = cameraBasis(this.azimuth, this.elevation);
+      this.target.copy(this.pivo)
+        .addScaledVector(depois.right, d.dot(antes.right))
+        .addScaledVector(depois.up, d.dot(antes.up))
+        .addScaledVector(depois.toCamera, d.dot(antes.toCamera));
+    }
+    this.apply();
+  }
+
+  /**
+   * Começo do arrasto de órbita em torno de `p` (null = em torno do alvo). A imagem não muda. Na perspectiva o alvo vem,
+   * sobre o eixo de visão, para a profundidade do pivô: o pan e o zoom seguintes ficam na escala do que se está olhando.
+   */
+  iniciarOrbita(p: THREE.Vector3 | null): void {
+    this.cancelAnimation();
+    this.pivo = p ? p.clone() : null;
+    if (!p || this.ortho) return;
+    const { toCamera } = cameraBasis(this.azimuth, this.elevation);
+    const olho = this.eye();
+    const profundidade = olho.clone().sub(p).dot(toCamera);
+    if (profundidade < DISTANCE.min || profundidade > DISTANCE.max) return;
+    this.distance = profundidade;
+    this.target.copy(olho).addScaledVector(toCamera, -profundidade);
     this.apply();
   }
 
@@ -227,19 +288,55 @@ export class OrbitCamera {
   }
 
   /**
-   * Roda: aproxima (delta < 0) ou afasta. Ao aproximar, para antes da primeira superfície do modelo sobre o eixo de visão
-   * (`obstacle`), para a câmera não atravessar a parede; afastar não tem esse limite.
+   * Roda sem ponto sob o cursor: aproxima (delta < 0) ou afasta pelo eixo de visão. Com uma superfície nesse eixo
+   * (`obstacle`), vale a regra de `zoomNoPonto`: chega perto e o passo seguinte atravessa.
    */
   zoom(delta: number): void {
     this.cancelAnimation();
-    const requested = this.distance * Math.pow(1.0016, delta);
-    let next = requested;
-    if (delta < 0 && this.obstacle) {
-      const dir = this.target.clone().sub(this.eye()).normalize();
-      next = zoomedDistance(this.distance, requested, this.obstacle(this.eye(), dir));
+    const dir = this.target.clone().sub(this.eye()).normalize();
+    const livre = delta < 0 && this.obstacle ? this.obstacle(this.eye(), dir) : null;
+    const pedida = this.distance * Math.pow(1.0016, delta);
+    if (this.ortho) {
+      const nova = livre === null ? pedida : zoomedDistance(this.distance, pedida, livre);
+      this.distance = Math.max(DISTANCE.min, Math.min(DISTANCE.max, nova));
+    } else if (livre !== null && pedida < this.distance - livre + FOLGA_DO_ZOOM) {
+      this.zoomNoPonto(delta, this.eye().addScaledVector(dir, livre));
+      return;
+    } else {
+      // No limite de aproximação do alvo, a câmera segue em frente levando o alvo junto.
+      if (pedida < DISTANCE.min) this.target.addScaledVector(dir, passoDoZoom(this.distance, delta).passo);
+      this.distance = Math.max(DISTANCE.min, Math.min(DISTANCE.max, pedida));
     }
-    this.distance = Math.max(DISTANCE.min, Math.min(DISTANCE.max, next));
     this.apply();
+  }
+
+  /**
+   * Roda sobre o ponto `p` do modelo: aproxima ou afasta com ele parado na tela. A câmera anda na reta até `p` e, depois
+   * de chegar perto, o passo seguinte passa para o outro lado: parede e porta não prendem a navegação. Devolve `true`
+   * quando atravessou (o ponto ficou para trás e não serve mais de âncora).
+   */
+  zoomNoPonto(delta: number, p: THREE.Vector3): boolean {
+    this.iniciarOrbita(p);
+    if (this.ortho) {
+      const nova = Math.max(DISTANCE.min, Math.min(DISTANCE.max, this.distance * Math.pow(1.0016, delta)));
+      this.target.sub(p).multiplyScalar(nova / this.distance).add(p);
+      this.distance = nova;
+      this.apply();
+      return false;
+    }
+    const olho = this.eye();
+    const reta = p.clone().sub(olho);
+    const d = reta.length();
+    if (d < 1e-6) return true;
+    const { passo, atravessou } = passoDoZoom(d, delta);
+    olho.addScaledVector(reta, passo / d);
+    const { toCamera } = cameraBasis(this.azimuth, this.elevation);
+    const profundidade = atravessou ? DISTANCIA_APOS_ATRAVESSAR : olho.clone().sub(p).dot(toCamera);
+    this.distance = Math.max(DISTANCE.min, Math.min(DISTANCE.max, profundidade));
+    this.target.copy(olho).addScaledVector(toCamera, -this.distance);
+    if (atravessou) this.pivo = null;
+    this.apply();
+    return atravessou;
   }
 
   /** Alvo e distância que enquadram a caixa. Caixa vazia: a vista do modelo vazio (alvo na origem a 1 m do chão, 14 m). */

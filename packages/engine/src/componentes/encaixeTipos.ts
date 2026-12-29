@@ -43,6 +43,8 @@ export interface EncaixeNaParede {
   face: number;
   /** Distância (m) que o fundo do móvel tinha da face antes do encaixe (≥ 0). */
   distancia: number;
+  /** A peça não cabe no trecho entre quinas da parede (o chamador avisa na barra de status). */
+  naoCoube?: boolean;
 }
 
 /** Lado do vizinho a que o móvel se uniu. */
@@ -128,6 +130,8 @@ export interface ResultadoArrasto {
   parede?: number;
   /** Id do vizinho a que colou, se colou. */
   vizinho?: string;
+  /** A peça de parede não coube no trecho entre quinas (o chamador avisa na barra de status). */
+  naoCoube?: boolean;
   colisoes: Colisoes;
   guias: Guia[];
 }

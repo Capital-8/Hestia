@@ -1,5 +1,5 @@
 import type { Project, Id } from '@hestia/model';
-import { familiaDaBiblioteca, isComponent } from '@hestia/model';
+import { familiaDaBiblioteca, footingTypeMap, isComponent, isFooting } from '@hestia/model';
 import { tipoDaFamiliaDeTubo } from '@hestia/engine';
 import type { ToolId, ToolOptions } from '@hestia/tools';
 import type { SketchTarget } from '@hestia/geom';
@@ -19,7 +19,7 @@ export interface ContextTab {
   tab: RibbonTab;
 }
 
-/** Ferramentas que colocam algo no projeto (no Revit: "Modificar | Colocar X"). As de edição não abrem aba. */
+/** Ferramentas que colocam algo no projeto ("Modificar | Colocar X"). As de edição não abrem aba. */
 const PLACE: ReadonlySet<ToolId> = new Set<ToolId>([
   'wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'roofextrusion', 'roofarrow', 'slope', 'stair', 'stairrun', 'ramp', 'room', 'roomsep', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag',
   'column', 'beam', 'footing', 'terrain', 'terrainEdit',
@@ -50,7 +50,7 @@ const CATEGORY: Record<string, { label: Txt; panels: RibbonPanel[] }> = {
   door: { label: t('Portas', 'Doors'), panels: [panel('hospedeiro', t('Hospedeiro', 'Host'), tool('rehost'))] },
   window: { label: t('Janelas', 'Windows'), panels: [panel('hospedeiro', t('Hospedeiro', 'Host'), tool('rehost'))] },
   floor: { label: t('Pisos', 'Floors'), panels: [PERIMETRO] },
-  slab: { label: t('Lajes', 'Slabs'), panels: [panel('editar-forma', t('Editar forma', 'Shape Editing'), tool('slope')), PERIMETRO] },
+  slab: { label: t('Lajes', 'Slabs'), panels: [panel('editar-forma', t('Editar forma', 'Shape Editing'), tool('slope')), PERIMETRO, panel('modificar-laje-det', t('Laje', 'Slab'), act('abrirDetalhamento'))] },
   ceiling: { label: t('Forros', 'Ceilings'), panels: [PERIMETRO] },
   roof: { label: t('Telhados', 'Roofs'), panels: [panel('modificar-telhado', t('Modificar telhado', 'Modify Roof'), tool('roofarrow'), act('attachWallsBelowRoof')), PERIMETRO] },
   stair: { label: t('Escadas', 'Stairs'), panels: [panel('escada', t('Escada', 'Stair'), act('stairSketch'), act('stairTypes'), act('schedStairs', 'large', t('Tabela de escadas', 'Stair Schedule')))] },
@@ -59,24 +59,28 @@ const CATEGORY: Record<string, { label: Txt; panels: RibbonPanel[] }> = {
   column: {
     label: t('Pilares estruturais', 'Structural Columns'),
     panels: [
-      panel('modificar-pilar', t('Pilar', 'Column'), act('structuralRotate90'), act('structuralEditType'), act('schedColumns', 'large', t('Tabela de pilares', 'Column Schedule'))),
+      panel('modificar-pilar', t('Pilar', 'Column'), act('structuralRotate90'), act('structuralEditType'), act('abrirDetalhamento'), act('schedColumns', 'large', t('Tabela de pilares', 'Column Schedule'))),
     ],
   },
   beam: {
     label: t('Quadro estrutural (Vigas)', 'Structural Framing (Beams)'),
     panels: [
-      panel('modificar-viga', t('Viga', 'Beam'), act('structuralEditType'), act('schedBeams', 'large', t('Tabela de vigas', 'Beam Schedule'))),
+      panel('modificar-viga', t('Viga', 'Beam'), act('structuralEditType'), act('abrirDetalhamento'), act('schedBeams', 'large', t('Tabela de vigas', 'Beam Schedule'))),
     ],
+  },
+  pile: {
+    label: t('Fundações estruturais', 'Structural Foundations'),
+    panels: [panel('modificar-estaca', t('Fundação', 'Foundation'), act('abrirDetalhamento'))],
   },
   footing: {
     label: t('Fundações estruturais', 'Structural Foundations'),
     panels: [
-      panel('modificar-sapata', t('Fundação', 'Foundation'), act('structuralRotate90'), act('footingAtColumns'), act('structuralEditType'), act('schedFootings', 'large', t('Tabela de sapatas', 'Footing Schedule'))),
+      panel('modificar-sapata', t('Fundação', 'Foundation'), act('structuralRotate90'), act('footingAtColumns'), act('structuralEditType'), act('abrirDetalhamento'), act('schedFootings', 'large', t('Tabela de sapatas', 'Footing Schedule'))),
     ],
   },
 };
 
-/** Base dos painéis de uma aba contextual, na ordem do Revit. */
+/** Base dos painéis de uma aba contextual, na ordem de sempre. */
 const base = (...extra: RibbonPanel[]): RibbonPanel[] => [P_SELECT, P_PROPS, P_CLIPBOARD, P_GEOMETRY, P_MODIFY, P_VIEW_MOD, P_MEASURE, P_CREATE, ...extra];
 
 /** A seleção é toda de tubos ou toda de eletrodutos? (Família do projeto ou da biblioteca, pelo tipo de tubulação.) */
@@ -152,7 +156,20 @@ export function contextTab(toolId: ToolId, selection: readonly Id[], p: Project)
     };
   }
   const kind = [...kinds][0]!;
-  const cat = CATEGORY[kind];
+  let cat = CATEGORY[kind];
+  if (kind === 'footing') {
+    const tipos = footingTypeMap(p);
+    const todosBlocos = selection.length > 0 && selection.every((id) => {
+      const e = p.elements[id];
+      return !!e && isFooting(e) && tipos[e.typeId]?.shape === 'blocoEstaca';
+    });
+    if (todosBlocos && cat) {
+      cat = {
+        label: cat.label,
+        panels: [panel('modificar-sapata', t('Fundação', 'Foundation'), act('structuralRotate90'), act('footingAtColumns'), act('structuralEditType'), act('abrirDetalhamento'), act('schedFootings', 'large', t('Tabela de blocos', 'Pile cap schedule')))],
+      };
+    }
+  }
   const label: Txt = cat ? { pt: `Modificar | ${txtPt(cat.label)}`, en: `Modify | ${txtEn(cat.label)}` } : t('Modificar | Elementos', 'Modify | Elements');
   return { key: `sel:${kind}`, tab: { id: 'ctx', label, panels: base(...(cat?.panels ?? []), P_SELECTION_EXTRA) } };
 }

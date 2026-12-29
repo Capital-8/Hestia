@@ -1,5 +1,6 @@
 import {
   isComponent,
+  type Component,
   isFloor,
   isSlab,
   isWall,
@@ -13,6 +14,7 @@ import {
   type Project,
   type Wall,
 } from '@hestia/model';
+import { caixaLocalDoComponente, deslocamentoDoCentroEmPlanta } from '@hestia/engine';
 import { eixosDoPlano, type PlanoTrabalho3D } from './planoTrabalho3d.ts';
 import type { SegmentoPrevia3D } from './types.ts';
 
@@ -98,6 +100,21 @@ interface Candidato {
   alvoId: Id;
 }
 
+/** Ponto de referência do componente em planta: o centro da caixa local quando a família tem origem no centro; senão a origem. */
+const CENTRO_DA_PECA = new WeakMap<Component, { x: number; y: number }>();
+function pontoDoComponenteNaPlanta(p: Project, e: Component): { x: number; y: number } {
+  const familia = p.componentFamilies?.[e.familyId];
+  if (familia?.origem !== 'centro') return { x: e.x, y: e.y };
+  const guardado = CENTRO_DA_PECA.get(e);
+  if (guardado) return guardado;
+  const caixa = caixaLocalDoComponente(p, e);
+  if (!caixa) return { x: e.x, y: e.y };
+  const [dx, dy] = deslocamentoDoCentroEmPlanta(e, caixa);
+  const centro = { x: e.x + dx, y: e.y + dy };
+  CENTRO_DA_PECA.set(e, centro);
+  return centro;
+}
+
 function cotasHorizontais(p: Project, plano: PlanoTrabalho3D, ponto: V3t, o: OpcoesCotas3D): CotaTemp3D[] {
   const { u, v } = eixosDoPlano(plano.normal);
   const nivel = plano.nivelId;
@@ -114,7 +131,8 @@ function cotasHorizontais(p: Project, plano: PlanoTrabalho3D, ponto: V3t, o: Opc
     } else if (isSlab(e) || isFloor(e)) {
       if (e.boundary.length >= 3) cands.push({ anel: e.boundary.map((q) => [q.x, q.y] as [number, number]), tipo: 'borda', id: e.id });
     } else if (isComponent(e)) {
-      pontosPeca.push({ x: e.x, y: e.y, id: e.id });
+      const centro = pontoDoComponenteNaPlanta(p, e);
+      pontosPeca.push({ x: centro.x, y: centro.y, id: e.id });
     }
   }
   const o2: [number, number] = [ponto[0], ponto[1]];

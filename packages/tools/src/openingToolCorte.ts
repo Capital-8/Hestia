@@ -4,7 +4,6 @@ import type { SectionResult } from '@hestia/engine';
 import {
   isWall,
   openingTypeById,
-  paredeAceitaEsquadria,
   wallBaseElevation,
   type Id,
   type Project,
@@ -98,16 +97,11 @@ const tracoDoVao = (t0: number, z0: number, t1: number, z1: number, invalido: bo
 export class TracoEsquadriaCorte {
   private atual: { paredeId: Id; offset: number; nivelId: Id; intencao: { flipHand: boolean; flipFacing: boolean } } | null = null;
   private itens: PreviewItem[] = [];
-  private recusada = false;
 
   constructor(private readonly dono: DonoEsquadriaCorte) {}
 
   previa(): PreviewItem[] {
     return this.itens;
-  }
-
-  bloqueado(): boolean {
-    return this.recusada;
   }
 
   emAndamento(): boolean {
@@ -117,7 +111,6 @@ export class TracoEsquadriaCorte {
   reiniciar(): void {
     this.atual = null;
     this.itens = [];
-    this.recusada = false;
   }
 
   private contexto(): DonoDaVista | null {
@@ -142,7 +135,6 @@ export class TracoEsquadriaCorte {
     const lang = this.dono.lang();
     this.itens = [];
     this.atual = null;
-    this.recusada = false;
     const ctx = this.contexto();
     if (!ctx) return;
     const rotulo = translate(lang, this.dono.tipo() === 'door' ? 'tl_tool_door' : 'tl_tool_window');
@@ -154,11 +146,6 @@ export class TracoEsquadriaCorte {
     }
     const wall = this.parede(ctx.project, paredeId);
     if (!wall) return;
-    if (!paredeAceitaEsquadria(wall)) {
-      this.recusada = true;
-      this.dono.dizer(translate(lang, 'tl_msg_opening_curved_tilted'));
-      return;
-    }
     const frame = frameOfWall(ctx.project, paredeId);
     const tipo = openingTypeById(ctx.project, this.dono.typeId());
     if (!frame || !tipo) return;

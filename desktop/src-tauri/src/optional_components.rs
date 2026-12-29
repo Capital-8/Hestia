@@ -946,7 +946,7 @@ async fn run_install_pipeline(
         .map_err(|e| format!("erro ao criar pasta de extração: {e}"))?;
 
     let client = reqwest::Client::builder()
-        .user_agent("Hestia/0.2.7")
+        .user_agent(concat!("Hestia/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("erro ao iniciar cliente HTTP: {e}"))?;
     let mut resp = client

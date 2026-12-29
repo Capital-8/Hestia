@@ -55,6 +55,9 @@ export interface SondaClique3D {
   indicesPeca?: number[];
   /** Face da peça sob o clique (0.2.9; `frente`, `fundo`, `topo`, `base`, `esq`, `dir`), `null` sem peça. */
   facePeca?: FacePeca | null;
+  /** Índice do corpo (lista de `definirCorpos`) visível sob o clique e a distância (m) até ele; `null` sem corpo. */
+  indiceCorpo?: number | null;
+  distanciaCorpo?: number | null;
   /** Espaço (folha) sob o clique, atravessando todas as peças. */
   espaco: CliqueVao3D | null;
   /** Ponto (mm) no plano da fachada: x da esquerda, z do início da grade; `null` se o raio não cruza o plano. */
@@ -72,3 +75,11 @@ export interface CliqueFace3D {
 }
 
 export type { VaoResolvido, FaceExternaCaixa };
+
+/** O que o mouse está sobrevoando na ferramenta Selecionar: o corpo ou a peça mais próximos (índices das listas de `definirCorpos` e `definirPecas`). */
+export interface SobrevooParte3D {
+  indiceCorpo: number | null;
+  indicePeca: number | null;
+  clientX: number;
+  clientY: number;
+}

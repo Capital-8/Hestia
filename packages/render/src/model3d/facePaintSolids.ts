@@ -432,7 +432,7 @@ export function buildPaintedLevelSolids(r: ResolvedLevel, jl: JunctionLevel | un
     const hasPaint = isWall(w) && Boolean(w.facePaints?.length);
     const [extLayerIdx, intLayerIdx] = wallBoundaryLayerIndices(rw);
     for (const l of rw.layers) {
-      if (hasPaint && wallLayerHasFacePaint(w, l.layerIndex, extLayerIdx, intLayerIdx, p)) {
+      if (hasPaint && !rw.vaosComponente?.length && wallLayerHasFacePaint(w, l.layerIndex, extLayerIdx, intLayerIdx, p)) {
         appendPaintedWallLayer(byMat, rw, l, p, jl, extLayerIdx, intLayerIdx);
       } else {
         appendSolid(batchOf(byMat, wallLayerRenderMaterialId(p, rw, l), 'wall'), wallLayerSolid(rw, l, jl, p));

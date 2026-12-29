@@ -17,11 +17,11 @@ Relatório técnico da implementação da frente **G-upscale** na branch `render
 2. **Separação de resoluções `(render, display)` e promoção de qualidade (`crates/render/render-service`, `crates/render/render-raster`)**:
    - `FrameTargets::new_with_display` (`render-raster/src/gbuffer.rs`) aloca o GBuffer, profundidade, `sky.color` e `hdr` na resolução interna `(width, height)` e `ldr` na resolução de exibição `(display_width, display_height)`.
    - `FrameGraph` (`frame_graph.rs`) expõe `resize_with_render_scale` e `set_render_scale`: trocar apenas a escala interna reaproveita os históricos do TAA na resolução de exibição, preserva nuvens, IBL, DDGI e auto-exposição, e mantém `Exposure` operando em `render_size` enquanto `Bloom` em movimento também aproveita `render_size` (upscaled bilinearmente no `tonemap`).
-   - `PreviewRenderer` (`preview_render.rs`) publica o canvas sempre em 100 % nativo (`self.base`) e controla a escala interna via `quality.movingRenderScale` (padrão `67 %`) em movimento quando `temporalAA` está ativo e `preview != draft`, voltando exatamente para `100 %` ao entrar no repouso.
+   - `PreviewRenderer` (`preview_render.rs`) publica o canvas sempre em 100 % nativo (`self.base`) e controla a escala interna via `quality.movingRenderScale` (padrão `50 %`) em movimento quando `temporalAA` está ativo e `preview != draft`, voltando exatamente para `100 %` ao entrar no repouso.
    - `plan_para_upscale_em_movimento` (`repouso.rs`) promove em movimento com upscale: PCSS `8 → 12` taps de filtro espiral e GTAO `8 → 10` direções, sem sobrecarregar estágios fixos por mundo.
 
 3. **Contrato do fio, Painel Render › Qualidade e i18n em 7 idiomas**:
-   - Campo aditivo opcional `quality.movingRenderScale` (`50..=100`, padrão `67`), omitido no fio quando igual ao padrão `67 %` para preservar o `settingsHash` legado, e classificado como `SettingsClass::Uniforme` em `settings_class.rs`.
+   - Campo aditivo opcional `quality.movingRenderScale` (`50..=100`, padrão `50`), omitido no fio quando igual ao padrão `50 %` para preservar o `settingsHash` legado, e classificado como `SettingsClass::Uniforme` em `settings_class.rs`.
    - Controle numérico/deslizador `"Resolução de render em movimento"` em `apps/web/src/ui/render/panel/QualitySection.tsx` com suporte ao reset da seção (`RenderPanel.tsx`) e traduções em `pt`, `en`, `es`, `de`, `fr`, `it`, `pl` (`apps/web/src/editor/i18n/areas/render.ts`).
 
 ## 2. Resultados em GPU Real (AMD Radeon RX 580 2048SP, Vulkan)

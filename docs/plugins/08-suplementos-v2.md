@@ -171,7 +171,7 @@ meu-suplemento.hestiapkg
 ├── icons/*.svg          (opcional)
 └── README.md            (opcional, mostrado ao instalar)
 ```
-Limites: até 200 arquivos, 16 MiB descompactado no total, 8 MiB por arquivo, razão de compressão até 100:1; caminhos relativos com `/`, sem `..`, sem `/` inicial, sem links, sem nomes reservados. Tipos aceitos: `.json`, `.js`, `.mjs`, `.svg`, `.png`, `.md`, `.txt`. Sem binários executáveis (`.exe`, `.dll`, `.so`, `.wasm` fica **recusado** nesta fase). Assinatura e loja: não-objetivo. Em desenvolvimento: uma pasta com `manifest.json`, lida no desktop (Tauri, comando `suplementos_ler_pasta` em `desktop/src-tauri/src/suplementos.rs`, EXISTE) e, no navegador, por seletor de pasta/arquivo.
+Limites: até 200 arquivos, 16 MiB descompactado no total, 8 MiB por arquivo, razão de compressão até 100:1; caminhos relativos com `/`, sem `..`, sem `/` inicial, sem links, sem nomes reservados. Tipos aceitos: `.json`, `.js`, `.mjs`, `.svg`, `.png`, `.md`, `.txt` e `.wasm` (asset WebAssembly com cabeçalho `\0asm` versão 1, nome seguro e os mesmos limites; ver [12-wasm.md](12-wasm.md)). Sem binários executáveis (`.exe`, `.dll`, `.so` etc.). Assinatura e loja: não-objetivo. Em desenvolvimento: uma pasta com `manifest.json`, lida no desktop (Tauri, comando `suplementos_ler_pasta` em `desktop/src-tauri/src/suplementos.rs`, EXISTE) e, no navegador, por seletor de pasta/arquivo.
 
 ## 9. Exemplos
 ### 9.1 `manifest.json` declarativo (norma e verificação, sem código)
@@ -294,7 +294,7 @@ Regra anti-conflito: cada fase é **dona** dos arquivos listados e só **acresce
 Critérios de pronto, comuns: testes de unidade da fase, **os 11 casos de integração e `plugins.test.ts` verdes sem edição**, nenhuma importação de store/React em `plugin-api`, nenhum caminho de escrita fora de `Command`.
 
 ## 12. Decisões do dono (fechadas)
-Token de pareamento obrigatório para todo suplemento de processo externo; pacote sem assinatura aceito com aviso; **`.wasm` recusado no pacote nesta fase** (liberável depois sem quebrar nada); limites da proposta aceitos; script roda no navegador e no desktop; **expressões de `checks` e `schedules` usam JSONLogic restrito, sem linguagem própria nem sintaxe em pt-BR**; prévia da IA sempre obrigatória; log só no gerenciador; suplemento não escolhe a aba (sempre Suplementos); `dataSchema` maior que o instalado deixa o espaço somente leitura; **uma única permissão de escrita, `model.write`** (sem `.elements` e `.types`; dividir depois é compatível); suplemento só adiciona tipos sob `<pluginId>:`.
+Token de pareamento obrigatório para todo suplemento de processo externo; pacote sem assinatura aceito com aviso; `.wasm` aceito como asset validado do pacote (cabeçalho `\0asm` v1, nome seguro e limites; [12-wasm.md](12-wasm.md)); limites da proposta aceitos; script roda no navegador e no desktop; **expressões de `checks` e `schedules` usam JSONLogic restrito, sem linguagem própria nem sintaxe em pt-BR**; prévia da IA sempre obrigatória; log só no gerenciador; suplemento não escolhe a aba (sempre Suplementos); `dataSchema` maior que o instalado deixa o espaço somente leitura; **uma única permissão de escrita, `model.write`** (sem `.elements` e `.types`; dividir depois é compatível); suplemento só adiciona tipos sob `<pluginId>:`.
 
 Pendências menores: extensão do código no zip (`.js` somente?) e tamanho máximo de lote a validar na implementação.
 

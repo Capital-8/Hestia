@@ -9,11 +9,11 @@ import type { PasteIds, PasteWarning, PasteWarningKind } from './types.ts';
 /** Ordem canônica das categorias no resultado e no vínculo (docs/colar-niveis/CONTRATO.md). */
 export const CATEGORY_ORDER: readonly (keyof PasteIds)[] = [
   'walls', 'openings', 'floors', 'slabs', 'ceilings', 'roofs',
-  'stairs', 'ramps', 'rooms', 'generics', 'cad', 'columns', 'beams', 'footings',
+  'stairs', 'ramps', 'rooms', 'generics', 'cad', 'columns', 'beams', 'footings', 'piles',
 ];
 
 export function emptySources(): Record<keyof PasteIds, Id[]> {
-  return { walls: [], openings: [], floors: [], slabs: [], ceilings: [], roofs: [], stairs: [], ramps: [], rooms: [], generics: [], cad: [], columns: [], beams: [], footings: [], railings: [], masses: [], terrains: [], terrainRegions: [], lots: [] };
+  return { walls: [], openings: [], floors: [], slabs: [], ceilings: [], roofs: [], stairs: [], ramps: [], rooms: [], generics: [], cad: [], columns: [], beams: [], footings: [], piles: [], railings: [], brises: [], masses: [], components: [], terrains: [], terrainRegions: [], lots: [], plantas: [], espalhamentos: [], trepadeiras: [] };
 }
 
 /** Ids de um nível na ordem canônica (é a ordem de `sourceIds`/`members` do vínculo). */
@@ -39,8 +39,14 @@ export function hasContent(c: ClipBuffer, comTerreno = true): boolean {
     (c.columns?.length ?? 0) > 0 ||
     (c.beams?.length ?? 0) > 0 ||
     (c.footings?.length ?? 0) > 0 ||
+    (c.piles?.length ?? 0) > 0 ||
     (c.railings?.length ?? 0) > 0 ||
-    (c.masses?.length ?? 0) > 0
+    (c.brises?.length ?? 0) > 0 ||
+    (c.masses?.length ?? 0) > 0 ||
+    (c.components?.length ?? 0) > 0 ||
+    (c.plantas?.length ?? 0) > 0 ||
+    (c.espalhamentos?.length ?? 0) > 0 ||
+    (c.trepadeiras?.length ?? 0) > 0
   );
 }
 
@@ -60,11 +66,16 @@ export function sourceLevelsInClip(p: Project, c: ClipBuffer): Id[] {
     ...(c.columns ?? []).map((e) => e.levelId),
     ...(c.beams ?? []).map((e) => e.levelId),
     ...(c.footings ?? []).map((e) => e.levelId),
+    ...(c.piles ?? []).map((e) => e.levelId),
     ...(c.railings ?? []).map((e) => e.levelId),
+    ...(c.brises ?? []).map((e) => e.levelId),
     ...(c.masses ?? []).map((e) => e.levelId),
     ...(c.terrains ?? []).map((e) => e.levelId),
     ...(c.terrainRegions ?? []).map((e) => e.levelId),
     ...(c.lots ?? []).map((e) => e.levelId),
+    ...(c.plantas ?? []).map((e) => e.levelId),
+    ...(c.espalhamentos ?? []).map((e) => e.levelId),
+    ...(c.trepadeiras ?? []).map((e) => e.levelId),
   ];
   const present = new Set(candidates.filter((id) => p.levels.some((l) => l.id === id)));
   if (present.size === 0) return p.levels[0]?.id ? [p.levels[0].id] : [];
@@ -98,6 +109,10 @@ function geometryKey(e: Element): string | null {
       return `beam|${e.a.x},${e.a.y}|${e.b.x},${e.b.y}`;
     case 'footing':
       return `footing|${e.at.x},${e.at.y}|${e.rotation}`;
+    case 'pile':
+      return `pile|${e.at.x},${e.at.y}|${e.length}`;
+    case 'brise':
+      return `brise|${e.a.x},${e.a.y}|${e.b.x},${e.b.y}`;
     default:
       return null;
   }

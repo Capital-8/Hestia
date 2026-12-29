@@ -146,6 +146,7 @@ export const PT_SHELL_CHROME = {
 
   // Avisos de validação
   shc_issues_none: '✓ Modelo sem avisos',
+  shc_issues_checking: 'Conferindo…',
   shc_issues_tip: 'Ver avisos de validação do modelo',
   shc_issues_title: 'Avisos de validação',
   shc_issues_goto_aria: 'Ir para o elemento: {msg}',
@@ -205,6 +206,8 @@ export const PT_SHELL_CHROME = {
   shc_file_publish: 'Publicar…',
   shc_file_publish_hint: 'Escolhe pranchas, ordem e um arquivo por prancha.',
   shc_file_export_hint_ifc: 'Modelo completo para outros programas BIM.',
+  shc_file_ifc_reinforcement: 'Incluir armadura',
+  shc_file_ifc_no_location: 'Sem localização, o IFC sai sem coordenadas.',
   shc_file_project_name: 'Nome do projeto',
   shc_undo_rename_project: 'Renomear projeto',
   shc_file_summary_levels: '{n} níveis',
@@ -391,6 +394,7 @@ export const EN_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
 
   // Validation warnings
   shc_issues_none: '✓ Model has no warnings',
+  shc_issues_checking: 'Checking…',
   shc_issues_tip: 'View model validation warnings',
   shc_issues_title: 'Validation warnings',
   shc_issues_goto_aria: 'Go to element: {msg}',
@@ -450,6 +454,8 @@ export const EN_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_file_publish: 'Publish…',
   shc_file_publish_hint: 'Pick sheets, order and one file per sheet.',
   shc_file_export_hint_ifc: 'Full model for other BIM software.',
+  shc_file_ifc_reinforcement: 'Include reinforcement',
+  shc_file_ifc_no_location: 'No location set: the IFC has no coordinates.',
   shc_file_project_name: 'Project name',
   shc_undo_rename_project: 'Rename project',
   shc_file_summary_levels: '{n} levels',
@@ -625,6 +631,7 @@ export const ES_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'El muro se suelta de los muros unidos a sus extremos en lugar de estirarlos',
 
   shc_issues_none: '✓ Modelo sin avisos',
+  shc_issues_checking: 'Comprobando…',
   shc_issues_tip: 'Ver avisos de validación del modelo',
   shc_issues_title: 'Avisos de validación',
   shc_issues_goto_aria: 'Ir al elemento: {msg}',
@@ -679,6 +686,8 @@ export const ES_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_file_publish: 'Publicar…',
   shc_file_publish_hint: 'Elige planos, orden y un archivo por plano.',
   shc_file_export_hint_ifc: 'Modelo completo para otros programas BIM.',
+  shc_file_ifc_reinforcement: 'Incluir refuerzo',
+  shc_file_ifc_no_location: 'Sin ubicación, el IFC sale sin coordenadas.',
   shc_file_project_name: 'Nombre del proyecto',
   shc_undo_rename_project: 'Renombrar proyecto',
   shc_file_summary_levels: '{n} niveles',
@@ -854,6 +863,7 @@ export const DE_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'Die Wand löst sich von den Wänden an ihren Enden, statt sie zu dehnen',
 
   shc_issues_none: '✓ Modell ohne Warnungen',
+  shc_issues_checking: 'Prüfung läuft…',
   shc_issues_tip: 'Modellvalidierungswarnungen anzeigen',
   shc_issues_title: 'Validierungswarnungen',
   shc_issues_goto_aria: 'Zum Element gehen: {msg}',
@@ -908,6 +918,8 @@ export const DE_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_file_publish: 'Veröffentlichen…',
   shc_file_publish_hint: 'Pläne, Reihenfolge und eine Datei pro Plan wählen.',
   shc_file_export_hint_ifc: 'Vollständiges Modell für andere BIM-Programme.',
+  shc_file_ifc_reinforcement: 'Bewehrung einschließen',
+  shc_file_ifc_no_location: 'Ohne Standort hat die IFC keine Koordinaten.',
   shc_file_project_name: 'Projektname',
   shc_undo_rename_project: 'Projekt umbenennen',
   shc_file_summary_levels: '{n} Ebenen',
@@ -1083,6 +1095,7 @@ export const FR_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'Le mur se détache des murs à ses extrémités au lieu de les étirer',
 
   shc_issues_none: '✓ Modèle sans avertissement',
+  shc_issues_checking: 'Vérification…',
   shc_issues_tip: 'Voir les avertissements de validation du modèle',
   shc_issues_title: 'Avertissements de validation',
   shc_issues_goto_aria: 'Aller à l\'élément : {msg}',
@@ -1137,6 +1150,8 @@ export const FR_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_file_publish: 'Publier…',
   shc_file_publish_hint: 'Choisissez les feuilles, l\'ordre et un fichier par feuille.',
   shc_file_export_hint_ifc: 'Modèle complet pour d\'autres logiciels BIM.',
+  shc_file_ifc_reinforcement: 'Inclure l\'armature',
+  shc_file_ifc_no_location: 'Sans localisation, l\'IFC sort sans coordonnées.',
   shc_file_project_name: 'Nom du projet',
   shc_undo_rename_project: 'Renommer le projet',
   shc_file_summary_levels: '{n} niveaux',
@@ -1312,6 +1327,7 @@ export const IT_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'La parete si stacca dalle pareti alle sue estremità invece di allungarle',
 
   shc_issues_none: '✓ Modello senza avvisi',
+  shc_issues_checking: 'Verifica in corso…',
   shc_issues_tip: 'Visualizza gli avvisi di validazione del modello',
   shc_issues_title: 'Avvisi di validazione',
   shc_issues_goto_aria: 'Vai all\'elemento: {msg}',
@@ -1366,6 +1382,8 @@ export const IT_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_file_publish: 'Pubblica…',
   shc_file_publish_hint: 'Scegli fogli, ordine e un file per foglio.',
   shc_file_export_hint_ifc: 'Modello completo per altri programmi BIM.',
+  shc_file_ifc_reinforcement: 'Includi armature',
+  shc_file_ifc_no_location: 'Senza posizione, l\'IFC esce senza coordinate.',
   shc_file_project_name: 'Nome del progetto',
   shc_undo_rename_project: 'Rinomina progetto',
   shc_file_summary_levels: '{n} livelli',
@@ -1541,6 +1559,7 @@ export const PL_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'Ściana odłącza się od ścian na swoich końcach zamiast je rozciągać',
 
   shc_issues_none: '✓ Model bez ostrzeżeń',
+  shc_issues_checking: 'Sprawdzanie…',
   shc_issues_tip: 'Pokaż ostrzeżenia walidacji modelu',
   shc_issues_title: 'Ostrzeżenia walidacji',
   shc_issues_goto_aria: 'Przejdź do elementu: {msg}',
@@ -1595,6 +1614,8 @@ export const PL_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_file_publish: 'Publikuj…',
   shc_file_publish_hint: 'Wybierz arkusze, kolejność i jeden plik na arkusz.',
   shc_file_export_hint_ifc: 'Pełny model dla innych programów BIM.',
+  shc_file_ifc_reinforcement: 'Uwzględnij zbrojenie',
+  shc_file_ifc_no_location: 'Bez lokalizacji plik IFC nie ma współrzędnych.',
   shc_file_project_name: 'Nazwa projektu',
   shc_undo_rename_project: 'Zmień nazwę projektu',
   shc_file_summary_levels: '{n} poziomów',

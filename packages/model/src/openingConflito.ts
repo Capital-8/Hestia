@@ -358,6 +358,9 @@ export function movimentoDaEsquadria(p: Project, o: Opening, t: OpeningType): Mo
   const plano = t.plan;
   if (plano === 'garage' || plano === 'accordion' || plano === 'fixed' || plano === 'tilt' || plano === 'hung' || plano === 'louver') return vazio;
 
+  // Janela de correr de duas ou mais folhas: uma passa por trás da outra, dentro do próprio vão.
+  if (plano === 'sliding' && t.kind === 'window' && t.leaves >= 2) return vazio;
+
   if (plano === 'sliding' || plano === 'pocket') {
     const direcao: 1 | -1 = o.flipHand ? 1 : -1;
     const borda = o.offset + direcao * meio;

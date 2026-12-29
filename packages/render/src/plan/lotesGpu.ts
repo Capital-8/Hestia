@@ -1,7 +1,7 @@
 import { ringArea, triangulate, type Mesh2D, type Polygon, type Vec2 } from '@hestia/geom';
-import type { HatchKind } from '@hestia/model';
+import { Color } from 'three';
+import { HATCH_KINDS, type HatchKind, type TamanhoPeca } from '@hestia/model';
 import { DOT_LEN, DOT_PX, HATCH_PX, HATCH_SPACING } from './hatch.ts';
-import { primCode } from './hatchDefs.ts';
 import { kPapel } from './espessura.ts';
 import type { FillOp, HachuraPapel, PesoPapel, StrokeOp } from './types.ts';
 
@@ -43,6 +43,8 @@ export interface HachuraLote {
   fina?: boolean;
   /** Rotação do padrão em graus; ausente = 0 (as hachuras dos materiais nunca a têm). */
   angulo?: number;
+  /** Peça real em metros (padrão de modelo): as famílias saem em metros e o passo base vale 1. */
+  tamanho?: TamanhoPeca;
 }
 
 /**
@@ -67,42 +69,28 @@ export interface LoteGpu {
   banda?: boolean;
   /** Hachura procedural do preenchimento. */
   hatch?: HachuraLote;
+  /**
+   * Cor linear RGBA por vértice (4 valores por vértice) quando o lote junta primitivas de cores/alfas diferentes do mesmo
+   * programa de material. Ausente = vale `color`/`alpha` do material (lote de cor única). A ordem dos primitivos no
+   * buffer é a da lista original: um único draw call preserva o desenho.
+   */
+  corRgba?: Float32Array;
 }
 
-/**
- * Código do padrão de hachura no shader (0 = nenhum; o sólido é só um preenchimento). 5 a 9 são os padrões de prancha:
- * o fragment shader os desenha com as mesmas contas do gerador de CPU (`hatch.ts`).
- */
-export const CODIGO_HACHURA: Record<HatchKind, number> = {
-  none: 0,
-  solid: 0,
-  diagonal: 1,
-  cross: 2,
-  gesso: 3,
-  dots: 4,
-  brick: 5,
-  concrete: 6,
-  timber: 7,
-  insulation: 8,
-  earth: 9,
-  // Padrões por primitivas (`hatchDefs.ts`): o código é o índice na tabela somado a PRIM_CODE_BASE.
-  cmu: primCode('cmu')!,
-  exposedBrick: primCode('exposedBrick')!,
-  rcConcrete: primCode('rcConcrete')!,
-  stone: primCode('stone')!,
-  gravel: primCode('gravel')!,
-  sand: primCode('sand')!,
-  eps: primCode('eps')!,
-  woolZigzag: primCode('woolZigzag')!,
-  gypsum: primCode('gypsum')!,
-  timberEnd: primCode('timberEnd')!,
-  steel: primCode('steel')!,
-  horizontal: primCode('horizontal')!,
-  vertical: primCode('vertical')!,
-  fill: primCode('fill')!,
-  grass: primCode('grass')!,
-  glass: primCode('glass')!,
-};
+/** Ordem dos códigos de shader (o código é a posição + 1); `diagonal` e `cross` são 1 e 2. */
+const ORDEM_CODIGOS: readonly HatchKind[] = ['diagonal', 'cross', ...HATCH_KINDS.filter((k) => k !== 'none' && k !== 'solid' && k !== 'diagonal' && k !== 'cross')];
+
+/** Código do padrão de hachura no shader (0 = nenhum; o sólido é só um preenchimento). */
+export const CODIGO_HACHURA = Object.fromEntries([
+  ['none', 0],
+  ['solid', 0],
+  ...ORDEM_CODIGOS.map((k, i) => [k, i + 1]),
+]) as Record<HatchKind, number>;
+
+/** Padrão de um código de shader; `undefined` para 0. */
+export function kindDoCodigo(code: number): HatchKind | undefined {
+  return ORDEM_CODIGOS[code - 1];
+}
 
 /** Parâmetros da hachura procedural (uniformes do material; os mesmos números do padrão vetorial antigo). */
 export const HACHURA_GPU = { espaco: HATCH_SPACING, linhaPx: HATCH_PX, pontoPx: DOT_PX, pontoM: DOT_LEN } as const;
@@ -123,8 +111,9 @@ function tri(p: Polygon): Mesh2D {
   return m;
 }
 
-/** Dá o lote em que entra uma geometria de chave `key` (o corrente, se for a mesma chave). */
-type ParaLote = (key: string, color: string, alpha: number, tracado: boolean, papel?: PapelLote) => LoteGpu;
+/** Dá o lote em que entra uma geometria de chave `key` (o corrente, se for a mesma chave). `programa` é a assinatura do
+ * material/programa sem cor nem alfa (usada pelo lote agrupado). */
+type ParaLote = (key: string, color: string, alpha: number, tracado: boolean, papel?: PapelLote, programa?: string) => LoteGpu;
 
 /** Acrescenta os triângulos de `m` ao lote, com os vértices em (x, y, z). A hachura usa `z` para o zoom mínimo por
  * vértice (o 2D não usa a coordenada). */
@@ -140,7 +129,7 @@ function acrescentarPreenchimento(para: ParaLote, f: FillOp): void {
   const fillPolygon = (poly: Polygon, color: string, alpha: number): void => {
     const m = tri(poly);
     if (m.indices.length === 0) return;
-    acrescentarMalha(para(`f|${color}|${alpha}`, color, alpha, false), m);
+    acrescentarMalha(para(`f|${color}|${alpha}`, color, alpha, false, undefined, 'f'), m);
   };
   for (const poly of f.polygons) fillPolygon(poly, f.color, f.alpha);
   if (!f.hatch) return;
@@ -160,8 +149,11 @@ function acrescentarPreenchimento(para: ParaLote, f: FillOp): void {
     const chavePapel = papel ? `|p${papel.pitchMm}_${papel.lineMm}_${papel.dotMm}_${papel.escala}${fina ? '_fina' : ''}` : '';
     const angulo = f.hatch.angulo ?? 0;
     const chaveAngulo = angulo !== 0 ? `|a${angulo}` : '';
-    const b = para(`h|${codigo}|${color}|${alpha}${chavePapel}${chaveAngulo}`, color, alpha, false);
-    b.hatch = { kind, ...(papel ? { papel } : {}), ...(papel && fina ? { fina } : {}), ...(angulo !== 0 ? { angulo } : {}) };
+    const tamanho = f.hatch.tamanho;
+    const chaveTamanho = tamanho ? `|t${tamanho.larguraM}_${tamanho.alturaM}` : '';
+    const programa = `h|${codigo}${chavePapel}${chaveAngulo}${chaveTamanho}`;
+    const b = para(`h|${codigo}|${color}|${alpha}${chavePapel}${chaveAngulo}${chaveTamanho}`, color, alpha, false, undefined, programa);
+    b.hatch = { kind, ...(papel ? { papel } : {}), ...(papel && fina ? { fina } : {}), ...(angulo !== 0 ? { angulo } : {}), ...(tamanho ? { tamanho } : {}) };
     acrescentarMalha(b, m, zoomMin);
   }
 }
@@ -189,7 +181,7 @@ function acrescentarMarcador(para: ParaLote, f: FillOp): void {
     if (!forma) return;
     const indices = indicesDaForma(forma);
     if (indices.length === 0) return;
-    const b = para(`fm|${f.color}|${f.alpha}`, f.color, f.alpha, false);
+    const b = para(`fm|${f.color}|${f.alpha}`, f.color, f.alpha, false, undefined, 'fm');
     b.desl ??= [];
     const base = b.pos.length / 3;
     const planos = forma.flat();
@@ -218,7 +210,7 @@ function acrescentarBanda(para: ParaLote, f: FillOp): void {
   const fator = papel?.fator ?? 1;
   const sufixo = papelLote ? sufixoPapel(papelLote) : '';
   f.polygons.forEach((poly) => {
-    const b = para(`b|${f.color}|${f.alpha}${sufixo}`, f.color, f.alpha, true, papelLote);
+    const b = para(`b|${f.color}|${f.alpha}${sufixo}`, f.color, f.alpha, true, papelLote, `b${sufixo}`);
     b.banda = true;
     poly.forEach((ring, ri) => {
       // O interior da região está à esquerda do anel quando a orientação combina com o papel dele (externo ou furo).
@@ -278,8 +270,128 @@ export function montarLotesCamada(fills: readonly FillOp[], strokes: readonly St
 
   for (const s of strokes) {
     const papel = s.papel !== undefined ? papelDe(s.papel) : undefined;
-    const base = `s|${s.color}|${s.alpha}${papel ? sufixoPapel(papel) : ''}`;
-    tracar(lotes.para(s.deslocamentoPx ? `sd|${base.slice(2)}` : base, s.color, s.alpha, true, papel), s);
+    const sufixo = papel ? sufixoPapel(papel) : '';
+    const base = `s|${s.color}|${s.alpha}${sufixo}`;
+    const programa = `${s.deslocamentoPx ? 'sd' : 's'}${sufixo}`;
+    tracar(lotes.para(s.deslocamentoPx ? `sd|${base.slice(2)}` : base, s.color, s.alpha, true, papel, programa), s);
+  }
+  lotes.flush();
+  return lotes.lista;
+}
+
+/** Cores sRGB (#rrggbb/#rgb) convertidas em linear uma vez; qualquer outra notação CSS cai no três. */
+const CACHE_COR_LINEAR = new Map<string, readonly [number, number, number]>();
+const CACHE_COR_LINEAR_MAX = 4096;
+const paraLinear = (c: number): number => (c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4));
+function corLinear(hex: string): readonly [number, number, number] {
+  let v = CACHE_COR_LINEAR.get(hex);
+  if (v) return v;
+  let m = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (m) {
+    const n = parseInt(m[1]!, 16);
+    v = [paraLinear(((n >> 16) & 255) / 255), paraLinear(((n >> 8) & 255) / 255), paraLinear((n & 255) / 255)];
+  } else if ((m = /^#([0-9a-fA-F]{3})$/.exec(hex))) {
+    const s = m[1]!;
+    v = [paraLinear(parseInt(s[0]! + s[0]!, 16) / 255), paraLinear(parseInt(s[1]! + s[1]!, 16) / 255), paraLinear(parseInt(s[2]! + s[2]!, 16) / 255)];
+  } else {
+    const c = new Color(hex);
+    v = [c.r, c.g, c.b];
+  }
+  if (CACHE_COR_LINEAR.size >= CACHE_COR_LINEAR_MAX) CACHE_COR_LINEAR.clear();
+  CACHE_COR_LINEAR.set(hex, v);
+  return v;
+}
+
+/**
+ * Acumulador de lotes por programa de material: troca de lote só quando muda o programa (tipo de traço/preenchimento e
+ * uniformes do shader, sem cor nem alfa). Dentro do mesmo programa, primitivas de cores/alfas diferentes entram no mesmo
+ * buffer com `corRgba` por vértice; quando o programa inteiro tem uma cor só, não há atributo de cor. A ordem dos vértices
+ * e dos índices é a da lista, então um único draw call desenha exatamente na mesma ordem que vários.
+ */
+class LotesAgrupados {
+  readonly lista: LoteGpu[] = [];
+  private cur: LoteGpu | null = null;
+  private curProg = '';
+  /** Trechos de cor do lote corrente: cada troca de cor/alfa abre um trecho no índice de vértice corrente. */
+  private runs: Array<{ inicio: number; cor: string; alfa: number }> = [];
+
+  flush(): void {
+    const b = this.cur;
+    if (b && b.idx.length > 0) {
+      const umSo = this.runs.every((r) => r.cor === b.color && r.alfa === b.alpha);
+      if (!umSo) {
+        const total = b.pos.length / 3;
+        const arr = new Float32Array(total * 4);
+        const cache = new Map<string, [number, number, number]>();
+        for (let i = 0; i < this.runs.length; i++) {
+          const run = this.runs[i]!;
+          const fim = i + 1 < this.runs.length ? this.runs[i + 1]!.inicio : total;
+          let rgb = cache.get(run.cor);
+          if (!rgb) {
+            const l = corLinear(run.cor);
+            rgb = [l[0], l[1], l[2]];
+            cache.set(run.cor, rgb);
+          }
+          const [cr, cg, cb] = rgb;
+          for (let v = run.inicio; v < fim; v++) {
+            const o = v * 4;
+            arr[o] = cr; arr[o + 1] = cg; arr[o + 2] = cb; arr[o + 3] = run.alfa;
+          }
+        }
+        b.corRgba = arr;
+      }
+      this.lista.push(b);
+    }
+    this.cur = null;
+    this.curProg = '';
+    this.runs = [];
+  }
+
+  para: ParaLote = (key, color, alpha, tracado, papel, programa) => {
+    const prog = programa ?? key;
+    if (!this.cur || this.curProg !== prog) {
+      this.flush();
+      const novo: LoteGpu = { key: prog, color, alpha, pos: [], idx: [] };
+      if (tracado) novo.traco = { ext: [], dir: [], padrao: [] };
+      if (papel) novo.papel = papel;
+      this.cur = novo;
+      this.curProg = prog;
+      this.runs = [{ inicio: 0, cor: color, alfa: alpha }];
+      return novo;
+    }
+    const inicio = this.cur.pos.length / 3;
+    const ultimo = this.runs[this.runs.length - 1]!;
+    if (ultimo.cor !== color || ultimo.alfa !== alpha) this.runs.push({ inicio, cor: color, alfa: alpha });
+    return this.cur;
+  };
+}
+
+/**
+ * Lotes de uma camada agrupados por programa de material, preservando a ordem de desenho: é o caminho da cena da GPU.
+ * A lista costuma cair de centenas de draw calls para poucos buffers (um por tipo de traço/preenchimento).
+ */
+export function montarLotesAgrupados(fills: readonly FillOp[], strokes: readonly StrokeOp[]): LoteGpu[] {
+  const lotes = new LotesAgrupados();
+  const para = lotes.para;
+  for (const f of fills) {
+    if (f.faixa) {
+      acrescentarBanda(para, f);
+      continue;
+    }
+    if (f.deslocamentoPx) {
+      acrescentarMarcador(para, f);
+      continue;
+    }
+    acrescentarPreenchimento(para, f);
+  }
+  lotes.flush();
+
+  for (const s of strokes) {
+    const papel = s.papel !== undefined ? papelDe(s.papel) : undefined;
+    const sufixo = papel ? sufixoPapel(papel) : '';
+    const base = `s|${s.color}|${s.alpha}${sufixo}`;
+    const programa = `${s.deslocamentoPx ? 'sd' : 's'}${sufixo}`;
+    tracar(lotes.para(s.deslocamentoPx ? `sd|${base.slice(2)}` : base, s.color, s.alpha, true, papel, programa), s);
   }
   lotes.flush();
   return lotes.lista;

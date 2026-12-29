@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { ICONES_MASSA_TERRENO } from './iconesMassaTerreno.ts';
 import { ICONES_MEP } from './iconesMep.ts';
+import { ICONES_VEGETACAO } from './iconesVegetacao.ts';
 
 /**
  * Ícones de ferramenta no estilo da faixa do Revit: sólidos cinza sombreados em 3D (luz de cima-esquerda),
@@ -15,6 +16,7 @@ const ESFERA_XADREZ = 'M16 29L16 29L16 28.9L15.2 28.9L14.3 28.8L13.5 28.7L12.8 2
 const R: Record<string, string> = {
   ...ICONES_MASSA_TERRENO,
   ...ICONES_MEP,
+  ...ICONES_VEGETACAO,
   spotElevation:
     '<circle class="ic-s1" cx="16" cy="18" r="8"/>' +
     p('s3', 'M16 10A8 8 0 0 1 24 18H16Z') +
@@ -118,6 +120,7 @@ const R: Record<string, string> = {
   plan: p('s1', 'M4 4H28V28H4Z') + p('ln2', 'M16 4V16H28M4 21H12') + p('ac', 'M12 21A6 6 0 0 1 18 27'),
   fit: p('ln2', 'M4 11V4H11M21 4H28V11M28 21V28H21M11 28H4V21') + p('s1', 'M11 11H21V21H11Z'),
   grid: p('ln', 'M10 9V29M22 9V29M9 15H29M9 23H29') + '<circle class="ic-s1" cx="10" cy="6" r="3"/><circle class="ic-s1" cx="22" cy="6" r="3"/><circle class="ic-s1" cx="6" cy="15" r="3"/><circle class="ic-s1" cx="6" cy="23" r="3"/>',
+  mesh: p('ln', 'M4 10L16 3L28 10V23L16 30L4 23ZM4 10L16 17L28 10M16 17V30') + '<circle class="ic-s1" cx="16" cy="17" r="3"/>',
   cube: p('s1', 'M16 3L28 10L16 17L4 10Z') + p('s2', 'M4 10L16 17V30L4 23Z') + p('s3', 'M16 17L28 10V23L16 30Z'),
   sun: '<circle class="ic-fa" cx="16" cy="16" r="6"/>' + p('ac', 'M16 3V7M16 25V29M3 16H7M25 16H29M7 7L9.5 9.5M22.5 22.5L25 25M7 25L9.5 22.5M22.5 9.5L25 7'),
   layers: p('s3', 'M3 21L16 15L29 21L16 27Z') + p('s2', 'M3 15L16 9L29 15L16 21Z') + p('bl', 'M3 9L16 3L29 9L16 15Z'),
@@ -173,6 +176,11 @@ const R: Record<string, string> = {
   detail: p('ln2', 'M5 6H27M5 12H27M5 18H21M5 24H15'),
   // Pena/caneta técnica em diagonal (Conjuntos de penas, no menu Gerenciar).
   pen: p('s1', 'M22 4L28 10L12 26L5 27L6 20Z') + p('ln', 'M19 7L25 13') + p('ac', 'M6 20L12 26L5 27Z'),
+  // Pena de escrever (Penas, na aba Gerenciar); o lápis `pen` fica para editar.
+  feather:
+    p('s1', 'M28 3C16 4 9 11 8 23C19 23 27 16 28 3Z') +
+    p('ln', 'M24 8L5 29M14 18.5L13.5 12.5M18 14.5V8M15.5 17H22M19 13L25 12.5') +
+    p('ac', 'M8.5 22L4 30L11 25Z'),
   tl: '<text class="ic-tx" x="16" y="21" text-anchor="middle" style="font-size:15px">TL</text>',
   scale: '<text class="ic-tx" x="16" y="21" text-anchor="middle" style="font-size:12px">1:n</text>',
   style: p('s1', 'M16 3L28 10L16 17L4 10Z') + p('s2', 'M4 10L16 17V30L4 23Z') + p('s3', 'M16 17L28 10V23L16 30Z'),
@@ -197,6 +205,7 @@ const P: Record<string, string> = {
   elevation: 'M3 20h18M5 20V6h14v14M8 20v-6h8v6M8 10h2m4 0h2',
   levels: 'M3 6h18M3 12h18M3 18h18M6 4v4m12-4v4m-9 2v4m6-4v4m-9 4v4m12-4v4',
   moon: 'M20 14a8 8 0 1 1-10-10 7 7 0 0 0 10 10z',
+  clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2',
   undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   redo: 'M15 14l5-5-5-5m5 5H10a6 6 0 0 0 0 12h3',
   save: 'M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-7h8v7',
@@ -206,9 +215,13 @@ const P: Record<string, string> = {
   file: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4M4 20l1-4',
   chevron: 'M9 6l6 6-6 6',
-  play: p('ac', 'M8 4L27 16L8 28Z'),
-  pause: p('ac', 'M7 5H12V27H7ZM20 5H25V27H20Z'),
-  home: p('ln2', 'M3 15L16 4L29 15M6 13V28H26V13M12 28V19H20V28'),
+  play: 'M7 5L19 12L7 19Z',
+  pause: 'M7 5H10.5V19H7ZM13.5 5H17V19H13.5Z',
+  home: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
+  people: 'M8.5 10.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.5 19c0-4.5 12-4.5 12 0M15.5 10a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM16 13.5c1.8.5 3.5 2 3.5 4.5',
+  book: 'M12 6c-3-2-6-2-9-1.5v13.5c3-.45 6-.45 9 1.5 3-1.95 6-1.95 9-1.5V4.5c-3-.5-6-.5-9 1.5zM12 6v13.5',
+  viewGrid: 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z',
+  viewList: 'M4 6h16M4 12h16M4 18h16',
   up: 'M6 14l6-6 6 6M12 8v12',
   down: 'M6 10l6 6 6-6M12 16V4',
   close: 'M6 6l12 12M18 6 6 18',
@@ -216,6 +229,9 @@ const P: Record<string, string> = {
   starFilled: 'M12 3.5l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.3 9.9l6-.9zM12 8v8',
   eyedropper: 'M18.5 3.5a2.1 2.1 0 0 1 3 3l-2.6 2.6 1.4 1.4-1.4 1.4-1.4-1.4-7.9 7.9c-.6.6-1.4 1-2.2 1.1L4.5 20l.5-2.9c.1-.8.5-1.6 1.1-2.2l7.9-7.9-1.4-1.4L14 4.2l1.4 1.4z',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01',
+  shield: 'M12 3l7 3v5c0 4.4-3 8.1-7 10-4-1.9-7-5.6-7-10V6z',
+  shieldCheck: 'M12 3l7 3v5c0 4.4-3 8.1-7 10-4-1.9-7-5.6-7-10V6zM8.5 12l2.5 2.5 4.5-5',
+  warning: 'M12 3l9.5 17h-19zM12 9v5M12 17h.01',
   reset: 'M4 12a8 8 0 1 0 2.3-5.6L4 9M4 4v5h5',
   lock: 'M7 11V7a5 5 0 0 1 10 0v4M5 11h14v9H5z',
   unlock: 'M7 11V7a5 5 0 0 1 9.5-2M5 11h14v9H5z',
@@ -270,6 +286,11 @@ export function IconDefs(): ReactElement {
       </defs>
     </svg>
   );
+}
+
+/** Há um desenho registrado com este nome (sombreado em `R` ou traço simples em `P`)? */
+export function hasIcon(name: string): boolean {
+  return Object.prototype.hasOwnProperty.call(R, name) || Object.prototype.hasOwnProperty.call(P, name);
 }
 
 export function Icon({ name, size = 20 }: { name: string; size?: number }): ReactElement {

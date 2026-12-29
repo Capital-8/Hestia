@@ -28,6 +28,7 @@ export function indiceVazio(raiz: string): IndiceBiblioteca {
 /** Projetos na ordem de exibição: mais recente primeiro, empate pelo nome. */
 export function ordenarProjetos(projetos: readonly ProjetoDaBiblioteca[]): ProjetoDaBiblioteca[] {
   return [...projetos].sort((a, b) => {
+    if ((a.fixado === true) !== (b.fixado === true)) return a.fixado === true ? -1 : 1;
     const porData = (b.modificadoEm || '').localeCompare(a.modificadoEm || '');
     return porData !== 0 ? porData : a.nome.localeCompare(b.nome, undefined, { sensitivity: 'base' });
   });
@@ -42,7 +43,66 @@ function projetoValido(valor: unknown): ProjetoDaBiblioteca | null {
   const nome = typeof o.nome === 'string' && o.nome.trim() ? o.nome.trim() : pasta;
   const modificadoEm = typeof o.modificadoEm === 'string' && !Number.isNaN(Date.parse(o.modificadoEm)) ? o.modificadoEm : '';
   const bytes = typeof o.bytes === 'number' && Number.isFinite(o.bytes) && o.bytes >= 0 ? o.bytes : undefined;
-  return { pasta, nome, modificadoEm, miniatura: miniaturaValida(o.miniatura), ...(bytes === undefined ? {} : { bytes }) };
+  const cliente = typeof o.cliente === 'string' && o.cliente.trim() ? o.cliente.trim().slice(0, 200) : undefined;
+  const inteiro = (v: unknown): number | undefined =>
+    typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100000 ? v : undefined;
+  const pavimentos = inteiro(o.pavimentos);
+  const pranchas = inteiro(o.pranchas);
+  const fixado = typeof o.fixado === 'boolean' ? o.fixado : undefined;
+  const ultimaVista = typeof o.ultimaVista === 'string' && o.ultimaVista.trim() ? o.ultimaVista.trim().slice(0, 200) : undefined;
+  return {
+    pasta,
+    nome,
+    modificadoEm,
+    miniatura: miniaturaValida(o.miniatura),
+    ...(bytes === undefined ? {} : { bytes }),
+    ...(cliente === undefined ? {} : { cliente }),
+    ...(pavimentos === undefined ? {} : { pavimentos }),
+    ...(pranchas === undefined ? {} : { pranchas }),
+    ...(fixado === undefined ? {} : { fixado }),
+    ...(ultimaVista === undefined ? {} : { ultimaVista }),
+  };
+}
+
+/** Dados opcionais extraídos do documento que está sendo salvo (sem ler nada do disco de novo). */
+export interface DadosDoDocumento {
+  cliente?: string;
+  pavimentos?: number;
+  pranchas?: number;
+}
+
+/**
+ * Extrai os campos do índice a partir do JSON do documento salvo. Texto inválido ou campo ausente fica sem valor
+ * (`undefined`), nunca com um número inventado.
+ */
+export function dadosDoDocumento(texto: string): DadosDoDocumento {
+  let bruto: unknown;
+  try {
+    bruto = JSON.parse(texto);
+  } catch {
+    return {};
+  }
+  if (!bruto || typeof bruto !== 'object') return {};
+  const o = bruto as Record<string, unknown>;
+  const cliente = typeof o.client === 'string' && o.client.trim() ? o.client.trim().slice(0, 200) : undefined;
+  const pavimentos = Array.isArray(o.levels) ? o.levels.length : undefined;
+  const pranchas = Array.isArray(o.sheets) ? o.sheets.length : undefined;
+  return {
+    ...(cliente === undefined ? {} : { cliente }),
+    ...(pavimentos === undefined ? {} : { pavimentos }),
+    ...(pranchas === undefined ? {} : { pranchas }),
+  };
+}
+
+/** Campos opcionais do índice que uma entrada descoberta não traz e devem sobreviver à mesclagem. */
+function opcionaisDe(entrada: ProjetoDaBiblioteca): Partial<ProjetoDaBiblioteca> {
+  return {
+    ...(entrada.cliente === undefined ? {} : { cliente: entrada.cliente }),
+    ...(entrada.pavimentos === undefined ? {} : { pavimentos: entrada.pavimentos }),
+    ...(entrada.pranchas === undefined ? {} : { pranchas: entrada.pranchas }),
+    ...(entrada.fixado === undefined ? {} : { fixado: entrada.fixado }),
+    ...(entrada.ultimaVista === undefined ? {} : { ultimaVista: entrada.ultimaVista }),
+  };
 }
 
 /**
@@ -79,6 +139,7 @@ export function serializarIndice(indice: IndiceBiblioteca): string {
     modificadoEm: p.modificadoEm,
     miniatura: p.miniatura,
     ...(p.bytes === undefined ? {} : { bytes: p.bytes }),
+    ...opcionaisDe(p),
   }));
   return `${JSON.stringify({ versao: VERSAO_INDICE, raiz: indice.raiz, projetos }, null, 1)}\n`;
 }
@@ -107,7 +168,14 @@ export function mesclarDescobertos(indice: IndiceBiblioteca, descobertos: readon
     vistos.add(chave);
     const guardado = porPasta.get(chave);
     const maisNovo = !guardado || (achado.modificadoEm || '') >= (guardado.modificadoEm || '') ? achado : guardado;
-    porPasta.set(chave, { ...maisNovo, miniatura: maisNovo.miniatura ?? guardado?.miniatura ?? null });
+    const antigo = guardado ? opcionaisDe(guardado) : {};
+    const novo = opcionaisDe(maisNovo);
+    porPasta.set(chave, {
+      ...maisNovo,
+      miniatura: maisNovo.miniatura ?? guardado?.miniatura ?? null,
+      ...antigo,
+      ...novo,
+    });
   }
   // Pasta que não foi encontrada na varredura não existe mais no disco.
   for (const chave of [...porPasta.keys()]) if (!vistos.has(chave)) porPasta.delete(chave);

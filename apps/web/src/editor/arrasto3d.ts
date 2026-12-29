@@ -74,6 +74,7 @@ export interface ResultadoMover3D {
   poses: Map<Id, PoseNoPlano>;
   parede?: number;
   vizinho?: string;
+  naoCoube?: boolean;
   colisoes: string[];
 }
 
@@ -174,6 +175,7 @@ export class Arrasto3D {
       poses,
       ...(resultado.parede !== undefined ? { parede: resultado.parede } : {}),
       ...(resultado.vizinho !== undefined ? { vizinho: resultado.vizinho } : {}),
+      ...(resultado.naoCoube ? { naoCoube: true } : {}),
       colisoes: [...resultado.colisoes.moveis],
     };
   }

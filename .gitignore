@@ -22,9 +22,13 @@ desktop/src-tauri/resources/oidn/*.so.*
 desktop/src-tauri/resources/oidn/*.dll
 desktop/src-tauri/resources/oidn/*.dylib
 desktop/src-tauri/resources/oidn/LICENSE.txt
+# HDRI da galeria 0.3.0: copiados/baixados por scripts/preparar-hdri-galeria.mjs (sha256 no manifesto).
+desktop/src-tauri/resources/hdri-galeria/*.hdr
 
 # Configuração local do agente/chat: contém a chave da IA. NUNCA comitar.
 scripts/ia/ponte-local.env
+
+desktop/src-tauri/binaries/hestia-mcp-*
 
 # Cache do Python (validador local das regras do IFC).
 __pycache__/

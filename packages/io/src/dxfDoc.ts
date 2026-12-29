@@ -51,6 +51,8 @@ export interface DxfPolylineEntity {
   dashed?: boolean;
   /** Cor ACI própria da entidade (código 62); ausente = ByLayer. */
   color?: number;
+  /** Espessura de linha própria da entidade, em centésimos de mm (código 370); ausente = a da camada. */
+  lineWeight?: number;
   /** Largura constante (códigos 40 e 41), em unidades do desenho. */
   width?: number;
   /** Arco do segmento que sai de cada vértice (código 42 do VERTEX, `bulge` = tan(θ/4); 0 = reta; positivo = anti-horário); mesmo tamanho de `points`. */
@@ -67,6 +69,8 @@ export interface DxfLineEntity {
   b: DxfPoint;
   /** Cor ACI própria da entidade (código 62); ausente = ByLayer. */
   color?: number;
+  /** Espessura própria, em centésimos de mm (código 370); ausente = a da camada. */
+  lineWeight?: number;
 }
 
 /** Texto (TEXT) de uma linha, já na altura da vista (metros). */
@@ -82,6 +86,8 @@ export interface DxfTextEntity {
   rotation: number;
   /** Centrado no ponto (72 = 1, 73 = 2, com o ponto de alinhamento em 11/21). */
   centered?: boolean;
+  /** Letra em negrito: o texto usa o estilo `Negrito`, que só é gravado quando algum texto o pede. */
+  bold?: boolean;
   /** Cor ACI própria da entidade (código 62); ausente = ByLayer. */
   color?: number;
 }
@@ -105,6 +111,9 @@ export const DXF2000_LINE_WEIGHT_DEFAULT = -3;
 
 /** Traço tracejado do R12/R2000: 0,25 m de traço e 0,125 m de espaço (total 0,375), em unidades do desenho. */
 const DASHED_PATTERN: readonly number[] = [0.25, -0.125];
+
+/** Estilo de texto dos textos em negrito. */
+const BOLD_STYLE = 'Negrito';
 
 /** Coordenadas e medidas com 6 casas (1 µm em metros); zero negativo vira zero. */
 // units-ok: coordenada DXF (formato de máquina)
@@ -265,8 +274,9 @@ export function writeDxf2000(doc: DxfDoc): string {
   }
   tableEnd();
 
-  // STYLE: o Standard que o TEXT sem estilo usa.
-  const style = table('STYLE', 1);
+  // STYLE: o Standard que o TEXT sem estilo usa e, se houver texto em negrito, o estilo dele.
+  const bold = doc.entities.some((e) => e.kind === 'text' && e.bold === true);
+  const style = table('STYLE', bold ? 2 : 1);
   rec(0, 'STYLE');
   rec(5, h());
   rec(330, style);
@@ -281,6 +291,22 @@ export function writeDxf2000(doc: DxfDoc): string {
   rec(42, fmt(0.2));
   rec(3, 'txt');
   rec(4, '');
+  if (bold) {
+    rec(0, 'STYLE');
+    rec(5, h());
+    rec(330, style);
+    rec(100, 'AcDbSymbolTableRecord');
+    rec(100, 'AcDbTextStyleTableRecord');
+    rec(2, BOLD_STYLE);
+    rec(70, 0);
+    rec(40, fmt(0));
+    rec(41, fmt(1));
+    rec(50, fmt(0));
+    rec(71, 0);
+    rec(42, fmt(0.2));
+    rec(3, 'arialbd.ttf');
+    rec(4, '');
+  }
   tableEnd();
 
   for (const name of ['VIEW', 'UCS'] as const) {
@@ -370,6 +396,7 @@ export function writeDxf2000(doc: DxfDoc): string {
       common(h(), 'LWPOLYLINE');
       if (e.color !== undefined) rec(62, e.color);
       if (e.dashed === true) rec(6, 'DASHED');
+      if (e.lineWeight !== undefined) rec(370, e.lineWeight);
       for (const [c, v] of [[100, 'AcDbPolyline'], [90, e.points.length], [70, e.closed === true ? 1 : 0], [38, len(e.elevation)]] as const) rec(c, v);
       for (const p of e.points) { rec(10, len(p.x)); rec(20, len(p.y)); }
     } else if (e.kind === 'polyline') {
@@ -377,6 +404,7 @@ export function writeDxf2000(doc: DxfDoc): string {
       common(handle, 'POLYLINE');
       if (e.color !== undefined) rec(62, e.color);
       if (e.dashed === true) rec(6, 'DASHED');
+      if (e.lineWeight !== undefined) rec(370, e.lineWeight);
       rec(100, 'AcDb2dPolyline');
       rec(66, 1);
       rec(10, len(0));
@@ -415,6 +443,7 @@ export function writeDxf2000(doc: DxfDoc): string {
     } else if (e.kind === 'line') {
       common(h(), 'LINE');
       if (e.color !== undefined) rec(62, e.color);
+      if (e.lineWeight !== undefined) rec(370, e.lineWeight);
       rec(100, 'AcDbLine');
       rec(10, len(e.a.x));
       rec(20, len(e.a.y));
@@ -432,7 +461,7 @@ export function writeDxf2000(doc: DxfDoc): string {
       rec(40, len(e.height));
       rec(1, dxfEscapeText(e.text));
       rec(50, fmt(e.rotation));
-      rec(7, 'Standard');
+      rec(7, e.bold === true ? BOLD_STYLE : 'Standard');
       if (e.centered === true) {
         rec(72, 1);
         rec(11, len(e.at.x));

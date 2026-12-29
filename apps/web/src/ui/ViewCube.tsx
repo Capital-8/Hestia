@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
-import { HOME_VIEW, type ModelScene } from '@hestia/render';
+import { HOME_VIEW, pivoDaOrbita, type ModelScene } from '@hestia/render';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import {
@@ -172,6 +172,8 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
     const onRing = !zoneAt(stage, e) && ringAt(stage, e) !== null;
     const move = (ev: PointerEvent): void => {
       if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) <= DRAG_PX) return;
+      // Mesmo ponto de giro do arrasto na vista: a seleção ou, sem ela, o que está no centro da tela.
+      if (!moved) orbit.iniciarOrbita(pivoDaOrbita(model, useUi.getState().selection, { x: 0, y: 0 }));
       moved = true;
       orbit.orbit(ev.clientX - last.x, onRing ? 0 : ev.clientY - last.y);
       last = { x: ev.clientX, y: ev.clientY };

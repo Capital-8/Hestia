@@ -205,7 +205,6 @@ pub fn build_slab_mesh(center: Vec3, material_id: &str) -> SceneMesh {
         ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
         ([0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [0.0, -1.0, 0.0]),
     ];
-    let half = [hx, hy, hz];
     let mut positions = Vec::new();
     let mut normals = Vec::new();
     let mut uvs = Vec::new();
@@ -302,7 +301,11 @@ pub fn build_studio_scene(
     let key_light = SceneLight {
         id: "studio_key".to_owned(),
         kind: LightKind::Point,
-        position: if matches!(studio, StudioPreset::Dark) { Vec3::new(1.4, -1.8, 2.2) } else { Vec3::new(-1.3, -1.9, 1.8) },
+        position: if matches!(studio, StudioPreset::Dark) {
+            Vec3::new(1.4, -1.8, 2.2)
+        } else {
+            Vec3::new(-1.3, -1.9, 1.8)
+        },
         direction: None,
         color: key_color.to_owned(),
         intensity: key_intensity,
@@ -664,7 +667,10 @@ mod forma_tests {
 
     #[test]
     fn pano_e_placa_ficam_no_quadro_da_camera_e_tem_indices_validos() {
-        for mesh in [build_cloth_mesh(Vec3::new(0.0, 0.0, 0.55), "m"), build_slab_mesh(Vec3::new(0.0, 0.0, 0.55), "m")] {
+        for mesh in [
+            build_cloth_mesh(Vec3::new(0.0, 0.0, 0.55), "m"),
+            build_slab_mesh(Vec3::new(0.0, 0.0, 0.55), "m"),
+        ] {
             assert!(mesh.index_count > 0 && mesh.index_count % 3 == 0);
             assert!(mesh.indices.iter().all(|&i| i < mesh.vertex_count));
             assert_eq!(mesh.positions.len(), mesh.normals.len());
@@ -691,9 +697,19 @@ mod forma_tests {
 
     #[test]
     fn exterior_e_giro_mudam_a_cena() {
-        let mat = |id: &str| -> SceneMaterial { serde_json::from_value(serde_json::json!({ "id": id, "color": "#c89d66", "gloss": 0.4, "opacity": 1.0 })).expect("material") };
+        let mat = |id: &str| -> SceneMaterial {
+            serde_json::from_value(serde_json::json!({ "id": id, "color": "#c89d66", "gloss": 0.4, "opacity": 1.0 })).expect("material")
+        };
         let (a, ca, sa) = build_studio_scene(mat("m"), vec![], StudioPreset::Neutral, PreviewExtras::default());
-        let (b, cb, sb) = build_studio_scene(mat("m"), vec![], StudioPreset::Exterior, PreviewExtras { shape: PreviewShape::Slab, yaw_deg: 45.0 });
+        let (b, cb, sb) = build_studio_scene(
+            mat("m"),
+            vec![],
+            StudioPreset::Exterior,
+            PreviewExtras {
+                shape: PreviewShape::Slab,
+                yaw_deg: 45.0,
+            },
+        );
         assert_ne!(a.entities[0].mesh.as_ref().unwrap().hash, b.entities[0].mesh.as_ref().unwrap().hash);
         assert_ne!(ca.position, cb.position);
         assert_ne!(sa.ground.color, sb.ground.color);

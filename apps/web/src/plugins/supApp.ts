@@ -4,15 +4,23 @@
  */
 import type { WorkerLike } from '@hestia/plugin-api';
 import { pluginRegistry } from './registry.ts';
-import { appDataPort, appModelPort, setPluginInfoResolver } from './appModelPort.ts';
+import { appDataPort, appIdIssuer, appModelPort, setPluginInfoResolver } from './appModelPort.ts';
 import { appActionDeps, registerActions } from './appActionPorts.ts';
+import { hostPorts } from './appPorts.ts';
+import { bytesDaTextura } from './sceneTexturas.ts';
 import { pluginLog } from './pluginLog.ts';
+import { catalogClient, type CatalogClient, type CatalogIndex } from './catalog.ts';
+import { mostrarErroSuplemento } from './supErrors.ts';
 import { setPluginResult } from './pluginResult.ts';
 import { createAppPackageStore } from './supStore.ts';
 import { SupplementRuntime, type SupNotice } from './supRuntime.ts';
 import { useUi } from '../editor/state.ts';
 import { saveBytes } from '../editor/saveBytes.ts';
+import { entregarArquivo } from '../editor/entregarArquivo.ts';
 import { pickFileForImport } from './ioPick.ts';
+import { FsBridge, createAppFsBackend } from './fsBridge.ts';
+import { overlayStore } from './overlayBridge.ts';
+import { createGeometryService } from './geometryService.ts';
 import type { IoOutcome } from './ioBridge.ts';
 import type { BatchOutcome } from './batchPreview.ts';
 import { runPluginCheckAction } from './pluginChecks.ts';
@@ -37,7 +45,10 @@ function ioStatus(o: IoOutcome): void {
     case 'prepared': useUi.setState({ fileMenu: true, status: { key: 'supio_status_prepared', args: { name, n: o.created } } }); return;
     case 'imported': useUi.setState({ status: { key: 'supio_status_imported', args: { name, n: o.created } } }); return;
     case 'cancelled': useUi.setState({ status: { key: 'supio_status_cancelled', args: { name } } }); return;
-    case 'error': useUi.setState({ status: { key: 'supio_status_error', args: { name, detail: o.detail } } }); return;
+    case 'error':
+      useUi.setState({ status: { key: 'supio_status_error', args: { name, detail: o.detail } } });
+      mostrarErroSuplemento(name, o.detail);
+      return;
   }
 }
 
@@ -53,6 +64,14 @@ function batchStatus(o: BatchOutcome): void {
   }
 }
 
+/**
+ * Provedor de bloqueio do catálogo para início/ativação: consulta apenas o índice já aberto na aba Catálogo, sem
+ * buscar a rede. A leitura do índice acontece só ao abrir a aba (ou em "Tentar novamente"/"Atualizar").
+ */
+export function cachedCatalogBlockProvider(client: Pick<CatalogClient, 'indexCache'>): () => Promise<CatalogIndex | null> {
+  return () => Promise.resolve(client.indexCache);
+}
+
 let runtime: SupplementRuntime | null = null;
 
 /** Núcleo único do app (criado na primeira vez que a abertura do app ou a tela de suplementos o pedir). */
@@ -64,8 +83,35 @@ export function supplementRuntime(): SupplementRuntime {
     registry: pluginRegistry,
     model: appModelPort,
     data: appDataPort,
+    // Plataforma (docs/plugins/11): eventos/updaters do modelo (store com subscribeChanges e o mesmo emissor de ids).
+    eventStore: editor.store,
+    modelIssuer: appIdIssuer,
+    // Plataforma: sobreposição efêmera de resultado (`ctx.overlay`, view.overlay) consumida pelo viewport.
+    overlays: overlayStore,
+    // S14: bloqueio do catálogo na ativação e no início do app usa só o índice já aberto na aba Catálogo; nunca busca
+    // a rede fora da aba (abrir a aba, "Tentar novamente" ou "Atualizar").
+    catalogBlockProvider: cachedCatalogBlockProvider(catalogClient),
+    // Plataforma (docs/plugins/11): cena tesselada sob demanda (`ctx.scene` e input `scene` do exportador).
+    scene: {
+      read: () => ({ projectId: hostPorts.scene.projectId(), ...hostPorts.scene.read() }),
+      texture: async (id) => {
+        const chave = typeof id === 'string' ? id : '';
+        if (!chave) return null;
+        const cena = hostPorts.scene.read();
+        const texture = cena.textures.find((t) => t.id === chave);
+        if (!texture) return null;
+        // Hoje o catálogo entrega `uri` https do bucket; bytes baixados pelo app, com teto e timeout.
+        return bytesDaTextura(texture);
+      },
+    },
     actionDeps: appActionDeps,
     registerActions,
+    // Plataforma (docs/plugins/11): `ctx.geometry` (`geometry.query`/`geometry.kernel`). Lê a cena tesselada sob
+    // demanda e o projeto atual (faces paramétricas); o kernel 2D é o de `@hestia/geom`.
+    geometry: createGeometryService({
+      getScene: () => hostPorts.scene.read(),
+      getProject: () => editor.project,
+    }),
     log: pluginLog,
     setInfoResolver: setPluginInfoResolver,
     // Fora do caminho crítico: espera a primeira pintura e um intervalo ocioso (no máximo 2000 ms).
@@ -80,6 +126,19 @@ export function supplementRuntime(): SupplementRuntime {
     },
     deliver: (fileName, bytes) => saveBytes(fileName, bytes),
     pickFile: pickFileForImport,
+    // Plataforma (docs/plugins/11): `ctx.fs` (`io.file`). Navegador usa File System Access ou download (fallback em
+    // memória); desktop usa os comandos Rust `fs_salvar_*` (`.part` + rename atômico).
+    fs: new FsBridge({
+      backend: createAppFsBackend({
+        deliver: async (file) => {
+          const entrega = await entregarArquivo({ nome: file.name, conteudo: file.bytes });
+          if (entrega === 'falhou' || entrega === 'cancelado') throw new Error(`entrega do arquivo: ${entrega}`);
+          return entrega;
+        },
+      }),
+      // O diálogo nativo de salvar mostra o nome do suplemento instalado (nunca um texto vindo do script).
+      pluginName: (id) => runtime?.snapshot().find((r) => r.id === id)?.name,
+    }),
     onIo: ioStatus,
     batch: { version: () => editor.store.version, undo: () => editor.store.undo(), onOutcome: batchStatus },
     runCheck: runPluginCheckAction,
@@ -89,7 +148,10 @@ export function supplementRuntime(): SupplementRuntime {
       text: (t) => txt(t, useI18n.getState().lang),
       message: (key, args) => translate(useI18n.getState().lang, key, args),
     },
-    notify: (n) => useUi.setState({ status: { key: AVISO[n.kind], args: { name: n.pluginName ?? '' } } }),
+    notify: (n) => {
+      useUi.setState({ status: { key: AVISO[n.kind], args: { name: n.pluginName ?? '' } } });
+      if (n.kind === 'handler-error' && n.detail) mostrarErroSuplemento(n.pluginName ?? '', n.detail);
+    },
   });
   return runtime;
 }

@@ -82,7 +82,7 @@ export const FAMILIA_MESA_CADEIRAS: Familia = nova({
   tipoPadrao: 'mesa4',
 });
 
-const M = 'madeira_macica';
+const M = 'comp_carvalho';
 const F = { fita: { n: FITA_PVC }, veio: 'b' as const };
 
 export const FAMILIA_APARADOR: Familia = nova({

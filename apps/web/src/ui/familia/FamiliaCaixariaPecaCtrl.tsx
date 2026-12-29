@@ -1,18 +1,29 @@
 import {
+  ALTURA_MINIMA_FRENTE_GAVETA_MM,
   alterarDivisaoItem,
+  cortesDaFachada,
   definirTampoCaixaria,
   esvaziarNicho,
   encontrarDivisaoPorPecaId,
   encontrarVao,
+  folgaDaFrente,
+  moverCorteFachada,
   preencherVao,
+  retanguloDaParteMm,
+  retanguloFinalDaFrente,
+  sincronizarCaixaria,
+  type Caixaria,
+  type CorteDaFachada,
   type Familia,
+  type FrenteModulo,
+  type MedidasFrentes,
   type ModoDivisao,
   type Peca,
   type PreenchimentoVao,
 } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { Alternar } from '../kit/index.ts';
+import { Alternar, CampoNumero, LinhaCampo } from '../kit/index.ts';
 import { FerragensDoEspaco } from './FamiliaFerragens.tsx';
 import {
   estilosPortaT,
@@ -22,7 +33,87 @@ import {
   MONTAGENS_FRENTE,
 } from './FamiliaCaixariaBase.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
-import { useFamilia } from './familiaStore.ts';
+import { useFamilia, useResolucao } from './familiaStore.ts';
+import { medidasParaGrade, nomeDaParteFachada, nomeDoVao, type MedidasGrade } from './frentesTela.ts';
+
+const TOL_LINHA_MM = 0.5;
+
+/** Id de frente como o compilador o usa nas peças (`cx_frente_<id>`): só letras, números e `_`. */
+function idLimpoDeFrente(id: string): string {
+  return id.replace(/[^a-zA-Z0-9_]/g, '_');
+}
+
+/**
+ * Frente de gavetas dona da peça selecionada (frente ou caixa da gaveta). As peças das frentes guardam em `grupo` o id da
+ * área da fachada; o id `cx_frente_<frente>`/`cx_gav_<frente>_` fica de reserva para peças antigas sem grupo.
+ */
+export function frenteDeGavetaDaPeca(cx: Caixaria | undefined, peca: Pick<Peca, 'id' | 'grupo'>): FrenteModulo | null {
+  const frentes = cx?.frentes?.frentes ?? [];
+  const porGrupo = peca.grupo === undefined
+    ? undefined
+    : frentes.find((f) => f.tipo === 'gavetas' && (f.area.id === peca.grupo || f.id === peca.grupo));
+  if (porGrupo !== undefined) return porGrupo;
+  for (const f of frentes) {
+    if (f.tipo !== 'gavetas') continue;
+    const base = idLimpoDeFrente(f.id);
+    if (peca.id === `cx_frente_${base}` || peca.id.startsWith(`cx_frente_${base}_`) || peca.id.startsWith(`cx_gav_${base}_`)) return f;
+  }
+  return null;
+}
+
+/** Altura (mm) de cada gaveta da frente de fachada, já com a folga entre elas; `null` se a área saiu da grade. */
+export function alturaDaGavetaDaFrente(cx: Caixaria, frente: FrenteModulo, medidas: MedidasFrentes): number | null {
+  const r = retanguloFinalDaFrente(cx, frente, medidas);
+  if (r === null) return null;
+  const n = Math.max(1, Math.round(frente.quantidade ?? 3));
+  return (r.z1 - r.z0 - (n - 1) * folgaDaFrente(frente, cx.frentes)) / n;
+}
+
+/**
+ * Linha de corte que governa a altura da frente: a de cima (limite superior da área) ou, se a frente encosta no topo da
+ * caixa, a de baixo. `null` quando a frente ocupa o móvel inteiro sem corte para mover.
+ */
+export function linhaDeCorteDaFrente(cx: Caixaria, frente: FrenteModulo, medidas: MedidasFrentes): { corte: CorteDaFachada; lado: 'superior' | 'inferior' } | null {
+  const area = retanguloDaParteMm(cx, frente.area, medidas);
+  if (area === null) return null;
+  const cortes = cortesDaFachada(cx, medidas).filter((c) => c.eixo === 'z');
+  const superior = cortes.find((c) => Math.abs(c.posMm - area.z1) <= TOL_LINHA_MM);
+  if (superior !== undefined) return { corte: superior, lado: 'superior' };
+  const inferior = cortes.find((c) => Math.abs(c.posMm - area.z0) <= TOL_LINHA_MM);
+  if (inferior !== undefined) return { corte: inferior, lado: 'inferior' };
+  return null;
+}
+
+/**
+ * Define a altura (mm) de cada gaveta da frente `frenteId`, movendo a linha de corte que limita a área e mantendo a
+ * caixa e a corrediça amarradas à frente. Um passo de desfazer; em erro a família fica intacta.
+ */
+export function definirAlturaDaGaveta(f: Familia, frenteId: string, alturaMm: number, medidas: MedidasFrentes): string | null {
+  const cx = f.caixaria;
+  if (cx === undefined) return 'família sem caixaria';
+  const frente = cx.frentes?.frentes.find((x) => x.id === frenteId);
+  if (frente === undefined) return 'frente não existe';
+  if (frente.tipo !== 'gavetas') return 'a frente não é de gavetas';
+  if (!Number.isFinite(alturaMm) || alturaMm <= 0) return 'altura inválida';
+  const n = Math.max(1, Math.round(frente.quantidade ?? 3));
+  if (alturaMm < ALTURA_MINIMA_FRENTE_GAVETA_MM - TOL_LINHA_MM) {
+    return `cada gaveta precisa de pelo menos ${ALTURA_MINIMA_FRENTE_GAVETA_MM} mm de altura (esta ficaria com ${Math.floor(alturaMm)} mm)`;
+  }
+  const atual = alturaDaGavetaDaFrente(cx, frente, medidas);
+  if (atual === null) return 'a frente está fora da grade';
+  const borda = linhaDeCorteDaFrente(cx, frente, medidas);
+  if (borda === null) return 'não há linha de corte para ajustar a altura desta gaveta';
+  const deltaCelula = (alturaMm - atual) * n;
+  const novaPos = borda.lado === 'superior' ? borda.corte.posMm + deltaCelula : borda.corte.posMm - deltaCelula;
+  const erro = moverCorteFachada(cx, borda.corte.id, novaPos, medidas);
+  if (erro === null) sincronizarCaixaria(f);
+  return erro;
+}
+
+function medidasDaFamilia(familia: Familia, env: Record<string, unknown>): MedidasGrade {
+  const atual = useFamilia.getState().historico.atual;
+  return medidasParaGrade(atual.id === familia.id ? env : {}, familia.parametros ?? []);
+}
 
 const PILLS_RECUO: Array<[number, string]> = [
   [-20, 'Avançar 20'],
@@ -62,6 +153,10 @@ export function EditorPreenchimentoVao({
           {p.estilo === 'giro_n' && (
             <LinhaNumero id="cx-vao-porta-folhas" rotulo={t('famf_porta_quantidade')} valor={p.folhas ?? 3} min={2} max={12}
               onChange={(folhas) => Number.isInteger(folhas) && atualizar({ ...p, folhas })} />
+          )}
+          {p.estilo === 'correr' && (
+            <LinhaNumero id="cx-vao-porta-folhas-correr" rotulo={t('famf_fach_numero_folhas')} valor={p.folhasCorrer ?? 2} min={2} max={8}
+              onChange={(folhasCorrer) => Number.isInteger(folhasCorrer) && atualizar({ ...p, folhasCorrer })} />
           )}
           <LinhaSelect id="cx-vao-porta-mont" rotulo={t('famf_montagem')} valor={p.montagem} opcoes={MONTAGENS_FRENTE} onChange={(montagem) => atualizar({ ...p, montagem })} />
           {p.estilo === 'giro_1' && (
@@ -161,6 +256,7 @@ export function EditorPreenchimentoVao({
 
 export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; peca: Peca }): ReactElement | null {
   const { t } = useT();
+  const res = useResolucao();
   const cx = familia.caixaria;
   if (!cx) return null;
 
@@ -175,7 +271,7 @@ export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; p
 
     return (
       <div className="fam-grp">
-        <div className="fam-gh">{eixo === 'z' ? 'Prateleira interna' : 'Divisória vertical'} ({vaoId})</div>
+        <div className="fam-gh">{t(eixo === 'z' ? 'famf_rb_prateleira' : 'famf_rb_divisoria')} · {nomeDoVao(vaoId, t)}</div>
         <div className="fam-cx-sub">Avanço / Recuo frontal</div>
         <div className="fam-cx-status">{textoRecuo(recuo)}</div>
         <div className="fam-cx-pills">
@@ -224,7 +320,7 @@ export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; p
         />
         <div className="fam-cx-acoes-lin">
           <button type="button" className="fam-bt" onClick={() => useFamilia.getState().set({ sel: null, vaoSel: vaoId })}>
-            Ver vão pai ({vaoId})
+            {t('famf_espaco_pai', { nome: nomeDoVao(vaoId, t) })}
           </button>
         </div>
       </div>
@@ -253,6 +349,36 @@ export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; p
         <EditorPreenchimentoVao vaoId={vaoPreench.vao.id} p={p} />
       </div>
     );
+  }
+
+  const frenteGaveta = frenteDeGavetaDaPeca(cx, peca);
+  if (frenteGaveta !== null) {
+    const medidas = medidasDaFamilia(familia, res.env);
+    const altura = alturaDaGavetaDaFrente(cx, frenteGaveta, medidas);
+    const borda = linhaDeCorteDaFrente(cx, frenteGaveta, medidas);
+    if (altura !== null && borda !== null) {
+      const arredondada = Math.round(altura * 10) / 10;
+      return (
+        <div className="fam-grp">
+          <div className="fam-gh">{t('famf_rb_gavetas')} · {nomeDaParteFachada(cx, frenteGaveta.id, t)}</div>
+          <LinhaCampo id={`cx-gaveta-altura-${frenteGaveta.id}`} rotulo={`${t('famf_altura')} (mm)`}>
+            {(id, desc) => (
+              <CampoNumero
+                id={id}
+                describedBy={desc}
+                decimals={1}
+                min={1}
+                value={arredondada}
+                onCommit={(mm) => {
+                  if (Math.abs(mm - arredondada) < 1e-6) return;
+                  executarPeca('Alterar altura da gaveta', (f) => definirAlturaDaGaveta(f, frenteGaveta.id, mm, medidas));
+                }}
+              />
+            )}
+          </LinhaCampo>
+        </div>
+      );
+    }
   }
 
   return null;

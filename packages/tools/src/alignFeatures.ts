@@ -3,9 +3,9 @@ import { arcFromSagitta, arcLocal, arcPointAt, arcTangentAt, closestOnSegment, d
 import { ceilingOutline, frameOfWall, normalAt, pointAt, tangentAt, toLocal, type WallFrame } from '@hestia/engine';
 import { t as translate, type Lang } from './i18n.ts';
 import {
-  areaPlanOf, beamsOnLevel, columnsOnLevel, coreSpan, footingsOnLevel, isBeam, isCeiling, isColumn, isFloor, isFooting,
-  isGuardaCorpo, isRoof, isSlab, levelRoomSeparators, openingsOfWall, openingType, planAnnotationsOf, projectGrids,
-  wallsOfPlan, type Id, type Project, type StairCurve,
+  areaPlanOf, beamsOnLevel, brisePontoLocal, briseResolvido, columnsOnLevel, coreSpan, footingsOnLevel, pilesOnLevel, isBeam, isBrise,
+  isCeiling, isColumn, isComponent, isEspalhamento, isFloor, isFooting, isPile, isGuardaCorpo, isPlanta, isRoof, isSlab, isTrepadeira, isWall, levelRoomSeparators, openingsOfWall, openingType,
+  planAnnotationsOf, projectGrids, wallsOfPlan, type Id, type Project, type StairCurve,
 } from '@hestia/model';
 import type { EdgeRef } from './ringEdge.ts';
 import { componentCurvesOf, type ComponentPartKey } from './componentEdge.ts';
@@ -16,7 +16,7 @@ import { bordasDeTerreno } from './terrainHandles.ts';
 import { bordasDeRegiao } from './terrainRegionHandles.ts';
 import { bordasDoLote } from './lotHandles.ts';
 import { gridPath } from './gridGeom.ts';
-import { buildBeamFeatures, buildColumnFeatures, buildFootingFeatures } from './structuralAlignFeatures.ts';
+import { buildBeamFeatures, buildColumnFeatures, buildFootingFeatures, buildPileFeatures } from './structuralAlignFeatures.ts';
 import { massFeatures } from './massAlinhar.ts';
 import type { AlignPrefer } from './types.ts';
 import { topFaceFeatures } from './alignTopFeatures.ts';
@@ -38,6 +38,7 @@ export type AlignKind =
   | 'arestaEscada'
   | 'arestaRampa'
   | 'caminhoGuardaCorpo'
+  | 'caminhoBrise'
   | 'arestaMassa'
   | 'linhaGrade'
   | 'linhaDetalhe'
@@ -48,7 +49,11 @@ export type AlignKind =
   | 'faceViga'
   | 'extremidadeViga'
   | 'eixoSapata'
-  | 'faceSapata';
+  | 'faceSapata'
+  | 'eixoComponente'
+  | 'centroPlanta'
+  | 'bordaEspalhamento'
+  | 'eixoVegetacao';
 
 /** Reta de referência: um ponto e uma direção (unitária). */
 export interface AlignLine {
@@ -62,7 +67,8 @@ export interface AlignLine {
  * vizinhos acompanham); `esboco` move a linha do esboço; `nenhum` serve só como referência.
  */
 export type AlignMove =
-  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote'; id: Id }
+  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'estaca' | 'massa' | 'terreno' | 'regiao' | 'lote' | 'componente' | 'planta' | 'espalhamento' | 'trepadeira'; id: Id }
+  | { policy: 'ponto'; target: 'planta'; id: Id; point: Vec2 }
   | { policy: 'ponta'; wallId: Id; end: 'a' | 'b' }
   | { policy: 'pontaViga'; beamId: Id; end: 'a' | 'b' }
   | { policy: 'abertura'; openingId: Id; hostId: Id; anchor: 'inicio' | 'fim' | 'centro'; width: number }
@@ -372,6 +378,33 @@ function stairRampFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidde
   return out;
 }
 
+/** Linha do eixo local X dos componentes de família no nível: o Alinhar translada a instância na perpendicular. */
+function familyComponentFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?: ReadonlySet<Id>, lang: Lang = 'pt'): AlignFeature[] {
+  const tol = TOL_PX * mpp;
+  const out: AlignFeature[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || e.levelId !== levelId || hidden?.has(e.id)) continue;
+    const d = { x: Math.cos(e.rotation), y: Math.sin(e.rotation) };
+    const a = { x: e.x - d.x * 0.75, y: e.y - d.y * 0.75 };
+    const b = { x: e.x + d.x * 0.75, y: e.y + d.y * 0.75 };
+    const distance = segmentDistance(at, a, b);
+    if (distance > tol) continue;
+    out.push(
+      feature(
+        `${e.id}:eixo`,
+        'eixoComponente',
+        translate(lang, 'tl_af_component_axis'),
+        e.id,
+        line(e, d),
+        { policy: 'transladar', target: 'componente', id: e.id },
+        distance,
+        { a, b },
+      ),
+    );
+  }
+  return out;
+}
+
 /**
  * Caminho do guarda-corpo, segmento a segmento. O manual se move (transladar, como uma parede); o hospedado serve de
  * referência, mas não se move sozinho: ele acompanha a escada ou rampa (ADR 0055 §25).
@@ -393,6 +426,28 @@ function railingFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?
         out.push(feature(`${e.id}:gc:${k}:${i}`, 'caminhoGuardaCorpo', translate(lang, 'tl_af_railing'), e.id, line(a, sub(b, a)), move, d, { a, b }));
       }
     });
+  }
+  return out;
+}
+
+/** Traçado e face das ripas do brise em planta: translada como parede ou guarda-corpo manual. */
+function briseFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?: ReadonlySet<Id>, lang: Lang = 'pt'): AlignFeature[] {
+  const tol = TOL_PX * mpp;
+  const out: AlignFeature[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!isBrise(e) || e.levelId !== levelId || hidden?.has(e.id)) continue;
+    const r = briseResolvido(p, e);
+    const segs: Array<{ tag: string; a: Vec2; b: Vec2 }> = [{ tag: 'eixo', a: e.a, b: e.b }];
+    if (Math.abs(r.afastamento) > 1e-6 && r.comprimento > 1e-9) {
+      segs.push({ tag: 'painel', a: brisePontoLocal(e, 0, r.afastamento), b: brisePontoLocal(e, r.comprimento, r.afastamento) });
+    }
+    const move: AlignMove = { policy: 'transladar', target: 'brise', id: e.id };
+    for (const s of segs) {
+      if (degenerate(s.a, s.b)) continue;
+      const d = segmentDistance(at, s.a, s.b);
+      if (d > tol) continue;
+      out.push(feature(`${e.id}:br:${s.tag}`, 'caminhoBrise', translate(lang, 'tl_af_brise'), e.id, line(s.a, sub(s.b, s.a)), move, d, { a: s.a, b: s.b }));
+    }
   }
   return out;
 }
@@ -483,6 +538,46 @@ export function footingFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, 
   return footingsOnLevel(p, levelId).filter(isFooting).flatMap((f) => buildFootingFeatures(p, f, at, mpp, hidden, lang));
 }
 
+/** Feições de estacas isoladas visíveis no nível: eixos e faces. */
+export function pileFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?: ReadonlySet<Id>, lang: Lang = 'pt'): AlignFeature[] {
+  return pilesOnLevel(p, levelId).filter(isPile).flatMap((pl) => buildPileFeatures(p, pl, at, mpp, hidden, lang));
+}
+
+/**
+ * Feições de vegetação (0.3.0): a planta oferece o centro (política de ponto, encosta em qualquer reta de referência);
+ * o espalhamento e a trepadeira oferecem os segmentos do traçado/parede (translada como o brise; a trepadeira leva a
+ * parede hospedeira junto pelo comando `transform`).
+ */
+function vegetacaoFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?: ReadonlySet<Id>, lang: Lang = 'pt'): AlignFeature[] {
+  const tol = TOL_PX * mpp;
+  const out: AlignFeature[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!('levelId' in e) || e.levelId !== levelId || hidden?.has(e.id)) continue;
+    if (isPlanta(e)) {
+      const d = dist(at, e.at);
+      if (d > Math.max(e.copa / 2, tol)) continue;
+      out.push(feature(`${e.id}:centro`, 'centroPlanta', translate(lang, 'tl_af_planta'), e.id, line(e.at, { x: 1, y: 0 }), { policy: 'ponto', target: 'planta', id: e.id, point: e.at }, d));
+    } else if (isEspalhamento(e)) {
+      const segs: Array<[Vec2, Vec2, string]> = [];
+      for (let i = 1; i < e.tracado.length; i++) segs.push([e.tracado[i - 1]!, e.tracado[i]!, String(i)]);
+      if (e.forma === 'regiao' && e.tracado.length > 2) segs.push([e.tracado[e.tracado.length - 1]!, e.tracado[0]!, 'fim']);
+      for (const [a, b, tag] of segs) {
+        if (degenerate(a, b)) continue;
+        const d = segmentDistance(at, a, b);
+        if (d > tol) continue;
+        out.push(feature(`${e.id}:veg:${tag}`, 'bordaEspalhamento', translate(lang, 'tl_af_espalhamento'), e.id, line(a, sub(b, a)), { policy: 'transladar', target: 'espalhamento', id: e.id }, d, { a, b }));
+      }
+    } else if (isTrepadeira(e)) {
+      const w = p.elements[e.hostId];
+      if (!isWall(w) || degenerate(w.a, w.b)) continue;
+      const d = segmentDistance(at, w.a, w.b);
+      if (d > tol) continue;
+      out.push(feature(`${e.id}:veg`, 'eixoVegetacao', translate(lang, 'tl_af_trepadeira'), e.id, line(w.a, sub(w.b, w.a)), { policy: 'transladar', target: 'trepadeira', id: e.id }, d, { a: w.a, b: w.b }));
+    }
+  }
+  return out;
+}
+
 export function alignFeaturesAt(q: AlignQuery): AlignFeature[] {
   // Um predicado de captura vira o conjunto de ocultos uma vez: as funções internas já filtram por conjunto.
   if (q.captura) {
@@ -502,11 +597,14 @@ export function alignFeaturesAt(q: AlignQuery): AlignFeature[] {
   if (top) out.push(...top.features);
   out.push(...ringFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...stairRampFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
-  out.push(...railingFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang), ...bordasDoSitio(q));
+  out.push(...familyComponentFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
+  out.push(...railingFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang), ...briseFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang), ...bordasDoSitio(q));
   out.push(...columnFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...beamFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...footingFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
+  out.push(...pileFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...massFeatures(q.project, q.levelId, q.at, q.metersPerPixel, TOL_PX, q.hidden));
+  out.push(...vegetacaoFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   if (q.referenceOnly) out.push(...referenceLineFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.planId));
   out.push(...draftFeatures(q.draft, q.at, q.metersPerPixel));
   return out.filter((f) => !top?.drop.has(f.key)).sort((a, b) => a.distance - b.distance);

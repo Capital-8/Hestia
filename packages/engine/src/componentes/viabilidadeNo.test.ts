@@ -5,7 +5,7 @@ import { resolverFamilia } from './resolver.ts';
 import { TIPOS_TUBULACAO } from './tiposTubulacao.ts';
 import { COMPRIMENTO_MINIMO_TRECHO, listarProblemasDeViabilidade, verificarViabilidade, type ResultadoViabilidade } from './viabilidadeNo.ts';
 
-const krona = TIPOS_TUBULACAO.find((t) => t.id === 'krona_esgoto')!;
+const krona = TIPOS_TUBULACAO.find((t) => t.id === 'pvc_esgoto')!;
 const familias: Record<string, Familia> = {};
 for (const id of Object.values(krona.regras)) {
   const f = id === '' ? null : familiaDaBiblioteca(id);

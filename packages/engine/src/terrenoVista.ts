@@ -1,4 +1,5 @@
 import type { Id } from '@hestia/model';
+import { recortarPolilinhaX } from './sectionSegmented.ts';
 
 /**
  * Saídas das consultas do terreno (A.5, consultas 160 a 164 e 167) decodificadas para ids do projeto. Nada aqui calcula geometria: só lê as colunas
@@ -123,6 +124,30 @@ export interface LinhaCorteTN {
   papel: PapelCorteTN;
   fechada: boolean;
   pontos: Array<{ s: number; z: number }>;
+}
+
+/** Recorta uma linha do terreno ao trecho local `[0, length]` do plano segmentado (o serviço devolve a reta inteira). */
+export function recortarLinhaTerrenoAoLance(l: LinhaCorteTN, length: number): LinhaCorteTN[] {
+  if (!(length > 1e-9) || l.pontos.length < 2) return [];
+  let dentro = true;
+  for (const q of l.pontos) if (q.s < -1e-9 || q.s > length + 1e-9) { dentro = false; break; }
+  if (dentro) return [l];
+  if (l.papel === 'cortado' && l.pontos.length >= 4) {
+    const topo = l.pontos.slice(0, -2);
+    const baseZ = l.pontos[l.pontos.length - 1]!.z;
+    const out: LinhaCorteTN[] = [];
+    for (const pedaco of recortarPolilinhaX(topo.map((q) => ({ x: q.s, y: q.z })), false, 0, length)) {
+      if (pedaco.pts.length < 2) continue;
+      const pts = pedaco.pts.map((q) => ({ s: q.x, z: q.y }));
+      const first = pts[0]!, last = pts[pts.length - 1]!;
+      out.push({ ...l, pontos: [...pts, { s: last.s, z: baseZ }, { s: first.s, z: baseZ }] });
+    }
+    return out;
+  }
+  const closed = l.fechada && !(Math.abs(l.pontos[0]!.s - l.pontos[l.pontos.length - 1]!.s) < 1e-9 && Math.abs(l.pontos[0]!.z - l.pontos[l.pontos.length - 1]!.z) < 1e-9);
+  return recortarPolilinhaX(l.pontos.map((q) => ({ x: q.s, y: q.z })), closed, 0, length)
+    .filter((p) => p.pts.length >= 2)
+    .map((p) => ({ ...l, fechada: p.closed, pontos: p.pts.map((q) => ({ s: q.x, z: q.y })) }));
 }
 
 /** `linhas` `[terreno_num, papel, fechada, n_pontos]` e `pontos` `[s, z]` de `terreno_corte`. */

@@ -14,6 +14,8 @@ import type {
   EventoTecla,
   JanelaCamera,
 } from './eventos.ts';
+import { MEDICAO_ATIVA } from '../medicao/flag.ts';
+import { sonda, type EventoMedido } from '../medicao/sonda.ts';
 
 export interface OuvinteCamera {
   alvo: AlvoCamera | JanelaCamera;
@@ -42,15 +44,41 @@ export function montarOuvintes(alvo: AlvoCamera, janela: JanelaCamera, dono: Don
     (destino as AlvoCamera).addEventListener(tipo, fn, opcoes);
     ouvintes.push({ alvo: destino, tipo, fn, opcoes });
   };
-  escutar(alvo, 'pointerdown', (e) => dono.aoPonteiroDown(e as EventoPonteiro));
-  escutar(alvo, 'pointermove', (e) => dono.aoPonteiroMove(e as EventoPonteiro));
+  // Medição de atraso (app de teste): vê o evento antes da navegação; sem a variável, sai do pacote.
+  const medir = (e: unknown): void => {
+    if (MEDICAO_ATIVA) sonda.atual?.entrada(e as EventoMedido);
+  };
+  escutar(alvo, 'pointerdown', (e) => {
+    medir(e);
+    dono.aoPonteiroDown(e as EventoPonteiro);
+  });
+  escutar(alvo, 'pointermove', (e) => {
+    medir(e);
+    dono.aoPonteiroMove(e as EventoPonteiro);
+  });
   escutar(alvo, 'pointerup', (e) => dono.aoPonteiroUp(e as EventoPonteiro));
   escutar(alvo, 'pointercancel', () => dono.aoPonteiroUp());
-  escutar(alvo, 'wheel', (e) => dono.aoRoda(e as EventoRoda), { passive: false });
+  escutar(
+    alvo,
+    'wheel',
+    (e) => {
+      medir(e);
+      dono.aoRoda(e as EventoRoda);
+    },
+    { passive: false },
+  );
   escutar(alvo, 'dblclick', (e) => dono.aoDuploClique(e as EventoClique));
   escutar(alvo, 'focus', () => dono.definirFoco(true));
   escutar(alvo, 'blur', () => dono.definirFoco(false));
-  escutar(janela, 'keydown', (e) => dono.aoKeyDown(e as EventoTecla), true);
+  escutar(
+    janela,
+    'keydown',
+    (e) => {
+      medir(e);
+      dono.aoKeyDown(e as EventoTecla);
+    },
+    true,
+  );
   escutar(janela, 'keyup', (e) => dono.aoKeyUp(e as EventoTecla), true);
   escutar(janela, 'blur', () => dono.soltarTudo());
   return ouvintes;
