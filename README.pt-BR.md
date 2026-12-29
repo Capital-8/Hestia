@@ -22,6 +22,15 @@ Modele uma vez e gere plantas, cortes, elevações, quantitativos, pranchas e re
 
 <br>
 
+<table>
+  <tr>
+    <td><a href="https://www.hestiabim.com/#ifc-validado"><img src="docs/imagens/0.3.0/ifc.png" alt="IFC" width="150"></a></td>
+    <td align="left"><b>Exportação IFC4 validada sem erros</b><br>5 de 5 arquivos aprovados no serviço de validação do buildingSMART: 0 erros, 0 avisos<br><a href="https://www.hestiabim.com/#ifc-validado">Ver os relatórios</a></td>
+  </tr>
+</table>
+
+<br>
+
 <img src="docs/imagens/0.2.9/render-dia.jpg" alt="Render arquitetônico diurno no Hestia 0.2.9" width="820">
 
 </div>
@@ -72,7 +81,7 @@ Lista completa nas [notas de versão](docs/releases/v0.3.0.md).
 - **Tipo e instância:** alterar o tipo da família atualiza todas as instâncias nas vistas e quantitativos.
 - **Documentação automática:** plantas de piso, cobertura e área, cortes segmentados, elevações, cotas automáticas e temporárias, identificadores de ambiente, tabelas e pranchas personalizáveis.
 - **Detalhamento estrutural e de instalações:** desenhos de armadura e tabelas de ferros, quadros e rotas elétricas, hidráulica, climatização e preventivo.
-- **Formatos abertos:** exporta IFC4, DXF, PDF vetorial e CSV para manter os dados do projeto livres.
+- **Formatos abertos:** exporta IFC4, DXF, PDF vetorial e CSV para manter os dados do projeto livres. Os cinco arquivos IFC4 da casa de exemplo da 0.3.0 passaram no serviço de validação do buildingSMART sem erros nem avisos. O resultado vale para esses arquivos e não é uma certificação do programa. IFC e buildingSMART são marcas da buildingSMART International.
 - **Interface por abas de ferramentas:** navegador de projeto, paleta de propriedades, ferramentas contextuais de desenho/edição e atalhos configuráveis.
 
 ## Como começar e requisitos

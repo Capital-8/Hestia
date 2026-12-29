@@ -22,6 +22,15 @@ English · [Português](README.pt-BR.md)
 
 <br>
 
+<table>
+  <tr>
+    <td><a href="https://www.hestiabim.com/#ifc-validado"><img src="docs/imagens/0.3.0/ifc.png" alt="IFC" width="150"></a></td>
+    <td align="left"><b>IFC4 export validated with no errors</b><br>5 of 5 files passed the buildingSMART validation service: 0 errors, 0 warnings<br><a href="https://www.hestiabim.com/#ifc-validado">See the reports</a></td>
+  </tr>
+</table>
+
+<br>
+
 <img src="docs/imagens/0.2.9/render-dia.jpg" alt="Daytime architectural render in Hestia 0.2.9" width="820">
 
 </div>
@@ -72,7 +81,7 @@ Full list in the [release notes](docs/releases/v0.3.0.md).
 - **Type and instance parametrization:** editing a family type updates every instance cleanly across all views and schedules.
 - **Automated documentation:** floor, roof and area plans, segmented sections, elevations, automatic and temporary dimensions, room labels, schedules and customizable sheets.
 - **Structural and building systems detailing:** reinforcement drawings and bar schedules, electrical panels and routing, plumbing, HVAC and fire safety.
-- **Open exchange:** exports IFC4, DXF, vector PDF and CSV so projects remain portable.
+- **Open exchange:** exports IFC4, DXF, vector PDF and CSV so projects remain portable. The five IFC4 files of the 0.3.0 sample house passed the buildingSMART validation service with no errors or warnings. This applies to those files and is not a software certification. IFC and buildingSMART are trademarks of buildingSMART International.
 - **Tabbed ribbon workspace:** project browser, property inspector, contextual draw/edit tools, and configurable keyboard shortcuts.
 
 ## Getting started & requirements
