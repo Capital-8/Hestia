@@ -135,6 +135,7 @@ import { ExternalToolsDialog } from './ui/dialogs/ExternalToolsDialog.tsx';
 import { PluginDialog } from './plugins/pluginUi.tsx';
 import { PluginPanels } from './ui/PluginPanel.tsx'; // SUPLEMENTOS (fase H)
 import { PluginErrorToast } from './ui/PluginErrorToast.tsx';
+import { PluginIoProgress } from './ui/PluginIoProgress.tsx';
 import { RemoverSuplementoDialog } from './ui/dialogs/RemoverSuplementoDialog.tsx';
 import { ChatPanel } from './ui/agent/ChatPanel.tsx';
 import { ChatBoundary } from './ui/agent/ChatBoundary.tsx';
@@ -671,6 +672,7 @@ export function App(): ReactElement {
       <StatusBar />
       {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
       <PluginErrorToast />
+      <PluginIoProgress />
       <ChatRuntime />
       <PedidoExterno />
       <Dialogs />

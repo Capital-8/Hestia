@@ -24,6 +24,7 @@ import {
   type FsSaveBeginOptions,
 } from '@hestia/plugin-api/src/fsPort.ts';
 import { pickFile } from './ioPick.ts';
+import type { SavedFile } from './ioBridge.ts';
 
 /** Resultado da entrega do fallback em memória (download/capacidade do artefato). */
 export type FsDeliverResult = 'salvo' | 'cancelado' | 'baixado' | 'falhou' | void;
@@ -40,7 +41,7 @@ export interface FsBackend {
   /** `owner` leva o id e o nome de exibição do suplemento (só o backend nativo usa o nome no diálogo). */
   saveBegin(opts: FsSaveBeginOptions, owner?: { pluginId: string; pluginName?: string }): Promise<string | null>;
   saveChunk(id: string, bytes: Uint8Array): Promise<void>;
-  saveEnd(id: string): Promise<{ name: string }>;
+  saveEnd(id: string): Promise<SavedFile>;
   saveAbort(id: string): Promise<void>;
 }
 
@@ -187,7 +188,7 @@ export function createBrowserFsBackend(opts: BrowserFsBackendOptions = {}): FsBa
       }
       const r = await deliver({ name: s.name, bytes, ...(s.mime ? { mime: s.mime } : {}) });
       if (r === 'falhou' || r === 'cancelado') throw new Error(`entrega do arquivo: ${r}`);
-      return { name: s.name };
+      return { name: s.name, ...(r === 'baixado' ? { downloaded: true } : {}) };
     },
 
     saveAbort: (id) => descartar(id),
@@ -237,7 +238,11 @@ export function createTauriFsBackend(invoke: Invoke, opts: TauriFsBackendOptions
     async saveEnd(id) {
       const r = await invoke('fs_salvar_fim', { id });
       if (typeof r !== 'string' || !r) throw new Error('resposta inválida do desktop (fs_salvar_fim)');
-      return { name: r };
+      // O caminho completo fica só no host: `FsBridge.saveEnd` devolve apenas o nome ao suplemento.
+      const path = await invoke('fs_caminho_salvo', { id }).catch(() => null);
+      return typeof path === 'string' && path
+        ? { name: r, path, reveal: async () => { await invoke('fs_mostrar_na_pasta', { id }); } }
+        : { name: r };
     },
     async saveAbort(id) {
       await invoke('fs_salvar_abortar', { id });
@@ -263,6 +268,22 @@ export function createAppFsBackend(opts: AppFsBackendOptions = {}): FsBackend {
   return createBrowserFsBackend(opts);
 }
 
+/**
+ * Grava um arquivo inteiro pelo mesmo caminho de `ctx.fs`: pergunta o destino quando a plataforma permite.
+ * `null` = o usuário cancelou a escolha. Erro no meio descarta o parcial.
+ */
+export async function saveWholeFile(backend: FsBackend, name: string, bytes: Uint8Array, mime: string, pluginName: string): Promise<SavedFile | null> {
+  const id = await backend.saveBegin({ name, mime }, { pluginId: '', pluginName });
+  if (!id) return null;
+  try {
+    for (let i = 0; i < bytes.byteLength; i += FS_MAX_CHUNK_BYTES) await backend.saveChunk(id, bytes.subarray(i, i + FS_MAX_CHUNK_BYTES));
+    return await backend.saveEnd(id);
+  } catch (e) {
+    await backend.saveAbort(id).catch(() => undefined);
+    throw e;
+  }
+}
+
 // ---- ponte com posse por plugin ----
 
 export interface FsBridgeOptions {
@@ -271,6 +292,8 @@ export interface FsBridgeOptions {
   maxChunkBytes?: number;
   /** Nome de exibição do suplemento (o app liga ao manifesto instalado; nunca vem do script). */
   pluginName?: (pluginId: string) => string | undefined;
+  /** Arquivo gravado pelo suplemento: o host mostra onde ficou. */
+  onSaved?: (pluginId: string, file: SavedFile) => void;
 }
 
 interface BridgeSession {
@@ -362,7 +385,9 @@ export class FsBridge implements FsPort {
     const { id: key, session } = this.owned(pluginId, id);
     this.sessions.delete(key);
     try {
-      return await this.o.backend.saveEnd(session.backendId);
+      const salvo = await this.o.backend.saveEnd(session.backendId);
+      try { this.o.onSaved?.(pluginId, salvo); } catch { /* o aviso não desfaz a gravação */ }
+      return { name: salvo.name };
     } catch (e) {
       try {
         await this.o.backend.saveAbort(session.backendId);

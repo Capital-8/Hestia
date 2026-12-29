@@ -37,9 +37,22 @@ function cleanText(v: string | undefined, max: number): string {
   return v.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+/**
+ * Descrição única do manifesto escrita como "português / inglês": separa os dois idiomas para o formulário. Só separa
+ * quando há exatamente uma barra entre espaços e dois textos de tamanho parecido; senão repete o texto nos dois campos,
+ * que a pessoa ainda pode editar.
+ */
+export function splitBilingual(texto: string): [pt: string, en: string] {
+  const partes = texto.split(' / ').map((s) => s.trim());
+  const [a = '', b = ''] = partes;
+  const parecidos = Math.min(a.length, b.length) >= 15 && Math.max(a.length, b.length) <= 2 * Math.min(a.length, b.length);
+  return partes.length === 2 && parecidos ? [a, b] : [texto, texto];
+}
+
 function infoFromManifest(m: PluginManifestV2): SubmitInfo {
-  const pt = m.i18n?.pt?.description ?? m.description ?? '';
-  const en = m.i18n?.en?.description ?? m.description ?? pt;
+  const [ptJunto, enJunto] = splitBilingual(m.description ?? '');
+  const pt = m.i18n?.pt?.description ?? ptJunto;
+  const en = m.i18n?.en?.description ?? enJunto;
   return {
     id: m.id,
     name: cleanText(m.name, 80),

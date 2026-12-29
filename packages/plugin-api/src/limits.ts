@@ -16,6 +16,12 @@ export interface ScriptLimits {
 export const DEFAULT_SCRIPT_LIMITS: Readonly<ScriptLimits> = { timeoutMs: 2000, memoryMiB: 64, maxCommandsPerAction: 5000 };
 export const MAX_SCRIPT_LIMITS: Readonly<ScriptLimits> = { timeoutMs: 30000, memoryMiB: 256, maxCommandsPerAction: 50000 };
 
+/**
+ * Tempo máximo de um handler de IMPORTAR ou EXPORTAR arquivo, em ms. É fixo do host e não depende de `limits.timeoutMs`:
+ * essas operações mostram andamento e podem ser canceladas pelo usuário, e crescem com o tamanho do projeto.
+ */
+export const IO_HANDLER_TIMEOUT_MS = 10 * 60 * 1000;
+
 /** Tamanho máximo de um lote de comandos: 8 MiB (em bytes, medido pelo JSON). */
 export const MAX_BATCH_BYTES = 8 * 1024 * 1024;
 /** Janela das falhas consecutivas, em ms. */

@@ -267,7 +267,9 @@ pub fn run() {
             arquivos::fs_salvar_iniciar,
             arquivos::fs_salvar_bloco,
             arquivos::fs_salvar_fim,
-            arquivos::fs_salvar_abortar
+            arquivos::fs_salvar_abortar,
+            arquivos::fs_caminho_salvo,
+            arquivos::fs_mostrar_na_pasta
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Hestia");

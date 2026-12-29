@@ -352,3 +352,56 @@ describe('ScriptHost', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('limite e cancelamento por chamada', () => {
+  it('uma chamada com limite próprio passa do teto do manifesto; as outras continuam no teto', async () => {
+    vi.useFakeTimers();
+    try {
+      const { host } = make('', { worker: hungWorker, limits: { timeoutMs: 1000 } });
+      let fim: unknown = null;
+      const longa = host.call('x', [], { timeoutMs: 60_000 }).catch((e: unknown) => { fim = e; });
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(fim).toBeNull();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await longa;
+      expect(fim).toMatchObject({ code: 'timeout', message: 'tempo esgotado (60000 ms)' });
+
+      const curta = host.call('x').catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(await curta).toMatchObject({ code: 'timeout', message: 'tempo esgotado (1000 ms)' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancelar encerra o Worker, não conta como falha e a próxima chamada funciona', async () => {
+    let n = 0;
+    const { host, failed, created } = make('export const ok = () => 7;', { worker: () => (n++ < 4 ? hungWorker() : inMemoryWorker()) });
+    for (let i = 0; i < 4; i += 1) {
+      const c = new AbortController();
+      const p = host.call('x', [], { signal: c.signal });
+      await vi.waitFor(() => expect(host.state).toBe('running'));
+      c.abort();
+      await expect(p).rejects.toMatchObject({ code: 'cancelled' });
+      expect((created[i] as { terminated?: boolean }).terminated).toBe(true);
+    }
+    expect(failed).not.toHaveBeenCalled();
+    expect(await host.call('ok')).toBe(7);
+  });
+
+  it('cancelar uma chamada na fila responde na hora e não derruba a que está rodando', async () => {
+    let soltar = (): void => undefined;
+    const espera = new Promise<void>((r) => { soltar = r; });
+    const { host, created } = make("export const lenta = async (ctx) => { await ctx.model.read(); return 'fim'; }; export const outra = () => 'nunca';", {
+      grants: ['model.read'], ports: { modelRead: async () => { await espera; return {}; } },
+    });
+    const primeira = host.call('lenta');
+    const c = new AbortController();
+    const segunda = host.call('outra', [], { signal: c.signal });
+    c.abort();
+    await expect(segunda).rejects.toMatchObject({ code: 'cancelled' });
+    soltar();
+    expect(await primeira).toBe('fim');
+    expect(created).toHaveLength(1);
+  });
+});

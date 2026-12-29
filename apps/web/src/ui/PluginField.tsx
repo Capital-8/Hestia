@@ -3,7 +3,9 @@ import type { DialogField, FieldErrorCode, FieldValue, PluginText } from '@hesti
 import type { ResolvedUnits } from '@hestia/model';
 import { useT, type Lang } from '../editor/i18n.ts';
 import { fieldToText, fieldUnitSymbol, textToField } from '../plugins/fieldUnits.ts';
+import { Alternar, LinhaCampo, Lista } from './kit/index.ts';
 import { txt } from './ribbon/model.ts';
+import './PluginPanel.css';
 
 /**
  * Campo de entrada declarativo de suplemento (spec 08 §4, fase H): número, texto, seleção, caixa de marcação, comprimento
@@ -27,31 +29,41 @@ export function PluginField({ f, value, units, lang, error, onChange }: {
     : error === 'above_max' ? t('supui_field_max', { max: shown(f, f.max, units) })
     : error === 'text_too_long' ? t('supui_field_text_long', { max: 200 })
     : error === 'bad_option' ? t('supui_field_option') : t('supui_field_invalid');
-  const note = msg ? <span className="plugin-field-error" role="alert">{msg}</span> : null;
+  const erro = msg ?? undefined;
 
   if (f.type === 'bool') {
-    return <label className="field"><input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} /> {label}{note}</label>;
+    // Caixa e texto juntos, na coluna do controle, como nas janelas do app.
+    return (
+      <div className="kit-linha">
+        <div className="plugin-field-check"><Alternar checked={value === true} onChange={onChange}>{label}</Alternar></div>
+        {msg ? <div className="kit-linha-msg kit-erro" role="alert">{msg}</div> : null}
+      </div>
+    );
   }
   if (f.type === 'choice') {
     return (
-      <label className="field">{label}
-        <select value={String(value)} onChange={(e) => onChange(e.target.value)}>{(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
-        {note}
-      </label>
+      <LinhaCampo rotulo={label} erro={erro}>
+        {(id) => <Lista id={id} value={String(value)} opcoes={(f.options ?? []).map((o) => ({ valor: o, rotulo: o }))} onChange={onChange} />}
+      </LinhaCampo>
     );
   }
   if (f.type === 'text') {
-    return <label className="field">{label}<input type="text" value={String(value)} maxLength={200} onChange={(e) => onChange(e.target.value)} />{note}</label>;
+    return (
+      <LinhaCampo rotulo={label} erro={erro}>
+        {(id, desc) => <input id={id} aria-describedby={desc} className="input wide" type="text" value={String(value)} maxLength={200} onChange={(e) => onChange(e.target.value)} />}
+      </LinhaCampo>
+    );
   }
   const un = fieldUnitSymbol(f, units);
   return (
-    <label className="field">{label}{un ? ` (${un})` : ''}
-      <input
-        type="text" inputMode="decimal" value={text} aria-invalid={error !== undefined}
-        onChange={(e) => { setText(e.target.value); onChange(textToField(f, e.target.value, units) ?? undefined); }}
-      />
-      {note}
-    </label>
+    <LinhaCampo rotulo={label} erro={erro} {...(un ? { unidade: un } : {})}>
+      {(id, desc) => (
+        <input
+          id={id} aria-describedby={desc} className="input" type="text" inputMode="decimal" value={text} aria-invalid={error !== undefined}
+          onChange={(e) => { setText(e.target.value); onChange(textToField(f, e.target.value, units) ?? undefined); }}
+        />
+      )}
+    </LinhaCampo>
   );
 }
 

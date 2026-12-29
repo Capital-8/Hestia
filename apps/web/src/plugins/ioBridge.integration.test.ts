@@ -72,7 +72,7 @@ function novoCtx(scene?: { read(): unknown; texture?(id: string): unknown }): Ct
     setInfoResolver: setPluginInfoResolver,
     defer: (fn) => fn(),
     notify: (n) => notices.push(n),
-    deliver: async (name, bytes, mime) => { entregues.push({ name, text: new TextDecoder().decode(bytes), mime }); return `salvo ${name}`; },
+    deliver: async (name, bytes, mime) => { entregues.push({ name, text: new TextDecoder().decode(bytes), mime }); return { name }; },
     onIo: (o) => outcomes.push(o),
   });
   const c: Ctx = { rt, store, entregues, outcomes, notices, detach: rt.attachExecutor() };

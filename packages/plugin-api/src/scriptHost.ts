@@ -130,7 +130,15 @@ export interface ScriptJobHooks {
   finish(jobId: string, ok: boolean, value: unknown, error: string | undefined): void;
 }
 
-export type ScriptErrorCode = 'timeout' | 'memory' | 'script_error' | 'load_failed' | 'failed' | 'stopped' | 'worker_error';
+export type ScriptErrorCode = 'timeout' | 'memory' | 'script_error' | 'load_failed' | 'failed' | 'stopped' | 'worker_error' | 'cancelled';
+
+/** Opções de UMA chamada: só o host as define, nunca o script nem o manifesto. */
+export interface ScriptCallOptions {
+  /** Tempo máximo desta chamada, em ms (padrão: `limits.timeoutMs`). */
+  timeoutMs?: number;
+  /** Cancelamento pelo usuário: rejeita com `cancelled` e encerra o Worker se a chamada já estiver rodando. */
+  signal?: AbortSignal;
+}
 
 /** Erro de chamada ao script. Nunca escapa do carregador. */
 export class ScriptError extends Error {
@@ -221,6 +229,8 @@ interface Active {
   resolve: (v: unknown) => void;
   reject: (e: ScriptError) => void;
   timer: ReturnType<typeof setTimeout> | undefined;
+  /** Tempo máximo desta chamada, em ms. */
+  limite: number;
   /** Início do trecho de tempo contado atual (ms) e saldo restante. */
   startedAt: number;
   remaining: number;
@@ -250,11 +260,20 @@ export class ScriptHost {
   }
 
   /** Chama uma função exportada pelo script. Chamadas são serializadas (uma de cada vez). Rejeita com `ScriptError`. */
-  call(handler: string, args: unknown[] = []): Promise<unknown> {
-    const run = (): Promise<unknown> => this.callNow(handler, args);
+  call(handler: string, args: unknown[] = [], opts: ScriptCallOptions = {}): Promise<unknown> {
+    const run = (): Promise<unknown> => this.callNow(handler, args, opts);
     const p = this.queue.then(run, run);
     this.queue = p.catch(() => undefined);
-    return p;
+    const { signal } = opts;
+    if (!signal) return p;
+    // O cancelamento responde na hora, mesmo com a chamada ainda esperando a vez na fila.
+    return new Promise((resolve, reject) => {
+      const abortar = (): void => reject(cancelado());
+      if (signal.aborted) abortar();
+      else signal.addEventListener('abort', abortar, { once: true });
+      const soltar = (): void => signal.removeEventListener('abort', abortar);
+      p.then((v) => { soltar(); resolve(v); }, (e: unknown) => { soltar(); reject(e); });
+    });
   }
 
   /** Encerra o Worker e recusa novas chamadas (desativar/desinstalar). */
@@ -298,7 +317,8 @@ export class ScriptHost {
     }
   }
 
-  private async callNow(handler: string, args: unknown[]): Promise<unknown> {
+  private async callNow(handler: string, args: unknown[], opts: ScriptCallOptions = {}): Promise<unknown> {
+    if (opts.signal?.aborted) throw cancelado();
     if (this._state === 'failed') throw new ScriptError('failed', 'suplemento em estado falhou');
     if (this._state === 'stopped') throw new ScriptError('stopped', 'suplemento desativado');
     if (approxBytes(args) > this.o.limits.memoryMiB * MIB) throw this.fail(new ScriptError('memory', 'argumentos acima do limite de memória'));
@@ -309,6 +329,9 @@ export class ScriptHost {
     }
     const w = this.worker;
     if (!w) throw new ScriptError('stopped', 'suplemento desativado');
+    if (opts.signal?.aborted) throw cancelado();
+    const limite = opts.timeoutMs ?? this.o.limits.timeoutMs;
+    let soltar = (): void => undefined;
     this._state = 'running';
     return new Promise<unknown>((resolve, reject) => {
       const id = this.nextId++;
@@ -318,20 +341,34 @@ export class ScriptHost {
         reject: (e) => reject(e),
         timer: undefined,
         startedAt: this.now(),
-        remaining: this.o.limits.timeoutMs,
+        limite,
+        remaining: limite,
         portsInFlight: 0,
       };
       this.active = act;
+      if (opts.signal) {
+        const { signal } = opts;
+        const abortar = (): void => { if (this.active === act) this.killWorker(cancelado()); };
+        signal.addEventListener('abort', abortar, { once: true });
+        soltar = () => signal.removeEventListener('abort', abortar);
+      }
       this.armTimer(act);
       w.postMessage({ t: 'call', id, handler, args } satisfies HostToWorker);
     }).then(
       (v) => {
+        soltar();
         this.active = null;
         if (this._state === 'running') this._state = 'idle';
         return v;
       },
       (e: unknown) => {
+        soltar();
         this.active = null;
+        // Cancelar é escolha do usuário: não conta como falha do suplemento.
+        if (e instanceof ScriptError && e.code === 'cancelled') {
+          if (this._state === 'running') this._state = 'idle';
+          throw e;
+        }
         throw e instanceof ScriptError && (e.code === 'stopped' || e.code === 'failed') ? e : this.fail(e as ScriptError);
       },
     );
@@ -340,7 +377,7 @@ export class ScriptHost {
   private armTimer(act: Active): void {
     act.startedAt = this.now();
     act.timer = setTimeout(() => {
-      this.killWorker(new ScriptError('timeout', `tempo esgotado (${this.o.limits.timeoutMs} ms)`));
+      this.killWorker(new ScriptError('timeout', `tempo esgotado (${act.limite} ms)`));
     }, Math.max(1, act.remaining));
   }
 
@@ -743,6 +780,8 @@ export class ScriptHost {
     return err;
   }
 }
+
+const cancelado = (): ScriptError => new ScriptError('cancelled', 'cancelado pelo usuário');
 
 function errMsg(e: unknown): string {
   if (typeof e === 'object' && e !== null && 'message' in e) return String((e as { message: unknown }).message).slice(0, 200);

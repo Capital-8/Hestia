@@ -7,7 +7,7 @@
  * branca, atomicidade, UM passo de desfazer) e só depois de prévia e confirmação do usuário; erro de handler vira
  * resultado `error` + registro, nunca exceção para o app.
  */
-import type { ContributionRegistry, ModelPort, PluginAction, RehearsalResult } from '@hestia/plugin-api';
+import { IO_HANDLER_TIMEOUT_MS, type ContributionRegistry, type ModelPort, type PluginAction, type RehearsalResult, type ScriptCallOptions } from '@hestia/plugin-api';
 import {
   PluginIoError, checkImportFile, deepFreeze, parseExportResult, parseImportResult, previewCommands, renderTemplate,
   type ImportPreview, toExportBytes,
@@ -25,29 +25,50 @@ export interface PendingImport {
   report?: string;
 }
 
+/** Operação de arquivo em andamento (janela com o tempo decorrido e Cancelar). */
+export interface IoProgress {
+  pluginName: string;
+  kind: 'export' | 'import';
+  /** Relógio do host no início, em ms. */
+  startedAt: number;
+  cancel: () => void;
+}
+
+/** Arquivo já entregue ao usuário. `path` e `reveal` só existem no app de mesa e nunca chegam ao suplemento. */
+export interface SavedFile {
+  name: string;
+  path?: string;
+  /** Abre a pasta do arquivo no sistema. */
+  reveal?: () => Promise<void>;
+  /** O navegador baixou o arquivo na pasta de downloads, sem perguntar o destino. */
+  downloaded?: boolean;
+}
+
 export type IoOutcome =
-  | { kind: 'exported'; pluginName: string; fileName: string; text: string }
+  | { kind: 'exported'; pluginName: string; fileName: string; file: SavedFile }
   | { kind: 'prepared'; pluginName: string; created: number }
   | { kind: 'imported'; pluginName: string; created: number; applied: number }
-  | { kind: 'cancelled'; pluginName: string }
+  | { kind: 'cancelled'; pluginName: string; operation: 'export' | 'import' }
   /** `code`: `io_*` do contrato, `handler`, `denied`, `unknown`, `busy` ou `apply` (lote recusado pela porta de escrita). */
   | { kind: 'error'; pluginName: string; code: string; detail: string };
 
 export interface IoBridgeDeps {
   registry: ContributionRegistry;
   /** Chama um handler do suplemento (rejeita com `ScriptError`). */
-  call: (pluginId: string, handler: string, args: unknown[]) => Promise<unknown>;
+  call: (pluginId: string, handler: string, args: unknown[], opts?: ScriptCallOptions) => Promise<unknown>;
   model: ModelPort;
   /**
    * Plataforma (docs/plugins/11): cena tesselada sob demanda. Só é chamada/entregue ao handler quando o suplemento tem
    * `scene.read` concedida; o host congela a cópia antes de entregar.
    */
   scene?: () => unknown | Promise<unknown>;
-  /** Entrega o arquivo (download no navegador, salvar no desktop) e devolve a frase de status. */
-  deliver: (fileName: string, bytes: Uint8Array, mime: string) => Promise<string>;
+  /** Entrega o arquivo (pergunta o destino quando a plataforma permite). `null` = o usuário cancelou a escolha. */
+  deliver: (fileName: string, bytes: Uint8Array, mime: string, pluginName: string) => Promise<SavedFile | null>;
   /** Nome de exibição do suplemento (padrão: o id). */
   nameOf?: (pluginId: string) => string;
   log?: (pluginId: string, level: 'info' | 'warn' | 'error', text: string) => void;
+  /** Trabalho do suplemento em andamento (`null` = terminou). */
+  onProgress?: (p: IoProgress | null) => void;
   /** Resultado de cada operação (barra de estado). */
   onOutcome?: (o: IoOutcome) => void;
   /** Falha de handler (para o aviso geral de "suplemento falhou nesta ação") e o motivo, quando houver. */
@@ -76,6 +97,11 @@ export class IoBridge {
   /** Foto estável da importação pendente (muda de referência só quando ela muda). */
   snapshot = (): PendingImport | null => this.snap;
 
+  /** Avisa a interface do início e do fim do trabalho do suplemento (some ao escolher o destino). */
+  private setProgress(p: IoProgress | null): void {
+    try { this.d.onProgress?.(p); } catch { /* aviso falho não vira erro */ }
+  }
+
   private setPending(p: { info: PendingImport; commands: unknown[] } | null): void {
     this.pending = p;
     this.snap = p ? p.info : null;
@@ -98,6 +124,7 @@ export class IoBridge {
   }
 
   private errOf(pluginId: string, e: unknown, handler: boolean): IoOutcome {
+    if (e instanceof HandlerFailure && e.cancelled) return this.out({ kind: 'cancelled', pluginName: this.name(pluginId), operation: e.operation });
     if (e instanceof PluginIoError) return this.fail(pluginId, `io_${e.code}`, e.message);
     const code = (e as { code?: string }).code;
     return this.fail(pluginId, handler ? 'handler' : (code ?? 'unknown'), e instanceof Error ? e.message : String(e), handler);
@@ -124,13 +151,14 @@ export class IoBridge {
         if (this.d.scene && this.d.registry.isGranted(pluginId, SCENE_READ)) {
           input.scene = deepFreeze(await this.d.scene());
         }
-        const value = await this.callHandler(pluginId, x.handler, [input]);
+        const value = await this.callHandler(pluginId, x.handler, [input], 'export');
         file = parseExportResult(value, x.extension, base);
       } else return this.fail(pluginId, 'unknown', 'exportador sem handler nem template');
       toExportBytes(file.bytes);
-      const text = await this.d.deliver(file.name, file.bytes, x.mime);
-      this.d.log?.(pluginId, 'info', `exportou ${file.name} (${file.bytes.byteLength} bytes)`);
-      return this.out({ kind: 'exported', pluginName: this.name(pluginId), fileName: file.name, text });
+      const saved = await this.d.deliver(file.name, file.bytes, x.mime, this.name(pluginId));
+      if (!saved) return this.out({ kind: 'cancelled', pluginName: this.name(pluginId), operation: 'export' });
+      this.d.log?.(pluginId, 'info', `exportou ${saved.name} (${file.bytes.byteLength} bytes)`);
+      return this.out({ kind: 'exported', pluginName: this.name(pluginId), fileName: saved.name, file: saved });
     } catch (e) {
       return this.errOf(pluginId, e, e instanceof HandlerFailure);
     } finally {
@@ -152,7 +180,7 @@ export class IoBridge {
       checkImportFile(file.name, file.bytes.byteLength, imp.extensions);
       // O handler recebe uma CÓPIA dos bytes como ArrayBuffer (o original do usuário não é transferido).
       const copy = file.bytes.slice().buffer;
-      const value = await this.callHandler(pluginId, imp.handler, [{ name: file.name, bytes: copy }]);
+      const value = await this.callHandler(pluginId, imp.handler, [{ name: file.name, bytes: copy }], 'import');
       const batch = parseImportResult(value);
       const preview = previewCommands(batch.commands);
       let rehearsal: RehearsalResult | undefined;
@@ -188,7 +216,7 @@ export class IoBridge {
     const p = this.pending;
     if (!p) return null;
     this.setPending(null);
-    return this.out({ kind: 'cancelled', pluginName: p.info.pluginName });
+    return this.out({ kind: 'cancelled', pluginName: p.info.pluginName, operation: 'import' });
   }
 
   // ---- ações (menu, faixa, busca de comandos) ----
@@ -207,19 +235,27 @@ export class IoBridge {
     return Promise.resolve(null);
   }
 
-  private async callHandler(pluginId: string, handler: string, args: unknown[]): Promise<unknown> {
+  private async callHandler(pluginId: string, handler: string, args: unknown[], operation: 'export' | 'import'): Promise<unknown> {
+    const abort = new AbortController();
+    this.setProgress({ pluginName: this.name(pluginId), kind: operation, startedAt: Date.now(), cancel: () => abort.abort() });
     try {
-      return await this.d.call(pluginId, handler, args);
+      return await this.d.call(pluginId, handler, args, { timeoutMs: IO_HANDLER_TIMEOUT_MS, signal: abort.signal });
     } catch (e) {
-      throw new HandlerFailure(e);
+      throw new HandlerFailure(e, operation);
+    } finally {
+      this.setProgress(null);
     }
   }
 }
 
 /** Marca erro que veio do handler do suplemento (diferente de erro de validação do host). */
 class HandlerFailure extends Error {
-  constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause));
+  readonly cancelled: boolean;
+  constructor(cause: unknown, readonly operation: 'export' | 'import') {
+    super((cause as { code?: string } | null)?.code === 'timeout'
+      ? `passou de ${IO_HANDLER_TIMEOUT_MS / 60000} minutos e foi interrompido`
+      : cause instanceof Error ? cause.message : String(cause));
+    this.cancelled = (cause as { code?: string } | null)?.code === 'cancelled';
     this.name = 'HandlerFailure';
   }
 }

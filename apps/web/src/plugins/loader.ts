@@ -17,6 +17,7 @@ import {
   type ScriptJobHooks,
   type ScriptPorts,
   type WorkerLike,
+  type ScriptCallOptions,
 } from '@hestia/plugin-api';
 import type { InstalledPackage, PackageStore } from './installer.ts';
 import type { PluginLog } from './pluginLog.ts';
@@ -196,10 +197,10 @@ export class PluginLoader {
   }
 
   /** Chama uma função do script ativo. Rejeita com `ScriptError`; falha do script nunca derruba o app. */
-  async call(id: string, handler: string, args: unknown[] = []): Promise<unknown> {
+  async call(id: string, handler: string, args: unknown[] = [], opts?: ScriptCallOptions): Promise<unknown> {
     const host = this.running.get(id)?.host;
     if (!host || this.states.get(id) !== 'active') throw new ScriptError('stopped', 'suplemento não está ativo');
-    return host.call(handler, args);
+    return host.call(handler, args, opts);
   }
 
   /** Entrega um evento de modelo ao Worker do plugin (usado pelo broker); null se não houver host ativo. */

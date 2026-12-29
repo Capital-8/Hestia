@@ -26,7 +26,7 @@ import type { ActionDef } from '@hestia/action-api';
 import type { PluginInfo } from './appModelPort.ts';
 import { contributedActionDefs, scriptActionPorts, type PluginActionDeps } from './actionPorts.ts'; // ADR 0060
 import { BatchPreview, type BatchOutcome } from './batchPreview.ts'; // SUPLEMENTOS (fase I)
-import { IoBridge, type IoOutcome } from './ioBridge.ts';
+import { IoBridge, type IoBridgeDeps, type IoOutcome } from './ioBridge.ts';
 import { Installer, type InstallResult, type PackageStore } from './installer.ts';
 import { PluginLoader, type SupState } from './loader.ts';
 import { PluginLog } from './pluginLog.ts';
@@ -74,6 +74,8 @@ export interface HandlerResult {
   pluginName: string;
   title?: PluginText;
   message: PluginText;
+  /** Relógio do host no início da ação, em ms (liga o resultado ao arquivo que ela gravou). */
+  startedAt?: number;
 }
 
 /** Avisos para a barra de estado (a interface traduz pelo dicionário). */
@@ -117,12 +119,14 @@ export interface SupplementRuntimeOptions {
   defer?: (fn: () => void) => void;
   showResult?: (r: HandlerResult) => void;
   notify?: (n: SupNotice) => void;
-  /** Fase F: entrega o arquivo exportado (download/salvar) e devolve a frase de status. Ausente = exportar falha. */
-  deliver?: (fileName: string, bytes: Uint8Array, mime: string) => Promise<string>;
+  /** Fase F: entrega o arquivo exportado (`null` = destino cancelado). Ausente = exportar falha. */
+  deliver?: IoBridgeDeps['deliver'];
   /** Fase F: seletor de arquivo da interface, para a ação `importer` (faixa/busca). */
   pickFile?: (extensions: readonly string[]) => Promise<{ name: string; bytes: Uint8Array } | null>;
   /** Fase F: resultado de cada importação/exportação (barra de estado). */
   onIo?: (o: IoOutcome) => void;
+  /** Importação/exportação em andamento, para a janela com Cancelar. */
+  onIoProgress?: IoBridgeDeps['onProgress'];
   /** Ação `check` (fase E): reavalia a verificação e avisa o resultado. Ligado pelo app (`supApp.ts`). */
   runCheck?: (pluginId: string, checkId: string) => void;
   /** Fase H: liga as ferramentas interativas ao editor e traduz os textos delas. Ausente = ferramenta vira `unsupported`. */
@@ -267,13 +271,14 @@ export class SupplementRuntime {
     });
     this.io = new IoBridge({
       registry: o.registry,
-      call: (id, handler, args) => this.loader.call(id, handler, args),
+      call: (id, handler, args, opts) => this.loader.call(id, handler, args, opts),
       model: o.model,
       ...(o.scene ? { scene: () => o.scene!.read() } : {}),
       deliver: o.deliver ?? (() => Promise.reject(new Error('entrega de arquivo indisponível'))),
       nameOf: (id) => this.infos.get(id)?.name ?? id,
       log: (id, level, text) => this.log.append(id, level, text),
       ...(o.onIo ? { onOutcome: o.onIo } : {}),
+      ...(o.onIoProgress ? { onProgress: o.onIoProgress } : {}),
       onHandlerError: (id, detail) => this.o.notify?.({ kind: 'handler-error', pluginName: this.infos.get(id)?.name ?? id, ...(detail ? { detail } : {}) }),
     });
     const b = o.batch;
@@ -584,12 +589,13 @@ export class SupplementRuntime {
   /** Chama o handler do script. Nunca lança: falha vira aviso e log, e o app segue. */
   async runHandler(pluginId: string, handler: string, values?: Record<string, unknown>): Promise<{ ok: true; value: unknown } | { ok: false; code: string; message: string }> {
     const name = this.infos.get(pluginId)?.name ?? pluginId;
+    const startedAt = Date.now();
     try {
       const value = await this.loader.call(pluginId, handler, values ? [values] : []);
       // Proposta de lote (suplemento de IA): vira prévia confirmável; nada é aplicado sem o clique do usuário.
       if (this.batch?.offer(pluginId, name, value)) return { ok: true, value };
       const res = formatHandlerResult(value);
-      if (res) this.o.showResult?.({ pluginId, pluginName: name, ...res });
+      if (res) this.o.showResult?.({ pluginId, pluginName: name, startedAt, ...res });
       return { ok: true, value };
     } catch (e) {
       const code = (e as { code?: string }).code ?? 'error';

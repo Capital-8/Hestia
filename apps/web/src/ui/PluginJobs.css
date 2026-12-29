@@ -42,3 +42,6 @@
 @media (max-width: 700px) {
   .pj-pop { position: fixed; left: 16px; right: 16px; bottom: 34px; width: auto; }
 }
+
+/* Janela de andamento de importar/exportar (PluginIoProgress). */
+.pj-io { display: flex; align-items: center; gap: 8px; margin: 0; }

@@ -11,14 +11,13 @@ import { bytesDaTextura } from './sceneTexturas.ts';
 import { pluginLog } from './pluginLog.ts';
 import { catalogClient, type CatalogClient, type CatalogIndex } from './catalog.ts';
 import { mostrarErroSuplemento } from './supErrors.ts';
-import { setPluginResult } from './pluginResult.ts';
+import { rememberSaved, setPluginIoProgress, setPluginResult, withSaved } from './pluginResult.ts';
 import { createAppPackageStore } from './supStore.ts';
 import { SupplementRuntime, type SupNotice } from './supRuntime.ts';
 import { useUi } from '../editor/state.ts';
-import { saveBytes } from '../editor/saveBytes.ts';
 import { entregarArquivo } from '../editor/entregarArquivo.ts';
 import { pickFileForImport } from './ioPick.ts';
-import { FsBridge, createAppFsBackend } from './fsBridge.ts';
+import { FsBridge, createAppFsBackend, saveWholeFile } from './fsBridge.ts';
 import { overlayStore } from './overlayBridge.ts';
 import { createGeometryService } from './geometryService.ts';
 import type { IoOutcome } from './ioBridge.ts';
@@ -41,10 +40,21 @@ const AVISO: Record<SupNotice['kind'], 'sup_status_handler_error' | 'sup_status_
 function ioStatus(o: IoOutcome): void {
   const name = o.pluginName;
   switch (o.kind) {
-    case 'exported': useUi.setState({ status: o.text }); return;
+    case 'exported': {
+      const lang = useI18n.getState().lang;
+      const args = { file: o.fileName };
+      setPluginResult({
+        pluginId: '', pluginName: name,
+        title: translate(lang, 'supio_export_done'),
+        message: translate(lang, o.file.downloaded ? 'supio_export_downloaded' : 'supio_export_saved', args),
+        saved: o.file,
+      });
+      useUi.setState({ dialog: 'pluginResult', dialogArg: null, status: { key: o.file.downloaded ? 'supio_export_downloaded' : 'supio_export_saved', args } });
+      return;
+    }
     case 'prepared': useUi.setState({ fileMenu: true, status: { key: 'supio_status_prepared', args: { name, n: o.created } } }); return;
     case 'imported': useUi.setState({ status: { key: 'supio_status_imported', args: { name, n: o.created } } }); return;
-    case 'cancelled': useUi.setState({ status: { key: 'supio_status_cancelled', args: { name } } }); return;
+    case 'cancelled': useUi.setState({ status: { key: o.operation === 'export' ? 'supio_export_cancelled' : 'supio_status_cancelled', args: { name } } }); return;
     case 'error':
       useUi.setState({ status: { key: 'supio_status_error', args: { name, detail: o.detail } } });
       mostrarErroSuplemento(name, o.detail);
@@ -71,6 +81,15 @@ function batchStatus(o: BatchOutcome): void {
 export function cachedCatalogBlockProvider(client: Pick<CatalogClient, 'indexCache'>): () => Promise<CatalogIndex | null> {
   return () => Promise.resolve(client.indexCache);
 }
+
+/** Gravação mediada pelo usuário: a mesma para `ctx.fs` e para os exportadores do menu Arquivo. */
+const gravacao = createAppFsBackend({
+  deliver: async (file) => {
+    const entrega = await entregarArquivo({ nome: file.name, conteudo: file.bytes });
+    if (entrega === 'falhou') throw new Error('falha ao entregar o arquivo');
+    return entrega;
+  },
+});
 
 let runtime: SupplementRuntime | null = null;
 
@@ -121,25 +140,21 @@ export function supplementRuntime(): SupplementRuntime {
       else setTimeout(fn, 200);
     },
     showResult: (r) => {
-      setPluginResult(r);
+      setPluginResult(withSaved(r));
       useUi.setState({ dialog: 'pluginResult', dialogArg: null });
     },
-    deliver: (fileName, bytes) => saveBytes(fileName, bytes),
+    deliver: (fileName, bytes, mime, pluginName) => saveWholeFile(gravacao, fileName, bytes, mime, pluginName),
     pickFile: pickFileForImport,
     // Plataforma (docs/plugins/11): `ctx.fs` (`io.file`). Navegador usa File System Access ou download (fallback em
     // memória); desktop usa os comandos Rust `fs_salvar_*` (`.part` + rename atômico).
     fs: new FsBridge({
-      backend: createAppFsBackend({
-        deliver: async (file) => {
-          const entrega = await entregarArquivo({ nome: file.name, conteudo: file.bytes });
-          if (entrega === 'falhou' || entrega === 'cancelado') throw new Error(`entrega do arquivo: ${entrega}`);
-          return entrega;
-        },
-      }),
+      backend: gravacao,
+      onSaved: rememberSaved,
       // O diálogo nativo de salvar mostra o nome do suplemento instalado (nunca um texto vindo do script).
       pluginName: (id) => runtime?.snapshot().find((r) => r.id === id)?.name,
     }),
     onIo: ioStatus,
+    onIoProgress: setPluginIoProgress,
     batch: { version: () => editor.store.version, undo: () => editor.store.undo(), onOutcome: batchStatus },
     runCheck: runPluginCheckAction,
     // Ferramentas interativas (fase H): o editor ativa `PluginTool`; textos no idioma da interface.

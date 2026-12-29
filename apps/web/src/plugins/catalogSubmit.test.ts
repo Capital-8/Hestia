@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createZip } from '@hestia/io';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildIssueFormUrl, openExternalForm, prepareSubmission, zipCopyName, type PreparedSubmission } from './catalogSubmit.ts';
+import { buildIssueFormUrl, openExternalForm, prepareSubmission, zipCopyName, type PreparedSubmission, splitBilingual } from './catalogSubmit.ts';
 import { CATALOG_SUBMIT_FORM_URL } from './catalog.ts';
 import { CatalogSubmitPanel } from '../ui/dialogs/CatalogSubmit.tsx';
 
@@ -145,5 +145,14 @@ describe('abrir formulário do catálogo no navegador padrão', () => {
     expect(await openExternalForm('https://exemplo.invalid/form')).toBe(false);
     expect(await openExternalForm(`${CATALOG_SUBMIT_FORM_URL}/extra`)).toBe(false);
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe('descrição em dois idiomas num texto só', () => {
+  it('separa português e inglês', () => {
+    expect(splitBilingual('Exporta o modelo 3D em camadas. / Exports the 3D model in layers.')).toEqual(['Exporta o modelo 3D em camadas.', 'Exports the 3D model in layers.']);
+  });
+  it('não corta texto comum que tem barra', () => {
+    for (const s of ['Calcula água / esgoto de casas térreas e sobrados', 'Lê a / b / c do projeto e devolve o total', 'Só um idioma aqui']) expect(splitBilingual(s)).toEqual([s, s]);
   });
 });

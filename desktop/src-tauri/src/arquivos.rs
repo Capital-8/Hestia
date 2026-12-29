@@ -24,7 +24,10 @@ const MAX_BLOCO_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 /// Teto de sessões de gravação simultâneas e tempo de vida de cada uma (abandono sem abortar).
 const MAX_SESSOES_ABERTAS: usize = 16;
-const VIDA_MAX_SESSAO: Duration = Duration::from_secs(10 * 60);
+/// O destino é escolhido ANTES do cálculo, e uma tarefa de suplemento pode durar até 60 min (`MAX_JOB_TIMEOUT_MS`).
+const VIDA_MAX_SESSAO: Duration = Duration::from_secs(65 * 60);
+/// Quantos destinos já gravados o app lembra para mostrar o caminho e abrir a pasta.
+const MAX_SALVOS: usize = 32;
 
 struct Sessao {
     arquivo: File,
@@ -41,6 +44,8 @@ const EXTENSOES_BLOQUEADAS: &[&str] = &[
 ];
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
+/// Últimos arquivos gravados, por id de sessão: o webview só pede "abrir a pasta" de algo que o usuário salvou aqui.
+static SALVOS: Mutex<Vec<(String, PathBuf)>> = Mutex::new(Vec::new());
 static SESSOES: OnceLock<Mutex<HashMap<String, Sessao>>> = OnceLock::new();
 
 fn sessoes() -> &'static Mutex<HashMap<String, Sessao>> {
@@ -297,7 +302,50 @@ pub fn fs_salvar_fim(id: String) -> Result<String, String> {
         let _ = fs::remove_file(&parcial);
         return Err(format!("não foi possível concluir a gravação: {e}"));
     }
+    if let Ok(mut salvos) = SALVOS.lock() {
+        if salvos.len() >= MAX_SALVOS {
+            salvos.remove(0);
+        }
+        salvos.push((id, destino));
+    }
     Ok(nome)
+}
+
+fn salvo(id: &str) -> Result<PathBuf, String> {
+    SALVOS
+        .lock()
+        .map_err(|_| "estado de gravação indisponível".to_string())?
+        .iter()
+        .find(|(i, _)| i == id)
+        .map(|(_, caminho)| caminho.clone())
+        .ok_or_else(|| "arquivo gravado desconhecido".to_string())
+}
+
+/// Caminho completo de um arquivo gravado nesta execução (mostrado pelo app; não vai para o suplemento).
+#[tauri::command]
+pub fn fs_caminho_salvo(id: String) -> Result<String, String> {
+    Ok(salvo(&id)?.to_string_lossy().into_owned())
+}
+
+/// Abre a pasta de um arquivo gravado nesta execução no gerenciador de arquivos do sistema.
+#[tauri::command]
+pub fn fs_mostrar_na_pasta(id: String) -> Result<(), String> {
+    let caminho = salvo(&id)?;
+    let pasta = caminho
+        .parent()
+        .filter(|p| p.is_dir())
+        .ok_or_else(|| "a pasta do arquivo não existe mais".to_string())?;
+    #[cfg(target_os = "windows")]
+    let programa = "explorer";
+    #[cfg(target_os = "macos")]
+    let programa = "open";
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let programa = "xdg-open";
+    std::process::Command::new(programa)
+        .arg(pasta)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("não foi possível abrir a pasta: {e}"))
 }
 
 /// Cancela a sessão e remove o `.part` (idempotente: id desconhecido não é erro).
@@ -356,7 +404,10 @@ mod testes {
         fs_salvar_bloco(id.clone(), vec![1, 2, 3]).unwrap();
         fs_salvar_bloco(id.clone(), vec![4, 5]).unwrap();
         assert!(parcial.is_file());
-        assert_eq!(fs_salvar_fim(id).unwrap(), "saida.bin");
+        assert_eq!(fs_salvar_fim(id.clone()).unwrap(), "saida.bin");
+        assert!(fs_caminho_salvo(id).unwrap().ends_with("saida.bin"));
+        assert!(fs_caminho_salvo("desconhecido".into()).is_err());
+        assert!(fs_mostrar_na_pasta("desconhecido".into()).is_err());
         assert_eq!(fs::read(&destino).unwrap(), vec![1, 2, 3, 4, 5]);
         assert!(!parcial.exists());
         let _ = fs::remove_dir_all(&dir);

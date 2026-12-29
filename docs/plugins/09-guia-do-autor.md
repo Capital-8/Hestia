@@ -156,6 +156,7 @@ Notas por ponto:
 | Limite | Valor |
 |---|---|
 | Tempo de uma chamada ao script | 2000 ms por padrão; teto 30000 ms (`limits.timeoutMs`) |
+| Tempo de um importador ou exportador | 10 min, fixo do app; mostra o andamento e o usuário pode cancelar |
 | Memória do Worker | 64 MiB por padrão; teto 256 MiB (`limits.memoryMiB`) |
 | Comandos por lote | 5000 por padrão; teto 50000 no manifesto, mas o host aplica no máximo 5000 por `model.apply`; 8 MiB de JSON por lote |
 | Falhas até "falhou" | 3 em 60000 ms |

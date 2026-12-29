@@ -140,7 +140,7 @@ Operadores: `var`, `+`, `-`, `*`, `/`, `==`, `!=`, `===`, `!==` (todos **estrito
 
 **Instalação e gerenciador**: `manifest_invalid`, `id_mismatch` (atualizar com pacote de outro id), `unexpected`; ao conceder: `unknown`, `not_requested` (permissão que o manifesto não pede), `missing_dependency` (`model.write -> model.read`), `activation_failed`.
 
-**Script** (`ScriptError.code`): `timeout` (passou de `timeoutMs`; o Worker é encerrado e recriado), `memory` (passou de `memoryMiB`), `script_error` (exceção do handler), `load_failed` (código inválido), `failed` (suplemento em "falhou"), `stopped` (desativado), `worker_error`. Três falhas em 60000 ms levam ao estado "falhou".
+**Script** (`ScriptError.code`): `timeout` (passou de `timeoutMs`; o Worker é encerrado e recriado), `cancelled` (o usuário cancelou; não conta como falha), `memory` (passou de `memoryMiB`), `script_error` (exceção do handler), `load_failed` (código inválido), `failed` (suplemento em "falhou"), `stopped` (desativado), `worker_error`. Três falhas em 60000 ms levam ao estado "falhou".
 
 **Portas**: `permission_denied: <permissão>` (porta sem concessão, inclusive nas dependências); `unavailable: <porta>` (serviço não injetado no host); `model.apply` devolve `{ ok: false, index, error }` (`index: -1` = lote inteiro: formato, tamanho, permissão/revisão).
 
@@ -179,6 +179,7 @@ Campos do manifesto 2.0 (`PluginManifestV2`; detalhes em [08 §2](08-suplementos
 | Limite | Valor |
 |---|---|
 | Worker `script` — tempo por chamada | padrão 2000 ms; teto 30000 ms (`limits.timeoutMs`; tempo esperando o host em porta não conta) |
+| Importador/exportador — tempo do handler | 10 min, fixo do app (não usa `limits.timeoutMs`); janela com andamento e Cancelar. Para trabalho longo em outras ações, use `ctx.jobs` |
 | Worker `script` — memória | padrão 64 MiB; teto 256 MiB (`limits.memoryMiB`; medido por código + mensagens) |
 | Falhas | 3 em 60000 ms levam a `failed`/desativação |
 | Lote `model.apply` | 5000 comandos e 8 MiB de JSON; profundidade 64; `maxCommandsPerAction` do manifesto só reduz (teto do manifesto 50000, teto efetivo do host 5000) |
