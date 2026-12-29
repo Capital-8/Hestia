@@ -21,8 +21,8 @@ export function participacao(pessoas: readonly Contribuidor[]): (Contribuidor & 
 /** Quem contribuiu com o Hestia no GitHub. A lista vem com o programa (`scripts/gerar-contribuidores.mjs`): abrir a janela não acessa a internet. */
 export function Contribuidores({ abrir }: { abrir: (url: string) => void }): ReactElement {
   const { t, lang } = useT();
-  const numero = new Intl.NumberFormat(lang);
-  const porcento = new Intl.NumberFormat(lang, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const numero = new Intl.NumberFormat(lang); // units-ok: contagem de contribuições, não é medida
+  const porcento = new Intl.NumberFormat(lang, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }); // units-ok: porcentagem de participação, não é medida
   const data = new Intl.DateTimeFormat(lang, { timeZone: 'UTC' }).format(new Date(`${lista.data}T00:00:00Z`));
   return (
     <Secao titulo={t('dlm_about_contributors')}>
