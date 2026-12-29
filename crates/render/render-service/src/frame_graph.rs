@@ -4174,7 +4174,11 @@ impl FrameGraph {
         self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
         let still = matches!(exposure, ExposureFrame::Still { .. });
         let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
-        let cortes = if still || repouso.em_repouso() { CortesMovimento::NENHUM } else { self.cortes_movimento };
+        let cortes = if still || repouso.em_repouso() {
+            CortesMovimento::NENHUM
+        } else {
+            self.cortes_movimento
+        };
         // Apenas a captura still muda para o cache estático de direções de nuvens (`clouds.encode`);
         // na prévia (em movimento ou repouso) as nuvens vivas (`CLOUD_LIVE_PREVIEW`) mantêm o quadro
         // em ~2–3 ms sem picos de 200 ms nem troca brusca de exposição/luminância ao parar.
@@ -4682,7 +4686,9 @@ impl FrameGraph {
             && self.rt_scene.as_ref().is_some_and(|rt_scene| {
                 !rt_scene.has_glass
                     && (!need_surfaces || rt_scene.tri_surfaces.is_some())
-                    && (self.cena_marca.is_some_and(|marca| self.raios_conferidos == Some((marca, rt_scene.key, need_surfaces)))
+                    && (self
+                        .cena_marca
+                        .is_some_and(|marca| self.raios_conferidos == Some((marca, rt_scene.key, need_surfaces)))
                         || self.world_cache.chave_se_inalterada(scene, need_surfaces) == Some(rt_scene.key))
             });
         self.raios_conferidos = match (rt_inalterado, self.cena_marca, self.rt_scene.as_ref()) {

@@ -54,7 +54,13 @@ fn main() {
         ("fora", ponto([-8.5, 12.0, 3.5], [4.0, 11.5, 1.8])),
     ];
     let sombras = C::SOMBRA_SOL.com(C::FILTRO_SOMBRA);
-    let leve = sombras.com(C::REFLEXOS).com(C::OCLUSAO).com(C::LUZ_INDIRETA).com(C::NEVOA).com(C::NUVENS).com(C::BRILHO);
+    let leve = sombras
+        .com(C::REFLEXOS)
+        .com(C::OCLUSAO)
+        .com(C::LUZ_INDIRETA)
+        .com(C::NEVOA)
+        .com(C::NUVENS)
+        .com(C::BRILHO);
     let variantes = [
         ("hoje", C::NENHUM),
         ("sem reflexos", C::REFLEXOS),
@@ -81,7 +87,8 @@ fn main() {
             g.set_cortes_movimento(C::NENHUM);
             let t = Instant::now();
             for i in 0..400 {
-                g.run_preview_frame_sem_readback(&cena, &caminho(camera, i / 8), &ajustes, Economia::CHEIO, &plano).unwrap();
+                g.run_preview_frame_sem_readback(&cena, &caminho(camera, i / 8), &ajustes, Economia::CHEIO, &plano)
+                    .unwrap();
                 g.aguardar_gpu().unwrap();
                 if t.elapsed().as_secs() > 9 {
                     break;

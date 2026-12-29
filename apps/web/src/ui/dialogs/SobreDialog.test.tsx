@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18N, t as traduzir, useI18n, type Lang } from '../../editor/i18n.ts';
+import { participacao } from './Contribuidores.tsx';
 import { MensagemFalhaLink, SobreDialog } from './SobreDialog.tsx';
 import {
   URL_LICENCA,
@@ -38,6 +39,20 @@ describe('janela "Sobre o Hestia": licença e código-fonte', () => {
     expect(html).not.toMatch(/style=/);
   });
 
+  it('lista os contribuidores com quantidade e participação, da maior para a menor', () => {
+    idioma('pt');
+    const html = renderToStaticMarkup(createElement(SobreDialog));
+    expect(html).toContain('Contribuidores');
+    expect(html).toContain('Eng Dennylson Santos');
+    expect(html).toContain('Ver no GitHub');
+    const partes = participacao([
+      { nome: 'B', usuario: 'b', contribuicoes: 1 },
+      { nome: 'A', usuario: 'a', contribuicoes: 3 },
+    ]);
+    expect(partes.map((p) => [p.nome, p.parte])).toEqual([['A', 0.75], ['B', 0.25]]);
+    expect(participacao([{ nome: 'A', usuario: 'a', contribuicoes: 0 }])[0]!.parte).toBe(0);
+  });
+
   it('endereço do código usa a etiqueta v<versão> e cai no repositório sem versão', () => {
     expect(urlCodigoFonte('0.3.0')).toBe(`${REPO}/tree/v0.3.0`);
     expect(urlCodigoFonte('1.2.3-rc.1')).toBe(`${REPO}/tree/v1.2.3-rc.1`);
@@ -48,8 +63,9 @@ describe('janela "Sobre o Hestia": licença e código-fonte', () => {
       REPO,
       `${REPO}/tree/v0.3.0`,
       LICENCA,
+      `${REPO}/graphs/contributors`,
     ]);
-    expect(destinosPermitidosSobre('')).toEqual([REPO, REPO, LICENCA]);
+    expect(destinosPermitidosSobre('')).toEqual([REPO, REPO, LICENCA, `${REPO}/graphs/contributors`]);
   });
 
   it('abre repositório, etiqueta e licença pelo abridor existente e recusa endereço fora da lista', async () => {
@@ -72,7 +88,12 @@ describe('janela "Sobre o Hestia": licença e código-fonte', () => {
     const abrir = vi.fn(async (_url: string, _permitidos: readonly string[]) => false);
     const r = await abrirLinkSobre(`${REPO}/tree/v0.3.0`, '0.3.0', abrir);
     expect(r).toEqual({ ok: false, url: `${REPO}/tree/v0.3.0` });
-    expect(abrir).toHaveBeenCalledWith(`${REPO}/tree/v0.3.0`, [REPO, `${REPO}/tree/v0.3.0`, LICENCA]);
+    expect(abrir).toHaveBeenCalledWith(`${REPO}/tree/v0.3.0`, [
+      REPO,
+      `${REPO}/tree/v0.3.0`,
+      LICENCA,
+      `${REPO}/graphs/contributors`,
+    ]);
     const html = renderToStaticMarkup(createElement(MensagemFalhaLink, { url: r.url }));
     expect(html).toContain('role="alert"');
     expect(html).toContain('Não foi possível abrir o endereço');
@@ -85,6 +106,8 @@ describe('janela "Sobre o Hestia": licença e código-fonte', () => {
     expect(lib).toContain('"https://github.com/engdennylsonsantos-cloud/Hestia"');
     expect(lib).toContain('"https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/LICENSE"');
     expect(lib).toContain('"https://github.com/engdennylsonsantos-cloud/Hestia/tree/v"');
+    expect(lib).toContain('"https://github.com/engdennylsonsantos-cloud/Hestia/graphs/contributors"');
+    expect(lib).toContain('|| url == URL_CONTRIBUIDORES_HESTIA');
   });
 
   it('textos novos existem e mudam de verdade nos sete idiomas', () => {
@@ -95,6 +118,9 @@ describe('janela "Sobre o Hestia": licença e código-fonte', () => {
       'dlm_about_source',
       'dlm_about_view_license',
       'dlm_about_link_failed',
+      'dlm_about_contributors',
+      'dlm_about_contributors_hint',
+      'dlm_about_contributors_link',
     ] as const;
     for (const lang of idiomas) {
       idioma(lang);

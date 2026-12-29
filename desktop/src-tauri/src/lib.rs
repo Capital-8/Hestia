@@ -43,6 +43,8 @@ const URL_GUIA_CONTRIBUICAO_HESTIA: &str =
 const URL_REPOSITORIO_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia";
 const URL_LICENCA_HESTIA: &str =
     "https://github.com/engdennylsonsantos-cloud/Hestia/blob/main/LICENSE";
+const URL_CONTRIBUIDORES_HESTIA: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia/graphs/contributors";
 const URL_CODIGO_FONTE_HESTIA: &str = "https://github.com/engdennylsonsantos-cloud/Hestia/tree/v";
 
 fn url_externa_permitida(url: &str) -> bool {
@@ -63,6 +65,7 @@ fn url_externa_permitida(url: &str) -> bool {
         || url == URL_GUIA_CONTRIBUICAO_HESTIA
         || url == URL_REPOSITORIO_HESTIA
         || url == URL_LICENCA_HESTIA
+        || url == URL_CONTRIBUIDORES_HESTIA
         || url
             .strip_prefix(URL_CODIGO_FONTE_HESTIA)
             .is_some_and(|versao| {

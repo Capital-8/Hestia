@@ -61,7 +61,12 @@ mod tests {
 
     #[test]
     fn modo_leve_dispensa_reflexos_e_sombras_finas_e_o_vazio_nao_dispensa_nada() {
-        for etapa in [CortesMovimento::REFLEXOS, CortesMovimento::SOMBRA_LAMPADAS, CortesMovimento::NEVOA, CortesMovimento::BRILHO] {
+        for etapa in [
+            CortesMovimento::REFLEXOS,
+            CortesMovimento::SOMBRA_LAMPADAS,
+            CortesMovimento::NEVOA,
+            CortesMovimento::BRILHO,
+        ] {
             assert!(CortesMovimento::LEVE.tem(etapa));
             assert!(!CortesMovimento::NENHUM.tem(etapa));
         }

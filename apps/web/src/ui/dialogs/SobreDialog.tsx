@@ -9,6 +9,7 @@ import { infoRender, type InfoRender } from '../../debug/perf/gpuInfo.ts';
 import { alternarPerf } from '../../debug/perf/index.ts';
 import { abrirLinkSobre, URL_LICENCA, urlCodigoFonte } from '../home/ajuda.ts';
 import { Alternar, Aviso, Botao, Dica, LinhaCampo, Rodape, Secao } from '../kit/index.ts';
+import { Contribuidores } from './Contribuidores.tsx';
 import { Dialog } from './Dialog.tsx';
 import './kitMigrados.css';
 
@@ -110,6 +111,7 @@ export function SobreDialog(): ReactElement {
       <Secao titulo={t('dlm_about_notes')}>
         <p className="km-pre">{notas || t('dlm_about_no_notes')}</p>
       </Secao>
+      <Contribuidores abrir={(url) => void abrirLink(url)} />
       {/* WP-A0: estado da renderização (serve no navegador e no desktop, onde não há barra de endereço). */}
       <Secao titulo={t('dlm_about_gpu_title')}>
         <div>{t('dlm_about_gpu_backend')}: {info?.backend ?? (gpuEstado !== 'pending' ? gpuEstado : null) ?? t('dlm_about_gpu_none')}</div>

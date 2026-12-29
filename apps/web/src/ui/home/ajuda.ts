@@ -12,6 +12,7 @@ export const REPOSITORIO_OFICIAL_URL = 'https://github.com/engdennylsonsantos-cl
 export const URL_LICENCA = `${REPOSITORIO_OFICIAL_URL}/blob/main/LICENSE`;
 export const URL_CODIGO_FONTE_BASE = `${REPOSITORIO_OFICIAL_URL}/tree/v`;
 export const URL_FORMULARIO_ERRO = `${REPOSITORIO_OFICIAL_URL}/issues/new`;
+export const URL_CONTRIBUIDORES = `${REPOSITORIO_OFICIAL_URL}/graphs/contributors`;
 export const URL_GUIA_CONTRIBUICAO = `${REPOSITORIO_OFICIAL_URL}/blob/main/CONTRIBUTING.md`;
 /** Teto do endereço (o mesmo limite do abridor nativo); acima disso o relato é cortado com aviso na janela. */
 export const LIMITE_URL_RELATO = 2000;
@@ -22,9 +23,9 @@ export function urlCodigoFonte(versao: string): string {
   return v ? `${URL_CODIGO_FONTE_BASE}${v}` : REPOSITORIO_OFICIAL_URL;
 }
 
-/** Destinos permitidos para os links da janela "Sobre": código-fonte, repositório e licença oficiais. */
+/** Destinos permitidos para os links da janela "Sobre": código-fonte, repositório, licença e contribuidores oficiais. */
 export function destinosPermitidosSobre(versao: string): readonly string[] {
-  return [REPOSITORIO_OFICIAL_URL, urlCodigoFonte(versao), URL_LICENCA];
+  return [REPOSITORIO_OFICIAL_URL, urlCodigoFonte(versao), URL_LICENCA, URL_CONTRIBUIDORES];
 }
 
 export interface ResultadoAberturaSobre {
