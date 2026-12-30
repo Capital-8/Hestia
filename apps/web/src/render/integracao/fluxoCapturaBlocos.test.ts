@@ -238,7 +238,12 @@ function instalarAmbiente(autoConcluirStill = true): { reg: RegistroFluxo; limpa
   }
 
   const g = globalThis as Record<string, unknown>;
-  const prev = { ws: g.WebSocket, internals: g.__TAURI_INTERNALS__, tauri: g.__TAURI__ };
+  const prev = { ws: g.WebSocket, internals: g.__TAURI_INTERNALS__, tauri: g.__TAURI__, fetch: g.fetch };
+  // Sem rede: a captura espera as texturas, e o relógio simulado gasta o limite em dezenas de ms reais. Um download de
+  // verdade (catálogo no GitHub Pages) fazia o teste depender da velocidade da internet da máquina.
+  g.fetch = async () => {
+    throw new TypeError('sem rede no teste');
+  };
   g.WebSocket = WsMock;
   g.__TAURI_INTERNALS__ = { invoke };
   g.__TAURI__ = { event: { listen: async () => () => undefined } };
@@ -248,6 +253,7 @@ function instalarAmbiente(autoConcluirStill = true): { reg: RegistroFluxo; limpa
       g.WebSocket = prev.ws;
       g.__TAURI_INTERNALS__ = prev.internals;
       g.__TAURI__ = prev.tauri;
+      g.fetch = prev.fetch;
     },
   };
 }
@@ -283,6 +289,10 @@ async function avancarAte(cond: () => boolean, limiteMs = 5_000): Promise<void> 
   while (!cond() && t < limiteMs) {
     await vi.advanceTimersByTimeAsync(10);
     t += 10;
+  }
+  if (!cond()) {
+    const { state, capture, captureError } = useRenderView.getState();
+    throw new Error(`condição não atingida em ${limiteMs} ms simulados: ${JSON.stringify({ state, fase: capture?.phase ?? null, captureError })}`);
   }
 }
 

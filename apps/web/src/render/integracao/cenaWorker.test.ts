@@ -3,7 +3,7 @@
  * caminho de reserva síncrono e igualdade com a montagem síncrona.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject, makeWall, type Project } from '@hestia/model';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import type { SceneMesh, SceneSnapshot } from '@hestia/plugin-api';
@@ -27,6 +27,10 @@ function projeto(paredes = 6): Project {
 const sem = (c: SceneSnapshot): string => JSON.stringify(c);
 
 describe('worker de cena', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('sem Worker no ambiente o cliente nasce indisponível e a montagem é a síncrona', async () => {
     expect(criarClienteCena().disponivel).toBe(false);
     const p = projeto();
@@ -79,6 +83,8 @@ describe('worker de cena', () => {
   });
 
   it('pedido novo cancela o antigo (rejeita como substituído) e só o novo vale', async () => {
+    // Relógio simulado: com o real, uma pausa da máquina entre os dois pedidos deixava o velho rodar antes do cancelamento.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const p1 = projeto(4);
     const p2 = projeto(5);
     const worker = criarWorkerCenaSimulado({ latenciaMs: 5 });
@@ -86,6 +92,12 @@ describe('worker de cena', () => {
     const velho = cliente.extrair(p1, []);
     const novo = cliente.extrair(p2, []);
     await expect(velho).rejects.toBeInstanceOf(ResolucaoCancelada);
+    let respondeu = false;
+    const marcar = (): void => {
+      respondeu = true;
+    };
+    novo.then(marcar, marcar);
+    while (!respondeu) await vi.advanceTimersByTimeAsync(5);
     const malhas = await novo;
     expect([...malhas.keys()].sort()).toEqual(['w0', 'w1', 'w2', 'w3', 'w4']);
     expect(worker.enviadas.some((m) => m.tipo === 'cancelar')).toBe(true);
