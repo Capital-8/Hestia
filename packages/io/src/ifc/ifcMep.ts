@@ -204,6 +204,7 @@ const PREDEFINIDO_DA_FAMILIA: Readonly<Record<string, string>> = {
   fam_tomada_campainha: 'BELL',
   fam_sensor_presenca_placa: 'MOVEMENTSENSOR',
   // Louças sanitárias (IfcSanitaryTerminalTypeEnum).
+  fam_cuba_apoio: 'WASHHANDBASIN',
   fam_cuba_inox: 'SINK',
   fam_cuba_embutir: 'SINK',
   fam_vaso_sanitario: 'TOILETPAN',
