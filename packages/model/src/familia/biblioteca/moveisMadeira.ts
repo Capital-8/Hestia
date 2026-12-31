@@ -8,7 +8,8 @@ import { bloco, placaX, placaY } from './novosApoio.ts';
  * 3D (`Corpo` com arestas quebradas) com as mesmas medidas. A menor medida vira a espessura da peça. Fórmulas em mm.
  */
 
-type Extra = { quando?: string; repetir?: string; papel?: PapelPeca; raio?: string; aresta?: string };
+/** `espiga` prolonga só o corpo 3D nas duas pontas, para entrar na perna afunilada (a peça mantém a medida de corte). */
+type Extra = { quando?: string; repetir?: string; papel?: PapelPeca; raio?: string; aresta?: string; espiga?: { eixo: 'x' | 'y'; mm: number } };
 
 export interface PecaDeMadeira { peca: Peca; corpo: Corpo }
 
@@ -18,12 +19,14 @@ export type Espessura = 'x' | 'y' | 'z';
 export function madeira(
   id: string, nome: string, esp: Espessura, x: string, y: string, z: string, dx: string, dy: string, dz: string, material: string, extra: Extra = {},
 ): PecaDeMadeira {
-  const { quando, repetir, papel = 'travessa', raio = '3', aresta = '2' } = extra;
+  const { quando, repetir, papel = 'travessa', raio = '3', aresta = '2', espiga } = extra;
   const q = { ...(quando === undefined ? {} : { quando }), ...(repetir === undefined ? {} : { repetir }) };
   const peca = esp === 'x'
     ? placaX(id, nome, papel, x, y, z, dy, dz, dx, material, q)
     : esp === 'y' ? placaY(id, nome, papel, x, y, z, dx, dz, dy, material, q) : bloco(id, nome, x, y, z, dx, dy, dz, material, { papel, ...q });
-  return { peca, corpo: caixa(`${id}Corpo`, nome, `(${x}) + (${dx}) / 2`, `(${y}) + (${dy}) / 2`, z, dx, dy, dz, raio, aresta, material, q) };
+  const cx = espiga?.eixo === 'x' ? `(${dx}) + ${2 * espiga.mm}` : dx;
+  const cy = espiga?.eixo === 'y' ? `(${dy}) + ${2 * espiga.mm}` : dy;
+  return { peca, corpo: caixa(`${id}Corpo`, nome, `(${x}) + (${dx}) / 2`, `(${y}) + (${dy}) / 2`, z, cx, cy, dz, raio, aresta, material, q) };
 }
 
 export const pecasDe = (ps: readonly PecaDeMadeira[]): Peca[] => ps.map((p) => p.peca);

@@ -112,7 +112,7 @@ const CAMA: Familia = nova({
     ...acabamentos(),
     derivado('zEst', 'Topo do estrado', 'hp + hBase'),
     derivado('nRipas', 'Número de ripas do estrado', 'round((P - 110) / 135)'),
-    derivado('hTab', 'Largura das tábuas da cabeceira', '(A - 90 - zEst - 70) / 3'),
+    derivado('hTab', 'Largura das tábuas da cabeceira', 'floor((A - 90 - zEst - 70) / 3 * 10) / 10'),
     derivado('nTrav', 'Número de travesseiros', 'L > 1100 ? 2 : 1'),
     derivado('wTrav', 'Largura do travesseiro', 'min(650, (L - 80 - 30 * (nTrav - 1)) / nTrav)'),
   ],
