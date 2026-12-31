@@ -1,6 +1,7 @@
 import type { Familia } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+import { derivado } from './geralApoio.ts';
 import { CUBA_OVAL_FACES, CUBA_OVAL_VERTICES, CUBA_RET_FACES, CUBA_RET_VERTICES } from './loucasMalha.ts';
 import { CE, corpo, CR } from './mepCorposComum.ts';
 import { simboloComMascara } from './mepCorposLoucas.ts';
@@ -29,9 +30,9 @@ const RAIO = 'min(L, P) * 0.17';
 const OVAL = 'forma == "oval"';
 const RET = 'forma == "retangular"';
 const C: [string, string] = ['L / 2', 'P / 2'];
-/** Fundo por dentro e diâmetro do aro da válvula (cobre o furo, que cresce junto com a cuba). */
+/** Fundo por dentro e diâmetro do aro da válvula (parâmetro derivado; cobre o furo, que cresce junto com a cuba). */
 const Z_FUNDO = 'A * 0.1143';
-const ARO = 'max(64, max(L, P) * 0.13)';
+const ARO = 'aroValvula';
 
 /** Louça em malha de controle fechada: por fora, borda, por dentro e furo da válvula, sem recorte. */
 const louca = (id: string, quando: string, vertices: number[], faces: number[][]): Corpo => ({
@@ -86,6 +87,7 @@ export const FAMILIA_CUBA_APOIO: Familia = {
       comprimento('L', 'Largura', 400, 300, 600, 5),
       comprimento('P', 'Profundidade', 400, 260, 500, 5),
       comprimento('A', 'Altura', 140, 90, 200, 5),
+      derivado('aroValvula', 'Diâmetro do aro da válvula', 'max(64, max(L, P) * 0.13)'),
     ],
     pecas: [{ ...bloco('nominal', 'Caixa nominal', '0', '0', '0', 'L', 'P', 'A', CE), detalhe3d: ['grosso'] }],
     tipos: [
