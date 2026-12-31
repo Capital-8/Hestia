@@ -1,0 +1,30 @@
+import type { Corpo } from '../tiposCorpo.ts';
+import type { PapelPeca, Peca } from '../tipos.ts';
+import { caixa } from './geradoresFormas.ts';
+import { bloco, placaX, placaY } from './novosApoio.ts';
+
+/*
+ * Peça de madeira dos móveis montados como na marcenaria: cada régua, travessa ou perna entra na lista de corte (`Peca`) e no
+ * 3D (`Corpo` com arestas quebradas) com as mesmas medidas. A menor medida vira a espessura da peça. Fórmulas em mm.
+ */
+
+type Extra = { quando?: string; repetir?: string; papel?: PapelPeca; raio?: string; aresta?: string };
+
+export interface PecaDeMadeira { peca: Peca; corpo: Corpo }
+
+/** Direção da menor medida da peça (a espessura, na lista de corte). */
+export type Espessura = 'x' | 'y' | 'z';
+
+export function madeira(
+  id: string, nome: string, esp: Espessura, x: string, y: string, z: string, dx: string, dy: string, dz: string, material: string, extra: Extra = {},
+): PecaDeMadeira {
+  const { quando, repetir, papel = 'travessa', raio = '3', aresta = '2' } = extra;
+  const q = { ...(quando === undefined ? {} : { quando }), ...(repetir === undefined ? {} : { repetir }) };
+  const peca = esp === 'x'
+    ? placaX(id, nome, papel, x, y, z, dy, dz, dx, material, q)
+    : esp === 'y' ? placaY(id, nome, papel, x, y, z, dx, dz, dy, material, q) : bloco(id, nome, x, y, z, dx, dy, dz, material, { papel, ...q });
+  return { peca, corpo: caixa(`${id}Corpo`, nome, `(${x}) + (${dx}) / 2`, `(${y}) + (${dy}) / 2`, z, dx, dy, dz, raio, aresta, material, q) };
+}
+
+export const pecasDe = (ps: readonly PecaDeMadeira[]): Peca[] => ps.map((p) => p.peca);
+export const corposDe = (ps: readonly PecaDeMadeira[]): Corpo[] => ps.map((p) => p.corpo);

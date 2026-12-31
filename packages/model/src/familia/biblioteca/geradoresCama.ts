@@ -18,7 +18,7 @@ const CABECEIRAS: ReadonlyArray<readonly [string, string]> = [['estofada', 'Esto
 const PES_CAMA: ReadonlyArray<readonly [string, string]> = [['palito', 'Palito'], ['quadrado', 'Quadrado'], ['embutido', 'Embutido']];
 const COSTURAS: ReadonlyArray<readonly [string, string]> = [['nenhuma', 'Nenhuma'], ['pesponto', 'Pesponto'], ['vivo', 'Vivo']];
 
-const MALHA_TRAVESSEIRO = simularTravesseiro({
+export const MALHA_TRAVESSEIRO = simularTravesseiro({
   larguraM: 0.65, profundidadeM: 0.4, alturaM: 0.13, espessuraBordaM: 0.04, pressaoM: 0.09,
   vincos: 1, semente: 1, limiteTriangulos: 3000,
 });
@@ -26,13 +26,13 @@ const MALHA_COLCHA = simularColcha({
   larguraM: 1.38, profundidadeM: 1.88, alturaColchaoM: 0.25, quedaM: 0.3,
   dobraCabeca: false, semente: 0, limiteTriangulos: 4000,
 });
-const MALHA_COLCHA_DOBRADA = simularColcha({
+export const MALHA_COLCHA_DOBRADA = simularColcha({
   larguraM: 1.38, profundidadeM: 1.88, alturaColchaoM: 0.25, quedaM: 0.3,
   dobraCabeca: true, semente: 5, limiteTriangulos: 4000,
 });
 
 /** Corpo de malha editável congelada (gerador de travesseiro/colcha): medidas podem ser fórmulas; vértices normalizados. */
-function corpoSimulado(
+export function corpoSimulado(
   id: string,
   nome: string,
   medidas: { largura: string; profundidade: string; altura: string },
