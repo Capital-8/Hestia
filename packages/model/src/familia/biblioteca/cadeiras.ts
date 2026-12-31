@@ -85,10 +85,10 @@ function assentos(x: string, w: string, d: string): { pecas: Peca[]; corpos: Cor
     ],
     corpos: [
       placa('assentoCorpo', 'Assento de madeira', '30', '9', reto),
-      placa('baseEstofadaCorpo', 'Base do assento', '18', '3', macio),
       estofado('almofadaCorpo', 'Almofada do assento', { largura: w, profundidade: d, altura: '46', fofo: 'fofo', costura: 'false', quadrado: '0.9' },
         { larguraM: 0.45, profundidadeM: 0.4, alturaM: 0.046, fofo: 0.4, costura: false, quadrado: 0.9 },
         { material: 'acab', quando: macio, quadro: { origem: [x, '0', 'hP + 10'] } }),
+      placa('baseEstofadaCorpo', 'Base do assento', '18', '3', macio),
     ],
   };
 }
@@ -144,7 +144,7 @@ function cadeira(bracos: boolean): Familia {
       derivado('hP', 'Topo das saias (apoio do assento)', 'assento == "madeira" ? hA - 30 : hA - 48'),
     ],
     pecas: [...pecasDe(partes), ...s.pecas],
-    corpos: [...corposDe(partes), ...s.corpos],
+    corpos: [...s.corpos, ...corposDe(partes)],
     ferragens: [
       { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '20' },
       { id: 'pe', nome: 'Sapata de feltro', quantidade: '4' },

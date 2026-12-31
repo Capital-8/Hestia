@@ -132,10 +132,10 @@ const CAMA: Familia = nova({
   ],
   pecas: [...pecasDe(madCama), bloco('colchao', 'Colchão', '0', '0', 'zEst', 'L', 'P - 60', 'hColchao', COLCHAO, { papel: 'bloco' })],
   corpos: [
-    ...corposDe(madCama),
-    ...corpoColchao('colchaoCorpo', '29', '29', 'zEst', 'L - 58', 'P - 91', 'hColchao'),
     ...roupaDeCama(),
+    ...corpoColchao('colchaoCorpo', '29', '29', 'zEst', 'L - 58', 'P - 91', 'hColchao'),
     travesseiros('travesseiro', 'L / 2', 'P - 60', 'zEst + hColchao', 'wTrav', 'nTrav'),
+    ...corposDe(madCama),
   ],
   ferragens: [
     { id: 'minifix', nome: 'Parafuso de cama M8 × 90 com porca cilíndrica', quantidade: '8' },
@@ -211,7 +211,7 @@ const BELICHE: Familia = nova({
     bloco('colchaoBaixo', 'Colchão de baixo', '60', '60', 'zBaixo', 'L - 120', 'P - 120', '180', COLCHAO),
     bloco('colchaoCima', 'Colchão de cima', '60', '60', 'zTopoCima', 'L - 120', 'P - 120', '180', COLCHAO),
   ],
-  corpos: [...corposDe(madBeliche), ...camaDoBeliche('B', 'zBaixo'), ...camaDoBeliche('C', 'zTopoCima')],
+  corpos: [...camaDoBeliche('B', 'zBaixo'), ...camaDoBeliche('C', 'zTopoCima'), ...corposDe(madBeliche)],
   ferragens: [
     { id: 'minifix', nome: 'Parafuso de cama M8 × 90 com porca cilíndrica', quantidade: '16' },
     { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '32' },

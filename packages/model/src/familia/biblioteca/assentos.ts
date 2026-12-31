@@ -86,12 +86,12 @@ const PUFF: Familia = nova({
     bloco('corpo', 'Espuma do assento (60 mm)', '0', '0', '70 + hC', 'L', 'P', '60', 'mat_estofado', { papel: 'painel' }),
   ],
   corpos: [
-    ...PES_PUFF.map(([id, x, y]) => pernaConica(`${id}Corpo`, 'Pé torneado', `${x} + 20`, `${y} + 20`, '0', '40', '26', '72', MAD)),
     caixa('corpoRevestido', 'Corpo revestido', 'L / 2', 'P / 2', '70', 'L - 6', 'P - 6', 'hC + 6', '34', '10', 'acab'),
     { id: 'vivo', nome: 'Vivo da costura', papel: 'corpo', forma: { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'P', espessura: '9', raioCanto: '37' }, comprimento: '9', arredondarArestas: '4' }, quadro: { origem: ['L / 2', 'P / 2', '70 + hC - 4'] }, material: 'acab' },
     estofado('assentoPuff', 'Assento estofado', { largura: 'L - 4', profundidade: 'P - 4', altura: '120', fofo: 'fofo', costura: 'false', quadrado: '0.88' },
       { larguraM: 0.446, profundidadeM: 0.446, alturaM: 0.12, fofo: 0.35, costura: false, quadrado: 0.88 },
       { material: 'acab', quadro: { origem: ['2', '2', 'A - 120'] } }),
+    ...PES_PUFF.map(([id, x, y]) => pernaConica(`${id}Corpo`, 'Pé torneado', `${x} + 20`, `${y} + 20`, '0', '40', '26', '72', MAD)),
   ],
   ferragens: [
     { id: 'pe', nome: 'Sapata de feltro', quantidade: '4' },

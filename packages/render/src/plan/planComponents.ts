@@ -196,7 +196,10 @@ export function desenharComponenteEmPlanta(
   labels: LabelOp[] = [],
   tubo: OpcoesTubo = {},
 ): void {
-  const simb = simbolosDePlanta(p, c, theme.inkSoft, detalhe, theme.bg, tubo.escala, tubo.conjuntoSimbolos, theme.ink);
+  // Móvel com símbolo próprio guarda a cor do acabamento na planta sombreada, como a projeção das peças.
+  const movel = sombreado && p.componentFamilies?.[c.familyId]?.categoria === 'mobiliario';
+  const fundo = (movel ? corDosCorpos(p, resolverComponente(p, c)) : undefined) ?? theme.bg;
+  const simb = simbolosDePlanta(p, c, theme.inkSoft, detalhe, fundo, tubo.escala, tubo.conjuntoSimbolos, theme.ink);
   labels.push(...simb.labels);
   if (!simb.substituiGeometria) desenharGeometriaDoComponente(p, c, theme, fills, strokes, sombreado, fillsAereos, detalhe, aramado, labels, tubo);
   fills.push(...simb.fills);

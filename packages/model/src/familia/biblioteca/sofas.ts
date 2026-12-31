@@ -83,7 +83,6 @@ function sofaReto(d: Pick<Familia, 'id' | 'nome' | 'tipos'> & { descricao: strin
       espumaAssento('assento', 'Espuma da almofada de assento', 'bracoL + (i - 1) * wLugar + 3', '0', 'wLugar - 6', 'P - encostoP', { repetir: 'lugares' }),
     ],
     corpos: [
-      ...pes.map((p) => corpoPe(`${p[0]}Corpo`, p[1], `${p[2]} + 25`, `${p[3]} + 25`, p[4])),
       corpoBase('baseCorpo', 'Base revestida', 'bracoL - 20', '0', `${wIn} + 40`, 'P'),
       ...corpoBraco('bracoECorpo', 'Braço esquerdo', '0', '0', 'P'),
       ...corpoBraco('bracoDCorpo', 'Braço direito', 'L - bracoL', '0', 'P'),
@@ -91,6 +90,7 @@ function sofaReto(d: Pick<Familia, 'id' | 'nome' | 'tipos'> & { descricao: strin
       corpoAssento('assentoCorpo', 'Almofada de assento', 'bracoL + (i - 1) * wLugar + 1', '0', 'wLugar - 2', 'P - encostoP * 0.45', 'lugares'),
       corpoEncosto('encostoCorpo', 'Almofada de encosto', 'bracoL + (i - 1) * wLugar + 2', 'P', 'wLugar - 4', 'lugares'),
       ...(poltrona ? [] : [almofadaSolta('almofadaE', 'bracoL + 20', 'P', '-8'), almofadaSolta('almofadaD', 'L - bracoL - 446', 'P', '8')]),
+      ...pes.map((p) => corpoPe(`${p[0]}Corpo`, p[1], `${p[2]} + 25`, `${p[3]} + 25`, p[4])),
     ],
     ferragens: insumosEstofado(poltrona ? '4' : 'L > 2200 ? 6 : 4', '32'),
   });
@@ -174,7 +174,6 @@ const SOFA_L: Familia = nova({
     espumaAssento('assentoC', 'Espuma da almofada da chaise', 'wP + 3', '0', `${W_CHAISE} - 6`, 'P - encostoP'),
   ],
   corpos: [
-    ...PES_L.map((p) => corpoPe(`${p[0]}Corpo`, p[1], `${p[2]} + 25`, `${p[3]} + 25`)),
     corpoBase('basePCorpo', 'Base revestida da ala principal', 'bracoL - 20', 'y0', `${W_PRINC} + 18`, 'pM'),
     corpoBase('baseCCorpo', 'Base revestida da chaise', 'wP', '0', `${W_CHAISE} + 20`, 'P'),
     ...corpoBraco('bracoECorpo', 'Braço esquerdo', '0', 'y0', 'pM'),
@@ -187,6 +186,7 @@ const SOFA_L: Familia = nova({
     corpoEncosto('encostoCCorpo', 'Almofada de encosto da chaise', 'wP + 2', 'P', `${W_CHAISE} - 4`),
     almofadaSolta('almofadaE', 'bracoL + 20', 'P', '-8'),
     almofadaSolta('almofadaD', 'L - bracoL - 446', 'P', '8'),
+    ...PES_L.map((p) => corpoPe(`${p[0]}Corpo`, p[1], `${p[2]} + 25`, `${p[3]} + 25`)),
   ],
   ferragens: [
     ...insumosEstofado('7', '56'),
