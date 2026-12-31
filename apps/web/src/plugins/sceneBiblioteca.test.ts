@@ -30,7 +30,7 @@ const CATEGORIAS = ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generi
 const REPRESENTANTES = [
   { familiaId: 'fam_armario_baixo', categoria: 'marcenaria', grupos: ['comp_corpo', 'comp_fundo', 'comp_porta', 'comp_rodape', 'comp_tampo'] },
   { familiaId: 'fam_comoda', categoria: 'mobiliario', grupos: ['comp_aluminio', 'comp_corpo', 'comp_fundo', 'comp_porta', 'comp_rodape', 'comp_tampo'] },
-  { familiaId: 'fam_cuba_inox', categoria: 'loucas', grupos: ['comp_aco', 'comp_cromado'] },
+  { familiaId: 'fam_cuba_inox', categoria: 'loucas', grupos: ['comp_cromado', 'comp_inox_escovado', 'comp_preto_fosco'] },
   { familiaId: 'fam_geladeira', categoria: 'equipamento', grupos: ['comp_aluminio', 'comp_branco', 'comp_grafite'] },
   { familiaId: 'fam_modulo_branco', categoria: 'generico', grupos: ['comp_corpo', 'comp_fundo'] },
   { familiaId: 'fam_luz_spot_embutir', categoria: 'luminaria', grupos: ['comp_aluminio', 'comp_vidro_incolor~lum_ffb96e_18.00'] },
@@ -151,8 +151,8 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
         expect(ids.has(g.materialId!), `${e.id} → ${g.materialId}`).toBe(true);
       }
     }
-    // 5 + 6 + 2 + 3 + 2 + 2 grupos (cuba inox realista: aço + válvula cromada, 0.2.9) dos representantes (nada a mais: sem móveis importados no projeto).
-    expect(grupos).toBe(20);
+    // 5 + 6 + 3 + 3 + 2 + 2 grupos (cuba inox estampada: inox, crivos cromados e corpo escuro da válvula) dos representantes (nada a mais: sem móveis importados no projeto).
+    expect(grupos).toBe(21);
   });
 
   it('família/peça ⇒ cor literal no material do grupo (armário baixo, uma cor por papel)', () => {

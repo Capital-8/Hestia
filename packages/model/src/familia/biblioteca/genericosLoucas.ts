@@ -1,5 +1,5 @@
 import type { Familia } from '../tipos.ts';
-import { corposCubaRealista, simboloComMascara } from './mepCorposLoucas.ts';
+import { corposBancadaCuba, corposCubaEmbutir, corposCubaSobrepor, simboloBancadaPlanta, simboloCubaPlanta } from './cubasCorpos.ts';
 import { bloco, booleano, chapaZ, comprimento, derivado, enumerado, material, nova, placaX, placaY } from './novosApoio.ts';
 
 /*
@@ -101,7 +101,7 @@ export const FAMILIA_CUBA_INOX: Familia = {
     id: 'fam_cuba_inox',
     nome: 'Cuba de inox quadrada',
     categoria: 'loucas',
-    descricao: 'Cuba de inox quadrada de sobrepor, feita de chapas planas (fundo, quatro paredes e ralo). Sem curvas; a válvula e a torneira virão por bloco importado.',
+    descricao: 'Cuba de inox quadrada de sobrepor, estampada em chapa fina: cantos e fundo em raio, aba dobrada na borda, válvula rebaixada com crivo e ladrão. Sem torneira.',
     parametros: [
       comprimento('L', 'Largura', 400, 300, 600),
       comprimento('A', 'Profundidade da cuba', 200, 150, 300),
@@ -123,14 +123,9 @@ export const FAMILIA_CUBA_INOX: Familia = {
     ],
     tipoPadrao: 'cuba40',
   }),
-  corpos: corposCubaRealista(false, false, IN),
+  corpos: corposCubaSobrepor(),
   corposSubstituemPecas3d: true,
-  simbolos: [
-    simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-      [{ tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '32' }],
-    ),
-  ],
+  simbolos: [simboloCubaPlanta('24', '32')],
 };
 
 export const FAMILIA_CUBA_EMBUTIR: Familia = {
@@ -138,13 +133,13 @@ export const FAMILIA_CUBA_EMBUTIR: Familia = {
     id: 'fam_cuba_embutir',
     nome: 'Cuba de embutir retangular',
     categoria: 'loucas',
-    descricao: 'Cuba retangular de embutir com aba de apoio de 30 mm e cuba de chapas planas por baixo, em inox ou em outro material (padrão inox).',
+    descricao: 'Cuba retangular de embutir em chapa estampada, com aba de apoio de 30 mm, cantos largos, válvula rebaixada com crivo e ladrão, em inox ou em outro material (padrão inox).',
     parametros: [
       comprimento('L', 'Largura', 500, 400, 900),
       comprimento('A', 'Altura total', 180, 120, 300),
       comprimento('P', 'Profundidade', 400, 300, 550),
       comprimento('e', 'Espessura da chapa', 2, 1, 5, 1),
-      material('materialCuba', 'Material da cuba', 'mat_metal'),
+      material('materialCuba', 'Material da cuba', 'comp_inox_escovado'),
     ],
     pecas: [
       chapaZ('abaFrente', 'Aba frontal', 'tampo', '0', '0', 'A - e', 'L', '30', 'e', 'materialCuba'),
@@ -164,52 +159,53 @@ export const FAMILIA_CUBA_EMBUTIR: Familia = {
     ],
     tipoPadrao: 'embutir50',
   }),
-  corpos: corposCubaRealista(true, false, 'materialCuba'),
+  corpos: corposCubaEmbutir(),
   corposSubstituemPecas3d: true,
-  simbolos: [
-    simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-      [
-        { tipo: 'polilinha', pontos: [['30', '30'], ['L - 30', '30'], ['L - 30', 'P - 30'], ['30', 'P - 30']], fechada: true },
-        { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '32' },
-      ],
-    ),
-  ],
+  simbolos: [simboloCubaPlanta('30', '55')],
 };
 
-export const FAMILIA_BANCADA_CUBA: Familia = nova({
-  id: 'fam_bancada_recorte_cuba',
-  nome: 'Bancada com recorte para cuba',
-  categoria: 'loucas',
-  descricao: 'Bancada de pedra com recorte (vazio) para cuba, rodabanca opcional e cuba de chapas planas por baixo. A cota de apoio da bancada é a profundidade da cuba.',
-  parametros: [
-    comprimento('L', 'Largura', 1200, 600, 3000),
-    comprimento('A', 'Altura total', 310, 210, 450),
-    comprimento('P', 'Profundidade', 550, 400, 700),
-    comprimento('cuW', 'Largura da cuba', 400, 300, 600),
-    comprimento('cuP', 'Profundidade da cuba (no plano)', 340, 250, 450),
-    derivado('prof', 'Profundidade da cuba', '180'),
-    derivado('hRb', 'Altura da rodabanca', 'A - prof - 30'),
-    derivado('cx', 'Início X da cuba', '(L - cuW) / 2'),
-    derivado('cy', 'Início Y da cuba', '(P - cuP) / 2'),
-  ],
-  pecas: [
-    chapaZ('tampo', 'Bancada de quartzo', 'tampo', '0', '0', 'prof', 'L', 'P', '30', 'mat_quartzo'),
-    chapaZ('recorte', 'Recorte da cuba', 'tampo', 'cx', 'cy', 'prof', 'cuW', 'cuP', '30', 'mat_quartzo', { vazio: true }),
-    chapaZ('rodabanca', 'Rodabanca', 'tampo', '0', 'P - 20', 'prof + 30', 'L', '20', 'hRb', 'mat_quartzo', { quando: 'hRb > 0' }),
-    placaY('cubaFrente', 'Cuba: parede frontal', 'painel', 'cx', 'cy', '0', 'cuW', 'prof', '10', IN),
-    placaY('cubaFundo', 'Cuba: parede traseira', 'painel', 'cx', 'cy + cuP - 10', '0', 'cuW', 'prof', '10', IN),
-    placaX('cubaEsq', 'Cuba: parede esquerda', 'lateral', 'cx', 'cy + 10', '0', 'cuP - 20', 'prof', '10', IN),
-    placaX('cubaDir', 'Cuba: parede direita', 'lateral', 'cx + cuW - 10', 'cy + 10', '0', 'cuP - 20', 'prof', '10', IN),
-    chapaZ('cubaFundoP', 'Cuba: fundo', 'base', 'cx + 10', 'cy + 10', '0', 'cuW - 20', 'cuP - 20', '10', IN),
-  ],
-  tipos: [
-    { id: 'bancada120', nome: 'Bancada 1200 × 550', valores: { L: 1200, P: 550, A: 310 } },
-    { id: 'bancada180', nome: 'Bancada 1800 × 600 com rodabanca', valores: { L: 1800, P: 600, A: 360 } },
-    { id: 'bancada80', nome: 'Bancada de banheiro 800 × 480', valores: { L: 800, P: 480, A: 240, cuW: 350, cuP: 300 } },
-  ],
-  tipoPadrao: 'bancada120',
-});
+export const FAMILIA_BANCADA_CUBA: Familia = {
+  ...nova({
+    id: 'fam_bancada_recorte_cuba',
+    nome: 'Bancada com recorte para cuba',
+    categoria: 'loucas',
+    descricao: 'Bancada de pedra de 30 mm com recorte polido, cuba de inox colada por baixo, rodabanca, e saia frontal e furo de torneira opcionais. A cota de apoio da bancada é a profundidade da cuba.',
+    parametros: [
+      comprimento('L', 'Largura', 1200, 600, 3000),
+      comprimento('A', 'Altura total', 310, 210, 450),
+      comprimento('P', 'Profundidade', 550, 400, 700),
+      comprimento('cuW', 'Largura da cuba', 400, 300, 600),
+      comprimento('cuP', 'Profundidade da cuba (no plano)', 340, 250, 450),
+      comprimento('hSaia', 'Altura da saia frontal', 0, 0, 120, 5),
+      booleano('furoTorneira', 'Furo para torneira', false),
+      derivado('prof', 'Profundidade da cuba', '180'),
+      derivado('hRb', 'Altura da rodabanca', 'A - prof - 30'),
+      derivado('cx', 'Início X da cuba', '(L - cuW) / 2'),
+      derivado('cy', 'Início Y da cuba', '(P - cuP) / 2'),
+    ],
+    pecas: [
+      chapaZ('tampo', 'Bancada de quartzo', 'tampo', '0', '0', 'prof', 'L', 'P', '30', 'mat_quartzo'),
+      chapaZ('recorte', 'Recorte da cuba', 'tampo', 'cx', 'cy', 'prof', 'cuW', 'cuP', '30', 'mat_quartzo', { vazio: true }),
+      chapaZ('rodabanca', 'Rodabanca', 'tampo', '0', 'P - 20', 'prof + 30', 'L', '20', 'hRb', 'mat_quartzo', { quando: 'hRb > 0' }),
+      placaY('saia', 'Saia frontal', 'painel', '0', '0', 'prof - hSaia', 'L', 'hSaia', '20', 'mat_quartzo', { quando: 'hSaia > 0' }),
+      placaY('cubaFrente', 'Cuba: parede frontal', 'painel', 'cx', 'cy', '0', 'cuW', 'prof', '10', IN),
+      placaY('cubaFundo', 'Cuba: parede traseira', 'painel', 'cx', 'cy + cuP - 10', '0', 'cuW', 'prof', '10', IN),
+      placaX('cubaEsq', 'Cuba: parede esquerda', 'lateral', 'cx', 'cy + 10', '0', 'cuP - 20', 'prof', '10', IN),
+      placaX('cubaDir', 'Cuba: parede direita', 'lateral', 'cx + cuW - 10', 'cy + 10', '0', 'cuP - 20', 'prof', '10', IN),
+      chapaZ('cubaFundoP', 'Cuba: fundo', 'base', 'cx + 10', 'cy + 10', '0', 'cuW - 20', 'cuP - 20', '10', IN),
+    ],
+    tipos: [
+      { id: 'bancada120', nome: 'Bancada 1200 × 550', valores: { L: 1200, P: 550, A: 310 } },
+      { id: 'bancada180', nome: 'Bancada 1800 × 600 com rodabanca', valores: { L: 1800, P: 600, A: 360 } },
+      { id: 'bancada80', nome: 'Bancada de banheiro 800 × 480', valores: { L: 800, P: 480, A: 240, cuW: 350, cuP: 300, hSaia: 60, furoTorneira: true } },
+    ],
+    tipoPadrao: 'bancada120',
+  }),
+  corpos: corposBancadaCuba(),
+  corposSubstituemPecas3d: true,
+  simbolos: [simboloBancadaPlanta()],
+  ifc: { classe: 'IFCFURNITURE' },
+};
 
 export const FAMILIA_BOX_RETO: Familia = nova({
   id: 'fam_box_reto',
