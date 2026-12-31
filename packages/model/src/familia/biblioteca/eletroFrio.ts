@@ -1,9 +1,6 @@
-import type { Corpo } from '../tiposCorpo.ts';
-import type { Simbolo2D } from '../tiposRepresentacao.ts';
-
-export const corposGeladeira = (): Corpo[] => [];
-export const simbolosGeladeira = (): Simbolo2D[] => [];
-export const corposMicroondas = (): Corpo[] => [];
-export const simbolosMicroondas = (): Simbolo2D[] => [];
-export const corposLavaLoucas = (): Corpo[] => [];
-export const simbolosLavaLoucas = (): Simbolo2D[] => [];
+/*
+ * Entrada das formas da linha fria e da lava-louças, usada por `equipamentosCozinha.ts`. Cada aparelho tem o seu arquivo.
+ */
+export { corposGeladeira, simbolosGeladeira } from './eletroFrioGeladeira.ts';
+export { corposMicroondas, simbolosMicroondas } from './eletroFrioMicroondas.ts';
+export { corposLavaLoucas, simbolosLavaLoucas } from './eletroFrioLavaLoucas.ts';
