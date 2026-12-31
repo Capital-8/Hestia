@@ -114,5 +114,4 @@ export const corposEvaporadora = (z0: string): Corpo[] => [
 export const simbolosEvaporadora = (): Simbolo2D[] => [simboloPlantaMovel(retanguloSuave('0', '0', 'L', 'P', '20'), [
   linha('0', 'P * 0.2', 'L', 'P * 0.2'),
   { tipo: 'polilinha', pontos: [['L * 0.06', 'P * 0.34'], ['L * 0.94', 'P * 0.34'], ['L * 0.94', 'P * 0.54'], ['L * 0.06', 'P * 0.54']], fechada: true, tracejado: true },
-  linha('0', 'P - 12', 'L', 'P - 12'),
 ])];
