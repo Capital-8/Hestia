@@ -66,7 +66,7 @@ function parametros(c: ConfigMesa, ext: boolean): Parametro[] {
     derivado('hB', 'Altura da base', 'A - espT'),
     derivado('eP', 'Espessura da perna', String(c.perna)),
     derivado('eC', 'Espessura do painel', String(c.painel)),
-    derivado('eT', 'Espessura das travessas do cavalete', String(Math.max(c.painel, 45))),
+    derivado('eT', 'Espessura dos painéis do cavalete e do trapézio', String(Math.max(c.painel, 45))),
     derivado('hS', 'Altura da saia', 'clamp(hB * 0.14, 40, 95)'),
     derivado('xo', 'Início do corpo', ext ? 'extensao / 2' : '0'),
     derivado('ix', 'Recuo X dos pés', ex('min(eP, L * 0.1)', 'L * 0.2')),

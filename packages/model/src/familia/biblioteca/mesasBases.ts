@@ -1,14 +1,14 @@
 import type { Peca } from '../tipos.ts';
 import type { Corpo, Perfil } from '../tiposCorpo.ts';
 import { bloco, contornoOctogono, placaX } from './novosApoio.ts';
-import { caixa, pernaQuadrada } from './geradoresFormas.ts';
+import { pernaQuadrada } from './geradoresFormas.ts';
 import { emPe, madeira, veioEmPe, type PecaDeMadeira } from './moveisMadeira.ts';
 
 /*
  * Bases das mesas da Biblioteca, montadas como na marcenaria: quatro pés ligados por saias, pedestal com sapata e cruzeta sob
- * o tampo, cavalete de sapata, montante e travessa, quadro em trapézio, cruz de barras encaixadas a meia madeira e laterais em
- * painel. Cada base devolve as peças de corte e os corpos do 3D. Nada se atravessa. Medidas em mm; as fórmulas usam `xo`, `ix`,
- * `iy`, `ic`, `ip`, `eP`, `eC` e `hB` do gerador de mesas.
+ * o tampo, cavalete e trapézio de painéis cheios com travessa, cruz de barras encaixadas a meia madeira e laterais em painel.
+ * Cada base devolve as peças de corte e os corpos do 3D. Nada se atravessa. Medidas em mm; as fórmulas usam `xo`, `ix`, `iy`,
+ * `ic`, `ip`, `eP`, `eC`, `eT` e `hB` do gerador de mesas.
  */
 
 export type BaseMesa = 'pes4' | 'pedestal' | 'cavalete' | 'trapezio' | 'cruz' | 'laterais' | 'prateleira';
@@ -107,71 +107,42 @@ function pedestal(quando: string): { pecas: Peca[]; corpos: Corpo[] } {
 
 const LADOS = [['E', 'esquerdo', 'xo + ic'], ['D', 'direito', 'xo + L - ic - eT']] as const;
 
-/** Dois cavaletes (sapata, montante e travessa de cima) ligados por uma travessa comprida. */
-function cavalete(quando: string): { pecas: Peca[]; corpos: Corpo[] } {
+/** Dois painéis cheios em pé, retos ou em trapézio (`topo` = fração da largura que sobra em cima), de 45 mm ou mais. */
+function paineisEmPe(prefixo: string, nome: string, topo: string, quando: string): { pecas: Peca[]; corpos: Corpo[] } {
   const w = '(P - 2 * ip)';
-  const m = `min(160, ${w} * 0.3)`;
-  const liga = madeira('travCav', 'Travessa que liga os cavaletes', 'y', 'xo + ic + eT', 'P / 2 - 15', 'hB * 0.42', 'L - 2 * ic - 2 * eT', '30', '100', M, { quando, espiga: { eixo: 'x', mm: 2 } });
-  const pecas: Peca[] = [liga.peca];
-  const corpos: Corpo[] = [liga.corpo];
-  for (const [s, nome, x] of LADOS) {
-    pecas.push(
-      placaX(`sapataCav${s}`, `Sapata do cavalete ${nome}`, 'travessa', x, 'ip', '0', w, '60', 'eT', M, { quando }),
-      placaX(`cav${s}`, `Montante do cavalete ${nome}`, 'lateral', x, `P / 2 - ${m} / 2`, '60', m, 'hB - 110', 'eT', M, { quando, veio: 'b' }),
-      placaX(`topoCav${s}`, `Travessa de cima do cavalete ${nome}`, 'travessa', x, 'ip', 'hB - 50', w, '50', 'eT', M, { quando }),
-    );
-    corpos.push(
-      perfilDeLado(`sapataCav${s}Corpo`, `Sapata do cavalete ${nome}`, x, 'eT', [
-        ['ip', '0'], [`ip + ${w} * 0.18`, '0'], [`ip + ${w} * 0.22`, '12'], [`ip + ${w} * 0.78`, '12'], [`ip + ${w} * 0.82`, '0'], [`ip + ${w}`, '0'],
-        [`ip + ${w}`, '30'], [`P / 2 + ${m} / 2 + 10`, '60'], [`P / 2 - ${m} / 2 - 10`, '60'], ['ip', '30'],
-      ], quando),
-      veioEmPe(caixa(`cav${s}Corpo`, `Montante do cavalete ${nome}`, `${x} + eT / 2`, 'P / 2', '58', 'eT - 6', m, 'hB - 106', '3', '2', M, { quando })),
-      perfilDeLado(`topoCav${s}Corpo`, `Travessa de cima do cavalete ${nome}`, x, 'eT', [
-        [`P / 2 - ${m} / 2 - 10`, 'hB - 50'], [`P / 2 + ${m} / 2 + 10`, 'hB - 50'], [`ip + ${w}`, 'hB - 22'], [`ip + ${w}`, 'hB'], ['ip', 'hB'], ['ip', 'hB - 22'],
-      ], quando),
-    );
+  const rec = `${w} * (1 - ${topo}) / 2`;
+  const contorno: Ponto[] = [['0', '0'], [w, '0'], [`${w} - ${rec}`, 'hB'], [rec, 'hB']];
+  const pecas: Peca[] = [];
+  const corpos: Corpo[] = [];
+  for (const [s, lado, x] of LADOS) {
+    pecas.push(placaX(`${prefixo}${s}`, `${nome} ${lado}`, 'lateral', x, 'ip', '0', w, 'hB', 'eT', M, {
+      quando, veio: 'b', ...(topo === '1' ? {} : { contorno: { tipo: 'poligono' as const, pontos: contorno } }),
+    }));
+    corpos.push(veioEmPe(perfilDeLado(`${prefixo}${s}Corpo`, `${nome} ${lado}`, x, 'eT', contorno.map(([y, z]): Ponto => [`ip + ${y}`, z]), quando)));
   }
   return { pecas, corpos };
 }
 
-/** Dois quadros em trapézio (barra de baixo, dois montantes inclinados e barra de cima) ligados sob o tampo. */
+/** Cavalete de painéis cheios, ligados à meia altura por uma travessa larga encaixada neles. */
+function cavalete(quando: string): { pecas: Peca[]; corpos: Corpo[] } {
+  const h = 'min(125, hB * 0.18)';
+  const liga = madeira('travCav', 'Travessa do cavalete', 'y', 'xo + ic + eT', 'P / 2 - 17.5', `hB * 0.53 - ${h} / 2`, 'L - 2 * ic - 2 * eT', '35', h, M, { quando, espiga: { eixo: 'x', mm: 4 } });
+  const p = paineisEmPe('cav', 'Painel do cavalete', '1', quando);
+  return { pecas: [...p.pecas, liga.peca], corpos: [...p.corpos, liga.corpo] };
+}
+
+/** Trapézio de painéis cheios, mais largos no piso, ligados por uma travessa presa sob o tampo. */
 function trapezio(quando: string): { pecas: Peca[]; corpos: Corpo[] } {
-  const w = '(P - 2 * ip)';
-  const lw = `min(70, ${w} * 0.14)`;
-  const H = 45;
-  /** Recuo do montante na altura `z`: zero no piso, um quarto da largura no topo. */
-  const rec = (z: string): string => `${w} * 0.25 * (${z}) / hB`;
-  const h = `(hB - ${2 * H})`;
-  const wMont = `${rec(`hB - ${H}`)} - ${rec(String(H))} + ${lw}`;
-  const liga = madeira('travTrap', 'Travessa que liga os quadros', 'z', 'xo + ic + eT', 'P / 2 - 45', `hB - ${H}`, 'L - 2 * ic - 2 * eT', '90', String(H - 10), M, { quando, espiga: { eixo: 'x', mm: 2 } });
-  const pecas: Peca[] = [liga.peca];
-  const corpos: Corpo[] = [liga.corpo];
-  for (const [s, nome, x] of LADOS) {
-    const y0 = `ip + ${rec(String(H))}`;
-    const y1 = `ip + ${w} - (${rec(`hB - ${H}`)}) - ${lw}`;
-    const du = `${rec(`hB - ${H}`)} - ${rec(String(H))}`;
-    pecas.push(
-      placaX(`baixoTrap${s}`, `Barra de baixo do quadro ${nome}`, 'travessa', x, 'ip', '0', w, String(H), 'eT', M, { quando }),
-      placaX(`trap${s}F`, `Montante inclinado da frente, quadro ${nome}`, 'lateral', x, y0, String(H), wMont, h, 'eT', M, { quando, veio: 'b', contorno: { tipo: 'poligono', pontos: [['0', '0'], [lw, '0'], [`${du} + ${lw}`, h], [du, h]] } }),
-      placaX(`trap${s}T`, `Montante inclinado de trás, quadro ${nome}`, 'lateral', x, y1, String(H), wMont, h, 'eT', M, { quando, veio: 'b', contorno: { tipo: 'poligono', pontos: [[du, '0'], [`${du} + ${lw}`, '0'], [lw, h], ['0', h]] } }),
-      placaX(`topoTrap${s}`, `Barra de cima do quadro ${nome}`, 'travessa', x, `ip + ${w} * 0.22`, `hB - ${H}`, `${w} * 0.56`, String(H), 'eT', M, { quando }),
-    );
-    const f = (y: string, z: string): Ponto => [`ip + ${y}`, z];
-    const t = (y: string, z: string): Ponto => [`ip + ${w} - (${y})`, z];
-    corpos.push(
-      caixa(`baixoTrap${s}Corpo`, `Barra de baixo do quadro ${nome}`, `${x} + eT / 2`, 'P / 2', '0', 'eT', w, String(H), '3', '2', M, { quando }),
-      veioEmPe(perfilDeLado(`trap${s}FCorpo`, `Montante da frente, quadro ${nome}`, x, 'eT', [f(rec('40'), '40'), f(`${rec('40')} + ${lw}`, '40'), f(`${rec('hB - 40')} + ${lw}`, 'hB - 40'), f(rec('hB - 40'), 'hB - 40')], quando)),
-      veioEmPe(perfilDeLado(`trap${s}TCorpo`, `Montante de trás, quadro ${nome}`, x, 'eT', [t(`${rec('40')} + ${lw}`, '40'), t(rec('40'), '40'), t(rec('hB - 40'), 'hB - 40'), t(`${rec('hB - 40')} + ${lw}`, 'hB - 40')], quando)),
-      caixa(`topoTrap${s}Corpo`, `Barra de cima do quadro ${nome}`, `${x} + eT / 2`, 'P / 2', `hB - ${H}`, 'eT', `${w} * 0.56`, String(H), '3', '2', M, { quando }),
-    );
-  }
-  return { pecas, corpos };
+  const h = 'min(90, hB * 0.14)';
+  const liga = madeira('travTrap', 'Travessa do trapézio', 'y', 'xo + ic + eT', 'P / 2 - 20', `hB - ${h}`, 'L - 2 * ic - 2 * eT', '40', h, M, { quando, espiga: { eixo: 'x', mm: 4 } });
+  const p = paineisEmPe('trap', 'Painel em trapézio', '0.5', quando);
+  return { pecas: [...p.pecas, liga.peca], corpos: [...p.corpos, liga.corpo] };
 }
 
 /** Pé em cruz: barra inteira e duas metades no mesmo nível (meia madeira), coluna e cruzeta. */
 function cruz(quando: string): { pecas: Peca[]; corpos: Corpo[] } {
   const col = emPe(madeira('colunaCruz', 'Coluna da cruz', 'x', 'xo + L / 2 - 50', 'P / 2 - 50', '60', '100', '100', 'hB - 100', M, { quando, papel: 'bloco', raio: '10', aresta: '3' }));
-  const barra = (a: string, b: string, meio: string): Ponto[] => [[a, '0'], [`${a} + 70`, '0'], [`${a} + 90`, '10'], [`${b} - 90`, '10'], [`${b} - 70`, '0'], [b, '0'], [b, '28'], [`${meio} + 70`, '60'], [`${meio} - 70`, '60'], [a, '28']];
+  const barra = (a: string, b: string): Ponto[] => [[a, '0'], [b, '0'], [b, '60'], [a, '60']];
   return {
     pecas: [
       bloco('barraX', 'Barra da cruz (inteira)', 'xo + L * 0.1', 'P / 2 - 40', '0', 'L * 0.8', '80', '60', M, { quando }),
@@ -179,8 +150,8 @@ function cruz(quando: string): { pecas: Peca[]; corpos: Corpo[] } {
       col.peca,
     ],
     corpos: [
-      perfilDeFrente('barraXCorpo', 'Barra da cruz (inteira)', 'P / 2 - 40', '80', barra('xo + L * 0.1', 'xo + L * 0.9', 'xo + L / 2'), quando),
-      perfilDeLado('barraYCorpo', 'Barra da cruz (atravessada)', 'xo + L / 2 - 40', '80', barra('P * 0.1', 'P * 0.9', 'P / 2'), quando),
+      perfilDeFrente('barraXCorpo', 'Barra da cruz (inteira)', 'P / 2 - 40', '80', barra('xo + L * 0.1', 'xo + L * 0.9'), quando),
+      perfilDeLado('barraYCorpo', 'Barra da cruz (atravessada)', 'xo + L / 2 - 40', '80', barra('P * 0.1', 'P * 0.9'), quando),
       col.corpo,
     ],
   };
