@@ -14,6 +14,7 @@ import {
 import { conectoresDe } from './conectores.ts';
 import { chapaCorpo, comprimento, derivado, FITA, inteiro } from './cozinhaComum.ts';
 import { comEscolhas } from './escolhas.ts';
+import { emAlca } from './marcenariaPuxadores.ts';
 
 /*
  * Linha Alto Padrão (cozinha e cristaleira): módulos com cascata de pedra, vidro reflecta fumê e perfil cava contínuo.
@@ -173,7 +174,7 @@ export const FAMILIA_CRISTALEIRA_VIDRO: Familia = criarAltoPadrao({
     { id: 'moldDir', nome: 'Perfil direito da porta', papel: 'generica', eixo: 'y', origem: ['(i - 1) * (L / nPortas) + 2 + wPorta - mold', '-20', 'rodape + 2'], tamanho: ['mold', 'hPorta'], espessura: '20', material: 'mat_metal', repetir: 'nPortas', quando: 'nPortas > 0' },
     { id: 'moldInf', nome: 'Perfil inferior da porta', papel: 'generica', eixo: 'y', origem: ['(i - 1) * (L / nPortas) + 2 + mold', '-20', 'rodape + 2'], tamanho: ['wPorta - 2 * mold', 'mold'], espessura: '20', material: 'mat_metal', repetir: 'nPortas', quando: 'nPortas > 0' },
     { id: 'moldSup', nome: 'Perfil superior da porta', papel: 'generica', eixo: 'y', origem: ['(i - 1) * (L / nPortas) + 2 + mold', '-20', 'rodape + 2 + hPorta - mold'], tamanho: ['wPorta - 2 * mold', 'mold'], espessura: '20', material: 'mat_metal', repetir: 'nPortas', quando: 'nPortas > 0' },
-    { id: 'puxador', nome: 'Puxador perfil vertical', papel: 'generica', eixo: 'y', origem: ['i == 1 ? (nPortas == 1 ? L - 28 : L / nPortas - 26) : (i - 1) * (L / nPortas) + 14', '-30', 'rodape + clamp(hPorta * 0.4, 650, 950)'], tamanho: ['12', 'min(260, hPorta * 0.25)'], espessura: '10', material: 'mat_metal', repetir: 'nPortas', quando: 'nPortas > 0' },
+    emAlca({ id: 'puxador', nome: 'Puxador perfil vertical', papel: 'generica', eixo: 'y', origem: ['i == 1 ? (nPortas == 1 ? L - 28 : L / nPortas - 26) : (i - 1) * (L / nPortas) + 14', '-30', 'rodape + clamp(hPorta * 0.4, 650, 950)'], tamanho: ['12', 'min(260, hPorta * 0.25)'], espessura: '10', material: 'mat_metal', repetir: 'nPortas', quando: 'nPortas > 0' }),
   ],
   ferragens: [
     { id: 'dobradica', nome: 'Dobradiça vidro/alumínio', quantidade: '(hVidro <= 900 ? 2 : hVidro <= 1600 ? 3 : hVidro <= 2200 ? 4 : 5) * nPortas', quando: 'nPortas > 0' },
@@ -269,7 +270,7 @@ export const FAMILIA_AEREO_VIDRO: Familia = criarAltoPadrao({
     { id: 'moldDir', nome: 'Moldura direita', papel: 'generica', eixo: 'y', origem: ['2 + wPorta - mold', '-20', 'zFixacao + 2'], tamanho: ['mold', 'hPorta'], espessura: '20', material: 'mat_metal' },
     { id: 'moldInf', nome: 'Moldura inferior', papel: 'generica', eixo: 'y', origem: ['2 + mold', '-20', 'zFixacao + 2'], tamanho: ['wPorta - 2 * mold', 'mold'], espessura: '20', material: 'mat_metal' },
     { id: 'moldSup', nome: 'Moldura superior', papel: 'generica', eixo: 'y', origem: ['2 + mold', '-20', 'zFixacao + 2 + hPorta - mold'], tamanho: ['wPorta - 2 * mold', 'mold'], espessura: '20', material: 'mat_metal' },
-    { id: 'puxador', nome: 'Puxador perfil inferior', papel: 'generica', eixo: 'y', origem: ['(L - min(L - 40, 220)) / 2', '-28', 'zFixacao + 10'], tamanho: ['min(L - 40, 220)', '12'], espessura: '8', material: 'mat_metal' },
+    emAlca({ id: 'puxador', nome: 'Puxador perfil inferior', papel: 'generica', eixo: 'y', origem: ['(L - min(L - 40, 220)) / 2', '-28', 'zFixacao + 10'], tamanho: ['min(L - 40, 220)', '12'], espessura: '8', material: 'mat_metal' }),
   ],
   ferragens: [
     { id: 'dobradica', nome: 'Pistão / dobradiça basculante', quantidade: '2' },

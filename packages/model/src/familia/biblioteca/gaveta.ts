@@ -1,5 +1,6 @@
 import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Parametro } from '../tipos.ts';
 import { conectoresDe } from './conectores.ts';
+import { emAlca } from './marcenariaPuxadores.ts';
 
 /*
  * Gaveta: módulo reutilizável (caixa de chapa com frente, 2 laterais, traseira e fundo), usado como família aninhada em bases, cômodas
@@ -36,7 +37,7 @@ export const FAMILIA_GAVETA: Familia = {
   planos: [],
   pecas: [
     { id: 'frente', nome: 'Frente', papel: 'frente_gaveta', eixo: 'y', origem: ['0', '-18', '0'], tamanho: ['L', 'A'], espessura: '18', material: 'mat_porta', fita: { n: 'fita_pvc', s: 'fita_pvc', l: 'fita_pvc', o: 'fita_pvc' }, veio: 'a' },
-    { id: 'puxador', nome: 'Puxador perfil', papel: 'generica', eixo: 'y', origem: ['(L - min(L - 40, 200)) / 2', '-28', 'A - 30'], tamanho: ['min(L - 40, 200)', '12'], espessura: '10', material: 'mat_metal' },
+    emAlca({ id: 'puxador', nome: 'Puxador perfil', papel: 'generica', eixo: 'y', origem: ['(L - min(L - 40, 200)) / 2', '-28', 'A - 30'], tamanho: ['min(L - 40, 200)', '12'], espessura: '10', material: 'mat_metal' }),
     { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['folga', '0', '25'], tamanho: ['pc', 'hc'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' }, veio: 'a' },
     { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - folga - esp', '0', '25'], tamanho: ['pc', 'hc'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' }, veio: 'a' },
     { id: 'traseira', nome: 'Traseira', papel: 'painel', eixo: 'y', origem: ['folga + esp', 'pc - esp', '25'], tamanho: ['li', 'hc'], espessura: 'esp', material: 'corpo', veio: 'a' },

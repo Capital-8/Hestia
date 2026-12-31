@@ -1,6 +1,7 @@
 import type { Peca } from '../tipos.ts';
 import { conectoresDe } from './conectores.ts';
 import { chapaCorpo, comprimento, criarFamilia, derivado } from './salaAreasComum.ts';
+import { emAlca } from './marcenariaPuxadores.ts';
 
 /*
  * Armário alto de lavanderia: base sobre rodapé recuado, laterais, topo, fundo, duas portas e três prateleiras reguláveis.
@@ -38,11 +39,11 @@ const PECAS: Peca[] = [
     tamanho: ['L / 2 - 4', 'hPorta'], espessura: '18', material: 'mat_porta',
     fita: { n: 'fita_pvc', s: 'fita_pvc', l: 'fita_pvc', o: 'fita_pvc' },
   },
-  {
+  emAlca({
     id: 'puxador', nome: 'Puxador perfil', papel: 'generica', eixo: 'y', repetir: '2',
     origem: ['i == 1 ? L / 2 - 26 : L / 2 + 14', '-30', 'zBase + clamp(hPorta * 0.45, 200, 950)'],
     tamanho: ['12', 'min(240, max(60, hPorta - 100))'], espessura: '12', material: 'mat_metal',
-  },
+  }),
   {
     id: 'prat', nome: 'Prateleira', papel: 'prateleira', eixo: 'z', repetir: 'nPrat',
     origem: ['esp', '0', 'zBase + i * (vInt - esp * nPrat) / (nPrat + 1) + (i - 1) * esp'],
