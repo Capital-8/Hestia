@@ -1,11 +1,11 @@
-import type { Corpo } from '../tiposCorpo.ts';
+import type { Corpo, Ponto2 } from '../tiposCorpo.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
-import { CINZA, corpoLivre, CROMO, FINO, frente, FUME, MEDIO, PRETO } from './eletroFormas.ts';
+import { CINZA, corpoLivre, CROMO, disco, FINO, frente, FUME, GRAFITE, MEDIO, perfilDeFrente, PRETO } from './eletroFormas.ts';
 import { aroDaPorta, cupula, dobradica, gabineteDeChapa, H_PAINEL, parafusos, pegaDaPorta, placaRecortada, plaqueta, ret, seletor, tambor, torneado, vidroDoPainel, visorETeclas, Y_TRAS, Z_PAINEL } from './eletroLavanderiaFormas.ts';
 import { areaSuave, linha, retanguloSuave, simboloPlantaMovel } from './moveisSimbolos.ts';
 
 /*
- * Lavadora de carga frontal. As medidas saem só de L, A e P, porque duas famílias usam os mesmos corpos (a de cozinha e serviço e a
+ * Lavadora de carga frontal com a aparência da Bosch WAN24263ES (gaveta, seletor no meio, visor à direita, porta clara, tampa redonda). As medidas saem só de L, A e P, porque duas famílias usam os mesmos corpos (a de cozinha e serviço e a
  * de louças, com ligações de água e esgoto). Frente em y = 0 (cúpula da porta) e parede em y = P.
  */
 
@@ -17,20 +17,22 @@ const R = '(min(L * 0.76, A - 320) / 2)';
 const RI = `(${R} * 0.73)`;
 const CZP = 'A - 83';
 const W_GAV = 'L * 0.27';
+/** Faixa de vidro preto do visor, à direita do seletor. */
+const X_VISOR = 'L * 0.615';
+const W_VISOR = '(L * 0.385 - 18)';
 
 export const corposMaquinaLavar = (): Corpo[] => [
-  ...gabineteDeChapa(YF, `2 * (${RI} + 10)`, ZC),
-  // Rodapé com o recorte da tampa do filtro, à direita.
-  placaRecortada('rodape', 'Rodapé', '18', '80', '66', '20', [ret('L / 2 - 84', '0', '116', '54', '6')], '4'),
-  frente('tampaFiltro', 'Tampa do filtro', 'L - 140.5', '32.5', '113', '51', '65', '17.5', '5', '0', 'acab', MEDIO),
-  plaqueta('fendaFiltro', 'Tampa do filtro: fenda', 'L - 84', '76', '40', '4', '48.2', '1.4', PRETO, FINO),
+  ...gabineteDeChapa(YF, `2 * (${RI} + 10)`, ZC, '18'),
+  // Tampa redonda do filtro, no canto de baixo da chapa da frente.
+  disco('tampaFiltroVao', 'Tampa do filtro: folga', 'L - 82', '88', '44.4', '118', '1', '0', GRAFITE, MEDIO),
+  disco('tampaFiltro', 'Tampa do filtro', 'L - 82', '88', '44.2', '114.5', '3', '1.2', 'acab', MEDIO),
+  plaqueta('fendaFiltro', 'Tampa do filtro: fenda', 'L - 82', '136', '18', '6', '41.6', '1', GRAFITE, FINO),
   // Painel com o recorte da gaveta de sabão, à esquerda.
   placaRecortada('painelFrente', 'Painel de comando', Z_PAINEL, H_PAINEL, '63', '22', [ret(`(-L + ${W_GAV}) / 2 + 16`, '0', W_GAV, '78', '7')], '4'),
-  placaGaveta(),
-  frente('gavetaFundo', 'Gaveta de sabão: cava da pega', '26', 'A - 120', `${W_GAV} - 20`, '34', '60', '3', '3', '0', PRETO),
-  ...vidroDoPainel('L * 0.4', 'L * 0.6 - 14', '41'),
-  ...seletor(CX, CZP, '39'),
-  ...visorETeclas('(L * 0.5 + 46)', '(L * 0.5 - 66)', CZP, '38'),
+  ...placaGaveta('56', 'Gaveta de sabão'),
+  ...vidroDoPainel(X_VISOR, W_VISOR, '41'),
+  ...seletor(CX, CZP, '40'),
+  ...visorETeclas(`(${X_VISOR} + 4)`, `(${W_VISOR} - 8)`, CZP, '38'),
   // Junta sanfonada entre a chapa e a boca do tambor.
   torneado('guarnicao', 'Guarnição de borracha', CX, YF, ZC, [
     [`${RI} + 14`, '-5'], [`${RI} + 8`, '-5'], [`${RI} - 2`, '-9'], [`${RI} - 7`, '-15'], [`${RI} - 6`, '-22'], [`${RI} + 1`, '-27'], [`${RI} + 1`, '-33'],
@@ -38,19 +40,22 @@ export const corposMaquinaLavar = (): Corpo[] => [
   ], CINZA),
   ...tambor(CX, ZC, '102', 'P - 78', `${RI} - 4`, `(${R} * 1.05)`, 42, true),
   ...dobradica(CX, ZC, YF, R, -1),
-  aroDaPorta(CX, ZC, YF, R, RI, 31, CROMO),
-  torneado('frisoPorta', 'Porta: friso interno', CX, YF, ZC, [[`${RI} - 9`, '16'], [`${RI} + 3`, '16'], [`${RI} + 3`, '27'], [`${RI} - 3`, '28.5'], [`${RI} - 8`, '27'], [`${RI} - 9`, '24']], PRETO),
+  aroDaPorta(CX, ZC, YF, R, RI, 31, 'acab'),
+  torneado('frisoPorta', 'Porta: friso interno', CX, YF, ZC, [[`${RI} - 9`, '16'], [`${RI} + 3`, '16'], [`${RI} + 3`, '27'], [`${RI} - 3`, '28.5'], [`${RI} - 8`, '27'], [`${RI} - 9`, '24']], CROMO),
   cupula('vidroPorta', 'Porta: vidro em cúpula', CX, ZC, YF, `${RI} - 6`, 23, 42, FUME),
-  pegaDaPorta(CX, ZC, YF, R, 38, 0, PRETO),
+  pegaDaPorta(CX, ZC, YF, `(${R} - 16)`, 34, -28, CINZA),
   ...traseiraLavadora(),
 ];
 
-/** Frente da gaveta: placa com a cava da pega recortada embaixo. */
-function placaGaveta(): Corpo {
-  return corpoLivre('gaveta', 'Gaveta de sabão', {
-    tipo: 'extrusao', comprimento: '16', arredondarArestas: '2.5',
-    perfil: { tipo: 'contorno', externo: ret('0', '0', `${W_GAV} - 3`, '75', '6'), furos: [ret('0', '-20', `${W_GAV} - 36`, '20', '7')] },
-  }, [`16 + ${W_GAV} / 2`, '56', CZP], 'acab', ['90', '0', '0']);
+/** Frente da gaveta: placa com a cava da pega recortada embaixo e o fundo escuro da cava. */
+function placaGaveta(yTras: string, nome: string): Corpo[] {
+  return [
+    corpoLivre('gaveta', nome, {
+      tipo: 'extrusao', comprimento: '16', arredondarArestas: '2.5',
+      perfil: { tipo: 'contorno', externo: ret('0', '0', `${W_GAV} - 3`, '75', '6'), furos: [ret('0', '-12', `${W_GAV} - 56`, '30', '4')] },
+    }, [`16 + ${W_GAV} / 2`, yTras, CZP], 'acab', ['90', '0', '0']),
+    frente('gavetaFundo', `${nome}: cava da pega`, '40', `${CZP} - 32`, `${W_GAV} - 48`, '40', `${yTras} + 2`, '4', '3', '0', CINZA),
+  ];
 }
 
 /** Atrás: tampa do motor, duas entradas de água de 3/4", mangueira de esgoto presa no alto e saída do cabo. */
@@ -83,29 +88,38 @@ export const simbolosMaquinaLavar = (): Simbolo2D[] => [simboloPlantaMovel(retan
 
 
 /*
- * Secadora de carga frontal: mesmo gabinete, porta maior e mais plana (vidro ou cega), tambor maior com batedores altos, filtro de
- * fiapos na boca, grade de entrada de ar no rodapé e saída de ar quente atrás.
+ * Secadora de carga frontal com a aparência da Bosch WTH85200ES: mesmo gabinete, porta maior e mais plana (vidro ou cega), tambor maior
+ * com batedores altos, filtro de fiapos na boca, tampa e entrada de ar em furos na base e saída de ar quente atrás.
  */
 const YS = '36';
-const CINZA_ESCURO = 'comp_grafite';
 const ZS = '(A - 38) / 2';
-const RS = '(min(L * 0.82, A - 264) / 2)';
+const RS = '(min(L * 0.82, A - 344) / 2)';
 const RIS = `(${RS} * 0.8)`;
 const RT = `(min(L / 2 - 22, ${RS} * 1.08))`;
 
+/** Entrada de ar: anéis de furos [raio, quantidade] em volta de `X_AR`. */
+const X_AR = 'L * 0.58 + (L * 0.42) / 2';
+const ENTRADA_AR = [[0, 1], [10, 6], [20, 12], [30, 18], [40, 24], [50, 30]] as const;
+/** Segmento de círculo da saia da porta, em fração do raio interno: de 200 a 340 graus, em passos de 10. */
+const SAIA: Ponto2[] = Array.from({ length: 15 }, (_, k): Ponto2 => {
+  const a = ((200 + 10 * k) * Math.PI) / 180; // units-ok: passo do desenho, dado fixo
+  return [`(${RIS} - 1) * ${Math.cos(a).toFixed(4)}`, `(${RIS} - 1) * ${Math.sin(a).toFixed(4)}`];
+});
+
 export const corposSecadora = (): Corpo[] => [
-  ...gabineteDeChapa(YS, `2 * (${RIS} + 8)`, ZS).map((c) => (c.id.startsWith('peF') || c.id.startsWith('peT') ? { ...c, quando: 'montagem == "piso"' } : c)),
-  placaRecortada('rodape', 'Rodapé', '18', '80', '58', '20', [ret('0', '0', 'L - 160', '46', '10')], '4'),
-  // Persiana da entrada de ar: lâminas inclinadas em matriz (a forma `grelha` demora demais para resolver).
-  plaqueta('gradeFundo', 'Grade de ar: fundo escuro', CX, '58', 'L - 156', '50', '57', '3', PRETO),
-  corpoLivre('gradeAr', 'Grade de ar: lâminas', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'L - 158', altura: '2.4' }, comprimento: '12' },
-    [CX, '53', '39'], CINZA_ESCURO, ['65', '0', '0'], { ...MEDIO, matriz: { tipo: 'linear', quantidade: '5', passo: ['0', '0', '9'] } }),
-  corpoLivre('gradeTravessa', 'Grade de ar: travessas', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '5', altura: '48' }, comprimento: '14' },
-    [`${CX} - (L - 160) / 4`, '55', '58'], CINZA_ESCURO, ['90', '0', '0'], { ...MEDIO, matriz: { tipo: 'linear', quantidade: '3', passo: ['(L - 160) / 4', '0', '0'] } }),
-  placaRecortada('painelFrente', 'Painel de comando', Z_PAINEL, H_PAINEL, '55', '22', [], '4'),
-  ...vidroDoPainel('14', 'L - 28', '33'),
-  ...seletor(CX, CZP, '31'),
-  ...visorETeclas('(L * 0.5 + 46)', '(L * 0.5 - 66)', CZP, '30'),
+  ...gabineteDeChapa(YS, `2 * (${RIS} + 8)`, ZS, '152').map((c) => (c.id.startsWith('peF') || c.id.startsWith('peT') ? { ...c, quando: 'montagem == "piso"' } : c)),
+  // Base: tampa do filtro à esquerda e, à direita, a entrada de ar em furos redondos.
+  frente('tampaBase', 'Tampa do filtro de baixo', '0', '18', 'L * 0.58 - 1', '132', '56', '20', '6', '4', 'acab'),
+  frente('painelBase', 'Painel da entrada de ar', 'L * 0.58 + 1', '18', 'L * 0.42 - 1', '132', '56', '20', '6', '4', 'acab'),
+  plaqueta('travaBase', 'Tampa do filtro de baixo: trava', 'L * 0.29', '140', '30', '9', '36.4', '1.6', CINZA, FINO),
+  ...ENTRADA_AR.map(([r, n], k): Corpo => disco(`entradaAr${k}`, 'Entrada de ar: furo', X_AR, `84 - ${r}`, '36.4', '6', '0.8', '0', PRETO, {
+    ...MEDIO, ...(n > 1 ? { matriz: { tipo: 'circular', quantidade: String(n), eixo: 'y', angulo: '360', centro: [X_AR, '0', '84'] } } : {}),
+  })),
+  placaRecortada('painelFrente', 'Painel de comando', Z_PAINEL, H_PAINEL, '55', '22', [ret(`(-L + ${W_GAV}) / 2 + 16`, '0', W_GAV, '78', '7')], '4'),
+  ...placaGaveta('48', 'Gaveta do reservatório de água'),
+  ...vidroDoPainel(X_VISOR, W_VISOR, '33'),
+  ...seletor(CX, CZP, '32'),
+  ...visorETeclas(`(${X_VISOR} + 4)`, `(${W_VISOR} - 8)`, CZP, '30'),
   // Boca: anel de plástico com o alojamento do filtro de fiapos embaixo.
   torneado('boca', 'Boca do tambor', CX, YS, ZS, [
     [`${RIS} + 14`, '-5'], [`${RIS} + 8`, '-5'], [`${RIS} - 3`, '-10'], [`${RIS} - 5`, '-16'], [`${RIS} - 5`, '-50'], [`${RIS} + 14`, '-50'],
@@ -114,9 +128,11 @@ export const corposSecadora = (): Corpo[] => [
   plaqueta('filtroTela', 'Filtro de fiapos: rasgos da tela', `${CX} - ${RIS} * 0.33`, `${ZS} - ${RIS} * 0.93 + 15`, '4', '17', `${YS} + 17`, '2', PRETO, { ...FINO, matriz: { tipo: 'linear', quantidade: '13', passo: [`${RIS} * 0.055`, '0', '0'] } }),
   ...tambor(CX, ZS, '87', 'P - 78', `${RIS} - 1`, RT, 70, false),
   ...dobradica(CX, ZS, YS, RS, 1),
-  aroDaPorta(CX, ZS, YS, RS, RIS, 25, 'acab'),
+  aroDaPorta(CX, ZS, YS, RS, RIS, 25, CROMO),
   torneado('frisoPorta', 'Porta: friso cromado', CX, YS, ZS, [[`${RIS} - 5`, '13'], [`${RIS} + 3`, '13'], [`${RIS} + 3`, '22'], [`${RIS} - 1`, '23.4'], [`${RIS} - 4`, '22'], [`${RIS} - 5`, '20']], CROMO),
   { ...cupula('vidroPorta', 'Porta: vidro', CX, ZS, YS, `${RIS} - 2`, 20, 27, FUME), quando: 'porta == "vidro"' },
+  // Terço de baixo da porta fechado em branco: o vidro só ocupa a parte de cima.
+  perfilDeFrente('saiaPorta', 'Porta: parte cega de baixo', { tipo: 'poligono', pontos: SAIA }, CX, ZS, `${YS} - 18`, '10.5', '2', 'acab', { quando: 'porta == "vidro"' }),
   { ...cupula('chapaPorta', 'Porta: chapa cega', CX, ZS, YS, `${RIS} - 2`, 20, 25, 'acab'), quando: 'porta == "cega"' },
   pegaDaPorta(CX, ZS, YS, RS, 32, 180, CINZA),
   ...traseiraSecadora(),

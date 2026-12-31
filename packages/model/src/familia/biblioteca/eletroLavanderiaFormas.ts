@@ -1,5 +1,5 @@
 import type { Corpo, Laco, Perfil, Ponto2, Ponto3 } from '../tiposCorpo.ts';
-import { CINZA, corpoLivre, CROMO, disco, FINO, frente, FUME, gabinete, INOX, MEDIO, perfilDeFrente, PRETO, quatroPes } from './eletroFormas.ts';
+import { corpoLivre, CROMO, disco, FINO, frente, FUME, gabinete, GRAFITE, INOX, MEDIO, perfilDeFrente, PRETO, quatroPes } from './eletroFormas.ts';
 
 /*
  * Partes comuns da lavadora e da secadora de carga frontal, na ordem em que a fábrica monta: base com pés, duas laterais de chapa
@@ -10,9 +10,8 @@ import { CINZA, corpoLivre, CROMO, disco, FINO, frente, FUME, gabinete, INOX, ME
 type Ex = string;
 type Extra = Partial<Omit<Corpo, 'id' | 'nome' | 'forma' | 'quadro'>>;
 
-/** Folga dos pés, altura do rodapé, do painel e do tampo: iguais nas duas máquinas. */
+/** Folga dos pés, altura do painel e do tampo: iguais nas duas máquinas. */
 export const Z_BASE = '17';
-export const Z_FRENTE = '100';
 export const Z_PAINEL = 'A - 136';
 export const H_PAINEL = '106';
 /** Plano da traseira de chapa, 38 mm para dentro da profundidade nominal. */
@@ -54,10 +53,10 @@ const estampo = (id: string, x: Ex): Corpo => corpoLivre(id, 'Lateral: estampo d
   tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'P - 190', altura: 'A - 230', raioCanto: '26' }, comprimento: '2.4', chanfrarArestas: '1.1',
 }, [x, 'P / 2 + 20', 'A / 2'], 'acab', ['90', '0', '90'], MEDIO);
 
-/** Gabinete completo menos o tambor e a porta. `furo` é o diâmetro do furo da porta na chapa da frente e `zc` a altura do centro. */
-export function gabineteDeChapa(yF: Ex, furo: Ex, zc: Ex): Corpo[] {
-  const hF = `${Z_PAINEL} - 2 - ${Z_FRENTE}`;
-  const cz = `${Z_FRENTE} + (${hF}) / 2`;
+/** Gabinete completo menos o tambor e a porta. `furo` é o diâmetro do furo da porta na chapa da frente, `zc` a altura do centro e `zFrente` a base da chapa. */
+export function gabineteDeChapa(yF: Ex, furo: Ex, zc: Ex, zFrente: Ex): Corpo[] {
+  const hF = `${Z_PAINEL} - 2 - ${zFrente}`;
+  const cz = `${zFrente} + (${hF}) / 2`;
   return [
     ...quatroPes(Z_BASE, '42', '55', '95', PRETO),
     gabinete('base', 'Base do gabinete', '4', `${yF} + 4`, '16', 'L - 8', `P - ${yF} - 12`, '14', '6', '0', PRETO),
@@ -114,8 +113,8 @@ export function cupula(id: string, nome: string, cx: Ex, zc: Ex, yF: Ex, r: Ex, 
   return torneado(id, nome, cx, yF, zc, [...fora.map(([t, v]) => p(t, v)), ...[...fora].reverse().map(([t, v]) => p(t, v - 5))], material);
 }
 
-/** Pega curva presa no aro, do lado oposto à dobradiça (`giro` 0 = direita, 180 = esquerda). */
-export function pegaDaPorta(cx: Ex, zc: Ex, yF: Ex, R: Ex, h: number, giro: 0 | 180, material: string): Corpo {
+/** Pega curva presa no aro, do lado oposto à dobradiça (`giro` em graus: 0 = direita, 180 = esquerda). */
+export function pegaDaPorta(cx: Ex, zc: Ex, yF: Ex, R: Ex, h: number, giro: number, material: string): Corpo {
   const abre = 40;
   return corpoLivre('pegaPorta', 'Porta: pega', {
     tipo: 'revolucao', angulo: String(abre), segmentos: '14',
@@ -137,9 +136,9 @@ export function seletor(cx: Ex, cz: Ex, y: Ex): Corpo[] {
   const volta = (quantidade: string, angulo: string): Extra => ({ matriz: { tipo: 'circular', quantidade, eixo: 'y', angulo, centro: [cx, '0', cz] } });
   return [
     torneado('seletorAro', 'Seletor: aro', cx, y, cz, [['24', '-1'], ['34', '-1'], ['34', '1.5'], ['32.5', '3'], ['30', '3.4'], ['24', '3']], CROMO, '40', MEDIO),
-    torneado('seletor', 'Seletor de programas', cx, y, cz, [['0', '-1'], ['27.5', '-1'], ['27', '15'], ['26', '18'], ['23.5', '19.8'], ['20', '20'], ['17', '18.8'], ['0', '18.2']], CINZA, '40', MEDIO),
-    plaqueta('seletorMarca', 'Seletor: marca de posição', cx, `${cz} + 15`, '2.4', '12', `${y} - 17.5`, '2.6', ACESO, FINO),
-    plaqueta('seletorEscala', 'Seletor: programas', cx, `${cz} + 39`, '1.6', '5', `${y} - 0.6`, '1.2', ACESO, { ...FINO, ...volta('16', '360') }),
+    torneado('seletor', 'Seletor de programas', cx, y, cz, [['0', '-1'], ['27.5', '-1'], ['27', '15'], ['26', '18'], ['23.5', '19.8'], ['20', '20'], ['17', '18.8'], ['0', '18.2']], 'comp_branco_eletrico', '40', MEDIO),
+    plaqueta('seletorMarca', 'Seletor: marca de posição', cx, `${cz} + 15`, '2.4', '12', `${y} - 17.5`, '2.6', GRAFITE, FINO),
+    plaqueta('seletorEscala', 'Seletor: programas', cx, `${cz} + 39`, '1.6', '5', `${y} + 0.6`, '1.2', GRAFITE, { ...FINO, ...volta('16', '360') }),
   ];
 }
 

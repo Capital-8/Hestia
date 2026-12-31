@@ -1,6 +1,6 @@
 import type { Corpo, Ponto2, Ponto3 } from '../tiposCorpo.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
-import { CINZA, corpoLivre, FERRO, FINO, frente, gabinete, GRAFITE, INOX, LED, MEDIO, moldura, peRegulavel, PRETO, VISOR } from './eletroFormas.ts';
+import { CINZA, corpoLivre, FERRO, FINO, frente, gabinete, INOX, MEDIO, moldura, peRegulavel, PRETO } from './eletroFormas.ts';
 import { barraVertical, carcaca, rasgosTras } from './eletroFrioApoio.ts';
 import { areaSuave, linha, retanguloSuave, simboloPlantaMovel } from './moveisSimbolos.ts';
 
@@ -8,6 +8,7 @@ import { areaSuave, linha, retanguloSuave, simboloPlantaMovel } from './moveisSi
  * Geladeira de 1 porta e duplex, montada como a real: carcaça de chapa com o nicho do compressor atrás, portas injetadas de 55 mm com
  * face abaulada, contraporta branca, gaxeta cinza, dobradiças à esquerda (as do alto com capa) e puxador à direita.
  * Profundidades (y, mm): puxador 0..14, porta 42..92, contraporta 91..99, gaxeta 98..108, carcaça 107..P-30, distância da parede até P.
+ * Aparência: Bosch KDN30X13 (duas portas lisas, dois puxadores de barra na vertical, grelha no rodapé; o comando fica por dentro).
  * De 1 porta: serpentina à vista atrás, como nos modelos de degelo manual. Duplex frost free: costas lisas e tampa do compressor.
  */
 
@@ -73,18 +74,6 @@ const dobradicas = (): Corpo[] => [
   gabinete('dobBase', 'Dobradiça de baixo', '8', '58', '63', '46', '60', '5', '6', '1', INOX, MEDIO),
 ];
 
-/** Painel eletrônico discreto na porta do freezer: vidro preto, visor, dígitos e três toques. */
-const painel = (): Corpo[] => {
-  const z = 'A - fz * 0.5';
-  const q = { ...FINO, quando: DUAS };
-  return [
-    frente('painel', 'Painel eletrônico', 'L / 2 - 74', `${z} - 17`, '148', '34', '46', '4.8', '8', '0.8', GRAFITE, { ...MEDIO, quando: DUAS }),
-    frente('painelVisor', 'Visor de temperatura', 'L / 2 - 62', `${z} - 10`, '44', '20', '42', '1.4', '3', '0', VISOR, q),
-    moldura('painelDigito', 'Dígito', 'L / 2 - 66 + 14 * i', `${z} - 6`, '8', '12', '1.5', '41', '0.9', '1', '0', LED, { ...q, repetir: '2' }),
-    frente('painelTecla', 'Toque', 'L / 2 - 16 + 22 * i', `${z} - 6`, '12', '12', '42', '1.3', '5', '0', CINZA, { ...q, repetir: '3' }),
-  ];
-};
-
 export const corposGeladeira = (): Corpo[] => [
   // As duas laterais descem inteiras até embaixo; o miolo tem atrás o nicho de 210 × 212 mm do compressor.
   ...(['0', 'L - 14'] as const).map((x, k): Corpo => carcaca(k === 0 ? 'lateralE' : 'lateralD', k === 0 ? 'Lateral esquerda de chapa' : 'Lateral direita de chapa', x, '14', [
@@ -100,7 +89,6 @@ export const corposGeladeira = (): Corpo[] => [
   ...barraVertical('barraInferior', 'Puxador do refrigerador', 'L - 52', 'A - fz - 530', '460', '52', INOX, { quando: DUAS }),
   ...barraVertical('barraFreezer', 'Puxador do freezer', 'L - 52', 'A - fz + 70', '250', '52', INOX, { quando: DUAS }),
   ...dobradicas(),
-  ...painel(),
   frente('rodapeFundo', 'Fundo do rodapé', '4', '24', 'L - 8', '40', '108', '6', '2', '0', PRETO),
   moldura('rodape', 'Moldura da grelha do rodapé', '4', '18', 'L - 8', '46', '7', '103', '17', '4', '1', CINZA, MEDIO),
   frente('aleta', 'Aleta do rodapé', '9', '22 + 7.4 * i', 'L - 18', '3', '103', '14', '0', '0', CINZA, { ...MEDIO, repetir: '4' }),

@@ -11,6 +11,7 @@ export { corposCooktop, simbolosCooktop } from './eletroCoccaoCooktop.ts';
 /*
  * Fogão de piso de 4 bocas montado como o de fábrica: gabinete de chapa dobrada em U, quadro frontal, cavidade do forno
  * esmaltada com grade, mesa de inox estampada, trempes duplas de barra redonda, painel inclinado e porta de vidro duplo.
+ * Aparência: Esmaltec Caribe 4 bocas (porta de vidro preto com janela, estufa lisa, botão do forno separado). A tampa de vidro não entra.
  * A frente da porta fica em y = 44, para o puxador e os botões caberem na profundidade nominal. Medidas em mm.
  */
 
@@ -44,7 +45,8 @@ const BOCAS: Boca[] = [
 const NORMAL = [-0.9903, 0.1392] as const;
 const GIRO: Ponto3 = ['82', '0', '0'];
 const naFace = (x: Ex, dz: number): Ponto3 => [x, String(41 + (138 - dz) * 0.1405), `A - ${dz}`];
-const xBotao = (i: number): Ex => `L / 2 + ${i - 3.5} * min(L / 6.9, 84)`;
+/** Botões como no Esmaltec Caribe: o do forno (5) sozinho à esquerda, os das bocas (1 a 4) juntos à direita e o acendedor (6) na ponta. */
+const xBotao = (i: number): Ex => `L * ${[0, 0.4, 0.53, 0.66, 0.79, 0.15, 0.91][i]!}`;
 
 function gabineteDoFogao(): Corpo[] {
   const relevo = (id: string, nome: string, x: Ex): Corpo => corpoLivre(id, nome, {
@@ -95,18 +97,12 @@ function porta(): Corpo[] {
     perfilDeFrente('portaForno', 'Porta do forno', {
       tipo: 'contorno', externo: { tipo: 'retangulo', largura: 'L - 5', altura: h, raio: '8' },
       furos: [{ tipo: 'retangulo', centro: ['0', `${zj} + ${hj} / 2 - (${ZE} + 2 + ${h} / 2)`], largura: wj, altura: hj, raio: '16' }],
-    }, 'L / 2', `${ZE} + 2 + ${h} / 2`, '68', '24', '3', 'acab'),
-    frente('vidro', 'Vidro externo', '47', `${zj} - 3`, `${wj} + 6`, `${hj} + 6`, '51', '4', '16', '0', FUME),
-    moldura('serigrafia', 'Faixa preta do vidro', '46', `${zj} - 4`, `${wj} + 8`, `${hj} + 8`, '24', '53', '1.2', '16', '0', PRETO),
+    }, 'L / 2', `${ZE} + 2 + ${h} / 2`, '68', '19', '1', PRETO),
+    frente('vidro', 'Vidro da porta', '2.5', `${ZE} + 2`, 'L - 5', h, '49.5', '5.5', '8', '1.5', FUME),
     frente('vidroInterno', 'Vidro interno', '47', `${zj} - 3`, `${wj} + 6`, `${hj} + 6`, '66', '4', '16', '0', FUME, FINO),
     puxador('puxadorForno', 'Puxador da porta', 'x', '56', 'L - 56', `${ZP} - 40`, '44', '34', '17', INOX),
     ...(['56', 'L - 56'] as const).map((x, i) => torneado(`apoio${i + 1}`, `Apoio ${i + 1} do puxador`, [[0, 0], [13.5, 0], [13.5, 3], [12, 5], [0, 5]], [x, '44.5', `${ZP} - 40`], INOX, MEDIO, '1', ['90', '0', '0'], 28)),
-    // Gaveta da estufa: frente de chapa com cava para os dedos.
-    corpoLivre('estufa', 'Frente da estufa', { tipo: 'extrusao', comprimento: '22', chanfrarArestas: '2', perfil: {
-      tipo: 'contorno', externo: { tipo: 'retangulo', largura: 'L - 5', altura: `${ZE} - 58`, raio: '8' },
-      furos: [{ tipo: 'retangulo', centro: ['0', `(${ZE} - 58) / 2 - 38`], largura: '150', altura: '24', raio: '11' }],
-    } }, ['L / 2', '68', `(${ZE} + 54) / 2`], 'acab', ['90', '0', '0']),
-    frente('estufaCava', 'Cava da estufa', 'L / 2 - 80', `${ZE} - 56`, '160', '34', '67', '4', '10', '0', PRETO, MEDIO),
+    frente('estufa', 'Frente lisa da estufa', '2.5', '54', 'L - 5', `${ZE} - 58`, '68', '22', '8', '2', 'acab'),
   ];
 }
 
@@ -122,10 +118,6 @@ function mesa(): Corpo[] {
     // Vinco redondo que a prensa deixa em volta de cada boca.
     ...BOCAS.map((b) => torneado(`${b.id}Vinco`, `${b.nome}: vinco da mesa`, (b.rapida ? [[0, -1], [73, -1], [73, 0.2], [70, 1.8], [66, 1.8], [62.5, 0.5], [0, 0.5]] : [[0, -1], [60, -1], [60, 0.2], [57, 1.8], [53, 1.8], [49.5, 0.5], [0, 0.5]]) as [number, number][], [b.cx, b.cy, ZM], INOX, MEDIO, '1', undefined, 36)),
     gabinete('encosto', 'Encosto traseiro da mesa', '16', 'P - 40', 'A - 40', 'L - 32', '36', '32', '4', '2.5', INOX),
-    gabinete('encostoFundo', 'Fundo dos rasgos do encosto', '34', 'P - 30', 'A - 10', 'L - 68', '16', '2.6', '2', '0', PRETO, FINO),
-    corpoLivre('encostoRasgos', 'Rasgos do encosto', {
-      tipo: 'grelha', contorno: { tipo: 'retangulo', largura: 'L - 64', altura: '20', raio: '4' }, espessura: '1.4', margem: '4', padrao: 'rasgos', passo: '18', abertura: '7', angulo: '90',
-    }, ['L / 2', 'P - 22', 'A - 7.9'], INOX, undefined, FINO),
   ];
 }
 

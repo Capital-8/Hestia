@@ -7,7 +7,7 @@ import { areaSuave, linha, retanguloSuave, simboloPlantaMovel } from './moveisSi
  * Condensadora de split com descarga frontal, montada como na fábrica: bandeja de chapa sobre dois pés dobrados, serpentina em L
  * atrás e na lateral esquerda, motor e hélice de 3 pás no túnel, frente estampada com a boca repuxada, grade de arame, lateral
  * direita com a tampa dos bornes e as válvulas de serviço, e o tampo de chapa por cima. O gabinete vai de x = 1 a `XD`; a faixa
- * até L é das válvulas. A base fica em hInst; calços e mão-francesa são os únicos corpos fora da caixa L × P × A.
+ * até L é das válvulas. Aparência: Daikin EcoSwing R-32 (grade de varetas cruzadas, vincos espaçados à direita). A base fica em hInst; calços e mão-francesa são os únicos corpos fora da caixa L × P × A.
  */
 
 const GALV = 'comp_aco_galv';
@@ -124,7 +124,7 @@ const corposGabinete = (): Corpo[] => [
   }, [CX, YF, CZ], BRANCO, DE_FRENTE),
   // Vincos horizontais do painel de serviço, à direita da hélice, e os parafusos da frente.
   corpoLivre('vinco', 'Vinco estampado', { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: [['1', '-5'], ['-1', '-3.4'], ['-2', '-1.2'], ['-2', '1.2'], ['-1', '3.4'], ['1', '5']] }, comprimento: `${XD} - ${CX} - ${D} / 2 - 66`, chanfrarArestas: '1.6' },
-    [`${CX} + ${D} / 2 + 28`, YF, `${z('A * 0.36')} + (i - 1) * 17`], BRANCO, EM_X, { ...MEDIO, repetir: '6' }),
+    [`${CX} + ${D} / 2 + 28`, YF, `${z('70')} + (i - 1) * (A - 130) / 6`], BRANCO, EM_X, { ...MEDIO, repetir: '7' }),
   ...([['14', '38'], ['14', 'A - 30'], [`${XD} - 38`, '38'], [`${XD} - 38`, 'A - 30']] as const).map(([x, h], k) =>
     corpoLivre(`parafusoFrente${k}`, 'Parafuso da frente', cilindro('9', '3', '16'), [x, `${YF} + 1`, z(h)], CINZA, DE_FRENTE, FINO)),
 ];
@@ -138,20 +138,15 @@ const corposHelice = (): Corpo[] => [
   gabinete('suporteMotor', 'Suporte do motor', `${CX} + (i == 1 ? -46 : 34)`, `${YT} - 36`, z(56), '12', '8', 'A - 78', '1', '0', GALV, { ...MEDIO, repetir: '2' }),
 ];
 
-/** Seção do arame dos anéis: losango de 2,8 mm (a essa grossura lê como redondo, e os anéis ficam leves). */
-const ARAME: Ponto2[] = [['0', '0'], ['1.4', '-1.4'], ['2.8', '0'], ['1.4', '1.4']];
-
-/** Grade de arame da frente: anéis soldados sobre os raios, levemente abaulada, com o disco central liso. */
+/** Grade da frente: varetas deitadas a cada 12 mm e varetas de pé por trás, recortadas pelo círculo da boca. */
 const corposGrade = (): Corpo[] => {
-  const recuo = (f: string): string => `9 - 7 * (1 - (${f}) * (${f}))`;
+  const n = `round(${D} / 12)`;
+  const m = `round(${D} / 38)`;
+  const h = `${D} / 2 * (2 * i / (n + 1) - 1)`;
+  const meia = `(sqrt((${D} / 2) * (${D} / 2) - (${h}) * (${h})) + 5)`;
   return [
-    corpoLivre('anelGrade', 'Grade: anel de arame', { tipo: 'revolucao', angulo: '360', segmentos: '40', perfil: { tipo: 'poligono', pontos: ARAME }, afastamento: `${D} / 2 * (0.2 + 0.79 * i / n)` },
-      [CX, recuo('0.2 + 0.79 * i / n'), CZ], BRANCO, DE_FRENTE, { ...MEDIO, repetir: `round(${D} / 31)` }),
-    corpoLivre('raioGrade', 'Grade: raio de arame', {
-      tipo: 'varredura', perfil: { tipo: 'circulo', diametro: '3.4', segmentos: '8' },
-      caminho: { suave: true, segmentosPorCurva: '3', pontos: [['0', recuo('0.16'), `${D} * 0.08`], ['0', recuo('0.6'), `${D} * 0.3`], ['0', recuo('1'), `${D} / 2 + 4`], ['0', '12.5', `${D} / 2 + 9`]].map(([x, y, h]): Ponto3 => [`${CX} + ${x}`, `${y} + 2.4`, `${CZ} + ${h}`]) },
-    }, ['0', '0', '0'], BRANCO, undefined, { ...MEDIO, matriz: { tipo: 'circular', quantidade: '8', eixo: 'y', centro: [CX, '0', CZ] } }),
-    corpoLivre('discoGrade', 'Grade: disco central', cilindro(`${D} * 0.2`, '4', '40', '1.6'), [CX, '6', CZ], BRANCO, DE_FRENTE, MEDIO),
+    corpoLivre('varetaGrade', 'Grade: vareta deitada', cilindro('3', `2 * ${meia}`, '8'), [`${CX} - ${meia}`, '8', `${CZ} + ${h}`], BRANCO, EM_X, { ...MEDIO, repetir: n }),
+    corpoLivre('montanteGrade', 'Grade: vareta de pé', cilindro('3.4', `2 * ${meia}`, '8'), [`${CX} + ${h}`, '10.6', `${CZ} - ${meia}`], BRANCO, undefined, { ...MEDIO, repetir: m }),
   ];
 };
 

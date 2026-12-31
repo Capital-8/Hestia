@@ -346,11 +346,11 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cuba_ino
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cuba_inox (tipo padrão) 1`] = `"86f5ce0a606526e3209e40e8049469b3178bd9790f1b8f017de59fa07202f520"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_depurador (tipo depurador60) 1`] = `"c090564450dcf9cd2a995d927bb1912b6aa3585b4323c7cb64be887b56cb404c"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_depurador (tipo depurador60) 1`] = `"d10c5f12cccb061c003acfb3e602be1c1e7ac1697b34f53c36dea1e3633b8457"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_depurador (tipo depurador80) 1`] = `"2c6b1f109713fc2ef9f0dd99bb07805620c9d137f293661b2a4f76155e3deb9d"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_depurador (tipo depurador80) 1`] = `"ec77776711da0e3d5f454137a8e939cd972aa138c3642a7d063204c3977e84e2"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_depurador (tipo padrão) 1`] = `"c090564450dcf9cd2a995d927bb1912b6aa3585b4323c7cb64be887b56cb404c"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_depurador (tipo padrão) 1`] = `"d10c5f12cccb061c003acfb3e602be1c1e7ac1697b34f53c36dea1e3633b8457"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_difusor_teto (tipo difusor300) 1`] = `"ee15807ec06addf7f8b5356dd90f342ad78fbc9a79950541eab9225c4e1ffaed"`;
 

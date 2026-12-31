@@ -1,12 +1,12 @@
 import type { Corpo, Ponto3 } from '../tiposCorpo.ts';
 import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import { barra, bocaEmPlanta, botao, indiceDaBoca, queimador, torneado, type Boca } from './eletroCoccaoBoca.ts';
-import { CINZA, corpoLivre, FERRO, FINO, FUME, gabinete, INOX, MEDIO, PRETO } from './eletroFormas.ts';
+import { CINZA, corpoLivre, FERRO, FINO, FUME, gabinete, GRAFITE, INOX, MEDIO, PRETO } from './eletroFormas.ts';
 import { retanguloSuave, simboloPlantaMovel } from './moveisSimbolos.ts';
 
 /*
  * Cooktop a gás de vidro temperado: caixa de chapa embutida na bancada, vidro preto de 6 mm apoiado no tampo por uma fita de
- * vedação, bocas, trempes individuais e um botão por boca na frente. A altura A vai do fundo da caixa ao topo das trempes: o
+ * vedação, bocas, trempes de ferro fundido e um botão por boca na frente. Aparência: Bosch PNP6B6B90 (590 × 520). A altura A vai do fundo da caixa ao topo das trempes: o
  * vidro apoia em `max(6, A - 50)`, e a caixa abaixo dele entra no recorte da bancada. Medidas em mm.
  */
 
@@ -16,8 +16,9 @@ const ZV = 'max(6, A - 50)';
 const ZT = `(${ZV} + 6)`;
 /** Do vidro ao topo da trempe há 28 a 44 mm; a boca encolhe quando não há 36. */
 const K = `min(1, (A - ${ZT} - 14) / 22)`;
-/** Raio da trempe: o maior que não encosta na vizinha nem na faixa dos botões. */
-const RT = 'min(104, L * 0.26 - 6, (P - 76) / 4 - 3)';
+/** Meia largura e meia profundidade da trempe de uma boca: as da frente e de trás encostam e leem como uma grade só. */
+const RX = 'min(118, L * 0.26 - 8)';
+const RY = '((P - 76) / 4 - 0.6)';
 const colunas = 'L * 0.26';
 const DIR = 'L * 0.74';
 const fila = (f: number): Ex => `66 + (P - 76) * ${f}`;
@@ -39,18 +40,35 @@ const BOCAS: Boca[] = CX.map((cx, i) => ({
   id: `boca${i + 1}`, nome: `Boca ${i + 1} (${i === 0 ? 'rápida' : 'semirrápida'})`, cx: `(${cx})`, cy: `(${CY[i]!})`, rapida: i === 0, ...(i < 2 ? {} : { quando: `bocas >= ${i + 1}` }),
 }));
 
-/** Trempe individual de ferro: aro baixo com sapatas e quatro dedos que sobem e apontam para o centro. */
+/** Trempe de ferro fundido de uma boca: quadro de barra, quatro dedos que apontam para o centro e pés nos cantos. */
 function trempe(b: Boca): Corpo[] {
   const q = b.quando === undefined ? {} : { quando: b.quando };
-  const quatro = { matriz: { tipo: 'circular' as const, quantidade: '4', eixo: 'z' as const, centro: [b.cx, b.cy, '0'] as Ponto3 } };
   const zt = 'A - 4';
-  const x = (r: Ex): Ex => `${b.cx} + ${RT} - ${r}`;
+  const [x0, x1, y0, y1] = [`${b.cx} - ${RX} + 4`, `${b.cx} + ${RX} - 4`, `${b.cy} - ${RY} + 4`, `${b.cy} + ${RY} - 4`];
+  const r = b.rapida ? 30 : 22;
+  const dedo = (n: number, de: Ponto3, ate: Ponto3): Corpo => barra(`${b.id}Dedo${n}`, `${b.nome}: dedo da trempe`, '8', [de, ate], '0', q, false, true);
   return [
-    corpoLivre(`${b.id}Aro`, `${b.nome}: aro da trempe`, {
-      tipo: 'revolucao', angulo: '360', segmentos: '40', afastamento: `${RT} - 12`, perfil: { tipo: 'retangulo', largura: '8', altura: '7', chanfroCanto: '2.2' },
-    }, [b.cx, b.cy, `${ZT} + 6`], FERRO, undefined, q),
-    { ...barra(`${b.id}Dedo`, `${b.nome}: dedo da trempe`, '8', [[x('8'), b.cy, `${ZT} + 5`], [x('5'), b.cy, zt], [`${b.cx} + 26`, b.cy, zt], [`${b.cx} + 18`, b.cy, `${zt} - 3`]], '7', q, false, true), ...quatro },
-    { ...torneado(`${b.id}Sapata`, `${b.nome}: sapata de borracha`, [[0, 0], [5, 0], [5, 3], [0, 3]], [x('8'), b.cy, ZT], PRETO, { ...FINO, ...q }, '1', undefined, 10), ...quatro },
+    barra(`${b.id}Quadro`, `${b.nome}: quadro da trempe`, '8', [[x0, y0, zt], [x1, y0, zt], [x1, y1, zt], [x0, y1, zt]], '8', q, true, true),
+    dedo(1, [x0, b.cy, zt], [`${b.cx} - ${r}`, b.cy, zt]),
+    dedo(2, [x1, b.cy, zt], [`${b.cx} + ${r}`, b.cy, zt]),
+    dedo(3, [b.cx, y0, zt], [b.cx, `${b.cy} - ${r}`, zt]),
+    dedo(4, [b.cx, y1, zt], [b.cx, `${b.cy} + ${r}`, zt]),
+    ...([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as const).flatMap(([x, y], k) => [
+      gabinete(`${b.id}Pe${k}`, `${b.nome}: pé da trempe`, `${x} - 4`, `${y} - 4`, `${ZT} + 3`, '8', '8', `A - 6 - ${ZT}`, '2', '0', FERRO, q),
+      torneado(`${b.id}Sapata${k}`, `${b.nome}: sapata de borracha`, [[0, 0], [5, 0], [5, 3], [0, 3]], [x, y, ZT], PRETO, { ...FINO, ...q }, '1', undefined, 10),
+    ]),
+  ];
+}
+
+/** Grade estreita do meio, entre as trempes da esquerda e da direita (só com 4 bocas e quando há vão). */
+function gradeDoMeio(): Corpo[] {
+  const q = { quando: `bocas == 4 && L * 0.48 - 2 * ${RX} > 36` };
+  const zt = 'A - 4';
+  const [x0, x1] = [`${colunas} + ${RX} + 5`, `${DIR} - ${RX} - 5`];
+  const [y0, y1] = ['66 + 4.6', 'P - 10 - 4.6'];
+  return [
+    barra('meioQuadro', 'Grade do meio: quadro', '8', [[x0, y0, zt], [x1, y0, zt], [x1, y1, zt], [x0, y1, zt]], '6', q, true, true),
+    ...[0.25, 0.5, 0.75].map((f, k) => barra(`meioTravessa${k}`, 'Grade do meio: travessa', '8', [[x0, fila(f), zt], [x1, fila(f), zt]], '0', q, false, true)),
   ];
 }
 
@@ -66,10 +84,11 @@ export const corposCooktop = (): Corpo[] => [
   gabinete('vidroTemperado', 'Vidro temperado', '0', '0', ZV, 'L', 'P', '6', '14', '1.6', FUME),
   gabinete('vidroEsmalte', 'Esmalte preto do vidro', '3', '3', `${ZV} + 0.6`, 'L - 6', 'P - 6', '4.6', '11', '0', PRETO),
   ...BOCAS.flatMap((b) => [...queimador(b, `${ZT} - 0.3`, K, true), ...trempe(b)]),
+  ...gradeDoMeio(),
   ...BOCAS.flatMap((b, i) => {
     const q = b.quando === undefined ? {} : { quando: b.quando };
     return [
-      ...botao(`botao${i + 1}`, `Botão ${i + 1}`, [xBotao(i + 1), '39', ZT], NORMAL, undefined, CINZA, { ...MEDIO, ...q }),
+      ...botao(`botao${i + 1}`, `Botão ${i + 1}`, [xBotao(i + 1), '39', ZT], NORMAL, undefined, PRETO, { ...MEDIO, ...q }).map((c) => (c.material === GRAFITE ? { ...c, material: INOX } : c)),
       ...indiceDaBoca(`botao${i + 1}Indice`, `Botão ${i + 1}`, [xBotao(i + 1), '10', ZT], NORMAL, undefined, ATIVA[i]!, CINZA, { quando: `bocas == 4` }),
     ];
   }),

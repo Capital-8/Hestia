@@ -10,14 +10,17 @@ import { linha, areaSuave, simboloPlantaMovel } from './moveisSimbolos.ts';
  * volta que cobre a borda do vão; na aba fecham a porta basculante, com vidro fumê em moldura e junta de borracha, e o painel com dois
  * botões e relógio. Dentro da janela há cavidade esmaltada, grade e bandeja de verdade.
  * Profundidades (y): puxador 0..17, face da porta 40, costas da porta 64, aba 68..71, corpo até P.
+ * Aparência: Bosch HBA512BR0 (porta toda de vidro preto com friso de inox embaixo, puxador de barra e visor largo entre dois botões).
  * De ficha técnica: 595 × 595, vão de 560 e fundo de 519 a 550. Painel, aba, respiros e puxador são estimativas.
  */
 
 const HP = 'min(100, A * 0.18)';
 const Z_PORTA = '16';
 const H_PORTA = `(A - ${HP} - 23)`;
-/** Janela da porta: a faixa de cima é mais larga porque recebe o puxador. */
-const JANELA = { x: '18', z: '42', w: '(L - 36)', h: `(${H_PORTA} - 100)` };
+/** Janela: parte da porta de vidro preto sem tinta por trás, por onde se vê a cavidade. */
+const JANELA = { x: '70', z: '96', w: '(L - 140)', h: `(${H_PORTA} - 210)` };
+/** Friso de inox no pé da porta. */
+const H_FRISO = '24';
 /** Boca da cavidade, vista pela janela. */
 const BOCA = { x: '55', z: '46', w: '(L - 110)', h: `(A - ${HP} - 84)` };
 const FUNDO = 'P - 40';
@@ -75,16 +78,15 @@ function gabineteDoForno(): Corpo[] {
   ];
 }
 
-/** Porta basculante: moldura, vidro fumê, tarja preta impressa atrás do vidro, junta e puxador com dois apoios. */
+/** Porta basculante: vidro fumê inteiro sobre fundo preto com janela, friso de inox, junta e puxador com dois apoios. */
 function portaDoForno(): Corpo[] {
-  const { x, z, w, h } = JANELA;
   const zPuxador = `${Z_PORTA} + ${H_PORTA} - 38`;
   const deitado = (id: string, nome: string, de: string, y: string, d: string, comprimento: string, aresta: string): Corpo =>
-    corpoLivre(id, nome, { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: d, segmentos: '24' }, comprimento, arredondarArestas: aresta }, [de, y, zPuxador], INOX, ['0', '90', '0']);
+    corpoLivre(id, nome, { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '20', altura: d, raioCanto: '3' }, comprimento, arredondarArestas: aresta }, [de, y, zPuxador], INOX, ['0', '90', '0']);
   return [
-    perfilDeFrente('portaMoldura', 'Porta: moldura', placaComVao(Z_PORTA, 'L', H_PORTA, JANELA, '5'), 'L / 2', `${Z_PORTA} + ${H_PORTA} / 2`, '64', '24', '2', 'acab'),
-    frente('vidro', 'Vidro da porta', `${x} + 0.6`, `${z} + 0.6`, `${w} - 1.2`, `${h} - 1.2`, '45', '4', '5.5', '0.8', FUME),
-    moldura('tarja', 'Tarja preta atrás do vidro', `${x} - 1`, `${z} - 1`, `${w} + 2`, `${h} + 2`, '46', '49', '3', '6', '0', PRETO),
+    perfilDeFrente('portaMoldura', 'Porta: moldura', placaComVao(Z_PORTA, 'L', H_PORTA, JANELA, '5'), 'L / 2', `${Z_PORTA} + ${H_PORTA} / 2`, '64', '18', '1', PRETO),
+    frente('vidro', 'Vidro da porta', '0', `${Z_PORTA} + ${H_FRISO} + 1`, 'L', `${H_PORTA} - ${H_FRISO} - 1`, '45.5', '5', '4', '1.2', FUME),
+    frente('frisoPorta', 'Friso de inox da porta', '0', Z_PORTA, 'L', H_FRISO, '45.5', '5.5', '3', '1.5', 'acab'),
     moldura('junta', 'Junta de borracha', `${BOCA.x} - 12`, `${BOCA.z} - 11`, `${BOCA.w} + 24`, `${BOCA.h} + 22`, '9', '68.5', '5', '14', '1.5', PRETO),
     deitado('puxadorTubo', 'Puxador tubular', '36', '9', '16', 'L - 72', '2.5'),
     ...(['L * 0.13', 'L * 0.87'] as const).flatMap((cx, k): Corpo[] => [
@@ -103,8 +105,8 @@ function painelDoForno(): Corpo[] {
     frente('respiro', 'Respiro entre painel e porta', '6', `A - ${HP} - 11`, 'L - 12', '16', '67.5', '5', '1', '0', PRETO),
     frente('respiroBaixo', 'Respiro embaixo da porta', '6', '3', 'L - 12', '17', '67.5', '6', '1', '0', PRETO),
     frente('soleira', 'Lâmina do respiro', '0', '0', 'L', '4', '71', '22', '1', '0.8', 'acab'),
-    frente('visorFundo', 'Visor: fundo', 'L / 2 - 80', `${zc} - 20`, '160', '40', '40.5', '1.5', '4', '0.4', PRETO),
-    frente('visorVidro', 'Visor: vidro', 'L / 2 - 81', `${zc} - 21`, '162', '42', '38.2', '1.4', '5', '0.5', FUME),
+    frente('visorFundo', 'Visor: fundo', 'L / 2 - 116', `${zc} - 27`, '232', '54', '40.5', '1.5', '4', '0.4', PRETO),
+    frente('visorVidro', 'Visor: vidro', 'L / 2 - 117', `${zc} - 28`, '234', '56', '38.2', '1.4', '5', '0.5', FUME),
     ...RELOGIO.map(([x, z, w, h], k) => frente(`relogio${k}`, 'Visor: relógio', `L / 2 + ${x}`, `${zc} + ${z}`, String(w), String(h), '39', '0.4', '0', '0', LED, FINO)),
     ...[-62, -48, 48, 62].map((x, k) => disco(`tecla${k}`, 'Visor: tecla de toque', `L / 2 + ${x}`, zc, '39', '5', '0.4', '0', CROMO, FINO)),
     ...botoes.flatMap((cx, k): Corpo[] => [
