@@ -45,11 +45,12 @@ export function corposMaquinaLavar(): Corpo[] {
       perfil: { tipo: 'circulo', diametro: '44', segmentos: '16' },
       comprimento: '18',
     }, ['L / 2', '-10', 'A - 70'], PR, ['-90', '0', '0']),
+    // Aro 1 mm à frente do gabinete: as duas faces no mesmo plano piscavam no 3D.
     corpo('aroPorta', 'Aro da porta', 'tampa', {
       tipo: 'extrusao',
       perfil: { tipo: 'anel', diametroExterno: 'dP', diametroInterno: 'dP * 0.72', segmentos: '24' },
       comprimento: '22',
-    }, ['L / 2', '0', 'A * 0.42'], CR, ['-90', '0', '0']),
+    }, ['L / 2', '-1', 'A * 0.42'], CR, ['-90', '0', '0']),
     corpo('visorPorta', 'Visor da porta', 'visor', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: 'dP * 0.72', segmentos: '24' },

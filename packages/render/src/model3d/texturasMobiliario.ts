@@ -6,15 +6,15 @@ export const TAMANHO_TEXTURA_ACABAMENTO = 128;
 const TAMANHO_TEX = TAMANHO_TEXTURA_ACABAMENTO;
 /** Madeira em 256 px (cerca de 3 mm por pixel no ladrilho de 0,74 m) para as linhas finas do veio; o resto em 128 px. */
 const TAMANHO_MADEIRA = 256;
-/** Couro (grão de 2 a 6 mm no ladrilho de 0,16 m) em 256 px, para os vincos e os poros caberem; o resto segue em 128 px. */
+/** Couro (grão de 2 a 6 mm no ladrilho de 0,16 m) em 256 px, para os vincos e os poros caberem; metal em 512 px (1,5 mm por pixel), para o risco fino do escovado; o resto em 128 px. */
 const tamanhoDoAcabamento = (spec: { kind: string; grao?: string }): number =>
-  spec.kind === 'madeira' ? TAMANHO_MADEIRA : spec.grao !== undefined ? 256 : TAMANHO_TEX;
+  spec.kind === 'madeira' ? TAMANHO_MADEIRA : spec.kind === 'metal' ? 512 : spec.grao !== undefined ? 256 : TAMANHO_TEX;
 
 /**
  * Versão do gerador das texturas de acabamento (B3.5): entra na chave do armazém de texturas do render. Mudar os pixels
  * (ou a ordem deles) invalida o cache; a versão sobe junto com qualquer mudança visual aqui.
  */
-export const VERSAO_GERADOR_ACABAMENTO = 3;
+export const VERSAO_GERADOR_ACABAMENTO = 4;
 
 /** RGBA dos pixels de um acabamento, pronto para virar PNG no render (sem `THREE`, sem canvas). */
 export interface RgbaAcabamento {
@@ -39,7 +39,7 @@ type SpecAcabamento =
   | { kind: 'laca'; base: Rgb; roughness: number; metalness: number; seed: number }
   | { kind: 'marmore'; base: Rgb; veio: Rgb; ouro: Rgb; intensidadeVeio: number; roughness: number; seed: number }
   | { kind: 'granito'; base: Rgb; escuro: Rgb; claro: Rgb; brilho: Rgb; roughness: number; metalness: number; seed: number }
-  | { kind: 'metal'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; metalness: number; seed: number }
+  | { kind: 'metal'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; metalness: number; bumpStrength: number; seed: number }
   | { kind: 'vidro'; base: Rgb; brilho: Rgb; roughness: number; metalness: number; opacity: number; seed: number }
   /** Grão de couro natural ou sintético (0.2.9, rodada 9); ausente = trama + poros de tecido/camurça. */
   | { kind: 'tecido'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; bumpStrength: number; seed: number; trama: number; poros: number; grao?: 'couro' | 'sintetico' }
@@ -79,14 +79,17 @@ const SPECS: Readonly<Record<string, SpecAcabamento>> = {
   comp_pvc_cinza: { kind: 'laca', base: hexRgb('#8d9399'), roughness: 0.46, metalness: 0, seed: 915 },
   comp_pvc_amarelo: { kind: 'laca', base: hexRgb('#e8c21c'), roughness: 0.44, metalness: 0, seed: 916 },
   comp_pvc_laranja: { kind: 'laca', base: hexRgb('#e07a1f'), roughness: 0.44, metalness: 0, seed: 917 },
-  comp_aco_galv: { kind: 'metal', base: hexRgb('#aeb5bc'), escuro: hexRgb('#abb2b9'), claro: hexRgb('#b2b9c0'), roughness: 0.42, metalness: 0.35, seed: 921 },
-  comp_aco: { kind: 'metal', base: hexRgb('#8a9098'), escuro: hexRgb('#6f757d'), claro: hexRgb('#a6acb3'), roughness: 0.38, metalness: 0.72, seed: 922 },
-  comp_aluminio: { kind: 'metal', base: hexRgb('#b9bec4'), escuro: hexRgb('#9ea5ad'), claro: hexRgb('#d3d8de'), roughness: 0.28, metalness: 0.72, seed: 801 },
-  comp_aco_preto_fosco: { kind: 'metal', base: hexRgb('#2a2c2f'), escuro: hexRgb('#1f2124'), claro: hexRgb('#383b3f'), roughness: 0.55, metalness: 0.6, seed: 803 },
-  comp_inox_escovado: { kind: 'metal', base: hexRgb('#c3c6c9'), escuro: hexRgb('#a9adb1'), claro: hexRgb('#dadde0'), roughness: 0.34, metalness: 0.8, seed: 804 },
-  comp_laton: { kind: 'metal', base: hexRgb('#c2a04e'), escuro: hexRgb('#9d7f35'), claro: hexRgb('#dcbd6c'), roughness: 0.3, metalness: 0.8, seed: 805 },
-  comp_cobre: { kind: 'metal', base: hexRgb('#b47a4c'), escuro: hexRgb('#8f5b32'), claro: hexRgb('#cf9668'), roughness: 0.28, metalness: 0.72, seed: 802 },
+  comp_aco_galv: { kind: 'metal', base: hexRgb('#aeb5bc'), escuro: hexRgb('#abb2b9'), claro: hexRgb('#b2b9c0'), roughness: 0.42, metalness: 0.35, bumpStrength: 0.3, seed: 921 },
+  comp_aco: { kind: 'metal', base: hexRgb('#8a9098'), escuro: hexRgb('#7b8189'), claro: hexRgb('#989ea6'), roughness: 0.38, metalness: 0.72, bumpStrength: 0.7, seed: 922 },
+  comp_aluminio: { kind: 'metal', base: hexRgb('#b9bec4'), escuro: hexRgb('#b3b8be'), claro: hexRgb('#bfc4ca'), roughness: 0.28, metalness: 0.72, bumpStrength: 0.2, seed: 801 },
+  comp_aco_preto_fosco: { kind: 'metal', base: hexRgb('#2a2c2f'), escuro: hexRgb('#27292c'), claro: hexRgb('#2d2f33'), roughness: 0.55, metalness: 0.6, bumpStrength: 0.25, seed: 803 },
+  comp_inox_escovado: { kind: 'metal', base: hexRgb('#c3c6c9'), escuro: hexRgb('#aeb2b6'), claro: hexRgb('#d5d8db'), roughness: 0.34, metalness: 0.8, bumpStrength: 1, seed: 804 },
+  comp_laton: { kind: 'metal', base: hexRgb('#c2a04e'), escuro: hexRgb('#ba9848'), claro: hexRgb('#caa855'), roughness: 0.3, metalness: 0.8, bumpStrength: 0.25, seed: 805 },
+  comp_cobre: { kind: 'metal', base: hexRgb('#b47a4c'), escuro: hexRgb('#ad7346'), claro: hexRgb('#bb8153'), roughness: 0.28, metalness: 0.72, bumpStrength: 0.25, seed: 802 },
 
+  // Espelho sem relevo. O 3D da tela não tem ambiente para refletir (metal puro sai quase preto), por isso aqui o metal é
+  // baixo e o espelho aparece prateado claro; o reflexo de verdade vem do render, com os valores do catálogo único.
+  comp_espelho: { kind: 'vidro', base: hexRgb('#eef1f3'), brilho: hexRgb('#eef1f3'), roughness: 0.03, metalness: 0.35, opacity: 1, seed: 905 },
   comp_vidro_incolor: { kind: 'vidro', base: hexRgb('#cfe6ea'), brilho: hexRgb('#eaf6f8'), roughness: 0.06, metalness: 0.1, opacity: 0.3, seed: 902 },
   comp_vidro_bronze: { kind: 'vidro', base: hexRgb('#8a6a4a'), brilho: hexRgb('#b08d68'), roughness: 0.08, metalness: 0.15, opacity: 0.4, seed: 903 },
   comp_vidro_verde: { kind: 'vidro', base: hexRgb('#5f8f7f'), brilho: hexRgb('#86b5a4'), roughness: 0.08, metalness: 0.15, opacity: 0.4, seed: 904 },
@@ -247,14 +250,14 @@ function gerarPixelGranito(u: number, v: number, s: Extract<SpecAcabamento, { ki
   return [rgb, relevo];
 }
 
+/** Metal: riscos finos e longos ao longo de u (escovado), sem mancha larga. `escuro`/`claro` dão o contraste e `bumpStrength` a força (perto de 0 = acetinado). */
 function gerarPixelMetal(u: number, v: number, s: Extract<SpecAcabamento, { kind: 'metal' }>): [Rgb, number] {
-  const riscoA = ruidoPeriodico(u, v, 4, 64, s.seed);
-  const riscoB = ruidoPeriodico(u, v, 8, 128, s.seed + 23);
+  const riscoA = ruidoPeriodico(u, v, 2, 192, s.seed);
+  const riscoB = ruidoPeriodico(u, v, 5, 512, s.seed + 23);
   const brilho = fbmPeriodico(u, v, 2, 4, 2, s.seed + 41);
-  const t = 0.55 * riscoA + 0.3 * riscoB + 0.15 * brilho;
+  const t = 0.4 * riscoA + 0.55 * riscoB + 0.05 * brilho;
   const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
-  const relevo = 128 + (riscoA - 0.5) * 24 + (riscoB - 0.5) * 18;
-  return [rgb, relevo];
+  return [rgb, 128 + ((riscoA - 0.5) * 10 + (riscoB - 0.5) * 16) * s.bumpStrength];
 }
 
 function gerarPixelVidro(u: number, v: number, s: Extract<SpecAcabamento, { kind: 'vidro' }>): Rgb {

@@ -32,6 +32,7 @@ export type IdAcabamentoMovel =
   | 'comp_aco_preto_fosco'
   | 'comp_inox_escovado'
   | 'comp_laton'
+  | 'comp_espelho'
   | 'comp_tecido_linho'
   | 'comp_tecido_couro'
   | 'comp_tecido_couro_sintetico'
@@ -91,6 +92,7 @@ const gruposMoveis: Readonly<Record<string, GrupoMovel>> = Object.fromEntries(
       ['comp_aco_preto_fosco', 'metal'],
       ['comp_inox_escovado', 'metal'],
       ['comp_laton', 'metal'],
+      ['comp_espelho', 'metal'],
       ['comp_tecido_linho', 'tecido'],
       ['comp_tecido_couro', 'tecido'],
       ['comp_tecido_couro_sintetico', 'tecido'],
@@ -128,6 +130,7 @@ export const ACABAMENTOS_MOVEIS: readonly AcabamentoMovel[] = (
     'comp_aco_preto_fosco',
     'comp_inox_escovado',
     'comp_laton',
+    'comp_espelho',
     'comp_tecido_linho',
     'comp_tecido_couro',
     'comp_tecido_couro_sintetico',
@@ -217,7 +220,7 @@ const MATERIAL_ESPECIAL: Readonly<Record<string, IdAcabamentoMovel>> = {
   mat_eletro: 'comp_branco',
   mat_ceramica: 'comp_branco',
   mat_preto: 'comp_grafite',
-  mat_espelho: 'comp_aluminio',
+  mat_espelho: 'comp_espelho',
   // Decoração (fichas W77a e W77b): ids texturizados do catálogo de materiais extras ganham um acabamento visual
   // equivalente, porque o 3D de componentes resolve a cor por `resolverMaterialVisualPeca`. O acabamento da instância
   // (`acabCorpo`) continua mandando por cima.

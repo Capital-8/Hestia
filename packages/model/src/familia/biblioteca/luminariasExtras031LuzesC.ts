@@ -51,8 +51,9 @@ const ARANDELA_EXTERNA: Familia = familiaExtra({
     blocoY('chapa', 'Chapa de fixação', 'generico', 'L * 0.72', 'A * 0.72', '8', 'L / 2', '-8', 'hInst + A / 2', CINZA, {}, 'min(L, A) * 0.12'),
     blocoY('corpo', 'Corpo arredondado', 'corpo', 'L', 'A', 'max(8, P - 8 - E)', 'L / 2', 'E - P', 'hInst + A / 2', BRANCO, {}, 'min(L, A) * 0.42'),
     blocoY('difusor', 'Difusor frontal', 'visor', 'L - 16', 'A - 16', 'E', 'L / 2', '0 - P', 'hInst + A / 2', DIFUSOR, {}, 'min(L, A) * 0.36'),
-    blocoY('gradeH', 'Barra horizontal da grade', 'generico', 'L * 0.88', '6', 'min(4, E)', 'L / 2', '0 - P', 'hInst + A / 2', METAL),
-    blocoY('gradeV', 'Barras verticais da grade', 'generico', '6', 'A * 0.82', 'min(4, E)', 'i == 1 ? L * 0.35 : L * 0.65', '0 - P', 'hInst + A / 2', METAL, { repetir: '2' }),
+    // Grade 1 mm à frente do difusor: as duas faces no mesmo plano piscavam no 3D.
+    blocoY('gradeH', 'Barra horizontal da grade', 'generico', 'L * 0.88', '6', 'min(4, E)', 'L / 2', '0 - P - 1', 'hInst + A / 2', METAL),
+    blocoY('gradeV', 'Barras verticais da grade', 'generico', '6', 'A * 0.82', 'min(4, E)', 'i == 1 ? L * 0.35 : L * 0.65', '0 - P - 1', 'hInst + A / 2', METAL, { repetir: '2' }),
     cilindroY('prensas', 'Entradas na parede', 'generico', '16', '6', 'L / 2', '-6', 'i == 1 ? hInst + A / 2 : hInst + A * 0.25', PRETO, { repetir: '2' }),
   ],
   ligacoes: [
