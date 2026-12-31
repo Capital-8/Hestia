@@ -1,6 +1,7 @@
 import type { Familia, Peca, Tipo } from '../tipos.ts';
 import { conectoresDe } from './conectores.ts';
 import { chapaCorpo, comprimento, derivado, familia, FITA, inteiro } from './cozinhaComum.ts';
+import { emAlca } from './marcenariaPuxadores.ts';
 
 /*
  * Armários aéreos de cozinha (ficha E7-cozinha). Ficam suspensos: a cota inferior é `zFixacao` e não há rodapé nem tampo.
@@ -73,7 +74,7 @@ export const FAMILIA_AEREO: Familia = familia({
   ],
   pecas: [
     ...PECAS_CAIXA(true),
-    {
+    emAlca({
       id: 'puxador',
       nome: 'Puxador perfil',
       papel: 'generica',
@@ -84,7 +85,7 @@ export const FAMILIA_AEREO: Familia = familia({
       material: 'mat_metal',
       repetir: 'nPortas',
       quando: 'nPortas > 0',
-    },
+    }),
   ],
   ferragens: [
     { id: 'dobradica', nome: 'Dobradiça', quantidade: '(A - 4 <= 900 ? 2 : A - 4 <= 1600 ? 3 : A - 4 <= 2200 ? 4 : 5) * nPortas', quando: 'nPortas > 0' },
@@ -114,7 +115,7 @@ const PECAS_BASCULANTE: Peca[] = [
     fita: { n: FITA, s: FITA, l: FITA, o: FITA },
     veio: 'b',
   },
-  {
+  emAlca({
     id: 'puxador',
     nome: 'Puxador perfil',
     papel: 'generica',
@@ -123,7 +124,7 @@ const PECAS_BASCULANTE: Peca[] = [
     tamanho: ['min(L - 40, 220)', '12'],
     espessura: '10',
     material: 'mat_metal',
-  },
+  }),
 ];
 
 const TIPOS_BASCULANTE: Tipo[] = [
