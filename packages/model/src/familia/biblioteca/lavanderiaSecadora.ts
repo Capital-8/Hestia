@@ -4,9 +4,9 @@ import { corposSecadora, simbolosSecadora } from './eletroLavanderia.ts';
 import { bloco, comprimento, enumerado, nova, placaY } from './novosApoio.ts';
 
 /*
- * Secadora de roupas de carga frontal, de piso ou presa na parede. Todas as medidas dos tipos vêm de ficha técnica de modelos
- * vendidos no Brasil, que secam por exaustão: o ar úmido sai por um bocal atrás, ligado a um duto flexível. O diâmetro do bocal
- * (100 mm) é ESTIMATIVA: as fichas não o informam. Na parede, a altura de instalação é a cota do componente. Medidas em mm.
+ * Secadora de roupas de carga frontal, de piso ou presa na parede. L × P × A dos tipos vêm de fichas de modelos vendidos no Brasil.
+ * Seca por exaustão, como os modelos de piso consultados: o ar úmido sai por um bocal atrás, ligado a um duto flexível. ESTIMATIVA: o
+ * diâmetro do bocal (100 mm) e a forma da porta de cada tipo. Na parede, a altura de instalação é a cota do componente. Medidas em mm.
  */
 
 export const FAMILIA_SECADORA: Familia = comForma(nova({
