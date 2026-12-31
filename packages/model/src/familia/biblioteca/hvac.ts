@@ -5,7 +5,7 @@ import { HVAC_TERMINAIS } from './hvacTerminais.ts';
 
 /*
  * HVAC (ficha F8, ADR 0061): dutos de ar e terminais. Fora de BIBLIOTECA_BASE (é a lista MEP, como a tubulação). Os ids são
- * fam_duto_*, fam_difusor_*, fam_grelha e fam_split_evaporadora. Cada família tem disciplina `hvac` e domínios de ar ou de
+ * fam_duto_*, fam_difusor_*, fam_grelha, fam_split_evaporadora e fam_split_condensadora. Cada família tem disciplina `hvac` e domínios de ar ou de
  * refrigerante nas ligações.
  */
 

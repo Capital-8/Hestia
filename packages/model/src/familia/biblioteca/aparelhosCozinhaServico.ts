@@ -3,8 +3,8 @@ import type { Ponto3 } from '../tiposCorpo.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { DominioLigacao, FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
 import type { ClasseIfc, Simbolo2D } from '../tiposRepresentacao.ts';
-import { corposPiaCozinha, corposTanqueLavar, simboloComMascara } from './mepCorposLoucas.ts';
-import { corposMaquinaLavar } from './eletroLavanderia.ts';
+import { corposPiaCozinha, corposTanqueLavar } from './mepCorposLoucas.ts';
+import { corposMaquinaLavar, simbolosMaquinaLavar } from './eletroLavanderia.ts';
 import { acabamentoEletro } from './eletroFormas.ts';
 import { simboloPiaCozinhaPlanta, simboloTanqueLavarPlanta } from './mepSimbolosSanitaria.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, derivado, nova, placaX, placaY } from './novosApoio.ts';
@@ -171,12 +171,7 @@ export const FAMILIA_MAQUINA_LAVAR_ROUPA: Familia = comMep(
       ligacaoPonto('agua_fria', 'Entrada de água fria', 'agua_fria', 'Água fria', 'entrada', ['L * 0.75', 'P', 'hAF'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
       ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'Esgoto primário', 'saida', ['L * 0.25', 'P', 'hEsg'], ['0', '1', '0'], '50'), // CONFERIR: valor típico de mercado (conferir)
     ],
-    simbolos: [
-      simboloComMascara(
-        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-        [{ tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'dP / 2' }, { tipo: 'linha', de: ['0', 'P * 0.2'], ate: ['L', 'P * 0.2'] }],
-      ),
-    ],
+    simbolos: simbolosMaquinaLavar(),
     corpos: corposMaquinaLavar(),
     ifc: 'IFCSANITARYTERMINAL',
   },

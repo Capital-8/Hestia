@@ -206,7 +206,7 @@ function frontal(id: string, nome: string, descricao: string, lavar: boolean): F
 }
 
 export const FAMILIA_LAVA_LOUCAS: Familia = frontal('fam_lava_loucas', 'Lava-louças', 'Lava-louças de embutir ou de piso com porta frontal, puxador, painel de comandos e botão. Nominal 0,60 × 0,60 × 0,85 m.', false);
-export const FAMILIA_MAQUINA_LAVAR: Familia = frontal('fam_maquina_lavar', 'Máquina de lavar roupa', 'Máquina de lavar de carga frontal com porta, visor de vidro octogonal (sem curva verdadeira), painel e botão. Nominal 0,60 × 0,60 × 0,85 m.', true);
+export const FAMILIA_MAQUINA_LAVAR: Familia = frontal('fam_maquina_lavar', 'Máquina de lavar roupa', 'Máquina de lavar de carga frontal: gabinete de chapa, porta redonda com vidro em cúpula, tambor, gaveta de sabão e painel com seletor. Nominal 0,60 × 0,60 × 0,85 m.', true);
 
 export const EQUIPAMENTOS_COZINHA: Familia[] = [
   FAMILIA_GELADEIRA, FAMILIA_FOGAO, FAMILIA_COOKTOP, FAMILIA_FORNO_EMBUTIDO, FAMILIA_MICROONDAS, FAMILIA_LAVA_LOUCAS, FAMILIA_MAQUINA_LAVAR,

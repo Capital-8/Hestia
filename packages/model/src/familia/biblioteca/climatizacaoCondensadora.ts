@@ -22,8 +22,8 @@ const YT = '(P - 10)';
 const D = '(min(A - 112, (L - 48) * 0.665))';
 const CX = `(${D} / 2 + 34)`;
 const CZ = '(hInst + 26 + (A - 42) / 2)';
-/** Diâmetro do tubo de gás conforme a capacidade (3/8" até 9.000 BTU/h, 1/2" acima). */
-export const GAS_CONDENSADORA = 'capacidade < 12000 ? 9.52 : 12.7';
+/** Tubo de gás típico por capacidade (3/8", 1/2" e, de 24.000 BTU/h em diante, 5/8"). CONFERIR no manual: há 24.000 com 1/2". */
+export const GAS_CONDENSADORA = 'capacidade < 12000 ? 9.52 : (capacidade < 24000 ? 12.7 : 15.88)';
 /** Altura das duas válvulas a partir da base; as ligações da família usam as mesmas. */
 export const VALVULA = { y: 'P * 0.56', zLiquido: 'hInst + 168', zGas: 'hInst + 102' } as const;
 
