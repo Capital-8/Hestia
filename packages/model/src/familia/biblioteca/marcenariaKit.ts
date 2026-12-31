@@ -87,7 +87,7 @@ export function puxadorAlca(
   const pontos: Array<[string, string]> = [
     ['0', p], ['0', '0'], [c, '0'], [c, p], [`${par(c)} - ${t}`, p], [`${par(c)} - ${t}`, t], [t, t], [t, p],
   ];
-  const raios = ['0', `${t} + 2`, `${t} + 2`, '0', '0', '0', '0', '0'];
+  const raios = ['0', '2', '2', '0', '0', '0', '0', '0'];
   const h = sentido === 'horizontal';
   return {
     id, nome, papel: 'generica', eixo: h ? 'z' : 'x', origem: [s(x), `${par(yFace)} - ${par(p)}`, s(z)], tamanho: h ? [c, p] : [p, c], espessura: s(secao),

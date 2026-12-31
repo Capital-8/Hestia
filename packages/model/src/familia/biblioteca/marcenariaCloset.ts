@@ -83,7 +83,7 @@ export const FAMILIA_CLOSET_ABERTO: Familia = nova({
     deitada('base', 'Base', 'base', PANO.x, '0', 'rodape', PANO.larg, 'P - 6', { repetir: 'nPano' }),
     deitada('topo', 'Topo', 'topo', PANO.x, '0', 'A - esp', PANO.larg, 'P - 6', { repetir: 'nPano' }),
     fundo6('fundo', 'Fundo', FUNDO_X, 'P - 6', 'rodape', `(${FUNDO_ATE}) - (${FUNDO_X})`, 'A - rodape', { repetir: 'nFun' }),
-    emPe('rodape_', 'Rodapé', 'rodape', PANO.x, RECUO_RODAPE, '0', PANO.larg, 'rodape', { repetir: 'nPano' }),
+    emPe('rodape_', 'Rodapé', 'travessa', PANO.x, RECUO_RODAPE, '0', PANO.larg, 'rodape', { repetir: 'nPano' }),
     apoioDeTras('rodapeTras', 'Apoio de trás da base', PANO.x, PANO.larg, { repetir: 'nPano' }),
     lateral('rodapeTrav', 'Travessa do rodapé', `${xVao('i')} + wv`, `${RECUO_RODAPE} + esp`, '0', `P - 6 - ${RECUO_RODAPE} - 2 * esp`, 'rodape', { papel: 'travessa', fita: {}, veio: 'a', repetir: 'vaos - 1' }),
     deitada('maleiro', 'Prateleira do maleiro', 'prateleira', xVao('i'), '0', 'zMal', luzVao('i'), 'P - 6', { repetir: 'vaos' }),

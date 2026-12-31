@@ -96,7 +96,7 @@ export const FAMILIA_GUARDA_ROUPA_MODULO: Familia = {
     deitada('topo', 'Topo', 'topo', 'esp', '0', 'zTopo', 'wI', 'P - 6'),
     // Acima de 1800 o fundo não sai de uma chapa: emenda no meio da divisória.
     fundo6('fundo', 'Fundo', 'i == 1 ? esp : xDiv + floor(esp / 2)', 'P - 6', 'rodape', 'n == 1 ? wI : i == 1 ? xDiv + floor(esp / 2) - esp : L - esp - xDiv - floor(esp / 2)', 'A - rodape', { repetir: 'wI > 1800 ? 2 : 1' }),
-    emPe('rodapeFrente', 'Rodapé', 'rodape', 'esp', '40', '0', 'wI', 'rodape'),
+    emPe('rodapeFrente', 'Rodapé', 'travessa', 'esp', '40', '0', 'wI', 'rodape'),
     emPe('rodapeTras', 'Sarrafo traseiro do rodapé', 'travessa', 'esp', 'P - 60', '0', 'wI', 'rodape'),
     lateral('rodapeMeio', 'Travessa do rodapé', 'i == 1 ? xDiv : i == 2 ? esp + floor(wE / 2) : xDiv + esp + floor(wD / 2)', '40 + esp', '0', 'P - 100 - esp', 'rodape', {
       papel: 'travessa', fita: {}, veio: 'a', repetir: `wI > ${LUZ_SEM_REFORCO} ? (temDiv == 1 && wD > ${LUZ_SEM_REFORCO} ? 3 : 1) : 0`,

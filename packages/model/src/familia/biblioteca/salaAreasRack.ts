@@ -2,11 +2,10 @@ import type { Peca } from '../tipos.ts';
 import { conectoresDe } from './conectores.ts';
 import { deitada, emPe, FERRAGENS, frente, fundo6, lateral, puxadorAlca } from './marcenariaKit.ts';
 import { comRecorteAtras, emDuasPartes } from './marcenariaPainelPecas.ts';
-import { material } from './novosApoio.ts';
 import { chapaCorpo, comprimento, criarFamilia, derivado } from './salaAreasComum.ts';
 
 /*
- * Rack baixo, montado como na oficina: base inteira sobre pés torneados, laterais e duas divisórias, tampo de 25 mm que cobre as
+ * Rack baixo, montado como na oficina: base inteira sobre pés em bloco, laterais e duas divisórias, tampo de 25 mm que cobre as
  * portas, fundo de 6 mm em três panos (o do meio com recorte para os cabos) e prateleiras em pinos. As portas são sobrepostas:
  * cobrem a lateral e a divisória, com 2 mm de folga nas bordas e sob o tampo; acima de 700 mm de vão viram duas folhas.
  *
@@ -16,6 +15,7 @@ import { chapaCorpo, comprimento, criarFamilia, derivado } from './salaAreasComu
  */
 
 const ALTURA_PE = '60';
+const SECAO_PE = '50';
 const ESP_TAMPO = '25';
 
 const PARAMETROS = [
@@ -23,7 +23,6 @@ const PARAMETROS = [
   comprimento('A', 'Altura', 500, 300, 1000),
   comprimento('P', 'Profundidade', 400, 250, 750),
   chapaCorpo(),
-  material('materialPe', 'Material dos pés', 'comp_carvalho'),
   derivado('esp', 'Espessura do corpo', 'corpo.esp'),
   derivado('zBase', 'Cota do topo da base', `${ALTURA_PE} + esp`),
   derivado('hCorpo', 'Altura do corpo (sem tampo)', `A - ${ESP_TAMPO}`),
@@ -62,11 +61,10 @@ const puxador = (id: string, nome: string, x: string, quando?: string): Peca =>
   puxadorAlca(id, nome, 'vertical', x, '-18', `hCorpo - 32 - (${COMP_PUX})`, COMP_PUX, '10', '10', quando ? { quando } : {});
 
 const PECAS: Peca[] = [
-  // Pé torneado comprado pronto: 32 mm no piso e 45 mm na base; os cantos ficam a 60 mm das faces.
+  // Pé em bloco de madeira rente às faces, parafusado por baixo da base; o par do meio entra acima de 1500 mm.
   {
-    id: 'pe', nome: 'Pé torneado', papel: 'bloco', eixo: 'z', repetir: '2 * nPe', grupo: FERRAGENS, material: 'materialPe', veio: 'livre',
-    origem: ['54 + (i > nPe ? i - 1 - nPe : i - 1) * (L - 140) / (nPe - 1)', 'i > nPe ? P - 76 : 44', '0'],
-    tamanho: ['32', '32'], espessura: ALTURA_PE, contorno: { tipo: 'retangulo', raioCanto: '15.9' }, deformar: [{ tipo: 'afunilar', eixo: 'z', escala: '1.4' }],
+    id: 'pe', nome: 'Pé em bloco de madeira', papel: 'bloco', eixo: 'z', repetir: '2 * nPe', grupo: FERRAGENS, material: 'corpo', veio: 'livre',
+    origem: [`(i > nPe ? i - 1 - nPe : i - 1) * (L - ${SECAO_PE}) / (nPe - 1)`, `i > nPe ? P - ${SECAO_PE} : 0`, '0'], tamanho: [SECAO_PE, SECAO_PE], espessura: ALTURA_PE,
   },
   ...emDuasPartes(emPe('travBase', 'Travessa sob a base', 'travessa', '100', 'P / 2 - esp / 2', `${ALTURA_PE} - 40`, 'L - 200', '40', { fita: { s: 'fita_pvc' }, quando: 'L > 1500' }), X_JUNTA),
   ...emDuasPartes(deitada('base', 'Base', 'base', '0', '0', ALTURA_PE, 'L', 'P', { fita: { s: 'fita_pvc', l: 'fita_pvc', o: 'fita_pvc' } }), X_JUNTA),
@@ -101,7 +99,7 @@ const PECAS: Peca[] = [
 export const FAMILIA_RACK = criarFamilia({
   id: 'fam_rack',
   nome: 'Rack',
-  descricao: 'Rack baixo com três nichos: portas com prateleira nos lados e nicho aberto no meio com prateleira para aparelho e passa-fio, fundo de 6 mm, tampo e pés torneados.',
+  descricao: 'Rack baixo com três nichos: portas com prateleira nos lados e nicho aberto no meio com prateleira para aparelho e passa-fio, fundo de 6 mm, tampo e pés em bloco.',
   parametros: PARAMETROS,
   planos: [],
   pecas: PECAS,
@@ -109,7 +107,7 @@ export const FAMILIA_RACK = criarFamilia({
   ferragens: [
     { id: 'dobradica', nome: 'Dobradiça', quantidade: '(hPorta <= 900 ? 2 : hPorta <= 1600 ? 3 : hPorta <= 2200 ? 4 : 5) * 2 * folhas' },
     { id: 'puxador', nome: 'Puxador', quantidade: '2 * folhas' },
-    { id: 'pe', nome: 'Pé torneado de 60 mm', quantidade: '2 * nPe' },
+    { id: 'pe', nome: 'Pé em bloco 50 × 50 × 60 mm', quantidade: '2 * nPe' },
     { id: 'pino', nome: 'Pino de prateleira', quantidade: '12 * nPrat' },
     { id: 'minifix', nome: 'Parafuso minifix', quantidade: '16' },
   ],

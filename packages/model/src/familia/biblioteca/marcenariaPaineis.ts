@@ -27,7 +27,7 @@ const RIPA = { sentido: 'vertical', passo: 'passo', largura: 'largRipa', y: 'yFu
 export const FAMILIA_PAINEL_RIPADO_RACK: Familia = criarAltoPadrao({
   id: 'fam_painel_ripado_rack',
   nome: 'Painel Ripado TV + Rack Suspenso',
-  descricao: 'Conjunto de painel ripado vertical piso-teto com destaque para TV e rack inferior suspenso com gavetas (três até 2,40 m, quatro ou cinco acima) e puxadores perfil.',
+  descricao: 'Conjunto de painel ripado vertical piso-teto com destaque para TV e rack inferior suspenso com gavetas (três até 2,80 m, quatro acima) e puxadores perfil.',
   categoria: 'mobiliario',
   hospedagem: 'parede',
   parametros: [
@@ -41,7 +41,7 @@ export const FAMILIA_PAINEL_RIPADO_RACK: Familia = criarAltoPadrao({
     chapaCorpo('mdf18'),
     derivado('esp', 'Espessura do corpo', 'corpo.esp'),
     derivado('zTopoRack', 'Topo do rack suspenso', 'zRack + hRack'),
-    ...modulosDoRack('L <= 2400 ? 3 : (L <= 3100 ? 4 : 5)'),
+    ...modulosDoRack('L <= 2800 ? 3 : 4'),
     derivado('hInt', 'Altura interna do rack', 'hRack - 2 * esp'),
     derivado('wFrente', 'Largura de cada frente', 'floor((L - 4 * (nMod - 1)) / nMod)'),
     derivado('hFrente', 'Altura de cada frente', 'hRack - esp - 2'),

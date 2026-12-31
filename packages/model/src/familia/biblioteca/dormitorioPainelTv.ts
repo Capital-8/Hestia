@@ -1,7 +1,7 @@
 import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Parametro, type Peca } from '../tipos.ts';
 import { conectoresDe } from './conectores.ts';
 import { chapaCorpo, comprimento, derivado, FITA } from './dormitorioApoio.ts';
-import { caixaDeGaveta, deitada, emPe, frenteComRecorte, FRENTE_Z, lateral, QUATRO_BORDAS } from './marcenariaKit.ts';
+import { caixaDeGaveta, deitada, emPe, frente, FRENTE_Z, lateral, QUATRO_BORDAS } from './marcenariaKit.ts';
 import { cabeNaChapa, chapaDeFundo, emDuasPartes, emendaEm, emendas, furoPassaFio, modulosDoRack, passaFio, rackDeParede, ripas, sarrafosDeParede, wModulo, xModulo } from './marcenariaPainelPecas.ts';
 import { enumerado, material } from './novosApoio.ts';
 
@@ -10,7 +10,8 @@ import { enumerado, material } from './novosApoio.ts';
  *
  * `ripado` (padrão): rack embaixo e painel em cima. Da parede para a frente, o painel tem sarrafos de pinus de 20 mm, chapa de fundo
  * do corpo e, colados nela, ripas de MDF 18 mm dos dois lados e a placa lisa de MDF 18 mm no meio, com passa-fio. O rack vai preso na
- * parede por travessa: gavetas de um ou de dois lados, nichos com prateleira no meio. Com profundidade em que não cabe gaveta (caixa
+ * parede por travessa: gavetas na largura toda ou, na opção `nicho`, gavetas nos lados e nicho com prateleira no meio. A frente é da
+ * cor das ripas e para 22 mm abaixo do tampo: o vão serve de pega. Com profundidade em que não cabe gaveta (caixa
  * de menos de 200 mm), a frente vira porta basculante. A altura do rack acompanha a do conjunto, de 220 a 350 mm.
  *
  * `nichos`: a estante antiga, com fundo, base, topo, laterais, duas divisórias e prateleiras formando nove nichos.
@@ -26,6 +27,7 @@ const PARAMETROS: Parametro[] = [
   chapaCorpo('mdf18'),
   enumerado('modelo', 'Modelo', 'ripado', [['ripado', 'Painel ripado com rack'], ['nichos', 'Estante de nichos']], 'tipo'),
   enumerado('apoio', 'Apoio do rack', 'suspenso', [['suspenso', 'Suspenso na parede'], ['piso', 'No piso, com rodapé']], 'tipo'),
+  enumerado('meioRack', 'Meio do rack', 'gaveta', [['gaveta', 'Gavetas na largura toda'], ['nicho', 'Nicho aberto com prateleira']], 'tipo'),
   comprimento('largRipa', 'Largura da ripa', 30, 20, 80, 5, 'tipo'),
   comprimento('vaoRipa', 'Vão entre ripas', 15, 10, 40, 5, 'tipo'),
   material('materialRipa', 'Material das ripas', 'comp_carvalho'),
@@ -42,10 +44,10 @@ const PARAMETROS: Parametro[] = [
   derivado('zRack', 'Cota da base do rack', 'apoio == "piso" ? 60 : 0'),
   derivado('hRack', 'Topo do rack', 'zRack + clamp(floor(A * 0.027) * 10, 220, 350)'),
   ...modulosDoRack('L < 1200 ? 2 : (L <= 2100 ? 3 : (L <= 2700 ? 4 : 5))'),
-  derivado('nGav', 'Número de gavetas', 'nMod == 2 ? 1 : (nMod == 5 ? 4 : 2)'),
+  derivado('nGav', 'Número de gavetas', 'meioRack == "gaveta" ? nMod : (nMod == 2 ? 1 : (nMod == 5 ? 4 : 2))'),
   derivado('nEsq', 'Gavetas à esquerda', 'ceil(nGav / 2)'),
   derivado('hInt', 'Altura interna do rack', 'hRack - zRack - 2 * esp'),
-  derivado('hGav', 'Altura da frente da gaveta', 'hInt - 6'),
+  derivado('hGav', 'Altura da frente da gaveta', 'hInt - 25'),
   derivado('pCx', 'Profundidade da caixa da gaveta', 'floor((P - esp - 32) / 50) * 50'),
   derivado('hPainel', 'Altura do painel acima do rack', 'A - hRack'),
   derivado('yFundo', 'Face da frente do fundo do painel', 'P - 20 - esp'),
@@ -66,7 +68,7 @@ const so = (cond: string, pecas: Peca[]): Peca[] => pecas.map((p) => ({ ...p, qu
 /** Módulo da gaveta `i` (as da esquerda primeiro, depois as da direita) e do nicho `i`. */
 const K_GAV = '(i <= nEsq ? i : nMod - nGav + i)';
 const K_NICHO = 'i + nEsq';
-const FRENTE = [`${xModulo(K_GAV)} + 3`, '0', 'zRack + esp + 3', 'wMod - 6', 'hGav', 'min(140, wMod / 3)', '26'] as const;
+const FRENTE = [`${xModulo(K_GAV)} + 3`, '0', 'zRack + esp + 3', `${wModulo(K_GAV)} - 6`, 'hGav'] as const;
 /** Furo do passa-fio no fundo do rack, no meio de cada nicho aberto. */
 const furoNicho = (k: number): NonNullable<Peca['usinagens']>[number] => ({
   ...furoPassaFio(`furoNicho${k}`, `${xModulo(`${k} + nEsq`)} + (${wModulo(`${k} + nEsq`)}) / 2 - esp`, '90'), quando: `nMod - nGav >= ${k}`,
@@ -92,11 +94,11 @@ const PAINEL_COM_RACK: Peca[] = [
   passaFio('passaFioTv', 'Passa-fio atrás da TV', 'y', 'xCabo', 'zCabo', 'yFundo - 18'),
   ...rackDeParede({ z: '0', zBase: 'zRack', zTopo: 'hRack', balanco: '0', materialTampo: 'corpo', papelTampo: 'topo', canal: 'xCabo', usinagensFundo: [furoNicho(1), furoNicho(2)] }),
   ...emDuasPartes(emPe('rodapeRack', 'Rodapé recuado do rack', 'rodape', 'esp', '40', '0', 'L - 2 * esp', 'zRack', { quando: 'zRack > 0' }), 'xJunta'),
-  frenteComRecorte('frenteGav', 'Frente da gaveta', ...FRENTE, { repetir: 'nGav', quando: 'pCx >= 200' }),
-  frenteComRecorte('portaBasc', 'Porta basculante', ...FRENTE, { papel: 'porta', repetir: 'nGav', quando: 'pCx < 200' }),
-  ...caixaDeGaveta({ id: 'gav', nome: 'Gaveta', x: xModulo(K_GAV), vao: 'wMod', y: '18', prof: 'pCx', z: 'zRack + esp + 9', alt: 'hInt - 50' }, { repetir: 'nGav', quando: 'pCx >= 200' }),
-  deitada('pratNicho', 'Prateleira do aparelho', 'prateleira', `${xModulo(K_NICHO)} + 1`, '20', 'zRack + esp + round((hInt - esp) * 0.5)', `${wModulo(K_NICHO)} - 2`, 'P - esp - 66', { repetir: 'nMod - nGav', quando: 'hInt >= 200' }),
-  passaFio('passaFioNicho', 'Passa-fio do nicho', 'y', `${xModulo(K_NICHO)} + (${wModulo(K_NICHO)}) / 2`, 'zRack + esp + 90', 'P - esp - 6', { repetir: 'nMod - nGav' }),
+  frente('frenteGav', 'Frente da gaveta', 'frente_gaveta', ...FRENTE, { material: 'materialRipa', repetir: 'nGav', quando: 'pCx >= 200' }),
+  frente('portaBasc', 'Porta basculante', 'porta', ...FRENTE, { material: 'materialRipa', veio: 'a', repetir: 'nGav', quando: 'pCx < 200' }),
+  ...caixaDeGaveta({ id: 'gav', nome: 'Gaveta', x: xModulo(K_GAV), vao: wModulo(K_GAV), y: '18', prof: 'pCx', z: 'zRack + esp + 9', alt: 'hInt - 50' }, { repetir: 'nGav', quando: 'pCx >= 200' }),
+  deitada('pratNicho', 'Prateleira do aparelho', 'prateleira', `${xModulo(K_NICHO)} + 1`, '20', 'zRack + esp + round((hInt - esp) * 0.5)', `${wModulo(K_NICHO)} - 2`, 'P - esp - 66', { repetir: 'nMod - nGav', quando: 'nMod > nGav && hInt >= 200' }),
+  passaFio('passaFioNicho', 'Passa-fio do nicho', 'y', `${xModulo(K_NICHO)} + (${wModulo(K_NICHO)}) / 2`, 'zRack + esp + 90', 'P - esp - 6', { repetir: 'nMod - nGav', quando: 'nMod > nGav' }),
 ];
 
 const estante = (id: string, nome: string, z: string): Peca =>
@@ -122,7 +124,7 @@ export const FAMILIA_PAINEL_TV: Familia = {
   id: 'fam_painel_tv',
   nome: 'Painel de TV',
   categoria: 'mobiliario',
-  descricao: 'Painel de TV ripado com placa lisa no meio, passa-fio e rack embaixo com gavetas e nichos, tudo preso na parede. O modelo "nichos" traz a estante de nove nichos.',
+  descricao: 'Painel de TV ripado com placa lisa no meio, passa-fio e rack embaixo com gavetas (ou nicho no meio), tudo preso na parede. O modelo "nichos" traz a estante de nove nichos.',
   unidade: 'mm',
   hospedagem: 'parede',
   origem: 'canto',
