@@ -55,9 +55,8 @@ function travesseiros(id: string, xc: string, yCab: string, z: string, w: string
   });
 }
 
-/** Quanto o edredom cai abaixo do topo do colchão, e quanto ele passa da largura da cama de cada lado (como o pano real). */
+/** Quanto o edredom cai abaixo do topo do colchão. */
 const QUEDA = 'min(190, hColchao - 25)';
-const SOBRA = 24;
 /** Uma malha por faixa de largura, para as dobras e a curva da borda não esticarem da cama de solteiro para a king. */
 const FAIXAS: ReadonlyArray<readonly ['S' | 'C' | 'K', string]> = [['S', 'L <= 1100'], ['C', 'L > 1100 && L <= 1480'], ['K', 'L > 1480']];
 
@@ -67,11 +66,11 @@ function roupaDeCama(): Corpo[] {
     const quando = `colcha && ${faixa}`;
     const malha = (m: { faces: number[][]; vertices: Record<'S' | 'C' | 'K', number[]> }): MalhaControle => ({ faces: m.faces, vertices: m.vertices[s] });
     return [
-      corpoSimulado(`colcha${s}`, 'Edredom', { largura: `L + ${2 * SOBRA}`, profundidade: 'P - 536', altura: `${QUEDA} + 42` }, malha(MALHAS.edredom), {
-        quando, material: 'acabColcha', quadro: { origem: [`-${SOBRA}`, `-${SOBRA - 4}`, `zEst + hColchao - ${QUEDA} - 8`] },
+      corpoSimulado(`colcha${s}`, 'Edredom', { largura: 'L - 10', profundidade: 'P - 561', altura: `${QUEDA} + 42` }, malha(MALHAS.edredom), {
+        quando, material: 'acabColcha', quadro: { origem: ['5', '5', `zEst + hColchao - ${QUEDA} - 8`] },
       }),
-      corpoSimulado(`virado${s}`, 'Virado do lençol', { largura: `L + ${2 * SOBRA + 14}`, profundidade: '(P - 560) * 0.19', altura: `${QUEDA} + 2` }, malha(MALHAS.virado), {
-        quando, material: 'acabTrav', quadro: { origem: [`-${SOBRA + 7}`, '4 + (P - 560) * 0.82', `zEst + hColchao - ${QUEDA} + 40`] },
+      corpoSimulado(`virado${s}`, 'Virado do lençol', { largura: 'L', profundidade: '(P - 560) * 0.19', altura: `${QUEDA} + 2` }, malha(MALHAS.virado), {
+        quando, material: 'acabTrav', quadro: { origem: ['0', '4 + (P - 560) * 0.82', `zEst + hColchao - ${QUEDA} + 40`] },
       }),
     ];
   });
@@ -81,19 +80,19 @@ function roupaDeCama(): Corpo[] {
 
 const zRipa = 'zEst - 20';
 const madeirasCama = (): PecaDeMadeira[] => {
-  const pes = ([['pe1', 'Pé frontal esquerdo', '25', '25'], ['pe2', 'Pé frontal direito', 'L - 85', '25']] as const)
+  const pes = ([['pe1', 'Pé frontal esquerdo', '35', '35'], ['pe2', 'Pé frontal direito', 'L - 95', '35']] as const)
     .map(([id, nome, x, y]) => madeira(id, nome, 'x', x, y, '0', '60', '60', 'zEst - 50', MAD, { papel: 'bloco' }));
   return [
     ...pes,
-    madeira('testeiraF', 'Testeira da frente', 'y', '0', '0', 'hp', 'L', '25', 'hBase', MAD),
+    madeira('testeiraF', 'Testeira da frente', 'y', '0', '0', 'hp', 'L', '35', 'hBase', MAD),
     madeira('testeiraT', 'Testeira de trás', 'y', '0', 'P - 85', 'hp', 'L', '25', 'hBase', MAD),
-    madeira('barraE', 'Barra lateral esquerda', 'x', '0', '25', 'hp', '25', 'P - 110', 'hBase', MAD, { papel: 'lateral' }),
-    madeira('barraD', 'Barra lateral direita', 'x', 'L - 25', '25', 'hp', '25', 'P - 110', 'hBase', MAD, { papel: 'lateral' }),
-    madeira('apoioE', 'Sarrafo de apoio do estrado (esquerdo)', 'x', '25', '25', 'zEst - 50', '25', 'P - 110', '30', MAD, RETA),
-    madeira('apoioD', 'Sarrafo de apoio do estrado (direito)', 'x', 'L - 50', '25', 'zEst - 50', '25', 'P - 110', '30', MAD, RETA),
-    madeira('viga', 'Viga central', 'x', 'L / 2 - 20', '25', 'zEst - 90', '40', 'P - 110', '70', MAD, { ...RETA, quando: 'L > 1100' }),
+    madeira('barraE', 'Barra lateral esquerda', 'x', '0', '35', 'hp', '35', 'P - 120', 'hBase', MAD, { papel: 'lateral' }),
+    madeira('barraD', 'Barra lateral direita', 'x', 'L - 35', '35', 'hp', '35', 'P - 120', 'hBase', MAD, { papel: 'lateral' }),
+    madeira('apoioE', 'Sarrafo de apoio do estrado (esquerdo)', 'x', '35', '35', 'zEst - 50', '25', 'P - 120', '30', MAD, RETA),
+    madeira('apoioD', 'Sarrafo de apoio do estrado (direito)', 'x', 'L - 60', '35', 'zEst - 50', '25', 'P - 120', '30', MAD, RETA),
+    madeira('viga', 'Viga central', 'x', 'L / 2 - 20', '35', 'zEst - 90', '40', 'P - 120', '70', MAD, { ...RETA, quando: 'L > 1100' }),
     madeira('peCentral', 'Pé central da viga', 'x', 'L / 2 - 25', 'P / 2 - 55', '0', '50', '50', 'zEst - 90', MAD, { papel: 'bloco', quando: 'L > 1100' }),
-    madeira('ripa', 'Ripa do estrado', 'z', '25', '25 + (i - 1) * (P - 110 - 70) / (nRipas - 1)', zRipa, 'L - 50', '70', '20', MAD, { ...RETA, repetir: 'nRipas' }),
+    madeira('ripa', 'Ripa do estrado', 'z', '35', '35 + (i - 1) * (P - 120 - 70) / (nRipas - 1)', zRipa, 'L - 70', '70', '20', MAD, { ...RETA, repetir: 'nRipas' }),
     madeira('montanteE', 'Montante esquerdo da cabeceira', 'x', '0', 'P - 60', '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' }),
     madeira('montanteD', 'Montante direito da cabeceira', 'x', 'L - 60', 'P - 60', '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' }),
     madeira('cabTopo', 'Travessa de cima da cabeceira', 'y', '60', 'P - 50', 'A - 90', 'L - 120', '40', '90', MAD, { raio: '5', aresta: '4' }),
@@ -126,7 +125,7 @@ const CAMA: Familia = nova({
     comprimento('hColchao', 'Altura do colchão', 250, 150, 350),
     ...acabamentos(),
     derivado('zEst', 'Topo do estrado', 'hp + hBase'),
-    derivado('nRipas', 'Número de ripas do estrado', 'round((P - 110) / 135)'),
+    derivado('nRipas', 'Número de ripas do estrado', 'round((P - 120) / 135)'),
     derivado('hTab', 'Largura das tábuas da cabeceira', 'floor((A - 90 - zEst - 70) / 3 * 10) / 10'),
     derivado('nTrav', 'Número de travesseiros', 'L > 1100 ? 2 : 1'),
     derivado('wTrav', 'Largura do travesseiro', 'min(650, (L - 80 - 30 * (nTrav - 1)) / nTrav)'),
@@ -134,7 +133,7 @@ const CAMA: Familia = nova({
   pecas: [...pecasDe(madCama), bloco('colchao', 'Colchão', '0', '0', 'zEst', 'L', 'P - 60', 'hColchao', COLCHAO, { papel: 'bloco' })],
   corpos: [
     ...corposDe(madCama),
-    ...corpoColchao('colchaoCorpo', '4', '4', 'zEst', 'L - 8', 'P - 66', 'hColchao'),
+    ...corpoColchao('colchaoCorpo', '29', '29', 'zEst', 'L - 58', 'P - 91', 'hColchao'),
     ...roupaDeCama(),
     travesseiros('travesseiro', 'L / 2', 'P - 60', 'zEst + hColchao', 'wTrav', 'nTrav'),
   ],

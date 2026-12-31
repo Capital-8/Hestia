@@ -216,15 +216,15 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cadeira_
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cadeira_bracos (tipo padrão) 1`] = `"779f27a48a7f866f745b7021f2b355e116ec5b75e300aca87b588ed39051a03e"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo casal) 1`] = `"ed567c4d4604788d9ead06782a8df3480317238e8185dc7d0158fed907287d3d"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo casal) 1`] = `"82e1e084b07f087787149a4c23802fe9d05e4a315ead3299eb775576ed01659a"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo king) 1`] = `"7f5d80baa16de86d19b2ed59ce3c7b81d7d5d6ca21faab1a546e259acd552a0f"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo king) 1`] = `"440afaf6e24218f48998c46d1ca69d10c0185f21bf65a14ef72fdfcbdaa35b26"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo padrão) 1`] = `"ed567c4d4604788d9ead06782a8df3480317238e8185dc7d0158fed907287d3d"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo padrão) 1`] = `"82e1e084b07f087787149a4c23802fe9d05e4a315ead3299eb775576ed01659a"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo queen) 1`] = `"f390826930eddc3a92c8d22b8f84088f08ebfc291c8c68e1c35755700f099dd0"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo queen) 1`] = `"3de02273311288f8cc6b41d2ff8f3c0a0e70da7f9e534e323fd405d22d59ce97"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo solteiro) 1`] = `"90034da21d2b7fe2ec499b81d8f44f04fb1b145912cca601dd9fb5cd0d5093c0"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama (tipo solteiro) 1`] = `"ee6c232419bb1a60d12a423852b7c49ff432887ac95ae2b078a67134b025081a"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cama_bau (tipo casal) 1`] = `"41eaf85467fdf21bc1720d5cc5f1cef94211bc3cd9eabf80dbe978a946f9b34e"`;
 
