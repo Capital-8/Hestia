@@ -14,7 +14,7 @@ import {
 import { conectoresDe } from './conectores.ts';
 import { chapaCorpo, comprimento, derivado, FITA, inteiro } from './cozinhaComum.ts';
 import { comEscolhas } from './escolhas.ts';
-import { emAlca } from './marcenariaPuxadores.ts';
+import { emAlca, N_PUXADORES } from './marcenariaPuxadores.ts';
 
 /*
  * Linha Alto Padrão (cozinha e cristaleira): módulos com cascata de pedra, vidro reflecta fumê e perfil cava contínuo.
@@ -160,6 +160,7 @@ export const FAMILIA_CRISTALEIRA_VIDRO: Familia = criarAltoPadrao({
     derivado('hPorta', 'Altura total da porta', 'A - rodape - 4'),
     derivado('wPorta', 'Largura de cada porta', 'L / nPortas - 4'),
     derivado('hVidro', 'Altura do vidro da porta', 'hPorta - 2 * mold'),
+    N_PUXADORES,
   ],
   pecas: [
     { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'zBase'], tamanho: ['P', 'A - zBase'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },

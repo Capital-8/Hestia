@@ -1,7 +1,7 @@
 import type { Aninhado, Familia, Ferragem, Peca, Tipo } from '../tipos.ts';
 import { conectoresDe } from './conectores.ts';
 import { chapaCorpo, comprimento, derivado, enumerado, familia, FITA, inteiro } from './cozinhaComum.ts';
-import { emAlca } from './marcenariaPuxadores.ts';
+import { emAlca, N_PUXADORES } from './marcenariaPuxadores.ts';
 
 /*
  * Bases de cozinha (ficha E7-cozinha): gavetas, pia e cooktop. Carcaça de laterais sobre base, tampo e fundo encaixado;
@@ -99,6 +99,7 @@ const DERIVADOS_PIA = [
   derivado('yFundo', 'Face frontal do fundo (Y)', 'P - 21'),
   derivado('cubaLUsada', 'Largura útil do recorte', 'clamp(cubaL, 100, L - 40)'),
   derivado('cubaPUsada', 'Profundidade útil do recorte', 'clamp(cubaP, 100, P - 20)'),
+  N_PUXADORES,
 ];
 
 const PECAS_PIA: Peca[] = [

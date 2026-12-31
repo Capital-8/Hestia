@@ -1,7 +1,7 @@
 import type { Familia, Peca, Tipo } from '../tipos.ts';
 import { conectoresDe } from './conectores.ts';
 import { chapaCorpo, comprimento, derivado, familia, FITA, inteiro } from './cozinhaComum.ts';
-import { emAlca } from './marcenariaPuxadores.ts';
+import { emAlca, N_PUXADORES } from './marcenariaPuxadores.ts';
 
 /*
  * Armários aéreos de cozinha (ficha E7-cozinha). Ficam suspensos: a cota inferior é `zFixacao` e não há rodapé nem tampo.
@@ -71,6 +71,7 @@ export const FAMILIA_AEREO: Familia = familia({
     inteiro('nPrat', 'Prateleiras', 2, 0, 4),
     chapaCorpo(),
     ...DERIVADOS_AEREO,
+    N_PUXADORES,
   ],
   pecas: [
     ...PECAS_CAIXA(true),
