@@ -1,5 +1,6 @@
 import type { Familia } from '../tipos.ts';
-import { bloco, chapa, chapaZ, comprimento, derivado, FITA_PVC, inteiro, nova, placaX, placaY } from './novosApoio.ts';
+import { caixaDeGaveta, deitada, emPe, frenteComRecorte, fundo6, lateral } from './marcenariaKit.ts';
+import { bloco, chapa, chapaZ, comprimento, derivado, FITA_PVC, inteiro, nova, placaX } from './novosApoio.ts';
 
 /*
  * Acessórios avulsos de closet, em MDF do catálogo padrão: sapateira (prateleiras para calçado), cabideiro (módulo com barra e
@@ -91,12 +92,12 @@ export const FAMILIA_CLOSET_CABIDEIRO: Familia = nova({
 
 // ───────────────────────── gaveteiro ─────────────────────────
 
-/** Gaveteiro avulso: `nGav` gavetas com frente de MDF em uma coluna, caixas internas recuadas. */
+/** Gaveteiro avulso: `nGav` gavetas completas em uma coluna, com recorte de pega na frente, sobre rodapé recuado. */
 export const FAMILIA_CLOSET_GAVETEIRO: Familia = nova({
   id: 'fam_closet_gaveteiro',
   nome: 'Gaveteiro de closet',
   categoria: 'marcenaria',
-  descricao: 'Gaveteiro avulso de closet: coluna de gavetas com frente de MDF e caixa interna recuada, entre laterais, base e topo. As frentes ficam em y = 0.',
+  descricao: 'Gaveteiro avulso de closet: gavetas com caixa de 15 mm, corrediça telescópica e recorte de pega na frente, entre laterais, base, topo e fundo, sobre rodapé recuado. As frentes ficam em y = 0.',
   parametros: [
     comprimento('L', 'Largura', 600, 400, 900, 10),
     comprimento('P', 'Profundidade', 500, 400, 600, 10),
@@ -105,19 +106,26 @@ export const FAMILIA_CLOSET_GAVETEIRO: Familia = nova({
     CORPO,
     ESP,
     derivado('wI', 'Largura interna', 'L - 2 * esp'),
-    derivado('hGav', 'Altura de cada frente', '(A - 2 * esp - 4 * (nGav + 1)) / nGav'),
+    derivado('rodape', 'Altura do rodapé', '60'),
+    derivado('zBase', 'Topo da base', 'rodape + esp'),
+    derivado('hGav', 'Altura de cada frente', 'floor((A - esp - zBase - 3 * (nGav + 1)) / nGav)'),
+    derivado('hCx', 'Altura da caixa da gaveta', 'hGav - 40'),
+    derivado('pCx', 'Profundidade da caixa da gaveta', 'floor((P - 6 - 18 - 10) / 50) * 50'),
   ],
   pecas: [
-    placaX('latE', 'Lateral esquerda', 'lateral', '0', '0', '0', 'P', 'A', 'esp', 'corpo', F),
-    placaX('latD', 'Lateral direita', 'lateral', 'L - esp', '0', '0', 'P', 'A', 'esp', 'corpo', F),
-    chapaZ('base', 'Base', 'base', 'esp', '0', '0', 'wI', 'P', 'esp', 'corpo', F),
-    chapaZ('topo', 'Topo', 'topo', 'esp', '0', 'A - esp', 'wI', 'P', 'esp', 'corpo', F),
-    placaY('frente', 'Frente da gaveta', 'frente_gaveta', 'esp', '0', 'esp + 4 + (i - 1) * (hGav + 4)', 'wI', 'hGav', 'esp', 'corpo', { ...F, repetir: 'nGav' }),
-    bloco('caixaGav', 'Caixa da gaveta', 'esp + 25', '60', 'esp + 4 + (i - 1) * (hGav + 4) + 30', 'wI - 50', 'P - 120', 'hGav - 60', 'comp_branco', { repetir: 'nGav' }),
+    lateral('latE', 'Lateral esquerda', '0', '0', '0', 'P', 'A'),
+    lateral('latD', 'Lateral direita', 'L - esp', '0', '0', 'P', 'A'),
+    deitada('base', 'Base', 'base', 'esp', '0', 'rodape', 'wI', 'P - 6'),
+    deitada('topo', 'Topo', 'topo', 'esp', '0', 'A - esp', 'wI', 'P - 6'),
+    fundo6('fundo', 'Fundo', 'esp', 'P - 6', 'rodape', 'wI', 'A - rodape'),
+    emPe('rodape_', 'Rodapé', 'rodape', 'esp', '40', '0', 'wI', 'rodape'),
+    frenteComRecorte('frente', 'Frente da gaveta', 'esp + 3', '0', 'zBase + 3 + (i - 1) * (hGav + 3)', 'wI - 6', 'hGav', 'min(140, wI / 3)', '26', { repetir: 'nGav' }),
+    ...caixaDeGaveta({ id: 'gav', nome: 'Gaveta', x: 'esp', vao: 'wI', y: '18', prof: 'pCx', z: 'zBase + 9 + (i - 1) * (hGav + 3)', alt: 'hCx' }, { repetir: 'nGav' }),
   ],
   ferragens: [
-    { id: 'corredica', nome: 'Corrediça telescópica', quantidade: '2 * nGav' },
+    { id: 'corredica', nome: 'Corrediça telescópica (par)', quantidade: 'nGav' },
     { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '12' },
+    { id: 'minifix', nome: 'Parafuso minifix', quantidade: '8' },
   ],
   tipos: [
     { id: 'gav60', nome: 'Gaveteiro 0,60 m (4 gavetas)', valores: { L: 600, nGav: 4 } },
