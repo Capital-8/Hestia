@@ -42,8 +42,7 @@ const BANCO: Familia = nova({
   corpos: corposDe(partesBanco).map((c) => (c.id === 'assentoCorpo' ? { ...c, variarVeio: 'tabuas' as const } : c)),
   ferragens: [
     { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '20' },
-    { id: 'parafuso', nome: 'Parafuso para madeira 5 × 60', quantidade: '8' },
-    { id: 'sapata', nome: 'Sapata de feltro', quantidade: '4' },
+    { id: 'pe', nome: 'Sapata de feltro', quantidade: '4' },
   ],
   tipos: [
     { id: 'banco150', nome: 'Banco 1,50 m (1500 × 350)', valores: { L: 1500, P: 350, A: 450 } },
@@ -95,8 +94,7 @@ const PUFF: Familia = nova({
       { material: 'acab', quadro: { origem: ['2', '2', 'A - 120'] } }),
   ],
   ferragens: [
-    { id: 'parafuso', nome: 'Parafuso para madeira 4 × 40', quantidade: '20' },
-    { id: 'sapata', nome: 'Sapata de feltro', quantidade: '4' },
+    { id: 'pe', nome: 'Sapata de feltro', quantidade: '4' },
   ],
   tipos: [
     { id: 'puff45', nome: 'Puff 450 × 450', valores: { L: 450, P: 450, A: 420 } },

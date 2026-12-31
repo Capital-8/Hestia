@@ -46,7 +46,7 @@ function pernaTraseira(id: string, nome: string, x: string): PecaDeMadeira {
 }
 
 /** Régua curva do encosto entre as pernas traseiras, de `z` a `z + h`, reclinada com elas. */
-function reguaEncosto(id: string, nome: string, z: string, h: string, repetir?: string): PecaDeMadeira {
+function reguaEncosto(id: string, nome: string, z: string, h: string, yBruto: string, repetir?: string): PecaDeMadeira {
   const q = repetir === undefined ? {} : { repetir };
   const N = 12;
   const w = '(L - 72 + 12)';
@@ -60,7 +60,7 @@ function reguaEncosto(id: string, nome: string, z: string, h: string, repetir?: 
   }
   const incl = `atan2(${RECUO}, A - hA)`;
   return {
-    peca: placaY(id, nome, 'travessa', '36', `P - ${DP - 8}`, z, 'L - 72', h, '30', MAD, { veio: 'a', ...q }),
+    peca: placaY(id, nome, 'travessa', '36', yBruto, z, 'L - 72', h, '30', MAD, { veio: 'a', ...q }),
     corpo: {
       id: `${id}Corpo`, nome, papel: 'corpo',
       forma: { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: [...frente.reverse(), ...atras.reverse()] }, comprimento: h, arredondarArestas: '4' },
@@ -123,8 +123,8 @@ function cadeira(bracos: boolean): Familia {
     madeira('travE', 'Travessa lateral esquerda', 'x', '10', '40', '150', '20', vaoY, '26', MAD, { espiga: { eixo: 'y', mm: 8 } }),
     madeira('travD', 'Travessa lateral direita', 'x', 'L - 30', '40', '150', '20', vaoY, '26', MAD, { espiga: { eixo: 'y', mm: 8 } }),
     madeira('travM', 'Travessa do meio', 'y', '30', `40 + (${vaoY}) / 2 - 10`, '150', 'L - 60', '20', '26', MAD, espX),
-    reguaEncosto('travessaTopo', 'Régua de cima do encosto', 'A - 85', '80'),
-    reguaEncosto('encosto', 'Régua do encosto', 'hA + 110 + (i - 1) * (A - hA - 85 - 110) / 2', '48', '2'),
+    reguaEncosto('travessaTopo', 'Régua de cima do encosto', 'A - 85', '80', 'P - 35'),
+    reguaEncosto('encosto', 'Régua do encosto', 'hA + 110 + (i - 1) * (A - hA - 85 - 110) / 2', '48', `P - ${DP - 8}`, '2'),
   ];
   const s = bracos ? assentos('40', 'L - 80', df) : assentos('0', 'L', df);
   const f = nova({
@@ -147,7 +147,6 @@ function cadeira(bracos: boolean): Familia {
     corpos: [...corposDe(partes), ...s.corpos],
     ferragens: [
       { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '20' },
-      { id: 'parafuso', nome: 'Parafuso para madeira 4 × 40', quantidade: '6' },
       { id: 'pe', nome: 'Sapata de feltro', quantidade: '4' },
     ],
     tipos: bracos
@@ -224,7 +223,6 @@ const BANQUETA: Familia = nova({
   ],
   ferragens: [
     { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '32' },
-    { id: 'parafuso', nome: 'Parafuso para madeira 4 × 40', quantidade: '4' },
     { id: 'pe', nome: 'Sapata de feltro', quantidade: '4' },
   ],
   tipos: [

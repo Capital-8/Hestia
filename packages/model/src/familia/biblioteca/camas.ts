@@ -1,13 +1,13 @@
 import type { Familia, Parametro } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { Primitivo2D } from '../tiposRepresentacao.ts';
-import { COLCHA_EXTRA_TOPO_DOBRA_MM, COLCHA_MARGEM_MM } from '../estofadoSimulacao.ts';
 import { bloco, booleano, comprimento, derivado, nova } from './novosApoio.ts';
 import { acabamento, ALGODAO, comCorposNo3d, MADEIRA, numero, opcao, OPCOES_ESTRUTURA, TECIDO } from './geradoresApoio.ts';
-import { corpoSimulado, MALHA_COLCHA_DOBRADA, MALHA_TRAVESSEIRO } from './geradoresCama.ts';
+import { corpoSimulado, MALHA_TRAVESSEIRO } from './geradoresCama.ts';
 import { caixa } from './geradoresFormas.ts';
 import { corposDe, madeira, pecasDe, type PecaDeMadeira } from './moveisMadeira.ts';
 import { areaSuave, linha, simboloPlantaMovel } from './moveisSimbolos.ts';
+import { malhaEdredom } from './roupaDeCama.ts';
 
 /*
  * Cama e beliche da Biblioteca, montados como na marcenaria: barras laterais e testeiras, sarrafos de apoio, viga central com
@@ -54,12 +54,25 @@ function travesseiros(id: string, xc: string, yCab: string, z: string, w: string
   });
 }
 
-/** Colcha caída sobre um colchão de `w` × `d` × `h` com o canto em (`x`, `y`, `z`), dobrada perto da cabeceira. */
-function colcha(id: string, x: string, y: string, z: string, w: string, d: string, h: string): Corpo {
-  return corpoSimulado(id, 'Colcha', {
-    largura: `(${w}) + ${2 * COLCHA_MARGEM_MM}`, profundidade: `(${d}) + ${2 * COLCHA_MARGEM_MM}`, altura: `(${h}) + ${COLCHA_EXTRA_TOPO_DOBRA_MM}`,
-  }, MALHA_COLCHA_DOBRADA, {
-    material: 'acabColcha', quando: 'colcha', quadro: { origem: [`(${x}) - ${COLCHA_MARGEM_MM}`, `(${y}) - ${COLCHA_MARGEM_MM}`, z] },
+/** Quanto o edredom cai abaixo do topo do colchão. */
+const QUEDA = 'min(190, hColchao - 25)';
+/** Uma malha por faixa de largura, para as dobras e a curva da borda não esticarem da cama de solteiro para a king. */
+const FAIXAS: ReadonlyArray<readonly [string, number, string]> = [['S', 0.88, 'L <= 1100'], ['C', 1.38, 'L > 1100 && L <= 1480'], ['K', 1.76, 'L > 1480']];
+
+/** Edredom do pé da cama até perto dos travesseiros, com o virado do lençol por cima da ponta. */
+function roupaDeCama(): Corpo[] {
+  return FAIXAS.flatMap(([s, largura, faixa]) => {
+    const quando = `colcha && ${faixa}`;
+    const edredom = malhaEdredom({ largura: largura - 0.016, comprimento: 1.376, queda: 0.212, espessura: 0.013, raio: 0.06, dobra: 0.026, caiNoPe: true });
+    const virado = malhaEdredom({ largura, comprimento: 0.262, queda: 0.18, espessura: 0.007, raio: 0.068, dobra: 0.026, caiNoPe: false, inicio: 1.128 });
+    return [
+      corpoSimulado(`colcha${s}`, 'Edredom', { largura: 'L - 16', profundidade: 'P - 560', altura: `${QUEDA} + 42` }, edredom, {
+        quando, material: 'acabColcha', quadro: { origem: ['8', '4', `zEst + hColchao - ${QUEDA} - 8`] },
+      }),
+      corpoSimulado(`virado${s}`, 'Virado do lençol', { largura: 'L', profundidade: '(P - 560) * 0.19', altura: `${QUEDA} + 2` }, virado, {
+        quando, material: 'acabTrav', quadro: { origem: ['0', '4 + (P - 560) * 0.82', `zEst + hColchao - ${QUEDA} + 40`] },
+      }),
+    ];
   });
 }
 
@@ -90,11 +103,12 @@ const madeirasCama = (): PecaDeMadeira[] => {
 
 const madCama = madeirasCama();
 
-const simboloCama = (x0: string, x1: string, y1: string, w: string, n2: string): Primitivo2D[] => [
+const simboloCama = (x0: string, x1: string, y1: string, w: string, n2: string, yPe = '0'): Primitivo2D[] => [
   linha(x0, y1, x1, y1),
   ...['1', '2'].map((k) => areaSuave(`(${x0} + ${x1}) / 2 + (min(${k}, ${n2}) - (${n2} + 1) / 2) * (${w} + 30) - ${w} / 2`, `${y1} - 420`, w, '390', '70')),
-  linha(x0, `${y1} - 520`, x1, `${y1} - 520`),
-  linha(x0, `${y1} - 700`, x1, `${y1} - 700`),
+  // Edredom até perto dos travesseiros e a linha do virado do lençol.
+  { tipo: 'mascara', pontos: [[x0, yPe], [x1, yPe], [x1, `${y1} - 520`], [x0, `${y1} - 520`]], borda: true },
+  linha(x0, `${y1} - 760`, x1, `${y1} - 760`),
 ];
 
 const CAMA: Familia = nova({
@@ -119,15 +133,14 @@ const CAMA: Familia = nova({
   pecas: [...pecasDe(madCama), bloco('colchao', 'Colchão', '0', '0', 'zEst', 'L', 'P - 60', 'hColchao', COLCHAO, { papel: 'bloco' })],
   corpos: [
     ...corposDe(madCama),
-    ...corpoColchao('colchaoCorpo', '26', '26', 'zEst', 'L - 52', 'P - 90', 'hColchao'),
-    colcha('colchaCorpo', '20', '20', 'zEst', 'L - 40', 'P - 82', 'hColchao'),
+    ...corpoColchao('colchaoCorpo', '52', '52', 'zEst', 'L - 104', 'P - 115', 'hColchao'),
+    ...roupaDeCama(),
     travesseiros('travesseiro', 'L / 2', 'P - 60', 'zEst + hColchao', 'wTrav', 'nTrav'),
   ],
   ferragens: [
-    { id: 'parafusoCama', nome: 'Parafuso de cama M8 × 90 com porca cilíndrica', quantidade: '8' },
+    { id: 'minifix', nome: 'Parafuso de cama M8 × 90 com porca cilíndrica', quantidade: '8' },
     { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '16' },
-    { id: 'parafuso', nome: 'Parafuso para madeira 4 × 35', quantidade: 'nRipas * (L > 1100 ? 3 : 2) + 16' },
-    { id: 'sapata', nome: 'Sapata de feltro', quantidade: 'L > 1100 ? 5 : 4' },
+    { id: 'pe', nome: 'Sapata de feltro', quantidade: 'L > 1100 ? 5 : 4' },
   ],
   tipos: [
     { id: 'solteiro', nome: 'Solteiro (880 × 1940)', valores: { L: 880, P: 1940 } },
@@ -200,10 +213,9 @@ const BELICHE: Familia = nova({
   ],
   corpos: [...corposDe(madBeliche), ...camaDoBeliche('B', 'zBaixo'), ...camaDoBeliche('C', 'zTopoCima')],
   ferragens: [
-    { id: 'parafusoCama', nome: 'Parafuso de cama M8 × 90 com porca cilíndrica', quantidade: '16' },
+    { id: 'minifix', nome: 'Parafuso de cama M8 × 90 com porca cilíndrica', quantidade: '16' },
     { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '32' },
-    { id: 'parafuso', nome: 'Parafuso para madeira 4 × 35', quantidade: 'nRipas * 4 + 32' },
-    { id: 'sapata', nome: 'Sapata de feltro', quantidade: '4' },
+    { id: 'pe', nome: 'Sapata de feltro', quantidade: '4' },
   ],
   tipos: [
     { id: 'beliche_solteiro', nome: 'Beliche solteiro (1000 × 2000)', valores: { L: 1000, P: 2000, A: 1650 } },
@@ -215,8 +227,8 @@ const BELICHE: Familia = nova({
 export const FAMILIA_BELICHE: Familia = comCorposNo3d({
   ...BELICHE,
   simbolos: [simboloPlantaMovel([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], [
-    ...simboloCama('60', 'L - 60', 'P - 60', 'min(600, L - 220)', '1'),
-    linha('60', '0', '60', 'P'), linha('L - 60', '0', 'L - 60', 'P'), linha('60', '60', 'L - 60', '60'),
+    ...simboloCama('60', 'L - 60', 'P - 60', 'min(600, L - 220)', '1', '60'),
+    linha('60', '0', '60', 'P'), linha('L - 60', '0', 'L - 60', 'P'),
     ...['0.3', '0.5', '0.7'].map((f) => linha(`L * ${f}`, '0', `L * ${f}`, '60')),
   ])],
 });

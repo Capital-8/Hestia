@@ -21,24 +21,35 @@ export const E_FUNDO = 6;
 const E_SARRAFO = 25;
 const E_PAINEL = 6;
 const E_ESPUMA = 20;
+const E_PERCINTA = 3;
 
 type Q = { quando?: string; repetir?: string };
 const z0 = `(hp + ${E_FUNDO})`;
 
-/** Fundo de chapa fina sob um trecho do estofado (recebe os pés e fecha o quadro por baixo). */
-export function fundoEstofado(id: string, nome: string, x: string, y: string, w: string, d: string): Peca {
-  return bloco(id, nome, x, y, 'hp', w, d, E_FUNDO, CHAPA_FINA, { papel: 'base' });
+/**
+ * Fundo de chapa fina sob um trecho do estofado: recebe os pés, fecha o quadro por baixo e termina rente à madeira, por dentro
+ * da espuma de fora. No sofá em L, `emenda` diz qual trecho não recua: a ala principal onde encosta na chaise (`direita`) e a
+ * chaise na largura toda, que apoia a espuma do braço (`chaise`).
+ */
+export function fundoEstofado(id: string, nome: string, x: string, y: string, w: string, d: string, emenda?: 'direita' | 'chaise'): Peca {
+  const xe = emenda === 'chaise' ? 0 : E_ESPUMA;
+  const xd = emenda !== undefined ? 0 : E_ESPUMA;
+  return bloco(id, nome, `(${x}) + ${xe}`, `(${y}) + ${E_ESPUMA}`, 'hp', `(${w}) - ${xe + xd}`, `(${d}) - ${2 * E_ESPUMA}`, E_FUNDO, CHAPA_FINA, { papel: 'base' });
 }
 
 /**
  * Quadro do assento entre os braços: travessas da frente e de trás, duas laterais e `n` internas, mais a espuma da frente.
- * As percintas são pregadas nas travessas (vão para a lista de ferragens).
+ * As percintas vão esticadas da travessa da frente à de trás, duas em cada vão, e recebem a almofada.
  */
 export function quadroAssento(p: string, onde: string, x: string, y: string, w: string, d: string, n: string): Peca[] {
   const h = `zAss - ${z0}`;
   const dentro = `(${d}) - ${2 * E_ESPUMA + 2 * E_SARRAFO}`;
   const y1 = `(${y}) + ${E_ESPUMA + E_SARRAFO}`;
+  const vao = `(${w}) / ((${n}) + 1)`;
+  const larg = `min(70, ${vao} * 0.36 - 30)`;
+  const lado = '(i - 1 - 2 * floor((i - 1) / 2))';
   return [
+    bloco(`${p}Percinta`, `Percinta elástica${onde}`, `(${x}) + ${vao} * (floor((i - 1) / 2) + 0.32 + 0.36 * ${lado}) - ${larg} / 2`, y1, `zAss - ${E_PERCINTA}`, larg, dentro, E_PERCINTA, 'comp_grafite', { papel: 'painel', repetir: `2 * ((${n}) + 1)` }),
     placaY(`${p}Frente`, `Travessa da frente do quadro${onde}`, 'travessa', x, `(${y}) + ${E_ESPUMA}`, z0, w, h, E_SARRAFO, MACICA, { veio: 'a' }),
     placaY(`${p}Tras`, `Travessa de trás do quadro${onde}`, 'travessa', x, `(${y}) + (${d}) - ${E_ESPUMA + E_SARRAFO}`, z0, w, h, E_SARRAFO, MACICA, { veio: 'a' }),
     placaX(`${p}LadoE`, `Lateral esquerda do quadro${onde}`, 'lateral', x, y1, z0, dentro, h, E_SARRAFO, MACICA, { veio: 'a' }),
@@ -90,11 +101,10 @@ export function espumaAssento(id: string, nome: string, x: string, y: string, w:
   return bloco(id, nome, x, y, 'zAss', w, d, 'hAssento - zAss', ESPUMA, { papel: 'painel', ...extra });
 }
 
-/** Ferragens e insumos de tapeçaria: sapatas, parafusos e percintas (metros, a cada 70 mm nos dois sentidos). */
-export function insumosEstofado(pes: string, area: string): Ferragem[] {
+/** Ferragens dos estofados: uma sapata por pé e cavilhas nos cantos dos quadros. */
+export function insumosEstofado(pes: string, cavilhas: string): Ferragem[] {
   return [
-    { id: 'sapata', nome: 'Sapata de feltro', quantidade: pes },
-    { id: 'parafuso', nome: 'Parafuso para madeira 5 × 60', quantidade: `(${pes}) * 4 + 16` },
-    { id: 'percinta', nome: 'Percinta elástica 70 mm (m)', quantidade: `ceil((${area}) / 1000000 * 14)` },
+    { id: 'pe', nome: 'Sapata de feltro', quantidade: pes },
+    { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: cavilhas },
   ];
 }

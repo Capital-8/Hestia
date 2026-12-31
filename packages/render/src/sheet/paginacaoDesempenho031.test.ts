@@ -108,7 +108,8 @@ describe('projeto grande: trabalho do desenho da prancha sem medir relógio', ()
       tracos += g.paths.length;
       for (const p of g.paths) if (p.role === 'hatch') hachura++;
     }
-    expect(tracos).toBe(10866);
+    // 10866 + 6 traços de cada uma das 36 camas: o símbolo de planta ganhou edredom, virado e travesseiros (0.3.x).
+    expect(tracos).toBe(11082);
     expect(hachura).toBe(9216);
     expect(estatisticasRecorteHachura()).toEqual({
       chamadas: 36,

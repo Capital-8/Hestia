@@ -92,7 +92,7 @@ function sofaReto(d: Pick<Familia, 'id' | 'nome' | 'tipos'> & { descricao: strin
       corpoEncosto('encostoCorpo', 'Almofada de encosto', 'bracoL + (i - 1) * wLugar + 2', 'P', 'wLugar - 4', 'lugares'),
       ...(poltrona ? [] : [almofadaSolta('almofadaE', 'bracoL + 20', 'P', '-8'), almofadaSolta('almofadaD', 'L - bracoL - 446', 'P', '8')]),
     ],
-    ferragens: insumosEstofado(poltrona ? '4' : 'L > 2200 ? 6 : 4', `(${wIn}) * P`),
+    ferragens: insumosEstofado(poltrona ? '4' : 'L > 2200 ? 6 : 4', '32'),
   });
   return comCorposNo3d({ ...f, simbolos: [simboloPlantaMovel(retanguloSuave('0', '0', 'L', 'P', '45'), linhas)] });
 }
@@ -162,8 +162,8 @@ const SOFA_L: Familia = nova({
   ],
   pecas: [
     ...PES_L.map((p) => pe(...p)),
-    fundoEstofado('baseP', 'Fundo da ala principal (chapa 6 mm)', '0', 'y0', 'wP', 'pM'),
-    fundoEstofado('baseC', 'Fundo da chaise (chapa 6 mm)', 'wP', '0', 'wC', 'P'),
+    fundoEstofado('baseP', 'Fundo da ala principal (chapa 6 mm)', '0', 'y0', 'wP', 'pM', 'direita'),
+    fundoEstofado('baseC', 'Fundo da chaise (chapa 6 mm)', 'wP', '0', 'wC', 'P', 'chaise'),
     ...quadroAssento('quadroP', ' da ala principal', 'bracoL', 'y0', W_PRINC, 'pM', 'lugares'),
     ...quadroAssento('quadroC', ' da chaise', 'wP', '0', W_CHAISE, 'P', '1'),
     ...caixaBraco('bracoE', 'esquerdo', '0', 'y0', 'pM'),
@@ -189,8 +189,8 @@ const SOFA_L: Familia = nova({
     almofadaSolta('almofadaD', 'L - bracoL - 446', 'P', '8'),
   ],
   ferragens: [
-    ...insumosEstofado('7', `(${W_PRINC}) * pM + (${W_CHAISE}) * P`),
-    { id: 'uniao', nome: 'Parafuso de união M8 com porca-garra', quantidade: '4' },
+    ...insumosEstofado('7', '56'),
+    { id: 'minifix', nome: 'Parafuso de união M8 com porca-garra', quantidade: '4' },
   ],
   tipos: [
     { id: 'l240', nome: 'Em L 2,40 × 1,60 m', valores: { L: 2400, P: 1600, wC: 900, lugares: 2 } },
