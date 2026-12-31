@@ -133,6 +133,7 @@ export const FAMILIA_CLOSET_GAVETEIRO: Familia = nova({
     CORPO,
     ESP,
     derivado('wI', 'Largura interna', 'L - 2 * esp'),
+    derivado('nCx', 'Caixas de gaveta', 'nGav'),
     derivado('rodape', 'Altura do rodapé', '60'),
     derivado('zBase', 'Topo da base', 'rodape + esp'),
     derivado('hGav', 'Altura de cada frente', 'floor((A - esp - zBase - 3 * (nGav + 1)) / nGav)'),
@@ -147,7 +148,7 @@ export const FAMILIA_CLOSET_GAVETEIRO: Familia = nova({
     fundo6('fundo', 'Fundo', 'esp', 'P - 6', 'rodape', 'wI', 'A - rodape'),
     emPe('rodape_', 'Rodapé', 'rodape', 'esp', '40', '0', 'wI', 'rodape'),
     frenteComRecorte('frente', 'Frente da gaveta', 'esp + 3', '0', 'zBase + 3 + (i - 1) * (hGav + 3)', 'wI - 6', 'hGav', 'min(140, wI / 3)', '26', { repetir: 'nGav' }),
-    ...caixaDeGaveta({ id: 'gav', nome: 'Gaveta', x: 'esp', vao: 'wI', y: '18', prof: 'pCx', z: 'zBase + 9 + (i - 1) * (hGav + 3)', alt: 'hCx' }, { repetir: 'nGav' }),
+    ...caixaDeGaveta({ id: 'gav', nome: 'Gaveta', x: 'esp', vao: 'wI', y: '18', prof: 'pCx', z: 'zBase + 9 + (i - 1) * (hGav + 3)', alt: 'hCx' }, { repetir: 'nCx' }),
   ],
   ferragens: [
     { id: 'corredica', nome: 'Corrediça telescópica (par)', quantidade: 'nGav' },
