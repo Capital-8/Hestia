@@ -58,6 +58,8 @@ const PARAMETROS_MODULO: Parametro[] = [
   derivado('temSap', 'Sapateira sob o cabideiro longo', 'temDiv == 1 && zTubo - zBase - 200 - esp >= 1400 ? 1 : 0'),
   derivado('hPorta', 'Altura da porta', 'A - rodape - 4'),
   derivado('portaEsp', 'Espessura da porta', '18'),
+  // Derivado à parte: a ferragem fica no grupo dela, e só a porta responde à escolha do número de portas.
+  derivado('nPux', 'Puxadores', 'nPortas'),
 ];
 
 const FERRAGENS_MODULO: Ferragem[] = [
@@ -99,7 +101,7 @@ export const FAMILIA_GUARDA_ROUPA_MODULO: Familia = {
     lateral('rodapeMeio', 'Travessa do rodapé', 'i == 1 ? xDiv : i == 2 ? esp + floor(wE / 2) : xDiv + esp + floor(wD / 2)', '40 + esp', '0', 'P - 100 - esp', 'rodape', {
       papel: 'travessa', fita: {}, veio: 'a', repetir: `wI > ${LUZ_SEM_REFORCO} ? (temDiv == 1 && wD > ${LUZ_SEM_REFORCO} ? 3 : 1) : 0`,
     }),
-    lateral('divisoria_', 'Divisória central', 'xDiv', '0', 'zBase', 'P - 6', 'vao', { papel: 'divisoria', quando: 'temDiv == 1' }),
+    lateral('divisoria_', 'Divisória central', 'xDiv', '0', 'zBase', 'P - 6', 'vao', { papel: 'divisoria', quando: 'temDiv == 1 && (divisoria || wI > 1100)' }),
     deitada('maleiro', 'Prateleira do maleiro (fixa)', 'prateleira', 'i == 1 ? esp : xDiv + esp', 'yInt', 'zTeto', 'i == 1 ? wE : wD', 'pInt', { repetir: 'temDiv + 1', quando: 'hMal > 0' }),
     reforcoFrontal('maleiroRef', 'Reforço do maleiro', 'i == 1 ? esp : xDiv + esp', 'zTeto', 'i == 1 ? wE : wD', { repetir: 'temDiv + 1', quando: `hMal > 0 && (i == 1 ? wE : wD) > ${LUZ_SEM_REFORCO}` }),
     ...cabideiro('barra', 'Tubo de cabide', 'esp', '(P - 6) / 2 + 20', 'zTubo', 'wE'),
@@ -114,7 +116,7 @@ export const FAMILIA_GUARDA_ROUPA_MODULO: Familia = {
     lateral('engrossoD', 'Engrosso da lateral (corrediça)', 'xC + wC - 2 * esp', 'yInt', 'zBase', 'pInt', 'hBloco', { papel: 'painel', quando: 'nG > 0 && engD > 0' }),
     lateral('calcoD', 'Calço do engrosso', 'xC + wC - esp', 'i == 1 ? yInt : P - 66', 'zBase', '60', 'hBloco', { papel: 'travessa', repetir: '2', quando: 'nG > 0 && engD > 0' }),
     frente('porta', 'Porta', 'porta', '(i - 1) * (L / nPortas) + 2', '-portaEsp', 'rodape + 2', 'L / nPortas - 4', 'hPorta', { repetir: 'nPortas' }),
-    puxadorAlca('puxador', 'Puxador em alça', 'vertical', 'i == 1 ? (nPortas == 1 ? L - 28 : L / nPortas - 26) : (i - 1) * (L / nPortas) + 14', '-portaEsp', 'clamp(round(A * 0.42), 700, 1050)', 'min(320, round(A * 0.25))', '12', '12', { repetir: 'nPortas' }),
+    puxadorAlca('puxador', 'Puxador em alça', 'vertical', 'i == 1 ? (nPortas == 1 ? L - 28 : L / nPortas - 26) : (i - 1) * (L / nPortas) + 14', '-portaEsp', 'clamp(round(A * 0.42), 700, 1050)', 'min(320, round(A * 0.25))', '12', '12', { repetir: 'nPux' }),
   ],
   aninhados: [],
   ferragens: FERRAGENS_MODULO,

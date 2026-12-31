@@ -35,7 +35,7 @@ const CONTORNO_PERFIL: Peca['contorno'] = {
 };
 const perfil = (id: string, nome: string, x: string): Peca => ({
   id, nome, papel: 'generica', eixo: 'z', origem: [x, PISTA, 'zFolha'], tamanho: ['24', '22'], espessura: 'hFolha', contorno: CONTORNO_PERFIL, material: METAL, veio: 'livre',
-  grupo: FERRAGENS, repetir: 'nFolhas',
+  grupo: FERRAGENS, repetir: 'nPerfis',
 });
 
 export const FAMILIA_ROUPEIRO_CORRER: Familia = criarAltoPadrao({
@@ -64,6 +64,8 @@ export const FAMILIA_ROUPEIRO_CORRER: Familia = criarAltoPadrao({
     derivado('passoFolha', 'Passo horizontal entre folhas', '(lVaoFolhas - wFolha) / (nFolhas - 1)'),
     derivado('zFolha', 'Cota inferior da folha', 'zBase + 12'),
     derivado('hFolha', 'Altura das folhas', 'zTopo - 6 - zFolha'),
+    // Derivado à parte: o alumínio fica no grupo das ferragens, e só a folha responde à escolha do número de folhas.
+    derivado('nPerfis', 'Jogos de perfis das folhas', 'nFolhas'),
     // Vãos internos: iguais, com a sobra do arredondamento no último.
     derivado('nV', 'Vãos internos', 'max(2, ceil((lInt + esp) / (900 + esp)), min(nVaos, floor((lInt + esp) / (500 + esp))))'),
     derivado('wV', 'Luz de cada vão', 'floor((lInt - (nV - 1) * esp) / nV)'),
@@ -123,8 +125,8 @@ export const FAMILIA_ROUPEIRO_CORRER: Familia = criarAltoPadrao({
     // Folhas: painel de 18 encaixado entre dois perfis puxadores e as travessas de alumínio.
     perfil('perfE', 'Perfil puxador esquerdo da folha', X_FOLHA),
     perfil('perfD', 'Perfil puxador direito da folha', `${X_FOLHA} + wFolha - 24`),
-    emPe('travessaInf', 'Travessa inferior da folha (roldanas)', 'generica', `${X_FOLHA} + 24`, `(${PISTA}) + 1`, 'zFolha', 'wFolha - 48', '40', { ...METALICO, espessura: '20', repetir: 'nFolhas' }),
-    emPe('travessaSup', 'Travessa superior da folha', 'generica', `${X_FOLHA} + 24`, `(${PISTA}) + 1`, 'zFolha + hFolha - 40', 'wFolha - 48', '40', { ...METALICO, espessura: '20', repetir: 'nFolhas' }),
+    emPe('travessaInf', 'Travessa inferior da folha (roldanas)', 'generica', `${X_FOLHA} + 24`, `(${PISTA}) + 1`, 'zFolha', 'wFolha - 48', '40', { ...METALICO, espessura: '20', repetir: 'nPerfis' }),
+    emPe('travessaSup', 'Travessa superior da folha', 'generica', `${X_FOLHA} + 24`, `(${PISTA}) + 1`, 'zFolha + hFolha - 40', 'wFolha - 48', '40', { ...METALICO, espessura: '20', repetir: 'nPerfis' }),
     frente('porta', 'Folha de correr', 'porta', `${X_FOLHA} + 24`, `(${PISTA}) + 2`, 'zFolha + 40', 'wFolha - 48', 'hFolha - 80', { fita: {}, repetir: 'nFolhas' }),
   ],
   ferragens: [

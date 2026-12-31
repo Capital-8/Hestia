@@ -41,7 +41,8 @@ export const DERIVADOS_GAVETEIRO = (limite: string): Parametro[] => [
 export function gaveteiroInterno(): Peca[] {
   const z = (m: number): string => `zBase + ${m} + (i - 1) * (hGav + 3)`;
   return [
-    frenteComRecorte('frenteGav', 'Frente da gaveta interna', 'xG + 3', 'yInt', z(3), 'wG - 6', 'hGav', 'min(140, wG / 3)', 26, { repetir: 'nG' }),
+    // `nGavetas` na fórmula liga o clique na gaveta à escolha da quantidade (`escolhas.ts`).
+    frenteComRecorte('frenteGav', 'Frente da gaveta interna', 'xG + 3', 'yInt', z(3), 'wG - 6', 'hGav', 'min(140, wG / 3)', 26, { repetir: 'min(nG, nGavetas)' }),
     ...caixaDeGaveta({ id: 'gav', nome: 'Gaveta', x: 'xG', vao: 'wG', y: 'yInt + 18', prof: 'pCx', z: z(9), alt: 'hGav - 40' }, { repetir: 'nG' }),
     lateral('divGav', 'Divisória do gaveteiro', 'xC + wMeia', 'yInt', 'zBase', 'pInt', 'hBloco', { papel: 'divisoria', quando: 'nG > 0 && temNicho == 1' }),
     deitada('pratSapato', 'Prateleira de sapatos do nicho', 'prateleira', 'xC + wMeia + esp', 'yInt', 'zBase + i * hNicho + (i - 1) * esp', 'wNicho', 'pInt', {
