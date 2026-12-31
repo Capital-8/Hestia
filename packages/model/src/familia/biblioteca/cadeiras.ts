@@ -4,7 +4,7 @@ import type { Primitivo2D } from '../tiposRepresentacao.ts';
 import { bloco, comprimento, contornoElipse, derivado, enumerado, nova, placaX, placaY } from './novosApoio.ts';
 import { acabamento, comCorposNo3d, estofado, MADEIRA, numero, opcao, OPCOES_ESTRUTURA, TECIDO } from './geradoresApoio.ts';
 import { pernaQuadrada } from './geradoresFormas.ts';
-import { corposDe, madeira, pecasDe, type PecaDeMadeira } from './moveisMadeira.ts';
+import { corposDe, madeira, pecasDe, veioEmPe, type PecaDeMadeira } from './moveisMadeira.ts';
 import { areaSuave, linha, retanguloSuave, simboloPlantaMovel } from './moveisSimbolos.ts';
 
 /*
@@ -40,7 +40,7 @@ function pernaTraseira(id: string, nome: string, x: string): PecaDeMadeira {
     corpo: {
       id: `${id}Corpo`, nome, papel: 'corpo',
       forma: { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos, raioCanto: '4' }, comprimento: '36', arredondarArestas: '3' },
-      quadro: { origem: [x, '0', '0'], rotacao: ['90', '0', '90'] }, material: MAD,
+      quadro: { origem: [x, '0', '0'], rotacao: ['90', '0', '90'] }, material: MAD, variarVeio: 'cruzado',
     },
   };
 }
@@ -99,7 +99,7 @@ function cadeira(bracos: boolean): Familia {
   const altura = bracos ? 'hA + 195' : 'hP';
   const frentes = ([['perna1', 'Perna frontal esquerda', '0'], ['perna2', 'Perna frontal direita', 'L - 40']] as const).map(([id, nome, x]): PecaDeMadeira => ({
     peca: bloco(id, bracos ? `${nome} (sobe até o braço)` : nome, x, '0', '0', '40', '40', altura, MAD, { veio: 'livre' }),
-    corpo: pernaQuadrada(`${id}Corpo`, nome, `${x} + 20`, '20', '0', '40', '30', bracos ? altura : 'hP', MAD),
+    corpo: veioEmPe(pernaQuadrada(`${id}Corpo`, nome, `${x} + 20`, '20', '0', '40', '30', bracos ? altura : 'hP', MAD)),
   }));
   const espY = { espiga: { eixo: 'y' as const, mm: 6 } };
   const espX = { espiga: { eixo: 'x' as const, mm: 6 } };
@@ -178,7 +178,7 @@ const redondo = 'assento == "redondo"';
 const pernasBanqueta = ([['perna1', 'Perna frontal esquerda', 'ix', 'iy'], ['perna2', 'Perna frontal direita', 'L - ix - 36', 'iy'], ['perna3', 'Perna traseira esquerda', 'ix', 'P - iy - 36'], ['perna4', 'Perna traseira direita', 'L - ix - 36', 'P - iy - 36']] as const)
   .map(([id, nome, x, y]): PecaDeMadeira => ({
     peca: bloco(id, nome, x, y, '0', '36', '36', 'A - 40', MAD, { veio: 'livre' }),
-    corpo: pernaQuadrada(`${id}Corpo`, nome, `${x} + 18`, `${y} + 18`, '0', '36', '27', 'A - 40', MAD),
+    corpo: veioEmPe(pernaQuadrada(`${id}Corpo`, nome, `${x} + 18`, `${y} + 18`, '0', '36', '27', 'A - 40', MAD)),
   }));
 const travessa = (id: string, nome: string, eixo: 'x' | 'y', lado: string, z: string, h: string, mm: number): PecaDeMadeira => (eixo === 'x'
   ? madeira(id, nome, 'y', 'ix + 36', lado, z, 'L - 2 * ix - 72', '20', h, MAD, { espiga: { eixo, mm } })

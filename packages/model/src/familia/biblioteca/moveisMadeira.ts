@@ -31,3 +31,7 @@ export function madeira(
 
 export const pecasDe = (ps: readonly PecaDeMadeira[]): Peca[] => ps.map((p) => p.peca);
 export const corposDe = (ps: readonly PecaDeMadeira[]): Corpo[] => ps.map((p) => p.corpo);
+
+/** Corpo de peça em pé (perna, montante, coluna, lateral): o veio da madeira sobe com a peça em vez de atravessá-la. */
+export const veioEmPe = (c: Corpo): Corpo => ({ ...c, variarVeio: 'cruzado' });
+export const emPe = (p: PecaDeMadeira): PecaDeMadeira => ({ peca: p.peca, corpo: veioEmPe(p.corpo) });

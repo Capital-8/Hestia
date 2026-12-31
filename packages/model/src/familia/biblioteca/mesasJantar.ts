@@ -4,7 +4,7 @@ import { gerarMesa } from './mesasGerador.ts';
 /*
  * Mesas de jantar da Biblioteca (ficha "famílias novas"): retangular, redonda (tampo de 64 lados), oval (pista com pontas
  * semicirculares) e extensível (abas que abrem o comprimento). Tampo em madeira, vidro, mármore ou quartzo; base em 4 pés,
- * pedestal prismático, cavalete, trapézio ou cruz. Altura nominal 750 mm. Medidas em mm.
+ * pedestal torneado, cavalete, trapézio ou cruz. Altura nominal 750 mm. Medidas em mm.
  */
 
 const BASES_JANTAR = ['pes4', 'pedestal', 'cavalete', 'trapezio', 'cruz'] as const;
@@ -12,7 +12,7 @@ const BASES_JANTAR = ['pes4', 'pedestal', 'cavalete', 'trapezio', 'cruz'] as con
 export const FAMILIA_MESA_JANTAR: Familia = gerarMesa({
   id: 'fam_mesa_jantar',
   nome: 'Mesa de jantar retangular',
-  descricao: 'Mesa de jantar retangular de 750 mm de altura, com tampo em madeira, vidro, mármore ou quartzo e base em 4 pés, pedestal prismático, cavalete, trapézio ou cruz.',
+  descricao: 'Mesa de jantar retangular de 750 mm de altura, com tampo em madeira, vidro, mármore ou quartzo e base em 4 pés, pedestal torneado, cavalete, trapézio ou cruz.',
   formas: ['ret'],
   L: [1600, 1000, 2800], A: [750, 700, 800], P: [900, 700, 1200],
   bases: [...BASES_JANTAR],
@@ -28,7 +28,7 @@ export const FAMILIA_MESA_JANTAR: Familia = gerarMesa({
 export const FAMILIA_MESA_JANTAR_REDONDA: Familia = gerarMesa({
   id: 'fam_mesa_jantar_redonda',
   nome: 'Mesa de jantar redonda',
-  descricao: 'Mesa de jantar redonda (polígono de 64 lados, sem curva verdadeira) de 750 mm de altura. Com largura diferente da profundidade vira elipse. Tampo em madeira, vidro, mármore ou quartzo.',
+  descricao: 'Mesa de jantar redonda de 750 mm de altura. Com largura diferente da profundidade vira elipse. Tampo em madeira, vidro, mármore ou quartzo.',
   formas: ['redonda'],
   L: [1200, 800, 1800], A: [750, 700, 800], P: [1200, 800, 1800],
   bases: [...BASES_JANTAR],
@@ -44,7 +44,7 @@ export const FAMILIA_MESA_JANTAR_REDONDA: Familia = gerarMesa({
 export const FAMILIA_MESA_JANTAR_OVAL: Familia = gerarMesa({
   id: 'fam_mesa_jantar_oval',
   nome: 'Mesa de jantar oval',
-  descricao: 'Mesa de jantar oval em pista (duas pontas semicirculares de 33 pontos, sem curva verdadeira) de 750 mm de altura. A largura deve ser maior que a profundidade.',
+  descricao: 'Mesa de jantar oval com duas pontas semicirculares de 750 mm de altura. A largura deve ser maior que a profundidade.',
   formas: ['oval'],
   L: [1800, 1400, 2600], A: [750, 700, 800], P: [1000, 800, 1200],
   bases: [...BASES_JANTAR],

@@ -9,7 +9,7 @@ import { gerarMesa } from './mesasGerador.ts';
 export const FAMILIA_MESA_CENTRO: Familia = gerarMesa({
   id: 'fam_mesa_centro',
   nome: 'Mesa de centro',
-  descricao: 'Mesa de centro baixa (400 mm), retangular ou redonda de 64 lados, com tampo em madeira, vidro, mármore ou quartzo e base em 4 pés, prateleira, laterais ou pedestal.',
+  descricao: 'Mesa de centro baixa (400 mm), retangular ou redonda, com tampo em madeira, vidro, mármore ou quartzo e base em 4 pés, prateleira, laterais ou pedestal.',
   formas: ['ret', 'redonda'],
   L: [1000, 300, 1400], A: [400, 250, 550], P: [600, 300, 1000],
   bases: ['pes4', 'prateleira', 'laterais', 'pedestal'],
@@ -25,7 +25,7 @@ export const FAMILIA_MESA_CENTRO: Familia = gerarMesa({
 export const FAMILIA_MESA_LATERAL: Familia = gerarMesa({
   id: 'fam_mesa_lateral',
   nome: 'Mesa lateral',
-  descricao: 'Mesa lateral de apoio (550 mm), quadrada ou redonda de 64 lados, com tampo em madeira, vidro, mármore ou quartzo e base em 4 pés, pedestal ou cruz.',
+  descricao: 'Mesa lateral de apoio (550 mm), quadrada ou redonda, com tampo em madeira, vidro, mármore ou quartzo e base em 4 pés, pedestal ou cruz.',
   formas: ['ret', 'redonda'],
   L: [450, 300, 700], A: [550, 350, 700], P: [450, 300, 700],
   bases: ['pes4', 'pedestal', 'cruz'],

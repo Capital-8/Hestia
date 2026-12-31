@@ -6,7 +6,7 @@ import { bloco, booleano, comprimento, derivado, nova } from './novosApoio.ts';
 import { acabamento, ALGODAO, comCorposNo3d, MADEIRA, numero, opcao, OPCOES_ESTRUTURA, TECIDO } from './geradoresApoio.ts';
 import { corpoSimulado, MALHA_TRAVESSEIRO } from './geradoresCama.ts';
 import { caixa } from './geradoresFormas.ts';
-import { corposDe, madeira, pecasDe, type PecaDeMadeira } from './moveisMadeira.ts';
+import { corposDe, emPe, madeira, pecasDe, type PecaDeMadeira } from './moveisMadeira.ts';
 import { areaSuave, linha, simboloPlantaMovel } from './moveisSimbolos.ts';
 import MALHAS from './malhas/roupaDeCama.json' with { type: 'json' };
 
@@ -81,7 +81,7 @@ function roupaDeCama(): Corpo[] {
 const zRipa = 'zEst - 20';
 const madeirasCama = (): PecaDeMadeira[] => {
   const pes = ([['pe1', 'Pé frontal esquerdo', '40', '40'], ['pe2', 'Pé frontal direito', 'L - 100', '40']] as const)
-    .map(([id, nome, x, y]) => madeira(id, nome, 'x', x, y, '0', '60', '60', 'zEst - 50', MAD, { papel: 'bloco' }));
+    .map(([id, nome, x, y]) => emPe(madeira(id, nome, 'x', x, y, '0', '60', '60', 'zEst - 50', MAD, { papel: 'bloco' })));
   return [
     ...pes,
     madeira('testeiraF', 'Testeira da frente', 'y', '0', '0', 'hp', 'L', '40', 'hBase', MAD),
@@ -93,8 +93,8 @@ const madeirasCama = (): PecaDeMadeira[] => {
     madeira('viga', 'Viga central', 'x', 'L / 2 - 20', '40', 'zEst - 90', '40', 'P - 125', '70', MAD, { ...RETA, quando: 'L > 1100' }),
     madeira('peCentral', 'Pé central da viga', 'x', 'L / 2 - 25', 'P / 2 - 55', '0', '50', '50', 'zEst - 90', MAD, { papel: 'bloco', quando: 'L > 1100' }),
     madeira('ripa', 'Ripa do estrado', 'z', '40', '40 + (i - 1) * (P - 125 - 70) / (nRipas - 1)', zRipa, 'L - 80', '70', '20', MAD, { ...RETA, repetir: 'nRipas' }),
-    madeira('montanteE', 'Montante esquerdo da cabeceira', 'x', '0', 'P - 60', '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' }),
-    madeira('montanteD', 'Montante direito da cabeceira', 'x', 'L - 60', 'P - 60', '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' }),
+    emPe(madeira('montanteE', 'Montante esquerdo da cabeceira', 'x', '0', 'P - 60', '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' })),
+    emPe(madeira('montanteD', 'Montante direito da cabeceira', 'x', 'L - 60', 'P - 60', '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' })),
     madeira('cabTopo', 'Travessa de cima da cabeceira', 'y', '60', 'P - 50', 'A - 90', 'L - 120', '40', '90', MAD, { raio: '5', aresta: '4' }),
     madeira('cabBase', 'Travessa de baixo da cabeceira', 'y', '60', 'P - 50', 'zEst - 20', 'L - 120', '40', '90', MAD),
     madeira('cabTabua', 'Tábua da cabeceira (encaixada nas travessas)', 'y', '60', 'P - 40', 'zEst + 70 + (i - 1) * hTab', 'L - 120', '20', 'hTab', MAD, { papel: 'painel', repetir: '3', raio: '4', aresta: '3' }),
@@ -175,7 +175,7 @@ function andar(s: string, nome: string, z: string): PecaDeMadeira[] {
 
 const madBeliche: PecaDeMadeira[] = [
   ...([['m1', 'Montante frontal esquerdo', '0', '0'], ['m2', 'Montante frontal direito', 'L - 60', '0'], ['m3', 'Montante traseiro esquerdo', '0', 'P - 60'], ['m4', 'Montante traseiro direito', 'L - 60', 'P - 60']] as const)
-    .map(([id, nome, x, y]) => madeira(id, nome, 'x', x, y, '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' })),
+    .map(([id, nome, x, y]) => emPe(madeira(id, nome, 'x', x, y, '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' }))),
   ...andar('B', 'cama de baixo', 'zBaixo'),
   ...andar('C', 'cama de cima', 'zTopoCima'),
   madeira('gradeD', 'Régua da grade de proteção, direita', 'x', 'L - 40', '60', 'A - 90 - (i - 1) * 120', '25', 'P - 120', '70', MAD, { papel: 'lateral', repetir: '2' }),
