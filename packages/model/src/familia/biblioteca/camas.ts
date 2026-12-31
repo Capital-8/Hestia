@@ -41,7 +41,7 @@ function corpoColchao(id: string, x: string, y: string, z: string, w: string, d:
     quadro: { origem: [xc, yc, zV] }, material: COLCHAO,
   });
   return [
-    caixa(id, 'Colchão', xc, yc, z, w, d, h, '60', '24', COLCHAO),
+    caixa(id, 'Colchão', xc, yc, z, w, d, h, '60', '14', COLCHAO),
     vivo('VivoB', 'Vivo de baixo do colchão', `(${z}) + 22`),
     vivo('VivoC', 'Vivo de cima do colchão', `(${z}) + (${h}) - 31`),
   ];
@@ -80,19 +80,19 @@ function roupaDeCama(): Corpo[] {
 
 const zRipa = 'zEst - 20';
 const madeirasCama = (): PecaDeMadeira[] => {
-  const pes = ([['pe1', 'Pé frontal esquerdo', '35', '35'], ['pe2', 'Pé frontal direito', 'L - 95', '35']] as const)
+  const pes = ([['pe1', 'Pé frontal esquerdo', '40', '40'], ['pe2', 'Pé frontal direito', 'L - 100', '40']] as const)
     .map(([id, nome, x, y]) => madeira(id, nome, 'x', x, y, '0', '60', '60', 'zEst - 50', MAD, { papel: 'bloco' }));
   return [
     ...pes,
-    madeira('testeiraF', 'Testeira da frente', 'y', '0', '0', 'hp', 'L', '35', 'hBase', MAD),
+    madeira('testeiraF', 'Testeira da frente', 'y', '0', '0', 'hp', 'L', '40', 'hBase', MAD),
     madeira('testeiraT', 'Testeira de trás', 'y', '0', 'P - 85', 'hp', 'L', '25', 'hBase', MAD),
-    madeira('barraE', 'Barra lateral esquerda', 'x', '0', '35', 'hp', '35', 'P - 120', 'hBase', MAD, { papel: 'lateral' }),
-    madeira('barraD', 'Barra lateral direita', 'x', 'L - 35', '35', 'hp', '35', 'P - 120', 'hBase', MAD, { papel: 'lateral' }),
-    madeira('apoioE', 'Sarrafo de apoio do estrado (esquerdo)', 'x', '35', '35', 'zEst - 50', '25', 'P - 120', '30', MAD, RETA),
-    madeira('apoioD', 'Sarrafo de apoio do estrado (direito)', 'x', 'L - 60', '35', 'zEst - 50', '25', 'P - 120', '30', MAD, RETA),
-    madeira('viga', 'Viga central', 'x', 'L / 2 - 20', '35', 'zEst - 90', '40', 'P - 120', '70', MAD, { ...RETA, quando: 'L > 1100' }),
+    madeira('barraE', 'Barra lateral esquerda', 'x', '0', '40', 'hp', '40', 'P - 125', 'hBase', MAD, { papel: 'lateral' }),
+    madeira('barraD', 'Barra lateral direita', 'x', 'L - 40', '40', 'hp', '40', 'P - 125', 'hBase', MAD, { papel: 'lateral' }),
+    madeira('apoioE', 'Sarrafo de apoio do estrado (esquerdo)', 'x', '40', '40', 'zEst - 50', '25', 'P - 125', '30', MAD, RETA),
+    madeira('apoioD', 'Sarrafo de apoio do estrado (direito)', 'x', 'L - 65', '40', 'zEst - 50', '25', 'P - 125', '30', MAD, RETA),
+    madeira('viga', 'Viga central', 'x', 'L / 2 - 20', '40', 'zEst - 90', '40', 'P - 125', '70', MAD, { ...RETA, quando: 'L > 1100' }),
     madeira('peCentral', 'Pé central da viga', 'x', 'L / 2 - 25', 'P / 2 - 55', '0', '50', '50', 'zEst - 90', MAD, { papel: 'bloco', quando: 'L > 1100' }),
-    madeira('ripa', 'Ripa do estrado', 'z', '35', '35 + (i - 1) * (P - 120 - 70) / (nRipas - 1)', zRipa, 'L - 70', '70', '20', MAD, { ...RETA, repetir: 'nRipas' }),
+    madeira('ripa', 'Ripa do estrado', 'z', '40', '40 + (i - 1) * (P - 125 - 70) / (nRipas - 1)', zRipa, 'L - 80', '70', '20', MAD, { ...RETA, repetir: 'nRipas' }),
     madeira('montanteE', 'Montante esquerdo da cabeceira', 'x', '0', 'P - 60', '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' }),
     madeira('montanteD', 'Montante direito da cabeceira', 'x', 'L - 60', 'P - 60', '0', '60', '60', 'A', MAD, { papel: 'bloco', raio: '6', aresta: '4' }),
     madeira('cabTopo', 'Travessa de cima da cabeceira', 'y', '60', 'P - 50', 'A - 90', 'L - 120', '40', '90', MAD, { raio: '5', aresta: '4' }),
@@ -125,7 +125,7 @@ const CAMA: Familia = nova({
     comprimento('hColchao', 'Altura do colchão', 250, 150, 350),
     ...acabamentos(),
     derivado('zEst', 'Topo do estrado', 'hp + hBase'),
-    derivado('nRipas', 'Número de ripas do estrado', 'round((P - 120) / 135)'),
+    derivado('nRipas', 'Número de ripas do estrado', 'round((P - 125) / 135)'),
     derivado('hTab', 'Largura das tábuas da cabeceira', 'floor((A - 90 - zEst - 70) / 3 * 10) / 10'),
     derivado('nTrav', 'Número de travesseiros', 'L > 1100 ? 2 : 1'),
     derivado('wTrav', 'Largura do travesseiro', 'min(650, (L - 80 - 30 * (nTrav - 1)) / nTrav)'),
