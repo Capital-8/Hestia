@@ -58,6 +58,7 @@ const EXCECOES: Readonly<Record<string, string>> = {
   fam_inc_placa_seta: 'símbolo convencional de placa de seta de rota de fuga (retângulo L × P com texto)',
   fam_inc_voce_aqui: 'símbolo convencional do plano de emergência (marcador "você está aqui")',
   fam_inc_ponto_encontro: 'símbolo convencional do plano de emergência (marcador de ponto de encontro)',
+  fam_box_canto: 'arco de giro da porta de abrir avança para dentro do box, como em qualquer porta em planta',
   fam_lampada: 'símbolo elétrico convencional de lâmpada com raio fixo de grafismo, não limitado ao bulbo',
 };
 
