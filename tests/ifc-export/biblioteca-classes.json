@@ -89,6 +89,7 @@
   "fam_cooktop": ["IFCELECTRICAPPLIANCE","ELECTRICCOOKER",true,true,0],
   "fam_criado_mudo": ["IFCFURNITURE","USERDEFINED",true,true,0],
   "fam_cristaleira_vidro": ["IFCFURNITURE","USERDEFINED",true,true,0],
+  "fam_cuba_apoio": ["IFCSANITARYTERMINAL","WASHHANDBASIN",true,true,1],
   "fam_cuba_embutir": ["IFCSANITARYTERMINAL","SINK",true,true,0],
   "fam_cuba_inox": ["IFCSANITARYTERMINAL","SINK",true,true,0],
   "fam_difusor_quadrado": ["IFCAIRTERMINAL","DIFFUSER",true,true,1],
