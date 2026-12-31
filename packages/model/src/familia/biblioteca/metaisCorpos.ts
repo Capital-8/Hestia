@@ -11,7 +11,7 @@ import { corpo } from './mepCorposComum.ts';
 
 /** Parâmetro de material dos metais aparentes. */
 export const ACABAMENTO = 'acab';
-const FLEXIVEL = 'mat_inox_escovado';
+const FLEXIVEL = 'comp_inox_escovado';
 const BORRACHA = 'mat_preto';
 const LATAO = 'mat_latao';
 
