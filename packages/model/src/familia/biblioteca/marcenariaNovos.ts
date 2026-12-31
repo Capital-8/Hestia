@@ -1,7 +1,8 @@
 import type { Familia } from '../tipos.ts';
 import { FAMILIA_CLOSET_ABERTO } from './marcenariaCloset.ts';
+import { DERIVADOS_BANCADA_BANHEIRO, FERRAGENS_BANCADA_BANHEIRO, GABINETE_BANCADA_BANHEIRO } from './marcenariaGabinetes.ts';
 import { FAMILIA_RIPADO_FUNDO, FAMILIA_RIPADO_HORIZONTAL } from './marcenariaPaineis.ts';
-import { bloco, booleano, chapa, chapaZ, comprimento, derivado, enumerado, FITA_PVC, inteiro, nova, placaX, placaY } from './novosApoio.ts';
+import { booleano, chapa, chapaZ, comprimento, derivado, enumerado, FITA_PVC, inteiro, nova, placaX, placaY } from './novosApoio.ts';
 
 /*
  * Marcenaria nova da Biblioteca: closet aberto (cabideiros e prateleiras), nicho embutido, home office (bancada e armário suspenso),
@@ -98,7 +99,7 @@ export const FAMILIA_BANCADA_BANHEIRO: Familia = nova({
   id: 'fam_bancada_banheiro',
   nome: 'Bancada de banheiro com gabinete',
   categoria: 'marcenaria',
-  descricao: 'Gabinete de banheiro de 850 mm com tampo de quartzo, recorte e cuba de embutir opcional, frente em portas ou em gavetas, sobre rodapé recuado.',
+  descricao: 'Gabinete de banheiro de 850 mm com tampo de quartzo, recorte e cuba de embutir opcional, frente em portas ou em gavetas, com laterais, travessas e gavetas completas, sobre pés e rodapé recuado.',
   parametros: [
     comprimento('L', 'Largura', 800, 600, 1600),
     comprimento('A', 'Altura', 850, 750, 950),
@@ -113,29 +114,19 @@ export const FAMILIA_BANCADA_BANHEIRO: Familia = nova({
     derivado('cx', 'Início X do recorte', '(L - cuW) / 2'),
     derivado('cy', 'Início Y do recorte', '(P - cuP) / 2'),
     derivado('hC', 'Altura do gabinete', 'A - 100 - 30'),
+    ...DERIVADOS_BANCADA_BANHEIRO,
   ],
   pecas: [
     chapaZ('tampo', 'Tampo de quartzo', 'tampo', '0', '0', 'A - 30', 'L', 'P', '30', 'mat_quartzo', { veio: 'livre' }),
     chapaZ('recorte', 'Recorte da cuba', 'tampo', 'cx', 'cy', 'A - 30', 'cuW', 'cuP', '30', 'mat_quartzo', { vazio: true, quando: 'cuba' }),
-    bloco('rodape', 'Rodapé recuado', 'esp + 20', '40', '0', 'L - 2 * esp - 40', 'P - 100', '100', 'mat_porta', { papel: 'rodape' }),
-    placaX('latE', 'Lateral esquerda', 'lateral', '0', '18', '100', 'P - 18', 'hC', 'esp', 'corpo', F),
-    placaX('latD', 'Lateral direita', 'lateral', 'L - esp', '18', '100', 'P - 18', 'hC', 'esp', 'corpo', F),
-    chapaZ('base', 'Base', 'base', 'esp', '18', '100', 'L - 2 * esp', 'P - 18', 'esp', 'corpo', F),
-    placaY('fundo', 'Fundo', 'fundo', 'esp', 'P - 6', '100 + esp', 'L - 2 * esp', 'hC - esp', '6', 'corpo'),
-    placaY('porta', 'Porta', 'porta', '(i - 1) * L / nFr + 2', '0', '102', 'L / nFr - 4', 'hC - 4', '18', 'mat_porta', { repetir: 'nFr', quando: 'frente == "portas"', fita: { n: FITA_PVC } }),
-    placaY('frenteGaveta', 'Frente de gaveta', 'frente_gaveta', '2', '0', '100 + 2 + (i - 1) * hC / nFr', 'L - 4', 'hC / nFr - 4', '18', 'mat_porta', { repetir: 'nFr', quando: 'frente == "gavetas"', fita: { n: FITA_PVC } }),
+    ...GABINETE_BANCADA_BANHEIRO,
     placaY('cubaFrente', 'Cuba: parede frontal', 'bloco', 'cx', 'cy', 'A - 30 - 150', 'cuW', '150', '10', 'mat_ceramica', { quando: 'cuba' }),
     placaY('cubaFundo', 'Cuba: parede traseira', 'bloco', 'cx', 'cy + cuP - 10', 'A - 30 - 150', 'cuW', '150', '10', 'mat_ceramica', { quando: 'cuba' }),
     placaX('cubaEsq', 'Cuba: parede esquerda', 'bloco', 'cx', 'cy + 10', 'A - 30 - 150', 'cuP - 20', '150', '10', 'mat_ceramica', { quando: 'cuba' }),
     placaX('cubaDir', 'Cuba: parede direita', 'bloco', 'cx + cuW - 10', 'cy + 10', 'A - 30 - 150', 'cuP - 20', '150', '10', 'mat_ceramica', { quando: 'cuba' }),
     chapaZ('cubaBase', 'Cuba: fundo', 'bloco', 'cx + 10', 'cy + 10', 'A - 30 - 150', 'cuW - 20', 'cuP - 20', '10', 'mat_ceramica', { quando: 'cuba' }),
   ],
-  ferragens: [
-    { id: 'dobradica', nome: 'Dobradiça 35 mm', quantidade: 'frente == "portas" ? nFr * 2 : 0' },
-    { id: 'corredica', nome: 'Corrediça telescópica 450', quantidade: 'frente == "gavetas" ? nFr : 0' },
-    { id: 'puxador', nome: 'Puxador 128 mm', quantidade: 'nFr' },
-    { id: 'minifix', nome: 'Parafuso minifix', quantidade: '8' },
-  ],
+  ferragens: FERRAGENS_BANCADA_BANHEIRO,
   tipos: [
     { id: 'banc80', nome: 'Gabinete 800 (2 portas)', valores: { L: 800, nFr: 2 } },
     { id: 'banc60_gavetas', nome: 'Gabinete 600 (2 gavetas)', valores: { L: 600, nFr: 2, frente: 'gavetas' } },
