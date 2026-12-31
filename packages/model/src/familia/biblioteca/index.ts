@@ -37,6 +37,7 @@ import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
 import { APARELHOS_BANHO } from './aparelhosBanho.ts';
 import { BANHEIRAS } from './banhoBanheiras.ts';
 import { ACESSORIOS_BANHEIRO } from './acessoriosBanheiro.ts';
+import { METAIS_BANHEIRO } from './metaisBanheiro.ts';
 import { DUCHAS } from './banhoDucha.ts';
 import { CUBAS_APOIO } from './cubaApoio.ts';
 import { LOUCAS_SANITARIAS } from './loucasSanitarias.ts';
@@ -134,6 +135,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...APARELHOS_BANHO,
   ...BANHEIRAS,
   ...DUCHAS,
+  ...METAIS_BANHEIRO,
   ...LOUCAS_SANITARIAS,
   ...CUBAS_APOIO,
   ...RESERVATORIO_PRUMADAS,

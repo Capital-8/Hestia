@@ -16,11 +16,11 @@ describe('paleta com as famílias novas', () => {
     }
   });
 
-  it('contagem por categoria: equipamento 40, louças 24, genéricos 5', () => {
+  it('contagem por categoria: equipamento 40, louças 30, genéricos 5', () => {
     // 40 equipamentos = 35 anteriores + 3 do preventivo 0.3.0 (abrigo de gás, ventilação, suporte) + 2 do plano de emergência.
+    // 30 louças = 23 anteriores + cuba de apoio + papeleira + 5 metais avulsos (torneiras, misturadores e ducha higiênica).
     expect(filtrarItensDaPaleta(itens, 'equipamento', '')).toHaveLength(40);
-    // 24 louças = 23 anteriores + papeleira.
-    expect(filtrarItensDaPaleta(itens, 'loucas', '')).toHaveLength(24);
+    expect(filtrarItensDaPaleta(itens, 'loucas', '')).toHaveLength(30);
     expect(filtrarItensDaPaleta(itens, 'generico', '')).toHaveLength(5);
   });
 
