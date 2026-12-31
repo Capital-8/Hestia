@@ -11,9 +11,10 @@ import { bloco, comprimento, enumerado, nova } from './novosApoio.ts';
  * fora sobe do pé até a borda, por dentro desce até o fundo e fecha no furo da válvula.
  * O corpo é uma malha de controle pronta (`loucasMalha.ts`) que estica com L, P e A; não há recorte, então a peça aparece na hora.
  *
- * Medidas externas de fichas da Deca lidas em 31/12/2026: redonda 403 × 404 × 140 (L.12040), retangular 403 × 304 × 140
- * (L.13040) e quadrada 400 × 400 × 130 (L.11040). ESTIMATIVAS (conferir): a oval 500 × 380 × 135, a espessura da parede,
- * o pé estreito em que ela apoia, o desenho das curvas e a válvula de 1 1/4" com tampa de clique.
+ * Produto seguido no desenho, visto em foto e ficha em 31/12/2026: linha Deca Slim (parede quase em pé e borda fina), redonda
+ * 403 × 404 × 140 (L.12040), oval 503 × 299 × 140 (L.14050), retangular 403 × 304 × 140 (L.13040) e quadrada 400 × 400 × 130
+ * (L.11040). ESTIMATIVAS (conferir): a redonda de 350, a espessura da parede, a curva do fundo e a válvula de 1 1/4" com tampa
+ * de clique.
  */
 
 /** Círculo unitário em 32 pontos (dado fixo), um quadrante por linha, para o desenho em planta. */
@@ -78,7 +79,7 @@ export const FAMILIA_CUBA_APOIO: Familia = {
     nome: 'Cuba de apoio',
     categoria: 'loucas',
     disciplina: 'hidrossanitario',
-    descricao: 'Cuba de louça para apoiar sobre a bancada, redonda, oval, quadrada ou retangular, com parede fina, borda arredondada, pé estreito e válvula de clique cromada. A saída de esgoto desce pelo tampo; a torneira é colocada à parte.',
+    descricao: 'Cuba de louça para apoiar sobre a bancada, redonda, oval, quadrada ou retangular, com parede fina quase em pé, borda arredondada e válvula de clique cromada. A saída de esgoto desce pelo tampo; a torneira é colocada à parte.',
     etiqueta: 'louca',
     parametros: [
       enumerado('forma', 'Forma', 'oval', [['oval', 'Redonda ou oval'], ['retangular', 'Quadrada ou retangular']]),
@@ -90,7 +91,7 @@ export const FAMILIA_CUBA_APOIO: Familia = {
     tipos: [
       { id: 'redonda40', nome: 'Redonda Ø 400 × 140', valores: { forma: 'oval', L: 400, P: 400, A: 140 } },
       { id: 'redonda35', nome: 'Redonda Ø 350 × 130', valores: { forma: 'oval', L: 350, P: 350, A: 130 } },
-      { id: 'oval50', nome: 'Oval 500 × 380 × 135', valores: { forma: 'oval', L: 500, P: 380, A: 135 } },
+      { id: 'oval50', nome: 'Oval 500 × 300 × 140', valores: { forma: 'oval', L: 500, P: 300, A: 140 } },
       { id: 'quadrada40', nome: 'Quadrada 400 × 400 × 130', valores: { forma: 'retangular', L: 400, P: 400, A: 130 } },
       { id: 'retangular40', nome: 'Retangular 400 × 300 × 140', valores: { forma: 'retangular', L: 400, P: 300, A: 140 } },
     ],

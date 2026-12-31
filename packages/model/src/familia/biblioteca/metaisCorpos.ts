@@ -5,7 +5,8 @@ import { corpo } from './mepCorposComum.ts';
 /*
  * Corpos dos metais de banheiro (torneiras, misturadores e ducha higiênica), montados como o produto real: corpo de latão
  * cromado com canopla, cúpula do cartucho, alavanca, bica com arejador, haste roscada com porca sob a bancada, flexíveis
- * trançados e registro na parede. Só dados: pontos e raios literais e fórmulas sobre os parâmetros da família, em mm.
+ * trançados e registro na parede. Só dados: pontos e raios literais e fórmulas sobre os parâmetros da família, em mm. O
+ * produto que serve de referência para o desenho de cada peça está em `metaisBanheiro.ts`.
  * A FRENTE fica em y = 0 e a PAREDE em y = P.
  */
 
@@ -83,35 +84,81 @@ export function flexivelAteParede(id: string, rotulo: string, xParede: string, z
   ];
 }
 
-/** Corpo cilíndrico da torneira de bancada: canopla em degrau, coluna de leve conicidade e rebaixo sob a cúpula. */
-function coluna(id: string, x: string, y: string, zMesa: string, altura: string): Corpo[] {
+/** Inclinação do registro na ponta da bica: 20° para trás (o bocal aponta para a frente e para baixo). */
+const INCLINADO: Ponto3 = ['-20', '0', '0'];
+
+/**
+ * Registro cilíndrico inclinado na ponta de um tubo: bocal com arejador, corpo, tampa giratória e pino de 1/4 de volta. A
+ * origem é o centro do bocal; o eixo sobe com 20° para a parede (0,342 em y e 0,94 em z por mm).
+ */
+function registroNaPonta(id: string, x: string, yS: string, zS: string): Corpo[] {
+  const o: Ponto3 = [x, yS, zS];
   return [
-    girado(`${id}Coluna`, 'Corpo de latão cromado', [
-      ['0', '0'], ['25', '0'], ['25.6', '0.8'], ['25.6', '3.2'], ['24.8', '4.6'], ['22.6', '5.6'], ['21.6', '7'], ['21', '14'],
-      ['20', `${altura} - 1.4`], ['18.8', altura], ['0', altura],
-    ], [x, y, zMesa], ACABAMENTO, undefined, '48'),
-    cilindro(`${id}Rebaixo`, 'Rebaixo do cartucho', '34', '3', [x, y, soma(zMesa, `${altura} - 0.6`)], BORRACHA),
+    girado(`${id}Bocal`, 'Bocal com arejador', [['8.6', '0'], ['11.4', '0'], ['12', '0.6'], ['12', '9'], ['8.6', '9']], o, ACABAMENTO, INCLINADO),
+    girado(`${id}Tela`, 'Tela do arejador', [['0', '1.6'], ['8.8', '1.6'], ['8.8', '5'], ['0', '5']], o, BORRACHA, INCLINADO),
+    girado(`${id}Registro`, 'Corpo do registro', [['0', '7.4'], ['18.7', '7.4'], ['19.5', '8.2'], ['19.5', '54.4'], ['19', '54.9'], ['0', '54.9']], o, ACABAMENTO, INCLINADO, '48'),
+    girado(`${id}Fresta`, 'Fresta da tampa giratória', [['0', '54.4'], ['18.4', '54.4'], ['18.4', '56.4'], ['0', '56.4']], o, BORRACHA, INCLINADO),
+    girado(`${id}Tampa`, 'Tampa giratória do registro', [['0', '55.9'], ['19', '55.9'], ['19.5', '56.4'], ['19.5', '75.5'], ['18.5', '76.5'], ['0', '76.5']], o, ACABAMENTO, INCLINADO, '48'),
+    girado(`${id}Pino`, 'Pino de 1/4 de volta', [['0', '0'], ['4', '0'], ['4', '37'], ['3.2', '37.8'], ['0', '37.8']], [x, `${yS} + 22.6`, `${zS} + 62`], ACABAMENTO, ['70', '0', '0'], '24'),
   ];
 }
 
-/** Cúpula do cartucho cerâmico, com a borda de baixo recuada. */
-function cupula(id: string, origem: Ponto3, rotacao?: Ponto3): Corpo {
-  return girado(id, 'Cúpula do cartucho', [
-    ['0', '0'], ['18.6', '0'], ['19.8', '1.2'], ['19.8', '12'], ['19.2', '16'], ['17.4', '19.4'], ['14', '22'], ['9', '23.6'], ['4', '24.2'], ['0', '24.3'],
-  ], origem, ACABAMENTO, rotacao, '48');
+/** Torneira de mesa de tubo com o registro na ponta: canopla baixa, tubo que sobe e se inclina para a frente e registro. */
+export function torneiraRegistroNaPonta(id: string, x: string, y: string, zMesa: string, hBica: string, alcance: string, quando?: string): Corpo[] {
+  const yS = `${y} - (${alcance})`;
+  const zS = `${zMesa} + ${hBica}`;
+  return se(quando, [
+    girado(`${id}Canopla`, 'Canopla de mesa', [['0', '0'], ['24.4', '0'], ['25', '0.6'], ['25', '9'], ['24', '10'], ['13.4', '10'], ['13.4', '13'], ['12', '14'], ['12', '17'], ['0', '17']], [x, y, zMesa], ACABAMENTO, undefined, '48'),
+    corpo(`${id}Tubo`, 'Tubo da bica', 'tubo', {
+      tipo: 'varredura', perfil: redondo('20'),
+      caminho: { pontos: [[x, y, `${zMesa} + 14`], [x, y, `${zS} + 25.4 - ((${alcance}) - 9.2) * 0.364`], [x, `${yS} + 9.2`, `${zS} + 25.4`]], raios: [`min(62, (${alcance}) * 0.55)`], segmentosPorCurva: '20' },
+    }, ['0', '0', '0'], ACABAMENTO),
+    ...registroNaPonta(id, x, yS, zS),
+  ]);
 }
 
-/** Bica fundida de seção chata, do corpo até o arejador; `subida` arqueia o meio. */
-function bicaFundida(id: string, x: string, y: string, zSaida: string, alcance: string, recuo = '6'): Corpo[] {
+/** Bica fundida de seção chata, com o topo plano que desce de leve até a ponta. */
+function bicaPlana(id: string, x: string, y: string, zSaida: string, alcance: string): Corpo[] {
+  const em = (k: string, dz: string): Ponto3 => [x, `${y} - ((${alcance}) + 13) * ${k}`, `${zSaida} + ${dz}`];
   return [
     fundido(id, 'Bica', [
-      { perfil: chato('35', '27', '11'), posicao: '0' },
-      { perfil: chato('31', '23', '10'), posicao: '30' },
-      { perfil: chato('28', '18', '8.5'), posicao: '70' },
-      { perfil: chato('27', '15', '7'), posicao: '100' },
-    ], [[x, `${y} - ${recuo}`, soma(zSaida, '13')], [x, `${y} - (${alcance}) * 0.5`, soma(zSaida, '19')], [x, `${y} - (${alcance}) * 0.85`, soma(zSaida, '17')], [x, `${y} - (${alcance}) - 13`, soma(zSaida, '14')]], ACABAMENTO, '6'),
+      { perfil: chato('43', '26', '3'), posicao: '0' },
+      { perfil: chato('40', '19.5', '3'), posicao: '50' },
+      { perfil: chato('36', '13', '3'), posicao: '100' },
+    ], [em('0', '21'), em('0.5', '16.75'), em('1', '12.5')], ACABAMENTO, '2'),
     ...arejador(`${id}Arejador`, x, `${y} - (${alcance})`, zSaida),
   ];
+}
+
+/**
+ * Peça chata por contorno na horizontal, da origem para cima; `rotacao` inclina ou põe de pé. O contorno é o da alavanca de
+ * monocomando: fundo em meio círculo de raio 23, que afina até a ponta reta em `ponta`.
+ */
+function alavancaChata(id: string, ponta: string, meiaPonta: string, espessura: string, origem: Ponto3, rotacao: Ponto3): Corpo {
+  const p = `-(${ponta})`;
+  return corpo(id, 'Alavanca', 'conexao', {
+    tipo: 'extrusao',
+    perfil: { tipo: 'contorno', externo: { tipo: 'pontos', cantos: [0, 9, 10, 11, 12, 13], pontos: [
+      ['23', '-4'], ['22.72', '3.59'], ['19.92', '11.5'], ['14.78', '17.62'], ['7.87', '21.61'], ['-7.87', '21.61'], ['-14.78', '17.62'], ['-19.92', '11.5'], ['-22.72', '3.59'], ['-23', '-4'],
+      [`-${meiaPonta}`, `${p} + 3`], [`-${meiaPonta} + 3`, p], [`${meiaPonta} - 3`, p], [meiaPonta, `${p} + 3`],
+    ] } },
+    comprimento: espessura, arredondarArestas: '1.6',
+  }, origem, ACABAMENTO, rotacao);
+}
+
+/** Monocomando de bancada de um furo: corpo cilíndrico, bica chata e tampa com alavanca plana. */
+export function pecaDeBancada(id: string, x: string, y: string, zMesa: string, hBica: string, alcance: string, quando?: string): Corpo[] {
+  const altura = `${hBica} + 34`;
+  const zC = `${zMesa} + ${altura} + 2`;
+  return se(quando, [
+    girado(`${id}Corpo`, 'Corpo de latão cromado', [
+      ['0', '0'], ['24.5', '0'], ['25', '0.5'], ['25', '2.8'], ['24.2', '3.6'], ['23', '4'], ['23', `${altura} - 0.8`], ['22.2', altura], ['0', altura],
+    ], [x, y, zMesa], ACABAMENTO, undefined, '56'),
+    cilindro(`${id}Rebaixo`, 'Rebaixo do cartucho', '41', '3', [x, y, soma(zMesa, `${altura} - 0.5`)], BORRACHA, undefined, undefined, '40'),
+    girado(`${id}Cupula`, 'Tampa do cartucho', [['0', '0'], ['22.2', '0'], ['23', '0.8'], ['23', '16.6'], ['0', '16.6']], [x, y, zC], ACABAMENTO, undefined, '56'),
+    ...bicaPlana(`${id}Bica`, x, y, `${zMesa} + ${hBica}`, alcance),
+    alavancaChata(`${id}Alavanca`, '92', '14', '10', [x, y, `${zC} + 12.5`], ['-6.5', '0', '0']),
+  ]);
 }
 
 /**
@@ -120,32 +167,6 @@ function bicaFundida(id: string, x: string, y: string, zSaida: string, alcance: 
  */
 function lamina(id: string, nome: string, pontos: Ponto2[], largura: string, origem: Ponto3, giro: Ponto3): Corpo {
   return corpo(id, nome, 'conexao', { tipo: 'extrusao', perfil: { tipo: 'contorno', externo: { tipo: 'pontos', pontos } }, comprimento: largura, arredondarArestas: '1.6' }, origem, ACABAMENTO, giro);
-}
-/** Avanço para a frente (−y) com subida em z; a lâmina cresce de −x para +x quando a origem está em x + largura/2. */
-const LAMINA_FRENTE: Ponto3 = ['90', '0', '-90'];
-
-/** Alavanca do monocomando: haste chata que nasce na cúpula e sobe para a frente. */
-function alavancaMono(id: string, x: string, y: string, zCupula: string): Corpo {
-  return lamina(id, 'Alavanca', [
-    ['4', '4'], ['16', '6'], ['32', '13'], ['60', '24'], ['88', '34'], ['93', '37.4'], ['91', '40.4'], ['86', '39'], ['58', '30'], ['32', '22'], ['16', '19.6'], ['4', '19'],
-  ], '18', [`${x} + 9`, y, zCupula], LAMINA_FRENTE);
-}
-
-/** Torneira de bancada de um furo, com bica fundida; `monocomando` troca o volante de 1/4 de volta pela alavanca. */
-export function pecaDeBancada(id: string, x: string, y: string, zMesa: string, hBica: string, alcance: string, monocomando: boolean, quando?: string): Corpo[] {
-  const altura = `${hBica} + 26`;
-  const zC = `${zMesa} + ${altura} + 2.2`;
-  return se(quando, [
-    ...coluna(id, x, y, zMesa, altura),
-    cupula(`${id}Cupula`, [x, y, zC]),
-    ...bicaFundida(`${id}Bica`, x, y, `${zMesa} + ${hBica}`, alcance),
-    ...(monocomando ? [alavancaMono(`${id}Alavanca`, x, y, zC)] : [pino(`${id}Pino`, x, y, zC)]),
-  ]);
-}
-
-/** Pino lateral do registro de 1/4 de volta, na cúpula, com leve subida para fora. */
-function pino(id: string, x: string, y: string, zCupula: string): Corpo {
-  return haste(id, 'Pino do registro de 1/4 de volta', 'L / 2 - 18', '4.4', [`${x} + 14`, y, soma(zCupula, '11')], ['0', '83', '0']);
 }
 
 /** Haste torneada de ponta arredondada, um pouco mais fina no meio. */
@@ -161,100 +182,109 @@ export function pecaEmArco(id: string, x: string, y: string, zMesa: string, hBic
   const topo = `${zMesa} + ${hBica} + (${alcance}) / 2 + 14`;
   return se(quando, [
     girado(`${id}Corpo`, 'Corpo de latão cromado', [
-      ['0', '0'], ['25', '0'], ['25.6', '0.8'], ['25.6', '3.2'], ['24.8', '4.6'], ['21.4', '5.6'], ['20.6', '7'], ['20.2', '46'], ['19', '49'], ['16', '51'], ['14.6', '53'], ['14.6', '58'], ['13.6', '59.4'], ['0', '59.4'],
+      ['0', '0'], ['24.4', '0'], ['25', '0.6'], ['25', '10'], ['24', '11'], ['17.6', '11'], ['17', '11.6'], ['17', '48'], ['16.2', '49'], ['13.4', '49'], ['13.4', '54'], ['12.6', '55'], ['0', '55'],
     ], [x, y, zMesa], ACABAMENTO, undefined, '48'),
     corpo(`${id}Tubo`, 'Bica em arco', 'tubo', {
-      tipo: 'varredura', perfil: redondo('21'),
+      tipo: 'varredura', perfil: redondo('22'),
       caminho: { pontos: [[x, y, `${zMesa} + 50`], [x, y, topo], [x, `${y} - (${alcance})`, topo], [x, `${y} - (${alcance})`, `${zMesa} + ${hBica} + 7`]], raios: [`(${alcance}) / 2 - 0.5`, `(${alcance}) / 2 - 0.5`], segmentosPorCurva: '24' },
     }, ['0', '0', '0'], ACABAMENTO),
     ...arejador(`${id}Arejador`, x, `${y} - (${alcance})`, `${zMesa} + ${hBica}`, '14'),
     ...(alca ? [
-      cilindro(`${id}Castelo`, 'Castelo do registro', '26', '18', [`${x} + 16`, y, `${zMesa} + 28`], ACABAMENTO, PARA_DIREITA),
+      cilindro(`${id}Castelo`, 'Castelo do registro', '26', '20', [`${x} + 14`, y, `${zMesa} + 28`], ACABAMENTO, PARA_DIREITA),
       girado(`${id}Cubo`, 'Cubo do registro', [['0', '0'], ['12.4', '0'], ['13.4', '1'], ['13.4', '12'], ['12', '14.6'], ['8', '16.2'], ['0', '16.6']], [`${x} + 35`, y, `${zMesa} + 28`], ACABAMENTO, PARA_DIREITA),
       haste(`${id}Alavanca`, 'Alavanca do registro', '50', '4.2', [`${x} + 43`, y, `${zMesa} + 36`], ['0', '6', '0']),
     ] : []),
   ]);
 }
 
-/** Volante em cruz do registro: castelo, cubo e quatro raios de ponta arredondada. `paraCima` = na bancada; senão, na parede. */
+/** Volante em cruz do registro: canopla, castelo cilíndrico e duas barras cruzadas de ponta reta. `paraCima` = na bancada; senão, na parede. */
 export function volanteEmCruz(id: string, x: string, y: string, z: string, paraCima: boolean, raioVolante: string, corAnel: string, quando?: string): Corpo[] {
   const em = (d: string): Ponto3 => (paraCima ? [x, y, `${z} + ${d}`] : [x, `${y} - ${d}`, z]);
   const rot = paraCima ? undefined : PARA_FRENTE;
   const r = raioVolante;
-  // Raio inteiro, de ponta a ponta, engrossando nas extremidades.
-  const raio = (k: string, origem: Ponto3, rotacao: Ponto3 | undefined): Corpo => girado(`${id}Raio${k}`, 'Raio do volante', [
-    ['0', '0'], ['2.4', '0.3'], ['4.3', '1.4'], ['5.3', '3.4'], ['5.3', '5'], ['3.7', '15'], ['3.7', `2 * ${r} - 15`], ['5.3', `2 * ${r} - 5`], ['5.3', `2 * ${r} - 3.4`], ['4.3', `2 * ${r} - 1.4`], ['2.4', `2 * ${r} - 0.3`], ['0', `2 * ${r}`],
+  const barra = (k: string, origem: Ponto3, rotacao: Ponto3 | undefined): Corpo => girado(`${id}Raio${k}`, 'Barra do volante', [
+    ['0', '0'], ['5.2', '0'], ['6', '0.8'], ['6', `2 * ${r} - 0.8`], ['5.2', `2 * ${r}`], ['0', `2 * ${r}`],
   ], origem, ACABAMENTO, rotacao, '24');
-  const c = em('46');
+  const c = em('49');
   return se(quando, [
-    girado(`${id}Base`, 'Canopla do registro', [
-      ['0', '0'], ['25', '0'], ['25.6', '0.8'], ['25.6', '3.2'], ['24.6', '4.8'], ['19', '8.4'], ['15.4', '14'], ['14', '22'], ['13.6', '34'], ['0', '34'],
+    girado(`${id}Base`, 'Canopla e castelo do registro', [
+      ['0', '0'], ['24.4', '0'], ['25', '0.6'], ['25', '10'], ['24', '11'], ['17.6', '11'], ['17', '11.6'], ['17', '32'], ['16.2', '33'], ['0', '33'],
     ], em('0'), ACABAMENTO, rot, '48'),
-    cilindro(`${id}Haste`, 'Castelo do registro', '19', '6', em('33'), ACABAMENTO, rot),
-    girado(`${id}Cubo`, 'Cubo do volante', [['0', '0'], ['13', '0'], ['14.4', '1.4'], ['14.4', '14'], ['13', '17'], ['10.4', '18.4'], ['0', '18.4']], em('37'), ACABAMENTO, rot),
-    cilindro(`${id}Indice`, 'Índice de temperatura', '15', '1.4', em('54.8'), corAnel, rot, '0.6'),
-    raio('A', [`${x} - ${r}`, c[1], c[2]], PARA_DIREITA),
-    paraCima ? raio('B', [c[0], `${y} + ${r}`, c[2]], PARA_FRENTE) : raio('B', [c[0], c[1], `${z} - ${r}`], undefined),
+    girado(`${id}Cubo`, 'Pescoço do volante', [['0', '0'], ['12', '0'], ['12', '4.4'], ['11.4', '5'], ['8.6', '5'], ['8.6', '20.6'], ['7.8', '21.4'], ['0', '21.4']], em('34'), ACABAMENTO, rot),
+    cilindro(`${id}Fresta`, 'Fresta do volante', '22', '2', em('32.5'), BORRACHA, rot),
+    cilindro(`${id}Indice`, 'Índice de temperatura', '10', '0.8', em('55.2'), corAnel, rot),
+    barra('A', [`${x} - ${r}`, c[1], c[2]], PARA_DIREITA),
+    paraCima ? barra('B', [c[0], `${y} + ${r}`, c[2]], PARA_FRENTE) : barra('B', [c[0], c[1], `${z} - ${r}`], undefined),
   ]);
 }
 
 /** Meia seção da canopla de parede de raio `r` (mm). */
 const canoplaParede = (r: string): Ponto2[] => [['0', '0'], [`${r} - 0.6`, '0'], [r, '0.8'], [r, '3'], [`${r} - 1`, '4.8'], [`${r} - 5.6`, '7.4'], ['18', '9'], ['0', '9']];
 
-/** Torneira de parede: canopla, corpo horizontal, registro de 1/4 de volta em cima e bica fundida ou de tubo com bico de rosca. */
-export function pecaDeParede(id: string, x: string, z: string, alcance: string, tanque: boolean, quando?: string): Corpo[] {
-  const bica: Corpo[] = tanque
-    ? [
-        corpo(`${id}Bica`, 'Bica de tubo', 'tubo', {
-          tipo: 'varredura', perfil: redondo('19'),
-          caminho: { pontos: [[x, 'P - 66', z], [x, 'P - 92', z], [x, `P - (${alcance})`, `${z} + 6`], [x, `P - (${alcance})`, `${z} - queda + 16`]], raios: ['40', '22'], segmentosPorCurva: '16' },
-        }, ['0', '0', '0'], ACABAMENTO),
-        girado(`${id}Bico`, 'Bico com rosca para mangueira', [
-          ['6.5', '0'], ['9', '0'], ['9.6', '1.4'], ['8.6', '2.8'], ['9.6', '4.2'], ['8.6', '5.6'], ['9.6', '7'], ['8.6', '8.4'], ['9.6', '9.8'], ['9', '11.4'], ['12.4', '12.6'], ['12.4', '20'], ['11', '22'], ['6.5', '22'],
-        ], [x, `P - (${alcance})`, `${z} - queda`], ACABAMENTO),
-      ]
-    : [
-        fundido(`${id}Bica`, 'Bica', [
-          { perfil: chato('30', '28', '13'), posicao: '0' }, { perfil: chato('30', '22', '10'), posicao: '30' }, { perfil: chato('28', '17', '8'), posicao: '70' }, { perfil: chato('27', '14', '6.6'), posicao: '100' },
-        ], [[x, 'P - 58', z], [x, `P - 58 - (${alcance} - 58) * 0.5`, `${z} + 1`], [x, `P - (${alcance}) + 14`, `${z} - 5`], [x, `P - (${alcance}) - 13`, `${z} - 8`]], ACABAMENTO, '6'),
-        ...arejador(`${id}Arejador`, x, `P - (${alcance})`, `${z} - 22`),
-      ];
-  const zc = `${z} + 4 + hC`;
+/** Torneira de parede para lavatório: canopla, tubo que sai reto da parede e sobe 20° até o registro na ponta. `joelho` = distância da dobra à parede. */
+export function torneiraDeParede(id: string, x: string, z: string, alcance: string, joelho: string, quando?: string): Corpo[] {
+  const yS = `P - (${alcance})`;
+  const zS = `${z} - 25.4 + ((${alcance}) - 9.2 - ${joelho}) * 0.364`;
   return se(quando, [
-    girado(`${id}Canopla`, 'Canopla de parede', canoplaParede('L / 2'), [x, 'P', z], ACABAMENTO, PARA_FRENTE, '48'),
-    girado(`${id}Corpo`, 'Corpo de latão cromado', [['0', '0'], ['13.4', '0'], ['13.4', '18'], ['17', '22'], ['17.4', '24'], ['17.4', '64'], ['16.4', '67.4'], ['13', '69.6'], ['0', '70']], [x, 'P - 6', z], ACABAMENTO, PARA_FRENTE),
-    cilindro(`${id}Castelo`, 'Castelo do registro', '29', 'hC', [x, 'P - 48', `${z} + 8`], ACABAMENTO, undefined, '1'),
-    cilindro(`${id}Rebaixo`, 'Rebaixo do cartucho', '25', '3', [x, 'P - 48', `${z} + 7 + hC`], BORRACHA),
-    girado(`${id}Cubo`, 'Cubo do registro', [['0', '0'], ['13.4', '0'], ['14.6', '1.2'], ['14.6', '10'], ['13.4', '13.4'], ['10', '15.6'], ['5', '16.6'], ['0', '16.8']], [x, 'P - 48', `${zc} + 5.4`], ACABAMENTO),
-    lamina(`${id}Alavanca`, 'Alavanca do registro', [
-      ['2', '8'], ['14', '10'], ['34', '16'], ['60', '23.4'], ['65.4', '26.4'], ['64', '29'], ['59', '28'], ['34', '22'], ['14', '19'], ['2', '18.6'],
-    ], '15', [`${x} + 7.5`, 'P - 48', zc], LAMINA_FRENTE),
-    ...bica,
+    girado(`${id}Canopla`, 'Canopla de parede', [['0', '0'], ['L / 2 - 0.6', '0'], ['L / 2', '0.6'], ['L / 2', '9'], ['L / 2 - 1', '10'], ['14.4', '10'], ['14.4', '14'], ['13', '15'], ['13', '19'], ['0', '19']], [x, 'P', z], ACABAMENTO, PARA_FRENTE, '48'),
+    corpo(`${id}Tubo`, 'Tubo da bica', 'tubo', {
+      tipo: 'varredura', perfil: redondo('22'),
+      caminho: { pontos: [[x, 'P - 10', z], [x, `P - ${joelho}`, z], [x, `${yS} + 9.2`, `${zS} + 25.4`]], raios: ['50'], segmentosPorCurva: '12' },
+    }, ['0', '0', '0'], ACABAMENTO),
+    ...registroNaPonta(id, x, yS, zS),
   ]);
 }
 
-/** Bica central de parede do misturador, com canopla própria. */
-export function bicaCentralDeParede(id: string, x: string, z: string, alcance: string): Corpo[] {
-  return [
-    girado(`${id}Canopla`, 'Canopla da bica', canoplaParede('30.6'), [x, 'P', z], ACABAMENTO, PARA_FRENTE, '48'),
-    fundido(id, 'Bica', [
-      { perfil: redondo('26'), posicao: '0' }, { perfil: chato('28', '24', '11.6'), posicao: '30' }, { perfil: chato('28', '18', '8.6'), posicao: '70' }, { perfil: chato('27', '15', '7'), posicao: '100' },
-    ], [[x, 'P - 5', z], [x, `P - (${alcance}) * 0.4`, `${z} + 2`], [x, `P - (${alcance}) * 0.8`, `${z} - 2`], [x, `P - (${alcance}) - 13`, `${z} - 8`]], ACABAMENTO, '6'),
-    ...arejador(`${id}Arejador`, x, `P - (${alcance})`, `${z} - 22`),
-  ];
+/** Torneira de tanque: canopla, corpo horizontal, castelo com volante de quatro pontas e bica curva com bico para mangueira. */
+export function torneiraDeTanque(id: string, x: string, z: string, alcance: string, quando?: string): Corpo[] {
+  const cz = (d: string): Ponto3 => [x, 'P - 50', `${z} + ${d}`];
+  return se(quando, [
+    girado(`${id}Canopla`, 'Canopla de parede', canoplaParede('L / 2'), [x, 'P', z], ACABAMENTO, PARA_FRENTE, '48'),
+    girado(`${id}Corpo`, 'Corpo de latão cromado', [['0', '0'], ['13', '0'], ['13', '12'], ['15.4', '15'], ['15.4', '58'], ['13', '64'], ['0', '64']], [x, 'P - 6', z], ACABAMENTO, PARA_FRENTE),
+    girado(`${id}Castelo`, 'Castelo do registro', [['0', '0'], ['13.4', '0'], ['13.4', '20'], ['12.8', '20.6'], ['11.6', '20.6'], ['11.6', '27'], ['0', '27']], cz('6'), ACABAMENTO),
+    corpo(`${id}Volante`, 'Volante de quatro pontas', 'conexao', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'contorno', externo: { tipo: 'pontos', pontos: [
+        ['26', '6'], ['16', '8.6'], ['11.2', '11.2'], ['8.6', '16'], ['6', '26'], ['0', '28'], ['-6', '26'], ['-8.6', '16'], ['-11.2', '11.2'], ['-16', '8.6'], ['-26', '6'], ['-28', '0'],
+        ['-26', '-6'], ['-16', '-8.6'], ['-11.2', '-11.2'], ['-8.6', '-16'], ['-6', '-26'], ['0', '-28'], ['6', '-26'], ['8.6', '-16'], ['11.2', '-11.2'], ['16', '-8.6'], ['26', '-6'], ['28', '0'],
+      ] } },
+      comprimento: '17', arredondarArestas: '4',
+    }, cz('34'), ACABAMENTO),
+    cilindro(`${id}Indice`, 'Tampa do volante', '14', '1.2', cz('50.6'), ACABAMENTO, undefined, '0.5'),
+    corpo(`${id}Bica`, 'Bica curva', 'tubo', {
+      tipo: 'varredura', perfil: redondo('25'),
+      caminho: { pontos: [[x, 'P - 58', z], [x, `P - (${alcance})`, z], [x, `P - (${alcance})`, `${z} - queda + 18`]], raios: ['queda - 19'], segmentosPorCurva: '20' },
+    }, ['0', '0', '0'], ACABAMENTO),
+    girado(`${id}Anel`, 'Anel recartilhado', [['7', '11'], ['14.4', '11'], ['15.6', '12.2'], ['15.6', '21'], ['14.4', '22.4'], ['7', '22.4']], [x, `P - (${alcance})`, `${z} - queda`], ACABAMENTO),
+    girado(`${id}Bico`, 'Bico para mangueira', [['5', '0'], ['7.6', '0'], ['8.4', '1.4'], ['7.6', '3'], ['8.4', '4.4'], ['7.6', '6'], ['8.4', '7.4'], ['7.6', '9'], ['7.6', '12'], ['5', '12']], [x, `P - (${alcance})`, `${z} - queda`], ACABAMENTO),
+  ]);
 }
 
-/** Monocomando embutido na parede: canopla larga, cúpula e alavanca voltada para cima. */
-export function comandoDeParede(id: string, x: string, z: string, quando?: string): Corpo[] {
+/** Bica de tubo do misturador de parede com volantes: canopla com colar e tubo que sai reto e curva para baixo. */
+export function bicaTuboDeParede(id: string, x: string, z: string, alcance: string, queda: string, quando?: string): Corpo[] {
   return se(quando, [
-    girado(`${id}Canopla`, 'Canopla do monocomando', [['0', '0'], ['39', '0'], ['39.8', '0.9'], ['39.8', '3.2'], ['38.6', '5'], ['32', '7.4'], ['24', '8.6'], ['0', '8.6']], [x, 'P', z], ACABAMENTO, PARA_FRENTE, '56'),
-    cilindro(`${id}Colar`, 'Colar do cartucho', '42', '22', [x, 'P - 6', z], ACABAMENTO, PARA_FRENTE, '1', '40'),
-    cilindro(`${id}Rebaixo`, 'Rebaixo do cartucho', '34', '3', [x, 'P - 27.4', z], BORRACHA, PARA_FRENTE),
-    cupula(`${id}Cupula`, [x, 'P - 30.2', z], PARA_FRENTE),
-    // Silhueta no plano (avanço da parede, subida): nasce na cúpula e sobe inclinada para a frente.
-    lamina(`${id}Alavanca`, 'Alavanca', [
-      ['35', '2'], ['48', '2'], ['50', '20'], ['56', '50'], ['65.4', 'max(60, A - 43)'], ['63.4', 'max(60, A - 43) + 2.4'], ['60.4', 'max(60, A - 43) + 0.6'], ['50.4', '51'], ['41', '30'], ['35.4', '16'],
-    ], '17', [`${x} + 8.5`, 'P', z], LAMINA_FRENTE),
+    girado(`${id}Canopla`, 'Canopla da bica', [['0', '0'], ['24.4', '0'], ['25', '0.6'], ['25', '10'], ['24', '11'], ['15.6', '11'], ['15', '11.6'], ['15', '25'], ['14', '26'], ['0', '26']], [x, 'P', z], ACABAMENTO, PARA_FRENTE, '48'),
+    corpo(id, 'Bica de tubo', 'tubo', {
+      tipo: 'varredura', perfil: redondo('22'),
+      caminho: { pontos: [[x, 'P - 12', z], [x, `P - (${alcance})`, z], [x, `P - (${alcance})`, `${z} - (${queda}) + 7`]], raios: [`min(70, (${queda}) - 8)`], segmentosPorCurva: '24' },
+    }, ['0', '0', '0'], ACABAMENTO),
+    ...arejador(`${id}Arejador`, x, `P - (${alcance})`, `${z} - (${queda})`, '14'),
+  ]);
+}
+
+/** Monocomando de parede: placa única de pontas redondas, bica fundida e, à direita, manípulo cilíndrico com pino para baixo. */
+export function monocomandoDeParede(id: string, x: string, xC: string, z: string, alcance: string, descida: string, quando?: string): Corpo[] {
+  return se(quando, [
+    corpo(`${id}Placa`, 'Placa do monocomando', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: `${xC} - (${x}) + 76`, altura: '76', raioCanto: '37.9' }, comprimento: '8', arredondarArestas: '1.6' },
+      [`(${x} + ${xC}) / 2`, 'P', z], ACABAMENTO, PARA_FRENTE),
+    fundido(`${id}Bica`, 'Bica', [
+      { perfil: redondo('32'), posicao: '0' }, { perfil: chato('31', '27', '13'), posicao: '30' }, { perfil: chato('30', '20', '9.6'), posicao: '70' }, { perfil: chato('29', '16', '7.6'), posicao: '100' },
+    ], [[x, 'P - 5', z], [x, `P - (${alcance}) * 0.4`, `${z} + 1`], [x, `P - (${alcance}) * 0.8`, `${z} - 3`], [x, `P - (${alcance}) - 13`, `${z} - 9`]], ACABAMENTO, '6'),
+    ...arejador(`${id}Arejador`, x, `P - (${alcance})`, `${z} - 23`),
+    cilindro(`${id}Colar`, 'Colar do cartucho', '46', '26', [xC, 'P - 7', z], ACABAMENTO, PARA_FRENTE, '0.6', '48'),
+    cilindro(`${id}Rebaixo`, 'Fresta do manípulo', '43', '3', [xC, 'P - 32.6', z], BORRACHA, PARA_FRENTE, undefined, '40'),
+    cilindro(`${id}Manipulo`, 'Manípulo cilíndrico', '46', '30', [xC, 'P - 34.4', z], ACABAMENTO, PARA_FRENTE, '1.4', '48'),
+    girado(`${id}Pino`, 'Pino do manípulo', [['0', '0'], ['4.6', '0'], ['4.6', `${descida} - 1`], ['3.8', descida], ['0', descida]], [xC, 'P - 50', z], ACABAMENTO, ['174', '0', '0'], '24'),
   ]);
 }
 
@@ -281,24 +311,16 @@ export function registroDaDucha(id: string, x: string, z: string, quando?: strin
   ]);
 }
 
-/** Misturador aparente da ducha higiênica: dois pontos a 150 mm, corpo horizontal e alavanca única na frente. */
-export function misturadorDaDucha(id: string, x: string, z: string, quando?: string): Corpo[] {
-  const ponto = (k: string, dx: string): Corpo[] => [
-    girado(`${id}Canopla${k}`, 'Canopla do ponto', canoplaParede('30.6'), [`${x} ${dx}`, 'P', z], ACABAMENTO, PARA_FRENTE, '48'),
-    corpo(`${id}Porca${k}`, 'Porca de união', 'conexao', { tipo: 'extrusao', perfil: sextavado('17'), comprimento: '14', chanfrarArestas: '1.2' }, [`${x} ${dx}`, 'P - 7', z], ACABAMENTO, PARA_FRENTE),
-  ];
+/** Misturador embutido da ducha higiênica: placa de cantos redondos, cilindro do cartucho e alavanca chata pendente em `xM`, e saída da mangueira em `x`. */
+export function misturadorDaDucha(id: string, xM: string, x: string, z: string, quando?: string): Corpo[] {
   return se(quando, [
-    ...ponto('F', '+ 75'),
-    ...ponto('Q', '- 75'),
-    girado(`${id}Corpo`, 'Corpo do misturador', [
-      ['0', '0'], ['12', '0'], ['15.6', '1.6'], ['17', '5'], ['17', '34'], ['18.6', '62'], ['20.4', '78'], ['21', '96'], ['20.4', '114'], ['18.6', '130'], ['17', '158'], ['17', '187'], ['15.6', '190.4'], ['12', '192'], ['0', '192'],
-    ], [`${x} - 96`, 'P - 32', z], ACABAMENTO, PARA_DIREITA, '48'),
-    cilindro(`${id}Colar`, 'Colar do cartucho', '38', '20', [x, 'P - 36', z], ACABAMENTO, PARA_FRENTE, '1', '40'),
-    cilindro(`${id}Rebaixo`, 'Rebaixo do cartucho', '32', '3', [x, 'P - 55.4', z], BORRACHA, PARA_FRENTE),
-    cupula(`${id}Cupula`, [x, 'P - 58.2', z], PARA_FRENTE),
-    lamina(`${id}Alavanca`, 'Alavanca', [
-      ['62', '2'], ['76', '2'], ['78', '18'], ['82', '44'], ['89', '74'], ['87', '76.4'], ['84', '74.6'], ['77', '46'], ['68', '28'], ['62.6', '16'],
-    ], '16', [`${x} + 8`, 'P', z], LAMINA_FRENTE),
+    corpo(`${id}Placa`, 'Placa do misturador', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '110', altura: '140', raioCanto: '12' }, comprimento: '9', arredondarArestas: '1.6' }, [xM, 'P', z], ACABAMENTO, PARA_FRENTE),
+    cilindro(`${id}Colar`, 'Colar do cartucho', '46', '22', [xM, 'P - 8', z], ACABAMENTO, PARA_FRENTE, '0.6', '48'),
+    cilindro(`${id}Rebaixo`, 'Fresta do manípulo', '43', '3', [xM, 'P - 29.4', z], BORRACHA, PARA_FRENTE, undefined, '40'),
+    cilindro(`${id}Cupula`, 'Manípulo do misturador', '46', '18', [xM, 'P - 31.4', z], ACABAMENTO, PARA_FRENTE, '0.6', '48'),
+    alavancaChata(`${id}Alavanca`, '100', '14', '11', [xM, 'P - 47', z], ['87', '0', '0']),
+    girado(`${id}SaidaCanopla`, 'Canopla da saída da mangueira', canoplaParede('26'), [x, 'P', z], ACABAMENTO, PARA_FRENTE, '40'),
+    cilindro(`${id}SaidaCorpo`, 'Cotovelo da saída da mangueira', '25', '38', [x, 'P - 6', z], ACABAMENTO, PARA_FRENTE, '3'),
   ]);
 }
 

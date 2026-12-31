@@ -7,6 +7,8 @@ import { TANQUE_FACES, TANQUE_VERTICES } from './tanqueMalha.ts';
  * parede da frente, ladrão, válvula de 1 1/2" e coluna oca aberta atrás, por onde passam o sifão e o engate. O corpo recua atrás,
  * sob a mesa, e o ponto de água da parede fica nesse vão. Só dados e fórmulas da família.
  *
+ * Produto seguido no desenho, visto em foto em 31/12/2026: Deca TQ.02 (costas planas com abas na parede, corpo que estreita mais na
+ * frente e coluna fina, quase reta); a ideia e as medidas, com modelo próprio.
  * Medidas de ficha: Deca 60 × 50 cm de 40 litros, cuba com 330 mm de altura (loja, dez/2026); Deca TQ.02, torneira de mesa em furo
  * destacável, válvula DN 40 (1 1/2") e fixação na parede (manual do fabricante).
  * ESTIMATIVAS: espessura da louça (cerca de 20 mm), mesa de 110 mm, raios, inclinação das paredes, frisos e desenho da coluna.
@@ -29,8 +31,8 @@ function meiaCana(w: string, d: string, t: string): Perfil {
     externo: {
       tipo: 'pontos', cantos: [0, 8, 9, 17],
       pontos: [
-        p('-0.5', '1'), p('-0.5', '0.62'), p('-0.45', '0.31'), p('-0.27', '0.075'), p('0', '0'), p('0.27', '0.075'), p('0.45', '0.31'), p('0.5', '0.62'), p('0.5', '1'),
-        q('0.5', '1'), q('0.5', '0.62'), q('0.45', '0.31'), q('0.27', '0.075'), q('0', '0'), q('-0.27', '0.075'), q('-0.45', '0.31'), q('-0.5', '0.62'), q('-0.5', '1'),
+        p('-0.5', '1'), p('-0.5', '0.5'), p('-0.485', '0.17'), p('-0.36', '0.035'), p('0', '0'), p('0.36', '0.035'), p('0.485', '0.17'), p('0.5', '0.5'), p('0.5', '1'),
+        q('0.5', '1'), q('0.5', '0.5'), q('0.485', '0.17'), q('0.36', '0.035'), q('0', '0'), q('-0.36', '0.035'), q('-0.485', '0.17'), q('-0.5', '0.5'), q('-0.5', '1'),
       ],
     },
   };
@@ -54,10 +56,9 @@ function louca(): Corpo[] {
     corpo('meiaCana', 'Coluna', 'corpo', {
       tipo: 'secoes',
       secoes: [
-        { perfil: meiaCana('L * 0.44', 'P * 0.40', '14'), posicao: '0', desvio: ['0', 'P * 0.27'] },
-        { perfil: meiaCana('L * 0.425', 'P * 0.39', '14'), posicao: '24', desvio: ['0', 'P * 0.28'] },
-        { perfil: meiaCana('L * 0.35', 'P * 0.36', '14'), posicao: `${ZC} * 0.45`, desvio: ['0', 'P * 0.305'] },
-        { perfil: meiaCana('L * 0.41', 'P * 0.385', '14'), posicao: `${ZC} + 12`, desvio: ['0', 'P * 0.27'] },
+        { perfil: meiaCana('L * 0.30', 'P * 0.33', '14'), posicao: '0', desvio: ['0', 'P * 0.32'] },
+        { perfil: meiaCana('L * 0.29', 'P * 0.32', '14'), posicao: `${ZC} * 0.5`, desvio: ['0', 'P * 0.33'] },
+        { perfil: meiaCana('L * 0.315', 'P * 0.34', '14'), posicao: `${ZC} + 12`, desvio: ['0', 'P * 0.31'] },
       ],
     }, ['L / 2', '0', '0'], CE),
   ];

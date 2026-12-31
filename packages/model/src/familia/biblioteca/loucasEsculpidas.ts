@@ -3,15 +3,18 @@ import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import { BIDE_FACES, BIDE_VERTICES } from './loucasMalha.ts';
 import { CE, corpo, CR } from './mepCorposComum.ts';
 import { simboloComMascara } from './mepCorposLoucas.ts';
+import { ACABAMENTO, volanteEmCruz } from './metaisCorpos.ts';
 import { MICTORIO_FACES, MICTORIO_VERTICES, MICTORIO_VINCOS } from './mictorioMalha.ts';
 
 /*
  * Bidê e mictório de louça: uma peça só, sem emenda entre o pé e a concha, com borda enrolada, ralo embutido e metais
  * cromados. As medidas externas vêm dos parâmetros da família.
  *
- * Referências lidas em 31/12/2026 para as proporções: bidê Deca Vogue Plus de 3 furos, 362 × 544 × 405 mm (L × P × A); mictórios
- * Deca M.714, 380 × 350 × 600, e M.715, 325 × 265 × 530. ESTIMATIVAS (conferir): curvas da louça, profundidade da concha,
- * distância entre os furos do misturador, ralo, ladrão e o desenho dos metais.
+ * Produtos seguidos no desenho, vistos em foto e ficha em 31/12/2026 (a ideia e as medidas; o modelo é próprio): bidê Deca Monte
+ * Carlo (concha oval, pé estreito, três furos), com as medidas do Vogue Plus, 362 × 544 × 405 mm (L × P × A), e volantes da linha
+ * Duna Clássica; mictório Deca M.715, 325 × 265 × 530 (moldura mais estreita em cima, concha avançada embaixo e pé do sifão), e M.714,
+ * 380 × 350 × 600. ESTIMATIVAS (conferir): curvas da louça, profundidade da concha, distância entre os furos do misturador, ralo,
+ * ladrão e válvula.
  */
 
 type Ponto = [string, string];
@@ -36,16 +39,8 @@ const Z_FUNDO = 'A * 0.6';
 const RALO: [string, string] = ['L / 2', 'P * 0.45'];
 const LADRAO: Ponto3 = ['L / 2', 'P * 0.691 + 3', 'A * 0.885'];
 
-/** Volante de registro: canopla, castelo e manípulo com pegada de quatro lados arredondados. */
-function volante(id: string, nome: string, x: string, y: string): Corpo[] {
-  return [
-    corpo(`${id}Base`, `Canopla do ${nome}`, 'conexao', revolucao([['0', '0'], ['24', '0'], ['24', '3'], ['22', '6'], ['15', '9'], ['11', '13'], ['11', '20'], ['0', '20']]), [x, y, 'A'], CR),
-    corpo(`${id}Haste`, `Pescoço do ${nome}`, 'conexao', revolucao([['0', '0'], ['12', '0'], ['16', '5'], ['17.5', '10'], ['0', '10']]), [x, y, 'A + 17'], CR),
-    corpo(`${id}Manipulo`, `Manípulo do ${nome}`, 'generico', {
-      tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '37', altura: '37', raioCanto: '11' }, comprimento: '24', arredondarArestas: '4',
-    }, [x, y, 'A + 25'], CR),
-  ];
-}
+/** Volante em cruz do bidê, o mesmo dos misturadores avulsos, no cromado das louças. */
+const volante = (id: string, x: string, y: string, cor: string): Corpo[] => volanteEmCruz(id, x, y, 'A', true, '25', cor).map((c) => (c.material === ACABAMENTO ? { ...c, material: CR } : c));
 
 /** Bidê de piso: pé que sobe em curva até a borda, concha oval, ladrão, ralo com grelha e misturador de três furos. */
 export function corposBide(): Corpo[] {
@@ -66,8 +61,8 @@ export function corposBide(): Corpo[] {
     // Capas dos parafusos que prendem o pé ao piso.
     ...(['-', ''] as const).map((s, k) => corpo(`capaParafuso${k + 1}`, 'Capa do parafuso de fixação', 'tampa', revolucao([['0', '0'], ['9', '0'], ['9', '6'], ['7.5', '8.5'], ['4', '10'], ['0', '10.4']], '24'),
       [`L / 2 + ${s}1 * (L * 0.306 - 4)`, 'P * 0.66', '38'], CE, ['0', `${s}90`, '0'])),
-    ...volante('volanteE', 'registro de água fria', 'L / 2 - 82', yMetal),
-    ...volante('volanteD', 'registro de água quente', 'L / 2 + 82', yMetal),
+    ...volante('volanteE', 'L / 2 - 82', yMetal, 'mat_pvc_azul'),
+    ...volante('volanteD', 'L / 2 + 82', yMetal, 'mat_modulo_vermelho'),
     // Bica central com curva para a concha e ponta articulada.
     corpo('bicaBase', 'Base da bica', 'conexao', revolucao([['0', '0'], ['24', '0'], ['24', '3'], ['22', '6'], ['15', '9'], ['12.5', '14'], ['12.5', '20'], ['0', '20']]), ['L / 2', yMetal, 'A'], CR),
     corpo('bica', 'Bica', 'tubo', {
@@ -85,24 +80,34 @@ export function simboloBidePlanta(): Simbolo2D {
     { tipo: 'polilinha', pontos: noLugar(ovo('0.755', '0.098', '0.702')), fechada: true },
     { tipo: 'circulo', centro: RALO, raio: '30' },
     { tipo: 'circulo', centro: RALO, raio: '20' },
-    { tipo: 'circulo', centro: ['L / 2 - 82', 'P * 0.865'], raio: '18' },
-    { tipo: 'circulo', centro: ['L / 2 + 82', 'P * 0.865'], raio: '18' },
+    { tipo: 'circulo', centro: ['L / 2 - 82', 'P * 0.865'], raio: '25' },
+    { tipo: 'circulo', centro: ['L / 2 + 82', 'P * 0.865'], raio: '25' },
     { tipo: 'circulo', centro: ['L / 2', 'P * 0.865'], raio: '12' },
     { tipo: 'polilinha', pontos: [['L / 2 - 9', 'P * 0.865 - 12'], ['L / 2 - 9', 'P * 0.655'], ['L / 2 + 9', 'P * 0.655'], ['L / 2 + 9', 'P * 0.865 - 12']] },
   ];
   return simboloComMascara(noLugar(ovo('1', '0', '1')), extra);
 }
 
-/** Mictório de parede: concha aberta na frente, com abas laterais, borda enrolada, grelha no fundo e válvula de descarga aparente. */
+/** Mictório de parede: moldura que estreita para cima, concha avançada embaixo, borda enrolada, pé do sifão, grelha no fundo e válvula de descarga aparente. */
 export function corposMictorio(): Corpo[] {
   const topo = 'hInst + A';
   const yTubo = 'P - 36';
-  const yGola = 'P * 0.69';
-  const ralo: Ponto3 = ['L / 2', 'P * 0.41', 'hInst + A * 0.15'];
+  const yGola = 'P * 0.805';
+  const ralo: Ponto3 = ['L / 2', 'P * 0.41', 'hInst + A * 0.157'];
   return [
     corpo('louca', 'Louça do mictório', 'corpo', {
       tipo: 'malhaEditavel', largura: 'L', profundidade: 'P', altura: 'A', vertices: MICTORIO_VERTICES, faces: MICTORIO_FACES, vincos: MICTORIO_VINCOS, subdivisao: 2,
     }, ['0', '0', 'hInst'], CE),
+    // Pé do sifão: sai de baixo da concha, estreita e encosta na parede, onde fica a saída de esgoto.
+    corpo('sifao', 'Pé do sifão', 'corpo', {
+      tipo: 'secoes', secoes: [
+        { perfil: { tipo: 'retangulo', largura: 'L * 0.30', altura: 'P * 0.34', raioCanto: 'L * 0.10' }, posicao: '0' },
+        { perfil: { tipo: 'retangulo', largura: 'L * 0.32', altura: 'P * 0.35', raioCanto: 'L * 0.11' }, posicao: '30' },
+        { perfil: { tipo: 'retangulo', largura: 'L * 0.40', altura: 'P * 0.38', raioCanto: 'L * 0.14' }, posicao: '65' },
+        { perfil: { tipo: 'retangulo', largura: 'L * 0.56', altura: 'P * 0.43', raioCanto: 'L * 0.18' }, posicao: '100' },
+      ],
+      caminho: { pontos: [['L / 2', 'P * 0.78', 'hInst'], ['L / 2', 'P * 0.78', 'hInst + A * 0.17']] },
+    }, ['0', '0', '0'], CE),
     corpo('raloAro', 'Aro do ralo', 'conexao', revolucao([['0', '-14'], ['27', '-14'], ['31', '1.2'], ['31', '3'], ['29', '4.2'], ['25', '4.2'], ['25', '1.6'], ['0', '1.6']], '40'), ralo, CR),
     corpo('raloGrelha', 'Grelha do ralo', 'conexao', {
       tipo: 'grelha', contorno: { tipo: 'circulo', diametro: '49.5', segmentos: '40' }, espessura: '1.8', margem: '4', padrao: 'furos', passo: '8', abertura: '5', alternado: true,
@@ -117,15 +122,15 @@ export function corposMictorio(): Corpo[] {
     corpo('valvulaBotao', 'Botão da válvula', 'tampa', revolucao([['0', '0'], ['15.5', '0'], ['15.5', '9'], ['14', '11.5'], ['8', '13.4'], ['0', '14']]), ['L / 2', yTubo, `${topo} + 109`], CR),
     corpo('valvulaSaida', 'Tubo de saída', 'tubo', {
       tipo: 'varredura', perfil: circulo('19', '24'),
-      caminho: { pontos: [['L / 2', yTubo, `${topo} + 80`], ['L / 2', yGola, `${topo} + 80`], ['L / 2', yGola, `${topo} - 14`]], raios: ['22'], segmentosPorCurva: '10' },
+      caminho: { pontos: [['L / 2', yTubo, `${topo} + 80`], ['L / 2', yGola, `${topo} + 80`], ['L / 2', yGola, `${topo} - 14`]], raios: ['11'], segmentosPorCurva: '10' },
     }, ['0', '0', '0'], CR),
     corpo('gola', 'Gola de entrada na louça', 'conexao', revolucao([['0', '-12'], ['22', '-12'], ['22', '3'], ['20', '6'], ['15', '8'], ['14', '20'], ['12.5', '22'], ['0', '22']]), ['L / 2', yGola, topo], CR),
   ];
 }
 
 /** Meia silhueta do mictório em planta, da parede até a ponta da frente (dado fixo): distância do eixo e profundidade, em frações de L e P. */
-const SILHUETA_FORA: ReadonlyArray<readonly [string, string]> = [['0.445', '1'], ['0.475', '0.82'], ['0.495', '0.62'], ['0.5', '0.44'], ['0.486', '0.31'], ['0.442', '0.19'], ['0.364', '0.096'], ['0.26', '0.035'], ['0.135', '0.007']];
-const SILHUETA_DENTRO: ReadonlyArray<readonly [string, string]> = [['0.07', '0.884'], ['0.14', '0.877'], ['0.22', '0.857'], ['0.29', '0.822'], ['0.35', '0.77'], ['0.4', '0.69'], ['0.43', '0.59'], ['0.442', '0.5'], ['0.432', '0.36'], ['0.386', '0.24'], ['0.304', '0.15'], ['0.2', '0.092'], ['0.1', '0.07']];
+const SILHUETA_FORA: ReadonlyArray<readonly [string, string]> = [['0.455', '1'], ['0.478', '0.88'], ['0.494', '0.76'], ['0.5', '0.66'], ['0.485', '0.49'], ['0.447', '0.32'], ['0.381', '0.165'], ['0.276', '0.055'], ['0.14', '0.008']];
+const SILHUETA_DENTRO: ReadonlyArray<readonly [string, string]> = [['0.1', '0.79'], ['0.21', '0.778'], ['0.3', '0.747'], ['0.36', '0.7'], ['0.4', '0.65'], ['0.425', '0.6'], ['0.414', '0.495'], ['0.383', '0.328'], ['0.326', '0.175'], ['0.236', '0.07'], ['0.12', '0.036']];
 const fechar = (meia: ReadonlyArray<readonly [string, string]>, frente: string): Ponto[] => [
   ...meia.map(([u, v]): Ponto => [`L / 2 + L * ${u}`, `P * ${v}`]),
   ['L / 2', `P * ${frente}`],
@@ -135,7 +140,7 @@ const fechar = (meia: ReadonlyArray<readonly [string, string]>, frente: string):
 /** Mictório em planta: louça, concha, ralo e a gola da descarga. */
 export function simboloMictorioPlanta(): Simbolo2D {
   return simboloComMascara(fechar(SILHUETA_FORA, '0'), [
-    { tipo: 'polilinha', pontos: fechar(SILHUETA_DENTRO, '0.063'), fechada: true },
+    { tipo: 'polilinha', pontos: fechar(SILHUETA_DENTRO, '0.03'), fechada: true },
     { tipo: 'circulo', centro: ['L / 2', 'P * 0.41'], raio: '31' },
     { tipo: 'circulo', centro: ['L / 2', 'P * 0.41'], raio: '25' },
   ]);

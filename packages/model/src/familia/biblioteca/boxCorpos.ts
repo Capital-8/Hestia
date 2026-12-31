@@ -5,7 +5,8 @@ import { corpo, CR } from './mepCorposComum.ts';
 /*
  * Corpos dos três boxes de vidro, montados como o vidraceiro monta: vidro temperado em perfis U de alumínio, porta pendurada em
  * roldanas ou em dobradiças, guia de piso, batentes, vedações e puxador passante preso dos dois lados do vidro. Só dados e
- * fórmulas da família (mm). De ficha comercial: vidro de 8 mm (Rollit Elite, Atlantic Box, Ideia Glass), roldana aparente de 50 mm
+ * fórmulas da família (mm). Desenho visto em foto de produto em 31/12/2026: roldana aparente sobre barra no topo (Rollit Elite e Ideia
+ * Glass Elegance). De ficha comercial: vidro de 8 mm (Rollit Elite, Atlantic Box, Ideia Glass), roldana aparente de 50 mm
  * sobre trilho de 25 mm e altura máxima de 2 m (Rollit Elite). Seções dos perfis, dobradiças, puxadores e folgas são estimativas
  * a partir do que é comum em kits de box (conferir com o fornecedor).
  */

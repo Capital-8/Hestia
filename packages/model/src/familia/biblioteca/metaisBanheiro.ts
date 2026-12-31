@@ -3,8 +3,8 @@ import type { Corpo, Ponto2 } from '../tiposCorpo.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import {
-  ACABAMENTO, bicaCentralDeParede, comandoDeParede, duchaManual, fixacaoSobBancada, flexivelAteParede, misturadorDaDucha,
-  pecaDeBancada, pecaDeParede, pecaEmArco, registroDaDucha, retanguloPlanta, tracoFechado, volanteEmCruz,
+  ACABAMENTO, bicaTuboDeParede, duchaManual, fixacaoSobBancada, flexivelAteParede, misturadorDaDucha, monocomandoDeParede, pecaDeBancada,
+  pecaEmArco, registroDaDucha, retanguloPlanta, torneiraDeParede, torneiraDeTanque, torneiraRegistroNaPonta, tracoFechado, volanteEmCruz,
 } from './metaisCorpos.ts';
 import { simboloComMascara } from './mepCorposLoucas.ts';
 import { bloco, comprimento, derivado, enumerado, material, nova } from './novosApoio.ts';
@@ -15,13 +15,17 @@ import { bloco, comprimento, derivado, enumerado, material, nova } from './novos
  * parede, abaixo dela, ligado por flexível; nas de parede `hInst` é a altura do próprio ponto. De frente para a parede, a água
  * quente fica à ESQUERDA e a fria à direita.
  *
- * Medidas de ficha de produto (só dimensões):
- * - monocomando bica baixa: projeção 105, saída a 80, altura total 149, furo 35 (Dornbracht 33 507 670);
- * - monocomando médio: projeção 133, saída a 109, flexíveis 3/8" (hansgrohe Rebris E 110, 72557670);
- * - torneira bica alta: altura 220, comprimento 179, furo 25 (Docol Lift) e altura 317, comprimento 177, furo 25 (DocolStillo);
- * - monocomando de parede: projeção 165 (hansgrohe Talis, 31618000);
- * - ducha higiênica: flexível de 1,20 m e rosca DN 15 (Deca 1984.C37 e linha 1984 da Lorenzetti).
- * O resto (diâmetros de corpo, canoplas, alavancas, punho da ducha, entre-eixos e alturas de instalação) é ESTIMATIVA.
+ * Cada desenho segue um produto à venda, visto em foto em 31/12/2026 (a ideia e as medidas; o modelo é próprio):
+ * - torneira de mesa com registro na ponta: Esteves Fit Line 1197 (altura 218,5, alcance 121,5, saída a 143, registro de 76,5) e
+ *   1198 (bica alta), mesmo tipo da Deca Link 1197 e 1198;
+ * - torneira de mesa em arco: Docol Nova Pertutti (arco com registro lateral);
+ * - monocomando de mesa: hansgrohe Rebris E 110 (72557: projeção 133, saída a 109) e Docol Chess; a altura total 149 da bica
+ *   baixa vem da ficha Dornbracht 33 507 670;
+ * - três furos e misturador de parede com volantes: Deca Duna Clássica 1877 C64 (altura 260) e 1878 C64;
+ * - monocomando de parede: hansgrohe Talis 31618 (projeção 165);
+ * - torneira de parede de lavatório: Esteves Fit Line 1174 e 1178; de tanque: Deca Max 1153 C34;
+ * - ducha higiênica: Deca Izy Plus 1984 C24 (flexível de 1,20 m, DN 15); com misturador: acabamento Deca Level para ducha higiênica.
+ * O resto (diâmetros, canoplas, alavancas, punho da ducha, entre-eixos e alturas de instalação) é ESTIMATIVA pela foto.
  */
 
 const CROMADO = 'mat_cromado';
@@ -61,6 +65,17 @@ const contornoBica = (x: string, y: string): Ponto2[] => [
 // ───────────────────────── bancada ─────────────────────────
 
 const EIXO = 'P - dPar';
+const ARCO = 'bica == "arco"';
+const PONTA = 'bica == "reta"';
+
+/** Contorno em planta do registro na ponta do tubo: corpo de 39 mm na frente (de 0 a `yR`), tubo de 20 mm e canopla em `y`, ou parede em `y`. */
+const contornoPonta = (x: string, y: string, parede: boolean): Ponto2[] => {
+  const meia = [['17', '0.6'], ['19.5', '4'], ['19.5', '46'], ['17', '54'], ['10', '60']] as const;
+  const fim: Ponto2[] = parede
+    ? [[`${x} + 11`, `${y} - 10`], [`${x} + 25`, `${y} - 10`], [`${x} + 25`, y], [`${x} - 25`, y], [`${x} - 25`, `${y} - 10`], [`${x} - 11`, `${y} - 10`]]
+    : [[`${x} + 10`, `${y} - 23`], [`${x} + 21`, `${y} - 13`], [`${x} + 25`, y], [`${x} + 18`, `${y} + 17`], [x, `${y} + 25`], [`${x} - 18`, `${y} + 17`], [`${x} - 25`, y], [`${x} - 21`, `${y} - 13`], [`${x} - 10`, `${y} - 23`]];
+  return [[`${x} - 4`, '0'], [`${x} + 4`, '0'], ...meia.map(([u, v]): Ponto2 => [`${x} + ${u}`, v]), ...fim, ...[...meia].reverse().map(([u, v]): Ponto2 => [`${x} - ${u}`, v])];
+};
 
 /** Torneira de lavatório de mesa, um furo, só água fria. */
 export const FAMILIA_TORNEIRA_LAVATORIO: Familia = metal(
@@ -70,40 +85,42 @@ export const FAMILIA_TORNEIRA_LAVATORIO: Familia = metal(
     categoria: 'loucas',
     disciplina: 'hidrossanitario',
     descricao:
-      'Torneira de bancada de um furo, com bica baixa, alta (para cuba de apoio) ou em arco, registro de 1/4 de volta e arejador. Presa por haste e porca sob a bancada e ligada por flexível ao ponto de água fria na parede. `hInst` é o topo da bancada.',
+      'Torneira de bancada de um furo: tubo com o registro de 1/4 de volta na ponta, bica baixa ou alta (para cuba de apoio), ou bica em arco com registro lateral. Presa por haste e porca sob a bancada e ligada por flexível ao ponto de água fria na parede. `hInst` é o topo da bancada.',
     hospedagem: 'parede',
     etiqueta: 'louca',
     parametros: [
-      comprimento('L', 'Largura com o registro', 116, 100, 140, 2),
-      comprimento('P', 'Profundidade (ponta da bica à parede)', 198, 185, 300, 1),
-      comprimento('A', 'Altura total sobre a bancada', 133, 110, 380, 1),
+      comprimento('L', 'Largura (canopla, ou com o registro lateral)', 50, 50, 140, 2),
+      comprimento('P', 'Profundidade (ponta da bica à parede)', 208, 190, 300, 1),
+      comprimento('A', 'Altura total sobre a bancada', 222, 190, 400, 1),
       comprimento('dPar', 'Eixo da torneira à parede', 70, 45, 90, 5),
       comprimento('hInst', 'Altura do topo da bancada', 850, 750, 1100, 10),
       comprimento('esp', 'Espessura da bancada', 20, 10, 40, 1),
       comprimento('hAF', 'Altura do ponto de água fria', 600, 300, 600, 10),
-      enumerado('bica', 'Forma da bica', 'reta', [['reta', 'Bica reta'], ['arco', 'Bica em arco']]),
+      enumerado('bica', 'Forma da bica', 'reta', [['reta', 'Registro na ponta'], ['arco', 'Em arco, registro lateral']]),
       acabamento(),
-      derivado('alc', 'Alcance da bica (eixo à saída)', 'P - 13 - dPar'),
-      derivado('hBica', 'Altura da saída sobre a bancada', 'bica == "arco" ? max(55, A - alc / 2 - 25) : A - 53'),
+      derivado('alc', 'Alcance da bica (eixo à saída)', 'P - dPar - (bica == "arco" ? 13 : 16.5)'),
+      derivado('hBica', 'Altura da saída sobre a bancada', 'bica == "arco" ? max(55, A - alc / 2 - 25) : A - 79'),
     ],
     pecas: [nominal('hInst')],
     tipos: [
-      { id: 'baixa', nome: 'Bica baixa 115 × 80', valores: { P: 198, A: 133, bica: 'reta' } },
-      { id: 'alta', nome: 'Bica alta 140 × 167 (cuba de apoio)', valores: { P: 223, A: 220, bica: 'reta' } },
-      { id: 'alta_longa', nome: 'Bica alta 140 × 264 (cuba de apoio alta)', valores: { P: 223, A: 317, bica: 'reta' } },
-      { id: 'arco', nome: 'Bica em arco 150 × 180', valores: { P: 233, A: 280, bica: 'arco' } },
+      { id: 'baixa', nome: 'Bica baixa 121 × 143', valores: { L: 50, P: 208, A: 222, bica: 'reta' } },
+      { id: 'alta', nome: 'Bica alta 140 × 240 (cuba de apoio)', valores: { L: 50, P: 227, A: 319, bica: 'reta' } },
+      { id: 'arco', nome: 'Bica em arco 150 × 180', valores: { L: 116, P: 233, A: 280, bica: 'arco' } },
     ],
     tipoPadrao: 'baixa',
   }),
   {
     corpos: [
-      ...pecaDeBancada('reta', 'L / 2', EIXO, 'hInst', 'hBica', 'alc', false, 'bica == "reta"'),
-      ...pecaEmArco('arco', 'L / 2', EIXO, 'hInst', 'hBica', 'alc', true, 'bica == "arco"'),
+      ...torneiraRegistroNaPonta('reta', 'L / 2', EIXO, 'hInst', 'hBica', 'alc', PONTA),
+      ...pecaEmArco('arco', 'L / 2', EIXO, 'hInst', 'hBica', 'alc', true, ARCO),
       ...fixacaoSobBancada('fix', 'L / 2', EIXO, 'hInst', 'esp'),
       ...flexivelAteParede('af', 'água fria', 'L / 2', 'hAF', 'L / 2', EIXO, 'hInst - esp - 26'),
     ],
     ligacoes: [entrada('agua_fria', 'L / 2', 'hAF')],
-    simbolos: [simboloComMascara(contornoBica('L / 2', EIXO), [circulo('L / 2', EIXO, '15'), tracoFechado(retanguloPlanta('L / 2 + 15', `${EIXO} - 4`, 'L - 6', `${EIXO} + 4`))])],
+    simbolos: [
+      { ...simboloComMascara(contornoPonta('L / 2', EIXO, false), [circulo('L / 2', '22', '19'), circulo('L / 2', EIXO, '10')]), quando: PONTA },
+      { ...simboloComMascara(contornoBica('L / 2', EIXO), [circulo('L / 2', EIXO, '15'), tracoFechado(retanguloPlanta('L / 2 + 15', `${EIXO} - 4`, 'L - 6', `${EIXO} + 4`))]), id: 'planta_arco', quando: ARCO },
+    ],
   },
 );
 
@@ -141,13 +158,13 @@ export const FAMILIA_MISTURADOR_LAVATORIO: Familia = metal(
       { id: 'mono_baixo', nome: 'Monocomando bica baixa 105 × 80', valores: { L: 152, P: 188, A: 149, modelo: 'monocomando' } },
       { id: 'mono_medio', nome: 'Monocomando bica média 133 × 109', valores: { L: 152, P: 216, A: 178, modelo: 'monocomando' } },
       { id: 'mono_alto', nome: 'Monocomando bica alta 150 × 220 (cuba de apoio)', valores: { L: 152, P: 233, A: 289, modelo: 'monocomando' } },
-      { id: 'tres_furos', nome: 'Três furos com volantes, bica 130 × 90', valores: { L: 274, P: 213, A: 180, modelo: 'tres_furos' } },
+      { id: 'tres_furos', nome: 'Três furos com volantes, bica 130 × 170', valores: { L: 274, P: 213, A: 260, modelo: 'tres_furos' } },
     ],
     tipoPadrao: 'mono_baixo',
   }),
   {
     corpos: [
-      ...pecaDeBancada('mono', 'L / 2', EIXO, 'hInst', 'hBica', 'alc', true, MONO),
+      ...pecaDeBancada('mono', 'L / 2', EIXO, 'hInst', 'hBica', 'alc', MONO),
       ...pecaEmArco('arco', 'L / 2', EIXO, 'hInst', 'hBica', 'alc', false, TRES),
       ...volanteEmCruz('volQ', 'L / 2 - ent / 2', EIXO, 'hInst', true, '31', 'mat_modulo_vermelho', TRES),
       ...volanteEmCruz('volF', 'L / 2 + ent / 2', EIXO, 'hInst', true, '31', 'mat_pvc_azul', TRES),
@@ -158,7 +175,13 @@ export const FAMILIA_MISTURADOR_LAVATORIO: Familia = metal(
     ],
     ligacoes: [entrada('agua_fria', 'L / 2 + ent / 2', 'hAF'), entrada('agua_quente', 'L / 2 - ent / 2', 'hAQ')],
     simbolos: [
-      { ...simboloComMascara(contornoBica('L / 2', EIXO), [circulo('L / 2', EIXO, '20'), tracoFechado(retanguloPlanta('L / 2 - 8', `${EIXO} - 90`, 'L / 2 + 8', `${EIXO} - 20`))]), quando: MONO },
+      {
+        ...simboloComMascara(
+          [['L / 2 - 18', '0'], ['L / 2 + 18', '0'], ['L / 2 + 21', `${EIXO} - 14`], ['L / 2 + 25', EIXO], ['L / 2 + 18', `${EIXO} + 18`], ['L / 2', `${EIXO} + 25`], ['L / 2 - 18', `${EIXO} + 18`], ['L / 2 - 25', EIXO], ['L / 2 - 21', `${EIXO} - 14`]],
+          [circulo('L / 2', EIXO, '23'), tracoFechado(retanguloPlanta('L / 2 - 14', `${EIXO} - 92`, 'L / 2 + 14', `${EIXO} - 18`))],
+        ),
+        quando: MONO,
+      },
       {
         ...simboloComMascara(contornoBica('L / 2', EIXO), (['L / 2 - ent / 2', 'L / 2 + ent / 2'] as const).flatMap((x): Primitivo2D[] => [
           circulo(x, EIXO, '25'),
@@ -184,36 +207,42 @@ export const FAMILIA_TORNEIRA_PAREDE: Familia = metal(
     categoria: 'loucas',
     disciplina: 'hidrossanitario',
     descricao:
-      'Torneira de parede com canopla, corpo horizontal e registro de 1/4 de volta em cima: bica fundida com arejador para lavatório, ou bica de tubo com bico roscado para tanque. `hInst` é a altura do ponto de água fria.',
+      'Torneira de parede: para lavatório, tubo com o registro de 1/4 de volta na ponta; para tanque, corpo horizontal com volante de quatro pontas em cima e bico para mangueira. `hInst` é a altura do ponto de água fria.',
     hospedagem: 'parede',
     etiqueta: 'louca',
     parametros: [
-      comprimento('L', 'Largura (diâmetro da canopla)', 62, 54, 80, 1),
-      comprimento('P', 'Projeção da parede', 183, 155, 275, 1),
-      comprimento('A', 'Altura da peça', 75, 72, 130, 1),
+      comprimento('L', 'Largura (diâmetro da canopla)', 50, 50, 80, 1),
+      comprimento('P', 'Projeção da parede', 186, 155, 275, 1),
+      comprimento('A', 'Altura da peça', 115, 90, 150, 1),
       comprimento('hInst', 'Altura do ponto de água fria', 1000, 400, 1400, 10),
       enumerado('modelo', 'Modelo', 'lavatorio', [['lavatorio', 'Lavatório (arejador)'], ['tanque', 'Tanque (bico para mangueira)']]),
       acabamento(),
-      derivado('alc', 'Alcance da bica (parede à saída)', 'P - 13'),
-      derivado('hC', 'Altura do castelo do registro', 'modelo == "tanque" ? 18 : A - 57'),
-      derivado('queda', 'Queda da bica abaixo do ponto', 'modelo == "tanque" ? max(45, A - 53) : 22'),
-      derivado('zBase', 'Cota da saída', 'hInst - queda'),
+      derivado('alc', 'Alcance da bica (parede à saída)', 'modelo == "tanque" ? P - 15.6 : P - 16.5'),
+      derivado('joelho', 'Dobra do tubo à parede', 'max(35, min(alc - 60, alc - 9.2 - (A - L / 2 - 53.6) / 0.364))'),
+      derivado('queda', 'Queda da bica abaixo do ponto', 'max(37, A - 53)'),
+      derivado('zBase', 'Cota de baixo da peça', 'modelo == "tanque" ? hInst - queda : hInst - L / 2'),
     ],
     pecas: [nominal('zBase')],
     tipos: [
-      { id: 'lavatorio', nome: 'Lavatório, alcance 170 (1,00 m)', valores: { P: 183, A: 75, hInst: 1000, modelo: 'lavatorio' } },
-      { id: 'lavatorio_longa', nome: 'Lavatório, alcance 220 (1,05 m)', valores: { P: 233, A: 75, hInst: 1050, modelo: 'lavatorio' } },
-      { id: 'tanque', nome: 'Tanque, alcance 180 (1,10 m)', valores: { P: 193, A: 103, hInst: 1100, modelo: 'tanque' } },
+      { id: 'lavatorio', nome: 'Lavatório, alcance 170 (1,00 m)', valores: { L: 50, P: 186, A: 115, hInst: 1000, modelo: 'lavatorio' } },
+      { id: 'lavatorio_longa', nome: 'Lavatório, alcance 220 (1,05 m)', valores: { L: 50, P: 236, A: 120, hInst: 1050, modelo: 'lavatorio' } },
+      { id: 'tanque', nome: 'Tanque, alcance 180 (1,10 m)', valores: { L: 62, P: 196, A: 103, hInst: 1100, modelo: 'tanque' } },
     ],
     tipoPadrao: 'lavatorio',
   }),
   {
-    corpos: [...pecaDeParede('lav', 'L / 2', 'hInst', 'alc', false, LAV), ...pecaDeParede('tq', 'L / 2', 'hInst', 'alc', true, TANQUE)],
+    corpos: [...torneiraDeParede('lav', 'L / 2', 'hInst', 'alc', 'joelho', LAV), ...torneiraDeTanque('tq', 'L / 2', 'hInst', 'alc', TANQUE)],
     ligacoes: [entrada('agua_fria', 'L / 2', 'hInst')],
-    simbolos: [simboloComMascara(
-      [['0', 'P'], ['0', 'P - 8'], ['L / 2 - 14', 'P - 10'], ['L / 2 - 14', '3'], ['L / 2 - 10', '0'], ['L / 2 + 10', '0'], ['L / 2 + 14', '3'], ['L / 2 + 14', 'P - 10'], ['L', 'P - 8'], ['L', 'P']],
-      [circulo('L / 2', 'P - 48', '14'), tracoFechado(retanguloPlanta('L / 2 - 7', 'P - 114', 'L / 2 + 7', 'P - 62'))],
-    )],
+    simbolos: [
+      { ...simboloComMascara(contornoPonta('L / 2', 'P', true), [circulo('L / 2', '22', '19')]), quando: LAV },
+      {
+        ...simboloComMascara(
+          [['0', 'P'], ['0', 'P - 8'], ['L / 2 - 14', 'P - 10'], ['L / 2 - 14', '3'], ['L / 2 - 10', '0'], ['L / 2 + 10', '0'], ['L / 2 + 14', '3'], ['L / 2 + 14', 'P - 10'], ['L', 'P - 8'], ['L', 'P']],
+          [circulo('L / 2', 'P - 50', '12'), tracoFechado(retanguloPlanta('L / 2 - 27', 'P - 56', 'L / 2 + 27', 'P - 44')), tracoFechado(retanguloPlanta('L / 2 - 6', 'P - 77', 'L / 2 + 6', 'P - 23'))],
+        ),
+        id: 'planta_tanque', quando: TANQUE,
+      },
+    ],
   },
 );
 
@@ -228,35 +257,36 @@ export const FAMILIA_MISTURADOR_PAREDE: Familia = metal(
     categoria: 'loucas',
     disciplina: 'hidrossanitario',
     descricao:
-      'Misturador de parede para lavatório: bica central com volantes de água quente (esquerda) e fria (direita), ou monocomando à direita da bica. O corpo de mistura embutido na parede não é modelado. `hInst` é a altura dos pontos.',
+      'Misturador de parede para lavatório: bica de tubo com volantes de água quente (esquerda) e fria (direita), ou monocomando com bica e manípulo na mesma placa. O corpo de mistura embutido na parede não é modelado. `hInst` é a altura dos pontos.',
     hospedagem: 'parede',
     etiqueta: 'louca',
     parametros: [
       comprimento('L', 'Largura', 280, 240, 330, 2),
       comprimento('P', 'Projeção da parede', 178, 155, 275, 1),
-      comprimento('A', 'Altura da peça', 72, 66, 150, 1),
+      comprimento('A', 'Altura da peça', 96, 80, 150, 1),
       comprimento('hInst', 'Altura dos pontos de água', 1050, 400, 1400, 10),
       enumerado('modelo', 'Modelo', 'volantes', [['volantes', 'Dois volantes'], ['monocomando', 'Monocomando']]),
       acabamento(),
       derivado('alc', 'Alcance da bica (parede à saída)', 'P - 13'),
       derivado('ent', 'Distância entre os pontos de água', 'L - 80'),
-      derivado('rV', 'Raio dos volantes', 'min(44, A / 2 - 5)'),
-      derivado('zBase', 'Cota de baixo da peça', 'modelo == "monocomando" ? hInst - 40 : hInst - A / 2'),
+      derivado('rV', 'Raio dos volantes', '31'),
+      derivado('queda', 'Queda da bica abaixo do ponto', 'A - 31'),
+      derivado('zBase', 'Cota de baixo da peça', 'modelo == "monocomando" ? hInst + 38 - A : hInst - queda'),
     ],
     pecas: [nominal('zBase')],
     tipos: [
-      { id: 'volantes', nome: 'Dois volantes, alcance 165 (1,05 m)', valores: { L: 280, P: 178, A: 72, modelo: 'volantes' } },
-      { id: 'monocomando', nome: 'Monocomando, alcance 165 (1,05 m)', valores: { L: 240, P: 178, A: 132, modelo: 'monocomando' } },
-      { id: 'monocomando_longo', nome: 'Monocomando, alcance 225 (1,05 m)', valores: { L: 240, P: 238, A: 132, modelo: 'monocomando' } },
+      { id: 'volantes', nome: 'Dois volantes, alcance 165 (1,05 m)', valores: { L: 280, P: 178, A: 96, modelo: 'volantes' } },
+      { id: 'monocomando', nome: 'Monocomando, alcance 165 (1,05 m)', valores: { L: 240, P: 178, A: 126, modelo: 'monocomando' } },
+      { id: 'monocomando_longo', nome: 'Monocomando, alcance 225 (1,05 m)', valores: { L: 240, P: 238, A: 126, modelo: 'monocomando' } },
     ],
     tipoPadrao: 'volantes',
   }),
   {
     corpos: [
-      ...bicaCentralDeParede('bica', 'L / 2', 'hInst', 'alc'),
+      ...bicaTuboDeParede('bica', 'L / 2', 'hInst', 'alc', 'queda', VOLANTES),
       ...volanteEmCruz('volQ', 'L / 2 - ent / 2', 'P', 'hInst', false, 'rV', 'mat_modulo_vermelho', VOLANTES),
       ...volanteEmCruz('volF', 'L / 2 + ent / 2', 'P', 'hInst', false, 'rV', 'mat_pvc_azul', VOLANTES),
-      ...comandoDeParede('cmd', 'L / 2 + ent / 2', 'hInst', MONO_PAREDE),
+      ...monocomandoDeParede('cmd', 'L / 2', 'L / 2 + ent / 2', 'hInst', 'alc', 'A - 39', MONO_PAREDE),
     ],
     ligacoes: [entrada('agua_fria', 'L / 2 + ent / 2', 'hInst'), entrada('agua_quente', 'L / 2 - ent / 2', 'hInst')],
     simbolos: [
@@ -269,8 +299,8 @@ export const FAMILIA_MISTURADOR_PAREDE: Familia = metal(
       },
       {
         ...simboloComMascara(retanguloPlanta('L / 2 - 14', '0', 'L / 2 + 14', 'P'), [
-          tracoFechado(retanguloPlanta('L / 2 + ent / 2 - 39', 'P - 8', 'L / 2 + ent / 2 + 39', 'P')),
-          tracoFechado(retanguloPlanta('L / 2 + ent / 2 - 20', 'P - 54', 'L / 2 + ent / 2 + 20', 'P - 8')),
+          tracoFechado(retanguloPlanta('L / 2 - 38', 'P - 8', 'L / 2 + ent / 2 + 38', 'P')),
+          tracoFechado(retanguloPlanta('L / 2 + ent / 2 - 23', 'P - 64', 'L / 2 + ent / 2 + 23', 'P - 8')),
         ]),
         id: 'planta_monocomando', quando: MONO_PAREDE,
       },
@@ -291,40 +321,39 @@ export const FAMILIA_DUCHA_HIGIENICA: Familia = metal(
     categoria: 'loucas',
     disciplina: 'hidrossanitario',
     descricao:
-      'Ducha higiênica de parede com registro de 1/4 de volta (só água fria) ou misturador monocomando, mangueira flexível de 1,20 m, suporte e ducha manual com gatilho. `hInst` é a altura do ponto; a mangueira desce 56 cm abaixo dele.',
+      'Ducha higiênica de parede com registro de 1/4 de volta (só água fria) ou misturador monocomando embutido (placa e alavanca), mangueira flexível de 1,20 m, suporte e ducha manual com gatilho. `hInst` é a altura do ponto; a mangueira desce 56 cm abaixo dele.',
     hospedagem: 'parede',
     etiqueta: 'louca',
     parametros: [
-      comprimento('L', 'Largura', 240, 240, 320, 2),
+      comprimento('L', 'Largura', 240, 240, 360, 2),
       comprimento('P', 'Projeção da parede', 96, 96, 130, 1),
       comprimento('A', 'Altura do registro ao topo da ducha', 257, 240, 300, 1),
       comprimento('hInst', 'Altura do ponto de água', 650, 600, 1100, 10),
       enumerado('agua', 'Alimentação', 'fria', [['fria', 'Só água fria'], ['misturador', 'Água fria e quente']]),
       acabamento(),
-      derivado('xV', 'Posição do registro', 'agua == "misturador" ? 110 : 80'),
+      derivado('xV', 'Posição do registro', 'agua == "misturador" ? max(136, L - 140) : 80'),
       derivado('dxS', 'Afastamento do suporte', 'L - xV - 24'),
     ],
     pecas: [nominal('hInst - 40')],
     tipos: [
       { id: 'fria', nome: 'Com registro, água fria (0,65 m)', valores: { L: 240, hInst: 650, agua: 'fria' } },
-      { id: 'misturador', nome: 'Com misturador (0,65 m)', valores: { L: 244, hInst: 650, agua: 'misturador' } },
+      { id: 'misturador', nome: 'Com misturador (0,65 m)', valores: { L: 300, hInst: 650, agua: 'misturador' } },
     ],
     tipoPadrao: 'fria',
   }),
   {
-    corpos: [...registroDaDucha('reg', 'xV', 'hInst', FRIA), ...misturadorDaDucha('mist', 'xV', 'hInst', MISTA), ...duchaManual('ducha', 'xV', 'hInst')],
+    corpos: [...registroDaDucha('reg', 'xV', 'hInst', FRIA), ...misturadorDaDucha('mist', '55', 'xV', 'hInst', MISTA), ...duchaManual('ducha', 'xV', 'hInst')],
     ligacoes: [
-      entrada('agua_fria', 'agua == "misturador" ? xV + 75 : xV', 'hInst'),
-      entrada('agua_quente', 'xV - 75', 'hInst', MISTA),
+      entrada('agua_fria', 'agua == "misturador" ? 95 : xV', 'hInst'),
+      entrada('agua_quente', '15', 'hInst', MISTA),
     ],
     simbolos: [
       { ...simboloComMascara(
         [['xV - 30', 'P'], ['xV - 30', 'P - 7'], ['xV - 15', 'P - 9'], ['xV - 15', 'P - 66'], ['xV + 15', 'P - 66'], ['xV + 15', 'P - 9'], ['xV + 30', 'P - 7'], ['xV + 30', 'P']],
         [tracoFechado(retanguloPlanta('xV - 46', 'P - 66', 'xV - 4', 'P - 58')), ...simboloDucha()],
       ), quando: FRIA },
-      { ...simboloComMascara(retanguloPlanta('xV - 96', 'P - 50', 'xV + 96', 'P - 14'), [
-        tracoFechado(retanguloPlanta('xV - 105', 'P - 8', 'xV - 45', 'P')), tracoFechado(retanguloPlanta('xV + 45', 'P - 8', 'xV + 105', 'P')),
-        tracoFechado(retanguloPlanta('xV - 20', 'P - 82', 'xV + 20', 'P - 50')), ...simboloDucha(),
+      { ...simboloComMascara([['0', 'P'], ['0', 'P - 9'], ['32', 'P - 9'], ['32', 'P - 60'], ['78', 'P - 60'], ['78', 'P - 9'], ['110', 'P - 9'], ['110', 'P']], [
+        tracoFechado(retanguloPlanta('xV - 26', 'P - 8', 'xV + 26', 'P')), tracoFechado(retanguloPlanta('xV - 12', 'P - 44', 'xV + 12', 'P - 8')), ...simboloDucha(),
       ]), id: 'planta_misturador', quando: MISTA },
     ],
   },
