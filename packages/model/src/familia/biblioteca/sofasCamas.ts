@@ -1,120 +1,14 @@
-import type { Familia, Parametro, Peca } from '../tipos.ts';
-import { bloco, comprimento, derivado, inteiro, nova, placaX } from './novosApoio.ts';
+import type { Familia } from '../tipos.ts';
+import { bloco, comprimento, derivado, nova, placaX } from './novosApoio.ts';
+import { FAMILIA_POLTRONA, FAMILIA_SOFA, FAMILIA_SOFA_L } from './sofas.ts';
+
+export { FAMILIA_POLTRONA, FAMILIA_SOFA, FAMILIA_SOFA_L };
 
 /*
- * Sofás, poltrona e camas da Biblioteca. Blocos retos (base, braços, almofadas de assento e de encosto): NÃO há estofado curvo,
- * o editor só faz chapas planas. Sofá de 2/3/4 lugares, modular em L com chaise, poltrona, cama (solteiro a king) e beliche.
- * Medidas em mm; assento a 450 mm.
+ * Camas da Biblioteca (solteiro a king) e beliche, e a lista que junta com os estofados de `sofas.ts`. Medidas em mm.
  */
 
-const M = 'comp_carvalho';
 const E = 'comp_tecido_linho';
-
-/** Pés, base, braços, encosto e almofadas de um sofá reto de `lugares` lugares (também a poltrona, com 1). */
-function pecasSofa(): Peca[] {
-  return [
-    bloco('pe1', 'Pé frontal esquerdo', '40', '40', '0', '60', '60', 'hp', M),
-    bloco('pe2', 'Pé frontal direito', 'L - 100', '40', '0', '60', '60', 'hp', M),
-    bloco('pe3', 'Pé traseiro esquerdo', '40', 'P - 100', '0', '60', '60', 'hp', M),
-    bloco('pe4', 'Pé traseiro direito', 'L - 100', 'P - 100', '0', '60', '60', 'hp', M),
-    bloco('estrutura', 'Estrutura da base', '0', '0', 'hp', 'L', 'P', '120', M),
-    bloco('bracoE', 'Braço esquerdo', '0', '0', 'hp + 120', 'bracoL', 'P', 'A - hp - 120 - 150', E),
-    bloco('bracoD', 'Braço direito', 'L - bracoL', '0', 'hp + 120', 'bracoL', 'P', 'A - hp - 120 - 150', E),
-    bloco('costas', 'Costas', 'bracoL', 'P - encostoP', 'hp + 120', 'L - 2 * bracoL', 'encostoP', 'A - hp - 120', E),
-    bloco('assento', 'Almofada de assento', 'bracoL + (i - 1) * wLugar + 3', '0', 'hp + 120', 'wLugar - 6', 'P - encostoP', 'hAssento - hp - 120', E, { repetir: 'lugares' }),
-  ];
-}
-
-function parametrosSofa(L: [number, number, number], P: [number, number, number], lugares: [number, number, number] | null): Parametro[] {
-  return [
-    comprimento('L', 'Largura', ...L),
-    comprimento('A', 'Altura total', 850, 750, 1000),
-    comprimento('P', 'Profundidade', ...P),
-    comprimento('bracoL', 'Largura do braço', lugares ? 160 : 140, 100, 250),
-    comprimento('encostoP', 'Espessura do encosto', 200, 150, 300),
-    comprimento('hp', 'Altura dos pés', 100, 60, 150),
-    comprimento('hAssento', 'Altura do assento', 450, 400, 500),
-    lugares ? inteiro('lugares', 'Lugares', ...lugares) : derivado('lugares', 'Lugares', '1'),
-    derivado('wLugar', 'Largura de cada lugar', '(L - 2 * bracoL) / lugares'),
-  ];
-}
-
-export const FAMILIA_SOFA: Familia = nova({
-  id: 'fam_sofa',
-  nome: 'Sofá',
-  categoria: 'mobiliario',
-  descricao: 'Sofá reto de 2, 3 ou 4 lugares em blocos retos: estrutura, braços, costas e almofadas de assento. Não há estofado curvo; as formas são prismas.',
-  parametros: parametrosSofa([2000, 1200, 3000], [900, 800, 1100], [3, 2, 4]),
-  pecas: pecasSofa(),
-  ferragens: [{ id: 'pe', nome: 'Pé regulável', quantidade: '4' }, { id: 'minifix', nome: 'Parafuso minifix', quantidade: '8' }],
-  tipos: [
-    { id: 'dois', nome: 'Sofá de 2 lugares (1600 × 900)', valores: { L: 1600, lugares: 2 } },
-    { id: 'tres', nome: 'Sofá de 3 lugares (2000 × 900)', valores: { L: 2000, lugares: 3 } },
-    { id: 'quatro', nome: 'Sofá de 4 lugares (2600 × 950)', valores: { L: 2600, P: 950, lugares: 4 } },
-  ],
-  tipoPadrao: 'tres',
-});
-
-export const FAMILIA_POLTRONA: Familia = nova({
-  id: 'fam_poltrona',
-  nome: 'Poltrona',
-  categoria: 'mobiliario',
-  descricao: 'Poltrona de um lugar em blocos retos (estrutura, braços, costas e almofada). Não há estofado curvo; as formas são prismas.',
-  parametros: parametrosSofa([800, 650, 1000], [850, 700, 1000], null),
-  pecas: pecasSofa(),
-  ferragens: [{ id: 'pe', nome: 'Pé regulável', quantidade: '4' }, { id: 'minifix', nome: 'Parafuso minifix', quantidade: '4' }],
-  tipos: [
-    { id: 'poltrona80', nome: 'Poltrona 800 × 850', valores: { L: 800, P: 850 } },
-    { id: 'poltrona70', nome: 'Poltrona compacta 700 × 800', valores: { L: 700, P: 800 } },
-    { id: 'poltrona95', nome: 'Poltrona larga 950 × 900', valores: { L: 950, P: 900 } },
-  ],
-  tipoPadrao: 'poltrona80',
-});
-
-export const FAMILIA_SOFA_L: Familia = nova({
-  id: 'fam_sofa_l',
-  nome: 'Sofá modular em L',
-  categoria: 'mobiliario',
-  descricao: 'Sofá modular em L com ala principal nos fundos e chaise à direita, em blocos retos. Não há estofado curvo. Use M para espelhar a chaise para a esquerda.',
-  parametros: [
-    comprimento('L', 'Largura total', 2400, 2000, 3200),
-    comprimento('A', 'Altura total', 850, 750, 1000),
-    comprimento('P', 'Profundidade total', 1600, 1300, 1900),
-    comprimento('pM', 'Profundidade da ala principal', 900, 800, 1000),
-    comprimento('wC', 'Largura da chaise', 900, 700, 1200),
-    comprimento('bracoL', 'Largura do braço', 160, 100, 250),
-    comprimento('encostoP', 'Espessura do encosto', 200, 150, 300),
-    comprimento('hp', 'Altura dos pés', 100, 60, 150),
-    comprimento('hAssento', 'Altura do assento', 450, 400, 500),
-    inteiro('lugares', 'Lugares da ala principal', 2, 1, 3),
-    derivado('wP', 'Largura da ala principal', 'L - wC'),
-    derivado('wLugar', 'Largura de cada lugar', '(wP - bracoL) / lugares'),
-    derivado('y0', 'Início da ala principal', 'P - pM'),
-  ],
-  pecas: [
-    bloco('pe1', 'Pé esquerdo traseiro', '40', 'P - 100', '0', '60', '60', 'hp', M),
-    bloco('pe2', 'Pé esquerdo frontal', '40', 'y0 + 40', '0', '60', '60', 'hp', M),
-    bloco('pe3', 'Pé da junção traseiro', 'wP - 100', 'P - 100', '0', '60', '60', 'hp', M),
-    bloco('pe4', 'Pé da chaise frontal esquerdo', 'wP + 40', '40', '0', '60', '60', 'hp', M),
-    bloco('pe5', 'Pé da chaise frontal direito', 'L - 100', '40', '0', '60', '60', 'hp', M),
-    bloco('pe6', 'Pé da chaise traseiro direito', 'L - 100', 'P - 100', '0', '60', '60', 'hp', M),
-    bloco('baseP', 'Base da ala principal', '0', 'y0', 'hp', 'wP', 'pM', '120', M),
-    bloco('baseC', 'Base da chaise', 'wP', '0', 'hp', 'wC', 'P', '120', M),
-    bloco('bracoE', 'Braço esquerdo', '0', 'y0', 'hp + 120', 'bracoL', 'pM', 'A - hp - 120 - 150', E),
-    bloco('bracoD', 'Braço da chaise', 'L - bracoL', '0', 'hp + 120', 'bracoL', 'P', 'A - hp - 120 - 150', E),
-    bloco('costasP', 'Costas da ala principal', 'bracoL', 'P - encostoP', 'hp + 120', 'wP - bracoL', 'encostoP', 'A - hp - 120', E),
-    bloco('costasC', 'Costas da chaise', 'wP', 'P - encostoP', 'hp + 120', 'wC - bracoL', 'encostoP', 'A - hp - 120', E),
-    bloco('assentoP', 'Almofada da ala principal', 'bracoL + (i - 1) * wLugar + 3', 'y0', 'hp + 120', 'wLugar - 6', 'pM - encostoP', 'hAssento - hp - 120', E, { repetir: 'lugares' }),
-    bloco('assentoC', 'Almofada da chaise', 'wP + 3', '0', 'hp + 120', 'wC - bracoL - 6', 'P - encostoP', 'hAssento - hp - 120', E),
-  ],
-  ferragens: [{ id: 'pe', nome: 'Pé regulável', quantidade: '6' }, { id: 'minifix', nome: 'Parafuso minifix', quantidade: '12' }],
-  tipos: [
-    { id: 'l240', nome: 'Em L 2,40 × 1,60 m', valores: { L: 2400, P: 1600, wC: 900, lugares: 2 } },
-    { id: 'l280', nome: 'Em L 2,80 × 1,70 m', valores: { L: 2800, P: 1700, wC: 1000, lugares: 3 } },
-    { id: 'l220', nome: 'Em L compacto 2,20 × 1,50 m', valores: { L: 2200, P: 1500, wC: 800, lugares: 2 } },
-  ],
-  tipoPadrao: 'l240',
-});
 
 const CAMA_MESMO = 'comp_carvalho';
 
