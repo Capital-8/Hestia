@@ -1,5 +1,6 @@
-import type { Corpo, FormaCorpo, Perfil, Ponto3, SecaoForma } from '../tiposCorpo.ts';
+import type { Corpo, FormaCorpo, Perfil, Ponto3 } from '../tiposCorpo.ts';
 import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+import { BIDE_FACES, BIDE_VERTICES } from './loucasMalha.ts';
 import { CE, corpo, CR } from './mepCorposComum.ts';
 import { simboloComMascara } from './mepCorposLoucas.ts';
 import { MICTORIO_FACES, MICTORIO_VERTICES, MICTORIO_VINCOS } from './mictorioMalha.ts';
@@ -23,25 +24,9 @@ const OVO: ReadonlyArray<readonly [string, string]> = [
   ['0', '0'], ['0.2187', '0.0082'], ['0.4092', '0.0327'], ['0.5788', '0.0726'], ['0.7244', '0.1268'], ['0.8422', '0.1937'], ['0.929', '0.2718'], ['0.9821', '0.3594'],
 ];
 
-/** Uma seção do bidê: cota Z (fração de A ou fórmula), fração da largura e faixa de profundidade (frações de P), com recuo em mm para dentro. */
-type SecaoBide = readonly [z: string, largura: string, v0: string, v1: string, recuo?: string];
-
-const LOUCA_BIDE: readonly SecaoBide[] = [
-  ['0', '0.66', '0.235', '0.97'], ['0.04', '0.643', '0.2408', '0.97'], ['0.1', '0.6152', '0.254', '0.9674'], ['0.18', '0.6001', '0.2619', '0.965'],
-  ['0.28', '0.6023', '0.2587', '0.965'], ['0.37', '0.6108', '0.2505', '0.9653'], ['0.46', '0.6618', '0.218', '0.9682'], ['0.55', '0.732', '0.1726', '0.973'],
-  ['0.64', '0.82', '0.115', '0.98'], ['0.73', '0.8966', '0.0645', '0.9869'], ['0.82', '0.9548', '0.0269', '0.9941'], ['0.91', '0.9924', '0.0042', '0.9992'],
-];
-const CONCHA_BIDE: readonly SecaoBide[] = [
-  ['0.6', '0.24', '0.37', '0.53'], ['0.605', '0.3538', '0.3206', '0.5617'], ['0.615', '0.4493', '0.2767', '0.5904'], ['0.635', '0.5272', '0.2388', '0.6157'],
-  ['0.665', '0.5942', '0.2016', '0.6383'], ['0.71', '0.655', '0.165', '0.66'], ['0.77', '0.7015', '0.1343', '0.6797'], ['0.86', '0.7367', '0.1093', '0.6947'],
-];
-const emAltura = (linhas: readonly SecaoBide[]): SecaoBide[] => linhas.map(([z, w, v0, v1]) => [`A * ${z}`, w, v0, v1]);
-
+/** Contorno do bidê em mm: fração `w` da largura, faixa `v0` a `v1` da profundidade e recuo `r` para dentro. */
 const ovo = (w: string, v0: string, v1: string, r = '0'): Ponto[] =>
   OVO.map(([u, v]) => [`(L / 2 * ${w} - (${r})) * ${u}`, `P * ${v0} + (${r}) + (P * (${v1} - ${v0}) - 2 * (${r})) * ${v}`]);
-
-const secoesBide = (linhas: readonly SecaoBide[]): SecaoForma[] =>
-  linhas.map(([posicao, w, v0, v1, r]) => ({ posicao, perfil: { tipo: 'contorno', externo: { tipo: 'pontos', pontos: ovo(w, v0, v1, r).filter((_, k) => k % 2 === 0) } } }));
 
 const revolucao = (pontos: Ponto[], segmentos = '40'): FormaCorpo => ({ tipo: 'revolucao', perfil: { tipo: 'poligono', pontos }, angulo: '360', segmentos });
 const circulo = (diametro: string, segmentos = '32'): Perfil => ({ tipo: 'circulo', diametro, segmentos });
@@ -49,6 +34,7 @@ const circulo = (diametro: string, segmentos = '32'): Perfil => ({ tipo: 'circul
 /** Fundo da concha do bidê, por dentro. */
 const Z_FUNDO = 'A * 0.6';
 const RALO: [string, string] = ['L / 2', 'P * 0.45'];
+const LADRAO: Ponto3 = ['L / 2', 'P * 0.691 + 3', 'A * 0.885'];
 
 /** Volante de registro: canopla, castelo e manípulo com pegada de quatro lados arredondados. */
 function volante(id: string, nome: string, x: string, y: string): Corpo[] {
@@ -65,32 +51,18 @@ function volante(id: string, nome: string, x: string, y: string): Corpo[] {
 export function corposBide(): Corpo[] {
   const yMetal = 'P * 0.865';
   return [
-    {
-      ...corpo('louca', 'Louça do bidê', 'corpo', {
-        tipo: 'secoes',
-        suave: false,
-        // A borda enrolada fecha em arco de 13 mm.
-        secoes: secoesBide([
-          ...emAltura(LOUCA_BIDE), ['A - 13', '1', '0', '1'], ['A - 8', '1', '0', '1', '1'], ['A - 4.5', '1', '0', '1', '3.2'], ['A - 1.8', '1', '0', '1', '6.4'], ['A - 0.4', '1', '0', '1', '9.9'], ['A', '1', '0', '1', '12.5'],
-        ]),
-      }, ['L / 2', '0', '0'], CE),
-      furar: ['furoRalo'],
-    },
-    corpo('concha', 'Concha do bidê', 'generico', {
-      tipo: 'secoes',
-      suave: false,
-      secoes: secoesBide([
-        ...emAltura(CONCHA_BIDE), ['A - 9', '0.755', '0.098', '0.702'], ['A - 4.5', '0.755', '0.098', '0.702', '-1.2'], ['A - 1.8', '0.755', '0.098', '0.702', '-3.8'], ['A - 0.5', '0.755', '0.098', '0.702', '-7'], ['A + 0.5', '0.755', '0.098', '0.702', '-11'],
-      ]),
-    }, ['L / 2', '0', '0'], CE, undefined, true),
-    // Ladrão: furo na parede de trás da concha, logo abaixo da borda.
-    corpo('ladrao', 'Ladrão', 'generico', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '26', altura: '9', raioCanto: '4.4' }, comprimento: 'P * 0.07' }, ['L / 2', 'P * 0.735', 'A * 0.885'], CE, ['90', '0', '0'], true),
-    // Ralo embutido no fundo, rente à louça; o colarinho é da própria louça e abre o furo nela.
-    corpo('furoRalo', 'Colarinho do furo do ralo', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: '64', diametroInterno: '60', segmentos: '48' }, comprimento: '26' }, [...RALO, `${Z_FUNDO} - 25`], CE),
+    corpo('louca', 'Louça do bidê', 'corpo', {
+      tipo: 'malhaEditavel', largura: 'L', profundidade: 'P', altura: 'A', vertices: BIDE_VERTICES, faces: BIDE_FACES, subdivisao: 2,
+    }, ['0', '0', '0'], CE),
+    // Ladrão: moldura cromada com fundo escuro na parede de trás da concha, logo abaixo da borda.
+    corpo('ladrao', 'Ladrão', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: '32', altura: '14', espessura: '2.6', raioCanto: '6.8' }, comprimento: '7', arredondarArestas: '0.8' }, LADRAO, CR, ['98', '0', '0']),
+    corpo('ladraoFundo', 'Fundo do ladrão', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '27', altura: '9', raioCanto: '4.4' }, comprimento: '6' }, LADRAO, 'mat_preto', ['98', '0', '0']),
+    // Ralo assentado no fundo: aro, grelha e copo escuro.
+    corpo('raloAro', 'Aro do ralo', 'conexao', revolucao([['24', '-8'], ['30', '-8'], ['32', '0.8'], ['31', '2'], ['28.5', '2.6'], ['25', '2.2'], ['24', '1']], '48'), [...RALO, Z_FUNDO], CR),
     corpo('raloGrelha', 'Grelha do ralo', 'conexao', {
-      tipo: 'grelha', contorno: { tipo: 'circulo', diametro: '59.6', segmentos: '48' }, espessura: '2.5', margem: '9', padrao: 'furos', passo: '9', abertura: '6', alternado: true,
-    }, [...RALO, `${Z_FUNDO} - 3.4`], CR),
-    corpo('raloFundo', 'Copo do ralo', 'conexao', { tipo: 'extrusao', perfil: circulo('59'), comprimento: '2' }, [...RALO, `${Z_FUNDO} - 22`], 'mat_preto'),
+      tipo: 'grelha', contorno: { tipo: 'circulo', diametro: '48.4', segmentos: '40' }, espessura: '1.8', margem: '4', padrao: 'furos', passo: '8', abertura: '5', alternado: true,
+    }, [...RALO, `${Z_FUNDO} - 1`], CR),
+    corpo('raloFundo', 'Copo do ralo', 'conexao', { tipo: 'extrusao', perfil: circulo('48.4'), comprimento: '2' }, [...RALO, `${Z_FUNDO} - 8`], 'mat_preto'),
     // Capas dos parafusos que prendem o pé ao piso.
     ...(['-', ''] as const).map((s, k) => corpo(`capaParafuso${k + 1}`, 'Capa do parafuso de fixação', 'tampa', revolucao([['0', '0'], ['9', '0'], ['9', '6'], ['7.5', '8.5'], ['4', '10'], ['0', '10.4']], '24'),
       [`L / 2 + ${s}1 * (L * 0.306 - 4)`, 'P * 0.66', '38'], CE, ['0', `${s}90`, '0'])),
