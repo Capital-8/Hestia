@@ -114,9 +114,9 @@ describe('projeto grande: trabalho do desenho da prancha sem medir relógio', ()
     expect(estatisticasRecorteHachura()).toEqual({
       chamadas: 36,
       segmentos: 5142,
-      candidatos: 120619,
-      perto: 49200,
-      arestas: 324776,
+      candidatos: 97109,
+      perto: 47042,
+      arestas: 316144,
       saidas: 3470,
     });
   }, 60_000);
