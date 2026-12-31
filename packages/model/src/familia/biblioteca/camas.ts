@@ -1,4 +1,5 @@
 import type { Familia, Parametro } from '../tipos.ts';
+import type { MalhaControle } from '../malhaEditavel.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { Primitivo2D } from '../tiposRepresentacao.ts';
 import { bloco, booleano, comprimento, derivado, nova } from './novosApoio.ts';
@@ -7,7 +8,7 @@ import { corpoSimulado, MALHA_TRAVESSEIRO } from './geradoresCama.ts';
 import { caixa } from './geradoresFormas.ts';
 import { corposDe, madeira, pecasDe, type PecaDeMadeira } from './moveisMadeira.ts';
 import { areaSuave, linha, simboloPlantaMovel } from './moveisSimbolos.ts';
-import { malhaEdredom } from './roupaDeCama.ts';
+import MALHAS from './malhas/roupaDeCama.json' with { type: 'json' };
 
 /*
  * Cama e beliche da Biblioteca, montados como na marcenaria: barras laterais e testeiras, sarrafos de apoio, viga central com
@@ -54,23 +55,23 @@ function travesseiros(id: string, xc: string, yCab: string, z: string, w: string
   });
 }
 
-/** Quanto o edredom cai abaixo do topo do colchão. */
+/** Quanto o edredom cai abaixo do topo do colchão, e quanto ele passa da largura da cama de cada lado (como o pano real). */
 const QUEDA = 'min(190, hColchao - 25)';
+const SOBRA = 24;
 /** Uma malha por faixa de largura, para as dobras e a curva da borda não esticarem da cama de solteiro para a king. */
-const FAIXAS: ReadonlyArray<readonly [string, number, string]> = [['S', 0.88, 'L <= 1100'], ['C', 1.38, 'L > 1100 && L <= 1480'], ['K', 1.76, 'L > 1480']];
+const FAIXAS: ReadonlyArray<readonly ['S' | 'C' | 'K', string]> = [['S', 'L <= 1100'], ['C', 'L > 1100 && L <= 1480'], ['K', 'L > 1480']];
 
-/** Edredom do pé da cama até perto dos travesseiros, com o virado do lençol por cima da ponta. */
+/** Edredom do pé da cama até perto dos travesseiros, com o virado do lençol por cima da ponta. As malhas são dados prontos. */
 function roupaDeCama(): Corpo[] {
-  return FAIXAS.flatMap(([s, largura, faixa]) => {
+  return FAIXAS.flatMap(([s, faixa]) => {
     const quando = `colcha && ${faixa}`;
-    const edredom = malhaEdredom({ largura: largura - 0.016, comprimento: 1.376, queda: 0.212, espessura: 0.013, raio: 0.06, dobra: 0.026, caiNoPe: true });
-    const virado = malhaEdredom({ largura, comprimento: 0.262, queda: 0.18, espessura: 0.007, raio: 0.068, dobra: 0.026, caiNoPe: false, inicio: 1.128 });
+    const malha = (m: { faces: number[][]; vertices: Record<'S' | 'C' | 'K', number[]> }): MalhaControle => ({ faces: m.faces, vertices: m.vertices[s] });
     return [
-      corpoSimulado(`colcha${s}`, 'Edredom', { largura: 'L - 16', profundidade: 'P - 560', altura: `${QUEDA} + 42` }, edredom, {
-        quando, material: 'acabColcha', quadro: { origem: ['8', '4', `zEst + hColchao - ${QUEDA} - 8`] },
+      corpoSimulado(`colcha${s}`, 'Edredom', { largura: `L + ${2 * SOBRA}`, profundidade: 'P - 536', altura: `${QUEDA} + 42` }, malha(MALHAS.edredom), {
+        quando, material: 'acabColcha', quadro: { origem: [`-${SOBRA}`, `-${SOBRA - 4}`, `zEst + hColchao - ${QUEDA} - 8`] },
       }),
-      corpoSimulado(`virado${s}`, 'Virado do lençol', { largura: 'L', profundidade: '(P - 560) * 0.19', altura: `${QUEDA} + 2` }, virado, {
-        quando, material: 'acabTrav', quadro: { origem: ['0', '4 + (P - 560) * 0.82', `zEst + hColchao - ${QUEDA} + 40`] },
+      corpoSimulado(`virado${s}`, 'Virado do lençol', { largura: `L + ${2 * SOBRA + 14}`, profundidade: '(P - 560) * 0.19', altura: `${QUEDA} + 2` }, malha(MALHAS.virado), {
+        quando, material: 'acabTrav', quadro: { origem: [`-${SOBRA + 7}`, '4 + (P - 560) * 0.82', `zEst + hColchao - ${QUEDA} + 40`] },
       }),
     ];
   });
@@ -133,7 +134,7 @@ const CAMA: Familia = nova({
   pecas: [...pecasDe(madCama), bloco('colchao', 'Colchão', '0', '0', 'zEst', 'L', 'P - 60', 'hColchao', COLCHAO, { papel: 'bloco' })],
   corpos: [
     ...corposDe(madCama),
-    ...corpoColchao('colchaoCorpo', '52', '52', 'zEst', 'L - 104', 'P - 115', 'hColchao'),
+    ...corpoColchao('colchaoCorpo', '4', '4', 'zEst', 'L - 8', 'P - 66', 'hColchao'),
     ...roupaDeCama(),
     travesseiros('travesseiro', 'L / 2', 'P - 60', 'zEst + hColchao', 'wTrav', 'nTrav'),
   ],
