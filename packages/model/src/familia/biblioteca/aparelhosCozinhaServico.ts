@@ -3,7 +3,9 @@ import type { Ponto3 } from '../tiposCorpo.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { DominioLigacao, FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
 import type { ClasseIfc, Simbolo2D } from '../tiposRepresentacao.ts';
-import { corposMaquinaLavar, corposPiaCozinha, corposTanqueLavar, simboloComMascara } from './mepCorposLoucas.ts';
+import { corposPiaCozinha, corposTanqueLavar, simboloComMascara } from './mepCorposLoucas.ts';
+import { corposMaquinaLavar } from './eletroLavanderia.ts';
+import { acabamentoEletro } from './eletroFormas.ts';
 import { simboloPiaCozinhaPlanta, simboloTanqueLavarPlanta } from './mepSimbolosSanitaria.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, derivado, nova, placaX, placaY } from './novosApoio.ts';
 
@@ -149,6 +151,7 @@ export const FAMILIA_MAQUINA_LAVAR_ROUPA: Familia = comMep(
       comprimento('A', 'Altura', 850, 800, 900, 10), // CONFERIR: valor típico de mercado (conferir)
       comprimento('hAF', 'Altura do ponto de água fria', 600, 0, 1500, 10), // CONFERIR: valor típico de mercado (conferir)
       comprimento('hEsg', 'Altura do ponto de esgoto', 900, 0, 1500, 10), // CONFERIR: valor típico de mercado (conferir)
+      acabamentoEletro(),
       derivado('dP', 'Diâmetro da porta', 'min(L, A) * 0.55'),
     ],
     pecas: [

@@ -1,5 +1,8 @@
 import type { Familia } from '../tipos.ts';
 import { bloco, chapaZ, comprimento, derivado, enumerado, nova, placaX, placaY } from './novosApoio.ts';
+import { corposEvaporadora, simbolosEvaporadora } from './climatizacaoSplit.ts';
+import { corposCoifa, simbolosCoifa } from './eletroFornoCoifa.ts';
+import { acabamentoEletro, comForma, INOX } from './eletroFormas.ts';
 
 /*
  * Equipamentos de ambiente da Biblioteca: coifa de parede (copa trapezoidal e chaminé), ar-condicionado split, televisor com suporte
@@ -11,7 +14,7 @@ const IN = 'mat_metal';
 const EL = 'mat_eletro';
 const PR = 'mat_preto';
 
-export const FAMILIA_COIFA: Familia = nova({
+export const FAMILIA_COIFA: Familia = comForma(nova({
   id: 'fam_coifa',
   nome: 'Coifa de parede',
   categoria: 'equipamento',
@@ -24,6 +27,7 @@ export const FAMILIA_COIFA: Familia = nova({
     comprimento('P', 'Profundidade', 500, 350, 550),
     comprimento('cW', 'Largura da chaminé', 300, 200, 500),
     derivado('hC', 'Altura da copa', 'min(250, A * 0.4)'),
+    acabamentoEletro(INOX),
   ],
   pecas: [
     chapaZ('filtro', 'Filtro de gordura', 'base', '20', '20', '0', 'L - 40', 'P - 40', '8', IN),
@@ -39,9 +43,9 @@ export const FAMILIA_COIFA: Familia = nova({
     { id: 'coifa120', nome: 'Coifa 120 cm (1200 × 520 × 800)', valores: { L: 1200, P: 520, A: 800 } },
   ],
   tipoPadrao: 'coifa90',
-});
+}), corposCoifa(), simbolosCoifa());
 
-export const FAMILIA_AR_SPLIT: Familia = nova({
+export const FAMILIA_AR_SPLIT: Familia = comForma(nova({
   id: 'fam_ar_split',
   nome: 'Ar-condicionado split',
   categoria: 'equipamento',
@@ -66,7 +70,7 @@ export const FAMILIA_AR_SPLIT: Familia = nova({
     { id: 'split24', nome: 'Split 24.000 BTU (1,10 × 0,25 × 0,33 m)', valores: { L: 1100, P: 250, A: 330 } },
   ],
   tipoPadrao: 'split12',
-});
+}), corposEvaporadora('0'), simbolosEvaporadora());
 
 export const FAMILIA_TV: Familia = nova({
   id: 'fam_tv',

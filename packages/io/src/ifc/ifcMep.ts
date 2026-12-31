@@ -187,9 +187,12 @@ const PREDEFINIDO_DA_FAMILIA: Readonly<Record<string, string>> = {
   fam_lava_loucas: 'DISHWASHER',
   fam_maquina_lavar: 'WASHINGMACHINE',
   fam_coifa: 'USERDEFINED',
+  fam_depurador: 'USERDEFINED',
+  fam_secadora: 'TUMBLEDRYER',
   fam_ar_split: 'USERDEFINED',
   fam_tv: 'DISPLAY',
   fam_split_evaporadora: 'USERDEFINED',
+  fam_split_condensadora: 'USERDEFINED',
   // Medição, relógios, som e aterramento.
   fam_medidor: 'ENERGYMETER',
   fam_caixa_medicao: 'USERDEFINED',

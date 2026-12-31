@@ -1,4 +1,5 @@
 import type { Familia } from '../tipos.ts';
+import { CONDENSADORAS } from './hvacCondensadora.ts';
 import { HVAC_DUTOS } from './hvacDutos.ts';
 import { HVAC_TERMINAIS } from './hvacTerminais.ts';
 
@@ -9,4 +10,4 @@ import { HVAC_TERMINAIS } from './hvacTerminais.ts';
  */
 
 /** Famílias de HVAC: dutos (retangular, redondo, duas curvas, redução), difusores, grelha e split. */
-export const HVAC: Familia[] = [...HVAC_DUTOS, ...HVAC_TERMINAIS];
+export const HVAC: Familia[] = [...HVAC_DUTOS, ...HVAC_TERMINAIS, ...CONDENSADORAS];

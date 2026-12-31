@@ -1,6 +1,8 @@
 import type { Familia } from '../tipos.ts';
 import type { Verificacao } from '../tiposRepresentacao.ts';
 import { bloco, comprimento } from './novosApoio.ts';
+import { corposEvaporadora, simbolosEvaporadora } from './climatizacaoSplit.ts';
+import { comForma } from './eletroFormas.ts';
 import { corpoHvac, familiaHvac, ligacaoAr, ligacaoArRedonda, ligacaoRefrigerante, MATERIAL_SPLIT, parametroCapacidade, parametroEspessura, retanguloPlanta } from './hvacApoio.ts';
 
 /*
@@ -98,7 +100,7 @@ export const FAMILIA_GRELHA: Familia = familiaHvac({
 
 // ───────────────────────── split de parede (evaporadora) ─────────────────────────
 
-export const FAMILIA_SPLIT_EVAPORADORA: Familia = familiaHvac({
+export const FAMILIA_SPLIT_EVAPORADORA: Familia = comForma(familiaHvac({
   id: 'fam_split_evaporadora',
   nome: 'Split de parede (evaporadora)',
   categoria: 'equipamento',
@@ -118,14 +120,13 @@ export const FAMILIA_SPLIT_EVAPORADORA: Familia = familiaHvac({
     ligacaoRefrigerante('gas', 'Linha de gás', ['L - 50', 'P', 'hInst + A - 60'], ['0', '1', '0'], '12.7'),
     { ...ligacaoAr('ar', 'Saída de ar (frente)', 'ar_insuflamento', 'saida', ['L / 2', '0', 'hInst'], ['0', '-1', '0'], 'L * 0.8', '40'), propriedades: { capacidade: 'capacidade' } },
   ],
-  simbolos: [{ id: 'planta', nome: 'Planta do split', vistas: ['planta'], plano: 'xy', substituiGeometria: true, primitivos: [retanguloPlanta('0', '0', 'L', 'P')] }],
   tipos: [
     { id: 'btu9000', nome: 'Split parede 9000 BTU (800 × 250 × 190)', valores: { L: 800, A: 250, P: 190, hInst: 1900, capacidade: 9000 } },
     { id: 'btu12000', nome: 'Split parede 12000 BTU (900 × 290 × 200)', valores: { L: 900, A: 290, P: 200, hInst: 1900, capacidade: 12000 } },
     { id: 'btu18000', nome: 'Split parede 18000 BTU (1000 × 320 × 210)', valores: { L: 1000, A: 320, P: 210, hInst: 1900, capacidade: 18000 } },
   ],
   tipoPadrao: 'btu12000',
-});
+}), corposEvaporadora('hInst'), simbolosEvaporadora());
 
 /** Terminais de ar e split da ficha F8. */
 export const HVAC_TERMINAIS: Familia[] = [FAMILIA_DIFUSOR_QUADRADO, FAMILIA_DIFUSOR_REDONDO, FAMILIA_GRELHA, FAMILIA_SPLIT_EVAPORADORA];
