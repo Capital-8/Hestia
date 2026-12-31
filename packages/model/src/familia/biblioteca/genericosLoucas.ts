@@ -1,4 +1,5 @@
 import type { Familia } from '../tipos.ts';
+import { corposBoxAbrir, corposBoxReto, simboloBoxAbrir, simboloBoxReto } from './boxCorpos.ts';
 import { corposCubaRealista, simboloComMascara } from './mepCorposLoucas.ts';
 import { bloco, booleano, chapaZ, comprimento, derivado, enumerado, material, nova, placaX, placaY } from './novosApoio.ts';
 
@@ -211,62 +212,78 @@ export const FAMILIA_BANCADA_CUBA: Familia = nova({
   tipoPadrao: 'bancada120',
 });
 
-export const FAMILIA_BOX_RETO: Familia = nova({
-  id: 'fam_box_reto',
-  nome: 'Box de vidro reto',
-  categoria: 'loucas',
-  descricao: 'Box de banheiro reto: um fixo e uma porta de correr em vidro (incolor por padrão; troque pelo acabamento das portas), com trilhos inferior e superior em alumínio.',
-  parametros: [
-    comprimento('L', 'Largura', 1200, 700, 1800),
-    comprimento('A', 'Altura', 1900, 1800, 2100),
-    comprimento('P', 'Profundidade dos trilhos', 40, 40, 80, 5),
-    comprimento('ev', 'Espessura do vidro', 8, 6, 10, 1),
-  ],
-  pecas: [
-    bloco('trilhoInferior', 'Trilho inferior', '0', '0', '0', 'L', 'P', '20', IN),
-    bloco('trilhoSuperior', 'Trilho superior', '0', '0', 'A - 20', 'L', 'P', '20', IN),
-    placaY('fixo', 'Vidro fixo', 'painel', '0', 'P / 2 - ev - 1', '20', 'L / 2', 'A - 40', 'ev', VI),
-    placaY('porta', 'Porta de correr', 'porta', 'L / 2 - 20', 'P / 2 + 1', '20', 'L / 2 + 20', 'A - 40', 'ev', VI),
-    bloco('puxador', 'Puxador', 'L / 2 - 20', 'P / 2 + 1 + ev', 'A * 0.5', '15', '5', '300', IN),
-  ],
-  ferragens: [{ id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '8' }],
-  tipos: [
-    { id: 'box120', nome: 'Box 1200 × 1900', valores: { L: 1200, A: 1900 } },
-    { id: 'box100', nome: 'Box 1000 × 1900', valores: { L: 1000, A: 1900 } },
-    { id: 'box160', nome: 'Box 1600 × 2000', valores: { L: 1600, A: 2000 } },
-  ],
-  tipoPadrao: 'box120',
-});
+export const FAMILIA_BOX_RETO: Familia = {
+  ...nova({
+    id: 'fam_box_reto',
+    nome: 'Box de vidro reto',
+    categoria: 'loucas',
+    descricao: 'Box de banheiro reto: um fixo e uma porta de correr em vidro (incolor por padrão), com trilho superior em caixa e roldanas por dentro, trilho inferior de dois canais, batentes e puxador dos dois lados.',
+    parametros: [
+      comprimento('L', 'Largura', 1200, 700, 1800),
+      comprimento('A', 'Altura', 1900, 1800, 2100),
+      comprimento('P', 'Profundidade dos trilhos', 40, 40, 80, 5),
+      comprimento('ev', 'Espessura do vidro', 8, 6, 10, 1),
+      material('matVidro', 'Vidro', 'comp_vidro_incolor'),
+      material('matPerfil', 'Perfis de alumínio', 'comp_aluminio'),
+    ],
+    pecas: [
+      bloco('trilhoInferior', 'Trilho inferior', '0', '0', '0', 'L', 'P', '20', 'matPerfil'),
+      bloco('trilhoSuperior', 'Trilho superior', '0', '0', 'A - 20', 'L', 'P', '20', 'matPerfil'),
+      placaY('fixo', 'Vidro fixo', 'painel', '0', 'P / 2 - ev - 1', '20', 'L / 2', 'A - 40', 'ev', 'matVidro'),
+      placaY('porta', 'Porta de correr', 'porta', 'L / 2 - 20', 'P / 2 + 1', '20', 'L / 2 + 20', 'A - 40', 'ev', 'matVidro'),
+      bloco('puxador', 'Puxador', 'L - 70', 'P / 2 + 1 + ev', 'A * 0.5', '15', '5', '300', 'matPerfil'),
+    ],
+    ferragens: [{ id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '8' }],
+    tipos: [
+      { id: 'box120', nome: 'Box 1200 × 1900', valores: { L: 1200, A: 1900 } },
+      { id: 'box100', nome: 'Box 1000 × 1900', valores: { L: 1000, A: 1900 } },
+      { id: 'box160', nome: 'Box 1600 × 2000', valores: { L: 1600, A: 2000 } },
+    ],
+    tipoPadrao: 'box120',
+  }),
+  corpos: corposBoxReto(),
+  corposSubstituemPecas3d: true,
+  simbolos: [simboloBoxReto()],
+  ifc: { classe: 'IFCFURNITURE' },
+};
 
-export const FAMILIA_BOX_CANTO: Familia = nova({
-  id: 'fam_box_canto',
-  nome: 'Box de vidro de canto',
-  categoria: 'loucas',
-  descricao: 'Box de canto em L: porta de abrir e fixo na frente e fixo lateral à direita, em vidro incolor, com trilhos inferior e superior em alumínio. Use M para espelhar.',
-  parametros: [
-    comprimento('L', 'Largura', 900, 700, 1400),
-    comprimento('A', 'Altura', 1900, 1800, 2100),
-    comprimento('P', 'Profundidade', 900, 700, 1400),
-    comprimento('ev', 'Espessura do vidro', 8, 6, 10, 1),
-  ],
-  pecas: [
-    bloco('trilhoFrente', 'Trilho frontal inferior', '0', '0', '0', 'L', '30', '20', IN),
-    bloco('trilhoLateral', 'Trilho lateral inferior', 'L - 30', '30', '0', '30', 'P - 30', '20', IN),
-    bloco('trilhoFrenteSup', 'Trilho frontal superior', '0', '0', 'A - 20', 'L', '30', '20', IN),
-    bloco('trilhoLateralSup', 'Trilho lateral superior', 'L - 30', '30', 'A - 20', '30', 'P - 30', '20', IN),
-    placaY('porta', 'Porta de abrir', 'porta', '0', '10', '20', 'L * 0.5', 'A - 40', 'ev', VI),
-    placaY('fixoFrente', 'Fixo frontal', 'painel', 'L * 0.5', '10', '20', 'L * 0.5', 'A - 40', 'ev', VI),
-    placaX('fixoLateral', 'Fixo lateral', 'painel', 'L - 30 + 10', '30', '20', 'P - 30', 'A - 40', 'ev', VI),
-    bloco('puxador', 'Puxador', 'L * 0.5 - 40', '0', 'A * 0.5', '15', '10', '300', IN),
-  ],
-  ferragens: [{ id: 'dobradica', nome: 'Dobradiça 35 mm', quantidade: '(A - 40) <= 900 ? 2 : ((A - 40) <= 1600 ? 3 : ((A - 40) <= 2200 ? 4 : 5))' }],
-  tipos: [
-    { id: 'canto90', nome: 'Box de canto 900 × 900', valores: { L: 900, P: 900 } },
-    { id: 'canto120', nome: 'Box de canto 1200 × 900', valores: { L: 1200, P: 900 } },
-    { id: 'canto80', nome: 'Box de canto 800 × 800', valores: { L: 800, P: 800 } },
-  ],
-  tipoPadrao: 'canto90',
-});
+export const FAMILIA_BOX_CANTO: Familia = {
+  ...nova({
+    id: 'fam_box_canto',
+    nome: 'Box de vidro de canto',
+    categoria: 'loucas',
+    descricao: 'Box de canto em L: porta de abrir e fixo na frente e fixo lateral à direita, em vidro incolor, com dobradiças de vidro e parede, vedação magnética, perfis U no piso e barra de travamento no topo. Use M para espelhar.',
+    parametros: [
+      comprimento('L', 'Largura', 900, 700, 1400),
+      comprimento('A', 'Altura', 1900, 1800, 2100),
+      comprimento('P', 'Profundidade', 900, 700, 1400),
+      comprimento('ev', 'Espessura do vidro', 8, 6, 10, 1),
+      material('matVidro', 'Vidro', 'comp_vidro_incolor'),
+      material('matPerfil', 'Perfis de alumínio', 'comp_aluminio'),
+    ],
+    pecas: [
+      bloco('trilhoFrente', 'Trilho frontal inferior', '0', '0', '0', 'L', '30', '20', 'matPerfil'),
+      bloco('trilhoLateral', 'Trilho lateral inferior', 'L - 30', '30', '0', '30', 'P - 30', '20', 'matPerfil'),
+      bloco('trilhoFrenteSup', 'Trilho frontal superior', '0', '0', 'A - 20', 'L', '30', '20', 'matPerfil'),
+      bloco('trilhoLateralSup', 'Trilho lateral superior', 'L - 30', '30', 'A - 20', '30', 'P - 30', '20', 'matPerfil'),
+      placaY('porta', 'Porta de abrir', 'porta', '0', '10', '20', 'L * 0.5', 'A - 40', 'ev', 'matVidro'),
+      placaY('fixoFrente', 'Fixo frontal', 'painel', 'L * 0.5', '10', '20', 'L * 0.5', 'A - 40', 'ev', 'matVidro'),
+      placaX('fixoLateral', 'Fixo lateral', 'painel', 'L - 30 + 10', '30', '20', 'P - 30', 'A - 40', 'ev', 'matVidro'),
+      bloco('puxador', 'Puxador', 'L * 0.5 - 40', '0', 'A * 0.5', '15', '10', '300', 'matPerfil'),
+    ],
+    ferragens: [{ id: 'dobradica', nome: 'Dobradiça 35 mm', quantidade: '(A - 40) <= 900 ? 2 : ((A - 40) <= 1600 ? 3 : ((A - 40) <= 2200 ? 4 : 5))' }],
+    tipos: [
+      { id: 'canto90', nome: 'Box de canto 900 × 900', valores: { L: 900, P: 900 } },
+      { id: 'canto120', nome: 'Box de canto 1200 × 900', valores: { L: 1200, P: 900 } },
+      { id: 'canto80', nome: 'Box de canto 800 × 800', valores: { L: 800, P: 800 } },
+    ],
+    tipoPadrao: 'canto90',
+  }),
+  corpos: corposBoxAbrir(),
+  corposSubstituemPecas3d: true,
+  simbolos: [simboloBoxAbrir()],
+  ifc: { classe: 'IFCFURNITURE' },
+};
 
 export const FAMILIA_PRATELEIRA_BANHEIRO: Familia = nova({
   id: 'fam_prateleira_banheiro',

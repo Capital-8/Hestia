@@ -36,6 +36,7 @@ import { QUADROS_ELETRICOS } from './quadroDistribuicao.ts';
 import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
 import { APARELHOS_BANHO } from './aparelhosBanho.ts';
 import { BANHEIRAS } from './banhoBanheiras.ts';
+import { ACESSORIOS_BANHEIRO } from './acessoriosBanheiro.ts';
 import { DUCHAS } from './banhoDucha.ts';
 import { LOUCAS_SANITARIAS } from './loucasSanitarias.ts';
 import { RESERVATORIO_PRUMADAS } from './reservatorioPrumadas.ts';
@@ -94,7 +95,7 @@ export { DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM, corposDoInteriorQuadroConfigurave
 export { PECAS_ELETRICAS };
 export { PECAS_ELETRICAS_MODULOS };
 export { INTERRUPTORES_SIMPLES_031 };
-export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO];
+export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO, ...ACESSORIOS_BANHEIRO];
 
 /*
  * Biblioteca MEP (ficha F1b): famílias de instalações (hoje, a tubulação de esgoto e as conexões). Separada de BIBLIOTECA_BASE,

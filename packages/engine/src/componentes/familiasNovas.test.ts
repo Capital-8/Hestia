@@ -274,7 +274,7 @@ describe('famílias novas: categorias da paleta', () => {
     // Mais 2 espreguiçadeiras; mais a churrasqueira e 2 adegas; mais o box de vidro.
     expect(cont.mobiliario).toBe(32);
     expect(cont.equipamento).toBe(19);
-    // 10 = 7 de antes + 3 de exemplo por disciplina (ficha 3.4b: vaso sanitário, lavatório e ralo).
-    expect(cont.loucas).toBe(11);
+    // 10 = 7 de antes + 3 de exemplo por disciplina (ficha 3.4b: vaso sanitário, lavatório e ralo). Mais a papeleira.
+    expect(cont.loucas).toBe(12);
   });
 });
