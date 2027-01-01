@@ -10,13 +10,16 @@ import {
   PAPEIS_CORPO,
   ROTULO_FORMA,
   ROTULO_PAPEL,
+  ROTULO_VEIO,
   ROTULO_VISTA,
   TIPOS_FORMA,
+  VEIOS_CORPO,
   VISTAS_CORPO,
   executarCorpo,
   quadroComEixo,
   selecionarCorpo,
   type TipoForma,
+  type VeioCorpo,
 } from './familiaCorpo.ts';
 import { useFamilia } from './familiaStore.ts';
 import { converterCorpo } from './malhaEditorEstado.ts';
@@ -170,6 +173,14 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
         <CampoCorpo key={`quando:${corpo.quando ?? ''}`} id={`fcn-${corpo.id}-quando`} rotulo={t('fam_corpo_quando')} valor={corpo.quando ?? ''} opcional gravar={(texto) => aplicar('Editar condição', { quando: texto.trim() === '' ? undefined : texto })} />
         <FamiliaCorpoMaterial key={`sel-material:${corpo.material ?? ''}`} corpo={corpo} movel={ehCategoriaDeMovel(familia.categoria)} aplicar={(material) => aplicar('Editar material', { material })} />
         <CampoCorpo key={`material:${corpo.material ?? ''}`} id={`fcn-${corpo.id}-material`} rotulo={t('fam_corpo_material')} valor={corpo.material ?? ''} opcional formula={false} gravar={(texto) => aplicar('Editar material', { material: texto.trim() === '' ? undefined : texto })} />
+        <div className="fam-row" title={t('fam_corpo_veio_dica')}><label htmlFor={`fcn-${corpo.id}-veio`}>{t('fam_corpo_veio')}</label>
+          <Lista
+            id={`fcn-${corpo.id}-veio`}
+            value={corpo.variarVeio ?? ''}
+            opcoes={[{ valor: '', rotulo: t('fam_corpo_veio_padrao') }, ...VEIOS_CORPO.map((v) => ({ valor: v, rotulo: t(ROTULO_VEIO[v]) }))]}
+            onChange={(v) => setErro(aplicar('Mudar o veio', { variarVeio: v === '' ? undefined : (v as VeioCorpo) }))}
+          />
+        </div>
       </div>
 
       <div className="fam-grp">

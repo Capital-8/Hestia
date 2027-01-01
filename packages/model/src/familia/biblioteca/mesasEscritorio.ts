@@ -6,7 +6,7 @@ import { MAD_BASE } from './mesasBases.ts';
 import { corposDoTampo, parametroAcabTampo } from './mesasTampo.ts';
 import { corposDe, madeira, pecasDe, veioEmPe, type PecaDeMadeira } from './moveisMadeira.ts';
 import { simboloPlantaMovel } from './moveisSimbolos.ts';
-import { bloco, chapaZ, comprimento, derivado, enumerado, ESP_TAMPO, FITA_PVC, MATERIAL_TAMPO, nova, TIPOS_TAMPO } from './novosApoio.ts';
+import { bloco, chapaZ, comprimento, derivado, enumerado, ESP_TAMPO, fitaDoTampo, MATERIAL_TAMPO, nova, TIPOS_TAMPO } from './novosApoio.ts';
 
 /*
  * Mesas de escritório com forma própria: em L (aqui) e com gaveteiro (`mesaGaveteiro.ts`). A mesa em L é montada como na
@@ -47,7 +47,7 @@ const partes: PecaDeMadeira[] = [
 
 const CONTORNO: Array<[string, string]> = [['0', '0'], ['L', '0'], ['L', 'P'], ['L - wR', 'P'], ['L - wR', 'dP'], ['0', 'dP']];
 const tampos = TIPOS_TAMPO.map(([t]) => chapaZ(`tampo_${t}`, `Tampo em L (${t})`, 'tampo', '0', '0', 'hB', 'L', 'P', 'espT', MATERIAL_TAMPO[t]!, {
-  quando: `tipoTampo == "${t}"`, contorno: { tipo: 'poligono', pontos: CONTORNO }, fita: { n: FITA_PVC }, veio: 'a',
+  quando: `tipoTampo == "${t}"`, contorno: { tipo: 'poligono', pontos: CONTORNO }, ...fitaDoTampo(t), veio: 'a',
 }));
 
 const EM_L: Familia = nova({

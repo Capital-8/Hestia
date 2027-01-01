@@ -16,6 +16,8 @@ import {
 import { conectoresDe } from './conectores.ts';
 import { comEscolhas } from './escolhas.ts';
 
+import { FITA_PVC } from './geralApoio.ts';
+
 export { booleano, chapa, comprimento, derivado, material, FITA_PVC } from './geralApoio.ts';
 
 /*
@@ -113,6 +115,8 @@ export function inteiro(id: string, nome: string, padrao: number, min: number, m
 
 export const TIPOS_TAMPO: ReadonlyArray<readonly [string, string]> = [['madeira', 'Madeira'], ['vidro', 'Vidro'], ['marmore', 'Mármore'], ['quartzo', 'Quartzo']];
 export const MATERIAL_TAMPO: Readonly<Record<string, string>> = { madeira: 'mat_tampo', vidro: 'mat_vidro_incolor', marmore: 'mat_marmore', quartzo: 'mat_quartzo' };
+/** Fita do tampo: só a chapa de madeira leva, e em toda a volta, porque as quatro bordas aparecem; vidro e pedra não levam. */
+export const fitaDoTampo = (tipo: string): Pick<Peca, 'fita'> => (tipo === 'madeira' ? { fita: { n: FITA_PVC, s: FITA_PVC, l: FITA_PVC, o: FITA_PVC } } : {});
 /** Espessura do tampo por tipo (mm): madeira 30, vidro 12, mármore e quartzo 20. */
 export const ESP_TAMPO = 'tipoTampo == "vidro" ? 12 : (tipoTampo == "madeira" ? 30 : 20)';
 

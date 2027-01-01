@@ -70,6 +70,16 @@ export const ROTULO_PAPEL: Readonly<Record<PapelCorpo, ChaveI18n>> = {
   visor: 'fam_corpo_papel_visor',
 };
 
+/** Direção do desenho da madeira no corpo; vazio = o padrão do material. */
+export type VeioCorpo = NonNullable<Corpo['variarVeio']>;
+
+export const VEIOS_CORPO: readonly VeioCorpo[] = ['cruzado', 'tabuas'];
+
+export const ROTULO_VEIO: Readonly<Record<VeioCorpo, ChaveI18n>> = {
+  cruzado: 'fam_corpo_veio_cruzado',
+  tabuas: 'fam_corpo_veio_tabuas',
+};
+
 export const VISTAS_CORPO: readonly VistaCorpo[] = ['planta', 'corte', 'elevacao', '3d'];
 
 export const ROTULO_VISTA: Readonly<Record<VistaCorpo, ChaveI18n>> = {
@@ -179,11 +189,24 @@ export function pontosParaTexto(pontos: readonly Ponto2[]): string {
   return pontos.map((p) => `${p[0]}, ${p[1]}`).join('; ');
 }
 
+/** Separa o texto no sinal, sem cortar o que está dentro de parênteses: `min(90, hB), 0` tem duas partes, não três. */
+function separarFora(texto: string, sinal: ',' | ';'): string[] {
+  const partes = [''];
+  let abertos = 0;
+  for (const letra of texto) {
+    if (letra === '(') abertos += 1;
+    else if (letra === ')') abertos = Math.max(0, abertos - 1);
+    if (letra === sinal && abertos === 0) partes.push('');
+    else partes[partes.length - 1] += letra;
+  }
+  return partes;
+}
+
 /** Lê "x, y; x, y" de volta. Devolve os pontos ou o motivo em português (um ponto precisa de exatamente duas partes não vazias). */
 export function textoParaPontos(texto: string): Ponto2[] | string {
   const pontos: Ponto2[] = [];
-  for (const bruto of texto.split(';')) {
-    const partes = bruto.split(',').map((p) => p.trim());
+  for (const bruto of separarFora(texto, ';')) {
+    const partes = separarFora(bruto, ',').map((p) => p.trim());
     if (partes.length !== 2 || partes[0] === '' || partes[1] === '') return 'cada ponto precisa de dois valores: x, y';
     pontos.push([partes[0] ?? '0', partes[1] ?? '0']);
   }

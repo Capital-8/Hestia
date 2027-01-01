@@ -1,4 +1,4 @@
-import { adicionarCorpo, criarCorpoPadrao, definirPerfil, definirRaio, FAMILIA_ARMARIO, type Familia } from '@hestia/model';
+import { adicionarCorpo, criarCorpoPadrao, definirPerfil, definirRaio, FAMILIA_ARMARIO, familiaDaBiblioteca, type Familia } from '@hestia/model';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   TIPOS_PERFIL,
@@ -49,6 +49,24 @@ describe('pontos do polígono em texto', () => {
 
   it('recusa um ponto sem as duas partes, com motivo em português', () => {
     expect(textoParaPontos('1; 2, 3')).toBe('cada ponto precisa de dois valores: x, y');
+  });
+
+  it('aceita fórmula com vírgula dentro de função e volta ao mesmo texto', () => {
+    const texto = 'P / 2 - min(90, hB * 0.14), 0; clamp(P * 0.5, 200, max(300, P)), hB';
+    const pontos = textoParaPontos(texto);
+    expect(pontos).toEqual([['P / 2 - min(90, hB * 0.14)', '0'], ['clamp(P * 0.5, 200, max(300, P))', 'hB']]);
+    expect(typeof pontos === 'string' ? '' : pontosParaTexto(pontos)).toBe(texto);
+    expect(textoParaPontos('min(1, 2); 3, 4')).toBe('cada ponto precisa de dois valores: x, y');
+  });
+
+  it('os painéis da mesa com cadeiras são regravados iguais pelo campo de pontos', () => {
+    const corpos = (familiaDaBiblioteca('fam_mesa_cadeiras')?.corpos ?? []).filter((c) => /^mesa_(cav|trap)[ED]Corpo$/.test(c.id));
+    expect(corpos).toHaveLength(4);
+    for (const c of corpos) {
+      const perfil = c.forma.tipo === 'extrusao' ? c.forma.perfil : undefined;
+      if (perfil?.tipo !== 'poligono') throw new Error(`${c.id}: esperava polígono`);
+      expect(textoParaPontos(pontosParaTexto(perfil.pontos))).toEqual(perfil.pontos);
+    }
   });
 });
 

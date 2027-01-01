@@ -8,7 +8,7 @@ import {
 } from './moveisChapa.ts';
 import { corposDe, madeira, pecasDe, veioEmPe, type PecaDeMadeira } from './moveisMadeira.ts';
 import { linha, simboloPlantaMovel } from './moveisSimbolos.ts';
-import { bloco, chapa, chapaZ, comprimento, derivado, enumerado, FITA_PVC, inteiro, MATERIAL_TAMPO, nova, TIPOS_TAMPO } from './novosApoio.ts';
+import { bloco, chapa, chapaZ, comprimento, derivado, enumerado, FITA_PVC, fitaDoTampo, inteiro, MATERIAL_TAMPO, nova, TIPOS_TAMPO } from './novosApoio.ts';
 
 /*
  * Aparador da Biblioteca, montado como na marcenaria: caixa de chapa com fundo em canal e divisões, portas sobrepostas com
@@ -110,7 +110,7 @@ const BASE: Familia = nova({
   ],
   pecas: [
     ...TIPOS_TAMPO.map(([t]) => chapaZ(`tampo_${t}`, `Tampo (${t})`, 'tampo', '0', '0', 'A - espT', 'L', 'P', 'espT', MATERIAL_TAMPO[t]!, {
-      quando: `tipoTampo == "${t}"`, fita: { n: FITA_PVC, s: FITA_PVC, l: FITA_PVC, o: FITA_PVC }, veio: 'a',
+      quando: `tipoTampo == "${t}"`, ...fitaDoTampo(t), veio: 'a',
     })),
     ...pecasDe(partes),
   ],

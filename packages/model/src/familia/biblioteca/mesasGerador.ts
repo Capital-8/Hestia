@@ -7,7 +7,7 @@ import { corposDoTampo, parametroAcabTampo } from './mesasTampo.ts';
 import { madeira } from './moveisMadeira.ts';
 import { linha, simboloPlantaMovel } from './moveisSimbolos.ts';
 import {
-  chapaZ, comprimento, contornoElipse, contornoOval, derivado, enumerado, ESP_TAMPO, MATERIAL_TAMPO, nova, TIPOS_TAMPO,
+  chapaZ, comprimento, contornoElipse, contornoOval, derivado, enumerado, ESP_TAMPO, fitaDoTampo, MATERIAL_TAMPO, nova, TIPOS_TAMPO,
 } from './novosApoio.ts';
 
 /*
@@ -85,7 +85,7 @@ function tampos(c: ConfigMesa): Peca[] {
       const mat = MATERIAL_TAMPO[tipo]!;
       const q = `tipoTampo == "${tipo}"${multi ? ` && formato == "${f}"` : ''}`;
       const sufixo = multi ? `_${f}` : '';
-      const base: Partial<Peca> = { fita: { n: 'fita_pvc' }, veio: 'a' };
+      const base: Partial<Peca> = { ...fitaDoTampo(tipo), veio: 'a' };
       if (f === 'ret' || f === 'ext') {
         out.push(chapaZ(`tampo_${tipo}${sufixo}`, `Tampo (${tipo})`, 'tampo', 'xo', '0', 'hB', 'L', 'P', 'espT', mat, { ...base, quando: q }));
         if (f === 'ext') out.push(chapaZ(`aba_${tipo}`, `Aba extensível (${tipo})`, 'tampo', '(i - 1) * (xo + L)', '0', 'hB', 'xo', 'P', 'espT', mat, { ...base, quando: `extensao > 0 && ${q}`, repetir: '2' }));

@@ -9,7 +9,7 @@ import {
 import { corposDe, madeira, pecasDe, veioEmPe, type PecaDeMadeira } from './moveisMadeira.ts';
 import { linha, simboloPlantaMovel } from './moveisSimbolos.ts';
 import {
-  bloco, chapa, chapaZ, comprimento, derivado, enumerado, ESP_TAMPO, FITA_PVC, MATERIAL_TAMPO, nova, TIPOS_TAMPO,
+  bloco, chapa, chapaZ, comprimento, derivado, enumerado, ESP_TAMPO, FITA_PVC, fitaDoTampo, MATERIAL_TAMPO, nova, TIPOS_TAMPO,
 } from './novosApoio.ts';
 
 /*
@@ -82,7 +82,7 @@ const quadro: PecaDeMadeira[] = [
 
 const partes = [...caixa, ...gavetas, ...quadro];
 const tampos = TIPOS_TAMPO.map(([t]) => chapaZ(`tampo_${t}`, `Tampo (${t})`, 'tampo', '0', '0', 'hB', 'L', 'P', 'espT', MATERIAL_TAMPO[t]!, {
-  quando: `tipoTampo == "${t}"`, fita: { n: FITA_PVC, s: FITA_PVC, l: FITA_PVC, o: FITA_PVC }, veio: 'a',
+  quando: `tipoTampo == "${t}"`, ...fitaDoTampo(t), veio: 'a',
 }));
 
 const BASE: Familia = nova({

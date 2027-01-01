@@ -1,14 +1,13 @@
 import type { Familia, Parametro } from '../tipos.ts';
-import type { MalhaControle } from '../malhaEditavel.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { Primitivo2D } from '../tiposRepresentacao.ts';
 import { bloco, booleano, comprimento, derivado, nova } from './novosApoio.ts';
 import { acabamento, ALGODAO, comCorposNo3d, MADEIRA, numero, opcao, OPCOES_ESTRUTURA, TECIDO } from './geradoresApoio.ts';
+import { COLCHA_EXTRA_TOPO_MM, COLCHA_MARGEM_MM, simularColcha } from '../estofadoSimulacao.ts';
 import { corpoSimulado, MALHA_TRAVESSEIRO } from './geradoresCama.ts';
 import { caixa } from './geradoresFormas.ts';
 import { corposDe, emPe, madeira, pecasDe, type PecaDeMadeira } from './moveisMadeira.ts';
 import { areaSuave, linha, simboloPlantaMovel } from './moveisSimbolos.ts';
-import MALHAS from './malhas/roupaDeCama.json' with { type: 'json' };
 
 /*
  * Cama e beliche da Biblioteca, montados como na marcenaria: barras laterais e testeiras, sarrafos de apoio, viga central com
@@ -55,25 +54,41 @@ function travesseiros(id: string, xc: string, yCab: string, z: string, w: string
   });
 }
 
-/** Quanto o edredom cai abaixo do topo do colchão. */
-const QUEDA = 'min(190, hColchao - 25)';
-/** Uma malha por faixa de largura, para as dobras e a curva da borda não esticarem da cama de solteiro para a king. */
-const FAIXAS: ReadonlyArray<readonly ['S' | 'C' | 'K', string]> = [['S', 'L <= 1100'], ['C', 'L > 1100 && L <= 1480'], ['K', 'L > 1480']];
+/** Recuo do colchão dentro da base: é onde cabem a grossura e as dobras do edredom. */
+const RECUO = 36;
+/** Onde o edredom acaba, perto dos travesseiros; o virado do lençol cobre a ponta. */
+const FIM_EDREDOM = 'P - 575';
+/** Folga do edredom sobre o colchão, para o pano arredondar na borda sem encostar nele. */
+const FOLGA_EDREDOM = 24;
 
-/** Edredom do pé da cama até perto dos travesseiros, com o virado do lençol por cima da ponta. As malhas são dados prontos. */
+/** Medidas (mm) da colcha de casal, iguais aos campos de "Estofado > Colcha lisa" no criador. */
+export const COLCHA_DA_CAMA = { larguraMm: 1346, profundidadeMm: 1348, alturaColchaoMm: 250, quedaCm: 20, semente: 5, limiteTriangulos: 2000 };
+const MALHA_EDREDOM = simularColcha({
+  larguraM: COLCHA_DA_CAMA.larguraMm / 1000, profundidadeM: COLCHA_DA_CAMA.profundidadeMm / 1000, alturaColchaoM: COLCHA_DA_CAMA.alturaColchaoMm / 1000,
+  quedaM: COLCHA_DA_CAMA.quedaCm / 100, dobraCabeca: false, semente: COLCHA_DA_CAMA.semente, limiteTriangulos: COLCHA_DA_CAMA.limiteTriangulos,
+});
+
+/**
+ * Edredom e virado do lençol feitos com o que o criador tem: o edredom é a colcha do gerador de estofado, com a subdivisão que
+ * amacia as bordas, e o virado é uma faixa de tecido que sobe por um lado, atravessa a cama e desce pelo outro (varredura).
+ */
 function roupaDeCama(): Corpo[] {
-  return FAIXAS.flatMap(([s, faixa]) => {
-    const quando = `colcha && ${faixa}`;
-    const malha = (m: { faces: number[][]; vertices: Record<'S' | 'C' | 'K', number[]> }): MalhaControle => ({ faces: m.faces, vertices: m.vertices[s] });
-    return [
-      corpoSimulado(`colcha${s}`, 'Edredom', { largura: 'L - 10', profundidade: 'P - 561', altura: `${QUEDA} + 42` }, malha(MALHAS.edredom), {
-        quando, material: 'acabColcha', quadro: { origem: ['5', '5', `zEst + hColchao - ${QUEDA} - 8`] },
-      }),
-      corpoSimulado(`virado${s}`, 'Virado do lençol', { largura: 'L', profundidade: '(P - 560) * 0.19', altura: `${QUEDA} + 2` }, malha(MALHAS.virado), {
-        quando, material: 'acabTrav', quadro: { origem: ['0', '4 + (P - 560) * 0.82', `zEst + hColchao - ${QUEDA} + 40`] },
-      }),
-    ];
-  });
+  const edredom = corpoSimulado('colcha', 'Edredom', {
+    largura: `L - 34 + ${2 * COLCHA_MARGEM_MM}`, profundidade: `${FIM_EDREDOM} - 17 + ${2 * COLCHA_MARGEM_MM}`, altura: `hColchao + ${COLCHA_EXTRA_TOPO_MM + FOLGA_EDREDOM}`,
+  }, MALHA_EDREDOM, { quando: 'colcha', material: 'acabColcha', quadro: { origem: [`17 - ${COLCHA_MARGEM_MM}`, `17 - ${COLCHA_MARGEM_MM}`, 'zEst'] } });
+  if (edredom.forma.tipo === 'malhaEditavel') edredom.forma.subdivisao = 2;
+  const barra = 'zEst + hColchao * 0.2 + 10';
+  const topo = `zEst + hColchao + ${FOLGA_EDREDOM} + 10`;
+  const virado: Corpo = {
+    id: 'virado', nome: 'Virado do lençol', papel: 'estofado', material: 'acabTrav', quando: 'colcha',
+    forma: {
+      tipo: 'varredura',
+      perfil: { tipo: 'retangulo', largura: '5', altura: '270', raioCanto: '2.4' },
+      caminho: { pontos: [['0', '0', barra], ['0', '0', topo], ['L - 5', '0', topo], ['L - 5', '0', barra]], raios: ['45', '45'], segmentosPorCurva: '14' },
+    },
+    quadro: { origem: ['2.5', `${FIM_EDREDOM} - 123`, '0'] },
+  };
+  return [edredom, virado];
 }
 
 // ───────────────────────── cama ─────────────────────────
@@ -133,7 +148,7 @@ const CAMA: Familia = nova({
   pecas: [...pecasDe(madCama), bloco('colchao', 'Colchão', '0', '0', 'zEst', 'L', 'P - 60', 'hColchao', COLCHAO, { papel: 'bloco' })],
   corpos: [
     ...roupaDeCama(),
-    ...corpoColchao('colchaoCorpo', '29', '29', 'zEst', 'L - 58', 'P - 91', 'hColchao'),
+    ...corpoColchao('colchaoCorpo', `${RECUO}`, `${RECUO}`, 'zEst', `L - ${2 * RECUO}`, `P - ${62 + RECUO}`, 'hColchao'),
     travesseiros('travesseiro', 'L / 2', 'P - 60', 'zEst + hColchao', 'wTrav', 'nTrav'),
     ...corposDe(madCama),
   ],
