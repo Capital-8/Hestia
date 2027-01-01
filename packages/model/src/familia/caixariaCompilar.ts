@@ -16,6 +16,7 @@ import {
 } from './caixariaAfim.ts';
 import { aplicarAjustesDePecas } from './caixariaAjustesAplicar.ts';
 import { aplicarAcabamentosDePecas } from './caixariaAcabamento.ts';
+import { comChapaDeProducao } from './caixariaChapas.ts';
 import { compilarPes, ferragemDePes } from './caixariaPesCompilar.ts';
 import { compilarSapata } from './caixariaSapataCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
@@ -369,7 +370,7 @@ export function sincronizarCaixaria(f: Familia): void {
 
   normalizarPreenchimentosDivididos(f.caixaria);
   const { pecas: compiladasBrutas, ferragens: ferragensCompiladas } = compilarCaixaria(f);
-  const compiladas = aplicarAjustesDePecas(compiladasBrutas, f.caixaria.ajustes);
+  const compiladas = comChapaDeProducao(aplicarAjustesDePecas(compiladasBrutas, f.caixaria.ajustes), f);
   const desvinculadas = new Set(f.caixaria.pecasDesvinculadas ?? []);
 
   const existentesDesvinculadas = new Map<string, Peca>();

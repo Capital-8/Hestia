@@ -1,5 +1,6 @@
 import {
   adicionarTipo,
+  atualizarChapasDoMaterial,
   definirValorDeTipo,
   duplicarTipo,
   excluirTipo,
@@ -164,7 +165,11 @@ function CelulaTipo({ tipo, param, registrar }: PropsCelulaTipo): ReactElement {
   const executar = useFamilia((s) => s.executar);
   const { valor, definido } = valorDoTipo(tipo, param);
   const definir = (v: Valor | undefined): boolean =>
-    registrar(executar(`Editar valor de ${param.nome}`, (f) => definirValorDeTipo(f, tipo.id, param.id, v)));
+    registrar(executar(`Editar valor de ${param.nome}`, (f) => {
+      const erro = definirValorDeTipo(f, tipo.id, param.id, v);
+      if (erro === null) atualizarChapasDoMaterial(f, param.id);
+      return erro;
+    }));
   const remover = (): void => { definir(undefined); };
   const x = definido
     ? <button className="fam-dlg-x" title={t('fam_ui_reset_tipo')} aria-label={t('fam_ui_remover_valor', { nome: param.nome, tipo: tipo.nome })} onClick={remover}>×</button>
