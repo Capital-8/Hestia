@@ -10,28 +10,29 @@ const DIANTEIRA: P3 = [0, EIXO_D, ALTURA_EIXO];
 const TRASEIRA: P3 = [0, EIXO_T, ALTURA_EIXO];
 
 /** Seção do pneu (raio, x): banda redonda com dois sulcos, flanco e talão. `l` = meia largura. */
-function pneu(l: number): [number, number][] {
+function pneu(l: number, d: number): [number, number][] {
   const meia: [number, number][] = [[228, l * 0.5], [236, l * 0.72], [252, l * 0.95], [266, l], [281, l * 0.93], [293, l * 0.76], [301.5, l * 0.54], [304.5, l * 0.42], [300.5, l * 0.38], [300.5, l * 0.3], [307.2, l * 0.26], [308.5, l * 0.08]];
-  return [...meia, ...meia.slice().reverse().map(([r, x]): [number, number] => [r, -x])];
+  return [...meia, ...meia.slice().reverse().map(([r, x]): [number, number] => [r, -x])].map(([r, x]): [number, number] => [r! - d, x!]);
 }
 
 /** Aro de liga (raio, x): canal fundo com as duas abas. */
-function aro(l: number): [number, number][] {
+function aro(l: number, d: number): [number, number][] {
   const fora: [number, number][] = [[238, l], [240, l - 3], [229, l - 6], [224, l * 0.45]];
   const dentro: [number, number][] = [[204, l * 0.3], [208, l * 0.62], [220, l - 5], [228, l]];
-  return [...fora, ...fora.slice().reverse().map(([r, x]): [number, number] => [r, -x]), ...dentro.slice().reverse().map(([r, x]): [number, number] => [r, -x]), ...dentro];
+  return [...fora, ...fora.slice().reverse().map(([r, x]): [number, number] => [r, -x]), ...dentro.slice().reverse().map(([r, x]): [number, number] => [r, -x]), ...dentro].map(([r, x]): [number, number] => [r! - d, x!]);
 }
 
-function roda(s: string, nome: string, em: P3, lPneu: number, lAro: number, lCubo: number): Corpo[] {
+/** Roda completa. `d` = quanto o raio fica abaixo do da roda de 18" (308,5 mm); `raios` = número de raios da liga. */
+export function roda(s: string, nome: string, em: P3, lPneu: number, lAro: number, lCubo: number, d = 0, raios = 6): Corpo[] {
   const [, y, z] = em;
   return [
-    torneado(`pneu${s}`, `Pneu ${nome}`, pneu(lPneu), em, PNEU, {}, 56),
-    torneado(`aro${s}`, `Aro da roda ${nome}`, aro(lAro), em, RODA, {}, 44),
+    torneado(`pneu${s}`, `Pneu ${nome}`, pneu(lPneu, d), em, PNEU, {}, 56),
+    torneado(`aro${s}`, `Aro da roda ${nome}`, aro(lAro, d), em, RODA, {}, 44),
     torneado(`cubo${s}`, `Cubo da roda ${nome}`, [[9, -lCubo], [30, -lCubo], [34, -lCubo + 5], [36, -14], [44, -12], [44, 12], [36, 14], [34, lCubo - 5], [30, lCubo], [9, lCubo]], em, RODA, {}, 24),
     // Raio de liga: mais largo no cubo, afina no meio e abre de novo na raiz do aro.
-    recorte(`raio${s}`, `Raio da roda ${nome}`, [[-25, 30], [25, 30], [16, 70], [11, 130], [11, 168], [17, 190], [34, 206], [-34, 206], [-17, 190], [-11, 168], [-11, 130], [-16, 70]].map(([u, v]): [number, number] => [Number(y) + u!, Number(z) + v!]), -12, 24, RODA,
-      { matriz: { tipo: 'circular', quantidade: '6', eixo: 'x', centro: ['L / 2', String(y), String(z)] } }, { quina: 5 }),
-    eixoX(`bico${s}`, `Bico do pneu ${nome}`, 9, 9, [-4.5, y, Number(z) - 205], PRETO, {}, 8),
+    recorte(`raio${s}`, `Raio da roda ${nome}`, [[-25, 30], [25, 30], [16, 70], [11, 130], [11, 168], [17, 190], [34, 206], [-34, 206], [-17, 190], [-11, 168], [-11, 130], [-16, 70]].map(([u, v]): [number, number] => [Number(y) + u!, Number(z) + (v! <= 30 ? v! : 30 + ((v! - 30) * (176 - d)) / 176)]), -12, 24, RODA,
+      { matriz: { tipo: 'circular', quantidade: String(raios), eixo: 'x', centro: ['L / 2', String(y), String(z)] } }, { quina: 5 }),
+    eixoX(`bico${s}`, `Bico do pneu ${nome}`, 9, 9, [-4.5, y, Number(z) - 205 + d], PRETO, {}, 8),
   ];
 }
 
@@ -78,11 +79,17 @@ function corrente(d: number, ondula: number): [string, string][] {
 }
 
 /** Furos do disco de freio em duas voltas desencontradas. */
-const FUROS_DISCO = Array.from({ length: 24 }, (_, k) => {
+const furosDisco = (r0: number): { tipo: 'circulo'; centro: [string, string]; diametro: string; segmentos: string }[] => Array.from({ length: 24 }, (_, k) => {
   const a = (2 * Math.PI * k) / 24;
-  const r = k % 2 === 0 ? 110 : 96;
+  const r = k % 2 === 0 ? r0 - 10 : r0 - 24;
   return { tipo: 'circulo' as const, centro: [(r * Math.cos(a)).toFixed(2), (r * Math.sin(a)).toFixed(2)] as [string, string], diametro: '8', segmentos: '8' }; // units-ok: coordenada de fórmula em mm
 });
+
+/** Disco de freio perfurado de diâmetro `d`, com 4 mm. */
+export const disco = (d: number, em: P3): Corpo => peca('disco', `Disco de freio Ø ${d}`, 'corpo', {
+  tipo: 'extrusao', comprimento: '4',
+  perfil: { tipo: 'contorno', externo: { tipo: 'circulo', diametro: String(d), segmentos: '56' }, furos: [{ tipo: 'circulo', diametro: String(d - 74), segmentos: '40' }, ...furosDisco(d / 2)] },
+}, em, ACO, LATERAL);
 
 const X_DISCO = -62;
 const X_CORRENTE = 74;
@@ -93,7 +100,7 @@ export const CORPOS_RODAS: Corpo[] = [
   eixoX('eixoD', 'Eixo dianteiro', 15, 232, [-116, EIXO_D, ALTURA_EIXO], ACO, {}, 12),
   eixoX('eixoT', 'Eixo traseiro', 17, 276, [-138, EIXO_T, ALTURA_EIXO], ACO, {}, 12),
   // Freio dianteiro, do lado direito.
-  peca('disco', 'Disco de freio Ø 240', 'corpo', { tipo: 'extrusao', comprimento: '4', perfil: { tipo: 'contorno', externo: { tipo: 'circulo', diametro: '240', segmentos: '56' }, furos: [{ tipo: 'circulo', diametro: '166', segmentos: '40' }, ...FUROS_DISCO] } }, [X_DISCO, EIXO_D, ALTURA_EIXO], ACO, LATERAL),
+  disco(240, [X_DISCO, EIXO_D, ALTURA_EIXO]),
   torneado('aranhaDisco', 'Fixação do disco no cubo', [[9, 2], [84, 2], [84, 5], [46, 7], [40, 16], [9, 16]], [X_DISCO, EIXO_D, ALTURA_EIXO], PRETO, {}, 24),
   ...[0, 1].map((k) => caixa(`pinca${k}`, k === 0 ? 'Pinça de freio' : 'Suporte da pinça', k === 0 ? 46 : 26, k === 0 ? 44 : 78, k === 0 ? 92 : 30, noGarfo(-64, k === 0 ? 62 : 92, k === 0 ? 82 : 44), k === 0 ? ALUMINIO : FUNDIDO, GIRO_GARFO, {}, 8, 5)),
   // Freio traseiro a tambor, do lado direito, com o espelho e a alavanca.

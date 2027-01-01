@@ -5,7 +5,8 @@ import { CORPOS_CHASSI } from './motoChassi.ts';
 import { CORPOS_MOTOR } from './motoMotor.ts';
 import { CORPOS_RODAS } from './motoRodas.ts';
 import { bloco, comprimento, nova } from './novosApoio.ts';
-import { simbolosMoto } from './motoSimbolo.ts';
+import { CORPOS_SCOOTER } from './motoScooter.ts';
+import { simbolosMoto, simbolosScooter } from './motoSimbolo.ts';
 
 /*
  * Moto urbana ("street") de 150 a 160 cc, comprada pronta, para garagem, estacionamento e fachada. Desenho próprio e genérico, sem
@@ -29,6 +30,8 @@ const CORES: ReadonlyArray<readonly [string, string]> = [
   ['comp_pintura_prata', 'Prata'], ['comp_pintura_cinza', 'Cinza'], ['comp_pintura_azul', 'Azul'],
 ];
 
+const RODAS: ReadonlyArray<readonly [string, string]> = [['comp_aco_preto_fosco', 'Preta'], ['comp_aluminio', 'Alumínio']];
+
 export const FAMILIA_MOTO: Familia = {
   ...nova({
     id: 'fam_moto',
@@ -37,7 +40,7 @@ export const FAMILIA_MOTO: Familia = {
     descricao: 'Motocicleta urbana de 150 a 160 cc, comprada pronta, para garagem, estacionamento e fachada: quadro em berço, garfo telescópico, rodas de liga de 18 polegadas, motor monocilíndrico, banco em dois níveis e cavalete lateral aberto. Sem marca; a pintura e a cor das rodas são escolhidas por parâmetro.',
     parametros: [
       opcao('cor', 'Cor da pintura', 'comp_pintura_vermelha', CORES),
-      opcao('corRoda', 'Cor das rodas', 'comp_aco_preto_fosco', [['comp_aco_preto_fosco', 'Preta'], ['comp_aluminio', 'Alumínio']]),
+      opcao('corRoda', 'Cor das rodas', 'comp_aco_preto_fosco', RODAS),
       comprimento('L', 'Largura no guidão', 750, 730, 780, 5),
       comprimento('P', 'Comprimento', 2020, 2000, 2050, 5),
       comprimento('A', 'Altura até os espelhos', 1210, 1190, 1240, 5),
@@ -58,4 +61,43 @@ export const FAMILIA_MOTO: Familia = {
   ifc: { classe: 'IFCBUILDINGELEMENTPROXY' },
 };
 
-export const MOTOS: readonly Familia[] = [FAMILIA_MOTO];
+/*
+ * Scooter de 125 cc, comprada pronta, no mesmo padrão da moto (frente em y = 0, em pé, cavalete lateral aberto do lado esquerdo).
+ *
+ * MEDIDAS DE REFERÊNCIA (páginas lidas em 01/01/2027):
+ * - motonline.com.br, Elite 125: 1820 × 700 × 1050 mm, entre-eixos 1315, assento a 745, vão livre 135, pneus 90/90-12 e 100/90-10;
+ * - motoo.com.br, Elite 125 2025: 1,83 m × 70 cm × 1,17 m, assento a 76,5 cm, garfo com 80 mm de curso, um amortecedor atrás, disco e
+ *   tambor; a ficha da fábrica na África do Sul dá 1785 × 694 × 1139 e entre-eixos 1234.
+ * Daí: 1820 × 700, entre-eixos de 1300 (entre as duas fichas), pneus Ø 467 e Ø 434, assento a ~768, guidão a ~1110.
+ *
+ * ESTIMATIVAS, por proporção em foto: garfo a 26°, disco de 190 mm, altura dos espelhos (~1230) e todo o desenho da carroceria.
+ */
+export const FAMILIA_SCOOTER: Familia = {
+  ...nova({
+    id: 'fam_scooter',
+    nome: 'Scooter 125',
+    categoria: 'equipamento',
+    descricao: 'Scooter urbana de 125 cc, comprada pronta, para garagem, estacionamento e fachada: escudo frontal com farol, piso plano, banco em dois níveis, rodas de 12 e 10 polegadas e cavalete lateral aberto. Sem marca; a pintura e a cor das rodas são escolhidas por parâmetro.',
+    parametros: [
+      opcao('cor', 'Cor da pintura', 'comp_pintura_azul', CORES),
+      opcao('corRoda', 'Cor das rodas', 'comp_aco_preto_fosco', RODAS),
+      comprimento('L', 'Largura no guidão', 700, 690, 730, 5),
+      comprimento('P', 'Comprimento', 1820, 1800, 1850, 5),
+      comprimento('A', 'Altura até os espelhos', 1230, 1210, 1260, 5),
+    ],
+    pecas: [{ ...bloco('scooter', 'Scooter 125 (comprada pronta)', '0', '0', '0', 'L', 'P', 'A', 'cor'), detalhe3d: ['grosso'] }],
+    conectores: [],
+    tipos: [
+      { id: 'branca', nome: 'Branca', valores: { cor: 'comp_pintura_branca' } },
+      { id: 'azul', nome: 'Azul', valores: { cor: 'comp_pintura_azul' } },
+      { id: 'cinza', nome: 'Cinza', valores: { cor: 'comp_pintura_cinza' } },
+    ],
+    tipoPadrao: 'azul',
+  }),
+  corpos: CORPOS_SCOOTER,
+  corposSubstituemPecas3d: true,
+  simbolos: simbolosScooter(),
+  ifc: { classe: 'IFCBUILDINGELEMENTPROXY' },
+};
+
+export const MOTOS: readonly Familia[] = [FAMILIA_MOTO, FAMILIA_SCOOTER];

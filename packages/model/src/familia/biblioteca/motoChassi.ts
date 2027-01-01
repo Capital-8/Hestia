@@ -9,21 +9,17 @@ import { ACO, ALTURA_EIXO, ALUMINIO, caixa, casca, circulo, COR, CROMADO, eixoX,
 const MOLA_VOLTAS = 8;
 const MOLA_PASSOS = 6;
 
-/** Hélice da mola do amortecedor, no quadro local (eixo = Z). */
+/** Hélice da mola do amortecedor, no quadro local (eixo = Z); a altura livre é de 196 mm. */
 const helice: [string, string, string][] = Array.from({ length: MOLA_VOLTAS * MOLA_PASSOS + 1 }, (_, k) => {
   const a = (2 * Math.PI * k) / MOLA_PASSOS;
   return [(23 * Math.cos(a)).toFixed(2), (23 * Math.sin(a)).toFixed(2), ((k / (MOLA_VOLTAS * MOLA_PASSOS)) * 196).toFixed(2)]; // units-ok: coordenada de fórmula em mm
 });
 
-// Amortecedor: do pino de baixo, na balança, ao pino de cima, no quadro.
-const AM = { x: 124, y0: 1598, z0: 346, y1: 1436, z1: 664 };
-const AM_ANG = (Math.atan2(AM.y0 - AM.y1, AM.z1 - AM.z0) * 180) / Math.PI;
-const AM_COMP = Math.hypot(AM.y0 - AM.y1, AM.z1 - AM.z0);
-const noAmort = (s: number): P3 => [AM.x, AM.y0 + ((AM.y1 - AM.y0) * s) / AM_COMP, AM.z0 + ((AM.z1 - AM.z0) * s) / AM_COMP];
-const GIRO_AM: P3 = [AM_ANG, 0, 0];
-
-const revolucao = (id: string, nome: string, pontos: readonly (readonly [number, number])[], em: P3, material: string, rot: P3, seg = 18, extra: Partial<Corpo> = {}): Corpo =>
+export const revolucao = (id: string, nome: string, pontos: readonly (readonly [number, number])[], em: P3, material: string, rot: P3, seg = 18, extra: Partial<Corpo> = {}): Corpo =>
   peca(id, nome, 'corpo', { tipo: 'revolucao', angulo: '360', segmentos: String(seg), perfil: { tipo: 'poligono', pontos: pontos.map(([r, h]) => [String(r), String(h)]) } }, em, material, rot, extra);
+
+/** Pinos do amortecedor da moto: na balança e no quadro. */
+const AM: PinosAmortecedor = { x: 124, y0: 1598, z0: 346, y1: 1436, z1: 664 };
 
 const garfo: Corpo[] = [
   // Bainha de alumínio com o retentor em cima e a ponteira do eixo embaixo; o tubo cromado entra nela.
@@ -58,15 +54,23 @@ const balanca: Corpo[] = [
   recorte('abaProtetor', 'Aba do protetor da corrente', [[1200, 402], [1560, 408], [1620, 406], [1600, 380], [1540, 372], [1240, 366], [1200, 376]], 85, 3, PLASTICO),
 ];
 
-const amortecedores: Corpo[] = [
-  revolucao('corpoAmortecedor', 'Corpo do amortecedor', [[0, 20], [14, 20], [17, 24], [17, 52], [27, 56], [27, 62], [15, 64], [15, 150], [9, 152], [9, 270], [27, 272], [27, 284], [20, 290], [20, 330], [0, 330]], noAmort(0), PRETO, GIRO_AM, 18, PAR),
-  peca('mola', 'Mola do amortecedor', 'corpo', { tipo: 'varredura', perfil: circulo(8, 5), caminho: { pontos: helice, suave: true, segmentosPorCurva: '2' } }, noAmort(70), ACO, GIRO_AM, PAR),
-  eixoX('olhalInferior', 'Olhal inferior do amortecedor', 34, 26, [AM.x - 13, AM.y0, AM.z0], PRETO, PAR, 16),
-  eixoX('olhalSuperior', 'Olhal superior do amortecedor', 36, 26, [AM.x - 13, AM.y1, AM.z1], PRETO, PAR, 16),
-  eixoX('porcaSuperior', 'Porca do amortecedor', 22, 9, [AM.x + 13, AM.y1, AM.z1], CROMADO, PAR, 6),
-  eixoX('porcaInferior', 'Porca inferior do amortecedor', 20, 8, [AM.x + 13, AM.y0, AM.z0], CROMADO, PAR, 6),
-  eixoX('pinoInferior', 'Pino inferior do amortecedor', 16, 30, [104, AM.y0, AM.z0], ACO, PAR, 10),
-];
+export interface PinosAmortecedor { x: number; y0: number; z0: number; y1: number; z1: number }
+
+/** Amortecedor com mola helicoidal, do pino de baixo (y0, z0) ao de cima (y1, z1). `extra` = PAR para os dois lados. */
+export function amortecedor({ x, y0, z0, y1, z1 }: PinosAmortecedor, extra: Partial<Corpo>): Corpo[] {
+  const comp = Math.hypot(y0 - y1, z1 - z0);
+  const giroAm: P3 = [(Math.atan2(y0 - y1, z1 - z0) * 180) / Math.PI, 0, 0];
+  const em = (s: number): P3 => [x, y0 + ((y1 - y0) * s) / comp, z0 + ((z1 - z0) * s) / comp];
+  return [
+    revolucao('corpoAmortecedor', 'Corpo do amortecedor', [[0, 20], [14, 20], [17, 24], [17, 52], [27, 56], [27, 62], [15, 64], [15, 150], [9, 152], [9, 270], [27, 272], [27, 284], [20, 290], [20, comp - 20], [0, comp - 20]], em(0), PRETO, giroAm, 18, extra),
+    peca('mola', 'Mola do amortecedor', 'corpo', { tipo: 'varredura', perfil: circulo(8, 5), caminho: { pontos: helice, suave: true, segmentosPorCurva: '2' } }, em(70), ACO, giroAm, extra),
+    eixoX('olhalInferior', 'Olhal inferior do amortecedor', 34, 26, [x - 13, y0, z0], PRETO, extra, 16),
+    eixoX('olhalSuperior', 'Olhal superior do amortecedor', 36, 26, [x - 13, y1, z1], PRETO, extra, 16),
+    eixoX('porcaSuperior', 'Porca do amortecedor', 22, 9, [x + 13, y1, z1], CROMADO, extra, 6),
+    eixoX('porcaInferior', 'Porca inferior do amortecedor', 20, 8, [x + 13, y0, z0], CROMADO, extra, 6),
+    eixoX('pinoInferior', 'Pino inferior do amortecedor', 16, 30, [x - 20, y0, z0], ACO, extra, 10),
+  ];
+}
 
 /** Borracha de pedaleira: barra de cantos redondos com frisos. */
 const pedaleira = (id: string, nome: string, x: number, y: number, z: number, comp: number): Corpo[] => [
@@ -99,4 +103,4 @@ const paraLamas: Corpo[] = [
   recorte('suporteParalama', 'Suporte do para-lama dianteiro', [[368, 566], [408, 578], [446, 560], [462, 520], [446, 494], [424, 500]], 60, 9, PRETO, PAR, { raio: 10 }),
 ];
 
-export const CORPOS_CHASSI: Corpo[] = [...garfo, ...quadro, ...balanca, ...amortecedores, ...comandosPe, ...paraLamas];
+export const CORPOS_CHASSI: Corpo[] = [...garfo, ...quadro, ...balanca, ...amortecedor(AM, PAR), ...comandosPe, ...paraLamas];

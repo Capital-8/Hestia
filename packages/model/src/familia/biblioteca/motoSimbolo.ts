@@ -54,3 +54,36 @@ const internos: Primitivo2D[] = [
 ];
 
 export const simbolosMoto = (): Simbolo2D[] => [simboloPlantaMovel(CONTORNO, internos)];
+
+// ───────── scooter ─────────
+
+const CONTORNO_SCOOTER = silhueta([
+  [16, 3], [34, 14], [50, 36], [62, 80], [66, 212], [86, 226], [140, 300], [186, 380], [206, 448], [190, 486], [188, 560], [178, 720], [164, 840], [160, 1060], [165, 1200],
+  [162, 1340], [150, 1480], [130, 1610], [110, 1690], [90, 1744], [100, 'P - 76'], [100, 'P - 12'],
+]);
+
+const internosScooter: Primitivo2D[] = [
+  // Para-lama, farol no bico do escudo e borda do painel interno.
+  travessia([[62, 80], [36, 54], [14, 48]]),
+  fechada(silhueta([[40, 232], [92, 262], [114, 312], [60, 290]])),
+  travessia([[190, 486], [150, 520], [140, 560]]),
+  // Carenagem do guidão e painel.
+  fechada(silhueta([[50, 500], [92, 514], [132, 560], [144, 604], [134, 642], [104, 656]])),
+  fechada(silhueta([[64, 600], [64, 644]])),
+  // Piso com os frisos, banco em dois níveis e lanterna.
+  ...[-92, 0, 92].map((x): Primitivo2D => fechada(retanguloSuave(em(x - 26), '690', '52', '126', '14'))),
+  fechada(silhueta([[84, 834], [110, 850], [128, 910], [140, 1010], [141, 1110], [132, 1210], [120, 1350], [110, 1480], [92, 1590], [60, 1662]])),
+  travessia([[121, 1340], [60, 1356]]),
+  travessia([[106, 1700], [84, 1748], [40, 1760]]),
+  // Ponteira do escapamento, do lado direito.
+  { tipo: 'polilinha', pontos: [[em(-162), '1330'], [em(-226), '1338'], [em(-232), '1400'], [em(-230), '1650'], [em(-136), '1658']] },
+  ...dosDoisLados((s): Primitivo2D[] => [
+    linha(em(143 * s), '596', ponta(s, 124), '632'),
+    linha(em(140 * s), '622', ponta(s, 124), '656'),
+    fechada([[ponta(s, 124), '626'], [ponta(s, 5), '660'], [ponta(s, 3), '696'], [ponta(s, 124), '662']]),
+    linha(ponta(s, 184), '606', ponta(s, 134), '592'),
+    fechada(retanguloSuave(s === 1 ? 'L - 134' : '8', '576', '126', '30', '14')),
+  ]),
+];
+
+export const simbolosScooter = (): Simbolo2D[] => [simboloPlantaMovel(CONTORNO_SCOOTER, internosScooter)];
