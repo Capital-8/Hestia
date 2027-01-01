@@ -368,17 +368,17 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_escrivan
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_escrivaninha (tipo padrão) 1`] = `"39c52bbdb30299b98958fc9ff92829af8c757dcecdb65c19a397addd0cf0e435"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp40) 1`] = `"25963763effc2ee52f87ea0d36728ab8a10d86c1f310fda1b1e14e001996bfa4"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp40) 1`] = `"ef378861e3e00a5555728bbfde956dbb7bf4be922211aa4c13031da07f1e4880"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp60) 1`] = `"f5fd6d1e84dbf5a7737362e831ee2fb751c65c39cd879889facd72b4d1e3e455"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp60) 1`] = `"466f8af3403863a5a453ce825f86046e64df24d048069d5578d2fc23659b6bc9"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp80) 1`] = `"af36415f5f773a57bb1399dc79e056ccb21b21cce3bb64120e14cc2353d3b2be"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp80) 1`] = `"4cc6c992db3c3c665db71e81a791379e9aa3aeea440717a29270273e07df9dd8"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp100) 1`] = `"47c60823b01849447287102d552d28507f889172e5e852dd814b736e695d6aaf"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp100) 1`] = `"93201040ce7163d0c9162fdfc21aab174fb54dd7b64540de927f609a31bf79ea"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp100n) 1`] = `"e5aea06370a2f7715b96798f9b9c71014f1fe6d12d567efb4d2a3a5aa2eda38c"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo esp100n) 1`] = `"bbde82078cad8dfe5c45d3bba05a599e0831a12ba59e3398848c68d731e11e43"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo padrão) 1`] = `"af36415f5f773a57bb1399dc79e056ccb21b21cce3bb64120e14cc2353d3b2be"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelheira (tipo padrão) 1`] = `"4cc6c992db3c3c665db71e81a791379e9aa3aeea440717a29270273e07df9dd8"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelho_moldura (tipo espelho_corpo) 1`] = `"3b755996c7d25277f4a93036a189dc9ba643a016fad2214d3c11a8ff4eb1774e"`;
 

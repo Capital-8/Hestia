@@ -44,20 +44,22 @@ function prateleiras(): Peca[] {
   return VAOS.flatMap(([s, x0, x1, q]) => {
     const w = `(${x1}) - (${x0})`;
     return [
-      chapaZ(`prat${s}`, 'Prateleira', 'prateleira', x0, `${YC + 10}`, zPrat('esp'), w, `P - ${YC + 16}`, 'esp', 'corpo', { fita: { n: FITA_PVC }, veio: 'a', repetir: 'nPrat', quando: `${TEM_PRAT} && ${q} && tipoPrat == "mdf"` }),
+      chapaZ(`prat${s}`, 'Prateleira', 'prateleira', x0, `${YC + 10}`, zPrat('esp'), w, `P - ${YC + 16}`, 'esp', 'corpo', { fita: { s: FITA_PVC }, veio: 'a', repetir: 'nPrat', quando: `${TEM_PRAT} && ${q} && tipoPrat == "mdf"` }),
       chapaZ(`pratVidro${s}`, 'Prateleira de vidro', 'prateleira', `${x0} + 1`, `${YC + 10}`, zPrat('6'), `${w} - 2`, `P - ${YC + 17}`, '6', VIDRO, { repetir: 'nPrat', quando: `${TEM_PRAT} && ${q} && tipoPrat == "vidro"` }),
     ];
   });
 }
 
-const F = { fita: { n: FITA_PVC }, veio: 'b' as const };
+/** Fita na borda da frente: `o` na chapa em pé de lado, `s` na chapa deitada. */
+const F = { fita: { o: FITA_PVC }, veio: 'b' as const };
+const F_DEITADA = { fita: { s: FITA_PVC }, veio: 'a' as const };
 const F4 = { fita: { n: FITA_PVC, s: FITA_PVC, l: FITA_PVC, o: FITA_PVC }, veio: 'b' as const };
 
 const PECAS_ESPELHEIRA: Peca[] = [
   placaX('latE', 'Lateral esquerda', 'lateral', '0', YC, 'zB', `P - ${YC}`, 'H', 'esp', 'corpo', F),
   placaX('latD', 'Lateral direita', 'lateral', 'L - esp', YC, 'zB', `P - ${YC}`, 'H', 'esp', 'corpo', F),
-  chapaZ('base', 'Base', 'base', 'esp', YC, 'zB', 'L - 2 * esp', `P - ${YC}`, 'esp', 'corpo', { ...F, veio: 'a' }),
-  chapaZ('topo', 'Topo', 'topo', 'esp', YC, 'zB + H - esp', 'L - 2 * esp', `P - ${YC}`, 'esp', 'corpo', { ...F, veio: 'a' }),
+  chapaZ('base', 'Base', 'base', 'esp', YC, 'zB', 'L - 2 * esp', `P - ${YC}`, 'esp', 'corpo', F_DEITADA),
+  chapaZ('topo', 'Topo', 'topo', 'esp', YC, 'zB + H - esp', 'L - 2 * esp', `P - ${YC}`, 'esp', 'corpo', F_DEITADA),
   placaY('fundo', 'Fundo', 'fundo', 'esp', 'P - 6', 'zB + esp', 'L - 2 * esp', 'H - 2 * esp', '6', 'mat_fundo'),
   placaX('divisoria', 'Divisória das portas', 'lateral', '2 * wP - esp / 2', YC, 'zB + esp', `P - ${YC + 6}`, 'H - 2 * esp', 'esp', 'corpo', { ...F, quando: TRES }),
   placaX('divNicho', 'Divisória do nicho', 'lateral', 'W - esp', YC, 'zB + esp', `P - ${YC + 6}`, 'H - 2 * esp', 'esp', 'corpo', { ...F, quando: 'nicho' }),
