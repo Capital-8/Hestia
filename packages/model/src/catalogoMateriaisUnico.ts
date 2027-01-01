@@ -3,6 +3,7 @@ import type { MaterialAparencia, MaterialTipoRender } from './materialBlocks.ts'
 import type { HatchKind, Material } from './types.ts';
 import { CORES_PLACA } from './familia/biblioteca/placaFaceCores.ts';
 import { MATERIAIS_LAMPADA } from './familia/biblioteca/lampadasMateriais.ts';
+import { MATERIAIS_ESCALA } from './catalogoMateriaisEscala.ts';
 
 /**
  * Catálogo ÚNICO de materiais de peça (0.2.9, regra do dono de 13/12): o mesmo registro serve o gerenciador de
@@ -222,6 +223,7 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
   { id: 'comp_lcd', apelidos: ['mat_lcd'], nomes: { pt: 'Visor LCD (opaco)', en: 'LCD display (opaque)', es: 'Visor LCD (opaco)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#3f4a45', gloss: 0.62, opacidade: 1, rugosidade: 0.22 },
   { id: 'comp_cinza_neutro', apelidos: [], nomes: { pt: 'Neutro (sem material)', en: 'Neutral (no material)', es: 'Neutro (sin material)' }, fonte: 'instalacao', grupoInstalacao: 'neutro', hachura: 'solid', categoria: 'other', cor: '#a9adb2', gloss: 0.3, opacidade: 1, rugosidade: 0.78 },
   ...MATERIAIS_MODULO_DIN,
+  ...MATERIAIS_ESCALA,
 
   // Lâmpadas: vidros e materiais emissivos por temperatura de cor (na biblioteca única, sem cor solta).
   ...MATERIAIS_LAMPADA,

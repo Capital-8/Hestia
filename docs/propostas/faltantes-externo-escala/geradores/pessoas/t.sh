@@ -1,0 +1,1 @@
+cd /home/user/s_gente/ferr; export PT_ORTO=1; python3 folha.py ../out/$1.png 6 330 800 ${2:-24} 'g_h|H|0|0|1.95' 'g_h|H|90|0|1.95' 'g_m|M|0|0|1.95' 'g_m|M|90|0|1.95' 'g_c|C|0|0|1.95' 'g_c|C|90|0|1.95'
