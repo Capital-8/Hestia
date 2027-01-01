@@ -91,7 +91,7 @@ function compilarCarcaca(cx: Caixaria, info: ReturnType<typeof calcularCaixaRaiz
     });
   } else if (cx.estrutura === 'sem_topo') {
     pecas.push(
-      { id: 'cx_trF', nome: 'Travessa frontal', papel: 'travessa', eixo: 'z', origem: ['esp', '0', zTopoStr], tamanho: ['L - 2 * esp', '80'], espessura: 'esp', material: 'corpo', veio: 'a' },
+      { id: 'cx_trF', nome: 'Travessa frontal', papel: 'travessa', eixo: 'z', origem: ['esp', '0', zTopoStr], tamanho: ['L - 2 * esp', '80'], espessura: 'esp', material: 'corpo', fita: { s: FITA_CAIXARIA }, veio: 'a' },
       { id: 'cx_trT', nome: 'Travessa traseira', papel: 'travessa', eixo: 'z', origem: ['esp', formatarAfim(subAfim(yFundo, afim(0, 0, 80)), 'P'), zTopoStr], tamanho: ['L - 2 * esp', '80'], espessura: 'esp', material: 'corpo', veio: 'a' },
     );
   }
@@ -123,7 +123,6 @@ function compilarCarcaca(cx: Caixaria, info: ReturnType<typeof calcularCaixaRaiz
       tamanho: ['L - 2 * esp', String(cx.rodape.altura)],
       espessura: 'esp',
       material: 'corpo',
-      fita: { n: FITA_CAIXARIA },
       veio: 'a',
     });
   }
