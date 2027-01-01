@@ -5,6 +5,7 @@ import { useT } from '../../editor/i18n.ts';
 import { Botao } from '../kit/index.ts';
 import { MaterialThumb } from '../materiais/MaterialThumb.tsx';
 import { SeletorMateriais } from '../materiais/SeletorMateriais.tsx';
+import { posicaoDoLado, ROTULO_DO_LADO, ROTULO_DO_PADRAO } from './ladosFita.ts';
 
 /*
  * Controles visuais de acabamento (E9): grade de esferas reutilizando `MaterialSphereThumb` e diagrama interativo dos
@@ -73,6 +74,8 @@ export function FamiliaMaterialPicker({
 }
 
 interface PropsFitaBox {
+  /** Eixo da espessura da peça: define qual borda é a frente, o fundo, em cima ou embaixo. */
+  eixo: Peca['eixo'];
   fita: Peca['fita'] | undefined;
   fitaAtiva: string;
   aoAlternarLado: (lado: LadoFitaPeca, proximo: string | undefined) => void;
@@ -81,8 +84,9 @@ interface PropsFitaBox {
   aoLimparTodas: () => void;
 }
 
-/** Diagrama clicável dos 4 lados da peça (Frente, Fundo, Direita, Esquerda) e padrões prontos de fita. */
+/** Diagrama clicável dos 4 lados da peça, com o nome de cada borda no móvel, e padrões prontos de fita. */
 export function SeletorFitaQuatroLados({
+  eixo,
   fita,
   fitaAtiva,
   aoAlternarLado,
@@ -90,7 +94,7 @@ export function SeletorFitaQuatroLados({
   aoLimparTodas,
 }: PropsFitaBox): ReactElement {
   const { t } = useT();
-  const btn = (lado: LadoFitaPeca, texto: string, extraCls: string): ReactElement => {
+  const btn = (lado: LadoFitaPeca, extraCls: string): ReactElement => {
     const ativo = fita?.[lado] !== undefined;
     return (
       <button
@@ -100,25 +104,25 @@ export function SeletorFitaQuatroLados({
         aria-pressed={ativo}
         onClick={() => aoAlternarLado(lado, ativo ? undefined : fitaAtiva)}
       >
-        {texto}
+        {t(ROTULO_DO_LADO[posicaoDoLado(eixo, lado)])}
       </button>
     );
   };
   return (
     <div className="fam-mat-bloco">
       <div className="fam-fita-cruz">
-        <div className="fam-fita-top">{btn('n', t('fame_fita_frente'), 'h')}</div>
+        <div className="fam-fita-top">{btn('n', 'h')}</div>
         <div className="fam-fita-meio">
-          {btn('o', t('fame_fita_esq'), 'v')}
+          {btn('o', 'v')}
           <div className="fam-fita-miolo" />
-          {btn('l', t('fame_fita_dir'), 'v')}
+          {btn('l', 'v')}
         </div>
-        <div className="fam-fita-bot">{btn('s', t('fame_fita_fundo'), 'h')}</div>
+        <div className="fam-fita-bot">{btn('s', 'h')}</div>
       </div>
       <div className="fam-cx-acoes-lin">
         <Botao onClick={() => aoAplicarPreset('quatro_lados')}>{t('fame_fita_4lados')}</Botao>
-        <Botao onClick={() => aoAplicarPreset('so_frente')}>{t('fame_fita_so_frente')}</Botao>
-        <Botao onClick={() => aoAplicarPreset('frente_laterais')}>{t('fame_fita_frente_laterais')}</Botao>
+        <Botao onClick={() => aoAplicarPreset('so_frente')}>{t(ROTULO_DO_PADRAO[eixo].so_frente)}</Botao>
+        <Botao onClick={() => aoAplicarPreset('frente_laterais')}>{t(ROTULO_DO_PADRAO[eixo].frente_laterais)}</Botao>
         <Botao onClick={aoLimparTodas}>{t('fame_fita_limpar')}</Botao>
       </div>
     </div>

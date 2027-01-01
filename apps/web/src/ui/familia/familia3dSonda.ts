@@ -182,7 +182,7 @@ export function tratarSonda3D(
 
   if (st.modo3d === 'fita_borda') {
     if (peca === undefined) return;
-    // Padrão "só a frente": troca o mapa inteiro, então a peça fica com UM lado (nunca 3 ou 4 por acaso).
+    // Padrão "só a frente" (na porta e no painel, a borda de cima): troca o mapa inteiro, então a peça fica com UM lado (nunca 3 ou 4 por acaso).
     const ligar = !fitaSeguePreset(peca, 'so_frente', st.fitaAtiva);
     executarPeca(t('fame_ferr_fita'), (f) => definirFitaPreset(f, peca.id, 'so_frente', ligar ? st.fitaAtiva : undefined));
     return;

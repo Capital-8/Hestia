@@ -4,6 +4,7 @@ import { fitasPorMaterial, type FerragemResolvida, type GrupoProducao, type Linh
 import type { Catalogo, Material } from '@hestia/model';
 import { memo, type ReactElement } from 'react';
 import { nomeDoIdentificador, simboloVeio, textoArea, textoMetros, textoMm, textoVolume } from './familiaLista.ts';
+import { fitaNaPosicao, POSICOES_DA_FITA, ROTULO_DA_COLUNA } from './ladosFita.ts';
 import { tm } from '../moveisTextos.ts';
 
 /** Aba Lista: tabela de peças agrupadas, resumo de áreas/fitas/usinagens e tabela de ferragens. */
@@ -18,13 +19,6 @@ interface PropsLista {
   /** Lista de produção agrupada (Chapas, Peças curvas, Fita, Estofados, Ferragens); ausente = tabela legada. */
   producao?: ProducaoLista;
 }
-
-const LADOS_FITA: ReadonlyArray<{ chave: 'n' | 's' | 'l' | 'o'; rotulo: 'mov_fita_frente' | 'mov_fita_fundo' | 'mov_fita_esq' | 'mov_fita_dir' }> = [
-  { chave: 'n', rotulo: 'mov_fita_frente' },
-  { chave: 's', rotulo: 'mov_fita_fundo' },
-  { chave: 'l', rotulo: 'mov_fita_dir' },
-  { chave: 'o', rotulo: 'mov_fita_esq' },
-];
 
 const LADOS_PRODUCAO: ReadonlyArray<{ chave: 'c1' | 'c2' | 'l1' | 'l2'; rotulo: 'mov_fita_c1' | 'mov_fita_c2' | 'mov_fita_l1' | 'mov_fita_l2' }> = [
   { chave: 'c1', rotulo: 'mov_fita_c1' },
@@ -200,7 +194,7 @@ export const FamiliaListaTabela = memo(function FamiliaListaTabela({ linhas, res
               <th className="n">{tm('mov_largura')}</th>
               <th className="n">{tm('mov_lista_espessura')}</th>
               <th>{tm('mov_lista_veio')}</th>
-              {LADOS_FITA.map((lado) => <th key={lado.chave} className="fam-lista-fita-col">{tm(lado.rotulo)}</th>)}
+              {POSICOES_DA_FITA.map((posicao) => <th key={posicao} className="fam-lista-fita-col">{tm(ROTULO_DA_COLUNA[posicao])}</th>)}
               <th className="n">{tm('mov_lista_furos')}</th>
               <th className="n">{tm('mov_lista_rasgos')}</th>
               <th className="n">{tm('mov_lista_recortes')}</th>
@@ -209,7 +203,7 @@ export const FamiliaListaTabela = memo(function FamiliaListaTabela({ linhas, res
           </thead>
           <tbody>
             {linhas.length === 0 && (
-              <tr><td colSpan={16} className="fam-hint">{tm('mov_lista_sem_pecas')}</td></tr>
+              <tr><td colSpan={18} className="fam-hint">{tm('mov_lista_sem_pecas')}</td></tr>
             )}
             {linhas.map((linha, indice) => (
               <tr key={`${linha.nome}-${indice}`}>
@@ -221,10 +215,10 @@ export const FamiliaListaTabela = memo(function FamiliaListaTabela({ linhas, res
                 <td className="n">{textoMm(linha.largura)}</td>
                 <td className="n">{textoMm(linha.espessura)}</td>
                 <td className="fam-lista-veio">{simboloVeio(linha.veio)}</td>
-                {LADOS_FITA.map((lado) => {
-                  const fita = linha.fitaLados?.[lado.chave] ?? null;
+                {POSICOES_DA_FITA.map((posicao) => {
+                  const fita = fitaNaPosicao(linha, posicao);
                   return (
-                    <td key={lado.chave} className="fam-lista-fita-col" title={fita === null ? undefined : nomeDoIdentificador(catalogo, materiais, fita)}>
+                    <td key={posicao} className="fam-lista-fita-col" title={fita === null ? undefined : nomeDoIdentificador(catalogo, materiais, fita)}>
                       {fita === null ? '' : '✔'}
                     </td>
                   );

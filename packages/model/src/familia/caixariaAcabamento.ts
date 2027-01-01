@@ -16,21 +16,22 @@ type FitaPeca = NonNullable<Peca['fita']>;
 export type LadoFitaPeca = 'n' | 's' | 'l' | 'o';
 
 /**
- * Padrões de fita prontos. `n` é a FRENTE da peça, `s` o fundo, `l` a direita e `o` a esquerda (mesmos nomes do
- * diagrama da peça na interface). Os padrões trocam o mapa inteiro: não sobram lados da fita anterior.
+ * Padrões de fita prontos, pela posição da peça no móvel (frente em y = 0): na chapa deitada (eixo z) a frente é `s`; na
+ * chapa em pé de lado (eixo x), `o`; na peça de frente (eixo y) não há borda de frente e vale a de cima, `n`. Os padrões
+ * trocam o mapa inteiro: não sobram lados da fita anterior.
  */
 export type PresetFita = 'quatro_lados' | 'so_frente' | 'frente_laterais';
 
-/** Lados de cada padrão, na ordem em que aparecem na interface. */
-export const LADOS_DO_PRESET_FITA: Readonly<Record<PresetFita, readonly LadoFitaPeca[]>> = {
-  quatro_lados: ['n', 's', 'l', 'o'],
-  so_frente: ['n'],
-  frente_laterais: ['n', 'l', 'o'],
+/** Lados de cada padrão por eixo da espessura da peça. */
+export const LADOS_DO_PRESET_FITA: Readonly<Record<Peca['eixo'], Readonly<Record<PresetFita, readonly LadoFitaPeca[]>>>> = {
+  x: { quatro_lados: ['n', 's', 'l', 'o'], so_frente: ['o'], frente_laterais: ['o', 'n', 's'] },
+  y: { quatro_lados: ['n', 's', 'l', 'o'], so_frente: ['n'], frente_laterais: ['n', 'l', 'o'] },
+  z: { quatro_lados: ['n', 's', 'l', 'o'], so_frente: ['s'], frente_laterais: ['s', 'l', 'o'] },
 };
 
-/** Lados (cópia nova) do padrão de fita. Determinístico; nunca lança. */
-export function ladosDoPresetFita(preset: PresetFita): LadoFitaPeca[] {
-  return [...LADOS_DO_PRESET_FITA[preset]];
+/** Lados (cópia nova) do padrão de fita na peça desse eixo. Determinístico; nunca lança. */
+export function ladosDoPresetFita(preset: PresetFita, eixo: Peca['eixo']): LadoFitaPeca[] {
+  return [...LADOS_DO_PRESET_FITA[eixo][preset]];
 }
 
 function limparTexto(valor: string | undefined): string | undefined {
@@ -412,7 +413,7 @@ export function definirFitaPreset(
   const limpo = limparTexto(fitaId);
   const fita: FitaPeca = {};
   if (limpo !== undefined) {
-    for (const lado of LADOS_DO_PRESET_FITA[preset]) fita[lado] = limpo;
+    for (const lado of LADOS_DO_PRESET_FITA[peca.eixo][preset]) fita[lado] = limpo;
   }
   const vazia = Object.keys(fita).length === 0;
   if (f.caixaria !== undefined && pecaId.startsWith('cx_')) {
@@ -428,9 +429,9 @@ export function definirFitaPreset(
 }
 
 /** `true` quando a fita da peça é exatamente a do padrão (mesmos lados e a mesma fita ativa). */
-export function fitaSeguePreset(peca: { fita?: FitaPeca | null }, preset: PresetFita, fitaId: string | undefined): boolean {
+export function fitaSeguePreset(peca: { eixo: Peca['eixo']; fita?: FitaPeca | null }, preset: PresetFita, fitaId: string | undefined): boolean {
   const limpo = limparTexto(fitaId);
-  const lados = LADOS_DO_PRESET_FITA[preset];
+  const lados = LADOS_DO_PRESET_FITA[peca.eixo][preset];
   if (limpo === undefined) return Object.keys(peca.fita ?? {}).length === 0;
   const chaves = Object.keys(peca.fita ?? {});
   return chaves.length === lados.length && lados.every((lado) => peca.fita?.[lado] === limpo);

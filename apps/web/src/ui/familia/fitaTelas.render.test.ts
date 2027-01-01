@@ -14,17 +14,19 @@ beforeEach(() => {
 });
 
 describe('nomes dos lados e padrões de fita nas telas (0.2.9)', () => {
-  it('o painel da peça (Básico) usa Frente, Fundo, Dir. e Esq. e oferece os padrões prontos', () => {
+  it('o painel da lateral (Básico) usa Frente, Fundo, Em cima e Embaixo e oferece os padrões prontos', () => {
     const familia = useFamilia.getState().historico.atual;
     const peca = familia.pecas.find((p) => p.id === 'latE')!;
     const html = renderToStaticMarkup(createElement(FamiliaFabricacao, { peca }));
     expect(html).toContain('Frente');
     expect(html).toContain('Fundo');
-    expect(html).toContain('Dir.');
-    expect(html).toContain('Esq.');
+    expect(html).toContain('Em cima');
+    expect(html).toContain('Embaixo');
+    expect(html).not.toContain('Dir.');
+    expect(html).not.toContain('Esq.');
     expect(html).toContain('Aplicar nos 4 lados');
     expect(html).toContain('Só frente');
-    expect(html).toContain('Frente e laterais');
+    expect(html).toContain('Frente, em cima e embaixo');
     expect(html).not.toContain('Norte');
     expect(html).not.toContain('Leste');
   });
@@ -40,6 +42,8 @@ describe('nomes dos lados e padrões de fita nas telas (0.2.9)', () => {
     expect(html).toContain('Fundo');
     expect(html).toContain('Esq.');
     expect(html).toContain('Dir.');
+    expect(html).toContain('Em cima');
+    expect(html).toContain('Embaixo');
     expect(html).toContain('Fita por material');
     expect(html).toContain('PVC');
     expect(html).not.toContain('Fita C1');

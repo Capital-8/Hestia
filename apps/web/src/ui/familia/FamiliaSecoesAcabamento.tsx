@@ -9,6 +9,7 @@ import { FamiliaMaterialPicker } from './FamiliaMaterialPicker.tsx';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
+import { ROTULO_DO_PADRAO } from './ladosFita.ts';
 
 /*
  * Blocos de Acabamento (E9): material padrão do corpo, materiais por função (0.2.9), ferramenta Material (pincel e
@@ -162,6 +163,7 @@ export function SecaoAcabFita(): ReactElement {
   const fitaAtiva = useFamilia((s) => s.fitaAtiva);
   const modo3d = useFamilia((s) => s.modo3d);
   const sel = useFamilia((s) => s.sel);
+  const eixo = useFamilia((s) => s.historico.atual.pecas.find((p) => p.id === s.sel)?.eixo) ?? 'z';
   const set = useFamilia.getState().set;
   const aplicarPreset = (preset: PresetFita): void => {
     if (sel === null) return;
@@ -184,8 +186,8 @@ export function SecaoAcabFita(): ReactElement {
       {sel !== null && (
         <div className="fam-cx-acoes-lin">
           <Botao onClick={() => aplicarPreset('quatro_lados')}>{t('fame_fita_4lados')}</Botao>
-          <Botao onClick={() => aplicarPreset('so_frente')}>{t('fame_fita_so_frente')}</Botao>
-          <Botao onClick={() => aplicarPreset('frente_laterais')}>{t('fame_fita_frente_laterais')}</Botao>
+          <Botao onClick={() => aplicarPreset('so_frente')}>{t(ROTULO_DO_PADRAO[eixo].so_frente)}</Botao>
+          <Botao onClick={() => aplicarPreset('frente_laterais')}>{t(ROTULO_DO_PADRAO[eixo].frente_laterais)}</Botao>
         </div>
       )}
       <div className="fam-cx-acoes-lin">
