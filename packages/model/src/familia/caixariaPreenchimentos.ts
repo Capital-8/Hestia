@@ -246,7 +246,7 @@ export function compilarPreenchimento(
           tamanho: [String(prof), formatarAfim(subAfim(caixa.z1, caixa.z0), 'A')],
           espessura: String(larg),
           material: 'corpo',
-          fita: { n: FITA_CAIXARIA },
+          fita: { o: FITA_CAIXARIA },
           repetir: `clamp(floor((${wStr} + ${espac}) / ${passo}), 1, 64)`,
           grupo: vao.id,
         });
@@ -261,7 +261,7 @@ export function compilarPreenchimento(
           tamanho: [formatarAfim(subAfim(caixa.x1, caixa.x0), 'L'), String(prof)],
           espessura: String(larg),
           material: 'corpo',
-          fita: { n: FITA_CAIXARIA },
+          fita: { s: FITA_CAIXARIA },
           repetir: `clamp(floor((${hStr} + ${espac}) / ${passo}), 1, 64)`,
           grupo: vao.id,
         });
@@ -282,7 +282,7 @@ export function compilarPreenchimento(
         tamanho: [formatarAfim(subAfim(caixa.x1, caixa.x0), 'L'), dVao],
         espessura: 'esp',
         material: 'corpo',
-        fita: { n: FITA_CAIXARIA },
+        fita: { s: FITA_CAIXARIA },
         veio: 'a',
         repetir: String(qty),
         grupo: vao.id,
