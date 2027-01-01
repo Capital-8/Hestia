@@ -1,0 +1,13 @@
+import { historia, vazio } from './story.mts';
+import { cuba, curva, cliqueN, anel, noAng } from './cubaFam.mts';
+const {et}=await cuba(true);
+const em=(ps:number[][],z:number)=>ps.map(p=>[p[0],p[1],z] as any);
+const h=historia('cuba',{L:500,P:350,A:140,az:-28,el:40,zoom:1.12}); const cx={t:'caixa',min:[0,0,0],max:[500,350,140]} as any;
+const k=cliqueN.map((_:any,i:number)=>i*7);
+h.quadro({titulo:'Desenhe o contorno, visto de cima',ferramenta:'Desenhar e puxar',modo:'modelar',familia:vazio(),anot:[cx,{t:'plano',pts:[[0,0,140],[500,0,140],[500,350,140],[0,350,140]]},{t:'linha',pts:em(curva,140),fechada:true},...cliqueN.map((p:any)=>({t:'alca',p:[p[0],p[1],140]})),{t:'cota',de:[0,-45,0],ate:[500,-45,0],texto:'500'},{t:'cota',de:[-45,0,0],ate:[-45,350,0],texto:'350'},{t:'cota',de:[545,0,0],ate:[545,0,140],texto:'140'}]} as any);
+const c=(s:number,z:number)=>({t:'linha',pts:em(anel(s,0),z),fechada:true});
+const pt=(s:number,g:number,z:number)=>[...anel(s,0)[noAng(g)],z];
+h.quadro({titulo:'Puxe para baixo e afine a base',ferramenta:'Casca por cortes',modo:'modelar',familia:et.massa,novo:['massa'],el:22,anot:[c(1,134),c(.9,65),c(.6,0),{t:'alca',p:pt(1,-30,134)},{t:'alca',p:pt(.9,-30,65)},{t:'alca',p:pt(.6,-30,0)},{t:'seta',de:pt(1.05,-150,0),ate:pt(.68,-150,0)},{t:'selo',p:pt(.6,-55,0),texto:'base 60%',lado:'baixo'},{t:'selo',p:pt(1,-5,134),texto:'boca 100%',lado:'dir'}]} as any);
+h.quadro({titulo:'Esvazie o miolo e fure o ralo',ferramenta:'Casca por cortes',modo:'modelar',familia:et.furada,novo:['massa','borda'],anot:[{t:'linha',pts:em(anel(1,10),138),fechada:true},{t:'seta',de:[330,215,230],ate:[330,215,55],texto:''},{t:'selo',p:[...anel(1,5)[noAng(185)],140],texto:'parede 10 mm',lado:'esq'},{t:'selo',p:[250,160,15],texto:'ralo Ø 45',lado:'baixo'}]} as any);
+h.quadro({titulo:'Pronta: louça, válvula e esgoto',ferramenta:'Material e ligação',modo:'configurar',familia:et.foto,esconder:['valvula'],extra:et.valvula,zoom:.88,el:36,piso:-.03,anot:[{t:'selo',p:[250,160,20],texto:'esgoto Ø 40',lado:'baixo'}]} as any);
+h.gravar();

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Protótipo do modo Avançado</title>
+<meta name="description" content="Protótipo de um criador de móveis em 3D, no navegador. A pessoa monta do zero um sofá, um ar-condicionado e um carro: desenha, puxa, corta, encosta, repete, gira perfil, estofa e faz casca, com roteiro passo a passo. Depois muda as medidas e vê tudo acompanhar. Tela com cena 3D no centro, ferramentas ao lado e painel de medidas.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1>Modo Avançado <small>protótipo</small></h1>
+  <nav id="objetos" aria-label="O que montar"></nav>
+  <div class="acoes">
+    <button id="desfazer" title="Desfazer (Ctrl+Z)">Desfazer</button><button id="refazer" title="Refazer (Ctrl+Y)">Refazer</button><button id="recomecar">Recomeçar</button>
+  </div>
+</header>
+<main>
+  <div id="ferramentas" role="toolbar" aria-label="Ferramentas"></div>
+  <section id="palco" aria-label="Cena 3D">
+    <canvas id="tela"></canvas>
+    <canvas id="sobre" tabindex="0" aria-label="Área de desenho. Use o mouse ou o toque."></canvas>
+    <p id="carregando">Abrindo a cena 3D…</p>
+    <p id="sem3d" hidden>Este navegador não abriu a cena 3D. Tente no Chrome, Edge ou Firefox do computador.</p>
+    <div id="desenho" hidden>
+      <span id="frase"></span>
+      <div id="formas"><button data-m="ret">Retângulo</button><button data-m="circ">Círculo</button><button data-m="linha">Linha</button></div>
+      <label id="rcurva" hidden><input type="checkbox" id="curva"> Curva</label>
+      <input id="num" inputmode="decimal" autocomplete="off" aria-label="Medida em milímetros" hidden><button id="numok" hidden>Usar</button>
+      <button id="concluir" hidden>Concluir linha</button><button id="atefim" hidden>Cortar até o fim</button>
+      <div id="nacasca" hidden><button data-c="vidro">Vidro</button><button data-c="porta">Porta</button><button data-c="caixa">Abertura de roda</button></div>
+      <button id="cancelar" class="leve" hidden>Cancelar</button>
+    </div>
+    <div id="vistas" aria-label="Vistas"><button data-v="3d">3D</button><button data-v="frente">Frente</button><button data-v="lado">Lado</button><button data-v="cima">Cima</button></div>
+    <p id="recado" role="status" hidden></p>
+    <div id="certeza" role="alertdialog" aria-label="Recomeçar" hidden><p>Apagar este objeto e recomeçar do vazio?</p><button id="simrec">Recomeçar</button><button id="naorec" class="leve">Voltar</button></div>
+  </section>
+  <aside>
+    <section id="roteiro" aria-live="polite"></section>
+    <section id="peca" hidden></section>
+    <section id="carroceria" hidden><h3>Carroceria com três linhas</h3><div class="linha"><button data-linha="topo">Teto</button><button data-linha="base">Linha de baixo</button><button data-linha="meia">Largura</button></div></section>
+    <section id="medidas">
+      <h3>Medidas do objeto, mm</h3>
+      <div class="med"><label for="m0"><span>Largura</span></label><input type="number" id="m0"><input type="range" id="r0" aria-label="Arraste para mudar a primeira medida"></div>
+      <div class="med"><label for="m1"><span>Profundidade</span></label><input type="number" id="m1"><input type="range" id="r1" aria-label="Arraste para mudar a segunda medida"></div>
+      <div class="med"><label for="m2"><span>Altura</span></label><input type="number" id="m2"><input type="range" id="r2" aria-label="Arraste para mudar a altura"></div>
+      <p id="naocabe" role="alert" hidden></p>
+    </section>
+    <section><h3>Peças</h3><div id="lista"></div></section>
+    <section class="ajuda"><h3>Mouse e teclado</h3>
+      <p>Girar a vista: botão direito, ou arraste no vazio. Mover a vista: Shift e arraste. Aproximar: roda do mouse. Medida exata: digite o número durante o desenho e tecle Enter. Desfazer: Ctrl+Z.</p>
+      <p class="celular"><b>No celular:</b> um dedo desenha e puxa, dois dedos movem e aproximam. Dá para seguir o roteiro, mas desenhar com precisão é melhor no computador, com mouse.</p>
+      <p>É uma tela de teste, fora do Hestia. Fica guardado só neste navegador.</p></section>
+  </aside>
+</main>
+<script src="three.min.js"></script>
+<script src="solido.js"></script>
+<script src="casca.js"></script>
+<script src="modelo.js"></script>
+<script src="roteiros.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

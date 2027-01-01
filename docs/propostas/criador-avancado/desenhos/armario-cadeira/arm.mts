@@ -1,0 +1,27 @@
+import { bancada, historia, N, M } from '../story.mts';
+const L=1200,P=450,A=850; const e=(x:any)=>{console.log('ERRO',x.message)};
+const v=bancada(); await v.chamar('criador.criar',{nome:'Volume',tipo:'livre',largura:L,altura:A,profundidade:P});
+await v.chamar('criador.corpo',{id:'vol',nome:'Volume',forma:{tipo:'caixa',tamanho:[L,P,A]},posicao:[0,0,0],material:'comp_branco'}).catch(e); const fv=structuredClone(v.familia());
+const b=bancada(); await b.chamar('criador.criar',{nome:'Comoda',tipo:'armario',largura:L,altura:A,profundidade:P});
+await b.chamar('criador.caixa',{estrutura:'base_topo',rodape:{tipo:'sapata',altura:80,recuo:50,sapataLados:['frente','fundo','esquerda','direita']}}).catch(e);
+await b.chamar('criador.material',{material:'comp_freijo'}).catch(e); await b.chamar('criador.material',{funcao:'fundo',material:'comp_freijo'}).catch(e);
+const f2=structuredClone(b.familia());
+const d:any=await b.chamar('criador.dividir',{vaoId:'raiz',eixo:'x',distancia:480}); const [v1,v2]=d.vaos.filhos.map((x:any)=>x.id);
+await b.chamar('criador.dividir',{vaoId:v2,eixo:'z',partes:3}).catch(e); 
+await b.chamar('criador.material',{material:'comp_freijo'}).catch(e);
+const f3=structuredClone(b.familia());
+await b.chamar('criador.preencher',{vaoId:v1,tipo:'gavetas',quantidade:3}).catch(e);
+await b.chamar('criador.preencher',{vaoId:v2,tipo:'portas',quantidade:2}).catch(e);
+await b.chamar('criador.material',{material:'comp_freijo'}).catch(e);
+await b.chamar('criador.material',{funcao:'frente',material:'comp_offwhite'}).catch(e);
+const f4:any=structuredClone(b.familia()); for(const p of f4.pecas){ if(/^cx_pux/.test(p.id)) p.material='comp_preto_fosco'; if(/^cx_(gav|cor)_|^cx_pux_v1$/.test(p.id)) p.origem[1]=`(${p.origem[1]}) + (i >= 3 ? 0 - 250 : 0)`; }
+for(const f of [f2,f3] as any) console.log(f.pecas.map((p:any)=>p.id).join(' '));
+const r=(N as any).resolverFamilia(f3); for(const p of r.pecas) console.log(p.id,JSON.stringify(p).slice(0,260));
+for(const f of [f3,f4] as any) for(const p of f.pecas) if(/^cx_(lat|fundo)/.test(p.id)||(f===f4&&/^cx_div/.test(p.id))) p.mapeamento={rotacaoGraus:90};
+const h=historia('armario',{L,P,A,zoom:1.08});
+const cx={t:'caixa',min:[0,0,0],max:[L,P,A]} as any;
+h.quadro({titulo:'Desenhe a base e puxe',ferramenta:'Desenhar e puxar',modo:'modelar',familia:fv,novo:['vol'],anot:[{t:'linha',pts:[[0,0,0],[L,0,0],[L,P,0],[0,P,0]],pontos:true,fechada:true},{t:'cota',de:[0,-70,0],ate:[L,-70,0],texto:'1200'},{t:'seta',de:[L/2,P/2,A],ate:[L/2,P/2,A+150],texto:'850'}]});
+h.quadro({titulo:'O volume vira painéis',ferramenta:'Volume vira painéis',modo:'modelar',familia:f2,novo:['cx_latE','cx_latD','cx_base','cx_topo','cx_sapata_frente','cx_sapata_fundo','cx_sapata_esq','cx_sapata_dir','cx_fundo'],anot:[{t:'selo',p:[L*.62,0,A-9],texto:'topo por cima'},{t:'selo',p:[L*.55,P-20,420],texto:'frente aberta',lado:'baixo'}]});
+h.quadro({titulo:'Clique no vão, nasce a peça',ferramenta:'Peça no vão',modo:'modelar',familia:f3,novo:f3.pecas.map((p:any)=>p.id).filter((i:string)=>/div|prat/.test(i)),anot:[{t:'cota',de:[18,0,40],ate:[498,0,40],texto:'480'},{t:'selo',p:[1190,0,590],texto:'vãos iguais',lado:'dir'}]});
+h.quadro({titulo:'Frentes, como já é hoje',ferramenta:'Gavetas e portas',modo:'configurar',familia:f4});
+h.gravar();

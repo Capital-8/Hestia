@@ -1,0 +1,11 @@
+{
+  "name": "prototipo-criador-avancado",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node testes/solido.test.mjs && node testes/casca.test.mjs && node testes/roteiros.test.mjs && node testes/livre.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

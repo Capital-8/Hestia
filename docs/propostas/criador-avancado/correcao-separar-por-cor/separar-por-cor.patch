@@ -1,0 +1,7 @@
+--- a/packages/engine/src/componentes/listaPecas.ts
++++ b/packages/engine/src/componentes/listaPecas.ts
+@@ -253,3 +253,4 @@
+   return JSON.stringify([
+     p.chapa ?? p.material,
++    p.material,
+     o.espessura,
