@@ -57,6 +57,20 @@ const ETIQUETAS: Record<string, string> = {
   // Acessórios de banheiro.
   fam_espelheira: 'aereo',
   fam_papeleira: 'louca',
+  // Banheiro, cozinha e lavanderia: acessórios de parede e peças soltas.
+  fam_barra_apoio: 'louca',
+  fam_barra_apoio_l: 'louca',
+  fam_barra_apoio_lateral: 'louca',
+  fam_barra_apoio_lavatorio: 'louca',
+  fam_cabide_banheiro: 'louca',
+  fam_cabideiro_ganchos: 'louca',
+  fam_saboneteira: 'louca',
+  fam_dispenser_sabonete: 'louca',
+  fam_filtro_barro: 'movel',
+  fam_tanquinho: 'movel',
+  fam_varal_teto: 'movel',
+  fam_varal_sanfonado: 'louca',
+  fam_varal_chao: 'movel',
 };
 
 /** As famílias novas (ficha "famílias novas") têm teste próprio mais abaixo; a tabela acima cobre as anteriores.

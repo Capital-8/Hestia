@@ -16,12 +16,13 @@ describe('paleta com as famílias novas', () => {
     }
   });
 
-  it('contagem por categoria: equipamento 43, louças 30, genéricos 5', () => {
+  it('contagem por categoria: equipamento 48, louças 39, genéricos 5', () => {
     // 43 equipamentos = 35 anteriores + 3 do preventivo 0.3.0 (abrigo de gás, ventilação, suporte) + 2 do plano de emergência
-    // + depurador, secadora e condensadora.
-    // 30 louças = 23 anteriores + cuba de apoio + papeleira + 5 metais avulsos (torneiras, misturadores e ducha higiênica).
-    expect(filtrarItensDaPaleta(itens, 'equipamento', '')).toHaveLength(43);
-    expect(filtrarItensDaPaleta(itens, 'loucas', '')).toHaveLength(30);
+    // + depurador, secadora e condensadora; 48 com exaustor (parede e forro), purificador, filtro de barro e tanquinho.
+    // 30 louças = 23 anteriores + cuba de apoio + papeleira + 5 metais avulsos (torneiras, misturadores e ducha higiênica); 39 com 4 barras de apoio,
+    // 2 cabides, saboneteira, dispensador e varal sanfonado.
+    expect(filtrarItensDaPaleta(itens, 'equipamento', '')).toHaveLength(48);
+    expect(filtrarItensDaPaleta(itens, 'loucas', '')).toHaveLength(39);
     expect(filtrarItensDaPaleta(itens, 'generico', '')).toHaveLength(5);
   });
 
