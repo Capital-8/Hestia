@@ -36,16 +36,16 @@ const PARAMETROS: Parametro[] = [
 
 const FITA = 'fita_pvc';
 const PECAS: Peca[] = [
-  { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', SOBRE], tamanho: ['profL', 'hCorpo - zLateral'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
-  { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', SOBRE], tamanho: ['profL', 'hCorpo - zLateral'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
-  { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['montagem == "base_entre_laterais" ? esp : 0', '0', 'rodape'], tamanho: ['montagem == "base_entre_laterais" ? L - 2 * esp : L', 'profL'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a' },
-  { id: 'trF', nome: 'Travessa frontal', papel: 'travessa', eixo: 'z', origem: ['esp', '0', 'hCorpo - esp'], tamanho: ['L - 2 * esp', '80'], espessura: 'esp', material: 'corpo', veio: 'a' },
+  { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', SOBRE], tamanho: ['profL', 'hCorpo - zLateral'], espessura: 'esp', material: 'corpo', fita: { o: FITA }, veio: 'b' },
+  { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', SOBRE], tamanho: ['profL', 'hCorpo - zLateral'], espessura: 'esp', material: 'corpo', fita: { o: FITA }, veio: 'b' },
+  { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['montagem == "base_entre_laterais" ? esp : 0', '0', 'rodape'], tamanho: ['montagem == "base_entre_laterais" ? L - 2 * esp : L', 'profL'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
+  { id: 'trF', nome: 'Travessa frontal', papel: 'travessa', eixo: 'z', origem: ['esp', '0', 'hCorpo - esp'], tamanho: ['L - 2 * esp', '80'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
   { id: 'trT', nome: 'Travessa traseira', papel: 'travessa', eixo: 'z', origem: ['esp', 'yFundo - 80', 'hCorpo - esp'], tamanho: ['L - 2 * esp', '80'], espessura: 'esp', material: 'corpo', veio: 'a' },
-  { id: 'prat', nome: 'Prateleira', papel: 'prateleira', eixo: 'z', origem: ['esp', '20', 'zBase + i * (vao - esp * nPrat) / (nPrat + 1) + (i - 1) * esp'], tamanho: ['L - 2 * esp', 'yFundo - 20'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a', repetir: 'nPrat' },
+  { id: 'prat', nome: 'Prateleira', papel: 'prateleira', eixo: 'z', origem: ['esp', '20', 'zBase + i * (vao - esp * nPrat) / (nPrat + 1) + (i - 1) * esp'], tamanho: ['L - 2 * esp', 'yFundo - 20'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a', repetir: 'nPrat' },
   { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'y', origem: ['fundo == "pregado" ? 0 : esp', 'yFundo', 'fundo == "pregado" ? rodape : zBase'], tamanho: ['fundo == "pregado" ? L : L - 2 * esp', 'hCorpo - (fundo == "pregado" ? rodape : zBase)'], espessura: 'fundoEsp', material: 'mat_fundo', veio: 'livre', quando: 'fundo != "sem"' },
   { id: 'porta', nome: 'Porta', papel: 'porta', eixo: 'y', origem: ['(i - 1) * (L / nPortas) + 2', '-18', 'rodape + 2'], tamanho: ['L / nPortas - 4', 'hCorpo - rodape - 4'], espessura: '18', material: 'mat_porta', fita: { n: FITA, s: FITA, l: FITA, o: FITA }, veio: 'b', repetir: 'nPortas', quando: 'nPortas > 0' },
-  { id: 'rodap', nome: 'Rodapé', papel: 'rodape', eixo: 'y', origem: ['esp', '50', '0'], tamanho: ['L - 2 * esp', 'rodape'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a', quando: 'rodape > 0' },
-  { id: 'tampo', nome: 'Tampo', papel: 'tampo', eixo: 'z', origem: ['0', '-20', 'hCorpo'], tamanho: ['L', 'P + 20'], espessura: 'tampoEsp', material: 'mat_tampo', fita: { n: FITA }, veio: 'a', quando: 'tampo != "sem"' },
+  { id: 'rodap', nome: 'Rodapé', papel: 'rodape', eixo: 'y', origem: ['esp', '50', '0'], tamanho: ['L - 2 * esp', 'rodape'], espessura: 'esp', material: 'corpo', veio: 'a', quando: 'rodape > 0' },
+  { id: 'tampo', nome: 'Tampo', papel: 'tampo', eixo: 'z', origem: ['0', '-20', 'hCorpo'], tamanho: ['L', 'P + 20'], espessura: 'tampoEsp', material: 'mat_tampo', veio: 'a', quando: 'tampo != "sem"' },
 ];
 
 export const FAMILIA_ARMARIO: Familia = comEscolhas({

@@ -1,6 +1,7 @@
 import type { Familia, Peca, Tipo } from '../tipos.ts';
 import { conectoresDe } from './conectores.ts';
 import { chapaCorpo, comprimento, derivado, familia, FITA, inteiro } from './cozinhaComum.ts';
+import { emAlca, N_PUXADORES } from './marcenariaPuxadores.ts';
 
 /*
  * Armários aéreos de cozinha (ficha E7-cozinha). Ficam suspensos: a cota inferior é `zFixacao` e não há rodapé nem tampo.
@@ -8,10 +9,10 @@ import { chapaCorpo, comprimento, derivado, familia, FITA, inteiro } from './coz
  */
 
 const PECAS_CAIXA = (comPrateleiras: boolean): Peca[] => [
-  { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'zFixacao'], tamanho: ['P', 'A'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
-  { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'zFixacao'], tamanho: ['P', 'A'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
-  { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['esp', '0', 'zFixacao'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a' },
-  { id: 'topo', nome: 'Topo', papel: 'topo', eixo: 'z', origem: ['esp', '0', 'zFixacao + A - esp'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a' },
+  { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'zFixacao'], tamanho: ['P', 'A'], espessura: 'esp', material: 'corpo', fita: { o: FITA, s: FITA }, veio: 'b' },
+  { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'zFixacao'], tamanho: ['P', 'A'], espessura: 'esp', material: 'corpo', fita: { o: FITA, s: FITA }, veio: 'b' },
+  { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['esp', '0', 'zFixacao'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
+  { id: 'topo', nome: 'Topo', papel: 'topo', eixo: 'z', origem: ['esp', '0', 'zFixacao + A - esp'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
   { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'y', origem: ['esp', 'P - 6', 'zFixacao + esp'], tamanho: ['L - 2 * esp', 'A - 2 * esp'], espessura: '6', material: 'mat_fundo', veio: 'livre' },
   ...(comPrateleiras
     ? [{
@@ -23,7 +24,7 @@ const PECAS_CAIXA = (comPrateleiras: boolean): Peca[] => [
         tamanho: ['L - 2 * esp', 'P - 6'] as [string, string],
         espessura: 'esp',
         material: 'corpo',
-        fita: { n: FITA },
+        fita: { s: FITA },
         veio: 'a' as const,
         repetir: 'nPrat',
         quando: 'nPrat > 0',
@@ -70,10 +71,11 @@ export const FAMILIA_AEREO: Familia = familia({
     inteiro('nPrat', 'Prateleiras', 2, 0, 4),
     chapaCorpo(),
     ...DERIVADOS_AEREO,
+    N_PUXADORES,
   ],
   pecas: [
     ...PECAS_CAIXA(true),
-    {
+    emAlca({
       id: 'puxador',
       nome: 'Puxador perfil',
       papel: 'generica',
@@ -84,7 +86,7 @@ export const FAMILIA_AEREO: Familia = familia({
       material: 'mat_metal',
       repetir: 'nPortas',
       quando: 'nPortas > 0',
-    },
+    }),
   ],
   ferragens: [
     { id: 'dobradica', nome: 'Dobradiça', quantidade: '(A - 4 <= 900 ? 2 : A - 4 <= 1600 ? 3 : A - 4 <= 2200 ? 4 : 5) * nPortas', quando: 'nPortas > 0' },
@@ -114,7 +116,7 @@ const PECAS_BASCULANTE: Peca[] = [
     fita: { n: FITA, s: FITA, l: FITA, o: FITA },
     veio: 'b',
   },
-  {
+  emAlca({
     id: 'puxador',
     nome: 'Puxador perfil',
     papel: 'generica',
@@ -123,7 +125,7 @@ const PECAS_BASCULANTE: Peca[] = [
     tamanho: ['min(L - 40, 220)', '12'],
     espessura: '10',
     material: 'mat_metal',
-  },
+  }),
 ];
 
 const TIPOS_BASCULANTE: Tipo[] = [
