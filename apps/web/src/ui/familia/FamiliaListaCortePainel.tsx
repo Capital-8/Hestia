@@ -5,6 +5,7 @@ import { entregarArquivo } from '../../editor/entregarArquivo.ts';
 import { tm } from '../moveisTextos.ts';
 import { agruparPorMaterial, rotulosDoCsv } from './familiaPlanoChapa.ts';
 import { nomeDoArquivo, simboloVeio, textoArea, textoMetros, textoMm } from './familiaLista.ts';
+import { fitaNaPosicao, POSICOES_DA_FITA, ROTULO_DA_COLUNA } from './ladosFita.ts';
 import './familiaPlanoChapa.css';
 
 /**
@@ -24,13 +25,6 @@ interface PropsPainel {
   /** Materiais do projeto/acabamentos para trocar ids por nomes; ausente = catálogo padrão. */
   materiais?: readonly Material[];
 }
-
-const LADOS_FITA: ReadonlyArray<{ chave: 'n' | 's' | 'l' | 'o'; rotulo: 'mov_fita_frente' | 'mov_fita_fundo' | 'mov_fita_esq' | 'mov_fita_dir' }> = [
-  { chave: 'n', rotulo: 'mov_fita_frente' },
-  { chave: 's', rotulo: 'mov_fita_fundo' },
-  { chave: 'l', rotulo: 'mov_fita_dir' },
-  { chave: 'o', rotulo: 'mov_fita_esq' },
-];
 
 export function FamiliaListaCortePainel({ linhas, catalogo, nomeBase, aoVerPlano, topo, materiais = [] }: PropsPainel): ReactElement {
   const [mensagem, setMensagem] = useState<string | null>(null);
@@ -87,13 +81,13 @@ export function FamiliaListaCortePainel({ linhas, catalogo, nomeBase, aoVerPlano
                   <th className="n">{tm('mov_largura')}</th>
                   <th className="n">{tm('mov_lista_espessura')}</th>
                   <th>{tm('mov_lista_veio')}</th>
-                  {LADOS_FITA.map((lado) => <th key={lado.chave} className="fam-lista-fita-col">{tm(lado.rotulo)}</th>)}
+                  {POSICOES_DA_FITA.map((posicao) => <th key={posicao} className="fam-lista-fita-col">{tm(ROTULO_DA_COLUNA[posicao])}</th>)}
                 </tr>
               </thead>
               {grupos.map((grupo) => (
                 <tbody key={grupo.chave}>
                   <tr className="fam-plano-grupo">
-                    <th colSpan={10}>
+                    <th colSpan={12}>
                       {tm('famcorte_subtotal', { nome: grupo.nome, n: grupo.pecas, area: textoArea(grupo.areaM2, 3) })}
                     </th>
                   </tr>
@@ -105,9 +99,9 @@ export function FamiliaListaCortePainel({ linhas, catalogo, nomeBase, aoVerPlano
                       <td className="n">{textoMm(linha.largura)}</td>
                       <td className="n">{textoMm(linha.espessura)}</td>
                       <td className="fam-lista-veio">{simboloVeio(linha.veio)}</td>
-                      {LADOS_FITA.map((lado) => {
-                        const fita = linha.fitaLados?.[lado.chave] ?? null;
-                        return <td key={lado.chave} className="fam-lista-fita-col" title={fita === null ? undefined : (fitaPorId(catalogo, fita)?.nome ?? fita)}>{fita === null ? '' : '✔'}</td>;
+                      {POSICOES_DA_FITA.map((posicao) => {
+                        const fita = fitaNaPosicao(linha, posicao);
+                        return <td key={posicao} className="fam-lista-fita-col" title={fita === null ? undefined : (fitaPorId(catalogo, fita)?.nome ?? fita)}>{fita === null ? '' : '✔'}</td>;
                       })}
                     </tr>
                   ))}

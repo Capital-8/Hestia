@@ -20,6 +20,7 @@ import { FamiliaMaterialPicker, SeletorFitaQuatroLados } from './FamiliaMaterial
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
+import { ladosPorPosicao, ROTULO_DO_LADO } from './ladosFita.ts';
 
 /*
  * Grupo Fabricação das propriedades da peça (E9): no Básico mostra esferas de material + diagrama dos 4 lados da fita;
@@ -61,13 +62,8 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
   const materiaisParam = familia.parametros.filter((p) => p.tipo === 'chapa' || p.tipo === 'material');
   const fitas = catalogo.fitas;
 
-  // Os mesmos nomes do diagrama do Básico e das colunas da lista: Frente, Fundo, Direita, Esquerda.
-  const lados: ReadonlyArray<{ lado: LadoFita; rotulo: string }> = [
-    { lado: 'n', rotulo: t('fame_fita_frente') },
-    { lado: 's', rotulo: t('fame_fita_fundo') },
-    { lado: 'l', rotulo: t('fame_fita_dir') },
-    { lado: 'o', rotulo: t('fame_fita_esq') },
-  ];
+  // Os mesmos nomes do diagrama do Básico e das colunas da lista, pela posição da peça no móvel.
+  const lados = ladosPorPosicao(peca.eixo).map(({ lado, posicao }) => ({ lado, rotulo: t(ROTULO_DO_LADO[posicao]) }));
 
   const veios: ReadonlyArray<{ valor: '' | 'a' | 'b' | 'livre'; rotulo: string }> = [
     { valor: '', rotulo: '—' },
@@ -213,6 +209,7 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
         </LinhaCampo>
       )}
       <SeletorFitaQuatroLados
+        eixo={peca.eixo}
         fita={peca.fita}
         fitaAtiva={fitaAtiva}
         aoAlternarLado={trocarFita}

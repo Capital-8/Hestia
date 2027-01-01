@@ -79,7 +79,9 @@ export interface LinhaLista {
   veio: VeioNaLista;
   /** Fita por lado: c1 e c2 são os lados de COMPRIMENTO, l1 e l2 os de LARGURA (id da fita ou `null`). */
   fita: Record<LadoFita, string | null>;
-  /** Fita nos lados da própria peça (`n` = frente, `s` = fundo, `l` = direita, `o` = esquerda), sem a rotação da lista. */
+  /** Eixo da espessura da primeira peça do grupo: diz às telas qual borda é a frente do móvel. Ausente = não informado. */
+  eixo?: PecaResolvida['eixo'];
+  /** Fita nos lados do plano da própria peça (norte, sul, leste, oeste), sem a rotação da lista. */
   fitaLados?: Record<'n' | 's' | 'l' | 'o', string | null>;
   /** Usinagens por peça. */
   furos: number;
@@ -324,6 +326,7 @@ export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly C
       material: p.material,
       veio: o.veio,
       fita: o.fita,
+      eixo: p.eixo,
       fitaLados: fitaDosLadosDaPeca(p),
       furos: contagem.furos,
       rasgos: contagem.rasgos,

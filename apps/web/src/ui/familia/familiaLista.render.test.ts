@@ -24,10 +24,10 @@ function dados() {
 }
 
 describe('diálogo Lista de peças', () => {
-  it('o armário A80 tem 11 peças em 8 linhas', () => {
+  it('o armário A80 tem 11 peças em 9 linhas (a travessa da frente, com fita, separada da de trás)', () => {
     const { linhas, resumo } = dados();
     expect(resumo.totalPecas).toBe(11);
-    expect(linhas).toHaveLength(8);
+    expect(linhas).toHaveLength(9);
   });
 
   it('renderiza as cinco abas e a barra de opções', () => {
