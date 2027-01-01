@@ -61,6 +61,7 @@ import { INCENDIO_SINALIZACAO } from './incendioSinalizacao.ts';
 import { INCENDIO_GAS } from './incendioGas.ts';
 import { INCENDIO_SUPORTES } from './incendioSuportes.ts';
 import { INCENDIO_PLANO_EMERGENCIA } from './incendioPlanoEmergencia.ts';
+import { COBERTURA_ENTRADA } from './coberturaEntrada.ts';
 import { GERADORES_MOVEIS } from './geradores.ts';
 import { GERADORES_CORTINA } from './geradoresCortina.ts';
 export { GERADORES_MOVEIS } from './geradores.ts';
@@ -159,6 +160,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...INCENDIO_SUPORTES,
   ...INCENDIO_PLANO_EMERGENCIA,
   ...LAMPADAS,
+  ...COBERTURA_ENTRADA,
 ];
 
 /** Ids que cada grupo TEM de conter (o teste confere). */

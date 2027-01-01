@@ -84,6 +84,7 @@ const DOMINIO_HIDRAULICO = new Set<LigacaoResolvida['dominio']>([
 const CLASSE_COM_PORTA_HIDRAULICA = new Set([
   'IFCPUMP',
   'IFCBOILER',
+  'IFCSOLARDEVICE',
   'IFCVALVE',
   'IFCFLOWMETER',
   'IFCFLOWTERMINAL',
