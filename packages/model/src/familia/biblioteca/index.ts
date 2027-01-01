@@ -62,6 +62,7 @@ import { INCENDIO_SINALIZACAO } from './incendioSinalizacao.ts';
 import { INCENDIO_GAS } from './incendioGas.ts';
 import { INCENDIO_SUPORTES } from './incendioSuportes.ts';
 import { INCENDIO_PLANO_EMERGENCIA } from './incendioPlanoEmergencia.ts';
+import { FALTANTES_QUARTOS_SALA } from './faltantesQuartosSala.ts';
 import { GERADORES_MOVEIS } from './geradores.ts';
 import { GERADORES_CORTINA } from './geradoresCortina.ts';
 export { GERADORES_MOVEIS } from './geradores.ts';
@@ -78,6 +79,7 @@ export { NOVAS as FAMILIAS_NOVAS };
 export * from './geradores.ts';
 export * from './geradoresCortina.ts';
 export * from './incendioPlanoEmergencia.ts';
+export { FALTANTES_QUARTOS_SALA };
 export { ILUMINACAO };
 export { ID_LAMPADA, LAMPADAS } from './lampadas.ts';
 export { DISCIPLINAS_EXEMPLO };
@@ -98,7 +100,7 @@ export { DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM, corposDoInteriorQuadroConfigurave
 export { PECAS_ELETRICAS };
 export { PECAS_ELETRICAS_MODULOS };
 export { INTERRUPTORES_SIMPLES_031 };
-export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO, ...ACESSORIOS_BANHEIRO, ...FALTANTES_BANHO_COZINHA];
+export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO, ...ACESSORIOS_BANHEIRO, ...FALTANTES_BANHO_COZINHA, ...FALTANTES_QUARTOS_SALA];
 
 /*
  * Biblioteca MEP (ficha F1b): famílias de instalações (hoje, a tubulação de esgoto e as conexões). Separada de BIBLIOTECA_BASE,
