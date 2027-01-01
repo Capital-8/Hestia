@@ -42,12 +42,12 @@ export const FAMILIA_COMODA: Familia = {
     { id: 'pFrente', nome: 'Frente', eixo: 'y', posicao: '0' },
   ],
   pecas: [
-    { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'rodape'], tamanho: ['P', 'hCorpo - rodape'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
-    { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'rodape'], tamanho: ['P', 'hCorpo - rodape'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
-    { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['esp', '0', 'rodape'], tamanho: ['L - 2 * esp', 'P - fundoEsp'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a' },
+    { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'rodape'], tamanho: ['P', 'hCorpo - rodape'], espessura: 'esp', material: 'corpo', fita: { o: FITA }, veio: 'b' },
+    { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'rodape'], tamanho: ['P', 'hCorpo - rodape'], espessura: 'esp', material: 'corpo', fita: { o: FITA }, veio: 'b' },
+    { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['esp', '0', 'rodape'], tamanho: ['L - 2 * esp', 'P - fundoEsp'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
     { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'y', origem: ['esp', 'P - fundoEsp', 'zBase'], tamanho: ['L - 2 * esp', 'hCorpo - zBase'], espessura: 'fundoEsp', material: 'mat_fundo', veio: 'livre' },
-    { id: 'rodape', nome: 'Rodapé', papel: 'rodape', eixo: 'y', origem: ['esp', '20', '0'], tamanho: ['L - 2 * esp', 'rodape'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a', quando: 'rodape > 0' },
-    { id: 'tampo', nome: 'Tampo', papel: 'tampo', eixo: 'z', origem: ['0', '-10', 'hCorpo'], tamanho: ['L', 'P + 10'], espessura: 'tampoEsp', material: 'mat_tampo', fita: { n: FITA }, veio: 'a' },
+    { id: 'rodape', nome: 'Rodapé', papel: 'rodape', eixo: 'y', origem: ['esp', '20', '0'], tamanho: ['L - 2 * esp', 'rodape'], espessura: 'esp', material: 'corpo', fita: { l: FITA, o: FITA }, veio: 'a', quando: 'rodape > 0' },
+    { id: 'tampo', nome: 'Tampo', papel: 'tampo', eixo: 'z', origem: ['0', '-10', 'hCorpo'], tamanho: ['L', 'P + 10'], espessura: 'tampoEsp', material: 'mat_tampo', fita: { s: FITA, l: FITA, o: FITA }, veio: 'a' },
   ],
   aninhados: [
     {

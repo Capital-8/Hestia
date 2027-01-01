@@ -25,7 +25,7 @@ describe('armário baixo A80 (tipo padrão)', () => {
     expect(l.espessura).toBeCloseTo(0.018, 9);
     perto(l.extensao, [0.018, 0.56, 0.577]);
     expect(l.material).toBe('mdf18');
-    expect(l.fita).toEqual({ n: 'fita_pvc' });
+    expect(l.fita).toEqual({ o: 'fita_pvc' });
     expect(l.veio).toBe('b');
     expect(l.deAninhado).toBeNull();
     expect(l.contorno).toBeNull();

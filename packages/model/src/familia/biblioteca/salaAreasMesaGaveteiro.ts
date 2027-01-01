@@ -27,12 +27,12 @@ const PARAMETROS = [
 ];
 
 const PECAS: Peca[] = [
-  { id: 'painelD', nome: 'Painel lateral direito', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', '0'], tamanho: ['P', 'hGav'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'tampo', nome: 'Tampo', papel: 'tampo', eixo: 'z', origem: ['0', '0', 'hGav'], tamanho: ['L', 'P'], espessura: ESP_TAMPO, material: 'mat_tampo', fita: { n: 'fita_pvc' } },
-  { id: 'baseGav', nome: 'Base do gaveteiro', papel: 'base', eixo: 'z', origem: ['0', '0', '0'], tamanho: ['gavL', 'gavP'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'topoGav', nome: 'Topo do gaveteiro', papel: 'topo', eixo: 'z', origem: ['0', '0', 'hGav - esp'], tamanho: ['gavL', 'gavP'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'latEGav', nome: 'Lateral esquerda do gaveteiro', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'esp'], tamanho: ['gavP', 'gavHInt'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'latDGav', nome: 'Lateral direita do gaveteiro', papel: 'lateral', eixo: 'x', origem: ['gavL - esp', '0', 'esp'], tamanho: ['gavP', 'gavHInt'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
+  { id: 'painelD', nome: 'Painel lateral direito', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', '0'], tamanho: ['P', 'hGav'], espessura: 'esp', material: 'corpo', fita: { l: 'fita_pvc', o: 'fita_pvc' } },
+  { id: 'tampo', nome: 'Tampo', papel: 'tampo', eixo: 'z', origem: ['0', '0', 'hGav'], tamanho: ['L', 'P'], espessura: ESP_TAMPO, material: 'mat_tampo', fita: { n: 'fita_pvc', s: 'fita_pvc', l: 'fita_pvc', o: 'fita_pvc' } },
+  { id: 'baseGav', nome: 'Base do gaveteiro', papel: 'base', eixo: 'z', origem: ['0', '0', '0'], tamanho: ['gavL', 'gavP'], espessura: 'esp', material: 'corpo', fita: { s: 'fita_pvc', l: 'fita_pvc', o: 'fita_pvc' } },
+  { id: 'topoGav', nome: 'Topo do gaveteiro', papel: 'topo', eixo: 'z', origem: ['0', '0', 'hGav - esp'], tamanho: ['gavL', 'gavP'], espessura: 'esp', material: 'corpo', fita: { s: 'fita_pvc', l: 'fita_pvc', o: 'fita_pvc' } },
+  { id: 'latEGav', nome: 'Lateral esquerda do gaveteiro', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'esp'], tamanho: ['gavP', 'gavHInt'], espessura: 'esp', material: 'corpo', fita: { o: 'fita_pvc' } },
+  { id: 'latDGav', nome: 'Lateral direita do gaveteiro', papel: 'lateral', eixo: 'x', origem: ['gavL - esp', '0', 'esp'], tamanho: ['gavP', 'gavHInt'], espessura: 'esp', material: 'corpo', fita: { o: 'fita_pvc' } },
   { id: 'fundoGav', nome: 'Fundo do gaveteiro', papel: 'fundo', eixo: 'y', origem: ['esp', 'gavP - 6', 'esp'], tamanho: ['gavIntL', 'gavHInt'], espessura: '6', material: 'mat_fundo' },
 ];
 

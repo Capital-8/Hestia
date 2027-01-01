@@ -34,7 +34,6 @@ const PECAS: Peca[] = [
   {
     id: 'tampo', nome: 'Tampo com recorte da cuba', papel: 'tampo', eixo: 'z',
     origem: ['0', '0', `zFixacao + A - ${ESP_TAMPO}`], tamanho: ['L', 'P'], espessura: ESP_TAMPO, material: 'mat_tampo',
-    fita: { n: 'fita_pvc' },
     usinagens: [
       {
         id: 'cuba', tipo: 'recorte', face: 'a',

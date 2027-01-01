@@ -19,10 +19,10 @@ const PARAMETROS = [
 ];
 
 const PECAS: Peca[] = [
-  { id: 'latE', nome: 'Painel esquerdo', papel: 'lateral', eixo: 'x', origem: ['0', '0', '0'], tamanho: ['P', 'hTampo'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'latD', nome: 'Painel direito', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', '0'], tamanho: ['P', 'hTampo'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'prat', nome: 'Prateleira de apoio', papel: 'prateleira', eixo: 'z', origem: ['esp', '0', Z_PRATELEIRA], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'tampo', nome: 'Tampo', papel: 'tampo', eixo: 'z', origem: ['0', '0', 'hTampo'], tamanho: ['L', 'P'], espessura: ESP_TAMPO, material: 'mat_tampo', fita: { n: 'fita_pvc' } },
+  { id: 'latE', nome: 'Painel esquerdo', papel: 'lateral', eixo: 'x', origem: ['0', '0', '0'], tamanho: ['P', 'hTampo'], espessura: 'esp', material: 'corpo', fita: { l: 'fita_pvc', o: 'fita_pvc' } },
+  { id: 'latD', nome: 'Painel direito', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', '0'], tamanho: ['P', 'hTampo'], espessura: 'esp', material: 'corpo', fita: { l: 'fita_pvc', o: 'fita_pvc' } },
+  { id: 'prat', nome: 'Prateleira de apoio', papel: 'prateleira', eixo: 'z', origem: ['esp', '0', Z_PRATELEIRA], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc', s: 'fita_pvc' } },
+  { id: 'tampo', nome: 'Tampo', papel: 'tampo', eixo: 'z', origem: ['0', '0', 'hTampo'], tamanho: ['L', 'P'], espessura: ESP_TAMPO, material: 'mat_tampo', fita: { n: 'fita_pvc', s: 'fita_pvc', l: 'fita_pvc', o: 'fita_pvc' } },
 ];
 
 export const FAMILIA_ESCRIVANINHA = criarFamilia({

@@ -35,12 +35,12 @@ export const FAMILIA_CAMA_BAU: Familia = {
     { id: 'pCab', nome: 'Cabeceira', eixo: 'y', posicao: 'P' },
   ],
   pecas: [
-    { id: 'pe', nome: 'Pé (painel frontal)', papel: 'painel', eixo: 'y', origem: ['0', '0', '0'], tamanho: ['L', 'hBau'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a' },
-    { id: 'cabeceira', nome: 'Cabeceira', papel: 'painel', eixo: 'y', origem: ['0', 'P - esp', '0'], tamanho: ['L', 'hBau'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a' },
+    { id: 'pe', nome: 'Pé (painel frontal)', papel: 'painel', eixo: 'y', origem: ['0', '0', '0'], tamanho: ['L', 'hBau'], espessura: 'esp', material: 'corpo', fita: { n: FITA, l: FITA, o: FITA }, veio: 'a' },
+    { id: 'cabeceira', nome: 'Cabeceira', papel: 'painel', eixo: 'y', origem: ['0', 'P - esp', '0'], tamanho: ['L', 'hBau'], espessura: 'esp', material: 'corpo', fita: { n: FITA, l: FITA, o: FITA }, veio: 'a' },
     { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', 'esp', '0'], tamanho: ['P - 2 * esp', 'hBau'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
     { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', 'esp', '0'], tamanho: ['P - 2 * esp', 'hBau'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
-    { id: 'base', nome: 'Base interna do baú', papel: 'base', eixo: 'z', origem: ['esp', 'esp', '0'], tamanho: ['L - 2 * esp', 'P - 2 * esp'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a' },
-    { id: 'tampa', nome: 'Tampa do baú', papel: 'painel', eixo: 'z', origem: ['0', '0', 'hBau'], tamanho: ['L', 'P'], espessura: 'tampaEsp', material: 'mat_tampo', fita: { n: FITA }, veio: 'a' },
+    { id: 'base', nome: 'Base interna do baú', papel: 'base', eixo: 'z', origem: ['esp', 'esp', '0'], tamanho: ['L - 2 * esp', 'P - 2 * esp'], espessura: 'esp', material: 'corpo', veio: 'a' },
+    { id: 'tampa', nome: 'Tampa do baú', papel: 'painel', eixo: 'z', origem: ['0', '0', 'hBau'], tamanho: ['L', 'P'], espessura: 'tampaEsp', material: 'mat_tampo', fita: { n: FITA, s: FITA, l: FITA, o: FITA }, veio: 'a' },
   ],
   aninhados: [],
   ferragens: [

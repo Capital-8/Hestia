@@ -9,10 +9,10 @@ import { emAlca, N_PUXADORES } from './marcenariaPuxadores.ts';
  */
 
 const PECAS_CAIXA = (comPrateleiras: boolean): Peca[] => [
-  { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'zFixacao'], tamanho: ['P', 'A'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
-  { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'zFixacao'], tamanho: ['P', 'A'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'b' },
-  { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['esp', '0', 'zFixacao'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a' },
-  { id: 'topo', nome: 'Topo', papel: 'topo', eixo: 'z', origem: ['esp', '0', 'zFixacao + A - esp'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { n: FITA }, veio: 'a' },
+  { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'zFixacao'], tamanho: ['P', 'A'], espessura: 'esp', material: 'corpo', fita: { o: FITA, s: FITA }, veio: 'b' },
+  { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'zFixacao'], tamanho: ['P', 'A'], espessura: 'esp', material: 'corpo', fita: { o: FITA, s: FITA }, veio: 'b' },
+  { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['esp', '0', 'zFixacao'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
+  { id: 'topo', nome: 'Topo', papel: 'topo', eixo: 'z', origem: ['esp', '0', 'zFixacao + A - esp'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
   { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'y', origem: ['esp', 'P - 6', 'zFixacao + esp'], tamanho: ['L - 2 * esp', 'A - 2 * esp'], espessura: '6', material: 'mat_fundo', veio: 'livre' },
   ...(comPrateleiras
     ? [{
@@ -24,7 +24,7 @@ const PECAS_CAIXA = (comPrateleiras: boolean): Peca[] => [
         tamanho: ['L - 2 * esp', 'P - 6'] as [string, string],
         espessura: 'esp',
         material: 'corpo',
-        fita: { n: FITA },
+        fita: { s: FITA },
         veio: 'a' as const,
         repetir: 'nPrat',
         quando: 'nPrat > 0',

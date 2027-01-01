@@ -40,7 +40,7 @@ export const FAMILIA_GAVETA: Familia = {
     emAlca({ id: 'puxador', nome: 'Puxador perfil', papel: 'generica', eixo: 'y', origem: ['(L - min(L - 40, 200)) / 2', '-28', 'A - 30'], tamanho: ['min(L - 40, 200)', '12'], espessura: '10', material: 'mat_metal' }),
     { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['folga', '0', '25'], tamanho: ['pc', 'hc'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' }, veio: 'a' },
     { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - folga - esp', '0', '25'], tamanho: ['pc', 'hc'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' }, veio: 'a' },
-    { id: 'traseira', nome: 'Traseira', papel: 'painel', eixo: 'y', origem: ['folga + esp', 'pc - esp', '25'], tamanho: ['li', 'hc'], espessura: 'esp', material: 'corpo', veio: 'a' },
+    { id: 'traseira', nome: 'Traseira', papel: 'painel', eixo: 'y', origem: ['folga + esp', 'pc - esp', '25'], tamanho: ['li', 'hc'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' }, veio: 'a' },
     { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'z', origem: ['folga + esp', '0', '33'], tamanho: ['li', 'pc - esp'], espessura: '6', material: 'mat_fundo', chapa: 'mdf6', veio: 'livre' },
   ],
   aninhados: [],

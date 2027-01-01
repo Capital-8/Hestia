@@ -8,7 +8,9 @@ import { bloco, chapa, chapaZ, comprimento, derivado, FITA_PVC, inteiro, nova, p
  * (conferir).
  */
 
-const F = { fita: { n: FITA_PVC }, veio: 'b' as const };
+/** Fita na borda da frente: `o` na chapa em pé de lado, `s` na chapa deitada. */
+const F_LATERAL = { fita: { o: FITA_PVC }, veio: 'b' as const };
+const F_DEITADA = { fita: { s: FITA_PVC }, veio: 'b' as const };
 const CORPO = chapa('corpo', 'Chapa do corpo', 'mdf18', ['mdf15', 'mdf18', 'mdf25']);
 const ESP = derivado('esp', 'Espessura do corpo', 'corpo.esp');
 
@@ -32,13 +34,13 @@ function adega(id: string, nome: string, descricao: string, altura: number, faix
       derivado('vaoP', 'Vão entre prateleiras', '(A - 2 * esp - nPrat * esp - 120) / (nPrat + 1)'),
     ],
     pecas: [
-      placaX('latE', 'Lateral esquerda', 'lateral', '0', '18', '0', 'P - 18', 'A', 'esp', 'corpo', F),
-      placaX('latD', 'Lateral direita', 'lateral', 'L - esp', '18', '0', 'P - 18', 'A', 'esp', 'corpo', F),
-      chapaZ('base', 'Base', 'base', 'esp', '18', '0', 'wI', 'P - 18', 'esp', 'corpo', F),
-      chapaZ('topo', 'Topo', 'topo', 'esp', '18', 'A - esp', 'wI', 'P - 18', 'esp', 'corpo', F),
+      placaX('latE', 'Lateral esquerda', 'lateral', '0', '18', '0', 'P - 18', 'A', 'esp', 'corpo', F_LATERAL),
+      placaX('latD', 'Lateral direita', 'lateral', 'L - esp', '18', '0', 'P - 18', 'A', 'esp', 'corpo', F_LATERAL),
+      chapaZ('base', 'Base', 'base', 'esp', '18', '0', 'wI', 'P - 18', 'esp', 'corpo', F_DEITADA),
+      chapaZ('topo', 'Topo', 'topo', 'esp', '18', 'A - esp', 'wI', 'P - 18', 'esp', 'corpo', F_DEITADA),
       placaY('fundo', 'Fundo', 'fundo', 'esp', 'P - 6', 'esp', 'wI', 'A - 2 * esp', '6', 'comp_fundo'),
       chapaZ('prateleira', 'Prateleira de garrafas', 'prateleira', 'esp', '18', 'esp + 60 + i * vaoP + (i - 1) * esp', 'wI', 'P - 78', 'esp', 'comp_carvalho', { repetir: 'nPrat' }),
-      placaY('porta', 'Porta de vidro fumê', 'porta', '0', '0', '0', 'L', 'A', '18', 'comp_vidro_fume', { fita: { n: FITA_PVC } }),
+      placaY('porta', 'Porta de vidro fumê', 'porta', '0', '0', '0', 'L', 'A', '18', 'comp_vidro_fume'),
       bloco('puxador', 'Puxador vertical', 'L - 60', '-30', 'A * 0.35', '18', '30', '300', 'comp_aluminio'),
     ],
     ferragens: [

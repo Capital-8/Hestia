@@ -10,7 +10,7 @@ import { DERIVADOS_BANCADA_CUBA, FERRAGENS_BANCADA_CUBA, GABINETE_BANCADA_CUBA }
 import { FAMILIA_PAINEL_RIPADO_RACK } from './marcenariaPaineis.ts';
 import { FAMILIA_ROUPEIRO_CORRER } from './marcenariaRoupeiro.ts';
 import { conectoresDe } from './conectores.ts';
-import { chapaCorpo, comprimento, derivado, FITA } from './cozinhaComum.ts';
+import { chapaCorpo, comprimento, derivado } from './cozinhaComum.ts';
 
 /*
  * Linha Alto Padrão (dormitório, living e banho) + registro consolidado `ALTO_PADRAO`.
@@ -51,7 +51,7 @@ export const FAMILIA_BANCADA_CUBA: Familia = criarAltoPadrao({
     ...DERIVADOS_BANCADA_CUBA,
   ],
   pecas: [
-    { id: 'saiaF', nome: 'Saia frontal da bancada', papel: 'tampo', eixo: 'y', origem: ['0', '-20', 'zTop - 120'], tamanho: ['L', '120'], espessura: '25', material: 'mat_tampo', fita: { n: FITA } },
+    { id: 'saiaF', nome: 'Saia frontal da bancada', papel: 'tampo', eixo: 'y', origem: ['0', '-20', 'zTop - 120'], tamanho: ['L', '120'], espessura: '25', material: 'mat_tampo' },
     { id: 'saiaE', nome: 'Saia esquerda da bancada', papel: 'tampo', eixo: 'x', origem: ['0', '5', 'zTop - 120'], tamanho: ['P - 5', '95'], espessura: '25', material: 'mat_tampo' },
     { id: 'saiaD', nome: 'Saia direita da bancada', papel: 'tampo', eixo: 'x', origem: ['L - 25', '5', 'zTop - 120'], tamanho: ['P - 5', '95'], espessura: '25', material: 'mat_tampo' },
     { id: 'tampoEsq', nome: 'Tampo esquerdo', papel: 'tampo', eixo: 'z', origem: ['0', '5', 'zTop - 25'], tamanho: ['cubaX', 'P - 5'], espessura: '25', material: 'mat_tampo' },

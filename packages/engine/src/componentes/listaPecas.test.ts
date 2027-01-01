@@ -13,29 +13,30 @@ const nl = (linhas: LinhaLista[], nome: string): LinhaLista => linhas.find((l) =
 
 describe('listaDePecas: armário A80', () => {
   const linhas = listaDePecas(resolvida().pecas);
-  it('11 peças viram 8 linhas; as idênticas somam quantidade', () => {
-    expect(linhas).toHaveLength(8);
+  it('11 peças viram 9 linhas; as idênticas somam quantidade, e a travessa da frente se separa pela fita', () => {
+    expect(linhas).toHaveLength(9);
     expect(linhas.reduce((s, l) => s + l.quantidade, 0)).toBe(11);
     const lat = nl(linhas, 'Lateral esquerda');
     expect(lat.quantidade).toBe(2);
     expect(lat.nomes).toEqual(['Lateral esquerda', 'Lateral direita']);
     expect(lat.ids).toEqual(['latE', 'latD']);
     expect(nl(linhas, 'Porta 1').quantidade).toBe(2);
-    expect(nl(linhas, 'Travessa frontal').quantidade).toBe(2);
+    expect(nl(linhas, 'Travessa frontal').quantidade).toBe(1);
+    expect(nl(linhas, 'Travessa traseira').quantidade).toBe(1);
   });
-  it('lateral: comprimento = a maior dimensão, fita no lado certo, veio ao longo do comprimento', () => {
+  it('lateral: comprimento = a maior dimensão, fita na altura da frente, veio ao longo do comprimento', () => {
     const l = nl(linhas, 'Lateral esquerda');
     expect([l.comprimento, l.largura, l.espessura]).toEqual([577, 560, 18]);
-    expect(l.fita).toEqual({ c1: null, c2: null, l1: null, l2: 'fita_pvc' });
+    expect(l.fita).toEqual({ c1: 'fita_pvc', c2: null, l1: null, l2: null });
     expect(l.veio).toBe('comprimento');
     expect(l.chapa).toBe('mdf18');
     expect(l.papel).toBe('lateral');
     expect(l.area).toBeCloseTo(0.56 * 0.577, 9);
   });
-  it('prateleira (a ≥ b): c1 = s, c2 = n; a fita norte cai em c2', () => {
+  it('prateleira (a ≥ b): c1 = s, c2 = n; a fita da frente (sul) cai em c1', () => {
     const p = nl(linhas, 'Prateleira');
     expect([p.comprimento, p.largura]).toEqual([764, 519]);
-    expect(p.fita).toEqual({ c1: null, c2: 'fita_pvc', l1: null, l2: null });
+    expect(p.fita).toEqual({ c1: 'fita_pvc', c2: null, l1: null, l2: null });
     expect(p.veio).toBe('comprimento');
   });
   it('porta: fita nos 4 lados; material livre sem chapa; fundo com veio livre', () => {
@@ -111,8 +112,8 @@ describe('resumirLista e custo', () => {
   it('fita em metros: soma de quantidade × lado', () => {
     expect(r.fitaMetros).toHaveLength(1);
     expect(r.fitaMetros[0]!.fita).toBe('fita_pvc');
-    // laterais 2 × 0,56 + base 0,8 + prateleira 0,764 + rodapé 0,764 + tampo 0,8 + portas 2 × 2 × (0,591 + 0,396)
-    expect(r.fitaMetros[0]!.metros).toBeCloseTo(2 * 0.56 + 0.8 + 0.764 + 0.764 + 0.8 + 2 * 2 * (0.591 + 0.396), 6);
+    // laterais 2 × 0,577 + base 0,8 + travessa da frente 0,764 + prateleira 0,764 + portas 2 × 2 × (0,591 + 0,396)
+    expect(r.fitaMetros[0]!.metros).toBeCloseTo(2 * 0.577 + 0.8 + 0.764 + 0.764 + 2 * 2 * (0.591 + 0.396), 6);
   });
   it('custo: chapas com perda, fitas com perda, ferragens (própria, catálogo ou zero) e total das parcelas arredondadas', () => {
     const ferr = [{ id: 'dobradica', nome: 'D', codigo: null, quantidade: 8, custo: null }, { id: 'x', nome: 'X', codigo: null, quantidade: 2, custo: 10 }, { id: 'sem', nome: 'S', codigo: null, quantidade: 5, custo: null }];
@@ -136,7 +137,7 @@ describe('csv e etiqueta', () => {
     expect(ls[0]).toBe('Qtd;Peça;Papel;Chapa;Material;Comprimento;Largura;Espessura;Veio;Fita C1;Fita C2;Fita L1;Fita L2;Furos;Rasgos;Recortes;Área');
     expect(ls).toHaveLength(linhas.length + 1);
     const lat = ls.find((x) => x.includes('Lateral esquerda'))!;
-    expect(lat).toBe('2;Lateral esquerda / Lateral direita;lateral;mdf18;mdf18;577;560;18;comprimento;;;;fita_pvc;0;0;0;0,3231');
+    expect(lat).toBe('2;Lateral esquerda / Lateral direita;lateral;mdf18;mdf18;577;560;18;comprimento;fita_pvc;;;;0;0;0;0,3231');
     const estranha = listaPecasCsv([{ ...linhas[0]!, nome: 'Peça "A"; teste', nomes: ['Peça "A"; teste'], comprimento: 12.5 }]);
     expect(estranha.split('\n')[1]).toContain('"Peça ""A""; teste"');
     expect(estranha.split('\n')[1]).toContain(';12,5;');
@@ -144,7 +145,7 @@ describe('csv e etiqueta', () => {
   });
   it('etiqueta de 3 linhas', () => {
     const e = etiquetaDaLinha(nl(linhas, 'Lateral esquerda'));
-    expect(e).toEqual(['Lateral esquerda', '577 x 560 x 18 mm  |  mdf18', 'Fita: C1 - C2 - L1 - L2 fita_pvc  |  Veio: comprimento']);
+    expect(e).toEqual(['Lateral esquerda', '577 x 560 x 18 mm  |  mdf18', 'Fita: C1 fita_pvc C2 - L1 - L2 -  |  Veio: comprimento']);
     expect(etiquetaDaLinha(nl(linhas, 'Fundo'))[2]).toBe('Fita: C1 - C2 - L1 - L2 -  |  Veio: livre');
   });
 });

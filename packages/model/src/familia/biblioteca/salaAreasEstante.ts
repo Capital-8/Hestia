@@ -18,15 +18,15 @@ const PARAMETROS = [
 ];
 
 const PECAS: Peca[] = [
-  { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['0', '0', '0'], tamanho: ['L', 'P'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'esp'], tamanho: ['P', 'vInt'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'esp'], tamanho: ['P', 'vInt'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
-  { id: 'topo', nome: 'Topo', papel: 'topo', eixo: 'z', origem: ['0', '0', 'A - esp'], tamanho: ['L', 'P'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' } },
+  { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['0', '0', '0'], tamanho: ['L', 'P'], espessura: 'esp', material: 'corpo', fita: { s: 'fita_pvc', l: 'fita_pvc', o: 'fita_pvc' } },
+  { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'esp'], tamanho: ['P', 'vInt'], espessura: 'esp', material: 'corpo', fita: { o: 'fita_pvc' } },
+  { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'esp'], tamanho: ['P', 'vInt'], espessura: 'esp', material: 'corpo', fita: { o: 'fita_pvc' } },
+  { id: 'topo', nome: 'Topo', papel: 'topo', eixo: 'z', origem: ['0', '0', 'A - esp'], tamanho: ['L', 'P'], espessura: 'esp', material: 'corpo', fita: { s: 'fita_pvc', l: 'fita_pvc', o: 'fita_pvc' } },
   { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'y', origem: ['esp', 'P - 6', 'esp'], tamanho: ['L - 2 * esp', 'vInt'], espessura: '6', material: 'mat_fundo' },
   {
     id: 'prat', nome: 'Prateleira', papel: 'prateleira', eixo: 'z', repetir: 'nPrat',
     origem: ['esp', '0', 'esp + i * (vInt - esp * nPrat) / (nPrat + 1) + (i - 1) * esp'],
-    tamanho: ['L - 2 * esp', 'P - 6'], espessura: 'esp', material: 'corpo', fita: { n: 'fita_pvc' },
+    tamanho: ['L - 2 * esp', 'P - 6'], espessura: 'esp', material: 'corpo', fita: { s: 'fita_pvc' },
   },
 ];
 

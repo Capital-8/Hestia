@@ -12,7 +12,11 @@ import { booleano, chapa, chapaZ, comprimento, derivado, enumerado, FITA_PVC, in
 
 export { FAMILIA_CLOSET_ABERTO, FAMILIA_RIPADO_FUNDO, FAMILIA_RIPADO_HORIZONTAL };
 
-const F = { fita: { n: FITA_PVC }, veio: 'b' as const };
+/** Fita na borda da frente: `o` na chapa em pé de lado, `s` na chapa deitada. O armário suspenso leva fita também embaixo. */
+const F_LATERAL = { fita: { o: FITA_PVC }, veio: 'b' as const };
+const F_SUSPENSO = { fita: { o: FITA_PVC, s: FITA_PVC }, veio: 'b' as const };
+const F_DEITADA = { fita: { s: FITA_PVC }, veio: 'b' as const };
+const QUATRO_LADOS = { n: FITA_PVC, s: FITA_PVC, l: FITA_PVC, o: FITA_PVC };
 const CORPO = chapa('corpo', 'Chapa do corpo', 'mdf18', ['mdf15', 'mdf18', 'mdf25']);
 const ESP = derivado('esp', 'Espessura do corpo', 'corpo.esp');
 
@@ -34,13 +38,13 @@ export const FAMILIA_NICHO_EMBUTIDO: Familia = nova({
     derivado('vaoL', 'Largura útil entre divisórias', 'L - 2 * esp - nDiv * esp'),
   ],
   pecas: [
-    placaX('latE', 'Lateral esquerda', 'lateral', '0', '0', '0', 'P', 'A', 'esp', 'corpo', F),
-    placaX('latD', 'Lateral direita', 'lateral', 'L - esp', '0', '0', 'P', 'A', 'esp', 'corpo', F),
-    chapaZ('base', 'Base', 'base', 'esp', '0', '0', 'L - 2 * esp', 'P - 6', 'esp', 'corpo', F),
-    chapaZ('topo', 'Topo', 'topo', 'esp', '0', 'A - esp', 'L - 2 * esp', 'P - 6', 'esp', 'corpo', F),
+    placaX('latE', 'Lateral esquerda', 'lateral', '0', '0', '0', 'P', 'A', 'esp', 'corpo', F_LATERAL),
+    placaX('latD', 'Lateral direita', 'lateral', 'L - esp', '0', '0', 'P', 'A', 'esp', 'corpo', F_LATERAL),
+    chapaZ('base', 'Base', 'base', 'esp', '0', '0', 'L - 2 * esp', 'P - 6', 'esp', 'corpo', F_DEITADA),
+    chapaZ('topo', 'Topo', 'topo', 'esp', '0', 'A - esp', 'L - 2 * esp', 'P - 6', 'esp', 'corpo', F_DEITADA),
     placaY('fundo', 'Fundo', 'fundo', 'esp', 'P - 6', 'esp', 'L - 2 * esp', 'A - 2 * esp', '6', 'corpo'),
-    chapaZ('prateleira', 'Prateleira', 'prateleira', 'esp', '0', 'esp + i * vaoH / (nDiv + 1) + (i - 1) * esp', 'L - 2 * esp', 'P - 6', 'esp', 'corpo', { ...F, repetir: 'nDiv', quando: 'layout == "prateleiras"' }),
-    placaX('divisoria', 'Divisória', 'divisoria', 'esp + i * vaoL / (nDiv + 1) + (i - 1) * esp', '0', 'esp', 'P - 6', 'A - 2 * esp', 'esp', 'corpo', { ...F, repetir: 'nDiv', quando: 'layout == "divisorias"' }),
+    chapaZ('prateleira', 'Prateleira', 'prateleira', 'esp', '0', 'esp + i * vaoH / (nDiv + 1) + (i - 1) * esp', 'L - 2 * esp', 'P - 6', 'esp', 'corpo', { ...F_DEITADA, repetir: 'nDiv', quando: 'layout == "prateleiras"' }),
+    placaX('divisoria', 'Divisória', 'divisoria', 'esp + i * vaoL / (nDiv + 1) + (i - 1) * esp', '0', 'esp', 'P - 6', 'A - 2 * esp', 'esp', 'corpo', { ...F_LATERAL, repetir: 'nDiv', quando: 'layout == "divisorias"' }),
   ],
   ferragens: [{ id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '8' }, { id: 'pino', nome: 'Pino de prateleira', quantidade: 'layout == "prateleiras" ? nDiv * 4 : 0' }],
   tipos: [
@@ -69,17 +73,17 @@ export const FAMILIA_HOME_OFFICE: Familia = nova({
     derivado('wP', 'Largura de cada porta', 'L / portas'),
   ],
   pecas: [
-    chapaZ('tampo', 'Tampo da bancada', 'tampo', '0', '0', '710', 'L', 'P', '30', 'mat_tampo', { fita: { n: FITA_PVC }, veio: 'a' }),
-    placaX('painelE', 'Painel lateral esquerdo', 'lateral', '0', '0', '0', 'P', '710', '30', 'mat_tampo'),
-    placaX('painelD', 'Painel lateral direito', 'lateral', 'L - 30', '0', '0', 'P', '710', '30', 'mat_tampo'),
+    chapaZ('tampo', 'Tampo da bancada', 'tampo', '0', '0', '710', 'L', 'P', '30', 'mat_tampo', { fita: { s: FITA_PVC, l: FITA_PVC, o: FITA_PVC }, veio: 'a' }),
+    placaX('painelE', 'Painel lateral esquerdo', 'lateral', '0', '0', '0', 'P', '710', '30', 'mat_tampo', { fita: { o: FITA_PVC } }),
+    placaX('painelD', 'Painel lateral direito', 'lateral', 'L - 30', '0', '0', 'P', '710', '30', 'mat_tampo', { fita: { o: FITA_PVC } }),
     placaY('fundoBancada', 'Fundo da bancada', 'fundo', '30', 'P - 18', '300', 'L - 60', '410', '18', 'mat_tampo'),
-    placaX('latArE', 'Lateral do armário (esquerda)', 'lateral', '0', 'P - pAr', 'zAr', 'pAr', 'hAr', 'esp', 'corpo', F),
-    placaX('latArD', 'Lateral do armário (direita)', 'lateral', 'L - esp', 'P - pAr', 'zAr', 'pAr', 'hAr', 'esp', 'corpo', F),
-    chapaZ('baseAr', 'Base do armário', 'base', 'esp', 'P - pAr', 'zAr', 'L - 2 * esp', 'pAr', 'esp', 'corpo', F),
-    chapaZ('topoAr', 'Topo do armário', 'topo', 'esp', 'P - pAr', 'A - esp', 'L - 2 * esp', 'pAr', 'esp', 'corpo', F),
+    placaX('latArE', 'Lateral do armário (esquerda)', 'lateral', '0', 'P - pAr', 'zAr', 'pAr', 'hAr', 'esp', 'corpo', F_SUSPENSO),
+    placaX('latArD', 'Lateral do armário (direita)', 'lateral', 'L - esp', 'P - pAr', 'zAr', 'pAr', 'hAr', 'esp', 'corpo', F_SUSPENSO),
+    chapaZ('baseAr', 'Base do armário', 'base', 'esp', 'P - pAr', 'zAr', 'L - 2 * esp', 'pAr', 'esp', 'corpo', F_DEITADA),
+    chapaZ('topoAr', 'Topo do armário', 'topo', 'esp', 'P - pAr', 'A - esp', 'L - 2 * esp', 'pAr', 'esp', 'corpo', F_DEITADA),
     placaY('fundoAr', 'Fundo do armário', 'fundo', 'esp', 'P - 6', 'zAr + esp', 'L - 2 * esp', 'hAr - 2 * esp', '6', 'corpo'),
-    chapaZ('prateleiraAr', 'Prateleira do armário', 'prateleira', 'esp', 'P - pAr', 'zAr + hAr / 2', 'L - 2 * esp', 'pAr - 6', 'esp', 'corpo', F),
-    placaY('portaAr', 'Porta do armário', 'porta', '(i - 1) * wP + 2', 'P - pAr - 18', 'zAr + 2', 'wP - 4', 'hAr - 4', '18', 'mat_porta', { repetir: 'portas', fita: { n: FITA_PVC } }),
+    chapaZ('prateleiraAr', 'Prateleira do armário', 'prateleira', 'esp', 'P - pAr', 'zAr + hAr / 2', 'L - 2 * esp', 'pAr - 6', 'esp', 'corpo', F_DEITADA),
+    placaY('portaAr', 'Porta do armário', 'porta', '(i - 1) * wP + 2', 'P - pAr - 18', 'zAr + 2', 'wP - 4', 'hAr - 4', '18', 'mat_porta', { repetir: 'portas', fita: QUATRO_LADOS }),
   ],
   ferragens: [
     { id: 'dobradica', nome: 'Dobradiça 35 mm', quantidade: 'portas * 2' },
