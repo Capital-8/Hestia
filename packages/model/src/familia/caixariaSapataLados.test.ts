@@ -27,7 +27,8 @@ describe('sapata por lados (modelo)', () => {
     const pecas = f.pecas.filter((p) => p.id.startsWith('cx_sapata'));
     expect(pecas.map((p) => p.id)).toEqual(['cx_sapata_frente', 'cx_sapata_fundo', 'cx_sapata_esq', 'cx_sapata_dir']);
     expect(pecas.every((p) => p.papel === 'rodape' && p.material === 'corpo' && p.espessura === 'esp')).toBe(true);
-    expect(pecas.every((p) => p.fita === undefined)).toBe(true);
+    // Frente e fundo vão de ponta a ponta e levam fita nas pontas; esquerda e direita ficam entre eles, sem fita.
+    expect(pecas.map((p) => Object.keys(p.fita ?? {}).sort().join(''))).toEqual(['lo', 'lo', '', '']);
   });
 
   it('erro sem lados: [] recusado com a mensagem, e a família não muda', () => {

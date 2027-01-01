@@ -211,6 +211,7 @@ export function compilarGavetasInternas(
           fundo: `Fundo gaveta interna ${k + 1}`,
         },
         grupo: vao.id,
+        pontaAVista: true,
         caixa: {
           ...base,
           z: zCaixa,

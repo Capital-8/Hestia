@@ -141,6 +141,8 @@ export interface EntradaPecasGaveta {
   repetir?: string;
   /** Frente de fachada da gaveta; ausente = só a caixa. */
   frente?: FrenteDaGaveta;
+  /** Gaveta sem frente de fachada na frente da caixa: a ponta da frente das laterais aparece e leva fita. */
+  pontaAVista?: boolean;
   caixa: {
     /** Faces internas (L) do espaço entre as laterais ou divisórias. */
     x0: Afim;
@@ -181,8 +183,9 @@ export function pecasDaGaveta(e: EntradaPecasGaveta): Peca[] {
     const f = e.frente;
     pecas.push({ id: ids.frente, nome: nomes.frente, papel: 'frente_gaveta', eixo: 'y', origem: [f.x, f.y, f.z], tamanho: [f.w, f.h], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'a', ...rep, grupo });
   }
+  const fitaLateral = e.pontaAVista === true ? { n: FITA_CAIXARIA, o: FITA_CAIXARIA } : { n: FITA_CAIXARIA };
   const lateral = (id: string, nome: string, x: string): Peca => ({
-    id, nome, papel: 'lateral', eixo: 'x', origem: [x, yStr, c.z], tamanho: [c.profCaixa, c.h], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', ...rep, grupo,
+    id, nome, papel: 'lateral', eixo: 'x', origem: [x, yStr, c.z], tamanho: [c.profCaixa, c.h], espessura: 'esp', material: 'corpo', fita: fitaLateral, veio: 'a', ...rep, grupo,
   });
   pecas.push(lateral(ids.latE, nomes.latE, xLatE), lateral(ids.latD, nomes.latD, xLatD));
   if (c.frenteInternaH !== undefined && ids.frenteInterna !== undefined && nomes.frenteInterna !== undefined) {
@@ -193,7 +196,7 @@ export function pecasDaGaveta(e: EntradaPecasGaveta): Peca[] {
   const yFundo = comFrenteInterna ? (ehZero(c.y0) ? 'esp' : `${yStr} + esp`) : yStr;
   const profFundo = comFrenteInterna ? `${c.profCaixa} - 2 * esp` : profMenosEsp;
   pecas.push(
-    { id: ids.tras, nome: nomes.tras, papel: 'painel', eixo: 'y', origem: [xTras, yTras, c.z], tamanho: [wCaixa, c.h], espessura: 'esp', material: 'corpo', veio: 'a', ...rep, grupo },
+    { id: ids.tras, nome: nomes.tras, papel: 'painel', eixo: 'y', origem: [xTras, yTras, c.z], tamanho: [wCaixa, c.h], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', ...rep, grupo },
     { id: ids.fundo, nome: nomes.fundo, papel: 'fundo', eixo: 'z', origem: [xTras, yFundo, c.zFundo], tamanho: [wCaixa, profFundo], espessura: '6', material: 'mat_fundo', veio: 'livre', ...rep, grupo },
   );
   return pecas;
