@@ -18,6 +18,7 @@ import { FamiliaListaCortePainel } from './FamiliaListaCortePainel.tsx';
 import { FamiliaListaCusto } from './FamiliaListaCusto.tsx';
 import { FamiliaListaEtiquetas } from './FamiliaListaEtiquetas.tsx';
 import { FamiliaListaTabela } from './FamiliaListaTabela.tsx';
+import { corposDaLista } from './corposDaLista.ts';
 import { nomeDoArquivo, pecasEfetivas, textoDimensoesEnv } from './familiaLista.ts';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import type { AjustesPorChapa } from './familiaPlanoChapa.ts';
@@ -27,7 +28,8 @@ import './familiaLista.css';
 
 /**
  * Lista de peças do editor (diálogo largo): tabela, plano de corte, custo e etiquetas, com CSV e DXF.
- * As peças efetivas incluem as cavilhas automáticas quando a opção está ligada.
+ * As peças efetivas incluem as cavilhas automáticas quando a opção está ligada. Corpo que só detalha uma peça no 3D não
+ * entra de novo (`corposDaLista`).
  */
 
 type AbaLista = 'lista' | 'listacorte' | 'corte' | 'custo' | 'etiquetas';
@@ -73,16 +75,17 @@ export function FamiliaLista(): ReactElement {
 
   const tipo = familia.tipos.find((t) => t.id === tipoId);
   const efetivas = useMemo(() => pecasEfetivas(resolucao.pecas, cavilhas), [resolucao.pecas, cavilhas]);
-  const linhas = useMemo(() => listaDePecas(efetivas, resolucao.corpos), [efetivas, resolucao.corpos]);
+  const corpos = useMemo(() => corposDaLista(familia, resolucao.pecas, resolucao.corpos ?? []), [familia, resolucao.pecas, resolucao.corpos]);
+  const linhas = useMemo(() => listaDePecas(efetivas, corpos), [efetivas, corpos]);
   const resumo = useMemo(() => resumirLista(linhas), [linhas]);
-  const producao = useMemo(() => listaProducao(efetivas, resolucao.corpos, resolucao.ferragens, {
+  const producao = useMemo(() => listaProducao(efetivas, corpos, resolucao.ferragens, {
     catalogo,
     sobraFitaMm,
     margemTecido: margemTecidoPct / 100,
     larguraRoloM,
     densidadeEspumaKgM3: densidadeEspuma,
     ...(espessuraEspuma !== null && espessuraEspuma > 0 ? { espessuraEspumaMm: espessuraEspuma } : {}),
-  }, cacheProducao.current), [efetivas, resolucao.corpos, resolucao.ferragens, catalogo, sobraFitaMm, margemTecidoPct, larguraRoloM, densidadeEspuma, espessuraEspuma]);
+  }, cacheProducao.current), [efetivas, corpos, resolucao.ferragens, catalogo, sobraFitaMm, margemTecidoPct, larguraRoloM, densidadeEspuma, espessuraEspuma]);
   const tipoDoArquivo = tipoId ?? familia.tipoPadrao ?? 'tipo';
   const nomeDoCorte = `${familia.id}-${tipoDoArquivo}`;
 
