@@ -274,9 +274,12 @@ describe('famílias novas: categorias da paleta', () => {
     for (const c of ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico']) expect(cont[c] ?? 0, c).toBeGreaterThanOrEqual(3);
     // 16 = 11 de antes + 5 de exemplo por disciplina (ficha 3.4b: tomada, interruptor, luminária, quadro e difusor).
     // Mais 2 espreguiçadeiras; mais a churrasqueira e 2 adegas; mais o box de vidro.
-    expect(cont.mobiliario).toBe(32);
-    expect(cont.equipamento).toBe(21);
+    // Mais os varais de teto e de chão.
+    expect(cont.mobiliario).toBe(34);
+    // Mais o filtro de barro e o tanquinho.
+    expect(cont.equipamento).toBe(23);
     // 10 = 7 de antes + 3 de exemplo por disciplina (ficha 3.4b: vaso sanitário, lavatório e ralo). Mais a papeleira.
-    expect(cont.loucas).toBe(12);
+    // Mais 4 barras de apoio, 2 cabides, saboneteira, dispensador de sabonete e varal sanfonado de parede.
+    expect(cont.loucas).toBe(21);
   });
 });

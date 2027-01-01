@@ -49,6 +49,7 @@ import { TUBULACAO_PLUVIAL } from './tuboPluvial.ts';
 import { TUBULACAO_AGUA_QUENTE } from './tuboAguaQuente.ts';
 import { TUBULACAO_GAS } from './tuboGas.ts';
 import { TUBULACAO_INCENDIO } from './tuboIncendio.ts';
+import { FALTANTES_BANHO_COZINHA, FALTANTES_BANHO_COZINHA_MEP } from './faltantesBanhoCozinha.ts';
 import { PONTOS_ELETRICOS, PONTOS_LUZ_TETO } from './pontosEletricos.ts';
 import { PECAS_ELETRICAS } from './pecasEletricas.ts';
 import { MEDICAO_ELETRICA_031 } from './medicao031.ts';
@@ -97,7 +98,7 @@ export { DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM, corposDoInteriorQuadroConfigurave
 export { PECAS_ELETRICAS };
 export { PECAS_ELETRICAS_MODULOS };
 export { INTERRUPTORES_SIMPLES_031 };
-export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO, ...ACESSORIOS_BANHEIRO];
+export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO, ...ACESSORIOS_BANHEIRO, ...FALTANTES_BANHO_COZINHA];
 
 /*
  * Biblioteca MEP (ficha F1b): famílias de instalações (hoje, a tubulação de esgoto e as conexões). Separada de BIBLIOTECA_BASE,
@@ -141,6 +142,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...RESERVATORIO_PRUMADAS,
   ...EQUIPAMENTOS_HIDRO,
   ...PECAS_EM_LINHA,
+  ...FALTANTES_BANHO_COZINHA_MEP,
   ...TUBULACAO_VENTILACAO,
   ...TUBULACAO_PLUVIAL,
   ...TUBULACAO_AGUA_QUENTE,
