@@ -118,8 +118,8 @@ export function corposBracos(): Corpo[] {
         tipo: 'transicao', comprimento: 'hBr * 0.5 + 45', perfilA: { tipo: 'retangulo', largura: '27', altura: '78', raioCanto: '10' }, perfilB: { tipo: 'retangulo', largura: '29', altura: '62', raioCanto: '11' },
       }, [x(34), 'yB', 'hA - 45'], PRETO, undefined, com),
       corpo(`regua${l}`, `Régua regulável do braço ${nome}`, { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '18', altura: '48', raioCanto: '7' }, comprimento: 'hBr * 0.5 - 24' }, [x(34), 'yB', 'hA + hBr * 0.5 - 2'], ACO_PRETO, undefined, com),
-      corpo(`botao${l}`, `Botão da altura do braço ${nome}`, { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '20', altura: '26', raioCanto: '7' }, comprimento: '6', arredondarArestas: '2' },
-        [l === 'E' ? '16' : 'L - 16', 'yB', 'hA + hBr * 0.5 - 26'], PRETO, ['0', l === 'E' ? '-90' : '90', '0'], com),
+      corpo(`botao${l}`, `Botão da altura do braço ${nome}`, { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '20', altura: '26', raioCanto: '7' }, comprimento: '8', arredondarArestas: '2' },
+        [l === 'E' ? '20.5' : 'L - 20.5', 'yB', 'hA + hBr * 0.5 - 26'], PRETO, ['0', l === 'E' ? '-90' : '90', '0'], com),
       corpo(`mesa${l}`, `Base do apoio ${nome}`, { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '44', altura: '150', raioCanto: '16' }, comprimento: '8', arredondarArestas: '2' }, [x(34), 'yB - 18', 'hA + hBr - 32'], PRETO, undefined, com),
       corpo(`apoio${l}`, `Apoio de PU do braço ${nome}`, { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '68', altura: '250', raioCanto: '28' }, comprimento: '26', arredondarArestas: '10' }, [x(34), 'yB - 18', 'hA + hBr - 26'], PRETO, undefined, com),
     ];

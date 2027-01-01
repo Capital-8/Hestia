@@ -24,7 +24,7 @@ import { buildSceneContent, extractElementMeshes, materialDaCena } from './scene
 import { carregarNoProjeto } from '../ui/familia/carregarNoProjeto.ts';
 
 // premissa atualizada: liberado pelo dono 11/12
-const CATEGORIAS = ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico', 'luminaria'] as const;
+const CATEGORIAS = ['marcenaria', 'mobiliario', 'decoracao', 'loucas', 'equipamento', 'generico', 'luminaria'] as const;
 
 /** Uma família representativa de cada categoria da biblioteca (ids reais de `BIBLIOTECA_BASE`). */
 const REPRESENTANTES = [
