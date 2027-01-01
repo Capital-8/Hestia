@@ -37,6 +37,7 @@ import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
 import { APARELHOS_BANHO } from './aparelhosBanho.ts';
 import { BANHEIRAS } from './banhoBanheiras.ts';
 import { ACESSORIOS_BANHEIRO } from './acessoriosBanheiro.ts';
+import { EXTERNO_ESCALA } from './externoEscala.ts';
 import { METAIS_BANHEIRO } from './metaisBanheiro.ts';
 import { DUCHAS } from './banhoDucha.ts';
 import { CUBAS_APOIO } from './cubaApoio.ts';
@@ -78,6 +79,7 @@ export * from './geradores.ts';
 export * from './geradoresCortina.ts';
 export * from './incendioPlanoEmergencia.ts';
 export { ILUMINACAO };
+export { EXTERNO_ESCALA };
 export { ID_LAMPADA, LAMPADAS } from './lampadas.ts';
 export { DISCIPLINAS_EXEMPLO };
 /*
@@ -97,7 +99,7 @@ export { DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM, corposDoInteriorQuadroConfigurave
 export { PECAS_ELETRICAS };
 export { PECAS_ELETRICAS_MODULOS };
 export { INTERRUPTORES_SIMPLES_031 };
-export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO, ...ACESSORIOS_BANHEIRO];
+export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO, ...ACESSORIOS_BANHEIRO, ...EXTERNO_ESCALA];
 
 /*
  * Biblioteca MEP (ficha F1b): famílias de instalações (hoje, a tubulação de esgoto e as conexões). Separada de BIBLIOTECA_BASE,
