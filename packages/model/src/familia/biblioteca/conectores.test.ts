@@ -54,6 +54,9 @@ const ETIQUETAS: Record<string, string> = {
   fam_luminaria_teto: 'equipamento',
   fam_quadro_distribuicao: 'equipamento',
   fam_difusor_teto: 'equipamento',
+  // Acessórios de banheiro.
+  fam_espelheira: 'aereo',
+  fam_papeleira: 'louca',
 };
 
 /** As famílias novas (ficha "famílias novas") têm teste próprio mais abaixo; a tabela acima cobre as anteriores.

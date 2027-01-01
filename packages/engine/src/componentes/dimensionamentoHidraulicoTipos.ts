@@ -32,15 +32,15 @@ export interface AparelhoHidraulicoPadrao {
  */
 export const APARELHOS_HIDRAULICOS: readonly AparelhoHidraulicoPadrao[] = [
   { id: 'vaso', familias: ['fam_vaso_sanitario'], nomes: ['vaso'], unidadeDescarga: 6, peso: 0.5 },
-  { id: 'lavatorio', familias: ['fam_lavatorio'], nomes: ['lavatorio'], unidadeDescarga: 1, peso: 0.5 },
+  { id: 'lavatorio', familias: ['fam_lavatorio', 'fam_torneira_lavatorio', 'fam_misturador_lavatorio', 'fam_misturador_parede', 'fam_cuba_apoio'], nomes: ['lavatorio'], unidadeDescarga: 1, peso: 0.5 },
   { id: 'pia', familias: ['fam_pia_cozinha'], nomes: ['pia de cozinha', 'pia'], unidadeDescarga: 2, peso: 0.7 },
   { id: 'tanque', familias: ['fam_tanque_lavar'], nomes: ['tanque'], unidadeDescarga: 2, peso: 1 },
   { id: 'maquina', familias: ['fam_maquina_lavar_roupa'], nomes: ['maquina de lavar'], unidadeDescarga: 2, peso: 1 },
   { id: 'chuveiro', familias: ['fam_chuveiro_eletrico', 'fam_chuveiro_misturador'], nomes: ['chuveiro'], unidadeDescarga: 2, peso: 0.5 },
-  { id: 'torneira', familias: ['fam_torneira_jardim'], nomes: ['torneira'], unidadeDescarga: 1, peso: 0.5 },
+  { id: 'torneira', familias: ['fam_torneira_jardim', 'fam_torneira_parede'], nomes: ['torneira'], unidadeDescarga: 1, peso: 0.5 },
   { id: 'ralo', familias: ['fam_ralo', 'fam_ralo_seco', 'fam_ralo_sifonado'], nomes: ['ralo'], unidadeDescarga: 1, peso: 0 },
   { id: 'mictorio', familias: ['fam_mictorio'], nomes: ['mictorio'], unidadeDescarga: 2, peso: 0.5 },
-  { id: 'bide', familias: ['fam_bide'], nomes: ['bide'], unidadeDescarga: 1, peso: 0.5 },
+  { id: 'bide', familias: ['fam_bide', 'fam_ducha_higienica'], nomes: ['bide', 'ducha higienica'], unidadeDescarga: 1, peso: 0.5 },
 ] as const;
 
 /** Chave da nota de um campo do aparelho. */

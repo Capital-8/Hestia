@@ -1,5 +1,6 @@
 import type { Familia } from '../tipos.ts';
-import { corposCubaRealista, simboloComMascara } from './mepCorposLoucas.ts';
+import { corposBoxAbrir, corposBoxReto, simboloBoxAbrir, simboloBoxReto } from './boxCorpos.ts';
+import { corposBancadaCuba, corposCubaEmbutir, corposCubaSobrepor, simboloBancadaPlanta, simboloCubaPlanta } from './cubasCorpos.ts';
 import { bloco, booleano, chapaZ, comprimento, derivado, enumerado, material, nova, placaX, placaY } from './novosApoio.ts';
 
 /*
@@ -101,7 +102,7 @@ export const FAMILIA_CUBA_INOX: Familia = {
     id: 'fam_cuba_inox',
     nome: 'Cuba de inox quadrada',
     categoria: 'loucas',
-    descricao: 'Cuba de inox quadrada de sobrepor, feita de chapas planas (fundo, quatro paredes e ralo). Sem curvas; a válvula e a torneira virão por bloco importado.',
+    descricao: 'Cuba de inox quadrada de sobrepor, estampada em chapa fina: cantos e fundo em raio, aba dobrada na borda, válvula rebaixada com crivo e ladrão. Sem torneira.',
     parametros: [
       comprimento('L', 'Largura', 400, 300, 600),
       comprimento('A', 'Profundidade da cuba', 200, 150, 300),
@@ -123,14 +124,9 @@ export const FAMILIA_CUBA_INOX: Familia = {
     ],
     tipoPadrao: 'cuba40',
   }),
-  corpos: corposCubaRealista(false, false, IN),
+  corpos: corposCubaSobrepor(),
   corposSubstituemPecas3d: true,
-  simbolos: [
-    simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-      [{ tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '32' }],
-    ),
-  ],
+  simbolos: [simboloCubaPlanta('24', '32')],
 };
 
 export const FAMILIA_CUBA_EMBUTIR: Familia = {
@@ -138,13 +134,13 @@ export const FAMILIA_CUBA_EMBUTIR: Familia = {
     id: 'fam_cuba_embutir',
     nome: 'Cuba de embutir retangular',
     categoria: 'loucas',
-    descricao: 'Cuba retangular de embutir com aba de apoio de 30 mm e cuba de chapas planas por baixo, em inox ou em outro material (padrão inox).',
+    descricao: 'Cuba retangular de embutir em chapa estampada, com aba de apoio de 30 mm, cantos largos, válvula rebaixada com crivo e ladrão, em inox ou em outro material (padrão inox).',
     parametros: [
       comprimento('L', 'Largura', 500, 400, 900),
       comprimento('A', 'Altura total', 180, 120, 300),
       comprimento('P', 'Profundidade', 400, 300, 550),
       comprimento('e', 'Espessura da chapa', 2, 1, 5, 1),
-      material('materialCuba', 'Material da cuba', 'mat_metal'),
+      material('materialCuba', 'Material da cuba', 'comp_inox_escovado'),
     ],
     pecas: [
       chapaZ('abaFrente', 'Aba frontal', 'tampo', '0', '0', 'A - e', 'L', '30', 'e', 'materialCuba'),
@@ -164,109 +160,126 @@ export const FAMILIA_CUBA_EMBUTIR: Familia = {
     ],
     tipoPadrao: 'embutir50',
   }),
-  corpos: corposCubaRealista(true, false, 'materialCuba'),
+  corpos: corposCubaEmbutir(),
   corposSubstituemPecas3d: true,
-  simbolos: [
-    simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-      [
-        { tipo: 'polilinha', pontos: [['30', '30'], ['L - 30', '30'], ['L - 30', 'P - 30'], ['30', 'P - 30']], fechada: true },
-        { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '32' },
-      ],
-    ),
-  ],
+  simbolos: [simboloCubaPlanta('30', '55')],
 };
 
-export const FAMILIA_BANCADA_CUBA: Familia = nova({
-  id: 'fam_bancada_recorte_cuba',
-  nome: 'Bancada com recorte para cuba',
-  categoria: 'loucas',
-  descricao: 'Bancada de pedra com recorte (vazio) para cuba, rodabanca opcional e cuba de chapas planas por baixo. A cota de apoio da bancada é a profundidade da cuba.',
-  parametros: [
-    comprimento('L', 'Largura', 1200, 600, 3000),
-    comprimento('A', 'Altura total', 310, 210, 450),
-    comprimento('P', 'Profundidade', 550, 400, 700),
-    comprimento('cuW', 'Largura da cuba', 400, 300, 600),
-    comprimento('cuP', 'Profundidade da cuba (no plano)', 340, 250, 450),
-    derivado('prof', 'Profundidade da cuba', '180'),
-    derivado('hRb', 'Altura da rodabanca', 'A - prof - 30'),
-    derivado('cx', 'Início X da cuba', '(L - cuW) / 2'),
-    derivado('cy', 'Início Y da cuba', '(P - cuP) / 2'),
-  ],
-  pecas: [
-    chapaZ('tampo', 'Bancada de quartzo', 'tampo', '0', '0', 'prof', 'L', 'P', '30', 'mat_quartzo'),
-    chapaZ('recorte', 'Recorte da cuba', 'tampo', 'cx', 'cy', 'prof', 'cuW', 'cuP', '30', 'mat_quartzo', { vazio: true }),
-    chapaZ('rodabanca', 'Rodabanca', 'tampo', '0', 'P - 20', 'prof + 30', 'L', '20', 'hRb', 'mat_quartzo', { quando: 'hRb > 0' }),
-    placaY('cubaFrente', 'Cuba: parede frontal', 'painel', 'cx', 'cy', '0', 'cuW', 'prof', '10', IN),
-    placaY('cubaFundo', 'Cuba: parede traseira', 'painel', 'cx', 'cy + cuP - 10', '0', 'cuW', 'prof', '10', IN),
-    placaX('cubaEsq', 'Cuba: parede esquerda', 'lateral', 'cx', 'cy + 10', '0', 'cuP - 20', 'prof', '10', IN),
-    placaX('cubaDir', 'Cuba: parede direita', 'lateral', 'cx + cuW - 10', 'cy + 10', '0', 'cuP - 20', 'prof', '10', IN),
-    chapaZ('cubaFundoP', 'Cuba: fundo', 'base', 'cx + 10', 'cy + 10', '0', 'cuW - 20', 'cuP - 20', '10', IN),
-  ],
-  tipos: [
-    { id: 'bancada120', nome: 'Bancada 1200 × 550', valores: { L: 1200, P: 550, A: 310 } },
-    { id: 'bancada180', nome: 'Bancada 1800 × 600 com rodabanca', valores: { L: 1800, P: 600, A: 360 } },
-    { id: 'bancada80', nome: 'Bancada de banheiro 800 × 480', valores: { L: 800, P: 480, A: 240, cuW: 350, cuP: 300 } },
-  ],
-  tipoPadrao: 'bancada120',
-});
+export const FAMILIA_BANCADA_CUBA: Familia = {
+  ...nova({
+    id: 'fam_bancada_recorte_cuba',
+    nome: 'Bancada com recorte para cuba',
+    categoria: 'loucas',
+    descricao: 'Bancada de pedra de 30 mm com recorte polido, cuba de inox colada por baixo, rodabanca, e saia frontal e furo de torneira opcionais. A cota de apoio da bancada é a profundidade da cuba.',
+    parametros: [
+      comprimento('L', 'Largura', 1200, 600, 3000),
+      comprimento('A', 'Altura total', 310, 210, 450),
+      comprimento('P', 'Profundidade', 550, 400, 700),
+      comprimento('cuW', 'Largura da cuba', 400, 300, 600),
+      comprimento('cuP', 'Profundidade da cuba (no plano)', 340, 250, 450),
+      comprimento('hSaia', 'Altura da saia frontal', 0, 0, 120, 5),
+      booleano('furoTorneira', 'Furo para torneira', false),
+      derivado('prof', 'Profundidade da cuba', '180'),
+      derivado('hRb', 'Altura da rodabanca', 'A - prof - 30'),
+      derivado('cx', 'Início X da cuba', '(L - cuW) / 2'),
+      derivado('cy', 'Início Y da cuba', '(P - cuP) / 2'),
+    ],
+    pecas: [
+      chapaZ('tampo', 'Bancada de quartzo', 'tampo', '0', '0', 'prof', 'L', 'P', '30', 'mat_quartzo'),
+      chapaZ('recorte', 'Recorte da cuba', 'tampo', 'cx', 'cy', 'prof', 'cuW', 'cuP', '30', 'mat_quartzo', { vazio: true }),
+      chapaZ('rodabanca', 'Rodabanca', 'tampo', '0', 'P - 20', 'prof + 30', 'L', '20', 'hRb', 'mat_quartzo', { quando: 'hRb > 0' }),
+      placaY('saia', 'Saia frontal', 'painel', '0', '0', 'prof - hSaia', 'L', 'hSaia', '20', 'mat_quartzo', { quando: 'hSaia > 0' }),
+      placaY('cubaFrente', 'Cuba: parede frontal', 'painel', 'cx', 'cy', '0', 'cuW', 'prof', '10', IN),
+      placaY('cubaFundo', 'Cuba: parede traseira', 'painel', 'cx', 'cy + cuP - 10', '0', 'cuW', 'prof', '10', IN),
+      placaX('cubaEsq', 'Cuba: parede esquerda', 'lateral', 'cx', 'cy + 10', '0', 'cuP - 20', 'prof', '10', IN),
+      placaX('cubaDir', 'Cuba: parede direita', 'lateral', 'cx + cuW - 10', 'cy + 10', '0', 'cuP - 20', 'prof', '10', IN),
+      chapaZ('cubaFundoP', 'Cuba: fundo', 'base', 'cx + 10', 'cy + 10', '0', 'cuW - 20', 'cuP - 20', '10', IN),
+    ],
+    tipos: [
+      { id: 'bancada120', nome: 'Bancada 1200 × 550', valores: { L: 1200, P: 550, A: 310 } },
+      { id: 'bancada180', nome: 'Bancada 1800 × 600 com rodabanca', valores: { L: 1800, P: 600, A: 360 } },
+      { id: 'bancada80', nome: 'Bancada de banheiro 800 × 480', valores: { L: 800, P: 480, A: 240, cuW: 350, cuP: 300, hSaia: 60, furoTorneira: true } },
+    ],
+    tipoPadrao: 'bancada120',
+  }),
+  corpos: corposBancadaCuba(),
+  corposSubstituemPecas3d: true,
+  simbolos: [simboloBancadaPlanta()],
+  ifc: { classe: 'IFCFURNITURE' },
+};
 
-export const FAMILIA_BOX_RETO: Familia = nova({
-  id: 'fam_box_reto',
-  nome: 'Box de vidro reto',
-  categoria: 'loucas',
-  descricao: 'Box de banheiro reto: um fixo e uma porta de correr em vidro (incolor por padrão; troque pelo acabamento das portas), com trilhos inferior e superior em alumínio.',
-  parametros: [
-    comprimento('L', 'Largura', 1200, 700, 1800),
-    comprimento('A', 'Altura', 1900, 1800, 2100),
-    comprimento('P', 'Profundidade dos trilhos', 40, 40, 80, 5),
-    comprimento('ev', 'Espessura do vidro', 8, 6, 10, 1),
-  ],
-  pecas: [
-    bloco('trilhoInferior', 'Trilho inferior', '0', '0', '0', 'L', 'P', '20', IN),
-    bloco('trilhoSuperior', 'Trilho superior', '0', '0', 'A - 20', 'L', 'P', '20', IN),
-    placaY('fixo', 'Vidro fixo', 'painel', '0', 'P / 2 - ev - 1', '20', 'L / 2', 'A - 40', 'ev', VI),
-    placaY('porta', 'Porta de correr', 'porta', 'L / 2 - 20', 'P / 2 + 1', '20', 'L / 2 + 20', 'A - 40', 'ev', VI),
-    bloco('puxador', 'Puxador', 'L / 2 - 20', 'P / 2 + 1 + ev', 'A * 0.5', '15', '5', '300', IN),
-  ],
-  ferragens: [{ id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '8' }],
-  tipos: [
-    { id: 'box120', nome: 'Box 1200 × 1900', valores: { L: 1200, A: 1900 } },
-    { id: 'box100', nome: 'Box 1000 × 1900', valores: { L: 1000, A: 1900 } },
-    { id: 'box160', nome: 'Box 1600 × 2000', valores: { L: 1600, A: 2000 } },
-  ],
-  tipoPadrao: 'box120',
-});
+export const FAMILIA_BOX_RETO: Familia = {
+  ...nova({
+    id: 'fam_box_reto',
+    nome: 'Box de vidro reto',
+    categoria: 'loucas',
+    descricao: 'Box de banheiro reto: um fixo e uma porta de correr em vidro (incolor por padrão), com trilho superior em caixa e roldanas por dentro, trilho inferior de dois canais, batentes e puxador dos dois lados.',
+    parametros: [
+      comprimento('L', 'Largura', 1200, 700, 1800),
+      comprimento('A', 'Altura', 1900, 1800, 2100),
+      comprimento('P', 'Profundidade dos trilhos', 40, 40, 80, 5),
+      comprimento('ev', 'Espessura do vidro', 8, 6, 10, 1),
+      material('matVidro', 'Vidro', 'comp_vidro_incolor'),
+      material('matPerfil', 'Perfis de alumínio', 'comp_aluminio'),
+    ],
+    pecas: [
+      bloco('trilhoInferior', 'Trilho inferior', '0', '0', '0', 'L', 'P', '20', 'matPerfil'),
+      bloco('trilhoSuperior', 'Trilho superior', '0', '0', 'A - 20', 'L', 'P', '20', 'matPerfil'),
+      placaY('fixo', 'Vidro fixo', 'painel', '0', 'P / 2 - ev - 1', '20', 'L / 2', 'A - 40', 'ev', 'matVidro'),
+      placaY('porta', 'Porta de correr', 'porta', 'L / 2 - 20', 'P / 2 + 1', '20', 'L / 2 + 20', 'A - 40', 'ev', 'matVidro'),
+      bloco('puxador', 'Puxador', 'L - 70', 'P / 2 + 1 + ev', 'A * 0.5', '15', '5', '300', 'matPerfil'),
+    ],
+    ferragens: [{ id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '8' }],
+    tipos: [
+      { id: 'box120', nome: 'Box 1200 × 1900', valores: { L: 1200, A: 1900 } },
+      { id: 'box100', nome: 'Box 1000 × 1900', valores: { L: 1000, A: 1900 } },
+      { id: 'box160', nome: 'Box 1600 × 2000', valores: { L: 1600, A: 2000 } },
+    ],
+    tipoPadrao: 'box120',
+  }),
+  corpos: corposBoxReto(),
+  corposSubstituemPecas3d: true,
+  simbolos: [simboloBoxReto()],
+  ifc: { classe: 'IFCFURNITURE' },
+};
 
-export const FAMILIA_BOX_CANTO: Familia = nova({
-  id: 'fam_box_canto',
-  nome: 'Box de vidro de canto',
-  categoria: 'loucas',
-  descricao: 'Box de canto em L: porta de abrir e fixo na frente e fixo lateral à direita, em vidro incolor, com trilhos inferior e superior em alumínio. Use M para espelhar.',
-  parametros: [
-    comprimento('L', 'Largura', 900, 700, 1400),
-    comprimento('A', 'Altura', 1900, 1800, 2100),
-    comprimento('P', 'Profundidade', 900, 700, 1400),
-    comprimento('ev', 'Espessura do vidro', 8, 6, 10, 1),
-  ],
-  pecas: [
-    bloco('trilhoFrente', 'Trilho frontal inferior', '0', '0', '0', 'L', '30', '20', IN),
-    bloco('trilhoLateral', 'Trilho lateral inferior', 'L - 30', '30', '0', '30', 'P - 30', '20', IN),
-    bloco('trilhoFrenteSup', 'Trilho frontal superior', '0', '0', 'A - 20', 'L', '30', '20', IN),
-    bloco('trilhoLateralSup', 'Trilho lateral superior', 'L - 30', '30', 'A - 20', '30', 'P - 30', '20', IN),
-    placaY('porta', 'Porta de abrir', 'porta', '0', '10', '20', 'L * 0.5', 'A - 40', 'ev', VI),
-    placaY('fixoFrente', 'Fixo frontal', 'painel', 'L * 0.5', '10', '20', 'L * 0.5', 'A - 40', 'ev', VI),
-    placaX('fixoLateral', 'Fixo lateral', 'painel', 'L - 30 + 10', '30', '20', 'P - 30', 'A - 40', 'ev', VI),
-    bloco('puxador', 'Puxador', 'L * 0.5 - 40', '0', 'A * 0.5', '15', '10', '300', IN),
-  ],
-  ferragens: [{ id: 'dobradica', nome: 'Dobradiça 35 mm', quantidade: '(A - 40) <= 900 ? 2 : ((A - 40) <= 1600 ? 3 : ((A - 40) <= 2200 ? 4 : 5))' }],
-  tipos: [
-    { id: 'canto90', nome: 'Box de canto 900 × 900', valores: { L: 900, P: 900 } },
-    { id: 'canto120', nome: 'Box de canto 1200 × 900', valores: { L: 1200, P: 900 } },
-    { id: 'canto80', nome: 'Box de canto 800 × 800', valores: { L: 800, P: 800 } },
-  ],
-  tipoPadrao: 'canto90',
-});
+export const FAMILIA_BOX_CANTO: Familia = {
+  ...nova({
+    id: 'fam_box_canto',
+    nome: 'Box de vidro de canto',
+    categoria: 'loucas',
+    descricao: 'Box de canto em L: porta de abrir e fixo na frente e fixo lateral à direita, em vidro incolor, com dobradiças de vidro e parede, vedação magnética, perfis U no piso e barra de travamento no topo. Use M para espelhar.',
+    parametros: [
+      comprimento('L', 'Largura', 900, 700, 1400),
+      comprimento('A', 'Altura', 1900, 1800, 2100),
+      comprimento('P', 'Profundidade', 900, 700, 1400),
+      comprimento('ev', 'Espessura do vidro', 8, 6, 10, 1),
+      material('matVidro', 'Vidro', 'comp_vidro_incolor'),
+      material('matPerfil', 'Perfis de alumínio', 'comp_aluminio'),
+    ],
+    pecas: [
+      bloco('trilhoFrente', 'Trilho frontal inferior', '0', '0', '0', 'L', '30', '20', 'matPerfil'),
+      bloco('trilhoLateral', 'Trilho lateral inferior', 'L - 30', '30', '0', '30', 'P - 30', '20', 'matPerfil'),
+      bloco('trilhoFrenteSup', 'Trilho frontal superior', '0', '0', 'A - 20', 'L', '30', '20', 'matPerfil'),
+      bloco('trilhoLateralSup', 'Trilho lateral superior', 'L - 30', '30', 'A - 20', '30', 'P - 30', '20', 'matPerfil'),
+      placaY('porta', 'Porta de abrir', 'porta', '0', '10', '20', 'L * 0.5', 'A - 40', 'ev', 'matVidro'),
+      placaY('fixoFrente', 'Fixo frontal', 'painel', 'L * 0.5', '10', '20', 'L * 0.5', 'A - 40', 'ev', 'matVidro'),
+      placaX('fixoLateral', 'Fixo lateral', 'painel', 'L - 30 + 10', '30', '20', 'P - 30', 'A - 40', 'ev', 'matVidro'),
+      bloco('puxador', 'Puxador', 'L * 0.5 - 40', '0', 'A * 0.5', '15', '10', '300', 'matPerfil'),
+    ],
+    ferragens: [{ id: 'dobradica', nome: 'Dobradiça 35 mm', quantidade: '(A - 40) <= 900 ? 2 : ((A - 40) <= 1600 ? 3 : ((A - 40) <= 2200 ? 4 : 5))' }],
+    tipos: [
+      { id: 'canto90', nome: 'Box de canto 900 × 900', valores: { L: 900, P: 900 } },
+      { id: 'canto120', nome: 'Box de canto 1200 × 900', valores: { L: 1200, P: 900 } },
+      { id: 'canto80', nome: 'Box de canto 800 × 800', valores: { L: 800, P: 800 } },
+    ],
+    tipoPadrao: 'canto90',
+  }),
+  corpos: corposBoxAbrir(),
+  corposSubstituemPecas3d: true,
+  simbolos: [simboloBoxAbrir()],
+  ifc: { classe: 'IFCFURNITURE' },
+};
 
 export const FAMILIA_PRATELEIRA_BANHEIRO: Familia = nova({
   id: 'fam_prateleira_banheiro',

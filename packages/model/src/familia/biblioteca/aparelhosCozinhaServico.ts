@@ -3,9 +3,10 @@ import type { Ponto3 } from '../tiposCorpo.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { DominioLigacao, FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
 import type { ClasseIfc, Simbolo2D } from '../tiposRepresentacao.ts';
-import { corposPiaCozinha, corposTanqueLavar } from './mepCorposLoucas.ts';
+import { corposPiaCozinha } from './mepCorposLoucas.ts';
 import { corposMaquinaLavar, simbolosMaquinaLavar } from './eletroLavanderia.ts';
 import { acabamentoEletro } from './eletroFormas.ts';
+import { corposTanqueLouca } from './tanqueCorpos.ts';
 import { simboloPiaCozinhaPlanta, simboloTanqueLavarPlanta } from './mepSimbolosSanitaria.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, derivado, nova, placaX, placaY } from './novosApoio.ts';
 
@@ -99,7 +100,7 @@ export const FAMILIA_TANQUE_LAVAR: Familia = comMep(
     categoria: 'loucas',
     disciplina: 'hidrossanitario',
     descricao:
-      'Tanque de lavar roupa com coluna: cuba de cinco chapas de louça sobre uma coluna maciça. Sem torneira nem sifão. A frente fica em y = 0 e a parede em y = P, de onde saem a água fria e o esgoto.',
+      'Tanque de lavar roupa de louça com coluna: esfregador moldado, ladrão, válvula, sifão e torneira de mesa com engate até o ponto da parede (com o ponto acima do tanque, a torneira passa a ser de parede). A frente fica em y = 0 e a parede em y = P, de onde saem a água fria e o esgoto.',
     etiqueta: 'louca',
     parametros: [
       comprimento('L', 'Largura', 600, 500, 800, 10), // CONFERIR: valor típico de mercado (conferir)
@@ -131,7 +132,7 @@ export const FAMILIA_TANQUE_LAVAR: Familia = comMep(
       ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'Esgoto primário', 'saida', ['L / 2', 'P', 'hEsg'], ['0', '1', '0'], '40'), // CONFERIR: valor típico de mercado (conferir)
     ],
     simbolos: [simboloTanqueLavarPlanta()],
-    corpos: corposTanqueLavar(),
+    corpos: corposTanqueLouca(),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );

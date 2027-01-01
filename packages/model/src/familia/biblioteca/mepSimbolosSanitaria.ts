@@ -46,14 +46,14 @@ export function simboloTanqueLavarPlanta(): Simbolo2D {
   const x0 = 'L * 0.10';
   const x1 = 'L * 0.90';
   const y0 = 'P * 0.10';
-  const y1 = 'P * 0.78';
+  const y1 = 'P * 0.80';
   const extra: Primitivo2D[] = [
     poligonoCubaSuave(x0, y0, x1, y1, '26'),
-    ...valvula('L / 2', 'P * 0.57', '28', '13'),
-    { tipo: 'circulo', centro: ['L / 2', 'P * 0.89'], raio: '16' },
-    { tipo: 'linha', de: ['L / 2', 'P * 0.89'], ate: ['L / 2', 'P * 0.72'] },
+    ...valvula('L / 2', 'P * 0.473', '28', '13'),
+    { tipo: 'circulo', centro: ['L / 2', 'P * 0.90'], raio: '16' },
+    { tipo: 'linha', de: ['L / 2', 'P * 0.90'], ate: ['L / 2', 'P * 0.67'] },
   ];
-  for (const f of ['0.18', '0.24', '0.30', '0.36']) {
+  for (const f of ['0.14', '0.19', '0.24', '0.29']) {
     extra.push({ tipo: 'linha', de: ['L * 0.18', `P * ${f}`], ate: ['L * 0.82', `P * ${f}`] });
   }
   return simboloComMascara([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], extra);

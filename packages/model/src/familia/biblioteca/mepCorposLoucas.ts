@@ -251,41 +251,6 @@ export function corposLavatorio(): Corpo[] {
   ];
 }
 
-/** Cuba de inox / embutir: borda externa arredondada + recorte CSG da cuba + válvula + torneira (opcional). */
-export function corposCubaRealista(comAba: boolean, withTorneira: boolean, mat: string): Corpo[] {
-  const c: Corpo[] = [
-    corpo('borda', 'Corpo da cuba', 'corpo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '28' },
-      comprimento: 'A',
-      arredondarArestas: '8',
-    }, ['L / 2', 'P / 2', '0'], mat),
-    corpo('vazioCuba', 'Cavidade da cuba', 'generico', {
-      tipo: 'transicao',
-      perfilA: { tipo: 'retangulo', largura: 'max(40, L - 95)', altura: 'max(40, P - 95)', raioCanto: '22' },
-      perfilB: { tipo: 'retangulo', largura: 'max(60, L - 56)', altura: 'max(60, P - 56)', raioCanto: '26' },
-      comprimento: 'A - 10',
-    }, ['L / 2', 'P / 2', '12'], mat, undefined, true),
-    corpo('valvula', 'Válvula inox', 'conexao', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '72', segmentos: '16' },
-      comprimento: '4',
-    }, ['L / 2', 'P / 2', '10'], CR),
-  ];
-  if (comAba) {
-    c.push(corpo('aba', 'Aba de apoio', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'P', espessura: '28', raioCanto: '28' },
-      comprimento: '6',
-      arredondarArestas: '2',
-    }, ['L / 2', 'P / 2', 'A - 6'], mat));
-  }
-  if (withTorneira) {
-    c.push(...corposTorneiraBicaAlta('tor', 'L / 2', 'P - 30', 'A', '190', '130'));
-  }
-  return c;
-}
-
 /** Pia de cozinha com bancada chanfrada, cuba profunda escavada por CSG, válvula e misturador alto. */
 export function corposPiaCozinha(): Corpo[] {
   return [
@@ -318,45 +283,6 @@ export function corposPiaCozinha(): Corpo[] {
     }, ['L / 2', 'mf + cP / 2', 'hB - esp - cA + e'], CR),
     ...corposTorneiraBicaAlta('tor', 'L / 2', 'P - 40', 'hB', '220', '160'),
   ];
-}
-
-/** Tanque de lavar roupa com coluna cônica, cuba com cantos arredondados, esfregador nervurado e torneira. */
-export function corposTanqueLavar(): Corpo[] {
-  const saida: Corpo[] = [
-    corpo('colunaTanque', 'Coluna cônica', 'corpo', {
-      tipo: 'transicao',
-      perfilA: { tipo: 'retangulo', largura: 'L * 0.44', altura: 'P * 0.42', raioCanto: 'L * 0.14' },
-      perfilB: { tipo: 'retangulo', largura: 'L * 0.60', altura: 'P * 0.56', raioCanto: 'L * 0.18' },
-      comprimento: 'A - cA',
-    }, ['L / 2', 'P * 0.52', '0'], CE),
-    corpo('cuba', 'Bojo do tanque', 'corpo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '32' },
-      comprimento: 'cA',
-      arredondarArestas: '10',
-    }, ['L / 2', 'P / 2', 'A - cA'], CE),
-    corpo('vazioTanque', 'Cavidade do tanque', 'generico', {
-      tipo: 'transicao',
-      perfilA: { tipo: 'retangulo', largura: 'L * 0.72', altura: 'P * 0.60', raioCanto: '22' },
-      perfilB: { tipo: 'retangulo', largura: 'L - 56', altura: 'P - 76', raioCanto: '26' },
-      comprimento: 'cA - 16',
-    }, ['L / 2', 'P * 0.48', 'A - cA + 22'], CE, undefined, true),
-    corpo('valvula', 'Válvula do tanque', 'conexao', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '60', segmentos: '16' },
-      comprimento: '4',
-    }, ['L / 2', 'P * 0.56', 'A - cA + 20'], CR),
-    ...corposTorneiraBicaAlta('tor', 'L / 2', 'P - 35', 'A', '145', '105'),
-  ];
-  // 4 frisos inclinados de esfregador na face frontal interna
-  for (let k = 0; k < 4; k++) {
-    saida.push(corpo(`friso${k}`, `Friso ${k + 1}`, 'corpo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.58', altura: '8', raioCanto: '3' },
-      comprimento: '8',
-    }, ['L / 2', 'P * 0.22 + 12', `A - 70 - ${k * 28}`], CE));
-  }
-  return saida;
 }
 
 /** Chuveiro (elétrico ou com misturador): canopla, braço em curva suave e espalhador em revolução. */
