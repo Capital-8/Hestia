@@ -1,0 +1,314 @@
+[
+ {
+  "id": "fam_gaveta",
+  "nome": "Gaveta",
+  "problemas": [],
+  "n": 9,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 478 mm, mas o móvel pede 500 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_base_pia",
+  "nome": "Base de pia",
+  "problemas": [],
+  "n": 17,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 590 mm, mas o móvel pede 560 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_aereo",
+  "nome": "Armário aéreo",
+  "problemas": [],
+  "n": 14,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 350 mm, mas o móvel pede 320 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_aereo_basculante",
+  "nome": "Aéreo basculante",
+  "problemas": [],
+  "n": 11,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 348 mm, mas o móvel pede 320 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_torre_forno",
+  "nome": "Torre de forno",
+  "problemas": [],
+  "n": 35,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 610 mm, mas o móvel pede 580 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_guarda_roupa_modulo",
+  "nome": "Guarda-roupa (módulo)",
+  "problemas": [],
+  "n": 41,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 630 mm, mas o móvel pede 600 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_guarda_roupa_conjunto",
+  "nome": "Guarda-roupa (conjunto)",
+  "problemas": [],
+  "n": 7,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 630 mm, mas o móvel pede 600 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_painel_tv",
+  "nome": "Painel de TV",
+  "problemas": [],
+  "n": 61,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_rack",
+  "nome": "Rack",
+  "problemas": [],
+  "n": 34,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 428 mm, mas o móvel pede 400 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_gabinete_banheiro",
+  "nome": "Gabinete de banheiro",
+  "problemas": [],
+  "n": 19,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 480 mm, mas o móvel pede 450 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_armario_lavanderia",
+  "nome": "Armário de lavanderia",
+  "problemas": [],
+  "n": 13,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 430 mm, mas o móvel pede 400 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_prateleira",
+  "nome": "Prateleira suspensa",
+  "problemas": [],
+  "n": 16,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "altura do conjunto é 25 mm, mas o móvel pede 2400 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_painel_ripado",
+  "nome": "Painel ripado",
+  "problemas": [],
+  "n": 30,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_cristaleira_vidro",
+  "nome": "Cristaleira Vidro Reflecta",
+  "problemas": [],
+  "n": 19,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 450 mm, mas o móvel pede 420 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_aereo_vidro",
+  "nome": "Aéreo Basculante Vidro Reflecta",
+  "problemas": [],
+  "n": 17,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 368 mm, mas o móvel pede 340 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_roupeiro_correr",
+  "nome": "Roupeiro Piso-Teto Portas de Correr",
+  "problemas": [],
+  "n": 50,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_painel_ripado_rack",
+  "nome": "Painel Ripado TV + Rack Suspenso",
+  "problemas": [],
+  "n": 49,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 2
+  },
+  "av": [
+   "profundidade do conjunto é 408 mm, mas o móvel pede 380 mm. Ajuste as peças ou use criador.medidas.",
+   "altura do conjunto é 1950 mm, mas o móvel pede 2200 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_bancada_cuba",
+  "nome": "Bancada Banho Cuba Esculpida",
+  "problemas": [],
+  "n": 49,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 2
+  },
+  "av": [
+   "profundidade do conjunto é 528 mm, mas o móvel pede 500 mm. Ajuste as peças ou use criador.medidas.",
+   "altura do conjunto é 756 mm, mas o móvel pede 600 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_closet_aberto",
+  "nome": "Closet aberto",
+  "problemas": [],
+  "n": 36,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_bancada_banheiro",
+  "nome": "Bancada de banheiro com gabinete",
+  "problemas": [],
+  "n": 52,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_painel_ripado_fundo",
+  "nome": "Painel ripado vertical com fundo",
+  "problemas": [],
+  "n": 21,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_painel_ripado_horizontal",
+  "nome": "Painel ripado horizontal",
+  "problemas": [],
+  "n": 21,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_closet_sapateira",
+  "nome": "Sapateira de closet",
+  "problemas": [],
+  "n": 16,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_closet_cabideiro",
+  "nome": "Cabideiro de closet",
+  "problemas": [],
+  "n": 18,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_closet_gaveteiro",
+  "nome": "Gaveteiro de closet",
+  "problemas": [],
+  "n": 18,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ }
+]

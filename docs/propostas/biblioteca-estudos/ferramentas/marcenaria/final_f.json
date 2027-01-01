@@ -1,0 +1,2 @@
+[{"rotulo":"Gaveteiro de closet","antes":"fam_closet_gaveteiro","depois":{"id":"fam_closet_gaveteiro"},"dentro":{"id":"fam_closet_gaveteiro","semIds":["frente","latD","topo"]},"az":-32,"el":18,"zoom":1,"azDentro":40,"elDentro":30},
+{"rotulo":"Prateleira de pino invisível","antes":"x","depois":{"id":"fam_prateleira","tipo":"prat1000"},"dentro":{"id":"fam_prateleira","tipo":"prat1000","semIds":["prateleira"]},"az":-25,"el":8,"zoom":1.2,"azDentro":-30,"elDentro":10}]

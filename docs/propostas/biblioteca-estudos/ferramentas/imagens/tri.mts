@@ -1,0 +1,2 @@
+import * as M from '../obra/packages/model/src/index.ts'; import { resolverFamilia } from '../obra/packages/engine/src/componentes/resolver.ts'; import { malhaDosCorpos } from '../obra/packages/engine/src/componentes/corposMalha.ts';
+const g:any=M; const bib=(i:string)=>g.familiaDaBiblioteca(i); for(const id of process.argv.at(-1)!.split(',')){const r:any=resolverFamilia(bib(id),{biblioteca:bib} as any); console.log(id); for(const c of r.corpos) console.log('  ',c.id,(malhaDosCorpos([c]) as any).solidas.indices.length/3);}

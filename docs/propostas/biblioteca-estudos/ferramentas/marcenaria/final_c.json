@@ -1,0 +1,8 @@
+[
+{"rotulo":"Rack","antes":"fam_rack","depois":{"id":"fam_rack"},"dentro":{"id":"fam_rack","semPapeis":["porta"],"semIds":["puxadorE","puxadorD","tampo"]},"az":-28,"el":14,"zoom":1.15},
+{"rotulo":"Painel de TV","antes":"fam_painel_tv","depois":{"id":"fam_painel_tv"},"dentro":{"id":"fam_painel_tv","semPapeis":[],"semIds":["frenteGav","placaTv","passaFioTv","painelBase","topoRack"]},"az":-28,"el":14,"zoom":1.15},
+{"rotulo":"Painel ripado TV + rack suspenso","antes":"fam_painel_ripado_rack","depois":{"id":"fam_painel_ripado_rack"},"dentro":{"id":"fam_painel_ripado_rack","semPapeis":[],"semIds":["painelTv","passaFioTv","frenteGav","puxador","topoRack","passaFioTampo"]},"az":-28,"el":14,"zoom":1},
+{"rotulo":"Painel ripado com moldura","antes":"fam_painel_ripado","depois":{"id":"fam_painel_ripado"},"dentro":{"id":"fam_painel_ripado","semPapeis":[],"semIds":["fundo"]},"az":-32,"el":14,"zoom":1},
+{"rotulo":"Painel ripado vertical com fundo","antes":"fam_painel_ripado_fundo","depois":{"id":"fam_painel_ripado_fundo"},"dentro":{"id":"fam_painel_ripado_fundo","valores":{"P":60},"semPapeis":[],"semIds":["fundoRipado"]},"az":-32,"el":14,"zoom":1},
+{"rotulo":"Painel ripado horizontal","antes":"fam_painel_ripado_horizontal","depois":{"id":"fam_painel_ripado_horizontal"},"dentro":{"id":"fam_painel_ripado_horizontal","valores":{"P":60},"semPapeis":[],"semIds":["fundoRipado"]},"az":-32,"el":14,"zoom":1}
+]

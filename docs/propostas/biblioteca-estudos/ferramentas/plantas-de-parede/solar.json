@@ -1,0 +1,1 @@
+[{"id":"fam_coletor_solar"},{"id":"fam_coletor_solar","nome":"solar_laje","tipo":"m200","valores":{"montagem":"laje","qtd":3}},{"id":"fam_boiler_solar"},{"id":"fam_boiler_solar","nome":"solar_b500","tipo":"l500","valores":{"linha":"nivel","dreno":false,"acab":"comp_inox_escovado","apoio":"cavalete","hInst":900}}]

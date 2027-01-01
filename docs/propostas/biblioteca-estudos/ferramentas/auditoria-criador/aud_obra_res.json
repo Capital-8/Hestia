@@ -1,0 +1,325 @@
+[
+ {
+  "id": "fam_mesa",
+  "nome": "Mesa",
+  "problemas": [],
+  "n": 55,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_banco",
+  "nome": "Banco",
+  "problemas": [],
+  "n": 70,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_mesa_jantar",
+  "nome": "Mesa de jantar retangular",
+  "problemas": [],
+  "n": 132,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_mesa_jantar_redonda",
+  "nome": "Mesa de jantar redonda",
+  "problemas": [],
+  "n": 132,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_mesa_jantar_oval",
+  "nome": "Mesa de jantar oval",
+  "problemas": [],
+  "n": 132,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_mesa_jantar_extensivel",
+  "nome": "Mesa de jantar extensível",
+  "problemas": [],
+  "n": 152,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_mesa_centro",
+  "nome": "Mesa de centro",
+  "problemas": [],
+  "n": 141,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_mesa_lateral",
+  "nome": "Mesa lateral",
+  "problemas": [],
+  "n": 126,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_bancada_alta",
+  "nome": "Bancada alta",
+  "problemas": [],
+  "n": 97,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_mesa_escritorio",
+  "nome": "Mesa de escritório reta",
+  "problemas": [],
+  "n": 112,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_mesa_escritorio_l",
+  "nome": "Mesa de escritório em L",
+  "problemas": [],
+  "n": 99,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_mesa_escritorio_gavetas",
+  "nome": "Mesa de escritório com gavetas",
+  "problemas": [],
+  "n": 126,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "solta": 1
+  },
+  "av": [
+   "peça solta (não encosta no restante): frenteGCorpo, frenteGCorpo#2, gavECorpo, gavECorpo#2, gavDCorpo, gavDCorpo#2, gavTCorpo, gavTCorpo#2, gavFCorpo, gavFCorpo"
+  ]
+ },
+ {
+  "id": "fam_cadeira",
+  "nome": "Cadeira de jantar",
+  "problemas": [],
+  "n": 86,
+  "validacao": [],
+  "refazer": "muda a malha",
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_cadeira_bracos",
+  "nome": "Cadeira com braços",
+  "problemas": [],
+  "n": 96,
+  "validacao": [],
+  "refazer": "muda a malha",
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_banqueta",
+  "nome": "Banqueta de bancada",
+  "problemas": [],
+  "n": 73,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_banco_corrido",
+  "nome": "Banco corrido",
+  "problemas": [],
+  "n": 33,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_puff",
+  "nome": "Puff quadrado",
+  "problemas": [],
+  "n": 44,
+  "validacao": [],
+  "refazer": "igual",
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_sofa",
+  "nome": "Sofá",
+  "problemas": [],
+  "n": 115,
+  "validacao": [],
+  "refazer": "muda a malha",
+  "ler": "ok",
+  "conferir": {
+   "solta": 1
+  },
+  "av": [
+   "peça solta (não encosta no restante): almofadaE. Use \"encaixe\" ou criador.superficie para encostar, ou acrescente a fixação."
+  ]
+ },
+ {
+  "id": "fam_sofa_l",
+  "nome": "Sofá modular em L",
+  "problemas": [],
+  "n": 154,
+  "validacao": [],
+  "refazer": "muda a malha",
+  "ler": "ok",
+  "conferir": {
+   "solta": 1
+  },
+  "av": [
+   "peça solta (não encosta no restante): basePCorpo, bracoECorpo, bracoECorpoVivo, costasPCorpo, assentoPCorpo, assentoPCorpo#2, encostoPCorpo, encostoPCorpo#2, al"
+  ]
+ },
+ {
+  "id": "fam_poltrona",
+  "nome": "Poltrona",
+  "problemas": [],
+  "n": 94,
+  "validacao": [],
+  "refazer": "muda a malha",
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_cama",
+  "nome": "Cama",
+  "problemas": [],
+  "n": 135,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "solta": 1,
+   "apoio": 2
+  },
+  "av": [
+   "peça solta (não encosta no restante): viradoC. Use \"encaixe\" ou criador.superficie para encostar, ou acrescente a fixação.",
+   "\"travesseiro\" se apoia em uma área pequena para o tamanho (11% da peça). Espalhe fixações afastadas que encostem nela (use criador.superficie para achar a altur",
+   "\"travesseiro#2\" se apoia em uma área pequena para o tamanho (11% da peça). Espalhe fixações afastadas que encostem nela (use criador.superficie para achar a alt"
+  ]
+ },
+ {
+  "id": "fam_beliche",
+  "nome": "Beliche",
+  "problemas": [],
+  "n": 155,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "apoio": 2
+  },
+  "av": [
+   "\"travesseiroB\" se apoia em uma área pequena para o tamanho (11% da peça). Espalhe fixações afastadas que encostem nela (use criador.superficie para achar a altu",
+   "\"travesseiroC\" se apoia em uma área pequena para o tamanho (11% da peça). Espalhe fixações afastadas que encostem nela (use criador.superficie para achar a altu"
+  ]
+ },
+ {
+  "id": "fam_conjunto_centro",
+  "nome": "Conjunto de mesas de centro",
+  "problemas": [],
+  "n": 232,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "solta": 1
+  },
+  "av": [
+   "peça solta (não encosta no restante): mesa2_tampo3d_ret_madeira, mesa2_pe1Corpo, mesa2_pe2Corpo, mesa2_pe3Corpo, mesa2_pe4Corpo, mesa2_saiaFCorpo, mesa2_saiaTCo"
+  ]
+ },
+ {
+  "id": "fam_mesa_cadeiras",
+  "nome": "Mesa com cadeiras",
+  "problemas": [],
+  "n": 218,
+  "validacao": [],
+  "refazer": "muda a malha",
+  "ler": "ok",
+  "conferir": {
+   "solta": 1,
+   "medida": 2
+  },
+  "av": [
+   "peça solta (não encosta no restante): cadF_assentoCorpo, cadF_assentoCorpo#2, cadF_perna1Corpo, cadF_perna1Corpo#2, cadF_perna2Corpo, cadF_perna2Corpo#2, cadF_p",
+   "profundidade do conjunto é 1920 mm, mas o móvel pede 900 mm. Ajuste as peças ou use criador.medidas.",
+   "altura do conjunto é 900 mm, mas o móvel pede 750 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_aparador",
+  "nome": "Aparador",
+  "problemas": [],
+  "n": 116,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "solta": 1,
+   "apoio": 2
+  },
+  "av": [
+   "peça solta (não encosta no restante): portaCorpo, portaCorpo#2, puxadorCorpo, puxadorCorpo#2. Use \"encaixe\" ou criador.superficie para encostar, ou acrescente a",
+   "\"portaCorpo\" se apoia em uma área pequena para o tamanho (0% da peça). Espalhe fixações afastadas que encostem nela (use criador.superficie para achar a altura)",
+   "\"portaCorpo#2\" se apoia em uma área pequena para o tamanho (0% da peça). Espalhe fixações afastadas que encostem nela (use criador.superficie para achar a altur"
+  ]
+ },
+ {
+  "id": "fam_luminaria_arandela_externa",
+  "nome": "Arandela externa",
+  "problemas": [],
+  "n": 32,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_maquina_lavar_roupa",
+  "nome": "Máquina de lavar roupa",
+  "problemas": [],
+  "n": 27,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "atravessa": 1
+  },
+  "av": [
+   "\"gabinete\" atravessa \"aroPorta\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intenciona"
+  ]
+ }
+]

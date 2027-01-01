@@ -1,0 +1,2 @@
+const raiz=process.argv[process.argv.length-1]!; const M:any=await import(raiz+'/packages/model/src/index.ts'); const R:any=await import(raiz+'/packages/engine/src/componentes/resolver.ts');
+for(const id of ['fam_cama','fam_mesa_cadeiras','fam_fogao','fam_cooktop','fam_sofa_l','fam_gerador_cama']){const f=M.familiaDaBiblioteca(id); const t=[];for(let k=0;k<12;k++){const a=performance.now();R.resolverFamilia(f,{});t.push(performance.now()-a);} t.sort((a,b)=>a-b); console.log(id,'mediana',t[6]!.toFixed(1),'ms');}

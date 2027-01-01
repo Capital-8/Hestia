@@ -25,9 +25,16 @@ de `feat/biblioteca-integrada`. Servem só de histórico.
 ## O que esta pasta tem
 
 - `estudos/`: os sete estudos, em texto completo.
-- `imagens/`: antes e depois de todos os lotes e das peças novas.
+- `imagens/`: 72 imagens, todas geradas pelo nosso próprio traçador a partir das peças do Hestia.
+  - `lotes/`: antes e depois dos quatro lotes e as peças novas das três frentes.
+  - `estudo-inicial/`: como a biblioteca estava na `main`.
+  - `proposta-avancado/`: os quadros da proposta do modo Avançado.
+  - `versoes-anteriores/`: primeiras versões, antes dos ajustes de desenho.
 - `ferramentas/`: os scripts que geram as imagens e conferem medidas, fita, chapa e edição no criador.
-- `notas-tecnicas.md`: o que foi aprendido no código e nos testes, para não redescobrir.
+- `notas-tecnicas.md`: o que foi aprendido no código e nos testes, para não redescobrir, e os ids dos 32 modelos novos.
+
+O que ficou de fora, de propósito: fotos de produtos de outras marcas, que aparecem só como link nos estudos, e uma cópia das texturas
+do catálogo, que já estão em `apps/web/public/texturas-basicas` com licença CC0. O protótipo do modo Avançado está no ramo dele.
 
 ## O que já foi feito
 

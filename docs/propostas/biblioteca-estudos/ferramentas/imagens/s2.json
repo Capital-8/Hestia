@@ -1,0 +1,1 @@
+[{"id":"fam_cama"},{"id":"fam_beliche"},{"id":"fam_cama","tipo":"solteiro","nome":"cama_s"},{"id":"fam_cama","nome":"fam_cama_e","estrutura":true,"semIds":["colchao"]},{"id":"fam_beliche","nome":"fam_beliche_e","estrutura":true,"semIds":["colchaoBaixo","colchaoCima"]}]

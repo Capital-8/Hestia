@@ -1,0 +1,4 @@
+[{"rotulo":"Guarda-roupa (módulo 90)","antes":"fam_guarda_roupa_modulo","depois":{"id":"fam_guarda_roupa_modulo"},"dentro":{"id":"fam_guarda_roupa_modulo","semPapeis":["porta"],"semIds":["puxador"]},"az":-25,"el":8,"zoom":1.1},
+{"rotulo":"Guarda-roupa (módulo 120, com divisória)","antes":"fam_guarda_roupa_modulo","depois":{"id":"fam_guarda_roupa_modulo","tipo":"gr1200"},"dentro":{"id":"fam_guarda_roupa_modulo","tipo":"gr1200","semPapeis":["porta"],"semIds":["puxador"]},"az":20,"el":8,"zoom":1.1},
+{"rotulo":"Guarda-roupa (conjunto)","antes":"fam_guarda_roupa_conjunto","depois":{"id":"fam_guarda_roupa_conjunto"},"dentro":{"id":"fam_guarda_roupa_conjunto","semPapeis":["porta"],"semIds":["puxador"]},"az":-25,"el":8,"zoom":1.1},
+{"rotulo":"Roupeiro de correr","antes":"fam_roupeiro_correr","depois":{"id":"fam_roupeiro_correr"},"dentro":{"id":"fam_roupeiro_correr","semPapeis":["porta"],"semIds":["perfE","perfD","travessaInf","travessaSup"]},"az":-20,"el":9,"zoom":1.1}]

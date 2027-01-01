@@ -1,0 +1,28 @@
+// Varredura única: borda de chapa exposta sem fita, e fita em borda encostada em outra chapa.
+import * as M from '../obra/packages/model/src/index.ts'; import { resolverFamilia } from '../obra/packages/engine/src/componentes/resolver.ts'; import { posicaoDoLado } from '../obra/apps/web/src/ui/familia/ladosFita.ts';
+const m: any = M; const ok = (r: any) => { if (r !== null && r !== undefined && typeof r === 'string') throw new Error(r); };
+const novo = (e = 'base_topo', d: any = { L: 800, A: 720, P: 560 }, extra: any = {}) => { const f = m.criarFamiliaCaixaria(d); ok(m.alterarEstruturaCaixaria(f, { estrutura: e, ...extra })); return f; };
+const C: [string, any][] = [];
+for (const e of ['base_topo', 'laterais_passantes', 'sem_topo', 'aberta']) for (const fd of ['encaixado', 'pregado', 'espesso', 'nenhum']) { C.push([`${e}/${fd}`, novo(e, undefined, { fundo: { tipo: fd, espessura: fd === 'espesso' ? 18 : 6, recuo: 15 } })]); }
+for (const e of ['base_topo', 'laterais_passantes', 'sem_topo', 'aberta']) { const f = novo(e); ok(m.definirTampoCaixaria(f, { espessura: 25, avancoFrente: 20, avancoEsq: 0, avancoDir: 0, avancoFundo: 0 })); C.push([`${e}+tampo`, f]);
+  const g = novo(e, undefined, { rodape: { tipo: 'recuado', altura: 100, recuo: 50 } }); ok(m.definirTamponamentosCaixaria(g, { esquerda: true, direita: true, topo: true, base: true, espessura: 18, avancoFrente: 18 })); C.push([`${e}+tamp`, g]); }
+for (const s of ['largura', 'profundidade']) C.push([`sapata ${s}`, novo('base_topo', undefined, { rodape: { tipo: 'sapata', altura: 100, recuo: 30, sapataSentido: s } })]);
+C.push(['sapata lados', novo('base_topo', undefined, { rodape: { tipo: 'sapata', altura: 100, recuo: 30, sapataLados: ['frente', 'fundo', 'esquerda', 'direita'] } })]);
+for (const e of ['base_topo', 'laterais_passantes', 'sem_topo', 'aberta']) for (const [t, tam, tp] of [['tampE', { esquerda: true, espessura: 18 }, null], ['tampD+tampo', { direita: true, espessura: 18 }, 0], ['tampED+tampo20', { esquerda: true, direita: true, espessura: 18 }, 20], ['tampTopo', { topo: true, espessura: 18 }, null], ['tampBase', { base: true, espessura: 18 }, null], ['livre', null, null], ['tampo', null, 0]] as any) for (const pr of [null, { tipo: 'ripado', direcao: 'vertical', larguraRipa: 20, espacamento: 10 }, { tipo: 'ripado', direcao: 'horizontal', larguraRipa: 20, espacamento: 10 }]) {
+  const f = novo(e, undefined, { rodape: { tipo: 'recuado', altura: 100, recuo: 50 }, fundo: { tipo: 'espesso', espessura: 18, recuo: 0 } }); if (tam) ok(m.definirTamponamentosCaixaria(f, tam)); if (tp !== null) ok(m.definirTampoCaixaria(f, { espessura: 25, avancoFrente: 20, avancoEsq: tp, avancoDir: tp, avancoFundo: 0 }));
+  ok(m.dividirVaoEmIguais(f, 'raiz', 'x', 2)); if (pr) ok(m.preencherVao(f, f.caixaria.raiz.filhos[0].id, pr)); C.push([`${e}/${t}/${pr ? pr.direcao : 'div'}`, f]); }
+const P: [string, any][] = [['porta', { tipo: 'porta', estilo: 'giro_2', montagem: 'sobreposta' }], ['porta emb', { tipo: 'porta', estilo: 'giro_2', montagem: 'embutida' }], ['gavetas', { tipo: 'gavetas', quantidade: 3, montagem: 'sobreposta' }], ['gav int alta', { tipo: 'gavetas', quantidade: 3, montagem: 'embutida', interna: { recuo: 50 } }], ['gav int baixa', { tipo: 'gavetas', quantidade: 3, montagem: 'embutida', interna: { recuo: 50, frenteBaixa: true } }], ['ripV', { tipo: 'ripado', direcao: 'vertical', larguraRipa: 20, espacamento: 10 }], ['ripH', { tipo: 'ripado', direcao: 'horizontal', larguraRipa: 20, espacamento: 10 }], ['sapateira', { tipo: 'sapateira', quantidade: 3 }], ['cabideiro', { tipo: 'cabideiro' }]];
+for (const [n, p] of P) { const f = novo(); ok(m.preencherVao(f, 'raiz', p)); C.push([n, f]); }
+{ const f = novo(); ok(m.dividirVaoEmIguais(f, 'raiz', 'x', 2)); ok(m.dividirVaoEmIguais(f, f.caixaria.raiz.filhos[0].id, 'z', 3)); C.push(['div+prat', f]); }
+for (const f of m.modelosDePartida()) C.push(['modelo ' + f.nome, f]);
+console.log('montagens', C.length); const falta: any = {}, escond: any = {};
+for (const [n, f] of C) { const r: any = resolverFamilia(f, { biblioteca: m.BIBLIOTECA_BASE } as any);
+  const cx = r.pecas.filter((p: any) => !p.vazio).map((p: any) => ({ p, a: p.origem, b: p.origem.map((o: number, i: number) => o + p.extensao[i]) }));
+  for (const c of cx) { const p = c.p; if (p.espessura < 0.012 || !/^(corpo|mat_|mdf)/.test(p.chapa ?? p.material ?? '') || /alum|Pé|Trilho|Corredi|Puxador/.test(p.material + p.nome)) continue;
+    const ie = { x: 0, y: 1, z: 2 }[p.eixo as 'x'], iu = p.eixo === 'x' ? 1 : 0, iv = p.eixo === 'z' ? 1 : 2;
+    for (const l of ['n', 's', 'o', 'l']) { const ax = l === 'n' || l === 's' ? iv : iu, along = ax === iv ? iu : iv, max = l === 'n' || l === 'l'; let cob = 0; const N = 40;
+      for (let k = 0; k < N; k++) { const q = [0, 0, 0]; q[ie] = (c.a[ie] + c.b[ie]) / 2; q[along] = c.a[along] + (k + .5) / N * (c.b[along] - c.a[along]); q[ax] = max ? c.b[ax] + .0008 : c.a[ax] - .0008;
+        if ((ax === 2 && q[2] < 0) || cx.some((d: any) => d !== c && q.every((v, i) => v > d.a[i] && v < d.b[i]))) cob++; }
+      const pos = posicaoDoLado(p.eixo, l as any); const fita = !!p.fita?.[l]; const nome = p.nome.replace(/ \d+/g, '').replace(/ gaveta.*/, ' gaveta'); const key = `${nome} | ${pos}`;
+      if (!fita && cob < N * .5 && pos !== 'fundo') (falta[key] ??= new Set()).add(n); if (fita && cob > N * .5) (escond[key] ??= new Set()).add(n + ` ${Math.round(cob / N * 100)}%`); } } }
+console.log('EXPOSTA SEM FITA'); for (const k in falta) console.log(' ', k, '=>', [...falta[k]].join('; ')); console.log('FITA ENCOSTADA'); for (const k in escond) console.log(' ', k, '=>', [...escond[k]].join('; '));

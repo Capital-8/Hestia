@@ -1,0 +1,249 @@
+[
+ {
+  "id": "fam_cuba_inox",
+  "nome": "Cuba de inox quadrada",
+  "problemas": [],
+  "n": 35,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_cuba_embutir",
+  "nome": "Cuba de embutir retangular",
+  "problemas": [],
+  "n": 38,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_bancada_recorte_cuba",
+  "nome": "Bancada com recorte para cuba",
+  "problemas": [],
+  "n": 56,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_tanque_lavar",
+  "nome": "Tanque de lavar roupa",
+  "problemas": [],
+  "n": 104,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "altura do conjunto é 1037 mm, mas o móvel pede 850 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_bide",
+  "nome": "Bidê de louça",
+  "problemas": [],
+  "n": 95,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "atravessa": 5,
+   "medida": 1
+  },
+  "av": [
+   "\"raloFundo\" atravessa \"louca\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intencionais",
+   "\"volanteERaioA\" atravessa \"volanteECubo\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"i",
+   "\"volanteERaioB\" atravessa \"volanteECubo\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"i",
+   "\"volanteDRaioA\" atravessa \"volanteDCubo\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"i"
+  ]
+ },
+ {
+  "id": "fam_mictorio",
+  "nome": "Mictório de louça",
+  "problemas": [],
+  "n": 42,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "altura do conjunto é 683 mm, mas o móvel pede 560 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_box_vidro",
+  "nome": "Box de vidro de canto com porta de correr",
+  "problemas": [],
+  "n": 209,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "atravessa": 6
+  },
+  "av": [
+   "\"trilho\" atravessa \"fimDeCursoE\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intencion",
+   "\"trilho\" atravessa \"fimDeCursoD\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intencion",
+   "\"puxadorPino1\" atravessa \"puxadorCanoplaF1\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com",
+   "\"puxadorPino1\" atravessa \"puxadorCanoplaD1\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com"
+  ]
+ },
+ {
+  "id": "fam_box_reto",
+  "nome": "Box de vidro reto",
+  "problemas": [],
+  "n": 109,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "profundidade do conjunto é 74 mm, mas o móvel pede 40 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_box_canto",
+  "nome": "Box de vidro de canto",
+  "problemas": [],
+  "n": 172,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "atravessa": 4,
+   "medida": 1
+  },
+  "av": [
+   "\"puxadorPino1\" atravessa \"puxadorCanoplaF1\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com",
+   "\"puxadorPino1\" atravessa \"puxadorCanoplaD1\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com",
+   "\"puxadorPino2\" atravessa \"puxadorCanoplaF2\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com",
+   "\"puxadorPino2\" atravessa \"puxadorCanoplaD2\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com"
+  ]
+ },
+ {
+  "id": "fam_cuba_apoio",
+  "nome": "Cuba de apoio",
+  "problemas": [],
+  "n": 22,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "atravessa": 1,
+   "apoio": 1
+  },
+  "av": [
+   "\"valvulaAro\" atravessa \"loucaOval\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intenci",
+   "\"loucaOval\" se apoia em uma área pequena para o tamanho (3% da peça). Espalhe fixações afastadas que encostem nela (use criador.superficie para achar a altura)."
+  ]
+ },
+ {
+  "id": "fam_torneira_lavatorio",
+  "nome": "Torneira de lavatório de mesa",
+  "problemas": [],
+  "n": 97,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "atravessa": 2,
+   "medida": 1
+  },
+  "av": [
+   "\"fixHaste\" atravessa \"fixArruela\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intencio",
+   "\"fixHaste\" atravessa \"fixPorca\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intenciona",
+   "altura do conjunto é 495 mm, mas o móvel pede 222 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_misturador_lavatorio",
+  "nome": "Misturador de lavatório de mesa",
+  "problemas": [],
+  "n": 173,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "atravessa": 2,
+   "medida": 1
+  },
+  "av": [
+   "\"fixHaste\" atravessa \"fixArruela\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intencio",
+   "\"fixHaste\" atravessa \"fixPorca\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intenciona",
+   "altura do conjunto é 423 mm, mas o móvel pede 149 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_torneira_parede",
+  "nome": "Torneira de parede",
+  "problemas": [],
+  "n": 67,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {},
+  "av": []
+ },
+ {
+  "id": "fam_misturador_parede",
+  "nome": "Misturador de lavatório de parede",
+  "problemas": [],
+  "n": 99,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "atravessa": 4,
+   "solta": 1,
+   "medida": 1
+  },
+  "av": [
+   "\"volQRaioA\" atravessa \"volQCubo\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intencion",
+   "\"volQRaioB\" atravessa \"volQCubo\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intencion",
+   "\"volFRaioA\" atravessa \"volFCubo\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intencion",
+   "\"volFRaioB\" atravessa \"volFCubo\". Encurte ou mova uma delas para terminar na face da outra; se o cruzamento é proposital (solda, encaixe), repita com \"intencion"
+  ]
+ },
+ {
+  "id": "fam_ducha_higienica",
+  "nome": "Ducha higiênica",
+  "problemas": [],
+  "n": 98,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 2
+  },
+  "av": [
+   "largura do conjunto é 206 mm, mas o móvel pede 240 mm. Ajuste as peças ou use criador.medidas.",
+   "altura do conjunto é 782 mm, mas o móvel pede 257 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ },
+ {
+  "id": "fam_espelheira",
+  "nome": "Espelheira com armário",
+  "problemas": [],
+  "n": 204,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "solta": 1
+  },
+  "av": [
+   "peça solta (não encosta no restante): porta1Corpo, espelho1Corpo, porta2Corpo, espelho2Corpo. Use \"encaixe\" ou criador.superficie para encostar, ou acrescente a"
+  ]
+ },
+ {
+  "id": "fam_papeleira",
+  "nome": "Papeleira de parede",
+  "problemas": [],
+  "n": 44,
+  "validacao": [],
+  "ler": "ok",
+  "conferir": {
+   "medida": 1
+  },
+  "av": [
+   "altura do conjunto é 131 mm, mas o móvel pede 145 mm. Ajuste as peças ou use criador.medidas."
+  ]
+ }
+]

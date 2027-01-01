@@ -1,0 +1,5 @@
+import { pathToFileURL } from 'node:url';
+for (const raiz of ['/tmp/oficina/hestia','/tmp/oficina/obra']) { const im = (p: string) => import(/* @vite-ignore */ pathToFileURL(`${raiz}/${p}`).href);
+const g: any = await im('packages/model/src/index.ts'); const { resolverFamilia } = await im('packages/engine/src/componentes/resolver.ts'); const L: any = await im('packages/engine/src/componentes/listaPecas.ts');
+for (const id of ['fam_guarda_roupa_modulo','fam_closet_aberto','fam_rack','fam_painel_tv','fam_bancada_cuba','fam_torre_forno']) { const f = g.familiaDaBiblioteca(id); const r = resolverFamilia(f, { biblioteca: g.familiaDaBiblioteca }); const l = L.listaDePecas(r.pecas, r.corpos ?? []); const s = L.resumirLista(l);
+ const n = l.reduce((a: number, x: any) => a + x.quantidade, 0), sc = l.filter((x: any) => !x.chapa).reduce((a: number, x: any) => a + x.quantidade, 0); console.log(raiz.split('/').at(-1), id, 'peças', n, 'sem chapa', sc, 'fita', JSON.stringify(s.fitaMetros ?? s.fitas), 'ferr', r.ferragens.map((h: any) => h.quantidade + ' ' + h.id).join(', ')); } }

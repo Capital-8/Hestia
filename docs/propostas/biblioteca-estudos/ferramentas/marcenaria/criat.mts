@@ -1,0 +1,6 @@
+import * as M from '../obra/packages/model/src/index.ts'; import { resolverFamilia } from '../obra/packages/engine/src/componentes/resolver.ts'; import { listaDePecas, resumirLista } from '../obra/packages/engine/src/componentes/listaPecas.ts'; const m: any = M;
+const met = (f: any) => { const r: any = resolverFamilia(f, { biblioteca: m.BIBLIOTECA_BASE } as any); return resumirLista(listaDePecas(r.pecas)).fitaMetros.reduce((t, x) => t + x.metros, 0).toFixed(2); };
+const f = m.criarFamiliaCaixaria({ L: 800, A: 720, P: 560 }); m.alterarEstruturaCaixaria(f, { estrutura: 'sem_topo', rodape: { tipo: 'recuado', altura: 100, recuo: 50 } });
+const v = structuredClone(f); for (const p of v.pecas) { if (p.id === 'cx_trF') delete p.fita; if (p.id === 'cx_rodape') p.fita = { n: 'fita_pvc' }; } console.log('sem topo com rodape', met(v), '->', met(f));
+const a = m.criarFamiliaCaixaria({ L: 800, A: 720, P: 560 }); m.sincronizarCaixaria(a); const b = structuredClone(a); for (const p of b.pecas) if (/cx_(base|topo)$/.test(p.id)) p.fita = { ...p.fita, o: 'fita_pvc', l: 'fita_pvc' }; console.log('pontas', met(a), '->', met(b));
+for (const p of m.modelosDePartida()) { const w = structuredClone(p); let t = 0; for (const q of w.pecas) if (q.id === 'cx_rodape') { q.fita = { n: 'fita_pvc' }; t = 1; } if (t) console.log(p.nome, met(w), '->', met(p)); }

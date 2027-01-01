@@ -1,0 +1,4 @@
+[{"id":"fam_placa_fotovoltaica"},{"id":"fam_placa_fotovoltaica","nome":"fv_laje","tipo":"m435","valores":{"montagem":"laje","colunas":4,"incl":15}},
+{"id":"fam_placa_fotovoltaica","nome":"fv_1","valores":{"colunas":1}},
+{"id":"fam_placa_fotovoltaica","nome":"fv_pai","tipo":"m440","valores":{"colunas":2,"linhas":3,"orient":"paisagem"}},
+{"id":"fam_inversor_solar"},{"id":"fam_inversor_solar","tipo":"tri12","nome":"inv_tri"},{"id":"fam_inversor_solar","tipo":"mono8","nome":"inv_8"}]

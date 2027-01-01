@@ -1,0 +1,5 @@
+[
+{"rotulo":"Closet aberto 2,40 m","antes":"fam_closet_aberto","depois":{"id":"fam_closet_aberto"},"dentro":{"id":"fam_closet_aberto","semIds":["latE","gavFrente"]},"az":-32,"el":14,"zoom":1,"azDentro":-52,"elDentro":12},
+{"rotulo":"Sapateira de closet 0,80 m","antes":"fam_closet_sapateira","depois":{"id":"fam_closet_sapateira"},"dentro":{"id":"fam_closet_sapateira","semIds":["latE"]},"az":-32,"el":16,"zoom":1,"azDentro":-52,"elDentro":12},
+{"rotulo":"Cabideiro de closet 0,80 m","antes":"fam_closet_cabideiro","depois":{"id":"fam_closet_cabideiro"},"dentro":{"id":"fam_closet_cabideiro","semIds":["latE"]},"az":-28,"el":10,"zoom":1,"azDentro":-52,"elDentro":12}
+]

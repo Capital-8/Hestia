@@ -1,0 +1,9927 @@
+[
+ {
+  "fo": "base",
+  "id": "fam_armario_baixo",
+  "nome": "Armário baixo",
+  "cat": "marcenaria",
+  "tipos": 4,
+  "nt": [
+   "Armário 60 (1 porta)",
+   "Armário 80 (2 portas)",
+   "Armário 100 (2 portas)",
+   "Armário 120 aberto"
+  ],
+  "params": 19,
+  "pecas": 11,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_gaveta",
+  "nome": "Gaveta",
+  "cat": "marcenaria",
+  "tipos": 2,
+  "nt": [
+   "Gaveta baixa (150)",
+   "Gaveta alta (250)"
+  ],
+  "params": 9,
+  "pecas": 6,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_base_gavetas",
+  "nome": "Base com gavetas",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Base 60 (3 gavetas)",
+   "Base 80 (3 gavetas)",
+   "Base 100 (3 gavetas)"
+  ],
+  "params": 15,
+  "pecas": 8,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 1
+ },
+ {
+  "fo": "base",
+  "id": "fam_base_pia",
+  "nome": "Base de pia",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Base de pia 80",
+   "Base de pia 100",
+   "Base de pia 120"
+  ],
+  "params": 14,
+  "pecas": 12,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_base_cooktop",
+  "nome": "Base de cooktop",
+  "cat": "marcenaria",
+  "tipos": 2,
+  "nt": [
+   "Base de cooktop 60",
+   "Base de cooktop 80"
+  ],
+  "params": 17,
+  "pecas": 8,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 1
+ },
+ {
+  "fo": "base",
+  "id": "fam_aereo",
+  "nome": "Armário aéreo",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Aéreo 40 (1 porta)",
+   "Aéreo 60 (2 portas)",
+   "Aéreo 80 (2 portas)"
+  ],
+  "params": 9,
+  "pecas": 11,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_aereo_basculante",
+  "nome": "Aéreo basculante",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Basculante 60",
+   "Basculante 80",
+   "Basculante 100"
+  ],
+  "params": 6,
+  "pecas": 7,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_torre_forno",
+  "nome": "Torre de forno",
+  "cat": "marcenaria",
+  "tipos": 2,
+  "nt": [
+   "Torre de forno 60",
+   "Torre de forno 70"
+  ],
+  "params": 14,
+  "pecas": 12,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_paneleiro",
+  "nome": "Paneleiro",
+  "cat": "marcenaria",
+  "tipos": 2,
+  "nt": [
+   "Paneleiro 40",
+   "Paneleiro 50"
+  ],
+  "params": 15,
+  "pecas": 8,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 1
+ },
+ {
+  "fo": "base",
+  "id": "fam_canto_l",
+  "nome": "Canto em L",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Canto em L 600",
+   "Canto em L 900",
+   "Canto em L 1200"
+  ],
+  "params": 13,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 2
+ },
+ {
+  "fo": "base",
+  "id": "fam_guarda_roupa_modulo",
+  "nome": "Guarda-roupa (módulo)",
+  "cat": "marcenaria",
+  "tipos": 4,
+  "nt": [
+   "Módulo 45 (1 porta)",
+   "Módulo 60 (1 porta)",
+   "Módulo 90 (2 portas)",
+   "Módulo 120 (2 portas, com divisória)"
+  ],
+  "params": 17,
+  "pecas": 12,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_guarda_roupa_conjunto",
+  "nome": "Guarda-roupa (conjunto)",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Conjunto de 2 módulos",
+   "Conjunto de 3 módulos estreitos",
+   "Conjunto de 4 módulos"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 1
+ },
+ {
+  "fo": "base",
+  "id": "fam_comoda",
+  "nome": "Cômoda",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Cômoda 0,90 m",
+   "Cômoda 1,00 m",
+   "Cômoda 1,20 m"
+  ],
+  "params": 15,
+  "pecas": 6,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 1
+ },
+ {
+  "fo": "base",
+  "id": "fam_criado_mudo",
+  "nome": "Criado-mudo",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Criado-mudo 45 cm",
+   "Criado-mudo 50 cm",
+   "Criado-mudo 60 cm"
+  ],
+  "params": 14,
+  "pecas": 10,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 1
+ },
+ {
+  "fo": "base",
+  "id": "fam_cama_bau",
+  "nome": "Cama com baú",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Solteiro (880 × 1880)",
+   "Casal (1380 × 1880)",
+   "Queen (1580 × 1980)"
+  ],
+  "params": 7,
+  "pecas": 6,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_painel_tv",
+  "nome": "Painel de TV",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Painel 1,80 m",
+   "Painel 2,00 m",
+   "Painel 2,40 m"
+  ],
+  "params": 10,
+  "pecas": 13,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_rack",
+  "nome": "Rack",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Rack 1400",
+   "Rack 1800",
+   "Rack 2000"
+  ],
+  "params": 10,
+  "pecas": 14,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_estante",
+  "nome": "Estante",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Estante 600",
+   "Estante 800",
+   "Estante 1000"
+  ],
+  "params": 7,
+  "pecas": 8,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_gaveteiro",
+  "nome": "Mesa com gaveteiro",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Mesa 1200",
+   "Mesa 1400",
+   "Mesa 1600"
+  ],
+  "params": 13,
+  "pecas": 7,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 1
+ },
+ {
+  "fo": "base",
+  "id": "fam_gabinete_banheiro",
+  "nome": "Gabinete de banheiro",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Gabinete 60",
+   "Gabinete 80",
+   "Gabinete 100"
+  ],
+  "params": 15,
+  "pecas": 9,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_armario_lavanderia",
+  "nome": "Armário de lavanderia",
+  "cat": "marcenaria",
+  "tipos": 2,
+  "nt": [
+   "Lavanderia 60",
+   "Lavanderia 80"
+  ],
+  "params": 10,
+  "pecas": 13,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_escrivaninha",
+  "nome": "Escrivaninha",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Escrivaninha 1000",
+   "Escrivaninha 1200",
+   "Escrivaninha 1500"
+  ],
+  "params": 6,
+  "pecas": 4,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_modulo_branco",
+  "nome": "Módulo em branco",
+  "cat": "generico",
+  "tipos": 3,
+  "nt": [
+   "Módulo 600",
+   "Módulo 800",
+   "Módulo 1200"
+  ],
+  "params": 5,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_bloco_livre",
+  "nome": "Bloco livre",
+  "cat": "generico",
+  "tipos": 3,
+  "nt": [
+   "Bloco 500",
+   "Bloco 800",
+   "Bloco baixo"
+  ],
+  "params": 4,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa",
+  "nome": "Mesa",
+  "cat": "mobiliario",
+  "tipos": 2,
+  "nt": [
+   "Mesa de jantar (1600 × 900)",
+   "Mesa de escritório (1200 × 600)"
+  ],
+  "params": 9,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_banco",
+  "nome": "Banco",
+  "cat": "mobiliario",
+  "tipos": 2,
+  "nt": [
+   "Banco baixo (450)",
+   "Banco alto (650)"
+  ],
+  "params": 9,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_prateleira",
+  "nome": "Prateleira suspensa",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Prateleira 600",
+   "Prateleira 800",
+   "Prateleira 1000"
+  ],
+  "params": 7,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_painel_ripado",
+  "nome": "Painel ripado",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Painel 1200",
+   "Painel 1800",
+   "Painel 2400"
+  ],
+  "params": 15,
+  "pecas": 18,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_ilha_gourmet",
+  "nome": "Ilha Gourmet Cascata",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Ilha Gourmet 1,80 m",
+   "Ilha Gourmet 2,40 m",
+   "Ilha Gourmet 3,00 m"
+  ],
+  "params": 24,
+  "pecas": 43,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 2
+ },
+ {
+  "fo": "base",
+  "id": "fam_cristaleira_vidro",
+  "nome": "Cristaleira Vidro Reflecta",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Cristaleira 80 cm",
+   "Cristaleira 90 cm",
+   "Cristaleira 120 cm"
+  ],
+  "params": 14,
+  "pecas": 22,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_balcao_cava",
+  "nome": "Balcão Cava 2 Portas",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Balcão Cava 80",
+   "Balcão Cava 90",
+   "Balcão Cava 120"
+  ],
+  "params": 15,
+  "pecas": 12,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_aereo_vidro",
+  "nome": "Aéreo Basculante Vidro Reflecta",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Aéreo Vidro 80",
+   "Aéreo Vidro 90",
+   "Aéreo Vidro 120"
+  ],
+  "params": 11,
+  "pecas": 12,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_roupeiro_correr",
+  "nome": "Roupeiro Piso-Teto Portas de Correr",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Roupeiro Correr 2,00 m (2 folhas)",
+   "Roupeiro Correr 2,20 m (2 folhas)",
+   "Roupeiro Correr 2,80 m (3 folhas)"
+  ],
+  "params": 15,
+  "pecas": 19,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_painel_ripado_rack",
+  "nome": "Painel Ripado TV + Rack Suspenso",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Painel + Rack 1,80 m",
+   "Painel + Rack 2,20 m",
+   "Painel + Rack 2,80 m"
+  ],
+  "params": 16,
+  "pecas": 44,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 1
+ },
+ {
+  "fo": "base",
+  "id": "fam_bancada_cuba",
+  "nome": "Bancada Banho Cuba Esculpida",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Bancada Cuba Esculpida 80",
+   "Bancada Cuba Esculpida 100",
+   "Bancada Cuba Esculpida 120"
+  ],
+  "params": 15,
+  "pecas": 23,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_jantar",
+  "nome": "Mesa de jantar retangular",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Mesa de jantar 1,20 m (1200 × 800)",
+   "Mesa de jantar 1,60 m (1600 × 900)",
+   "Mesa de jantar 2,00 m (2000 × 1000)"
+  ],
+  "params": 14,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_jantar_redonda",
+  "nome": "Mesa de jantar redonda",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Redonda 1,00 m",
+   "Redonda 1,20 m",
+   "Redonda 1,40 m"
+  ],
+  "params": 14,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_jantar_oval",
+  "nome": "Mesa de jantar oval",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Oval 1,60 m (1600 × 900)",
+   "Oval 1,80 m (1800 × 1000)",
+   "Oval 2,20 m (2200 × 1100)"
+  ],
+  "params": 14,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_jantar_extensivel",
+  "nome": "Mesa de jantar extensível",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Fechada (1400 × 900)",
+   "Aberta (1400 + 600)",
+   "Aberta grande (1800 + 800)"
+  ],
+  "params": 15,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_centro",
+  "nome": "Mesa de centro",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Centro retangular (1000 × 600)",
+   "Centro redonda (800 × 800)",
+   "Cubo (600 × 600)"
+  ],
+  "params": 15,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_lateral",
+  "nome": "Mesa lateral",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Lateral quadrada (450 × 450)",
+   "Lateral redonda (500 × 500)",
+   "Lateral alta (400 × 400)"
+  ],
+  "params": 15,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_bancada_alta",
+  "nome": "Bancada alta",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Bancada 1,20 m (1200 × 500)",
+   "Bancada 1,60 m (1600 × 600)",
+   "Bancada de bar 2,00 m (2000 × 600, 1100)"
+  ],
+  "params": 14,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_escritorio",
+  "nome": "Mesa de escritório reta",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Escritório 1,20 m (1200 × 600)",
+   "Escritório 1,40 m (1400 × 700)",
+   "Escritório 1,80 m (1800 × 750)"
+  ],
+  "params": 14,
+  "pecas": 4,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_escritorio_l",
+  "nome": "Mesa de escritório em L",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Em L 1,60 × 1,40 m",
+   "Em L 1,80 × 1,50 m",
+   "Em L compacta 1,40 × 1,20 m"
+  ],
+  "params": 10,
+  "pecas": 6,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_escritorio_gavetas",
+  "nome": "Mesa de escritório com gavetas",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Com gavetas 1,40 m (1400 × 700)",
+   "Com gavetas 1,60 m (1600 × 750)",
+   "Com gavetas 1,20 m (1200 × 600)"
+  ],
+  "params": 11,
+  "pecas": 11,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_cadeira",
+  "nome": "Cadeira de jantar",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Cadeira de jantar (450 × 460)",
+   "Cadeira estofada",
+   "Cadeira compacta"
+  ],
+  "params": 6,
+  "pecas": 9,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_cadeira_bracos",
+  "nome": "Cadeira com braços",
+  "cat": "mobiliario",
+  "tipos": 2,
+  "nt": [
+   "Com braços (580 × 540)",
+   "Com braços estofada"
+  ],
+  "params": 6,
+  "pecas": 13,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_banqueta",
+  "nome": "Banqueta de bancada",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Banqueta de balcão (650)",
+   "Banqueta de bancada alta (750)",
+   "Banqueta redonda (650)"
+  ],
+  "params": 7,
+  "pecas": 9,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_banco_corrido",
+  "nome": "Banco corrido",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Banco 1,50 m (1500 × 350)",
+   "Banco com encosto (1800 × 450)",
+   "Banco curto 1,00 m"
+  ],
+  "params": 6,
+  "pecas": 4,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_puff",
+  "nome": "Puff quadrado",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Puff 450 × 450",
+   "Puff 600 × 600",
+   "Puff retangular 700 × 400"
+  ],
+  "params": 4,
+  "pecas": 2,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_sofa",
+  "nome": "Sofá",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Sofá de 2 lugares (1600 × 900)",
+   "Sofá de 3 lugares (2000 × 900)",
+   "Sofá de 4 lugares (2600 × 950)"
+  ],
+  "params": 9,
+  "pecas": 11,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_sofa_l",
+  "nome": "Sofá modular em L",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Em L 2,40 × 1,60 m",
+   "Em L 2,80 × 1,70 m",
+   "Em L compacto 2,20 × 1,50 m"
+  ],
+  "params": 13,
+  "pecas": 15,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_poltrona",
+  "nome": "Poltrona",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Poltrona 800 × 850",
+   "Poltrona compacta 700 × 800",
+   "Poltrona larga 950 × 900"
+  ],
+  "params": 9,
+  "pecas": 9,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_cama",
+  "nome": "Cama",
+  "cat": "mobiliario",
+  "tipos": 4,
+  "nt": [
+   "Solteiro (880 × 1940)",
+   "Casal (1380 × 1940)",
+   "Queen (1580 × 2040)",
+   "King (1930 × 2090)"
+  ],
+  "params": 6,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_beliche",
+  "nome": "Beliche",
+  "cat": "mobiliario",
+  "tipos": 2,
+  "nt": [
+   "Beliche solteiro (1000 × 2000)",
+   "Beliche alto (1000 × 2000 × 1800)"
+  ],
+  "params": 4,
+  "pecas": 9,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_conjunto_centro",
+  "nome": "Conjunto de mesas de centro",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Conjunto de 2 mesas (1400 × 600)",
+   "Conjunto de 3 mesas (1800 × 600)",
+   "Conjunto de 3 mesas compacto (1200 × 500)"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 2
+ },
+ {
+  "fo": "base",
+  "id": "fam_mesa_cadeiras",
+  "nome": "Mesa com cadeiras",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Mesa 1,60 m com 4 cadeiras",
+   "Mesa 2,00 m com 6 cadeiras",
+   "Mesa 2,40 m com 8 cadeiras"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 3
+ },
+ {
+  "fo": "base",
+  "id": "fam_aparador",
+  "nome": "Aparador",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Aparador 1,60 m (2 portas)",
+   "Aparador 2,00 m (4 portas)",
+   "Aparador 1,20 m (2 portas)"
+  ],
+  "params": 11,
+  "pecas": 13,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_closet_aberto",
+  "nome": "Closet aberto",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Closet 2,40 m (4 vãos)",
+   "Closet 1,80 m (3 vãos)",
+   "Closet 1,20 m (2 vãos)"
+  ],
+  "params": 13,
+  "pecas": 17,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_nicho_embutido",
+  "nome": "Nicho embutido",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Nicho 600 × 600 aberto",
+   "Nicho 600 × 1200 com 2 prateleiras",
+   "Nicho 900 × 400 com 2 divisórias"
+  ],
+  "params": 9,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_home_office",
+  "nome": "Home office",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Home office 1,80 m (2 portas)",
+   "Home office 2,40 m (3 portas)",
+   "Home office 1,50 m (2 portas)"
+  ],
+  "params": 10,
+  "pecas": 12,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_bancada_banheiro",
+  "nome": "Bancada de banheiro com gabinete",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Gabinete 800 (2 portas)",
+   "Gabinete 600 (2 gavetas)",
+   "Gabinete 1200 (3 gavetas)"
+  ],
+  "params": 13,
+  "pecas": 14,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_painel_ripado_fundo",
+  "nome": "Painel ripado vertical com fundo",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Painel 1200",
+   "Painel 1800",
+   "Painel 2400"
+  ],
+  "params": 9,
+  "pecas": 31,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_painel_ripado_horizontal",
+  "nome": "Painel ripado horizontal",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Painel 1200",
+   "Painel 1800",
+   "Painel 2400"
+  ],
+  "params": 9,
+  "pecas": 41,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_geladeira",
+  "nome": "Geladeira",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Geladeira 1 porta (0,60 × 0,65 × 1,50 m)",
+   "Geladeira duplex 2 portas (0,70 × 0,70 × 1,80 m)",
+   "Geladeira duplex grande (0,80 × 0,75 × 1,85 m)"
+  ],
+  "params": 5,
+  "pecas": 6,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_fogao",
+  "nome": "Fogão 4 bocas",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Fogão 0,50 m (500 × 600 × 880)",
+   "Fogão 0,60 m (600 × 650 × 900)",
+   "Fogão 0,76 m (760 × 650 × 900)"
+  ],
+  "params": 3,
+  "pecas": 18,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_cooktop",
+  "nome": "Cooktop",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Cooktop 4 bocas (580 × 510)",
+   "Cooktop 4 bocas largo (750 × 510)",
+   "Cooktop 2 bocas (360 × 510)"
+  ],
+  "params": 5,
+  "pecas": 6,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_forno_embutido",
+  "nome": "Forno embutido",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Forno 60 cm (595 × 550 × 595)",
+   "Forno compacto 45 cm (595 × 550 × 455)"
+  ],
+  "params": 3,
+  "pecas": 6,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_microondas",
+  "nome": "Micro-ondas",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Micro-ondas 30 L (520 × 400 × 300)",
+   "Micro-ondas 20 L (450 × 350 × 260)",
+   "Micro-ondas de embutir (595 × 450 × 390)"
+  ],
+  "params": 3,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_lava_loucas",
+  "nome": "Lava-louças",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Lava-louças 60 cm (600 × 600 × 850)",
+   "Lava-louças 45 cm (450 × 600 × 850)"
+  ],
+  "params": 3,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_maquina_lavar",
+  "nome": "Máquina de lavar roupa",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Máquina de lavar 8 kg (600 × 550 × 850)",
+   "Máquina de lavar 11 kg (600 × 650 × 850)"
+  ],
+  "params": 3,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_coifa",
+  "nome": "Coifa de parede",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Coifa 90 cm (900 × 500 × 700)",
+   "Coifa 60 cm (600 × 450 × 650)",
+   "Coifa 120 cm (1200 × 520 × 800)"
+  ],
+  "params": 5,
+  "pecas": 3,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_ar_split",
+  "nome": "Ar-condicionado split",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Split 9.000 BTU (0,80 × 0,20 × 0,28 m)",
+   "Split 12.000 BTU (0,90 × 0,22 × 0,29 m)",
+   "Split 24.000 BTU (1,10 × 0,25 × 0,33 m)"
+  ],
+  "params": 3,
+  "pecas": 3,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_tv",
+  "nome": "TV com suporte de parede",
+  "cat": "equipamento",
+  "tipos": 5,
+  "nt": [
+   "TV 43 polegadas (952 × 535)",
+   "TV 50 polegadas (1107 × 623)",
+   "TV 55 polegadas (1218 × 685)",
+   "TV 65 polegadas (1439 × 809)",
+   "TV 75 polegadas (1660 × 934)"
+  ],
+  "params": 3,
+  "pecas": 3,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_tv_painel",
+  "nome": "TV com painel",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Painel 2,40 m com TV de 55\"",
+   "Painel 2,60 m com TV de 65\"",
+   "Painel 2,00 m com TV de 43\""
+  ],
+  "params": 6,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 1
+ },
+ {
+  "fo": "base",
+  "id": "fam_bloco_caixa",
+  "nome": "Bloco em caixa",
+  "cat": "generico",
+  "tipos": 3,
+  "nt": [
+   "Cubo 600",
+   "Caixa oca 800 × 400 × 400",
+   "Laje baixa 2000 × 100 × 1000"
+  ],
+  "params": 6,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_painel_plano",
+  "nome": "Painel plano",
+  "cat": "generico",
+  "tipos": 3,
+  "nt": [
+   "Painel 1200 × 2400 × 18",
+   "Divisória 900 × 2100 × 35",
+   "Placa 600 × 400 × 6"
+  ],
+  "params": 4,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_perfil_linear",
+  "nome": "Perfil linear",
+  "cat": "generico",
+  "tipos": 3,
+  "nt": [
+   "Barra 40 × 40 × 1000",
+   "Tubo 50 × 30 × 3000",
+   "Cantoneira 40 × 40 × 1000"
+  ],
+  "params": 6,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_cuba_inox",
+  "nome": "Cuba de inox quadrada",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Cuba 400 × 400 × 200",
+   "Cuba 500 × 500 × 250",
+   "Cuba 340 × 340 × 170"
+  ],
+  "params": 4,
+  "pecas": 6,
+  "corpos": 3,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_cuba_embutir",
+  "nome": "Cuba de embutir retangular",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Cuba 500 × 400 × 180",
+   "Cuba 600 × 450 × 200",
+   "Cuba grande 800 × 450 × 200"
+  ],
+  "params": 5,
+  "pecas": 9,
+  "corpos": 4,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_bancada_recorte_cuba",
+  "nome": "Bancada com recorte para cuba",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Bancada 1200 × 550",
+   "Bancada 1800 × 600 com rodabanca",
+   "Bancada de banheiro 800 × 480"
+  ],
+  "params": 9,
+  "pecas": 8,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_box_reto",
+  "nome": "Box de vidro reto",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Box 1200 × 1900",
+   "Box 1000 × 1900",
+   "Box 1600 × 2000"
+  ],
+  "params": 4,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_box_canto",
+  "nome": "Box de vidro de canto",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Box de canto 900 × 900",
+   "Box de canto 1200 × 900",
+   "Box de canto 800 × 800"
+  ],
+  "params": 4,
+  "pecas": 8,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_prateleira_banheiro",
+  "nome": "Prateleira e porta-toalha",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Prateleira de vidro 600",
+   "Porta-toalha 600",
+   "Prateleira com porta-toalha 800"
+  ],
+  "params": 4,
+  "pecas": 3,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_espelho_moldura",
+  "nome": "Espelho com moldura",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Espelho 600 × 900",
+   "Espelho 400 × 600 (banheiro)",
+   "Espelho de corpo inteiro 500 × 1600"
+  ],
+  "params": 4,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_box_vidro",
+  "nome": "Box de vidro de canto com porta de correr",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Box de canto 900 × 900 (1,95 m)",
+   "Box de canto 800 × 800 (1,95 m)",
+   "Box de canto 1200 × 1200 (2,10 m)"
+  ],
+  "params": 6,
+  "pecas": 6,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_churrasqueira_bancada",
+  "nome": "Churrasqueira com chaminé",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Churrasqueira 1,20 m",
+   "Churrasqueira 0,90 m",
+   "Churrasqueira 1,60 m"
+  ],
+  "params": 17,
+  "pecas": 25,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_espreguicadeira",
+  "nome": "Espreguiçadeira de área externa",
+  "cat": "mobiliario",
+  "tipos": 2,
+  "nt": [
+   "Espreguiçadeira 0,70 × 1,95 m (30°)",
+   "Espreguiçadeira 0,80 × 2,10 m (40°)"
+  ],
+  "params": 9,
+  "pecas": 19,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_espreguicadeira_prainha",
+  "nome": "Espreguiçadeira de prainha",
+  "cat": "mobiliario",
+  "tipos": 2,
+  "nt": [
+   "Espreguiçadeira de prainha 0,65 × 1,80 m (38°)",
+   "Espreguiçadeira de prainha 0,75 × 1,95 m (35°)"
+  ],
+  "params": 10,
+  "pecas": 1,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_closet_sapateira",
+  "nome": "Sapateira de closet",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Sapateira 0,80 m (4 prateleiras)",
+   "Sapateira 1,20 m (6 prateleiras)",
+   "Sapateira 0,50 m (3 prateleiras)"
+  ],
+  "params": 8,
+  "pecas": 8,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_closet_cabideiro",
+  "nome": "Cabideiro de closet",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Cabideiro 0,80 m",
+   "Cabideiro 1,20 m",
+   "Cabideiro 0,50 m (curto)"
+  ],
+  "params": 9,
+  "pecas": 8,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_closet_gaveteiro",
+  "nome": "Gaveteiro de closet",
+  "cat": "marcenaria",
+  "tipos": 3,
+  "nt": [
+   "Gaveteiro 0,60 m (4 gavetas)",
+   "Gaveteiro 0,40 m (3 gavetas)",
+   "Gaveteiro 0,90 m (5 gavetas)"
+  ],
+  "params": 8,
+  "pecas": 12,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_adega_sob_bancada",
+  "nome": "Adega climatizada sob bancada",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Adega climatizada sob bancada 600 mm",
+   "Adega climatizada sob bancada 450 mm",
+   "Adega climatizada sob bancada 900 mm"
+  ],
+  "params": 8,
+  "pecas": 11,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_adega_coluna",
+  "nome": "Adega climatizada de coluna",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Adega climatizada de coluna 600 mm",
+   "Adega climatizada de coluna 450 mm",
+   "Adega climatizada de coluna 900 mm"
+  ],
+  "params": 8,
+  "pecas": 13,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_luz_spot_embutir",
+  "nome": "Spot de embutir",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Padrão"
+  ],
+  "params": 3,
+  "pecas": 3,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_luz_plafon",
+  "nome": "Plafon redondo",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Padrão"
+  ],
+  "params": 3,
+  "pecas": 2,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_luz_pendente",
+  "nome": "Pendente cúpula",
+  "cat": "luminaria",
+  "tipos": 4,
+  "nt": [
+   "Pendente 600 mm",
+   "Pendente 1000 mm",
+   "Pendente 1500 mm",
+   "Pendente 2000 mm"
+  ],
+  "params": 3,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_luz_arandela",
+  "nome": "Arandela de parede (com luz)",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Padrão"
+  ],
+  "params": 5,
+  "pecas": 5,
+  "corpos": 0,
+  "formas": [],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_luz_piso",
+  "nome": "Luminária de piso",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Padrão"
+  ],
+  "params": 3,
+  "pecas": 3,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_luz_painel_led",
+  "nome": "Painel LED",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Padrão"
+  ],
+  "params": 3,
+  "pecas": 2,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_luz_fita_led",
+  "nome": "Fita LED",
+  "cat": "luminaria",
+  "tipos": 3,
+  "nt": [
+   "Fita 1000 mm",
+   "Fita 2000 mm",
+   "Fita 3000 mm"
+  ],
+  "params": 3,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_luz_lustre",
+  "nome": "Lustre",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Padrão"
+  ],
+  "params": 3,
+  "pecas": 15,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_vaso_sanitario",
+  "nome": "Vaso sanitário",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Vaso 370 × 680 × 770",
+   "Vaso compacto 360 × 650 × 750",
+   "Vaso conforto 390 × 700 × 800"
+  ],
+  "params": 4,
+  "pecas": 3,
+  "corpos": 15,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_lavatorio",
+  "nome": "Lavatório de parede",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Lavatório 500 × 400 × 150 (0,85 m)",
+   "Lavatório 600 × 450 × 160 (0,85 m)",
+   "Lavatório 450 × 350 × 140 (0,80 m)"
+  ],
+  "params": 6,
+  "pecas": 5,
+  "corpos": 11,
+  "formas": [
+   "transicao",
+   "extrusao",
+   "varredura",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_ralo",
+  "nome": "Ralo de piso",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Ralo 100 × 100 × 20",
+   "Ralo 150 × 150 × 20",
+   "Ralo baixo 100 × 100 × 15"
+  ],
+  "params": 4,
+  "pecas": 2,
+  "corpos": 7,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_tomada",
+  "nome": "Tomada de parede",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Tomada baixa 80 × 50 × 80 (0,30 m)",
+   "Tomada média 80 × 50 × 80 (1,20 m)",
+   "Tomada dupla 115 × 50 × 115 (1,20 m)"
+  ],
+  "params": 4,
+  "pecas": 2,
+  "corpos": 11,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_interruptor",
+  "nome": "Interruptor de parede",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Interruptor 1 tecla 80 × 50 × 80 (1,30 m)",
+   "Interruptor 2 teclas 100 × 50 × 80 (1,30 m)",
+   "Interruptor rebaixado 80 × 50 × 80 (0,90 m)"
+  ],
+  "params": 6,
+  "pecas": 3,
+  "corpos": 7,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_luminaria_teto",
+  "nome": "Luminária de teto",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Plafon 300 × 300 × 60 (2,70 m)",
+   "Plafon 600 × 600 × 70 (2,70 m)",
+   "Linear 1200 × 150 × 60 (2,70 m)"
+  ],
+  "params": 4,
+  "pecas": 2,
+  "corpos": 0,
+  "formas": [],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_quadro_distribuicao",
+  "nome": "Quadro de distribuição",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Quadro 12 disjuntores 400 × 120 × 500",
+   "Quadro 8 disjuntores 300 × 100 × 400",
+   "Quadro 24 disjuntores 500 × 150 × 700"
+  ],
+  "params": 3,
+  "pecas": 2,
+  "corpos": 17,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "base",
+  "id": "fam_difusor_teto",
+  "nome": "Difusor de teto",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Difusor 600 × 600 × 150 (2,70 m)",
+   "Difusor 450 × 450 × 150 (2,70 m)",
+   "Difusor 300 × 300 × 120 (2,70 m)"
+  ],
+  "params": 4,
+  "pecas": 2,
+  "corpos": 0,
+  "formas": [],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tubo_esgoto",
+  "nome": "Tubo de esgoto PVC (reto)",
+  "cat": "tubulacao",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_esgoto_curva90",
+  "nome": "Curva 90° de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_esgoto_curva45",
+  "nome": "Curva 45° de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_esgoto_te",
+  "nome": "Tê de inspeção de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_esgoto_juncao45",
+  "nome": "Junção 45° de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_esgoto_luva",
+  "nome": "Luva de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_esgoto_reducao",
+  "nome": "Redução excêntrica de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "Redução DN 50 × 40",
+   "Redução DN 75 × 50",
+   "Redução DN 100 × 50",
+   "Redução DN 100 × 75",
+   "Redução DN 150 × 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_esgoto_tampao",
+  "nome": "Tampão de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tubo_agua_fria",
+  "nome": "Tubo de água fria PVC (reto)",
+  "cat": "tubulacao",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_joelho90",
+  "nome": "Joelho 90° de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_joelho45",
+  "nome": "Joelho 45° de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_te",
+  "nome": "Tê de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_luva",
+  "nome": "Luva de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_reducao",
+  "nome": "Redução excêntrica de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "Redução DN 25 × 20",
+   "Redução DN 32 × 25",
+   "Redução DN 40 × 32",
+   "Redução DN 50 × 40",
+   "Redução DN 75 × 50",
+   "Redução DN 110 × 75"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_uniao",
+  "nome": "União de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_registro_gaveta",
+  "nome": "Registro de gaveta de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 6,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_registro_pressao",
+  "nome": "Registro de pressão de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_inspecao_quadrada",
+  "nome": "Caixa de inspeção quadrada",
+  "cat": "reservatorio",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_inspecao_circular",
+  "nome": "Caixa de inspeção circular",
+  "cat": "reservatorio",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_gordura_simples",
+  "nome": "Caixa de gordura simples",
+  "cat": "reservatorio",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_gordura_dupla",
+  "nome": "Caixa de gordura dupla",
+  "cat": "reservatorio",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_sifonada",
+  "nome": "Caixa sifonada",
+  "cat": "reservatorio",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_ralo_seco",
+  "nome": "Ralo seco",
+  "cat": "reservatorio",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 7,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_ralo_sifonado",
+  "nome": "Ralo sifonado",
+  "cat": "reservatorio",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 8,
+  "formas": [
+   "revolucao",
+   "extrusao",
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_perfil_i",
+  "nome": "Perfil I",
+  "cat": "perfil_estrutural",
+  "tipos": 4,
+  "nt": [
+   "I 100",
+   "I 150",
+   "I 200",
+   "I 300"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_perfil_u",
+  "nome": "Perfil U",
+  "cat": "perfil_estrutural",
+  "tipos": 3,
+  "nt": [
+   "U 100",
+   "U 150",
+   "U 200"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_perfil_l",
+  "nome": "Cantoneira L",
+  "cat": "perfil_estrutural",
+  "tipos": 4,
+  "nt": [
+   "L 40 × 4",
+   "L 50 × 5",
+   "L 75 × 6",
+   "L 100 × 8"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_perfil_t",
+  "nome": "Perfil T",
+  "cat": "perfil_estrutural",
+  "tipos": 2,
+  "nt": [
+   "T 100",
+   "T 150"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_perfil_tubular_quadrado",
+  "nome": "Tubo quadrado",
+  "cat": "perfil_estrutural",
+  "tipos": 4,
+  "nt": [
+   "Quadrado 40 × 2",
+   "Quadrado 60 × 3",
+   "Quadrado 80 × 4",
+   "Quadrado 100 × 5"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_perfil_tubular_retangular",
+  "nome": "Tubo retangular",
+  "cat": "perfil_estrutural",
+  "tipos": 3,
+  "nt": [
+   "Retangular 60 × 40 × 3",
+   "Retangular 100 × 50 × 4",
+   "Retangular 150 × 100 × 5"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_perfil_tubular_redondo",
+  "nome": "Tubo redondo",
+  "cat": "perfil_estrutural",
+  "tipos": 4,
+  "nt": [
+   "Redondo Ø48 × 3",
+   "Redondo Ø60 × 3",
+   "Redondo Ø89 × 4",
+   "Redondo Ø114 × 4,5"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_chapa_base",
+  "nome": "Chapa de base com furos",
+  "cat": "chapa_estrutural",
+  "tipos": 3,
+  "nt": [
+   "Chapa 10 mm",
+   "Chapa 16 mm",
+   "Chapa 20 mm"
+  ],
+  "params": 4,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_parafuso_sextavado",
+  "nome": "Parafuso sextavado",
+  "cat": "perfil_estrutural",
+  "tipos": 3,
+  "nt": [
+   "Parafuso 12 mm",
+   "Parafuso 16 mm",
+   "Parafuso 20 mm"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_rigido",
+  "nome": "Eletroduto rígido de PVC",
+  "cat": "eletroduto",
+  "tipos": 5,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_curva90",
+  "nome": "Curva 90° de eletroduto",
+  "cat": "eletroduto",
+  "tipos": 5,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_luva",
+  "nome": "Luva de eletroduto",
+  "cat": "eletroduto",
+  "tipos": 5,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_reta",
+  "nome": "Eletrocalha reta",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Eletrocalha 100 × 50",
+   "Eletrocalha 150 × 50",
+   "Eletrocalha 200 × 50"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_curva",
+  "nome": "Curva 90° de eletrocalha",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Eletrocalha 100 × 50",
+   "Eletrocalha 150 × 50",
+   "Eletrocalha 200 × 50"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_te",
+  "nome": "Tê de eletrocalha",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Eletrocalha 100 × 50",
+   "Eletrocalha 150 × 50",
+   "Eletrocalha 200 × 50"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 7,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_4x2",
+  "nome": "Caixa de embutir 4×2",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 30,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_4x4",
+  "nome": "Caixa de embutir 4×4",
+  "cat": "dispositivo_eletrico",
+  "tipos": 4,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 38,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_octogonal",
+  "nome": "Caixa octogonal de embutir",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 17,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_passagem",
+  "nome": "Caixa de passagem",
+  "cat": "dispositivo_eletrico",
+  "tipos": 8,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "100 × 100 × 60 (DN 25)",
+   "150 × 150 × 60 (DN 25)",
+   "200 × 200 × 60 (DN 25)"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 17,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_passagem_angulo",
+  "nome": "Caixa de passagem de ângulo",
+  "cat": "dispositivo_eletrico",
+  "tipos": 8,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "100 × 100 × 60 (DN 25)",
+   "150 × 150 × 60 (DN 25)",
+   "200 × 200 × 60 (DN 25)"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 17,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_2p_t",
+  "nome": "Tomada 2P+T",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 18,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_simples",
+  "nome": "Interruptor simples",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Interruptor 1 tecla 76 × 114 (1,10 m)",
+   "Interruptor 2 teclas 76 × 114 (1,10 m)",
+   "Interruptor 3 teclas 76 × 114 (1,10 m)"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 11,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_dupla_4x2",
+  "nome": "Tomada dupla 2P+T (4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "DN 20"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 27,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_tripla_4x2",
+  "nome": "Tomada tripla 2P+T (4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "DN 20"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 36,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_1_tomada_4x2",
+  "nome": "Interruptor simples + 1 tomada (4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "DN 20"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 20,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_2_tomadas_4x2",
+  "nome": "Interruptor simples + 2 tomadas (4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "DN 20"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 29,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_reducao",
+  "nome": "Redução para eletroduto",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Redução DN 25 × 20",
+   "Redução DN 32 × 20",
+   "Redução DN 32 × 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_fossa_septica_cilindrica",
+  "nome": "Fossa séptica cilíndrica",
+  "cat": "reservatorio",
+  "tipos": 4,
+  "nt": [
+   "5 contribuintes",
+   "10 contribuintes",
+   "20 contribuintes",
+   "40 contribuintes"
+  ],
+  "params": 21,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_fossa_septica_retangular",
+  "nome": "Fossa séptica retangular",
+  "cat": "reservatorio",
+  "tipos": 4,
+  "nt": [
+   "5 contribuintes",
+   "10 contribuintes",
+   "20 contribuintes",
+   "40 contribuintes"
+  ],
+  "params": 21,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_filtro_anaerobio",
+  "nome": "Filtro anaeróbio",
+  "cat": "reservatorio",
+  "tipos": 4,
+  "nt": [
+   "5 contribuintes",
+   "10 contribuintes",
+   "20 contribuintes",
+   "40 contribuintes"
+  ],
+  "params": 20,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_sumidouro",
+  "nome": "Sumidouro",
+  "cat": "reservatorio",
+  "tipos": 3,
+  "nt": [
+   "5 contribuintes",
+   "10 contribuintes",
+   "20 contribuintes"
+  ],
+  "params": 17,
+  "pecas": 0,
+  "corpos": 7,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vala_infiltracao",
+  "nome": "Vala de infiltração",
+  "cat": "reservatorio",
+  "tipos": 3,
+  "nt": [
+   "5 contribuintes",
+   "10 contribuintes",
+   "20 contribuintes"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_plafon_redondo",
+  "nome": "Plafon redondo",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 8,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_painel_led_quadrado",
+  "nome": "Painel LED quadrado",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 14,
+  "pecas": 0,
+  "corpos": 7,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_painel_led_retangular",
+  "nome": "Painel LED retangular",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 14,
+  "pecas": 0,
+  "corpos": 7,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_spot_embutido",
+  "nome": "Spot embutido",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 14,
+  "pecas": 0,
+  "corpos": 12,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_pendente",
+  "nome": "Pendente",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 6,
+  "formas": [
+   "transicao",
+   "extrusao",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_arandela",
+  "nome": "Arandela de parede (por lâmpada)",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 8,
+  "formas": [
+   "extrusao",
+   "transicao",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_linear",
+  "nome": "Fita LED linear",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 9,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_plafon_quadrado",
+  "nome": "Plafon quadrado",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 8,
+  "formas": [
+   "extrusao",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_painel_led_redondo",
+  "nome": "Painel LED redondo",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 14,
+  "pecas": 0,
+  "corpos": 7,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_spot_sobrepor",
+  "nome": "Spot de sobrepor",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 11,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_spot_trilho",
+  "nome": "Spot de trilho",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 14,
+  "pecas": 0,
+  "corpos": 37,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_calha_t8",
+  "nome": "Calha T8 de sobrepor",
+  "cat": "luminaria",
+  "tipos": 4,
+  "nt": [
+   "T8 1 × 600 (1 lâmpada)",
+   "T8 1 × 1200 (1 lâmpada)",
+   "T8 2 × 600 (2 lâmpadas)",
+   "T8 2 × 1200 (2 lâmpadas)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 9,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_forro_modular",
+  "nome": "Luminária de forro modular",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Forro modular 600 × 600 (4 tubos)"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 21,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_refletor_led_externo",
+  "nome": "Refletor LED externo",
+  "cat": "luminaria",
+  "tipos": 6,
+  "nt": [
+   "Refletor 10 W",
+   "Refletor 30 W",
+   "Refletor 50 W",
+   "Refletor 100 W",
+   "Refletor 150 W",
+   "Refletor 200 W"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 9,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_fita_led_perfil",
+  "nome": "Fita LED com perfil de alumínio",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "Fita LED 1000 mm sobreposta",
+   "Fita LED 1000 mm embutida"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_pendente_cupula",
+  "nome": "Pendente com cúpula",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "Pendente cúpula redonda",
+   "Pendente cúpula domo"
+  ],
+  "params": 17,
+  "pecas": 0,
+  "corpos": 10,
+  "formas": [
+   "extrusao",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_poste_jardim",
+  "nome": "Luminária de poste e jardim",
+  "cat": "luminaria",
+  "tipos": 5,
+  "nt": [
+   "Poste 1,0 m",
+   "Poste 2,0 m",
+   "Poste 3,0 m",
+   "Balizador baixo",
+   "Espeto de jardim"
+  ],
+  "params": 14,
+  "pecas": 0,
+  "corpos": 6,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_balizador_piso",
+  "nome": "Luminária de embutir no piso (balizador)",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "Balizador redondo",
+   "Balizador quadrado"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_plafon_embutir",
+  "nome": "Plafon de embutir sem aro",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "Plafon embutir redondo 300",
+   "Plafon embutir quadrado 300"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 2,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_arandela_externa",
+  "nome": "Arandela externa",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Arandela externa padrão"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 8,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_emergencia_embutir",
+  "nome": "Luminária de emergência de embutir",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Emergência de embutir 300 × 160"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 6,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_ventilador_teto",
+  "nome": "Ventilador de teto com luminária",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "Ventilador 3 pás com luminária",
+   "Ventilador 4 pás com luminária"
+  ],
+  "params": 22,
+  "pecas": 0,
+  "corpos": 10,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 2,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_trilho_eletrificado",
+  "nome": "Trilho eletrificado",
+  "cat": "luminaria",
+  "tipos": 1,
+  "nt": [
+   "Trilho eletrificado 1 m"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 6,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_luminaria_ponto_luz_teto",
+  "nome": "Ponto de luz de teto",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 17,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_luminaria",
+  "nome": "Caixa de luminária",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 8,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_retangular",
+  "nome": "Duto retangular",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Duto retangular 300 × 200 (1 m)",
+   "Duto retangular 400 × 250 (1 m)",
+   "Duto retangular 600 × 300 (1 m)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_redondo",
+  "nome": "Duto redondo",
+  "cat": "duto",
+  "tipos": 5,
+  "nt": [
+   "Duto redondo Ø100 (1 m)",
+   "Duto redondo Ø150 (1 m)",
+   "Duto redondo Ø200 (1 m)",
+   "Duto redondo Ø250 (1 m)",
+   "Duto redondo Ø300 (1 m)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_curva_retangular",
+  "nome": "Curva de duto retangular 90°",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Curva retangular 300 × 200 (raio 300)",
+   "Curva retangular 400 × 250 (raio 400)",
+   "Curva retangular 600 × 300 (raio 600)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_curva_redonda",
+  "nome": "Curva de duto redondo 90°",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Curva redonda Ø150 (raio 150)",
+   "Curva redonda Ø200 (raio 200)",
+   "Curva redonda Ø250 (raio 250)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_reducao",
+  "nome": "Redução de duto redondo",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Redução Ø200 → Ø150 (300)",
+   "Redução Ø250 → Ø200 (300)",
+   "Redução Ø300 → Ø250 (400)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_difusor_quadrado",
+  "nome": "Difusor quadrado de teto",
+  "cat": "terminal_ar",
+  "tipos": 3,
+  "nt": [
+   "Difusor quadrado 600 × 600 × 150",
+   "Difusor quadrado 450 × 450 × 150",
+   "Difusor quadrado 300 × 300 × 120"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_difusor_redondo",
+  "nome": "Difusor redondo de teto",
+  "cat": "terminal_ar",
+  "tipos": 3,
+  "nt": [
+   "Difusor redondo Ø250 × 150",
+   "Difusor redondo Ø300 × 150",
+   "Difusor redondo Ø400 × 200"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_grelha",
+  "nome": "Grelha de retorno de parede",
+  "cat": "terminal_ar",
+  "tipos": 3,
+  "nt": [
+   "Grelha de retorno 400 × 200",
+   "Grelha de retorno 600 × 150",
+   "Grelha de retorno 300 × 300"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_split_evaporadora",
+  "nome": "Split de parede (evaporadora)",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Split parede 9000 BTU (800 × 250 × 190)",
+   "Split parede 12000 BTU (900 × 290 × 200)",
+   "Split parede 18000 BTU (1000 × 320 × 210)"
+  ],
+  "params": 5,
+  "pecas": 1,
+  "corpos": 0,
+  "formas": [],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_tubo",
+  "nome": "Tubo de esgoto PVC (bolsa e ponta)",
+  "cat": "tubulacao",
+  "tipos": 7,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150",
+   "DN 200",
+   "DN 40",
+   "DN 250"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_tubo_corte",
+  "nome": "Tubo de esgoto PVC (trecho cortado)",
+  "cat": "tubulacao",
+  "tipos": 7,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150",
+   "DN 200",
+   "DN 40",
+   "DN 250"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_joelho90",
+  "nome": "Joelho 90° de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150",
+   "DN 200",
+   "DN 40"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_joelho45",
+  "nome": "Joelho 45° de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150",
+   "DN 200",
+   "DN 40"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_curva90_curta",
+  "nome": "Curva 90° curta de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_curva90_longa",
+  "nome": "Curva 90° longa de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_curva45_curta",
+  "nome": "Curva 45° curta de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 1,
+  "nt": [
+   "DN 100"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_curva45_longa",
+  "nome": "Curva 45° longa de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_luva",
+  "nome": "Luva de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150",
+   "DN 200",
+   "DN 40"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_luva_correr",
+  "nome": "Luva de correr de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_te",
+  "nome": "Tê de esgoto (90°)",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150",
+   "DN 200"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_te_reducao",
+  "nome": "Tê de redução de esgoto (90°)",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 75x50",
+   "DN 100x50",
+   "DN 100x75",
+   "DN 150x100"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_juncao45",
+  "nome": "Junção 45° simples de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150",
+   "DN 200"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_juncao45_reducao",
+  "nome": "Junção de redução 45° de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "DN 100x50",
+   "DN 100x75",
+   "DN 150x100"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reducao_excentrica",
+  "nome": "Redução excêntrica de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 75x50",
+   "DN 100x50",
+   "DN 100x75",
+   "DN 200x150"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_bucha",
+  "nome": "Bucha de redução longa de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 1,
+  "nt": [
+   "DN 50x40"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_tampao",
+  "nome": "Cap (tampão) de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150",
+   "DN 200",
+   "DN 40"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_joelho90",
+  "nome": "Joelho 90° de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_joelho45",
+  "nome": "Joelho 45° de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "DN 50",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_curva90",
+  "nome": "Curva 90° de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 2,
+  "nt": [
+   "DN 50",
+   "DN 75"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_tampao",
+  "nome": "Cap (tampão) de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_te",
+  "nome": "Tê de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_te_reducao",
+  "nome": "Tê de redução de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 75x50",
+   "DN 100x50",
+   "DN 150x75",
+   "DN 150x100"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_juncao45",
+  "nome": "Junção simples 45° de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_juncao45_reducao",
+  "nome": "Junção simples de redução 45° de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 75x50",
+   "DN 100x50",
+   "DN 100x75",
+   "DN 150x100"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_reducao_excentrica",
+  "nome": "Redução excêntrica de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "DN 75x50",
+   "DN 150x100",
+   "DN 100x75"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_te_inspecao",
+  "nome": "Tê de inspeção de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 1,
+  "nt": [
+   "DN 100x75"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_te_inspecao",
+  "nome": "Tê de inspeção de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "DN 75x75",
+   "DN 100x75",
+   "DN 150x100"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_juncao45_dupla",
+  "nome": "Junção 45° dupla de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 2,
+  "nt": [
+   "DN 75x75",
+   "DN 100x100"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 6,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_juncao45_dupla",
+  "nome": "Junção dupla de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 1,
+  "nt": [
+   "DN 100"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 6,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_joelho90_visita",
+  "nome": "Joelho 90° com visita de esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 1,
+  "nt": [
+   "DN 100x50"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_joelho90_visita",
+  "nome": "Joelho 90° com visita de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 1,
+  "nt": [
+   "DN 100x75"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_esgoto_reforcado_curva90_pe_coluna",
+  "nome": "Curva 90° pé de coluna de esgoto (série reforçada)",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_tubo",
+  "nome": "Tubo de PVC soldável (bolsa e ponta)",
+  "cat": "tubulacao",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_tubo_corte",
+  "nome": "Tubo de PVC soldável (trecho cortado)",
+  "cat": "tubulacao",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_joelho90",
+  "nome": "Joelho 90° soldável",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_joelho45",
+  "nome": "Joelho 45° soldável",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_curva90",
+  "nome": "Curva 90° soldável",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_curva45",
+  "nome": "Curva 45° soldável",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_luva",
+  "nome": "Luva soldável",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_uniao",
+  "nome": "União soldável",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_luva_correr",
+  "nome": "Luva de correr soldável",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_luva_reducao",
+  "nome": "Luva de redução soldável",
+  "cat": "conexao_tubo",
+  "tipos": 7,
+  "nt": [
+   "DN 25x20",
+   "DN 32x25",
+   "DN 40x32",
+   "DN 50x25",
+   "DN 60x50",
+   "DN 75x60",
+   "DN 110x75"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_te",
+  "nome": "Tê soldável",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_te_reducao",
+  "nome": "Tê de redução soldável",
+  "cat": "conexao_tubo",
+  "tipos": 13,
+  "nt": [
+   "DN 25x20",
+   "DN 32x25",
+   "DN 40x25",
+   "DN 40x32",
+   "DN 50x25",
+   "DN 50x32",
+   "DN 50x40",
+   "DN 60x25",
+   "DN 75x50",
+   "DN 75x60",
+   "DN 85x60",
+   "DN 110x60",
+   "DN 110x75"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pvc_soldavel_tampao",
+  "nome": "Cap (tampão) soldável",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_tubo",
+  "nome": "Eletroduto rígido soldável com bolsa",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_tubo_corte",
+  "nome": "Eletroduto rígido soldável cortado",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_curva90",
+  "nome": "Curva 90° para eletroduto soldável",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_curva45",
+  "nome": "Curva 45° para eletroduto soldável",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_luva",
+  "nome": "Luva para eletroduto soldável",
+  "cat": "eletroduto",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_luva_roscavel",
+  "nome": "Luva para eletroduto roscável",
+  "cat": "eletroduto",
+  "tipos": 7,
+  "nt": [
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_luva_pressao",
+  "nome": "Luva de pressão para eletroduto corrugado flexível",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_caixa_4x2",
+  "nome": "Caixa de luz 4×2 empilhável",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "DN 4x2"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_caixa_4x4_flexivel",
+  "nome": "Caixa de luz 4×4 para eletroduto flexível",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "DN 4x4"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_caixa_4x4",
+  "nome": "Caixa de luz 4×4 para eletroduto flexível, série 2",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "DN 4x4"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrica_caixa_octogonal",
+  "nome": "Caixa de luz octogonal com fundo móvel",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "DN 4x4"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_corrugado_amarelo",
+  "nome": "Eletroduto corrugado amarelo",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_corrugado_reforcado",
+  "nome": "Eletroduto corrugado reforçado",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_rigido_pvc_cinza",
+  "nome": "Eletroduto rígido de PVC cinza",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_rigido_pvc_preto",
+  "nome": "Eletroduto rígido de PVC preto",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_rigido_aco",
+  "nome": "Eletroduto rígido de aço galvanizado",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_corrugado_amarelo_real",
+  "nome": "Eletroduto corrugado amarelo ondulado",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 15,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_corrugado_laranja_real",
+  "nome": "Eletroduto corrugado laranja ondulado",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 15,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_curva90_real",
+  "nome": "Curva 90° de eletroduto rígido",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_curva45_real",
+  "nome": "Curva 45° de eletroduto rígido",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_corrugado_curva90",
+  "nome": "Curva 90° de eletroduto corrugado",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_corrugado_curva45",
+  "nome": "Curva 45° de eletroduto corrugado",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_luva_real",
+  "nome": "Luva de eletroduto rígido",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_corrugado_luva",
+  "nome": "Luva de pressão para eletroduto corrugado",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_reducao_real",
+  "nome": "Redução de eletroduto rígido",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Redução DN 25 × 20",
+   "Redução DN 32 × 20",
+   "Redução DN 32 × 25"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_bucha",
+  "nome": "Bucha para eletroduto",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_arruela",
+  "nome": "Arruela para eletroduto",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_conector_caixa",
+  "nome": "Conector de caixa para eletroduto",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_abracadeira_d",
+  "nome": "Abraçadeira tipo D de parede",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_curva_variavel",
+  "nome": "Curva de ângulo variável de eletroduto",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_uniao",
+  "nome": "União de eletroduto rígido",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_te_real",
+  "nome": "Tê de eletroduto rígido",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_caixa_luva",
+  "nome": "Caixa-luva para eletroduto",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_perfurada_reta",
+  "nome": "Eletrocalha perfilada reta",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 19,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_perfurada_curva",
+  "nome": "Curva 90° de eletrocalha perfilada",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_perfurada_te",
+  "nome": "Tê de eletrocalha perfilada",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 7,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_perfurada_curva45",
+  "nome": "Curva 45° de eletrocalha perfilada",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_perfurada_cruzamento",
+  "nome": "Cruzamento de eletrocalha perfilada",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 9,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_tampa",
+  "nome": "Tampa de eletrocalha perfilada",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_suporte",
+  "nome": "Suporte de parede para eletrocalha",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_tirante",
+  "nome": "Tirante de suspensão para eletrocalha",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_leito_cabos_reta",
+  "nome": "Leito de cabos reto",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 7,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_leito_cabos_curva",
+  "nome": "Curva 90° de leito de cabos",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_leito_cabos_curva45",
+  "nome": "Curva 45° de leito de cabos",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_leito_cabos_te",
+  "nome": "Tê de leito de cabos",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 8,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_curva45",
+  "nome": "Curva 45° de eletrocalha",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Eletrocalha 100 × 50",
+   "Eletrocalha 150 × 50",
+   "Eletrocalha 200 × 50"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_curva_vert_int",
+  "nome": "Curva vertical interna 90° de eletrocalha",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Eletrocalha 100 × 50",
+   "Eletrocalha 150 × 50",
+   "Eletrocalha 200 × 50"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_curva_vert_ext",
+  "nome": "Curva vertical externa 90° de eletrocalha",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Eletrocalha 100 × 50",
+   "Eletrocalha 150 × 50",
+   "Eletrocalha 200 × 50"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_curva45_vert_int",
+  "nome": "Curva vertical interna 45° de eletrocalha",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Eletrocalha 100 × 50",
+   "Eletrocalha 150 × 50",
+   "Eletrocalha 200 × 50"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_curva45_vert_ext",
+  "nome": "Curva vertical externa 45° de eletrocalha",
+  "cat": "eletroduto",
+  "tipos": 3,
+  "nt": [
+   "Eletrocalha 100 × 50",
+   "Eletrocalha 150 × 50",
+   "Eletrocalha 200 × 50"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_perfurada_curva_vert_int",
+  "nome": "Curva vertical interna 90° de eletrocalha perfilada",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_perfurada_curva_vert_ext",
+  "nome": "Curva vertical externa 90° de eletrocalha perfilada",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_perfurada_curva45_vert_int",
+  "nome": "Curva vertical interna 45° de eletrocalha perfilada",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_perfurada_curva45_vert_ext",
+  "nome": "Curva vertical externa 45° de eletrocalha perfilada",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_leito_cabos_curva_vert_int",
+  "nome": "Curva vertical interna 90° de leito de cabos",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_leito_cabos_curva_vert_ext",
+  "nome": "Curva vertical externa 90° de leito de cabos",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_leito_cabos_curva45_vert_int",
+  "nome": "Curva vertical interna 45° de leito de cabos",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_leito_cabos_curva45_vert_ext",
+  "nome": "Curva vertical externa 45° de leito de cabos",
+  "cat": "eletroduto",
+  "tipos": 4,
+  "nt": [
+   "50 × 50 mm",
+   "100 × 50 mm",
+   "150 × 50 mm",
+   "200 × 100 mm"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletrocalha_caixa_ligacao",
+  "nome": "Caixa de ligação de eletrocalha",
+  "cat": "dispositivo_eletrico",
+  "tipos": 4,
+  "nt": [
+   "Caixa 50 × 50",
+   "Caixa 100 × 50",
+   "Caixa 150 × 50",
+   "Caixa 200 × 100"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_te_retangular",
+  "nome": "Tê de duto retangular",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Tê retangular 300 × 200 (600)",
+   "Tê retangular 400 × 250 (600)",
+   "Tê retangular 600 × 300 (600)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_reducao_retangular",
+  "nome": "Redução de duto retangular",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Redução 600 × 300 → 400 × 250 (400)",
+   "Redução 400 × 250 → 300 × 200 (400)",
+   "Redução 300 × 200 → 200 × 150 (300)"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_curva45_retangular",
+  "nome": "Curva de duto retangular 45°",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Curva retangular 45° 300 × 200 (raio 300)",
+   "Curva retangular 45° 400 × 250 (raio 400)",
+   "Curva retangular 45° 600 × 300 (raio 600)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_curva45_redonda",
+  "nome": "Curva de duto redondo 45°",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Curva redonda 45° Ø150 (raio 150)",
+   "Curva redonda 45° Ø200 (raio 200)",
+   "Curva redonda 45° Ø250 (raio 250)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_te_redondo",
+  "nome": "Tê de duto redondo",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Tê redondo Ø200 (600)",
+   "Tê redondo Ø250 (600)",
+   "Tê redondo Ø300 (600)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_luva_redonda",
+  "nome": "Luva de duto redondo",
+  "cat": "duto",
+  "tipos": 5,
+  "nt": [
+   "Luva redonda Ø100 (100)",
+   "Luva redonda Ø150 (100)",
+   "Luva redonda Ø200 (100)",
+   "Luva redonda Ø250 (100)",
+   "Luva redonda Ø300 (100)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_luva_retangular",
+  "nome": "Luva de duto retangular",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Luva retangular 300 × 200 (100)",
+   "Luva retangular 400 × 250 (100)",
+   "Luva retangular 600 × 300 (100)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_curva_retangular_vert",
+  "nome": "Curva vertical de duto retangular 90°",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Curva retangular 300 × 200 (raio 300)",
+   "Curva retangular 400 × 250 (raio 400)",
+   "Curva retangular 600 × 300 (raio 600)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_duto_curva45_retangular_vert",
+  "nome": "Curva vertical de duto retangular 45°",
+  "cat": "duto",
+  "tipos": 3,
+  "nt": [
+   "Curva retangular 45° 300 × 200 (raio 300)",
+   "Curva retangular 45° 400 × 250 (raio 400)",
+   "Curva retangular 45° 600 × 300 (raio 600)"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_quadro_distribuicao_eletrico",
+  "nome": "Quadro de distribuição (genérico)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Entrada DN 20",
+   "Entrada DN 25",
+   "Entrada DN 32"
+  ],
+  "params": 28,
+  "pecas": 0,
+  "corpos": 21,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pia_cozinha",
+  "nome": "Pia de cozinha",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Pia 1200 × 550 (0,90 m)",
+   "Pia 1000 × 550 (0,90 m)",
+   "Pia 1400 × 600 (0,90 m)"
+  ],
+  "params": 13,
+  "pecas": 9,
+  "corpos": 8,
+  "formas": [
+   "extrusao",
+   "revolucao",
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tanque_lavar",
+  "nome": "Tanque de lavar roupa",
+  "cat": "loucas",
+  "tipos": 3,
+  "nt": [
+   "Tanque 500 × 500 × 850",
+   "Tanque 600 × 550 × 850",
+   "Tanque 800 × 600 × 850"
+  ],
+  "params": 7,
+  "pecas": 6,
+  "corpos": 11,
+  "formas": [
+   "transicao",
+   "extrusao",
+   "revolucao",
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_maquina_lavar_roupa",
+  "nome": "Máquina de lavar roupa",
+  "cat": "loucas",
+  "tipos": 2,
+  "nt": [
+   "Máquina 600 × 650 × 850",
+   "Máquina 700 × 700 × 900"
+  ],
+  "params": 6,
+  "pecas": 2,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_chuveiro_eletrico",
+  "nome": "Chuveiro elétrico",
+  "cat": "loucas",
+  "tipos": 2,
+  "nt": [
+   "Chuveiro 160 × 300 (2,10 m)",
+   "Chuveiro 220 × 380 (2,10 m)"
+  ],
+  "params": 4,
+  "pecas": 3,
+  "corpos": 6,
+  "formas": [
+   "revolucao",
+   "varredura",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_chuveiro_misturador",
+  "nome": "Chuveiro com misturador",
+  "cat": "loucas",
+  "tipos": 2,
+  "nt": [
+   "Chuveiro 160 × 300 (2,10 m)",
+   "Chuveiro 220 × 380 (2,10 m)"
+  ],
+  "params": 4,
+  "pecas": 2,
+  "corpos": 8,
+  "formas": [
+   "revolucao",
+   "varredura",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_torneira_jardim",
+  "nome": "Torneira de jardim",
+  "cat": "loucas",
+  "tipos": 1,
+  "nt": [
+   "Torneira de jardim 60 × 120 (0,60 m)"
+  ],
+  "params": 4,
+  "pecas": 1,
+  "corpos": 3,
+  "formas": [
+   "extrusao",
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_banheira_embutir",
+  "nome": "Banheira de embutir retangular",
+  "cat": "loucas",
+  "tipos": 2,
+  "nt": [
+   "Banheira embutir 750 × 1700 (580)",
+   "Banheira embutir 800 × 1800 (600)"
+  ],
+  "params": 4,
+  "pecas": 1,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_banheira_apoio",
+  "nome": "Banheira oval de apoio",
+  "cat": "loucas",
+  "tipos": 2,
+  "nt": [
+   "Banheira oval 800 × 1700 (600)",
+   "Banheira oval 900 × 1800 (620)"
+  ],
+  "params": 5,
+  "pecas": 1,
+  "corpos": 6,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_ducha_teto",
+  "nome": "Ducha de teto quadrada com registro",
+  "cat": "loucas",
+  "tipos": 2,
+  "nt": [
+   "Ducha de teto 250 mm (2,20 m)",
+   "Ducha de teto 300 mm (2,30 m)"
+  ],
+  "params": 5,
+  "pecas": 1,
+  "corpos": 6,
+  "formas": [
+   "extrusao",
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_bacia_caixa_acoplada",
+  "nome": "Bacia sanitária com caixa acoplada",
+  "cat": "loucas",
+  "tipos": 2,
+  "nt": [
+   "Bacia caixa acoplada 370 × 680 × 770",
+   "Bacia compacta 360 × 650 × 750"
+  ],
+  "params": 4,
+  "pecas": 1,
+  "corpos": 15,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_mictorio",
+  "nome": "Mictório de louça",
+  "cat": "loucas",
+  "tipos": 1,
+  "nt": [
+   "Mictório 340 × 320 × 560"
+  ],
+  "params": 4,
+  "pecas": 1,
+  "corpos": 4,
+  "formas": [
+   "extrusao",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_bide",
+  "nome": "Bidê de louça",
+  "cat": "loucas",
+  "tipos": 1,
+  "nt": [
+   "Bidê 370 × 560 × 390"
+  ],
+  "params": 3,
+  "pecas": 1,
+  "corpos": 4,
+  "formas": [
+   "transicao",
+   "extrusao",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_dagua",
+  "nome": "Caixa d'água cilíndrica",
+  "cat": "reservatorio",
+  "tipos": 4,
+  "nt": [
+   "Caixa d'água 310 L (Ø900 × 490)",
+   "Caixa d'água 500 L (Ø1100 × 530)",
+   "Caixa d'água 1000 L (Ø1400 × 650)",
+   "Caixa d'água 2000 L (Ø1800 × 790)"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_prumada_af",
+  "nome": "Prumada de água fria (marcador)",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_prumada_aq",
+  "nome": "Prumada de água quente (marcador)",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 15",
+   "DN 22",
+   "DN 28",
+   "DN 35",
+   "DN 42"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_prumada_esgoto",
+  "nome": "Prumada de esgoto (marcador)",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_prumada_vent",
+  "nome": "Coluna de ventilação (marcador)",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_prumada_pluvial",
+  "nome": "Prumada pluvial (marcador)",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_prumada_gas",
+  "nome": "Prumada de gás (marcador)",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "DN 16",
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_prumada_inc",
+  "nome": "Prumada de incêndio (marcador)",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "DN 25",
+   "DN 50",
+   "DN 65",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_bomba_centrifuga",
+  "nome": "Bomba centrífuga",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Bomba 0,5 cv (400 × 200 × 280)",
+   "Bomba 1 cv (480 × 220 × 320)"
+  ],
+  "params": 6,
+  "pecas": 3,
+  "corpos": 0,
+  "formas": [],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_hidrometro",
+  "nome": "Hidrômetro",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Hidrômetro DN 20 (165 × 90 × 120)",
+   "Hidrômetro DN 25 (260 × 110 × 140)"
+  ],
+  "params": 4,
+  "pecas": 2,
+  "corpos": 0,
+  "formas": [],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_aquecedor_gas_passagem",
+  "nome": "Aquecedor a gás de passagem",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Aquecedor 15 L/min (330 × 190 × 580)",
+   "Aquecedor 25 L/min (400 × 220 × 650)"
+  ],
+  "params": 4,
+  "pecas": 2,
+  "corpos": 0,
+  "formas": [],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_registro_esfera",
+  "nome": "Registro de esfera de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_agua_fria_valvula_retencao",
+  "nome": "Válvula de retenção de água fria",
+  "cat": "conexao_tubo",
+  "tipos": 9,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 60",
+   "DN 75",
+   "DN 85",
+   "DN 110"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tubo_vent",
+  "nome": "Tubo de ventilação do esgoto PVC (reto)",
+  "cat": "tubulacao",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vent_curva90",
+  "nome": "Curva 90° de ventilação do esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vent_curva45",
+  "nome": "Curva 45° de ventilação do esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vent_te",
+  "nome": "Tê de inspeção de ventilação do esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vent_juncao45",
+  "nome": "Junção 45° de ventilação do esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vent_luva",
+  "nome": "Luva de ventilação do esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vent_reducao",
+  "nome": "Redução excêntrica de ventilação do esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "Redução DN 50 × 40",
+   "Redução DN 75 × 50",
+   "Redução DN 100 × 50",
+   "Redução DN 100 × 75"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vent_tampao",
+  "nome": "Tampão de ventilação do esgoto",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vent_terminal",
+  "nome": "Terminal de ventilação",
+  "cat": "terminal_hidraulico",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_vent_adaptador_esgoto",
+  "nome": "Adaptador esgoto–ventilação",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tubo_pluvial",
+  "nome": "Tubo de águas pluviais PVC (reto)",
+  "cat": "tubulacao",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pluvial_curva90",
+  "nome": "Curva 90° de águas pluviais",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pluvial_curva45",
+  "nome": "Curva 45° de águas pluviais",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pluvial_te",
+  "nome": "Tê de inspeção de águas pluviais",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pluvial_juncao45",
+  "nome": "Junção 45° de águas pluviais",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pluvial_luva",
+  "nome": "Luva de águas pluviais",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pluvial_reducao",
+  "nome": "Redução excêntrica de águas pluviais",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "Redução DN 75 × 50",
+   "Redução DN 100 × 50",
+   "Redução DN 100 × 75",
+   "Redução DN 150 × 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pluvial_tampao",
+  "nome": "Tampão de águas pluviais",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pluvial_caixa_areia",
+  "nome": "Caixa de areia pluvial",
+  "cat": "reservatorio",
+  "tipos": 5,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100",
+   "DN 150"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_pluvial_ralo",
+  "nome": "Ralo pluvial de piso",
+  "cat": "reservatorio",
+  "tipos": 4,
+  "nt": [
+   "DN 40",
+   "DN 50",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 7,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tubo_aq",
+  "nome": "Tubo de água quente CPVC (reto)",
+  "cat": "tubulacao",
+  "tipos": 6,
+  "nt": [
+   "DN 15",
+   "DN 22",
+   "DN 28",
+   "DN 35",
+   "DN 42",
+   "DN 54"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_aq_joelho90",
+  "nome": "Joelho 90° de água quente (CPVC)",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 15",
+   "DN 22",
+   "DN 28",
+   "DN 35",
+   "DN 42",
+   "DN 54"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_aq_joelho45",
+  "nome": "Joelho 45° de água quente (CPVC)",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 15",
+   "DN 22",
+   "DN 28",
+   "DN 35",
+   "DN 42",
+   "DN 54"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_aq_te",
+  "nome": "Tê de água quente (CPVC)",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 15",
+   "DN 22",
+   "DN 28",
+   "DN 35",
+   "DN 42",
+   "DN 54"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_aq_luva",
+  "nome": "Luva de água quente (CPVC)",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 15",
+   "DN 22",
+   "DN 28",
+   "DN 35",
+   "DN 42",
+   "DN 54"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_aq_reducao",
+  "nome": "Redução excêntrica de água quente (CPVC)",
+  "cat": "conexao_tubo",
+  "tipos": 5,
+  "nt": [
+   "Redução DN 22 × 15",
+   "Redução DN 28 × 22",
+   "Redução DN 35 × 28",
+   "Redução DN 42 × 35",
+   "Redução DN 54 × 42"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_aq_uniao",
+  "nome": "União de água quente (CPVC)",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 15",
+   "DN 22",
+   "DN 28",
+   "DN 35",
+   "DN 42",
+   "DN 54"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_aq_registro_gaveta",
+  "nome": "Registro de gaveta de água quente (CPVC)",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 15",
+   "DN 22",
+   "DN 28",
+   "DN 35",
+   "DN 42",
+   "DN 54"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 6,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_aq_registro_pressao",
+  "nome": "Registro de pressão de água quente (CPVC)",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "DN 15",
+   "DN 22",
+   "DN 28",
+   "DN 35",
+   "DN 42",
+   "DN 54"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tubo_gas",
+  "nome": "Tubo de gás (reto)",
+  "cat": "tubulacao",
+  "tipos": 4,
+  "nt": [
+   "DN 16",
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_gas_joelho90",
+  "nome": "Joelho 90° de gás",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 16",
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_gas_joelho45",
+  "nome": "Joelho 45° de gás",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 16",
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_gas_te",
+  "nome": "Tê de gás",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 16",
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_gas_luva",
+  "nome": "Luva de gás",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 16",
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_gas_reducao",
+  "nome": "Redução excêntrica de gás",
+  "cat": "conexao_tubo",
+  "tipos": 3,
+  "nt": [
+   "Redução DN 20 × 16",
+   "Redução DN 25 × 20",
+   "Redução DN 32 × 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_gas_uniao",
+  "nome": "União de gás",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 16",
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_gas_registro",
+  "nome": "Registro de gás",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 16",
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_gas_ponto",
+  "nome": "Ponto de gás (cap)",
+  "cat": "conexao_tubo",
+  "tipos": 4,
+  "nt": [
+   "DN 16",
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tubo_inc",
+  "nome": "Tubo de incêndio (reto)",
+  "cat": "tubulacao",
+  "tipos": 7,
+  "nt": [
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 65",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_joelho90",
+  "nome": "Joelho 90° de incêndio",
+  "cat": "conexao_tubo",
+  "tipos": 7,
+  "nt": [
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 65",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_joelho45",
+  "nome": "Joelho 45° de incêndio",
+  "cat": "conexao_tubo",
+  "tipos": 7,
+  "nt": [
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 65",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_te",
+  "nome": "Tê de incêndio",
+  "cat": "conexao_tubo",
+  "tipos": 7,
+  "nt": [
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 65",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_luva",
+  "nome": "Luva de incêndio",
+  "cat": "conexao_tubo",
+  "tipos": 7,
+  "nt": [
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 65",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_reducao",
+  "nome": "Redução excêntrica de incêndio",
+  "cat": "conexao_tubo",
+  "tipos": 6,
+  "nt": [
+   "Redução DN 32 × 25",
+   "Redução DN 40 × 32",
+   "Redução DN 50 × 40",
+   "Redução DN 65 × 50",
+   "Redução DN 75 × 65",
+   "Redução DN 100 × 75"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_uniao",
+  "nome": "União de incêndio",
+  "cat": "conexao_tubo",
+  "tipos": 7,
+  "nt": [
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 65",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_registro_gaveta",
+  "nome": "Registro de gaveta de incêndio",
+  "cat": "conexao_tubo",
+  "tipos": 7,
+  "nt": [
+   "DN 25",
+   "DN 32",
+   "DN 40",
+   "DN 50",
+   "DN 65",
+   "DN 75",
+   "DN 100"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 6,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_dupla",
+  "nome": "Tomada dupla 2×(2P+T)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 16,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_especifica",
+  "nome": "Tomada de uso específico (2P+T, 20 A)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 4,
+  "nt": [
+   "Tomada de uso específico 20 A, 127 V (0,30 m)",
+   "Tomada de uso específico 20 A, 220 V (0,30 m)",
+   "Tomada de ar-condicionado, 220 V (2,20 m)",
+   "Tomada de forno, 220 V (1,10 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 18,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_paralelo",
+  "nome": "Interruptor paralelo e intermediário",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "Interruptor paralelo (S3) 76 × 114 (1,10 m)",
+   "Interruptor intermediário (S4) 76 × 114 (1,10 m)"
+  ],
+  "params": 11,
+  "pecas": 0,
+  "corpos": 9,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_ponto_tv",
+  "nome": "Ponto de TV",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "Ponto de TV (0,30 m)",
+   "Ponto de TV alto (2,00 m)"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 11,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_ponto_dados",
+  "nome": "Ponto de dados",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "Ponto de dados (0,30 m)",
+   "Ponto de dados alto (2,00 m)"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 13,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_ponto_telefone",
+  "nome": "Ponto de telefone",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "Ponto de telefone (0,30 m)"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 11,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_sensor_presenca",
+  "nome": "Sensor de presença de parede",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "Sensor de presença de parede (2,20 m)"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 8,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_tomada",
+  "nome": "Interruptor + tomada",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 14,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_piso",
+  "nome": "Tomada de piso",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_passagem_piso",
+  "nome": "Caixa de passagem de piso",
+  "cat": "dispositivo_eletrico",
+  "tipos": 5,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "100 × 100 × 60 (DN 20)",
+   "150 × 150 × 60 (DN 20)",
+   "200 × 200 × 60 (DN 20)"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 12,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_botao_campainha_parede",
+  "nome": "Botão de campainha de parede",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_botao_campainha_piso",
+  "nome": "Botão de campainha de piso",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_campainha",
+  "nome": "Campainha",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_cigarra",
+  "nome": "Cigarra",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_quadro_geral",
+  "nome": "Quadro geral",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "DN 20",
+   "DN 25",
+   "DN 32"
+  ],
+  "params": 13,
+  "pecas": 0,
+  "corpos": 24,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_telefone",
+  "nome": "Caixa de telefone",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_medidor",
+  "nome": "Medidor",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 9,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_ponto_luz_emergencia",
+  "nome": "Ponto de luz de emergência",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_refletor",
+  "nome": "Refletor",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_lampada_sinalizacao",
+  "nome": "Lâmpada de sinalização",
+  "cat": "luminaria",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 9,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_minuteria",
+  "nome": "Minuteria",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_saida_som_teto",
+  "nome": "Saída de som de teto",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_saida_som_parede",
+  "nome": "Saída de som de parede",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_relogio_teto",
+  "nome": "Relógio de teto",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_relogio_parede",
+  "nome": "Relógio de parede",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_medicao",
+  "nome": "Caixa de medição",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Monofásica 420 × 260 × 140",
+   "Bifásica 420 × 260 × 140",
+   "Trifásica 420 × 260 × 140"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 16,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_disjuntor_entrada",
+  "nome": "Disjuntor de entrada",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Monopolar 18 × 83 × 70",
+   "Bipolar 36 × 83 × 70",
+   "Tripolar 54 × 83 × 70"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_inspecao_aterramento",
+  "nome": "Caixa de inspeção de aterramento",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "300 × 300 × 120"
+  ],
+  "params": 7,
+  "pecas": 0,
+  "corpos": 10,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_haste_aterramento",
+  "nome": "Haste de aterramento",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "2,4 m · 16 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 4,
+  "formas": [
+   "transicao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_entrada_pontalete",
+  "nome": "Pontalete de entrada",
+  "cat": "eletroduto",
+  "tipos": 1,
+  "nt": [
+   "40 mm · 1,5 m"
+  ],
+  "params": 4,
+  "pecas": 0,
+  "corpos": 2,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_entrada_curva",
+  "nome": "Curva de entrada do eletroduto",
+  "cat": "eletroduto",
+  "tipos": 1,
+  "nt": [
+   "40 mm · Rc 150"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 1,
+  "formas": [
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_eletroduto_entrada_ponteira",
+  "nome": "Ponteira de entrada",
+  "cat": "eletroduto",
+  "tipos": 1,
+  "nt": [
+   "40 × 120 mm"
+  ],
+  "params": 5,
+  "pecas": 0,
+  "corpos": 5,
+  "formas": [
+   "extrusao",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_caixa_passagem_entrada",
+  "nome": "Caixa de passagem de entrada",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "100 × 100 × 60",
+   "150 × 150 × 60",
+   "200 × 200 × 60"
+  ],
+  "params": 6,
+  "pecas": 0,
+  "corpos": 13,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_tv",
+  "nome": "Tomada de TV (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 11,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_dados",
+  "nome": "Tomada de dados RJ45 (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 13,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_telefone",
+  "nome": "Tomada de telefone (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 11,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_cabo",
+  "nome": "Saída de cabo (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 10,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_cego",
+  "nome": "Módulo cego (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 8,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_tomada_campainha",
+  "nome": "Campainha / cigarra (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 12,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_dimmer",
+  "nome": "Interruptor dimerizador (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 11,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_bipolar",
+  "nome": "Interruptor bipolar (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 11,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_pulsador",
+  "nome": "Pulsador com luz (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 10,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_sensor_presenca_placa",
+  "nome": "Sensor de presença (placa 4×2)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 3,
+  "nt": [
+   "Baixa (0,30 m)",
+   "Média (1,10 m)",
+   "Alta (2,00 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 10,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_placa_modular",
+  "nome": "Placa modular configurável (4×2/4×4)",
+  "cat": "dispositivo_eletrico",
+  "tipos": 6,
+  "nt": [
+   "1 módulo (4×2)",
+   "2 módulos (4×4)",
+   "3 módulos (4×4)",
+   "4 módulos (4×4)",
+   "5 módulos (4×4)",
+   "6 módulos (4×4)"
+  ],
+  "params": 15,
+  "pecas": 0,
+  "corpos": 11,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_duplo",
+  "nome": "Interruptor duplo",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "Interruptor duplo 76 × 114 (1,10 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 13,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_interruptor_triplo",
+  "nome": "Interruptor triplo",
+  "cat": "dispositivo_eletrico",
+  "tipos": 1,
+  "nt": [
+   "Interruptor triplo 76 × 114 (1,10 m)"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 15,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_extintor_pqs",
+  "nome": "Extintor de pó químico (ABC)",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Extintor PQS 4 kg (Ø137 × 445)",
+   "Extintor PQS 6 kg (Ø137 × 590)",
+   "Extintor PQS 12 kg (Ø180 × 600)"
+  ],
+  "params": 7,
+  "pecas": 2,
+  "corpos": 11,
+  "formas": [
+   "extrusao",
+   "revolucao",
+   "varredura",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_extintor_co2",
+  "nome": "Extintor de CO2",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Extintor CO2 4 kg (Ø165 × 470)",
+   "Extintor CO2 6 kg (Ø165 × 620)"
+  ],
+  "params": 7,
+  "pecas": 2,
+  "corpos": 10,
+  "formas": [
+   "extrusao",
+   "revolucao",
+   "varredura",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_extintor_agua",
+  "nome": "Extintor de água pressurizada",
+  "cat": "equipamento",
+  "tipos": 1,
+  "nt": [
+   "Extintor de água 10 L (Ø200 × 600)"
+  ],
+  "params": 7,
+  "pecas": 2,
+  "corpos": 11,
+  "formas": [
+   "extrusao",
+   "revolucao",
+   "varredura",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_hidrante_abrigo",
+  "nome": "Abrigo de hidrante de parede",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Abrigo de hidrante DN 65 (600 × 200 × 900)",
+   "Abrigo de hidrante DN 40 (600 × 200 × 900)"
+  ],
+  "params": 6,
+  "pecas": 2,
+  "corpos": 25,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_hidrante_mangotinho",
+  "nome": "Mangotinho com carretel",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Mangotinho DN 25 (500 × 250 × 700)",
+   "Mangotinho DN 32 (500 × 250 × 700)"
+  ],
+  "params": 6,
+  "pecas": 2,
+  "corpos": 25,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_hidrante_recalque",
+  "nome": "Registro de recalque (caixa de passeio)",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Registro de recalque DN 65 (400 × 300 × 400)",
+   "Registro de recalque DN 75 (400 × 300 × 400)"
+  ],
+  "params": 4,
+  "pecas": 1,
+  "corpos": 12,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_sprinkler_pendente",
+  "nome": "Chuveiro automático pendente",
+  "cat": "equipamento",
+  "tipos": 1,
+  "nt": [
+   "Chuveiro automático DN 25 (Ø60 × 90)"
+  ],
+  "params": 5,
+  "pecas": 2,
+  "corpos": 12,
+  "formas": [
+   "extrusao",
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_detector_fumaca",
+  "nome": "Detector de fumaça",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 14,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_detector_temperatura",
+  "nome": "Detector de temperatura",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 14,
+  "formas": [
+   "revolucao",
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_acionador_manual",
+  "nome": "Acionador manual de alarme",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 12,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_avisador_sonoro",
+  "nome": "Avisador sonoro",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 9,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_central_alarme",
+  "nome": "Central de alarme",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 8,
+  "pecas": 0,
+  "corpos": 34,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_bloco_emergencia",
+  "nome": "Bloco de iluminação de emergência",
+  "cat": "dispositivo_eletrico",
+  "tipos": 2,
+  "nt": [
+   "DN 20",
+   "DN 25"
+  ],
+  "params": 10,
+  "pecas": 0,
+  "corpos": 13,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_placa_saida",
+  "nome": "Placa de saída de emergência",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Placa 300 × 150",
+   "Placa 400 × 200"
+  ],
+  "params": 15,
+  "pecas": 1,
+  "corpos": 2,
+  "formas": [
+   "malha"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_placa_extintor",
+  "nome": "Placa de extintor",
+  "cat": "equipamento",
+  "tipos": 1,
+  "nt": [
+   "Placa 200 × 200"
+  ],
+  "params": 15,
+  "pecas": 1,
+  "corpos": 2,
+  "formas": [
+   "malha"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_placa_hidrante",
+  "nome": "Placa de hidrante",
+  "cat": "equipamento",
+  "tipos": 1,
+  "nt": [
+   "Placa 200 × 200"
+  ],
+  "params": 15,
+  "pecas": 1,
+  "corpos": 2,
+  "formas": [
+   "malha"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_placa_alarme",
+  "nome": "Placa de acionador de alarme",
+  "cat": "equipamento",
+  "tipos": 1,
+  "nt": [
+   "Placa 200 × 280"
+  ],
+  "params": 15,
+  "pecas": 1,
+  "corpos": 2,
+  "formas": [
+   "malha"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_placa_seta",
+  "nome": "Placa de seta de rota de fuga",
+  "cat": "equipamento",
+  "tipos": 1,
+  "nt": [
+   "Placa 300 × 150"
+  ],
+  "params": 15,
+  "pecas": 1,
+  "corpos": 2,
+  "formas": [
+   "malha"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_abrigo_gas",
+  "nome": "Abrigo de gás (central de botijões)",
+  "cat": "equipamento",
+  "tipos": 3,
+  "nt": [
+   "Abrigo de gás para 1 botijão (500 × 450 × 900)",
+   "Abrigo de gás para 2 botijões (900 × 450 × 900)",
+   "Abrigo de gás para 4 botijões (1600 × 450 × 900)"
+  ],
+  "params": 6,
+  "pecas": 11,
+  "corpos": 0,
+  "formas": [],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_ventilacao_permanente",
+  "nome": "Ventilação permanente em parede",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Par de aberturas 100 × 100 mm (inferior e superior)",
+   "Abertura única 100 × 100 mm"
+  ],
+  "params": 7,
+  "pecas": 2,
+  "corpos": 14,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_suporte_extintor",
+  "nome": "Suporte de extintor",
+  "cat": "equipamento",
+  "tipos": 2,
+  "nt": [
+   "Suporte de parede (300 × 250 × 200)",
+   "Suporte de piso (300 × 350 × 200)"
+  ],
+  "params": 5,
+  "pecas": 3,
+  "corpos": 9,
+  "formas": [
+   "extrusao",
+   "varredura"
+  ],
+  "simb": 1,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_voce_aqui",
+  "nome": "Você está aqui (plano de emergência)",
+  "cat": "equipamento",
+  "tipos": 1,
+  "nt": [
+   "Painel 600 × 450"
+  ],
+  "params": 4,
+  "pecas": 3,
+  "corpos": 4,
+  "formas": [
+   "malha"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_inc_ponto_encontro",
+  "nome": "Ponto de encontro (plano de emergência)",
+  "cat": "equipamento",
+  "tipos": 1,
+  "nt": [
+   "Placa 600 × 850"
+  ],
+  "params": 6,
+  "pecas": 2,
+  "corpos": 2,
+  "formas": [
+   "malha"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "mep",
+  "id": "fam_lampada",
+  "nome": "Lâmpada",
+  "cat": "luminaria",
+  "tipos": 17,
+  "nt": [
+   "Bulbo A60 E27 (LED, 9 W)",
+   "Bulbo A60 E27 filamento (vidro transparente)",
+   "Vela E14",
+   "Globo G95 E27",
+   "Refletor PAR20 E27",
+   "Refletor PAR30 E27",
+   "Refletor PAR38 E27",
+   "MR16 GU5.3 (pinos finos)",
+   "GU10 (2 pinos)",
+   "Dicroica",
+   "Tubular T8 600 mm (LED, 2 pinos)",
+   "Tubular T8 1200 mm (LED, 2 pinos)",
+   "Tubular T8 1500 mm (LED, 2 pinos)",
+   "Circular",
+   "Compacta espiral E27",
+   "Mini bulbo",
+   "Fita/módulo 12 V (trecho 100 mm)"
+  ],
+  "params": 12,
+  "pecas": 0,
+  "corpos": 3,
+  "formas": [
+   "revolucao"
+  ],
+  "simb": 1,
+  "subst": false,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_sofa",
+  "nome": "Sofá",
+  "cat": "mobiliario",
+  "tipos": 5,
+  "nt": [
+   "Sofá 2 lugares (1600 × 900)",
+   "Sofá 3 lugares (2000 × 900)",
+   "Sofá 4 lugares (2600 × 950)",
+   "Sofá com chaise (2400 × 1600)",
+   "Sofá capitonê (2000 × 900)"
+  ],
+  "params": 37,
+  "pecas": 8,
+  "corpos": 21,
+  "formas": [
+   "extrusao",
+   "revolucao",
+   "malha"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_poltrona",
+  "nome": "Poltrona",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Poltrona 800 × 850",
+   "Poltrona larga 950 × 900",
+   "Poltrona de braço curvo"
+  ],
+  "params": 37,
+  "pecas": 8,
+  "corpos": 15,
+  "formas": [
+   "extrusao",
+   "revolucao",
+   "malha"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_cama",
+  "nome": "Cama",
+  "cat": "mobiliario",
+  "tipos": 6,
+  "nt": [
+   "Solteiro (880 × 1940)",
+   "Casal (1380 × 1940)",
+   "Queen (1580 × 2040)",
+   "King (1930 × 2090)",
+   "Casal com baú",
+   "Queen capitonê"
+  ],
+  "params": 39,
+  "pecas": 6,
+  "corpos": 16,
+  "formas": [
+   "extrusao",
+   "malha",
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_colchao",
+  "nome": "Colchão",
+  "cat": "mobiliario",
+  "tipos": 4,
+  "nt": [
+   "Solteiro (880 × 1880)",
+   "Casal (1380 × 1880)",
+   "Queen (1580 × 1980)",
+   "King (1930 × 2030)"
+  ],
+  "params": 16,
+  "pecas": 1,
+  "corpos": 4,
+  "formas": [
+   "extrusao",
+   "malha"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_travesseiro",
+  "nome": "Travesseiro / almofada",
+  "cat": "mobiliario",
+  "tipos": 4,
+  "nt": [
+   "Travesseiro 500 × 300 × 120",
+   "Almofada 450 × 450 × 150",
+   "Almofada 600 × 400 × 160",
+   "Travesseiro infantil 400 × 250 × 90"
+  ],
+  "params": 6,
+  "pecas": 1,
+  "corpos": 1,
+  "formas": [
+   "malha"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_cadeira",
+  "nome": "Cadeira",
+  "cat": "mobiliario",
+  "tipos": 5,
+  "nt": [
+   "Cadeira de jantar (450 × 460)",
+   "Cadeira estofada",
+   "Cadeira de encosto curvo",
+   "Cadeira de pernas torneadas",
+   "Cadeira com braços"
+  ],
+  "params": 33,
+  "pecas": 16,
+  "corpos": 16,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_banqueta",
+  "nome": "Banqueta",
+  "cat": "mobiliario",
+  "tipos": 4,
+  "nt": [
+   "Banqueta de balcão (650)",
+   "Banqueta de bancada alta (750)",
+   "Banqueta estofada (650)",
+   "Banqueta de pernas torneadas"
+  ],
+  "params": 28,
+  "pecas": 17,
+  "corpos": 17,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_mesa",
+  "nome": "Mesa",
+  "cat": "mobiliario",
+  "tipos": 23,
+  "nt": [
+   "Jantar retangular 1,60 × 0,90",
+   "Jantar 6 lugares 2,00 × 1,00",
+   "Redonda Ø 1,20",
+   "Oval 1,80 × 1,00",
+   "Mesa de pernas torneadas",
+   "Mesa de pernas de metal",
+   "Jantar clássica com saia, 2,00 × 1,00",
+   "Cavalete rústica em I, 2,20 × 0,95",
+   "Cavalete em A com laminado, 1,80 × 0,90",
+   "Cavalete em X rústica, 2,00 × 0,90",
+   "Base em X com vidro, 1,80 × 0,90",
+   "Base trapézio com pedra, 2,00 × 1,00",
+   "Base esqui com maciço, 2,00 × 0,95",
+   "Escritório em U invertido, 1,40 × 0,70",
+   "Escritório com chapa dobrada, 1,60 × 0,75",
+   "Centro de pedra, 1,10 × 0,60",
+   "Bancada alta de apoio, 1,80 × 0,70",
+   "Extensível borboleta fechada, 1,40 × 0,90",
+   "Extensível borboleta aberta",
+   "Extensível com tampos avulsos (aberta)",
+   "Junções da saia (vista explodida)",
+   "Jantar de fazenda com pernas torneadas, 2,00 × 0,95",
+   "Cavalete com pés perfilados, 2,20 × 0,95"
+  ],
+  "params": 84,
+  "pecas": 9,
+  "corpos": 41,
+  "formas": [
+   "extrusao",
+   "transicao"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_mesa_pedestal",
+  "nome": "Mesa de pedestal",
+  "cat": "mobiliario",
+  "tipos": 6,
+  "nt": [
+   "Jantar com pedestal, 1,60 × 0,90",
+   "Mesa de coluna central",
+   "Redonda de pedra com pedestal, Ø 1,20",
+   "Oval maciça com pedestal duplo, 2,40 × 1,10",
+   "Lateral redonda, Ø 0,50",
+   "Redonda com pedestal em sabre, Ø 1,20"
+  ],
+  "params": 47,
+  "pecas": 2,
+  "corpos": 5,
+  "formas": [
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "geradores",
+  "id": "fam_gerador_mesa_abas",
+  "nome": "Mesa de abas (borboleta)",
+  "cat": "mobiliario",
+  "tipos": 3,
+  "nt": [
+   "Borboleta oval aberta, 1,20 × 1,04",
+   "Borboleta oval fechada, 1,20 × 0,60",
+   "Borboleta de apoio aberta, 0,90 × 0,80"
+  ],
+  "params": 21,
+  "pecas": 5,
+  "corpos": 31,
+  "formas": [
+   "extrusao",
+   "revolucao"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ },
+ {
+  "fo": "cortina",
+  "id": "fam_gerador_cortina",
+  "nome": "Cortina",
+  "cat": "mobiliario",
+  "tipos": 5,
+  "nt": [
+   "Voil meio aberta (duas folhas)",
+   "Voil fechada",
+   "Linho aberta (varão)",
+   "Blackout fechada",
+   "Linho até o peitoril, uma folha"
+  ],
+  "params": 31,
+  "pecas": 3,
+  "corpos": 35,
+  "formas": [
+   "malha",
+   "extrusao"
+  ],
+  "simb": 0,
+  "subst": true,
+  "erros": 0
+ }
+]
