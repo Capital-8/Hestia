@@ -28,8 +28,8 @@ const corpoDaMoto: Corpo[] = [
 
 /** Placa de moto 200 × 170 sem caracteres: chapa branca com a faixa azul. */
 const placa: Corpo[] = [
-  caixa('placa', 'Placa (sem texto)', 200, 170, 2, [0, 'P - 80', 630], 'comp_pintura_branca', [-52, 0, 0], {}, 12),
-  caixa('faixaPlaca', 'Faixa da placa', 196, 26, 1, [0, 'P - 80 - 42.5', 687.5], 'comp_pintura_azul', [-52, 0, 0], {}, 4),
+  caixa('placa', 'Placa (sem texto)', 200, 170, 2, [0, 'P - 70', 630], 'comp_pintura_branca', [-52, 0, 0], {}, 12),
+  caixa('faixaPlaca', 'Faixa da placa', 196, 26, 1, [0, 'P - 70 - 42.5', 687.5], 'comp_pintura_azul', [-52, 0, 0], {}, 4),
 ];
 
 const frente: Corpo[] = [
