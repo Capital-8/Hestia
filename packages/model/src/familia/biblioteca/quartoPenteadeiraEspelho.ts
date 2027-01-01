@@ -2,14 +2,14 @@ import type { Peca } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import { aro, corpoLivre, disco, frente, moldura } from './eletroFormas.ts';
 import { DO_CORPO, painel, type Acabada } from './moveisChapa.ts';
-import { veioEmPe, type PecaDeMadeira } from './moveisMadeira.ts';
+import type { PecaDeMadeira } from './moveisMadeira.ts';
 import { bloco, contornoElipse, FITA_PVC, placaX, placaY } from './novosApoio.ts';
 import { ACAB_DISCO } from './quartoPenteadeiraMovel.ts';
 
 /*
  * Espelho da penteadeira: painel em pé atrás do móvel e, na frente dele, a moldura de réguas (sem luz), a caixa de luz de 40 mm
- * com a frente furada para os bocais ou com a fita em volta do espelho, ou o disco do espelho redondo, que com luz ganha um calço
- * e a fita por trás. Espelho de 4 mm colado. As luzes são só a forma, sem ponto elétrico. Medidas em mm.
+ * com a frente furada para os bocais ou com a fita em volta do espelho. O espelho redondo vai colado direto no painel, que é um
+ * quadrado um pouco maior, e com luz ganha a fita em volta. Espelho de 4 mm colado. As luzes são só a forma, sem ponto elétrico. Medidas em mm.
  */
 
 export const REDONDO = 'espelho == "redondo"';
@@ -28,9 +28,9 @@ const F4 = { n: FITA_PVC, s: FITA_PVC, l: FITA_PVC, o: FITA_PVC };
 const EM_PE = { veio: 'b' as const, emPe: true };
 const BORDA = { raio: '2', aresta: '1.5' };
 
-/** Frente da caixa de luz e frente do disco (a face onde o espelho é colado). */
+/** Frente da caixa de luz e centro do espelho redondo, no meio do quadrado que passa do tampo. */
 const Y_LUZ = 'yP - pCx - 15';
-const Y_DISCO = `yP - (${HALO} ? esp : 0) - 15`;
+const Z_RED = '(A + hT) / 2';
 const WI = 'wE - 2 * bE';
 const HI = 'hE - 2 * bE';
 
@@ -45,23 +45,10 @@ const molduraDeReguas: PecaDeMadeira[] = [
   painel('molduraV', 'Moldura do espelho, lados', 'y', ['i == 1 ? xE : xE + wE - bE', 'yP - esp', 'zE + bE'], ['bE', 'esp', HI], MOLDURA, { papel: 'travessa', ...EM_PE, fita: { l: FITA_PVC, o: FITA_PVC }, quando: SEM_LUZ, repetir: '2', ...BORDA }),
 ];
 
-/** Disco de MDF do espelho redondo, com a fita na volta toda. */
-const discoDoEspelho: PecaDeMadeira = {
-  peca: placaY('disco', 'Disco do espelho redondo', 'painel', 'L / 2 - dE / 2', Y_DISCO, 'A - dE', 'dE', 'dE', '15', DISCO.corte, {
-    chapa: DISCO.chapa!, fita: F4, veio: 'b', quando: REDONDO, contorno: contornoElipse('dE', 'dE'),
-  }),
-  corpo: veioEmPe({
-    ...disco('discoCorpo', 'Disco do espelho redondo', 'L / 2', 'A - dE / 2', `${Y_DISCO} + 15`, 'dE', '15', '2', ACAB_DISCO, { quando: REDONDO }),
-    forma: { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'dE', segmentos: '72' }, comprimento: '15', arredondarArestas: '2' },
-  }),
-};
-
 export const partesDoEspelho: PecaDeMadeira[] = [
-  painel('painelE', 'Painel de trás do espelho (parafusado na travessa e na parede)', 'y', ['xE', 'yP', 'zCx'], ['wE', 'esp', `(${REDONDO} ? A - dE * 0.2 : A) - zCx`], DO_CORPO, { papel: 'painel', ...EM_PE, fita: F4 }),
+  painel('painelE', 'Painel de trás do espelho (parafusado na travessa e na parede)', 'y', ['xE', 'yP', 'zCx'], ['wE', 'esp', 'A - zCx'], DO_CORPO, { papel: 'painel', ...EM_PE, fita: F4 }),
   ...caixaDeLuz,
   ...molduraDeReguas,
-  discoDoEspelho,
-  painel('calco', 'Calço do espelho redondo', 'y', ['L / 2 - 100', 'yP - esp', 'A - dE * 0.7'], ['200', 'esp', 'dE * 0.4'], DO_CORPO, { papel: 'bloco', ...EM_PE, quando: HALO }),
 ];
 
 /** Eixos das lâmpadas: subindo dos dois lados, canto a canto, e entre os cantos de cima. */
@@ -73,7 +60,7 @@ const lampada = (id: string, nome: string, x: string, z: string, n: string): Pec
 
 export const pecasDoEspelho: Peca[] = [
   placaY('espelhoQ', 'Espelho de 4 mm, colado', 'painel', 'xE + bE', `(${LUZ} ? ${Y_LUZ} : yP) - 4`, 'zE + bE', WI, HI, '4', ESPELHO, { quando: 'espelho == "retangular"' }),
-  placaY('espelhoR', 'Espelho redondo de 4 mm, colado', 'painel', 'L / 2 - dE / 2 + 15', `${Y_DISCO} - 4`, 'A - dE + 15', 'dE - 30', 'dE - 30', '4', ESPELHO, { quando: REDONDO, contorno: contornoElipse('(dE - 30)', '(dE - 30)') }),
+  placaY('espelhoR', 'Espelho redondo de 4 mm, colado', 'painel', 'L / 2 - dE / 2', 'yP - 4', `${Z_RED} - dE / 2`, 'dE', 'dE', '4', ESPELHO, { quando: REDONDO, contorno: contornoElipse('dE', 'dE') }),
   lampada('lampadaL', 'Lâmpada globo com bocal, lados', xLados(' - 25'), zLados(' - 25'), '2 * nV'),
   lampada('lampadaC', 'Lâmpada globo com bocal, em cima', xCima(' - 25'), 'A - bE / 2 - 25', 'nH'),
   placaY('ledH', 'Perfil de LED, em cima e embaixo', 'generica', 'xE + bE - 16', `${Y_LUZ} - 4`, 'i == 1 ? zE + bE - 16 : A - bE + 4', `${WI} + 32`, '12', '4', DIFUSOR, { quando: FITA_LED, repetir: '2' }),
@@ -93,9 +80,9 @@ function corpoLampada(id: string, x: string, z: string, n: string): Corpo[] {
 
 export const corposDoEspelho: Corpo[] = [
   frente('espelhoQCorpo', 'Espelho', 'xE + bE', 'zE + bE', WI, HI, `${LUZ} ? ${Y_LUZ} + 0.5 : yP + 0.5`, '4.5', '1', '1', ESPELHO, { quando: 'espelho == "retangular"' }),
-  disco('espelhoRCorpo', 'Espelho redondo', 'L / 2', 'A - dE / 2', `${Y_DISCO} + 0.5`, 'dE - 30', '4.5', '1', ESPELHO, { quando: REDONDO }),
+  disco('espelhoRCorpo', 'Espelho redondo', 'L / 2', Z_RED, 'yP + 0.5', 'dE', '4.5', '1', ESPELHO, { quando: REDONDO }),
   ...corpoLampada('lampadaL', xLados(''), zLados(''), '2 * nV'),
   ...corpoLampada('lampadaC', xCima(''), 'A - bE / 2', 'nH'),
   moldura('ledCorpo', 'Perfil de LED em volta do espelho', 'xE + bE - 16', 'zE + bE - 16', `${WI} + 32`, `${HI} + 32`, '12', `${Y_LUZ} + 0.5`, '4.5', '3', '1', DIFUSOR, { quando: FITA_LED }),
-  aro('haloCorpo', 'Fita de LED atrás do espelho redondo', 'L / 2', 'A - dE / 2', 'yP - 2', 'dE - 50', 'dE - 74', 'esp - 4', '0', DIFUSOR, { quando: HALO }),
+  aro('haloCorpo', 'Fita de LED em volta do espelho redondo', 'L / 2', Z_RED, 'yP + 0.5', 'dE + 30', 'dE + 6', '4.5', '1', DIFUSOR, { quando: HALO }),
 ];

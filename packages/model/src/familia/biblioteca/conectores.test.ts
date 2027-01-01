@@ -57,6 +57,13 @@ const ETIQUETAS: Record<string, string> = {
   // Acessórios de banheiro.
   fam_espelheira: 'aereo',
   fam_papeleira: 'louca',
+  fam_cadeira_escritorio: 'movel',
+  fam_berco: 'movel',
+  fam_penteadeira: 'movel',
+  fam_tapete: 'tapete',
+  fam_quadro: 'quadro',
+  fam_rede: 'movel',
+  fam_persiana_rolo: 'movel',
 };
 
 /** As famílias novas (ficha "famílias novas") têm teste próprio mais abaixo; a tabela acima cobre as anteriores.

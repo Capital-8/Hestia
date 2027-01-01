@@ -9,7 +9,7 @@ import { corposDoEspelho, FITA_LED, LAMPADAS, LUZ, partesDoEspelho, pecasDoEspel
 import { ACAB_DISCO, ACAB_TAMPO_PENT, MAD, NOS_PES, partesDaPenteadeira, puxadores } from './quartoPenteadeiraMovel.ts';
 
 /*
- * Penteadeira com espelho. Referências: modelo de pés de madeira com 2 gavetas e espelho redondo, 1180 × 450 mm (pés de 640 mm);
+ * Penteadeira com espelho. Referências: modelo de pés de madeira com 2 gavetas e espelho redondo num quadrado atrás do tampo, 1180 × 450 mm (pés de 640 mm);
  * modelo de 1 gaveta com corrediça telescópica e espelho retangular, 1000 × 530 × 1718 mm, MDF de 15 mm; camarim de 1103 × 450 ×
  * 1800 mm com espelho de 863 × 788 mm numa moldura de 1016 × 890 × 75 mm. Tampo entre 750 e 770 mm nos modelos lidos.
  *
@@ -27,7 +27,7 @@ const PENTEADEIRA: Familia = nova({
   descricao: 'Penteadeira montada como na marcenaria: tampo, caixa baixa com 1 ou 2 gavetas completas em corrediça telescópica, pés de madeira ou laterais até o piso e painel atrás que segura o espelho retangular ou redondo. Iluminação opcional por lâmpadas em volta do espelho ou fita de LED, só a forma, sem ponto elétrico. O painel deve ser parafusado na parede.',
   parametros: [
     comprimento('L', 'Largura', 1100, 800, 1400),
-    comprimento('A', 'Altura total, com o espelho', 1450, 1300, 1900),
+    comprimento('A', 'Altura total, com o espelho', 1350, 1300, 1900),
     comprimento('P', 'Profundidade', 450, 420, 600),
     comprimento('hT', 'Altura do tampo', 770, 760, 800),
     inteiro('gavetas', 'Número de gavetas', 2, 1, 2),
@@ -58,12 +58,11 @@ const PENTEADEIRA: Familia = nova({
     derivado('cG', 'Comprimento da caixa da gaveta', 'floor((yTr - yF - 18 - 8) / 50) * 50'),
     derivado('hG', 'Altura da caixa da gaveta', 'hCx - esp - 18'),
     derivado('lG', 'Largura interna da gaveta', 'wG - 26 - 2 * espG'),
-    derivado('wE', 'Largura do painel do espelho', `${REDONDO} ? 240 : min(wQ, L)`),
+    derivado('wE', 'Largura do painel do espelho', `${REDONDO} ? min(A - hT, L - 100) : min(wQ, L)`),
     derivado('xE', 'Início do painel do espelho', '(L - wE) / 2'),
     derivado('zE', 'Base do espelho', 'hT + 60'),
     derivado('hE', 'Altura do espelho com a moldura', 'A - zE'),
-    derivado('dE', 'Diâmetro do espelho redondo com a moldura', 'min(hE, L - 100)'),
-    derivado('wS', 'Largura do espelho em planta', `${REDONDO} ? dE : wE`),
+    derivado('dE', 'Diâmetro do espelho redondo', 'min(A - hT, L - 100) - 90'),
     derivado('bE', 'Largura da moldura', `${LAMPADAS} ? 95 : (${FITA_LED} ? 60 : 45)`),
     derivado('pCx', 'Profundidade da caixa de luz', `${LUZ} ? 40 : 0`),
     derivado('nV', 'Lâmpadas de cada lado', 'clamp(round((hE - 95) / 190), 2, 6) + 1'),
@@ -80,7 +79,7 @@ const PENTEADEIRA: Familia = nova({
   ],
   tipos: [
     { id: 'simples', nome: 'Simples, 1 gaveta e espelho retangular (900 × 450)', valores: { L: 900, A: 1500, gavetas: 1, espelho: 'retangular', wQ: 600 } },
-    { id: 'redondo', nome: 'Espelho redondo, 2 gavetas (1100 × 450)', valores: { L: 1100, A: 1450, gavetas: 2, espelho: 'redondo' } },
+    { id: 'redondo', nome: 'Espelho redondo, 2 gavetas (1100 × 450)', valores: { L: 1100, A: 1350, gavetas: 2, espelho: 'redondo' } },
     { id: 'camarim', nome: 'Camarim com lâmpadas, 2 gavetas (1100 × 450)', valores: {
       L: 1100, A: 1700, gavetas: 2, apoio: 'laterais', espelho: 'retangular', wQ: 1000, luz: 'lampadas', [ACAB_TAMPO_PENT]: 'comp_branco', [ACAB_DISCO]: 'comp_branco',
     } },
@@ -95,7 +94,7 @@ export const FAMILIA_PENTEADEIRA: Familia = comCorposNo3d({
   ...PENTEADEIRA,
   simbolos: [simboloPlantaMovel([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], [
     linha('0', 'yP', 'L', 'yP'),
-    { tipo: 'mascara', pontos: [['L / 2 - wS / 2', 'yP - 34'], ['L / 2 + wS / 2', 'yP - 34'], ['L / 2 + wS / 2', 'yP'], ['L / 2 - wS / 2', 'yP']], borda: true },
+    { tipo: 'mascara', pontos: [['L / 2 - wE / 2', 'yP - 34'], ['L / 2 + wE / 2', 'yP - 34'], ['L / 2 + wE / 2', 'yP'], ['L / 2 - wE / 2', 'yP']], borda: true },
     linha('0', 'yF', 'L', 'yF', true),
   ])],
 });

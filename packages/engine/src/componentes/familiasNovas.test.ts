@@ -273,8 +273,8 @@ describe('famílias novas: categorias da paleta', () => {
     for (const f of BIBLIOTECA_BASE) cont[f.categoria] = (cont[f.categoria] ?? 0) + 1;
     for (const c of ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico']) expect(cont[c] ?? 0, c).toBeGreaterThanOrEqual(3);
     // 16 = 11 de antes + 5 de exemplo por disciplina (ficha 3.4b: tomada, interruptor, luminária, quadro e difusor).
-    // Mais 2 espreguiçadeiras; mais a churrasqueira e 2 adegas; mais o box de vidro.
-    expect(cont.mobiliario).toBe(32);
+    // Mais 2 espreguiçadeiras; mais cadeira de escritório, berço, penteadeira, rede e persiana rolô; mais a churrasqueira e 2 adegas; mais o box de vidro.
+    expect(cont.mobiliario).toBe(37);
     expect(cont.equipamento).toBe(21);
     // 10 = 7 de antes + 3 de exemplo por disciplina (ficha 3.4b: vaso sanitário, lavatório e ralo). Mais a papeleira.
     expect(cont.loucas).toBe(12);

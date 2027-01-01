@@ -132,11 +132,20 @@ function cabecas(id: string, nome: string, y: string, z: string, d: string, mate
   ];
 }
 
+/** Rodízio de encaixe de 75 mm: duas rodas finas com a capa entre elas, bucha e pino que entra no montante. */
+const RX = 'i <= 2 ? 12.5 : L - 12.5';
+const RY = 'i == 1 || i == 3 ? 27 : P - 27';
+const NOS_QUATRO = { quando: 'rodizios', repetir: '4' };
+const CAPA: Array<[string, string]> = [['-29', '0'], ['-26.8', '11.1'], ['-20.5', '20.5'], ['-11.1', '26.8'], ['0', '29'], ['11.1', '26.8'], ['20.5', '20.5'], ['26.8', '11.1'], ['29', '0'], ['20', '-5'], ['-20', '-5']];
+const discoRodizio = (id: string, nome: string, x: string, d: string, e: string, aresta: string, material: string): Corpo =>
+  corpoLivre(id, nome, { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: d, segmentos: '28' }, comprimento: e, arredondarArestas: aresta }, [`(${RX}) + ${x}`, RY, '25'], material, ['0', '90', '0'], NOS_QUATRO);
 const rodizios: Corpo[] = [
-  corpoLivre('rodizioRoda', 'Roda do rodízio', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: '50', segmentos: '28' }, comprimento: '18', arredondarArestas: '4' },
-    [`i <= 2 ? 3.5 : L - 21.5`, 'i == 1 || i == 3 ? 27 : P - 27', '25'], 'comp_preto_fosco', ['0', '90', '0'], { quando: 'rodizios', repetir: '4' }),
-  corpoLivre('rodizioGarfo', 'Garfo do rodízio', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '24', altura: '30', raioCanto: '6' }, comprimento: '28', arredondarArestas: '3' },
-    [`i <= 2 ? 12.5 : L - 12.5`, 'i == 1 || i == 3 ? 27 : P - 27', '48'], 'comp_inox_escovado', undefined, { quando: 'rodizios', repetir: '4' }),
+  discoRodizio('rodizioRodaA', 'Roda do rodízio', '-11.5', '50', '8', '2', 'comp_preto_fosco'),
+  discoRodizio('rodizioRodaB', 'Roda do rodízio', '3.5', '50', '8', '2', 'comp_preto_fosco'),
+  discoRodizio('rodizioCalotas', 'Calota do rodízio', '-12.2', '26', '24.4', '0.6', 'comp_inox_escovado'),
+  corpoLivre('rodizioCapa', 'Capa do rodízio', { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: CAPA }, comprimento: '6', arredondarArestas: '1' },
+    [`(${RX}) - 3`, RY, '25'], 'comp_preto_fosco', ['90', '0', '90'], NOS_QUATRO),
+  corpoLivre('rodizioBucha', 'Bucha do rodízio', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: '20', segmentos: '18' }, comprimento: '24', arredondarArestas: '2' }, [RX, RY, '51'], 'comp_inox_escovado', undefined, NOS_QUATRO),
 ];
 
 export const corposDoBerco = (cama: string): Corpo[] => [

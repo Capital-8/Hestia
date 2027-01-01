@@ -21,9 +21,9 @@ function chapaMoldada(id: string, nome: string, curva: ReadonlyArray<readonly [n
 }
 
 export function corposAssento(): Corpo[] {
-  const secoes = QUINAS.map(([p, fw, fe]): SecaoForma => ({ posicao: String(p), perfil: secaoMacia(`lA / 2 * ${fw}`, `25 * ${fe}`, '0', 5) }));
+  const secoes = QUINAS.map(([p, fw, fe]): SecaoForma => ({ posicao: String(p), perfil: secaoMacia(`lA / 2 * ${fw}`, `30 * ${fe}`, '0', 5) }));
   return [
-    corpo('espumaAssento', 'Espuma do assento revestida', { tipo: 'secoes', secoes, caminho: { pontos: pontosAssento(CASCATA, 25), suave: true, segmentosPorCurva: '2' } }, ['0', '0', '0'], 'acab'),
+    corpo('espumaAssento', 'Espuma do assento revestida', { tipo: 'secoes', secoes, caminho: { pontos: pontosAssento(CASCATA, 30), suave: true, segmentosPorCurva: '2' } }, ['0', '0', '0'], 'acab'),
     chapaMoldada('compensado', 'Compensado moldado de 12 mm (dentro do revestimento)', [[0.08, 1], [0.25, 4], [0.68, 0], [0.86, 7], [0.92, 13]], 33, 12, 1, 32, 0, 'comp_madeira_clara'),
     chapaMoldada('cascaAssento', 'Casca de proteção sob o assento', [[0.09, 1], [0.14, 3], [0.25, 4], [0.68, 0], [0.84, 5.5], [0.89, 10]], 47, 25, 0.3, 42, 7, PRETO),
   ];
@@ -34,8 +34,8 @@ export function corposAssento(): Corpo[] {
 const TELA: ExtraCorpo = { quando: 'encosto == "tela"' };
 const ESTOFADO: ExtraCorpo = { quando: 'encosto == "estofado"' };
 const ARCO = 26;
-/** Meia largura do vão da moldura na fração `t` da altura (superelipse de grau 6, como o contorno). */
-const meiaTela = (t: string): string => `(lE / 2 - 11) * ${larguraEm(t)} * pow(1 - pow(abs(2 * (${t}) - 1), 6), 1 / 6)`;
+/** Meia largura do vão da moldura na fração `t` da altura (superelipse de grau 9, como o contorno). */
+const meiaTela = (t: string): string => `(lE / 2 - 11) * ${larguraEm(t)} * pow(1 - pow(abs(2 * (${t}) - 1), 9), 1 / 9)`;
 const yTela = (z: string, u: string): string => `yE + 11 + ${recuoEm(z)} - ${ARCO} * (${u}) * (${u})`;
 
 function moldura(): Corpo {
@@ -45,8 +45,8 @@ function moldura(): Corpo {
     const a = (2 * Math.PI * (k + 0.5)) / N;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    const u = Math.round(Math.sign(c) * Math.abs(c) ** (1 / 3) * 1e4) / 1e4;
-    const t = Math.round((0.5 + 0.5 * Math.sign(s) * Math.abs(s) ** (1 / 3)) * 1e4) / 1e4;
+    const u = Math.round(Math.sign(c) * Math.abs(c) ** (2 / 9) * 1e4) / 1e4;
+    const t = Math.round((0.5 + 0.5 * Math.sign(s) * Math.abs(s) ** (2 / 9)) * 1e4) / 1e4;
     const z = `(zE + 11 + ${t} * (hP - 22))`;
     const w = `${u} * ${larguraEm(String(t))}`;
     pontos.push([`cx + ${w} * (lE / 2 - 11)`, yTela(z, w), z]);
