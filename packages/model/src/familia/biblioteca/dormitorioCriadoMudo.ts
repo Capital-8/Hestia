@@ -59,7 +59,7 @@ export const FAMILIA_CRIADO_MUDO: Familia = {
     { id: 'latE', nome: 'Lateral esquerda', papel: 'lateral', eixo: 'x', origem: ['0', '0', 'zBase'], tamanho: ['P', 'hCorpo - zBase'], espessura: 'esp', material: 'corpo', fita: { o: FITA }, veio: 'b' },
     { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'zBase'], tamanho: ['P', 'hCorpo - zBase'], espessura: 'esp', material: 'corpo', fita: { o: FITA }, veio: 'b' },
     { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['esp', '0', 'zBase'], tamanho: ['L - 2 * esp', 'P - fundoEsp'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
-    { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'y', origem: ['esp', 'P - fundoEsp', 'zInt'], tamanho: ['L - 2 * esp', 'hCorpo - zInt'], espessura: 'fundoEsp', material: 'mat_fundo', veio: 'livre' },
+    { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'y', origem: ['esp', 'P - fundoEsp', 'zInt'], tamanho: ['L - 2 * esp', 'hCorpo - zInt'], espessura: 'fundoEsp', material: 'mat_fundo', chapa: 'mdf6', veio: 'livre' },
     { id: 'prateleira', nome: 'Prateleira do nicho', papel: 'prateleira', eixo: 'z', origem: ['esp', '0', 'zPrat'], tamanho: ['L - 2 * esp', 'P - fundoEsp'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
     { id: 'tampo', nome: 'Tampo', papel: 'tampo', eixo: 'z', origem: ['0', '-10', 'hCorpo'], tamanho: ['L', 'P + 10'], espessura: 'tampoEsp', material: 'mat_tampo', fita: { s: FITA, l: FITA, o: FITA }, veio: 'a' },
     pe('pe1', 'Pé dianteiro esquerdo', '0', '0'),

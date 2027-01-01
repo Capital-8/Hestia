@@ -24,7 +24,9 @@ describe('resolução: chapa e aparência separadas', () => {
     const r = resolverFamilia(FAMILIA_ARMARIO);
     const lat = r.pecas.find((p) => p.id === 'latE')!;
     expect([lat.material, lat.chapa]).toEqual(['mdf18', 'mdf18']);
-    const porta = r.pecas.find((p) => p.id === 'porta')!;
+    // Cópia salva antes de a porta da biblioteca ganhar chapa: continua sem ela.
+    const salva = { ...FAMILIA_ARMARIO, pecas: FAMILIA_ARMARIO.pecas.map((p) => (p.id === 'porta' ? { ...p, chapa: undefined } : p)) };
+    const porta = resolverFamilia(salva).pecas.find((p) => p.id === 'porta')!;
     expect([porta.material, porta.chapa]).toEqual(['mat_porta', null]);
   });
 

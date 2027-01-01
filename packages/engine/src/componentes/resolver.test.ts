@@ -180,10 +180,11 @@ describe('contorno poligonal (depende da ficha E2-contorno)', () => {
 });
 
 describe('chapa e usinagens (E5)', () => {
-  it('peças com material de parâmetro chapa levam o id da chapa; material livre não', () => {
+  it('peças com material de parâmetro chapa levam o id da chapa; material livre, a `chapa` da peça ou nenhuma', () => {
     const r = resolverFamilia(FAMILIA_ARMARIO);
     expect(por(r.pecas, 'latE')[0]!.chapa).toBe('mdf18');
-    expect(por(r.pecas, 'porta')[0]!.chapa).toBeNull();
+    expect(por(r.pecas, 'porta')[0]!.chapa).toBe('mdf18');
+    expect(por(r.pecas, 'tampo')[0]!.chapa).toBeNull();
     expect(por(r.pecas, 'porta')[0]!.material).toBe('mat_porta');
     expect(resolverFamilia(FAMILIA_ARMARIO, { tipoId: 'A120' }).pecas.find((p) => p.id === 'latE')!.chapa).toBe('mdf25');
     expect(r.pecas.every((p) => Array.isArray(p.usinagens))).toBe(true);

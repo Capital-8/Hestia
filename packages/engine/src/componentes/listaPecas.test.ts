@@ -39,13 +39,14 @@ describe('listaDePecas: armário A80', () => {
     expect(p.fita).toEqual({ c1: 'fita_pvc', c2: null, l1: null, l2: null });
     expect(p.veio).toBe('comprimento');
   });
-  it('porta: fita nos 4 lados; material livre sem chapa; fundo com veio livre', () => {
+  it('porta: fita nos 4 lados; material livre com a chapa da espessura; fundo com veio livre', () => {
     const p = nl(linhas, 'Porta 1');
     expect(p.fita).toEqual({ c1: 'fita_pvc', c2: 'fita_pvc', l1: 'fita_pvc', l2: 'fita_pvc' });
     expect([p.comprimento, p.largura]).toEqual([591, 396]);
-    expect(p.chapa).toBeNull();
+    expect(p.chapa).toBe('mdf18');
     expect(p.material).toBe('mat_porta');
     expect(nl(linhas, 'Fundo').veio).toBe('livre');
+    expect(nl(linhas, 'Fundo').chapa).toBe('mdf6');
   });
   it('ordem: por chapa/material, espessura, comprimento e largura decrescentes', () => {
     for (let i = 1; i < linhas.length; i++) {
@@ -103,8 +104,9 @@ describe('resumirLista e custo', () => {
   it('totais por chapa, fita e usinagem', () => {
     expect(r.totalPecas).toBe(11);
     expect(r.areaM2).toBeCloseTo(linhas.reduce((s, l) => s + l.quantidade * l.area, 0), 9);
-    expect(r.porChapa.map((x) => `${x.chapa}:${x.espessura}`)).toEqual(['mdf18:18', 'null:6', 'null:18', 'null:25']);
-    expect(r.porChapa.find((x) => x.chapa === 'mdf18')!.pecas).toBe(7);
+    expect(r.porChapa.map((x) => `${x.chapa}:${x.espessura}`)).toEqual(['mdf18:18', 'mdf18:18', 'mdf6:6', 'null:25']);
+    // Corpo (7 peças) e portas (2) usam a mesma chapa com materiais diferentes; o tampo, de pedra, fica sem chapa.
+    expect(r.porChapa.filter((x) => x.chapa === 'mdf18').map((x) => x.pecas).sort()).toEqual([2, 7]);
     expect(r.porChapa.at(-1)!.chapa).toBeNull();
     expect(r.porChapa.reduce((s, x) => s + x.area, 0)).toBeCloseTo(r.areaM2, 9);
     expect(r.usinagens).toEqual({ furos: 0, rasgos: 0, recortes: 0 });
@@ -119,12 +121,13 @@ describe('resumirLista e custo', () => {
     const ferr = [{ id: 'dobradica', nome: 'D', codigo: null, quantidade: 8, custo: null }, { id: 'x', nome: 'X', codigo: null, quantidade: 2, custo: 10 }, { id: 'sem', nome: 'S', codigo: null, quantidade: 5, custo: null }];
     const catalogo = { ...CATALOGO_PADRAO, fitas: [{ id: 'fita_pvc', nome: 'Fita', espessura: 1, altura: 22, custoM: 1.2 }] };
     const c = custoEstimado(r, catalogo, ferr);
-    const area18 = r.porChapa.find((x) => x.chapa === 'mdf18')!.area;
-    expect(c.chapas).toBeCloseTo(Math.round(area18 * 1.15 * 90 * 100) / 100, 2);
+    const area = (chapa: string): number => r.porChapa.filter((x) => x.chapa === chapa).reduce((s, x) => s + x.area, 0);
+    const semPerda = area('mdf18') * 90 + area('mdf6') * 38;
+    expect(c.chapas).toBeCloseTo(Math.round(semPerda * 1.15 * 100) / 100, 2);
     expect(c.fitas).toBeCloseTo(Math.round(r.fitaMetros[0]!.metros * 1.1 * 1.2 * 100) / 100, 2);
     expect(c.ferragens).toBe(8 * 6 + 2 * 10);
     expect(c.total).toBeCloseTo(c.chapas + c.fitas + c.ferragens, 2);
-    expect(custoEstimado(r, catalogo, [], { perdaChapa: 0, perdaFita: 0 }).chapas).toBeCloseTo(Math.round(area18 * 90 * 100) / 100, 2);
+    expect(custoEstimado(r, catalogo, [], { perdaChapa: 0, perdaFita: 0 }).chapas).toBeCloseTo(Math.round(semPerda * 100) / 100, 2);
     expect(custoEstimado(resumirLista([]), CATALOGO_PADRAO, [])).toEqual({ chapas: 0, fitas: 0, ferragens: 0, total: 0 });
   });
 });

@@ -113,9 +113,9 @@ export const FAMILIA_APARADOR: Familia = nova({
     placaX('latD', 'Lateral direita', 'lateral', 'L - esp', '18', 'hPe', 'P - 18', 'hC', 'esp', 'corpo', F),
     chapaZ('base', 'Base', 'base', 'esp', '18', 'hPe', 'L - 2 * esp', 'P - 18', 'esp', 'corpo', F),
     chapaZ('topo', 'Topo', 'topo', 'esp', '18', 'hPe + hC - esp', 'L - 2 * esp', 'P - 18', 'esp', 'corpo', F),
-    placaY('fundo', 'Fundo', 'fundo', 'esp', 'P - 6', 'hPe + esp', 'L - 2 * esp', 'hC - 2 * esp', '6', 'corpo'),
+    placaY('fundo', 'Fundo', 'fundo', 'esp', 'P - 6', 'hPe + esp', 'L - 2 * esp', 'hC - 2 * esp', '6', 'corpo', { chapa: 'mdf6' }),
     chapaZ('prateleira', 'Prateleira', 'prateleira', 'esp', '18', 'hPe + hC / 2', 'L - 2 * esp', 'P - 24', 'esp', 'corpo', F),
-    placaY('porta', 'Porta', 'porta', '(i - 1) * wP + 2', '0', 'hPe + 2', 'wP - 4', 'hC - 4', '18', 'mat_porta', { repetir: 'portas', fita: { n: FITA_PVC } }),
+    placaY('porta', 'Porta', 'porta', '(i - 1) * wP + 2', '0', 'hPe + 2', 'wP - 4', 'hC - 4', '18', 'mat_porta', { chapa: 'mdf18', repetir: 'portas', fita: { n: FITA_PVC } }),
   ],
   ferragens: [
     { id: 'dobradica', nome: 'Dobradiça 35 mm', quantidade: 'portas * 2' },
