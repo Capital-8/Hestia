@@ -840,11 +840,11 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_tomada (
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_tomada (tipo padrão) 1`] = `"8a2ddf131b29594eee4c10020c94ecebfaf670e43466b73b0aaf9551247958d8"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_torre_forno (tipo T60) 1`] = `"4623cd215ea927fe9a3a6b2d11c5318813168da9068dd23d7643ed71fef33af4"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_torre_forno (tipo T60) 1`] = `"5c4bc19c07fc00df7147d628c05ebdbc0d473ba441134bb1b52d4287ebbd9bd4"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_torre_forno (tipo T70) 1`] = `"8216279c12eb17575172b367e4e3f853c6ecf2723d8c3bcda9ffbb5c25767dba"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_torre_forno (tipo T70) 1`] = `"9dfa847f6eb05155cea9a53763877299c64a5956d3b35781d706209afac7c5bb"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_torre_forno (tipo padrão) 1`] = `"4623cd215ea927fe9a3a6b2d11c5318813168da9068dd23d7643ed71fef33af4"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_torre_forno (tipo padrão) 1`] = `"5c4bc19c07fc00df7147d628c05ebdbc0d473ba441134bb1b52d4287ebbd9bd4"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_tv (tipo padrão) 1`] = `"90c915a8fb9c87d53185d7942b9df8cf592799a32bb423e2f802a591f3c11f2d"`;
 

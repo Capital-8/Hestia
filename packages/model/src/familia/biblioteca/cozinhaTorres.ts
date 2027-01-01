@@ -2,8 +2,7 @@ import type { Familia, Peca, Tipo } from '../tipos.ts';
 import { PECAS_BASE } from './cozinhaBases.ts';
 import { conectoresDe } from './conectores.ts';
 import { chapaCorpo, comprimento, derivado, enumerado, familia, FITA } from './cozinhaComum.ts';
-import { deitada, emPe, FERRAGENS, frente, fundo6, lateral, METAL, peNivelador, puxadorAlca } from './marcenariaKit.ts';
-import { bloco, placaY } from './novosApoio.ts';
+import { deitada, emPe, frente, fundo6, lateral, peNivelador, puxadorAlca } from './marcenariaKit.ts';
 
 /*
  * Torres de cozinha (ficha E7-cozinha): torre de forno e paneleiro. Medidas em milímetros.
@@ -48,18 +47,6 @@ const puxadorPorta = (id: string, nome: string, z: string, comp: string): Peca =
 const porta = (id: string, nome: string, z: string, alt: string): Peca =>
   frente(id, nome, 'porta', '(i - 1) * L / nPt + 2', '-18', z, 'L / nPt - 4', alt, { repetir: 'nPt' });
 
-/** Forno de embutir genérico: equipamento, não peça de marcenaria (grupo de ferragens = fora da lista de corte). */
-const FORNO = { grupo: FERRAGENS, quando: 'temForno > 0' };
-const PECAS_FORNO: Peca[] = [
-  bloco('fornoCorpo', 'Forno: corpo', '(L - 555) / 2', '0', 'zNicho', '555', 'min(545, P - 40)', 'hFr - 20', METAL, FORNO),
-  placaY('fornoPorta', 'Forno: porta de vidro', 'generica', 'xFr', '-12', 'zNicho + 2', 'wFr', 'hFr - 103', '12', 'mat_preto', { ...FORNO, contorno: { tipo: 'retangulo', raioCanto: '3' } }),
-  placaY('fornoVisor', 'Forno: visor de vidro escuro', 'generica', 'xFr + 70', '-14', 'zNicho + 60', 'wFr - 140', 'hFr - 260', '2', 'comp_aco_preto_fosco', { ...FORNO, contorno: { tipo: 'retangulo', raioCanto: '12' } }),
-  placaY('fornoPainel', 'Forno: painel de comandos', 'generica', 'xFr', '-12', 'zNicho + hFr - 98', 'wFr', '96', '12', METAL, { ...FORNO, contorno: { tipo: 'retangulo', raioCanto: '3' } }),
-  placaY('fornoVisorHora', 'Forno: mostrador', 'generica', 'L / 2 - 60', '-14', 'zNicho + hFr - 70', '120', '40', '2', 'mat_preto', FORNO),
-  placaY('fornoBotao', 'Forno: botão', 'generica', 'xFr + wFr * (i == 1 ? 0.2 : 0.8) - 20', '-28', 'zNicho + hFr - 70', '40', '40', '16', 'mat_preto', { ...FORNO, repetir: '2', contorno: { tipo: 'retangulo', raioCanto: '19.9' } }),
-  puxadorAlca('fornoPuxador', 'Forno: puxador', 'horizontal', 'xFr + 50', '-12', 'zNicho + hFr - 150', 'wFr - 100', '16', '18', FORNO),
-];
-
 const PECAS_TORRE_FORNO: Peca[] = [
   // Caixa: laterais inteiras sobre a base, topo entre elas; base, prateleiras do nicho e topo têm o respiro atrás.
   lateral('latE', 'Lateral esquerda', '0', '0', 'zBase', 'P', 'A - zBase'),
@@ -92,7 +79,6 @@ const PECAS_TORRE_FORNO: Peca[] = [
   puxadorPorta('puxadorBaixo', 'Puxador inferior', 'zNicho - 22 - min(160, hPB - 60)', 'min(160, hPB - 60)'),
   porta('portaAlta', 'Porta superior', 'zFornoTopo + 2', 'hPA'),
   puxadorPorta('puxadorAlto', 'Puxador superior', 'zFornoTopo + 22', 'min(160, max(40, hPA - 60))'),
-  ...PECAS_FORNO,
 ];
 
 const TIPOS_TORRE_FORNO: Tipo[] = [
@@ -107,7 +93,7 @@ const dobradicas = (h: string): string => `(${h} <= 900 ? 2 : ${h} <= 1600 ? 3 :
 export const FAMILIA_TORRE_FORNO: Familia = familia({
   id: 'fam_torre_forno',
   nome: 'Torre de forno',
-  descricao: 'Torre alta de cozinha com nicho para forno de embutir (prateleira reforçada, sem fundo e com respiro de cima a baixo), armário inferior e armário superior com prateleiras. O forno desenhado é genérico e só aparece quando cabe: largura de 600 mm, luz de 558 mm ou mais e profundidade de 560 mm ou mais.',
+  descricao: 'Torre alta de cozinha com nicho para forno de embutir (prateleira reforçada, sem fundo e com respiro de cima a baixo), armário inferior e armário superior com prateleiras. O nicho vem vazio, para receber o Forno embutido da biblioteca: pede largura de 600 mm, luz de 558 mm ou mais e profundidade de 560 mm ou mais.',
   parametros: [
     comprimento('L', 'Largura', 600, 350, 1400, 10),
     comprimento('A', 'Altura', 2100, 1400, 2700, 10),
@@ -115,7 +101,6 @@ export const FAMILIA_TORRE_FORNO: Familia = familia({
     comprimento('hForno', 'Altura do nicho do forno', 600, 500, 700, 10, 'tipo'),
     comprimento('rodape', 'Altura do rodapé', 100, 80, 120, 10, 'tipo'),
     chapaCorpo(),
-    { id: 'forno', nome: 'Mostrar o forno', tipo: 'booleano', escopo: 'instancia', padrao: true, grupo: 'Construção' },
     derivado('esp', 'Espessura do corpo', 'corpo.esp'),
     derivado('zBase', 'Cota do topo da base', 'rodape + esp'),
     derivado('interior', 'Altura interna entre base e topo', 'A - esp - zBase'),
@@ -144,7 +129,6 @@ export const FAMILIA_TORRE_FORNO: Familia = familia({
     derivado('xFr', 'Início da frente do forno', '(L - wFr) / 2'),
     derivado('wReg', 'Largura da régua lateral', 'floor(xFr - 4)'),
     derivado('hFr', 'Altura da frente do forno', 'hForno >= 570 ? min(595, hForno) : 455'),
-    derivado('temForno', 'O forno cabe e está ligado', 'forno && L >= 600 && wI >= 558 && P >= 560 ? 1 : 0'),
   ],
   pecas: PECAS_TORRE_FORNO,
   ferragens: [
