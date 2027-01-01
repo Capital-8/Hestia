@@ -277,7 +277,8 @@ describe('famílias novas: categorias da paleta', () => {
     // Mais os varais de teto e de chão.
     expect(cont.mobiliario).toBe(39);
     // Mais o filtro de barro e o tanquinho.
-    expect(cont.equipamento).toBe(23);
+    // Mais 3 carros, moto, scooter e bicicleta.
+    expect(cont.equipamento).toBe(29);
     // 10 = 7 de antes + 3 de exemplo por disciplina (ficha 3.4b: vaso sanitário, lavatório e ralo). Mais a papeleira.
     // Mais 4 barras de apoio, 2 cabides, saboneteira, dispensador de sabonete e varal sanfonado de parede.
     expect(cont.loucas).toBe(21);

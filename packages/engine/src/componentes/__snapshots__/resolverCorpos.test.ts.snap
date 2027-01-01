@@ -910,16 +910,6 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_perfil_l
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_perfil_linear (tipo tubo50x30) 1`] = `"49e99c0a8ab646a22707c82cd71277c18e078b649d37f388ccc7e4098a6113e6"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo blackout_120) 1`] = `"a3723d957d6bad71ddeae964aedeb25edf0e69c8d261ea8b700b8a0de24d2631"`;
-
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo blackout_250) 1`] = `"d87076a2ac88e35d729a0a5c809c5fd44a433045e7453d00dffd6ad0e2ac18b1"`;
-
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo dupla_160) 1`] = `"11c644bae171525194ec2cec89b31ad029d01c368edfea8be672d9267caa5e7a"`;
-
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo padrão) 1`] = `"adbd0cc1a045292e2ffd1b644857a4ba66f84bb360b9536a6bfb022c44cf1895"`;
-
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo tela_160) 1`] = `"adbd0cc1a045292e2ffd1b644857a4ba66f84bb360b9536a6bfb022c44cf1895"`;
-
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_pergolado (tipo garagem) 1`] = `"5d497c1d44567e78a88c1d79489322124e7ce3d91b1609b2a7357d0a9eda5240"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_pergolado (tipo p3x3) 1`] = `"5bd16a1fe3cd2d021e4b833530c5419cb8e4fdb7945d11b0bf6b11e85c4d89a2"`;
@@ -933,6 +923,16 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_pergolad
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_pergolado (tipo ripado) 1`] = `"3e77949d90641e1ef2940bc58736c39e7c91b539cc194c8bd4688910f9411753"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_pergolado (tipo simples) 1`] = `"4000f219e2aa08dd934fc78577b5c025de1aa33de31db15d08b2d4bbbd09bdd5"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo blackout_120) 1`] = `"a3723d957d6bad71ddeae964aedeb25edf0e69c8d261ea8b700b8a0de24d2631"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo blackout_250) 1`] = `"d87076a2ac88e35d729a0a5c809c5fd44a433045e7453d00dffd6ad0e2ac18b1"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo dupla_160) 1`] = `"11c644bae171525194ec2cec89b31ad029d01c368edfea8be672d9267caa5e7a"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo padrão) 1`] = `"adbd0cc1a045292e2ffd1b644857a4ba66f84bb360b9536a6bfb022c44cf1895"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_persiana_rolo (tipo tela_160) 1`] = `"adbd0cc1a045292e2ffd1b644857a4ba66f84bb360b9536a6bfb022c44cf1895"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_pessoa_crianca (tipo andando) 1`] = `"875c93bd84846ced45eaf230a4968ebd7f46579d3a1e86cf970299b29aa13530"`;
 
