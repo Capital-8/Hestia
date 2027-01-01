@@ -1,6 +1,6 @@
 import subprocess,re
 t=subprocess.run(['python3','planta.py'],capture_output=True,text=True).stdout
-p='/home/user/s_gente/obra/packages/model/src/familia/biblioteca/pessoasPlanta.gerado.ts'
+p='./packages/model/src/familia/biblioteca/pessoasPlanta.gerado.ts'
 o=open(p).read(); o=o[:o.index('export const PLANTA_')]
 n=lambda s:f'{max(0,float(s)):.3f}'.rstrip('0').rstrip('.')
 cur=None

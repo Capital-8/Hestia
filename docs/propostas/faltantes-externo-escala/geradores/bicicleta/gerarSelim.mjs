@@ -33,4 +33,4 @@ const zs = V.filter((_, i) => i % 3 === 2); console.log('z', Math.min(...zs), Ma
 let s = `/*\n * Gaiola de controle do selim (dado fixo, em frações da largura, do comprimento e da altura): dez seções da ponta à traseira, dez\n * pontos cada. Desenho próprio; abre e edita no criador como malha editável. Frente (ponta) em y = 0.\n */\n\nexport const SELIM_VERTICES: number[] = [\n`;
 for (let i = 0; i < V.length; i += 30) s += '  ' + V.slice(i, i + 30).map(r4).join(', ') + ',\n';
 s += '];\n\nexport const SELIM_FACES: number[][] = [\n'; for (let i = 0; i < F.length; i += 12) s += '  ' + F.slice(i, i + 12).map((f) => `[${f.join(', ')}]`).join(', ') + ',\n'; s += '];\n';
-writeFileSync('/home/user/s_bici/obra/packages/model/src/familia/biblioteca/bicicletaSelim.gerado.ts', s);
+writeFileSync('./packages/model/src/familia/biblioteca/bicicletaSelim.gerado.ts', s);

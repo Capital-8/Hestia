@@ -19,7 +19,7 @@ await a4.chamar('criador.lote', { corpos: [...rodas, ...resto, vg('v_piso', 'mat
 console.log('avisos', r4.avisos, 'tri', r4.triangulos);
 const h = historia('carro', { L, P, A, az: -50, el: 15, zoom: 1.62 });
 const suaveY = (f: (y: number) => number, n = 90) => Array.from({ length: n + 1 }, (_, i) => { const y = (P * i) / n; return [y, f(y)]; });
-import { monotona } from '/home/claude/engdennylsonsantos-cloud/hestia/apps/web/src/actions/criador/forma/interpolar.ts';
+import { monotona } from './apps/web/src/actions/criador/forma/interpolar.ts';
 const cur = (l: number[][]) => monotona(l.map((p) => ({ y: p[0]!, v: p[1]!, ...(p[2] === 1 ? { quina: true } : {}) })));
 const ft = cur(TOPO), fb = cur(BASE), fl = cur(LARG);
 const nos = (l: number[][], ys: number[], g: (q: number, v: number) => P3): P3[] => ys.map((y) => g(y, cur(l)(y)));

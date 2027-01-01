@@ -1,10 +1,10 @@
 // Quadros de montagem: as formas saem do motor do Hestia; a tela em volta e proposta. Ver STORY.md
 import { writeFileSync } from 'node:fs';
-import * as M from '/home/claude/engdennylsonsantos-cloud/hestia/packages/model/src/index.ts';
-import * as N from '/home/claude/engdennylsonsantos-cloud/hestia/packages/engine/src/index.ts';
-import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from '/home/claude/engdennylsonsantos-cloud/hestia/packages/render/src/model3d/componentSolids.ts';
-import { obterTexturasAcabamento } from '/home/claude/engdennylsonsantos-cloud/hestia/packages/render/src/model3d/texturasMobiliario.ts';
-import { bancada } from '/home/claude/engdennylsonsantos-cloud/hestia/apps/web/src/actions/criador/apoioTeste.ts';
+import * as M from './packages/model/src/index.ts';
+import * as N from './packages/engine/src/index.ts';
+import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from './packages/render/src/model3d/componentSolids.ts';
+import { obterTexturasAcabamento } from './packages/render/src/model3d/texturasMobiliario.ts';
+import { bancada } from './apps/web/src/actions/criador/apoioTeste.ts';
 export { M, N, bancada };
 const g: any = M; const D = '/home/user/study/'; type P3 = [number, number, number];
 export type Anot = { t: 'alca'; p: P3 } | { t: 'seta'; de: P3; ate: P3; texto?: string } | { t: 'cota'; de: P3; ate: P3; texto: string } | { t: 'selo'; p: P3; texto: string; lado?: 'cima' | 'baixo' | 'esq' | 'dir' } | { t: 'linha'; pts: P3[]; pontos?: boolean; fechada?: boolean; cor?: 'azul' | 'laranja' } | { t: 'plano'; pts: P3[] } | { t: 'caixa'; min: P3; max: P3 };

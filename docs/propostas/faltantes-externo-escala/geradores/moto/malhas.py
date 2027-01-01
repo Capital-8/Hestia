@@ -157,4 +157,4 @@ export interface GaiolaMoto {
 export type NomeGaiolaMoto = '''
 import re
 nomes=[re.match(r'\s*(\w+):',t).group(1) for t in T]
-open('/home/user/s_moto/obra/packages/model/src/familia/biblioteca/motoMalhas.gerado.ts','w').write(cab+' | '.join(f"'{n}'" for n in nomes)+';\n\nexport const MALHAS_MOTO: Readonly<Record<NomeGaiolaMoto, GaiolaMoto>> = {\n'+''.join(T)+'};\n')
+open('./packages/model/src/familia/biblioteca/motoMalhas.gerado.ts','w').write(cab+' | '.join(f"'{n}'" for n in nomes)+';\n\nexport const MALHAS_MOTO: Readonly<Record<NomeGaiolaMoto, GaiolaMoto>> = {\n'+''.join(T)+'};\n')

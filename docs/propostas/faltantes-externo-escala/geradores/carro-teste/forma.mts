@@ -1,6 +1,6 @@
 // Carro generico: linhas-guia -> secoes -> criador.contornos. mm. y=0 frente.
 import { bancada, EXTRA } from './story.mts';
-import { monotona } from '/home/claude/engdennylsonsantos-cloud/hestia/apps/web/src/actions/criador/forma/interpolar.ts';
+import { monotona } from './apps/web/src/actions/criador/forma/interpolar.ts';
 EXTRA.pintura_carro = { color: '#9a1c15', gloss: 0.8, aparencia: { rugosidade: 0.2, metal: 0.12 } };
 EXTRA.borracha = { color: '#1d1e20', gloss: 0.1, aparencia: { rugosidade: 0.85 } };
 type Q = number[][];

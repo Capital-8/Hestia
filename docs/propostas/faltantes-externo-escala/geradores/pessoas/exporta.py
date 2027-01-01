@@ -1,6 +1,6 @@
 import pickle,numpy as np,hashlib
 from base import CC
-D='/home/user/s_gente/obra/packages/model/src/familia/biblioteca/'
+D='./packages/model/src/familia/biblioteca/'
 ORD=['cabeca','cabelo','bracos','pernas','blusa','calca','tenis','sola','cadarco']; CASAS=dict(cabeca=4,bracos=4); SUB=dict(cabelo=2,pernas=2)
 def junta(L):
     P=[];F=[];n=0
