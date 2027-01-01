@@ -1,8 +1,11 @@
 import { BIBLIOTECA_BASE, BIBLIOTECA_MEP, DISCIPLINA_DA_CATEGORIA, GERADORES_CORTINA, GERADORES_MOVEIS, ROTULO_CATEGORIA, temOpcoesDeMovel, type CategoriaFamilia, type Familia } from '@hestia/model';
+import { novoIdDeUsuario } from './idsFamilia.ts';
+
+export { idsAbertosNestaSessao, proximoIdDeCaixaria, proximoIdDeUsuario, registrarIdAberto, reiniciarIdsAbertos } from './idsFamilia.ts';
 
 /*
- * Apoio puro do diálogo "Novo módulo": filtro da galeria, ids das cópias do usuário e o registro dos ids já abertos
- * nesta sessão. Nada aqui toca o DOM: o contador vive no módulo e os testes podem reiniciá-lo.
+ * Apoio do diálogo "Novo módulo": filtro da galeria, cópias do usuário e estado de abertura no editor. Nada aqui toca o
+ * DOM; os ids das cópias vêm de `idsFamilia.ts` (livres na sessão, no navegador e no projeto aberto).
  */
 
 export type CategoriaGaleria = 'todas' | CategoriaFamilia | 'meus' | 'partida';
@@ -98,45 +101,10 @@ export function filtrarFamilias(lista: readonly Familia[], categoria: CategoriaG
   });
 }
 
-/** Primeiro `fam_usuario_<n>` livre (n começa em 1) entre os ids já usados. */
-export function proximoIdDeUsuario(existentes: readonly string[]): string {
-  const usados = new Set(existentes);
-  let n = 1;
-  while (usados.has(`fam_usuario_${n}`)) n += 1;
-  return `fam_usuario_${n}`;
-}
-
-/** Primeiro `fam_caixaria_<n>` livre (n começa em 1) entre os ids já usados. */
-export function proximoIdDeCaixaria(existentes: readonly string[]): string {
-  const usados = new Set(existentes);
-  let n = 1;
-  while (usados.has(`fam_caixaria_${n}`)) n += 1;
-  return `fam_caixaria_${n}`;
-}
-
-const idsAbertos = new Set<string>();
-
-/** Marca um id como usado nesta sessão (cópia criada ou família aberta de arquivo). */
-export function registrarIdAberto(id: string): void {
-  idsAbertos.add(id);
-}
-
-/** Ids que o usuário já abriu nesta sessão. */
-export function idsAbertosNestaSessao(): string[] {
-  return [...idsAbertos];
-}
-
-/** Reinicia o registro da sessão (teste). */
-export function reiniciarIdsAbertos(): void {
-  idsAbertos.clear();
-}
-
 /** Cópia profunda da família com id novo (`fam_usuario_<n>`) e nome terminado em " (nova)". */
 export function criarCopiaDeFamilia(familia: Familia): Familia {
-  const id = proximoIdDeUsuario(idsAbertosNestaSessao());
-  idsAbertos.add(id);
   const copia = structuredClone(familia);
-  copia.id = id;
+  copia.id = novoIdDeUsuario();
   copia.nome = `${familia.nome} (nova)`;
   return copia;
 }

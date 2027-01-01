@@ -14,7 +14,10 @@ import {
 } from '@hestia/model';
 import type { Dict } from '../../editor/i18n.ts';
 import type { AbaTipoCriador } from './camadas.ts';
-import { criarCopiaDeFamilia, idsAbertosNestaSessao, proximoIdDeUsuario, registrarIdAberto } from './familiaNovo.ts';
+import { criarCopiaDeFamilia } from './familiaNovo.ts';
+import { novoIdDeUsuario, novoIdDeVariacao } from './idsFamilia.ts';
+
+export { proximoIdDeVariacao } from './idsFamilia.ts';
 
 /*
  * Catálogo do fluxo de entrada do criador (0.2.9): tipos de móvel, aba de cada tipo no MESMO editor, galeria filtrada e
@@ -180,12 +183,6 @@ const NOMES_PADRAO: Readonly<Record<TipoCriadorId, string>> = {
   importado: 'Modelo importado',
 };
 
-function novoId(): string {
-  const id = proximoIdDeUsuario(idsAbertosNestaSessao());
-  registrarIdAberto(id);
-  return id;
-}
-
 function comprimento(id: string, nome: string, padrao: number, min: number, max: number): Parametro {
   return { id, nome, tipo: 'comprimento', escopo: 'instancia', padrao, min, max, passo: 10, grupo: 'Dimensões' };
 }
@@ -303,7 +300,7 @@ function familiaSimples(id: TipoCriadorId, nome: string): Familia {
   return {
     formato: FAMILIA_FORMATO,
     versao: FAMILIA_VERSAO,
-    id: novoId(),
+    id: novoIdDeUsuario(),
     nome,
     categoria,
     disciplina: DISCIPLINA_DA_CATEGORIA[categoria],
@@ -340,7 +337,7 @@ function familiaCabeceira(nome: string): Familia {
   return {
     formato: FAMILIA_FORMATO,
     versao: FAMILIA_VERSAO,
-    id: novoId(),
+    id: novoIdDeUsuario(),
     nome,
     categoria: 'mobiliario',
     disciplina: DISCIPLINA_DA_CATEGORIA.mobiliario,
@@ -391,7 +388,7 @@ export function pontoDePartida(id: string, opcoes: { nome?: string; existentes?:
   if (info === undefined) throw new Error(`tipo de criador desconhecido: ${id}`);
   const nome = opcoes.nome ?? NOMES_PADRAO[info.id];
   if (info.id === 'branco') {
-    const familia = criarFamiliaCaixaria({ nome, id: novoId() });
+    const familia = criarFamiliaCaixaria({ nome, id: novoIdDeUsuario() });
     familia.criadorTipo = 'branco';
     return familia;
   }
@@ -413,18 +410,10 @@ export function copiaParaTipo(familia: Familia, id: TipoCriadorId | null): Famil
   return copia;
 }
 
-/** Id novo para uma variação salva na biblioteca do usuário (`fam_variacao_<n>`). */
-export function proximoIdDeVariacao(existentes: readonly string[]): string {
-  const usados = new Set(existentes);
-  let n = 1;
-  while (usados.has(`fam_variacao_${n}`)) n += 1;
-  return `fam_variacao_${n}`;
-}
-
-/** Cópia do móvel como variação: id novo, nome com sufixo e o mesmo tipo. */
-export function criarVariacao(familia: Familia, existentes: readonly string[]): Familia {
+/** Cópia do móvel como variação: id novo (`fam_variacao_<n>`), nome com sufixo e o mesmo tipo. */
+export function criarVariacao(familia: Familia, existentes: readonly string[] = []): Familia {
   const copia = structuredClone(familia);
-  copia.id = proximoIdDeVariacao(existentes);
+  copia.id = novoIdDeVariacao(existentes);
   copia.nome = `${familia.nome} (variação)`;
   return copia;
 }
@@ -438,12 +427,10 @@ export function familiaDeMalhaImportada(forma: Extract<FormaCorpo, { tipo: 'malh
   const L = Math.max(1, Math.round(num(forma.largura, 1000)));
   const A = Math.max(1, Math.round(num(forma.altura, 800)));
   const P = Math.max(1, Math.round(num(forma.profundidade, 600)));
-  const id = proximoIdDeUsuario([...idsAbertosNestaSessao(), ...existentes]);
-  registrarIdAberto(id);
   return {
     formato: FAMILIA_FORMATO,
     versao: FAMILIA_VERSAO,
-    id,
+    id: novoIdDeUsuario(existentes),
     nome,
     categoria: 'mobiliario',
     disciplina: DISCIPLINA_DA_CATEGORIA.mobiliario,

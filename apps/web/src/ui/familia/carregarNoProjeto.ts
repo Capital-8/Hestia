@@ -49,3 +49,13 @@ export function carregarNoProjeto(store: ProjectStore, familia: Familia, opcoes?
   }
   return { ok: true, familia: copia };
 }
+
+/** Nome sem repetir o de outra família do projeto: livre fica como está; repetido ganha " (nova)", " (nova 2)"... */
+export function nomeLivreNoProjeto(store: ProjectStore, nome: string): string {
+  const usados = new Set(Object.values(store.project.componentFamilies ?? {}).map((f) => f.nome));
+  if (!usados.has(nome)) return nome;
+  const base = nome.replace(/ \(nova(?: \d+)?\)$/, '');
+  let livre = `${base} (nova)`;
+  for (let n = 2; usados.has(livre); n += 1) livre = `${base} (nova ${n})`;
+  return livre;
+}

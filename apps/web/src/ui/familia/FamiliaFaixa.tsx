@@ -18,16 +18,16 @@ import {
   type FerramentaCamada,
 } from './camadas.ts';
 import { partesDaAba, usePartes } from './partesMovel.ts';
-import { carregarNoProjeto } from './carregarNoProjeto.ts';
+import type { ResultadoCarregamento } from './carregarNoProjeto.ts';
 import { FamiliaFaixaFormas } from './FamiliaFaixaFormas.tsx';
 import { FamiliaFaixaSistemas } from './FamiliaFaixaSistemas.tsx';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { useConferencia } from './FamiliaConferencia.tsx';
 import { armazenamentoDoNavegador, guardarModelo, lerMeusModelos, removerModelo } from './meusModelos.ts';
-import { familiaComLuzResolvida } from './familiaLuz.ts';
+import { carregarComoNova, carregarFamiliaEmEdicao } from './familiaProjeto.ts';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { chaveDoModo3d } from './modo3dRotulo.ts';
-import { resolucaoCorrente, useFamilia } from './familiaStore.ts';
+import { useFamilia } from './familiaStore.ts';
 import './familiaFaixa.css';
 
 /*
@@ -241,18 +241,16 @@ export function FamiliaFaixa(): ReactElement {
   /** Não deixa a faixa presa numa camada que a categoria esconde (cadeira/sofá/cama não têm Caixa/Interior/Fachada). */
   const camada = camadas.includes(camadaAtiva) ? camadaAtiva : camadas[0]!;
   const [mensagem, setMensagem] = useState<string | null>(null);
-  /** Recusa por id já usado no projeto por outra família: o botão Substituir repete o carregamento com `substituir`. */
-  const [substituivel, setSubstituivel] = useState(false);
-  const carregar = (substituir = false): void => {
-    const familia = familiaComLuzResolvida(useFamilia.getState().familia(), resolucaoCorrente().env);
-    const r = carregarNoProjeto(editor.store, familia, { substituir });
+  /** Recusa por id já usado no projeto por outra família: a faixa oferece Substituir ou Carregar como nova. */
+  const [conflito, setConflito] = useState(false);
+  const concluir = (r: ResultadoCarregamento): void => {
     if (!r.ok) {
       setMensagem(r.erro);
-      setSubstituivel(r.conflito !== undefined);
+      setConflito(r.conflito !== undefined);
       return;
     }
     setMensagem(null);
-    setSubstituivel(false);
+    setConflito(false);
     useUi.setState((s) => ({
       options: { ...s.options, componentFamilyId: r.familia.id, componentTypeId: null },
     }));
@@ -275,7 +273,12 @@ export function FamiliaFaixa(): ReactElement {
       {mensagem && (
         <div className="fam-msg erro" role="alert">
           {mensagem}
-          {substituivel && <button type="button" className="fam-bt fam-margem-esq" onClick={() => carregar(true)}>Substituir</button>}
+          {conflito && (
+            <>
+              <button type="button" className="fam-bt fam-margem-esq" onClick={() => concluir(carregarFamiliaEmEdicao({ substituir: true }))}>{t('famf_conflito_substituir')}</button>
+              <button type="button" className="fam-bt fam-margem-esq" title={t('famf_conflito_nova_dica')} onClick={() => concluir(carregarComoNova(t('famf_conflito_nova')))}>{t('famf_conflito_nova')}</button>
+            </>
+          )}
         </div>
       )}
       <div className="fam-camadas">
@@ -298,7 +301,7 @@ export function FamiliaFaixa(): ReactElement {
         {ferramentas.map((f, i) => (
           <span key={f.id} className="fam-ferrs-item">
             {i > 0 && ferramentas[i - 1]!.grupo !== f.grupo && <span className="fam-ferrs-sep" aria-hidden="true" />}
-            <BotaoFerramenta f={f} aoCarregar={() => carregar()} />
+            <BotaoFerramenta f={f} aoCarregar={() => concluir(carregarFamiliaEmEdicao())} />
           </span>
         ))}
         {mostrarFormas(camada, nivel) && <FamiliaFaixaFormas />}

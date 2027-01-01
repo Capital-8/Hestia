@@ -1,11 +1,12 @@
 import { componentesDaFamilia } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
-import { idsAbertosNestaSessao, proximoIdDeCaixaria, registrarIdAberto } from './familiaNovo.ts';
-import { lerMeusModelosDoNavegador } from './meusModelos.ts';
-import { useFamilia } from './familiaStore.ts';
+import { carregarNoProjeto, nomeLivreNoProjeto, type ResultadoCarregamento } from './carregarNoProjeto.ts';
+import { familiaComLuzResolvida } from './familiaLuz.ts';
+import { resolucaoCorrente, useFamilia } from './familiaStore.ts';
+import { idsDeFamiliaEmUso, proximoIdDeUsuario, registrarIdAberto } from './idsFamilia.ts';
 
 /*
- * Pontes do editor de famílias com o projeto aberto e com "Meus modelos" (para ids e avisos). Só leem o estado.
+ * Pontes do editor de famílias com o projeto aberto: avisos de uso e o carregamento da família em edição.
  */
 
 /** Quantos módulos do projeto aberto usam a família `id`. */
@@ -13,17 +14,28 @@ export function usosNoProjeto(id: string): number {
   return componentesDaFamilia(editor.store.project, id).length;
 }
 
+/** Carrega no projeto a família em edição, com o id que ela tem. */
+export function carregarFamiliaEmEdicao(opcoes?: { substituir?: boolean }): ResultadoCarregamento {
+  return carregarNoProjeto(editor.store, familiaComLuzResolvida(useFamilia.getState().familia(), resolucaoCorrente().env), opcoes);
+}
+
 /**
- * Id novo para uma caixaria, livre entre os ids da sessão, de Meus modelos, do projeto aberto e da família em edição.
- * Registra o id como usado nesta sessão.
+ * Carrega a família em edição como outra: id novo e, se o nome já existe no projeto, um sufixo. A família do projeto com o
+ * id antigo e os módulos dela ficam intactos. No editor a troca de id e nome é um passo de desfazer (`rotulo`), para os
+ * próximos carregamentos e salvamentos irem para a nova. Se o projeto recusar, o editor não muda.
  */
-export function novoIdDeCaixaria(): string {
-  const id = proximoIdDeCaixaria([
-    ...idsAbertosNestaSessao(),
-    ...lerMeusModelosDoNavegador().map((f) => f.id),
-    ...Object.keys(editor.store.project.componentFamilies ?? {}),
-    useFamilia.getState().familia().id,
-  ]);
+export function carregarComoNova(rotulo: string): ResultadoCarregamento {
+  const estado = useFamilia.getState();
+  const id = proximoIdDeUsuario(idsDeFamiliaEmUso());
+  const nome = nomeLivreNoProjeto(editor.store, estado.familia().nome);
+  const familia = familiaComLuzResolvida(estado.familia(), resolucaoCorrente().env);
+  const r = carregarNoProjeto(editor.store, { ...familia, id, nome });
+  if (!r.ok) return r;
   registrarIdAberto(id);
-  return id;
+  estado.executar(rotulo, (f) => {
+    f.id = id;
+    f.nome = nome;
+    return null;
+  });
+  return r;
 }
