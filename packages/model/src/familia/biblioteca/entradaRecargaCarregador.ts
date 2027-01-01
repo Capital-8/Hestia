@@ -183,14 +183,19 @@ const cabo = (id: string, pontos: Ponto3[], quando: string): Corpo => corpoLivre
   tipo: 'varredura', perfil: { tipo: 'circulo', diametro: 'dCabo', segmentos: '12' }, caminho: { suave: true, pontos, segmentosPorCurva: '6' },
 }, ['0', '0', '0'], PRETO, undefined, { quando });
 
+/** Subida da última volta ao conector: um arco só (Bézier), que sai vertical da volta e chega no eixo da empunhadura. */
+const subida: Ponto3[] = [0.17, 0.34, 0.5, 0.66, 0.82].map((t) => {
+  const [deVolta, puxaVolta, puxaConector] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t)];
+  const [a, b, c, d] = [deVolta + puxaVolta, puxaVolta, puxaConector, t ** 3].map((v) => v.toFixed(4)); // units-ok: pesos da curva, dado fixo
+  const [volta, alvo, fim] = [naVolta(900), noConector(-202, 279), noConector(-92, 169)];
+  return [0, 1, 2].map((e) => `(${volta[e]}) * ${a} + (${alvo[e]}) * ${c} + (${fim[e]}) * ${d}${e === 2 ? ` + ${R} * ${b}` : ''}`) as Ponto3;
+});
+
 const corposCabo = (): Corpo[] => [
   // Duas voltas e meia: sobe pela esquerda até o conector guardado no suporte.
   cabo('caboGuardado', [
     ...SAIDA, ...arco(900),
-    [`${CX} - ${R} * 0.985`, 'yF - 64', `${ZC} + ${R} * 0.36`],
-    [`${CX} - ${R} * 0.86`, '(yF - 64) * 0.65 + (yCon - 190) * 0.35', `${ZC} + ${R} * 0.84`],
-    [`${CX} - ${R} * 0.55`, 'yCon - 168', 'zCon - 222'],
-    [`${CX} - ${R} * 0.18`, 'yCon - 200', 'zCon - 158'],
+    ...subida,
     noConector(-100, 177), noConector(-92, 169),
   ], GUARDADO),
   // Quase três voltas: passa por cima do gancho, e o conector pende à direita, com a empunhadura na vertical do cabo.
