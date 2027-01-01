@@ -27,7 +27,7 @@ import { menuDaPeca } from './familiaMenuPeca.ts';
 import { menuDaPecaCriador } from './criadorMenuPeca.ts';
 import { criarVariacao } from './criadorMoveis.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
-import { armazenamentoDoNavegador, guardarModelo, lerMeusModelos, removerModelo } from './meusModelos.ts';
+import { armazenamentoDoNavegador, guardarModelo, removerModelo } from './meusModelos.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import { liberarVisualizadorFamilia, obterVisualizadorFamilia } from './visualizadorCompartilhado.ts';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
@@ -357,7 +357,7 @@ export function Familia3D({
       aviso.mostrar(t('cr_variacao_erro'), () => undefined, 5000);
       return;
     }
-    const variacao = criarVariacao(familia, lerMeusModelos(storage).map((f) => f.id));
+    const variacao = criarVariacao(familia);
     guardarModelo(storage, variacao);
     aviso.mostrar(t('cr_variacao_salva', { nome: variacao.nome }), () => { removerModelo(storage, variacao.id); }, 8000);
   };

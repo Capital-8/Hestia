@@ -60,11 +60,11 @@ const PECAS_ESPELHEIRA: Peca[] = [
   placaX('latD', 'Lateral direita', 'lateral', 'L - esp', YC, 'zB', `P - ${YC}`, 'H', 'esp', 'corpo', F),
   chapaZ('base', 'Base', 'base', 'esp', YC, 'zB', 'L - 2 * esp', `P - ${YC}`, 'esp', 'corpo', F_DEITADA),
   chapaZ('topo', 'Topo', 'topo', 'esp', YC, 'zB + H - esp', 'L - 2 * esp', `P - ${YC}`, 'esp', 'corpo', F_DEITADA),
-  placaY('fundo', 'Fundo', 'fundo', 'esp', 'P - 6', 'zB + esp', 'L - 2 * esp', 'H - 2 * esp', '6', 'mat_fundo'),
+  placaY('fundo', 'Fundo', 'fundo', 'esp', 'P - 6', 'zB + esp', 'L - 2 * esp', 'H - 2 * esp', '6', 'mat_fundo', { chapa: 'mdf6' }),
   placaX('divisoria', 'Divisória das portas', 'lateral', '2 * wP - esp / 2', YC, 'zB + esp', `P - ${YC + 6}`, 'H - 2 * esp', 'esp', 'corpo', { ...F, quando: TRES }),
   placaX('divNicho', 'Divisória do nicho', 'lateral', 'W - esp', YC, 'zB + esp', `P - ${YC + 6}`, 'H - 2 * esp', 'esp', 'corpo', { ...F, quando: 'nicho' }),
   ...prateleiras(),
-  placaY('porta', 'Porta', 'porta', '(i - 1) * wP + 2', '3', 'zFixacao', 'wP - 4', 'A', '15', 'corpo', { ...F4, repetir: 'nPortas' }),
+  placaY('porta', 'Porta', 'porta', '(i - 1) * wP + 2', '3', 'zFixacao', 'wP - 4', 'A', '15', 'corpo', { ...F4, chapa: 'mdf15', repetir: 'nPortas' }),
   placaY('espelho', 'Espelho colado de 3 mm', 'painel', '(i - 1) * wP + 3', '0', 'zFixacao + 1', 'wP - 6', 'A - 2', '3', ESPELHO, { repetir: 'nPortas' }),
   bloco('perfilLed', 'Perfil de LED sob a base', '30', YC + 12, 'zB - 9', 'L - 60', '18', '9', 'comp_difusor_branco', { quando: 'led' }),
 ];

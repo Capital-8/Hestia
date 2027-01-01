@@ -23,6 +23,8 @@ export * from './caixariaPes.ts';
 export * from './caixariaNormalizar.ts';
 export * from './caixariaOperacoes.ts';
 export * from './caixariaAcabamento.ts';
+export { chapaDaEspessura, materialSaiDeChapa } from './caixariaChapas.ts';
+export * from './caixariaChapasAtualizar.ts';
 export * from './caixariaResolver.ts';
 export * from './medidasFinais.ts';
 export * from './alcasFamilia.ts';

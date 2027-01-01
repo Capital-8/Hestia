@@ -2,6 +2,7 @@ import {
   LIMITES,
   PARAMETROS_PADRAO,
   adicionarParametro,
+  atualizarChapasDoMaterial,
   excluirParametro,
   renomearParametro,
   usosDoNome,
@@ -163,6 +164,7 @@ function LinhaParametro({ familia, param, env, registrar, opcoesAbertas, alterna
     const alvo = f.parametros.find((x) => x?.id === param.id);
     if (alvo === undefined) return 'parâmetro não existe';
     alvo.padrao = valor;
+    atualizarChapasDoMaterial(f, param.id);
     return null;
   }));
 

@@ -13,10 +13,10 @@ export const ACAB_CORPO = 'acabCorpo';
 export const ACAB_PORTA = 'acabPorta';
 export const ACAB_PUXADOR = 'acabPuxador';
 
-/** Material da chapa na lista de corte e acabamento dela no 3D. */
-export interface Acabada { corte: string; visual: string }
+/** Material da chapa na lista de corte, acabamento dela no 3D e, quando o material não é um parâmetro de chapa, a chapa de onde sai o corte. */
+export interface Acabada { corte: string; visual: string; chapa?: string }
 export const DO_CORPO: Acabada = { corte: 'corpo', visual: ACAB_CORPO };
-export const DA_FRENTE: Acabada = { corte: 'mat_porta', visual: ACAB_PORTA };
+export const DA_FRENTE: Acabada = { corte: 'mat_porta', visual: ACAB_PORTA, chapa: 'mdf18' };
 
 const lista = (padrao: string, nome: string): ReadonlyArray<readonly [string, string]> =>
   [[padrao, nome], ...ACABAMENTOS_MOVEIS.map((a): readonly [string, string] => [a.id, a.nome])];
@@ -40,7 +40,7 @@ export function painel(id: string, nome: string, esp: Espessura, [x, y, z]: read
   });
   const corpo: Corpo = { ...p.corpo, material: m.visual };
   return {
-    peca: { ...p.peca, veio, ...(fita === undefined ? {} : { fita }), ...(usinagens === undefined ? {} : { usinagens }) },
+    peca: { ...p.peca, veio, ...(m.chapa === undefined ? {} : { chapa: m.chapa }), ...(fita === undefined ? {} : { fita }), ...(usinagens === undefined ? {} : { usinagens }) },
     corpo: emPe ? veioEmPe(corpo) : corpo,
   };
 }

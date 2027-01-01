@@ -13,7 +13,7 @@ const PECAS_CAIXA = (comPrateleiras: boolean): Peca[] => [
   { id: 'latD', nome: 'Lateral direita', papel: 'lateral', eixo: 'x', origem: ['L - esp', '0', 'zFixacao'], tamanho: ['P', 'A'], espessura: 'esp', material: 'corpo', fita: { o: FITA, s: FITA }, veio: 'b' },
   { id: 'base', nome: 'Base', papel: 'base', eixo: 'z', origem: ['esp', '0', 'zFixacao'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
   { id: 'topo', nome: 'Topo', papel: 'topo', eixo: 'z', origem: ['esp', '0', 'zFixacao + A - esp'], tamanho: ['L - 2 * esp', 'P'], espessura: 'esp', material: 'corpo', fita: { s: FITA }, veio: 'a' },
-  { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'y', origem: ['esp', 'P - 6', 'zFixacao + esp'], tamanho: ['L - 2 * esp', 'A - 2 * esp'], espessura: '6', material: 'mat_fundo', veio: 'livre' },
+  { id: 'fundo', nome: 'Fundo', papel: 'fundo', eixo: 'y', origem: ['esp', 'P - 6', 'zFixacao + esp'], tamanho: ['L - 2 * esp', 'A - 2 * esp'], espessura: '6', material: 'mat_fundo', chapa: 'mdf6', veio: 'livre' },
   ...(comPrateleiras
     ? [{
         id: 'prateleira',
@@ -39,6 +39,7 @@ const PECAS_CAIXA = (comPrateleiras: boolean): Peca[] => [
     tamanho: ['L / nPortas - 4', 'A - 4'],
     espessura: '18',
     material: 'mat_porta',
+    chapa: 'mdf18',
     fita: { n: FITA, s: FITA, l: FITA, o: FITA },
     veio: 'b',
     repetir: 'nPortas',
@@ -113,6 +114,7 @@ const PECAS_BASCULANTE: Peca[] = [
     tamanho: ['L - 4', 'A - 4'],
     espessura: '18',
     material: 'mat_porta',
+    chapa: 'mdf18',
     fita: { n: FITA, s: FITA, l: FITA, o: FITA },
     veio: 'b',
   },

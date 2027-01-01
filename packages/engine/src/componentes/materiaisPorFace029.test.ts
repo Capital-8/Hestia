@@ -24,7 +24,9 @@ describe('resolução: chapa e aparência separadas', () => {
     const r = resolverFamilia(FAMILIA_ARMARIO);
     const lat = r.pecas.find((p) => p.id === 'latE')!;
     expect([lat.material, lat.chapa]).toEqual(['mdf18', 'mdf18']);
-    const porta = r.pecas.find((p) => p.id === 'porta')!;
+    // Cópia salva antes de a porta da biblioteca ganhar chapa: continua sem ela.
+    const salva = { ...FAMILIA_ARMARIO, pecas: FAMILIA_ARMARIO.pecas.map((p) => (p.id === 'porta' ? { ...p, chapa: undefined } : p)) };
+    const porta = resolverFamilia(salva).pecas.find((p) => p.id === 'porta')!;
     expect([porta.material, porta.chapa]).toEqual(['mat_porta', null]);
   });
 
@@ -76,7 +78,8 @@ describe('lista e plano de chapa continuam pela produção', () => {
     expect([lat.material, lat.chapa]).toEqual(['comp_carvalho', 'mdf18']);
     const linhas = listaDePecas(r.pecas);
     const plano = planoDeChapas(linhas, CATALOGO_PADRAO);
-    expect(plano.porChapa.map((c) => c.chapaId)).toEqual(['mdf18']);
+    // O fundo também é chapa (6 mm), além do corpo.
+    expect(plano.porChapa.map((c) => c.chapaId)).toEqual(['mdf6', 'mdf18']);
     expect(plano.porChapa[0]!.pecas.length).toBeGreaterThan(0);
     expect(plano.porChapa[0]!.plano.chapas.length).toBeGreaterThan(0);
   });

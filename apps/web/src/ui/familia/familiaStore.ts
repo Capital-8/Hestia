@@ -34,6 +34,7 @@ import { idsSelecionados, mostrarNaLista, ocultarNaLista, ocultasValidas, outras
 import { useAvisoPeca } from './familiaPecaAviso.ts';
 import { registrarRecenteNoNavegador } from './criadorRecentes.ts';
 import { armazenamentoDoNavegador } from './meusModelos.ts';
+import { definirFonteDeIds } from './idsFamilia.ts';
 
 /**
  * Estado do editor de famílias. Fica FORA do projeto: abrir ou ocultar a aba não mexe no projeto aberto, e a família em
@@ -563,6 +564,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     },
   };
 });
+
+// Uma peça nova não pode nascer com o id de uma família do projeto aberto nem com o da que está em edição.
+definirFonteDeIds('editor', () => [...Object.keys(editor.store.project.componentFamilies ?? {}), useFamilia.getState().historico.atual.id]);
 
 interface CacheResolucao {
   versao: number;

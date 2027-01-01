@@ -38,7 +38,7 @@ import {
   removerItemDoNavegador,
   type MapaConferencias,
 } from './familiaCatalogoMep.ts';
-import { idsAbertosNestaSessao, proximoIdDeUsuario, registrarIdAberto } from './familiaNovo.ts';
+import { idsDeFamiliaEmUso, proximoIdDeUsuario, registrarIdAberto } from './idsFamilia.ts';
 import { useFamilia } from './familiaStore.ts';
 import { armazenamentoDoNavegador, baixarTexto, mesclarMeusModelos } from './meusModelos.ts';
 import './familiaCatalogo.css';
@@ -198,7 +198,7 @@ export function FamiliaCatalogoMep(): ReactElement {
 
   const criarFamilia = (): void => {
     if (!item) return;
-    const id = proximoIdDeUsuario(idsAbertosNestaSessao());
+    const id = proximoIdDeUsuario(idsDeFamiliaEmUso());
     const nome = nomeFamilia.trim() === '' ? `${def?.rotulo ?? 'Peça'} — ${item.nome}` : nomeFamilia.trim();
     const r = familiaDoItem(item, { receita, id, nome, dominio, ...(material === '' ? {} : { material }) });
     if (!r.ok) return dizer(r.erros.join(' '), true);

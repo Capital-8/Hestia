@@ -20,8 +20,8 @@ import {
 
 const M = MAD_BASE;
 const DA_GAVETA: Acabada = { corte: 'gavetaChapa', visual: 'comp_branco' };
-const FUNDO: Acabada = { corte: 'mat_fundo', visual: 'acabCorpo' };
-const FUNDO_GAVETA: Acabada = { corte: 'mat_fundo', visual: 'comp_branco' };
+const FUNDO: Acabada = { corte: 'mat_fundo', visual: 'acabCorpo', chapa: 'mdf6' };
+const FUNDO_GAVETA: Acabada = { corte: 'mat_fundo', visual: 'comp_branco', chapa: 'mdf6' };
 const RODAPE: Acabada = { corte: 'corpo', visual: 'comp_rodape' };
 /** Peça que não aparece com o móvel fechado: quina viva no 3D. */
 const OCULTA = { raio: '0', aresta: '0' };
@@ -73,11 +73,14 @@ const pes = ([['peD1', 'Pé direito frontal', '40'], ['peD2', 'Pé direito trase
 }));
 /** Vão livre entre o gaveteiro e os pés. */
 const VAO = 'L - 40 - eP - xG - gW';
+const fundoDaMesa = madeira('modest', 'Painel de fundo da mesa', 'y', 'xG + gW', 'P - 49 - eP / 2', 'hB * 0.45', VAO, '18', 'hB * 0.55', M, { papel: 'fundo', raio: '2', aresta: '1.5', espiga: { eixo: 'x', mm: 8 } });
+/** Painel que trava os dois lados: chapa de 18 mm com fita na borda de baixo, a única à vista. */
+const painelDeFundo: PecaDeMadeira = { ...fundoDaMesa, peca: { ...fundoDaMesa.peca, chapa: 'mdf18', fita: { s: FITA_PVC } } };
 const quadro: PecaDeMadeira[] = [
   ...pes,
   madeira('saiaF', 'Saia da frente (vão das pernas)', 'y', 'xG + gW', '46', 'hB - 50', VAO, '22', '50', M, { raio: '2', aresta: '1.5', espiga: { eixo: 'x', mm: 3 } }),
   madeira('saiaD', 'Saia lateral direita', 'x', 'L - 68', '40 + eP', 'hB - 80', '22', 'P - 80 - 2 * eP', '80', M, { raio: '2', aresta: '1.5', espiga: { eixo: 'y', mm: 4 } }),
-  madeira('modest', 'Painel de fundo da mesa', 'y', 'xG + gW', 'P - 49 - eP / 2', 'hB * 0.45', VAO, '18', 'hB * 0.55', M, { papel: 'fundo', raio: '2', aresta: '1.5', espiga: { eixo: 'x', mm: 8 } }),
+  painelDeFundo,
 ];
 
 const partes = [...caixa, ...gavetas, ...quadro];

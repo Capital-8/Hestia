@@ -17,7 +17,7 @@ import { bloco, chapa, chapaZ, comprimento, derivado, enumerado, FITA_PVC, fitaD
  */
 
 const M = MAD_BASE;
-const FUNDO: Acabada = { corte: 'mat_fundo', visual: 'comp_fundo' };
+const FUNDO: Acabada = { corte: 'mat_fundo', visual: 'comp_fundo', chapa: 'mdf6' };
 const EM_PE = { veio: 'b' as const, emPe: true };
 /** Largura interna da caixa e topo dela. */
 const LI = 'L - 2 * xC - 2 * esp';
