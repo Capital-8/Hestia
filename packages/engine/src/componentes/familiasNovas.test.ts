@@ -147,6 +147,8 @@ const CAIXAS: ReadonlyArray<readonly [string, string | undefined, Record<string,
   ['fam_closet_gaveteiro', undefined, {}, 0.6, 0.5, 0.9],
   ['fam_adega_sob_bancada', undefined, {}, 0.6, 0.55, 0.82, 0.03],
   ['fam_adega_coluna', undefined, {}, 0.6, 0.55, 1.8, 0.03],
+  ['fam_depurador', undefined, {}, 0.6, 0.48, 0.085],
+  ['fam_secadora', undefined, {}, 0.6, 0.655, 0.85],
 ];
 
 describe('famílias novas: caixa total nominal (± 1 mm)', () => {
@@ -273,7 +275,7 @@ describe('famílias novas: categorias da paleta', () => {
     // 16 = 11 de antes + 5 de exemplo por disciplina (ficha 3.4b: tomada, interruptor, luminária, quadro e difusor).
     // Mais 2 espreguiçadeiras; mais a churrasqueira e 2 adegas; mais o box de vidro.
     expect(cont.mobiliario).toBe(32);
-    expect(cont.equipamento).toBe(19);
+    expect(cont.equipamento).toBe(21);
     // 10 = 7 de antes + 3 de exemplo por disciplina (ficha 3.4b: vaso sanitário, lavatório e ralo).
     expect(cont.loucas).toBe(11);
   });

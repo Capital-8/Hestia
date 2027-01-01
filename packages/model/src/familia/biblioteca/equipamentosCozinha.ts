@@ -1,5 +1,10 @@
 import type { Familia } from '../tipos.ts';
 import { bloco, comprimento, contornoOctogono, derivado, enumerado, inteiro, nova, placaY } from './novosApoio.ts';
+import { corposCooktop, corposFogao, simbolosCooktop, simbolosFogao } from './eletroCoccao.ts';
+import { corposFornoEmbutido, simbolosFornoEmbutido } from './eletroFornoCoifa.ts';
+import { acabamentoEletro, comForma, INOX } from './eletroFormas.ts';
+import { corposGeladeira, corposLavaLoucas, corposMicroondas, simbolosGeladeira, simbolosLavaLoucas, simbolosMicroondas } from './eletroFrio.ts';
+import { corposMaquinaLavar, simbolosMaquinaLavar } from './eletroLavanderia.ts';
 
 /*
  * Equipamentos de cozinha e lavanderia da Biblioteca: geladeira (1 e 2 portas), fogão de 4 bocas, cooktop, forno embutido,
@@ -14,7 +19,7 @@ const PR = 'mat_preto';
 const VI = 'mat_vidro';
 const CAVILHA = { id: 'pe', nome: 'Pé regulável', quantidade: '4' };
 
-export const FAMILIA_GELADEIRA: Familia = nova({
+export const FAMILIA_GELADEIRA: Familia = comForma(nova({
   id: 'fam_geladeira',
   nome: 'Geladeira',
   categoria: 'equipamento',
@@ -26,6 +31,7 @@ export const FAMILIA_GELADEIRA: Familia = nova({
     comprimento('P', 'Profundidade', 700, 600, 800),
     enumerado('portas', 'Portas', 'duas', [['uma', '1 porta'], ['duas', '2 portas (duplex)']]),
     derivado('fz', 'Altura da porta do freezer', 'A * 0.3'),
+    acabamentoEletro(),
   ],
   pecas: [
     bloco('corpo', 'Corpo', '0', '40', '0', 'L', 'P - 40', 'A', EL),
@@ -44,9 +50,9 @@ export const FAMILIA_GELADEIRA: Familia = nova({
     { id: 'duplex_grande', nome: 'Geladeira duplex grande (0,80 × 0,75 × 1,85 m)', valores: { L: 800, P: 750, A: 1850, portas: 'duas' } },
   ],
   tipoPadrao: 'duplex',
-});
+}), corposGeladeira(), simbolosGeladeira());
 
-export const FAMILIA_FOGAO: Familia = nova({
+export const FAMILIA_FOGAO: Familia = comForma(nova({
   id: 'fam_fogao',
   nome: 'Fogão 4 bocas',
   categoria: 'equipamento',
@@ -56,6 +62,7 @@ export const FAMILIA_FOGAO: Familia = nova({
     comprimento('L', 'Largura', 500, 480, 900),
     comprimento('A', 'Altura', 880, 850, 950),
     comprimento('P', 'Profundidade', 600, 550, 700),
+    acabamentoEletro(),
   ],
   pecas: [
     bloco('pe1', 'Pé frontal esquerdo', '20', '30', '0', '40', '40', '50', IN),
@@ -77,9 +84,9 @@ export const FAMILIA_FOGAO: Familia = nova({
     { id: 'fogao76', nome: 'Fogão 0,76 m (760 × 650 × 900)', valores: { L: 760, P: 650, A: 900 } },
   ],
   tipoPadrao: 'fogao50',
-});
+}), corposFogao(), simbolosFogao());
 
-export const FAMILIA_COOKTOP: Familia = nova({
+export const FAMILIA_COOKTOP: Familia = comForma(nova({
   id: 'fam_cooktop',
   nome: 'Cooktop',
   categoria: 'equipamento',
@@ -104,9 +111,9 @@ export const FAMILIA_COOKTOP: Familia = nova({
     { id: 'cooktop2', nome: 'Cooktop 2 bocas (360 × 510)', valores: { L: 360, P: 510, bocas: 2 } },
   ],
   tipoPadrao: 'cooktop4',
-});
+}), corposCooktop(), simbolosCooktop());
 
-export const FAMILIA_FORNO_EMBUTIDO: Familia = nova({
+export const FAMILIA_FORNO_EMBUTIDO: Familia = comForma(nova({
   id: 'fam_forno_embutido',
   nome: 'Forno embutido',
   categoria: 'equipamento',
@@ -116,6 +123,7 @@ export const FAMILIA_FORNO_EMBUTIDO: Familia = nova({
     comprimento('L', 'Largura', 595, 560, 600, 5),
     comprimento('A', 'Altura', 595, 450, 600, 5),
     comprimento('P', 'Profundidade', 550, 500, 600),
+    acabamentoEletro(INOX),
   ],
   pecas: [
     bloco('corpo', 'Corpo', '0', '20', '0', 'L', 'P - 20', 'A', IN),
@@ -130,9 +138,9 @@ export const FAMILIA_FORNO_EMBUTIDO: Familia = nova({
     { id: 'forno45', nome: 'Forno compacto 45 cm (595 × 550 × 455)', valores: { L: 595, P: 550, A: 455 } },
   ],
   tipoPadrao: 'forno60',
-});
+}), corposFornoEmbutido(), simbolosFornoEmbutido());
 
-export const FAMILIA_MICROONDAS: Familia = nova({
+export const FAMILIA_MICROONDAS: Familia = comForma(nova({
   id: 'fam_microondas',
   nome: 'Micro-ondas',
   categoria: 'equipamento',
@@ -142,6 +150,7 @@ export const FAMILIA_MICROONDAS: Familia = nova({
     comprimento('L', 'Largura', 520, 400, 600),
     comprimento('A', 'Altura', 300, 250, 400),
     comprimento('P', 'Profundidade', 400, 300, 500),
+    acabamentoEletro(INOX),
   ],
   pecas: [
     bloco('corpo', 'Corpo', '0', '30', '0', 'L', 'P - 30', 'A', IN),
@@ -157,19 +166,20 @@ export const FAMILIA_MICROONDAS: Familia = nova({
     { id: 'micro_embutir', nome: 'Micro-ondas de embutir (595 × 450 × 390)', valores: { L: 595, P: 450, A: 390 } },
   ],
   tipoPadrao: 'micro30',
-});
+}), corposMicroondas(), simbolosMicroondas());
 
 function frontal(id: string, nome: string, descricao: string, lavar: boolean): Familia {
-  return nova({
+  const f = nova({
     id,
     nome,
     categoria: 'equipamento',
-  ifc: { classe: 'IFCELECTRICAPPLIANCE' },
+    ifc: { classe: 'IFCELECTRICAPPLIANCE' },
     descricao,
     parametros: [
       comprimento('L', 'Largura', 600, 450, 700),
       comprimento('A', 'Altura', 850, 800, 900),
       comprimento('P', 'Profundidade', 600, 500, 700),
+      acabamentoEletro(),
     ],
     pecas: [
       bloco('corpo', 'Corpo', '0', '40', '0', 'L', 'P - 40', 'A', EL),
@@ -192,10 +202,11 @@ function frontal(id: string, nome: string, descricao: string, lavar: boolean): F
       ],
     tipoPadrao: lavar ? 'lavar8' : 'lava60',
   });
+  return lavar ? comForma(f, corposMaquinaLavar(), simbolosMaquinaLavar()) : comForma(f, corposLavaLoucas(), simbolosLavaLoucas());
 }
 
 export const FAMILIA_LAVA_LOUCAS: Familia = frontal('fam_lava_loucas', 'Lava-louças', 'Lava-louças de embutir ou de piso com porta frontal, puxador, painel de comandos e botão. Nominal 0,60 × 0,60 × 0,85 m.', false);
-export const FAMILIA_MAQUINA_LAVAR: Familia = frontal('fam_maquina_lavar', 'Máquina de lavar roupa', 'Máquina de lavar de carga frontal com porta, visor de vidro octogonal (sem curva verdadeira), painel e botão. Nominal 0,60 × 0,60 × 0,85 m.', true);
+export const FAMILIA_MAQUINA_LAVAR: Familia = frontal('fam_maquina_lavar', 'Máquina de lavar roupa', 'Máquina de lavar de carga frontal: gabinete de chapa, porta redonda com vidro em cúpula, tambor, gaveta de sabão e painel com seletor. Nominal 0,60 × 0,60 × 0,85 m.', true);
 
 export const EQUIPAMENTOS_COZINHA: Familia[] = [
   FAMILIA_GELADEIRA, FAMILIA_FOGAO, FAMILIA_COOKTOP, FAMILIA_FORNO_EMBUTIDO, FAMILIA_MICROONDAS, FAMILIA_LAVA_LOUCAS, FAMILIA_MAQUINA_LAVAR,

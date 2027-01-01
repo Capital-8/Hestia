@@ -31,7 +31,7 @@ const REPRESENTANTES = [
   { familiaId: 'fam_armario_baixo', categoria: 'marcenaria', grupos: ['comp_corpo', 'comp_fundo', 'comp_porta', 'comp_rodape', 'comp_tampo'] },
   { familiaId: 'fam_comoda', categoria: 'mobiliario', grupos: ['comp_aluminio', 'comp_corpo', 'comp_fundo', 'comp_porta', 'comp_rodape', 'comp_tampo'] },
   { familiaId: 'fam_cuba_inox', categoria: 'loucas', grupos: ['comp_aco', 'comp_cromado'] },
-  { familiaId: 'fam_geladeira', categoria: 'equipamento', grupos: ['comp_aluminio', 'comp_branco', 'comp_grafite'] },
+  { familiaId: 'fam_geladeira', categoria: 'equipamento', grupos: ['comp_aco_galv', 'comp_aco_preto_fosco', 'comp_branco', 'comp_inox_escovado', 'comp_preto_fosco', 'comp_pvc_branco', 'comp_pvc_cinza'] },
   { familiaId: 'fam_modulo_branco', categoria: 'generico', grupos: ['comp_corpo', 'comp_fundo'] },
   { familiaId: 'fam_luz_spot_embutir', categoria: 'luminaria', grupos: ['comp_aluminio', 'comp_vidro_incolor~lum_ffb96e_18.00'] },
 ] as const;
@@ -151,8 +151,8 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
         expect(ids.has(g.materialId!), `${e.id} → ${g.materialId}`).toBe(true);
       }
     }
-    // 5 + 6 + 2 + 3 + 2 + 2 grupos (cuba inox realista: aço + válvula cromada, 0.2.9) dos representantes (nada a mais: sem móveis importados no projeto).
-    expect(grupos).toBe(20);
+    // 5 + 6 + 2 + 7 + 2 + 2 grupos (cuba inox realista: aço + válvula cromada, 0.2.9; geladeira com junta, grelha e puxador) dos representantes (nada a mais: sem móveis importados no projeto).
+    expect(grupos).toBe(24);
   });
 
   it('família/peça ⇒ cor literal no material do grupo (armário baixo, uma cor por papel)', () => {
@@ -182,7 +182,8 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
       comp_tampo: { color: '#e9e5dc', gloss: 0.76, opacity: 1 },
       comp_aluminio: { color: '#b9bec4', gloss: 0.72, opacity: 1 },
       comp_branco: { color: '#f4f4f1', gloss: 0.64, opacity: 1 },
-      comp_grafite: { color: '#3c4046', gloss: 0.52, opacity: 1 },
+      // plástico preto dos pés da geladeira (rugosidade 0.81 ⇒ 1 - 0.81 em ponto flutuante binário)
+      comp_preto_fosco: { color: '#2b2e33', gloss: 1 - 0.81, opacity: 1 },
     };
     for (const [id, esperado] of Object.entries(cores)) {
       const m = material(c, id);

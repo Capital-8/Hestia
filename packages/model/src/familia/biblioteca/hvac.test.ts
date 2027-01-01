@@ -22,6 +22,7 @@ const IDS = [
   'fam_difusor_redondo',
   'fam_grelha',
   'fam_split_evaporadora',
+  'fam_split_condensadora',
 ];
 
 /** Ambiente de um tipo: valores do tipo (ou padrão), com as fórmulas derivadas calculadas até estabilizar. */
@@ -120,10 +121,11 @@ const TAMANHO_ESPERADO: Record<string, (env: Env) => number> = {
   fam_difusor_redondo: (env) => L(env) - 2 * E(env),
   fam_grelha: (env) => L(env) - 2 * E(env),
   fam_split_evaporadora: (env) => numero('6.35', env),
+  fam_split_condensadora: (env) => numero('6.35', env),
 };
 
 describe('HVAC: cadastro e validação (ficha F8)', () => {
-  it('são nove famílias com os ids da ficha, na ordem', () => {
+  it('são dez famílias com os ids da ficha, na ordem', () => {
     expect(HVAC.map((f) => f.id)).toEqual(IDS);
   });
 
