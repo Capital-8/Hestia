@@ -97,9 +97,10 @@ Use `ferramentas/bateria-em-partes.sh`. Ela demora e, com a máquina cheia, test
 falharem e compare com a `main` antes de concluir que algo quebrou. Os testes de estresse regravam
 `docs/familias-parametricas/ESTRESSE-ELETRICA.md`; desfaça essa mudança antes de gravar.
 
-## Modelos novos das três frentes, por id
+## Modelos novos das quatro frentes, por id
 
-O arquivo é o que define a família, em `packages/model/src/familia/biblioteca/` do ramo indicado.
+O arquivo é o que define a família, em `packages/model/src/familia/biblioteca/`. Todos estão em
+`feat/biblioteca-completa`.
 
 ### `feat/faltantes-banho-cozinha`
 
@@ -147,3 +148,15 @@ O arquivo é o que define a família, em `packages/model/src/familia/biblioteca/
 | `fam_placa_fotovoltaica` | `coberturaFotovoltaico.ts` |
 | `fam_videoporteiro_externo` | `entradaRecargaPortaria.ts` |
 | `fam_videoporteiro_interno` | `entradaRecargaPortaria.ts` |
+
+### `feat/faltantes-externo-escala`
+
+| Id | Arquivo |
+| --- | --- |
+| `fam_carro_compacto`, `fam_carro_seda`, `fam_carro_utilitario` | `carros.ts` |
+| `fam_moto`, `fam_scooter` | `moto.ts` |
+| `fam_bicicleta` | `bicicleta.ts` |
+| `fam_pessoa_homem`, `fam_pessoa_mulher`, `fam_pessoa_crianca` | `pessoas.ts` |
+| `fam_pergolado` | `pergolado.ts` |
+| `fam_ombrelone` | `ombrelone.ts` |
+| `fam_ombrelone_lateral` | `ombreloneLateral.ts` |

@@ -12,11 +12,12 @@ documentação.
 | Ramo | Commit | O que tem | Situação |
 | --- | --- | --- | --- |
 | `main` | `130bc6684` | Hestia 0.3.0, 467 modelos | Não mudou |
-| `feat/biblioteca-integrada` | `72808fccd` | Os quatro lotes de peças refeitas e as correções do criador, 478 modelos | Pronto e testado inteiro |
-| `feat/faltantes-banho-cozinha` | `bfe3c7f4e` | 16 modelos novos de banheiro, cozinha e lavanderia | Pronto, falta juntar |
-| `feat/faltantes-quartos-sala` | `0c77652fd` | 7 modelos novos de quarto, sala e escritório | Pronto, falta juntar |
-| `feat/faltantes-cobertura-entrada` | `36cdbd4d6` | 9 modelos novos de cobertura e entrada | Pronto, falta juntar |
-| `feat/faltantes-externo-escala` | em andamento | Veículos, pessoas e quintal | Incompleto; ver "O que falta" |
+| **`feat/biblioteca-completa`** | `45fbc6d5c` | **Tudo junto: os quatro lotes, as correções do criador e as quatro frentes, 522 modelos** | Compila; bateria completa em andamento |
+| `feat/biblioteca-integrada` | `72808fccd` | Os quatro lotes de peças refeitas e as correções do criador, 478 modelos | Já está dentro do de cima |
+| `feat/faltantes-banho-cozinha` | `bfe3c7f4e` | 16 modelos novos de banheiro, cozinha e lavanderia | Já está dentro de `feat/biblioteca-completa` |
+| `feat/faltantes-quartos-sala` | `0c77652fd` | 7 modelos novos de quarto, sala e escritório | Já está dentro de `feat/biblioteca-completa` |
+| `feat/faltantes-cobertura-entrada` | `36cdbd4d6` | 9 modelos novos de cobertura e entrada | Já está dentro de `feat/biblioteca-completa` |
+| `feat/faltantes-externo-escala` | `578604fe3` | 12 modelos novos: carros, moto, scooter, bicicleta, pessoas, pergolado e ombrelones | Já está dentro de `feat/biblioteca-completa` |
 | `proposta/criador-avancado` | `b80a8a2c7` | Proposta do modo Avançado do criador e protótipo que roda no navegador, em `docs/propostas/criador-avancado` | Proposta, para avaliar |
 
 Os ramos `feat/biblioteca-realista`, `-cozinha-lavanderia`, `-banheiro`, `-marcenaria` e `feat/criador-correcoes` já estão dentro
@@ -25,13 +26,13 @@ de `feat/biblioteca-integrada`. Servem só de histórico.
 ## O que esta pasta tem
 
 - `estudos/`: os sete estudos, em texto completo.
-- `imagens/`: 72 imagens, todas geradas pelo nosso próprio traçador a partir das peças do Hestia.
-  - `lotes/`: antes e depois dos quatro lotes e as peças novas das três frentes.
+- `imagens/`: 94 imagens, todas geradas pelo nosso próprio traçador a partir das peças do Hestia.
+  - `lotes/`: antes e depois dos quatro lotes e as peças novas das quatro frentes.
   - `estudo-inicial/`: como a biblioteca estava na `main`.
   - `proposta-avancado/`: os quadros da proposta do modo Avançado.
   - `versoes-anteriores/`: primeiras versões, antes dos ajustes de desenho.
 - `ferramentas/`: os scripts que geram as imagens e conferem medidas, fita, chapa e edição no criador.
-- `notas-tecnicas.md`: o que foi aprendido no código e nos testes, para não redescobrir, e os ids dos 32 modelos novos.
+- `notas-tecnicas.md`: o que foi aprendido no código e nos testes, para não redescobrir, e os ids dos 44 modelos novos.
 
 O que ficou de fora, de propósito: fotos de produtos de outras marcas, que aparecem só como link nos estudos, e uma cópia das texturas
 do catálogo, que já estão em `apps/web/public/texturas-basicas` com licença CC0. O protótipo do modo Avançado está no ramo dele.
@@ -46,25 +47,23 @@ do catálogo, que já estão em `apps/web/public/texturas-basicas` com licença 
    borda e chapa corrigidas em toda a biblioteca.
 5. **Criador de móveis:** veio da madeira na tela, fórmulas com vírgula nos pontos, nome certo dos lados da fita, fita em todas as
    bordas à vista, peça nova que não apaga outra salva, lista sem peça em dobro, e chapa em portas e fundos.
-6. **32 modelos novos** nas três frentes prontas:
+6. **44 modelos novos** nas quatro frentes, já juntas em `feat/biblioteca-completa`:
    - Banheiro, cozinha e lavanderia: quatro barras de apoio, dois exaustores, cabide, cabideiro de ganchos, saboneteira, dispenser,
      purificador de água, filtro de barro, tanquinho e três varais.
    - Quartos, sala e escritório: cadeira de escritório, berço, penteadeira, tapete, quadro, rede e persiana rolô.
    - Cobertura e entrada: coletor solar, boiler, placa fotovoltaica, inversor, padrão de entrada de energia, carregador veicular,
      videoporteiro externo e interno e câmera.
+   - Garagem, escala e quintal: três carros, moto, scooter, bicicleta, homem, mulher, criança, pergolado e dois ombrelones. Detalhes em
+     `docs/propostas/faltantes-externo-escala/ESTADO.md`, no ramo da junção.
 
 ## O que falta, nesta ordem
 
-1. **Terminar a quarta frente** (veículos, pessoas e quintal), no ramo `feat/faltantes-externo-escala` ou em `wip/faltantes-*`. O
-   arquivo `ESTADO.md` dela diz onde parou.
-2. **Juntar as quatro frentes** num ramo separado, por exemplo `feat/biblioteca-completa`, a partir de `feat/biblioteca-integrada`.
-   Conflitos esperados e como resolver: seção "Como juntar".
-3. **Refazer contagens e impressões** de teste, também em "Como juntar".
-4. **Rodar a bateria completa** uma vez e comparar as falhas com a `main`.
-5. **Abrir o aplicativo e olhar na tela.** Ninguém fez isso ainda: tudo foi conferido pelo código e por imagens geradas fora do
+1. **Abrir o aplicativo e olhar na tela.** Ninguém fez isso ainda: tudo foi conferido pelo código e por imagens geradas fora do
    Hestia. Os comandos estão em "Como abrir".
-6. **Atualizar a lista de modelos** (`estudos/03-lista-de-modelos-3d.md`) com o total novo.
-7. **Decidir** se e quando vai para a `main`. Até lá, tudo fica nos ramos.
+2. **Aliviar as peças pesadas, se a tela ficar lenta.** Cada carro tem de 67 a 69 mil triângulos, a moto 72 mil e a cadeira de
+   escritório até 53 mil. Nos carros e nas pessoas, baixar `subdivisao` de 2 para 1 é o caminho mais curto.
+3. **Responder às decisões em aberto** e corrigir os defeitos deixados para o fim, nas seções abaixo.
+4. **Decidir** se e quando vai para a `main`. Até lá, tudo fica nos ramos.
 
 ## Como abrir no PC, sem tocar na sua pasta de trabalho
 
@@ -72,39 +71,32 @@ Na pasta do Hestia:
 
 ```
 git fetch origin
-git worktree add ../hestia-biblioteca origin/feat/biblioteca-integrada
+git worktree add ../hestia-biblioteca origin/feat/biblioteca-completa
 cd ../hestia-biblioteca
 npm ci
 npm run dev -w @hestia/web -- --port 5199
 ```
 
-Abra `http://localhost:5199`. A porta é outra para não misturar os dados salvos no navegador. Para ver uma das frentes, troque o nome
-do ramo. Ao terminar: `git worktree remove ../hestia-biblioteca`.
+Abra `http://localhost:5199`. A porta é outra para não misturar os dados salvos no navegador. Ao terminar: `git worktree remove ../hestia-biblioteca`.
 
-O que olhar: uma peça de cada lote, **Editar componente** numa mesa, o campo **Veio da madeira** no modo Avançado e a **Lista de
+O que olhar: uma peça de cada lote, um carro, uma pessoa e a cadeira de escritório, **Editar componente** numa mesa, o campo **Veio da madeira** no modo Avançado e a **Lista de
 peças** de um armário.
 
-## Como juntar
+## Como foi juntado, e como refazer
 
-```
-git switch -c feat/biblioteca-completa origin/feat/biblioteca-integrada
-git merge --no-ff origin/feat/faltantes-banho-cozinha
-git merge --no-ff origin/feat/faltantes-quartos-sala
-git merge --no-ff origin/feat/faltantes-cobertura-entrada
-git merge --no-ff origin/feat/faltantes-externo-escala
-```
+`feat/biblioteca-completa` sai de `feat/biblioteca-integrada` e recebeu as quatro frentes, uma junção para cada. Os ramos das frentes não
+mudaram. Se for preciso juntar de novo, ou trazer uma `main` mais nova, os conflitos esperados são estes:
 
 | Arquivo | O que fazer |
 | --- | --- |
-| `packages/model/src/familia/biblioteca/index.ts` | Manter as linhas das quatro frentes: cada uma liga só o seu agregador |
-| `packages/engine/src/componentes/__snapshots__/resolverCorpos.test.ts.snap` | Ficar com um lado e refazer: `npx vitest run -u packages/engine/src/componentes/resolverCorpos.test.ts`. Conferir que só entraram linhas novas |
-| `tests/ifc-export/biblioteca-classes.json` | Refazer com a variável `HESTIA_GRAVAR_TABELA_IFC=1` no teste que lê a tabela |
-| `familiasNovas.test.ts`, `paletaFamiliasNovas.test.ts`, `sceneBiblioteca.test.ts` | Somar as contagens dos dois lados |
+| `packages/model/src/familia/biblioteca/index.ts` | Manter as linhas dos dois lados: cada frente liga só o seu agregador |
+| `packages/engine/src/componentes/__snapshots__/resolverCorpos.test.ts.snap` | Manter as entradas dos dois lados, depois `npx vitest run -u packages/engine/src/componentes/resolverCorpos.test.ts`. Conferir que nenhuma impressão antiga mudou |
+| `tests/ifc-export/biblioteca-classes.json` | Manter as linhas dos dois lados, ou refazer com `HESTIA_GRAVAR_TABELA_IFC=1` |
+| `familiasNovas.test.ts`, `paletaFamiliasNovas.test.ts` | Somar as contagens. Hoje: 56 equipamentos e 39 louças na paleta |
 | `conectores.test.ts`, `bibliotecaMep.motor.test.ts` | Manter as entradas dos dois lados |
 
-Depois: `npm run typecheck`, `npx eslint .`, `node scripts/check-units.mjs`, `node scripts/check-boundaries.mjs`, `npm run build` e a
-bateria. Numa máquina de 4 núcleos, rode em partes, uma por vez: `npx vitest run --shard=1/10 --maxWorkers 4`. O teste de estresse
-regrava `docs/familias-parametricas/ESTRESSE-ELETRICA.md`; desfaça com `git checkout docs` antes de gravar.
+Depois: `npm run typecheck`, `npm run lint`, `npm run build` e a bateria, com `ferramentas/bateria-em-partes.sh`. O teste de estresse
+regrava `docs/familias-parametricas/ESTRESSE-ELETRICA.md` e os de tradução regravam `reports/i18n`; desfaça antes de gravar.
 
 ## Resultado dos testes até aqui
 

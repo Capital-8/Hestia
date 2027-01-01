@@ -14,6 +14,7 @@ da tela.
 | `auditoria-criador/` | Abrir cada família no estado do criador, editar, desfazer, salvar e reler; os `.json` são as listas e os resultados |
 | `plantas-de-parede/` | Listas de cena e folha de plantas das peças de cobertura e entrada |
 | `inventario-da-main.json` | As 467 famílias da `main` em 31/12/2026, com medidas, parâmetros, peças e corpos |
+| `junta-conflitos.py` | Resolve os conflitos esperados ao juntar duas frentes; `72808fccd` é o ancestral comum |
 | `bateria-em-partes.sh` | Roda a bateria completa em dez partes; se parar no meio, continua de onde estava |
 
 ## Montagem

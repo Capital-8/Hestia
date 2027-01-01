@@ -815,3 +815,98 @@ Está no ramo `feat/faltantes-quartos-sala`, no commit `0c77652fd`, criado a par
 - **Criador:** fiz 1.168 edições automáticas nas sete peças, e todas gravaram e voltaram sem perda.
 - **Valores de referência:** acrescentei as sete peças à regressão A7, à tabela de classes do IFC e às listas de contagem, sem mudar linha das peças antigas.
 - **Não testei:** o aplicativo aberto na tela e a bateria completa do repositório, que fica para a junção.
+
+## Peças que faltavam: garagem, escala e quintal
+
+São doze famílias novas: três carros, moto, scooter, bicicleta, homem, mulher, criança, pergolado e dois ombrelones. Nenhuma existia no Hestia. Todas abrem no criador e podem ser editadas nele. As imagens são das formas que o Hestia gera, com a luz de um programa meu, e não da tela do Hestia.
+
+### Carros
+
+O compacto, o sedã e o utilitário são três tamanhos prontos, porque esticar um carro deforma os arcos e as rodas. A cor da pintura e das rodas muda por parâmetro. Não têm marca nem imitam um modelo.
+
+![Carro compacto vermelho, sedã prata e utilitário azul, de frente e de trás](../imagens/lotes/externo-carros_3d.jpg)
+
+![Os três carros em elevação, de lado e de frente](../imagens/lotes/externo-carros_elevacoes.jpg)
+
+![Símbolos em planta dos três carros](../imagens/lotes/externo-carros_planta.jpg)
+
+### Moto e scooter
+
+A moto é do tipo de rua, de 150 a 160 cilindradas, com motor, corrente, freio e escapamento de verdade. A scooter tem o piso plano e o banco em dois níveis. As duas ficam em pé, com o cavalete lateral aberto.
+
+![Moto de rua em quatro vistas](../imagens/lotes/externo-moto_3d.jpg)
+
+![Scooter em quatro vistas](../imagens/lotes/externo-scooter_3d.jpg)
+
+![Moto em elevação](../imagens/lotes/externo-moto_lateral.jpg)
+
+![Símbolos em planta da moto e da scooter](../imagens/lotes/externo-moto_planta.jpg)
+
+### Bicicleta
+
+O quadro segue a tabela de geometria do fabricante, em três tipos: aro 29, urbana aro 700 e infantil aro 20. Serve para garagem e bicicletário.
+
+![Bicicletas aro 29, urbana e infantil](../imagens/lotes/externo-bici_3d.jpg)
+
+![Símbolos em planta das bicicletas](../imagens/lotes/externo-bici_planta.jpg)
+
+### Pessoas
+
+Homem, mulher e criança servem só para dar escala. Estão vestidos, sem olhos nem boca, parados ou andando. A altura muda por parâmetro, e as cores de pele, cabelo e roupa também.
+
+![Grupo de homem, mulher e criança](../imagens/lotes/externo-pessoas_grupo.jpg)
+
+![Pessoas em elevação](../imagens/lotes/externo-pessoas_vistas.jpg)
+
+![Símbolos em planta das pessoas](../imagens/lotes/externo-pessoas_planta.jpg)
+
+### Pergolado
+
+Foi montado como na carpintaria: sapata metálica, pilar, viga dupla abraçando o pilar, caibros encaixados por cima, mão-francesa e parafuso passante com arruela e porca. Cada pau entra na lista de corte. Há seis tipos, de 3 × 3 m até o de garagem, de 3 × 5,5 m.
+
+![Pergolados em madeira](../imagens/lotes/externo-pergolado.jpg)
+
+### Ombrelones
+
+O central tem base, haste, carretel, oito varetas e copa com respiro, e um dos tipos vem fechado. O lateral tem braço e base de lajotas.
+
+![Ombrelone central, aberto e fechado](../imagens/lotes/externo-ombrelone.jpg)
+
+![Ombrelone lateral](../imagens/lotes/externo-ombrelone_lateral.jpg)
+
+![Pergolado e ombrelones em elevação](../imagens/lotes/externo-pergolado_ombrelone_orto.jpg)
+
+![Símbolos em planta do pergolado e dos ombrelones](../imagens/lotes/externo-quintal_planta.jpg)
+
+### Produto real e medidas
+
+| Peça | De onde vieram as medidas | O que foi usado |
+| --- | --- | --- |
+| Carro compacto | Ficha do VW Polo, 2021 a 2026 | 4,07 × 1,75 × 1,47 m, entre-eixos de 2,57 m |
+| Carro sedã | Ficha da Toyota, Corolla 2024 | 4,63 m de comprimento, entre-eixos de 2,70 m |
+| Carro utilitário | Catálogo da Hyundai, Creta Comfort 2024 | 4,30 × 1,79 × 1,64 m, entre-eixos de 2,61 m |
+| Moto | Fichas da Honda CG 160 e da Yamaha Fazer 150 | 2,04 m de comprimento, entre-eixos de 1,31 m |
+| Scooter | Fichas da Honda Elite 125 | 1,82 × 0,70 m, entre-eixos de 1,30 m |
+| Bicicletas | Tabelas da Trek Marlin 5, da Marin Kentfield 1 e da Specialized Riprock 20 | Geometria do quadro, rodas e pneus |
+| Pessoas | IBGE, POF 2008-2009, e tabela da NC State | Alturas medianas: 1,73 m, 1,61 m e cerca de 1,24 m aos 7 anos |
+| Pergolado | Madeiras Moraes, Laporta e guias de montagem | Pilar de 15 × 15 cm e pranchas de 5 × 15 e 5 × 20 cm |
+| Ombrelones | Desenho cotado do Classic Garden, da Wupa, e fichas de lojas | Diâmetro, altura, haste e base |
+
+**Estimativas minhas:** o desenho da lata, dos faróis e das rodas dos carros; a largura e a altura do sedã, que não consegui confirmar na ficha; a largura com espelhos; a inclinação do garfo da moto; a postura e a roupa das pessoas; os encaixes e as pontas do pergolado. Os modelos reais deram só medida e proporção.
+
+### O que vale saber
+
+- **Carros:** funcionam em garagem, fachada e imagem de média distância. De perto, os faróis são simples, a lataria é lisa e não há interior, por isso o vidro é escuro.
+- **Pessoas:** de perto parecem manequins, com cabelo liso e sem rosto.
+- **Peso:** os carros têm de 67 a 69 mil triângulos, a moto 72 mil, a scooter 47 mil, a bicicleta 43 mil e cada pessoa 38 mil. Um estacionamento cheio pode pesar.
+- **Pergolado:** a estrutura não é calculada, então vão e seção são de quem assina o projeto. O veio da mão-francesa não acompanha a inclinação.
+- **Ombrelone:** o lateral só existe aberto, e o quadrado fechado ficou de fora porque as varetas apareciam.
+
+### Código e testes
+
+O código está no ramo `feat/faltantes-externo-escala`, criado a partir de `feat/biblioteca-integrada`, no commit `578604fe3`. Nada foi para a main.
+
+- **Criador:** as doze famílias abriram, aceitaram 3.194 edições e foram salvas e relidas sem perda.
+- **Passaram:** 7.207 testes da biblioteca, do criador, da planta e da exportação IFC.
+- **Falhas:** uma, no gerador de cama, que já existia antes destas peças. Outros dois testes estouraram o tempo com a máquina cheia e passaram quando rodei sozinhos.
+- **Não testado:** não abri a tela do Hestia, e não rodei a suíte inteira do projeto.
