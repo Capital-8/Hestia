@@ -1,0 +1,1 @@
+cd /home/user/s_gente/ferr; export PT_ORTO=1; python3 folha.py ../out/$1.png 6 320 640 ${2:-20} $(for c in g_h g_ha g_m g_ma g_c g_ca; do echo "$c|$c|0|0|1.9"; done) $(for c in g_h g_ha g_m g_ma g_c g_ca; do echo "$c|$c|90|0|1.9"; done)
