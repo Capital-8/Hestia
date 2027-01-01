@@ -246,7 +246,7 @@ export function compilarPreenchimento(
           tamanho: [String(prof), formatarAfim(subAfim(caixa.z1, caixa.z0), 'A')],
           espessura: String(larg),
           material: 'corpo',
-          fita: { o: FITA_CAIXARIA },
+          fita: bordas.topoAberto && bordas.topoAVista ? { o: FITA_CAIXARIA, n: FITA_CAIXARIA } : { o: FITA_CAIXARIA },
           repetir: `clamp(floor((${wStr} + ${espac}) / ${passo}), 1, 64)`,
           grupo: vao.id,
         });

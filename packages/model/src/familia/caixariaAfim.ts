@@ -37,6 +37,8 @@ export interface BordasExternas {
   base: boolean;
   topo: boolean;
   topoAberto: boolean;
+  /** O alto do vão fica à vista (sem chapa de topo, tampo nem acabamento por cima): as bordas de cima levam fita. */
+  topoAVista: boolean;
 }
 
 const ZERO_EPS = 1e-9;
@@ -110,6 +112,9 @@ export function criarCaixariaPadrao(estrutura: Caixaria['estrutura'] = 'base_top
   };
 }
 
+/** Há tampo ou acabamento superior por cima da carcaça: as bordas de cima não aparecem. */
+export const altoCoberto = (cx: Caixaria): boolean => cx.tampo !== undefined || cx.tamponamentos?.topo === true;
+
 /** Calcula os limites afins (mm) do vão raiz e das faces da carcaça. */
 export function calcularCaixaRaizAfim(cx: Caixaria): {
   zRodape: number;
@@ -159,6 +164,7 @@ export function calcularCaixaRaizAfim(cx: Caixaria): {
       base: true,
       topo: cx.estrutura !== 'aberta',
       topoAberto: cx.estrutura === 'aberta',
+      topoAVista: (cx.estrutura === 'aberta' || cx.estrutura === 'sem_topo') && !altoCoberto(cx),
     },
   };
 }
