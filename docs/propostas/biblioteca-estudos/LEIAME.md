@@ -12,7 +12,7 @@ documentação.
 | Ramo | Commit | O que tem | Situação |
 | --- | --- | --- | --- |
 | `main` | `130bc6684` | Hestia 0.3.0, 467 modelos | Não mudou |
-| **`feat/biblioteca-completa`** | `45fbc6d5c` | **Tudo junto: os quatro lotes, as correções do criador e as quatro frentes, 522 modelos** | Compila; bateria completa em andamento |
+| **`feat/biblioteca-completa`** | `45fbc6d5c` | **Tudo junto: os quatro lotes, as correções do criador e as quatro frentes, 522 modelos** | Inteiro e compilando; bateria completa **não terminada** |
 | `feat/biblioteca-integrada` | `72808fccd` | Os quatro lotes de peças refeitas e as correções do criador, 478 modelos | Já está dentro do de cima |
 | `feat/faltantes-banho-cozinha` | `bfe3c7f4e` | 16 modelos novos de banheiro, cozinha e lavanderia | Já está dentro de `feat/biblioteca-completa` |
 | `feat/faltantes-quartos-sala` | `0c77652fd` | 7 modelos novos de quarto, sala e escritório | Já está dentro de `feat/biblioteca-completa` |
@@ -58,12 +58,18 @@ do catálogo, que já estão em `apps/web/public/texturas-basicas` com licença 
 
 ## O que falta, nesta ordem
 
-1. **Abrir o aplicativo e olhar na tela.** Ninguém fez isso ainda: tudo foi conferido pelo código e por imagens geradas fora do
+O trabalho foi parado em 01/01/2027, a pedido do dono do projeto. Nada ficou pela metade nos ramos: o que falta é conferir.
+
+1. **Rodar a bateria completa** em `feat/biblioteca-completa` e comparar as falhas com a `main`. Foi interrompida na primeira de dez
+   partes; ver "Resultado dos testes". Use `ferramentas/bateria-em-partes.sh`.
+2. **Rodar sozinhos os dois testes que estouraram o tempo** nessa parte: `corposDaLista.test.ts` e `familiaMiniatura.test.ts`, em
+   `apps/web/src/ui/familia`. Se passarem de 5 segundos também sozinhos, as peças pesadas precisam ser aliviadas.
+3. **Abrir o aplicativo e olhar na tela.** Ninguém fez isso ainda: tudo foi conferido pelo código e por imagens geradas fora do
    Hestia. Os comandos estão em "Como abrir".
-2. **Aliviar as peças pesadas, se a tela ficar lenta.** Cada carro tem de 67 a 69 mil triângulos, a moto 72 mil e a cadeira de
+4. **Aliviar as peças pesadas, se a tela ficar lenta.** Cada carro tem de 67 a 69 mil triângulos, a moto 72 mil e a cadeira de
    escritório até 53 mil. Nos carros e nas pessoas, baixar `subdivisao` de 2 para 1 é o caminho mais curto.
-3. **Responder às decisões em aberto** e corrigir os defeitos deixados para o fim, nas seções abaixo.
-4. **Decidir** se e quando vai para a `main`. Até lá, tudo fica nos ramos.
+5. **Responder às decisões em aberto** e corrigir os defeitos deixados para o fim, nas seções abaixo.
+6. **Decidir** se e quando vai para a `main`. Até lá, tudo fica nos ramos.
 
 ## Como abrir no PC, sem tocar na sua pasta de trabalho
 
@@ -100,12 +106,24 @@ regrava `docs/familias-parametricas/ESTRESSE-ELETRICA.md` e os de tradução reg
 
 ## Resultado dos testes até aqui
 
-- `feat/biblioteca-integrada` em `72808fccd`, bateria completa: 45.967 testes passaram e 3 falharam. Duas falham igual na `main`
-  (`corposOtimizacao`, cama do gerador, e o desenho 2D da araucária). A terceira mede velocidade
-  (`estresseEletricaFluidez`) e passa sozinha.
-- As três frentes prontas rodaram só os testes da biblioteca, do criador e da lista de corte. A única falha que se repetiu sozinha foi a
-  da cama do gerador.
-- Não rodados: testes de ponta a ponta, `ifc:bsi`, `ifc:quality` e a tela.
+**`feat/biblioteca-completa`, em `45fbc6d5c`:**
+
+- **Passaram:** checagem de tipos, lint sem erros, regras do repositório e build da web.
+- **Testes da biblioteca, do motor de componentes e da exportação IFC:** 113 arquivos, 6.891 testes, 6 falhas na primeira rodada.
+  - Duas eram contagens a somar: corrigidas, e os testes passaram.
+  - Três eram de tempo, com a máquina cheia, e passaram sozinhas: cadeira de escritório e mesa com cadeiras em `biblioteca.test.ts`, e
+    `ida-volta-completa.test.ts`.
+  - Uma, também de tempo, **não foi repetida**: mesa com cadeiras em `familiasNovas.test.ts`.
+- **Impressões A7:** nenhuma peça antiga mudou; só entraram linhas das peças novas.
+- **Bateria completa:** interrompida no meio da parte 1 de 10. Até ali, 113 arquivos passaram, com 3.282 testes, e 2 testes falharam por
+  tempo: `corposDaLista` (5,6 s) e `familiaMiniatura` (7,0 s), que têm limite de 5 s. **Não foram repetidos sozinhos neste ramo.**
+  No ramo da quarta frente eles também estouraram com a máquina cheia e passaram sozinhos em 2,9 s.
+- **Não rodaram neste ramo:** o resto da parte 1, as partes 2 a 10, os testes de ponta a ponta, `ifc:bsi` e `ifc:quality`.
+- **Tela:** ninguém abriu o programa.
+
+**`feat/biblioteca-integrada`, em `72808fccd`, antes das 44 peças:** bateria completa, 45.967 testes passaram e 3 falharam. Duas falham
+igual na `main` (`corposOtimizacao`, cama do gerador, e o desenho 2D da araucária). A terceira mede velocidade
+(`estresseEletricaFluidez`) e passa sozinha. São as falhas a esperar também no ramo completo.
 
 ## Decisões em aberto
 
