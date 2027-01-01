@@ -36,7 +36,8 @@ describe('roupa de cama no criador', () => {
   it('muda a faixa do virado, salva em arquivo que abre de novo e não perde nada', () => {
     const forma = corpo('virado').forma;
     if (forma.tipo !== 'varredura' || forma.perfil.tipo !== 'retangulo') throw new Error('esperava varredura de retângulo');
-    expect(executarCorpo('Editar perfil', (f) => editarCorpo(f, 'virado', { forma: { ...forma, perfil: { ...forma.perfil, altura: '320' } } }))).toBeNull();
+    const perfil = { ...forma.perfil, altura: '320' };
+    expect(executarCorpo('Editar perfil', (f) => editarCorpo(f, 'virado', { forma: { ...forma, perfil } }))).toBeNull();
     expect(resolucaoCorrente()).not.toBeNull();
     const texto = serializar(exportarFamilias([useFamilia.getState().familia()]));
     expect(texto.length).toBeLessThan(ARQUIVO_MAX_CARACTERES / 4);
