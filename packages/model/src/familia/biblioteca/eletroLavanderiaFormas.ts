@@ -109,6 +109,7 @@ export function aroDaPorta(cx: Ex, zc: Ex, yF: Ex, R: Ex, ri: Ex, h: number, mat
 /** Cúpula da porta: calota rasa de `v0` na borda a `v1` no centro, com 5 mm de vidro. */
 export function cupula(id: string, nome: string, cx: Ex, zc: Ex, yF: Ex, r: Ex, v0: number, v1: number, material: string): Corpo {
   const fora = [1, 0.88, 0.74, 0.58, 0.4, 0.2, 0].map((t) => [t, v0 + (v1 - v0) * (1 - t * t)] as const);
+  // units-ok: coordenada do contorno gravada como fórmula, não é texto de tela
   const p = (t: number, v: number): Ponto2 => [t === 0 ? '0' : `(${r}) * ${t}`, v.toFixed(2)];
   return torneado(id, nome, cx, yF, zc, [...fora.map(([t, v]) => p(t, v)), ...[...fora].reverse().map(([t, v]) => p(t, v - 5))], material);
 }
@@ -150,6 +151,7 @@ const N1: ReadonlyArray<readonly [number, number]> = [[0.4, 0], [0.62, 0], [0.62
 /** Visor digital aceso, "1:25", e a fileira de teclas de toque. `x` e `w` são a faixa livre à direita do seletor. */
 export function visorETeclas(x: Ex, w: Ex, cz: Ex, y: Ex): Corpo[] {
   const m = 11;
+  // units-ok: coordenada do contorno gravada como fórmula, não é texto de tela
   const algarismo = (id: string, pts: ReadonlyArray<readonly [number, number]>, dx: number): Corpo => perfilDeFrente(id, 'Visor: algarismo', { tipo: 'poligono', pontos: pts.map(([u, v]): Ponto2 => [String(+(u * m).toFixed(2)), String(+(v * m).toFixed(2))]) }, `${x} + ${dx + 12}`, `${cz} + 4`, `${y} + 0.4`, '1.4', '0', ACESO, FINO);
   return [
     algarismo('n1', N1, 0), algarismo('n2', N2, 21), algarismo('n5', N5, 38),
