@@ -1,5 +1,5 @@
 import type { SheetView3DCamera } from '@hestia/model';
-import type { Camera, Object3D } from 'three';
+import { Vector3, type Camera, type Object3D } from 'three';
 import { aplicarCameraNaOrbita, cameraDaOrbita, type OrbitCamera } from '@hestia/render';
 import { useUi } from './state.ts';
 import { activateView } from './viewTabActions.ts';
@@ -79,5 +79,16 @@ export function consumirCameraPendente(): SheetView3DCamera | null {
 export function aplicarCamera3DAoVivo(c: SheetView3DCamera): boolean {
   if (!orbita) return false;
   aplicarCameraNaOrbita(orbita, { ...c, target: { ...c.target } });
+  return true;
+}
+
+/**
+ * Gira a câmera da vista 3D viva para azimute/elevação (radianos) olhando para `alvo` (plano de trabalho: "olhar de frente").
+ * Anima como o ViewCube. Devolve false sem vista 3D aberta.
+ */
+export function olharPara3D(azimute: number, elevacao: number, alvo: readonly number[]): boolean {
+  if (!orbita) return false;
+  orbita.animateTo({ azimuth: azimute, elevation: elevacao, target: new Vector3(alvo[0] ?? 0, alvo[1] ?? 0, alvo[2] ?? 0) }, 350);
+  useUi.setState((s) => ({ previewTick: s.previewTick + 1 }));
   return true;
 }

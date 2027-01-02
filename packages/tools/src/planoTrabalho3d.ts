@@ -13,6 +13,7 @@ import {
 } from '@hestia/model';
 import { t as translate, type Lang } from './i18n.ts';
 import { faceDaSuperficie, type Face3D } from './traco3d.ts';
+import { inclinacaoGraus, normalParaQuemOlha, type PlanoLivre3D } from './planoLivre3d.ts';
 import type { PointerInfo, Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo } from './types.ts';
 
 /*
@@ -21,7 +22,8 @@ import type { PointerInfo, Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo } from
  * Três modos:
  *  - 'nivel'      (padrão) plano horizontal na elevação do nível ativo;
  *  - 'face'       plano da face sob o cursor (parede, laje, piso, forro, telhado; porta/janela valem como a parede hospedeira);
- *  - 'outroNivel' plano horizontal na elevação de um nível escolhido (lista ou tecla).
+ *  - 'outroNivel' plano horizontal na elevação de um nível escolhido (lista ou tecla);
+ *  - 'livre'      plano qualquer que fica até ser trocado: em pé, por 3 pontos, num eixo ou a face fixada (`planoLivre3d.ts`).
  *
  * REGRA DE NÍVEL: o elemento é gravado no nível DO PLANO (`plano.nivelId`), com o z relativo a esse nível
  * (`registrarNoPlano`), nunca no nível ativo com z deslocado. Todos os pontos aqui estão em z ABSOLUTO (ver `quadroZ.ts`).
@@ -29,12 +31,19 @@ import type { PointerInfo, Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo } from
  */
 
 export type V3p = [number, number, number];
-export type ModoPlano3D = 'nivel' | 'face' | 'outroNivel';
+export type ModoPlano3D = 'nivel' | 'face' | 'outroNivel' | 'livre';
 
 /** Escolha do usuário (persistida pela interface): modo e, no 'outroNivel', o nível escolhido. */
 export interface ConfigPlano3D {
   modo: ModoPlano3D;
+  /** 'outroNivel': o nível escolhido. 'livre': o nível em que os elementos desenhados no plano são gravados. */
   nivelId?: Id;
+  /** 'livre': o plano criado (em pé, 3 pontos, eixo ou face fixada). Sem ele, o modo livre vale como o nível ativo. */
+  livre?: PlanoLivre3D;
+  /** Passo da grade do plano livre, em metros (0 ou ausente: sem grade e sem encaixe). */
+  gradeM?: number;
+  /** Planos livres guardados pelo usuário nesta sessão, para voltar a eles. */
+  guardados?: readonly PlanoLivre3D[];
 }
 
 export const CONFIG_PLANO_PADRAO: ConfigPlano3D = { modo: 'nivel' };
@@ -53,6 +62,9 @@ export interface PlanoTrabalho3D {
   /** Elemento da face (modo 'face'); porta/janela entram como a parede que as hospeda. */
   elementoId?: Id;
   face?: Face3D;
+  /** Modo 'livre': o plano de origem (tipo e eixo, para o rótulo) e o passo da grade (m). */
+  livre?: PlanoLivre3D;
+  gradeM?: number;
 }
 
 /** Ponteiro mínimo que o plano entende (compatível com `PointerInfo`). */
@@ -156,6 +168,21 @@ export function resolverPlanoTrabalho(
   permitido: (id: Id) => boolean = () => true,
 ): PlanoTrabalho3D {
   if (cfg.modo === 'nivel') return planoDeNivel(p, 'nivel', nivelAtivo, ptr.ray3d, ptr.raw);
+  if (cfg.modo === 'livre' && cfg.livre) {
+    const l = cfg.livre;
+    const alvo = cfg.nivelId && p.levels.some((lv) => lv.id === cfg.nivelId) ? cfg.nivelId : (nivelDaCota(p, l.ponto[2]) ?? nivelAtivo);
+    const normal = ptr.ray3d ? normalParaQuemOlha(l.normal, ptr.ray3d.direcao) : l.normal;
+    return {
+      modo: 'livre',
+      nivelId: alvo,
+      elevacao: levelElevation(p, alvo),
+      ponto: [l.ponto[0], l.ponto[1], l.ponto[2]],
+      normal,
+      livre: l,
+      ...(cfg.gradeM && cfg.gradeM > 0 ? { gradeM: cfg.gradeM } : {}),
+    };
+  }
+  if (cfg.modo === 'livre') return planoDeNivel(p, 'nivel', nivelAtivo, ptr.ray3d, ptr.raw);
   if (cfg.modo === 'outroNivel') {
     const alvo = cfg.nivelId && p.levels.some((l) => l.id === cfg.nivelId) ? cfg.nivelId : nivelAtivo;
     return planoDeNivel(p, 'outroNivel', alvo, ptr.ray3d, ptr.raw);
@@ -208,6 +235,15 @@ export function registrarNoPlano(p: Project, plano: PlanoTrabalho3D, xyzAbs: rea
 export function rotuloDoPlano(p: Project, plano: PlanoTrabalho3D, lang: Lang = 'pt'): string {
   const nome = p.levels.find((l) => l.id === plano.nivelId)?.name ?? plano.nivelId;
   const cota = `${plano.elevacao >= 0 ? '+' : '-'}${formatQuantity(unitsOf(p), 'length', Math.abs(plano.elevacao), { decimals: 2 })}`;
+  if (plano.modo === 'livre' && plano.livre) {
+    const l = plano.livre;
+    const tipo = l.nome
+      ? l.nome
+      : translate(lang, l.origem === 'emPe' ? 'tl_plano_livre_empe' : l.origem === 'tresPontos' ? 'tl_plano_livre_3p' : l.origem === 'face' ? 'tl_plano_livre_face' : 'tl_plano_livre_eixo');
+    const eixo = l.eixo ? ` ${l.eixo.toUpperCase()}` : '';
+    const inc = Math.round(inclinacaoGraus(plano.normal));
+    return translate(lang, 'tl_plano_rotulo_livre', { tipo: `${tipo}${eixo}`, inclinacao: String(inc), nivel: nome });
+  }
   if (plano.modo === 'face' && plano.face) {
     const chave = plano.face.tipo === 'parede'
       ? 'tl_3d_face_wall'

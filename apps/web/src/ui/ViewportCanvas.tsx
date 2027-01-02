@@ -18,7 +18,7 @@ import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/s
 import { iniciarTuboDaLigacao } from '../editor/tuboAqui.ts';
 import { alcaLigacao3dSob, alcaVerticalTubo3dSob, ligacaoPuxavel, limparLigacoes3dDaCena, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
 import { dicaSnap3dEmTela, limparPrevia3dDaCena, montarPointer3d, pontoDeInsercao3d, previaDoPlano3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
-import { configPlano3d, definirNivelDoPlano3d } from '../editor/plano3d.ts';
+import { adicionarPontoPlano3d, cancelarTresPontosPlano3d, capturandoTresPontos3d, configPlano3d, definirNivelDoPlano3d, levantarPlano3d } from '../editor/plano3d.ts';
 import { ponteiroDaCotaEditada, publicarCotas3d } from '../editor/cotas3d.ts';
 import { Cotas3DOverlay } from './Cotas3DOverlay.tsx';
 import { Saidas3DOverlay } from './Saidas3DOverlay.tsx';
@@ -1459,6 +1459,20 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         e.preventDefault();
         return;
       }
+      // Plano de trabalho livre: Shift+↑ levanta um plano em pé onde o cursor está (o ↑ sozinho já trava o eixo Z no traçado);
+      // Esc sai da captura do plano por 3 pontos antes de cancelar a ferramenta.
+      const desenhando3d = paneState().view === '3d' && (useInsercaoBloco.getState().ativo || editor.activeTool.pick3d) && editor.activeTool.id !== 'select';
+      if (desenhando3d && e.key === 'ArrowUp' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (levantarPlano3d()) refazerPreviaInsercao();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (e.key === 'Escape' && cancelarTresPontosPlano3d()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if (e.key === 'Escape' && useInsercaoBloco.getState().ativo) {
         cancelarInsercaoBloco();
         e.preventDefault();
@@ -1820,6 +1834,22 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (useInsercaoBloco.getState().ativo) { cancelarInsercaoBloco(); return; }
       if (emPrevia) return;
       rightPress.current = { start: s, moved: false };
+      return;
+    }
+    // Captura do plano por 3 pontos: o clique marca um ponto do plano (numa superfície, se houver; senão no plano atual) e não vai
+    // para a ferramenta. No 3º ponto o plano livre está pronto e a ferramenta volta a receber os cliques.
+    if (view === '3d' && e.button === 0 && !e.altKey && !spaceDown.current && capturandoTresPontos3d()) {
+      const rect = host.current!.getBoundingClientRect();
+      const ptr = montarPointer3d(model.current.orbit.camera, model.current.scene, rect, s, modsDe(e), (id) => editor.bloqueadoNaVista(id), levelElevation(editor.project, useUi.getState().levelId));
+      const naSuperficie = ptr.superficies3d?.[0]?.ponto;
+      const noPlano = previaDoPlano3d(editor.project, useUi.getState().levelId, ptr, configPlano3d(), useI18n.getState().lang)?.centro;
+      const p = naSuperficie ?? noPlano;
+      if (p && ptr.ray3d) {
+        const r = adicionarPontoPlano3d(p, ptr.ray3d.direcao);
+        if (r.emLinha) useUi.setState({ status: { key: 'eds_plano3d_3p_linha' } });
+      }
+      drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+      useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       return;
     }
     const insercaoAtiva = useInsercaoBloco.getState().ativo;

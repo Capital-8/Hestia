@@ -2,9 +2,10 @@ import { Vector3, type Camera, type Object3D, type OrthographicCamera, type Pers
 import { idDoProjetoDoPick, lerIdEsquadriaCortina } from '@hestia/engine';
 import { levelElevation, type Id, type Project } from '@hestia/model';
 import { coletarSuperficies3d, PreviaTresD, PreviaVegetacao3d, raioDaCamera3d } from '@hestia/render';
-import type { Lang } from './i18n.ts';
+import { t, type Lang } from './i18n.ts';
 import { texturas3d } from './texturas3d.ts';
-import { calcularPonto3d, cotasDoPlano, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, temFantasma3d, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tela3DInfo, type Tool, type ToolEnv } from '@hestia/tools';
+import { registrarCursorNoPlano3d, useCapturaPlano3d } from './plano3dCursor.ts';
+import { calcularPonto3d, cotasDoPlano, encaixarNaGradeDoPlano, pontoNoPlanoSemSalto, segmentosDoPlanoLivre, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, temFantasma3d, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tela3DInfo, type Tool, type ToolEnv } from '@hestia/tools';
 
 /*
  * Ponte entre a vista 3D e as ferramentas com plano de trabalho sob o cursor (M22):
@@ -133,6 +134,20 @@ export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean, 
   return segs;
 }
 
+/**
+ * Captura do plano por 3 pontos: cada ponto já clicado vira um marcador, ligados entre si e ao cursor por tracejado, com a dica
+ * de quantos faltam. Vazio fora da captura.
+ */
+function segmentosDaCaptura(cursorPt: readonly [number, number, number], lang: Lang): SegmentoPrevia3D[] {
+  const pts = useCapturaPlano3d.getState().pontos;
+  if (pts === null) return [];
+  const out: SegmentoPrevia3D[] = pts.map((p) => ({ a: p, b: p, point: p, portKind: 'livre' as const }));
+  for (let i = 1; i < pts.length; i++) out.push({ a: pts[i - 1]!, b: pts[i]!, dashed: true });
+  if (pts.length > 0) out.push({ a: pts[pts.length - 1]!, b: cursorPt, dashed: true, fina: true });
+  out.push({ a: cursorPt, b: cursorPt, point: cursorPt, label: t(lang, 'eds_plano3d_3p_dica', { n: pts.length + 1 }) });
+  return out;
+}
+
 /** O que o plano de trabalho mostra junto do cursor: o nome do plano, o ponto sobre o plano e as cotas temporárias. */
 export interface PreviaDoPlano3D {
   plano: PlanoTrabalho3D;
@@ -146,12 +161,22 @@ export interface PreviaDoPlano3D {
 export function previaDoPlano3d(projeto: Project, nivelAtivo: Id, ptr: PointerInfo, cfg: ConfigPlano3D, lang: Lang, ignorar?: (id: Id) => boolean): PreviaDoPlano3D | null {
   if (!ptr.ray3d) return null;
   const plano = resolverPlanoTrabalho(projeto, cfg, nivelAtivo, ptr);
-  const c = pontoNoPlanoDeTrabalho(plano, ptr.ray3d) ?? plano.ponto;
+  const livre = plano.modo === 'livre';
+  // Plano livre: o ponto não salta quando o raio passa de raspão, e encaixa na grade como o clique vai encaixar.
+  const c = livre
+    ? encaixarNaGradeDoPlano(plano, pontoNoPlanoSemSalto(ptr.ray3d, plano).ponto, plano.gradeM ?? 0)
+    : (pontoNoPlanoDeTrabalho(plano, ptr.ray3d) ?? plano.ponto);
   const centro: [number, number, number] = [c[0], c[1], c[2]];
+  registrarCursorNoPlano3d(centro, ptr.ray3d.direcao, plano);
+  const rotulo = rotuloDoPlano(projeto, plano, lang);
+  const segs = livre
+    // O plano livre aparece: quadro tracejado de 2 m em volta do cursor e, com grade, as linhas só perto do cursor.
+    ? segmentosDoPlanoLivre(plano, centro, { meioLado: 1, passoGrade: plano.gradeM ?? 0, raioGrade: Math.max((plano.gradeM ?? 0) * 5, 0.25), rotulo })
+    // Sem as linhas da grade: o quadriculado acompanhando o mouse atrapalhava o desenho. Fica só o nome do plano.
+    : segmentosDaGrade(plano, centro, 0.5, 6, rotulo).filter((s) => !s.grade);
   return {
     plano,
-    // Sem as linhas da grade: o quadriculado acompanhando o mouse atrapalhava o desenho. Fica só o nome do plano.
-    segs: segmentosDaGrade(plano, centro, 0.5, 6, rotuloDoPlano(projeto, plano, lang)).filter((s) => !s.grade),
+    segs: [...segs, ...segmentosDaCaptura(centro, lang)],
     centro,
     cotas: cotasDoPlano(projeto, plano, centro, ignorar ? { ignorar } : {}),
   };

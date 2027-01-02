@@ -33,6 +33,7 @@ import type { Lang } from './i18n.ts';
 import type { PointerInfo, Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo, ToolEnv } from './types.ts';
 import type { Verificacao } from './tuboRota.ts';
 
+import { encaixarNaGradeDoPlano, pontoNoPlanoSemSalto } from './planoLivre3d.ts';
 /*
  * Plano de trabalho sob o cursor na vista 3D (M22): resolve ponto no mundo a partir de um raio 3D,
  * priorizando snaps (portas livres, eixos de tubo, aparelhos), trava Ctrl na cota do último ponto,
@@ -58,6 +59,13 @@ export interface ModoPonto3D {
   semSnaps?: boolean;
   /** Ignora superfícies (nem a malha sintética): sobra o plano horizontal em `cotaPadrao`. Usado pelo plano de trabalho quando nenhuma superfície vale. */
   semSuperficies?: boolean;
+  /**
+   * Plano de apoio qualquer (plano de trabalho livre: em pé, inclinado, por 3 pontos). Quando presente, o ponto sem superfície cai
+   * neste plano, sem salto quando o raio passa de raspão, em vez do plano horizontal em `cotaPadrao`.
+   */
+  planoApoio?: { ponto: readonly number[]; normal: readonly number[] };
+  /** Passo (m) da grade do `planoApoio`: o ponto que cai no plano encaixa nela. */
+  gradeM?: number;
   /** Filtro opcional de compatibilidade para impedir que uma porta incompatível no mesmo ponto mascare a válida. */
   aceitarPorta?: (ab: LigacaoAberta) => boolean;
   /** Sistema das portas candidatas: usa o índice por domínio (sem varrer todas as pontas a cada quadro). */
@@ -308,6 +316,10 @@ export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3
     if (sint) return { ponto: [sint.ponto[0], sint.ponto[1], sint.ponto[2]], origem: 'superficie', elementId: sint.elementId };
   }
 
+  if (modo.planoApoio) {
+    const noPlano = pontoNoPlanoSemSalto(raioDoMouse, modo.planoApoio).ponto;
+    return { ponto: encaixarNaGradeDoPlano(modo.planoApoio, noPlano, modo.gradeM ?? 0), origem: 'plano' };
+  }
   const zFallback = modo.ultimoPonto?.[2] ?? modo.cotaPadrao ?? levelElevation(p, env.levelId());
   return { ponto: intersectarPlanoHorizontal(raioDoMouse, zFallback), origem: 'plano' };
 }

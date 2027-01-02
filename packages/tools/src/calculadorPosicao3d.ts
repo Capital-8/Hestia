@@ -23,7 +23,7 @@ import type { PointerInfo, Superficie3DInfo, ToolEnv } from './types.ts';
  * CALCULADOR ÚNICO de posição no 3D (0.2.9). Toda ferramenta que posiciona algo no 3D chama `calcularPonto3d` UMA vez por evento
  * (movimento ou clique) e usa o mesmo resultado na prévia e na gravação: o que se vê na prévia é o que fica.
  *
- *   plano de trabalho (nível ativo | face sob o cursor | outro nível)  ->  snaps e superfície do plano  ->  { nível, x, y, z relativo }
+ *   plano de trabalho (nível ativo | face sob o cursor | outro nível | livre)  ->  snaps e superfície do plano  ->  { nível, x, y, z relativo }
  *
  * Tudo em z ABSOLUTO até a última linha; `levelId`/`z` (relativo) do resultado são os valores a gravar (`quadroZ.ts`).
  */
@@ -82,7 +82,9 @@ export function calcularPonto3d(env: ToolEnv, ptr: PointerInfo, opcoes: OpcoesCa
   const raio = ptr.ray3d ?? { origem: [ptr.raw.x, ptr.raw.y, (ptr.hitZ ?? plano.elevacao) + 10] as const, direcao: [0, 0, -1] as const };
 
   const todas = ptr.superficies3d ?? [];
-  const candidatas = opcoes.semSuperficies ? [] : plano.modo === 'face'
+  // Plano livre (em pé, inclinado, 3 pontos): o ponto é do plano, não da parede ou laje que aparece atrás dele.
+  const livre = plano.modo === 'livre';
+  const candidatas = opcoes.semSuperficies || livre ? [] : plano.modo === 'face'
     ? todas.filter((s) => s.elementId === plano.elementoId || p_ehHospedeiro(proj, s.elementId, plano.elementoId))
     : todas.filter((s) => {
       // Desenhando num plano horizontal (nível ativo/outro nível), a face VERTICAL de uma parede sob o cursor não é o ponto do
@@ -98,6 +100,7 @@ export function calcularPonto3d(env: ToolEnv, ptr: PointerInfo, opcoes: OpcoesCa
     ...(ptr.ctrl && opcoes.ultimoPonto ? { ultimoPonto: opcoes.ultimoPonto } : {}),
     cotaPadrao: plano.ponto[2],
     ...(opcoes.semSuperficies || candidatas.length === 0 ? { semSuperficies: true } : {}),
+    ...(livre ? { planoApoio: { ponto: plano.ponto, normal: plano.normal }, ...(plano.gradeM ? { gradeM: plano.gradeM } : {}) } : {}),
     ...(opcoes.semSnaps ? { semSnaps: true } : {}),
     ...(opcoes.excluirCompId ? { excluirCompId: opcoes.excluirCompId } : {}),
   });
