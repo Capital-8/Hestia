@@ -18,6 +18,7 @@ import {
 import { CorposNaCena } from './visualizadorCorpos.ts';
 import { LigacoesNaCena } from './visualizadorLigacoes.ts';
 import { PlanosNaCena, type Plano3D } from './visualizadorPlanos.ts';
+import { PlanoTrabalhoNaCena, type DadosPlanoTrabalhoFamilia } from './visualizadorPlanoTrabalho.ts';
 import type { AlvoSelecao3D, CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, SobrevooParte3D, SondaClique3D, VaoResolvido } from './tiposVisualizador.ts';
 import { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } from './fachadaOverlay.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
@@ -109,6 +110,7 @@ export class VisualizadorFamilia {
   private readonly corposCena = new CorposNaCena();
   private readonly ligacoesCena = new LigacoesNaCena();
   private readonly planosCena = new PlanosNaCena();
+  private readonly planoTrabalhoCena = new PlanoTrabalhoNaCena();
   private visuais: PecaNaCena[] = [];
   private pecas: readonly PecaResolvida[] = [];
   private corpos: readonly CorpoResolvido[] = [];
@@ -167,7 +169,7 @@ export class VisualizadorFamilia {
     this.direcional.position.set(3, -4, 6);
     this.luzPreenchimento = new THREE.DirectionalLight(0xffffff, 0);
     this.luzRecorte = new THREE.DirectionalLight(0xffffff, 0);
-    this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo, this.planosCena.grupo, this.editorMalha.grupo);
+    this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo, this.planosCena.grupo, this.editorMalha.grupo, this.planoTrabalhoCena.grupo);
     this.cena.add(this.hemisferica, this.direcional, this.luzPreenchimento, this.luzRecorte, this.raiz);
 
     canvas.addEventListener('pointerdown', this.aoPointerDown);
@@ -278,6 +280,13 @@ export class VisualizadorFamilia {
   definirPlanos(planos: readonly Plano3D[], visivel: boolean): void {
     if (this.destruido) return;
     this.planosCena.definir(planos, visivel, Math.max(0.6, this.esfera.raio * 1.2));
+    this.agendarDesenho();
+  }
+
+  /** Plano de trabalho do editor de malha (chão, frente, lado ou face fixada); `null` esconde. */
+  definirPlanoTrabalho(dados: DadosPlanoTrabalhoFamilia | null): void {
+    if (this.destruido) return;
+    this.planoTrabalhoCena.definir(dados);
     this.agendarDesenho();
   }
 
@@ -764,6 +773,27 @@ export class VisualizadorFamilia {
     }
     const centro = posicionarVista(this.cameraVista, this.esfera, nome);
     this.controles.target.copy(centro);
+    this.controles.update();
+    this.agendarDesenho();
+  }
+
+  /**
+   * Gira a câmera para olhar de frente um plano de normal `normal` (quadro da família), mirando `alvo` e mantendo a distância
+   * atual. Usado pelo "De frente" do plano de trabalho; não esconde guias (ao contrário de `olharDe`, que é da foto).
+   */
+  olharDeFrente(normal: readonly [number, number, number], alvo: readonly [number, number, number]): void {
+    if (this.destruido) return;
+    const n = new THREE.Vector3(normal[0], normal[1], normal[2]);
+    if (n.lengthSq() < 1e-12) return;
+    n.normalize();
+    const alvoV = new THREE.Vector3(alvo[0], alvo[1], alvo[2]);
+    this.raiz.localToWorld(alvoV);
+    const dist = this.cameraVista.position.distanceTo(this.controles.target) || this.esfera.raio * 3;
+    this.cameraVista.position.copy(alvoV).addScaledVector(n, dist);
+    // Olhando reto para baixo ou para cima, o "para cima" da tela vira Y (senão a câmera gira sem controle).
+    this.cameraVista.up.set(0, 0, 1);
+    if (Math.abs(n.z) > 0.999) this.cameraVista.position.y -= dist * 1e-3;
+    this.controles.target.copy(alvoV);
     this.controles.update();
     this.agendarDesenho();
   }

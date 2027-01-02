@@ -1,5 +1,5 @@
 import type { CorpoResolvido } from '@hestia/engine';
-import { anelDeArestas, faixaDeFaces, lacoDeArestas, moverComSimetria, normalUnitariaDaFace, verticesDaSelecao, type MalhaControle, type Vec3 } from '@hestia/model';
+import { anelDeArestas, faixaDeFaces, lacoDeArestas, moverComSimetria, normalUnitariaDaFace, verticesDaSelecao, type MalhaControle, type ModoSelecaoMalha, type Vec3 } from '@hestia/model';
 import type { VisualizadorFamilia } from '@hestia/render';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
@@ -7,6 +7,8 @@ import { pontoNoMelhorPlanoDoEixo } from '../viewport/planoEixo.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { useCorpoSel } from './familiaCorpo.ts';
 import { useFamilia } from './familiaStore.ts';
+import { desenhoDoPlanoCriador, planoDoCriador, pontoNoPlanoDoCriador, usePlanoCriador } from './planoTrabalhoCriador.ts';
+import { pontoNoPlanoSemSalto, type ApoioPlano } from '@hestia/tools';
 import {
   arredondarM,
   centroNaFamilia,
@@ -38,6 +40,9 @@ import {
  * editável"), a gaiola aparece sobre o sólido: clicar escolhe vértice, aresta ou face (1, 2, 3 trocam o modo; Shift soma),
  * arrastar move a seleção — a face anda sobre a própria normal, o resto no plano da vista; segurar X, Y ou Z trava o eixo.
  * O arrasto só mostra prévia; soltar grava UM passo de desfazer, Esc cancela. E extruda a face, K vinca a aresta, Esc limpa.
+ *
+ * Plano de trabalho (proposta/plano-trabalho-3d): com um plano escolhido (chão, frente, lado, em pé ou face fixada), o arrasto
+ * livre anda nele, encaixando de 10 em 10 mm (Shift: 1 mm) nas medidas do próprio plano; o plano aparece na cena.
  */
 
 const EIXOS: Record<'x' | 'y' | 'z', Vec3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
@@ -55,6 +60,8 @@ interface Arrasto {
   x0: number;
   y0: number;
   normal: Vec3 | null;
+  /** Plano de trabalho do arrasto livre, fixado no início do gesto (null = plano da tela). */
+  plano: ApoioPlano | null;
   moveu: boolean;
   malha: MalhaControle;
 }
@@ -62,6 +69,18 @@ interface Arrasto {
 const PLANO = new THREE.Plane();
 const RAIO = new THREE.Raycaster();
 const ALVO = new THREE.Vector3();
+
+function raioDaCamera(camera: THREE.Camera, ndc: { x: number; y: number }): { origem: [number, number, number]; direcao: [number, number, number] } {
+  RAIO.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
+  const o = RAIO.ray.origin;
+  const d = RAIO.ray.direction;
+  return { origem: [o.x, o.y, o.z], direcao: [d.x, d.y, d.z] };
+}
+
+function direcaoDaCamera(camera: THREE.Camera): [number, number, number] {
+  const d = camera.getWorldDirection(new THREE.Vector3());
+  return [d.x, d.y, d.z];
+}
 
 function pontoNoPlanoDaVista(camera: THREE.Camera, ndc: { x: number; y: number }, centro: Vec3): Vec3 | null {
   const dir = camera.getWorldDirection(new THREE.Vector3());
@@ -77,7 +96,7 @@ function digitando(alvo: EventTarget | null): boolean {
 }
 
 /** Normal comum (família) das faces selecionadas, ou `null` se divergem ou não são faces. */
-function normalComum(malha: MalhaControle, ids: readonly string[], quadro: QuadroMalha): Vec3 | null {
+export function normalComum(malha: MalhaControle, ids: readonly string[], quadro: QuadroMalha): Vec3 | null {
   let comum: Vec3 | null = null;
   for (const id of ids) {
     const n = normalUnitariaDaFace(malha, Number(id), quadro.dimensoes);
@@ -87,6 +106,17 @@ function normalComum(malha: MalhaControle, ids: readonly string[], quadro: Quadr
     else if (comum[0] * f[0] + comum[1] * f[1] + comum[2] * f[2] < 0.999) return null;
   }
   return comum;
+}
+
+/** Metade do lado do quadrado do plano: passa um pouco do corpo, para o plano se ver em volta dele. */
+function meioLadoDoPlano(q: QuadroMalha): number {
+  return Math.max(0.15, Math.max(q.dimensoes[0], q.dimensoes[1], q.dimensoes[2]) * 0.75);
+}
+
+/** Centro da seleção (ou do corpo inteiro, sem seleção), no quadro da família. */
+function centroParaPlano(malha: MalhaControle, q: QuadroMalha, modo: ModoSelecaoMalha, ids: readonly string[]): Vec3 {
+  const vs = ids.length > 0 ? verticesDaSelecao(malha, { modo, ids: [...ids] }) : Array.from({ length: Math.floor(malha.vertices.length / 3) }, (_, i) => i);
+  return centroNaFamilia(malha, q, vs);
 }
 
 function rotulo(d: Vec3): string {
@@ -137,6 +167,24 @@ export function useEditorMalha(
 
   useEffect(() => () => visualizadorRef.current?.definirEditorMalha(null), [visualizadorRef]);
 
+  // Plano de trabalho na cena: passa pela seleção (ou pelo corpo) enquanto um plano que não é o da tela estiver escolhido.
+  const modoPlano = usePlanoCriador((s) => s.modo);
+  const normalFace = usePlanoCriador((s) => s.normalFace);
+  useEffect(() => {
+    const v = visualizadorRef.current;
+    if (v === null || v === undefined) return;
+    const quadro = quadroDoCorpoResolvido(resolvido);
+    const malha = ativo && corpoId !== null ? malhaDoCorpoId(corpoId) : null;
+    if (!ativo || quadro === null || malha === null || modoPlano === 'vista') {
+      v.definirPlanoTrabalho(null);
+      return;
+    }
+    const plano = planoDoCriador(modoPlano, centroParaPlano(malha, quadro, modo, ids), direcaoDaCamera(v.camera()), normalFace);
+    v.definirPlanoTrabalho(plano === null ? null : desenhoDoPlanoCriador(plano, meioLadoDoPlano(quadro), 0.05));
+  }, [visualizadorRef, ativo, corpoId, resolvido, familia, previa, modo, ids, modoPlano, normalFace]);
+
+  useEffect(() => () => visualizadorRef.current?.definirPlanoTrabalho(null), [visualizadorRef]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null || canvas === undefined || !ativo || corpoId === null) return;
@@ -156,6 +204,7 @@ export function useEditorMalha(
         const p = pontoNoMelhorPlanoDoEixo(v.camera(), ndc, { x: arr.centro[0], y: arr.centro[1], z: arr.centro[2] }, { x: eixo[0], y: eixo[1], z: eixo[2] });
         return p === null ? null : [p.x, p.y, p.z];
       }
+      if (arr.plano !== null) return pontoNoPlanoSemSalto(raioDaCamera(v.camera(), ndc), arr.plano).ponto;
       return pontoNoPlanoDaVista(v.camera(), ndc, arr.centro);
     };
 
@@ -163,8 +212,13 @@ export function useEditorMalha(
       const p = pontoDoArrasto(v, e, arr);
       if (p === null) return null;
       const passo = e.shiftKey ? 1 : 10;
-      const d: Vec3 = [p[0] - arr.p0[0], p[1] - arr.p0[1], p[2] - arr.p0[2]];
       const eixo = eixoTecla.current !== null ? EIXOS[eixoTecla.current] : arr.normal;
+      if (eixo === null && arr.plano !== null) {
+        // No plano de trabalho: o passo vale nas medidas do plano (inclinado ou não), e o ponto não sai dele.
+        const q = pontoNoPlanoDoCriador(raioDaCamera(v.camera(), v.ndcDoPonteiro(e.clientX, e.clientY)), arr.plano, arr.p0, passo / 1000);
+        return [q[0] - arr.p0[0], q[1] - arr.p0[1], q[2] - arr.p0[2]];
+      }
+      const d: Vec3 = [p[0] - arr.p0[0], p[1] - arr.p0[1], p[2] - arr.p0[2]];
       if (eixo !== null) {
         const s = arredondarM(d[0] * eixo[0] + d[1] * eixo[1] + d[2] * eixo[2], passo);
         return [eixo[0] * s, eixo[1] * s, eixo[2] * s];
@@ -241,9 +295,15 @@ export function useEditorMalha(
         x0: e.clientX,
         y0: e.clientY,
         normal: s.modo === 'face' ? normalComum(malha, novos, q) : null,
+        plano: null,
         moveu: false,
         malha,
       };
+      if (arr.normal === null) {
+        const pc = usePlanoCriador.getState();
+        arr.plano = planoDoCriador(pc.modo, centro, direcaoDaCamera(v.camera()), pc.normalFace);
+        if (arr.plano !== null) v.definirPlanoTrabalho(desenhoDoPlanoCriador(arr.plano, meioLadoDoPlano(q), 0.05));
+      }
       const p0 = pontoDoArrasto(v, e, arr);
       if (p0 === null) return;
       arr.p0 = p0;

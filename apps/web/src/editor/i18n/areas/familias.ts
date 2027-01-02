@@ -21,6 +21,7 @@ import { PT_ABAS, EN_ABAS, ES_ABAS, DE_ABAS, FR_ABAS, IT_ABAS, PL_ABAS } from '.
 import { PT_ABAS_DICAS, EN_ABAS_DICAS, ES_ABAS_DICAS, DE_ABAS_DICAS, FR_ABAS_DICAS, IT_ABAS_DICAS, PL_ABAS_DICAS } from './familiasAbasDicas.ts';
 import { PT_CURVAS, EN_CURVAS, ES_CURVAS, DE_CURVAS, FR_CURVAS, IT_CURVAS, PL_CURVAS } from './familias-curvas.ts';
 import { PT_MALHA, EN_MALHA, ES_MALHA, DE_MALHA, FR_MALHA, IT_MALHA, PL_MALHA } from './familias-malha.ts';
+import { PT_PLANO_CRIADOR, EN_PLANO_CRIADOR, ES_PLANO_CRIADOR, DE_PLANO_CRIADOR, FR_PLANO_CRIADOR, IT_PLANO_CRIADOR, PL_PLANO_CRIADOR } from './familias-plano.ts';
 import { PT_DEFORMAR, EN_DEFORMAR, ES_DEFORMAR, DE_DEFORMAR, FR_DEFORMAR, IT_DEFORMAR, PL_DEFORMAR } from './familias-deformar.ts';
 
 /**
@@ -135,6 +136,7 @@ export const PT_FAMILIAS = {
   ...PT_CURVAS,
   ...PT_DEFORMAR,
   ...PT_MALHA,
+  ...PT_PLANO_CRIADOR,
 } as const;
 
 type D = Record<keyof typeof PT_FAMILIAS, string>;
@@ -214,6 +216,7 @@ export const EN_FAMILIAS: D = {
   ...EN_CURVAS,
   ...EN_DEFORMAR,
   ...EN_MALHA,
+  ...EN_PLANO_CRIADOR,
 };
 
 export const ES_FAMILIAS: D = {
@@ -291,6 +294,7 @@ export const ES_FAMILIAS: D = {
   ...ES_CURVAS,
   ...ES_DEFORMAR,
   ...ES_MALHA,
+  ...ES_PLANO_CRIADOR,
 };
 
 export const DE_FAMILIAS: D = {
@@ -368,6 +372,7 @@ export const DE_FAMILIAS: D = {
   ...DE_CURVAS,
   ...DE_DEFORMAR,
   ...DE_MALHA,
+  ...DE_PLANO_CRIADOR,
 };
 
 export const FR_FAMILIAS: D = {
@@ -445,6 +450,7 @@ export const FR_FAMILIAS: D = {
   ...FR_CURVAS,
   ...FR_DEFORMAR,
   ...FR_MALHA,
+  ...FR_PLANO_CRIADOR,
 };
 
 export const IT_FAMILIAS: D = {
@@ -522,6 +528,7 @@ export const IT_FAMILIAS: D = {
   ...IT_CURVAS,
   ...IT_DEFORMAR,
   ...IT_MALHA,
+  ...IT_PLANO_CRIADOR,
 };
 
 export const PL_FAMILIAS: D = {
@@ -599,4 +606,5 @@ export const PL_FAMILIAS: D = {
   ...PL_CURVAS,
   ...PL_DEFORMAR,
   ...PL_MALHA,
+  ...PL_PLANO_CRIADOR,
 };

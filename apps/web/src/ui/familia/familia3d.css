@@ -11,6 +11,13 @@
   box-shadow: var(--shadow); color: var(--fg-soft); font-size: 11.5px;
 }
 .fam3d-grupo { display: flex; gap: 2px; }
+/* Plano de trabalho do editor de malha (proposta/plano-trabalho-3d): no alto, à direita, longe da barra de controles. */
+.fam3d-plano {
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: calc(100% - 16px); padding: 4px 6px;
+  border: 1px solid var(--line); border-radius: 4px; background: color-mix(in srgb, var(--panel) 90%, transparent);
+  box-shadow: var(--shadow); font-size: 11.5px;
+}
 .fam3d-controles button {
   font: inherit; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 3px;
   background: var(--ribbon); color: var(--fg); cursor: pointer;

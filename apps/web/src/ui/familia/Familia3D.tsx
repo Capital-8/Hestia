@@ -38,6 +38,7 @@ import { useFachadaGesto } from './useFachadaGesto.ts';
 import { useGizmoAninhado } from './useGizmoAninhado.ts';
 import { usePecaArrasto } from './usePecaArrasto.ts';
 import { useEditorMalha } from './useEditorMalha.ts';
+import { Familia3DPlanoTrabalho } from './Familia3DPlanoTrabalho.tsx';
 import { converterPecaSelecionadaComAviso } from './malhaEditorEstado.ts';
 import { arrastarMaterialSobre, soltarMaterial3D } from './familia3dArrastoMaterial.ts';
 import './familia3d.css';
@@ -422,6 +423,7 @@ export function Familia3D({
             </div>
           )}
           <Familia3DCota estado={cotaPeca} />
+          <Familia3DPlanoTrabalho visualizadorRef={visualizadorRef} corpos={corpos} />
           {textoMalha !== null && (
             <div className="fam3d-badge" role="status" aria-live="polite">
               <span className="fam3d-badge-medida">{textoMalha}</span>
