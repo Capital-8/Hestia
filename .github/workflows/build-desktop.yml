@@ -105,7 +105,8 @@ jobs:
               sha="30e41f6fe648536ef5657b45bccd2b27c6caed6461c832bde4949b0f965be0e0"
               curl -fsSL "$url" -o "$stage/oidn.zip"
               echo "$sha  $stage/oidn.zip" | sha256sum -c -
-              unzip -q "$stage/oidn.zip" -d "$stage/ext"
+              # A imagem do Windows do GitHub deixou de trazer o unzip: usa o 7z (que vem nela) quando falta.
+              if command -v unzip >/dev/null 2>&1; then unzip -q "$stage/oidn.zip" -d "$stage/ext"; else 7z x -y -o"$stage/ext" "$stage/oidn.zip" >/dev/null; fi
               find "$stage/ext" -type f \( -iname 'OpenImageDenoise.dll' -o -iname 'OpenImageDenoise_core.dll' -o -iname 'OpenImageDenoise_device_cpu.dll' -o -iname 'tbb12.dll' \) -exec cp {} "$dest/" \;
               lic="$(find "$stage/ext" -type f -iname 'LICENSE.txt' | head -n 1 || true)"
               [ -n "$lic" ] && cp "$lic" "$dest/LICENSE.txt"
