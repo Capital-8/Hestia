@@ -212,3 +212,26 @@ describe('modo livre no plano de trabalho e no calculador único', () => {
     perto(r.ponto, [0.6, 2, 0.9]);
   });
 });
+
+describe('ferramentas usando o plano livre', () => {
+  it('viga no ar: com o plano em pé, o clique no vazio dá a altura da viga (não cai no chão)', async () => {
+    const { isBeam } = await import('@hestia/model');
+    const { tool } = await import('./testEnv.ts');
+    const store = new ProjectStore(createEmptyProject());
+    const ctx = makeEnv(store, { levelId: 'lv_0' });
+    // Plano em pé em y = 3, olhando para +Y; nada no projeto sob o cursor.
+    ctx.env.options().plano3d = { modo: 'livre', livre: planoEmPe([0, 3, 0], [0, 1, 0]), nivelId: 'lv_0' };
+    const t = tool('beam', ctx.env);
+    const noAr = (x: number, z: number): PointerInfo => ({ raw: { x, y: 0 }, shift: false, ctrl: false, alt: false, ray3d: { origem: [x, -8, z], direcao: [0, 1, 0] } });
+    t.move(noAr(1, 2.5));
+    t.click(noAr(1, 2.5));
+    t.move(noAr(4, 2.5));
+    t.click(noAr(4, 2.5));
+    const v = Object.values(store.project.elements).find(isBeam);
+    expect(v).toBeDefined();
+    expect(v!.a.y).toBeCloseTo(3, 6);
+    expect(v!.b.x - v!.a.x).toBeCloseTo(3, 6);
+    expect(v!.levelId).toBe('lv_0');
+    expect(v!.zOffset).toBeCloseTo(2.5, 6);
+  });
+});

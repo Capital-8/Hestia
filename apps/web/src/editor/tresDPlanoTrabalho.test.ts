@@ -48,6 +48,21 @@ describe('cálculo único da inserção no 3D (pontoDeInsercao3d)', () => {
     expect(r.zRel).toBe(0);
   });
 
+  it('plano livre em pé: a peça fica na altura apontada no plano, no nível escolhido (não cai no chão)', () => {
+    const p = base();
+    const livre = { ponto: [0, -2, 0] as [number, number, number], normal: [0, -1, 0] as [number, number, number], origem: 'emPe' as const, eixo: 'y' as const };
+    const noAr: PointerInfo = { raw: { x: 0, y: 0 }, shift: false, ctrl: false, alt: false, ray3d: { origem: [1.5, -9, 1.2], direcao: [0, 1, 0] }, superficies3d: [] };
+    const r = pontoDeInsercao3d(p, 'lv_0', noAr, { modo: 'livre', livre, nivelId: 'lv_0' }, false);
+    expect(r.nivelId).toBe('lv_0');
+    expect(r.ponto.x).toBeCloseTo(1.5, 9);
+    expect(r.ponto.y).toBeCloseTo(-2, 9);
+    expect(r.zRel).toBeCloseTo(1.2, 9);
+    const pv = previaDoPlano3d(p, 'lv_0', noAr, { modo: 'livre', livre, nivelId: 'lv_0', gradeM: 0.1 }, 'pt');
+    expect(pv?.plano.modo).toBe('livre');
+    expect(pv?.segs.some((s) => s.grade)).toBe(true);
+    expect(pv?.segs.filter((s) => s.dashed)).toHaveLength(4);
+  });
+
   it('face sob o cursor: a peça nasce no pavimento 2 (antes: nível 0 com a peça sob a laje, a 1,8 m de onde apontei)', () => {
     const p = base();
     const r = pontoDeInsercao3d(p, 'lv_0', ptr(4, 4, [{ elementId: 'sl2', ponto: [4, 4, 3], distancia: 9 }]), { modo: 'face' }, false);

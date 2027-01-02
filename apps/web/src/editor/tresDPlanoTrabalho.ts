@@ -244,5 +244,6 @@ export function pontoDeInsercao3d(
       plano: calc.plano,
     };
   }
-  return { ponto: { x: calc.x, y: calc.y }, nivelId: calc.levelId, zRel: calc.origem === 'superficie' ? calc.z : 0, plano: calc.plano };
+  // No plano livre (em pé, inclinado) a altura do ponto é a do plano: a peça fica ali, não cai no chão do nível.
+  return { ponto: { x: calc.x, y: calc.y }, nivelId: calc.levelId, zRel: calc.origem === 'superficie' || calc.plano.modo === 'livre' ? calc.z : 0, plano: calc.plano };
 }
